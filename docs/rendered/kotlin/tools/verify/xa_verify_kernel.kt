@@ -2167,7 +2167,7 @@ private fun xanSFillMixes(tb: LongArray, v: Long, n: Long): LongArray {
 // state slot 0, and its length also bounds the term IDs counted in a vector by xan-s-count-signs-fused.
 private fun xanSMakeMixes(n: Long): LongArray {
     val m = if (n > 0L) n else 1L
-    return xanSFillMixes(i64VecMake(m, 0L), 0L, m)
+    return xanSFillMixes(LongArray(m.toInt()) { 0L }, 0L, m)
 }
 
 // Linear direction hash sum(c_i * mix(v_i)) of a coefficient vector in wrapping fixnum arithmetic (mix read from the
@@ -2422,7 +2422,7 @@ fun xanSDedupActive(act: List<Any?>, mixes: LongArray): Any? {
             act,
             mixes,
             0L,
-            i64VecMake(m, 0L),
+            LongArray(m.toInt()) { 0L },
             apply(vec, act),
             m - 1L,
             emptyMap(),
@@ -2742,7 +2742,7 @@ private fun xanSFindEqPairs(act: List<Any?>, mixes: LongArray): List<Any?> {
             act,
             mixes,
             0L,
-            i64VecMake(m, 0L),
+            LongArray(m.toInt()) { 0L },
             apply(vec, act),
             m - 1L,
             emptyMap(),
@@ -3311,7 +3311,7 @@ fun xanSFmLoop(st: Any?, trace: Any?): Any? {
             return listOf("budget", null, st, trace)
         }
         else -> {
-            val v = xanSCountSignsFused(act, null, i64VecMake(st[0].size, 0L), emptyMap(), null)
+            val v = xanSCountSignsFused(act, null, LongArray(st[0].size.toInt()) { 0L }, emptyMap(), null)
             if (v == null) {
                 return listOf("sat", null, st, trace)
             } else {

@@ -553,7 +553,13 @@ func xaAirRrUnchunkLoop(_ cvecs: Any?, _ j: Any?, _ n: Any?, _ nworkers: Any?, _
     if j >= n {
         return reverse(acc)
     } else {
-        return xaAirRrUnchunkLoop(cvecs, j + 1, n, nworkers, ((cvecs[j % nworkers])[j / nworkers], acc))
+        return xaAirRrUnchunkLoop(
+            cvecs,
+            j + 1,
+            n,
+            nworkers,
+            ((cvecs[Int(j % nworkers)])[Int(j / nworkers)], acc)
+        )
     }
 }
 
@@ -562,7 +568,7 @@ func xaAirRrChunkVecsLoop(_ resVec: Any?, _ idx: Any?, _ acc: Any?) -> Any? {
     if idx >= Int64(resVec.count) {
         return xaAirListToVec(reverse(acc))
     } else {
-        return xaAirRrChunkVecsLoop(resVec, idx + 1, (xaAirListToVec(nth(11, resVec[idx])), acc))
+        return xaAirRrChunkVecsLoop(resVec, idx + 1, (xaAirListToVec(nth(11, resVec[Int(idx)])), acc))
     }
 }
 
@@ -666,7 +672,7 @@ private func xaCompTmplRecords(_ lut: Any?, _ s: Any?, _ i: Any?, _ n: Any?, _ d
             if eol < (st + 3) {
                 return xaAirM4bTmplCorrupt()
             } else {
-                let name = dict[xaCompTmplIdx2(lut, s, st)]
+                let name = dict[Int(xaCompTmplIdx2(lut, s, st))]
                 let start = (st << 4) + shard
                 if o2 != nil {
                     return xaCompTmplRecords(
@@ -794,7 +800,7 @@ private func xaCompTmplScanStartsPieces(_ starts: Any?, _ subs: Any?, _ lut: Any
     } else {
         let st = starts.0
         let sh = st & 15
-        let sub = subs[sh]
+        let sub = subs[Int(sh)]
         let pcs = sub[2]
         if vecp(pcs) {
             return xaCompTmplScanStartsPieces(starts.1, subs, lut, needM)
@@ -836,7 +842,7 @@ private func xaCompTmplMatSubs(_ subs: Any?, _ k: Any?, _ n: Any?, _ lut: Any?, 
     if k >= n {
         return xaAirListToVec(reverse(acc))
     } else {
-        let sub = subs[k]
+        let sub = subs[Int(k)]
         let pcs = sub[2]
         if vecp(pcs) {
             return xaCompTmplMatSubs(subs, k + 1, n, lut, needM, (sub, acc))
@@ -910,7 +916,7 @@ private func xaCompTmplDefsDirect(_ lut: Any?, _ s: Any?, _ i: Any?, _ end: Any?
         return xaAirM4bTmplCorrupt()
     } else {
         let j = xaCompTmplSkipToSp(s, i + 3, end)
-        let g = dict[xaCompTmplIdx2(lut, s, i + 1)]
+        let g = dict[Int(xaCompTmplIdx2(lut, s, i + 1))]
         let label = ({
             if labels == nil {
                 return g
@@ -938,7 +944,7 @@ private func xaCompTmplCodeDirect(_ lut: Any?, _ s: Any?, _ i: Any?, _ end: Any?
         if c == 64 {
             let j = i + 3
             if (j <= end && (j == end || charCodeAt(s, j) == 32)) {
-                let g = sdict[xaCompTmplIdx2(lut, s, i + 1)]
+                let g = sdict[Int(xaCompTmplIdx2(lut, s, i + 1))]
                 let label = ({
                     if labels == nil {
                         return g
@@ -970,7 +976,7 @@ private func xaCompTmplCodeDirect(_ lut: Any?, _ s: Any?, _ i: Any?, _ end: Any?
         } else if c == 35 {
             let j = i + 3
             if (j <= end && (j == end || charCodeAt(s, j) == 32)) {
-                let piece = pieces[xaCompTmplIdx2(lut, s, i + 1)]
+                let piece = pieces[Int(xaCompTmplIdx2(lut, s, i + 1))]
                 return xaCompTmplCodeDirect(
                     lut,
                     s,
@@ -995,7 +1001,7 @@ private func xaCompTmplCodeDirect(_ lut: Any?, _ s: Any?, _ i: Any?, _ end: Any?
 
 /// Direct-streaming template linker writing labels into `gtbl` and code directly onto `acc` (zero `xa-par-pack-cacc`).
 private func xaCompTmplLinkDirect(_ index: Any?, _ start: Any?, _ curId: Any?, _ mod: Any?, _ vbase: Any?, _ pos: Any?, _ acc: Any?, _ gtbl: Any?) -> Any? {
-    let sub = index[0][start & 15]
+    let sub = index[0][Int(start & 15)]
     let s = sub[0]
     let dict = sub[1]
     let pieces = sub[2]
@@ -1155,7 +1161,7 @@ func xaCompTmplDefs(_ lut: Any?, _ s: Any?, _ i: Any?, _ end: Any?, _ dict: Any?
         return xaAirM4bTmplCorrupt()
     } else {
         let j = xaCompTmplSkipToSp(s, i + 3, end)
-        let g = dict[xaCompTmplIdx2(lut, s, i + 1)]
+        let g = dict[Int(xaCompTmplIdx2(lut, s, i + 1))]
         let label = ({
             if labels == nil {
                 return g
@@ -1182,7 +1188,7 @@ func xaCompTmplCode(_ lut: Any?, _ s: Any?, _ i: Any?, _ end: Any?, _ sdict: Any
         if c == 64 {
             let j = i + 3
             if (j <= end && (j == end || charCodeAt(s, j) == 32)) {
-                let g = sdict[xaCompTmplIdx2(lut, s, i + 1)]
+                let g = sdict[Int(xaCompTmplIdx2(lut, s, i + 1))]
                 let label = ({
                     if labels == nil {
                         return g
@@ -1203,7 +1209,7 @@ func xaCompTmplCode(_ lut: Any?, _ s: Any?, _ i: Any?, _ end: Any?, _ sdict: Any
         } else if c == 35 {
             let j = i + 3
             if (j <= end && (j == end || charCodeAt(s, j) == 32)) {
-                let piece = pieces[xaCompTmplIdx2(lut, s, i + 1)]
+                let piece = pieces[Int(xaCompTmplIdx2(lut, s, i + 1))]
                 return xaCompTmplCode(
                     lut,
                     s,
@@ -1227,7 +1233,7 @@ func xaCompTmplCode(_ lut: Any?, _ s: Any?, _ i: Any?, _ end: Any?, _ sdict: Any
 
 /// Fast bit-identical template linker for RT chunks, threading `cur-id`, `pos`, and `acc` directly without dead `gtbl` updates.
 func xaCompTmplLinkFast(_ index: Any?, _ start: Any?, _ curId: Any?, _ mod: Any?, _ pos: Any?, _ acc: Any?, _ sdefs: Any?) -> Any? {
-    let sub = index[0][start & 15]
+    let sub = index[0][Int(start & 15)]
     let s = sub[0]
     let dict = sub[1]
     let pieces = sub[2]
@@ -2293,7 +2299,7 @@ func xaAirMergeLowerChunks(_ resVec: Any?, _ idx: Any?, _ faccRev: Any?, _ daccR
     if idx >= Int64(resVec.count) {
         return (reverse(faccRev), reverse(daccRev))
     } else {
-        let cr = resVec[idx]
+        let cr = resVec[Int(idx)]
         if xaAirErrP(cr) != nil {
             fatalError(cr.1)
         } else {
@@ -3078,7 +3084,7 @@ private func xaM4bFindItemVa(_ itemsV: Any?, _ lo: Any?, _ hi: Any?, _ va: Any?)
         return nil
     } else {
         let mid = (lo + hi) >> 1
-        let it = itemsV[mid]
+        let it = itemsV[Int(mid)]
         let st = nth(2, it)
         let en = nth(3, it)
         if va < st {
@@ -3193,11 +3199,11 @@ private func xaM4bShaSched(_ s: Any?, _ n: Any?, _ tot: Any?, _ blk: Any?, _ w: 
     } else if i < 16 {
         return xaM4bShaSched(s, n, tot, blk, vecSet(w, i, xaM4bShaBlkW(s, n, tot, blk, i)), i + 1)
     } else {
-        let w15 = w[i - 15]
-        let w2 = w[i - 2]
+        let w15 = w[Int(i - 15)]
+        let w2 = w[Int(i - 2)]
         let s0 = xaM4bRotr32(w15, 7) ^ (xaM4bRotr32(w15, 18) ^ (w15 >> 3))
         let s1 = xaM4bRotr32(w2, 17) ^ (xaM4bRotr32(w2, 19) ^ (w2 >> 10))
-        let nv = ((w[i - 16] + s0) + (w[i - 7] + s1)) & 4294967295
+        let nv = ((w[Int(i - 16)] + s0) + (w[Int(i - 7)] + s1)) & 4294967295
         return xaM4bShaSched(s, n, tot, blk, vecSet(w, i, nv), i + 1)
     }
 }
@@ -3209,7 +3215,7 @@ private func xaM4bShaRounds(_ i: Any?, _ w: Any?, _ kv: Any?, _ a: Any?, _ b: An
     } else {
         let s1 = xaM4bRotr32(e, 6) ^ (xaM4bRotr32(e, 11) ^ xaM4bRotr32(e, 25))
         let ch = (e & f) ^ (((e ^ 4294967295) & 4294967295) & g)
-        let t1 = (((h + s1) + ch) + (kv[i] + w[i])) & 4294967295
+        let t1 = (((h + s1) + ch) + (kv[Int(i)] + w[Int(i)])) & 4294967295
         let s0 = xaM4bRotr32(a, 2) ^ (xaM4bRotr32(a, 13) ^ xaM4bRotr32(a, 22))
         let maj = (a & b) ^ ((a & c) ^ (b & c))
         let t2 = (s0 + maj) & 4294967295
@@ -3254,7 +3260,7 @@ private func xaM4bShaStHex(_ st: Any?, _ i: Any?, _ acc: Any?) -> Any? {
     if i >= 8 {
         return xaJoinRev(acc)
     } else {
-        return xaM4bShaStHex(st, i + 1, (xaM4bU32Hex(st[i], 28, nil), acc))
+        return xaM4bShaStHex(st, i + 1, (xaM4bU32Hex(st[Int(i)], 28, nil), acc))
     }
 }
 
@@ -3903,7 +3909,7 @@ private func xaM4bTmplScanEvents(_ lut: Any?, _ s: Any?, _ i: Any?, _ end: Any?,
             } else if c == 39 {
                 return "xq_"
             } else if (j - colon) == 3 {
-                return dict[xaAirM4bTmplIdx(lut, s, colon + 1)]
+                return dict[Int(xaAirM4bTmplIdx(lut, s, colon + 1))]
             } else {
                 return xaAirM4bTmplCorrupt()
             }
@@ -3927,7 +3933,7 @@ private func xaM4bTmplScanDefs(_ lut: Any?, _ s: Any?, _ i: Any?, _ end: Any?, _
         return (i, ltbl)
     } else {
         let j = xaAirM4bTmplTokEnd(s, i, end)
-        let lbl = dict[xaAirM4bTmplIdx(lut, s, i + 1)]
+        let lbl = dict[Int(xaAirM4bTmplIdx(lut, s, i + 1))]
         let off = xaAirM4bTmplNum(s, i + 3, j)
         return xaM4bTmplScanDefs(lut, s, j + 1, end, dict, st, ltbl.merging([lbl: st + off]) { _, new in new })
     }
@@ -3945,7 +3951,7 @@ private func xaM4bTmplReencCode(_ lut: Any?, _ s: Any?, _ i: Any?, _ end: Any?, 
             if !((j - i) == 3) {
                 return xaAirM4bTmplCorrupt()
             } else {
-                let lbl = sub[1][xaAirM4bTmplIdx(lut, s, i + 1)]
+                let lbl = sub[1][Int(xaAirM4bTmplIdx(lut, s, i + 1))]
                 let next = pos + 4
                 let lva = ltbl[lbl]
                 if numberp(lva) {
@@ -4009,7 +4015,7 @@ private func xaM4bTmplReencCode(_ lut: Any?, _ s: Any?, _ i: Any?, _ end: Any?, 
             if !((j - i) == 3) {
                 return xaAirM4bTmplCorrupt()
             } else {
-                let piece = sub[2][xaAirM4bTmplIdx(lut, s, i + 1)]
+                let piece = sub[2][Int(xaAirM4bTmplIdx(lut, s, i + 1))]
                 return xaM4bTmplReencCode(
                     lut,
                     s,
@@ -4054,7 +4060,7 @@ private func xaM4bReencodeRtOne(_ index: Any?, _ o2P: Any?, _ nm: Any?, _ st: An
     if start == nil {
         fatalError("rt item missing from trusted x86-64 template shards: " + nm)
     } else {
-        let sub = index[0][start & 15]
+        let sub = index[0][Int(start & 15)]
         let s = sub[0]
         let dict = sub[1]
         let lut = index[4]
@@ -4137,10 +4143,11 @@ private func xaM4bPinTrampMask(_ cliMainP: Any?, _ tbl: Any?) -> Any? {
     let m6 = (numberp(xaLblGetVal("rt_call_clo_vec", tbl)) ? m5 | 64 : m5)
     let m7 = (numberp(xaLblGetVal("m4b_parse_cli_dashdash", tbl)) ? m6 | 128 : m6)
     let m8 = (numberp(xaLblGetVal("rt_sb_longjmp", tbl)) ? m7 | 256 : m7)
-    if numberp(xaLblGetVal("rt_crc32c_hw", tbl)) {
-        return m8 | 512
+    let m9 = (numberp(xaLblGetVal("rt_crc32c_hw", tbl)) ? m8 | 512 : m8)
+    if numberp(xaLblGetVal("rt_x64_wr_slow", tbl)) {
+        return m9 | 2048
     } else {
-        return m8
+        return m9
     }
 }
 

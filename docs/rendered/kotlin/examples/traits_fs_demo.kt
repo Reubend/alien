@@ -38,6 +38,12 @@ fun storeGet(x: FileStore, k: String): String? {
     }
 }
 
+fun storeGet(x: Any?, k: String): String? = when (x) {
+    is MemStore -> storeGet(x, k)
+    is FileStore -> storeGet(x, k)
+    else -> error("no impl for storeGet")
+}
+
 // Effect-polymorphic lookup with a default: pure for MemStore, !fs-ro for FileStore.
 // !caps: !e
 fun <A> fetchOr(st: A, k: String, d: String): String {

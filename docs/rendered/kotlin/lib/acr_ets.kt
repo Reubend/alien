@@ -241,7 +241,7 @@ object AcrEts {
     // !unique: meta: !i64-vec, slab: !u8-vec, bigs: (!vec str), bfree: !i32-vec
     private fun strFastMaybeShrink(meta: LongArray, slab: ByteArray, bigs: List<String>, bfree: IntArray): String {
         if ((Core.strtShouldResetBigsP(meta, bigs)) != null) {
-            return strFastShrinkCore(Core.strtMetaResetBigs(meta), slab, vecMake(0L, ""), i32VecMake(0L, 0L))
+            return strFastShrinkCore(Core.strtMetaResetBigs(meta), slab, List(0) { "" }, IntArray(0) { 0 })
         } else {
             return strFastShrinkCore(meta, slab, bigs, bfree)
         }
@@ -848,7 +848,7 @@ object AcrEts {
                             slab,
                             bigs,
                             bfree,
-                            i32VecMake(cap, -1L),
+                            IntArray(cap.toInt()) { -1 },
                             Wh.wheelNew(nms, 16L),
                             key,
                             `val`,
@@ -878,7 +878,7 @@ object AcrEts {
                 val ocap = Core.strtCap(meta)
                 val ncap = Core.strtShrinkMetaTarget(meta)
                 val nm: LongArray = Core.strtMetaResizeCopy(meta, ncap) // !unique
-                val ntn: IntArray = Core.strtRemapTnodes(meta, nm, tn, i32VecMake(ncap, -1L), 0L, ocap) // !unique
+                val ntn: IntArray = Core.strtRemapTnodes(meta, nm, tn, IntArray(ncap.toInt()) { -1 }, 0L, ocap) // !unique
                 val nw: LongArray = Core.strtRemapWheel(meta, nm, tn, w, 0L, ocap) // !unique
                 if ((Core.strtShouldShrinkSlabP(nm, slab)) != null) {
                     val ns: ByteArray = Core.strtShrinkSlab(nm, slab) // !unique
@@ -904,7 +904,7 @@ object AcrEts {
     // !unique: meta: !i64-vec, slab: !u8-vec, bigs: (!vec str), bfree: !i32-vec, tn: !i32-vec, w: !i64-vec
     private fun strTtlMaybeShrink(meta: LongArray, slab: ByteArray, bigs: List<String>, bfree: IntArray, tn: IntArray, w: LongArray): String {
         if ((Core.strtShouldResetBigsP(meta, bigs)) != null) {
-            return strTtlShrinkCore(Core.strtMetaResetBigs(meta), slab, vecMake(0L, ""), i32VecMake(0L, 0L), tn, w)
+            return strTtlShrinkCore(Core.strtMetaResetBigs(meta), slab, List(0) { "" }, IntArray(0) { 0 }, tn, w)
         } else {
             return strTtlShrinkCore(meta, slab, bigs, bfree, tn, w)
         }
@@ -916,14 +916,14 @@ object AcrEts {
     private fun strTtlDrainDone(meta: LongArray, slab: ByteArray, bigs: List<String>, bfree: IntArray, tn: IntArray, w: LongArray, cmd: EtsShardCmd, nowNs: Long, nowMs: Long, evicted: Long): String {
         val rst = Core.strtShouldResetBigsP(meta, bigs)
         val m0: LongArray = if (rst != null) Core.strtMetaResetBigs(meta) else meta // !unique
-        val b0: List<String> = if (rst != null) vecMake(0L, "") else bigs // !unique
-        val bf0: IntArray = if (rst != null) i32VecMake(0L, 0L) else bfree // !unique
+        val b0: List<String> = if (rst != null) List(0) { "" } else bigs // !unique
+        val bf0: IntArray = if (rst != null) IntArray(0) { 0 } else bfree // !unique
         when {
             Core.strtShouldShrinkMetaP(m0) != null -> {
                 val ocap = Core.strtCap(m0)
                 val ncap = Core.strtShrinkMetaTarget(m0)
                 val nm: LongArray = Core.strtMetaResizeCopy(m0, ncap) // !unique
-                val ntn: IntArray = Core.strtRemapTnodes(m0, nm, tn, i32VecMake(ncap, -1L), 0L, ocap) // !unique
+                val ntn: IntArray = Core.strtRemapTnodes(m0, nm, tn, IntArray(ncap.toInt()) { -1 }, 0L, ocap) // !unique
                 val nw: LongArray = Core.strtRemapWheel(m0, nm, tn, w, 0L, ocap) // !unique
                 if ((Core.strtShouldShrinkSlabP(nm, slab)) != null) {
                     val ns: ByteArray = Core.strtShrinkSlab(nm, slab) // !unique
@@ -1175,7 +1175,7 @@ object AcrEts {
                 val ocap = Core.strtCap(meta)
                 val nm: LongArray = Core.strtMetaGrowCopy(meta) // !unique
                 val ncap = Core.strtCap(nm)
-                val ntn: IntArray = Core.strtRemapTnodes(meta, nm, tn, i32VecMake(ncap, -1L), 0L, ocap) // !unique
+                val ntn: IntArray = Core.strtRemapTnodes(meta, nm, tn, IntArray(ncap.toInt()) { -1 }, 0L, ocap) // !unique
                 val nw: LongArray = Core.strtRemapWheel(meta, nm, tn, w, 0L, ocap) // !unique
                 val s2 = -1L - Core.strtFindSlot(nm, slab, key, h31)
                 if (isBig != null) {
@@ -1278,7 +1278,7 @@ object AcrEts {
                     val ocap = Core.strtCap(meta)
                     val nm: LongArray = Core.strtMetaGrowCopy(meta) // !unique
                     val ncap = Core.strtCap(nm)
-                    val ntn: IntArray = Core.strtRemapTnodes(meta, nm, tn, i32VecMake(ncap, -1L), 0L, ocap) // !unique
+                    val ntn: IntArray = Core.strtRemapTnodes(meta, nm, tn, IntArray(ncap.toInt()) { -1 }, 0L, ocap) // !unique
                     val nw: LongArray = Core.strtRemapWheel(meta, nm, tn, w, 0L, ocap) // !unique
                     val s2 = -1L - Core.strtFindSlot(nm, slab, key, h31)
                     return strTtlWriteInline(nm, slab, bigs, bfree, ntn, nw, s2, key, ns, h31, 0L, true, null, 0L, true)
@@ -1397,7 +1397,7 @@ object AcrEts {
                         val ocap = Core.strtCap(meta)
                         val nm: LongArray = Core.strtMetaGrowCopy(meta) // !unique
                         val ncap = Core.strtCap(nm)
-                        val ntn: IntArray = Core.strtRemapTnodes(meta, nm, tn, i32VecMake(ncap, -1L), 0L, ocap) // !unique
+                        val ntn: IntArray = Core.strtRemapTnodes(meta, nm, tn, IntArray(ncap.toInt()) { -1 }, 0L, ocap) // !unique
                         val nw: LongArray = Core.strtRemapWheel(meta, nm, tn, w, 0L, ocap) // !unique
                         return strTtlPutMany(nm, slab, bigs, bfree, ntn, nw, entries, from, ref)
                     }
@@ -1790,8 +1790,8 @@ object AcrEts {
                     etsShardLoopFast(
                         Core.strtNewMetaSeeded(initCap, initSlab, sseed),
                         Core.strtNewSlab(initSlab),
-                        vecMake(0L, ""),
-                        i32VecMake(0L, 0L)
+                        List(0) { "" },
+                        IntArray(0) { 0 }
                     )
                 },
                 null
@@ -1815,13 +1815,13 @@ object AcrEts {
                 etsShardLoopFast(
                     Core.strtNewMetaSeeded(cap, initSlab, sseed),
                     Core.strtNewSlab(initSlab),
-                    vecMake(0L, ""),
-                    i32VecMake(0L, 0L)
+                    List(0) { "" },
+                    IntArray(0) { 0 }
                 )
             },
             null
         )
-        val sv0: List<Any? /* pid<EtsShardCmd> */> = vecMake(n, p0) // !unique
+        val sv0: List<Any? /* pid<EtsShardCmd> */> = List(n.toInt()) { p0 } // !unique
         return etsSpawnShards(n, n - 2L, cap, initSlab, seed, sseed, sv0, listOf(p0))
     }
 
@@ -2499,7 +2499,7 @@ object AcrEts {
                         return etsAwaitReads(1L, ref, dl, emptyMap())
                     }
                 } else {
-                    val groups = etsGroupKeys(keys, n, tbl.seed, vecMake(n, null))
+                    val groups = etsGroupKeys(keys, n, tbl.seed, List(n.toInt()) { null })
                     val sent = etsSendReads(svec, groups, 0L, n, me, ref, dl, 0L)
                     if (sent < 0L) {
                         return null
@@ -2536,7 +2536,7 @@ object AcrEts {
                         return etsAwaitWrites(1L, ref, dl)
                     }
                 } else {
-                    val groups = etsGroupEntries(entries, n, tbl.seed, vecMake(n, null))
+                    val groups = etsGroupEntries(entries, n, tbl.seed, List(n.toInt()) { null })
                     val sent = etsSendWrites(svec, groups, 0L, n, me, ref, dl, 0L)
                     if (sent < 0L) {
                         return null

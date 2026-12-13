@@ -1837,7 +1837,7 @@ func xaoComputeCosts(_ eg: [Any]) -> Any {
     if n > 65536 {
         return xaoCostRelaxSparse(ckeys, ckeys, nil, 0, 0, nil, -1, cls, [:], uf, raw, red, nil, lim)
     } else {
-        let costs: [Int64] = i64VecMake(n * 2, -1) // !unique
+        let costs: [Int64] = [Int64](repeating: -1, count: Int(n * 2)) // !unique
         return xaoCostRelaxAll(ckeys, ckeys, nil, 0, 0, nil, -1, cls, costs, uf, raw, red, nil, lim)
     }
 }
@@ -1847,7 +1847,7 @@ func xaoCostBestNid(_ costs: Any?, _ cid: Int64) -> Int64 {
     if i64Vecp(costs) {
         let slot = (cid * 2) + 1
         if slot < Int64(costs.count) {
-            return costs[slot]
+            return costs[Int(slot)]
         } else {
             return -1
         }

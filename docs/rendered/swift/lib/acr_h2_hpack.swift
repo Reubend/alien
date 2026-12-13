@@ -718,8 +718,8 @@ enum AcrH2Hpack {
         if i >= 257 {
             return counts
         } else {
-            let bl = lens[i]
-            let c1 = i64VecSet(counts, bl, counts[bl] + 1)
+            let bl = lens[Int(i)]
+            let c1 = i64VecSet(counts, bl, counts[Int(bl)] + 1)
             return huffCountLens(lens, i + 1, c1)
         }
     }
@@ -729,7 +729,7 @@ enum AcrH2Hpack {
         if bl > 30 {
             return nextC
         } else {
-            let nc = (code + counts[bl - 1]) << 1
+            let nc = (code + counts[Int(bl - 1)]) << 1
             let nextC1 = i64VecSet(nextC, bl, nc)
             return huffNextCodes(counts, bl + 1, nc, nextC1)
         }
@@ -740,8 +740,8 @@ enum AcrH2Hpack {
         if i >= 257 {
             return codes
         } else {
-            let bl = lens[i]
-            let c = nextC[bl]
+            let bl = lens[Int(i)]
+            let c = nextC[Int(bl)]
             let codes1 = i64VecSet(codes, i, c)
             let nextC1 = i64VecSet(nextC, bl, c + 1)
             return huffAssignCodes(lens, nextC1, i + 1, codes1)
@@ -754,7 +754,7 @@ enum AcrH2Hpack {
             return HuffTrieAcc(left: left, right: right, syms: i64VecSet(syms, node, sym), alloc: alloc)
         } else {
             let b = (code >> bitIdx) & 1
-            let child = (b == 0 ? left[node] : right[node])
+            let child = (b == 0 ? left[Int(node)] : right[Int(node)])
             if child >= 0 {
                 return huffTrieInsertBits(left, right, syms, child, code, bitIdx - 1, sym, alloc)
             } else {
@@ -773,7 +773,7 @@ enum AcrH2Hpack {
         if i >= 257 {
             return HuffTrieAcc(left: left, right: right, syms: syms, alloc: alloc)
         } else {
-            let acc1 = huffTrieInsertBits(left, right, syms, 0, codes[i], lens[i] - 1, i, alloc)
+            let acc1 = huffTrieInsertBits(left, right, syms, 0, codes[Int(i)], lens[Int(i)] - 1, i, alloc)
             return huffTrieBuild(codes, lens, acc1.left, acc1.right, acc1.syms, i + 1, acc1.alloc)
         }
     }
@@ -781,10 +781,18 @@ enum AcrH2Hpack {
     /// Construct the complete RFC 7541 Appendix B Huffman encode and decode tables.
     private static func buildHuffTable() -> H2HuffTable {
         let lens = huffBitlensVec()
-        let counts = huffCountLens(lens, 0, i64VecMake(32, 0))
-        let nextC = huffNextCodes(counts, 1, 0, i64VecMake(32, 0))
-        let codes = huffAssignCodes(lens, nextC, 0, i64VecMake(257, 0))
-        let tacc = huffTrieBuild(codes, lens, i64VecMake(520, -1), i64VecMake(520, -1), i64VecMake(520, -1), 0, 1)
+        let counts = huffCountLens(lens, 0, [Int64](repeating: 0, count: 32))
+        let nextC = huffNextCodes(counts, 1, 0, [Int64](repeating: 0, count: 32))
+        let codes = huffAssignCodes(lens, nextC, 0, [Int64](repeating: 0, count: 257))
+        let tacc = huffTrieBuild(
+            codes,
+            lens,
+            [Int64](repeating: -1, count: 520),
+            [Int64](repeating: -1, count: 520),
+            [Int64](repeating: -1, count: 520),
+            0,
+            1
+        )
         return H2HuffTable(codes: codes, lens: lens, trieLeft: tacc.left, trieRight: tacc.right, trieSym: tacc.syms)
     }
 
@@ -810,8 +818,8 @@ enum AcrH2Hpack {
             }
         } else {
             let b = byte(s, i)
-            let bl = lens[b]
-            let acc1 = (acc << bl) | codes[b]
+            let bl = lens[Int(b)]
+            let acc1 = (acc << bl) | codes[Int(b)]
             let nb1 = nbits + bl
             if nb1 >= 32 {
                 let rem = nb1 - 32
@@ -886,12 +894,12 @@ enum AcrH2Hpack {
             }
         } else {
             let b = (oct >> bitIdx) & 1
-            let next = (b == 0 ? left[node] : right[node])
+            let next = (b == 0 ? left[Int(node)] : right[Int(node)])
             let bit1 = bitIdx - 1
             if next < 0 {
                 return HpackStrRes.hpackstrerr("invalid HPACK Huffman string")
             } else {
-                let symbol = syms[next]
+                let symbol = syms[Int(next)]
                 if symbol == 256 {
                     return HpackStrRes.hpackstrerr("invalid HPACK Huffman string")
                 } else if symbol < 0 {
@@ -1052,7 +1060,10 @@ enum AcrH2Hpack {
         if idx == 0 {
             return names
         } else {
-            return hpackIndexNames(idx - 1, names.merging([hpackStaticEntries()[idx].0: idx]) { _, new in new })
+            return hpackIndexNames(
+                idx - 1,
+                names.merging([hpackStaticEntries()[Int(idx)].0: idx]) { _, new in new }
+            )
         }
     }
 
@@ -1137,7 +1148,7 @@ enum AcrH2Hpack {
         if idx <= 0 {
             return nil
         } else if idx <= 61 {
-            return hpackStaticEntries()[idx]
+            return hpackStaticEntries()[Int(idx)]
         } else {
             return listNthEntry(ctx.entries, idx - 62)
         }
@@ -1148,7 +1159,7 @@ enum AcrH2Hpack {
         if idx > 61 {
             return 0
         } else {
-            let entry = hpackStaticEntries()[idx]
+            let entry = hpackStaticEntries()[Int(idx)]
             if !(entry.0 == name) {
                 return 0
             } else if entry.1 == val {

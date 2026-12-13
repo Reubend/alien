@@ -3785,10 +3785,11 @@ function xaM4bPinTrampMask(cliMainP, tbl) {
   const m6 = (numberp(xaLblGetVal("rt_call_clo_vec", tbl)) ? (m5 | 64n) : m5);
   const m7 = (numberp(xaLblGetVal("m4b_parse_cli_dashdash", tbl)) ? (m6 | 128n) : m6);
   const m8 = (numberp(xaLblGetVal("rt_sb_longjmp", tbl)) ? (m7 | 256n) : m7);
-  if (numberp(xaLblGetVal("rt_crc32c_hw", tbl))) {
-    return (m8 | 512n);
+  const m9 = (numberp(xaLblGetVal("rt_crc32c_hw", tbl)) ? (m8 | 512n) : m8);
+  if (numberp(xaLblGetVal("rt_x64_wr_slow", tbl))) {
+    return (m9 | 2048n);
   } else {
-    return m8;
+    return m9;
   }
 }
 

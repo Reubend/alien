@@ -1053,10 +1053,16 @@ xa_air_m4b_tramp_mask_from_kept(CliMainP, RtKept, URefs, BcloRefs0) ->
         true -> (M6 bor 256);
         false -> M6
     end,
-    case (al_truthy(xa_sb_has_p("rt_crc32c_raw", RtKept)) orelse
+    M8 = case (al_truthy(xa_sb_has_p("rt_crc32c_raw", RtKept)) orelse
         al_truthy(xa_sb_has_p("rt_crc32c_hw", RtKept))) of
         true -> (M7 bor 512);
         false -> M7
+    end,
+    case (al_truthy(xa_sb_has_p("rt_w1d_vec_writable", RtKept)) orelse
+        al_truthy(xa_sb_has_p("rt_x64_wr_slow", RtKept)) orelse
+        al_truthy(xa_air_rt_in_list_p("rt_w1d_vec_writable", URefs))) of
+        true -> (M8 bor 2048);
+        false -> M8
     end.
 
 %% Prove the startup lookup for export name `nm` succeeds using the exact export rules of `xa-build-user-data`.

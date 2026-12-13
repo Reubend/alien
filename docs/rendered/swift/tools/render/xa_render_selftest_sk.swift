@@ -6,9 +6,9 @@
 private func xarStSkSkipStr(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return -1
-    } else if s[i] == 92 {
+    } else if s[Int(i)] == 92 {
         return xarStSkSkipStr(s, i + 2, n)
-    } else if s[i] == 34 {
+    } else if s[Int(i)] == 34 {
         return i + 1
     } else {
         return xarStSkSkipStr(s, i + 1, n)
@@ -19,9 +19,9 @@ private func xarStSkSkipStr(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
 private func xarStSkSkipBt(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return -1
-    } else if s[i] == 96 {
+    } else if s[Int(i)] == 96 {
         return i + 1
-    } else if s[i] == 10 {
+    } else if s[Int(i)] == 10 {
         return -1
     } else {
         return xarStSkSkipBt(s, i + 1, n)
@@ -34,9 +34,9 @@ private func xarStSkSkipBlk(_ s: String, _ i: Int64, _ n: Int64, _ depth: Int64)
         return i
     } else if (i + 1) >= n {
         return -1
-    } else if (s[i] == 47 && s[i + 1] == 42) {
+    } else if (s[Int(i)] == 47 && s[Int(i + 1)] == 42) {
         return xarStSkSkipBlk(s, i + 2, n, depth + 1)
-    } else if (s[i] == 42 && s[i + 1] == 47) {
+    } else if (s[Int(i)] == 42 && s[Int(i + 1)] == 47) {
         return xarStSkSkipBlk(s, i + 2, n, depth - 1)
     } else {
         return xarStSkSkipBlk(s, i + 1, n, depth)
@@ -58,7 +58,7 @@ private func xarStSkBalLoop(_ s: String, _ i: Int64, _ n: Int64, _ stk: Any?) ->
     if i >= n {
         return stk == nil
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if cc == 0 {
             return nil
         } else if cc == 34 {
@@ -75,9 +75,9 @@ private func xarStSkBalLoop(_ s: String, _ i: Int64, _ n: Int64, _ stk: Any?) ->
             } else {
                 return xarStSkBalLoop(s, nxt, n, stk)
             }
-        } else if (cc == 47 && (i + 1) < n && s[i + 1] == 47) {
+        } else if (cc == 47 && (i + 1) < n && s[Int(i + 1)] == 47) {
             return xarStSkBalLoop(s, xarStSkSkipLine(s, i + 2, n), n, stk)
-        } else if (cc == 47 && (i + 1) < n && s[i + 1] == 42) {
+        } else if (cc == 47 && (i + 1) < n && s[Int(i + 1)] == 42) {
             let nxt = xarStSkSkipBlk(s, i + 2, n, 1)
             if nxt < 0 {
                 return nil

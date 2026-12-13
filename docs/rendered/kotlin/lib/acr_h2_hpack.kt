@@ -637,15 +637,15 @@ object AcrH2Hpack {
     // Construct the complete RFC 7541 Appendix B Huffman encode and decode tables.
     private fun buildHuffTable(): H2HuffTable {
         val lens = huffBitlensVec()
-        val counts = huffCountLens(lens, 0L, i64VecMake(32L, 0L))
-        val nextC = huffNextCodes(counts, 1L, 0L, i64VecMake(32L, 0L))
-        val codes = huffAssignCodes(lens, nextC, 0L, i64VecMake(257L, 0L))
+        val counts = huffCountLens(lens, 0L, LongArray(32) { 0L })
+        val nextC = huffNextCodes(counts, 1L, 0L, LongArray(32) { 0L })
+        val codes = huffAssignCodes(lens, nextC, 0L, LongArray(257) { 0L })
         val tacc = huffTrieBuild(
             codes,
             lens,
-            i64VecMake(520L, -1L),
-            i64VecMake(520L, -1L),
-            i64VecMake(520L, -1L),
+            LongArray(520) { -1L },
+            LongArray(520) { -1L },
+            LongArray(520) { -1L },
             0L,
             1L
         )

@@ -2996,7 +2996,7 @@ func xaRefHasUpperP(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return nil
     } else if ({
-        let c = s[i]
+        let c = s[Int(i)]
         return (c >= 65 && c <= 90)
     }()) {
         return true

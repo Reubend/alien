@@ -1492,7 +1492,7 @@ func xaScanDefun(_ f: Any?, _ isloc: Any?, _ rem: Any?, _ mod: Any?) -> Any? {
         let v2 = mod2.1.1.1
         let nfuns = xaSbPut(fname, rec, v2[0])
         let __th_1 = 1
-        let __th_2 = v2[__th_1]
+        let __th_2 = v2[Int(__th_1)]
         let __th_3 = (fname, __th_2)
         let __th_4 = (v2.merging([0: nfuns]) { _, new in new }).merging([1: __th_3]) { _, new in new }
         let __th_5 = xaCmodWithV(mod2, __th_4)
@@ -1515,7 +1515,7 @@ func xaScanDefunUpdate(_ fname: Any?, _ oldrec: Any?, _ arity: Any?, _ params: A
     let rec = [fid, arity, params, body]
     let v = mod.1.1.1
     let __th_1 = 0
-    let __th_2 = v[__th_1]
+    let __th_2 = v[Int(__th_1)]
     let __th_3 = xaSbPut(fname, rec, __th_2)
     let __th_4 = v.merging([0: __th_3]) { _, new in new }
     let __th_5 = xaCmodWithV(mod, __th_4)
@@ -2282,7 +2282,7 @@ func xaSplitCommaLoop(_ s: String, _ n: Int64, _ start: Int64, _ i: Int64, _ acc
         } else {
             return reverse(acc)
         }
-    } else if s[i] == 44 {
+    } else if s[Int(i)] == 44 {
         let part = sub(s, start, i)
         let nacc = (Int64(part.count) > 0 ? (part, acc) : acc)
         return xaSplitCommaLoop(s, n, i + 1, i + 1, nacc)

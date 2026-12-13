@@ -25,7 +25,7 @@ func xaTrZencLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return acc
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         return xaTrZencLoop(
             s,
             i + 1,
@@ -65,15 +65,15 @@ func xaTrHexVal(_ c: Any?) -> Any? {
 func xaTrZdecLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return acc
-    } else if !(s[i] == 122) {
+    } else if !(s[Int(i)] == 122) {
         return xaTrZdecLoop(s, i + 1, n, acc + sub(s, i, i + 1))
-    } else if ((i + 1) < n && s[i + 1] == 122) {
+    } else if ((i + 1) < n && s[Int(i + 1)] == 122) {
         return xaTrZdecLoop(s, i + 2, n, acc + "z")
     } else if (i + 2) >= n {
         return nil
     } else {
-        let hi = xaTrHexVal(s[i + 1])
-        let lo = xaTrHexVal(s[i + 2])
+        let hi = xaTrHexVal(s[Int(i + 1)])
+        let lo = xaTrHexVal(s[Int(i + 2)])
         if (hi < 0 || lo < 0) {
             return nil
         } else {
@@ -3747,8 +3747,8 @@ func xaTrK3(_ a: Any?, _ b: Any?, _ c: Any?) -> Any? {
 func xaTrKNum(_ k: Any?, _ i: Any?, _ e: Any?, _ acc: Any?) -> Any? {
     if i >= e {
         return acc
-    } else if (k[i] >= 48 && k[i] <= 57) {
-        return xaTrKNum(k, i + 1, e, (acc * 10) + (k[i] - 48))
+    } else if (k[Int(i)] >= 48 && k[Int(i)] <= 57) {
+        return xaTrKNum(k, i + 1, e, (acc * 10) + (k[Int(i)] - 48))
     } else {
         return -1
     }
@@ -3760,7 +3760,7 @@ func xaTrK2Split(_ k: Any?, _ off: Any?) -> Any? {
     let c = stringFind(k, ":", off)
     let n = (c > off ? xaTrKNum(k, off, c, 0) : -1)
     let e = c + (1 + n)
-    if (n < 0 || e >= Int64(k.count) || !(k[e] == 124)) {
+    if (n < 0 || e >= Int64(k.count) || !(k[Int(e)] == 124)) {
         return nil
     } else {
         return (sub(k, c + 1, e), sub(k, e + 1, Int64(k.count)))

@@ -930,7 +930,7 @@ func xaAirRtPushVecElems(_ v: Any?, _ i: Any?, _ n: Any?, _ stk: Any?) -> Any? {
     if i >= n {
         return stk
     } else {
-        return xaAirRtPushVecElems(v, i + 1, n, (v[i], stk))
+        return xaAirRtPushVecElems(v, i + 1, n, (v[Int(i)], stk))
     }
 }
 
@@ -1387,7 +1387,7 @@ private func xaAirRtQvalPushVec(_ v: Any?, _ i: Any?, _ slot: Any?, _ stk: Any?)
     if i < 0 {
         return stk
     } else {
-        return xaAirRtQvalPushVec(v, i - 1, slot, ((slot, v[i]), stk))
+        return xaAirRtQvalPushVec(v, i - 1, slot, ((slot, v[Int(i)]), stk))
     }
 }
 
@@ -2390,7 +2390,7 @@ private func xaAirR5spBlkHasP(_ insts: Any?, _ i: Any?, _ n: Any?, _ tm: Any?) -
             pairp(targs) &&
             xaAirR5spTargetP(xaAirVCalleeName(targs)) != nil)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = xaAirInstOp(ins)
         let args = xaAirInstArgs(ins)
         if (((stringp(op) ? op : String(op))) == "call.rt" &&
@@ -2408,7 +2408,7 @@ private func xaAirR5spBlksHasP(_ blocks: Any?, _ i: Any?, _ nb: Any?) -> Any? {
     if i >= nb {
         return nil
     } else {
-        let blk = blocks[i]
+        let blk = blocks[Int(i)]
         if (xaAirR5spBlkHasP(xaAirBlkInsts(blk), 0, Int64(xaAirBlkInsts(blk).count), xaAirBlkTerm(blk))) != nil {
             return true
         } else {
@@ -2460,7 +2460,7 @@ private func xaAirR5spScanInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ ret06M: A
     if i >= n {
         return [ci64, cfix, in06, chg]
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let dsts = xaAirInstDsts(ins)
         if (dsts == nil || dsts.1 != nil) {
             return xaAirR5spScanInsts(insts, i + 1, n, ret06M, ci64, cfix, in06, chg)
@@ -2560,7 +2560,7 @@ private func xaAirR5spScanBlks(_ blocks: Any?, _ i: Any?, _ nb: Any?, _ ret06M: 
     if i >= nb {
         return [ci64, cfix, in06, chg]
     } else {
-        let blk = blocks[i]
+        let blk = blocks[Int(i)]
         let insts = xaAirBlkInsts(blk)
         let r = xaAirR5spScanInsts(insts, 0, Int64(insts.count), ret06M, ci64, cfix, in06, chg)
         return xaAirR5spScanBlks(blocks, i + 1, nb, ret06M, nth(0, r), nth(1, r), nth(2, r), nth(3, r))
@@ -2599,7 +2599,7 @@ private func xaAirR5spCollectEdges(_ blocks: Any?, _ i: Any?, _ nb: Any?, _ edge
     if i >= nb {
         return edgesM
     } else {
-        let tm = xaAirBlkTerm(blocks[i])
+        let tm = xaAirBlkTerm(blocks[Int(i)])
         return xaAirR5spCollectEdges(blocks, i + 1, nb, xaAirR5spTermEdges(xaAirTermArgs(tm), edgesM))
     }
 }
@@ -2650,7 +2650,7 @@ private func xaAirR5spPropBlks(_ blocks: Any?, _ i: Any?, _ nb: Any?, _ edgesM: 
     if i >= nb {
         return [cfix, in06, chg]
     } else {
-        let blk = blocks[i]
+        let blk = blocks[Int(i)]
         let ps = xaAirBlkParams(blk)
         let bn = xaAirBlkName(blk)
         let edges = ((pairp(ps) && !((xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) != nil)) ? edgesM[bn] : nil)
@@ -2687,7 +2687,7 @@ private func xaAirR5spRetsIn06P(_ blocks: Any?, _ i: Any?, _ nb: Any?, _ in06: A
     if i >= nb {
         return seenRet
     } else {
-        let tm = xaAirBlkTerm(blocks[i])
+        let tm = xaAirBlkTerm(blocks[Int(i)])
         let top0 = xaAirTermOp(tm)
         let top = (stringp(top0) ? top0 : String(top0))
         let targs = xaAirTermArgs(tm)
@@ -2786,7 +2786,7 @@ private func xaAirR5spRwInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ cfix: Any?,
     if i >= n {
         return ((chg != nil ? xaAirListToVec(reverse(acc)) : insts), chg)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op0 = xaAirInstOp(ins)
         let op = (stringp(op0) ? op0 : String(op0))
         let args = xaAirInstArgs(ins)
@@ -2815,7 +2815,7 @@ private func xaAirR5spRwBlks(_ blocks: Any?, _ i: Any?, _ nb: Any?, _ cfix: Any?
     if i >= nb {
         return ((chg != nil ? xaAirListToVec(reverse(acc)) : blocks), chg)
     } else {
-        let blk = blocks[i]
+        let blk = blocks[Int(i)]
         let insts = xaAirBlkInsts(blk)
         let ir = xaAirR5spRwInsts(insts, 0, Int64(insts.count), cfix, in06, nil, nil)
         let tm = xaAirBlkTerm(blk)

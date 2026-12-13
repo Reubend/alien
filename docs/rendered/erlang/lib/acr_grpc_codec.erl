@@ -1033,15 +1033,12 @@ gs_hpack_decode(Ctx, Block, Pos, Size, Count, Upds, Acc) ->
             end
     end.
 
-%% Strip PADDED and PRIORITY fields from a validated HEADERS payload.
+%% Strip PADDED and PRIORITY fields from a HEADERS payload, failing closed to "" if truncated or over-padded.
 % -spec strip_headers(integer(), string()) -> string().
 strip_headers(Flags, Payload) ->
+    N = al_len(Payload),
     Padded = (not ((Flags band 8) =:= 0)),
     Prio = (not ((Flags band 32) =:= 0)),
-    Pad = case al_truthy(Padded) of
-        true -> al_at(Payload, 0);
-        false -> 0
-    end,
     Start = al_wrap((case al_truthy(Padded) of
     true -> 1;
     false -> 0
@@ -1049,14 +1046,36 @@ end + case al_truthy(Prio) of
     true -> 5;
     false -> 0
 end)),
-    al_sub(Payload, Start, al_wrap((al_len(Payload) - Pad))).
+    case (Start > N) of
+        true -> "";
+        false ->
+            Pad = case al_truthy(Padded) of
+                true -> al_at(Payload, 0);
+                false -> 0
+            end,
+            End = al_wrap((N - Pad)),
+            case (End =< Start) of
+                true -> "";
+                false -> al_sub(Payload, Start, End)
+            end
+    end.
 
-%% Strip PADDED bytes from a validated DATA payload.
+%% Strip PADDED bytes from a DATA payload, failing closed to "" if empty or over-padded.
 % -spec strip_data(integer(), string()) -> string().
 strip_data(Flags, Payload) ->
     case ((Flags band 8) =:= 0) of
         true -> Payload;
-        false -> al_sub(Payload, 1, al_wrap((al_len(Payload) - al_at(Payload, 0))))
+        false ->
+            N = al_len(Payload),
+            case (N =< 0) of
+                true -> "";
+                false ->
+                    End = al_wrap((N - al_at(Payload, 0))),
+                    case (End =< 1) of
+                        true -> "";
+                        false -> al_sub(Payload, 1, End)
+                    end
+            end
     end.
 
 %% Sum of fragment lengths.
@@ -1067,12 +1086,23 @@ chunks_len(Xs, Acc) ->
         false -> chunks_len(al_cdr(Xs), al_wrap((Acc + al_len(al_car(Xs)))))
     end.
 
-%% Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame.
+%% Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame (clamped >= 1 to guarantee progress).
 % -spec header_frames(integer(), string(), integer(), integer(), boolean(), boolean(), list(string())) -> string().
 header_frames(Sid, Block, Off, MaxFrame, Es, First, Acc) ->
     N = al_len(Block),
-    Take = imin(al_wrap((N - Off)), MaxFrame),
-    Last = (al_wrap((Off + Take)) >= N),
+    Pos = case (Off < 0) of
+        true -> 0;
+        false -> case (Off > N) of
+            true -> N;
+            false -> Off
+        end
+    end,
+    Mf = case (MaxFrame < 1) of
+        true -> 16384;
+        false -> MaxFrame
+    end,
+    Take = imin(al_wrap((N - Pos)), Mf),
+    Last = (al_wrap((Pos + Take)) >= N),
     Flags = (case (al_truthy(First) andalso al_truthy(Es)) of
     true -> 1;
     false -> 0
@@ -1087,12 +1117,12 @@ end),
         end,
         Flags,
         Sid,
-        al_sub(Block, Off, al_wrap((Off + Take)))
+        al_sub(Block, Pos, al_wrap((Pos + Take)))
     ),
     Acc1 = al_cons(Frame, Acc),
     case al_truthy(Last) of
         true -> bytes_concat(lists:reverse(Acc1));
-        false -> header_frames(Sid, Block, al_wrap((Off + Take)), MaxFrame, Es, nil, Acc1)
+        false -> header_frames(Sid, Block, al_wrap((Pos + Take)), Mf, Es, nil, Acc1)
     end.
 
 %% Trailer pairs carrying grpc-status, an optional percent-encoded grpc-message, and validated custom

@@ -504,6 +504,7 @@ object AcrRaft {
             term >= 1152921504606846974L ||
             candidate < 0L ||
             lastTerm < 0L ||
+            lastTerm > term ||
             lastIndex < 0L ||
             lastIndex >= 1152921504606846974L) {
             return Pair(st, null)
@@ -522,12 +523,18 @@ object AcrRaft {
         }
     }
 
-    // Process RequestVoteReply: step down on higher term, else report whether the vote counts now.
+    // Process RequestVoteReply: ignore out-of-range terms, step down on higher term, else count vote.
     fun raftHandleVoteReply(st: RaftNodeState, replyTerm: Long, granted: Boolean): Pair<RaftNodeState, Boolean> {
-        if (replyTerm > st.term) {
-            return Pair(stepDownIfHigher(st, replyTerm), null)
-        } else {
-            return Pair(st, (granted && st.role == "candidate" && replyTerm == st.term))
+        when {
+            replyTerm >= 1152921504606846974L -> {
+                return Pair(st, null)
+            }
+            replyTerm > st.term -> {
+                return Pair(stepDownIfHigher(st, replyTerm), null)
+            }
+            else -> {
+                return Pair(st, (granted && st.role == "candidate" && replyTerm == st.term))
+            }
         }
     }
 
@@ -550,8 +557,8 @@ object AcrRaft {
     }
 
     // Single-pass contiguity check + conflict-only merge + entry count; returns (cons merged last-new)
-    // or nil if entries are non-contiguous, carry invalid terms, open a gap, or conflict with committed/snapshot state.
-    private fun mergeContiguous(st: RaftNodeState, entries: List<RaftLogEntry>, expectedIndex: Long, rpcTerm: Long): Pair<RaftNodeState, Long>? {
+    // or nil if entries are non-contiguous, carry non-monotonic or invalid terms, or conflict with committed/snapshot state.
+    private fun mergeContiguous(st: RaftNodeState, entries: List<RaftLogEntry>, expectedIndex: Long, rpcTerm: Long, prevTerm: Long): Pair<RaftNodeState, Long>? {
         if (entries == null) {
             return Pair(st, expectedIndex - 1L)
         } else {
@@ -566,14 +573,14 @@ object AcrRaft {
                 val nextExp = expectedIndex + 1L
                 when {
                     i < snap -> {
-                        return mergeContiguous(st, entries.second, nextExp, rpcTerm)
+                        return mergeContiguous(st, entries.second, nextExp, rpcTerm, prevTerm)
                     }
-                    et > rpcTerm -> {
+                    (et > rpcTerm || et < prevTerm) -> {
                         return null
                     }
                     i == snap -> {
                         if (et == st.snapshotTerm) {
-                            return mergeContiguous(st, entries.second, nextExp, rpcTerm)
+                            return mergeContiguous(st, entries.second, nextExp, rpcTerm, et)
                         } else {
                             return null
                         }
@@ -582,16 +589,16 @@ object AcrRaft {
                         return null
                     }
                     i == (last + 1L) -> {
-                        return mergeContiguous(stAppend(st, e), entries.second, nextExp, rpcTerm)
+                        return mergeContiguous(stAppend(st, e), entries.second, nextExp, rpcTerm, et)
                     }
                     raftTermAt(st, i) == et -> {
-                        return mergeContiguous(st, entries.second, nextExp, rpcTerm)
+                        return mergeContiguous(st, entries.second, nextExp, rpcTerm, et)
                     }
                     i <= st.commitIndex -> {
                         return null
                     }
                     else -> {
-                        return mergeContiguous(stAppend(stTruncateAfter(st, i - 1L), e), entries.second, nextExp, rpcTerm)
+                        return mergeContiguous(stAppend(stTruncateAfter(st, i - 1L), e), entries.second, nextExp, rpcTerm, et)
                     }
                 }
             }
@@ -609,6 +616,7 @@ object AcrRaft {
                 (prevIndex < 0L ||
                     prevIndex >= 1152921504606846974L ||
                     prevTerm < 0L ||
+                    prevTerm > term ||
                     prevIndex > st1.lastIndex) -> {
                     return Pair(st1, null)
                 }
@@ -616,7 +624,7 @@ object AcrRaft {
                     return Pair(st1, null)
                 }
                 else -> {
-                    val res = mergeContiguous(st1, entries, prevIndex + 1L, term)
+                    val res = mergeContiguous(st1, entries, prevIndex + 1L, term, prevTerm)
                     if (res == null) {
                         return Pair(st1, null)
                     } else {
@@ -650,7 +658,8 @@ object AcrRaft {
             term >= 1152921504606846974L ||
             lastIncludedIndex <= 0L ||
             lastIncludedIndex >= 1152921504606846974L ||
-            lastIncludedTerm < 0L) {
+            lastIncludedTerm < 0L ||
+            lastIncludedTerm > term) {
             return Pair(st, null)
         } else {
             val st1 = becomeFollower(stepDownIfHigher(st, term))
@@ -1111,6 +1120,9 @@ object AcrRaft {
     // AppendEntriesReply core using dynamic voter set vs.
     private fun appendReplyVoters(st: RaftNodeState, peer: Long, replyTerm: Long, success: Boolean, matchIdx: Long, vs: List<Long>): RaftNodeState {
         when {
+            replyTerm >= 1152921504606846974L -> {
+                return st
+            }
             replyTerm > st.term -> {
                 return stepDownIfHigher(st, replyTerm)
             }
@@ -1154,6 +1166,9 @@ object AcrRaft {
     // InstallSnapshotReply core using dynamic voter set vs.
     private fun snapshotReplyVoters(st: RaftNodeState, peer: Long, replyTerm: Long, success: Boolean, snapIndex: Long, vs: List<Long>): RaftNodeState {
         when {
+            replyTerm >= 1152921504606846974L -> {
+                return st
+            }
             replyTerm > st.term -> {
                 return stepDownIfHigher(st, replyTerm)
             }
@@ -1331,15 +1346,19 @@ object AcrRaft {
     // !caps: !actors
     private fun startElection(rt: RaftNodeRt): RaftNodeRt {
         val st = rt.st
-        val id = st.id
-        val st1 = ((st.copy(term = st.term + 1L)).copy(role = "candidate")).copy(votedFor = id)
-        val pr = persistMeta(((rt.copy(st = st1)).copy(votes = (emptyMap() + (id to true)))).copy(leaderHint = -1L))
-        if (!(pr.second != null)) {
-            return rt.copy(storeSeq = pr.first.storeSeq)
+        if (st.term >= 1152921504606846973L) {
+            return rt
         } else {
-            val rt1 = pr.first
-            broadcastVote(rt1, rt1.voters)
-            return maybeWin(rt1)
+            val id = st.id
+            val st1 = ((st.copy(term = st.term + 1L)).copy(role = "candidate")).copy(votedFor = id)
+            val pr = persistMeta(((rt.copy(st = st1)).copy(votes = (emptyMap() + (id to true)))).copy(leaderHint = -1L))
+            if (!(pr.second != null)) {
+                return rt.copy(storeSeq = pr.first.storeSeq)
+            } else {
+                val rt1 = pr.first
+                broadcastVote(rt1, rt1.voters)
+                return maybeWin(rt1)
+            }
         }
     }
 

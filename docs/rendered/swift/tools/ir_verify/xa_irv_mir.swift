@@ -294,7 +294,7 @@ private func xavAmirAlnumByteP(_ c: Int64) -> Bool {
 
 /// Index of the first byte of `s` at or after `i` (below `n`) that is no ASCII letter or digit, or `n`.
 private func xavAmirAlnumEnd(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
-    if (i < n && xavAmirAlnumByteP(s[i])) {
+    if (i < n && xavAmirAlnumByteP(s[Int(i)])) {
         return xavAmirAlnumEnd(s, i + 1, n)
     } else {
         return i
@@ -303,7 +303,7 @@ private func xavAmirAlnumEnd(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
 
 /// Index of the first byte of `s` at or after `i` (below `n`) that is no ASCII digit, or `n`.
 private func xavAmirDigitEnd(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
-    if (i < n && s[i] >= 48 && s[i] <= 57) {
+    if (i < n && s[Int(i)] >= 48 && s[Int(i)] <= 57) {
         return xavAmirDigitEnd(s, i + 1, n)
     } else {
         return i
@@ -314,7 +314,7 @@ private func xavAmirDigitEnd(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
 /// object prefix whose hash another unit already took (`o<hash>_<idx>_`).
 private func xavAmirDigitGroupsEnd(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     let e = xavAmirDigitEnd(s, i, n)
-    if (e > i && e < n && s[e] == 95) {
+    if (e > i && e < n && s[Int(e)] == 95) {
         return xavAmirDigitGroupsEnd(s, e + 1, n)
     } else {
         return i
@@ -333,8 +333,8 @@ private func xavAmirObjpfxLen(_ lbl: String) -> Int64 {
     let e = xavAmirAlnumEnd(lbl, s, n)
     if (e > s &&
         e < n &&
-        lbl[e] == 95 &&
-        !(lbl[s] == 120) &&
+        lbl[Int(e)] == 95 &&
+        !(lbl[Int(s)] == 120) &&
         !((e - s) == 5 && (stringEqAt(lbl, s, "alien")) != nil)) {
         return xavAmirDigitGroupsEnd(lbl, e + 1, n)
     } else {
@@ -1242,7 +1242,7 @@ private func xavAmirFpxProp(_ dst: Int64, _ st: [Any], _ states: [Any], _ wl: [A
     if (dst < 0 || dst >= Int64(states.count)) {
         return (states, wl)
     } else {
-        let cur = states[dst]
+        let cur = states[Int(dst)]
         if cur == nil {
             return (vecSet(states, dst, st), (dst, wl))
         } else {
@@ -1295,7 +1295,7 @@ private func xavAmirFpxIndexLbls(_ iv: [Any], _ i: Int64, _ n: Int64, _ l2i: [An
     if i >= n {
         return l2i
     } else {
-        let ins = iv[i]
+        let ins = iv[Int(i)]
         return xavAmirFpxIndexLbls(
             iv,
             i + 1,
@@ -1310,7 +1310,7 @@ private func xavAmirFpxExtraEntries(_ iv: [Any], _ i: Int64, _ n: Int64, _ l2i: 
     if i >= n {
         return acc
     } else {
-        let ins = iv[i]
+        let ins = iv[Int(i)]
         if ins.0 == 15 {
             let k = xavLblKey(xavI2(ins))
             return xavAmirFpxExtraEntries(iv, i + 1, n, l2i, ((l2i.index(forKey: k) != nil) ? (l2i[k], acc) : acc))
@@ -1327,8 +1327,8 @@ private func xavAmirFpxWl(_ wl: [Any], _ iv: [Any], _ n: Int64, _ l2i: [AnyHasha
     } else {
         let i = wl.0
         let rem = wl.1
-        let st = states[i]
-        let ins = iv[i]
+        let st = states[Int(i)]
+        let ins = iv[Int(i)]
         let op = ins.0
         let st1 = xavAmirFpxStep(st, ins)
         let cc0 = st[3]
@@ -1363,7 +1363,7 @@ private func xavAmirFpxCheckSites(_ iv: [Any], _ states: [Any], _ i: Int64, _ n:
     if i >= n {
         return nil
     } else {
-        let op = iv[i].0
+        let op = iv[Int(i)].0
         let need = ({
             if (op == 215 || op == 216) {
                 return 1
@@ -1376,7 +1376,7 @@ private func xavAmirFpxCheckSites(_ iv: [Any], _ states: [Any], _ i: Int64, _ n:
         if need == 0 {
             return xavAmirFpxCheckSites(iv, states, i + 1, n, fnName)
         } else {
-            let st = states[i]
+            let st = states[Int(i)]
             let gm = (st == nil ? 0 : st[0])
             if !((gm & need) == 0) {
                 return xavAmirFpxCheckSites(iv, states, i + 1, n, fnName)
@@ -1403,11 +1403,11 @@ func xavAmirFpxGuardErr(_ insts: [Any], _ fnName: String, _ jtbls: Any?) -> Stri
         return nil
     } else {
         let n = xavListLen(insts)
-        let iv = xavAmirFpxL2v(insts, vecMake(n, nil), 0)
+        let iv = xavAmirFpxL2v(insts, Array(repeating: nil, count: Int(n)), 0)
         let l2i = xavAmirFpxIndexLbls(iv, 0, n, [:])
         let jtIdxs = xavAmirFpxJtblIdxs(jtbls, l2i, nil)
         let seeds = (0, xavAmirFpxExtraEntries(iv, 0, n, l2i, nil))
-        let r0 = xavAmirFpxPropList(seeds, [0, 0, [:], 0], vecMake(n, nil), nil)
+        let r0 = xavAmirFpxPropList(seeds, [0, 0, [:], 0], Array(repeating: nil, count: Int(n)), nil)
         let states = xavAmirFpxWl(r0.1, iv, n, l2i, jtIdxs, r0.0)
         return xavAmirFpxCheckSites(iv, states, 0, n, fnName)
     }
@@ -2541,7 +2541,7 @@ func xavAmirSoffsGet(_ soffs: Any?, _ r: Int64) -> Int64 {
         if si < 0 {
             return 0
         } else {
-            return soffs[si]
+            return soffs[Int(si)]
         }
     }
 }

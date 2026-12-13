@@ -19,12 +19,12 @@ fun xaParPackCacc(cacc: Any?, revIdx: Any?, pkFwd: Any?, relsFwd: Any?): Any? {
         (revIdx == 0L &&
             pkFwd == null &&
             relsFwd == null &&
-            !(i64VecMake(0L, 0L) == i64VecMake(0L, 0L))) -> {
+            !(LongArray(0) { 0L } == LongArray(0) { 0L })) -> {
             val total = xaParCountCacc(cacc, 0L)
             if (total == 0L) {
-                return listOf(0L, i64VecMake(0L, 0L), null)
+                return listOf(0L, LongArray(0) { 0L }, null)
             } else {
-                return xaParFillCacc(cacc, 0L, total - 1L, i64VecMake(total, 0L), null)
+                return xaParFillCacc(cacc, 0L, total - 1L, LongArray(total.toInt()) { 0L }, null)
             }
         }
         cacc == null -> {

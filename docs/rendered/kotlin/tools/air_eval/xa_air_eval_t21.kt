@@ -190,22 +190,40 @@ private fun xaireVecxAppendFam(fam: String, a: Any?, b: Any?, na: Long, nb: Long
     val tot = na + nb
     when (fam) {
         "vec" -> {
-            return xaireVecxCopyVec(xaireVecxCopyVec(vecMake(tot, null), a, 0L, 0L, na), b, 0L, na, nb)
+            return xaireVecxCopyVec(xaireVecxCopyVec(List(tot.toInt()) { null }, a, 0L, 0L, na), b, 0L, na, nb)
         }
         "i64" -> {
-            return xaireVecxCopyI64(xaireVecxCopyI64(i64VecMake(tot, 0L), a, 0L, 0L, na), b, 0L, na, nb)
+            return xaireVecxCopyI64(xaireVecxCopyI64(LongArray(tot.toInt()) { 0L }, a, 0L, 0L, na), b, 0L, na, nb)
         }
         "f64" -> {
-            return xaireVecxCopyF64(xaireVecxCopyF64(f64VecMake(tot, 0.0), a, 0L, 0L, na), b, 0L, na, nb)
+            return xaireVecxCopyF64(
+                xaireVecxCopyF64(DoubleArray(tot.toInt()) { 0.0 }, a, 0L, 0L, na),
+                b,
+                0L,
+                na,
+                nb
+            )
         }
         "f32" -> {
-            return xaireVecxCopyF32(xaireVecxCopyF32(f32VecMake(tot, 0.0), a, 0L, 0L, na), b, 0L, na, nb)
+            return xaireVecxCopyF32(
+                xaireVecxCopyF32(FloatArray(tot.toInt()) { 0.0.toFloat() }, a, 0L, 0L, na),
+                b,
+                0L,
+                na,
+                nb
+            )
         }
         "i32" -> {
-            return xaireVecxCopyI32(xaireVecxCopyI32(i32VecMake(tot, 0L), a, 0L, 0L, na), b, 0L, na, nb)
+            return xaireVecxCopyI32(xaireVecxCopyI32(IntArray(tot.toInt()) { 0 }, a, 0L, 0L, na), b, 0L, na, nb)
         }
         else -> {
-            return xaireVecxCopyU8(xaireVecxCopyU8(u8VecMake(tot, 0L), a, 0L, 0L, na), b, 0L, na, nb)
+            return xaireVecxCopyU8(
+                xaireVecxCopyU8(ByteArray(tot.toInt()) { 0L.toByte() }, a, 0L, 0L, na),
+                b,
+                0L,
+                na,
+                nb
+            )
         }
     }
 }
@@ -215,22 +233,22 @@ private fun xaireVecxPushFam(fam: String, v: Any?, n: Long, x: Any?): Any? {
     val tot = n + 1L
     when (fam) {
         "vec" -> {
-            return vecSet(xaireVecxCopyVec(vecMake(tot, null), v, 0L, 0L, n), n, x)
+            return vecSet(xaireVecxCopyVec(List(tot.toInt()) { null }, v, 0L, 0L, n), n, x)
         }
         "i64" -> {
-            return i64VecSet(xaireVecxCopyI64(i64VecMake(tot, 0L), v, 0L, 0L, n), n, x)
+            return i64VecSet(xaireVecxCopyI64(LongArray(tot.toInt()) { 0L }, v, 0L, 0L, n), n, x)
         }
         "f64" -> {
-            return f64VecSet(xaireVecxCopyF64(f64VecMake(tot, 0.0), v, 0L, 0L, n), n, x)
+            return f64VecSet(xaireVecxCopyF64(DoubleArray(tot.toInt()) { 0.0 }, v, 0L, 0L, n), n, x)
         }
         "f32" -> {
-            return f32VecSet(xaireVecxCopyF32(f32VecMake(tot, 0.0), v, 0L, 0L, n), n, x)
+            return f32VecSet(xaireVecxCopyF32(FloatArray(tot.toInt()) { 0.0.toFloat() }, v, 0L, 0L, n), n, x)
         }
         "i32" -> {
-            return i32VecSet(xaireVecxCopyI32(i32VecMake(tot, 0L), v, 0L, 0L, n), n, x)
+            return i32VecSet(xaireVecxCopyI32(IntArray(tot.toInt()) { 0 }, v, 0L, 0L, n), n, x)
         }
         else -> {
-            return u8VecSet(xaireVecxCopyU8(u8VecMake(tot, 0L), v, 0L, 0L, n), n, x)
+            return u8VecSet(xaireVecxCopyU8(ByteArray(tot.toInt()) { 0L.toByte() }, v, 0L, 0L, n), n, x)
         }
     }
 }
@@ -239,22 +257,22 @@ private fun xaireVecxPushFam(fam: String, v: Any?, n: Long, x: Any?): Any? {
 private fun xaireVecxSubFam(fam: String, v: Any?, lo: Long, cnt: Long): Any? {
     when (fam) {
         "vec" -> {
-            return xaireVecxCopyVec(vecMake(cnt, null), v, lo, 0L, cnt)
+            return xaireVecxCopyVec(List(cnt.toInt()) { null }, v, lo, 0L, cnt)
         }
         "i64" -> {
-            return xaireVecxCopyI64(i64VecMake(cnt, 0L), v, lo, 0L, cnt)
+            return xaireVecxCopyI64(LongArray(cnt.toInt()) { 0L }, v, lo, 0L, cnt)
         }
         "f64" -> {
-            return xaireVecxCopyF64(f64VecMake(cnt, 0.0), v, lo, 0L, cnt)
+            return xaireVecxCopyF64(DoubleArray(cnt.toInt()) { 0.0 }, v, lo, 0L, cnt)
         }
         "f32" -> {
-            return xaireVecxCopyF32(f32VecMake(cnt, 0.0), v, lo, 0L, cnt)
+            return xaireVecxCopyF32(FloatArray(cnt.toInt()) { 0.0.toFloat() }, v, lo, 0L, cnt)
         }
         "i32" -> {
-            return xaireVecxCopyI32(i32VecMake(cnt, 0L), v, lo, 0L, cnt)
+            return xaireVecxCopyI32(IntArray(cnt.toInt()) { 0 }, v, lo, 0L, cnt)
         }
         else -> {
-            return xaireVecxCopyU8(u8VecMake(cnt, 0L), v, lo, 0L, cnt)
+            return xaireVecxCopyU8(ByteArray(cnt.toInt()) { 0L.toByte() }, v, lo, 0L, cnt)
         }
     }
 }

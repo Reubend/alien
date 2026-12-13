@@ -1192,7 +1192,7 @@ private func xalT9cPushVec(_ v: Any, _ i: Int64, _ stk: [Any]) -> [Any] {
     if i < 0 {
         return stk
     } else {
-        return xalT9cPushVec(v, i - 1, (v[i], stk))
+        return xalT9cPushVec(v, i - 1, (v[Int(i)], stk))
     }
 }
 
@@ -1413,9 +1413,9 @@ private func xalT9cSplitContracts(_ xs: Any, _ acc: [Any]) -> (Any, Any) {
 private func xalT9cHasLetterP(_ s: String, _ i: Int64) -> Bool {
     if i >= Int64(s.count) {
         return nil
-    } else if (s[i] >= 97 && s[i] <= 122) {
+    } else if (s[Int(i)] >= 97 && s[Int(i)] <= 122) {
         return true
-    } else if (s[i] >= 65 && s[i] <= 90) {
+    } else if (s[Int(i)] >= 65 && s[Int(i)] <= 90) {
         return true
     } else {
         return xalT9cHasLetterP(s, i + 1)
@@ -1661,7 +1661,7 @@ private func xalT9cQualNameP(_ low: String) -> Bool {
 private func xalT9cFirstSlash(_ s: String, _ i: Int64) -> Int64 {
     if i >= Int64(s.count) {
         return -1
-    } else if s[i] == 47 {
+    } else if s[Int(i)] == 47 {
         return i
     } else {
         return xalT9cFirstSlash(s, i + 1)
@@ -2288,7 +2288,7 @@ private func xalT9cZencLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: String) 
     if i >= n {
         return acc
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         return xalT9cZencLoop(
             s,
             i + 1,

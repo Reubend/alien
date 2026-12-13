@@ -319,7 +319,7 @@ func xaBeX64LiveVids(_ ivs: Any?, _ nv: Int64) -> Any? {
     if (nv <= 0 || nv > xaBeX64LiveVidsCap()) {
         return xaBeX64LiveVidsMap(ivs, [:])
     } else {
-        let v = xaBeX64LiveVidsFill(ivs, i64VecMake(nv, 0), nv)
+        let v = xaBeX64LiveVidsFill(ivs, [Int64](repeating: 0, count: Int(nv)), nv)
         if v == nil {
             return xaBeX64LiveVidsMap(ivs, [:])
         } else {
@@ -331,7 +331,7 @@ func xaBeX64LiveVids(_ ivs: Any?, _ nv: Int64) -> Any? {
 /// True when vreg id `vid` has a live RA interval in either live-set representation (a nil id is never live).
 func xaBeX64LiveVidP(_ liveM: Any?, _ vid: Any?) -> Any? {
     if i64Vecp(liveM) {
-        return (numberp(vid) && vid >= 0 && vid < Int64(liveM.count) && liveM[vid] == 1)
+        return (numberp(vid) && vid >= 0 && vid < Int64(liveM.count) && liveM[Int(vid)] == 1)
     } else {
         return (liveM.index(forKey: vid) != nil)
     }

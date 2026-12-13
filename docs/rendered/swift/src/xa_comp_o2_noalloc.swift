@@ -2981,7 +2981,7 @@ func xaAstDepthPushVec(_ v: Any?, _ i: Any?, _ d: Any?, _ stk: Any?) -> Any? {
     if i < 0 {
         return stk
     } else {
-        return xaAstDepthPushVec(v, i - 1, d, ((v[i], d), stk))
+        return xaAstDepthPushVec(v, i - 1, d, ((v[Int(i)], d), stk))
     }
 }
 
@@ -3049,7 +3049,7 @@ func xaAstEqualPushVec(_ a: Any?, _ b: Any?, _ i: Any?, _ stk: Any?) -> Any? {
     if i < 0 {
         return stk
     } else {
-        return xaAstEqualPushVec(a, b, i - 1, ((a[i], b[i]), stk))
+        return xaAstEqualPushVec(a, b, i - 1, ((a[Int(i)], b[Int(i)]), stk))
     }
 }
 
@@ -3356,7 +3356,7 @@ func xaO2MergeRwVecMres(_ resVec: Any?, _ idx: Any?, _ n: Any?, _ funs: Any?, _ 
     if idx >= n {
         return [funs, chg, reverse(deep), mres]
     } else {
-        let pr = xaO2ApplyRwUpdatesMres(resVec[idx], funs, mres, chg, deep)
+        let pr = xaO2ApplyRwUpdatesMres(resVec[Int(idx)], funs, mres, chg, deep)
         return xaO2MergeRwVecMres(resVec, idx + 1, n, nth(0, pr), nth(3, pr), nth(1, pr), nth(2, pr))
     }
 }

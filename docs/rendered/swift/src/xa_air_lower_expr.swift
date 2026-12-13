@@ -2644,7 +2644,7 @@ func xaAirLRegInstsVt(_ insts: Any?, _ i: Any?, _ n: Any?, _ blkId: Any?, _ valt
     if i >= n {
         return [valtbl, valordRev, vid]
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let dsts = xaAirInstDsts(ins)
         if dsts == nil {
             return xaAirLRegInstsVt(insts, i + 1, n, blkId, valtbl, valordRev, vid)
@@ -2753,7 +2753,7 @@ private func xaAirLBuildBlksBp(_ rawBlks: Any?, _ blkId: Int64, _ lhTgt: Any?, _
 // !unique: valtbl: !map, blkidx: !map
 private func xaAirLBuildBlksU(_ rawBlks: Any?, _ blkId: Int64, _ lhTgt: Any?, _ blkAcc: Any?, _ curB: Int64, _ insts: Any?, _ i: Int64, _ ni: Int64, _ valtbl: [AnyHashable: Any], _ valordRev: Any?, _ vid: Int64, _ blkidx: [AnyHashable: Any]) -> Any? {
     if i < ni {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let isv = vecp(ins)
         let ds = (isv != nil ? ins[1] : xaAirInstDsts(ins))
         if ds == nil {
@@ -3610,7 +3610,7 @@ func xaAirLScanInstsEff(_ insts: Any?, _ i: Any?, _ n: Any?, _ fnName: Any?, _ f
     if i >= n {
         return (eff, callees)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let r = xaAirLOpLocalEff(
             xaAirInstOp(ins),
             xaAirInstArgs(ins),
@@ -3630,7 +3630,7 @@ func xaAirLScanBlksEff(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ fnName: Any?, _ 
     if b >= nb {
         return (eff, callees)
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let r1 = xaAirLScanInstsEff(insts, 0, Int64(insts.count), fnName, fnMap, privP, eff, callees)
         let term = xaAirBlkTerm(blk)
@@ -3684,7 +3684,7 @@ func xaAirLCatchSuccs(_ insts: Any?, _ i: Any?, _ n: Any?, _ blkidx: Any?, _ acc
     if i >= n {
         return acc
     } else {
-        let inst = insts[i]
+        let inst = insts[Int(i)]
         let op = xaAirInstOp(inst)
         if ((stringp(op) ? op : String(op))) == "h.catch.enter" {
             let args = xaAirInstArgs(inst)
@@ -3726,7 +3726,7 @@ func xaAirLHasBackEdgeDfs(_ stk: Any?, _ vis: Any?, _ onStk: Any?, _ blocks: Any
                 return true
             } else if (xaSbHasP(s, vis)) == nil {
                 return xaAirLHasBackEdgeDfs(
-                    ((s, xaAirLBlkSuccs(blocks[s], blkidx)), nstk),
+                    ((s, xaAirLBlkSuccs(blocks[Int(s)], blkidx)), nstk),
                     xaSbPut(s, true, vis),
                     xaSbPut(s, true, onStk),
                     blocks,

@@ -73,7 +73,7 @@ func xalHashWorkerFn(_ parent: Any /* pid */, _ batch: [XalIntstrpair]) -> Any? 
 
 /// Prepend an item into bucket bi of a round-robin worker batch vector.
 func xalBucketAdd<A>(_ bvec: [[A]], _ bi: Int64, _ item: A) -> [[A]] {
-    return bvec.merging([bi: (item, bvec[bi])]) { _, new in new }
+    return bvec.merging([bi: (item, bvec[Int(bi)])]) { _, new in new }
 }
 
 /// Partition manifest paths round-robin across nw worker buckets for parallel content hashing.
@@ -109,7 +109,7 @@ func xalSpawnHashBatches(_ bvec: [[XalIntstrpair]], _ i: Int64, _ nw: Int64, _ p
     if i >= nw {
         return nil
     } else {
-        spawn(xalHashWorkerFn, [parent, reverse(bvec[i])])
+        spawn(xalHashWorkerFn, [parent, reverse(bvec[Int(i)])])
         return xalSpawnHashBatches(bvec, i + 1, nw, parent)
     }
 }
@@ -1277,7 +1277,7 @@ func xalSavePlan(_ key: String, _ planPath: String, _ mkey: String, _ includeStd
 func xalHasNulP(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return nil
-    } else if s[i] == 0 {
+    } else if s[Int(i)] == 0 {
         return true
     } else {
         return xalHasNulP(s, i + 1, n)
@@ -1762,7 +1762,7 @@ func xalXifSplitSp(_ s: String, _ i: Int64, _ n: Int64, _ start: Int64, _ acc: X
         } else {
             return (reverse(acc), nil)
         }
-    } else if s[i] == 32 {
+    } else if s[Int(i)] == 32 {
         if start < i {
             let u = xalUnescSlice(s, start, i)
             if u == nil {
@@ -1782,14 +1782,14 @@ func xalXifSplitSp(_ s: String, _ i: Int64, _ n: Int64, _ start: Int64, _ acc: X
 func xalXifUnescLineLoop(_ s: String, _ i: Int64, _ b: Int64, _ start: Int64, _ acc: XalStrlist) -> Any? {
     if i >= b {
         return bytesConcat(reverse((sub(s, start, b), acc)))
-    } else if (s[i] == 10 || s[i] == 13) {
+    } else if (s[Int(i)] == 10 || s[Int(i)] == 13) {
         return nil
-    } else if !(s[i] == 92) {
+    } else if !(s[Int(i)] == 92) {
         return xalXifUnescLineLoop(s, i + 1, b, start, acc)
     } else if (i + 1) >= b {
         return nil
     } else {
-        let c = s[i + 1]
+        let c = s[Int(i + 1)]
         let rep = ({
             if c == 92 {
                 return "\\"

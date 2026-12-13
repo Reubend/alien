@@ -3999,6 +3999,9 @@ xan_untyped_safety_expr(Expr, Bvars, Env, Tsigs, Vmap, Sopmap, Fnmap, Ctx) ->
                                                                             (Hd =:= pidp) orelse
                                                                             (Hd =:= f64p) orelse
                                                                             (Hd =:= slicep) orelse
+                                                                            (Hd =:= strbufp) orelse
+                                                                            (Hd =:= 'ext-bytes-p') orelse
+                                                                            (Hd =:= 'mut-bytes-p') orelse
                                                                             (Hd =:= functionp) orelse
                                                                             (Hd =:= 'i64-vecp') orelse
                                                                             (Hd =:= 'f64-vecp') orelse

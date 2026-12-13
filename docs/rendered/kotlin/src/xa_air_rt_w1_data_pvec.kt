@@ -9911,24 +9911,18 @@ private fun xaAirRtW1dPvecF64Make(): Any? {
                                 "if",
                                 listOf("and", listOf("u>=", "totb", 1048576L), listOf("==", listOf("tc-load", "non-main"), 2L)),
                                 listOf(
-                                    "let-mv",
-                                    listOf(listOf("sp", "i64"), listOf("fresh", "i64")),
-                                    listOf("call", "rt_w1s_worker_slab_alloc", "totb", 56L, "n"),
+                                    "let",
+                                    listOf(listOf("sp", "i64", listOf("call", "rt_w1s_worker_slab_alloc", "totb", 56L, "n"))),
                                     listOf(
                                         "if",
                                         listOf("!=", "sp", 0L),
                                         listOf(
-                                            "if",
-                                            listOf("and", listOf("!=", "fresh", 0L), listOf("==", "bits", 0L)),
-                                            listOf("ret", listOf("i64->val", listOf("or", "sp", 5L))),
-                                            listOf(
-                                                "tailcall",
-                                                "rt_w1x_fill64",
-                                                listOf("i64->ptr", listOf("+", "sp", 16L)),
-                                                "n",
-                                                "bits",
-                                                listOf("i64->val", listOf("or", "sp", 5L))
-                                            )
+                                            "tailcall",
+                                            "rt_w1x_fill64",
+                                            listOf("i64->ptr", listOf("+", "sp", 16L)),
+                                            "n",
+                                            "bits",
+                                            listOf("i64->val", listOf("or", "sp", 5L))
                                         )
                                     )
                                 )

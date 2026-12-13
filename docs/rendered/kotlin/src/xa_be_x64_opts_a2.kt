@@ -562,7 +562,7 @@ fun xaBeX64DropDeadBlks(ir: Any?, ref0: Any?): Any? {
                     r0,
                     xaBeX64DdbSeedBits(
                         if (r0.size == 0L) null else mapKeys(r0),
-                        i64VecMake((hi - lo) + 1L, 0L),
+                        LongArray(((hi - lo) + 1L).toInt()) { 0L },
                         lo,
                         hi
                     ),
@@ -1292,7 +1292,7 @@ private fun xaBeX64DssCfg(ir: Any?, gcFloor: Any?, safeSlotMin: Any?, usedM: Any
             }
         } else {
             val sum = xaBeX64DssPrep(blks, 0L, nb, lblM, sm, allM, null)
-            val lin = xaBeX64DssFp(sum, nb, allM, 32L, i64VecMake(nb, 0L))
+            val lin = xaBeX64DssFp(sum, nb, allM, 32L, LongArray(nb.toInt()) { 0L })
             if (lin == null) {
                 val r = xaBeX64DssIntraRev(reverse(ir), gcFloor, safeSlotMin, pinM, emptyMap(), null, null)
                 if (r.second != null) {
@@ -3389,8 +3389,8 @@ private fun xaBeX64CrfDemoteOne(xs: Any?, cs: Any?, saveOff: Any?, _ltM: Any?, _
     val v = xaAirListToVec(xs)
     val n = v.size
     val lblM = if (n <= 0L) null else xaBeX64CrfLblIdx(v, 0L, n, emptyMap())
-    val rw = if (lblM == null) null else xaBeX64CrfFillRw(v, 0L, n, cs, saveOff, i64VecMake(n, 0L))
-    val liveIn = if (rw == null) null else xaBeX64CrfLvSweep(v, n - 1L, n, lblM, rw, i64VecMake(n, 0L), 0L, null)
+    val rw = if (lblM == null) null else xaBeX64CrfFillRw(v, 0L, n, cs, saveOff, LongArray(n.toInt()) { 0L })
+    val liveIn = if (rw == null) null else xaBeX64CrfLvSweep(v, n - 1L, n, lblM, rw, LongArray(n.toInt()) { 0L }, 0L, null)
     if (liveIn != null &&
         liveIn[0] == 0L &&
         (xaBeX64CrfNoConflictP(v, 0L, n, lblM, rw, liveIn)) != null) {

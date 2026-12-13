@@ -216,7 +216,7 @@ enum AcrRedis {
     /// Format integer n as decimal string, using the zero-alloc constant table for 0..63.
     private static func intStr(_ n: Int64) -> String {
         if (n >= 0 && n < 64) {
-            return smallIntTable()[n]
+            return smallIntTable()[Int(n)]
         } else {
             return String(n)
         }

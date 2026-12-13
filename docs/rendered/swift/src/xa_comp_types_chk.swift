@@ -2271,7 +2271,7 @@ func xaTypChkMkTasks(_ chunks: Any?, _ funs: Any?, _ ftypes: Any?, _ stypes: Any
 func xaTypChkAllOkP(_ rv: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
-    } else if rv[i] == nil {
+    } else if rv[Int(i)] == nil {
         return nil
     } else {
         return xaTypChkAllOkP(rv, i + 1, n)

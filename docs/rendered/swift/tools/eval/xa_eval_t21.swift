@@ -56,7 +56,7 @@ private func xaeT21CopyVec(_ dst: [Any], _ src: [Any], _ sOff: Int64, _ dOff: In
     if cnt <= 0 {
         return dst
     } else {
-        return xaeT21CopyVec(vecSet(dst, dOff, src[sOff]), src, sOff + 1, dOff + 1, cnt - 1)
+        return xaeT21CopyVec(vecSet(dst, dOff, src[Int(sOff)]), src, sOff + 1, dOff + 1, cnt - 1)
     }
 }
 
@@ -66,7 +66,7 @@ private func xaeT21CopyI64(_ dst: [Int64], _ src: [Int64], _ sOff: Int64, _ dOff
     if cnt <= 0 {
         return dst
     } else {
-        return xaeT21CopyI64(i64VecSet(dst, dOff, src[sOff]), src, sOff + 1, dOff + 1, cnt - 1)
+        return xaeT21CopyI64(i64VecSet(dst, dOff, src[Int(sOff)]), src, sOff + 1, dOff + 1, cnt - 1)
     }
 }
 
@@ -76,7 +76,7 @@ private func xaeT21CopyF64(_ dst: [Double], _ src: [Double], _ sOff: Int64, _ dO
     if cnt <= 0 {
         return dst
     } else {
-        return xaeT21CopyF64(f64VecSet(dst, dOff, src[sOff]), src, sOff + 1, dOff + 1, cnt - 1)
+        return xaeT21CopyF64(f64VecSet(dst, dOff, src[Int(sOff)]), src, sOff + 1, dOff + 1, cnt - 1)
     }
 }
 
@@ -86,7 +86,7 @@ private func xaeT21CopyF32(_ dst: [Float], _ src: [Float], _ sOff: Int64, _ dOff
     if cnt <= 0 {
         return dst
     } else {
-        return xaeT21CopyF32(f32VecSet(dst, dOff, src[sOff]), src, sOff + 1, dOff + 1, cnt - 1)
+        return xaeT21CopyF32(f32VecSet(dst, dOff, src[Int(sOff)]), src, sOff + 1, dOff + 1, cnt - 1)
     }
 }
 
@@ -96,7 +96,7 @@ private func xaeT21CopyI32(_ dst: [Int32], _ src: [Int32], _ sOff: Int64, _ dOff
     if cnt <= 0 {
         return dst
     } else {
-        return xaeT21CopyI32(i32VecSet(dst, dOff, src[sOff]), src, sOff + 1, dOff + 1, cnt - 1)
+        return xaeT21CopyI32(i32VecSet(dst, dOff, src[Int(sOff)]), src, sOff + 1, dOff + 1, cnt - 1)
     }
 }
 
@@ -106,7 +106,7 @@ private func xaeT21CopyU8(_ dst: [UInt8], _ src: [UInt8], _ sOff: Int64, _ dOff:
     if cnt <= 0 {
         return dst
     } else {
-        return xaeT21CopyU8(u8VecSet(dst, dOff, src[sOff]), src, sOff + 1, dOff + 1, cnt - 1)
+        return xaeT21CopyU8(u8VecSet(dst, dOff, src[Int(sOff)]), src, sOff + 1, dOff + 1, cnt - 1)
     }
 }
 
@@ -115,17 +115,29 @@ private func xaeT21AppendFam(_ fam: String, _ a: Any?, _ b: Any?, _ na: Int64, _
     let tot = na + nb
     switch fam {
     case "vec":
-        return xaeT21CopyVec(xaeT21CopyVec(vecMake(tot, nil), a, 0, 0, na), b, 0, na, nb)
+        return xaeT21CopyVec(xaeT21CopyVec(Array(repeating: nil, count: Int(tot)), a, 0, 0, na), b, 0, na, nb)
     case "i64":
-        return xaeT21CopyI64(xaeT21CopyI64(i64VecMake(tot, 0), a, 0, 0, na), b, 0, na, nb)
+        return xaeT21CopyI64(xaeT21CopyI64([Int64](repeating: 0, count: Int(tot)), a, 0, 0, na), b, 0, na, nb)
     case "f64":
-        return xaeT21CopyF64(xaeT21CopyF64(f64VecMake(tot, 0.0), a, 0, 0, na), b, 0, na, nb)
+        return xaeT21CopyF64(
+            xaeT21CopyF64([Double](repeating: 0.0, count: Int(tot)), a, 0, 0, na),
+            b,
+            0,
+            na,
+            nb
+        )
     case "f32":
-        return xaeT21CopyF32(xaeT21CopyF32(f32VecMake(tot, 0.0), a, 0, 0, na), b, 0, na, nb)
+        return xaeT21CopyF32(
+            xaeT21CopyF32([Float](repeating: 0.0, count: Int(tot)), a, 0, 0, na),
+            b,
+            0,
+            na,
+            nb
+        )
     case "i32":
-        return xaeT21CopyI32(xaeT21CopyI32(i32VecMake(tot, 0), a, 0, 0, na), b, 0, na, nb)
+        return xaeT21CopyI32(xaeT21CopyI32([Int32](repeating: 0, count: Int(tot)), a, 0, 0, na), b, 0, na, nb)
     default:
-        return xaeT21CopyU8(xaeT21CopyU8(u8VecMake(tot, 0), a, 0, 0, na), b, 0, na, nb)
+        return xaeT21CopyU8(xaeT21CopyU8([UInt8](repeating: 0, count: Int(tot)), a, 0, 0, na), b, 0, na, nb)
     }
 }
 
@@ -134,17 +146,17 @@ private func xaeT21PushFam(_ fam: String, _ v: Any?, _ n: Int64, _ x: Any?) -> A
     let tot = n + 1
     switch fam {
     case "vec":
-        return vecSet(xaeT21CopyVec(vecMake(tot, nil), v, 0, 0, n), n, x)
+        return vecSet(xaeT21CopyVec(Array(repeating: nil, count: Int(tot)), v, 0, 0, n), n, x)
     case "i64":
-        return i64VecSet(xaeT21CopyI64(i64VecMake(tot, 0), v, 0, 0, n), n, x)
+        return i64VecSet(xaeT21CopyI64([Int64](repeating: 0, count: Int(tot)), v, 0, 0, n), n, x)
     case "f64":
-        return f64VecSet(xaeT21CopyF64(f64VecMake(tot, 0.0), v, 0, 0, n), n, x)
+        return f64VecSet(xaeT21CopyF64([Double](repeating: 0.0, count: Int(tot)), v, 0, 0, n), n, x)
     case "f32":
-        return f32VecSet(xaeT21CopyF32(f32VecMake(tot, 0.0), v, 0, 0, n), n, x)
+        return f32VecSet(xaeT21CopyF32([Float](repeating: 0.0, count: Int(tot)), v, 0, 0, n), n, x)
     case "i32":
-        return i32VecSet(xaeT21CopyI32(i32VecMake(tot, 0), v, 0, 0, n), n, x)
+        return i32VecSet(xaeT21CopyI32([Int32](repeating: 0, count: Int(tot)), v, 0, 0, n), n, x)
     default:
-        return u8VecSet(xaeT21CopyU8(u8VecMake(tot, 0), v, 0, 0, n), n, x)
+        return u8VecSet(xaeT21CopyU8([UInt8](repeating: 0, count: Int(tot)), v, 0, 0, n), n, x)
     }
 }
 
@@ -152,17 +164,17 @@ private func xaeT21PushFam(_ fam: String, _ v: Any?, _ n: Int64, _ x: Any?) -> A
 private func xaeT21SubFam(_ fam: String, _ v: Any?, _ lo: Int64, _ cnt: Int64) -> Any? {
     switch fam {
     case "vec":
-        return xaeT21CopyVec(vecMake(cnt, nil), v, lo, 0, cnt)
+        return xaeT21CopyVec(Array(repeating: nil, count: Int(cnt)), v, lo, 0, cnt)
     case "i64":
-        return xaeT21CopyI64(i64VecMake(cnt, 0), v, lo, 0, cnt)
+        return xaeT21CopyI64([Int64](repeating: 0, count: Int(cnt)), v, lo, 0, cnt)
     case "f64":
-        return xaeT21CopyF64(f64VecMake(cnt, 0.0), v, lo, 0, cnt)
+        return xaeT21CopyF64([Double](repeating: 0.0, count: Int(cnt)), v, lo, 0, cnt)
     case "f32":
-        return xaeT21CopyF32(f32VecMake(cnt, 0.0), v, lo, 0, cnt)
+        return xaeT21CopyF32([Float](repeating: 0.0, count: Int(cnt)), v, lo, 0, cnt)
     case "i32":
-        return xaeT21CopyI32(i32VecMake(cnt, 0), v, lo, 0, cnt)
+        return xaeT21CopyI32([Int32](repeating: 0, count: Int(cnt)), v, lo, 0, cnt)
     default:
-        return xaeT21CopyU8(u8VecMake(cnt, 0), v, lo, 0, cnt)
+        return xaeT21CopyU8([UInt8](repeating: 0, count: Int(cnt)), v, lo, 0, cnt)
     }
 }
 

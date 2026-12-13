@@ -10,7 +10,7 @@ private func xavA64CspV2(_ fname: String, _ ngc: Int64, _ insts: [Any], _ ev: An
 private func xavA64CspTCalls(_ v: [Any], _ i: Int64, _ acc: [Any]) -> [Any] {
     if i >= Int64(v.count) {
         return reverse(acc)
-    } else if (member(v[i].0, ["bl", "blr"])) != nil {
+    } else if (member(v[Int(i)].0, ["bl", "blr"])) != nil {
         let o = xavA64CspOrigin(v, i, Int64(v.count))
         return xavA64CspTCalls(v, i + 1, ([i, parseLisp(o.0).0, o.1], acc))
     } else {
@@ -4475,7 +4475,7 @@ private func xavA64CspPickSite(_ fents: [Any], _ e: Int64) -> Any {
 private func xavA64CspFind(_ v: [Any], _ i: Int64, _ step: Int64, _ p: ([Any]) -> Bool) -> Int64 {
     if (i < 0 || i >= Int64(v.count)) {
         return -1
-    } else if p(v[i]) != nil {
+    } else if p(v[Int(i)]) != nil {
         return i
     } else {
         return xavA64CspFind(v, i + step, step, p)
@@ -4566,7 +4566,7 @@ private func xavA64CspSiteMuts(_ form: [Any], _ pick: [Any]) -> [Any] {
                         ("calls", xavA64CspLmap(
                             { (c) in
                                 if nth(0, c) == k {
-                                    return [k, ["call", nth(1, v[k])], 1]
+                                    return [k, ["call", nth(1, v[Int(k)])], 1]
                                 } else {
                                     return c
                                 }
@@ -4679,7 +4679,7 @@ private func xavA64CspSiteMuts(_ form: [Any], _ pick: [Any]) -> [Any] {
                     ],
                     [
                         "a64-csp-real-neg-wrong-reload-slot",
-                        insF({ (xs: [Any]) -> [Any] in xavA64CspSetNth(xs, ri, [v[ri].0, r, 29, off - 8]) }),
+                        insF({ (xs: [Any]) -> [Any] in xavA64CspSetNth(xs, ri, [v[Int(ri)].0, r, 29, off - 8]) }),
                         "differs from the machine saves"
                     ],
                     [
@@ -4717,9 +4717,9 @@ private func xavA64CspSiteMuts(_ form: [Any], _ pick: [Any]) -> [Any] {
                                         x,
                                         4,
                                         xavA64CspSetNth(
-                                            xavA64CspSetNth(nth(4, x), si, [v[si].0, 9, 29, off]),
+                                            xavA64CspSetNth(nth(4, x), si, [v[Int(si)].0, 9, 29, off]),
                                             ri,
-                                            [v[ri].0, 9, 29, off]
+                                            [v[Int(ri)].0, 9, 29, off]
                                         )
                                     ),
                                     k + 1,
@@ -4789,7 +4789,11 @@ private func xavA64CspCaptureMut(_ form: [Any], _ pick: [Any]) -> [Any] {
                     form,
                     e,
                     { (x: [Any]) -> [Any] in
-                        return xavA64CspSetNth(x, 4, xavA64CspSetNth(xavA64CspSetNth(nth(4, x), ci, v[ri]), ri, v[ci]))
+                        return xavA64CspSetNth(
+                            x,
+                            4,
+                            xavA64CspSetNth(xavA64CspSetNth(nth(4, x), ci, v[Int(ri)]), ri, v[Int(ci)])
+                        )
                     }
                 ),
                 "no longer held anywhere"

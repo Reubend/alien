@@ -31,7 +31,7 @@ func xalMacSkipStr(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return n
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 34 {
             return i + 1
         } else if (c == 92 && (i + 1) < n) {
@@ -45,15 +45,15 @@ func xalMacSkipStr(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
 /// Test whether index i begins a delimiter-terminated case-insensitive 'defmacro' keyword.
 func xalMacMatchAtP(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     return ((i + 8) <= n &&
-        xalMacTolower(s[i]) == 100 &&
-        xalMacTolower(s[i + 1]) == 101 &&
-        xalMacTolower(s[i + 2]) == 102 &&
-        xalMacTolower(s[i + 3]) == 109 &&
-        xalMacTolower(s[i + 4]) == 97 &&
-        xalMacTolower(s[i + 5]) == 99 &&
-        xalMacTolower(s[i + 6]) == 114 &&
-        xalMacTolower(s[i + 7]) == 111 &&
-        ((i + 8) == n || xalMacDelimP(s[i + 8])))
+        xalMacTolower(s[Int(i)]) == 100 &&
+        xalMacTolower(s[Int(i + 1)]) == 101 &&
+        xalMacTolower(s[Int(i + 2)]) == 102 &&
+        xalMacTolower(s[Int(i + 3)]) == 109 &&
+        xalMacTolower(s[Int(i + 4)]) == 97 &&
+        xalMacTolower(s[Int(i + 5)]) == 99 &&
+        xalMacTolower(s[Int(i + 6)]) == 114 &&
+        xalMacTolower(s[Int(i + 7)]) == 111 &&
+        ((i + 8) == n || xalMacDelimP(s[Int(i + 8)])))
 }
 
 /// Decode a backslash escape inside a '|...|' escaped symbol during defmacro prescanning.
@@ -101,14 +101,14 @@ func xalMacScanBar(_ s: String, _ idx: Int64, _ n: Int64, _ pos: Int64, _ ok: Bo
     if idx >= n {
         return (nil, n)
     } else {
-        let c = s[idx]
+        let c = s[Int(idx)]
         if c == 124 {
             return ((ok && pos == 8), idx + 1)
         } else if c == 92 {
             if (idx + 1) >= n {
                 return (nil, n)
             } else {
-                let uc = xalMacBarUnesc(s[idx + 1])
+                let uc = xalMacBarUnesc(s[Int(idx + 1)])
                 let nok = (ok && pos < 8 && xalMacTolower(uc) == xalMacDefmacroByte(pos))
                 return xalMacScanBar(s, idx + 2, n, pos + 1, nok)
             }
@@ -124,7 +124,7 @@ func xalMayHaveDefmacroLoop(_ s: String, _ i: Int64, _ n: Int64, _ prevDelim: Bo
     if i >= n {
         return nil
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 59 {
             return xalMayHaveDefmacroLoop(s, xalMacSkipCmt(s, i + 1, n), n, true)
         } else if c == 34 {
@@ -262,7 +262,7 @@ func xalUnitNeedsMexpLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ pmset: Any?) -> Any
     if i >= n {
         return nil
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c == 32 || c == 10 || c == 9 || c == 13) {
             return xalUnitNeedsMexpLoop(s, bytesSkipWs(s, i + 1), n, pmset)
         } else if c < 32 {
@@ -278,7 +278,9 @@ func xalUnitNeedsMexpLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ pmset: Any?) -> Any
         } else {
             let e = xalPrescanAtomEnd(s, i, n)
             if (e < n &&
-                (s[e] == 124 || s[e] == 92 || (s[e] < 32 && !(s[e] == 9 || s[e] == 10 || s[e] == 13)))) {
+                (s[Int(e)] == 124 ||
+                    s[Int(e)] == 92 ||
+                    (s[Int(e)] < 32 && !(s[Int(e)] == 9 || s[Int(e)] == 10 || s[Int(e)] == 13)))) {
                 return true
             } else {
                 let tok = stringDowncase(sub(s, i, e))
@@ -372,7 +374,7 @@ func xalUnitModRefsLoop(_ s: String, _ i: Int64, _ n: Int64, _ modMap: [String: 
     if i >= n {
         return (hasMi, refs, nil)
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c == 32 || c == 10 || c == 9 || c == 13) {
             return xalUnitModRefsLoop(s, bytesSkipWs(s, i + 1), n, modMap, afterLp, wantImp, hasMi, refs)
         } else if c < 32 {
@@ -390,7 +392,9 @@ func xalUnitModRefsLoop(_ s: String, _ i: Int64, _ n: Int64, _ modMap: [String: 
         } else {
             let e = xalPrescanAtomEnd(s, i, n)
             if (e < n &&
-                (s[e] == 124 || s[e] == 92 || (s[e] < 32 && !(s[e] == 9 || s[e] == 10 || s[e] == 13)))) {
+                (s[Int(e)] == 124 ||
+                    s[Int(e)] == 92 ||
+                    (s[Int(e)] < 32 && !(s[Int(e)] == 9 || s[Int(e)] == 10 || s[Int(e)] == 13)))) {
                 return (true, refs, true)
             } else {
                 let tok = stringDowncase(sub(s, i, e))
@@ -438,7 +442,7 @@ func xalRefModEntriesLoop(_ ks: XalStrlist, _ modMap: [String: String], _ acc: X
 private func xalFirstSlash(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return -1
-    } else if s[i] == 47 {
+    } else if s[Int(i)] == 47 {
         return i
     } else {
         return xalFirstSlash(s, i + 1, n)
@@ -566,7 +570,7 @@ private func xalUnitUsesPreMacrosLoop(_ s: String, _ i: Int64, _ n: Int64, _ mna
     if i >= n {
         return (hasThr && anyHit)
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c == 32 || c == 10 || c == 9 || c == 13) {
             return xalUnitUsesPreMacrosLoop(s, bytesSkipWs(s, i + 1), n, mnames, afterLp, hasThr, anyHit)
         } else if c < 32 {
@@ -575,11 +579,11 @@ private func xalUnitUsesPreMacrosLoop(_ s: String, _ i: Int64, _ n: Int64, _ mna
             return xalUnitUsesPreMacrosLoop(s, xalMacSkipCmt(s, i + 1, n), n, mnames, afterLp, hasThr, anyHit)
         } else if c == 34 {
             return xalUnitUsesPreMacrosLoop(s, xalMacSkipStr(s, i + 1, n), n, mnames, nil, hasThr, anyHit)
-        } else if (c == 35 && (i + 1) < n && s[i + 1] == 124) {
+        } else if (c == 35 && (i + 1) < n && s[Int(i + 1)] == 124) {
             return true
         } else if (c == 124 || c == 92) {
             return true
-        } else if (c == 44 && (i + 1) < n && s[i + 1] == 64) {
+        } else if (c == 44 && (i + 1) < n && s[Int(i + 1)] == 64) {
             return xalUnitUsesPreMacrosLoop(s, i + 2, n, mnames, nil, hasThr, anyHit)
         } else if c == 40 {
             return xalUnitUsesPreMacrosLoop(s, i + 1, n, mnames, true, hasThr, anyHit)
@@ -588,7 +592,9 @@ private func xalUnitUsesPreMacrosLoop(_ s: String, _ i: Int64, _ n: Int64, _ mna
         } else {
             let e = xalPrescanAtomEnd(s, i, n)
             if (e < n &&
-                (s[e] == 124 || s[e] == 92 || (s[e] < 32 && !(s[e] == 9 || s[e] == 10 || s[e] == 13)))) {
+                (s[Int(e)] == 124 ||
+                    s[Int(e)] == 92 ||
+                    (s[Int(e)] < 32 && !(s[Int(e)] == 9 || s[Int(e)] == 10 || s[Int(e)] == 13)))) {
                 return true
             } else {
                 let tok = stringDowncase(sub(s, i, e))
@@ -1171,7 +1177,7 @@ private func xalPreScanToks(_ s: String, _ i: Int64, _ n: Int64, _ tokSet: XalSt
     if i >= n {
         return tokSet
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if xalIsLispWs(c) != nil {
             return xalPreScanToks(s, bytesSkipWs(s, i), n, tokSet)
         } else if c == 59 {
@@ -1188,7 +1194,7 @@ private func xalPreScanToks(_ s: String, _ i: Int64, _ n: Int64, _ tokSet: XalSt
             let raw = sub(s, i, e)
             let nm = xalBarName(raw)
             return xalPreScanToks(s, e, n, (Int64(nm.count) > 0 ? xalPreAddTok(nm, tokSet) : tokSet))
-        } else if (c == 44 && (i + 1) < n && s[i + 1] == 64) {
+        } else if (c == 44 && (i + 1) < n && s[Int(i + 1)] == 64) {
             return xalPreScanToks(s, i + 2, n, tokSet)
         } else if xalIsLispDelim(c) != nil {
             return xalPreScanToks(s, i + 1, n, tokSet)
@@ -1229,7 +1235,7 @@ private func xalPrePushVec(_ v: [Any], _ i: Int64, _ n: Int64, _ stk: [Any]) -> 
     if i >= n {
         return stk
     } else {
-        return xalPrePushVec(v, i + 1, n, (v[i], stk))
+        return xalPrePushVec(v, i + 1, n, (v[Int(i)], stk))
     }
 }
 
@@ -1594,7 +1600,7 @@ private func xalPreSkipBalanced(_ s: String, _ i: Int64, _ n: Int64, _ depth: In
     if i >= n {
         return -1
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if xalIsLispWs(c) != nil {
             return xalPreSkipBalanced(s, bytesSkipWs(s, i), n, depth)
         } else if c == 59 {
@@ -1616,7 +1622,7 @@ private func xalPreSkipBalanced(_ s: String, _ i: Int64, _ n: Int64, _ depth: In
             } else {
                 return xalPreSkipBalanced(s, i + 1, n, depth - 1)
             }
-        } else if (c == 44 && (i + 1) < n && s[i + 1] == 64) {
+        } else if (c == 44 && (i + 1) < n && s[Int(i + 1)] == 64) {
             return xalPreSkipBalanced(s, i + 2, n, depth)
         } else if xalIsLispDelim(c) != nil {
             return xalPreSkipBalanced(s, i + 1, n, depth)
@@ -2322,7 +2328,7 @@ func xalHexRunP(_ s: Any?, _ i: Any?, _ rem: Any?) -> Any? {
     if rem <= 0 {
         return true
     } else {
-        let b = s[i]
+        let b = s[Int(i)]
         if ((b >= 48 && b <= 57) || (b >= 97 && b <= 102)) {
             return xalHexRunP(s, i + 1, rem - 1)
         } else {
@@ -2333,7 +2339,7 @@ func xalHexRunP(_ s: Any?, _ i: Any?, _ rem: Any?) -> Any? {
 
 /// Return true if `s` has `_<16 lowercase hex>` immediately before `end` (matching legacy 16-hex cache keys, not 64-hex SHA-256 keys).
 func xalLegacyHex16BeforeP(_ s: Any?, _ end: Any?) -> Any? {
-    return (end >= 18 && s[end - 17] == 95 && (xalHexRunP(s, end - 16, 16)) != nil)
+    return (end >= 18 && s[Int(end - 17)] == 95 && (xalHexRunP(s, end - 16, 16)) != nil)
 }
 
 /// Test whether a filename matches a pre-SHA-256 legacy cache file (_sigs_v1..5, _plan_v1, or _<16 hex>.{xao2,xif,xme}[.mac]).
@@ -2393,7 +2399,7 @@ func xalCheckCacheEntriesScript() -> Any? {
 func xalHasBadCtrlLoop(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return nil
-    } else if (s[i] < 32 || s[i] == 127) {
+    } else if (s[Int(i)] < 32 || s[Int(i)] == 127) {
         return true
     } else {
         return xalHasBadCtrlLoop(s, i + 1, n)
@@ -2444,7 +2450,7 @@ func xalDirP(_ p: Any?) -> Any? {
 func xalMatchAtLoop(_ hay: Any?, _ pos: Any?, _ needle: Any?, _ j: Any?, _ nlen: Any?) -> Any? {
     if j >= nlen {
         return true
-    } else if hay[pos + j] == needle[j] {
+    } else if hay[Int(pos + j)] == needle[Int(j)] {
         return xalMatchAtLoop(hay, pos, needle, j + 1, nlen)
     } else {
         return nil
@@ -2459,7 +2465,7 @@ func xalProcEnvFindLoop(_ buf: Any?, _ pos: Any?, _ n: Any?, _ name: Any?, _ nle
         let nul = bytesFindByte(buf, pos, 0)
         let end = (nul < 0 ? n : nul)
         let elen = end - pos
-        if (elen > nlen && buf[pos + nlen] == 61 && (xalMatchAtLoop(buf, pos, name, 0, nlen)) != nil) {
+        if (elen > nlen && buf[Int(pos + nlen)] == 61 && (xalMatchAtLoop(buf, pos, name, 0, nlen)) != nil) {
             return (true, sub(buf, pos + (nlen + 1), end))
         } else {
             return xalProcEnvFindLoop(buf, end + 1, n, name, nlen)
@@ -2537,7 +2543,7 @@ func xalRealpathFLoop(_ cur: Any?, _ segs: Any?, _ hops: Any?, _ wantDir: Any?) 
                 if (tgt == nil || Int64(tgt.count) == 0 || xalHasBadCtrlP(tgt) != nil) {
                     return nil
                 } else {
-                    let ttrail = (Int64(tgt.count) > 1 && tgt[Int64(tgt.count) - 1] == 47)
+                    let ttrail = (Int64(tgt.count) > 1 && tgt[Int(Int64(tgt.count) - 1)] == 47)
                     let nwant = (rem == nil ? (wantDir != nil || ttrail != nil) : wantDir)
                     let tsegs = xalSplitSegs(tgt)
                     let base = (xalAbsPathP(tgt) != nil ? "/" : cur)
@@ -2564,7 +2570,7 @@ func xalRealpathF(_ path: Any?) -> Any? {
     if (path == nil || Int64(path.count) == 0 || xalHasBadCtrlP(path) != nil) {
         return nil
     } else {
-        let wantDir = (Int64(path.count) > 1 && path[Int64(path.count) - 1] == 47)
+        let wantDir = (Int64(path.count) > 1 && path[Int(Int64(path.count) - 1)] == 47)
         let absP = ({
             if xalAbsPathP(path) != nil {
                 return path
@@ -2696,7 +2702,7 @@ func xalPrepareCacheDir(_ path: Any?) -> Any? {
 
 /// Strip trailing '/' bytes from a non-root path.
 func xalStripTrailSlashesLoop(_ p: Any?, _ hi: Any?) -> Any? {
-    if (hi > 1 && p[hi - 1] == 47) {
+    if (hi > 1 && p[Int(hi - 1)] == 47) {
         return xalStripTrailSlashesLoop(p, hi - 1)
     } else {
         return sub(p, 0, hi)
@@ -2717,7 +2723,7 @@ func xalStripTrailSlashes(_ p: Any?) -> Any? {
 func xalSplitSegsLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ start: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return reverse((i > start ? (sub(s, start, i), acc) : acc))
-    } else if s[i] == 47 {
+    } else if s[Int(i)] == 47 {
         let acc2 = (i > start ? (sub(s, start, i), acc) : acc)
         return xalSplitSegsLoop(s, i + 1, n, i + 1, acc2)
     } else {
@@ -2877,7 +2883,7 @@ func xalInDirP(_ a: Any?, _ b: Any?) -> Any? {
         return true
     } else if b == "/" {
         return true
-    } else if (la > lb && (stringEqAt(a, 0, b)) != nil && a[lb] == 47) {
+    } else if (la > lb && (stringEqAt(a, 0, b)) != nil && a[Int(lb)] == 47) {
         return true
     } else {
         return nil
@@ -2953,7 +2959,7 @@ func xalDefaultKeyFromEnv(_ envBuf: Any?) -> Any? {
 
 /// Strip trailing LF bytes from a key file read natively so it matches POSIX $(cat -- "$kf").
 func xalTrimTrailLf(_ s: Any?, _ hi: Any?) -> Any? {
-    if (hi > 0 && s[hi - 1] == 10) {
+    if (hi > 0 && s[Int(hi - 1)] == 10) {
         return xalTrimTrailLf(s, hi - 1)
     } else {
         return sub(s, 0, hi)

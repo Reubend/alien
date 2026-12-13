@@ -1141,7 +1141,7 @@ func xalModSegCharP(_ c: Any?) -> Any? {
 func xalModValidSegLoop(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
-    } else if xalModSegCharP(s[i]) != nil {
+    } else if xalModSegCharP(s[Int(i)]) != nil {
         return xalModValidSegLoop(s, i + 1, n)
     } else {
         return nil
@@ -1162,7 +1162,7 @@ func xalModValidNameLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ segLen: Any?, _ segC
     if i >= n {
         return (segLen > 0 && segCnt <= 8)
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 46 {
             if (segLen == 0 || segCnt >= 8) {
                 return nil

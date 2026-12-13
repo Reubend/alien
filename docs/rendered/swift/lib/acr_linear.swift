@@ -10,7 +10,7 @@ enum AcrLinear {
     // !unique: -> !i64-vec
     private static func __acr_rt_recv_i64_vec(_ timeoutMs: Int64) -> [Int64] {
         let _s = `self`()
-        return i64VecMake((pidp(_s) != nil ? 0 : 1), timeoutMs)
+        return [Int64](repeating: timeoutMs, count: Int((pidp(_s) != nil ? 0 : 1)))
     }
 
     /// Non-inlinable hook stub rewritten by src/xa_acr_pass.aln to (call.rt (sym rt_acr_recv_f64_vec) timeout-ms).

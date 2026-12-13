@@ -1425,7 +1425,7 @@ func xatCountSubLoop(_ s: Any?, _ subS: Any?, _ pos: Any?, _ nsub: Any?, _ acc: 
 func xatFirstDiffIdx(_ a: Any?, _ b: Any?, _ i: Any?, _ na: Any?, _ nb: Any?) -> Any? {
     if (i >= na || i >= nb) {
         return i
-    } else if a[i] == b[i] {
+    } else if a[Int(i)] == b[Int(i)] {
         return xatFirstDiffIdx(a, b, i + 1, na, nb)
     } else {
         return i

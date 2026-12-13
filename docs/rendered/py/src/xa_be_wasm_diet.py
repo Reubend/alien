@@ -225,8 +225,8 @@ def xa_be_wasm_diet_gc_hooks(uses_syms, rt_set, compact_p):
         ],
         [
             sym("routine"),
-            "rt_w1s_slab_pool_get",
-            [[sym("bytes"), sym("i64")]],
+            "rt_w1s_slab_pool_op",
+            [[sym("op"), sym("i64")], [sym("a"), sym("i64")], [sym("b"), sym("i64")]],
             sym("->"),
             [sym("i64")],
             [sym("attrs"), sym("noguard"), sym("no-tc")],
@@ -234,20 +234,11 @@ def xa_be_wasm_diet_gc_hooks(uses_syms, rt_set, compact_p):
         ],
         [
             sym("routine"),
-            "rt_w1s_slab_pool_put",
-            [[sym("m"), sym("i64")], [sym("bytes"), sym("i64")]],
+            "rt_w1s_slab_drop_tc",
+            [[sym("m"), sym("i64")]],
             sym("->"),
             None,
-            [sym("attrs"), sym("noguard"), sym("no-tc")],
-            [sym("ret")]
-        ],
-        [
-            sym("routine"),
-            "rt_w1s_slab_pool_drain",
-            None,
-            sym("->"),
-            None,
-            [sym("attrs"), sym("noguard"), sym("no-tc")],
+            [sym("attrs"), sym("noguard")],
             [sym("ret")]
         ],
         [
@@ -255,9 +246,9 @@ def xa_be_wasm_diet_gc_hooks(uses_syms, rt_set, compact_p):
             "rt_w1s_worker_slab_alloc",
             [[sym("totb"), sym("i64")], [sym("sub"), sym("i64")], [sym("n"), sym("i64")]],
             sym("->"),
-            [sym("i64"), sym("i64")],
+            [sym("i64")],
             [sym("attrs"), sym("noguard")],
-            [sym("ret"), 0, 0]
+            [sym("ret"), 0]
         ],
         [
             sym("routine"),

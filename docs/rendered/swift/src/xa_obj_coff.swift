@@ -1718,7 +1718,7 @@ func xaBeLeafUtPeel(_ bid: Any?, _ blks: Any?, _ blkidx: Any?, _ ic: Any?, _ see
     if (left <= 0 || (seen.index(forKey: bid) != nil)) {
         return [bid, aliases]
     } else {
-        let g = xaAirOptLSlFixGuard(blks[bid], blks, blkidx)
+        let g = xaAirOptLSlFixGuard(blks[Int(bid)], blks, blkidx)
         if g == nil {
             return [bid, aliases]
         } else {
@@ -1779,7 +1779,7 @@ func xaBeLeafUtReach(_ wl: Any?, _ blks: Any?, _ blkidx: Any?, _ seen: Any?, _ o
         if (seen.index(forKey: b) != nil) {
             return xaBeLeafUtReach(rest, blks, blkidx, seen, ord)
         } else {
-            let tm = xaAirBlkTerm(blks[b])
+            let tm = xaAirBlkTerm(blks[Int(b)])
             return xaBeLeafUtReach(
                 xaBeLeafUtTermSuccs(tm, blkidx, rest),
                 blks,
@@ -1814,10 +1814,10 @@ func xaBeLeafUtCfgOkP(_ ord: Any?, _ bodyBid: Any?, _ blks: Any?) -> Any? {
         return true
     } else {
         let b = ord.0
-        let blk = blks[b]
+        let blk = blks[Int(b)]
         let tm = xaAirBlkTerm(blk)
         let top = (tm == nil ? "" : String(xaAirTermOp(tm)))
-        let bodyNm = xaAirBlkName(blks[bodyBid])
+        let bodyNm = xaAirBlkName(blks[Int(bodyBid)])
         if ((!(b == 0) && xaAirBlkParams(blk) != nil) ||
             top == "trap" ||
             top == "switch" ||
@@ -1852,7 +1852,7 @@ private func xaBeLeafUtScanInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ fdef: An
     if i >= n {
         return (fdef, uc)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let ds = xaAirInstDsts(ins)
         let f1 = ((pairp(ds) && ds.1 == nil) ? fdef.merging([xaAirVDstName(ds.0): ins]) { _, new in new } : fdef)
         return xaBeLeafUtScanInsts(insts, i + 1, n, f1, xaBeLeafUtAddUc(xaAirInstArgs(ins), uc))
@@ -1863,7 +1863,7 @@ private func xaBeLeafUtScanOrd(_ ord: Any?, _ blks: Any?, _ fdef: Any?, _ uc: An
     if ord == nil {
         return (fdef, uc)
     } else {
-        let blk = blks[ord.0]
+        let blk = blks[Int(ord.0)]
         let insts = xaAirBlkInsts(blk)
         let r = xaBeLeafUtScanInsts(insts, 0, Int64(insts.count), fdef, uc)
         let tm = xaAirBlkTerm(blk)
@@ -2047,7 +2047,7 @@ private func xaBeLeafUtDagEval(_ insts: Any?, _ i: Any?, _ n: Any?, _ seen: Any?
     if i >= n {
         return true
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let ds = xaAirInstDsts(ins)
         let dn = ((pairp(ds) && ds.1 == nil) ? xaAirVDstName(ds.0) : nil)
         if (dn == nil || !(seen.index(forKey: dn) != nil)) {
@@ -2196,7 +2196,7 @@ private func xaBeLeafUtScanClamps(_ insts: Any?, _ i: Any?, _ n: Any?, _ bdef: A
     if i >= n {
         return aok
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let `as` = xaAirInstArgs(ins)
         if (op == "l.select" && xaListLen(`as`) == 3 && xaAirVOpTag(nth(0, `as`)) == "var") {
@@ -2347,7 +2347,7 @@ private func xaBeLeafUtSubOnlyInCsP(_ subV: Any?, _ insts: Any?, _ i: Any?, _ n:
     if i >= n {
         return nil
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let `as` = xaAirInstArgs(ins)
         let ds = xaAirInstDsts(ins)
@@ -2375,7 +2375,7 @@ private func xaBeLeafUtScanConjSubs(_ insts: Any?, _ i: Any?, _ n: Any?, _ bdef:
     if i >= n {
         return aok
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let `as` = xaAirInstArgs(ins)
         let ds = xaAirInstDsts(ins)
@@ -2424,7 +2424,7 @@ private func xaBeLeafUtScanConjRoots(_ insts: Any?, _ i: Any?, _ n: Any?, _ bdef
     if i >= n {
         return aok
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let `as` = xaAirInstArgs(ins)
         let ds = xaAirInstDsts(ins)
@@ -2444,7 +2444,7 @@ private func xaBeLeafUtOrdAok(_ ord: Any?, _ blks: Any?, _ fdef: Any?, _ pAl: An
     if ord == nil {
         return aok
     } else {
-        let insts = xaAirBlkInsts(blks[ord.0])
+        let insts = xaAirBlkInsts(blks[Int(ord.0)])
         return xaBeLeafUtOrdAok(
             ord.1,
             blks,
@@ -2739,7 +2739,7 @@ private func xaBeLeafUtRwInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ scM: Any?,
     if i >= n {
         return [reverse(acc), scM, b01M, sarM, ubM]
     } else {
-        let r = xaBeLeafUtRwInst(insts[i], scM, b01M, sarM, ubM, aok)
+        let r = xaBeLeafUtRwInst(insts[Int(i)], scM, b01M, sarM, ubM, aok)
         if r == nil {
             return nil
         } else {
@@ -2790,7 +2790,7 @@ private func xaBeLeafUtRwBlks(_ ord: Any?, _ idx: Any?, _ blks: Any?, _ bodyBid:
         return xaAirListToVec(reverse(acc))
     } else {
         let b = ord.0
-        let blk = blks[b]
+        let blk = blks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let r = xaBeLeafUtRwInsts(insts, 0, Int64(insts.count), scM, b01M, sarM, ubM, aok, nil)
         if r == nil {

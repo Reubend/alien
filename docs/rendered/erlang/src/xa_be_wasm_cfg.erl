@@ -2009,28 +2009,37 @@ xa_be_wasm_lh_scan_insts(Insts, Ii, N, Ng, Defs, HasSt, HasTrap) ->
             case (al_truthy(xa_be_wasm_safepoint_p(Ins, Ng)) orelse al_truthy(xa_be_wasm_may_grow_p(Ins, Ng))) of
                 true -> [nil, Defs, HasSt, HasTrap];
                 false ->
+                    CallP = ((Op =:= "call") orelse (Op =:= "call.u") orelse (Op =:= "call.rt")),
                     St2 = case HasSt of
                         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                         _ ->
-                            ((Op =:= "l.store") orelse
-                                (Op =:= "l.store.rel") orelse
-                                (Op =:= "l.store.sc") orelse
-                                (Op =:= "l.store.vol") orelse
-                                (Op =:= "l.storex") orelse
-                                (Op =:= "v.store") orelse
-                                (Op =:= "l.tc.store") orelse
-                                (Op =:= "l.memcpy") orelse
-                                (Op =:= "l.memset") orelse
-                                (Op =:= "l.cas") orelse
-                                (Op =:= "l.xchg") orelse
-                                (Op =:= "l.xadd") orelse
-                                (Op =:= "l.hp.set") orelse
-                                (Op =:= "l.hl.set"))
+                            case CallP of
+                                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                _ ->
+                                    ((Op =:= "l.store") orelse
+                                        (Op =:= "l.store.rel") orelse
+                                        (Op =:= "l.store.sc") orelse
+                                        (Op =:= "l.store.vol") orelse
+                                        (Op =:= "l.storex") orelse
+                                        (Op =:= "v.store") orelse
+                                        (Op =:= "l.tc.store") orelse
+                                        (Op =:= "l.memcpy") orelse
+                                        (Op =:= "l.memset") orelse
+                                        (Op =:= "l.cas") orelse
+                                        (Op =:= "l.xchg") orelse
+                                        (Op =:= "l.xadd") orelse
+                                        (Op =:= "l.hp.set") orelse
+                                        (Op =:= "l.hl.set"))
+                            end
                     end,
                     Tr2 = case HasTrap of
-                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
                         _ ->
-                            ((Op =:= "l.sdiv") orelse (Op =:= "l.srem") orelse (Op =:= "l.udiv") orelse (Op =:= "l.urem"))
+                            case CallP of
+                                AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
+                                _ ->
+                                    ((Op =:= "l.sdiv") orelse (Op =:= "l.srem") orelse (Op =:= "l.udiv") orelse (Op =:= "l.urem"))
+                            end
                     end,
                     Defs2 = xa_be_wasm_lh_add_params(xa_air_inst_dsts(Ins), Defs),
                     xa_be_wasm_lh_scan_insts(Insts, al_wrap((Ii + 1)), N, Ng, Defs2, St2, Tr2)
@@ -3009,77 +3018,54 @@ xa_be_wasm_lhoist_emit_one(Ent, Fx, Mc, Acc) ->
     Hi = al_nth(7, Ent),
     LeP = al_nth(8, Ent),
     Span = (Hi - Lo),
-    IsImm = (xa_air_v_op_tag(LimOp) =:= 'imm-i'),
+    Tb = maps:get("tb", Fx, nil),
     R0 = xa_be_wasm_op(IvOp, 126, nil, Fx, Mc, Acc),
     R1 = xa_be_wasm_op(LimOp, 126, nil, Fx, al_cdr(R0), al_car(R0)),
-    A1 = begin
-        _Th1 = al_car(R1),
-        _Th2 = xa_obj_wasm_op(
+    A1 = xa_obj_wasm_if(
+        64,
+        xa_obj_wasm_op(
             case al_truthy(LeP) of
                 true -> 87;
                 false -> 83
             end,
-            _Th1
-        ),
-        xa_obj_wasm_if(64, _Th2)
-    end,
-    R2 = xa_be_wasm_op(IvOp, 126, nil, Fx, al_cdr(R1), A1),
+            al_car(R1)
+        )
+    ),
+    Rmx = xa_be_wasm_lhoist_push_ivmax(IvOp, LimOp, Step, LeP, Fx, al_cdr(R1), A1),
+    Amx = xa_obj_wasm_local_tee(Tb, al_car(Rmx)),
+    R2 = xa_be_wasm_op(IvOp, 126, nil, Fx, al_cdr(Rmx), Amx),
     A2 = begin
-        _Th1_1 = al_car(R2),
-        _Th2_1 = xa_obj_wasm_i64_const(-34359738368, _Th1_1),
-        _Th3 = xa_obj_wasm_op(83, _Th2_1),
-        xa_be_wasm_oob_br(_Th3)
+        _Th1 = al_car(R2),
+        _Th2 = xa_obj_wasm_op(125, _Th1),
+        _Th3 = xa_obj_wasm_i64_const(34359738368, _Th2),
+        _Th4 = xa_obj_wasm_op(86, _Th3),
+        _Th5 = xa_be_wasm_oob_br(_Th4),
+        _Th6 = xa_obj_wasm_local_get(Tb, _Th5),
+        _Th7 = xa_obj_wasm_i64_const((9223372036854775807 - Step), _Th6),
+        _Th8 = xa_obj_wasm_op(85, _Th7),
+        xa_be_wasm_oob_br(_Th8)
     end,
-    R3 = case al_truthy(IsImm) of
-        true -> al_cons(A2, al_cdr(R2));
-        false ->
-            Rl = xa_be_wasm_op(LimOp, 126, nil, Fx, al_cdr(R2), A2),
-            al_cons(begin
-    _Th1_2 = al_car(Rl),
-    _Th2_2 = xa_obj_wasm_i64_const(34359738368, _Th1_2),
-    _Th3_1 = xa_obj_wasm_op(85, _Th2_2),
-    xa_be_wasm_oob_br(_Th3_1)
-end, al_cdr(Rl))
-    end,
-    R4a = xa_be_wasm_op(BaseOp, 126, nil, Fx, al_cdr(R3), al_car(R3)),
+    R4a = xa_be_wasm_op(BaseOp, 126, nil, Fx, al_cdr(R2), A2),
     R4b = xa_be_wasm_op(IvOp, 126, nil, Fx, al_cdr(R4a), al_car(R4a)),
     A4 = begin
-        _Th1_3 = xa_be_wasm_lhoist_scale(Sc, Sh, al_car(R4b)),
-        _Th2_3 = xa_obj_wasm_op(124, _Th1_3),
-        _Th3_2 = xa_obj_wasm_i64_const((Lo - 4096), _Th2_3),
-        _Th4 = xa_obj_wasm_op(124, _Th3_2),
-        _Th5 = xa_be_wasm_chk_limit_fx(Span, Fx, _Th4),
-        xa_be_wasm_oob_br(_Th5)
+        _Th1_1 = xa_be_wasm_lhoist_scale(Sc, Sh, al_car(R4b)),
+        _Th2_1 = xa_obj_wasm_op(124, _Th1_1),
+        _Th3_1 = xa_obj_wasm_i64_const((Lo - 4096), _Th2_1),
+        _Th4_1 = xa_obj_wasm_op(124, _Th3_1),
+        _Th5_1 = xa_be_wasm_chk_limit_fx(Span, Fx, _Th4_1),
+        xa_be_wasm_oob_br(_Th5_1)
     end,
     R5 = xa_be_wasm_op(BaseOp, 126, nil, Fx, al_cdr(R4b), A4),
-    case (al_truthy(IsImm) andalso (Step == 1) andalso (Sh == 0)) of
-        true ->
-            Lv = xa_air_v_op_arg1(LimOp),
-            HiOff = ((case al_truthy(LeP) of
-    true -> Lv;
-    false -> (Lv - 1)
-end * Sc) + (Lo - 4096)),
-            al_cons(begin
-    _Th1_4 = al_car(R5),
-    _Th2_4 = xa_obj_wasm_i64_const(HiOff, _Th1_4),
-    _Th3_3 = xa_obj_wasm_op(124, _Th2_4),
-    _Th4_1 = xa_be_wasm_chk_limit_fx(Span, Fx, _Th3_3),
-    _Th5_1 = xa_be_wasm_oob_br(_Th4_1),
-    xa_obj_wasm_end(_Th5_1)
-end, al_cdr(R5));
-        false ->
-            R6 = xa_be_wasm_lhoist_push_ivmax(IvOp, LimOp, Step, LeP, Fx, al_cdr(R5), al_car(R5)),
-            A6b = xa_be_wasm_lhoist_scale(Sc, Sh, al_car(R6)),
-            al_cons(begin
-    _Th1_5 = A6b,
-    _Th2_5 = xa_obj_wasm_op(124, _Th1_5),
-    _Th3_4 = xa_obj_wasm_i64_const((Lo - 4096), _Th2_5),
-    _Th4_2 = xa_obj_wasm_op(124, _Th3_4),
-    _Th5_2 = xa_be_wasm_chk_limit_fx(Span, Fx, _Th4_2),
-    _Th6 = xa_be_wasm_oob_br(_Th5_2),
-    xa_obj_wasm_end(_Th6)
-end, al_cdr(R6))
-    end.
+    A6 = begin
+        _Th1_2 = xa_be_wasm_lhoist_scale(Sc, Sh, xa_obj_wasm_local_get(Tb, al_car(R5))),
+        _Th2_2 = xa_obj_wasm_op(124, _Th1_2),
+        _Th3_2 = xa_obj_wasm_i64_const((Lo - 4096), _Th2_2),
+        _Th4_2 = xa_obj_wasm_op(124, _Th3_2),
+        _Th5_2 = xa_be_wasm_chk_limit_fx(Span, Fx, _Th4_2),
+        _Th6_1 = xa_be_wasm_oob_br(_Th5_2),
+        xa_obj_wasm_end(_Th6_1)
+    end,
+    al_cons(A6, al_cdr(R5)).
 
 %% Emit all hoisted pre-loop bounds checks in `hlst` before entering `loop`.
 % local

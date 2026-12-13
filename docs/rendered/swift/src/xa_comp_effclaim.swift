@@ -387,8 +387,8 @@ func xaGtypGenPredCallP(_ hn: Any?, _ argc: Any?, _ state: Any?) -> Any? {
     let n = (stringp(hn) ? Int64(hn.count) : 0)
     return (argc == 1 &&
         n > 2 &&
-        hn[n - 2] == 45 &&
-        (hn[n - 1] == 112 || hn[n - 1] == 80) &&
+        hn[Int(n - 2)] == 45 &&
+        (hn[Int(n - 1)] == 112 || hn[Int(n - 1)] == 80) &&
         ({
             let st0 = state[3]
             let base = sub(stringDowncase(hn), 0, n - 2)

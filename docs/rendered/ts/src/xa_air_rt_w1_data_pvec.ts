@@ -10916,24 +10916,18 @@ function xaAirRtW1dPvecF64Make(): unknown {
                   [sym("=="), [sym("tc-load"), sym("non-main")], 2n]
                 ],
                 [
-                  sym("let-mv"),
-                  [[sym("sp"), sym("i64")], [sym("fresh"), sym("i64")]],
-                  [sym("call"), "rt_w1s_worker_slab_alloc", sym("totb"), 56n, sym("n")],
+                  sym("let"),
+                  [[sym("sp"), sym("i64"), [sym("call"), "rt_w1s_worker_slab_alloc", sym("totb"), 56n, sym("n")]]],
                   [
                     sym("if"),
                     [sym("!="), sym("sp"), 0n],
                     [
-                      sym("if"),
-                      [sym("and"), [sym("!="), sym("fresh"), 0n], [sym("=="), sym("bits"), 0n]],
-                      [sym("ret"), [sym("i64->val"), [sym("or"), sym("sp"), 5n]]],
-                      [
-                        sym("tailcall"),
-                        "rt_w1x_fill64",
-                        [sym("i64->ptr"), [sym("+"), sym("sp"), 16n]],
-                        sym("n"),
-                        sym("bits"),
-                        [sym("i64->val"), [sym("or"), sym("sp"), 5n]]
-                      ]
+                      sym("tailcall"),
+                      "rt_w1x_fill64",
+                      [sym("i64->ptr"), [sym("+"), sym("sp"), 16n]],
+                      sym("n"),
+                      sym("bits"),
+                      [sym("i64->val"), [sym("or"), sym("sp"), 5n]]
                     ]
                   ]
                 ]

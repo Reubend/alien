@@ -1546,56 +1546,15 @@ def xa_be_x64_emit_nursery_win(ro, lmiss, last_cc, last_lbl, st):
     __th_8 = xa_be_x64_emit([22, ro, 13], __th_7)
     return xa_be_x64_emit([5, last_cc, last_lbl], __th_8)
 
-# Thread-local old-space / exclusive leaf-slab half of the `rt_w1d_vec_writable` probe: jumps to `lno` unless no arena
-# is active (`gs:[65488] == 0`, `gs:[65496] == 0`), sandbox mode `gs:[320]` is 0 or 3 (`xa-try`), and `ro` is either
-# in writable old space (`gs:[40] <=u ro <u gs:[56]`) or an exclusively owned non-frozen leaf slab
-# (`(ro & 4095) == 16 && ([ro] & 4) != 0 && [ro-8] == 1 && [ro+([ro]>>8)] == 0`). Clobbers r10 and RFLAGS only.
+# Out-of-line slow half of x86-64 `rt_w1d_vec_writable`: calls shared leaf `rt_x64_wr_slow(r10=obj) -> r10=0|1`
+# (checks no-arena, sandbox 0|3, writable old space, or exclusive non-frozen leaf slab; clobbers r10/r11/RFLAGS).
 # local
 def xa_be_x64_emit_old_win(ro, lno, st):
-    lr = xa_be_x64_new_lbl(".Lsbo_", st)
-    lok = head(lr)
-    lsr = xa_be_x64_new_lbl(".Lsbs_", tail(lr))
-    lsl = head(lsr)
-    lyr = xa_be_x64_new_lbl(".Lsby_", tail(lsr))
-    lyes = head(lyr)
-    __th_1 = tail(lyr)
-    __th_2 = xa_be_x64_emit([70, 10, 65488], __th_1)
-    __th_3 = xa_be_x64_emit([28, 10, 10], __th_2)
-    __th_4 = xa_be_x64_emit([5, "ne", lno], __th_3)
-    __th_5 = xa_be_x64_emit([70, 10, 65496], __th_4)
-    __th_6 = xa_be_x64_emit([28, 10, 10], __th_5)
-    __th_7 = xa_be_x64_emit([5, "ne", lno], __th_6)
-    __th_8 = xa_be_x64_emit([70, 10, 320], __th_7)
-    __th_9 = xa_be_x64_emit([28, 10, 10], __th_8)
-    __th_10 = xa_be_x64_emit([5, "e", lok], __th_9)
-    __th_11 = xa_be_x64_emit([10, 10, 3], __th_10)
-    __th_12 = xa_be_x64_emit([5, "ne", lno], __th_11)
-    __th_13 = xa_be_x64_emit([0, lok], __th_12)
-    __th_14 = xa_be_x64_emit([70, 10, 40], __th_13)
-    __th_15 = xa_be_x64_emit([22, ro, 10], __th_14)
-    __th_16 = xa_be_x64_emit([5, "b", lsl], __th_15)
-    __th_17 = xa_be_x64_emit([70, 10, 56], __th_16)
-    __th_18 = xa_be_x64_emit([22, ro, 10], __th_17)
-    __th_19 = xa_be_x64_emit([5, "b", lyes], __th_18)
-    __th_20 = xa_be_x64_emit([0, lsl], __th_19)
-    __th_21 = xa_be_x64_emit([1, 10, ro], __th_20)
-    __th_22 = xa_be_x64_emit([31, 10, 4095], __th_21)
-    __th_23 = xa_be_x64_emit([10, 10, 16], __th_22)
-    __th_24 = xa_be_x64_emit([5, "ne", lno], __th_23)
-    __th_25 = xa_be_x64_emit([2, 10, ro, 0], __th_24)
-    __th_26 = xa_be_x64_emit([31, 10, 4], __th_25)
-    __th_27 = xa_be_x64_emit([28, 10, 10], __th_26)
-    __th_28 = xa_be_x64_emit([5, "e", lno], __th_27)
-    __th_29 = xa_be_x64_emit([2, 10, ro, -8], __th_28)
-    __th_30 = xa_be_x64_emit([10, 10, 1], __th_29)
-    __th_31 = xa_be_x64_emit([5, "ne", lno], __th_30)
-    __th_32 = xa_be_x64_emit([2, 10, ro, 0], __th_31)
-    __th_33 = xa_be_x64_emit([35, 10, 8], __th_32)
-    __th_34 = xa_be_x64_emit([23, 10, ro], __th_33)
-    __th_35 = xa_be_x64_emit([2, 10, 10, 0], __th_34)
-    __th_36 = xa_be_x64_emit([28, 10, 10], __th_35)
-    __th_37 = xa_be_x64_emit([5, "ne", lno], __th_36)
-    return xa_be_x64_emit([0, lyes], __th_37)
+    __th_1 = st
+    __th_2 = xa_be_x64_emit([1, 10, ro], __th_1)
+    __th_3 = xa_be_x64_emit([9, "rt_x64_wr_slow"], __th_2)
+    __th_4 = xa_be_x64_emit([28, 10, 10], __th_3)
+    return xa_be_x64_emit([5, "e", lno], __th_4)
 
 # Lower call.rt using either GC-staged (argc, argv) for variadic runtime entries or fixed SysV setup.
 # Inline x86-64 fast path for `call.rt rt_w1d_in_nursery(obj) -> i64`: tests

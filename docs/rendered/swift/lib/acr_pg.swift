@@ -383,8 +383,8 @@ enum AcrPg {
                 }
             }())
             let mg = decodeU32Le(blk, off + (g * 4))
-            let ki = ktab[i]
-            let si = stab[i]
+            let ki = ktab[Int(i)]
+            let si = stab[Int(i)]
             let tmp = u32Plus(a, u32Plus(f, u32Plus(ki, mg)))
             let nb = u32Plus(b, u32Rotl(tmp, si))
             return md5Rounds(blk, off, ktab, stab, i + 1, d, nb, b, c)

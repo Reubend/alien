@@ -10,7 +10,7 @@ func xaAcrPStartsWithP(_ s: Any?, _ pfx: Any?) -> Any? {
 private func xaAcrPLastSlash(_ nm: Any?, _ i: Any?) -> Any? {
     if i < 0 {
         return -1
-    } else if nm[i] == 47 {
+    } else if nm[Int(i)] == 47 {
         return i
     } else {
         return xaAcrPLastSlash(nm, i - 1)
@@ -641,7 +641,7 @@ private func xaAcrPPushVec(_ v: Any?, _ i: Any?, _ n: Any?, _ stk: Any?) -> Any?
     if i >= n {
         return stk
     } else {
-        return xaAcrPPushVec(v, i + 1, n, (v[i], stk))
+        return xaAcrPPushVec(v, i + 1, n, (v[Int(i)], stk))
     }
 }
 
@@ -1479,7 +1479,7 @@ private func xaAcrPMergeProc(_ resVec: Any?, _ i: Any?, _ n: Any?, _ accRev: Any
     if i >= n {
         return [reverse(accRev), nFns, nRw, nPolls]
     } else {
-        let r = resVec[i]
+        let r = resVec[Int(i)]
         return xaAcrPMergeProc(
             resVec,
             i + 1,
@@ -1530,7 +1530,7 @@ private func xaAcrVerifyMerge(_ resVec: Any?, _ i: Any?, _ n: Any?, _ acc: Any?)
     if i >= n {
         return acc
     } else {
-        return xaAcrVerifyMerge(resVec, i + 1, n, xaAppendFast(resVec[i], acc))
+        return xaAcrVerifyMerge(resVec, i + 1, n, xaAppendFast(resVec[Int(i)], acc))
     }
 }
 
@@ -1592,7 +1592,7 @@ private func xaAcrFrLowerChunks(_ tasks: Any?, _ i: Any?, _ n: Any?, _ acc: Any?
     if i >= n {
         return reverse(acc)
     } else {
-        let task = tasks[i]
+        let task = tasks[Int(i)]
         let st0 = xaAirLMkSt(nth(2, task), [:], nil, nth(0, task))
         let st0a = xaAirLStSetOpts(st0, nth(4, task), nil, nil, nth(3, task))
         let lr = xaAirLLowerDefsLoop(nth(1, task), st0a, nil)
@@ -1717,7 +1717,7 @@ private func xaAcrFrIndexRes(_ resVec: Any?, _ p: Any?, _ idxs: Any?, _ m: Any?)
     if idxs == nil {
         return m
     } else {
-        return xaAcrFrIndexRes(resVec, p + 1, idxs.1, xaSbPut(idxs.0, resVec[p], m))
+        return xaAcrFrIndexRes(resVec, p + 1, idxs.1, xaSbPut(idxs.0, resVec[Int(p)], m))
     }
 }
 
@@ -2260,7 +2260,7 @@ private func xaAcrCfgScanLocalJtbl(_ rawVec: Any?, _ i: Any?, _ nb: Any?, _ apfx
     if i >= nb {
         return reverse(acc)
     } else {
-        let lbls = nth(6, rawVec[i])
+        let lbls = nth(6, rawVec[Int(i)])
         if (xaAcrCfgLblsHasPfxP(lbls, apfx)) != nil {
             return xaAcrCfgScanLocalJtbl(rawVec, i + 1, nb, apfx, dpfx, (i, acc))
         } else if (xaAcrCfgLblsHasPfxP(lbls, dpfx)) != nil {
@@ -2278,7 +2278,7 @@ private func xaAcrCfgAllJtblTargets(_ rawVec: Any?, _ i: Any?, _ nb: Any?, _ apf
     if i >= nb {
         return reverse(acc)
     } else {
-        let lbls = nth(6, rawVec[i])
+        let lbls = nth(6, rawVec[Int(i)])
         if ((xaAcrCfgLblsHasPfxP(lbls, apfx)) != nil || (xaAcrCfgLblsHasPfxP(lbls, dpfx)) != nil) {
             return xaAcrCfgAllJtblTargets(rawVec, i + 1, nb, apfx, dpfx, (i, acc))
         } else {
@@ -2340,7 +2340,7 @@ private func xaAcrCfgResolve(_ rawVec: Any?, _ i: Any?, _ nb: Any?, _ lblMap: An
     if i >= nb {
         return [xaAirListToVec(reverse(icAcc)), xaAirListToVec(reverse(scAcc)), xaAirListToVec(reverse(exAcc))]
     } else {
-        let rb = rawVec[i]
+        let rb = rawVec[Int(i)]
         let icnt = nth(1, rb)
         let pollP = nth(2, rb)
         let tkind = nth(3, rb)
@@ -2416,9 +2416,9 @@ private func xaAcrCfgCollectIndeg(_ rawVec: Any?, _ succsV: Any?, _ i: Any?, _ n
     if i >= nb {
         return hasIn
     } else {
-        let rb = rawVec[i]
+        let rb = rawVec[Int(i)]
         let pollP = nth(2, rb)
-        let has1 = xaAcrCfgMarkSuccs(succsV[i], hasIn)
+        let has1 = xaAcrCfgMarkSuccs(succsV[Int(i)], hasIn)
         let has2 = ((pollP != nil && (i + 1) < nb) ? xaSbPut(i + 1, true, has1) : has1)
         return xaAcrCfgCollectIndeg(rawVec, succsV, i + 1, nb, has2)
     }
@@ -2497,7 +2497,7 @@ private func xaAcrCfgCollectRoots(_ rawVec: Any?, _ i: Any?, _ nb: Any?, _ refs:
     if i >= nb {
         return reverse(acc)
     } else {
-        let lbls = nth(6, rawVec[i])
+        let lbls = nth(6, rawVec[Int(i)])
         if (i == 0 ||
             (xaAcrCfgLblsGlobalP(lbls, apfx, dpfx)) != nil ||
             (xaAcrCfgLblsInRefsP(lbls, refs)) != nil) {
@@ -2513,7 +2513,7 @@ private func xaAcrCfgCheckJtblCovered(_ rawVec: Any?, _ i: Any?, _ nb: Any?, _ h
     if i >= nb {
         return true
     } else {
-        let lbls = nth(6, rawVec[i])
+        let lbls = nth(6, rawVec[Int(i)])
         if (((xaAcrCfgLblsHasPfxP(lbls, apfx)) != nil || (xaAcrCfgLblsHasPfxP(lbls, dpfx)) != nil) &&
             !((xaSbHasP(i, hasIn)) != nil)) {
             fatalError(xaCat4("acr-cfg: unclaimed jump-table target in ", fnName, " at block ", String(i)))
@@ -2533,12 +2533,12 @@ private func xaAcrCfgCheckEntryTail(_ stk: Any?, _ seen: Any?, _ succsV: Any?, _
         if (xaSbHasP(u, seen)) != nil {
             return xaAcrCfgCheckEntryTail(rest, seen, succsV, extV, fnName)
         } else {
-            let ext = extV[u]
+            let ext = extV[Int(u)]
             if ext != nil {
                 fatalError(xaCat4("acr-cfg: unpolled external tail-jump in ", fnName, " -> ", ext))
             } else {
                 return xaAcrCfgCheckEntryTail(
-                    xaAppendFast(succsV[u], rest),
+                    xaAppendFast(succsV[Int(u)], rest),
                     xaSbPut(u, true, seen),
                     succsV,
                     extV,
@@ -2561,7 +2561,7 @@ private func xaAcrCfgDfsPaths(_ stk: Any?, _ state: Any?, _ mx: Any?, _ icntV: A
         let rem = top.1.1
         let rest = stk.1
         if rem == nil {
-            let du = icntV[u] + best
+            let du = icntV[Int(u)] + best
             let parent = (rest == nil ? nil : rest.0)
             let next = ((parent != nil && du > nth(1, parent)) ? ((parent.0, (du, parent.1.1)), rest.1) : rest)
             return xaAcrCfgDfsPaths(
@@ -2578,7 +2578,7 @@ private func xaAcrCfgDfsPaths(_ stk: Any?, _ state: Any?, _ mx: Any?, _ icntV: A
             let dv = xaSbGetVal(v, state)
             if dv == nil {
                 return xaAcrCfgDfsPaths(
-                    ((v, (0, succsV[v])), ((u, (best, rem.1)), rest)),
+                    ((v, (0, succsV[Int(v)])), ((u, (best, rem.1)), rest)),
                     xaSbPut(v, -1, state),
                     mx,
                     icntV,
@@ -2611,7 +2611,7 @@ func xaAcrCfgAllPaths(_ b: Any?, _ nb: Any?, _ state: Any?, _ mx: Any?, _ icntV:
         return xaAcrCfgAllPaths(b + 1, nb, state, mx, icntV, succsV, fnName, prefix)
     } else {
         let r = xaAcrCfgDfsPaths(
-            [(b, (0, succsV[b]))],
+            [(b, (0, succsV[Int(b)]))],
             xaSbPut(b, -1, state),
             mx,
             icntV,

@@ -2583,7 +2583,7 @@ enum AcrHttpParse {
                 "97",
                 "98",
                 "99"
-            ][size]
+            ][Int(size)]
         } else {
             return String(size)
         }

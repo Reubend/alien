@@ -153,7 +153,7 @@ func xaBeX64NormQvalPushVec(_ v: Any?, _ i: Any?, _ n: Any?, _ stk: Any?) -> Any
     if i < 0 {
         return stk
     } else {
-        return xaBeX64NormQvalPushVec(v, i - 1, n, (["eval", v[i]], stk))
+        return xaBeX64NormQvalPushVec(v, i - 1, n, (["eval", v[Int(i)]], stk))
     }
 }
 
@@ -1449,9 +1449,9 @@ private func xaBeX64ScanRawSlots(_ vregs: Any?, _ i: Any?, _ n: Any?, _ locMap: 
     if i >= n {
         return [simdM, maxIdx, locs, hasSimd]
     } else {
-        let vr = vregs[i]
+        let vr = vregs[Int(i)]
         let simdP = xaAirRaVregRep(vr) == "simd"
-        let loc = (locVec != nil ? locVec[i] : locMap[xaAirRaVregId(vr)])
+        let loc = (locVec != nil ? locVec[Int(i)] : locMap[xaAirRaVregId(vr)])
         if xaAirRaRawSlotP(loc) != nil {
             let sidx = nth(1, loc)
             let nmax = (sidx > maxIdx ? sidx : maxIdx)
@@ -2106,7 +2106,7 @@ func xaBeX64BuildXlocMap(_ vregs: Any?, _ i: Any?, _ n: Any?, _ locMap: Any?, _ 
     if i >= n {
         return acc
     } else {
-        let vr = vregs[i]
+        let vr = vregs[Int(i)]
         let vid = xaAirRaVregId(vr)
         let loc = locMap[vid]
         if loc == nil {
@@ -2125,7 +2125,7 @@ private func xaBeX64BuildXlocVec(_ vregs: Any?, _ i: Any?, _ locs: Any?, _ rmap1
     if i < 0 {
         return xaAirListToVec(acc)
     } else {
-        let vr = vregs[i]
+        let vr = vregs[Int(i)]
         let vid = xaAirRaVregId(vr)
         if !(numberp(vid) && vid == i) {
             return nil
@@ -2814,7 +2814,7 @@ func xaBeX64VecToListLoop<A>(_ v: [A], _ i: Int64, _ n: Int64, _ acc: [A]) -> [A
     if i >= n {
         return reverse(acc)
     } else {
-        return xaBeX64VecToListLoop(v, i + 1, n, (v[i], acc))
+        return xaBeX64VecToListLoop(v, i + 1, n, (v[Int(i)], acc))
     }
 }
 
@@ -3039,7 +3039,7 @@ func xaBeX64VregLoc(_ vname: Any?, _ locMap: Any?, _ vmap: Any?, _ fr: Any?) -> 
     let xm = fr[25]
     if vecp(xm) {
         let vid = xaAirRaVmapGet(vmap, vname)
-        let xloc = ((numberp(vid) && vid >= 0 && vid < Int64(xm.count)) ? xm[vid] : nil)
+        let xloc = ((numberp(vid) && vid >= 0 && vid < Int64(xm.count)) ? xm[Int(vid)] : nil)
         if xloc == nil {
             return xaBeX64VregLocSlow(vname, vid, locMap, fr)
         } else {
@@ -3305,7 +3305,7 @@ func xaBeX64VregsHasFpP(_ vregs: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return nil
     } else {
-        let rep = xaAirRaVregRep(vregs[i])
+        let rep = xaAirRaVregRep(vregs[Int(i)])
         if (rep == "f64" || rep == "f32" || rep == "simd") {
             return true
         } else {
@@ -4038,7 +4038,7 @@ private func xaBeX64MirBlocksLoop(_ blocks: Any?, _ i: Any?, _ n: Any?, _ bmap: 
             }
         }())
         let handlerP = (pairp(battrs) && (xaAirVHasAttrP(battrs, "handler")) != nil)
-        let params = bpvids[i]
+        let params = bpvids[Int(i)]
         let miRes = xaBeX64MirInstsRev(
             insts,
             0,

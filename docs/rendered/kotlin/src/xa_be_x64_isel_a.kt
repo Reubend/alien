@@ -340,7 +340,7 @@ fun xaBeX64LiveVids(ivs: Any?, nv: Long): Any? {
     if (nv <= 0L || nv > xaBeX64LiveVidsCap()) {
         return xaBeX64LiveVidsMap(ivs, emptyMap())
     } else {
-        val v = xaBeX64LiveVidsFill(ivs, i64VecMake(nv, 0L), nv)
+        val v = xaBeX64LiveVidsFill(ivs, LongArray(nv.toInt()) { 0L }, nv)
         if (v == null) {
             return xaBeX64LiveVidsMap(ivs, emptyMap())
         } else {

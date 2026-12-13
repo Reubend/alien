@@ -45,12 +45,12 @@ func xarCppOctByte(_ cc: Any?) -> Any? {
 
 /// Check whether byte sequence at `i` in `s` is a UTF-8 bidirectional control character (`-Wbidi-chars`).
 func xarCppBidiLen(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
-    let c0 = s[i]
-    if (c0 == 216 && (i + 1) < n && s[i + 1] == 156) {
+    let c0 = s[Int(i)]
+    if (c0 == 216 && (i + 1) < n && s[Int(i + 1)] == 156) {
         return 2
     } else if (c0 == 226 && (i + 2) < n) {
-        let c1 = s[i + 1]
-        let c2 = s[i + 2]
+        let c1 = s[Int(i + 1)]
+        let c2 = s[Int(i + 2)]
         if (c1 == 128 && (c2 == 142 || c2 == 143 || (c2 >= 170 && c2 <= 174))) {
             return 3
         } else if (c1 == 129 && c2 >= 166 && c2 <= 169) {
@@ -68,7 +68,7 @@ func xarCppOctSpan(_ s: Any?, _ i: Any?, _ k: Any?, _ acc: Any?) -> Any? {
     if k <= 0 {
         return bytesConcat(reverse(acc))
     } else {
-        return xarCppOctSpan(s, i + 1, k - 1, (xarCppOctByte(s[i]), acc))
+        return xarCppOctSpan(s, i + 1, k - 1, (xarCppOctByte(s[Int(i)]), acc))
     }
 }
 
@@ -83,7 +83,7 @@ func xarCppEscapeStrLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ seg: Any?, _ acc: An
             return lit
         }
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if cc < 128 {
             if (cc == 34 || cc == 92 || cc < 32 || cc == 127) {
                 return xarCppEscapeStrLoop(
@@ -94,7 +94,7 @@ func xarCppEscapeStrLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ seg: Any?, _ acc: An
                     (xarCppEscAscii(cc), xarCgeFlush(s, seg, i, acc)),
                     (hasNul != nil || cc == 0)
                 )
-            } else if (cc == 63 && i > 0 && s[i - 1] == 63) {
+            } else if (cc == 63 && i > 0 && s[Int(i - 1)] == 63) {
                 return xarCppEscapeStrLoop(s, i + 1, n, i + 1, ("\\?", xarCgeFlush(s, seg, i, acc)), hasNul)
             } else {
                 return xarCppEscapeStrLoop(s, i + 1, n, seg, acc, hasNul)
@@ -139,12 +139,12 @@ func xarCppEndsWithBsP(_ s: Any?, _ i: Any?) -> Any? {
     if i < 0 {
         return nil
     } else if ({
-        let c = s[i]
+        let c = s[Int(i)]
         return (c == 32 || c == 9 || c == 11 || c == 12)
     }()) {
         return xarCppEndsWithBsP(s, i - 1)
     } else {
-        return s[i] == 92
+        return s[Int(i)] == 92
     }
 }
 
@@ -158,21 +158,24 @@ func xarCppSanitizeCommentLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ seg: Any?, _ i
             return out
         }
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if cc == 0 {
             return xarCppSanitizeCommentLoop(s, i + 1, n, i + 1, isBlock, ("?", xarCgeFlush(s, seg, i, acc)))
         } else if (cc == 10 || cc == 13) {
             return xarCppSanitizeCommentLoop(s, i + 1, n, i + 1, isBlock, (" ", xarCgeFlush(s, seg, i, acc)))
-        } else if (cc == 63 && (i + 1) < n && s[i + 1] == 63) {
+        } else if (cc == 63 && (i + 1) < n && s[Int(i + 1)] == 63) {
             return xarCppSanitizeCommentLoop(s, i + 1, n, i + 1, isBlock, ("? ", xarCgeFlush(s, seg, i, acc)))
         } else if (isBlock != nil &&
             (i + 1) < n &&
             ({
-                let d = s[i + 1]
+                let d = s[Int(i + 1)]
                 return ((cc == 42 && d == 47) || (cc == 47 && d == 42))
             }())) {
             return xarCppSanitizeCommentLoop(s, i + 1, n, i + 1, isBlock, (" ", xarCgeFlush(s, seg, i + 1, acc)))
-        } else if (cc == 226 && (i + 2) < n && s[i + 1] == 128 && (s[i + 2] == 168 || s[i + 2] == 169)) {
+        } else if (cc == 226 &&
+            (i + 2) < n &&
+            s[Int(i + 1)] == 128 &&
+            (s[Int(i + 2)] == 168 || s[Int(i + 2)] == 169)) {
             return xarCppSanitizeCommentLoop(s, i + 3, n, i + 3, isBlock, (" ", xarCgeFlush(s, seg, i, acc)))
         } else if cc >= 128 {
             let bk = xarCppBidiLen(s, i, n)
@@ -590,7 +593,7 @@ func xarCppNoDunderLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ seg: Any?, _ acc: Any
         } else {
             return bytesConcat(reverse(xarCgeFlush(s, seg, i, acc)))
         }
-    } else if (s[i] == 95 && (i + 1) < n && s[i + 1] == 95) {
+    } else if (s[Int(i)] == 95 && (i + 1) < n && s[Int(i + 1)] == 95) {
         return xarCppNoDunderLoop(s, i + 1, n, i + 1, ("_x", xarCgeFlush(s, seg, i, acc)))
     } else {
         return xarCppNoDunderLoop(s, i + 1, n, seg, acc)
@@ -1749,7 +1752,7 @@ func xarCppSplitTargsLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ start: Any?, _ dept
         let part = xarCppTrimSpaces(sub(s, start, n))
         return reverse((Int64(part.count) > 0 ? (part, acc) : acc))
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 60 {
             return xarCppSplitTargsLoop(s, i + 1, n, start, depth + 1, acc)
         } else if c == 62 {
@@ -1765,7 +1768,7 @@ func xarCppSplitTargsLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ start: Any?, _ dept
 
 /// Strip leading and trailing ASCII spaces from a template argument slice.
 func xarCppTrimSpacesL(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
-    if (i < n && s[i] == 32) {
+    if (i < n && s[Int(i)] == 32) {
         return xarCppTrimSpacesL(s, i + 1, n)
     } else {
         return i
@@ -1774,7 +1777,7 @@ func xarCppTrimSpacesL(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
 
 /// Strip trailing ASCII spaces from a template argument slice.
 func xarCppTrimSpacesR(_ s: Any?, _ i: Any?, _ lo: Any?) -> Any? {
-    if (i > lo && s[i - 1] == 32) {
+    if (i > lo && s[Int(i - 1)] == 32) {
         return xarCppTrimSpacesR(s, i - 1, lo)
     } else {
         return i
@@ -1796,7 +1799,7 @@ func xarCppTrimSpaces(_ s: Any?) -> Any? {
 /// Extract the list of top-level template argument strings from `"<T1, T2>"`.
 func xarCppSplitTargs(_ targsStr: Any?) -> Any? {
     let n = Int64(targsStr.count)
-    if (n >= 2 && targsStr[0] == 60 && targsStr[n - 1] == 62) {
+    if (n >= 2 && targsStr[0] == 60 && targsStr[Int(n - 1)] == 62) {
         return xarCppSplitTargsLoop(targsStr, 1, n - 1, 1, 0, nil)
     } else {
         return nil
@@ -2265,7 +2268,7 @@ func xarCppShortTypeName(_ s: Any?) -> Any? {
 func xarCppLastColons(_ s: Any?, _ i: Any?, _ n: Any?, _ last: Any?) -> Any? {
     if (i + 1) >= n {
         return last
-    } else if (s[i] == 58 && s[i + 1] == 58) {
+    } else if (s[Int(i)] == 58 && s[Int(i + 1)] == 58) {
         return xarCppLastColons(s, i + 2, n, i)
     } else {
         return xarCppLastColons(s, i + 1, n, last)

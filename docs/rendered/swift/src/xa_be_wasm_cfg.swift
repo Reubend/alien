@@ -438,7 +438,7 @@ private func xaBeWasmScfgReorderBlks(_ ord: Any?, _ rpoVec: Any?, _ blks: Any?, 
     if ord == nil {
         return xaAirListToVec(reverse(acc))
     } else {
-        return xaBeWasmScfgReorderBlks(ord.1, rpoVec, blks, (xaAirVBlkAt(blks, rpoVec[ord.0]), acc))
+        return xaBeWasmScfgReorderBlks(ord.1, rpoVec, blks, (xaAirVBlkAt(blks, rpoVec[Int(ord.0)]), acc))
     }
 }
 
@@ -3383,7 +3383,7 @@ private func xaBeWasmQsInternPair(_ carW: Any?, _ cdrW: Any?, _ st: Any?) -> Any
     let fastP = (carW < 1073741824 && cdrW < 1073741824)
     let k = (fastP != nil ? (carW << 30) | cdrW : (carW * 4294967296) + cdrW)
     let slot = (fastP != nil ? 10 : 11)
-    let tbl = st[slot]
+    let tbl = st[Int(slot)]
     let hit = tbl[k]
     if hit != nil {
         return ((hit << 3) | 1, st)
@@ -4318,7 +4318,7 @@ private func xaBeWasmParCollectRuns(_ resVec: Any?, _ i: Any?, _ n: Any?, _ acc:
     if i >= n {
         return reverse(acc)
     } else {
-        let ps = resVec[i]
+        let ps = resVec[Int(i)]
         return xaBeWasmParCollectRuns(resVec, i + 1, n, (ps == nil ? acc : (ps, acc)))
     }
 }
@@ -4333,7 +4333,7 @@ private func xaBeWasmParMergeCompile(_ pairs: Any?, _ fnsVec: Any?, _ dm: Any?, 
         if rec != nil {
             return xaBeWasmParMergeCompile(pairs.1, fnsVec, dm, flm, rtP, mc, (rec, acc))
         } else {
-            let r = xaBeWasmCompileFn(fnsVec[p.0], dm, flm, rtP, mc)
+            let r = xaBeWasmCompileFn(fnsVec[Int(p.0)], dm, flm, rtP, mc)
             return xaBeWasmParMergeCompile(pairs.1, fnsVec, dm, flm, rtP, r.1, (r.0, acc))
         }
     }

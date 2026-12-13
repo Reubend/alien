@@ -387,7 +387,7 @@ func xaeTraitTupChk(_ x: Any?, _ i: Int64, _ ds: Any?, _ names: Any?, _ trss: An
     if (!pairp(ds) || i >= Int64(x.count)) {
         return true
     } else {
-        return (xaeTraitDescChk(x[i], ds.0, names, trss, tr, key, smap) &&
+        return (xaeTraitDescChk(x[Int(i)], ds.0, names, trss, tr, key, smap) &&
             xaeTraitTupChk(x, i + 1, ds.1, names, trss, tr, key, smap))
     }
 }
@@ -397,7 +397,7 @@ func xaeTraitSlotsChk(_ v: Any?, _ descs: Any?, _ i: Int64, _ names: Any?, _ trs
     if (!pairp(descs) || i >= Int64(v.count)) {
         return true
     } else {
-        return (xaeTraitDescChk(v[i], descs.0, names, trss, tr, key, smap) &&
+        return (xaeTraitDescChk(v[Int(i)], descs.0, names, trss, tr, key, smap) &&
             xaeTraitSlotsChk(v, descs.1, i + 1, names, trss, tr, key, smap))
     }
 }
@@ -3023,7 +3023,7 @@ func xaeXatSanitizeLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: String) -> S
     if i >= n {
         return acc
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         return xaeXatSanitizeLoop(
             s,
             i + 1,
@@ -3063,15 +3063,15 @@ func xaeXatHexVal(_ c: Int64) -> Int64 {
 func xaeXatUnsanitizeLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: String) -> Any? {
     if i >= n {
         return acc
-    } else if !(s[i] == 122) {
+    } else if !(s[Int(i)] == 122) {
         return xaeXatUnsanitizeLoop(s, i + 1, n, acc + sub(s, i, i + 1))
-    } else if ((i + 1) < n && s[i + 1] == 122) {
+    } else if ((i + 1) < n && s[Int(i + 1)] == 122) {
         return xaeXatUnsanitizeLoop(s, i + 2, n, acc + "z")
     } else if (i + 2) >= n {
         return nil
     } else {
-        let hi = xaeXatHexVal(s[i + 1])
-        let lo = xaeXatHexVal(s[i + 2])
+        let hi = xaeXatHexVal(s[Int(i + 1)])
+        let lo = xaeXatHexVal(s[Int(i + 2)])
         if (hi < 0 || lo < 0) {
             return nil
         } else {
@@ -3121,7 +3121,7 @@ func xaeXatRfind(_ s: String, _ pat: String) -> Int64 {
 func xaeXatSplitUs(_ s: String, _ i: Int64, _ st: Int64, _ acc: Any?) -> Any? {
     if i >= Int64(s.count) {
         return reverse((sub(s, st, i), acc))
-    } else if s[i] == 95 {
+    } else if s[Int(i)] == 95 {
         return xaeXatSplitUs(s, i + 1, i + 1, (sub(s, st, i), acc))
     } else {
         return xaeXatSplitUs(s, i + 1, st, acc)

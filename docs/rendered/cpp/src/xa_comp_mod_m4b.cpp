@@ -1791,11 +1791,20 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     }
   );
   const auto m7 = al_if(al_truthy(sblj_p), [&]() { return (m6 | int64_t{256}); }, [&]() { return m6; });
-  if (al_truthy(xa_sb_has_p("rt_crc32c_raw", rt_kept)) ||
-    al_truthy(xa_sb_has_p("rt_crc32c_hw", rt_kept))) {
-    return (m7 | int64_t{512});
+  const auto m8 = [&]() -> AlVal {
+    if (al_truthy(xa_sb_has_p("rt_crc32c_raw", rt_kept)) ||
+      al_truthy(xa_sb_has_p("rt_crc32c_hw", rt_kept))) {
+      return (m7 | int64_t{512});
+    } else {
+      return m7;
+    }
+  }();
+  if (al_truthy(xa_sb_has_p("rt_w1d_vec_writable", rt_kept)) ||
+    al_truthy(xa_sb_has_p("rt_x64_wr_slow", rt_kept)) ||
+    al_truthy(xa_air_rt_in_list_p("rt_w1d_vec_writable", u_refs))) {
+    return (m8 | int64_t{2048});
   } else {
-    return m7;
+    return m8;
   }
 }
 

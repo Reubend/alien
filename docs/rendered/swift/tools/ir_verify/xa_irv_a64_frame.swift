@@ -1306,7 +1306,7 @@ private func xavA64ScanMvPub(_ imap: [Any], _ i: Int64, _ n: Int64, _ l2b: XaiSt
     if (pub || i >= n) {
         return (pub, ttgts)
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let op = ins.0
         switch op {
         case "str-x", "stur-x":
@@ -1444,7 +1444,7 @@ func xavA64FnReadsMvP(_ imap: [Any], _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return nil
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let op = ins.0
         if (op == "ldp-off" && xavI4(ins) == 27) {
             return true
@@ -1599,7 +1599,7 @@ private func xavA64MvClrBlk(_ imap: [Any], _ s: Int64, _ i: Int64, _ e: Int64, _
     if i >= e {
         return (true, clr, nil)
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let op = ins.0
         switch op {
         case "ret":
@@ -1699,7 +1699,7 @@ private func xavA64MvClrWl(_ wl: [Any], _ inM: [AnyHashable: Any], _ cfg: [Any],
         let b = wl.0
         let imap = nth(0, cfg)
         let bmap = nth(1, cfg)
-        let br = bmap[b]
+        let br = bmap[Int(b)]
         let (ok, out, dead) = xavA64MvClrBlk(imap, br.0, br.0, br.1, nth(3, cfg), sv, inM[b])
         if !(ok != nil) {
             return nil
@@ -2079,13 +2079,15 @@ func xavA64TrapUnwindEdges(_ st: [Any], _ tgt: Any?, _ fnName: String, _ idx: In
 /// multi-value catch-return path emits after publishing its values.
 func xavA64CatchUnwindLen(_ imap: [Any], _ s: Int64, _ e: Int64) -> Int64 {
     if !((e - s) >= 4 &&
-        imap[e - 3] == ["mov-rr", 31, 16] &&
-        imap[e - 2] == ["ldr-x", 16, 9, 24] &&
-        imap[e - 1] == ["br", 16]) {
+        imap[Int(e - 3)] == ["mov-rr", 31, 16] &&
+        imap[Int(e - 2)] == ["ldr-x", 16, 9, 24] &&
+        imap[Int(e - 1)] == ["br", 16]) {
         return 0
-    } else if ((e - s) >= 5 && imap[e - 5] == ["ldr-x", 29, 9, 8] && imap[e - 4] == ["ldr-x", 16, 9, 16]) {
+    } else if ((e - s) >= 5 &&
+        imap[Int(e - 5)] == ["ldr-x", 29, 9, 8] &&
+        imap[Int(e - 4)] == ["ldr-x", 16, 9, 16]) {
         return 5
-    } else if imap[e - 4] == ["ldp-off", 29, 16, 9, 1] {
+    } else if imap[Int(e - 4)] == ["ldp-off", 29, 16, 9, 1] {
         return 4
     } else {
         return 0
@@ -2097,7 +2099,7 @@ private func xavA64CatchDelivMask(_ imap: [Any], _ s: Int64, _ i: Int64, _ acc: 
     if i < s {
         return acc
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         if (pairp(ins) && (ins.0 == "str-x" || ins.0 == "stur-x") && xavI2(ins) == 28 && xavI3(ins) == 216) {
             let k = (i > s ? xavA64BlkRegSrc(imap, i - 1, xavI1(ins), 64, nil) : nil)
             if (fixnump(k) != nil && k >= 1 && k <= 8) {

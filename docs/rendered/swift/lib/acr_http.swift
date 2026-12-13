@@ -827,10 +827,10 @@ enum AcrHttp {
             if exact == nil {
                 return acrHttpText(404, "Not Found")
             } else {
-                return routes[exact].handler((0 == 1 ? "req" : req))
+                return routes[Int(exact)].handler((0 == 1 ? "req" : req))
             }
         } else {
-            let r = routes[dynamic.0]
+            let r = routes[Int(dynamic.0)]
             if (routeMethodOkP(r.method, method) &&
                 (r.prefix != nil ? startsWithP(path, r.path) : path == r.path) != nil) {
                 return r.handler((0 == 1 ? "req" : req))

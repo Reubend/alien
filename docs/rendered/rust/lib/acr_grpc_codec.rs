@@ -999,21 +999,41 @@ pub mod acr_grpc_codec {
         }
     }
 
-    /// Strip PADDED and PRIORITY fields from a validated HEADERS payload.
+    /// Strip PADDED and PRIORITY fields from a HEADERS payload, failing closed to "" if truncated or over-padded.
     pub fn strip_headers(flags: i64, payload: String) -> String {
+        let n = payload.len();
         let padded = (!((flags & 8) == 0));
         let prio = (!((flags & 32) == 0));
-        let pad = (if al_truthy(&(padded)) { al_at(payload, 0) } else { 0 });
         let start = al_wrap(((if al_truthy(&(padded)) { 1 } else { 0 }) + (if al_truthy(&(prio)) { 5 } else { 0 })));
-        (&payload[start..al_wrap((payload.len() - pad))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+        if (start > n) {
+            ""
+        } else {
+            let pad = (if al_truthy(&(padded)) { al_at(payload, 0) } else { 0 });
+            let end = al_wrap((n - pad));
+            if (end <= start) {
+                ""
+            } else {
+                (&payload[start..end] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+            }
+        }
     }
 
-    /// Strip PADDED bytes from a validated DATA payload.
+    /// Strip PADDED bytes from a DATA payload, failing closed to "" if empty or over-padded.
     pub fn strip_data(flags: i64, payload: String) -> String {
         if ((flags & 8) == 0) {
             payload
         } else {
-            (&payload[1..al_wrap((payload.len() - al_at(payload, 0)))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+            let n = payload.len();
+            if (n <= 0) {
+                ""
+            } else {
+                let end = al_wrap((n - al_at(payload, 0)));
+                if (end <= 1) {
+                    ""
+                } else {
+                    (&payload[1..end] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+                }
+            }
         }
     }
 
@@ -1026,23 +1046,25 @@ pub mod acr_grpc_codec {
         }
     }
 
-    /// Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame.
+    /// Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame (clamped >= 1 to guarantee progress).
     pub fn header_frames(sid: i64, block: String, off: i64, max_frame: i64, es: bool, first: bool, acc: Vec<String>) -> String {
         let n = block.len();
-        let take = imin(al_wrap((n - off)), max_frame);
-        let last = (al_wrap((off + take)) >= n);
+        let pos = (if (off < 0) { 0 } else { (if (off > n) { n } else { off }) });
+        let mf = (if (max_frame < 1) { 16384 } else { max_frame });
+        let take = imin(al_wrap((n - pos)), mf);
+        let last = (al_wrap((pos + take)) >= n);
         let flags = ((if (al_truthy(&(first)) && al_truthy(&(es))) { 1 } else { 0 }) | (if al_truthy(&(last)) { 4 } else { 0 }));
         let frame = h2::acr_h2_encode_frame(
             (if al_truthy(&(first)) { 1 } else { 9 }),
             flags,
             sid,
-            (&block[off..al_wrap((off + take))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+            (&block[pos..al_wrap((pos + take))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
         );
         let acc1 = cons(frame, acc);
         if al_truthy(&(last)) {
             bytes_concat(reverse(acc1))
         } else {
-            header_frames(sid, block, al_wrap((off + take)), max_frame, es, None, acc1)
+            header_frames(sid, block, al_wrap((pos + take)), mf, es, None, acc1)
         }
     }
 

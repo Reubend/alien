@@ -121,7 +121,7 @@ func xaUmacPushVec(_ v: Any?, _ i: Any?, _ n: Any?, _ stk: Any?) -> Any? {
     if i >= n {
         return stk
     } else {
-        return xaUmacPushVec(v, i + 1, n, (v[i], stk))
+        return xaUmacPushVec(v, i + 1, n, (v[Int(i)], stk))
     }
 }
 
@@ -135,7 +135,7 @@ func xaUmacXamPreDigitsP(_ low: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return nil
     } else {
-        let c = low[i]
+        let c = low[Int(i)]
         if c == 95 {
             return (i > 7 && (i + 1) < n)
         } else if (c >= 48 && c <= 57) {
@@ -336,7 +336,7 @@ func xaUmacGsPrefix(_ s: Any?) -> Any? {
     } else {
         let st = String(s)
         let n = Int64(st.count)
-        if (n >= 2 && st[n - 1] == 35) {
+        if (n >= 2 && st[Int(n - 1)] == 35) {
             return sub(st, 0, n - 1)
         } else {
             return nil
@@ -431,7 +431,7 @@ func xaUmacParseMgIdLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return -1
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 95 {
             if i > 5 {
                 return acc
@@ -1807,7 +1807,7 @@ func xaUmacWalkerSrc() -> Any? {
 func xaUmacDigitsP(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
-    } else if (s[i] >= 48 && s[i] <= 57) {
+    } else if (s[Int(i)] >= 48 && s[Int(i)] <= 57) {
         return xaUmacDigitsP(s, i + 1, n)
     } else {
         return nil
@@ -2182,7 +2182,7 @@ private func xaUmacSymInRmetaP(_ s: Any?, _ rmeta: Any?) -> Any? {
         if !(cand1 != nil) {
             return nil
         } else {
-            let lc = raw[n - 1]
+            let lc = raw[Int(n - 1)]
             let cand2 = ({
                 if lc < 60 {
                     return !((rmeta[6] & (1 << lc)) == 0)
@@ -4419,7 +4419,7 @@ func xaFmtSrcPushVecElems(_ v: Any?, _ i: Any?, _ vmode: Any?, _ stk: Any?) -> A
     if i < 0 {
         return stk
     } else {
-        let s1 = ((1, (vmode, v[i])), stk)
+        let s1 = ((1, (vmode, v[Int(i)])), stk)
         let s2 = (i > 0 ? ((0, " "), s1) : s1)
         return xaFmtSrcPushVecElems(v, i - 1, vmode, s2)
     }
@@ -4581,7 +4581,7 @@ private func xaUmacBuildRmetaEx(_ ready: Any?, _ rset: Any?, _ m0: Any?, _ m1: A
         let mn = stringDowncase(String(nth(1, ready.0)))
         let n = Int64(mn.count)
         let c = (n > 0 ? mn[0] : 0)
-        let lc = (n > 0 ? mn[n - 1] : 0)
+        let lc = (n > 0 ? mn[Int(n - 1)] : 0)
         let nlm = lmask | (1 << ((n < 60 ? n : 60)))
         let v1 = xaUmacMaskAddByte(c, m0, m1, m2, hi)
         let v2 = ((c >= 97 && c <= 122) ? xaUmacMaskAddByte(c - 32, v1[0], v1[1], v1[2], v1[3]) : v1)

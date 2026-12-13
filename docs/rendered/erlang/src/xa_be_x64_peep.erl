@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 117 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 118 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_be_x64_peep_al_get/2, xa_be_x64_peep_al_has_copy_p/2, xa_be_x64_peep_al_del_copy_loop/4, xa_be_x64_peep_al_del_copy/3, xa_be_x64_peep_al_has_and_p/2, xa_be_x64_peep_al_del_and_loop/3, xa_be_x64_peep_al_del_and/3, xa_be_x64_peep_al_has_slot_reg_p/2, xa_be_x64_peep_al_del_slot_reg_loop/3, xa_be_x64_peep_al_del_slot_reg/3, xa_be_x64_peep_al_has_slot_off_p/2, xa_be_x64_peep_al_del_slot_off_loop/3, xa_be_x64_peep_al_del_slot_off/3, xa_be_x64_peep_al_del_slot_overlap/4, xa_be_x64_peep_skip_unref_lbls/2, xa_be_x64_peep_local_lbl_p/1, xa_be_x64_peep_label_info_r2/7, xa_be_x64_peep_def_lbl_span/4, xa_be_x64_peep_label_info_ex/5, xa_be_x64_peep_label_info/3, xa_be_x64_peep_copy_root/3, xa_be_x64_peep_subst_ins/2, xa_be_x64_peep_base_flags_on_def/2, xa_be_x64_peep_flags_on_def/2, xa_be_x64_peep_const_set/3, xa_be_x64_peep_static_jcc/3, xa_be_x64_peep_branch_consts/3, xa_be_x64_peep_trim_dead_cmp/3, xa_be_x64_peep_skip_dead_to_lbl/1, xa_be_x64_peep_flag_sink_p/1, xa_be_x64_peep_flag_transp_p/1, xa_be_x64_peep_flags_dead_next_p/3, xa_be_x64_peep_leading_lbl_p/2, xa_be_x64_peep_overwrites_gpr_p/2, xa_be_x64_peep_trim_acc_lbl/2, xa_be_x64_peep_single_gpr_def_p/1, xa_be_x64_peep_logic_op_p/1, xa_be_x64_peep_addsub_op_p/1, xa_be_x64_peep_fold_lea_load/2, xa_be_x64_peep_fold_lea_copy/2, xa_be_x64_peep_al_isect/3, xa_be_x64_peep_copy_isect/3, xa_be_x64_peep_cfg_bm/1, xa_be_x64_peep_record_edge_ex/6, xa_be_x64_peep_record_edge/4, xa_be_x64_peep_al_has_const_p/2, xa_be_x64_peep_al_del_const_loop/3, xa_be_x64_peep_al_del_const/3, xa_be_x64_peep_rt_sv_p/1, xa_be_x64_peep_fold_leasib_load/2, xa_be_x64_peep_run_ex/12, xa_be_x64_peep_run_ex_tail/14, xa_be_x64_fold_trunc_imm/2, xa_be_x64_peep_arm_145/13, xa_be_x64_peep_arm_189/13, xa_be_x64_peep_run_ex_tail_b/14, xa_be_x64_peep_arm_0/13, xa_be_x64_peep_arm_1/13, xa_be_x64_peep_arm_2/13, xa_be_x64_peep_arm_5/13, xa_be_x64_peep_arm_14/13, xa_be_x64_pp_try_r2_ex/5, xa_be_x64_pp_try_r2/4, xa_be_x64_pp_r2_loop_ex/6, xa_be_x64_pp_r2_loop/4, xa_be_x64_pp_r2_pass_ex4/4, xa_be_x64_pp_r2_pass_ex3/3, xa_be_x64_pp_r2_pass_ex/2, xa_be_x64_pp_r2_pass/1]).
 
@@ -5611,6 +5611,7 @@ xa_be_x64_hb_find(Xs, FullIr, SeenAny, LtM, RefM, IndM, DoneM, NoMvRetP, UnrefOk
     end.
 
 %% Rewrite side-exit branches in `P` (forward order) where `s` is live at `T`, accumulating cold stubs `(0 T_fix) (1 s d) (7 T)`.
+%% Always emit near rel32 `jcc` (`op 5`) for appended stubs so `op 6` (`jcc-s`) never overflows `rel8`.
 % local
 % -spec xa_be_x64_hb_rw_p(any(), integer(), integer(), any(), integer(), any(), any(), any(), any()) -> any().
 xa_be_x64_hb_rw_p(Ps, D, S, Lbl, K, LtM, NoMvRetP, PAcc, StubsAcc) ->
@@ -5626,7 +5627,7 @@ xa_be_x64_hb_rw_p(Ps, D, S, Lbl, K, LtM, NoMvRetP, PAcc, StubsAcc) ->
                     case maps:is_key(Flbl, LtM) of
                         true -> nil;
                         false ->
-                            Nins = [Op, al_nth(1, Ins), Flbl],
+                            Nins = [5, al_nth(1, Ins), Flbl],
                             St = [[7, al_nth(2, Ins)], [1, S, D], [0, Flbl]],
                             xa_be_x64_hb_rw_p(
                                 al_cdr(Ps),
@@ -5669,7 +5670,19 @@ xa_be_x64_hb_drop_n(Xs, N) ->
         false -> xa_be_x64_hb_drop_n(al_cdr(Xs), al_wrap((N - 1)))
     end.
 
-%% Pass 2: rewrite all `(1 s d); Q; (5|6|7|8 ... lbl)` bounce sites to `Q; (5|6|7|8 ... lbl_in) [sunk (1 s d)]`.
+%% Widen short `rel8` branches (`6 -> 5`, `8 -> 7`) so inserted header/alignment/sunk bytes never overflow `rel8`.
+% local
+xa_be_x64_hb_widen_ins(Ins) ->
+    Op = al_car(Ins),
+    case (Op =:= 6) of
+        true -> [5, al_nth(1, Ins), al_nth(2, Ins)];
+        false -> case (Op =:= 8) of
+            true -> [7, al_nth(1, Ins)];
+            false -> Ins
+        end
+    end.
+
+%% Pass 2: rewrite all `(1 s d); Q; (5|6|7|8 ... lbl)` bounce sites to `Q; (5|7 ... lbl_in) [sunk (1 s d)]` and widen short branches.
 % local
 % -spec xa_be_x64_hb_rw_bounces(any(), integer(), integer(), any(), any(), any(), any(), any()) -> any().
 xa_be_x64_hb_rw_bounces(Xs, D, S, Lbl, LblIn, LtM, NoMvRetP, Acc) ->
@@ -5688,8 +5701,8 @@ xa_be_x64_hb_rw_bounces(Xs, D, S, Lbl, LblIn, LtM, NoMvRetP, Acc) ->
                             Rest = al_nth(2, Bm),
                             Jop = al_car(Jins),
                             Nj = case ((Jop =:= 5) orelse (Jop =:= 6)) of
-                                true -> [Jop, al_nth(1, Jins), LblIn];
-                                false -> [Jop, LblIn]
+                                true -> [5, al_nth(1, Jins), LblIn];
+                                false -> [7, LblIn]
                             end,
                             NeedSink = (((Jop =:= 5) orelse (Jop =:= 6)) andalso
                                 (not al_truthy(xa_be_x64_pp_r2_dead_sr_p(S, Rest, LtM, NoMvRetP, 64)))),
@@ -5701,11 +5714,21 @@ xa_be_x64_hb_rw_bounces(Xs, D, S, Lbl, LblIn, LtM, NoMvRetP, Acc) ->
                             end,
                             xa_be_x64_hb_rw_bounces(Rest, D, S, Lbl, LblIn, LtM, NoMvRetP, A3)
                     end;
-                false -> xa_be_x64_hb_rw_bounces(al_cdr(Xs), D, S, Lbl, LblIn, LtM, NoMvRetP, al_cons(Ins, Acc))
+                false ->
+                    xa_be_x64_hb_rw_bounces(
+                        al_cdr(Xs),
+                        D,
+                        S,
+                        Lbl,
+                        LblIn,
+                        LtM,
+                        NoMvRetP,
+                        al_cons(xa_be_x64_hb_widen_ins(Ins), Acc)
+                    )
             end
     end.
 
-%% True when `ir` ends in an unconditional terminator (`ret`/`jmp`/`noreturn call`) so appending cold stubs cannot be fallen into.
+%% True when `ir` ends in an unconditional terminator (`ret`/`jmp`/`noreturn call`) with no trailing label so appended cold stubs cannot be fallen into.
 % local
 xa_be_x64_hb_ends_term_p(Xs, LastOp, LastArg) ->
     case (Xs =:= nil orelse Xs =:= []) of
@@ -5726,7 +5749,7 @@ xa_be_x64_hb_ends_term_p(Xs, LastOp, LastArg) ->
         false ->
             Ins = al_car(Xs),
             Op = al_car(Ins),
-            case ((Op =:= 0) orelse (Op =:= 50) orelse (Op =:= 51) orelse (Op =:= 191)) of
+            case ((Op =:= 50) orelse (Op =:= 51) orelse (Op =:= 191)) of
                 true -> xa_be_x64_hb_ends_term_p(al_cdr(Xs), LastOp, LastArg);
                 false ->
                     xa_be_x64_hb_ends_term_p(

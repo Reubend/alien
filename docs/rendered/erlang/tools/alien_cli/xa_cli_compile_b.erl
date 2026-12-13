@@ -1232,15 +1232,15 @@ xac_validate_obj_outputs(Opts, Compiler) ->
                     true -> xac_soname_err(Opts);
                     false -> case ((not (Hdr =:= nil orelse Hdr =:= [])) andalso
                         (not (Primary =:= nil orelse Primary =:= [])) andalso
-                        ((Hdr =:= Primary) orelse al_truthy(xac_output_alias_p(Hdr, Primary)))) of
+                        al_truthy(xac_fs_paths_alias_p(Hdr, Primary))) of
                         true -> "--emit-header path aliases the primary build output";
                         false -> case ((not (Mm =:= nil orelse Mm =:= [])) andalso
                             (not (Primary =:= nil orelse Primary =:= [])) andalso
-                            ((Mm =:= Primary) orelse al_truthy(xac_output_alias_p(Mm, Primary)))) of
+                            al_truthy(xac_fs_paths_alias_p(Mm, Primary))) of
                             true -> "--emit-modulemap path aliases the primary build output";
                             false -> case ((not (Mm =:= nil orelse Mm =:= [])) andalso
                                 (not (Hdr =:= nil orelse Hdr =:= [])) andalso
-                                ((Mm =:= Hdr) orelse al_truthy(xac_output_alias_p(Mm, Hdr)))) of
+                                al_truthy(xac_fs_paths_alias_p(Mm, Hdr))) of
                                 true -> "--emit-modulemap path aliases the --emit-header path";
                                 false -> nil
                             end
@@ -1373,11 +1373,18 @@ xac_do_compile_st(Opts, SelfDir, T0, CachedFileSt) ->
                                                                     Compiler = al_car('comp-pair'),
                                                                     CompSt = al_cdr('comp-pair'),
                                                                     Binary = maps:get("bin", Opts, nil),
-                                                                    ObjErr = xac_validate_obj_outputs(Opts, al_car('comp-pair')),
+                                                                    ObjErr = xac_validate_obj_outputs(Opts, Compiler),
+                                                                    BinErr = case (not (ObjErr =:= nil orelse ObjErr =:= [])) of
+                                                                        true -> nil;
+                                                                        false -> case al_truthy(xac_build_output_alias_with_st_p(Opts, Binary, Compiler, CompSt, FileSt)) of
+                                                                            true -> "output aliases a compiler input";
+                                                                            false -> xac_validate_out_path(Opts, "--out-elf", Binary, Compiler)
+                                                                        end
+                                                                    end,
                                                                     case (not (ObjErr =:= nil orelse ObjErr =:= [])) of
                                                                         true -> xac_err_opts(Opts, "compile", ObjErr, 1, T0);
-                                                                        false -> case al_truthy(xac_build_output_alias_with_st_p(Opts, Binary, Compiler, CompSt, FileSt)) of
-                                                                            true -> xac_err_opts(Opts, "compile", "output aliases a compiler input", 1, T0);
+                                                                        false -> case (not (BinErr =:= nil orelse BinErr =:= [])) of
+                                                                            true -> xac_err_opts(Opts, "compile", BinErr, 1, T0);
                                                                             false -> case al_truthy(FileP) of
                                                                                 true -> Wr = xac_run_static_warnings(Opts, FileP, T0),
                                                                                 case al_truthy(al_car(Wr)) of

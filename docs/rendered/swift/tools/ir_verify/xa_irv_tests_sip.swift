@@ -60,7 +60,7 @@ private func xavSipTestDump() -> [Any] {
 
 /// Change one byte without changing layout, to distinguish content failures from parse failures.
 private func xavSipTestFlip(_ s: String, _ i: Int64) -> String {
-    return sub(s, 0, i) + bytesByte(s[i] ^ 1) + sub(s, i + 1, Int64(s.count))
+    return sub(s, 0, i) + bytesByte(s[Int(i)] ^ 1) + sub(s, i + 1, Int64(s.count))
 }
 
 /// Exercise exact binding even when all files still have valid PT_LOAD headers.

@@ -1201,7 +1201,7 @@ func xaireHostLoadShortcut(_ op: String, _ mty: Any, _ base: Any, _ off: Any, _ 
         } else if (vecp(dv) && off >= 11 && ((off - 11) % 8) == 0) {
             let idx = (off - 11) / 8
             if (idx >= 0 && idx < Int64(dv.count)) {
-                return (true, dv[idx])
+                return (true, dv[Int(idx)])
             } else {
                 return (nil, nil)
             }
@@ -1210,7 +1210,7 @@ func xaireHostLoadShortcut(_ op: String, _ mty: Any, _ base: Any, _ off: Any, _ 
         } else if (i64Vecp(dv) && mty == "i64" && off >= 11 && ((off - 11) % 8) == 0) {
             let idx = (off - 11) / 8
             if (idx >= 0 && idx < Int64(dv.count)) {
-                return (true, xaireMkI64(dv[idx]))
+                return (true, xaireMkI64(dv[Int(idx)]))
             } else {
                 return (nil, nil)
             }
@@ -1219,7 +1219,7 @@ func xaireHostLoadShortcut(_ op: String, _ mty: Any, _ base: Any, _ off: Any, _ 
         } else if (f64Vecp(dv) && mty == "f64" && off >= 11 && ((off - 11) % 8) == 0) {
             let idx = (off - 11) / 8
             if (idx >= 0 && idx < Int64(dv.count)) {
-                return (true, xaireMkF64(dv[idx]))
+                return (true, xaireMkF64(dv[Int(idx)]))
             } else {
                 return (nil, nil)
             }
@@ -1333,11 +1333,11 @@ func xaireHostLoadxShortcut(_ base: Any, _ idx: Any, _ scale: Any, _ disp: Any, 
     if okd == nil {
         return ("err", dv)
     } else if (vecp(dv) && mty == "val" && scale == 8 && disp == 11 && idx >= 0 && idx < Int64(dv.count)) {
-        return (true, dv[idx])
+        return (true, dv[Int(idx)])
     } else if (i64Vecp(dv) && mty == "i64" && scale == 8 && disp == 11 && idx >= 0 && idx < Int64(dv.count)) {
-        return (true, xaireMkI64(dv[idx]))
+        return (true, xaireMkI64(dv[Int(idx)]))
     } else if (f64Vecp(dv) && mty == "f64" && scale == 8 && disp == 11 && idx >= 0 && idx < Int64(dv.count)) {
-        return (true, xaireMkF64(dv[idx]))
+        return (true, xaireMkF64(dv[Int(idx)]))
     } else if (stringp(dv) &&
         mty == "i8" &&
         scale == 1 &&
@@ -2927,14 +2927,14 @@ private func xaireEvalSimdLanes(_ inst: XaaeAnyList, _ st: XaaeState) -> Any? {
 /// Allocates a fresh mutable register-file `!vec` (for `nregs <= 48`) with slot 0 = nil, slot 1 = slot-map, slots 2..n-1 = unbound.
 // !unique: -> (!vec any)
 func xaireNewRegsMut(_ nregs: Int64, _ smap: XaaeStrMap) -> [Any] {
-    let v: [Any] = vecMake(nregs, xaireMissingOperand) // !unique
+    let v: [Any] = Array(repeating: xaireMissingOperand, count: Int(nregs)) // !unique
     return (v.merging([0: Optional<Any>.none as Any]) { _, new in new }).merging([1: smap]) { _, new in new }
 }
 
 /// Allocates an initial SSA environment: dense `vec` when `nregs` is in `2..48`, or empty `(map)` for large functions (`nregs == 0`).
 func xaireNewRegs(_ nregs: Int64, _ smap: Any) -> XaaeEnvMap {
     if (nregs >= 2 && nregs <= 48) {
-        let v: [Any] = vecMake(nregs, xaireMissingOperand) // !unique
+        let v: [Any] = Array(repeating: xaireMissingOperand, count: Int(nregs)) // !unique
         return (v.merging([0: Optional<Any>.none as Any]) { _, new in new }).merging([1: smap]) { _, new in new }
     } else {
         return [:]
@@ -2963,7 +2963,7 @@ private func xaireThawRegsLoop(_ src: [Any], _ dst: [Any], _ i: Int64, _ n: Int6
     if i >= n {
         return dst
     } else {
-        return xaireThawRegsLoop(src, dst.merging([i: src[i]]) { _, new in new }, i + 1, n)
+        return xaireThawRegsLoop(src, dst.merging([i: src[Int(i)]]) { _, new in new }, i + 1, n)
     }
 }
 
@@ -2971,7 +2971,7 @@ private func xaireThawRegsLoop(_ src: [Any], _ dst: [Any], _ i: Int64, _ n: Int6
 // !unique: -> (!vec any)
 func xaireThawRegs(_ env: XaaeEnvMap) -> [Any] {
     let n = Int64(env.count)
-    return xaireThawRegsLoop(env, vecMake(n, xaireMissingOperand), 0, n)
+    return xaireThawRegsLoop(env, Array(repeating: xaireMissingOperand, count: Int(n)), 0, n)
 }
 
 /// Interns an SSA name into `smap` at dense slot `nxt` (`>= 2`) if absent.
@@ -3008,7 +3008,7 @@ private func xaireCollectInstsSlots(_ insts: XaaeAnyVec, _ i: Int64, _ n: Int64,
     if (i >= n || nxt > 48) {
         return (smap, nxt)
     } else {
-        let (m1, n1) = xaireCollectDstsSlots(nth(1, insts[i]), smap, nxt)
+        let (m1, n1) = xaireCollectDstsSlots(nth(1, insts[Int(i)]), smap, nxt)
         return xaireCollectInstsSlots(insts, i + 1, n, m1, n1)
     }
 }
@@ -3281,7 +3281,7 @@ private func xaireCompileInstsLoop(_ src: [Any], _ i: Int64, _ n: Int64, _ smap:
     if i >= n {
         return (rvec, fvec)
     } else {
-        let ins = src[i]
+        let ins = src[Int(i)]
         let rins = [
             nth(0, ins),
             xaireResolveDsts(nth(1, ins), smap, nil),
@@ -3454,7 +3454,14 @@ private func xaireBuildBlksLoop(_ fname: String, _ blks: XaaeAnyList, _ bid: Int
         let tattrs = (pairp(cddr(term0).1) ? nth(3, term0) : nil)
         let rterm = [nth(0, term0), nth(1, term0), xaireResolveOps(nth(2, term0), smap, nil), tattrs]
         let fterm = xaireCompileFterm(fname, rterm, bidMap, bpsMap)
-        let (rinsts, finsts) = xaireCompileInstsLoop(insts, 0, ni, smap, vecMake(ni, nil), vecMake(ni, nil))
+        let (rinsts, finsts) = xaireCompileInstsLoop(
+            insts,
+            0,
+            ni,
+            smap,
+            Array(repeating: nil, count: Int(ni)),
+            Array(repeating: nil, count: Int(ni))
+        )
         let bobj = ["blk", bn, rps, rinsts, rterm, finsts, fterm, bpsMap[bn]]
         return xaireBuildBlksLoop(
             fname,
@@ -3507,7 +3514,16 @@ func xaireCompileFn(_ fname: String, _ fparams: XaaeAnyList, _ rets: XaaeAnyList
         let rfparams = xaireResolveParams(fparams, smap, nil)
         let fpslots = xaireParamSlotsVec(rfparams, nil)
         let (bidMap, bpsMap, nb) = xaireIndexBlksLoop(blks, 0, smap, [:], [:])
-        let (bmap, bvec) = xaireBuildBlksLoop(fname, blks, 0, smap, bidMap, bpsMap, [:], vecMake(nb, nil))
+        let (bmap, bvec) = xaireBuildBlksLoop(
+            fname,
+            blks,
+            0,
+            smap,
+            bidMap,
+            bpsMap,
+            [:],
+            Array(repeating: nil, count: Int(nb))
+        )
         return [
             "fn",
             fname,

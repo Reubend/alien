@@ -1577,8 +1577,11 @@ func xaAirRtPalLibInitAndRollback() any {
 					},
 					[]any{alSym("call-void"), "rt_lib_free_orphans_raw"},
 					[]any{alSym("call-void"), "rt_lib_free_perm_slabs"},
-					[]any{alSym("call-void"), "rt_w1s_slab_pool_drain"},
-					[]any{alSym("call-void"), "rt_pal_futex_table_destroy"},
+					[]any{
+						alSym("let"),
+						[]any{[]any{alSym("_dr"), alSym("i64"), []any{alSym("call"), "rt_w1s_slab_pool_op", 2, 0, 0}}},
+						[]any{alSym("call-void"), "rt_pal_futex_table_destroy"},
+					},
 					[]any{alSym("ret")},
 				},
 			},

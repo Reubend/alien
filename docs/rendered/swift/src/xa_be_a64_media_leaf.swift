@@ -1151,7 +1151,7 @@ func xaBeA64CdJsrc(_ v: Any?, _ i: Any?, _ n: Any?, _ m: Any?) -> Any? {
     if i >= n {
         return m
     } else {
-        let tgt = xaBeA64LhJmpTgt(v[i])
+        let tgt = xaBeA64LhJmpTgt(v[Int(i)])
         return xaBeA64CdJsrc(
             v,
             i + 1,
@@ -1185,14 +1185,14 @@ private func xaBeA64CdUncondP(_ ins: Any?) -> Any? {
 private func xaBeA64CdScanBack(_ v: Any?, _ k: Any?, _ rem: Any?, _ uM: Any?, _ dM: Any?) -> Any? {
     if (k < 0 || rem <= 0) {
         return nil
-    } else if v[k].0 == "lbl" {
-        if (k > 0 && (xaBeA64CdUncondP(v[k - 1])) != nil) {
-            return [cadr(v[k]), uM, dM]
+    } else if v[Int(k)].0 == "lbl" {
+        if (k > 0 && (xaBeA64CdUncondP(v[Int(k - 1)])) != nil) {
+            return [cadr(v[Int(k)]), uM, dM]
         } else {
             return nil
         }
-    } else if xaBeA64CdOpOkP(v[k]) != nil {
-        let ud = xaBeA64PeepLiveUd(v[k], 0, 0, nil)
+    } else if xaBeA64CdOpOkP(v[Int(k)]) != nil {
+        let ud = xaBeA64PeepLiveUd(v[Int(k)], 0, 0, nil)
         if ud == 536870911 {
             return nil
         } else {
@@ -1206,7 +1206,7 @@ private func xaBeA64CdScanBack(_ v: Any?, _ k: Any?, _ rem: Any?, _ uM: Any?, _ 
 /// Verify external jump `j` targeting `ret-pos` in `[in-s..in-e]` is a single-entry pure cold diamond entered strictly
 /// from `[in-s..src-hi]`. Returns `(list use-m def-m ft-tgt)` or nil.
 func xaBeA64ColdDiamInfo(_ v: Any?, _ j: Any?, _ n: Any?, _ inS: Any?, _ srcHi: Any?, _ jcnt: Any?, _ jsrc: Any?) -> Any? {
-    let jins = v[j]
+    let jins = v[Int(j)]
     let jud = xaBeA64PeepLiveUd(jins, 0, 0, nil)
     let sb = (jud == 536870911 ? nil : xaBeA64CdScanBack(v, j - 1, 8, jud & 536870911, jud >> 29))
     if sb == nil {
@@ -1225,12 +1225,12 @@ func xaBeA64ColdDiamInfo(_ v: Any?, _ j: Any?, _ n: Any?, _ inS: Any?, _ srcHi: 
             let jop = jins.0
             if jop == "b" {
                 return [nth(1, sb), nth(2, sb), nil]
-            } else if ((j + 1) < n && (v[j + 1]).0 == "b") {
-                return [nth(1, sb), nth(2, sb), cadr(v[j + 1])]
+            } else if ((j + 1) < n && (v[Int(j + 1)]).0 == "b") {
+                return [nth(1, sb), nth(2, sb), cadr(v[Int(j + 1)])]
             } else if ((j + 2) < n &&
-                (v[j + 1]).0 == "bl" &&
-                (xaBeA64AbTrapP(cadr(v[j + 1]))) != nil &&
-                (v[j + 2]).0 == "brk") {
+                (v[Int(j + 1)]).0 == "bl" &&
+                (xaBeA64AbTrapP(cadr(v[Int(j + 1)]))) != nil &&
+                (v[Int(j + 2)]).0 == "brk") {
                 return [nth(1, sb), nth(2, sb), nil]
             } else {
                 return nil
@@ -1319,7 +1319,7 @@ private func xaBeA64SbBusy(_ v: Any?, _ i: Any?, _ end: Any?, _ n: Any?, _ segS:
     if i > end {
         return mask
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         if ins.0 == "lbl" {
             let l = cadr(ins)
             let js = ((jsrc.index(forKey: l) != nil) ? jsrc[l] : nil)
@@ -1361,7 +1361,7 @@ private func xaBeA64SbBaseInvP(_ v: Any?, _ i: Any?, _ end: Any?, _ n: Any?, _ s
     if i > end {
         return true
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         if ins.0 == "lbl" {
             let l = cadr(ins)
             let js = ((jsrc.index(forKey: l) != nil) ? jsrc[l] : nil)
@@ -1412,7 +1412,7 @@ private func xaBeA64SbCollect(_ v: Any?, _ i: Any?, _ end: Any?, _ n: Any?, _ lb
     if i > end {
         return (xaBeA64SbFlush(mapKeys(active), -1, active, done)).1
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         let op = ins.0
         let ud = xaBeA64PeepLiveUd(ins, 0, 0, nil)
         let d0 = (ud == 536870911 ? 536870911 : ud >> 29)
@@ -1424,7 +1424,7 @@ private func xaBeA64SbCollect(_ v: Any?, _ i: Any?, _ end: Any?, _ n: Any?, _ lb
             !(nth(2, ins) == 17) &&
             i < end &&
             ({
-                let nx = v[i + 1]
+                let nx = v[Int(i + 1)]
                 return (xaBeA64LhRegoffOpP(nx.0) != nil &&
                     nth(2, nx) == 16 &&
                     !(nth(3, nx) == 16) &&
@@ -1460,7 +1460,7 @@ private func xaBeA64SbCollect(_ v: Any?, _ i: Any?, _ end: Any?, _ n: Any?, _ lb
             let k = ((op == "add-i" ? "+" : "-")) + String(base) + ":" + String(disp)
             let prev = active[k]
             let ps1 = (i, (prev == nil ? nil : prev.1))
-            let nx = v[i + 1]
+            let nx = v[Int(i + 1)]
             let nxUd = xaBeA64PeepLiveUd(nx, 0, 0, nil)
             let nxD = (nxUd == 536870911 ? 536870911 : nxUd >> 29)
             let a1 = active.merging([k: (base, ps1)]) { _, new in new }
@@ -1579,10 +1579,10 @@ private func xaBeA64SbAssign(_ runs: Any?, _ v: Any?, _ n: Any?, _ segS: Any?, _
 private func xaBeA64SbSegEnd(_ v: Any?, _ i: Any?, _ segS: Any?, _ n: Any?, _ jcnt: Any?, _ jsrc: Any?, _ lblM: Any?, _ linM: Any?) -> Any? {
     if i >= n {
         return i - 1
-    } else if xaBeA64SbBarrierP(v[i]) != nil {
+    } else if xaBeA64SbBarrierP(v[Int(i)]) != nil {
         return i - 1
-    } else if (i > segS && v[i].0 == "lbl") {
-        let l = cadr(v[i])
+    } else if (i > segS && v[Int(i)].0 == "lbl") {
+        let l = cadr(v[Int(i)])
         let js = ((jsrc.index(forKey: l) != nil) ? jsrc[l] : nil)
         if (js == nil ||
             (xaBeA64CdCheckJumps(v, js, n, segS, i - 1, i - 1, jcnt, jsrc, lblM, linM, 0, 0, 0)) != nil) {
@@ -1599,7 +1599,7 @@ private func xaBeA64SbSegEnd(_ v: Any?, _ i: Any?, _ segS: Any?, _ n: Any?, _ jc
 private func xaBeA64SbWalk(_ v: Any?, _ i: Any?, _ n: Any?, _ jcnt: Any?, _ jsrc: Any?, _ lblM: Any?, _ linM: Any?, _ callUseM: Any?, _ singleRetP: Any?, _ rawMvP: Any?, _ firstM: Any?, _ dropM: Any?) -> Any? {
     if i >= n {
         return (firstM, dropM)
-    } else if xaBeA64SbBarrierP(v[i]) != nil {
+    } else if xaBeA64SbBarrierP(v[Int(i)]) != nil {
         return xaBeA64SbWalk(v, i + 1, n, jcnt, jsrc, lblM, linM, callUseM, singleRetP, rawMvP, firstM, dropM)
     } else {
         let e = xaBeA64SbSegEnd(v, i, i, n, jcnt, jsrc, lblM, linM)
@@ -1650,10 +1650,10 @@ private func xaBeA64SbEmit(_ v: Any?, _ i: Any?, _ n: Any?, _ firstM: Any?, _ dr
     if i >= n {
         return reverse(acc)
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         if ((firstM.index(forKey: i) != nil) && (i + 1) < n) {
             let xt = firstM[i]
-            let nx = v[i + 1]
+            let nx = v[Int(i + 1)]
             return xaBeA64SbEmit(
                 v,
                 i + 2,
@@ -1664,7 +1664,7 @@ private func xaBeA64SbEmit(_ v: Any?, _ i: Any?, _ n: Any?, _ firstM: Any?, _ dr
             )
         } else if ((dropM.index(forKey: i) != nil) && (i + 1) < n) {
             let xt = dropM[i]
-            let nx = v[i + 1]
+            let nx = v[Int(i + 1)]
             return xaBeA64SbEmit(v, i + 2, n, firstM, dropM, ([nx.0, nth(1, nx), xt, nth(3, nx), nth(4, nx)], acc))
         } else {
             return xaBeA64SbEmit(v, i + 1, n, firstM, dropM, (ins, acc))

@@ -322,7 +322,7 @@ func xaePushEqVec(_ a: [Any], _ b: [Any], _ i: Int64, _ nd: Int64, _ stk: [Any])
     if i < 0 {
         return stk
     } else {
-        return xaePushEqVec(a, b, i - 1, nd, ((nd, (a[i], b[i])), stk))
+        return xaePushEqVec(a, b, i - 1, nd, ((nd, (a[Int(i)], b[Int(i)])), stk))
     }
 }
 
@@ -357,7 +357,7 @@ func xaeF64VecHasNanP(_ v: [Double], _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return nil
     } else if ({
-        let x = v[i]
+        let x = v[Int(i)]
         return !(x == x)
     }()) {
         return true
@@ -371,7 +371,7 @@ func xaeF32VecHasNanP(_ v: [Float], _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return nil
     } else if ({
-        let x = v[i]
+        let x = v[Int(i)]
         return !(x == x)
     }()) {
         return true
@@ -1303,7 +1303,7 @@ func xaeVecLenVal(_ v: [Any]) -> Int64 {
 
 /// Reads slot idx from a plain boxed vec or genuine raw-struct wrapper.
 func xaeVecRefVal(_ v: [Any], _ idx: Int64) -> Any? {
-    return xaeVecUnwrap(v)[idx]
+    return xaeVecUnwrap(v)[Int(idx)]
 }
 
 xaeDefBRef(xaeBVecRef, "vec-ref", vec, cidx, xaeVecLenVal, xaeVecRefVal)
@@ -1407,7 +1407,7 @@ func xaeUnwrapRawVec(_ v: [Any], _ i: Int64, _ n: Int64, _ acc: [Any], _ memo: [
     if i >= n {
         return (apply(vec, reverse(acc)), memo)
     } else {
-        let (ue, m1) = xaeUnwrapRawGo(v[i], memo)
+        let (ue, m1) = xaeUnwrapRawGo(v[Int(i)], memo)
         return xaeUnwrapRawVec(v, i + 1, n, (ue, acc), m1)
     }
 }
@@ -1764,7 +1764,7 @@ func xaeModRestP(_ c: Any?) -> Any? {
 func xaeModValidSegLoop(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
-    } else if xaeModRestP(s[i]) != nil {
+    } else if xaeModRestP(s[Int(i)]) != nil {
         return xaeModValidSegLoop(s, i + 1, n)
     } else {
         return nil
@@ -1785,7 +1785,7 @@ func xaeModValidNameLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ dotstart: Any?, _ se
     if i >= n {
         return (i > dotstart && segCnt <= 8)
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 46 {
             if (i == dotstart || segCnt >= 8) {
                 return nil
@@ -1819,7 +1819,7 @@ func xaeModLastSlash(_ s: String, _ i: Int64, _ last: Int64) -> Int64 {
     if i >= Int64(s.count) {
         return last
     } else {
-        return xaeModLastSlash(s, i + 1, (s[i] == 47 ? i : last))
+        return xaeModLastSlash(s, i + 1, (s[Int(i)] == 47 ? i : last))
     }
 }
 

@@ -4240,7 +4240,7 @@ fun xaAirOptIdomDense(rpo: Any?, predsM: Any?, nb: Long, rnv: Any?): Map<Any?, A
         }
         else -> {
             val pv = xaAirOptIdomPvLoop(predsM, 0L, nb, xaAirMkVecFill(nb, null))
-            val idv: LongArray = xaAirOptIdomDFix(rpo, pv, nb, i64VecSet(i64VecMake(nb + 1L, -1L), 0L, 0L), rnv) // !unique
+            val idv: LongArray = xaAirOptIdomDFix(rpo, pv, nb, i64VecSet(LongArray((nb + 1L).toInt()) { -1L }, 0L, 0L), rnv) // !unique
             return xaAirOptIdomDTomap(rpo, idv, emptyMap())
         }
     }
@@ -4676,7 +4676,7 @@ fun xaAirWproofFinalHMap(fns: Any?, dk: Any?, acc: Any?): Any? {
             0L,
             0L,
             dk,
-            i64VecMake(nw, 0L),
+            LongArray(nw.toInt()) { 0L },
             run {
                 if (nw == 16L) {
                     listOf(

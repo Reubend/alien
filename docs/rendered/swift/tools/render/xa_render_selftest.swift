@@ -449,7 +449,7 @@ func xarCountNl(_ s: Any?, _ idx: Any?, _ acc: Any?) -> Any? {
     if idx >= Int64(s.count) {
         return acc
     } else {
-        return xarCountNl(s, idx + 1, (s[idx] == 10 ? acc + 1 : acc))
+        return xarCountNl(s, idx + 1, (s[Int(idx)] == 10 ? acc + 1 : acc))
     }
 }
 
@@ -718,7 +718,7 @@ func xarTrimWsEnd(_ s: Any?, _ i: Any?) -> Any? {
     if i <= 0 {
         return ""
     } else {
-        let cc = s[i - 1]
+        let cc = s[Int(i - 1)]
         if (cc == 10 || cc == 13 || cc == 32 || cc == 9) {
             return xarTrimWsEnd(s, i - 1)
         } else {

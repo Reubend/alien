@@ -2287,7 +2287,7 @@ func xaoModSegCharP(_ c: Int64) -> Bool {
 func xaoValidModSegLoop(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return true
-    } else if xaoModSegCharP(s[i]) {
+    } else if xaoModSegCharP(s[Int(i)]) {
         return xaoValidModSegLoop(s, i + 1, n)
     } else {
         return nil
@@ -2305,7 +2305,7 @@ func xaoValidModNameLoop(_ s: String, _ i: Int64, _ n: Int64, _ segLen: Int64, _
     if i >= n {
         return (segLen > 0 && segCnt <= 8)
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 46 {
             if (segLen == 0 || segCnt >= 8) {
                 return nil
@@ -2336,7 +2336,7 @@ func xaoValidModNameP(_ s: String) -> Bool {
 func xaoSplitModSegsLoop(_ s: String, _ i: Int64, _ n: Int64, _ start: Int64, _ acc: XaoStrList) -> XaoStrList {
     if i >= n {
         return reverse((sub(s, start, n), acc))
-    } else if s[i] == 46 {
+    } else if s[Int(i)] == 46 {
         return xaoSplitModSegsLoop(s, i + 1, n, i + 1, (sub(s, start, i), acc))
     } else {
         return xaoSplitModSegsLoop(s, i + 1, n, start, acc)

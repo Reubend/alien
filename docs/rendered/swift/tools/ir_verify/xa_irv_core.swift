@@ -212,7 +212,7 @@ func xavWriteStdout(_ s: String) -> Any? {
     let n = Int64(s.count)
     if n == 0 {
         return nil
-    } else if s[n - 1] == 10 {
+    } else if s[Int(n - 1)] == 10 {
         return print(sub(s, 0, n - 1))
     } else {
         return print(s)
@@ -397,7 +397,7 @@ func xavIsWs(_ cc: Int64) -> Bool {
 func xavTrimLeft(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return n
-    } else if xavIsWs(s[i]) {
+    } else if xavIsWs(s[Int(i)]) {
         return xavTrimLeft(s, i + 1, n)
     } else {
         return i
@@ -408,7 +408,7 @@ func xavTrimLeft(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
 func xavTrimRight(_ s: String, _ end: Int64, _ lo: Int64) -> Int64 {
     if end <= lo {
         return lo
-    } else if xavIsWs(s[end - 1]) {
+    } else if xavIsWs(s[Int(end - 1)]) {
         return xavTrimRight(s, end - 1, lo)
     } else {
         return end
@@ -432,7 +432,7 @@ func xavRstripNlLoop(_ s: String, _ end: Int64) -> String {
     if end <= 0 {
         return ""
     } else {
-        let cc = s[end - 1]
+        let cc = s[Int(end - 1)]
         if (cc == 10 || cc == 13) {
             return xavRstripNlLoop(s, end - 1)
         } else {
@@ -476,7 +476,7 @@ func xavAllDigitsP(_ s: String, _ i: Int64, _ end: Int64) -> Bool {
     if i >= end {
         return true
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if (cc >= 48 && cc <= 57) {
             return xavAllDigitsP(s, i + 1, end)
         } else {
@@ -494,7 +494,7 @@ func xavIsHexCharP(_ cc: Int64) -> Bool {
 func xavAllHexLoop(_ s: String, _ i: Int64, _ end: Int64) -> Bool {
     if i >= end {
         return true
-    } else if xavIsHexCharP(s[i]) {
+    } else if xavIsHexCharP(s[Int(i)]) {
         return xavAllHexLoop(s, i + 1, end)
     } else {
         return nil
@@ -529,7 +529,7 @@ func xavParseHexLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: Any?) -> Any? {
     if i >= n {
         return acc
     } else {
-        let d = xavHexVal(s[i])
+        let d = xavHexVal(s[Int(i)])
         if d < 0 {
             return nil
         } else {
@@ -554,7 +554,7 @@ func xavPathJoin(_ dir: String, _ name: String) -> String {
     let n = Int64(dir.count)
     if n == 0 {
         return name
-    } else if dir[n - 1] == 47 {
+    } else if dir[Int(n - 1)] == 47 {
         return dir + name
     } else {
         return dir + "/" + name
@@ -1944,7 +1944,7 @@ private func xavRtTblList(_ rtTbls: Any?, _ k: Int64, _ dflt: Any?) -> Any? {
 func xavRtTbl(_ rtTbls: Any?, _ k: Int64, _ dflt: Any?) -> Any? {
     if vecp(rtTbls) {
         if (k >= 0 && k < Int64(rtTbls.count)) {
-            return rtTbls[k]
+            return rtTbls[Int(k)]
         } else {
             return dflt
         }
@@ -2528,8 +2528,8 @@ func xavJtblLabelAt(_ imap: XaiInstVec, _ startIdx: Int64, _ lastIdx: Int64, _ d
     if (lastIdx - startIdx) < 2 {
         return nil
     } else {
-        let i1 = imap[lastIdx - 1]
-        let i2 = imap[lastIdx - 2]
+        let i1 = imap[Int(lastIdx - 1)]
+        let i2 = imap[Int(lastIdx - 2)]
         if (i1.0 == 44 &&
             xavI1(i1) == dstReg &&
             i2.0 == 15 &&
@@ -2571,11 +2571,11 @@ func xavJtblSuccs(_ tlbl: String, _ llist: [Any], _ l2b: XaiStrIntMap) -> XaiInt
 /// Compute successors of block b: (values succs is-jtbl-p fall-err)
 /// Rejects any reachable fallthrough off the end of a function (b == nb - 1)!
 func xavBlockSuccs(_ b: Int64, _ nb: Int64, _ bmap: XaiBlkVec, _ imap: XaiInstVec, _ llist: [Any], _ l2b: XaiStrIntMap, _ fnName: String) -> Any? {
-    let br = bmap[b]
+    let br = bmap[Int(b)]
     let s = br.0
     let e = br.1
     let lastIdx = e - 1
-    let ins = imap[lastIdx]
+    let ins = imap[Int(lastIdx)]
     let op = ins.0
     let hasFall = (b + 1) < nb
     let fall = (hasFall != nil ? [b + 1] : nil)

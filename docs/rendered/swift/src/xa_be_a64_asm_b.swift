@@ -5069,7 +5069,7 @@ func xaBeA64PeepGbit(_ r: Int64) -> Int64 {
 func xaBeA64StrPfxLoop(_ s: Any?, _ pfx: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
-    } else if s[i] == pfx[i] {
+    } else if s[Int(i)] == pfx[Int(i)] {
         return xaBeA64StrPfxLoop(s, pfx, i + 1, n)
     } else {
         return nil
@@ -5720,7 +5720,7 @@ private func xaBeA64PostTgtLin(_ tgt: Any?, _ lblM: Any?, _ lin: Any?, _ trapLiv
                 return v
             }
         } else if (tbid >= 0 && tbid < Int64(lin.count)) {
-            let v = lin[tbid]
+            let v = lin[Int(tbid)]
             if v < 0 {
                 return 0
             } else {
@@ -6126,7 +6126,7 @@ private func xaBeA64PostFindMaxBack(_ bvec: Any?, _ i: Any?, _ n: Any?, _ lh: An
     if i >= n {
         return best
     } else {
-        let succs = nth(4, bvec[i])
+        let succs = nth(4, bvec[Int(i)])
         let nb = ((pairp(succs) && succs.0 == lh) ? i : best)
         return xaBeA64PostFindMaxBack(bvec, i + 1, n, lh, nb)
     }
@@ -6139,7 +6139,7 @@ private func xaBeA64PostOnlyInRangeP(_ bvec: Any?, _ i: Any?, _ n: Any?, _ lo: A
     } else if (i >= lo && i <= hi) {
         return xaBeA64PostOnlyInRangeP(bvec, i + 1, n, lo, hi, targetBid, lblM)
     } else {
-        let succs = nth(4, bvec[i])
+        let succs = nth(4, bvec[Int(i)])
         let sl = (pairp(succs) ? succs.0 : nil)
         let tb = (sl == nil ? nil : lblM[sl])
         if (tb != nil && tb == targetBid) {
@@ -6158,12 +6158,12 @@ private func xaBeA64PostCheckExtEntries(_ bvec: Any?, _ i: Any?, _ n: Any?, _ lo
     } else if (i >= lo && i <= hi) {
         return xaBeA64PostCheckExtEntries(bvec, i + 1, n, lo, hi, lblM, coldAcc)
     } else {
-        let succs = nth(4, bvec[i])
+        let succs = nth(4, bvec[Int(i)])
         let sl = (pairp(succs) ? succs.0 : nil)
         let tb = (sl == nil ? nil : lblM[sl])
         if (tb != nil && tb >= lo && tb <= hi) {
             if (i > hi &&
-                !((nth(6, bvec[i - 1])) != nil) &&
+                !((nth(6, bvec[Int(i - 1)])) != nil) &&
                 (xaBeA64PostOnlyInRangeP(bvec, 0, n, lo, hi, i, lblM)) != nil) {
                 return xaBeA64PostCheckExtEntries(bvec, i + 1, n, lo, hi, lblM, (i, coldAcc))
             } else {
@@ -6181,7 +6181,7 @@ private func xaBeA64PostMergeColdWrap(_ bvec: Any?, _ coldBids: Any?, _ lo: Any?
         return [true, touch, write, exLive]
     } else {
         let bid = coldBids.0
-        let blk = bvec[bid]
+        let blk = bvec[Int(bid)]
         let im = xaBeA64PostLoopInsMasks(nth(1, blk), touch, write)
         if !((nth(0, im)) != nil) {
             return [nil, 0, 0, 0]
@@ -6198,7 +6198,7 @@ private func xaBeA64PostMergeColdWrap(_ bvec: Any?, _ coldBids: Any?, _ lo: Any?
                                 return v
                             }
                         } else if (nb >= 0 && nb < Int64(lin.count)) {
-                            let v = lin[nb]
+                            let v = lin[Int(nb)]
                             if v < 0 {
                                 return 0
                             } else {
@@ -6251,7 +6251,7 @@ private func xaBeA64PostLoopSummary(_ bvec: Any?, _ i: Any?, _ hi: Any?, _ lo: A
     if i > hi {
         return [true, touch, write, exLive]
     } else {
-        let blk = bvec[i]
+        let blk = bvec[Int(i)]
         let im = xaBeA64PostLoopInsMasks(nth(1, blk), touch, write)
         if !((nth(0, im)) != nil) {
             return [nil, 0, 0, 0]
@@ -6280,7 +6280,7 @@ private func xaBeA64PostLoopSummary(_ bvec: Any?, _ i: Any?, _ hi: Any?, _ lo: A
                                 return v
                             }
                         } else if (nb >= 0 && nb < Int64(lin.count)) {
-                            let v = lin[nb]
+                            let v = lin[Int(nb)]
                             if v < 0 {
                                 return 0
                             } else {
@@ -6372,7 +6372,7 @@ private func xaBeA64PostCollectLoopA16(_ bvec: Any?, _ i: Any?, _ hi: Any?, _ lb
     if (i > hi || freeRs == nil) {
         return (pm, reverse(hoists))
     } else {
-        let blk = bvec[i]
+        let blk = bvec[Int(i)]
         let lout = xaBeA64PeepBlkLiveOut(nth(4, blk), nth(5, blk), nth(6, blk), i + 1, lblM, lin, trapLive, nil)
         let r = xaBeA64PostCollectA16(reverse(nth(1, blk)), lout, lwrite, freeRs, pm, hoists)
         return xaBeA64PostCollectLoopA16(
@@ -6420,7 +6420,7 @@ private func xaBeA64PostEmitHoistedLoop(_ bvec: Any?, _ i: Any?, _ hi: Any?, _ l
     if i > hi {
         return acc
     } else {
-        let blk = bvec[i]
+        let blk = bvec[Int(i)]
         let lout = xaBeA64PeepBlkLiveOut(nth(4, blk), nth(5, blk), nth(6, blk), i + 1, lblM, lin, trapLive, nil)
         let nfwd = xaBeA64PostRwA16(reverse(nth(1, blk)), lout, pm, nil)
         return xaBeA64PostEmitHoistedLoop(bvec, i + 1, hi, lblM, lin, trapLive, pm, xaRevPrepend(nfwd, acc))
@@ -6433,9 +6433,9 @@ private func xaBeA64PostHoistLoopWalk(_ bvec: Any?, _ i: Any?, _ n: Any?, _ lblM
     if i >= n {
         return (chg, reverse(acc))
     } else {
-        let blk = bvec[i]
+        let blk = bvec[Int(i)]
         let fwd = reverse(nth(1, blk))
-        let lh = ((i > 0 && (nth(6, bvec[i - 1])) != nil) ? xaBeA64PostBlkEntryLbl(fwd) : nil)
+        let lh = ((i > 0 && (nth(6, bvec[Int(i - 1)])) != nil) ? xaBeA64PostBlkEntryLbl(fwd) : nil)
         let hi = (lh == nil ? -1 : xaBeA64PostFindMaxBack(bvec, i, n, lh, -1))
         let ext = (hi < i ? (nil, nil) : xaBeA64PostCheckExtEntries(bvec, 0, n, i, hi, lblM, nil))
         if !(ext.0 != nil) {
@@ -6565,7 +6565,7 @@ private func xaBeA64PostShareIdx11Walk(_ bvec: Any?, _ i: Any?, _ n: Any?, _ lbl
     if i >= n {
         return (chg, reverse(acc))
     } else {
-        let blk = bvec[i]
+        let blk = bvec[Int(i)]
         let lout = xaBeA64PeepBlkLiveOut(nth(4, blk), nth(5, blk), nth(6, blk), i + 1, lblM, lin, trapLive, nil)
         let r = xaBeA64PostShareIdx11Blk(reverse(nth(1, blk)), lout, nil, nil)
         return xaBeA64PostShareIdx11Walk(

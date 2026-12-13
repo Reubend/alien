@@ -1958,13 +1958,17 @@ xa_air_r7m_dead_ptw_map(Fns, PtwM) ->
 
 %% Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references.
 xa_air_opt_r5_post_mod_data(Fns, ModData) ->
+    Dref = case (ModData =:= nil orelse ModData =:= []) of
+        true -> #{};
+        false -> xa_air_ipa2_scan_data(ModData, #{})
+    end,
     PtwM = xa_air_r3_ptw_twins_map(Fns),
-    Bad0 = al_cdr(xa_air_r3lp_scan_c_fns(Fns, #{}, #{})),
+    Bad0 = al_cdr(xa_air_r3lp_scan_c_fns(Fns, #{}, Dref)),
     LpM = xa_air_r3lp_collect(Fns, PtwM, Bad0, #{}, 6),
     DeadM = xa_air_r7m_dead_ptw_map_data(Fns, PtwM, ModData),
     F1 = case (al_len(LpM) =:= 0) of
         true -> Fns;
-        false -> xa_air_r6m_rounds(Fns, PtwM, LpM, DeadM, 4)
+        false -> xa_air_r6m_rounds_data(Fns, PtwM, LpM, DeadM, Dref, 4)
     end,
     F2 = xa_air_opt_r9_prop_arg_len_fns_data(F1, PtwM, DeadM, ModData),
     xa_air_opt_r10_post_mod_fns(F2, nil).
@@ -3979,7 +3983,7 @@ xa_air_r12fs_scan_iv(Iv, I, N, ShlM, Vm) ->
                     (Op =:= "l.fix.word") andalso
                     (xa_list_len(As) =:= 1) andalso
                     (xa_air_v_op_tag(al_car(As)) =:= var) andalso
-                    al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(Ins), "tag0")) andalso
+                    al_truthy(xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(Ins), "tag0")) andalso
                     maps:is_key(xa_air_v_op_arg1(al_car(As)), ShlM)) of
                     true -> xa_air_r12fs_scan_iv(
                         Iv,
@@ -4058,7 +4062,7 @@ xa_air_r12fs_rw_iv(Iv, I, N, Vm, Vt, Tk, Acc, Chg) ->
                         [[var, Ds]],
                         xa_air_inst_facts(Ins),
                         xa_air_inst_src(Ins),
-                        [[tag0, true]]
+                        [["tag0", true]]
                     ),
                     xa_air_r12fs_rw_iv(Iv, al_wrap((I + 1)), N, Vm, Vt, Tk2, [IFw | [IShl | al_cons(ISel, Acc)]], true);
                 false -> xa_air_r12fs_rw_iv(Iv, al_wrap((I + 1)), N, Vm, Vt, Tk, al_cons(Ins, Acc), Chg)
@@ -4838,23 +4842,25 @@ xa_air_r13_loop_succs(Tas, B, Bi, Idom, Nb, PredsM, Lm) ->
         true -> Lm;
         false ->
             Op = al_car(Tas),
-            case (xa_air_v_op_tag(Op) =:= 'blk-ref') of
-                true ->
-                    H = maps:get(al_str(xa_air_v_op_arg1(Op)), Bi, nil),
-                    case ((not (H =:= nil orelse H =:= [])) andalso al_truthy(xa_air_r13_dom_p(Idom, H, B, Nb))) of
-                        true ->
-                            xa_air_r13_loop_succs(
-                                al_cdr(Tas),
-                                B,
-                                Bi,
-                                Idom,
-                                Nb,
-                                PredsM,
-                                xa_air_r13_loop_walk([B], H, PredsM, al_put(Lm, H, true))
-                            );
-                        false -> xa_air_r13_loop_succs(al_cdr(Tas), B, Bi, Idom, Nb, PredsM, Lm)
-                    end;
-                false -> xa_air_r13_loop_succs(al_cdr(Tas), B, Bi, Idom, Nb, PredsM, Lm)
+            Tg = xa_air_v_op_tag(Op),
+            case (Tg =:= 'sw-arm') of
+                true -> xa_air_r13_loop_succs(al_cons(al_nth(2, Op), al_cdr(Tas)), B, Bi, Idom, Nb, PredsM, Lm);
+                false -> case (Tg =:= 'blk-ref') of
+                    true -> H = maps:get(al_str(xa_air_v_op_arg1(Op)), Bi, nil),
+                    xa_air_r13_loop_succs(
+                        al_cdr(Tas),
+                        B,
+                        Bi,
+                        Idom,
+                        Nb,
+                        PredsM,
+                        case ((not (H =:= nil orelse H =:= [])) andalso al_truthy(xa_air_r13_dom_p(Idom, H, B, Nb))) of
+                            true -> xa_air_r13_loop_walk([B], H, PredsM, al_put(Lm, H, true));
+                            false -> Lm
+                        end
+                    );
+                    false -> xa_air_r13_loop_succs(al_cdr(Tas), B, Bi, Idom, Nb, PredsM, Lm)
+                end
             end
     end.
 
@@ -4891,7 +4897,10 @@ xa_air_r13_ops_cnt(Ops, Nm, Acc) ->
                 true -> xa_air_r13_ops_cnt(al_cdr(Ops), Nm, al_wrap((Acc + 1)));
                 false -> case (Tg =:= 'blk-ref') of
                     true -> xa_air_r13_ops_cnt(xa_append_fast(xa_air_v_op_arg2(Op), al_cdr(Ops)), Nm, Acc);
-                    false -> xa_air_r13_ops_cnt(al_cdr(Ops), Nm, Acc)
+                    false -> case (Tg =:= 'sw-arm') of
+                        true -> xa_air_r13_ops_cnt(al_cons(al_nth(2, Op), al_cdr(Ops)), Nm, Acc);
+                        false -> xa_air_r13_ops_cnt(al_cdr(Ops), Nm, Acc)
+                    end
                 end
             end
     end.
@@ -5459,8 +5468,8 @@ xa_air_opt_r13_scale_guard_fn(Fn) ->
         false -> xa_air_r13sg_rounds(Fn, 24, #{})
     end.
 
-%% Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` carries an explicit typed-vector
-%% `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is strictly the non-negative element length < 2^50).
+%% Record `d` in `vlen-m` ONLY when `d = (l.load (type i64) base (i 3))` and `base` is a tagged `val` carrying an explicit
+%% typed-vector `(kind i32-vec|i64-vec|f32-vec|f64-vec)` fact in `vt` (so offset 3 is the non-negative length < 2^50).
 % local
 % -spec xa_air_r13nn_scan_vlen(list(), integer(), integer(), any(), any()) -> any().
 xa_air_r13nn_scan_vlen(Iv, I, N, Vt, M) ->
@@ -5476,6 +5485,7 @@ xa_air_r13nn_scan_vlen(Iv, I, N, Vt, M) ->
                 (xa_air_v_op_tag(al_nth(0, As)) =:= 'imm-type') andalso
                 (al_str(xa_air_v_op_arg1(al_nth(0, As))) =:= "i64") andalso
                 (xa_air_v_op_tag(al_nth(1, As)) =:= var) andalso
+                (al_str(xa_air_v_op_type(al_nth(1, As), Vt)) =:= "val") andalso
                 al_truthy(begin
                     Kf = xa_air_r6m_kind_fact(xa_air_v_val_facts(xa_air_v_op_arg1(al_nth(1, As)), Vt)),
                     case (not (Kf =:= nil orelse Kf =:= [])) of

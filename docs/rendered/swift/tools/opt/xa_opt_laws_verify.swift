@@ -2085,7 +2085,7 @@ private func xaoTaintPushVec(_ v: Any?, _ idx: Int64, _ iv: Any?, _ stk: Any?) -
     if idx < 0 {
         return stk
     } else {
-        return xaoTaintPushVec(v, idx - 1, iv, ((v[idx], iv), stk))
+        return xaoTaintPushVec(v, idx - 1, iv, ((v[Int(idx)], iv), stk))
     }
 }
 

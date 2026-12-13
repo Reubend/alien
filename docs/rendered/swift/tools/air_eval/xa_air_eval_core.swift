@@ -671,7 +671,7 @@ func xaireVecToListLoop<A>(_ v: [A], _ i: Int64, _ acc: [A]) -> [A] {
     if i < 0 {
         return acc
     } else {
-        return xaireVecToListLoop(v, i - 1, (v[i], acc))
+        return xaireVecToListLoop(v, i - 1, (v[Int(i)], acc))
     }
 }
 
@@ -1879,8 +1879,8 @@ func xaireFvecNanEqP(_ a: Any?, _ b: Any?, _ i: Int64, _ n: Int64, _ isF32: Bool
     if i >= n {
         return true
     } else {
-        let x = (isF32 ? a[i] : a[i])
-        let y = (isF32 ? b[i] : b[i])
+        let x = (isF32 ? a[Int(i)] : a[Int(i)])
+        let y = (isF32 ? b[Int(i)] : b[Int(i)])
         if ((xaireF64NanP(x) && xaireF64NanP(y)) || x == y) {
             return xaireFvecNanEqP(a, b, i + 1, n, isF32)
         } else {
@@ -2074,7 +2074,7 @@ func xaireHrefRawVsVecEq(_ a1: Any, _ v2: XaaeAnyVec, _ i: Int64, _ k: Int64, _ 
     if i > k {
         return (true, true)
     } else {
-        let (ok2, el2) = xaireDerefMem(v2[i], deadGens, mem)
+        let (ok2, el2) = xaireDerefMem(v2[Int(i)], deadGens, mem)
         if ok2 == nil {
             return (nil, el2)
         } else if isF64 {
@@ -3108,7 +3108,7 @@ func xaireEnvGetByName(_ env: XaaeEnvMap, _ nm: String) -> Any {
     if vecp(env) {
         let sl = env[1][nm, default: -1]
         if sl >= 2 {
-            return env[sl]
+            return env[Int(sl)]
         } else {
             return xaireMissingOperand
         }

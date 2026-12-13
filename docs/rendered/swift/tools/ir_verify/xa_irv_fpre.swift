@@ -3,12 +3,12 @@
 
 /// Read unsigned byte at offset `p` in `s`.
 private func xavFpU8(_ s: String, _ p: Int64) -> Int64 {
-    return s[p]
+    return s[Int(p)]
 }
 
 /// Read signed 8-bit integer at offset `p` in `s`.
 private func xavFpI8(_ s: String, _ p: Int64) -> Int64 {
-    let b = s[p]
+    let b = s[Int(p)]
     if b >= 128 {
         return b - 256
     } else {
@@ -18,7 +18,7 @@ private func xavFpI8(_ s: String, _ p: Int64) -> Int64 {
 
 /// Read unsigned 32-bit little-endian integer at offset `p` in `s`.
 private func xavFpU32(_ s: String, _ p: Int64) -> Int64 {
-    return s[p] | ((s[p + 1] << 8) | ((s[p + 2] << 16) | (s[p + 3] << 24)))
+    return s[Int(p)] | ((s[Int(p + 1)] << 8) | ((s[Int(p + 2)] << 16) | (s[Int(p + 3)] << 24)))
 }
 
 /// Read signed 32-bit little-endian integer at offset `p` in `s`.
@@ -41,7 +41,7 @@ private func xavFpHexLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: [Any]) -> 
     if i >= n {
         return stringJoin(reverse(acc), "")
     } else {
-        let b = s[i]
+        let b = s[Int(i)]
         let dig = "0123456789abcdef"
         let hi = sub(dig, b >> 4, (b >> 4) + 1)
         let lo = sub(dig, b & 15, (b & 15) + 1)
@@ -71,7 +71,7 @@ private func xavFpFindItem(_ iv: [Any], _ lo: Int64, _ hi: Int64, _ va: Int64) -
         return nil
     } else {
         let mid = (lo + hi) >> 1
-        let it = iv[mid]
+        let it = iv[Int(mid)]
         let st = it[2]
         let en = it[3]
         if va < st {
@@ -99,13 +99,13 @@ private func xavFpPadBytesP(_ s: String, _ p: Int64, _ end: Int64) -> Bool {
     if p >= end {
         return true
     } else {
-        let b0 = s[p]
+        let b0 = s[Int(p)]
         if (b0 == 144 || b0 == 204) {
             return xavFpPadBytesP(s, p + 1, end)
-        } else if (b0 == 102 && (p + 1) < end && s[p + 1] == 144) {
+        } else if (b0 == 102 && (p + 1) < end && s[Int(p + 1)] == 144) {
             return xavFpPadBytesP(s, p + 2, end)
-        } else if (b0 == 15 && (p + 2) < end && s[p + 1] == 31) {
-            let mrm = s[p + 2]
+        } else if (b0 == 15 && (p + 2) < end && s[Int(p + 1)] == 31) {
+            let mrm = s[Int(p + 2)]
             let mod = mrm >> 6
             let rm = mrm & 7
             let sib = ((mod < 3 && rm == 4) ? 1 : 0)
@@ -124,9 +124,13 @@ private func xavFpPadBytesP(_ s: String, _ p: Int64, _ end: Int64) -> Bool {
             } else {
                 return nil
             }
-        } else if (b0 == 102 && (p + 2) < end && s[p + 1] == 15 && s[p + 2] == 31) {
+        } else if (b0 == 102 && (p + 2) < end && s[Int(p + 1)] == 15 && s[Int(p + 2)] == 31) {
             return xavFpPadBytesP(s, p + 1, end)
-        } else if (b0 == 102 && (p + 3) < end && s[p + 1] == 46 && s[p + 2] == 15 && s[p + 3] == 31) {
+        } else if (b0 == 102 &&
+            (p + 3) < end &&
+            s[Int(p + 1)] == 46 &&
+            s[Int(p + 2)] == 15 &&
+            s[Int(p + 3)] == 31) {
             return xavFpPadBytesP(s, p + 2, end)
         } else {
             return nil
@@ -138,7 +142,7 @@ private func xavFpPadBytesP(_ s: String, _ p: Int64, _ end: Int64) -> Bool {
 private func xavFpPadFallsThroughP(_ s: String, _ p: Int64, _ end: Int64) -> Bool {
     if p >= end {
         return true
-    } else if s[p] == 204 {
+    } else if s[Int(p)] == 204 {
         return nil
     } else {
         return xavFpPadFallsThroughP(s, p + 1, end)
@@ -178,8 +182,8 @@ private func xavFpMatchSkel(_ elf: String, _ foff: Int64, _ hex: String, _ opens
     } else if xavFpInOpenP(i, opens) {
         return xavFpMatchSkel(elf, foff, hex, opens, i + 1, n)
     } else {
-        let want = (xavFpHexNib(hex[2 * i]) << 4) | xavFpHexNib(hex[(2 * i) + 1])
-        if elf[foff + i] == want {
+        let want = (xavFpHexNib(hex[Int(2 * i)]) << 4) | xavFpHexNib(hex[Int((2 * i) + 1)])
+        if elf[Int(foff + i)] == want {
             return xavFpMatchSkel(elf, foff, hex, opens, i + 1, n)
         } else {
             return nil
@@ -316,7 +320,7 @@ private func xavFpFindDetFromStart(_ insts: [Any], _ i: Int64, _ n: Int64, _ iv:
     if i >= n {
         return nil
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let kd = ins[2]
         let tgt = ins[3]
         if kd == "call" {
@@ -508,7 +512,7 @@ private func xavFpScanSLoop(_ elf: String, _ doff: Int64, _ dv: Int64, _ j: Int6
 /// Build `(name va)` label pairs from all items in `iv` and all `(sym base size)` entries in `dobjs`.
 private func xavFpCollectLblPairs(_ iv: [Any], _ i: Int64, _ n: Int64, _ dobjs: [Any], _ acc: [Any]) -> [Any] {
     if i < n {
-        let it = iv[i]
+        let it = iv[Int(i)]
         return xavFpCollectLblPairs(iv, i + 1, n, dobjs, ([it[0], it[2]], acc))
     } else if pairp(dobjs) {
         let o = dobjs.0
@@ -564,7 +568,7 @@ private func xavFpCollectRtItems(_ iv: [Any], _ i: Int64, _ n: Int64, _ acc: [An
     if i >= n {
         return reverse(acc)
     } else {
-        let it = iv[i]
+        let it = iv[Int(i)]
         return xavFpCollectRtItems(iv, i + 1, n, (it[1] == "rt" ? ([it[0], it[2]], acc) : acc))
     }
 }
@@ -573,7 +577,7 @@ private func xavFpCollectRtItems(_ iv: [Any], _ i: Int64, _ n: Int64, _ acc: [An
 private func xavFpHasStubP(_ iv: [Any], _ i: Int64, _ n: Int64, _ nm: String) -> Bool {
     if i >= n {
         return nil
-    } else if (iv[i][1] == "stub" && iv[i][0] == nm) {
+    } else if (iv[Int(i)][1] == "stub" && iv[Int(i)][0] == nm) {
         return true
     } else {
         return xavFpHasStubP(iv, i + 1, n, nm)
@@ -653,7 +657,7 @@ private func xavFpCheckStubItems(_ iv: [Any], _ i: Int64, _ n: Int64, _ elf: Str
             return "missing xa_init_program stub"
         }
     } else {
-        let it = iv[i]
+        let it = iv[Int(i)]
         if !(it[1] == "stub") {
             return xavFpCheckStubItems(
                 iv,
@@ -763,7 +767,7 @@ private func xavFpCheckRtReenc(_ iv: [Any], _ i: Int64, _ n: Int64, _ elf: Strin
     if i >= n {
         return ""
     } else {
-        let it = iv[i]
+        let it = iv[Int(i)]
         if !(it[1] == "rt") {
             return xavFpCheckRtReenc(iv, i + 1, n, elf, vbase, rtM, udataLo, udataHi, dranges)
         } else {
@@ -804,7 +808,7 @@ private func xavFpCheckUserReenc(_ iv: [Any], _ i: Int64, _ n: Int64, _ elf: Str
     if i >= n {
         return ""
     } else {
-        let it = iv[i]
+        let it = iv[Int(i)]
         if !(it[1] == "user") {
             return xavFpCheckUserReenc(iv, i + 1, n, elf, vbase, reencM)
         } else {
@@ -840,7 +844,7 @@ private func xavFpDecModrm(_ s: String, _ p: Int64, _ end: Int64, _ rexR: Int64,
     if p >= end {
         return [-1, 0, 0, 0, nil, 0, nil, 0]
     } else {
-        let mrm = s[p]
+        let mrm = s[Int(p)]
         let mod = mrm >> 6
         let reg = ((mrm >> 3) & 7) | (rexR << 3)
         let rmLo = mrm & 7
@@ -856,7 +860,7 @@ private func xavFpDecModrm(_ s: String, _ p: Int64, _ end: Int64, _ rexR: Int64,
             }
         } else {
             let hasSib = rmLo == 4
-            let sib = ((hasSib != nil && p1 < end) ? s[p1] : 0)
+            let sib = ((hasSib != nil && p1 < end) ? s[Int(p1)] : 0)
             let p2 = (hasSib != nil ? p1 + 1 : p1)
             let baseLo = (hasSib != nil ? sib & 7 : rmLo)
             let dispLen = ({
@@ -915,18 +919,18 @@ private func xavFpAvx2IntOpP(_ mapSel: Int64, _ op: Int64) -> Bool {
 
 /// Decode a 2-byte (`C5`) or 3-byte (`C4`) VEX instruction starting at `p`.
 private func xavFpDecVex(_ s: String, _ p0: Int64, _ p: Int64, _ end: Int64, _ pc: Int64) -> [Any] {
-    let v0 = s[p]
+    let v0 = s[Int(p)]
     let vex3 = v0 == 196
     let hdr = (vex3 != nil ? 3 : 2)
     if (p + (hdr + 1)) > end {
         return [-1, "other", 0, 0, nil, 0, nil, nil, ["kill-all"]]
     } else {
-        let b1 = s[p + 1]
+        let b1 = s[Int(p + 1)]
         let mapSel = (vex3 != nil ? b1 & 31 : 1)
         let rexR = ((b1 & 128) == 0 ? 1 : 0)
         let rexB = ((vex3 != nil && (b1 & 32) == 0) ? 1 : 0)
-        let vexL = !((s[p + ((vex3 != nil ? 2 : 1))] & 4) == 0)
-        let op = s[p + hdr]
+        let vexL = !((s[Int(p + ((vex3 != nil ? 2 : 1)))] & 4) == 0)
+        let op = s[Int(p + hdr)]
         let pMrm = p + (hdr + 1)
         if (mapSel < 1 || mapSel > 3) {
             return [-1, "other", 0, 0, nil, 0, nil, nil, ["kill-all"]]
@@ -968,12 +972,12 @@ private func xavFpDecEvex(_ s: String, _ p0: Int64, _ p: Int64, _ end: Int64, _ 
     if (p + 5) > end {
         return [-1, "other", 0, 0, nil, 0, nil, nil, ["kill-all"]]
     } else {
-        let e0 = s[p + 1]
-        let e1 = s[p + 2]
+        let e0 = s[Int(p + 1)]
+        let e1 = s[Int(p + 2)]
         let mapSel = e0 & 7
         let rexR = ((e0 & 128) == 0 ? 1 : 0)
         let rexB = ((e0 & 32) == 0 ? 1 : 0)
-        let op = s[p + 4]
+        let op = s[Int(p + 4)]
         let pMrm = p + 5
         if (!((e0 & 8) == 0) || !((e1 & 4) == 4) || mapSel < 1 || mapSel > 3) {
             return [-1, "other", 0, 0, nil, 0, nil, nil, ["kill-all"]]
@@ -1047,7 +1051,7 @@ private func xavFpDec0f(_ s: String, _ p0: Int64, _ p2: Int64, _ end: Int64, _ p
     if p2 >= end {
         return [-1, "other", 0, 0, nil, 0, nil, nil, ["kill-all"]]
     } else {
-        let op = s[p2]
+        let op = s[Int(p2)]
         let p3 = p2 + 1
         if (op >= 128 && op <= 143) {
             if (p3 + 4) > end {
@@ -1068,7 +1072,7 @@ private func xavFpDec0f(_ s: String, _ p0: Int64, _ p2: Int64, _ end: Int64, _ p
                 nil,
                 (op == 11 ? ["nop"] : ["kill-all"])
             ]
-        } else if (op == 1 && p3 < end && s[p3] == 208) {
+        } else if (op == 1 && p3 < end && s[Int(p3)] == 208) {
             return [(p3 + 1) - p0, "other", 0, 0, nil, 0, nil, nil, ["kill-all"]]
         } else if (op >= 200 && op <= 207) {
             return [p3 - p0, "other", 0, 0, nil, 0, nil, nil, ["kill-r", (op - 200) | (rexB << 3), true]]
@@ -1342,12 +1346,12 @@ private func xavFpDec1bModrm(_ s: String, _ p0: Int64, _ op: Int64, _ p: Int64, 
                     return 0
                 } else if immSz == 1 {
                     if (op == 192 || op == 193 || op == 246) {
-                        return s[pImm]
+                        return s[Int(pImm)]
                     } else {
                         return xavFpI8(s, pImm)
                     }
                 } else if immSz == 2 {
-                    return s[pImm] | (s[pImm + 1] << 8)
+                    return s[Int(pImm)] | (s[Int(pImm + 1)] << 8)
                 } else {
                     return xavFpI32(s, pImm)
                 }
@@ -1415,7 +1419,7 @@ private func xavFpDecPfx(_ s: String, _ p0: Int64, _ p: Int64, _ end: Int64, _ p
     if (p >= end || (p - p0) > 4) {
         return [-1, "other", 0, 0, nil, 0, nil, nil, ["kill-all"]]
     } else {
-        let b = s[p]
+        let b = s[Int(p)]
         if b == 102 {
             return xavFpDecPfx(s, p0, p + 1, end, pc, true, pf2, pf3, plock, pseg)
         } else if b == 242 {
@@ -1439,7 +1443,7 @@ private func xavFpDecPfx(_ s: String, _ p0: Int64, _ p: Int64, _ end: Int64, _ p
             if p1 >= end {
                 return [-1, "other", 0, 0, nil, 0, nil, nil, ["kill-all"]]
             } else {
-                let op = s[p1]
+                let op = s[Int(p1)]
                 let p2 = p1 + 1
                 if op == 15 {
                     return xavFpDec0f(s, p0, p2, end, pc, rexR, rexB)
@@ -1527,7 +1531,7 @@ private func xavFpDecPfx(_ s: String, _ p0: Int64, _ p: Int64, _ end: Int64, _ p
                     if p2 >= end {
                         return [-1, "other", 0, 0, nil, 0, nil, nil, ["kill-all"]]
                     } else {
-                        return [(p2 + 1) - p0, "other", 0, 0, nil, 0, [s[p2]], nil, ["kill-all"]]
+                        return [(p2 + 1) - p0, "other", 0, 0, nil, 0, [s[Int(p2)]], nil, ["kill-all"]]
                     }
                 } else if (op == 5 ||
                     op == 13 ||
@@ -1572,7 +1576,7 @@ private func xavFpDecPfx(_ s: String, _ p0: Int64, _ p: Int64, _ end: Int64, _ p
                             0,
                             nil,
                             0,
-                            [s[p2]],
+                            [s[Int(p2)]],
                             nil,
                             ((op == 60 || op == 168) ? ["kill-flags"] : ["kill-all"])
                         ]
@@ -1608,7 +1612,7 @@ private func xavFpL2vLoop(_ xs: [Any], _ v: [Any], _ i: Int64) -> [Any] {
 
 /// Allocate and fill a vector from list `xs` in O(N).
 private func xavFpListToVec(_ xs: [Any]) -> [Any] {
-    return xavFpL2vLoop(xs, vecMake(xavListLen(xs), nil), 0)
+    return xavFpL2vLoop(xs, Array(repeating: nil, count: Int(xavListLen(xs))), 0)
 }
 
 /// Decode all instructions of item `[start-va, end-va)` from `elf`, returning `#(err insts-vec off-to-idx)`.
@@ -1885,7 +1889,7 @@ private func xavFpCheckItemInsts(_ insts: [Any], _ o2i: [AnyHashable: Any], _ i:
     if i >= n {
         return ["", reverse(edges), reverse(cedges), entries]
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let pc = ins[0]
         let kd = ins[2]
         let tgt = ins[3]
@@ -2144,7 +2148,7 @@ private func xavFpCallOkMap(_ iv: [Any], _ i: Int64, _ n: Int64, _ m: [AnyHashab
     if i >= n {
         return m
     } else {
-        return xavFpCallOkMap(iv, i + 1, n, m.merging([iv[i][2]: true]) { _, new in new })
+        return xavFpCallOkMap(iv, i + 1, n, m.merging([iv[Int(i)][2]: true]) { _, new in new })
     }
 }
 
@@ -2249,7 +2253,7 @@ private func xavFpPropEdge(_ dst: Int64, _ st: [Any], _ states: [Any], _ wl: [An
     if (dst < 0 || dst >= Int64(states.count)) {
         return (states, wl)
     } else {
-        let cur = states[dst]
+        let cur = states[Int(dst)]
         if cur == nil {
             return (vecSet(states, dst, st), (dst, wl))
         } else {
@@ -2270,8 +2274,8 @@ private func xavFpGuardWl(_ wl: [Any], _ insts: [Any], _ n: Int64, _ o2i: [AnyHa
     } else {
         let i = wl.0
         let rem = wl.1
-        let st = states[i]
-        let ins = insts[i]
+        let st = states[Int(i)]
+        let ins = insts[Int(i)]
         let kd = ins[2]
         let tgt = ins[3]
         let cc = ins[4]
@@ -2311,9 +2315,9 @@ private func xavFpCheckItemFpx(_ insts: [Any], _ states: [Any], _ i: Int64, _ n:
     if i >= n {
         return ["", uFma]
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let fpx = ins[8]
-        let st = states[i]
+        let st = states[Int(i)]
         let gm = (st == nil ? 0 : st[0])
         if (fpx == "f16c" && (gm & 2) == 0) {
             return [nm + "@" + String(ins[0]) + ": unguarded F16C instruction (never excused by fpre)", nil]
@@ -2334,7 +2338,7 @@ private func xavFpHasUnguardedToPp(_ edges: [Any], _ o2i: [AnyHashable: Any], _ 
         let callee = nth(1, e)
         let pc = nth(2, e)
         let idx = o2i[pc, default: -1]
-        let st = (idx >= 0 ? states[idx] : nil)
+        let st = (idx >= 0 ? states[Int(idx)] : nil)
         let gm = (st == nil ? 0 : st[0])
         if ((pp.index(forKey: callee) != nil) && (gm & 1) == 0) {
             return true
@@ -2349,20 +2353,20 @@ private func xavFpUnguardedFallToPp(_ i: Int64, _ n: Int64, _ iv: [Any], _ insts
     if (i + 1) >= n {
         return nil
     } else {
-        let it = iv[i]
-        let nxt = iv[i + 1]
+        let it = iv[Int(i)]
+        let nxt = iv[Int(i + 1)]
         if (!(pp.index(forKey: nxt[0]) != nil) ||
             !(xavFpPadFallsThroughP(elf, it[3] - vbase, nxt[2] - vbase))) {
             return nil
         } else {
-            let insV = instsV[i]
+            let insV = instsV[Int(i)]
             let ni = Int64(insV.count)
             if ni == 0 {
                 return true
             } else {
                 let lastI = ni - 1
-                let lkd = insV[lastI][2]
-                let lst = statesV[i][lastI]
+                let lkd = insV[Int(lastI)][2]
+                let lst = statesV[Int(i)][Int(lastI)]
                 return (lst != nil &&
                     !(lkd == "jmp" || lkd == "ret" || lkd == "trap" || lkd == "ijmp") &&
                     (lst[0] & 1) == 0)
@@ -2380,10 +2384,10 @@ private func xavFpClosePprime(_ iv: [Any], _ instsV: [Any], _ edgesV: [Any], _ c
             return pp
         }
     } else {
-        let nm = iv[i][0]
+        let nm = iv[Int(i)][0]
         if (!(pp.index(forKey: nm) != nil) &&
-            (xavFpHasUnguardedToPp(edgesV[i], o2iV[i], statesV[i], pp) ||
-                xavFpHasUnguardedToPp(cedgesV[i], o2iV[i], statesV[i], pp) ||
+            (xavFpHasUnguardedToPp(edgesV[Int(i)], o2iV[Int(i)], statesV[Int(i)], pp) ||
+                xavFpHasUnguardedToPp(cedgesV[Int(i)], o2iV[Int(i)], statesV[Int(i)], pp) ||
                 xavFpUnguardedFallToPp(i, n, iv, instsV, statesV, elf, vbase, pp))) {
             return xavFpClosePprime(
                 iv,
@@ -2645,7 +2649,7 @@ private func xavFpCheckRules(_ iv: [Any], _ edgesV: [Any], _ cedgesV: [Any], _ p
     if i >= n {
         return xavFpCheckSNotPp(scanS, pp)
     } else {
-        let it = iv[i]
+        let it = iv[Int(i)]
         let nm = it[0]
         let kd = it[1]
         let inPp = (pp.index(forKey: nm) != nil)
@@ -2655,7 +2659,7 @@ private func xavFpCheckRules(_ iv: [Any], _ edgesV: [Any], _ cedgesV: [Any], _ p
             return "rule (c) violation: item in P' lacks authoritative (fpre avx2-fma): " + nm
         } else if (inPp != nil && xavFpRtsvP(nm)) {
             return "rule (d) violation: P' contains RtSv helper: " + nm
-        } else if (xavFpHasAddrToPp(edgesV[i], pp) || xavFpHasAddrToPp(cedgesV[i], pp)) {
+        } else if (xavFpHasAddrToPp(edgesV[Int(i)], pp) || xavFpHasAddrToPp(cedgesV[Int(i)], pp)) {
             return "rule (b) violation: addr/imm-addr edge from " + nm + " targets item in P'"
         } else {
             return xavFpCheckRules(iv, edgesV, cedgesV, pp, scanS, rootsM, fpreM, i + 1, n)
@@ -2693,7 +2697,7 @@ private func xavFpUserLblMap(_ iv: [Any], _ i: Int64, _ n: Int64, _ m: [AnyHasha
     if i >= n {
         return m
     } else {
-        let it = iv[i]
+        let it = iv[Int(i)]
         return xavFpUserLblMap(
             iv,
             i + 1,
@@ -2708,7 +2712,7 @@ private func xavFpItemNameSet(_ iv: [Any], _ i: Int64, _ n: Int64, _ m: [AnyHash
     if i >= n {
         return m
     } else {
-        return xavFpItemNameSet(iv, i + 1, n, m.merging([iv[i][0]: true]) { _, new in new })
+        return xavFpItemNameSet(iv, i + 1, n, m.merging([iv[Int(i)][0]: true]) { _, new in new })
     }
 }
 
@@ -2754,7 +2758,7 @@ private func xavFpCptrProp(_ dst: Int64, _ cm: [AnyHashable: Any], _ csts: [Any]
     if (dst < 0 || dst >= Int64(csts.count)) {
         return (csts, wl)
     } else {
-        let cur = csts[dst]
+        let cur = csts[Int(dst)]
         if cur == nil {
             return (vecSet(csts, dst, cm), (dst, wl))
         } else {
@@ -2874,8 +2878,8 @@ private func xavFpCptrWl(_ wl: [Any], _ insts: [Any], _ o2i: [AnyHashable: Any],
     } else {
         let i = wl.0
         let rem = wl.1
-        let cm = csts[i]
-        let ins = insts[i]
+        let cm = csts[Int(i)]
+        let ins = insts[Int(i)]
         let sr = xavFpCptrStep(nm, kdItem, ins, cm, vbase, textEnd)
         if !(sr.0 == "") {
             return sr.0
@@ -2898,7 +2902,7 @@ private func xavFpCheckCodePtrArith(_ nm: String, _ kdItem: Any, _ insts: [Any],
     if (n == 0 || (kdItem == "stub" && !(nm == "xa_init_program"))) {
         return ""
     } else {
-        let csts = vecMake(n, nil)
+        let csts = Array(repeating: nil, count: Int(n))
         let r0 = xavFpCptrProp(0, [:], csts, nil)
         return xavFpCptrWl(r0.1, insts, o2i, r0.0, nm, kdItem, vbase, textEnd)
     }
@@ -2909,7 +2913,7 @@ private func xavFpDecodeAll(_ iv: [Any], _ i: Int64, _ n: Int64, _ elf: String, 
     if i >= n {
         return ["", instsV, o2iV, edgesV, cedgesV, entM]
     } else {
-        let it = iv[i]
+        let it = iv[Int(i)]
         let nm = it[0]
         let kd = it[1]
         let st = it[2]
@@ -3039,12 +3043,12 @@ private func xavFpRunGuards(_ iv: [Any], _ i: Int64, _ n: Int64, _ instsV: [Any]
     if i >= n {
         return ["", statesV, p0]
     } else {
-        let it = iv[i]
+        let it = iv[Int(i)]
         let nm = it[0]
-        let insV = instsV[i]
-        let o2i = o2iV[i]
+        let insV = instsV[Int(i)]
+        let o2i = o2iV[Int(i)]
         let ni = Int64(insV.count)
-        let sts = vecMake(ni, nil)
+        let sts = Array(repeating: nil, count: Int(ni))
         let r0 = (ni > 0 ? xavFpPropEdge(0, [0, [:], [:], 0], sts, nil) : (sts, nil))
         let r1 = xavFpSeedEntries(nm, entM[nm, default: nil], o2i, r0.0, r0.1)
         if !(r1[0] == "") {
@@ -3422,10 +3426,10 @@ private func xavFpreVerifyImageTail(_ elf: String, _ form0: Any?, _ iv: [Any], _
                     airM,
                     ulbl,
                     iset,
-                    vecMake(niv, []),
-                    vecMake(niv, [:]),
-                    vecMake(niv, nil),
-                    vecMake(niv, nil),
+                    Array(repeating: [], count: Int(niv)),
+                    Array(repeating: [:], count: Int(niv)),
+                    Array(repeating: nil, count: Int(niv)),
+                    Array(repeating: nil, count: Int(niv)),
                     se[1]
                 )
                 if !(da[0] == "") {
@@ -3437,7 +3441,19 @@ private func xavFpreVerifyImageTail(_ elf: String, _ form0: Any?, _ iv: [Any], _
                         return re
                     } else {
                         let callOkM = xavFpCallOkMap(iv, 0, niv, [:])
-                        let gr = xavFpRunGuards(iv, 0, niv, da[1], da[2], da[5], gFma, gF16, callOkM, vecMake(niv, []), [:])
+                        let gr = xavFpRunGuards(
+                            iv,
+                            0,
+                            niv,
+                            da[1],
+                            da[2],
+                            da[5],
+                            gFma,
+                            gF16,
+                            callOkM,
+                            Array(repeating: [], count: Int(niv)),
+                            [:]
+                        )
                         if !(gr[0] == "") {
                             return gr[0]
                         } else {

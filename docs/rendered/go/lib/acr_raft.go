@@ -1105,6 +1105,7 @@ func raftRequestVote(st RaftNodeState, candidate int64, term int64, lastTerm int
 		(term >= 1152921504606846974) ||
 		(candidate < 0) ||
 		(lastTerm < 0) ||
+		(lastTerm > term) ||
 		(lastIndex < 0) ||
 		(lastIndex >= 1152921504606846974)) {
 		return struct{ Head RaftNodeState; Tail bool }{Head: st, Tail: nil}
@@ -1123,9 +1124,11 @@ func raftRequestVote(st RaftNodeState, candidate int64, term int64, lastTerm int
 	}
 }
 
-// Process RequestVoteReply: step down on higher term, else report whether the vote counts now.
+// Process RequestVoteReply: ignore out-of-range terms, step down on higher term, else count vote.
 func raftHandleVoteReply(st RaftNodeState, replyTerm int64, granted bool) struct{ Head RaftNodeState; Tail bool } {
-	if (replyTerm > raftnodestateTerm(st)) {
+	if (replyTerm >= 1152921504606846974) {
+		return struct{ Head RaftNodeState; Tail bool }{Head: st, Tail: nil}
+	} else if (replyTerm > raftnodestateTerm(st)) {
 		return struct{ Head RaftNodeState; Tail bool }{Head: stepDownIfHigher(st, replyTerm), Tail: nil}
 	} else {
 		return struct{ Head RaftNodeState; Tail bool }{Head: st, Tail: alAnd(
@@ -1159,9 +1162,9 @@ func raftBecomeLeader(st RaftNodeState, n int64) RaftNodeState {
 }
 
 // Single-pass contiguity check + conflict-only merge + entry count; returns (cons merged last-new)
-// or nil if entries are non-contiguous, carry invalid terms, open a gap, or conflict with committed/snapshot state.
+// or nil if entries are non-contiguous, carry non-monotonic or invalid terms, or conflict with committed/snapshot state.
 // local
-func mergeContiguous(st RaftNodeState, entries []RaftLogEntry, expectedIndex int64, rpcTerm int64) *struct{ Head RaftNodeState; Tail int64 } {
+func mergeContiguous(st RaftNodeState, entries []RaftLogEntry, expectedIndex int64, rpcTerm int64, prevTerm int64) *struct{ Head RaftNodeState; Tail int64 } {
 	if (entries == nil) {
 		return alCons(st, alWrap((expectedIndex - 1)))
 	} else {
@@ -1175,21 +1178,21 @@ func mergeContiguous(st RaftNodeState, entries []RaftLogEntry, expectedIndex int
 			last := raftnodestateLastIndex(st)
 			nextExp := alWrap((expectedIndex + 1))
 			if (i < snap) {
-				return mergeContiguous(st, alTail(entries), nextExp, rpcTerm)
-			} else if (et > rpcTerm) {
+				return mergeContiguous(st, alTail(entries), nextExp, rpcTerm, prevTerm)
+			} else if ((et > rpcTerm) || (et < prevTerm)) {
 				return nil
 			} else if (i == snap) {
 				if (et == raftnodestateSnapshotTerm(st)) {
-					return mergeContiguous(st, alTail(entries), nextExp, rpcTerm)
+					return mergeContiguous(st, alTail(entries), nextExp, rpcTerm, et)
 				} else {
 					panic("non-exhaustive")
 				}
 			} else if (i > alWrap((last + 1))) {
 				return nil
 			} else if (i == alWrap((last + 1))) {
-				return mergeContiguous(stAppend(st, e), alTail(entries), nextExp, rpcTerm)
+				return mergeContiguous(stAppend(st, e), alTail(entries), nextExp, rpcTerm, et)
 			} else if (raftTermAt(st, i) == et) {
-				return mergeContiguous(st, alTail(entries), nextExp, rpcTerm)
+				return mergeContiguous(st, alTail(entries), nextExp, rpcTerm, et)
 			} else if (i <= raftnodestateCommitIndex(st)) {
 				return nil
 			} else {
@@ -1198,6 +1201,7 @@ func mergeContiguous(st RaftNodeState, entries []RaftLogEntry, expectedIndex int
 					alTail(entries),
 					nextExp,
 					rpcTerm,
+					et,
 				)
 			}
 		}
@@ -1214,12 +1218,13 @@ func raftAppendEntries(st RaftNodeState, term int64, prevIndex int64, prevTerm i
 		if ((prevIndex < 0) ||
 			(prevIndex >= 1152921504606846974) ||
 			(prevTerm < 0) ||
+			(prevTerm > term) ||
 			(prevIndex > raftnodestateLastIndex(st1))) {
 			return struct{ Head RaftNodeState; Tail bool }{Head: st1, Tail: nil}
 		} else if ((prevIndex >= raftnodestateSnapshotIndex(st1)) && (!(raftTermAt(st1, prevIndex) == prevTerm))) {
 			return struct{ Head RaftNodeState; Tail bool }{Head: st1, Tail: nil}
 		} else {
-			res := mergeContiguous(st1, entries, alWrap((prevIndex + 1)), term)
+			res := mergeContiguous(st1, entries, alWrap((prevIndex + 1)), term, prevTerm)
 			if (res == nil) {
 				return struct{ Head RaftNodeState; Tail bool }{Head: st1, Tail: nil}
 			} else {
@@ -1252,7 +1257,8 @@ func raftInstallSnapshot(st RaftNodeState, term int64, lastIncludedIndex int64, 
 		(term >= 1152921504606846974) ||
 		(lastIncludedIndex <= 0) ||
 		(lastIncludedIndex >= 1152921504606846974) ||
-		(lastIncludedTerm < 0)) {
+		(lastIncludedTerm < 0) ||
+		(lastIncludedTerm > term)) {
 		return struct{ Head RaftNodeState; Tail bool }{Head: st, Tail: nil}
 	} else {
 		st1 := becomeFollower(stepDownIfHigher(st, term))
@@ -1822,7 +1828,9 @@ func becomeLeaderVoters(st RaftNodeState, vs []int64) RaftNodeState {
 // AppendEntriesReply core using dynamic voter set vs.
 // local
 func appendReplyVoters(st RaftNodeState, peer int64, replyTerm int64, success bool, matchIdx int64, vs []int64) RaftNodeState {
-	if (replyTerm > raftnodestateTerm(st)) {
+	if (replyTerm >= 1152921504606846974) {
+		return st
+	} else if (replyTerm > raftnodestateTerm(st)) {
 		return stepDownIfHigher(st, replyTerm)
 	} else if ((!(alEq(raftnodestateRole(st), alSym("leader")))) || (replyTerm < raftnodestateTerm(st))) {
 		return st
@@ -1863,7 +1871,9 @@ func appendReplyVoters(st RaftNodeState, peer int64, replyTerm int64, success bo
 // InstallSnapshotReply core using dynamic voter set vs.
 // local
 func snapshotReplyVoters(st RaftNodeState, peer int64, replyTerm int64, success bool, snapIndex int64, vs []int64) RaftNodeState {
-	if (replyTerm > raftnodestateTerm(st)) {
+	if (replyTerm >= 1152921504606846974) {
+		return st
+	} else if (replyTerm > raftnodestateTerm(st)) {
 		return stepDownIfHigher(st, replyTerm)
 	} else if ((!(alEq(raftnodestateRole(st), alSym("leader")))) ||
 		(replyTerm < raftnodestateTerm(st)) ||
@@ -2070,26 +2080,30 @@ func maybeWin(rt RaftNodeRt) RaftNodeRt {
 // !caps: !actors
 func startElection(rt RaftNodeRt) RaftNodeRt {
 	st := raftnodertSt(rt)
-	id := raftnodestateId(st)
-	st1 := raftnodestateWithVotedFor(
-		raftnodestateWithRole(
-			raftnodestateWithTerm(st, alWrap((raftnodestateTerm(st) + 1))),
-			alSym("candidate"),
-		),
-		id,
-	)
-	pr := persistMeta(
-		raftnodertWithLeaderHint(
-			raftnodertWithVotes(raftnodertWithSt(rt, st1), alPut(map[any]any{}, id, true)),
-			-1,
-		),
-	)
-	if (!alTruthy(alTail(pr))) {
-		return raftnodertWithStoreSeq(rt, raftnodertStoreSeq(alHead(pr)))
+	if (raftnodestateTerm(st) >= 1152921504606846973) {
+		return rt
 	} else {
-		rt1 := alHead(pr)
-		broadcastVote(rt1, raftnodertVoters(rt1))
-		return maybeWin(rt1)
+		id := raftnodestateId(st)
+		st1 := raftnodestateWithVotedFor(
+			raftnodestateWithRole(
+				raftnodestateWithTerm(st, alWrap((raftnodestateTerm(st) + 1))),
+				alSym("candidate"),
+			),
+			id,
+		)
+		pr := persistMeta(
+			raftnodertWithLeaderHint(
+				raftnodertWithVotes(raftnodertWithSt(rt, st1), alPut(map[any]any{}, id, true)),
+				-1,
+			),
+		)
+		if (!alTruthy(alTail(pr))) {
+			return raftnodertWithStoreSeq(rt, raftnodertStoreSeq(alHead(pr)))
+		} else {
+			rt1 := alHead(pr)
+			broadcastVote(rt1, raftnodertVoters(rt1))
+			return maybeWin(rt1)
+		}
 	}
 }
 

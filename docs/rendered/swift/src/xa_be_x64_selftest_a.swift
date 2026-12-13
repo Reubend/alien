@@ -166,7 +166,7 @@ func xaBeX64TailFrameTestLoop(_ fns: Any?, _ target: Any?, _ a64P: Any?, _ fastP
         let pr = (a64P != nil ? xaBeA64BuildMir(f, target) : xaBeX64BuildMir(f, target))
         let mfn = nth(0, pr)
         let minsts = xaAirRaMblkMinsts(xaAirRaMfnBlks(mfn)[0])
-        let flags = xaAirRaMinstFlags(minsts[Int64(minsts.count) - 1])
+        let flags = xaAirRaMinstFlags(minsts[Int(Int64(minsts.count) - 1)])
         let ra = (fastP != nil ? xaAirRaAllocateFast(mfn, target) : xaAirRaAllocate(mfn, target))
         let fr = (a64P != nil ? xaBeA64BuildFrame(f, mfn, ra, nth(2, pr)) : xaBeX64BuildFrame(f, mfn, ra, nth(2, pr)))
         let frCounted = (a64P != nil ? xaBeA64FrCountedP(fr) : xaBeX64FrCountedP(fr))
@@ -262,7 +262,7 @@ func xaBeX64NormSuccsLoop(_ blks: Any?, _ i: Any?, _ acc: Any?) -> Any? {
     if i < 0 {
         return acc
     } else {
-        return xaBeX64NormSuccsLoop(blks, i - 1, (xaAirRaMblkNormSuccs(blks[i]), acc))
+        return xaBeX64NormSuccsLoop(blks, i - 1, (xaAirRaMblkNormSuccs(blks[Int(i)]), acc))
     }
 }
 

@@ -274,7 +274,7 @@ func xarSafeUnlink(_ path: Any?) -> Any? {
 func xarPathJoin(_ dir: String, _ name: String) -> String {
     if Int64(dir.count) == 0 {
         return name
-    } else if dir[Int64(dir.count) - 1] == 47 {
+    } else if dir[Int(Int64(dir.count) - 1)] == 47 {
         return dir + name
     } else {
         return dir + "/" + name
@@ -298,7 +298,7 @@ func xarCountLines(_ s: String) -> Int64 {
         return 0
     } else {
         let nls = xarCountLinesLoop(s, 0, n, 0)
-        if s[n - 1] == 10 {
+        if s[Int(n - 1)] == 10 {
             return nls
         } else {
             return nls + 1
@@ -397,7 +397,7 @@ func xarIndentContLoop(_ s: String, _ i: Int64, _ n: Int64, _ pad: String, _ seg
         return bytesConcat(reverse(xarCoreMFlush(s, seg, n, acc)))
     } else {
         let nxt = pos + 1
-        if (nxt >= n || s[nxt] == 10) {
+        if (nxt >= n || s[Int(nxt)] == 10) {
             return xarIndentContLoop(s, nxt, n, pad, nxt, (sub(s, seg, nxt), acc))
         } else {
             return xarIndentContLoop(s, nxt, n, pad, nxt, (pad, (sub(s, seg, nxt), acc)))
@@ -463,7 +463,7 @@ private func xarSimpleScalarAtomLoop(_ s: String, _ i: Int64, _ n: Int64) -> Boo
     if i >= n {
         return true
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if (cc == 10 ||
             cc == 13 ||
             cc == 9 ||
@@ -574,7 +574,7 @@ func xarHasDepth0NlLoop(_ s: String, _ i: Int64, _ n: Int64, _ depth: Int64, _ i
     if i >= n {
         return nil
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if !(inStr == 0) {
             if esc {
                 return xarHasDepth0NlLoop(s, i + 1, n, depth, inStr, nil)
@@ -643,7 +643,7 @@ func xarEscapeStrLoop(_ s: String, _ i: Int64, _ n: Int64, _ seg: Int64, _ acc: 
         let acc2 = xarCoreMFlush(s, seg, i, acc)
         return bytesConcat(("\"", reverse(("\"", acc2))))
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if (cc == 34 || cc == 92 || cc < 32 || cc == 127) {
             let acc2 = xarCoreMFlush(s, seg, i, acc)
             return xarEscapeStrLoop(s, i + 1, n, i + 1, (xarEscapeCtrl(cc), acc2))
@@ -666,13 +666,13 @@ func xarEscapeStr(_ s: String) -> String {
 /// uses U+FFFD (`\u{FFFD}`), a documented lossy view. Well-formed sequences pass through untouched.
 /// Verify that a byte at the given index is in bounds and within an inclusive UTF-8 byte range.
 func xarContP(_ s: Any?, _ i: Any?, _ n: Any?, _ lo: Any?, _ hi: Any?) -> Any? {
-    return (i < n && s[i] >= lo && s[i] <= hi)
+    return (i < n && s[Int(i)] >= lo && s[Int(i)] <= hi)
 }
 
 /// Return the valid UTF-8 sequence length (1..4) starting at the current offset, or 0 for
 /// ill-formed/surrogate/overlong bytes.
 func xarUtf8SeqLen(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
-    let c = s[i]
+    let c = s[Int(i)]
     if c < 128 {
         return 1
     } else if (c >= 194 && c <= 223) {
@@ -739,9 +739,9 @@ func xarBadByteEsc(_ c: Any?, _ lang: Any?) -> Any? {
 
 /// Format a 2- or 3-byte UTF-8 bidi control sequence as a Rust `\u{XXXX}` or Py/JS/TS `\uXXXX` escape.
 private func xarBidiEsc(_ s: String, _ i: Int64, _ bk: Int64, _ lang: String) -> String {
-    let c0 = s[i]
-    let c1 = s[i + 1]
-    let cp = (bk == 2 ? ((c0 & 31) << 6) | (c1 & 63) : (((c0 & 15) << 12) | ((c1 & 63) << 6)) | (s[i + 2] & 63))
+    let c0 = s[Int(i)]
+    let c1 = s[Int(i + 1)]
+    let cp = (bk == 2 ? ((c0 & 31) << 6) | (c1 & 63) : (((c0 & 15) << 12) | ((c1 & 63) << 6)) | (s[Int(i + 2)] & 63))
     let h = xarHexNibble((cp >> 12) & 15) + xarHexNibble((cp >> 8) & 15) + xarHexNibble((cp >> 4) & 15) + xarHexNibble(cp & 15)
     if lang == "rust" {
         return "\\u{" + h + "}"
@@ -771,7 +771,7 @@ func xarFindNonAscii(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
 func xarFindNonAsciiTail(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return n
-    } else if s[i] >= 128 {
+    } else if s[Int(i)] >= 128 {
         return i
     } else {
         return xarFindNonAsciiTail(s, i + 1, n)
@@ -797,7 +797,7 @@ private func xarFixBytesLoop(_ s: String, _ i: Int64, _ n: Int64, _ seg: Int64, 
             return bytesConcat(reverse(xarCoreMFlush(s, seg, n, acc)))
         }
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 0 {
             let next = i + 1
             return xarFixBytesLoop(
@@ -876,7 +876,7 @@ func xarVecToListLoop<A>(_ v: [A], _ i: Int64, _ acc: [A]) -> [A] {
     if i < 0 {
         return acc
     } else {
-        return xarVecToListLoop(v, i - 1, (v[i], acc))
+        return xarVecToListLoop(v, i - 1, (v[Int(i)], acc))
     }
 }
 
@@ -887,7 +887,10 @@ func xarVecToList<A>(_ v: [A]) -> [A] {
 
 /// Detect the 3-byte UTF-8 U+2028/U+2029 line/paragraph separators (E2 80 A8/A9) that start at byte I.
 private func xarCoreMLsPsP(_ s: Any?, _ i: Any?, _ n: Any?, _ cc: Any?) -> Bool {
-    return (cc == 226 && (i + 2) < n && s[i + 1] == 128 && (s[i + 2] == 168 || s[i + 2] == 169))
+    return (cc == 226 &&
+        (i + 2) < n &&
+        s[Int(i + 1)] == 128 &&
+        (s[Int(i + 2)] == 168 || s[Int(i + 2)] == 169))
 }
 
 /// Collapse whitespace (including UTF-8 U+2028/U+2029), replace NUL and ill-formed UTF-8 bytes, and
@@ -902,7 +905,7 @@ func xarCompactStrLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ seg: Any?, _ acc: Any?
             return out
         }
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if cc == 0 {
             let acc2 = xarCoreMFlush(s, seg, i, acc)
             return xarCompactStrLoop(s, i + 1, n, i + 1, ("?", acc2), nil)
@@ -942,7 +945,7 @@ func xarSanitizeCommentLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ seg: Any?, _ isBl
             return bytesConcat(reverse(xarCoreMFlush(s, seg, i, acc)))
         }
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if cc == 0 {
             let acc2 = xarCoreMFlush(s, seg, i, acc)
             return xarSanitizeCommentLoop(s, i + 1, n, i + 1, isBlock, ("?", acc2))
@@ -955,7 +958,7 @@ func xarSanitizeCommentLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ seg: Any?, _ isBl
         } else if (isBlock != nil &&
             (i + 1) < n &&
             ({
-                let d = s[i + 1]
+                let d = s[Int(i + 1)]
                 return ((cc == 42 && d == 47) || (cc == 47 && d == 42))
             }())) {
             let acc2 = xarCoreMFlush(s, seg, i + 1, acc)
@@ -1111,7 +1114,7 @@ func xarSkipWs(_ s: Any?, _ idx: Any?, _ n: Any?) -> Any? {
     let p = bytesSkipWs(s, idx)
     if p >= n {
         return n
-    } else if s[p] == 59 {
+    } else if s[Int(p)] == 59 {
         let nl = bytesFindByte(s, p + 1, 10)
         if nl < 0 {
             return n
@@ -1128,7 +1131,7 @@ func xarSkipWs(_ s: Any?, _ idx: Any?, _ n: Any?) -> Any? {
 func xarFindBsBefore(_ s: Any?, _ idx: Any?, _ end: Any?) -> Any? {
     if idx >= end {
         return -1
-    } else if s[idx] == 92 {
+    } else if s[Int(idx)] == 92 {
         return idx
     } else {
         return xarFindBsBefore(s, idx + 1, end)
@@ -1141,7 +1144,7 @@ func xarBarEnd(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return n
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 92 {
             return xarBarEnd(s, i + 2, n)
         } else if c == 124 {
@@ -1155,7 +1158,7 @@ func xarBarEnd(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
 /// Return the end offset of an atom token, matching `|...|` escaped symbols identically to the
 /// compiler reader.
 func xarAtomEnd(_ s: Any?, _ i: Any?, _ n: Any?, _ from: Any?) -> Any? {
-    if s[i] == 124 {
+    if s[Int(i)] == 124 {
         return xarBarEnd(s, i + 1, n)
     } else {
         return bytesScanAtom(s, from)
@@ -1168,7 +1171,7 @@ private func xarFastSkipSexpr(_ src: String, _ idx: Int64, _ n: Int64, _ depth: 
     if p >= n {
         return n
     } else {
-        let cc = src[p]
+        let cc = src[Int(p)]
         if cc == 41 {
             if depth <= 1 {
                 return p + 1
@@ -1188,12 +1191,12 @@ private func xarFastSkipSexpr(_ src: String, _ idx: Int64, _ n: Int64, _ depth: 
             return xarFastSkipSexpr(src, xarCsSkipStr(src, p + 1, n), n, depth)
         } else if cc == 124 {
             return xarFastSkipSexpr(src, xarBarEnd(src, p + 1, n), n, depth)
-        } else if (cc == 35 && (p + 1) < n && src[p + 1] == 40) {
+        } else if (cc == 35 && (p + 1) < n && src[Int(p + 1)] == 40) {
             return xarFastSkipSexpr(src, p + 2, n, depth + 1)
         } else if (cc == 39 || cc == 96) {
             return xarFastSkipSexpr(src, p + 1, n, depth)
         } else if cc == 44 {
-            let step = (((p + 1) < n && src[p + 1] == 64) ? 2 : 1)
+            let step = (((p + 1) < n && src[Int(p + 1)] == 64) ? 2 : 1)
             return xarFastSkipSexpr(src, p + step, n, depth)
         } else {
             let end = bytesScanAtom(src, p + 1)
@@ -1219,7 +1222,7 @@ func xarVlVec(_ v: Any?, _ i: Any?, _ acc: Any?) -> Any? {
     if i < 0 {
         return ("__xa_vec_lit", acc)
     } else {
-        return xarVlVec(v, i - 1, (xarVl(v[i]), acc))
+        return xarVlVec(v, i - 1, (xarVl(v[Int(i)]), acc))
     }
 }
 
@@ -1545,8 +1548,8 @@ func xarSanLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ seg: Any?, _ camel: Any?, _ c
             return bytesConcat(reverse(xarCoreMFlush(s, seg, i, acc)))
         }
     } else {
-        let cc = s[i]
-        if (cc == 45 && (i + 1) < n && s[i + 1] == 62) {
+        let cc = s[Int(i)]
+        if (cc == 45 && (i + 1) < n && s[Int(i + 1)] == 62) {
             let acc2 = xarCoreMFlush(s, seg, i, acc)
             let tok = (camel != nil ? (acc2 == nil ? "to" : "To") : "_to_")
             return xarSanLoop(s, i + 2, n, i + 2, camel, camel, (tok, acc2))
@@ -1590,7 +1593,7 @@ func xarLastSlashLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ last: Any?) -> Any? {
     if i >= n {
         return last
     } else {
-        return xarLastSlashLoop(s, i + 1, n, (s[i] == 47 ? i : last))
+        return xarLastSlashLoop(s, i + 1, n, (s[Int(i)] == 47 ? i : last))
     }
 }
 
@@ -1619,7 +1622,7 @@ func xarBareHead(_ hn: String) -> Any? {
 func xarSplitDotLoop(_ s: String, _ i: Int64, _ n: Int64, _ start: Int64, _ acc: XarStrList) -> XarStrList {
     if i >= n {
         return reverse((sub(s, start, n), acc))
-    } else if s[i] == 46 {
+    } else if s[Int(i)] == 46 {
         return xarSplitDotLoop(s, i + 1, n, i + 1, (sub(s, start, i), acc))
     } else {
         return xarSplitDotLoop(s, i + 1, n, start, acc)
@@ -1722,8 +1725,8 @@ func xarPascalLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ capNext: Any?, _ acc: Any?
     if i >= n {
         return bytesConcat(reverse(acc))
     } else {
-        let cc = s[i]
-        if (cc == 45 && (i + 1) < n && s[i + 1] == 62) {
+        let cc = s[Int(i)]
+        if (cc == 45 && (i + 1) < n && s[Int(i + 1)] == 62) {
             return xarPascalLoop(s, i + 2, n, true, ("To", acc))
         } else if (cc == 45 || cc == 95) {
             return xarPascalLoop(s, i + 1, n, true, acc)
@@ -2690,7 +2693,7 @@ func xarBalancedWrapLoop(_ s: Any?, _ i: Int64, _ last: Int64, _ depth: Int64, _
     if i >= last {
         return depth == 1
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if inStr != nil {
             if esc != nil {
                 return xarBalancedWrapLoop(s, i + 1, last, depth, `open`, close, true, nil)
@@ -2723,7 +2726,7 @@ func xarBalancedWrapP(_ s: Any?, _ `open`: Int64, _ close: Int64) -> Bool {
     let n = Int64(s.count)
     return (n >= 2 &&
         s[0] == `open` &&
-        s[n - 1] == close &&
+        s[Int(n - 1)] == close &&
         xarBalancedWrapLoop(s, 1, n - 1, 1, `open`, close, nil, nil))
 }
 

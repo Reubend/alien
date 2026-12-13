@@ -854,21 +854,41 @@ enum AcrGrpcCodec {
         }
     }
 
-    /// Strip PADDED and PRIORITY fields from a validated HEADERS payload.
+    /// Strip PADDED and PRIORITY fields from a HEADERS payload, failing closed to "" if truncated or over-padded.
     static func stripHeaders(_ flags: Int64, _ payload: String) -> String {
+        let n = Int64(payload.count)
         let padded = !((flags & 8) == 0)
         let prio = !((flags & 32) == 0)
-        let pad = (padded != nil ? byte(payload, 0) : 0)
         let start = ((padded != nil ? 1 : 0)) + ((prio != nil ? 5 : 0))
-        return sub(payload, start, Int64(payload.count) - pad)
+        if start > n {
+            return ""
+        } else {
+            let pad = (padded != nil ? byte(payload, 0) : 0)
+            let end = n - pad
+            if end <= start {
+                return ""
+            } else {
+                return sub(payload, start, end)
+            }
+        }
     }
 
-    /// Strip PADDED bytes from a validated DATA payload.
+    /// Strip PADDED bytes from a DATA payload, failing closed to "" if empty or over-padded.
     static func stripData(_ flags: Int64, _ payload: String) -> String {
         if (flags & 8) == 0 {
             return payload
         } else {
-            return sub(payload, 1, Int64(payload.count) - byte(payload, 0))
+            let n = Int64(payload.count)
+            if n <= 0 {
+                return ""
+            } else {
+                let end = n - byte(payload, 0)
+                if end <= 1 {
+                    return ""
+                } else {
+                    return sub(payload, 1, end)
+                }
+            }
         }
     }
 
@@ -881,18 +901,28 @@ enum AcrGrpcCodec {
         }
     }
 
-    /// Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame.
+    /// Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame (clamped >= 1 to guarantee progress).
     static func headerFrames(_ sid: Int64, _ block: String, _ off: Int64, _ maxFrame: Int64, _ es: Bool, _ first: Bool, _ acc: [String]) -> String {
         let n = Int64(block.count)
-        let take = imin(n - off, maxFrame)
-        let last = (off + take) >= n
+        let pos = ({
+            if off < 0 {
+                return 0
+            } else if off > n {
+                return n
+            } else {
+                return off
+            }
+        }())
+        let mf = (maxFrame < 1 ? 16384 : maxFrame)
+        let take = imin(n - pos, mf)
+        let last = (pos + take) >= n
         let flags = (((first && es) ? 1 : 0)) | ((last != nil ? 4 : 0))
-        let frame = H2.acrH2EncodeFrame((first ? 1 : 9), flags, sid, sub(block, off, off + take))
+        let frame = H2.acrH2EncodeFrame((first ? 1 : 9), flags, sid, sub(block, pos, pos + take))
         let acc1 = (frame, acc)
         if last != nil {
             return bytesConcat(reverse(acc1))
         } else {
-            return headerFrames(sid, block, off + take, maxFrame, es, nil, acc1)
+            return headerFrames(sid, block, pos + take, mf, es, nil, acc1)
         }
     }
 

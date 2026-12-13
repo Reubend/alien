@@ -1,5 +1,5 @@
-% [Alien pure view (erlang) | 18 fns, 0 structs | 9 effectful]
-% effects: sys-exec=9
+% [Alien pure view (erlang) | 20 fns, 0 structs | 11 effectful]
+% effects: sys-exec=16
 -module(alien_mod).
 -export([xaf_write_stdout/1, xaf_not_regular_p/1, xaf_sh_portable_fns/0, xaf_atomic_script/0, xaf_write_atomic/2, xaf_read_source_safe/1, xaf_process_files/5, xaf_parse_cli_files/2, xaf_disc_value_missing_p/1, xaf_parse_cli/7, xaf_usage_line/0, xaf_print_help/0, xaf_cli_error/1, xaf_cli_config/1, xaf_cli_mode_error/6, xaf_st_self_test_conflict_p/1, xaf_st_cli_discovery_modes/0, xa_cli_main/0]).
 
@@ -34,15 +34,23 @@ xaf_sh_portable_fns() ->
 xaf_atomic_script() ->
     ("PATH=/usr/bin:/bin; " ++ xaf_sh_portable_fns() ++ "if [ -L \"$1\" ] || [ ! -f \"$1\" ]; then echo \"alien-fmt: refusing to overwrite symlink or non-regular file: $1\" >&2; exit 1; fi; if [ \"$(st %h -- \"$1\")\" != 1 ]; then echo \"alien-fmt: refusing to rewrite a file with multiple hard links (rename would break the link): $1\" >&2; exit 1; fi; case \"$(st %A -- \"$1\")\" in ??w*) ;; *) echo \"alien-fmt: refusing to overwrite a read-only file: $1\" >&2; exit 1;; esac; d=$(dirname -- \"$1\"); b=$(basename -- \"$1\"); t=$(mktemp -- \"$d/.${b}.fmt.XXXXXX\") || exit 1; cat > \"$t\" && cp_mode \"$1\" \"$t\" && mv_t \"$t\" \"$1\" || { rm -f -- \"$t\"; exit 1; }").
 
-%% Atomically replace a regular file in place with formatted output via `xaf-atomic-script`.
+%% Print a runtime diagnostic to stderr without a Lisp backtrace and return exit code 1.
+% local
+% !caps: !io
+% -spec xaf_fail(string()) -> integer().
+xaf_fail(Msg) ->
+    print_err(Msg),
+    1.
+
+%% Atomically replace a regular file in place with formatted output via `xaf-atomic-script`, returning (values ok err).
 % !caps: (!fs !exec)
-% -spec xaf_write_atomic(string(), string()) -> boolean().
+% -spec xaf_write_atomic(string(), string()) -> any().
 xaf_write_atomic(Path, Out) ->
     Ex = sys_exec(["/bin/sh", "-c", xaf_atomic_script(), "_", Path], Out),
     Rc = al_nth(0, Ex),
     case (Rc =:= 0) of
-        true -> true;
-        false -> error(("alien-fmt write error for " ++ Path ++ ": " ++ xaf_trim_right(al_nth(2, Ex))))
+        true -> {values, true, nil};
+        false -> {values, nil, ("alien-fmt write error for " ++ Path ++ ": " ++ xaf_trim_right(al_nth(2, Ex)))}
     end.
 
 %% Safely read a regular file under `xa-try`, rejecting stat errors, directories, FIFOs, and non-regular files.
@@ -85,25 +93,23 @@ xaf_process_files(Files, InPlace, CheckOnly, Flags, ChangedCnt) ->
     case (Files =:= nil orelse Files =:= []) of
         true ->
             case (al_truthy(CheckOnly) andalso (ChangedCnt > 0)) of
-                true -> error(("alien-fmt --check: " ++ al_str(ChangedCnt) ++ " file(s) need formatting"));
+                true -> xaf_fail(("alien-fmt --check: " ++ al_str(ChangedCnt) ++ " file(s) need formatting"));
                 false -> 0
             end;
         false ->
             Path = al_car(Files),
             case (al_truthy(InPlace) andalso al_truthy(xaf_not_regular_p(Path))) of
-                true -> error(("alien-fmt: refusing to format symlink or non-regular file in place: " ++ Path));
+                true -> xaf_fail(("alien-fmt: refusing to format symlink or non-regular file in place: " ++ Path));
                 false ->
                     {values, Rok, Src} = xaf_read_source_safe(Path),
                     case (Rok =:= nil orelse Rok =:= []) of
-                        true ->
-                            print_err(("alien-fmt: " ++ Src)),
-                            1;
+                        true -> xaf_fail(("alien-fmt: " ++ Src));
                         false ->
                             {values, Ok, Chg, Out} = xaf_format_source(Src, Flags),
                             case (Ok =:= nil orelse Ok =:= []) of
-                                true -> error(("alien-fmt parse error in " ++ Path ++ ": " ++ Chg));
+                                true -> xaf_fail(("alien-fmt parse error in " ++ Path ++ ": " ++ Chg));
                                 false -> case ((not (Src =:= Out)) andalso (not al_truthy(xaf_check_comments_preserved(Src, Out)))) of
-                                    true -> error(("alien-fmt internal error: comment drift in " ++ Path));
+                                    true -> xaf_fail(("alien-fmt internal error: comment drift in " ++ Path));
                                     false -> case al_truthy(CheckOnly) of
                                         true -> case al_truthy(Chg) of
                                             true ->
@@ -114,9 +120,13 @@ xaf_process_files(Files, InPlace, CheckOnly, Flags, ChangedCnt) ->
                                         false -> case al_truthy(InPlace) of
                                             true -> case al_truthy(Chg) of
                                                 true ->
-                                                    xaf_write_atomic(Path, Out),
-                                                    print(("[FMT] " ++ Path ++ " (" ++ al_str(al_len(Src)) ++ " -> " ++ al_str(al_len(Out)) ++ " B)")),
-                                                    xaf_process_files(al_cdr(Files), InPlace, CheckOnly, Flags, al_wrap((ChangedCnt + 1)));
+                                                    {values, Wok, Werr} = xaf_write_atomic(Path, Out),
+                                                    case (Wok =:= nil orelse Wok =:= []) of
+                                                        true -> xaf_fail(Werr);
+                                                        false ->
+                                                            print(("[FMT] " ++ Path ++ " (" ++ al_str(al_len(Src)) ++ " -> " ++ al_str(al_len(Out)) ++ " B)")),
+                                                            xaf_process_files(al_cdr(Files), InPlace, CheckOnly, Flags, al_wrap((ChangedCnt + 1)))
+                                                    end;
                                                 false -> xaf_process_files(al_cdr(Files), InPlace, CheckOnly, Flags, ChangedCnt)
                                             end;
                                             false -> HasMore = (not al_null(al_cdr(Files))),
@@ -376,8 +386,72 @@ xaf_st_self_test_conflict_p(Args) ->
     al_at(Cfg, 4)
 ) =:= "--self-test cannot be combined with formatting, discovery, or file arguments").
 
+%% Checks that parse errors, --check diffs, and discovery parse errors exit 1 cleanly without a Lisp backtrace.
+% local
+% !caps: (!io !fs !exec !try)
+% -spec xaf_st_cli_clean_errors(string()) -> boolean().
+xaf_st_cli_clean_errors(Self) ->
+    Mk = sys_exec(["mktemp", "-d", "/tmp/alien_fmt_ce_XXXXXX"], ""),
+    RawTd = case (al_nth(0, Mk) =:= 0) of
+        true -> al_nth(1, Mk);
+        false -> ""
+    end,
+    Td = begin
+        N = al_len(RawTd),
+        case ((N > 0) andalso (al_at(RawTd, al_wrap((N - 1))) =:= 10)) of
+            true -> al_sub(RawTd, 0, al_wrap((N - 1)));
+            false -> RawTd
+        end
+    end,
+    case (al_len(Td) =:= 0) of
+        true -> nil;
+        false ->
+            BadF = (Td ++ "/bad.aln"),
+            DirtyF = (Td ++ "/dirty.aln"),
+            SymF = (Td ++ "/sym.aln"),
+            _W1 = write_file(BadF, "(def f (x)\n"),
+            _W2 = write_file(DirtyF, "(def f (x) (let ((a 1)) (let ((b 2)) (+ a b))))\n"),
+            _Ln = sys_exec(["/bin/ln", "-s", DirtyF, SymF], ""),
+            RBad = sys_exec([Self, BadF], ""),
+            RChk = sys_exec([Self, "--check", DirtyF], ""),
+            RSym = sys_exec([Self, "-i", SymF], ""),
+            RDsc = sys_exec([Self, "--discover-macros", BadF], ""),
+            _Rm = sys_exec(["rm", "-rf", "--", Td], ""),
+            NoBt = fun(R) -> ((al_nth(0, R) =:= 1) andalso
+                    (string_find(al_nth(2, R), "LispError", 0) < 0) andalso
+                    (string_find(al_nth(2, R), "Backtrace:", 0) < 0)) end,
+            Ok = case al_truthy(NoBt(RBad)) of
+                true ->
+                    case (string_find(al_nth(2, RBad), "parse error", 0) >= 0) of
+                        true ->
+                            case al_truthy(NoBt(RChk)) of
+                                true ->
+                                    case (string_find(al_nth(1, RChk), "[DIFF]", 0) >= 0) of
+                                        true ->
+                                            case al_truthy(NoBt(RSym)) of
+                                                true ->
+                                                    case (string_find(al_nth(2, RSym), "symlink", 0) >= 0) of true -> NoBt(RDsc); false -> nil end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end,
+            print(
+                (case al_truthy(Ok) of
+                    true -> "  [PASS] ";
+                    false -> "[FAIL] "
+                end ++ "cli-clean-exit-1-no-backtrace")
+            ),
+            Ok
+    end.
+
 %% Checks that discovery cannot mask a conflicting check, rewrite, fold, or self-test request.
-% !caps: (!io !fs-ro !exec)
+% !caps: (!io !fs !exec !try)
 xaf_st_cli_discovery_modes() ->
     Self = sys_readlink("/proc/self/exe"),
     RCheck = sys_exec([Self, "--check", "--discover-macros", "unused.aln"], ""),
@@ -459,7 +533,7 @@ xaf_st_cli_discovery_modes() ->
             false -> "[FAIL] "
         end ++ "cli-discovery-modes-and-empty-check")
     ),
-    Ok.
+    case al_truthy(Ok) of true -> xaf_st_cli_clean_errors(Self); false -> nil end.
 
 %% Top-level `alien-fmt` CLI entrypoint dispatching help, self-test, macro discovery, and file formatting.
 % !caps: (!io !fs !exec !try)
@@ -532,6 +606,9 @@ al_len({al_vec, L}) -> length(L);
 al_len(M) when is_map(M) -> map_size(M);
 al_len(L) when is_list(L) -> length(L);
 al_len(B) when is_binary(B) -> byte_size(B).
+
+al_sub({al_vec, L}, I, J) -> {al_vec, lists:sublist(L, I + 1, J - I)};
+al_sub(L, I, J) when is_list(L) -> lists:sublist(L, I + 1, J - I).
 
 al_nth(I, L) when is_list(L), I >= 0 ->
     case I < length(L) of

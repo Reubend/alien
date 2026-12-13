@@ -207,17 +207,17 @@ private fun dotI32(a: IntArray /* len=N */, b: IntArray /* len=N */): NonNegI64 
 
 // Allocates a 4-element !i32-vec initialized to 10 and increments every slot in place.
 private fun makeBumpedI32(): IntArray /* len=4 */ {
-    return bumpI32(i32VecMake(4L, 10L), 4L)
+    return bumpI32(IntArray(4) { 10 }, 4L)
 }
 
 // Allocates the 4-lane packed i32 weight vector consumed by the dot product.
 private fun makeWeightsI32(): IntArray /* len=4 */ {
-    return i32VecMake(4L, 2L)
+    return IntArray(4) { 2 }
 }
 
 // Builds the 5-byte u8 tag buffer carrying a marker byte at index 2.
 private fun makeTagsU8(): ByteArray /* len=5 */ {
-    return u8VecSet(u8VecMake(5L, 65L), 2L, 73L)
+    return u8VecSet(ByteArray(5) { 65L.toByte() }, 2L, 73L)
 }
 
 // Exercises packed length-indexed !i32-vec and u8-vec SIMD primitives and returns a fixed-arity SimdStats tuple.

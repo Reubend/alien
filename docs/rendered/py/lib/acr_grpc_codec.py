@@ -897,20 +897,36 @@ def acr_grpc_codec__gs_hpack_decode(ctx: h2.Hpackctx, block: str, pos: int, size
             else:
                 return None
 
-# Strip PADDED and PRIORITY fields from a validated HEADERS payload.
+# Strip PADDED and PRIORITY fields from a HEADERS payload, failing closed to "" if truncated or over-padded.
 def acr_grpc_codec__strip_headers(flags: int, payload: str) -> str:
+    n = al_len(payload)
     padded = al_bool((not al_num_eq((flags & 8), 0)))
     prio = al_bool((not al_num_eq((flags & 32), 0)))
-    pad = (al_at(payload, 0) if al_truthy(padded) else 0)
     start = al_wrap(((1 if al_truthy(padded) else 0) + (5 if al_truthy(prio) else 0)))
-    return al_sub(payload, start, al_wrap((al_len(payload) - pad)))
+    if (start > n):
+        return ""
+    else:
+        pad = (al_at(payload, 0) if al_truthy(padded) else 0)
+        end = al_wrap((n - pad))
+        if (end <= start):
+            return ""
+        else:
+            return al_sub(payload, start, end)
 
-# Strip PADDED bytes from a validated DATA payload.
+# Strip PADDED bytes from a DATA payload, failing closed to "" if empty or over-padded.
 def acr_grpc_codec__strip_data(flags: int, payload: str) -> str:
     if al_num_eq((flags & 8), 0):
         return payload
     else:
-        return al_sub(payload, 1, al_wrap((al_len(payload) - al_at(payload, 0))))
+        n = al_len(payload)
+        if (n <= 0):
+            return ""
+        else:
+            end = al_wrap((n - al_at(payload, 0)))
+            if (end <= 1):
+                return ""
+            else:
+                return al_sub(payload, 1, end)
 
 # Sum of fragment lengths.
 def acr_grpc_codec__chunks_len(xs: list[str], acc: int) -> int:
@@ -919,23 +935,25 @@ def acr_grpc_codec__chunks_len(xs: list[str], acc: int) -> int:
     else:
         return acr_grpc_codec__chunks_len(tail(xs), al_wrap((acc + al_len(head(xs)))))
 
-# Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame.
+# Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame (clamped >= 1 to guarantee progress).
 def acr_grpc_codec__header_frames(sid: int, block: str, off: int, max_frame: int, es: bool, first: bool, acc: list[str]) -> str:
     n = al_len(block)
-    take = acr_grpc_codec__imin(al_wrap((n - off)), max_frame)
-    last = al_bool((al_wrap((off + take)) >= n))
+    pos = (0 if (off < 0) else (n if (off > n) else off))
+    mf = (16384 if (max_frame < 1) else max_frame)
+    take = acr_grpc_codec__imin(al_wrap((n - pos)), mf)
+    last = al_bool((al_wrap((pos + take)) >= n))
     flags = ((1 if (al_truthy(first) and al_truthy(es)) else 0) | (4 if al_truthy(last) else 0))
     frame = h2.acr_h2_encode_frame(
         (1 if al_truthy(first) else 9),
         flags,
         sid,
-        al_sub(block, off, al_wrap((off + take)))
+        al_sub(block, pos, al_wrap((pos + take)))
     )
     acc1 = cons(frame, acc)
     if al_truthy(last):
         return bytes_concat(reverse(acc1))
     else:
-        return acr_grpc_codec__header_frames(sid, block, al_wrap((off + take)), max_frame, es, None, acc1)
+        return acr_grpc_codec__header_frames(sid, block, al_wrap((pos + take)), mf, es, None, acc1)
 
 # Trailer pairs carrying grpc-status, an optional percent-encoded grpc-message, and validated custom
 # metadata (the same rules as client metadata).

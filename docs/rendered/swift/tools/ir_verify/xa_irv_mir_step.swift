@@ -798,7 +798,7 @@ private func xavAmirStackReadErr(_ ins: [Any], _ op: Int64, _ st: XaiAmirSt, _ i
 private func xavAmirUsShiftOutP(_ u: Any?, _ a: Int64, _ d: Int64, _ imap: XaiInstVec, _ idx: Int64) -> Bool {
     return ((idx + 1) < Int64(imap.count) &&
         ({
-            let i1 = imap[idx + 1]
+            let i1 = imap[Int(idx + 1)]
             return (i1.0 == 34 &&
                 xavI1(i1) == d &&
                 fixnump(xavI2(i1)) != nil &&
@@ -816,7 +816,7 @@ private func xavAmirFlagsDeadP(_ imap: XaiInstVec, _ i: Int64, _ n: Int64) -> Bo
     if (i >= Int64(imap.count) || n <= 0) {
         return nil
     } else {
-        let op = imap[i].0
+        let op = imap[Int(i)].0
         if ((op >= 10 && op <= 13) || (op >= 22 && op <= 28) || (op >= 31 && op <= 33)) {
             return true
         } else if (op == 0 ||
@@ -2609,9 +2609,9 @@ func xavAmirMvCmovOkP(_ prevIns: Any?, _ ins: [Any], _ mvCntOk: Bool, _ vk: Int6
 func xavAmirFallthroughMvMarkerP(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b: XaiStrIntMap, _ fallBlk: Int64) -> Bool {
     return ((e - s) >= 3 &&
         ({
-            let i2 = imap[e - 3]
-            let i1 = imap[e - 2]
-            let i0 = imap[e - 1]
+            let i2 = imap[Int(e - 3)]
+            let i1 = imap[Int(e - 2)]
+            let i0 = imap[Int(e - 1)]
             return (i2.0 == 70 &&
                 nth(2, i2) == 224 &&
                 i1.0 == 22 &&
@@ -2634,35 +2634,35 @@ func xavAmirFallthroughMvMarkerP(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l
 /// proving `r9` holds a valid non-null catch-frame pointer on the fallthrough edge.
 func xavAmirFallthroughCatchPtrP(_ imap: XaiInstVec, _ s: Int64, _ e: Int64) -> Bool {
     return ((e - s) >= 3 &&
-        imap[e - 3] == [70, 9, 208] &&
-        imap[e - 2] == [10, 9, 0] &&
-        imap[e - 1] == [5, "e", "rt_unwind_return"])
+        imap[Int(e - 3)] == [70, 9, 208] &&
+        imap[Int(e - 2)] == [10, 9, 0] &&
+        imap[Int(e - 1)] == [5, "e", "rt_unwind_return"])
 }
 
 /// Return true when `imap[idx..end-1]` matches the exact 20-instruction multi-value `h.catch-ret` arena-unwind block
 /// that saves MV regs, aligns `rsp`, calls no-GC `rt_arena_unwind_to`, and restores `rsp` and the saved MV regs.
 func xavAmirCatchArenaUnwindP(_ imap: XaiInstVec, _ idx: Int64, _ end: Int64) -> Bool {
     return ((idx + 20) == end &&
-        imap[idx] == [18, 7] &&
-        imap[idx + 1] == [18, 2] &&
-        imap[idx + 2] == [18, 1] &&
-        imap[idx + 3] == [18, 8] &&
-        imap[idx + 4] == [18, 9] &&
-        imap[idx + 5] == [1, 10, 4] &&
-        imap[idx + 6] == [31, 4, -16] &&
-        imap[idx + 7] == [18, 10] &&
-        imap[idx + 8] == [12, 4, 8] &&
-        imap[idx + 9] == [2, 7, 9, 8] &&
-        imap[idx + 10] == [1, 6, 9] &&
-        imap[idx + 11] == [9, "rt_arena_unwind_to"] &&
-        imap[idx + 12] == [11, 4, 8] &&
-        imap[idx + 13] == [19, 10] &&
-        imap[idx + 14] == [1, 4, 10] &&
-        imap[idx + 15] == [19, 9] &&
-        imap[idx + 16] == [19, 8] &&
-        imap[idx + 17] == [19, 1] &&
-        imap[idx + 18] == [19, 2] &&
-        imap[idx + 19] == [19, 7])
+        imap[Int(idx)] == [18, 7] &&
+        imap[Int(idx + 1)] == [18, 2] &&
+        imap[Int(idx + 2)] == [18, 1] &&
+        imap[Int(idx + 3)] == [18, 8] &&
+        imap[Int(idx + 4)] == [18, 9] &&
+        imap[Int(idx + 5)] == [1, 10, 4] &&
+        imap[Int(idx + 6)] == [31, 4, -16] &&
+        imap[Int(idx + 7)] == [18, 10] &&
+        imap[Int(idx + 8)] == [12, 4, 8] &&
+        imap[Int(idx + 9)] == [2, 7, 9, 8] &&
+        imap[Int(idx + 10)] == [1, 6, 9] &&
+        imap[Int(idx + 11)] == [9, "rt_arena_unwind_to"] &&
+        imap[Int(idx + 12)] == [11, 4, 8] &&
+        imap[Int(idx + 13)] == [19, 10] &&
+        imap[Int(idx + 14)] == [1, 4, 10] &&
+        imap[Int(idx + 15)] == [19, 9] &&
+        imap[Int(idx + 16)] == [19, 8] &&
+        imap[Int(idx + 17)] == [19, 1] &&
+        imap[Int(idx + 18)] == [19, 2] &&
+        imap[Int(idx + 19)] == [19, 7])
 }
 
 /// Return true when `imap[idx..end-1]` is the exact 11-instruction multi-value `h.catch-ret` unwind tail
@@ -2670,7 +2670,7 @@ func xavAmirCatchArenaUnwindP(_ imap: XaiInstVec, _ idx: Int64, _ end: Int64) ->
 func xavAmirCatchRetTailP(_ imap: XaiInstVec, _ idx: Int64, _ end: Int64) -> Bool {
     return ((idx + 11) == end &&
         ({
-            let i0 = imap[idx]
+            let i0 = imap[Int(idx)]
             return (pairp(i0) &&
                 xavListLen(i0) == 3 &&
                 i0.0 == 4 &&
@@ -2680,16 +2680,16 @@ func xavAmirCatchRetTailP(_ imap: XaiInstVec, _ idx: Int64, _ end: Int64) -> Boo
                 nth(2, i0) >= 2 &&
                 nth(2, i0) <= 8)
         }()) &&
-        imap[idx + 1] == [71, 216, 11] &&
-        imap[idx + 2] == [2, 10, 9, 16] &&
-        imap[idx + 3] == [71, 224, 10] &&
-        imap[idx + 4] == [2, 10, 9, 0] &&
-        imap[idx + 5] == [71, 208, 10] &&
-        imap[idx + 6] == [2, 5, 9, 8] &&
-        imap[idx + 7] == [2, 4, 9, 16] &&
-        imap[idx + 8] == [2, 11, 9, 24] &&
-        imap[idx + 9] == [1, 0, 7] &&
-        imap[idx + 10] == [60, 11])
+        imap[Int(idx + 1)] == [71, 216, 11] &&
+        imap[Int(idx + 2)] == [2, 10, 9, 16] &&
+        imap[Int(idx + 3)] == [71, 224, 10] &&
+        imap[Int(idx + 4)] == [2, 10, 9, 0] &&
+        imap[Int(idx + 5)] == [71, 208, 10] &&
+        imap[Int(idx + 6)] == [2, 5, 9, 8] &&
+        imap[Int(idx + 7)] == [2, 4, 9, 16] &&
+        imap[Int(idx + 8)] == [2, 11, 9, 24] &&
+        imap[Int(idx + 9)] == [1, 0, 7] &&
+        imap[Int(idx + 10)] == [60, 11])
 }
 
 /// Delete the `'fx` entries among keys `ks` of overflow map `ov`.
@@ -2792,7 +2792,7 @@ func xavAmirLripPrev(_ ins: [Any], _ prevIns: Any?, _ lrip: [Any]) -> Any? {
 
 /// Advance `idx` past any leading `(0 lbl)` label pseudo-instructions inside `[idx, end)`.
 private func xavAmirSkipLbls(_ imap: XaiInstVec, _ idx: Int64, _ end: Int64) -> Int64 {
-    if (idx < end && imap[idx].0 == 0) {
+    if (idx < end && imap[Int(idx)].0 == 0) {
         return xavAmirSkipLbls(imap, idx + 1, end)
     } else {
         return idx
@@ -2897,14 +2897,14 @@ func xavAmirExecBlk(_ idx: Int64, _ end: Int64, _ imap: XaiInstVec, _ st: XaiAmi
                 rsp <= 0 &&
                 (rsp & 7) == 0)
         }()) != nil) {
-        let derr = xavAmirDeliverErr(st, xavI2(imap[idx]))
+        let derr = xavAmirDeliverErr(st, xavI2(imap[Int(idx)]))
         if (Int64(st[10].count) > 0 &&
             ((st[10].index(forKey: 38) != nil) || !(st[10][39, default: 0] == 0))) {
             return (nil, st, catchEdges, fnName + "@" + String(idx) + ": R4 violation: h.catch-ret unwind tail while r12/r13 borrowed")
         } else if !(derr == "") {
             return (nil, st, catchEdges, fnName + "@" + String(idx) + ": " + derr)
         } else {
-            let (tok, tedges, terr) = xavAmirThrowEdge(imap[idx], st, st, true, l2b, fnName, idx, catchEdges)
+            let (tok, tedges, terr) = xavAmirThrowEdge(imap[Int(idx)], st, st, true, l2b, fnName, idx, catchEdges)
             if tok == nil {
                 return (nil, st, catchEdges, terr)
             } else {
@@ -2912,7 +2912,7 @@ func xavAmirExecBlk(_ idx: Int64, _ end: Int64, _ imap: XaiInstVec, _ st: XaiAmi
             }
         }
     } else {
-        let ins = imap[idx]
+        let ins = imap[Int(idx)]
         let op = ins.0
         let curVk = st[5]
         let curAux = st[8]
@@ -3158,7 +3158,7 @@ func xavAmirPropEdges(_ edges: XaiEdgeList, _ inStates: [Any], _ nb: Int64, _ wl
         let e = edges.0
         let tgt = e.0
         let st = e.1
-        let old = inStates[tgt]
+        let old = inStates[Int(tgt)]
         if old == nil {
             return xavAmirPropEdges(edges.1, inStates.merging([tgt: st]) { _, new in new }, nb, (tgt, wl), fnName)
         } else if old == st {
@@ -3189,11 +3189,11 @@ func xavAmirJtblFindMov(_ imap: XaiInstVec, _ startIdx: Int64, _ curIdx: Int64, 
     if (curIdx < startIdx || rem < 0) {
         return nil
     } else {
-        let ins = imap[curIdx]
+        let ins = imap[Int(curIdx)]
         let op = ins.0
         if (op == 44 && nth(1, ins) == dstReg) {
             if (curIdx > startIdx && xavListLen(ins) == 4) {
-                let i2 = imap[curIdx - 1]
+                let i2 = imap[Int(curIdx - 1)]
                 if (i2.0 == 15 &&
                     nth(1, i2) == nth(2, ins) &&
                     stringp(nth(2, i2)) &&
@@ -3317,11 +3317,11 @@ func xavAmirCheckUnreachedJtbls(_ keys: XaiStrList, _ seenJtbls: XaiStrSet, _ fn
 /// Compute CFG successors and verified jump-table load site in a single backward scan.
 /// Returns `(values succs is-jtbl err disp-tlbl jload-idx)`.
 private func xavAmirBlockSuccsSite(_ b: Int64, _ nb: Int64, _ bmap: XaiBlkVec, _ imap: XaiInstVec, _ llist: [Any], _ l2b: XaiStrIntMap, _ fnName: String, _ hasJtblMeta: Bool, _ jtblMap: XaiJtblMap) -> Any? {
-    let br = bmap[b]
+    let br = bmap[Int(b)]
     let s = br.0
     let e = br.1
     let lastIdx = e - 1
-    let ins = imap[lastIdx]
+    let ins = imap[Int(lastIdx)]
     let op = ins.0
     if op == 60 {
         let (jlidx, tlbl) = xavAmirJtblLoadSite(imap, s, lastIdx - 1, xavI1(ins), 3)
@@ -3505,8 +3505,8 @@ func xavAmirCemptyBlk(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b: XaiStrI
     if (Int64(fpm.count) == 0 || i0 < (s + 1)) {
         return -1
     } else {
-        let ins0 = imap[i0]
-        let ins1 = imap[i0 - 1]
+        let ins0 = imap[Int(i0)]
+        let ins1 = imap[Int(i0 - 1)]
         let op0 = ins0.0
         let op1 = ins1.0
         let r = ({
@@ -3544,7 +3544,7 @@ private func xavAmirCnonemptyBlkFrom(_ imap: XaiInstVec, _ e: Int64, _ l2b: XaiS
     if ceBlk < 0 {
         return -1
     } else {
-        let i0 = imap[e - 1]
+        let i0 = imap[Int(e - 1)]
         let tk = xavLblKey(xavI2(i0))
         if xavI1(i0) == "e" {
             return fallBlk
@@ -3563,8 +3563,8 @@ func xavAmirCboundBlk(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b: XaiStrI
     if (Int64(fpm.count) == 0 || (e - s) < 2) {
         return -1
     } else {
-        let i1 = imap[e - 2]
-        let i0 = imap[e - 1]
+        let i1 = imap[Int(e - 2)]
+        let i0 = imap[Int(e - 1)]
         if !(i1.0 == 22 &&
             (i0.0 == 5 || i0.0 == 6) &&
             xavFpmTcKind(fpm, xavI1(i1)) == "cslot" &&
@@ -3635,7 +3635,7 @@ func xavAmirMarkFacts(_ edges: XaiEdgeList, _ cb: Int64, _ facts: [Any], _ acc: 
 /// Compute static per-block CFG, jump-table, and branch-guard facts once per block so worklist revisits reuse them in O(1).
 /// Returns `(values ok desc-or-err)`.
 private func xavAmirBlkDesc(_ b: Int64, _ nb: Int64, _ bmap: XaiBlkVec, _ imap: XaiInstVec, _ llist: [Any], _ l2b: XaiStrIntMap, _ fnName: String, _ hasJtblMeta: Bool, _ jtblMap: XaiJtblMap, _ jspanMap: XaiStrIntMap, _ eqM: [AnyHashable: Any], _ needUbnd: Bool) -> Any? {
-    let br = bmap[b]
+    let br = bmap[Int(b)]
     let s = br.0
     let e = br.1
     let nb1 = b + 1
@@ -3646,10 +3646,10 @@ private func xavAmirBlkDesc(_ b: Int64, _ nb: Int64, _ bmap: XaiBlkVec, _ imap: 
         let jinfo = (isJtbl != nil ? ((dispTlbl == nil || !(jspanMap.index(forKey: dispTlbl) != nil) || jlidx < 0) ? "jtbl-err" : [jlidx, dispTlbl, jspanMap[dispTlbl]]) : nil)
         let nextTailK = ({
             if (nb1 < nb && succs == [nb1]) {
-                let nbr = bmap[nb1]
+                let nbr = bmap[Int(nb1)]
                 let ns = xavAmirSkipLbls(imap, nbr.0, nbr.1)
                 if xavAmirCatchRetTailP(imap, ns, nbr.1) {
-                    return xavI2(imap[ns])
+                    return xavI2(imap[Int(ns)])
                 } else {
                     return 0
                 }
@@ -3735,7 +3735,7 @@ func xavAmirWlLoop(_ wl: XaiIntList, _ nb: Int64, _ bmap: XaiBlkVec, _ imap: Xai
     } else {
         let b = wl.0
         let rem = wl.1
-        let cached = bcache[b]
+        let cached = bcache[Int(b)]
         let (okD, desc) = ({
             if cached != nil {
                 return (true, cached)
@@ -3770,7 +3770,7 @@ func xavAmirWlLoop(_ wl: XaiIntList, _ nb: Int64, _ bmap: XaiBlkVec, _ imap: Xai
                 s,
                 e,
                 imap,
-                inStates[b],
+                inStates[Int(b)],
                 fnName,
                 metaNgc,
                 isJtbl,
@@ -3844,11 +3844,11 @@ func xavAmirWlLoop(_ wl: XaiIntList, _ nb: Int64, _ bmap: XaiBlkVec, _ imap: Xai
                     return (nil, fnName + "@" + String(e - 1) + ": " + ee)
                 } else {
                     let is2: [Any] = xavAmirPropEdges(allEdges, inStates, nb, rem, fnName) // !unique
-                    let errP = is2[nb + 1]
+                    let errP = is2[Int(nb + 1)]
                     if errP != nil {
                         return (nil, errP)
                     } else {
-                        let wl2 = is2[nb]
+                        let wl2 = is2[Int(nb)]
                         return xavAmirWlLoop(
                             wl2,
                             nb,
@@ -3970,7 +3970,7 @@ private func xavAmirFnBoundsErr(_ fent: Any?, _ ll: Any?, _ fnEntries: XaiStrSet
 /// Allocate fresh `!vec` state table of size `nb + 2` seeded with entry state `st0` at block 0.
 // !unique: -> (!vec any)
 private func xavAmirInitInVec(_ nb: Int64, _ st0: XaiAmirSt) -> [Any] {
-    let v: [Any] = vecMake(nb + 2, nil) // !unique
+    let v: [Any] = Array(repeating: nil, count: Int(nb + 2)) // !unique
     return v.merging([0: st0]) { _, new in new }
 }
 
@@ -3996,7 +3996,7 @@ private func xavAmirWlRun(_ nb: Int64, _ bmap: XaiBlkVec, _ imap: XaiInstVec, _ 
         fuel,
         eqM,
         ((xavRtTbl(rtTbls, 17, nil)) != nil ? need | 8 : need),
-        vecMake(nb, nil)
+        Array(repeating: nil, count: Int(nb))
     )
     if ok != nil {
         return (true, msg)
@@ -4020,7 +4020,7 @@ private func xavAmirWlRun(_ nb: Int64, _ bmap: XaiBlkVec, _ imap: XaiInstVec, _ 
             fuel,
             eqM,
             need | 8,
-            vecMake(nb, nil)
+            Array(repeating: nil, count: Int(nb))
         )
         return (nil, (ok2 != nil ? msg : msg2))
     }
@@ -4729,7 +4729,7 @@ private func xavFxretExecBlk(_ i: Int64, _ e: Int64, _ imap: XaiInstVec, _ fxm: 
     if i >= e {
         return (nil, fxm, deps)
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let op = ins.0
         if op == 9 {
             let tgt = xavI1(ins)
@@ -4760,7 +4760,7 @@ private func xavFxretGuardEdge(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b
     if i0 <= s {
         return (-1, 0)
     } else {
-        let last = imap[i0]
+        let last = imap[Int(i0)]
         let lop = last.0
         if !(lop == 5 || lop == 6) {
             return (-1, 0)
@@ -4787,7 +4787,7 @@ private func xavFxretGuardEdge(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b
                 if k < s {
                     return (-1, 0)
                 } else {
-                    let ins1 = imap[k]
+                    let ins1 = imap[Int(k)]
                     let op1 = ins1.0
                     let r = (((op1 == 13 || op1 == 31) && xavI2(ins1) == 7) ? xavI1(ins1) : -1)
                     if r < 0 {
@@ -4797,10 +4797,10 @@ private func xavFxretGuardEdge(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b
                         let m1 = ({
                             if (k > s &&
                                 ({
-                                    let p = imap[k - 1]
+                                    let p = imap[Int(k - 1)]
                                     return (p.0 == 25 && xavI1(p) == r)
                                 }())) {
-                                return xavFxretSet(m0, xavI2(imap[k - 1]))
+                                return xavFxretSet(m0, xavI2(imap[Int(k - 1)]))
                             } else {
                                 return m0
                             }
@@ -4815,7 +4815,7 @@ private func xavFxretGuardEdge(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b
 
 /// Join outgoing mask `fm` into block `sb` of `inm`, enqueueing `sb` onto `wl` when its MUST-mask changes.
 private func xavFxretPush(_ sb: Int64, _ fm: Int64, _ inm: [Any], _ wl: XaiIntList) -> ([Any], XaiIntList) {
-    let old = inm[sb]
+    let old = inm[Int(sb)]
     if old == nil {
         return (inm.merging([sb: fm]) { _, new in new }, (sb, wl))
     } else {
@@ -4861,10 +4861,10 @@ private func xavFxretWl(_ wl: XaiIntList, _ nb: Int64, _ bmap: XaiBlkVec, _ imap
     } else {
         let b = wl.0
         let rem = wl.1
-        let rng = bmap[b]
+        let rng = bmap[Int(b)]
         let s = rng.0
         let e = rng.1
-        let fm0 = inm[b]
+        let fm0 = inm[Int(b)]
         if s >= e {
             if (b + 1) >= nb {
                 return (nil, nil)
@@ -4877,7 +4877,7 @@ private func xavFxretWl(_ wl: XaiIntList, _ nb: Int64, _ bmap: XaiBlkVec, _ imap
             if trapP != nil {
                 return xavFxretWl(rem, nb, bmap, imap, llist, l2b, fnName, hasJt, jmap, fxset, inm, deps1, steps - 1)
             } else {
-                let last = imap[e - 1]
+                let last = imap[Int(e - 1)]
                 let lop = last.0
                 if lop == 21 {
                     if xavFxretHasP(fm, 0) {
@@ -4980,7 +4980,7 @@ private func xavFxretCheckFn(_ fe: Any?, _ icache: [AnyHashable: Any], _ fxset: 
             }
         }())
         let roots = (0, mapKeys(xavEqAddrBlks(imap, 0, n, l2b, [:])))
-        let inm = xavFxretSeedRoots(roots, vecMake(nb, nil))
+        let inm = xavFxretSeedRoots(roots, Array(repeating: nil, count: Int(nb)))
         return xavFxretWl(
             roots,
             nb,

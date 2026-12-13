@@ -1662,7 +1662,8 @@ private fun xaObjX64TrampsShaken(tcR15P: Any?, androidP: Any?, win64P: Any?, ffi
         ffiP != null ||
         (xaSbHasP("rt_sb_longjmp", refM)) != null ||
         (xaSbHasP("rt_jit_invoke_tramp", refM)) != null)
-    val t0 = xaAirM4bTrampCloIrShaken(null, tcR15P, gcP, tguardP, cvecP)
+    val wrP = (usesJitP != null || (xaSbHasP("rt_x64_wr_slow", refM)) != null)
+    val t0 = xaAirM4bTrampCloIrShaken(null, tcR15P, gcP, tguardP, cvecP, wrP)
     val t1 = run {
         when {
             tryP != null -> {

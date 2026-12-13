@@ -790,7 +790,7 @@ func xaTrxuCompP(_ s: Any?) -> Any? {
 func xaTrxuCompLoop(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
-    } else if (xaTrMangleOkP(s[i]) != nil || s[i] == 95) {
+    } else if (xaTrMangleOkP(s[Int(i)]) != nil || s[Int(i)] == 95) {
         return xaTrxuCompLoop(s, i + 1, n)
     } else {
         return nil
@@ -1446,7 +1446,7 @@ func xaTrxuDelimP(_ s: Any?, _ k: Any?) -> Any? {
     return (k < 0 ||
         k >= Int64(s.count) ||
         ({
-            let c = s[k]
+            let c = s[Int(k)]
             return (c == 32 || c == 34 || c == 40 || c == 41 || c == 10 || c == 58)
         }()))
 }

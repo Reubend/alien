@@ -127,7 +127,7 @@ func xaNtHeadCand(_ f: Any?) -> Any? {
     if (pairp(f) && symbolp(f.0) && f.0 != nil) {
         let s = String(f.0)
         let n = Int64(s.count)
-        if ((n >= 4 && n <= 7) || n == 10 || (n > 8 && s[n - 8] == 47)) {
+        if ((n >= 4 && n <= 7) || n == 10 || (n > 8 && s[Int(n - 8)] == 47)) {
             return stringDowncase(s)
         } else {
             return nil
@@ -270,7 +270,7 @@ func xaNtValidTypeSymP(_ s: Any?) -> Any? {
             return (n > 0 &&
                 !(low == "_") &&
                 !(low[0] == 47) &&
-                !(low[n - 1] == 47) &&
+                !(low[Int(n - 1)] == 47) &&
                 ({
                     if low[0] == 33 {
                         let base = sub(low, 1, n)

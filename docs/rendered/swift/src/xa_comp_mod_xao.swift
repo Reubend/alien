@@ -193,7 +193,7 @@ func xaXaoEscLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ start: Any?, _ acc: Any?) -
     if i >= n {
         return xaJoinRev((sub(s, start, n), acc))
     } else {
-        let r = xaXaoEscRep(s[i])
+        let r = xaXaoEscRep(s[Int(i)])
         if r == nil {
             return xaXaoEscLoop(s, i + 1, n, start, acc)
         } else {
@@ -668,8 +668,8 @@ private func xaPvecChunkBytesLoop(_ pvec: Any?, _ plen: Any?, _ rvec: Any?, _ rl
     if pi >= plen {
         return acc
     } else {
-        let hasRel = (ri < rlen && pi == rvec[ri])
-        let v = (hasRel != nil ? rvec[ri + 1] : pvec[pi])
+        let hasRel = (ri < rlen && pi == rvec[Int(ri)])
+        let v = (hasRel != nil ? rvec[Int(ri + 1)] : pvec[Int(pi)])
         let nri = (hasRel != nil ? ri + 2 : ri)
         let acc1 = (v < 0 ? xaZeroBytesLoop(0 - v, acc) : xaPkBytesLoop(v, v >> 56, acc))
         return xaPvecChunkBytesLoop(pvec, plen, rvec, rlen, pi + 1, nri, acc1)
@@ -718,8 +718,8 @@ func xaXao6StrCmpLoop(_ a: Any?, _ b: Any?, _ i: Any?, _ lim: Any?) -> Any? {
     if i >= lim {
         return 0
     } else {
-        let ca = a[i]
-        let cb = b[i]
+        let ca = a[Int(i)]
+        let cb = b[Int(i)]
         if ca == cb {
             return xaXao6StrCmpLoop(a, b, i + 1, lim)
         } else if ca < cb {
@@ -881,7 +881,7 @@ func xaXao6HasStartDef(_ defs: Any?) -> Any? {
 /// Check whether an object ID has the `o*_` prefix used to distinguish module-private symbols in `XAO7`.
 func xaXao6ObjHasLocalPfx(_ objId: Any?) -> Any? {
     let n = Int64(objId.count)
-    return (n >= 3 && !(objId == "_runtime") && objId[0] == 111 && objId[n - 1] == 95)
+    return (n >= 3 && !(objId == "_runtime") && objId[0] == 111 && objId[Int(n - 1)] == 95)
 }
 
 /// Check whether a symbol is internal to the current object (prefixed by `obj-id` or a text `xbody:` label).
@@ -3037,7 +3037,7 @@ private func xaMcPushVec(_ v: Any?, _ i: Any?, _ n: Any?, _ stk: Any?) -> Any? {
     if i >= n {
         return stk
     } else {
-        return xaMcPushVec(v, i + 1, n, (v[i], stk))
+        return xaMcPushVec(v, i + 1, n, (v[Int(i)], stk))
     }
 }
 

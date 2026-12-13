@@ -1069,7 +1069,7 @@ xae_t12_case_keys(Cls, Acc, Dflt) ->
                             ((S =:= "else") orelse (S =:= "t"))
                         end)) of
                         true -> xae_t12_case_keys(al_cdr(Cls), Acc, true);
-                        false -> case (is_list(Chd) andalso Chd =/= []) of
+                        false -> case ((is_list(Chd) andalso Chd =/= []) andalso al_truthy(xae_proper_list_p(Chd))) of
                             true -> xae_t12_case_keys(al_cdr(Cls), xae_rev_append(Chd, Acc), Dflt);
                             false -> case (Chd =:= nil orelse Chd =:= []) of
                                 true -> xae_t12_case_keys(al_cdr(Cls), Acc, Dflt);

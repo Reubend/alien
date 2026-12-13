@@ -332,7 +332,7 @@ private func xacFsCheckOutPaths(_ specs: [[Any]]) -> Any {
         let n = Int64(outP.count)
         if (n == 0 || xacHasBadPathCtrlP(outP) != nil) {
             return "invalid " + flag + " path: " + outP
-        } else if outP[n - 1] == 47 {
+        } else if outP[Int(n - 1)] == 47 {
             return flag + " path is a directory: " + outP
         } else if ({
             let bn = xacFsBasename(outP)

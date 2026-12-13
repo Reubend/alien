@@ -1359,56 +1359,15 @@ fn xa_be_x64_emit_nursery_win(ro: Val, lmiss: Val, last_cc: Val, last_lbl: Val, 
     xa_be_x64_emit(vec![5, last_cc, last_lbl], __th_8)
 }
 
-/// Thread-local old-space / exclusive leaf-slab half of the `rt_w1d_vec_writable` probe: jumps to `lno` unless no arena
-/// is active (`gs:[65488] == 0`, `gs:[65496] == 0`), sandbox mode `gs:[320]` is 0 or 3 (`xa-try`), and `ro` is either
-/// in writable old space (`gs:[40] <=u ro <u gs:[56]`) or an exclusively owned non-frozen leaf slab
-/// (`(ro & 4095) == 16 && ([ro] & 4) != 0 && [ro-8] == 1 && [ro+([ro]>>8)] == 0`). Clobbers r10 and RFLAGS only.
+/// Out-of-line slow half of x86-64 `rt_w1d_vec_writable`: calls shared leaf `rt_x64_wr_slow(r10=obj) -> r10=0|1`
+/// (checks no-arena, sandbox 0|3, writable old space, or exclusive non-frozen leaf slab; clobbers r10/r11/RFLAGS).
 // local
 fn xa_be_x64_emit_old_win(ro: Val, lno: Val, st: Val) -> Val {
-    let lr = xa_be_x64_new_lbl(".Lsbo_", st);
-    let lok = head(lr);
-    let lsr = xa_be_x64_new_lbl(".Lsbs_", tail(lr));
-    let lsl = head(lsr);
-    let lyr = xa_be_x64_new_lbl(".Lsby_", tail(lsr));
-    let lyes = head(lyr);
-    let __th_1 = tail(lyr);
-    let __th_2 = xa_be_x64_emit(vec![70, 10, 65488], __th_1);
-    let __th_3 = xa_be_x64_emit(vec![28, 10, 10], __th_2);
-    let __th_4 = xa_be_x64_emit(vec![5, "ne", lno], __th_3);
-    let __th_5 = xa_be_x64_emit(vec![70, 10, 65496], __th_4);
-    let __th_6 = xa_be_x64_emit(vec![28, 10, 10], __th_5);
-    let __th_7 = xa_be_x64_emit(vec![5, "ne", lno], __th_6);
-    let __th_8 = xa_be_x64_emit(vec![70, 10, 320], __th_7);
-    let __th_9 = xa_be_x64_emit(vec![28, 10, 10], __th_8);
-    let __th_10 = xa_be_x64_emit(vec![5, "e", lok], __th_9);
-    let __th_11 = xa_be_x64_emit(vec![10, 10, 3], __th_10);
-    let __th_12 = xa_be_x64_emit(vec![5, "ne", lno], __th_11);
-    let __th_13 = xa_be_x64_emit(vec![0, lok], __th_12);
-    let __th_14 = xa_be_x64_emit(vec![70, 10, 40], __th_13);
-    let __th_15 = xa_be_x64_emit(vec![22, ro, 10], __th_14);
-    let __th_16 = xa_be_x64_emit(vec![5, "b", lsl], __th_15);
-    let __th_17 = xa_be_x64_emit(vec![70, 10, 56], __th_16);
-    let __th_18 = xa_be_x64_emit(vec![22, ro, 10], __th_17);
-    let __th_19 = xa_be_x64_emit(vec![5, "b", lyes], __th_18);
-    let __th_20 = xa_be_x64_emit(vec![0, lsl], __th_19);
-    let __th_21 = xa_be_x64_emit(vec![1, 10, ro], __th_20);
-    let __th_22 = xa_be_x64_emit(vec![31, 10, 4095], __th_21);
-    let __th_23 = xa_be_x64_emit(vec![10, 10, 16], __th_22);
-    let __th_24 = xa_be_x64_emit(vec![5, "ne", lno], __th_23);
-    let __th_25 = xa_be_x64_emit(vec![2, 10, ro, 0], __th_24);
-    let __th_26 = xa_be_x64_emit(vec![31, 10, 4], __th_25);
-    let __th_27 = xa_be_x64_emit(vec![28, 10, 10], __th_26);
-    let __th_28 = xa_be_x64_emit(vec![5, "e", lno], __th_27);
-    let __th_29 = xa_be_x64_emit(vec![2, 10, ro, -8], __th_28);
-    let __th_30 = xa_be_x64_emit(vec![10, 10, 1], __th_29);
-    let __th_31 = xa_be_x64_emit(vec![5, "ne", lno], __th_30);
-    let __th_32 = xa_be_x64_emit(vec![2, 10, ro, 0], __th_31);
-    let __th_33 = xa_be_x64_emit(vec![35, 10, 8], __th_32);
-    let __th_34 = xa_be_x64_emit(vec![23, 10, ro], __th_33);
-    let __th_35 = xa_be_x64_emit(vec![2, 10, 10, 0], __th_34);
-    let __th_36 = xa_be_x64_emit(vec![28, 10, 10], __th_35);
-    let __th_37 = xa_be_x64_emit(vec![5, "ne", lno], __th_36);
-    xa_be_x64_emit(vec![0, lyes], __th_37)
+    let __th_1 = st;
+    let __th_2 = xa_be_x64_emit(vec![1, 10, ro], __th_1);
+    let __th_3 = xa_be_x64_emit(vec![9, "rt_x64_wr_slow"], __th_2);
+    let __th_4 = xa_be_x64_emit(vec![28, 10, 10], __th_3);
+    xa_be_x64_emit(vec![5, "e", lno], __th_4)
 }
 
 /// Lower call.rt using either GC-staged (argc, argv) for variadic runtime entries or fixed SysV setup.

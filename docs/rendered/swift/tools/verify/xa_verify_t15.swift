@@ -46,7 +46,7 @@ private func xanT15FnvLoop(_ s: String, _ i: Int64, _ h: Int64) -> Int64 {
     if i >= Int64(s.count) {
         return h
     } else {
-        return xanT15FnvLoop(s, i + 1, ((h ^ s[i]) * 16777619) & 4294967295)
+        return xanT15FnvLoop(s, i + 1, ((h ^ s[Int(i)]) * 16777619) & 4294967295)
     }
 }
 
@@ -303,9 +303,9 @@ func xanT15StrLt(_ a: String, _ b: String, _ i: Int64) -> Bool {
         return nil
     } else if i >= Int64(a.count) {
         return true
-    } else if a[i] < b[i] {
+    } else if a[Int(i)] < b[Int(i)] {
         return true
-    } else if a[i] > b[i] {
+    } else if a[Int(i)] > b[Int(i)] {
         return nil
     } else {
         return xanT15StrLt(a, b, i + 1)

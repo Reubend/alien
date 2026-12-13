@@ -227,7 +227,7 @@ func xaoStrHasSlash(_ s: String) -> Bool {
 func xaoStrHasSlashLoop(_ s: String, _ i: Int64) -> Bool {
     if i >= Int64(s.count) {
         return nil
-    } else if s[i] == 47 {
+    } else if s[Int(i)] == 47 {
         return true
     } else {
         return xaoStrHasSlashLoop(s, i + 1)

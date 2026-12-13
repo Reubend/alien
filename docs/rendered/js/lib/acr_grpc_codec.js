@@ -1141,23 +1141,43 @@ function acr_grpc_codec__gsHpackDecode(ctx, block, pos, size, count, upds, acc) 
   }
 }
 
-/** Strip PADDED and PRIORITY fields from a validated HEADERS payload. */
+/** Strip PADDED and PRIORITY fields from a HEADERS payload, failing closed to "" if truncated or over-padded. */
 /** @param {bigint} flags @param {string} payload @returns {string} */
 function acr_grpc_codec__stripHeaders(flags, payload) {
+  const n = al_len(payload);
   const padded = al_bool((!((flags & 8n) === 0n)));
   const prio = al_bool((!((flags & 32n) === 0n)));
-  const pad = (al_truthy(padded) ? al_at(payload, 0n) : 0n);
   const start = al_wrap(((al_truthy(padded) ? 1n : 0n) + (al_truthy(prio) ? 5n : 0n)));
-  return al_sub(payload, start, al_wrap((al_len(payload) - pad)));
+  if ((start > n)) {
+    return "";
+  } else {
+    const pad = (al_truthy(padded) ? al_at(payload, 0n) : 0n);
+    const end = al_wrap((n - pad));
+    if ((end <= start)) {
+      return "";
+    } else {
+      return al_sub(payload, start, end);
+    }
+  }
 }
 
-/** Strip PADDED bytes from a validated DATA payload. */
+/** Strip PADDED bytes from a DATA payload, failing closed to "" if empty or over-padded. */
 /** @param {bigint} flags @param {string} payload @returns {string} */
 function acr_grpc_codec__stripData(flags, payload) {
   if (((flags & 8n) === 0n)) {
     return payload;
   } else {
-    return al_sub(payload, 1n, al_wrap((al_len(payload) - al_at(payload, 0n))));
+    const n = al_len(payload);
+    if ((n <= 0n)) {
+      return "";
+    } else {
+      const end = al_wrap((n - al_at(payload, 0n)));
+      if ((end <= 1n)) {
+        return "";
+      } else {
+        return al_sub(payload, 1n, end);
+      }
+    }
   }
 }
 
@@ -1171,24 +1191,26 @@ function acr_grpc_codec__chunksLen(xs, acc) {
   }
 }
 
-/** Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame. */
+/** Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame (clamped >= 1 to guarantee progress). */
 /** @param {bigint} sid @param {string} block @param {bigint} off @param {bigint} maxFrame @param {boolean} es @param {boolean} first @param {readonly string[]} acc @returns {string} */
 function acr_grpc_codec__headerFrames(sid, block, off, maxFrame, es, first, acc) {
   const n = al_len(block);
-  const take = acr_grpc_codec__imin(al_wrap((n - off)), maxFrame);
-  const last = al_bool((al_wrap((off + take)) >= n));
+  const pos = ((off < 0n) ? 0n : ((off > n) ? n : off));
+  const mf = ((maxFrame < 1n) ? 16384n : maxFrame);
+  const take = acr_grpc_codec__imin(al_wrap((n - pos)), mf);
+  const last = al_bool((al_wrap((pos + take)) >= n));
   const flags = (((al_truthy(first) && al_truthy(es)) ? 1n : 0n) | (al_truthy(last) ? 4n : 0n));
   const frame = h2.acrH2EncodeFrame(
     (al_truthy(first) ? 1n : 9n),
     flags,
     sid,
-    al_sub(block, off, al_wrap((off + take)))
+    al_sub(block, pos, al_wrap((pos + take)))
   );
   const acc1 = cons(frame, acc);
   if (al_truthy(last)) {
     return bytesConcat(reverse(acc1));
   } else {
-    return acr_grpc_codec__headerFrames(sid, block, al_wrap((off + take)), maxFrame, es, null, acc1);
+    return acr_grpc_codec__headerFrames(sid, block, al_wrap((pos + take)), mf, es, null, acc1);
   }
 }
 

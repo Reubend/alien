@@ -226,8 +226,8 @@ function xaBeWasmDietGcHooks(usesSyms, rtSet, compactP) {
     ],
     [
       sym("routine"),
-      "rt_w1s_slab_pool_get",
-      [[sym("bytes"), sym("i64")]],
+      "rt_w1s_slab_pool_op",
+      [[sym("op"), sym("i64")], [sym("a"), sym("i64")], [sym("b"), sym("i64")]],
       sym("->"),
       [sym("i64")],
       [sym("attrs"), sym("noguard"), sym("no-tc")],
@@ -235,20 +235,11 @@ function xaBeWasmDietGcHooks(usesSyms, rtSet, compactP) {
     ],
     [
       sym("routine"),
-      "rt_w1s_slab_pool_put",
-      [[sym("m"), sym("i64")], [sym("bytes"), sym("i64")]],
+      "rt_w1s_slab_drop_tc",
+      [[sym("m"), sym("i64")]],
       sym("->"),
       null,
-      [sym("attrs"), sym("noguard"), sym("no-tc")],
-      [sym("ret")]
-    ],
-    [
-      sym("routine"),
-      "rt_w1s_slab_pool_drain",
-      null,
-      sym("->"),
-      null,
-      [sym("attrs"), sym("noguard"), sym("no-tc")],
+      [sym("attrs"), sym("noguard")],
       [sym("ret")]
     ],
     [
@@ -256,9 +247,9 @@ function xaBeWasmDietGcHooks(usesSyms, rtSet, compactP) {
       "rt_w1s_worker_slab_alloc",
       [[sym("totb"), sym("i64")], [sym("sub"), sym("i64")], [sym("n"), sym("i64")]],
       sym("->"),
-      [sym("i64"), sym("i64")],
+      [sym("i64")],
       [sym("attrs"), sym("noguard")],
-      [sym("ret"), 0n, 0n]
+      [sym("ret"), 0n]
     ],
     [
       sym("routine"),

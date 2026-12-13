@@ -154,7 +154,7 @@ private func xarT21IdentByteP(_ b: Int64) -> Bool {
 
 /// Advance past one identifier token inside a printed compound length string.
 private func xarT21ScanIdentEnd(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
-    if (i < n && xarT21IdentByteP(s[i])) {
+    if (i < n && xarT21IdentByteP(s[Int(i)])) {
         return xarT21ScanIdentEnd(s, i + 1, n)
     } else {
         return i
@@ -166,7 +166,7 @@ private func xarT21LenIdentLoop(_ s: String, _ i: Int64, _ n: Int64, _ kw: Any?,
     if i >= n {
         return bytesConcat(reverse(acc))
     } else {
-        let b = s[i]
+        let b = s[Int(i)]
         if ((b >= 97 && b <= 122) || (b >= 65 && b <= 90) || b == 95) {
             let j = xarT21ScanIdentEnd(s, i, n)
             let tok = sub(s, i, j)

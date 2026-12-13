@@ -1146,8 +1146,11 @@ fn xa_air_rt_pal_lib_init_and_rollback() -> Val {
                     ],
                     vec![sym("call-void"), "rt_lib_free_orphans_raw"],
                     vec![sym("call-void"), "rt_lib_free_perm_slabs"],
-                    vec![sym("call-void"), "rt_w1s_slab_pool_drain"],
-                    vec![sym("call-void"), "rt_pal_futex_table_destroy"],
+                    vec![
+                        sym("let"),
+                        vec![vec![sym("_dr"), sym("i64"), vec![sym("call"), "rt_w1s_slab_pool_op", 2, 0, 0]]],
+                        vec![sym("call-void"), "rt_pal_futex_table_destroy"]
+                    ],
                     vec![sym("ret")]
                 ]
             ]

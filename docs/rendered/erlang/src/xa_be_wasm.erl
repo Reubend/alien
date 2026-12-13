@@ -3997,7 +3997,7 @@ xa_be_wasm_compile_mod_opts_v(Cmod, Lmod, TopFn, FnLblMap, DataMap, LibP, LibPfx
     end,
     AllAirFns = xa_append_fast(Ufns, xa_append_fast(Rfns, OwnFns)),
     Nogc0 = xa_be_wasm_nogc_set(AllAirFns),
-    Mc0c = al_put(al_put(al_put(Mc0b, "nogc", Nogc0), "nat-leaf", xa_be_wasm_nat_leaf_set(AllAirFns, Nogc0)), "mvn-obs", xa_be_wasm_mvn_obs_set(AllAirFns, BcloFlbls, Cmod1, FnLblMap, RtLblMap)),
+    Mc0c = al_put(al_put(al_put(al_put(Mc0b, "nogc", Nogc0), "nogrow", xa_be_wasm_nogrow_set(AllAirFns)), "nat-leaf", xa_be_wasm_nat_leaf_set(AllAirFns, Nogc0)), "mvn-obs", xa_be_wasm_mvn_obs_set(AllAirFns, BcloFlbls, Cmod1, FnLblMap, RtLblMap)),
     StubSpecs = xa_be_wasm_stub_specs(),
     R0 = xa_be_wasm_reg_named(StubSpecs, Nimp, Mc0c),
     R1 = xa_be_wasm_reg_air(Ufns, al_cdr(R0), al_car(R0), true),

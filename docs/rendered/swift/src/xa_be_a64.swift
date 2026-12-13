@@ -175,7 +175,7 @@ func xaBeA64NormQvalPushVec(_ v: Any?, _ i: Any?, _ n: Any?, _ stk: Any?) -> Any
     if i < 0 {
         return stk
     } else {
-        return xaBeA64NormQvalPushVec(v, i - 1, n, (["eval", v[i]], stk))
+        return xaBeA64NormQvalPushVec(v, i - 1, n, (["eval", v[Int(i)]], stk))
     }
 }
 
@@ -293,7 +293,7 @@ func xaBeA64VecToListLoop<A>(_ v: [A], _ i: Int64, _ n: Int64, _ acc: [A]) -> [A
     if i >= n {
         return reverse(acc)
     } else {
-        return xaBeA64VecToListLoop(v, i + 1, n, (v[i], acc))
+        return xaBeA64VecToListLoop(v, i + 1, n, (v[Int(i)], acc))
     }
 }
 

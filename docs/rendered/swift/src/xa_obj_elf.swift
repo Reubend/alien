@@ -382,10 +382,10 @@ func xaObjElfVecStrLoop(_ v: Any?, _ i: Any?, _ n: Any?, _ blk: Any?, _ nblk: An
     } else if nblk >= 1024 {
         return xaObjElfVecStrLoop(v, i, n, nil, 0, xaObjElfCloseBlk(blk, done))
     } else if (i + 4) <= n {
-        let w = (v[i] & 255) | (((v[i + 1] & 255) << 8) | (((v[i + 2] & 255) << 16) | ((v[i + 3] & 255) << 24)))
+        let w = (v[Int(i)] & 255) | (((v[Int(i + 1)] & 255) << 8) | (((v[Int(i + 2)] & 255) << 16) | ((v[Int(i + 3)] & 255) << 24)))
         return xaObjElfVecStrLoop(v, i + 4, n, (bytesU32(w), blk), nblk + 1, done)
     } else {
-        return xaObjElfVecStrLoop(v, i + 1, n, (bytesByte(v[i] & 255), blk), nblk + 1, done)
+        return xaObjElfVecStrLoop(v, i + 1, n, (bytesByte(v[Int(i)] & 255), blk), nblk + 1, done)
     }
 }
 
@@ -441,7 +441,7 @@ func xaObjElfPushVecLoop(_ v: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return acc
     } else {
-        return xaObjElfPushVecLoop(v, i + 1, n, (v[i] & 255, acc))
+        return xaObjElfPushVecLoop(v, i + 1, n, (v[Int(i)] & 255, acc))
     }
 }
 

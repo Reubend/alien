@@ -28,7 +28,7 @@ func xalVecOnto(_ v: [Any], _ i: Int64, _ rem: [Any]) -> [Any] {
     if i < 0 {
         return rem
     } else {
-        return xalVecOnto(v, i - 1, (v[i], rem))
+        return xalVecOnto(v, i - 1, (v[Int(i)], rem))
     }
 }
 

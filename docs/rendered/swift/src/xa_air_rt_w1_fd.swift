@@ -749,7 +749,7 @@ func xaAirRtW1fCrcNext(_ prev: Any?, _ t0v: Any?, _ acc: Any?) -> Any? {
         return reverse(acc)
     } else {
         let x = prev.0
-        return xaAirRtW1fCrcNext(prev.1, t0v, ((x >> 8) ^ t0v[x & 255], acc))
+        return xaAirRtW1fCrcNext(prev.1, t0v, ((x >> 8) ^ t0v[Int(x & 255)], acc))
     }
 }
 

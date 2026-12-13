@@ -18,7 +18,7 @@ private func xacWuDelimP(_ c: Int64) -> Bool {
 
 /// Advance to the end of a bare atom starting at `i` in `s`, matching `xa-std-scan-atom`.
 private func xacWuTokEnd(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
-    if (i < n && !xacWuDelimP(s[i])) {
+    if (i < n && !xacWuDelimP(s[Int(i)])) {
         return xacWuTokEnd(s, i + 1, n)
     } else {
         return i
@@ -29,16 +29,16 @@ private func xacWuTokEnd(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
 private func xacWuSkipStr(_ s: String, _ i: Int64, _ n: Int64, _ ln: Int64, _ ls: Int64) -> Any {
     if i >= n {
         return nil
-    } else if s[i] == 92 {
+    } else if s[Int(i)] == 92 {
         if (i + 1) >= n {
             return nil
         } else {
-            let nc = s[i + 1]
+            let nc = s[Int(i + 1)]
             return xacWuSkipStr(s, i + 2, n, (nc == 10 ? ln + 1 : ln), (nc == 10 ? i + 2 : ls))
         }
-    } else if s[i] == 34 {
+    } else if s[Int(i)] == 34 {
         return [i + 1, ln, ls]
-    } else if s[i] == 10 {
+    } else if s[Int(i)] == 10 {
         return xacWuSkipStr(s, i + 1, n, ln + 1, i + 1)
     } else {
         return xacWuSkipStr(s, i + 1, n, ln, ls)
@@ -67,12 +67,12 @@ private func xacWuReadBar(_ s: String, _ i: Int64, _ n: Int64, _ ln: Int64, _ ls
     if i >= n {
         return nil
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 92 {
             if (i + 1) >= n {
                 return nil
             } else {
-                let nc = s[i + 1]
+                let nc = s[Int(i + 1)]
                 let nln = (nc == 10 ? ln + 1 : ln)
                 let nls = (nc == 10 ? i + 2 : ls)
                 return xacWuReadBar(s, i + 2, n, nln, nls, (xacWuUnesc(nc), acc))
@@ -89,7 +89,7 @@ private func xacWuReadBar(_ s: String, _ i: Int64, _ n: Int64, _ ln: Int64, _ ls
 
 /// Advance past contiguous ASCII decimal digits in `s` starting at `i`.
 private func xacWuScanDigits(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
-    if (i < n && s[i] >= 48 && s[i] <= 57) {
+    if (i < n && s[Int(i)] >= 48 && s[Int(i)] <= 57) {
         return xacWuScanDigits(s, i + 1, n)
     } else {
         return i
@@ -111,14 +111,14 @@ private func xacWuNumTokP(_ tok: String) -> Bool {
         } else if e1 == n {
             return !(c0 == 43)
         } else {
-            let dot = (e1 < n && tok[e1] == 46)
+            let dot = (e1 < n && tok[Int(e1)] == 46)
             let e2 = (dot != nil ? xacWuScanDigits(tok, e1 + 1, n) : e1)
             if (dot != nil && e2 == (e1 + 1)) {
                 return nil
             } else {
                 let e3 = ({
-                    if (e2 < n && (tok[e2] == 101 || tok[e2] == 69)) {
-                        let j = (((e2 + 1) < n && (tok[e2 + 1] == 45 || tok[e2 + 1] == 43)) ? e2 + 2 : e2 + 1)
+                    if (e2 < n && (tok[Int(e2)] == 101 || tok[Int(e2)] == 69)) {
+                        let j = (((e2 + 1) < n && (tok[Int(e2 + 1)] == 45 || tok[Int(e2 + 1)] == 43)) ? e2 + 2 : e2 + 1)
                         let k = xacWuScanDigits(tok, j, n)
                         if k == j {
                             return -1
@@ -206,7 +206,7 @@ private func xacWuParseLoop(_ s: String, _ i: Int64, _ n: Int64, _ ln: Int64, _ 
             return nil
         }
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (i == 0 && c == 35 && 1 < n && s[1] == 33) {
             let nl = stringFind(s, "\n", 0)
             if nl < 0 {
@@ -231,7 +231,7 @@ private func xacWuParseLoop(_ s: String, _ i: Int64, _ n: Int64, _ ln: Int64, _ 
             }
         } else if c == 40 {
             return xacWuParseLoop(s, i + 1, n, ln, ls, (["list", nil, ln, (i - ls) + 1, i], `open`), tops)
-        } else if (c == 35 && (i + 1) < n && s[i + 1] == 40) {
+        } else if (c == 35 && (i + 1) < n && s[Int(i + 1)] == 40) {
             return xacWuParseLoop(s, i + 2, n, ln, ls, (["vec", nil, ln, (i - ls) + 1, i], `open`), tops)
         } else if c == 41 {
             let atR = xacWuCloseParen(i, `open`, tops)
@@ -245,7 +245,7 @@ private func xacWuParseLoop(_ s: String, _ i: Int64, _ n: Int64, _ ln: Int64, _ 
         } else if c == 96 {
             return xacWuParseLoop(s, i + 1, n, ln, ls, (["pfx", "qq", ln, (i - ls) + 1, i], `open`), tops)
         } else if c == 44 {
-            let sp = ((i + 1) < n && s[i + 1] == 64)
+            let sp = ((i + 1) < n && s[Int(i + 1)] == 64)
             return xacWuParseLoop(
                 s,
                 i + ((sp != nil ? 2 : 1)),
@@ -321,7 +321,7 @@ private func xacWuPairVec(_ ses: [[Any]], _ rv: Any, _ idx: Int64, _ stk: [Any])
     if ses == nil {
         return (true, stk)
     } else {
-        return xacWuPairVec(ses.1, rv, idx + 1, ((ses.0, rv[idx]), stk))
+        return xacWuPairVec(ses.1, rv, idx + 1, ((ses.0, rv[Int(idx)]), stk))
     }
 }
 
@@ -400,7 +400,7 @@ private func xacWuFilterParity(_ sfs: [[Any]], _ rfs: [Any], _ acc: [[Any]]) -> 
 
 /// Back up byte index `e` past any UTF-8 continuation bytes (`0x80..0xBF`) so truncation never splits a character.
 private func xacWuTrimUtf8(_ src: String, _ s0: Int64, _ e: Int64) -> Int64 {
-    if (e > s0 && src[e] >= 128 && src[e] < 192) {
+    if (e > s0 && src[Int(e)] >= 128 && src[Int(e)] < 192) {
         return xacWuTrimUtf8(src, s0, e - 1)
     } else {
         return e
@@ -413,7 +413,7 @@ private func xacWuSnippet(_ src: String, _ nd: [Any]) -> String {
     let e0 = nd[5]
     let nl = stringFind(src, "\n", s0)
     let e1 = ((nl >= 0 && nl < e0) ? nl : e0)
-    let e2 = ((e1 > s0 && src[e1 - 1] == 13) ? e1 - 1 : e1)
+    let e2 = ((e1 > s0 && src[Int(e1 - 1)] == 13) ? e1 - 1 : e1)
     let e3 = ((e2 - s0) > 64 ? xacWuTrimUtf8(src, s0, s0 + 64) : e2)
     if e3 > s0 {
         return sub(src, s0, e3)

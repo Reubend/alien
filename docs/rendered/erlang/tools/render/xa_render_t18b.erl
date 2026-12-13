@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 156 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 158 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xar_t18b_fbip_base_p/1, xar_t18b_eff_sym_p/1, xar_t18b_eff_arg_p/1, xar_t18b_strip_eff_args/1, xar_t18b_impl_cons_shape_p/1, xar_t18b_impl_params/1, xar_t18b_dyn_type_p/1, xar_t18b_pack_dyn_p/1, xar_t18b_dyn_form_p/1, xar_t18b_marker_ty/1, xar_t18b_walk_t15_dyn/2, xar_t18b_parse_dyn_spec/1, xar_t18b_assoc_bind_map/2, xar_t18b_trait_effs/1, xar_t18b_trait_eff_comment/2, xar_t18b_trait_is_dyn_p/1, xar_t18b_tkey_is_dyn_p/2, xar_t18b_method_is_dyn_p/3, xar_t18b_dyn_all_methods/2, xar_t18b_active_p/1, xar_t18b_prepare_pre/2, xar_t18b_subst_assocs/2, xar_t18b_prepare_dyn/2, xar_t18b_render_dyn_type/6, xar_t18b_ts_dyn_iface/3, xar_t18b_rust_dyn_trait/3, xar_t18b_rust_dyn_impl/3, xar_t18b_rust_struct_derive/3, xar_t18b_rust_bound_args/4, xar_t18b_rust_fwd_call/4, xar_t18b_pjtr_dyn_pack/4, xar_t18b_pjtr_dyn_call/4, xar_t18b_go_dyn_trait/3, xar_t18b_go_t15_dyn_iface/3, xar_t18b_go_dyn_impl_extra/3, xar_t18b_go_dyn_pack/3, xar_t18b_go_dyn_call/3, xar_t18b_go_dyn_list_elem/3, xar_t18b_go_pstruct_impl_p/3, xar_t18b_go_pstruct_methods/8, xar_t18b_go_pstruct_fwd_clause/10, xar_t18b_erl_dyn_dispatchers/4, xar_t18b_erl_dyn_pack/3, xar_t18b_erl_dyn_call/3, xar_t18b_cpp_dyn_companion/3, xar_t18b_cpp_dyn_pack/3, xar_t18b_cpp_dyn_call/3, xar_t18b_cpp_dyn_list_elem/3, xar_t18b_sw_dyn_trait/4, xar_t18b_sw_dyn_pack/3, xar_t18b_sw_dyn_call/3, xar_t18b_kt_dyn_trait/4, xar_t18b_kt_dyn_pack/3, xar_t18b_kt_dyn_call/3]).
+-export([xar_t18b_fbip_base_p/1, xar_t18b_eff_sym_p/1, xar_t18b_eff_arg_p/1, xar_t18b_strip_eff_args/1, xar_t18b_impl_cons_shape_p/1, xar_t18b_impl_params/1, xar_t18b_dyn_type_p/1, xar_t18b_pack_dyn_p/1, xar_t18b_dyn_form_p/1, xar_t18b_marker_ty/1, xar_t18b_walk_t15_dyn/2, xar_t18b_parse_dyn_spec/1, xar_t18b_assoc_bind_map/2, xar_t18b_trait_effs/1, xar_t18b_trait_eff_comment/2, xar_t18b_trait_is_dyn_p/1, xar_t18b_tkey_is_dyn_p/2, xar_t18b_method_is_dyn_p/3, xar_t18b_dyn_all_methods/2, xar_t18b_active_p/1, xar_t18b_prepare_pre/2, xar_t18b_subst_assocs/2, xar_t18b_prepare_dyn/2, xar_t18b_render_dyn_type/6, xar_t18b_ts_dyn_iface/3, xar_t18b_rust_dyn_trait/3, xar_t18b_rust_dyn_impl/3, xar_t18b_rust_struct_derive/3, xar_t18b_rust_bound_args/4, xar_t18b_rust_fwd_call/4, xar_t18b_pjtr_dyn_pack/4, xar_t18b_pjtr_dyn_call/4, xar_t18b_go_dyn_trait/3, xar_t18b_go_t15_dyn_iface/3, xar_t18b_go_dyn_impl_extra/3, xar_t18b_go_dyn_pack/3, xar_t18b_go_dyn_call/3, xar_t18b_go_dyn_list_elem/3, xar_t18b_go_pstruct_impl_p/3, xar_t18b_go_pstruct_methods/8, xar_t18b_go_pstruct_fwd_clause/10, xar_t18b_erl_dyn_dispatchers/4, xar_t18b_erl_dyn_pack/3, xar_t18b_erl_dyn_call/3, xar_t18b_cpp_dyn_companion/3, xar_t18b_cpp_dyn_pack/3, xar_t18b_cpp_dyn_call/3, xar_t18b_cpp_dyn_list_elem/3, xar_t18b_sw_dyn_trait/4, xar_t18b_sw_dyn_pack/3, xar_t18b_sw_dyn_call/3, xar_t18b_kt_dyn_trait/4, xar_t18b_kt_dyn_pack/3, xar_t18b_kt_dyn_call/3, xar_t18b_kt_dyn_t15_impl/4]).
 
 %% Return true when a lowercased name (without leading `!`) is an FBIP unique container base type.
 % -spec xar_t18b_fbip_base_p(string()) -> boolean().
@@ -3668,6 +3668,61 @@ xar_t18b_kt_dyn_call(Args, Env, Stbl) ->
     Recv = xar_kt_render_expr(al_car(al_cdr(Args)), Env, Stbl),
     Vals = xar_kt_render_expr_list(al_cdr(al_cdr(Args)), Env, Stbl, nil),
     (Recv ++ "." ++ xar_kt_sanitize_ident(Mraw, Kw) ++ "(" ++ string_join(Vals, ", ") ++ ")").
+
+%% Render each method of a Kotlin dyn-used T15 witness object/class without `override`.
+% local
+% -spec xar_t18b_kt_dyn_impl_methods(any(), integer(), any(), any(), any()) -> string().
+xar_t18b_kt_dyn_impl_methods(Ds, Lvl, Env, Stbl, Acc) ->
+    case (not (is_list(Ds) andalso Ds =/= [])) of
+        true -> xar_t15_sk_trim_trail_nl(bytes_concat(lists:reverse(Acc)));
+        false ->
+            xar_t18b_kt_dyn_impl_methods(
+                al_cdr(Ds),
+                Lvl,
+                Env,
+                Stbl,
+                al_cons(xar_kt_render_defun_env(al_car(Ds), "pub", Lvl, Env, Stbl), Acc)
+            )
+    end.
+
+%% Render a T15 `(impl ...)` for a dyn-used trait (such as `Seq` with `(:type Elem)`) as a plain Kotlin witness
+%% `object`/`class` so it does not clash with the receiver-less `interface Seq<Elem>` dyn surface.
+% -spec xar_t18b_kt_dyn_t15_impl(any(), integer(), any(), any()) -> string().
+xar_t18b_kt_dyn_t15_impl(F, Lvl, Env, Stbl) ->
+    Kw = xar_env_kw(Env),
+    Pad = xar_kt_indent(Lvl),
+    TraitSym = xar_t15_impl_trait(F),
+    ImplTys = xar_t15_impl_types(F),
+    ConsList = xar_impl_cons(F),
+    IsParam = (is_list(ConsList) andalso ConsList =/= []),
+    Wname = xar_t15_kt_witness_name(TraitSym, ImplTys, true, nil, Env, Stbl),
+    RawTps = case al_truthy(IsParam) of
+        true -> xar_tparam_strs(xar_map_list(ConsList, 'xar-t15-sk-cons-sym'), nil);
+        false -> nil
+    end,
+    {values, Tvars, ImplTp} = xar_disambig_tparams(RawTps, Kw, true),
+    StblIm = xar_stbl_with_tpset(Stbl, ImplTp),
+    Tdecl = case (Tvars =:= nil orelse Tvars =:= []) of
+        true -> "";
+        false -> ("<" ++ string_join(Tvars, ", ") ++ ">")
+    end,
+    Rcmt = case al_truthy(IsParam) of
+        true ->
+            xar_t15_sk_requires_cmt(
+                ConsList,
+                case (ImplTp =:= nil orelse ImplTp =:= []) of
+                    true -> #{};
+                    false -> ImplTp
+                end,
+                Pad
+            );
+        false -> ""
+    end,
+    KwDecl = case al_truthy(IsParam) of
+        true -> "class ";
+        false -> "object "
+    end,
+    (Rcmt ++ Pad ++ KwDecl ++ Wname ++ Tdecl ++ " {\n" ++ xar_t18b_kt_dyn_impl_methods(xar_impl_members(F), al_wrap((Lvl + 1)), Env, StblIm, nil) ++ Pad ++ "}\n\n").
 
 %% Alien semantics helpers
 

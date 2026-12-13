@@ -154,7 +154,7 @@ private func xacDiagLineLoop(_ text: String, _ i: Int64, _ n: Int64, _ cur: Int6
         let nl = stringFind(text, "\n", i)
         let end = (nl < 0 ? n : nl)
         if cur == target {
-            let e2 = ((end > i && text[end - 1] == 13) ? end - 1 : end)
+            let e2 = ((end > i && text[Int(end - 1)] == 13) ? end - 1 : end)
             return sub(text, i, e2)
         } else if nl < 0 {
             return nil
@@ -166,7 +166,7 @@ private func xacDiagLineLoop(_ text: String, _ i: Int64, _ n: Int64, _ cur: Int6
 
 /// First non-space/tab byte offset in `s` (or `len(s)` if blank).
 private func xacDiagFirstNonws(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
-    if (i >= n || (!(s[i] == 32) && !(s[i] == 9))) {
+    if (i >= n || (!(s[Int(i)] == 32) && !(s[Int(i)] == 9))) {
         return i
     } else {
         return xacDiagFirstNonws(s, i + 1, n)
@@ -199,7 +199,7 @@ private func xacDiagPathStart(_ s: String, _ i: Int64) -> Int64 {
     if i <= 0 {
         return 0
     } else {
-        let c = s[i - 1]
+        let c = s[Int(i - 1)]
         if (c <= 32 || c == 34 || c == 39 || c == 40 || c == 41 || c == 91) {
             return i
         } else {
@@ -210,8 +210,8 @@ private func xacDiagPathStart(_ s: String, _ i: Int64) -> Int64 {
 
 /// Scan decimal digits starting at `i` in `s`, returning `(cons value next-idx)` or `nil`.
 private func xacDiagScanDigits(_ s: String, _ i: Int64, _ n: Int64, _ acc: Int64, _ cnt: Int64) -> Any {
-    if (i < n && s[i] >= 48 && s[i] <= 57 && cnt < 9) {
-        return xacDiagScanDigits(s, i + 1, n, (acc * 10) + (s[i] - 48), cnt + 1)
+    if (i < n && s[Int(i)] >= 48 && s[Int(i)] <= 57 && cnt < 9) {
+        return xacDiagScanDigits(s, i + 1, n, (acc * 10) + (s[Int(i)] - 48), cnt + 1)
     } else if cnt > 0 {
         return (acc, i)
     } else {
@@ -234,7 +234,7 @@ private func xacDiagParseSpan(_ err: String, _ from: Int64) -> Any {
             let path = sub(err, ps, hit + 4)
             let line = d1.0
             let p2 = d1.1
-            let d2 = ((p2 < n && err[p2] == 58) ? xacDiagScanDigits(err, p2 + 1, n, 0, 0) : nil)
+            let d2 = ((p2 < n && err[Int(p2)] == 58) ? xacDiagScanDigits(err, p2 + 1, n, 0, 0) : nil)
             let col = (d2 == nil ? 0 : d2.0)
             if line > 0 {
                 return [path, line, col]
@@ -249,12 +249,12 @@ private func xacDiagParseSpan(_ err: String, _ from: Int64) -> Any {
 private func xacDiagSkipStr(_ s: String, _ i: Int64, _ n: Int64, _ ln: Int64) -> Any {
     if i >= n {
         return (i, ln)
-    } else if s[i] == 92 {
-        let nl = (((i + 1) < n && s[i + 1] == 10) ? ln + 1 : ln)
+    } else if s[Int(i)] == 92 {
+        let nl = (((i + 1) < n && s[Int(i + 1)] == 10) ? ln + 1 : ln)
         return xacDiagSkipStr(s, i + 2, n, nl)
-    } else if s[i] == 34 {
+    } else if s[Int(i)] == 34 {
         return (i + 1, ln)
-    } else if s[i] == 10 {
+    } else if s[Int(i)] == 10 {
         return xacDiagSkipStr(s, i + 1, n, ln + 1)
     } else {
         return xacDiagSkipStr(s, i + 1, n, ln)
@@ -263,7 +263,7 @@ private func xacDiagSkipStr(_ s: String, _ i: Int64, _ n: Int64, _ ln: Int64) ->
 
 /// Find the end of a symbol token starting at `i` in `s`.
 private func xacDiagSymEnd(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
-    if (i < n && xacDiagSymChP(s[i])) {
+    if (i < n && xacDiagSymChP(s[Int(i)])) {
         return xacDiagSymEnd(s, i + 1, n)
     } else {
         return i
@@ -275,7 +275,7 @@ private func xacDiagFindTok(_ text: String, _ i: Int64, _ n: Int64, _ ln: Int64,
     if i >= n {
         return nil
     } else {
-        let c = text[i]
+        let c = text[Int(i)]
         if c == 10 {
             return xacDiagFindTok(text, i + 1, n, ln + 1, i + 1, sym, callOnly, nil)
         } else if c == 59 {
@@ -308,7 +308,7 @@ private func xacDiagFindTok(_ text: String, _ i: Int64, _ n: Int64, _ ln: Int64,
 
 /// Advance `(i, j)` past matching bytes of `a` and `b` for CLI bounded edit distance.
 private func xacDiagSkipEq(_ a: String, _ i: Int64, _ na: Int64, _ b: String, _ j: Int64, _ nb: Int64) -> Any {
-    if (i < na && j < nb && a[i] == b[j]) {
+    if (i < na && j < nb && a[Int(i)] == b[Int(j)]) {
         return xacDiagSkipEq(a, i + 1, na, b, j + 1, nb)
     } else {
         return (i, j)
@@ -338,7 +338,7 @@ private func xacDiagEd2Loop(_ stk: Any?, _ a: String, _ na: Int64, _ b: String, 
                 let s1 = ((i < na && j < nb) ? ([i + 1, j + 1, u1], rest) : rest)
                 let s2 = (i < na ? ([i + 1, j, u1], s1) : s1)
                 let s3 = (j < nb ? ([i, j + 1, u1], s2) : s2)
-                let s4 = (((i + 1) < na && (j + 1) < nb && a[i] == b[j + 1] && a[i + 1] == b[j]) ? ([i + 2, j + 2, u1], s3) : s3)
+                let s4 = (((i + 1) < na && (j + 1) < nb && a[Int(i)] == b[Int(j + 1)] && a[Int(i + 1)] == b[Int(j)]) ? ([i + 2, j + 2, u1], s3) : s3)
                 return xacDiagEd2Loop(s4, a, na, b, nb, lim, best)
             }
         }
@@ -353,9 +353,9 @@ private func xacDiagStrLt(_ a: String, _ b: String, _ i: Int64, _ na: Int64, _ n
         return true
     } else if i >= nb {
         return nil
-    } else if a[i] < b[i] {
+    } else if a[Int(i)] < b[Int(i)] {
         return true
-    } else if a[i] > b[i] {
+    } else if a[Int(i)] > b[Int(i)] {
         return nil
     } else {
         return xacDiagStrLt(a, b, i + 1, na, nb)
@@ -375,7 +375,7 @@ private func xacDiagSuggestInSrc(_ text: String, _ i: Int64, _ n: Int64, _ sym: 
     if i >= n {
         return (bestD, bestS)
     } else {
-        let c = text[i]
+        let c = text[Int(i)]
         if c == 59 {
             let nl = stringFind(text, "\n", i)
             if nl < 0 {
@@ -619,7 +619,7 @@ private func xacEnrichDiagFromUser(_ fp: Any, _ base: String, _ err: String) -> 
         let ub = xacDiagIdentAfter(err, "Unbound variable: ")
         let ar = (ub != nil ? nil : xacDiagIdentAfter(err, "Arity mismatch: "))
         let te = ((ub != nil || ar != nil) ? nil : xacDiagIdentAfter(err, "Type error in "))
-        let te2 = ((te != nil && Int64(te.count) > 0 && te[Int64(te.count) - 1] == 58) ? sub(te, 0, Int64(te.count) - 1) : te)
+        let te2 = ((te != nil && Int64(te.count) > 0 && te[Int(Int64(te.count) - 1)] == 58) ? sub(te, 0, Int64(te.count) - 1) : te)
         let tok = (ub != nil || ar != nil || te2 != nil)
         let loc = (tok != nil ? xacDiagFindTok(src, 0, Int64(src.count), 1, 0, tok, ar != nil, nil) : nil)
         let ltxt = (loc != nil ? xacDiagLineLoop(src, 0, Int64(src.count), 1, loc[0]) : nil)
@@ -641,7 +641,7 @@ private func xacEnrichDiag(_ opts: XacOpts, _ err: String) -> String {
     if (xacDiagPlainP(opts) || Int64(err.count) == 0) {
         return err
     } else {
-        let base = (err[Int64(err.count) - 1] == 10 ? err : err + "\n")
+        let base = (err[Int(Int64(err.count) - 1)] == 10 ? err : err + "\n")
         let userFp = xacOrigLabel(opts, "file")
         let sp = xacDiagParseSpan(err, 0)
         if (sp != nil && xacDiagSpanUserP(sp[0], userFp)) {
@@ -1016,9 +1016,9 @@ func xacStrLtP(_ a: String, _ b: String, _ i: Int64) -> Bool {
         return nil
     } else if i >= Int64(a.count) {
         return true
-    } else if a[i] < b[i] {
+    } else if a[Int(i)] < b[Int(i)] {
         return true
-    } else if a[i] > b[i] {
+    } else if a[Int(i)] > b[Int(i)] {
         return nil
     } else {
         return xacStrLtP(a, b, i + 1)
@@ -1302,12 +1302,12 @@ func xacRunElfCompile(_ opts: XacOpts, _ compiler: String, _ binPath: String) ->
 
 /// Read a little-endian unsigned 16-bit integer from byte string `s` at `off`.
 private func xacElfU16(_ s: String, _ off: Int64) -> Int64 {
-    return s[off] | (s[off + 1] << 8)
+    return s[Int(off)] | (s[Int(off + 1)] << 8)
 }
 
 /// Read a little-endian unsigned 32-bit integer from byte string `s` at `off`.
 private func xacElfU32(_ s: String, _ off: Int64) -> Int64 {
-    return (s[off] | (s[off + 1] << 8)) | ((s[off + 2] << 16) | (s[off + 3] << 24))
+    return (s[Int(off)] | (s[Int(off + 1)] << 8)) | ((s[Int(off + 2)] << 16) | (s[Int(off + 3)] << 24))
 }
 
 /// Read a little-endian 64-bit integer from byte string `s` at `off` (valid for file offsets, sizes, and user vaddrs).
@@ -1319,7 +1319,7 @@ private func xacElfU64Lo(_ s: String, _ off: Int64) -> Int64 {
 private func xacElfZerosP(_ s: String, _ off: Int64, _ rem: Int64) -> Bool {
     if rem <= 0 {
         return true
-    } else if !(s[off] == 0) {
+    } else if !(s[Int(off)] == 0) {
         return nil
     } else {
         return xacElfZerosP(s, off + 1, rem - 1)
@@ -2256,7 +2256,7 @@ private func xacSonameCharsOkP(_ s: String, _ i: Int64) -> Bool {
     if i >= Int64(s.count) {
         return true
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if ((c >= 48 && c <= 57) ||
             (c >= 65 && c <= 90) ||
             (c >= 97 && c <= 122) ||

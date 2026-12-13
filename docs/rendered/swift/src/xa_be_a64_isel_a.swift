@@ -3498,7 +3498,7 @@ func xaBeA64Tier2MaxInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ tgt: Any?, _ ac
     if i >= n {
         return acc
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let m = ((op == "call" || op == "call.u") ? xaAirIntTier2Count(xaAirIntCallLayout(ins, tgt)) : 0)
         return xaBeA64Tier2MaxInsts(insts, i + 1, n, tgt, (m > acc ? m : acc))
@@ -3510,7 +3510,7 @@ func xaBeA64Tier2MaxBlks(_ blks: Any?, _ b: Any?, _ nb: Any?, _ tgt: Any?, _ acc
     if b >= nb {
         return acc
     } else {
-        let insts = xaAirBlkInsts(blks[b])
+        let insts = xaAirBlkInsts(blks[Int(b)])
         let acc1 = xaBeA64Tier2MaxInsts(insts, 0, Int64(insts.count), tgt, acc)
         return xaBeA64Tier2MaxBlks(blks, b + 1, nb, tgt, acc1)
     }

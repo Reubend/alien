@@ -189,7 +189,7 @@ enum AcrReload {
         if (target & 2147483648) == 0 {
             return target < nsyms
         } else {
-            return (target & 536870911) <= lens[(target >> 29) & 3]
+            return (target & 536870911) <= lens[Int((target >> 29) & 3)]
         }
     }
 

@@ -151,7 +151,7 @@ func xat21ZencLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: String) -> String
     if i >= n {
         return acc
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         return xat21ZencLoop(
             s,
             i + 1,
@@ -429,7 +429,7 @@ func xat21Variants(_ vs: Any?, _ acc: Any?) -> Any? {
 func xat21MakerNames(_ nlc: String, _ i: Int64, _ acc: Any?) -> Any? {
     if i >= Int64(nlc.count) {
         return acc
-    } else if nlc[i] == 47 {
+    } else if nlc[Int(i)] == 47 {
         return xat21MakerNames(
             nlc,
             i + 1,
@@ -459,7 +459,7 @@ func xat21AddMakers(_ ns: Any?, _ nlc: Any?, _ acc: Any?) -> Any? {
 func xat21LastSlash(_ s: String, _ i: Int64, _ last: Int64) -> Int64 {
     if i >= Int64(s.count) {
         return last
-    } else if s[i] == 47 {
+    } else if s[Int(i)] == 47 {
         return xat21LastSlash(s, i + 1, i)
     } else {
         return xat21LastSlash(s, i + 1, last)
@@ -2644,7 +2644,7 @@ func xat21LabelName(_ lb: String) -> String {
 func xat21LastBar(_ s: String, _ i: Int64, _ last: Int64) -> Int64 {
     if i >= Int64(s.count) {
         return last
-    } else if s[i] == 124 {
+    } else if s[Int(i)] == 124 {
         return xat21LastBar(s, i + 1, i)
     } else {
         return xat21LastBar(s, i + 1, last)

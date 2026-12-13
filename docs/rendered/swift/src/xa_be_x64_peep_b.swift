@@ -1164,7 +1164,7 @@ private func xaBeX64SpCsDefs(_ v: Any?, _ i: Any?, _ n: Any?, _ saveOffM: Any?, 
     if i >= n {
         return (cntM, idxM)
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         let op = ins.0
         if (op == 9 || (op == 2 && nth(2, ins) == 5 && (saveOffM.index(forKey: nth(3, ins)) != nil))) {
             return xaBeX64SpCsDefs(v, i + 1, n, saveOffM, cntM, idxM)
@@ -1220,7 +1220,7 @@ private func xaBeX64SpXCleanP(_ v: Any?, _ n: Any?, _ lblM: Any?, _ storeIdx: An
             return xaBeX64SpXCleanP(v, n, lblM, storeIdx, off, xreg, rest, vis)
         } else {
             let vis1 = vis.merging([key: true]) { _, new in new }
-            let ins = v[i]
+            let ins = v[Int(i)]
             let op = ins.0
             if (dirty == 1 && op == 2 && nth(2, ins) == 5 && nth(3, ins) == off) {
                 return nil
@@ -1280,8 +1280,8 @@ private func xaBeX64SpCheckAddSlot(_ v: Any?, _ n: Any?, _ lblM: Any?, _ ltM: An
             csIdx[baseR] >= sidx) {
             return nil
         } else {
-            let sins = v[sidx]
-            let pins = v[sidx - 1]
+            let sins = v[Int(sidx)]
+            let pins = v[Int(sidx - 1)]
             if !(sins.0 == 3 &&
                 nth(1, sins) == 5 &&
                 nth(2, sins) == off &&
@@ -1317,7 +1317,7 @@ private func xaBeX64SpVecTail(_ v: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> A
     if (i >= n || xaListLen(acc) >= 40) {
         return reverse(acc)
     } else {
-        return xaBeX64SpVecTail(v, i + 1, n, (v[i], acc))
+        return xaBeX64SpVecTail(v, i + 1, n, (v[Int(i)], acc))
     }
 }
 
@@ -1326,7 +1326,7 @@ private func xaBeX64SpScanSlotUses(_ v: Any?, _ i: Any?, _ n: Any?, _ ltM: Any?,
     if i >= n {
         return [sidx, scnt, baseR, lcnt]
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         let op = ins.0
         if (op == 3 && nth(1, ins) == 5 && nth(2, ins) == off) {
             return xaBeX64SpScanSlotUses(v, i + 1, n, ltM, off, i, scnt + 1, baseR, lcnt)
@@ -1336,7 +1336,7 @@ private func xaBeX64SpScanSlotUses(_ v: Any?, _ i: Any?, _ n: Any?, _ ltM: Any?,
             if (i + 1) >= n {
                 return nil
             } else {
-                let nxt = v[i + 1]
+                let nxt = v[Int(i + 1)]
                 let d = cadr(ins)
                 let b = nth(2, nxt)
                 if (nxt.0 == 23 &&
@@ -1387,12 +1387,12 @@ private func xaBeX64SpApplyAddPlans(_ v: Any?, _ i: Any?, _ n: Any?, _ plans: An
     if i >= n {
         return reverse(acc)
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         let op = ins.0
         if (sidxM.index(forKey: i + 1) != nil) {
             let pl = sidxM[i + 1]
             let kind = nth(0, pl)
-            let sins = v[i + 1]
+            let sins = v[Int(i + 1)]
             if kind == "remat" {
                 return xaBeX64SpApplyAddPlans(v, i + 2, n, plans, sidxM, acc)
             } else {
@@ -1533,7 +1533,7 @@ private func xaBeX64SpDefBeforeUseP(_ v: Any?, _ n: Any?, _ lblM: Any?, _ off: A
             return xaBeX64SpDefBeforeUseP(v, n, lblM, off, rest, vis)
         } else {
             let vis1 = vis.merging([i: true]) { _, new in new }
-            let ins = v[i]
+            let ins = v[Int(i)]
             let op = ins.0
             if (op == 2 && nth(2, ins) == 5 && nth(3, ins) == off) {
                 return nil
@@ -2103,7 +2103,7 @@ private func xaBeX64SpRegDeadBfs(_ v: Any?, _ n: Any?, _ lblM: Any?, _ r: Any?, 
             return xaBeX64SpRegDeadBfs(v, n, lblM, r, saveOffM, rest, vis)
         } else {
             let vis1 = vis.merging([i: true]) { _, new in new }
-            let ins = v[i]
+            let ins = v[Int(i)]
             let op = ins.0
             if (op == 60 || op == 59 || op == 46 || op == 47 || op == 48 || op == 49) {
                 return nil
@@ -2174,7 +2174,7 @@ private func xaBeX64SpPostPolish(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, 
     if i >= n {
         return reverse(acc)
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         let op = ins.0
         if (op == 148 &&
             nth(4, ins) == 0 &&
@@ -2184,11 +2184,11 @@ private func xaBeX64SpPostPolish(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, 
                 let b = nth(2, ins)
                 let x = nth(3, ins)
                 let d1 = nth(5, ins)
-                let st1 = v[i + 1]
-                let addi = v[i + 2]
-                let zro = v[i + 3]
-                let lea2 = v[i + 4]
-                let st2 = v[i + 5]
+                let st1 = v[Int(i + 1)]
+                let addi = v[Int(i + 2)]
+                let zro = v[Int(i + 3)]
+                let lea2 = v[Int(i + 4)]
+                let st2 = v[Int(i + 5)]
                 return (st1.0 == 142 &&
                     nth(1, st1) == r &&
                     nth(2, st1) == 0 &&
@@ -2219,9 +2219,9 @@ private func xaBeX64SpPostPolish(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, 
             }()) != nil) {
             let r = cadr(ins)
             let d1 = nth(5, ins)
-            let st1 = v[i + 1]
-            let d2 = nth(2, v[i + 2])
-            let zro = v[i + 3]
+            let st1 = v[Int(i + 1)]
+            let d2 = nth(2, v[Int(i + 2)])
+            let zro = v[Int(i + 3)]
             return xaBeX64SpPostPolish(
                 v,
                 i + 6,
@@ -2238,11 +2238,11 @@ private func xaBeX64SpPostPolish(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, 
             ({
                 let d = cadr(ins)
                 let off = nth(3, ins)
-                let i1 = v[i + 1]
-                let i2 = v[i + 2]
-                let i3 = v[i + 3]
-                let i4 = v[i + 4]
-                let i5 = v[i + 5]
+                let i1 = v[Int(i + 1)]
+                let i2 = v[Int(i + 2)]
+                let i3 = v[Int(i + 3)]
+                let i4 = v[Int(i + 4)]
+                let i5 = v[Int(i + 5)]
                 return (!(badM.index(forKey: off) != nil) &&
                     !(d == 11) &&
                     !(d == 4) &&
@@ -2267,10 +2267,10 @@ private func xaBeX64SpPostPolish(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, 
                     (xaBeX64PpFlagsDeadP(xaBeX64SpVecTail(v, i + 6, n, nil), 16)) != nil)
             }()) != nil) {
             let d = cadr(ins)
-            let i1 = v[i + 1]
-            let i2 = v[i + 2]
-            let i3 = v[i + 3]
-            let i4 = v[i + 4]
+            let i1 = v[Int(i + 1)]
+            let i2 = v[Int(i + 2)]
+            let i3 = v[Int(i + 3)]
+            let i4 = v[Int(i + 4)]
             return xaBeX64SpPostPolish(
                 v,
                 i + 6,
@@ -2294,7 +2294,7 @@ private func xaBeX64SpPostPolish(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, 
 
 /// Scan up to 5 `r`-free ops after `(11 r imm1)` for `(148 r b r 0 imm2)` (folding `imm1` into the `lea` disp).
 private func xaBeX64SpTryAddLeaFold(_ v: Any?, _ i: Any?, _ n: Any?, _ ltM: Any?) -> Any? {
-    let ins = v[i]
+    let ins = v[Int(i)]
     let r = cadr(ins)
     let imm1 = nth(2, ins)
     if !((xaBeX64PpFlagsDeadP(xaBeX64SpVecTail(v, i + 1, n, nil), 16)) != nil) {
@@ -2309,7 +2309,7 @@ private func xaBeX64SpScanAddLea(_ v: Any?, _ j: Any?, _ n: Any?, _ r: Any?, _ i
     if (j >= n || fuel <= 0) {
         return nil
     } else {
-        let ins = v[j]
+        let ins = v[Int(j)]
         let op = ins.0
         if (op == 148 &&
             cadr(ins) == r &&
@@ -3115,7 +3115,7 @@ private func xaBeX64AvxXmmRepP(_ rep: Any?) -> Any? {
 private func xaBeX64AvxVrepVecXmmP(_ v: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return nil
-    } else if xaBeX64AvxXmmRepP(v[i]) != nil {
+    } else if xaBeX64AvxXmmRepP(v[Int(i)]) != nil {
         return true
     } else {
         return xaBeX64AvxVrepVecXmmP(v, i + 1, n)
@@ -3415,7 +3415,7 @@ private func xaBeX64AvxSymStep(_ ins: Any?, _ env: Any?, _ st: Any?, _ defM: Any
                     return nil
                 } else {
                     let u1 = xaBeX64AvxReadBit(s, defM, useM)
-                    return [vecSet(env, d, env[s]), st, defM | (1 << d), u1]
+                    return [vecSet(env, d, env[Int(s)]), st, defM | (1 << d), u1]
                 }
             case 4:
                 let k = nth(2, ins)
@@ -3453,7 +3453,7 @@ private func xaBeX64AvxSymStep(_ ins: Any?, _ env: Any?, _ st: Any?, _ defM: Any
                             return "xor"
                         }
                     }())
-                    let n = xaBeX64AvxIntern([kop, env[d], ck.0], ck.1)
+                    let n = xaBeX64AvxIntern([kop, env[Int(d)], ck.0], ck.1)
                     return [vecSet(env, d, n.0), n.1, defM | (1 << d), u1]
                 }
             case 34, 35, 183:
@@ -3475,13 +3475,13 @@ private func xaBeX64AvxSymStep(_ ins: Any?, _ env: Any?, _ st: Any?, _ defM: Any
                     if k == 0 {
                         return [env, st, defM | (1 << d), u1]
                     } else {
-                        let n = xaBeX64AvxIntern([sop, env[d], k], st)
+                        let n = xaBeX64AvxIntern([sop, env[Int(d)], k], st)
                         return [vecSet(env, d, n.0), n.1, defM | (1 << d), u1]
                     }
                 }
             case 61, 62:
                 let u1 = xaBeX64AvxReadBit(d, defM, useM)
-                let n = xaBeX64AvxIntern([(op == 61 ? "neg" : "not"), env[d]], st)
+                let n = xaBeX64AvxIntern([(op == 61 ? "neg" : "not"), env[Int(d)]], st)
                 return [vecSet(env, d, n.0), n.1, defM | (1 << d), u1]
             case 23, 24, 25, 26, 27, 37:
                 let s = nth(2, ins)
@@ -3508,7 +3508,7 @@ private func xaBeX64AvxSymStep(_ ins: Any?, _ env: Any?, _ st: Any?, _ defM: Any
                             return "mul"
                         }
                     }())
-                    let n = xaBeX64AvxIntern([bop, env[d], env[s]], st)
+                    let n = xaBeX64AvxIntern([bop, env[Int(d)], env[Int(s)]], st)
                     return [vecSet(env, d, n.0), n.1, defM | (1 << d), u1]
                 }
             case 14:
@@ -3519,10 +3519,10 @@ private func xaBeX64AvxSymStep(_ ins: Any?, _ env: Any?, _ st: Any?, _ defM: Any
                 } else {
                     let u1 = xaBeX64AvxReadBit(b, defM, useM)
                     if dp == 0 {
-                        return [vecSet(env, d, env[b]), st, defM | (1 << d), u1]
+                        return [vecSet(env, d, env[Int(b)]), st, defM | (1 << d), u1]
                     } else {
                         let ck = xaBeX64AvxIntern(["const", dp], st)
-                        let n = xaBeX64AvxIntern(["add", env[b], ck.0], ck.1)
+                        let n = xaBeX64AvxIntern(["add", env[Int(b)], ck.0], ck.1)
                         return [vecSet(env, d, n.0), n.1, defM | (1 << d), u1]
                     }
                 }
@@ -3534,7 +3534,7 @@ private func xaBeX64AvxSymStep(_ ins: Any?, _ env: Any?, _ st: Any?, _ defM: Any
                 } else {
                     let u1 = xaBeX64AvxReadBit(s, defM, useM)
                     let ck = xaBeX64AvxIntern(["const", k], st)
-                    let n = xaBeX64AvxIntern(["mul", env[s], ck.0], ck.1)
+                    let n = xaBeX64AvxIntern(["mul", env[Int(s)], ck.0], ck.1)
                     return [vecSet(env, d, n.0), n.1, defM | (1 << d), u1]
                 }
             case 148:
@@ -3556,8 +3556,8 @@ private func xaBeX64AvxSymStep(_ ins: Any?, _ env: Any?, _ st: Any?, _ defM: Any
                     return nil
                 } else {
                     let u1 = xaBeX64AvxReadBit(ix, defM, xaBeX64AvxReadBit(b, defM, useM))
-                    let i1 = (sc == 0 ? (env[ix], st) : xaBeX64AvxIntern(["shl", env[ix], sc], st))
-                    let s1 = xaBeX64AvxIntern(["add", env[b], i1.0], i1.1)
+                    let i1 = (sc == 0 ? (env[Int(ix)], st) : xaBeX64AvxIntern(["shl", env[Int(ix)], sc], st))
+                    let s1 = xaBeX64AvxIntern(["add", env[Int(b)], i1.0], i1.1)
                     let s2 = ({
                         if dp == 0 {
                             return s1
@@ -3596,7 +3596,7 @@ private func xaBeX64AvxRegMasks(_ nodes: Any?, _ i: Any?, _ n: Any?, _ acc: Any?
     if i >= n {
         return xaAirListToVec(reverse(acc))
     } else {
-        let sp = nodes[i]
+        let sp = nodes[Int(i)]
         let op = sp.0
         let m = ({
             switch op {
@@ -3647,7 +3647,7 @@ private func xaBeX64AvxAffTbl(_ nodes: Any?, _ i: Any?, _ n: Any?, _ invM: Any?,
     if i >= n {
         return tbl
     } else {
-        let sp = nodes[i]
+        let sp = nodes[Int(i)]
         let op = sp.0
         let v = ({
             switch op {
@@ -3665,9 +3665,9 @@ private func xaBeX64AvxAffTbl(_ nodes: Any?, _ i: Any?, _ n: Any?, _ invM: Any?,
                     return nil
                 }
             case "add":
-                return xaBeX64AvxAffComb(tbl[nth(1, sp)], tbl[nth(2, sp)], 1)
+                return xaBeX64AvxAffComb(tbl[Int(nth(1, sp))], tbl[Int(nth(2, sp))], 1)
             case "sub":
-                return xaBeX64AvxAffComb(tbl[nth(1, sp)], tbl[nth(2, sp)], -1)
+                return xaBeX64AvxAffComb(tbl[Int(nth(1, sp))], tbl[Int(nth(2, sp))], -1)
             default:
                 return nil
             }
@@ -3678,7 +3678,7 @@ private func xaBeX64AvxAffTbl(_ nodes: Any?, _ i: Any?, _ n: Any?, _ invM: Any?,
 
 /// Peel an associative-commutative reduction spine of `rop` rooted at `nid` down to `(init r)`; returns terms or nil.
 private func xaBeX64AvxPeelRed(_ nid: Any?, _ r: Any?, _ rop: Any?, _ nodes: Any?, _ rmasks: Any?, _ terms: Any?) -> Any? {
-    let sp = nodes[nid]
+    let sp = nodes[Int(nid)]
     let rbit = 1 << r
     if (sp.0 == "init" && nth(1, sp) == r) {
         return terms
@@ -3687,8 +3687,8 @@ private func xaBeX64AvxPeelRed(_ nid: Any?, _ r: Any?, _ rop: Any?, _ nodes: Any
     } else {
         let a = nth(1, sp)
         let b = nth(2, sp)
-        let ha = !((rmasks[a] & rbit) == 0)
-        let hb = !((rmasks[b] & rbit) == 0)
+        let ha = !((rmasks[Int(a)] & rbit) == 0)
+        let hb = !((rmasks[Int(b)] & rbit) == 0)
         if (ha != nil && !(hb != nil)) {
             return xaBeX64AvxPeelRed(a, r, rop, nodes, rmasks, (b, terms))
         } else if (hb != nil && !(ha != nil)) {
@@ -3703,7 +3703,7 @@ private func xaBeX64AvxPeelRed(_ nid: Any?, _ r: Any?, _ rop: Any?, _ nodes: Any
 private func xaBeX64AvxNoBitsP(_ nids: Any?, _ rmasks: Any?, _ badM: Any?) -> Any? {
     if nids == nil {
         return true
-    } else if !((rmasks[nids.0] & badM) == 0) {
+    } else if !((rmasks[Int(nids.0)] & badM) == 0) {
         return nil
     } else {
         return xaBeX64AvxNoBitsP(nids.1, rmasks, badM)
@@ -3721,8 +3721,8 @@ private func xaBeX64AvxClassifyLoop(_ r: Any?, _ stateM: Any?, _ env: Any?, _ no
     } else if (stateM & (1 << r)) == 0 {
         return xaBeX64AvxClassifyLoop(r + 1, stateM, env, nodes, rmasks, affs, ivs, accs, accM, uWant)
     } else {
-        let nid = env[r]
-        let af = affs[nid]
+        let nid = env[Int(r)]
+        let af = affs[Int(nid)]
         if (af != nil && nth(0, af) == r && (pairp(nth(1, af)) || pairp(nth(2, af)) || !(nth(3, af) == 0))) {
             return xaBeX64AvxClassifyLoop(
                 r + 1,
@@ -3737,7 +3737,7 @@ private func xaBeX64AvxClassifyLoop(_ r: Any?, _ stateM: Any?, _ env: Any?, _ no
                 uWant
             )
         } else {
-            let rop = nodes[nid].0
+            let rop = nodes[Int(nid)].0
             if !(rop == "xor" || rop == "add" || rop == "or" || rop == "and") {
                 return nil
             } else {
@@ -3788,7 +3788,7 @@ private func xaBeX64AvxIvDelta(_ r: Any?, _ ivs: Any?) -> Any? {
 
 /// Build a 4-lane `(iv-vec r o0 o1 o2 o3)` tuple from `u` (`1`, `2`, or `4`) affine nodes of IV `r`, or nil.
 private func xaBeX64AvxMakeIvKey(_ ts: Any?, _ u: Any?, _ affs: Any?, _ ivs: Any?) -> Any? {
-    let a0 = affs[nth(0, ts)]
+    let a0 = affs[Int(nth(0, ts))]
     let r = (a0 == nil ? nil : nth(0, a0))
     let d = (r == nil ? nil : xaBeX64AvxIvDelta(r, ivs))
     if d == nil {
@@ -3805,7 +3805,7 @@ private func xaBeX64AvxMakeIvKey(_ ts: Any?, _ u: Any?, _ affs: Any?, _ ivs: Any
                 return [r, o0, o1, o2, o3]
             }
         } else if u == 2 {
-            let a1 = affs[nth(1, ts)]
+            let a1 = affs[Int(nth(1, ts))]
             if (a1 == nil || !(nth(0, a1) == r)) {
                 return nil
             } else {
@@ -3819,9 +3819,9 @@ private func xaBeX64AvxMakeIvKey(_ ts: Any?, _ u: Any?, _ affs: Any?, _ ivs: Any
                 }
             }
         } else {
-            let a1 = affs[nth(1, ts)]
-            let a2 = affs[nth(2, ts)]
-            let a3 = affs[nth(3, ts)]
+            let a1 = affs[Int(nth(1, ts))]
+            let a2 = affs[Int(nth(2, ts))]
+            let a3 = affs[Int(nth(3, ts))]
             if (a1 == nil ||
                 a2 == nil ||
                 a3 == nil ||
@@ -3847,7 +3847,7 @@ private func xaBeX64AvxSameOpP(_ ts: Any?, _ op: Any?, _ imm: Any?, _ nodes: Any
     if ts == nil {
         return true
     } else {
-        let sp = nodes[ts.0]
+        let sp = nodes[Int(ts.0)]
         if (sp.0 == op && (imm == nil || nth(2, sp) == imm)) {
             return xaBeX64AvxSameOpP(ts.1, op, imm, nodes)
         } else {
@@ -3859,11 +3859,11 @@ private func xaBeX64AvxSameOpP(_ ts: Any?, _ op: Any?, _ imm: Any?, _ nodes: Any
 /// Extract aligned `(lhs-tuple . rhs-tuple)` child operand tuples from binary nodes `ts`, swapping commutative pairs
 /// to match lane 0's operand op tags.
 private func xaBeX64AvxBinChildren(_ ts: Any?, _ commP: Any?, _ nodes: Any?) -> Any? {
-    let sp0 = nodes[ts.0]
+    let sp0 = nodes[Int(ts.0)]
     let a0 = nth(1, sp0)
     let b0 = nth(2, sp0)
-    let opA0 = nodes[a0].0
-    let opB0 = nodes[b0].0
+    let opA0 = nodes[Int(a0)].0
+    let opB0 = nodes[Int(b0)].0
     return xaBeX64AvxBinChLoop(ts.1, commP, opA0, opB0, nodes, [a0], [b0])
 }
 
@@ -3872,10 +3872,13 @@ private func xaBeX64AvxBinChLoop(_ ts: Any?, _ commP: Any?, _ opA0: Any?, _ opB0
     if ts == nil {
         return (reverse(`as`), reverse(bs))
     } else {
-        let sp = nodes[ts.0]
+        let sp = nodes[Int(ts.0)]
         let a = nth(1, sp)
         let b = nth(2, sp)
-        let swap = (commP != nil && !(nodes[a].0 == opA0) && nodes[b].0 == opA0 && nodes[a].0 == opB0)
+        let swap = (commP != nil &&
+            !(nodes[Int(a)].0 == opA0) &&
+            nodes[Int(b)].0 == opA0 &&
+            nodes[Int(a)].0 == opB0)
         return xaBeX64AvxBinChLoop(
             ts.1,
             commP,
@@ -3991,11 +3994,11 @@ private func xaBeX64AvxUnifyWl(_ stk: Any?, _ memo: Any?, _ tdagRev: Any?, _ ivM
                 )
             } else {
                 let id0 = ts.0
-                let sp0 = nodes[id0]
+                let sp0 = nodes[Int(id0)]
                 let op0 = sp0.0
                 let tid = xaListLen(tdagRev)
                 let invLeaf = ((xaBeX64AvxAllEqP(ts.1, id0)) != nil &&
-                    (rmasks[id0] & stateM) == 0 &&
+                    (rmasks[Int(id0)] & stateM) == 0 &&
                     (op0 == "init" || op0 == "const"))
                 let ik = (invLeaf != nil ? nil : xaBeX64AvxMakeIvKey(ts, u, affs, ivs))
                 if invLeaf != nil {
@@ -4102,7 +4105,7 @@ private func xaBeX64AvxNthChild(_ ts: Any?, _ idx: Any?, _ nodes: Any?, _ acc: A
     if ts == nil {
         return reverse(acc)
     } else {
-        return xaBeX64AvxNthChild(ts.1, idx, nodes, (nth(idx, nodes[ts.0]), acc))
+        return xaBeX64AvxNthChild(ts.1, idx, nodes, (nth(idx, nodes[Int(ts.0)]), acc))
     }
 }
 
@@ -5123,7 +5126,7 @@ private func xaBeX64AvxCopyVec(_ v: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> 
     if i >= n {
         return xaAirListToVec(reverse(acc))
     } else {
-        return xaBeX64AvxCopyVec(v, i + 1, n, (v[i], acc))
+        return xaBeX64AvxCopyVec(v, i + 1, n, (v[Int(i)], acc))
     }
 }
 
@@ -5151,7 +5154,7 @@ private func xaBeX64StSymStep(_ ins: Any?, _ s: Any?, _ cnt: Any?) -> Any? {
             return nil
         } else {
             return [
-                vecSet(env, d, env[sr]),
+                vecSet(env, d, env[Int(sr)]),
                 st,
                 dm | (1 << d),
                 xaBeX64AvxReadBit(sr, dm, um),
@@ -5178,7 +5181,7 @@ private func xaBeX64StSymStep(_ ins: Any?, _ s: Any?, _ cnt: Any?) -> Any? {
                 tgd,
                 lds,
                 menv,
-                senv.merging([off: env[src]]) { _, new in new },
+                senv.merging([off: env[Int(src)]]) { _, new in new },
                 ((senv.index(forKey: off) != nil) ? wsl : (off, wsl))
             ]
         }
@@ -5195,8 +5198,8 @@ private func xaBeX64StSymStep(_ ins: Any?, _ s: Any?, _ cnt: Any?) -> Any? {
         let b = nth(2, ins)
         let ix = nth(3, ins)
         let nl = xaListLen(lds)
-        let bsp = nth((nn - 1) - env[b], nodes)
-        let isp = nth((nn - 1) - env[ix], nodes)
+        let bsp = nth((nn - 1) - env[Int(b)], nodes)
+        let isp = nth((nn - 1) - env[Int(ix)], nodes)
         if (nl >= 8 ||
             d == 4 ||
             d == 5 ||
@@ -5234,7 +5237,7 @@ private func xaBeX64StSymStep(_ ins: Any?, _ s: Any?, _ cnt: Any?) -> Any? {
         let d = nth(1, ins)
         let sr = (op == 14 ? nth(2, ins) : d)
         let k = (op == 14 ? nth(3, ins) : nth(2, ins))
-        let ssp = ((d == 4 || d == 5 || sr == 4 || sr == 5 || !numberp(k) || f64p(k)) ? nil : nth((nn - 1) - env[sr], nodes))
+        let ssp = ((d == 4 || d == 5 || sr == 4 || sr == 5 || !numberp(k) || f64p(k)) ? nil : nth((nn - 1) - env[Int(sr)], nodes))
         if ssp == nil {
             return nil
         } else if (ssp.0 == "cnt" || ssp.0 == "bidx") {
@@ -5272,7 +5275,7 @@ private func xaBeX64StSymStep(_ ins: Any?, _ s: Any?, _ cnt: Any?) -> Any? {
         !(nth(1, ins) == 5) &&
         !(nth(1, ins) == cnt)) {
         let d = nth(1, ins)
-        let dsp = nth((nn - 1) - env[d], nodes)
+        let dsp = nth((nn - 1) - env[Int(d)], nodes)
         if (dsp.0 == "cnt" && (nth(1, dsp) & 7) == 0) {
             let n = xaBeX64AvxIntern(["bidx", nth(1, dsp) >> 3], st)
             return [
@@ -5335,7 +5338,7 @@ private func xaBeX64StMasks(_ nodes: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) ->
     if i >= n {
         return xaAirListToVec(reverse(acc))
     } else {
-        let sp = nodes[i]
+        let sp = nodes[Int(i)]
         let op = sp.0
         let m = ({
             switch op {
@@ -5370,9 +5373,9 @@ private func xaBeX64StOrderAccs(_ r: Any?, _ stateM: Any?, _ env0: Any?, _ masks
     } else if (stateM & (1 << r)) == 0 {
         return xaBeX64StOrderAccs(r + 1, stateM, env0, masks, vvec)
     } else {
-        let m = masks[env0[r]]
+        let m = masks[Int(env0[Int(r)])]
         let k = xaBeX64LfSingleBit(m.1, 0)
-        if (k >= 0 && k < 4 && vvec[k] < 0 && (m.0 & 65536) == 0 && (m.0 & stateM) == (1 << r)) {
+        if (k >= 0 && k < 4 && vvec[Int(k)] < 0 && (m.0 & 65536) == 0 && (m.0 & stateM) == (1 << r)) {
             return xaBeX64StOrderAccs(r + 1, stateM, env0, masks, vecSet(vvec, k, r))
         } else {
             return nil
@@ -5420,7 +5423,7 @@ private func xaBeX64StUnifyWl(_ stk: Any?, _ memo: Any?, _ tdagRev: Any?, _ icM:
                 return xaBeX64StUnifyWl(rest, memo, tdagRev, icM, icRev, nodes, badRm, rts)
             } else {
                 let id0 = ts.0
-                let sp0 = nodes[id0]
+                let sp0 = nodes[Int(id0)]
                 let op0 = sp0.0
                 let tid = xaListLen(tdagRev)
                 if ((xaBeX64AvxAllEqP(ts.1, id0)) != nil &&
@@ -5479,18 +5482,18 @@ private func xaBeX64StDagFlags(_ tdag: Any?, _ i: Any?, _ n: Any?, _ ha: Any?, _
     if i >= n {
         return [ha, hl, am, lm]
     } else {
-        let nd = tdag[i]
+        let nd = tdag[Int(i)]
         let tag = nd.0
         if (tag == "ld" || tag == "acc" || tag == "inv") {
             return xaBeX64StDagFlags(tdag, i + 1, n, ha, hl, am, lm)
         } else if (tag == "un" || tag == "sh") {
             let a = nth(2, nd)
-            return xaBeX64StDagFlags(tdag, i + 1, n, vecSet(ha, i, ha[a]), vecSet(hl, i, hl[a]), am, lm)
+            return xaBeX64StDagFlags(tdag, i + 1, n, vecSet(ha, i, ha[Int(a)]), vecSet(hl, i, hl[Int(a)]), am, lm)
         } else {
             let a = nth(2, nd)
             let b = nth(3, nd)
-            let a1 = (ha[a] != nil || ha[b] != nil)
-            let l1 = (hl[a] != nil || hl[b] != nil)
+            let a1 = (ha[Int(a)] != nil || ha[Int(b)] != nil)
+            let l1 = (hl[Int(a)] != nil || hl[Int(b)] != nil)
             let mp = nth(1, nd) == "mul"
             return xaBeX64StDagFlags(
                 tdag,
@@ -5513,10 +5516,10 @@ private func xaBeX64StExtractFold(_ tdag: Any?, _ invs: Any?, _ ha: Any?, _ hl: 
         } else {
             return nil
         }
-    } else if !(ha[i] != nil) {
+    } else if !(ha[Int(i)] != nil) {
         return xaBeX64StExtractFold(tdag, invs, ha, hl, i + 1, n, cur, kTid, fops)
     } else {
-        let nd = tdag[i]
+        let nd = tdag[Int(i)]
         let tag = nd.0
         if ((tag == "un" || tag == "sh") && nth(2, nd) == cur) {
             return xaBeX64StExtractFold(
@@ -5546,7 +5549,7 @@ private func xaBeX64StExtractFold(_ tdag: Any?, _ invs: Any?, _ ha: Any?, _ hl: 
             if other < 0 {
                 return nil
             } else {
-                let ond = tdag[other]
+                let ond = tdag[Int(other)]
                 if (ond.0 == "inv" &&
                     ({
                         let ck = nth(nth(1, ond), invs)
@@ -5563,7 +5566,7 @@ private func xaBeX64StExtractFold(_ tdag: Any?, _ invs: Any?, _ ha: Any?, _ hl: 
                         kTid,
                         ([op, nth(nth(1, ond), invs)], fops)
                     )
-                } else if (hl[other] != nil && kTid < 0) {
+                } else if (hl[Int(other)] != nil && kTid < 0) {
                     return xaBeX64StExtractFold(tdag, invs, ha, hl, i + 1, n, i, other, ([op, "k"], fops))
                 } else {
                     return nil
@@ -5580,7 +5583,7 @@ private func xaBeX64StPrunePrep(_ tdag: Any?, _ invs: Any?, _ i: Any?, _ kTid: A
     if i > kTid {
         return [xaAirListToVec(reverse(pRev)), reverse(icRev), idM[kTid]]
     } else {
-        let nd = tdag[i]
+        let nd = tdag[Int(i)]
         let tag = nd.0
         let nid = xaListLen(pRev)
         if tag == "ld" {
@@ -5706,7 +5709,7 @@ func xaBeX64StAnalyzeX(_ origRev: Any?, _ afterJcc: Any?, _ acc: Any?, _ entryLi
             let lds = reverse(s[6])
             let nl = xaListLen(lds)
             let menv = s[7]
-            let csp = nodes[env[cnt]]
+            let csp = nodes[Int(env[Int(cnt)])]
             let wantSt = ((tgd != nil ? 64 : 8)) * nl
             let limR = ({
                 if kind == "jl-r" {
@@ -5745,7 +5748,7 @@ func xaBeX64StAnalyzeX(_ origRev: Any?, _ afterJcc: Any?, _ acc: Any?, _ entryLi
                 } else {
                     let ef = (nl == 8 ? menv : env)
                     let badRm = dm | skipM
-                    let r0 = [ef[nth(0, vs)], ef[nth(1, vs)], ef[nth(2, vs)], ef[nth(3, vs)]]
+                    let r0 = [ef[Int(nth(0, vs))], ef[Int(nth(1, vs))], ef[Int(nth(2, vs))], ef[Int(nth(3, vs))]]
                     let u0 = xaBeX64StUnifyWl(
                         [("visit", r0)],
                         ([:].merging([ldp.0: 0]) { _, new in new }).merging([vs: 1]) { _, new in new },
@@ -5756,7 +5759,7 @@ func xaBeX64StAnalyzeX(_ origRev: Any?, _ afterJcc: Any?, _ acc: Any?, _ entryLi
                         badRm,
                         r0
                     )
-                    let r1 = [env[nth(0, vs)], env[nth(1, vs)], env[nth(2, vs)], env[nth(3, vs)]]
+                    let r1 = [env[Int(nth(0, vs))], env[Int(nth(1, vs))], env[Int(nth(2, vs))], env[Int(nth(3, vs))]]
                     let u1 = ({
                         if (u0 == nil || nl == 4) {
                             return u0

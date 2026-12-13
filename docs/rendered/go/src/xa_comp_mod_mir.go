@@ -4726,10 +4726,11 @@ func xaM4bPinTrampMask(cliMainP any, tbl any) any {
 	m6 := func() any { if numberp(xaLblGetVal("rt_call_clo_vec", tbl)) { return (m5 | 64) }; return m5 }()
 	m7 := func() any { if numberp(xaLblGetVal("m4b_parse_cli_dashdash", tbl)) { return (m6 | 128) }; return m6 }()
 	m8 := func() any { if numberp(xaLblGetVal("rt_sb_longjmp", tbl)) { return (m7 | 256) }; return m7 }()
-	if numberp(xaLblGetVal("rt_crc32c_hw", tbl)) {
-		return (m8 | 512)
+	m9 := func() any { if numberp(xaLblGetVal("rt_crc32c_hw", tbl)) { return (m8 | 512) }; return m8 }()
+	if numberp(xaLblGetVal("rt_x64_wr_slow", tbl)) {
+		return (m9 | 2048)
 	} else {
-		return m8
+		return m9
 	}
 }
 

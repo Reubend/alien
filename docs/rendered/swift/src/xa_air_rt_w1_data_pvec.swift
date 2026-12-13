@@ -7503,24 +7503,18 @@ private func xaAirRtW1dPvecF64Make() -> Any? {
                                 "if",
                                 ["and", ["u>=", "totb", 1048576], ["==", ["tc-load", "non-main"], 2]],
                                 [
-                                    "let-mv",
-                                    [["sp", "i64"], ["fresh", "i64"]],
-                                    ["call", "rt_w1s_worker_slab_alloc", "totb", 56, "n"],
+                                    "let",
+                                    [["sp", "i64", ["call", "rt_w1s_worker_slab_alloc", "totb", 56, "n"]]],
                                     [
                                         "if",
                                         ["!=", "sp", 0],
                                         [
-                                            "if",
-                                            ["and", ["!=", "fresh", 0], ["==", "bits", 0]],
-                                            ["ret", ["i64->val", ["or", "sp", 5]]],
-                                            [
-                                                "tailcall",
-                                                "rt_w1x_fill64",
-                                                ["i64->ptr", ["+", "sp", 16]],
-                                                "n",
-                                                "bits",
-                                                ["i64->val", ["or", "sp", 5]]
-                                            ]
+                                            "tailcall",
+                                            "rt_w1x_fill64",
+                                            ["i64->ptr", ["+", "sp", 16]],
+                                            "n",
+                                            "bits",
+                                            ["i64->val", ["or", "sp", 5]]
                                         ]
                                     ]
                                 ]

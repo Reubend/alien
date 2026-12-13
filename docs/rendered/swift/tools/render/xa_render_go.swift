@@ -172,7 +172,7 @@ func xarGoEscapeStrLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ seg: Any?, _ acc: Any
     if i >= n {
         return bytesConcat(("\"", reverse(("\"", xarCgeFlush(s, seg, i, acc)))))
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if cc < 128 {
             if (cc == 34 || cc == 92 || cc < 32 || cc == 127) {
                 return xarGoEscapeStrLoop(s, i + 1, n, i + 1, (xarGoEscAscii(cc), xarCgeFlush(s, seg, i, acc)))
@@ -201,7 +201,7 @@ func xarGoFixUtf8Loop(_ s: Any?, _ i: Any?, _ n: Any?, _ seg: Any?, _ acc: Any?)
     if i >= n {
         return bytesConcat(reverse((n > seg ? (sub(s, seg, n), acc) : acc)))
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if cc == 0 {
             return xarGoFixUtf8Loop(s, i + 1, n, i + 1, ("?", xarCgeFlush(s, seg, i, acc)))
         } else if cc < 128 {
@@ -411,8 +411,8 @@ func xarGoSanLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ capNext: Any?, _ acc: Any?)
     if i >= n {
         return bytesConcat(reverse(acc))
     } else {
-        let cc = s[i]
-        if (cc == 45 && (i + 1) < n && s[i + 1] == 62) {
+        let cc = s[Int(i)]
+        if (cc == 45 && (i + 1) < n && s[Int(i + 1)] == 62) {
             let tok = (acc == nil ? "to" : "To")
             return xarGoSanLoop(s, i + 2, n, true, (tok, acc))
         } else if cc == 45 {
@@ -433,7 +433,7 @@ xarCgeMTwin(
         ({
             if i >= n {
                 return true
-            } else if s[i] == 95 {
+            } else if s[Int(i)] == 95 {
                 return xarLAllUnderP(s, i + 1, n)
             } else {
                 return nil
@@ -684,7 +684,7 @@ func xarGoPkgCleanLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return bytesConcat(reverse(acc))
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if (cc >= 97 && cc <= 122) {
             return xarGoPkgCleanLoop(s, i + 1, n, (bytesByte(cc), acc))
         } else if (cc >= 65 && cc <= 90) {
@@ -2882,7 +2882,7 @@ func xarGoRenderMatchClauses(_ scrut: Any?, _ clauses: Any?, _ mode: Any?, _ lvl
 func xarGoCallStmtP(_ s: Any?) -> Any? {
     let n = Int64(s.count)
     return (n >= 3 &&
-        s[n - 1] == 41 &&
+        s[Int(n - 1)] == 41 &&
         ({
             let c0 = s[0]
             return ((c0 >= 97 && c0 <= 122) || (c0 >= 65 && c0 <= 90) || c0 == 95)

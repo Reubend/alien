@@ -723,7 +723,7 @@ func xaoStTestMacroGuardAndLaws(_ laws: Any?) -> Any? {
 private func xaoStExtractionCostOverflow() -> Bool {
     let maxCost = 1152921504606846975
     let args = [0, 0]
-    let slots: [Int64] = i64VecMake(4, -1) // !unique
+    let slots: [Int64] = [Int64](repeating: -1, count: 4) // !unique
     let slots_2: [Int64] = slots.merging([0: maxCost]) { _, new in new } // !unique
     let sparse: XaoUniqSparseCosts = [:].merging([0: (maxCost, 0)]) { _, new in new }
     let d = xaoCostRelaxAll(nil, nil, nil, 1, 1, args, 10, [:], slots_2, [:], [:], [:], nil, 1)

@@ -156,7 +156,7 @@ func xacLastSlashIdx(_ s: String, _ i: Int64, _ last: Int64) -> Int64 {
     if i >= Int64(s.count) {
         return last
     } else {
-        return xacLastSlashIdx(s, i + 1, (s[i] == 47 ? i : last))
+        return xacLastSlashIdx(s, i + 1, (s[Int(i)] == 47 ? i : last))
     }
 }
 
@@ -946,7 +946,7 @@ func xacPushVecElems(_ v: Any, _ i: Int64, _ stk: [Any]) -> [Any] {
     if i < 0 {
         return stk
     } else {
-        return xacPushVecElems(v, i - 1, (v[i], stk))
+        return xacPushVecElems(v, i - 1, (v[Int(i)], stk))
     }
 }
 
@@ -1211,7 +1211,7 @@ func xacPruneSigPlainP(_ f: Any, _ pa: XacStrset) -> Bool {
 
 /// Drop trailing '?' and '!' bytes from the first `n` bytes of `s`.
 func xacPruneStripSuffix(_ s: String, _ n: Int64) -> String {
-    if (n > 0 && (s[n - 1] == 63 || s[n - 1] == 33)) {
+    if (n > 0 && (s[Int(n - 1)] == 63 || s[Int(n - 1)] == 33)) {
         return xacPruneStripSuffix(s, n - 1)
     } else {
         return sub(s, 0, n)
@@ -1682,7 +1682,7 @@ func xacPruneEntryPart(_ raw: String) -> String {
     let sb = xacSkipShebang(raw, n)
     let txt = (sb > 0 ? "\n" + sub(raw, sb, n) : raw)
     let tn = Int64(txt.count)
-    if (tn > 0 && txt[tn - 1] == 10) {
+    if (tn > 0 && txt[Int(tn - 1)] == 10) {
         return txt
     } else {
         return txt + "\n"
@@ -1860,7 +1860,7 @@ func xacCountNativeSpecsAndLawsFile(_ path: String) -> XacResult<Any> {
 
 /// Advance past consecutive ASCII decimal digits starting at index i.
 func xacScanDigitsEnd(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
-    if (i < n && s[i] >= 48 && s[i] <= 57) {
+    if (i < n && s[Int(i)] >= 48 && s[Int(i)] <= 57) {
         return xacScanDigitsEnd(s, i + 1, n)
     } else {
         return i
@@ -1873,12 +1873,12 @@ func xacExtractStatUintLoop(_ text: String, _ key: String, _ klen: Int64, _ star
     if hit < 0 {
         return nil
     } else {
-        let okBnd = (hit == 0 || (xacWsByteP(text[hit - 1])) != nil)
+        let okBnd = (hit == 0 || (xacWsByteP(text[Int(hit - 1)])) != nil)
         let dstart = hit + klen
         if okBnd != nil {
             let dend = xacScanDigitsEnd(text, dstart, Int64(text.count))
             let numS = sub(text, dstart, dend)
-            if (dend > dstart && (dend == Int64(text.count) || xacWsByteP(text[dend]) != nil)) {
+            if (dend > dstart && (dend == Int64(text.count) || xacWsByteP(text[Int(dend)]) != nil)) {
                 return xacParseUint(numS)
             } else {
                 return xacExtractStatUintLoop(text, key, klen, dstart)
@@ -1900,12 +1900,12 @@ func xacExtractStatUintLastLoop(_ text: String, _ key: String, _ klen: Int64, _ 
     if hit < 0 {
         return lastV
     } else {
-        let okBnd = (hit == 0 || (xacWsByteP(text[hit - 1])) != nil)
+        let okBnd = (hit == 0 || (xacWsByteP(text[Int(hit - 1)])) != nil)
         let dstart = hit + klen
         if okBnd != nil {
             let dend = xacScanDigitsEnd(text, dstart, Int64(text.count))
             let numS = sub(text, dstart, dend)
-            let v = ((dend > dstart && (dend == Int64(text.count) || xacWsByteP(text[dend]) != nil)) ? xacParseUint(numS) : nil)
+            let v = ((dend > dstart && (dend == Int64(text.count) || xacWsByteP(text[Int(dend)]) != nil)) ? xacParseUint(numS) : nil)
             return xacExtractStatUintLastLoop(text, key, klen, (v == nil ? dstart : dend), (v == nil ? lastV : v))
         } else {
             return xacExtractStatUintLastLoop(text, key, klen, dstart, lastV)
@@ -2038,8 +2038,8 @@ func xacLeanScanLoop(_ s: String, _ i: Int64, _ n: Int64, _ thm: Int64, _ thmNam
             (Int64(modName.count) == 0 ? "AlienExtracted" : modName)
         ]
     } else {
-        let c = s[i]
-        if (c == 45 && (i + 1) < n && s[i + 1] == 45) {
+        let c = s[Int(i)]
+        if (c == 45 && (i + 1) < n && s[Int(i + 1)] == 45) {
             return xacLeanScanLoop(
                 s,
                 xacLeanSkipLineComment(s, i + 2, n),
@@ -2051,7 +2051,7 @@ func xacLeanScanLoop(_ s: String, _ i: Int64, _ n: Int64, _ thm: Int64, _ thmNam
                 expect,
                 istk
             )
-        } else if (c == 47 && (i + 1) < n && s[i + 1] == 45) {
+        } else if (c == 47 && (i + 1) < n && s[Int(i + 1)] == 45) {
             return xacLeanScanLoop(
                 s,
                 xacLeanSkipBlockComment(s, i + 2, n, 1),
@@ -2063,9 +2063,9 @@ func xacLeanScanLoop(_ s: String, _ i: Int64, _ n: Int64, _ thm: Int64, _ thmNam
                 expect,
                 istk
             )
-        } else if (c == 194 && (i + 1) < n && s[i + 1] == 171) {
+        } else if (c == 194 && (i + 1) < n && s[Int(i + 1)] == 171) {
             return xacLeanScanLoop(s, i + 2, n, thm, thmNames, forb, modName, expect, istk)
-        } else if (c == 194 && (i + 1) < n && s[i + 1] == 187) {
+        } else if (c == 194 && (i + 1) < n && s[Int(i + 1)] == 187) {
             return xacLeanScanLoop(s, i + 2, n, thm, thmNames, forb, modName, 0, istk)
         } else if (c == 123 && istk != nil) {
             return xacLeanScanLoop(s, i + 1, n, thm, thmNames, forb, modName, 0, (istk.0 + 1, istk.1))
@@ -2080,18 +2080,22 @@ func xacLeanScanLoop(_ s: String, _ i: Int64, _ n: Int64, _ thm: Int64, _ thmNam
             } else {
                 return xacLeanScanLoop(s, i + 1, n, thm, thmNames, forb, modName, 0, (istk.0 - 1, istk.1))
             }
-        } else if (c == 33 && (i + 1) < n && s[i + 1] == 34 && i > 0 && (xacLeanIdentCharP(s[i - 1])) != nil) {
+        } else if (c == 33 &&
+            (i + 1) < n &&
+            s[Int(i + 1)] == 34 &&
+            i > 0 &&
+            (xacLeanIdentCharP(s[Int(i - 1)])) != nil) {
             let ir = xacLeanSkipInterpStr(s, i + 2, n)
             if ir.0 != nil {
                 return xacLeanScanLoop(s, ir.1, n, thm, thmNames, forb, modName, 0, (0, istk))
             } else {
                 return xacLeanScanLoop(s, ir.1, n, thm, thmNames, forb, modName, 0, istk)
             }
-        } else if (c == 114 && (i + 1) < n && s[i + 1] == 35) {
+        } else if (c == 114 && (i + 1) < n && s[Int(i + 1)] == 35) {
             let hr = xacLeanCountHashes(s, i + 1, n, 0)
             let hashes = hr.0
             let qpos = hr.1
-            if (hashes > 0 && qpos < n && s[qpos] == 34) {
+            if (hashes > 0 && qpos < n && s[Int(qpos)] == 34) {
                 return xacLeanScanLoop(
                     s,
                     xacLeanSkipRawStr(s, qpos + 1, n, hashes),
@@ -2340,7 +2344,7 @@ func xacAllowedAxiomP(_ ax: String) -> Bool {
 private func xacNextLinePos(_ s: String, _ nl: Int64, _ n: Int64) -> Int64 {
     if nl >= n {
         return n
-    } else if (s[nl] == 13 && (nl + 1) < n && s[nl + 1] == 10) {
+    } else if (s[Int(nl)] == 13 && (nl + 1) < n && s[Int(nl + 1)] == 10) {
         return nl + 2
     } else {
         return nl + 1
@@ -2352,7 +2356,7 @@ private func xacAxiomThmNameOkLoop(_ s: String, _ i: Int64, _ n: Int64) -> Bool 
     if i >= n {
         return true
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c <= 32 || c == 127 || c == 91 || c == 93 || c == 34) {
             return nil
         } else {
@@ -2399,7 +2403,7 @@ private func xacCollectAxiomBody(_ text: String, _ seg: String, _ pos: Int64, _ 
 private func xacHasWsLoop(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return nil
-    } else if xacWsByteP(s[i]) != nil {
+    } else if xacWsByteP(s[Int(i)]) != nil {
         return true
     } else {
         return xacHasWsLoop(s, i + 1, n)
@@ -2429,7 +2433,7 @@ func xacSplitCheckAxiomsLoop(_ s: String, _ i: Int64, _ n: Int64, _ accOk: Bool)
 
 /// Extract the column-0 single-quoted theorem name ending at pos from a Lean 4 '#print axioms' output line.
 func xacExtractQuotedThm(_ line: String, _ pos: Int64) -> Any {
-    if (pos <= 1 || pos >= Int64(line.count) || !(line[0] == 39) || !(line[pos] == 39)) {
+    if (pos <= 1 || pos >= Int64(line.count) || !(line[0] == 39) || !(line[Int(pos)] == 39)) {
         return nil
     } else {
         let tname = sub(line, 1, pos)
@@ -3388,7 +3392,7 @@ func xacAllDigitsP(_ s: String) -> Bool {
 func xacAllDigitsLoop(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return true
-    } else if (s[i] >= 48 && s[i] <= 57) {
+    } else if (s[Int(i)] >= 48 && s[Int(i)] <= 57) {
         return xacAllDigitsLoop(s, i + 1, n)
     } else {
         return nil

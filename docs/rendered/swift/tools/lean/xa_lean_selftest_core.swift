@@ -1080,7 +1080,7 @@ func xalStDigitP(_ c: Any?) -> Any? {
 
 /// Scans backwards over contiguous ASCII digits to locate the start of a line or column number in Lean diagnostics.
 func xalStDigitsBack(_ s: Any?, _ j: Any?) -> Any? {
-    if (j >= 0 && xalStDigitP(s[j]) != nil) {
+    if (j >= 0 && xalStDigitP(s[Int(j)]) != nil) {
         return xalStDigitsBack(s, j - 1)
     } else {
         return j
@@ -1099,10 +1099,10 @@ func xalStErrLinesLoop(_ out: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
         let lstart = xalStDigitsBack(out, lend)
         let ok = (cstart < cend &&
             cstart >= 0 &&
-            out[cstart] == 58 &&
+            out[Int(cstart)] == 58 &&
             lstart < lend &&
             lstart >= 0 &&
-            out[lstart] == 58)
+            out[Int(lstart)] == 58)
         return xalStErrLinesLoop(
             out,
             j + 7,

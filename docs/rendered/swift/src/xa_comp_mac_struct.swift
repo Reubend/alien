@@ -7,7 +7,7 @@ func xaStrHasUpperP(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return nil
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c >= 65 && c <= 90) {
             return true
         } else {

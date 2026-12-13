@@ -2969,34 +2969,8 @@ fn xa_air_rt_w2p_lock_part_10() -> Val {
             vec![vec![sym("m"), sym("i64")]],
             sym("->"),
             None,
-            vec![sym("attrs"), sym("noguard"), sym("no-tc")],
-            vec![
-                sym("if"),
-                vec![sym("!="), vec![sym("xadd"), sym("i64"), vec![sym("i64->ptr"), sym("m")], 8, -1], 1],
-                vec![sym("ret")]
-            ],
-            vec![
-                sym("let"),
-                vec![vec![sym("bytes"), sym("i64"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("m")], 0]]],
-                vec![
-                    sym("impl"),
-                    vec![
-                        sym("linux-kernel"),
-                        vec![
-                            sym("if"),
-                            vec![
-                                sym("!="),
-                                vec![sym("and"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("m")], 16], 4],
-                                0
-                            ],
-                            vec![sym("tailcall"), "rt_w1s_slab_pool_put", sym("m"), sym("bytes")]
-                        ],
-                        vec![sym("sys-void"), sym("munmap"), sym("m"), sym("bytes")]
-                    ],
-                    vec![sym("apple"), vec![sym("call-void"), "rt_pal_munmap_raw", sym("m"), sym("bytes")]],
-                    vec![sym("portable"), vec![sym("sys-void"), sym("munmap"), sym("m"), sym("bytes")]]
-                ]
-            ]
+            vec![sym("attrs"), sym("noguard")],
+            vec![sym("tailcall"), "rt_w1s_slab_drop_tc", sym("m")]
         ]
     ]
 }

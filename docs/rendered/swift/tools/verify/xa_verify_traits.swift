@@ -410,7 +410,7 @@ func xanT9cZencLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return acc
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         return xanT9cZencLoop(
             s,
             i + 1,
@@ -438,7 +438,7 @@ func xanT9cZenc(_ s: Any?) -> Any? {
 func xanT9cLastUu(_ s: Any?, _ i: Any?, _ last: Any?) -> Any? {
     if (i + 1) >= Int64(s.count) {
         return last
-    } else if (s[i] == 95 && s[i + 1] == 95) {
+    } else if (s[Int(i)] == 95 && s[Int(i + 1)] == 95) {
         return xanT9cLastUu(s, i + 2, i + 2)
     } else {
         return xanT9cLastUu(s, i + 1, last)
@@ -590,7 +590,7 @@ func xanT9cPushVec(_ v: Any?, _ i: Any?, _ acc: Any?) -> Any? {
     if i < 0 {
         return acc
     } else {
-        return xanT9cPushVec(v, i - 1, (v[i], acc))
+        return xanT9cPushVec(v, i - 1, (v[Int(i)], acc))
     }
 }
 
@@ -616,7 +616,7 @@ func xanT9cScanReserved(_ stk: Any?) -> Any? {
 func xanT9cHasLetterP(_ s: Any?, _ i: Any?) -> Any? {
     if i >= Int64(s.count) {
         return nil
-    } else if (s[i] >= 97 && s[i] <= 122) {
+    } else if (s[Int(i)] >= 97 && s[Int(i)] <= 122) {
         return true
     } else {
         return xanT9cHasLetterP(s, i + 1)

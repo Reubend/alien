@@ -702,43 +702,52 @@ xan_type_kind_name(Expr, Smap, Dmap) ->
                                         true -> sym;
                                         false -> case (S =:= "slice") of
                                             true -> slice;
-                                            false -> case (S =:= "pid") of
-                                                true -> pid;
-                                                false -> case (S =:= "i64-vec") of
-                                                    true -> i64vec;
-                                                    false -> case (S =:= "i32-vec") of
-                                                        true -> i32vec;
-                                                        false -> case (S =:= "u8-vec") of
-                                                            true -> u8vec;
-                                                            false -> case (S =:= "f32-vec") of
-                                                                true -> f32vec;
-                                                                false -> case (S =:= "f64-vec") of
-                                                                    true -> f64vec;
-                                                                    false -> case ((S =:= "vec") orelse (S =:= "vector")) of
-                                                                        true -> vec;
-                                                                        false -> case (S =:= "pvec") of
-                                                                            true -> pvec;
-                                                                            false -> case (S =:= "map") of
-                                                                                true -> map;
-                                                                                false -> case (S =:= "list") of
-                                                                                    true -> list;
-                                                                                    false -> case (S =:= "pair") of
-                                                                                        true -> pair;
-                                                                                        false -> case ((S =:= "fn") orelse (S =:= "function")) of
-                                                                                            true -> fn;
-                                                                                            false -> case ((S =:= "any") orelse (S =:= "val")) of
-                                                                                                true -> any;
-                                                                                                false -> case (S =:= "future") of
-                                                                                                    true -> nil;
-                                                                                                    false -> case ((not (Smap =:= nil orelse Smap =:= [])) andalso
-                                                                                                        maps:is_key(Expr, Smap) andalso
-                                                                                                        (xan_proper_list_len(al_at(maps:get(Expr, Smap, nil), 0)) =:= 0)) of
-                                                                                                        true -> [struct | [Expr]];
-                                                                                                        false -> case ((not (Dmap =:= nil orelse Dmap =:= [])) andalso
-                                                                                                            maps:is_key(Expr, Dmap) andalso
-                                                                                                            (xan_proper_list_len(al_at(maps:get(Expr, Dmap, nil), 0)) =:= 0)) of
-                                                                                                            true -> [data | [Expr]];
-                                                                                                            false -> nil
+                                            false -> case (S =:= "strbuf") of
+                                                true -> strbuf;
+                                                false -> case (S =:= "ext-bytes") of
+                                                    true -> 'ext-bytes';
+                                                    false -> case (S =:= "mut-bytes") of
+                                                        true -> 'mut-bytes';
+                                                        false -> case (S =:= "pid") of
+                                                            true -> pid;
+                                                            false -> case (S =:= "i64-vec") of
+                                                                true -> i64vec;
+                                                                false -> case (S =:= "i32-vec") of
+                                                                    true -> i32vec;
+                                                                    false -> case (S =:= "u8-vec") of
+                                                                        true -> u8vec;
+                                                                        false -> case (S =:= "f32-vec") of
+                                                                            true -> f32vec;
+                                                                            false -> case (S =:= "f64-vec") of
+                                                                                true -> f64vec;
+                                                                                false -> case ((S =:= "vec") orelse (S =:= "vector")) of
+                                                                                    true -> vec;
+                                                                                    false -> case (S =:= "pvec") of
+                                                                                        true -> pvec;
+                                                                                        false -> case (S =:= "map") of
+                                                                                            true -> map;
+                                                                                            false -> case (S =:= "list") of
+                                                                                                true -> list;
+                                                                                                false -> case (S =:= "pair") of
+                                                                                                    true -> pair;
+                                                                                                    false -> case ((S =:= "fn") orelse (S =:= "function")) of
+                                                                                                        true -> fn;
+                                                                                                        false -> case ((S =:= "any") orelse (S =:= "val")) of
+                                                                                                            true -> any;
+                                                                                                            false -> case (S =:= "future") of
+                                                                                                                true -> nil;
+                                                                                                                false -> case ((not (Smap =:= nil orelse Smap =:= [])) andalso
+                                                                                                                    maps:is_key(Expr, Smap) andalso
+                                                                                                                    (xan_proper_list_len(al_at(maps:get(Expr, Smap, nil), 0)) =:= 0)) of
+                                                                                                                    true -> [struct | [Expr]];
+                                                                                                                    false -> case ((not (Dmap =:= nil orelse Dmap =:= [])) andalso
+                                                                                                                        maps:is_key(Expr, Dmap) andalso
+                                                                                                                        (xan_proper_list_len(al_at(maps:get(Expr, Dmap, nil), 0)) =:= 0)) of
+                                                                                                                        true -> [data | [Expr]];
+                                                                                                                        false -> nil
+                                                                                                                    end
+                                                                                                                end
+                                                                                                            end
                                                                                                         end
                                                                                                     end
                                                                                                 end
@@ -792,7 +801,10 @@ xan_type_kind_sym(Expr, Smap, Dmap, TpBind, Intarg) ->
                         true -> vec;
                         false -> case (S =:= "map") of
                             true -> map;
-                            false -> xan_packed_vec_kind(S)
+                            false -> case (S =:= "strbuf") of
+                                true -> strbuf;
+                                false -> xan_packed_vec_kind(S)
+                            end
                         end
                     end
             end;

@@ -1952,7 +1952,7 @@ private func xanSFillMixes(_ tb: [Int64], _ v: Int64, _ n: Int64) -> [Int64] {
 /// state slot 0, and its length also bounds the term IDs counted in a vector by xan-s-count-signs-fused.
 private func xanSMakeMixes(_ n: Int64) -> [Int64] {
     let m = (n > 0 ? n : 1)
-    return xanSFillMixes(i64VecMake(m, 0), 0, m)
+    return xanSFillMixes([Int64](repeating: 0, count: Int(m)), 0, m)
 }
 
 /// Linear direction hash sum(c_i * mix(v_i)) of a coefficient vector in wrapping fixnum arithmetic (mix read from the
@@ -1974,7 +1974,7 @@ private func xanSCsHash(_ cs: [Any], _ mixes: [Int64], _ h: Int64) -> Any {
             return xanSCsHash(
                 cs.1,
                 mixes,
-                h + (c * (((v >= 0 && v < Int64(mixes.count)) ? mixes[v] : xanSVarMix(v))))
+                h + (c * (((v >= 0 && v < Int64(mixes.count)) ? mixes[Int(v)] : xanSVarMix(v))))
             )
         } else {
             return nil
@@ -2101,11 +2101,11 @@ private func xanSDedupTblLoop(_ act: [Any], _ mixes: [Int64], _ p: Int64, _ tbl:
             )
         }
     } else if mode == 1 {
-        let v = tbl[s]
+        let v = tbl[Int(s)]
         if v == 0 {
             return xanSDedupTblLoop(act, mixes, p, tbl, rows, mask, slow, keyOrder, 2, s2, s2)
         } else {
-            let r = rows[v - 1]
+            let r = rows[Int(v - 1)]
             let item = act.0
             if !(xanSCsNegP(cddr(r), cddr(item))) {
                 return xanSDedupTblLoop(act, mixes, p, tbl, rows, mask, slow, keyOrder, 1, (s + 1) & mask, s2)
@@ -2116,7 +2116,7 @@ private func xanSDedupTblLoop(_ act: [Any], _ mixes: [Int64], _ p: Int64, _ tbl:
             }
         }
     } else {
-        let v = tbl[s]
+        let v = tbl[Int(s)]
         if v == 0 {
             return xanSDedupTblLoop(
                 act.1,
@@ -2132,7 +2132,7 @@ private func xanSDedupTblLoop(_ act: [Any], _ mixes: [Int64], _ p: Int64, _ tbl:
                 0
             )
         } else {
-            let r = rows[v - 1]
+            let r = rows[Int(v - 1)]
             let item = act.0
             if !(xanSCsEqP(cddr(r), cddr(item))) {
                 return xanSDedupTblLoop(act, mixes, p, tbl, rows, mask, slow, keyOrder, 2, (s + 1) & mask, s2)
@@ -2164,7 +2164,7 @@ private func xanSDedupCollect(_ keys: [Any], _ tbl: [Int64], _ rows: [Any], _ sl
         return acc
     } else {
         let k = keys.0
-        let row = (numberp(k) ? rows[tbl[k] - 1] : slow[k])
+        let row = (numberp(k) ? rows[Int(tbl[Int(k)] - 1)] : slow[k])
         return xanSDedupCollect(keys.1, tbl, rows, slow, (row, acc))
     }
 }
@@ -2178,7 +2178,19 @@ func xanSDedupActive(_ act: [Any], _ mixes: [Int64]) -> Any {
         return (nil, nil)
     } else {
         let m = xanSTableSize(n, 8)
-        return xanSDedupTblLoop(act, mixes, 0, i64VecMake(m, 0), apply(vec, act), m - 1, [:], nil, 0, 0, 0)
+        return xanSDedupTblLoop(
+            act,
+            mixes,
+            0,
+            [Int64](repeating: 0, count: Int(m)),
+            apply(vec, act),
+            m - 1,
+            [:],
+            nil,
+            0,
+            0,
+            0
+        )
     }
 }
 
@@ -2413,11 +2425,11 @@ private func xanSEqTblLoop(_ act: [Any], _ mixes: [Int64], _ p: Int64, _ tbl: [I
             )
         }
     } else if mode == 1 {
-        let v = tbl[s]
+        let v = tbl[Int(s)]
         if v == 0 {
             return xanSEqTblLoop(act, mixes, p, tbl, rows, mask, slow, eqs, 2, s2, s2)
         } else {
-            let r = rows[v - 1]
+            let r = rows[Int(v - 1)]
             let it = act.0
             if !(xanSCsNegP(cddr(r), cddr(it))) {
                 return xanSEqTblLoop(act, mixes, p, tbl, rows, mask, slow, eqs, 1, (s + 1) & mask, s2)
@@ -2428,8 +2440,8 @@ private func xanSEqTblLoop(_ act: [Any], _ mixes: [Int64], _ p: Int64, _ tbl: [I
             }
         }
     } else {
-        let v = tbl[s]
-        if (v == 0 || xanSCsEqP(cddr(rows[v - 1]), cddr(act.0))) {
+        let v = tbl[Int(s)]
+        if (v == 0 || xanSCsEqP(cddr(rows[Int(v - 1)]), cddr(act.0))) {
             return xanSEqTblLoop(
                 act.1,
                 mixes,
@@ -2457,7 +2469,19 @@ private func xanSFindEqPairs(_ act: [Any], _ mixes: [Int64]) -> [Any] {
         return nil
     } else {
         let m = xanSTableSize(n, 8)
-        return xanSEqTblLoop(act, mixes, 0, i64VecMake(m, 0), apply(vec, act), m - 1, [:], nil, 0, 0, 0)
+        return xanSEqTblLoop(
+            act,
+            mixes,
+            0,
+            [Int64](repeating: 0, count: Int(m)),
+            apply(vec, act),
+            m - 1,
+            [:],
+            nil,
+            0,
+            0,
+            0
+        )
     }
 }
 
@@ -2760,7 +2784,7 @@ func xanSCountSignsFused(_ act: [Any], _ cs: [Any], _ cnt: [Int64], _ big: XanIn
         let v = p.0
         let c = p.1
         if (v >= 0 && v < Int64(cnt.count)) {
-            let e = cnt[v]
+            let e = cnt[Int(v)]
             return xanSCountSignsFused(
                 act,
                 cs.1,
@@ -2791,7 +2815,7 @@ func xanSPickBestVar(_ vlist: XanIntlist, _ cnt: [Int64], _ big: [Int64: Int64],
         return bestV
     } else {
         let v = vlist.0
-        let e = ((v >= 0 && v < Int64(cnt.count)) ? cnt[v] : big[v, default: 0])
+        let e = ((v >= 0 && v < Int64(cnt.count)) ? cnt[Int(v)] : big[v, default: 0])
         let sc = (e >> 33) * ((e >> 1) & 4294967295)
         if (bestV == nil || sc < bestScore) {
             return xanSPickBestVar(vlist.1, cnt, big, v, sc)
@@ -2939,7 +2963,7 @@ func xanSFmLoop(_ st: Any?, _ trace: Any?) -> Any? {
     } else if st[1] >= st[4] {
         return ["budget", nil, st, trace]
     } else {
-        let v = xanSCountSignsFused(act, nil, i64VecMake(Int64(st[0].count), 0), [:], nil)
+        let v = xanSCountSignsFused(act, nil, [Int64](repeating: 0, count: Int(Int64(st[0].count))), [:], nil)
         if v == nil {
             return ["sat", nil, st, trace]
         } else {

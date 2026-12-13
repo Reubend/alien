@@ -243,7 +243,7 @@ private func xalAsTrimSpaces(_ s: String) -> String {
 
 /// Finds the first non-whitespace index in `s` starting at `i`.
 private func xalAsSkipWsL(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
-    if (i >= n || !(s[i] == 32 || s[i] == 9 || s[i] == 13)) {
+    if (i >= n || !(s[Int(i)] == 32 || s[Int(i)] == 9 || s[Int(i)] == 13)) {
         return i
     } else {
         return xalAsSkipWsL(s, i + 1, n)
@@ -252,7 +252,7 @@ private func xalAsSkipWsL(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
 
 /// Finds one past the last non-whitespace index in `s[lo..hi)`.
 private func xalAsSkipWsR(_ s: String, _ lo: Int64, _ hi: Int64) -> Int64 {
-    if (hi <= lo || !(s[hi - 1] == 32 || s[hi - 1] == 9 || s[hi - 1] == 13)) {
+    if (hi <= lo || !(s[Int(hi - 1)] == 32 || s[Int(hi - 1)] == 9 || s[Int(hi - 1)] == 13)) {
         return hi
     } else {
         return xalAsSkipWsR(s, lo, hi - 1)
@@ -277,7 +277,7 @@ private func xalAsCheckAxList(_ toks: [String]) -> Bool {
 private func xalAsSplitByte(_ s: String, _ sep: Int64, _ i: Int64, _ start: Int64, _ acc: [String]) -> [String] {
     if i >= Int64(s.count) {
         return reverse((sub(s, start, Int64(s.count)), acc))
-    } else if s[i] == sep {
+    } else if s[Int(i)] == sep {
         return xalAsSplitByte(s, sep, i + 1, i + 1, (sub(s, start, i), acc))
     } else {
         return xalAsSplitByte(s, sep, i + 1, start, acc)

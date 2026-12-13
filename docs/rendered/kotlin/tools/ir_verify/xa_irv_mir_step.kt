@@ -4228,7 +4228,7 @@ private fun xavAmirFnBoundsErr(fent: Any?, ll: Any?, fnEntries: XaiStrSet, codeL
 // Allocate fresh `!vec` state table of size `nb + 2` seeded with entry state `st0` at block 0.
 // !unique: -> (!vec any)
 private fun xavAmirInitInVec(nb: Long, st0: XaiAmirSt): List<Any?> {
-    val v: List<Any?> = vecMake(nb + 2L, null) // !unique
+    val v: List<Any?> = List((nb + 2L).toInt()) { null } // !unique
     return (v + (0L to st0))
 }
 
@@ -4254,7 +4254,7 @@ private fun xavAmirWlRun(nb: Long, bmap: XaiBlkVec, imap: XaiInstVec, llist: Lis
         fuel,
         eqM,
         if ((xavRtTbl(rtTbls, 17L, null)) != null) need or 8L else need,
-        vecMake(nb, null)
+        List(nb.toInt()) { null }
     )
     if (ok != null) {
         return Pair(true, msg)
@@ -4278,7 +4278,7 @@ private fun xavAmirWlRun(nb: Long, bmap: XaiBlkVec, imap: XaiInstVec, llist: Lis
             fuel,
             eqM,
             need or 8L,
-            vecMake(nb, null)
+            List(nb.toInt()) { null }
         )
         return Pair(null, if (ok2 != null) msg else msg2)
     }
@@ -5370,7 +5370,7 @@ private fun xavFxretCheckFn(fe: Any?, icache: Map<Any?, Any?>, fxset: XaiStrSet)
             }
         }
         val roots = Pair(0L, mapKeys(xavEqAddrBlks(imap, 0L, n, l2b, emptyMap())))
-        val inm = xavFxretSeedRoots(roots, vecMake(nb, null))
+        val inm = xavFxretSeedRoots(roots, List(nb.toInt()) { null })
         return xavFxretWl(
             roots,
             nb,

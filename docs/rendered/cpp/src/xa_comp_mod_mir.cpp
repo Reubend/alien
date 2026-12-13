@@ -5961,10 +5961,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto m6 = al_if(al_is_int(xa_lbl_get_val("rt_call_clo_vec", tbl)), [&]() { return (m5 | int64_t{64}); }, [&]() { return m5; });
   const auto m7 = al_if(al_is_int(xa_lbl_get_val("m4b_parse_cli_dashdash", tbl)), [&]() { return (m6 | int64_t{128}); }, [&]() { return m6; });
   const auto m8 = al_if(al_is_int(xa_lbl_get_val("rt_sb_longjmp", tbl)), [&]() { return (m7 | int64_t{256}); }, [&]() { return m7; });
-  if (al_is_int(xa_lbl_get_val("rt_crc32c_hw", tbl))) {
-    return (m8 | int64_t{512});
+  const auto m9 = al_if(al_is_int(xa_lbl_get_val("rt_crc32c_hw", tbl)), [&]() { return (m8 | int64_t{512}); }, [&]() { return m8; });
+  if (al_is_int(xa_lbl_get_val("rt_x64_wr_slow", tbl))) {
+    return (m9 | int64_t{2048});
   } else {
-    return m8;
+    return m9;
   }
 }
 

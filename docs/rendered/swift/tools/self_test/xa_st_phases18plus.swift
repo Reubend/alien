@@ -4485,7 +4485,7 @@ func xatRgHeavySrcP(_ src: Any?) -> Any? {
 
 /// Prepend a unit onto bucket index `bidx` of the 14-slot LPT bucket vector.
 func xatRgPushBkt(_ bkts: Any?, _ bidx: Any?, _ unit: Any?) -> Any? {
-    return bkts.merging([bidx: (unit, bkts[bidx])]) { _, new in new }
+    return bkts.merging([bidx: (unit, bkts[Int(bidx)])]) { _, new in new }
 }
 
 /// Flatten the 14-slot LPT bucket vector (0..13, heaviest first) into one ordered work-unit list.
@@ -4493,7 +4493,7 @@ func xatRgFlattenBkts(_ bkts: Any?, _ idx: Any?, _ acc: Any?) -> Any? {
     if idx < 0 {
         return acc
     } else {
-        return xatRgFlattenBkts(bkts, idx - 1, xatRevPrepend(bkts[idx], acc))
+        return xatRgFlattenBkts(bkts, idx - 1, xatRevPrepend(bkts[Int(idx)], acc))
     }
 }
 

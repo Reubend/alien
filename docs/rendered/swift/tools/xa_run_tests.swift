@@ -56,7 +56,7 @@ func xrtWriteStdout(_ text: String) -> Any? {
     let n = Int64(text.count)
     if n == 0 {
         return nil
-    } else if text[n - 1] == 10 {
+    } else if text[Int(n - 1)] == 10 {
         return print(sub(text, 0, n - 1))
     } else {
         return print(text)
@@ -69,7 +69,7 @@ func xrtWriteStderr(_ text: String) -> Any? {
     let n = Int64(text.count)
     if n == 0 {
         return nil
-    } else if text[n - 1] == 10 {
+    } else if text[Int(n - 1)] == 10 {
         return printErr(sub(text, 0, n - 1))
     } else {
         return printErr(text)
@@ -82,7 +82,7 @@ func xrtCombineOutput(_ out: String, _ err: String) -> String {
         return out
     } else if Int64(out.count) == 0 {
         return err
-    } else if out[Int64(out.count) - 1] == 10 {
+    } else if out[Int(Int64(out.count) - 1)] == 10 {
         return out + err
     } else {
         return out + "\n" + err
@@ -404,7 +404,7 @@ func xrtUsageText(_ prog: Any?) -> Any? {
 func xrtSkipZeros(_ raw: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return n
-    } else if raw[i] == 48 {
+    } else if raw[Int(i)] == 48 {
         return xrtSkipZeros(raw, i + 1, n)
     } else {
         return i
@@ -972,7 +972,7 @@ func xrtDefDashByteP(_ c: Any?) -> Any? {
 func xrtAllDefDashP(_ kw: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
-    } else if xrtDefDashByteP(kw[i]) != nil {
+    } else if xrtDefDashByteP(kw[Int(i)]) != nil {
         return xrtAllDefDashP(kw, i + 1, n)
     } else {
         return nil
@@ -1002,11 +1002,11 @@ func xrtNameDelimP(_ c: Any?) -> Any? {
 /// Scan forward over non-whitespace bytes to find the end of a column-0 form keyword.
 func xrtScanKwEnd(_ ln: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if (i < n &&
-        !(xrtHwsByteP(ln[i]) != nil) &&
-        !(ln[i] == 40) &&
-        !(ln[i] == 41) &&
-        !(ln[i] == 91) &&
-        !(ln[i] == 93)) {
+        !(xrtHwsByteP(ln[Int(i)]) != nil) &&
+        !(ln[Int(i)] == 40) &&
+        !(ln[Int(i)] == 41) &&
+        !(ln[Int(i)] == 91) &&
+        !(ln[Int(i)] == 93)) {
         return xrtScanKwEnd(ln, i + 1, n)
     } else {
         return i
@@ -1015,7 +1015,7 @@ func xrtScanKwEnd(_ ln: Any?, _ i: Any?, _ n: Any?) -> Any? {
 
 /// Scan forward past horizontal whitespace bytes.
 func xrtSkipHws(_ ln: Any?, _ i: Any?, _ n: Any?) -> Any? {
-    if (i < n && xrtHwsByteP(ln[i]) != nil) {
+    if (i < n && xrtHwsByteP(ln[Int(i)]) != nil) {
         return xrtSkipHws(ln, i + 1, n)
     } else {
         return i
@@ -1024,7 +1024,7 @@ func xrtSkipHws(_ ln: Any?, _ i: Any?, _ n: Any?) -> Any? {
 
 /// Scan forward over name token bytes (anything except whitespace, '[', ']', '(', ')').
 func xrtScanNameEnd(_ ln: Any?, _ i: Any?, _ n: Any?) -> Any? {
-    if (i < n && !(xrtNameDelimP(ln[i]) != nil)) {
+    if (i < n && !(xrtNameDelimP(ln[Int(i)]) != nil)) {
         return xrtScanNameEnd(ln, i + 1, n)
     } else {
         return i
@@ -1039,11 +1039,11 @@ func xrtExtractDefName(_ ln: String) -> String? {
     } else {
         let kwEnd = xrtScanKwEnd(ln, 1, n)
         let kw = sub(ln, 1, kwEnd)
-        if (!(xrtDefKeywordP(kw) != nil) || kwEnd >= n || !(xrtHwsByteP(ln[kwEnd]) != nil)) {
+        if (!(xrtDefKeywordP(kw) != nil) || kwEnd >= n || !(xrtHwsByteP(ln[Int(kwEnd)]) != nil)) {
             return nil
         } else {
             let nm0 = xrtSkipHws(ln, kwEnd, n)
-            let nmStart = ((nm0 < n && ln[nm0] == 40) ? xrtSkipHws(ln, nm0 + 1, n) : nm0)
+            let nmStart = ((nm0 < n && ln[Int(nm0)] == 40) ? xrtSkipHws(ln, nm0 + 1, n) : nm0)
             let nmEnd = xrtScanNameEnd(ln, nmStart, n)
             if nmEnd > nmStart {
                 return sub(ln, nmStart, nmEnd)
@@ -1072,7 +1072,7 @@ func xrtReaderDelimP(_ c: Int64) -> Bool {
 
 /// Test whether ln[i] exists and is byte b.
 func xrtByteAtP(_ ln: String, _ i: Int64, _ n: Int64, _ b: Int64) -> Bool {
-    return (i < n && ln[i] == b)
+    return (i < n && ln[Int(i)] == b)
 }
 
 /// Advance the reader's lexical state over ln[i..n): 0 = code, 34 = inside a "string", 124 = inside a |symbol| (both
@@ -1081,7 +1081,7 @@ func xrtLexLineState(_ ln: String, _ i: Int64, _ n: Int64, _ st: Int64, _ atTok:
     if i >= n {
         return st
     } else {
-        let c = ln[i]
+        let c = ln[Int(i)]
         if !(st == 0) {
             if c == 92 {
                 return xrtLexLineState(ln, i + 2, n, st, nil)
@@ -1225,7 +1225,7 @@ func xrtScanVmBuiltinsLine(_ ln: Any?, _ pos: Any?, _ n: Any?, _ have: Any?) -> 
         return have
     } else {
         let p1 = xrtSkipHws(ln, hit + 15, n)
-        if (p1 < n && ln[p1] == 34) {
+        if (p1 < n && ln[Int(p1)] == 34) {
             let q2 = bytesFindByte(ln, p1 + 1, 34)
             if q2 < 0 {
                 return have
@@ -1256,7 +1256,7 @@ func xrtLispCommentCut(_ ln: Any?, _ i: Any?, _ n: Any?, _ inStr: Any?, _ esc: A
     if i >= n {
         return n
     } else {
-        let c = ln[i]
+        let c = ln[Int(i)]
         if inStr != nil {
             if esc != nil {
                 return xrtLispCommentCut(ln, i + 1, n, true, nil)

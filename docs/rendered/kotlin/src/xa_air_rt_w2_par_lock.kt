@@ -2369,30 +2369,8 @@ private fun xaAirRtW2pLockPart10(): Any? {
             listOf(listOf("m", "i64")),
             "->",
             null,
-            listOf("attrs", "noguard", "no-tc"),
-            listOf(
-                "if",
-                listOf("!=", listOf("xadd", "i64", listOf("i64->ptr", "m"), 8L, -1L), 1L),
-                listOf("ret")
-            ),
-            listOf(
-                "let",
-                listOf(listOf("bytes", "i64", listOf("load", "i64", listOf("i64->ptr", "m"), 0L))),
-                listOf(
-                    "impl",
-                    listOf(
-                        "linux-kernel",
-                        listOf(
-                            "if",
-                            listOf("!=", listOf("and", listOf("load", "i64", listOf("i64->ptr", "m"), 16L), 4L), 0L),
-                            listOf("tailcall", "rt_w1s_slab_pool_put", "m", "bytes")
-                        ),
-                        listOf("sys-void", "munmap", "m", "bytes")
-                    ),
-                    listOf("apple", listOf("call-void", "rt_pal_munmap_raw", "m", "bytes")),
-                    listOf("portable", listOf("sys-void", "munmap", "m", "bytes"))
-                )
-            )
+            listOf("attrs", "noguard"),
+            listOf("tailcall", "rt_w1s_slab_drop_tc", "m")
         )
     )
 }

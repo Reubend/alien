@@ -868,7 +868,7 @@ func xaAirWproofSubstInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> 
     if i >= n {
         return acc
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let args = xaAirInstArgs(ins)
         let dsts = xaAirInstDsts(ins)
@@ -895,7 +895,7 @@ func xaAirWproofLenofInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ subst: Any?, _
     if i >= n {
         return acc
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let desc = xaAirH2lVsDesc(String(xaAirInstOp(ins)), ins, subst, valtbl, blocks)
         let kt = (desc == nil ? nil : xaAirH2lVsTagKt(desc.0))
         return xaAirWproofLenofInsts(
@@ -915,7 +915,7 @@ private func xaAirWproofScanSubstBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ s
     if b >= nb {
         return subst
     } else {
-        let insts = xaAirBlkInsts(blocks[b])
+        let insts = xaAirBlkInsts(blocks[Int(b)])
         return xaAirWproofScanSubstBlks(
             blocks,
             b + 1,
@@ -930,7 +930,7 @@ private func xaAirWproofScanLenofBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ v
     if b >= nb {
         return lenof
     } else {
-        let insts = xaAirBlkInsts(blocks[b])
+        let insts = xaAirBlkInsts(blocks[Int(b)])
         return xaAirWproofScanLenofBlks(
             blocks,
             b + 1,
@@ -947,7 +947,7 @@ func xaAirWproofScanBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ valtbl: Any?, 
     if b >= nb {
         return (subst, lenof)
     } else {
-        let insts = xaAirBlkInsts(blocks[b])
+        let insts = xaAirBlkInsts(blocks[Int(b)])
         let s1 = xaAirWproofSubstInsts(insts, 0, Int64(insts.count), subst)
         return xaAirWproofScanBlks(
             blocks,
@@ -1031,7 +1031,7 @@ func xaAirWproofSafeInstP(_ ins: Any?) -> Any? {
 func xaAirWproofSafeInstsP(_ insts: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
-    } else if xaAirWproofSafeInstP(insts[i]) != nil {
+    } else if xaAirWproofSafeInstP(insts[Int(i)]) != nil {
         return xaAirWproofSafeInstsP(insts, i + 1, n)
     } else {
         return nil
@@ -1084,9 +1084,9 @@ func xaAirWproofEdgeTruth(_ targs: Any?, _ bname: Any?) -> Any? {
 /// length reads and their operands) reaches the branch kill-free, so a length read before a kill is never current.
 func xaAirWproofEdgeRels(_ fi: Any?, _ p: Any?, _ x: Any?, _ lvl: Any?) -> Any? {
     let blocks = fi[1]
-    let term = xaAirBlkTerm(blocks[p])
+    let term = xaAirBlkTerm(blocks[Int(p)])
     let targs = (term == nil ? nil : xaAirTermArgs(term))
-    let tr = ((term != nil && String(xaAirTermOp(term)) == "br") ? xaAirWproofEdgeTruth(targs, xaAirBlkName(blocks[x])) : nil)
+    let tr = ((term != nil && String(xaAirTermOp(term)) == "br") ? xaAirWproofEdgeTruth(targs, xaAirBlkName(blocks[Int(x)])) : nil)
     let rs = ({
         if tr == nil {
             return nil
@@ -1115,7 +1115,7 @@ func xaAirWproofPredsRels(_ fi: Any?, _ ps: Any?, _ x: Any?, _ ins: Any?, _ lvl:
         if !(ins.index(forKey: p) != nil) {
             return "none"
         } else {
-            let blk = fi[1][p]
+            let blk = fi[1][Int(p)]
             let insts = xaAirBlkInsts(blk)
             let safe = xaAirWproofSafeInstsP(insts, 0, Int64(insts.count))
             let out = (safe != nil ? xaAirWproofRelsUnion(ins[p], xaAirWproofEdgeRels(fi, p, x, lvl)) : nil)
@@ -1200,7 +1200,7 @@ func xaAirWproofArgRoots(_ args: Any?, _ subst: Any?, _ acc: Any?) -> Any? {
 /// W1/W2 facts at the call in block `b` before instruction `i` (`-1` for terminator), skipping `shape-raw` when
 /// `need-shape-p` is nil (the callee has no struct shape needs).
 private func xaAirWproofSiteFactsOpt(_ fi: Any?, _ b: Any?, _ i: Any?, _ args: Any?, _ ins: Any?, _ lvl: Any?, _ needShapeP: Any?) -> Any? {
-    let insts = xaAirBlkInsts(fi[1][b])
+    let insts = xaAirBlkInsts(fi[1][Int(b)])
     let upto = (i < 0 ? Int64(insts.count) : i)
     let roots = xaAirWproofArgRoots(args, fi[3], nil)
     let pos = xaAirWproofPosMap(roots, 0, [:])
@@ -1227,7 +1227,7 @@ func xaAirWproofInstSites(_ insts: Any?, _ i: Any?, _ n: Any?, _ b: Any?, _ name
     if i >= n {
         return acc
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let args = xaAirInstArgs(ins)
         let cn = ((op == "call" || op == "call.u") ? xaAirVCalleeName(args) : nil)
@@ -1247,7 +1247,7 @@ func xaAirWproofBlkSites(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ names: Any?, _
     if b >= nb {
         return reverse(acc)
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let a1 = xaAirWproofInstSites(insts, 0, Int64(insts.count), b, names, acc)
         let term = xaAirBlkTerm(blk)
@@ -1269,7 +1269,7 @@ private func xaAirWproofInstSitesFl(_ insts: Any?, _ i: Int64, _ n: Int64, _ b: 
     if i >= n {
         return (acc, fl)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op0 = xaAirInstOp(ins)
         let op = (stringp(op0) ? op0 : String(op0))
         let args = xaAirInstArgs(ins)
@@ -1307,7 +1307,7 @@ private func xaAirWproofBlkSitesFl(_ blocks: Any?, _ b: Int64, _ nb: Int64, _ na
     if b >= nb {
         return (reverse(acc), fl)
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let r = xaAirWproofInstSitesFl(insts, 0, Int64(insts.count), b, names, nm, acc, fl)
         let a1 = r.0
@@ -1452,7 +1452,7 @@ func xaAirWproofBackIdP(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ bname: Any?, _ 
     if b >= nb {
         return true
     } else {
-        let term = xaAirBlkTerm(blocks[b])
+        let term = xaAirBlkTerm(blocks[Int(b)])
         let eds = (term == nil ? nil : xaAirWproofEdgesTo(xaAirTermArgs(term), bname, nil))
         if (xaAirWproofArgsIdP(eds, j, pn)) != nil {
             return xaAirWproofBackIdP(blocks, b + 1, nb, bname, j, pn)
@@ -1577,7 +1577,7 @@ func xaAirWproofNinstsLoop(_ blocks: Any?, _ b: Any?, _ acc: Any?) -> Any? {
     if b >= Int64(blocks.count) {
         return acc
     } else {
-        return xaAirWproofNinstsLoop(blocks, b + 1, acc + Int64(xaAirBlkInsts(blocks[b]).count))
+        return xaAirWproofNinstsLoop(blocks, b + 1, acc + Int64(xaAirBlkInsts(blocks[Int(b)]).count))
     }
 }
 
@@ -1626,9 +1626,9 @@ func xaAirWproofLoopKernelP(_ fn: Any?) -> Any? {
 func xaAirWproofHasLoopP(_ blocks: Any?, _ b: Any?) -> Any? {
     if b >= Int64(blocks.count) {
         return nil
-    } else if (xaAirVHasAttrP(xaAirBlkAttrs(blocks[b]), "loop-header")) != nil {
+    } else if (xaAirVHasAttrP(xaAirBlkAttrs(blocks[Int(b)]), "loop-header")) != nil {
         return true
-    } else if (xaAirWproofHasCallP(xaAirBlkInsts(blocks[b]), 0)) != nil {
+    } else if (xaAirWproofHasCallP(xaAirBlkInsts(blocks[Int(b)]), 0)) != nil {
         return true
     } else {
         return xaAirWproofHasLoopP(blocks, b + 1)
@@ -1639,7 +1639,7 @@ func xaAirWproofHasLoopP(_ blocks: Any?, _ b: Any?) -> Any? {
 func xaAirWproofHasCallP(_ insts: Any?, _ i: Any?) -> Any? {
     if i >= Int64(insts.count) {
         return nil
-    } else if String(xaAirInstOp(insts[i])) == "call" {
+    } else if String(xaAirInstOp(insts[Int(i)])) == "call" {
         return true
     } else {
         return xaAirWproofHasCallP(insts, i + 1)
@@ -1863,7 +1863,7 @@ func xaAirWproofParamAlias(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ eds: Any?, _
     if b >= nb {
         return subst
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let es = xaSbGetVal(xaAirBlkName(blk), eds)
         return xaAirWproofParamAlias(
             blocks,
@@ -2100,7 +2100,7 @@ func xaAirWproofFnPreP(_ blocks: Any?, _ b: Any?, _ names: Any?, _ c: Any?, _ w:
     } else if b >= Int64(blocks.count) {
         return nil
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let term = xaAirBlkTerm(blk)
         let tc = (term != nil &&
@@ -2116,7 +2116,7 @@ func xaAirWproofInstsPre(_ insts: Any?, _ i: Any?, _ n: Any?, _ names: Any?, _ c
     if (i >= n || (c != nil && w != nil)) {
         return (c, w)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let args = xaAirInstArgs(ins)
         let c1 = (c != nil || (op == "call" && (xaSbHasP(xaAirVCalleeName(args), names)) != nil))
@@ -2487,7 +2487,7 @@ func xaAirWproofVecWithLoop(_ v: Any?, _ k: Any?, _ i: Any?, _ x: Any?, _ acc: A
     if k < 0 {
         return acc
     } else {
-        return xaAirWproofVecWithLoop(v, k - 1, i, x, ((k == i ? x : v[k]), acc))
+        return xaAirWproofVecWithLoop(v, k - 1, i, x, ((k == i ? x : v[Int(k)]), acc))
     }
 }
 
@@ -2502,7 +2502,7 @@ func xaAirWproofRefsBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ tbl: Any?, _ b
     if b >= nb {
         return nil
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let term = xaAirBlkTerm(blk)
         let insts = xaAirBlkInsts(blk)
         return ((term != nil &&
@@ -2517,7 +2517,7 @@ func xaAirWproofRefsInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ tbl: Any?, _ ba
     if i >= n {
         return nil
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let isv = vecp(ins)
         let o0 = (isv != nil ? ins[2] : xaAirInstOp(ins))
         let o = (stringp(o0) ? o0 : String(o0))
@@ -2598,7 +2598,7 @@ func xaAirWproofRtBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ fname: Any?, _ s
     if b >= nb {
         return reverse(acc)
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let term = xaAirBlkTerm(blk)
         let te = (term == nil ? nil : sm[xaAirWproofSiteKey(b, -1)])
@@ -2640,7 +2640,7 @@ func xaAirWproofRtInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ b: Any?, _ fname:
     if i >= n {
         return reverse(acc)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let k = xaAirWproofSiteKey(b, i)
         let se = sm[k]
         return xaAirWproofRtInsts(
@@ -2799,7 +2799,12 @@ func xaAirWproofLPdefs(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ acc: [AnyHashabl
     if b >= nb {
         return acc
     } else {
-        return xaAirWproofLPdefs(blocks, b + 1, nb, xaAirWproofLPdefPs(xaAirBlkParams(blocks[b]), b, 0, acc))
+        return xaAirWproofLPdefs(
+            blocks,
+            b + 1,
+            nb,
+            xaAirWproofLPdefPs(xaAirBlkParams(blocks[Int(b)]), b, 0, acc)
+        )
     }
 }
 
@@ -2824,7 +2829,7 @@ func xaAirWproofLEdges(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ acc: [AnyHashabl
     if b >= nb {
         return acc
     } else {
-        let term = xaAirBlkTerm(blocks[b])
+        let term = xaAirBlkTerm(blocks[Int(b)])
         return xaAirWproofLEdges(
             blocks,
             b + 1,
@@ -2948,9 +2953,9 @@ func xaAirWproofLTag0P(_ fi: Any?, _ v: Any?, _ b: Any?, _ steps: Any?) -> Any? 
 
 /// True when the edge `p -> b` is the true edge of a fixnum tag test of `v`'s value word.
 func xaAirWproofLTag0EdgeP(_ fi: Any?, _ p: Any?, _ b: Any?, _ v: Any?) -> Any? {
-    let term = xaAirBlkTerm(fi[1][p])
+    let term = xaAirBlkTerm(fi[1][Int(p)])
     let targs = (term == nil ? nil : xaAirTermArgs(term))
-    let tr = ((term != nil && String(xaAirTermOp(term)) == "br") ? xaAirWproofEdgeTruth(targs, xaAirBlkName(fi[1][b])) : nil)
+    let tr = ((term != nil && String(xaAirTermOp(term)) == "br") ? xaAirWproofEdgeTruth(targs, xaAirBlkName(fi[1][Int(b)])) : nil)
     let c = (tr == true ? xaAirWproofLDef(fi, nth(0, targs)) : nil)
     let ca = (c == nil ? nil : xaAirInstArgs(c))
     let a = ({
@@ -3076,9 +3081,9 @@ func xaAirWproofLVecKindP(_ fi: Any?, _ x: Any?) -> Any? {
 
 /// True when the edge `p -> b` is the true edge of a vector subtag test of `x`.
 func xaAirWproofLSubtagEdgeP(_ fi: Any?, _ p: Any?, _ b: Any?, _ x: Any?) -> Any? {
-    let term = xaAirBlkTerm(fi[1][p])
+    let term = xaAirBlkTerm(fi[1][Int(p)])
     let targs = (term == nil ? nil : xaAirTermArgs(term))
-    let tr = ((term != nil && String(xaAirTermOp(term)) == "br") ? xaAirWproofEdgeTruth(targs, xaAirBlkName(fi[1][b])) : nil)
+    let tr = ((term != nil && String(xaAirTermOp(term)) == "br") ? xaAirWproofEdgeTruth(targs, xaAirBlkName(fi[1][Int(b)])) : nil)
     let c = (tr == true ? xaAirWproofLDef(fi, nth(0, targs)) : nil)
     let ca = (c == nil ? nil : xaAirInstArgs(c))
     let a = ({
@@ -3117,7 +3122,7 @@ func xaAirWproofLFixP(_ fi: Any?, _ op: Any?) -> Any? {
         return xaAirWproofLFixDefP(ins)
     } else {
         let pd = (r == nil ? nil : xaSbGetVal(r, fi[4].0))
-        let eds = (pd == nil ? nil : xaSbGetVal(xaAirBlkName(fi[1][pd.0]), fi[4].1))
+        let eds = (pd == nil ? nil : xaSbGetVal(xaAirBlkName(fi[1][Int(pd.0)]), fi[4].1))
         return (pairp(eds) && !(pd.0 == 0) && (xaAirWproofLFixEdsP(fi, eds, pd.1)) != nil)
     }
 }
@@ -3180,11 +3185,11 @@ func xaAirWproofLNoovfAt(_ fi: Any?, _ flag: Any?, _ b: Any?, _ steps: Any?) -> 
 
 /// True when the edge `p -> b` is the false edge of a `br` on the variable `flag`.
 func xaAirWproofLFalseEdgeP(_ fi: Any?, _ p: Any?, _ b: Any?, _ flag: Any?) -> Any? {
-    let term = xaAirBlkTerm(fi[1][p])
+    let term = xaAirBlkTerm(fi[1][Int(p)])
     let targs = (term == nil ? nil : xaAirTermArgs(term))
     return (term != nil &&
         String(xaAirTermOp(term)) == "br" &&
-        xaAirWproofEdgeTruth(targs, xaAirBlkName(fi[1][b])) == "f" &&
+        xaAirWproofEdgeTruth(targs, xaAirBlkName(fi[1][Int(b)])) == "f" &&
         xaAirVOpTag(nth(0, targs)) == "var" &&
         xaAirVOpArg1(nth(0, targs)) == flag)
 }
@@ -3299,7 +3304,7 @@ func xaAirWproofLEvalMul(_ fi: Any?, _ a: Any?, _ b: Any?, _ fuel: Any?) -> Any?
 /// Normal form of block parameter `r`: every incoming edge's argument at its position evaluates to one equal form.
 func xaAirWproofLEvalParam(_ fi: Any?, _ r: Any?, _ fuel: Any?) -> Any? {
     let pd = xaSbGetVal(r, fi[4].0)
-    let eds = (pd == nil ? nil : xaSbGetVal(xaAirBlkName(fi[1][pd.0]), fi[4].1))
+    let eds = (pd == nil ? nil : xaSbGetVal(xaAirBlkName(fi[1][Int(pd.0)]), fi[4].1))
     if (eds == nil || pd.0 == 0) {
         return nil
     } else {
@@ -3480,7 +3485,7 @@ func xaAirWproofLCondRels(_ fi: Any?, _ cOp: Any?, _ truth: Any?) -> Any? {
 /// Relations of a `b1` join parameter `r`: those every incoming argument establishes with value `truth`.
 func xaAirWproofLJoinRels(_ fi: Any?, _ r: Any?, _ truth: Any?) -> Any? {
     let pd = xaSbGetVal(r, fi[4].0)
-    let eds = (pd == nil ? nil : xaSbGetVal(xaAirBlkName(fi[1][pd.0]), fi[4].1))
+    let eds = (pd == nil ? nil : xaSbGetVal(xaAirBlkName(fi[1][Int(pd.0)]), fi[4].1))
     if eds == nil {
         return nil
     } else {
@@ -3715,7 +3720,7 @@ func xaAirWproofLHasBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ ws: Any?) -> A
     if b >= nb {
         return nil
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let term = xaAirBlkTerm(blk)
         let insts = xaAirBlkInsts(blk)
         return ((term != nil &&
@@ -3731,7 +3736,7 @@ func xaAirWproofLHasInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ ws: Any?) -> An
     if i >= n {
         return nil
     } else if ({
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         return ((xaAirWproofWorkerCallP(String(xaAirInstOp(ins)), xaAirInstArgs(ins), ws)) != nil ||
             pairp(xaAirWproofClauseOf(xaAirInstAttrs(ins))))
     }()) != nil {
@@ -3746,7 +3751,7 @@ func xaAirWproofLInsts(_ fi: Any?, _ insts: Any?, _ i: Any?, _ n: Any?, _ b: Any
     if i >= n {
         return (reverse(acc), errs)
     } else {
-        let x = insts[i]
+        let x = insts[Int(i)]
         let op = String(xaAirInstOp(x))
         let args = xaAirInstArgs(x)
         let site = ((xaAirWproofWorkerCallP(op, args, fi[9])) != nil ||
@@ -3771,7 +3776,7 @@ func xaAirWproofLBlks(_ fi: Any?, _ b: Any?, _ nb: Any?, _ ins: Any?, _ strict: 
     if b >= nb {
         return (reverse(acc), errs)
     } else {
-        let blk = fi[1][b]
+        let blk = fi[1][Int(b)]
         let insts = xaAirBlkInsts(blk)
         let ir = xaAirWproofLInsts(fi, insts, 0, Int64(insts.count), b, ins, strict, nil, errs)
         let term = xaAirBlkTerm(blk)
@@ -3850,7 +3855,7 @@ func xaAirWproofU2Blks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ fname: Any?, _ w
     if b >= nb {
         return acc
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let term = xaAirBlkTerm(blk)
         let a1 = ({
             if term == nil {
@@ -3880,7 +3885,7 @@ func xaAirWproofU2Insts(_ insts: Any?, _ i: Any?, _ fname: Any?, _ ws: Any?, _ a
     if i >= Int64(insts.count) {
         return acc
     } else {
-        let x = insts[i]
+        let x = insts[Int(i)]
         let args = xaAirInstArgs(x)
         return xaAirWproofU2Insts(
             insts,
@@ -3960,7 +3965,7 @@ func xaAirWproofTriples(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ acc: Any?) -> A
     if b >= nb {
         return acc
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let term = xaAirBlkTerm(blk)
         let a1 = (term == nil ? acc : ([xaAirTermOp(term), xaAirTermArgs(term), xaAirTermAttrs(term)], acc))
         return xaAirWproofTriples(blocks, b + 1, nb, xaAirWproofTriplesInsts(xaAirBlkInsts(blk), 0, a1))
@@ -3972,7 +3977,7 @@ func xaAirWproofTriplesInsts(_ insts: Any?, _ i: Any?, _ acc: Any?) -> Any? {
     if i >= Int64(insts.count) {
         return acc
     } else {
-        let x = insts[i]
+        let x = insts[Int(i)]
         return xaAirWproofTriplesInsts(
             insts,
             i + 1,
@@ -4038,7 +4043,7 @@ func xaAirWproofCertInP(_ fs: Any?) -> Any? {
 /// True when instruction `i` of `insts` cannot kill a witness whose operand chain holds the roots of `own`: a safe
 /// instruction (xa-air-wproof-safe-inst-p), or a store into a still-unescaped fresh allocation outside that chain.
 func xaAirWproofKfInstP(_ fi: Any?, _ own: Any?, _ insts: Any?, _ i: Any?) -> Any? {
-    let ins = insts[i]
+    let ins = insts[Int(i)]
     let args = xaAirInstArgs(ins)
     let b = ((String(xaAirInstOp(ins)) == "l.store" && pairp(args) && pairp(args.1)) ? xaAirH2lVsRoot(nth(1, args), fi[3]) : nil)
     let ve = ((b == nil || (own.index(forKey: b) != nil)) ? nil : xaAirVValEntry(b, fi[2]))
@@ -4047,7 +4052,7 @@ func xaAirWproofKfInstP(_ fi: Any?, _ own: Any?, _ insts: Any?, _ i: Any?) -> An
     return (xaAirWproofSafeInstP(ins) != nil ||
         ((o == "l.alloc" || o == "l.alloc.fill") &&
             (xaAirWproofDstsHaveP(xaAirInstDsts(d), b)) != nil &&
-            xaAirBlkInsts(fi[1][nth(3, ve)]) == insts &&
+            xaAirBlkInsts(fi[1][Int(nth(3, ve))]) == insts &&
             nth(4, ve) < i &&
             (xaAirWproofNoescP(fi, b, insts, nth(4, ve) + 1, i)) != nil))
 }
@@ -4055,7 +4060,7 @@ func xaAirWproofKfInstP(_ fi: Any?, _ own: Any?, _ insts: Any?, _ i: Any?) -> An
 /// True when instructions `k..i` of `insts` use the allocation `b` only as an `l.store` base: no tag, call, stored
 /// value, address arithmetic or other alias of it exists yet, so a store into it cannot reach a witnessed value.
 func xaAirWproofNoescP(_ fi: Any?, _ b: Any?, _ insts: Any?, _ k: Any?, _ i: Any?) -> Any? {
-    let x = (k > i ? nil : insts[k])
+    let x = (k > i ? nil : insts[Int(k)])
     let `as` = (x == nil ? nil : xaAirInstArgs(x))
     let st = (x != nil && String(xaAirInstOp(x)) == "l.store" && pairp(`as`) && pairp(`as`.1))
     if x == nil {
@@ -4131,7 +4136,7 @@ private func xaAirWproofSuccAddV(_ ps: Any?, _ x: Int64, _ sm: [Any]) -> [Any] {
         return sm
     } else {
         let p = ps.0
-        return xaAirWproofSuccAddV(ps.1, x, vecSet(sm, p, (x, sm[p])))
+        return xaAirWproofSuccAddV(ps.1, x, vecSet(sm, p, (x, sm[Int(p)])))
     }
 }
 
@@ -4150,7 +4155,7 @@ private func xaAirWproofSuccsV(_ preds: Any?, _ b: Int64, _ nb: Int64, _ sm: [An
 private func xaAirWproofReachVPush(_ ns: Any?, _ work: Any?, _ nbr: [Any], _ seen: [Int64], _ acc: Any?) -> Any? {
     if pairp(ns) {
         let y = ns.0
-        if seen[y] == 0 {
+        if seen[Int(y)] == 0 {
             return xaAirWproofReachVPush(ns.1, (y, work), nbr, i64VecSet(seen, y, 1), (y, acc))
         } else {
             return xaAirWproofReachVPush(ns.1, work, nbr, seen, acc)
@@ -4158,7 +4163,7 @@ private func xaAirWproofReachVPush(_ ns: Any?, _ work: Any?, _ nbr: [Any], _ see
     } else if work == nil {
         return (seen, acc)
     } else {
-        return xaAirWproofReachVPush(nbr[work.0], work.1, nbr, seen, acc)
+        return xaAirWproofReachVPush(nbr[Int(work.0)], work.1, nbr, seen, acc)
     }
 }
 
@@ -4173,7 +4178,7 @@ private func xaAirWproofReachV(_ work: Any?, _ nbr: [Any], _ seen: [Int64], _ ac
 private func xaAirWproofReachMPush(_ ns: Any?, _ work: Any?, _ nbr: Any?, _ seen: [Int64]) -> [Int64] {
     if pairp(ns) {
         let y = ns.0
-        if seen[y] == 0 {
+        if seen[Int(y)] == 0 {
             return xaAirWproofReachMPush(ns.1, (y, work), nbr, i64VecSet(seen, y, 1))
         } else {
             return xaAirWproofReachMPush(ns.1, work, nbr, seen)
@@ -4195,9 +4200,9 @@ private func xaAirWproofReachM(_ work: Any?, _ nbr: Any?, _ seen: [Int64]) -> [I
 private func xaAirWproofMidKfV(_ fi: Any?, _ own: Any?, _ ks: Any?, _ bk: [Int64]) -> Any? {
     if ks == nil {
         return true
-    } else if (!(bk[ks.0] == 0) &&
+    } else if (!(bk[Int(ks.0)] == 0) &&
         ({
-            let `is` = xaAirBlkInsts(fi[1][ks.0])
+            let `is` = xaAirBlkInsts(fi[1][Int(ks.0)])
             return !((xaAirWproofKfInstsP(fi, own, `is`, 0, Int64(`is`.count))) != nil)
         }())) {
         return nil
@@ -4212,30 +4217,35 @@ private func xaAirWproofMidKfV(_ fi: Any?, _ own: Any?, _ ks: Any?, _ bk: [Int64
 func xaAirWproofKfP(_ fi: Any?, _ own: Any?, _ q: Any?, _ j: Any?, _ p: Any?, _ upto: Any?) -> Any? {
     let blocks = fi[1]
     let nb = Int64(blocks.count)
-    let qis = xaAirBlkInsts(blocks[q])
-    let pis = xaAirBlkInsts(blocks[p])
+    let qis = xaAirBlkInsts(blocks[Int(q)])
+    let pis = xaAirBlkInsts(blocks[Int(p)])
     let pn = (upto < 0 ? Int64(pis.count) : upto)
     let direct = (q == p && j < pn)
     if (direct != nil && !((xaAirWproofKfInstsP(fi, own, qis, j + 1, pn)) != nil)) {
         return nil
     } else {
         let dr = (Int64(fi.count) > 11 ? fi[11] : nil)
-        if (dr != nil && dr[q] >= 0 && dr[q] >= dr[p]) {
+        if (dr != nil && dr[Int(q)] >= 0 && dr[Int(q)] >= dr[Int(p)]) {
             return direct
         } else {
             let sm = ((Int64(fi.count) > 10 && vecp(fi[10])) ? fi[10] : xaAirWproofSuccsV(fi[5], 0, nb, xaAirMkVecFill(nb, nil)))
-            let qsuccs = sm[q]
+            let qsuccs = sm[Int(q)]
             if qsuccs == nil {
                 return direct
             } else {
-                let fwr = xaAirWproofReachV(qsuccs, sm, i64VecMake(nb, 0), nil)
-                let around = !(fwr.0[p] == 0)
+                let fwr = xaAirWproofReachV(qsuccs, sm, [Int64](repeating: 0, count: Int(nb)), nil)
+                let around = !(fwr.0[Int(p)] == 0)
                 if !(around != nil) {
                     return direct
                 } else {
                     return ((xaAirWproofKfInstsP(fi, own, qis, j + 1, Int64(qis.count))) != nil &&
                         (xaAirWproofKfInstsP(fi, own, pis, 0, pn)) != nil &&
-                        (xaAirWproofMidKfV(fi, own, fwr.1, xaAirWproofReachM(fi[5][p], fi[5], i64VecMake(nb, 0)))) != nil)
+                        (xaAirWproofMidKfV(
+                            fi,
+                            own,
+                            fwr.1,
+                            xaAirWproofReachM(fi[5][p], fi[5], [Int64](repeating: 0, count: Int(nb)))
+                        )) != nil)
                 }
             }
         }
@@ -4248,7 +4258,7 @@ func xaAirWproofMidKfP(_ fi: Any?, _ own: Any?, _ ks: Any?, _ bk: Any?) -> Any? 
         return true
     } else if ((bk.index(forKey: ks.0) != nil) &&
         ({
-            let `is` = xaAirBlkInsts(fi[1][ks.0])
+            let `is` = xaAirBlkInsts(fi[1][Int(ks.0)])
             return !((xaAirWproofKfInstsP(fi, own, `is`, 0, Int64(`is`.count))) != nil)
         }())) {
         return nil
@@ -4304,7 +4314,7 @@ func xaAirWproofAnchors(_ fi: Any?, _ lvl: Any?, _ ops: Any?, _ fuel: Any?, _ ow
 /// Incoming arguments of AIR-L join parameter `r` over every edge (none for an entry or unknown parameter).
 func xaAirWproofJoinArgs(_ fi: Any?, _ r: Any?) -> Any? {
     let pd = xaSbGetVal(r, fi[4].0)
-    let eds = ((pd == nil || pd.0 == 0) ? nil : xaSbGetVal(xaAirBlkName(fi[1][pd.0]), fi[4].1))
+    let eds = ((pd == nil || pd.0 == 0) ? nil : xaSbGetVal(xaAirBlkName(fi[1][Int(pd.0)]), fi[4].1))
     return xaAirWproofNthArgs(eds, pd.1, nil)
 }
 
@@ -4327,12 +4337,12 @@ func xaAirWproofDefPos(_ fi: Any?, _ r: Any?) -> Any? {
     if (b < 0 || b >= Int64(blocks.count)) {
         return nil
     } else {
-        let insts = xaAirBlkInsts(blocks[b])
+        let insts = xaAirBlkInsts(blocks[Int(b)])
         let vi = (pairp(ve) ? nth(3, (pairp(ve) ? ve.1 : nil)) : nil)
         if (numberp(vi) &&
             vi >= 0 &&
             vi < Int64(insts.count) &&
-            (xaAirWproofDstsHaveP(xaAirInstDsts(insts[vi]), r)) != nil) {
+            (xaAirWproofDstsHaveP(xaAirInstDsts(insts[Int(vi)]), r)) != nil) {
             return (b, vi)
         } else {
             let i = xaAirWproofDstIdx(insts, 0, r)
@@ -4349,7 +4359,7 @@ func xaAirWproofDefPos(_ fi: Any?, _ r: Any?) -> Any? {
 func xaAirWproofDstIdx(_ insts: Any?, _ i: Any?, _ r: Any?) -> Any? {
     if i >= Int64(insts.count) {
         return -1
-    } else if (xaAirWproofDstsHaveP(xaAirInstDsts(insts[i]), r)) != nil {
+    } else if (xaAirWproofDstsHaveP(xaAirInstDsts(insts[Int(i)]), r)) != nil {
         return i
     } else {
         return xaAirWproofDstIdx(insts, i + 1, r)
@@ -4465,8 +4475,8 @@ func xaAirWproofAllocAtoms(_ fi: Any?, _ r: Any?, _ xop: Any?) -> Any? {
     let x = (xaAirVOpTag(xop) == "var" ? xaAirVOpArg1(xop) : nil)
     let ap = (x == nil ? nil : xaAirWproofDefPos(fi, x))
     let tp = xaAirWproofDefPos(fi, r)
-    let insts = (ap == nil ? nil : xaAirBlkInsts(fi[1][ap.0]))
-    let a = (ap == nil ? nil : insts[ap.1])
+    let insts = (ap == nil ? nil : xaAirBlkInsts(fi[1][Int(ap.0)]))
+    let a = (ap == nil ? nil : insts[Int(ap.1)])
     let aa = (a == nil ? nil : xaAirInstArgs(a))
     if (a == nil ||
         tp == nil ||
@@ -4494,7 +4504,7 @@ func xaAirWproofStoreAtoms(_ fi: Any?, _ insts: Any?, _ i: Any?, _ n: Any?, _ x:
     if i >= n {
         return acc
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let args = xaAirInstArgs(ins)
         let st = (String(xaAirInstOp(ins)) == "l.store" &&
             xaListLen(args) == 4 &&

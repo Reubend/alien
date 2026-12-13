@@ -142,7 +142,7 @@ private func xaeT21aValidTypeSymP(_ s: Any?) -> Bool {
             return (n > 0 &&
                 !(low == "_") &&
                 !(low[0] == 47) &&
-                !(low[n - 1] == 47) &&
+                !(low[Int(n - 1)] == 47) &&
                 ({
                     if low[0] == 33 {
                         return (n > 1 &&

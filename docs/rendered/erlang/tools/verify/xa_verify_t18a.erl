@@ -957,7 +957,7 @@ xan_t18a_ty_class_sym(Ty, Genv) ->
                                                 true -> al_cons(true, map);
                                                 false -> case (not (Pk =:= nil orelse Pk =:= [])) of
                                                     true -> [true | [pk, al_sym((S ++ "p")), Pk]];
-                                                    false -> case al_truthy(member(S, ["fn", "function", "slice", "pid", "future", "strbuf", "pvec"])) of
+                                                    false -> case al_truthy(member(S, ["fn", "function", "slice", "pid", "future", "strbuf", "ext-bytes", "mut-bytes", "pvec"])) of
                                                         true -> xan_t18a_unmod(Ty);
                                                         false -> case ((not (Tps =:= nil orelse Tps =:= [])) andalso maps:is_key(Ty, Tps)) of
                                                             true -> xan_t18a_cannot(Ty);
@@ -1477,6 +1477,9 @@ xan_t18a_preds() ->
         'f64-vecp',
         pidp,
         slicep,
+        strbufp,
+        'ext-bytes-p',
+        'mut-bytes-p',
         functionp
     ].
 

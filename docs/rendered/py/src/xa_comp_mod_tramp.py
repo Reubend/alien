@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 89 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 90 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1279,9 +1279,61 @@ def xa_air_m4b_tramp_cli_call_ir_g(acc):
         syscall()
     )
 
-# Emit M4b `rt_gc_entry` (when `gc-p`), `rt_call_clo`, `rt_tail_guard*` (when `tguard-p`), and `rt_call_clo_vec` (when `cvec-p`).
-def xa_air_m4b_tramp_clo_ir_shaken(acc, tc_r15_p, gc_p, tguard_p, cvec_p):
-    a0 = (acc if (not al_truthy(gc_p)) else (xa_asm(
+# Emit shared x86-64 out-of-line slow half `rt_x64_wr_slow(r10=obj) -> r10=0|1` of `rt_w1d_vec_writable` (0 pushes,
+# clobbers only r10/r11/RFLAGS; works in both gs: and tc-r15 modes).
+# local
+def xa_air_m4b_tramp_wr_slow_onto(acc):
+    return xa_asm(
+        acc,
+        label("rt_x64_wr_slow"),
+        mov_rr(11, 10),
+        mov_rgs(10, 65488),
+        test_rr(10, 10),
+        jcc("ne", ".Lm4b_wrs_no"),
+        mov_rgs(10, 65496),
+        test_rr(10, 10),
+        jcc("ne", ".Lm4b_wrs_no"),
+        mov_rgs(10, 320),
+        test_rr(10, 10),
+        jcc("e", ".Lm4b_wrs_sbok"),
+        cmp_ri(10, 3),
+        jcc("ne", ".Lm4b_wrs_no"),
+        label(".Lm4b_wrs_sbok"),
+        mov_rgs(10, 40),
+        cmp_rr(11, 10),
+        jcc("b", ".Lm4b_wrs_slab"),
+        mov_rgs(10, 56),
+        cmp_rr(11, 10),
+        jcc("b", ".Lm4b_wrs_yes"),
+        label(".Lm4b_wrs_slab"),
+        mov_rr(10, 11),
+        and_ri(10, 4095),
+        cmp_ri(10, 16),
+        jcc("ne", ".Lm4b_wrs_no"),
+        mov_rm(10, 11, 0),
+        and_ri(10, 4),
+        test_rr(10, 10),
+        jcc("e", ".Lm4b_wrs_no"),
+        mov_rm(10, 11, -8),
+        cmp_ri(10, 1),
+        jcc("ne", ".Lm4b_wrs_no"),
+        mov_rm(10, 11, 0),
+        shr_ri(10, 8),
+        add_rr(10, 11),
+        mov_rm(10, 10, 0),
+        test_rr(10, 10),
+        jcc("ne", ".Lm4b_wrs_no"),
+        label(".Lm4b_wrs_yes"),
+        mov_ri(10, 1),
+        ret(),
+        label(".Lm4b_wrs_no"),
+        xor_rr(10, 10),
+        ret()
+    )
+
+# Emit M4b `rt_gc_entry` (when `gc-p`), `rt_x64_wr_slow` (when `wr-p`), `rt_call_clo`, `rt_tail_guard*`, `rt_call_clo_vec`.
+def xa_air_m4b_tramp_clo_ir_shaken(acc, tc_r15_p, gc_p, tguard_p, cvec_p, wr_p):
+    a00 = (acc if (not al_truthy(gc_p)) else (xa_asm(
         acc,
         label("rt_gc_entry"),
         push(5),
@@ -1312,6 +1364,7 @@ def xa_air_m4b_tramp_clo_ir_shaken(acc, tc_r15_p, gc_p, tguard_p, cvec_p):
         pop(5),
         ret()
     )))
+    a0 = (xa_air_m4b_tramp_wr_slow_onto(a00) if al_truthy(wr_p) else a00)
     a1 = xa_air_m4b_tramp_clo_ir_core_a(a0)
     a2 = (xa_air_rt_emit_tail_guard_x64_onto(a1) if al_truthy(tguard_p) else a1)
     if al_truthy(cvec_p):
@@ -1319,9 +1372,9 @@ def xa_air_m4b_tramp_clo_ir_shaken(acc, tc_r15_p, gc_p, tguard_p, cvec_p):
     else:
         return a2
 
-# Emit M4b `rt_gc_entry`, `rt_call_clo`, and `rt_call_clo_vec` with optional tc-r15 2-root GC mode.
+# Emit M4b `rt_gc_entry`, `rt_x64_wr_slow`, `rt_call_clo`, and `rt_call_clo_vec` with optional tc-r15 2-root GC mode.
 def xa_air_m4b_tramp_clo_ir_opts(acc, tc_r15_p):
-    return xa_air_m4b_tramp_clo_ir_shaken(acc, tc_r15_p, True, True, True)
+    return xa_air_m4b_tramp_clo_ir_shaken(acc, tc_r15_p, True, True, True, True)
 
 # Segment A core of `rt_call_clo` (without `rt_tail_guard`, emitted conditionally by caller).
 def xa_air_m4b_tramp_clo_ir_core_a(acc):
@@ -2483,13 +2536,14 @@ def xa_air_m4b_trampoline_ir_mask(mask):
     sblj_p = al_bool((not al_num_eq((mask & 256), 0)))
     crc_p = al_bool((not al_num_eq((mask & 512), 0)))
     catch_p = al_bool((not al_num_eq((mask & 1024), 0)))
+    wr_p = al_bool((not al_num_eq((mask & 2048), 0)))
     a0 = xa_air_m4b_tramp_start_prefix_ir_opts(dd_p, None)
     a1 = xa_asm(a0, jcc("e", (".Lm4b_exit0" if al_truthy(cli_main_p) else ".Lm4b_nocli")))
     a2 = xa_air_m4b_tramp_start_custom_ir(a1)
     a3 = (a2 if al_truthy(cli_main_p) else xa_air_m4b_tramp_start_generic_ir(a2))
     a4 = xa_air_m4b_tramp_cli_helpers_ir_opts(dd_p, xa_air_m4b_tramp_start_exit_ir(a3))
     a5 = (a4 if al_truthy(cli_main_p) else xa_air_m4b_tramp_cli_call_ir(a4))
-    a6 = xa_air_m4b_tramp_clo_ir_shaken(a5, None, gc_p, tguard_p, cvec_p)
+    a6 = xa_air_m4b_tramp_clo_ir_shaken(a5, None, gc_p, tguard_p, cvec_p, wr_p)
     a7 = (xa_air_m4b_tramp_try_unwind_ir(a6) if al_truthy(try_p) else (xa_air_m4b_tramp_catch_only_ir_td(a6, None) if al_truthy(catch_p) else a6))
     a8 = (xa_air_m4b_tramp_par_sb_ir(a7) if al_truthy(full_sb_p) else (
         lambda b0:
@@ -2500,7 +2554,7 @@ def xa_air_m4b_trampoline_ir_mask(mask):
 
 # Assemble the startup path, leaving out the generic dispatcher only for a proven custom CLI export.
 def xa_air_m4b_trampoline_ir_opts(cli_main_p):
-    return xa_air_m4b_trampoline_ir_mask((1023 if al_truthy(cli_main_p) else 1022))
+    return xa_air_m4b_trampoline_ir_mask((3071 if al_truthy(cli_main_p) else 3070))
 
 # General-purpose trampoline layout used by JIT hosts and by template/self-test tooling.
 def xa_air_m4b_trampoline_ir():

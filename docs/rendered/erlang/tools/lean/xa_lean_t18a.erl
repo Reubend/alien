@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 85 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 86 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xal_t18a_bform_p/1, xal_t18a_desugar/1, xal_t18a_new_pat_p/1, xal_t18a_pat_p/1, xal_t18a_ty_test/4, xal_t18a_pat_conds/5, xal_t18a_pat_binds/6, xal_t18a_dg_p/1, xal_t18a_clause_p/1, xal_t18a_typed_cls_p/1, xal_t18a_emit_clause/7, xal_t18a_expr_head_p/1]).
 
@@ -1112,12 +1112,20 @@ xal_t18a_filter_syms(Xs, Acc) ->
         end
     end.
 
+%% Prepend reversed list `rxs` onto `tail`, preserving improper dotted tails without tripping list guards.
+% local
+xal_t18a_rev_onto(Rxs, Tail) ->
+    case (Rxs =:= nil orelse Rxs =:= []) of
+        true -> Tail;
+        false -> xal_t18a_rev_onto(al_cdr(Rxs), al_cons(al_car(Rxs), Tail))
+    end.
+
 %% Rewrite every type pattern's type (inside its quote) through xal-t18a-ty-exp, tracking the enclosing type
 %% parameters; returns `(cons t forms)` or the first diagnostic.
 % local
 xal_t18a_ty_pass(E, Ctx, Tps, Acc) ->
     case (not (is_list(E) andalso E =/= [])) of
-        true -> al_cons(true, xal_append_fast(lists:reverse(Acc), E));
+        true -> al_cons(true, xal_t18a_rev_onto(Acc, E));
         false -> xal_let_ok(
             (x(xal_t18a_ty_node(al_car(E), Ctx, Tps)))(),
             xal_t18a_ty_pass(al_cdr(E), Ctx, Tps, al_cons(x, Acc))

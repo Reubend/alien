@@ -1642,7 +1642,8 @@ function xaObjX64TrampsShaken(tcR15P: unknown, androidP: unknown, win64P: unknow
           )
       )
   );
-  const t0 = xaAirM4bTrampCloIrShaken(null, tcR15P, gcP, tguardP, cvecP);
+  const wrP = (al_truthy(usesJitP) ? usesJitP : xaSbHasP("rt_x64_wr_slow", refM));
+  const t0 = xaAirM4bTrampCloIrShaken(null, tcR15P, gcP, tguardP, cvecP, wrP);
   const t1 = (al_truthy(tryP) ? xaAirM4bTrampTryUnwindIrTd(t0, tcR15P, ffiP) : (al_truthy(catchP) ? xaAirM4bTrampCatchOnlyIrTd(t0, tcR15P) : t0));
   const t2 = xaAirM4bTrampParSbIrShaken(t1, tcR15P, androidP, cloneP, sbljP, usesJitP);
   const t2b = ((al_truthy(usesJitP) || al_truthy(xaSbHasP("rt_crc32c_hw", refM))) ? xaRtCrc32cHwOnto(t2) : t2);

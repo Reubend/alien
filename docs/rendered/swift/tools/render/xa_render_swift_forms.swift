@@ -1520,7 +1520,7 @@ private func xarSwIndentBlock(_ s: String, _ pad: String) -> String {
     if (Int64(s.count) == 0 || Int64(pad.count) == 0) {
         return s
     } else {
-        return pad + xarIndentCont((s[Int64(s.count) - 1] == 10 ? sub(s, 0, Int64(s.count) - 1) : s), pad) + "\n"
+        return pad + xarIndentCont((s[Int(Int64(s.count) - 1)] == 10 ? sub(s, 0, Int64(s.count) - 1) : s), pad) + "\n"
     }
 }
 

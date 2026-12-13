@@ -120,7 +120,7 @@ func xaoLeanSanLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ start: Any?, _ acc: Any?)
             return bytesConcat(reverse(acc1))
         }
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if xaoLeanIdentCharP(c) != nil {
             return xaoLeanSanLoop(s, i + 1, n, start, acc)
         } else {
@@ -178,7 +178,7 @@ func xaoLeanEscLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ start: Any?, _ acc: Any?)
             return bytesConcat(reverse(acc1))
         }
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         let esc = ({
             switch c {
             case 34:

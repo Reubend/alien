@@ -262,7 +262,7 @@ enum AcrEtsCore {
     // !unique: -> !i64-vec
     static func i64tNewSeeded(_ initCap: Int64, _ seed: Int64) -> [Int64] {
         let cap = etsPow2Cap(initCap, itMaxCap())
-        let v: [Int64] = i64VecMake(itOffSlots() + (cap << 1), 0) // !unique
+        let v: [Int64] = [Int64](repeating: 0, count: Int(itOffSlots() + (cap << 1))) // !unique
         return i64VecSet(
             i64VecSet(
                 i64VecSet(i64VecSet(i64VecSet(v, itOffCap(), cap), itOffMask(), cap - 1), itOffNid0(), -1),
@@ -282,32 +282,32 @@ enum AcrEtsCore {
 
     /// Read table slot capacity (power of two).
     static func i64tCap(_ tab: [Int64]) -> Int64 {
-        return tab[itOffCap()]
+        return tab[Int(itOffCap())]
     }
 
     /// Read table slot bitmask (cap - 1).
     static func i64tMask(_ tab: [Int64]) -> Int64 {
-        return tab[itOffMask()]
+        return tab[Int(itOffMask())]
     }
 
     /// Read total live entry count (including key 0 when present).
     static func i64tSize(_ tab: [Int64]) -> Int64 {
-        return tab[itOffCnt()]
+        return tab[Int(itOffCnt())]
     }
 
     /// Return 1 if key 0 is currently stored, else 0.
     static func i64tHas0(_ tab: [Int64]) -> Int64 {
-        return tab[itOffHas0()]
+        return tab[Int(itOffHas0())]
     }
 
     /// Read stored value for key 0 (valid when i64t-has0 is 1).
     static func i64tVal0(_ tab: [Int64]) -> Int64 {
-        return tab[itOffVal0()]
+        return tab[Int(itOffVal0())]
     }
 
     /// Read timing-wheel node id for key 0 (-1 if persistent or absent).
     static func i64tNid0(_ tab: [Int64]) -> Int64 {
-        return tab[itOffNid0()]
+        return tab[Int(itOffNid0())]
     }
 
     /// Update timing-wheel node id for key 0 in place.
@@ -318,38 +318,38 @@ enum AcrEtsCore {
 
     /// Read scratch return slot 0 from the last mutation.
     static func i64tRet0(_ tab: [Int64]) -> Int64 {
-        return tab[itOffRet0()]
+        return tab[Int(itOffRet0())]
     }
 
     /// Read the 60-bit per-table HashDoS seed stored in tab.
     static func i64tSeed(_ tab: [Int64]) -> Int64 {
-        return tab[itOffSeed()]
+        return tab[Int(itOffSeed())]
     }
 
     /// True when inserting a brand-new nonzero key would reach the 75% load threshold.
     static func i64tNeedsGrowP(_ tab: [Int64]) -> Bool {
-        let nzc = tab[itOffCnt()] - tab[itOffHas0()]
-        let cap = tab[itOffCap()]
+        let nzc = tab[Int(itOffCnt())] - tab[Int(itOffHas0())]
+        let cap = tab[Int(itOffCap())]
         return ((nzc + 1) << 2) >= (cap * 3)
     }
 
     /// True iff tab can double its slot capacity without exceeding the 8,388,608-slot cap.
     static func i64tCanGrowP(_ tab: [Int64]) -> Bool {
-        return tab[itOffCap()] < itMaxCap()
+        return tab[Int(itOffCap())] < itMaxCap()
     }
 
     /// True when load falls to <= 12.5% (or empty) above the initial floor, warranting a hysteresis-safe shrink.
     static func i64tShouldShrinkP(_ tab: [Int64]) -> Bool {
-        let cap = tab[itOffCap()]
-        let icap = tab[itOffIcap()]
-        let nzc = tab[itOffCnt()] - tab[itOffHas0()]
+        let cap = tab[Int(itOffCap())]
+        let icap = tab[Int(itOffIcap())]
+        let nzc = tab[Int(itOffCnt())] - tab[Int(itOffHas0())]
         return (cap > icap && (nzc == 0 || (cap >= 64 && (nzc << 3) <= cap)))
     }
 
     /// Compute shrunk power-of-two slot capacity (>= init-cap, targeting <= 25% load post-shrink).
     static func i64tShrinkTarget(_ tab: [Int64]) -> Int64 {
-        let icap = tab[itOffIcap()]
-        let nzc = tab[itOffCnt()] - tab[itOffHas0()]
+        let icap = tab[Int(itOffIcap())]
+        let nzc = tab[Int(itOffCnt())] - tab[Int(itOffHas0())]
         let need = nzc << 2
         let p = etsPow2Cap((need < 16 ? 16 : need), itMaxCap())
         if p < icap {
@@ -361,7 +361,7 @@ enum AcrEtsCore {
 
     /// Linear probe for nonzero key: returns slot >= 0 on hit or -(empty_slot + 1) < 0 on miss.
     private static func i64tProbe(_ tab: [Int64], _ key: Int64, _ slot: Int64, _ mask: Int64) -> Int64 {
-        let k = tab[itOffSlots() + (slot << 1)]
+        let k = tab[Int(itOffSlots() + (slot << 1))]
         if k == key {
             return slot
         } else if k == 0 {
@@ -374,14 +374,14 @@ enum AcrEtsCore {
     /// Locate key: -2 if key == 0 and present, >= 0 for nonzero hit slot, -1 if absent.
     static func i64tFindSlot(_ tab: [Int64], _ key: Int64) -> Int64 {
         if key == 0 {
-            if tab[itOffHas0()] == 1 {
+            if tab[Int(itOffHas0())] == 1 {
                 return -2
             } else {
                 return -1
             }
         } else {
-            let mask = tab[itOffMask()]
-            let seed = tab[itOffSeed()]
+            let mask = tab[Int(itOffMask())]
+            let seed = tab[Int(itOffSeed())]
             let r = i64tProbe(tab, key, splitmix61Seeded(key, seed) & mask, mask)
             if r >= 0 {
                 return r
@@ -394,17 +394,17 @@ enum AcrEtsCore {
     /// Retrieve value for key in O(1), or nil if absent.
     static func i64tGet(_ tab: [Int64], _ key: Int64) -> Int64? {
         if key == 0 {
-            if tab[itOffHas0()] == 1 {
-                return tab[itOffVal0()]
+            if tab[Int(itOffHas0())] == 1 {
+                return tab[Int(itOffVal0())]
             } else {
                 return nil
             }
         } else {
-            let mask = tab[itOffMask()]
-            let seed = tab[itOffSeed()]
+            let mask = tab[Int(itOffMask())]
+            let seed = tab[Int(itOffSeed())]
             let r = i64tProbe(tab, key, splitmix61Seeded(key, seed) & mask, mask)
             if r >= 0 {
-                return tab[(itOffSlots() + (r << 1)) + 1]
+                return tab[Int((itOffSlots() + (r << 1)) + 1)]
             } else {
                 return nil
             }
@@ -420,7 +420,7 @@ enum AcrEtsCore {
     // !unique: dst: !i64-vec, -> !i64-vec
     private static func i64tRehashInsert(_ dst: [Int64], _ key: Int64, _ val: Int64, _ slot: Int64, _ mask: Int64) -> [Int64] {
         let off = itOffSlots() + (slot << 1)
-        if dst[off] == 0 {
+        if dst[Int(off)] == 0 {
             return i64VecSet(i64VecSet(dst, off, key), off + 1, val)
         } else {
             return i64tRehashInsert(dst, key, val, (slot + 1) & mask, mask)
@@ -434,11 +434,11 @@ enum AcrEtsCore {
             return dst
         } else {
             let off = itOffSlots() + (i << 1)
-            let k = old[off]
+            let k = old[Int(off)]
             if k == 0 {
                 return i64tResizeLoop(old, dst, i + 1, oldCap, nmask, seed)
             } else {
-                let v = old[off + 1]
+                let v = old[Int(off + 1)]
                 return i64tResizeLoop(
                     old,
                     i64tRehashInsert(dst, k, v, splitmix61Seeded(k, seed) & nmask, nmask),
@@ -457,25 +457,25 @@ enum AcrEtsCore {
         if ncap > itMaxCap() {
             fatalError("acr_ets_core: i64 shard capacity exceeded")
         } else {
-            let ocap = old[itOffCap()]
+            let ocap = old[Int(itOffCap())]
             let nmask = ncap - 1
-            let seed = old[itOffSeed()]
-            let d0: [Int64] = i64VecMake(itOffSlots() + (ncap << 1), 0) // !unique
+            let seed = old[Int(itOffSeed())]
+            let d0: [Int64] = [Int64](repeating: 0, count: Int(itOffSlots() + (ncap << 1))) // !unique
             let d1: [Int64] = i64VecSet(
                 i64VecSet(i64VecSet(d0, itOffCap(), ncap), itOffMask(), nmask),
                 itOffCnt(),
-                old[itOffCnt()]
+                old[Int(itOffCnt())]
             ) // !unique
             let d2: [Int64] = i64VecSet(
                 i64VecSet(
-                    i64VecSet(i64VecSet(d1, itOffHas0(), old[itOffHas0()]), itOffVal0(), old[itOffVal0()]),
+                    i64VecSet(i64VecSet(d1, itOffHas0(), old[Int(itOffHas0())]), itOffVal0(), old[Int(itOffVal0())]),
                     itOffNid0(),
-                    old[itOffNid0()]
+                    old[Int(itOffNid0())]
                 ),
                 itOffSeed(),
                 seed
             ) // !unique
-            let d3: [Int64] = i64VecSet(d2, itOffIcap(), old[itOffIcap()]) // !unique
+            let d3: [Int64] = i64VecSet(d2, itOffIcap(), old[Int(itOffIcap())]) // !unique
             return i64tResizeLoop(old, d3, 0, ocap, nmask, seed)
         }
     }
@@ -483,7 +483,7 @@ enum AcrEtsCore {
     /// Allocate a 2x-capacity table and rehash all entries from borrowed old table.
     // !unique: -> !i64-vec
     static func i64tGrowCopy(_ old: [Int64]) -> [Int64] {
-        let ocap = old[itOffCap()]
+        let ocap = old[Int(itOffCap())]
         if ocap >= itMaxCap() {
             fatalError("acr_ets_core: i64 shard capacity exceeded")
         } else {
@@ -497,11 +497,11 @@ enum AcrEtsCore {
         if i >= ocap {
             return ntn
         } else {
-            let nid = otn[i]
+            let nid = otn[Int(i)]
             if nid < 0 {
                 return i64tRemapTnodes(old, ntab, otn, ntn, i + 1, ocap)
             } else {
-                let k = old[itOffSlots() + (i << 1)]
+                let k = old[Int(itOffSlots() + (i << 1))]
                 let ns = i64tFindSlot(ntab, k)
                 return i64tRemapTnodes(old, ntab, otn, (ns >= 0 ? i32VecSet(ntn, ns, nid) : ntn), i + 1, ocap)
             }
@@ -514,11 +514,11 @@ enum AcrEtsCore {
         if i >= ocap {
             return w
         } else {
-            let nid = otn[i]
+            let nid = otn[Int(i)]
             if nid < 0 {
                 return i64tRemapWheel(old, ntab, otn, w, i + 1, ocap)
             } else {
-                let k = old[itOffSlots() + (i << 1)]
+                let k = old[Int(itOffSlots() + (i << 1))]
                 let ns = i64tFindSlot(ntab, k)
                 return i64tRemapWheel(old, ntab, otn, (ns >= 0 ? Wh.wheelSetHt(w, nid, ns) : w), i + 1, ocap)
             }
@@ -529,8 +529,8 @@ enum AcrEtsCore {
     // !unique: tab: !i64-vec, -> !i64-vec
     static func i64tPutNoGrow(_ tab: [Int64], _ key: Int64, _ val: Int64) -> [Int64] {
         if key == 0 {
-            let was0 = tab[itOffHas0()]
-            let cnt = tab[itOffCnt()]
+            let was0 = tab[Int(itOffHas0())]
+            let cnt = tab[Int(itOffCnt())]
             let t1: [Int64] = i64VecSet(
                 i64VecSet(i64VecSet(tab, itOffHas0(), 1), itOffVal0(), val),
                 itOffCnt(),
@@ -538,8 +538,8 @@ enum AcrEtsCore {
             ) // !unique
             return i64VecSet(t1, itOffRet0(), -2)
         } else {
-            let mask = tab[itOffMask()]
-            let seed = tab[itOffSeed()]
+            let mask = tab[Int(itOffMask())]
+            let seed = tab[Int(itOffSeed())]
             let r = i64tProbe(tab, key, splitmix61Seeded(key, seed) & mask, mask)
             if r >= 0 {
                 let off = itOffSlots() + (r << 1)
@@ -547,7 +547,7 @@ enum AcrEtsCore {
             } else {
                 let slot = -1 - r
                 let off = itOffSlots() + (slot << 1)
-                let cnt = tab[itOffCnt()]
+                let cnt = tab[Int(itOffCnt())]
                 let t1: [Int64] = i64VecSet(i64VecSet(i64VecSet(tab, off, key), off + 1, val), itOffCnt(), cnt + 1) // !unique
                 return i64VecSet(t1, itOffRet0(), slot)
             }
@@ -572,13 +572,13 @@ enum AcrEtsCore {
     /// Pass 1 (TTL active): update timing-wheel ht-slot back-pointers along the backward-shift chain from hole.
     // !unique: w: !i64-vec, -> !i64-vec
     private static func i64tShiftWheelLoop(_ tab: [Int64], _ tn: [Int32], _ w: [Int64], _ mask: Int64, _ seed: Int64, _ hole: Int64, _ cur: Int64) -> [Int64] {
-        let k = tab[itOffSlots() + (cur << 1)]
+        let k = tab[Int(itOffSlots() + (cur << 1))]
         if k == 0 {
             return w
         } else {
             let home = splitmix61Seeded(k, seed) & mask
             if shiftNeededP(hole, cur, home, mask) {
-                let nid = tn[cur]
+                let nid = tn[Int(cur)]
                 let w1: [Int64] = (nid >= 0 ? Wh.wheelSetHt(w, nid, hole) : w) // !unique
                 return i64tShiftWheelLoop(tab, tn, w1, mask, seed, cur, (cur + 1) & mask)
             } else {
@@ -590,21 +590,21 @@ enum AcrEtsCore {
     /// Update timing-wheel back-pointers prior to deleting slot hole from tab.
     // !unique: w: !i64-vec, -> !i64-vec
     static func i64tShiftWheel(_ tab: [Int64], _ tn: [Int32], _ w: [Int64], _ hole: Int64) -> [Int64] {
-        let mask = tab[itOffMask()]
-        let seed = tab[itOffSeed()]
+        let mask = tab[Int(itOffMask())]
+        let seed = tab[Int(itOffSeed())]
         return i64tShiftWheelLoop(tab, tn, w, mask, seed, hole, (hole + 1) & mask)
     }
 
     /// Pass 2 (TTL active): shift tnodes entries along the backward-shift chain and clear vacated tail to -1.
     // !unique: tn: !i32-vec, -> !i32-vec
     private static func i64tShiftTnLoop(_ tab: [Int64], _ tn: [Int32], _ mask: Int64, _ seed: Int64, _ hole: Int64, _ cur: Int64) -> [Int32] {
-        let k = tab[itOffSlots() + (cur << 1)]
+        let k = tab[Int(itOffSlots() + (cur << 1))]
         if k == 0 {
             return i32VecSet(tn, hole, -1)
         } else {
             let home = splitmix61Seeded(k, seed) & mask
             if shiftNeededP(hole, cur, home, mask) {
-                let nid = tn[cur]
+                let nid = tn[Int(cur)]
                 return i64tShiftTnLoop(tab, i32VecSet(tn, hole, nid), mask, seed, cur, (cur + 1) & mask)
             } else {
                 return i64tShiftTnLoop(tab, tn, mask, seed, hole, (cur + 1) & mask)
@@ -615,8 +615,8 @@ enum AcrEtsCore {
     /// Shift TTL node index side array prior to deleting slot hole from tab.
     // !unique: tn: !i32-vec, -> !i32-vec
     static func i64tShiftTnodes(_ tab: [Int64], _ tn: [Int32], _ hole: Int64) -> [Int32] {
-        let mask = tab[itOffMask()]
-        let seed = tab[itOffSeed()]
+        let mask = tab[Int(itOffMask())]
+        let seed = tab[Int(itOffSeed())]
         return i64tShiftTnLoop(tab, tn, mask, seed, hole, (hole + 1) & mask)
     }
 
@@ -624,14 +624,14 @@ enum AcrEtsCore {
     // !unique: tab: !i64-vec, -> !i64-vec
     private static func i64tShiftTabLoop(_ tab: [Int64], _ mask: Int64, _ seed: Int64, _ hole: Int64, _ cur: Int64) -> [Int64] {
         let coff = itOffSlots() + (cur << 1)
-        let k = tab[coff]
+        let k = tab[Int(coff)]
         if k == 0 {
             let hoff = itOffSlots() + (hole << 1)
             return i64VecSet(i64VecSet(tab, hoff, 0), hoff + 1, 0)
         } else {
             let home = splitmix61Seeded(k, seed) & mask
             if shiftNeededP(hole, cur, home, mask) {
-                let v = tab[coff + 1]
+                let v = tab[Int(coff + 1)]
                 let hoff = itOffSlots() + (hole << 1)
                 let t1: [Int64] = i64VecSet(i64VecSet(tab, hoff, k), hoff + 1, v) // !unique
                 return i64tShiftTabLoop(t1, mask, seed, cur, (cur + 1) & mask)
@@ -644,9 +644,9 @@ enum AcrEtsCore {
     /// Delete occupied nonzero slot hole via backward-shift deletion and decrement live count.
     // !unique: tab: !i64-vec, -> !i64-vec
     static func i64tDelSlot(_ tab: [Int64], _ hole: Int64) -> [Int64] {
-        let mask = tab[itOffMask()]
-        let seed = tab[itOffSeed()]
-        let cnt = tab[itOffCnt()]
+        let mask = tab[Int(itOffMask())]
+        let seed = tab[Int(itOffSeed())]
+        let cnt = tab[Int(itOffCnt())]
         let t1: [Int64] = i64tShiftTabLoop(tab, mask, seed, hole, (hole + 1) & mask) // !unique
         return i64VecSet(i64VecSet(t1, itOffCnt(), (cnt > 0 ? cnt - 1 : 0)), itOffRet0(), 1)
     }
@@ -654,10 +654,10 @@ enum AcrEtsCore {
     /// Delete key 0 if present, clearing has0/val0/nid0 and decrementing count; sets ret0=1 if deleted.
     // !unique: tab: !i64-vec, -> !i64-vec
     static func i64tDelZero(_ tab: [Int64]) -> [Int64] {
-        if tab[itOffHas0()] == 0 {
+        if tab[Int(itOffHas0())] == 0 {
             return i64VecSet(tab, itOffRet0(), 0)
         } else {
-            let cnt = tab[itOffCnt()]
+            let cnt = tab[Int(itOffCnt())]
             return i64VecSet(
                 i64VecSet(
                     i64VecSet(i64VecSet(i64VecSet(tab, itOffHas0(), 0), itOffVal0(), 0), itOffNid0(), -1),
@@ -685,7 +685,7 @@ enum AcrEtsCore {
                 }
             }
         }()) // !unique
-        if (t1[itOffRet0()] == 1 && i64tShouldShrinkP(t1)) {
+        if (t1[Int(itOffRet0())] == 1 && i64tShouldShrinkP(t1)) {
             return i64VecSet(i64tResizeCopy(t1, i64tShrinkTarget(t1)), itOffRet0(), 1)
         } else {
             return t1
@@ -695,20 +695,20 @@ enum AcrEtsCore {
     /// Collect all live keys in tab into a list (descending scan, O(cap) no reverse).
     private static func i64tKeysLoop(_ tab: [Int64], _ i: Int64, _ acc: [Int64]) -> [Int64] {
         if i < 0 {
-            if tab[itOffHas0()] == 1 {
+            if tab[Int(itOffHas0())] == 1 {
                 return (0, acc)
             } else {
                 return acc
             }
         } else {
-            let k = tab[itOffSlots() + (i << 1)]
+            let k = tab[Int(itOffSlots() + (i << 1))]
             return i64tKeysLoop(tab, i - 1, (k == 0 ? acc : (k, acc)))
         }
     }
 
     /// Return all live keys stored in tab.
     static func i64tKeys(_ tab: [Int64]) -> [Int64] {
-        return i64tKeysLoop(tab, tab[itOffCap()] - 1, nil)
+        return i64tKeysLoop(tab, tab[Int(itOffCap())] - 1, nil)
     }
 
     /// Header offset: slot capacity (power of two).
@@ -811,7 +811,7 @@ enum AcrEtsCore {
     static func strtNewMetaSeeded(_ initCap: Int64, _ initSlab: Int64, _ seed: Int64) -> [Int64] {
         let cap = etsPow2Cap(initCap, smMaxCap())
         let isl = align64((initSlab < 256 ? 256 : (initSlab > 4194304 ? 4194304 : initSlab)))
-        let m: [Int64] = i64VecMake(smOffSlots() + (cap << 1), 0) // !unique
+        let m: [Int64] = [Int64](repeating: 0, count: Int(smOffSlots() + (cap << 1))) // !unique
         return i64VecSet(
             i64VecSet(
                 i64VecSet(i64VecSet(i64VecSet(m, smOffCap(), cap), smOffMask(), cap - 1), smOffSeed(), seed),
@@ -833,93 +833,93 @@ enum AcrEtsCore {
     // !unique: -> !u8-vec
     static func strtNewSlab(_ initBytes: Int64) -> [UInt8] {
         let sz = align64((initBytes < 256 ? 256 : (initBytes > smMaxSlab() ? smMaxSlab() : initBytes)))
-        return u8VecMake(sz, 0)
+        return [UInt8](repeating: 0, count: Int(sz))
     }
 
     /// Read string table slot capacity.
     static func strtCap(_ meta: [Int64]) -> Int64 {
-        return meta[smOffCap()]
+        return meta[Int(smOffCap())]
     }
 
     /// Read string table slot mask (cap - 1).
     static func strtMask(_ meta: [Int64]) -> Int64 {
-        return meta[smOffMask()]
+        return meta[Int(smOffMask())]
     }
 
     /// Read string table live entry count.
     static func strtSize(_ meta: [Int64]) -> Int64 {
-        return meta[smOffCnt()]
+        return meta[Int(smOffCnt())]
     }
 
     /// Read current slab bump pointer (bytes used).
     static func strtUsed(_ meta: [Int64]) -> Int64 {
-        return meta[smOffUsed()]
+        return meta[Int(smOffUsed())]
     }
 
     /// Read current sum of live entry byte footprints in the slab.
     static func strtLive(_ meta: [Int64]) -> Int64 {
-        return meta[smOffLive()]
+        return meta[Int(smOffLive())]
     }
 
     /// Read the 60-bit per-table HashDoS seed stored in meta.
     static func strtSeed(_ meta: [Int64]) -> Int64 {
-        return meta[smOffSeed()]
+        return meta[Int(smOffSeed())]
     }
 
     /// Read minimum initial slab byte floor stored in meta.
     static func strtInitSlab(_ meta: [Int64]) -> Int64 {
-        return meta[smOffIslab()]
+        return meta[Int(smOffIslab())]
     }
 
     /// Read bump high-water mark of the side large-value vector.
     static func strtBigLen(_ meta: [Int64]) -> Int64 {
-        return meta[smOffBlen()]
+        return meta[Int(smOffBlen())]
     }
 
     /// Read count of live values currently stored in the side large-value vector.
     static func strtBigLive(_ meta: [Int64]) -> Int64 {
-        return meta[smOffBlive()]
+        return meta[Int(smOffBlive())]
     }
 
     /// Read free-index stack depth in bfree.
     static func strtBfreeLen(_ meta: [Int64]) -> Int64 {
-        return meta[smOffBfree()]
+        return meta[Int(smOffBfree())]
     }
 
     /// True when inserting one new entry would reach the 75% load threshold.
     static func strtNeedsGrowP(_ meta: [Int64]) -> Bool {
-        return ((meta[smOffCnt()] + 1) << 2) >= (meta[smOffCap()] * 3)
+        return ((meta[Int(smOffCnt())] + 1) << 2) >= (meta[Int(smOffCap())] * 3)
     }
 
     /// True iff meta can double its slot capacity without exceeding the 8,388,608-slot cap.
     static func strtCanGrowMetaP(_ meta: [Int64]) -> Bool {
-        return meta[smOffCap()] < smMaxCap()
+        return meta[Int(smOffCap())] < smMaxCap()
     }
 
     /// True iff appending need bytes will fit in slab (directly, via growth, or via compaction) within 256 MiB.
     static func strtCanFitSlabP(_ meta: [Int64], _ slab: [UInt8], _ need: Int64) -> Bool {
-        return ((meta[smOffUsed()] + need) <= Int64(slab.count) ||
-            (meta[smOffUsed()] + need) <= smMaxSlab() ||
-            (meta[smOffLive()] + need) <= smMaxSlab())
+        return ((meta[Int(smOffUsed())] + need) <= Int64(slab.count) ||
+            (meta[Int(smOffUsed())] + need) <= smMaxSlab() ||
+            (meta[Int(smOffLive())] + need) <= smMaxSlab())
     }
 
     /// True iff allocating one new side large-value slot will succeed within the 8,388,608-entry cap.
     static func strtCanAllocBigP(_ meta: [Int64]) -> Bool {
-        return (meta[smOffBfree()] > 0 || meta[smOffBlen()] < smMaxBigs())
+        return (meta[Int(smOffBfree())] > 0 || meta[Int(smOffBlen())] < smMaxBigs())
     }
 
     /// True when slot load drops to <= 12.5% (or empty) above initial floor, triggering hysteresis-safe meta shrink.
     static func strtShouldShrinkMetaP(_ meta: [Int64]) -> Bool {
-        let cap = meta[smOffCap()]
-        let icap = meta[smOffIcap()]
-        let cnt = meta[smOffCnt()]
+        let cap = meta[Int(smOffCap())]
+        let icap = meta[Int(smOffIcap())]
+        let cnt = meta[Int(smOffCnt())]
         return (cap > icap && (cnt == 0 || (cap >= 64 && (cnt << 3) <= cap)))
     }
 
     /// Compute shrunk power-of-two slot capacity (>= init-cap, targeting <= 25% load post-shrink).
     static func strtShrinkMetaTarget(_ meta: [Int64]) -> Int64 {
-        let icap = meta[smOffIcap()]
-        let need = meta[smOffCnt()] << 2
+        let icap = meta[Int(smOffIcap())]
+        let need = meta[Int(smOffCnt())] << 2
         let p = etsPow2Cap((need < 16 ? 16 : need), smMaxCap())
         if p < icap {
             return icap
@@ -931,14 +931,14 @@ enum AcrEtsCore {
     /// True when live slab bytes fall to 0 or <= 25% of slab capacity above init-slab.
     static func strtShouldShrinkSlabP(_ meta: [Int64], _ slab: [UInt8]) -> Bool {
         let scap = Int64(slab.count)
-        let isl = meta[smOffIslab()]
-        let live = meta[smOffLive()]
+        let isl = meta[Int(smOffIslab())]
+        let live = meta[Int(smOffLive())]
         return (scap > isl && (live == 0 || (scap >= 4096 && (live << 2) <= scap)))
     }
 
     /// True when all side large values have been deleted and the backing vector holds > 32 empty slots.
     static func strtShouldResetBigsP(_ meta: [Int64], _ bigs: [String]) -> Bool {
-        return (meta[smOffBlive()] == 0 && Int64(bigs.count) > 32)
+        return (meta[Int(smOffBlive())] == 0 && Int64(bigs.count) > 32)
     }
 
     /// Pack (h31, klen, vlen) for an inline (< 1024 B) value into a positive 59-bit slot tag.
@@ -999,8 +999,8 @@ enum AcrEtsCore {
     /// Total bytes currently occupied in slab by slot s.
     static func strtSlotEntryBytes(_ meta: [Int64], _ slab: [UInt8], _ s: Int64) -> Int64 {
         let moff = smOffSlots() + (s << 1)
-        let tag = meta[moff]
-        let soff = meta[moff + 1]
+        let tag = meta[Int(moff)]
+        let soff = meta[Int(moff + 1)]
         if tagSideValP(tag) {
             if tagLargeKeyP(tag) {
                 return 8 + u8VecU32At(slab, soff)
@@ -1017,11 +1017,11 @@ enum AcrEtsCore {
     /// Return side-arena value index vid >= 0 for slot s, or -1 if slot s stores its value inline in slab.
     static func strtSlotSideVid(_ meta: [Int64], _ slab: [UInt8], _ s: Int64) -> Int64 {
         let moff = smOffSlots() + (s << 1)
-        let tag = meta[moff]
+        let tag = meta[Int(moff)]
         if !tagSideValP(tag) {
             return -1
         } else {
-            let soff = meta[moff + 1]
+            let soff = meta[Int(moff + 1)]
             if tagLargeKeyP(tag) {
                 return u8VecU32At(slab, soff + 4)
             } else {
@@ -1035,7 +1035,7 @@ enum AcrEtsCore {
         if n == 0 {
             return ""
         } else if n == 1 {
-            return bytesByte(slab[off])
+            return bytesByte(slab[Int(off)])
         } else if n == 4 {
             return bytesU32(u8VecU32At(slab, off))
         } else {
@@ -1060,11 +1060,11 @@ enum AcrEtsCore {
         if n == 0 {
             return true
         } else if n == 1 {
-            return slab[off] == byte(s, 0)
+            return slab[Int(off)] == byte(s, 0)
         } else if n == 2 {
             return u8VecU16At(slab, off) == bytesU16At(s, 0)
         } else if n == 3 {
-            return (u8VecU16At(slab, off) == bytesU16At(s, 0) && slab[off + 2] == byte(s, 2))
+            return (u8VecU16At(slab, off) == bytesU16At(s, 0) && slab[Int(off + 2)] == byte(s, 2))
         } else if n <= 6 {
             let d = n - 4
             return (u8VecU32At(slab, off) == bytesU32At(s, 0) && u8VecU32At(slab, off + d) == bytesU32At(s, d))
@@ -1092,10 +1092,10 @@ enum AcrEtsCore {
     /// Linear probe for small key (klen < 16383): checks both h31 and klen in one integer compare.
     private static func strtProbeSmall(_ meta: [Int64], _ slab: [UInt8], _ mask: Int64, _ key: String, _ klen: Int64, _ wantHk: Int64, _ h31: Int64, _ slot: Int64) -> Int64 {
         let moff = smOffSlots() + (slot << 1)
-        let tag = meta[moff]
+        let tag = meta[Int(moff)]
         if tag == 0 {
             return -1 - slot
-        } else if ((tag >> 14) == wantHk && slabEqStr(slab, meta[moff + 1], key, klen)) {
+        } else if ((tag >> 14) == wantHk && slabEqStr(slab, meta[Int(moff + 1)], key, klen)) {
             return slot
         } else {
             return strtProbeSmall(meta, slab, mask, key, klen, wantHk, h31, (slot + 1) & mask)
@@ -1105,10 +1105,10 @@ enum AcrEtsCore {
     /// Linear probe for large key (klen >= 16383).
     private static func strtProbeLarge(_ meta: [Int64], _ slab: [UInt8], _ mask: Int64, _ key: String, _ klen: Int64, _ h31: Int64, _ slot: Int64) -> Int64 {
         let moff = smOffSlots() + (slot << 1)
-        let tag = meta[moff]
+        let tag = meta[Int(moff)]
         if tag == 0 {
             return -1 - slot
-        } else if slotKeyMatchP(slab, tag, meta[moff + 1], key, klen, h31) {
+        } else if slotKeyMatchP(slab, tag, meta[Int(moff + 1)], key, klen, h31) {
             return slot
         } else {
             return strtProbeLarge(meta, slab, mask, key, klen, h31, (slot + 1) & mask)
@@ -1117,7 +1117,7 @@ enum AcrEtsCore {
 
     /// Locate string key: returns slot >= 0 on hit, or -(empty_slot + 1) < 0 on miss.
     static func strtFindSlot(_ meta: [Int64], _ slab: [UInt8], _ key: String, _ h31: Int64) -> Int64 {
-        let mask = meta[smOffMask()]
+        let mask = meta[Int(smOffMask())]
         let klen = Int64(key.count)
         if klen < smLarge() {
             return strtProbeSmall(meta, slab, mask, key, klen, (h31 << 14) | klen, h31, h31 & mask)
@@ -1129,11 +1129,11 @@ enum AcrEtsCore {
     /// Return the stored value at occupied slot s (zero-copy from bigs for >=1 KiB values).
     static func strtSlotValAt(_ meta: [Int64], _ slab: [UInt8], _ bigs: [String], _ s: Int64) -> String {
         let moff = smOffSlots() + (s << 1)
-        let tag = meta[moff]
-        let soff = meta[moff + 1]
+        let tag = meta[Int(moff)]
+        let soff = meta[Int(moff + 1)]
         if tagSideValP(tag) {
             let vid = (tagLargeKeyP(tag) ? u8VecU32At(slab, soff + 4) : u8VecU32At(slab, soff + tagKlen(tag)))
-            return bigs[vid]
+            return bigs[Int(vid)]
         } else if tagLargeKeyP(tag) {
             let kl = u8VecU32At(slab, soff)
             let vl = u8VecU32At(slab, soff + 4)
@@ -1160,7 +1160,7 @@ enum AcrEtsCore {
 
     /// True iff updating occupied inline slot s with a small value (<1024 B) fits in place in slab.
     static func strtSlotInplaceOkP(_ meta: [Int64], _ s: Int64, _ newVlen: Int64) -> Bool {
-        let tag = meta[smOffSlots() + (s << 1)]
+        let tag = meta[Int(smOffSlots() + (s << 1))]
         return (!tagLargeKeyP(tag) &&
             !tagSideValP(tag) &&
             newVlen < strtSideThresh() &&
@@ -1175,8 +1175,8 @@ enum AcrEtsCore {
             return slab
         } else {
             let moff = smOffSlots() + (s << 1)
-            let kl = tagKlen(meta[moff])
-            let soff = meta[moff + 1]
+            let kl = tagKlen(meta[Int(moff)])
+            let soff = meta[Int(moff + 1)]
             return u8VecCopyStr(slab, soff + kl, val)
         }
     }
@@ -1185,23 +1185,23 @@ enum AcrEtsCore {
     // !unique: meta: !i64-vec, -> !i64-vec
     static func strtMetaUpdateInplace(_ meta: [Int64], _ s: Int64, _ h31: Int64, _ newVlen: Int64) -> [Int64] {
         let moff = smOffSlots() + (s << 1)
-        let tag = meta[moff]
+        let tag = meta[Int(moff)]
         let kl = tagKlen(tag)
         let oldVl = tagVlen(tag)
-        let live = meta[smOffLive()]
+        let live = meta[Int(smOffLive())]
         let nt = packInlineTag(h31, kl, newVlen)
         return i64VecSet(i64VecSet(meta, moff, nt), smOffLive(), live - (oldVl - newVlen))
     }
 
     /// True iff appending need bytes fits in slab without compaction or growth.
     static func strtSlabFitsP(_ meta: [Int64], _ slab: [UInt8], _ need: Int64) -> Bool {
-        return (meta[smOffUsed()] + need) <= Int64(slab.count)
+        return (meta[Int(smOffUsed())] + need) <= Int64(slab.count)
     }
 
     /// True iff compacting dead slab bytes (dead >= live or hitting 256 MiB) should run instead of growing.
     static func strtSlabShouldCompactP(_ meta: [Int64], _ slab: [UInt8], _ need: Int64) -> Bool {
-        let live = meta[smOffLive()]
-        let used = meta[smOffUsed()]
+        let live = meta[Int(smOffLive())]
+        let used = meta[Int(smOffUsed())]
         return ((live + need) <= smMaxSlab() && ((used - live) >= live || (used + need) > smMaxSlab()))
     }
 
@@ -1226,11 +1226,11 @@ enum AcrEtsCore {
             return nslab
         } else {
             let moff = smOffSlots() + (s << 1)
-            let tag = meta[moff]
+            let tag = meta[Int(moff)]
             if tag == 0 {
                 return strtCompactSlabLoop(meta, oslab, nslab, s + 1, cap, cur)
             } else {
-                let soff = meta[moff + 1]
+                let soff = meta[Int(moff + 1)]
                 let eb = strtSlotEntryBytes(meta, oslab, s)
                 let ns1: [UInt8] = (eb > 0 ? u8VecCopy(nslab, cur, oslab, soff, eb) : nslab) // !unique
                 return strtCompactSlabLoop(meta, oslab, ns1, s + 1, cap, cur + eb)
@@ -1241,23 +1241,37 @@ enum AcrEtsCore {
     /// Allocate and populate a compacted slab targeting ~1.25x (live + need) bytes (tight memory footprint).
     // !unique: -> !u8-vec
     static func strtCompactSlab(_ meta: [Int64], _ oslab: [UInt8], _ need: Int64) -> [UInt8] {
-        let live = meta[smOffLive()]
-        let isl = meta[smOffIslab()]
+        let live = meta[Int(smOffLive())]
+        let isl = meta[Int(smOffIslab())]
         let req = live + need
         let pad = req + (req >> 2)
         let want = (pad < isl ? isl : pad)
         let tcap = strtSlabTargetCap((want > smMaxSlab() ? req : want))
-        return strtCompactSlabLoop(meta, oslab, u8VecMake(tcap, 0), 0, meta[smOffCap()], 0)
+        return strtCompactSlabLoop(
+            meta,
+            oslab,
+            [UInt8](repeating: 0, count: Int(tcap)),
+            0,
+            meta[Int(smOffCap())],
+            0
+        )
     }
 
     /// Allocate and populate a shrunk slab targeting max(init-slab, ~1.5x live bytes) after mass deletes.
     // !unique: -> !u8-vec
     static func strtShrinkSlab(_ meta: [Int64], _ oslab: [UInt8]) -> [UInt8] {
-        let live = meta[smOffLive()]
-        let isl = meta[smOffIslab()]
+        let live = meta[Int(smOffLive())]
+        let isl = meta[Int(smOffIslab())]
         let want = live + (live >> 1)
         let tcap = strtSlabTargetCap((want < isl ? isl : want))
-        return strtCompactSlabLoop(meta, oslab, u8VecMake(tcap, 0), 0, meta[smOffCap()], 0)
+        return strtCompactSlabLoop(
+            meta,
+            oslab,
+            [UInt8](repeating: 0, count: Int(tcap)),
+            0,
+            meta[Int(smOffCap())],
+            0
+        )
     }
 
     /// Compaction Pass 2: rewrite each live slot's slab_off to match compacted layout and reset used=live.
@@ -1267,7 +1281,7 @@ enum AcrEtsCore {
             return i64VecSet(i64VecSet(meta, smOffUsed(), cur), smOffLive(), cur)
         } else {
             let moff = smOffSlots() + (s << 1)
-            let tag = meta[moff]
+            let tag = meta[Int(moff)]
             if tag == 0 {
                 return strtCompactMetaLoop(meta, oslab, s + 1, cap, cur)
             } else {
@@ -1280,7 +1294,7 @@ enum AcrEtsCore {
     /// Rewrite slot offsets in meta after strt-compact-slab or strt-shrink-slab while old slab is borrowed.
     // !unique: meta: !i64-vec, -> !i64-vec
     static func strtCompactMeta(_ meta: [Int64], _ oslab: [UInt8]) -> [Int64] {
-        let cap = meta[smOffCap()]
+        let cap = meta[Int(smOffCap())]
         return strtCompactMetaLoop(meta, oslab, 0, cap, 0)
     }
 
@@ -1293,7 +1307,7 @@ enum AcrEtsCore {
         let reqp = req + (req >> 3)
         let want = (g15 > reqp ? g15 : reqp)
         let ncap = strtSlabTargetCap((want > smMaxSlab() ? req : want))
-        let ns: [UInt8] = u8VecMake(ncap, 0) // !unique
+        let ns: [UInt8] = [UInt8](repeating: 0, count: Int(ncap)) // !unique
         if used > 0 {
             return u8VecCopy(ns, 0, slab, 0, used)
         } else {
@@ -1346,8 +1360,8 @@ enum AcrEtsCore {
     static func strtMetaWriteSlot(_ meta: [Int64], _ s: Int64, _ h31: Int64, _ klen: Int64, _ vlen: Int64, _ newOff: Int64, _ need: Int64, _ oldBytes: Int64, _ isNew: Bool) -> [Int64] {
         let moff = smOffSlots() + (s << 1)
         let tag = packInlineTag(h31, klen, vlen)
-        let cnt = meta[smOffCnt()]
-        let live = meta[smOffLive()]
+        let cnt = meta[Int(smOffCnt())]
+        let live = meta[Int(smOffLive())]
         let m1: [Int64] = i64VecSet(i64VecSet(meta, moff, tag), moff + 1, newOff) // !unique
         let m2: [Int64] = i64VecSet(i64VecSet(m1, smOffUsed(), newOff + need), smOffLive(), (live - oldBytes) + need) // !unique
         if isNew {
@@ -1362,8 +1376,8 @@ enum AcrEtsCore {
     static func strtMetaWriteSideSlot(_ meta: [Int64], _ s: Int64, _ h31: Int64, _ klen: Int64, _ newOff: Int64, _ need: Int64, _ oldBytes: Int64, _ isNew: Bool) -> [Int64] {
         let moff = smOffSlots() + (s << 1)
         let tag = packSideTag(h31, klen)
-        let cnt = meta[smOffCnt()]
-        let live = meta[smOffLive()]
+        let cnt = meta[Int(smOffCnt())]
+        let live = meta[Int(smOffLive())]
         let m1: [Int64] = i64VecSet(i64VecSet(meta, moff, tag), moff + 1, newOff) // !unique
         let m2: [Int64] = i64VecSet(i64VecSet(m1, smOffUsed(), newOff + need), smOffLive(), (live - oldBytes) + need) // !unique
         if isNew {
@@ -1376,12 +1390,12 @@ enum AcrEtsCore {
     /// Update meta counters when allocating one side large-value slot (from bfree if non-empty, else bump).
     // !unique: meta: !i64-vec, -> !i64-vec
     static func strtMetaAllocBig(_ meta: [Int64], _ fromFree: Bool) -> [Int64] {
-        let blive = meta[smOffBlive()]
+        let blive = meta[Int(smOffBlive())]
         if fromFree {
-            let bf = meta[smOffBfree()]
+            let bf = meta[Int(smOffBfree())]
             return i64VecSet(i64VecSet(meta, smOffBfree(), bf - 1), smOffBlive(), blive + 1)
         } else {
-            let blen = meta[smOffBlen()]
+            let blen = meta[Int(smOffBlen())]
             return i64VecSet(i64VecSet(meta, smOffBlen(), blen + 1), smOffBlive(), blive + 1)
         }
     }
@@ -1389,8 +1403,8 @@ enum AcrEtsCore {
     /// Update meta counters when freeing one side large-value slot onto bfree.
     // !unique: meta: !i64-vec, -> !i64-vec
     static func strtMetaFreeBig(_ meta: [Int64]) -> [Int64] {
-        let bf = meta[smOffBfree()]
-        let blive = meta[smOffBlive()]
+        let bf = meta[Int(smOffBfree())]
+        let blive = meta[Int(smOffBlive())]
         return i64VecSet(i64VecSet(meta, smOffBfree(), bf + 1), smOffBlive(), (blive > 0 ? blive - 1 : 0))
     }
 
@@ -1406,7 +1420,7 @@ enum AcrEtsCore {
         if i >= n {
             return dst
         } else {
-            return copyStrVec(src, vecSet(dst, i, src[i]), i + 1, n)
+            return copyStrVec(src, vecSet(dst, i, src[Int(i)]), i + 1, n)
         }
     }
 
@@ -1416,7 +1430,7 @@ enum AcrEtsCore {
         let ocap = Int64(bigs.count)
         let g15 = (ocap < 16 ? 16 : ocap + (ocap >> 1))
         let ncap = (g15 > smMaxBigs() ? smMaxBigs() : g15)
-        return copyStrVec(bigs, vecMake(ncap, ""), 0, ocap)
+        return copyStrVec(bigs, Array(repeating: "", count: Int(ncap)), 0, ocap)
     }
 
     /// Copy [i..n) entries from src i32-vec into fresh dst i32-vec.
@@ -1425,21 +1439,21 @@ enum AcrEtsCore {
         if i >= n {
             return dst
         } else {
-            return copyI32Vec(src, i32VecSet(dst, i, src[i]), i + 1, n)
+            return copyI32Vec(src, i32VecSet(dst, i, src[Int(i)]), i + 1, n)
         }
     }
 
     /// Grow bfree i32-vec to match ncap (matching bigs capacity so freeing never overflows bfree).
     // !unique: -> !i32-vec
     static func strtGrowBfree(_ bfree: [Int32], _ bfreeLen: Int64, _ ncap: Int64) -> [Int32] {
-        return copyI32Vec(bfree, i32VecMake(ncap, 0), 0, bfreeLen)
+        return copyI32Vec(bfree, [Int32](repeating: 0, count: Int(ncap)), 0, bfreeLen)
     }
 
     /// Rehash one (tag, soff) slot into an empty bucket of resized meta dst.
     // !unique: dst: !i64-vec, -> !i64-vec
     private static func strtRehashPut(_ dst: [Int64], _ tag: Int64, _ soff: Int64, _ slot: Int64, _ nmask: Int64) -> [Int64] {
         let moff = smOffSlots() + (slot << 1)
-        if dst[moff] == 0 {
+        if dst[Int(moff)] == 0 {
             return i64VecSet(i64VecSet(dst, moff, tag), moff + 1, soff)
         } else {
             return strtRehashPut(dst, tag, soff, (slot + 1) & nmask, nmask)
@@ -1453,11 +1467,11 @@ enum AcrEtsCore {
             return dst
         } else {
             let moff = smOffSlots() + (i << 1)
-            let tag = old[moff]
+            let tag = old[Int(moff)]
             if tag == 0 {
                 return strtMetaResizeLoop(old, dst, i + 1, ocap, nmask)
             } else {
-                let soff = old[moff + 1]
+                let soff = old[Int(moff + 1)]
                 return strtMetaResizeLoop(
                     old,
                     strtRehashPut(dst, tag, soff, tagH31(tag) & nmask, nmask),
@@ -1475,25 +1489,33 @@ enum AcrEtsCore {
         if ncap > smMaxCap() {
             fatalError("acr_ets_core: string shard capacity exceeded")
         } else {
-            let ocap = old[smOffCap()]
+            let ocap = old[Int(smOffCap())]
             let nmask = ncap - 1
-            let d0: [Int64] = i64VecMake(smOffSlots() + (ncap << 1), 0) // !unique
+            let d0: [Int64] = [Int64](repeating: 0, count: Int(smOffSlots() + (ncap << 1))) // !unique
             let d1: [Int64] = i64VecSet(
                 i64VecSet(i64VecSet(d0, smOffCap(), ncap), smOffMask(), nmask),
                 smOffCnt(),
-                old[smOffCnt()]
+                old[Int(smOffCnt())]
             ) // !unique
             let d2: [Int64] = i64VecSet(
-                i64VecSet(i64VecSet(d1, smOffUsed(), old[smOffUsed()]), smOffLive(), old[smOffLive()]),
+                i64VecSet(i64VecSet(d1, smOffUsed(), old[Int(smOffUsed())]), smOffLive(), old[Int(smOffLive())]),
                 smOffBlen(),
-                old[smOffBlen()]
+                old[Int(smOffBlen())]
             ) // !unique
             let d3: [Int64] = i64VecSet(
-                i64VecSet(i64VecSet(d2, smOffBlive(), old[smOffBlive()]), smOffSeed(), old[smOffSeed()]),
+                i64VecSet(
+                    i64VecSet(d2, smOffBlive(), old[Int(smOffBlive())]),
+                    smOffSeed(),
+                    old[Int(smOffSeed())]
+                ),
                 smOffBfree(),
-                old[smOffBfree()]
+                old[Int(smOffBfree())]
             ) // !unique
-            let d4: [Int64] = i64VecSet(i64VecSet(d3, smOffIcap(), old[smOffIcap()]), smOffIslab(), old[smOffIslab()]) // !unique
+            let d4: [Int64] = i64VecSet(
+                i64VecSet(d3, smOffIcap(), old[Int(smOffIcap())]),
+                smOffIslab(),
+                old[Int(smOffIslab())]
+            ) // !unique
             return strtMetaResizeLoop(old, d4, 0, ocap, nmask)
         }
     }
@@ -1501,7 +1523,7 @@ enum AcrEtsCore {
     /// Allocate a 2x-capacity string metadata table and rehash all entries in one pass.
     // !unique: -> !i64-vec
     static func strtMetaGrowCopy(_ old: [Int64]) -> [Int64] {
-        let ocap = old[smOffCap()]
+        let ocap = old[Int(smOffCap())]
         if ocap >= smMaxCap() {
             fatalError("acr_ets_core: string shard capacity exceeded")
         } else {
@@ -1512,10 +1534,10 @@ enum AcrEtsCore {
     /// Find the exact slot in resized nmeta carrying (tag, soff) by probing from (tag-h31 & nmask).
     private static func strtFindBySoff(_ nmeta: [Int64], _ tag: Int64, _ soff: Int64, _ slot: Int64, _ nmask: Int64) -> Int64 {
         let moff = smOffSlots() + (slot << 1)
-        let nt = nmeta[moff]
+        let nt = nmeta[Int(moff)]
         if nt == 0 {
             return -1
-        } else if (nt == tag && nmeta[moff + 1] == soff) {
+        } else if (nt == tag && nmeta[Int(moff + 1)] == soff) {
             return slot
         } else {
             return strtFindBySoff(nmeta, tag, soff, (slot + 1) & nmask, nmask)
@@ -1528,14 +1550,14 @@ enum AcrEtsCore {
         if i >= ocap {
             return ntn
         } else {
-            let nid = otn[i]
+            let nid = otn[Int(i)]
             if nid < 0 {
                 return strtRemapTnodes(old, nmeta, otn, ntn, i + 1, ocap)
             } else {
                 let moff = smOffSlots() + (i << 1)
-                let tag = old[moff]
-                let soff = old[moff + 1]
-                let nmask = nmeta[smOffMask()]
+                let tag = old[Int(moff)]
+                let soff = old[Int(moff + 1)]
+                let nmask = nmeta[Int(smOffMask())]
                 let ns = strtFindBySoff(nmeta, tag, soff, tagH31(tag) & nmask, nmask)
                 return strtRemapTnodes(old, nmeta, otn, (ns >= 0 ? i32VecSet(ntn, ns, nid) : ntn), i + 1, ocap)
             }
@@ -1548,14 +1570,14 @@ enum AcrEtsCore {
         if i >= ocap {
             return w
         } else {
-            let nid = otn[i]
+            let nid = otn[Int(i)]
             if nid < 0 {
                 return strtRemapWheel(old, nmeta, otn, w, i + 1, ocap)
             } else {
                 let moff = smOffSlots() + (i << 1)
-                let tag = old[moff]
-                let soff = old[moff + 1]
-                let nmask = nmeta[smOffMask()]
+                let tag = old[Int(moff)]
+                let soff = old[Int(moff + 1)]
+                let nmask = nmeta[Int(smOffMask())]
                 let ns = strtFindBySoff(nmeta, tag, soff, tagH31(tag) & nmask, nmask)
                 return strtRemapWheel(old, nmeta, otn, (ns >= 0 ? Wh.wheelSetHt(w, nid, ns) : w), i + 1, ocap)
             }
@@ -1565,11 +1587,11 @@ enum AcrEtsCore {
     /// Backward-shift Pass 1 (TTL active): update wheel ht-slot back-pointers using unmodified meta.
     // !unique: w: !i64-vec, -> !i64-vec
     private static func strtShWhLoop(_ meta: [Int64], _ tn: [Int32], _ w: [Int64], _ mask: Int64, _ hole: Int64, _ cur: Int64) -> [Int64] {
-        let tag = meta[smOffSlots() + (cur << 1)]
+        let tag = meta[Int(smOffSlots() + (cur << 1))]
         if tag == 0 {
             return w
         } else if shiftNeededP(hole, cur, tagH31(tag) & mask, mask) {
-            let nid = tn[cur]
+            let nid = tn[Int(cur)]
             let w1: [Int64] = (nid >= 0 ? Wh.wheelSetHt(w, nid, hole) : w) // !unique
             return strtShWhLoop(meta, tn, w1, mask, cur, (cur + 1) & mask)
         } else {
@@ -1580,18 +1602,18 @@ enum AcrEtsCore {
     /// Update timing-wheel ht-slot back-pointers prior to deleting slot hole from string meta.
     // !unique: w: !i64-vec, -> !i64-vec
     static func strtShiftWheel(_ meta: [Int64], _ tn: [Int32], _ w: [Int64], _ hole: Int64) -> [Int64] {
-        let mask = meta[smOffMask()]
+        let mask = meta[Int(smOffMask())]
         return strtShWhLoop(meta, tn, w, mask, hole, (hole + 1) & mask)
     }
 
     /// Backward-shift Pass 2 (TTL active): shift tnodes entries and clear vacated tail to -1.
     // !unique: tn: !i32-vec, -> !i32-vec
     private static func strtShTnLoop(_ meta: [Int64], _ tn: [Int32], _ mask: Int64, _ hole: Int64, _ cur: Int64) -> [Int32] {
-        let tag = meta[smOffSlots() + (cur << 1)]
+        let tag = meta[Int(smOffSlots() + (cur << 1))]
         if tag == 0 {
             return i32VecSet(tn, hole, -1)
         } else if shiftNeededP(hole, cur, tagH31(tag) & mask, mask) {
-            let nid = tn[cur]
+            let nid = tn[Int(cur)]
             return strtShTnLoop(meta, i32VecSet(tn, hole, nid), mask, cur, (cur + 1) & mask)
         } else {
             return strtShTnLoop(meta, tn, mask, hole, (cur + 1) & mask)
@@ -1601,7 +1623,7 @@ enum AcrEtsCore {
     /// Shift TTL node index side array prior to deleting slot hole from string meta.
     // !unique: tn: !i32-vec, -> !i32-vec
     static func strtShiftTnodes(_ meta: [Int64], _ tn: [Int32], _ hole: Int64) -> [Int32] {
-        let mask = meta[smOffMask()]
+        let mask = meta[Int(smOffMask())]
         return strtShTnLoop(meta, tn, mask, hole, (hole + 1) & mask)
     }
 
@@ -1609,12 +1631,12 @@ enum AcrEtsCore {
     // !unique: meta: !i64-vec, -> !i64-vec
     private static func strtShMetaLoop(_ meta: [Int64], _ mask: Int64, _ hole: Int64, _ cur: Int64) -> [Int64] {
         let coff = smOffSlots() + (cur << 1)
-        let tag = meta[coff]
+        let tag = meta[Int(coff)]
         if tag == 0 {
             let hoff = smOffSlots() + (hole << 1)
             return i64VecSet(i64VecSet(meta, hoff, 0), hoff + 1, 0)
         } else if shiftNeededP(hole, cur, tagH31(tag) & mask, mask) {
-            let soff = meta[coff + 1]
+            let soff = meta[Int(coff + 1)]
             let hoff = smOffSlots() + (hole << 1)
             let m1: [Int64] = i64VecSet(i64VecSet(meta, hoff, tag), hoff + 1, soff) // !unique
             return strtShMetaLoop(m1, mask, cur, (cur + 1) & mask)
@@ -1627,9 +1649,9 @@ enum AcrEtsCore {
     // !unique: meta: !i64-vec, -> !i64-vec
     static func strtDelSlot(_ meta: [Int64], _ slab: [UInt8], _ hole: Int64) -> [Int64] {
         let eb = strtSlotEntryBytes(meta, slab, hole)
-        let mask = meta[smOffMask()]
-        let cnt = meta[smOffCnt()]
-        let live = meta[smOffLive()]
+        let mask = meta[Int(smOffMask())]
+        let cnt = meta[Int(smOffCnt())]
+        let live = meta[Int(smOffLive())]
         let m1: [Int64] = strtShMetaLoop(meta, mask, hole, (hole + 1) & mask) // !unique
         return i64VecSet(
             i64VecSet(m1, smOffCnt(), (cnt > 0 ? cnt - 1 : 0)),
@@ -1641,8 +1663,8 @@ enum AcrEtsCore {
     /// Materialize the stored key string at occupied slot s.
     private static func strtSlotKeyAt(_ meta: [Int64], _ slab: [UInt8], _ s: Int64) -> String {
         let moff = smOffSlots() + (s << 1)
-        let tag = meta[moff]
-        let soff = meta[moff + 1]
+        let tag = meta[Int(moff)]
+        let soff = meta[Int(moff + 1)]
         if tagLargeKeyP(tag) {
             return slabReadStr(slab, soff + 8, u8VecU32At(slab, soff))
         } else {
@@ -1654,7 +1676,7 @@ enum AcrEtsCore {
     private static func strtKeysLoop(_ meta: [Int64], _ slab: [UInt8], _ i: Int64, _ acc: [String]) -> [String] {
         if i < 0 {
             return acc
-        } else if meta[smOffSlots() + (i << 1)] == 0 {
+        } else if meta[Int(smOffSlots() + (i << 1))] == 0 {
             return strtKeysLoop(meta, slab, i - 1, acc)
         } else {
             return strtKeysLoop(meta, slab, i - 1, (strtSlotKeyAt(meta, slab, i), acc))
@@ -1663,7 +1685,7 @@ enum AcrEtsCore {
 
     /// Return all live string keys currently stored in the hybrid table.
     static func strtKeys(_ meta: [Int64], _ slab: [UInt8]) -> [String] {
-        return strtKeysLoop(meta, slab, meta[smOffCap()] - 1, nil)
+        return strtKeysLoop(meta, slab, meta[Int(smOffCap())] - 1, nil)
     }
 
     /// Read all present keys from a batch list into (key . val) pairs using the table's HashDoS seed.

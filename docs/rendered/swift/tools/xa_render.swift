@@ -123,7 +123,7 @@ private func xarPathBadCtrlP(_ p: String, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return nil
     } else if ({
-        let c = p[i]
+        let c = p[Int(i)]
         return (c < 32 || c == 127)
     }()) {
         return true
@@ -134,7 +134,7 @@ private func xarPathBadCtrlP(_ p: String, _ i: Int64, _ n: Int64) -> Bool {
 
 /// Strip trailing slashes from a path while preserving `"/"`.
 private func xarStripSlashes(_ p: String, _ n: Int64) -> String {
-    if (n > 1 && p[n - 1] == 47) {
+    if (n > 1 && p[Int(n - 1)] == 47) {
         return xarStripSlashes(p, n - 1)
     } else {
         return sub(p, 0, n)
@@ -146,7 +146,7 @@ private func xarStripSlashes(_ p: String, _ n: Int64) -> String {
 private func xarOutSymlinkHitLoop(_ p: String, _ i: Int64, _ n: Int64) -> Any? {
     if i > n {
         return nil
-    } else if (i < n && !(p[i] == 47)) {
+    } else if (i < n && !(p[Int(i)] == 47)) {
         return xarOutSymlinkHitLoop(p, i + 1, n)
     } else {
         let pfx = sub(p, 0, i)
@@ -285,7 +285,7 @@ func xarDigitsOnlyP(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
         return nil
     } else if i >= n {
         return true
-    } else if (s[i] >= 48 && s[i] <= 57) {
+    } else if (s[Int(i)] >= 48 && s[Int(i)] <= 57) {
         return xarDigitsOnlyP(s, i + 1, n)
     } else {
         return nil

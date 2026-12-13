@@ -53,7 +53,7 @@ func xaireVarResultsP(_ attrs: XaaeAnyList) -> Bool {
 
 /// Determines whether a call site should pad/truncate multi-value returns (indirect/MV/builtin calls or `var-results` callees).
 func xaireCallFillsResultsP(_ calleeFn: [Any], _ st: XaaeState) -> Bool {
-    let ins = xaireStBlk(st)[3][xaireStPc(st)]
+    let ins = xaireStBlk(st)[3][Int(xaireStPc(st))]
     let op = nth(2, ins)
     let args = nth(3, ins)
     let rname = ((op == "call.rt" && pairp(args)) ? nth(1, args.0) : nil)
@@ -805,7 +805,7 @@ private func xaireStWithTc(_ st: XaaeState, _ ntc: XaaeMemMap) -> XaaeState {
 func xaireInstsHasCloSelfP(_ insts: XaaeAnyVec, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return nil
-    } else if nth(2, insts[i]) == "l.clo.self" {
+    } else if nth(2, insts[Int(i)]) == "l.clo.self" {
         return true
     } else {
         return xaireInstsHasCloSelfP(insts, i + 1, n)
@@ -910,7 +910,7 @@ func xaireReturnRvals(_ rvals: XaaeAnyList, _ dsts: XaaeAnyList, _ isTail: Bool,
     let mem = xaireStMem(st)
     let chkf = xaireStChkf(st)
     if !isTail {
-        let ins = blk[3][pc]
+        let ins = blk[3][Int(pc)]
         let facts = nth(4, ins)
         let (ok2, nenv) = xaireBindDstsLoop(
             dsts,
@@ -974,7 +974,7 @@ func xaireReturnRvals(_ rvals: XaaeAnyList, _ dsts: XaaeAnyList, _ isTail: Bool,
                 let rfid = nth(5, fr)
                 let rclo = nth(6, fr)
                 let nkstk = xaireDropCatchesForFrame(xaireStKstk(st), rfid)
-                let rins = rblk[3][rpc - 1]
+                let rins = rblk[3][Int(rpc - 1)]
                 let rfacts = nth(4, rins)
                 let (ok2, nenv) = ({
                     if rdsts == nil {
@@ -1947,7 +1947,7 @@ private func xaireExecHVec(_ inst: XaaeAnyList, _ st: XaaeState) -> Any? {
                             if oki == nil {
                                 return (nil, idx)
                             } else {
-                                let (ok2, nenv) = xaireBindDstsLoop(dsts, [dv[idx]], env, facts, chkf, dgen, mem, fn[1])
+                                let (ok2, nenv) = xaireBindDstsLoop(dsts, [dv[Int(idx)]], env, facts, chkf, dgen, mem, fn[1])
                                 if ok2 == nil {
                                     return (nil, nenv)
                                 } else {
@@ -2360,7 +2360,7 @@ private func xaireExecHMapStruct(_ inst: XaaeAnyList, _ st: XaaeState) -> Any? {
                                 if (idx < 0 || idx >= Int64(ds.count)) {
                                     return (nil, ["trap", "bounds", "h.struct.get index out of bounds"])
                                 } else {
-                                    let (ok2, nenv) = xaireBindDstsLoop(dsts, [ds[idx]], env, facts, chkf, dgen, mem, fn[1])
+                                    let (ok2, nenv) = xaireBindDstsLoop(dsts, [ds[Int(idx)]], env, facts, chkf, dgen, mem, fn[1])
                                     if ok2 == nil {
                                         return (nil, nenv)
                                     } else {
@@ -3690,7 +3690,7 @@ private func xaireTermRet(_ term: XaaeAnyList, _ st: XaaeState) -> Any? {
                             let ad = xaireDropArenasForFrame(xaireStAstk(st), dgen, xaireStCfid(st))
                             let nastk = ad.0
                             let ndgen = ad.1
-                            let rins = rblk[3][rpc - 1]
+                            let rins = rblk[3][Int(rpc - 1)]
                             let rfacts = nth(4, rins)
                             let (ok2, nenv) = ({
                                 if rdsts == nil {
@@ -4389,7 +4389,7 @@ private func xaireStepMapInst(_ fn: [Any], _ blk: [Any], _ insts: [Any], _ ninst
     } else if pc >= ninsts {
         return xaireStepMapTerm(fn, blk, pc, env, fuel, cyc, st)
     } else {
-        let inst = insts[pc]
+        let inst = insts[Int(pc)]
         let tag = inst.0
         let dsts = cadr(inst)
         let args = cddr(inst.1).0
@@ -4520,8 +4520,8 @@ private func xaireStepFastLInst(_ fi: [Any], _ fn: [Any], _ blk: [Any], _ finsts
     let dsl = fi[1]
     let o0 = fi[2]
     let o1 = fi[3]
-    let v0 = (fixnump(o0) != nil ? regs[o0] : o0)
-    let v1 = (fixnump(o1) != nil ? regs[o1] : o1)
+    let v0 = (fixnump(o0) != nil ? regs[Int(o0)] : o0)
+    let v1 = (fixnump(o1) != nil ? regs[Int(o1)] : o1)
     if (pairp(v0) && v0.0 == "xaire-i64" && pairp(v1) && v1.0 == "xaire-i64") {
         let ia = cadr(v0)
         let ib = cadr(v1)
@@ -4579,7 +4579,7 @@ private func xaireStepFastLInst(_ fi: [Any], _ fn: [Any], _ blk: [Any], _ finsts
             )
         }
     } else {
-        return xaireStepSlowInst(blk[3][pc], fn, blk, pc, regs, fuel, cyc, st)
+        return xaireStepSlowInst(blk[3][Int(pc)], fn, blk, pc, regs, fuel, cyc, st)
     }
 }
 
@@ -4592,9 +4592,9 @@ private func xaireStepFastInst(_ fn: [Any], _ blk: [Any], _ finsts: [Any], _ nin
     } else if pc >= ninsts {
         return xaireStepFastTerm(fn, blk, pc, regs, blks, fuel, cyc, st)
     } else {
-        let fi = finsts[pc]
+        let fi = finsts[Int(pc)]
         if fi == nil {
-            return xaireStepSlowInst(blk[3][pc], fn, blk, pc, regs, fuel, cyc, st)
+            return xaireStepSlowInst(blk[3][Int(pc)], fn, blk, pc, regs, fuel, cyc, st)
         } else {
             let fop = fi[0]
             if fop >= 28 {
@@ -4618,8 +4618,8 @@ private func xaireStepFastInst(_ fn: [Any], _ blk: [Any], _ finsts: [Any], _ nin
                         st
                     )
                 case 2, 3, 4, 5, 6:
-                    let v0 = regs[a0]
-                    let v1 = regs[a1]
+                    let v0 = regs[Int(a0)]
+                    let v1 = regs[Int(a1)]
                     if (numberp(v0) && numberp(v1) && (fop < 5 || !(v1 == 0))) {
                         let r = ({
                             switch fop {
@@ -4649,14 +4649,14 @@ private func xaireStepFastInst(_ fn: [Any], _ blk: [Any], _ finsts: [Any], _ nin
                                 st
                             )
                         } else {
-                            return xaireStepSlowInst(blk[3][pc], fn, blk, pc, regs, fuel, cyc, st)
+                            return xaireStepSlowInst(blk[3][Int(pc)], fn, blk, pc, regs, fuel, cyc, st)
                         }
                     } else {
-                        return xaireStepSlowInst(blk[3][pc], fn, blk, pc, regs, fuel, cyc, st)
+                        return xaireStepSlowInst(blk[3][Int(pc)], fn, blk, pc, regs, fuel, cyc, st)
                     }
                 case 7, 8, 9, 10, 11:
-                    let v0 = regs[a0]
-                    let v1 = regs[a1]
+                    let v0 = regs[Int(a0)]
+                    let v1 = regs[Int(a1)]
                     if (numberp(v0) && numberp(v1)) {
                         let b = ({
                             switch fop {
@@ -4685,11 +4685,11 @@ private func xaireStepFastInst(_ fn: [Any], _ blk: [Any], _ finsts: [Any], _ nin
                             st
                         )
                     } else {
-                        return xaireStepSlowInst(blk[3][pc], fn, blk, pc, regs, fuel, cyc, st)
+                        return xaireStepSlowInst(blk[3][Int(pc)], fn, blk, pc, regs, fuel, cyc, st)
                     }
                 case 12, 13, 14, 15, 16, 17, 18, 19:
-                    let v0 = regs[a0]
-                    let v1 = regs[a1]
+                    let v0 = regs[Int(a0)]
+                    let v1 = regs[Int(a1)]
                     if (xaireFixnumP(v0) != nil && xaireFixnumP(v1) != nil) {
                         let r = ({
                             switch fop {
@@ -4724,11 +4724,11 @@ private func xaireStepFastInst(_ fn: [Any], _ blk: [Any], _ finsts: [Any], _ nin
                             st
                         )
                     } else {
-                        return xaireStepSlowInst(blk[3][pc], fn, blk, pc, regs, fuel, cyc, st)
+                        return xaireStepSlowInst(blk[3][Int(pc)], fn, blk, pc, regs, fuel, cyc, st)
                     }
                 case 20, 21, 22, 23, 24:
-                    let v0 = regs[a0]
-                    let v1 = regs[a1]
+                    let v0 = regs[Int(a0)]
+                    let v1 = regs[Int(a1)]
                     if (xaireFixnumP(v0) != nil && xaireFixnumP(v1) != nil) {
                         let b = ({
                             switch fop {
@@ -4757,11 +4757,11 @@ private func xaireStepFastInst(_ fn: [Any], _ blk: [Any], _ finsts: [Any], _ nin
                             st
                         )
                     } else {
-                        return xaireStepSlowInst(blk[3][pc], fn, blk, pc, regs, fuel, cyc, st)
+                        return xaireStepSlowInst(blk[3][Int(pc)], fn, blk, pc, regs, fuel, cyc, st)
                     }
                 case 25, 26:
-                    let v0 = regs[a0]
-                    let v1 = regs[a1]
+                    let v0 = regs[Int(a0)]
+                    let v1 = regs[Int(a1)]
                     if (!(v0 == xaireMissingOperand) && !(v1 == xaireMissingOperand) && !pairp(v0) && !pairp(v1)) {
                         let b = (fop == 25 ? v0 == v1 : !(v0 == v1))
                         return xaireStepFastInst(
@@ -4777,10 +4777,10 @@ private func xaireStepFastInst(_ fn: [Any], _ blk: [Any], _ finsts: [Any], _ nin
                             st
                         )
                     } else {
-                        return xaireStepSlowInst(blk[3][pc], fn, blk, pc, regs, fuel, cyc, st)
+                        return xaireStepSlowInst(blk[3][Int(pc)], fn, blk, pc, regs, fuel, cyc, st)
                     }
                 default:
-                    let v0 = regs[a0]
+                    let v0 = regs[Int(a0)]
                     if (!(v0 == xaireMissingOperand) && !pairp(v0)) {
                         return xaireStepFastInst(
                             fn,
@@ -4795,7 +4795,7 @@ private func xaireStepFastInst(_ fn: [Any], _ blk: [Any], _ finsts: [Any], _ nin
                             st
                         )
                     } else {
-                        return xaireStepSlowInst(blk[3][pc], fn, blk, pc, regs, fuel, cyc, st)
+                        return xaireStepSlowInst(blk[3][Int(pc)], fn, blk, pc, regs, fuel, cyc, st)
                     }
                 }
             }
@@ -4808,13 +4808,13 @@ private func xaireStepFastInst(_ fn: [Any], _ blk: [Any], _ finsts: [Any], _ nin
 // !unique: regs: (!vec any)
 private func xaireStepFastEdge(_ fn: [Any], _ blk: [Any], _ pc: Int64, _ regs: [Any], _ blks: [Any], _ fuel: Int64, _ cyc: Int64, _ st: XaaeState, _ bid: Int64, _ ps: [Any], _ `as`: [Any]) -> Any? {
     let np = Int64(ps.count)
-    let tblk = blks[bid]
+    let tblk = blks[Int(bid)]
     switch np {
     case 0:
         let nf = tblk[5]
         return xaireStepFastInst(fn, tblk, nf, Int64(nf.count), 0, regs, blks, fuel - 1, cyc + 1, st)
     case 1:
-        let v0 = regs[`as`[0]]
+        let v0 = regs[Int(`as`[0])]
         if v0 == xaireMissingOperand {
             return xaireStepSlowTerm(blk[4], fn, blk, pc, regs, fuel, cyc, st)
         } else {
@@ -4833,8 +4833,8 @@ private func xaireStepFastEdge(_ fn: [Any], _ blk: [Any], _ pc: Int64, _ regs: [
             )
         }
     case 2:
-        let v0 = regs[`as`[0]]
-        let v1 = regs[`as`[1]]
+        let v0 = regs[Int(`as`[0])]
+        let v1 = regs[Int(`as`[1])]
         if (v0 == xaireMissingOperand || v1 == xaireMissingOperand) {
             return xaireStepSlowTerm(blk[4], fn, blk, pc, regs, fuel, cyc, st)
         } else {
@@ -4853,9 +4853,9 @@ private func xaireStepFastEdge(_ fn: [Any], _ blk: [Any], _ pc: Int64, _ regs: [
             )
         }
     default:
-        let v0 = regs[`as`[0]]
-        let v1 = regs[`as`[1]]
-        let v2 = regs[`as`[2]]
+        let v0 = regs[Int(`as`[0])]
+        let v1 = regs[Int(`as`[1])]
+        let v2 = regs[Int(`as`[2])]
         if (v0 == xaireMissingOperand || v1 == xaireMissingOperand || v2 == xaireMissingOperand) {
             return xaireStepSlowTerm(blk[4], fn, blk, pc, regs, fuel, cyc, st)
         } else {
@@ -4943,9 +4943,9 @@ private func xaireStepFastTcall(_ fn: [Any], _ blk: [Any], _ pc: Int64, _ regs: 
                 if (!(na == Int64(fps.count)) || !(na == Int64(eps.count))) {
                     return xaireStepSlowTerm(blk[4], fn, blk, pc, regs, fuel, cyc, stM)
                 } else {
-                    let v0 = (na >= 1 ? regs[`as`[0]] : nil)
-                    let v1 = (na >= 2 ? regs[`as`[1]] : nil)
-                    let v2 = (na >= 3 ? regs[`as`[2]] : nil)
+                    let v0 = (na >= 1 ? regs[Int(`as`[0])] : nil)
+                    let v1 = (na >= 2 ? regs[Int(`as`[1])] : nil)
+                    let v2 = (na >= 3 ? regs[Int(`as`[2])] : nil)
                     let miss = ((na >= 1 && v0 == xaireMissingOperand) ||
                         (na >= 2 && v1 == xaireMissingOperand) ||
                         (na >= 3 && v2 == xaireMissingOperand))
@@ -4981,7 +4981,7 @@ private func xaireStepFastTerm(_ fn: [Any], _ blk: [Any], _ pc: Int64, _ regs: [
     } else {
         switch ft[0] {
         case 1:
-            let cnd = regs[ft[1]]
+            let cnd = regs[Int(ft[1])]
             if cnd == xaireMissingOperand {
                 return xaireStepSlowTerm(blk[4], fn, blk, pc, regs, fuel, cyc, st)
             } else if xaireB1TrueP(cnd) != nil {

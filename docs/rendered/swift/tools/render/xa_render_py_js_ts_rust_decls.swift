@@ -762,9 +762,9 @@ func xarStrLtLoop(_ a: String, _ b: String, _ i: Int64) -> Bool {
         return nil
     } else if i >= Int64(a.count) {
         return true
-    } else if a[i] < b[i] {
+    } else if a[Int(i)] < b[Int(i)] {
         return true
-    } else if a[i] > b[i] {
+    } else if a[Int(i)] > b[Int(i)] {
         return nil
     } else {
         return xarStrLtLoop(a, b, i + 1)
@@ -1423,7 +1423,7 @@ func xarRustTraitForwarders(_ tkey: String, _ env: Any?, _ stbl: Any?) -> String
 /// closes right after its last item.
 func xarTrimTrailingBlank(_ s: String) -> String {
     let n = Int64(s.count)
-    if (n >= 2 && s[n - 1] == 10 && s[n - 2] == 10) {
+    if (n >= 2 && s[Int(n - 1)] == 10 && s[Int(n - 2)] == 10) {
         return xarTrimTrailingBlank(sub(s, 0, n - 1))
     } else {
         return s
@@ -1750,7 +1750,7 @@ func xarIndentLinesLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ pad: Any?, _ start: A
         } else {
             return bytesConcat(reverse(acc))
         }
-    } else if s[i] == 10 {
+    } else if s[Int(i)] == 10 {
         let line = sub(s, start, i + 1)
         if i == start {
             return xarIndentLinesLoop(s, i + 1, n, pad, i + 1, ("\n", acc))

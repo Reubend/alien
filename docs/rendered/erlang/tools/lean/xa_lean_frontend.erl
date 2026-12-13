@@ -3133,27 +3133,13 @@ xal_split_contracts_loop(Forms, ReqsRev, EnsRev, DecsRev) ->
         is_atom(al_car(al_car(Forms)))) of
         true ->
             Hd = string:lowercase(al_str(al_car(al_car(Forms)))),
-            case (Hd =:= "requires") of
-                true -> xal_split_contracts_loop(
-                    al_cdr(Forms),
-                    xal_rev_append(al_cdr(al_car(Forms)), ReqsRev),
-                    EnsRev,
-                    DecsRev
-                );
-                false -> case (Hd =:= "ensures") of
-                    true -> xal_split_contracts_loop(
-                        al_cdr(Forms),
-                        ReqsRev,
-                        xal_rev_append(al_cdr(al_car(Forms)), EnsRev),
-                        DecsRev
-                    );
-                    false -> case (Hd =:= "decreases") of
-                        true -> xal_split_contracts_loop(
-                            al_cdr(Forms),
-                            ReqsRev,
-                            EnsRev,
-                            xal_rev_append(al_cdr(al_car(Forms)), DecsRev)
-                        );
+            Tail = al_cdr(al_car(Forms)),
+            case ((Hd =:= "requires") andalso al_truthy(xal_proper_list_p(Tail))) of
+                true -> xal_split_contracts_loop(al_cdr(Forms), xal_rev_append(Tail, ReqsRev), EnsRev, DecsRev);
+                false -> case ((Hd =:= "ensures") andalso al_truthy(xal_proper_list_p(Tail))) of
+                    true -> xal_split_contracts_loop(al_cdr(Forms), ReqsRev, xal_rev_append(Tail, EnsRev), DecsRev);
+                    false -> case ((Hd =:= "decreases") andalso al_truthy(xal_proper_list_p(Tail))) of
+                        true -> xal_split_contracts_loop(al_cdr(Forms), ReqsRev, EnsRev, xal_rev_append(Tail, DecsRev));
                         false -> al_vec([lists:reverse(ReqsRev), lists:reverse(EnsRev), lists:reverse(DecsRev), Forms])
                     end
                 end

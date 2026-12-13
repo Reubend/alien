@@ -1582,7 +1582,7 @@ func xcaTail(_ c: XaiCfgMap, _ st: Any?, _ tgt: String, _ idx: Int64) -> Any? {
 /// data loads, frame teardown, public TCB zero stores and a ret (following local jumps), with no data-dependent access (depth-bounded).
 func xcaPureTailP(_ c: XaiCfgMap, _ i: Int64, _ n: Int64) -> Bool {
     let iv = c["iv"]
-    let ins = (i < Int64(iv.count) ? iv[i] : nil)
+    let ins = (i < Int64(iv.count) ? iv[Int(i)] : nil)
     let al = (ins == nil ? -1 : xavListLen(ins))
     let op = (al >= 1 ? ins.0 : nil)
     if (ins == nil || al < 1 || n > 32) {

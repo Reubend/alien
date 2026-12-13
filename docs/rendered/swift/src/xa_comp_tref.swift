@@ -100,9 +100,9 @@ func xaTrefStrLtLoop(_ a: Any?, _ b: Any?, _ i: Any?, _ na: Any?, _ nb: Any?) ->
         return nil
     } else if i >= na {
         return true
-    } else if a[i] < b[i] {
+    } else if a[Int(i)] < b[Int(i)] {
         return true
-    } else if a[i] > b[i] {
+    } else if a[Int(i)] > b[Int(i)] {
         return nil
     } else {
         return xaTrefStrLtLoop(a, b, i + 1, na, nb)

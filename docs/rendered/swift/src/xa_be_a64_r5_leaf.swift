@@ -4290,7 +4290,7 @@ private func xaBeA64AcseSweep(_ bvec: Any?, _ i: Int64, _ nb: Int64, _ lblM: Any
         if st == "top" {
             return xaBeA64AcseSweep(bvec, i + 1, nb, lblM, inM, chg)
         } else {
-            let blk = bvec[i]
+            let blk = bvec[Int(i)]
             let outVm = xaBeA64AcseXfer(nth(0, blk), st)
             let succs = nth(1, blk)
             let ftP = nth(2, blk)
@@ -4371,7 +4371,7 @@ private func xaBeA64AcseRwAll(_ bvec: Any?, _ i: Int64, _ nb: Int64, _ inM: Any?
     if i >= nb {
         return reverse(acc)
     } else {
-        let blk = bvec[i]
+        let blk = bvec[Int(i)]
         let st = ((inM.index(forKey: i) != nil) ? inM[i] : "top")
         let vm = (st == "top" ? [:] : st)
         return xaBeA64AcseRwAll(bvec, i + 1, nb, inM, xaBeA64AcseRwBlk(nth(0, blk), vm, acc))
@@ -4636,7 +4636,7 @@ private func xaBeA64LhIndex(_ v: Any?, _ i: Int64, _ n: Int64, _ lpos: Any?, _ j
     if i >= n {
         return (lpos, jcnt)
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         let op = ins.0
         if op == "lbl" {
             return xaBeA64LhIndex(v, i + 1, n, lpos.merging([cadr(ins): i]) { _, new in new }, jcnt)
@@ -4662,7 +4662,7 @@ private func xaBeA64LhLastBe(_ v: Any?, _ i: Int64, _ n: Int64, _ lbl: Any?, _ b
     if i >= n {
         return best
     } else {
-        let tgt = xaBeA64LhJmpTgt(v[i])
+        let tgt = xaBeA64LhJmpTgt(v[Int(i)])
         return xaBeA64LhLastBe(v, i + 1, n, lbl, (tgt == lbl ? i : best))
     }
 }
@@ -4675,7 +4675,7 @@ func xaBeA64LhLiveAt(_ lbl: Any?, _ lblM: Any?, _ linM: Any?) -> Any? {
         let bid = lblM[lbl]
         if !mapp(linM) {
             if (bid >= 0 && bid < Int64(linM.count)) {
-                return linM[bid]
+                return linM[Int(bid)]
             } else {
                 return 536870911
             }
@@ -4708,7 +4708,7 @@ private func xaBeA64LhScanLoop(_ v: Any?, _ i: Int64, _ h: Int64, _ be: Int64, _
             }
         }
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         let op = ins.0
         if ({
             switch op {
@@ -4743,7 +4743,7 @@ private func xaBeA64LhScanLoop(_ v: Any?, _ i: Int64, _ h: Int64, _ be: Int64, _
                         !(nth(2, ins) == 17) &&
                         i < be &&
                         ({
-                            let nx = v[i + 1]
+                            let nx = v[Int(i + 1)]
                             return (xaBeA64LhRegoffOpP(nx.0) != nil &&
                                 nth(2, nx) == 16 &&
                                 !(nth(3, nx) == 16) &&
@@ -4880,11 +4880,11 @@ private func xaBeA64LhRwSlice(_ v: Any?, _ i: Int64, _ be: Int64, _ km: Any?, _ 
     if i > be {
         return acc
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         let op = ins.0
         if ((posM.index(forKey: i) != nil) && i < be) {
             let k = ((op == "add-i" ? "+" : "-")) + String(nth(2, ins)) + ":" + String(nth(3, ins))
-            let nx = v[i + 1]
+            let nx = v[Int(i + 1)]
             if (km.index(forKey: k) != nil) {
                 return xaBeA64LhRwSlice(
                     v,
@@ -4917,7 +4917,7 @@ func xaBeA64LhVecTail(_ v: Any?, _ i: Int64, _ e: Int64, _ acc: Any?) -> Any? {
     if i >= e {
         return reverse(acc)
     } else {
-        return xaBeA64LhVecTail(v, i + 1, e, (v[i], acc))
+        return xaBeA64LhVecTail(v, i + 1, e, (v[Int(i)], acc))
     }
 }
 
@@ -4930,13 +4930,13 @@ private func xaBeA64LhWalk(_ v: Any?, _ i: Int64, _ n: Int64, _ lpos: Any?, _ jc
             return nil
         }
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         let op = ins.0
         if (op == "lbl" &&
             i > 0 &&
             (jcnt.index(forKey: cadr(ins)) != nil) &&
             !(({
-                switch (v[i - 1]).0 {
+                switch (v[Int(i - 1)]).0 {
                 case "b", "b-far", "ret", "br", "brk":
                     return true
                 default:
@@ -4995,7 +4995,7 @@ private func xaBeA64LhWalk(_ v: Any?, _ i: Int64, _ n: Int64, _ lpos: Any?, _ jc
                 let cands = nth(3, sc)
                 let hLin = xaBeA64LhLiveAt(lbl, lblM, linM)
                 let busyM = hLin | (tchM | exM)
-                let ftP = !(v[be].0 == "b")
+                let ftP = !(v[Int(be)].0 == "b")
                 let tail = ((ftP != nil && (be + 1) < n) ? xaBeA64LhVecTail(v, be + 1, ((be + 36) < n ? be + 36 : n), nil) : nil)
                 let `as` = xaBeA64LhAssign(
                     reverse(cands),
@@ -5118,7 +5118,7 @@ private func xaBeA64AbScan(_ v: Any?, _ i: Int64, _ n: Int64, _ lblM: Any?, _ li
             return nil
         }
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         let op = ins.0
         if (op == "blr" ||
             op == "svc" ||
@@ -5141,7 +5141,7 @@ private func xaBeA64AbScan(_ v: Any?, _ i: Int64, _ n: Int64, _ lblM: Any?, _ li
                     nth(2, ins) < 8 &&
                     (i + 1) < n &&
                     ({
-                        let nx = v[i + 1]
+                        let nx = v[Int(i + 1)]
                         return (xaBeA64LhRegoffOpP(nx.0) != nil &&
                             nth(2, nx) == 16 &&
                             !(nth(3, nx) == 16) &&
@@ -5195,7 +5195,7 @@ private func xaBeA64AbNoBackedgeP(_ v: Any?, _ i: Int64, _ n: Int64, _ cut: Int6
     if i >= n {
         return true
     } else {
-        let tgt = xaBeA64LhJmpTgt(v[i])
+        let tgt = xaBeA64LhJmpTgt(v[Int(i)])
         if (tgt != nil && (lpos.index(forKey: tgt) != nil) && lpos[tgt] < cut) {
             return nil
         } else {
@@ -5221,7 +5221,7 @@ private func xaBeA64AbInsPos(_ v: Any?, _ n: Int64) -> Any? {
             return -1
         }
     }())
-    if (p >= 0 && !(v[p].0 == "stp-pre") && !(v[p].0 == "sub-i")) {
+    if (p >= 0 && !(v[Int(p)].0 == "stp-pre") && !(v[Int(p)].0 == "sub-i")) {
         return p
     } else {
         return -1
@@ -5269,7 +5269,7 @@ private func xaBeA64AbEmit(_ v: Any?, _ i: Int64, _ n: Int64, _ insPos: Int64, _
     } else {
         let a0 = (i == insPos ? xaRevPrepend(pins, acc) : acc)
         if ((posM.index(forKey: i) != nil) && (km.index(forKey: posM[i]) != nil) && (i + 1) < n) {
-            let nx = v[i + 1]
+            let nx = v[Int(i + 1)]
             let rt = km[posM[i]]
             return xaBeA64AbEmit(
                 v,
@@ -5282,7 +5282,7 @@ private func xaBeA64AbEmit(_ v: Any?, _ i: Int64, _ n: Int64, _ insPos: Int64, _
                 ([nx.0, nth(1, nx), rt, nth(3, nx), nth(4, nx)], a0)
             )
         } else {
-            return xaBeA64AbEmit(v, i + 1, n, insPos, pins, km, posM, (v[i], a0))
+            return xaBeA64AbEmit(v, i + 1, n, insPos, pins, km, posM, (v[Int(i)], a0))
         }
     }
 }

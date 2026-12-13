@@ -1118,7 +1118,7 @@ func xaXmeRawElems(_ x: Any?, _ i: Any?, _ acc: Any?) -> Any? {
     if i < 0 {
         return acc
     } else {
-        return xaXmeRawElems(x, i - 1, (x[i], acc))
+        return xaXmeRawElems(x, i - 1, (x[Int(i)], acc))
     }
 }
 
@@ -1382,7 +1382,7 @@ func xaModChkPrivUniq(_ args: Any?, _ rem: Any?, _ privmap: Any?, _ ownmod: Any?
 private func xaObjFsOnlyConstP(_ insts: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
-    } else if String(xaAirInstOp(insts[i])) == "h.const" {
+    } else if String(xaAirInstOp(insts[Int(i)])) == "h.const" {
         return xaObjFsOnlyConstP(insts, i + 1, n)
     } else {
         return nil
@@ -1553,7 +1553,7 @@ private func xaObjFsAirInstsCallees(_ insts: Any?, _ i: Any?, _ n: Any?, _ fnLbl
     if i >= n {
         return (true, acc)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op0 = xaAirInstOp(ins)
         let op = (stringp(op0) ? op0 : String(op0))
         let args = xaAirInstArgs(ins)
@@ -1584,7 +1584,7 @@ private func xaObjFsAirBlksCallees(_ blks: Any?, _ b: Any?, _ nb: Any?, _ fnLblM
     if b >= nb {
         return (true, acc)
     } else {
-        let blk = blks[b]
+        let blk = blks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let ir = xaObjFsAirInstsCallees(insts, 0, Int64(insts.count), fnLblMap, acc)
         let tm = xaAirBlkTerm(blk)

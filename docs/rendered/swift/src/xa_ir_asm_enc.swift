@@ -3788,7 +3788,7 @@ func xaStreamResolveParLoop(_ revacc: Any?, _ tbl: Any?, _ resVec: Any?, _ vidx:
             let pk = xaPkU32(rel)
             return xaStreamResolveParLoop(revacc.1, tbl, resVec, vidx, (pk, out))
         } else if vecp(el) {
-            return xaStreamResolveParLoop(revacc.1, tbl, resVec, vidx + 1, ([el[0], resVec[vidx]], out))
+            return xaStreamResolveParLoop(revacc.1, tbl, resVec, vidx + 1, ([el[0], resVec[Int(vidx)]], out))
         } else {
             return xaStreamResolveParLoop(revacc.1, tbl, resVec, vidx, (el, out))
         }
@@ -3992,8 +3992,8 @@ func xaPvecChunkHexLoop(_ pvec: [Int64], _ plen: Int64, _ rvec: [Int64], _ rlen:
     if pi >= plen {
         return xaJoinRev(acc)
     } else {
-        let hasRel = (ri < rlen && pi == rvec[ri])
-        let v = (hasRel != nil ? rvec[ri + 1] : pvec[pi])
+        let hasRel = (ri < rlen && pi == rvec[Int(ri)])
+        let v = (hasRel != nil ? rvec[Int(ri + 1)] : pvec[Int(pi)])
         let nri = (hasRel != nil ? ri + 2 : ri)
         let h = (v < 0 ? xaHexZerosLoop(0 - v, nil) : xaPkHexLoop(v, v >> 56, nil))
         return xaPvecChunkHexLoop(pvec, plen, rvec, rlen, pi + 1, nri, (h, acc))

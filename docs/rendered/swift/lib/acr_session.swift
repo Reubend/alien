@@ -916,7 +916,7 @@ enum AcrSession {
         if i >= n {
             return acc
         } else {
-            return dualNodes(p, i + 1, n, acc.merging([i: dualStep(p[i])]) { _, new in new })
+            return dualNodes(p, i + 1, n, acc.merging([i: dualStep(p[Int(i)])]) { _, new in new })
         }
     }
 
@@ -936,7 +936,7 @@ enum AcrSession {
             return true
         } else {
             return (({
-                    switch p[i] {
+                    switch p[Int(i)] {
                     case .protocolend:
                         return true
                     case .protocolsend(_, let next):
@@ -1008,7 +1008,7 @@ enum AcrSession {
             if (row.index(forKey: j) != nil) {
                 return dualWork(a, b, todo.1, seen)
             } else {
-                let next = dualEdges(a[i], b[j], todo.1)
+                let next = dualEdges(a[Int(i)], b[Int(j)], todo.1)
                 if symbolp(next) {
                     return nil
                 } else {

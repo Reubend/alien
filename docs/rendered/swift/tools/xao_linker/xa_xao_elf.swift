@@ -17,7 +17,7 @@ func xalSkipLispStr(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return n
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 34 {
             return i + 1
         } else if c == 92 {
@@ -34,7 +34,7 @@ func xalSkipBarSym(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return n
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 124 {
             return i + 1
         } else if c == 92 {
@@ -61,7 +61,7 @@ func xalScanLispAtom(_ s: String, _ i: Int64, _ n: Int64, _ hasUp: Bool) -> Any?
     if i >= n {
         return (i, hasUp)
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if xalIsLispDelim(c) {
             return (i, hasUp)
         } else {
@@ -299,7 +299,7 @@ private func xalScanString(_ s: String, _ i: Int64, _ n: Int64, _ depth: Int64, 
             if (hst == 4 && depth == (bdepth + 3)) {
                 let ptok = nmst0[8]
                 let k = pc - 1
-                let isBang = (ptok == 1 && (ni - i) >= 4 && s[i + 1] == 33 && k >= 0 && k < 60)
+                let isBang = (ptok == 1 && (ni - i) >= 4 && s[Int(i + 1)] == 33 && k >= 0 && k < 60)
                 let um0 = nmst0[7]
                 let um1 = ((isBang != nil && (um0 & (1 << k)) == 0) ? um0 | (1 << k) : um0)
                 return (nmst0.merging([7: um1]) { _, new in new }).merging([8: ptok + 1]) { _, new in new }
@@ -314,7 +314,7 @@ private func xalScanString(_ s: String, _ i: Int64, _ n: Int64, _ depth: Int64, 
 
 /// Advance over quote prefixes and record the implicit proper-list reference for splicing.
 private func xalScanQuote(_ s: String, _ i: Int64, _ n: Int64, _ depth: Int64, _ hst: Int64, _ hkind: Int64, _ hname: String, _ pc: Int64, _ defuns: XalIntmap, _ ldefuns: XalIntmap, _ topOrd: [XalStrintpair], _ refs: XalUniqstrset, _ mst: [Any], _ bdepth: Int64, _ c: Int64, _ inMod: Bool) -> [Any] {
-    let isSpl = (c == 44 && (i + 1) < n && s[i + 1] == 64)
+    let isSpl = (c == 44 && (i + 1) < n && s[Int(i + 1)] == 64)
     let ni = (isSpl != nil ? i + 2 : i + 1)
     let nrefs: XalUniqstrset = (isSpl != nil ? refs.merging(["xa-std-proper-list-p": true]) { _, new in new } : refs)
     let mstS = (isSpl != nil ? (inMod ? mst.merging([13: mst[13].merging(["xa-std-proper-list-p": true]) { _, new in new }]) { _, new in new } : mst.merging([12: mst[12].merging(["xa-std-proper-list-p": true]) { _, new in new }]) { _, new in new }) : mst)
@@ -1068,7 +1068,7 @@ func xalScanLoop(_ s: String, _ i: Int64, _ n: Int64, _ depth: Int64, _ tq: Bool
             return [defuns, ldefuns, reverse(topOrd), refs, mst[4], mst[5], mst[3], dh16, u2, c2, mst[12], mst[15]]
         }
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c == 32 || c == 10 || c == 9 || c == 13) {
             return xalScanLoop(
                 s,
@@ -1111,7 +1111,7 @@ func xalScanLoop(_ s: String, _ i: Int64, _ n: Int64, _ depth: Int64, _ tq: Bool
                 c,
                 inMod
             )
-        } else if (c == 35 && (i + 1) < n && s[i + 1] == 40) {
+        } else if (c == 35 && (i + 1) < n && s[Int(i + 1)] == 40) {
             return xalScanVector(s, i, n, depth, hst, hkind, hname, pc, defuns, ldefuns, topOrd, refs, mst, bdepth)
         } else if c == 40 {
             return xalScanOpen(
@@ -1542,7 +1542,7 @@ func xalReadManifestLoop(_ text: String, _ pos: Int64, _ n: Int64, _ manDir: Str
         let nxt = (nl < 0 ? n : nl + 1)
         let l0 = xalSkipWsL(text, pos, rawEnd)
         let l1 = xalTrimWsR(text, l0, rawEnd)
-        if (l0 >= l1 || text[l0] == 35) {
+        if (l0 >= l1 || text[Int(l0)] == 35) {
             return xalReadManifestLoop(text, nxt, n, manDir, acc)
         } else {
             let line = sub(text, l0, l1)
@@ -1641,7 +1641,7 @@ func xalDupSkipStr(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return -1
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 34 {
             return i + 1
         } else if c == 92 {
@@ -1661,7 +1661,7 @@ func xalDupSkipBar(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return -1
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 124 {
             return i + 1
         } else if c == 92 {
@@ -1686,7 +1686,7 @@ func xalDupFastLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ depth: Any?, _ st: Any?, 
             return (nil, nil)
         }
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c == 32 || c == 10 || c == 9 || c == 13) {
             return xalDupFastLoop(s, bytesSkipWs(s, i + 1), n, depth, st, isPub, qp, acc)
         } else if c < 32 {
@@ -1731,10 +1731,10 @@ func xalDupFastLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ depth: Any?, _ st: Any?, 
             if (st == 1 || st == 2 || depth == 0) {
                 return (nil, nil)
             } else {
-                let ni = (((i + 1) < n && s[i + 1] == 64) ? i + 2 : i + 1)
+                let ni = (((i + 1) < n && s[Int(i + 1)] == 64) ? i + 2 : i + 1)
                 return xalDupFastLoop(s, ni, n, depth, st, isPub, true, acc)
             }
-        } else if (c == 35 && (i + 1) < n && s[i + 1] == 40) {
+        } else if (c == 35 && (i + 1) < n && s[Int(i + 1)] == 40) {
             return (nil, nil)
         } else if c == 40 {
             if depth == 0 {
@@ -1772,7 +1772,7 @@ func xalDupFastLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ depth: Any?, _ st: Any?, 
                     (c >= 48 && c <= 57) ||
                     ((c == 45 || c == 43) &&
                         Int64(nm.count) > 1 &&
-                        (s[i + 1] == 46 || (s[i + 1] >= 48 && s[i + 1] <= 57)))) {
+                        (s[Int(i + 1)] == 46 || (s[Int(i + 1)] >= 48 && s[Int(i + 1)] <= 57)))) {
                     return (nil, nil)
                 } else {
                     return xalDupFastLoop(s, e, n, depth, 0, nil, nil, ((nm, isPub), acc))
@@ -2471,8 +2471,8 @@ func xalP1GmdataLoop(_ iobjs: [XalIdxobjpair], _ byteSlot: Int64, _ defSlot: Int
         let idx = pair.0
         let obj = pair.1
         let objId = obj[0]
-        let slen = Int64(obj[byteSlot].count)
-        let defs = obj[defSlot]
+        let slen = Int64(obj[Int(byteSlot)].count)
+        let defs = obj[Int(defSlot)]
         if (slen == 0 && Int64(defs.count) == 0) {
             return xalP1GmdataLoop(
                 iobjs.1,
@@ -3203,7 +3203,7 @@ func xalFormatMissing(_ missList: XalStrlist) -> String {
 /// Resolve a local relocation from its section VA, or index the packed external VA table directly.
 func xalResolveTarget(_ tc: Int64, _ baseVas: [Int64], _ vasBin: String) -> Any? {
     if tc >= 2147483648 {
-        let bva = baseVas[(tc >> 29) & 3]
+        let bva = baseVas[Int((tc >> 29) & 3)]
         if bva == 0 {
             return nil
         } else {
@@ -3838,9 +3838,9 @@ func xalEmitGmdatas(_ iobjs: [XalIdxobjpair], _ byteSlot: Int64, _ defSlot: Int6
         return (curDlen, chunks)
     } else {
         let obj = iobjs.0.1
-        let b = obj[byteSlot]
+        let b = obj[Int(byteSlot)]
         let blen = Int64(b.count)
-        let defs = obj[defSlot]
+        let defs = obj[Int(defSlot)]
         if (blen == 0 && Int64(defs.count) == 0) {
             return xalEmitGmdatas(iobjs.1, byteSlot, defSlot, curDlen, chunks)
         } else {
@@ -3857,7 +3857,7 @@ func xalCountRelsLoop(_ objs: XalVeclist, _ slot: Int64, _ acc: Int64) -> Int64 
     if objs == nil {
         return acc
     } else {
-        return xalCountRelsLoop(objs.1, slot, acc + (Int64(objs.0[slot].count) >> 3))
+        return xalCountRelsLoop(objs.1, slot, acc + (Int64(objs.0[Int(slot)].count) >> 3))
     }
 }
 
@@ -4405,7 +4405,7 @@ func xalLinkEmitElf64(_ st: [Any]) -> Any? {
 
 /// Read a little-endian unsigned 16-bit integer from `bs` at byte offset `off`.
 private func xalElfU16le(_ bs: String, _ off: Int64) -> Int64 {
-    return bs[off] | (bs[off + 1] << 8)
+    return bs[Int(off)] | (bs[Int(off + 1)] << 8)
 }
 
 /// Read a little-endian unsigned 64-bit integer from `bs` at byte offset `off`, returning -1 when >= 2^60
@@ -4423,11 +4423,11 @@ private func xalElfU64le(_ bs: String, _ off: Int64) -> Int64 {
 private func xalElfShstrEqBssP(_ bs: String, _ pos: Int64, _ lim: Int64) -> Bool {
     return (pos >= 0 &&
         (pos + 5) <= lim &&
-        bs[pos] == 46 &&
-        bs[pos + 1] == 98 &&
-        bs[pos + 2] == 115 &&
-        bs[pos + 3] == 115 &&
-        bs[pos + 4] == 0)
+        bs[Int(pos)] == 46 &&
+        bs[Int(pos + 1)] == 98 &&
+        bs[Int(pos + 2)] == 115 &&
+        bs[Int(pos + 3)] == 115 &&
+        bs[Int(pos + 4)] == 0)
 }
 
 /// Scan section headers `i..shnum-1` for the `SHT_NOBITS` (8) `".bss"` section, returning its byte offset or -1.

@@ -1351,6 +1351,7 @@ struct RaftRouterSt;
     (term >= int64_t{1152921504606846974LL}) ||
     (candidate < int64_t{0}) ||
     (last_term < int64_t{0}) ||
+    (last_term > term) ||
     (last_index < int64_t{0}) ||
     (last_index >= int64_t{1152921504606846974LL})) {
     return std::pair<RaftNodeState, bool>{st, nullptr};
@@ -1369,9 +1370,11 @@ struct RaftRouterSt;
   }
 }
 
-/// Process RequestVoteReply: step down on higher term, else report whether the vote counts now.
+/// Process RequestVoteReply: ignore out-of-range terms, step down on higher term, else count vote.
 [[nodiscard]] std::pair<RaftNodeState, bool> raft_handle_vote_reply(RaftNodeState st, int64_t reply_term, bool granted) {
-  if (reply_term > st.term) {
+  if (reply_term >= int64_t{1152921504606846974LL}) {
+    return std::pair<RaftNodeState, bool>{st, nullptr};
+  } else if (reply_term > st.term) {
     return std::pair<RaftNodeState, bool>{step_down_if_higher(st, reply_term), nullptr};
   } else {
     return std::pair<RaftNodeState, bool>{st, al_and(
@@ -1408,9 +1411,9 @@ struct RaftRouterSt;
 }
 
 /// Single-pass contiguity check + conflict-only merge + entry count; returns (cons merged last-new)
-/// or nil if entries are non-contiguous, carry invalid terms, open a gap, or conflict with committed/snapshot state.
+/// or nil if entries are non-contiguous, carry non-monotonic or invalid terms, or conflict with committed/snapshot state.
 // local
-[[nodiscard]] std::optional<std::pair<RaftNodeState, int64_t>> merge_contiguous(RaftNodeState st, std::vector<RaftLogEntry> entries, int64_t expected_index, int64_t rpc_term) {
+[[nodiscard]] std::optional<std::pair<RaftNodeState, int64_t>> merge_contiguous(RaftNodeState st, std::vector<RaftLogEntry> entries, int64_t expected_index, int64_t rpc_term, int64_t prev_term) {
   if (al_list_empty(entries)) {
     return al_cons(st, al_fx_sub(expected_index, int64_t{1}));
   } else {
@@ -1426,21 +1429,21 @@ struct RaftRouterSt;
       const auto last = st.last_index;
       const auto next_exp = al_fx_add(expected_index, int64_t{1});
       if (i < snap) {
-        return merge_contiguous(st, al_tail(entries), next_exp, rpc_term);
-      } else if (et > rpc_term) {
+        return merge_contiguous(st, al_tail(entries), next_exp, rpc_term, prev_term);
+      } else if ((et > rpc_term) || (et < prev_term)) {
         return std::nullopt;
       } else if (i == snap) {
         if (et == st.snapshot_term) {
-          return merge_contiguous(st, al_tail(entries), next_exp, rpc_term);
+          return merge_contiguous(st, al_tail(entries), next_exp, rpc_term, et);
         } else {
           return std::nullopt;
         }
       } else if (i > al_fx_add(last, int64_t{1})) {
         return std::nullopt;
       } else if (i == al_fx_add(last, int64_t{1})) {
-        return merge_contiguous(st_append(st, e), al_tail(entries), next_exp, rpc_term);
+        return merge_contiguous(st_append(st, e), al_tail(entries), next_exp, rpc_term, et);
       } else if (raft_term_at(st, i) == et) {
-        return merge_contiguous(st, al_tail(entries), next_exp, rpc_term);
+        return merge_contiguous(st, al_tail(entries), next_exp, rpc_term, et);
       } else if (i <= st.commit_index) {
         return std::nullopt;
       } else {
@@ -1448,7 +1451,8 @@ struct RaftRouterSt;
           st_append(st_truncate_after(st, al_fx_sub(i, int64_t{1})), e),
           al_tail(entries),
           next_exp,
-          rpc_term
+          rpc_term,
+          et
         );
       }
     }
@@ -1465,12 +1469,13 @@ struct RaftRouterSt;
     if ((prev_index < int64_t{0}) ||
       (prev_index >= int64_t{1152921504606846974LL}) ||
       (prev_term < int64_t{0}) ||
+      (prev_term > term) ||
       (prev_index > st1.last_index)) {
       return std::pair<RaftNodeState, bool>{st1, nullptr};
     } else if ((prev_index >= st1.snapshot_index) && (!(raft_term_at(st1, prev_index) == prev_term))) {
       return std::pair<RaftNodeState, bool>{st1, nullptr};
     } else {
-      const auto res = merge_contiguous(st1, entries, al_fx_add(prev_index, int64_t{1}), term);
+      const auto res = merge_contiguous(st1, entries, al_fx_add(prev_index, int64_t{1}), term, prev_term);
       if (al_is_null(res)) {
         return std::pair<RaftNodeState, bool>{st1, nullptr};
       } else {
@@ -1512,7 +1517,8 @@ struct RaftRouterSt;
     (term >= int64_t{1152921504606846974LL}) ||
     (last_included_index <= int64_t{0}) ||
     (last_included_index >= int64_t{1152921504606846974LL}) ||
-    (last_included_term < int64_t{0})) {
+    (last_included_term < int64_t{0}) ||
+    (last_included_term > term)) {
     return std::pair<RaftNodeState, bool>{st, nullptr};
   } else {
     const auto st1 = become_follower(step_down_if_higher(st, term));
@@ -2066,7 +2072,9 @@ struct RaftRouterSt;
 /// AppendEntriesReply core using dynamic voter set vs.
 // local
 [[nodiscard]] RaftNodeState append_reply_voters(RaftNodeState st, int64_t peer, int64_t reply_term, bool success, int64_t match_idx, std::vector<int64_t> vs) {
-  if (reply_term > st.term) {
+  if (reply_term >= int64_t{1152921504606846974LL}) {
+    return st;
+  } else if (reply_term > st.term) {
     return step_down_if_higher(st, reply_term);
   } else if ((!(al_eq(st.role, al_sym("leader")))) || (reply_term < st.term)) {
     return st;
@@ -2110,7 +2118,9 @@ struct RaftRouterSt;
 /// InstallSnapshotReply core using dynamic voter set vs.
 // local
 [[nodiscard]] RaftNodeState snapshot_reply_voters(RaftNodeState st, int64_t peer, int64_t reply_term, bool success, int64_t snap_index, std::vector<int64_t> vs) {
-  if (reply_term > st.term) {
+  if (reply_term >= int64_t{1152921504606846974LL}) {
+    return st;
+  } else if (reply_term > st.term) {
     return step_down_if_higher(st, reply_term);
   } else if ((!(al_eq(st.role, al_sym("leader")))) || (reply_term < st.term) || (!success)) {
     return st;
@@ -2314,26 +2324,30 @@ struct RaftRouterSt;
 // effects: !actors
 [[nodiscard]] RaftNodeRt start_election(RaftNodeRt rt) {
   const auto st = rt.st;
-  const auto id = st.id;
-  const auto st1 = raftnodestate_with_voted_for(
-    raftnodestate_with_role(
-      raftnodestate_with_term(st, al_fx_add(st.term, int64_t{1})),
-      al_sym("candidate")
-    ),
-    id
-  );
-  const auto pr = persist_meta(
-    raftnodert_with_leader_hint(
-      raftnodert_with_votes(raftnodert_with_st(rt, st1), al_put(AlMap{}, id, true)),
-      int64_t{-1}
-    )
-  );
-  if (!al_truthy(al_tail(pr))) {
-    return raftnodert_with_store_seq(rt, al_head(pr).store_seq);
+  if (st.term >= int64_t{1152921504606846973LL}) {
+    return rt;
   } else {
-    const auto rt1 = al_head(pr);
-    (void)(broadcast_vote(rt1, rt1.voters));
-    return maybe_win(rt1);
+    const auto id = st.id;
+    const auto st1 = raftnodestate_with_voted_for(
+      raftnodestate_with_role(
+        raftnodestate_with_term(st, al_fx_add(st.term, int64_t{1})),
+        al_sym("candidate")
+      ),
+      id
+    );
+    const auto pr = persist_meta(
+      raftnodert_with_leader_hint(
+        raftnodert_with_votes(raftnodert_with_st(rt, st1), al_put(AlMap{}, id, true)),
+        int64_t{-1}
+      )
+    );
+    if (!al_truthy(al_tail(pr))) {
+      return raftnodert_with_store_seq(rt, al_head(pr).store_seq);
+    } else {
+      const auto rt1 = al_head(pr);
+      (void)(broadcast_vote(rt1, rt1.voters));
+      return maybe_win(rt1);
+    }
   }
 }
 

@@ -91,7 +91,7 @@ private func sumPosRange(_ v: [Int64], _ i: Int64, _ rem: Int64, _ acc: Int) -> 
         if rem <= 0 {
             return acc
         } else if i < Int64(v.count) {
-            let x = v[i]
+            let x = v[Int(i)]
             if x > 0 {
                 return sumPosRange(v, i + 1, rem - 1, acc + x)
             } else {
@@ -127,7 +127,7 @@ func parBorrowFbip(_ v: [Int64], _ idx: Int64, _ val: Int64) -> Int {
     let before = ({
         // par-let
         let s = sumPosRange(v, 0, n, 0)
-        let cur = v[idx]
+        let cur = v[Int(idx)]
         return s + cur
     }())
     let v2: [Int64] = i64VecSet(v, idx, val) // !unique
@@ -137,8 +137,8 @@ func parBorrowFbip(_ v: [Int64], _ idx: Int64, _ val: Int64) -> Int {
 
 /// Runs the linear-length vector algebra and zero-copy par-let borrow + FBIP reuse showcase.
 func main() -> LinearReport {
-    let a = i64VecSet(i64VecMake(2, 10), 1, 20)
-    let b = i64VecSet(i64VecSet(i64VecMake(3, 30), 1, 40), 2, 50)
+    let a = i64VecSet([Int64](repeating: 10, count: 2), 1, 20)
+    let b = i64VecSet(i64VecSet([Int64](repeating: 30, count: 3), 1, 40), 2, 50)
     let ab = joinTracks(a, b)
     let abP = pushSample(ab, 60)
     let tailV = dropFirst(abP)
@@ -149,7 +149,7 @@ func main() -> LinearReport {
     let rejoined = splitRejoin(ab, a, b)
     let shifted = shiftWindow(a, 99)
     let dblN = doubleLenCheck(a, joinTracks(a, a))
-    let u0: [Int64] = i64VecMake(6, 1) // !unique
+    let u0: [Int64] = [Int64](repeating: 1, count: 6) // !unique
     let u1: [Int64] = i64VecSet(i64VecSet(i64VecSet(u0, 1, 2), 2, 3), 3, 4) // !unique
     let uniq: [Int64] = i64VecSet(i64VecSet(u1, 4, 5), 5, 6) // !unique
     let fbipTotal = parBorrowFbip(uniq, 2, 13)

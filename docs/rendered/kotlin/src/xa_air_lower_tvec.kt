@@ -5114,14 +5114,19 @@ fun xaAirWproofKfP(fi: Any?, own: Any?, q: Any?, j: Any?, p: Any?, upto: Any?): 
             if (qsuccs == null) {
                 return direct
             } else {
-                val fwr = xaAirWproofReachV(qsuccs, sm, i64VecMake(nb, 0L), null)
+                val fwr = xaAirWproofReachV(qsuccs, sm, LongArray(nb.toInt()) { 0L }, null)
                 val around = !(fwr.first[p.toInt()] == 0L)
                 if (!(around != null)) {
                     return direct
                 } else {
                     return ((xaAirWproofKfInstsP(fi, own, qis, j + 1L, qis.size)) != null &&
                         (xaAirWproofKfInstsP(fi, own, pis, 0L, pn)) != null &&
-                        (xaAirWproofMidKfV(fi, own, fwr.second, xaAirWproofReachM(fi[5][p], fi[5], i64VecMake(nb, 0L)))) != null)
+                        (xaAirWproofMidKfV(
+                            fi,
+                            own,
+                            fwr.second,
+                            xaAirWproofReachM(fi[5][p], fi[5], LongArray(nb.toInt()) { 0L })
+                        )) != null)
                 }
             }
         }

@@ -122,9 +122,9 @@ private func xaeT18bStrLtLoop(_ a: String, _ b: String, _ i: Int64, _ na: Int64,
         return true
     } else if i >= nb {
         return nil
-    } else if a[i] < b[i] {
+    } else if a[Int(i)] < b[Int(i)] {
         return true
-    } else if a[i] > b[i] {
+    } else if a[Int(i)] > b[Int(i)] {
         return nil
     } else {
         return xaeT18bStrLtLoop(a, b, i + 1, na, nb)
@@ -2237,7 +2237,7 @@ func xaeT18bDispDyn(_ dval: Any?, _ tr: String, _ m: String, _ argVals: Any?, _ 
     } else if (2 + sidx) >= Int64(dval.count) {
         return xaeRaise("Runtime type error")
     } else {
-        return xaeApplyTailD(dval[2 + sidx], argVals, genv, d)
+        return xaeApplyTailD(dval[Int(2 + sidx)], argVals, genv, d)
     }
 }
 
@@ -2707,7 +2707,7 @@ private func xaeT18bFormsMentionDynP(_ x: Any?) -> Bool {
 private func xaeT18bVecMentionDynP(_ v: Any?, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return nil
-    } else if xaeT18bFormsMentionDynP(v[i]) {
+    } else if xaeT18bFormsMentionDynP(v[Int(i)]) {
         return true
     } else {
         return xaeT18bVecMentionDynP(v, i + 1, n)
@@ -2731,7 +2731,7 @@ func xaeT18bHasForgedDynP(_ x: Any?) -> Bool {
 private func xaeT18bVecForgedDynP(_ v: Any?, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return nil
-    } else if xaeT18bHasForgedDynP(v[i]) {
+    } else if xaeT18bHasForgedDynP(v[Int(i)]) {
         return true
     } else {
         return xaeT18bVecForgedDynP(v, i + 1, n)

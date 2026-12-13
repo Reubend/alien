@@ -2411,7 +2411,7 @@ fun xaAirRaLsStep(iv: Any?, cx: Any?, st: Any?): Any? {
         st[2],
         st[3],
         st[4],
-        if (i64Vecp(p0)) p0 else xaAirRaCopyUi64v(p0, 0L, pn, i64VecMake(pn, -1L))
+        if (i64Vecp(p0)) p0 else xaAirRaCopyUi64v(p0, 0L, pn, LongArray(pn.toInt()) { -1L })
     )
 }
 
@@ -2520,8 +2520,8 @@ fun xaAirRaRawPressure(ivs: Any?, thr: Any?, ord: Any?, dv: Any?, spans: Any?): 
         return null
     } else {
         val n = maxp + 1L
-        val lm = xaAirRaRpLoopMarks(ord, dv, spans, i64VecMake(n, 0L))
-        val pre = xaAirRaRpPrefix(xaAirRaRpDiff(ivs, i64VecMake(n, 0L)), lm, 0L, n, 0L, 0L, 0L, thr)
+        val lm = xaAirRaRpLoopMarks(ord, dv, spans, LongArray(n.toInt()) { 0L })
+        val pre = xaAirRaRpPrefix(xaAirRaRpDiff(ivs, LongArray(n.toInt()) { 0L }), lm, 0L, n, 0L, 0L, 0L, thr)
         if (pre[maxp.toInt()] == 0L) {
             return null
         } else {
@@ -3054,7 +3054,7 @@ private fun xaAirRaLsRun(sortedIvs: Any?, cx: Any?, target: Any?, wst: Any?): An
         null,
         wst,
         0L,
-        i64VecMake(n, -1L)
+        LongArray(n.toInt()) { -1L }
     )
     return xaAirRaLxRefillSpills(ordIvs, cx, st)
 }
@@ -3071,7 +3071,14 @@ fun xaAirRaLsLoop(sortedIvs: Any?, cx: Any?, st: Any?): Any? {
 // Initial linear-scan state for `target` (one empty occupancy list per numbered register) with weight slot `wst`.
 fun xaAirRaLxInitSt(target: Any?, wst: Any?): Any? {
     val n = xaAirRaTgtRegNames(target).size
-    return listOf(emptyMap(), xaAirListToVec(xaAirRaLxNils(n, null)), null, wst, 0L, i64VecMake(n, -1L))
+    return listOf(
+        emptyMap(),
+        xaAirListToVec(xaAirRaLxNils(n, null)),
+        null,
+        wst,
+        0L,
+        LongArray(n.toInt()) { -1L }
+    )
 }
 
 // A list of `n` nils.
@@ -5601,7 +5608,7 @@ fun xaAirRaRematPresplit(airFn0: Any?, target: Any?): Any? {
                 emptyMap(),
                 emptyMap(),
                 emptyMap(),
-                i64VecMake(nb, 0L),
+                LongArray(nb.toInt()) { 0L },
                 null
             )
         }

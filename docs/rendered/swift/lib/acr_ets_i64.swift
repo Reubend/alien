@@ -155,7 +155,7 @@ enum AcrEtsI64 {
         if i >= n {
             return acc
         } else {
-            return i64CountHits(tab, ks, i + 1, n, ((Core.i64tHas(tab, ks[i])) != nil ? acc + 1 : acc))
+            return i64CountHits(tab, ks, i + 1, n, ((Core.i64tHas(tab, ks[Int(i)])) != nil ? acc + 1 : acc))
         }
     }
 
@@ -165,7 +165,7 @@ enum AcrEtsI64 {
         if i >= n {
             return dst
         } else {
-            let k = ks[i]
+            let k = ks[Int(i)]
             if (Core.i64tHas(tab, k)) != nil {
                 return i64FillFkeys(tab, ks, i + 1, n, i64VecSet(dst, j, k), j + 1)
             } else {
@@ -180,7 +180,7 @@ enum AcrEtsI64 {
         if i >= n {
             return dst
         } else {
-            let v = Core.i64tGet(tab, fks[i])
+            let v = Core.i64tGet(tab, fks[Int(i)])
             return i64FillFvals(tab, fks, i + 1, n, i64VecSet(dst, i, (v == nil ? 0 : v)))
         }
     }
@@ -201,12 +201,12 @@ enum AcrEtsI64 {
             send(from, EtsI64Reply.etsi64replyok(ref))
             return i64ShardLoopFast(tab)
         } else {
-            let k = ks[i]
+            let k = ks[Int(i)]
             if !(i64CanInsertP(tab, k)) {
                 send(from, EtsI64Reply.etsi64replyerr(ref, "capacity"))
                 return i64ShardLoopFast(tab)
             } else {
-                return i64FastPutMany(Core.i64tPut(tab, k, vs[i]), ks, vs, i + 1, n, from, ref)
+                return i64FastPutMany(Core.i64tPut(tab, k, vs[Int(i)]), ks, vs, i + 1, n, from, ref)
             }
         }
     }
@@ -274,8 +274,8 @@ enum AcrEtsI64 {
             } else {
                 let kn = Int64(ks.count)
                 let hits = i64CountHits(tab, ks, 0, kn, 0)
-                let fks = i64FillFkeys(tab, ks, 0, kn, i64VecMake(hits, 0), 0)
-                let fvs = i64FillFvals(tab, fks, 0, hits, i64VecMake(hits, 0))
+                let fks = i64FillFkeys(tab, ks, 0, kn, [Int64](repeating: 0, count: Int(hits)), 0)
+                let fvs = i64FillFvals(tab, fks, 0, hits, [Int64](repeating: 0, count: Int(hits)))
                 send(from, EtsI64Reply.etsi64replymany(ref, fks, fvs))
             }
             return i64ShardLoopFast(tab)
@@ -308,7 +308,7 @@ enum AcrEtsI64 {
                 let tcap = Core.i64tCap(tab)
                 return i64TtlPut(
                     tab,
-                    i32VecMake(tcap, -1),
+                    [Int32](repeating: -1, count: Int(tcap)),
                     Wh.wheelNew(nms, 16),
                     key,
                     val,
@@ -333,7 +333,7 @@ enum AcrEtsI64 {
             let ocap = Core.i64tCap(tab)
             let ncap = Core.i64tShrinkTarget(tab)
             let ntab: [Int64] = Core.i64tResizeCopy(tab, ncap) // !unique
-            let ntn: [Int32] = Core.i64tRemapTnodes(tab, ntab, tn, i32VecMake(ncap, -1), 0, ocap) // !unique
+            let ntn: [Int32] = Core.i64tRemapTnodes(tab, ntab, tn, [Int32](repeating: -1, count: Int(ncap)), 0, ocap) // !unique
             let nw: [Int64] = Core.i64tRemapWheel(tab, ntab, tn, w, 0, ocap) // !unique
             return i64ShardLoopTtl(ntab, ntn, nw)
         } else {
@@ -350,7 +350,7 @@ enum AcrEtsI64 {
                 let ocap = Core.i64tCap(tab)
                 let ncap = Core.i64tShrinkTarget(tab)
                 let ntab: [Int64] = Core.i64tResizeCopy(tab, ncap) // !unique
-                let ntn: [Int32] = Core.i64tRemapTnodes(tab, ntab, tn, i32VecMake(ncap, -1), 0, ocap) // !unique
+                let ntn: [Int32] = Core.i64tRemapTnodes(tab, ntab, tn, [Int32](repeating: -1, count: Int(ncap)), 0, ocap) // !unique
                 let nw: [Int64] = Core.i64tRemapWheel(tab, ntab, tn, w, 0, ocap) // !unique
                 return i64TtlDispatch(ntab, ntn, nw, cmd, nowNs, nowMs, evicted)
             } else {
@@ -394,12 +394,12 @@ enum AcrEtsI64 {
                 return i64ShardLoopTtl(tab1, tn, w)
             }
         } else if withTtl {
-            let oldNid = tn[slot]
+            let oldNid = tn[Int(slot)]
             let w1: [Int64] = Wh.wheelSchedule(w, oldNid, slot, expMs) // !unique
             let tn1: [Int32] = i32VecSet(tn, slot, Wh.wheelRet0(w1)) // !unique
             return i64ShardLoopTtl(tab1, tn1, w1)
-        } else if tn[slot] >= 0 {
-            let oldNid = tn[slot]
+        } else if tn[Int(slot)] >= 0 {
+            let oldNid = tn[Int(slot)]
             let w1: [Int64] = Wh.wheelCancel(w, oldNid) // !unique
             let tn1: [Int32] = i32VecSet(tn, slot, -1) // !unique
             return i64ShardLoopTtl(tab1, tn1, w1)
@@ -417,7 +417,7 @@ enum AcrEtsI64 {
             if hit == -2 {
                 return Core.i64tNid0(tab) >= 0
             } else if hit >= 0 {
-                return tn[hit] >= 0
+                return tn[Int(hit)] >= 0
             } else {
                 return nil
             }
@@ -431,7 +431,7 @@ enum AcrEtsI64 {
             let ocap = Core.i64tCap(tab)
             let ntab: [Int64] = Core.i64tGrowCopy(tab) // !unique
             let ncap = Core.i64tCap(ntab)
-            let ntn: [Int32] = Core.i64tRemapTnodes(tab, ntab, tn, i32VecMake(ncap, -1), 0, ocap) // !unique
+            let ntn: [Int32] = Core.i64tRemapTnodes(tab, ntab, tn, [Int32](repeating: -1, count: Int(ncap)), 0, ocap) // !unique
             let nw: [Int64] = Core.i64tRemapWheel(tab, ntab, tn, w, 0, ocap) // !unique
             return i64TtlPutFinish(ntab, ntn, nw, key, val, withTtl, expMs, from, ref)
         } else {
@@ -455,7 +455,7 @@ enum AcrEtsI64 {
                 return i64TtlMaybeShrink(Core.i64tDelZero(tab), tn, w)
             }
         } else {
-            let oldNid = tn[slot]
+            let oldNid = tn[Int(slot)]
             let w1: [Int64] = (oldNid >= 0 ? Wh.wheelCancel(w, oldNid) : w) // !unique
             let tn0: [Int32] = i32VecSet(tn, slot, -1) // !unique
             let w2: [Int64] = Core.i64tShiftWheel(tab, tn0, w1, slot) // !unique
@@ -483,7 +483,7 @@ enum AcrEtsI64 {
             let ocap = Core.i64tCap(tab)
             let ntab: [Int64] = Core.i64tGrowCopy(tab) // !unique
             let ncap = Core.i64tCap(ntab)
-            let ntn: [Int32] = Core.i64tRemapTnodes(tab, ntab, tn, i32VecMake(ncap, -1), 0, ocap) // !unique
+            let ntn: [Int32] = Core.i64tRemapTnodes(tab, ntab, tn, [Int32](repeating: -1, count: Int(ncap)), 0, ocap) // !unique
             let nw: [Int64] = Core.i64tRemapWheel(tab, ntab, tn, w, 0, ocap) // !unique
             return i64ShardLoopTtl(Core.i64tPutNoGrow(ntab, key, nxt), ntn, nw)
         } else {
@@ -500,8 +500,8 @@ enum AcrEtsI64 {
             send(from, EtsI64Reply.etsi64replyok(ref))
             return i64ShardLoopTtl(tab, tn, w)
         } else {
-            let k = ks[i]
-            let v = vs[i]
+            let k = ks[Int(i)]
+            let v = vs[Int(i)]
             if (!(k == 0) && Core.i64tNeedsGrowP(tab) != nil && Core.i64tFindSlot(tab, k) < 0) {
                 if !(Core.i64tCanGrowP(tab) != nil) {
                     send(from, EtsI64Reply.etsi64replyerr(ref, "capacity"))
@@ -510,7 +510,7 @@ enum AcrEtsI64 {
                     let ocap = Core.i64tCap(tab)
                     let ntab: [Int64] = Core.i64tGrowCopy(tab) // !unique
                     let ncap = Core.i64tCap(ntab)
-                    let ntn: [Int32] = Core.i64tRemapTnodes(tab, ntab, tn, i32VecMake(ncap, -1), 0, ocap) // !unique
+                    let ntn: [Int32] = Core.i64tRemapTnodes(tab, ntab, tn, [Int32](repeating: -1, count: Int(ncap)), 0, ocap) // !unique
                     let nw: [Int64] = Core.i64tRemapWheel(tab, ntab, tn, w, 0, ocap) // !unique
                     return i64TtlPutMany(ntab, ntn, nw, ks, vs, i, n, from, ref)
                 }
@@ -522,8 +522,8 @@ enum AcrEtsI64 {
                     let w1: [Int64] = Wh.wheelCancel(w, nid) // !unique
                     let tab2: [Int64] = Core.i64tSetNid0(tab1, -1) // !unique
                     return i64TtlPutMany(tab2, tn, w1, ks, vs, i + 1, n, from, ref)
-                } else if (slot >= 0 && tn[slot] >= 0) {
-                    let nid = tn[slot]
+                } else if (slot >= 0 && tn[Int(slot)] >= 0) {
+                    let nid = tn[Int(slot)]
                     let w1: [Int64] = Wh.wheelCancel(w, nid) // !unique
                     let tn1: [Int32] = i32VecSet(tn, slot, -1) // !unique
                     return i64TtlPutMany(tab1, tn1, w1, ks, vs, i + 1, n, from, ref)
@@ -540,7 +540,7 @@ enum AcrEtsI64 {
         if slot == -1 {
             return -2
         } else {
-            let nid = (slot == -2 ? Core.i64tNid0(tab) : tn[slot])
+            let nid = (slot == -2 ? Core.i64tNid0(tab) : tn[Int(slot)])
             if nid < 0 {
                 return -1
             } else {
@@ -631,8 +631,8 @@ enum AcrEtsI64 {
             } else {
                 let kn = Int64(ks.count)
                 let hits = i64CountHits(tab, ks, 0, kn, 0)
-                let fks = i64FillFkeys(tab, ks, 0, kn, i64VecMake(hits, 0), 0)
-                let fvs = i64FillFvals(tab, fks, 0, hits, i64VecMake(hits, 0))
+                let fks = i64FillFkeys(tab, ks, 0, kn, [Int64](repeating: 0, count: Int(hits)), 0)
+                let fvs = i64FillFvals(tab, fks, 0, hits, [Int64](repeating: 0, count: Int(hits)))
                 send(from, EtsI64Reply.etsi64replymany(ref, fks, fvs))
             }
             return i64ShardLoopTtl(tab, tn, w)
@@ -685,7 +685,7 @@ enum AcrEtsI64 {
         let seed = i64FreshSeed()
         let sseed = Core.splitmix61Seeded(seed, 712545724962285505)
         let p0: Any /* pid<EtsI64Cmd> */ = spawn({ i64ShardLoopFast(Core.i64tNewSeeded(cap, sseed)) }, nil)
-        let sv = i64SpawnShards(1, n, cap, sseed, vecMake(n, p0))
+        let sv = i64SpawnShards(1, n, cap, sseed, Array(repeating: p0, count: Int(n)))
         return EtsI64Table(shards: sv, nShards: n, seed: seed)
     }
 
@@ -697,7 +697,7 @@ enum AcrEtsI64 {
 
     /// Route an i64 key to its shard actor pid in O(1) via keyed SplitMix61 + Lemire fastrange.
     private static func i64ShardFor(_ tbl: EtsI64Table, _ key: Int64) -> Any /* pid<EtsI64Cmd> */ {
-        return tbl.shards[Core.etsShardIdxI64Seeded(key, tbl.nShards, tbl.seed)]
+        return tbl.shards[Int(Core.etsShardIdxI64Seeded(key, tbl.nShards, tbl.seed))]
     }
 
     /// Await EtsI64ReplyOk matching ref, discarding stale EtsI64Reply* messages inline.
@@ -1014,7 +1014,7 @@ enum AcrEtsI64 {
                 n,
                 ns,
                 seed,
-                i32VecSet(sids, i, Core.etsShardIdxI64Seeded(ks[i], ns, seed))
+                i32VecSet(sids, i, Core.etsShardIdxI64Seeded(ks[Int(i)], ns, seed))
             )
         }
     }
@@ -1025,8 +1025,8 @@ enum AcrEtsI64 {
         if i >= n {
             return cnts
         } else {
-            let s = sids[i]
-            let c = cnts[s]
+            let s = sids[Int(i)]
+            let c = cnts[Int(s)]
             return i64TallySids(sids, i + 1, n, i32VecSet(cnts, s, c + 1))
         }
     }
@@ -1037,7 +1037,7 @@ enum AcrEtsI64 {
         if i >= ns {
             return i32VecSet(offs, ns, acc)
         } else {
-            return i64PrefixSums(cnts, i + 1, ns, acc + cnts[i], i32VecSet(offs, i, acc))
+            return i64PrefixSums(cnts, i + 1, ns, acc + cnts[Int(i)], i32VecSet(offs, i, acc))
         }
     }
 
@@ -1047,8 +1047,8 @@ enum AcrEtsI64 {
         if i >= n {
             return pos
         } else {
-            let s = sids[i]
-            let p = cur[s]
+            let s = sids[Int(i)]
+            let p = cur[Int(s)]
             return i64PlanPos(sids, i + 1, n, i32VecSet(cur, s, p + 1), i32VecSet(pos, i, p))
         }
     }
@@ -1059,7 +1059,7 @@ enum AcrEtsI64 {
         if i >= n {
             return dst
         } else {
-            return i64ScatterVec(src, pos, i + 1, n, i64VecSet(dst, pos[i], src[i]))
+            return i64ScatterVec(src, pos, i + 1, n, i64VecSet(dst, pos[Int(i)], src[Int(i)]))
         }
     }
 
@@ -1084,12 +1084,12 @@ enum AcrEtsI64 {
         if sid >= ns {
             return sent
         } else {
-            let lo = offs[sid]
-            let hi = offs[sid + 1]
+            let lo = offs[Int(sid)]
+            let hi = offs[Int(sid + 1)]
             if lo >= hi {
                 return i64SendPutSlices(svec, pks, pvs, offs, sid + 1, ns, me, ref, dl, sent)
             } else {
-                let sh = svec[sid]
+                let sh = svec[Int(sid)]
                 if !__acr_rt_pid_alive(sh) {
                     return -1
                 } else {
@@ -1182,12 +1182,12 @@ enum AcrEtsI64 {
                     return i64AwaitWrites(sent, ref, dl)
                 }
             } else {
-                let sids = i64AssignSids(keys, 0, n, ns, tbl.seed, i32VecMake(n, 0))
-                let cnts = i64TallySids(sids, 0, n, i32VecMake(ns, 0))
-                let offs = i64PrefixSums(cnts, 0, ns, 0, i32VecMake(ns + 1, 0))
-                let pos = i64PlanPos(sids, 0, n, alVecSub(offs, 0, ns), i32VecMake(n, 0))
-                let pks = i64ScatterVec(keys, pos, 0, n, i64VecMake(n, 0))
-                let pvs = i64ScatterVec(vals, pos, 0, n, i64VecMake(n, 0))
+                let sids = i64AssignSids(keys, 0, n, ns, tbl.seed, [Int32](repeating: 0, count: Int(n)))
+                let cnts = i64TallySids(sids, 0, n, [Int32](repeating: 0, count: Int(ns)))
+                let offs = i64PrefixSums(cnts, 0, ns, 0, [Int32](repeating: 0, count: Int(ns + 1)))
+                let pos = i64PlanPos(sids, 0, n, alVecSub(offs, 0, ns), [Int32](repeating: 0, count: Int(n)))
+                let pks = i64ScatterVec(keys, pos, 0, n, [Int64](repeating: 0, count: Int(n)))
+                let pvs = i64ScatterVec(vals, pos, 0, n, [Int64](repeating: 0, count: Int(n)))
                 let sent = i64SendPutSlices(svec, pks, pvs, offs, 0, ns, me, ref, dl, 0)
                 if sent < 0 {
                     return nil
@@ -1216,12 +1216,12 @@ enum AcrEtsI64 {
         if sid >= ns {
             return sent
         } else {
-            let lo = offs[sid]
-            let hi = offs[sid + 1]
+            let lo = offs[Int(sid)]
+            let hi = offs[Int(sid + 1)]
             if lo >= hi {
                 return i64SendGetSlices(svec, pks, offs, sid + 1, ns, me, ref, dl, sent)
             } else {
-                let sh = svec[sid]
+                let sh = svec[Int(sid)]
                 if !__acr_rt_pid_alive(sh) {
                     return -1
                 } else {
@@ -1238,7 +1238,7 @@ enum AcrEtsI64 {
         if i >= n {
             return dst
         } else {
-            return i64Blit(src, i + 1, n, i64VecSet(dst, off + i, src[i]), off)
+            return i64Blit(src, i + 1, n, i64VecSet(dst, off + i, src[Int(i)]), off)
         }
     }
 
@@ -1258,7 +1258,7 @@ enum AcrEtsI64 {
     // !caps: (!io !actors)
     private static func i64AwaitReads(_ n: Int64, _ ref: Int64, _ dl: Int64, _ kcs: [[Int64]], _ vcs: [[Int64]], _ tot: Int64) -> ([Int64], [Int64])? {
         if n <= 0 {
-            return (i64ConcatChunks(kcs, i64VecMake(tot, 0), 0), i64ConcatChunks(vcs, i64VecMake(tot, 0), 0))
+            return (i64ConcatChunks(kcs, [Int64](repeating: 0, count: Int(tot)), 0), i64ConcatChunks(vcs, [Int64](repeating: 0, count: Int(tot)), 0))
         } else {
             let __msg = alRecvTimeout(i64BatchWait(dl)) // recv-match
             if __msg == nil {
@@ -1311,7 +1311,7 @@ enum AcrEtsI64 {
     static func etsI64GetMany(_ tbl: EtsI64Table, _ keys: [Int64]) -> ([Int64], [Int64])? {
         let n = Int64(keys.count)
         if n == 0 {
-            return (i64VecMake(0, 0), i64VecMake(0, 0))
+            return ([Int64](repeating: 0, count: 0), [Int64](repeating: 0, count: 0))
         } else {
             let ns = tbl.nShards
             let svec = tbl.shards
@@ -1334,11 +1334,11 @@ enum AcrEtsI64 {
                     return i64AwaitReads(sent, ref, dl, nil, nil, 0)
                 }
             } else {
-                let sids = i64AssignSids(keys, 0, n, ns, tbl.seed, i32VecMake(n, 0))
-                let cnts = i64TallySids(sids, 0, n, i32VecMake(ns, 0))
-                let offs = i64PrefixSums(cnts, 0, ns, 0, i32VecMake(ns + 1, 0))
-                let pos = i64PlanPos(sids, 0, n, alVecSub(offs, 0, ns), i32VecMake(n, 0))
-                let pks = i64ScatterVec(keys, pos, 0, n, i64VecMake(n, 0))
+                let sids = i64AssignSids(keys, 0, n, ns, tbl.seed, [Int32](repeating: 0, count: Int(n)))
+                let cnts = i64TallySids(sids, 0, n, [Int32](repeating: 0, count: Int(ns)))
+                let offs = i64PrefixSums(cnts, 0, ns, 0, [Int32](repeating: 0, count: Int(ns + 1)))
+                let pos = i64PlanPos(sids, 0, n, alVecSub(offs, 0, ns), [Int32](repeating: 0, count: Int(n)))
+                let pks = i64ScatterVec(keys, pos, 0, n, [Int64](repeating: 0, count: Int(n)))
                 let sent = i64SendGetSlices(svec, pks, offs, 0, ns, me, ref, dl, 0)
                 if sent < 0 {
                     return nil
@@ -1355,7 +1355,7 @@ enum AcrEtsI64 {
         if i >= n {
             return sent
         } else {
-            let sh = svec[i]
+            let sh = svec[Int(i)]
             if !__acr_rt_pid_alive(sh) {
                 return i64FanoutInt(svec, i + 1, n, kind, me, ref, dl, sent)
             } else {
@@ -1454,7 +1454,7 @@ enum AcrEtsI64 {
         if i >= n {
             return true
         } else {
-            send(svec[i], EtsI64Cmd.etsi64cmdstop)
+            send(svec[Int(i)], EtsI64Cmd.etsi64cmdstop)
             return i64StopVec(svec, i + 1, n)
         }
     }

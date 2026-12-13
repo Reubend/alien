@@ -2060,7 +2060,7 @@ func xaAirVBlkAt(_ blocks: Any?, _ i: Int64) -> Any? {
     } else if blocks == nil {
         return nil
     } else {
-        return blocks[i]
+        return blocks[Int(i)]
     }
 }
 
@@ -2080,7 +2080,7 @@ func xaAirVInstAt(_ insts: Any?, _ i: Int64) -> Any? {
     } else if insts == nil {
         return nil
     } else {
-        return insts[i]
+        return insts[Int(i)]
     }
 }
 
@@ -4304,7 +4304,7 @@ func xaAirVCheckIsaInst(_ inst: Any?, _ valtbl: Any?, _ fnName: Any?, _ blkName:
 private func xaAirVBsZeroLoop(_ bs: [Int64], _ i: Int64, _ nw: Int64) -> Bool {
     if i >= nw {
         return true
-    } else if !(bs[i] == 0) {
+    } else if !(bs[Int(i)] == 0) {
         return nil
     } else {
         return xaAirVBsZeroLoop(bs, i + 1, nw)
@@ -4325,7 +4325,7 @@ private func xaAirVBsHasP(_ bs: Any?, _ bit: Int64, _ nw: Int64) -> Bool {
     if nw == 1 {
         return !((bs & (1 << bit)) == 0)
     } else {
-        return !((bs[bit / 58] & (1 << (bit % 58))) == 0)
+        return !((bs[Int(bit / 58)] & (1 << (bit % 58))) == 0)
     }
 }
 
@@ -4336,7 +4336,7 @@ private func xaAirVBsSet(_ bs: Any?, _ bit: Int64, _ nw: Int64) -> Any? {
     } else {
         let w = bit / 58
         let m = 1 << (bit % 58)
-        let old = bs[w]
+        let old = bs[Int(w)]
         if !((old & m) == 0) {
             return bs
         } else {
@@ -4352,7 +4352,7 @@ private func xaAirVBsDel(_ bs: Any?, _ bit: Int64, _ nw: Int64) -> Any? {
     } else {
         let w = bit / 58
         let m = 1 << (bit % 58)
-        let old = bs[w]
+        let old = bs[Int(w)]
         if (old & m) == 0 {
             return bs
         } else {
@@ -4365,7 +4365,7 @@ private func xaAirVBsDel(_ bs: Any?, _ bit: Int64, _ nw: Int64) -> Any? {
 private func xaAirVBsSubLoop(_ a: [Int64], _ b: [Int64], _ i: Int64, _ nw: Int64) -> Bool {
     if i >= nw {
         return true
-    } else if !((b[i] & (-1 ^ a[i])) == 0) {
+    } else if !((b[Int(i)] & (-1 ^ a[Int(i)])) == 0) {
         return nil
     } else {
         return xaAirVBsSubLoop(a, b, i + 1, nw)
@@ -4378,7 +4378,7 @@ private func xaAirVBsOrLoop(_ a: [Int64], _ b: [Int64], _ i: Int64, _ nw: Int64,
     if i >= nw {
         return dst
     } else {
-        return xaAirVBsOrLoop(a, b, i + 1, nw, i64VecSet(dst, i, a[i] | b[i]))
+        return xaAirVBsOrLoop(a, b, i + 1, nw, i64VecSet(dst, i, a[Int(i)] | b[Int(i)]))
     }
 }
 
@@ -4391,7 +4391,7 @@ private func xaAirVBsOr(_ a: Any?, _ b: Any?, _ nw: Int64) -> Any? {
     } else if xaAirVBsSubLoop(a, b, 0, nw) {
         return a
     } else {
-        return xaAirVBsOrLoop(a, b, 0, nw, i64VecMake(nw, 0))
+        return xaAirVBsOrLoop(a, b, 0, nw, [Int64](repeating: 0, count: Int(nw)))
     }
 }
 
@@ -4519,12 +4519,12 @@ private func xaAirVP1ColAll(_ fparams: Any?, _ blocks: Any?, _ b: Int64, _ nb: I
             )
         }
     } else if i < ni {
-        let ds = xaAirInstDsts(insts[i])
+        let ds = xaAirInstDsts(insts[Int(i)])
         return xaAirVP1ColAll(nil, blocks, b, nb, nil, nil, i + 1, insts, ni, ds, valtbl, pmap, nid, hasPtr)
     } else if b >= nb {
         return [pmap, nid, hasPtr]
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let `is` = xaAirBlkInsts(blk)
         return xaAirVP1ColAll(
             nil,
@@ -4713,7 +4713,7 @@ private func xaAirVP1BsStep(_ insts: Any?, _ i: Int64, _ n: Int64, _ rstk: Any?,
     if i >= n {
         return [rstk, defd, poisoned, errs, hs]
     } else {
-        let inst = insts[i]
+        let inst = insts[Int(i)]
         let op = xaAirInstOp(inst)
         let opstr = (stringp(op) ? op : String(op))
         let args = xaAirInstArgs(inst)
@@ -4797,7 +4797,7 @@ private func xaAirVP1BsProp(_ edges: Any?, _ dout: Any?, _ pout: Any?, _ pending
         let blocks = ctx[3]
         let pmap = ctx[0]
         let nw = ctx[1]
-        let tparams = xaAirBlkParams(blocks[tb])
+        let tparams = xaAirBlkParams(blocks[Int(tb)])
         let ep = ({
             if tparams == nil {
                 return (dout, pout)
@@ -4816,14 +4816,14 @@ private func xaAirVP1BsProp(_ edges: Any?, _ dout: Any?, _ pout: Any?, _ pending
         }())
         let edD = ep.0
         let edP = ep.1
-        let wasSeen = !(seen[tb] == 0)
-        let oldD = din[tb]
-        let oldP = pin[tb]
+        let wasSeen = !(seen[Int(tb)] == 0)
+        let oldD = din[Int(tb)]
+        let oldP = pin[Int(tb)]
         let newD = (wasSeen != nil ? xaAirVBsOr(oldD, edD, nw) : edD)
         let newP = (wasSeen != nil ? xaAirVBsOr(oldP, edP, nw) : edP)
         let chg = (!(wasSeen != nil) ||
             (nw == 1 ? (!(oldD == newD) || !(oldP == newP)) : (!(oldD == newD) || !(oldP == newP))))
-        let pushP = (chg != nil && inWl[tb] == 0)
+        let pushP = (chg != nil && inWl[Int(tb)] == 0)
         return xaAirVP1BsProp(
             edges.1,
             dout,
@@ -4857,9 +4857,21 @@ private func xaAirVP1BsDf(_ wl: Any?, _ ctx: Any?, _ din: [Any], _ pin: [Any], _
         let nw = ctx[1]
         let rh = xaSbGet(b, ctx[7])
         let rstk = (rh == nil ? nil : rh.1)
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
-        let sres = xaAirVP1BsStep(insts, 0, Int64(insts.count), rstk, din[b], pin[b], ctx, nil, nil, nil, nil)
+        let sres = xaAirVP1BsStep(
+            insts,
+            0,
+            Int64(insts.count),
+            rstk,
+            din[Int(b)],
+            pin[Int(b)],
+            ctx,
+            nil,
+            nil,
+            nil,
+            nil
+        )
         let orstk = sres.0
         let dout = nth(1, sres)
         let pout = nth(2, sres)
@@ -4897,20 +4909,20 @@ private func xaAirVP1BsEmit(_ blocks: Any?, _ b: Int64, _ nb: Int64, _ rpoNum: A
     if b >= nb {
         return errs
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let bname = xaAirBlkName(blk)
         let insts = xaAirBlkInsts(blk)
         let rh = xaSbGet(b, ctx[7])
         let rstk = (rh == nil ? nil : rh.1)
         let zbs = ctx[2]
-        let ok = ((xaSbHasP(b, rpoNum)) != nil && !(seen[b] == 0))
+        let ok = ((xaSbHasP(b, rpoNum)) != nil && !(seen[Int(b)] == 0))
         let sres = xaAirVP1BsStep(
             insts,
             0,
             Int64(insts.count),
             rstk,
-            (ok != nil ? din[b] : zbs),
-            (ok != nil ? pin[b] : zbs),
+            (ok != nil ? din[Int(b)] : zbs),
+            (ok != nil ? pin[Int(b)] : zbs),
             ctx,
             true,
             bname,

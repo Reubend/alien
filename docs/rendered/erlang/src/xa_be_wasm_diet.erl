@@ -126,25 +126,24 @@ xa_be_wasm_diet_gc_hooks(UsesSyms, RtSet, CompactP) ->
             [ret]
         ],
         [routine, "rt_w1s_sbin_sweep", [[tc, i64]], '->', nil, [attrs, noguard], [ret]],
-        [routine, "rt_w1s_slab_pool_get", [[bytes, i64]], '->', [i64], [attrs, noguard, 'no-tc'], [ret, 0]],
         [
             routine,
-            "rt_w1s_slab_pool_put",
-            [[m, i64], [bytes, i64]],
+            "rt_w1s_slab_pool_op",
+            [[op, i64], [a, i64], [b, i64]],
             '->',
-            nil,
+            [i64],
             [attrs, noguard, 'no-tc'],
-            [ret]
+            [ret, 0]
         ],
-        [routine, "rt_w1s_slab_pool_drain", nil, '->', nil, [attrs, noguard, 'no-tc'], [ret]],
+        [routine, "rt_w1s_slab_drop_tc", [[m, i64]], '->', nil, [attrs, noguard], [ret]],
         [
             routine,
             "rt_w1s_worker_slab_alloc",
             [[totb, i64], [sub, i64], [n, i64]],
             '->',
-            [i64, i64],
+            [i64],
             [attrs, noguard],
-            [ret, 0, 0]
+            [ret, 0]
         ],
         [routine, "rt_w1s_sbin_mark", [[m, i64]], '->', nil, [attrs, noguard], [ret]],
         [

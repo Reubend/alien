@@ -1562,7 +1562,8 @@ private func xaObjX64TrampsShaken(_ tcR15P: Any?, _ androidP: Any?, _ win64P: An
         ffiP != nil ||
         (xaSbHasP("rt_sb_longjmp", refM)) != nil ||
         (xaSbHasP("rt_jit_invoke_tramp", refM)) != nil)
-    let t0 = xaAirM4bTrampCloIrShaken(nil, tcR15P, gcP, tguardP, cvecP)
+    let wrP = (usesJitP != nil || (xaSbHasP("rt_x64_wr_slow", refM)) != nil)
+    let t0 = xaAirM4bTrampCloIrShaken(nil, tcR15P, gcP, tguardP, cvecP, wrP)
     let t1 = ({
         if tryP != nil {
             return xaAirM4bTrampTryUnwindIrTd(t0, tcR15P, ffiP)

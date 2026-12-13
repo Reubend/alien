@@ -571,6 +571,7 @@ raft_request_vote(St, Candidate, Term, LastTerm, LastIndex) ->
         (Term >= 1152921504606846974) orelse
         (Candidate < 0) orelse
         (LastTerm < 0) orelse
+        (LastTerm > Term) orelse
         (LastIndex < 0) orelse
         (LastIndex >= 1152921504606846974)) of
         true -> [St];
@@ -596,17 +597,19 @@ end, true);
             end
     end.
 
-%% Process RequestVoteReply: step down on higher term, else report whether the vote counts now.
+%% Process RequestVoteReply: ignore out-of-range terms, step down on higher term, else count vote.
 % -spec raft_handle_vote_reply(raftnodestate(), integer(), boolean()) -> {raftnodestate(), boolean()}.
 raft_handle_vote_reply(St, ReplyTerm, Granted) ->
-    case (ReplyTerm > raftnodestate_term(St)) of
-        true -> [step_down_if_higher(St, ReplyTerm)];
-        false ->
-            al_cons(St, case al_truthy(Granted) of
+    case (ReplyTerm >= 1152921504606846974) of
+        true -> [St];
+        false -> case (ReplyTerm > raftnodestate_term(St)) of
+            true -> [step_down_if_higher(St, ReplyTerm)];
+            false -> al_cons(St, case al_truthy(Granted) of
     true ->
         ((raftnodestate_role(St) =:= candidate) andalso (ReplyTerm =:= raftnodestate_term(St)));
     false -> nil
 end)
+        end
     end.
 
 %% Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
@@ -631,10 +634,10 @@ raft_become_leader(St, N) ->
     become_leader_voters(St, acr_raft_store:voters_init(N)).
 
 %% Single-pass contiguity check + conflict-only merge + entry count; returns (cons merged last-new)
-%% or nil if entries are non-contiguous, carry invalid terms, open a gap, or conflict with committed/snapshot state.
+%% or nil if entries are non-contiguous, carry non-monotonic or invalid terms, or conflict with committed/snapshot state.
 % local
-% -spec merge_contiguous(raftnodestate(), list(raftlogentry()), integer(), integer()) -> {raftnodestate(), integer()} | nil.
-merge_contiguous(St, Entries, ExpectedIndex, RpcTerm) ->
+% -spec merge_contiguous(raftnodestate(), list(raftlogentry()), integer(), integer(), integer()) -> {raftnodestate(), integer()} | nil.
+merge_contiguous(St, Entries, ExpectedIndex, RpcTerm, PrevTerm) ->
     case (Entries =:= nil orelse Entries =:= []) of
         true -> al_cons(St, al_wrap((ExpectedIndex - 1)));
         false ->
@@ -648,27 +651,28 @@ merge_contiguous(St, Entries, ExpectedIndex, RpcTerm) ->
                     Last = raftnodestate_last_index(St),
                     NextExp = al_wrap((ExpectedIndex + 1)),
                     case (I < Snap) of
-                        true -> merge_contiguous(St, al_cdr(Entries), NextExp, RpcTerm);
-                        false -> case (Et > RpcTerm) of
+                        true -> merge_contiguous(St, al_cdr(Entries), NextExp, RpcTerm, PrevTerm);
+                        false -> case ((Et > RpcTerm) orelse (Et < PrevTerm)) of
                             true -> nil;
                             false -> case (I =:= Snap) of
                                 true -> case (Et =:= raftnodestate_snapshot_term(St)) of
-                                    true -> merge_contiguous(St, al_cdr(Entries), NextExp, RpcTerm);
+                                    true -> merge_contiguous(St, al_cdr(Entries), NextExp, RpcTerm, Et);
                                     false -> nil
                                 end;
                                 false -> case (I > al_wrap((Last + 1))) of
                                     true -> nil;
                                     false -> case (I =:= al_wrap((Last + 1))) of
-                                        true -> merge_contiguous(st_append(St, E), al_cdr(Entries), NextExp, RpcTerm);
+                                        true -> merge_contiguous(st_append(St, E), al_cdr(Entries), NextExp, RpcTerm, Et);
                                         false -> case (raft_term_at(St, I) =:= Et) of
-                                            true -> merge_contiguous(St, al_cdr(Entries), NextExp, RpcTerm);
+                                            true -> merge_contiguous(St, al_cdr(Entries), NextExp, RpcTerm, Et);
                                             false -> case (I =< raftnodestate_commit_index(St)) of
                                                 true -> nil;
                                                 false -> merge_contiguous(
                                                     st_append(st_truncate_after(St, al_wrap((I - 1))), E),
                                                     al_cdr(Entries),
                                                     NextExp,
-                                                    RpcTerm
+                                                    RpcTerm,
+                                                    Et
                                                 )
                                             end
                                         end
@@ -691,12 +695,13 @@ raft_append_entries(St, Term, PrevIndex, PrevTerm, Entries, LeaderCommit) ->
             case ((PrevIndex < 0) orelse
                 (PrevIndex >= 1152921504606846974) orelse
                 (PrevTerm < 0) orelse
+                (PrevTerm > Term) orelse
                 (PrevIndex > raftnodestate_last_index(St1))) of
                 true -> [St1];
                 false -> case ((PrevIndex >= raftnodestate_snapshot_index(St1)) andalso
                     (not (raft_term_at(St1, PrevIndex) =:= PrevTerm))) of
                     true -> [St1];
-                    false -> Res = merge_contiguous(St1, Entries, al_wrap((PrevIndex + 1)), Term),
+                    false -> Res = merge_contiguous(St1, Entries, al_wrap((PrevIndex + 1)), Term, PrevTerm),
                     case (Res =:= nil orelse Res =:= []) of
                         true -> [St1];
                         false ->
@@ -742,7 +747,8 @@ raft_install_snapshot(St, Term, LastIncludedIndex, LastIncludedTerm, SnapKv) ->
         (Term >= 1152921504606846974) orelse
         (LastIncludedIndex =< 0) orelse
         (LastIncludedIndex >= 1152921504606846974) orelse
-        (LastIncludedTerm < 0)) of
+        (LastIncludedTerm < 0) orelse
+        (LastIncludedTerm > Term)) of
         true -> [St];
         false ->
             St1 = become_follower(step_down_if_higher(St, Term)),
@@ -1278,52 +1284,55 @@ become_leader_voters(St, Vs) ->
 % local
 % -spec append_reply_voters(raftnodestate(), integer(), integer(), boolean(), integer(), list(integer())) -> raftnodestate().
 append_reply_voters(St, Peer, ReplyTerm, Success, MatchIdx, Vs) ->
-    case (ReplyTerm > raftnodestate_term(St)) of
-        true -> step_down_if_higher(St, ReplyTerm);
-        false -> case ((not (raftnodestate_role(St) =:= leader)) orelse (ReplyTerm < raftnodestate_term(St))) of
-            true -> St;
-            false -> case al_truthy(Success) of
-                true -> OldMatch = al_map_get_or(raftnodestate_match_index(St), Peer, 0),
-                NewMatch = case (MatchIdx > OldMatch) of
-                    true -> MatchIdx;
-                    false -> OldMatch
-                end,
-                Capped = case (NewMatch > raftnodestate_last_index(St)) of
-                    true -> raftnodestate_last_index(St);
-                    false -> NewMatch
-                end,
-                St1 = raftnodestate_with_match_index(
-                    raftnodestate_with_next_index(St, al_put(raftnodestate_next_index(St), Peer, al_wrap((Capped + 1)))),
-                    al_put(raftnodestate_match_index(St), Peer, Capped)
-                ),
-                case ((Capped > OldMatch) andalso (Capped > raftnodestate_commit_index(St1))) of
-                    true -> advance_commit_voters(St1, Vs, Capped);
-                    false -> St1
-                end;
-                false -> OldNext = al_map_get_or(raftnodestate_next_index(St), Peer, al_wrap((raftnodestate_last_index(St) + 1))),
-                Floor = al_wrap((al_map_get_or(raftnodestate_match_index(St), Peer, 0) + 1)),
-                Hinted = case (MatchIdx < 0) of
-                    true -> 1;
-                    false -> case (MatchIdx >= 1152921504606846974) of
-                        true -> 1152921504606846975;
-                        false -> al_wrap((MatchIdx + 1))
-                    end
-                end,
-                Dec = case (Hinted < al_wrap((OldNext - 1))) of
-                    true -> Hinted;
-                    false -> al_wrap((OldNext - 1))
-                end,
-                Next = case (Dec > Floor) of
-                    true -> Dec;
-                    false -> Floor
-                end,
-                raftnodestate_with_next_index(
-                    St,
-                    al_put(raftnodestate_next_index(St), Peer, case (Next > 1) of
-                        true -> Next;
-                        false -> 1
-                    end)
-                )
+    case (ReplyTerm >= 1152921504606846974) of
+        true -> St;
+        false -> case (ReplyTerm > raftnodestate_term(St)) of
+            true -> step_down_if_higher(St, ReplyTerm);
+            false -> case ((not (raftnodestate_role(St) =:= leader)) orelse (ReplyTerm < raftnodestate_term(St))) of
+                true -> St;
+                false -> case al_truthy(Success) of
+                    true -> OldMatch = al_map_get_or(raftnodestate_match_index(St), Peer, 0),
+                    NewMatch = case (MatchIdx > OldMatch) of
+                        true -> MatchIdx;
+                        false -> OldMatch
+                    end,
+                    Capped = case (NewMatch > raftnodestate_last_index(St)) of
+                        true -> raftnodestate_last_index(St);
+                        false -> NewMatch
+                    end,
+                    St1 = raftnodestate_with_match_index(
+                        raftnodestate_with_next_index(St, al_put(raftnodestate_next_index(St), Peer, al_wrap((Capped + 1)))),
+                        al_put(raftnodestate_match_index(St), Peer, Capped)
+                    ),
+                    case ((Capped > OldMatch) andalso (Capped > raftnodestate_commit_index(St1))) of
+                        true -> advance_commit_voters(St1, Vs, Capped);
+                        false -> St1
+                    end;
+                    false -> OldNext = al_map_get_or(raftnodestate_next_index(St), Peer, al_wrap((raftnodestate_last_index(St) + 1))),
+                    Floor = al_wrap((al_map_get_or(raftnodestate_match_index(St), Peer, 0) + 1)),
+                    Hinted = case (MatchIdx < 0) of
+                        true -> 1;
+                        false -> case (MatchIdx >= 1152921504606846974) of
+                            true -> 1152921504606846975;
+                            false -> al_wrap((MatchIdx + 1))
+                        end
+                    end,
+                    Dec = case (Hinted < al_wrap((OldNext - 1))) of
+                        true -> Hinted;
+                        false -> al_wrap((OldNext - 1))
+                    end,
+                    Next = case (Dec > Floor) of
+                        true -> Dec;
+                        false -> Floor
+                    end,
+                    raftnodestate_with_next_index(
+                        St,
+                        al_put(raftnodestate_next_index(St), Peer, case (Next > 1) of
+                            true -> Next;
+                            false -> 1
+                        end)
+                    )
+                end
             end
         end
     end.
@@ -1332,29 +1341,32 @@ append_reply_voters(St, Peer, ReplyTerm, Success, MatchIdx, Vs) ->
 % local
 % -spec snapshot_reply_voters(raftnodestate(), integer(), integer(), boolean(), integer(), list(integer())) -> raftnodestate().
 snapshot_reply_voters(St, Peer, ReplyTerm, Success, SnapIndex, Vs) ->
-    case (ReplyTerm > raftnodestate_term(St)) of
-        true -> step_down_if_higher(St, ReplyTerm);
-        false -> case ((not (raftnodestate_role(St) =:= leader)) orelse
-            (ReplyTerm < raftnodestate_term(St)) orelse
-            (not al_truthy(Success))) of
-            true -> St;
-            false -> OldMatch = al_map_get_or(raftnodestate_match_index(St), Peer, 0),
-            LastIdx = raftnodestate_last_index(St),
-            RawMatch = case (SnapIndex > OldMatch) of
-                true -> SnapIndex;
-                false -> OldMatch
-            end,
-            Capped = case (RawMatch < LastIdx) of
-                true -> RawMatch;
-                false -> LastIdx
-            end,
-            St1 = raftnodestate_with_match_index(
-                raftnodestate_with_next_index(St, al_put(raftnodestate_next_index(St), Peer, al_wrap((Capped + 1)))),
-                al_put(raftnodestate_match_index(St), Peer, Capped)
-            ),
-            case ((Capped > OldMatch) andalso (Capped > raftnodestate_commit_index(St1))) of
-                true -> advance_commit_voters(St1, Vs, Capped);
-                false -> St1
+    case (ReplyTerm >= 1152921504606846974) of
+        true -> St;
+        false -> case (ReplyTerm > raftnodestate_term(St)) of
+            true -> step_down_if_higher(St, ReplyTerm);
+            false -> case ((not (raftnodestate_role(St) =:= leader)) orelse
+                (ReplyTerm < raftnodestate_term(St)) orelse
+                (not al_truthy(Success))) of
+                true -> St;
+                false -> OldMatch = al_map_get_or(raftnodestate_match_index(St), Peer, 0),
+                LastIdx = raftnodestate_last_index(St),
+                RawMatch = case (SnapIndex > OldMatch) of
+                    true -> SnapIndex;
+                    false -> OldMatch
+                end,
+                Capped = case (RawMatch < LastIdx) of
+                    true -> RawMatch;
+                    false -> LastIdx
+                end,
+                St1 = raftnodestate_with_match_index(
+                    raftnodestate_with_next_index(St, al_put(raftnodestate_next_index(St), Peer, al_wrap((Capped + 1)))),
+                    al_put(raftnodestate_match_index(St), Peer, Capped)
+                ),
+                case ((Capped > OldMatch) andalso (Capped > raftnodestate_commit_index(St1))) of
+                    true -> advance_commit_voters(St1, Vs, Capped);
+                    false -> St1
+                end
             end
         end
     end.
@@ -1536,26 +1548,30 @@ maybe_win(Rt) ->
 % -spec start_election(raftnodert()) -> raftnodert().
 start_election(Rt) ->
     St = raftnodert_st(Rt),
-    Id = raftnodestate_id(St),
-    St1 = raftnodestate_with_voted_for(
-        raftnodestate_with_role(
-            raftnodestate_with_term(St, al_wrap((raftnodestate_term(St) + 1))),
-            candidate
-        ),
-        Id
-    ),
-    Pr = persist_meta(
-        raftnodert_with_leader_hint(
-            raftnodert_with_votes(raftnodert_with_st(Rt, St1), al_put(#{}, Id, true)),
-            -1
-        )
-    ),
-    case (not al_truthy(al_cdr(Pr))) of
-        true -> raftnodert_with_store_seq(Rt, raftnodert_store_seq(al_car(Pr)));
+    case (raftnodestate_term(St) >= 1152921504606846973) of
+        true -> Rt;
         false ->
-            Rt1 = al_car(Pr),
-            broadcast_vote(Rt1, raftnodert_voters(Rt1)),
-            maybe_win(Rt1)
+            Id = raftnodestate_id(St),
+            St1 = raftnodestate_with_voted_for(
+                raftnodestate_with_role(
+                    raftnodestate_with_term(St, al_wrap((raftnodestate_term(St) + 1))),
+                    candidate
+                ),
+                Id
+            ),
+            Pr = persist_meta(
+                raftnodert_with_leader_hint(
+                    raftnodert_with_votes(raftnodert_with_st(Rt, St1), al_put(#{}, Id, true)),
+                    -1
+                )
+            ),
+            case (not al_truthy(al_cdr(Pr))) of
+                true -> raftnodert_with_store_seq(Rt, raftnodert_store_seq(al_car(Pr)));
+                false ->
+                    Rt1 = al_car(Pr),
+                    broadcast_vote(Rt1, raftnodert_voters(Rt1)),
+                    maybe_win(Rt1)
+            end
     end.
 
 %% Record that a peer acknowledged leadership for a heartbeat round and refresh leader-idle on quorum.

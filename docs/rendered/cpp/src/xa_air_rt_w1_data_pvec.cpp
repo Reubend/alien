@@ -17303,37 +17303,30 @@ template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
                   sexp(al_sym("=="), sexp(al_sym("tc-load"), al_sym("non-main")), int64_t{2})
                 ),
                 sexp(
-                  al_sym("let-mv"),
-                  sexp(sexp(al_sym("sp"), al_sym("i64")), sexp(al_sym("fresh"), al_sym("i64"))),
+                  al_sym("let"),
                   sexp(
-                    al_sym("call"),
-                    "rt_w1s_worker_slab_alloc",
-                    al_sym("totb"),
-                    int64_t{56},
-                    al_sym("n")
+                    sexp(
+                      al_sym("sp"),
+                      al_sym("i64"),
+                      sexp(
+                        al_sym("call"),
+                        "rt_w1s_worker_slab_alloc",
+                        al_sym("totb"),
+                        int64_t{56},
+                        al_sym("n")
+                      )
+                    )
                   ),
                   sexp(
                     al_sym("if"),
                     sexp(al_sym("!="), al_sym("sp"), int64_t{0}),
                     sexp(
-                      al_sym("if"),
-                      sexp(
-                        al_sym("and"),
-                        sexp(al_sym("!="), al_sym("fresh"), int64_t{0}),
-                        sexp(al_sym("=="), al_sym("bits"), int64_t{0})
-                      ),
-                      sexp(
-                        al_sym("ret"),
-                        sexp(al_sym("i64->val"), sexp(al_sym("or"), al_sym("sp"), int64_t{5}))
-                      ),
-                      sexp(
-                        al_sym("tailcall"),
-                        "rt_w1x_fill64",
-                        sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("sp"), int64_t{16})),
-                        al_sym("n"),
-                        al_sym("bits"),
-                        sexp(al_sym("i64->val"), sexp(al_sym("or"), al_sym("sp"), int64_t{5}))
-                      )
+                      al_sym("tailcall"),
+                      "rt_w1x_fill64",
+                      sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("sp"), int64_t{16})),
+                      al_sym("n"),
+                      al_sym("bits"),
+                      sexp(al_sym("i64->val"), sexp(al_sym("or"), al_sym("sp"), int64_t{5}))
                     )
                   )
                 )

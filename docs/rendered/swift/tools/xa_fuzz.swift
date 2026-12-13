@@ -90,7 +90,7 @@ func xafIsNl(_ cc: Int64) -> Bool {
 func xafScanLeftWhile(_ s: String, _ idx: Int64, _ n: Int64, _ pred: (Int64) -> Bool) -> Int64 {
     if idx >= n {
         return n
-    } else if pred(s[idx]) != nil {
+    } else if pred(s[Int(idx)]) != nil {
         return xafScanLeftWhile(s, idx + 1, n, pred)
     } else {
         return idx
@@ -102,7 +102,7 @@ func xafScanLeftWhile(_ s: String, _ idx: Int64, _ n: Int64, _ pred: (Int64) -> 
 func xafScanRightWhile(_ s: String, _ end: Int64, _ lo: Int64, _ pred: (Int64) -> Bool) -> Int64 {
     if end <= lo {
         return lo
-    } else if (pred(s[end - 1])) != nil {
+    } else if (pred(s[Int(end - 1)])) != nil {
         return xafScanRightWhile(s, end - 1, lo, pred)
     } else {
         return end
@@ -150,7 +150,7 @@ func xafPathJoin(_ dir: String, _ name: String) -> String {
     let n = Int64(dir.count)
     if n == 0 {
         return name
-    } else if dir[n - 1] == 47 {
+    } else if dir[Int(n - 1)] == 47 {
         return dir + name
     } else {
         return dir + "/" + name
@@ -189,7 +189,7 @@ func xafParseUintLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: Int64) -> Int6
     if i >= n {
         return acc
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c >= 48 && c <= 57) {
             let d = c - 48
             if (acc > 115292150460684697 || (acc == 115292150460684697 && d > 5)) {
@@ -1319,7 +1319,7 @@ private func xafProcEnvFind(_ buf: String, _ pos: Int64, _ n: Int64, _ name: Str
         let nul = bytesFindByte(buf, pos, 0)
         let end = (nul < 0 ? n : nul)
         let elen = end - pos
-        if (elen > nlen && buf[pos + nlen] == 61 && (stringEqAt(buf, pos, name)) != nil) {
+        if (elen > nlen && buf[Int(pos + nlen)] == 61 && (stringEqAt(buf, pos, name)) != nil) {
             return sub(buf, pos + (nlen + 1), end)
         } else {
             return xafProcEnvFind(buf, end + 1, n, name, nlen)
@@ -2307,7 +2307,7 @@ func xafWireFix(_ n: Int64) -> String {
 
 /// Decode a 32-bit unsigned little-endian integer from raw wire bytes at off.
 func xafWireDecU32(_ s: String, _ off: Int64) -> Int64 {
-    return s[off] | ((s[off + 1] << 8) | ((s[off + 2] << 16) | (s[off + 3] << 24)))
+    return s[Int(off)] | ((s[Int(off + 1)] << 8) | ((s[Int(off + 2)] << 16) | (s[Int(off + 3)] << 24)))
 }
 
 /// Build a length-prefixed --sandbox-worker request frame running (format-sexp (fuzz-main)) under seccomp-bpf.
@@ -2349,8 +2349,8 @@ func xafWireDecSbwReply(_ raw: String) -> XafzOkAny {
                 return (nil, "sandbox-worker reply symbol length out of bounds")
             } else {
                 let symS = sub(raw, 14, p1)
-                if !(raw[p1] == 3) {
-                    return (nil, "sandbox-worker reply expected str tag 3, got " + String(raw[p1]))
+                if !(raw[Int(p1)] == 3) {
+                    return (nil, "sandbox-worker reply expected str tag 3, got " + String(raw[Int(p1)]))
                 } else {
                     let s1len = xafWireDecU32(raw, p1 + 1)
                     let p2 = p1 + 5
@@ -3201,7 +3201,7 @@ func xafPrintHelp() -> Int64 {
 func xafLastSlash(_ s: String, _ i: Int64) -> Int64 {
     if i < 0 {
         return -1
-    } else if s[i] == 47 {
+    } else if s[Int(i)] == 47 {
         return i
     } else {
         return xafLastSlash(s, i - 1)
@@ -3223,7 +3223,7 @@ func xafSelfDir() -> String? {
         let ex = sysExec(["/bin/sh", "-c", "/bin/readlink -f \"/proc/$PPID/exe\" 2>/dev/null"], "")
         let raw = nth(1, ex)
         let n0 = Int64(raw.count)
-        let out = ((n0 > 0 && raw[n0 - 1] == 10) ? sub(raw, 0, n0 - 1) : raw)
+        let out = ((n0 > 0 && raw[Int(n0 - 1)] == 10) ? sub(raw, 0, n0 - 1) : raw)
         let n = Int64(out.count)
         if (nth(0, ex) == 0 && n > 1 && out[0] == 47) {
             let i = xafLastSlash(out, n - 1)

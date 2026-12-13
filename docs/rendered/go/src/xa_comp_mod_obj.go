@@ -1975,7 +1975,8 @@ func xaObjX64TrampsShaken(tcR15P any, androidP any, win64P any, ffiP any, usesJi
 			)
 		},
 	)
-	t0 := xaAirM4bTrampCloIrShaken(nil, tcR15P, gcP, tguardP, cvecP)
+	wrP := alOr(usesJitP, func() any { return xaSbHasP("rt_x64_wr_slow", refM) })
+	t0 := xaAirM4bTrampCloIrShaken(nil, tcR15P, gcP, tguardP, cvecP, wrP)
 	t1 := func() any {
 		if alTruthy(tryP) {
 			return xaAirM4bTrampTryUnwindIrTd(t0, tcR15P, ffiP)

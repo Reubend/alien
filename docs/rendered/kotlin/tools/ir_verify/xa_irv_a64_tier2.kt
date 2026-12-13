@@ -4802,7 +4802,7 @@ private fun xavT2ListToVec(xs: Any?): List<Any?> {
     if (n <= 0L) {
         return emptyList()
     } else {
-        return xavT2FillVec(xs, vecMake(n, null), 0L)
+        return xavT2FillVec(xs, List(n.toInt()) { null }, 0L)
     }
 }
 

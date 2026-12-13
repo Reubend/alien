@@ -7,7 +7,7 @@ func xavEscStrLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: XaiStrList) -> St
     if i >= n {
         return bytesConcat(("\"", reverse(("\"", acc))))
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if cc == 34 {
             return xavEscStrLoop(s, i + 1, n, ("\\\"", acc))
         } else if cc == 92 {
@@ -656,7 +656,7 @@ func xavBuildEncAll114Ir() -> [Any] {
 private func xavSkipHws(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if (i < n &&
         ({
-            let b = s[i]
+            let b = s[Int(i)]
             return (b == 32 || b == 9)
         }())) {
         return xavSkipHws(s, i + 1, n)
@@ -674,7 +674,7 @@ private func xavCollapseWsLoop(_ s: String, _ i: Int64, _ n: Int64, _ start: Int
             return bytesConcat(reverse((sub(s, start, n), acc)))
         }
     } else {
-        let b = s[i]
+        let b = s[Int(i)]
         if (b == 32 || b == 9) {
             let end = xavSkipHws(s, i + 1, n)
             if (b == 32 && end == (i + 1)) {
@@ -924,7 +924,7 @@ func xavParseObjdumpP1(_ lines: XaiStrList, _ curIdx: Int64, _ baseAddr: Any?, _
         } else {
             let pfx = xavTrim(sub(ln, 0, tab))
             let plen = Int64(pfx.count)
-            if (plen == 0 || !(pfx[plen - 1] == 58)) {
+            if (plen == 0 || !(pfx[Int(plen - 1)] == 58)) {
                 return xavParseObjdumpP1(lines.1, curIdx, baseAddr, a2i, acc)
             } else {
                 let addr = xavParseHex(sub(pfx, 0, plen - 1))

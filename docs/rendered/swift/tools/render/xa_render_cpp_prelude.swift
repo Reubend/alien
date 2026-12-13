@@ -1090,7 +1090,7 @@ func xarCppIdentByteP(_ c: Any?) -> Any? {
 
 /// Advance `i` past C++ identifier characters `[A-Za-z0-9_]` starting inside `s`.
 func xarCppScanIdentEnd(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
-    if (i < n && xarCppIdentByteP(s[i]) != nil) {
+    if (i < n && xarCppIdentByteP(s[Int(i)]) != nil) {
         return xarCppScanIdentEnd(s, i + 1, n)
     } else {
         return i
@@ -1103,11 +1103,11 @@ func xarCppScanAlLoop(_ body: Any?, _ pos: Any?, _ n: Any?, _ hset: Any?, _ acc:
     if hit < 0 {
         return acc
     } else {
-        let prevOk = (hit == 0 || !((xarCppIdentByteP(body[hit - 1])) != nil))
+        let prevOk = (hit == 0 || !((xarCppIdentByteP(body[Int(hit - 1)])) != nil))
         let end = xarCppScanIdentEnd(body, hit + 3, n)
         let nextOk = (end < n &&
             ({
-                let c = body[end]
+                let c = body[Int(end)]
                 return (c == 40 || c == 60)
             }()))
         let acc2 = ({
@@ -1132,7 +1132,7 @@ func xarCppScanAltypesLoop(_ body: Any?, _ pos: Any?, _ n: Any?, _ tset: Any?, _
     if hit < 0 {
         return acc
     } else {
-        let prevOk = (hit == 0 || !((xarCppIdentByteP(body[hit - 1])) != nil))
+        let prevOk = (hit == 0 || !((xarCppIdentByteP(body[Int(hit - 1)])) != nil))
         let end = xarCppScanIdentEnd(body, hit + 2, n)
         let acc2 = ({
             if prevOk != nil {

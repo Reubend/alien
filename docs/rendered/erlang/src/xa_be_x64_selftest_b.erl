@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 106 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 107 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_x64_tramp_nil_slots/3, xa_be_x64_tramp_save_tc/4, xa_be_x64_tramp_restore_tc/4, xa_be_x64_tramp_emit_gs_restore/3, xa_be_x64_tramp_save_gprs/3, xa_be_x64_tramp_save_fprs/3, xa_be_x64_tramp_leaf_chk_args/4, xa_be_x64_tramp_leaf_tag_args/3, xa_be_x64_tramp_load_alien_args/3, xa_be_x64_tramp_unmarshal_ret/4, xa_be_x64_emit_export_c_tramp_lbl_opts/3, xa_be_x64_emit_export_c_tramp_lbl/3, xa_be_x64_emit_export_c_tramp/2, xa_be_x64_emit_eb_lifecycle_wrappers/1, xa_be_x64_emit_lib_lifecycle_wrappers_opt/2, xa_be_x64_emit_lib_lifecycle_wrappers/1, xa_be_x64_emit_pthread_start_tramp/1, xa_be_x64_emit_pthread_start_tramp_r15/1, xa_be_x64_emit_tc_r15_run_init/0, xa_be_x64_emit_posix_r15_lib_helpers/0, xa_be_x64_emit_win64_lib_helpers/0, xa_be_x64_standalone_cb_enter_sysv_ir/0, xa_be_x64_standalone_cb_enter_tcr15_ir/0, xa_be_x64_sa_anchor_ins/1, xa_be_x64_emit_x64_c_main/2, xa_be_x64_compile_fn_td_nhr/10, xa_be_x64_compile_fn_td_nogc/9, xa_be_x64_compile_fn_td/8, xa_be_x64_param_fty/1, xa_be_x64_tramp_marshal_args_sysv/8, xa_be_x64_tramp_marshal_args_win64/4, xa_be_x64_tramp_unmarshal_ret_off/4, xa_be_x64_win64_save_xmms/2, xa_be_x64_win64_restore_xmms/2, xa_be_x64_tramp_err_ret_onto/3, xa_be_x64_emit_export_c_tramp_win64_err/5, xa_be_x64_emit_export_c_tramp_win64/4, xa_be_x64_tramp_shared_helpers/1, xa_be_x64_tramp_sysv_entry_onto_opt/6, xa_be_x64_tramp_sysv_entry_onto/5, xa_be_x64_tramp_sysv_exit_onto_opt/8, xa_be_x64_tramp_sysv_exit_onto/7, xa_be_x64_tramp_sysv_catch_onto_opt/7, xa_be_x64_tramp_sysv_catch_onto/6, xa_be_x64_emit_export_c_tramp_sysv_v2_opt/7, xa_be_x64_emit_export_c_tramp_sysv_v2_err/6, xa_be_x64_emit_export_c_tramp_sysv_v2/5, xa_be_x64_count_param_tys/3, xa_be_x64_emit_export_c_tramp_lbl_td_opt/5, xa_be_x64_emit_export_c_tramp_lbl_td/4, xa_be_x64_tramp_catch_barrier_onto/2, xa_be_x64_tramp_clear_err_onto/2, xa_be_x64_peep_sext_selftest/0, xa_be_x64_peep_ctz_selftest/0, xa_be_x64_rot_selftest_src/0, xa_be_x64_rotate_selftest/0, xa_be_x64_nhr_harden_selftest/0, xa_be_x64_mmio_selftest_src/0, xa_be_x64_mmio_selftest/0, xa_be_x64_crf_demote_selftest/0, xa_be_x64_dss_nhr_selftest/0, xa_be_x64_vsib_selftest/0, xa_be_x64_avx2_dual_selftest/0, xa_be_x64_raw_mv_peep_selftest/0, xa_be_x64_noop_tmpsave_selftest/0, xa_be_x64_lv_setcc_ztest_selftest/0, xa_be_x64_avx_exit_live_selftest/0]).
+-export([xa_be_x64_tramp_nil_slots/3, xa_be_x64_tramp_save_tc/4, xa_be_x64_tramp_restore_tc/4, xa_be_x64_tramp_emit_gs_restore/3, xa_be_x64_tramp_save_gprs/3, xa_be_x64_tramp_save_fprs/3, xa_be_x64_tramp_leaf_chk_args/4, xa_be_x64_tramp_leaf_tag_args/3, xa_be_x64_tramp_load_alien_args/3, xa_be_x64_tramp_unmarshal_ret/4, xa_be_x64_emit_export_c_tramp_lbl_opts/3, xa_be_x64_emit_export_c_tramp_lbl/3, xa_be_x64_emit_export_c_tramp/2, xa_be_x64_emit_eb_lifecycle_wrappers/1, xa_be_x64_emit_lib_lifecycle_wrappers_opt/2, xa_be_x64_emit_lib_lifecycle_wrappers/1, xa_be_x64_emit_pthread_start_tramp/1, xa_be_x64_emit_pthread_start_tramp_r15/1, xa_be_x64_emit_tc_r15_run_init/0, xa_be_x64_emit_posix_r15_lib_helpers/0, xa_be_x64_emit_win64_lib_helpers/0, xa_be_x64_standalone_cb_enter_sysv_ir/0, xa_be_x64_standalone_cb_enter_tcr15_ir/0, xa_be_x64_sa_anchor_ins/1, xa_be_x64_emit_x64_c_main/2, xa_be_x64_compile_fn_td_nhr/10, xa_be_x64_compile_fn_td_nogc/9, xa_be_x64_compile_fn_td/8, xa_be_x64_param_fty/1, xa_be_x64_tramp_marshal_args_sysv/8, xa_be_x64_tramp_marshal_args_win64/4, xa_be_x64_tramp_unmarshal_ret_off/4, xa_be_x64_win64_save_xmms/2, xa_be_x64_win64_restore_xmms/2, xa_be_x64_tramp_err_ret_onto/3, xa_be_x64_emit_export_c_tramp_win64_err/5, xa_be_x64_emit_export_c_tramp_win64/4, xa_be_x64_tramp_shared_helpers/1, xa_be_x64_tramp_sysv_entry_onto_opt/6, xa_be_x64_tramp_sysv_entry_onto/5, xa_be_x64_tramp_sysv_exit_onto_opt/8, xa_be_x64_tramp_sysv_exit_onto/7, xa_be_x64_tramp_sysv_catch_onto_opt/7, xa_be_x64_tramp_sysv_catch_onto/6, xa_be_x64_emit_export_c_tramp_sysv_v2_opt/7, xa_be_x64_emit_export_c_tramp_sysv_v2_err/6, xa_be_x64_emit_export_c_tramp_sysv_v2/5, xa_be_x64_count_param_tys/3, xa_be_x64_emit_export_c_tramp_lbl_td_opt/5, xa_be_x64_emit_export_c_tramp_lbl_td/4, xa_be_x64_tramp_catch_barrier_onto/2, xa_be_x64_tramp_clear_err_onto/2, xa_be_x64_peep_sext_selftest/0, xa_be_x64_peep_ctz_selftest/0, xa_be_x64_rot_selftest_src/0, xa_be_x64_rotate_selftest/0, xa_be_x64_nhr_harden_selftest/0, xa_be_x64_mmio_selftest_src/0, xa_be_x64_mmio_selftest/0, xa_be_x64_crf_demote_selftest/0, xa_be_x64_dss_nhr_selftest/0, xa_be_x64_vsib_selftest/0, xa_be_x64_avx2_dual_selftest/0, xa_be_x64_raw_mv_peep_selftest/0, xa_be_x64_noop_tmpsave_selftest/0, xa_be_x64_lv_setcc_ztest_selftest/0, xa_be_x64_avx_exit_live_selftest/0, xa_be_x64_nosb2_imm_selftest/0]).
 
 %% Emit nil-fill (tagged 7) for all M counted GC slots [rbp-16 .. rbp-8*(M+1)] in one non-allocating block.
 xa_be_x64_tramp_nil_slots(Idx, M, Acc) ->
@@ -3794,7 +3794,9 @@ xa_be_x64_noop_tmpsave_selftest() ->
             end;
         false -> nil
     end,
-    case (al_truthy(Ok) andalso al_truthy(xa_be_x64_lv_setcc_ztest_selftest())) of
+    case (al_truthy(Ok) andalso
+        al_truthy(xa_be_x64_lv_setcc_ztest_selftest()) andalso
+        al_truthy(xa_be_x64_nosb2_imm_selftest())) of
         true -> true;
         false -> error("x64 noop-tmpsave selftest failed")
     end.
@@ -3854,6 +3856,62 @@ xa_be_x64_avx_exit_live_selftest() ->
         (Neg =:= -1)) of
         true -> true;
         false -> error("x64 avx-exit-live selftest failed")
+    end.
+
+%% Verify `xa-air-opt-no-sb2-mod` preserves instruction `facts`/`attrs` order on non-branch `l.eq sb 2` rewrites
+%% (passing `xa-air-verify-str` round-trip) and `xa-be-x64-imm-op-p` rejects out-of-range BigInt `imm-i` literals.
+xa_be_x64_nosb2_imm_selftest() ->
+    Src = ("(air-module m_nosb2_st\n" ++ "  (func f ((a val) (b val)) -> (val)\n" ++ "    (block entry ((a val) (b val))\n" ++ "      (= (sb i64) (l.tc.load (type i64) (sym sandbox)))\n" ++ "      (= (c b1) (l.eq sb (i 2)) (attr k0 \"fix\"))\n" ++ "      (= (r val) (l.select c a b))\n" ++ "      (ret r))))"),
+    Pr = xa_air_parse_str(Src),
+    M1 = case al_truthy(xa_air_err_p(Pr)) of
+        true -> nil;
+        false -> xa_air_opt_no_sb2_mod(al_cdr(Pr))
+    end,
+    V1 = case (M1 =:= nil orelse M1 =:= []) of
+        true -> nil;
+        false -> xa_air_verify_mod_opts(M1, nil)
+    end,
+    V2 = case (M1 =:= nil orelse M1 =:= []) of
+        true -> nil;
+        false -> xa_air_verify_str(xa_air_print_mod(M1))
+    end,
+    Ins0 = case (M1 =:= nil orelse M1 =:= []) of
+        true -> nil;
+        false -> al_at(xa_air_blk_insts(al_at(xa_air_fn_blocks(al_car(xa_air_mod_funcs(M1))), 0)), 0)
+    end,
+    OkSb = case (not (Ins0 =:= nil orelse Ins0 =:= [])) of
+        true ->
+            case al_truthy(al_car(V1)) of
+                true ->
+                    case al_truthy(al_car(V2)) of
+                        true ->
+                            case al_null(xa_air_inst_facts(Ins0)) of
+                                true ->
+                                    xa_air_v_has_attr_p(xa_air_inst_attrs(Ins0), "k0");
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end,
+    OkImm = case al_truthy(xa_be_x64_imm_op_p(['imm-i', 42], #{})) of
+        true ->
+            case al_truthy(xa_be_x64_imm_op_p(['imm-bool', true], #{})) of
+                true ->
+                    case al_truthy(xa_be_x64_imm_op_p(['imm-nil'], #{})) of
+                        true ->
+                            (not al_truthy(xa_be_x64_imm_op_p(['imm-i', 100000000000000000000], #{})));
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end,
+    case (al_truthy(OkSb) andalso al_truthy(OkImm)) of
+        true -> true;
+        false -> error("x64 nosb2 facts/attrs or imm-op bigint selftest failed")
     end.
 
 %% Alien semantics helpers

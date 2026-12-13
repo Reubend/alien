@@ -2359,7 +2359,7 @@ func xaSplitModPrefixLoop(_ s: String, _ i: Int64, _ last: Int64) -> XaCompAnaSt
             return (sub(s, 0, last + 1), sub(s, last + 1, Int64(s.count)))
         }
     } else {
-        return xaSplitModPrefixLoop(s, i + 1, (s[i] == 47 ? i : last))
+        return xaSplitModPrefixLoop(s, i + 1, (s[Int(i)] == 47 ? i : last))
     }
 }
 

@@ -982,7 +982,7 @@ func xarCapsNameOkP(_ s: Any?) -> Any? {
 func xarCapsPartsValidLoop(_ s: Any?, _ n: Any?, _ start: Any?, _ i: Any?) -> Any? {
     if i >= n {
         return xarCapsNameOkP(sub(s, start, n))
-    } else if s[i] == 44 {
+    } else if s[Int(i)] == 44 {
         return ((xarCapsNameOkP(sub(s, start, i))) != nil &&
             (xarCapsPartsValidLoop(s, n, i + 1, i + 1)) != nil)
     } else {
@@ -1056,7 +1056,7 @@ private func xarGcSizeLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: Int64) ->
     if i >= n {
         return true
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c >= 48 && c <= 57) {
             let d = c - 48
             if (acc > 429496729 || (acc == 429496729 && d > 6)) {

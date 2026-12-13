@@ -3337,7 +3337,7 @@ private func xaBeWasmVUleb(_ bv: Any?, _ pos: Any?, _ end: Any?, _ sh: Any?, _ a
     } else if sh > 28 {
         return "overlong ULEB128 (>5 bytes)"
     } else {
-        let b = bv[pos]
+        let b = bv[Int(pos)]
         let lo = b & 127
         let v = acc | (lo << sh)
         if (sh == 28 && lo >= 16) {
@@ -3357,7 +3357,7 @@ private func xaBeWasmVSleb32(_ bv: Any?, _ pos: Any?, _ end: Any?, _ sh: Any?, _
     } else if sh > 28 {
         return "overlong SLEB128 (>5 bytes)"
     } else {
-        let b = bv[pos]
+        let b = bv[Int(pos)]
         let lo = b & 127
         let v = acc | (lo << sh)
         if (sh == 28 && !((b & 128) == 0)) {
@@ -3394,7 +3394,7 @@ private func xaBeWasmVSkipSleb64(_ bv: Any?, _ pos: Any?, _ end: Any?, _ k: Any?
     } else if k >= 10 {
         return "overlong SLEB64 (>10 bytes)"
     } else {
-        let b = bv[pos]
+        let b = bv[Int(pos)]
         if (k == 9 && !((b & 128) == 0)) {
             return "overlong SLEB64 (>10 bytes)"
         } else if (k == 9 && !(b == 0 || b == 127)) {
@@ -3428,8 +3428,8 @@ private func xaBeWasmVValtypes(_ bv: Any?, _ pos: Any?, _ end: Any?, _ rem: Any?
         return pos
     } else if pos >= end {
         return "truncated valtype vector"
-    } else if !((xaBeWasmVValtypeOkP(bv[pos], wo)) != nil) {
-        return "invalid or forbidden valtype byte " + String(bv[pos])
+    } else if !((xaBeWasmVValtypeOkP(bv[Int(pos)], wo)) != nil) {
+        return "invalid or forbidden valtype byte " + String(bv[Int(pos)])
     } else {
         return xaBeWasmVValtypes(bv, pos + 1, end, rem - 1, wo)
     }
@@ -3445,8 +3445,8 @@ private func xaBeWasmVTypes(_ bv: Any?, _ pos: Any?, _ end: Any?, _ rem: Any?, _
         }
     } else if pos >= end {
         return "truncated Type section entry"
-    } else if !(bv[pos] == 96) {
-        return "invalid Type section form byte " + String(bv[pos])
+    } else if !(bv[Int(pos)] == 96) {
+        return "invalid Type section form byte " + String(bv[Int(pos)])
     } else {
         let pr = xaBeWasmVUleb(bv, pos + 1, end, 0, 0)
         if stringp(pr) {
@@ -3487,8 +3487,8 @@ private func xaBeWasmVSkipLocals(_ bv: Any?, _ pos: Any?, _ end: Any?, _ rem: An
                 return "local count sum exceeds u32 in Code body"
             } else if p1 >= end {
                 return "truncated local valtype in Code body"
-            } else if !((xaBeWasmVValtypeOkP(bv[p1], wo)) != nil) {
-                return "invalid or forbidden local valtype byte " + String(bv[p1])
+            } else if !((xaBeWasmVValtypeOkP(bv[Int(p1)], wo)) != nil) {
+                return "invalid or forbidden local valtype byte " + String(bv[Int(p1)])
             } else {
                 return xaBeWasmVSkipLocals(bv, p1 + 1, end, rem - 1, ntot, wo)
             }
@@ -3521,7 +3521,7 @@ private func xaBeWasmVLimits(_ bv: Any?, _ pos: Any?, _ end: Any?, _ allowShared
     if pos >= end {
         return "truncated limits flag"
     } else {
-        let fl = bv[pos]
+        let fl = bv[Int(pos)]
         let hasMax = (fl == 1 || (allowShared != nil && fl == 3))
         let okFl = (fl == 0 || fl == 1 || (allowShared != nil && fl == 3))
         if !(okFl != nil) {
@@ -3570,7 +3570,7 @@ private func xaBeWasmVSliceBs(_ bv: Any?, _ pos: Any?, _ end: Any?, _ acc: Any?)
     if pos >= end {
         return reverse(acc)
     } else {
-        return xaBeWasmVSliceBs(bv, pos + 1, end, (bv[pos], acc))
+        return xaBeWasmVSliceBs(bv, pos + 1, end, (bv[Int(pos)], acc))
     }
 }
 
@@ -3587,10 +3587,10 @@ private func xaBeWasmVCustom(_ bv: Any?, _ p0: Any?, _ p1: Any?, _ wo: Any?) -> 
             return "Custom section name overruns section"
         } else if ((xaBeWasmVWo(wo, "strip")) != nil &&
             nlen == 4 &&
-            bv[ns] == 110 &&
-            bv[ns + 1] == 97 &&
-            bv[ns + 2] == 109 &&
-            bv[ns + 3] == 101) {
+            bv[Int(ns)] == 110 &&
+            bv[Int(ns + 1)] == 97 &&
+            bv[Int(ns + 2)] == 109 &&
+            bv[Int(ns + 3)] == 101) {
             return "Custom \"name\" section emitted under --wasm-strip"
         } else {
             return nil
@@ -3617,7 +3617,7 @@ private func xaBeWasmVImports(_ bv: Any?, _ pos: Any?, _ end: Any?, _ rem: Any?,
             } else if p2 >= end {
                 return "truncated import descriptor"
             } else {
-                let kind = bv[p2]
+                let kind = bv[Int(p2)]
                 let p3 = p2 + 1
                 let ntypes = xaBeWasmVSget(st, "ntypes")
                 if kind == 0 {
@@ -3639,7 +3639,7 @@ private func xaBeWasmVImports(_ bv: Any?, _ pos: Any?, _ end: Any?, _ rem: Any?,
                 } else if kind == 1 {
                     if p3 >= end {
                         return "truncated table import"
-                    } else if !(xaBeWasmVReftypeP(bv[p3]) != nil) {
+                    } else if !(xaBeWasmVReftypeP(bv[Int(p3)]) != nil) {
                         return "invalid table import reftype"
                     } else {
                         let lr = xaBeWasmVLimits(bv, p3 + 1, end, nil, 4294967295)
@@ -3677,9 +3677,9 @@ private func xaBeWasmVImports(_ bv: Any?, _ pos: Any?, _ end: Any?, _ rem: Any?,
                 } else if kind == 3 {
                     if (p3 + 2) > end {
                         return "truncated global import"
-                    } else if !((xaBeWasmVValtypeOkP(bv[p3], wo)) != nil) {
+                    } else if !((xaBeWasmVValtypeOkP(bv[Int(p3)], wo)) != nil) {
                         return "invalid or forbidden global import valtype"
-                    } else if (!(bv[p3 + 1] == 0) && !(bv[p3 + 1] == 1)) {
+                    } else if (!(bv[Int(p3 + 1)] == 0) && !(bv[Int(p3 + 1)] == 1)) {
                         return "invalid global import mutability flag"
                     } else {
                         return xaBeWasmVImports(
@@ -3696,7 +3696,7 @@ private func xaBeWasmVImports(_ bv: Any?, _ pos: Any?, _ end: Any?, _ rem: Any?,
                         return "tag import emitted under --wasm-no-eh"
                     } else if p3 >= end {
                         return "truncated tag import"
-                    } else if !(bv[p3] == 0) {
+                    } else if !(bv[Int(p3)] == 0) {
                         return "invalid tag import attribute byte"
                     } else {
                         let tr = xaBeWasmVUleb(bv, p3 + 1, end, 0, 0)
@@ -3733,7 +3733,7 @@ private func xaBeWasmVTables(_ bv: Any?, _ pos: Any?, _ end: Any?, _ rem: Any?) 
         }
     } else if pos >= end {
         return "truncated Table entry"
-    } else if !(xaBeWasmVReftypeP(bv[pos]) != nil) {
+    } else if !(xaBeWasmVReftypeP(bv[Int(pos)]) != nil) {
         return "invalid Table reftype byte"
     } else {
         let lr = xaBeWasmVLimits(bv, pos + 1, end, nil, 4294967295)
@@ -3757,7 +3757,7 @@ private func xaBeWasmVTags(_ bv: Any?, _ pos: Any?, _ end: Any?, _ rem: Any?, _ 
         }
     } else if pos >= end {
         return "truncated Tag entry"
-    } else if !(bv[pos] == 0) {
+    } else if !(bv[Int(pos)] == 0) {
         return "invalid Tag attribute byte"
     } else {
         let tr = xaBeWasmVUleb(bv, pos + 1, end, 0, 0)
@@ -3776,7 +3776,7 @@ private func xaBeWasmVConstExpr(_ bv: Any?, _ pos: Any?, _ end: Any?, _ st: Any?
     if pos >= end {
         return "truncated constant expression"
     } else {
-        let op = bv[pos]
+        let op = bv[Int(pos)]
         let p1 = pos + 1
         if op == 11 {
             return p1
@@ -3816,7 +3816,7 @@ private func xaBeWasmVConstExpr(_ bv: Any?, _ pos: Any?, _ end: Any?, _ st: Any?
                 return xaBeWasmVConstExpr(bv, r.1, end, st, wo)
             }
         } else if op == 208 {
-            if (p1 >= end || !(xaBeWasmVReftypeP(bv[p1]) != nil)) {
+            if (p1 >= end || !(xaBeWasmVReftypeP(bv[Int(p1)]) != nil)) {
                 return "invalid ref.null reftype in const expr"
             } else {
                 return xaBeWasmVConstExpr(bv, p1 + 1, end, st, wo)
@@ -3834,7 +3834,7 @@ private func xaBeWasmVConstExpr(_ bv: Any?, _ pos: Any?, _ end: Any?, _ st: Any?
         } else if op == 253 {
             if (xaBeWasmVWo(wo, "no-simd")) != nil {
                 return "SIMD v128.const emitted under --wasm-no-simd"
-            } else if (p1 >= end || !(bv[p1] == 12) || (p1 + 17) > end) {
+            } else if (p1 >= end || !(bv[Int(p1)] == 12) || (p1 + 17) > end) {
                 return "invalid or truncated SIMD const expr"
             } else {
                 return xaBeWasmVConstExpr(bv, p1 + 17, end, st, wo)
@@ -3855,9 +3855,9 @@ private func xaBeWasmVGlobals(_ bv: Any?, _ pos: Any?, _ end: Any?, _ rem: Any?,
         }
     } else if (pos + 2) > end {
         return "truncated Global entry"
-    } else if !((xaBeWasmVValtypeOkP(bv[pos], wo)) != nil) {
+    } else if !((xaBeWasmVValtypeOkP(bv[Int(pos)], wo)) != nil) {
         return "invalid or forbidden Global valtype"
-    } else if (!(bv[pos + 1] == 0) && !(bv[pos + 1] == 1)) {
+    } else if (!(bv[Int(pos + 1)] == 0) && !(bv[Int(pos + 1)] == 1)) {
         return "invalid Global mutability flag"
     } else {
         let p2 = xaBeWasmVConstExpr(bv, pos + 2, end, st, wo)
@@ -3890,7 +3890,7 @@ private func xaBeWasmVExports(_ bv: Any?, _ pos: Any?, _ end: Any?, _ rem: Any?,
                 return "truncated Export descriptor"
             } else {
                 let nk = formatSexp(xaBeWasmVSliceBs(bv, ns, ne, nil))
-                let kind = bv[ne]
+                let kind = bv[Int(ne)]
                 let ir = xaBeWasmVUleb(bv, ne + 1, end, 0, 0)
                 if seen[nk] != nil {
                     return "duplicate Export name"
@@ -3958,13 +3958,13 @@ private func xaBeWasmVElems(_ bv: Any?, _ pos: Any?, _ end: Any?, _ rem: Any?, _
             return "Element flag: " + fr
         } else if !(fr.0 == 0) {
             return "unsupported non-active Element segment flag"
-        } else if (fr.1 >= end || !(bv[fr.1] == 65)) {
+        } else if (fr.1 >= end || !(bv[Int(fr.1)] == 65)) {
             return "Element segment expected i32.const offset"
         } else {
             let or1 = xaBeWasmVSleb32(bv, fr.1 + 1, end, 0, 0)
             if stringp(or1) {
                 return "Element offset: " + or1
-            } else if (or1.1 >= end || !(bv[or1.1] == 11)) {
+            } else if (or1.1 >= end || !(bv[Int(or1.1)] == 11)) {
                 return "Element offset missing 0x0B end"
             } else {
                 let nr = xaBeWasmVUleb(bv, or1.1 + 1, end, 0, 0)
@@ -4011,7 +4011,7 @@ private func xaBeWasmVShufLanes(_ bv: Any?, _ pos: Any?, _ end: Any?, _ k: Any?)
         return pos
     } else if pos >= end {
         return "truncated i8x16.shuffle lane mask"
-    } else if bv[pos] >= 32 {
+    } else if bv[Int(pos)] >= 32 {
         return "i8x16.shuffle lane index >= 32"
     } else {
         return xaBeWasmVShufLanes(bv, pos + 1, end, k + 1)
@@ -4072,7 +4072,7 @@ private func xaBeWasmVInstSimd(_ bv: Any?, _ pos: Any?, _ end: Any?, _ st: Any?,
             } else if (sub >= 21 && sub <= 34) {
                 if p >= end {
                     return "truncated SIMD lane immediate"
-                } else if bv[p] >= xaBeWasmVSimdLaneMax(sub) {
+                } else if bv[Int(p)] >= xaBeWasmVSimdLaneMax(sub) {
                     return "SIMD lane index out of range"
                 } else {
                     return p + 1
@@ -4090,7 +4090,7 @@ private func xaBeWasmVInstSimd(_ bv: Any?, _ pos: Any?, _ end: Any?, _ st: Any?,
                             return r2
                         } else if r2.1 >= end {
                             return "truncated SIMD memory lane byte"
-                        } else if bv[r2.1] >= xaBeWasmVSimdLaneMax(sub) {
+                        } else if bv[Int(r2.1)] >= xaBeWasmVSimdLaneMax(sub) {
                             return "SIMD memory lane out of range"
                         } else {
                             return r2.1 + 1
@@ -4124,7 +4124,7 @@ private func xaBeWasmVInstFc(_ bv: Any?, _ pos: Any?, _ end: Any?, _ st: Any?) -
                 let r1 = xaBeWasmVUleb(bv, p, end, 0, 0)
                 if stringp(r1) {
                     return r1
-                } else if (r1.1 >= end || !(bv[r1.1] == 0)) {
+                } else if (r1.1 >= end || !(bv[Int(r1.1)] == 0)) {
                     return "bad memory.init memidx"
                 } else {
                     return r1.1 + 1
@@ -4140,7 +4140,7 @@ private func xaBeWasmVInstFc(_ bv: Any?, _ pos: Any?, _ end: Any?, _ st: Any?) -
         } else if sub == 10 {
             if nmem <= 0 {
                 return "memory.copy without linear memory"
-            } else if ((p + 2) > end || !(bv[p] == 0) || !(bv[p + 1] == 0)) {
+            } else if ((p + 2) > end || !(bv[Int(p)] == 0) || !(bv[Int(p + 1)] == 0)) {
                 return "bad memory.copy memidx"
             } else {
                 return p + 2
@@ -4148,7 +4148,7 @@ private func xaBeWasmVInstFc(_ bv: Any?, _ pos: Any?, _ end: Any?, _ st: Any?) -
         } else if sub == 11 {
             if nmem <= 0 {
                 return "memory.fill without linear memory"
-            } else if (p >= end || !(bv[p] == 0)) {
+            } else if (p >= end || !(bv[Int(p)] == 0)) {
                 return "bad memory.fill memidx"
             } else {
                 return p + 1
@@ -4164,7 +4164,7 @@ private func xaBeWasmVBlocktype(_ bv: Any?, _ pos: Any?, _ end: Any?, _ st: Any?
     if pos >= end {
         return "truncated blocktype"
     } else {
-        let b = bv[pos]
+        let b = bv[Int(pos)]
         if (b == 64 || (xaBeWasmVValtypeOkP(b, wo)) != nil) {
             return pos + 1
         } else if b == 123 {
@@ -4308,7 +4308,7 @@ private func xaBeWasmVInstStep(_ op: Any?, _ bv: Any?, _ p1: Any?, _ end: Any?, 
     } else if (op == 63 || op == 64) {
         if xaBeWasmVSget(st, "nmem") <= 0 {
             return "memory.size/grow without linear memory"
-        } else if (p1 >= end || !(bv[p1] == 0)) {
+        } else if (p1 >= end || !(bv[Int(p1)] == 0)) {
             return "invalid memory.size/grow index"
         } else {
             return p1 + 1
@@ -4335,7 +4335,7 @@ private func xaBeWasmVInstStep(_ op: Any?, _ bv: Any?, _ p1: Any?, _ end: Any?, 
             return p1 + 8
         }
     } else if op == 208 {
-        if (p1 >= end || !(xaBeWasmVReftypeP(bv[p1]) != nil)) {
+        if (p1 >= end || !(xaBeWasmVReftypeP(bv[Int(p1)]) != nil)) {
             return "invalid ref.null"
         } else {
             return p1 + 1
@@ -4355,7 +4355,7 @@ private func xaBeWasmVCodeInsts(_ bv: Any?, _ pos: Any?, _ end: Any?, _ depth: A
     if pos >= end {
         return "unterminated Wasm function body (missing end opcode)"
     } else {
-        let op = bv[pos]
+        let op = bv[Int(pos)]
         let p1 = pos + 1
         if (op == 2 || op == 3 || op == 4 || op == 6) {
             if (op == 6 && (xaBeWasmVWo(wo, "no-eh")) != nil) {
@@ -4446,7 +4446,7 @@ private func xaBeWasmVCodeBodies(_ bv: Any?, _ pos: Any?, _ end: Any?, _ rem: An
             let bend = bstart + bsz
             if (bsz <= 0 || bend > end) {
                 return "Code body " + String(idx) + " size out of section bounds"
-            } else if !(bv[bend - 1] == 11) {
+            } else if !(bv[Int(bend - 1)] == 11) {
                 return "Code body " + String(idx) + " missing trailing 0x0B end opcode"
             } else {
                 let lr = xaBeWasmVUleb(bv, bstart, bend, 0, 0)
@@ -4513,13 +4513,13 @@ private func xaBeWasmVDatas(_ bv: Any?, _ pos: Any?, _ end: Any?, _ rem: Any?, _
             return "Data segment " + String(idx) + " unsupported non-active flag"
         } else if minBytes < 0 {
             return "Data segment " + String(idx) + " active segment without declared/imported memory"
-        } else if (fr.1 >= end || !(bv[fr.1] == 65)) {
+        } else if (fr.1 >= end || !(bv[Int(fr.1)] == 65)) {
             return "Data segment " + String(idx) + " expected i32.const offset expression"
         } else {
             let or1 = xaBeWasmVSleb32(bv, fr.1 + 1, end, 0, 0)
             if stringp(or1) {
                 return "Data segment " + String(idx) + " offset: " + or1
-            } else if (or1.1 >= end || !(bv[or1.1] == 11)) {
+            } else if (or1.1 >= end || !(bv[Int(or1.1)] == 11)) {
                 return "Data segment " + String(idx) + " offset expr missing 0x0B end"
             } else {
                 let lr = xaBeWasmVUleb(bv, or1.1 + 1, end, 0, 0)
@@ -4718,7 +4718,7 @@ private func xaBeWasmVSecs(_ bv: Any?, _ pos: Any?, _ n: Any?, _ prevRk: Any?, _
             return nil
         }
     } else {
-        let id = bv[pos]
+        let id = bv[Int(pos)]
         let rk = xaBeWasmVSecRank(id)
         let sr = xaBeWasmVUleb(bv, pos + 1, n, 0, 0)
         if rk < 0 {

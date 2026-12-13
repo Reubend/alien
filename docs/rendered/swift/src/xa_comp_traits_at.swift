@@ -1435,7 +1435,7 @@ func xaTrmpFnv(_ s: Any?, _ i: Any?, _ n: Any?, _ h: Any?) -> Any? {
     if i >= n {
         return h
     } else {
-        return xaTrmpFnv(s, i + 1, n, ((h ^ s[i]) * 16777619) % 268435399)
+        return xaTrmpFnv(s, i + 1, n, ((h ^ s[Int(i)]) * 16777619) % 268435399)
     }
 }
 

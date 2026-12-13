@@ -444,7 +444,7 @@ func xcbSer(_ st: Any?) -> String {
 /// Location string for violation messages.
 func xcbWhere(_ c: XaiCfgMap, _ idx: Int64) -> String {
     let iv = c["iv"]
-    return "[B] " + c["fnname"] + " (" + c["fn"] + "): inst " + String(idx) + (((vecp(iv) && idx >= 0 && idx < Int64(iv.count)) ? " " + String(iv[idx]) : ""))
+    return "[B] " + c["fnname"] + " (" + c["fn"] + "): inst " + String(idx) + (((vecp(iv) && idx >= 0 && idx < Int64(iv.count)) ? " " + String(iv[Int(idx)]) : ""))
 }
 
 /// True when cc is one of the 14 canonical x86-64 condition-code mnemonics accepted by xa-cc-code.
@@ -3080,7 +3080,7 @@ func xcbTail(_ c: XaiCfgMap, _ st: Any?, _ tgt: String, _ idx: Int64) -> Any? {
 /// teardown and a ret (following local jumps), with no data-dependent memory access or call (depth-bounded).
 func xcbPureTailP(_ c: XaiCfgMap, _ i: Int64, _ n: Int64) -> Bool {
     let iv = c["iv"]
-    let ins = (i < Int64(iv.count) ? iv[i] : nil)
+    let ins = (i < Int64(iv.count) ? iv[Int(i)] : nil)
     let op = (ins == nil ? -1 : nth(0, ins))
     if (ins == nil || n > 32 || xavListLen(ins) < 1) {
         return nil
@@ -3598,7 +3598,7 @@ func xcbWalk(_ c: XaiCfgMap, _ st: Any?, _ i: Int64, _ start: Int64) -> XaiCfgMa
     let iv = c["iv"]
     if i >= Int64(iv.count) {
         return xctViol(c, "[B] " + c["fnname"] + ": control falls off the end of the function")
-    } else if (i > start && xcbLblP(iv[i])) {
+    } else if (i > start && xcbLblP(iv[Int(i)])) {
         return xcbPropagate(c, i, st)
     } else if (i == start && xavListLen(mapKeys(st[3])) == 0) {
         return xcbWalk(
@@ -3613,8 +3613,8 @@ func xcbWalk(_ c: XaiCfgMap, _ st: Any?, _ i: Int64, _ start: Int64) -> XaiCfgMa
             start
         )
     } else {
-        let (c2, st1, ctl, tgt) = (c["arch"] == "a64" ? xcaStep(c, st, iv[i], i) : xcbStep(c, st, iv[i], i))
-        let st2 = xcbHpFreshNorm(c, st, xcbSpNorm(c, st, st1), iv[i], i)
+        let (c2, st1, ctl, tgt) = (c["arch"] == "a64" ? xcaStep(c, st, iv[Int(i)], i) : xcbStep(c, st, iv[Int(i)], i))
+        let st2 = xcbHpFreshNorm(c, st, xcbSpNorm(c, st, st1), iv[Int(i)], i)
         if ctl == 0 {
             return xcbWalk(c2, st2, i + 1, start)
         } else if ctl == 1 {
@@ -3679,8 +3679,8 @@ func xcbCheckPass(_ c: XaiCfgMap) -> XaiCfgMap {
 func xcbIndexLabels(_ iv: Any, _ i: Int64, _ m: XctAmap) -> XctAmap {
     if i >= Int64(iv.count) {
         return m
-    } else if xcbLblP(iv[i]) {
-        return xcbIndexLabels(iv, i + 1, m.merging([nth(1, iv[i]): i]) { _, new in new })
+    } else if xcbLblP(iv[Int(i)]) {
+        return xcbIndexLabels(iv, i + 1, m.merging([nth(1, iv[Int(i)]): i]) { _, new in new })
     } else {
         return xcbIndexLabels(iv, i + 1, m)
     }
@@ -4317,7 +4317,7 @@ func xcbDigits(_ s: String, _ i: Int64, _ acc: Int64) -> Int64? {
     if i >= Int64(s.count) {
         return acc
     } else {
-        let d = s[i] - 48
+        let d = s[Int(i)] - 48
         if (acc > 115292150460684697 || (acc == 115292150460684697 && d > 5)) {
             return nil
         } else {

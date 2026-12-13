@@ -998,10 +998,13 @@ fun xaAirM4bTrampMaskFromKept(cliMainP: Any?, rtKept: Any?, uRefs: Any?, bcloRef
         (xaSbHasP("rt_jit_invoke_tramp", rtKept)) != null ||
         (xaSbHasP("rt_w2p_actor_catch", rtKept)) != null)
     val m7 = if (sbljP != null) m6 or 256L else m6
-    if ((xaSbHasP("rt_crc32c_raw", rtKept)) != null || (xaSbHasP("rt_crc32c_hw", rtKept)) != null) {
-        return m7 or 512L
+    val m8 = if ((xaSbHasP("rt_crc32c_raw", rtKept)) != null || (xaSbHasP("rt_crc32c_hw", rtKept)) != null) m7 or 512L else m7
+    if ((xaSbHasP("rt_w1d_vec_writable", rtKept)) != null ||
+        (xaSbHasP("rt_x64_wr_slow", rtKept)) != null ||
+        (xaAirRtInListP("rt_w1d_vec_writable", uRefs)) != null) {
+        return m8 or 2048L
     } else {
-        return m7
+        return m8
     }
 }
 
@@ -2764,7 +2767,7 @@ fun xaAirLptPartition(witems: Any?, nchunks: Any?): Any? {
         val nc = if (nchunks < 1L) 1L else nchunks
         val k = if (n < nc) n else nc
         val sorted = xaAirWsortDesc(witems)
-        val loads: LongArray = i64VecMake(k, 0L) // !unique
+        val loads: LongArray = LongArray(k.toInt()) { 0L } // !unique
         val bmap: Map<Any?, Any?> = emptyMap() // !unique
         val res = xaAirLptAssignU(sorted, loads, bmap, k)
         val rawB = xaAirLptCollect(res.first, res.second, 0L, k, null)
@@ -5072,7 +5075,12 @@ fun xaAirM4bBlksHasCycleP(blocks: List<Any?>, blkidx: Any?): Any? {
         } else {
             val tm0 = xaAirBlkTerm(b0)
             val s0 = if (tm0 == null) null else xaAirM4bTermSuccs(xaAirTermArgs(tm0), blkidx, null)
-            return xaAirM4bDfsCycle(listOf(Pair(0L, s0)), i64VecSet(i64VecMake(nb, 0L), 0L, 1L), blocks, blkidx)
+            return xaAirM4bDfsCycle(
+                listOf(Pair(0L, s0)),
+                i64VecSet(LongArray(nb.toInt()) { 0L }, 0L, 1L),
+                blocks,
+                blkidx
+            )
         }
     }
 }

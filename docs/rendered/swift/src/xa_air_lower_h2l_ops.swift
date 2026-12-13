@@ -983,7 +983,7 @@ private func xaAirH2lConstVecInfo(_ vOp: Any?, _ valtbl: Any?, _ blocks: Any?, _
         if (ve == nil || !(String(nth(5, ve)) == "h.const")) {
             return nil
         } else {
-            let ins = xaAirVInstAt(xaAirBlkInsts(blocks[nth(3, ve)]), nth(4, ve))
+            let ins = xaAirVInstAt(xaAirBlkInsts(blocks[Int(nth(3, ve))]), nth(4, ve))
             let args = xaAirInstArgs(ins)
             if !(pairp(args) && xaAirVOpTag(args.0) == "imm-data") {
                 return nil
@@ -2266,7 +2266,14 @@ func xaAirH2lContractInsts(_ `is`: Any?, _ i: Int64, _ n: Int64, _ uses: Any?, _
     if i == n {
         return xaAirListToVec(reverse(acc))
     } else {
-        return xaAirH2lContractInsts(`is`, i + 1, n, uses, fn, (xaAirH2lContractInst(`is`[i], uses, fn), acc))
+        return xaAirH2lContractInsts(
+            `is`,
+            i + 1,
+            n,
+            uses,
+            fn,
+            (xaAirH2lContractInst(`is`[Int(i)], uses, fn), acc)
+        )
     }
 }
 
@@ -2275,7 +2282,7 @@ func xaAirH2lContractBlks(_ bs: Any?, _ i: Int64, _ n: Int64, _ uses: Any?, _ fn
     if i == n {
         return xaAirListToVec(reverse(acc))
     } else {
-        let b = bs[i]
+        let b = bs[Int(i)]
         let `is` = xaAirBlkInsts(b)
         return xaAirH2lContractBlks(
             bs,
@@ -2629,7 +2636,7 @@ private func xaAirH2lPhiBlksNumP(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ bname:
     if b >= nb {
         return seenAny
     } else {
-        let tm = xaAirBlkTerm(blocks[b])
+        let tm = xaAirBlkTerm(blocks[Int(b)])
         let r = (tm == nil ? seenAny : xaAirH2lPhiEdgesNumP(xaAirTermArgs(tm), bname, pos, valtbl, blocks, kmap, fuel, seenAny))
         if r == "fail" {
             return nil
@@ -2676,7 +2683,7 @@ private func xaAirH2lOpIsNumP(_ opnd: Any?, _ valtbl: Any?, _ blocks: Any?, _ km
             nth(4, ve) >= 0 &&
             blocks != nil &&
             nth(3, ve) < Int64(blocks.count)) {
-            let ins = (xaAirBlkInsts(blocks[nth(3, ve)]))[nth(4, ve)]
+            let ins = (xaAirBlkInsts(blocks[Int(nth(3, ve))]))[Int(nth(4, ve))]
             let op = String(xaAirInstOp(ins))
             let ias = xaAirInstArgs(ins)
             if (op == "h.add" ||
@@ -2707,7 +2714,7 @@ private func xaAirH2lOpIsNumP(_ opnd: Any?, _ valtbl: Any?, _ blocks: Any?, _ km
             nth(4, ve) < 0 &&
             blocks != nil &&
             nth(3, ve) < Int64(blocks.count)) {
-            let blk = blocks[nth(3, ve)]
+            let blk = blocks[Int(nth(3, ve))]
             let pos = xaAirH2lBparamPos(xaAirBlkParams(blk), vn, 0)
             return (!((xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) != nil) &&
                 pos >= 0 &&
@@ -4264,7 +4271,7 @@ private func xaAirH2lFxNextP(_ insts: Any?, _ j: Any?, _ lim: Any?, _ dst: Any?)
     if j >= lim {
         return nil
     } else {
-        let ni = insts[j]
+        let ni = insts[Int(j)]
         let nop = String(xaAirInstOp(ni))
         if (nop == "h.const" || nop == "h.copy" || nop == "l.copy") {
             return xaAirH2lFxNextP(insts, j + 1, lim, dst)

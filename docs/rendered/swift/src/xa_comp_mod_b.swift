@@ -15,12 +15,15 @@ private func xaParPackStr(_ s: Any?, _ pos: Any?, _ cacc: Any?, _ revIdx: Any?, 
 
 /// Pack a chunk's code accumulator into an `i64-vec` and indexed relocations (`!i64-vec` native, list fallback on Stage-0 VM).
 func xaParPackCacc(_ cacc: Any?, _ revIdx: Any?, _ pkFwd: Any?, _ relsFwd: Any?) -> Any? {
-    if (revIdx == 0 && pkFwd == nil && relsFwd == nil && !(i64VecMake(0, 0) == i64VecMake(0, 0))) {
+    if (revIdx == 0 &&
+        pkFwd == nil &&
+        relsFwd == nil &&
+        !([Int64](repeating: 0, count: 0) == [Int64](repeating: 0, count: 0))) {
         let total = xaParCountCacc(cacc, 0)
         if total == 0 {
-            return [0, i64VecMake(0, 0), nil]
+            return [0, [Int64](repeating: 0, count: 0), nil]
         } else {
-            return xaParFillCacc(cacc, 0, total - 1, i64VecMake(total, 0), nil)
+            return xaParFillCacc(cacc, 0, total - 1, [Int64](repeating: 0, count: Int(total)), nil)
         }
     } else if cacc == nil {
         return [revIdx, i64VecFromList(pkFwd), relsFwd]
@@ -64,7 +67,7 @@ func xaParUnpackPvec(_ pvec: Any?, _ idx: Any?, _ plen: Any?, _ last: Any?, _ re
         let ref = (el.0, chunkVbase + el.1)
         return xaParUnpackPvec(pvec, idx + 1, plen, last, rels.1, chunkVbase, (ref, acc))
     } else {
-        return xaParUnpackPvec(pvec, idx + 1, plen, last, rels, chunkVbase, (pvec[idx], acc))
+        return xaParUnpackPvec(pvec, idx + 1, plen, last, rels, chunkVbase, (pvec[Int(idx)], acc))
     }
 }
 
@@ -87,7 +90,7 @@ func xaParPushVec(_ v: Any?, _ idx: Any?, _ acc: Any?) -> Any? {
     if idx < 0 {
         return acc
     } else {
-        return xaParPushVec(v, idx - 1, (v[idx], acc))
+        return xaParPushVec(v, idx - 1, (v[Int(idx)], acc))
     }
 }
 
@@ -288,7 +291,7 @@ func xaParMergeChunksRange(_ resVec: Any?, _ idx: Any?, _ endIdx: Any?, _ mod1b:
         )
         return (mod2, [pos, gtbl, acc])
     } else {
-        let cres = resVec[idx]
+        let cres = resVec[Int(idx)]
         let cpos = nth(0, cres)
         let plen = nth(1, cres)
         let pvec = nth(2, cres)
@@ -592,7 +595,7 @@ func xaJitAlnTvecLoop(_ v: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
     } else if ({
-        let x = v[i]
+        let x = v[Int(i)]
         return (numberp(x) && xaFixnumFits(x) != nil)
     }()) != nil {
         return xaJitAlnTvecLoop(v, i + 1, n)
@@ -2213,7 +2216,7 @@ private func xaFevBiStr(_ hn: Any?, _ args: Any?, _ n: Any?, _ fuel: Any?, _ mem
             if (stringp(a) && i >= 0 && i < Int64(a.count)) {
                 return [true, charCodeAt(a, i), fuel, mem]
             } else if (hn == "at" && vecp(a) && !(xaFevCloP(a) != nil) && i >= 0 && i < Int64(a.count)) {
-                return [true, a[i], fuel, mem]
+                return [true, a[Int(i)], fuel, mem]
             } else if (hn == "at" && pairp(a)) {
                 return xaFevSafeNth(i, a, fuel, mem)
             } else {
@@ -2669,7 +2672,7 @@ private func xaUmacFwDerivedBud(_ s: Any?, _ am: Any?, _ i: Any?, _ n: Any?, _ b
     } else if i >= n {
         return (nil, bud)
     } else if ({
-        let c = s[i]
+        let c = s[Int(i)]
         return !((c >= 48 && c <= 57) || (c >= 97 && c <= 122) || (c >= 65 && c <= 90))
     }()) {
         let b1 = bud - (i + 1)
@@ -2842,9 +2845,9 @@ private func xaUmacDeclCandP(_ s: Any?, _ n: Int64) -> Bool {
         let c0 = s[0]
         let c1 = s[1]
         return ((c0 == 110 || c0 == 78) && (c1 == 101 || c1 == 69) && stringDowncase(s) == "newtype")
-    } else if (n > 8 && s[n - 8] == 47) {
-        let c1 = s[n - 7]
-        let c2 = s[n - 6]
+    } else if (n > 8 && s[Int(n - 8)] == 47) {
+        let c1 = s[Int(n - 7)]
+        let c2 = s[Int(n - 6)]
         return ((c1 == 110 || c1 == 78) &&
             (c2 == 101 || c2 == 69) &&
             (stringEqAt(stringDowncase(s), n - 8, "/newtype")) != nil)
@@ -2953,7 +2956,7 @@ private func xaUmacPushVecQ(_ v: Any?, _ i: Int64, _ n: Int64, _ stk: Any?) -> A
     if i >= n {
         return stk
     } else {
-        return xaUmacPushVecQ(v, i + 1, n, ((v[i], true), stk))
+        return xaUmacPushVecQ(v, i + 1, n, ((v[Int(i)], true), stk))
     }
 }
 

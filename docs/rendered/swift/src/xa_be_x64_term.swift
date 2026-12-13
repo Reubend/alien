@@ -1368,7 +1368,7 @@ func xaBeX64UseCnt(_ ucm: Any?, _ name: Any?) -> Any? {
         if vid == nil {
             return nil
         } else {
-            let c = ucm[1][vid]
+            let c = ucm[1][Int(vid)]
             if c == 0 {
                 return nil
             } else {
@@ -1385,7 +1385,7 @@ func xaBeX64UseCnt(_ ucm: Any?, _ name: Any?) -> Any? {
 private func xaBeX64UcntOne(_ vn: Any?, _ vmap: Any?, _ nv: Int64, _ cv: [Int64]) -> [Int64] {
     let vid = xaAirRaVmapGet(vmap, vn)
     if (numberp(vid) && vid >= 0 && vid < nv) {
-        return i64VecSet(cv, vid, cv[vid] + 1)
+        return i64VecSet(cv, vid, cv[Int(vid)] + 1)
     } else {
         return i64VecSet(cv, nv, 1)
     }
@@ -1465,8 +1465,8 @@ func xaBeX64CountFnUses(_ blks: Any?, _ nblks: Any?, _ vmap: Any?, _ nv: Any?) -
     if (nv <= 0 || nv >= xaBeX64LiveVidsCap()) {
         return xaBeX64CountFnUsesBlks(blks, 0, nblks, [:])
     } else {
-        let cv = xaBeX64UcntBlks(blks, 0, nblks, vmap, nv, i64VecMake(nv + 1, 0))
-        if cv[nv] == 0 {
+        let cv = xaBeX64UcntBlks(blks, 0, nblks, vmap, nv, [Int64](repeating: 0, count: Int(nv + 1)))
+        if cv[Int(nv)] == 0 {
             return [vmap, cv]
         } else {
             return xaBeX64CountFnUsesBlks(blks, 0, nblks, [:])

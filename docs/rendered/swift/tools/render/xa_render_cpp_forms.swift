@@ -353,7 +353,7 @@ func xarCppFlattenWsLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ seg: Any?, _ inStr: 
         let acc3 = ((pairp(acc2) && acc2.0 == " ") ? acc2.1 : acc2)
         return bytesConcat(reverse(acc3))
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if inStr != nil {
             if esc != nil {
                 return xarCppFlattenWsLoop(s, i + 1, n, seg, true, nil, nil, acc)
@@ -1025,7 +1025,7 @@ func xarCppWrappedParensLoop(_ s: Any?, _ i: Any?, _ last: Any?, _ depth: Any?, 
     if i >= last {
         return depth == 1
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if inStr != nil {
             if esc != nil {
                 return xarCppWrappedParensLoop(s, i + 1, last, depth, true, nil)
@@ -1058,7 +1058,7 @@ func xarCppStripOuterParens(_ s: Any?) -> Any? {
     let n = Int64(s.count)
     if (n >= 2 &&
         s[0] == 40 &&
-        s[n - 1] == 41 &&
+        s[Int(n - 1)] == 41 &&
         (xarCppWrappedParensLoop(s, 1, n - 1, 1, nil, nil)) != nil) {
         return xarCppStripOuterParens(sub(s, 1, n - 1))
     } else {

@@ -1064,9 +1064,9 @@ func xarSplitLetLhs(_ lhs: Any?) -> Any? {
 func xarParenCloseIdx(_ s: Any?, _ i: Any?, _ n: Any?, _ depth: Any?) -> Any? {
     if i >= n {
         return -1
-    } else if s[i] == 40 {
+    } else if s[Int(i)] == 40 {
         return xarParenCloseIdx(s, i + 1, n, depth + 1)
-    } else if s[i] == 41 {
+    } else if s[Int(i)] == 41 {
         if depth <= 1 {
             return i
         } else {
@@ -2015,7 +2015,7 @@ private func xarScanDeclCasesLoop(_ src: String, _ idx: Int64, _ n: Int64, _ dep
     if p >= n {
         return cases
     } else {
-        let cc = src[p]
+        let cc = src[Int(p)]
         let dTop = (inmod ? 2 : 1)
         let dHdr = (inmod ? 3 : 2)
         if cc == 39 {
@@ -2024,7 +2024,7 @@ private func xarScanDeclCasesLoop(_ src: String, _ idx: Int64, _ n: Int64, _ dep
             let end = xarCsSkipStr(src, p + 1, n)
             let nkind = ((depth == dTop && (kind == 1 || kind == 2 || kind == 3)) ? 0 : kind)
             return xarScanDeclCasesLoop(src, end, n, depth, nkind, inmod, nil, cases)
-        } else if (cc == 35 && (p + 1) < n && src[p + 1] == 40) {
+        } else if (cc == 35 && (p + 1) < n && src[Int(p + 1)] == 40) {
             if depth == 0 {
                 return xarScanDeclCasesLoop(src, xarFastSkipSexpr(src, p + 2, n, 1), n, 0, 0, nil, nil, cases)
             } else {
@@ -2166,7 +2166,7 @@ func xarScanDeclCases(_ src: Any?) -> Any? {
 
 /// Advance past leading `;` comment delimiters so extracted docblock text begins at the comment body.
 func xarDocStripSemi(_ s: Any?, _ i: Any?, _ end: Any?) -> Any? {
-    if (i < end && s[i] == 59) {
+    if (i < end && s[Int(i)] == 59) {
         return xarDocStripSemi(s, i + 1, end)
     } else {
         return i
@@ -2175,7 +2175,7 @@ func xarDocStripSemi(_ s: Any?, _ i: Any?, _ end: Any?) -> Any? {
 
 /// Trim trailing CR bytes from CRLF comment lines so scanned docblocks stay LF-normalized.
 func xarDocStripCr(_ s: Any?, _ i: Any?, _ end: Any?) -> Any? {
-    if (end > i && s[end - 1] == 13) {
+    if (end > i && s[Int(end - 1)] == 13) {
         return xarDocStripCr(s, i, end - 1)
     } else {
         return end
@@ -2187,7 +2187,7 @@ func xarDocDividerLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ cnt: Any?) -> Any? {
     if i >= n {
         return cnt >= 3
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c == 32 || c == 9) {
             return xarDocDividerLoop(s, i + 1, n, cnt)
         } else if (c == 61 || c == 45 || c == 95 || c == 42 || c == 126 || c == 35) {
@@ -2202,7 +2202,7 @@ func xarDocDividerLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ cnt: Any?) -> Any? {
 func xarDocAddCommentLine(_ src: Any?, _ i: Any?, _ end: Any?, _ pending: Any?) -> Any? {
     let e = xarDocStripCr(src, i, end)
     let s0 = xarDocStripSemi(src, i, e)
-    let s1 = ((s0 < e && src[s0] == 32) ? s0 + 1 : s0)
+    let s1 = ((s0 < e && src[Int(s0)] == 32) ? s0 + 1 : s0)
     let line = sub(src, s1, e)
     if (xarDocDividerLoop(line, 0, Int64(line.count), 0)) != nil {
         return nil
@@ -2216,7 +2216,7 @@ func xarDocBlankLoop(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c == 32 || c == 9 || c == 13) {
             return xarDocBlankLoop(s, i + 1, n)
         } else {
@@ -2266,7 +2266,7 @@ func xarDocSkipWs(_ src: Any?, _ i: Any?, _ n: Any?, _ atBol: Any?, _ pending: A
     if i >= n {
         return (n, pending)
     } else {
-        let cc = src[i]
+        let cc = src[Int(i)]
         if (cc == 32 || cc == 9 || cc == 13 || cc == 11 || cc == 12) {
             return xarDocSkipWs(src, i + 1, n, atBol, pending)
         } else if cc == 10 {
@@ -2291,9 +2291,9 @@ func xarScanDocblocksLoop(_ src: Any?, _ idx: Any?, _ n: Any?, _ depth: Any?, _ 
     if p >= n {
         return docmap
     } else {
-        let cc = src[p]
+        let cc = src[Int(p)]
         if (cc == 39 || cc == 96 || cc == 44) {
-            let step = ((cc == 44 && (p + 1) < n && src[p + 1] == 64) ? 2 : 1)
+            let step = ((cc == 44 && (p + 1) < n && src[Int(p + 1)] == 64) ? 2 : 1)
             let nmod = ((depth == 1 && (modSt == 1 || modSt == 2)) ? 0 : modSt)
             let nq = ((depth == 0 || (depth == 1 && modSt == 3)) ? true : quoted)
             return xarScanDocblocksLoop(src, p + step, n, depth, nmod, topIdx, subIdx, nq, nil, nil, docmap)
@@ -2303,7 +2303,7 @@ func xarScanDocblocksLoop(_ src: Any?, _ idx: Any?, _ n: Any?, _ depth: Any?, _ 
             let ntop = (depth == 0 ? topIdx + 1 : topIdx)
             let nsub = ((depth == 1 && modSt == 3) ? subIdx + 1 : subIdx)
             return xarScanDocblocksLoop(src, nxt, n, depth, nmod, ntop, nsub, nil, nil, nil, docmap)
-        } else if (cc == 35 && (p + 1) < n && src[p + 1] == 40) {
+        } else if (cc == 35 && (p + 1) < n && src[Int(p + 1)] == 40) {
             if depth == 0 {
                 return xarScanDocblocksLoop(
                     src,

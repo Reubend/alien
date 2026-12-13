@@ -1095,7 +1095,7 @@ func xaInitMergeQchunks(_ resVec: Any?, _ idx: Any?, _ n: Any?, _ vbase: Any?, _
     if idx >= n {
         return [pos, gtbl, acc]
     } else {
-        let ch = resVec[idx]
+        let ch = resVec[Int(idx)]
         let cpos = nth(0, ch)
         let plen = nth(1, ch)
         let pvec = nth(2, ch)

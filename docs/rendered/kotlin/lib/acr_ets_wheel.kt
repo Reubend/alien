@@ -107,7 +107,7 @@ object AcrEtsWheel {
     // !unique: -> !i64-vec
     fun wheelNew(startTick: Long, initCap: Long): LongArray {
         val pcap = nextPow2(if (initCap < 16L) 16L else initCap, 16L)
-        val w0: LongArray = i64VecMake(wOffPool() + (pcap shl 2L), 0L) // !unique
+        val w0: LongArray = LongArray((wOffPool() + (pcap shl 2L)).toInt()) { 0L } // !unique
         val w1: LongArray = i64VecSet(i64VecSet(i64VecSet(w0, wOffCur(), startTick), wOffPcap(), pcap), wOffFree(), -1L) // !unique
         val w2: LongArray = i64VecSet(w1, wOffExpHead(), -1L) // !unique
         return initBuckets(w2, 0L)
@@ -246,7 +246,7 @@ object AcrEtsWheel {
         } else {
             val ncap = pcap shl 1L
             val oldWords = wOffPool() + (pcap shl 2L)
-            val nw: LongArray = copyWords(w, i64VecMake(wOffPool() + (ncap shl 2L), 0L), 0L, oldWords) // !unique
+            val nw: LongArray = copyWords(w, LongArray((wOffPool() + (ncap shl 2L)).toInt()) { 0L }, 0L, oldWords) // !unique
             return i64VecSet(nw, wOffPcap(), ncap)
         }
     }

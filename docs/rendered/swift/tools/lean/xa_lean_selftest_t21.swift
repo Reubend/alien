@@ -89,7 +89,7 @@ private func xalStT21ChkBad(_ cases: Any?, _ n: Int64) -> Any? {
 private func xalStT21LineOf(_ s: String, _ off: Int64, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= off {
         return n
-    } else if s[i] == 10 {
+    } else if s[Int(i)] == 10 {
         return xalStT21LineOf(s, off, i + 1, n + 1)
     } else {
         return xalStT21LineOf(s, off, i + 1, n)
@@ -163,9 +163,9 @@ private func xalStT21ErrLine(_ out: String, _ k: Int64) -> Int64 {
 private func xalStT21BackColon(_ s: String, _ i: Int64) -> Int64 {
     if i < 0 {
         return -1
-    } else if s[i] == 58 {
+    } else if s[Int(i)] == 58 {
         return i
-    } else if s[i] == 10 {
+    } else if s[Int(i)] == 10 {
         return -1
     } else {
         return xalStT21BackColon(s, i - 1)
@@ -180,8 +180,8 @@ private func xalStT21Uint(_ s: String, _ i: Int64, _ j: Int64, _ acc: Int64) -> 
         } else {
             return -1
         }
-    } else if (s[i] >= 48 && s[i] <= 57) {
-        return xalStT21Uint(s, i + 1, j, (acc * 10) + (s[i] - 48))
+    } else if (s[Int(i)] >= 48 && s[Int(i)] <= 57) {
+        return xalStT21Uint(s, i + 1, j, (acc * 10) + (s[Int(i)] - 48))
     } else {
         return -1
     }
@@ -235,7 +235,7 @@ private func xalStT21Trim(_ s: String) -> String {
         return s
     } else if xalStT21WsP(s[0]) {
         return xalStT21Trim(sub(s, 1, n))
-    } else if xalStT21WsP(s[n - 1]) {
+    } else if xalStT21WsP(s[Int(n - 1)]) {
         return xalStT21Trim(sub(s, 0, n - 1))
     } else {
         return s

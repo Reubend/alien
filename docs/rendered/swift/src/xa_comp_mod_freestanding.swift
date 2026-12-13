@@ -4227,7 +4227,7 @@ private func xaFsHlCountInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ isX64: Any?
     if i >= n {
         return (cntM, ks)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let args = xaAirInstArgs(ins)
         if ((xaFsHlOpP(op, isX64)) != nil && pairp(args) && pairp(args.1)) {
@@ -4274,7 +4274,7 @@ private func xaFsHlPreDefs(_ iv: Any?, _ i: Any?, _ n: Any?, _ m: Any?) -> Any? 
     if i >= n {
         return m
     } else {
-        let ins = iv[i]
+        let ins = iv[Int(i)]
         let op = String(xaAirInstOp(ins))
         let dsts = xaAirInstDsts(ins)
         let args = xaAirInstArgs(ins)
@@ -4360,7 +4360,7 @@ private func xaFsHlRwInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ isX64: Any?, _
             return nil
         }
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let args = xaAirInstArgs(ins)
         if ((xaFsHlOpP(op, isX64)) != nil && pairp(args) && pairp(args.1)) {
@@ -4410,7 +4410,7 @@ private func xaFsHlVecPrepend(_ pins: Any?, _ pv: Any?, _ i: Any?, _ n: Any?, _ 
     } else if i >= n {
         return xaAirListToVec(reverse(acc))
     } else {
-        return xaFsHlVecPrepend(nil, pv, i + 1, n, (pv[i], acc))
+        return xaFsHlVecPrepend(nil, pv, i + 1, n, (pv[Int(i)], acc))
     }
 }
 
@@ -4609,7 +4609,7 @@ private func xaFsHlDropDups(_ iv: Any?, _ i: Any?, _ n: Any?, _ km: Any?, _ acc:
     if i >= n {
         return (xaAirListToVec(reverse(acc)), subst)
     } else {
-        let ins = iv[i]
+        let ins = iv[Int(i)]
         let op = String(xaAirInstOp(ins))
         let dsts = xaAirInstDsts(ins)
         let args = xaAirInstArgs(ins)

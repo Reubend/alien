@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 89 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 90 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_m4b_tramp_start_prefix_ir_opts/2, xa_air_m4b_tramp_start_prefix_ir/1, xa_air_m4b_tramp_start_prefix_ir_a/1, xa_air_m4b_tramp_start_prefix_ir_b_opts/2, xa_air_m4b_tramp_start_prefix_ir_b/1, xa_air_m4b_tramp_start_custom_ir/1, xa_air_m4b_tramp_start_generic_ir/1, xa_air_m4b_tramp_start_exit_ir/1, xa_air_m4b_tramp_cli_helpers_ir_opts/2, xa_air_m4b_tramp_cli_helpers_ir/1, xa_air_m4b_tramp_cli_helpers_ir_a/1, xa_air_m4b_tramp_cli_helpers_ir_b/1, xa_air_m4b_tramp_cli_helpers_ir_c/1, xa_air_m4b_tramp_cli_call_ir/1, xa_air_m4b_tramp_cli_call_ir_a/1, xa_air_m4b_tramp_cli_call_ir_b/1, xa_air_m4b_tramp_cli_call_ir_c/1, xa_air_m4b_tramp_cli_call_ir_d/1, xa_air_m4b_tramp_cli_call_ir_e/1, xa_air_m4b_tramp_cli_call_ir_f/1, xa_air_m4b_tramp_cli_call_ir_g/1, xa_air_m4b_tramp_clo_ir_shaken/5, xa_air_m4b_tramp_clo_ir_opts/2, xa_air_m4b_tramp_clo_ir_core_a/1, xa_air_m4b_tramp_clo_ir_opts_a/1, xa_air_m4b_tramp_clo_ir_opts_b/1, xa_air_m4b_tramp_clo_ir/1, xa_air_m4b_tramp_try_unwind_ir/1, xa_air_m4b_tramp_try_unwind_ir_opts_acc/2, xa_air_m4b_tramp_try_unwind_ir_opts/2, xa_air_m4b_tramp_try_ir_a/1, xa_air_m4b_tramp_try_ffi_save/2, xa_air_m4b_tramp_try_ir_b/1, xa_air_m4b_tramp_try_ffi_unwind/2, xa_air_m4b_tramp_try_ir_c/1, xa_air_m4b_drop_n/2, xa_air_m4b_patch_r15_try_loop/2, xa_air_m4b_tramp_catch_only_ir_td/2, xa_air_m4b_tramp_try_unwind_ir_td/3, xa_air_m4b_tramp_par_sb_ir_td/3, xa_air_m4b_tramp_par_sb_ir_opts/2, xa_air_m4b_tramp_par_sb_ir/1, xa_air_m4b_tramp_par_sb_ir_a/1, xa_air_m4b_tramp_par_sb_ir_b/1, xa_air_m4b_tramp_par_sb_ir_c/1, xa_air_m4b_tramp_shani_only_ir/1, xa_air_m4b_tramp_shani_ir/1, xa_air_m4b_tramp_clone_only_ir/1, xa_air_m4b_tramp_sblj_raw_ir/2, xa_air_m4b_tramp_par_sb_ir_shaken/6, xa_air_m4b_trampoline_ir_mask/1, xa_air_m4b_trampoline_ir_opts/1, xa_air_m4b_trampoline_ir/0, xa_rt_bmi2_env_key/0, xa_rt_ffi_bmi2_needed_p/1, xa_rt_ffi_bmi2_needed_p_fns/1, xa_rt_ffi_bmi2_maybe_append/2, xa_rt_ffi_bmi2_x64_ir/0, xa_rt_bmi2_probe_key/4, xa_ffi_cstr_leaf_target_p/1, xa_ffi_cstr_ret_ok_p/1, xa_ffi_cstr_ret_fix_p/1, xa_ffi_cstr_sig_ok_p/4, xa_ffi_cstr_leaf_or_scalar/5, xa_ffi_cstr_leaf_tramp_try/5]).
+-export([xa_air_m4b_tramp_start_prefix_ir_opts/2, xa_air_m4b_tramp_start_prefix_ir/1, xa_air_m4b_tramp_start_prefix_ir_a/1, xa_air_m4b_tramp_start_prefix_ir_b_opts/2, xa_air_m4b_tramp_start_prefix_ir_b/1, xa_air_m4b_tramp_start_custom_ir/1, xa_air_m4b_tramp_start_generic_ir/1, xa_air_m4b_tramp_start_exit_ir/1, xa_air_m4b_tramp_cli_helpers_ir_opts/2, xa_air_m4b_tramp_cli_helpers_ir/1, xa_air_m4b_tramp_cli_helpers_ir_a/1, xa_air_m4b_tramp_cli_helpers_ir_b/1, xa_air_m4b_tramp_cli_helpers_ir_c/1, xa_air_m4b_tramp_cli_call_ir/1, xa_air_m4b_tramp_cli_call_ir_a/1, xa_air_m4b_tramp_cli_call_ir_b/1, xa_air_m4b_tramp_cli_call_ir_c/1, xa_air_m4b_tramp_cli_call_ir_d/1, xa_air_m4b_tramp_cli_call_ir_e/1, xa_air_m4b_tramp_cli_call_ir_f/1, xa_air_m4b_tramp_cli_call_ir_g/1, xa_air_m4b_tramp_clo_ir_shaken/6, xa_air_m4b_tramp_clo_ir_opts/2, xa_air_m4b_tramp_clo_ir_core_a/1, xa_air_m4b_tramp_clo_ir_opts_a/1, xa_air_m4b_tramp_clo_ir_opts_b/1, xa_air_m4b_tramp_clo_ir/1, xa_air_m4b_tramp_try_unwind_ir/1, xa_air_m4b_tramp_try_unwind_ir_opts_acc/2, xa_air_m4b_tramp_try_unwind_ir_opts/2, xa_air_m4b_tramp_try_ir_a/1, xa_air_m4b_tramp_try_ffi_save/2, xa_air_m4b_tramp_try_ir_b/1, xa_air_m4b_tramp_try_ffi_unwind/2, xa_air_m4b_tramp_try_ir_c/1, xa_air_m4b_drop_n/2, xa_air_m4b_patch_r15_try_loop/2, xa_air_m4b_tramp_catch_only_ir_td/2, xa_air_m4b_tramp_try_unwind_ir_td/3, xa_air_m4b_tramp_par_sb_ir_td/3, xa_air_m4b_tramp_par_sb_ir_opts/2, xa_air_m4b_tramp_par_sb_ir/1, xa_air_m4b_tramp_par_sb_ir_a/1, xa_air_m4b_tramp_par_sb_ir_b/1, xa_air_m4b_tramp_par_sb_ir_c/1, xa_air_m4b_tramp_shani_only_ir/1, xa_air_m4b_tramp_shani_ir/1, xa_air_m4b_tramp_clone_only_ir/1, xa_air_m4b_tramp_sblj_raw_ir/2, xa_air_m4b_tramp_par_sb_ir_shaken/6, xa_air_m4b_trampoline_ir_mask/1, xa_air_m4b_trampoline_ir_opts/1, xa_air_m4b_trampoline_ir/0, xa_rt_bmi2_env_key/0, xa_rt_ffi_bmi2_needed_p/1, xa_rt_ffi_bmi2_needed_p_fns/1, xa_rt_ffi_bmi2_maybe_append/2, xa_rt_ffi_bmi2_x64_ir/0, xa_rt_bmi2_probe_key/4, xa_ffi_cstr_leaf_target_p/1, xa_ffi_cstr_ret_ok_p/1, xa_ffi_cstr_ret_fix_p/1, xa_ffi_cstr_sig_ok_p/4, xa_ffi_cstr_leaf_or_scalar/5, xa_ffi_cstr_leaf_tramp_try/5]).
 
 %% Set up the native thread/heap and find xa-cli-main in the finished export table (optional `--` list build).
 xa_air_m4b_tramp_start_prefix_ir_opts(DdP, Acc) ->
@@ -1253,9 +1253,61 @@ xa_air_m4b_tramp_cli_call_ir_g(Acc) ->
         syscall()
     ).
 
-%% Emit M4b `rt_gc_entry` (when `gc-p`), `rt_call_clo`, `rt_tail_guard*` (when `tguard-p`), and `rt_call_clo_vec` (when `cvec-p`).
-xa_air_m4b_tramp_clo_ir_shaken(Acc, TcR15P, GcP, TguardP, CvecP) ->
-    A0 = case (not al_truthy(GcP)) of
+%% Emit shared x86-64 out-of-line slow half `rt_x64_wr_slow(r10=obj) -> r10=0|1` of `rt_w1d_vec_writable` (0 pushes,
+%% clobbers only r10/r11/RFLAGS; works in both gs: and tc-r15 modes).
+% local
+xa_air_m4b_tramp_wr_slow_onto(Acc) ->
+    xa_asm(
+        Acc,
+        label("rt_x64_wr_slow"),
+        mov_rr(11, 10),
+        mov_rgs(10, 65488),
+        test_rr(10, 10),
+        jcc("ne", ".Lm4b_wrs_no"),
+        mov_rgs(10, 65496),
+        test_rr(10, 10),
+        jcc("ne", ".Lm4b_wrs_no"),
+        mov_rgs(10, 320),
+        test_rr(10, 10),
+        jcc("e", ".Lm4b_wrs_sbok"),
+        cmp_ri(10, 3),
+        jcc("ne", ".Lm4b_wrs_no"),
+        label(".Lm4b_wrs_sbok"),
+        mov_rgs(10, 40),
+        cmp_rr(11, 10),
+        jcc("b", ".Lm4b_wrs_slab"),
+        mov_rgs(10, 56),
+        cmp_rr(11, 10),
+        jcc("b", ".Lm4b_wrs_yes"),
+        label(".Lm4b_wrs_slab"),
+        mov_rr(10, 11),
+        and_ri(10, 4095),
+        cmp_ri(10, 16),
+        jcc("ne", ".Lm4b_wrs_no"),
+        mov_rm(10, 11, 0),
+        and_ri(10, 4),
+        test_rr(10, 10),
+        jcc("e", ".Lm4b_wrs_no"),
+        mov_rm(10, 11, -8),
+        cmp_ri(10, 1),
+        jcc("ne", ".Lm4b_wrs_no"),
+        mov_rm(10, 11, 0),
+        shr_ri(10, 8),
+        add_rr(10, 11),
+        mov_rm(10, 10, 0),
+        test_rr(10, 10),
+        jcc("ne", ".Lm4b_wrs_no"),
+        label(".Lm4b_wrs_yes"),
+        mov_ri(10, 1),
+        ret(),
+        label(".Lm4b_wrs_no"),
+        xor_rr(10, 10),
+        ret()
+    ).
+
+%% Emit M4b `rt_gc_entry` (when `gc-p`), `rt_x64_wr_slow` (when `wr-p`), `rt_call_clo`, `rt_tail_guard*`, `rt_call_clo_vec`.
+xa_air_m4b_tramp_clo_ir_shaken(Acc, TcR15P, GcP, TguardP, CvecP, WrP) ->
+    A00 = case (not al_truthy(GcP)) of
         true -> Acc;
         false -> case al_truthy(TcR15P) of
             true -> xa_asm(
@@ -1292,6 +1344,10 @@ xa_air_m4b_tramp_clo_ir_shaken(Acc, TcR15P, GcP, TguardP, CvecP) ->
             )
         end
     end,
+    A0 = case al_truthy(WrP) of
+        true -> xa_air_m4b_tramp_wr_slow_onto(A00);
+        false -> A00
+    end,
     A1 = xa_air_m4b_tramp_clo_ir_core_a(A0),
     A2 = case al_truthy(TguardP) of
         true -> xa_air_rt_emit_tail_guard_x64_onto(A1);
@@ -1302,9 +1358,9 @@ xa_air_m4b_tramp_clo_ir_shaken(Acc, TcR15P, GcP, TguardP, CvecP) ->
         false -> A2
     end.
 
-%% Emit M4b `rt_gc_entry`, `rt_call_clo`, and `rt_call_clo_vec` with optional tc-r15 2-root GC mode.
+%% Emit M4b `rt_gc_entry`, `rt_x64_wr_slow`, `rt_call_clo`, and `rt_call_clo_vec` with optional tc-r15 2-root GC mode.
 xa_air_m4b_tramp_clo_ir_opts(Acc, TcR15P) ->
-    xa_air_m4b_tramp_clo_ir_shaken(Acc, TcR15P, true, true, true).
+    xa_air_m4b_tramp_clo_ir_shaken(Acc, TcR15P, true, true, true, true).
 
 %% Segment A core of `rt_call_clo` (without `rt_tail_guard`, emitted conditionally by caller).
 xa_air_m4b_tramp_clo_ir_core_a(Acc) ->
@@ -2484,6 +2540,7 @@ xa_air_m4b_trampoline_ir_mask(Mask) ->
     SbljP = (not ((Mask band 256) =:= 0)),
     CrcP = (not ((Mask band 512) =:= 0)),
     CatchP = (not ((Mask band 1024) =:= 0)),
+    WrP = (not ((Mask band 2048) =:= 0)),
     A0 = xa_air_m4b_tramp_start_prefix_ir_opts(DdP, nil),
     A1 = xa_asm(
         A0,
@@ -2505,7 +2562,7 @@ xa_air_m4b_trampoline_ir_mask(Mask) ->
         true -> A4;
         false -> xa_air_m4b_tramp_cli_call_ir(A4)
     end,
-    A6 = xa_air_m4b_tramp_clo_ir_shaken(A5, nil, GcP, TguardP, CvecP),
+    A6 = xa_air_m4b_tramp_clo_ir_shaken(A5, nil, GcP, TguardP, CvecP, WrP),
     A7 = case al_truthy(TryP) of
         true -> xa_air_m4b_tramp_try_unwind_ir(A6);
         false -> case al_truthy(CatchP) of
@@ -2534,8 +2591,8 @@ xa_air_m4b_trampoline_ir_mask(Mask) ->
 xa_air_m4b_trampoline_ir_opts(CliMainP) ->
     xa_air_m4b_trampoline_ir_mask(
         case al_truthy(CliMainP) of
-            true -> 1023;
-            false -> 1022
+            true -> 3071;
+            false -> 3070
         end
     ).
 

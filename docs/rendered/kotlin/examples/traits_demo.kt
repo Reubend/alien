@@ -90,9 +90,23 @@ fun cmp(x: Score, y: Score): Long {
     }
 }
 
+fun cmp(x: Any?, y: Any?): Long = when (x) {
+    is Long -> cmp(x, (y as Long))
+    is String -> cmp(x, (y as String))
+    is Score -> cmp(x, (y as Score))
+    else -> error("no impl for cmp")
+}
+
 // impl (show score)
 fun show(x: Score): String {
     return x.tag + ":" + x.pts.toString()
+}
+
+fun show(x: Any?): String = when (x) {
+    is Long -> show(x)
+    is String -> show(x)
+    is Score -> show(x)
+    else -> error("no impl for show")
 }
 
 // Reverses one element list onto acc in a single tail-recursive pass, the loop every worker shares.
@@ -347,13 +361,19 @@ fun storeGet(x: MemStore, k: String): String? {
 }
 
 // impl (store layered-s)
-fun storeGet(x: Layered<S>, k: String): String? {
+fun <S> storeGet(x: Layered<S>, k: String): String? {
     val h = x.top[k]
     if (h != null) {
         return h
     } else {
         return storeGet(x.base, k)
     }
+}
+
+fun storeGet(x: Any?, k: String): String? = when (x) {
+    is MemStore -> storeGet(x, k)
+    is Layered<*> -> storeGet(x, k)
+    else -> error("no impl for storeGet")
 }
 
 // Effect-polymorphic lookup with a default: each specialization takes its store's effects, so the pure

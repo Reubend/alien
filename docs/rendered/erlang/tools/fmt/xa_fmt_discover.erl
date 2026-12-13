@@ -3150,7 +3150,9 @@ xaf_discover_files(Files, Dcfg) ->
         false ->
             {values, Ok, Out, Top} = xaf_discover_sources(SrcPairs, Dcfg),
             case (Ok =:= nil orelse Ok =:= []) of
-                true -> error(Out);
+                true ->
+                    print_err(Out),
+                    1;
                 false ->
                     print(Out),
                     0

@@ -294,7 +294,7 @@ private func xatSlDelimP(_ cc: Any?) -> Any? {
 
 /// Count the run of backslashes ending just before index q, stopping at lo.
 private func xatSlBsRun(_ s: Any?, _ q: Any?, _ lo: Any?, _ k: Any?) -> Any? {
-    if (q > lo && s[q - 1] == 92) {
+    if (q > lo && s[Int(q - 1)] == 92) {
         return xatSlBsRun(s, q - 1, lo, k + 1)
     } else {
         return k
@@ -319,8 +319,8 @@ private func xatSlDelimEnd(_ s: Any?, _ i: Any?, _ lo: Any?, _ term: Any?) -> An
 private func xatSlBarStartP(_ s: Any?, _ m: Any?, _ le: Any?) -> Any? {
     return (m == 0 ||
         m == le ||
-        (xatSlDelimP(s[m - 1])) != nil ||
-        (m >= 2 && s[m - 1] == 64 && s[m - 2] == 44))
+        (xatSlDelimP(s[Int(m - 1)])) != nil ||
+        (m >= 2 && s[Int(m - 1)] == 64 && s[Int(m - 2)] == 44))
 }
 
 /// Return the index just past the `)` closing the list being skipped at the given depth, hopping between cached next
@@ -348,7 +348,7 @@ private func xatSlSkip(_ s: Any?, _ n: Any?, _ depth: Any?, _ po: Any?, _ pc: An
 /// Handle a `;` comment, a `"..."` string, or a `|` (a quoted symbol only at a token start) at m inside a skipped
 /// list, then resume xat-sl-skip with every stale cache refreshed past the consumed token.
 private func xatSlSkipRare(_ s: Any?, _ m: Any?, _ n: Any?, _ depth: Any?, _ po: Any?, _ pc: Any?, _ pq: Any?, _ ps: Any?, _ pb: Any?, _ le: Any?) -> Any? {
-    let c = s[m]
+    let c = s[Int(m)]
     let m1 = m + 1
     let e = ({
         if c == 59 {
@@ -399,7 +399,7 @@ private func xatSlSkipFrom(_ s: Any?, _ i: Any?, _ n: Any?, _ le: Any?) -> Any? 
 /// Skip whitespace and `;` line comments from i, returning the next datum index (n at EOF).
 private func xatSlWs(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     let j = bytesSkipWs(s, i)
-    if (j < n && s[j] == 59) {
+    if (j < n && s[Int(j)] == 59) {
         let e = bytesFindByte(s, j, 10)
         if e < 0 {
             return n
@@ -418,18 +418,18 @@ private func xatSlSkipDatum(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if j >= n {
         return -1
     } else {
-        let c = s[j]
+        let c = s[Int(j)]
         let j1 = j + 1
         if c == 40 {
             return xatSlSkipFrom(s, j1, n, -1)
         } else if c == 41 {
             return -1
-        } else if (c == 35 && j1 < n && s[j1] == 40) {
+        } else if (c == 35 && j1 < n && s[Int(j1)] == 40) {
             return xatSlSkipFrom(s, j + 2, n, -1)
         } else if (c == 39 || c == 96) {
             return xatSlSkipDatum(s, j1, n)
         } else if c == 44 {
-            return xatSlSkipDatum(s, ((j1 < n && s[j1] == 64) ? j + 2 : j1), n)
+            return xatSlSkipDatum(s, ((j1 < n && s[Int(j1)] == 64) ? j + 2 : j1), n)
         } else if (c == 34 || c == 124) {
             return xatSlDelimEnd(s, j1, j1, c)
         } else {
@@ -444,7 +444,7 @@ private func xatSlToken(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if j >= n {
         return (nil, j)
     } else {
-        let c = s[j]
+        let c = s[Int(j)]
         if c == 124 {
             let (ni, sv) = xaStdReadDelimited(s, j + 1, n, 124)
             if ni == nil {
@@ -469,7 +469,7 @@ private func xatSlDefHeadP(_ h: Any?) -> Any? {
 /// Return the name after a definition head, also inside a generic `(name a !e)` header, or nil.
 private func xatSlDefName(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     let j = xatSlWs(s, i, n)
-    let (nm, _e) = xatSlToken(s, ((j < n && s[j] == 40) ? j + 1 : j), n)
+    let (nm, _e) = xatSlToken(s, ((j < n && s[Int(j)] == 40) ? j + 1 : j), n)
     return nm
 }
 
@@ -480,7 +480,7 @@ private func xatSlDefName(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
 /// instantiations never share a scope and a single-target key reads exactly as before.
 private func xatSlImplHdr(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     let j = xatSlWs(s, i, n)
-    if (j >= n || !(s[j] == 40)) {
+    if (j >= n || !(s[Int(j)] == 40)) {
         return (nil, nil, j)
     } else {
         let xe = xatSlSkipDatum(s, j, n)
@@ -497,7 +497,7 @@ private func xatSlImplHdr(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
 /// keyword: the trait application of a parameterized impl.
 private func xatSlPimplYP(_ s: Any?, _ k: Any?, _ n: Any?) -> Any? {
     return (k < n &&
-        s[k] == 40 &&
+        s[Int(k)] == 40 &&
         ({
             let (h, _he) = xatSlToken(s, k + 1, n)
             return (h != nil &&
@@ -521,7 +521,7 @@ private func xatSlBaseName(_ h: Any?) -> Any? {
 private func xatSlLastSlash(_ h: Any?, _ i: Any?, _ best: Any?) -> Any? {
     if i >= Int64(h.count) {
         return best
-    } else if h[i] == 47 {
+    } else if h[Int(i)] == 47 {
         return xatSlLastSlash(h, i + 1, i)
     } else {
         return xatSlLastSlash(h, i + 1, best)
@@ -543,7 +543,7 @@ private func xatSlHdrTys(_ s: Any?, _ i: Any?, _ n: Any?, _ tr: Any?, _ acc: Any
     let k = xatSlWs(s, i, n)
     if k >= n {
         return (nil, nil, j0)
-    } else if s[k] == 41 {
+    } else if s[Int(k)] == 41 {
         if acc == nil {
             return (nil, nil, j0)
         } else {
@@ -611,7 +611,7 @@ private func xatSlBody(_ s: Any?, _ i: Any?, _ n: Any?, _ mode: Any?, _ scope: A
     if j >= n {
         return (n, acc, (mode == 0 ? nil : "unterminated " + scope + " body"))
     } else {
-        let c = s[j]
+        let c = s[Int(j)]
         if c == 41 {
             if mode == 0 {
                 return (j, acc, "unbalanced ')'")
@@ -650,7 +650,7 @@ private func xatSlCountNl(_ s: Any?, _ i: Any?, _ lim: Any?, _ acc: Any?) -> Any
 func xatSlLoc(_ s: Any?) -> Any? {
     let n = Int64(s.count)
     let k = xatSlCountNl(s, 0, n, 0)
-    if (n > 0 && !(s[n - 1] == 10)) {
+    if (n > 0 && !(s[Int(n - 1)] == 10)) {
         return k + 1
     } else {
         return k
@@ -705,7 +705,7 @@ private func xatSlFileFacts(_ src: Any?) -> Any? {
 private func xatSlLineStart(_ s: Any?, _ p: Any?) -> Any? {
     if p <= 0 {
         return 0
-    } else if s[p - 1] == 10 {
+    } else if s[Int(p - 1)] == 10 {
         return p
     } else {
         return xatSlLineStart(s, p - 1)
@@ -716,7 +716,7 @@ private func xatSlLineStart(_ s: Any?, _ p: Any?) -> Any? {
 private func xatSlBlankP(_ s: Any?, _ i: Any?, _ j: Any?) -> Any? {
     if i >= j {
         return true
-    } else if (s[i] == 32 || s[i] == 9) {
+    } else if (s[Int(i)] == 32 || s[Int(i)] == 9) {
         return xatSlBlankP(s, i + 1, j)
     } else {
         return nil
@@ -1163,7 +1163,7 @@ private func xatSlIndexFacts(_ rs: Any?, _ i: Any?, _ m: Any?) -> Any? {
     if i >= Int64(rs.count) {
         return m
     } else {
-        return xatSlIndexFacts(rs, i + 1, xatSlIndexPairs(rs[i], m))
+        return xatSlIndexFacts(rs, i + 1, xatSlIndexPairs(rs[Int(i)], m))
     }
 }
 
@@ -1374,7 +1374,7 @@ private func xatMsStems(_ ps: Any?, _ pfx: Any?, _ acc: Any?) -> Any? {
 
 /// Return the index of the first ASCII whitespace byte (space, tab, LF, VT, FF, CR) in s[i, n), or n.
 private func xatMsWordEnd(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
-    if (i >= n || s[i] == 32 || (s[i] >= 9 && s[i] <= 13)) {
+    if (i >= n || s[Int(i)] == 32 || (s[Int(i)] >= 9 && s[Int(i)] <= 13)) {
         return i
     } else {
         return xatMsWordEnd(s, i + 1, n)

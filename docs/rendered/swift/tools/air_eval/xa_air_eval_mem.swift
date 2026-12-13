@@ -1727,7 +1727,7 @@ func xaireRegInstsTypes(_ insts: XaaeAnyVec, _ i: Int64, _ n: Int64, _ valtypes:
     if i >= n {
         return valtypes
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         return xaireRegInstsTypes(
             insts,
             i + 1,
@@ -1846,7 +1846,7 @@ func xaireByteVecToList(_ v: XaaeAnyVec, _ i: Int64, _ n: Int64, _ acc: XaaeIntL
     if i >= n {
         return (true, reverse(acc))
     } else {
-        let b = v[i]
+        let b = v[Int(i)]
         if xaireByteIntP(b) {
             return xaireByteVecToList(v, i + 1, n, (b, acc))
         } else {
@@ -2258,7 +2258,7 @@ private func xaireEvalOp(_ op: XaaeAnyList, _ env: XaaeEnvMap, _ modData: XaaeSt
                 let r2 = r1.1
                 let sl = (pairp(r2) ? r2.0 : env[1][nm, default: -1])
                 if sl >= 2 {
-                    return env[sl]
+                    return env[Int(sl)]
                 } else {
                     return xaireMissingOperand
                 }
@@ -2407,7 +2407,7 @@ func xaireCheckParamsFacts(_ params: XaaeAnyList, _ env: XaaeEnvMap, _ deadGens:
         if facts == nil {
             return xaireCheckParamsFacts(params.1, env, deadGens, mem, ctx)
         } else {
-            let pv = (vecp(env) ? env[nth(3, p)] : env[nm, default: xaireMissingOperand])
+            let pv = (vecp(env) ? env[Int(nth(3, p))] : env[nm, default: xaireMissingOperand])
             let (ok, err) = xaireCheckFactsList(pv, facts, env, deadGens, mem, ctx + " param " + nm)
             if ok == nil {
                 return (nil, err)
@@ -4630,7 +4630,7 @@ private func xaireVecLenVal(_ dv: Any, _ mem: XaaeMemMap) -> Any? {
 /// Reads element `idx-v` from a host vec, AIR-H struct, or tag-5 heap vec/raw-struct href, boxing raw fields in `astk`.
 private func xaireVecRefVal(_ dv: Any, _ idxV: Any, _ op: String, _ mem: XaaeMemMap, _ astk: XaaeArenaStack) -> Any? {
     if vecp(dv) {
-        return xaireOkStar((idx(xaireResolveIdx(idxV, Int64(dv.count), op)))(), (true, dv[idx]))
+        return xaireOkStar((idx(xaireResolveIdx(idxV, Int64(dv.count), op)))(), (true, dv[Int(idx)]))
     } else if (xaireTagHeadP(dv, "xaire-struct")) != nil {
         let fs = nth(2, dv)
         return xaireOkStar((idx(xaireResolveIdx(idxV, xaireListLen(fs), op)))(), (true, nth(idx, fs)))

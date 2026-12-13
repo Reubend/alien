@@ -742,6 +742,7 @@ def acr_raft__raft_request_vote(st: AcrRaft__RaftNodeState, candidate: int, term
         (term >= 1152921504606846974) or
         (candidate < 0) or
         (last_term < 0) or
+        (last_term > term) or
         (last_index < 0) or
         (last_index >= 1152921504606846974)):
         return cons(st, None)
@@ -764,9 +765,11 @@ def acr_raft__raft_request_vote(st: AcrRaft__RaftNodeState, candidate: int, term
         else:
             return cons(st1, None)
 
-# Process RequestVoteReply: step down on higher term, else report whether the vote counts now.
+# Process RequestVoteReply: ignore out-of-range terms, step down on higher term, else count vote.
 def acr_raft__raft_handle_vote_reply(st: AcrRaft__RaftNodeState, reply_term: int, granted: bool) -> tuple[AcrRaft__RaftNodeState, bool]:
-    if (reply_term > acr_raft__raftnodestate_term(st)):
+    if (reply_term >= 1152921504606846974):
+        return cons(st, None)
+    elif (reply_term > acr_raft__raftnodestate_term(st)):
         return cons(acr_raft__step_down_if_higher(st, reply_term), None)
     else:
         return cons(
@@ -803,9 +806,9 @@ def acr_raft__raft_become_leader(st: AcrRaft__RaftNodeState, n: int) -> AcrRaft_
     return acr_raft__become_leader_voters(st, rs.voters_init(n))
 
 # Single-pass contiguity check + conflict-only merge + entry count; returns (cons merged last-new)
-# or nil if entries are non-contiguous, carry invalid terms, open a gap, or conflict with committed/snapshot state.
+# or nil if entries are non-contiguous, carry non-monotonic or invalid terms, or conflict with committed/snapshot state.
 # local
-def acr_raft__merge_contiguous(st: AcrRaft__RaftNodeState, entries: list[AcrRaft__RaftLogEntry], expected_index: int, rpc_term: int) -> tuple[AcrRaft__RaftNodeState, int] | None:
+def acr_raft__merge_contiguous(st: AcrRaft__RaftNodeState, entries: list[AcrRaft__RaftLogEntry], expected_index: int, rpc_term: int, prev_term: int) -> tuple[AcrRaft__RaftNodeState, int] | None:
     if (entries is None):
         return cons(st, al_wrap((expected_index - 1)))
     else:
@@ -819,24 +822,24 @@ def acr_raft__merge_contiguous(st: AcrRaft__RaftNodeState, entries: list[AcrRaft
             last = acr_raft__raftnodestate_last_index(st)
             next_exp = al_wrap((expected_index + 1))
             if (i < snap):
-                return acr_raft__merge_contiguous(st, tail(entries), next_exp, rpc_term)
-            elif (et > rpc_term):
+                return acr_raft__merge_contiguous(st, tail(entries), next_exp, rpc_term, prev_term)
+            elif ((et > rpc_term) or (et < prev_term)):
                 return None
             elif al_num_eq(i, snap):
                 if al_num_eq(et, acr_raft__raftnodestate_snapshot_term(st)):
-                    return acr_raft__merge_contiguous(st, tail(entries), next_exp, rpc_term)
+                    return acr_raft__merge_contiguous(st, tail(entries), next_exp, rpc_term, et)
                 else:
                     return None
             elif (i > al_wrap((last + 1))):
                 return None
             elif al_num_eq(i, al_wrap((last + 1))):
-                return acr_raft__merge_contiguous(acr_raft__st_append(st, e), tail(entries), next_exp, rpc_term)
+                return acr_raft__merge_contiguous(acr_raft__st_append(st, e), tail(entries), next_exp, rpc_term, et)
             elif al_num_eq(acr_raft__raft_term_at(st, i), et):
-                return acr_raft__merge_contiguous(st, tail(entries), next_exp, rpc_term)
+                return acr_raft__merge_contiguous(st, tail(entries), next_exp, rpc_term, et)
             elif (i <= acr_raft__raftnodestate_commit_index(st)):
                 return None
             else:
-                return acr_raft__merge_contiguous(acr_raft__st_append(acr_raft__st_truncate_after(st, al_wrap((i - 1))), e), tail(entries), next_exp, rpc_term)
+                return acr_raft__merge_contiguous(acr_raft__st_append(acr_raft__st_truncate_after(st, al_wrap((i - 1))), e), tail(entries), next_exp, rpc_term, et)
 
 # Evaluate AppendEntries: term monotonicity, prev-index/prev-term match, conflict-only
 # truncation, and a monotonic commit-index bounded by the last new entry, then apply.
@@ -848,13 +851,14 @@ def acr_raft__raft_append_entries(st: AcrRaft__RaftNodeState, term: int, prev_in
         if ((prev_index < 0) or
             (prev_index >= 1152921504606846974) or
             (prev_term < 0) or
+            (prev_term > term) or
             (prev_index > acr_raft__raftnodestate_last_index(st1))):
             return cons(st1, None)
         elif ((prev_index >= acr_raft__raftnodestate_snapshot_index(st1)) and
             (not al_num_eq(acr_raft__raft_term_at(st1, prev_index), prev_term))):
             return cons(st1, None)
         else:
-            res = acr_raft__merge_contiguous(st1, entries, al_wrap((prev_index + 1)), term)
+            res = acr_raft__merge_contiguous(st1, entries, al_wrap((prev_index + 1)), term, prev_term)
             if (res is None):
                 return cons(st1, None)
             else:
@@ -892,7 +896,8 @@ def acr_raft__raft_install_snapshot(st: AcrRaft__RaftNodeState, term: int, last_
         (term >= 1152921504606846974) or
         (last_included_index <= 0) or
         (last_included_index >= 1152921504606846974) or
-        (last_included_term < 0)):
+        (last_included_term < 0) or
+        (last_included_term > term)):
         return cons(st, None)
     else:
         st1 = acr_raft__become_follower(acr_raft__step_down_if_higher(st, term))
@@ -1387,7 +1392,9 @@ def acr_raft__become_leader_voters(st: AcrRaft__RaftNodeState, vs: list[int]) ->
 # AppendEntriesReply core using dynamic voter set vs.
 # local
 def acr_raft__append_reply_voters(st: AcrRaft__RaftNodeState, peer: int, reply_term: int, success: bool, match_idx: int, vs: list[int]) -> AcrRaft__RaftNodeState:
-    if (reply_term > acr_raft__raftnodestate_term(st)):
+    if (reply_term >= 1152921504606846974):
+        return st
+    elif (reply_term > acr_raft__raftnodestate_term(st)):
         return acr_raft__step_down_if_higher(st, reply_term)
     elif ((not al_eq(acr_raft__raftnodestate_role(st), sym("leader"))) or
         (reply_term < acr_raft__raftnodestate_term(st))):
@@ -1425,7 +1432,9 @@ def acr_raft__append_reply_voters(st: AcrRaft__RaftNodeState, peer: int, reply_t
 # InstallSnapshotReply core using dynamic voter set vs.
 # local
 def acr_raft__snapshot_reply_voters(st: AcrRaft__RaftNodeState, peer: int, reply_term: int, success: bool, snap_index: int, vs: list[int]) -> AcrRaft__RaftNodeState:
-    if (reply_term > acr_raft__raftnodestate_term(st)):
+    if (reply_term >= 1152921504606846974):
+        return st
+    elif (reply_term > acr_raft__raftnodestate_term(st)):
         return acr_raft__step_down_if_higher(st, reply_term)
     elif ((not al_eq(acr_raft__raftnodestate_role(st), sym("leader"))) or
         (reply_term < acr_raft__raftnodestate_term(st)) or
@@ -1631,24 +1640,27 @@ def acr_raft__maybe_win(rt: AcrRaft__RaftNodeRt) -> AcrRaft__RaftNodeRt:
 # !caps: !actors
 def acr_raft__start_election(rt: AcrRaft__RaftNodeRt) -> AcrRaft__RaftNodeRt:
     st = acr_raft__raftnodert_st(rt)
-    id = acr_raft__raftnodestate_id(st)
-    st1 = acr_raft__raftnodestate_with_voted_for(
-        acr_raft__raftnodestate_with_role(
-            acr_raft__raftnodestate_with_term(st, al_wrap((acr_raft__raftnodestate_term(st) + 1))),
-            sym("candidate")
-        ),
-        id
-    )
-    pr = acr_raft__persist_meta(acr_raft__raftnodert_with_leader_hint(
-        acr_raft__raftnodert_with_votes(acr_raft__raftnodert_with_st(rt, st1), map_put({}, id, True)),
-        -1
-    ))
-    if (not al_truthy(tail(pr))):
-        return acr_raft__raftnodert_with_store_seq(rt, acr_raft__raftnodert_store_seq(head(pr)))
+    if (acr_raft__raftnodestate_term(st) >= 1152921504606846973):
+        return rt
     else:
-        rt1 = head(pr)
-        acr_raft__broadcast_vote(rt1, acr_raft__raftnodert_voters(rt1))
-        return acr_raft__maybe_win(rt1)
+        id = acr_raft__raftnodestate_id(st)
+        st1 = acr_raft__raftnodestate_with_voted_for(
+            acr_raft__raftnodestate_with_role(
+                acr_raft__raftnodestate_with_term(st, al_wrap((acr_raft__raftnodestate_term(st) + 1))),
+                sym("candidate")
+            ),
+            id
+        )
+        pr = acr_raft__persist_meta(acr_raft__raftnodert_with_leader_hint(
+            acr_raft__raftnodert_with_votes(acr_raft__raftnodert_with_st(rt, st1), map_put({}, id, True)),
+            -1
+        ))
+        if (not al_truthy(tail(pr))):
+            return acr_raft__raftnodert_with_store_seq(rt, acr_raft__raftnodert_store_seq(head(pr)))
+        else:
+            rt1 = head(pr)
+            acr_raft__broadcast_vote(rt1, acr_raft__raftnodert_voters(rt1))
+            return acr_raft__maybe_win(rt1)
 
 # Record that a peer acknowledged leadership for a heartbeat round and refresh leader-idle on quorum.
 # local

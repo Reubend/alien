@@ -10,7 +10,7 @@ object AcrLinear {
     // !unique: -> !i64-vec
     private fun __acr_rt_recv_i64_vec(timeoutMs: Long): LongArray {
         val _s = self()
-        return i64VecMake(if (pidp(_s) != null) 0L else 1L, timeoutMs)
+        return LongArray((if (pidp(_s) != null) 0L else 1L).toInt()) { timeoutMs }
     }
 
     // Non-inlinable hook stub rewritten by src/xa_acr_pass.aln to (call.rt (sym rt_acr_recv_f64_vec) timeout-ms).

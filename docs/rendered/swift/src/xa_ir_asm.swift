@@ -1437,8 +1437,8 @@ func xaStrCmpRev(_ s1: String, _ s2: String, _ idx: Int64) -> Int64 {
     if idx < 0 {
         return 0
     } else {
-        let c1 = s1[idx]
-        let c2 = s2[idx]
+        let c1 = s1[Int(idx)]
+        let c2 = s2[Int(idx)]
         if c1 < c2 {
             return -1
         } else if c1 > c2 {
@@ -1806,7 +1806,7 @@ func xaHexStrLoop(_ s: String, _ idx: Int64, _ lim: Int64, _ acc: XaIrStrList) -
     if idx >= lim {
         return xaJoinRev(acc)
     } else {
-        let cc = s[idx]
+        let cc = s[Int(idx)]
         return xaHexStrLoop(s, idx + 1, lim, (xaHexByte(cc), acc))
     }
 }
@@ -3691,7 +3691,7 @@ func xaGcdLv(_ t1: Any?, _ k: Any?, _ cur: Any?, _ old: Any?) -> Any? {
     if (d >= 0 && d < 48) {
         return nth(d, cur)
     } else {
-        return -1 - old[t1]
+        return -1 - old[Int(t1)]
     }
 }
 
@@ -3739,7 +3739,7 @@ func xaGcdBwd(_ evs: Any?, _ live: Any?, _ k: Any?, _ cur: Any?, _ recs: Any?, _
                 id,
                 (live, cur),
                 recs,
-                ((bs[3] != nil || live == bs[0][id]) ? bs : bs.merging([3: true]) { _, new in new })
+                ((bs[3] != nil || live == bs[0][Int(id)]) ? bs : bs.merging([3: true]) { _, new in new })
             )
         case 2, 3:
             let v = xaGcdLv(e[1], k, cur, bs[0])
@@ -3874,7 +3874,7 @@ func xaGcdMinBack(_ ts: Any?, _ pos: Any?, _ i: Any?, _ acc: Any?) -> Any? {
     if ts == nil {
         return acc
     } else {
-        let q = pos[ts.0]
+        let q = pos[Int(ts.0)]
         return xaGcdMinBack(ts.1, pos, i, ((q <= i && (acc < 0 || q < acc)) ? q : acc))
     }
 }
@@ -3890,8 +3890,8 @@ func xaGcdBackEdges(_ evs: Any?, _ pos: Any?, _ hids: Any?, _ all: Any?, _ acc: 
         let b = ({
             switch tag {
             case 2, 3:
-                if pos[e[1]] <= e[2] {
-                    return pos[e[1]]
+                if pos[Int(e[1])] <= e[2] {
+                    return pos[Int(e[1])]
                 } else {
                     return -1
                 }
@@ -3939,7 +3939,7 @@ func xaGcdLoopFloor(_ recs: Any?, _ cold: Any?, _ ivs: Any?, _ pos: Any?, _ m: A
             cold,
             ivs,
             pos,
-            ((h > m && rc[0] < cold && k > 0 && (xaGcdLoopHeadP(pos[k - 1], ivs, cold)) != nil) ? h : m)
+            ((h > m && rc[0] < cold && k > 0 && (xaGcdLoopHeadP(pos[Int(k - 1)], ivs, cold)) != nil) ? h : m)
         )
     }
 }
@@ -4078,7 +4078,7 @@ func xaGasBytesLoop(_ s: String, _ idx: Int64, _ lim: Int64, _ acc: XaIrStrList)
     if idx >= lim {
         return xaJoinRev(acc)
     } else {
-        let cc = s[idx]
+        let cc = s[Int(idx)]
         let piece = String(cc)
         if acc == nil {
             return xaGasBytesLoop(s, idx + 1, lim, [piece])

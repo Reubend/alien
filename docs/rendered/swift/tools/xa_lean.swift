@@ -154,7 +154,7 @@ private func xalParseJobsLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: Int64)
             return nil
         }
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c >= 48 && c <= 57) {
             return xalParseJobsLoop(s, i + 1, n, (acc * 10) + (c - 48))
         } else {
@@ -264,7 +264,7 @@ func xalFormatStats(_ dcnt: Any?, _ pureOk: Any?, _ lcnt: Any?, _ ms: Any?) -> A
 private func xalSplitCommas(_ s: String, _ i: Int64, _ start: Int64, _ acc: [String]) -> [String] {
     if i == Int64(s.count) {
         return reverse((i > start ? (sub(s, start, i), acc) : acc))
-    } else if s[i] == 44 {
+    } else if s[Int(i)] == 44 {
         return xalSplitCommas(s, i + 1, i + 1, (i > start ? (sub(s, start, i), acc) : acc))
     } else {
         return xalSplitCommas(s, i + 1, start, acc)
@@ -289,7 +289,7 @@ private func xalAsFlattenQdefs(_ raws: [String], _ acc: [String]) -> XalRespair 
 private func xalAsRfindByte(_ s: String, _ i: Int64, _ b: Int64) -> Int64 {
     if i < 0 {
         return -1
-    } else if s[i] == b {
+    } else if s[Int(i)] == b {
         return i
     } else {
         return xalAsRfindByte(s, i - 1, b)
@@ -649,7 +649,7 @@ private func xalPathBadCtrlP(_ p: String, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return nil
     } else if ({
-        let c = p[i]
+        let c = p[Int(i)]
         return (c < 32 || c == 127)
     }()) {
         return true
@@ -660,7 +660,7 @@ private func xalPathBadCtrlP(_ p: String, _ i: Int64, _ n: Int64) -> Bool {
 
 /// Strip trailing slashes from a path while preserving `"/"`.
 private func xalStripSlashes(_ p: String, _ n: Int64) -> String {
-    if (n > 1 && p[n - 1] == 47) {
+    if (n > 1 && p[Int(n - 1)] == 47) {
         return xalStripSlashes(p, n - 1)
     } else {
         return sub(p, 0, n)
@@ -672,7 +672,7 @@ private func xalStripSlashes(_ p: String, _ n: Int64) -> String {
 private func xalOutSymlinkHitLoop(_ p: String, _ i: Int64, _ n: Int64) -> Any? {
     if i > n {
         return nil
-    } else if (i < n && !(p[i] == 47)) {
+    } else if (i < n && !(p[Int(i)] == 47)) {
         return xalOutSymlinkHitLoop(p, i + 1, n)
     } else {
         let pfx = sub(p, 0, i)

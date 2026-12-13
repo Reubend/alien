@@ -925,18 +925,10 @@
               (store i64 (i64->ptr cur) 16 0)
               (call-void "rt_w2p_msg_free" cur)
               (set! cur nxt))))))
-    ;; Drop an image/thread hold. Eligible pointer-free leaf slabs return to the bounded process slab pool.
+    ;; Drop an image/thread hold; delegates to rt_w1s_slab_drop_tc for guarded large-slab pooling.
     (routine "rt_w2p_sbin_drop" ((m i64)) -> ()
-      (attrs noguard no-tc)
-      (if (!= (xadd i64 (i64->ptr m) 8 -1) 1) (ret))
-      (let ((bytes i64 (load i64 (i64->ptr m) 0)))
-        (impl
-          (linux-kernel
-            (if (!= (and (load i64 (i64->ptr m) 16) 4) 0)
-              (tailcall "rt_w1s_slab_pool_put" m bytes))
-            (sys-void munmap m bytes))
-          (apple (call-void "rt_pal_munmap_raw" m bytes))
-          (portable (sys-void munmap m bytes)))))
+      (attrs noguard)
+      (tailcall "rt_w1s_slab_drop_tc" m))
    ))
 
 ;; Grow the shared slab table without mutating the original on mapping failure.

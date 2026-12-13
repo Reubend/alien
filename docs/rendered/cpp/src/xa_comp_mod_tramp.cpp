@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 89 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 90 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1683,9 +1683,62 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   );
 }
 
-/// Emit M4b `rt_gc_entry` (when `gc-p`), `rt_call_clo`, `rt_tail_guard*` (when `tguard-p`), and `rt_call_clo_vec` (when `cvec-p`).
-[[nodiscard]] AlVal xa_air_m4b_tramp_clo_ir_shaken(auto acc, auto tc_r15_p, auto gc_p, auto tguard_p, auto cvec_p) {
-  const auto a0 = [&]() -> AlVal {
+/// Emit shared x86-64 out-of-line slow half `rt_x64_wr_slow(r10=obj) -> r10=0|1` of `rt_w1d_vec_writable` (0 pushes,
+/// clobbers only r10/r11/RFLAGS; works in both gs: and tc-r15 modes).
+// local
+[[nodiscard]] AlVal xa_air_m4b_tramp_wr_slow_onto(auto acc) {
+  return xa_asm(
+    acc,
+    label("rt_x64_wr_slow"),
+    mov_rr(int64_t{11}, int64_t{10}),
+    mov_rgs(int64_t{10}, int64_t{65488}),
+    test_rr(int64_t{10}, int64_t{10}),
+    jcc("ne", ".Lm4b_wrs_no"),
+    mov_rgs(int64_t{10}, int64_t{65496}),
+    test_rr(int64_t{10}, int64_t{10}),
+    jcc("ne", ".Lm4b_wrs_no"),
+    mov_rgs(int64_t{10}, int64_t{320}),
+    test_rr(int64_t{10}, int64_t{10}),
+    jcc("e", ".Lm4b_wrs_sbok"),
+    cmp_ri(int64_t{10}, int64_t{3}),
+    jcc("ne", ".Lm4b_wrs_no"),
+    label(".Lm4b_wrs_sbok"),
+    mov_rgs(int64_t{10}, int64_t{40}),
+    cmp_rr(int64_t{11}, int64_t{10}),
+    jcc("b", ".Lm4b_wrs_slab"),
+    mov_rgs(int64_t{10}, int64_t{56}),
+    cmp_rr(int64_t{11}, int64_t{10}),
+    jcc("b", ".Lm4b_wrs_yes"),
+    label(".Lm4b_wrs_slab"),
+    mov_rr(int64_t{10}, int64_t{11}),
+    and_ri(int64_t{10}, int64_t{4095}),
+    cmp_ri(int64_t{10}, int64_t{16}),
+    jcc("ne", ".Lm4b_wrs_no"),
+    mov_rm(int64_t{10}, int64_t{11}, int64_t{0}),
+    and_ri(int64_t{10}, int64_t{4}),
+    test_rr(int64_t{10}, int64_t{10}),
+    jcc("e", ".Lm4b_wrs_no"),
+    mov_rm(int64_t{10}, int64_t{11}, int64_t{-8}),
+    cmp_ri(int64_t{10}, int64_t{1}),
+    jcc("ne", ".Lm4b_wrs_no"),
+    mov_rm(int64_t{10}, int64_t{11}, int64_t{0}),
+    shr_ri(int64_t{10}, int64_t{8}),
+    add_rr(int64_t{10}, int64_t{11}),
+    mov_rm(int64_t{10}, int64_t{10}, int64_t{0}),
+    test_rr(int64_t{10}, int64_t{10}),
+    jcc("ne", ".Lm4b_wrs_no"),
+    label(".Lm4b_wrs_yes"),
+    mov_ri(int64_t{10}, int64_t{1}),
+    ret(),
+    label(".Lm4b_wrs_no"),
+    xor_rr(int64_t{10}, int64_t{10}),
+    ret()
+  );
+}
+
+/// Emit M4b `rt_gc_entry` (when `gc-p`), `rt_x64_wr_slow` (when `wr-p`), `rt_call_clo`, `rt_tail_guard*`, `rt_call_clo_vec`.
+[[nodiscard]] AlVal xa_air_m4b_tramp_clo_ir_shaken(auto acc, auto tc_r15_p, auto gc_p, auto tguard_p, auto cvec_p, auto wr_p) {
+  const auto a00 = [&]() -> AlVal {
     if (!al_truthy(gc_p)) {
       return acc;
     } else if (al_truthy(tc_r15_p)) {
@@ -1724,6 +1777,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       );
     }
   }();
+  const auto a0 = al_if(al_truthy(wr_p), [&]() { return xa_air_m4b_tramp_wr_slow_onto(a00); }, [&]() { return a00; });
   const auto a1 = xa_air_m4b_tramp_clo_ir_core_a(a0);
   const auto a2 = al_if(al_truthy(tguard_p), [&]() { return xa_air_rt_emit_tail_guard_x64_onto(a1); }, [&]() { return a1; });
   if (al_truthy(cvec_p)) {
@@ -1733,9 +1787,9 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Emit M4b `rt_gc_entry`, `rt_call_clo`, and `rt_call_clo_vec` with optional tc-r15 2-root GC mode.
+/// Emit M4b `rt_gc_entry`, `rt_x64_wr_slow`, `rt_call_clo`, and `rt_call_clo_vec` with optional tc-r15 2-root GC mode.
 [[nodiscard]] AlVal xa_air_m4b_tramp_clo_ir_opts(auto acc, auto tc_r15_p) {
-  return xa_air_m4b_tramp_clo_ir_shaken(acc, tc_r15_p, true, true, true);
+  return xa_air_m4b_tramp_clo_ir_shaken(acc, tc_r15_p, true, true, true, true);
 }
 
 /// Segment A core of `rt_call_clo` (without `rt_tail_guard`, emitted conditionally by caller).
@@ -2968,13 +3022,14 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto sblj_p = (!((mask & int64_t{256}) == int64_t{0}));
   const auto crc_p = (!((mask & int64_t{512}) == int64_t{0}));
   const auto catch_p = (!((mask & int64_t{1024}) == int64_t{0}));
+  const auto wr_p = (!((mask & int64_t{2048}) == int64_t{0}));
   const auto a0 = xa_air_m4b_tramp_start_prefix_ir_opts(dd_p, nullptr);
   const auto a1 = xa_asm(a0, jcc("e", (al_truthy(cli_main_p) ? ".Lm4b_exit0" : ".Lm4b_nocli")));
   const auto a2 = xa_air_m4b_tramp_start_custom_ir(a1);
   const auto a3 = al_if(al_truthy(cli_main_p), [&]() { return a2; }, [&]() { return xa_air_m4b_tramp_start_generic_ir(a2); });
   const auto a4 = xa_air_m4b_tramp_cli_helpers_ir_opts(dd_p, xa_air_m4b_tramp_start_exit_ir(a3));
   const auto a5 = al_if(al_truthy(cli_main_p), [&]() { return a4; }, [&]() { return xa_air_m4b_tramp_cli_call_ir(a4); });
-  const auto a6 = xa_air_m4b_tramp_clo_ir_shaken(a5, nullptr, gc_p, tguard_p, cvec_p);
+  const auto a6 = xa_air_m4b_tramp_clo_ir_shaken(a5, nullptr, gc_p, tguard_p, cvec_p, wr_p);
   const auto a7 = [&]() -> AlVal {
     if (al_truthy(try_p)) {
       return xa_air_m4b_tramp_try_unwind_ir(a6);
@@ -3002,7 +3057,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 /// Assemble the startup path, leaving out the generic dispatcher only for a proven custom CLI export.
 [[nodiscard]] AlVal xa_air_m4b_trampoline_ir_opts(auto cli_main_p) {
-  return xa_air_m4b_trampoline_ir_mask((al_truthy(cli_main_p) ? int64_t{1023} : int64_t{1022}));
+  return xa_air_m4b_trampoline_ir_mask((al_truthy(cli_main_p) ? int64_t{3071} : int64_t{3070}));
 }
 
 /// General-purpose trampoline layout used by JIT hosts and by template/self-test tooling.

@@ -210,7 +210,7 @@ private func xaBeX64DdbIndexBs(_ xs: Any?, _ afterTerm: Any?, _ allM: Any?, _ sb
                 let dst = ((pairp(next) && next.0 == 7) ? nth(1, next) : nil)
                 let dead1 = ({
                     if (afterTerm != nil &&
-                        !((numberp(l) && l >= lo && l <= hi) ? sb[l - lo] == 1 : (allM.index(forKey: l) != nil))) {
+                        !((numberp(l) && l >= lo && l <= hi) ? sb[Int(l - lo)] == 1 : (allM.index(forKey: l) != nil))) {
                         return (l, dead)
                     } else {
                         return dead
@@ -301,7 +301,7 @@ func xaBeX64DdbUnreferencedBsP(_ candidates: Any?, _ refs: Any?, _ sb: Any?, _ l
         return nil
     } else if ({
         let c = candidates.0
-        return !((numberp(c) && c >= lo && c <= hi) ? sb[c - lo] == 1 : (refs.index(forKey: c) != nil))
+        return !((numberp(c) && c >= lo && c <= hi) ? sb[Int(c - lo)] == 1 : (refs.index(forKey: c) != nil))
     }()) {
         return true
     } else {
@@ -340,7 +340,7 @@ func xaBeX64DdbRootLblsP(_ lbls: Any?, _ rootM: Any?) -> Any? {
 func xaBeX64DdbSeed(_ blks: Any?, _ i: Any?, _ nb: Any?, _ rootM: Any?, _ l2b: Any?, _ work: Any?, _ reach: [AnyHashable: Any]) -> Any? {
     if i >= nb {
         return xaBeX64DdbBfs(blks, nb, l2b, work, reach)
-    } else if (i == 0 || (xaBeX64DdbRootLblsP(blks[i][1], rootM)) != nil) {
+    } else if (i == 0 || (xaBeX64DdbRootLblsP(blks[Int(i)][1], rootM)) != nil) {
         return xaBeX64DdbSeed(
             blks,
             i + 1,
@@ -362,7 +362,7 @@ func xaBeX64DdbBfs(_ blks: Any?, _ nb: Any?, _ l2b: Any?, _ work: Any?, _ reach:
         return reach
     } else {
         let bid = work.0
-        let b = blks[bid]
+        let b = blks[Int(bid)]
         return xaBeX64DdbBfsIns(b[2], b[3], bid + 1, blks, nb, l2b, work.1, reach)
     }
 }
@@ -412,7 +412,7 @@ func xaBeX64DdbEmit(_ blks: Any?, _ i: Any?, _ nb: Any?, _ reach: Any?, _ acc: A
     if i >= nb {
         return reverse(acc)
     } else if (reach.index(forKey: i) != nil) {
-        let b = blks[i]
+        let b = blks[Int(i)]
         let __th_1 = acc
         let __th_2 = xaRevPrepend(b[1], __th_1)
         let __th_3 = xaRevPrepend(reverse(b[2]), __th_2)
@@ -420,10 +420,10 @@ func xaBeX64DdbEmit(_ blks: Any?, _ i: Any?, _ nb: Any?, _ reach: Any?, _ acc: A
     } else if ((i + 1) < nb &&
         (reach.index(forKey: i + 1) != nil) &&
         ({
-            let b = blks[i]
+            let b = blks[Int(i)]
             return (b[1] == nil && (b[2] == [[51]] || b[2] == [[191]]))
         }())) {
-        return xaBeX64DdbEmit(blks, i + 1, nb, reach, (blks[i][2].0, acc))
+        return xaBeX64DdbEmit(blks, i + 1, nb, reach, (blks[Int(i)][2].0, acc))
     } else {
         return xaBeX64DdbEmit(blks, i + 1, nb, reach, acc)
     }
@@ -504,7 +504,7 @@ func xaBeX64DropDeadBlks(_ ir: Any?, _ ref0: Any?) -> Any? {
                     r0,
                     xaBeX64DdbSeedBits(
                         (Int64(r0.count) == 0 ? nil : mapKeys(r0)),
-                        i64VecMake((hi - lo) + 1, 0),
+                        [Int64](repeating: 0, count: Int((hi - lo) + 1)),
                         lo,
                         hi
                     ),
@@ -1018,7 +1018,7 @@ private func xaBeX64DssPrep(_ blks: [Any], _ b: Int64, _ nb: Int64, _ lblM: Any?
     if b >= nb {
         return xaAirListToVec(reverse(acc))
     } else {
-        let bk = blks[b]
+        let bk = blks[Int(b)]
         let uk = xaBeX64DssBlkUk(bk[0], sm, allM, 0, 0)
         let sb0 = ((bk[2] != nil && (b + 1) < nb) ? [b + 1] : nil)
         let sbs = xaBeX64DssMapSuccs(bk[1], lblM, sb0)
@@ -1040,7 +1040,7 @@ private func xaBeX64DssSuccLive(_ sbs: Any?, _ lin: Any?, _ acc: Int64) -> Int64
     if sbs == nil {
         return acc
     } else {
-        return xaBeX64DssSuccLive(sbs.1, lin, acc | lin[sbs.0])
+        return xaBeX64DssSuccLive(sbs.1, lin, acc | lin[Int(sbs.0)])
     }
 }
 
@@ -1049,10 +1049,10 @@ private func xaBeX64DssFpSweep(_ sum: [Any], _ b: Int64, _ allM: Int64, _ lin: A
     if b < 0 {
         return (lin, chg)
     } else {
-        let sb = sum[b]
+        let sb = sum[Int(b)]
         let lo = xaBeX64DssSuccLive(sb[2], lin, 0)
         let nv = sb[0] | (lo & (allM ^ sb[1]))
-        let ov = lin[b]
+        let ov = lin[Int(b)]
         if nv == ov {
             return xaBeX64DssFpSweep(sum, b - 1, allM, lin, chg)
         } else {
@@ -1104,8 +1104,8 @@ private func xaBeX64DssRebuild(_ blks: [Any], _ sum: [Any], _ b: Int64, _ sm: An
     if b < 0 {
         return (acc, chg)
     } else {
-        let lo = xaBeX64DssSuccLive(sum[b][2], lin, 0)
-        let r = xaBeX64DssFiltBlk(blks[b][0], sm, allM, lo, acc, chg)
+        let lo = xaBeX64DssSuccLive(sum[Int(b)][2], lin, 0)
+        let r = xaBeX64DssFiltBlk(blks[Int(b)][0], sm, allM, lo, acc, chg)
         return xaBeX64DssRebuild(blks, sum, b - 1, sm, allM, lin, r.0, r.1)
     }
 }
@@ -1172,7 +1172,7 @@ private func xaBeX64DssCfg(_ ir: Any?, _ gcFloor: Any?, _ safeSlotMin: Any?, _ u
             }
         } else {
             let sum = xaBeX64DssPrep(blks, 0, nb, lblM, sm, allM, nil)
-            let lin = xaBeX64DssFp(sum, nb, allM, 32, i64VecMake(nb, 0))
+            let lin = xaBeX64DssFp(sum, nb, allM, 32, [Int64](repeating: 0, count: Int(nb)))
             if lin == nil {
                 let r = xaBeX64DssIntraRev(reverse(ir), gcFloor, safeSlotMin, pinM, [:], nil, nil)
                 if r.1 != nil {
@@ -2638,7 +2638,7 @@ private func xaBeX64CrfLblIdx(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?) -> 
     if i >= n {
         return lblM
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         if ins.0 == 0 {
             let lbl = nth(1, ins)
             if (lblM.index(forKey: lbl) != nil) {
@@ -2658,7 +2658,7 @@ private func xaBeX64CrfFillRw(_ v: Any?, _ i: Any?, _ n: Any?, _ cs: Any?, _ sav
     if i >= n {
         return rw
     } else {
-        let m = xaBeX64CrfRw11(v[i], cs, saveOff)
+        let m = xaBeX64CrfRw11(v[Int(i)], cs, saveOff)
         if (m < 0 || (!((m & 7) == 0) && !((m & 56) == 0))) {
             return nil
         } else {
@@ -2669,7 +2669,7 @@ private func xaBeX64CrfFillRw(_ v: Any?, _ i: Any?, _ n: Any?, _ cs: Any?, _ sav
 
 /// Compute 2-bit live-out mask `(bit0=cs, bit1=r11)` after instruction `i` in `v`, or `-1` on invalid control flow.
 private func xaBeX64CrfLiveOut(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, _ liveIn: Any?) -> Any? {
-    let ins = v[i]
+    let ins = v[Int(i)]
     let op = ins.0
     let next = i + 1
     if op == 21 {
@@ -2679,7 +2679,7 @@ private func xaBeX64CrfLiveOut(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, _ 
     } else if (op == 7 || op == 8) {
         let tgt = nth(1, ins)
         if (lblM.index(forKey: tgt) != nil) {
-            return liveIn[lblM[tgt]]
+            return liveIn[Int(lblM[tgt])]
         } else if xaBeX64NoreturnRtP(tgt) != nil {
             return 0
         } else {
@@ -2689,7 +2689,7 @@ private func xaBeX64CrfLiveOut(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, _ 
         let tgt = nth(2, ins)
         let tIn = ({
             if (lblM.index(forKey: tgt) != nil) {
-                return liveIn[lblM[tgt]]
+                return liveIn[Int(lblM[tgt])]
             } else if xaBeX64NoreturnRtP(tgt) != nil {
                 return 0
             } else {
@@ -2699,10 +2699,10 @@ private func xaBeX64CrfLiveOut(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, _ 
         if (tIn < 0 || next >= n) {
             return -1
         } else {
-            return liveIn[next] | tIn
+            return liveIn[Int(next)] | tIn
         }
     } else if next < n {
-        return liveIn[next]
+        return liveIn[Int(next)]
     } else if op == 75 {
         return 0
     } else {
@@ -2722,7 +2722,7 @@ private func xaBeX64CrfLvSweep(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, _ 
             return xaBeX64CrfLvSweep(v, n - 1, n, lblM, rw, liveIn, iter + 1, nil)
         }
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         let op = ins.0
         let next = i + 1
         let out = ({
@@ -2733,7 +2733,7 @@ private func xaBeX64CrfLvSweep(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, _ 
             } else if (op == 7 || op == 8) {
                 let tgt = nth(1, ins)
                 if (lblM.index(forKey: tgt) != nil) {
-                    return liveIn[lblM[tgt]]
+                    return liveIn[Int(lblM[tgt])]
                 } else if xaBeX64NoreturnRtP(tgt) != nil {
                     return 0
                 } else {
@@ -2743,7 +2743,7 @@ private func xaBeX64CrfLvSweep(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, _ 
                 let tgt = nth(2, ins)
                 let tIn = ({
                     if (lblM.index(forKey: tgt) != nil) {
-                        return liveIn[lblM[tgt]]
+                        return liveIn[Int(lblM[tgt])]
                     } else if xaBeX64NoreturnRtP(tgt) != nil {
                         return 0
                     } else {
@@ -2753,10 +2753,10 @@ private func xaBeX64CrfLvSweep(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, _ 
                 if (tIn < 0 || next >= n) {
                     return -1
                 } else {
-                    return liveIn[next] | tIn
+                    return liveIn[Int(next)] | tIn
                 }
             } else if next < n {
-                return liveIn[next]
+                return liveIn[Int(next)]
             } else if op == 75 {
                 return 0
             } else {
@@ -2766,11 +2766,11 @@ private func xaBeX64CrfLvSweep(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?, _ 
         if out < 0 {
             return nil
         } else {
-            let m = rw[i]
+            let m = rw[Int(i)]
             let rd = ((!((m & 1) == 0) ? 1 : 0)) | ((!((m & 8) == 0) ? 2 : 0))
             let kl = ((!((m & 4) == 0) ? 1 : 0)) | ((!((m & 32) == 0) ? 2 : 0))
             let nin = (out & (kl ^ 3)) | rd
-            let old = liveIn[i]
+            let old = liveIn[Int(i)]
             if nin == old {
                 return xaBeX64CrfLvSweep(v, i - 1, n, lblM, rw, liveIn, iter, chg)
             } else {
@@ -2785,9 +2785,9 @@ private func xaBeX64CrfNoConflictP(_ v: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?
     if i >= n {
         return true
     } else {
-        let `in` = liveIn[i]
+        let `in` = liveIn[Int(i)]
         let out = xaBeX64CrfLiveOut(v, i, n, lblM, liveIn)
-        let m = rw[i]
+        let m = rw[Int(i)]
         if (out < 0 ||
             `in` == 3 ||
             out == 3 ||
@@ -2916,8 +2916,8 @@ private func xaBeX64CrfDemoteOne(_ xs: Any?, _ cs: Any?, _ saveOff: Any?, _ _ltM
     let v = xaAirListToVec(xs)
     let n = Int64(v.count)
     let lblM = (n <= 0 ? nil : xaBeX64CrfLblIdx(v, 0, n, [:]))
-    let rw = (lblM == nil ? nil : xaBeX64CrfFillRw(v, 0, n, cs, saveOff, i64VecMake(n, 0)))
-    let liveIn = (rw == nil ? nil : xaBeX64CrfLvSweep(v, n - 1, n, lblM, rw, i64VecMake(n, 0), 0, nil))
+    let rw = (lblM == nil ? nil : xaBeX64CrfFillRw(v, 0, n, cs, saveOff, [Int64](repeating: 0, count: Int(n))))
+    let liveIn = (rw == nil ? nil : xaBeX64CrfLvSweep(v, n - 1, n, lblM, rw, [Int64](repeating: 0, count: Int(n)), 0, nil))
     if (liveIn != nil && liveIn[0] == 0 && (xaBeX64CrfNoConflictP(v, 0, n, lblM, rw, liveIn)) != nil) {
         return xaBeX64CrfSubstAll(xs, cs, saveOff, [:].merging([cs: 11]) { _, new in new }, nil)
     } else {

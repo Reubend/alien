@@ -2242,56 +2242,15 @@ template <typename C> inline auto al_reverse(const C& xs) {
   return xa_be_x64_emit(al_list(int64_t{5}, last_cc, last_lbl), _x_th_8);
 }
 
-/// Thread-local old-space / exclusive leaf-slab half of the `rt_w1d_vec_writable` probe: jumps to `lno` unless no arena
-/// is active (`gs:[65488] == 0`, `gs:[65496] == 0`), sandbox mode `gs:[320]` is 0 or 3 (`xa-try`), and `ro` is either
-/// in writable old space (`gs:[40] <=u ro <u gs:[56]`) or an exclusively owned non-frozen leaf slab
-/// (`(ro & 4095) == 16 && ([ro] & 4) != 0 && [ro-8] == 1 && [ro+([ro]>>8)] == 0`). Clobbers r10 and RFLAGS only.
+/// Out-of-line slow half of x86-64 `rt_w1d_vec_writable`: calls shared leaf `rt_x64_wr_slow(r10=obj) -> r10=0|1`
+/// (checks no-arena, sandbox 0|3, writable old space, or exclusive non-frozen leaf slab; clobbers r10/r11/RFLAGS).
 // local
 [[nodiscard]] AlVal xa_be_x64_emit_old_win(auto ro, auto lno, auto st) {
-  const auto lr = xa_be_x64_new_lbl(".Lsbo_", st);
-  const auto lok = al_head(lr);
-  const auto lsr = xa_be_x64_new_lbl(".Lsbs_", al_tail(lr));
-  const auto lsl = al_head(lsr);
-  const auto lyr = xa_be_x64_new_lbl(".Lsby_", al_tail(lsr));
-  const auto lyes = al_head(lyr);
-  [[maybe_unused]] const auto _x_th_1 = al_tail(lyr);
-  [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit(al_list(int64_t{70}, int64_t{10}, int64_t{65488}), _x_th_1);
-  [[maybe_unused]] const auto _x_th_3 = xa_be_x64_emit(al_list(int64_t{28}, int64_t{10}, int64_t{10}), _x_th_2);
-  [[maybe_unused]] const auto _x_th_4 = xa_be_x64_emit(al_list(int64_t{5}, "ne", lno), _x_th_3);
-  [[maybe_unused]] const auto _x_th_5 = xa_be_x64_emit(al_list(int64_t{70}, int64_t{10}, int64_t{65496}), _x_th_4);
-  [[maybe_unused]] const auto _x_th_6 = xa_be_x64_emit(al_list(int64_t{28}, int64_t{10}, int64_t{10}), _x_th_5);
-  [[maybe_unused]] const auto _x_th_7 = xa_be_x64_emit(al_list(int64_t{5}, "ne", lno), _x_th_6);
-  [[maybe_unused]] const auto _x_th_8 = xa_be_x64_emit(al_list(int64_t{70}, int64_t{10}, int64_t{320}), _x_th_7);
-  [[maybe_unused]] const auto _x_th_9 = xa_be_x64_emit(al_list(int64_t{28}, int64_t{10}, int64_t{10}), _x_th_8);
-  [[maybe_unused]] const auto _x_th_10 = xa_be_x64_emit(al_list(int64_t{5}, "e", lok), _x_th_9);
-  [[maybe_unused]] const auto _x_th_11 = xa_be_x64_emit(al_list(int64_t{10}, int64_t{10}, int64_t{3}), _x_th_10);
-  [[maybe_unused]] const auto _x_th_12 = xa_be_x64_emit(al_list(int64_t{5}, "ne", lno), _x_th_11);
-  [[maybe_unused]] const auto _x_th_13 = xa_be_x64_emit(al_list(int64_t{0}, lok), _x_th_12);
-  [[maybe_unused]] const auto _x_th_14 = xa_be_x64_emit(al_list(int64_t{70}, int64_t{10}, int64_t{40}), _x_th_13);
-  [[maybe_unused]] const auto _x_th_15 = xa_be_x64_emit(al_list(int64_t{22}, ro, int64_t{10}), _x_th_14);
-  [[maybe_unused]] const auto _x_th_16 = xa_be_x64_emit(al_list(int64_t{5}, "b", lsl), _x_th_15);
-  [[maybe_unused]] const auto _x_th_17 = xa_be_x64_emit(al_list(int64_t{70}, int64_t{10}, int64_t{56}), _x_th_16);
-  [[maybe_unused]] const auto _x_th_18 = xa_be_x64_emit(al_list(int64_t{22}, ro, int64_t{10}), _x_th_17);
-  [[maybe_unused]] const auto _x_th_19 = xa_be_x64_emit(al_list(int64_t{5}, "b", lyes), _x_th_18);
-  [[maybe_unused]] const auto _x_th_20 = xa_be_x64_emit(al_list(int64_t{0}, lsl), _x_th_19);
-  [[maybe_unused]] const auto _x_th_21 = xa_be_x64_emit(al_list(int64_t{1}, int64_t{10}, ro), _x_th_20);
-  [[maybe_unused]] const auto _x_th_22 = xa_be_x64_emit(al_list(int64_t{31}, int64_t{10}, int64_t{4095}), _x_th_21);
-  [[maybe_unused]] const auto _x_th_23 = xa_be_x64_emit(al_list(int64_t{10}, int64_t{10}, int64_t{16}), _x_th_22);
-  [[maybe_unused]] const auto _x_th_24 = xa_be_x64_emit(al_list(int64_t{5}, "ne", lno), _x_th_23);
-  [[maybe_unused]] const auto _x_th_25 = xa_be_x64_emit(al_list(int64_t{2}, int64_t{10}, ro, int64_t{0}), _x_th_24);
-  [[maybe_unused]] const auto _x_th_26 = xa_be_x64_emit(al_list(int64_t{31}, int64_t{10}, int64_t{4}), _x_th_25);
-  [[maybe_unused]] const auto _x_th_27 = xa_be_x64_emit(al_list(int64_t{28}, int64_t{10}, int64_t{10}), _x_th_26);
-  [[maybe_unused]] const auto _x_th_28 = xa_be_x64_emit(al_list(int64_t{5}, "e", lno), _x_th_27);
-  [[maybe_unused]] const auto _x_th_29 = xa_be_x64_emit(al_list(int64_t{2}, int64_t{10}, ro, int64_t{-8}), _x_th_28);
-  [[maybe_unused]] const auto _x_th_30 = xa_be_x64_emit(al_list(int64_t{10}, int64_t{10}, int64_t{1}), _x_th_29);
-  [[maybe_unused]] const auto _x_th_31 = xa_be_x64_emit(al_list(int64_t{5}, "ne", lno), _x_th_30);
-  [[maybe_unused]] const auto _x_th_32 = xa_be_x64_emit(al_list(int64_t{2}, int64_t{10}, ro, int64_t{0}), _x_th_31);
-  [[maybe_unused]] const auto _x_th_33 = xa_be_x64_emit(al_list(int64_t{35}, int64_t{10}, int64_t{8}), _x_th_32);
-  [[maybe_unused]] const auto _x_th_34 = xa_be_x64_emit(al_list(int64_t{23}, int64_t{10}, ro), _x_th_33);
-  [[maybe_unused]] const auto _x_th_35 = xa_be_x64_emit(al_list(int64_t{2}, int64_t{10}, int64_t{10}, int64_t{0}), _x_th_34);
-  [[maybe_unused]] const auto _x_th_36 = xa_be_x64_emit(al_list(int64_t{28}, int64_t{10}, int64_t{10}), _x_th_35);
-  [[maybe_unused]] const auto _x_th_37 = xa_be_x64_emit(al_list(int64_t{5}, "ne", lno), _x_th_36);
-  return xa_be_x64_emit(al_list(int64_t{0}, lyes), _x_th_37);
+  [[maybe_unused]] const auto _x_th_1 = st;
+  [[maybe_unused]] const auto _x_th_2 = xa_be_x64_emit(al_list(int64_t{1}, int64_t{10}, ro), _x_th_1);
+  [[maybe_unused]] const auto _x_th_3 = xa_be_x64_emit(al_list(int64_t{9}, "rt_x64_wr_slow"), _x_th_2);
+  [[maybe_unused]] const auto _x_th_4 = xa_be_x64_emit(al_list(int64_t{28}, int64_t{10}, int64_t{10}), _x_th_3);
+  return xa_be_x64_emit(al_list(int64_t{5}, "e", lno), _x_th_4);
 }
 
 /// Lower call.rt using either GC-staged (argc, argv) for variadic runtime entries or fixed SysV setup.

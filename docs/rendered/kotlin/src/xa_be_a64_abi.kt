@@ -3475,7 +3475,14 @@ private fun xaBeA64CountFnUsesLoop(binfo: Any?, bi: Any?, iinfo: Any?, ii: Any?,
 
 // Accumulate per-vreg use counts across all blocks into a dense `!i64-vec` with zero HAMT allocations.
 fun xaBeA64CountFnUsesV(blks: Any?, nblks: Any?, vmap: Any?, nVregs: Any?): Any? {
-    return xaBeA64CountFnUsesLoop(listOf(blks, nblks, vmap), 0L, null, 0L, null, i64VecMake(nVregs, 0L))
+    return xaBeA64CountFnUsesLoop(
+        listOf(blks, nblks, vmap),
+        0L,
+        null,
+        0L,
+        null,
+        LongArray(nVregs.toInt()) { 0L }
+    )
 }
 
 // Update fused `(mx hc hfp cmap)` scan tuple for one instruction during MIR lowering (zero allocation on plain ALU/mem ops).

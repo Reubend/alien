@@ -535,7 +535,7 @@ func xaoParseUintLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return acc
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c >= 48 && c <= 57) {
             let d = c - 48
             if (acc > 115292150460684697 || (acc == 115292150460684697 && d > 5)) {
@@ -563,7 +563,7 @@ func xaoParseUint(_ s: Any?) -> Any? {
 func xaoLastSlash(_ s: Any?, _ i: Any?) -> Any? {
     if i < 0 {
         return -1
-    } else if s[i] == 47 {
+    } else if s[Int(i)] == 47 {
         return i
     } else {
         return xaoLastSlash(s, i - 1)
@@ -643,7 +643,7 @@ func xaoHasBadPathCtrlLoop(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return nil
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c < 32 || c == 127) {
             return true
         } else {
@@ -686,7 +686,7 @@ func xaoPushVecElems<A>(_ v: [A], _ idx: Int64, _ stk: [A]) -> [A] {
     if idx < 0 {
         return stk
     } else {
-        return xaoPushVecElems(v, idx - 1, (v[idx], stk))
+        return xaoPushVecElems(v, idx - 1, (v[Int(idx)], stk))
     }
 }
 
@@ -773,7 +773,7 @@ func xaoStrHasF64PfxLoop(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
         let hit = bytesFindByte(s, i, 37)
         if (hit < 0 || (hit + 4) > n) {
             return nil
-        } else if (s[hit + 1] == 102 && s[hit + 2] == 54 && s[hit + 3] == 52) {
+        } else if (s[Int(hit + 1)] == 102 && s[Int(hit + 2)] == 54 && s[Int(hit + 3)] == 52) {
             return true
         } else {
             return xaoStrHasF64PfxLoop(s, hit + 1, n)
@@ -823,7 +823,7 @@ func xaoFlLit(_ text: Any?, _ mode: Any?) -> Any? {
 func xaoNeedsDecVecP(_ v: Any?, _ i: Any?, _ mode: Any?) -> Any? {
     if i < 0 {
         return nil
-    } else if (xaoNeedsDecLoop([v[i]], mode)) != nil {
+    } else if (xaoNeedsDecLoop([v[Int(i)]], mode)) != nil {
         return true
     } else {
         return xaoNeedsDecVecP(v, i - 1, mode)
@@ -871,7 +871,7 @@ func xaoFlDecVec(_ v: Any?, _ i: Any?, _ acc: Any?, _ mode: Any?) -> Any? {
     if i < 0 {
         return apply(vec, acc)
     } else {
-        return xaoFlDecVec(v, i - 1, (xaoFlDecMCore(v[i], mode), acc), mode)
+        return xaoFlDecVec(v, i - 1, (xaoFlDecMCore(v[Int(i)], mode), acc), mode)
     }
 }
 
@@ -924,7 +924,7 @@ func xaoTokDelimP(_ c: Any?) -> Any? {
 func xaoSkipComment(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return n
-    } else if s[i] == 10 {
+    } else if s[Int(i)] == 10 {
         return i
     } else {
         return xaoSkipComment(s, i + 1, n)
@@ -933,7 +933,7 @@ func xaoSkipComment(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
 
 /// Scan forward to the next delimiter byte to isolate one printed atom token.
 func xaoTokEnd(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
-    if (i < n && !(xaoTokDelimP(s[i]) != nil)) {
+    if (i < n && !(xaoTokDelimP(s[Int(i)]) != nil)) {
         return xaoTokEnd(s, i + 1, n)
     } else {
         return i
@@ -944,9 +944,9 @@ func xaoTokEnd(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
 func xaoStrEnd(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return n
-    } else if s[i] == 92 {
+    } else if s[Int(i)] == 92 {
         return xaoStrEnd(s, i + 2, n)
-    } else if s[i] == 34 {
+    } else if s[Int(i)] == 34 {
         return i + 1
     } else {
         return xaoStrEnd(s, i + 1, n)
@@ -957,9 +957,9 @@ func xaoStrEnd(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
 func xaoBarEnd(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return -1
-    } else if s[i] == 92 {
+    } else if s[Int(i)] == 92 {
         return xaoBarEnd(s, i + 2, n)
-    } else if s[i] == 124 {
+    } else if s[Int(i)] == 124 {
         return i + 1
     } else {
         return xaoBarEnd(s, i + 1, n)
@@ -995,7 +995,7 @@ func xaoFixupLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ start: Any?, _ acc: Any?) -
             return bytesConcat(reverse(acc1))
         }
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 34 {
             return xaoFixupLoop(s, xaoStrEnd(s, i + 1, n), n, start, acc)
         } else if c == 59 {
@@ -1005,11 +1005,11 @@ func xaoFixupLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ start: Any?, _ acc: Any?) -
             if e < 0 {
                 return xaoFixupLoop(s, n, n, start, acc)
             } else if ((e - i) >= 7 &&
-                s[i + 1] == 37 &&
-                s[i + 2] == 102 &&
-                s[i + 3] == 54 &&
-                s[i + 4] == 52 &&
-                s[i + 5] == 126) {
+                s[Int(i + 1)] == 37 &&
+                s[Int(i + 2)] == 102 &&
+                s[Int(i + 3)] == 54 &&
+                s[Int(i + 4)] == 52 &&
+                s[Int(i + 5)] == 126) {
                 let repl = "|%f64" + sub(s, i + 6, e - 1) + "|"
                 return xaoFixupLoop(s, e, n, e, xaoFixupFlush(s, start, i, repl, acc))
             } else {
@@ -1047,7 +1047,7 @@ func xaoFormatOut(_ forms: Any?) -> Any? {
 func xaoNeedsEncVecP(_ v: Any?, _ i: Any?, _ checkSym: Any?) -> Any? {
     if i < 0 {
         return nil
-    } else if (xaoNeedsEncLoop([v[i]], checkSym)) != nil {
+    } else if (xaoNeedsEncLoop([v[Int(i)]], checkSym)) != nil {
         return true
     } else {
         return xaoNeedsEncVecP(v, i - 1, checkSym)
@@ -1097,7 +1097,7 @@ func xaoEncVec(_ v: Any?, _ i: Any?, _ acc: Any?) -> Any? {
     if i < 0 {
         return apply(vec, acc)
     } else {
-        return xaoEncVec(v, i - 1, (xaoEncCore(v[i]), acc))
+        return xaoEncVec(v, i - 1, (xaoEncCore(v[Int(i)]), acc))
     }
 }
 
@@ -1155,7 +1155,7 @@ func xaoImproperPushVec(_ v: Any?, _ i: Int64, _ d: Int64, _ stk: Any?) -> Any? 
     if i < 0 {
         return stk
     } else {
-        return xaoImproperPushVec(v, i - 1, d, ((v[i], d), stk))
+        return xaoImproperPushVec(v, i - 1, d, ((v[Int(i)], d), stk))
     }
 }
 
@@ -1419,7 +1419,7 @@ func xaoCheckThreadQqVec(_ v: Any?, _ i: Int64, _ n: Int64, _ depth: Int64, _ ma
     if i >= n {
         return nil
     } else {
-        let err = xaoCheckThreadQq(v[i], depth, macros)
+        let err = xaoCheckThreadQq(v[Int(i)], depth, macros)
         if err == nil {
             return xaoCheckThreadQqVec(v, i + 1, n, depth, macros)
         } else {

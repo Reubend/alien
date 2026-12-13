@@ -1365,8 +1365,8 @@ xa_air_l_guard_kind_sym(S) ->
                                                     true -> "slice";
                                                     false -> case (Low =:= "strbuf") of
                                                         true -> "strbuf";
-                                                        false -> case (Low =:= "mut-bytes") of
-                                                            true -> "mut-bytes";
+                                                        false -> case ((Low =:= "ext-bytes") orelse (Low =:= "mut-bytes")) of
+                                                            true -> Low;
                                                             false -> case ((Low =:= "closure") orelse (Low =:= "fn") orelse (Low =:= "function")) of
                                                                 true -> "closure";
                                                                 false -> case ((Low =:= "f64-vec") orelse

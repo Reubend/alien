@@ -14890,24 +14890,24 @@ func xaAirRtW1dPvecF64Make() any {
 									[]any{alSym("=="), []any{alSym("tc-load"), alSym("non-main")}, 2},
 								},
 								[]any{
-									alSym("let-mv"),
-									[]any{[]any{alSym("sp"), alSym("i64")}, []any{alSym("fresh"), alSym("i64")}},
-									[]any{alSym("call"), "rt_w1s_worker_slab_alloc", alSym("totb"), 56, alSym("n")},
+									alSym("let"),
+									[]any{
+										[]any{
+											alSym("sp"),
+											alSym("i64"),
+											[]any{alSym("call"), "rt_w1s_worker_slab_alloc", alSym("totb"), 56, alSym("n")},
+										},
+									},
 									[]any{
 										alSym("if"),
 										[]any{alSym("!="), alSym("sp"), 0},
 										[]any{
-											alSym("if"),
-											[]any{alSym("and"), []any{alSym("!="), alSym("fresh"), 0}, []any{alSym("=="), alSym("bits"), 0}},
-											[]any{alSym("ret"), []any{alSym("i64->val"), []any{alSym("or"), alSym("sp"), 5}}},
-											[]any{
-												alSym("tailcall"),
-												"rt_w1x_fill64",
-												[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("sp"), 16}},
-												alSym("n"),
-												alSym("bits"),
-												[]any{alSym("i64->val"), []any{alSym("or"), alSym("sp"), 5}},
-											},
+											alSym("tailcall"),
+											"rt_w1x_fill64",
+											[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("sp"), 16}},
+											alSym("n"),
+											alSym("bits"),
+											[]any{alSym("i64->val"), []any{alSym("or"), alSym("sp"), 5}},
 										},
 									},
 								},

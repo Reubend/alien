@@ -1898,7 +1898,7 @@ func xalSanLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ start: Any?, _ acc: Any?) -> 
             return bytesConcat(reverse(acc1))
         }
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if xalIsIdentChar(c) != nil {
             return xalSanLoop(s, i + 1, n, start, acc)
         } else {
@@ -1948,7 +1948,7 @@ func xalVarEncodeLoop(_ raw: Any?, _ i: Any?, _ n: Any?, _ start: Any?, _ acc: A
             return bytesConcat(reverse(acc1))
         }
     } else {
-        let byte = raw[i]
+        let byte = raw[Int(i)]
         if (xalIsIdentChar(byte) != nil && !(byte == 95)) {
             return xalVarEncodeLoop(raw, i + 1, n, start, acc)
         } else {
@@ -1974,7 +1974,7 @@ func xalEscLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ start: Any?, _ acc: Any?) -> 
             return bytesConcat(reverse(acc1))
         }
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         let esc = ({
             switch c {
             case 34:

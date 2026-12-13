@@ -922,8 +922,11 @@ private fun xaAirRtPalLibInitAndRollback(): Any? {
                     listOf("store-rel", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_const_frozen")), 0L, 0L),
                     listOf("call-void", "rt_lib_free_orphans_raw"),
                     listOf("call-void", "rt_lib_free_perm_slabs"),
-                    listOf("call-void", "rt_w1s_slab_pool_drain"),
-                    listOf("call-void", "rt_pal_futex_table_destroy"),
+                    listOf(
+                        "let",
+                        listOf(listOf("_dr", "i64", listOf("call", "rt_w1s_slab_pool_op", 2L, 0L, 0L))),
+                        listOf("call-void", "rt_pal_futex_table_destroy")
+                    ),
                     listOf("ret")
                 )
             )

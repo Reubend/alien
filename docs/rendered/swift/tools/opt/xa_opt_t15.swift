@@ -388,7 +388,7 @@ func xaoT15AssocKey(_ s: String) -> String {
 private func xaoT15NameTail(_ s: String, _ i: Int64, _ start: Int64) -> String {
     if i >= Int64(s.count) {
         return sub(s, start, Int64(s.count))
-    } else if s[i] == 47 {
+    } else if s[Int(i)] == 47 {
         return xaoT15NameTail(s, i + 1, i + 1)
     } else {
         return xaoT15NameTail(s, i + 1, start)

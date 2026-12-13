@@ -241,7 +241,7 @@ private func xavUbndCopyPartner(_ imap: XaiInstVec, _ s: Int64, _ i: Int64, _ r:
     if i < s {
         return -1
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let w = xavGprWriteSuperset(ins)
         let d = xavI1(ins)
         let src = xavI2(ins)
@@ -275,8 +275,8 @@ private func xavUbndBranchEdge0(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2
     if i0 < (s + 1) {
         return (-1, -1, 0)
     } else {
-        let ins0 = imap[i0]
-        let ins1 = imap[i0 - 1]
+        let ins0 = imap[Int(i0)]
+        let ins1 = imap[Int(i0 - 1)]
         let op0 = ins0.0
         let op1 = ins1.0
         if !(op1 == 10 &&
@@ -360,11 +360,11 @@ func xavAmirJtblLoadSite(_ imap: XaiInstVec, _ s: Int64, _ cur: Int64, _ dstReg:
     if (cur < s || rem < 0) {
         return (-1, nil)
     } else {
-        let ins = imap[cur]
+        let ins = imap[Int(cur)]
         let op = ins.0
         if (op == 44 && xavI1(ins) == dstReg) {
             if (cur > s && xavListLen(ins) == 4) {
-                let i2 = imap[cur - 1]
+                let i2 = imap[Int(cur - 1)]
                 if (i2.0 == 15 &&
                     xavI1(i2) == xavI2(ins) &&
                     stringp(xavI2(i2)) &&
@@ -3706,7 +3706,7 @@ private func xavAmirCloConstP(_ imap: XaiInstVec, _ s: Int64, _ i: Int64, _ c: I
     if i < s {
         return nil
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         if (xavGprWriteSuperset(ins) & xavBit(c)) == 0 {
             return xavAmirCloConstP(imap, s, i - 1, c)
         } else if (ins.0 == 4 && xavI1(ins) == c && numberp(xavI2(ins)) && !f64p(xavI2(ins))) {
@@ -3727,10 +3727,10 @@ func xavAmirCloGuardInfo(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b: XaiS
     if (e - s) < 3 {
         return nil
     } else {
-        let i0 = imap[e - 1]
-        let i1 = imap[e - 2]
-        let i2 = imap[e - 3]
-        let i3 = ((e - 4) >= s ? imap[e - 4] : [-1])
+        let i0 = imap[Int(e - 1)]
+        let i1 = imap[Int(e - 2)]
+        let i2 = imap[Int(e - 3)]
+        let i3 = ((e - 4) >= s ? imap[Int(e - 4)] : [-1])
         let leaP = (i2.0 == 14 &&
             xavI3(i2) == -4 &&
             i1.0 == 13 &&
@@ -3880,7 +3880,7 @@ private func xavAmirLripSrc(_ imap: XaiInstVec, _ i: Int64, _ r: Int64, _ rem: I
     if (i < 0 || rem < 0) {
         return nil
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let op = ins.0
         if (op == 0 || op == 9 || op == 59) {
             return nil
@@ -3904,7 +3904,7 @@ private func xavAmirConstCopySrc(_ imap: XaiInstVec, _ i: Int64, _ r: Int64, _ r
     if (i < 0 || rem < 0) {
         return nil
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let op = ins.0
         if (op == 0 || op == 9 || op == 59) {
             return nil
@@ -4011,7 +4011,7 @@ private func xavAmirConstSrc(_ imap: XaiInstVec, _ i: Int64, _ r: Int64, _ rem: 
     if (i < 0 || rem < 0) {
         return nil
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let op = ins.0
         if (op == 0 || op == 9 || op == 59) {
             return nil
@@ -4101,13 +4101,13 @@ private func xavAmirFuelStubP(_ imap: XaiInstVec, _ lbl: Any?, _ i: Int64, _ n: 
     if i >= n {
         return nil
     } else if ({
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         return (ins.0 == 0 && xavLblKey(xavI1(ins)) == xavLblKey(lbl))
     }()) {
         let j = xavAmirSkipLblIdx(imap, i + 1, n)
         return (j < n &&
             ({
-                let nx = imap[j]
+                let nx = imap[Int(j)]
                 return ((nx.0 == 9 || nx.0 == 7) && xavI1(nx) == "rt_sandbox_fuel_err")
             }()))
     } else {
@@ -4117,7 +4117,7 @@ private func xavAmirFuelStubP(_ imap: XaiInstVec, _ lbl: Any?, _ i: Int64, _ n: 
 
 /// First index at or after `i` (below `n`) of `imap` that is no label pseudo-instruction.
 private func xavAmirSkipLblIdx(_ imap: XaiInstVec, _ i: Int64, _ n: Int64) -> Int64 {
-    if (i < n && imap[i].0 == 0) {
+    if (i < n && imap[Int(i)].0 == 0) {
         return xavAmirSkipLblIdx(imap, i + 1, n)
     } else {
         return i
@@ -4131,8 +4131,8 @@ private func xavAmirSkipLblIdx(_ imap: XaiInstVec, _ i: Int64, _ n: Int64) -> In
 func xavAmirFuelTickErr(_ ins: [Any], _ imap: XaiInstVec, _ idx: Int64) -> String {
     let n = Int64(imap.count)
     let r = xavI2(ins)
-    let pv = (idx > 0 ? imap[idx - 1] : [-1])
-    let nx = ((idx + 1) < n ? imap[idx + 1] : [-1])
+    let pv = (idx > 0 ? imap[Int(idx - 1)] : [-1])
+    let nx = ((idx + 1) < n ? imap[Int(idx + 1)] : [-1])
     let tgt = (nx.0 == 5 ? xavI2(nx) : nil)
     if !(pv.0 == 12 && xavI1(pv) == r) {
         return "sandbox fuel gs:[328] store not directly after the subtraction of its fuel tick"

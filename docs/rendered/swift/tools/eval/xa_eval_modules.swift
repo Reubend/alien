@@ -186,7 +186,7 @@ func xaeMflPushVec(_ v: Any?, _ i: Any?, _ depth: Any?, _ stk: Any?) -> Any? {
     if i < 0 {
         return stk
     } else {
-        return xaeMflPushVec(v, i - 1, depth, ((v[i], depth), stk))
+        return xaeMflPushVec(v, i - 1, depth, ((v[Int(i)], depth), stk))
     }
 }
 
@@ -1435,7 +1435,7 @@ func xaeModRwQqVec(_ v: Any?, _ i: Any?, _ n: Any?, _ depth: Any?, _ lex: Any?, 
     if i >= n {
         return apply(vec, reverse(acc))
     } else {
-        return xaeModRwQqVec(v, i + 1, n, depth, lex, env, (xaeModRwQq(v[i], depth, lex, env), acc))
+        return xaeModRwQqVec(v, i + 1, n, depth, lex, env, (xaeModRwQq(v[Int(i)], depth, lex, env), acc))
     }
 }
 
@@ -3163,7 +3163,7 @@ func xaeModGenMgSpan(_ s: String) -> Any? {
         return nil
     } else {
         let j = xaeModGenDigitsEnd(s, i + 5, Int64(s.count))
-        if (j > (i + 5) && j < Int64(s.count) && s[j] == 95) {
+        if (j > (i + 5) && j < Int64(s.count) && s[Int(j)] == 95) {
             return (i, j)
         } else {
             return nil
@@ -3173,7 +3173,7 @@ func xaeModGenMgSpan(_ s: String) -> Any? {
 
 /// Index of the first non-digit byte of `s` at or after `i`.
 func xaeModGenDigitsEnd(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
-    if (i < n && s[i] >= 48 && s[i] <= 57) {
+    if (i < n && s[Int(i)] >= 48 && s[Int(i)] <= 57) {
         return xaeModGenDigitsEnd(s, i + 1, n)
     } else {
         return i
@@ -3324,7 +3324,7 @@ func xaeModGenPinVec(_ v: Any?, _ i: Int64, _ n: Int64, _ rem: [Any]) -> [Any] {
     if i >= n {
         return rem
     } else {
-        return xaeModGenPinVec(v, i + 1, n, ((v[i], true), rem))
+        return xaeModGenPinVec(v, i + 1, n, ((v[Int(i)], true), rem))
     }
 }
 

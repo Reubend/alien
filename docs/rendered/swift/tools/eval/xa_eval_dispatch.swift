@@ -670,7 +670,7 @@ private func xaePutSymCodes(_ v: [Any], _ i: Int64, _ n: Int64, _ m: [String: In
     if i >= n {
         return m
     } else {
-        return xaePutSymCodes(v, i + 2, n, m.merging([v[i]: v[i + 1]]) { _, new in new })
+        return xaePutSymCodes(v, i + 2, n, m.merging([v[Int(i)]: v[Int(i + 1)]]) { _, new in new })
     }
 }
 
@@ -1206,7 +1206,7 @@ func xaeMakeEnvCt() -> [Any] {
 /// Strips a single trailing newline from a caught host runtime error string for clean CLI reporting.
 func xaeStripTrailingNl(_ s: String) -> String {
     let n = Int64(s.count)
-    if (n > 0 && s[n - 1] == 10) {
+    if (n > 0 && s[Int(n - 1)] == 10) {
         return sub(s, 0, n - 1)
     } else {
         return s

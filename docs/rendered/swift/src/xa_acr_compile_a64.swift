@@ -537,7 +537,7 @@ private func xaAcrA64ScanLocalJtbl(_ rawVec: Any?, _ i: Any?, _ nb: Any?, _ acc:
     if i >= nb {
         return reverse(acc)
     } else {
-        let lbls = nth(6, rawVec[i])
+        let lbls = nth(6, rawVec[Int(i)])
         if (xaAcrA64LblsHasPfxP(lbls, "xjta_")) != nil {
             return xaAcrA64ScanLocalJtbl(rawVec, i + 1, nb, (i, acc))
         } else if (xaAcrA64LblsHasPfxP(lbls, "xjtd_")) != nil {
@@ -553,7 +553,7 @@ private func xaAcrA64AllJtblTargets(_ rawVec: Any?, _ i: Any?, _ nb: Any?, _ acc
     if i >= nb {
         return reverse(acc)
     } else {
-        let lbls = nth(6, rawVec[i])
+        let lbls = nth(6, rawVec[Int(i)])
         if ((xaAcrA64LblsHasPfxP(lbls, "xjta_")) != nil || (xaAcrA64LblsHasPfxP(lbls, "xjtd_")) != nil) {
             return xaAcrA64AllJtblTargets(rawVec, i + 1, nb, (i, acc))
         } else {
@@ -593,7 +593,7 @@ private func xaAcrA64CfgResolve(_ rawVec: Any?, _ i: Any?, _ nb: Any?, _ lblMap:
     if i >= nb {
         return [xaAirListToVec(reverse(icAcc)), xaAirListToVec(reverse(scAcc)), xaAirListToVec(reverse(exAcc))]
     } else {
-        let rb = rawVec[i]
+        let rb = rawVec[Int(i)]
         let icnt = nth(1, rb)
         let pollP = nth(2, rb)
         let tkind = nth(3, rb)
@@ -704,7 +704,7 @@ private func xaAcrA64CollectRoots(_ rawVec: Any?, _ i: Any?, _ nb: Any?, _ refs:
     if i >= nb {
         return reverse(acc)
     } else {
-        let lbls = nth(6, rawVec[i])
+        let lbls = nth(6, rawVec[Int(i)])
         if (i == 0 || xaAcrA64LblsGlobalP(lbls) != nil || (xaAcrA64LblsInRefsP(lbls, refs)) != nil) {
             return xaAcrA64CollectRoots(rawVec, i + 1, nb, refs, (i, acc))
         } else {
@@ -723,12 +723,12 @@ private func xaAcrA64CheckEntryTail(_ stk: Any?, _ seen: Any?, _ succsV: Any?, _
         if (xaSbHasP(u, seen)) != nil {
             return xaAcrA64CheckEntryTail(rest, seen, succsV, extV, fnName)
         } else {
-            let ext = extV[u]
+            let ext = extV[Int(u)]
             if ext != nil {
                 fatalError(xaCat4("acr-cfg-a64: unpolled external tail-jump in ", fnName, " -> ", String(ext)))
             } else {
                 return xaAcrA64CheckEntryTail(
-                    xaAppendFast(succsV[u], rest),
+                    xaAppendFast(succsV[Int(u)], rest),
                     xaSbPut(u, true, seen),
                     succsV,
                     extV,
@@ -961,7 +961,7 @@ private func xaAcrA64FoldChunkMf(_ resVec: Any?, _ i: Any?, _ n: Any?, _ mf: Any
     if i >= n {
         return mf
     } else {
-        let cr = resVec[i]
+        let cr = resVec[Int(i)]
         if xaAirErrP(cr) != nil {
             fatalError(cr.1)
         } else {

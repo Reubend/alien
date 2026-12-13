@@ -452,7 +452,7 @@ func xaAirXaoX64ParMerge(_ resVec: Any?, _ idx: Any?, _ nchunks: Any?, _ cmod: A
             ]
         )
     } else {
-        let cr = resVec[idx]
+        let cr = resVec[Int(idx)]
         if xaAirErrP(cr) != nil {
             return cr
         } else {
@@ -1539,7 +1539,7 @@ func xaXifEscLineLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ start: Any?, _ acc: Any
     if i >= n {
         return xaJoinRev((sub(s, start, n), acc))
     } else {
-        let r = xaXifEscLineRep(s[i])
+        let r = xaXifEscLineRep(s[Int(i)])
         if r == nil {
             return xaXifEscLineLoop(s, i + 1, n, start, acc)
         } else {
@@ -3785,7 +3785,7 @@ func xaXifShaPad(_ s: Any?) -> Any? {
 /// Message schedule word `t` of the block at byte offset `off`, from the reversed list `ws` of words `0..t-1`.
 func xaXifShaW(_ m: Any?, _ off: Any?, _ t: Any?, _ ws: Any?) -> Any? {
     if t < 16 {
-        return (m[off + (4 * t)] << 24) | ((m[off + ((4 * t) + 1)] << 16) | ((m[off + ((4 * t) + 2)] << 8) | m[off + ((4 * t) + 3)]))
+        return (m[Int(off + (4 * t))] << 24) | ((m[Int(off + ((4 * t) + 1))] << 16) | ((m[Int(off + ((4 * t) + 2))] << 8) | m[Int(off + ((4 * t) + 3))]))
     } else {
         let w2 = nth(1, ws)
         let w7 = nth(6, ws)
@@ -3821,7 +3821,7 @@ func xaXifShaRounds(_ st: Any?, _ w: Any?, _ t: Any?, _ k: Any?) -> Any? {
         let h = nth(7, st)
         let s1 = xaXifRotr(e, 6) ^ (xaXifRotr(e, 11) ^ xaXifRotr(e, 25))
         let ch = (e & f) ^ ((e ^ 4294967295) & g)
-        let t1 = ((h + s1) + (ch + (k[t] + w[t]))) & 4294967295
+        let t1 = ((h + s1) + (ch + (k[Int(t)] + w[Int(t)]))) & 4294967295
         let s0 = xaXifRotr(a, 2) ^ (xaXifRotr(a, 13) ^ xaXifRotr(a, 22))
         let mj = (a & b) ^ ((a & c) ^ (b & c))
         let t2 = (s0 + mj) & 4294967295

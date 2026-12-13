@@ -306,11 +306,11 @@ func xatJsonUnescLoop(_ s: Any?, _ idx: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if idx >= n {
         return stringJoin(reverse(acc), "")
     } else {
-        let cc = s[idx]
+        let cc = s[Int(idx)]
         if cc == 34 {
             return stringJoin(reverse(acc), "")
         } else if (cc == 92 && (idx + 1) < n) {
-            let nc = s[idx + 1]
+            let nc = s[Int(idx + 1)]
             let rep = ({
                 if nc == 110 {
                     return "\n"

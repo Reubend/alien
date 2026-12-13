@@ -958,11 +958,18 @@ pub fn xa_air_m4b_tramp_mask_from_kept(cli_main_p: Val, rt_kept: Val, u_refs: Va
         )
     };
     let m7 = (if al_truthy(&(sblj_p)) { (m6 | 256) } else { m6 });
-    if (al_truthy(&(xa_sb_has_p("rt_crc32c_raw", rt_kept))) ||
-        al_truthy(&(xa_sb_has_p("rt_crc32c_hw", rt_kept)))) {
+    let m8 = if (al_truthy(&(xa_sb_has_p("rt_crc32c_raw", rt_kept))) ||
+            al_truthy(&(xa_sb_has_p("rt_crc32c_hw", rt_kept)))) {
         (m7 | 512)
     } else {
         m7
+    };
+    if (al_truthy(&(xa_sb_has_p("rt_w1d_vec_writable", rt_kept))) ||
+        al_truthy(&(xa_sb_has_p("rt_x64_wr_slow", rt_kept))) ||
+        al_truthy(&(xa_air_rt_in_list_p("rt_w1d_vec_writable", u_refs)))) {
+        (m8 | 2048)
+    } else {
+        m8
     }
 }
 

@@ -1914,7 +1914,7 @@ fun xaAirVP1Run(fn: Any?, rpoNum: Any?, rstackM: Any?, fnMap: Any?, privP: Any?,
             val pmap = nth(0L, c1)
             val nbits = nth(1L, c1)
             val nw = ((nbits - 1L) / 58L) + 1L
-            val zbs = if (nw == 1L) 0L else i64VecMake(nw, 0L)
+            val zbs = if (nw == 1L) 0L else LongArray(nw.toInt()) { 0L }
             val b0d0 = xaAirVP1BsSeed(xaAirFnParams(fn), valtbl, pmap, zbs, nw)
             val b0d = xaAirVP1BsSeed(xaAirBlkParams(blocks[0]), valtbl, pmap, b0d0, nw)
             val ctx = listOf(pmap, nw, zbs, blocks, xaAirFnBlkidx(fn), fnMap, privP, rstackM, xaAirFnName(fn))
@@ -1923,8 +1923,8 @@ fun xaAirVP1Run(fn: Any?, rpoNum: Any?, rstackM: Any?, fnMap: Any?, privP: Any?,
                 ctx,
                 vecSet(xaAirMkVecFill(nb, zbs), 0L, b0d),
                 xaAirMkVecFill(nb, zbs),
-                i64VecSet(i64VecMake(nb, 0L), 0L, 1L),
-                i64VecSet(i64VecMake(nb, 0L), 0L, 1L)
+                i64VecSet(LongArray(nb.toInt()) { 0L }, 0L, 1L),
+                i64VecSet(LongArray(nb.toInt()) { 0L }, 0L, 1L)
             )
             return xaAirVP1BsEmit(blocks, 0L, nb, rpoNum, nth(0L, df), nth(1L, df), nth(2L, df), ctx, errs)
         }

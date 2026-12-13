@@ -375,7 +375,12 @@ fun xaAirRaLivPredsPv(blks: Any?, n: Any?): Any? {
             blks,
             0L,
             n,
-            xaAirRaLpStarts(xaAirRaLpCount(blks, 0L, n, i64VecMake((2L * n) + nsucc, 0L)), 0L, n, 0L)
+            xaAirRaLpStarts(
+                xaAirRaLpCount(blks, 0L, n, LongArray(((2L * n) + nsucc).toInt()) { 0L }),
+                0L,
+                n,
+                0L
+            )
         )
     } else {
         val es = xaAirRaSortCar(xaAirRaLpEdges(blks, 0L, n, null))
@@ -474,7 +479,7 @@ fun xaAirRaLivWlInit(bs: Any?, nblks: Any?): Any? {
     if (nblks <= 60L) {
         return xaAirRaBmFromListLoop(bs, 0L)
     } else {
-        return xaAirRaBsetFill(bs, i64VecMake((nblks shr 5L) + 1L, 0L))
+        return xaAirRaBsetFill(bs, LongArray(((nblks shr 5L) + 1L).toInt()) { 0L })
     }
 }
 
@@ -724,7 +729,7 @@ fun xaAirRaLivBmPrecomputeLoop(blks: Any?, i: Any?, nblks: Any?, useAcc: Any?, d
 // Initial bitmask-solver state: `2W*n + n + W` zeros with the queued flags of `bs` set when `wl` is -1.
 // !unique: -> !i64-vec
 private fun xaAirRaLivStNew(bs: Any?, wl: Any?, w: Any?, n: Any?): LongArray {
-    val st: LongArray = i64VecMake((((2L * w) * n) + n) + w, 0L) // !unique
+    val st: LongArray = LongArray(((((2L * w) * n) + n) + w).toInt()) { 0L } // !unique
     if (wl < 0L) {
         return xaAirRaLivStFlags(bs, (2L * w) * n, st)
     } else {
@@ -2012,7 +2017,7 @@ private fun xaAirRaLivBmnEcMap(ecs: Any?, nw: Long, lim: Long, ecMap: Any?): Any
     } else {
         val e = ecs.first
         val sbid = nth(0L, e)
-        val srcs: LongArray = xaAirRaLivBmnEcSrcs(nth(1L, e), nw, lim, i64VecMake(nw + 1L, 0L)) // !unique
+        val srcs: LongArray = xaAirRaLivBmnEcSrcs(nth(1L, e), nw, lim, LongArray((nw + 1L).toInt()) { 0L }) // !unique
         if (!(srcs[nw.toInt()] == 0L)) {
             return null
         } else {
@@ -2049,14 +2054,14 @@ private fun xaAirRaLivBmnPre(blks: Any?, i: Long, nblks: Long, nw: Long, lim: Lo
             lim,
             null,
             null,
-            i64VecMake(nw + 1L, 0L),
-            i64VecMake(nw + 1L, 0L),
+            LongArray((nw + 1L).toInt()) { 0L },
+            LongArray((nw + 1L).toInt()) { 0L },
             hasA
         )
         if (ud == null) {
             return null
         } else {
-            val pBm = xaAirRaBmnFromList(blk[3], nw, lim, i64VecMake(nw + 1L, 0L))
+            val pBm = xaAirRaBmnFromList(blk[3], nw, lim, LongArray((nw + 1L).toInt()) { 0L })
             if (!(pBm[nw.toInt()] == 0L)) {
                 return null
             } else {
@@ -4530,7 +4535,12 @@ private fun xaAirRaRngdBlks(rord: Any?, nv: Long, ctx: Any?, rh: LongArray, rr: 
 fun xaAirRaRngdBuild(rord: Any?, blks: Any?, liveIn: Any?, liveOut: Any?, blkSpans: Any?, nv: Any?): Any? {
     val b0 = rord.first
     val ctx = listOf(blks, liveIn, liveOut, blkSpans)
-    val rh0: LongArray = xaAirRaRngdOpenVids(liveOut[b0.toInt()], blkSpans[b0].second - 1L, nv, i64VecMake(2L * nv, -1L)) // !unique
+    val rh0: LongArray = xaAirRaRngdOpenVids(
+        liveOut[b0.toInt()],
+        blkSpans[b0].second - 1L,
+        nv,
+        LongArray((2L * nv).toInt()) { -1L }
+    ) // !unique
     return Pair(xaAirRaRngdBlks(rord, nv, ctx, rh0, apply(vec, xaAirRaLxNils(nv, null))), null)
 }
 
@@ -4795,8 +4805,8 @@ private fun xaAirRaCcdRoots(ds: Any?, links: LongArray, acc: Any?): Any? {
 // Unsorted dense copy-class root events of the candidate copies `ds` (sources in `cand`, defined vregs `defs`, ids
 // below `n`); the entry point the dense-vs-sparse parity self-test uses to reach the private dense walkers.
 fun xaAirRaCcdDenseRoots(cand: Any?, ds: Any?, defs: Any?, n: Any?): Any? {
-    val cnt = xaAirRaCcdCount(defs, n, xaAirRaCcdWant(ds, cand, i64VecMake(n, -1L)))
-    return xaAirRaCcdRoots(ds, xaAirRaCcdLinks(ds, cand, cnt, i64VecMake(n, -1L)), null)
+    val cnt = xaAirRaCcdCount(defs, n, xaAirRaCcdWant(ds, cand, LongArray(n.toInt()) { -1L }))
+    return xaAirRaCcdRoots(ds, xaAirRaCcdLinks(ds, cand, cnt, LongArray(n.toInt()) { -1L }), null)
 }
 
 // Copy-class roots as vid-sorted `(vid . root)` events from the candidate copies `cand` (`d -> u`: a copy op with one
@@ -4809,9 +4819,9 @@ fun xaAirRaCcRoots(cand: Any?, candL: Any?, dlist: Any?, n: Any?): Any? {
         return xaAirRaSortCar(
             run {
                 if (n <= 4000L && (xaAirRaCcdOkP(candL, cand, n)) != null) {
-                    val cnt = xaAirRaCcdCount(dlist, n, xaAirRaCcdWant(candL, cand, i64VecMake(n, -1L)))
+                    val cnt = xaAirRaCcdCount(dlist, n, xaAirRaCcdWant(candL, cand, LongArray(n.toInt()) { -1L }))
                     if (pairp(candL.second.second.second.second)) {
-                        xaAirRaCcdRoots(candL, xaAirRaCcdLinks(candL, cand, cnt, i64VecMake(n, -1L)), null)
+                        xaAirRaCcdRoots(candL, xaAirRaCcdLinks(candL, cand, cnt, LongArray(n.toInt()) { -1L }), null)
                     } else {
                         xaAirRaCcRootsLoop(candL, cand, cnt, null)
                     }
@@ -4952,7 +4962,14 @@ fun xaAirRaXqContext(xpc: Any?, clobMap: Any?, target: Any?, maxp: Any?): Any? {
     val posMask = if (expM.size == 0L) null else xaAirRaLxPosMasks(mapKeys(expM), expM, xaAirRaTgtRegIdxMap(target), emptyMap())
     val cspV = clobMap[1]
     val caller = xaAirRaTgtCallerMask(target)
-    val nextV = xaAirRaXqNextFill(i64VecMake(if (maxp < 0L) 0L else maxp + 1L, 0L), ipv, n, 0L, 0L, maxp)
+    val nextV = xaAirRaXqNextFill(
+        LongArray((if (maxp < 0L) 0L else maxp + 1L).toInt()) { 0L },
+        ipv,
+        n,
+        0L,
+        0L,
+        maxp
+    )
     if (xaAirRaTgtRegNames(target).size <= 56L) {
         return listOf(
             ipv,

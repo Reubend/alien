@@ -36,6 +36,13 @@ fun weightOf(x: Port): Long {
     return x.`val`
 }
 
+fun weightOf(x: Any?): Long = when (x) {
+    is UserId -> weightOf(x)
+    is Long -> weightOf(x)
+    is Port -> weightOf(x)
+    else -> error("no impl for weightOf")
+}
+
 // Reads the validated numeric port out of a Port newtype, statically guaranteed in 1..65535.
 fun portNumber(p: Port): Long {
     val result = p.`val`

@@ -3193,7 +3193,7 @@ func xaBeA64LeafMirOkP(_ code: Any?, _ labels: Any?, _ wl: Any?, _ seen: Any?, _
         } else if defs == old {
             return xaBeA64LeafMirOkP(code, labels, wl.1, seen, retTy)
         } else {
-            let ins = code[pc]
+            let ins = code[Int(pc)]
             let op = ins.0
             let dst = xaBeA64LeafBranchPos(op)
             let next = xaBeA64LeafMins(ins, defs)
@@ -3246,7 +3246,7 @@ func xaBeA64LeafEmit(_ code: Any?, _ i: Any?, _ labels: Any?, _ seen: Any?, _ pf
     if i >= Int64(code.count) {
         return reverse(acc)
     } else {
-        let ins = code[i]
+        let ins = code[Int(i)]
         let op = ins.0
         let pos = xaBeA64LeafBranchPos(op)
         let l = (pos != nil ? xaBeA64LeafLabel(pfx, labels[nth(pos, ins)]) : nil)

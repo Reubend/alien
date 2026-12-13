@@ -154,7 +154,7 @@ enum Result {
             if (idx < 0 || idx >= n) {
                 return Option.none
             } else {
-                return Option.some(v[idx])
+                return Option.some(v[Int(idx)])
             }
         }
     }
@@ -193,7 +193,7 @@ enum Result {
             let tag = r[0]
             if tag == "ok" {
                 let k = 1
-                return Result.ok([0, r[1]][k])
+                return Result.ok([0, r[1]][Int(k)])
             } else if tag == "err" {
                 let payload = r[1]
                 return Result.err((stringp(payload) ? payload : formatSexp(payload)))

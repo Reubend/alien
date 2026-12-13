@@ -594,6 +594,7 @@ pub mod acr_raft {
             (term >= 1152921504606846974) ||
             (candidate < 0) ||
             (last_term < 0) ||
+            (last_term > term) ||
             (last_index < 0) ||
             (last_index >= 1152921504606846974)) {
             cons(st, None)
@@ -612,9 +613,11 @@ pub mod acr_raft {
         }
     }
 
-    /// Process RequestVoteReply: step down on higher term, else report whether the vote counts now.
+    /// Process RequestVoteReply: ignore out-of-range terms, step down on higher term, else count vote.
     pub fn raft_handle_vote_reply(st: RaftNodeState, reply_term: i64, granted: bool) -> (RaftNodeState, bool) {
-        if (reply_term > raftnodestate_term(st)) {
+        if (reply_term >= 1152921504606846974) {
+            cons(st, None)
+        } else if (reply_term > raftnodestate_term(st)) {
             cons(step_down_if_higher(st, reply_term), None)
         } else {
             cons(
@@ -650,9 +653,9 @@ pub mod acr_raft {
     }
 
     /// Single-pass contiguity check + conflict-only merge + entry count; returns (cons merged last-new)
-    /// or nil if entries are non-contiguous, carry invalid terms, open a gap, or conflict with committed/snapshot state.
+    /// or nil if entries are non-contiguous, carry non-monotonic or invalid terms, or conflict with committed/snapshot state.
     // local
-    fn merge_contiguous(st: RaftNodeState, entries: Vec<RaftLogEntry>, expected_index: i64, rpc_term: i64) -> Option<(RaftNodeState, i64)> {
+    fn merge_contiguous(st: RaftNodeState, entries: Vec<RaftLogEntry>, expected_index: i64, rpc_term: i64, prev_term: i64) -> Option<(RaftNodeState, i64)> {
         if entries.is_none() {
             cons(st, al_wrap((expected_index - 1)))
         } else {
@@ -666,25 +669,25 @@ pub mod acr_raft {
                 let last = raftnodestate_last_index(st);
                 let next_exp = al_wrap((expected_index + 1));
                 if (i < snap) {
-                    merge_contiguous(st, tail(entries), next_exp, rpc_term)
-                } else if (et > rpc_term) {
+                    merge_contiguous(st, tail(entries), next_exp, rpc_term, prev_term)
+                } else if ((et > rpc_term) || (et < prev_term)) {
                     None
                 } else if (i == snap) {
                     if (et == raftnodestate_snapshot_term(st)) {
-                        merge_contiguous(st, tail(entries), next_exp, rpc_term)
+                        merge_contiguous(st, tail(entries), next_exp, rpc_term, et)
                     } else {
                         None
                     }
                 } else if (i > al_wrap((last + 1))) {
                     None
                 } else if (i == al_wrap((last + 1))) {
-                    merge_contiguous(st_append(st, e), tail(entries), next_exp, rpc_term)
+                    merge_contiguous(st_append(st, e), tail(entries), next_exp, rpc_term, et)
                 } else if (raft_term_at(st, i) == et) {
-                    merge_contiguous(st, tail(entries), next_exp, rpc_term)
+                    merge_contiguous(st, tail(entries), next_exp, rpc_term, et)
                 } else if (i <= raftnodestate_commit_index(st)) {
                     None
                 } else {
-                    merge_contiguous(st_append(st_truncate_after(st, al_wrap((i - 1))), e), tail(entries), next_exp, rpc_term)
+                    merge_contiguous(st_append(st_truncate_after(st, al_wrap((i - 1))), e), tail(entries), next_exp, rpc_term, et)
                 }
             }
         }
@@ -700,13 +703,14 @@ pub mod acr_raft {
             if ((prev_index < 0) ||
                 (prev_index >= 1152921504606846974) ||
                 (prev_term < 0) ||
+                (prev_term > term) ||
                 (prev_index > raftnodestate_last_index(st1))) {
                 cons(st1, None)
             } else if ((prev_index >= raftnodestate_snapshot_index(st1)) &&
                 (!(raft_term_at(st1, prev_index) == prev_term))) {
                 cons(st1, None)
             } else {
-                let res = merge_contiguous(st1, entries, al_wrap((prev_index + 1)), term);
+                let res = merge_contiguous(st1, entries, al_wrap((prev_index + 1)), term, prev_term);
                 if res.is_none() {
                     cons(st1, None)
                 } else {
@@ -746,7 +750,8 @@ pub mod acr_raft {
             (term >= 1152921504606846974) ||
             (last_included_index <= 0) ||
             (last_included_index >= 1152921504606846974) ||
-            (last_included_term < 0)) {
+            (last_included_term < 0) ||
+            (last_included_term > term)) {
             cons(st, None)
         } else {
             let st1 = become_follower(step_down_if_higher(st, term));
@@ -1292,7 +1297,9 @@ pub mod acr_raft {
     /// AppendEntriesReply core using dynamic voter set vs.
     // local
     fn append_reply_voters(st: RaftNodeState, peer: i64, reply_term: i64, success: bool, match_idx: i64, vs: Vec<i64>) -> RaftNodeState {
-        if (reply_term > raftnodestate_term(st)) {
+        if (reply_term >= 1152921504606846974) {
+            st
+        } else if (reply_term > raftnodestate_term(st)) {
             step_down_if_higher(st, reply_term)
         } else if ((!(al_eq(raftnodestate_role(st), sym("leader")))) || (reply_term < raftnodestate_term(st))) {
             st
@@ -1332,7 +1339,9 @@ pub mod acr_raft {
     /// InstallSnapshotReply core using dynamic voter set vs.
     // local
     fn snapshot_reply_voters(st: RaftNodeState, peer: i64, reply_term: i64, success: bool, snap_index: i64, vs: Vec<i64>) -> RaftNodeState {
-        if (reply_term > raftnodestate_term(st)) {
+        if (reply_term >= 1152921504606846974) {
+            st
+        } else if (reply_term > raftnodestate_term(st)) {
             step_down_if_higher(st, reply_term)
         } else if ((!(al_eq(raftnodestate_role(st), sym("leader")))) ||
             (reply_term < raftnodestate_term(st)) ||
@@ -1563,24 +1572,28 @@ pub mod acr_raft {
     // !caps: !actors
     fn start_election(rt: RaftNodeRt) -> RaftNodeRt {
         let st = raftnodert_st(rt);
-        let id = raftnodestate_id(st);
-        let st1 = raftnodestate_with_voted_for(
-            raftnodestate_with_role(
-                raftnodestate_with_term(st, al_wrap((raftnodestate_term(st) + 1))),
-                sym("candidate")
-            ),
-            id
-        );
-        let pr = persist_meta(raftnodert_with_leader_hint(
-            raftnodert_with_votes(raftnodert_with_st(rt, st1), map_put(Map::new(), id, true)),
-            -1
-        ));
-        if (!al_truthy(&(tail(pr)))) {
-            raftnodert_with_store_seq(rt, raftnodert_store_seq(head(pr)))
+        if (raftnodestate_term(st) >= 1152921504606846973) {
+            rt
         } else {
-            let rt1 = head(pr);
-            broadcast_vote(rt1, raftnodert_voters(rt1));
-            maybe_win(rt1)
+            let id = raftnodestate_id(st);
+            let st1 = raftnodestate_with_voted_for(
+                raftnodestate_with_role(
+                    raftnodestate_with_term(st, al_wrap((raftnodestate_term(st) + 1))),
+                    sym("candidate")
+                ),
+                id
+            );
+            let pr = persist_meta(raftnodert_with_leader_hint(
+                raftnodert_with_votes(raftnodert_with_st(rt, st1), map_put(Map::new(), id, true)),
+                -1
+            ));
+            if (!al_truthy(&(tail(pr)))) {
+                raftnodert_with_store_seq(rt, raftnodert_store_seq(head(pr)))
+            } else {
+                let rt1 = head(pr);
+                broadcast_vote(rt1, raftnodert_voters(rt1));
+                maybe_win(rt1)
+            }
         }
     }
 

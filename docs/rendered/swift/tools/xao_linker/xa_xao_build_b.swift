@@ -7,7 +7,7 @@ private func xalParseOctalLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: Int64
     if i >= n {
         return acc
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c >= 48 && c <= 55) {
             return xalParseOctalLoop(s, i + 1, n, (acc << 3) + (c - 48))
         } else {
@@ -252,7 +252,7 @@ private func xalCountCpusMask(_ txt: String, _ i: Int64, _ n: Int64, _ acc: Int6
     if i >= n {
         return acc
     } else {
-        let c = txt[i]
+        let c = txt[Int(i)]
         if (c == 10 || c == 13) {
             return acc
         } else if (c == 44 || c == 9 || c == 32) {
@@ -275,7 +275,7 @@ private func xalCgWsP(_ c: Int64) -> Bool {
 
 /// Advance `i` past ASCII spaces and tabs in `txt[i..n)`.
 private func xalCgSkipHws(_ txt: String, _ i: Int64, _ n: Int64) -> Int64 {
-    if (i < n && (txt[i] == 32 || txt[i] == 9)) {
+    if (i < n && (txt[Int(i)] == 32 || txt[Int(i)] == 9)) {
         return xalCgSkipHws(txt, i + 1, n)
     } else {
         return i
@@ -284,7 +284,7 @@ private func xalCgSkipHws(_ txt: String, _ i: Int64, _ n: Int64) -> Int64 {
 
 /// Advance `i` past ASCII whitespace (space, tab, LF, CR) in `txt[i..n)`.
 private func xalCgSkipWs(_ txt: String, _ i: Int64, _ n: Int64) -> Int64 {
-    if (i < n && xalCgWsP(txt[i])) {
+    if (i < n && xalCgWsP(txt[Int(i)])) {
         return xalCgSkipWs(txt, i + 1, n)
     } else {
         return i
@@ -302,7 +302,7 @@ func xalParseU60Tok(_ txt: String, _ i: Int64, _ n: Int64, _ acc: Int64, _ seen:
     if i >= n {
         return ((seen ? (ov ? -2 : acc) : -1), i)
     } else {
-        let c = txt[i]
+        let c = txt[Int(i)]
         if (c >= 48 && c <= 57) {
             if (ov || acc > 10000000000000000) {
                 return xalParseU60Tok(txt, i + 1, n, acc, true, true)
@@ -344,7 +344,7 @@ func xalParseCg2CpuMax(_ txt: String) -> Int64 {
         return -1
     } else if ((i0 + 3) <= n &&
         (stringEqAt(txt, i0, "max")) != nil &&
-        ((i0 + 3) == n || xalCgWsP(txt[i0 + 3]))) {
+        ((i0 + 3) == n || xalCgWsP(txt[Int(i0 + 3)]))) {
         return -1
     } else {
         let qr = xalParseU60Tok(txt, i0, n, 0, nil, nil)
@@ -381,7 +381,7 @@ func xalParseCg1CpuQuota(_ qtxt: String, _ ptxt: String) -> Int64 {
     let pi = xalCgSkipWs(ptxt, 0, pn)
     if (qi >= qn || pi >= pn) {
         return -1
-    } else if qtxt[qi] == 45 {
+    } else if qtxt[Int(qi)] == 45 {
         return -1
     } else {
         let qr = xalParseU60Tok(qtxt, qi, qn, 0, nil, nil)
@@ -405,7 +405,7 @@ func xalParseCg1CpuQuota(_ qtxt: String, _ ptxt: String) -> Int64 {
 
 /// Trim trailing CR and `/` bytes from a cgroup relative path slice.
 private func xalCgTrimEnd(_ s: String, _ e: Int64) -> Int64 {
-    if (e > 0 && (s[e - 1] == 13 || s[e - 1] == 47)) {
+    if (e > 0 && (s[Int(e - 1)] == 13 || s[Int(e - 1)] == 47)) {
         return xalCgTrimEnd(s, e - 1)
     } else {
         return e
@@ -481,7 +481,10 @@ func xalCgFindV1PathLoop(_ txt: String, _ i: Int64, _ n: Int64, _ ctrl: String) 
         let nxt = (nl < 0 ? n : nl + 1)
         let c1 = bytesFindByte(txt, i, 58)
         let c2 = ((c1 > i && c1 < le) ? bytesFindByte(txt, c1 + 1, 58) : -1)
-        if (c2 > c1 && c2 < le && !((c1 - i) == 1 && txt[i] == 48) && xalCgCtrlHasP(txt, c1 + 1, c2, ctrl)) {
+        if (c2 > c1 &&
+            c2 < le &&
+            !((c1 - i) == 1 && txt[Int(i)] == 48) &&
+            xalCgCtrlHasP(txt, c1 + 1, c2, ctrl)) {
             return xalCgSanitizePath(sub(txt, c2 + 1, le))
         } else {
             return xalCgFindV1PathLoop(txt, nxt, n, ctrl)
@@ -2416,8 +2419,8 @@ private func xalCoffExtSymsLoop(_ bs: String, _ symOff: Int64, _ nsyms: Int64, _
     } else {
         let pos = symOff + (idx * 18)
         let sec = xalElfU16le(bs, pos + 12)
-        let sclass = bs[pos + 16]
-        let naux = bs[pos + 17]
+        let sclass = bs[Int(pos + 16)]
+        let naux = bs[Int(pos + 17)]
         let nextIdx = idx + (1 + naux)
         if (sec > 0 && sec < 32768 && sclass == 2) {
             let nm = xalCoffSymName(bs, pos, strtabOff, strtabEnd)
@@ -2836,8 +2839,8 @@ private func xalDbgHexDecode(_ s: String, _ i: Int64, _ n: Int64, _ acc: XalStrl
     if (i + 1) >= n {
         return bytesConcat(reverse(acc))
     } else {
-        let hi = xalDbgHexVal(s[i])
-        let lo = xalDbgHexVal(s[i + 1])
+        let hi = xalDbgHexVal(s[Int(i)])
+        let lo = xalDbgHexVal(s[Int(i + 1)])
         if (hi < 0 || lo < 0) {
             return bytesConcat(reverse(acc))
         } else {
@@ -2867,7 +2870,7 @@ private func xalDbgLispStrLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: XalSt
     if i >= n {
         return "\"" + bytesConcat(reverse(acc)) + "\""
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         return xalDbgLispStrLoop(
             s,
             i + 1,
@@ -2946,7 +2949,7 @@ private func xalDbgOrderedHashes(_ fvec: [Any], _ i: Int64, _ n: Int64, _ acc: X
     if i >= n {
         return reverse(acc)
     } else {
-        return xalDbgOrderedHashes(fvec, i + 1, n, (fvec[i][4], acc))
+        return xalDbgOrderedHashes(fvec, i + 1, n, (fvec[Int(i)][4], acc))
     }
 }
 

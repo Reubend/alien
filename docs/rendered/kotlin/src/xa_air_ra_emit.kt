@@ -5280,7 +5280,7 @@ fun xaAirRaComputeWeightsImpl(order: Any?, blks: Any?, vregs: Any?, target: Any?
                 blks,
                 dv,
                 (target != null && xaAirRaTgtName(target) == "x86-64"),
-                xaAirRaWvBlks(order, blks, dv, i64VecMake(n, 0L))
+                xaAirRaWvBlks(order, blks, dv, LongArray(n.toInt()) { 0L })
             )
         )
     }

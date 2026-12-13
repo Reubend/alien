@@ -228,14 +228,14 @@ func xacJsonEscChar(_ cc: Int64) -> String {
 
 /// Check whether the byte at index i is in bounds and within the UTF-8 continuation range [lo, hi].
 func xacContAtP(_ s: String, _ i: Int64, _ n: Int64, _ lo: Int64, _ hi: Int64) -> Bool {
-    return (i < n && s[i] >= lo && s[i] <= hi)
+    return (i < n && s[Int(i)] >= lo && s[Int(i)] <= hi)
 }
 
 /// Length (2..4) of the strictly valid UTF-8 sequence starting at i whose lead
 /// byte is >= 128, or 0 when the bytes there are not valid UTF-8 (overlong,
 /// surrogate, > U+10FFFF, truncated, lone continuation).
 func xacUtf8Len(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
-    let c = s[i]
+    let c = s[Int(i)]
     if (c >= 194 && c <= 223) {
         if xacContAtP(s, i + 1, n, 128, 191) {
             return 2
@@ -296,7 +296,7 @@ func xacJsonEscLoop(_ s: String, _ i: Int64, _ n: Int64, _ seg: Int64, _ acc: Xa
         let acc2 = (i > seg ? (sub(s, seg, i), acc) : acc)
         return bytesConcat(reverse(acc2))
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if cc < 128 {
             if (cc == 34 || cc == 92 || cc < 32) {
                 let acc2 = (i > seg ? (sub(s, seg, i), acc) : acc)
@@ -344,7 +344,7 @@ func xacBadCtrlByteP(_ cc: Int64) -> Bool {
 func xacHasBadCtrlLoop(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return nil
-    } else if xacBadCtrlByteP(s[i]) {
+    } else if xacBadCtrlByteP(s[Int(i)]) {
         return true
     } else {
         return xacHasBadCtrlLoop(s, i + 1, n)
@@ -369,7 +369,7 @@ func xacBadPathCtrlByteP(_ cc: Int64) -> Bool {
 func xacHasBadPathCtrlLoop(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return nil
-    } else if xacBadPathCtrlByteP(s[i]) {
+    } else if xacBadPathCtrlByteP(s[Int(i)]) {
         return true
     } else {
         return xacHasBadPathCtrlLoop(s, i + 1, n)
@@ -408,7 +408,7 @@ func xacLispEscLoop(_ s: String, _ i: Int64, _ n: Int64, _ seg: Int64, _ acc: Xa
         let acc2 = (i > seg ? (sub(s, seg, i), acc) : acc)
         return bytesConcat(reverse(acc2))
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if (cc == 34 || cc == 92 || cc < 32 || cc == 127) {
             let acc2 = (i > seg ? (sub(s, seg, i), acc) : acc)
             let rep = xacLispEscChar(cc)
@@ -444,7 +444,7 @@ func xacShQuoteLoop(_ s: String, _ i: Int64, _ n: Int64, _ seg: Int64, _ acc: Xa
     if i >= n {
         let acc2 = (i > seg ? (sub(s, seg, i), acc) : acc)
         return bytesConcat(reverse(acc2))
-    } else if s[i] == 39 {
+    } else if s[Int(i)] == 39 {
         let acc2 = (i > seg ? (sub(s, seg, i), acc) : acc)
         return xacShQuoteLoop(s, i + 1, n, i + 1, ("'\\''", acc2))
     } else {
@@ -481,7 +481,7 @@ func xacWsByteP(_ cc: Int64) -> Bool {
 func xacTrimLeft(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return i
-    } else if xacWsByteP(s[i]) {
+    } else if xacWsByteP(s[Int(i)]) {
         return xacTrimLeft(s, i + 1, n)
     } else {
         return i
@@ -492,7 +492,7 @@ func xacTrimLeft(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
 func xacTrimRight(_ s: String, _ lo: Int64, _ hi: Int64) -> Int64 {
     if hi <= lo {
         return lo
-    } else if xacWsByteP(s[hi - 1]) {
+    } else if xacWsByteP(s[Int(hi - 1)]) {
         return xacTrimRight(s, lo, hi - 1)
     } else {
         return hi
@@ -526,7 +526,7 @@ func xacStartsWithP(_ s: Any, _ pfx: Any) -> Bool {
 func xacMatchAtLoop(_ hay: String, _ pos: Int64, _ needle: String, _ j: Int64, _ nlen: Int64) -> Bool {
     if j >= nlen {
         return true
-    } else if hay[pos + j] == needle[j] {
+    } else if hay[Int(pos + j)] == needle[Int(j)] {
         return xacMatchAtLoop(hay, pos, needle, j + 1, nlen)
     } else {
         return nil
@@ -571,7 +571,7 @@ func xacFindNl(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return n
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if (cc == 10 || cc == 13) {
             return i
         } else {
@@ -584,7 +584,7 @@ func xacFindNl(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
 func xacSkipWsNl(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return i
-    } else if xacWsByteP(s[i]) {
+    } else if xacWsByteP(s[Int(i)]) {
         return xacSkipWsNl(s, i + 1, n)
     } else {
         return i
@@ -646,7 +646,7 @@ func xacFnEndLoop(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return i
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if (cc == 58 || cc == 32 || cc == 9 || cc == 10 || cc == 13 || cc == 41 || cc == 44) {
             return i
         } else {
@@ -783,7 +783,7 @@ func xacParseUintLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: Int64) -> Any 
     if i >= n {
         return acc
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c >= 48 && c <= 57) {
             let d = c - 48
             if (acc > 115292150460684697 || (acc == 115292150460684697 && d > 5)) {
@@ -815,7 +815,7 @@ func xacParseUint(_ s: Any) -> Any {
 func xacLastSlash(_ s: String, _ i: Int64) -> Int64 {
     if i < 0 {
         return -1
-    } else if s[i] == 47 {
+    } else if s[Int(i)] == 47 {
         return i
     } else {
         return xacLastSlash(s, i - 1)
@@ -994,7 +994,7 @@ func xacShTrustFns() -> String {
 
 /// Strip trailing '/' characters from a non-root path so lstat inspects the link itself.
 func xacStripTrailingSlashesLoop(_ p: String, _ hi: Int64) -> String {
-    if (hi > 1 && p[hi - 1] == 47) {
+    if (hi > 1 && p[Int(hi - 1)] == 47) {
         return xacStripTrailingSlashesLoop(p, hi - 1)
     } else {
         return sub(p, 0, hi)
@@ -1029,7 +1029,7 @@ func xacLstatRegularP(_ p: String) -> Bool {
 func xacSplitPathSegsLoop(_ s: String, _ i: Int64, _ n: Int64, _ start: Int64, _ acc: XacStrList) -> XacStrList {
     if i >= n {
         return reverse((i > start ? (sub(s, start, i), acc) : acc))
-    } else if s[i] == 47 {
+    } else if s[Int(i)] == 47 {
         let acc2 = (i > start ? (sub(s, start, i), acc) : acc)
         return xacSplitPathSegsLoop(s, i + 1, n, i + 1, acc2)
     } else {
@@ -1328,7 +1328,7 @@ private func xacUuidCharsP(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return true
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if ((c >= 48 && c <= 57) || (c >= 97 && c <= 102) || (c >= 65 && c <= 70) || c == 45) {
             return xacUuidCharsP(s, i + 1, n)
         } else {
@@ -2196,7 +2196,7 @@ func xacCIdentBodyP(_ cc: Int64) -> Bool {
 func xacCIdentLoop(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return true
-    } else if xacCIdentBodyP(s[i]) {
+    } else if xacCIdentBodyP(s[Int(i)]) {
         return xacCIdentLoop(s, i + 1, n)
     } else {
         return nil
@@ -2245,7 +2245,7 @@ func xacTakeLibTc(_ rest: XacStrList, _ opts: XacOpts) -> XacResult<Any> {
 func xacSplitDotsLoop(_ s: String, _ i: Int64, _ n: Int64, _ start: Int64, _ acc: XacStrList) -> XacStrList {
     if i >= n {
         return reverse((sub(s, start, n), acc))
-    } else if s[i] == 46 {
+    } else if s[Int(i)] == 46 {
         return xacSplitDotsLoop(s, i + 1, n, i + 1, (sub(s, start, i), acc))
     } else {
         return xacSplitDotsLoop(s, i + 1, n, start, acc)
@@ -2400,7 +2400,7 @@ func xacCapsFlagNameOkP(_ s: String) -> Bool {
 func xacCapsPartsValidLoop(_ s: String, _ n: Int64, _ start: Int64, _ i: Int64) -> Bool {
     if i >= n {
         return xacCapsFlagNameOkP(sub(s, start, n))
-    } else if s[i] == 44 {
+    } else if s[Int(i)] == 44 {
         return (xacCapsFlagNameOkP(sub(s, start, i)) && xacCapsPartsValidLoop(s, n, i + 1, i + 1))
     } else {
         return xacCapsPartsValidLoop(s, n, start, i + 1)
@@ -3098,7 +3098,7 @@ private func xacWarnPushVec(_ v: [Any], _ i: Int64, _ n: Int64, _ stk: [Any]) ->
     if i >= n {
         return stk
     } else {
-        return xacWarnPushVec(v, i + 1, n, (v[i], stk))
+        return xacWarnPushVec(v, i + 1, n, (v[Int(i)], stk))
     }
 }
 
@@ -3108,7 +3108,7 @@ private func xacWarnLastSlash(_ s: String, _ i: Int64, _ n: Int64, _ last: Int64
     if i >= n {
         return last
     } else {
-        return xacWarnLastSlash(s, i + 1, n, (s[i] == 47 ? i : last))
+        return xacWarnLastSlash(s, i + 1, n, (s[Int(i)] == 47 ? i : last))
     }
 }
 
@@ -3804,15 +3804,15 @@ private func xacWarnSymChP(_ c: Int64) -> Bool {
 private func xacWarnSkipStr(_ s: String, _ i: Int64, _ n: Int64, _ ln: Int64, _ ls: Int64) -> [Any] {
     if i >= n {
         return [i, ln, ls]
-    } else if s[i] == 92 {
-        if ((i + 1) < n && s[i + 1] == 10) {
+    } else if s[Int(i)] == 92 {
+        if ((i + 1) < n && s[Int(i + 1)] == 10) {
             return xacWarnSkipStr(s, i + 2, n, ln + 1, i + 2)
         } else {
             return xacWarnSkipStr(s, i + 2, n, ln, ls)
         }
-    } else if s[i] == 34 {
+    } else if s[Int(i)] == 34 {
         return [i + 1, ln, ls]
-    } else if s[i] == 10 {
+    } else if s[Int(i)] == 10 {
         return xacWarnSkipStr(s, i + 1, n, ln + 1, i + 1)
     } else {
         return xacWarnSkipStr(s, i + 1, n, ln, ls)
@@ -3824,9 +3824,9 @@ private func xacWarnReadPipeSym(_ s: String, _ i: Int64, _ n: Int64, _ ln: Int64
     if i >= n {
         return [i, ln, ls, bytesConcat(reverse(acc))]
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c == 92 && (i + 1) < n) {
-            let nc = s[i + 1]
+            let nc = s[Int(i + 1)]
             let nln = (nc == 10 ? ln + 1 : ln)
             let nls = (nc == 10 ? i + 2 : ls)
             return xacWarnReadPipeSym(s, i + 2, n, nln, nls, (bytesByte(nc), acc))
@@ -3842,7 +3842,7 @@ private func xacWarnReadPipeSym(_ s: String, _ i: Int64, _ n: Int64, _ ln: Int64
 
 /// Advance to the end of a bare symbol token starting at `i`.
 private func xacWarnSymEnd(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
-    if (i < n && xacWarnSymChP(s[i])) {
+    if (i < n && xacWarnSymChP(s[Int(i)])) {
         return xacWarnSymEnd(s, i + 1, n)
     } else {
         return i
@@ -3854,7 +3854,7 @@ private func xacWarnSkipWs(_ s: String, _ i: Int64, _ n: Int64, _ ln: Int64, _ l
     if i >= n {
         return [i, ln, ls]
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 10 {
             return xacWarnSkipWs(s, i + 1, n, ln + 1, i + 1)
         } else if c <= 32 {
@@ -3877,7 +3877,7 @@ private func xacWarnReadSym(_ s: String, _ i: Int64, _ n: Int64, _ ln: Int64, _ 
     if i >= n {
         return nil
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 124 {
             let r = xacWarnReadPipeSym(s, i + 1, n, ln, ls, nil)
             return [stringDowncase(r[3]), i, ln, (i - ls) + 1, r[0], r[1], r[2]]
@@ -3895,7 +3895,7 @@ private func xacWarnSkipSexp(_ s: String, _ i: Int64, _ n: Int64, _ ln: Int64, _
     if i >= n {
         return [i, ln, ls]
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if depth == 0 {
             if (c == 40 || c == 91) {
                 return xacWarnSkipSexp(s, i + 1, n, ln, ls, 1)
@@ -3952,7 +3952,7 @@ private func xacWarnMatchDefAt(_ s: String, _ fn: String, _ wantHdr: Bool, _ i: 
     } else {
         let w2 = xacWarnSkipWs(s, kw[4], n, kw[5], kw[6])
         let j = w2[0]
-        let gen = (j < n && s[j] == 40)
+        let gen = (j < n && s[Int(j)] == 40)
         let w3 = (gen != nil ? xacWarnSkipWs(s, j + 1, n, w2[1], w2[2]) : w2)
         let nm = xacWarnReadSym(s, w3[0], n, w3[1], w3[2])
         if (nm == nil || !(nm[0] == fn)) {
@@ -3972,7 +3972,7 @@ private func xacWarnFindDef(_ s: String, _ fn: String, _ wantHdr: Bool, _ i: Int
     if i >= n {
         return nil
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 10 {
             return xacWarnFindDef(s, fn, wantHdr, i + 1, n, ln + 1, i + 1)
         } else if c == 59 {
@@ -4006,7 +4006,7 @@ private func xacWarnFindImport(_ s: String, _ modNm: String, _ i: Int64, _ n: In
     if i >= n {
         return nil
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 10 {
             return xacWarnFindImport(s, modNm, i + 1, n, ln + 1, i + 1)
         } else if c == 59 {
@@ -4047,7 +4047,7 @@ private func xacWarnFindTok(_ s: String, _ sym: String, _ i: Int64, _ n: Int64, 
     if i >= n {
         return nil
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 10 {
             return xacWarnFindTok(s, sym, i + 1, n, ln + 1, i + 1, needLp)
         } else if c == 59 {
@@ -4063,7 +4063,7 @@ private func xacWarnFindTok(_ s: String, _ sym: String, _ i: Int64, _ n: Int64, 
         } else if c == 124 {
             let r = xacWarnReadPipeSym(s, i + 1, n, ln, ls, nil)
             let tok = stringDowncase(r[3])
-            if (tok == sym && (!needLp || (i > 0 && s[i - 1] == 40))) {
+            if (tok == sym && (!needLp || (i > 0 && s[Int(i - 1)] == 40))) {
                 return [i, ln, (i - ls) + 1, r[0], r[1], r[2]]
             } else {
                 return xacWarnFindTok(s, sym, r[0], n, r[1], r[2], needLp)
@@ -4071,7 +4071,7 @@ private func xacWarnFindTok(_ s: String, _ sym: String, _ i: Int64, _ n: Int64, 
         } else if xacWarnSymChP(c) {
             let e = xacWarnSymEnd(s, i, n)
             let tok = stringDowncase(sub(s, i, e))
-            if (tok == sym && (!needLp || (i > 0 && s[i - 1] == 40))) {
+            if (tok == sym && (!needLp || (i > 0 && s[Int(i - 1)] == 40))) {
                 return [i, ln, (i - ls) + 1, e, ln, ls]
             } else {
                 return xacWarnFindTok(s, sym, e, n, ln, ls, needLp)
@@ -4178,7 +4178,7 @@ private func xacWarnLineAt(_ text: String, _ i: Int64, _ n: Int64, _ cur: Int64,
         let nl = stringFind(text, "\n", i)
         let end = (nl < 0 ? n : nl)
         if cur == target {
-            let e2 = ((end > i && text[end - 1] == 13) ? end - 1 : end)
+            let e2 = ((end > i && text[Int(end - 1)] == 13) ? end - 1 : end)
             return sub(text, i, e2)
         } else if nl < 0 {
             return ""

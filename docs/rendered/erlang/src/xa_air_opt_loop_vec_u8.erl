@@ -5091,7 +5091,7 @@ end, Ip, true), Ib, true), AddV, true), Inext, true),
                         al_null(al_cdr(As)) andalso
                         (xa_air_v_op_tag(al_car(As)) =:= var) andalso
                         (xa_air_v_op_arg1(al_car(As)) =:= AddV) andalso
-                        al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(Ins), "tag0"))) of
+                        al_truthy(xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(Ins), "tag0"))) of
                         true -> xa_word_ziv_split_latch(
                             Insts,
                             al_wrap((I + 1)),

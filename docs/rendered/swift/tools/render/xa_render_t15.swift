@@ -169,9 +169,9 @@ private func xarT15KeyLessP(_ a: String, _ b: String, _ i: Int64) -> Bool {
         return i < Int64(b.count)
     } else if i >= Int64(b.count) {
         return nil
-    } else if a[i] < b[i] {
+    } else if a[Int(i)] < b[Int(i)] {
         return true
-    } else if a[i] > b[i] {
+    } else if a[Int(i)] > b[Int(i)] {
         return nil
     } else {
         return xarT15KeyLessP(a, b, i + 1)
@@ -1945,7 +1945,7 @@ private func xarT15GoCamelLoop(_ s: String, _ i: Int64, _ n: Int64, _ capNext: B
     if i >= n {
         return bytesConcat(reverse(acc))
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if (cc == 95 || cc == 45) {
             return xarT15GoCamelLoop(s, i + 1, n, acc != nil, acc)
         } else if acc == nil {
@@ -3199,7 +3199,7 @@ private func xarT15CppMatchRetTy(_ pat: Any?, _ actual: String, _ vset: Any?, _ 
     } else if (pairp(pat) && symbolp(pat.0)) {
         let hn = stringDowncase(String(pat.0))
         let lb = stringFind(ac, "<", 0)
-        if (lb > 0 && ac[Int64(ac.count) - 1] == 62) {
+        if (lb > 0 && ac[Int(Int64(ac.count) - 1)] == 62) {
             return xarT15CppMatchRetList(pat.1, xarCppSplitTargs(sub(ac, lb, Int64(ac.count))), vset, bs)
         } else {
             return bs
@@ -3250,7 +3250,7 @@ private func xarT15SkLastDot(_ s: String, _ i: Int64, _ n: Int64, _ best: Int64)
     if i >= n {
         return best
     } else {
-        return xarT15SkLastDot(s, i + 1, n, (s[i] == 46 ? i : best))
+        return xarT15SkLastDot(s, i + 1, n, (s[Int(i)] == 46 ? i : best))
     }
 }
 
@@ -3279,7 +3279,7 @@ func xarT15SkJoinParams(_ wparams: Any?, _ ustr: String) -> String {
 /// Trim one trailing blank line from a rendered method block inside a witness `enum`/`struct`/`object`/`class`.
 private func xarT15SkTrimTrailNl(_ s: String) -> String {
     let n = Int64(s.count)
-    if (n >= 2 && s[n - 1] == 10 && s[n - 2] == 10) {
+    if (n >= 2 && s[Int(n - 1)] == 10 && s[Int(n - 2)] == 10) {
         return sub(s, 0, n - 1)
     } else {
         return s
@@ -5288,7 +5288,7 @@ private func xarT15PjtrFnvLoop(_ s: String, _ i: Int64, _ n: Int64, _ h: Int64) 
     if i >= n {
         return h
     } else {
-        return xarT15PjtrFnvLoop(s, i + 1, n, ((h ^ s[i]) * 16777619) & 4294967295)
+        return xarT15PjtrFnvLoop(s, i + 1, n, ((h ^ s[Int(i)]) * 16777619) & 4294967295)
     }
 }
 
@@ -5577,7 +5577,7 @@ private func xarT15PjtrPyProtoTvarsLoop(_ body: String, _ pos: Int64, _ acc: Any
 private func xarT15PjtrLtrim(_ s: String, _ i: Int64, _ n: Int64) -> String {
     if i >= n {
         return ""
-    } else if s[i] <= 32 {
+    } else if s[Int(i)] <= 32 {
         return xarT15PjtrLtrim(s, i + 1, n)
     } else {
         return sub(s, i, n)
@@ -5589,7 +5589,7 @@ private func xarT15PjtrSplitCsv(_ s: String, _ i: Int64, _ n: Int64, _ st: Int64
     if i >= n {
         let tok = xarTrim(xarT15PjtrLtrim(sub(s, st, n), 0, n - st))
         return reverse((Int64(tok.count) > 0 ? (tok, acc) : acc))
-    } else if s[i] == 44 {
+    } else if s[Int(i)] == 44 {
         let tok = xarTrim(xarT15PjtrLtrim(sub(s, st, i), 0, i - st))
         return xarT15PjtrSplitCsv(s, i + 1, n, i + 1, (Int64(tok.count) > 0 ? (tok, acc) : acc))
     } else {

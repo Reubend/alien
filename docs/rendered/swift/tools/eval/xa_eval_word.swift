@@ -135,7 +135,7 @@ func xaeBU8VecFill(_ args: Any?, _ genv: Any?) -> Any? {
 func xaeU8EqRangeLoop(_ a: Any?, _ aoff: Any?, _ b: Any?, _ boff: Any?, _ i: Any?, _ cnt: Any?) -> Any? {
     if i >= cnt {
         return true
-    } else if !(a[aoff + i] == b[boff + i]) {
+    } else if !(a[Int(aoff + i)] == b[Int(boff + i)]) {
         return nil
     } else {
         return xaeU8EqRangeLoop(a, aoff, b, boff, i + 1, cnt)

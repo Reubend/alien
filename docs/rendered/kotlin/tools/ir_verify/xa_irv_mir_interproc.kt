@@ -1562,10 +1562,10 @@ private fun xavAmirFnLiveIn(nb: Long, bsum: List<Any?>, masks: XaiStrIntMap, acy
             return 0L
         }
         acyc -> {
-            return (xavAmirFnLivenessPass(nb - 1L, nb, bsum, masks, i64VecMake(nb + 1L, 0L)))[0]
+            return (xavAmirFnLivenessPass(nb - 1L, nb, bsum, masks, LongArray((nb + 1L).toInt()) { 0L }))[0]
         }
         else -> {
-            return xavAmirFnLivenessFix(nb, bsum, masks, i64VecMake(nb + 1L, 0L), 24L + nb)
+            return xavAmirFnLivenessFix(nb, bsum, masks, LongArray((nb + 1L).toInt()) { 0L }, 24L + nb)
         }
     }
 }
@@ -1727,7 +1727,7 @@ private fun xavAmirInterprocFn(fe: Any?, masks: XaiStrIntMap, cfgs: List<Any?>, 
         nth(1L, fe),
         hasJtbl,
         jmap,
-        vecMake(nb, null),
+        List(nb.toInt()) { null },
         true,
         null
     )

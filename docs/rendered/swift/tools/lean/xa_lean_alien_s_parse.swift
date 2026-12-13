@@ -95,7 +95,7 @@ private func xalAsValidSegCharsP(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return true
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95) {
             return xalAsValidSegCharsP(s, i + 1, n)
         } else {
@@ -121,7 +121,7 @@ func xalAsValidLeanSegP(_ s: String) -> Bool {
 private func xalAsValidModSegsP(_ s: String, _ start: Int64, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return xalAsValidLeanSegP(sub(s, start, n))
-    } else if s[i] == 46 {
+    } else if s[Int(i)] == 46 {
         return (xalAsValidLeanSegP(sub(s, start, i)) && xalAsValidModSegsP(s, i + 1, i + 1, n))
     } else {
         return xalAsValidModSegsP(s, start, i + 1, n)
@@ -142,7 +142,7 @@ private func xalAsDefIdentLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: [Stri
     if i >= n {
         return (true, bytesConcat(reverse(acc)))
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95) {
             return xalAsDefIdentLoop(s, i + 1, n, (sub(s, i, i + 1), acc))
         } else if c == 45 {

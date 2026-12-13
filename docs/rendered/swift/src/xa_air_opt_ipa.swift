@@ -10,7 +10,7 @@ func xaAirIpaLoopOptP(_ fn: Any?) -> Any? {
 func xaAirIpaHasHandlerP(_ blocks: Any?, _ b: Int64, _ nb: Int64) -> Any? {
     if b >= nb {
         return nil
-    } else if (xaAirVHasAttrP(xaAirBlkAttrs(blocks[b]), "handler")) != nil {
+    } else if (xaAirVHasAttrP(xaAirBlkAttrs(blocks[Int(b)]), "handler")) != nil {
         return true
     } else {
         return xaAirIpaHasHandlerP(blocks, b + 1, nb)
@@ -255,7 +255,7 @@ func xaAirIpaCloOrigin(_ opnd: Any?, _ caller: Any?, _ fm: Any?) -> Any? {
         if (ve == nil || !(nth(5, ve) == "h.clo.new")) {
             return nil
         } else {
-            let ins = (xaAirBlkInsts(xaAirFnBlocks(caller)[nth(3, ve)]))[nth(4, ve)]
+            let ins = (xaAirBlkInsts(xaAirFnBlocks(caller)[Int(nth(3, ve))]))[Int(nth(4, ve))]
             let args = xaAirInstArgs(ins)
             let lname = ((pairp(args) && xaAirVOpTag(args.0) == "imm-sym") ? String(xaAirVOpArg1(args.0)) : nil)
             let lfn = (lname == nil ? nil : fm[lname])
@@ -303,7 +303,7 @@ func xaAirIpaCollectInc(_ blocks: Any?, _ b: Int64, _ nb: Int64, _ inc: Any?) ->
     if b >= nb {
         return inc
     } else {
-        let term = xaAirBlkTerm(blocks[b])
+        let term = xaAirBlkTerm(blocks[Int(b)])
         return xaAirIpaCollectInc(
             blocks,
             b + 1,
@@ -354,7 +354,7 @@ func xaAirIpaSeedBlks(_ blocks: Any?, _ b: Int64, _ nb: Int64, _ pinfo: Any?, _ 
     if b >= nb {
         return (pinfo, aset)
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let r = xaAirIpaSeedBp(xaAirBlkParams(blk), 0, xaAirBlkName(blk), pinfo, aset)
         return xaAirIpaSeedBlks(blocks, b + 1, nb, r.0, r.1)
     }
@@ -473,7 +473,7 @@ func xaAirIpaHofClsInsts(_ insts: Any?, _ i: Int64, _ n: Int64, _ b: Int64, _ ho
         return sites
     } else {
         let ns = xaAirIpaHofClsInst(
-            insts[i],
+            insts[Int(i)],
             xaAirSroaKey(b, i),
             hofName,
             hofParams,
@@ -522,7 +522,7 @@ func xaAirIpaHofBranchOkP(_ ops: Any?, _ blocks: Any?, _ blkidx: Any?, _ aset: A
             }
         } else if tag == "blk-ref" {
             let bi = blkidx[nth(1, op)]
-            if (bi == nil || !((xaAirIpaHofEdgeOkP(nth(2, op), xaAirBlkParams(blocks[bi]), aset)) != nil)) {
+            if (bi == nil || !((xaAirIpaHofEdgeOkP(nth(2, op), xaAirBlkParams(blocks[Int(bi)]), aset)) != nil)) {
                 return nil
             } else {
                 return xaAirIpaHofBranchOkP(ops.1, blocks, blkidx, aset)
@@ -603,7 +603,7 @@ func xaAirIpaHofScanBlks(_ blocks: Any?, _ b: Int64, _ nb: Int64, _ blkidx: Any?
             return nil
         }
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let s1 = xaAirIpaHofClsInsts(
             insts,
@@ -716,7 +716,7 @@ func xaAirIpaDropAliasArgs(_ bargs: Any?, _ tparams: Any?, _ aset: Any?, _ acc: 
 func xaAirIpaHofRwBlkRef(_ op: Any?, _ blocks: Any?, _ blkidx: Any?, _ entryName: Any?, _ capVars: Any?, _ aset: Any?) -> Any? {
     let bn = nth(1, op)
     let bi = blkidx[bn]
-    let tparams = xaAirBlkParams(blocks[bi])
+    let tparams = xaAirBlkParams(blocks[Int(bi)])
     let kept = xaAirIpaDropAliasArgs(nth(2, op), tparams, aset, nil)
     let nargs = (bn == entryName ? xaAppendFast(capVars, kept) : kept)
     return ["blk-ref", bn, nargs]
@@ -762,7 +762,7 @@ func xaAirIpaHofRwInsts(_ insts: Any?, _ i: Int64, _ n: Int64, _ b: Int64, _ sit
     if i >= n {
         return xaAirListToVec(reverse(acc))
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let s = sites[xaAirSroaKey(b, i)]
         let args = xaAirInstArgs(ins)
         let nins = ({
@@ -806,7 +806,7 @@ func xaAirIpaHofRwBlks(_ blocks: Any?, _ b: Int64, _ nb: Int64, _ blkidx: Any?, 
     if b >= nb {
         return xaAirListToVec(reverse(acc))
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let ninsts = xaAirIpaHofRwInsts(insts, 0, Int64(insts.count), b, sites, lamTgt, newName, capVars, idx, nil)
         let bparams0 = xaAirIpaDropAliasParams(xaAirBlkParams(blk), aset, nil)
@@ -1151,7 +1151,7 @@ func xaAirIpaHofCallerInsts(_ insts: Any?, _ i: Int64, _ n: Int64, _ caller: Any
     if i >= n {
         return [(chg != nil ? xaAirListToVec(reverse(acc)) : insts), st, chg]
     } else {
-        let r = xaAirIpaHofRwCall(insts[i], caller, callerCaps, st)
+        let r = xaAirIpaHofRwCall(insts[Int(i)], caller, callerCaps, st)
         return xaAirIpaHofCallerInsts(
             insts,
             i + 1,
@@ -1170,7 +1170,7 @@ func xaAirIpaHofCallerBlks(_ blocks: Any?, _ b: Int64, _ nb: Int64, _ caller: An
     if b >= nb {
         return [(chg != nil ? xaAirListToVec(reverse(acc)) : blocks), st, chg]
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let ir = xaAirIpaHofCallerInsts(insts, 0, Int64(insts.count), caller, callerCaps, st, nil, nil)
         let tr = xaAirIpaHofRwTail(xaAirBlkTerm(blk), caller, callerCaps, nth(1, ir))
@@ -1207,7 +1207,7 @@ func xaAirIpaDropDeadCloInsts(_ insts: Any?, _ i: Int64, _ n: Int64, _ uses: Any
     if i >= n {
         return ((chg != nil ? xaAirListToVec(reverse(acc)) : insts), chg)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let d0 = xaAirSroaDst1(ins)
         let dead = (d0 != nil && String(xaAirInstOp(ins)) == "h.clo.new" && !(uses.index(forKey: d0) != nil))
         return xaAirIpaDropDeadCloInsts(
@@ -1230,7 +1230,7 @@ func xaAirIpaDropDeadCloBlks(_ blocks: Any?, _ b: Int64, _ nb: Int64, _ uses: An
             return blocks
         }
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let r = xaAirIpaDropDeadCloInsts(insts, 0, Int64(insts.count), uses, nil, nil)
         let nblk = ({
@@ -1264,7 +1264,7 @@ func xaAirIpaBlksCloNewP(_ blocks: Any?, _ b: Int64, _ nb: Int64) -> Any? {
     if b >= nb {
         return nil
     } else if ({
-        let insts = xaAirBlkInsts(blocks[b])
+        let insts = xaAirBlkInsts(blocks[Int(b)])
         return xaAirIpaInstsCloNewP(insts, 0, Int64(insts.count))
     }()) != nil {
         return true
@@ -1277,7 +1277,7 @@ func xaAirIpaBlksCloNewP(_ blocks: Any?, _ b: Int64, _ nb: Int64) -> Any? {
 func xaAirIpaInstsCloNewP(_ insts: Any?, _ i: Int64, _ n: Int64) -> Any? {
     if i >= n {
         return nil
-    } else if String(xaAirInstOp(insts[i])) == "h.clo.new" {
+    } else if String(xaAirInstOp(insts[Int(i)])) == "h.clo.new" {
         return true
     } else {
         return xaAirIpaInstsCloNewP(insts, i + 1, n)
@@ -1387,7 +1387,7 @@ func xaAirOptHInlineHasSiteP(_ blocks: Any?, _ b: Int64, _ nb: Int64, _ candMap:
     if b >= nb {
         return nil
     } else if ({
-        let insts = xaAirBlkInsts(blocks[b])
+        let insts = xaAirBlkInsts(blocks[Int(b)])
         return xaAirOptHInlineInstsSiteP(insts, 0, Int64(insts.count), candMap, `self`)
     }()) != nil {
         return true
@@ -1401,7 +1401,7 @@ func xaAirOptHInlineInstsSiteP(_ insts: Any?, _ i: Int64, _ n: Int64, _ candMap:
     if i >= n {
         return nil
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let cn = (String(xaAirInstOp(ins)) == "call" ? xaAirVCalleeName(xaAirInstArgs(ins)) : nil)
         if (stringp(cn) && (candMap.index(forKey: cn) != nil) && !(cn == `self`)) {
             return true
@@ -1532,7 +1532,7 @@ func xaAirSroaBxScanInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ dk: Any?, _ st:
     if i >= n {
         return st
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let d0 = xaAirSroaDst1(ins)
         let opstr = String(xaAirInstOp(ins))
         let args = xaAirInstArgs(ins)
@@ -1578,7 +1578,7 @@ func xaAirSroaBxScan(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ dk: Any?, _ st: An
     if b >= nb {
         return [nth(0, st), nth(1, st), nth(2, st), nth(3, st), nth(4, st), bps, nth(5, st)]
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let ps = xaAirBlkParams(blk)
         let insts = xaAirBlkInsts(blk)
         let st1 = [
@@ -1648,7 +1648,7 @@ func xaAirSroaBxUseInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ st: Any?) -> Any
     if i >= n {
         return st
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let opstr = String(xaAirInstOp(ins))
         let args = xaAirInstArgs(ins)
         let cls = xaAirSroaBxUseClass(opstr, args)
@@ -1725,7 +1725,7 @@ func xaAirSroaBxUses(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ bps: Any?, _ st: A
     if b >= nb {
         return st
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let st0 = (xaAirSroaBxPinnedParams(xaAirBlkParams(blk), st.0), st.1)
         let st1 = xaAirSroaBxUseInsts(insts, 0, Int64(insts.count), st0)
@@ -1886,7 +1886,7 @@ func xaAirSroaBxLoadsInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> 
     if i >= n {
         return acc
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let args = xaAirInstArgs(ins)
         let bn = (xaAirSroaBxUseClass(String(xaAirInstOp(ins)), args) == "load" ? xaAirSroaVname(nth(1, args)) : nil)
         return xaAirSroaBxLoadsInsts(insts, i + 1, n, (bn == nil ? acc : (bn, acc)))
@@ -1898,7 +1898,7 @@ func xaAirSroaBxLoads(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ acc: Any?) -> Any
     if b >= nb {
         return acc
     } else {
-        let insts = xaAirBlkInsts(blocks[b])
+        let insts = xaAirBlkInsts(blocks[Int(b)])
         return xaAirSroaBxLoads(blocks, b + 1, nb, xaAirSroaBxLoadsInsts(insts, 0, Int64(insts.count), acc))
     }
 }
@@ -2054,7 +2054,7 @@ func xaAirSroaBxCountInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ ctx: Any?, _ s
     if i >= n {
         return cnt
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let d0 = xaAirSroaDst1(ins)
         return xaAirSroaBxCountInsts(
             insts,
@@ -2073,7 +2073,7 @@ func xaAirSroaBxCount(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ ctx: Any?, _ subs
     if b >= nb {
         return cnt
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let c1 = xaAirSroaBxCountInsts(insts, 0, Int64(insts.count), ctx, subst, dd, cnt)
         let term = xaAirBlkTerm(blk)
@@ -2163,7 +2163,7 @@ func xaAirSroaBxRwInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ ctx: Any?, _ tb: 
     if i >= n {
         return xaAirListToVec(reverse(acc))
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let d0 = xaAirSroaDst1(ins)
         let re = (d0 != nil && ((nth(5, ctx)).index(forKey: d0) != nil))
         return xaAirSroaBxRwInsts(
@@ -2196,7 +2196,7 @@ func xaAirSroaBxRwBlocks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ ctx: Any?, _ t
     if b >= nb {
         return xaAirListToVec(reverse(acc))
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let term = xaAirBlkTerm(blk)
         let nterm = ({
@@ -2258,7 +2258,7 @@ func xaAirSroaBxApply(_ fn: Any?, _ blocks: Any?, _ nb: Any?, _ sc: Any?) -> Any
 func xaAirSroaBxHasBoxInsts(_ insts: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return nil
-    } else if String(xaAirInstOp(insts[i])) == "h.f64.box" {
+    } else if String(xaAirInstOp(insts[Int(i)])) == "h.f64.box" {
         return true
     } else {
         return xaAirSroaBxHasBoxInsts(insts, i + 1, n)
@@ -2270,7 +2270,7 @@ func xaAirSroaBxHasBoxP(_ blocks: Any?, _ b: Any?, _ nb: Any?) -> Any? {
     if b >= nb {
         return nil
     } else if ({
-        let insts = xaAirBlkInsts(blocks[b])
+        let insts = xaAirBlkInsts(blocks[Int(b)])
         return xaAirSroaBxHasBoxInsts(insts, 0, Int64(insts.count))
     }()) != nil {
         return true
@@ -2286,9 +2286,9 @@ func xaAirSroaBxRawBoxOp(_ insts: Any?, _ i: Int64, _ n: Int64, _ uses: Any?) ->
     if (i + 2) >= n {
         return nil
     } else {
-        let a = insts[i]
-        let s = insts[i + 1]
-        let t2 = insts[i + 2]
+        let a = insts[Int(i)]
+        let s = insts[Int(i + 1)]
+        let t2 = insts[Int(i + 2)]
         let aa = xaAirInstArgs(a)
         let sa = xaAirInstArgs(s)
         let ta = xaAirInstArgs(t2)
@@ -2323,9 +2323,9 @@ func xaAirSroaBxCanonInsts(_ insts: Any?, _ i: Int64, _ n: Int64, _ uses: Any?, 
     } else {
         let x = xaAirSroaBxRawBoxOp(insts, i, n, uses)
         if x == nil {
-            return xaAirSroaBxCanonInsts(insts, i + 1, n, uses, (insts[i], acc), chg)
+            return xaAirSroaBxCanonInsts(insts, i + 1, n, uses, (insts[Int(i)], acc), chg)
         } else {
-            let t2 = insts[i + 2]
+            let t2 = insts[Int(i + 2)]
             return xaAirSroaBxCanonInsts(
                 insts,
                 i + 3,
@@ -2347,7 +2347,7 @@ func xaAirSroaBxCanonBlks(_ blocks: Any?, _ b: Int64, _ nb: Int64, _ uses: Any?,
             return nil
         }
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let r = xaAirSroaBxCanonInsts(insts, 0, Int64(insts.count), uses, nil, nil)
         return xaAirSroaBxCanonBlks(
@@ -2505,7 +2505,7 @@ func xaAirOptLSbposSplitCands(_ rpo: Any?, _ blocks: Any?, _ preds: Any?, _ inM:
         let b = rpo.0
         let st = inM[b]
         let ps = preds[b]
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let term = xaAirBlkTerm(blk)
         let ok = (!(b == 0) &&
             st != nil &&
@@ -2614,7 +2614,7 @@ private func xaAirOptParCollectRes(_ resVec: Any?, _ i: Int64, _ n: Int64, _ chg
     if i >= n {
         return (chg, reverse(runs))
     } else {
-        let r = resVec[i]
+        let r = resVec[Int(i)]
         let ps = r.1
         return xaAirOptParCollectRes(
             resVec,
@@ -2756,7 +2756,7 @@ private func xaAirOptParHasTcSiteP(_ blocks: Any?, _ b: Int64, _ nb: Int64, _ ca
     if b >= nb {
         return nil
     } else {
-        let term = xaAirBlkTerm(blocks[b])
+        let term = xaAirBlkTerm(blocks[Int(b)])
         let cn = ({
             if (term != nil &&
                 ({
@@ -2802,7 +2802,7 @@ private func xaAirOptParHasKcloInstsP(_ insts: Any?, _ i: Int64, _ n: Int64) -> 
     if i >= n {
         return nil
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = xaAirInstOp(ins)
         if (op == "call.clo" ||
             (op == "call.rt" && xaAirVCalleeName(xaAirInstArgs(ins)) == "rt_b_funcall")) {
@@ -2818,7 +2818,7 @@ private func xaAirOptParHasKcloBlksP(_ blocks: Any?, _ b: Int64, _ nb: Int64) ->
     if b >= nb {
         return nil
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let term = xaAirBlkTerm(blk)
         let top = (term == nil ? "" : xaAirTermOp(term))
@@ -3375,7 +3375,7 @@ private func xaAirOptShl3DefsInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ shl
     if i >= n {
         return shlM
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let args = xaAirInstArgs(ins)
         return xaAirOptShl3DefsInsts(
             insts,
@@ -3408,7 +3408,7 @@ private func xaAirOptShl3DefsBlks(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ sh
     if b >= nb {
         return shlM
     } else {
-        let insts = xaAirBlkInsts(blocks[b])
+        let insts = xaAirBlkInsts(blocks[Int(b)])
         return xaAirOptShl3DefsBlks(
             blocks,
             b + 1,
@@ -3423,7 +3423,7 @@ private func xaAirOptShl3FwInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ shlM:
     if i >= n {
         return fwM
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let args = xaAirInstArgs(ins)
         return xaAirOptShl3FwInsts(
             insts,
@@ -3455,7 +3455,7 @@ private func xaAirOptShl3FwBlks(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ shlM
     if b >= nb {
         return fwM
     } else {
-        let insts = xaAirBlkInsts(blocks[b])
+        let insts = xaAirBlkInsts(blocks[Int(b)])
         return xaAirOptShl3FwBlks(
             blocks,
             b + 1,
@@ -3471,7 +3471,7 @@ private func xaAirOptShl3VbInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ fwM: 
     if i >= n {
         return watchM
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let args = xaAirInstArgs(ins)
         return xaAirOptShl3VbInsts(
             insts,
@@ -3503,7 +3503,7 @@ private func xaAirOptShl3VbBlks(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ fwM:
     if b >= nb {
         return watchM
     } else {
-        let insts = xaAirBlkInsts(blocks[b])
+        let insts = xaAirBlkInsts(blocks[Int(b)])
         return xaAirOptShl3VbBlks(
             blocks,
             b + 1,
@@ -3615,7 +3615,7 @@ private func xaAirOptShl3BadInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ shlM
     if i >= n {
         return bad
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let args = xaAirInstArgs(ins)
         if !((xaAirOptShl3AnyWatchedP(args, watchM)) != nil) {
             return xaAirOptShl3BadInsts(insts, i + 1, n, shlM, watchM, fwM, bad)
@@ -3670,7 +3670,7 @@ private func xaAirOptShl3BadBlks(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ shl
     if b >= nb {
         return bad
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let tm = xaAirBlkTerm(blk)
         let b1 = (tm == nil ? bad : xaAirOptShl3TaintOps(xaAirTermArgs(tm), watchM, bad))
         let insts = xaAirBlkInsts(blk)
@@ -3973,7 +3973,7 @@ func xaAirOptLCanCascadeP(_ blks: [Any], _ b: Int64, _ nb: Int64) -> Any? {
     if b >= nb {
         return nil
     } else {
-        let blk = blks[b]
+        let blk = blks[Int(b)]
         let tm = xaAirBlkTerm(blk)
         if (tm != nil &&
             ({
@@ -4676,7 +4676,7 @@ private func xaAirIpaFixScanEntry(_ insts: Any?, _ i: Int64, _ n: Int64, _ pidxM
     if i >= n {
         return acc
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let args = xaAirInstArgs(ins)
         let nacc = ({
@@ -4776,7 +4776,7 @@ private func xaAirIpaFixOpP(_ opnd: Any?, _ blks: Any?, _ vt: Any?, _ incM: Any?
         } else if (xaAirVHasFactP(nth(2, ve), "fix")) != nil {
             return true
         } else if (nth(3, ve) >= 0 && nth(4, ve) >= 0) {
-            let ins = (xaAirBlkInsts(blks[nth(3, ve)]))[nth(4, ve)]
+            let ins = (xaAirBlkInsts(blks[Int(nth(3, ve))]))[Int(nth(4, ve))]
             let op = String(xaAirInstOp(ins))
             let args = xaAirInstArgs(ins)
             return (xaAirOptHDefProvenFact(op, args) == "fix" ||
@@ -4785,7 +4785,7 @@ private func xaAirIpaFixOpP(_ opnd: Any?, _ blks: Any?, _ vt: Any?, _ incM: Any?
                     xaAirVOpTag(args.0) == "imm-kind" &&
                     xaAirVOpArg1(args.0) == "fix"))
         } else if (fuel > 0 && nth(3, ve) > 0 && nth(4, ve) < 0) {
-            let blk = blks[nth(3, ve)]
+            let blk = blks[Int(nth(3, ve))]
             let pos = xaAirIpaFixBpPos(xaAirBlkParams(blk), vn, 0)
             let eds = incM[xaAirBlkName(blk)]
             return (!((xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) != nil) &&
@@ -4871,7 +4871,7 @@ private func xaAirIpaFixRwInsts(_ insts: Any?, _ i: Int64, _ n: Int64, _ callerN
     if i >= n {
         return [(chg != nil ? xaAirListToVec(reverse(acc)) : insts), st, chg]
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let args = xaAirInstArgs(ins)
         let attrs = xaAirInstAttrs(ins)
@@ -4938,7 +4938,7 @@ private func xaAirIpaFixRwBlks(_ blks: Any?, _ b: Int64, _ nb: Int64, _ callerNm
     if b >= nb {
         return [(chg != nil ? xaAirListToVec(reverse(acc)) : blks), st, chg]
     } else {
-        let blk = blks[b]
+        let blk = blks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let r = xaAirIpaFixRwInsts(insts, 0, Int64(insts.count), callerNm, blks, vt, incM, cands, st, nil, nil)
         let rt = xaAirIpaFixRwTerm(xaAirBlkTerm(blk), callerNm, blks, vt, incM, cands, nth(1, r))
@@ -4964,13 +4964,13 @@ private func xaAirIpaFixHasSiteP(_ blks: Any?, _ b: Int64, _ nb: Int64, _ caller
     if b >= nb {
         return nil
     } else if ((xaAirOptHInlineInstsSiteP(
-            xaAirBlkInsts(blks[b]),
+            xaAirBlkInsts(blks[Int(b)]),
             0,
-            Int64(xaAirBlkInsts(blks[b]).count),
+            Int64(xaAirBlkInsts(blks[Int(b)]).count),
             cands,
             callerNm
         )) != nil ||
-        (xaAirIpaFixTermSiteP(xaAirBlkTerm(blks[b]), cands, callerNm)) != nil) {
+        (xaAirIpaFixTermSiteP(xaAirBlkTerm(blks[Int(b)]), cands, callerNm)) != nil) {
         return true
     } else {
         return xaAirIpaFixHasSiteP(blks, b + 1, nb, callerNm, cands)

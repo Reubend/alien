@@ -369,11 +369,11 @@ func xalV256Ref<A>(_ v: [[A]], _ idx: Int64) -> A {
     if (idx < 0 || hi >= Int64(v.count)) {
         fatalError("Relocation symbol index out of bounds")
     } else {
-        let blk = v[hi]
+        let blk = v[Int(hi)]
         if lo >= Int64(blk.count) {
             fatalError("Relocation symbol index out of bounds")
         } else {
-            return blk[lo]
+            return blk[Int(lo)]
         }
     }
 }
@@ -384,8 +384,8 @@ func xalStrCmpByteLoop(_ a: String, _ b: String, _ i: Int64, _ lim: Int64) -> In
     if i >= lim {
         return 0
     } else {
-        let ca = a[i]
-        let cb = b[i]
+        let ca = a[Int(i)]
+        let cb = b[Int(i)]
         if ca == cb {
             return xalStrCmpByteLoop(a, b, i + 1, lim)
         } else if ca < cb {
@@ -599,7 +599,7 @@ func xalMergeVdesc(_ a: XalVecList, _ b: XalVecList, _ slot: Int64, _ acc: XalVe
         return xalRevAppend(acc, b)
     } else if b == nil {
         return xalRevAppend(acc, a)
-    } else if b.0[slot] > a.0[slot] {
+    } else if b.0[Int(slot)] > a.0[Int(slot)] {
         return xalMergeVdesc(a, b.1, slot, (b.0, acc))
     } else {
         return xalMergeVdesc(a.1, b, slot, (a.0, acc))
@@ -623,7 +623,7 @@ func xalRunsVdesc(_ xs: XalVecList, _ slot: Int64, _ curRev: XalVecList, _ runs:
         return reverse((curRev == nil ? runs : (reverse(curRev), runs)))
     } else {
         let x = xs.0
-        if (curRev == nil || x[slot] <= curRev.0[slot]) {
+        if (curRev == nil || x[Int(slot)] <= curRev.0[Int(slot)]) {
             return xalRunsVdesc(xs.1, slot, (x, curRev), runs)
         } else {
             return xalRunsVdesc(xs.1, slot, [x], (reverse(curRev), runs))
@@ -656,7 +656,7 @@ func xalSortVdesc(_ xs: XalVecList, _ slot: Int64) -> XalVecList {
 func xalRfindByte(_ s: String, _ b: Int64, _ i: Int64) -> Int64 {
     if i < 0 {
         return -1
-    } else if s[i] == b {
+    } else if s[Int(i)] == b {
         return i
     } else {
         return xalRfindByte(s, b, i - 1)
@@ -692,7 +692,7 @@ func xalPathJoin(_ a: String, _ b: String) -> String {
     let la = Int64(a.count)
     if (la == 0 || a == ".") {
         return b
-    } else if a[la - 1] == 47 {
+    } else if a[Int(la - 1)] == 47 {
         return a + b
     } else {
         return a + "/" + b
@@ -725,7 +725,7 @@ func xalSafeStemLoop(_ s: String, _ i: Int64, _ n: Int64, _ inBad: Bool, _ acc: 
     if i >= n {
         return bytesConcat(reverse(acc))
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if xalIsStemOk(c) {
             return xalSafeStemLoop(s, i + 1, n, nil, (bytesByte(c), acc))
         } else if inBad {
@@ -1290,8 +1290,8 @@ func xalHexDecTail(_ s: String, _ i: Int64, _ end: Int64, _ acc: XalStrList) -> 
     if i >= end {
         return (bytesConcat(reverse(acc)), nil)
     } else {
-        let hi = xalHexNib(s[i])
-        let lo = xalHexNib(s[i + 1])
+        let hi = xalHexNib(s[Int(i)])
+        let lo = xalHexNib(s[Int(i + 1)])
         if (hi < 0 || lo < 0) {
             return (nil, "Invalid hex digit")
         } else {
@@ -1305,14 +1305,14 @@ func xalHexDecU32(_ s: String, _ i: Int64, _ lim: Int64, _ end: Int64, _ acc: Xa
     if i > lim {
         return xalHexDecTail(s, i, end, acc)
     } else {
-        let n0 = xalHexNib(s[i])
-        let n1 = xalHexNib(s[i + 1])
-        let n2 = xalHexNib(s[i + 2])
-        let n3 = xalHexNib(s[i + 3])
-        let n4 = xalHexNib(s[i + 4])
-        let n5 = xalHexNib(s[i + 5])
-        let n6 = xalHexNib(s[i + 6])
-        let n7 = xalHexNib(s[i + 7])
+        let n0 = xalHexNib(s[Int(i)])
+        let n1 = xalHexNib(s[Int(i + 1)])
+        let n2 = xalHexNib(s[Int(i + 2)])
+        let n3 = xalHexNib(s[Int(i + 3)])
+        let n4 = xalHexNib(s[Int(i + 4)])
+        let n5 = xalHexNib(s[Int(i + 5)])
+        let n6 = xalHexNib(s[Int(i + 6)])
+        let n7 = xalHexNib(s[Int(i + 7)])
         if (((n0 | n1) | (n2 | n3)) | ((n4 | n5) | (n6 | n7))) < 0 {
             return (nil, "Invalid hex digit")
         } else {
@@ -1343,7 +1343,7 @@ func xalHexEncLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: XalStrList) -> St
     if i >= n {
         return bytesConcat(reverse(acc))
     } else {
-        let b = s[i]
+        let b = s[Int(i)]
         return xalHexEncLoop(s, i + 1, n, (xalHexCh(b & 15), (xalHexCh(b >> 4), acc)))
     }
 }
@@ -1358,7 +1358,7 @@ func xalParseIntDigits(_ s: String, _ i: Int64, _ end: Int64, _ acc: Int64) -> A
     if i >= end {
         return (acc, true)
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c >= 48 && c <= 57) {
             if acc > 100000000000000 {
                 return (0, nil)
@@ -1375,7 +1375,7 @@ func xalParseIntDigits(_ s: String, _ i: Int64, _ end: Int64, _ acc: Int64) -> A
 func xalParseIntSlice(_ s: String, _ start: Int64, _ end: Int64) -> Any? {
     if start >= end {
         return (0, nil)
-    } else if s[start] == 45 {
+    } else if s[Int(start)] == 45 {
         if (start + 1) == end {
             return (0, nil)
         } else {
@@ -1405,7 +1405,7 @@ func xalAllDigitsSlice(_ s: String, _ i: Int64, _ end: Int64) -> Bool {
     if i >= end {
         return true
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c >= 48 && c <= 57) {
             return xalAllDigitsSlice(s, i + 1, end)
         } else {
@@ -1418,7 +1418,7 @@ func xalAllDigitsSlice(_ s: String, _ i: Int64, _ end: Int64) -> Bool {
 func xalIsIntSlice(_ s: String, _ start: Int64, _ end: Int64) -> Bool {
     if start >= end {
         return nil
-    } else if s[start] == 45 {
+    } else if s[Int(start)] == 45 {
         return ((start + 1) < end && xalAllDigitsSlice(s, start + 1, end))
     } else {
         return xalAllDigitsSlice(s, start, end)
@@ -1430,7 +1430,7 @@ func xalParseU60Digits(_ s: String, _ i: Int64, _ end: Int64, _ acc: Int64) -> A
     if i >= end {
         return (acc, true)
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c >= 48 && c <= 57) {
             let d = c - 48
             if (acc > 115292150460684697 || (acc == 115292150460684697 && d > 5)) {
@@ -1456,7 +1456,7 @@ func xalParseU60Slice(_ s: String, _ start: Int64, _ end: Int64) -> Any? {
 /// Detect whether obj-id uses the per-unit local symbol prefix ('o..._') separating private symbols from globals.
 func xalObjHasLocalPfx(_ objId: String) -> Bool {
     let n = Int64(objId.count)
-    return (n >= 3 && !(objId == "_runtime") && objId[0] == 111 && objId[n - 1] == 95)
+    return (n >= 3 && !(objId == "_runtime") && objId[0] == 111 && objId[Int(n - 1)] == 95)
 }
 
 /// Check whether a symbol name ends with '_body' (used to identify internal tail-entry labels).
@@ -1987,7 +1987,7 @@ private func xalVecSlots(_ v: [Any], _ i: Int64, _ end: Int64, _ tail: Any?) -> 
     if i >= end {
         return tail
     } else {
-        return xalVecSlots(v, i, end - 1, (v[end - 1], tail))
+        return xalVecSlots(v, i, end - 1, (v[Int(end - 1)], tail))
     }
 }
 
@@ -2118,7 +2118,7 @@ private func xalXao7Slices(_ raw: String, _ pv: [Any], _ i: Int64, _ end: Int64,
     if i >= end {
         return tail
     } else {
-        return xalXao7Slices(raw, pv, i, end - 1, (xalSliceOpt(raw, pv[end - 1], pv[end]), tail))
+        return xalXao7Slices(raw, pv, i, end - 1, (xalSliceOpt(raw, pv[Int(end - 1)], pv[Int(end)]), tail))
     }
 }
 
@@ -2203,7 +2203,7 @@ private func xalValidateRelsBin(_ bin: String, _ pos: Int64, _ end: Int64, _ sec
                 return (rawOff + 8) <= secLens[3]
             }
         }())
-        let tgtOk = (tc >= 2147483648 ? (tc & 536870911) <= secLens[(tc >> 29) & 3] : tc < nsyms)
+        let tgtOk = (tc >= 2147483648 ? (tc & 536870911) <= secLens[Int((tc >> 29) & 3)] : tc < nsyms)
         return (siteOk != nil &&
             tgtOk != nil &&
             xalValidateRelsBin(bin, pos + 8, end, secLens, nsyms, isText, isA64))
@@ -2259,7 +2259,7 @@ func xalDecodeXao2(_ raw: String) -> Any? {
             fatalError("Malformed XAO7 AArch64 .text length (not a multiple of 4)")
         } else if (!((lTr & 7) == 0) || !((lCr & 7) == 0)) {
             fatalError("Malformed XAO7 relocation table length")
-        } else if !(pv[last] == n) {
+        } else if !(pv[Int(last)] == n) {
             fatalError("Corrupted XAO7 payload length mismatch")
         } else if (ute != nil && (ute < 0 || ute > lTb || (isA64 != nil && !((ute & 3) == 0)))) {
             fatalError("Malformed XAO7 user_text_end")
@@ -2371,7 +2371,7 @@ func xalEscLoop(_ s: String, _ i: Int64, _ n: Int64, _ start: Int64, _ acc: XalS
     if i >= n {
         return bytesConcat(reverse((sub(s, start, n), acc)))
     } else {
-        let r = xalEscRep(s[i])
+        let r = xalEscRep(s[Int(i)])
         if r == nil {
             return xalEscLoop(s, i + 1, n, start, acc)
         } else {
@@ -2393,12 +2393,12 @@ func xalEsc(_ s: String) -> String {
 func xalUnescLoop(_ s: String, _ i: Int64, _ b: Int64, _ start: Int64, _ acc: XalStrList) -> Any? {
     if i >= b {
         return bytesConcat(reverse((sub(s, start, b), acc)))
-    } else if !(s[i] == 92) {
+    } else if !(s[Int(i)] == 92) {
         return xalUnescLoop(s, i + 1, b, start, acc)
     } else if (i + 1) >= b {
         return nil
     } else {
-        let c = s[i + 1]
+        let c = s[Int(i + 1)]
         let rep = ({
             if c == 92 {
                 return "\\"
@@ -2424,7 +2424,7 @@ func xalUnescLoop(_ s: String, _ i: Int64, _ b: Int64, _ start: Int64, _ acc: Xa
 
 /// Unescape an XAO1 symbol token slice (decoding \e to empty string), returning nil on malformed escapes.
 func xalUnescSlice(_ s: String, _ a: Int64, _ b: Int64) -> Any? {
-    if ((b - a) == 2 && s[a] == 92 && s[a + 1] == 101) {
+    if ((b - a) == 2 && s[Int(a)] == 92 && s[Int(a + 1)] == 101) {
         return ""
     } else {
         return xalUnescLoop(s, a, b, a, nil)
@@ -2631,7 +2631,7 @@ func xalIsLineWs(_ c: Int64) -> Bool {
 
 /// Advance past leading horizontal whitespace within an XAO1 line slice.
 func xalSkipWsL(_ s: String, _ i: Int64, _ end: Int64) -> Int64 {
-    if (i < end && xalIsLineWs(s[i])) {
+    if (i < end && xalIsLineWs(s[Int(i)])) {
         return xalSkipWsL(s, i + 1, end)
     } else {
         return i
@@ -2640,7 +2640,7 @@ func xalSkipWsL(_ s: String, _ i: Int64, _ end: Int64) -> Int64 {
 
 /// Retreat past trailing horizontal whitespace within an XAO1 line slice.
 func xalTrimWsR(_ s: String, _ start: Int64, _ i: Int64) -> Int64 {
-    if (i > start && xalIsLineWs(s[i - 1])) {
+    if (i > start && xalIsLineWs(s[Int(i - 1)])) {
         return xalTrimWsR(s, start, i - 1)
     } else {
         return i
@@ -2649,7 +2649,7 @@ func xalTrimWsR(_ s: String, _ start: Int64, _ i: Int64) -> Int64 {
 
 /// Scan forward to the next whitespace byte or line end to delimit an XAO1 token.
 func xalScanNonws(_ s: String, _ i: Int64, _ end: Int64) -> Int64 {
-    if (i < end && !xalIsLineWs(s[i])) {
+    if (i < end && !xalIsLineWs(s[Int(i)])) {
         return xalScanNonws(s, i + 1, end)
     } else {
         return i
@@ -3018,7 +3018,7 @@ private func xalXao1Bad(_ lineno: Int64, _ msg: String) -> Any? {
 private func xalXao1DefLine(_ text: String, _ r0: Int64, _ l1: Int64, _ lineno: Int64, _ st: [Any], _ slot: Int64, _ tag: String) -> Any? {
     let (sym, off, ok) = xalParseDefArgs(text, r0, l1)
     if ok != nil {
-        return (st.merging([slot: ((sym, off), st[slot])]) { _, new in new }, nil, nil)
+        return (st.merging([slot: ((sym, off), st[Int(slot)])]) { _, new in new }, nil, nil)
     } else {
         return xalXao1Bad(lineno, "malformed " + tag)
     }
@@ -3028,7 +3028,7 @@ private func xalXao1DefLine(_ text: String, _ r0: Int64, _ l1: Int64, _ lineno: 
 private func xalXao1RelLine(_ text: String, _ r0: Int64, _ l1: Int64, _ lineno: Int64, _ st: [Any], _ slot: Int64, _ tag: String) -> Any? {
     let (off, sym, ok) = xalParseRelArgs(text, r0, l1)
     if (ok != nil && off >= 0 && off <= 268435456) {
-        return (st.merging([slot: ((off, sym), st[slot])]) { _, new in new }, nil, nil)
+        return (st.merging([slot: ((off, sym), st[Int(slot)])]) { _, new in new }, nil, nil)
     } else {
         return xalXao1Bad(lineno, "malformed " + tag)
     }
@@ -3042,7 +3042,7 @@ private func xalXao1MaskLine(_ text: String, _ r0: Int64, _ l1: Int64, _ lineno:
     } else if (skipZero && !(m > 0)) {
         return (st, nil, nil)
     } else {
-        return (st.merging([slot: st[slot].merging([stringDowncase(nm): m]) { _, new in new }]) { _, new in new }, nil, nil)
+        return (st.merging([slot: st[Int(slot)].merging([stringDowncase(nm): m]) { _, new in new }]) { _, new in new }, nil, nil)
     }
 }
 
@@ -3309,7 +3309,7 @@ func xalMachoArm64ValidP(_ bs: String) -> Bool {
 
 /// Read a little-endian unsigned 32-bit integer at byte offset `off` inside `bs`.
 private func xalU32Le(_ bs: String, _ off: Int64) -> Int64 {
-    return bs[off] | ((bs[off + 1] << 8) | ((bs[off + 2] << 16) | (bs[off + 3] << 24)))
+    return bs[Int(off)] | ((bs[Int(off + 1)] << 8) | ((bs[Int(off + 2)] << 16) | (bs[Int(off + 3)] << 24)))
 }
 
 /// Encode a 32-bit unsigned integer `v` as 4 little-endian raw bytes.
@@ -3351,7 +3351,7 @@ private func xalMachoCollectExtSyms(_ bs: String, _ symoff: Int64, _ i: Int64, _
             return acc
         } else {
             let strx = xalU32Le(bs, eoff)
-            let ntype = bs[eoff + 4]
+            let ntype = bs[Int(eoff + 4)]
             if (ntype == 15 && strx > 0 && (stroff + strx) < strlim) {
                 let s0 = stroff + strx
                 let nul = bytesFindByteIn(bs, s0, strlim, 0)
@@ -3593,7 +3593,7 @@ private func xalMachoLoadMetasLoop(_ idx: Int64, _ n: Int64, _ fvec: [Any], _ sr
     if idx >= n {
         return (apply(vec, reverse(metasAcc)), modOwner, hits, misses)
     } else {
-        let fs = fvec[idx]
+        let fs = fvec[Int(idx)]
         let fpath = fs[1]
         let fhash = fs[4]
         let mkey = xalHash16Multi(["macho-meta-v1", compKey, fhash])
@@ -3680,7 +3680,7 @@ private func xalMachoTopoDfs(_ stack: [Any], _ metas: [Any], _ modOwner: [String
         } else if ((visited.index(forKey: idx) != nil) || (visiting.index(forKey: idx) != nil)) {
             return xalMachoTopoDfs(rem, metas, modOwner, visiting, visited, orderRev)
         } else {
-            let deps = xalMachoImpIdxs(metas[idx].1, idx, modOwner, nil)
+            let deps = xalMachoImpIdxs(metas[Int(idx)].1, idx, modOwner, nil)
             let st1 = (("done", idx), rem)
             let st2 = xalMachoPushVisit(deps, st1)
             return xalMachoTopoDfs(
@@ -3721,7 +3721,7 @@ private func xalMachoIdxField(_ idxs: [Int64], _ fvec: [Any], _ slot: Int64, _ a
     if idxs == nil {
         return reverse(acc)
     } else {
-        return xalMachoIdxField(idxs.1, fvec, slot, (fvec[idxs.0][slot], acc))
+        return xalMachoIdxField(idxs.1, fvec, slot, (fvec[Int(idxs.0)][Int(slot)], acc))
     }
 }
 
@@ -3879,7 +3879,7 @@ private func xalMachoStageSrcs(_ idxs: [Int64], _ fvec: [Any], _ srcMap: Any, _ 
         return (reverse(acc), nil)
     } else {
         let midx = idxs.0
-        let fs = fvec[midx]
+        let fs = fvec[Int(midx)]
         let p = fs[1]
         let fhash = fs[4]
         let cached = (srcMap != nil ? srcMap[midx] : nil)
@@ -4116,7 +4116,7 @@ private func xalDarwinFindDsymutil() -> String {
         let r = sysExec(["/bin/sh", "-c", "command -v dsymutil 2>/dev/null || true"], "")
         let o0 = (r.0 == 0 ? cadr(r) : "")
         let n = Int64(o0.count)
-        let o = ((n > 1 && o0[n - 1] == 10) ? sub(o0, 0, n - 1) : o0)
+        let o = ((n > 1 && o0[Int(n - 1)] == 10) ? sub(o0, 0, n - 1) : o0)
         if xalDarwinExecFileP(o) {
             return o
         } else {

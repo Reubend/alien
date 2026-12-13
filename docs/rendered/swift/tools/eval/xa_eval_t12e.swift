@@ -1208,7 +1208,7 @@ private func xaeT12eAllVecD(_ v: Any?, _ vf: Any?, _ i: Int64, _ n: Int64, _ gen
     if i >= n {
         return (true, genv)
     } else {
-        let (r, ng) = xaeApplyTailD(vf, [v[i]], genv, d)
+        let (r, ng) = xaeApplyTailD(vf, [v[Int(i)]], genv, d)
         if xaeSingle(r) != nil {
             return xaeT12eAllVecD(v, vf, i + 1, n, ng, d)
         } else {

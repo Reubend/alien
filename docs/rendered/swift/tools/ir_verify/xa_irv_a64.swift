@@ -1457,13 +1457,13 @@ private func xavA64FuelStubP(_ imap: [Any], _ lbl: Any?, _ i: Int64, _ n: Int64)
     if i >= n {
         return nil
     } else if ({
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         return (ins.0 == "lbl" && xavLblKey(xavI1(ins)) == xavLblKey(lbl))
     }()) {
         let j = xavA64SkipLblIdx(imap, i + 1, n)
         return (j < n &&
             ({
-                let nx = imap[j]
+                let nx = imap[Int(j)]
                 return ((nx.0 == "bl" || nx.0 == "b") && xavI1(nx) == "rt_sandbox_fuel_err")
             }()))
     } else {
@@ -1473,7 +1473,7 @@ private func xavA64FuelStubP(_ imap: [Any], _ lbl: Any?, _ i: Int64, _ n: Int64)
 
 /// First index at or after `i` (below `n`) of `imap` that is no `lbl` pseudo-instruction.
 private func xavA64SkipLblIdx(_ imap: [Any], _ i: Int64, _ n: Int64) -> Int64 {
-    if (i < n && imap[i].0 == "lbl") {
+    if (i < n && imap[Int(i)].0 == "lbl") {
         return xavA64SkipLblIdx(imap, i + 1, n)
     } else {
         return i
@@ -1485,14 +1485,14 @@ private func xavA64SkipLblIdx(_ imap: [Any], _ i: Int64, _ n: Int64) -> Int64 {
 /// flags reach the check) and the one after it `b.lt` to rt_sandbox_fuel_err or a cold stub calling it, the compiler
 /// fuel tick; without that trap a guest could keep storing smaller budgets past zero until the signed fuel wraps.
 private func xavA64FuelTickErr(_ imap: [Any], _ s: Int64, _ i: Int64, _ st: [Any], _ fnName: String) -> String {
-    let ins = imap[i]
+    let ins = imap[Int(i)]
     if !((ins.0 == "str-x" || ins.0 == "stur-x") && xavA64TcOffP(st, xavI2(ins), xavI3(ins), 328)) {
         return ""
     } else {
         let n = Int64(imap.count)
         let rt = xavI1(ins)
-        let pv = (i > s ? imap[i - 1] : ["none"])
-        let nx = ((i + 1) < n ? imap[i + 1] : ["none"])
+        let pv = (i > s ? imap[Int(i - 1)] : ["none"])
+        let nx = ((i + 1) < n ? imap[Int(i + 1)] : ["none"])
         let tgt = (nx.0 == "bcond" ? xavI2(nx) : nil)
         if !(pv.0 == "subs-i" && xavI1(pv) == rt) {
             return fnName + "@" + String(i) + ": sandbox fuel [x28 + 328] store not directly after the subs-i of its fuel tick"
@@ -3197,7 +3197,7 @@ private func xavA64PrecheckLoopOpts(_ imap: [Any], _ i: Int64, _ n: Int64, _ pre
     if i >= n {
         return ""
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let e = xavA64CheckInstOp(ins, fnName, i, prevTrapBl, strictP, allowPriv)
         if !(e == "") {
             return e
@@ -3259,7 +3259,7 @@ private func xavA64StWithUbndAdd(_ st: [Any], _ imap: [Any], _ s: Int64, _ i0: I
     if i0 < (s + 2) {
         return st1
     } else {
-        let p2 = imap[i0 - 2]
+        let p2 = imap[Int(i0 - 2)]
         if (p2.0 == "add-i" &&
             xavI1(p2) == r &&
             fixnump(xavI2(p2)) != nil &&
@@ -3299,7 +3299,7 @@ private func xavA64StDropSa(_ st: [Any], _ r: Int64) -> [Any] {
 /// Set bit `bit` on slot `slot` of an AArch64 abstract state (for `hp-cand`, `clo-m`, `flags` edge refinements).
 private func xavA64StSetBit(_ st: [Any], _ slot: Int64, _ bit: Int64) -> [Any] {
     let nv = xavA64StClone(st)
-    return nv.merging([slot: st[slot] | bit]) { _, new in new }
+    return nv.merging([slot: st[Int(slot)] | bit]) { _, new in new }
 }
 
 /// Promote `r` to verified catch-record `crec-m` (clearing `unk-m` and `ccand-m` bits) on a proven `< x28+63392` edge.
@@ -3324,7 +3324,7 @@ private func xavA64StProveHp(_ st: [Any], _ r: Int64) -> [Any] {
 /// Compute taken and fallthrough refined states for a conditional branch ending block `[s, e)`.
 private func xavA64RefineBranch(_ imap: [Any], _ s: Int64, _ e: Int64, _ st: [Any]) -> ([Any], [Any]) {
     let i0 = e - 1
-    let ins0 = imap[i0]
+    let ins0 = imap[Int(i0)]
     let op0 = ins0.0
     if op0 == "cbz" {
         let r = xavI1(ins0)
@@ -3332,7 +3332,7 @@ private func xavA64RefineBranch(_ imap: [Any], _ s: Int64, _ e: Int64, _ st: [An
         let stT = ((r < 31 && !((st[27] & xavBit(r)) == 0)) ? stT0.merging([20: stT0[20] | 8]) { _, new in new } : stT0)
         let isCatch = (r == 9 && !((st[17] & xavBit(9)) == 0))
         let stF0 = (isCatch != nil ? xavA64StSetBit(st, 20, 2) : st)
-        let wr = ((r == 0 && i0 >= (s + 2) && (imap[i0 - 1]).0 == "bl") ? xavA64SaBlWrReg(xavI1(imap[i0 - 1]), imap, s, i0 - 1) : 31)
+        let wr = ((r == 0 && i0 >= (s + 2) && (imap[Int(i0 - 1)]).0 == "bl") ? xavA64SaBlWrReg(xavI1(imap[Int(i0 - 1)]), imap, s, i0 - 1) : 31)
         let stF1 = (wr < 31 ? xavA64StDropSa(stF0, wr) : stF0)
         let stF = ({
             if ((st[13].index(forKey: 5030) != nil) && (st[13].index(forKey: 5000 + r) != nil)) {
@@ -3348,14 +3348,14 @@ private func xavA64RefineBranch(_ imap: [Any], _ s: Int64, _ e: Int64, _ st: [An
         if i0 < (s + 1) {
             return (st, st)
         } else {
-            let ins1 = imap[i0 - 1]
+            let ins1 = imap[Int(i0 - 1)]
             let op1 = ins1.0
             if (op1 == "cmp-i" && xavI1(ins1) < 31) {
                 let r = xavI1(ins1)
                 let k = xavI2(ins1)
                 let cloSrc = ({
                     if (k == 4 && i0 >= (s + 2)) {
-                        let ins2 = imap[i0 - 2]
+                        let ins2 = imap[Int(i0 - 2)]
                         if (ins2.0 == "and-bm" &&
                             xavI1(ins2) == r &&
                             xavI2(ins2) < 31 &&
@@ -3447,8 +3447,8 @@ private func xavA64MatchJtblBr(_ imap: [Any], _ s: Int64, _ i0: Int64, _ dst: In
     if i0 < (s + 2) {
         return (nil, "", -1)
     } else {
-        let ld = imap[i0 - 1]
-        let ad = imap[i0 - 2]
+        let ld = imap[Int(i0 - 1)]
+        let ad = imap[Int(i0 - 2)]
         if (ld.0 == "ldr-rx" &&
             xavI1(ld) == dst &&
             xavI4(ld) == 1 &&
@@ -3487,9 +3487,9 @@ private func xavA64CatchEnterAtP(_ imap: [Any], _ s: Int64, _ lim: Int64, _ k: I
     return (k >= s &&
         (k + 5) < lim &&
         ({
-            let i0 = imap[k]
-            let i1 = imap[k + 1]
-            let i3 = imap[k + 3]
+            let i0 = imap[Int(k)]
+            let i1 = imap[Int(k + 1)]
+            let i3 = imap[Int(k + 3)]
             return (i0.0 == "stp-off" &&
                 xavI2(i0) == 29 &&
                 xavI4(i0) == 0 &&
@@ -3501,12 +3501,12 @@ private func xavA64CatchEnterAtP(_ imap: [Any], _ s: Int64, _ lim: Int64, _ k: I
                 ({
                     let r = xavI3(i0)
                     let tt = xavI1(i1)
-                    return (imap[k + 2] == ["str-x", tt, r, 16] &&
+                    return (imap[Int(k + 2)] == ["str-x", tt, r, 16] &&
                         i3.0 == "adr-lbl" &&
                         nth(1, i3) == tt &&
                         xavA64LocalLblP(nth(2, i3)) &&
-                        imap[k + 4] == ["str-x", tt, r, 24] &&
-                        imap[k + 5] == ["str-x", r, 28, 208])
+                        imap[Int(k + 4)] == ["str-x", tt, r, 24] &&
+                        imap[Int(k + 5)] == ["str-x", r, 28, 208])
                 }()) != nil)
         }()) != nil)
 }
@@ -3517,9 +3517,9 @@ private func xavA64CatchEnter5AtP(_ imap: [Any], _ s: Int64, _ lim: Int64, _ k: 
     return (k >= s &&
         (k + 4) < lim &&
         ({
-            let i0 = imap[k]
-            let i1 = imap[k + 1]
-            let i2 = imap[k + 2]
+            let i0 = imap[Int(k)]
+            let i1 = imap[Int(k + 1)]
+            let i2 = imap[Int(k + 2)]
             return (i0.0 == "stp-off" &&
                 xavI2(i0) == 29 &&
                 xavI4(i0) == 0 &&
@@ -3537,14 +3537,14 @@ private func xavA64CatchEnter5AtP(_ imap: [Any], _ s: Int64, _ lim: Int64, _ k: 
                     let r = xavI3(i0)
                     let t1 = xavI1(i1)
                     let t2 = xavI1(i2)
-                    return (imap[k + 3] == ["stp-off", t1, t2, r, 2] && imap[k + 4] == ["str-x", r, 28, 208])
+                    return (imap[Int(k + 3)] == ["stp-off", t1, t2, r, 2] && imap[Int(k + 4)] == ["str-x", r, 28, 208])
                 }()))
         }()) != nil)
 }
 
 /// Return the start of the 6- or 5-instruction catch-enter sequence that store instruction `i` belongs to, or -1.
 private func xavA64CatchEnterK(_ imap: [Any], _ s: Int64, _ lim: Int64, _ i: Int64) -> Int64 {
-    let op = imap[i].0
+    let op = imap[Int(i)].0
     if !(op == "str-x" || op == "stp-off") {
         return -1
     } else if xavA64CatchEnterAtP(imap, s, lim, i) {
@@ -3569,14 +3569,14 @@ private func xavA64CatchEnterK(_ imap: [Any], _ s: Int64, _ lim: Int64, _ i: Int
 /// True when store `i` is the compiler's catch-record pop `(ldr-x R 28 208) (ldr-x R R 0) (str-x R 28 208)`: it
 /// reinstalls the link word of the current catch top.
 private func xavA64CatchPopAtP(_ imap: [Any], _ s: Int64, _ i: Int64) -> Bool {
-    let ins = imap[i]
+    let ins = imap[Int(i)]
     return (i >= (s + 2) &&
         ins.0 == "str-x" &&
         xavI2(ins) == 28 &&
         xavI3(ins) == 208 &&
         ({
             let r = xavI1(ins)
-            return (r < 28 && imap[i - 1] == ["ldr-x", r, r, 0] && imap[i - 2] == ["ldr-x", r, 28, 208])
+            return (r < 28 && imap[Int(i - 1)] == ["ldr-x", r, r, 0] && imap[Int(i - 2)] == ["ldr-x", r, 28, 208])
         }()))
 }
 
@@ -3657,7 +3657,7 @@ private func xavA64CatchStep(_ ins: [Any], _ st: [Any], _ nst: [Any], _ imap: [A
     } else if (k >= 0 &&
         ((i == (k + 5) && xavA64CatchEnterAtP(imap, s, lim, k)) ||
             (i == (k + 4) && xavA64CatchEnter5AtP(imap, s, lim, k)))) {
-        let lk = xavLblKey(nth(2, imap[i - 2]))
+        let lk = xavLblKey(nth(2, imap[Int(i - 2)]))
         let r = xavI1(ins)
         if !(l2b.index(forKey: lk) != nil) {
             return (nil, nst, fnName + "@" + String(i) + ": catch handler label is not a local block", nil)
@@ -3750,7 +3750,7 @@ private func xavA64StepBlkBody(_ imap: [Any], _ s: Int64, _ i: Int64, _ lim: Int
     if i >= lim {
         return (true, st, "", acc, nil)
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let op = ins.0
         if (({
                 switch op {
@@ -3779,7 +3779,7 @@ private func xavA64StepBlkBody(_ imap: [Any], _ s: Int64, _ i: Int64, _ lim: Int
                 ctx
             )
         } else {
-            let nextBrk = (op == "bl" && (i + 1) < Int64(imap.count) && imap[i + 1] == ["brk", 0])
+            let nextBrk = (op == "bl" && (i + 1) < Int64(imap.count) && imap[Int(i + 1)] == ["brk", 0])
             let k = ((op == "str-x" || op == "stp-off") ? xavA64CatchEnterK(imap, s, lim, i) : -1)
             let (ok, nst, err) = xavA64StepInst(ins, st, fnEntries, localLbls, strictP, fnName, i, nextBrk, k >= 0, t2InB, ctx)
             let fe = ((ok != nil && (op == "str-x" || op == "stur-x")) ? xavA64FuelTickErr(imap, s, i, st, fnName) : "")
@@ -3840,7 +3840,7 @@ private func xavA64StepBlkBody(_ imap: [Any], _ s: Int64, _ i: Int64, _ lim: Int
 /// Validate a block terminator and return its outgoing `(dst-blk . dst-st)` edge list.
 private func xavA64StepTerm(_ imap: [Any], _ b: Int64, _ nb: Int64, _ s: Int64, _ e: Int64, _ st: [Any], _ l2b: XaiStrIntMap, _ jtblM: [String: [Any]], _ fnEntries: XaiStrSet, _ strictP: Bool, _ fnName: String, _ ctx: [Any]) -> (Bool, [Any], String) {
     let i0 = e - 1
-    let ins0 = imap[i0]
+    let ins0 = imap[Int(i0)]
     let op0 = ins0.0
     switch op0 {
     case "ret":
@@ -3892,7 +3892,7 @@ private func xavA64StepTerm(_ imap: [Any], _ b: Int64, _ nb: Int64, _ s: Int64, 
             if (l2b.index(forKey: tk) != nil) {
                 let ck = ({
                     if (op0 == "bcond" && i0 >= (s + 1)) {
-                        let ins1 = imap[i0 - 1]
+                        let ins1 = imap[Int(i0 - 1)]
                         let cs = st[13]
                         if (ins1.0 == "cmp-r" &&
                             (cs.index(forKey: xavI1(ins1)) != nil) &&
@@ -4058,13 +4058,13 @@ private func xavA64WlLoop(_ wl: [Any], _ inMap: [Int64: [Any]], _ bmap: [Any], _
     } else {
         let b = wl.0
         let nb = Int64(bmap.count)
-        let rng = bmap[b]
+        let rng = bmap[Int(b)]
         let s = rng.0
         let e = rng.1
         let st0 = inMap[b]
         let tailN = xavA64CatchUnwindLen(imap, s, e)
         let isCatchTail = tailN > 0
-        let lastOp = (imap[e - 1]).0
+        let lastOp = (imap[Int(e - 1)]).0
         let bodyEnd = ({
             if isCatchTail != nil {
                 return e - tailN
@@ -4142,7 +4142,7 @@ private func xavA64WlLoop(_ wl: [Any], _ inMap: [Int64: [Any]], _ bmap: [Any], _
             }
         } else {
             let (okt, edges, et) = xavA64StepTerm(imap, b, nb, s, e, st1, l2b, jtblM, fnEntries, strictP, fnName, ctx)
-            let (okw, wedges, ew) = (okt != nil ? xavA64TermThrowEdges(imap[e - 1], st1, fnName, e - 1) : (true, nil, ""))
+            let (okw, wedges, ew) = (okt != nil ? xavA64TermThrowEdges(imap[Int(e - 1)], st1, fnName, e - 1) : (true, nil, ""))
             if !(okt != nil) {
                 return (nil, et)
             } else if !(okw != nil) {

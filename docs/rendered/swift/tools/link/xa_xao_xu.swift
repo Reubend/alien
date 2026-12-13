@@ -18,7 +18,7 @@ func xalXuZencLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: XalStrlist) -> St
     if i >= n {
         return bytesConcat(reverse(acc))
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         return xalXuZencLoop(
             s,
             i + 1,
@@ -93,7 +93,7 @@ func xalXuCountByte(_ s: String, _ b: Int64, _ i: Int64, _ acc: Int64) -> Int64 
     if i >= Int64(s.count) {
         return acc
     } else {
-        return xalXuCountByte(s, b, i + 1, (s[i] == b ? acc + 1 : acc))
+        return xalXuCountByte(s, b, i + 1, (s[Int(i)] == b ? acc + 1 : acc))
     }
 }
 
@@ -102,7 +102,7 @@ func xalXuModnameLoop(_ s: String, _ i: Int64, _ n: Int64, _ start: Bool) -> Boo
     if i >= n {
         return !start
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 46 {
             if start {
                 return nil
@@ -167,7 +167,7 @@ func xalXuCompLoop(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return true
     } else if ({
-        let c = s[i]
+        let c = s[Int(i)]
         return ((c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 95)
     }()) {
         return xalXuCompLoop(s, i + 1, n)

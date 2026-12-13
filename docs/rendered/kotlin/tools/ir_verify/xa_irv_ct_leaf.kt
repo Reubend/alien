@@ -166,7 +166,7 @@ fun xclCoff(c: Long): Long {
 
 // Entry state: every register public, the stack pointer at offset 0, argument registers from `args` (key . value).
 fun xclInitSt(spk: Long, args: Any?): Any? {
-    val st = xclSet(listOf(i64VecMake(85L, 1L), emptyMap()), spk, xclSpv(0L, 0L))
+    val st = xclSet(listOf(LongArray(85) { 1L }, emptyMap()), spk, xclSpv(0L, 0L))
     return xclSet(xclSet(xclSetArgs(st, args), 81L, -1L), 84L, 0L)
 }
 

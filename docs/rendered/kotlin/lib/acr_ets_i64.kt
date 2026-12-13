@@ -330,8 +330,8 @@ object AcrEtsI64 {
                 } else {
                     val kn = ks.size
                     val hits = i64CountHits(tab, ks, 0L, kn, 0L)
-                    val fks = i64FillFkeys(tab, ks, 0L, kn, i64VecMake(hits, 0L), 0L)
-                    val fvs = i64FillFvals(tab, fks, 0L, hits, i64VecMake(hits, 0L))
+                    val fks = i64FillFkeys(tab, ks, 0L, kn, LongArray(hits.toInt()) { 0L }, 0L)
+                    val fvs = i64FillFvals(tab, fks, 0L, hits, LongArray(hits.toInt()) { 0L })
                     send(from, EtsI64Reply.Etsi64replymany(ref, fks, fvs))
                 }
                 return i64ShardLoopFast(tab)
@@ -390,7 +390,7 @@ object AcrEtsI64 {
                         val tcap = Core.i64tCap(tab)
                         return i64TtlPut(
                             tab,
-                            i32VecMake(tcap, -1L),
+                            IntArray(tcap.toInt()) { -1 },
                             Wh.wheelNew(nms, 16L),
                             key,
                             `val`,
@@ -419,7 +419,7 @@ object AcrEtsI64 {
             val ocap = Core.i64tCap(tab)
             val ncap = Core.i64tShrinkTarget(tab)
             val ntab: LongArray = Core.i64tResizeCopy(tab, ncap) // !unique
-            val ntn: IntArray = Core.i64tRemapTnodes(tab, ntab, tn, i32VecMake(ncap, -1L), 0L, ocap) // !unique
+            val ntn: IntArray = Core.i64tRemapTnodes(tab, ntab, tn, IntArray(ncap.toInt()) { -1 }, 0L, ocap) // !unique
             val nw: LongArray = Core.i64tRemapWheel(tab, ntab, tn, w, 0L, ocap) // !unique
             return i64ShardLoopTtl(ntab, ntn, nw)
         } else {
@@ -436,7 +436,7 @@ object AcrEtsI64 {
                 val ocap = Core.i64tCap(tab)
                 val ncap = Core.i64tShrinkTarget(tab)
                 val ntab: LongArray = Core.i64tResizeCopy(tab, ncap) // !unique
-                val ntn: IntArray = Core.i64tRemapTnodes(tab, ntab, tn, i32VecMake(ncap, -1L), 0L, ocap) // !unique
+                val ntn: IntArray = Core.i64tRemapTnodes(tab, ntab, tn, IntArray(ncap.toInt()) { -1 }, 0L, ocap) // !unique
                 val nw: LongArray = Core.i64tRemapWheel(tab, ntab, tn, w, 0L, ocap) // !unique
                 return i64TtlDispatch(ntab, ntn, nw, cmd, nowNs, nowMs, evicted)
             } else {
@@ -536,7 +536,7 @@ object AcrEtsI64 {
                 val ocap = Core.i64tCap(tab)
                 val ntab: LongArray = Core.i64tGrowCopy(tab) // !unique
                 val ncap = Core.i64tCap(ntab)
-                val ntn: IntArray = Core.i64tRemapTnodes(tab, ntab, tn, i32VecMake(ncap, -1L), 0L, ocap) // !unique
+                val ntn: IntArray = Core.i64tRemapTnodes(tab, ntab, tn, IntArray(ncap.toInt()) { -1 }, 0L, ocap) // !unique
                 val nw: LongArray = Core.i64tRemapWheel(tab, ntab, tn, w, 0L, ocap) // !unique
                 return i64TtlPutFinish(ntab, ntn, nw, key, `val`, withTtl, expMs, from, ref)
             }
@@ -597,7 +597,7 @@ object AcrEtsI64 {
                 val ocap = Core.i64tCap(tab)
                 val ntab: LongArray = Core.i64tGrowCopy(tab) // !unique
                 val ncap = Core.i64tCap(ntab)
-                val ntn: IntArray = Core.i64tRemapTnodes(tab, ntab, tn, i32VecMake(ncap, -1L), 0L, ocap) // !unique
+                val ntn: IntArray = Core.i64tRemapTnodes(tab, ntab, tn, IntArray(ncap.toInt()) { -1 }, 0L, ocap) // !unique
                 val nw: LongArray = Core.i64tRemapWheel(tab, ntab, tn, w, 0L, ocap) // !unique
                 return i64ShardLoopTtl(Core.i64tPutNoGrow(ntab, key, nxt), ntn, nw)
             }
@@ -626,7 +626,7 @@ object AcrEtsI64 {
                     val ocap = Core.i64tCap(tab)
                     val ntab: LongArray = Core.i64tGrowCopy(tab) // !unique
                     val ncap = Core.i64tCap(ntab)
-                    val ntn: IntArray = Core.i64tRemapTnodes(tab, ntab, tn, i32VecMake(ncap, -1L), 0L, ocap) // !unique
+                    val ntn: IntArray = Core.i64tRemapTnodes(tab, ntab, tn, IntArray(ncap.toInt()) { -1 }, 0L, ocap) // !unique
                     val nw: LongArray = Core.i64tRemapWheel(tab, ntab, tn, w, 0L, ocap) // !unique
                     return i64TtlPutMany(ntab, ntn, nw, ks, vs, i, n, from, ref)
                 }
@@ -818,8 +818,8 @@ object AcrEtsI64 {
                 } else {
                     val kn = ks.size
                     val hits = i64CountHits(tab, ks, 0L, kn, 0L)
-                    val fks = i64FillFkeys(tab, ks, 0L, kn, i64VecMake(hits, 0L), 0L)
-                    val fvs = i64FillFvals(tab, fks, 0L, hits, i64VecMake(hits, 0L))
+                    val fks = i64FillFkeys(tab, ks, 0L, kn, LongArray(hits.toInt()) { 0L }, 0L)
+                    val fvs = i64FillFvals(tab, fks, 0L, hits, LongArray(hits.toInt()) { 0L })
                     send(from, EtsI64Reply.Etsi64replymany(ref, fks, fvs))
                 }
                 return i64ShardLoopTtl(tab, tn, w)
@@ -877,7 +877,7 @@ object AcrEtsI64 {
         val seed = i64FreshSeed()
         val sseed = Core.splitmix61Seeded(seed, 712545724962285505L)
         val p0: Any? /* pid<EtsI64Cmd> */ = spawn({ i64ShardLoopFast(Core.i64tNewSeeded(cap, sseed)) }, null)
-        val sv = i64SpawnShards(1L, n, cap, sseed, vecMake(n, p0))
+        val sv = i64SpawnShards(1L, n, cap, sseed, List(n.toInt()) { p0 })
         return EtsI64Table(sv, n, seed)
     }
 
@@ -1440,12 +1440,12 @@ object AcrEtsI64 {
                         return i64AwaitWrites(sent, ref, dl)
                     }
                 } else {
-                    val sids = i64AssignSids(keys, 0L, n, ns, tbl.seed, i32VecMake(n, 0L))
-                    val cnts = i64TallySids(sids, 0L, n, i32VecMake(ns, 0L))
-                    val offs = i64PrefixSums(cnts, 0L, ns, 0L, i32VecMake(ns + 1L, 0L))
-                    val pos = i64PlanPos(sids, 0L, n, alVecSub(offs, 0L, ns), i32VecMake(n, 0L))
-                    val pks = i64ScatterVec(keys, pos, 0L, n, i64VecMake(n, 0L))
-                    val pvs = i64ScatterVec(vals, pos, 0L, n, i64VecMake(n, 0L))
+                    val sids = i64AssignSids(keys, 0L, n, ns, tbl.seed, IntArray(n.toInt()) { 0 })
+                    val cnts = i64TallySids(sids, 0L, n, IntArray(ns.toInt()) { 0 })
+                    val offs = i64PrefixSums(cnts, 0L, ns, 0L, IntArray((ns + 1L).toInt()) { 0 })
+                    val pos = i64PlanPos(sids, 0L, n, alVecSub(offs, 0L, ns), IntArray(n.toInt()) { 0 })
+                    val pks = i64ScatterVec(keys, pos, 0L, n, LongArray(n.toInt()) { 0L })
+                    val pvs = i64ScatterVec(vals, pos, 0L, n, LongArray(n.toInt()) { 0L })
                     val sent = i64SendPutSlices(svec, pks, pvs, offs, 0L, ns, me, ref, dl, 0L)
                     if (sent < 0L) {
                         return null
@@ -1517,7 +1517,7 @@ object AcrEtsI64 {
     // !caps: (!io !actors)
     private fun i64AwaitReads(n: Long, ref: Long, dl: Long, kcs: List<LongArray>, vcs: List<LongArray>, tot: Long): Pair<LongArray, LongArray>? {
         if (n <= 0L) {
-            return Pair(i64ConcatChunks(kcs, i64VecMake(tot, 0L), 0L), i64ConcatChunks(vcs, i64VecMake(tot, 0L), 0L))
+            return Pair(i64ConcatChunks(kcs, LongArray(tot.toInt()) { 0L }, 0L), i64ConcatChunks(vcs, LongArray(tot.toInt()) { 0L }, 0L))
         } else {
             val __msg = alRecvTimeout(i64BatchWait(dl)) // recv-match
             if (__msg == null) {
@@ -1584,7 +1584,7 @@ object AcrEtsI64 {
     fun etsI64GetMany(tbl: EtsI64Table, keys: LongArray): Pair<LongArray, LongArray>? {
         val n = keys.size
         if (n == 0L) {
-            return Pair(i64VecMake(0L, 0L), i64VecMake(0L, 0L))
+            return Pair(LongArray(0) { 0L }, LongArray(0) { 0L })
         } else {
             val ns = tbl.nShards
             val svec = tbl.shards
@@ -1607,11 +1607,11 @@ object AcrEtsI64 {
                     return i64AwaitReads(sent, ref, dl, null, null, 0L)
                 }
             } else {
-                val sids = i64AssignSids(keys, 0L, n, ns, tbl.seed, i32VecMake(n, 0L))
-                val cnts = i64TallySids(sids, 0L, n, i32VecMake(ns, 0L))
-                val offs = i64PrefixSums(cnts, 0L, ns, 0L, i32VecMake(ns + 1L, 0L))
-                val pos = i64PlanPos(sids, 0L, n, alVecSub(offs, 0L, ns), i32VecMake(n, 0L))
-                val pks = i64ScatterVec(keys, pos, 0L, n, i64VecMake(n, 0L))
+                val sids = i64AssignSids(keys, 0L, n, ns, tbl.seed, IntArray(n.toInt()) { 0 })
+                val cnts = i64TallySids(sids, 0L, n, IntArray(ns.toInt()) { 0 })
+                val offs = i64PrefixSums(cnts, 0L, ns, 0L, IntArray((ns + 1L).toInt()) { 0 })
+                val pos = i64PlanPos(sids, 0L, n, alVecSub(offs, 0L, ns), IntArray(n.toInt()) { 0 })
+                val pks = i64ScatterVec(keys, pos, 0L, n, LongArray(n.toInt()) { 0L })
                 val sent = i64SendGetSlices(svec, pks, offs, 0L, ns, me, ref, dl, 0L)
                 if (sent < 0L) {
                     return null

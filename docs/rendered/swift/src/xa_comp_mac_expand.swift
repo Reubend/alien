@@ -61,7 +61,7 @@ func xaQqVecToList(_ v: Any?, _ i: Any?, _ acc: Any?) -> Any? {
     if i < 0 {
         return acc
     } else {
-        return xaQqVecToList(v, i - 1, (v[i], acc))
+        return xaQqVecToList(v, i - 1, (v[Int(i)], acc))
     }
 }
 

@@ -2659,8 +2659,8 @@ func xaDwPvecStr(_ pv: Any?, _ plen: Any?, _ rv: Any?, _ rlen: Any?, _ pi: Any?,
     if pi >= plen {
         return xaDwJoin(reverse(acc))
     } else {
-        let hit = (ri < rlen && pi == rv[ri])
-        let w = (hit != nil ? rv[ri + 1] : pv[pi])
+        let hit = (ri < rlen && pi == rv[Int(ri)])
+        let w = (hit != nil ? rv[Int(ri + 1)] : pv[Int(pi)])
         return xaDwPvecStr(pv, plen, rv, rlen, pi + 1, (hit != nil ? ri + 2 : ri), (xaDwWordStr(w), acc))
     }
 }

@@ -78,8 +78,8 @@ private func xaAirRtW1dCrc32cNext(_ t0: Any?, _ prev: Any?, _ i: Any?, _ out: An
     if i >= 256 {
         return out
     } else {
-        let p = prev[i]
-        let nx = t0[p & 255] ^ (p >> 8)
+        let p = prev[Int(i)]
+        let nx = t0[Int(p & 255)] ^ (p >> 8)
         return xaAirRtW1dCrc32cNext(t0, prev, i + 1, i64VecSet(out, i, nx))
     }
 }
@@ -89,7 +89,7 @@ private func xaAirRtW1dCrc32cSer(_ tbl: Any?, _ i: Any?, _ acc: Any?) -> Any? {
     if i >= 256 {
         return acc
     } else {
-        let w = tbl[i]
+        let w = tbl[Int(i)]
         let b0 = w & 255
         let b1 = (w >> 8) & 255
         let b2 = (w >> 16) & 255
@@ -104,14 +104,14 @@ private func xaAirRtW1dCrc32cS8Loop(_ t0: Any?, _ cur: Any?, _ k: Any?, _ acc: A
     if k >= 7 {
         return reverse(acc1)
     } else {
-        let nxt = xaAirRtW1dCrc32cNext(t0, cur, 0, i64VecMake(256, 0))
+        let nxt = xaAirRtW1dCrc32cNext(t0, cur, 0, [Int64](repeating: 0, count: 256))
         return xaAirRtW1dCrc32cS8Loop(t0, nxt, k + 1, acc1)
     }
 }
 
 /// Returns the 8192-byte little-endian slicing-by-8 Castagnoli CRC32C table (T0..T7).
 func xaAirRtW1dCrc32cS8Bytes() -> Any? {
-    let t0 = xaAirRtW1dCrc32cT0(0, i64VecMake(256, 0))
+    let t0 = xaAirRtW1dCrc32cT0(0, [Int64](repeating: 0, count: 256))
     return xaAirRtW1dCrc32cS8Loop(t0, t0, 0, nil)
 }
 

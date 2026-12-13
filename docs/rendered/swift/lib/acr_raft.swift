@@ -477,6 +477,7 @@ enum AcrRaft {
             term >= 1152921504606846974 ||
             candidate < 0 ||
             lastTerm < 0 ||
+            lastTerm > term ||
             lastIndex < 0 ||
             lastIndex >= 1152921504606846974) {
             return (st, nil)
@@ -495,9 +496,11 @@ enum AcrRaft {
         }
     }
 
-    /// Process RequestVoteReply: step down on higher term, else report whether the vote counts now.
+    /// Process RequestVoteReply: ignore out-of-range terms, step down on higher term, else count vote.
     static func raftHandleVoteReply(_ st: RaftNodeState, _ replyTerm: Int64, _ granted: Bool) -> (RaftNodeState, Bool) {
-        if replyTerm > st.term {
+        if replyTerm >= 1152921504606846974 {
+            return (st, nil)
+        } else if replyTerm > st.term {
             return (stepDownIfHigher(st, replyTerm), nil)
         } else {
             return (st, (granted && st.role == "candidate" && replyTerm == st.term))
@@ -523,8 +526,8 @@ enum AcrRaft {
     }
 
     /// Single-pass contiguity check + conflict-only merge + entry count; returns (cons merged last-new)
-    /// or nil if entries are non-contiguous, carry invalid terms, open a gap, or conflict with committed/snapshot state.
-    private static func mergeContiguous(_ st: RaftNodeState, _ entries: [RaftLogEntry], _ expectedIndex: Int64, _ rpcTerm: Int64) -> (RaftNodeState, Int64)? {
+    /// or nil if entries are non-contiguous, carry non-monotonic or invalid terms, or conflict with committed/snapshot state.
+    private static func mergeContiguous(_ st: RaftNodeState, _ entries: [RaftLogEntry], _ expectedIndex: Int64, _ rpcTerm: Int64, _ prevTerm: Int64) -> (RaftNodeState, Int64)? {
         if entries == nil {
             return (st, expectedIndex - 1)
         } else {
@@ -538,25 +541,25 @@ enum AcrRaft {
                 let last = st.lastIndex
                 let nextExp = expectedIndex + 1
                 if i < snap {
-                    return mergeContiguous(st, entries.1, nextExp, rpcTerm)
-                } else if et > rpcTerm {
+                    return mergeContiguous(st, entries.1, nextExp, rpcTerm, prevTerm)
+                } else if (et > rpcTerm || et < prevTerm) {
                     return nil
                 } else if i == snap {
                     if et == st.snapshotTerm {
-                        return mergeContiguous(st, entries.1, nextExp, rpcTerm)
+                        return mergeContiguous(st, entries.1, nextExp, rpcTerm, et)
                     } else {
                         return nil
                     }
                 } else if i > (last + 1) {
                     return nil
                 } else if i == (last + 1) {
-                    return mergeContiguous(stAppend(st, e), entries.1, nextExp, rpcTerm)
+                    return mergeContiguous(stAppend(st, e), entries.1, nextExp, rpcTerm, et)
                 } else if raftTermAt(st, i) == et {
-                    return mergeContiguous(st, entries.1, nextExp, rpcTerm)
+                    return mergeContiguous(st, entries.1, nextExp, rpcTerm, et)
                 } else if i <= st.commitIndex {
                     return nil
                 } else {
-                    return mergeContiguous(stAppend(stTruncateAfter(st, i - 1), e), entries.1, nextExp, rpcTerm)
+                    return mergeContiguous(stAppend(stTruncateAfter(st, i - 1), e), entries.1, nextExp, rpcTerm, et)
                 }
             }
         }
@@ -569,12 +572,16 @@ enum AcrRaft {
             return (st, nil)
         } else {
             let st1 = becomeFollower(stepDownIfHigher(st, term))
-            if (prevIndex < 0 || prevIndex >= 1152921504606846974 || prevTerm < 0 || prevIndex > st1.lastIndex) {
+            if (prevIndex < 0 ||
+                prevIndex >= 1152921504606846974 ||
+                prevTerm < 0 ||
+                prevTerm > term ||
+                prevIndex > st1.lastIndex) {
                 return (st1, nil)
             } else if (prevIndex >= st1.snapshotIndex && !(raftTermAt(st1, prevIndex) == prevTerm)) {
                 return (st1, nil)
             } else {
-                let res = mergeContiguous(st1, entries, prevIndex + 1, term)
+                let res = mergeContiguous(st1, entries, prevIndex + 1, term, prevTerm)
                 if res == nil {
                     return (st1, nil)
                 } else {
@@ -607,7 +614,8 @@ enum AcrRaft {
             term >= 1152921504606846974 ||
             lastIncludedIndex <= 0 ||
             lastIncludedIndex >= 1152921504606846974 ||
-            lastIncludedTerm < 0) {
+            lastIncludedTerm < 0 ||
+            lastIncludedTerm > term) {
             return (st, nil)
         } else {
             let st1 = becomeFollower(stepDownIfHigher(st, term))
@@ -1033,7 +1041,9 @@ enum AcrRaft {
 
     /// AppendEntriesReply core using dynamic voter set vs.
     private static func appendReplyVoters(_ st: RaftNodeState, _ peer: Int64, _ replyTerm: Int64, _ success: Bool, _ matchIdx: Int64, _ vs: [Int64]) -> RaftNodeState {
-        if replyTerm > st.term {
+        if replyTerm >= 1152921504606846974 {
+            return st
+        } else if replyTerm > st.term {
             return stepDownIfHigher(st, replyTerm)
         } else if (!(st.role == "leader") || replyTerm < st.term) {
             return st
@@ -1067,7 +1077,9 @@ enum AcrRaft {
 
     /// InstallSnapshotReply core using dynamic voter set vs.
     private static func snapshotReplyVoters(_ st: RaftNodeState, _ peer: Int64, _ replyTerm: Int64, _ success: Bool, _ snapIndex: Int64, _ vs: [Int64]) -> RaftNodeState {
-        if replyTerm > st.term {
+        if replyTerm >= 1152921504606846974 {
+            return st
+        } else if replyTerm > st.term {
             return stepDownIfHigher(st, replyTerm)
         } else if (!(st.role == "leader") || replyTerm < st.term || !success) {
             return st
@@ -1233,15 +1245,19 @@ enum AcrRaft {
     // !caps: !actors
     private static func startElection(_ rt: RaftNodeRt) -> RaftNodeRt {
         let st = rt.st
-        let id = st.id
-        let st1 = raftnodestateWithVotedFor(raftnodestateWithRole(raftnodestateWithTerm(st, st.term + 1), "candidate"), id)
-        let pr = persistMeta(raftnodertWithLeaderHint(raftnodertWithVotes(raftnodertWithSt(rt, st1), [:].merging([id: true]) { _, new in new }), -1))
-        if !(pr.1 != nil) {
-            return raftnodertWithStoreSeq(rt, pr.0.storeSeq)
+        if st.term >= 1152921504606846973 {
+            return rt
         } else {
-            let rt1 = pr.0
-            broadcastVote(rt1, rt1.voters)
-            return maybeWin(rt1)
+            let id = st.id
+            let st1 = raftnodestateWithVotedFor(raftnodestateWithRole(raftnodestateWithTerm(st, st.term + 1), "candidate"), id)
+            let pr = persistMeta(raftnodertWithLeaderHint(raftnodertWithVotes(raftnodertWithSt(rt, st1), [:].merging([id: true]) { _, new in new }), -1))
+            if !(pr.1 != nil) {
+                return raftnodertWithStoreSeq(rt, pr.0.storeSeq)
+            } else {
+                let rt1 = pr.0
+                broadcastVote(rt1, rt1.voters)
+                return maybeWin(rt1)
+            }
         }
     }
 

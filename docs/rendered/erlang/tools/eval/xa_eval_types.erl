@@ -1666,30 +1666,19 @@ xae_split_contracts_loop(Forms, ReqsRev, EnsRev, DecsRev) ->
         is_atom(al_car(al_car(Forms)))) of
         true ->
             Hd = string:lowercase(al_str(al_car(al_car(Forms)))),
-            case (Hd =:= "requires") of
-                true -> xae_split_contracts_loop(
-                    al_cdr(Forms),
-                    xae_rev_append(al_cdr(al_car(Forms)), ReqsRev),
-                    EnsRev,
-                    DecsRev
-                );
-                false -> case (Hd =:= "ensures") of
-                    true -> xae_split_contracts_loop(
-                        al_cdr(Forms),
-                        ReqsRev,
-                        xae_rev_append(al_cdr(al_car(Forms)), EnsRev),
-                        DecsRev
-                    );
-                    false -> case (Hd =:= "decreases") of
-                        true -> xae_split_contracts_loop(
-                            al_cdr(Forms),
-                            ReqsRev,
-                            EnsRev,
-                            xae_rev_append(al_cdr(al_car(Forms)), DecsRev)
-                        );
-                        false -> al_vec([lists:reverse(ReqsRev), lists:reverse(EnsRev), lists:reverse(DecsRev), Forms])
+            Tail = al_cdr(al_car(Forms)),
+            case ((Hd =:= "requires") orelse (Hd =:= "ensures") orelse (Hd =:= "decreases")) of
+                true -> case (not al_truthy(xae_proper_list_p(Tail))) of
+                    true -> xae_raise("Malformed expression: improper argument list");
+                    false -> case (Hd =:= "requires") of
+                        true -> xae_split_contracts_loop(al_cdr(Forms), xae_rev_append(Tail, ReqsRev), EnsRev, DecsRev);
+                        false -> case (Hd =:= "ensures") of
+                            true -> xae_split_contracts_loop(al_cdr(Forms), ReqsRev, xae_rev_append(Tail, EnsRev), DecsRev);
+                            false -> xae_split_contracts_loop(al_cdr(Forms), ReqsRev, EnsRev, xae_rev_append(Tail, DecsRev))
+                        end
                     end
-                end
+                end;
+                false -> al_vec([lists:reverse(ReqsRev), lists:reverse(EnsRev), lists:reverse(DecsRev), Forms])
             end;
         false -> al_vec([lists:reverse(ReqsRev), lists:reverse(EnsRev), lists:reverse(DecsRev), Forms])
     end.
@@ -3073,8 +3062,8 @@ xae_promote_data_variants(Vs, Smap, Tpset, Acc) ->
 %% Normalizes both (struct S (f1 f2)) and (struct S f1 f2) field-list syntaxes into a uniform field list,
 %% auto-promoting bare 0-arity declared/builtin/type-param field specs to typed `(name Type)` pairs.
 xae_defstruct_raw_fields(R2, Tpset, Smap) ->
-    Raw = case (R2 =:= nil orelse R2 =:= []) of
-        true -> nil;
+    Raw = case (not (is_list(R2) andalso R2 =/= [])) of
+        true -> R2;
         false -> case al_truthy(xae_t21a_carrier_r2_p(R2)) of
             true -> xae_t21a_unwrap_carrier_r2(R2);
             false -> case (al_null(al_cdr(R2)) andalso (al_null(al_car(R2)) orelse al_pairp(al_car(R2)))) of

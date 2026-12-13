@@ -15,7 +15,7 @@ func xaModRestP(_ c: Any?) -> Any? {
 func xaModValidSegLoop(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
-    } else if xaModRestP(s[i]) != nil {
+    } else if xaModRestP(s[Int(i)]) != nil {
         return xaModValidSegLoop(s, i + 1, n)
     } else {
         return nil
@@ -36,7 +36,7 @@ func xaModValidNameLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ dotstart: Any?, _ seg
     if i >= n {
         return (i > dotstart && segCnt <= 8)
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 46 {
             if (i == dotstart || segCnt >= 8) {
                 return nil
@@ -70,7 +70,7 @@ func xaModLastSlash(_ s: Any?, _ i: Any?, _ last: Any?) -> Any? {
     if i >= Int64(s.count) {
         return last
     } else {
-        return xaModLastSlash(s, i + 1, (s[i] == 47 ? i : last))
+        return xaModLastSlash(s, i + 1, (s[Int(i)] == 47 ? i : last))
     }
 }
 

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 19 fns, 0 structs | 11 effectful]
+% [Alien pure view (erlang) | 19 fns, 0 structs | 12 effectful]
 % effects: sys-exec=1
 -module(alien_mod).
 -export([xao_guard_keep_all/1, xao_optimize_program_guarded_res/6, xao_optimize_program_guarded_res_lg/7, xao_optimize_program_guarded_ex/7, xao_optimize_program_guarded/6, xao_law_notes_loop/2, xao_format_stats/8, xao_parse_program_file/2, xao_run_optimize_file/1, xa_cli_main/0]).
@@ -255,34 +255,66 @@ xao_validate_out_path(Flag, OutPath) ->
         end
     end.
 
-%% Lexically normalize path `p` by collapsing repeated `/` and `.` segments for non-existent path alias detection.
+%% Lexically normalize path `p`, collapsing repeated `/`, `.`, and `..` segments for non-existent path alias detection.
 % local
-% -spec xao_norm_path_loop(string(), integer(), integer(), integer(), list(string())) -> list(string()).
-xao_norm_path_loop(P, I, N, SegStart, Acc) ->
+% -spec xao_norm_path_loop(string(), integer(), integer(), integer(), boolean(), list(string())) -> list(string()).
+xao_norm_path_loop(P, I, N, SegStart, AbsP, Acc) ->
     case (I > N) of
         true -> lists:reverse(Acc);
         false -> case ((I < N) andalso (not (al_at(P, I) =:= 47))) of
-            true -> xao_norm_path_loop(P, al_wrap((I + 1)), N, SegStart, Acc);
+            true -> xao_norm_path_loop(P, al_wrap((I + 1)), N, SegStart, AbsP, Acc);
             false -> Seg = al_sub(P, SegStart, I),
             xao_norm_path_loop(
                 P,
                 al_wrap((I + 1)),
                 N,
                 al_wrap((I + 1)),
+                AbsP,
                 case ((al_len(Seg) =:= 0) orelse (Seg =:= ".")) of
                     true -> Acc;
-                    false -> al_cons(Seg, Acc)
+                    false -> case (Seg =:= "..") of
+                        true -> case ((is_list(Acc) andalso Acc =/= []) andalso (not (al_car(Acc) =:= ".."))) of
+                            true -> al_cdr(Acc);
+                            false -> case al_truthy(AbsP) of
+                                true -> Acc;
+                                false -> al_cons("..", Acc)
+                            end
+                        end;
+                        false -> al_cons(Seg, Acc)
+                    end
                 end
             )
         end
     end.
 
-%% Return a canonically formatted lexical path for comparing two output paths before either exists.
+%% Return a canonically formatted lexical path (anchored at CWD when relative) for comparing output paths before either exists.
 % local
+% !caps: (!fs-ro !try)
 % -spec xao_norm_path(string()) -> string().
 xao_norm_path(P) ->
-    AbsP = ((al_len(P) > 0) andalso (al_at(P, 0) =:= 47)),
-    Segs = xao_norm_path_loop(P, 0, al_len(P), 0, nil),
+    RawAbs = ((al_len(P) > 0) andalso (al_at(P, 0) =:= 47)),
+    Cr = case al_truthy(RawAbs) of
+        true -> nil;
+        false -> al_try(fun() -> sys_getcwd() end)
+    end,
+    Cwd = case ((is_tuple(Cr) andalso element(1, Cr) =:= al_vec) andalso
+        (al_at(Cr, 0) =:= ok) andalso
+        is_list(al_at(Cr, 1)) andalso
+        (al_len(al_at(Cr, 1)) > 0) andalso
+        (al_at(al_at(Cr, 1), 0) =:= 47)) of
+        true -> al_at(Cr, 1);
+        false -> nil
+    end,
+    Full = case ((not al_truthy(RawAbs)) andalso (not (Cwd =:= nil orelse Cwd =:= []))) of
+        true -> (Cwd ++ "/" ++ P);
+        false -> P
+    end,
+    AbsP = case RawAbs of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            (not (Cwd =:= nil orelse Cwd =:= []))
+    end,
+    Segs = xao_norm_path_loop(Full, 0, al_len(Full), 0, AbsP, nil),
     Joined = string_join(Segs, "/"),
     case al_truthy(AbsP) of
         true -> ("/" ++ Joined);

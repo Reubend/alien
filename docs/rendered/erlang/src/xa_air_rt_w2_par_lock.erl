@@ -1751,26 +1751,8 @@ xa_air_rt_w2p_lock_part_10() ->
             [[m, i64]],
             '->',
             nil,
-            [attrs, noguard, 'no-tc'],
-            ['if', ['!=', [xadd, i64, ['i64->ptr', m], 8, -1], 1], [ret]],
-            [
-                'let',
-                [[bytes, i64, [load, i64, ['i64->ptr', m], 0]]],
-                [
-                    impl,
-                    [
-                        'linux-kernel',
-                        [
-                            'if',
-                            ['!=', ['and', [load, i64, ['i64->ptr', m], 16], 4], 0],
-                            [tailcall, "rt_w1s_slab_pool_put", m, bytes]
-                        ],
-                        ['sys-void', munmap, m, bytes]
-                    ],
-                    [apple, ['call-void', "rt_pal_munmap_raw", m, bytes]],
-                    [portable, ['sys-void', munmap, m, bytes]]
-                ]
-            ]
+            [attrs, noguard],
+            [tailcall, "rt_w1s_slab_drop_tc", m]
         ]
     ].
 

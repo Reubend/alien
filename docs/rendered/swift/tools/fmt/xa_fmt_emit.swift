@@ -6,7 +6,7 @@
 private func xafCountLeadSpacesLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: Int64) -> Int64 {
     if i >= n {
         return acc
-    } else if s[i] == 32 {
+    } else if s[Int(i)] == 32 {
         return xafCountLeadSpacesLoop(s, i + 1, n, acc + 1)
     } else {
         return acc
@@ -190,7 +190,7 @@ func xafEmitCondClauses(_ src: Any?, _ cls: Any?, _ col: Any?, _ acc: Any?) -> A
 func xafFindLastSlash(_ s: Any?, _ i: Any?) -> Any? {
     if i < 0 {
         return -1
-    } else if s[i] == 47 {
+    } else if s[Int(i)] == 47 {
         return i
     } else {
         return xafFindLastSlash(s, i - 1)
@@ -603,7 +603,7 @@ func xafBarEscapeAtom(_ s: String, _ i: Int64, _ n: Int64, _ acc: XafStrlist) ->
     if i >= n {
         return bytesConcat(reverse(("|", acc)))
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 124 {
             return xafBarEscapeAtom(s, i + 1, n, ("\\|", acc))
         } else if c == 92 {
@@ -1466,7 +1466,7 @@ func xafIndSameFormsP(_ a: String, _ b: String) -> Bool {
 func xafIndentNormalize(_ src: String) -> Any {
     let n = Int64(src.count)
     let sbEnd = xafShebangEnd(src)
-    let start = ((sbEnd > 0 && src[sbEnd - 1] == 10) ? sbEnd - 1 : sbEnd)
+    let start = ((sbEnd > 0 && src[Int(sbEnd - 1)] == 10) ? sbEnd - 1 : sbEnd)
     let m = xafIndScanLoop(src, start, n, sbEnd, [:])
     if m == "err" {
         return "err"

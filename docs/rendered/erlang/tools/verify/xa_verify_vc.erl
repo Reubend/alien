@@ -1872,6 +1872,9 @@ xan_nonnull_validated_kind_p(K) ->
             (K =:= str) orelse
             (K =:= sym) orelse
             (K =:= slice) orelse
+            (K =:= strbuf) orelse
+            (K =:= 'ext-bytes') orelse
+            (K =:= 'mut-bytes') orelse
             (K =:= pid) orelse
             (K =:= i64vec) orelse
             (K =:= i32vec) orelse
@@ -1941,6 +1944,9 @@ xan_type_pred_op_p(Op) ->
         symbolp -> true;
         pidp -> true;
         slicep -> true;
+        strbufp -> true;
+        'ext-bytes-p' -> true;
+        'mut-bytes-p' -> true;
         mapp -> true;
         functionp -> true;
         vecp -> true;
@@ -2060,63 +2066,81 @@ xan_pred_kind_match(Op, K) ->
                                             true -> yes;
                                             false -> no
                                         end;
-                                        false -> case (Op =:= mapp) of
-                                            true -> case ((K =:= map) orelse
-                                                ((is_list(K) andalso K =/= []) andalso (al_car(K) =:= map)) orelse
-                                                al_truthy(xan_t15_rec_kind_p(K))) of
+                                        false -> case (Op =:= strbufp) of
+                                            true -> case (K =:= strbuf) of
                                                 true -> yes;
                                                 false -> no
                                             end;
-                                            false -> case (Op =:= functionp) of
-                                                true -> case ((K =:= fn) orelse
-                                                    ((is_list(K) andalso K =/= []) andalso ((al_car(K) =:= fn) orelse (al_car(K) =:= 'fn-eff')))) of
+                                            false -> case (Op =:= 'ext-bytes-p') of
+                                                true -> case (K =:= 'ext-bytes') of
                                                     true -> yes;
                                                     false -> no
                                                 end;
-                                                false -> case (Op =:= 'i64-vecp') of
-                                                    true -> case (K =:= i64vec) of
+                                                false -> case (Op =:= 'mut-bytes-p') of
+                                                    true -> case (K =:= 'mut-bytes') of
                                                         true -> yes;
                                                         false -> no
                                                     end;
-                                                    false -> case (Op =:= 'i32-vecp') of
-                                                        true -> case (K =:= i32vec) of
+                                                    false -> case (Op =:= mapp) of
+                                                        true -> case ((K =:= map) orelse
+                                                            ((is_list(K) andalso K =/= []) andalso (al_car(K) =:= map)) orelse
+                                                            al_truthy(xan_t15_rec_kind_p(K))) of
                                                             true -> yes;
                                                             false -> no
                                                         end;
-                                                        false -> case (Op =:= 'u8-vecp') of
-                                                            true -> case (K =:= u8vec) of
+                                                        false -> case (Op =:= functionp) of
+                                                            true -> case ((K =:= fn) orelse
+                                                                ((is_list(K) andalso K =/= []) andalso ((al_car(K) =:= fn) orelse (al_car(K) =:= 'fn-eff')))) of
                                                                 true -> yes;
                                                                 false -> no
                                                             end;
-                                                            false -> case (Op =:= 'f32-vecp') of
-                                                                true -> case (K =:= f32vec) of
+                                                            false -> case (Op =:= 'i64-vecp') of
+                                                                true -> case (K =:= i64vec) of
                                                                     true -> yes;
                                                                     false -> no
                                                                 end;
-                                                                false -> case (Op =:= 'f64-vecp') of
-                                                                    true -> case (K =:= f64vec) of
+                                                                false -> case (Op =:= 'i32-vecp') of
+                                                                    true -> case (K =:= i32vec) of
                                                                         true -> yes;
                                                                         false -> no
                                                                     end;
-                                                                    false -> case (Op =:= pvecp) of
-                                                                        true -> case ((K =:= pvec) orelse ((is_list(K) andalso K =/= []) andalso (al_car(K) =:= pvec))) of
+                                                                    false -> case (Op =:= 'u8-vecp') of
+                                                                        true -> case (K =:= u8vec) of
                                                                             true -> yes;
-                                                                            false -> case (al_truthy(xan_vec_kind_p(K)) orelse al_truthy(xan_tuple_kind_p(K))) of
-                                                                                true -> 'maybe';
-                                                                                false -> no
-                                                                            end
+                                                                            false -> no
                                                                         end;
-                                                                        false -> case (Op =:= vecp) of
-                                                                            true -> case ((not al_truthy(xan_t15_rec_kind_p(K))) andalso
-                                                                                (al_truthy(xan_vec_kind_p(K)) orelse
-                                                                                    al_truthy(xan_tuple_kind_p(K)) orelse
-                                                                                    (K =:= pvec) orelse
-                                                                                    ((is_list(K) andalso K =/= []) andalso (al_car(K) =:= pvec)) orelse
-                                                                                    ((is_list(K) andalso K =/= []) andalso ((al_car(K) =:= struct) orelse (al_car(K) =:= data))))) of
+                                                                        false -> case (Op =:= 'f32-vecp') of
+                                                                            true -> case (K =:= f32vec) of
                                                                                 true -> yes;
                                                                                 false -> no
                                                                             end;
-                                                                            false -> 'maybe'
+                                                                            false -> case (Op =:= 'f64-vecp') of
+                                                                                true -> case (K =:= f64vec) of
+                                                                                    true -> yes;
+                                                                                    false -> no
+                                                                                end;
+                                                                                false -> case (Op =:= pvecp) of
+                                                                                    true -> case ((K =:= pvec) orelse ((is_list(K) andalso K =/= []) andalso (al_car(K) =:= pvec))) of
+                                                                                        true -> yes;
+                                                                                        false -> case (al_truthy(xan_vec_kind_p(K)) orelse al_truthy(xan_tuple_kind_p(K))) of
+                                                                                            true -> 'maybe';
+                                                                                            false -> no
+                                                                                        end
+                                                                                    end;
+                                                                                    false -> case (Op =:= vecp) of
+                                                                                        true -> case ((not al_truthy(xan_t15_rec_kind_p(K))) andalso
+                                                                                            (al_truthy(xan_vec_kind_p(K)) orelse
+                                                                                                al_truthy(xan_tuple_kind_p(K)) orelse
+                                                                                                (K =:= pvec) orelse
+                                                                                                ((is_list(K) andalso K =/= []) andalso (al_car(K) =:= pvec)) orelse
+                                                                                                ((is_list(K) andalso K =/= []) andalso ((al_car(K) =:= struct) orelse (al_car(K) =:= data))))) of
+                                                                                            true -> yes;
+                                                                                            false -> no
+                                                                                        end;
+                                                                                        false -> 'maybe'
+                                                                                    end
+                                                                                end
+                                                                            end
                                                                         end
                                                                     end
                                                                 end
@@ -2176,7 +2200,7 @@ xan_narrow_kind_by_pred(Op, Polarity, K) ->
         false -> xan_make_union_kind(Kept)
     end.
 
-%% Return the unique disjoint runtime type-tag ID (1..16) for a pairwise-exclusive predicate, or nil for pvecp.
+%% Return the unique disjoint runtime type-tag ID (1..19) for a pairwise-exclusive predicate, or nil for pvecp.
 xan_pred_disjoint_tag(Op) ->
     case Op of
         numberp -> 1;
@@ -2195,10 +2219,13 @@ xan_pred_disjoint_tag(Op) ->
         null -> 14;
         pairp -> 15;
         vecp -> 16;
+        strbufp -> 17;
+        'ext-bytes-p' -> 18;
+        'mut-bytes-p' -> 19;
         _ -> nil
     end.
 
-%% Return the unique disjoint runtime type-tag ID (1..16) guaranteed for every value of validated kind k, or nil.
+%% Return the unique disjoint runtime type-tag ID (1..19) guaranteed for every value of validated kind k, or nil.
 xan_kind_disjoint_tag(K) ->
     case al_truthy(xan_int_k_p(K)) of
         true -> 1;
@@ -2242,7 +2269,16 @@ xan_kind_disjoint_tag(K) ->
                                                                             ((is_list(K) andalso K =/= []) andalso (al_car(K) =:= pvec)) orelse
                                                                             ((is_list(K) andalso K =/= []) andalso ((al_car(K) =:= struct) orelse (al_car(K) =:= data))))) of
                                                                         true -> 16;
-                                                                        false -> nil
+                                                                        false -> case (K =:= strbuf) of
+                                                                            true -> 17;
+                                                                            false -> case (K =:= 'ext-bytes') of
+                                                                                true -> 18;
+                                                                                false -> case (K =:= 'mut-bytes') of
+                                                                                    true -> 19;
+                                                                                    false -> nil
+                                                                                end
+                                                                            end
+                                                                        end
                                                                     end
                                                                 end
                                                             end

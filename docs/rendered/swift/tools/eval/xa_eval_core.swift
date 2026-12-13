@@ -1015,7 +1015,7 @@ func xaeEscLoop(_ s: String, _ idx: Int64, _ lim: Int64, _ acc: XaeStrList) -> S
     if idx >= lim {
         return bytesConcat(reverse(("\"", acc)))
     } else {
-        let cc = s[idx]
+        let cc = s[Int(idx)]
         let rep = ((cc == 92 || cc == 34 || cc == 10 || cc == 9 || cc == 13) ? xaeEscChar(cc, "") : stringRef(s, idx))
         return xaeEscLoop(s, idx + 1, lim, (rep, acc))
     }
@@ -1060,7 +1060,7 @@ func xaePushVecElems(_ v: [Any], _ idx: Int64, _ stk: XaeTaggedList) -> XaeTagge
     if idx < 0 {
         return stk
     } else {
-        let s1 = ((1, v[idx]), stk)
+        let s1 = ((1, v[Int(idx)]), stk)
         if idx == 0 {
             return s1
         } else {
@@ -1299,13 +1299,13 @@ func xaeScanStr(_ s: String, _ idx: Int64, _ n: Int64, _ segStart: Int64, _ acc:
     if idx >= n {
         return xaeRaise((term == 34 ? "Unterminated string literal" : "Unterminated |symbol|"))
     } else {
-        let cc = s[idx]
+        let cc = s[Int(idx)]
         if cc == term {
             let acc2 = (idx > segStart ? (sub(s, segStart, idx), acc) : acc)
             return (idx + 1, bytesConcat(reverse(acc2)))
         } else if (cc == 92 && (idx + 1) < n) {
             let acc2 = (idx > segStart ? (sub(s, segStart, idx), acc) : acc)
-            let ncc = s[idx + 1]
+            let ncc = s[Int(idx + 1)]
             let rep = ((ncc == 110 || ncc == 116 || ncc == 114 || ncc == 34 || ncc == 92) ? xaeUnescChar(ncc, "") : stringRef(s, idx + 1))
             return xaeScanStr(s, idx + 2, n, idx + 2, (rep, acc2), term)
         } else {
@@ -1369,7 +1369,7 @@ func xaeAllDigits(_ s: String, _ idx: Int64, _ n: Int64) -> Bool {
     if idx >= n {
         return true
     } else {
-        let cc = s[idx]
+        let cc = s[Int(idx)]
         if (cc < 48 || cc > 57) {
             return nil
         } else {
@@ -1400,7 +1400,7 @@ func xaeFlDigits(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return i
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c >= 48 && c <= 57) {
             return xaeFlDigits(s, i + 1, n)
         } else {
@@ -1411,8 +1411,8 @@ func xaeFlDigits(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
 
 /// Parses an optional [eE][+-]?D+ float exponent suffix, returning -1 if the exponent has no digits.
 func xaeFlExpEnd(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
-    if (i < n && (s[i] == 101 || s[i] == 69)) {
-        let j = (((i + 1) < n && (s[i + 1] == 45 || s[i + 1] == 43)) ? i + 2 : i + 1)
+    if (i < n && (s[Int(i)] == 101 || s[Int(i)] == 69)) {
+        let j = (((i + 1) < n && (s[Int(i + 1)] == 45 || s[Int(i + 1)] == 43)) ? i + 2 : i + 1)
         let k = xaeFlDigits(s, j, n)
         if k == j {
             return -1
@@ -1433,7 +1433,7 @@ func xaeFlLitP(_ s: String) -> Bool {
     if e1 == i1 {
         return nil
     } else {
-        let dot = (e1 < n && s[e1] == 46)
+        let dot = (e1 < n && s[Int(e1)] == 46)
         let e2 = (dot != nil ? xaeFlDigits(s, e1 + 1, n) : e1)
         if (dot != nil && e2 == (e1 + 1)) {
             return nil
@@ -1645,7 +1645,7 @@ private func xaeInternVecLoop(_ v: [Any], _ i: Int64, _ n: Int64, _ m: [AnyHasha
     if i >= n {
         return ((chg ? apply(vec, reverse(acc)) : v), m)
     } else {
-        let el = v[i]
+        let el = v[Int(i)]
         let (nel, m1) = xaeInternAst(el, m)
         return xaeInternVecLoop(v, i + 1, n, m1, (nel, acc), (chg || !(nel == el)))
     }
@@ -1875,7 +1875,7 @@ func xaePushVecWork<A>(_ v: [A], _ idx: Int64, _ stk: [A]) -> [A] {
     if idx < 0 {
         return stk
     } else {
-        return xaePushVecWork(v, idx - 1, (v[idx], stk))
+        return xaePushVecWork(v, idx - 1, (v[Int(idx)], stk))
     }
 }
 
@@ -2027,7 +2027,7 @@ func xaeWpPushVec(_ v: [Any], _ i: Int64, _ stk: [Any]) -> [Any] {
     if i < 0 {
         return stk
     } else {
-        return xaeWpPushVec(v, i - 1, (("v", v[i]), stk))
+        return xaeWpPushVec(v, i - 1, (("v", v[Int(i)]), stk))
     }
 }
 
@@ -2190,7 +2190,7 @@ func xaeWireUnpackDagLoop(_ nodes: [Any], _ i: Int64, _ n: Int64, _ tbl: [AnyHas
     if i >= n {
         return tbl
     } else {
-        let nd = nodes[i]
+        let nd = nodes[Int(i)]
         let tag = nd[0]
         let v = ({
             if tag == 0 {

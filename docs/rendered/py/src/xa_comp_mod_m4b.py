@@ -864,11 +864,18 @@ def xa_air_m4b_tramp_mask_from_kept(cli_main_p, rt_kept, u_refs, bclo_refs0):
         )
     )
     m7 = ((m6 | 256) if al_truthy(sblj_p) else m6)
-    if (al_truthy(xa_sb_has_p("rt_crc32c_raw", rt_kept)) or
-        al_truthy(xa_sb_has_p("rt_crc32c_hw", rt_kept))):
-        return (m7 | 512)
+    m8 = (
+        (m7 | 512)
+        if (al_truthy(xa_sb_has_p("rt_crc32c_raw", rt_kept)) or
+            al_truthy(xa_sb_has_p("rt_crc32c_hw", rt_kept)))
+        else m7
+    )
+    if (al_truthy(xa_sb_has_p("rt_w1d_vec_writable", rt_kept)) or
+        al_truthy(xa_sb_has_p("rt_x64_wr_slow", rt_kept)) or
+        al_truthy(xa_air_rt_in_list_p("rt_w1d_vec_writable", u_refs))):
+        return (m8 | 2048)
     else:
-        return m7
+        return m8
 
 # Prove the startup lookup for export name `nm` succeeds using the exact export rules of `xa-build-user-data`.
 def xa_air_m4b_export_p(cmod, nm):

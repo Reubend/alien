@@ -7,7 +7,7 @@
 func xatAllDigits(_ s: Any?, _ idx: Any?, _ n: Any?) -> Any? {
     if idx >= n {
         return true
-    } else if (s[idx] >= 48 && s[idx] <= 57) {
+    } else if (s[Int(idx)] >= 48 && s[Int(idx)] <= 57) {
         return xatAllDigits(s, idx + 1, n)
     } else {
         return nil
@@ -808,7 +808,7 @@ func xatUnifiedPoolLoop(_ remJobs: Any?, _ pending: Any?, _ alive: Any?, _ phMap
 /// Strip a single trailing newline before re-printing captured worker stdout/stderr.
 func xatStripOneNl(_ s: Any?) -> Any? {
     let n = Int64(s.count)
-    if (n > 0 && s[n - 1] == 10) {
+    if (n > 0 && s[Int(n - 1)] == 10) {
         return sub(s, 0, n - 1)
     } else {
         return s

@@ -791,7 +791,7 @@
 ;; every source passes the skip filter, so no hand-assembled leaf or RW global in a raw-memory namespace is exported.
 (def xa-air-rt-jit-syms-from (lmap)
   (let* ((bclo (xa-air-rt-bclo-table))
-         (tramps (list "_start" "rt_gc_entry" "rt_call_clo" "rt_call_clo_vec"
+         (tramps (list "_start" "rt_gc_entry" "rt_x64_wr_slow" "rt_call_clo" "rt_call_clo_vec"
                        "rt_tail_guard" "rt_tail_guard_chk"
                        "rt_b_xa_try" "rt_unwind_return" "rt_bad_ret" "rt_try_catch"
                        "rt_clone_thread" "rt_jit_invoke_tramp" "rt_sb_longjmp"

@@ -184,7 +184,7 @@ func xarSafeShArgv(_ script: String, _ args: XarStrList) -> XarStrList {
 /// Write non-empty raw bytes to fd 2 without adding a trailing newline (zero-fork print-err when LF-terminated).
 // !caps: (!io !fs-ro !exec !try)
 func xarPrintErrRaw(_ s: String, _ n: Int64) -> Any {
-    if s[n - 1] == 10 {
+    if s[Int(n - 1)] == 10 {
         return printErr(sub(s, 0, n - 1))
     } else {
         let catBin = (xarExecutableP("/usr/bin/cat") ? "/usr/bin/cat" : "/bin/cat")
@@ -274,7 +274,7 @@ func xarBytesToHexLoop(_ b: String, _ i: Int64, _ n: Int64, _ acc: XarStrList) -
     if i >= n {
         return bytesConcat(reverse(acc))
     } else {
-        let c = b[i]
+        let c = b[Int(i)]
         return xarBytesToHexLoop(b, i + 1, n, (xarHexNibble(c & 15), (xarHexNibble((c >> 4) & 15), acc)))
     }
 }
@@ -299,7 +299,7 @@ func xarDigitByteP(_ c: Int64) -> Bool {
 func xarStrAllBytesLoop(_ s: String, _ i: Int64, _ n: Int64, _ pred: (Int64) -> Bool) -> Bool {
     if i >= n {
         return true
-    } else if pred(s[i]) != nil {
+    } else if pred(s[Int(i)]) != nil {
         return xarStrAllBytesLoop(s, i + 1, n, pred)
     } else {
         return nil
@@ -342,7 +342,7 @@ func xarStripOneNl(_ s: Any) -> String {
         return ""
     } else {
         let n = Int64(s.count)
-        if (n > 0 && s[n - 1] == 10) {
+        if (n > 0 && s[Int(n - 1)] == 10) {
             return sub(s, 0, n - 1)
         } else {
             return s
@@ -364,7 +364,7 @@ func xarWsByteP(_ cc: Int64) -> Bool {
 func xarTrimRight(_ s: String, _ lo: Int64, _ hi: Int64) -> Int64 {
     if hi <= lo {
         return lo
-    } else if xarWsByteP(s[hi - 1]) {
+    } else if xarWsByteP(s[Int(hi - 1)]) {
         return xarTrimRight(s, lo, hi - 1)
     } else {
         return hi
@@ -387,7 +387,7 @@ func xarTrim(_ s: Any) -> String {
 func xarLastSlash(_ s: String, _ i: Int64) -> Int64 {
     if i < 0 {
         return -1
-    } else if s[i] == 47 {
+    } else if s[Int(i)] == 47 {
         return i
     } else {
         return xarLastSlash(s, i - 1)
@@ -396,7 +396,7 @@ func xarLastSlash(_ s: String, _ i: Int64) -> Int64 {
 
 /// Strip trailing slashes from a POSIX path while preserving root "/".
 func xarStripTrailingSlashes(_ path: String, _ hi: Int64) -> String {
-    if (hi > 1 && path[hi - 1] == 47) {
+    if (hi > 1 && path[Int(hi - 1)] == 47) {
         return xarStripTrailingSlashes(path, hi - 1)
     } else {
         return sub(path, 0, hi)
@@ -472,7 +472,7 @@ func xarStartsWithDashP(_ s: Any) -> Bool {
 func xarMatchAtLoop(_ hay: String, _ pos: Int64, _ needle: String, _ j: Int64, _ nlen: Int64) -> Bool {
     if j >= nlen {
         return true
-    } else if hay[pos + j] == needle[j] {
+    } else if hay[Int(pos + j)] == needle[Int(j)] {
         return xarMatchAtLoop(hay, pos, needle, j + 1, nlen)
     } else {
         return nil
@@ -592,7 +592,7 @@ func xarProcEnvFindLoop(_ buf: Any?, _ pos: Any?, _ n: Any?, _ name: Any?, _ nle
         let nul = bytesFindByte(buf, pos, 0)
         let end = (nul < 0 ? n : nul)
         let elen = end - pos
-        if (elen > nlen && buf[pos + nlen] == 61 && (stringEqAt(buf, pos, name)) != nil) {
+        if (elen > nlen && buf[Int(pos + nlen)] == 61 && (stringEqAt(buf, pos, name)) != nil) {
             return (true, sub(buf, pos + (nlen + 1), end))
         } else {
             return xarProcEnvFindLoop(buf, end + 1, n, name, nlen)
@@ -626,7 +626,7 @@ func xarGetenv(_ procEnv: Any?, _ name: Any?) -> Any? {
 func xarSplitWsLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ start: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return reverse((i > start ? (sub(s, start, i), acc) : acc))
-    } else if (s[i] == 32 || s[i] == 9) {
+    } else if (s[Int(i)] == 32 || s[Int(i)] == 9) {
         return xarSplitWsLoop(s, i + 1, n, i + 1, (i > start ? (sub(s, start, i), acc) : acc))
     } else {
         return xarSplitWsLoop(s, i + 1, n, start, acc)
@@ -708,7 +708,7 @@ func xarParseUintSliceLoop(_ buf: Any?, _ i: Any?, _ end: Any?, _ acc: Any?) -> 
     if i >= end {
         return acc
     } else {
-        let c = buf[i]
+        let c = buf[Int(i)]
         if (c >= 48 && c <= 57) {
             return xarParseUintSliceLoop(buf, i + 1, end, (acc * 10) + (c - 48))
         } else {
@@ -732,14 +732,14 @@ func xarMountPrefixAtP(_ buf: Any?, _ mpS: Any?, _ mpE: Any?, _ p: Any?, _ plen:
     let mlen = mpE - mpS
     if mlen <= 0 {
         return nil
-    } else if (mlen == 1 && buf[mpS] == 47) {
+    } else if (mlen == 1 && buf[Int(mpS)] == 47) {
         return xarAbsPathP(p)
     } else if mlen > plen {
         return nil
     } else if mlen == plen {
         return xarMatchAtLoop(buf, mpS, p, 0, mlen)
     } else {
-        return (p[mlen] == 47 && xarMatchAtLoop(buf, mpS, p, 0, mlen))
+        return (p[Int(mlen)] == 47 && xarMatchAtLoop(buf, mpS, p, 0, mlen))
     }
 }
 
@@ -1137,7 +1137,7 @@ func xarRealpathLoop(_ cur: String, _ segs: XarStrList, _ hops: Int64, _ wantDir
                 if (tgt == nil || Int64(tgt.count) == 0 || xarHasBadCtrlP(tgt)) {
                     return nil
                 } else {
-                    let ttrail = (Int64(tgt.count) > 1 && tgt[Int64(tgt.count) - 1] == 47)
+                    let ttrail = (Int64(tgt.count) > 1 && tgt[Int(Int64(tgt.count) - 1)] == 47)
                     let nwant = (rem == nil ? (wantDir || ttrail != nil) : wantDir)
                     let tsegs = xarSplitSlashes(tgt)
                     if xarAbsPathP(tgt) {
@@ -1167,7 +1167,7 @@ func xarRealpath(_ path: Any) -> Any {
     if (path == nil || Int64(path.count) == 0 || xarHasBadCtrlP(path)) {
         return nil
     } else {
-        let wantDir = (Int64(path.count) > 1 && path[Int64(path.count) - 1] == 47)
+        let wantDir = (Int64(path.count) > 1 && path[Int(Int64(path.count) - 1)] == 47)
         if xarAbsPathP(path) {
             return xarRealpathLoop("/", xarSplitSlashes(path), 0, wantDir)
         } else {
@@ -1635,7 +1635,7 @@ func xarParseHexUintLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: Int64) -> A
     if i >= n {
         return acc
     } else {
-        let v = xarHexValCi(s[i])
+        let v = xarHexValCi(s[Int(i)])
         if v < 0 {
             return nil
         } else {
@@ -1813,12 +1813,12 @@ func xarAsciiTolower(_ c: Int64) -> Int64 {
 /// Test whether the 6 bytes at index i spell 'import' case-insensitively.
 func xarImportAtP(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     return ((i + 6) <= n &&
-        xarAsciiTolower(s[i]) == 105 &&
-        xarAsciiTolower(s[i + 1]) == 109 &&
-        xarAsciiTolower(s[i + 2]) == 112 &&
-        xarAsciiTolower(s[i + 3]) == 111 &&
-        xarAsciiTolower(s[i + 4]) == 114 &&
-        xarAsciiTolower(s[i + 5]) == 116)
+        xarAsciiTolower(s[Int(i)]) == 105 &&
+        xarAsciiTolower(s[Int(i + 1)]) == 109 &&
+        xarAsciiTolower(s[Int(i + 2)]) == 112 &&
+        xarAsciiTolower(s[Int(i + 3)]) == 111 &&
+        xarAsciiTolower(s[Int(i + 4)]) == 114 &&
+        xarAsciiTolower(s[Int(i + 5)]) == 116)
 }
 
 /// Probe only possible initial bytes of a mixed-case import token, skipping intervening bytes natively.
@@ -1853,7 +1853,7 @@ func xarValidModNameLoop(_ s: String, _ i: Int64, _ n: Int64, _ segLen: Int64, _
     if i >= n {
         return (segLen > 0 && segCnt <= 8)
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 46 {
             if (segLen == 0 || segCnt >= 8) {
                 return nil
@@ -1892,7 +1892,7 @@ func xarValidModNameP(_ name: Any) -> Bool {
 func xarSplitModSegsLoop(_ s: String, _ i: Int64, _ n: Int64, _ start: Int64, _ acc: XarStrList) -> XarStrList {
     if i >= n {
         return reverse((sub(s, start, n), acc))
-    } else if s[i] == 46 {
+    } else if s[Int(i)] == 46 {
         return xarSplitModSegsLoop(s, i + 1, n, i + 1, (sub(s, start, i), acc))
     } else {
         return xarSplitModSegsLoop(s, i + 1, n, start, acc)

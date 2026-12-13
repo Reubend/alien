@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 224 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 225 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_r5_sub_blks/5, xa_air_r5_uc_blks/4, xa_air_r5ca_def_blks/4, xa_air_opt_r5_cast_addr_fn/1, xa_air_r5ua_param_alias_of/7, xa_air_r5ua_scan_rpo/7, xa_air_opt_r5_untag_affine_fn/1, xa_air_opt_r5_i32_range_fuse_fn/1, xa_air_opt_r5_stride_bce_fn/1, xa_air_opt_r5_unbox_bits_lh_fn/1, xa_air_opt_r5_unbox_affine_iv_fn/1, xa_air_opt_r5_sink_cold_use_fn/1, xa_air_opt_r6_vec_len_opt_fn_ex/2, xa_air_opt_r6_vec_len_opt_fn/1, xa_air_opt_r6_untag_shl_fn/1, xa_air_opt_r5_post_fn/1, xa_air_r6m_kind_fact/1, xa_air_r6_r3lp_add_mod8_hi/5, xa_air_r3lp_nn_edge/8, xa_air_r3lp_nn_add_ps/11, xa_air_r6_r3lp_l1_in_base_p/3, xa_air_r6_r3lp_collect_m8/4, xa_air_r6_r3lp_storex_off_ok/7, xa_air_r6_r3lp_sole_pred_ult/6, xa_air_r6_r3lp_add_const_param/11, xa_air_r6_r3lp_add_wg_ult/5, xa_air_r6_r3lp_add_const_ult/9, xa_air_r6_r3lp_add_key/2, xa_air_r6_r3lp_ult_min_len/3, xa_air_r7m_ref_fns/2, xa_air_r7m_ptw_wrappers/3, xa_air_r7m_dead_wrappers/4, xa_air_r6m_rounds/5, xa_air_opt_nonuser_trap_p/2, xa_air_opt_lv_int_mm_sel/4]).
+-export([xa_air_r5_sub_blks/5, xa_air_r5_uc_blks/4, xa_air_r5ca_def_blks/4, xa_air_opt_r5_cast_addr_fn/1, xa_air_r5ua_param_alias_of/7, xa_air_r5ua_scan_rpo/7, xa_air_opt_r5_untag_affine_fn/1, xa_air_opt_r5_i32_range_fuse_fn/1, xa_air_opt_r5_stride_bce_fn/1, xa_air_opt_r5_unbox_bits_lh_fn/1, xa_air_opt_r5_unbox_affine_iv_fn/1, xa_air_opt_r5_sink_cold_use_fn/1, xa_air_opt_r6_vec_len_opt_fn_ex/2, xa_air_opt_r6_vec_len_opt_fn/1, xa_air_opt_r6_untag_shl_fn/1, xa_air_opt_r5_post_fn/1, xa_air_r6m_kind_fact/1, xa_air_r6_r3lp_add_mod8_hi/5, xa_air_r3lp_nn_edge/8, xa_air_r3lp_nn_add_ps/11, xa_air_r6_r3lp_l1_in_base_p/3, xa_air_r6_r3lp_collect_m8/4, xa_air_r6_r3lp_storex_off_ok/7, xa_air_r6_r3lp_sole_pred_ult/6, xa_air_r6_r3lp_add_const_param/11, xa_air_r6_r3lp_add_wg_ult/5, xa_air_r6_r3lp_add_const_ult/9, xa_air_r6_r3lp_add_key/2, xa_air_r6_r3lp_ult_min_len/3, xa_air_r7m_ref_fns/2, xa_air_r7m_ptw_wrappers/3, xa_air_r7m_dead_wrappers/4, xa_air_r6m_rounds_data/6, xa_air_r6m_rounds/5, xa_air_opt_nonuser_trap_p/2, xa_air_opt_lv_int_mm_sel/4]).
 
 %% Transitive operand lookup in `sub-m` (prevents multi-hop chains to deleted SSA defs).
 % local
@@ -7690,7 +7690,26 @@ xa_air_r7m_ref_fns(Fns, M) ->
 xa_air_r7m_ptw_wrappers(Ks, PtwM, M) ->
     case (Ks =:= nil orelse Ks =:= []) of
         true -> M;
-        false -> xa_air_r7m_ptw_wrappers(al_cdr(Ks), PtwM, al_put(M, maps:get(al_car(Ks), PtwM, nil), true))
+        false ->
+            K = al_car(Ks),
+            V = maps:get(K, PtwM, nil),
+            Wn = case is_list(V) of
+                true -> V;
+                false -> case (is_list(K) andalso
+                    (al_len(K) > 5) andalso
+                    al_truthy(string_eq_at(K, al_wrap((al_len(K) - 5)), "__pwf"))) of
+                    true -> al_sub(K, 0, al_wrap((al_len(K) - 5)));
+                    false -> nil
+                end
+            end,
+            xa_air_r7m_ptw_wrappers(
+                al_cdr(Ks),
+                PtwM,
+                case (Wn =:= nil orelse Wn =:= []) of
+                    true -> M;
+                    false -> al_put(M, Wn, true)
+                end
+            )
     end.
 
 xa_air_r7m_dead_wrappers(Fns, WrM, RefM, Acc) ->
@@ -7704,12 +7723,19 @@ xa_air_r7m_dead_wrappers(Fns, WrM, RefM, Acc) ->
                 true ->
                     case (not maps:is_key(Nm, RefM)) of
                         true ->
-                            case (al_truthy(xa_air_v_has_attr_p(At, "mod-local")) orelse
-                                al_truthy(xa_air_v_has_attr_p(At, "closed-world"))) of
+                            case (not (Nm =:= "main")) of
                                 true ->
-                                    ((not al_truthy(xa_air_v_has_attr_p(At, "entry"))) andalso
-                                        (not al_truthy(xa_air_v_has_attr_p(At, "ffi-export"))) andalso
-                                        (not al_truthy(xa_air_v_has_attr_p(At, "wproof-body"))));
+                                    case (al_truthy(xa_air_v_has_attr_p(At, "mod-local")) orelse
+                                        al_truthy(xa_air_v_has_attr_p(At, "closed-world"))) of
+                                        true ->
+                                            ((not al_truthy(xa_air_v_has_attr_p(At, "entry"))) andalso
+                                                (not al_truthy(xa_air_v_has_attr_p(At, "ffi-export"))) andalso
+                                                (not al_truthy(xa_air_v_has_attr_p(At, "wproof-body"))) andalso
+                                                (not al_truthy(xa_air_v_has_attr_p(At, "isr"))) andalso
+                                                (not al_truthy(xa_air_v_has_attr_p(At, "no-tc"))) andalso
+                                                (not al_truthy(xa_air_v_has_attr_p(At, "noguard"))));
+                                        false -> nil
+                                    end;
                                 false -> nil
                             end;
                         false -> nil
@@ -7752,12 +7778,12 @@ xa_air_r7m_scan_live_fns(Fns, DeadM, CsM, BadM) ->
             end
     end.
 
-% -spec xa_air_r6m_rounds(any(), any(), any(), any(), integer()) -> any().
-xa_air_r6m_rounds(Fns, PtwM, LpM, DeadM, Rem) ->
+% -spec xa_air_r6m_rounds_data(any(), any(), any(), any(), any(), integer()) -> any().
+xa_air_r6m_rounds_data(Fns, PtwM, LpM, DeadM, Dref, Rem) ->
     case (Rem =< 0) of
         true -> Fns;
         false ->
-            Sc = xa_air_r7m_scan_live_fns(Fns, DeadM, #{}, #{}),
+            Sc = xa_air_r7m_scan_live_fns(Fns, DeadM, #{}, Dref),
             R1 = xa_air_r3lp_add_p0_fns(Fns, PtwM, al_car(Sc), al_cdr(Sc), LpM, nil, nil),
             F1 = case al_truthy(al_cdr(R1)) of
                 true -> al_car(R1);
@@ -7767,7 +7793,7 @@ xa_air_r6m_rounds(Fns, PtwM, LpM, DeadM, Rem) ->
             case ((not al_truthy(al_cdr(R1))) andalso (not al_truthy(al_cdr(R2)))) of
                 true -> F1;
                 false ->
-                    xa_air_r6m_rounds(
+                    xa_air_r6m_rounds_data(
                         case al_truthy(al_cdr(R2)) of
                             true -> al_car(R2);
                             false -> F1
@@ -7775,10 +7801,15 @@ xa_air_r6m_rounds(Fns, PtwM, LpM, DeadM, Rem) ->
                         PtwM,
                         LpM,
                         DeadM,
+                        Dref,
                         al_wrap((Rem - 1))
                     )
             end
     end.
+
+% -spec xa_air_r6m_rounds(any(), any(), any(), any(), integer()) -> any().
+xa_air_r6m_rounds(Fns, PtwM, LpM, DeadM, Rem) ->
+    xa_air_r6m_rounds_data(Fns, PtwM, LpM, DeadM, #{}, Rem).
 
 %% True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
 xa_air_opt_nonuser_trap_p(Top, Tas) ->
@@ -7904,6 +7935,9 @@ al_len({al_vec, L}) -> length(L);
 al_len(M) when is_map(M) -> map_size(M);
 al_len(L) when is_list(L) -> length(L);
 al_len(B) when is_binary(B) -> byte_size(B).
+
+al_sub({al_vec, L}, I, J) -> {al_vec, lists:sublist(L, I + 1, J - I)};
+al_sub(L, I, J) when is_list(L) -> lists:sublist(L, I + 1, J - I).
 
 al_nth(I, L) when is_list(L), I >= 0 ->
     case I < length(L) of

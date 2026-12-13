@@ -1219,9 +1219,26 @@
     (mov-ri 0 231)
     (syscall)))
 
-;; Emit M4b `rt_gc_entry` (when `gc-p`), `rt_call_clo`, `rt_tail_guard*` (when `tguard-p`), and `rt_call_clo_vec` (when `cvec-p`).
-(def xa-air-m4b-tramp-clo-ir-shaken (acc tc-r15-p gc-p tguard-p cvec-p)
-  (let* ((a0
+;; Emit shared x86-64 out-of-line slow half `rt_x64_wr_slow(r10=obj) -> r10=0|1` of `rt_w1d_vec_writable` (0 pushes,
+;; clobbers only r10/r11/RFLAGS; works in both gs: and tc-r15 modes).
+(def- xa-air-m4b-tramp-wr-slow-onto (acc)
+  (xa-asm acc
+    (label "rt_x64_wr_slow") (mov-rr 11 10)
+    (mov-rgs 10 65488) (test-rr 10 10) (jcc "ne" ".Lm4b_wrs_no")
+    (mov-rgs 10 65496) (test-rr 10 10) (jcc "ne" ".Lm4b_wrs_no")
+    (mov-rgs 10 320) (test-rr 10 10) (jcc "e" ".Lm4b_wrs_sbok") (cmp-ri 10 3) (jcc "ne" ".Lm4b_wrs_no")
+    (label ".Lm4b_wrs_sbok") (mov-rgs 10 40) (cmp-rr 11 10) (jcc "b" ".Lm4b_wrs_slab")
+    (mov-rgs 10 56) (cmp-rr 11 10) (jcc "b" ".Lm4b_wrs_yes")
+    (label ".Lm4b_wrs_slab") (mov-rr 10 11) (and-ri 10 4095) (cmp-ri 10 16) (jcc "ne" ".Lm4b_wrs_no")
+    (mov-rm 10 11 0) (and-ri 10 4) (test-rr 10 10) (jcc "e" ".Lm4b_wrs_no")
+    (mov-rm 10 11 -8) (cmp-ri 10 1) (jcc "ne" ".Lm4b_wrs_no")
+    (mov-rm 10 11 0) (shr-ri 10 8) (add-rr 10 11) (mov-rm 10 10 0) (test-rr 10 10) (jcc "ne" ".Lm4b_wrs_no")
+    (label ".Lm4b_wrs_yes") (mov-ri 10 1) (ret)
+    (label ".Lm4b_wrs_no") (xor-rr 10 10) (ret)))
+
+;; Emit M4b `rt_gc_entry` (when `gc-p`), `rt_x64_wr_slow` (when `wr-p`), `rt_call_clo`, `rt_tail_guard*`, `rt_call_clo_vec`.
+(def xa-air-m4b-tramp-clo-ir-shaken (acc tc-r15-p gc-p tguard-p cvec-p wr-p)
+  (let* ((a00
            (cond
              ((not gc-p) acc)
              (tc-r15-p
@@ -1236,13 +1253,14 @@
                 (push 5) (mov-rr 5 4) (push-i 3) (push 3) (push 14) (push 15)
                 (call "rt_gc_run")
                 (pop 15) (pop 14) (pop 3) (mov-rr 4 5) (pop 5) (ret)))))
+         (a0 (if wr-p (xa-air-m4b-tramp-wr-slow-onto a00) a00))
          (a1 (xa-air-m4b-tramp-clo-ir-core-a a0))
          (a2 (if tguard-p (xa-air-rt-emit-tail-guard-x64-onto a1) a1)))
     (if cvec-p (xa-air-m4b-tramp-clo-ir-opts-b a2) a2)))
 
-;; Emit M4b `rt_gc_entry`, `rt_call_clo`, and `rt_call_clo_vec` with optional tc-r15 2-root GC mode.
+;; Emit M4b `rt_gc_entry`, `rt_x64_wr_slow`, `rt_call_clo`, and `rt_call_clo_vec` with optional tc-r15 2-root GC mode.
 (def xa-air-m4b-tramp-clo-ir-opts (acc tc-r15-p)
-  (xa-air-m4b-tramp-clo-ir-shaken acc tc-r15-p t t t))
+  (xa-air-m4b-tramp-clo-ir-shaken acc tc-r15-p t t t t))
 
 ;; Segment A core of `rt_call_clo` (without `rt_tail_guard`, emitted conditionally by caller).
 (def xa-air-m4b-tramp-clo-ir-core-a (acc)
@@ -2299,14 +2317,14 @@
          (dd-p (not (fx= (fxand mask 128) 0)))
          (sblj-p (not (fx= (fxand mask 256) 0)))
          (crc-p (not (fx= (fxand mask 512) 0)))
-         (catch-p (not (fx= (fxand mask 1024) 0)))
+         (catch-p (not (fx= (fxand mask 1024) 0))) (wr-p (not (fx= (fxand mask 2048) 0)))
          (a0 (xa-air-m4b-tramp-start-prefix-ir-opts dd-p nil))
          (a1 (xa-asm a0 (jcc "e" (if cli-main-p ".Lm4b_exit0" ".Lm4b_nocli"))))
          (a2 (xa-air-m4b-tramp-start-custom-ir a1))
          (a3 (if cli-main-p a2 (xa-air-m4b-tramp-start-generic-ir a2)))
          (a4 (xa-air-m4b-tramp-cli-helpers-ir-opts dd-p (xa-air-m4b-tramp-start-exit-ir a3)))
          (a5 (if cli-main-p a4 (xa-air-m4b-tramp-cli-call-ir a4)))
-         (a6 (xa-air-m4b-tramp-clo-ir-shaken a5 nil gc-p tguard-p cvec-p))
+         (a6 (xa-air-m4b-tramp-clo-ir-shaken a5 nil gc-p tguard-p cvec-p wr-p))
          (a7 (cond
                (try-p (xa-air-m4b-tramp-try-unwind-ir a6))
                (catch-p (xa-air-m4b-tramp-catch-only-ir-td a6 nil))
@@ -2320,7 +2338,7 @@
 
 ;; Assemble the startup path, leaving out the generic dispatcher only for a proven custom CLI export.
 (def xa-air-m4b-trampoline-ir-opts (cli-main-p)
-  (xa-air-m4b-trampoline-ir-mask (if cli-main-p 1023 1022)))
+  (xa-air-m4b-trampoline-ir-mask (if cli-main-p 3071 3070)))
 
 ;; General-purpose trampoline layout used by JIT hosts and by template/self-test tooling.
 (def xa-air-m4b-trampoline-ir ()

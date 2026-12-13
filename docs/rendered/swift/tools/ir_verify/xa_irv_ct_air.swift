@@ -2550,7 +2550,7 @@ func xctParseSpec(_ spec: String) -> Any? {
 func xctLastColon(_ s: String, _ i: Int64) -> Int64 {
     if i < 0 {
         return -1
-    } else if s[i] == 58 {
+    } else if s[Int(i)] == 58 {
         return i
     } else {
         return xctLastColon(s, i - 1)
@@ -2583,26 +2583,26 @@ func xctParseIdxList(_ s: String, _ i: Int64, _ acc: Int64, _ have: Bool, _ out:
         } else {
             return "bad"
         }
-    } else if s[i] == 44 {
+    } else if s[Int(i)] == 44 {
         if have {
             return xctParseIdxList(s, i + 1, 0, nil, (acc, out), ovr)
         } else {
             return "bad"
         }
-    } else if (s[i] >= 48 && s[i] <= 57 && acc < 100000) {
-        return xctParseIdxList(s, i + 1, (acc * 10) + (s[i] - 48), true, out, ovr)
-    } else if (have && xctSuffixKind(s[i]) != nil && ((i + 1) == Int64(s.count) || s[i + 1] == 44)) {
+    } else if (s[Int(i)] >= 48 && s[Int(i)] <= 57 && acc < 100000) {
+        return xctParseIdxList(s, i + 1, (acc * 10) + (s[Int(i)] - 48), true, out, ovr)
+    } else if (have && xctSuffixKind(s[Int(i)]) != nil && ((i + 1) == Int64(s.count) || s[Int(i + 1)] == 44)) {
         return xctParseIdxList(
             s,
             i + 1,
             acc,
             have,
             out,
-            ovr.merging([acc: xctSuffixKind(s[i])]) { _, new in new }
+            ovr.merging([acc: xctSuffixKind(s[Int(i)])]) { _, new in new }
         )
     } else if (have && xctStructOpenP(s, i)) {
         let r = xctParseStruct(s, i)
-        if (pairp(r) && (r.1 == Int64(s.count) || s[r.1] == 44)) {
+        if (pairp(r) && (r.1 == Int64(s.count) || s[Int(r.1)] == 44)) {
             return xctParseIdxList(s, r.1, acc, have, out, ovr.merging([acc: r.0]) { _, new in new })
         } else {
             return "bad"
@@ -2615,7 +2615,7 @@ func xctParseIdxList(_ s: String, _ i: Int64, _ acc: Int64, _ have: Bool, _ out:
 /// True when a struct field list opens at i: "[" (boxed struct) or "r[" (raw i64 struct).
 func xctStructOpenP(_ s: String, _ i: Int64) -> Bool {
     return (i < Int64(s.count) &&
-        (s[i] == 91 || (s[i] == 114 && (i + 1) < Int64(s.count) && s[i + 1] == 91)))
+        (s[Int(i)] == 91 || (s[Int(i)] == 114 && (i + 1) < Int64(s.count) && s[Int(i + 1)] == 91)))
 }
 
 /// Parse a struct parameter spec at i into ((list raw-p fields) . next-index) or 'bad. Each field is one kind
@@ -2623,13 +2623,13 @@ func xctStructOpenP(_ s: String, _ i: Int64) -> Bool {
 /// with secret / public elements, n i64-vec with secret fixnum-range elements), a decimal public constant ("."
 /// separates adjacent constants) or a nested struct spec.
 func xctParseStruct(_ s: String, _ i: Int64) -> Any? {
-    let rawP = s[i] == 114
+    let rawP = s[Int(i)] == 114
     return xctParseFields(s, (rawP != nil ? i + 2 : i + 1), rawP, nil)
 }
 
 /// Index just past the decimal digit run of s starting at i.
 func xctDigitsEnd(_ s: String, _ i: Int64) -> Int64 {
-    if (i < Int64(s.count) && s[i] >= 48 && s[i] <= 57) {
+    if (i < Int64(s.count) && s[Int(i)] >= 48 && s[Int(i)] <= 57) {
         return xctDigitsEnd(s, i + 1)
     } else {
         return i
@@ -2641,7 +2641,7 @@ func xctDigitsVal(_ s: String, _ i: Int64, _ e: Int64, _ acc: Int64) -> Int64 {
     if i >= e {
         return acc
     } else {
-        return xctDigitsVal(s, i + 1, e, (acc * 10) + (s[i] - 48))
+        return xctDigitsVal(s, i + 1, e, (acc * 10) + (s[Int(i)] - 48))
     }
 }
 
@@ -2649,11 +2649,11 @@ func xctDigitsVal(_ s: String, _ i: Int64, _ e: Int64, _ acc: Int64) -> Int64 {
 func xctParseFields(_ s: String, _ i: Int64, _ rawP: Bool, _ acc: [Any]) -> Any? {
     if i >= Int64(s.count) {
         return "bad"
-    } else if s[i] == 93 {
+    } else if s[Int(i)] == 93 {
         return ([rawP, reverse(acc)], i + 1)
-    } else if s[i] == 46 {
+    } else if s[Int(i)] == 46 {
         return xctParseFields(s, i + 1, rawP, acc)
-    } else if (s[i] >= 48 && s[i] <= 57) {
+    } else if (s[Int(i)] >= 48 && s[Int(i)] <= 57) {
         let e = xctDigitsEnd(s, i)
         if (e - i) > 6 {
             return "bad"
@@ -2668,7 +2668,7 @@ func xctParseFields(_ s: String, _ i: Int64, _ rawP: Bool, _ acc: [Any]) -> Any?
             return "bad"
         }
     } else if (xavListAnyP(
-        { (b: Int64) -> Bool in b == s[i] },
+        { (b: Int64) -> Bool in b == s[Int(i)] },
         (rawP ? [112, 120] : [112, 120, 80, 115, 83, 118, 86, 110])
     )) != nil {
         return xctParseFields(s, i + 1, rawP, (sub(s, i, i + 1), acc))

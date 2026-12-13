@@ -1289,7 +1289,7 @@ func xarLabelIdentLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: XarStrlist) -
     if i >= n {
         return bytesConcat(reverse(acc))
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         return xarLabelIdentLoop(
             s,
             i + 1,
@@ -1331,7 +1331,7 @@ func xarSlashToDashLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: XarStrlist) 
     if i >= n {
         return bytesConcat(reverse(acc))
     } else {
-        return xarSlashToDashLoop(s, i + 1, n, ((s[i] == 47 ? "-" : sub(s, i, i + 1)), acc))
+        return xarSlashToDashLoop(s, i + 1, n, ((s[Int(i)] == 47 ? "-" : sub(s, i, i + 1)), acc))
     }
 }
 
@@ -1587,7 +1587,7 @@ private func xarNameNormLoop(_ s: String, _ i: Int64, _ acc: XarStrlist) -> Stri
     if i >= Int64(s.count) {
         return bytesConcat(reverse(acc))
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         return xarNameNormLoop(s, i + 1, ((c == 45 || c == 95) ? acc : (sub(s, i, i + 1), acc)))
     }
 }

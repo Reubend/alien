@@ -2559,7 +2559,7 @@ fun xaAirRaBsetNew(nblks: Any?): Any? {
     if (nblks <= 60L) {
         return 0L
     } else {
-        return i64VecMake((nblks shr 5L) + 1L, 0L)
+        return LongArray(((nblks shr 5L) + 1L).toInt()) { 0L }
     }
 }
 
@@ -2767,7 +2767,7 @@ fun xaAirRaRpoOrder(mfn: Any?): Any? {
 // In-place block set of `nblks` (more than 60) blocks holding block 0.
 // !unique: -> !i64-vec
 private fun xaAirRaBsetU0(nblks: Any?): LongArray {
-    return i64VecSet(i64VecMake((nblks shr 5L) + 1L, 0L), 0L, 1L)
+    return i64VecSet(LongArray(((nblks shr 5L) + 1L).toInt()) { 0L }, 0L, 1L)
 }
 
 // xa-air-ra-rpo-heads-loop over in-place block sets (`vis`, `onstk`: unique bsets of more than 60 blocks).
@@ -3029,12 +3029,18 @@ private fun xaAirRaLdGroups(hl: Any?, posv: Any?, pv: Any?, n: Long, dm: LongArr
 // (the slots past the block count are walk scratch), or nil when the order has no retreating edge (no loop).
 fun xaAirRaLoopDepths(ord: Any?, blks: Any?): Any? {
     val n = blks.size
-    val posv = xaAirRaLdPosFill(ord, 0L, i64VecMake(n, -1L))
+    val posv = xaAirRaLdPosFill(ord, 0L, LongArray(n.toInt()) { -1L })
     val hl = xaAirRaLdEdges(ord, blks, posv, n, null)
     if (hl == null) {
         return null
     } else {
-        return xaAirRaLdGroups(xaAirRaSortCar(hl), posv, xaAirRaLivPredsPv(blks, n), n, i64VecMake(2L * n, 0L))
+        return xaAirRaLdGroups(
+            xaAirRaSortCar(hl),
+            posv,
+            xaAirRaLivPredsPv(blks, n),
+            n,
+            LongArray((2L * n).toInt()) { 0L }
+        )
     }
 }
 
@@ -3613,7 +3619,7 @@ fun xaAirRaLxPartner(iv: Any?, cmask: Any?, active: Any?, rs: Any?, s: Any?, cm:
                         if ((nth(8L, locs)) == null) {
                             locs
                         } else {
-                            val a: LongArray = i64VecMake(active.size, 0L) // !unique
+                            val a: LongArray = LongArray(active.size.toInt()) { 0L } // !unique
                             xaAirRaLxPartnerHist(locs, a)
                         }
                     }

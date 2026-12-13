@@ -4108,7 +4108,7 @@ private func xaBeA64PostB1Sweep(_ bvec: Any?, _ i: Any?, _ n: Any?, _ lblM: Any?
         if cur == nil {
             return xaBeA64PostB1Sweep(bvec, i + 1, n, lblM, bm, chg)
         } else {
-            let blk = bvec[i]
+            let blk = bvec[Int(i)]
             let fwd = reverse(nth(1, blk))
             let out = xaBeA64PostB1Mask(fwd, xaListLen(fwd), cur)
             let r1 = (((nth(6, blk)) != nil && (i + 1) < n) ? xaBeA64PostB1Meet(bm, i + 1, out, chg) : (chg, bm))

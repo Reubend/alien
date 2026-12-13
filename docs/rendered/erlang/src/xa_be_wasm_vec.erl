@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 164 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 172 fns, 0 structs | 2 effectful]
 -module(alien_mod).
--export([xa_be_wasm_vec_ready_p/0, xa_be_wasm_emit_fma/5, xa_be_wasm_emit_f16/5, xa_be_wasm_emit_vfma/4, xa_be_wasm_emit_vf16/5, xa_be_wasm_has_v128_local_p/1, xa_be_wasm_fn_has_sdot_p/3, xa_be_wasm_emit_vsdot/4, xa_be_wasm_sdot_fixture_bytes/1, xa_be_wasm_sdot_fixture_cli/0, xa_be_wasm_mem_plan/4, xa_be_wasm_init_heap_pages/1, xa_be_wasm_env_import_p/2, xa_be_wasm_scan_rec_body/5, xa_be_wasm_scan_recs/6, xa_be_wasm_split_data_blocks/6, xa_be_wasm_flatten_live_blks/3, xa_be_wasm_dedup_loop/5, xa_be_wasm_layout_data_shaken/5, xa_obj_shake_user_lmod_pair/7, xa_be_wasm_shake_user_lmod/6, xa_be_wasm_analyze_caps/5, xa_be_wasm_gen_init_program_diet/3, xa_be_wasm_prune_fn/1, xa_be_wasm_build_trees/5, xa_be_wasm_tree_of/2, xa_be_wasm_push_alu/6, xa_be_wasm_lh_match_v128/12, xa_be_wasm_mcu_marshals_nogc_p/2, xa_be_wasm_exp_nogc_int_p/1, xa_be_wasm_exps_scalar_only_p/1, xa_be_wasm_fns_no_high_tc_p/1, xa_be_wasm_mcu_cand_p/7, xa_be_wasm_shadow_lo_mc/1, xa_be_wasm_shadow_soft_mc/1, xa_be_wasm_mcu_exp_params/4, xa_be_wasm_init_sync_memlim/2, xa_be_wasm_gen_export_mcu/7, xa_be_wasm_dtree_to_switch_fn/1, xa_be_wasm_prep_leaf_mod/3, xa_be_wasm_index_wleaf_recs/2, xa_be_wasm_init_ffi_arena/2, xa_be_wasm_save_state/3, xa_be_wasm_build_rt_checked/10]).
+-export([xa_be_wasm_vec_ready_p/0, xa_be_wasm_emit_fma/5, xa_be_wasm_emit_f16/5, xa_be_wasm_emit_vfma/4, xa_be_wasm_emit_vf16/5, xa_be_wasm_has_v128_local_p/1, xa_be_wasm_fn_has_sdot_p/3, xa_be_wasm_emit_vsdot/4, xa_be_wasm_sdot_fixture_bytes/1, xa_be_wasm_sdot_fixture_cli/0, xa_be_wasm_mem_plan/4, xa_be_wasm_init_heap_pages/1, xa_be_wasm_env_import_p/2, xa_be_wasm_scan_rec_body/5, xa_be_wasm_scan_recs/6, xa_be_wasm_split_data_blocks/6, xa_be_wasm_flatten_live_blks/3, xa_be_wasm_dedup_loop/5, xa_be_wasm_layout_data_shaken/5, xa_obj_shake_user_lmod_pair/7, xa_be_wasm_shake_user_lmod/6, xa_be_wasm_analyze_caps/5, xa_be_wasm_gen_init_program_diet/3, xa_be_wasm_prune_fn/1, xa_be_wasm_build_trees/5, xa_be_wasm_tree_of/2, xa_be_wasm_push_alu/6, xa_be_wasm_lh_match_v128/12, xa_be_wasm_mcu_marshals_nogc_p/2, xa_be_wasm_exp_nogc_int_p/1, xa_be_wasm_exps_scalar_only_p/1, xa_be_wasm_fns_no_high_tc_p/1, xa_be_wasm_mcu_cand_p/7, xa_be_wasm_shadow_lo_mc/1, xa_be_wasm_shadow_soft_mc/1, xa_be_wasm_mcu_exp_params/4, xa_be_wasm_init_sync_memlim/2, xa_be_wasm_gen_export_mcu/7, xa_be_wasm_dtree_to_switch_fn/1, xa_be_wasm_prep_leaf_mod/3, xa_be_wasm_index_wleaf_recs/2, xa_be_wasm_init_ffi_arena/2, xa_be_wasm_save_state/3, xa_be_wasm_build_rt_checked/10, xa_be_wasm_mc_nogrow/1, xa_be_wasm_nogrow_set/1]).
 
 %% Keep the scaffolding readiness query until all SIMD128 lowering has moved to this shard.
 xa_be_wasm_vec_ready_p() ->
@@ -4428,6 +4428,142 @@ xa_be_wasm_build_rt_checked(Td, Lmod2, Cmod, DataMap, BcloFlbls, BcloRefs0, Exps
 )];
         false -> al_cons(R0, Ok0)
     end.
+
+%% Return the inter-procedural no-memory-growth set from `mc`, defaulting to empty (conservative) in unit fixtures.
+xa_be_wasm_mc_nogrow(Mc) ->
+    G = maps:get("nogrow", Mc, nil),
+    case (G =:= nil orelse G =:= []) of
+        true -> #{};
+        false -> G
+    end.
+
+%% True for synthetic/external Wasm runtime helpers guaranteed neither to grow linear memory nor to resync `$memlim*`.
+% local
+xa_be_wasm_rt_nogrow_p(Nm) ->
+    ((Nm =:= "rt_wasm_host_write") orelse
+        (Nm =:= "rt_wasm_host_read") orelse
+        (Nm =:= "rt_wasm_host_exit") orelse
+        (Nm =:= "rt_wasm_clock_ns") orelse
+        (Nm =:= "rt_wasm_wall_ns") orelse
+        (Nm =:= "rt_wasm_oob_trap") orelse
+        (Nm =:= "rt_wasm_stack_trap") orelse
+        (Nm =:= "rt_w1d_vec_writable") orelse
+        (Nm =:= "rt_w1d_in_nursery") orelse
+        (Nm =:= "rt_w1d_hash_seed")).
+
+%% Classify one direct call/tailcall for `xa-be-wasm-nogrow-set`, scanning known runtime bodies instead of trusting `nogc`.
+% local
+xa_be_wasm_grow_call(Nm, RtP, Known, Gr, Cs) ->
+    case (not is_list(Nm)) of
+        true -> al_cons(true, Cs);
+        false -> case (not al_null(maps:get(Nm, Known, nil))) of
+            true -> [Gr | al_cons(Nm, Cs)];
+            false -> case (al_truthy(RtP) andalso al_truthy(xa_be_wasm_rt_nogrow_p(Nm))) of
+                true -> al_cons(Gr, Cs);
+                false -> al_cons(true, Cs)
+            end
+        end
+    end.
+
+%% Scan instructions `i..n-1` of a block for `xa-be-wasm-nogrow-set` (flagging `l.sys`, `l.store.wb`, `call.ext.raw`, GC).
+% local
+xa_be_wasm_grow_scan_insts(Insts, I, N, Known, Gr, Cs) ->
+    case (I >= N) of
+        true -> al_cons(Gr, Cs);
+        false ->
+            Ins = xa_air_v_inst_at(Insts, I),
+            Op = al_str(xa_air_inst_op(Ins)),
+            R = case ((Op =:= "call") orelse (Op =:= "call.u") orelse (Op =:= "call.rt")) of
+                true -> xa_be_wasm_grow_call(xa_air_v_callee_name(xa_air_inst_args(Ins)), (Op =:= "call.rt"), Known, Gr, Cs);
+                false -> case ((Op =:= "l.sys") orelse
+                    (Op =:= "l.store.wb") orelse
+                    (Op =:= "call.ext.raw") orelse
+                    al_truthy(xa_be_wasm_safepoint_p(Ins, #{}))) of
+                    true -> al_cons(true, Cs);
+                    false -> al_cons(Gr, Cs)
+                end
+            end,
+            xa_be_wasm_grow_scan_insts(Insts, al_wrap((I + 1)), N, Known, al_car(R), al_cdr(R))
+    end.
+
+%% Classify a terminator for `xa-be-wasm-nogrow-set`.
+% local
+xa_be_wasm_grow_scan_term(Tm, Known, Gr, Cs) ->
+    Op = case (Tm =:= nil orelse Tm =:= []) of
+        true -> "";
+        false -> al_str(xa_air_term_op(Tm))
+    end,
+    case ((Op =:= "tailcall") orelse (Op =:= "tailcall.u") orelse (Op =:= "tailcall.rt")) of
+        true -> R = xa_be_wasm_grow_call(
+            xa_air_v_callee_name(xa_air_term_args(Tm)),
+            (Op =:= "tailcall.rt"),
+            Known,
+            Gr,
+            Cs
+        ),
+        al_cons(case al_car(R) of
+    AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+    _ ->
+        (not al_null(xa_be_wasm_retguard(xa_air_term_attrs(Tm))))
+end, al_cdr(R));
+        false -> case ((Op =:= "jump") orelse
+            (Op =:= "br") orelse
+            (Op =:= "br.cond") orelse
+            (Op =:= "switch") orelse
+            (Op =:= "trap") orelse
+            (Op =:= "unreachable")) of
+            true -> al_cons(Gr, Cs);
+            false -> case ((Op =:= "ret") orelse (Op =:= "ret.u")) of
+                true -> al_cons(case Gr of
+    AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+    _ ->
+        (not al_null(xa_be_wasm_retguard(xa_air_term_attrs(Tm))))
+end, Cs);
+                false -> al_cons(true, Cs)
+            end
+        end
+    end.
+
+%% Scan blocks `i..n-1` of one AIR function for `xa-be-wasm-nogrow-set`.
+% local
+xa_be_wasm_grow_scan_blks(Blks, I, N, Known, Gr, Cs) ->
+    case (I >= N) of
+        true -> al_cons(Gr, Cs);
+        false ->
+            B = xa_air_v_blk_at(Blks, I),
+            Insts = xa_air_blk_insts(B),
+            R = xa_be_wasm_grow_scan_insts(Insts, 0, xa_air_v_ninsts(Insts), Known, Gr, Cs),
+            Tr = xa_be_wasm_grow_scan_term(xa_air_blk_term(B), Known, al_car(R), al_cdr(R)),
+            xa_be_wasm_grow_scan_blks(Blks, al_wrap((I + 1)), N, Known, al_car(Tr), al_cdr(Tr))
+    end.
+
+%% Scan every function for `xa-be-wasm-nogrow-set`, returning `(seed-grow-names . callee->callers)`.
+% local
+xa_be_wasm_grow_summaries(Fns, Known, Seeds, Rev) ->
+    case (Fns =:= nil orelse Fns =:= []) of
+        true -> al_cons(Seeds, Rev);
+        false ->
+            F = al_car(Fns),
+            Nm = xa_air_fn_name(F),
+            Blks = xa_air_fn_blocks(F),
+            R = xa_be_wasm_grow_scan_blks(Blks, 0, xa_air_v_nblks(Blks), Known, nil, nil),
+            xa_be_wasm_grow_summaries(
+                al_cdr(Fns),
+                Known,
+                case al_truthy(al_car(R)) of
+                    true -> al_cons(Nm, Seeds);
+                    false -> Seeds
+                end,
+                xa_be_wasm_gc_add_callers(al_cdr(R), Nm, Rev)
+            )
+    end.
+
+%% Inter-procedural no-memory-growth set (strict subset of `nogc`): excludes functions that can grow linear memory
+%% (via GC, `l.sys`, `l.store.wb`/`rt_rem_slot`, `call.ext.raw`, or `rt_wasm_memory_grow`) so `$tlim8` and loop hoists stay sound.
+xa_be_wasm_nogrow_set(Fns) ->
+    Known = xa_be_wasm_fn_name_set(Fns, #{}),
+    Sm = xa_be_wasm_grow_summaries(Fns, Known, nil, #{}),
+    xa_be_wasm_gc_complement(Fns, xa_be_wasm_gc_close(al_car(Sm), al_cdr(Sm), #{}), #{}).
 
 %% Alien semantics helpers
 

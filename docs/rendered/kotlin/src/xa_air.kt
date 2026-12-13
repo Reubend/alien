@@ -5103,7 +5103,7 @@ private fun xaAirVBsOr(a: Any?, b: Any?, nw: Long): Any? {
             return a
         }
         else -> {
-            return xaAirVBsOrLoop(a, b, 0L, nw, i64VecMake(nw, 0L))
+            return xaAirVBsOrLoop(a, b, 0L, nw, LongArray(nw.toInt()) { 0L })
         }
     }
 }

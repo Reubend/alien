@@ -11,7 +11,7 @@ private func xaBeA64PeepLinRef(_ linTbl: Any?, _ bid: Any?) -> Any? {
             return v
         }
     } else if (bid >= 0 && bid < Int64(linTbl.count)) {
-        let v = linTbl[bid]
+        let v = linTbl[Int(bid)]
         if v < 0 {
             return 0
         } else {
@@ -190,7 +190,7 @@ private func xaBeA64PeepLiveDense(_ cur: Any?, _ lsums: Any?, _ lv: [Int64], _ n
         if !(chg != nil) {
             return lv
         } else if iters <= 1 {
-            return i64VecMake(nb, 536870911)
+            return [Int64](repeating: 536870911, count: Int(nb))
         } else {
             return xaBeA64PeepLiveDense(lsums, lsums, lv, nb, iters - 1, nil)
         }
@@ -202,7 +202,7 @@ private func xaBeA64PeepLiveDense(_ cur: Any?, _ lsums: Any?, _ lv: [Int64], _ n
         let m0 = nth(5, s)
         let m1 = ({
             if (fb >= 0 && fb < nb) {
-                let v = lv[fb]
+                let v = lv[Int(fb)]
                 if v < 0 {
                     return m0
                 } else {
@@ -214,7 +214,7 @@ private func xaBeA64PeepLiveDense(_ cur: Any?, _ lsums: Any?, _ lv: [Int64], _ n
         }())
         let lout = ({
             if (tb >= 0 && tb < nb) {
-                let v = lv[tb]
+                let v = lv[Int(tb)]
                 if v < 0 {
                     return m1
                 } else {
@@ -225,7 +225,7 @@ private func xaBeA64PeepLiveDense(_ cur: Any?, _ lsums: Any?, _ lv: [Int64], _ n
             }
         }())
         let nlin = (lout & nth(2, s)) | nth(1, s)
-        let old = lv[bid]
+        let old = lv[Int(bid)]
         if old == nlin {
             return xaBeA64PeepLiveDense(cur.1, lsums, lv, nb, iters, chg)
         } else {
@@ -240,9 +240,9 @@ func xaBeA64PeepLiveSolve(_ revBlks: Any?, _ lblM: Any?, _ linM: Any?, _ trapLiv
     let nb = (revBlks == nil ? 0 : revBlks.0.0 + 1)
     if (nb > 0 && nb <= 256 && Int64(linM.count) == 0) {
         if iters <= 0 {
-            return i64VecMake(nb, 536870911)
+            return [Int64](repeating: 536870911, count: Int(nb))
         } else {
-            return xaBeA64PeepLiveDense(lsums, lsums, i64VecMake(nb, -1), nb, iters, nil)
+            return xaBeA64PeepLiveDense(lsums, lsums, [Int64](repeating: -1, count: Int(nb)), nb, iters, nil)
         }
     } else {
         return xaBeA64PeepLiveSolveFast(lsums, revBlks, linM, iters)
@@ -2188,7 +2188,7 @@ private func xaBeA64MvLinP(_ linTbl: Any?, _ bid: Any?) -> Any? {
     if mapp(linTbl) {
         return linTbl[bid] != nil
     } else {
-        return (bid >= 0 && bid < Int64(linTbl.count) && !(linTbl[bid] == 0))
+        return (bid >= 0 && bid < Int64(linTbl.count) && !(linTbl[Int(bid)] == 0))
     }
 }
 
@@ -2637,14 +2637,14 @@ private func xaBeA64MvBwdDense(_ cur: Any?, _ bsums: Any?, _ lv: [Int64], _ nb: 
             } else {
                 let fb = nth(2, bs)
                 let tb = nth(3, bs)
-                if ((fb >= 0 && fb < nb && !(lv[fb] == 0)) || (tb >= 0 && tb < nb && !(lv[tb] == 0))) {
+                if ((fb >= 0 && fb < nb && !(lv[Int(fb)] == 0)) || (tb >= 0 && tb < nb && !(lv[Int(tb)] == 0))) {
                     return 1
                 } else {
                     return 0
                 }
             }
         }())
-        let old = lv[bid]
+        let old = lv[Int(bid)]
         if old == nval {
             return xaBeA64MvBwdDense(cur.1, bsums, lv, nb, iters, chg)
         } else {
@@ -2659,7 +2659,7 @@ private func xaBeA64MvBwdSolveSum(_ bsums: Any?, _ linM: Any?, _ iters: Any?) ->
     if iters <= 0 {
         return nil
     } else if (nb > 0 && nb <= 256 && Int64(linM.count) == 0) {
-        return xaBeA64MvBwdDense(bsums, bsums, i64VecMake(nb, 0), nb, iters, nil)
+        return xaBeA64MvBwdDense(bsums, bsums, [Int64](repeating: 0, count: Int(nb)), nb, iters, nil)
     } else {
         let r = xaBeA64MvBwdSweepSum(bsums, linM, nil)
         if !(r.0 != nil) {
@@ -2857,15 +2857,22 @@ private func xaBeA64PeepReachBits(_ wl: Any?, _ blkV: Any?, _ nb: Any?, _ lblM: 
         let rem = wl.1
         let word = bid >> 5
         let mask = 1 << (bid & 31)
-        if (bid >= nb || !((bits[word] & mask) == 0)) {
+        if (bid >= nb || !((bits[Int(word)] & mask) == 0)) {
             return xaBeA64PeepReachBits(rem, blkV, nb, lblM, bits, nseen)
         } else {
-            let blk = blkV[bid]
+            let blk = blkV[Int(bid)]
             let succs = nth(2, blk)
             let w1 = ((nth(3, blk)) != nil ? (bid + 1, rem) : rem)
             let tbid = (succs == nil ? nil : lblM[succs.0])
             let w2 = (tbid == nil ? w1 : (tbid, w1))
-            return xaBeA64PeepReachBits(w2, blkV, nb, lblM, i64VecSet(bits, word, bits[word] | mask), nseen + 1)
+            return xaBeA64PeepReachBits(
+                w2,
+                blkV,
+                nb,
+                lblM,
+                i64VecSet(bits, word, bits[Int(word)] | mask),
+                nseen + 1
+            )
         }
     }
 }
@@ -2891,7 +2898,7 @@ private func xaBeA64PeepEmitReach(_ blks: Any?, _ bits: Any?, _ acc: Any?) -> An
     } else {
         let blk = blks.0
         let bid = blk.0
-        let live = bits[bid >> 5] & (1 << (bid & 31))
+        let live = bits[Int(bid >> 5)] & (1 << (bid & 31))
         return xaBeA64PeepEmitReach(blks.1, bits, (live == 0 ? acc : xaAppendFast(nth(1, blk), acc)))
     }
 }
@@ -3001,7 +3008,14 @@ func xaBeA64PeepStripDeadBlks(_ ir: Any?) -> Any? {
             } else {
                 let blkV = xaAirListToVec(blks)
                 let nb = Int64(blkV.count)
-                let live = xaBeA64PeepReachBits(roots, blkV, nb, lblM, i64VecMake((nb + 31) >> 5, 0), 0)
+                let live = xaBeA64PeepReachBits(
+                    roots,
+                    blkV,
+                    nb,
+                    lblM,
+                    [Int64](repeating: 0, count: Int((nb + 31) >> 5)),
+                    0
+                )
                 if live.0 == nb {
                     return ir
                 } else {

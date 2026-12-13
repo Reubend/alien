@@ -132,22 +132,28 @@ private fun xaeT21AppendFam(fam: String, a: Any?, b: Any?, na: Long, nb: Long): 
     val tot = na + nb
     when (fam) {
         "vec" -> {
-            return xaeT21CopyVec(xaeT21CopyVec(vecMake(tot, null), a, 0L, 0L, na), b, 0L, na, nb)
+            return xaeT21CopyVec(xaeT21CopyVec(List(tot.toInt()) { null }, a, 0L, 0L, na), b, 0L, na, nb)
         }
         "i64" -> {
-            return xaeT21CopyI64(xaeT21CopyI64(i64VecMake(tot, 0L), a, 0L, 0L, na), b, 0L, na, nb)
+            return xaeT21CopyI64(xaeT21CopyI64(LongArray(tot.toInt()) { 0L }, a, 0L, 0L, na), b, 0L, na, nb)
         }
         "f64" -> {
-            return xaeT21CopyF64(xaeT21CopyF64(f64VecMake(tot, 0.0), a, 0L, 0L, na), b, 0L, na, nb)
+            return xaeT21CopyF64(xaeT21CopyF64(DoubleArray(tot.toInt()) { 0.0 }, a, 0L, 0L, na), b, 0L, na, nb)
         }
         "f32" -> {
-            return xaeT21CopyF32(xaeT21CopyF32(f32VecMake(tot, 0.0), a, 0L, 0L, na), b, 0L, na, nb)
+            return xaeT21CopyF32(
+                xaeT21CopyF32(FloatArray(tot.toInt()) { 0.0.toFloat() }, a, 0L, 0L, na),
+                b,
+                0L,
+                na,
+                nb
+            )
         }
         "i32" -> {
-            return xaeT21CopyI32(xaeT21CopyI32(i32VecMake(tot, 0L), a, 0L, 0L, na), b, 0L, na, nb)
+            return xaeT21CopyI32(xaeT21CopyI32(IntArray(tot.toInt()) { 0 }, a, 0L, 0L, na), b, 0L, na, nb)
         }
         else -> {
-            return xaeT21CopyU8(xaeT21CopyU8(u8VecMake(tot, 0L), a, 0L, 0L, na), b, 0L, na, nb)
+            return xaeT21CopyU8(xaeT21CopyU8(ByteArray(tot.toInt()) { 0L.toByte() }, a, 0L, 0L, na), b, 0L, na, nb)
         }
     }
 }
@@ -157,22 +163,22 @@ private fun xaeT21PushFam(fam: String, v: Any?, n: Long, x: Any?): Any? {
     val tot = n + 1L
     when (fam) {
         "vec" -> {
-            return vecSet(xaeT21CopyVec(vecMake(tot, null), v, 0L, 0L, n), n, x)
+            return vecSet(xaeT21CopyVec(List(tot.toInt()) { null }, v, 0L, 0L, n), n, x)
         }
         "i64" -> {
-            return i64VecSet(xaeT21CopyI64(i64VecMake(tot, 0L), v, 0L, 0L, n), n, x)
+            return i64VecSet(xaeT21CopyI64(LongArray(tot.toInt()) { 0L }, v, 0L, 0L, n), n, x)
         }
         "f64" -> {
-            return f64VecSet(xaeT21CopyF64(f64VecMake(tot, 0.0), v, 0L, 0L, n), n, x)
+            return f64VecSet(xaeT21CopyF64(DoubleArray(tot.toInt()) { 0.0 }, v, 0L, 0L, n), n, x)
         }
         "f32" -> {
-            return f32VecSet(xaeT21CopyF32(f32VecMake(tot, 0.0), v, 0L, 0L, n), n, x)
+            return f32VecSet(xaeT21CopyF32(FloatArray(tot.toInt()) { 0.0.toFloat() }, v, 0L, 0L, n), n, x)
         }
         "i32" -> {
-            return i32VecSet(xaeT21CopyI32(i32VecMake(tot, 0L), v, 0L, 0L, n), n, x)
+            return i32VecSet(xaeT21CopyI32(IntArray(tot.toInt()) { 0 }, v, 0L, 0L, n), n, x)
         }
         else -> {
-            return u8VecSet(xaeT21CopyU8(u8VecMake(tot, 0L), v, 0L, 0L, n), n, x)
+            return u8VecSet(xaeT21CopyU8(ByteArray(tot.toInt()) { 0L.toByte() }, v, 0L, 0L, n), n, x)
         }
     }
 }
@@ -181,22 +187,22 @@ private fun xaeT21PushFam(fam: String, v: Any?, n: Long, x: Any?): Any? {
 private fun xaeT21SubFam(fam: String, v: Any?, lo: Long, cnt: Long): Any? {
     when (fam) {
         "vec" -> {
-            return xaeT21CopyVec(vecMake(cnt, null), v, lo, 0L, cnt)
+            return xaeT21CopyVec(List(cnt.toInt()) { null }, v, lo, 0L, cnt)
         }
         "i64" -> {
-            return xaeT21CopyI64(i64VecMake(cnt, 0L), v, lo, 0L, cnt)
+            return xaeT21CopyI64(LongArray(cnt.toInt()) { 0L }, v, lo, 0L, cnt)
         }
         "f64" -> {
-            return xaeT21CopyF64(f64VecMake(cnt, 0.0), v, lo, 0L, cnt)
+            return xaeT21CopyF64(DoubleArray(cnt.toInt()) { 0.0 }, v, lo, 0L, cnt)
         }
         "f32" -> {
-            return xaeT21CopyF32(f32VecMake(cnt, 0.0), v, lo, 0L, cnt)
+            return xaeT21CopyF32(FloatArray(cnt.toInt()) { 0.0.toFloat() }, v, lo, 0L, cnt)
         }
         "i32" -> {
-            return xaeT21CopyI32(i32VecMake(cnt, 0L), v, lo, 0L, cnt)
+            return xaeT21CopyI32(IntArray(cnt.toInt()) { 0 }, v, lo, 0L, cnt)
         }
         else -> {
-            return xaeT21CopyU8(u8VecMake(cnt, 0L), v, lo, 0L, cnt)
+            return xaeT21CopyU8(ByteArray(cnt.toInt()) { 0L.toByte() }, v, lo, 0L, cnt)
         }
     }
 }

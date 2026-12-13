@@ -976,21 +976,41 @@ object AcrGrpcCodec {
         }
     }
 
-    // Strip PADDED and PRIORITY fields from a validated HEADERS payload.
+    // Strip PADDED and PRIORITY fields from a HEADERS payload, failing closed to "" if truncated or over-padded.
     fun stripHeaders(flags: Long, payload: String): String {
+        val n = payload.length
         val padded = !((flags and 8L) == 0L)
         val prio = !((flags and 32L) == 0L)
-        val pad = if (padded != null) byte(payload, 0L) else 0L
         val start = (if (padded != null) 1L else 0L) + (if (prio != null) 5L else 0L)
-        return sub(payload, start, payload.length - pad)
+        if (start > n) {
+            return ""
+        } else {
+            val pad = if (padded != null) byte(payload, 0L) else 0L
+            val end = n - pad
+            if (end <= start) {
+                return ""
+            } else {
+                return sub(payload, start, end)
+            }
+        }
     }
 
-    // Strip PADDED bytes from a validated DATA payload.
+    // Strip PADDED bytes from a DATA payload, failing closed to "" if empty or over-padded.
     fun stripData(flags: Long, payload: String): String {
         if ((flags and 8L) == 0L) {
             return payload
         } else {
-            return sub(payload, 1L, payload.length - byte(payload, 0L))
+            val n = payload.length
+            if (n <= 0L) {
+                return ""
+            } else {
+                val end = n - byte(payload, 0L)
+                if (end <= 1L) {
+                    return ""
+                } else {
+                    return sub(payload, 1L, end)
+                }
+            }
         }
     }
 
@@ -1003,18 +1023,32 @@ object AcrGrpcCodec {
         }
     }
 
-    // Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame.
+    // Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame (clamped >= 1 to guarantee progress).
     fun headerFrames(sid: Long, block: String, off: Long, maxFrame: Long, es: Boolean, first: Boolean, acc: List<String>): String {
         val n = block.length
-        val take = imin(n - off, maxFrame)
-        val last = (off + take) >= n
+        val pos = run {
+            when {
+                off < 0L -> {
+                    0L
+                }
+                off > n -> {
+                    n
+                }
+                else -> {
+                    off
+                }
+            }
+        }
+        val mf = if (maxFrame < 1L) 16384L else maxFrame
+        val take = imin(n - pos, mf)
+        val last = (pos + take) >= n
         val flags = (if (first && es) 1L else 0L) or (if (last != null) 4L else 0L)
-        val frame = H2.acrH2EncodeFrame(if (first) 1L else 9L, flags, sid, sub(block, off, off + take))
+        val frame = H2.acrH2EncodeFrame(if (first) 1L else 9L, flags, sid, sub(block, pos, pos + take))
         val acc1 = Pair(frame, acc)
         if (last != null) {
             return bytesConcat(reverse(acc1))
         } else {
-            return headerFrames(sid, block, off + take, maxFrame, es, null, acc1)
+            return headerFrames(sid, block, pos + take, mf, es, null, acc1)
         }
     }
 

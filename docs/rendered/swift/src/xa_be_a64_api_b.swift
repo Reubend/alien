@@ -2563,7 +2563,7 @@ private func xaBeA64IpraApplyInsts(_ insts: Any?, _ j: Any?, _ n: Any?, _ minsts
     if j >= n {
         return minsts
     } else {
-        let mi = minsts[j]
+        let mi = minsts[Int(j)]
         let mask = xaBeA64IpraSiteMask(xaAirVInstAt(insts, j), mi, ipraM, valtbl)
         return xaBeA64IpraApplyInsts(
             insts,
@@ -2592,7 +2592,7 @@ private func xaBeA64IpraApplyBlks(_ blocks: Any?, _ i: Any?, _ n: Any?, _ mblks:
         return mblks
     } else {
         let insts = xaAirBlkInsts(xaAirVBlkAt(blocks, i))
-        let mb = mblks[i]
+        let mb = mblks[Int(i)]
         let ms = xaAirRaMblkMinsts(mb)
         let ms1 = xaBeA64IpraApplyInsts(insts, 0, xaAirVNinsts(insts), ms, ipraM, valtbl)
         return xaBeA64IpraApplyBlks(
@@ -2663,7 +2663,7 @@ private func xaBeA64PpDeadAtLblP(_ r: Any?, _ lbl: Any?, _ lblM: Any?, _ linM: A
             let lm = ({
                 if !mapp(linM) {
                     if (bid >= 0 && bid < Int64(linM.count)) {
-                        return linM[bid]
+                        return linM[Int(bid)]
                     } else {
                         return 536870911
                     }
@@ -3447,11 +3447,11 @@ private func xaBeA64PostPeep(_ ir: Any?, _ callUseM: Any?, _ singleRetP: Any?, _
 
 /// Recover the ordered vector inputs of one scalarized fused-subtract lane. None of the erased SSA names may escape.
 private func xaBeA64FmlsLane(_ `is`: Any?, _ i: Any?, _ k: Any?, _ ety: Any?, _ dst: Any?, _ off: Any?, _ baseD: Any?, _ uses: Any?) -> Any? {
-    let ia = `is`[i]
-    let ib = `is`[i + 1]
-    let ic = `is`[i + 2]
-    let f = `is`[i + 3]
-    let st = `is`[i + 4]
+    let ia = `is`[Int(i)]
+    let ib = `is`[Int(i + 1)]
+    let ic = `is`[Int(i + 2)]
+    let f = `is`[Int(i + 3)]
+    let st = `is`[Int(i + 4)]
     let a = xaBeA64FmlsExtract(ia, k, ety, uses)
     let b = xaBeA64FmlsExtract(ib, k, ety, uses)
     let c = xaBeA64FmlsExtract(ic, k, ety, uses)
@@ -3509,8 +3509,8 @@ private func xaBeA64FmlsLanesP(_ `is`: Any?, _ i: Any?, _ k: Any?, _ n: Any?, _ 
 /// Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector,
 /// preserving non-zero folded `l.storex` base displacements (e.g. +11 header offset) via an `l.add` offset op.
 private func xaBeA64FmlsGroup(_ `is`: Any?, _ i: Any?, _ vt: Any?, _ uses: Any?, _ tid: Any?) -> Any? {
-    let f = `is`[i + 3]
-    let st = `is`[i + 4]
+    let f = `is`[Int(i + 3)]
+    let st = `is`[Int(i + 4)]
     let sa = xaAirInstArgs(st)
     let ety = xaAirVDstType(xaAirInstDsts(f).0)
     let n = ({
@@ -3578,8 +3578,8 @@ private func xaBeA64FmlsGroup(_ `is`: Any?, _ i: Any?, _ vt: Any?, _ uses: Any?,
 /// Cheap prefilter for the first lane; exact validation happens before the backend changes any instruction.
 private func xaBeA64FmlsCandidateP(_ `is`: Any?, _ i: Any?) -> Any? {
     return ((i + 10) <= Int64(`is`.count) &&
-        xaAirInstOp(`is`[i]) == "v.extract" &&
-        xaAirInstOp(`is`[i + 3]) == "l.fmsub")
+        xaAirInstOp(`is`[Int(i)]) == "v.extract" &&
+        xaAirInstOp(`is`[Int(i + 3)]) == "l.fmsub")
 }
 
 /// Rebuild only changed blocks, and compute function-wide use counts lazily on the first candidate.
@@ -3591,7 +3591,7 @@ private func xaBeA64FmlsWalk(_ bs: Any?, _ b: Any?, _ i: Any?, _ vt: Any?, _ use
             return nil
         }
     } else {
-        let blk = bs[b]
+        let blk = bs[Int(b)]
         let `is` = xaAirBlkInsts(blk)
         if i == Int64(`is`.count) {
             return xaBeA64FmlsWalk(bs, b + 1, 0, vt, uses, tid, changed)
@@ -4240,7 +4240,7 @@ func xaBeA64ParMergeRes(_ resVec: Any?, _ idx: Any?, _ nchunks: Any?, _ cmod: An
             ]
         )
     } else {
-        let cr = resVec[idx]
+        let cr = resVec[Int(idx)]
         if xaAirErrP(cr) != nil {
             return cr
         } else {
@@ -4276,8 +4276,8 @@ func xaBeA64ParMergeRes(_ resVec: Any?, _ idx: Any?, _ nchunks: Any?, _ cmod: An
 func xaBeA64EvHasBodyLblP(_ iv: Any?, _ j: Any?, _ lim: Any?, _ tgt: Any?, _ seen: Any?) -> Any? {
     if j >= lim {
         return nil
-    } else if iv[j].0 == "lbl" {
-        if nth(1, iv[j]) == tgt {
+    } else if iv[Int(j)].0 == "lbl" {
+        if nth(1, iv[Int(j)]) == tgt {
             return seen
         } else {
             return xaBeA64EvHasBodyLblP(iv, j + 1, lim, tgt, seen)
@@ -4292,11 +4292,11 @@ func xaBeA64EvSwJoinScan(_ iv: Any?, _ j: Any?, _ lim: Any?, _ n: Any?) -> Any? 
     if j >= lim {
         return nil
     } else {
-        let ins = iv[j]
+        let ins = iv[Int(j)]
         let op = ins.0
         if op == "b" {
             return ((j + 1) < n &&
-                (iv[j + 1]).0 == "lbl" &&
+                (iv[Int(j + 1)]).0 == "lbl" &&
                 (xaBeA64EvHasBodyLblP(iv, j + 2, ((j + 256) < n ? j + 256 : n), nth(1, ins), nil)) != nil)
         } else if ((member(op, ["bl", "blr", "brk", "ret", "lbl"])) != nil || xaBeA64EvBrP(ins) != nil) {
             return nil
@@ -4318,7 +4318,7 @@ func xaBeA64EvLastDupLoop(_ v: Any?, _ s: Any?, _ hi: Any?, _ fb: Any?) -> Any? 
     let j = xaBeA64EvLastNonaddr(v, s, hi)
     if j < 0 {
         return fb
-    } else if (member(v[j].0, ["mov-rr", "fmov-dd"])) != nil {
+    } else if (member(v[Int(j)].0, ["mov-rr", "fmov-dd"])) != nil {
         return xaBeA64EvLastDupLoop(v, s, j, (fb < 0 ? j : fb))
     } else {
         return j
@@ -4330,7 +4330,7 @@ func xaBeA64EvHotBlks(_ ov: Any?, _ j: Any?, _ n: Any?, _ m: Any?) -> Any? {
     if j >= n {
         return m
     } else {
-        let k = xaBeA64EvPosKey(ov[j])
+        let k = xaBeA64EvPosKey(ov[Int(j)])
         return xaBeA64EvHotBlks(ov, j + 1, n, (pairp(k) ? m.merging([k.0: true]) { _, new in new } : m))
     }
 }

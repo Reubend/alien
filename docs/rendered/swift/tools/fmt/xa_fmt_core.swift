@@ -134,7 +134,7 @@ func xafSpaces(_ n: Int64) -> String {
 func xafLineColLoop(_ src: String, _ pos: Int64, _ i: Int64) -> Int64 {
     if i < 0 {
         return pos
-    } else if src[i] == 10 {
+    } else if src[Int(i)] == 10 {
         return pos - (i + 1)
     } else {
         return xafLineColLoop(src, pos, i - 1)
@@ -156,7 +156,7 @@ func xafTrimRightLoop(_ s: String, _ i: Int64) -> String {
     if i <= 0 {
         return ""
     } else {
-        let c = s[i - 1]
+        let c = s[Int(i - 1)]
         if (c == 32 || c == 9 || c == 13) {
             return xafTrimRightLoop(s, i - 1)
         } else {
@@ -213,7 +213,7 @@ func xafScanMode(_ s: Any?, _ i: Any?, _ end: Any?, _ m: Any?, _ esc: Any?) -> A
             return m
         }
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if xafLitP(m) != nil {
             if esc != nil {
                 return xafScanMode(s, i + 1, end, m, nil)
@@ -246,7 +246,7 @@ func xafLineHasCmtLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ m: Any?, _ esc: Any?) 
     if i >= n {
         return nil
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if xafLitP(m) != nil {
             if esc != nil {
                 return xafLineHasCmtLoop(s, i + 1, n, m, nil)
@@ -436,8 +436,8 @@ func xafAtomIsNumP(_ raw: String) -> Bool {
 func xafBarNameLoop(_ raw: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if i >= (n - 1) {
         return bytesConcat(reverse(acc))
-    } else if raw[i] == 92 {
-        let e = raw[i + 1]
+    } else if raw[Int(i)] == 92 {
+        let e = raw[Int(i + 1)]
         return xafBarNameLoop(
             raw,
             i + 2,
@@ -1315,7 +1315,7 @@ func xafShebangEnd(_ src: String) -> Int64 {
 func xafParseCst(_ src: Any?) -> Any? {
     let n = Int64(src.count)
     let sbEnd = xafShebangEnd(src)
-    let start = ((sbEnd > 0 && src[sbEnd - 1] == 10) ? sbEnd - 1 : sbEnd)
+    let start = ((sbEnd > 0 && src[Int(sbEnd - 1)] == 10) ? sbEnd - 1 : sbEnd)
     return xafParseLoop(src, start, n, sbEnd, nil, nil, nil)
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 89 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 90 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1394,9 +1394,62 @@ func xaAirM4bTrampCliCallIrG(acc any) any {
 	)
 }
 
-// Emit M4b `rt_gc_entry` (when `gc-p`), `rt_call_clo`, `rt_tail_guard*` (when `tguard-p`), and `rt_call_clo_vec` (when `cvec-p`).
-func xaAirM4bTrampCloIrShaken(acc any, tcR15P any, gcP any, tguardP any, cvecP any) any {
-	a0 := func() any {
+// Emit shared x86-64 out-of-line slow half `rt_x64_wr_slow(r10=obj) -> r10=0|1` of `rt_w1d_vec_writable` (0 pushes,
+// clobbers only r10/r11/RFLAGS; works in both gs: and tc-r15 modes).
+// local
+func xaAirM4bTrampWrSlowOnto(acc any) any {
+	return xaAsm(
+		acc,
+		label("rt_x64_wr_slow"),
+		movRr(11, 10),
+		movRgs(10, 65488),
+		testRr(10, 10),
+		jcc("ne", ".Lm4b_wrs_no"),
+		movRgs(10, 65496),
+		testRr(10, 10),
+		jcc("ne", ".Lm4b_wrs_no"),
+		movRgs(10, 320),
+		testRr(10, 10),
+		jcc("e", ".Lm4b_wrs_sbok"),
+		cmpRi(10, 3),
+		jcc("ne", ".Lm4b_wrs_no"),
+		label(".Lm4b_wrs_sbok"),
+		movRgs(10, 40),
+		cmpRr(11, 10),
+		jcc("b", ".Lm4b_wrs_slab"),
+		movRgs(10, 56),
+		cmpRr(11, 10),
+		jcc("b", ".Lm4b_wrs_yes"),
+		label(".Lm4b_wrs_slab"),
+		movRr(10, 11),
+		andRi(10, 4095),
+		cmpRi(10, 16),
+		jcc("ne", ".Lm4b_wrs_no"),
+		movRm(10, 11, 0),
+		andRi(10, 4),
+		testRr(10, 10),
+		jcc("e", ".Lm4b_wrs_no"),
+		movRm(10, 11, -8),
+		cmpRi(10, 1),
+		jcc("ne", ".Lm4b_wrs_no"),
+		movRm(10, 11, 0),
+		shrRi(10, 8),
+		addRr(10, 11),
+		movRm(10, 10, 0),
+		testRr(10, 10),
+		jcc("ne", ".Lm4b_wrs_no"),
+		label(".Lm4b_wrs_yes"),
+		movRi(10, 1),
+		ret(),
+		label(".Lm4b_wrs_no"),
+		xorRr(10, 10),
+		ret(),
+	)
+}
+
+// Emit M4b `rt_gc_entry` (when `gc-p`), `rt_x64_wr_slow` (when `wr-p`), `rt_call_clo`, `rt_tail_guard*`, `rt_call_clo_vec`.
+func xaAirM4bTrampCloIrShaken(acc any, tcR15P any, gcP any, tguardP any, cvecP any, wrP any) any {
+	a00 := func() any {
 		if (!alTruthy(gcP)) {
 			return acc
 		} else if alTruthy(tcR15P) {
@@ -1435,6 +1488,7 @@ func xaAirM4bTrampCloIrShaken(acc any, tcR15P any, gcP any, tguardP any, cvecP a
 			)
 		}
 	}()
+	a0 := func() any { if alTruthy(wrP) { return xaAirM4bTrampWrSlowOnto(a00) }; return a00 }()
 	a1 := xaAirM4bTrampCloIrCoreA(a0)
 	a2 := func() any { if alTruthy(tguardP) { return xaAirRtEmitTailGuardX64Onto(a1) }; return a1 }()
 	if alTruthy(cvecP) {
@@ -1444,9 +1498,9 @@ func xaAirM4bTrampCloIrShaken(acc any, tcR15P any, gcP any, tguardP any, cvecP a
 	}
 }
 
-// Emit M4b `rt_gc_entry`, `rt_call_clo`, and `rt_call_clo_vec` with optional tc-r15 2-root GC mode.
+// Emit M4b `rt_gc_entry`, `rt_x64_wr_slow`, `rt_call_clo`, and `rt_call_clo_vec` with optional tc-r15 2-root GC mode.
 func xaAirM4bTrampCloIrOpts(acc any, tcR15P any) any {
-	return xaAirM4bTrampCloIrShaken(acc, tcR15P, true, true, true)
+	return xaAirM4bTrampCloIrShaken(acc, tcR15P, true, true, true, true)
 }
 
 // Segment A core of `rt_call_clo` (without `rt_tail_guard`, emitted conditionally by caller).
@@ -2659,6 +2713,7 @@ func xaAirM4bTrampolineIrMask(mask any) any {
 	sbljP := (!((mask & 256) == 0))
 	crcP := (!((mask & 512) == 0))
 	catchP := (!((mask & 1024) == 0))
+	wrP := (!((mask & 2048) == 0))
 	a0 := xaAirM4bTrampStartPrefixIrOpts(ddP, nil)
 	a1 := xaAsm(
 		a0,
@@ -2668,7 +2723,7 @@ func xaAirM4bTrampolineIrMask(mask any) any {
 	a3 := func() any { if alTruthy(cliMainP) { return a2 }; return xaAirM4bTrampStartGenericIr(a2) }()
 	a4 := xaAirM4bTrampCliHelpersIrOpts(ddP, xaAirM4bTrampStartExitIr(a3))
 	a5 := func() any { if alTruthy(cliMainP) { return a4 }; return xaAirM4bTrampCliCallIr(a4) }()
-	a6 := xaAirM4bTrampCloIrShaken(a5, nil, gcP, tguardP, cvecP)
+	a6 := xaAirM4bTrampCloIrShaken(a5, nil, gcP, tguardP, cvecP, wrP)
 	a7 := func() any {
 		if alTruthy(tryP) {
 			return xaAirM4bTrampTryUnwindIr(a6)
@@ -2696,7 +2751,7 @@ func xaAirM4bTrampolineIrMask(mask any) any {
 
 // Assemble the startup path, leaving out the generic dispatcher only for a proven custom CLI export.
 func xaAirM4bTrampolineIrOpts(cliMainP any) any {
-	return xaAirM4bTrampolineIrMask(func() any { if alTruthy(cliMainP) { return 1023 }; return 1022 }())
+	return xaAirM4bTrampolineIrMask(func() any { if alTruthy(cliMainP) { return 3071 }; return 3070 }())
 }
 
 // General-purpose trampoline layout used by JIT hosts and by template/self-test tooling.

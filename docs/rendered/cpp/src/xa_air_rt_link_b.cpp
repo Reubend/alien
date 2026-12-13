@@ -1902,6 +1902,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto tramps = al_list(
     "_start",
     "rt_gc_entry",
+    "rt_x64_wr_slow",
     "rt_call_clo",
     "rt_call_clo_vec",
     "rt_tail_guard",

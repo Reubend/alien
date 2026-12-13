@@ -1687,7 +1687,7 @@ func xaeSmvWalkQqVec(_ v: Any?, _ i: Int64, _ n: Int64, _ depth: Int64, _ ctx: A
     if i >= n {
         return true
     } else {
-        xaeSmvWalkQq(v[i], depth, ctx)
+        xaeSmvWalkQq(v[Int(i)], depth, ctx)
         return xaeSmvWalkQqVec(v, i + 1, n, depth, ctx)
     }
 }
@@ -2665,7 +2665,7 @@ func xaePmapVecLoop(_ fn: Any?, _ v: Any?, _ i: Any?, _ n: Any?, _ genv: Any?, _
     if i >= n {
         return (apply(vec, reverse(acc)), genv)
     } else {
-        let (val, ng) = xaeApplyTaskNt(fn, [v[i]], genv)
+        let (val, ng) = xaeApplyTaskNt(fn, [v[Int(i)]], genv)
         return xaePmapVecLoop(fn, v, i + 1, n, ng, (val, acc))
     }
 }
@@ -2711,17 +2711,17 @@ func xaePfoldListLoop(_ fn: Any?, _ combine: Any?, _ xs: Any?, _ acc: Any?, _ ge
 func xaePfoldElem(_ coll: Any?, _ kind: Any?, _ i: Any?) -> Any? {
     switch kind {
     case "vec":
-        return coll[i]
+        return coll[Int(i)]
     case "i64":
-        return coll[i]
+        return coll[Int(i)]
     case "f64":
-        return coll[i]
+        return coll[Int(i)]
     case "f32":
-        return coll[i]
+        return coll[Int(i)]
     case "i32":
-        return coll[i]
+        return coll[Int(i)]
     default:
-        return coll[i]
+        return coll[Int(i)]
     }
 }
 
@@ -3150,7 +3150,7 @@ func xaeBI64VecMake(_ args: Any?, _ genv: Any?) -> Any? {
         return xaeRaise("Vector size out of range (valid sizes are 0 to 33554432 elements)")
     } else {
         let fill = xaeExpectI64Elem(cadr(args))
-        return i64VecMake(n, fill)
+        return [Int64](repeating: fill, count: Int(n))
     }
 }
 
@@ -3283,7 +3283,7 @@ func xaeBF32VecMake(_ args: Any?, _ genv: Any?) -> Any? {
         return xaeRaise("Vector size out of range (valid sizes are 0 to 134217724 elements)")
     } else {
         let fill = xaeExpectF64num(cadr(args), "f32-vec-make")
-        return f32VecMake(n, fill)
+        return [Float](repeating: Float(fill), count: Int(n))
     }
 }
 
@@ -3310,7 +3310,7 @@ func xaeBI32VecMake(_ args: Any?, _ genv: Any?) -> Any? {
         return xaeRaise("Vector size out of range (valid sizes are 0 to 134217724 elements)")
     } else {
         let fill = xaeExpectI32(cadr(args), "i32-vec-make")
-        return i32VecMake(n, fill)
+        return [Int32](repeating: Int32(fill), count: Int(n))
     }
 }
 
@@ -3329,7 +3329,7 @@ func xaeI32DotLoop(_ a: Any?, _ b: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> A
     if i >= n {
         return acc
     } else {
-        return xaeI32DotLoop(a, b, i + 1, n, acc + (a[i] * b[i]))
+        return xaeI32DotLoop(a, b, i + 1, n, acc + (a[Int(i)] * b[Int(i)]))
     }
 }
 
@@ -3356,7 +3356,7 @@ func xaeBU8VecMake(_ args: Any?, _ genv: Any?) -> Any? {
         return xaeRaise("Vector size out of range (valid sizes are 0 to 268435456 elements)")
     } else {
         let fill = xaeExpectU8(cadr(args), "u8-vec-make")
-        return u8VecMake(n, fill)
+        return [UInt8](repeating: UInt8(fill), count: Int(n))
     }
 }
 

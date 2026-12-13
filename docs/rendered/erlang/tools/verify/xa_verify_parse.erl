@@ -398,7 +398,8 @@ xan_parse_lisp(Src) ->
 
 %% Recognize mutable/linear container base types that permit a leading '!' uniqueness sigil.
 xan_bang_base_p(S) ->
-    ((S =:= "vec") orelse
+    ((S =:= "strbuf") orelse
+        (S =:= "vec") orelse
         (S =:= "map") orelse
         (S =:= "i64-vec") orelse
         (S =:= "f64-vec") orelse
@@ -473,6 +474,9 @@ xan_builtin_type_name_p(S) ->
         (S =:= "sym") orelse
         (S =:= "symbol") orelse
         (S =:= "slice") orelse
+        (S =:= "strbuf") orelse
+        (S =:= "ext-bytes") orelse
+        (S =:= "mut-bytes") orelse
         (S =:= "f64-vec") orelse
         (S =:= "i64-vec") orelse
         (S =:= "f32-vec") orelse
@@ -535,6 +539,9 @@ xan_known_prim_type_p(Sym) ->
                 (S =:= "sym") orelse
                 (S =:= "symbol") orelse
                 (S =:= "slice") orelse
+                (S =:= "strbuf") orelse
+                (S =:= "ext-bytes") orelse
+                (S =:= "mut-bytes") orelse
                 (S =:= "f64-vec") orelse
                 (S =:= "i64-vec") orelse
                 (S =:= "f32-vec") orelse
@@ -1023,6 +1030,17 @@ xan_impure_op_p(Sym) ->
                 (S =:= "ffi-state-set") orelse
                 (S =:= "ffi-secret-alloc") orelse
                 (S =:= "ffi-zeroize!") orelse
+                (S =:= "ffi-ext-bytes-wrap") orelse
+                (S =:= "mut-bytes-set-u8!") orelse
+                (S =:= "mut-bytes-set-u16!") orelse
+                (S =:= "mut-bytes-set-u32!") orelse
+                (S =:= "mut-bytes-set-i64!") orelse
+                (S =:= "mut-bytes-fill!") orelse
+                (S =:= "mut-bytes-copy-from!") orelse
+                (S =:= "mut-bytes-swizzle4!") orelse
+                (S =:= "mut-bytes-color-conv!") orelse
+                (S =:= "mut-bytes-png-unfilter-row!") orelse
+                (S =:= "mut-bytes-yuv420-to-rgba!") orelse
                 (S =:= "sys-fd-read-ptr") orelse
                 (S =:= "sys-fd-read-exact-ptr") orelse
                 (S =:= "sys-fd-write-ptr") orelse
@@ -1087,6 +1105,9 @@ xan_pure_builtin_p(Op) ->
         pidp -> true;
         f64p -> true;
         slicep -> true;
+        strbufp -> true;
+        'ext-bytes-p' -> true;
+        'mut-bytes-p' -> true;
         functionp -> true;
         'i64-vecp' -> true;
         'f64-vecp' -> true;

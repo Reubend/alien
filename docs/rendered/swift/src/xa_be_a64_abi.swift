@@ -983,7 +983,7 @@ func xaBeA64ScanRawSlots(_ vregs: Any?, _ i: Any?, _ n: Any?, _ locMap: Any?, _ 
     if i >= n {
         return (simdM, maxIdx)
     } else {
-        let vr = vregs[i]
+        let vr = vregs[Int(i)]
         let vid = xaAirRaVregId(vr)
         let rep = xaAirRaVregRep(vr)
         let loc = xaBeA64RaLoc(locMap, vid)
@@ -1002,7 +1002,7 @@ func xaBeA64ScanRawSlots(_ vregs: Any?, _ i: Any?, _ n: Any?, _ locMap: Any?, _ 
 func xaBeA64VregsHasSimdP(_ vregs: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return nil
-    } else if xaAirRaVregRep(vregs[i]) == "simd" {
+    } else if xaAirRaVregRep(vregs[Int(i)]) == "simd" {
         return true
     } else {
         return xaBeA64VregsHasSimdP(vregs, i + 1, n)
@@ -1453,7 +1453,7 @@ func xaBeA64RaLoc(_ locs: Any?, _ vid: Any?) -> Any? {
         if vid == nil {
             return nil
         } else {
-            return locs[vid]
+            return locs[Int(vid)]
         }
     } else {
         return locs[vid]
@@ -1465,7 +1465,7 @@ private func xaBeA64BuildXlocs(_ vregs: Any?, _ i: Any?, _ n: Any?, _ locs: Any?
     if i >= n {
         return xaAirListToVec(reverse(acc))
     } else {
-        let vr = vregs[i]
+        let vr = vregs[Int(i)]
         let loc = xaBeA64RaLoc(locs, xaAirRaVregId(vr))
         let xloc = (loc == nil ? nil : xaBeA64ResolveLocTyped(loc, xaAirRaVregRep(vr) == "simd", fr))
         return xaBeA64BuildXlocs(vregs, i + 1, n, locs, fr, (xloc, acc))
@@ -2302,7 +2302,7 @@ func xaBeA64VregLoc(_ vname: Any?, _ locMap: Any?, _ vmap: Any?, _ fr: Any?) -> 
         fatalError("Unknown AIR vreg: " + vname)
     } else {
         let tbl = fr[25]
-        let xloc = (vecp(tbl) ? tbl[vid] : tbl[vname])
+        let xloc = (vecp(tbl) ? tbl[Int(vid)] : tbl[vname])
         if xloc != nil {
             return xloc
         } else {
@@ -2592,7 +2592,7 @@ func xaBeA64MirBuildDefs(_ dvids: Any?, _ idx: Any?, _ vrepM: Any?, _ opstr: Any
 private func xaBeA64VregsHasFpP(_ vregs: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return nil
-    } else if xaBeA64RepFpSimdP(vregs[i][2]) != nil {
+    } else if xaBeA64RepFpSimdP(vregs[Int(i)][2]) != nil {
         return true
     } else {
         return xaBeA64VregsHasFpP(vregs, i + 1, n)
@@ -2865,7 +2865,7 @@ private func xaBeA64MirBlocksLoopCs(_ blocks: Any?, _ i: Any?, _ n: Any?, _ bmap
         let battrs = xaAirBlkAttrs(blk)
         let coldP = (pairp(battrs) && (xaAirVHasAttrP(battrs, "cold")) != nil)
         let handlerP = (pairp(battrs) && (xaAirVHasAttrP(battrs, "handler")) != nil)
-        let params = bpvids[i]
+        let params = bpvids[Int(i)]
         let insts = xaAirBlkInsts(blk)
         let ni = xaAirVNinsts(insts)
         let miRes = xaBeA64MirInstsRevCs(insts, 0, ni, vmap, vrepM, target, allCallerClobs, nil, 0, csAcc)
@@ -2976,7 +2976,7 @@ func xaBeA64UseCntGet(_ useCnt: Any?, _ vname: Any?) -> Any? {
         if vid == nil {
             return nil
         } else {
-            let c = useCnt.1[vid]
+            let c = useCnt.1[Int(vid)]
             if c > 0 {
                 return c
             } else {
@@ -2992,7 +2992,7 @@ func xaBeA64UseCntHas(_ useCnt: Any?, _ vname: Any?) -> Any? {
         return (useCnt.index(forKey: vname) != nil)
     } else {
         let vid = xaAirRaVmapGet(useCnt.0, vname)
-        return (vid != nil && useCnt.1[vid] > 0)
+        return (vid != nil && useCnt.1[Int(vid)] > 0)
     }
 }
 
@@ -3012,7 +3012,7 @@ private func xaBeA64CountFnUsesLoop(_ binfo: Any?, _ bi: Any?, _ iinfo: Any?, _ 
                 iinfo,
                 ii,
                 rest,
-                (vid == nil ? uvec : i64VecSet(uvec, vid, uvec[vid] + 1))
+                (vid == nil ? uvec : i64VecSet(uvec, vid, uvec[Int(vid)] + 1))
             )
         } else if tag == "blk-ref" {
             let ba = xaAirVOpArg2(op)
@@ -3045,7 +3045,14 @@ private func xaBeA64CountFnUsesLoop(_ binfo: Any?, _ bi: Any?, _ iinfo: Any?, _ 
 
 /// Accumulate per-vreg use counts across all blocks into a dense `!i64-vec` with zero HAMT allocations.
 func xaBeA64CountFnUsesV(_ blks: Any?, _ nblks: Any?, _ vmap: Any?, _ nVregs: Any?) -> Any? {
-    return xaBeA64CountFnUsesLoop([blks, nblks, vmap], 0, nil, 0, nil, i64VecMake(nVregs, 0))
+    return xaBeA64CountFnUsesLoop(
+        [blks, nblks, vmap],
+        0,
+        nil,
+        0,
+        nil,
+        [Int64](repeating: 0, count: Int(nVregs))
+    )
 }
 
 /// Update fused `(mx hc hfp cmap)` scan tuple for one instruction during MIR lowering (zero allocation on plain ALU/mem ops).
@@ -3235,7 +3242,7 @@ private func xaBeA64MirBlocksLoopScan(_ i: Any?, _ n: Any?, _ menv: Any?, _ blkA
         let battrs = xaAirBlkAttrs(blk)
         let coldP = (pairp(battrs) && (xaAirVHasAttrP(battrs, "cold")) != nil)
         let handlerP = (pairp(battrs) && (xaAirVHasAttrP(battrs, "handler")) != nil)
-        let params = bpvids[i]
+        let params = bpvids[Int(i)]
         let insts = xaAirBlkInsts(blk)
         let ni = xaAirVNinsts(insts)
         let miRes = xaBeA64MirInstsRevScan(
@@ -3881,7 +3888,7 @@ func xaBeA64CspEvConst(_ v: Any?, _ i: Any?, _ k: Any?, _ r: Any?, _ acc: Any?) 
     } else if i >= k {
         return acc
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         return xaBeA64CspEvConst(
             v,
             i + 1,
@@ -3906,7 +3913,7 @@ func xaBeA64CspEvConst(_ v: Any?, _ i: Any?, _ k: Any?, _ r: Any?, _ acc: Any?) 
 func xaBeA64CspEvPush(_ v: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return -1
-    } else if v[i] == ["stp-pre", 29, 30, 31, -2] {
+    } else if v[Int(i)] == ["stp-pre", 29, 30, 31, -2] {
         return i
     } else {
         return xaBeA64CspEvPush(v, i + 1, n)
@@ -4022,10 +4029,10 @@ func xaBeA64CspEvVnilP(_ v: Any?, _ p: Any?, _ j: Any?, _ r: Any?) -> Any? {
     if j <= p {
         return nil
     } else if ({
-        let ins = v[j]
+        let ins = v[Int(j)]
         return (ins.0 == "v-dup-gpr" && nth(2, ins) == r)
     }()) {
-        return xaBeA64CspEvConst(v, p + 1, j, nth(3, v[j]), -1) == 7
+        return xaBeA64CspEvConst(v, p + 1, j, nth(3, v[Int(j)]), -1) == 7
     } else {
         return xaBeA64CspEvVnilP(v, p, j - 1, r)
     }
@@ -4082,7 +4089,7 @@ func xaBeA64CspEvProOpP(_ ins: Any?) -> Any? {
 /// `d8..d15`, nil vectors) or the uncounted `stp Rt, xzr, [x29, #-16]` raw save. alien-ir-verify recognizes the same
 /// region.
 func xaBeA64CspEvProP(_ v: Any?, _ p: Any?, _ i: Any?, _ xb: Any?) -> Any? {
-    let ins = v[i]
+    let ins = v[Int(i)]
     let fs = xaBeA64CspEvFspan(ins, xb)
     let w0 = (pairp(fs) ? fs.0 : nil)
     let w1 = (pairp(fs) ? fs.0 + 8 : nil)
@@ -4116,7 +4123,7 @@ func xaBeA64CspEvProEnd(_ v: Any?, _ p: Any?, _ i: Any?, _ n: Any?, _ xb: Any?) 
     if i >= n {
         return n
     } else if (xaBeA64CspEvProP(v, p, i, xb)) != nil {
-        return xaBeA64CspEvProEnd(v, p, i + 1, n, xaBeA64CspEvXbStep(v[i], xb))
+        return xaBeA64CspEvProEnd(v, p, i + 1, n, xaBeA64CspEvXbStep(v[Int(i)], xb))
     } else {
         return i
     }
@@ -4127,11 +4134,11 @@ func xaBeA64CspEvHdr(_ v: Any?, _ i: Any?, _ e: Any?, _ xb: Any?) -> Any? {
     if i >= e {
         return -1
     } else {
-        let fs = xaBeA64CspEvFspan(v[i], xb)
+        let fs = xaBeA64CspEvFspan(v[Int(i)], xb)
         if (pairp(fs) && fs.0 < 0 && fs.1 > -8) {
             return i
         } else {
-            return xaBeA64CspEvHdr(v, i + 1, e, xaBeA64CspEvXbStep(v[i], xb))
+            return xaBeA64CspEvHdr(v, i + 1, e, xaBeA64CspEvXbStep(v[Int(i)], xb))
         }
     }
 }
@@ -4141,14 +4148,14 @@ func xaBeA64CspEvPend(_ v: Any?, _ i: Any?, _ e: Any?, _ nn: Any?, _ last: Any?,
     if i >= e {
         return last
     } else {
-        let fs = xaBeA64CspEvFspan(v[i], xb)
+        let fs = xaBeA64CspEvFspan(v[Int(i)], xb)
         return xaBeA64CspEvPend(
             v,
             i + 1,
             e,
             nn,
             ((pairp(fs) && fs.0 < 0 && fs.1 > (-8 * (nn + 1))) ? i : last),
-            xaBeA64CspEvXbStep(v[i], xb)
+            xaBeA64CspEvXbStep(v[Int(i)], xb)
         )
     }
 }
@@ -4156,7 +4163,7 @@ func xaBeA64CspEvPend(_ v: Any?, _ i: Any?, _ e: Any?, _ nn: Any?, _ last: Any?,
 /// Slot count written by the header store at `h` (push at `p`): the constant of `Rt2` of `stp Rt1, Rt2, [x29, #-16]`
 /// or of `Rt` of `stur Rt, [x29, #-8]`, else 0.
 func xaBeA64CspEvHdrCount(_ v: Any?, _ p: Any?, _ h: Any?) -> Any? {
-    let ins = v[h]
+    let ins = v[Int(h)]
     if (ins.0 == "stp-off" && nth(3, ins) == 29 && nth(4, ins) == -2) {
         return xaBeA64CspEvConst(v, p + 1, h, nth(2, ins), -1)
     } else if (ins.0 == "stur-x" && nth(2, ins) == 29 && nth(3, ins) == -8) {
@@ -4192,9 +4199,9 @@ func xaBeA64CspEvFrame(_ v: Any?) -> Any? {
 func xaBeA64CspEvRetAheadP(_ v: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return nil
-    } else if v[i].0 == "ret" {
+    } else if v[Int(i)].0 == "ret" {
         return true
-    } else if xaBeA64CspEvCutP(v[i]) != nil {
+    } else if xaBeA64CspEvCutP(v[Int(i)]) != nil {
         return nil
     } else {
         return xaBeA64CspEvRetAheadP(v, i + 1, n)
@@ -4208,13 +4215,13 @@ func xaBeA64CspEvRetAheadP(_ v: Any?, _ i: Any?, _ n: Any?) -> Any? {
 func xaBeA64CspEvFwdP(_ v: Any?, _ k: Any?, _ n: Any?) -> Any? {
     let j = xaBeA64CspEvScrubEnd(v, k, n)
     return ((j + 5) < n &&
-        v[j] == ["ldr-x", 16, 28, 224] &&
-        v[j + 1] == ["cmp-r", 16, 29] &&
-        (v[j + 2]).0 == "bcond" &&
-        nth(1, v[j + 2]) == "ne" &&
-        v[j + 3] == ["ldr-x", 16, 29, 0] &&
-        v[j + 4] == ["str-x", 16, 28, 224] &&
-        v[j + 5] == ["lbl", nth(2, v[j + 2])] &&
+        v[Int(j)] == ["ldr-x", 16, 28, 224] &&
+        v[Int(j + 1)] == ["cmp-r", 16, 29] &&
+        (v[Int(j + 2)]).0 == "bcond" &&
+        nth(1, v[Int(j + 2)]) == "ne" &&
+        v[Int(j + 3)] == ["ldr-x", 16, 29, 0] &&
+        v[Int(j + 4)] == ["str-x", 16, 28, 224] &&
+        v[Int(j + 5)] == ["lbl", nth(2, v[Int(j + 2)])] &&
         (xaBeA64CspEvRetAheadP(v, j + 6, n)) != nil)
 }
 
@@ -4223,7 +4230,7 @@ func xaBeA64CspEvScrubEnd(_ v: Any?, _ k: Any?, _ n: Any?) -> Any? {
     if k >= n {
         return k
     } else {
-        let ins = v[k]
+        let ins = v[Int(k)]
         if ins == ["movz", 16, 7, 0] {
             return xaBeA64CspEvScrubEnd(v, k + 1, n)
         } else if ((ins.0 == "stur-x" || ins.0 == "str-x") && nth(1, ins) == 16 && nth(2, ins) == 29) {
@@ -4235,7 +4242,7 @@ func xaBeA64CspEvScrubEnd(_ v: Any?, _ k: Any?, _ n: Any?) -> Any? {
             nth(2, ins) == 29 &&
             (k + 1) < n &&
             ({
-                let nx = v[k + 1]
+                let nx = v[Int(k + 1)]
                 return ((nx.0 == "stur-x" || nx.0 == "str-x") && nth(1, nx) == 16 && nth(2, nx) == 17)
             }())) {
             return xaBeA64CspEvScrubEnd(v, k + 2, n)
@@ -4248,11 +4255,11 @@ func xaBeA64CspEvScrubEnd(_ v: Any?, _ k: Any?, _ n: Any?) -> Any? {
 /// Origin text of the call at index `k` of `v` (`n` instructions): `(rt trap)`, `(rt trap-user)`, `(rt alloc)`,
 /// `(call "sym")` or `(icall)`.
 func xaBeA64CspEvOrigin(_ v: Any?, _ k: Any?, _ n: Any?) -> Any? {
-    let ins = v[k]
+    let ins = v[Int(k)]
     let tgt = nth(1, ins)
     if ins.0 == "blr" {
         return "(icall)"
-    } else if (xaBeA64CspEvNoreturnP(tgt) != nil && (k + 1) < n && (v[k + 1]).0 == "brk") {
+    } else if (xaBeA64CspEvNoreturnP(tgt) != nil && (k + 1) < n && (v[Int(k + 1)]).0 == "brk") {
         return "(rt trap)"
     } else if (tgt == "rt_b_error" && (xaBeA64CspEvFwdP(v, k + 1, n)) != nil) {
         return "(rt trap-user)"
@@ -4270,7 +4277,7 @@ func xaBeA64CspEvCalls(_ v: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return acc
     } else {
-        let op = v[i].0
+        let op = v[Int(i)].0
         if (op == "bl" || op == "blr") {
             let o = xaBeA64CspEvOrigin(v, i, n)
             return xaBeA64CspEvCalls(
@@ -4341,7 +4348,7 @@ func xaBeA64CspEvSpans(_ v: Any?, _ j: Any?, _ n: Any?, _ xb: Any?, _ sa: Any?, 
     if j >= n {
         return [xaAirListToVec(reverse(sa)), xaAirListToVec(reverse(la))]
     } else {
-        let ins = v[j]
+        let ins = v[Int(j)]
         let ss = xaBeA64CspEvStSpan(ins)
         let sb = ({
             if pairp(ss) {
@@ -4415,9 +4422,9 @@ func xaBeA64CspEvScutP(_ ins: Any?) -> Any? {
 /// Entries `((kind id off) ...)` of the caller-saved registers that the 8-byte frame access at `j` stores (`ld-p` nil)
 /// or loads (`ld-p` t), from the span vectors `sp`: X and D singles and pairs.
 func xaBeA64CspEvAccEnts(_ v: Any?, _ sp: Any?, _ j: Any?, _ ldP: Any?) -> Any? {
-    let ins = v[j]
+    let ins = v[Int(j)]
     let op = ins.0
-    let s = (sp[(ldP != nil ? 1 : 0)])[j]
+    let s = (sp[Int((ldP != nil ? 1 : 0))])[Int(j)]
     let xs = (ldP != nil ? ["ldur-x", "ldr-x"] : ["stur-x", "str-x"])
     let ds = (ldP != nil ? ["ldur-d", "ldr-d"] : ["stur-d", "str-d"])
     let kind = ({
@@ -4463,7 +4470,7 @@ func xaBeA64CspEvSaves(_ v: Any?, _ sp: Any?, _ i: Any?, _ k: Any?, _ acc: Any?)
 
 /// First index of the site scan containing `k` (just after the previous site cut).
 func xaBeA64CspEvRunStart(_ v: Any?, _ k: Any?) -> Any? {
-    if (k < 0 || xaBeA64CspEvScutP(v[k]) != nil) {
+    if (k < 0 || xaBeA64CspEvScutP(v[Int(k)]) != nil) {
         return k + 1
     } else {
         return xaBeA64CspEvRunStart(v, k - 1)
@@ -4499,8 +4506,8 @@ func xaBeA64CspEvLdSpan(_ ins: Any?) -> Any? {
 
 /// Register stored to the frame word `off` by the X store at `j` (single or either half of a pair), or -1.
 func xaBeA64CspEvWordSrc(_ v: Any?, _ sp: Any?, _ j: Any?, _ off: Any?) -> Any? {
-    let ins = v[j]
-    let s = sp[0][j]
+    let ins = v[Int(j)]
+    let s = sp[0][Int(j)]
     if !pairp(s) {
         return -1
     } else if ((ins.0 == "stur-x" || ins.0 == "str-x") && s.0 == off) {
@@ -4518,7 +4525,7 @@ func xaBeA64CspEvWordSrc(_ v: Any?, _ sp: Any?, _ j: Any?, _ off: Any?) -> Any? 
 func xaBeA64CspEvLastStore(_ sp: Any?, _ j: Any?, _ s: Any?, _ off: Any?) -> Any? {
     if j < s {
         return -1
-    } else if (xaBeA64CspEvSpHitsP(sp[0][j], off, nil)) != nil {
+    } else if (xaBeA64CspEvSpHitsP(sp[0][Int(j)], off, nil)) != nil {
         return j
     } else {
         return xaBeA64CspEvLastStore(sp, j - 1, s, off)
@@ -4529,7 +4536,7 @@ func xaBeA64CspEvLastStore(_ sp: Any?, _ j: Any?, _ s: Any?, _ off: Any?) -> Any
 func xaBeA64CspEvNoLoadP(_ sp: Any?, _ i: Any?, _ k: Any?, _ off: Any?) -> Any? {
     if i >= k {
         return true
-    } else if (xaBeA64CspEvSpHitsP(sp[1][i], off, true)) != nil {
+    } else if (xaBeA64CspEvSpHitsP(sp[1][Int(i)], off, true)) != nil {
         return nil
     } else {
         return xaBeA64CspEvNoLoadP(sp, i + 1, k, off)
@@ -4538,10 +4545,10 @@ func xaBeA64CspEvNoLoadP(_ sp: Any?, _ i: Any?, _ k: Any?, _ off: Any?) -> Any? 
 
 /// Index of the first instruction from `j` in its site scan that loads (`any-p`) or stores the word `off`, or -1.
 func xaBeA64CspEvFirstTouch(_ v: Any?, _ sp: Any?, _ j: Any?, _ n: Any?, _ off: Any?, _ anyP: Any?) -> Any? {
-    if (j >= n || xaBeA64CspEvScutP(v[j]) != nil) {
+    if (j >= n || xaBeA64CspEvScutP(v[Int(j)]) != nil) {
         return -1
-    } else if ((anyP != nil && (xaBeA64CspEvSpHitsP(sp[1][j], off, true)) != nil) ||
-        (xaBeA64CspEvSpHitsP(sp[0][j], off, nil)) != nil) {
+    } else if ((anyP != nil && (xaBeA64CspEvSpHitsP(sp[1][Int(j)], off, true)) != nil) ||
+        (xaBeA64CspEvSpHitsP(sp[0][Int(j)], off, nil)) != nil) {
         return j
     } else {
         return xaBeA64CspEvFirstTouch(v, sp, j + 1, n, off, anyP)
@@ -4583,11 +4590,11 @@ func xaBeA64CspEvSiteP(_ v: Any?, _ sp: Any?, _ k: Any?, _ s: Any?, _ n: Any?, _
 func xaBeA64CspEvNilSrcP(_ v: Any?, _ j: Any?, _ lo: Any?, _ r: Any?) -> Any? {
     if j <= lo {
         return nil
-    } else if v[j] == ["movz", r, 7, 0] {
+    } else if v[Int(j)] == ["movz", r, 7, 0] {
         return true
-    } else if pairp(xaBeA64CspEvStSpan(v[j])) {
+    } else if pairp(xaBeA64CspEvStSpan(v[Int(j)])) {
         return xaBeA64CspEvNilSrcP(v, j - 1, lo, r)
-    } else if nth(1, v[j]) == r {
+    } else if nth(1, v[Int(j)]) == r {
         return nil
     } else {
         return xaBeA64CspEvNilSrcP(v, j - 1, lo, r)
@@ -4650,7 +4657,7 @@ func xaBeA64CspEvPlanText(_ es: Any?, _ nn: Any?, _ acc: Any?) -> Any? {
 func xaBeA64CspEvSites(_ v: Any?, _ sp: Any?, _ i: Any?, _ n: Any?, _ nn: Any?, _ acc: Any?, _ skip: Any?) -> Any? {
     if i >= n {
         return acc
-    } else if (v[i].0 == "bl" && !(skip.index(forKey: i) != nil)) {
+    } else if (v[Int(i)].0 == "bl" && !(skip.index(forKey: i) != nil)) {
         let s = xaBeA64CspEvRunStart(v, i - 1)
         let pl = xaBeA64CspEvPlan(xaBeA64CspEvSaves(v, sp, s, i, nil), v, sp, i, s, n, nn, nil)
         return xaBeA64CspEvSites(

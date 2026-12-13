@@ -2604,7 +2604,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       );
     }
   );
-  const auto t0 = xa_air_m4b_tramp_clo_ir_shaken(nullptr, tc_r15_p, gc_p, tguard_p, cvec_p);
+  const auto wr_p = al_or(uses_jit_p, [&]() -> AlVal { return xa_sb_has_p("rt_x64_wr_slow", ref_m); });
+  const auto t0 = xa_air_m4b_tramp_clo_ir_shaken(nullptr, tc_r15_p, gc_p, tguard_p, cvec_p, wr_p);
   const auto t1 = [&]() -> AlVal {
     if (al_truthy(try_p)) {
       return xa_air_m4b_tramp_try_unwind_ir_td(t0, tc_r15_p, ffi_p);

@@ -2056,7 +2056,7 @@ xa_be_wasm_mk_fx(Fn, Dm, Flm, RtP, Mc) ->
         xa_be_wasm_o(Mc, "compact")
     ),
     Vpair = xa_be_wasm_vpair_plan(Blks, Nb, al_nth(1, Al), Valtbl, Uses, Srm, al_car(Sl)),
-    Mchk = xa_be_wasm_mchk_plan(Blks, Infos, Nb, Scfg, maps:get("nogc", Mc, nil), Valtbl, al_car(Vpair)),
+    Mchk = xa_be_wasm_mchk_plan(Blks, Infos, Nb, Scfg, xa_be_wasm_mc_nogrow(Mc), Valtbl, al_car(Vpair)),
     UseTlim8 = ((not al_truthy(xa_be_wasm_o(Mc, "compact"))) andalso
         (not al_truthy(RtP)) andalso
         (not (Ilb =:= nil orelse Ilb =:= [])) andalso
@@ -2495,7 +2495,7 @@ xa_be_wasm_emit_insts(Insts, I, N, Bi, Fx, Mc, Acc) ->
                         false -> al_car(R_1)
                     end,
                     A1 = case (al_truthy(maps:get("use-tlim8", Fx, nil)) andalso
-                        al_truthy(xa_be_wasm_may_grow_p(Ins, maps:get("nogc", al_cdr(R_1), nil)))) of
+                        al_truthy(xa_be_wasm_may_grow_p(Ins, xa_be_wasm_mc_nogrow(al_cdr(R_1))))) of
                         true -> xa_obj_wasm_local_set(maps:get("tlim8", Fx, nil), xa_obj_wasm_global_get(xa_be_wasm_g_lim(8), A0));
                         false -> A0
                     end,

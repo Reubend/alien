@@ -195,7 +195,7 @@ func xaAirM4bTmplRecords(_ lut: Any?, _ s: Any?, _ i: Any?, _ n: Any?, _ dict: A
         if eol < (st + 3) {
             return xaAirM4bTmplCorrupt()
         } else {
-            let name = dict[xaAirM4bTmplIdx(lut, s, st)]
+            let name = dict[Int(xaAirM4bTmplIdx(lut, s, st))]
             let start = (st << 4) + shard
             if o2 != nil {
                 return xaAirM4bTmplRecords(lut, s, eol + 1, n, dict, shard, acc, xaSbPut(name, start, acc2))
@@ -373,7 +373,7 @@ func xaAirM4bTmplEvent(_ lut: Any?, _ s: Any?, _ c: Any?, _ colon: Any?, _ j: An
         return ["xq_", r.0, r.1]
     } else if (j - colon) == 3 {
         let r = xaCmodNextId(mod)
-        return [dict[xaAirM4bTmplIdx(lut, s, colon + 1)], r.0, r.1]
+        return [dict[Int(xaAirM4bTmplIdx(lut, s, colon + 1))], r.0, r.1]
     } else {
         return xaAirM4bTmplCorrupt()
     }
@@ -420,7 +420,7 @@ func xaAirM4bTmplEvents(_ lut: Any?, _ s: Any?, _ i: Any?, _ end: Any?, _ dict: 
 
 /// Map a dictionary label through an event label map.
 func xaAirM4bTmplLabel(_ dict: Any?, _ k: Any?, _ labels: Any?) -> Any? {
-    let g = dict[k]
+    let g = dict[Int(k)]
     let hit = xaSbGetVal(g, labels)
     if hit == nil {
         return g
@@ -436,7 +436,7 @@ func xaAirM4bTmplBclos(_ lut: Any?, _ s: Any?, _ i: Any?, _ end: Any?, _ dict: A
     } else {
         let j = xaAirM4bTmplTokEnd(s, i, end)
         if (j - i) == 3 {
-            return xaAirM4bTmplBclos(lut, s, j + 1, end, dict, (dict[xaAirM4bTmplIdx(lut, s, i + 1)], acc))
+            return xaAirM4bTmplBclos(lut, s, j + 1, end, dict, (dict[Int(xaAirM4bTmplIdx(lut, s, i + 1))], acc))
         } else {
             return xaAirM4bTmplCorrupt()
         }
@@ -531,7 +531,7 @@ func xaAirM4bTmplPushDeps(_ lut: Any?, _ dict: Any?, _ s: Any?, _ i: Any?, _ end
     } else if (i + 2) > end {
         return xaAirM4bTmplCorrupt()
     } else {
-        return xaAirM4bTmplPushDeps(lut, dict, s, i + 2, end, (dict[xaAirM4bTmplIdx(lut, s, i)], wl))
+        return xaAirM4bTmplPushDeps(lut, dict, s, i + 2, end, (dict[Int(xaAirM4bTmplIdx(lut, s, i))], wl))
     }
 }
 
@@ -548,7 +548,7 @@ func xaAirM4bTmplDeps(_ index: Any?, _ name: Any?, _ wl: Any?) -> Any? {
 
 /// Prepend the dependency prefix of the record packed in `start` to wl, returning (t . wl1), or nil without a prefix.
 func xaAirM4bTmplStartDeps(_ index: Any?, _ start: Any?, _ wl: Any?) -> Any? {
-    let sub = index[0][start & 15]
+    let sub = index[0][Int(start & 15)]
     let s = sub[0]
     let h = xaAirM4bTmplTokEndNl(s, (start >> 4) + 3)
     if (charCodeAt(s, h) == 32 && charCodeAt(s, h + 1) == 94) {
@@ -571,7 +571,11 @@ func xaAirM4bTmplLinkAliases(_ lut: Any?, _ dict: Any?, _ s: Any?, _ i: Any?, _ 
                 dict,
                 s,
                 j,
-                xaSbPut(dict[xaAirM4bTmplIdx(lut, s, i + 4)], dict[xaAirM4bTmplIdx(lut, s, i + 2)], acc)
+                xaSbPut(
+                    dict[Int(xaAirM4bTmplIdx(lut, s, i + 4))],
+                    dict[Int(xaAirM4bTmplIdx(lut, s, i + 2))],
+                    acc
+                )
             )
         } else {
             return xaAirM4bTmplCorrupt()
@@ -586,7 +590,7 @@ func xaAirM4bTmplLinkInfo(_ index: Any?, _ k: Any?, _ names: Any?, _ als: Any?) 
     if k >= Int64(subs.count) {
         return (names, als)
     } else {
-        let sub = subs[k]
+        let sub = subs[Int(k)]
         let lk = (Int64(sub.count) > 3 ? sub[3] : -1)
         if lk < 0 {
             return nil
@@ -720,7 +724,7 @@ func xaAirM4bTmplCode(_ lut: Any?, _ s: Any?, _ i: Any?, _ end: Any?, _ sub: Any
             }
         } else if c == 35 {
             if (j - i) == 3 {
-                let piece = sub[2][xaAirM4bTmplIdx(lut, s, i + 1)]
+                let piece = sub[2][Int(xaAirM4bTmplIdx(lut, s, i + 1))]
                 return xaAirM4bTmplCode(lut, s, j + 1, end, sub, pos + piece.0, labels, xaRevPrepend(piece.1, acc))
             } else {
                 return xaAirM4bTmplCorrupt()
@@ -744,7 +748,7 @@ func xaAirM4bTmplCode(_ lut: Any?, _ s: Any?, _ i: Any?, _ end: Any?, _ sub: Any
 /// interned strings, quotes, static data and label-id counter as live emission of the routine. The low 4 bits of
 /// `start` select the shard sub-index and the rest is the record's byte offset in it. Returns (mod sst sdefs bclos).
 func xaAirM4bTmplLink(_ index: Any?, _ start: Any?, _ mod: Any?, _ sst: Any?, _ sdefs: Any?) -> Any? {
-    let sub = index[0][start & 15]
+    let sub = index[0][Int(start & 15)]
     let s = sub[0]
     let dict = sub[1]
     let lut = index[4]

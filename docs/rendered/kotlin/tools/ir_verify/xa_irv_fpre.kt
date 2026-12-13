@@ -1931,7 +1931,7 @@ private fun xavFpL2vLoop(xs: List<Any?>, v: List<Any?>, i: Long): List<Any?> {
 
 // Allocate and fill a vector from list `xs` in O(N).
 private fun xavFpListToVec(xs: List<Any?>): List<Any?> {
-    return xavFpL2vLoop(xs, vecMake(xavListLen(xs), null), 0L)
+    return xavFpL2vLoop(xs, List(xavListLen(xs).toInt()) { null }, 0L)
 }
 
 // Decode all instructions of item `[start-va, end-va)` from `elf`, returning `#(err insts-vec off-to-idx)`.
@@ -3394,7 +3394,7 @@ private fun xavFpCheckCodePtrArith(nm: String, kdItem: Any?, insts: List<Any?>, 
     if (n == 0L || (kdItem == "stub" && !(nm == "xa_init_program"))) {
         return ""
     } else {
-        val csts = vecMake(n, null)
+        val csts = List(n.toInt()) { null }
         val r0 = xavFpCptrProp(0L, emptyMap(), csts, null)
         return xavFpCptrWl(r0.second, insts, o2i, r0.first, nm, kdItem, vbase, textEnd)
     }
@@ -3535,7 +3535,7 @@ private fun xavFpRunGuards(iv: List<Any?>, i: Long, n: Long, instsV: List<Any?>,
         val insV = instsV[i.toInt()]
         val o2i = o2iV[i.toInt()]
         val ni = insV.size
-        val sts = vecMake(ni, null)
+        val sts = List(ni.toInt()) { null }
         val r0 = if (ni > 0L) xavFpPropEdge(0L, listOf(0L, emptyMap(), emptyMap(), 0L), sts, null) else Pair(sts, null)
         val r1 = xavFpSeedEntries(nm, entM.getOrDefault(nm, null), o2i, r0.first, r0.second)
         if (!(r1[0] == "")) {
@@ -3946,10 +3946,10 @@ private fun xavFpreVerifyImageTail(elf: String, form0: Any?, iv: List<Any?>, niv
                     airM,
                     ulbl,
                     iset,
-                    vecMake(niv, emptyList()),
-                    vecMake(niv, emptyMap()),
-                    vecMake(niv, null),
-                    vecMake(niv, null),
+                    List(niv.toInt()) { emptyList() },
+                    List(niv.toInt()) { emptyMap() },
+                    List(niv.toInt()) { null },
+                    List(niv.toInt()) { null },
                     se[1]
                 )
                 if (!(da[0] == "")) {
@@ -3971,7 +3971,7 @@ private fun xavFpreVerifyImageTail(elf: String, form0: Any?, iv: List<Any?>, niv
                             gFma,
                             gF16,
                             callOkM,
-                            vecMake(niv, emptyList()),
+                            List(niv.toInt()) { emptyList() },
                             emptyMap()
                         )
                         if (!(gr[0] == "")) {

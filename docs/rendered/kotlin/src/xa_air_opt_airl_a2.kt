@@ -475,7 +475,13 @@ fun xaAirOptLPtCbrMaps(blocks: Any?, nb: Long): Any? {
             return xaAirOptLBuildPtCbrMaps(blocks, 0L, nb, null, emptyMap(), emptyMap())
         }
         else -> {
-            val cnt = xaAirOptLCbrCountBlks(blocks, 0L, nb, nth(2L, sc), i64VecMake(if (nw == 0L) 1L else nw, 0L))
+            val cnt = xaAirOptLCbrCountBlks(
+                blocks,
+                0L,
+                nb,
+                nth(2L, sc),
+                LongArray((if (nw == 0L) 1L else nw).toInt()) { 0L }
+            )
             return xaAirOptLCbrCollectEx(cands, nth(2L, sc), cnt, nth(0L, sc), emptyMap())
         }
     }

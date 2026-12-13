@@ -117,7 +117,7 @@ func xaMachoVecToListLoop(_ v: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? 
     if i >= n {
         return reverse(acc)
     } else {
-        return xaMachoVecToListLoop(v, i + 1, n, (v[i] & 255, acc))
+        return xaMachoVecToListLoop(v, i + 1, n, (v[Int(i)] & 255, acc))
     }
 }
 
@@ -466,7 +466,7 @@ func xaMachoI64vHasLoop(_ v: Any?, _ x: Any?, _ lo: Any?, _ hi: Any?) -> Any? {
         return nil
     } else {
         let mid = (lo + hi) >> 1
-        let mv = v[mid]
+        let mv = v[Int(mid)]
         if mv == x {
             return true
         } else if mv < x {
@@ -493,7 +493,7 @@ func xaMachoI64vFloorLoop(_ v: Any?, _ x: Any?, _ lo: Any?, _ hi: Any?, _ best: 
         return best
     } else {
         let mid = (lo + hi) >> 1
-        let mv = v[mid]
+        let mv = v[Int(mid)]
         if mv <= x {
             return xaMachoI64vFloorLoop(v, x, mid + 1, hi, mv)
         } else {
@@ -648,7 +648,7 @@ func xaMachoSweepRoots(_ cands: Any?, _ spans: Any?, _ maxHi: Any?, _ rootsAcc: 
 
 /// Decrement root index idx in strictly ascending roots-vec so roots-vec[idx] is the owning root for pos.
 func xaMachoDecRootIdx(_ rootsVec: Any?, _ idx: Any?, _ pos: Any?) -> Any? {
-    if (idx > 0 && rootsVec[idx] > pos) {
+    if (idx > 0 && rootsVec[Int(idx)] > pos) {
         return xaMachoDecRootIdx(rootsVec, idx - 1, pos)
     } else {
         return idx
@@ -729,7 +729,7 @@ func xaMachoStreamB26Back(_ s: Any?, _ pos: Any?, _ end: Any?, _ remTr: Any?, _ 
             if (op6 == 335544320 || op6 == 2483027968) {
                 let tgt = pos + (xaMachoSext(w & 67108863, 33554432, 67108864) * 4)
                 if (tgt >= 0 && tgt < end && (xaMachoI64vHasP(candsVec, tgt)) != nil) {
-                    let srcRoot = rootsVec[ridx1]
+                    let srcRoot = rootsVec[Int(ridx1)]
                     let dstRoot = xaMachoI64vFloor(rootsVec, tgt)
                     if (dstRoot < 0 || srcRoot == dstRoot) {
                         return xaMachoStreamB26Back(

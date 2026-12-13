@@ -1497,21 +1497,41 @@ struct GsFlood;
   }
 }
 
-/// Strip PADDED and PRIORITY fields from a validated HEADERS payload.
+/// Strip PADDED and PRIORITY fields from a HEADERS payload, failing closed to "" if truncated or over-padded.
 [[nodiscard]] std::string strip_headers(int64_t flags, std::string payload) {
+  const auto n = al_len(payload);
   const auto padded = (!((flags & int64_t{8}) == int64_t{0}));
   const auto prio = (!((flags & int64_t{32}) == int64_t{0}));
-  const auto pad = al_if(al_truthy(padded), [&]() { return al_at_c<0>(payload); }, [&]() { return int64_t{0}; });
   const auto start = al_fx_add((al_truthy(padded) ? int64_t{1} : int64_t{0}), (al_truthy(prio) ? int64_t{5} : int64_t{0}));
-  return al_sub(payload, start, al_fx_sub(al_len(payload), pad));
+  if (start > n) {
+    return "";
+  } else {
+    const auto pad = al_if(al_truthy(padded), [&]() { return al_at_c<0>(payload); }, [&]() { return int64_t{0}; });
+    const auto end = al_fx_sub(n, pad);
+    if (end <= start) {
+      return "";
+    } else {
+      return al_sub(payload, start, end);
+    }
+  }
 }
 
-/// Strip PADDED bytes from a validated DATA payload.
+/// Strip PADDED bytes from a DATA payload, failing closed to "" if empty or over-padded.
 [[nodiscard]] std::string strip_data(int64_t flags, std::string payload) {
   if ((flags & int64_t{8}) == int64_t{0}) {
     return payload;
   } else {
-    return al_sub(payload, int64_t{1}, al_fx_sub(al_len(payload), al_at_c<0>(payload)));
+    const auto n = al_len(payload);
+    if (n <= int64_t{0}) {
+      return "";
+    } else {
+      const auto end = al_fx_sub(n, al_at_c<0>(payload));
+      if (end <= int64_t{1}) {
+        return "";
+      } else {
+        return al_sub(payload, int64_t{1}, end);
+      }
+    }
   }
 }
 
@@ -1524,23 +1544,33 @@ struct GsFlood;
   }
 }
 
-/// Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame.
+/// Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame (clamped >= 1 to guarantee progress).
 [[nodiscard]] std::string header_frames(int64_t sid, std::string block, int64_t off, int64_t max_frame, bool es, bool first, std::vector<std::string> acc) {
   const auto n = al_len(block);
-  const auto take = imin(al_fx_sub(n, off), max_frame);
-  const auto last = (al_fx_add(off, take) >= n);
+  const auto pos = [&]() -> AlVal {
+    if (off < int64_t{0}) {
+      return int64_t{0};
+    } else if (off > n) {
+      return n;
+    } else {
+      return off;
+    }
+  }();
+  const auto mf = ((max_frame < int64_t{1}) ? int64_t{16384} : max_frame);
+  const auto take = imin(al_fx_sub(n, pos), mf);
+  const auto last = (al_fx_add(pos, take) >= n);
   const auto flags = (((first && es) ? int64_t{1} : int64_t{0}) | (al_truthy(last) ? int64_t{4} : int64_t{0}));
   const auto frame = h2::acr_h2_encode_frame(
     (first ? int64_t{1} : int64_t{9}),
     flags,
     sid,
-    al_sub(block, off, al_fx_add(off, take))
+    al_sub(block, pos, al_fx_add(pos, take))
   );
   const auto acc1 = al_cons(frame, acc);
   if (al_truthy(last)) {
     return al_bytes_concat(al_reverse(acc1));
   } else {
-    return header_frames(sid, block, al_fx_add(off, take), max_frame, es, false, acc1);
+    return header_frames(sid, block, al_fx_add(pos, take), mf, es, false, acc1);
   }
 }
 

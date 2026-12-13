@@ -2728,7 +2728,7 @@ func xaBeA64ParMergePackedRes(_ resVec: Any?, _ idx: Any?, _ nchunks: Any?, _ cm
             ]
         )
     } else {
-        let cr = resVec[idx]
+        let cr = resVec[Int(idx)]
         if xaAirErrP(cr) != nil {
             return cr
         } else {
@@ -2969,7 +2969,7 @@ private func xaBeA64FullRtChunk(_ task: Any?) -> Any? {
 
 /// A prediction mismatch discards every packed worker result before linking.
 private func xaBeA64FullRtLoweredP(_ chunks: Any?, _ i: Any?, _ n: Any?) -> Any? {
-    return (i >= n || (chunks[i] != nil && (xaBeA64FullRtLoweredP(chunks, i + 1, n)) != nil))
+    return (i >= n || (chunks[Int(i)] != nil && (xaBeA64FullRtLoweredP(chunks, i + 1, n)) != nil))
 }
 
 /// Partition runtime forms round-robin across workers, exchanging packed code instead of lowered AIR-L.
@@ -3510,7 +3510,7 @@ func xaBeA64ParMergeFusedRes(_ resVec: Any?, _ idx: Any?, _ nchunks: Any?, _ cmo
             ]
         )
     } else {
-        let cr = resVec[idx]
+        let cr = resVec[Int(idx)]
         if xaAirErrP(cr) != nil {
             return cr
         } else {

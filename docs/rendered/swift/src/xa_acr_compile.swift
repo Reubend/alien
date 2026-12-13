@@ -333,7 +333,7 @@ private func xaAcrCFoldChunkMf(_ resVec: Any?, _ i: Any?, _ n: Any?, _ mf: Any?)
     if i >= n {
         return mf
     } else {
-        let cmf = nth(11, resVec[i])
+        let cmf = nth(11, resVec[Int(i)])
         return xaAcrCFoldChunkMf(resVec, i + 1, n, (cmf > mf ? cmf : mf))
     }
 }

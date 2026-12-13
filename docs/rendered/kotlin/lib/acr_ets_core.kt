@@ -290,7 +290,7 @@ object AcrEtsCore {
     // !unique: -> !i64-vec
     fun i64tNewSeeded(initCap: Long, seed: Long): LongArray {
         val cap = etsPow2Cap(initCap, itMaxCap())
-        val v: LongArray = i64VecMake(itOffSlots() + (cap shl 1L), 0L) // !unique
+        val v: LongArray = LongArray((itOffSlots() + (cap shl 1L)).toInt()) { 0L } // !unique
         return i64VecSet(
             i64VecSet(
                 i64VecSet(i64VecSet(i64VecSet(v, itOffCap(), cap), itOffMask(), cap - 1L), itOffNid0(), -1L),
@@ -492,7 +492,7 @@ object AcrEtsCore {
             val ocap = old[itOffCap().toInt()]
             val nmask = ncap - 1L
             val seed = old[itOffSeed().toInt()]
-            val d0: LongArray = i64VecMake(itOffSlots() + (ncap shl 1L), 0L) // !unique
+            val d0: LongArray = LongArray((itOffSlots() + (ncap shl 1L)).toInt()) { 0L } // !unique
             val d1: LongArray = i64VecSet(
                 i64VecSet(i64VecSet(d0, itOffCap(), ncap), itOffMask(), nmask),
                 itOffCnt(),
@@ -847,7 +847,7 @@ object AcrEtsCore {
     fun strtNewMetaSeeded(initCap: Long, initSlab: Long, seed: Long): LongArray {
         val cap = etsPow2Cap(initCap, smMaxCap())
         val isl = align64(if (initSlab < 256L) 256L else if (initSlab > 4194304L) 4194304L else initSlab)
-        val m: LongArray = i64VecMake(smOffSlots() + (cap shl 1L), 0L) // !unique
+        val m: LongArray = LongArray((smOffSlots() + (cap shl 1L)).toInt()) { 0L } // !unique
         return i64VecSet(
             i64VecSet(
                 i64VecSet(i64VecSet(i64VecSet(m, smOffCap(), cap), smOffMask(), cap - 1L), smOffSeed(), seed),
@@ -869,7 +869,7 @@ object AcrEtsCore {
     // !unique: -> !u8-vec
     fun strtNewSlab(initBytes: Long): ByteArray {
         val sz = align64(if (initBytes < 256L) 256L else if (initBytes > smMaxSlab()) smMaxSlab() else initBytes)
-        return u8VecMake(sz, 0L)
+        return ByteArray(sz.toInt()) { 0L.toByte() }
     }
 
     // Read string table slot capacity.
@@ -1325,7 +1325,14 @@ object AcrEtsCore {
         val pad = req + (req shr 2L)
         val want = if (pad < isl) isl else pad
         val tcap = strtSlabTargetCap(if (want > smMaxSlab()) req else want)
-        return strtCompactSlabLoop(meta, oslab, u8VecMake(tcap, 0L), 0L, meta[smOffCap().toInt()], 0L)
+        return strtCompactSlabLoop(
+            meta,
+            oslab,
+            ByteArray(tcap.toInt()) { 0L.toByte() },
+            0L,
+            meta[smOffCap().toInt()],
+            0L
+        )
     }
 
     // Allocate and populate a shrunk slab targeting max(init-slab, ~1.5x live bytes) after mass deletes.
@@ -1335,7 +1342,14 @@ object AcrEtsCore {
         val isl = meta[smOffIslab().toInt()]
         val want = live + (live shr 1L)
         val tcap = strtSlabTargetCap(if (want < isl) isl else want)
-        return strtCompactSlabLoop(meta, oslab, u8VecMake(tcap, 0L), 0L, meta[smOffCap().toInt()], 0L)
+        return strtCompactSlabLoop(
+            meta,
+            oslab,
+            ByteArray(tcap.toInt()) { 0L.toByte() },
+            0L,
+            meta[smOffCap().toInt()],
+            0L
+        )
     }
 
     // Compaction Pass 2: rewrite each live slot's slab_off to match compacted layout and reset used=live.
@@ -1371,7 +1385,7 @@ object AcrEtsCore {
         val reqp = req + (req shr 3L)
         val want = if (g15 > reqp) g15 else reqp
         val ncap = strtSlabTargetCap(if (want > smMaxSlab()) req else want)
-        val ns: ByteArray = u8VecMake(ncap, 0L) // !unique
+        val ns: ByteArray = ByteArray(ncap.toInt()) { 0L.toByte() } // !unique
         if (used > 0L) {
             return u8VecCopy(ns, 0L, slab, 0L, used)
         } else {
@@ -1498,7 +1512,7 @@ object AcrEtsCore {
         val ocap = bigs.size
         val g15 = if (ocap < 16L) 16L else ocap + (ocap shr 1L)
         val ncap = if (g15 > smMaxBigs()) smMaxBigs() else g15
-        return copyStrVec(bigs, vecMake(ncap, ""), 0L, ocap)
+        return copyStrVec(bigs, List(ncap.toInt()) { "" }, 0L, ocap)
     }
 
     // Copy [i..n) entries from src i32-vec into fresh dst i32-vec.
@@ -1514,7 +1528,7 @@ object AcrEtsCore {
     // Grow bfree i32-vec to match ncap (matching bigs capacity so freeing never overflows bfree).
     // !unique: -> !i32-vec
     fun strtGrowBfree(bfree: IntArray, bfreeLen: Long, ncap: Long): IntArray {
-        return copyI32Vec(bfree, i32VecMake(ncap, 0L), 0L, bfreeLen)
+        return copyI32Vec(bfree, IntArray(ncap.toInt()) { 0 }, 0L, bfreeLen)
     }
 
     // Rehash one (tag, soff) slot into an empty bucket of resized meta dst.
@@ -1559,7 +1573,7 @@ object AcrEtsCore {
         } else {
             val ocap = old[smOffCap().toInt()]
             val nmask = ncap - 1L
-            val d0: LongArray = i64VecMake(smOffSlots() + (ncap shl 1L), 0L) // !unique
+            val d0: LongArray = LongArray((smOffSlots() + (ncap shl 1L)).toInt()) { 0L } // !unique
             val d1: LongArray = i64VecSet(
                 i64VecSet(i64VecSet(d0, smOffCap(), ncap), smOffMask(), nmask),
                 smOffCnt(),

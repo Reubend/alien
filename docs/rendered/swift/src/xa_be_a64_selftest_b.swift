@@ -2932,7 +2932,7 @@ func xaBeA64W13aOpFlags(_ blks: Any?, _ i: Any?, _ op: Any?) -> Any? {
     if i >= Int64(blks.count) {
         return -1
     } else {
-        let r = xaBeA64W13aOpFlagsInsts(blks[i][4], 0, op)
+        let r = xaBeA64W13aOpFlagsInsts(blks[Int(i)][4], 0, op)
         if r >= 0 {
             return r
         } else {
@@ -2945,8 +2945,8 @@ func xaBeA64W13aOpFlags(_ blks: Any?, _ i: Any?, _ op: Any?) -> Any? {
 func xaBeA64W13aOpFlagsInsts(_ ms: Any?, _ j: Any?, _ op: Any?) -> Any? {
     if j >= Int64(ms.count) {
         return -1
-    } else if ms[j][0] == op {
-        return ms[j][4]
+    } else if ms[Int(j)][0] == op {
+        return ms[Int(j)][4]
     } else {
         return xaBeA64W13aOpFlagsInsts(ms, j + 1, op)
     }
@@ -3239,7 +3239,7 @@ func xaBeA64W256Selftest() -> Any? {
         } else {
             let pi = xaAirFnBlkidx(lf1)["p2"]
             if numberp(pi) {
-                return xaAirFnBlocks(lf1)[pi]
+                return xaAirFnBlocks(lf1)[Int(pi)]
             } else {
                 return nil
             }

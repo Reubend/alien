@@ -24,7 +24,7 @@ private func xalAsVarEncodeLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: [Str
     if i >= n {
         return bytesConcat(reverse(acc))
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if ((c >= 65 && c <= 90) || (c >= 97 && c <= 122) || (c >= 48 && c <= 57)) {
             return xalAsVarEncodeLoop(s, i + 1, n, (sub(s, i, i + 1), acc))
         } else if c == 95 {
@@ -52,7 +52,7 @@ private func xalAsIdentUsedLoop(_ nm: String, _ nlen: Int64, _ src: String, _ sl
     if i >= slen {
         return nil
     } else {
-        let c = src[i]
+        let c = src[Int(i)]
         if inStr {
             if c == 92 {
                 return xalAsIdentUsedLoop(nm, nlen, src, slen, i + 2, true)
@@ -65,8 +65,8 @@ private func xalAsIdentUsedLoop(_ nm: String, _ nlen: Int64, _ src: String, _ sl
             return xalAsIdentUsedLoop(nm, nlen, src, slen, i + 1, true)
         } else if ((i + nlen) <= slen &&
             (stringEqAt(src, i, nm)) != nil &&
-            (i == 0 || !(xalAsIdentByteP(src[i - 1]))) &&
-            ((i + nlen) == slen || !(xalAsIdentByteP(src[i + nlen])))) {
+            (i == 0 || !(xalAsIdentByteP(src[Int(i - 1)]))) &&
+            ((i + nlen) == slen || !(xalAsIdentByteP(src[Int(i + nlen)])))) {
             return true
         } else {
             return xalAsIdentUsedLoop(nm, nlen, src, slen, i + 1, nil)

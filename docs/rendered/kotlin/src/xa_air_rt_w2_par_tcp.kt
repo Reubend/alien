@@ -690,86 +690,66 @@ private fun xaAirRtW2pXferPart03(): Any? {
                 listOf(
                     listOf("totb", "i64", listOf("shr", "hdr", 8L)),
                     listOf("sub", "i64", listOf("and", "hdr", 248L)),
-                    listOf("sb", "i64", listOf("tc-load", "sandbox"))
+                    listOf("sb", "i64", listOf("tc-load", "sandbox")),
+                    listOf("out", "i64", 0L)
                 ),
                 listOf(
                     "if",
                     listOf(
-                        "or",
-                        listOf("u<", "totb", 1048576L),
-                        listOf("u>", "totb", 536870912L),
-                        listOf("==", "sb", 1L),
-                        listOf("==", "sb", 2L),
+                        "and",
+                        listOf("u>=", "totb", 1048576L),
+                        listOf("u<=", "totb", 536870912L),
+                        listOf("u>=", listOf("-", "sb", 1L), 2L),
                         listOf(
-                            "not",
-                            listOf(
-                                "or",
-                                listOf("==", "sub", 16L),
-                                listOf("==", "sub", 56L),
-                                listOf("==", "sub", 88L),
-                                listOf("==", "sub", 136L),
-                                listOf("==", "sub", 184L),
-                                listOf("==", "sub", 248L)
-                            )
+                            "or",
+                            listOf("==", "sub", 16L),
+                            listOf("==", "sub", 56L),
+                            listOf("==", "sub", 88L),
+                            listOf("==", "sub", 136L),
+                            listOf("==", "sub", 184L),
+                            listOf("==", "sub", 248L)
                         )
-                    ),
-                    listOf("ret", 0L)
-                ),
-                listOf(
-                    "let*",
-                    listOf(
-                        listOf("sp", "ptr", listOf("i64->ptr", "st")),
-                        listOf("total", "i64", listOf("+", listOf("load", "i64", "sp", 112L), "totb"))
-                    ),
-                    listOf(
-                        "if",
-                        listOf("u>", listOf("+", "total", listOf("load", "i64", "sp", 16L)), 536870912L),
-                        listOf("ret", 0L)
                     ),
                     listOf(
                         "let*",
                         listOf(
-                            listOf("bytes", "i64", listOf("call", "rt_w1s_slab_leaf_bytes", listOf("+", "totb", 24L))),
-                            listOf("cached", "i64", listOf("call", "rt_w1s_slab_pool_get", "bytes")),
-                            listOf(
-                                "m",
-                                "i64",
-                                listOf(
-                                    "if",
-                                    listOf("!=", "cached", 0L),
-                                    "cached",
-                                    listOf("sys", "mmap", 0L, "bytes", 3L, 34L, -1L, 0L)
-                                )
-                            )
+                            listOf("sp", "ptr", listOf("i64->ptr", "st")),
+                            listOf("total", "i64", listOf("+", listOf("load", "i64", "sp", 112L), "totb"))
                         ),
                         listOf(
                             "if",
-                            listOf("or", listOf("<=", "m", 0L), listOf("u>", "m", -4096L)),
+                            listOf("u<=", listOf("+", "total", listOf("load", "i64", "sp", 16L)), 536870912L),
                             listOf(
-                                "progn",
-                                listOf("call-void", "rt_w1s_slab_pool_drain"),
-                                listOf("set!", "m", listOf("sys", "mmap", 0L, "bytes", 3L, 34L, -1L, 0L))
+                                "let*",
+                                listOf(
+                                    listOf("bytes", "i64", listOf("call", "rt_w1s_slab_leaf_bytes", listOf("+", "totb", 24L))),
+                                    listOf("m", "i64", listOf("call", "rt_w1s_slab_pool_op", 0L, "bytes", 1L))
+                                ),
+                                listOf(
+                                    "if",
+                                    listOf("!=", "m", 0L),
+                                    listOf(
+                                        "let",
+                                        listOf(listOf("mp", "ptr", listOf("i64->ptr", "m"))),
+                                        listOf("store", "i64", "mp", 0L, "bytes"),
+                                        listOf("store", "i64", "mp", 8L, 1L),
+                                        listOf("store", "i64", "mp", 16L, listOf("or", "hdr", 4L)),
+                                        listOf(
+                                            "memcpy",
+                                            listOf("i64->ptr", listOf("+", "m", 24L)),
+                                            listOf("i64->ptr", listOf("+", "obj", 8L)),
+                                            listOf("-", "totb", 8L)
+                                        ),
+                                        listOf("store", "i64", "mp", listOf("+", "totb", 16L), 0L),
+                                        listOf("store", "i64", listOf("i64->ptr", "st"), 112L, "total"),
+                                        listOf("set!", "out", "m")
+                                    )
+                                )
                             )
-                        ),
-                        listOf("if", listOf("or", listOf("<=", "m", 0L), listOf("u>", "m", -4096L)), listOf("ret", 0L)),
-                        listOf(
-                            "let",
-                            listOf(listOf("mp", "ptr", listOf("i64->ptr", "m"))),
-                            listOf("store", "i64", "mp", 0L, "bytes"),
-                            listOf("store", "i64", "mp", 8L, 1L),
-                            listOf("store", "i64", "mp", 16L, listOf("or", "hdr", 4L)),
-                            listOf(
-                                "memcpy",
-                                listOf("i64->ptr", listOf("+", "m", 24L)),
-                                listOf("i64->ptr", listOf("+", "obj", 8L)),
-                                listOf("-", "totb", 8L)
-                            ),
-                            listOf("store", "i64", "mp", listOf("+", "totb", 16L), 0L),
-                            listOf("store", "i64", listOf("i64->ptr", "st"), 112L, "total"),
-                            listOf("ret", "m")
                         )
                     )
-                )
+                ),
+                listOf("ret", "out")
             )
         ),
         listOf(

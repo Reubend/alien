@@ -4280,7 +4280,11 @@ private func xaBeWasmHsAllEqP(_ iv: Any?, _ ends: Any?, _ start: Any?, _ k: Any?
     } else {
         let e = ends.0 - (2 * k)
         let p = e - 1
-        if (p > start && touched[e] == nil && touched[p] == nil && iv[e] == sRef && iv[p] == pRef) {
+        if (p > start &&
+            touched[e] == nil &&
+            touched[p] == nil &&
+            iv[Int(e)] == sRef &&
+            iv[Int(p)] == pRef) {
             return xaBeWasmHsAllEqP(iv, ends.1, start, k, pRef, sRef, touched)
         } else {
             return nil
@@ -4295,8 +4299,8 @@ private func xaBeWasmHsMatchSuf(_ iv: Any?, _ ends: Any?, _ start: Any?, _ k: An
     if !(p0 > start && touched[e0] == nil && touched[p0] == nil) {
         return (k, acc)
     } else {
-        let sRef = iv[e0]
-        let pRef = iv[p0]
+        let sRef = iv[Int(e0)]
+        let pRef = iv[Int(p0)]
         if (xaBeWasmHsSetP(sRef) != nil &&
             xaBeWasmHsPushP(pRef) != nil &&
             (xaBeWasmHsAllEqP(iv, ends.1, start, k, pRef, sRef, touched)) != nil) {
@@ -4375,15 +4379,15 @@ private func xaBeWasmHsTryEnd(_ iv: Any?, _ fr: Any?, _ endIdx: Any?, _ delM: An
         if (bad != nil || touched[endIdx] != nil || !(bt == 64)) {
             return nil
         } else if (kind == 2 && pairp(brs)) {
-            let ftOk = ((endIdx - 1) > st && !((xaBeWasmHsUncondP(iv[endIdx - 1])) != nil))
+            let ftOk = ((endIdx - 1) > st && !((xaBeWasmHsUncondP(iv[Int(endIdx - 1)])) != nil))
             return xaBeWasmHsBrPrevs(brs, (ftOk != nil ? [endIdx - 1] : nil))
         } else if (kind == 4 &&
             brs == nil &&
             el > st &&
             (el - 1) > st &&
             (endIdx - 1) > el &&
-            !((xaBeWasmHsUncondP(iv[el - 1])) != nil) &&
-            !((xaBeWasmHsUncondP(iv[endIdx - 1])) != nil)) {
+            !((xaBeWasmHsUncondP(iv[Int(el - 1)])) != nil) &&
+            !((xaBeWasmHsUncondP(iv[Int(endIdx - 1)])) != nil)) {
             return [el - 1, endIdx - 1]
         } else {
             return nil
@@ -4408,7 +4412,7 @@ private func xaBeWasmHsScan(_ iv: Any?, _ i: Any?, _ n: Any?, _ stk: Any?, _ del
     if i >= n {
         return [delM, insM, chg]
     } else {
-        let ins = iv[i]
+        let ins = iv[Int(i)]
         let op = (pairp(ins.0) ? -1 : ins.0)
         if (op == 2 || op == 3 || op == 4) {
             let bt = (pairp(ins.1) ? cadr(ins) : 0)
@@ -4459,7 +4463,7 @@ private func xaBeWasmHsRebuild(_ iv: Any?, _ i: Any?, _ n: Any?, _ delM: Any?, _
     if i >= n {
         return reverse(acc)
     } else {
-        let a1 = (delM[i] != nil ? acc : xaRevPrepend(iv[i], acc))
+        let a1 = (delM[i] != nil ? acc : xaRevPrepend(iv[Int(i)], acc))
         let ex = insM[i]
         let a2 = (ex == nil ? a1 : xaBeWasmHsEmitList(ex, a1))
         return xaBeWasmHsRebuild(iv, i + 1, n, delM, insM, a2)

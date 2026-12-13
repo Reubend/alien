@@ -578,65 +578,58 @@ private func xaAirRtW2pXferPart03() -> Any? {
                 [
                     ["totb", "i64", ["shr", "hdr", 8]],
                     ["sub", "i64", ["and", "hdr", 248]],
-                    ["sb", "i64", ["tc-load", "sandbox"]]
+                    ["sb", "i64", ["tc-load", "sandbox"]],
+                    ["out", "i64", 0]
                 ],
                 [
                     "if",
                     [
-                        "or",
-                        ["u<", "totb", 1048576],
-                        ["u>", "totb", 536870912],
-                        ["==", "sb", 1],
-                        ["==", "sb", 2],
+                        "and",
+                        ["u>=", "totb", 1048576],
+                        ["u<=", "totb", 536870912],
+                        ["u>=", ["-", "sb", 1], 2],
                         [
-                            "not",
-                            [
-                                "or",
-                                ["==", "sub", 16],
-                                ["==", "sub", 56],
-                                ["==", "sub", 88],
-                                ["==", "sub", 136],
-                                ["==", "sub", 184],
-                                ["==", "sub", 248]
-                            ]
+                            "or",
+                            ["==", "sub", 16],
+                            ["==", "sub", 56],
+                            ["==", "sub", 88],
+                            ["==", "sub", 136],
+                            ["==", "sub", 184],
+                            ["==", "sub", 248]
                         ]
                     ],
-                    ["ret", 0]
-                ],
-                [
-                    "let*",
-                    [["sp", "ptr", ["i64->ptr", "st"]], ["total", "i64", ["+", ["load", "i64", "sp", 112], "totb"]]],
-                    ["if", ["u>", ["+", "total", ["load", "i64", "sp", 16]], 536870912], ["ret", 0]],
                     [
                         "let*",
-                        [
-                            ["bytes", "i64", ["call", "rt_w1s_slab_leaf_bytes", ["+", "totb", 24]]],
-                            ["cached", "i64", ["call", "rt_w1s_slab_pool_get", "bytes"]],
-                            ["m", "i64", ["if", ["!=", "cached", 0], "cached", ["sys", "mmap", 0, "bytes", 3, 34, -1, 0]]]
-                        ],
+                        [["sp", "ptr", ["i64->ptr", "st"]], ["total", "i64", ["+", ["load", "i64", "sp", 112], "totb"]]],
                         [
                             "if",
-                            ["or", ["<=", "m", 0], ["u>", "m", -4096]],
+                            ["u<=", ["+", "total", ["load", "i64", "sp", 16]], 536870912],
                             [
-                                "progn",
-                                ["call-void", "rt_w1s_slab_pool_drain"],
-                                ["set!", "m", ["sys", "mmap", 0, "bytes", 3, 34, -1, 0]]
+                                "let*",
+                                [
+                                    ["bytes", "i64", ["call", "rt_w1s_slab_leaf_bytes", ["+", "totb", 24]]],
+                                    ["m", "i64", ["call", "rt_w1s_slab_pool_op", 0, "bytes", 1]]
+                                ],
+                                [
+                                    "if",
+                                    ["!=", "m", 0],
+                                    [
+                                        "let",
+                                        [["mp", "ptr", ["i64->ptr", "m"]]],
+                                        ["store", "i64", "mp", 0, "bytes"],
+                                        ["store", "i64", "mp", 8, 1],
+                                        ["store", "i64", "mp", 16, ["or", "hdr", 4]],
+                                        ["memcpy", ["i64->ptr", ["+", "m", 24]], ["i64->ptr", ["+", "obj", 8]], ["-", "totb", 8]],
+                                        ["store", "i64", "mp", ["+", "totb", 16], 0],
+                                        ["store", "i64", ["i64->ptr", "st"], 112, "total"],
+                                        ["set!", "out", "m"]
+                                    ]
+                                ]
                             ]
-                        ],
-                        ["if", ["or", ["<=", "m", 0], ["u>", "m", -4096]], ["ret", 0]],
-                        [
-                            "let",
-                            [["mp", "ptr", ["i64->ptr", "m"]]],
-                            ["store", "i64", "mp", 0, "bytes"],
-                            ["store", "i64", "mp", 8, 1],
-                            ["store", "i64", "mp", 16, ["or", "hdr", 4]],
-                            ["memcpy", ["i64->ptr", ["+", "m", 24]], ["i64->ptr", ["+", "obj", 8]], ["-", "totb", 8]],
-                            ["store", "i64", "mp", ["+", "totb", 16], 0],
-                            ["store", "i64", ["i64->ptr", "st"], 112, "total"],
-                            ["ret", "m"]
                         ]
                     ]
-                ]
+                ],
+                ["ret", "out"]
             ]
         ],
         [

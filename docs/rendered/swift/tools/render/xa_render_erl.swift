@@ -233,7 +233,7 @@ func xarErlEscapeQuotedLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ qcc: Any?, _ seg:
         let qstr = bytesByte(qcc)
         return bytesConcat((qstr, reverse((qstr, acc2))))
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if (cc == qcc || cc == 92 || cc < 32 || cc == 127) {
             let acc2 = xarCgeFlush(s, seg, i, acc)
             let rep = ({
@@ -282,7 +282,7 @@ func xarErlBareAtomCharsP(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if (xarErlIsLower(cc) != nil || xarErlIsDigit(cc) != nil || cc == 95) {
             return xarErlBareAtomCharsP(s, i + 1, n)
         } else {
@@ -305,7 +305,7 @@ func xarFnv1aLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ h: Any?) -> Any? {
     if i >= n {
         return h
     } else {
-        return xarFnv1aLoop(s, i + 1, n, ((h ^ s[i]) * 16777619) & 4294967295)
+        return xarFnv1aLoop(s, i + 1, n, ((h ^ s[Int(i)]) * 16777619) & 4294967295)
     }
 }
 
@@ -321,7 +321,7 @@ func xarUtf8SafeCut(_ s: Any?, _ lim: Any?) -> Any? {
     if lim <= 0 {
         return 0
     } else {
-        let b = s[lim]
+        let b = s[Int(lim)]
         if (b >= 128 && b <= 191) {
             return xarUtf8SafeCut(s, lim - 1)
         } else {
@@ -336,7 +336,7 @@ func xarErlAtomUtf8Len(_ s: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return acc
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if cc < 128 {
             return xarErlAtomUtf8Len(s, i + 1, n, acc + 1)
         } else {
@@ -356,7 +356,7 @@ func xarErlAtomUtf8Cut(_ s: Any?, _ i: Any?, _ n: Any?, _ lim: Any?, _ acc: Any?
     if i >= n {
         return i
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if cc < 128 {
             if (acc + 1) > lim {
                 return i
@@ -408,8 +408,8 @@ func xarErlSanAtomLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return bytesConcat(reverse(acc))
     } else {
-        let cc = s[i]
-        if (cc == 45 && (i + 1) < n && s[i + 1] == 62) {
+        let cc = s[Int(i)]
+        if (cc == 45 && (i + 1) < n && s[Int(i + 1)] == 62) {
             return xarErlSanAtomLoop(s, i + 2, n, ("_to_", acc))
         } else if cc == 45 {
             return xarErlSanAtomLoop(s, i + 1, n, ("_", acc))
@@ -581,8 +581,8 @@ func xarErlVarLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ capNext: Any?, _ acc: Any?
     if i >= n {
         return bytesConcat(reverse(acc))
     } else {
-        let cc = s[i]
-        if (cc == 45 && (i + 1) < n && s[i + 1] == 62) {
+        let cc = s[Int(i)]
+        if (cc == 45 && (i + 1) < n && s[Int(i + 1)] == 62) {
             return xarErlVarLoop(s, i + 2, n, true, ("To", acc))
         } else if (cc == 45 || cc == 95) {
             return xarErlVarLoop(s, i + 1, n, true, acc)
@@ -753,7 +753,7 @@ func xarErlFreshTmp(_ pfx: Any?, _ env: Any?) -> Any? {
 func xarErlFindCharLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ cc: Any?) -> Any? {
     if i >= n {
         return -1
-    } else if s[i] == cc {
+    } else if s[Int(i)] == cc {
         return i
     } else {
         return xarErlFindCharLoop(s, i + 1, n, cc)

@@ -14,15 +14,15 @@ func xacAsciiTolower(_ c: Int64) -> Int64 {
 /// Test whether index i begins a case-insensitive delimiter-terminated 'defmacro' token.
 func xacMatchDefmacroAtP(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     return ((i + 8) <= n &&
-        xacAsciiTolower(s[i]) == 100 &&
-        xacAsciiTolower(s[i + 1]) == 101 &&
-        xacAsciiTolower(s[i + 2]) == 102 &&
-        xacAsciiTolower(s[i + 3]) == 109 &&
-        xacAsciiTolower(s[i + 4]) == 97 &&
-        xacAsciiTolower(s[i + 5]) == 99 &&
-        xacAsciiTolower(s[i + 6]) == 114 &&
-        xacAsciiTolower(s[i + 7]) == 111 &&
-        ((i + 8) == n || (xacIsDelim(s[i + 8])) != nil))
+        xacAsciiTolower(s[Int(i)]) == 100 &&
+        xacAsciiTolower(s[Int(i + 1)]) == 101 &&
+        xacAsciiTolower(s[Int(i + 2)]) == 102 &&
+        xacAsciiTolower(s[Int(i + 3)]) == 109 &&
+        xacAsciiTolower(s[Int(i + 4)]) == 97 &&
+        xacAsciiTolower(s[Int(i + 5)]) == 99 &&
+        xacAsciiTolower(s[Int(i + 6)]) == 114 &&
+        xacAsciiTolower(s[Int(i + 7)]) == 111 &&
+        ((i + 8) == n || (xacIsDelim(s[Int(i + 8)])) != nil))
 }
 
 /// Decode a backslash escape character inside a '|...|' escaped Alien symbol.
@@ -70,14 +70,14 @@ func xacScanBarDefmacro(_ s: String, _ idx: Int64, _ n: Int64, _ pos: Int64, _ o
     if idx >= n {
         return (nil, n)
     } else {
-        let cc = s[idx]
+        let cc = s[Int(idx)]
         if cc == 124 {
             return ((ok && pos == 8), idx + 1)
         } else if cc == 92 {
             if (idx + 1) >= n {
                 return (nil, n)
             } else {
-                let uc = xacBarUnescChar(s[idx + 1])
+                let uc = xacBarUnescChar(s[Int(idx + 1)])
                 let nok = (ok && pos < 8 && xacAsciiTolower(uc) == xacDefmacroByte(pos))
                 return xacScanBarDefmacro(s, idx + 2, n, pos + 1, nok)
             }
@@ -93,7 +93,7 @@ func xacMayHaveDefmacroLoop(_ s: String, _ i: Int64, _ n: Int64, _ prevDelim: Bo
     if i >= n {
         return nil
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if cc == 59 {
             return xacMayHaveDefmacroLoop(s, xacSkipComment(s, i + 1, n), n, true)
         } else if cc == 34 {
@@ -214,7 +214,7 @@ private func xacMacroCacheDacP() -> Bool {
         return (end == (i + 25) &&
             i >= 0 &&
             ({
-                let c = s[end - 1]
+                let c = s[Int(end - 1)]
                 return (c == 48 || c == 49 || c == 56 || c == 57)
             }()))
     } else {
@@ -320,7 +320,7 @@ private func xacMacroHexLoop(_ raw: String, _ i: Int64, _ acc: XacStrlist) -> St
     if i == 32 {
         return bytesConcat(reverse(acc))
     } else {
-        let b = raw[i]
+        let b = raw[Int(i)]
         return xacMacroHexLoop(raw, i + 1, (xacHexNibble(b & 15), (xacHexNibble(b >> 4), acc)))
     }
 }
@@ -335,7 +335,7 @@ private func xacMacroHex64Loop(_ s: String, _ i: Int64) -> Bool {
     if i == 64 {
         return true
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if ((c >= 48 && c <= 57) || (c >= 97 && c <= 102)) {
             return xacMacroHex64Loop(s, i + 1)
         } else {
@@ -1636,7 +1636,7 @@ func xacValidModNameLoop(_ s: String, _ i: Int64, _ n: Int64, _ segLen: Int64, _
     if i >= n {
         return (segLen > 0 && segCnt <= 8)
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if c == 46 {
             if (segLen == 0 || segCnt >= 8) {
                 return nil
@@ -1675,7 +1675,7 @@ func xacValidModNameP(_ name: Any) -> Bool {
 func xacSplitModSegsLoop(_ s: String, _ i: Int64, _ n: Int64, _ start: Int64, _ acc: XacStrlist) -> XacStrlist {
     if i >= n {
         return reverse((sub(s, start, n), acc))
-    } else if s[i] == 46 {
+    } else if s[Int(i)] == 46 {
         return xacSplitModSegsLoop(s, i + 1, n, i + 1, (sub(s, start, i), acc))
     } else {
         return xacSplitModSegsLoop(s, i + 1, n, start, acc)
@@ -1712,7 +1712,7 @@ func xacProcEnvFindLoop(_ buf: String, _ pos: Int64, _ n: Int64, _ name: String,
         let nul = bytesFindByte(buf, pos, 0)
         let end = (nul < 0 ? n : nul)
         let elen = end - pos
-        if (elen > nlen && buf[pos + nlen] == 61 && (xacMatchAtLoop(buf, pos, name, 0, nlen)) != nil) {
+        if (elen > nlen && buf[Int(pos + nlen)] == 61 && (xacMatchAtLoop(buf, pos, name, 0, nlen)) != nil) {
             return (true, sub(buf, pos + (nlen + 1), end))
         } else {
             return xacProcEnvFindLoop(buf, end + 1, n, name, nlen)
@@ -3056,7 +3056,7 @@ private func xacMacroPushVec(_ v: Any, _ i: Int64, _ n: Int64, _ stk: [Any]) -> 
     if i >= n {
         return stk
     } else {
-        return xacMacroPushVec(v, i + 1, n, (v[i], stk))
+        return xacMacroPushVec(v, i + 1, n, (v[Int(i)], stk))
     }
 }
 
@@ -3132,7 +3132,7 @@ private func xacMacPushQqVec(_ v: Any, _ i: Int64, _ n: Int64, _ d: Int64, _ stk
     if i >= n {
         return stk
     } else {
-        return xacMacPushQqVec(v, i + 1, n, d, ((v[i], d), stk))
+        return xacMacPushQqVec(v, i + 1, n, d, ((v[Int(i)], d), stk))
     }
 }
 

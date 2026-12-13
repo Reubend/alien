@@ -64,7 +64,7 @@ func xavPrintHelp() -> Any? {
 func xavLastSlash(_ s: String, _ i: Int64) -> Int64 {
     if i < 0 {
         return -1
-    } else if s[i] == 47 {
+    } else if s[Int(i)] == 47 {
         return i
     } else {
         return xavLastSlash(s, i - 1)
@@ -77,7 +77,7 @@ func xavSelfDir() -> Any? {
     let ex = sysExec(["/bin/sh", "-c", "/bin/readlink -f \"/proc/$PPID/exe\" 2>/dev/null"], "")
     let raw = nth(1, ex)
     let n0 = Int64(raw.count)
-    let out = ((n0 > 0 && raw[n0 - 1] == 10) ? sub(raw, 0, n0 - 1) : raw)
+    let out = ((n0 > 0 && raw[Int(n0 - 1)] == 10) ? sub(raw, 0, n0 - 1) : raw)
     let n = Int64(out.count)
     if (nth(0, ex) == 0 && n > 1 && out[0] == 47) {
         let i = xavLastSlash(out, n - 1)
@@ -149,7 +149,7 @@ func xavParsePosIntLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: Int64) -> An
     } else if i >= n {
         return acc
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c >= 48 && c <= 57) {
             return xavParsePosIntLoop(s, i + 1, n, (acc * 10) + (c - 48))
         } else {
@@ -588,11 +588,11 @@ private func xavCtSplitSpecs(_ s: String) -> XaiStrList {
 private func xavCtSegs(_ s: String, _ i: Int64, _ start: Int64, _ depth: Int64, _ acc: XaiStrList) -> XaiStrList {
     if i >= Int64(s.count) {
         return reverse((sub(s, start, i), acc))
-    } else if s[i] == 91 {
+    } else if s[Int(i)] == 91 {
         return xavCtSegs(s, i + 1, start, depth + 1, acc)
-    } else if s[i] == 93 {
+    } else if s[Int(i)] == 93 {
         return xavCtSegs(s, i + 1, start, depth - 1, acc)
-    } else if (s[i] == 44 && depth == 0) {
+    } else if (s[Int(i)] == 44 && depth == 0) {
         return xavCtSegs(s, i + 1, i + 1, depth, (sub(s, start, i), acc))
     } else {
         return xavCtSegs(s, i + 1, start, depth, acc)
@@ -621,7 +621,7 @@ private func xavCtDefName(_ ln: String) -> Any? {
             return -1
         }
     }())
-    if (k < 0 || k >= Int64(ln.count) || ln[k] == 40) {
+    if (k < 0 || k >= Int64(ln.count) || ln[Int(k)] == 40) {
         return nil
     } else {
         let e = xavCtTokEnd(ln, k)
@@ -635,7 +635,7 @@ private func xavCtDefName(_ ln: String) -> Any? {
 
 /// End of the symbol token of s starting at i (stops at whitespace or a paren).
 private func xavCtTokEnd(_ s: String, _ i: Int64) -> Int64 {
-    if (i >= Int64(s.count) || xavIsWs(s[i]) != nil || s[i] == 40 || s[i] == 41) {
+    if (i >= Int64(s.count) || xavIsWs(s[Int(i)]) != nil || s[Int(i)] == 40 || s[Int(i)] == 41) {
         return i
     } else {
         return xavCtTokEnd(s, i + 1)

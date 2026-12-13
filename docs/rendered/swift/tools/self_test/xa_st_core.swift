@@ -117,7 +117,7 @@ func xatRstripNlLoop(_ s: Any?, _ end: Any?) -> Any? {
     if end <= 0 {
         return ""
     } else {
-        let cc = s[end - 1]
+        let cc = s[Int(end - 1)]
         if (cc == 10 || cc == 13) {
             return xatRstripNlLoop(s, end - 1)
         } else {
@@ -135,7 +135,7 @@ func xatRstripNl(_ s: Any?) -> Any? {
 func xatTrimLeft(_ s: Any?, _ idx: Any?, _ n: Any?) -> Any? {
     if idx >= n {
         return n
-    } else if xatIsWsCc(s[idx]) != nil {
+    } else if xatIsWsCc(s[Int(idx)]) != nil {
         return xatTrimLeft(s, idx + 1, n)
     } else {
         return idx
@@ -146,7 +146,7 @@ func xatTrimLeft(_ s: Any?, _ idx: Any?, _ n: Any?) -> Any? {
 func xatTrimRight(_ s: Any?, _ end: Any?, _ lo: Any?) -> Any? {
     if end <= lo {
         return lo
-    } else if (xatIsWsCc(s[end - 1])) != nil {
+    } else if (xatIsWsCc(s[Int(end - 1)])) != nil {
         return xatTrimRight(s, end - 1, lo)
     } else {
         return end
@@ -169,7 +169,7 @@ func xatTrim(_ s: Any?) -> Any? {
 func xatLastSlashLoop(_ s: Any?, _ idx: Any?) -> Any? {
     if idx < 0 {
         return -1
-    } else if s[idx] == 47 {
+    } else if s[Int(idx)] == 47 {
         return idx
     } else {
         return xatLastSlashLoop(s, idx - 1)
@@ -178,7 +178,7 @@ func xatLastSlashLoop(_ s: Any?, _ idx: Any?) -> Any? {
 
 /// Drop redundant trailing `/` characters from a non-root directory path.
 func xatStripTrailingSlash(_ s: Any?, _ end: Any?) -> Any? {
-    if (end > 1 && s[end - 1] == 47) {
+    if (end > 1 && s[Int(end - 1)] == 47) {
         return xatStripTrailingSlash(s, end - 1)
     } else {
         return end
@@ -203,7 +203,7 @@ func xatPathJoin(_ dir: Any?, _ name: Any?) -> Any? {
     let n = Int64(dir.count)
     if n == 0 {
         return name
-    } else if dir[n - 1] == 47 {
+    } else if dir[Int(n - 1)] == 47 {
         return dir + name
     } else {
         return dir + "/" + name
@@ -215,7 +215,7 @@ func xatScanDigitsEnd(_ s: Any?, _ idx: Any?, _ n: Any?) -> Any? {
     if idx >= n {
         return idx
     } else {
-        let cc = s[idx]
+        let cc = s[Int(idx)]
         if (cc >= 48 && cc <= 57) {
             return xatScanDigitsEnd(s, idx + 1, n)
         } else {
@@ -244,7 +244,7 @@ func xatExtractIntAfter(_ s: Any?, _ marker: Any?) -> Any? {
 func xatLastLineLoop(_ s: Any?, _ idx: Any?) -> Any? {
     if idx < 0 {
         return 0
-    } else if s[idx] == 10 {
+    } else if s[Int(idx)] == 10 {
         return idx + 1
     } else {
         return xatLastLineLoop(s, idx - 1)
@@ -449,7 +449,7 @@ func xatCountLinesLoop(_ s: Any?, _ idx: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if idx >= n {
         return acc
     } else {
-        return xatCountLinesLoop(s, idx + 1, n, (s[idx] == 10 ? acc + 1 : acc))
+        return xatCountLinesLoop(s, idx + 1, n, (s[Int(idx)] == 10 ? acc + 1 : acc))
     }
 }
 
@@ -668,7 +668,7 @@ func xatCompileElf(_ comp: Any?, _ entry: Any?, _ srcPath: Any?, _ outBin: Any?,
 func xatDmPathSafeLoop(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
-    } else if s[i] < 32 {
+    } else if s[Int(i)] < 32 {
         return nil
     } else {
         return xatDmPathSafeLoop(s, i + 1, n)
@@ -686,7 +686,7 @@ func xatDmEscapeLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ seg: Any?, _ acc: Any?) 
         let acc2 = (i > seg ? (sub(s, seg, i), acc) : acc)
         return bytesConcat(reverse(acc2))
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c == 34 || c == 92) {
             let acc2 = (i > seg ? (sub(s, seg, i), acc) : acc)
             return xatDmEscapeLoop(s, i + 1, n, i + 1, ((c == 34 ? "\\\"" : "\\\\"), acc2))
@@ -1210,7 +1210,7 @@ func xatReadModsLoop(_ dir: Any?, _ mods: Any?, _ acc: Any?) -> Any? {
     if mods == nil {
         let joined = stringJoin(reverse(acc), "\n")
         let n = Int64(joined.count)
-        if (n > 0 && joined[n - 1] == 10) {
+        if (n > 0 && joined[Int(n - 1)] == 10) {
             return joined
         } else {
             return joined + "\n"
@@ -2934,7 +2934,7 @@ func xatSkipSp(_ s: Any?, _ idx: Any?, _ n: Any?) -> Any? {
     if idx >= n {
         return idx
     } else {
-        let cc = s[idx]
+        let cc = s[Int(idx)]
         if (cc == 32 || cc == 9) {
             return xatSkipSp(s, idx + 1, n)
         } else {
@@ -2948,7 +2948,7 @@ func xatScanSymEnd(_ s: Any?, _ idx: Any?, _ n: Any?) -> Any? {
     if idx >= n {
         return idx
     } else {
-        let cc = s[idx]
+        let cc = s[Int(idx)]
         if (cc == 32 || cc == 9 || cc == 10 || cc == 13 || cc == 40 || cc == 41) {
             return idx
         } else {
@@ -2960,7 +2960,7 @@ func xatScanSymEnd(_ s: Any?, _ idx: Any?, _ n: Any?) -> Any? {
 /// Advance past whitespace and an optional `(` so generic `(def (name a) ...)` tool headers scan `name`.
 func xatScanDefNameStart(_ s: Any?, _ idx: Any?, _ n: Any?) -> Any? {
     let i0 = xatSkipSp(s, idx, n)
-    if (i0 < n && s[i0] == 40) {
+    if (i0 < n && s[Int(i0)] == 40) {
         return xatSkipSp(s, i0 + 1, n)
     } else {
         return i0

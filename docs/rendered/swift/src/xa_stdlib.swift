@@ -1595,8 +1595,8 @@ func xaStdPkLoop(_ r: Any?, _ a: Any?, _ b: Any?, _ i: Any?, _ n: Any?) -> Any? 
     if i >= n {
         return 0
     } else {
-        let va = (r == 9 ? a[i] : a[i])
-        let vb = (r == 9 ? b[i] : b[i])
+        let va = (r == 9 ? a[Int(i)] : a[Int(i)])
+        let vb = (r == 9 ? b[Int(i)] : b[Int(i)])
         let c = xaStdCmpNum(va, vb)
         if c == 0 {
             return xaStdPkLoop(r, a, b, i + 1, n)
@@ -1639,7 +1639,7 @@ func xaStdPushElems(_ a: Any?, _ b: Any?, _ i: Any?, _ acc: Any?) -> Any? {
     if i < 0 {
         return acc
     } else {
-        return xaStdPushElems(a, b, i - 1, ((a[i], b[i]), acc))
+        return xaStdPushElems(a, b, i - 1, ((a[Int(i)], b[Int(i)]), acc))
     }
 }
 
@@ -1683,8 +1683,8 @@ func xaStdFvLoop(_ r: Any?, _ a: Any?, _ b: Any?, _ i: Any?, _ n: Any?) -> Any? 
     if i >= n {
         return 0
     } else {
-        let va = (r == 11 ? a[i] : a[i])
-        let vb = (r == 11 ? b[i] : b[i])
+        let va = (r == 11 ? a[Int(i)] : a[Int(i)])
+        let vb = (r == 11 ? b[Int(i)] : b[Int(i)])
         let c = xaStdCmpF64(va, vb)
         if c == 0 {
             return xaStdFvLoop(r, a, b, i + 1, n)
@@ -2183,8 +2183,8 @@ func xaStdCmpVecAt(_ a: Any?, _ b: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return 0
     } else {
-        let av = a[i]
-        let bv = b[i]
+        let av = a[Int(i)]
+        let bv = b[Int(i)]
         let next = i + 1
         if av == bv {
             return xaStdCmpVecAt(a, b, next, n)

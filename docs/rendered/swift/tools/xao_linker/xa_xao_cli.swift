@@ -11,7 +11,7 @@ private func xalHexEncodeLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: XalStr
     if i >= n {
         return bytesConcat(reverse(acc))
     } else {
-        let b = s[i]
+        let b = s[Int(i)]
         return xalHexEncodeLoop(s, i + 1, n, (xaljHexNibble(b & 15), (xaljHexNibble((b >> 4) & 15), acc)))
     }
 }
@@ -20,7 +20,7 @@ private func xalHexEncodeLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: XalStr
 private func xalDbgCtrlP(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return nil
-    } else if (s[i] < 32 || s[i] == 127) {
+    } else if (s[Int(i)] < 32 || s[Int(i)] == 127) {
         return true
     } else {
         return xalDbgCtrlP(s, i + 1, n)
@@ -242,14 +242,14 @@ func xaljJsonEscChar(_ cc: Int64) -> String {
 
 /// Check whether byte i is in bounds and within the UTF-8 continuation range [lo, hi].
 func xaljContAtP(_ s: String, _ i: Int64, _ n: Int64, _ lo: Int64, _ hi: Int64) -> Bool {
-    return (i < n && s[i] >= lo && s[i] <= hi)
+    return (i < n && s[Int(i)] >= lo && s[Int(i)] <= hi)
 }
 
 /// Length (2..4) of the strictly valid UTF-8 sequence starting at i whose lead
 /// byte is >= 128, or 0 when the bytes there are not valid UTF-8 (overlong,
 /// surrogate, > U+10FFFF, truncated, lone continuation).
 func xaljUtf8Len(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
-    let c = s[i]
+    let c = s[Int(i)]
     if (c >= 194 && c <= 223) {
         if xaljContAtP(s, i + 1, n, 128, 191) {
             return 2
@@ -310,7 +310,7 @@ func xaljJsonEscLoop(_ s: String, _ i: Int64, _ n: Int64, _ seg: Int64, _ acc: X
         let acc2 = (i > seg ? (sub(s, seg, i), acc) : acc)
         return bytesConcat(reverse(acc2))
     } else {
-        let cc = s[i]
+        let cc = s[Int(i)]
         if cc < 128 {
             if (cc == 34 || cc == 92 || cc < 32) {
                 let acc2 = (i > seg ? (sub(s, seg, i), acc) : acc)

@@ -103,8 +103,8 @@ func xalXifParseLoop(_ text: String, _ pos: Int64, _ n: Int64, _ seenT: Bool, _ 
         if e == pos {
             return xalXifParseLoop(text, nxt, n, seenT, trigs, metas, sigs)
         } else {
-            let c = text[pos]
-            if ((e - pos) > 1 && text[pos + 1] == 32) {
+            let c = text[Int(pos)]
+            if ((e - pos) > 1 && text[Int(pos + 1)] == 32) {
                 if c == 84 {
                     if seenT {
                         return (nil, "Duplicate interface trigger line")
@@ -183,7 +183,7 @@ func xalPrescanAtomEnd(_ s: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return i
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (xalPrescanDelimP(c) || c < 32 || c == 124 || c == 92) {
             return i
         } else {
@@ -212,7 +212,7 @@ func xalUnitMayHaveIfaceLoop(_ s: String, _ i: Int64, _ n: Int64, _ depth: Int64
     if i >= n {
         return !(depth == 0)
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c == 32 || c == 10 || c == 9 || c == 13) {
             return xalUnitMayHaveIfaceLoop(s, bytesSkipWs(s, i + 1), n, depth, hst)
         } else if c < 32 {
@@ -255,7 +255,7 @@ func xalUnitMayHaveIfaceLoop(_ s: String, _ i: Int64, _ n: Int64, _ depth: Int64
             } else {
                 return xalUnitMayHaveIfaceLoop(s, i + 1, n, depth, 0)
             }
-        } else if (c == 35 && (i + 1) < n && s[i + 1] == 40) {
+        } else if (c == 35 && (i + 1) < n && s[Int(i + 1)] == 40) {
             if (hst >= 1 && hst <= 4) {
                 return true
             } else {
@@ -317,7 +317,7 @@ func xalUnitMayHaveIfaceLoop(_ s: String, _ i: Int64, _ n: Int64, _ depth: Int64
                     return xalUnitMayHaveIfaceLoop(s, e, n, depth, 4)
                 }
             } else if hst == 5 {
-                if (((e - i) == 2 && c == 45 && s[i + 1] == 62) || (c == 33 && (e - i) >= 2)) {
+                if (((e - i) == 2 && c == 45 && s[Int(i + 1)] == 62) || (c == 33 && (e - i) >= 2)) {
                     return true
                 } else {
                     return xalUnitMayHaveIfaceLoop(s, e, n, depth, 0)
@@ -421,7 +421,9 @@ private func xalIfaceHdrClose(_ s: String, _ i: Int64, _ n: Int64, _ depth: Int6
 private func xalIfaceHdrAtom(_ s: String, _ i: Int64, _ n: Int64, _ depth: Int64, _ bdepth: Int64, _ mode: Int64, _ mayIf: Bool, _ acc: [String], _ c: Int64) -> Any? {
     let e = xalPrescanAtomEnd(s, i, n)
     if (e < n &&
-        (s[e] == 124 || s[e] == 92 || (s[e] < 32 && !(s[e] == 9 || s[e] == 10 || s[e] == 13)))) {
+        (s[Int(e)] == 124 ||
+            s[Int(e)] == 92 ||
+            (s[Int(e)] < 32 && !(s[Int(e)] == 9 || s[Int(e)] == 10 || s[Int(e)] == 13)))) {
         return (nil, true)
     } else if ((c == 100 || c == 68) && (xalMacMatchAtP(s, i, n)) != nil) {
         return (nil, true)
@@ -500,7 +502,7 @@ private func xalIfaceHdrAtom(_ s: String, _ i: Int64, _ n: Int64, _ depth: Int64
             xalXifPushTok(acc, ptok)
         )
     } else if mode == 7 {
-        if ((e - i) == 2 && c == 45 && s[i + 1] == 62) {
+        if ((e - i) == 2 && c == 45 && s[Int(i + 1)] == 62) {
             return xalIfaceHdrLoop(s, e, n, depth, bdepth, 8, true, xalXifPushTok(acc, "->"))
         } else if (c == 33 && (e - i) >= 2) {
             return xalIfaceHdrLoop(
@@ -611,7 +613,7 @@ func xalIfaceHdrLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ depth: Any?, _ bdepth: A
             return (nil, true)
         }
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c == 32 || c == 10 || c == 9 || c == 13) {
             return xalIfaceHdrLoop(s, bytesSkipWs(s, i + 1), n, depth, bdepth, mode, mayIf, acc)
         } else if c < 32 {
@@ -640,12 +642,12 @@ func xalIfaceHdrLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ depth: Any?, _ bdepth: A
             } else if (mode == 1 || mode == 3 || mode == 4 || mode == 5 || mode == 8 || mode == 12 || mode == 13) {
                 return (nil, true)
             } else if (mode == 2 || mode == 6 || mode == 9) {
-                let ni = ((c == 44 && (i + 1) < n && s[i + 1] == 64) ? i + 2 : i + 1)
+                let ni = ((c == 44 && (i + 1) < n && s[Int(i + 1)] == 64) ? i + 2 : i + 1)
                 return xalIfaceHdrLoop(s, ni, n, depth, bdepth, mode, mayIf, xalXifPushTok(acc, sub(s, i, ni)))
             } else {
                 return xalIfaceHdrLoop(s, i + 1, n, depth, bdepth, 0, mayIf, acc)
             }
-        } else if (c == 35 && (i + 1) < n && s[i + 1] == 40) {
+        } else if (c == 35 && (i + 1) < n && s[Int(i + 1)] == 40) {
             if (depth == bdepth ||
                 mode == 1 ||
                 mode == 2 ||
@@ -827,7 +829,7 @@ func xalXifLastSlash(_ s: String, _ i: Int64, _ n: Int64, _ last: Int64) -> Int6
     if i >= n {
         return last
     } else {
-        return xalXifLastSlash(s, i + 1, n, (s[i] == 47 ? i : last))
+        return xalXifLastSlash(s, i + 1, n, (s[Int(i)] == 47 ? i : last))
     }
 }
 
@@ -940,7 +942,7 @@ func xalDbaseHash(_ s: String, _ i: Int64, _ n: Int64, _ acc: Int64) -> Int64 {
     if i >= n {
         return acc
     } else {
-        return xalDbaseHash(s, i + 1, n, ((acc * 31) + s[i]) % 100000)
+        return xalDbaseHash(s, i + 1, n, ((acc * 31) + s[Int(i)]) % 100000)
     }
 }
 
@@ -1369,13 +1371,13 @@ func xalXifRefine(_ imap: Any?, _ ictx: Any?, _ sums: Any?, _ origPaths: Any?, _
 func xalXifMetaNameLoop(_ m: String, _ i: Int64, _ n: Int64, _ start: Int64, _ acc: XalStrlist) -> Any? {
     if i >= n {
         return nil
-    } else if m[i] == 34 {
+    } else if m[Int(i)] == 34 {
         return bytesConcat(reverse((sub(m, start, i), acc)))
-    } else if m[i] == 92 {
+    } else if m[Int(i)] == 92 {
         if (i + 1) >= n {
             return nil
         } else {
-            let c = m[i + 1]
+            let c = m[Int(i + 1)]
             let rep = ({
                 if c == 110 {
                     return "\n"

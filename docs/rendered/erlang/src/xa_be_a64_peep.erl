@@ -5994,7 +5994,8 @@ xa_be_a64_ev_copy_src(Ins) ->
             (Op =:= "l.bitcast") orelse
             (Op =:= "l.mov") orelse
             (Op =:= "h.refine") orelse
-            ((Op =:= "l.fix.word") andalso al_truthy(xa_air_v_has_attr_p(xa_air_inst_attrs(Ins), "tag0"))))) of
+            ((Op =:= "l.fix.word") andalso
+                al_truthy(xa_air_opt_kd_attr_true_p(xa_air_inst_attrs(Ins), "tag0"))))) of
         true -> xa_air_v_op_arg1(A0);
         false -> nil
     end.

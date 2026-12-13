@@ -2823,7 +2823,7 @@ private func xaAirR1UsesInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ b: Int64
     if i >= n {
         return um
     } else {
-        return xaAirR1UsesInsts(insts, i + 1, n, b, xaAirR1MarkOps(xaAirInstArgs(insts[i]), b, um))
+        return xaAirR1UsesInsts(insts, i + 1, n, b, xaAirR1MarkOps(xaAirInstArgs(insts[Int(i)]), b, um))
     }
 }
 
@@ -2831,7 +2831,7 @@ func xaAirR1UsesBlks(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ um: Any?) -> An
     if b >= nb {
         return um
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let tm = xaAirBlkTerm(blk)
         let um1 = xaAirR1UsesInsts(insts, 0, Int64(insts.count), b, um)
@@ -2893,10 +2893,10 @@ private func xaAirR1SexpHasVarWl(_ wl: Any?, _ dn: Any?) -> Any? {
 
 /// True when any leading pinned instruction in `v` references `dn` in its operands or facts.
 func xaAirR1PinnedUsesVarP(_ v: [Any], _ i: Int64, _ n: Int64, _ dn: Any?) -> Any? {
-    if (i >= n || !(xaAirR1PinnedInstP(v[i]) != nil)) {
+    if (i >= n || !(xaAirR1PinnedInstP(v[Int(i)]) != nil)) {
         return nil
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         let hit = ((xaAirSbbOpsUsesAnyP(xaAirInstArgs(ins), [:].merging([dn: true]) { _, new in new })) != nil ||
             (xaAirR1SexpHasVarWl(xaAirInstFacts(ins), dn)) != nil)
         if hit != nil {
@@ -2909,7 +2909,7 @@ func xaAirR1PinnedUsesVarP(_ v: [Any], _ i: Int64, _ n: Int64, _ dn: Any?) -> An
 
 /// True when block `tid`'s leading pinned-op prefix references variable `dn`.
 func xaAirR1BlkPinnedUsesP(_ blocks: [Any], _ tid: Int64, _ dn: Any?) -> Any? {
-    let insts = xaAirBlkInsts(blocks[tid])
+    let insts = xaAirBlkInsts(blocks[Int(tid)])
     return xaAirR1PinnedUsesVarP(insts, 0, Int64(insts.count), dn)
 }
 
@@ -2918,16 +2918,16 @@ private func xaAirR1CopyTail(_ v: [Any], _ i: Int64, _ n: Int64, _ acc: Any?) ->
     if i >= n {
         return xaAirListToVec(reverse(acc))
     } else {
-        return xaAirR1CopyTail(v, i + 1, n, (v[i], acc))
+        return xaAirR1CopyTail(v, i + 1, n, (v[Int(i)], acc))
     }
 }
 
 /// Push leading pinned instructions `v[i..p)` in reverse onto `acc`, returning `(cons p acc)`.
 private func xaAirR1PushPinned(_ v: [Any], _ i: Int64, _ n: Int64, _ acc: Any?) -> Any? {
-    if (i >= n || !(xaAirR1PinnedInstP(v[i]) != nil)) {
+    if (i >= n || !(xaAirR1PinnedInstP(v[Int(i)]) != nil)) {
         return (i, acc)
     } else {
-        return xaAirR1PushPinned(v, i + 1, n, (v[i], acc))
+        return xaAirR1PushPinned(v, i + 1, n, (v[Int(i)], acc))
     }
 }
 
@@ -2935,7 +2935,7 @@ private func xaAirR1SinkScanBlk(_ blocks: [Any], _ insts: [Any], _ i: Int64, _ b
     if i < 0 {
         return [xaAirListToVec(kept), taken, sinkM, csubM, chg]
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let ds = xaAirInstDsts(ins)
         let op = String(xaAirInstOp(ins))
         let dn = ((pairp(ds) && ds.1 == nil) ? xaAirVDstName(ds.0) : nil)
@@ -3036,7 +3036,7 @@ private func xaAirR1ColdSet(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ m: Any?)
     if b >= nb {
         return m
     } else {
-        let isC = xaAirOptLicmTagP(xaAirBlkAttrs(blocks[b]), "cold")
+        let isC = xaAirOptLicmTagP(xaAirBlkAttrs(blocks[Int(b)]), "cold")
         return xaAirR1ColdSet(blocks, b + 1, nb, (isC != nil ? m.merging([b: true]) { _, new in new } : m))
     }
 }
@@ -3048,7 +3048,7 @@ private func xaAirR1SinkBlks(_ blocks: [Any], _ rrpo: Any?, _ coldM: Any?, _ um:
         return xaAirR1SinkBlks(blocks, rrpo.1, coldM, um, vt, taken, sinkM, csubM, sunkFrom, edits, chg)
     } else {
         let b = rrpo.0
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let r = xaAirR1SinkScanBlk(
             blocks,
@@ -3126,7 +3126,7 @@ private func xaAirR1SubstInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ sm: Any
     if i >= n {
         return xaAirListToVec(reverse(acc))
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let nas = xaAirOptSubstOps(xaAirInstArgs(ins), sm, nil)
         return xaAirR1SubstInsts(
             insts,
@@ -3149,7 +3149,7 @@ func xaAirR1SinkApply(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ edits: Any?, _
     if b >= nb {
         return xaAirListToVec(reverse(acc))
     } else {
-        let b0 = ((edits.index(forKey: b) != nil) ? edits[b] : blocks[b])
+        let b0 = ((edits.index(forKey: b) != nil) ? edits[b] : blocks[Int(b)])
         let snk = sinkM[b]
         let csm = csubM[b]
         let i0 = xaAirBlkInsts(b0)
@@ -3351,7 +3351,7 @@ private func xaAirR1BceScan(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ blkidx: 
     if b >= nb {
         return [edits, insM, preM, extra, chg]
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let n = Int64(insts.count)
         let tm = xaAirBlkTerm(blk)
@@ -3380,7 +3380,7 @@ private func xaAirR1BceScan(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ blkidx: 
                 chg
             )
         } else {
-            let last = insts[n - 1]
+            let last = insts[Int(n - 1)]
             let ld = xaAirInstDsts(last)
             let la = xaAirInstArgs(last)
             let tas = xaAirTermArgs(tm)
@@ -3410,7 +3410,7 @@ private func xaAirR1BceScan(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ blkidx: 
                 xaAirVOpArg1(nth(0, la)) >= 0 &&
                 (xaAirVOpArg2(nth(2, tas))) == nil &&
                 ({
-                    let mc = xaAirR1MatchC2(blocks[b2id], xaAirVOpArg1(nth(0, la)), ln, xaAirVOpArg1(nth(2, tas)))
+                    let mc = xaAirR1MatchC2(blocks[Int(b2id)], xaAirVOpArg1(nth(0, la)), ln, xaAirVOpArg1(nth(2, tas)))
                     return (mc != nil &&
                         !((xaAirSbbBrefUsesAnyP(
                             xaAirVOpArg2(nth(2, mc)),
@@ -3424,7 +3424,7 @@ private func xaAirR1BceScan(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ blkidx: 
                             ([:].merging([c1nm: true]) { _, new in new }).merging([nth(1, mc): true]) { _, new in new }
                         )) != nil)
                 }()) != nil) {
-                let mc = xaAirR1MatchC2(blocks[b2id], xaAirVOpArg1(nth(0, la)), ln, xaAirVOpArg1(nth(2, tas)))
+                let mc = xaAirR1MatchC2(blocks[Int(b2id)], xaAirVOpArg1(nth(0, la)), ln, xaAirVOpArg1(nth(2, tas)))
                 let nlast = xaAirMkInst(
                     ld,
                     "l.ult",
@@ -3462,7 +3462,7 @@ private func xaAirR1BceScan(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ blkidx: 
                 ({
                     let x = xaAirVOpArg1(nth(0, la))
                     let ak = xaAirR1AddkOf(x, defM)
-                    let mb = xaAirR1MatchBw2(blocks[b2id], x, ln, ak.0, ak.1)
+                    let mb = xaAirR1MatchBw2(blocks[Int(b2id)], x, ln, ak.0, ak.1)
                     if mb == nil {
                         return nil
                     } else {
@@ -3485,7 +3485,7 @@ private func xaAirR1BceScan(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ blkidx: 
                             !(b3id == b) &&
                             !(b3id == b2id) &&
                             predCnt[b3id] == 1 &&
-                            xaAirBlkParams(blocks[b3id]) == nil &&
+                            xaAirBlkParams(blocks[Int(b3id)]) == nil &&
                             !(preM.index(forKey: b3id) != nil) &&
                             !(skipM.index(forKey: b3id) != nil) &&
                             !((xaAirR1BlkPinnedUsesP(blocks, b3id, v2nm)) != nil) &&
@@ -3509,7 +3509,7 @@ private func xaAirR1BceScan(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ blkidx: 
                 }()) != nil) {
                 let x = xaAirVOpArg1(nth(0, la))
                 let ak = xaAirR1AddkOf(x, defM)
-                let mb = xaAirR1MatchBw2(blocks[b2id], x, ln, ak.0, ak.1)
+                let mb = xaAirR1MatchBw2(blocks[Int(b2id)], x, ln, ak.0, ak.1)
                 let k = nth(0, mb)
                 let v2nm = nth(1, mb)
                 let b3nm = nth(3, mb)
@@ -3657,7 +3657,7 @@ private func xaAirR1BceMerge(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ edits: 
     if b >= nb {
         return xaAirListToVec(reverse(acc))
     } else {
-        let b0 = ((edits.index(forKey: b) != nil) ? edits[b] : blocks[b])
+        let b0 = ((edits.index(forKey: b) != nil) ? edits[b] : blocks[Int(b)])
         let ps = insM[b]
         let pr = preM[b]
         let i0 = (ps == nil ? xaAirBlkInsts(b0) : xaAirBpApplyIns(xaAirBlkInsts(b0), ps))

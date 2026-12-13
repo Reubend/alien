@@ -622,8 +622,8 @@
              (ne i64 (tc-load nursery-end)))
         (ret (if (and (u>= obj lo) (u< obj ne)) 1 0))))
 
-    ;; Returns 1 if a uniquely owned (certified affine FBIP) scalar packed vector obj resides in mutable memory
-    ;; (nursery, or outside arenas/sandboxes: thread-local old space or an exclusively owned non-frozen leaf slab).
+    ;; Returns 1 if a scalar packed vector obj resides in mutable memory (nursery, or outside arenas/sandboxes:
+    ;; thread-local old space or an exclusive non-frozen leaf slab). Uniqueness is proven by the affine caller, NOT here.
     (routine "rt_w1d_vec_writable" ((obj i64)) -> (i64)
       (attrs noguard)
       (let* ((ns i64 (tc-load nursery-start)) (ab i64 (tc-load arena-base))

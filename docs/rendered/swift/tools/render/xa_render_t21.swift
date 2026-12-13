@@ -182,9 +182,9 @@ func xarT21BorView(_ ty: Any?, _ lang: String, _ kw: Any?, _ env: Any?, _ stbl: 
 private func xarT21CppTopCmt(_ b: String, _ i: Int64, _ depth: Int64) -> Int64 {
     if (i + 1) >= Int64(b.count) {
         return -1
-    } else if (b[i] == 47 && b[i + 1] == 42) {
+    } else if (b[Int(i)] == 47 && b[Int(i + 1)] == 42) {
         if depth == 0 {
-            if (i > 0 && b[i - 1] == 32) {
+            if (i > 0 && b[Int(i - 1)] == 32) {
                 return i - 1
             } else {
                 return i
@@ -197,9 +197,9 @@ private func xarT21CppTopCmt(_ b: String, _ i: Int64, _ depth: Int64) -> Int64 {
                 return xarT21CppTopCmt(b, e + 2, depth)
             }
         }
-    } else if (b[i] == 60 || b[i] == 40) {
+    } else if (b[Int(i)] == 60 || b[Int(i)] == 40) {
         return xarT21CppTopCmt(b, i + 1, depth + 1)
-    } else if ((b[i] == 62 && !(i > 0 && b[i - 1] == 45)) || b[i] == 41) {
+    } else if ((b[Int(i)] == 62 && !(i > 0 && b[Int(i - 1)] == 45)) || b[Int(i)] == 41) {
         return xarT21CppTopCmt(b, i + 1, depth - 1)
     } else {
         return xarT21CppTopCmt(b, i + 1, depth)

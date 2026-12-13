@@ -2696,30 +2696,8 @@ function xaAirRtW2pLockPart10() {
       [[sym("m"), sym("i64")]],
       sym("->"),
       null,
-      [sym("attrs"), sym("noguard"), sym("no-tc")],
-      [
-        sym("if"),
-        [sym("!="), [sym("xadd"), sym("i64"), [sym("i64->ptr"), sym("m")], 8n, -1n], 1n],
-        [sym("ret")]
-      ],
-      [
-        sym("let"),
-        [[sym("bytes"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("m")], 0n]]],
-        [
-          sym("impl"),
-          [
-            sym("linux-kernel"),
-            [
-              sym("if"),
-              [sym("!="), [sym("and"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("m")], 16n], 4n], 0n],
-              [sym("tailcall"), "rt_w1s_slab_pool_put", sym("m"), sym("bytes")]
-            ],
-            [sym("sys-void"), sym("munmap"), sym("m"), sym("bytes")]
-          ],
-          [sym("apple"), [sym("call-void"), "rt_pal_munmap_raw", sym("m"), sym("bytes")]],
-          [sym("portable"), [sym("sys-void"), sym("munmap"), sym("m"), sym("bytes")]]
-        ]
-      ]
+      [sym("attrs"), sym("noguard")],
+      [sym("tailcall"), "rt_w1s_slab_drop_tc", sym("m")]
     ]
   ];
 }

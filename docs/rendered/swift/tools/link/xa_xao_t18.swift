@@ -558,9 +558,9 @@ func xalT18StrLtAt(_ a: String, _ b: String, _ i: Int64, _ na: Int64, _ nb: Int6
         return true
     } else if i >= nb {
         return nil
-    } else if a[i] < b[i] {
+    } else if a[Int(i)] < b[Int(i)] {
         return true
-    } else if a[i] > b[i] {
+    } else if a[Int(i)] > b[Int(i)] {
         return nil
     } else {
         return xalT18StrLtAt(a, b, i + 1, na, nb)

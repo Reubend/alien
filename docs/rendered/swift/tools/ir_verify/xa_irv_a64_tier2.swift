@@ -725,7 +725,7 @@ private func xavT2FirstCallIdx(_ arch: String, _ imap: Any?, _ i: Int64, _ n: In
     if i >= n {
         return n
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         if (arch == "a64" ? (pairp(ins) && (ins.0 == "bl" || ins.0 == "blr")) : (pairp(ins) && (ins.0 == 9 || ins.0 == 59))) {
             return i
         } else {
@@ -838,7 +838,7 @@ private func xavT2CheckEntryRows(_ arch: String, _ fnName: String, _ rows: Any?,
             let vid = xavAirId(nth(1, r))
             let idx = nth(2, r)
             let loc = nth(3, r)
-            let dst = ((idx >= 0 && idx < Int64(imap.count)) ? xavT2InLoadDst(arch, imap[idx], j) : -1)
+            let dst = ((idx >= 0 && idx < Int64(imap.count)) ? xavT2InLoadDst(arch, imap[Int(idx)], j) : -1)
             let expVid = ((slotM.index(forKey: j) != nil) ? slotM[j] : nil)
             if (j < 0 || j >= mIn) {
                 return (nil, fnName + ": entry-copy slot out of range: " + String(j), seen, cdefs)
@@ -880,7 +880,7 @@ private func xavT2CheckNoStrayInLoads(_ arch: String, _ fnName: String, _ imap: 
     } else if (i >= s0 && i < e0) {
         return xavT2CheckNoStrayInLoads(arch, fnName, imap, i + 1, n, s0, e0, mIn)
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let hi = 16 + (8 * mIn)
         let hit = ({
             if !pairp(ins) {
@@ -1019,7 +1019,7 @@ private func xavT2BarInstP(_ arch: String, _ ins: Any?) -> Bool {
 private func xavT2NoBarP(_ arch: String, _ imap: Any?, _ lo: Int64, _ hi: Int64) -> Bool {
     if lo >= hi {
         return true
-    } else if xavT2BarInstP(arch, imap[lo]) {
+    } else if xavT2BarInstP(arch, imap[Int(lo)]) {
         return nil
     } else {
         return xavT2NoBarP(arch, imap, lo + 1, hi)
@@ -1265,10 +1265,10 @@ private func xavT2ParseFpOff(_ tok: Any?) -> Any? {
 /// True when `imap` at index `i` is an x86-64 epilogue `mov rsp, rbp; pop rbp; ret/jmp`.
 private func xavT2X64EpiP(_ imap: Any?, _ i: Int64, _ n: Int64) -> Bool {
     return ((i + 2) < n &&
-        imap[i] == [1, 4, 5] &&
-        imap[i + 1] == [19, 5] &&
+        imap[Int(i)] == [1, 4, 5] &&
+        imap[Int(i + 1)] == [19, 5] &&
         ({
-            let t2 = imap[i + 2]
+            let t2 = imap[Int(i + 2)]
             return (pairp(t2) && (t2.0 == 21 || t2.0 == 7 || t2.0 == 60))
         }()))
 }
@@ -1283,7 +1283,7 @@ private func xavT2ProveFrameSp(_ arch: String, _ imap: Any?, _ i: Int64, _ n: In
             return nil
         }
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let op = (pairp(ins) ? ins.0 : nil)
         if arch == "a64" {
             if ins == ["mov-rr", 29, 31] {
@@ -1315,7 +1315,7 @@ private func xavT2ProveFrameSp(_ arch: String, _ imap: Any?, _ i: Int64, _ n: In
                 } else {
                     return nil
                 }
-            } else if (ins == ["mov-rr", 31, 29] && (i + 1) < n && imap[i + 1] == ["ldp-post", 29, 30, 31, 2]) {
+            } else if (ins == ["mov-rr", 31, 29] && (i + 1) < n && imap[Int(i + 1)] == ["ldp-post", 29, 30, 31, 2]) {
                 return xavT2ProveFrameSp(arch, imap, i + 2, n, proSp, proSp, nil, seenBp)
             } else if (seenBp &&
                 (((op == "sub-i" || op == "add-i" || op == "sub-r" || op == "add-r" || op == "mov-rr") &&
@@ -3238,7 +3238,7 @@ private func xavT2A64IndexLoop(_ imap: Any?, _ idx: Int64, _ n: Int64, _ curS: I
         let b2 = (idx > curS ? ((curS, idx), blksRev) : blksRev)
         return (xavT2ListToVec(reverse(b2)), l2b)
     } else {
-        let ins = imap[idx]
+        let ins = imap[Int(idx)]
         let op = (pairp(ins) ? ins.0 : nil)
         let isLbl = op == "lbl"
         let split = (idx > curS && (isLbl != nil || prevTerm))
@@ -3268,7 +3268,7 @@ private func xavT2A64FindJtbl(_ imap: Any?, _ s: Int64, _ i: Int64, _ jtblM: Any
     if i < s {
         return nil
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let op = (pairp(ins) ? ins.0 : nil)
         let lbl = ({
             if ((op == "adrp" || op == "adr-lbl") && xavListLen(ins) >= 3) {
@@ -3299,10 +3299,10 @@ private func xavT2A64JtblSuccs(_ slots: Any?, _ l2b: Any?, _ acc: Any?) -> Any? 
 
 /// Compute intra-function CFG successor block IDs for AArch64 block `b` in `[0, nb)`.
 private func xavT2A64BlkSuccs(_ b: Int64, _ nb: Int64, _ bmap: Any?, _ imap: Any?, _ l2b: Any?, _ jtblM: Any?) -> Any? {
-    let rng = bmap[b]
+    let rng = bmap[Int(b)]
     let s = rng.0
     let e = rng.1
-    let ins0 = imap[e - 1]
+    let ins0 = imap[Int(e - 1)]
     let op0 = (pairp(ins0) ? ins0.0 : nil)
     let fall = ((b + 1) < nb ? [b + 1] : nil)
     switch op0 {
@@ -3412,7 +3412,7 @@ private func xavT2StepBlk(_ arch: String, _ imap: Any?, _ i: Int64, _ end: Int64
         return (tmap, snaps, act, cedges)
     } else {
         let snaps1 = ((snapP && (wantIdxs.index(forKey: i) != nil)) ? snaps.merging([i: tmap]) { _, new in new } : snaps)
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let hb = (snapP ? -1 : xavT2InstAddrBlk(arch, ins, l2b))
         let act1 = (hb >= 0 ? act.merging([hb: true]) { _, new in new } : act)
         let cedges1 = ({
@@ -3514,7 +3514,7 @@ private func xavT2TokWl(_ arch: String, _ wl: Any?, _ inM: Any?, _ actM: Any?, _
         return (nil, fnName + ": Tier-2 token CFG dataflow exceeded step budget", inM)
     } else {
         let b = wl.0
-        let br = bmap[b]
+        let br = bmap[Int(b)]
         let t0 = inM[b]
         let a0 = actM[b, default: [:]]
         let (outT, _sn, outA, cedges) = xavT2StepBlk(
@@ -3608,7 +3608,7 @@ private func xavT2SnapBlocks(_ arch: String, _ b: Int64, _ nb: Int64, _ bmap: An
             snaps
         )
     } else {
-        let br = bmap[b]
+        let br = bmap[Int(b)]
         let (_out, snaps1, _oa, _ce) = xavT2StepBlk(
             arch,
             imap,
@@ -3763,7 +3763,7 @@ private func xavT2CheckOneCall(_ arch: String, _ fnName: String, _ rec: Any?, _ 
         let clbl = xavAirId(nth(1, rec))
         let mc = nth(2, rec)
         let slots = rec.1.1.1
-        let cins = ((cidx >= 0 && cidx < n) ? imap[cidx] : nil)
+        let cins = ((cidx >= 0 && cidx < n) ? imap[Int(cidx)] : nil)
         let mirTgt = ({
             if (arch == "a64" && pairp(cins) && cins.0 == "bl" && pairp(cins.1)) {
                 return xavAirId(nth(1, cins))
@@ -3818,7 +3818,7 @@ private func xavT2CheckCallSlots(_ arch: String, _ fnName: String, _ slots: Any?
             let vid = xavAirId(nth(1, s))
             let sidx = nth(2, s)
             let expVid = ((svmap != nil && (svmap.index(forKey: j) != nil)) ? svmap[j] : nil)
-            let srcP = ((sidx >= 0 && sidx < cidx) ? xavT2OutStoreSrc(arch, imap[sidx], j) : nil)
+            let srcP = ((sidx >= 0 && sidx < cidx) ? xavT2OutStoreSrc(arch, imap[Int(sidx)], j) : nil)
             let tmap = ((snaps.index(forKey: sidx) != nil) ? snaps[sidx] : [:])
             let sk = (srcP == nil ? "" : ((srcP.0 == "fp" ? "f:" : "g:")) + String(srcP.1))
             let tok = ((Int64(sk.count) > 0 && (tmap.index(forKey: sk) != nil)) ? tmap[sk] : nil)
@@ -3917,8 +3917,8 @@ private func xavT2CheckNoStrayOutStores(_ arch: String, _ fnName: String, _ imap
     } else if (used.index(forKey: i) != nil) {
         return xavT2CheckNoStrayOutStores(arch, fnName, imap, i + 1, n, outBytes, used)
     } else {
-        let ins = imap[i]
-        let prev = (i > 0 ? imap[i - 1] : nil)
+        let ins = imap[Int(i)]
+        let prev = (i > 0 ? imap[Int(i - 1)] : nil)
         let a64TmpSpill = (arch == "a64" && ins == ["str-x", 16, 31, 0] && prev == ["sub-i", 31, 31, 16])
         let hit = ({
             if (a64TmpSpill != nil || !pairp(ins)) {
@@ -3944,7 +3944,7 @@ private func xavT2HasAnyCallP(_ arch: String, _ imap: Any?, _ i: Int64, _ n: Int
     if i >= n {
         return nil
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         if (arch == "a64" ? (pairp(ins) && (ins.0 == "bl" || ins.0 == "blr")) : (pairp(ins) && (ins.0 == 9 || ins.0 == 59))) {
             return true
         } else {
@@ -3965,7 +3965,7 @@ private func xavT2CheckRawMvNoTcLoop(_ arch: String, _ fnName: String, _ imap: A
     if i >= n {
         return (true, "OK")
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let hit = ({
             if !pairp(ins) {
                 return nil
@@ -3983,7 +3983,7 @@ private func xavT2CheckRawMvNoTcLoop(_ arch: String, _ fnName: String, _ imap: A
                 (nth(1, ins) + 8) > 216) {
                 let off = nth(1, ins)
                 let reg = nth(2, ins)
-                let prev = (i > 0 ? imap[i - 1] : nil)
+                let prev = (i > 0 ? imap[Int(i - 1)] : nil)
                 let zeroClr = (hasCall && off == 224 && prev == [163, reg, reg])
                 return !(zeroClr != nil)
             } else if (ins.0 == 150 &&
@@ -4203,7 +4203,7 @@ private func xavT2ListToVec(_ xs: Any?) -> [Any] {
     if n <= 0 {
         return []
     } else {
-        return xavT2FillVec(xs, vecMake(n, nil), 0)
+        return xavT2FillVec(xs, Array(repeating: nil, count: Int(n)), 0)
     }
 }
 
@@ -4270,7 +4270,7 @@ private func xavT2CfgBlkStep(_ imap: Any?, _ i: Int64, _ end: Int64, _ need: Int
     if i >= end {
         return (true, defs, slots)
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let op = (pairp(ins) ? ins.0 : -1)
         if op == 21 {
             if (defs & need) == need {
@@ -4295,7 +4295,7 @@ private func xavT2CfgBlkStep(_ imap: Any?, _ i: Int64, _ end: Int64, _ need: Int
             i > 0) {
             let dst = nth(2, ins)
             let src = nth(3, ins)
-            let prev = imap[i - 1]
+            let prev = imap[Int(i - 1)]
             let mvK = ({
                 if dst == 2 {
                     return 1
@@ -4407,7 +4407,7 @@ private func xavT2CfgWl(_ wl: Any?, _ inM: Any?, _ need: Int64, _ nb: Int64, _ b
         return nil
     } else {
         let b = wl.0
-        let br = bmap[b]
+        let br = bmap[Int(b)]
         let st0 = inM[b]
         let (ok, outD, outS) = xavT2CfgBlkStep(imap, br.0, br.1, need, st0.0, st0.1, cand, mvmin)
         if !(ok != nil) {
@@ -4445,7 +4445,7 @@ private func xavT2SeedX64AddrBlks(_ imap: Any?, _ i: Int64, _ n: Int64, _ l2b: A
     if i >= n {
         return (inM, wl)
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let hb = xavT2InstAddrBlk("x64", ins, l2b)
         if (hb >= 0 && !(inM.index(forKey: hb) != nil)) {
             return xavT2SeedX64AddrBlks(
@@ -4595,7 +4595,7 @@ private func xavT2X64TailEdges(_ imap: Any?, _ i: Int64, _ n: Int64, _ l2b: Any?
     if i >= n {
         return acc
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let op = (pairp(ins) ? ins.0 : -1)
         if (op == 5 || op == 6 || op == 7 || op == 8) {
             let tgt = ({

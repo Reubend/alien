@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 303 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 305 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_r3_unbox_cbound_iv_fn/1, xa_air_r3sd_ops_in_p/2, xa_air_r3sd_raw_blks/4, xa_air_opt_r3_order_latch_fn/1, xa_air_r3_ptw_twins_map/1, xa_air_r3ip_pwf_name_p/1, xa_air_opt_r3_inl_pwf_fns/1, xa_air_opt_r2_post_fn/1, xa_air_opt_r2_post_mod_data/2, xa_air_opt_r2_post_mod/1, xa_air_opt_r3_sink_dom_fn/1, xa_air_opt_r3_split_dom_ule_fn/1, xa_air_r3lp_fn_hdr_safe_p_ex/5, xa_air_opt_r3_prop_len_ret_fns/1, xa_air_opt_r3_dead_storex_fn/1, xa_air_opt_r3_fold_i32_cmp_fn/1, xa_air_opt_r3_pred_st_fwd_fn/1, xa_air_opt_r3_dom_sar3_fn/1, xa_air_opt_r3_wrap_cse_fn/1, xa_air_r2v_f64_lim_scan/3, xa_air_r2v_build_ld_maps/7, xa_air_opt_r3_fix_i32_param_fn/1, xa_air_r1_shl_imm_add_p/3, xa_air_opt_r3_ipa_i32_pwf_fns/1, xa_air_opt_r3_win_guard_fn/1, xa_air_opt_r3_ml_unbox_iv_fn/1, xa_air_opt_r3_state_split_fn/1, xa_air_opt_r3_ml_bce_fn/1, xa_air_opt_r3_hoist_len_sub_fn/1, xa_air_opt_r3_ml_loop_fn/1, xa_air_opt_r3_drop_dup_bce_fn/1]).
+-export([xa_air_opt_r3_unbox_cbound_iv_fn/1, xa_air_r3sd_ops_in_p/2, xa_air_r3sd_raw_blks/4, xa_air_opt_r3_order_latch_fn/1, xa_air_r3_ptw_twins_map/1, xa_air_r3ip_pwf_name_p/1, xa_air_opt_r3_inl_pwf_fns/1, xa_air_opt_r2_post_fn/1, xa_air_opt_r2_post_mod_data/2, xa_air_opt_r2_post_mod/1, xa_air_opt_r3_sink_dom_fn/1, xa_air_opt_r3_split_dom_ule_fn/1, xa_air_r3lp_fn_hdr_safe_p_ex/5, xa_air_opt_r3_prop_len_ret_fns_data/2, xa_air_opt_r3_prop_len_ret_fns/1, xa_air_opt_r3_dead_storex_fn/1, xa_air_opt_r3_fold_i32_cmp_fn/1, xa_air_opt_r3_pred_st_fwd_fn/1, xa_air_opt_r3_dom_sar3_fn/1, xa_air_opt_r3_wrap_cse_fn/1, xa_air_r2v_f64_lim_scan/3, xa_air_r2v_build_ld_maps/7, xa_air_opt_r3_fix_i32_param_fn/1, xa_air_r1_shl_imm_add_p/3, xa_air_opt_r3_ipa_i32_pwf_fns_data/2, xa_air_opt_r3_ipa_i32_pwf_fns/1, xa_air_opt_r3_win_guard_fn/1, xa_air_opt_r3_ml_unbox_iv_fn/1, xa_air_opt_r3_state_split_fn/1, xa_air_opt_r3_ml_bce_fn/1, xa_air_opt_r3_hoist_len_sub_fn/1, xa_air_opt_r3_ml_loop_fn/1, xa_air_opt_r3_drop_dup_bce_fn/1]).
 
 % local
 xa_air_r3u_const_fix(Op, DefM, Vt) ->
@@ -1867,7 +1867,7 @@ xa_air_opt_r2_post_fn(Fn) ->
 %% Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
 xa_air_opt_r2_post_mod_data(Fns, ModData) ->
     F1 = xa_air_opt_r3_inl_pwf_fns(Fns),
-    F2 = xa_air_opt_r3_prop_len_ret_fns(xa_air_opt_r3_ipa_i32_pwf_fns(F1)),
+    F2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(F1, ModData), ModData),
     xa_air_opt_r4_post_mod_data(xa_air_opt_r2_post_mod_loop(F2, nil), ModData).
 
 %% Legacy 1-arg wrapper forwarding `nil` `mod-data`.
@@ -3922,12 +3922,12 @@ end, Chg);
     end.
 
 % local
-% -spec xa_air_r3lp_rounds(any(), any(), any(), integer()) -> any().
-xa_air_r3lp_rounds(Fns, PtwM, LpM, Rem) ->
+% -spec xa_air_r3lp_rounds(any(), any(), any(), any(), integer()) -> any().
+xa_air_r3lp_rounds(Fns, PtwM, LpM, Dref, Rem) ->
     case (Rem =< 0) of
         true -> Fns;
         false ->
-            Sc = xa_air_r3lp_scan_c_fns(Fns, #{}, #{}),
+            Sc = xa_air_r3lp_scan_c_fns(Fns, #{}, Dref),
             R1 = xa_air_r3lp_add_p0_fns(Fns, PtwM, al_car(Sc), al_cdr(Sc), LpM, nil, nil),
             F1 = case al_truthy(al_cdr(R1)) of
                 true -> al_car(R1);
@@ -3947,15 +3947,23 @@ xa_air_r3lp_rounds(Fns, PtwM, LpM, Rem) ->
                         end,
                         PtwM,
                         LpM,
+                        Dref,
                         al_wrap((Rem - 1))
                     )
             end
     end.
 
-xa_air_opt_r3_prop_len_ret_fns(Fns) ->
+xa_air_opt_r3_prop_len_ret_fns_data(Fns, ModData) ->
+    Dref = case (ModData =:= nil orelse ModData =:= []) of
+        true -> #{};
+        false -> xa_air_ipa2_scan_data(ModData, #{})
+    end,
     PtwM = xa_air_r3_ptw_twins_map(Fns),
-    Bad0 = al_cdr(xa_air_r3lp_scan_c_fns(Fns, #{}, #{})),
-    xa_air_r3lp_rounds(Fns, PtwM, xa_air_r3lp_collect(Fns, PtwM, Bad0, #{}, 6), 6).
+    Bad0 = al_cdr(xa_air_r3lp_scan_c_fns(Fns, #{}, Dref)),
+    xa_air_r3lp_rounds(Fns, PtwM, xa_air_r3lp_collect(Fns, PtwM, Bad0, #{}, 6), Dref, 6).
+
+xa_air_opt_r3_prop_len_ret_fns(Fns) ->
+    xa_air_opt_r3_prop_len_ret_fns_data(Fns, nil).
 
 % local
 xa_air_r3lp_map_fns(Fns, LpM, Acc, Chg) ->
@@ -6375,10 +6383,13 @@ xa_air_r3ip32_rounds(Fns, PtwM, DeadM, Rem) ->
             end
     end.
 
-xa_air_opt_r3_ipa_i32_pwf_fns(Fns) ->
+xa_air_opt_r3_ipa_i32_pwf_fns_data(Fns, ModData) ->
     PtwM = xa_air_r3_ptw_twins_map(Fns),
-    DeadM = xa_air_r7m_dead_ptw_map(Fns, PtwM),
+    DeadM = xa_air_r7m_dead_ptw_map_data(Fns, PtwM, ModData),
     xa_air_r3ip32_rounds(Fns, PtwM, DeadM, 4).
+
+xa_air_opt_r3_ipa_i32_pwf_fns(Fns) ->
+    xa_air_opt_r3_ipa_i32_pwf_fns_data(Fns, nil).
 
 %% R3-W4D: Struct-in-Array Bounds-Check Window Fast-Path Guarding (`(base+k_min) <u (L-span)` ==> `(base+k) <u L` in Z/2^64Z).
 % local

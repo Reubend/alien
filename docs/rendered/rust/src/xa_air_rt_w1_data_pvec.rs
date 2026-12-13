@@ -12222,24 +12222,24 @@ fn xa_air_rt_w1d_pvec_f64_make() -> Val {
                                     vec![sym("=="), vec![sym("tc-load"), sym("non-main")], 2]
                                 ],
                                 vec![
-                                    sym("let-mv"),
-                                    vec![vec![sym("sp"), sym("i64")], vec![sym("fresh"), sym("i64")]],
-                                    vec![sym("call"), "rt_w1s_worker_slab_alloc", sym("totb"), 56, sym("n")],
+                                    sym("let"),
+                                    vec![
+                                        vec![
+                                            sym("sp"),
+                                            sym("i64"),
+                                            vec![sym("call"), "rt_w1s_worker_slab_alloc", sym("totb"), 56, sym("n")]
+                                        ]
+                                    ],
                                     vec![
                                         sym("if"),
                                         vec![sym("!="), sym("sp"), 0],
                                         vec![
-                                            sym("if"),
-                                            vec![sym("and"), vec![sym("!="), sym("fresh"), 0], vec![sym("=="), sym("bits"), 0]],
-                                            vec![sym("ret"), vec![sym("i64->val"), vec![sym("or"), sym("sp"), 5]]],
-                                            vec![
-                                                sym("tailcall"),
-                                                "rt_w1x_fill64",
-                                                vec![sym("i64->ptr"), vec![sym("+"), sym("sp"), 16]],
-                                                sym("n"),
-                                                sym("bits"),
-                                                vec![sym("i64->val"), vec![sym("or"), sym("sp"), 5]]
-                                            ]
+                                            sym("tailcall"),
+                                            "rt_w1x_fill64",
+                                            vec![sym("i64->ptr"), vec![sym("+"), sym("sp"), 16]],
+                                            sym("n"),
+                                            sym("bits"),
+                                            vec![sym("i64->val"), vec![sym("or"), sym("sp"), 5]]
                                         ]
                                     ]
                                 ]

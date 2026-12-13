@@ -704,6 +704,7 @@ function acr_raft__raftRequestVote(st, candidate, term, lastTerm, lastIndex) {
     (term >= 1152921504606846974n) ||
     (candidate < 0n) ||
     (lastTerm < 0n) ||
+    (lastTerm > term) ||
     (lastIndex < 0n) ||
     (lastIndex >= 1152921504606846974n))) {
     return cons(st, null);
@@ -725,10 +726,12 @@ function acr_raft__raftRequestVote(st, candidate, term, lastTerm, lastIndex) {
   }
 }
 
-/** Process RequestVoteReply: step down on higher term, else report whether the vote counts now. */
+/** Process RequestVoteReply: ignore out-of-range terms, step down on higher term, else count vote. */
 /** @param {AcrRaft__RaftNodeState} st @param {bigint} replyTerm @param {boolean} granted @returns {[AcrRaft__RaftNodeState, boolean]} */
 function acr_raft__raftHandleVoteReply(st, replyTerm, granted) {
-  if ((replyTerm > acr_raft__raftnodestateTerm(st))) {
+  if ((replyTerm >= 1152921504606846974n)) {
+    return cons(st, null);
+  } else if ((replyTerm > acr_raft__raftnodestateTerm(st))) {
     return cons(acr_raft__stepDownIfHigher(st, replyTerm), null);
   } else {
     return cons(
@@ -775,11 +778,11 @@ function acr_raft__raftBecomeLeader(st, n) {
 
 /**
  * Single-pass contiguity check + conflict-only merge + entry count; returns (cons merged last-new)
- * or nil if entries are non-contiguous, carry invalid terms, open a gap, or conflict with committed/snapshot state.
+ * or nil if entries are non-contiguous, carry non-monotonic or invalid terms, or conflict with committed/snapshot state.
  */
 // local
-/** @param {AcrRaft__RaftNodeState} st @param {readonly AcrRaft__RaftLogEntry[]} entries @param {bigint} expectedIndex @param {bigint} rpcTerm @returns {([AcrRaft__RaftNodeState, bigint] | null)} */
-function acr_raft__mergeContiguous(st, entries, expectedIndex, rpcTerm) {
+/** @param {AcrRaft__RaftNodeState} st @param {readonly AcrRaft__RaftLogEntry[]} entries @param {bigint} expectedIndex @param {bigint} rpcTerm @param {bigint} prevTerm @returns {([AcrRaft__RaftNodeState, bigint] | null)} */
+function acr_raft__mergeContiguous(st, entries, expectedIndex, rpcTerm, prevTerm) {
   if ((entries === null)) {
     return cons(st, al_wrap((expectedIndex - 1n)));
   } else {
@@ -793,25 +796,25 @@ function acr_raft__mergeContiguous(st, entries, expectedIndex, rpcTerm) {
       const last = acr_raft__raftnodestateLastIndex(st);
       const nextExp = al_wrap((expectedIndex + 1n));
       if ((i < snap)) {
-        return acr_raft__mergeContiguous(st, tail(entries), nextExp, rpcTerm);
-      } else if ((et > rpcTerm)) {
+        return acr_raft__mergeContiguous(st, tail(entries), nextExp, rpcTerm, prevTerm);
+      } else if (((et > rpcTerm) || (et < prevTerm))) {
         return null;
       } else if ((i === snap)) {
         if ((et === acr_raft__raftnodestateSnapshotTerm(st))) {
-          return acr_raft__mergeContiguous(st, tail(entries), nextExp, rpcTerm);
+          return acr_raft__mergeContiguous(st, tail(entries), nextExp, rpcTerm, et);
         } else {
           return null;
         }
       } else if ((i > al_wrap((last + 1n)))) {
         return null;
       } else if ((i === al_wrap((last + 1n)))) {
-        return acr_raft__mergeContiguous(acr_raft__stAppend(st, e), tail(entries), nextExp, rpcTerm);
+        return acr_raft__mergeContiguous(acr_raft__stAppend(st, e), tail(entries), nextExp, rpcTerm, et);
       } else if ((acr_raft__raftTermAt(st, i) === et)) {
-        return acr_raft__mergeContiguous(st, tail(entries), nextExp, rpcTerm);
+        return acr_raft__mergeContiguous(st, tail(entries), nextExp, rpcTerm, et);
       } else if ((i <= acr_raft__raftnodestateCommitIndex(st))) {
         return null;
       } else {
-        return acr_raft__mergeContiguous(acr_raft__stAppend(acr_raft__stTruncateAfter(st, al_wrap((i - 1n))), e), tail(entries), nextExp, rpcTerm);
+        return acr_raft__mergeContiguous(acr_raft__stAppend(acr_raft__stTruncateAfter(st, al_wrap((i - 1n))), e), tail(entries), nextExp, rpcTerm, et);
       }
     }
   }
@@ -830,13 +833,14 @@ function acr_raft__raftAppendEntries(st, term, prevIndex, prevTerm, entries, lea
     if (((prevIndex < 0n) ||
       (prevIndex >= 1152921504606846974n) ||
       (prevTerm < 0n) ||
+      (prevTerm > term) ||
       (prevIndex > acr_raft__raftnodestateLastIndex(st1)))) {
       return cons(st1, null);
     } else if (((prevIndex >= acr_raft__raftnodestateSnapshotIndex(st1)) &&
       (!(acr_raft__raftTermAt(st1, prevIndex) === prevTerm)))) {
       return cons(st1, null);
     } else {
-      const res = acr_raft__mergeContiguous(st1, entries, al_wrap((prevIndex + 1n)), term);
+      const res = acr_raft__mergeContiguous(st1, entries, al_wrap((prevIndex + 1n)), term, prevTerm);
       if ((res === null)) {
         return cons(st1, null);
       } else {
@@ -881,7 +885,8 @@ function acr_raft__raftInstallSnapshot(st, term, lastIncludedIndex, lastIncluded
     (term >= 1152921504606846974n) ||
     (lastIncludedIndex <= 0n) ||
     (lastIncludedIndex >= 1152921504606846974n) ||
-    (lastIncludedTerm < 0n))) {
+    (lastIncludedTerm < 0n) ||
+    (lastIncludedTerm > term))) {
     return cons(st, null);
   } else {
     const st1 = acr_raft__becomeFollower(acr_raft__stepDownIfHigher(st, term));
@@ -1448,7 +1453,9 @@ function acr_raft__becomeLeaderVoters(st, vs) {
 // local
 /** @param {AcrRaft__RaftNodeState} st @param {bigint} peer @param {bigint} replyTerm @param {boolean} success @param {bigint} matchIdx @param {readonly bigint[]} vs @returns {AcrRaft__RaftNodeState} */
 function acr_raft__appendReplyVoters(st, peer, replyTerm, success, matchIdx, vs) {
-  if ((replyTerm > acr_raft__raftnodestateTerm(st))) {
+  if ((replyTerm >= 1152921504606846974n)) {
+    return st;
+  } else if ((replyTerm > acr_raft__raftnodestateTerm(st))) {
     return acr_raft__stepDownIfHigher(st, replyTerm);
   } else if (((!(al_eq(acr_raft__raftnodestateRole(st), sym("leader")))) ||
     (replyTerm < acr_raft__raftnodestateTerm(st)))) {
@@ -1490,7 +1497,9 @@ function acr_raft__appendReplyVoters(st, peer, replyTerm, success, matchIdx, vs)
 // local
 /** @param {AcrRaft__RaftNodeState} st @param {bigint} peer @param {bigint} replyTerm @param {boolean} success @param {bigint} snapIndex @param {readonly bigint[]} vs @returns {AcrRaft__RaftNodeState} */
 function acr_raft__snapshotReplyVoters(st, peer, replyTerm, success, snapIndex, vs) {
-  if ((replyTerm > acr_raft__raftnodestateTerm(st))) {
+  if ((replyTerm >= 1152921504606846974n)) {
+    return st;
+  } else if ((replyTerm > acr_raft__raftnodestateTerm(st))) {
     return acr_raft__stepDownIfHigher(st, replyTerm);
   } else if (((!(al_eq(acr_raft__raftnodestateRole(st), sym("leader")))) ||
     (replyTerm < acr_raft__raftnodestateTerm(st)) ||
@@ -1726,24 +1735,28 @@ function acr_raft__maybeWin(rt) {
 /** @param {AcrRaft__RaftNodeRt} rt @caps !actors @returns {AcrRaft__RaftNodeRt} */
 function acr_raft__startElection(rt) {
   const st = acr_raft__raftnodertSt(rt);
-  const id = acr_raft__raftnodestateId(st);
-  const st1 = acr_raft__raftnodestateWithVotedFor(
-    acr_raft__raftnodestateWithRole(
-      acr_raft__raftnodestateWithTerm(st, al_wrap((acr_raft__raftnodestateTerm(st) + 1n))),
-      sym("candidate")
-    ),
-    id
-  );
-  const pr = acr_raft__persistMeta(acr_raft__raftnodertWithLeaderHint(
-    acr_raft__raftnodertWithVotes(acr_raft__raftnodertWithSt(rt, st1), mapPut(new Map(), id, true)),
-    -1n
-  ));
-  if ((!al_truthy(tail(pr)))) {
-    return acr_raft__raftnodertWithStoreSeq(rt, acr_raft__raftnodertStoreSeq(head(pr)));
+  if ((acr_raft__raftnodestateTerm(st) >= 1152921504606846973n)) {
+    return rt;
   } else {
-    const rt1 = head(pr);
-    acr_raft__broadcastVote(rt1, acr_raft__raftnodertVoters(rt1));
-    return acr_raft__maybeWin(rt1);
+    const id = acr_raft__raftnodestateId(st);
+    const st1 = acr_raft__raftnodestateWithVotedFor(
+      acr_raft__raftnodestateWithRole(
+        acr_raft__raftnodestateWithTerm(st, al_wrap((acr_raft__raftnodestateTerm(st) + 1n))),
+        sym("candidate")
+      ),
+      id
+    );
+    const pr = acr_raft__persistMeta(acr_raft__raftnodertWithLeaderHint(
+      acr_raft__raftnodertWithVotes(acr_raft__raftnodertWithSt(rt, st1), mapPut(new Map(), id, true)),
+      -1n
+    ));
+    if ((!al_truthy(tail(pr)))) {
+      return acr_raft__raftnodertWithStoreSeq(rt, acr_raft__raftnodertStoreSeq(head(pr)));
+    } else {
+      const rt1 = head(pr);
+      acr_raft__broadcastVote(rt1, acr_raft__raftnodertVoters(rt1));
+      return acr_raft__maybeWin(rt1);
+    }
   }
 }
 

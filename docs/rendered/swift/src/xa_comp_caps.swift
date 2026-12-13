@@ -3195,7 +3195,7 @@ func xaFncapMergeInitVec(_ resVec: Any?, _ idx: Any?, _ n: Any?, _ tbl: Any?, _ 
         return [tbl, reverse(depnames), hasu, uqfns, reverse(lafns), reverse(sqfns)]
     } else {
         let m = xaFncapMergeInitItems(
-            resVec[idx],
+            resVec[Int(idx)],
             tbl,
             depnames,
             hasu,

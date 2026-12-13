@@ -1469,6 +1469,7 @@ xa_air_rt_jit_syms_from(Lmap) ->
     Tramps = [
         "_start",
         "rt_gc_entry",
+        "rt_x64_wr_slow",
         "rt_call_clo",
         "rt_call_clo_vec",
         "rt_tail_guard",

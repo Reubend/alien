@@ -107,7 +107,7 @@ enum AcrEtsWheel {
     // !unique: -> !i64-vec
     static func wheelNew(_ startTick: Int64, _ initCap: Int64) -> [Int64] {
         let pcap = nextPow2((initCap < 16 ? 16 : initCap), 16)
-        let w0: [Int64] = i64VecMake(wOffPool() + (pcap << 2), 0) // !unique
+        let w0: [Int64] = [Int64](repeating: 0, count: Int(wOffPool() + (pcap << 2))) // !unique
         let w1: [Int64] = i64VecSet(i64VecSet(i64VecSet(w0, wOffCur(), startTick), wOffPcap(), pcap), wOffFree(), -1) // !unique
         let w2: [Int64] = i64VecSet(w1, wOffExpHead(), -1) // !unique
         return initBuckets(w2, 0)
@@ -115,37 +115,39 @@ enum AcrEtsWheel {
 
     /// Return the wheel's current tick cursor.
     static func wheelCur(_ w: [Int64]) -> Int64 {
-        return w[wOffCur()]
+        return w[Int(wOffCur())]
     }
 
     /// Return the count of active scheduled TTL nodes.
     static func wheelLive(_ w: [Int64]) -> Int64 {
-        return w[wOffLive()]
+        return w[Int(wOffLive())]
     }
 
     /// Read scratch return slot 0 (allocated node id or popped ht-slot).
     static func wheelRet0(_ w: [Int64]) -> Int64 {
-        return w[wOffRet0()]
+        return w[Int(wOffRet0())]
     }
 
     /// Read scratch return slot 1 (popped node id or metadata).
     static func wheelRet1(_ w: [Int64]) -> Int64 {
-        return w[wOffRet1()]
+        return w[Int(wOffRet1())]
     }
 
     /// Return the number of due nodes waiting on the expired list.
     static func wheelExpCnt(_ w: [Int64]) -> Int64 {
-        return w[wOffExpCnt()]
+        return w[Int(wOffExpCnt())]
     }
 
     /// Return the head node id of the pending expired list (-1 if empty).
     static func wheelExpHead(_ w: [Int64]) -> Int64 {
-        return w[wOffExpHead()]
+        return w[Int(wOffExpHead())]
     }
 
     /// True iff allocating one new wheel node will succeed without hitting the 4,194,304-node cap.
     static func wheelCanAllocP(_ w: [Int64]) -> Bool {
-        return (w[wOffFree()] >= 0 || w[wOffPlen()] < w[wOffPcap()] || w[wOffPcap()] < wMaxPcap())
+        return (w[Int(wOffFree())] >= 0 ||
+            w[Int(wOffPlen())] < w[Int(wOffPcap())] ||
+            w[Int(wOffPcap())] < wMaxPcap())
     }
 
     /// Base word index of node nid inside the wheel arena.
@@ -170,12 +172,12 @@ enum AcrEtsWheel {
 
     /// Return the exact expiration tick stored for node nid.
     static func wheelNodeExp(_ w: [Int64], _ nid: Int64) -> Int64 {
-        return w[nodeBase(nid)]
+        return w[Int(nodeBase(nid))]
     }
 
     /// Return the hash-table slot back-pointer stored for node nid.
     static func wheelNodeHt(_ w: [Int64], _ nid: Int64) -> Int64 {
-        return metaHt(w[nodeBase(nid) + 3])
+        return metaHt(w[Int(nodeBase(nid) + 3)])
     }
 
     /// Update only the hash-table slot back-pointer of node nid after a shift or rehash.
@@ -185,7 +187,7 @@ enum AcrEtsWheel {
             return w
         } else {
             let off = nodeBase(nid) + 3
-            let bkt = metaBkt(w[off])
+            let bkt = metaBkt(w[Int(off)])
             return i64VecSet(w, off, packMeta(bkt, newHt))
         }
     }
@@ -220,20 +222,20 @@ enum AcrEtsWheel {
         if i >= n {
             return dst
         } else {
-            return copyWords(src, i64VecSet(dst, i, src[i]), i + 1, n)
+            return copyWords(src, i64VecSet(dst, i, src[Int(i)]), i + 1, n)
         }
     }
 
     /// Double the timing-wheel node pool capacity while preserving all live bucket links and indices.
     // !unique: w: !i64-vec, -> !i64-vec
     private static func wheelGrow(_ w: [Int64]) -> [Int64] {
-        let pcap = w[wOffPcap()]
+        let pcap = w[Int(wOffPcap())]
         if pcap >= wMaxPcap() {
             fatalError("acr_ets_wheel: pool capacity exceeded")
         } else {
             let ncap = pcap << 1
             let oldWords = wOffPool() + (pcap << 2)
-            let nw: [Int64] = copyWords(w, i64VecMake(wOffPool() + (ncap << 2), 0), 0, oldWords) // !unique
+            let nw: [Int64] = copyWords(w, [Int64](repeating: 0, count: Int(wOffPool() + (ncap << 2))), 0, oldWords) // !unique
             return i64VecSet(nw, wOffPcap(), ncap)
         }
     }
@@ -242,7 +244,7 @@ enum AcrEtsWheel {
     // !unique: w: !i64-vec, -> !i64-vec
     private static func wheelLink(_ w: [Int64], _ nid: Int64, _ bkt: Int64, _ ht: Int64, _ exp: Int64) -> [Int64] {
         let bOff = wOffBuckets() + bkt
-        let oldHead = w[bOff]
+        let oldHead = w[Int(bOff)]
         let nb = nodeBase(nid)
         let w1: [Int64] = i64VecSet(
             i64VecSet(i64VecSet(i64VecSet(w, nb, exp), nb + 1, -1), nb + 2, oldHead),
@@ -254,7 +256,7 @@ enum AcrEtsWheel {
         if (bkt < wBktOvf() && oldHead < 0) {
             let bmOff = wOffBm0() + (bkt >> 5)
             let bit = 1 << (bkt & 31)
-            let oldBm = w3[bmOff]
+            let oldBm = w3[Int(bmOff)]
             return i64VecSet(w3, bmOff, oldBm | bit)
         } else {
             return w3
@@ -265,13 +267,13 @@ enum AcrEtsWheel {
     // !unique: w: !i64-vec, -> !i64-vec
     private static func wheelUnlink(_ w: [Int64], _ nid: Int64) -> [Int64] {
         let nb = nodeBase(nid)
-        let meta = w[nb + 3]
+        let meta = w[Int(nb + 3)]
         let bkt = metaBkt(meta)
         if bkt >= 161 {
             return w
         } else {
-            let prev = w[nb + 1]
-            let nxt = w[nb + 2]
+            let prev = w[Int(nb + 1)]
+            let nxt = w[Int(nb + 2)]
             let w1: [Int64] = ({
                 if prev >= 0 {
                     return i64VecSet(w, nodeBase(prev) + 2, nxt)
@@ -281,7 +283,7 @@ enum AcrEtsWheel {
                     if (nxt < 0 && bkt < wBktOvf()) {
                         let bmOff = wOffBm0() + (bkt >> 5)
                         let bit = 1 << (bkt & 31)
-                        let oldBm = wa[bmOff]
+                        let oldBm = wa[Int(bmOff)]
                         return i64VecSet(wa, bmOff, oldBm & (4294967295 ^ bit))
                     } else {
                         return wa
@@ -296,13 +298,13 @@ enum AcrEtsWheel {
     /// Allocate a node id from the freelist or pool bump pointer, storing the id in W-RET0.
     // !unique: w: !i64-vec, -> !i64-vec
     private static func wheelAllocNode(_ w: [Int64]) -> [Int64] {
-        let fh = w[wOffFree()]
+        let fh = w[Int(wOffFree())]
         if fh >= 0 {
-            let nf = w[nodeBase(fh) + 2]
+            let nf = w[Int(nodeBase(fh) + 2)]
             return i64VecSet(i64VecSet(w, wOffFree(), nf), wOffRet0(), fh)
         } else {
-            let plen = w[wOffPlen()]
-            let pcap = w[wOffPcap()]
+            let plen = w[Int(wOffPlen())]
+            let pcap = w[Int(wOffPcap())]
             let w1: [Int64] = (plen >= pcap ? wheelGrow(w) : w) // !unique
             return i64VecSet(i64VecSet(w1, wOffPlen(), plen + 1), wOffRet0(), plen)
         }
@@ -311,7 +313,7 @@ enum AcrEtsWheel {
     /// Push detached node nid onto the freelist.
     // !unique: w: !i64-vec, -> !i64-vec
     private static func wheelFreeNode(_ w: [Int64], _ nid: Int64) -> [Int64] {
-        let fh = w[wOffFree()]
+        let fh = w[Int(wOffFree())]
         let nb = nodeBase(nid)
         return i64VecSet(
             i64VecSet(i64VecSet(w, nb + 2, fh), nb + 3, packMeta(wBktNone(), -1)),
@@ -324,10 +326,10 @@ enum AcrEtsWheel {
     // !unique: w: !i64-vec, -> !i64-vec
     private static func wheelUnlinkExp(_ w: [Int64], _ nid: Int64) -> [Int64] {
         let nb = nodeBase(nid)
-        let prev = w[nb + 1]
-        let nxt = w[nb + 2]
-        let meta = w[nb + 3]
-        let ec = w[wOffExpCnt()]
+        let prev = w[Int(nb + 1)]
+        let nxt = w[Int(nb + 2)]
+        let meta = w[Int(nb + 3)]
+        let ec = w[Int(wOffExpCnt())]
         let w1: [Int64] = (prev >= 0 ? i64VecSet(w, nodeBase(prev) + 2, nxt) : i64VecSet(w, wOffExpHead(), nxt)) // !unique
         let w2: [Int64] = (nxt >= 0 ? i64VecSet(w1, nodeBase(nxt) + 1, prev) : w1) // !unique
         return i64VecSet(
@@ -340,9 +342,9 @@ enum AcrEtsWheel {
     /// Schedule or refresh a TTL for ht-slot; returns new/reused nid in wheel-ret0.
     // !unique: w: !i64-vec, -> !i64-vec
     static func wheelSchedule(_ w: [Int64], _ oldNid: Int64, _ ht: Int64, _ exp: Int64) -> [Int64] {
-        let cur = w[wOffCur()]
+        let cur = w[Int(wOffCur())]
         let bkt = bucketFor(cur, exp)
-        let obkt = (oldNid >= 0 ? metaBkt(w[nodeBase(oldNid) + 3]) : wBktNone())
+        let obkt = (oldNid >= 0 ? metaBkt(w[Int(nodeBase(oldNid) + 3)]) : wBktNone())
         if obkt < 161 {
             let w1: [Int64] = wheelUnlink(w, oldNid) // !unique
             let w2: [Int64] = wheelLink(w1, oldNid, bkt, ht, exp) // !unique
@@ -350,13 +352,13 @@ enum AcrEtsWheel {
         } else if obkt == wBktExp() {
             let w1: [Int64] = wheelUnlinkExp(w, oldNid) // !unique
             let w2: [Int64] = wheelLink(w1, oldNid, bkt, ht, exp) // !unique
-            let live = w2[wOffLive()]
+            let live = w2[Int(wOffLive())]
             return i64VecSet(i64VecSet(w2, wOffLive(), live + 1), wOffRet0(), oldNid)
         } else {
             let w1: [Int64] = wheelAllocNode(w) // !unique
-            let nid = w1[wOffRet0()]
+            let nid = w1[Int(wOffRet0())]
             let w2: [Int64] = wheelLink(w1, nid, bkt, ht, exp) // !unique
-            let live = w2[wOffLive()]
+            let live = w2[Int(wOffLive())]
             return i64VecSet(i64VecSet(w2, wOffLive(), live + 1), wOffRet0(), nid)
         }
     }
@@ -367,7 +369,7 @@ enum AcrEtsWheel {
         if nid < 0 {
             return w
         } else {
-            let bkt = metaBkt(w[nodeBase(nid) + 3])
+            let bkt = metaBkt(w[Int(nodeBase(nid) + 3)])
             if bkt == wBktNone() {
                 return w
             } else if bkt == wBktExp() {
@@ -375,7 +377,7 @@ enum AcrEtsWheel {
             } else {
                 let w1: [Int64] = wheelUnlink(w, nid) // !unique
                 let w2: [Int64] = wheelFreeNode(w1, nid) // !unique
-                let live = w2[wOffLive()]
+                let live = w2[Int(wOffLive())]
                 return i64VecSet(w2, wOffLive(), (live > 0 ? live - 1 : 0))
             }
         }
@@ -399,13 +401,13 @@ enum AcrEtsWheel {
             return w
         } else {
             let nb = nodeBase(nid)
-            let exp = w[nb]
-            let nxt = w[nb + 2]
-            let ht = metaHt(w[nb + 3])
+            let exp = w[Int(nb)]
+            let nxt = w[Int(nb + 2)]
+            let ht = metaHt(w[Int(nb + 3)])
             if exp <= now {
-                let eh = w[wOffExpHead()]
-                let ec = w[wOffExpCnt()]
-                let live = w[wOffLive()]
+                let eh = w[Int(wOffExpHead())]
+                let ec = w[Int(wOffExpCnt())]
+                let live = w[Int(wOffLive())]
                 let w1: [Int64] = i64VecSet(i64VecSet(i64VecSet(w, nb + 1, -1), nb + 2, eh), nb + 3, packMeta(wBktExp(), ht)) // !unique
                 let w1b: [Int64] = (eh >= 0 ? i64VecSet(w1, nodeBase(eh) + 1, nid) : w1) // !unique
                 let w2: [Int64] = i64VecSet(
@@ -431,9 +433,9 @@ enum AcrEtsWheel {
             let bitIdx = i64Ctz(todo)
             let bkt = (lvl << 5) + bitIdx
             let bOff = wOffBuckets() + bkt
-            let head = w[bOff]
+            let head = w[Int(bOff)]
             let bmOff = wOffBm0() + lvl
-            let bm = w[bmOff] & (4294967295 ^ (1 << bitIdx))
+            let bm = w[Int(bmOff)] & (4294967295 ^ (1 << bitIdx))
             let w1: [Int64] = i64VecSet(i64VecSet(w, bOff, -1), bmOff, bm) // !unique
             let w2: [Int64] = drainChain(w1, head, now) // !unique
             return sweepMask(w2, lvl, todo & (todo - 1), now)
@@ -449,7 +451,7 @@ enum AcrEtsWheel {
         if cHi <= cLo {
             return w
         } else {
-            let bm = w[wOffBm0() + lvl]
+            let bm = w[Int(wOffBm0() + lvl)]
             if bm == 0 {
                 return w
             } else {
@@ -467,7 +469,7 @@ enum AcrEtsWheel {
             return w
         } else {
             let bOff = wOffBuckets() + wBktOvf()
-            let head = w[bOff]
+            let head = w[Int(bOff)]
             if head < 0 {
                 return w
             } else {
@@ -479,10 +481,10 @@ enum AcrEtsWheel {
     /// Advance the timing wheel to now, queuing all due entries onto W-EXP-HEAD in O(1) idle / O(K) due.
     // !unique: w: !i64-vec, -> !i64-vec
     static func wheelAdvance(_ w: [Int64], _ now: Int64) -> [Int64] {
-        let cur = w[wOffCur()]
+        let cur = w[Int(wOffCur())]
         if now <= cur {
             return w
-        } else if w[wOffLive()] == 0 {
+        } else if w[Int(wOffLive())] == 0 {
             return i64VecSet(w, wOffCur(), now)
         } else {
             let w0: [Int64] = sweepLevel(w, 0, cur, now) // !unique
@@ -498,14 +500,14 @@ enum AcrEtsWheel {
     /// Pop one expired node from W-EXP-HEAD, free it, and return (ht-slot in ret0, nid in ret1; -1 when empty).
     // !unique: w: !i64-vec, -> !i64-vec
     static func wheelPopExpired(_ w: [Int64]) -> [Int64] {
-        let eh = w[wOffExpHead()]
+        let eh = w[Int(wOffExpHead())]
         if eh < 0 {
             return i64VecSet(i64VecSet(w, wOffRet0(), -1), wOffRet1(), -1)
         } else {
             let nb = nodeBase(eh)
-            let nxt = w[nb + 2]
-            let ht = metaHt(w[nb + 3])
-            let ec = w[wOffExpCnt()]
+            let nxt = w[Int(nb + 2)]
+            let ht = metaHt(w[Int(nb + 3)])
+            let ec = w[Int(wOffExpCnt())]
             let w0: [Int64] = (nxt >= 0 ? i64VecSet(w, nodeBase(nxt) + 1, -1) : w) // !unique
             let w1: [Int64] = i64VecSet(i64VecSet(w0, wOffExpHead(), nxt), wOffExpCnt(), (ec > 0 ? ec - 1 : 0)) // !unique
             let w2: [Int64] = wheelFreeNode(w1, eh) // !unique

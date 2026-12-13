@@ -1944,8 +1944,8 @@ func xaXaoVecToListRev(_ v: Any?, _ srcv: Any?, _ i: Any?, _ acc: Any?) -> Any? 
     if i < 0 {
         return acc
     } else {
-        let it = v[i]
-        let val = (it == "__xa_deep_unit" ? xaStdParseLisp(srcv[i]) : it)
+        let it = v[Int(i)]
+        let val = (it == "__xa_deep_unit" ? xaStdParseLisp(srcv[Int(i)]) : it)
         return xaXaoVecToListRev(v, srcv, i - 1, (val, acc))
     }
 }
@@ -2850,7 +2850,7 @@ func xaAirOptHlMergeLoop(_ resVec: Any?, _ idx: Any?, _ n: Any?, _ accRev: Any?)
     if idx >= n {
         return reverse(accRev)
     } else {
-        return xaAirOptHlMergeLoop(resVec, idx + 1, n, xaRevPrepend(resVec[idx], accRev))
+        return xaAirOptHlMergeLoop(resVec, idx + 1, n, xaRevPrepend(resVec[Int(idx)], accRev))
     }
 }
 

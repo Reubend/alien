@@ -363,7 +363,7 @@ func xalDigestBytes(_ s: Any?, _ i: Any?, _ n: Any?, _ h0: Any?, _ h1: Any?, _ h
     if i >= n {
         return [h0, h1, h2, h3]
     } else {
-        let b = s[i]
+        let b = s[Int(i)]
         return xalDigestBytes(
             s,
             i + 1,
@@ -1822,7 +1822,7 @@ func xalLeanPascalLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ cap: Any?, _ acc: Any?
             return res
         }
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         if (c == 45 || c == 95 || c == 46 || c == 47) {
             return xalLeanPascalLoop(s, i + 1, n, true, acc)
         } else if (cap != nil && c >= 97 && c <= 122) {

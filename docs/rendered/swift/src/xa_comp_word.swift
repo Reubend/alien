@@ -2772,7 +2772,11 @@ func xaWordU64LookupSigned(_ xOp: Any?, _ st: Any?) -> Any? {
 func xaWordU64HasCallBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?) -> Any? {
     if b >= nb {
         return nil
-    } else if (xaWordU64HasCallInsts(xaAirBlkInsts(blocks[b]), 0, Int64(xaAirBlkInsts(blocks[b]).count))) != nil {
+    } else if (xaWordU64HasCallInsts(
+        xaAirBlkInsts(blocks[Int(b)]),
+        0,
+        Int64(xaAirBlkInsts(blocks[Int(b)]).count)
+    )) != nil {
         return true
     } else {
         return xaWordU64HasCallBlks(blocks, b + 1, nb)
@@ -2784,7 +2788,7 @@ func xaWordU64HasCallInsts(_ insts: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return nil
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let args = xaAirInstArgs(ins)
         if (op == "call.rt" &&
@@ -2803,7 +2807,7 @@ func xaWordU64PeelCleanBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?) -> Any? {
     if b >= nb {
         return true
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         if ((xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) != nil ||
             !((xaWordU64PeelCleanInsts(insts, 0, Int64(insts.count))) != nil)) {
@@ -2819,7 +2823,7 @@ func xaWordU64PeelCleanInsts(_ insts: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let args = xaAirInstArgs(ins)
         if (op == "h.arena.enter" ||
@@ -2841,7 +2845,7 @@ func xaWordU64PeelEdges(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ target: Any?, _
     if b >= nb {
         return acc
     } else {
-        let term = xaAirBlkTerm(blocks[b])
+        let term = xaAirBlkTerm(blocks[Int(b)])
         return xaWordU64PeelEdges(
             blocks,
             b + 1,
@@ -2973,7 +2977,7 @@ func xaWordU64PeelMaps(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ sfx: Any?, _ bma
     if b >= nb {
         return (bmap, vmap)
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let bn = xaAirBlkName(blk)
         let bm1 = xaSbPut(bn, bn + sfx, bmap)
         let vm1 = xaWordU64PeelAddPs(xaAirBlkParams(blk), sfx, vmap)
@@ -2997,7 +3001,13 @@ func xaWordU64PeelAddIs(_ insts: Any?, _ i: Any?, _ n: Any?, _ sfx: Any?, _ vmap
     if i >= n {
         return vmap
     } else {
-        return xaWordU64PeelAddIs(insts, i + 1, n, sfx, xaWordU64PeelAddDs(xaAirInstDsts(insts[i]), sfx, vmap))
+        return xaWordU64PeelAddIs(
+            insts,
+            i + 1,
+            n,
+            sfx,
+            xaWordU64PeelAddDs(xaAirInstDsts(insts[Int(i)]), sfx, vmap)
+        )
     }
 }
 
@@ -3113,7 +3123,7 @@ func xaWordU64VecToList(_ v: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return reverse(acc)
     } else {
-        return xaWordU64VecToList(v, i + 1, n, (v[i], acc))
+        return xaWordU64VecToList(v, i + 1, n, (v[Int(i)], acc))
     }
 }
 
@@ -3122,7 +3132,7 @@ func xaWordU64PeelIs(_ insts: Any?, _ i: Any?, _ n: Any?, _ bmap: Any?, _ vmap: 
     if i >= n {
         return reverse(acc)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let nds = xaWordU64PeelDs(xaAirInstDsts(ins), vmap, nil)
         let nargs = xaWordU64PeelOps(xaAirInstArgs(ins), bmap, vmap, "", true, nil)
         let nfs = xaWordU64PeelFacts(xaAirInstFacts(ins), vmap, nil)
@@ -3164,7 +3174,7 @@ func xaWordU64PeelOrig(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ bmap: Any?, _ eN
     if b >= nb {
         return reverse(acc)
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let tm = xaAirBlkTerm(blk)
         let ntm = ({
             if tm == nil {
@@ -3201,7 +3211,7 @@ func xaWordU64PeelClone(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ bmap: Any?, _ v
     if b >= nb {
         return reverse(acc)
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let bn = xaSbGetVal(xaAirBlkName(blk), bmap)
         let ps = xaWordU64PeelPs(xaAirBlkParams(blk), vmap, nil)
         let `is` = xaWordU64PeelIs(xaAirBlkInsts(blk), 0, Int64(xaAirBlkInsts(blk).count), bmap, vmap, nil)
@@ -3271,7 +3281,7 @@ func xaWordU64PeelEntry(_ fn: Any?, _ dkmap: Any?) -> Any? {
         if (nb - hbid) > 16 {
             return fn
         } else {
-            let hb = blocks[hbid]
+            let hb = blocks[Int(hbid)]
             let eName = xaAirBlkName(hb)
             let ps0 = xaAirBlkParams(hb)
             let edges = (useB1 != nil ? xaWordU64PeelEdges(blocks, 1, nb, eName, nil) : e0Edges)
@@ -3375,7 +3385,7 @@ func xaWordU64ScanProds(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ subst: Any?, _ 
     if b >= nb {
         return [defBlk, canonSet, cands, signedSet]
     } else {
-        let insts = xaAirBlkInsts(blocks[b])
+        let insts = xaAirBlkInsts(blocks[Int(b)])
         let r = xaWordU64ScanProdsIs(
             insts,
             0,
@@ -3409,7 +3419,7 @@ func xaWordU64ScanProdsIs(_ insts: Any?, _ i: Any?, _ n: Any?, _ b: Any?, _ subs
     if i >= n {
         return [defBlk, canonSet, cands, signedSet]
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let pk = xaWordU64ProdKind(ins, subst, kmap, valtbl)
         if pk == nil {
             return xaWordU64ScanProdsIs(
@@ -3505,7 +3515,7 @@ func xaWordU64ParamCands(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ emap: Any?, _ 
     if b >= nb {
         return cands
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let bn = xaAirBlkName(blk)
         let ps = xaAirBlkParams(blk)
         let edges = xaSbGetVal(bn, emap)
@@ -3569,7 +3579,7 @@ func xaWordU64EdgePrune(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ emap: Any?, _ s
     if b >= nb {
         return (ucands, chg)
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let ps = xaAirBlkParams(blk)
         let edges = xaSbGetVal(xaAirBlkName(blk), emap)
         let r = ((pairp(ps) && pairp(edges)) ? xaWordU64EdgePrunePs(ps, 0, edges, subst, defBlk, canonSet, ucands, valtbl, blocks, dkmap, chg) : (ucands, chg))
@@ -3694,7 +3704,7 @@ func xaWordU64ScanPuses(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ subst: Any?, _ 
     if b >= nb {
         return [bad, deps, rets, mat, r1]
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let bn = xaAirBlkName(blk)
         let `is` = xaAirBlkInsts(blk)
         let exitP = xaSbHasP(bn, er)
@@ -3750,7 +3760,7 @@ func xaWordU64ScanPusesIs(_ insts: Any?, _ i: Any?, _ n: Any?, _ subst: Any?, _ 
     if i >= n {
         return bad
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let dsts = xaAirInstDsts(ins)
         let oargs = xaAirInstArgs(ins)
@@ -3873,7 +3883,7 @@ func xaWordU64EqPruneBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ emap: Any?, _
     if b >= nb {
         return (kset, chg)
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let ps = xaAirBlkParams(blk)
         let edges = xaSbGetVal(xaAirBlkName(blk), emap)
         let r = ((pairp(ps) && pairp(edges)) ? xaWordU64EqPrunePs(ps, 0, edges, subst, canonSet, need, kset, mb, valtbl, blocks, dkmap, chg) : (kset, chg))
@@ -4018,7 +4028,7 @@ func xaWordU64ScanElide(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ valtbl: Any?, _
     if b >= nb {
         return mustBox
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let `is` = xaAirBlkInsts(blk)
         let mb1 = xaWordU64ScanElideIs(
             `is`,
@@ -4065,7 +4075,7 @@ func xaWordU64ScanElideIs(_ insts: Any?, _ i: Any?, _ n: Any?, _ b: Any?, _ valt
     if i >= n {
         return mustBox
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let dsts = xaAirInstDsts(ins)
         let oargs = xaAirInstArgs(ins)
@@ -4635,7 +4645,7 @@ private func xaWordLAddcKey(_ addP: Any?, _ a0: Any?, _ a1: Any?) -> Any? {
 private func xaWordLVarUsedInP(_ insts: [Any], _ i: Int64, _ hi: Int64, _ vn: Any?) -> Any? {
     if i >= hi {
         return nil
-    } else if (xaWordLOpsHasVarP(xaAirInstArgs(insts[i]), vn)) != nil {
+    } else if (xaWordLOpsHasVarP(xaAirInstArgs(insts[Int(i)]), vn)) != nil {
         return true
     } else {
         return xaWordLVarUsedInP(insts, i + 1, hi, vn)
@@ -4658,7 +4668,7 @@ private func xaWordLHasAddcInstsP(_ insts: [Any], _ i: Int64, _ n: Int64) -> Any
     if i >= n {
         return nil
     } else {
-        let op = String(xaAirInstOp(insts[i]))
+        let op = String(xaAirInstOp(insts[Int(i)]))
         if (op == "l.add.c" || op == "l.sub.c") {
             return true
         } else {
@@ -4672,7 +4682,7 @@ private func xaWordLHasAddcBlksP(_ blocks: [Any], _ b: Int64, _ nb: Int64) -> An
     if b >= nb {
         return nil
     } else if ({
-        let `is` = xaAirBlkInsts(blocks[b])
+        let `is` = xaAirBlkInsts(blocks[Int(b)])
         return xaWordLHasAddcInstsP(`is`, 0, Int64(`is`.count))
     }()) != nil {
         return true
@@ -4687,7 +4697,7 @@ private func xaWordLCseAddcScan(_ insts: [Any], _ i: Int64, _ n: Int64, _ addM: 
     if i >= n {
         return [dropM, replM, subst, chg]
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let dsts = xaAirInstDsts(ins)
         let args = xaAirInstArgs(ins)
@@ -4801,7 +4811,7 @@ private func xaWordLCseAddcRebuild(_ insts: [Any], _ i: Int64, _ n: Int64, _ dro
     } else if (replM.index(forKey: i) != nil) {
         return xaWordLCseAddcRebuild(insts, i + 1, n, dropM, replM, (replM[i], acc))
     } else {
-        return xaWordLCseAddcRebuild(insts, i + 1, n, dropM, replM, (insts[i], acc))
+        return xaWordLCseAddcRebuild(insts, i + 1, n, dropM, replM, (insts[Int(i)], acc))
     }
 }
 
@@ -4810,7 +4820,7 @@ private func xaWordLCseAddcBlks(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ subs
     if b >= nb {
         return [(chg != nil ? xaAirListToVec(reverse(acc)) : blocks), subst, chg]
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let ni = Int64(insts.count)
         let sr = ((xaWordLHasAddcInstsP(insts, 0, ni)) != nil ? xaWordLCseAddcScan(insts, 0, ni, [:], [:], [:], [:], subst, nil) : [[:], [:], subst, nil])

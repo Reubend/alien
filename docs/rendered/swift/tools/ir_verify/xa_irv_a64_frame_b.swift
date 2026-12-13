@@ -253,7 +253,7 @@ private func xavA64DiscUniqSlot(_ ea: XaiIntIntMap, _ eb: XaiIntIntMap) -> Int64
 func xavA64RefineBranchMv(_ imap: [Any], _ s: Int64, _ e: Int64, _ st: [Any], _ saInfo: [Any]) -> ([Any], [Any]) {
     let (stT0, stF0) = xavA64RefineBranch(imap, s, e, st)
     let i0 = e - 1
-    let ins0 = imap[i0]
+    let ins0 = imap[Int(i0)]
     let isBc = ins0.0 == "bcond"
     let cc = (isBc != nil ? xavI1(ins0) : "")
     let (dm, sw) = ((isBc != nil && (cc == "eq" || cc == "ne")) ? xavA64SaDiscClear(imap, s, i0, st, saInfo[0]) : (0, 0))
@@ -275,8 +275,8 @@ func xavA64RefineBranchMv(_ imap: [Any], _ s: Int64, _ e: Int64, _ st: [Any], _ 
             i0 >= (s + 2) &&
             !((st[25] >> 30) == 0) &&
             ({
-                let p1 = imap[i0 - 1]
-                let p2 = imap[i0 - 2]
+                let p1 = imap[Int(i0 - 1)]
+                let p2 = imap[Int(i0 - 2)]
                 return (p1.0 == "cmp-i" &&
                     xavI1(p1) == 0 &&
                     xavI2(p1) == 7 &&
@@ -419,7 +419,7 @@ private func xavA64SaScanFn(_ imap: [Any], _ i: Int64, _ n: Int64, _ m: Int64, _
     if i >= n {
         return (m, ataken, extClo)
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let op = ins.0
         if (op == "adr-lbl" || op == "adr-lbl-add") {
             let lbl = xavI2(ins)
@@ -605,7 +605,7 @@ func xavA64SaFindMovz(_ imap: [Any], _ j: Int64, _ lim: Int64, _ r: Int64) -> In
     if j < lim {
         return -1
     } else {
-        let ins = imap[j]
+        let ins = imap[Int(j)]
         if (ins.0 == "movz" && xavI1(ins) == r && xavI3(ins) == 0) {
             return xavI2(ins)
         } else if !((xavA64GprWriteMask(ins) & xavBit(r)) == 0) {
@@ -1058,7 +1058,7 @@ private func xavA64SpmMetaStep(_ op: String, _ ins: [Any], _ imap: [Any], _ s: I
                 wr < 31 &&
                 i > s &&
                 ({
-                    let pv = imap[i - 1]
+                    let pv = imap[Int(i - 1)]
                     return (pv.0 == "cmp-i" && xavI1(pv) == 0 && xavI2(pv) == 0)
                 }())) {
                 return xavA64SpmPack(spm, 0, wr, z11, okw1)
@@ -1090,7 +1090,7 @@ private func xavA64SpmMetaStep(_ op: String, _ ins: [Any], _ imap: [Any], _ s: I
 /// spilled `x29` frame slot.
 private func xavA64SaBlWrInfo(_ tgt: Any, _ imap: [Any], _ s: Int64, _ i: Int64, _ spOff: Any?) -> (Int64, Int64) {
     if (tgt == "rt_w1d_vec_writable" && i > s) {
-        let pv = imap[i - 1]
+        let pv = imap[Int(i - 1)]
         if (pv.0 == "sub-i" && xavI1(pv) == 0 && xavI3(pv) == 5 && fixnump(xavI2(pv)) != nil) {
             let r = xavI2(pv)
             if (r >= 19 && r <= 25) {
@@ -1401,7 +1401,7 @@ func xavA64CselDiscConsts(_ ins: [Any], _ st: [Any], _ ctx: [Any], _ nc: XaiIntI
     if !(idx > 0 && vecp(imap) && stringp(cc) && fixnump(d) != nil && d >= 0 && d < 30) {
         return nc
     } else {
-        let pv = imap[idx - 1]
+        let pv = imap[Int(idx - 1)]
         if !(pv.0 == "csel" && xavI4(pv) == cc) {
             return nc
         } else {
@@ -1449,7 +1449,7 @@ private func xavA64SaCselPairSo(_ imap: [Any], _ s: Int64, _ i: Int64, _ d: Int6
     if (i <= s || !stringp(cc)) {
         return so0
     } else {
-        let pv = imap[i - 1]
+        let pv = imap[Int(i - 1)]
         if !(pv.0 == "csel" && xavI4(pv) == cc) {
             return so0
         } else {
@@ -1554,7 +1554,7 @@ private func xavA64SaBlkStep(_ fctx: [Any], _ s: Int64, _ i: Int64, _ e: Int64, 
         return ([p0, p1, p2, p3, p4, p5, fp0, fp1, fph, spm, tcm, tc, spSa, spUnk, spRel, spOff, x0k], acc, nil)
     } else {
         let imap = fctx[0]
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let op = ins.0
         let fnFl = fctx[9]
         let isRo = !((fnFl & 1) == 0)
@@ -2448,7 +2448,7 @@ private func xavA64SaStClearReg(_ sv: [Any], _ r: Int64, _ off: Int64, _ recOk: 
 /// On the fallthrough edge of a block `[s, e)` ending in `cbz 0 _` when `wr-reg` in `sv[9]` or `sp-off[200]` proves
 /// a register or spilled `x29` slot passed `rt_w1d_vec_writable`, clear its provenance.
 private func xavA64SaFtRefine(_ imap: [Any], _ s: Int64, _ e: Int64, _ stOut: [Any]) -> [Any] {
-    let ins = imap[e - 1]
+    let ins = imap[Int(e - 1)]
     let wr = (stOut[9] >> 32) & 31
     let so = stOut[15]
     let wsl = ((so != nil && (so.index(forKey: 200) != nil)) ? so[200] : 0)
@@ -2511,7 +2511,7 @@ private func xavA64SaDiscClearSum(_ imap: [Any], _ s: Int64, _ i0: Int64, _ sums
     if i0 < (s + 2) {
         return 0
     } else {
-        let ins1 = imap[i0 - 1]
+        let ins1 = imap[Int(i0 - 1)]
         if !(ins1.0 == "cmp-r") {
             return 0
         } else {
@@ -2535,7 +2535,7 @@ private func xavA64SaDiscClearSum(_ imap: [Any], _ s: Int64, _ i0: Int64, _ sums
                 if bi < 0 {
                     return 0
                 } else {
-                    let tgt = xavI1(imap[bi])
+                    let tgt = xavI1(imap[Int(bi)])
                     let sv = (stringp(tgt) ? sums[tgt, default: nil] : nil)
                     if (vecp(sv) && Int64(sv.count) >= 7 && xavA64K48P(sv[6]) != nil && !(sv[6] == kTest)) {
                         let (rm, _so) = xavA64SaDiscFwd(imap, bi + 1, i0 - 1, 2, 0, 0)
@@ -2575,7 +2575,7 @@ private func xavA64SaEdgeNt5P(_ imap: [Any], _ s: Int64, _ i0: Int64, _ eqEdge: 
     return (eqEdge &&
         i0 >= (s + 1) &&
         ({
-            let p1 = imap[i0 - 1]
+            let p1 = imap[Int(i0 - 1)]
             return ((p1.0 == "cmp-i" &&
                     xavI1(p1) == 0 &&
                     fixnump(xavI2(p1)) != nil &&
@@ -2614,7 +2614,7 @@ private func xavA64SaSolve(_ inq: [Any], _ inM: [AnyHashable: Any], _ cfg: [Any]
         let inq1 = inq.1
         let imap = nth(0, cfg)
         let bmap = nth(1, cfg)
-        let br = bmap[b]
+        let br = bmap[Int(b)]
         let sv = inM[b]
         let (stOut, acc1, dead) = xavA64SaBlkStep(
             fctx,
@@ -2643,7 +2643,7 @@ private func xavA64SaSolve(_ inq: [Any], _ inM: [AnyHashable: Any], _ cfg: [Any]
         if dead != nil {
             return xavA64SaSolve(inq1, inM, cfg, fctx, acc1, fuel - 1)
         } else {
-            let lastIns = imap[br.1 - 1]
+            let lastIns = imap[Int(br.1 - 1)]
             let lop = lastIns.0
             let isBc = lop == "bcond"
             let ft = b + 1
@@ -2670,7 +2670,7 @@ private func xavA64SaSolve(_ inq: [Any], _ inM: [AnyHashable: Any], _ cfg: [Any]
                         (soOut.index(forKey: 391) != nil) &&
                         (soOut.index(forKey: 392) != nil) &&
                         (br.1 - 1) >= (br.0 + 2)) {
-                        let p1 = imap[br.1 - 2]
+                        let p1 = imap[Int(br.1 - 2)]
                         let dr = soOut[393, default: 1]
                         if (p1.0 == "cmp-r" && (xavI1(p1) == dr || xavI2(p1) == dr)) {
                             let rc = (xavI1(p1) == dr ? xavI2(p1) : xavI1(p1))
@@ -2695,7 +2695,7 @@ private func xavA64SaSolve(_ inq: [Any], _ inM: [AnyHashable: Any], _ cfg: [Any]
                         if ((tk == 5 || tk == 1) &&
                             (br.1 - 4) >= br.0 &&
                             ({
-                                let p3 = imap[br.1 - 4]
+                                let p3 = imap[Int(br.1 - 4)]
                                 return ((p3.0 == "stur-x" || p3.0 == "str-x") &&
                                     xavI1(p3) == tr &&
                                     xavI2(p3) == 29 &&
@@ -2717,7 +2717,7 @@ private func xavA64SaSolve(_ inq: [Any], _ inM: [AnyHashable: Any], _ cfg: [Any]
                             let m1 = ((xavA64TcmNt5P(tcmOut, tr)) != nil ? dm0 | xavBit(tr) : dm0)
                             let m2 = ({
                                 if (br.1 - 4) >= br.0 {
-                                    let p3 = imap[br.1 - 4]
+                                    let p3 = imap[Int(br.1 - 4)]
                                     if (p3.0 == "mov-rr" &&
                                         xavI2(p3) == tr &&
                                         fixnump(xavI1(p3)) != nil &&
@@ -4032,7 +4032,7 @@ private func xavA64GcScanNogc(_ imap: [Any], _ i: Int64, _ n: Int64, _ known: Xa
     if (gc || i >= n) {
         return (gc, cs)
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let op = ins.0
         if op == "blr" {
             return (true, cs)
@@ -5749,9 +5749,9 @@ private func xavA64GcStepBlk(_ imap: [Any], _ i: Int64, _ lim: Int64, _ st: [Any
     if i >= lim {
         return (true, st, "", nil)
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         let op = ins.0
-        let nextBrk = ((i + 1) < lim && (imap[i + 1]).0 == "brk")
+        let nextBrk = ((i + 1) < lim && (imap[Int(i + 1)]).0 == "brk")
         if op == "brk" {
             return (true, st, "", true)
         } else if (op == "bl" && stringp(xavI1(ins)) && xavA64TrapLblP(xavI1(ins)) != nil && nextBrk != nil) {
@@ -5925,11 +5925,11 @@ private func xavA64GcWl(_ wl: [Any], _ inM: [AnyHashable: Any], _ bmap: [Any], _
         let bi = wl.0
         let rest = wl.1
         let st = inM[bi]
-        let br = bmap[bi]
+        let br = bmap[Int(bi)]
         let s = br.0
         let e = br.1
         let lastI = e - 1
-        let lastIns = (lastI >= s ? imap[lastI] : nil)
+        let lastIns = (lastI >= s ? imap[Int(lastI)] : nil)
         let top = (pairp(lastIns) ? lastIns.0 : nil)
         let isTerm = ({
             switch top {

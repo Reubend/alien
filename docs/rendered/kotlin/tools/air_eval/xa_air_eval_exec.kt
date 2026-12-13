@@ -3414,14 +3414,14 @@ private fun xaireEvalSimdLanes(inst: XaaeAnyList, st: XaaeState): Any? {
 // Allocates a fresh mutable register-file `!vec` (for `nregs <= 48`) with slot 0 = nil, slot 1 = slot-map, slots 2..n-1 = unbound.
 // !unique: -> (!vec any)
 fun xaireNewRegsMut(nregs: Long, smap: XaaeStrMap): List<Any?> {
-    val v: List<Any?> = vecMake(nregs, xaireMissingOperand) // !unique
+    val v: List<Any?> = List(nregs.toInt()) { xaireMissingOperand } // !unique
     return ((v + (0L to null)) + (1L to smap))
 }
 
 // Allocates an initial SSA environment: dense `vec` when `nregs` is in `2..48`, or empty `(map)` for large functions (`nregs == 0`).
 fun xaireNewRegs(nregs: Long, smap: Any?): XaaeEnvMap {
     if (nregs >= 2L && nregs <= 48L) {
-        val v: List<Any?> = vecMake(nregs, xaireMissingOperand) // !unique
+        val v: List<Any?> = List(nregs.toInt()) { xaireMissingOperand } // !unique
         return ((v + (0L to null)) + (1L to smap))
     } else {
         return emptyMap()
@@ -3458,7 +3458,7 @@ private fun xaireThawRegsLoop(src: List<Any?>, dst: List<Any?>, i: Long, n: Long
 // !unique: -> (!vec any)
 fun xaireThawRegs(env: XaaeEnvMap): List<Any?> {
     val n = env.size
-    return xaireThawRegsLoop(env, vecMake(n, xaireMissingOperand), 0L, n)
+    return xaireThawRegsLoop(env, List(n.toInt()) { xaireMissingOperand }, 0L, n)
 }
 
 // Interns an SSA name into `smap` at dense slot `nxt` (`>= 2`) if absent.
@@ -4010,7 +4010,7 @@ private fun xaireBuildBlksLoop(fname: String, blks: XaaeAnyList, bid: Long, smap
         val tattrs = if (pairp(cddr(term0).second)) nth(3L, term0) else null
         val rterm = listOf(nth(0L, term0), nth(1L, term0), xaireResolveOps(nth(2L, term0), smap, null), tattrs)
         val fterm = xaireCompileFterm(fname, rterm, bidMap, bpsMap)
-        val (rinsts, finsts) = xaireCompileInstsLoop(insts, 0L, ni, smap, vecMake(ni, null), vecMake(ni, null))
+        val (rinsts, finsts) = xaireCompileInstsLoop(insts, 0L, ni, smap, List(ni.toInt()) { null }, List(ni.toInt()) { null })
         val bobj = listOf("blk", bn, rps, rinsts, rterm, finsts, fterm, bpsMap[bn])
         return xaireBuildBlksLoop(
             fname,
@@ -4063,7 +4063,7 @@ fun xaireCompileFn(fname: String, fparams: XaaeAnyList, rets: XaaeAnyList, blks:
         val rfparams = xaireResolveParams(fparams, smap, null)
         val fpslots = xaireParamSlotsVec(rfparams, null)
         val (bidMap, bpsMap, nb) = xaireIndexBlksLoop(blks, 0L, smap, emptyMap(), emptyMap())
-        val (bmap, bvec) = xaireBuildBlksLoop(fname, blks, 0L, smap, bidMap, bpsMap, emptyMap(), vecMake(nb, null))
+        val (bmap, bvec) = xaireBuildBlksLoop(fname, blks, 0L, smap, bidMap, bpsMap, emptyMap(), List(nb.toInt()) { null })
         return listOf(
             "fn",
             fname,

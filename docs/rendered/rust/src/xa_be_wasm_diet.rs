@@ -220,8 +220,8 @@ fn xa_be_wasm_diet_gc_hooks(uses_syms: Val, rt_set: Val, compact_p: Val) -> Val 
         ],
         vec![
             sym("routine"),
-            "rt_w1s_slab_pool_get",
-            vec![vec![sym("bytes"), sym("i64")]],
+            "rt_w1s_slab_pool_op",
+            vec![vec![sym("op"), sym("i64")], vec![sym("a"), sym("i64")], vec![sym("b"), sym("i64")]],
             sym("->"),
             vec![sym("i64")],
             vec![sym("attrs"), sym("noguard"), sym("no-tc")],
@@ -229,20 +229,11 @@ fn xa_be_wasm_diet_gc_hooks(uses_syms: Val, rt_set: Val, compact_p: Val) -> Val 
         ],
         vec![
             sym("routine"),
-            "rt_w1s_slab_pool_put",
-            vec![vec![sym("m"), sym("i64")], vec![sym("bytes"), sym("i64")]],
+            "rt_w1s_slab_drop_tc",
+            vec![vec![sym("m"), sym("i64")]],
             sym("->"),
             None,
-            vec![sym("attrs"), sym("noguard"), sym("no-tc")],
-            vec![sym("ret")]
-        ],
-        vec![
-            sym("routine"),
-            "rt_w1s_slab_pool_drain",
-            None,
-            sym("->"),
-            None,
-            vec![sym("attrs"), sym("noguard"), sym("no-tc")],
+            vec![sym("attrs"), sym("noguard")],
             vec![sym("ret")]
         ],
         vec![
@@ -250,9 +241,9 @@ fn xa_be_wasm_diet_gc_hooks(uses_syms: Val, rt_set: Val, compact_p: Val) -> Val 
             "rt_w1s_worker_slab_alloc",
             vec![vec![sym("totb"), sym("i64")], vec![sym("sub"), sym("i64")], vec![sym("n"), sym("i64")]],
             sym("->"),
-            vec![sym("i64"), sym("i64")],
+            vec![sym("i64")],
             vec![sym("attrs"), sym("noguard")],
-            vec![sym("ret"), 0, 0]
+            vec![sym("ret"), 0]
         ],
         vec![
             sym("routine"),

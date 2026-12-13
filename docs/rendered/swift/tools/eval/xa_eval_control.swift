@@ -1145,7 +1145,7 @@ func xaeMatchVecElems(_ pats: Any?, _ val: Any?, _ idx: Any?, _ n: Any?, _ lenv:
     if idx >= n {
         return (true, lenv)
     } else {
-        let r1 = xaeMatchPat(pats.0, val[idx], lenv, genv)
+        let r1 = xaeMatchPat(pats.0, val[Int(idx)], lenv, genv)
         if r1 == nil {
             return nil
         } else {

@@ -16,7 +16,7 @@ func xalT15HeadEnd(_ m: String, _ i: Int64, _ n: Int64) -> Int64 {
     if i >= n {
         return n
     } else if ({
-        let c = m[i]
+        let c = m[Int(i)]
         return (c == 32 || c == 10 || c == 9 || c == 41)
     }()) {
         return i

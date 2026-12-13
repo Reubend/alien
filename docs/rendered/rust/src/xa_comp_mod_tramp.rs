@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 89 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 90 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1285,9 +1285,62 @@ pub fn xa_air_m4b_tramp_cli_call_ir_g(acc: Val) -> Val {
     )
 }
 
-/// Emit M4b `rt_gc_entry` (when `gc-p`), `rt_call_clo`, `rt_tail_guard*` (when `tguard-p`), and `rt_call_clo_vec` (when `cvec-p`).
-pub fn xa_air_m4b_tramp_clo_ir_shaken(acc: Val, tc_r15_p: Val, gc_p: Val, tguard_p: Val, cvec_p: Val) -> Val {
-    let a0 = (if (!al_truthy(&(gc_p))) { acc } else { (if al_truthy(&(tc_r15_p)) { xa_asm(
+/// Emit shared x86-64 out-of-line slow half `rt_x64_wr_slow(r10=obj) -> r10=0|1` of `rt_w1d_vec_writable` (0 pushes,
+/// clobbers only r10/r11/RFLAGS; works in both gs: and tc-r15 modes).
+// local
+fn xa_air_m4b_tramp_wr_slow_onto(acc: Val) -> Val {
+    xa_asm(
+        acc,
+        label("rt_x64_wr_slow"),
+        mov_rr(11, 10),
+        mov_rgs(10, 65488),
+        test_rr(10, 10),
+        jcc("ne", ".Lm4b_wrs_no"),
+        mov_rgs(10, 65496),
+        test_rr(10, 10),
+        jcc("ne", ".Lm4b_wrs_no"),
+        mov_rgs(10, 320),
+        test_rr(10, 10),
+        jcc("e", ".Lm4b_wrs_sbok"),
+        cmp_ri(10, 3),
+        jcc("ne", ".Lm4b_wrs_no"),
+        label(".Lm4b_wrs_sbok"),
+        mov_rgs(10, 40),
+        cmp_rr(11, 10),
+        jcc("b", ".Lm4b_wrs_slab"),
+        mov_rgs(10, 56),
+        cmp_rr(11, 10),
+        jcc("b", ".Lm4b_wrs_yes"),
+        label(".Lm4b_wrs_slab"),
+        mov_rr(10, 11),
+        and_ri(10, 4095),
+        cmp_ri(10, 16),
+        jcc("ne", ".Lm4b_wrs_no"),
+        mov_rm(10, 11, 0),
+        and_ri(10, 4),
+        test_rr(10, 10),
+        jcc("e", ".Lm4b_wrs_no"),
+        mov_rm(10, 11, -8),
+        cmp_ri(10, 1),
+        jcc("ne", ".Lm4b_wrs_no"),
+        mov_rm(10, 11, 0),
+        shr_ri(10, 8),
+        add_rr(10, 11),
+        mov_rm(10, 10, 0),
+        test_rr(10, 10),
+        jcc("ne", ".Lm4b_wrs_no"),
+        label(".Lm4b_wrs_yes"),
+        mov_ri(10, 1),
+        ret(),
+        label(".Lm4b_wrs_no"),
+        xor_rr(10, 10),
+        ret()
+    )
+}
+
+/// Emit M4b `rt_gc_entry` (when `gc-p`), `rt_x64_wr_slow` (when `wr-p`), `rt_call_clo`, `rt_tail_guard*`, `rt_call_clo_vec`.
+pub fn xa_air_m4b_tramp_clo_ir_shaken(acc: Val, tc_r15_p: Val, gc_p: Val, tguard_p: Val, cvec_p: Val, wr_p: Val) -> Val {
+    let a00 = (if (!al_truthy(&(gc_p))) { acc } else { (if al_truthy(&(tc_r15_p)) { xa_asm(
         acc,
         label("rt_gc_entry"),
         push(5),
@@ -1318,6 +1371,7 @@ pub fn xa_air_m4b_tramp_clo_ir_shaken(acc: Val, tc_r15_p: Val, gc_p: Val, tguard
         pop(5),
         ret()
     ) }) });
+    let a0 = (if al_truthy(&(wr_p)) { xa_air_m4b_tramp_wr_slow_onto(a00) } else { a00 });
     let a1 = xa_air_m4b_tramp_clo_ir_core_a(a0);
     let a2 = (if al_truthy(&(tguard_p)) { xa_air_rt_emit_tail_guard_x64_onto(a1) } else { a1 });
     if al_truthy(&(cvec_p)) {
@@ -1327,9 +1381,9 @@ pub fn xa_air_m4b_tramp_clo_ir_shaken(acc: Val, tc_r15_p: Val, gc_p: Val, tguard
     }
 }
 
-/// Emit M4b `rt_gc_entry`, `rt_call_clo`, and `rt_call_clo_vec` with optional tc-r15 2-root GC mode.
+/// Emit M4b `rt_gc_entry`, `rt_x64_wr_slow`, `rt_call_clo`, and `rt_call_clo_vec` with optional tc-r15 2-root GC mode.
 pub fn xa_air_m4b_tramp_clo_ir_opts(acc: Val, tc_r15_p: Val) -> Val {
-    xa_air_m4b_tramp_clo_ir_shaken(acc, tc_r15_p, true, true, true)
+    xa_air_m4b_tramp_clo_ir_shaken(acc, tc_r15_p, true, true, true, true)
 }
 
 /// Segment A core of `rt_call_clo` (without `rt_tail_guard`, emitted conditionally by caller).
@@ -2532,13 +2586,14 @@ pub fn xa_air_m4b_trampoline_ir_mask(mask: Val) -> Val {
     let sblj_p = (!((mask & 256) == 0));
     let crc_p = (!((mask & 512) == 0));
     let catch_p = (!((mask & 1024) == 0));
+    let wr_p = (!((mask & 2048) == 0));
     let a0 = xa_air_m4b_tramp_start_prefix_ir_opts(dd_p, None);
     let a1 = xa_asm(a0, jcc("e", (if al_truthy(&(cli_main_p)) { ".Lm4b_exit0" } else { ".Lm4b_nocli" })));
     let a2 = xa_air_m4b_tramp_start_custom_ir(a1);
     let a3 = (if al_truthy(&(cli_main_p)) { a2 } else { xa_air_m4b_tramp_start_generic_ir(a2) });
     let a4 = xa_air_m4b_tramp_cli_helpers_ir_opts(dd_p, xa_air_m4b_tramp_start_exit_ir(a3));
     let a5 = (if al_truthy(&(cli_main_p)) { a4 } else { xa_air_m4b_tramp_cli_call_ir(a4) });
-    let a6 = xa_air_m4b_tramp_clo_ir_shaken(a5, None, gc_p, tguard_p, cvec_p);
+    let a6 = xa_air_m4b_tramp_clo_ir_shaken(a5, None, gc_p, tguard_p, cvec_p, wr_p);
     let a7 = (if al_truthy(&(try_p)) { xa_air_m4b_tramp_try_unwind_ir(a6) } else { (if al_truthy(&(catch_p)) { xa_air_m4b_tramp_catch_only_ir_td(a6, None) } else { a6 }) });
     let a8 = (if al_truthy(&(full_sb_p)) { xa_air_m4b_tramp_par_sb_ir(a7) } else { {
         let b0 = (if al_truthy(&(clone_p)) { xa_air_m4b_tramp_clone_only_ir(a7) } else { a7 });
@@ -2554,7 +2609,7 @@ pub fn xa_air_m4b_trampoline_ir_mask(mask: Val) -> Val {
 
 /// Assemble the startup path, leaving out the generic dispatcher only for a proven custom CLI export.
 pub fn xa_air_m4b_trampoline_ir_opts(cli_main_p: Val) -> Val {
-    xa_air_m4b_trampoline_ir_mask((if al_truthy(&(cli_main_p)) { 1023 } else { 1022 }))
+    xa_air_m4b_trampoline_ir_mask((if al_truthy(&(cli_main_p)) { 3071 } else { 3070 }))
 }
 
 /// General-purpose trampoline layout used by JIT hosts and by template/self-test tooling.

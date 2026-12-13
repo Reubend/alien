@@ -6,7 +6,7 @@ private func xavElfLe(_ s: String, _ off: Int64, _ n: Int64, _ i: Int64, _ acc: 
     if i == n {
         return acc
     } else {
-        return xavElfLe(s, off, n, i + 1, acc | (s[off + i] << (8 * i)))
+        return xavElfLe(s, off, n, i + 1, acc | (s[Int(off + i)] << (8 * i)))
     }
 }
 
@@ -92,7 +92,7 @@ func xavElfImageLayout(_ s: String) -> [Any] {
 private func xavElfZeroP(_ s: String, _ i: Int64, _ end: Int64) -> Bool {
     if i >= end {
         return true
-    } else if s[i] == 0 {
+    } else if s[Int(i)] == 0 {
         return xavElfZeroP(s, i + 1, end)
     } else {
         return nil
@@ -157,7 +157,7 @@ private func xavElfPrintableP(_ s: String, _ i: Int64) -> Bool {
     if i == Int64(s.count) {
         return true
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         return (c >= 32 && c <= 126 && xavElfPrintableP(s, i + 1))
     }
 }
@@ -240,7 +240,7 @@ private func xavElfReach(_ wl: [Any], _ cx: [Any], _ seen: XaiIntSet) -> XaiIntS
 private func xavElfBlkCode(_ imap: XaiInstVec, _ s: Int64, _ e: Int64) -> Int64 {
     if s >= e {
         return -1
-    } else if imap[s].0 == 0 {
+    } else if imap[Int(s)].0 == 0 {
         return xavElfBlkCode(imap, s + 1, e)
     } else {
         return s
@@ -256,7 +256,7 @@ private func xavElfDeadErr(_ b: Int64, _ nb: Int64, _ bmap: XaiBlkVec, _ imap: X
     } else if (seen.index(forKey: b) != nil) {
         return xavElfDeadErr(b + 1, nb, bmap, imap, seen, fname)
     } else {
-        let i = xavElfBlkCode(imap, bmap[b].0, bmap[b].1)
+        let i = xavElfBlkCode(imap, bmap[Int(b)].0, bmap[Int(b)].1)
         if i < 0 {
             return xavElfDeadErr(b + 1, nb, bmap, imap, seen, fname)
         } else {

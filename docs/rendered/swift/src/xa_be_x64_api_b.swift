@@ -750,7 +750,7 @@ func xaBeX64IpraApplyBlks(_ blocks: Any?, _ i: Any?, _ n: Any?, _ mblks: Any?, _
         return mblks
     } else {
         let insts = xaAirBlkInsts(xaAirVBlkAt(blocks, i))
-        let mb = mblks[i]
+        let mb = mblks[Int(i)]
         let ms = xaAirRaMblkMinsts(mb)
         let ms1 = xaBeX64IpraApplyInsts(insts, 0, xaAirVNinsts(insts), ms, ipraM, valtbl)
         return xaBeX64IpraApplyBlks(
@@ -770,7 +770,7 @@ func xaBeX64IpraApplyInsts(_ insts: Any?, _ j: Any?, _ n: Any?, _ minsts: Any?, 
     if j >= n {
         return minsts
     } else {
-        let mi = minsts[j]
+        let mi = minsts[Int(j)]
         let mask = xaBeX64IpraSiteMask(xaAirVInstAt(insts, j), mi, ipraM, valtbl)
         return xaBeX64IpraApplyInsts(
             insts,
@@ -941,7 +941,7 @@ func xaBeX64R1wPneedInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ mask: Any?) -> 
     if (i >= n || mask == 3) {
         return mask
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let m1 = (xaAirLR1wCallInsP(ins) != nil ? mask | 1 : mask)
         let m2 = ((op == "l.fix.word" && (xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0")) != nil) ? m1 | 2 : m1)
@@ -956,7 +956,7 @@ func xaBeX64R1wPneedP(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ mask: Any?) -> An
     } else if b >= nb {
         return nil
     } else {
-        let insts = xaAirBlkInsts(blocks[b])
+        let insts = xaAirBlkInsts(blocks[Int(b)])
         return xaBeX64R1wPneedP(blocks, b + 1, nb, xaBeX64R1wPneedInsts(insts, 0, Int64(insts.count), mask))
     }
 }
@@ -1012,7 +1012,7 @@ private func xaBeX64R1wBlkBits(_ insts: Any?, _ i: Any?, _ end: Any?, _ bitsM: A
     if i >= end {
         return bitsM
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let op = String(xaAirInstOp(ins))
         let ds = xaAirInstDsts(ins)
         let `as` = xaAirInstArgs(ins)
@@ -1169,7 +1169,7 @@ private func xaBeX64R1wBlkGuard(_ blk: Any?, _ blocks: Any?, _ blkidx: Any?, _ p
         let fnm = xaAirVOpArg1(fref)
         let tid = blkidx[tnm]
         let fid = blkidx[fnm]
-        let lastIns = insts[ni - 1]
+        let lastIns = insts[Int(ni - 1)]
         let lop = String(xaAirInstOp(lastIns))
         let lds = xaAirInstDsts(lastIns)
         let mname = ({
@@ -1200,11 +1200,11 @@ private func xaBeX64R1wBlkGuard(_ blk: Any?, _ blocks: Any?, _ blkidx: Any?, _ p
             !numberp(succId) ||
             succId <= 0 ||
             (nth(2, succRef)) != nil ||
-            (xaAirVHasAttrP(xaAirBlkAttrs(blocks[succId]), "handler")) != nil ||
+            (xaAirVHasAttrP(xaAirBlkAttrs(blocks[Int(succId)]), "handler")) != nil ||
             !(xaBeX64UseCnt(ucm, mname) == 1)) {
             return nil
         } else {
-            let prevIns = insts[ni - 2]
+            let prevIns = insts[Int(ni - 2)]
             let pop = String(xaAirInstOp(prevIns))
             let pds = xaAirInstDsts(prevIns)
             let xname = ({
@@ -1234,7 +1234,7 @@ private func xaBeX64R1wBlkGuard(_ blk: Any?, _ blocks: Any?, _ blkidx: Any?, _ p
                 } else if ni < 3 {
                     return nil
                 } else {
-                    let ins3 = insts[ni - 3]
+                    let ins3 = insts[Int(ni - 3)]
                     let op3 = String(xaAirInstOp(ins3))
                     let ds3 = xaAirInstDsts(ins3)
                     let as3 = xaAirInstArgs(ins3)
@@ -1302,7 +1302,7 @@ private func xaBeX64R1wAllGuards(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ blkidx
             ucm,
             vmap,
             locMap,
-            (xaBeX64R1wBlkGuard(blocks[b], blocks, blkidx, pm0, ucm, vmap, locMap), acc)
+            (xaBeX64R1wBlkGuard(blocks[Int(b)], blocks, blkidx, pm0, ucm, vmap, locMap), acc)
         )
     }
 }
@@ -1331,7 +1331,7 @@ private func xaBeX64R1wMapInter(_ ks: Any?, _ m1: Any?, _ m2: Any?, _ acc: Any?)
 private func xaBeX64R1wEdgeGuards(_ src: Any?, _ dst: Any?, _ gIn: Any?, _ guards: Any?) -> Any? {
     let gb0 = gIn[src]
     let gb = (gb0 == nil ? [:] : gb0)
-    let gd = guards[src]
+    let gd = guards[Int(src)]
     if (gd != nil && dst == gd.0) {
         return xaBeX64R1wPutAll(gd.1, gb)
     } else {
@@ -1355,7 +1355,9 @@ private func xaBeX64R1wGfEdges(_ b: Any?, _ ops: Any?, _ blocks: Any?, _ blkidx:
             }
         }())
         let sid = (br == nil ? nil : blkidx[xaAirVOpArg1(br)])
-        if (!numberp(sid) || sid <= 0 || (xaAirVHasAttrP(xaAirBlkAttrs(blocks[sid]), "handler")) != nil) {
+        if (!numberp(sid) ||
+            sid <= 0 ||
+            (xaAirVHasAttrP(xaAirBlkAttrs(blocks[Int(sid)]), "handler")) != nil) {
             return xaBeX64R1wGfEdges(b, ops.1, blocks, blkidx, guards, gIn, chg)
         } else {
             let eg = xaBeX64R1wEdgeGuards(b, sid, gIn, guards)
@@ -1397,7 +1399,7 @@ private func xaBeX64R1wGfSweep(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ blkidx: 
     } else if !(gIn.index(forKey: b) != nil) {
         return xaBeX64R1wGfSweep(blocks, b + 1, nb, blkidx, guards, gIn, chg)
     } else {
-        let tm = xaAirBlkTerm(blocks[b])
+        let tm = xaAirBlkTerm(blocks[Int(b)])
         if tm == nil {
             return xaBeX64R1wGfSweep(blocks, b + 1, nb, blkidx, guards, gIn, chg)
         } else {
@@ -1422,7 +1424,7 @@ private func xaBeX64R1wGuardFlowLoop(_ blocks: Any?, _ nb: Any?, _ blkidx: Any?,
 private func xaBeX64R1wGfSeedHandlers(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ m: Any?) -> Any? {
     if b >= nb {
         return m
-    } else if (xaAirVHasAttrP(xaAirBlkAttrs(blocks[b]), "handler")) != nil {
+    } else if (xaAirVHasAttrP(xaAirBlkAttrs(blocks[Int(b)]), "handler")) != nil {
         return xaBeX64R1wGfSeedHandlers(blocks, b + 1, nb, m.merging([b: [:]]) { _, new in new })
     } else {
         return xaBeX64R1wGfSeedHandlers(blocks, b + 1, nb, m)
@@ -1635,7 +1637,7 @@ private func xaBeX64R1wVk1SeedInsts(_ insts: Any?, _ j: Any?, _ n: Any?, _ vmap:
     if j >= n {
         return (okVal, okI64)
     } else {
-        let ins = insts[j]
+        let ins = insts[Int(j)]
         let ds = xaAirInstDsts(ins)
         let op = String(xaAirInstOp(ins))
         let `as` = xaAirInstArgs(ins)
@@ -1689,7 +1691,7 @@ private func xaBeX64R1wVk1SeedBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ vmap
     if b >= nb {
         return (okVal, okI64)
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let r0 = ((b > 0 && !((xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) != nil)) ? xaBeX64R1wVk1SeedPs(xaAirBlkParams(blk), vmap, locMap, okVal, okI64) : (okVal, okI64))
         let insts = xaAirBlkInsts(blk)
         let r1 = xaBeX64R1wVk1SeedInsts(insts, 0, Int64(insts.count), vmap, locMap, ipraM, r0.0, r0.1)
@@ -1705,7 +1707,7 @@ private func xaBeX64R1wVk1Insts(_ insts: Any?, _ j: Any?, _ n: Any?, _ gb: Any?,
     if j >= n {
         return (okVal, okI64)
     } else {
-        let ins = insts[j]
+        let ins = insts[Int(j)]
         let ds = xaAirInstDsts(ins)
         let op = String(xaAirInstOp(ins))
         let `as` = xaAirInstArgs(ins)
@@ -1823,7 +1825,7 @@ private func xaBeX64R1wIncEdges(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ incM: A
     if b >= nb {
         return incM
     } else {
-        let tm = xaAirBlkTerm(blocks[b])
+        let tm = xaAirBlkTerm(blocks[Int(b)])
         return xaBeX64R1wIncEdges(
             blocks,
             b + 1,
@@ -1862,7 +1864,7 @@ private func xaBeX64R1wSelfTcEdges(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ fnLb
     if b >= nb {
         return incM
     } else {
-        let tm = xaAirBlkTerm(blocks[b])
+        let tm = xaAirBlkTerm(blocks[Int(b)])
         let op = (tm == nil ? "" : String(xaAirTermOp(tm)))
         let ta = (tm == nil ? nil : xaAirTermArgs(tm))
         return xaBeX64R1wSelfTcEdges(
@@ -1945,7 +1947,7 @@ private func xaBeX64R1wVk1Blks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ incM: An
     if b >= nb {
         return (okVal, okI64)
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let ps = xaAirBlkParams(blk)
         let edges = incM[xaAirBlkName(blk)]
         let r0 = ({
@@ -2013,7 +2015,7 @@ private func xaBeX64R1wStripInsts(_ insts: Any?, _ i: Any?, _ n: Any?, _ tm0: An
             return nil
         }
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         if (xaBeX64R1wStripOneP(ins, tm0, okI64, gb)) != nil {
             return xaBeX64R1wStripInsts(
                 insts,
@@ -2047,7 +2049,7 @@ private func xaBeX64R1wStripBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ tm0: A
             return nil
         }
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let gb = (gIn == nil ? nil : gIn[b])
         let ni = xaBeX64R1wStripInsts(insts, 0, Int64(insts.count), tm0, okI64, gb, nil, nil)
@@ -2083,7 +2085,7 @@ func xaBeX64R1wPtInsts(_ insts: Any?, _ j: Any?, _ n: Any?, _ vtm: Any?, _ tm: A
     if j >= n {
         return (vtm, tm)
     } else {
-        let ins = insts[j]
+        let ins = insts[Int(j)]
         let ds = xaAirInstDsts(ins)
         let op = String(xaAirInstOp(ins))
         let `as` = xaAirInstArgs(ins)
@@ -2166,7 +2168,7 @@ func xaBeX64R1wPtEdges(_ args: Any?, _ fn: Any?, _ vtm: Any?, _ tm: Any?) -> Any
         }())
         let bi = (br == nil ? nil : xaAirFnBlkidx(fn)[xaAirVOpArg1(br)])
         if numberp(bi) {
-            let r = xaBeX64R1wPtParams(xaAirBlkParams(xaAirFnBlocks(fn)[bi]), nth(2, br), vtm, tm)
+            let r = xaBeX64R1wPtParams(xaAirBlkParams(xaAirFnBlocks(fn)[Int(bi)]), nth(2, br), vtm, tm)
             return xaBeX64R1wPtEdges(args.1, fn, r.0, r.1)
         } else {
             return xaBeX64R1wPtEdges(args.1, fn, vtm, tm)
@@ -2179,7 +2181,7 @@ func xaBeX64R1wPtBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ fn: Any?, _ vtm: 
     if b >= nb {
         return (vtm, tm)
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let ri = xaBeX64R1wPtInsts(insts, 0, Int64(insts.count), vtm, tm)
         let vtm1 = ri.0
@@ -3564,7 +3566,7 @@ func xaBeX64JitParMerge(_ resVec: Any?, _ idx: Any?, _ mod: Any?, _ syms: Any?, 
         let v = mod.1.1.1
         return (reverse(irsRev), (nil, (cold, (xaCmodXcmid(mod) + ((idx + 1) * xaBeX64JitParSpan()), (((((((v.merging([6: syms]) { _, new in new }).merging([7: symord]) { _, new in new }).merging([8: strs]) { _, new in new }).merging([9: strord]) { _, new in new }).merging([10: bigs]) { _, new in new }).merging([11: bigord]) { _, new in new }).merging([12: quos]) { _, new in new }).merging([13: data]) { _, new in new }))))
     } else {
-        let res = resVec[idx]
+        let res = resVec[Int(idx)]
         if res[8] >= (res[7] + xaBeX64JitParSpan()) {
             fatalError("x86-64 JIT parallel codegen: chunk label-id span exhausted")
         } else {
@@ -3908,7 +3910,7 @@ private func xaBeX64R3LatchInstsOk(_ iv: [Any], _ i: Int64, _ n: Int64) -> Any? 
     if i >= n {
         return true
     } else {
-        let op = String(xaAirInstOp(iv[i]))
+        let op = String(xaAirInstOp(iv[Int(i)]))
         if (op == "l.add" ||
             op == "l.sub" ||
             op == "l.loadx" ||
@@ -3940,7 +3942,7 @@ private func xaBeX64R3TinyLatchP(_ blk: Any?, _ blks: Any?, _ blkidx: Any?) -> A
         ({
             let `as` = xaAirTermArgs(tm)
             let tid = ((pairp(`as`) && xaAirVOpTag(`as`.0) == "blk-ref") ? blkidx[String(xaAirVOpArg1(`as`.0))] : nil)
-            return (tid != nil && (xaAirVHasAttrP(xaAirBlkAttrs(blks[tid]), "loop-header")) != nil)
+            return (tid != nil && (xaAirVHasAttrP(xaAirBlkAttrs(blks[Int(tid)]), "loop-header")) != nil)
         }()) != nil)
 }
 
@@ -3962,7 +3964,7 @@ private func xaBeX64R4FastGuardLatch(_ gid: Int64, _ b: Int64, _ blks: Any?, _ b
     if (gid <= 0 || gid == b || !(predCnt[gid] == 1)) {
         return nil
     } else {
-        let gblk = blks[gid]
+        let gblk = blks[Int(gid)]
         let gt = xaAirBlkTerm(gblk)
         let gat = xaAirBlkAttrs(gblk)
         let giv = xaAirBlkInsts(gblk)
@@ -3987,7 +3989,7 @@ private func xaBeX64R4FastGuardLatch(_ gid: Int64, _ b: Int64, _ blks: Any?, _ b
                     let pc = predCnt[t2]
                     return (pc != nil && pc <= 2)
                 }()) &&
-                (xaBeX64R3TinyLatchP(blks[t2], blks, blkidx)) != nil)
+                (xaBeX64R3TinyLatchP(blks[Int(t2)], blks, blkidx)) != nil)
             let f2Ok = (f2 != nil &&
                 f2 > 0 &&
                 !(f2 == b) &&
@@ -3996,7 +3998,7 @@ private func xaBeX64R4FastGuardLatch(_ gid: Int64, _ b: Int64, _ blks: Any?, _ b
                     let pc = predCnt[f2]
                     return (pc != nil && pc <= 2)
                 }()) &&
-                (xaBeX64R3TinyLatchP(blks[f2], blks, blkidx)) != nil)
+                (xaBeX64R3TinyLatchP(blks[Int(f2)], blks, blkidx)) != nil)
             if (t2Ok != nil && !(f2Ok != nil)) {
                 return t2
             } else if (f2Ok != nil && !(t2Ok != nil)) {
@@ -4034,7 +4036,7 @@ private func xaBeX64R3LatchFind(_ ord: Any?, _ blks: Any?, _ blkidx: Any?, _ pre
     } else {
         let b = ord.0
         let nx = cadr(ord)
-        let blk = blks[b]
+        let blk = blks[Int(b)]
         let tm = xaAirBlkTerm(blk)
         if (tm == nil ||
             !(String(xaAirTermOp(tm)) == "br") ||
@@ -4051,7 +4053,7 @@ private func xaBeX64R3LatchFind(_ ord: Any?, _ blks: Any?, _ blkidx: Any?, _ pre
                     let pc = predCnt[fid]
                     return (pc != nil && pc <= 2)
                 }()) &&
-                (xaBeX64R3TinyLatchP(blks[fid], blks, blkidx)) != nil)
+                (xaBeX64R3TinyLatchP(blks[Int(fid)], blks, blkidx)) != nil)
             let tt = (tid != nil &&
                 tid > 0 &&
                 !(tid == nx) &&
@@ -4059,7 +4061,7 @@ private func xaBeX64R3LatchFind(_ ord: Any?, _ blks: Any?, _ blkidx: Any?, _ pre
                     let pc = predCnt[tid]
                     return (pc != nil && pc <= 2)
                 }()) &&
-                (xaBeX64R3TinyLatchP(blks[tid], blks, blkidx)) != nil)
+                (xaBeX64R3TinyLatchP(blks[Int(tid)], blks, blkidx)) != nil)
             let tg = ((ft != nil || tt != nil || tid == nil) ? nil : xaBeX64R4FastGuardLatch(tid, b, blks, blkidx, predCnt))
             let fg = ((ft != nil || tt != nil || tg != nil || fid == nil) ? nil : xaBeX64R4FastGuardLatch(fid, b, blks, blkidx, predCnt))
             if (ft != nil && !(tt != nil)) {
@@ -4087,7 +4089,7 @@ private func xaBeX64R4HasSelfCallP(_ wl: Any?, _ blks: Any?, _ bi: Any?, _ fname
         return xaBeX64R4HasSelfCallP(wl.1, blks, bi, fname, seen, fuel)
     } else {
         let b = wl.0
-        let blk = blks[b]
+        let blk = blks[Int(b)]
         let iv = xaAirBlkInsts(blk)
         let tm = xaAirBlkTerm(blk)
         if (xaBeX64R4IvCallsFn(iv, 0, Int64(iv.count), fname)) != nil {
@@ -4110,7 +4112,7 @@ private func xaBeX64R4IvCallsFn(_ iv: [Any], _ i: Int64, _ n: Int64, _ fname: An
     if i >= n {
         return nil
     } else {
-        let ins = iv[i]
+        let ins = iv[Int(i)]
         let `as` = xaAirInstArgs(ins)
         if (String(xaAirInstOp(ins)) == "call" &&
             pairp(`as`) &&
@@ -4130,7 +4132,7 @@ private func xaBeX64R4ReachBlks(_ wl: Any?, _ blks: Any?, _ bi: Any?, _ seen: An
         return xaBeX64R4ReachBlks(wl.1, blks, bi, seen, fuel)
     } else {
         let b = wl.0
-        let tm = xaAirBlkTerm(blks[b])
+        let tm = xaAirBlkTerm(blks[Int(b)])
         let tgs = (tm == nil ? nil : xaAirR2eqTargs(xaAirTermArgs(tm), bi, nil))
         return xaBeX64R4ReachBlks(
             xaRevPrepend(tgs, wl.1),

@@ -1630,7 +1630,7 @@ fun xaBeX64CountFnUses(blks: Any?, nblks: Any?, vmap: Any?, nv: Any?): Any? {
     if (nv <= 0L || nv >= xaBeX64LiveVidsCap()) {
         return xaBeX64CountFnUsesBlks(blks, 0L, nblks, emptyMap())
     } else {
-        val cv = xaBeX64UcntBlks(blks, 0L, nblks, vmap, nv, i64VecMake(nv + 1L, 0L))
+        val cv = xaBeX64UcntBlks(blks, 0L, nblks, vmap, nv, LongArray((nv + 1L).toInt()) { 0L })
         if (cv[nv.toInt()] == 0L) {
             return listOf(vmap, cv)
         } else {

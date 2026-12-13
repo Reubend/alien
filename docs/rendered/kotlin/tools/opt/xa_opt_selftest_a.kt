@@ -935,7 +935,7 @@ fun xaoStTestMacroGuardAndLaws(laws: Any?): Any? {
 private fun xaoStExtractionCostOverflow(): Boolean {
     val maxCost = 1152921504606846975L
     val args = listOf(0L, 0L)
-    val slots: LongArray = i64VecMake(4L, -1L) // !unique
+    val slots: LongArray = LongArray(4) { -1L } // !unique
     val slots_2: LongArray = (slots + (0L to maxCost)) // !unique
     val sparse: XaoUniqSparseCosts = (emptyMap() + (0L to Pair(maxCost, 0L)))
     val d = xaoCostRelaxAll(

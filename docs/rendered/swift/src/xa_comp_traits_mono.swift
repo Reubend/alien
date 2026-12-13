@@ -3037,7 +3037,7 @@ func xaNvlPushVecElems(_ v: Any?, _ i: Any?, _ mode: Any?, _ acc: Any?) -> Any? 
     if i < 0 {
         return acc
     } else {
-        return xaNvlPushVecElems(v, i - 1, mode, ((mode, v[i]), acc))
+        return xaNvlPushVecElems(v, i - 1, mode, ((mode, v[Int(i)]), acc))
     }
 }
 

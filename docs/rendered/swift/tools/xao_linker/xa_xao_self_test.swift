@@ -1558,7 +1558,7 @@ func xalMktempDir(_ pfx: String) -> Any? {
     let out = cadr(ex)
     if (rc == 0 && Int64(out.count) > 0) {
         let n = Int64(out.count)
-        let clean = (out[n - 1] == 10 ? sub(out, 0, n - 1) : out)
+        let clean = (out[Int(n - 1)] == 10 ? sub(out, 0, n - 1) : out)
         return (clean, nil)
     } else {
         return (nil, "Failed to create private temporary directory")

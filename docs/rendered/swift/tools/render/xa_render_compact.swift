@@ -1249,7 +1249,7 @@ func xarCsSkipStrEsc(_ s: Any?, _ idx: Any?, _ n: Any?) -> Any? {
     if idx >= n {
         return n
     } else {
-        let cc = s[idx]
+        let cc = s[Int(idx)]
         if cc == 34 {
             return idx + 1
         } else if (cc == 92 && (idx + 1) < n) {
@@ -1279,8 +1279,8 @@ func xarCsSkipStr(_ s: Any?, _ start: Any?, _ n: Any?) -> Any? {
 func xarCsBarNameLoop(_ s: Any?, _ i: Any?, _ end: Any?, _ acc: Any?) -> Any? {
     if i >= end {
         return bytesConcat(reverse(acc))
-    } else if (s[i] == 92 && (i + 1) < end) {
-        let e = s[i + 1]
+    } else if (s[Int(i)] == 92 && (i + 1) < end) {
+        let e = s[Int(i + 1)]
         return xarCsBarNameLoop(
             s,
             i + 2,
@@ -1303,7 +1303,7 @@ func xarCsBarNameLoop(_ s: Any?, _ i: Any?, _ end: Any?, _ acc: Any?) -> Any? {
 }
 
 func xarCsBarTokP(_ s: Any?, _ i: Any?, _ end: Any?) -> Any? {
-    return ((end - i) >= 2 && s[i] == 124 && s[end - 1] == 124)
+    return ((end - i) >= 2 && s[Int(i)] == 124 && s[Int(end - 1)] == 124)
 }
 
 func xarCsDecodeSym(_ s: Any?, _ i: Any?, _ end: Any?) -> Any? {
@@ -1330,7 +1330,7 @@ func xarCsBindableSym(_ s: Any?, _ i: Any?, _ end: Any?) -> Any? {
             return low
         }
     } else {
-        let c0 = s[i]
+        let c0 = s[Int(i)]
         if (c0 >= 48 && c0 <= 57) {
             return nil
         } else if c0 == 35 {
@@ -1338,7 +1338,7 @@ func xarCsBindableSym(_ s: Any?, _ i: Any?, _ end: Any?) -> Any? {
         } else if (c0 == 45 &&
             len > 1 &&
             ({
-                let c1 = s[i + 1]
+                let c1 = s[Int(i + 1)]
                 return (c1 >= 48 && c1 <= 57)
             }())) {
             return nil
@@ -1759,7 +1759,7 @@ func xarCsHandleAtom(_ src: Any?, _ i: Any?, _ end: Any?, _ n: Any?, _ topfns: A
                         !(topfns.index(forKey: "map") != nil) &&
                         ({
                             let nxt = xarSkipWs(src, end, n)
-                            return (nxt < n && src[nxt] == 41)
+                            return (nxt < n && src[Int(nxt)] == 41)
                         }())) {
                         return ((nfr, rem), end, xarCsEmit(src, spanStart, i, "map", out))
                     } else {
@@ -1873,7 +1873,7 @@ func xarCsLoopAnn(_ src: Any?, _ idx: Any?, _ n: Any?, _ topfns: Any?, _ stk: An
         let finalOut = (spanStart < n ? (sub(src, spanStart, n), out) : out)
         return bytesConcat(reverse(finalOut))
     } else {
-        let cc = src[i]
+        let cc = src[Int(i)]
         let needAnn = (annotate != nil && stk == nil && pending == nil && pairp(remForms) && !(cc == 41))
         let out0 = (needAnn != nil ? xarCsEmit(src, spanStart, i, xarAnnotateLine(remForms.0, "compact"), out) : out)
         let span0 = (needAnn != nil ? i : spanStart)
@@ -1883,7 +1883,7 @@ func xarCsLoopAnn(_ src: Any?, _ idx: Any?, _ n: Any?, _ topfns: Any?, _ stk: An
         } else if cc == 96 {
             return xarCsLoopAnn(src, i + 1, n, topfns, stk, ("qq", pending), span0, out0, annotate, rem0)
         } else if cc == 44 {
-            let nxt = (((i + 1) < n && src[i + 1] == 64) ? i + 2 : i + 1)
+            let nxt = (((i + 1) < n && src[Int(i + 1)] == 64) ? i + 2 : i + 1)
             return xarCsLoopAnn(src, nxt, n, topfns, stk, ("uq", pending), span0, out0, annotate, rem0)
         } else if cc == 40 {
             return xarCsLoopAnn(
@@ -1898,7 +1898,7 @@ func xarCsLoopAnn(_ src: Any?, _ idx: Any?, _ n: Any?, _ topfns: Any?, _ stk: An
                 annotate,
                 rem0
             )
-        } else if (cc == 35 && (i + 1) < n && src[i + 1] == 40) {
+        } else if (cc == 35 && (i + 1) < n && src[Int(i + 1)] == 40) {
             let b = (stk == nil ? [:] : stk.0[3])
             return xarCsLoopAnn(
                 src,
@@ -2369,7 +2369,7 @@ func xarPyIdentSpanP(_ s: Any?, _ i: Any?, _ end: Any?) -> Any? {
     if i >= end {
         return true
     } else {
-        let b = s[i]
+        let b = s[Int(i)]
         if ((b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 95) {
             return xarPyIdentSpanP(s, i + 1, end)
         } else {
@@ -2401,7 +2401,7 @@ func xarPyHasParamAnnLoop(_ body: Any?, _ i: Any?, _ n: Any?) -> Any? {
             }
         } else if (llen >= 6 &&
             ({
-                let c0 = body[i]
+                let c0 = body[Int(i)]
                 return ((c0 >= 97 && c0 <= 122) || (c0 >= 65 && c0 <= 90) || c0 == 95)
             }())) {
             let col = stringFind(body, ": ", i)

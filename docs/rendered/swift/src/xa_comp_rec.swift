@@ -45,7 +45,7 @@ func xaRecKeyByteOkP(_ c: Any?) -> Any? {
 func xaRecKeyCharsOkP(_ s: Any?, _ i: Any?) -> Any? {
     if i >= Int64(s.count) {
         return true
-    } else if xaRecKeyByteOkP(s[i]) != nil {
+    } else if xaRecKeyByteOkP(s[Int(i)]) != nil {
         return xaRecKeyCharsOkP(s, i + 1)
     } else {
         return nil
@@ -84,9 +84,9 @@ func xaRecStrLtAt(_ a: Any?, _ b: Any?, _ i: Any?) -> Any? {
         return nil
     } else if i >= Int64(a.count) {
         return true
-    } else if a[i] < b[i] {
+    } else if a[Int(i)] < b[Int(i)] {
         return true
-    } else if a[i] > b[i] {
+    } else if a[Int(i)] > b[Int(i)] {
         return nil
     } else {
         return xaRecStrLtAt(a, b, i + 1)
@@ -369,7 +369,7 @@ func xaRecRdDelimP(_ c: Any?) -> Any? {
 func xaRecRdTokEnd(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return n
-    } else if xaRecRdDelimP(s[i]) != nil {
+    } else if xaRecRdDelimP(s[Int(i)]) != nil {
         return i
     } else {
         return xaRecRdTokEnd(s, i + 1, n)
@@ -380,7 +380,7 @@ func xaRecRdTokEnd(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
 func xaRecRdBarEnd(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return n
-    } else if s[i] == 124 {
+    } else if s[Int(i)] == 124 {
         return i + 1
     } else {
         return xaRecRdBarEnd(s, i + 1, n)
@@ -393,7 +393,7 @@ func xaRecRdIntP(_ tk: Any?, _ i: Any?) -> Any? {
         return i > ((tk[0] == 45 ? 1 : 0))
     } else if (i == 0 && tk[0] == 45) {
         return xaRecRdIntP(tk, 1)
-    } else if (tk[i] >= 48 && tk[i] <= 57) {
+    } else if (tk[Int(i)] >= 48 && tk[Int(i)] <= 57) {
         return xaRecRdIntP(tk, i + 1)
     } else {
         return nil
@@ -419,7 +419,7 @@ func xaRecRdAtom(_ tk: Any?) -> Any? {
 
 /// Reads the token at `i` into `(datum . next-index)`, handling `|...|` symbols.
 func xaRecRdToken(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
-    if s[i] == 124 {
+    if s[Int(i)] == 124 {
         let e = xaRecRdBarEnd(s, i + 1, n)
         return (stringToSymbol(sub(s, i + 1, e - 1)), e)
     } else {
@@ -433,15 +433,15 @@ func xaRecRdToken(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
 func xaRecRdLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ cur: Any?, _ stk: Any?) -> Any? {
     if i >= n {
         return cur.0
-    } else if xaRecRdDelimP(s[i]) != nil {
-        if s[i] == 40 {
+    } else if xaRecRdDelimP(s[Int(i)]) != nil {
+        if s[Int(i)] == 40 {
             return xaRecRdLoop(s, i + 1, n, nil, (cur, stk))
-        } else if s[i] == 41 {
+        } else if s[Int(i)] == 41 {
             return xaRecRdLoop(s, i + 1, n, (reverse(cur), stk.0), stk.1)
         } else {
             return xaRecRdLoop(s, i + 1, n, cur, stk)
         }
-    } else if s[i] == 39 {
+    } else if s[Int(i)] == 39 {
         let tr = xaRecRdToken(s, i + 1, n)
         return xaRecRdLoop(s, tr.1, n, (["quote", tr.0], cur), stk)
     } else {
@@ -483,7 +483,7 @@ func xaRecFnv32Loop(_ s: Any?, _ i: Any?, _ h: Any?) -> Any? {
     if i >= Int64(s.count) {
         return h
     } else {
-        return xaRecFnv32Loop(s, i + 1, ((h ^ s[i]) * 16777619) & 4294967295)
+        return xaRecFnv32Loop(s, i + 1, ((h ^ s[Int(i)]) * 16777619) & 4294967295)
     }
 }
 
@@ -2468,7 +2468,7 @@ private func xaAirPtwCollectFbox(_ sites: Any?, _ blocks: Any?, _ acc: Any?) -> 
     } else {
         let s = sites.0
         let f = nth(3, s)
-        let m = xaAirPtwMatchFboxCold(blocks[f])
+        let m = xaAirPtwMatchFboxCold(blocks[Int(f)])
         return xaAirPtwCollectFbox(
             sites.1,
             blocks,
@@ -2588,7 +2588,7 @@ private func xaAirPtwScanBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ deadf: An
     } else if ((deadf.index(forKey: b) != nil) || (fboxm.index(forKey: b) != nil)) {
         return xaAirPtwScanBlks(blocks, b + 1, nb, deadf, fboxm, callees)
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let term = xaAirBlkTerm(blk)
         let top = (term == nil ? "" : String(xaAirTermOp(term)))
@@ -2628,7 +2628,7 @@ private func xaAirPtwScanBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ deadf: An
 private func xaAirPtwHasLoopP(_ blocks: Any?, _ b: Any?, _ nb: Any?) -> Any? {
     if b >= nb {
         return nil
-    } else if (xaAirVHasAttrP(xaAirBlkAttrs(blocks[b]), "loop-header")) != nil {
+    } else if (xaAirVHasAttrP(xaAirBlkAttrs(blocks[Int(b)]), "loop-header")) != nil {
         return true
     } else {
         return xaAirPtwHasLoopP(blocks, b + 1, nb)
@@ -3016,7 +3016,7 @@ private func xaAirPtwWalkPass(_ rpo: Any?, _ blocks: Any?, _ preds: Any?, _ dead
                 retSeen
             )
         } else {
-            let blk = blocks[b]
+            let blk = blocks[Int(b)]
             let es = preds[b]
             let bps = xaAirBlkParams(blk)
             let st0 = ({
@@ -3940,7 +3940,7 @@ private func xaAirPtwInlineColdBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ sk:
     if b >= nb {
         return xaAirListToVec(xaAppendFast(reverse(acc), extra))
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let bSt = nameSt[xaAirBlkName(blk)]
         let er0 = xaAirPtwExpandColdFbip(blk, b, sk, bSt, uses)
         let er1 = (er0 == nil ? xaAirPtwExpandColdU8w(blk, b, sk, bSt, uses) : er0)
@@ -3973,7 +3973,7 @@ private func xaAirPtwNameExits(_ blocks: Any?, _ i: Any?, _ nb: Any?, _ exits: A
             i + 1,
             nb,
             exits,
-            (st == nil ? acc : acc.merging([xaAirBlkName(blocks[i]): st]) { _, new in new })
+            (st == nil ? acc : acc.merging([xaAirBlkName(blocks[Int(i)]): st]) { _, new in new })
         )
     }
 }
@@ -4010,7 +4010,7 @@ private func xaAirPtwRetargetBlks(_ blocks: Any?, _ b: Any?, _ nb: Any?, _ twins
     if b >= nb {
         return xaAirListToVec(reverse(acc))
     } else {
-        let blk = blocks[b]
+        let blk = blocks[Int(b)]
         let insts = xaAirBlkInsts(blk)
         let ninsts = xaAirPtwRetargetInsts(insts, 0, xaAirVNinsts(insts), twins, nil)
         let term = xaAirBlkTerm(blk)
@@ -4091,7 +4091,7 @@ private func xaAirPtwReplaceB0(_ blocks: Any?, _ i: Any?, _ nb: Any?, _ nb0: Any
     if i >= nb {
         return xaAirListToVec(reverse(acc))
     } else {
-        return xaAirPtwReplaceB0(blocks, i + 1, nb, nb0, ((i == 0 ? nb0 : blocks[i]), acc))
+        return xaAirPtwReplaceB0(blocks, i + 1, nb, nb0, ((i == 0 ? nb0 : blocks[Int(i)]), acc))
     }
 }
 
@@ -4179,7 +4179,7 @@ private func xaAirPtwElideLvWdisp(_ blocks: Any?, _ i: Any?, _ nb: Any?, _ nst: 
     if i >= nb {
         return xaAirListToVec(reverse(acc))
     } else {
-        let blk = blocks[i]
+        let blk = blocks[Int(i)]
         let bSt = ((xaAirVHasAttrP(xaAirBlkAttrs(blk), "lv-wdisp")) != nil ? nst[xaAirBlkName(blk)] : nil)
         let nblk = ({
             if bSt == nil {
@@ -4298,7 +4298,7 @@ private func xaAirPtwShiftBlks(_ blocks: Any?, _ i: Any?, _ nb: Any?, _ off: Any
     if i >= nb {
         return reverse(acc)
     } else {
-        let b = blocks[i]
+        let b = blocks[Int(i)]
         return xaAirPtwShiftBlks(
             blocks,
             i + 1,
@@ -5003,7 +5003,7 @@ func xaAirR2vDefPos(_ insts: [Any], _ i: Int64, _ n: Int64, _ defM: Any?, _ posM
     if i >= n {
         return (defM, posM)
     } else {
-        let ins = insts[i]
+        let ins = insts[Int(i)]
         let ds = xaAirInstDsts(ins)
         if (pairp(ds) && ds.1 == nil) {
             let dn = xaAirVDstName(ds.0)

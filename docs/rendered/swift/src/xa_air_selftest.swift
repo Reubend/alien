@@ -1735,7 +1735,7 @@ func xaAirVP1StoresPtrP(_ opstr: Any?, _ args: Any?, _ defd: Any?) -> Any? {
 private func xaAirVP1BlksVecP(_ blks: Any?, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return true
-    } else if !vecp(xaAirBlkInsts(blks[i])) {
+    } else if !vecp(xaAirBlkInsts(blks[Int(i)])) {
         return nil
     } else {
         return xaAirVP1BlksVecP(blks, i + 1, n)
@@ -1747,7 +1747,7 @@ private func xaAirVP1Norm(_ src: Any?, _ i: Int64, _ n: Int64, _ acc: Any?) -> [
     if (vecp(src) ? i >= n : src == nil) {
         return xaAirListToVec(reverse(acc))
     } else {
-        let blk = (vecp(src) ? src[i] : src.0)
+        let blk = (vecp(src) ? src[Int(i)] : src.0)
         let `is` = xaAirBlkInsts(blk)
         let nb = ({
             if vecp(`is`) {
@@ -1795,7 +1795,7 @@ func xaAirVP1Run(_ fn: Any?, _ rpoNum: Any?, _ rstackM: Any?, _ fnMap: Any?, _ p
             let pmap = nth(0, c1)
             let nbits = nth(1, c1)
             let nw = ((nbits - 1) / 58) + 1
-            let zbs = (nw == 1 ? 0 : i64VecMake(nw, 0))
+            let zbs = (nw == 1 ? 0 : [Int64](repeating: 0, count: Int(nw)))
             let b0d0 = xaAirVP1BsSeed(xaAirFnParams(fn), valtbl, pmap, zbs, nw)
             let b0d = xaAirVP1BsSeed(xaAirBlkParams(blocks[0]), valtbl, pmap, b0d0, nw)
             let ctx = [pmap, nw, zbs, blocks, xaAirFnBlkidx(fn), fnMap, privP, rstackM, xaAirFnName(fn)]
@@ -1804,8 +1804,8 @@ func xaAirVP1Run(_ fn: Any?, _ rpoNum: Any?, _ rstackM: Any?, _ fnMap: Any?, _ p
                 ctx,
                 vecSet(xaAirMkVecFill(nb, zbs), 0, b0d),
                 xaAirMkVecFill(nb, zbs),
-                i64VecSet(i64VecMake(nb, 0), 0, 1),
-                i64VecSet(i64VecMake(nb, 0), 0, 1)
+                i64VecSet([Int64](repeating: 0, count: Int(nb)), 0, 1),
+                i64VecSet([Int64](repeating: 0, count: Int(nb)), 0, 1)
             )
             return xaAirVP1BsEmit(blocks, 0, nb, rpoNum, nth(0, df), nth(1, df), nth(2, df), ctx, errs)
         }
@@ -4490,7 +4490,7 @@ private func xaAirM4aInstsToList(_ v: Any?, _ i: Int64, _ n: Int64, _ acc: Any?)
     if i >= n {
         return reverse(acc)
     } else {
-        let ins = v[i]
+        let ins = v[Int(i)]
         return xaAirM4aInstsToList(
             v,
             i + 1,
@@ -4513,7 +4513,7 @@ private func xaAirM4aBlksToList(_ blks: Any?, _ i: Int64, _ n: Int64, _ acc: Any
     if i >= n {
         return reverse(acc)
     } else {
-        let b = blks[i]
+        let b = blks[Int(i)]
         let `is` = xaAirBlkInsts(b)
         let tm = xaAirBlkTerm(b)
         let ltm = (tm == nil ? nil : ["air-term", xaAirTermOp(tm), xaAirTermArgs(tm), xaAirTermSrc(tm), xaAirTermAttrs(tm)])

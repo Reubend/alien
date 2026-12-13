@@ -4763,60 +4763,8 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
       sexp(sexp(al_sym("m"), al_sym("i64"))),
       al_sym("->"),
       nullptr,
-      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
-      sexp(
-        al_sym("if"),
-        sexp(
-          al_sym("!="),
-          sexp(
-            al_sym("xadd"),
-            al_sym("i64"),
-            sexp(al_sym("i64->ptr"), al_sym("m")),
-            int64_t{8},
-            int64_t{-1}
-          ),
-          int64_t{1}
-        ),
-        sexp(al_sym("ret"))
-      ),
-      sexp(
-        al_sym("let"),
-        sexp(
-          sexp(
-            al_sym("bytes"),
-            al_sym("i64"),
-            sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("m")), int64_t{0})
-          )
-        ),
-        sexp(
-          al_sym("impl"),
-          sexp(
-            al_sym("linux-kernel"),
-            sexp(
-              al_sym("if"),
-              sexp(
-                al_sym("!="),
-                sexp(
-                  al_sym("and"),
-                  sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("m")), int64_t{16}),
-                  int64_t{4}
-                ),
-                int64_t{0}
-              ),
-              sexp(al_sym("tailcall"), "rt_w1s_slab_pool_put", al_sym("m"), al_sym("bytes"))
-            ),
-            sexp(al_sym("sys-void"), al_sym("munmap"), al_sym("m"), al_sym("bytes"))
-          ),
-          sexp(
-            al_sym("apple"),
-            sexp(al_sym("call-void"), "rt_pal_munmap_raw", al_sym("m"), al_sym("bytes"))
-          ),
-          sexp(
-            al_sym("portable"),
-            sexp(al_sym("sys-void"), al_sym("munmap"), al_sym("m"), al_sym("bytes"))
-          )
-        )
-      )
+      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(al_sym("tailcall"), "rt_w1s_slab_drop_tc", al_sym("m"))
     )
   );
 }

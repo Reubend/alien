@@ -39,7 +39,7 @@ private func astPushVec(_ v: [Any], _ i: Int64, _ n: Int64, _ d: Int64, _ stk: A
     if i >= n {
         return stk
     } else {
-        return astPushVec(v, i + 1, n, d, ([v[i], d], stk))
+        return astPushVec(v, i + 1, n, d, ([v[Int(i)], d], stk))
     }
 }
 
@@ -103,7 +103,7 @@ private func rstripNlLoop(_ s: String, _ end: Int64) -> String {
     if end <= 0 {
         return ""
     } else {
-        let cc = s[end - 1]
+        let cc = s[Int(end - 1)]
         if (cc == 10 || cc == 13) {
             return rstripNlLoop(s, end - 1)
         } else {

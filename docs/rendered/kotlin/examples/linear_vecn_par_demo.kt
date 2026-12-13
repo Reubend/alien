@@ -161,8 +161,8 @@ fun parBorrowFbip(v: LongArray, idx: Long, `val`: Long): Long {
 
 // Runs the linear-length vector algebra and zero-copy par-let borrow + FBIP reuse showcase.
 fun main(): LinearReport {
-    val a = i64VecSet(i64VecMake(2L, 10L), 1L, 20L)
-    val b = i64VecSet(i64VecSet(i64VecMake(3L, 30L), 1L, 40L), 2L, 50L)
+    val a = i64VecSet(LongArray(2) { 10L }, 1L, 20L)
+    val b = i64VecSet(i64VecSet(LongArray(3) { 30L }, 1L, 40L), 2L, 50L)
     val ab = joinTracks(a, b)
     val abP = pushSample(ab, 60L)
     val tailV = dropFirst(abP)
@@ -173,7 +173,7 @@ fun main(): LinearReport {
     val rejoined = splitRejoin(ab, a, b)
     val shifted = shiftWindow(a, 99L)
     val dblN = doubleLenCheck(a, joinTracks(a, a))
-    val u0: LongArray = i64VecMake(6L, 1L) // !unique
+    val u0: LongArray = LongArray(6) { 1L } // !unique
     val u1: LongArray = i64VecSet(i64VecSet(i64VecSet(u0, 1L, 2L), 2L, 3L), 3L, 4L) // !unique
     val uniq: LongArray = i64VecSet(i64VecSet(u1, 4L, 5L), 5L, 6L) // !unique
     val fbipTotal = parBorrowFbip(uniq, 2L, 13L)

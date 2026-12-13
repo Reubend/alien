@@ -915,8 +915,8 @@ func xavAmirHpProveEdge(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b: XaiSt
     if (hp == nil || (nth(4, hp)) == nil || (e - s) < 2) {
         return (-1, -1, 0)
     } else {
-        let ins1 = imap[e - 2]
-        let ins0 = imap[e - 1]
+        let ins1 = imap[Int(e - 2)]
+        let ins0 = imap[Int(e - 1)]
         let op1 = ins1.0
         let op0 = ins0.0
         if !(op1 == 22 && (op0 == 5 || op0 == 6)) {
@@ -2332,7 +2332,7 @@ func xavVidSimLoop(_ imap: XaiInstVec, _ idx: Int64, _ limit: Int64, _ vids: Xai
     if idx >= limit {
         return vids
     } else {
-        let ins = imap[idx]
+        let ins = imap[Int(idx)]
         let op = ins.0
         if op == 1 {
             let d = xavI1(ins)
@@ -2481,9 +2481,9 @@ func xavImplIdiomW(_ imap: XaiInstVec, _ lo: Int64, _ idx: Int64, _ f: Int64) ->
     if (idx - 3) < lo {
         return -1
     } else {
-        let i1 = imap[idx - 1]
-        let i2 = imap[idx - 2]
-        let i3 = imap[idx - 3]
+        let i1 = imap[Int(idx - 1)]
+        let i2 = imap[Int(idx - 2)]
+        let i3 = imap[Int(idx - 3)]
         if (i1.0 == 140 &&
             nth(1, i1) == "e" &&
             nth(2, i1) == f &&
@@ -2659,7 +2659,7 @@ func xavEqiSimLoop(_ imap: XaiInstVec, _ lo: Int64, _ idx: Int64, _ limit: Int64
     if idx >= limit {
         return (vids, impl, slots)
     } else {
-        let ins = imap[idx]
+        let ins = imap[Int(idx)]
         let op = ins.0
         let slots2 = xavSlotEqStep(ins, vids, slots)
         if op == 1 {
@@ -2740,8 +2740,8 @@ func xavImplGuardEdge(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b: XaiStrI
     if (!pairp(impl0) || (i0 - 1) < s) {
         return (-1, 0)
     } else {
-        let ins0 = imap[i0]
-        let ins1 = imap[i0 - 1]
+        let ins0 = imap[Int(i0)]
+        let ins1 = imap[Int(i0 - 1)]
         if !((ins0.0 == 5 || ins0.0 == 6) &&
             ins1.0 == 28 &&
             numberp(nth(1, ins1)) &&
@@ -2790,7 +2790,7 @@ func xavEqAddrBlks(_ imap: XaiInstVec, _ i: Int64, _ n: Int64, _ l2b: XaiStrIntM
     if i >= n {
         return acc
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         return xavEqAddrBlks(
             imap,
             i + 1,
@@ -2807,7 +2807,7 @@ func xavEqHasFxTestP(_ imap: XaiInstVec, _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return nil
     } else {
-        let ins = imap[i]
+        let ins = imap[Int(i)]
         if ((ins.0 == 13 || ins.0 == 31) && nth(2, ins) == 7) {
             return true
         } else {
@@ -2848,7 +2848,7 @@ func xavEqWl(_ wl: XaiIntList, _ nb: Int64, _ bmap: XaiBlkVec, _ imap: XaiInstVe
         return [:]
     } else {
         let b = wl.0
-        let br = bmap[b]
+        let br = bmap[Int(b)]
         let out = xavEqiTransfer(imap, br.0, br.1, inM[b])
         let (succs, _isJtbl, err, _disp) = xavAmirBlockSuccs(b, nb, bmap, imap, llist, l2b, fnName, hasJtblMeta, jtblMap)
         if err != nil {
@@ -2926,7 +2926,7 @@ private func xavFxGuardSlotScan(_ imap: XaiInstVec, _ s: Int64, _ j: Int64, _ tr
     if j < s {
         return nil
     } else {
-        let ins = imap[j]
+        let ins = imap[Int(j)]
         let op = ins.0
         if (op == 2 && nth(1, ins) == tr && nth(2, ins) == 5) {
             let off = nth(3, ins)
@@ -2966,8 +2966,8 @@ private func xavFxGuardSlotScan(_ imap: XaiInstVec, _ s: Int64, _ j: Int64, _ tr
 func xavFxGuardPreJcc(_ imap: XaiInstVec, _ s: Int64, _ i0: Int64) -> (Int64, Int64) {
     let k1 = i0 - 1
     if (i0 - 3) >= s {
-        let a = imap[k1]
-        let b = imap[i0 - 2]
+        let a = imap[Int(k1)]
+        let b = imap[Int(i0 - 2)]
         if (a.0 == 141 &&
             numberp(nth(1, a)) &&
             nth(1, a) >= 0 &&
@@ -2996,12 +2996,12 @@ func xavFxGuardSlot(_ imap: XaiInstVec, _ s: Int64, _ e: Int64) -> XaiIntList {
         if k <= s {
             return nil
         } else {
-            let ins1 = imap[k]
+            let ins1 = imap[Int(k)]
             let tr = ((ins1.0 == 13 && nth(2, ins1) == 7) ? nth(1, ins1) : -1)
             if (tr < 0 || tr == 5 || !((killM & xavBitm(tr)) == 0)) {
                 return nil
             } else {
-                let prev = imap[k - 1]
+                let prev = imap[Int(k - 1)]
                 if (prev.0 == 25 && nth(1, prev) == tr && (k - 2) >= s) {
                     let r2 = nth(2, prev)
                     let s1 = xavFxGuardSlotScan(imap, s, k - 2, tr, nil)
@@ -3034,10 +3034,10 @@ private func xavFxGuardMask(_ imap: XaiInstVec, _ s: Int64, _ k: Int64, _ reg: I
     let km = (65535 ^ killM) & 65535
     if ((k - 1) >= s &&
         ({
-            let p = imap[k - 1]
+            let p = imap[Int(k - 1)]
             return (p.0 == 25 && nth(1, p) == reg)
         }())) {
-        let p = imap[k - 1]
+        let p = imap[Int(k - 1)]
         let r2 = nth(2, p)
         let vids = xavVidSimLoop(imap, s, k - 1, xavEqToVids(eq0, 0, [:]), 16)
         let v1 = vids[reg, default: reg]
@@ -3060,7 +3060,7 @@ func xavFxGuardEdge(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b: XaiStrInt
     if i0 < (s + 1) {
         return (-1, 0)
     } else {
-        let ins0 = imap[i0]
+        let ins0 = imap[Int(i0)]
         let op0 = ins0.0
         let fxBlk = ({
             if !(op0 == 5 || op0 == 6) {
@@ -3094,7 +3094,7 @@ func xavFxGuardEdge(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b: XaiStrInt
             return (-1, 0)
         } else {
             let (k, killM) = xavFxGuardPreJcc(imap, s, i0)
-            let ins1 = imap[k]
+            let ins1 = imap[Int(k)]
             if (ins1.0 == 13 && nth(2, ins1) == 7) {
                 return (fxBlk, xavFxGuardMask(imap, s, k, nth(1, ins1), killM, eq0))
             } else if (ins1.0 == 31 && nth(2, ins1) == 7) {
@@ -3102,10 +3102,10 @@ func xavFxGuardEdge(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b: XaiStrInt
             } else if (k >= (s + 1) &&
                 ((ins1.0 == 28 && nth(1, ins1) == nth(2, ins1)) || (ins1.0 == 10 && nth(2, ins1) == 0)) &&
                 ({
-                    let ins2 = imap[k - 1]
+                    let ins2 = imap[Int(k - 1)]
                     return (ins2.0 == 31 && nth(1, ins2) == nth(1, ins1) && nth(2, ins2) == 7)
                 }())) {
-                return (fxBlk, xavFxGuardMask(imap, s, k - 1, nth(1, imap[k - 1]), killM, eq0))
+                return (fxBlk, xavFxGuardMask(imap, s, k - 1, nth(1, imap[Int(k - 1)]), killM, eq0))
             } else {
                 return (-1, 0)
             }
@@ -3121,8 +3121,8 @@ func xavFxGuardEdge(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b: XaiStrInt
 /// and its zero extension, no flag write between them and the jcc) leave r = 0 exactly where cc is false: the
 /// fallthrough of a jcc on cc itself, or the target of one on its e/ne negation.
 private func xavZeroGuardShape(_ imap: XaiInstVec, _ s: Int64, _ i0: Int64) -> (Int64, String, Bool) {
-    let cc0 = nth(1, imap[i0])
-    let ins1 = imap[i0 - 1]
+    let cc0 = nth(1, imap[Int(i0)])
+    let ins1 = imap[Int(i0 - 1)]
     let op1 = ins1.0
     if (op1 == 28 && numberp(nth(1, ins1)) && nth(1, ins1) == nth(2, ins1)) {
         return (nth(1, ins1), cc0, true)
@@ -3140,7 +3140,7 @@ private func xavZeroGuardShape(_ imap: XaiInstVec, _ s: Int64, _ i0: Int64) -> (
         (xavI32OkP(nth(2, ins1))) != nil) {
         return (nth(1, ins1), cc0, nil)
     } else if (op1 == 141 && numberp(nth(1, ins1)) && (i0 - 2) >= s) {
-        let ins2 = imap[i0 - 2]
+        let ins2 = imap[Int(i0 - 2)]
         let r = nth(1, ins1)
         if !(ins2.0 == 140 && stringp(nth(1, ins2)) && nth(2, ins2) == r) {
             return (-1, "", nil)
@@ -3164,14 +3164,14 @@ private func xavZeroGuardShape(_ imap: XaiInstVec, _ s: Int64, _ i0: Int64) -> (
 /// `(values z-blk mask)` (still subject to `xav-fx-vk-mask` R2-03 filtering).
 func xavZeroGuardEdge(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b: XaiStrIntMap, _ fallBlk: Int64, _ eq0: Any?) -> Any? {
     let i0 = e - 1
-    if (i0 < (s + 1) || !(imap[i0].0 == 5 || imap[i0].0 == 6)) {
+    if (i0 < (s + 1) || !(imap[Int(i0)].0 == 5 || imap[Int(i0)].0 == 6)) {
         return (-1, 0)
     } else {
         let (r, cc, copiesP) = xavZeroGuardShape(imap, s, i0)
         if (r < 0 || r >= 16) {
             return (-1, 0)
         } else {
-            let tgt = nth(2, imap[i0])
+            let tgt = nth(2, imap[Int(i0)])
             let tk = xavLblKey(tgt)
             let zBlk = ({
                 if cc == "ne" {
@@ -3207,11 +3207,11 @@ func xavZeroGuardEdge(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b: XaiStrI
 /// comparison strictly excludes `nil` (7) on one outgoing edge, returning `(values nn-blk r)` (`-1 -1` if none).
 func xavNonnilGuardEdge(_ imap: XaiInstVec, _ s: Int64, _ e: Int64, _ l2b: XaiStrIntMap, _ fallBlk: Int64) -> (Int64, Int64) {
     let i0 = e - 1
-    if (i0 < (s + 1) || !(imap[i0].0 == 5 || imap[i0].0 == 6)) {
+    if (i0 < (s + 1) || !(imap[Int(i0)].0 == 5 || imap[Int(i0)].0 == 6)) {
         return (-1, -1)
     } else {
-        let ins0 = imap[i0]
-        let ins1 = imap[i0 - 1]
+        let ins0 = imap[Int(i0)]
+        let ins1 = imap[Int(i0 - 1)]
         let cc = nth(1, ins0)
         let tgt = nth(2, ins0)
         let r = ({
@@ -3771,9 +3771,9 @@ private func xavA64ScanXstrFn(_ insts: [Any], _ idx: Int64, _ entries: [Any], _ 
                     fixnump(loc.1) != nil &&
                     loc.0 >= 0 &&
                     loc.0 < Int64(bvecs.count)) {
-                    let iv = bvecs[loc.0]
+                    let iv = bvecs[Int(loc.0)]
                     if (loc.1 >= 0 && loc.1 < Int64(iv.count)) {
-                        let dn = xavA64AirConstDataNm(iv[loc.1])
+                        let dn = xavA64AirConstDataNm(iv[Int(loc.1)])
                         if dn == "" {
                             return -1
                         } else {
@@ -3904,7 +3904,7 @@ func xavA64BuildXstrLens(_ mirFns: [Any], _ lmod: Any?, _ roSet: XaiStrSet) -> X
 private func xavA64FixvecElemsOkP(_ v: [Any], _ i: Int64, _ n: Int64) -> Bool {
     if i >= n {
         return true
-    } else if !(fixnump(v[i]) != nil) {
+    } else if !(fixnump(v[Int(i)]) != nil) {
         return nil
     } else {
         return xavA64FixvecElemsOkP(v, i + 1, n)
@@ -3969,11 +3969,11 @@ private func xavA64ScanFxvFn(_ insts: [Any], _ idx: Int64, _ entries: [Any], _ b
                 loc.0 >= 0 &&
                 loc.0 < Int64(bvecs.count) &&
                 ({
-                    let iv = bvecs[loc.0]
+                    let iv = bvecs[Int(loc.0)]
                     return (loc.1 >= 0 &&
                         loc.1 < Int64(iv.count) &&
                         ({
-                            let dn = xavA64AirConstDataNm(iv[loc.1])
+                            let dn = xavA64AirConstDataNm(iv[Int(loc.1)])
                             return (!(dn == "") && (fv.index(forKey: dn) != nil))
                         }()))
                 }()) != nil)
@@ -4107,7 +4107,7 @@ func xavA64SaStepRoUbnd(_ op: String, _ ins: [Any], _ imap: [Any], _ i: Int64, _
             let s1 = (newSo == nil ? [:] : newSo).merging([500 + d: 2]) { _, new in new }
             let cc = xavI2(ins)
             if ((cc == "cc" || cc == "lo" || cc == "b") && i > 0) {
-                let p1 = imap[i - 1]
+                let p1 = imap[Int(i - 1)]
                 if (p1.0 == "cmp-i" &&
                     fixnump(xavI1(p1)) != nil &&
                     xavI1(p1) >= 0 &&
@@ -4132,7 +4132,7 @@ func xavA64SaStepRoUbnd(_ op: String, _ ins: [Any], _ imap: [Any], _ i: Int64, _
 /// Refine `sp-off[500+r]` upper bound on the outgoing edge of `bcond` (including `(add-i t r c) (cmp-i t k)` when `r`
 /// already has a non-wrapping bound) or `cbz` (via `5000+d`) for an `is-ro` summary function.
 func xavA64SaRefineRoUbnd(_ sv: [Any], _ imap: [Any], _ s: Int64, _ i0: Int64, _ taken: Bool) -> [Any] {
-    let ins0 = imap[i0]
+    let ins0 = imap[Int(i0)]
     let op0 = ins0.0
     let so = sv[15]
     if (op0 == "cbz" && !taken && so != nil && (so.index(forKey: 5000 + xavI1(ins0)) != nil)) {
@@ -4146,7 +4146,7 @@ func xavA64SaRefineRoUbnd(_ sv: [Any], _ imap: [Any], _ s: Int64, _ i0: Int64, _
             return sv.merging([15: so.merging([500 + sr: k]) { _, new in new }]) { _, new in new }
         }
     } else if (op0 == "bcond" && i0 >= (s + 1)) {
-        let p1 = imap[i0 - 1]
+        let p1 = imap[Int(i0 - 1)]
         let cc = xavI1(ins0)
         if (p1.0 == "cmp-i" &&
             fixnump(xavI1(p1)) != nil &&
@@ -4175,7 +4175,7 @@ func xavA64SaRefineRoUbnd(_ sv: [Any], _ imap: [Any], _ s: Int64, _ i0: Int64, _
                 let so1 = ((ov > 0 && (ov & 2147483647) <= nb) ? so : (so == nil ? [:] : so).merging([500 + r: nb]) { _, new in new })
                 let so2 = ({
                     if i0 >= (s + 2) {
-                        let p2 = imap[i0 - 2]
+                        let p2 = imap[Int(i0 - 2)]
                         if (p2.0 == "add-i" &&
                             xavI1(p2) == r &&
                             fixnump(xavI2(p2)) != nil &&
@@ -4389,11 +4389,11 @@ func xavA64SaImmBefore(_ imap: [Any], _ s: Int64, _ cmpI: Int64, _ rc: Int64) ->
     if cmpI <= s {
         return -281474976710657
     } else {
-        let p1 = imap[cmpI - 1]
+        let p1 = imap[Int(cmpI - 1)]
         if (p1.0 == "movz" && xavI1(p1) == rc && xavI3(p1) <= 2) {
             return xavI2(p1) << (xavI3(p1) * 16)
         } else if (p1.0 == "movk" && xavI1(p1) == rc && xavI3(p1) <= 2 && cmpI >= (s + 2)) {
-            let p2 = imap[cmpI - 2]
+            let p2 = imap[Int(cmpI - 2)]
             if (p2.0 == "movz" && xavI1(p2) == rc && xavI3(p2) <= 2) {
                 let lo = xavI2(p2) << (xavI3(p2) * 16)
                 let hw = xavI3(p1)

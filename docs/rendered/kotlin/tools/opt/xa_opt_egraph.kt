@@ -2014,7 +2014,7 @@ fun xaoComputeCosts(eg: List<Any?>): Any? {
             lim
         )
     } else {
-        val costs: LongArray = i64VecMake(n * 2L, -1L) // !unique
+        val costs: LongArray = LongArray((n * 2L).toInt()) { -1L } // !unique
         return xaoCostRelaxAll(ckeys, ckeys, null, 0L, 0L, null, -1L, cls, costs, uf, raw, red, null, lim)
     }
 }

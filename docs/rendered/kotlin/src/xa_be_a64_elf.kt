@@ -199,7 +199,7 @@ private fun xaBeA64PeepLiveDense(cur: Any?, lsums: Any?, lv: LongArray, nb: Any?
                 return lv
             }
             iters <= 1L -> {
-                return i64VecMake(nb, 536870911L)
+                return LongArray(nb.toInt()) { 536870911L }
             }
             else -> {
                 return xaBeA64PeepLiveDense(lsums, lsums, lv, nb, iters - 1L, null)
@@ -251,9 +251,9 @@ fun xaBeA64PeepLiveSolve(revBlks: Any?, lblM: Any?, linM: Any?, trapLive: Any?, 
     val nb = if (revBlks == null) 0L else revBlks.first.first + 1L
     if (nb > 0L && nb <= 256L && linM.size == 0L) {
         if (iters <= 0L) {
-            return i64VecMake(nb, 536870911L)
+            return LongArray(nb.toInt()) { 536870911L }
         } else {
-            return xaBeA64PeepLiveDense(lsums, lsums, i64VecMake(nb, -1L), nb, iters, null)
+            return xaBeA64PeepLiveDense(lsums, lsums, LongArray(nb.toInt()) { -1L }, nb, iters, null)
         }
     } else {
         return xaBeA64PeepLiveSolveFast(lsums, revBlks, linM, iters)
@@ -3068,7 +3068,7 @@ private fun xaBeA64MvBwdSolveSum(bsums: Any?, linM: Any?, iters: Any?): Any? {
             return null
         }
         (nb > 0L && nb <= 256L && linM.size == 0L) -> {
-            return xaBeA64MvBwdDense(bsums, bsums, i64VecMake(nb, 0L), nb, iters, null)
+            return xaBeA64MvBwdDense(bsums, bsums, LongArray(nb.toInt()) { 0L }, nb, iters, null)
         }
         else -> {
             val r = xaBeA64MvBwdSweepSum(bsums, linM, null)
@@ -3450,7 +3450,7 @@ fun xaBeA64PeepStripDeadBlks(ir: Any?): Any? {
             } else {
                 val blkV = xaAirListToVec(blks)
                 val nb = blkV.size
-                val live = xaBeA64PeepReachBits(roots, blkV, nb, lblM, i64VecMake((nb + 31L) shr 5L, 0L), 0L)
+                val live = xaBeA64PeepReachBits(roots, blkV, nb, lblM, LongArray(((nb + 31L) shr 5L).toInt()) { 0L }, 0L)
                 if (live.first == nb) {
                     return ir
                 } else {

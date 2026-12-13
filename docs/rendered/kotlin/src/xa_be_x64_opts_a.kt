@@ -833,7 +833,7 @@ private fun xaBeX64LvSweep(blks: Any?, i: Any?, nb: Any?, liveIn: LongArray, ite
 
 // Solve from an untouched live-in table; retain unwritten lanes for the cold-call root analysis.
 fun xaBeX64LvSolve(blks: Any?, nb: Any?): Any? {
-    return xaBeX64LvSweep(blks, nb - 1L, nb, i64VecMake(nb, -1L), 0L, null)
+    return xaBeX64LvSweep(blks, nb - 1L, nb, LongArray(nb.toInt()) { -1L }, 0L, null)
 }
 
 // Check whether `ins` is a pure single-GPR-defining instruction safe to delete when its destination is dead
@@ -4643,8 +4643,8 @@ private fun xaBeX64AvxEmitV256Dag(plan: Any?, info: Any?, pins: Any?, ivYs: Any?
     val nt = tdag.size
     val ivVecs = nth(1L, plan)
     val ni = xaListLen(ivVecs)
-    val rem = xaBeX64AvxCopyIv(nth(0L, info), 0L, nt, i64VecMake(nt, 0L))
-    val ivRem = xaBeX64AvxCopyIv(nth(1L, info), 0L, ni, i64VecMake(ni, 0L))
+    val rem = xaBeX64AvxCopyIv(nth(0L, info), 0L, nt, LongArray(nt.toInt()) { 0L })
+    val ivRem = xaBeX64AvxCopyIv(nth(1L, info), 0L, ni, LongArray(ni.toInt()) { 0L })
     val r = xaBeX64AvxEmitV256Loop(
         0L,
         nt,
@@ -4652,7 +4652,7 @@ private fun xaBeX64AvxEmitV256Dag(plan: Any?, info: Any?, pins: Any?, ivYs: Any?
         ivVecs,
         rem,
         ivRem,
-        i64VecMake(nt, -1L),
+        LongArray(nt.toInt()) { -1L },
         pins,
         ivYs,
         deltaM,
@@ -4856,7 +4856,7 @@ private fun xaBeX64AvxEmitScLane(plan: Any?, info: Any?, rIv: Any?, ppP: Any?, i
     val rt = (nth(3L, plan)).first
     val rop = nth(1L, rt)
     val tid = nth(2L, rt)
-    val rem = xaBeX64AvxCopyIv(nth(0L, info), 0L, nt, i64VecMake(nt, 0L))
+    val rem = xaBeX64AvxCopyIv(nth(0L, info), 0L, nt, LongArray(nt.toInt()) { 0L })
     val a0 = if (ppP != null) listOf(ivStep) else null
     val r = xaBeX64AvxEmitScLoop(
         0L,
@@ -4864,7 +4864,7 @@ private fun xaBeX64AvxEmitScLane(plan: Any?, info: Any?, rIv: Any?, ppP: Any?, i
         tdag,
         invConsts,
         rem,
-        i64VecMake(nt, -1L),
+        LongArray(nt.toInt()) { -1L },
         rIv,
         ppP,
         ivStep,
@@ -5167,15 +5167,15 @@ private fun xaBeX64AvxEmitPpPair(plan: Any?, info: Any?, r0: Any?, stp0: Any?, r
     val rt = (nth(3L, plan)).first
     val rop = nth(1L, rt)
     val tid = nth(2L, rt)
-    val rem0 = xaBeX64AvxCopyIv(nth(0L, info), 0L, nt, i64VecMake(nt, 0L))
-    val rem1 = xaBeX64AvxCopyIv(nth(0L, info), 0L, nt, i64VecMake(nt, 0L))
+    val rem0 = xaBeX64AvxCopyIv(nth(0L, info), 0L, nt, LongArray(nt.toInt()) { 0L })
+    val rem1 = xaBeX64AvxCopyIv(nth(0L, info), 0L, nt, LongArray(nt.toInt()) { 0L })
     val c0 = xaBeX64AvxEmitScLoop(
         0L,
         nt,
         tdag,
         ics,
         rem0,
-        i64VecMake(nt, -1L),
+        LongArray(nt.toInt()) { -1L },
         r0,
         true,
         stp0,
@@ -5192,7 +5192,7 @@ private fun xaBeX64AvxEmitPpPair(plan: Any?, info: Any?, r0: Any?, stp0: Any?, r
                 tdag,
                 ics,
                 rem1,
-                i64VecMake(nt, -1L),
+                LongArray(nt.toInt()) { -1L },
                 r1,
                 true,
                 stp1,
@@ -5569,8 +5569,8 @@ private fun xaBeX64AvxBuildLoop(lHdr: Any?, latch: Any?, plan: Any?, origRev: An
             tdag,
             0L,
             nt,
-            i64VecMake(nt, 0L),
-            i64VecMake(ni, 0L),
+            LongArray(nt.toInt()) { 0L },
+            LongArray(ni.toInt()) { 0L },
             listOf(null, null, null),
             emptyMap()
         )
@@ -5732,8 +5732,8 @@ private fun xaBeX64LfBuild(lh: Any?, lf: Any?, entryLive: Any?, exitLive: Any?, 
             tdag,
             0L,
             nt,
-            i64VecMake(nt, 0L),
-            i64VecMake(1L, 0L),
+            LongArray(nt.toInt()) { 0L },
+            LongArray(1) { 0L },
             listOf(null, null, null),
             emptyMap()
         )
@@ -5793,14 +5793,14 @@ private fun xaBeX64LfBuild(lh: Any?, lf: Any?, entryLive: Any?, exitLive: Any?, 
                 }
                 else -> {
                     val fys = (xaBeX64AvxFreeList(n2, null)).second
-                    val loc0 = i64VecSet(i64VecMake(nt, -1L), 0L, 0L)
+                    val loc0 = i64VecSet(LongArray(nt.toInt()) { -1L }, 0L, 0L)
                     val dr = xaBeX64AvxEmitV256Loop(
                         1L,
                         nt,
                         tdag,
                         null,
                         u1,
-                        i64VecMake(1L, 0L),
+                        LongArray(1) { 0L },
                         loc0,
                         pins,
                         null,
@@ -6032,14 +6032,14 @@ private fun xaBeX64StBuildPipe(lh: Any?, st: Any?, exitLive: Any?, origRev: Any?
     val hi = if (ns == 2L) n2 + 2L else n2 + 1L
     val ty = hi + 1L
     val fys = (xaBeX64AvxFreeList(ty + 1L, null)).second
-    val loc0 = i64VecSet(i64VecMake(tdag.size, -1L), 0L, 0L)
+    val loc0 = i64VecSet(LongArray(tdag.size.toInt()) { -1L }, 0L, 0L)
     val dr = xaBeX64AvxEmitV256Loop(
         1L,
         tdag.size,
         tdag,
         null,
         u1,
-        i64VecMake(1L, 0L),
+        LongArray(1) { 0L },
         loc0,
         pins,
         null,
@@ -6182,8 +6182,8 @@ private fun xaBeX64StBuild(lh: Any?, st: Any?, entryLive: Any?, exitLive: Any?, 
             tdag,
             0L,
             nt,
-            i64VecMake(nt, 0L),
-            i64VecMake(1L, 0L),
+            LongArray(nt.toInt()) { 0L },
+            LongArray(1) { 0L },
             listOf(null, null, null),
             emptyMap()
         )
@@ -6245,7 +6245,7 @@ private fun xaBeX64StBuild(lh: Any?, st: Any?, entryLive: Any?, exitLive: Any?, 
                 val ymmV = if (pureP != null) n2 else -1L
                 val fys = (xaBeX64AvxFreeList(if (pureP != null) n2 + 1L else n2, null)).second
                 val loc0 = run {
-                    val l = i64VecSet(i64VecMake(nt, -1L), 0L, 0L)
+                    val l = i64VecSet(LongArray(nt.toInt()) { -1L }, 0L, 0L)
                     if (pureP != null) {
                         i64VecSet(l, 1L, ymmV)
                     } else {
@@ -6258,7 +6258,7 @@ private fun xaBeX64StBuild(lh: Any?, st: Any?, entryLive: Any?, exitLive: Any?, 
                     tdag,
                     null,
                     u1,
-                    i64VecMake(1L, 0L),
+                    LongArray(1) { 0L },
                     loc0,
                     pins,
                     null,

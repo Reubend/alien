@@ -1600,7 +1600,7 @@ func xaeVecToList(_ v: [Any], _ i: Int64, _ n: Int64, _ acc: [Any]) -> [Any] {
     if i >= n {
         return reverse(acc)
     } else {
-        return xaeVecToList(v, i + 1, n, (v[i], acc))
+        return xaeVecToList(v, i + 1, n, (v[Int(i)], acc))
     }
 }
 
@@ -1651,7 +1651,7 @@ func xaeEvalQqVecLoop(_ v: Any?, _ i: Any?, _ n: Any?, _ depth: Any?, _ lenv: An
     if i >= n {
         return (apply(vec, reverse(acc)), genv)
     } else {
-        let el = v[i]
+        let el = v[Int(i)]
         if (depth == 0 && pairp(el) && el.0 == "unquote-splicing") {
             if !(pairp(el.1) && cddr(el) == nil) {
                 return xaeRaise("Malformed unquote-splicing: expects 1 argument")

@@ -224,7 +224,12 @@ enum AcrEts {
     // !unique: meta: !i64-vec, slab: !u8-vec, bigs: (!vec str), bfree: !i32-vec
     private static func strFastMaybeShrink(_ meta: [Int64], _ slab: [UInt8], _ bigs: [String], _ bfree: [Int32]) -> String {
         if (Core.strtShouldResetBigsP(meta, bigs)) != nil {
-            return strFastShrinkCore(Core.strtMetaResetBigs(meta), slab, vecMake(0, ""), i32VecMake(0, 0))
+            return strFastShrinkCore(
+                Core.strtMetaResetBigs(meta),
+                slab,
+                Array(repeating: "", count: 0),
+                [Int32](repeating: 0, count: 0)
+            )
         } else {
             return strFastShrinkCore(meta, slab, bigs, bfree)
         }
@@ -291,7 +296,7 @@ enum AcrEts {
     private static func strFastWriteSide(_ meta: [Int64], _ slab: [UInt8], _ bigs: [String], _ bfree: [Int32], _ s: Int64, _ key: String, _ val: String, _ h31: Int64, _ oldBytes: Int64, _ isNew: Bool) -> String {
         let bfl = Core.strtBfreeLen(meta)
         if bfl > 0 {
-            let vid = bfree[bfl - 1]
+            let vid = bfree[Int(bfl - 1)]
             let b1: [String] = vecSet(bigs, vid, val) // !unique
             let m0: [Int64] = Core.strtMetaAllocBig(meta, true) // !unique
             return strFastWriteSideSlab(m0, slab, b1, bfree, s, key, vid, h31, oldBytes, isNew)
@@ -548,7 +553,7 @@ enum AcrEts {
                 let ob = (isNew != nil ? 0 : Core.strtSlotEntryBytes(meta, slab, slot))
                 let bfl = Core.strtBfreeLen(meta)
                 if bfl > 0 {
-                    let vid = bfree[bfl - 1]
+                    let vid = bfree[Int(bfl - 1)]
                     let b1: [String] = vecSet(bigs, vid, val) // !unique
                     let m0: [Int64] = Core.strtMetaAllocBig(meta, true) // !unique
                     return strFastPmSideSlab(m0, slab, b1, bfree, slot, key, vid, h31, ob, isNew, rest, from, ref)
@@ -689,7 +694,7 @@ enum AcrEts {
                     slab,
                     bigs,
                     bfree,
-                    i32VecMake(cap, -1),
+                    [Int32](repeating: -1, count: Int(cap)),
                     Wh.wheelNew(nms, 16),
                     key,
                     val,
@@ -714,7 +719,7 @@ enum AcrEts {
             let ocap = Core.strtCap(meta)
             let ncap = Core.strtShrinkMetaTarget(meta)
             let nm: [Int64] = Core.strtMetaResizeCopy(meta, ncap) // !unique
-            let ntn: [Int32] = Core.strtRemapTnodes(meta, nm, tn, i32VecMake(ncap, -1), 0, ocap) // !unique
+            let ntn: [Int32] = Core.strtRemapTnodes(meta, nm, tn, [Int32](repeating: -1, count: Int(ncap)), 0, ocap) // !unique
             let nw: [Int64] = Core.strtRemapWheel(meta, nm, tn, w, 0, ocap) // !unique
             if (Core.strtShouldShrinkSlabP(nm, slab)) != nil {
                 let ns: [UInt8] = Core.strtShrinkSlab(nm, slab) // !unique
@@ -737,7 +742,14 @@ enum AcrEts {
     // !unique: meta: !i64-vec, slab: !u8-vec, bigs: (!vec str), bfree: !i32-vec, tn: !i32-vec, w: !i64-vec
     private static func strTtlMaybeShrink(_ meta: [Int64], _ slab: [UInt8], _ bigs: [String], _ bfree: [Int32], _ tn: [Int32], _ w: [Int64]) -> String {
         if (Core.strtShouldResetBigsP(meta, bigs)) != nil {
-            return strTtlShrinkCore(Core.strtMetaResetBigs(meta), slab, vecMake(0, ""), i32VecMake(0, 0), tn, w)
+            return strTtlShrinkCore(
+                Core.strtMetaResetBigs(meta),
+                slab,
+                Array(repeating: "", count: 0),
+                [Int32](repeating: 0, count: 0),
+                tn,
+                w
+            )
         } else {
             return strTtlShrinkCore(meta, slab, bigs, bfree, tn, w)
         }
@@ -749,13 +761,13 @@ enum AcrEts {
     private static func strTtlDrainDone(_ meta: [Int64], _ slab: [UInt8], _ bigs: [String], _ bfree: [Int32], _ tn: [Int32], _ w: [Int64], _ cmd: EtsShardCmd, _ nowNs: Int64, _ nowMs: Int64, _ evicted: Int64) -> String {
         let rst = Core.strtShouldResetBigsP(meta, bigs)
         let m0: [Int64] = (rst != nil ? Core.strtMetaResetBigs(meta) : meta) // !unique
-        let b0: [String] = (rst != nil ? vecMake(0, "") : bigs) // !unique
-        let bf0: [Int32] = (rst != nil ? i32VecMake(0, 0) : bfree) // !unique
+        let b0: [String] = (rst != nil ? Array(repeating: "", count: 0) : bigs) // !unique
+        let bf0: [Int32] = (rst != nil ? [Int32](repeating: 0, count: 0) : bfree) // !unique
         if Core.strtShouldShrinkMetaP(m0) != nil {
             let ocap = Core.strtCap(m0)
             let ncap = Core.strtShrinkMetaTarget(m0)
             let nm: [Int64] = Core.strtMetaResizeCopy(m0, ncap) // !unique
-            let ntn: [Int32] = Core.strtRemapTnodes(m0, nm, tn, i32VecMake(ncap, -1), 0, ocap) // !unique
+            let ntn: [Int32] = Core.strtRemapTnodes(m0, nm, tn, [Int32](repeating: -1, count: Int(ncap)), 0, ocap) // !unique
             let nw: [Int64] = Core.strtRemapWheel(m0, nm, tn, w, 0, ocap) // !unique
             if (Core.strtShouldShrinkSlabP(nm, slab)) != nil {
                 let ns: [UInt8] = Core.strtShrinkSlab(nm, slab) // !unique
@@ -818,7 +830,7 @@ enum AcrEts {
     // !caps: (!io !actors)
     // !unique: meta: !i64-vec, slab: !u8-vec, bigs: (!vec str), bfree: !i32-vec, tn: !i32-vec, w: !i64-vec
     private static func strTtlFinishLink(_ meta: [Int64], _ slab: [UInt8], _ bigs: [String], _ bfree: [Int32], _ tn: [Int32], _ w: [Int64], _ s: Int64, _ withTtl: Bool, _ expMs: Int64) -> String {
-        let oldNid = tn[s]
+        let oldNid = tn[Int(s)]
         if withTtl {
             let w1: [Int64] = Wh.wheelSchedule(w, oldNid, s, expMs) // !unique
             let tn1: [Int32] = i32VecSet(tn, s, Wh.wheelRet0(w1)) // !unique
@@ -905,7 +917,7 @@ enum AcrEts {
     private static func strTtlWriteSide(_ meta: [Int64], _ slab: [UInt8], _ bigs: [String], _ bfree: [Int32], _ tn: [Int32], _ w: [Int64], _ s: Int64, _ key: String, _ val: String, _ h31: Int64, _ oldBytes: Int64, _ isNew: Bool, _ withTtl: Bool, _ expMs: Int64) -> String {
         let bfl = Core.strtBfreeLen(meta)
         if bfl > 0 {
-            let vid = bfree[bfl - 1]
+            let vid = bfree[Int(bfl - 1)]
             let b1: [String] = vecSet(bigs, vid, val) // !unique
             let m0: [Int64] = Core.strtMetaAllocBig(meta, true) // !unique
             return strTtlWriteSideSlab(
@@ -967,7 +979,7 @@ enum AcrEts {
         let vl = Int64(val.count)
         let isBig = vl >= Core.strtSideThresh()
         let oldVid = (r >= 0 ? Core.strtSlotSideVid(meta, slab, r) : -1)
-        let needsWn = (withTtl && (r < 0 || tn[r] < 0))
+        let needsWn = (withTtl && (r < 0 || tn[Int(r)] < 0))
         let inpl = (r >= 0 && (Core.strtSlotInplaceOkP(meta, r, vl)) != nil)
         if (needsWn != nil && !(Wh.wheelCanAllocP(w) != nil)) {
             send(from, EtsShardReply.etsreplyerr(ref, "capacity"))
@@ -1022,7 +1034,7 @@ enum AcrEts {
             let ocap = Core.strtCap(meta)
             let nm: [Int64] = Core.strtMetaGrowCopy(meta) // !unique
             let ncap = Core.strtCap(nm)
-            let ntn: [Int32] = Core.strtRemapTnodes(meta, nm, tn, i32VecMake(ncap, -1), 0, ocap) // !unique
+            let ntn: [Int32] = Core.strtRemapTnodes(meta, nm, tn, [Int32](repeating: -1, count: Int(ncap)), 0, ocap) // !unique
             let nw: [Int64] = Core.strtRemapWheel(meta, nm, tn, w, 0, ocap) // !unique
             let s2 = -1 - Core.strtFindSlot(nm, slab, key, h31)
             if isBig != nil {
@@ -1082,7 +1094,7 @@ enum AcrEts {
         if hole < 0 {
             return etsShardLoopTtl(meta, slab, bigs, bfree, tn, w)
         } else {
-            let oldNid = tn[hole]
+            let oldNid = tn[Int(hole)]
             let vid = Core.strtSlotSideVid(meta, slab, hole)
             let w1: [Int64] = (oldNid >= 0 ? Wh.wheelCancel(w, oldNid) : w) // !unique
             let tn0: [Int32] = i32VecSet(tn, hole, -1) // !unique
@@ -1144,7 +1156,7 @@ enum AcrEts {
                 let ocap = Core.strtCap(meta)
                 let nm: [Int64] = Core.strtMetaGrowCopy(meta) // !unique
                 let ncap = Core.strtCap(nm)
-                let ntn: [Int32] = Core.strtRemapTnodes(meta, nm, tn, i32VecMake(ncap, -1), 0, ocap) // !unique
+                let ntn: [Int32] = Core.strtRemapTnodes(meta, nm, tn, [Int32](repeating: -1, count: Int(ncap)), 0, ocap) // !unique
                 let nw: [Int64] = Core.strtRemapWheel(meta, nm, tn, w, 0, ocap) // !unique
                 let s2 = -1 - Core.strtFindSlot(nm, slab, key, h31)
                 return strTtlWriteInline(nm, slab, bigs, bfree, ntn, nw, s2, key, ns, h31, 0, true, nil, 0, true)
@@ -1236,13 +1248,13 @@ enum AcrEts {
                     let ocap = Core.strtCap(meta)
                     let nm: [Int64] = Core.strtMetaGrowCopy(meta) // !unique
                     let ncap = Core.strtCap(nm)
-                    let ntn: [Int32] = Core.strtRemapTnodes(meta, nm, tn, i32VecMake(ncap, -1), 0, ocap) // !unique
+                    let ntn: [Int32] = Core.strtRemapTnodes(meta, nm, tn, [Int32](repeating: -1, count: Int(ncap)), 0, ocap) // !unique
                     let nw: [Int64] = Core.strtRemapWheel(meta, nm, tn, w, 0, ocap) // !unique
                     return strTtlPutMany(nm, slab, bigs, bfree, ntn, nw, entries, from, ref)
                 }
             } else if (oldVid >= 0 && isBig != nil) {
                 let b1: [String] = vecSet(bigs, oldVid, val) // !unique
-                let oldNid = tn[r]
+                let oldNid = tn[Int(r)]
                 if oldNid >= 0 {
                     return strTtlPutMany(
                         meta,
@@ -1261,7 +1273,7 @@ enum AcrEts {
             } else if (r >= 0 && (Core.strtSlotInplaceOkP(meta, r, vl)) != nil) {
                 let s1: [UInt8] = Core.strtWriteSlabValInplace(meta, slab, r, val) // !unique
                 let m1: [Int64] = Core.strtMetaUpdateInplace(meta, r, h31, vl) // !unique
-                let oldNid = tn[r]
+                let oldNid = tn[Int(r)]
                 if oldNid >= 0 {
                     return strTtlPutMany(
                         m1,
@@ -1285,7 +1297,7 @@ enum AcrEts {
                 let isNew = r < 0
                 let slot = (isNew != nil ? -1 - r : r)
                 let ob = (isNew != nil ? 0 : Core.strtSlotEntryBytes(meta, slab, slot))
-                let oldNid = (isNew != nil ? -1 : tn[slot])
+                let oldNid = (isNew != nil ? -1 : tn[Int(slot)])
                 let w1: [Int64] = (oldNid >= 0 ? Wh.wheelCancel(w, oldNid) : w) // !unique
                 let tn1: [Int32] = (oldNid >= 0 ? i32VecSet(tn, slot, -1) : tn) // !unique
                 if oldVid >= 0 {
@@ -1297,7 +1309,7 @@ enum AcrEts {
                 } else if isBig != nil {
                     let bfl = Core.strtBfreeLen(meta)
                     if bfl > 0 {
-                        let vid = bfree[bfl - 1]
+                        let vid = bfree[Int(bfl - 1)]
                         let b1: [String] = vecSet(bigs, vid, val) // !unique
                         let m0: [Int64] = Core.strtMetaAllocBig(meta, true) // !unique
                         return strTtlPmSideSlab(m0, slab, b1, bfree, tn1, w1, slot, key, vid, h31, ob, isNew, rest, from, ref)
@@ -1346,7 +1358,7 @@ enum AcrEts {
         if r < 0 {
             return -2
         } else {
-            let nid = tn[r]
+            let nid = tn[Int(r)]
             if nid < 0 {
                 return -1
             } else {
@@ -1511,8 +1523,8 @@ enum AcrEts {
                     return etsShardLoopFast(
                         Core.strtNewMetaSeeded(initCap, initSlab, sseed),
                         Core.strtNewSlab(initSlab),
-                        vecMake(0, ""),
-                        i32VecMake(0, 0)
+                        Array(repeating: "", count: 0),
+                        [Int32](repeating: 0, count: 0)
                     )
                 },
                 nil
@@ -1536,13 +1548,13 @@ enum AcrEts {
                 return etsShardLoopFast(
                     Core.strtNewMetaSeeded(cap, initSlab, sseed),
                     Core.strtNewSlab(initSlab),
-                    vecMake(0, ""),
-                    i32VecMake(0, 0)
+                    Array(repeating: "", count: 0),
+                    [Int32](repeating: 0, count: 0)
                 )
             },
             nil
         )
-        let sv0: [Any /* pid<EtsShardCmd> */] = vecMake(n, p0) // !unique
+        let sv0: [Any /* pid<EtsShardCmd> */] = Array(repeating: p0, count: Int(n)) // !unique
         return etsSpawnShards(n, n - 2, cap, initSlab, seed, sseed, sv0, [p0])
     }
 
@@ -1554,7 +1566,7 @@ enum AcrEts {
 
     /// Route a string key to its shard actor pid in O(1) via keyed Lemire fastrange + flat vector lookup.
     private static func etsShardFor(_ tbl: EtsTable, _ key: String) -> Any /* pid<EtsShardCmd> */ {
-        return tbl.shardVec[Core.etsShardIdxStrSeeded(key, tbl.nShards, tbl.seed)]
+        return tbl.shardVec[Int(Core.etsShardIdxStrSeeded(key, tbl.nShards, tbl.seed))]
     }
 
     /// Await EtsReplyOk matching ref, discarding stale EtsReply* messages inline without a pre-flush.
@@ -1919,7 +1931,7 @@ enum AcrEts {
         } else {
             let key = keys.0
             let idx = Core.etsShardIdxStrSeeded(key, n, seed)
-            let cur = groups[idx]
+            let cur = groups[Int(idx)]
             return etsGroupKeys(keys.1, n, seed, vecSet(groups, idx, (key, cur)))
         }
     }
@@ -1932,7 +1944,7 @@ enum AcrEts {
         } else {
             let entry = entries.0
             let idx = Core.etsShardIdxStrSeeded(entry.0, n, seed)
-            let cur = groups[idx]
+            let cur = groups[Int(idx)]
             return etsGroupEntries(entries.1, n, seed, vecSet(groups, idx, (entry, cur)))
         }
     }
@@ -1943,11 +1955,11 @@ enum AcrEts {
         if i >= n {
             return sent
         } else {
-            let ks = groups[i]
+            let ks = groups[Int(i)]
             if ks == nil {
                 return etsSendReads(svec, groups, i + 1, n, me, ref, dl, sent)
             } else {
-                let sh = svec[i]
+                let sh = svec[Int(i)]
                 if !__acr_rt_pid_alive(sh) {
                     return -1
                 } else {
@@ -1964,11 +1976,11 @@ enum AcrEts {
         if i >= n {
             return sent
         } else {
-            let es = groups[i]
+            let es = groups[Int(i)]
             if es == nil {
                 return etsSendWrites(svec, groups, i + 1, n, me, ref, dl, sent)
             } else {
-                let sh = svec[i]
+                let sh = svec[Int(i)]
                 if !__acr_rt_pid_alive(sh) {
                     return -1
                 } else {
@@ -2129,7 +2141,7 @@ enum AcrEts {
                     return etsAwaitReads(1, ref, dl, [:])
                 }
             } else {
-                let groups = etsGroupKeys(keys, n, tbl.seed, vecMake(n, nil))
+                let groups = etsGroupKeys(keys, n, tbl.seed, Array(repeating: nil, count: Int(n)))
                 let sent = etsSendReads(svec, groups, 0, n, me, ref, dl, 0)
                 if sent < 0 {
                     return nil
@@ -2162,7 +2174,7 @@ enum AcrEts {
                     return etsAwaitWrites(1, ref, dl)
                 }
             } else {
-                let groups = etsGroupEntries(entries, n, tbl.seed, vecMake(n, nil))
+                let groups = etsGroupEntries(entries, n, tbl.seed, Array(repeating: nil, count: Int(n)))
                 let sent = etsSendWrites(svec, groups, 0, n, me, ref, dl, 0)
                 if sent < 0 {
                     return nil
@@ -2179,7 +2191,7 @@ enum AcrEts {
         if i >= n {
             return sent
         } else {
-            let sh = svec[i]
+            let sh = svec[Int(i)]
             if !__acr_rt_pid_alive(sh) {
                 return etsFanoutInt(svec, i + 1, n, kind, me, ref, dl, sent)
             } else {
@@ -2284,7 +2296,7 @@ enum AcrEts {
         if i >= n {
             return sent
         } else {
-            let sh = svec[i]
+            let sh = svec[Int(i)]
             if !__acr_rt_pid_alive(sh) {
                 return etsFanoutKeys(svec, i + 1, n, me, ref, dl, sent)
             } else {
@@ -2381,7 +2393,7 @@ enum AcrEts {
         if i >= n {
             return true
         } else {
-            send(svec[i], EtsShardCmd.etscmdstop)
+            send(svec[Int(i)], EtsShardCmd.etscmdstop)
             return etsStopVec(svec, i + 1, n)
         }
     }

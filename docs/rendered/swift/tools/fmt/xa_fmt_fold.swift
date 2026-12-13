@@ -52,7 +52,7 @@ func xafHasTrailingHashP(_ low: Any?) -> Any? {
         return nil
     } else {
         let n = Int64(low.count)
-        return (n >= 2 && low[n - 1] == 35)
+        return (n >= 2 && low[Int(n - 1)] == 35)
     }
 }
 
@@ -68,7 +68,7 @@ func xafIsGsSymP(_ low: Any?) -> Any? {
     } else {
         let n = Int64(low.count)
         return (n >= 2 &&
-            low[n - 1] == 35 &&
+            low[Int(n - 1)] == 35 &&
             !(low[0] == 58) &&
             !(low[0] == 33) &&
             bytesFindByte(low, 0, 47) < 0)

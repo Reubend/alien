@@ -6130,14 +6130,14 @@ fun xaBeX64LfBuildHyb64(lh: Any?, lf: Any?, uIdx: Any?, lim2: Any?, pins: Any?, 
     val hiY = n2 + 1L
     val tY = n2 + 2L
     val fys = (xaBeX64AvxFreeList(n2 + 3L, null)).second
-    val loc0 = i64VecSet(i64VecMake(tdag.size, -1L), 0L, 0L)
+    val loc0 = i64VecSet(LongArray(tdag.size.toInt()) { -1L }, 0L, 0L)
     val dr = xaBeX64AvxEmitV256Loop(
         1L,
         tdag.size,
         tdag,
         null,
         u1,
-        i64VecMake(1L, 0L),
+        LongArray(1) { 0L },
         loc0,
         pins,
         null,
@@ -6199,14 +6199,14 @@ fun xaBeX64LfBuildPipe64(lh: Any?, lf: Any?, uIdx: Any?, pins: Any?, n2: Any?, t
     val hi = n2 + 2L
     val ty = n2 + 3L
     val fys = (xaBeX64AvxFreeList(n2 + 4L, null)).second
-    val loc0 = i64VecSet(i64VecMake(tdag.size, -1L), 0L, 0L)
+    val loc0 = i64VecSet(LongArray(tdag.size.toInt()) { -1L }, 0L, 0L)
     val dr = xaBeX64AvxEmitV256Loop(
         1L,
         tdag.size,
         tdag,
         null,
         u1,
-        i64VecMake(1L, 0L),
+        LongArray(1) { 0L },
         loc0,
         pins,
         null,

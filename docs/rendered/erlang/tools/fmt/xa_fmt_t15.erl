@@ -353,18 +353,22 @@ xaf_t15_emit_where_hdr(Src, Nd, Col) ->
                     xaf_emit_close(("(" ++ PreS ++ " " ++ WS ++ " " ++ C0Same ++ RestS), Trail, OnSameCol);
                 false ->
                     Wcol = al_wrap((Col + 2)),
+                    OpenP = case ((PreInl =:= nil orelse PreInl =:= []) andalso (not (Pre =:= nil orelse Pre =:= []))) of
+                        true -> "(\n";
+                        false -> "("
+                    end,
                     Wtr = xaf_emit_triv(xaf_item_triv(WIt), Wcol, nil),
                     case ((al_len(xaf_item_eol(WIt)) > 0) orelse (not al_null(xaf_item_triv(C0)))) of
                         true ->
                             Ccol = al_wrap((Wcol + 2)),
                             AllS = xaf_t15_emit_where_ctrs(Src, Ctrs, Ccol, nil),
-                            xaf_emit_close(("(" ++ PreS ++ "\n" ++ Wtr ++ xaf_spaces(Wcol) ++ WS ++ AllS), Trail, Ccol);
+                            xaf_emit_close((OpenP ++ PreS ++ "\n" ++ Wtr ++ xaf_spaces(Wcol) ++ WS ++ AllS), Trail, Ccol);
                         false ->
                             Ccol_1 = al_wrap((Wcol + al_wrap((al_len(WS) + 1)))),
                             C0S = xaf_t18b_emit_trait_hdr_item(Src, C0, Ccol_1),
                             RestS_1 = xaf_t15_emit_where_ctrs(Src, al_cdr(Ctrs), Ccol_1, nil),
                             xaf_emit_close(
-                                ("(" ++ PreS ++ "\n" ++ Wtr ++ xaf_spaces(Wcol) ++ WS ++ " " ++ C0S ++ RestS_1),
+                                (OpenP ++ PreS ++ "\n" ++ Wtr ++ xaf_spaces(Wcol) ++ WS ++ " " ++ C0S ++ RestS_1),
                                 Trail,
                                 Ccol_1
                             )
@@ -466,6 +470,12 @@ xaf_st_t15_records() ->
         xaf_st_cmt_ok(
             "t15-where-eol-and-c0-leading-comments-preserved",
             ("(def (load-a s :where ; where eol\n" ++ "  (Store s\n" ++ "    (!io !fs))\n" ++ "  (Show s)) ((x s)) -> str\n" ++ "  (store-get x))\n" ++ "(def (load-b s :where\n" ++ "  ; c0 leading\n" ++ "  (Show s)\n" ++ "  (Store s\n" ++ "    (!io !fs))) ((x s)) -> str\n" ++ "  (store-get x))\n"),
+            All
+        ),
+        xaf_st_case(
+            "t15-where-pre-comment-breaks-after-open-paren",
+            ("(def (load-a s ; cmt\n" ++ "  :where (Store s\n" ++ "    (!io !fs))) ((x s)) -> str\n" ++ "  (store-get x))\n"),
+            ("(def (\n" ++ "       load-a\n" ++ "       s ; cmt\n" ++ "       :where (Store s (!io !fs)))\n" ++ "  ((x s)) -> str\n" ++ "  (store-get x))\n"),
             All
         ),
         begin

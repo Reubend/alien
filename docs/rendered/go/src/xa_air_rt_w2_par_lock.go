@@ -3740,51 +3740,8 @@ func xaAirRtW2pLockPart10() any {
 			[]any{[]any{alSym("m"), alSym("i64")}},
 			alSym("->"),
 			nil,
-			[]any{alSym("attrs"), alSym("noguard"), alSym("no-tc")},
-			[]any{
-				alSym("if"),
-				[]any{
-					alSym("!="),
-					[]any{alSym("xadd"), alSym("i64"), []any{alSym("i64->ptr"), alSym("m")}, 8, -1},
-					1,
-				},
-				[]any{alSym("ret")},
-			},
-			[]any{
-				alSym("let"),
-				[]any{
-					[]any{
-						alSym("bytes"),
-						alSym("i64"),
-						[]any{alSym("load"), alSym("i64"), []any{alSym("i64->ptr"), alSym("m")}, 0},
-					},
-				},
-				[]any{
-					alSym("impl"),
-					[]any{
-						alSym("linux-kernel"),
-						[]any{
-							alSym("if"),
-							[]any{
-								alSym("!="),
-								[]any{
-									alSym("and"),
-									[]any{alSym("load"), alSym("i64"), []any{alSym("i64->ptr"), alSym("m")}, 16},
-									4,
-								},
-								0,
-							},
-							[]any{alSym("tailcall"), "rt_w1s_slab_pool_put", alSym("m"), alSym("bytes")},
-						},
-						[]any{alSym("sys-void"), alSym("munmap"), alSym("m"), alSym("bytes")},
-					},
-					[]any{
-						alSym("apple"),
-						[]any{alSym("call-void"), "rt_pal_munmap_raw", alSym("m"), alSym("bytes")},
-					},
-					[]any{alSym("portable"), []any{alSym("sys-void"), alSym("munmap"), alSym("m"), alSym("bytes")}},
-				},
-			},
+			[]any{alSym("attrs"), alSym("noguard")},
+			[]any{alSym("tailcall"), "rt_w1s_slab_drop_tc", alSym("m")},
 		},
 	}
 }

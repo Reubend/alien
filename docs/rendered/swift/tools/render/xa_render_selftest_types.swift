@@ -2896,7 +2896,7 @@ func xarStPoolLoop(_ rem: Any?, _ pend: Any?, _ alive: Any?, _ rmap: Any?, _ act
 /// Trim a single trailing newline from captured subprocess output so `print` does not emit extra blank lines.
 func xarStripNl1(_ s: String) -> String {
     let n = Int64(s.count)
-    if (n > 0 && s[n - 1] == 10) {
+    if (n > 0 && s[Int(n - 1)] == 10) {
         return sub(s, 0, n - 1)
     } else {
         return s

@@ -1461,7 +1461,8 @@ def xa_obj_x64_tramps_shaken(tc_r15_p, android_p, win64_p, ffi_p, uses_jit_p, gc
             )
         )
     )
-    t0 = xa_air_m4b_tramp_clo_ir_shaken(None, tc_r15_p, gc_p, tguard_p, cvec_p)
+    wr_p = (uses_jit_p if al_truthy(uses_jit_p) else xa_sb_has_p("rt_x64_wr_slow", ref_m))
+    t0 = xa_air_m4b_tramp_clo_ir_shaken(None, tc_r15_p, gc_p, tguard_p, cvec_p, wr_p)
     t1 = (xa_air_m4b_tramp_try_unwind_ir_td(t0, tc_r15_p, ffi_p) if al_truthy(try_p) else (xa_air_m4b_tramp_catch_only_ir_td(t0, tc_r15_p) if al_truthy(catch_p) else t0))
     t2 = xa_air_m4b_tramp_par_sb_ir_shaken(t1, tc_r15_p, android_p, clone_p, sblj_p, uses_jit_p)
     t2b = (

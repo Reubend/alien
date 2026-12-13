@@ -301,8 +301,8 @@ enum AcrHuff {
         if i >= 257 {
             return counts
         } else {
-            let bl = lens[i]
-            let c1 = i64VecSet(counts, bl, counts[bl] + 1)
+            let bl = lens[Int(i)]
+            let c1 = i64VecSet(counts, bl, counts[Int(bl)] + 1)
             return huffCountLens(lens, i + 1, c1)
         }
     }
@@ -312,7 +312,7 @@ enum AcrHuff {
         if bl > 30 {
             return nextC
         } else {
-            let nc = (code + counts[bl - 1]) << 1
+            let nc = (code + counts[Int(bl - 1)]) << 1
             let nextC1 = i64VecSet(nextC, bl, nc)
             return huffNextCodes(counts, bl + 1, nc, nextC1)
         }
@@ -323,8 +323,8 @@ enum AcrHuff {
         if i >= 257 {
             return codes
         } else {
-            let bl = lens[i]
-            let c = nextC[bl]
+            let bl = lens[Int(i)]
+            let c = nextC[Int(bl)]
             let codes1 = i64VecSet(codes, i, c)
             let nextC1 = i64VecSet(nextC, bl, c + 1)
             return huffAssignCodes(lens, nextC1, i + 1, codes1)
@@ -337,7 +337,7 @@ enum AcrHuff {
             return HuffTrieAcc(left: left, right: right, syms: i64VecSet(syms, node, sym), alloc: alloc)
         } else {
             let b = (code >> bitIdx) & 1
-            let child = (b == 0 ? left[node] : right[node])
+            let child = (b == 0 ? left[Int(node)] : right[Int(node)])
             if child >= 0 {
                 return huffTrieInsertBits(left, right, syms, child, code, bitIdx - 1, sym, alloc)
             } else {
@@ -356,7 +356,7 @@ enum AcrHuff {
         if i >= 257 {
             return HuffTrieAcc(left: left, right: right, syms: syms, alloc: alloc)
         } else {
-            let acc1 = huffTrieInsertBits(left, right, syms, 0, codes[i], lens[i] - 1, i, alloc)
+            let acc1 = huffTrieInsertBits(left, right, syms, 0, codes[Int(i)], lens[Int(i)] - 1, i, alloc)
             return huffTrieBuild(codes, lens, acc1.left, acc1.right, acc1.syms, i + 1, acc1.alloc)
         }
     }
@@ -364,10 +364,18 @@ enum AcrHuff {
     /// Build the complete RFC 7541 Appendix B Huffman encode/decode table.
     static func acrHuffBuildTable() -> HuffTable {
         let lens = huffBitlensVec()
-        let counts = huffCountLens(lens, 0, i64VecMake(32, 0))
-        let nextC = huffNextCodes(counts, 1, 0, i64VecMake(32, 0))
-        let codes = huffAssignCodes(lens, nextC, 0, i64VecMake(257, 0))
-        let tacc = huffTrieBuild(codes, lens, i64VecMake(520, -1), i64VecMake(520, -1), i64VecMake(520, -1), 0, 1)
+        let counts = huffCountLens(lens, 0, [Int64](repeating: 0, count: 32))
+        let nextC = huffNextCodes(counts, 1, 0, [Int64](repeating: 0, count: 32))
+        let codes = huffAssignCodes(lens, nextC, 0, [Int64](repeating: 0, count: 257))
+        let tacc = huffTrieBuild(
+            codes,
+            lens,
+            [Int64](repeating: -1, count: 520),
+            [Int64](repeating: -1, count: 520),
+            [Int64](repeating: -1, count: 520),
+            0,
+            1
+        )
         return HuffTable(codes: codes, lens: lens, left: tacc.left, right: tacc.right, syms: tacc.syms)
     }
 
@@ -400,8 +408,8 @@ enum AcrHuff {
             }
         } else {
             let b = byte(s, i)
-            let bl = lens[b]
-            let acc1 = (acc << bl) | codes[b]
+            let bl = lens[Int(b)]
+            let acc1 = (acc << bl) | codes[Int(b)]
             let nb1 = nbits + bl
             return huffEncodeLoop(s, i + 1, n, codes, lens, acc1, nb1, sb)
         }
@@ -447,12 +455,12 @@ enum AcrHuff {
             }
         } else {
             let b = (oct >> bitIdx) & 1
-            let next = (b == 0 ? left[node] : right[node])
+            let next = (b == 0 ? left[Int(node)] : right[Int(node)])
             let bit1 = bitIdx - 1
             if next < 0 {
                 return Res.err("huff: invalid codeword")
             } else {
-                let symbol = syms[next]
+                let symbol = syms[Int(next)]
                 if symbol == 256 {
                     return Res.err("huff: unexpected EOS symbol")
                 } else if symbol < 0 {

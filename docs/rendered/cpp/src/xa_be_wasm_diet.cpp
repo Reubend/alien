@@ -734,8 +734,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     ),
     sexp(
       al_sym("routine"),
-      "rt_w1s_slab_pool_get",
-      sexp(sexp(al_sym("bytes"), al_sym("i64"))),
+      "rt_w1s_slab_pool_op",
+      sexp(
+        sexp(al_sym("op"), al_sym("i64")),
+        sexp(al_sym("a"), al_sym("i64")),
+        sexp(al_sym("b"), al_sym("i64"))
+      ),
       al_sym("->"),
       sexp(al_sym("i64")),
       sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
@@ -743,20 +747,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     ),
     sexp(
       al_sym("routine"),
-      "rt_w1s_slab_pool_put",
-      sexp(sexp(al_sym("m"), al_sym("i64")), sexp(al_sym("bytes"), al_sym("i64"))),
+      "rt_w1s_slab_drop_tc",
+      sexp(sexp(al_sym("m"), al_sym("i64"))),
       al_sym("->"),
       nullptr,
-      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
-      sexp(al_sym("ret"))
-    ),
-    sexp(
-      al_sym("routine"),
-      "rt_w1s_slab_pool_drain",
-      nullptr,
-      al_sym("->"),
-      nullptr,
-      sexp(al_sym("attrs"), al_sym("noguard"), al_sym("no-tc")),
+      sexp(al_sym("attrs"), al_sym("noguard")),
       sexp(al_sym("ret"))
     ),
     sexp(
@@ -768,9 +763,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         sexp(al_sym("n"), al_sym("i64"))
       ),
       al_sym("->"),
-      sexp(al_sym("i64"), al_sym("i64")),
+      sexp(al_sym("i64")),
       sexp(al_sym("attrs"), al_sym("noguard")),
-      sexp(al_sym("ret"), int64_t{0}, int64_t{0})
+      sexp(al_sym("ret"), int64_t{0})
     ),
     sexp(
       al_sym("routine"),

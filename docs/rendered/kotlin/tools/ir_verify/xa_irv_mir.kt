@@ -1640,11 +1640,11 @@ fun xavAmirFpxGuardErr(insts: List<Any?>, fnName: String, jtbls: Any?): String? 
         return null
     } else {
         val n = xavListLen(insts)
-        val iv = xavAmirFpxL2v(insts, vecMake(n, null), 0L)
+        val iv = xavAmirFpxL2v(insts, List(n.toInt()) { null }, 0L)
         val l2i = xavAmirFpxIndexLbls(iv, 0L, n, emptyMap())
         val jtIdxs = xavAmirFpxJtblIdxs(jtbls, l2i, null)
         val seeds = Pair(0L, xavAmirFpxExtraEntries(iv, 0L, n, l2i, null))
-        val r0 = xavAmirFpxPropList(seeds, listOf(0L, 0L, emptyMap(), 0L), vecMake(n, null), null)
+        val r0 = xavAmirFpxPropList(seeds, listOf(0L, 0L, emptyMap(), 0L), List(n.toInt()) { null }, null)
         val states = xavAmirFpxWl(r0.second, iv, n, l2i, jtIdxs, r0.first)
         return xavAmirFpxCheckSites(iv, states, 0L, n, fnName)
     }

@@ -1140,21 +1140,41 @@ func gsHpackDecode(ctx h2.Hpackctx, block string, pos int64, size int64, count i
 	}
 }
 
-// Strip PADDED and PRIORITY fields from a validated HEADERS payload.
+// Strip PADDED and PRIORITY fields from a HEADERS payload, failing closed to "" if truncated or over-padded.
 func stripHeaders(flags int64, payload string) string {
+	n := alLen(payload)
 	padded := (!((flags & 8) == 0))
 	prio := (!((flags & 32) == 0))
-	pad := func() any { if alTruthy(padded) { return alAt(payload, 0) }; return 0 }()
 	start := alWrap((func() any { if alTruthy(padded) { return 1 }; return 0 }() + func() any { if alTruthy(prio) { return 5 }; return 0 }()))
-	return alSub(payload, start, alWrap((alLen(payload) - pad)))
+	if (start > n) {
+		return ""
+	} else {
+		pad := func() any { if alTruthy(padded) { return alAt(payload, 0) }; return 0 }()
+		end := alWrap((n - pad))
+		if (end <= start) {
+			return ""
+		} else {
+			return alSub(payload, start, end)
+		}
+	}
 }
 
-// Strip PADDED bytes from a validated DATA payload.
+// Strip PADDED bytes from a DATA payload, failing closed to "" if empty or over-padded.
 func stripData(flags int64, payload string) string {
 	if ((flags & 8) == 0) {
 		return payload
 	} else {
-		return alSub(payload, 1, alWrap((alLen(payload) - alAt(payload, 0))))
+		n := alLen(payload)
+		if (n <= 0) {
+			return ""
+		} else {
+			end := alWrap((n - alAt(payload, 0)))
+			if (end <= 1) {
+				return ""
+			} else {
+				return alSub(payload, 1, end)
+			}
+		}
 	}
 }
 
@@ -1167,23 +1187,33 @@ func chunksLen(xs []string, acc int64) int64 {
 	}
 }
 
-// Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame.
+// Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame (clamped >= 1 to guarantee progress).
 func headerFrames(sid int64, block string, off int64, maxFrame int64, es bool, first bool, acc []string) string {
 	n := alLen(block)
-	take := imin(alWrap((n - off)), maxFrame)
-	last := (alWrap((off + take)) >= n)
+	pos := func() any {
+		if (off < 0) {
+			return 0
+		} else if (off > n) {
+			return n
+		} else {
+			return off
+		}
+	}()
+	mf := func() any { if (maxFrame < 1) { return 16384 }; return maxFrame }()
+	take := imin(alWrap((n - pos)), mf)
+	last := (alWrap((pos + take)) >= n)
 	flags := (func() any { if (alTruthy(first) && alTruthy(es)) { return 1 }; return 0 }() | func() any { if alTruthy(last) { return 4 }; return 0 }())
 	frame := h2.acrH2EncodeFrame(
 		func() any { if alTruthy(first) { return 1 }; return 9 }(),
 		flags,
 		sid,
-		alSub(block, off, alWrap((off + take))),
+		alSub(block, pos, alWrap((pos + take))),
 	)
 	acc1 := alCons(frame, acc)
 	if alTruthy(last) {
 		return bytesConcat(reverse(acc1))
 	} else {
-		return headerFrames(sid, block, alWrap((off + take)), maxFrame, es, nil, acc1)
+		return headerFrames(sid, block, alWrap((pos + take)), mf, es, nil, acc1)
 	}
 }
 

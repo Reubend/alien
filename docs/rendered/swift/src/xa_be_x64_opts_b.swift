@@ -163,7 +163,7 @@ private func xaBeX64MvDepsVec(_ blks: Any?, _ i: Any?, _ nb: Any?, _ lblToBid: A
     if i < 0 {
         return xaAirListToVec(acc)
     } else {
-        let blk = blks[i]
+        let blk = blks[Int(i)]
         let next = i + 1
         let ft = ((blk[3] != nil && next < nb) ? [next] : nil)
         let deps = xaBeX64MvBlkDeps(blk[2], ft, lblToBid, svM)
@@ -196,7 +196,7 @@ private func xaBeX64MvSolve(_ depVec: Any?, _ i: Any?, _ last: Any?, _ liveInM: 
         }
     } else {
         let oldIn = liveInM[i] != nil
-        let newIn = xaBeX64MvDepsLiveP(depVec[i], liveInM)
+        let newIn = xaBeX64MvDepsLiveP(depVec[Int(i)], liveInM)
         if newIn == oldIn {
             return xaBeX64MvSolve(depVec, i - 1, last, liveInM, iter, chg)
         } else {
@@ -233,7 +233,7 @@ private func xaBeX64MvEmitBlks(_ blks: Any?, _ i: Any?, _ nb: Any?, _ lblToBid: 
     if i < 0 {
         return out
     } else {
-        let blk = blks[i]
+        let blk = blks[Int(i)]
         let ftP = blk[3]
         let ftIn = (ftP != nil && (i + 1) < nb && (liveInM[i + 1]) != nil)
         let rw = xaBeX64MvRwBlk(blk[2], ftIn, lblToBid, liveInM, svM, out)
@@ -312,7 +312,7 @@ func xaBeX64MvAnyDeadP(_ blks: Any?, _ i: Any?, _ nb: Any?, _ lblToBid: Any?, _ 
     if i < 0 {
         return nil
     } else {
-        let blk = blks[i]
+        let blk = blks[Int(i)]
         let ftIn = (blk[3] != nil && (i + 1) < nb && (liveInM[i + 1]) != nil)
         if (xaBeX64MvDeadInBlkP(blk[2], ftIn, lblToBid, liveInM, svM)) != nil {
             return true
@@ -738,7 +738,7 @@ func xaBeX64RcsInterfBlks(_ blks: Any?, _ i: Any?, _ nb: Any?, _ csList: Any?, _
     if i >= nb {
         return interf
     } else {
-        let blk = blks[i]
+        let blk = blks[Int(i)]
         let ftP = blk[3]
         let ftRaw = ((ftP != nil && (i + 1) < nb) ? xaBeX64LvGet(liveInM, i + 1) : nil)
         let liveOut = (ftRaw == nil ? 0 : ftRaw)
@@ -5507,14 +5507,14 @@ func xaBeX64LfBuildHyb64(_ lh: Any?, _ lf: Any?, _ uIdx: Any?, _ lim2: Any?, _ p
     let hiY = n2 + 1
     let tY = n2 + 2
     let fys = (xaBeX64AvxFreeList(n2 + 3, nil)).1
-    let loc0 = i64VecSet(i64VecMake(Int64(tdag.count), -1), 0, 0)
+    let loc0 = i64VecSet([Int64](repeating: -1, count: Int(Int64(tdag.count))), 0, 0)
     let dr = xaBeX64AvxEmitV256Loop(
         1,
         Int64(tdag.count),
         tdag,
         nil,
         u1,
-        i64VecMake(1, 0),
+        [Int64](repeating: 0, count: 1),
         loc0,
         pins,
         nil,
@@ -5525,7 +5525,7 @@ func xaBeX64LfBuildHyb64(_ lh: Any?, _ lf: Any?, _ uIdx: Any?, _ lim2: Any?, _ p
     if dr == nil {
         return nil
     } else {
-        let prepRev = xaBeX64AvxRetargetY(nth(4, dr), (nth(0, dr))[kTid], pipeY)
+        let prepRev = xaBeX64AvxRetargetY(nth(4, dr), (nth(0, dr))[Int(kTid)], pipeY)
         let al = xaBeX64AvxAllocLbls(3, cmod, nil)
         let ls = al.0
         let cm1 = al.1
@@ -5576,14 +5576,14 @@ func xaBeX64LfBuildPipe64(_ lh: Any?, _ lf: Any?, _ uIdx: Any?, _ pins: Any?, _ 
     let hi = n2 + 2
     let ty = n2 + 3
     let fys = (xaBeX64AvxFreeList(n2 + 4, nil)).1
-    let loc0 = i64VecSet(i64VecMake(Int64(tdag.count), -1), 0, 0)
+    let loc0 = i64VecSet([Int64](repeating: -1, count: Int(Int64(tdag.count))), 0, 0)
     let dr = xaBeX64AvxEmitV256Loop(
         1,
         Int64(tdag.count),
         tdag,
         nil,
         u1,
-        i64VecMake(1, 0),
+        [Int64](repeating: 0, count: 1),
         loc0,
         pins,
         nil,
@@ -5594,7 +5594,7 @@ func xaBeX64LfBuildPipe64(_ lh: Any?, _ lf: Any?, _ uIdx: Any?, _ pins: Any?, _ 
     if dr == nil {
         return nil
     } else {
-        let resY = (nth(0, dr))[kTid]
+        let resY = (nth(0, dr))[Int(kTid)]
         let paRev = xaBeX64AvxRetargetY(nth(4, dr), resY, pa)
         let pbRev = xaBeX64AvxRetargetY(nth(4, dr), resY, pb)
         let paFwd = reverse(paRev)

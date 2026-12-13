@@ -3332,7 +3332,7 @@ func xalStAxItemsOkP(_ s: String, _ i: Int64, _ n: Int64) -> Bool {
 
 /// Drop leading ASCII whitespace from s[i..end) so a wrapped axiom list item compares cleanly.
 func xalTrimLeftWs(_ s: String, _ i: Int64, _ end: Int64) -> String {
-    if (i < end && (s[i] == 32 || s[i] == 10 || s[i] == 13 || s[i] == 9)) {
+    if (i < end && (s[Int(i)] == 32 || s[Int(i)] == 10 || s[Int(i)] == 13 || s[Int(i)] == 9)) {
         return xalTrimLeftWs(s, i + 1, end)
     } else {
         return sub(s, i, end)

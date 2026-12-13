@@ -599,8 +599,11 @@
          (sblj-p (or try-p (xa-sb-has-p "rt_fatal_str" rt-kept) (xa-sb-has-p "rt_b_error" rt-kept)
                      (xa-sb-has-p "rt_w2s_error_uncaught" rt-kept) (xa-sb-has-p "rt_sb_longjmp" rt-kept)
                      (xa-sb-has-p "rt_jit_invoke_tramp" rt-kept) (xa-sb-has-p "rt_w2p_actor_catch" rt-kept)))
-         (m7 (if sblj-p (fxor m6 256) m6)))
-    (if (or (xa-sb-has-p "rt_crc32c_raw" rt-kept) (xa-sb-has-p "rt_crc32c_hw" rt-kept)) (fxor m7 512) m7)))
+         (m7 (if sblj-p (fxor m6 256) m6))
+         (m8 (if (or (xa-sb-has-p "rt_crc32c_raw" rt-kept) (xa-sb-has-p "rt_crc32c_hw" rt-kept)) (fxor m7 512) m7)))
+    (if (or (xa-sb-has-p "rt_w1d_vec_writable" rt-kept) (xa-sb-has-p "rt_x64_wr_slow" rt-kept)
+            (xa-air-rt-in-list-p "rt_w1d_vec_writable" u-refs))
+      (fxor m8 2048) m8)))
 
 ;; Prove the startup lookup for export name `nm` succeeds using the exact export rules of `xa-build-user-data`.
 (def xa-air-m4b-export-p (cmod nm)

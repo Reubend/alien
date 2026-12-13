@@ -2874,7 +2874,7 @@ func xaModGenPinVec(_ v: Any?, _ i: Any?, _ n: Any?, _ rem: Any?) -> Any? {
     if i >= n {
         return rem
     } else {
-        return xaModGenPinVec(v, i + 1, n, ((v[i], true), rem))
+        return xaModGenPinVec(v, i + 1, n, ((v[Int(i)], true), rem))
     }
 }
 

@@ -674,9 +674,9 @@ xa_air_nosb2_rw_insts(Insts, I, N, CmpM, Acc, Chg) ->
                                 end
                             ]
                         ],
-                        xa_air_inst_attrs(Ins),
+                        xa_air_inst_facts(Ins),
                         xa_air_inst_src(Ins),
-                        xa_air_inst_facts(Ins)
+                        xa_air_inst_attrs(Ins)
                     ),
                     xa_air_nosb2_rw_insts(Insts, al_wrap((I + 1)), N, CmpM, al_cons(Nins, Acc), true)
             end

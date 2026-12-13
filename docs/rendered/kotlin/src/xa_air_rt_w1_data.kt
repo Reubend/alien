@@ -104,14 +104,14 @@ private fun xaAirRtW1dCrc32cS8Loop(t0: Any?, cur: Any?, k: Any?, acc: Any?): Any
     if (k >= 7L) {
         return reverse(acc1)
     } else {
-        val nxt = xaAirRtW1dCrc32cNext(t0, cur, 0L, i64VecMake(256L, 0L))
+        val nxt = xaAirRtW1dCrc32cNext(t0, cur, 0L, LongArray(256) { 0L })
         return xaAirRtW1dCrc32cS8Loop(t0, nxt, k + 1L, acc1)
     }
 }
 
 // Returns the 8192-byte little-endian slicing-by-8 Castagnoli CRC32C table (T0..T7).
 fun xaAirRtW1dCrc32cS8Bytes(): Any? {
-    val t0 = xaAirRtW1dCrc32cT0(0L, i64VecMake(256L, 0L))
+    val t0 = xaAirRtW1dCrc32cT0(0L, LongArray(256) { 0L })
     return xaAirRtW1dCrc32cS8Loop(t0, t0, 0L, null)
 }
 

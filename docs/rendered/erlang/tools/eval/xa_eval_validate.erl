@@ -1516,7 +1516,7 @@ xae_mac_bind_ps(Ps, Lex) ->
 
 %% Fast-path check testing whether a program (including inside modules) defines any defmacro.
 xae_has_defmacro_p(Forms) ->
-    case (Forms =:= nil orelse Forms =:= []) of
+    case (not (is_list(Forms) andalso Forms =/= [])) of
         true -> nil;
         false -> case (al_pairp(al_car(Forms)) andalso is_atom(al_car(al_car(Forms)))) of
             true -> Hn = string:lowercase(al_str(al_car(al_car(Forms)))),

@@ -1379,7 +1379,7 @@ private func xaBeWasmCapsPushVec(_ v: Any?, _ i: Any?, _ wl: Any?) -> Any? {
     if i < 0 {
         return wl
     } else {
-        return xaBeWasmCapsPushVec(v, i - 1, (v[i], wl))
+        return xaBeWasmCapsPushVec(v, i - 1, (v[Int(i)], wl))
     }
 }
 
@@ -3122,7 +3122,7 @@ private func xaBeWasmDtWalk(_ wl: Any?, _ scrut: Any?, _ blks: Any?, _ blkidx: A
             (lo != nil && hi != nil && lo > hi)) {
             return nil
         } else {
-            let blk = blks[nid]
+            let blk = blks[Int(nid)]
             if xaAirBlkParams(blk) != nil {
                 return nil
             } else {
@@ -3176,7 +3176,7 @@ private func xaBeWasmDtWalk(_ wl: Any?, _ scrut: Any?, _ blks: Any?, _ blkidx: A
                                         return (eid != nil &&
                                             ic[eid] == 1 &&
                                             !(seen1.index(forKey: eid) != nil) &&
-                                            (xaBeWasmDtMatchBlk(blks[eid], eid, scrut, fdef, vt, true)) != nil)
+                                            (xaBeWasmDtMatchBlk(blks[Int(eid)], eid, scrut, fdef, vt, true)) != nil)
                                     }())) {
                                     return xaBeWasmDtWalk(
                                         ([blkidx[nth(1, eref)], lo, hi], rest),
@@ -3238,7 +3238,7 @@ private func xaBeWasmDtScan(_ blks: Any?, _ b: Any?, _ nb: Any?, _ blkidx: Any?,
     if b >= nb {
         return nil
     } else {
-        let blk = blks[b]
+        let blk = blks[Int(b)]
         let m = xaBeWasmDtMatchBlk(blk, b, nil, fdef, vt, nil)
         if m == nil {
             return xaBeWasmDtScan(blks, b + 1, nb, blkidx, ic, fdef, vt, ublk)
@@ -3356,7 +3356,7 @@ func xaBeWasmDtreeToSwitchFn(_ fn: Any?) -> Any? {
             return fn
         } else {
             let b0 = nth(0, hit)
-            let blk = blks[b0]
+            let blk = blks[Int(b0)]
             let nterm = xaAirMkTerm(
                 "switch",
                 (nth(1, hit), xaAppendFast(nth(2, hit), [nth(3, hit)])),
@@ -3425,7 +3425,7 @@ private func xaBeWasmPeelRebuild(_ ord: Any?, _ idx: Any?, _ blks: Any?, _ bodyB
         return xaAirListToVec(reverse(acc))
     } else {
         let b = ord.0
-        let blk = blks[b]
+        let blk = blks[Int(b)]
         let isE = b == bodyBid
         let bi = xaAirBlkInsts(blk)
         let ni = (isE != nil ? xaAirListToVec(xaAppendFast(alI, reverse(xaAirOptLIcPushVec(bi, 0, Int64(bi.count), nil)))) : bi)

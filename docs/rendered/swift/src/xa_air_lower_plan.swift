@@ -3922,13 +3922,13 @@ func xaAirLCaseFxEmitBst(_ work: Any?, _ arr: Any?, _ kv: Any?, _ abMap: Any?, _
         let n = hi - lo
         let st0 = (openP != nil ? st : xaAirLOpenBlkMut(blk, nil, nil, st))
         if n == 1 {
-            let e0 = arr[lo]
+            let e0 = arr[Int(lo)]
             let ab0 = xaSbGetVal(e0.1, abMap)
             let cr = xaAirLEmit1("csbe", "b1", "l.eq", [["var", kv], ["imm-i", e0.0]], st0)
             let st1 = xaAirLCloseBlk(xaAirLBrTerm(cr.0, ab0, defB, cr.1), cr.1)
             return xaAirLCaseFxEmitBst(rem, arr, kv, abMap, defB, st1)
         } else if n == 2 {
-            let e0 = arr[lo]
+            let e0 = arr[Int(lo)]
             let ab0 = xaSbGetVal(e0.1, abMap)
             let br1 = xaAirLFreshBlk("csb_", st0)
             let cr = xaAirLEmit1("csbe", "b1", "l.eq", [["var", kv], ["imm-i", e0.0]], br1.1)
@@ -3936,7 +3936,7 @@ func xaAirLCaseFxEmitBst(_ work: Any?, _ arr: Any?, _ kv: Any?, _ abMap: Any?, _
             return xaAirLCaseFxEmitBst(([br1.0, lo + 1, hi, nil], rem), arr, kv, abMap, defB, st1)
         } else {
             let mid = lo + (n >> 1)
-            let piv = arr[mid].0
+            let piv = arr[Int(mid)].0
             let brl = xaAirLFreshBlk("csbl_", st0)
             let brr = xaAirLFreshBlk("csbr_", brl.1)
             let cr = xaAirLEmit1("csbl", "b1", "l.lt", [["var", kv], ["imm-i", piv]], brr.1)

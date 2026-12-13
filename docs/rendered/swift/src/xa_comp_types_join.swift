@@ -1614,8 +1614,8 @@ func xaGtypNarrowEnvLoop(_ stk: Any?, _ env: Any?, _ state: Any?, _ dyn: Any?) -
                             let rlen = Int64(rhn.count)
                             if (state[14] != nil &&
                                 rlen > 2 &&
-                                rhn[rlen - 2] == 45 &&
-                                (rhn[rlen - 1] == 112 || rhn[rlen - 1] == 80) &&
+                                rhn[Int(rlen - 2)] == 45 &&
+                                (rhn[Int(rlen - 1)] == 112 || rhn[Int(rlen - 1)] == 80) &&
                                 (xaAvlGet(rhn, env.0)) == nil) {
                                 let low = stringDowncase(rhn)
                                 let st0 = state[3]

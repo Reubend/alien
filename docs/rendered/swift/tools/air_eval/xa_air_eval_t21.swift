@@ -96,7 +96,7 @@ private func xaireVecxCopyVec(_ dst: [Any], _ src: [Any], _ sOff: Int64, _ dOff:
     if cnt <= 0 {
         return dst
     } else {
-        return xaireVecxCopyVec(vecSet(dst, dOff, src[sOff]), src, sOff + 1, dOff + 1, cnt - 1)
+        return xaireVecxCopyVec(vecSet(dst, dOff, src[Int(sOff)]), src, sOff + 1, dOff + 1, cnt - 1)
     }
 }
 
@@ -106,7 +106,7 @@ private func xaireVecxCopyI64(_ dst: [Int64], _ src: [Int64], _ sOff: Int64, _ d
     if cnt <= 0 {
         return dst
     } else {
-        return xaireVecxCopyI64(i64VecSet(dst, dOff, src[sOff]), src, sOff + 1, dOff + 1, cnt - 1)
+        return xaireVecxCopyI64(i64VecSet(dst, dOff, src[Int(sOff)]), src, sOff + 1, dOff + 1, cnt - 1)
     }
 }
 
@@ -116,7 +116,7 @@ private func xaireVecxCopyF64(_ dst: [Double], _ src: [Double], _ sOff: Int64, _
     if cnt <= 0 {
         return dst
     } else {
-        return xaireVecxCopyF64(f64VecSet(dst, dOff, src[sOff]), src, sOff + 1, dOff + 1, cnt - 1)
+        return xaireVecxCopyF64(f64VecSet(dst, dOff, src[Int(sOff)]), src, sOff + 1, dOff + 1, cnt - 1)
     }
 }
 
@@ -126,7 +126,7 @@ private func xaireVecxCopyF32(_ dst: [Float], _ src: [Float], _ sOff: Int64, _ d
     if cnt <= 0 {
         return dst
     } else {
-        return xaireVecxCopyF32(f32VecSet(dst, dOff, src[sOff]), src, sOff + 1, dOff + 1, cnt - 1)
+        return xaireVecxCopyF32(f32VecSet(dst, dOff, src[Int(sOff)]), src, sOff + 1, dOff + 1, cnt - 1)
     }
 }
 
@@ -136,7 +136,7 @@ private func xaireVecxCopyI32(_ dst: [Int32], _ src: [Int32], _ sOff: Int64, _ d
     if cnt <= 0 {
         return dst
     } else {
-        return xaireVecxCopyI32(i32VecSet(dst, dOff, src[sOff]), src, sOff + 1, dOff + 1, cnt - 1)
+        return xaireVecxCopyI32(i32VecSet(dst, dOff, src[Int(sOff)]), src, sOff + 1, dOff + 1, cnt - 1)
     }
 }
 
@@ -146,7 +146,7 @@ private func xaireVecxCopyU8(_ dst: [UInt8], _ src: [UInt8], _ sOff: Int64, _ dO
     if cnt <= 0 {
         return dst
     } else {
-        return xaireVecxCopyU8(u8VecSet(dst, dOff, src[sOff]), src, sOff + 1, dOff + 1, cnt - 1)
+        return xaireVecxCopyU8(u8VecSet(dst, dOff, src[Int(sOff)]), src, sOff + 1, dOff + 1, cnt - 1)
     }
 }
 
@@ -155,17 +155,53 @@ private func xaireVecxAppendFam(_ fam: String, _ a: Any, _ b: Any, _ na: Int64, 
     let tot = na + nb
     switch fam {
     case "vec":
-        return xaireVecxCopyVec(xaireVecxCopyVec(vecMake(tot, nil), a, 0, 0, na), b, 0, na, nb)
+        return xaireVecxCopyVec(
+            xaireVecxCopyVec(Array(repeating: nil, count: Int(tot)), a, 0, 0, na),
+            b,
+            0,
+            na,
+            nb
+        )
     case "i64":
-        return xaireVecxCopyI64(xaireVecxCopyI64(i64VecMake(tot, 0), a, 0, 0, na), b, 0, na, nb)
+        return xaireVecxCopyI64(
+            xaireVecxCopyI64([Int64](repeating: 0, count: Int(tot)), a, 0, 0, na),
+            b,
+            0,
+            na,
+            nb
+        )
     case "f64":
-        return xaireVecxCopyF64(xaireVecxCopyF64(f64VecMake(tot, 0.0), a, 0, 0, na), b, 0, na, nb)
+        return xaireVecxCopyF64(
+            xaireVecxCopyF64([Double](repeating: 0.0, count: Int(tot)), a, 0, 0, na),
+            b,
+            0,
+            na,
+            nb
+        )
     case "f32":
-        return xaireVecxCopyF32(xaireVecxCopyF32(f32VecMake(tot, 0.0), a, 0, 0, na), b, 0, na, nb)
+        return xaireVecxCopyF32(
+            xaireVecxCopyF32([Float](repeating: 0.0, count: Int(tot)), a, 0, 0, na),
+            b,
+            0,
+            na,
+            nb
+        )
     case "i32":
-        return xaireVecxCopyI32(xaireVecxCopyI32(i32VecMake(tot, 0), a, 0, 0, na), b, 0, na, nb)
+        return xaireVecxCopyI32(
+            xaireVecxCopyI32([Int32](repeating: 0, count: Int(tot)), a, 0, 0, na),
+            b,
+            0,
+            na,
+            nb
+        )
     default:
-        return xaireVecxCopyU8(xaireVecxCopyU8(u8VecMake(tot, 0), a, 0, 0, na), b, 0, na, nb)
+        return xaireVecxCopyU8(
+            xaireVecxCopyU8([UInt8](repeating: 0, count: Int(tot)), a, 0, 0, na),
+            b,
+            0,
+            na,
+            nb
+        )
     }
 }
 
@@ -174,17 +210,17 @@ private func xaireVecxPushFam(_ fam: String, _ v: Any, _ n: Int64, _ x: Any) -> 
     let tot = n + 1
     switch fam {
     case "vec":
-        return vecSet(xaireVecxCopyVec(vecMake(tot, nil), v, 0, 0, n), n, x)
+        return vecSet(xaireVecxCopyVec(Array(repeating: nil, count: Int(tot)), v, 0, 0, n), n, x)
     case "i64":
-        return i64VecSet(xaireVecxCopyI64(i64VecMake(tot, 0), v, 0, 0, n), n, x)
+        return i64VecSet(xaireVecxCopyI64([Int64](repeating: 0, count: Int(tot)), v, 0, 0, n), n, x)
     case "f64":
-        return f64VecSet(xaireVecxCopyF64(f64VecMake(tot, 0.0), v, 0, 0, n), n, x)
+        return f64VecSet(xaireVecxCopyF64([Double](repeating: 0.0, count: Int(tot)), v, 0, 0, n), n, x)
     case "f32":
-        return f32VecSet(xaireVecxCopyF32(f32VecMake(tot, 0.0), v, 0, 0, n), n, x)
+        return f32VecSet(xaireVecxCopyF32([Float](repeating: 0.0, count: Int(tot)), v, 0, 0, n), n, x)
     case "i32":
-        return i32VecSet(xaireVecxCopyI32(i32VecMake(tot, 0), v, 0, 0, n), n, x)
+        return i32VecSet(xaireVecxCopyI32([Int32](repeating: 0, count: Int(tot)), v, 0, 0, n), n, x)
     default:
-        return u8VecSet(xaireVecxCopyU8(u8VecMake(tot, 0), v, 0, 0, n), n, x)
+        return u8VecSet(xaireVecxCopyU8([UInt8](repeating: 0, count: Int(tot)), v, 0, 0, n), n, x)
     }
 }
 
@@ -192,17 +228,17 @@ private func xaireVecxPushFam(_ fam: String, _ v: Any, _ n: Int64, _ x: Any) -> 
 private func xaireVecxSubFam(_ fam: String, _ v: Any, _ lo: Int64, _ cnt: Int64) -> Any {
     switch fam {
     case "vec":
-        return xaireVecxCopyVec(vecMake(cnt, nil), v, lo, 0, cnt)
+        return xaireVecxCopyVec(Array(repeating: nil, count: Int(cnt)), v, lo, 0, cnt)
     case "i64":
-        return xaireVecxCopyI64(i64VecMake(cnt, 0), v, lo, 0, cnt)
+        return xaireVecxCopyI64([Int64](repeating: 0, count: Int(cnt)), v, lo, 0, cnt)
     case "f64":
-        return xaireVecxCopyF64(f64VecMake(cnt, 0.0), v, lo, 0, cnt)
+        return xaireVecxCopyF64([Double](repeating: 0.0, count: Int(cnt)), v, lo, 0, cnt)
     case "f32":
-        return xaireVecxCopyF32(f32VecMake(cnt, 0.0), v, lo, 0, cnt)
+        return xaireVecxCopyF32([Float](repeating: 0.0, count: Int(cnt)), v, lo, 0, cnt)
     case "i32":
-        return xaireVecxCopyI32(i32VecMake(cnt, 0), v, lo, 0, cnt)
+        return xaireVecxCopyI32([Int32](repeating: 0, count: Int(cnt)), v, lo, 0, cnt)
     default:
-        return xaireVecxCopyU8(u8VecMake(cnt, 0), v, lo, 0, cnt)
+        return xaireVecxCopyU8([UInt8](repeating: 0, count: Int(cnt)), v, lo, 0, cnt)
     }
 }
 

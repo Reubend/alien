@@ -118,7 +118,7 @@ func xclNorm(_ v: Int64) -> Int64 {
 
 /// Value of register key k.
 func xclRv(_ st: Any?, _ k: Int64) -> Int64 {
-    return st[0][k]
+    return st[0][Int(k)]
 }
 
 /// State with register key k set to v.
@@ -148,7 +148,7 @@ func xclCoff(_ c: Int64) -> Int64 {
 
 /// Entry state: every register public, the stack pointer at offset 0, argument registers from `args` (key . value).
 func xclInitSt(_ spk: Int64, _ args: Any?) -> Any? {
-    let st = xclSet([i64VecMake(85, 1), [:]], spk, xclSpv(0, 0))
+    let st = xclSet([[Int64](repeating: 1, count: 85), [:]], spk, xclSpv(0, 0))
     return xclSet(xclSet(xclSetArgs(st, args), 81, -1), 84, 0)
 }
 
@@ -193,8 +193,8 @@ func xclRjoin(_ acc: Any?, _ ra: Any?, _ rb: Any?, _ i: Int64, _ w: Bool) -> Any
     if i > 80 {
         return acc
     } else {
-        let x = ra[i]
-        let y = rb[i]
+        let x = ra[Int(i)]
+        let y = rb[Int(i)]
         let v = ({
             if x == y {
                 return x
@@ -226,7 +226,7 @@ func xclSjoin(_ a: Any?, _ b: Any?, _ w: Bool) -> Any? {
 func xclReq(_ ra: Any?, _ rb: Any?, _ i: Int64) -> Bool {
     if i > 84 {
         return true
-    } else if ra[i] == rb[i] {
+    } else if ra[Int(i)] == rb[Int(i)] {
         return xclReq(ra, rb, i + 1)
     } else {
         return nil
@@ -1443,7 +1443,7 @@ func xclAudit(_ code: String, _ p: Int64, _ size: Int64, _ addr: Int64, _ arch: 
 
 /// Signed 8-bit and 32-bit immediates at byte q.
 func xclS8(_ code: String, _ q: Int64) -> Int64 {
-    let b = code[q]
+    let b = code[Int(q)]
     if b >= 128 {
         return b - 256
     } else {
@@ -1484,7 +1484,7 @@ func xclSib(_ code: String, _ p: Int64, _ end: Int64, _ md: Int64, _ rg: Int64, 
     if p >= end {
         return nil
     } else {
-        let s = code[p]
+        let s = code[Int(p)]
         let sc = 1 << (s >> 6)
         let ix = ((s >> 3) & 7) | xx
         let bs = s & 7
@@ -1506,7 +1506,7 @@ func xclModrm(_ code: String, _ q: Int64, _ end: Int64, _ rex: Int64) -> Any? {
     if q >= end {
         return nil
     } else {
-        let m = code[q]
+        let m = code[Int(q)]
         let md = m >> 6
         let rg = ((m >> 3) & 7) | (((rex & 4) == 0 ? 0 : 8))
         let rm = m & 7
@@ -1625,7 +1625,7 @@ func xclX86Pfx(_ code: String, _ p0: Int64, _ q: Int64, _ end: Int64, _ addr: In
     if (q >= end || (q - p0) > 14) {
         return xclBad(0, "truncated")
     } else {
-        let b = code[q]
+        let b = code[Int(q)]
         if b == 102 {
             return xclX86Pfx(code, p0, q + 1, end, addr, pf | 1, 0)
         } else if b == 242 {
@@ -1972,7 +1972,7 @@ func xclX86Movs(_ code: String, _ p0: Int64, _ q: Int64, _ end: Int64, _ pf: Int
                 9,
                 ({
                     if isz == 1 {
-                        return code[ip]
+                        return code[Int(ip)]
                     } else if isz == 2 {
                         return bytesU16At(code, ip)
                     } else if w == 4 {
@@ -2022,14 +2022,14 @@ func xclX861b(_ code: String, _ p0: Int64, _ q: Int64, _ end: Int64, _ addr: Int
         pf == 1 &&
         rex == 0 &&
         (q + 9) <= end &&
-        code[q + 1] == 15 &&
-        code[q + 2] == 31 &&
-        code[q + 3] == 132 &&
-        code[q + 4] == 0 &&
-        code[q + 5] == 0 &&
-        code[q + 6] == 0 &&
-        code[q + 7] == 0 &&
-        code[q + 8] == 0) {
+        code[Int(q + 1)] == 15 &&
+        code[Int(q + 2)] == 31 &&
+        code[Int(q + 3)] == 132 &&
+        code[Int(q + 4)] == 0 &&
+        code[Int(q + 5)] == 0 &&
+        code[Int(q + 6)] == 0 &&
+        code[Int(q + 7)] == 0 &&
+        code[Int(q + 8)] == 0) {
         return xclIns(n1 + 8, 14, nil, nil, nil, -1, "nop")
     } else if b == 168 {
         if (q + 1) >= end {
@@ -2109,7 +2109,7 @@ func xclX860f(_ code: String, _ p0: Int64, _ q: Int64, _ end: Int64, _ addr: Int
     if q >= end {
         return xclBad(0, "truncated")
     } else {
-        let b = code[q]
+        let b = code[Int(q)]
         let n1 = (q - p0) + 1
         if b == 31 {
             let mr = xclModrm(code, q + 1, end, rex)
@@ -2124,7 +2124,7 @@ func xclX860f(_ code: String, _ p0: Int64, _ q: Int64, _ end: Int64, _ addr: Int
             return xclX860f3a(code, p0, q + 1, end, pf, rex)
         } else if b == 162 {
             return xclIns(n1, 0, [0, 1, 2, 3], [0, 1], nil, -1, "cpuid")
-        } else if (b == 1 && (q + 1) < end && code[q + 1] == 208) {
+        } else if (b == 1 && (q + 1) < end && code[Int(q + 1)] == 208) {
             return xclIns(n1 + 1, 0, [0, 2], [1], nil, -1, "xgetbv")
         } else if (b >= 128 && b < 144 && !((pf & 1) == 0)) {
             return xclBad(n1, "operand-size prefixed near branch or return (vendor-dependent width)")
@@ -2215,7 +2215,7 @@ func xclXop(_ code: String, _ p0: Int64, _ q: Int64, _ end: Int64, _ rex: Int64,
 func xclSameRr(_ code: String, _ q: Int64, _ end: Int64) -> Bool {
     return ((q + 1) < end &&
         ({
-            let m = code[q + 1]
+            let m = code[Int(q + 1)]
             return ((m >> 6) == 3 && ((m >> 3) & 7) == (m & 7))
         }()))
 }
@@ -2225,7 +2225,12 @@ func xclX86Sse(_ code: String, _ p0: Int64, _ q: Int64, _ end: Int64, _ pf: Int6
     let wq = ((rex & 8) == 0 ? 4 : 8)
     let rb = (rex & 4) == ((rex & 1) << 2)
     if (pf == 1 && (member(b, [239])) != nil && xclSameRr(code, q, end) && rb != nil) {
-        return xclPub((q - p0) + 2, [16 + (((code[q + 1] >> 3) & 7) | (((rex & 4) == 0 ? 0 : 8)))], 0, "pxor")
+        return xclPub(
+            (q - p0) + 2,
+            [16 + (((code[Int(q + 1)] >> 3) & 7) | (((rex & 4) == 0 ? 0 : 8)))],
+            0,
+            "pxor"
+        )
     } else if (pf == 1 &&
         (member(b, [212, 219, 223, 235, 239, 254, 250, 251, 108, 109, 98, 106, 97, 105, 244, 118, 102])) != nil) {
         return xclXop(code, p0, q, end, rex, 0, 16, 0, "sse", nil, nil, nil)
@@ -2283,7 +2288,7 @@ func xclX860f38(_ code: String, _ p0: Int64, _ q: Int64, _ end: Int64, _ pf: Int
     if q >= end {
         return xclBad(0, "truncated")
     } else {
-        let b = code[q]
+        let b = code[Int(q)]
         if (b == 246 && (pf == 1 || pf == 4)) {
             return xclX86Adx(code, p0, q, end, pf, rex)
         } else if (pf == 1 && (member(b, [0, 220, 221, 222, 223, 4, 11, 28, 29, 30])) != nil) {
@@ -2309,7 +2314,7 @@ func xclX860f3a(_ code: String, _ p0: Int64, _ q: Int64, _ end: Int64, _ pf: Int
     if q >= end {
         return xclBad(0, "truncated")
     } else {
-        let b = code[q]
+        let b = code[Int(q)]
         if (pf == 1 && (member(b, [15, 68, 14])) != nil) {
             return xclXop(code, p0, q, end, rex, 0, 16, 1, "sse3a", nil, nil, nil)
         } else if (pf == 1 && b == 223) {
@@ -2324,12 +2329,12 @@ func xclX860f3a(_ code: String, _ p0: Int64, _ q: Int64, _ end: Int64, _ pf: Int
 
 /// VEX prefix (C4 / C5 at q): decode the fields and dispatch the opcode.
 func xclX86Vex(_ code: String, _ p0: Int64, _ q: Int64, _ end: Int64) -> Any? {
-    let three = code[q] == 196
+    let three = code[Int(q)] == 196
     if (q + ((three != nil ? 4 : 3))) >= end {
         return xclBad(0, "truncated")
     } else {
-        let b1 = code[q + 1]
-        let b2 = (three != nil ? code[q + 2] : b1)
+        let b1 = code[Int(q + 1)]
+        let b2 = (three != nil ? code[Int(q + 2)] : b1)
         let r = ((b1 & 128) == 0 ? 4 : 0)
         let x = ((three != nil && (b1 & 64) == 0) ? 2 : 0)
         let bb = ((three != nil && (b1 & 32) == 0) ? 1 : 0)
@@ -2464,7 +2469,7 @@ func xclVexForm(_ mm: Int64, _ pp: Int64, _ o: Int64) -> Int64 {
 
 /// VEX instruction at opcode byte q (rexlike carries W/R/X/B), length-checked.
 func xclVexOp(_ code: String, _ p0: Int64, _ q: Int64, _ end: Int64, _ rx: Int64, _ mm: Int64, _ pp: Int64, _ l: Int64, _ v: Int64) -> Any? {
-    let o = code[q]
+    let o = code[Int(q)]
     let n1 = (q - p0) + 1
     if (mm == 1 && o == 119) {
         return xclPub(
@@ -2559,9 +2564,9 @@ func xclX86Evex(_ code: String, _ p0: Int64, _ q: Int64, _ end: Int64) -> Any? {
     if (q + 5) >= end {
         return xclBad(0, "truncated")
     } else {
-        let e0 = code[q + 1]
-        let e1 = code[q + 2]
-        let e2 = code[q + 3]
+        let e0 = code[Int(q + 1)]
+        let e1 = code[Int(q + 2)]
+        let e2 = code[Int(q + 3)]
         let w = e1 >> 7
         let ll = (e2 >> 5) & 3
         let v = (((e1 >> 3) & 15) ^ 15) | (((e2 & 8) == 0 ? 16 : 0))
@@ -2648,7 +2653,7 @@ func xclEvexForm(_ mm: Int64, _ pp: Int64, _ o: Int64, _ ll: Int64, _ w: Int64) 
 /// on GPR rm forms 9/10), scale a disp8 by the memory operand size, build through `xcl-vex-build`, then set the exact
 /// memory width; vpternlog and vpmadd52 also read their destination.
 func xclEvexOp(_ code: String, _ p0: Int64, _ q: Int64, _ end: Int64, _ rx: Int64, _ mm: Int64, _ pp: Int64, _ ll: Int64, _ v: Int64, _ e0: Int64) -> Any? {
-    let o = code[q]
+    let o = code[Int(q)]
     let n1 = (q - p0) + 1
     let fs = xclEvexForm(mm, pp, o, ll, (rx >> 3) & 1)
     let f = fs.0
@@ -2696,10 +2701,12 @@ func xclHex(_ n: Int64) -> String {
 func xclUnhex(_ s: String, _ i: Int64, _ acc: Any?) -> Any? {
     if i >= Int64(s.count) {
         return bytesConcat(reverse(acc))
-    } else if xavIsWs(s[i]) != nil {
+    } else if xavIsWs(s[Int(i)]) != nil {
         return xclUnhex(s, i + 1, acc)
-    } else if ((i + 1) < Int64(s.count) && xavIsHexCharP(s[i]) != nil && (xavIsHexCharP(s[i + 1])) != nil) {
-        return xclUnhex(s, i + 2, (bytesByte((16 * xavHexVal(s[i])) + xavHexVal(s[i + 1])), acc))
+    } else if ((i + 1) < Int64(s.count) &&
+        xavIsHexCharP(s[Int(i)]) != nil &&
+        (xavIsHexCharP(s[Int(i + 1)])) != nil) {
+        return xclUnhex(s, i + 2, (bytesByte((16 * xavHexVal(s[Int(i)])) + xavHexVal(s[Int(i + 1)])), acc))
     } else {
         return nil
     }
@@ -2800,7 +2807,7 @@ func xclSyms(_ s: String, _ shoff: Int64, _ shnum: Int64, _ so: Int64, _ stro: I
         let shndx = bytesU16At(s, e + 6)
         let val = bytesU64At(s, e + 8)
         let sz = bytesU64At(s, e + 16)
-        let ok = ((s[e + 4] & 15) == 2 && shndx > 0 && shndx < shnum)
+        let ok = ((s[Int(e + 4)] & 15) == 2 && shndx > 0 && shndx < shnum)
         let sh = (ok != nil ? xclShdr(s, shoff, shndx) : nil)
         let foff = (ok != nil ? sh[3] + (val - sh[2]) : 0)
         let good = (ok != nil &&

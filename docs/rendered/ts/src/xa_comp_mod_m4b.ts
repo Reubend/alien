@@ -980,10 +980,17 @@ export function xaAirM4bTrampMaskFromKept(cliMainP: unknown, rtKept: unknown, uR
       )
   );
   const m7 = (al_truthy(sbljP) ? (m6 | 256n) : m6);
-  if ((al_truthy(xaSbHasP("rt_crc32c_raw", rtKept)) || al_truthy(xaSbHasP("rt_crc32c_hw", rtKept)))) {
-    return (m7 | 512n);
+  const m8 = (
+    (al_truthy(xaSbHasP("rt_crc32c_raw", rtKept)) || al_truthy(xaSbHasP("rt_crc32c_hw", rtKept)))
+      ? (m7 | 512n)
+      : m7
+  );
+  if ((al_truthy(xaSbHasP("rt_w1d_vec_writable", rtKept)) ||
+    al_truthy(xaSbHasP("rt_x64_wr_slow", rtKept)) ||
+    al_truthy(xaAirRtInListP("rt_w1d_vec_writable", uRefs)))) {
+    return (m8 | 2048n);
   } else {
-    return m7;
+    return m8;
   }
 }
 

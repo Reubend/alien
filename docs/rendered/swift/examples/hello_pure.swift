@@ -166,7 +166,7 @@ private func bumpI32(_ iv: [Int32] /* len=4 */, _ rem: NonNegI64) -> [Int32] /* 
     } else {
         let idx = rem - 1
         if (idx >= 0 && idx < Int64(iv.count)) {
-            let cur = iv[idx]
+            let cur = iv[Int(idx)]
             return bumpI32(i32VecSet(iv, idx, ((cur >= -1000000 && cur <= 1000000) ? cur + 1 : cur)), idx)
         } else {
             return iv
@@ -186,17 +186,17 @@ private func dotI32(_ a: [Int32] /* len=N */, _ b: [Int32] /* len=N */) -> NonNe
 
 /// Allocates a 4-element !i32-vec initialized to 10 and increments every slot in place.
 private func makeBumpedI32() -> [Int32] /* len=4 */ {
-    return bumpI32(i32VecMake(4, 10), 4)
+    return bumpI32([Int32](repeating: 10, count: 4), 4)
 }
 
 /// Allocates the 4-lane packed i32 weight vector consumed by the dot product.
 private func makeWeightsI32() -> [Int32] /* len=4 */ {
-    return i32VecMake(4, 2)
+    return [Int32](repeating: 2, count: 4)
 }
 
 /// Builds the 5-byte u8 tag buffer carrying a marker byte at index 2.
 private func makeTagsU8() -> [UInt8] /* len=5 */ {
-    return u8VecSet(u8VecMake(5, 65), 2, 73)
+    return u8VecSet([UInt8](repeating: 65, count: 5), 2, 73)
 }
 
 /// Exercises packed length-indexed !i32-vec and u8-vec SIMD primitives and returns a fixed-arity SimdStats tuple.

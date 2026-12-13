@@ -191,7 +191,7 @@ private func xacDaemonClientEndpoint(_ opts: XacOpts, _ compiler: Any) -> XacRes
                     let ownerEnd = bytesFindByte(out, nl2 + 1, 58)
                     let modeEnd = (ownerEnd < 0 ? -1 : bytesFindByte(out, ownerEnd + 1, 58))
                     let end = Int64(out.count) - 1
-                    if (ownerEnd >= 0 && modeEnd >= 0 && (modeEnd + 1) < end && out[end] == 10) {
+                    if (ownerEnd >= 0 && modeEnd >= 0 && (modeEnd + 1) < end && out[Int(end)] == 10) {
                         return (true, (sock, sub(out, modeEnd + 1, end)))
                     } else {
                         return (nil, "could not fingerprint compiler")
@@ -1042,7 +1042,7 @@ func xacJitFindQemu() -> Any {
 
 /// Read a little-endian u16 at `off` of a raw byte string.
 func xacJitU16At(_ raw: Any?, _ off: Int64) -> Int64 {
-    return raw[off] | (raw[off + 1] << 8)
+    return raw[Int(off)] | (raw[Int(off + 1)] << 8)
 }
 
 /// Read a little-endian u64 at `off`, returning -1 for values >= 2^60 (never valid ELF offsets or sizes here).

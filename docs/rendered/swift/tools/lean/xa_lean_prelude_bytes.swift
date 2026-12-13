@@ -17,7 +17,7 @@ private func xalLeanBytesLoop(_ s: String, _ i: Int64, _ acc: [String]) -> Strin
     if i < 0 {
         return xalJoin(acc, ", ")
     } else {
-        return xalLeanBytesLoop(s, i - 1, (String(s[i]), acc))
+        return xalLeanBytesLoop(s, i - 1, (String(s[Int(i)]), acc))
     }
 }
 

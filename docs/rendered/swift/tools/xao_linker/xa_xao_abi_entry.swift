@@ -22,11 +22,11 @@ func xaXaoAeModrm(_ tx: String, _ p: Int64, _ n: Int64) -> Any {
     if p >= n {
         return nil
     } else {
-        let m = tx[p]
+        let m = tx[Int(p)]
         let md = m >> 6
         let rm = m & 7
         let sib = (!(md == 3) && rm == 4)
-        let base = ((sib != nil && (p + 1) < n) ? tx[p + 1] & 7 : -1)
+        let base = ((sib != nil && (p + 1) < n) ? tx[Int(p + 1)] & 7 : -1)
         let dl = ({
             if md == 3 {
                 return 0
@@ -228,7 +228,7 @@ func xaXaoAeFinish(_ tx: String, _ s: Int64, _ q: Int64, _ n: Int64, _ sh: Any?,
         return nil
     } else {
         let mr = (sh[0] != nil ? xaXaoAeModrm(tx, q, n) : nil)
-        let reg = ((sh[0] != nil && q < n) ? (tx[q] >> 3) & 7 : 0)
+        let reg = ((sh[0] != nil && q < n) ? (tx[Int(q)] >> 3) & 7 : 0)
         let bad = ((sh[0] != nil && mr == nil) ||
             (op == 255 && reg == 7) ||
             (op == 254 && reg > 1) ||
@@ -256,12 +256,12 @@ func xaXaoAeFinish(_ tx: String, _ s: Int64, _ q: Int64, _ n: Int64, _ sh: Any?,
 
 /// Decoded VEX instruction at `s` whose VEX prefix byte (`C4` or `C5`) sits at `p`, or nil.
 func xaXaoAeVex(_ tx: String, _ s: Int64, _ p: Int64, _ n: Int64) -> Any {
-    let c4 = tx[p] == 196
+    let c4 = tx[Int(p)] == 196
     let mp = ({
         if !(c4 != nil) {
             return 1
         } else if (p + 1) < n {
-            return tx[p + 1] & 31
+            return tx[Int(p + 1)] & 31
         } else {
             return -1
         }
@@ -270,7 +270,7 @@ func xaXaoAeVex(_ tx: String, _ s: Int64, _ p: Int64, _ n: Int64) -> Any {
     if (mp < 1 || mp > 3 || o >= n) {
         return nil
     } else {
-        let b = tx[o]
+        let b = tx[Int(o)]
         let nomr = (mp == 1 && b == 119)
         let imm = (mp == 3 ||
             (mp == 1 && ((b >= 112 && b <= 115) || b == 194 || b == 196 || b == 197 || b == 198)))
@@ -285,10 +285,10 @@ func xaXaoAeEvex(_ tx: String, _ s: Int64, _ p: Int64, _ n: Int64) -> Any {
     if (p + 4) >= n {
         return nil
     } else {
-        let p0 = tx[p + 1]
-        let p1 = tx[p + 2]
+        let p0 = tx[Int(p + 1)]
+        let p1 = tx[Int(p + 2)]
         let mp = p0 & 7
-        let b = tx[p + 4]
+        let b = tx[Int(p + 4)]
         let imm = (mp == 3 ||
             (mp == 1 && ((b >= 112 && b <= 115) || b == 194 || b == 196 || b == 197 || b == 198)))
         if (!((p0 & 12) == 0) || (p1 & 4) == 0 || !(mp == 1 || mp == 2 || mp == 3)) {
@@ -309,7 +309,7 @@ func xaXaoAeDecodePfx(_ tx: String, _ s: Int64, _ p: Int64, _ n: Int64, _ o16: B
     if (p >= n || k > 14) {
         return nil
     } else {
-        let b = tx[p]
+        let b = tx[Int(p)]
         if (rex == nil && xaXaoAeLegacyPfxP(b)) {
             return xaXaoAeDecodePfx(tx, s, p + 1, n, (o16 || b == 102), nil, k + 1)
         } else if (rex == nil && b >= 64 && b <= 79) {
@@ -339,18 +339,18 @@ func xaXaoAeDecode0f(_ tx: String, _ s: Int64, _ p: Int64, _ n: Int64, _ o16: Bo
     if p >= n {
         return nil
     } else {
-        let b = tx[p]
+        let b = tx[Int(p)]
         if b == 56 {
             if (p + 1) >= n {
                 return nil
             } else {
-                return xaXaoAeFinish(tx, s, p + 2, n, [true, 0], 768 + tx[p + 1])
+                return xaXaoAeFinish(tx, s, p + 2, n, [true, 0], 768 + tx[Int(p + 1)])
             }
         } else if b == 58 {
             if (p + 1) >= n {
                 return nil
             } else {
-                return xaXaoAeFinish(tx, s, p + 2, n, [true, 1], 1024 + tx[p + 1])
+                return xaXaoAeFinish(tx, s, p + 2, n, [true, 1], 1024 + tx[Int(p + 1)])
             }
         } else {
             return xaXaoAeFinish(tx, s, p + 1, n, xaXaoAeOp2(b, o16), 256 + b)
@@ -379,7 +379,7 @@ func xaXaoAeFind(_ iv: [Any], _ off: Int64, _ lo: Int64, _ hi: Int64) -> Int64 {
         return -1
     } else {
         let mid = (lo + hi) / 2
-        let ins = iv[mid]
+        let ins = iv[Int(mid)]
         let s = ins[0]
         if off < s {
             return xaXaoAeFind(iv, off, lo, mid - 1)
@@ -394,7 +394,7 @@ func xaXaoAeFind(_ iv: [Any], _ off: Int64, _ lo: Int64, _ hi: Int64) -> Int64 {
 /// True when `off` is the start of a decoded instruction of `iv`.
 func xaXaoAeBoundaryP(_ iv: [Any], _ off: Int64) -> Bool {
     let k = xaXaoAeFind(iv, off, 0, Int64(iv.count) - 1)
-    return (k >= 0 && iv[k][0] == off)
+    return (k >= 0 && iv[Int(k)][0] == off)
 }
 
 /// True when the 4-byte field at `off` is exactly the displacement or the 32-bit immediate of one decoded instruction.
@@ -402,7 +402,7 @@ func xaXaoAeFieldOkP(_ iv: [Any], _ off: Int64) -> Bool {
     let k = xaXaoAeFind(iv, off, 0, Int64(iv.count) - 1)
     return (k >= 0 &&
         ({
-            let ins = iv[k]
+            let ins = iv[Int(k)]
             return ((ins[2] == off && ins[3] == 4) || (ins[4] == off && ins[5] == 4))
         }()))
 }
@@ -412,7 +412,7 @@ func xaXaoAeDirectP(_ iv: [Any], _ off: Int64) -> Bool {
     let k = xaXaoAeFind(iv, off, 0, Int64(iv.count) - 1)
     return (k >= 0 &&
         ({
-            let ins = iv[k]
+            let ins = iv[Int(k)]
             return (ins[0] == (off - 1) && ins[1] == 5 && (ins[6] == 232 || ins[6] == 233))
         }()))
 }
@@ -792,7 +792,7 @@ func xaXaoAeHexFromP(_ s: String, _ i: Int64) -> Bool {
     if i >= Int64(s.count) {
         return true
     } else if ({
-        let c = s[i]
+        let c = s[Int(i)]
         return ((c >= 48 && c <= 57) || (c >= 97 && c <= 102))
     }()) {
         return xaXaoAeHexFromP(s, i + 1)
@@ -810,7 +810,7 @@ func xaXaoAeHex(_ b: String, _ i: Int64, _ n: Int64, _ acc: [Any]) -> String {
             b,
             i + 1,
             n,
-            (sub("0123456789abcdef", b[i] & 15, (b[i] & 15) + 1), (sub("0123456789abcdef", b[i] >> 4, (b[i] >> 4) + 1), acc))
+            (sub("0123456789abcdef", b[Int(i)] & 15, (b[Int(i)] & 15) + 1), (sub("0123456789abcdef", b[Int(i)] >> 4, (b[Int(i)] >> 4) + 1), acc))
         )
     }
 }

@@ -84,7 +84,7 @@ func xaFfiCIdentContP(_ c: Any?) -> Any? {
 func xaFfiCIdentLoop(_ s: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
-    } else if xaFfiCIdentContP(s[i]) != nil {
+    } else if xaFfiCIdentContP(s[Int(i)]) != nil {
         return xaFfiCIdentLoop(s, i + 1, n)
     } else {
         return nil
@@ -1213,7 +1213,7 @@ func xaFfiCbCanonP(_ e: Any?) -> Any? {
 func xaFfiSplitLoop(_ s: Any?, _ sep: Any?, _ i: Any?, _ start: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return reverse((sub(s, start, n), acc))
-    } else if s[i] == sep {
+    } else if s[Int(i)] == sep {
         return xaFfiSplitLoop(s, sep, i + 1, i + 1, n, (sub(s, start, i), acc))
     } else {
         return xaFfiSplitLoop(s, sep, i + 1, start, n, acc)
@@ -2020,7 +2020,7 @@ func xaFfiUpperAsciiLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any? {
     if i >= n {
         return acc
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         let ch = ((c >= 97 && c <= 122) ? sub("ABCDEFGHIJKLMNOPQRSTUVWXYZ", c - 97, c - 96) : sub(s, i, i + 1))
         return xaFfiUpperAsciiLoop(s, i + 1, n, acc + ch)
     }
@@ -2227,7 +2227,7 @@ func xaFfiSanitizeParamLoop(_ s: Any?, _ i: Any?, _ n: Any?, _ acc: Any?) -> Any
     if i >= n {
         return acc
     } else {
-        let c = s[i]
+        let c = s[Int(i)]
         let ch = (xaFfiCIdentContP(c) != nil ? sub(s, i, i + 1) : "_")
         return xaFfiSanitizeParamLoop(s, i + 1, n, acc + ch)
     }
@@ -2247,7 +2247,7 @@ func xaFfiCParamName(_ raw: Any?, _ idx: Any?) -> Any? {
 /// Format a C99 declaration pair (`type` + `name`) without a redundant space after `*`.
 func xaFfiC99Decl(_ cty: Any?, _ name: Any?) -> Any? {
     let n = Int64(cty.count)
-    if (n > 0 && cty[n - 1] == 42) {
+    if (n > 0 && cty[Int(n - 1)] == 42) {
         return cty + name
     } else {
         return cty + " " + name
@@ -2369,7 +2369,7 @@ func xaFfiCollectCbTypedefsParams(_ ps: Any?, _ pfx: Any?, _ cbMap: Any?, _ idx:
                 let cbMap1 = cbMap.merging([key: tdName]) { _, new in new }
                 let retC = xaFfiTypeToC99(crty)
                 let psC = xaFfiC99ParamsLoopCb(cps, 0, [:], cbMap1, "")
-                let sep = ((Int64(retC.count) > 0 && retC[Int64(retC.count) - 1] == 42) ? "" : " ")
+                let sep = ((Int64(retC.count) > 0 && retC[Int(Int64(retC.count) - 1)] == 42) ? "" : " ")
                 let line = "typedef " + retC + sep + "(*" + tdName + ")(" + psC + ");\n"
                 return xaFfiCollectCbTypedefsParams(ps.1, pfx, cbMap1, td.1, (line, linesRev), exports)
             }
@@ -2879,7 +2879,7 @@ func xaFfiModulemapPathSafeP(_ path: Any?, _ i: Any?, _ n: Any?) -> Any? {
     if i >= n {
         return true
     } else {
-        let c = path[i]
+        let c = path[Int(i)]
         return (c >= 32 &&
             !(c == 127) &&
             !(c == 34) &&

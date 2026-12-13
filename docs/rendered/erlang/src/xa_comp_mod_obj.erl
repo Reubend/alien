@@ -1862,7 +1862,12 @@ xa_obj_x64_tramps_shaken(TcR15P, AndroidP, Win64P, FfiP, UsesJitP, GcRtP, Bmi2P,
                     end
             end
     end,
-    T0 = xa_air_m4b_tramp_clo_ir_shaken(nil, TcR15P, GcP, TguardP, CvecP),
+    WrP = case UsesJitP of
+        AlOr_15 when AlOr_15 =/= nil, AlOr_15 =/= false -> AlOr_15;
+        _ ->
+            xa_sb_has_p("rt_x64_wr_slow", RefM)
+    end,
+    T0 = xa_air_m4b_tramp_clo_ir_shaken(nil, TcR15P, GcP, TguardP, CvecP, WrP),
     T1 = case al_truthy(TryP) of
         true -> xa_air_m4b_tramp_try_unwind_ir_td(T0, TcR15P, FfiP);
         false -> case al_truthy(CatchP) of
@@ -1889,40 +1894,40 @@ xa_obj_x64_tramps_shaken(TcR15P, AndroidP, Win64P, FfiP, UsesJitP, GcRtP, Bmi2P,
     AeadP = case (not al_truthy(Win64P)) of
         true ->
             case UsesJitP of
-                AlOr_15 when AlOr_15 =/= nil, AlOr_15 =/= false -> AlOr_15;
+                AlOr_16 when AlOr_16 =/= nil, AlOr_16 =/= false -> AlOr_16;
                 _ ->
                     case xa_sb_has_p("rt_aead_hw_probe", RefM) of
-                        AlOr_16 when AlOr_16 =/= nil, AlOr_16 =/= false -> AlOr_16;
+                        AlOr_17 when AlOr_17 =/= nil, AlOr_17 =/= false -> AlOr_17;
                         _ ->
                             case xa_sb_has_p("rt_sha512_hw_probe", RefM) of
-                                AlOr_17 when AlOr_17 =/= nil, AlOr_17 =/= false -> AlOr_17;
+                                AlOr_18 when AlOr_18 =/= nil, AlOr_18 =/= false -> AlOr_18;
                                 _ ->
                                     case xa_sb_has_p("rt_pqc_hw_probe", RefM) of
-                                        AlOr_18 when AlOr_18 =/= nil, AlOr_18 =/= false -> AlOr_18;
+                                        AlOr_19 when AlOr_19 =/= nil, AlOr_19 =/= false -> AlOr_19;
                                         _ ->
                                             case xa_sb_has_p("rt_aead_aes128_ecb_hw", RefM) of
-                                                AlOr_19 when AlOr_19 =/= nil, AlOr_19 =/= false -> AlOr_19;
+                                                AlOr_20 when AlOr_20 =/= nil, AlOr_20 =/= false -> AlOr_20;
                                                 _ ->
                                                     case xa_sb_has_p("rt_aead_aes_ecb_hw", RefM) of
-                                                        AlOr_20 when AlOr_20 =/= nil, AlOr_20 =/= false -> AlOr_20;
+                                                        AlOr_21 when AlOr_21 =/= nil, AlOr_21 =/= false -> AlOr_21;
                                                         _ ->
                                                             case xa_sb_has_p("rt_aead_aes128_cbcmac_hw", RefM) of
-                                                                AlOr_21 when AlOr_21 =/= nil, AlOr_21 =/= false -> AlOr_21;
+                                                                AlOr_22 when AlOr_22 =/= nil, AlOr_22 =/= false -> AlOr_22;
                                                                 _ ->
                                                                     case xa_sb_has_p("rt_aead_aes128_ctr_hw", RefM) of
-                                                                        AlOr_22 when AlOr_22 =/= nil, AlOr_22 =/= false -> AlOr_22;
+                                                                        AlOr_23 when AlOr_23 =/= nil, AlOr_23 =/= false -> AlOr_23;
                                                                         _ ->
                                                                             case xa_sb_has_p("rt_aead_aes128_gcm_hw", RefM) of
-                                                                                AlOr_23 when AlOr_23 =/= nil, AlOr_23 =/= false -> AlOr_23;
+                                                                                AlOr_24 when AlOr_24 =/= nil, AlOr_24 =/= false -> AlOr_24;
                                                                                 _ ->
                                                                                     case xa_sb_has_p("rt_aead_aes256_gcm_hw", RefM) of
-                                                                                        AlOr_24 when AlOr_24 =/= nil, AlOr_24 =/= false -> AlOr_24;
+                                                                                        AlOr_25 when AlOr_25 =/= nil, AlOr_25 =/= false -> AlOr_25;
                                                                                         _ ->
                                                                                             case xa_sb_has_p("rt_aead_chacha20_avx2", RefM) of
-                                                                                                AlOr_25 when AlOr_25 =/= nil, AlOr_25 =/= false -> AlOr_25;
+                                                                                                AlOr_26 when AlOr_26 =/= nil, AlOr_26 =/= false -> AlOr_26;
                                                                                                 _ ->
                                                                                                     case xa_sb_has_p("rt_aead_aes256_gcm_siv_hw", RefM) of
-                                                                                                        AlOr_26 when AlOr_26 =/= nil, AlOr_26 =/= false -> AlOr_26;
+                                                                                                        AlOr_27 when AlOr_27 =/= nil, AlOr_27 =/= false -> AlOr_27;
                                                                                                         _ ->
                                                                                                             xa_sb_has_p("rt_argon2_fill_block_avx2", RefM)
                                                                                                     end

@@ -116,7 +116,7 @@ func xaAirRaFastScanInsts(_ minsts: Any?, _ i: Any?, _ n: Any?, _ blkStart: Any?
         ]
     } else {
         let ipos = blkStart + (2 * (i + 1))
-        let mi = minsts[i]
+        let mi = minsts[Int(i)]
         let uses = mi[1]
         let defs = mi[2]
         let clobs = mi[3]
@@ -281,7 +281,7 @@ func xaAirRaFastScanBlks(_ blks: Any?, _ ord: Any?, _ idMap: Any?, _ arenaIn: An
         ]
     } else {
         let bid = ord.0
-        let blk = blks[bid]
+        let blk = blks[Int(bid)]
         let blkStart = curPos
         let astk = arenaIn[bid]
         let inRid = (pairp(astk) ? astk.0 : nil)
@@ -375,7 +375,7 @@ func xaAirRaFastAssignSafe(_ vregs: Any?, _ i: Any?, _ n: Any?, _ target: Any?, 
     if i >= n {
         return [locMap, gcNext, rawNext, rawSizes, reverse(ivAcc)]
     } else {
-        let vr = vregs[i]
+        let vr = vregs[Int(i)]
         let vid = vr[0]
         let rep = vr[2]
         let rk = xaAirRaRepKind(rep)
@@ -755,9 +755,9 @@ func xaAirRaChkLocVec(_ vregs: Any?, _ i: Any?, _ n: Any?, _ locVec: Any?, _ loc
     if i >= n {
         return errs
     } else {
-        let vid = vregs[i][0]
+        let vid = vregs[Int(i)][0]
         let mloc = locMap[vid]
-        let vloc = locVec[i]
+        let vloc = locVec[Int(i)]
         if mloc == vloc {
             return xaAirRaChkLocVec(vregs, i + 1, n, locVec, locMap, errs)
         } else {
@@ -940,7 +940,7 @@ func xaAirRaChkAdjBlks(_ blks: Any?, _ i: Any?, _ n: Any?, _ m: Any?) -> Any? {
     if i >= n {
         return m
     } else {
-        return xaAirRaChkAdjBlks(blks, i + 1, n, xaAirRaChkAdjEcs(blks[i][6], m))
+        return xaAirRaChkAdjBlks(blks, i + 1, n, xaAirRaChkAdjEcs(blks[Int(i)][6], m))
     }
 }
 
@@ -1134,7 +1134,7 @@ func xaAirRaChkConstraintsInsts(_ minsts: Any?, _ i: Any?, _ n: Any?, _ bstart: 
         return errs
     } else {
         let ipos = bstart + (2 * (i + 1))
-        let mi = minsts[i]
+        let mi = minsts[Int(i)]
         let uses = mi[1]
         let defs = mi[2]
         let __th_1 = errs
@@ -1150,7 +1150,7 @@ func xaAirRaChkConstraintsBlks(_ blks: Any?, _ ord: Any?, _ blkSpans: Any?, _ lo
         return errs
     } else {
         let bid = ord.0
-        let blk = blks[bid]
+        let blk = blks[Int(bid)]
         let bh = blkSpans[bid]
         let bstart = (bh == nil ? 0 : bh.0)
         let minsts = blk[4]
@@ -1267,7 +1267,7 @@ func xaAirRaChkArenaCfgBlks(_ ord: Any?, _ blks: Any?, _ nblks: Any?, _ idMap: A
         if !(arenaIn.index(forKey: bid) != nil) {
             return xaAirRaChkArenaCfgBlks(ord.1, blks, nblks, idMap, arenaIn, cstkIn, errs)
         } else {
-            let blk = blks[bid]
+            let blk = blks[Int(bid)]
             let minsts = xaAirRaMblkMinsts(blk)
             let step = xaAirRaArenaBlkStep(
                 minsts,
@@ -1469,7 +1469,7 @@ func xaAirRaChkCcCountInsts(_ minsts: Any?, _ i: Any?, _ n: Any?, _ m: Any?) -> 
     if i >= n {
         return m
     } else {
-        return xaAirRaChkCcCountInsts(minsts, i + 1, n, xaAirRaChkCcCountOpnds(minsts[i][2], m))
+        return xaAirRaChkCcCountInsts(minsts, i + 1, n, xaAirRaChkCcCountOpnds(minsts[Int(i)][2], m))
     }
 }
 
@@ -1479,7 +1479,7 @@ func xaAirRaChkCcCount(_ ord: Any?, _ blks: Any?, _ m: Any?) -> Any? {
     if ord == nil {
         return m
     } else {
-        let blk = blks[ord.0]
+        let blk = blks[Int(ord.0)]
         return xaAirRaChkCcCount(
             ord.1,
             blks,
@@ -1493,7 +1493,7 @@ func xaAirRaChkCcSrcInsts(_ minsts: Any?, _ i: Any?, _ n: Any?, _ cnt: Any?, _ m
     if i >= n {
         return m
     } else {
-        let mi = minsts[i]
+        let mi = minsts[Int(i)]
         let defs = mi[2]
         let uses = mi[1]
         let d = ((pairp(defs) && defs.1 == nil) ? defs.0[1] : nil)
@@ -1524,7 +1524,7 @@ func xaAirRaChkCcSrc(_ ord: Any?, _ blks: Any?, _ cnt: Any?, _ m: Any?) -> Any? 
     if ord == nil {
         return m
     } else {
-        let minsts = blks[ord.0][4]
+        let minsts = blks[Int(ord.0)][4]
         return xaAirRaChkCcSrc(ord.1, blks, cnt, xaAirRaChkCcSrcInsts(minsts, 0, Int64(minsts.count), cnt, m))
     }
 }
@@ -1847,7 +1847,7 @@ func xaAirRaChkPreciseInsts(_ minsts: Any?, _ i: Any?, _ blkStart: Any?, _ live:
     if i < 0 {
         return [errs, live, occ, aeM]
     } else {
-        let mi = minsts[i]
+        let mi = minsts[Int(i)]
         let ipos = blkStart + (2 * (i + 1))
         let fl = mi[4]
         let tcallP = ((fl & 3) == 0 ? nil : xaAirVTailcallOpP(mi[0]))
@@ -1949,9 +1949,9 @@ func xaAirRaChkPreciseBlks(_ ord: Any?, _ blks: Any?, _ blkSpans: Any?, _ liveIn
     } else {
         let bid = ord.0
         let bs = blkSpans[bid]
-        let blk = blks[bid]
+        let blk = blks[Int(bid)]
         let minsts = blk[4]
-        let lo = (bid < Int64(liveOut.count) ? liveOut[bid] : nil)
+        let lo = (bid < Int64(liveOut.count) ? liveOut[Int(bid)] : nil)
         if bs == nil {
             return xaAirRaChkPreciseBlks(
                 ord.1,
@@ -2016,7 +2016,7 @@ func xaAirRaChkCspInsts(_ minsts: Any?, _ i: Any?, _ n: Any?, _ blkStart: Any?, 
     if i >= n {
         return m
     } else {
-        let fl = minsts[i][4]
+        let fl = minsts[Int(i)][4]
         return xaAirRaChkCspInsts(
             minsts,
             i + 1,
@@ -2034,7 +2034,7 @@ func xaAirRaChkCspMap(_ ord: Any?, _ blks: Any?, _ blkSpans: Any?, _ m: Any?) ->
     } else {
         let bid = ord.0
         let bs = blkSpans[bid]
-        let minsts = blks[bid][4]
+        let minsts = blks[Int(bid)][4]
         return xaAirRaChkCspMap(
             ord.1,
             blks,
@@ -2149,7 +2149,7 @@ func xaAirRaChkOwnedSlots(_ vregs: Any?, _ i: Any?, _ n: Any?, _ locMap: Any?, _
     if i >= n {
         return m
     } else {
-        let loc = locMap[vregs[i][0]]
+        let loc = locMap[vregs[Int(i)][0]]
         return xaAirRaChkOwnedSlots(
             vregs,
             i + 1,
@@ -2165,7 +2165,7 @@ func xaAirRaChkGcFloor(_ vregs: Any?, _ i: Any?, _ n: Any?, _ locMap: Any?, _ fl
     if i >= n {
         return floor
     } else {
-        let loc = locMap[vregs[i][0]]
+        let loc = locMap[vregs[Int(i)][0]]
         return xaAirRaChkGcFloor(
             vregs,
             i + 1,
@@ -2359,7 +2359,7 @@ func xaAirRaChkA64CspBlks(_ blks: Any?, _ i: Any?, _ n: Any?, _ countedP: Any?, 
             return errs
         }
     } else {
-        let ms = blks[i][4]
+        let ms = blks[Int(i)][4]
         return xaAirRaChkA64CspBlks(
             blks,
             i + 1,
@@ -2376,7 +2376,7 @@ func xaAirRaChkA64CspInsts(_ ms: Any?, _ i: Any?, _ n: Any?, _ errs: Any?) -> An
     if i >= n {
         return errs
     } else {
-        let mi = ms[i]
+        let mi = ms[Int(i)]
         let op = mi[0]
         let fl = mi[4]
         let bad = (!((fl & 256) == 0) &&
@@ -3313,7 +3313,7 @@ private func xaAirRaTResSetLoop(_ r: Any?, _ idx: Any?, _ val: Any?, _ i: Any?, 
     if i >= n {
         return xaAirListToVec(reverse(acc))
     } else {
-        return xaAirRaTResSetLoop(r, idx, val, i + 1, n, ((i == idx ? val : r[i]), acc))
+        return xaAirRaTResSetLoop(r, idx, val, i + 1, n, ((i == idx ? val : r[Int(i)]), acc))
     }
 }
 
@@ -4582,8 +4582,8 @@ private func xaAirRaRecoalBest(_ ws: Any?, _ cur: Int64, _ occ: Any?, _ rs: Any?
         let w = ws.0.1
         if (!(r == cur) &&
             w > bestW &&
-            (xaAirRaLxFitsAllP(occ[r], rs)) != nil &&
-            (softv == nil || softv[r] == nil || !((xaAirRaSoftHitP(softv[r], vid, rs)) != nil))) {
+            (xaAirRaLxFitsAllP(occ[Int(r)], rs)) != nil &&
+            (softv == nil || softv[Int(r)] == nil || !((xaAirRaSoftHitP(softv[Int(r)], vid, rs)) != nil))) {
             return xaAirRaRecoalBest(ws.1, cur, occ, rs, softv, vid, r, w)
         } else {
             return xaAirRaRecoalBest(ws.1, cur, occ, rs, softv, vid, best, bestW)
@@ -4630,7 +4630,7 @@ func xaAirRaLxRecoalLoop(_ ivs: Any?, _ cx: Any?, _ locMap: Any?, _ occ: Any?, _
                 } else if (code == 1 && (cx[13].index(forKey: xaAirRaIvClass(iv)) != nil)) {
                     return xaAirRaBmAndnot(pmask[1], pmask[0])
                 } else {
-                    return pmask[code]
+                    return pmask[Int(code)]
                 }
             }())
             let elig = ((code == nil || cur == nil) ? 0 : xaAirRaBmAndnot(cmask, xaAirRaLxClobMask(iv, cx)) & used)
@@ -4657,9 +4657,15 @@ func xaAirRaLxRecoalLoop(_ ivs: Any?, _ cx: Any?, _ locMap: Any?, _ occ: Any?, _
             if r < 0 {
                 return xaAirRaLxRecoalLoop(ivs.1, cx, locMap, occ, used)
             } else {
-                let occ1 = vecSet(occ, cur, xaAirRaOccDropVid(occ[cur], vid, nil))
-                let occ2 = vecSet(occ1, r, ((iv[3], (rs, iv)), occ1[r]))
-                return xaAirRaLxRecoalLoop(ivs.1, cx, locMap.merging([vid: cx[4][r]]) { _, new in new }, occ2, used)
+                let occ1 = vecSet(occ, cur, xaAirRaOccDropVid(occ[Int(cur)], vid, nil))
+                let occ2 = vecSet(occ1, r, ((iv[3], (rs, iv)), occ1[Int(r)]))
+                return xaAirRaLxRecoalLoop(
+                    ivs.1,
+                    cx,
+                    locMap.merging([vid: cx[4][Int(r)]]) { _, new in new },
+                    occ2,
+                    used
+                )
             }
         }
     }
@@ -4698,10 +4704,10 @@ private func xaAirRaWvConstInsts(_ minsts: Any?, _ i: Int64, _ n: Int64, _ wm: [
     if i >= n {
         return wm
     } else {
-        let mi = minsts[i]
+        let mi = minsts[Int(i)]
         let ds = mi[2]
         let v = ((mi[1] == nil && pairp(ds) && ds.1 == nil && mi[0] == "l.add") ? ds.0[1] : -1)
-        let c = ((numberp(v) && v >= 0 && v < Int64(wm.count)) ? wm[v] : 0)
+        let c = ((numberp(v) && v >= 0 && v < Int64(wm.count)) ? wm[Int(v)] : 0)
         return xaAirRaWvConstInsts(
             minsts,
             i + 1,
@@ -4718,19 +4724,19 @@ private func xaAirRaWvPostBlks(_ ord: Any?, _ blks: Any?, _ dv: Any?, _ x64P: An
         return wm
     } else {
         let bid = ord.0
-        let blk = blks[bid]
+        let blk = blks[Int(bid)]
         let ms = blk[4]
         let nm = Int64(ms.count)
         let bw = xaAirRaWBlkBw(blk, bid, dv)
         let w1: [Int64] = (x64P != nil ? xaAirRaWvConstInsts(ms, 0, nm, wm) : wm) // !unique
-        let tm = (nm >= 2 ? ms[nm - 1] : nil)
+        let tm = (nm >= 2 ? ms[Int(nm - 1)] : nil)
         let tus = ((tm != nil && tm[0] == "br") ? tm[1] : nil)
         let cv = ((pairp(tus) && tus.1 == nil) ? tus.0[1] : -1)
         let zeroP = (numberp(cv) &&
             cv >= 0 &&
             cv < Int64(w1.count) &&
-            w1[cv] == (bw * 2) &&
-            xaAirRaFusedCmpDefP(ms[nm - 2], cv))
+            w1[Int(cv)] == (bw * 2) &&
+            xaAirRaFusedCmpDefP(ms[Int(nm - 2)], cv))
         return xaAirRaWvPostBlks(ord.1, blks, dv, x64P, (zeroP != nil ? i64VecSet(w1, cv, 0) : w1))
     }
 }
@@ -4751,7 +4757,7 @@ func xaAirRaComputeWeightsImpl(_ order: Any?, _ blks: Any?, _ vregs: Any?, _ tar
                 blks,
                 dv,
                 (target != nil && xaAirRaTgtName(target) == "x86-64"),
-                xaAirRaWvBlks(order, blks, dv, i64VecMake(n, 0))
+                xaAirRaWvBlks(order, blks, dv, [Int64](repeating: 0, count: Int(n)))
             )
         )
     }

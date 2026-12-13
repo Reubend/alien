@@ -1633,7 +1633,7 @@ private fun xaAirOptRnFill(rpo: Any?, idx: Long, v: LongArray): LongArray {
 // dense cap, else the block -> rank map. Read it only through xa-air-opt-rn-get, -has and -count.
 fun xaAirOptRpoRank(rpo: Any?, nb: Long): Any? {
     if (nb <= xaAirOptDenseCap()) {
-        return xaAirOptRnFill(rpo, 0L, i64VecMake(nb + 1L, -1L))
+        return xaAirOptRnFill(rpo, 0L, LongArray((nb + 1L).toInt()) { -1L })
     } else {
         return xaAirOptBuildRpoNum(rpo, 0L, emptyMap())
     }
@@ -1780,7 +1780,7 @@ fun xaAirOptRpoDense(blocks: Any?, blkidx: Any?, scanInstsP: Any?, succs: Any?):
                     0L,
                     s0,
                     null,
-                    i64VecSet(i64VecMake(nb, 0L), 0L, 1L),
+                    i64VecSet(LongArray(nb.toInt()) { 0L }, 0L, 1L),
                     null,
                     blocks,
                     blkidx,
@@ -1932,7 +1932,7 @@ private fun xaAirOptIdmFill(b: Long, nb: Long, rpoNum: Any?, absorbed: Any?, nex
 // renumbering loop built.
 fun xaAirOptIdmTable(nb: Long, rpoNum: Any?, absorbed: Any?, idMap: Any?): Any? {
     if (nb <= xaAirOptDenseCap()) {
-        return xaAirOptIdmFill(0L, nb, rpoNum, absorbed, 0L, i64VecMake(nb, -1L))
+        return xaAirOptIdmFill(0L, nb, rpoNum, absorbed, 0L, LongArray(nb.toInt()) { -1L })
     } else {
         return idMap
     }

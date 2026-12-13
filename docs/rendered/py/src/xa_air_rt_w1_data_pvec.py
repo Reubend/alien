@@ -10763,24 +10763,18 @@ def xa_air_rt_w1d_pvec_f64_make():
                                 sym("if"),
                                 [sym("and"), [sym("u>="), sym("totb"), 1048576], [sym("=="), [sym("tc-load"), sym("non-main")], 2]],
                                 [
-                                    sym("let-mv"),
-                                    [[sym("sp"), sym("i64")], [sym("fresh"), sym("i64")]],
-                                    [sym("call"), "rt_w1s_worker_slab_alloc", sym("totb"), 56, sym("n")],
+                                    sym("let"),
+                                    [[sym("sp"), sym("i64"), [sym("call"), "rt_w1s_worker_slab_alloc", sym("totb"), 56, sym("n")]]],
                                     [
                                         sym("if"),
                                         [sym("!="), sym("sp"), 0],
                                         [
-                                            sym("if"),
-                                            [sym("and"), [sym("!="), sym("fresh"), 0], [sym("=="), sym("bits"), 0]],
-                                            [sym("ret"), [sym("i64->val"), [sym("or"), sym("sp"), 5]]],
-                                            [
-                                                sym("tailcall"),
-                                                "rt_w1x_fill64",
-                                                [sym("i64->ptr"), [sym("+"), sym("sp"), 16]],
-                                                sym("n"),
-                                                sym("bits"),
-                                                [sym("i64->val"), [sym("or"), sym("sp"), 5]]
-                                            ]
+                                            sym("tailcall"),
+                                            "rt_w1x_fill64",
+                                            [sym("i64->ptr"), [sym("+"), sym("sp"), 16]],
+                                            sym("n"),
+                                            sym("bits"),
+                                            [sym("i64->val"), [sym("or"), sym("sp"), 5]]
                                         ]
                                     ]
                                 ]

@@ -3787,7 +3787,7 @@ fun xaeBI64VecMake(args: Any?, genv: Any?): Any? {
         return xaeRaise("Vector size out of range (valid sizes are 0 to 33554432 elements)")
     } else {
         val fill = xaeExpectI64Elem(cadr(args))
-        return i64VecMake(n, fill)
+        return LongArray(n.toInt()) { fill }
     }
 }
 
@@ -3944,7 +3944,7 @@ fun xaeBF32VecMake(args: Any?, genv: Any?): Any? {
         return xaeRaise("Vector size out of range (valid sizes are 0 to 134217724 elements)")
     } else {
         val fill = xaeExpectF64num(cadr(args), "f32-vec-make")
-        return f32VecMake(n, fill)
+        return FloatArray(n.toInt()) { fill.toFloat() }
     }
 }
 
@@ -3995,7 +3995,7 @@ fun xaeBI32VecMake(args: Any?, genv: Any?): Any? {
         return xaeRaise("Vector size out of range (valid sizes are 0 to 134217724 elements)")
     } else {
         val fill = xaeExpectI32(cadr(args), "i32-vec-make")
-        return i32VecMake(n, fill)
+        return IntArray(n.toInt()) { fill.toInt() }
     }
 }
 
@@ -4059,7 +4059,7 @@ fun xaeBU8VecMake(args: Any?, genv: Any?): Any? {
         return xaeRaise("Vector size out of range (valid sizes are 0 to 268435456 elements)")
     } else {
         val fill = xaeExpectU8(cadr(args), "u8-vec-make")
-        return u8VecMake(n, fill)
+        return ByteArray(n.toInt()) { fill.toByte() }
     }
 }
 

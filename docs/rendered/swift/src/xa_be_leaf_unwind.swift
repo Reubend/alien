@@ -228,7 +228,7 @@ func xaBeLeafMdEpis(_ code: Any?, _ ends: Any?, _ i: Any?, _ d: Any?, _ slow: An
     if i >= Int64(code.count) {
         return reverse(acc)
     } else {
-        let ins = code[i]
+        let ins = code[Int(i)]
         let isa = xaBeLeafDescIsa(d)
         let retP = ins == ((isa == "x86-64" ? [21] : ["ret"]))
         let bailP = ins == ((isa == "x86-64" ? [7, slow] : ["b", slow]))
@@ -242,7 +242,7 @@ func xaBeLeafMdEpis(_ code: Any?, _ ends: Any?, _ i: Any?, _ d: Any?, _ slow: An
                 slow,
                 ([
                     (retP != nil ? 0 : 1),
-                    ((i - m) > 0 ? ends[(i - m) - 1] : 0),
+                    ((i - m) > 0 ? ends[Int((i - m) - 1)] : 0),
                     xaBeLeafMdSlice(ends, i - m, i + 1, nil)
                 ], acc)
             )
@@ -257,7 +257,7 @@ func xaBeLeafMdSlice(_ v: Any?, _ i: Any?, _ j: Any?, _ acc: Any?) -> Any? {
     if i >= j {
         return reverse(acc)
     } else {
-        return xaBeLeafMdSlice(v, i + 1, j, (v[i], acc))
+        return xaBeLeafMdSlice(v, i + 1, j, (v[Int(i)], acc))
     }
 }
 
@@ -351,7 +351,7 @@ func xaBeLeafMdRecord(_ cSym: Any?, _ insts: Any?, _ defs: Any?, _ textSz: Any?,
         let d = dt[0]
         let code = xaAirListToVec(insts)
         let ends = (isa == "x86-64" ? xaBeLeafMdX64Ends(insts, text, fastOff, fastOff, slowOff, nil) : xaBeLeafMdEnds(insts, isa, fastOff, fastOff, nil))
-        let total = ((vecp(ends) && Int64(ends.count) > 0) ? ends[Int64(ends.count) - 1] : -1)
+        let total = ((vecp(ends) && Int64(ends.count) > 0) ? ends[Int(Int64(ends.count) - 1)] : -1)
         if (ends == nil || !((fastOff + total) == slowOff) || cOff > fastOff) {
             return nil
         } else {
@@ -909,7 +909,7 @@ func xaBeLeafCfiFuncs(_ cf: Any?, _ recs: Any?, _ acc: Any?) -> Any? {
 func xaBeLeafCfiFind(_ recs: Any?, _ off: Any?, _ k: Any?) -> Any? {
     if recs == nil {
         return nil
-    } else if recs.0[k] == off {
+    } else if recs.0[Int(k)] == off {
         return recs.0
     } else {
         return xaBeLeafCfiFind(recs.1, off, k)
