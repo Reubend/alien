@@ -453,67 +453,94 @@
   (def- field-key ((c i64) (n i64)) -> i64
     (fx+ (fxshl c 52) n))
 
-  ;; Parse a complete child stream with only one previous range for SET OF order checks.
-  (def- read-children ((s str) (p i64) (end i64) (depth i64) (nodes i64) (fields bool)
-                       (ordered bool) (prev i64) (key i64) (acc (list Der))) -> (values (list Der) i64 i64)
-    (if (fx= p end) (values (if (or (null acc) (null (cdr acc))) acc (reverse acc)) end nodes)
-      (bind (v (q i64) (left i64)) (read-node s p end depth nodes fields)
-        (if (null v) (values nil -1 left)
-          (let ((next-key (if (and ordered fields) (field-key (der-class v) (der-tag v)) 0)))
-            (if (and ordered (fx>= prev 0)
-                     (if fields (fx>= key next-key) (fx> (byte-order s prev p s p q) 0)))
-              (values nil -1 left)
-              (read-children s q end depth left fields ordered p next-key (cons v acc))))))))
+  ;; Immutable header of an open constructed TLV on the explicit decoder stack.
+  (struct ReadCtx (cstart i64) (q i64) (class i64) (tag i64) (depth i64) (ordered bool))
 
-  ;; Read one definite-length TLV within its parent span; spend node and depth budgets before descent.
-  (def- read-node ((s str) (p i64) (end i64) (depth i64) (nodes i64) (fields bool)) -> (values (? Der) i64 i64)
-    (if (or (fx<= depth 0) (fx<= nodes 0) (fx< (fx- end p) 2))
-      (values nil -1 nodes)
-      (let* ((b (byte s p))
-             (class (fxshr b 6))
-             (low (fxand b 31))
-             (start (fx+ p 1))
-             (constructed (not (fx= (fxand b 32) 0)))
-             (left (fx- nodes 1)))
+  ;; Saved sibling progress of an enclosing constructed TLV while decoding a nested child.
+  (struct ReadFrame (ctx ReadCtx) (prev i64) (key i64) (acc (list Der)))
+
+  ;; Parse one definite-length TLV header at p within end, returning (class tag constructed body q) or q=-1.
+  (def- parse-tlv-hdr ((s str) (p i64) (end i64)) -> (values i64 i64 bool i64 i64)
+    (if (fx< (fx- end p) 2)
+      (values 0 0 nil 0 -1)
+      (let* ((b (byte s p)) (class (fxshr b 6)) (low (fxand b 31))
+             (start (fx+ p 1)) (constructed (not (fx= (fxand b 32) 0))))
         (if (fx< low 31)
           (if (not (form-ok? class low constructed))
-            (values nil -1 left)
+            (values 0 0 nil 0 -1)
             (let ((lb (byte s start)))
               (if (fx< lb 128)
                 (let* ((body (fx+ start 1)) (q (fx+ body lb)))
-                  (cond
-                    ((fx> q end) (values nil -1 left))
-                    (constructed
-                     (bind (xs (after i64) (rem i64))
-                           (read-children s body q (fx- depth 1) left fields (and (fx= class 0) (fx= low 17)) -1 -1 nil)
-                       (if (or (fx< after 0) (and (fx= class 0) (not (or (fx= low 16) (fx= low 17))) (not (constructed-ok? class low xs))))
-                         (values nil -1 rem) (values (make-der class low xs) q rem))))
-                    ((primitive-ok? s body q class low) (values (make-der class low (sub s body q)) q left))
-                    (else (values nil -1 left))))
+                  (values class low constructed body (if (fx> q end) -1 q)))
                 (bind ((body i64) (q i64)) (read-length s start end)
-                  (cond
-                    ((fx< q 0) (values nil -1 left))
-                    (constructed
-                     (bind (xs (after i64) (rem i64))
-                           (read-children s body q (fx- depth 1) left fields (and (fx= class 0) (fx= low 17)) -1 -1 nil)
-                       (if (or (fx< after 0) (and (fx= class 0) (not (or (fx= low 16) (fx= low 17))) (not (constructed-ok? class low xs))))
-                         (values nil -1 rem) (values (make-der class low xs) q rem))))
-                    ((primitive-ok? s body q class low) (values (make-der class low (sub s body q)) q left))
-                    (else (values nil -1 left)))))))
+                  (values class low constructed body q)))))
           (bind ((tag i64) (after-tag i64))
             (if (fx= (byte s start) 128) (values -1 start) (read-tag s start end 0))
             (if (or (fx< tag 0) (not (form-ok? class tag constructed)))
-              (values nil -1 left)
+              (values 0 0 nil 0 -1)
               (bind ((body i64) (q i64)) (read-length s after-tag end)
-                (cond
-                  ((fx< q 0) (values nil -1 left))
-                  (constructed
-                   (bind (xs (after i64) (rem i64))
-                         (read-children s body q (fx- depth 1) left fields (and (fx= class 0) (fx= tag 17)) -1 -1 nil)
-                     (if (or (fx< after 0) (and (fx= class 0) (not (or (fx= tag 16) (fx= tag 17))) (not (constructed-ok? class tag xs))))
-                       (values nil -1 rem) (values (make-der class tag xs) q rem))))
-                  ((primitive-ok? s body q class tag) (values (make-der class tag (sub s body q)) q left))
-                  (else (values nil -1 left))))))))))
+                (values class tag constructed body q))))))))
+
+  ;; True when a universal constructed node outside SEQUENCE and SET fails its schema rule.
+  (def- bad-constructed? ((class i64) (tag i64) (xs (list Der))) -> bool
+    (and (fx= class 0) (not (or (fx= tag 16) (fx= tag 17))) (not (constructed-ok? class tag xs))))
+
+  ;; Self-tail-recursive DER TLV decoder (phase 0 enter TLV, phase 1 attach child to active parent).
+  (def- read-loop ((phase i64) (s str) (p i64) (end i64) (depth i64) (nodes i64) (fields bool)
+                   (val (? Der)) (vstart i64) (vend i64) (ctx (? ReadCtx)) (prev i64) (key i64)
+                   (acc (list Der)) (stk (list ReadFrame))) -> (values (? Der) i64 i64)
+    (cond
+      ((fx= phase 1)
+       (let* (((c ReadCtx) (cast ctx))
+              ((v Der) (cast val))
+              (ordered (readctx-ordered c))
+              (next-key (if (and ordered fields) (field-key (der-class v) (der-tag v)) 0)))
+         (if (and ordered (fx>= prev 0)
+                  (if fields (fx>= key next-key) (fx> (byte-order s prev vstart s vstart vend) 0)))
+           (values nil -1 nodes)
+           (let ((acc1 (cons v acc)) (fq (readctx-q c)))
+             (if (fx= vend fq)
+               (let ((xs (if (null (cdr acc1)) acc1 (reverse acc1)))
+                     (fc (readctx-class c)) (ft (readctx-tag c)))
+                 (if (bad-constructed? fc ft xs)
+                   (values nil -1 nodes)
+                   (let ((node (make-der fc ft xs)))
+                     (if (null stk)
+                       (values node fq nodes)
+                       (let ((f (car stk)))
+                         (read-loop 1 s 0 0 0 nodes fields node (readctx-cstart c) fq
+                                    (readframe-ctx f) (readframe-prev f) (readframe-key f)
+                                    (readframe-acc f) (cdr stk)))))))
+               (read-loop 0 s vend fq (readctx-depth c) nodes fields nil 0 0
+                          c vstart next-key acc1 stk))))))
+      ((or (fx<= depth 0) (fx<= nodes 0)) (values nil -1 nodes))
+      (t
+       (let ((left (fx- nodes 1)))
+         (bind ((class i64) (tag i64) (constructed bool) (body i64) (q i64)) (parse-tlv-hdr s p end)
+           (cond
+             ((fx< q 0) (values nil -1 left))
+             ((not constructed)
+              (if (primitive-ok? s body q class tag)
+                (let ((v (make-der class tag (sub s body q))))
+                  (if (null ctx)
+                    (values v q left)
+                    (read-loop 1 s 0 0 0 left fields v p q ctx prev key acc stk)))
+                (values nil -1 left)))
+             ((fx= body q)
+              (if (bad-constructed? class tag nil)
+                (values nil -1 left)
+                (let ((v (make-der class tag nil)))
+                  (if (null ctx)
+                    (values v q left)
+                    (read-loop 1 s 0 0 0 left fields v p q ctx prev key acc stk)))))
+             (t
+              (let ((c2 (make-readctx p q class tag (fx- depth 1) (and (fx= class 0) (fx= tag 17))))
+                    (stk2 (if (null ctx) stk (cons (make-readframe (cast ctx) prev key acc) stk))))
+                (read-loop 0 s body q (fx- depth 1) left fields nil 0 0 c2 -1 -1 nil stk2)))))))))
+
+  ;; Read one definite-length TLV within its parent span with O(1) call stack.
+  (def- read-node ((s str) (p i64) (end i64) (depth i64) (nodes i64) (fields bool)) -> (values (? Der) i64 i64)
+    (read-loop 0 s p end depth nodes fields nil 0 0 nil -1 -1 nil nil))
 
   ;; Decode under validated machine limits and insist on exact input exhaustion.
   (def- decode-bounded ((s str) (size i64) (depth i64) (nodes i64) (fields bool)) -> (? Der)
@@ -606,13 +633,30 @@
           (if (fx< tag 31) (push-head-word sb (fxor id (fxshl word 8)) (fx+ width 1))
             (push-head-word (push-tag (strbuf-push-byte! sb id) tag (tag-shift tag)) word width))))))
 
-  ;; Compare verified child streams without building serialized copies of nested sets.
-  (def- plans-order ((a (list Plan)) (b (list Plan))) -> i64
+  ;; Compare verified child streams iteratively in wire byte order with O(1) call stack on Wasm32.
+  (def- plans-order-loop ((as (list Plan)) (bs (list Plan))
+                          (stk (list (pair (list Plan) (list Plan))))) -> i64
     (cond
-      ((null a) (if (null b) 0 -1))
-      ((null b) 1)
-      (t (let ((d (plan-order (car a) (car b) nil)))
-           (if (fx= d 0) (plans-order (cdr a) (cdr b)) d)))))
+      ((null as)
+       (cond
+         ((not (null bs)) -1)
+         ((null stk) 0)
+         (t (let ((top (car stk))) (plans-order-loop (car top) (cdr top) (cdr stk))))))
+      ((null bs) 1)
+      (t
+       (let ((a (car as)) (b (car bs)) (at (cdr as)) (bt (cdr bs)))
+         (if (eq a b)
+           (plans-order-loop at bt stk)
+           (let* ((x (plan-body a)) (y (plan-body b))
+                  (d (plan-header-order a b (not (stringp x)) (not (stringp y)))))
+             (cond
+               ((not (fx= d 0)) d)
+               ((stringp x)
+                (let ((bd (byte-order x 0 (len x) (cast y) 0 (len (cast y)))))
+                  (if (fx= bd 0) (plans-order-loop at bt stk) bd)))
+               (t
+                (plans-order-loop (cast x) (cast y)
+                  (if (and (null at) (null bt)) stk (cons (cons at bt) stk)))))))))))
 
   ;; Compare canonical plans in byte order, or by tag for schema-known SET fields.
   (def- plan-order ((a Plan) (b Plan) (fields bool)) -> i64
@@ -626,7 +670,7 @@
          (cond
            ((not (fx= d 0)) d)
            ((stringp x) (byte-order x 0 (len x) (cast y) 0 (len (cast y))))
-           (t (plans-order (cast x) (cast y))))))))
+           (t (plans-order-loop (cast x) (cast y) nil)))))))
 
   ;; Merge sorted runs; duplicate tags are illegal in fields mode but repeated SET OF items are legal.
   (def- merge-plans ((a (list Plan)) (b (list Plan)) (fields bool) (acc (list Plan))) -> (list Plan)
@@ -650,59 +694,105 @@
   (def- singleton-runs ((xs (list Plan)) (runs (list (list Plan)))) -> (list (list Plan))
     (if (null xs) runs (singleton-runs (cdr xs) (cons (list (car xs)) runs))))
 
-  ;; Check each child and decrease budgets immediately; consecutive identical handles reuse verified size/work.
-  (def- (plan-children a b) ((xs a) (depth i64) (bytes i64) (nodes i64) (fields bool) (prev b)
-                       (prior (? Plan)) (acc (list Plan))) -> (values (list Plan) i64 i64)
-    (cond
-      ((null xs) (values acc bytes nodes))
-      ((or (not (pairp xs)) (fx< bytes 2) (fx<= nodes 0)) (values nil -1 -1))
-      (t (let* (((pair (pair a a)) (cast xs)) (v (car pair))
-                (p (if (and (not (null prior)) (eq v prev)) prior (plan-node v depth bytes nodes fields))))
-           (if (null p) (values nil -1 -1)
-             (let ((b (fx- bytes (plan-size p))) (n (fx- nodes (plan-nodes p))))
-               (if (or (fx< b 0) (fx< n 0)) (values nil -1 -1)
-                 (plan-children (cdr pair) depth b n fields v p (cons p acc)))))))))
+  ;; Immutable metadata of an open constructed node on the explicit encoder planning stack.
+  (struct (PlanCtx a) (c i64) (tag i64) (cdepth i64) (bytes-orig i64) (nodes-orig i64) (raw-kids a))
 
-  ;; Validate and size a subtree before emitting. Plans contain only verified chunks and exact counts.
+  ;; Saved sibling progress of an enclosing constructed node while planning a nested child.
+  (struct (PlanFrame a) (ctx (PlanCtx a)) (lb i64) (ln i64) (rem a) (cur a) (acc (list Plan)))
+
+  ;; Finalize one constructed PlanCtx once all children have been validated and sized.
+  (def- (finish-plan-ctx a) ((ctx (PlanCtx a)) (b i64) (n i64) (cs (list Plan)) (fields bool)) -> (? Plan)
+    (let ((c (planctx-c ctx)) (tag (planctx-tag ctx)))
+      (if (bad-constructed? c tag (cast (planctx-raw-kids ctx)))
+        nil
+        (let* ((orig-b (planctx-bytes-orig ctx))
+               (content (fx- (fx- orig-b 2) b))
+               (size (fx+ content (header-width tag content)))
+               (sort? (and (not (null cs)) (fx= c 0) (fx= tag 17)))
+               (ordered (cond
+                          (sort? (if (null (cdr cs)) cs (merge-runs (singleton-runs cs nil) nil fields)))
+                          ((or (null cs) (null (cdr cs))) cs)
+                          (t (reverse cs)))))
+          (if (or (fx> size orig-b) (and sort? (null ordered))) nil
+            (make-plan content ordered size (fx- (planctx-nodes-orig ctx) n) (field-key c tag)))))))
+
+  ;; Self-tail-recursive DER plan builder (phase 0 enter node, phase 1 attach child plan to active parent).
+  (def- (plan-loop a) ((phase i64) (v a) (depth i64) (bytes i64) (nodes i64) (fields bool)
+                       (res (? Plan)) (ctx (? (PlanCtx a))) (lb i64) (ln i64) (rem a) (cur a)
+                       (acc (list Plan)) (stk (list (PlanFrame a)))) -> (? Plan)
+    (cond
+      ((fx= phase 1)
+       (let* (((c (PlanCtx a)) (cast ctx))
+              ((p Plan) (cast res))
+              (b (fx- lb (plan-size p))) (n (fx- ln (plan-nodes p))))
+         (if (or (fx< b 0) (fx< n 0)) nil
+           (let ((acc1 (cons p acc)))
+             (cond
+               ((null rem)
+                (let ((done (finish-plan-ctx c b n acc1 fields)))
+                  (cond
+                    ((null done) nil)
+                    ((null stk) done)
+                    (t (let ((f (car stk)))
+                         (plan-loop 1 v 0 0 0 fields done (planframe-ctx f) (planframe-lb f) (planframe-ln f)
+                                    (planframe-rem f) (planframe-cur f) (planframe-acc f) (cdr stk)))))))
+               ((or (not (pairp rem)) (fx< b 2) (fx<= n 0)) nil)
+               (t
+                (let* (((pr (pair a a)) (cast rem)) (nv (car pr)) (nt (cdr pr)))
+                  (if (eq nv cur)
+                    (plan-loop 1 v 0 0 0 fields p c b n nt nv acc1 stk)
+                    (plan-loop 0 nv (planctx-cdepth c) b n fields nil c b n nt nv acc1 stk)))))))))
+      ((and (fx> depth 0) (fx>= bytes 2) (fx> nodes 0) (shape? v '__struct_asn1/der 4))
+       (let* (((xs (vec a)) (cast v)) (c (bounded (vec-ref xs 1) 3))
+              (tag (bounded (vec-ref xs 2) (tag-ceiling))) (p (vec-ref xs 3)))
+         (cond
+           ((or (fx< c 0) (fx< tag 0)) nil)
+           ((stringp p)
+            (let* (((ps str) (cast p)) (n (len ps)))
+              (if (or (not (form-ok? c tag nil)) (fx> n (fx- bytes 2))) nil
+                (let ((size (fx+ n (header-width tag n))))
+                  (if (and (fx<= size bytes) (primitive-ok? ps 0 n c tag))
+                    (let ((plan (make-plan n ps size 1 (field-key c tag))))
+                      (if (null ctx) plan (plan-loop 1 v 0 0 0 fields plan ctx lb ln rem cur acc stk)))
+                    nil)))))
+           ((and (or (null p) (pairp p)) (form-ok? c tag t))
+            (if (null p)
+              (let ((size (header-width tag 0)))
+                (if (or (fx> size bytes) (bad-constructed? c tag nil)) nil
+                  (let ((plan (make-plan 0 nil size 1 (field-key c tag))))
+                    (if (null ctx) plan (plan-loop 1 v 0 0 0 fields plan ctx lb ln rem cur acc stk)))))
+              (let ((lb2 (fx- bytes 2)) (ln2 (fx- nodes 1)))
+                (if (or (fx< lb2 2) (fx<= ln2 0)) nil
+                  (let* (((pr (pair a a)) (cast p)) (nv (car pr)) (nt (cdr pr))
+                         (c2 (make-planctx c tag (fx- depth 1) bytes nodes p))
+                         (stk2 (if (null ctx) stk (cons (make-planframe (cast ctx) lb ln rem cur acc) stk))))
+                    (plan-loop 0 nv (fx- depth 1) lb2 ln2 fields nil c2 lb2 ln2 nt nv nil stk2))))))
+           (t nil))))
+      (t nil)))
+
+  ;; Validate and size a subtree before emitting with O(1) call stack.
   (def- (plan-node a) ((v a) (depth i64) (bytes i64) (nodes i64) (fields bool)) -> (? Plan)
-    (if (and (fx> depth 0) (fx>= bytes 2) (fx> nodes 0) (shape? v '__struct_asn1/der 4))
-      (let* (((xs (vec a)) (cast v))
-             (c (bounded (vec-ref xs 1) 3))
-             (tag (bounded (vec-ref xs 2) (tag-ceiling)))
-             (p (vec-ref xs 3)))
+    (plan-loop 0 v depth bytes nodes fields nil nil 0 0 (cast nil) (cast nil) nil nil))
+
+  ;; Drain verified plans into sb in wire order with O(1) call stack on Wasm32.
+  (def- emit-work ((cur (list Plan)) (stk (list (list Plan))) (sb !strbuf)) -> !strbuf
+    (if (null cur)
+      (if (null stk) sb (emit-work (car stk) (cdr stk) sb))
+      (let* ((p (car cur)) (tail (cdr cur)) (body (plan-body p))
+             ((next !strbuf) (emit-header p (not (stringp body)) sb)))
         (cond
-          ((or (fx< c 0) (fx< tag 0)) nil)
-          ((stringp p)
-           (let* (((ps str) (cast p)) (n (len ps)))
-             (if (or (not (form-ok? c tag nil)) (fx> n (fx- bytes 2))) nil
-               (let ((size (fx+ n (header-width tag n))))
-                 (if (and (fx<= size bytes) (primitive-ok? ps 0 n c tag))
-                   (make-plan n ps size 1 (field-key c tag)) nil)))))
-          ((and (or (null p) (pairp p)) (form-ok? c tag t))
-           (bind (cs (left-b i64) (left-n i64)) (plan-children p (fx- depth 1) (fx- bytes 2) (fx- nodes 1) fields nil nil nil)
-             (if (or (fx< left-b 0) (and (fx= c 0) (not (or (fx= tag 16) (fx= tag 17))) (not (constructed-ok? c tag (cast p)))))
-               nil
-               (let* ((content (fx- (fx- bytes 2) left-b)) (size (fx+ content (header-width tag content)))
-                      (sort? (and (not (null cs)) (fx= c 0) (fx= tag 17)))
-                      (ordered (cond
-                                 (sort? (if (null (cdr cs)) cs (merge-runs (singleton-runs cs nil) nil fields)))
-                                 ((or (null cs) (null (cdr cs))) cs)
-                                 (t (reverse cs)))))
-                 (if (or (fx> size bytes) (and sort? (null ordered))) nil
-                   (make-plan content ordered size (fx- nodes left-n) (field-key c tag)))))))
-          (t nil)))
-      nil))
+          ((stringp body) (emit-work tail stk (strbuf-push-str! next body)))
+          ((null body) (emit-work tail stk next))
+          (t (emit-work (cast body) (if (null tail) stk (cons tail stk)) next))))))
 
   ;; Append a verified plan without materializing intermediate header or child strings.
   (def- emit-plan ((p Plan) (sb !strbuf)) -> !strbuf
     (let* ((body (plan-body p))
            ((next !strbuf) (emit-header p (not (stringp body)) sb)))
-      (if (stringp body) (strbuf-push-str! next body)
-        (emit-children (cast body) next))))
-
-  ;; Drain ordered children into the same sized output buffer.
-  (def- emit-children ((xs (list Plan)) (sb !strbuf)) -> !strbuf
-    (if (null xs) sb (emit-children (cdr xs) (emit-plan (car xs) sb))))
+      (cond
+        ((stringp body) (strbuf-push-str! next body))
+        ((null body) next)
+        (t (emit-work (cast body) nil next)))))
 
   ;; Enforce expansion budgets before allocating the output buffer.
   (def- (encode-bounded a) ((v a) (depth i64) (bytes i64) (nodes i64) (fields bool)) -> (r/Option str)
@@ -1464,10 +1554,43 @@
                    (or (pairp (slot subject-node 3)) (and (pairp san) (car san))))
             (vec 'x509-view version (crypto/hex-encode (slot (car xs) 3)) oid issuer subject before after spki extensions) nil)) nil)))
 
+  ;; Compare two decoded Der child lists iteratively with O(1) call stack on Wasm32.
+  (def- der-list-equal-loop ((as (list Der)) (bs (list Der))
+                             (stk (list (pair (list Der) (list Der))))) -> bool
+    (cond
+      ((null as)
+       (and (null bs)
+            (or (null stk)
+                (let ((top (car stk))) (der-list-equal-loop (car top) (cdr top) (cdr stk))))))
+      ((null bs) nil)
+      (t
+       (let ((a (car as)) (b (car bs)) (at (cdr as)) (bt (cdr bs)))
+         (cond
+           ((eq a b) (der-list-equal-loop at bt stk))
+           ((or (not (fx= (der-class a) (der-class b))) (not (fx= (der-tag a) (der-tag b)))) nil)
+           (t (let ((x (der-payload a)) (y (der-payload b)))
+                (cond
+                  ((stringp x) (and (stringp y) (equal x y) (der-list-equal-loop at bt stk)))
+                  ((stringp y) nil)
+                  (t (der-list-equal-loop (cast x) (cast y)
+                       (if (and (null at) (null bt)) stk (cons (cons at bt) stk))))))))))))
+
+  ;; Compare two optional decoded Der trees structurally with O(1) call stack on Wasm32.
+  (def- der-equal? ((a (? Der)) (b (? Der))) -> bool
+    (cond
+      ((eq a b) t)
+      ((or (null a) (null b)) nil)
+      ((or (not (fx= (der-class a) (der-class b))) (not (fx= (der-tag a) (der-tag b)))) nil)
+      (t (let ((x (der-payload a)) (y (der-payload b)))
+           (cond
+             ((stringp x) (and (stringp y) (equal x y)))
+             ((stringp y) nil)
+             (t (der-list-equal-loop (cast x) (cast y) nil)))))))
+
   ;; Check the selected version and the required prefix including exact signature AlgorithmIdentifier equality.
   (def- tbs-view ((xs (list Der)) (version i64) (outer Der)) -> (? Cert)
     (if (and (pairp xs) (positive? (car xs)) (fx<= (len (slot (car xs) 3)) 20)
-             (equal (nth xs 1) outer))
+             (der-equal? (nth xs 1) outer))
       (let ((alg (algorithm outer))) (if (pairp alg) (cert-view xs version (car alg)) nil)) nil))
 
   ;; Validate explicit versions; DER requires omission of the V1 default.
