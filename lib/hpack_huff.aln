@@ -475,7 +475,7 @@
            (want (fx+ (fx+ m (fxshr m 1)) 8)))
       (cond
         ((or (fx< i 0) (fx> n (len s)) (fx< m 0)) (values "" 3))
-        ((or (fx< lim 0) (fx> m (fxshr (fx+ (fx* cap 30) 7) 3))) (values "" 4))
+        ((or (fx< lim 0) (fx> n 268435440) (fx> m (fxshr (fx+ (fx* cap 30) 7) 3))) (values "" 4))
         ((fx<= (fxshl m 1) cap)
          (dec32-fast lut s (fxor i (fxshl n 28)) 0 0 (strbuf-new want)))
         (t (dec32-lim lut s (fxshl i 8) 0 (fxor n (fxshl cap 28))

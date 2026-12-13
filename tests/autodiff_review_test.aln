@@ -587,12 +587,16 @@
          ((r-exp !f64-vec) (rev/ad-tbuf-val-exp (f64-vec-make 6 1.0) n-evil neg-cap 0))
          ((r-log !f64-vec) (rev/ad-tbuf-val-log (f64-vec-make 6 1.0) n-evil neg-cap 0))
          ((r-sqrt !f64-vec) (rev/ad-tbuf-val-sqrt (f64-vec-make 6 1.0) n-evil neg-cap 0))
-         ((r-err !f64-vec) (rev/ad-tbuf-err! (f64-vec-make 6 0.0) pos-cap)))
+         ((r-err !f64-vec) (rev/ad-tbuf-err! (f64-vec-make 6 0.0) pos-cap))
+         ((r-seed !f64-vec) (rev/ad-tbuf-seed-buf (f64-vec-make 6 2.0) (f64-vec-from-list (list 1.0)) pos-cap))
+         ((r-sweep !f64-vec) (rev/ad-tbuf-sweep (f64-vec-make 6 3.0) (i64-vec-make 1 0) 0 pos-cap 1)))
     (and (fx= (f64-vec-len r-cos) 6) (f64= (f64-vec-ref r-cos 5) 1.0)
          (fx= (f64-vec-len r-exp) 6) (f64= (f64-vec-ref r-exp 5) 1.0)
          (fx= (f64-vec-len r-log) 6) (f64= (f64-vec-ref r-log 5) 1.0)
          (fx= (f64-vec-len r-sqrt) 6) (f64= (f64-vec-ref r-sqrt 5) 1.0)
-         (fx= (f64-vec-len r-err) 6) (f64= (f64-vec-ref r-err 5) 0.0))))
+         (fx= (f64-vec-len r-err) 6) (f64= (f64-vec-ref r-err 5) 0.0)
+         (fx= (f64-vec-len r-seed) 6) (f64= (f64-vec-ref r-seed 0) 2.0) (f64= (f64-vec-ref r-seed 5) 2.0)
+         (fx= (f64-vec-len r-sweep) 6) (f64= (f64-vec-ref r-sweep 0) 3.0) (f64= (f64-vec-ref r-sweep 5) 3.0))))
 
 ;; Verifies ad-jet4-exp is bit-identical to math/exp (the Dual/HyperDual/tbuf exp) with an exact 4-tangent chain rule
 ;; across normal, large, tiny, subnormal, underflow, overflow, +/-Inf, and NaN inputs, plus ad-tbuf-val-sin(-0.0).
