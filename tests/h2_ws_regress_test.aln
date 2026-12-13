@@ -1056,8 +1056,41 @@
     (and (fullbyte-diff-loop (hp/hpack-encoder-new) (hp/hpack-decoder-new) (sub base 0 (car lens)) 0)
          (fullbyte-lens-ok base (cdr lens)))))
 
-;; Regressions for 2-byte parallel huff-encode-full, left-aligned 12-bit dec32-fast, huff-decode-fast32 bounds guards,
-;; and packed 29-bit ETable / HTable / full-byte hash round-trip.
+;; Verifies single-pass hf/huff-push-str matches legacy huff-encode across boundary lengths (0..38) and rare >14-bit codes.
+(def- huff-push-str-edge-ok ((tbl i32-vec) (lut i32-vec) (s str) (i i64) (stop i64)) -> bool
+  (if (fx> i stop) t
+    (let* ((sub-s (sub s 0 i))
+           (w-auto (strbuf-to-str (hf/huff-push-str (strbuf-new 0) tbl sub-s 2)))
+           (w-force (strbuf-to-str (hf/huff-push-str (strbuf-new 0) tbl sub-s 1)))
+           (w-raw (strbuf-to-str (hf/huff-push-str (strbuf-new 0) tbl sub-s 0)))
+           (enc-ref (hf/huff-encode sub-s))
+           (ref-force (cat (bytes-byte (fxor 128 (len enc-ref))) enc-ref))
+           (ref-raw (cat (bytes-byte i) sub-s))
+           (ref-auto (if (fx< (len enc-ref) i) ref-force ref-raw))
+           (ok-dec (bind ((d str) (e i64)) (hf/huff-decode-fast32 lut w-force 1 (len w-force))
+                     (and (fx= e 0) (equal d sub-s)))))
+      (and (equal w-force ref-force) (equal w-raw ref-raw) (equal w-auto ref-auto) ok-dec
+           (huff-push-str-edge-ok tbl lut s (fx+ i 1) stop)))))
+
+;; Verifies SWAR dec-fields-fast exact max-list-bytes / max-fields bounds and mid-block size-update rejection.
+(def- dec-swar-bounds-ok () -> bool
+  (let* ((f1 (hp/make-hpackfield ":method" "GET" 1))
+         (f2 (hp/make-hpackfield "x-swar-k" "0123456789abcdef" 1))
+         (fs (list f1 f2))
+         (sz (fx+ (fx+ 7 (fx+ 3 32)) (fx+ 8 (fx+ 16 32))))
+         (w (bind ((_ hp/HpackEncoder) (b str)) (hp/hpack-encode (hp/hpack-encoder-new) fs) b))
+         (d-ok (hp/hpack-decoder-new-limits (hp/hpack-limits 4096 sz 2 4096)))
+         (d-b1 (hp/hpack-decoder-new-limits (hp/hpack-limits 4096 (fx- sz 1) 2 4096)))
+         (d-f1 (hp/hpack-decoder-new-limits (hp/hpack-limits 4096 sz 1 4096)))
+         (d-mid (hp/hpack-decoder-new))
+         (w-mid (cat (bytes-byte 130) (bytes-byte 32))))
+    (and (res/ok-p (hp/hpack-decode d-ok w))
+         (res/err-p (hp/hpack-decode d-b1 w))
+         (res/err-p (hp/hpack-decode d-f1 w))
+         (res/err-p (hp/hpack-decode d-mid w-mid)))))
+
+;; Regressions for 2-byte parallel huff-encode-full, single-pass huff-push-str, left-aligned 12-bit dec32-fast,
+;; huff-decode-fast32 bounds guards, SWAR dec-fields-fast bounds, and packed 29-bit ETable / HTable / full-byte hash.
 (def- t-hpack-fastpath-edge ((tl Tally)) -> Tally
   (let* ((tbl (hf/huff-enc32-table-new))
          (lut (hf/huff-lut32-new))
@@ -1065,7 +1098,8 @@
          (e256 (strbuf-to-str (hf/huff-encode-full (strbuf-new 0) tbl all256)))
          (eos-wire (cat (bytes-byte 255) (bytes-byte 255) (bytes-byte 255) (bytes-byte 255)))
          (bad-pad (bytes-byte 0))
-         (base45 "abcdefghijklmnopqrstuvwxyz0123456789abcdefghi"))
+         (base45 "abcdefghijklmnopqrstuvwxyz0123456789abcdefghi")
+         (rare-s (cat "abc" (bytes-byte 0) (bytes-byte 1) (bytes-byte 127) (bytes-byte 255) "xyz")))
     (->> tl
       (ck "huff-encode-full (771-lane 2-byte parallel) matches huff-encode across all 256 byte codes"
           (and (equal e256 (hf/huff-encode all256))
@@ -1074,6 +1108,11 @@
       (ck "huff-encode-full + left-aligned huff-decode-fast32 round-trip all odd/even prefix lengths 0..65"
           (and (huff-prefix-loop tbl lut all256 0 65)
                (huff-prefix-loop tbl lut "https://example.com/api/v2/items?token=0123456789abcdef&ok=true!#" 0 65)))
+      (ck "single-pass huff-push-str matches huff-encode across boundary lengths 0..38 and >14-bit rare bytes"
+          (and (huff-push-str-edge-ok tbl lut "/v1/users/999/orders?page=6&session=0123456789" 0 38)
+               (huff-push-str-edge-ok tbl lut rare-s 0 (len rare-s))))
+      (ck "SWAR dec-fields-fast enforces exact max-list-bytes/max-fields limits and rejects mid-block size updates"
+          (dec-swar-bounds-ok))
       (ck "huff-decode-fast32 and huff-decode-limit32 reject EOS, invalid padding, and negative/OOB/inverted/28b-span indices fail-closed"
           (and (bind ((_ str) (e i64)) (hf/huff-decode-fast32 lut eos-wire 0 4) (fx= e 1))
                (bind ((_ str) (e i64)) (hf/huff-decode-fast32 lut bad-pad 0 1) (fx= e 3))

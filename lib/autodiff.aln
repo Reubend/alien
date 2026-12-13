@@ -661,13 +661,14 @@
           (f64-vec-set w3 (fx+ base 4) (if (fx= var-idx 3) 1.0 0.0)))
         (jet-seed-loop (f64-vec-set ws base val) base var-idx 0 (fx- stride 1)))))
 
-  ;; Unrolled 4-tangent vector-mode forward AD macros (stride = 5, win-m load BCE, zero calls in ad-jet4-exp).
+  ;; Unrolled 4-tangent vector-mode forward AD macros (stride = 5, win-m load+store0 BCE, zero binary bloat!).
 
   ;; Unrolled 4-tangent addition: slot dst = slot a + slot b.
   (defmacro ad-jet4-add (ws dst a b)
     `(let* (((_ws !f64-vec) ,ws) (_da (fx* ,a 5)) (_db (fx* ,b 5)) (_dd (fx* ,dst 5))
             (_a0 (f64-vec-ref _ws _da)) (_a4 (f64-vec-ref _ws (fx+ _da 4)))
             (_b0 (f64-vec-ref _ws _db)) (_b4 (f64-vec-ref _ws (fx+ _db 4)))
+            (_g0 (f64-vec-ref _ws _dd)) (_g4 (f64-vec-ref _ws (fx+ _dd 4)))
             (_r0 (f64+ _a0 _b0))
             (_r1 (f64+ (f64-vec-ref _ws (fx+ _da 1)) (f64-vec-ref _ws (fx+ _db 1))))
             (_r2 (f64+ (f64-vec-ref _ws (fx+ _da 2)) (f64-vec-ref _ws (fx+ _db 2))))
@@ -684,6 +685,7 @@
     `(let* (((_ws !f64-vec) ,ws) (_da (fx* ,a 5)) (_db (fx* ,b 5)) (_dd (fx* ,dst 5))
             (_va (f64-vec-ref _ws _da)) (_a4 (f64-vec-ref _ws (fx+ _da 4)))
             (_vb (f64-vec-ref _ws _db)) (_b4 (f64-vec-ref _ws (fx+ _db 4)))
+            (_g0 (f64-vec-ref _ws _dd)) (_g4 (f64-vec-ref _ws (fx+ _dd 4)))
             (_r0 (f64* _va _vb))
             (_r1 (f64+ (f64* (f64-vec-ref _ws (fx+ _da 1)) _vb) (f64* _va (f64-vec-ref _ws (fx+ _db 1)))))
             (_r2 (f64+ (f64* (f64-vec-ref _ws (fx+ _da 2)) _vb) (f64* _va (f64-vec-ref _ws (fx+ _db 2)))))
@@ -699,6 +701,7 @@
   (defmacro ad-jet4-scale (ws dst s a)
     `(let* (((_ws !f64-vec) ,ws) (_da (fx* ,a 5)) (_dd (fx* ,dst 5)) (_s ,s)
             (_a0 (f64-vec-ref _ws _da)) (_a4 (f64-vec-ref _ws (fx+ _da 4)))
+            (_g0 (f64-vec-ref _ws _dd)) (_g4 (f64-vec-ref _ws (fx+ _dd 4)))
             (_r0 (f64* _s _a0))
             (_r1 (f64* _s (f64-vec-ref _ws (fx+ _da 1))))
             (_r2 (f64* _s (f64-vec-ref _ws (fx+ _da 2))))
@@ -714,6 +717,7 @@
   (defmacro ad-jet4-sq (ws dst a)
     `(let* (((_ws !f64-vec) ,ws) (_da (fx* ,a 5)) (_dd (fx* ,dst 5))
             (_va (f64-vec-ref _ws _da)) (_a4 (f64-vec-ref _ws (fx+ _da 4)))
+            (_g0 (f64-vec-ref _ws _dd)) (_g4 (f64-vec-ref _ws (fx+ _dd 4)))
             (_a2 (f64+ _va _va))
             (_r0 (f64* _va _va))
             (_r1 (f64* _a2 (f64-vec-ref _ws (fx+ _da 1))))
@@ -730,6 +734,7 @@
   (defmacro ad-jet4-rsub-const (ws dst c a)
     `(let* (((_ws !f64-vec) ,ws) (_da (fx* ,a 5)) (_dd (fx* ,dst 5)) (_c ,c)
             (_a0 (f64-vec-ref _ws _da)) (_a4 (f64-vec-ref _ws (fx+ _da 4)))
+            (_g0 (f64-vec-ref _ws _dd)) (_g4 (f64-vec-ref _ws (fx+ _dd 4)))
             (_r0 (f64- _c _a0))
             (_r1 (f64- 0.0 (f64-vec-ref _ws (fx+ _da 1))))
             (_r2 (f64- 0.0 (f64-vec-ref _ws (fx+ _da 2))))
@@ -742,11 +747,13 @@
        (f64-vec-set _w3 (fx+ _dd 4) _r4)))
 
   ;; Unrolled 4-tangent exponential into slot dst using the shared table-driven math/exp (bit-identical to the
-  ;; Dual/HyperDual/tbuf exp paths; win-m load BCE on the 5 tangent slots).
+  ;; Dual/HyperDual/tbuf exp paths; reads tangent lanes AFTER math/exp so zero XMM spill across exp-k call!).
   (defmacro ad-jet4-exp (ws dst a)
     `(let* (((_ws !f64-vec) ,ws) (_da (fx* ,a 5)) (_dd (fx* ,dst 5))
-            (_x (f64-vec-ref _ws _da)) (_a4 (f64-vec-ref _ws (fx+ _da 4)))
+            (_x (f64-vec-ref _ws _da))
             (_v (math/exp _x))
+            (_a4 (f64-vec-ref _ws (fx+ _da 4)))
+            (_g0 (f64-vec-ref _ws _dd)) (_g4 (f64-vec-ref _ws (fx+ _dd 4)))
             (_r1 (f64* _v (f64-vec-ref _ws (fx+ _da 1))))
             (_r2 (f64* _v (f64-vec-ref _ws (fx+ _da 2))))
             (_r3 (f64* _v (f64-vec-ref _ws (fx+ _da 3))))

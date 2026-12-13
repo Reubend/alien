@@ -665,11 +665,57 @@
          ((b !f64-vec) (rev/ad-tbuf-sweep b m 3 cap 1)))
     (rev/ad-tbuf-adj b cap 0)))
 
+;; Verifies fused 1-step unary & add->add lookahead in tbuf-sweep-loop across prev==inputs and prev==inputs-1 boundaries.
+(def- tbuf-lookahead-check () -> bool
+  (let* ((cap 16) (lim (ad/ad-limits))
+         (x (f64-vec-from-list (list 0.4 -0.35)))
+         ;; f(x0, x1) = ((x1 - x0^2)^2 * 100.0 + (1.0 - x0)^2) + sin(x0) exercises add->add->sin, sq->rsub, scale->sq->sub->sq
+         ((m !i64-vec) (rev/ad-tbuf-seed-meta (rev/ad-tbuf-new-meta cap lim) 2 cap))
+         ((b !f64-vec) (rev/ad-tbuf-seed-buf (rev/ad-tbuf-new-buf cap lim) x cap))
+         ((m !i64-vec) (rev/ad-tbuf-meta-put m 2 0 cap))
+         ((b !f64-vec) (rev/ad-tbuf-val-sq b 2 cap 0))
+         ((m !i64-vec) (rev/ad-tbuf-meta-put m 3 1 2))
+         ((b !f64-vec) (rev/ad-tbuf-val-sub b 3 cap 1 2))
+         ((m !i64-vec) (rev/ad-tbuf-meta-put m 4 3 cap))
+         ((b !f64-vec) (rev/ad-tbuf-val-sq b 4 cap 3))
+         ((m !i64-vec) (rev/ad-tbuf-meta-put m 5 4 cap))
+         ((b !f64-vec) (rev/ad-tbuf-val-scale b 5 cap 100.0 4))
+         ((m !i64-vec) (rev/ad-tbuf-meta-put m 6 0 cap))
+         ((b !f64-vec) (rev/ad-tbuf-val-rsub-const b 6 cap 1.0 0))
+         ((m !i64-vec) (rev/ad-tbuf-meta-put m 7 6 cap))
+         ((b !f64-vec) (rev/ad-tbuf-val-sq b 7 cap 6))
+         ((m !i64-vec) (rev/ad-tbuf-meta-put m 8 5 7))
+         ((b !f64-vec) (rev/ad-tbuf-val-add b 8 cap 5 7))
+         ((m !i64-vec) (rev/ad-tbuf-meta-put m 9 0 cap))
+         ((b !f64-vec) (rev/ad-tbuf-val-sin b 9 cap 0))
+         ((m !i64-vec) (rev/ad-tbuf-meta-put m 10 8 9))
+         ((b !f64-vec) (rev/ad-tbuf-val-add b 10 cap 8 9))
+         ((m !i64-vec) (rev/ad-tbuf-meta-put m 11 0 10))
+         ((b !f64-vec) (rev/ad-tbuf-val-add b 11 cap 0 10))
+         ((b !f64-vec) (rev/ad-tbuf-sweep b m 11 cap 2))
+         (r (f64- -0.35 (f64* 0.4 0.4)))
+         (g1 (f64* 200.0 r))
+         (g0 (f64+ 1.0 (f64+ (f64+ (f64* (f64* -2.0 0.4) g1) (f64* -2.0 (f64- 1.0 0.4))) (math/cos 0.4))))
+         (ok-full (and (rev/ad-tbuf-ok? b cap)
+                       (f64< (abs-f (f64- (rev/ad-tbuf-adj b cap 0) g0)) 1e-11)
+                       (f64< (abs-f (f64- (rev/ad-tbuf-adj b cap 1) g1)) 1e-11)))
+         ;; Single-node tape right at prev == inputs - 1 boundary: f(x0, x1) = x0^2
+         ((b1 !f64-vec) (rev/ad-tbuf-sweep b m 2 cap 2))
+         ;; Direct call to ad-tbuf-val-sin-slow with OOB n must fail closed without corrupting adjoint/dy lanes
+         ((bslow !f64-vec) (rev/ad-tbuf-val-sin-slow (rev/ad-tbuf-seed-buf (rev/ad-tbuf-new-buf cap lim) x cap) 40 cap 2.0)))
+    (and ok-full
+         (rev/ad-tbuf-ok? b1 cap)
+         (f64< (abs-f (f64- (rev/ad-tbuf-adj b1 cap 0) 0.8)) 1e-12)
+         (f64= (rev/ad-tbuf-adj b1 cap 1) 0.0)
+         (not (rev/ad-tbuf-ok? bslow cap))
+         (f64= (f64-vec-ref bslow (fx+ (fx* 2 cap) 8)) 0.0))))
+
 ;; Pins the single-rounding carry for mul/div nodes whose two operands are the previous node (x*x, x/x).
 (def- tbuf-same-prev-check () -> bool
   (and (f64= (tbuf-same-prev-grad 0.05 0.05 nil) 1.2)
        (f64= (tbuf-same-prev-grad 0.3 0.4 t) 1.0)
-       (f64= (tbuf-same-prev-cos -6.09990438229748e-257) -0.8414709848078965)))
+       (f64= (tbuf-same-prev-cos -6.09990438229748e-257) -0.8414709848078965)
+       (tbuf-lookahead-check)))
 
 ;; Requires all individual review regressions and their negative controls to pass.
 (def main () -> str
