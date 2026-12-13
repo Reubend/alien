@@ -580,6 +580,42 @@
 (def- mod-i64-vec ((v !i64-vec) (i i64) (n i64) (k i64)) -> !i64-vec
   (if (fx>= i n) v (mod-i64-vec (put v i (mod i k)) (fx+ i 1) n k)))
 
+;; Alternating high-bit u32 Bloom payload words (bit 31 set) to stress 64-bit signed/BigInt lane packing.
+(def- highbit-u32-bytes ((w i64) (sb !strbuf)) -> str
+  (if (fx<= w 0) (strbuf-to-str sb)
+    (highbit-u32-bytes (fx- w 1) (strbuf-push-u32! sb (if (fx= (fxand w 1) 1) 2147483649 4294967295)))))
+
+;; Adversarial regressions: hostile constructors, CMS w=511/512 & INT32_MAX transition, Bloom high-bit words & corrupt tails.
+(def- adversarial-fast-checks () -> bool
+  (let* ((nan (f64/ 0.0 0.0)) (pinf (f64/ 1.0 0.0)) (ninf (f64/ -1.0 0.0))
+         (seed 18446744073709551615)
+         (c511 (ok (sk/cms-new 0.005324744 0.05 seed)))
+         (c512 (ok (sk/cms-new 0.005314334 0.05 seed)))
+         (c511-r (ok (sk/cms-add-range c511 -100 529)))
+         (c512-r (ok (sk/cms-add-range c512 -100 529)))
+         (ci0 (ok (sk/cms-add (ok (sk/cms-new 0.01 0.05 seed)) 7 2147483646)))
+         (ci1 (ok (sk/cms-add-range ci0 7 1)))
+         (ci2 (ok (sk/cms-add-range ci1 7 1)))
+         (bw5 (cat "BLM1" (bytes-u32 5) (bytes-byte 7) (bytes-u32 4294967295) (bytes-u32 4294967295)
+                   (highbit-u32-bytes 5 (strbuf-new 20))))
+         (b5 (ok (sk/bloom-deserialize bw5)))
+         (bad5 (put b5 9 4294967296)))
+    (check (and (r/err-p (sk/hll-new 3 0)) (r/err-p (sk/hll-new 19 0)) (r/err-p (sk/hll-new nan 0))
+                (r/err-p (sk/cms-new 0.0 0.05 0)) (r/err-p (sk/cms-new 1.0 0.05 0)) (r/err-p (sk/cms-new nan 0.05 0))
+                (r/err-p (sk/cms-new 0.05 pinf 0)) (r/err-p (sk/cms-new 0.05 ninf 0))
+                (r/err-p (sk/bloom-new 0 0.01 0)) (r/err-p (sk/bloom-new 16777217 0.01 0))
+                (r/err-p (sk/bloom-new 100 0.0 0)) (r/err-p (sk/bloom-new 100 1.0 0))
+                (r/err-p (sk/bloom-new 100 nan 0)) (r/err-p (sk/bloom-new 100 5e-324 0))
+                (fx= (at c511 1) 511) (fx= (at c512 1) 512)
+                (fx= (ok (sk/cms-sum-range c511-r -120 600)) (cms-ref-sum c511-r -120 480 0))
+                (fx= (ok (sk/cms-sum-range c512-r -120 600)) (cms-ref-sum c512-r -120 480 0))
+                (fx= (ok (sk/cms-estimate ci1 7)) 2147483647) (fx= (ok (sk/cms-estimate ci2 7)) 2147483648)
+                (fx= (ok (sk/cms-sum-range ci1 0 33)) (cms-ref-sum ci1 0 33 0))
+                (fx= (ok (sk/cms-sum-range ci2 0 33)) (cms-ref-sum ci2 0 33 0))
+                (fx= (ok (sk/bloom-count-range b5 -100 600)) (bloom-ref-hits b5 -100 500 0))
+                (r/err-p (sk/bloom-count-range bad5 0 600)) (r/err-p (sk/bloom-merge bad5 b5)))
+      "hostile constructors, CMS w=511/512 and INT32_MAX transitions, and Bloom high-bit/corrupt-tail parity")))
+
 ;; Exactly one marker is returned only after every zero-capability assertion succeeds.
 (def main () -> str
   (if (and (hash-checks) (hll-checks) (cms-checks) (bloom-checks) (batch-checks) (td-checks) (rv-checks)
@@ -587,5 +623,6 @@
            (td-exact-merge-checks) (td-capacity-checks) (rv-boundary-checks) (untouched-checks)
            (td-streaming-accuracy-checks) (td-singleton-cdf-checks) (packed-boundaries)
            (hll-high-precision-checks) (batch-query-checks) (cms-sum-range-overflow-checks)
-           (hll-fast-path-checks) (cms-fast-path-checks) (bloom-fast-path-checks) (hll-dup-batch-size-checks))
+           (hll-fast-path-checks) (cms-fast-path-checks) (bloom-fast-path-checks) (hll-dup-batch-size-checks)
+           (adversarial-fast-checks))
     "ALL_TESTS_PASSED" "sketch suite failed"))
