@@ -1,6 +1,8 @@
 ;;; Hock-Schittkowski oracles (closed forms and SciPy-refined KKT roots) for both nlp_sqp and nlp_ipm.
 (import result :as r)
 (import nlp_core :as c)
+(import nlp_linalg :as la)
+(import nlp_qp :as qp)
 (import nlp_sqp :as sqp)
 (import nlp_ipm :as ipm)
 (import ml.math_pure :as mp)
@@ -395,12 +397,166 @@
       ((r/Err e) (cat "FAIL " e))
       ((r/Ok x) (report (cdr checks) (fx+ count 1) (push-floats x 0 raw))))))
 
-;; Strict zero-capability oracle run.
+;; Verifies kkt-3x3-correct (SPD Schur + indefinite BK grow) and kkt-solve-3x3 (nonzero dc + NaN rejection).
+(def- fast-kkt3-check () -> (r/Result bool str)
+  (let* ((b-spd (fv (list 2.0 0.0 1.0 0.0 3.0 1.0 1.0 1.0 0.0)))
+         ((kv1 !f64-vec) (la/kkt-3x3-correct b-spd (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 36 0.0) 3 3.0) 4 4.0) 5 2.0) nil 0.1 0.0))
+         (x0 (f64-vec-ref kv1 9)) (x1 (f64-vec-ref kv1 10)) (y0 (f64-vec-ref kv1 11))
+         (e1 (maxf (absf (f64- (f64+ (f64* 2.0 x0) y0) 3.0)) (maxf (absf (f64- (f64+ (f64* 3.0 x1) y0) 4.0)) (absf (f64- (f64+ x0 x1) 2.0)))))
+         (b-ind (fv (list -2.0 0.25 1.0 0.25 1.0 1.0 1.0 1.0 0.0)))
+         ((kv2 !f64-vec) (la/kkt-3x3-correct b-ind (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 36 0.0) 3 1.0) 4 -2.0) 5 0.5) nil 0.1 0.0))
+         (dw (f64-vec-ref kv2 1)) (ix0 (f64-vec-ref kv2 9)) (ix1 (f64-vec-ref kv2 10)) (iy0 (f64-vec-ref kv2 11))
+         (e2 (maxf (absf (f64- (f64+ (f64+ (f64* (f64+ -2.0 dw) ix0) (f64* 0.25 ix1)) iy0) 1.0))
+               (maxf (absf (f64- (f64+ (f64+ (f64* 0.25 ix0) (f64* (f64+ 1.0 dw) ix1)) iy0) -2.0))
+                 (absf (f64- (f64+ ix0 ix1) 0.5)))))
+         ((kv3 !f64-vec) (la/kkt-solve-3x3 b-spd (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 36 0.0) 9 1.0) 10 2.0) 11 0.5) 0.0 1.0e-6 0.0))
+         ((kv4 !f64-vec) (la/kkt-solve-3x3 (f64-vec-make 9 (f64/ 0.0 0.0)) (f64-vec-make 36 0.0) 0.0 0.0 0.0)))
+    (if (and (f64= (f64-vec-ref kv1 0) 0.0) (f64< e1 1.0e-12) (f64= (f64-vec-ref kv2 0) 0.0) (f64> dw 0.0) (f64< e2 1.0e-11)
+          (f64= (f64-vec-ref kv3 0) 0.0) (f64< (f64-vec-ref kv4 0) 0.0))
+      (r/Ok t)
+      (r/Err (cat "kkt3 fast-path regression: e1=" (str e1) " e2=" (str e2))))))
+
+;; Verifies kkt-small-correct (nn=4 2x2 BK pivot preserving kv[4*nn] RHS, plus nn=5 SPD/indefinite) and kkt-bk-try.
+(def- fast-small-bk-check () -> (r/Result bool str)
+  (let* ((b4 (fv (list 0.0 1.0 1.0 0.0 1.0 0.0 0.0 1.0 1.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0)))
+         ((kv0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 44 0.0) 16 1.5) 17 -0.5) 18 2.0) 19 -1.0))
+         ((kv1 !f64-vec) (la/kkt-small-correct b4 kv0 (fxor 2 (fxshl 2 4)) 0.1 0.0))
+         (r40 (f64-vec-ref kv1 16)) (x40 (f64-vec-ref kv1 12)) (x41 (f64-vec-ref kv1 13))
+         (e4 (maxf (absf (f64- x40 2.0)) (absf (f64- x41 -1.0))))
+         (b5 (fv (list 2.0 0.0 0.0 0.0 1.0 0.0 3.0 0.0 0.0 1.0 0.0 0.0 4.0 0.0 1.0 0.0 0.0 0.0 5.0 1.0 1.0 1.0 1.0 1.0 0.0)))
+         ((kv50 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 52 0.0) 20 1.0) 21 2.0) 22 3.0) 23 4.0) 24 1.0))
+         ((kv5 !f64-vec) (la/kkt-small-correct b5 kv50 (fxor 4 (fxshl 1 4)) 0.1 0.0))
+         (sum5 (f64+ (f64+ (f64-vec-ref kv5 15) (f64-vec-ref kv5 16)) (f64+ (f64-vec-ref kv5 17) (f64-vec-ref kv5 18))))
+         ((kvb0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
+                            (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 52 0.0) 5 2.0) 6 3.0) 7 4.0) 8 5.0) 9 0.0)
+                            15 1.0) 16 2.0) 17 3.0) 18 4.0) 19 1.0))
+         ((kvb !f64-vec) (la/kkt-bk-try b5 kvb0 4 5 0.0))
+         (sumb (f64+ (f64+ (f64-vec-ref kvb 15) (f64-vec-ref kvb 16)) (f64+ (f64-vec-ref kvb 17) (f64-vec-ref kvb 18)))))
+    (if (and (f64= (f64-vec-ref kv1 0) 0.0) (f64= r40 1.5) (f64< e4 1.0e-11)
+          (f64= (f64-vec-ref kv5 0) 0.0) (f64< (absf (f64- sum5 1.0)) 1.0e-11)
+          (f64= (f64-vec-ref kvb 0) 0.0) (f64< (absf (f64- sumb 1.0)) 1.0e-11))
+      (r/Ok t)
+      (r/Err (cat "kkt-small/bk-try regression: r40=" (str r40) " e4=" (str e4) " sum5=" (str sum5) " sumb=" (str sumb))))))
+
+;; Verifies qp-solve-chol matches qp-solve and tests adaptive arena boundary (n = 8 non-arena vs n = 9 arena) for SQP & IPM.
+(def- fast-qp-arena-check ((o c/NlpOptions)) -> (r/Result bool str)
+  (let* ((h (fv (list 4.0 1.0 0.0 1.0 3.0 0.5 0.0 0.5 2.0))) (g (fv (list -1.0 -2.0 -1.5)))
+         (cm (fv (list 1.0 1.0 1.0 1.0 0.0 0.0 0.0 1.0 0.0))) (bv (fv (list 1.0 0.2 0.2)))
+         (q1 (qp/qp-solve h g cm bv 3 3 1 100))
+         (q2 (match (la/chol-factor h 3) ((r/Err e) (r/Err e)) ((r/Ok lb) (qp/qp-solve-chol lb g cm bv 3 3 1 100))))
+         (qok (match q1
+                ((r/Err _) nil)
+                ((r/Ok a) (match q2 ((r/Err _) nil) ((r/Ok b) (and (fx= (at a 2) 0) (fx= (at b 2) 0)
+                                                                (f64< (max-diff (at a 0) (at b 0) 0 0.0) 1.0e-12))))))))
+    (if (not qok) (r/Err "qp-solve-chol mismatch")
+      (let* ((mk (lambda ((nd i64) (rhs f64)) -> (r/Result c/NlpProblem str)
+                   (c/nlp-problem-exact nd 1 0
+                     (lambda ((x f64-vec)) -> f64 (f64* 0.5 (f64-vec-dot x x)))
+                     (lambda ((x f64-vec)) -> f64-vec (f64-vec-scale x 1.0))
+                     (lambda ((x f64-vec)) -> f64-vec (f64-vec-make 1 (f64- (f64-vec-sum x) rhs)))
+                     (lambda ((_x f64-vec)) -> f64-vec (f64-vec-make nd 1.0))
+                     none none (f64-vec-make nd 0.0) (f64-vec-make nd 5.0))))
+             (chk1 (lambda ((nd i64) (rhs f64) (w sym)) -> bool
+                     (match (mk nd rhs)
+                       ((r/Err _) nil)
+                       ((r/Ok pr) (match (solve w pr (f64-vec-make nd 2.0) o)
+                                    ((r/Err _) nil)
+                                    ((r/Ok v) (and (c/nlp-result-converged v)
+                                                (f64< (absf (f64- (c/nlp-result-f v) (f64* 0.5 rhs))) 1.0e-8)))))))))
+        (if (and (chk1 8 8.0 'sqp) (chk1 8 8.0 'ipm) (chk1 9 9.0 'sqp) (chk1 9 9.0 'ipm))
+          (r/Ok t) (r/Err "adaptive arena n=8/n=9 regression"))))))
+
+;; Populates a diagonal order-nn KKT base matrix for the nn = 4098 kkt-bk-try regression.
+(def- fill-bk-b ((b !f64-vec) (i i64) (n i64) (nn i64)) -> f64-vec
+  (if (fx>= i nn) b
+    (fill-bk-b (f64-vec-set b (fx+ (fx* i nn) i) (if (fx< i n) 2.0 -1.0)) (fx+ i 1) n nn)))
+
+;; Populates shifted diagonal and RHS rhs_i = i + 1 in kv for the nn = 4098 kkt-bk-try regression.
+(def- fill-bk-kv ((kv !f64-vec) (i i64) (fi f64) (n i64) (nn i64)) -> !f64-vec
+  (if (fx>= i nn) kv
+    (fill-bk-kv (f64-vec-set (f64-vec-set kv (fx+ nn i) (if (fx< i n) 2.0 -1.0)) (fx+ (fx* 3 nn) i) (f64+ 1.0 fi))
+      (fx+ i 1) (f64+ fi 1.0) n nn)))
+
+;; Max absolute solution error vs exact diagonal solution rhs_i / d_i across all nn lanes.
+(def- max-bk-diag-err ((kv &f64-vec) (i i64) (fi f64) (n i64) (nn i64) (acc f64)) -> f64
+  (if (fx>= i nn) acc
+    (let* ((want (f64/ (f64+ 1.0 fi) (if (fx< i n) 2.0 -1.0)))
+           (e (absf (f64- (f64-vec-ref kv (fx+ (fx* 3 nn) i)) want))))
+      (max-bk-diag-err kv (fx+ i 1) (f64+ fi 1.0) n nn (if (f64> e acc) e acc)))))
+
+;; Verifies H1: kkt-bk-try at nn = 4098 (beyond 4096) returns exact diagonal solution without pivot wraparound.
+(def- fast-bk4098-check () -> (r/Result bool str)
+  (let* ((nn 4098) (n 4097)
+         (bkb (fill-bk-b (f64-vec-make (fx* nn nn) 0.0) 0 n nn))
+         ((bkv !f64-vec) (fill-bk-kv (f64-vec-make (fx* 4 nn) 0.0) 0 0.0 n nn))
+         ((bko !f64-vec) (la/kkt-bk-try bkb bkv n nn 0.0))
+         (bk-err (max-bk-diag-err bko 0 0.0 n nn 0.0)))
+    (if (and (f64= (f64-vec-ref bko 0) 0.0) (f64< bk-err 1.0e-12))
+      (r/Ok t)
+      (r/Err (cat "bk-4098 regression: st=" (str (f64-vec-ref bko 0)) " err=" (str bk-err))))))
+
+;; Verifies M1 (kkt-upd1/2 at p0base = 2^20) and M2 (Cholesky-Schur tiny-H fallback for 3x3 and small KKT).
+(def- fast-review-check () -> (r/Result bool str)
+  (let* ((p0 1048576) (p1 1048580)
+         ((ku1 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-make (fx+ p0 3) 0.0) (fx+ p0 1) 3.0) (fx+ p0 2) 7.0))
+         ((au1 !f64-vec) (la/kkt-upd1 (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 9 0.0) 3 2.0) 4 5.0) 0 1.0) ku1 p0 0 1 1 3))
+         ((ku2 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make (fx+ p1 4) 0.0)
+                                                                  (fx+ p0 2) 3.0) (fx+ p0 3) 5.0) (fx+ p1 2) 2.0) (fx+ p1 3) 4.0))
+         ((au20 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
+                                                                  (f64-vec-make 16 0.0) 8 1.5) 9 2.5) 10 20.0) 13 3.0) 14 10.0) 15 30.0))
+         ((au2 !f64-vec) (la/kkt-upd2 au20 ku2 p0 p1 0 2 2 4))
+         (uok (and (f64< (absf (f64- (f64-vec-ref au1 4) -1.0)) 1.0e-12) (f64= (f64-vec-ref au1 7) 0.0)
+                (f64< (absf (f64- (f64-vec-ref au2 10) 10.5)) 1.0e-12)
+                (f64< (absf (f64- (f64-vec-ref au2 14) 4.0)) 1.0e-12)
+                (f64< (absf (f64- (f64-vec-ref au2 15) 18.0)) 1.0e-12)))
+         (h00 0.192) (h01 -3.8e-13) (h11 4.6e-13) (j1 0.255) (vs 0.37) (c22 (f64/ -1.0 vs))
+         (b3 (fv (list h00 h01 0.0 h01 h11 j1 0.0 j1 0.0)))
+         ((k3 !f64-vec) (la/kkt-3x3-correct b3
+                          (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 24 0.0) 3 1.0) 4 1.0) 5 1.0) 7 vs) t 0.1 0.0))
+         (x30 (f64-vec-ref k3 9)) (x31 (f64-vec-ref k3 10)) (y30 (f64-vec-ref k3 11))
+         (e3 (maxf (absf (f64- (f64+ (f64* h00 x30) (f64* h01 x31)) 1.0))
+               (maxf (absf (f64- (f64+ (f64+ (f64* h01 x30) (f64* h11 x31)) (f64* j1 y30)) 1.0))
+                 (absf (f64- (f64+ (f64* j1 x31) (f64* c22 y30)) 1.0)))))
+         (bs (fv (list 0.19 0.0 1.0 0.0 0.0 1.0e-10 0.0 1000.0 1.0 0.0 0.0 0.0 0.0 1000.0 0.0 0.0)))
+         ((ks !f64-vec) (la/kkt-small-correct bs
+                          (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 48 0.0)
+                                                                               16 1.0) 17 1.0) 18 1.0) 19 1.0) 20 vs)
+                          (fxor 2 (fxor (fxshl 1 4) (fxshl 1 8))) 0.1 0.0))
+         (xs0 (f64-vec-ref ks 12)) (xs1 (f64-vec-ref ks 13)) (ys0 (f64-vec-ref ks 14)) (ys1 (f64-vec-ref ks 15))
+         (es (maxf (absf (f64- (f64+ (f64* 0.19 xs0) ys0) 1.0))
+               (maxf (absf (f64- (f64+ (f64* 1.0e-10 xs1) (f64* 1000.0 ys1)) 1.0))
+                 (maxf (absf (f64- xs0 1.0)) (absf (f64- (f64+ (f64* 1000.0 xs1) (f64* c22 ys1)) 1.0))))))
+         ((kc !f64-vec) (la/kkt-chol-small bs
+                          (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 16 0.0)
+                                                                               1 (f64/ 1.0 vs)) 12 1.0) 13 1.0) 14 1.0) 15 1.0) 2 2 0.0)))
+    (if (and uok (f64= (f64-vec-ref k3 0) 0.0) (f64= (f64-vec-ref k3 1) 0.0) (f64< e3 1.0e-12)
+          (f64= (f64-vec-ref ks 0) 0.0) (f64= (f64-vec-ref ks 1) 0.0) (f64< es 1.0e-12)
+          (f64= (f64-vec-ref kc 0) -2.0))
+      (r/Ok t)
+      (r/Err (cat "review regression: uok=" (str uok) " e3=" (str e3) " es=" (str es) " kc=" (str (f64-vec-ref kc 0)))))))
+
+;; Strict zero-capability oracle run (runs fast-path regressions fail-closed before the 41-check transcript).
 (def main () -> str
   (match (c/nlp-options 1.0e-10 500)
     ((r/Err e) e)
-    ((r/Ok o) (report (append (suite (cases) o nil)
-                        (list (infeasible o) (bound-multipliers o) (scaled 'sqp big-f big-g 1.0e6 o) (scaled 'ipm big-f big-g 1.0e6 o)
-                          (scaled 'sqp tiny-f tiny-g 1.0e-6 o) (scaled 'ipm tiny-f tiny-g 1.0e-6 o)
-                          (finite-diff 'sqp) (finite-diff 'ipm) (fixed-finite-diff 'sqp) (fixed-finite-diff 'ipm) (exact-hessian o)))
-                0 (strbuf-new 4096)))))
+    ((r/Ok o)
+     (match (fast-kkt3-check)
+       ((r/Err e) (cat "FAIL " e))
+       ((r/Ok _)
+        (match (fast-small-bk-check)
+          ((r/Err e) (cat "FAIL " e))
+          ((r/Ok _)
+           (match (fast-bk4098-check)
+             ((r/Err e) (cat "FAIL " e))
+             ((r/Ok _)
+              (match (fast-review-check)
+                ((r/Err e) (cat "FAIL " e))
+                ((r/Ok _)
+                 (match (fast-qp-arena-check o)
+                   ((r/Err e) (cat "FAIL " e))
+                   ((r/Ok _)
+                    (report (append (suite (cases) o nil)
+                              (list (infeasible o) (bound-multipliers o) (scaled 'sqp big-f big-g 1.0e6 o) (scaled 'ipm big-f big-g 1.0e6 o)
+                                (scaled 'sqp tiny-f tiny-g 1.0e-6 o) (scaled 'ipm tiny-f tiny-g 1.0e-6 o)
+                                (finite-diff 'sqp) (finite-diff 'ipm) (fixed-finite-diff 'sqp) (fixed-finite-diff 'ipm) (exact-hessian o)))
+                      0 (strbuf-new 4096)))))))))))))))

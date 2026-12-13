@@ -185,6 +185,20 @@
         (lob/bvp-eval-hermite-many (bvpsolution-mesh s) (bvpsolution-y s) (bvpsolution-f s)
           (bvpsolution-n s) xqs limits))))
 
+  ;; Unforgeable ABD solver closure returning dz for J * dz = (if neg -rhs rhs).
+  (type AbdSolverFn (fn (f64-vec bool) (r/Result f64-vec str)))
+
+  ;; Internal result returned from one arena-scoped mesh iteration to outer mesh-loop.
+  (struct MeshStepOut
+    (done bool)
+    (sol (r/Option BvpSolution))
+    (x f64-vec)
+    (y f64-vec)
+    (p f64-vec)
+    (ev (r/Option lob/CollocEval))
+    (ms (r/Option lob/MeshSession))
+    (tot i64))
+
   ;; Private unboxed magnitude, expanded inline as max(x, -x), which compiles to a branchless maxsd instead of a
   ;; sign branch that mispredicts on mixed-sign data (-0.0 maps to +0.0: callers only compare or scale it).
   (defmacro abs-f64 (x) `(let* ((bs-a# ,x) (bs-n# (f64- 0.0 bs-a#))) (if (f64> bs-a# bs-n#) bs-a# bs-n#)))
@@ -210,19 +224,15 @@
   (def- cert-eval-fmid ((ev lob/CollocEval)) -> f64-vec
     (let ((v (at ev 4))) (if (f64-vecp v) v (f64-vec-make 0 0.0))))
 
-  ;; 4x-unrolled #505-BCE scan of v[i..end4) for maximum absolute value, propagating NaN.
-  (def- vec-max-abs-4 ((v f64-vec) (i i64) (end4 i64) (acc f64)) -> f64
-    (if (fx>= i end4) acc
-      (let* ((a0 (abs-f64 (f64-vec-ref v i)))
-             (a1 (abs-f64 (f64-vec-ref v (fx+ i 1))))
-             (a2 (abs-f64 (f64-vec-ref v (fx+ i 2))))
-             (a3 (abs-f64 (f64-vec-ref v (fx+ i 3)))))
-        (if (and (f64= a0 a0) (f64= a1 a1) (f64= a2 a2) (f64= a3 a3))
-          (let* ((m0 (if (f64> a0 acc) a0 acc))
-                 (m1 (if (f64> a1 m0) a1 m0))
-                 (m2 (if (f64> a2 m1) a2 m1)))
-            (vec-max-abs-4 v (fx+ i 4) end4 (if (f64> a3 m2) a3 m2)))
-          (f64/ 0.0 0.0)))))
+  ;; Single-exit step-1 4x-unrolled #505-BCE scan of v[0..n4) tracking max abs and sum for NaN propagation.
+  (def- vec-max-abs-4 ((v f64-vec) (k i64) (cnt4 i64) (acc f64) (nsum f64)) -> f64
+    (if (fx>= k cnt4) (if (not (f64= nsum nsum)) (f64/ 0.0 0.0) acc)
+      (let* ((i (fxshl k 2))
+             (a0 (abs-f64 (f64-vec-ref v i))) (a1 (abs-f64 (f64-vec-ref v (fx+ i 1))))
+             (a2 (abs-f64 (f64-vec-ref v (fx+ i 2)))) (a3 (abs-f64 (f64-vec-ref v (fx+ i 3))))
+             (m0 (if (f64> a0 acc) a0 acc)) (m1 (if (f64> a1 m0) a1 m0)) (m2 (if (f64> a2 m1) a2 m1))
+             (s1 (f64+ (f64+ nsum (f64+ a0 a1)) (f64+ a2 a3))))
+        (vec-max-abs-4 v (fx+ k 1) cnt4 (if (f64> a3 m2) a3 m2) s1))))
 
   ;; Scalar tail scan of v[i..end) for maximum absolute value, propagating NaN.
   (def- vec-max-abs-1 ((v f64-vec) (i i64) (end i64) (acc f64)) -> f64
@@ -234,13 +244,14 @@
 
   ;; Scans v[i..end-1] for maximum absolute value without cross-module f64 boxing, propagating NaN.
   (def- vec-max-abs ((v f64-vec) (i i64) (end i64) (acc f64)) -> f64
-    (let* ((cnt (fx- end i))
-           (e4 (fx+ i (fxand cnt -4)))
-           (a1 (if (fx> e4 i) (vec-max-abs-4 v i e4 acc) acc)))
-      (cond
-        ((not (f64= a1 a1)) a1)
-        ((fx< e4 end) (vec-max-abs-1 v e4 end a1))
-        (t a1))))
+    (if (and (fx= i 0) (fx>= end 4))
+      (let* ((cnt4 (fxshr end 2)) (e4 (fxshl cnt4 2))
+             (a1 (vec-max-abs-4 v 0 cnt4 acc 0.0)))
+        (cond
+          ((not (f64= a1 a1)) a1)
+          ((fx< e4 end) (vec-max-abs-1 v e4 end a1))
+          (t a1)))
+      (vec-max-abs-1 v i end acc)))
 
   ;; 4x-unrolled #505-BCE scaled sum of squares preserving exact left-to-right IEEE-754 summation order.
   (def- scaled-sq-4 ((v f64-vec) (i i64) (end4 i64) (inv-s f64) (acc f64)) -> f64
@@ -266,40 +277,64 @@
       (let ((q (f64/ (f64-vec-ref v i) s)))
         (div-sq-sum v (fx+ i 1) end s (f64+ acc (f64* q q))))))
 
-  ;; Computes overflow- and underflow-safe Euclidean 2-norm of v (handles subnormals down to 5e-324).
+  ;; Computes overflow- and underflow-safe Euclidean 2-norm: tries 1-pass 256-bit AVX2 f64-vec-dot first!
   (def- vec-norm2 ((v f64-vec)) -> f64
     (let* ((len-v (f64-vec-len v))
-           (s (vec-max-abs v 0 len-v 0.0)))
-      (cond
-        ((not (abd/bvp-finite? s)) s)
-        ((f64= s 0.0) 0.0)
-        ((f64< s 1.0e-300) (f64* s (f64sqrt (div-sq-sum v 0 len-v s 0.0))))
-        (t (let* ((inv-s (f64/ 1.0 s)) (n4 (fxand len-v -4))
-                  (s0 (if (fx> n4 0) (scaled-sq-4 v 0 n4 inv-s 0.0) 0.0))
-                  (s1 (if (fx< n4 len-v) (scaled-sq-sum v n4 len-v inv-s s0) s0)))
-             (f64* s (f64sqrt s1)))))))
+           (d (if (fx> len-v 0) (f64-vec-dot v v) 0.0)))
+      (if (and (f64> d 1.0e-280) (f64< d 1.0e280))
+        (f64sqrt d)
+        (let ((s (vec-max-abs v 0 len-v 0.0)))
+          (cond
+            ((not (abd/bvp-finite? s)) s)
+            ((f64= s 0.0) 0.0)
+            ((f64< s 1.0e-300) (f64* s (f64sqrt (div-sq-sum v 0 len-v s 0.0))))
+            (t (let* ((inv-s (f64/ 1.0 s)) (n4 (fxand len-v -4))
+                      (s0 (if (fx> n4 0) (scaled-sq-4 v 0 n4 inv-s 0.0) 0.0))
+                      (s1 (if (fx< n4 len-v) (scaled-sq-sum v n4 len-v inv-s s0) s0)))
+                 (f64* s (f64sqrt s1)))))))))
+
+  ;; Inline scaled midpoint collocation error |(3/(2h))*res[idx]| / (1 + |fm[idx]|), safe against overflow.
+  (defmacro colloc-err-m (res fm idx h)
+    `(let* ((afm# (abs-f64 (f64-vec-ref ,fm ,idx)))
+            (arj# (abs-f64 (f64* 1.5 (f64-vec-ref ,res ,idx))))
+            (den# (f64* ,h (f64+ 1.0 afm#))))
+       (if (and (le-f64? arj# 1.7976931348623157e308) (le-f64? den# 1.7976931348623157e308))
+         (f64/ arj# den#)
+         (f64/ (f64* 1.5 (abs-f64 (f64/ (f64-vec-ref ,res ,idx) ,h))) (f64+ 1.0 afm#)))))
 
   ;; Computes max scaled midpoint collocation residual over components [j..n) for one interval, propagating NaN.
   (def- max-colloc-j ((res f64-vec) (fm f64-vec) (base i64) (h f64) (j i64) (n i64) (acc f64)) -> f64
     (if (fx>= j n) acc
-      (let* ((idx (fx+ base j))
-             (afm (abs-f64 (f64-vec-ref fm idx)))
-             (arj (abs-f64 (f64* 1.5 (f64-vec-ref res idx))))
-             (den (f64* h (f64+ 1.0 afm)))
-             (err (if (and (abd/bvp-finite? arj) (abd/bvp-finite? den))
-                    (f64/ arj den)
-                    (f64/ (f64* 1.5 (abs-f64 (f64/ (f64-vec-ref res idx) h))) (f64+ 1.0 afm)))))
-        (if (not (f64= err err))
-          err
+      (let ((err (colloc-err-m res fm (fx+ base j) h)))
+        (if (not (f64= err err)) err
           (max-colloc-j res fm base h (fx+ j 1) n (if (f64> err acc) err acc))))))
+
+  ;; Single-exit #505-BCE loop computing max scaled midpoint collocation residual for n=2 (propagates NaN via nsum).
+  (def- max-colloc-2 ((x f64-vec) (res f64-vec) (fm f64-vec) (blk i64) (m i64) (acc f64) (nsum f64)) -> f64
+    (if (fx>= blk m) (if (not (f64= nsum nsum)) (f64/ 0.0 0.0) acc)
+      (let* ((h (f64- (f64-vec-ref x (fx+ blk 1)) (f64-vec-ref x blk))) (o0 (fxshl blk 1))
+             (e0 (colloc-err-m res fm o0 h)) (e1 (colloc-err-m res fm (fx+ o0 1) h))
+             (a1 (if (f64> e0 acc) e0 acc)))
+        (max-colloc-2 x res fm (fx+ blk 1) m (if (f64> e1 a1) e1 a1) (f64+ nsum (f64+ e0 e1))))))
+
+  ;; Single-exit #505-BCE loop computing max scaled midpoint collocation residual for n=3 (propagates NaN via nsum).
+  (def- max-colloc-3 ((x f64-vec) (res f64-vec) (fm f64-vec) (blk i64) (m i64) (acc f64) (nsum f64)) -> f64
+    (if (fx>= blk m) (if (not (f64= nsum nsum)) (f64/ 0.0 0.0) acc)
+      (let* ((h (f64- (f64-vec-ref x (fx+ blk 1)) (f64-vec-ref x blk))) (o0 (fx* blk 3))
+             (e0 (colloc-err-m res fm o0 h)) (e1 (colloc-err-m res fm (fx+ o0 1) h)) (e2 (colloc-err-m res fm (fx+ o0 2) h))
+             (a1 (if (f64> e0 acc) e0 acc)) (a2 (if (f64> e1 a1) e1 a1)))
+        (max-colloc-3 x res fm (fx+ blk 1) m (if (f64> e2 a2) e2 a2) (f64+ nsum (f64+ (f64+ e0 e1) e2))))))
 
   ;; Computes max scaled midpoint collocation residual |(3/(2h))*Phi| / (1 + |f_m|) across all intervals [0..m).
   (def- max-colloc-err ((x f64-vec) (res f64-vec) (fm f64-vec) (blk i64) (m i64) (n i64) (acc f64)) -> f64
-    (if (fx>= blk m) acc
-      (let* ((h (f64- (f64-vec-ref x (fx+ blk 1)) (f64-vec-ref x blk)))
-             (acc1 (max-colloc-j res fm (fx* blk n) h 0 n acc)))
-        (if (not (f64= acc1 acc1)) acc1
-          (max-colloc-err x res fm (fx+ blk 1) m n acc1)))))
+    (cond
+      ((and (fx= n 2) (fx= blk 0)) (max-colloc-2 x res fm 0 m acc 0.0))
+      ((and (fx= n 3) (fx= blk 0)) (max-colloc-3 x res fm 0 m acc 0.0))
+      ((fx>= blk m) acc)
+      (t (let* ((h (f64- (f64-vec-ref x (fx+ blk 1)) (f64-vec-ref x blk)))
+                (acc1 (max-colloc-j res fm (fx* blk n) h 0 n acc)))
+           (if (not (f64= acc1 acc1)) acc1
+             (max-colloc-err x res fm (fx+ blk 1) m n acc1))))))
 
   ;; Computes infinity norm of boundary residual res[m*n .. m*n + n + k - 1].
   (def- max-bc-err ((res f64-vec) (start i64) (end i64)) -> f64
@@ -315,10 +350,6 @@
     (let ((res (cert-eval-res eval)) (fm (cert-eval-fmid eval)))
       (and (le-f64? (max-colloc-err x res fm 0 m n 0.0) col-tol)
         (le-f64? (max-bc-err res (fx* m n) (fx+ (fx* m n) (fx+ n k))) bc-tol))))
-
-  ;; Negates a residual vector into rhs = -res for solving J * dz = -res.
-  (def- negate-vec ((v f64-vec)) -> f64-vec
-    (f64-vec-scale v -1.0))
 
   ;; 4x-unrolled #505-BCE trial slice out[i..+4) = base[i..+4) + alpha * dz[dz-off+i..+4).
   (def- axpy-slice-4 ((base f64-vec) (dz f64-vec) (dz-off i64) (alpha f64)
@@ -346,55 +377,81 @@
            ((o1 !f64-vec) (if (fx> c4 i) (axpy-slice-4 base dz dz-off alpha out i c4) out)))
       (if (fx< c4 count) (axpy-slice-1 base dz dz-off alpha o1 c4 count) o1)))
 
-  ;; Dispatches residual evaluation to either the scalar or vectorized batch ODE callback.
-  (def- eval-res-ctx ((ctx SolveCtx) (x f64-vec) (y f64-vec) (p f64-vec)) -> (r/Result lob/CollocEval str)
-    (if (solvectx-vec-mode ctx)
-      (lob/bvp-colloc-residual-vec (solvectx-vfun ctx) (solvectx-bc ctx) x y p (solvectx-n ctx) (solvectx-limits ctx))
-      (lob/bvp-colloc-residual (solvectx-fun ctx) (solvectx-bc ctx) x y p (solvectx-n ctx) (solvectx-limits ctx))))
+  ;; Dispatches residual evaluation using the certified MeshSession when in batch mode, else scalar callback.
+  (def- eval-res-ctx ((ctx SolveCtx) (msess (r/Option lob/MeshSession)) (x f64-vec) (y f64-vec) (p f64-vec))
+      -> (r/Result lob/CollocEval str)
+    (match msess
+      ((r/Some ms) ((lob/meshsession-eval-fn ms) (solvectx-vfun ctx) (solvectx-bc ctx) y p))
+      ((r/None)
+       (if (solvectx-vec-mode ctx)
+         (lob/bvp-colloc-residual-vec (solvectx-vfun ctx) (solvectx-bc ctx) x y p (solvectx-n ctx) (solvectx-limits ctx))
+         (lob/bvp-colloc-residual (solvectx-fun ctx) (solvectx-bc ctx) x y p (solvectx-n ctx) (solvectx-limits ctx))))))
 
-  ;; Dispatches Lobatto RMS residual evaluation to either the scalar or vectorized batch ODE callback.
-  (def- eval-rms-ctx ((ctx SolveCtx) (x f64-vec) (y f64-vec) (p f64-vec) (eval lob/CollocEval)) -> (r/Result f64-vec str)
-    (if (solvectx-vec-mode ctx)
-      (lob/bvp-lobatto-rms-residuals-vec (solvectx-vfun ctx) x y p eval (solvectx-n ctx) (solvectx-limits ctx))
-      (lob/bvp-lobatto-rms-residuals (solvectx-fun ctx) x y p eval (solvectx-n ctx) (solvectx-limits ctx))))
+  ;; Dispatches Lobatto RMS residual evaluation; uses a short-lived arena when nx*n is in [840, 6000] (GC64K-safe).
+  (def- eval-rms-ctx ((ctx SolveCtx) (msess (r/Option lob/MeshSession)) (x f64-vec) (y f64-vec) (p f64-vec)
+                      (eval lob/CollocEval)) -> (r/Result f64-vec str)
+    (let ((nxn (f64-vec-len y)))
+      (if (and (fx>= nxn 840) (fx<= nxn 6000))
+        (with-arena
+          (match msess
+            ((r/Some ms) ((lob/meshsession-rms-fn ms) (solvectx-vfun ctx) y p eval))
+            ((r/None)
+             (if (solvectx-vec-mode ctx)
+               (lob/bvp-lobatto-rms-residuals-vec (solvectx-vfun ctx) x y p eval (solvectx-n ctx) (solvectx-limits ctx))
+               (lob/bvp-lobatto-rms-residuals (solvectx-fun ctx) x y p eval (solvectx-n ctx) (solvectx-limits ctx))))))
+        (match msess
+          ((r/Some ms) ((lob/meshsession-rms-fn ms) (solvectx-vfun ctx) y p eval))
+          ((r/None)
+           (if (solvectx-vec-mode ctx)
+             (lob/bvp-lobatto-rms-residuals-vec (solvectx-vfun ctx) x y p eval (solvectx-n ctx) (solvectx-limits ctx))
+             (lob/bvp-lobatto-rms-residuals (solvectx-fun ctx) x y p eval (solvectx-n ctx) (solvectx-limits ctx))))))))
 
-  ;; Assembles and factors the collocation ABD Jacobian at (x, y, p, eval) without 6x redundant jac validation.
-  (def- build-and-factor ((ctx SolveCtx) (x f64-vec) (y f64-vec) (p f64-vec)
-                          (eval lob/CollocEval) (m i64) (k i64)) -> (r/Result abd/AbdFactor str)
-    (let* ((n (solvectx-n ctx)) (lim (solvectx-limits ctx))
-           (jac-res (cond
-                      ((solvectx-exact ctx)
-                       (lob/bvp-colloc-jacobian-exact (solvectx-fjac ctx) (solvectx-bjac ctx) x y p eval n lim))
-                      ((solvectx-vec-mode ctx)
-                       (lob/bvp-colloc-jacobian-vec (solvectx-vfun ctx) (solvectx-bc ctx) x y p eval n lim))
-                      (t (lob/bvp-colloc-jacobian (solvectx-fun ctx) (solvectx-bc ctx) x y p eval n lim)))))
-      (match jac-res
-        ((r/Err e) (r/Err e))
-        ((r/Ok jac)
-         (abd/bvp-abd-factor (abd/bvp-narrow (at jac 1)) (abd/bvp-narrow (at jac 2))
-           (abd/bvp-narrow (at jac 3)) (abd/bvp-narrow (at jac 4))
-           (abd/bvp-narrow (at jac 5)) (abd/bvp-narrow (at jac 6)) m n k lim)))))
+  ;; Assembles and factors the collocation ABD Jacobian, returning an unforgeable AbdSolverFn closure.
+  (def- build-and-factor ((ctx SolveCtx) (msess (r/Option lob/MeshSession)) (x f64-vec) (y f64-vec) (p f64-vec)
+                          (eval lob/CollocEval) (m i64) (k i64)) -> (r/Result AbdSolverFn str)
+    (if (not (solvectx-exact ctx))
+      (match msess
+        ((r/Some ms) ((lob/meshsession-jac-solver-fn ms) (solvectx-vfun ctx) (solvectx-bc ctx) y p eval))
+        ((r/None)
+         (let* ((n (solvectx-n ctx)) (lim (solvectx-limits ctx))
+                (jr (if (solvectx-vec-mode ctx)
+                      (lob/bvp-colloc-jacobian-vec (solvectx-vfun ctx) (solvectx-bc ctx) x y p eval n lim)
+                      (lob/bvp-colloc-jacobian (solvectx-fun ctx) (solvectx-bc ctx) x y p eval n lim))))
+           (match jr
+             ((r/Err e) (r/Err e))
+             ((r/Ok jac)
+              (abd/bvp-abd-factor-solver (abd/bvp-narrow (at jac 1)) (abd/bvp-narrow (at jac 2))
+                (abd/bvp-narrow (at jac 3)) (abd/bvp-narrow (at jac 4))
+                (abd/bvp-narrow (at jac 5)) (abd/bvp-narrow (at jac 6)) m n k lim))))))
+      (let ((n (solvectx-n ctx)) (lim (solvectx-limits ctx)))
+        (match (lob/bvp-colloc-jacobian-exact (solvectx-fjac ctx) (solvectx-bjac ctx) x y p eval n lim)
+          ((r/Err e) (r/Err e))
+          ((r/Ok jac)
+           (abd/bvp-abd-factor-solver (abd/bvp-narrow (at jac 1)) (abd/bvp-narrow (at jac 2))
+             (abd/bvp-narrow (at jac 3)) (abd/bvp-narrow (at jac 4))
+             (abd/bvp-narrow (at jac 5)) (abd/bvp-narrow (at jac 6)) m n k lim))))))
 
-  ;; Solves J * dz = -res from a freshly certified CollocEval and AbdFactor.
-  (def- solve-neg-res ((fac abd/AbdFactor) (eval lob/CollocEval) (lim abd/BvpLimits)) -> (r/Result f64-vec str)
-    (abd/bvp-abd-solve fac (negate-vec (cert-eval-res eval)) lim))
+  ;; Solves J * dz = -res via certified solver closure (uses short-lived arena when len(res) is in [840, 6000]).
+  (def- solve-neg-res ((solver AbdSolverFn) (eval lob/CollocEval)) -> (r/Result f64-vec str)
+    (let* ((rv (cert-eval-res eval)) (nrv (f64-vec-len rv)))
+      (if (and (fx>= nrv 840) (fx<= nrv 6000)) (with-arena (solver rv t)) (solver rv t))))
 
   ;; Outcome of one Armijo backtracking sweep returned to newton-loop so both loops stay strictly self-tail-recursive.
   (data DampStep
     (DampDone (out NewtonOut))
-    (DampReuse (y f64-vec) (p f64-vec) (eval lob/CollocEval) (fac abd/AbdFactor) (dz f64-vec) (reuse i64))
+    (DampReuse (y f64-vec) (p f64-vec) (eval lob/CollocEval) (solver AbdSolverFn) (dz f64-vec) (reuse i64))
     (DampFresh (y f64-vec) (p f64-vec) (eval lob/CollocEval)))
 
   ;; Evaluates whether trial (y-new, p-new, ev-new) with simplified step dz-sim converges or achieves Armijo decrease.
   (def- damp-check-step ((ctx SolveCtx) (x f64-vec) (y-new f64-vec) (p-new f64-vec) (ev-new lob/CollocEval)
-                         (fac abd/AbdFactor) (dz-sim f64-vec) (cost0 f64) (alpha f64)
+                         (solver AbdSolverFn) (dz-sim f64-vec) (sn-y f64) (sn-p f64) (cost0 f64) (alpha f64)
                          (reuse-cnt i64) (iter i64) (m i64) (k i64) (col-tol f64)) -> (r/Option DampStep)
     (let* ((n (solvectx-n ctx)) (yn (f64-vec-len y-new)) (bc-tol (solvectx-bc-tol ctx)) (tol (solvectx-tol ctx))
            (cost1 (vec-norm2 dz-sim))
-           (sn-raw (max-f64 (vec-norm2 y-new) (vec-norm2 p-new)))
-           (sn-new (if (abd/bvp-finite? sn-raw) sn-raw
-                     (max-f64 (vec-max-abs y-new 0 yn 0.0) (vec-max-abs p-new 0 k 0.0))))
            (c1-fin (abd/bvp-finite? cost1))
+           (sn-raw (max-f64 sn-y sn-p))
+           (sn-new (if (abd/bvp-finite? sn-raw) sn-raw
+                     (max-f64 (vec-max-abs y-new 0 yn 0.0) (if (fx= k 0) 0.0 (vec-max-abs p-new 0 k 0.0)))))
            (step-small (and c1-fin (le-f64? cost1 (max-f64 1.0e-30 (f64* tol sn-new)))))
            (ro-step (and c1-fin (f64= alpha 1.0) (le-f64? cost1 (f64* 1.0e-13 (max-f64 1.0e-30 sn-new)))))
            (done-ok
@@ -411,33 +468,40 @@
         (done-ok (r/Some (DampDone (make-newtonout y-new p-new ev-new t (fx+ iter 1)))))
         (mono-ok
          (if (and (f64= alpha 1.0) (le-f64? cost1 (f64* 0.5 cost0)) (fx< reuse-cnt 4))
-           (r/Some (DampReuse y-new p-new ev-new fac dz-sim (fx+ reuse-cnt 1)))
+           (r/Some (DampReuse y-new p-new ev-new solver dz-sim (fx+ reuse-cnt 1)))
            (r/Some (DampFresh y-new p-new ev-new))))
         (t (r/None)))))
 
   ;; Evaluates one backtracking trial alpha; returns (r/Ok (r/Some step)) on accept, (r/Ok (r/None)) to halve, or Err.
-  (def- damp-try-once ((ctx SolveCtx) (x f64-vec) (y f64-vec) (p f64-vec) (fac abd/AbdFactor) (dz f64-vec)
-                       (cost0 f64) (alpha f64) (try-idx i64) (jac-fresh bool) (reuse-cnt i64)
-                       (iter i64) (m i64) (k i64) (col-tol f64)) -> (r/Result (r/Option DampStep) str)
-    (let* ((lim (solvectx-limits ctx)) (yn (f64-vec-len y))
+  (def- damp-try-once ((ctx SolveCtx) (msess (r/Option lob/MeshSession)) (x f64-vec) (y f64-vec) (p f64-vec)
+                       (solver AbdSolverFn) (dz f64-vec) (cost0 f64) (alpha f64) (try-idx i64)
+                       (jac-fresh bool) (reuse-cnt i64) (iter i64) (m i64) (k i64) (col-tol f64))
+      -> (r/Result (r/Option DampStep) str)
+    (let* ((yn (f64-vec-len y))
            (y-new (axpy-slice y dz 0 alpha (f64-vec-make yn 0.0) 0 yn))
-           (p-new (axpy-slice p dz yn alpha (f64-vec-make k 0.0) 0 k)))
-      (if (or (not (abd/bvp-vec-finite? y-new)) (not (abd/bvp-vec-finite? p-new)))
+           (p-new (if (fx= k 0) p (axpy-slice p dz yn alpha (f64-vec-make k 0.0) 0 k)))
+           (yd (f64-vec-dot y-new y-new))
+           (yd-fast (and (f64> yd 1.0e-280) (f64< yd 1.0e280)))
+           (sn-y (if yd-fast (f64sqrt yd) (vec-norm2 y-new)))
+           (sy-fin (or yd-fast (abd/bvp-finite? (vec-max-abs y-new 0 yn 0.0))))
+           (sn-p (if (fx= k 0) 0.0 (vec-norm2 p-new)))
+           (sp-fin (or (fx= k 0) (abd/bvp-finite? (vec-max-abs p-new 0 k 0.0)))))
+      (if (or (not sy-fin) (not sp-fin))
         (r/Ok (r/None))
-        (match (eval-res-ctx ctx x y-new p-new)
+        (match (eval-res-ctx ctx msess x y-new p-new)
           ((r/Err e) (if (and (fx>= try-idx 7) jac-fresh) (r/Err e) (r/Ok (r/None))))
           ((r/Ok ev-new)
-           (match (solve-neg-res fac ev-new lim)
+           (match (solve-neg-res solver ev-new)
              ((r/Err _e) (r/Ok (r/None)))
              ((r/Ok dz-sim)
-              (r/Ok (damp-check-step ctx x y-new p-new ev-new fac dz-sim cost0 alpha reuse-cnt iter m k col-tol)))))))))
+              (r/Ok (damp-check-step ctx x y-new p-new ev-new solver dz-sim sn-y sn-p cost0 alpha reuse-cnt iter m k col-tol)))))))))
 
   ;; Strictly self-tail-recursive Armijo backtracking loop over alpha = 1, 1/2, ..., 1/128 (O(1) Wasm32 stack).
-  (def- damp-loop ((ctx SolveCtx) (x f64-vec) (y f64-vec) (p f64-vec) (eval lob/CollocEval)
-                   (fac abd/AbdFactor) (dz f64-vec) (cost0 f64) (alpha f64) (try-idx i64)
+  (def- damp-loop ((ctx SolveCtx) (msess (r/Option lob/MeshSession)) (x f64-vec) (y f64-vec) (p f64-vec)
+                   (eval lob/CollocEval) (solver AbdSolverFn) (dz f64-vec) (cost0 f64) (alpha f64) (try-idx i64)
                    (jac-fresh bool) (reuse-cnt i64) (iter i64) (m i64) (k i64) (col-tol f64))
       -> (r/Result DampStep str)
-    (match (damp-try-once ctx x y p fac dz cost0 alpha try-idx jac-fresh reuse-cnt iter m k col-tol)
+    (match (damp-try-once ctx msess x y p solver dz cost0 alpha try-idx jac-fresh reuse-cnt iter m k col-tol)
       ((r/Err e) (r/Err e))
       ((r/Ok opt)
        (match opt
@@ -445,57 +509,57 @@
          ((r/None)
           (cond
             ((fx< try-idx 7)
-             (damp-loop ctx x y p eval fac dz cost0 (f64* 0.5 alpha) (fx+ try-idx 1) jac-fresh reuse-cnt iter m k col-tol))
+             (damp-loop ctx msess x y p eval solver dz cost0 (f64* 0.5 alpha) (fx+ try-idx 1) jac-fresh reuse-cnt iter m k col-tol))
             ((not jac-fresh) (r/Ok (DampFresh y p eval)))
             (t (r/Ok (DampDone (make-newtonout y p eval nil (fx+ iter 1)))))))))))
 
   ;; Strictly self-tail-recursive damped affine-invariant simplified Newton on fixed mesh x (O(1) Wasm32 stack).
-  (def- newton-loop ((ctx SolveCtx) (x f64-vec) (y f64-vec) (p f64-vec) (eval lob/CollocEval)
-                     (fac-opt (r/Option abd/AbdFactor)) (step-opt (r/Option f64-vec))
+  (def- newton-loop ((ctx SolveCtx) (msess (r/Option lob/MeshSession)) (x f64-vec) (y f64-vec) (p f64-vec)
+                     (eval lob/CollocEval) (solver-opt (r/Option AbdSolverFn)) (step-opt (r/Option f64-vec))
                      (jac-fresh bool) (reuse-cnt i64) (iter i64) (m i64) (k i64) (col-tol f64))
       -> (r/Result NewtonOut str)
-    (let ((n (solvectx-n ctx)) (lim (solvectx-limits ctx)))
+    (let ((n (solvectx-n ctx)))
       (if (fx>= iter (solvectx-max-newton ctx))
         (r/Ok (make-newtonout y p eval nil iter))
-        (match fac-opt
+        (match solver-opt
           ((r/None)
-           (match (build-and-factor ctx x y p eval m k)
+           (match (build-and-factor ctx msess x y p eval m k)
              ((r/Err e) (r/Err e))
-             ((r/Ok fac)
-              (match (solve-neg-res fac eval lim)
+             ((r/Ok solver)
+              (match (solve-neg-res solver eval)
                 ((r/Err e) (r/Err e))
                 ((r/Ok dz)
                  (let ((c0 (vec-norm2 dz)))
                    (if (f64= c0 0.0)
                      (r/Ok (make-newtonout y p eval
                              (newton-converged? x eval m n k col-tol (solvectx-bc-tol ctx)) (fx+ iter 1)))
-                     (match (damp-loop ctx x y p eval fac dz c0 1.0 0 t 0 iter m k col-tol)
+                     (match (damp-loop ctx msess x y p eval solver dz c0 1.0 0 t 0 iter m k col-tol)
                        ((r/Err e) (r/Err e))
                        ((r/Ok st)
                         (match st
                           ((DampDone out) (r/Ok out))
-                          ((DampReuse y1 p1 ev1 f1 d1 rc1)
-                           (newton-loop ctx x y1 p1 ev1 (r/Some f1) (r/Some d1) nil rc1 (fx+ iter 1) m k col-tol))
+                          ((DampReuse y1 p1 ev1 s1 d1 rc1)
+                           (newton-loop ctx msess x y1 p1 ev1 (r/Some s1) (r/Some d1) nil rc1 (fx+ iter 1) m k col-tol))
                           ((DampFresh y1 p1 ev1)
-                           (newton-loop ctx x y1 p1 ev1 (r/None) (r/None) nil 0 (fx+ iter 1) m k col-tol))))))))))))
-          ((r/Some fac)
+                           (newton-loop ctx msess x y1 p1 ev1 (r/None) (r/None) nil 0 (fx+ iter 1) m k col-tol))))))))))))
+          ((r/Some solver)
            (match step-opt
-             ((r/None) (newton-loop ctx x y p eval (r/None) (r/None) nil 0 iter m k col-tol))
+             ((r/None) (newton-loop ctx msess x y p eval (r/None) (r/None) nil 0 iter m k col-tol))
              ((r/Some dz)
               (let ((c0 (vec-norm2 dz)))
                 (if (f64= c0 0.0)
                   (if (newton-converged? x eval m n k col-tol (solvectx-bc-tol ctx))
                     (r/Ok (make-newtonout y p eval t (fx+ iter 1)))
-                    (newton-loop ctx x y p eval (r/None) (r/None) nil 0 iter m k col-tol))
-                  (match (damp-loop ctx x y p eval fac dz c0 1.0 0 jac-fresh reuse-cnt iter m k col-tol)
+                    (newton-loop ctx msess x y p eval (r/None) (r/None) nil 0 iter m k col-tol))
+                  (match (damp-loop ctx msess x y p eval solver dz c0 1.0 0 jac-fresh reuse-cnt iter m k col-tol)
                     ((r/Err e) (r/Err e))
                     ((r/Ok st)
                      (match st
                        ((DampDone out) (r/Ok out))
-                       ((DampReuse y1 p1 ev1 f1 d1 rc1)
-                        (newton-loop ctx x y1 p1 ev1 (r/Some f1) (r/Some d1) nil rc1 (fx+ iter 1) m k col-tol))
+                       ((DampReuse y1 p1 ev1 s1 d1 rc1)
+                        (newton-loop ctx msess x y1 p1 ev1 (r/Some s1) (r/Some d1) nil rc1 (fx+ iter 1) m k col-tol))
                        ((DampFresh y1 p1 ev1)
-                        (newton-loop ctx x y1 p1 ev1 (r/None) (r/None) nil 0 (fx+ iter 1) m k col-tol))))))))))))))
+                        (newton-loop ctx msess x y1 p1 ev1 (r/None) (r/None) nil 0 (fx+ iter 1) m k col-tol))))))))))))))
 
   ;; Packages a certified BvpSolution after verifying residuals and convergence flags.
   (def- make-checked-solution ((x f64-vec) (y f64-vec) (eval lob/CollocEval) (p f64-vec)
@@ -508,40 +572,103 @@
         (r/Ok (make-bvpsolution x y fn p rms mres converged iters n))
         (r/Err "bvp: nonfinite solution output"))))
 
-  ;; Outer adaptive mesh refinement loop alternating Newton solves with 5-point Lobatto refinement.
-  (def- mesh-loop ((ctx SolveCtx) (x f64-vec) (y f64-vec) (p f64-vec)
-                   (mesh-iter i64) (tot-newton i64)) -> (r/Result BvpSolution str)
+  ;; Executes one mesh solve + incremental refinement step (runs inside caller's arena, zero inter-mesh evacuation!).
+  (def- mesh-step-body ((ctx SolveCtx) (x f64-vec) (y f64-vec) (p f64-vec)
+                        (ev-init (r/Option lob/CollocEval)) (ms-init (r/Option lob/MeshSession))
+                        (mesh-iter i64) (tot-newton i64)) -> (r/Result MeshStepOut str)
     (let* ((n (solvectx-n ctx)) (lim (solvectx-limits ctx)) (tol (solvectx-tol ctx))
-           (bc-tol (solvectx-bc-tol ctx)) (m (fx- (f64-vec-len x) 1)) (k (f64-vec-len p)))
-      (match (eval-res-ctx ctx x y p)
+           (bc-tol (solvectx-bc-tol ctx)) (m (fx- (f64-vec-len x) 1)) (k (f64-vec-len p))
+           (msess (match ms-init
+                    ((r/Some ms) (r/Some ms))
+                    ((r/None)
+                     (if (solvectx-vec-mode ctx)
+                       (match (lob/bvp-mesh-session x n k lim) ((r/Ok ms) (r/Some ms)) ((r/Err _) (r/None)))
+                       (r/None)))))
+           (ev0-res (match ev-init
+                      ((r/Some ev) (r/Ok ev))
+                      ((r/None) (eval-res-ctx ctx msess x y p)))))
+      (match ev0-res
         ((r/Err e) (r/Err e))
         ((r/Ok ev0)
-         (match (newton-loop ctx x y p ev0 (r/None) (r/None) nil 0 0 m k (newton-col-tol tol))
+         (match (newton-loop ctx msess x y p ev0 (r/None) (r/None) nil 0 0 m k (newton-col-tol tol))
            ((r/Err e) (r/Err e))
            ((r/Ok nout)
             (let ((y1 (newtonout-y nout)) (p1 (newtonout-p nout)) (ev1 (newtonout-eval nout))
                   (n-conv (newtonout-converged nout))
                   (tot1 (fx+ tot-newton (newtonout-iters nout))))
-              (match (eval-rms-ctx ctx x y1 p1 ev1)
+              (match (eval-rms-ctx ctx msess x y1 p1 ev1)
                 ((r/Err e) (r/Err e))
                 ((r/Ok rms)
                  (let* ((mres (vec-max-abs rms 0 (f64-vec-len rms) 0.0))
                         (rv (cert-eval-res ev1))
-                        (bc-ok (le-f64? (max-bc-err rv (fx* m n) (fx+ (fx* m n) (fx+ n k))) bc-tol)))
+                        (bc-ok (le-f64? (max-bc-err rv (fx* m n) (fx+ (fx* m n) (fx+ n k))) bc-tol))
+                        (done-wrap (lambda ((conv bool)) -> (r/Result MeshStepOut str)
+                                     (match (make-checked-solution x y1 ev1 p1 rms conv tot1 n)
+                                       ((r/Err e) (r/Err e))
+                                       ((r/Ok sol) (r/Ok (make-meshstepout t (r/Some sol) x y1 p1 (r/None) (r/None) tot1)))))))
                    (cond
-                     ((and n-conv bc-ok (le-f64? mres tol))
-                      (make-checked-solution x y1 ev1 p1 rms t tot1 n))
+                     ((and n-conv bc-ok (le-f64? mres tol)) (done-wrap t))
                      ((or (not n-conv) (fx>= mesh-iter (solvectx-max-mesh ctx))
                         (fx>= tot1 (abd/bvp-limits-max-iter lim)))
-                      (make-checked-solution x y1 ev1 p1 rms nil tot1 n))
+                      (done-wrap nil))
                      (t
-                      (let ((fn1 (cert-eval-fnodes ev1)))
-                        (match (lob/bvp-refine-mesh x y1 fn1 rms n tol (solvectx-max-nodes ctx) lim)
-                          ((r/Err _e) (make-checked-solution x y1 ev1 p1 rms nil tot1 n))
-                          ((r/Ok ref)
-                           (if (fx<= (abd/bvp-narrow (at ref 2)) 0)
-                             (make-checked-solution x y1 ev1 p1 rms nil tot1 n)
-                             (mesh-loop ctx (at ref 0) (at ref 1) p1 (fx+ mesh-iter 1) tot1)))))))))))))))))
+                      (match msess
+                        ((r/Some ms)
+                         (match ((lob/meshsession-refine-fn ms) (solvectx-vfun ctx) y1 p1 ev1 rms tol (solvectx-max-nodes ctx))
+                           ((r/Err e) (if (equal e "bvp: max_nodes exceeded") (done-wrap nil) (r/Err e)))
+                           ((r/Ok ref)
+                            (if (fx<= (abd/bvp-narrow (at ref 2)) 0)
+                              (done-wrap nil)
+                              (r/Ok (make-meshstepout nil (r/None) (at ref 0) (at ref 1) p1 (r/Some (at ref 3)) (at ref 4) tot1))))))
+                        ((r/None)
+                         (let ((fn1 (cert-eval-fnodes ev1)))
+                           (match (lob/bvp-refine-mesh x y1 fn1 rms n tol (solvectx-max-nodes ctx) lim)
+                             ((r/Err e) (if (equal e "bvp: max_nodes exceeded") (done-wrap nil) (r/Err e)))
+                             ((r/Ok ref)
+                              (if (fx<= (abd/bvp-narrow (at ref 2)) 0)
+                                (done-wrap nil)
+                                (r/Ok (make-meshstepout nil (r/None) (at ref 0) (at ref 1) p1 (r/None) (r/None) tot1))))))))))))))))))))
+
+  ;; Returns t iff mesh (nx nodes, state dim n) fits comfortably in the 64 KB nursery outer arena.
+  (def- small-arena-ok? ((nx i64) (n i64)) -> bool
+    (and (fx<= n 4) (fx< (fx* nx (fx* n n)) 1680)))
+
+  ;; Runs small-mesh iterations inside one outer arena (zero evacuations on suite20); hands off to heap when footprint grows.
+  (def- mesh-loop-small ((ctx SolveCtx) (x f64-vec) (y f64-vec) (p f64-vec)
+                         (ev-init (r/Option lob/CollocEval)) (ms-init (r/Option lob/MeshSession))
+                         (mesh-iter i64) (tot-newton i64)) -> (r/Result MeshStepOut str)
+    (match (mesh-step-body ctx x y p ev-init ms-init mesh-iter tot-newton)
+      ((r/Err e) (r/Err e))
+      ((r/Ok st)
+       (if (or (meshstepout-done st) (not (small-arena-ok? (f64-vec-len (meshstepout-x st)) (solvectx-n ctx))))
+         (r/Ok (make-meshstepout (meshstepout-done st) (meshstepout-sol st)
+                 (meshstepout-x st) (meshstepout-y st) (meshstepout-p st)
+                 (meshstepout-ev st) (r/None) (fx+ (fxshl (fx+ mesh-iter 1) 24) (meshstepout-tot st))))
+         (mesh-loop-small ctx (meshstepout-x st) (meshstepout-y st) (meshstepout-p st)
+           (meshstepout-ev st) (meshstepout-ms st) (fx+ mesh-iter 1) (meshstepout-tot st))))))
+
+  ;; Outer adaptive mesh refinement loop: single arena while n <= 4 and nx*n*n < 1680, plain heap otherwise (GC64K-safe).
+  (def- mesh-loop ((ctx SolveCtx) (x f64-vec) (y f64-vec) (p f64-vec) (ev-init (r/Option lob/CollocEval))
+                   (ms-init (r/Option lob/MeshSession)) (mesh-iter i64) (tot-newton i64)) -> (r/Result BvpSolution str)
+    (if (small-arena-ok? (f64-vec-len x) (solvectx-n ctx))
+      (match (with-arena (mesh-loop-small ctx x y p ev-init ms-init mesh-iter tot-newton))
+        ((r/Err e) (r/Err e))
+        ((r/Ok st)
+         (if (meshstepout-done st)
+           (match (meshstepout-sol st)
+             ((r/Some sol) (r/Ok sol))
+             ((r/None) (r/Err "bvp: internal empty solution")))
+           (let* ((packed (meshstepout-tot st)) (mi (fxshr packed 24)) (tn (fxand packed 16777215)))
+             (mesh-loop ctx (meshstepout-x st) (meshstepout-y st) (meshstepout-p st) (meshstepout-ev st) (r/None) mi tn)))))
+      (match (mesh-step-body ctx x y p ev-init ms-init mesh-iter tot-newton)
+        ((r/Err e) (r/Err e))
+        ((r/Ok st)
+         (if (meshstepout-done st)
+           (match (meshstepout-sol st)
+             ((r/Some sol) (r/Ok sol))
+             ((r/None) (r/Err "bvp: internal empty solution")))
+           (mesh-loop ctx (meshstepout-x st) (meshstepout-y st) (meshstepout-p st)
+             (meshstepout-ev st) (meshstepout-ms st) (fx+ mesh-iter 1) (meshstepout-tot st)))))))
 
   ;; Placeholder analytic ODE Jacobian callback used when solving with finite differences.
   (def- dummy-fjac ((_x f64) (_y f64-vec) (_p f64-vec)) -> (pair f64-vec f64-vec)
@@ -586,7 +713,7 @@
                                (bvpopts-tol o) (bvpopts-bc-tol o) eff-nodes
                                (abd/bvp-narrow (bvpopts-max-newton-iter o))
                                (abd/bvp-narrow (bvpopts-max-mesh-iter o)) lim)))
-                    (mesh-loop ctx x y p 0 0)))))))))))
+                    (mesh-loop ctx x y p (r/None) (r/None) 0 0)))))))))))
 
   ;; Solves a nonlinear two-point BVP with scale-aware finite-difference Jacobians.
   (def (bvp-solve opt-t lim-t) ((fun lob/BvpOdeFn) (bc lob/BvpBcFn) (x f64-vec) (y f64-vec) (p f64-vec)

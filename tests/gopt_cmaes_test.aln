@@ -142,11 +142,26 @@
   (let* ((n (len x)) (lo (f64-vec-make n -8.0)) (hi (f64-vec-make n 8.0)))
     (oracle name obj (c/gopt-cmaes-solve obj x lo hi 1.2 seed k 1.0e-15 active 'clip restart 8 (g/gopt-default-limits)) 0.0 tol k)))
 
-;; Cover full-covariance rotation, rank-one conditioning, and repair at a constrained minimum.
+;; Rotated 12D quadratic with repeated and near-degenerate eigenvalues (exercises twisted-factorization cluster MGS).
+(def- clustered-quad12 ((x f64-vec)) -> f64
+  (let* ((n (len x)) (m2 (f64/ (f64* 2.0 (sum x 0 0.0)) (f64 n))))
+    (clustered-loop x 0 m2 0.0)))
+
+;; Accumulates clustered rotated-ellipsoid energy with 3 repeated eigenvalue clusters {1, 100, 1e6}.
+(def- clustered-loop ((x f64-vec) (i i64) (m2 f64) (acc f64)) -> f64
+  (if (fx= i (len x)) acc
+    (let* ((v (f64- (at x i) m2))
+           (w (cond ((fx< i 3) 1.0) ((fx= i 3) 1.000000000001) ((fx= i 4) 1.000000000002)
+                    ((fx< i 8) 100.0) (t 1.0e6))))
+      (clustered-loop x (fx+ i 1) m2 (f64+ acc (f64* w (f64* v v)))))))
+
+;; Cover full-covariance rotation, odd/clustered dimensions, rank-one conditioning, and constrained repair.
 (def- cma-cases () -> (list (pair bool str))
   (let ((x (f64-vec-make 10 2.1)) (lo (f64-vec-make 10 -1.0)) (hi (f64-vec-make 10 1.0)))
     (list (cma "cma-ellipsoid10" ellipse x 17 40000 t 'none 1.0e-12)
           (cma "cma-ellipsoid20" ellipse (f64-vec-make 20 2.1) 17 50000 t 'none 1.0e-12)
+          (cma "cma-ellipsoid7-odd" ellipse (f64-vec-make 7 2.1) 29 30000 t 'none 1.0e-12)
+          (cma "cma-clustered12" clustered-quad12 (f64-vec-make 12 1.9) 41 45000 t 'none 1.0e-11)
           (cma "cma-rosenbrock10" rosen (valley-start 10) 71 50000 t 'bipop 1.0e-12)
           (cma "cma-cigar10" (lambda ((q f64-vec)) -> f64 (axis-ellipse q 0 0.0 1.0 1000000.0)) x 33 50000 t 'ipop 1.0e-12)
           (cma "cma-discus10" (lambda ((q f64-vec)) -> f64 (axis-ellipse q 0 0.0 1000000.0 1.0)) x 32 45000 nil 'none 1.0e-12)
@@ -271,7 +286,13 @@
 (def- direct-case ((name str) (obj g/GoptObjective) (lo f64-vec) (hi f64-vec) (mode sym) (value f64) (tol f64) (k i64)) -> (pair bool str)
   (oracle name obj (d/gopt-direct-solve obj lo hi mode 1.0e-9 k k (g/gopt-default-limits)) value tol k))
 
-;; Deterministic test boxes include both original DIRECT and the locally biased selection.
+;; Shifted 5D sphere on non-unit box [-2, 3]^5 to exercise general-n DIRECT outside the unit-box n=6 fast path.
+(def- shifted-sphere5 ((x f64-vec)) -> f64
+  (let ((d0 (f64- (at x 0) 0.35)) (d1 (f64- (at x 1) -0.45)) (d2 (f64- (at x 2) 1.25))
+        (d3 (f64- (at x 3) 0.15)) (d4 (f64- (at x 4) -0.85)))
+    (f64+ (f64* d0 d0) (f64+ (f64* d1 d1) (f64+ (f64* d2 d2) (f64+ (f64* d3 d3) (f64* d4 d4)))))))
+
+;; Deterministic test boxes include unit-box n=6 DIRECT, general n, DIRECT-L, and extreme Lipschitz scales.
 (def- direct-cases () -> (list (pair bool str))
   (list (direct-case "direct-branin" branin (put (f64-vec-make 2 0.0) 0 -5.0) (put (f64-vec-make 2 15.0) 0 10.0)
           'direct 0.39788735772973816 1.0e-9 20000)
@@ -285,6 +306,8 @@
           'direct-l -1.031628453489877 1.0e-9 16000)
         (direct-case "direct-goldstein-price" goldstein (f64-vec-make 2 -2.0) (f64-vec-make 2 2.0) 'direct-l 3.0 1.0e-8 16000)
         (direct-case "direct-hartmann3" hart3 (f64-vec-make 3 0.0) (f64-vec-make 3 1.0) 'direct-l -3.86277978733266 1.0e-8 20000)
+        (direct-case "direct-hartmann6-u6" hart6 (f64-vec-make 6 0.0) (f64-vec-make 6 1.0) 'direct -3.322368011 1.0e-6 15000)
+        (direct-case "direct-shifted5-gen" shifted-sphere5 (f64-vec-make 5 -2.0) (f64-vec-make 5 3.0) 'direct 0.0 1.0e-5 8000)
         (oracle "direct-outlier-spike" spike-1d
           (d/gopt-direct-solve spike-1d (f64-vec-make 1 0.0) (f64-vec-make 1 1.0) 'direct 1.0e-4 200 200 (g/gopt-default-limits))
           0.0 1.0e-39 200)
@@ -310,10 +333,64 @@
                   (equal (at q1 2) (at q2 2))
                   (equal (at q1 3) (at q2 3)))))))))))
 
+;; Verify small-dimension CMA-ES (n = 1, 2, 3, 4, 5) exercises every tred2/dormtr/twist base & remainder path.
+(def- cma-small-dim-ok? ((n i64) (seed i64)) -> bool
+  (let* ((lo (f64-vec-make n -4.0)) (hi (f64-vec-make n 4.0)) (x0 (f64-vec-make n 1.7))
+         (obj (if (fx= n 1) (lambda ((q f64-vec)) -> f64 (f64* (at q 0) (at q 0))) ellipse)))
+    (match (c/gopt-cmaes-solve obj x0 lo hi 0.8 seed 8000 1.0e-12 t 'clip 'none 0 (g/gopt-default-limits))
+      ((r/Err _) nil)
+      ((r/Ok q) (and (g/gopt-finite? (at q 1)) (f64< (at q 1) 1.0e-10))))))
+
+;; Verify CMA-ES covariance prescaling converges cleanly on extreme tiny (1e-120) and huge (1e120) coordinate scales.
+(def- cma-extreme-scale-ok? () -> bool
+  (let* ((lim (g/gopt-default-limits))
+         (s-tiny 1.0e-120) (s-huge 1.0e120)
+         (f-tiny (lambda ((q f64-vec)) -> f64
+                   (let ((a (f64* 1.0e120 (at q 0))) (b (f64* 1.0e120 (at q 1)))
+                         (c0 (f64* 1.0e120 (at q 2))) (d0 (f64* 1.0e120 (at q 3))))
+                     (f64+ (f64* a a) (f64+ (f64* 10.0 (f64* b b)) (f64+ (f64* 100.0 (f64* c0 c0)) (f64* 1000.0 (f64* d0 d0))))))))
+         (f-huge (lambda ((q f64-vec)) -> f64
+                   (let ((a (f64* 1.0e-120 (at q 0))) (b (f64* 1.0e-120 (at q 1)))
+                         (c0 (f64* 1.0e-120 (at q 2))) (d0 (f64* 1.0e-120 (at q 3))))
+                     (f64+ (f64* a a) (f64+ (f64* 10.0 (f64* b b)) (f64+ (f64* 100.0 (f64* c0 c0)) (f64* 1000.0 (f64* d0 d0))))))))
+         (rt (c/gopt-cmaes-solve f-tiny (f64-vec-make 4 (f64* 1.5 s-tiny)) (f64-vec-make 4 (f64* -4.0 s-tiny))
+               (f64-vec-make 4 (f64* 4.0 s-tiny)) (f64* 0.8 s-tiny) 11 4000 0.0 t 'clip 'none 0 lim))
+         (rh (c/gopt-cmaes-solve f-huge (f64-vec-make 4 (f64* 1.5 s-huge)) (f64-vec-make 4 (f64* -4.0 s-huge))
+               (f64-vec-make 4 (f64* 4.0 s-huge)) (f64* 0.8 s-huge) 13 4000 0.0 t 'clip 'none 0 lim)))
+    (and (match rt ((r/Ok q) (f64< (at q 1) 1.0e-8)) ((r/Err _) nil))
+         (match rh ((r/Ok q) (f64< (at q 1) 1.0e-8)) ((r/Err _) nil)))))
+
+;; Verify unit-box? rejects -0.0 lower bounds in 6D DIRECT so signed-zero boundaries match general unboxing.
+(def- direct-u6-signed-zero-ok? () -> bool
+  (let* ((m0 (f64* -1.0 0.0)) (lo (put (f64-vec-make 6 0.0) 1 m0)) (hi (f64-vec-make 6 1.0))
+         (res (d/gopt-direct-solve hart6 lo hi 'direct 1.0e-9 500 500 (g/gopt-default-limits))))
+    (match res ((r/Ok q) (and (g/gopt-finite? (at q 1)) (f64< (at q 1) -2.0))) ((r/Err _) nil))))
+
+;; Band -5 objective with values in [1e-209, 1.2e-209], where a 2^-328 score scale would be subnormal.
+(def- tiny-f5 ((x f64-vec)) -> f64 (f64* 1.0e-209 (f64+ 1.0 (f64* 0.2 (f64* (at x 0) (at x 0))))))
+
+;; Band -6 objective with values in [1e-285, 1.6e-285], where a 2^-76 score scale would be subnormal.
+(def- tiny-f6 ((x f64-vec)) -> f64 (f64* 1.0e-285 (f64+ 1.0 (f64* 0.6 (f64* (at x 1) (at x 1))))))
+
+;; True when an answer's reported value is bit-identical to a fresh objective evaluation at its point.
+(def- answer-exact? ((res (r/Result g/GoptAnswer str)) (f (fn (f64-vec) f64))) -> bool
+  (match res ((r/Err _) nil) ((r/Ok a) (equal (f64->bits (at a 1)) (f64->bits (funcall f (at a 0)))))))
+
+;; Verify DE and CMA-ES report bit-exact incumbents for scores in the two smallest tiny encoding bands.
+(def- tiny-band-exact? () -> bool
+  (let* ((lim (g/gopt-default-limits)) (lo (f64-vec-make 2 0.0)) (hi (f64-vec-make 2 1.0)) (x0 (f64-vec-make 2 0.9)))
+    (and (answer-exact? (e/gopt-de-solve tiny-f5 lo hi 7 10 300 'shade 'lhs 'reflect 0.5 0.5 6 'none 0 0.0 lim) tiny-f5)
+         (answer-exact? (e/gopt-de-solve tiny-f6 lo hi 7 10 300 'shade 'lhs 'reflect 0.5 0.5 6 'none 0 0.0 lim) tiny-f6)
+         (answer-exact? (e/gopt-de-solve tiny-f6 lo hi 9 10 300 'rand1bin 'lhs 'reflect 0.5 0.5 6 'none 0 0.0 lim) tiny-f6)
+         (answer-exact? (c/gopt-cmaes-solve tiny-f6 x0 lo hi 0.3 11 300 0.0 t 'clip 'none 0 lim) tiny-f6))))
+
 ;; Parameter pins are independent of optimization quality and catch off-by-one default populations.
 (def- params () -> bool
   (and (equal (c/gopt-cmaes-popsize 10) (r/Ok 10)) (equal (c/gopt-cmaes-popsize 20) (r/Ok 12))
        (cma-cap-parity?)
+       (cma-small-dim-ok? 1 5) (cma-small-dim-ok? 2 6) (cma-small-dim-ok? 3 7)
+       (cma-small-dim-ok? 4 8) (cma-small-dim-ok? 5 9)
+       (cma-extreme-scale-ok?) (direct-u6-signed-zero-ok?) (tiny-band-exact?)
        (match (c/gopt-cmaes-chi 10)
          ((r/Err _) nil) ((r/Ok q) (f64< (g/gopt-abs (f64- q 3.084327759799864)) 1.0e-14)))))
 

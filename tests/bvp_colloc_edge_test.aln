@@ -284,9 +284,121 @@
                            (and cv (f64> y0 0.9e-315) (f64< y0 1.1e-315))))))))))))))
     (and abd-ok sub-ok)))
 
+;; Runs repeated fast-path ABD NaN/Inf/singular and MeshSession refine edge trials (verifies leak-free bounded live heap).
+(def- fast-edge-loop ((i i64) (lim abd/BvpLimits) (nan f64) (inf f64)) -> bool
+  (if (fx>= i 160) t
+    (let* ((m 32) (mnn (fx* m 4)) (mnk (fx* m 2))
+           (a2 (f64-vec-make mnn 1.0)) (b2 (f64-vec-make mnn 1.0)) (c0 (f64-vec-make 0 0.0))
+           (ga2 (f64-vec-make 4 1.0)) (gb2 (f64-vec-make 4 0.0))
+           (ga3 (f64-vec-make 6 1.0)) (gb3 (f64-vec-make 6 0.0)) (gp1 (f64-vec-make 3 1.0))
+           (an2 (f64-vec-set (f64-vec-make mnn 1.0) (fxmod i mnn) nan))
+           (bi2 (f64-vec-set (f64-vec-make mnn 1.0) (fxmod (fx+ i 3) mnn) inf))
+           (cn2 (f64-vec-set (f64-vec-make mnk 1.0) (fxmod i mnk) nan))
+           (zero (f64-vec-make mnn 0.0))
+           (fs1 (match (abd/bvp-abd-factor-solver an2 b2 c0 ga2 gb2 c0 m 2 0 lim) ((r/Err _) t) ((r/Ok _) nil)))
+           (fs2 (match (abd/bvp-abd-factor-solver a2 bi2 c0 ga2 gb2 c0 m 2 0 lim) ((r/Err _) t) ((r/Ok _) nil)))
+           (fs3 (match (abd/bvp-abd-factor-solver a2 b2 cn2 ga3 gb3 gp1 m 2 1 lim) ((r/Err _) t) ((r/Ok _) nil)))
+           (fs4 (match (abd/bvp-abd-factor-solver zero zero c0 ga2 gb2 c0 m 2 0 lim) ((r/Err _) t) ((r/Ok _) nil))))
+      (and fs1 fs2 fs3 fs4 (fast-edge-loop (fx+ i 1) lim nan inf)))))
+
+;; Batch ODE for stiff layer eps*y'' = y - x returning NaN inside refined window (0.105, 0.115).
+(def- laynan-loop ((xs f64-vec) (ys f64-vec) (out !f64-vec) (i i64) (cnt i64)) -> f64-vec
+  (if (fx>= i cnt) out
+    (let* ((o (fxshl i 1)) (xv (f64-vec-ref xs i))
+           (bad (and (f64> xv 0.105) (f64< xv 0.115)))
+           (f1 (if bad (f64/ 0.0 0.0) (f64* 1.0e4 (f64- (f64-vec-ref ys o) xv)))))
+      (laynan-loop xs ys (f64-vec-set (f64-vec-set out o (f64-vec-ref ys (fx+ o 1))) (fx+ o 1) f1)
+        (fx+ i 1) cnt))))
+
+;; Checks forged CollocEval rejection across every MeshSession closure and NaN error propagation on incremental refine.
+(def- session-forge-and-refine-err-seals? ((lim abd/BvpLimits)) -> bool
+  (let* ((vf (lambda ((_xs f64-vec) (_ys f64-vec) (_p f64-vec) (c i64)) -> f64-vec
+               (f64-vec-make (fxshl c 1) 0.5)))
+         (bf (lambda ((ya f64-vec) (yb f64-vec) (_p f64-vec)) -> f64-vec
+               (f64-vec-set (f64-vec-set (f64-vec-make 2 0.0) 0 (f64-vec-ref ya 0))
+                 1 (f64-vec-ref yb 0))))
+         (xm (f64-vec-from-list (list 0.0 0.1 0.25 0.3 0.5 0.6 0.7 0.85 1.0)))
+         (y0 (f64-vec-make 18 0.1)) (p0 (f64-vec-make 0 0.0)) (r1 (f64-vec-make 8 1.0)) (r0 (f64-vec-make 8 0.0))
+         ((fg-short lob/CollocEval)
+          (abd/bvp-narrow (vec '__struct_bvp_lobatto/colloceval (f64-vec-make 1 0.0) (f64-vec-make 1 0.0)
+                            (f64-vec-make 1 0.0) (f64-vec-make 1 0.0) 8 2 0)))
+         ((fg-str lob/CollocEval)
+          (abd/bvp-narrow (vec '__struct_bvp_lobatto/colloceval "s" "s" "s" "s" 8 2 0)))
+         ((fg-nan lob/CollocEval)
+          (abd/bvp-narrow (vec '__struct_bvp_lobatto/colloceval (f64-vec-make 18 0.0) (f64-vec-make 18 (f64/ 0.0 0.0))
+                            (f64-vec-make 16 0.0) (f64-vec-make 16 0.0) 8 2 0)))
+         ((fg-wide lob/CollocEval)
+          (abd/bvp-narrow (vec '__struct_bvp_lobatto/colloceval (f64-vec-make 18 0.0) (f64-vec-make 18 0.0)
+                            (f64-vec-make 16 0.0) (f64-vec-make 16 0.0) (wide-int 0) 2 0)))
+         (forge-ok
+           (match (lob/bvp-mesh-session xm 2 0 lim)
+             ((r/Err _) nil)
+             ((r/Ok ms)
+              (let ((jfn (lob/meshsession-jac-fn ms)) (jsfn (lob/meshsession-jac-solver-fn ms))
+                    (rfn (lob/meshsession-rms-fn ms)) (refn (lob/meshsession-refine-fn ms)))
+                (match ((lob/meshsession-eval-fn ms) vf bf y0 p0)
+                  ((r/Err _) nil)
+                  ((r/Ok ev-ok)
+                   (and (r/err-p (rfn vf y0 p0 fg-short)) (r/err-p (rfn vf y0 p0 fg-str))
+                     (r/err-p (rfn vf y0 p0 fg-nan)) (r/err-p (rfn vf y0 p0 fg-wide))
+                     (r/err-p (jfn vf bf y0 p0 fg-short)) (r/err-p (jfn vf bf y0 p0 fg-str))
+                     (r/err-p (jfn vf bf y0 p0 fg-wide)) (r/err-p (jsfn vf bf y0 p0 fg-short))
+                     (r/err-p (jsfn vf bf y0 p0 fg-str)) (r/err-p (jsfn vf bf y0 p0 fg-wide))
+                     (r/err-p (refn vf y0 p0 fg-short r1 1.0e-6 100))
+                     (r/err-p (refn vf y0 p0 fg-str r1 1.0e-6 100))
+                     (r/err-p (refn vf y0 p0 fg-nan r1 1.0e-6 100))
+                     (r/err-p (refn vf y0 p0 fg-nan r0 1.0e-6 100))
+                     (r/err-p (refn vf y0 p0 fg-wide r1 1.0e-6 100))
+                     (r/err-p (refn vf y0 p0 ev-ok r1 0.0 100))
+                     (r/err-p (refn vf y0 p0 ev-ok r1 (f64/ 0.0 0.0) 100))
+                     (r/err-p (refn vf y0 p0 ev-ok r1 1.0e-6 (wide-int 0)))
+                     (r/err-p (refn vf y0 p0 ev-ok r1 1.0e-6 1))
+                     (r/err-p (refn vf y0 p0 ev-ok (f64-vec-make 2 0.0) 1.0e-6 100)))))))))
+         (ref-err-ok
+           (match (bvp/bvp-opts-tol 1.0e-6 5000)
+             ((r/Err _) nil)
+             ((r/Ok opts)
+              (let ((xc (f64-vec-from-list (list 0.0 0.3333333333333333 0.6666666666666666 1.0)))
+                    (yc (f64-vec-make 8 0.0))
+                    (vnan (lambda ((xs f64-vec) (ys f64-vec) (_p f64-vec) (c i64)) -> f64-vec
+                            (laynan-loop xs ys (f64-vec-make (fxshl c 1) 0.0) 0 c)))
+                    (bclay (lambda ((ya f64-vec) (yb f64-vec) (_p f64-vec)) -> f64-vec
+                             (f64-vec-set (f64-vec-set (f64-vec-make 2 0.0) 0 (f64- (f64-vec-ref ya 0) 1.0))
+                               1 (f64-vec-ref yb 0)))))
+                (match (bvp/bvp-solve-vec vnan bclay xc yc p0 opts lim)
+                  ((r/Err e) (equal e "bvp: ODE callback returned wrong length or nonfinite value"))
+                  ((r/Ok _) nil)))))))
+    (and forge-ok ref-err-ok)))
+
+;; Verifies fail-closed error handling on fast-path ABD NaN/Inf/singular inputs and MeshSession refine bounds.
+(def- fast-edge-seals? () -> bool
+  (let* ((lim (abd/bvp-default-limits)) (nan (f64/ 0.0 0.0)) (inf (f64/ 1.0 0.0))
+         (fs-ok (fast-edge-loop 0 lim nan inf))
+         (ms-bad (match (lob/bvp-mesh-session (f64-vec-from-list (list 0.0 1.0 0.5)) 2 0 lim)
+                   ((r/Err _) t) ((r/Ok _) nil)))
+         (ref-bad
+           (match (lob/bvp-mesh-session (f64-vec-from-list (list 0.0 0.5 1.0)) 2 0 lim)
+             ((r/Err _) nil)
+             ((r/Ok ms)
+              (let* ((vf (lambda ((_xs f64-vec) (_ys f64-vec) (_p f64-vec) (c i64)) -> f64-vec
+                           (f64-vec-make (fxshl c 1) 0.0)))
+                     (bf (lambda ((ya f64-vec) (yb f64-vec) (_p f64-vec)) -> f64-vec
+                           (f64-vec-set (f64-vec-set (f64-vec-make 2 0.0) 0 (f64-vec-ref ya 0))
+                             1 (f64-vec-ref yb 0))))
+                     (y0 (f64-vec-make 6 0.0)) (p0 (f64-vec-make 0 0.0)))
+                (match ((lob/meshsession-eval-fn ms) vf bf y0 p0)
+                  ((r/Err _) nil)
+                  ((r/Ok ev)
+                   (let ((r-cap (match ((lob/meshsession-refine-fn ms) vf y0 p0 ev (f64-vec-make 2 10.0) 1.0e-6 3)
+                                  ((r/Err _) t) ((r/Ok _) nil)))
+                         (r-len (match ((lob/meshsession-refine-fn ms) vf (f64-vec-make 4 0.0) p0 ev (f64-vec-make 2 0.0) 1.0e-6 20)
+                                  ((r/Err _) t) ((r/Ok _) nil))))
+                     (and r-cap r-len)))))))))
+    (and fs-ok ms-bad ref-bad (session-forge-and-refine-err-seals? lim))))
+
 ;; Entrypoint executing all 51,200 edge trials under --strict-types --caps none.
 (def main () -> str
-  (if (not (r410-bvp-regress?))
+  (if (not (and (r410-bvp-regress?) (fast-edge-seals?)))
     "FAIL r410-bvp-regress"
     (match (bvp/bvp-opts-tol 1.0e-6 200)
       ((r/Err e) e)
