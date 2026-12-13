@@ -1952,7 +1952,7 @@ function xarErlGuardExpr(expr, env, stbl) {
 
 /** Compute the Cartesian expansion of a pattern argument list so nested `(or ...)` patterns flatten into separate Erlang clauses. */
 function xarErlPatExpandList(pats, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [reverse(acc)];
   } else {
     const alts = xarErlExpandOrPat(head(pats));
@@ -2011,7 +2011,7 @@ function xarErlPrependHead(hd, argLists, acc) {
 
 /** Render a sequence of sub-patterns into Erlang patterns while threading pattern-local variable bindings for non-linear checks. */
 function xarErlPatList(pats, env, stbl, isAdt, pvars, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [reverse(acc), env, pvars];
   } else {
     const [ps, env1, pv1] = xarErlRenderPat(head(pats), env, stbl, isAdt, pvars);
@@ -2021,7 +2021,7 @@ function xarErlPatList(pats, env, stbl, isAdt, pvars, acc) {
 
 /** Render struct pattern fields as Erlang `#rec{field = Pat}` matches, omitting wildcard `_` slots. */
 function xarErlPatStructFields(fields, args, env, stbl, isAdt, pvars, kw, acc) {
-  if (((fields === null) || (args === null))) {
+  if (((!pairp(fields)) || (!pairp(args)))) {
     return [reverse(acc), env, pvars];
   } else {
     const fname = xarErlAtomIdent(al_str(head(fields)), kw);
@@ -2351,7 +2351,7 @@ function xarErlRenderIf(tst, thn, els, env, stbl, lvl) {
 
 /** Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults. */
 function xarErlRenderCondLoop(clauses, env, stbl, lvl) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return ["nil", xarErlEnvUsed(env)];
   } else {
     const cl = head(clauses);
@@ -2402,11 +2402,11 @@ function xarErlRenderAndor(hn, args, env, stbl, lvl) {
   const pad = xarIndent(lvl);
   const cpad = xarIndent(al_wrap((lvl + 1n)));
   const bpad = xarIndent(al_wrap((lvl + 2n)));
-  if ((n === 0n)) {
+  if ((!pairp(args))) {
     return [(al_equal(hn, "and") ? "true" : "nil"), xarErlEnvUsed(env)];
-  } else if ((n === 1n)) {
+  } else if (((n === 1n) || (!pairp(tail(args))))) {
     return xarErlExpr(head(args), env, stbl, null, lvl);
-  } else if (al_truthy(xarErlAllStaticBoolP(args, env))) {
+  } else if (((n >= 2n) && al_truthy(xarErlAllStaticBoolP(args, env)))) {
     const [parts, u1] = xarErlExprList(args, env, stbl, null);
     const op = (al_equal(hn, "and") ? "andalso" : "orelse");
     return [xarIndentCont(xarFmtBinChain(parts, op, "    ", 96n), pad), u1];
@@ -2443,7 +2443,7 @@ function xarErlCaseGuardList(vnm, keys, kw, acc) {
 
 /** Render `(case ...)` datum arms into Erlang `case` clauses, using `when V =:= ...` guards for multi-key clauses and stopping at defaults. */
 function xarErlRenderCaseClauses(clauses, env, stbl, lvl, hasDef, acc) {
-  if (((clauses === null) || al_truthy(hasDef))) {
+  if (((!pairp(clauses)) || al_truthy(hasDef))) {
     const cpad = xarIndent(al_wrap((lvl + 1n)));
     const finalAcc = (al_truthy(hasDef) ? acc : cons((cpad + "_ -> nil"), acc));
     return [reverse(finalAcc), xarErlEnvUsed(env)];
@@ -2546,7 +2546,7 @@ function xarErlRenderMatchAlts(alts, hasG, guard, body, remClauses, env, stbl, i
 
 /** Walk `(match ...)` clauses expanding `(or ...)` patterns, stopping after an unguarded wildcard, and appending `_ -> nil` if non-exhaustive. */
 function xarErlRenderMatchClauses(clauses, env, stbl, isAdt, lvl, hasWild, acc) {
-  if (((clauses === null) || al_truthy(hasWild))) {
+  if (((!pairp(clauses)) || al_truthy(hasWild))) {
     const cpad = xarIndent(al_wrap((lvl + 1n)));
     const finalAcc = (al_truthy(hasWild) ? acc : cons((cpad + "_ -> nil"), acc));
     return [reverse(finalAcc), xarErlEnvUsed(env)];
@@ -2589,7 +2589,7 @@ function xarErlRenderMatch(scrut, clauses, env, stbl, lvl) {
 
 /** recv-match -> native Erlang `receive ... after ... end`! */
 function xarErlFindWildClause(clauses, env, stbl, isAdt) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return null;
   } else {
     const cl = head(clauses);
@@ -2643,7 +2643,7 @@ function xarErlRenderRecvAlts(alts, hasG, guard, body, wildBody, env, stbl, isAd
 
 /** Walk `recv-match` pattern clauses, expanding `(or ...)` patterns and rendering each into Erlang `receive` arms. */
 function xarErlRenderRecvClauses(clauses, wildBody, env, stbl, isAdt, lvl, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return [reverse(acc), xarErlEnvUsed(env)];
   } else {
     const cl = head(clauses);

@@ -1594,12 +1594,12 @@ xar_kt_render_qq(Q, Env, Stbl, Depth) ->
 % -spec xar_kt_render_std_builtin(string(), any(), integer(), any(), any()) -> any().
 xar_kt_render_std_builtin(Hn, Args, N, Env, Stbl) ->
     case al_truthy(xar_str_eq2(Hn, "and", "or")) of
-        true -> case (N =:= 0) of
+        true -> case (not (is_list(Args) andalso Args =/= [])) of
             true -> case (Hn =:= "and") of
                 true -> "true";
                 false -> "false"
             end;
-            false -> case (N =:= 1) of
+            false -> case ((N =:= 1) orelse (not al_pairp(al_cdr(Args)))) of
                 true -> xar_kt_render_expr(al_car(Args), Env, Stbl);
                 false -> xar_fmt_bin_chain(
                     xar_kt_render_cond_list(Args, Env, Stbl, nil),
@@ -1617,9 +1617,9 @@ xar_kt_render_std_builtin(Hn, Args, N, Env, Stbl) ->
             false -> case ((Hn =:= "null") andalso (N =:= 1)) of
                 true -> (xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ " == null");
                 false -> case ((Hn =:= "string-append") orelse (Hn =:= "cat") orelse (Hn =:= "str-cat")) of
-                    true -> case (Args =:= nil orelse Args =:= []) of
+                    true -> case (not (is_list(Args) andalso Args =/= [])) of
                         true -> "\"\"";
-                        false -> case al_null(al_cdr(Args)) of
+                        false -> case (not al_pairp(al_cdr(Args))) of
                             true -> xar_kt_render_expr(al_car(Args), Env, Stbl);
                             false -> string_join(xar_kt_render_infix_args(Args, Env, Stbl, nil), " + ")
                         end

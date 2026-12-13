@@ -1041,7 +1041,8 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       } else if (al_is_pair(f) &&
         al_is_sym(al_head(f)) &&
         al_truthy(xar_str_eq2(al_str(al_head(f)), "impl", "trait")) &&
-        al_is_pair(al_tail(f))) {
+        al_is_pair(al_tail(f)) &&
+        al_truthy(xar_proper_list_p(al_tail(al_tail(f))))) {
         return al_cons(al_head(f), al_cons(al_head(al_tail(f)), xar_map_list(
           al_tail(al_tail(f)),
           [=](auto d) -> AlVal {
@@ -1055,7 +1056,8 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       } else if (al_is_pair(f) &&
         al_is_sym(al_head(f)) &&
         al_equal(al_str(al_head(f)), "module") &&
-        al_is_pair(al_tail(f))) {
+        al_is_pair(al_tail(f)) &&
+        al_truthy(xar_proper_list_p(al_tail(al_tail(f))))) {
         return al_cons(al_head(f), al_cons(al_head(al_tail(f)), xar_np_forms(al_tail(al_tail(f)), ftbl, lang)));
       } else {
         return f;
@@ -2633,6 +2635,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   if (al_is_pair(forms) &&
     al_is_pair(al_tail(forms)) &&
     al_is_pair(al_head(forms)) &&
+    al_truthy(xar_proper_list_p(al_head(forms))) &&
     al_is_sym(al_head(al_head(forms)))) {
     const auto hn = al_string_downcase(al_str(al_head(al_head(forms))));
     if (al_equal(hn, "requires")) {

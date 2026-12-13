@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 171 fns, 0 structs | 7 effectful]
+// [Alien pure view (rust) | 173 fns, 0 structs | 7 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -192,6 +192,25 @@ pub fn xar_proper_list_len(xs: Val) -> Val {
 /// Predicate checking that a value is nil or a nil-terminated proper list.
 pub fn xar_proper_list_p(xs: Val) -> Val {
     (xar_proper_list_len(xs) >= 0)
+}
+
+/// Tail-recursively collect the proper-list prefix of a possibly dotted list.
+// local
+fn xar_proper_prefix_loop(xs: Val, acc: Val) -> Val {
+    if pairp(xs) {
+        xar_proper_prefix_loop(tail(xs), cons(head(xs), acc))
+    } else {
+        reverse(acc)
+    }
+}
+
+/// Return the proper-list prefix of a possibly dotted list (preserving proper lists without allocation).
+pub fn xar_proper_prefix(xs: Val) -> Val {
+    if al_truthy(&(xar_proper_list_p(xs))) {
+        xs
+    } else {
+        xar_proper_prefix_loop(xs, None)
+    }
 }
 
 /// Compute non-negative elapsed milliseconds since a monotonic nanosecond timestamp.

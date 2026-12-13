@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 49 fns, 0 structs | 13 effectful]
+// [Alien pure view (go) | 50 fns, 0 structs | 13 effectful]
 // effects: sys-exec=3
 package alien
 
@@ -2464,6 +2464,24 @@ func xalStSynthDbgElf(withBss bool, eiClass int64, eiData int64, bssAddr int64) 
 	}
 }
 
+// Rewrite `p_vaddr`, `p_memsz`, `.bss` `sh_addr`, and `.bss` `sh_size` in a synthetic ELF64 fixture.
+// local
+func xalStPatchElfRanges(bs string, pv int64, pm int64, sa int64, ss int64) string {
+	return bytesConcat(
+		[]any{
+			alSub(bs, 0, 136),
+			bytesU64(pv),
+			alSub(bs, 144, 160),
+			bytesU64(pm),
+			alSub(bs, 168, 272),
+			bytesU64(sa),
+			alSub(bs, 280, 288),
+			bytesU64(ss),
+			alSub(bs, 296, alLen(bs)),
+		},
+	)
+}
+
 // Verify `-g` / `--debug-prefix-map` CLI parity across all 6 targets, non-Linux `--acr` rejection, and ELF64 `.bss` shdr sync.
 // !caps: !try
 func xalStDbgParity() *string {
@@ -2581,6 +2599,22 @@ func xalStDbgParity() *string {
 		return "dbg-parity self-test: invalid ELF64 header or misaligned .bss did not fail closed"
 	} else if (!(xalElfU64le(alCat(bytesU32(0), bytesU32(268435456)), 0) == -1)) {
 		return "dbg-parity self-test: xal-elf-u64le did not reject >= 2^60 value"
+	} else if (!(xalDbgPatchElfBssSize(
+		xalStPatchElfRanges(elf0, 0, 1152921504606846875, 0, 1152921504606846875),
+		524288,
+	) == nil)) {
+		return "dbg-parity self-test: xal-dbg-patch-elf-bss-size did not reject p_memsz+delta 61-bit wrap"
+	} else if (!(xalDbgPatchElfBssSize(
+		xalStPatchElfRanges(
+			elf0,
+			576460752303423488,
+			576460752303423488,
+			576460752303423488,
+			576460752303423488,
+		),
+		524288,
+	) == nil)) {
+		return "dbg-parity self-test: xal-dbg-patch-elf-bss-size did not reject vaddr+memsz 61-bit wrap"
 	} else if (!(xaXaoAeEvex(xalBytesOf([]any{98, 13, 125, 72, 111, 192}), 0, 0, 6) == nil)) {
 		return "dbg-parity self-test: xa-xao-ae-evex accepted reserved P0[3:2] bits"
 	} else if (!(xaXaoAeEvex(xalBytesOf([]any{98, 1, 121, 72, 111, 192}), 0, 0, 6) == nil)) {

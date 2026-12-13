@@ -1380,13 +1380,13 @@ private func xarSwRenderVecMake(_ hn: String, _ cnt: Any?, _ fill: Any?, _ env: 
 /// Render Swift collection, string, and conversion builtin expressions, returning nil if unhandled.
 private func xarSwRenderStdBuiltin(_ hn: String, _ args: Any?, _ n: Int64, _ env: Any?, _ stbl: Any?) -> Any? {
     if (xarStrEq2(hn, "and", "or")) != nil {
-        if n == 0 {
+        if !pairp(args) {
             if hn == "and" {
                 return "true"
             } else {
                 return "false"
             }
-        } else if n == 1 {
+        } else if (n == 1 || !pairp(args.1)) {
             return xarSwRenderExpr(args.0, env, stbl)
         } else {
             return xarFmtBinChain(
@@ -1401,9 +1401,9 @@ private func xarSwRenderStdBuiltin(_ hn: String, _ args: Any?, _ n: Int64, _ env
     } else if (hn == "null" && n == 1) {
         return xarSwWrapRecv(xarSwRenderExpr(args.0, env, stbl)) + " == nil"
     } else if (hn == "string-append" || hn == "cat" || hn == "str-cat") {
-        if args == nil {
+        if !pairp(args) {
             return "\"\""
-        } else if args.1 == nil {
+        } else if !pairp(args.1) {
             return xarSwRenderExpr(args.0, env, stbl)
         } else {
             return stringJoin(xarSwRenderInfixArgs(args, env, stbl, nil), " + ")

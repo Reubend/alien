@@ -4497,19 +4497,23 @@ func xalDbgPatchElfBssSize(_ bs: String, _ bssSize: Int64) -> String? {
         if (bssHdr < 176 || (bssHdr + 64) > Int64(bs.count)) {
             return nil
         } else {
+            let max60 = 1152921504606846975
             let pVaddr = xalElfU64le(bs, 136)
             let pMemsz = xalElfU64le(bs, 160)
             let shAddr = xalElfU64le(bs, bssHdr + 16)
             let shSzOff = bssHdr + 32
             let shSz = xalElfU64le(bs, shSzOff)
+            let delta = bssSize - 180224
             if !(pVaddr >= 0 &&
                 pMemsz >= 0 &&
                 shAddr >= pVaddr &&
                 shSz >= 0 &&
-                (shAddr + shSz) == (pVaddr + pMemsz)) {
+                shSz <= (max60 - shAddr) &&
+                pMemsz <= (max60 - pVaddr) &&
+                (shAddr + shSz) == (pVaddr + pMemsz) &&
+                delta <= (max60 - (pVaddr + pMemsz))) {
                 return nil
             } else {
-                let delta = bssSize - 180224
                 let newMemsz = pMemsz + delta
                 let newShSz = shSz + delta
                 return bytesConcat(

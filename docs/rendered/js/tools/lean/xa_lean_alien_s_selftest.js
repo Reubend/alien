@@ -160,6 +160,9 @@ function xalAsNegMatrixA() {
     ["(def f ((s (slice u8))) -> i64 (return (at-unchecked s 0)))", d, "at-unchecked fails closed"],
     ["(def f ((s (slice u8))) -> i64 (put! s 0 1) (return 0))", d, "(slice u8 mut)"],
     ["(def f ((x i64)) -> i64 (let ((a i64 1) (a i64 2)) (return a)))", d, "duplicate let binding"],
+    ["(def f ((x i64)) -> i64 (let ((a i64 1) . 2) (return a)))", d, "unsupported statement let"],
+    ["(def f ((x i64)) -> i64 (let* ((a i64 1) . 2) (return a)))", d, "unsupported statement let*"],
+    ["(def f ((x i64)) -> i64 (let 123 (return x)))", d, "unsupported statement let"],
     ["(def f ((x i64)) -> i64 (return 1.5))", d, "f64"]
   ];
 }

@@ -4773,19 +4773,23 @@ fun xalDbgPatchElfBssSize(bs: String, bssSize: Long): String? {
             if (bssHdr < 176L || (bssHdr + 64L) > bs.length) {
                 return null
             } else {
+                val max60 = 1152921504606846975L
                 val pVaddr = xalElfU64le(bs, 136L)
                 val pMemsz = xalElfU64le(bs, 160L)
                 val shAddr = xalElfU64le(bs, bssHdr + 16L)
                 val shSzOff = bssHdr + 32L
                 val shSz = xalElfU64le(bs, shSzOff)
+                val delta = bssSize - 180224L
                 if (!(pVaddr >= 0L &&
                     pMemsz >= 0L &&
                     shAddr >= pVaddr &&
                     shSz >= 0L &&
-                    (shAddr + shSz) == (pVaddr + pMemsz))) {
+                    shSz <= (max60 - shAddr) &&
+                    pMemsz <= (max60 - pVaddr) &&
+                    (shAddr + shSz) == (pVaddr + pMemsz) &&
+                    delta <= (max60 - (pVaddr + pMemsz)))) {
                     return null
                 } else {
-                    val delta = bssSize - 180224L
                     val newMemsz = pMemsz + delta
                     val newShSz = shSz + delta
                     return bytesConcat(

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 171 fns, 0 structs | 7 effectful]
+# [Alien pure view (python) | 173 fns, 0 structs | 7 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -201,6 +201,21 @@ def xar_proper_list_len(xs):
 # Predicate checking that a value is nil or a nil-terminated proper list.
 def xar_proper_list_p(xs):
     return al_bool((xar_proper_list_len(xs) >= 0))
+
+# Tail-recursively collect the proper-list prefix of a possibly dotted list.
+# local
+def xar_proper_prefix_loop(xs, acc):
+    if pairp(xs):
+        return xar_proper_prefix_loop(tail(xs), cons(head(xs), acc))
+    else:
+        return reverse(acc)
+
+# Return the proper-list prefix of a possibly dotted list (preserving proper lists without allocation).
+def xar_proper_prefix(xs):
+    if al_truthy(xar_proper_list_p(xs)):
+        return xs
+    else:
+        return xar_proper_prefix_loop(xs, None)
 
 # Compute non-negative elapsed milliseconds since a monotonic nanosecond timestamp.
 # !caps: !io

@@ -583,7 +583,7 @@ export function xarRenderIfChain(tst: unknown, thn: unknown, els: unknown, mode:
  * the final `else` branch.
  */
 export function xarRenderCondChain(clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, lang: unknown, isFirst: unknown, acc: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     if ((!(al_equal(mode, "void")))) {
       const pad = xarLangIndent(lang, lvl);
       const retS = xarEmitRetStr(xarLitNil(lang), mode, al_wrap((lvl + 1n)), lang);
@@ -675,6 +675,8 @@ export function xarPyLitKeysP(ks: unknown): unknown {
 export function xarPyCaseMatchOkP(clauses: unknown): unknown {
   if ((clauses === null)) {
     return true;
+  } else if ((!pairp(clauses))) {
+    return null;
   } else {
     const cl = head(clauses);
     if ((!pairp(cl))) {
@@ -727,7 +729,7 @@ export function xarPyLitPatList(ks: unknown, acc: unknown): unknown {
  * default in value modes.
  */
 export function xarRenderPyCaseMatch(clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, hasElse: unknown, acc: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const acc2 = (
       ((!al_truthy(hasElse)) && (!(al_equal(mode, "void"))))
         ? cons((xarIndent(lvl) + "case _:\n" + xarEmitRetStr("None", mode, al_wrap((lvl + 1n)), "py")), acc)
@@ -756,7 +758,7 @@ export function xarRenderPyCaseMatch(clauses: unknown, mode: unknown, lvl: unkno
  * a non-final default clause.
  */
 export function xarRenderCaseIf(kvar: unknown, clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, lang: unknown, first: unknown, acc: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     if ((!(al_equal(mode, "void")))) {
       const pad = xarLangIndent(lang, lvl);
       if (al_equal(lang, "py")) {
@@ -844,7 +846,7 @@ export function xarJsSwitchLabels(keys: unknown, pad: unknown, lang: unknown, ac
  * match Alien's ordered dispatch.
  */
 export function xarRenderJsSwitch(clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, lang: unknown, hasDef: unknown, acc: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const acc2 = (
       ((!al_truthy(hasDef)) && al_equal(mode, "ret"))
         ? cons(
@@ -906,6 +908,8 @@ export function xarPyCaseNoNumKeysP(ks: unknown): unknown {
 export function xarPyCaseMatchSafeP(clauses: unknown): unknown {
   if ((clauses === null)) {
     return true;
+  } else if ((!pairp(clauses))) {
+    return null;
   } else {
     const cl = head(clauses);
     if ((!pairp(cl))) {
@@ -980,7 +984,7 @@ export function xarRustLitPatList(ks: unknown, acc: unknown): unknown {
  * default clause exists.
  */
 export function xarRenderRustCaseMatch(clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, hasElse: unknown, acc: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const acc2 = (
       (!al_truthy(hasElse))
         ? cons((xarIndent(lvl) + "_ => " + (al_equal(mode, "ret") ? "None,\n" : "{},\n")), acc)

@@ -393,7 +393,7 @@ func xarKtRenderIfChain(tst any, thn any, els any, mode string, lvl int64, env a
 // Emit Kotlin `when { ... }` branches for `(cond ...)` clauses.
 // local
 func xarKtRenderCondBranches(clauses any, mode string, lvl int64, env any, stbl any, hasDef bool, acc any) string {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		pad := xarKtIndent(lvl)
 		acc2 := func() any { if (alTruthy(hasDef) || alEqual(mode, "void")) { return acc }; return alCons(alCat(pad, "else -> {\n", xarKtEmitPass(mode, alWrap((lvl + 1))), pad, "}\n"), acc) }()
 		return bytesConcat(reverse(acc2))
@@ -443,7 +443,7 @@ func xarKtCaseKeysList(ks any, acc any) string {
 // Emit Kotlin `when (key)` arms for `(case ...)`, adding `else ->` when needed in value-returning modes.
 // local
 func xarKtRenderCaseClauses(clauses any, mode string, lvl int64, env any, stbl any, hasDef bool, acc any) string {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		pad := xarKtIndent(lvl)
 		acc2 := func() any { if (alTruthy(hasDef) || alEqual(mode, "void")) { return acc }; return alCons(alCat(pad, "else -> {\n", xarKtEmitPass(mode, alWrap((lvl + 1))), pad, "}\n"), acc) }()
 		return bytesConcat(reverse(acc2))
@@ -511,6 +511,7 @@ func xarKtWhenSubjPatP(pat any, env any, stbl any) bool {
 	} else if (symbolp(alHead(pat)) && alEq(alHead(pat), alSym("quote"))) {
 		return true
 	} else if (symbolp(alHead(pat)) &&
+		alTruthy(xarProperListP(alTail(pat))) &&
 		(!(xarKtPrescanLookup("__kt_adts", alStr(alHead(pat)), env, stbl) == nil))) {
 		return xarAllP(
 			alTail(pat),
@@ -534,6 +535,7 @@ func xarKtCollectPatAdt(pat any, env any, stbl any, ownerKey any, seen any) any 
 				return alStr(pat)
 			} else if (pairp(pat) &&
 				symbolp(alHead(pat)) &&
+				alTruthy(xarProperListP(alTail(pat))) &&
 				alTruthy(xarAllP(
 					alTail(pat),
 					func(a any) any {
@@ -564,7 +566,7 @@ func xarKtCollectPatAdt(pat any, env any, stbl any, ownerKey any, seen any) any 
 // Fold `xar-kt-collect-pat-adt` across the alternatives of an unguarded `(or ...)` pattern.
 // local
 func xarKtCollectPatAdtList(pats any, env any, stbl any, ownerKey any, seen any) (any, any) {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return ownerKey, seen
 	} else {
 		ok2, seen2 := xarKtCollectPatAdt(alHead(pats), env, stbl, ownerKey, seen)
@@ -575,7 +577,7 @@ func xarKtCollectPatAdtList(pats any, env any, stbl any, ownerKey any, seen any)
 // Collect unguarded ADT variant names covered by a `(match ...)` clause list to detect exhaustiveness.
 // local
 func xarKtCollectAdtCovered(clauses any, env any, stbl any, ownerKey any, seen any) (any, any) {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		return ownerKey, seen
 	} else {
 		cl := alHead(clauses)
@@ -636,6 +638,8 @@ func xarKtPatHeadKey(pat any, env any, stbl any) any {
 func xarKtWhenSubjOkP(clauses any, env any, stbl any, seen any) bool {
 	if (clauses == nil) {
 		return true
+	} else if (!pairp(clauses)) {
+		return nil
 	} else {
 		cl := alHead(clauses)
 		if (!pairp(cl)) {
@@ -661,7 +665,7 @@ func xarKtWhenSubjOkP(clauses any, env any, stbl any, seen any) bool {
 // Collect Kotlin `val x = scrut.field` bindings for an ADT or struct pattern's positional arguments.
 // local
 func xarKtPatFieldBinds(fnames any, pats any, access string, env any, stbl any, acc any) any {
-	if ((fnames == nil) || (pats == nil)) {
+	if ((!pairp(fnames)) || (!pairp(pats))) {
 		return acc
 	} else {
 		return xarKtPatFieldBinds(
@@ -678,7 +682,7 @@ func xarKtPatFieldBinds(fnames any, pats any, access string, env any, stbl any, 
 // Collect indexed element bindings for `(list ...)` / `(vec ...)` patterns in Kotlin.
 // local
 func xarKtPatIdxBinds(pats any, idx int64, access string, env any, stbl any, acc any) any {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return acc
 	} else {
 		return xarKtPatIdxBinds(
@@ -797,7 +801,7 @@ func xarKtWhenSubjLhs(pat any, env any, stbl any, isAdt bool) string {
 // Emit Kotlin `when (scrut)` branches for unguarded distinct ADT/literal `(match ...)` clauses.
 // local
 func xarKtRenderMatchSubjClauses(scrut string, clauses any, mode string, lvl int64, env any, stbl any, isAdt bool, isExh bool, hasDef bool, acc any) string {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		pad := xarKtIndent(lvl)
 		acc2 := func() any { if (alTruthy(hasDef) || alTruthy(isExh) || alEqual(mode, "void")) { return acc }; return alCons(alCat(pad, "else -> {\n", xarKtEmitPass(mode, alWrap((lvl + 1))), pad, "}\n"), acc) }()
 		return bytesConcat(reverse(acc2))
@@ -852,7 +856,7 @@ func xarKtJoinConds(cs any) string {
 // Build element sub-pattern predicates for `(list ...)` / `(vec ...)` patterns in Kotlin.
 // local
 func xarKtPatIdxConds(pats any, idx int64, scrut string, env any, stbl any, acc any) any {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return reverse(acc)
 	} else {
 		c := xarKtPatCond(alHead(pats), alCat(scrut, "[", alStr(idx), "]"), env, stbl)
@@ -870,7 +874,7 @@ func xarKtPatIdxConds(pats any, idx int64, scrut string, env any, stbl any, acc 
 // Build field sub-pattern predicates for ADT or struct patterns in Kotlin.
 // local
 func xarKtPatFieldConds(fnames any, pats any, scrut string, env any, stbl any, acc any) any {
-	if ((fnames == nil) || (pats == nil)) {
+	if ((!pairp(fnames)) || (!pairp(pats))) {
 		return reverse(acc)
 	} else {
 		c := xarKtPatCond(alHead(pats), alCat(scrut, ".", alHead(fnames)), env, stbl)
@@ -914,7 +918,7 @@ func xarKtPatCond(pat any, scrut string, env any, stbl any) string {
 	} else if (symbolp(alHead(pat)) && alEq(alHead(pat), alSym("or"))) {
 		return alCat("(", stringJoin(
 			xarMapList(
-				alTail(pat),
+				xarProperPrefix(alTail(pat)),
 				func(p any) any {
 					return xarKtPatCond(p, scrut, env, stbl)
 				},
@@ -974,7 +978,7 @@ func xarKtGuardEnv(bnds any, env any) any {
 // Emit Kotlin subjectless `when { ... }` branches for guarded or complex `(match ...)` clauses.
 // local
 func xarKtRenderMatchWhenClauses(scrut string, clauses any, mode string, lvl int64, env any, stbl any, isAdt bool, hasDef bool, acc any) string {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		pad := xarKtIndent(lvl)
 		acc2 := func() any { if (alTruthy(hasDef) || alEqual(mode, "void")) { return acc }; return alCons(alCat(pad, "else -> {\n", xarKtEmitPass(mode, alWrap((lvl + 1))), pad, "}\n"), acc) }()
 		return bytesConcat(reverse(acc2))
@@ -1029,7 +1033,7 @@ func xarKtRenderMatchWhenClauses(scrut string, clauses any, mode string, lvl int
 // Check whether any pattern in `pats` binds a variable in Kotlin matching.
 // local
 func xarKtPatsAnyBindP(pats any, env any, stbl any) bool {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return nil
 	} else if alTruthy(xarKtPatHasBindP(alHead(pats), env, stbl)) {
 		return true
@@ -1069,7 +1073,7 @@ func xarKtRevPrepend(xs any, acc any) any {
 // Flatten expanded alternatives of a binding `(or ...)` pattern for Kotlin matching.
 // local
 func xarKtExpandOrAlts(alts any, env any, stbl any, acc any) any {
-	if (alts == nil) {
+	if (!pairp(alts)) {
 		return reverse(acc)
 	} else {
 		return xarKtExpandOrAlts(
@@ -1104,7 +1108,7 @@ func xarKtPatProduct(heads any, tailCombos any, acc any) any {
 // Expand each sub-pattern of a compound pattern into argument-list combinations.
 // local
 func xarKtExpandPatArgs(args any, env any, stbl any) any {
-	if (args == nil) {
+	if (!pairp(args)) {
 		return []any{nil}
 	} else {
 		hs := xarKtExpandBindingOrPat(alHead(args), env, stbl)
@@ -1158,7 +1162,7 @@ func xarKtPrependExpanded(pats any, tail any, acc any) any {
 // Expand Kotlin match clauses containing binding `(or ...)` patterns into separate per-alternative clauses.
 // local
 func xarKtExpandMatchClauses(clauses any, env any, stbl any, acc any) any {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		return reverse(acc)
 	} else {
 		cl := alHead(clauses)

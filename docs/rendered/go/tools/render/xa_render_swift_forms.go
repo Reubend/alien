@@ -369,7 +369,7 @@ func xarSwRenderIfChain(tst any, thn any, els any, mode string, lvl int64, env a
 // Render `(cond ...)` clauses as Swift `if` / `else if` / `else` statements.
 // local
 func xarSwRenderCondChain(clauses any, mode string, lvl int64, env any, stbl any, isFirst bool, acc any) string {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		if (!(alEqual(mode, "void"))) {
 			pad := xarSwIndent(lvl)
 			tail := func() any { if alTruthy(isFirst) { return xarSwEmitPass(mode, lvl) }; return alCat(pad, "} else {\n", xarSwEmitPass(mode, alWrap((lvl + 1))), pad, "}\n") }()
@@ -420,7 +420,7 @@ func xarSwCaseKeysList(ks any, acc any) string {
 // Emit Swift `switch` `case`/`default` arms for `(case ...)`, filling a `default:` arm for exhaustiveness.
 // local
 func xarSwRenderCaseClauses(clauses any, mode string, lvl int64, env any, stbl any, hasDef bool, acc any) string {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		pad := xarSwIndent(lvl)
 		acc2 := func() any { if alTruthy(hasDef) { return acc }; return alCons(alCat(pad, "default:\n", func() any { if alEqual(mode, "void") { return alCat(xarSwIndent(alWrap((lvl + 1))), "break\n") }; return xarSwEmitPass(mode, alWrap((lvl + 1))) }()), acc) }()
 		return bytesConcat(reverse(acc2))
@@ -478,7 +478,10 @@ func xarSwSwitchPatP(pat any, env any, stbl any, allowOr bool) bool {
 		return nil
 	} else if (symbolp(alHead(pat)) && alEq(alHead(pat), alSym("quote"))) {
 		return true
-	} else if (alTruthy(allowOr) && symbolp(alHead(pat)) && alEq(alHead(pat), alSym("or"))) {
+	} else if (alTruthy(allowOr) &&
+		symbolp(alHead(pat)) &&
+		alEq(alHead(pat), alSym("or")) &&
+		alTruthy(xarProperListP(alTail(pat)))) {
 		return xarAllP(
 			alTail(pat),
 			func(p any) any {
@@ -486,6 +489,7 @@ func xarSwSwitchPatP(pat any, env any, stbl any, allowOr bool) bool {
 			},
 		)
 	} else if (symbolp(alHead(pat)) &&
+		alTruthy(xarProperListP(alTail(pat))) &&
 		(!(xarSwPrescanLookup("__sw_adts", alStr(alHead(pat)), env, stbl) == nil))) {
 		return xarAllP(
 			alTail(pat),
@@ -503,6 +507,8 @@ func xarSwSwitchPatP(pat any, env any, stbl any, allowOr bool) bool {
 func xarSwSwitchClausesP(clauses any, env any, stbl any) bool {
 	if (clauses == nil) {
 		return true
+	} else if (!pairp(clauses)) {
+		return nil
 	} else {
 		cl := alHead(clauses)
 		if (!pairp(cl)) {
@@ -529,6 +535,7 @@ func xarSwCollectPatAdt(pat any, env any, stbl any, ownerKey any, seen any) any 
 				return alStr(pat)
 			} else if (pairp(pat) &&
 				symbolp(alHead(pat)) &&
+				alTruthy(xarProperListP(alTail(pat))) &&
 				alTruthy(xarAllP(
 					alTail(pat),
 					func(a any) any {
@@ -562,7 +569,7 @@ func xarSwCollectPatAdt(pat any, env any, stbl any, ownerKey any, seen any) any 
 // Fold `xar-sw-collect-pat-adt` across the alternatives of an unguarded `(or ...)` pattern.
 // local
 func xarSwCollectPatAdtList(pats any, env any, stbl any, ownerKey any, seen any) (any, any) {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return ownerKey, seen
 	} else {
 		ok2, seen2 := xarSwCollectPatAdt(alHead(pats), env, stbl, ownerKey, seen)
@@ -573,7 +580,7 @@ func xarSwCollectPatAdtList(pats any, env any, stbl any, ownerKey any, seen any)
 // Collect unguarded ADT variant names covered by a `(match ...)` clause list to detect exhaustiveness.
 // local
 func xarSwCollectAdtCovered(clauses any, env any, stbl any, ownerKey any, seen any) (any, any) {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		return ownerKey, seen
 	} else {
 		cl := alHead(clauses)
@@ -625,7 +632,7 @@ func xarSwMergeOrEnv(env1 any, env2 any) any {
 // Render each alternative of a Swift `switch` `(or ...)` pattern from the same pre-`or` `env` so shared binder names match.
 // local
 func xarSwRenderSwitchOrPats(pats any, baseEnv any, envAcc any, stbl any, acc any) (any, any) {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return reverse(acc), func() any { if (envAcc == nil) { return baseEnv }; return envAcc }()
 	} else {
 		ps, env2 := xarSwRenderSwitchPat(alHead(pats), baseEnv, stbl)
@@ -637,7 +644,7 @@ func xarSwRenderSwitchOrPats(pats any, baseEnv any, envAcc any, stbl any, acc an
 // Render a list of Swift `switch` sub-patterns while accumulating newly bound pattern variables in `env`.
 // local
 func xarSwRenderSwitchSubpats(pats any, env any, stbl any, acc any) (any, any) {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return stringJoin(reverse(acc), ", "), env
 	} else {
 		ps, env2 := xarSwRenderSwitchPat(alHead(pats), env, stbl)
@@ -729,7 +736,7 @@ func xarSwFmtSwitchCaseHdr(pat any, hasG any, guard any, pad string, env any, st
 // Emit Swift `switch` arms for a switch-compatible `(match ...)` with native `where` guards and exhaustiveness fallback.
 // local
 func xarSwRenderMatchSwitchClauses(clauses any, mode string, lvl int64, env any, stbl any, isAdt bool, isExh bool, hasDef bool, acc any) string {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		pad := xarSwIndent(lvl)
 		acc2 := func() any { if (alTruthy(hasDef) || alTruthy(isExh)) { return acc }; return alCons(alCat(pad, "default:\n", func() any { if alEqual(mode, "void") { return alCat(xarSwIndent(alWrap((lvl + 1))), "break\n") }; return xarSwEmitPass(mode, alWrap((lvl + 1))) }()), acc) }()
 		return bytesConcat(reverse(acc2))
@@ -803,7 +810,7 @@ func xarSwJoinConds(cs any) string {
 // Build element predicates for a `(list ...)` or `(vec ...)` pattern in Swift fallback matching.
 // local
 func xarSwPatIdxConds(pats any, idx int64, scrut string, env any, stbl any, acc any) any {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return reverse(acc)
 	} else {
 		c := xarSwPatCond(alHead(pats), alCat(scrut, "[", alStr(idx), "]"), env, stbl)
@@ -821,7 +828,7 @@ func xarSwPatIdxConds(pats any, idx int64, scrut string, env any, stbl any, acc 
 // Build named field predicates for a struct pattern in Swift fallback matching.
 // local
 func xarSwPatFieldConds(fields any, pats any, scrut string, env any, stbl any, acc any) any {
-	if ((fields == nil) || (pats == nil)) {
+	if ((!pairp(fields)) || (!pairp(pats))) {
 		return reverse(acc)
 	} else {
 		fnm := xarSwMemberIdent(alStr(alHead(fields)), xarEnvKw(env))
@@ -840,7 +847,7 @@ func xarSwPatFieldConds(fields any, pats any, scrut string, env any, stbl any, a
 // Build binder names `let _p0, let _p1` and sub-pattern predicates for an ADT fallback match in Swift.
 // local
 func xarSwPatAdtCondArgs(pats any, idx int64, env any, stbl any, accB any, accC any) (any, any) {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return stringJoin(reverse(accB), ", "), xarSwJoinConds(reverse(accC))
 	} else {
 		vn := alCat("_p", alStr(idx))
@@ -885,7 +892,7 @@ func xarSwPatCond(pat any, scrut string, env any, stbl any) string {
 	} else if (symbolp(alHead(pat)) && alEq(alHead(pat), alSym("or"))) {
 		return alCat("(", stringJoin(
 			xarMapList(
-				alTail(pat),
+				xarProperPrefix(alTail(pat)),
 				func(p any) any {
 					return xarSwPatCond(p, scrut, env, stbl)
 				},
@@ -952,7 +959,7 @@ func xarSwAdtExtractExpr(qcase string, arity int64, idx int64, access string, cu
 // Collect positional payload bindings for an ADT pattern in Swift fallback matching.
 // local
 func xarSwPatAdtBinds(qcase string, arity int64, pats any, idx int64, access string, env any, stbl any, acc any) any {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return acc
 	} else {
 		ax := xarSwAdtExtractExpr(qcase, arity, idx, access, 0, nil)
@@ -1025,7 +1032,7 @@ func xarSwPatBinds(pat any, access string, env any, stbl any, acc any) any {
 // Collect indexed element bindings for `(list ...)` / `(vec ...)` fallback patterns in Swift.
 // local
 func xarSwPatIdxBinds(pats any, idx int64, access string, env any, stbl any, acc any) any {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return acc
 	} else {
 		return xarSwPatIdxBinds(
@@ -1042,7 +1049,7 @@ func xarSwPatIdxBinds(pats any, idx int64, access string, env any, stbl any, acc
 // Collect named struct field bindings for fallback struct patterns in Swift.
 // local
 func xarSwPatFieldBinds(fields any, pats any, access string, env any, stbl any, acc any) any {
-	if ((fields == nil) || (pats == nil)) {
+	if ((!pairp(fields)) || (!pairp(pats))) {
 		return acc
 	} else {
 		fnm := xarSwMemberIdent(alStr(alHead(fields)), xarEnvKw(env))
@@ -1095,7 +1102,7 @@ func xarSwGuardEnv(bnds any, env any) any {
 // Check whether any pattern in `pats` binds a variable in Swift fallback matching.
 // local
 func xarSwPatsAnyBindP(pats any, env any, stbl any) bool {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return nil
 	} else if alTruthy(xarSwPatHasBindP(alHead(pats), env, stbl)) {
 		return true
@@ -1125,7 +1132,7 @@ func xarSwPatHasBindP(pat any, env any, stbl any) bool {
 // Flatten expanded alternatives of a binding `(or ...)` pattern for Swift fallback matching.
 // local
 func xarSwExpandOrAlts(alts any, env any, stbl any, acc any) any {
-	if (alts == nil) {
+	if (!pairp(alts)) {
 		return reverse(acc)
 	} else {
 		return xarSwExpandOrAlts(
@@ -1170,7 +1177,7 @@ func xarSwPatProduct(heads any, tailCombos any, acc any) any {
 // Expand each sub-pattern of a compound pattern into argument-list combinations.
 // local
 func xarSwExpandPatArgs(args any, env any, stbl any) any {
-	if (args == nil) {
+	if (!pairp(args)) {
 		return []any{nil}
 	} else {
 		hs := xarSwExpandBindingOrPat(alHead(args), env, stbl)
@@ -1224,7 +1231,7 @@ func xarSwPrependExpanded(pats any, tail any, acc any) any {
 // Expand Swift fallback match clauses containing binding `(or ...)` patterns into per-alternative clauses.
 // local
 func xarSwExpandMatchClauses(clauses any, env any, stbl any, acc any) any {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		return reverse(acc)
 	} else {
 		cl := alHead(clauses)
@@ -1240,7 +1247,7 @@ func xarSwExpandMatchClauses(clauses any, env any, stbl any, acc any) any {
 // Emit `if`/`else if`/`else` fallback clauses for non-switch `(match ...)` forms in Swift.
 // local
 func xarSwRenderMatchIfClauses(scrut string, clauses any, mode string, lvl int64, env any, stbl any, first bool, acc any) string {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		pad := xarSwIndent(lvl)
 		if alEqual(mode, "void") {
 			return bytesConcat(reverse(func() any { if alTruthy(first) { return acc }; return alCons(alCat(pad, "}\n"), acc) }()))

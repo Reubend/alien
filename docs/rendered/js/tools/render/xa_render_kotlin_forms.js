@@ -258,7 +258,7 @@ function xarKtRenderIfChain(tst, thn, els, mode, lvl, env, stbl, isFirst, acc) {
 // local
 /** @param {string} mode @param {bigint} lvl @param {boolean} hasDef @returns {string} */
 function xarKtRenderCondBranches(clauses, mode, lvl, env, stbl, hasDef, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const pad = xarKtIndent(lvl);
     const acc2 = (
       (al_truthy(hasDef) || al_equal(mode, "void"))
@@ -309,7 +309,7 @@ function xarKtCaseKeysList(ks, acc) {
 // local
 /** @param {string} mode @param {bigint} lvl @param {boolean} hasDef @returns {string} */
 function xarKtRenderCaseClauses(clauses, mode, lvl, env, stbl, hasDef, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const pad = xarKtIndent(lvl);
     const acc2 = (
       (al_truthy(hasDef) || al_equal(mode, "void"))
@@ -383,6 +383,7 @@ function xarKtWhenSubjPatP(pat, env, stbl) {
   } else if ((symbolp(head(pat)) && al_eq(head(pat), sym("quote")))) {
     return true;
   } else if ((symbolp(head(pat)) &&
+    al_truthy(xarProperListP(tail(pat))) &&
     (!(xarKtPrescanLookup("__kt_adts", al_str(head(pat)), env, stbl) === null)))) {
     return xarAllP(
       tail(pat),
@@ -403,6 +404,7 @@ function xarKtCollectPatAdt(pat, env, stbl, ownerKey, seen) {
   } else {
     const vraw = (symbolp(pat) ? al_str(pat) : ((pairp(pat) &&
       symbolp(head(pat)) &&
+      al_truthy(xarProperListP(tail(pat))) &&
       al_truthy(xarAllP(
         tail(pat),
         ((a) => {
@@ -428,7 +430,7 @@ function xarKtCollectPatAdt(pat, env, stbl, ownerKey, seen) {
 /** Fold `xar-kt-collect-pat-adt` across the alternatives of an unguarded `(or ...)` pattern. */
 // local
 function xarKtCollectPatAdtList(pats, env, stbl, ownerKey, seen) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [ownerKey, seen];
   } else {
     const [ok2, seen2] = xarKtCollectPatAdt(head(pats), env, stbl, ownerKey, seen);
@@ -439,7 +441,7 @@ function xarKtCollectPatAdtList(pats, env, stbl, ownerKey, seen) {
 /** Collect unguarded ADT variant names covered by a `(match ...)` clause list to detect exhaustiveness. */
 // local
 function xarKtCollectAdtCovered(clauses, env, stbl, ownerKey, seen) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return [ownerKey, seen];
   } else {
     const cl = head(clauses);
@@ -497,6 +499,8 @@ function xarKtPatHeadKey(pat, env, stbl) {
 function xarKtWhenSubjOkP(clauses, env, stbl, seen) {
   if ((clauses === null)) {
     return true;
+  } else if ((!pairp(clauses))) {
+    return null;
   } else {
     const cl = head(clauses);
     if ((!pairp(cl))) {
@@ -523,7 +527,7 @@ function xarKtWhenSubjOkP(clauses, env, stbl, seen) {
 // local
 /** @param {string} access */
 function xarKtPatFieldBinds(fnames, pats, access, env, stbl, acc) {
-  if (((fnames === null) || (pats === null))) {
+  if (((!pairp(fnames)) || (!pairp(pats)))) {
     return acc;
   } else {
     return xarKtPatFieldBinds(tail(fnames), tail(pats), access, env, stbl, xarKtPatBinds(head(pats), (access + "." + head(fnames)), env, stbl, acc));
@@ -534,7 +538,7 @@ function xarKtPatFieldBinds(fnames, pats, access, env, stbl, acc) {
 // local
 /** @param {bigint} idx @param {string} access */
 function xarKtPatIdxBinds(pats, idx, access, env, stbl, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return acc;
   } else {
     return xarKtPatIdxBinds(tail(pats), al_wrap((idx + 1n)), access, env, stbl, xarKtPatBinds(head(pats), (access + "[" + al_str(idx) + "]"), env, stbl, acc));
@@ -642,7 +646,7 @@ function xarKtWhenSubjLhs(pat, env, stbl, isAdt) {
 // local
 /** @param {string} scrut @param {string} mode @param {bigint} lvl @param {boolean} isAdt @param {boolean} isExh @param {boolean} hasDef @returns {string} */
 function xarKtRenderMatchSubjClauses(scrut, clauses, mode, lvl, env, stbl, isAdt, isExh, hasDef, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const pad = xarKtIndent(lvl);
     const acc2 = (
       (al_truthy(hasDef) || al_truthy(isExh) || al_equal(mode, "void"))
@@ -692,7 +696,7 @@ function xarKtJoinConds(cs) {
 // local
 /** @param {bigint} idx @param {string} scrut */
 function xarKtPatIdxConds(pats, idx, scrut, env, stbl, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return reverse(acc);
   } else {
     const c = xarKtPatCond(head(pats), (scrut + "[" + al_str(idx) + "]"), env, stbl);
@@ -704,7 +708,7 @@ function xarKtPatIdxConds(pats, idx, scrut, env, stbl, acc) {
 // local
 /** @param {string} scrut */
 function xarKtPatFieldConds(fnames, pats, scrut, env, stbl, acc) {
-  if (((fnames === null) || (pats === null))) {
+  if (((!pairp(fnames)) || (!pairp(pats)))) {
     return reverse(acc);
   } else {
     const c = xarKtPatCond(head(pats), (scrut + "." + head(fnames)), env, stbl);
@@ -742,7 +746,7 @@ function xarKtPatCond(pat, scrut, env, stbl) {
   } else if ((symbolp(head(pat)) && al_eq(head(pat), sym("or")))) {
     return ("(" + stringJoin(
       xarMapList(
-        tail(pat),
+        xarProperPrefix(tail(pat)),
         ((p) => {
           return xarKtPatCond(p, scrut, env, stbl);
         })
@@ -798,7 +802,7 @@ function xarKtGuardEnv(bnds, env) {
 // local
 /** @param {string} scrut @param {string} mode @param {bigint} lvl @param {boolean} isAdt @param {boolean} hasDef @returns {string} */
 function xarKtRenderMatchWhenClauses(scrut, clauses, mode, lvl, env, stbl, isAdt, hasDef, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const pad = xarKtIndent(lvl);
     const acc2 = (
       (al_truthy(hasDef) || al_equal(mode, "void"))
@@ -833,7 +837,7 @@ function xarKtRenderMatchWhenClauses(scrut, clauses, mode, lvl, env, stbl, isAdt
 // local
 /** @returns {boolean} */
 function xarKtPatsAnyBindP(pats, env, stbl) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return null;
   } else if (al_truthy(xarKtPatHasBindP(head(pats), env, stbl))) {
     return true;
@@ -880,7 +884,7 @@ function xarKtRevPrepend(xs, acc) {
 /** Flatten expanded alternatives of a binding `(or ...)` pattern for Kotlin matching. */
 // local
 function xarKtExpandOrAlts(alts, env, stbl, acc) {
-  if ((alts === null)) {
+  if ((!pairp(alts))) {
     return reverse(acc);
   } else {
     return xarKtExpandOrAlts(tail(alts), env, stbl, xarKtRevPrepend(xarKtExpandBindingOrPat(head(alts), env, stbl), acc));
@@ -910,7 +914,7 @@ function xarKtPatProduct(heads, tailCombos, acc) {
 /** Expand each sub-pattern of a compound pattern into argument-list combinations. */
 // local
 function xarKtExpandPatArgs(args, env, stbl) {
-  if ((args === null)) {
+  if ((!pairp(args))) {
     return [null];
   } else {
     const hs = xarKtExpandBindingOrPat(head(args), env, stbl);
@@ -964,7 +968,7 @@ function xarKtPrependExpanded(pats, tail_2, acc) {
 /** Expand Kotlin match clauses containing binding `(or ...)` patterns into separate per-alternative clauses. */
 // local
 function xarKtExpandMatchClauses(clauses, env, stbl, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return reverse(acc);
   } else {
     const cl = head(clauses);

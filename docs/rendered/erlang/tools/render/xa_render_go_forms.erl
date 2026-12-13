@@ -227,7 +227,7 @@ end ++ Cstr ++ " {\n"),
 
 %% Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
 xar_go_render_cond_chain(Clauses, Mode, Lvl, Env, Stbl, IsFirst, MultiRet, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true ->
             case (not (Mode =:= "void")) of
                 true -> Pad = xar_go_indent(Lvl),
@@ -296,7 +296,7 @@ xar_go_switch_keys_list(Ks, Acc) ->
 
 %% Emit Go `switch` `case`/`default` arms, dropping unreachable clauses after the first `t`/`else` default and filling missing returns.
 xar_go_render_switch_clauses(Clauses, Mode, Lvl, Env, Stbl, HasDef, MultiRet, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true ->
             Acc2 = case ((not al_truthy(HasDef)) andalso (not (Mode =:= "void"))) of
                 true -> al_cons((xar_go_indent(Lvl) ++ "default:\n" ++ xar_go_emit_nil_fallback(Mode, al_wrap((Lvl + 1)), MultiRet)), Acc);

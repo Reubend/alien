@@ -1655,7 +1655,7 @@ def xar_erl_guard_expr(expr, env, stbl):
 
 # Compute the Cartesian expansion of a pattern argument list so nested `(or ...)` patterns flatten into separate Erlang clauses.
 def xar_erl_pat_expand_list(pats, acc):
-    if (pats is None):
+    if (not pairp(pats)):
         return [reverse(acc)]
     else:
         alts = xar_erl_expand_or_pat(head(pats))
@@ -1703,7 +1703,7 @@ def xar_erl_prepend_head(hd, arg_lists, acc):
 
 # Render a sequence of sub-patterns into Erlang patterns while threading pattern-local variable bindings for non-linear checks.
 def xar_erl_pat_list(pats, env, stbl, is_adt, pvars, acc):
-    if (pats is None):
+    if (not pairp(pats)):
         return (reverse(acc), env, pvars)
     else:
         ps, env1, pv1 = xar_erl_render_pat(head(pats), env, stbl, is_adt, pvars)
@@ -1711,7 +1711,7 @@ def xar_erl_pat_list(pats, env, stbl, is_adt, pvars, acc):
 
 # Render struct pattern fields as Erlang `#rec{field = Pat}` matches, omitting wildcard `_` slots.
 def xar_erl_pat_struct_fields(fields, args, env, stbl, is_adt, pvars, kw, acc):
-    if ((fields is None) or (args is None)):
+    if ((not pairp(fields)) or (not pairp(args))):
         return (reverse(acc), env, pvars)
     else:
         fname = xar_erl_atom_ident(str(head(fields)), kw)
@@ -1998,7 +1998,7 @@ def xar_erl_render_if(tst, thn, els, env, stbl, lvl):
 
 # Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
 def xar_erl_render_cond_loop(clauses, env, stbl, lvl):
-    if (clauses is None):
+    if (not pairp(clauses)):
         return ("nil", xar_erl_env_used(env))
     else:
         cl = head(clauses)
@@ -2042,11 +2042,11 @@ def xar_erl_render_andor(hn, args, env, stbl, lvl):
     pad = xar_indent(lvl)
     cpad = xar_indent(al_wrap((lvl + 1)))
     bpad = xar_indent(al_wrap((lvl + 2)))
-    if al_num_eq(n, 0):
+    if (not pairp(args)):
         return (("true" if al_equal(hn, "and") else "nil"), xar_erl_env_used(env))
-    elif al_num_eq(n, 1):
+    elif (al_num_eq(n, 1) or (not pairp(tail(args)))):
         return xar_erl_expr(head(args), env, stbl, None, lvl)
-    elif al_truthy(xar_erl_all_static_bool_p(args, env)):
+    elif ((n >= 2) and al_truthy(xar_erl_all_static_bool_p(args, env))):
         parts, u1 = xar_erl_expr_list(args, env, stbl, None)
         op = ("andalso" if al_equal(hn, "and") else "orelse")
         return (xar_indent_cont(xar_fmt_bin_chain(parts, op, "    ", 96), pad), u1)
@@ -2077,7 +2077,7 @@ def xar_erl_case_guard_list(vnm, keys, kw, acc):
 
 # Render `(case ...)` datum arms into Erlang `case` clauses, using `when V =:= ...` guards for multi-key clauses and stopping at defaults.
 def xar_erl_render_case_clauses(clauses, env, stbl, lvl, has_def, acc):
-    if ((clauses is None) or al_truthy(has_def)):
+    if ((not pairp(clauses)) or al_truthy(has_def)):
         cpad = xar_indent(al_wrap((lvl + 1)))
         final_acc = (acc if al_truthy(has_def) else cons((cpad + "_ -> nil"), acc))
         return (reverse(final_acc), xar_erl_env_used(env))
@@ -2171,7 +2171,7 @@ def xar_erl_render_match_alts(alts, has_g, guard, body, rem_clauses, env, stbl, 
 
 # Walk `(match ...)` clauses expanding `(or ...)` patterns, stopping after an unguarded wildcard, and appending `_ -> nil` if non-exhaustive.
 def xar_erl_render_match_clauses(clauses, env, stbl, is_adt, lvl, has_wild, acc):
-    if ((clauses is None) or al_truthy(has_wild)):
+    if ((not pairp(clauses)) or al_truthy(has_wild)):
         cpad = xar_indent(al_wrap((lvl + 1)))
         final_acc = (acc if al_truthy(has_wild) else cons((cpad + "_ -> nil"), acc))
         return (reverse(final_acc), xar_erl_env_used(env))
@@ -2208,7 +2208,7 @@ def xar_erl_render_match(scrut, clauses, env, stbl, lvl):
 
 # recv-match -> native Erlang `receive ... after ... end`!
 def xar_erl_find_wild_clause(clauses, env, stbl, is_adt):
-    if (clauses is None):
+    if (not pairp(clauses)):
         return None
     else:
         cl = head(clauses)
@@ -2254,7 +2254,7 @@ def xar_erl_render_recv_alts(alts, has_g, guard, body, wild_body, env, stbl, is_
 
 # Walk `recv-match` pattern clauses, expanding `(or ...)` patterns and rendering each into Erlang `receive` arms.
 def xar_erl_render_recv_clauses(clauses, wild_body, env, stbl, is_adt, lvl, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         return (reverse(acc), xar_erl_env_used(env))
     else:
         cl = head(clauses)

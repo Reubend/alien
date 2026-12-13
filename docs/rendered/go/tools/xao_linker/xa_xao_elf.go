@@ -5188,19 +5188,23 @@ func xalDbgPatchElfBssSize(bs string, bssSize int64) *string {
 		if ((bssHdr < 176) || (alWrap((bssHdr + 64)) > alLen(bs))) {
 			return nil
 		} else {
+			max60 := 1152921504606846975
 			pVaddr := xalElfU64le(bs, 136)
 			pMemsz := xalElfU64le(bs, 160)
 			shAddr := xalElfU64le(bs, alWrap((bssHdr + 16)))
 			shSzOff := alWrap((bssHdr + 32))
 			shSz := xalElfU64le(bs, shSzOff)
+			delta := alWrap((bssSize - 180224))
 			if (!((pVaddr >= 0) &&
 				(pMemsz >= 0) &&
 				(shAddr >= pVaddr) &&
 				(shSz >= 0) &&
-				(alWrap((shAddr + shSz)) == alWrap((pVaddr + pMemsz))))) {
+				(shSz <= alWrap((max60 - shAddr))) &&
+				(pMemsz <= alWrap((max60 - pVaddr))) &&
+				(alWrap((shAddr + shSz)) == alWrap((pVaddr + pMemsz))) &&
+				(delta <= alWrap((max60 - alWrap((pVaddr + pMemsz))))))) {
 				return nil
 			} else {
-				delta := alWrap((bssSize - 180224))
 				newMemsz := alWrap((pMemsz + delta))
 				newShSz := alWrap((shSz + delta))
 				return bytesConcat(

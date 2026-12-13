@@ -6847,19 +6847,23 @@ template <typename A = AlVal>
     if ((bss_hdr < int64_t{176}) || (al_fx_add(bss_hdr, int64_t{64}) > al_len(bs))) {
       return std::nullopt;
     } else {
+      const auto max60 = int64_t{1152921504606846975LL};
       const auto p_vaddr = xal_elf_u64le(bs, int64_t{136});
       const auto p_memsz = xal_elf_u64le(bs, int64_t{160});
       const auto sh_addr = xal_elf_u64le(bs, al_fx_add(bss_hdr, int64_t{16}));
       const auto sh_sz_off = al_fx_add(bss_hdr, int64_t{32});
       const auto sh_sz = xal_elf_u64le(bs, sh_sz_off);
+      const auto delta = al_fx_sub(bss_size, int64_t{180224});
       if (!((p_vaddr >= int64_t{0}) &&
         (p_memsz >= int64_t{0}) &&
         (sh_addr >= p_vaddr) &&
         (sh_sz >= int64_t{0}) &&
-        (al_fx_add(sh_addr, sh_sz) == al_fx_add(p_vaddr, p_memsz)))) {
+        (sh_sz <= al_fx_sub(max60, sh_addr)) &&
+        (p_memsz <= al_fx_sub(max60, p_vaddr)) &&
+        (al_fx_add(sh_addr, sh_sz) == al_fx_add(p_vaddr, p_memsz)) &&
+        (delta <= al_fx_sub(max60, al_fx_add(p_vaddr, p_memsz))))) {
         return std::nullopt;
       } else {
-        const auto delta = al_fx_sub(bss_size, int64_t{180224});
         const auto new_memsz = al_fx_add(p_memsz, delta);
         const auto new_sh_sz = al_fx_add(sh_sz, delta);
         return al_bytes_concat(al_list(

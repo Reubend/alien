@@ -248,7 +248,7 @@ function xarKtRenderIfChain(tst: unknown, thn: unknown, els: unknown, mode: stri
 /** Emit Kotlin `when { ... }` branches for `(cond ...)` clauses. */
 // local
 function xarKtRenderCondBranches(clauses: unknown, mode: string, lvl: bigint, env: unknown, stbl: unknown, hasDef: boolean, acc: unknown): string {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const pad = xarKtIndent(lvl);
     const acc2 = (
       (al_truthy(hasDef) || al_equal(mode, "void"))
@@ -296,7 +296,7 @@ function xarKtCaseKeysList(ks: unknown, acc: unknown): string {
 /** Emit Kotlin `when (key)` arms for `(case ...)`, adding `else ->` when needed in value-returning modes. */
 // local
 function xarKtRenderCaseClauses(clauses: unknown, mode: string, lvl: bigint, env: unknown, stbl: unknown, hasDef: boolean, acc: unknown): string {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const pad = xarKtIndent(lvl);
     const acc2 = (
       (al_truthy(hasDef) || al_equal(mode, "void"))
@@ -367,6 +367,7 @@ function xarKtWhenSubjPatP(pat: unknown, env: unknown, stbl: unknown): boolean {
   } else if ((symbolp(head(pat)) && al_eq(head(pat), sym("quote")))) {
     return true;
   } else if ((symbolp(head(pat)) &&
+    al_truthy(xarProperListP(tail(pat))) &&
     (!(xarKtPrescanLookup("__kt_adts", al_str(head(pat)), env, stbl) === null)))) {
     return xarAllP(
       tail(pat),
@@ -387,6 +388,7 @@ function xarKtCollectPatAdt(pat: unknown, env: unknown, stbl: unknown, ownerKey:
   } else {
     const vraw = (symbolp(pat) ? al_str(pat) : ((pairp(pat) &&
       symbolp(head(pat)) &&
+      al_truthy(xarProperListP(tail(pat))) &&
       al_truthy(xarAllP(
         tail(pat),
         ((a) => {
@@ -412,7 +414,7 @@ function xarKtCollectPatAdt(pat: unknown, env: unknown, stbl: unknown, ownerKey:
 /** Fold `xar-kt-collect-pat-adt` across the alternatives of an unguarded `(or ...)` pattern. */
 // local
 function xarKtCollectPatAdtList(pats: unknown, env: unknown, stbl: unknown, ownerKey: unknown, seen: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [ownerKey, seen];
   } else {
     const [ok2, seen2] = xarKtCollectPatAdt(head(pats), env, stbl, ownerKey, seen);
@@ -423,7 +425,7 @@ function xarKtCollectPatAdtList(pats: unknown, env: unknown, stbl: unknown, owne
 /** Collect unguarded ADT variant names covered by a `(match ...)` clause list to detect exhaustiveness. */
 // local
 function xarKtCollectAdtCovered(clauses: unknown, env: unknown, stbl: unknown, ownerKey: unknown, seen: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return [ownerKey, seen];
   } else {
     const cl = head(clauses);
@@ -479,6 +481,8 @@ function xarKtPatHeadKey(pat: unknown, env: unknown, stbl: unknown): unknown {
 function xarKtWhenSubjOkP(clauses: unknown, env: unknown, stbl: unknown, seen: unknown): boolean {
   if ((clauses === null)) {
     return true;
+  } else if ((!pairp(clauses))) {
+    return null;
   } else {
     const cl = head(clauses);
     if ((!pairp(cl))) {
@@ -504,7 +508,7 @@ function xarKtWhenSubjOkP(clauses: unknown, env: unknown, stbl: unknown, seen: u
 /** Collect Kotlin `val x = scrut.field` bindings for an ADT or struct pattern's positional arguments. */
 // local
 function xarKtPatFieldBinds(fnames: unknown, pats: unknown, access: string, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if (((fnames === null) || (pats === null))) {
+  if (((!pairp(fnames)) || (!pairp(pats)))) {
     return acc;
   } else {
     return xarKtPatFieldBinds(tail(fnames), tail(pats), access, env, stbl, xarKtPatBinds(head(pats), (access + "." + head(fnames)), env, stbl, acc));
@@ -514,7 +518,7 @@ function xarKtPatFieldBinds(fnames: unknown, pats: unknown, access: string, env:
 /** Collect indexed element bindings for `(list ...)` / `(vec ...)` patterns in Kotlin. */
 // local
 function xarKtPatIdxBinds(pats: unknown, idx: bigint, access: string, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return acc;
   } else {
     return xarKtPatIdxBinds(tail(pats), al_wrap((idx + 1n)), access, env, stbl, xarKtPatBinds(head(pats), (access + "[" + al_str(idx) + "]"), env, stbl, acc));
@@ -618,7 +622,7 @@ function xarKtWhenSubjLhs(pat: unknown, env: unknown, stbl: unknown, isAdt: bool
 /** Emit Kotlin `when (scrut)` branches for unguarded distinct ADT/literal `(match ...)` clauses. */
 // local
 function xarKtRenderMatchSubjClauses(scrut: string, clauses: unknown, mode: string, lvl: bigint, env: unknown, stbl: unknown, isAdt: boolean, isExh: boolean, hasDef: boolean, acc: unknown): string {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const pad = xarKtIndent(lvl);
     const acc2 = (
       (al_truthy(hasDef) || al_truthy(isExh) || al_equal(mode, "void"))
@@ -666,7 +670,7 @@ function xarKtJoinConds(cs: unknown): string {
 /** Build element sub-pattern predicates for `(list ...)` / `(vec ...)` patterns in Kotlin. */
 // local
 function xarKtPatIdxConds(pats: unknown, idx: bigint, scrut: string, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return reverse(acc);
   } else {
     const c = xarKtPatCond(head(pats), (scrut + "[" + al_str(idx) + "]"), env, stbl);
@@ -677,7 +681,7 @@ function xarKtPatIdxConds(pats: unknown, idx: bigint, scrut: string, env: unknow
 /** Build field sub-pattern predicates for ADT or struct patterns in Kotlin. */
 // local
 function xarKtPatFieldConds(fnames: unknown, pats: unknown, scrut: string, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if (((fnames === null) || (pats === null))) {
+  if (((!pairp(fnames)) || (!pairp(pats)))) {
     return reverse(acc);
   } else {
     const c = xarKtPatCond(head(pats), (scrut + "." + head(fnames)), env, stbl);
@@ -714,7 +718,7 @@ function xarKtPatCond(pat: unknown, scrut: string, env: unknown, stbl: unknown):
   } else if ((symbolp(head(pat)) && al_eq(head(pat), sym("or")))) {
     return ("(" + stringJoin(
       xarMapList(
-        tail(pat),
+        xarProperPrefix(tail(pat)),
         ((p) => {
           return xarKtPatCond(p, scrut, env, stbl);
         })
@@ -769,7 +773,7 @@ function xarKtGuardEnv(bnds: unknown, env: unknown): unknown {
 /** Emit Kotlin subjectless `when { ... }` branches for guarded or complex `(match ...)` clauses. */
 // local
 function xarKtRenderMatchWhenClauses(scrut: string, clauses: unknown, mode: string, lvl: bigint, env: unknown, stbl: unknown, isAdt: boolean, hasDef: boolean, acc: unknown): string {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const pad = xarKtIndent(lvl);
     const acc2 = (
       (al_truthy(hasDef) || al_equal(mode, "void"))
@@ -803,7 +807,7 @@ function xarKtRenderMatchWhenClauses(scrut: string, clauses: unknown, mode: stri
 /** Check whether any pattern in `pats` binds a variable in Kotlin matching. */
 // local
 function xarKtPatsAnyBindP(pats: unknown, env: unknown, stbl: unknown): boolean {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return null;
   } else if (al_truthy(xarKtPatHasBindP(head(pats), env, stbl))) {
     return true;
@@ -849,7 +853,7 @@ function xarKtRevPrepend(xs: unknown, acc: unknown): unknown {
 /** Flatten expanded alternatives of a binding `(or ...)` pattern for Kotlin matching. */
 // local
 function xarKtExpandOrAlts(alts: unknown, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if ((alts === null)) {
+  if ((!pairp(alts))) {
     return reverse(acc);
   } else {
     return xarKtExpandOrAlts(tail(alts), env, stbl, xarKtRevPrepend(xarKtExpandBindingOrPat(head(alts), env, stbl), acc));
@@ -879,7 +883,7 @@ function xarKtPatProduct(heads: unknown, tailCombos: unknown, acc: unknown): unk
 /** Expand each sub-pattern of a compound pattern into argument-list combinations. */
 // local
 function xarKtExpandPatArgs(args: unknown, env: unknown, stbl: unknown): unknown {
-  if ((args === null)) {
+  if ((!pairp(args))) {
     return [null];
   } else {
     const hs = xarKtExpandBindingOrPat(head(args), env, stbl);
@@ -933,7 +937,7 @@ function xarKtPrependExpanded(pats: unknown, tail_2: unknown, acc: unknown): unk
 /** Expand Kotlin match clauses containing binding `(or ...)` patterns into separate per-alternative clauses. */
 // local
 function xarKtExpandMatchClauses(clauses: unknown, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return reverse(acc);
   } else {
     const cl = head(clauses);

@@ -4162,19 +4162,23 @@ function xalDbgPatchElfBssSize(bs, bssSize) {
     if (((bssHdr < 176n) || (al_wrap((bssHdr + 64n)) > al_len(bs)))) {
       return null;
     } else {
+      const max60 = 1152921504606846975n;
       const pVaddr = xalElfU64le(bs, 136n);
       const pMemsz = xalElfU64le(bs, 160n);
       const shAddr = xalElfU64le(bs, al_wrap((bssHdr + 16n)));
       const shSzOff = al_wrap((bssHdr + 32n));
       const shSz = xalElfU64le(bs, shSzOff);
+      const delta = al_wrap((bssSize - 180224n));
       if ((!((pVaddr >= 0n) &&
         (pMemsz >= 0n) &&
         (shAddr >= pVaddr) &&
         (shSz >= 0n) &&
-        (al_wrap((shAddr + shSz)) === al_wrap((pVaddr + pMemsz)))))) {
+        (shSz <= al_wrap((max60 - shAddr))) &&
+        (pMemsz <= al_wrap((max60 - pVaddr))) &&
+        (al_wrap((shAddr + shSz)) === al_wrap((pVaddr + pMemsz))) &&
+        (delta <= al_wrap((max60 - al_wrap((pVaddr + pMemsz)))))))) {
         return null;
       } else {
-        const delta = al_wrap((bssSize - 180224n));
         const newMemsz = al_wrap((pMemsz + delta));
         const newShSz = al_wrap((shSz + delta));
         return bytesConcat(

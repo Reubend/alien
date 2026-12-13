@@ -1331,12 +1331,12 @@ def xar_sw_render_vec_make(hn: str, cnt, fill, env, stbl) -> str:
 # local
 def xar_sw_render_std_builtin(hn: str, args, n: int, env, stbl):
     if al_truthy(xar_str_eq2(hn, "and", "or")):
-        if al_num_eq(n, 0):
+        if (not pairp(args)):
             if al_equal(hn, "and"):
                 return "true"
             else:
                 return "false"
-        elif al_num_eq(n, 1):
+        elif (al_num_eq(n, 1) or (not pairp(tail(args)))):
             return xar_sw_render_expr(head(args), env, stbl)
         else:
             return xar_fmt_bin_chain(
@@ -1350,9 +1350,9 @@ def xar_sw_render_std_builtin(hn: str, args, n: int, env, stbl):
     elif (al_equal(hn, "null") and al_num_eq(n, 1)):
         return (xar_sw_wrap_recv(xar_sw_render_expr(head(args), env, stbl)) + " == nil")
     elif (al_equal(hn, "string-append") or al_equal(hn, "cat") or al_equal(hn, "str-cat")):
-        if (args is None):
+        if (not pairp(args)):
             return "\"\""
-        elif (tail(args) is None):
+        elif (not pairp(tail(args))):
             return xar_sw_render_expr(head(args), env, stbl)
         else:
             return string_join(xar_sw_render_infix_args(args, env, stbl, None), " + ")

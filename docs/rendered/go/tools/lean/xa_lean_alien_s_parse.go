@@ -935,7 +935,7 @@ func xalAsScanForms(forms []any, standaloneP bool, slist [][]any, smap map[strin
 
 // Pushes let/let* initializer expressions onto a dependency-collection worklist.
 // local
-func xalAsPushLetInits(bs []any, stk []any) []any {
+func xalAsPushLetInits(bs any, stk []any) []any {
 	if (!pairp(bs)) {
 		return stk
 	} else {

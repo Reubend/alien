@@ -1888,7 +1888,7 @@ pub fn xar_erl_guard_expr(expr: Val, env: Val, stbl: Val) -> Val {
 
 /// Compute the Cartesian expansion of a pattern argument list so nested `(or ...)` patterns flatten into separate Erlang clauses.
 pub fn xar_erl_pat_expand_list(pats: Val, acc: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         vec![reverse(acc)]
     } else {
         let alts = xar_erl_expand_or_pat(head(pats));
@@ -1949,7 +1949,7 @@ pub fn xar_erl_prepend_head(hd: Val, arg_lists: Val, acc: Val) -> Val {
 
 /// Render a sequence of sub-patterns into Erlang patterns while threading pattern-local variable bindings for non-linear checks.
 pub fn xar_erl_pat_list(pats: Val, env: Val, stbl: Val, is_adt: Val, pvars: Val, acc: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         (reverse(acc), env, pvars)
     } else {
         let (ps, env1, pv1) = xar_erl_render_pat(head(pats), env, stbl, is_adt, pvars);
@@ -1959,7 +1959,7 @@ pub fn xar_erl_pat_list(pats: Val, env: Val, stbl: Val, is_adt: Val, pvars: Val,
 
 /// Render struct pattern fields as Erlang `#rec{field = Pat}` matches, omitting wildcard `_` slots.
 pub fn xar_erl_pat_struct_fields(fields: Val, args: Val, env: Val, stbl: Val, is_adt: Val, pvars: Val, kw: Val, acc: Val) -> Val {
-    if (fields.is_none() || args.is_none()) {
+    if ((!pairp(fields)) || (!pairp(args))) {
         (reverse(acc), env, pvars)
     } else {
         let fname = xar_erl_atom_ident(head(fields).to_string(), kw);
@@ -2293,7 +2293,7 @@ pub fn xar_erl_render_if(tst: Val, thn: Val, els: Val, env: Val, stbl: Val, lvl:
 
 /// Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
 pub fn xar_erl_render_cond_loop(clauses: Val, env: Val, stbl: Val, lvl: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         ("nil", xar_erl_env_used(env))
     } else {
         let cl = head(clauses);
@@ -2343,11 +2343,11 @@ pub fn xar_erl_render_andor(hn: Val, args: Val, env: Val, stbl: Val, lvl: Val) -
     let pad = xar_indent(lvl);
     let cpad = xar_indent(al_wrap((lvl + 1)));
     let bpad = xar_indent(al_wrap((lvl + 2)));
-    if (n == 0) {
+    if (!pairp(args)) {
         ((if (hn == "and") { "true" } else { "nil" }), xar_erl_env_used(env))
-    } else if (n == 1) {
+    } else if ((n == 1) || (!pairp(tail(args)))) {
         xar_erl_expr(head(args), env, stbl, None, lvl)
-    } else if al_truthy(&(xar_erl_all_static_bool_p(args, env))) {
+    } else if ((n >= 2) && al_truthy(&(xar_erl_all_static_bool_p(args, env)))) {
         let (parts, u1) = xar_erl_expr_list(args, env, stbl, None);
         let op = (if (hn == "and") { "andalso" } else { "orelse" });
         (xar_indent_cont(xar_fmt_bin_chain(parts, op, "    ", 96), pad), u1)
@@ -2384,7 +2384,7 @@ pub fn xar_erl_case_guard_list(vnm: Val, keys: Val, kw: Val, acc: Val) -> Val {
 
 /// Render `(case ...)` datum arms into Erlang `case` clauses, using `when V =:= ...` guards for multi-key clauses and stopping at defaults.
 pub fn xar_erl_render_case_clauses(clauses: Val, env: Val, stbl: Val, lvl: Val, has_def: Val, acc: Val) -> Val {
-    if (clauses.is_none() || al_truthy(&(has_def))) {
+    if ((!pairp(clauses)) || al_truthy(&(has_def))) {
         let cpad = xar_indent(al_wrap((lvl + 1)));
         let final_acc = (if al_truthy(&(has_def)) { acc } else { cons(concat(cpad, "_ -> nil"), acc) });
         (reverse(final_acc), xar_erl_env_used(env))
@@ -2487,7 +2487,7 @@ pub fn xar_erl_render_match_alts(alts: Val, has_g: Val, guard: Val, body: Val, r
 
 /// Walk `(match ...)` clauses expanding `(or ...)` patterns, stopping after an unguarded wildcard, and appending `_ -> nil` if non-exhaustive.
 pub fn xar_erl_render_match_clauses(clauses: Val, env: Val, stbl: Val, is_adt: Val, lvl: Val, has_wild: Val, acc: Val) -> Val {
-    if (clauses.is_none() || al_truthy(&(has_wild))) {
+    if ((!pairp(clauses)) || al_truthy(&(has_wild))) {
         let cpad = xar_indent(al_wrap((lvl + 1)));
         let final_acc = (if al_truthy(&(has_wild)) { acc } else { cons(concat(cpad, "_ -> nil"), acc) });
         (reverse(final_acc), xar_erl_env_used(env))
@@ -2530,7 +2530,7 @@ pub fn xar_erl_render_match(scrut: Val, clauses: Val, env: Val, stbl: Val, lvl: 
 
 /// recv-match -> native Erlang `receive ... after ... end`!
 pub fn xar_erl_find_wild_clause(clauses: Val, env: Val, stbl: Val, is_adt: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         None
     } else {
         let cl = head(clauses);
@@ -2584,7 +2584,7 @@ pub fn xar_erl_render_recv_alts(alts: Val, has_g: Val, guard: Val, body: Val, wi
 
 /// Walk `recv-match` pattern clauses, expanding `(or ...)` patterns and rendering each into Erlang `receive` arms.
 pub fn xar_erl_render_recv_clauses(clauses: Val, wild_body: Val, env: Val, stbl: Val, is_adt: Val, lvl: Val, acc: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         (reverse(acc), xar_erl_env_used(env))
     } else {
         let cl = head(clauses);

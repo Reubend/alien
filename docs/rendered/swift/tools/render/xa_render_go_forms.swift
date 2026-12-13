@@ -163,7 +163,7 @@ func xarGoRenderIfChain(_ tst: Any?, _ thn: Any?, _ els: Any?, _ mode: Any?, _ l
 
 /// Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
 func xarGoRenderCondChain(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ isFirst: Any?, _ multiRet: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         if !(mode == "void") {
             let pad = xarGoIndent(lvl)
             let tail = (isFirst != nil ? xarGoEmitNilFallback(mode, lvl, multiRet) : pad + "} else {\n" + xarGoEmitNilFallback(mode, lvl + 1, multiRet) + pad + "}\n")
@@ -220,7 +220,7 @@ func xarGoSwitchKeysList(_ ks: Any?, _ acc: Any?) -> Any? {
 
 /// Emit Go `switch` `case`/`default` arms, dropping unreachable clauses after the first `t`/`else` default and filling missing returns.
 func xarGoRenderSwitchClauses(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ hasDef: Any?, _ multiRet: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         let acc2 = ((!(hasDef != nil) && !(mode == "void")) ? (xarGoIndent(lvl) + "default:\n" + xarGoEmitNilFallback(mode, lvl + 1, multiRet), acc) : acc)
         return bytesConcat(reverse(acc2))
     } else {

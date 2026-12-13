@@ -236,7 +236,7 @@ function xarSwRenderIfChain(tst, thn, els, mode, lvl, env, stbl, isFirst, acc) {
 // local
 /** @param {string} mode @param {bigint} lvl @param {boolean} isFirst @returns {string} */
 function xarSwRenderCondChain(clauses, mode, lvl, env, stbl, isFirst, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     if ((!(al_equal(mode, "void")))) {
       const pad = xarSwIndent(lvl);
       const tail_2 = (
@@ -295,7 +295,7 @@ function xarSwCaseKeysList(ks, acc) {
 // local
 /** @param {string} mode @param {bigint} lvl @param {boolean} hasDef @returns {string} */
 function xarSwRenderCaseClauses(clauses, mode, lvl, env, stbl, hasDef, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const pad = xarSwIndent(lvl);
     const acc2 = (
       al_truthy(hasDef)
@@ -359,7 +359,10 @@ function xarSwSwitchPatP(pat, env, stbl, allowOr) {
     return null;
   } else if ((symbolp(head(pat)) && al_eq(head(pat), sym("quote")))) {
     return true;
-  } else if ((al_truthy(allowOr) && symbolp(head(pat)) && al_eq(head(pat), sym("or")))) {
+  } else if ((al_truthy(allowOr) &&
+    symbolp(head(pat)) &&
+    al_eq(head(pat), sym("or")) &&
+    al_truthy(xarProperListP(tail(pat))))) {
     return xarAllP(
       tail(pat),
       ((p) => {
@@ -367,6 +370,7 @@ function xarSwSwitchPatP(pat, env, stbl, allowOr) {
       })
     );
   } else if ((symbolp(head(pat)) &&
+    al_truthy(xarProperListP(tail(pat))) &&
     (!(xarSwPrescanLookup("__sw_adts", al_str(head(pat)), env, stbl) === null)))) {
     return xarAllP(
       tail(pat),
@@ -385,6 +389,8 @@ function xarSwSwitchPatP(pat, env, stbl, allowOr) {
 function xarSwSwitchClausesP(clauses, env, stbl) {
   if ((clauses === null)) {
     return true;
+  } else if ((!pairp(clauses))) {
+    return null;
   } else {
     const cl = head(clauses);
     if ((!pairp(cl))) {
@@ -408,6 +414,7 @@ function xarSwCollectPatAdt(pat, env, stbl, ownerKey, seen) {
   } else {
     const vraw = (symbolp(pat) ? al_str(pat) : ((pairp(pat) &&
       symbolp(head(pat)) &&
+      al_truthy(xarProperListP(tail(pat))) &&
       al_truthy(xarAllP(
         tail(pat),
         ((a) => {
@@ -442,7 +449,7 @@ function xarSwCollectPatAdt(pat, env, stbl, ownerKey, seen) {
 /** Fold `xar-sw-collect-pat-adt` across the alternatives of an unguarded `(or ...)` pattern. */
 // local
 function xarSwCollectPatAdtList(pats, env, stbl, ownerKey, seen) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [ownerKey, seen];
   } else {
     const [ok2, seen2] = xarSwCollectPatAdt(head(pats), env, stbl, ownerKey, seen);
@@ -453,7 +460,7 @@ function xarSwCollectPatAdtList(pats, env, stbl, ownerKey, seen) {
 /** Collect unguarded ADT variant names covered by a `(match ...)` clause list to detect exhaustiveness. */
 // local
 function xarSwCollectAdtCovered(clauses, env, stbl, ownerKey, seen) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return [ownerKey, seen];
   } else {
     const cl = head(clauses);
@@ -509,7 +516,7 @@ function xarSwMergeOrEnv(env1, env2) {
 /** Render each alternative of a Swift `switch` `(or ...)` pattern from the same pre-`or` `env` so shared binder names match. */
 // local
 function xarSwRenderSwitchOrPats(pats, baseEnv, envAcc, stbl, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [reverse(acc), ((envAcc === null) ? baseEnv : envAcc)];
   } else {
     const [ps, env2] = xarSwRenderSwitchPat(head(pats), baseEnv, stbl);
@@ -521,7 +528,7 @@ function xarSwRenderSwitchOrPats(pats, baseEnv, envAcc, stbl, acc) {
 /** Render a list of Swift `switch` sub-patterns while accumulating newly bound pattern variables in `env`. */
 // local
 function xarSwRenderSwitchSubpats(pats, env, stbl, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [stringJoin(reverse(acc), ", "), env];
   } else {
     const [ps, env2] = xarSwRenderSwitchPat(head(pats), env, stbl);
@@ -623,7 +630,7 @@ function xarSwFmtSwitchCaseHdr(pat, hasG, guard, pad, env, stbl) {
 // local
 /** @param {string} mode @param {bigint} lvl @param {boolean} isAdt @param {boolean} isExh @param {boolean} hasDef @returns {string} */
 function xarSwRenderMatchSwitchClauses(clauses, mode, lvl, env, stbl, isAdt, isExh, hasDef, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const pad = xarSwIndent(lvl);
     const acc2 = (
       (al_truthy(hasDef) || al_truthy(isExh))
@@ -688,7 +695,7 @@ function xarSwJoinConds(cs) {
 // local
 /** @param {bigint} idx @param {string} scrut */
 function xarSwPatIdxConds(pats, idx, scrut, env, stbl, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return reverse(acc);
   } else {
     const c = xarSwPatCond(head(pats), (scrut + "[" + al_str(idx) + "]"), env, stbl);
@@ -700,7 +707,7 @@ function xarSwPatIdxConds(pats, idx, scrut, env, stbl, acc) {
 // local
 /** @param {string} scrut */
 function xarSwPatFieldConds(fields, pats, scrut, env, stbl, acc) {
-  if (((fields === null) || (pats === null))) {
+  if (((!pairp(fields)) || (!pairp(pats)))) {
     return reverse(acc);
   } else {
     const fnm = xarSwMemberIdent(al_str(head(fields)), xarEnvKw(env));
@@ -713,7 +720,7 @@ function xarSwPatFieldConds(fields, pats, scrut, env, stbl, acc) {
 // local
 /** @param {bigint} idx */
 function xarSwPatAdtCondArgs(pats, idx, env, stbl, accB, accC) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [stringJoin(reverse(accB), ", "), xarSwJoinConds(reverse(accC))];
   } else {
     const vn = ("_p" + al_str(idx));
@@ -752,7 +759,7 @@ function xarSwPatCond(pat, scrut, env, stbl) {
   } else if ((symbolp(head(pat)) && al_eq(head(pat), sym("or")))) {
     return ("(" + stringJoin(
       xarMapList(
-        tail(pat),
+        xarProperPrefix(tail(pat)),
         ((p) => {
           return xarSwPatCond(p, scrut, env, stbl);
         })
@@ -807,7 +814,7 @@ function xarSwAdtExtractExpr(qcase, arity, idx, access, cur, acc) {
 // local
 /** @param {string} qcase @param {bigint} arity @param {bigint} idx @param {string} access */
 function xarSwPatAdtBinds(qcase, arity, pats, idx, access, env, stbl, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return acc;
   } else {
     const ax = xarSwAdtExtractExpr(qcase, arity, idx, access, 0n, null);
@@ -858,7 +865,7 @@ function xarSwPatBinds(pat, access, env, stbl, acc) {
 // local
 /** @param {bigint} idx @param {string} access */
 function xarSwPatIdxBinds(pats, idx, access, env, stbl, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return acc;
   } else {
     return xarSwPatIdxBinds(tail(pats), al_wrap((idx + 1n)), access, env, stbl, xarSwPatBinds(head(pats), (access + "[" + al_str(idx) + "]"), env, stbl, acc));
@@ -869,7 +876,7 @@ function xarSwPatIdxBinds(pats, idx, access, env, stbl, acc) {
 // local
 /** @param {string} access */
 function xarSwPatFieldBinds(fields, pats, access, env, stbl, acc) {
-  if (((fields === null) || (pats === null))) {
+  if (((!pairp(fields)) || (!pairp(pats)))) {
     return acc;
   } else {
     const fnm = xarSwMemberIdent(al_str(head(fields)), xarEnvKw(env));
@@ -907,7 +914,7 @@ function xarSwGuardEnv(bnds, env) {
 // local
 /** @returns {boolean} */
 function xarSwPatsAnyBindP(pats, env, stbl) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return null;
   } else if (al_truthy(xarSwPatHasBindP(head(pats), env, stbl))) {
     return true;
@@ -944,7 +951,7 @@ function xarSwPatHasBindP(pat, env, stbl) {
 /** Flatten expanded alternatives of a binding `(or ...)` pattern for Swift fallback matching. */
 // local
 function xarSwExpandOrAlts(alts, env, stbl, acc) {
-  if ((alts === null)) {
+  if ((!pairp(alts))) {
     return reverse(acc);
   } else {
     return xarSwExpandOrAlts(tail(alts), env, stbl, xarRevPrepend(xarSwExpandBindingOrPat(head(alts), env, stbl), acc));
@@ -984,7 +991,7 @@ function xarSwPatProduct(heads, tailCombos, acc) {
 /** Expand each sub-pattern of a compound pattern into argument-list combinations. */
 // local
 function xarSwExpandPatArgs(args, env, stbl) {
-  if ((args === null)) {
+  if ((!pairp(args))) {
     return [null];
   } else {
     const hs = xarSwExpandBindingOrPat(head(args), env, stbl);
@@ -1038,7 +1045,7 @@ function xarSwPrependExpanded(pats, tail_2, acc) {
 /** Expand Swift fallback match clauses containing binding `(or ...)` patterns into per-alternative clauses. */
 // local
 function xarSwExpandMatchClauses(clauses, env, stbl, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return reverse(acc);
   } else {
     const cl = head(clauses);
@@ -1055,7 +1062,7 @@ function xarSwExpandMatchClauses(clauses, env, stbl, acc) {
 // local
 /** @param {string} scrut @param {string} mode @param {bigint} lvl @param {boolean} first @returns {string} */
 function xarSwRenderMatchIfClauses(scrut, clauses, mode, lvl, env, stbl, first, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const pad = xarSwIndent(lvl);
     if (al_equal(mode, "void")) {
       return bytesConcat(reverse((al_truthy(first) ? acc : cons((pad + "}\n"), acc))));

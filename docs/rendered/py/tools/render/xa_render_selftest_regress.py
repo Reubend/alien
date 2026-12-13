@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 68 fns, 0 structs | 30 effectful]
+# [Alien pure view (python) | 70 fns, 0 structs | 32 effectful]
 # effects: sys-exec=14
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -3779,6 +3779,31 @@ def xar_st_malformed_langs(cname: str, src: str, forms, langs):
         else:
             return (cname + "[" + lang + "]: " + str((al_at(tr, 1) if vecp(tr) else tr)))
 
+# Verify rendering `src` fails with an error message containing `want` (not a raw host exception) across every target in `langs`.
+# local
+# !caps: !try
+def xar_st_clean_err_all(src: str, langs: XarStrlist, want: str) -> bool:
+    pres = xar_parse_lisp(src)
+    if (head(pres) is None):
+        return None
+    else:
+        return xar_st_clean_err_loop(src, tail(pres), langs, want)
+
+# Tail-recursive helper checking clean error message substring across `langs`.
+# local
+# !caps: !try
+def xar_st_clean_err_loop(src: str, forms, langs: XarStrlist, want: str) -> bool:
+    if (langs is None):
+        return True
+    else:
+        r = xa_try((lambda : xar_render_program_src(src, forms, head(langs), None)))
+        if (vecp(r) and
+            (not al_eq(al_at(r, 0), sym("ok"))) and
+            al_truthy(xar_str_contains_p(str(al_at(r, 1)), want))):
+            return xar_st_clean_err_loop(src, forms, tail(langs), want)
+        else:
+            return None
+
 # Verify `--annotate` succeeds and preserves `needle` across every target language in `langs`.
 # local
 # !caps: !try
@@ -3825,7 +3850,21 @@ def xar_st_render_malformed():
         cons("dot-type", "(type T (a . b))\n"),
         cons("dot-call", "(def f (x) (+ 1 . x))\n"),
         cons("dot-while", "(def f () (while t . 1))\n"),
-        cons("dot-progn", "(def f () (progn 1 . 2))\n")
+        cons("dot-progn", "(def f () (progn 1 . 2))\n"),
+        cons("dot-match-tail", "(def f (x) (match x (1 2) . 3))\n"),
+        cons("dot-match-pat", "(def f (x) (match x ((Some . a) 1)))\n"),
+        cons("dot-match-or", "(def f (x) (match x ((or 1 . 2) 3)))\n"),
+        cons("dot-match-vec", "(def f (x) (match x ((vec a . b) 1)))\n"),
+        cons("dot-if-match", "(def f (x) (if-match (Some . a) x 1 0))\n"),
+        cons("dot-cond-tail", "(def f (x) (cond ((= x 1) 2) . 3))\n"),
+        cons("dot-case-tail", "(def f (x) (case x (1 2) . 3))\n"),
+        cons("dot-and", "(def f (x) (and x . 1))\n"),
+        cons("dot-or", "(def f (x) (or x . 1))\n"),
+        cons("dot-recv-match", "(def f () (recv-match (1 2) . 3))\n"),
+        cons("dot-req", "(def f (x) (requires (= x 1) . 2) x)\n"),
+        cons("dot-ens", "(def f (x) (ensures (= result 1) . 2) x)\n"),
+        cons("dot-dec", "(def f (x) (decreases x . 2) x)\n"),
+        cons("dot-impl-int", "(impl T int (def m (x) x) . 1)\n")
     ]
     fail = xar_st_malformed_loop(cases, langs)
     cf1 = [sym("def"), string_to_symbol("a b"), None, (bytes_byte(1) + "hi")]
@@ -3933,6 +3972,8 @@ def xar_st_render_malformed():
         xar_st_m_rs(sw_u_src, tail(xar_parse_lisp(sw_u_src)), "swift", None),
         "typealias U = Any?"
     )
+    rec_dot_ok = xar_st_clean_err_all("(def f (x) (match x ((record (:a 1) . 2) 3)))\n", ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:")
+    rec_fld_ok = xar_st_clean_err_all("(def f (x) (match x ((record (:a . 1)) 3)))\n", ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:")
     cmp_ok = (
         (
             (
@@ -3940,7 +3981,15 @@ def xar_st_render_malformed():
                     (
                         (
                             (
-                                ((sw_u_ok if al_truthy(bd_ok) else None) if al_truthy(vc_ok) else None)
+                                (
+                                    (
+                                        ((rec_fld_ok if al_truthy(rec_dot_ok) else None) if al_truthy(sw_u_ok) else None)
+                                        if al_truthy(bd_ok)
+                                        else None
+                                    )
+                                    if al_truthy(vc_ok)
+                                    else None
+                                )
                                 if al_truthy(ann_ok)
                                 else None
                             )

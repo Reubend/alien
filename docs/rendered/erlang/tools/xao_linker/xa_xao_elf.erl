@@ -5379,19 +5379,23 @@ xal_dbg_patch_elf_bss_size(Bs, BssSize) ->
             case ((BssHdr < 176) orelse (al_wrap((BssHdr + 64)) > al_len(Bs))) of
                 true -> nil;
                 false ->
+                    Max60 = 1152921504606846975,
                     PVaddr = xal_elf_u64le(Bs, 136),
                     PMemsz = xal_elf_u64le(Bs, 160),
                     ShAddr = xal_elf_u64le(Bs, al_wrap((BssHdr + 16))),
                     ShSzOff = al_wrap((BssHdr + 32)),
                     ShSz = xal_elf_u64le(Bs, ShSzOff),
+                    Delta = al_wrap((BssSize - 180224)),
                     case (not ((PVaddr >= 0) andalso
                         (PMemsz >= 0) andalso
                         (ShAddr >= PVaddr) andalso
                         (ShSz >= 0) andalso
-                        (al_wrap((ShAddr + ShSz)) =:= al_wrap((PVaddr + PMemsz))))) of
+                        (ShSz =< al_wrap((Max60 - ShAddr))) andalso
+                        (PMemsz =< al_wrap((Max60 - PVaddr))) andalso
+                        (al_wrap((ShAddr + ShSz)) =:= al_wrap((PVaddr + PMemsz))) andalso
+                        (Delta =< al_wrap((Max60 - al_wrap((PVaddr + PMemsz))))))) of
                         true -> nil;
                         false ->
-                            Delta = al_wrap((BssSize - 180224)),
                             NewMemsz = al_wrap((PMemsz + Delta)),
                             NewShSz = al_wrap((ShSz + Delta)),
                             bytes_concat(

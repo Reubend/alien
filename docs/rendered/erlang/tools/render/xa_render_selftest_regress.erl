@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 68 fns, 0 structs | 30 effectful]
+% [Alien pure view (erlang) | 70 fns, 0 structs | 32 effectful]
 % effects: sys-exec=14
 -module(alien_mod).
 -export([xar_st_wave2_typing/1, xar_st_sol_1_shebang_eof/1, xar_st_neon_n23_n24_n25/1, xar_st_t7_types_all_langs/1, xar_st_max_line_len_loop/4, xar_st_readable_multiline/1, xar_st_r17_improper_case_ok/2, xar_st_check_erl_str/2, xar_st_neon_r1_r9/1, xar_st_run_erl/5, xar_st_repeat_a/2, xar_st_neon_r10_r17/1, xar_st_neon_r1_r17/1, xar_st_repeat_byte/3, xar_st_neon_adv_h1_h6/1, xar_st_neon_adv_m1_l2/1, xar_st_neon_adv_extra/1, xar_st_neon_adv_12/1, xar_st_render_all7/2, xar_st_validate_all7/4, xar_st_w8_slash_adt_ok/1, xar_st_w8_slash_mod_ok/2, xar_st_w8_ctor_mangle/1, xar_st_w8_bug_render/1, xar_st_t9a_src/0, xar_st_t9a_rs_src/0, xar_st_t9a_rs_shim/0, xar_st_t9a_py_tail/0, xar_st_t9a_js_tail/0, xar_st_t9a_py_ok/1, xar_st_t9a_js_ok/1, xar_st_t9a_ts_ok/1, xar_st_t9a_rs_ok/1, xar_st_t9a_go_ok/1, xar_st_t9a_erl_ok/1, xar_st_t9a_cpp_extra_src/0, xar_st_t9a_cpp_ok/2, xar_st_t9a_cmp_ok/2, xar_st_t9a_types_all_langs/1, xar_st_cpp_check_one/3, xar_st_cpp/1, xar_st_t9a_fix_src/0, xar_st_t9a_fix_rs_src/0, xar_st_t9a_fix_or_src/0, xar_st_t9a_fix_py_tail/0, xar_st_t9a_fix_js_tail/0, xar_st_t9a_fix_py_ok/1, xar_st_t9a_fix_js_ok/1, xar_st_t9a_fix_ts_ok/1, xar_st_t9a_fix_rs_ok/2, xar_st_t9a_fix_go_ok/1, xar_st_t9a_fix_erl_ok/1, xar_st_t9a_fix_cpp_ok/1, xar_st_t9a_fixes/1, xar_st_cpp_nest_acc/2, xar_st_cpp_regress/1, xar_st_audit_len_nan/1, xar_st_render_esc_inject/1, xar_st_render_malformed/0, xar_st_t9b_src/0]).
@@ -3426,6 +3426,34 @@ end))
             end
     end.
 
+%% Verify rendering `src` fails with an error message containing `want` (not a raw host exception) across every target in `langs`.
+% local
+% !caps: !try
+% -spec xar_st_clean_err_all(string(), xar_strlist(), string()) -> boolean().
+xar_st_clean_err_all(Src, Langs, Want) ->
+    Pres = xar_parse_lisp(Src),
+    case al_null(al_car(Pres)) of
+        true -> nil;
+        false -> xar_st_clean_err_loop(Src, al_cdr(Pres), Langs, Want)
+    end.
+
+%% Tail-recursive helper checking clean error message substring across `langs`.
+% local
+% !caps: !try
+% -spec xar_st_clean_err_loop(string(), any(), xar_strlist(), string()) -> boolean().
+xar_st_clean_err_loop(Src, Forms, Langs, Want) ->
+    case (Langs =:= nil orelse Langs =:= []) of
+        true -> true;
+        false ->
+            R = al_try(fun() -> xar_render_program_src(Src, Forms, al_car(Langs), nil) end),
+            case ((is_tuple(R) andalso element(1, R) =:= al_vec) andalso
+                (not (al_at(R, 0) =:= ok)) andalso
+                al_truthy(xar_str_contains_p(al_str(al_at(R, 1)), Want))) of
+                true -> xar_st_clean_err_loop(Src, Forms, al_cdr(Langs), Want);
+                false -> nil
+            end
+    end.
+
 %% Verify `--annotate` succeeds and preserves `needle` across every target language in `langs`.
 % local
 % !caps: !try
@@ -3472,7 +3500,21 @@ xar_st_render_malformed() ->
         al_cons("dot-type", "(type T (a . b))\n"),
         al_cons("dot-call", "(def f (x) (+ 1 . x))\n"),
         al_cons("dot-while", "(def f () (while t . 1))\n"),
-        al_cons("dot-progn", "(def f () (progn 1 . 2))\n")
+        al_cons("dot-progn", "(def f () (progn 1 . 2))\n"),
+        al_cons("dot-match-tail", "(def f (x) (match x (1 2) . 3))\n"),
+        al_cons("dot-match-pat", "(def f (x) (match x ((Some . a) 1)))\n"),
+        al_cons("dot-match-or", "(def f (x) (match x ((or 1 . 2) 3)))\n"),
+        al_cons("dot-match-vec", "(def f (x) (match x ((vec a . b) 1)))\n"),
+        al_cons("dot-if-match", "(def f (x) (if-match (Some . a) x 1 0))\n"),
+        al_cons("dot-cond-tail", "(def f (x) (cond ((= x 1) 2) . 3))\n"),
+        al_cons("dot-case-tail", "(def f (x) (case x (1 2) . 3))\n"),
+        al_cons("dot-and", "(def f (x) (and x . 1))\n"),
+        al_cons("dot-or", "(def f (x) (or x . 1))\n"),
+        al_cons("dot-recv-match", "(def f () (recv-match (1 2) . 3))\n"),
+        al_cons("dot-req", "(def f (x) (requires (= x 1) . 2) x)\n"),
+        al_cons("dot-ens", "(def f (x) (ensures (= result 1) . 2) x)\n"),
+        al_cons("dot-dec", "(def f (x) (decreases x . 2) x)\n"),
+        al_cons("dot-impl-int", "(impl T int (def m (x) x) . 1)\n")
     ],
     Fail = xar_st_malformed_loop(Cases, Langs),
     Cf1 = [def, al_sym("a b"), nil, (bytes_byte(1) ++ "hi")],
@@ -3578,6 +3620,16 @@ xar_st_render_malformed() ->
         xar_st_m_rs(SwUSrc, al_cdr(xar_parse_lisp(SwUSrc)), "swift", nil),
         "typealias U = Any?"
     ),
+    RecDotOk = xar_st_clean_err_all(
+        "(def f (x) (match x ((record (:a 1) . 2) 3)))\n",
+        ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"],
+        "Match error:"
+    ),
+    RecFldOk = xar_st_clean_err_all(
+        "(def f (x) (match x ((record (:a . 1)) 3)))\n",
+        ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"],
+        "Match error:"
+    ),
     CmpOk = case (al_at(Cr1, 0) =:= ok) of
         true ->
             case (al_car(al_at(Cr1, 1)) =:= Cf1) of
@@ -3594,7 +3646,15 @@ xar_st_render_malformed() ->
                                                         true ->
                                                             case al_truthy(VcOk) of
                                                                 true ->
-                                                                    case al_truthy(BdOk) of true -> SwUOk; false -> nil end;
+                                                                    case al_truthy(BdOk) of
+                                                                        true ->
+                                                                            case al_truthy(SwUOk) of
+                                                                                true ->
+                                                                                    case al_truthy(RecDotOk) of true -> RecFldOk; false -> nil end;
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
                                                                 false -> nil
                                                             end;
                                                         false -> nil

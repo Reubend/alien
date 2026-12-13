@@ -494,14 +494,16 @@ func xarT18Equal(a any, b any) any {
 // Validate/translate a record type's fields, only testing present optional fields.
 // local
 func xarT18RecordType(fs any, v any, aliases any, seen any, lang string, checks any, counts any) any {
-	if (fs == nil) {
+	if (!pairp(fs)) {
 		return xarT18All(reverse(alCons(xarT18SizeTest(v, counts), checks)))
 	} else if alEq(alHead(fs), alSym("&open")) {
 		return xarT18All(reverse(checks))
+	} else if (!(pairp(alHead(fs)) && pairp(alTail(alHead(fs))))) {
+		return xarT18RecordType(alTail(fs), v, aliases, seen, lang, checks, counts)
 	} else {
 		f := alHead(fs)
 		key := []any{alSym("quote"), alHead(f)}
-		opt := alEq(alHead(alTail(f)), alSym(":opt"))
+		opt := (alEq(alHead(alTail(f)), alSym(":opt")) && pairp(alTail(alTail(f))))
 		has := xarT18Op(alSym("__xar_t18_map_has"), v, key)
 		ty := func() any { if alTruthy(opt) { return nth(2, f) }; return alHead(alTail(f)) }()
 		test := xarT18TypeTest(ty, xarT18Op(alSym("__xar_t18_map_get"), v, key), aliases, seen, lang)
@@ -780,6 +782,8 @@ func xarT18OrPlan(ps any, v any, aliases any, lang string, ts any) any {
 		} else {
 			return []any{alCons(alSym("or"), reverse(ts)), nil}
 		}
+	} else if (!pairp(ps)) {
+		panic("Match error: invalid or-pattern")
 	} else {
 		p := xarT18Plan(alHead(ps), v, aliases, lang)
 		bs := alAt(p, 1)
@@ -799,7 +803,7 @@ func xarT18Field(f any) any {
 	n := xarProperListLen(f)
 	k := func() any { if pairp(f) { return alHead(f) }; return nil }()
 	ks := func() any { if symbolp(k) { return alStr(k) }; return "" }()
-	opt := (pairp(f) && alEq(alHead(alTail(f)), alSym(":opt")))
+	opt := (pairp(f) && pairp(alTail(f)) && alEq(alHead(alTail(f)), alSym(":opt")))
 	if ((!pairp(f)) ||
 		(n < 1) ||
 		(n > 4) ||
@@ -882,14 +886,14 @@ func xarT18FieldType(raw any, key any, index map[any]any) any {
 // Search record fields, distinguishing impossible keys in closed records from unknown open rows.
 // local
 func xarT18FieldTypeLoop(fs any, key any) any {
-	if (fs == nil) {
+	if (!pairp(fs)) {
 		return nil
 	} else if alEq(alHead(fs), alSym("&open")) {
 		return alSym("any")
-	} else if (!pairp(alHead(fs))) {
+	} else if (!(pairp(alHead(fs)) && pairp(alTail(alHead(fs))))) {
 		return alSym("any")
 	} else if alEq(caar(fs), key) {
-		if alEq(alHead(alTail(alHead(fs))), alSym(":opt")) {
+		if (alEq(alHead(alTail(alHead(fs))), alSym(":opt")) && pairp(alTail(alTail(alHead(fs))))) {
 			return nth(2, alHead(fs))
 		} else {
 			return alHead(alTail(alHead(fs)))
@@ -902,7 +906,7 @@ func xarT18FieldTypeLoop(fs any, key any) any {
 // Keep a native field type only when all possible union projections agree on it.
 // local
 func xarT18FieldTypeUnion(ts any, key any, index map[any]any, hit any) any {
-	if (ts == nil) {
+	if (!pairp(ts)) {
 		return hit
 	} else {
 		ty := xarT18FieldType(alHead(ts), key, index)
@@ -960,6 +964,8 @@ func xarT18NativeField(lang string, key any, v any, rhs any, index map[any]any) 
 func xarT18RecordPlan(fs any, v any, aliases any, lang string, seen any, tests any, counts any, bs any) any {
 	if (fs == nil) {
 		return []any{xarT18All(reverse(alCons(xarT18SizeTest(v, counts), tests))), reverse(bs)}
+	} else if (!pairp(fs)) {
+		panic("Match error: malformed record pattern")
 	} else if alEq(alHead(fs), alSym("&open")) {
 		if (alTail(fs) == nil) {
 			return []any{xarT18All(reverse(tests)), reverse(bs)}
@@ -1205,7 +1211,7 @@ func xarT18KnownNominalP(h any, index map[any]any) bool {
 // Descend through nominal fields in source order without executing an outer binder early.
 // local
 func xarT18ProbeNominal(ps any, name any, v any, i int64, aliases any, lang string, state []any) []any {
-	if (ps == nil) {
+	if (!pairp(ps)) {
 		return state
 	} else {
 		return xarT18ProbeNominal(
@@ -1267,6 +1273,8 @@ func xarT18ProbeField(f any, v any, aliases any, lang string, state []any) (any,
 func xarT18ProbeFields(fs any, v any, aliases any, lang string, state []any, seen map[any]any, counts any) []any {
 	if (fs == nil) {
 		return xarT18ProbeTest(xarT18SizeTest(v, counts), state)
+	} else if (!pairp(fs)) {
+		panic("Match error: malformed record pattern")
 	} else if alEq(alHead(fs), alSym("&open")) {
 		if (alTail(fs) == nil) {
 			return state

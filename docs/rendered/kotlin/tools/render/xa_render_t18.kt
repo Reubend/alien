@@ -274,16 +274,19 @@ private fun xarT18Equal(a: Any?, b: Any?): Any? {
 // Validate/translate a record type's fields, only testing present optional fields.
 private fun xarT18RecordType(fs: Any?, v: Any?, aliases: Any?, seen: Any?, lang: String, checks: Any?, counts: Any?): Any? {
     when {
-        fs == null -> {
+        !pairp(fs) -> {
             return xarT18All(reverse(Pair(xarT18SizeTest(v, counts), checks)))
         }
         fs.first == "&open" -> {
             return xarT18All(reverse(checks))
         }
+        !(pairp(fs.first) && pairp(fs.first.second)) -> {
+            return xarT18RecordType(fs.second, v, aliases, seen, lang, checks, counts)
+        }
         else -> {
             val f = fs.first
             val key = listOf("quote", f.first)
-            val opt = cadr(f) == ":opt"
+            val opt = (cadr(f) == ":opt" && pairp(cddr(f)))
             val has = xarT18Op("__xar_t18_map_has", v, key)
             val ty = if (opt != null) nth(2L, f) else cadr(f)
             val test = xarT18TypeTest(ty, xarT18Op("__xar_t18_map_get", v, key), aliases, seen, lang)
@@ -577,24 +580,30 @@ private fun xarT18DefaultBindsP(bs: Any?): Boolean {
 
 // Match refutable alternatives that bind nothing; binding alternatives need a selection slot.
 private fun xarT18OrPlan(ps: Any?, v: Any?, aliases: Any?, lang: String, ts: Any?): Any? {
-    if (ps == null) {
-        if (ts == null) {
-            error("Match error: invalid or-pattern")
-        } else {
-            return listOf(Pair("or", reverse(ts)), null)
+    when {
+        ps == null -> {
+            if (ts == null) {
+                error("Match error: invalid or-pattern")
+            } else {
+                return listOf(Pair("or", reverse(ts)), null)
+            }
         }
-    } else {
-        val p = xarT18Plan(ps.first, v, aliases, lang)
-        val bs = p[1]
-        when {
-            xarT18DefaultBindsP(bs) -> {
-                error("Match error: record pattern defaults are not allowed inside an or pattern")
-            }
-            bs != null -> {
-                return xarT18Unsupported("binding or pattern within a typed arm", lang)
-            }
-            else -> {
-                return xarT18OrPlan(ps.second, v, aliases, lang, Pair(p[0], ts))
+        !pairp(ps) -> {
+            error("Match error: invalid or-pattern")
+        }
+        else -> {
+            val p = xarT18Plan(ps.first, v, aliases, lang)
+            val bs = p[1]
+            when {
+                xarT18DefaultBindsP(bs) -> {
+                    error("Match error: record pattern defaults are not allowed inside an or pattern")
+                }
+                bs != null -> {
+                    return xarT18Unsupported("binding or pattern within a typed arm", lang)
+                }
+                else -> {
+                    return xarT18OrPlan(ps.second, v, aliases, lang, Pair(p[0], ts))
+                }
             }
         }
     }
@@ -605,7 +614,7 @@ private fun xarT18Field(f: Any?): Any? {
     val n = xarProperListLen(f)
     val k = if (pairp(f)) f.first else null
     val ks = if (symbolp(k)) k.toString() else ""
-    val opt = (pairp(f) && cadr(f) == ":opt")
+    val opt = (pairp(f) && pairp(f.second) && cadr(f) == ":opt")
     when {
         (!pairp(f) || n < 1L || n > 4L || (opt != null && n < 3L) || (!(opt != null) && n > 2L)) -> {
             error("Match error: malformed record field pattern " + formatSexp(f) + ", expected (:k), (:k p), (:k :opt p) or (:k :opt binder default)")
@@ -703,17 +712,17 @@ private fun xarT18FieldType(raw: Any?, key: Any?, index: Map<Any?, Any?>): Any? 
 // Search record fields, distinguishing impossible keys in closed records from unknown open rows.
 private fun xarT18FieldTypeLoop(fs: Any?, key: Any?): Any? {
     when {
-        fs == null -> {
+        !pairp(fs) -> {
             return null
         }
         fs.first == "&open" -> {
             return "any"
         }
-        !pairp(fs.first) -> {
+        !(pairp(fs.first) && pairp(fs.first.second)) -> {
             return "any"
         }
         caar(fs) == key -> {
-            if (cadr(fs.first) == ":opt") {
+            if (cadr(fs.first) == ":opt" && pairp(cddr(fs.first))) {
                 return nth(2L, fs.first)
             } else {
                 return cadr(fs.first)
@@ -727,7 +736,7 @@ private fun xarT18FieldTypeLoop(fs: Any?, key: Any?): Any? {
 
 // Keep a native field type only when all possible union projections agree on it.
 private fun xarT18FieldTypeUnion(ts: Any?, key: Any?, index: Map<Any?, Any?>, hit: Any?): Any? {
-    if (ts == null) {
+    if (!pairp(ts)) {
         return hit
     } else {
         val ty = xarT18FieldType(ts.first, key, index)
@@ -791,6 +800,9 @@ private fun xarT18RecordPlan(fs: Any?, v: Any?, aliases: Any?, lang: String, see
     when {
         fs == null -> {
             return listOf(xarT18All(reverse(Pair(xarT18SizeTest(v, counts), tests))), reverse(bs))
+        }
+        !pairp(fs) -> {
+            error("Match error: malformed record pattern")
         }
         fs.first == "&open" -> {
             if (fs.second == null) {
@@ -1036,7 +1048,7 @@ private fun xarT18KnownNominalP(h: Any?, index: Map<Any?, Any?>): Boolean {
 
 // Descend through nominal fields in source order without executing an outer binder early.
 private fun xarT18ProbeNominal(ps: Any?, name: Any?, v: Any?, i: Long, aliases: Any?, lang: String, state: List<Any?>): List<Any?> {
-    if (ps == null) {
+    if (!pairp(ps)) {
         return state
     } else {
         return xarT18ProbeNominal(
@@ -1091,6 +1103,9 @@ private fun xarT18ProbeFields(fs: Any?, v: Any?, aliases: Any?, lang: String, st
     when {
         fs == null -> {
             return xarT18ProbeTest(xarT18SizeTest(v, counts), state)
+        }
+        !pairp(fs) -> {
+            error("Match error: malformed record pattern")
         }
         fs.first == "&open" -> {
             if (fs.second == null) {

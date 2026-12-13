@@ -1422,14 +1422,14 @@ private fun xarKtRenderStdBuiltin(hn: String, args: Any?, n: Long, env: Any?, st
     when {
         (xarStrEq2(hn, "and", "or")) != null -> {
             when {
-                n == 0L -> {
+                !pairp(args) -> {
                     if (hn == "and") {
                         return "true"
                     } else {
                         return "false"
                     }
                 }
-                n == 1L -> {
+                (n == 1L || !pairp(args.second)) -> {
                     return xarKtRenderExpr(args.first, env, stbl)
                 }
                 else -> {
@@ -1450,10 +1450,10 @@ private fun xarKtRenderStdBuiltin(hn: String, args: Any?, n: Long, env: Any?, st
         }
         (hn == "string-append" || hn == "cat" || hn == "str-cat") -> {
             when {
-                args == null -> {
+                !pairp(args) -> {
                     return "\"\""
                 }
-                args.second == null -> {
+                !pairp(args.second) -> {
                     return xarKtRenderExpr(args.first, env, stbl)
                 }
                 else -> {

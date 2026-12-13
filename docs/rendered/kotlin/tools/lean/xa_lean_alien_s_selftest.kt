@@ -122,6 +122,17 @@ private fun xalAsNegMatrixA(): List<List<Any?>> {
             d,
             "duplicate let binding"
         ),
+        listOf(
+            "(def f ((x i64)) -> i64 (let ((a i64 1) . 2) (return a)))",
+            d,
+            "unsupported statement let"
+        ),
+        listOf(
+            "(def f ((x i64)) -> i64 (let* ((a i64 1) . 2) (return a)))",
+            d,
+            "unsupported statement let*"
+        ),
+        listOf("(def f ((x i64)) -> i64 (let 123 (return x)))", d, "unsupported statement let"),
         listOf("(def f ((x i64)) -> i64 (return 1.5))", d, "f64")
     )
 }

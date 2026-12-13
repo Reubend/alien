@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 68 fns, 0 structs | 30 effectful]
+// [Alien pure view (rust) | 70 fns, 0 structs | 32 effectful]
 // effects: sys-exec=14
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -3518,6 +3518,40 @@ fn xar_st_malformed_langs(cname: String, src: String, forms: Val, langs: Val) ->
     }
 }
 
+/// Verify rendering `src` fails with an error message containing `want` (not a raw host exception) across every target in `langs`.
+// local
+// !caps: !try
+fn xar_st_clean_err_all(src: String, langs: XarStrlist, want: String) -> bool {
+    let pres = xar_parse_lisp(src);
+    if head(pres).is_none() {
+        None
+    } else {
+        xar_st_clean_err_loop(src, tail(pres), langs, want)
+    }
+}
+
+/// Tail-recursive helper checking clean error message substring across `langs`.
+// local
+// !caps: !try
+fn xar_st_clean_err_loop(src: String, forms: Val, langs: XarStrlist, want: String) -> bool {
+    if langs.is_none() {
+        true
+    } else {
+        let r = xa_try(
+            (|| {
+                xar_render_program_src(src, forms, head(langs), None)
+            })
+        );
+        if (vecp(r) &&
+            (!(al_eq(al_at(r, 0), sym("ok")))) &&
+            al_truthy(&(xar_str_contains_p((al_at(r, 1)).to_string(), want)))) {
+            xar_st_clean_err_loop(src, forms, tail(langs), want)
+        } else {
+            None
+        }
+    }
+}
+
 /// Verify `--annotate` succeeds and preserves `needle` across every target language in `langs`.
 // local
 // !caps: !try
@@ -3568,7 +3602,21 @@ pub fn xar_st_render_malformed() -> Val {
         cons("dot-type", "(type T (a . b))\n"),
         cons("dot-call", "(def f (x) (+ 1 . x))\n"),
         cons("dot-while", "(def f () (while t . 1))\n"),
-        cons("dot-progn", "(def f () (progn 1 . 2))\n")
+        cons("dot-progn", "(def f () (progn 1 . 2))\n"),
+        cons("dot-match-tail", "(def f (x) (match x (1 2) . 3))\n"),
+        cons("dot-match-pat", "(def f (x) (match x ((Some . a) 1)))\n"),
+        cons("dot-match-or", "(def f (x) (match x ((or 1 . 2) 3)))\n"),
+        cons("dot-match-vec", "(def f (x) (match x ((vec a . b) 1)))\n"),
+        cons("dot-if-match", "(def f (x) (if-match (Some . a) x 1 0))\n"),
+        cons("dot-cond-tail", "(def f (x) (cond ((= x 1) 2) . 3))\n"),
+        cons("dot-case-tail", "(def f (x) (case x (1 2) . 3))\n"),
+        cons("dot-and", "(def f (x) (and x . 1))\n"),
+        cons("dot-or", "(def f (x) (or x . 1))\n"),
+        cons("dot-recv-match", "(def f () (recv-match (1 2) . 3))\n"),
+        cons("dot-req", "(def f (x) (requires (= x 1) . 2) x)\n"),
+        cons("dot-ens", "(def f (x) (ensures (= result 1) . 2) x)\n"),
+        cons("dot-dec", "(def f (x) (decreases x . 2) x)\n"),
+        cons("dot-impl-int", "(impl T int (def m (x) x) . 1)\n")
     ];
     let fail = xar_st_malformed_loop(cases, langs);
     let cf1 = vec![sym("def"), string_to_symbol("a b"), None, concat(bytes_byte(1), "hi")];
@@ -3685,6 +3733,8 @@ pub fn xar_st_render_malformed() -> Val {
         xar_st_m_rs(sw_u_src, tail(xar_parse_lisp(sw_u_src)), "swift", None),
         "typealias U = Any?"
     );
+    let rec_dot_ok = xar_st_clean_err_all("(def f (x) (match x ((record (:a 1) . 2) 3)))\n", vec!["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:");
+    let rec_fld_ok = xar_st_clean_err_all("(def f (x) (match x ((record (:a . 1)) 3)))\n", vec!["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:");
     let cmp_ok = if al_eq(al_at(cr1, 0), sym("ok")) {
         if (head(al_at(cr1, 1)) == cf1) {
             if al_eq(al_at(cr2, 0), sym("ok")) {
@@ -3692,7 +3742,19 @@ pub fn xar_st_render_malformed() -> Val {
                     if al_truthy(&(dp_ok)) {
                         if al_truthy(&(sh_ok)) {
                             if al_truthy(&(ann_ok)) {
-                                (if al_truthy(&(vc_ok)) { (if al_truthy(&(bd_ok)) { sw_u_ok } else { None }) } else { None })
+                                if al_truthy(&(vc_ok)) {
+                                    if al_truthy(&(bd_ok)) {
+                                        if al_truthy(&(sw_u_ok)) {
+                                            (if al_truthy(&(rec_dot_ok)) { rec_fld_ok } else { None })
+                                        } else {
+                                            None
+                                        }
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                }
                             } else {
                                 None
                             }

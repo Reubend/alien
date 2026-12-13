@@ -220,7 +220,7 @@ fn xar_kt_render_if_chain(tst: Val, thn: Val, els: Val, mode: String, lvl: i64, 
 /// Emit Kotlin `when { ... }` branches for `(cond ...)` clauses.
 // local
 fn xar_kt_render_cond_branches(clauses: Val, mode: String, lvl: i64, env: Val, stbl: Val, has_def: bool, acc: Val) -> String {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         let pad = xar_kt_indent(lvl);
         let acc2 = if (al_truthy(&(has_def)) || (mode == "void")) {
             acc
@@ -272,7 +272,7 @@ fn xar_kt_case_keys_list(ks: Val, acc: Val) -> String {
 /// Emit Kotlin `when (key)` arms for `(case ...)`, adding `else ->` when needed in value-returning modes.
 // local
 fn xar_kt_render_case_clauses(clauses: Val, mode: String, lvl: i64, env: Val, stbl: Val, has_def: bool, acc: Val) -> String {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         let pad = xar_kt_indent(lvl);
         let acc2 = if (al_truthy(&(has_def)) || (mode == "void")) {
             acc
@@ -340,6 +340,7 @@ fn xar_kt_when_subj_pat_p(pat: Val, env: Val, stbl: Val) -> bool {
     } else if (symbolp(head(pat)) && al_eq(head(pat), sym("quote"))) {
         true
     } else if (symbolp(head(pat)) &&
+        al_truthy(&(xar_proper_list_p(tail(pat)))) &&
         (!((xar_kt_prescan_lookup("__kt_adts", head(pat).to_string(), env, stbl)).is_none()))) {
         xar_all_p(
             tail(pat),
@@ -360,6 +361,7 @@ fn xar_kt_collect_pat_adt(pat: Val, env: Val, stbl: Val, owner_key: Val, seen: V
     } else {
         let vraw = (if symbolp(pat) { pat.to_string() } else { (if (pairp(pat) &&
             symbolp(head(pat)) &&
+            al_truthy(&(xar_proper_list_p(tail(pat)))) &&
             al_truthy(&(xar_all_p(
                 tail(pat),
                 (|a| {
@@ -385,7 +387,7 @@ fn xar_kt_collect_pat_adt(pat: Val, env: Val, stbl: Val, owner_key: Val, seen: V
 /// Fold `xar-kt-collect-pat-adt` across the alternatives of an unguarded `(or ...)` pattern.
 // local
 fn xar_kt_collect_pat_adt_list(pats: Val, env: Val, stbl: Val, owner_key: Val, seen: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         (owner_key, seen)
     } else {
         let (ok2, seen2) = xar_kt_collect_pat_adt(head(pats), env, stbl, owner_key, seen);
@@ -396,7 +398,7 @@ fn xar_kt_collect_pat_adt_list(pats: Val, env: Val, stbl: Val, owner_key: Val, s
 /// Collect unguarded ADT variant names covered by a `(match ...)` clause list to detect exhaustiveness.
 // local
 fn xar_kt_collect_adt_covered(clauses: Val, env: Val, stbl: Val, owner_key: Val, seen: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         (owner_key, seen)
     } else {
         let cl = head(clauses);
@@ -452,6 +454,8 @@ fn xar_kt_pat_head_key(pat: Val, env: Val, stbl: Val) -> Val {
 fn xar_kt_when_subj_ok_p(clauses: Val, env: Val, stbl: Val, seen: Val) -> bool {
     if clauses.is_none() {
         true
+    } else if (!pairp(clauses)) {
+        None
     } else {
         let cl = head(clauses);
         if (!pairp(cl)) {
@@ -477,7 +481,7 @@ fn xar_kt_when_subj_ok_p(clauses: Val, env: Val, stbl: Val, seen: Val) -> bool {
 /// Collect Kotlin `val x = scrut.field` bindings for an ADT or struct pattern's positional arguments.
 // local
 fn xar_kt_pat_field_binds(fnames: Val, pats: Val, access: String, env: Val, stbl: Val, acc: Val) -> Val {
-    if (fnames.is_none() || pats.is_none()) {
+    if ((!pairp(fnames)) || (!pairp(pats))) {
         acc
     } else {
         xar_kt_pat_field_binds(tail(fnames), tail(pats), access, env, stbl, xar_kt_pat_binds(head(pats), concat(access, ".", head(fnames)), env, stbl, acc))
@@ -487,7 +491,7 @@ fn xar_kt_pat_field_binds(fnames: Val, pats: Val, access: String, env: Val, stbl
 /// Collect indexed element bindings for `(list ...)` / `(vec ...)` patterns in Kotlin.
 // local
 fn xar_kt_pat_idx_binds(pats: Val, idx: i64, access: String, env: Val, stbl: Val, acc: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         acc
     } else {
         xar_kt_pat_idx_binds(tail(pats), al_wrap((idx + 1)), access, env, stbl, xar_kt_pat_binds(head(pats), concat(access, "[", idx.to_string(), "]"), env, stbl, acc))
@@ -595,7 +599,7 @@ fn xar_kt_when_subj_lhs(pat: Val, env: Val, stbl: Val, is_adt: bool) -> String {
 /// Emit Kotlin `when (scrut)` branches for unguarded distinct ADT/literal `(match ...)` clauses.
 // local
 fn xar_kt_render_match_subj_clauses(scrut: String, clauses: Val, mode: String, lvl: i64, env: Val, stbl: Val, is_adt: bool, is_exh: bool, has_def: bool, acc: Val) -> String {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         let pad = xar_kt_indent(lvl);
         let acc2 = if (al_truthy(&(has_def)) || al_truthy(&(is_exh)) || (mode == "void")) {
             acc
@@ -643,7 +647,7 @@ fn xar_kt_join_conds(cs: Val) -> String {
 /// Build element sub-pattern predicates for `(list ...)` / `(vec ...)` patterns in Kotlin.
 // local
 fn xar_kt_pat_idx_conds(pats: Val, idx: i64, scrut: String, env: Val, stbl: Val, acc: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         reverse(acc)
     } else {
         let c = xar_kt_pat_cond(head(pats), concat(scrut, "[", idx.to_string(), "]"), env, stbl);
@@ -654,7 +658,7 @@ fn xar_kt_pat_idx_conds(pats: Val, idx: i64, scrut: String, env: Val, stbl: Val,
 /// Build field sub-pattern predicates for ADT or struct patterns in Kotlin.
 // local
 fn xar_kt_pat_field_conds(fnames: Val, pats: Val, scrut: String, env: Val, stbl: Val, acc: Val) -> Val {
-    if (fnames.is_none() || pats.is_none()) {
+    if ((!pairp(fnames)) || (!pairp(pats))) {
         reverse(acc)
     } else {
         let c = xar_kt_pat_cond(head(pats), concat(scrut, ".", head(fnames)), env, stbl);
@@ -691,7 +695,7 @@ fn xar_kt_pat_cond(pat: Val, scrut: String, env: Val, stbl: Val) -> String {
     } else if (symbolp(head(pat)) && al_eq(head(pat), sym("or"))) {
         concat("(", string_join(
             xar_map_list(
-                tail(pat),
+                xar_proper_prefix(tail(pat)),
                 (|p| {
                     xar_kt_pat_cond(p, scrut, env, stbl)
                 })
@@ -753,7 +757,7 @@ fn xar_kt_guard_env(bnds: Val, env: Val) -> Val {
 /// Emit Kotlin subjectless `when { ... }` branches for guarded or complex `(match ...)` clauses.
 // local
 fn xar_kt_render_match_when_clauses(scrut: String, clauses: Val, mode: String, lvl: i64, env: Val, stbl: Val, is_adt: bool, has_def: bool, acc: Val) -> String {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         let pad = xar_kt_indent(lvl);
         let acc2 = if (al_truthy(&(has_def)) || (mode == "void")) {
             acc
@@ -795,7 +799,7 @@ fn xar_kt_render_match_when_clauses(scrut: String, clauses: Val, mode: String, l
 /// Check whether any pattern in `pats` binds a variable in Kotlin matching.
 // local
 fn xar_kt_pats_any_bind_p(pats: Val, env: Val, stbl: Val) -> bool {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         None
     } else if al_truthy(&(xar_kt_pat_has_bind_p(head(pats), env, stbl))) {
         true
@@ -838,7 +842,7 @@ fn xar_kt_rev_prepend(xs: Val, acc: Val) -> Val {
 /// Flatten expanded alternatives of a binding `(or ...)` pattern for Kotlin matching.
 // local
 fn xar_kt_expand_or_alts(alts: Val, env: Val, stbl: Val, acc: Val) -> Val {
-    if alts.is_none() {
+    if (!pairp(alts)) {
         reverse(acc)
     } else {
         xar_kt_expand_or_alts(tail(alts), env, stbl, xar_kt_rev_prepend(xar_kt_expand_binding_or_pat(head(alts), env, stbl), acc))
@@ -868,7 +872,7 @@ fn xar_kt_pat_product(heads: Val, tail_combos: Val, acc: Val) -> Val {
 /// Expand each sub-pattern of a compound pattern into argument-list combinations.
 // local
 fn xar_kt_expand_pat_args(args: Val, env: Val, stbl: Val) -> Val {
-    if args.is_none() {
+    if (!pairp(args)) {
         vec![None]
     } else {
         let hs = xar_kt_expand_binding_or_pat(head(args), env, stbl);
@@ -922,7 +926,7 @@ fn xar_kt_prepend_expanded(pats: Val, tail_2: Val, acc: Val) -> Val {
 /// Expand Kotlin match clauses containing binding `(or ...)` patterns into separate per-alternative clauses.
 // local
 fn xar_kt_expand_match_clauses(clauses: Val, env: Val, stbl: Val, acc: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         reverse(acc)
     } else {
         let cl = head(clauses);

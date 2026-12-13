@@ -283,14 +283,16 @@ def xar_t18_equal(a, b):
 # Validate/translate a record type's fields, only testing present optional fields.
 # local
 def xar_t18_record_type(fs, v, aliases, seen, lang: str, checks, counts):
-    if (fs is None):
+    if (not pairp(fs)):
         return xar_t18_all(reverse(cons(xar_t18_size_test(v, counts), checks)))
     elif al_eq(head(fs), sym("&open")):
         return xar_t18_all(reverse(checks))
+    elif (not (pairp(head(fs)) and pairp(tail(head(fs))))):
+        return xar_t18_record_type(tail(fs), v, aliases, seen, lang, checks, counts)
     else:
         f = head(fs)
         key = [sym("quote"), head(f)]
-        opt = al_eq(head(tail(f)), sym(":opt"))
+        opt = (al_eq(head(tail(f)), sym(":opt")) and pairp(tail(tail(f))))
         has = xar_t18_op(sym("__xar_t18_map_has"), v, key)
         ty = (nth(2, f) if al_truthy(opt) else head(tail(f)))
         test = xar_t18_type_test(ty, xar_t18_op(sym("__xar_t18_map_get"), v, key), aliases, seen, lang)
@@ -590,6 +592,8 @@ def xar_t18_or_plan(ps, v, aliases, lang: str, ts):
             raise RuntimeError("Match error: invalid or-pattern")
         else:
             return [cons(sym("or"), reverse(ts)), None]
+    elif (not pairp(ps)):
+        raise RuntimeError("Match error: invalid or-pattern")
     else:
         p = xar_t18_plan(head(ps), v, aliases, lang)
         bs = al_at(p, 1)
@@ -606,7 +610,7 @@ def xar_t18_field(f):
     n = xar_proper_list_len(f)
     k = (head(f) if pairp(f) else None)
     ks = (str(k) if symbolp(k) else "")
-    opt = (pairp(f) and al_eq(head(tail(f)), sym(":opt")))
+    opt = (pairp(f) and (pairp(tail(f)) and al_eq(head(tail(f)), sym(":opt"))))
     if ((not pairp(f)) or
         (n < 1) or
         (n > 4) or
@@ -661,14 +665,14 @@ def xar_t18_field_type(raw, key, index: dict[Any, Any]):
 # Search record fields, distinguishing impossible keys in closed records from unknown open rows.
 # local
 def xar_t18_field_type_loop(fs, key):
-    if (fs is None):
+    if (not pairp(fs)):
         return None
     elif al_eq(head(fs), sym("&open")):
         return sym("any")
-    elif (not pairp(head(fs))):
+    elif (not (pairp(head(fs)) and pairp(tail(head(fs))))):
         return sym("any")
     elif al_eq(caar(fs), key):
-        if al_eq(head(tail(head(fs))), sym(":opt")):
+        if (al_eq(head(tail(head(fs))), sym(":opt")) and pairp(tail(tail(head(fs))))):
             return nth(2, head(fs))
         else:
             return head(tail(head(fs)))
@@ -678,7 +682,7 @@ def xar_t18_field_type_loop(fs, key):
 # Keep a native field type only when all possible union projections agree on it.
 # local
 def xar_t18_field_type_union(ts, key, index: dict[Any, Any], hit):
-    if (ts is None):
+    if (not pairp(ts)):
         return hit
     else:
         ty = xar_t18_field_type(head(ts), key, index)
@@ -725,6 +729,8 @@ def xar_t18_native_field(lang: str, key, v, rhs, index: dict[Any, Any]):
 def xar_t18_record_plan(fs, v, aliases, lang: str, seen, tests, counts, bs):
     if (fs is None):
         return [xar_t18_all(reverse(cons(xar_t18_size_test(v, counts), tests))), reverse(bs)]
+    elif (not pairp(fs)):
+        raise RuntimeError("Match error: malformed record pattern")
     elif al_eq(head(fs), sym("&open")):
         if (tail(fs) is None):
             return [xar_t18_all(reverse(tests)), reverse(bs)]
@@ -872,7 +878,7 @@ def xar_t18_known_nominal_p(h, index: dict[Any, Any]) -> bool:
 # Descend through nominal fields in source order without executing an outer binder early.
 # local
 def xar_t18_probe_nominal(ps, name, v, i: int, aliases, lang: str, state: list[Any]) -> list[Any]:
-    if (ps is None):
+    if (not pairp(ps)):
         return state
     else:
         return xar_t18_probe_nominal(tail(ps), name, v, al_wrap((i + 1)), aliases, lang, xar_t18_probe_pattern(head(ps), xar_t18_op(sym("__xar_t18_field"), name, v, i), aliases, lang, state))
@@ -897,6 +903,8 @@ def xar_t18_probe_field(f, v, aliases, lang: str, state: list[Any]):
 def xar_t18_probe_fields(fs, v, aliases, lang: str, state: list[Any], seen: dict[Any, Any], counts) -> list[Any]:
     if (fs is None):
         return xar_t18_probe_test(xar_t18_size_test(v, counts), state)
+    elif (not pairp(fs)):
+        raise RuntimeError("Match error: malformed record pattern")
     elif al_eq(head(fs), sym("&open")):
         if (tail(fs) is None):
             return state

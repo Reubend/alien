@@ -3,7 +3,7 @@
 
 /// Compile a `(vec ...)` match pattern into a C++20 `al_is_vec` + length check conjoined with element predicates.
 func xarCppPatVec(_ pats: Any?, _ idx: Any?, _ n: Any?, _ scrut: Any?, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         let hdr = "al_is_vec(" + scrut + ") && (al_len(" + scrut + ") == " + xarCppIntLit(n) + ")"
         return "(" + stringJoin((hdr, reverse(acc)), " && ") + ")"
     } else {
@@ -60,7 +60,7 @@ func xarCppPatFieldBoxedP(_ hn: Any?, _ rawField: Any?, _ env: Any?, _ stbl: Any
 
 /// Compile struct/ADT pattern sub-patterns into C++20 field predicates over a bound pointer or direct struct.
 func xarCppPatStructFieldsDirect(_ fields: Any?, _ args: Any?, _ base: Any?, _ isPtr: Any?, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if (fields == nil || args == nil) {
+    if (!pairp(fields) || !pairp(args)) {
         return reverse(acc)
     } else {
         let facc = xarCppFieldAccess(base, isPtr, String(fields.0), xarCppStblKw(stbl))
@@ -181,7 +181,7 @@ func xarCppPatCond(_ pat: Any?, _ scrut: Any?, _ env: Any?, _ stbl: Any?) -> Any
 
 /// Collect pattern variable bindings from a `(vec ...)` pattern using indexed `al_at_c<idx>(scrut)` accessors.
 func xarCppPatCollectVecBinds(_ pats: Any?, _ idx: Any?, _ access: Any?, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         return acc
     } else {
         return xarCppPatCollectVecBinds(
@@ -197,7 +197,7 @@ func xarCppPatCollectVecBinds(_ pats: Any?, _ idx: Any?, _ access: Any?, _ env: 
 
 /// Collect pattern variable bindings from struct/ADT fields over a bound pointer (`v->f`) or value (`v.f`), marking boxed fields.
 func xarCppPatCollectStructBindsDirect(_ hn: Any?, _ fields: Any?, _ args: Any?, _ base: Any?, _ isPtr: Any?, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if (fields == nil || args == nil) {
+    if (!pairp(fields) || !pairp(args)) {
         return acc
     } else {
         let fraw = String(fields.0)
@@ -459,7 +459,7 @@ func xarCppRenderMatchOrGuarded(_ scrut: Any?, _ alts: Any?, _ `guard`: Any?, _ 
 
 /// Check whether any clause in a `match` clause list carries a `:when` guard (used to add `done` flag in void mode).
 func xarCppMatchHasGuardP(_ clauses: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         return nil
     } else if !pairp(clauses.0) {
         return xarCppMatchHasGuardP(clauses.1)
@@ -475,7 +475,7 @@ func xarCppMatchHasGuardP(_ clauses: Any?) -> Any? {
 
 /// Emit sequential C++20 `if` blocks for `match` clauses using `std::get_if<...>(&scrut)` / `al_get_if<...>(scrut)`.
 func xarCppRenderMatchClausesLoop(_ scrut: Any?, _ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ isAdt: Any?, _ multiRet: Any?, _ doneVar: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         return bytesConcat(reverse((xarCppEmitNilFallback(mode, lvl, env, stbl, multiRet), acc)))
     } else {
         let cl = clauses.0
@@ -1093,7 +1093,7 @@ func xarCppRenderIfChain(_ tst: Any?, _ thn: Any?, _ els: Any?, _ mode: Any?, _ 
 
 /// Render `(cond ...)` clauses as C++20 `if / else if / else` statements, preserving single-eval test-only clauses.
 func xarCppRenderCondChain(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ isFirst: Any?, _ multiRet: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         if !(mode == "void") {
             let pad = xarCppIndent(lvl)
             let tail = (isFirst != nil ? xarCppEmitNilFallback(mode, lvl, env, stbl, multiRet) : pad + "} else {\n" + xarCppEmitNilFallback(mode, lvl + 1, env, stbl, multiRet) + pad + "}\n")
@@ -1158,7 +1158,7 @@ func xarCppCaseKeysIntP(_ ks: Any?, _ seen: Any?) -> Any? {
 
 /// Check whether all clauses in a `(case ...)` expression can be lowered to a native C++ `switch`.
 func xarCppCaseAllIntP(_ clauses: Any?, _ seen: Any?, _ hasKey: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         return hasKey
     } else {
         let cl = clauses.0
@@ -1192,7 +1192,7 @@ func xarCppSwitchCaseLabels(_ ks: Any?, _ pad: Any?, _ acc: Any?) -> Any? {
 
 /// Split `(case ...)` clauses into non-default integer clauses and an optional default clause body.
 func xarCppSplitCaseDefault(_ clauses: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         return (reverse(acc), nil, nil)
     } else {
         let cl = clauses.0
@@ -1208,7 +1208,7 @@ func xarCppSplitCaseDefault(_ clauses: Any?, _ acc: Any?) -> Any? {
 
 /// Emit C++20 `switch` `case`/`default` arms with `{ ... break; }` scoping and optional `hit-var` tracking.
 func xarCppRenderSwitchClausesOpt(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ hasDef: Any?, _ multiRet: Any?, _ hitVar: Any?, _ emitBreakDef: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         let acc2 = ({
             if emitBreakDef != nil {
                 return (xarCppIndent(lvl) + "default: break;\n", acc)
@@ -1302,7 +1302,7 @@ func xarCppCaseIfCond(_ kv: Any?, _ keys: Any?, _ acc: Any?) -> Any? {
 
 /// Emit C++20 `if / else if / else` arms for `(case ...)` forms with symbol, string, or mixed keys.
 func xarCppRenderCaseIfClauses(_ kv: Any?, _ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ isFirst: Any?, _ multiRet: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         if !(mode == "void") {
             let pad = xarCppIndent(lvl)
             let tail = (isFirst != nil ? xarCppEmitNilFallback(mode, lvl, env, stbl, multiRet) : pad + "} else {\n" + xarCppEmitNilFallback(mode, lvl + 1, env, stbl, multiRet) + pad + "}\n")

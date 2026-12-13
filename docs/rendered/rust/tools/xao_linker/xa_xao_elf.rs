@@ -4068,19 +4068,23 @@ pub fn xal_dbg_patch_elf_bss_size(bs: String, bss_size: i64) -> Option<String> {
         if ((bss_hdr < 176) || (al_wrap((bss_hdr + 64)) > bs.len())) {
             None
         } else {
+            let max60 = 1152921504606846975;
             let p_vaddr = xal_elf_u64le(bs, 136);
             let p_memsz = xal_elf_u64le(bs, 160);
             let sh_addr = xal_elf_u64le(bs, al_wrap((bss_hdr + 16)));
             let sh_sz_off = al_wrap((bss_hdr + 32));
             let sh_sz = xal_elf_u64le(bs, sh_sz_off);
+            let delta = al_wrap((bss_size - 180224));
             if (!((p_vaddr >= 0) &&
                 (p_memsz >= 0) &&
                 (sh_addr >= p_vaddr) &&
                 (sh_sz >= 0) &&
-                (al_wrap((sh_addr + sh_sz)) == al_wrap((p_vaddr + p_memsz))))) {
+                (sh_sz <= al_wrap((max60 - sh_addr))) &&
+                (p_memsz <= al_wrap((max60 - p_vaddr))) &&
+                (al_wrap((sh_addr + sh_sz)) == al_wrap((p_vaddr + p_memsz))) &&
+                (delta <= al_wrap((max60 - al_wrap((p_vaddr + p_memsz))))))) {
                 None
             } else {
-                let delta = al_wrap((bss_size - 180224));
                 let new_memsz = al_wrap((p_memsz + delta));
                 let new_sh_sz = al_wrap((sh_sz + delta));
                 bytes_concat(

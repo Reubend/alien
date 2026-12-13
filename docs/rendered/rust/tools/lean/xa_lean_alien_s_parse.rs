@@ -844,7 +844,7 @@ fn xal_as_scan_forms(forms: Vec<Val>, standalone_p: bool, slist: Vec<Vec<Val>>, 
 
 /// Pushes let/let* initializer expressions onto a dependency-collection worklist.
 // local
-fn xal_as_push_let_inits(bs: Vec<Val>, stk: Vec<Val>) -> Vec<Val> {
+fn xal_as_push_let_inits(bs: Val, stk: Vec<Val>) -> Vec<Val> {
     if (!pairp(bs)) {
         stk
     } else {

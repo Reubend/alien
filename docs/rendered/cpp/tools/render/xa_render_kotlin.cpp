@@ -1961,13 +1961,13 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 // local
 [[nodiscard]] AlVal xar_kt_render_std_builtin(std::string hn, auto args, int64_t n, auto env, auto stbl) {
   if (al_truthy(xar_str_eq2(hn, "and", "or"))) {
-    if (n == int64_t{0}) {
+    if (!al_is_pair(args)) {
       if (al_equal(hn, "and")) {
         return "true";
       } else {
         return "false";
       }
-    } else if (n == int64_t{1}) {
+    } else if ((n == int64_t{1}) || (!al_is_pair(al_tail(args)))) {
       return xar_kt_render_expr(al_head(args), env, stbl);
     } else {
       return xar_fmt_bin_chain(
@@ -1982,9 +1982,9 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   } else if (al_equal(hn, "null") && (n == int64_t{1})) {
     return al_cat(xar_kt_wrap_recv(xar_kt_render_expr(al_head(args), env, stbl)), " == null");
   } else if (al_equal(hn, "string-append") || al_equal(hn, "cat") || al_equal(hn, "str-cat")) {
-    if (al_is_null(args)) {
+    if (!al_is_pair(args)) {
       return "\"\"";
-    } else if (al_is_null(al_tail(args))) {
+    } else if (!al_is_pair(al_tail(args))) {
       return xar_kt_render_expr(al_head(args), env, stbl);
     } else {
       return al_string_join(xar_kt_render_infix_args(args, env, stbl, nullptr), " + ");

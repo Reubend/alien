@@ -319,14 +319,16 @@ function xarT18Equal(a: unknown, b: unknown): unknown {
 /** Validate/translate a record type's fields, only testing present optional fields. */
 // local
 function xarT18RecordType(fs: unknown, v: unknown, aliases: unknown, seen: unknown, lang: string, checks: unknown, counts: unknown): unknown {
-  if ((fs === null)) {
+  if ((!pairp(fs))) {
     return xarT18All(reverse(cons(xarT18SizeTest(v, counts), checks)));
   } else if (al_eq(head(fs), sym("&open"))) {
     return xarT18All(reverse(checks));
+  } else if ((!(pairp(head(fs)) && pairp(tail(head(fs)))))) {
+    return xarT18RecordType(tail(fs), v, aliases, seen, lang, checks, counts);
   } else {
     const f = head(fs);
     const key = [sym("quote"), head(f)];
-    const opt = al_eq(head(tail(f)), sym(":opt"));
+    const opt = (al_eq(head(tail(f)), sym(":opt")) && pairp(tail(tail(f))));
     const has = xarT18Op(sym("__xar_t18_map_has"), v, key);
     const ty = (al_truthy(opt) ? nth(2n, f) : head(tail(f)));
     const test = xarT18TypeTest(ty, xarT18Op(sym("__xar_t18_map_get"), v, key), aliases, seen, lang);
@@ -649,6 +651,8 @@ function xarT18OrPlan(ps: unknown, v: unknown, aliases: unknown, lang: string, t
     } else {
       return [cons(sym("or"), reverse(ts)), null];
     }
+  } else if ((!pairp(ps))) {
+    throw new Error("Match error: invalid or-pattern");
   } else {
     const p = xarT18Plan(head(ps), v, aliases, lang);
     const bs = al_at(p, 1n);
@@ -668,7 +672,7 @@ function xarT18Field(f: unknown): unknown {
   const n = xarProperListLen(f);
   const k = (pairp(f) ? head(f) : null);
   const ks = (symbolp(k) ? al_str(k) : "");
-  const opt = (pairp(f) && al_eq(head(tail(f)), sym(":opt")));
+  const opt = (pairp(f) && (pairp(tail(f)) && al_eq(head(tail(f)), sym(":opt"))));
   if (((!pairp(f)) ||
     (n < 1n) ||
     (n > 4n) ||
@@ -732,14 +736,14 @@ function xarT18FieldType(raw: unknown, key: unknown, index: ReadonlyMap<unknown,
 /** Search record fields, distinguishing impossible keys in closed records from unknown open rows. */
 // local
 function xarT18FieldTypeLoop(fs: unknown, key: unknown): unknown {
-  if ((fs === null)) {
+  if ((!pairp(fs))) {
     return null;
   } else if (al_eq(head(fs), sym("&open"))) {
     return sym("any");
-  } else if ((!pairp(head(fs)))) {
+  } else if ((!(pairp(head(fs)) && pairp(tail(head(fs)))))) {
     return sym("any");
   } else if (al_eq(caar(fs), key)) {
-    if (al_eq(head(tail(head(fs))), sym(":opt"))) {
+    if ((al_eq(head(tail(head(fs))), sym(":opt")) && pairp(tail(tail(head(fs)))))) {
       return nth(2n, head(fs));
     } else {
       return head(tail(head(fs)));
@@ -752,7 +756,7 @@ function xarT18FieldTypeLoop(fs: unknown, key: unknown): unknown {
 /** Keep a native field type only when all possible union projections agree on it. */
 // local
 function xarT18FieldTypeUnion(ts: unknown, key: unknown, index: ReadonlyMap<unknown, unknown>, hit: unknown): unknown {
-  if ((ts === null)) {
+  if ((!pairp(ts))) {
     return hit;
   } else {
     const ty = xarT18FieldType(head(ts), key, index);
@@ -807,6 +811,8 @@ function xarT18NativeField(lang: string, key: unknown, v: unknown, rhs: unknown,
 function xarT18RecordPlan(fs: unknown, v: unknown, aliases: unknown, lang: string, seen: unknown, tests: unknown, counts: unknown, bs: unknown): unknown {
   if ((fs === null)) {
     return [xarT18All(reverse(cons(xarT18SizeTest(v, counts), tests))), reverse(bs)];
+  } else if ((!pairp(fs))) {
+    throw new Error("Match error: malformed record pattern");
   } else if (al_eq(head(fs), sym("&open"))) {
     if ((tail(fs) === null)) {
       return [xarT18All(reverse(tests)), reverse(bs)];
@@ -976,7 +982,7 @@ function xarT18KnownNominalP(h: unknown, index: ReadonlyMap<unknown, unknown>): 
 /** Descend through nominal fields in source order without executing an outer binder early. */
 // local
 function xarT18ProbeNominal(ps: unknown, name: unknown, v: unknown, i: bigint, aliases: unknown, lang: string, state: readonly unknown[]): readonly unknown[] {
-  if ((ps === null)) {
+  if ((!pairp(ps))) {
     return state;
   } else {
     return xarT18ProbeNominal(tail(ps), name, v, al_wrap((i + 1n)), aliases, lang, xarT18ProbePattern(head(ps), xarT18Op(sym("__xar_t18_field"), name, v, i), aliases, lang, state));
@@ -1004,6 +1010,8 @@ function xarT18ProbeField(f: unknown, v: unknown, aliases: unknown, lang: string
 function xarT18ProbeFields(fs: unknown, v: unknown, aliases: unknown, lang: string, state: readonly unknown[], seen: ReadonlyMap<unknown, unknown>, counts: unknown): readonly unknown[] {
   if ((fs === null)) {
     return xarT18ProbeTest(xarT18SizeTest(v, counts), state);
+  } else if ((!pairp(fs))) {
+    throw new Error("Match error: malformed record pattern");
   } else if (al_eq(head(fs), sym("&open"))) {
     if ((tail(fs) === null)) {
       return state;

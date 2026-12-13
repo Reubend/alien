@@ -3019,15 +3019,15 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
 /// Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise.
 [[nodiscard]] AlVal xar_cpp_render_andor(auto hn, auto args, auto env, auto stbl) {
   const auto n = xar_proper_list_len(args);
-  if (n == int64_t{0}) {
+  if (!al_is_pair(args)) {
     if (al_equal(hn, "and")) {
       return "true";
     } else {
       return "nullptr";
     }
-  } else if (n == int64_t{1}) {
+  } else if ((n == int64_t{1}) || (!al_is_pair(al_tail(args)))) {
     return xar_cpp_render_expr(al_head(args), env, stbl);
-  } else if (al_truthy(xar_cpp_all_static_bool_p(args, env, stbl))) {
+  } else if ((n >= int64_t{2}) && al_truthy(xar_cpp_all_static_bool_p(args, env, stbl))) {
     const auto vals = xar_cpp_render_expr_list(args, env, stbl, nullptr);
     return xar_fmt_bin_chain(vals, (al_equal(hn, "and") ? "&&" : "||"), "  ", int64_t{92});
   } else {
@@ -4666,7 +4666,7 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
 
 /// Compile a fixed-length `(list ...)` match pattern into nested C++20 `al_is_pair`/`al_head`/`al_tail` checks.
 [[nodiscard]] AlVal xar_cpp_pat_list(auto pats, auto scrut, auto env, auto stbl) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return al_cat("al_is_null(", scrut, ")");
   } else {
     const auto c0 = xar_cpp_pat_cond(al_head(pats), al_cat("al_head(", scrut, ")"), env, stbl);

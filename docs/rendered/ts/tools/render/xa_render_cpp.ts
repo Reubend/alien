@@ -2197,15 +2197,15 @@ export function xarCppRenderCond(expr: unknown, env: unknown, stbl: unknown): un
 /** Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise. */
 export function xarCppRenderAndor(hn: unknown, args: unknown, env: unknown, stbl: unknown): unknown {
   const n = xarProperListLen(args);
-  if ((n === 0n)) {
+  if ((!pairp(args))) {
     if (al_equal(hn, "and")) {
       return "true";
     } else {
       return "nullptr";
     }
-  } else if ((n === 1n)) {
+  } else if (((n === 1n) || (!pairp(tail(args))))) {
     return xarCppRenderExpr(head(args), env, stbl);
-  } else if (al_truthy(xarCppAllStaticBoolP(args, env, stbl))) {
+  } else if (((n >= 2n) && al_truthy(xarCppAllStaticBoolP(args, env, stbl)))) {
     const vals = xarCppRenderExprList(args, env, stbl, null);
     return xarFmtBinChain(vals, (al_equal(hn, "and") ? "&&" : "||"), "  ", 92n);
   } else {
@@ -3779,7 +3779,7 @@ export function xarCppRenderExpr(expr: unknown, env: unknown, stbl: unknown): un
 
 /** Compile a fixed-length `(list ...)` match pattern into nested C++20 `al_is_pair`/`al_head`/`al_tail` checks. */
 export function xarCppPatList(pats: unknown, scrut: unknown, env: unknown, stbl: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return ("al_is_null(" + scrut + ")");
   } else {
     const c0 = xarCppPatCond(head(pats), ("al_head(" + scrut + ")"), env, stbl);

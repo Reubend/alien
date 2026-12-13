@@ -18,7 +18,7 @@ fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 /// Compile a `(vec ...)` match pattern into a C++20 `al_is_vec` + length check conjoined with element predicates.
 pub fn xar_cpp_pat_vec(pats: Val, idx: Val, n: Val, scrut: Val, env: Val, stbl: Val, acc: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         let hdr = concat("al_is_vec(", scrut, ") && (al_len(", scrut, ") == ", xar_cpp_int_lit(n), ")");
         concat("(", string_join(cons(hdr, reverse(acc)), " && "), ")")
     } else {
@@ -83,7 +83,7 @@ pub fn xar_cpp_pat_field_boxed_p(hn: Val, raw_field: Val, env: Val, stbl: Val) -
 
 /// Compile struct/ADT pattern sub-patterns into C++20 field predicates over a bound pointer or direct struct.
 pub fn xar_cpp_pat_struct_fields_direct(fields: Val, args: Val, base: Val, is_ptr: Val, env: Val, stbl: Val, acc: Val) -> Val {
-    if (fields.is_none() || args.is_none()) {
+    if ((!pairp(fields)) || (!pairp(args))) {
         reverse(acc)
     } else {
         let facc = xar_cpp_field_access(base, is_ptr, head(fields).to_string(), xar_cpp_stbl_kw(stbl));
@@ -204,7 +204,7 @@ pub fn xar_cpp_pat_cond(pat: Val, scrut: Val, env: Val, stbl: Val) -> Val {
 
 /// Collect pattern variable bindings from a `(vec ...)` pattern using indexed `al_at_c<idx>(scrut)` accessors.
 pub fn xar_cpp_pat_collect_vec_binds(pats: Val, idx: Val, access: Val, env: Val, stbl: Val, acc: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         acc
     } else {
         xar_cpp_pat_collect_vec_binds(tail(pats), al_wrap((idx + 1)), access, env, stbl, xar_cpp_pat_collect_binds(head(pats), concat("al_at_c<", idx.to_string(), ">(", access, ")"), env, stbl, acc))
@@ -213,7 +213,7 @@ pub fn xar_cpp_pat_collect_vec_binds(pats: Val, idx: Val, access: Val, env: Val,
 
 /// Collect pattern variable bindings from struct/ADT fields over a bound pointer (`v->f`) or value (`v.f`), marking boxed fields.
 pub fn xar_cpp_pat_collect_struct_binds_direct(hn: Val, fields: Val, args: Val, base: Val, is_ptr: Val, env: Val, stbl: Val, acc: Val) -> Val {
-    if (fields.is_none() || args.is_none()) {
+    if ((!pairp(fields)) || (!pairp(args))) {
         acc
     } else {
         let fraw = head(fields).to_string();
@@ -461,7 +461,7 @@ pub fn xar_cpp_render_match_or_guarded(scrut: Val, alts: Val, guard: Val, body: 
 
 /// Check whether any clause in a `match` clause list carries a `:when` guard (used to add `done` flag in void mode).
 pub fn xar_cpp_match_has_guard_p(clauses: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         None
     } else if (!pairp(head(clauses))) {
         xar_cpp_match_has_guard_p(tail(clauses))
@@ -477,7 +477,7 @@ pub fn xar_cpp_match_has_guard_p(clauses: Val) -> Val {
 
 /// Emit sequential C++20 `if` blocks for `match` clauses using `std::get_if<...>(&scrut)` / `al_get_if<...>(scrut)`.
 pub fn xar_cpp_render_match_clauses_loop(scrut: Val, clauses: Val, mode: Val, lvl: Val, env: Val, stbl: Val, is_adt: Val, multi_ret: Val, done_var: Val, acc: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         bytes_concat(reverse(cons(xar_cpp_emit_nil_fallback(mode, lvl, env, stbl, multi_ret), acc)))
     } else {
         let cl = head(clauses);
@@ -1025,7 +1025,7 @@ pub fn xar_cpp_render_if_chain(tst: Val, thn: Val, els: Val, mode: Val, lvl: Val
 
 /// Render `(cond ...)` clauses as C++20 `if / else if / else` statements, preserving single-eval test-only clauses.
 pub fn xar_cpp_render_cond_chain(clauses: Val, mode: Val, lvl: Val, env: Val, stbl: Val, is_first: Val, multi_ret: Val, acc: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         if (!(mode == "void")) {
             let pad = xar_cpp_indent(lvl);
             let tail_2 = if al_truthy(&(is_first)) {
@@ -1100,7 +1100,7 @@ pub fn xar_cpp_case_keys_int_p(ks: Val, seen: Val) -> Val {
 
 /// Check whether all clauses in a `(case ...)` expression can be lowered to a native C++ `switch`.
 pub fn xar_cpp_case_all_int_p(clauses: Val, seen: Val, has_key: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         has_key
     } else {
         let cl = head(clauses);
@@ -1134,7 +1134,7 @@ pub fn xar_cpp_switch_case_labels(ks: Val, pad: Val, acc: Val) -> Val {
 
 /// Split `(case ...)` clauses into non-default integer clauses and an optional default clause body.
 pub fn xar_cpp_split_case_default(clauses: Val, acc: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         (reverse(acc), None, None)
     } else {
         let cl = head(clauses);
@@ -1150,7 +1150,7 @@ pub fn xar_cpp_split_case_default(clauses: Val, acc: Val) -> Val {
 
 /// Emit C++20 `switch` `case`/`default` arms with `{ ... break; }` scoping and optional `hit-var` tracking.
 pub fn xar_cpp_render_switch_clauses_opt(clauses: Val, mode: Val, lvl: Val, env: Val, stbl: Val, has_def: Val, multi_ret: Val, hit_var: Val, emit_break_def: Val, acc: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         let acc2 = (if al_truthy(&(emit_break_def)) { cons(concat(xar_cpp_indent(lvl), "default: break;\n"), acc) } else { (if ((!al_truthy(&(has_def))) && (!(mode == "void"))) { cons(
             concat(xar_cpp_indent(lvl), "default: {\n", xar_cpp_emit_nil_fallback(mode, al_wrap((lvl + 1)), env, stbl, multi_ret), xar_cpp_indent(lvl), "}\n"),
             acc
@@ -1199,7 +1199,7 @@ pub fn xar_cpp_case_if_cond(kv: Val, keys: Val, acc: Val) -> Val {
 
 /// Emit C++20 `if / else if / else` arms for `(case ...)` forms with symbol, string, or mixed keys.
 pub fn xar_cpp_render_case_if_clauses(kv: Val, clauses: Val, mode: Val, lvl: Val, env: Val, stbl: Val, is_first: Val, multi_ret: Val, acc: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         if (!(mode == "void")) {
             let pad = xar_cpp_indent(lvl);
             let tail_2 = if al_truthy(&(is_first)) {

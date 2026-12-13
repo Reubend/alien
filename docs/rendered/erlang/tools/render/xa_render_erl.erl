@@ -1995,7 +1995,7 @@ xar_erl_guard_expr(Expr, Env, Stbl) ->
 
 %% Compute the Cartesian expansion of a pattern argument list so nested `(or ...)` patterns flatten into separate Erlang clauses.
 xar_erl_pat_expand_list(Pats, Acc) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true -> [lists:reverse(Acc)];
         false ->
             Alts = xar_erl_expand_or_pat(al_car(Pats)),
@@ -2049,7 +2049,7 @@ xar_erl_prepend_head(Hd, ArgLists, Acc) ->
 
 %% Render a sequence of sub-patterns into Erlang patterns while threading pattern-local variable bindings for non-linear checks.
 xar_erl_pat_list(Pats, Env, Stbl, IsAdt, Pvars, Acc) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true -> {values, lists:reverse(Acc), Env, Pvars};
         false ->
             {values, Ps, Env1, Pv1} = xar_erl_render_pat(al_car(Pats), Env, Stbl, IsAdt, Pvars),
@@ -2058,7 +2058,7 @@ xar_erl_pat_list(Pats, Env, Stbl, IsAdt, Pvars, Acc) ->
 
 %% Render struct pattern fields as Erlang `#rec{field = Pat}` matches, omitting wildcard `_` slots.
 xar_erl_pat_struct_fields(Fields, Args, Env, Stbl, IsAdt, Pvars, Kw, Acc) ->
-    case ((Fields =:= nil orelse Fields =:= []) orelse (Args =:= nil orelse Args =:= [])) of
+    case ((not (is_list(Fields) andalso Fields =/= [])) orelse (not (is_list(Args) andalso Args =/= []))) of
         true -> {values, lists:reverse(Acc), Env, Pvars};
         false ->
             Fname = xar_erl_atom_ident(al_str(al_car(Fields)), Kw),
@@ -2456,7 +2456,7 @@ xar_erl_render_if(Tst, Thn, Els, Env, Stbl, Lvl) ->
 
 %% Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
 xar_erl_render_cond_loop(Clauses, Env, Stbl, Lvl) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true -> {values, "nil", xar_erl_env_used(Env)};
         false ->
             Cl = al_car(Clauses),
@@ -2506,14 +2506,14 @@ xar_erl_render_andor(Hn, Args, Env, Stbl, Lvl) ->
     Pad = xar_indent(Lvl),
     Cpad = xar_indent(al_wrap((Lvl + 1))),
     Bpad = xar_indent(al_wrap((Lvl + 2))),
-    case (N =:= 0) of
+    case (not (is_list(Args) andalso Args =/= [])) of
         true -> {values, case (Hn =:= "and") of
     true -> "true";
     false -> "nil"
 end, xar_erl_env_used(Env)};
-        false -> case (N =:= 1) of
+        false -> case ((N =:= 1) orelse (not al_pairp(al_cdr(Args)))) of
             true -> xar_erl_expr(al_car(Args), Env, Stbl, nil, Lvl);
-            false -> case al_truthy(xar_erl_all_static_bool_p(Args, Env)) of
+            false -> case ((N >= 2) andalso al_truthy(xar_erl_all_static_bool_p(Args, Env))) of
                 true -> {values, Parts, U1} = xar_erl_expr_list(Args, Env, Stbl, nil),
                 Op = case (Hn =:= "and") of
                     true -> "andalso";
@@ -2556,7 +2556,7 @@ xar_erl_case_guard_list(Vnm, Keys, Kw, Acc) ->
 
 %% Render `(case ...)` datum arms into Erlang `case` clauses, using `when V =:= ...` guards for multi-key clauses and stopping at defaults.
 xar_erl_render_case_clauses(Clauses, Env, Stbl, Lvl, HasDef, Acc) ->
-    case ((Clauses =:= nil orelse Clauses =:= []) orelse al_truthy(HasDef)) of
+    case ((not (is_list(Clauses) andalso Clauses =/= [])) orelse al_truthy(HasDef)) of
         true ->
             Cpad = xar_indent(al_wrap((Lvl + 1))),
             FinalAcc = case al_truthy(HasDef) of
@@ -2720,7 +2720,7 @@ xar_erl_render_match_alts(Alts, HasG, Guard, Body, RemClauses, Env, Stbl, IsAdt,
 
 %% Walk `(match ...)` clauses expanding `(or ...)` patterns, stopping after an unguarded wildcard, and appending `_ -> nil` if non-exhaustive.
 xar_erl_render_match_clauses(Clauses, Env, Stbl, IsAdt, Lvl, HasWild, Acc) ->
-    case ((Clauses =:= nil orelse Clauses =:= []) orelse al_truthy(HasWild)) of
+    case ((not (is_list(Clauses) andalso Clauses =/= [])) orelse al_truthy(HasWild)) of
         true ->
             Cpad = xar_indent(al_wrap((Lvl + 1))),
             FinalAcc = case al_truthy(HasWild) of
@@ -2782,7 +2782,7 @@ xar_erl_render_match(Scrut, Clauses, Env, Stbl, Lvl) ->
 
 %% recv-match -> native Erlang `receive ... after ... end`!
 xar_erl_find_wild_clause(Clauses, Env, Stbl, IsAdt) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true -> nil;
         false ->
             Cl = al_car(Clauses),
@@ -2865,7 +2865,7 @@ xar_erl_render_recv_alts(Alts, HasG, Guard, Body, WildBody, Env, Stbl, IsAdt, Lv
 
 %% Walk `recv-match` pattern clauses, expanding `(or ...)` patterns and rendering each into Erlang `receive` arms.
 xar_erl_render_recv_clauses(Clauses, WildBody, Env, Stbl, IsAdt, Lvl, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true -> {values, lists:reverse(Acc), xar_erl_env_used(Env)};
         false ->
             Cl = al_car(Clauses),

@@ -542,6 +542,17 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
       d,
       "duplicate let binding"
     ),
+    al_list(
+      "(def f ((x i64)) -> i64 (let ((a i64 1) . 2) (return a)))",
+      d,
+      "unsupported statement let"
+    ),
+    al_list(
+      "(def f ((x i64)) -> i64 (let* ((a i64 1) . 2) (return a)))",
+      d,
+      "unsupported statement let*"
+    ),
+    al_list("(def f ((x i64)) -> i64 (let 123 (return x)))", d, "unsupported statement let"),
     al_list("(def f ((x i64)) -> i64 (return 1.5))", d, "f64"),
   };
 }

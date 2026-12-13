@@ -470,7 +470,8 @@ xar_np_forms(Forms, Ftbl, Lang) ->
                 false -> case ((is_list(F) andalso F =/= []) andalso
                     is_atom(al_car(F)) andalso
                     al_truthy(xar_str_eq2(al_str(al_car(F)), "impl", "trait")) andalso
-                    al_pairp(al_cdr(F))) of
+                    al_pairp(al_cdr(F)) andalso
+                    al_truthy(xar_proper_list_p(al_cdr(al_cdr(F))))) of
                     true -> [al_car(F) | al_cons(al_car(al_cdr(F)), xar_map_list(
             al_cdr(al_cdr(F)),
             fun(D) -> case al_truthy(xar_np_def_p(D)) of
@@ -481,7 +482,8 @@ xar_np_forms(Forms, Ftbl, Lang) ->
                     false -> case ((is_list(F) andalso F =/= []) andalso
                         is_atom(al_car(F)) andalso
                         (al_str(al_car(F)) =:= "module") andalso
-                        al_pairp(al_cdr(F))) of
+                        al_pairp(al_cdr(F)) andalso
+                        al_truthy(xar_proper_list_p(al_cdr(al_cdr(F))))) of
                         true -> [al_car(F) | al_cons(al_car(al_cdr(F)), xar_np_forms(al_cdr(al_cdr(F)), Ftbl, Lang))];
                         false -> F
                     end
@@ -2198,6 +2200,7 @@ xar_split_contracts_loop(Forms, ReqsRev, EnsRev, DecsRev) ->
     case ((is_list(Forms) andalso Forms =/= []) andalso
         al_pairp(al_cdr(Forms)) andalso
         al_pairp(al_car(Forms)) andalso
+        al_truthy(xar_proper_list_p(al_car(Forms))) andalso
         is_atom(al_car(al_car(Forms)))) of
         true ->
             Hn = string:lowercase(al_str(al_car(al_car(Forms)))),

@@ -1390,13 +1390,13 @@ pub fn xar_kt_render_qq(q: Val, env: Val, stbl: Val, depth: i64) -> String {
 // local
 fn xar_kt_render_std_builtin(hn: String, args: Val, n: i64, env: Val, stbl: Val) -> Val {
     if al_truthy(&(xar_str_eq2(hn, "and", "or"))) {
-        if (n == 0) {
+        if (!pairp(args)) {
             if (hn == "and") {
                 "true"
             } else {
                 "false"
             }
-        } else if (n == 1) {
+        } else if ((n == 1) || (!pairp(tail(args)))) {
             xar_kt_render_expr(head(args), env, stbl)
         } else {
             xar_fmt_bin_chain(
@@ -1411,9 +1411,9 @@ fn xar_kt_render_std_builtin(hn: String, args: Val, n: i64, env: Val, stbl: Val)
     } else if ((hn == "null") && (n == 1)) {
         concat(xar_kt_wrap_recv(xar_kt_render_expr(head(args), env, stbl)), " == null")
     } else if ((hn == "string-append") || (hn == "cat") || (hn == "str-cat")) {
-        if args.is_none() {
+        if (!pairp(args)) {
             "\"\""
-        } else if tail(args).is_none() {
+        } else if (!pairp(tail(args))) {
             xar_kt_render_expr(head(args), env, stbl)
         } else {
             string_join(xar_kt_render_infix_args(args, env, stbl, None), " + ")

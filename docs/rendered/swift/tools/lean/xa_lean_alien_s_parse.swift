@@ -721,7 +721,7 @@ private func xalAsScanForms(_ forms: [Any], _ standaloneP: Bool, _ slist: [[Any]
 }
 
 /// Pushes let/let* initializer expressions onto a dependency-collection worklist.
-private func xalAsPushLetInits(_ bs: [Any], _ stk: [Any]) -> [Any] {
+private func xalAsPushLetInits(_ bs: Any, _ stk: [Any]) -> [Any] {
     if !pairp(bs) {
         return stk
     } else {

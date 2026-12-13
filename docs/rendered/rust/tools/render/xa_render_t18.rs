@@ -301,14 +301,16 @@ fn xar_t18_equal(a: Val, b: Val) -> Val {
 /// Validate/translate a record type's fields, only testing present optional fields.
 // local
 fn xar_t18_record_type(fs: Val, v: Val, aliases: Val, seen: Val, lang: String, checks: Val, counts: Val) -> Val {
-    if fs.is_none() {
+    if (!pairp(fs)) {
         xar_t18_all(reverse(cons(xar_t18_size_test(v, counts), checks)))
     } else if al_eq(head(fs), sym("&open")) {
         xar_t18_all(reverse(checks))
+    } else if (!(pairp(head(fs)) && pairp(tail(head(fs))))) {
+        xar_t18_record_type(tail(fs), v, aliases, seen, lang, checks, counts)
     } else {
         let f = head(fs);
         let key = vec![sym("quote"), head(f)];
-        let opt = al_eq(head(tail(f)), sym(":opt"));
+        let opt = (al_eq(head(tail(f)), sym(":opt")) && pairp(tail(tail(f))));
         let has = xar_t18_op(sym("__xar_t18_map_has"), vec![v, key]);
         let ty = (if al_truthy(&(opt)) { nth(2, f) } else { head(tail(f)) });
         let test = xar_t18_type_test(ty, xar_t18_op(sym("__xar_t18_map_get"), vec![v, key]), aliases, seen, lang);
@@ -630,6 +632,8 @@ fn xar_t18_or_plan(ps: Val, v: Val, aliases: Val, lang: String, ts: Val) -> Val 
         } else {
             vec![cons(sym("or"), reverse(ts)), None]
         }
+    } else if (!pairp(ps)) {
+        panic!("{}", "Match error: invalid or-pattern");
     } else {
         let p = xar_t18_plan(head(ps), v, aliases, lang);
         let bs = al_at(p, 1);
@@ -649,7 +653,7 @@ fn xar_t18_field(f: Val) -> Val {
     let n = xar_proper_list_len(f);
     let k = (if pairp(f) { head(f) } else { None });
     let ks = (if symbolp(k) { k.to_string() } else { "" });
-    let opt = (pairp(f) && al_eq(head(tail(f)), sym(":opt")));
+    let opt = (pairp(f) && (pairp(tail(f)) && al_eq(head(tail(f)), sym(":opt"))));
     if ((!pairp(f)) ||
         (n < 1) ||
         (n > 4) ||
@@ -713,14 +717,14 @@ fn xar_t18_field_type(raw: Val, key: Val, index: HashMap<Val, Val>) -> Val {
 /// Search record fields, distinguishing impossible keys in closed records from unknown open rows.
 // local
 fn xar_t18_field_type_loop(fs: Val, key: Val) -> Val {
-    if fs.is_none() {
+    if (!pairp(fs)) {
         None
     } else if al_eq(head(fs), sym("&open")) {
         sym("any")
-    } else if (!pairp(head(fs))) {
+    } else if (!(pairp(head(fs)) && pairp(tail(head(fs))))) {
         sym("any")
     } else if al_eq(caar(fs), key) {
-        if al_eq(head(tail(head(fs))), sym(":opt")) {
+        if (al_eq(head(tail(head(fs))), sym(":opt")) && pairp(tail(tail(head(fs))))) {
             nth(2, head(fs))
         } else {
             head(tail(head(fs)))
@@ -733,7 +737,7 @@ fn xar_t18_field_type_loop(fs: Val, key: Val) -> Val {
 /// Keep a native field type only when all possible union projections agree on it.
 // local
 fn xar_t18_field_type_union(ts: Val, key: Val, index: HashMap<Val, Val>, hit: Val) -> Val {
-    if ts.is_none() {
+    if (!pairp(ts)) {
         hit
     } else {
         let ty = xar_t18_field_type(head(ts), key, index);
@@ -785,6 +789,8 @@ fn xar_t18_native_field(lang: String, key: Val, v: Val, rhs: Val, index: HashMap
 fn xar_t18_record_plan(fs: Val, v: Val, aliases: Val, lang: String, seen: Val, tests: Val, counts: Val, bs: Val) -> Val {
     if fs.is_none() {
         vec![xar_t18_all(reverse(cons(xar_t18_size_test(v, counts), tests))), reverse(bs)]
+    } else if (!pairp(fs)) {
+        panic!("{}", "Match error: malformed record pattern");
     } else if al_eq(head(fs), sym("&open")) {
         if tail(fs).is_none() {
             vec![xar_t18_all(reverse(tests)), reverse(bs)]
@@ -965,7 +971,7 @@ fn xar_t18_known_nominal_p(h: Val, index: HashMap<Val, Val>) -> bool {
 /// Descend through nominal fields in source order without executing an outer binder early.
 // local
 fn xar_t18_probe_nominal(ps: Val, name: Val, v: Val, i: i64, aliases: Val, lang: String, state: Vec<Val>) -> Vec<Val> {
-    if ps.is_none() {
+    if (!pairp(ps)) {
         state
     } else {
         xar_t18_probe_nominal(tail(ps), name, v, al_wrap((i + 1)), aliases, lang, xar_t18_probe_pattern(head(ps), xar_t18_op(sym("__xar_t18_field"), vec![name, v, i]), aliases, lang, state))
@@ -993,6 +999,8 @@ fn xar_t18_probe_field(f: Val, v: Val, aliases: Val, lang: String, state: Vec<Va
 fn xar_t18_probe_fields(fs: Val, v: Val, aliases: Val, lang: String, state: Vec<Val>, seen: HashMap<Val, Val>, counts: Val) -> Vec<Val> {
     if fs.is_none() {
         xar_t18_probe_test(xar_t18_size_test(v, counts), state)
+    } else if (!pairp(fs)) {
+        panic!("{}", "Match error: malformed record pattern");
     } else if al_eq(head(fs), sym("&open")) {
         if tail(fs).is_none() {
             state

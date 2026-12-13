@@ -799,7 +799,7 @@ private fun xalAsScanForms(forms: List<Any?>, standaloneP: Boolean, slist: List<
 }
 
 // Pushes let/let* initializer expressions onto a dependency-collection worklist.
-private fun xalAsPushLetInits(bs: List<Any?>, stk: List<Any?>): List<Any?> {
+private fun xalAsPushLetInits(bs: Any?, stk: List<Any?>): List<Any?> {
     if (!pairp(bs)) {
         return stk
     } else {

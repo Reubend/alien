@@ -117,6 +117,9 @@ xal_as_neg_matrix_a() ->
         ["(def f ((s (slice u8))) -> i64 (return (at-unchecked s 0)))", D, "at-unchecked fails closed"],
         ["(def f ((s (slice u8))) -> i64 (put! s 0 1) (return 0))", D, "(slice u8 mut)"],
         ["(def f ((x i64)) -> i64 (let ((a i64 1) (a i64 2)) (return a)))", D, "duplicate let binding"],
+        ["(def f ((x i64)) -> i64 (let ((a i64 1) . 2) (return a)))", D, "unsupported statement let"],
+        ["(def f ((x i64)) -> i64 (let* ((a i64 1) . 2) (return a)))", D, "unsupported statement let*"],
+        ["(def f ((x i64)) -> i64 (let 123 (return x)))", D, "unsupported statement let"],
         ["(def f ((x i64)) -> i64 (return 1.5))", D, "f64"]
     ].
 

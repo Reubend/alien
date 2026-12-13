@@ -236,14 +236,16 @@ private func xarT18Equal(_ a: Any?, _ b: Any?) -> Any? {
 
 /// Validate/translate a record type's fields, only testing present optional fields.
 private func xarT18RecordType(_ fs: Any?, _ v: Any?, _ aliases: Any?, _ seen: Any?, _ lang: String, _ checks: Any?, _ counts: Any?) -> Any? {
-    if fs == nil {
+    if !pairp(fs) {
         return xarT18All(reverse((xarT18SizeTest(v, counts), checks)))
     } else if fs.0 == "&open" {
         return xarT18All(reverse(checks))
+    } else if !(pairp(fs.0) && pairp(fs.0.1)) {
+        return xarT18RecordType(fs.1, v, aliases, seen, lang, checks, counts)
     } else {
         let f = fs.0
         let key = ["quote", f.0]
-        let opt = cadr(f) == ":opt"
+        let opt = (cadr(f) == ":opt" && pairp(cddr(f)))
         let has = xarT18Op("__xar_t18_map_has", v, key)
         let ty = (opt != nil ? nth(2, f) : cadr(f))
         let test = xarT18TypeTest(ty, xarT18Op("__xar_t18_map_get", v, key), aliases, seen, lang)
@@ -483,6 +485,8 @@ private func xarT18OrPlan(_ ps: Any?, _ v: Any?, _ aliases: Any?, _ lang: String
         } else {
             return [("or", reverse(ts)), nil]
         }
+    } else if !pairp(ps) {
+        fatalError("Match error: invalid or-pattern")
     } else {
         let p = xarT18Plan(ps.0, v, aliases, lang)
         let bs = p[1]
@@ -501,7 +505,7 @@ private func xarT18Field(_ f: Any?) -> Any? {
     let n = xarProperListLen(f)
     let k = (pairp(f) ? f.0 : nil)
     let ks = (symbolp(k) ? String(k) : "")
-    let opt = (pairp(f) && cadr(f) == ":opt")
+    let opt = (pairp(f) && pairp(f.1) && cadr(f) == ":opt")
     if (!pairp(f) || n < 1 || n > 4 || (opt != nil && n < 3) || (!(opt != nil) && n > 2)) {
         fatalError("Match error: malformed record field pattern " + formatSexp(f) + ", expected (:k), (:k p), (:k :opt p) or (:k :opt binder default)")
     } else if !(Int64(ks.count) > 1 && (stringEqAt(ks, 0, ":")) != nil) {
@@ -576,14 +580,14 @@ private func xarT18FieldType(_ raw: Any?, _ key: Any?, _ index: [AnyHashable: An
 
 /// Search record fields, distinguishing impossible keys in closed records from unknown open rows.
 private func xarT18FieldTypeLoop(_ fs: Any?, _ key: Any?) -> Any? {
-    if fs == nil {
+    if !pairp(fs) {
         return nil
     } else if fs.0 == "&open" {
         return "any"
-    } else if !pairp(fs.0) {
+    } else if !(pairp(fs.0) && pairp(fs.0.1)) {
         return "any"
     } else if caar(fs) == key {
-        if cadr(fs.0) == ":opt" {
+        if (cadr(fs.0) == ":opt" && pairp(cddr(fs.0))) {
             return nth(2, fs.0)
         } else {
             return cadr(fs.0)
@@ -595,7 +599,7 @@ private func xarT18FieldTypeLoop(_ fs: Any?, _ key: Any?) -> Any? {
 
 /// Keep a native field type only when all possible union projections agree on it.
 private func xarT18FieldTypeUnion(_ ts: Any?, _ key: Any?, _ index: [AnyHashable: Any], _ hit: Any?) -> Any? {
-    if ts == nil {
+    if !pairp(ts) {
         return hit
     } else {
         let ty = xarT18FieldType(ts.0, key, index)
@@ -647,6 +651,8 @@ private func xarT18NativeField(_ lang: String, _ key: Any?, _ v: Any?, _ rhs: An
 private func xarT18RecordPlan(_ fs: Any?, _ v: Any?, _ aliases: Any?, _ lang: String, _ seen: Any?, _ tests: Any?, _ counts: Any?, _ bs: Any?) -> Any? {
     if fs == nil {
         return [xarT18All(reverse((xarT18SizeTest(v, counts), tests))), reverse(bs)]
+    } else if !pairp(fs) {
+        fatalError("Match error: malformed record pattern")
     } else if fs.0 == "&open" {
         if fs.1 == nil {
             return [xarT18All(reverse(tests)), reverse(bs)]
@@ -863,7 +869,7 @@ private func xarT18KnownNominalP(_ h: Any?, _ index: [AnyHashable: Any]) -> Bool
 
 /// Descend through nominal fields in source order without executing an outer binder early.
 private func xarT18ProbeNominal(_ ps: Any?, _ name: Any?, _ v: Any?, _ i: Int64, _ aliases: Any?, _ lang: String, _ state: [Any]) -> [Any] {
-    if ps == nil {
+    if !pairp(ps) {
         return state
     } else {
         return xarT18ProbeNominal(
@@ -896,6 +902,8 @@ private func xarT18ProbeField(_ f: Any?, _ v: Any?, _ aliases: Any?, _ lang: Str
 private func xarT18ProbeFields(_ fs: Any?, _ v: Any?, _ aliases: Any?, _ lang: String, _ state: [Any], _ seen: [AnyHashable: Any], _ counts: Any?) -> [Any] {
     if fs == nil {
         return xarT18ProbeTest(xarT18SizeTest(v, counts), state)
+    } else if !pairp(fs) {
+        fatalError("Match error: malformed record pattern")
     } else if fs.0 == "&open" {
         if fs.1 == nil {
             return state

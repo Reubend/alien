@@ -680,7 +680,7 @@ func xarAndorValueStr(hn any, first any, restS any, firstS any, firstBool any, a
 func xarRenderAndorTail(hn any, args any, env any, stbl any, lang any) (any, any) {
 	first := alHead(args)
 	rest := alTail(args)
-	if (rest == nil) {
+	if (!pairp(rest)) {
 		return xarRenderExpr(first, env, stbl, lang), xarStaticBoolP(first, env)
 	} else {
 		firstS := xarRenderExpr(first, env, stbl, lang)
@@ -694,13 +694,13 @@ func xarRenderAndorTail(hn any, args any, env any, stbl any, lang any) (any, any
 // Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls.
 func xarRenderAndor(hn any, args any, env any, stbl any, lang any) any {
 	n := xarProperListLen(args)
-	if (n == 0) {
+	if (!pairp(args)) {
 		if alEqual(hn, "and") {
 			return xarLitTrue(lang)
 		} else {
 			return xarLitNil(lang)
 		}
-	} else if (n == 1) {
+	} else if ((n == 1) || (!pairp(alTail(args)))) {
 		return xarRenderExpr(alHead(args), env, stbl, lang)
 	} else {
 		s, _ := xarRenderAndorTail(hn, args, env, stbl, lang)
@@ -1213,7 +1213,7 @@ func xarRenderInfixRaw(hn any, args any, env any, stbl any, lang any) any {
 
 // Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
 func xarRenderCondExprLoop(clauses any, env any, stbl any, lang any) any {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		return xarLitNil(lang)
 	} else {
 		cl := alHead(clauses)
@@ -1410,7 +1410,7 @@ func xarPyCaseKeyChecks(kvar any, keys any, env any, acc any) any {
 // Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
 // `else`/`t` defaults.
 func xarPyCaseExprLoop(kvar any, clauses any, env any, stbl any) any {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		return "None"
 	} else {
 		cl := alHead(clauses)
@@ -2857,7 +2857,7 @@ func xarPjtrMPatPairIn(scrut any, c0 any, c1 any, lang any) any {
 // Combine sub-pattern tests of an `(or ...)` pattern into a host disjunction.
 // local
 func xarPjtrMPatOrIn(pats any, scrut any, env any, stbl any, lang any, acc any) any {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		if (acc == nil) {
 			if alEqual(lang, "py") {
 				return "False"
@@ -2885,7 +2885,7 @@ func xarPjtrMPatOrIn(pats any, scrut any, env any, stbl any, lang any, acc any) 
 // Compile a `(list ...)` pattern into nested pair checks terminated by nil check.
 // local
 func xarPjtrMPatListIn(pats any, scrut any, env any, stbl any, lang any) any {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return xarLangCase(
 			lang,
 			alCat("(", scrut, " is None)"),
@@ -2905,7 +2905,7 @@ func xarPjtrMPatListIn(pats any, scrut any, env any, stbl any, lang any) any {
 // Compile a `(vec ...)` pattern into a host vector/array type + length + per-index conjunction.
 // local
 func xarPjtrMPatVecIn(pats any, idx any, n any, scrut any, env any, stbl any, lang any, acc any) any {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		hdr := xarLangCase(
 			lang,
 			alCat("isinstance(", scrut, ", list) and len(", scrut, ") == ", alStr(n)),
@@ -2933,7 +2933,7 @@ func xarPjtrMPatVecIn(pats any, idx any, n any, scrut any, env any, stbl any, la
 // Build field-access sub-conditions for every non-trivial field pattern of a struct or ADT match.
 // local
 func xarPjtrMPatStructFieldsIn(fields any, args any, scrut any, env any, stbl any, lang any, acc any) any {
-	if ((fields == nil) || (args == nil)) {
+	if ((!pairp(fields)) || (!pairp(args))) {
 		return reverse(acc)
 	} else {
 		f := xarSanitizeIdent(alStr(alHead(fields)), lang, xarStblKw(stbl, lang))
@@ -3071,7 +3071,7 @@ func xarPatCollectBindsIn(pat any, access any, env any, stbl any, lang any, acc 
 // Recursively collect variable bindings from each element of a `(list ...)` pattern via `head`/`tail`
 // chains.
 func xarPatCollectListBindsIn(pats any, access any, env any, stbl any, lang any, acc any) any {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return acc
 	} else {
 		return xarPatCollectListBindsIn(
@@ -3087,7 +3087,7 @@ func xarPatCollectListBindsIn(pats any, access any, env any, stbl any, lang any,
 
 // Recursively collect variable bindings from each indexed slot of a `(vec ...)` pattern.
 func xarPatCollectVecBindsIn(pats any, idx any, access any, env any, stbl any, lang any, acc any) any {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return acc
 	} else {
 		return xarPatCollectVecBindsIn(
@@ -3104,7 +3104,7 @@ func xarPatCollectVecBindsIn(pats any, idx any, access any, env any, stbl any, l
 
 // Recursively collect variable bindings from each named field of a struct/variant pattern.
 func xarPatCollectStructBindsIn(fields any, args any, access any, env any, stbl any, lang any, acc any) any {
-	if ((fields == nil) || (args == nil)) {
+	if ((!pairp(fields)) || (!pairp(args))) {
 		return acc
 	} else {
 		f := xarSanitizeIdent(alStr(alHead(fields)), lang, xarStblKw(stbl, lang))
@@ -3148,7 +3148,7 @@ func xarPatBindVarsIn(pat any, env any, stbl any, acc any) any {
 }
 
 func xarPatsBindVarsIn(ps any, env any, stbl any, acc any) any {
-	if (ps == nil) {
+	if (!pairp(ps)) {
 		return acc
 	} else {
 		return xarPatsBindVarsIn(alTail(ps), env, stbl, xarPatBindVarsIn(alHead(ps), env, stbl, acc))
@@ -3170,8 +3170,8 @@ func xarMapSameKeysP(a any, b any) any {
 }
 
 func xarOrSameVarsLoop(ps any, v0 any, env any, stbl any) any {
-	if (ps == nil) {
-		return true
+	if (!pairp(ps)) {
+		return (ps == nil)
 	} else if (!(alTruthy(xarMapSameKeysP(v0, xarPatBindVarsIn(alHead(ps), env, stbl, map[any]any{}))))) {
 		return nil
 	} else {
@@ -3180,7 +3180,7 @@ func xarOrSameVarsLoop(ps any, v0 any, env any, stbl any) any {
 }
 
 func xarOrSameVarsInP(ps any, env any, stbl any) any {
-	if (ps == nil) {
+	if (!pairp(ps)) {
 		return nil
 	} else {
 		v0 := xarPatBindVarsIn(alHead(ps), env, stbl, map[any]any{})
@@ -3215,7 +3215,7 @@ func xarPatHasOrBindsInP(pat any, env any, stbl any) any {
 }
 
 func xarPatsHasOrBindsInP(ps any, env any, stbl any) any {
-	if (ps == nil) {
+	if (!pairp(ps)) {
 		return nil
 	} else if alTruthy(xarPatHasOrBindsInP(alHead(ps), env, stbl)) {
 		return true
@@ -3245,7 +3245,7 @@ func xarPatCartPrepend(heads any, tails any, acc any) any {
 }
 
 func xarPatExpandArgs(args any, env any, stbl any) any {
-	if (args == nil) {
+	if (!pairp(args)) {
 		return []any{nil}
 	} else {
 		hAlts := xarPatExpandOrsIn(alHead(args), env, stbl)
@@ -3263,7 +3263,7 @@ func xarPatWrapHead(hd any, combos any, acc any) any {
 }
 
 func xarPatExpandOrList(ps any, env any, stbl any, acc any) any {
-	if (ps == nil) {
+	if (!pairp(ps)) {
 		return acc
 	} else {
 		return xarPatExpandOrList(
@@ -3331,7 +3331,7 @@ func xarSplitMatchClause(cl any) (any, any, any, any) {
 // Separate a `recv-match` clause list into pattern clauses plus an optional `(:after timeout ...)`
 // fallback.
 func xarSplitRecvClauses(clauses any, accP any) (any, any, any, any) {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		return reverse(accP), nil, nil, nil
 	} else {
 		cl := alHead(clauses)
@@ -3381,7 +3381,7 @@ func xarPatIsAdtInP(pat any, env any, stbl any) any {
 }
 
 func xarPatsAnyAdtInP(ps any, env any, stbl any) any {
-	if (ps == nil) {
+	if (!pairp(ps)) {
 		return nil
 	} else if alTruthy(xarPatIsAdtInP(alHead(ps), env, stbl)) {
 		return true
@@ -3393,7 +3393,7 @@ func xarPatsAnyAdtInP(ps any, env any, stbl any) any {
 // Detect whether any clause in a `match` discriminates on an ADT variant (so bare `t` acts as a
 // wildcard fallback rather than boolean true).
 func xarMatchAdtInP(clauses any, env any, stbl any) any {
-	if ((clauses == nil) || (stbl == nil)) {
+	if ((!pairp(clauses)) || (stbl == nil)) {
 		return nil
 	} else {
 		cl := alHead(clauses)
@@ -3451,7 +3451,7 @@ func xarPyMatchExprOrAlts(mv any, alts any, guard any, body any, rem any, env an
 // Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
 // `:when` guards and pattern bindings.
 func xarPyMatchExprLoop(mv any, clauses any, env any, stbl any, isAdt any) any {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		return "None"
 	} else {
 		cl := alHead(clauses)
@@ -3694,6 +3694,8 @@ func xarPyPatCanMatchInP(pat any, env any, stbl any, isLast any) any {
 func xarPyPatsCanMatchInP(ps any, env any, stbl any, isLast any) any {
 	if (ps == nil) {
 		return true
+	} else if (!pairp(ps)) {
+		return nil
 	} else if alTruthy(xarPyPatCanMatchInP(alHead(ps), env, stbl, isLast)) {
 		return xarPyPatsCanMatchInP(alTail(ps), env, stbl, isLast)
 	} else {
@@ -3706,6 +3708,8 @@ func xarPyPatsCanMatchInP(ps any, env any, stbl any, isLast any) any {
 func xarPyPatsCanMatchOrInP(ps any, env any, stbl any, isLast any) any {
 	if (ps == nil) {
 		return true
+	} else if (!pairp(ps)) {
+		return nil
 	} else if (alTail(ps) == nil) {
 		return xarPyPatCanMatchInP(alHead(ps), env, stbl, isLast)
 	} else if alTruthy(xarPyPatCanMatchInP(alHead(ps), env, stbl, nil)) {
@@ -3718,13 +3722,14 @@ func xarPyPatsCanMatchOrInP(ps any, env any, stbl any, isLast any) any {
 // Reject quoted symbols inside Python `or` patterns since they require guard temporaries unsupported
 // across `|` alternatives.
 func xarPyPatsNoQuoteP(ps any) any {
-	if (ps == nil) {
-		return true
+	if (!pairp(ps)) {
+		return (ps == nil)
 	} else {
 		p := alHead(ps)
 		if (pairp(p) &&
 			symbolp(alHead(p)) &&
 			alEq(alHead(p), alSym("quote")) &&
+			pairp(alTail(p)) &&
 			symbolp(alHead(alTail(p)))) {
 			return nil
 		} else if pairp(p) {
@@ -3740,6 +3745,8 @@ func xarPyPatsNoQuoteP(ps any) any {
 func xarPyMatchAllOkLoop(clauses any, env any, stbl any, isAdt any) any {
 	if (clauses == nil) {
 		return true
+	} else if (!pairp(clauses)) {
+		return nil
 	} else {
 		cl := alHead(clauses)
 		rem := alTail(clauses)
@@ -3911,7 +3918,7 @@ func xarPyCompilePatIn(pat any, env any, stbl any, guards any, stars any, gid an
 // Compile a list of sub-patterns for Python native `match`, threading guard expressions, lexical env,
 // and temp IDs.
 func xarPyCompilePatListIn(pats any, env any, stbl any, guards any, stars any, gid any, shared any, acc any) (any, any, any, any, any) {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return reverse(acc), guards, stars, env, gid
 	} else {
 		ps, g2, s2, env2, gid2 := xarPyCompilePatIn(alHead(pats), env, stbl, guards, stars, gid, shared)
@@ -3926,7 +3933,7 @@ func xarPyCompilePat(pat any, env any, stbl any, guards any, gid any) any {
 // Emit Python 3.10+ `case <pat> [if <guards>]:` blocks for every clause of a native `match`
 // statement.
 func xarRenderPyMatchClauses(clauses any, mode any, lvl any, env any, stbl any, isAdt any, acc any) any {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		return bytesConcat(reverse(acc))
 	} else {
 		cl := alHead(clauses)
@@ -4137,7 +4144,7 @@ func xarFmtIfHdr(pad string, kw string, cstr string, lang string) string {
 // Emit sequential return-mode `if` blocks for JS/TS `match` clauses so `:when` guards use bound
 // local `const` declarations instead of giant inline arrow-function IIFEs.
 func xarRenderJsRetMatchClauses(scrut any, clauses any, lvl any, env any, stbl any, lang any, isAdt any, acc any) any {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		return bytesConcat(reverse(alCons(alCat(xarLangIndent(lang, lvl), "return null;\n"), acc)))
 	} else {
 		cl := alHead(clauses)
@@ -4239,7 +4246,7 @@ func xarRenderIfMatchClauses(scrut any, clauses any, mode any, lvl any, env any,
 		alTruthy(xarStrEq2(lang, "js", "ts")) &&
 		alEqual(mode, "ret")) {
 		return xarRenderJsRetMatchClauses(scrut, clauses, lvl, env, stbl, lang, isAdt, nil)
-	} else if (clauses == nil) {
+	} else if (!pairp(clauses)) {
 		if (!(alEqual(mode, "void"))) {
 			pad := xarLangIndent(lang, lvl)
 			retNil := func() any {
@@ -4467,6 +4474,8 @@ func xarRustPatOkInP(pat any, env any, stbl any, isLast any) any {
 func xarRustPatsOkInP(ps any, env any, stbl any, isLast any) any {
 	if (ps == nil) {
 		return true
+	} else if (!pairp(ps)) {
+		return nil
 	} else if alTruthy(xarRustPatOkInP(alHead(ps), env, stbl, isLast)) {
 		return xarRustPatsOkInP(alTail(ps), env, stbl, isLast)
 	} else {
@@ -4479,6 +4488,8 @@ func xarRustPatsOkInP(ps any, env any, stbl any, isLast any) any {
 func xarRustMatchAllOkInP(clauses any, env any, stbl any) any {
 	if (clauses == nil) {
 		return true
+	} else if (!pairp(clauses)) {
+		return nil
 	} else {
 		cl := alHead(clauses)
 		rem := alTail(clauses)
@@ -4576,7 +4587,7 @@ func xarRustCompilePatIn(pat any, env any, stbl any, shared any) any {
 // Compile the `field: subpattern` items of a Rust braced struct pattern, threading lexical variable
 // allocations across sub-patterns.
 func xarRustStructPatItems(fields any, args any, env any, stbl any, shared any, kw any, acc any) (any, any) {
-	if ((fields == nil) || (args == nil)) {
+	if ((!pairp(fields)) || (!pairp(args))) {
 		return reverse(acc), env
 	} else {
 		ps, env2 := xarRustCompilePatIn(alHead(args), env, stbl, shared)
@@ -4601,7 +4612,7 @@ func xarRustCompileStructPat(sname any, fields any, args any, env any, stbl any,
 
 // Compile a list of sub-patterns for Rust `match`, threading lexical variable allocations.
 func xarRustCompilePatListIn(pats any, env any, stbl any, shared any, acc any) (any, any) {
-	if (pats == nil) {
+	if (!pairp(pats)) {
 		return reverse(acc), env
 	} else {
 		ps, env2 := xarRustCompilePatIn(alHead(pats), env, stbl, shared)
@@ -4616,7 +4627,7 @@ func xarRustCompilePat(pat any, env any, stbl any) any {
 // Emit Rust `match` arms with optional `if` guards and an exhaustive `_ => ...` fallback when the
 // last arm is guarded.
 func xarRenderRustMatchClauses(clauses any, mode any, lvl any, env any, stbl any, isAdt any, lastGuarded any, acc any) any {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		acc2 := func() any { if alTruthy(lastGuarded) { return alCons(alCat(xarIndent(lvl), "_ => ", func() any { if alEqual(mode, "void") { return "{}\n" }; return "None\n" }()), acc) }; return acc }()
 		return bytesConcat(reverse(acc2))
 	} else {

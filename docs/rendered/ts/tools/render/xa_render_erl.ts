@@ -1950,7 +1950,7 @@ export function xarErlGuardExpr(expr: unknown, env: unknown, stbl: unknown): unk
 
 /** Compute the Cartesian expansion of a pattern argument list so nested `(or ...)` patterns flatten into separate Erlang clauses. */
 export function xarErlPatExpandList(pats: unknown, acc: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [reverse(acc)];
   } else {
     const alts = xarErlExpandOrPat(head(pats));
@@ -2009,7 +2009,7 @@ export function xarErlPrependHead(hd: unknown, argLists: unknown, acc: unknown):
 
 /** Render a sequence of sub-patterns into Erlang patterns while threading pattern-local variable bindings for non-linear checks. */
 export function xarErlPatList(pats: unknown, env: unknown, stbl: unknown, isAdt: unknown, pvars: unknown, acc: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [reverse(acc), env, pvars];
   } else {
     const [ps, env1, pv1] = xarErlRenderPat(head(pats), env, stbl, isAdt, pvars);
@@ -2019,7 +2019,7 @@ export function xarErlPatList(pats: unknown, env: unknown, stbl: unknown, isAdt:
 
 /** Render struct pattern fields as Erlang `#rec{field = Pat}` matches, omitting wildcard `_` slots. */
 export function xarErlPatStructFields(fields: unknown, args: unknown, env: unknown, stbl: unknown, isAdt: unknown, pvars: unknown, kw: unknown, acc: unknown): unknown {
-  if (((fields === null) || (args === null))) {
+  if (((!pairp(fields)) || (!pairp(args)))) {
     return [reverse(acc), env, pvars];
   } else {
     const fname = xarErlAtomIdent(al_str(head(fields)), kw);
@@ -2349,7 +2349,7 @@ export function xarErlRenderIf(tst: unknown, thn: unknown, els: unknown, env: un
 
 /** Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults. */
 export function xarErlRenderCondLoop(clauses: unknown, env: unknown, stbl: unknown, lvl: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return ["nil", xarErlEnvUsed(env)];
   } else {
     const cl = head(clauses);
@@ -2399,11 +2399,11 @@ export function xarErlRenderAndor(hn: unknown, args: unknown, env: unknown, stbl
   const pad = xarIndent(lvl);
   const cpad = xarIndent(al_wrap((lvl + 1n)));
   const bpad = xarIndent(al_wrap((lvl + 2n)));
-  if ((n === 0n)) {
+  if ((!pairp(args))) {
     return [(al_equal(hn, "and") ? "true" : "nil"), xarErlEnvUsed(env)];
-  } else if ((n === 1n)) {
+  } else if (((n === 1n) || (!pairp(tail(args))))) {
     return xarErlExpr(head(args), env, stbl, null, lvl);
-  } else if (al_truthy(xarErlAllStaticBoolP(args, env))) {
+  } else if (((n >= 2n) && al_truthy(xarErlAllStaticBoolP(args, env)))) {
     const [parts, u1] = xarErlExprList(args, env, stbl, null);
     const op = (al_equal(hn, "and") ? "andalso" : "orelse");
     return [xarIndentCont(xarFmtBinChain(parts, op, "    ", 96n), pad), u1];
@@ -2440,7 +2440,7 @@ export function xarErlCaseGuardList(vnm: unknown, keys: unknown, kw: unknown, ac
 
 /** Render `(case ...)` datum arms into Erlang `case` clauses, using `when V =:= ...` guards for multi-key clauses and stopping at defaults. */
 export function xarErlRenderCaseClauses(clauses: unknown, env: unknown, stbl: unknown, lvl: unknown, hasDef: unknown, acc: unknown): unknown {
-  if (((clauses === null) || al_truthy(hasDef))) {
+  if (((!pairp(clauses)) || al_truthy(hasDef))) {
     const cpad = xarIndent(al_wrap((lvl + 1n)));
     const finalAcc = (al_truthy(hasDef) ? acc : cons((cpad + "_ -> nil"), acc));
     return [reverse(finalAcc), xarErlEnvUsed(env)];
@@ -2543,7 +2543,7 @@ export function xarErlRenderMatchAlts(alts: unknown, hasG: unknown, guard: unkno
 
 /** Walk `(match ...)` clauses expanding `(or ...)` patterns, stopping after an unguarded wildcard, and appending `_ -> nil` if non-exhaustive. */
 export function xarErlRenderMatchClauses(clauses: unknown, env: unknown, stbl: unknown, isAdt: unknown, lvl: unknown, hasWild: unknown, acc: unknown): unknown {
-  if (((clauses === null) || al_truthy(hasWild))) {
+  if (((!pairp(clauses)) || al_truthy(hasWild))) {
     const cpad = xarIndent(al_wrap((lvl + 1n)));
     const finalAcc = (al_truthy(hasWild) ? acc : cons((cpad + "_ -> nil"), acc));
     return [reverse(finalAcc), xarErlEnvUsed(env)];
@@ -2586,7 +2586,7 @@ export function xarErlRenderMatch(scrut: unknown, clauses: unknown, env: unknown
 
 /** recv-match -> native Erlang `receive ... after ... end`! */
 export function xarErlFindWildClause(clauses: unknown, env: unknown, stbl: unknown, isAdt: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return null;
   } else {
     const cl = head(clauses);
@@ -2640,7 +2640,7 @@ export function xarErlRenderRecvAlts(alts: unknown, hasG: unknown, guard: unknow
 
 /** Walk `recv-match` pattern clauses, expanding `(or ...)` patterns and rendering each into Erlang `receive` arms. */
 export function xarErlRenderRecvClauses(clauses: unknown, wildBody: unknown, env: unknown, stbl: unknown, isAdt: unknown, lvl: unknown, acc: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return [reverse(acc), xarErlEnvUsed(env)];
   } else {
     const cl = head(clauses);

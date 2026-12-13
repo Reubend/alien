@@ -800,7 +800,7 @@ xal_as_scan_forms(Forms, StandaloneP, Slist, Smap, Llist, Lmap, LeanSeen) ->
 
 %% Pushes let/let* initializer expressions onto a dependency-collection worklist.
 % local
-% -spec xal_as_push_let_inits(list(any()), list(any())) -> list(any()).
+% -spec xal_as_push_let_inits(any(), list(any())) -> list(any()).
 xal_as_push_let_inits(Bs, Stk) ->
     case (not (is_list(Bs) andalso Bs =/= [])) of
         true -> Stk;

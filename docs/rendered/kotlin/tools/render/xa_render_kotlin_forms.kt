@@ -196,7 +196,7 @@ private fun xarKtRenderIfChain(tst: Any?, thn: Any?, els: Any?, mode: String, lv
 
 // Emit Kotlin `when { ... }` branches for `(cond ...)` clauses.
 private fun xarKtRenderCondBranches(clauses: Any?, mode: String, lvl: Long, env: Any?, stbl: Any?, hasDef: Boolean, acc: Any?): String {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         val pad = xarKtIndent(lvl)
         val acc2 = if (hasDef || mode == "void") acc else Pair(pad + "else -> {\n" + xarKtEmitPass(mode, lvl + 1L) + pad + "}\n", acc)
         return bytesConcat(reverse(acc2))
@@ -243,7 +243,7 @@ private fun xarKtCaseKeysList(ks: Any?, acc: Any?): String {
 
 // Emit Kotlin `when (key)` arms for `(case ...)`, adding `else ->` when needed in value-returning modes.
 private fun xarKtRenderCaseClauses(clauses: Any?, mode: String, lvl: Long, env: Any?, stbl: Any?, hasDef: Boolean, acc: Any?): String {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         val pad = xarKtIndent(lvl)
         val acc2 = if (hasDef || mode == "void") acc else Pair(pad + "else -> {\n" + xarKtEmitPass(mode, lvl + 1L) + pad + "}\n", acc)
         return bytesConcat(reverse(acc2))
@@ -315,6 +315,7 @@ private fun xarKtWhenSubjPatP(pat: Any?, env: Any?, stbl: Any?): Boolean {
             return true
         }
         (symbolp(pat.first) &&
+            xarProperListP(pat.second) != null &&
             (xarKtPrescanLookup("__kt_adts", pat.first.toString(), env, stbl)) != null) -> {
             return xarAllP(pat.second, { p -> xarKtPlainVarPatP(p, env, stbl) })
         }
@@ -338,6 +339,7 @@ private fun xarKtCollectPatAdt(pat: Any?, env: Any?, stbl: Any?, ownerKey: Any?,
                     }
                     (pairp(pat) &&
                         symbolp(pat.first) &&
+                        xarProperListP(pat.second) != null &&
                         (xarAllP(pat.second, { a -> xarKtPlainVarPatP(a, env, stbl) })) != null) -> {
                         pat.first.toString()
                     }
@@ -365,7 +367,7 @@ private fun xarKtCollectPatAdt(pat: Any?, env: Any?, stbl: Any?, ownerKey: Any?,
 
 // Fold `xar-kt-collect-pat-adt` across the alternatives of an unguarded `(or ...)` pattern.
 private fun xarKtCollectPatAdtList(pats: Any?, env: Any?, stbl: Any?, ownerKey: Any?, seen: Any?): Any? {
-    if (pats == null) {
+    if (!pairp(pats)) {
         return Pair(ownerKey, seen)
     } else {
         val (ok2, seen2) = xarKtCollectPatAdt(pats.first, env, stbl, ownerKey, seen)
@@ -375,7 +377,7 @@ private fun xarKtCollectPatAdtList(pats: Any?, env: Any?, stbl: Any?, ownerKey: 
 
 // Collect unguarded ADT variant names covered by a `(match ...)` clause list to detect exhaustiveness.
 private fun xarKtCollectAdtCovered(clauses: Any?, env: Any?, stbl: Any?, ownerKey: Any?, seen: Any?): Any? {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         return Pair(ownerKey, seen)
     } else {
         val cl = clauses.first
@@ -430,27 +432,33 @@ private fun xarKtPatHeadKey(pat: Any?, env: Any?, stbl: Any?): Any? {
 
 // Verify that all `match` clauses are unguarded, subject-compatible, and have distinct ADT branch heads.
 private fun xarKtWhenSubjOkP(clauses: Any?, env: Any?, stbl: Any?, seen: Any?): Boolean {
-    if (clauses == null) {
-        return true
-    } else {
-        val cl = clauses.first
-        if (!pairp(cl)) {
-            return xarKtWhenSubjOkP(clauses.second, env, stbl, seen)
-        } else {
-            val (pat, hasG, _g, _b) = xarSplitMatchClause(cl)
-            if (hasG != null || !(xarKtWhenSubjPatP(pat, env, stbl))) {
-                return null
+    when {
+        clauses == null -> {
+            return true
+        }
+        !pairp(clauses) -> {
+            return null
+        }
+        else -> {
+            val cl = clauses.first
+            if (!pairp(cl)) {
+                return xarKtWhenSubjOkP(clauses.second, env, stbl, seen)
             } else {
-                val hk = xarKtPatHeadKey(pat, env, stbl)
-                when {
-                    hk == null -> {
-                        return xarKtWhenSubjOkP(clauses.second, env, stbl, seen)
-                    }
-                    seen.containsKey(hk) -> {
-                        return null
-                    }
-                    else -> {
-                        return xarKtWhenSubjOkP(clauses.second, env, stbl, (seen + (hk to true)))
+                val (pat, hasG, _g, _b) = xarSplitMatchClause(cl)
+                if (hasG != null || !(xarKtWhenSubjPatP(pat, env, stbl))) {
+                    return null
+                } else {
+                    val hk = xarKtPatHeadKey(pat, env, stbl)
+                    when {
+                        hk == null -> {
+                            return xarKtWhenSubjOkP(clauses.second, env, stbl, seen)
+                        }
+                        seen.containsKey(hk) -> {
+                            return null
+                        }
+                        else -> {
+                            return xarKtWhenSubjOkP(clauses.second, env, stbl, (seen + (hk to true)))
+                        }
                     }
                 }
             }
@@ -460,7 +468,7 @@ private fun xarKtWhenSubjOkP(clauses: Any?, env: Any?, stbl: Any?, seen: Any?): 
 
 // Collect Kotlin `val x = scrut.field` bindings for an ADT or struct pattern's positional arguments.
 private fun xarKtPatFieldBinds(fnames: Any?, pats: Any?, access: String, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (fnames == null || pats == null) {
+    if (!pairp(fnames) || !pairp(pats)) {
         return acc
     } else {
         return xarKtPatFieldBinds(
@@ -476,7 +484,7 @@ private fun xarKtPatFieldBinds(fnames: Any?, pats: Any?, access: String, env: An
 
 // Collect indexed element bindings for `(list ...)` / `(vec ...)` patterns in Kotlin.
 private fun xarKtPatIdxBinds(pats: Any?, idx: Long, access: String, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (pats == null) {
+    if (!pairp(pats)) {
         return acc
     } else {
         return xarKtPatIdxBinds(
@@ -615,7 +623,7 @@ private fun xarKtWhenSubjLhs(pat: Any?, env: Any?, stbl: Any?, isAdt: Boolean): 
 
 // Emit Kotlin `when (scrut)` branches for unguarded distinct ADT/literal `(match ...)` clauses.
 private fun xarKtRenderMatchSubjClauses(scrut: String, clauses: Any?, mode: String, lvl: Long, env: Any?, stbl: Any?, isAdt: Boolean, isExh: Boolean, hasDef: Boolean, acc: Any?): String {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         val pad = xarKtIndent(lvl)
         val acc2 = if (hasDef || isExh || mode == "void") acc else Pair(pad + "else -> {\n" + xarKtEmitPass(mode, lvl + 1L) + pad + "}\n", acc)
         return bytesConcat(reverse(acc2))
@@ -667,7 +675,7 @@ private fun xarKtJoinConds(cs: Any?): String {
 
 // Build element sub-pattern predicates for `(list ...)` / `(vec ...)` patterns in Kotlin.
 private fun xarKtPatIdxConds(pats: Any?, idx: Long, scrut: String, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (pats == null) {
+    if (!pairp(pats)) {
         return reverse(acc)
     } else {
         val c = xarKtPatCond(pats.first, scrut + "[" + idx.toString() + "]", env, stbl)
@@ -684,7 +692,7 @@ private fun xarKtPatIdxConds(pats: Any?, idx: Long, scrut: String, env: Any?, st
 
 // Build field sub-pattern predicates for ADT or struct patterns in Kotlin.
 private fun xarKtPatFieldConds(fnames: Any?, pats: Any?, scrut: String, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (fnames == null || pats == null) {
+    if (!pairp(fnames) || !pairp(pats)) {
         return reverse(acc)
     } else {
         val c = xarKtPatCond(pats.first, scrut + "." + fnames.first, env, stbl)
@@ -737,7 +745,10 @@ private fun xarKtPatCond(pat: Any?, scrut: String, env: Any?, stbl: Any?): Strin
             return scrut + " == " + xarKtRenderQuote(cadr(pat))
         }
         (symbolp(pat.first) && pat.first == "or") -> {
-            return "(" + stringJoin(xarMapList(pat.second, { p -> xarKtPatCond(p, scrut, env, stbl) }), " || ") + ")"
+            return "(" + stringJoin(
+                xarMapList(xarProperPrefix(pat.second), { p -> xarKtPatCond(p, scrut, env, stbl) }),
+                " || "
+            ) + ")"
         }
         (symbolp(pat.first) && pat.first == "cons" && xarProperListLen(pat.second) == 2L) -> {
             return xarKtJoinConds(
@@ -796,7 +807,7 @@ private fun xarKtGuardEnv(bnds: Any?, env: Any?): Any? {
 
 // Emit Kotlin subjectless `when { ... }` branches for guarded or complex `(match ...)` clauses.
 private fun xarKtRenderMatchWhenClauses(scrut: String, clauses: Any?, mode: String, lvl: Long, env: Any?, stbl: Any?, isAdt: Boolean, hasDef: Boolean, acc: Any?): String {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         val pad = xarKtIndent(lvl)
         val acc2 = if (hasDef || mode == "void") acc else Pair(pad + "else -> {\n" + xarKtEmitPass(mode, lvl + 1L) + pad + "}\n", acc)
         return bytesConcat(reverse(acc2))
@@ -851,7 +862,7 @@ private fun xarKtRenderMatchWhenClauses(scrut: String, clauses: Any?, mode: Stri
 // Check whether any pattern in `pats` binds a variable in Kotlin matching.
 private fun xarKtPatsAnyBindP(pats: Any?, env: Any?, stbl: Any?): Boolean {
     when {
-        pats == null -> {
+        !pairp(pats) -> {
             return null
         }
         xarKtPatHasBindP(pats.first, env, stbl) -> {
@@ -896,7 +907,7 @@ private fun xarKtRevPrepend(xs: Any?, acc: Any?): Any? {
 
 // Flatten expanded alternatives of a binding `(or ...)` pattern for Kotlin matching.
 private fun xarKtExpandOrAlts(alts: Any?, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (alts == null) {
+    if (!pairp(alts)) {
         return reverse(acc)
     } else {
         return xarKtExpandOrAlts(
@@ -928,7 +939,7 @@ private fun xarKtPatProduct(heads: Any?, tailCombos: Any?, acc: Any?): Any? {
 
 // Expand each sub-pattern of a compound pattern into argument-list combinations.
 private fun xarKtExpandPatArgs(args: Any?, env: Any?, stbl: Any?): Any? {
-    if (args == null) {
+    if (!pairp(args)) {
         return listOf(null)
     } else {
         val hs = xarKtExpandBindingOrPat(args.first, env, stbl)
@@ -979,7 +990,7 @@ private fun xarKtPrependExpanded(pats: Any?, tail: Any?, acc: Any?): Any? {
 
 // Expand Kotlin match clauses containing binding `(or ...)` patterns into separate per-alternative clauses.
 private fun xarKtExpandMatchClauses(clauses: Any?, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         return reverse(acc)
     } else {
         val cl = clauses.first

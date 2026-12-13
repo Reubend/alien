@@ -410,7 +410,8 @@ fn xar_np_forms(forms: Val, ftbl: Val, lang: String) -> Val {
             } else if (pairp(f) &&
                 symbolp(head(f)) &&
                 al_truthy(&(xar_str_eq2(head(f).to_string(), "impl", "trait"))) &&
-                pairp(tail(f))) {
+                pairp(tail(f)) &&
+                al_truthy(&(xar_proper_list_p(tail(tail(f)))))) {
                 cons(
                     head(f),
                     cons(
@@ -427,7 +428,11 @@ fn xar_np_forms(forms: Val, ftbl: Val, lang: String) -> Val {
                         )
                     )
                 )
-            } else if (pairp(f) && symbolp(head(f)) && (head(f).to_string() == "module") && pairp(tail(f))) {
+            } else if (pairp(f) &&
+                symbolp(head(f)) &&
+                (head(f).to_string() == "module") &&
+                pairp(tail(f)) &&
+                al_truthy(&(xar_proper_list_p(tail(tail(f)))))) {
                 cons(head(f), cons(head(tail(f)), xar_np_forms(tail(tail(f)), ftbl, lang)))
             } else {
                 f
@@ -2081,7 +2086,11 @@ pub fn xar_field_tys_loop(fields: Val, tpset: Val, acc: Val) -> Val {
 /// Peel leading `(requires ...)`, `(ensures ...)`, and `(decreases ...)` contract clauses off a
 /// function body.
 pub fn xar_split_contracts_loop(forms: Val, reqs_rev: Val, ens_rev: Val, decs_rev: Val) -> Val {
-    if (pairp(forms) && pairp(tail(forms)) && pairp(head(forms)) && symbolp(head(head(forms)))) {
+    if (pairp(forms) &&
+        pairp(tail(forms)) &&
+        pairp(head(forms)) &&
+        al_truthy(&(xar_proper_list_p(head(forms)))) &&
+        symbolp(head(head(forms)))) {
         let hn = string_downcase(head(head(forms)).to_string());
         if (hn == "requires") {
             xar_split_contracts_loop(tail(forms), xar_rev_append(tail(head(forms)), reqs_rev), ens_rev, decs_rev)

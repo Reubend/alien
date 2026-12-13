@@ -1755,13 +1755,13 @@ func xarSwRenderVecMake(hn string, cnt any, fill any, env any, stbl any) string 
 // local
 func xarSwRenderStdBuiltin(hn string, args any, n int64, env any, stbl any) any {
 	if alTruthy(xarStrEq2(hn, "and", "or")) {
-		if (n == 0) {
+		if (!pairp(args)) {
 			if alEqual(hn, "and") {
 				return "true"
 			} else {
 				return "false"
 			}
-		} else if (n == 1) {
+		} else if ((n == 1) || (!pairp(alTail(args)))) {
 			return xarSwRenderExpr(alHead(args), env, stbl)
 		} else {
 			return xarFmtBinChain(
@@ -1776,9 +1776,9 @@ func xarSwRenderStdBuiltin(hn string, args any, n int64, env any, stbl any) any 
 	} else if (alEqual(hn, "null") && (n == 1)) {
 		return alCat(xarSwWrapRecv(xarSwRenderExpr(alHead(args), env, stbl)), " == nil")
 	} else if (alEqual(hn, "string-append") || alEqual(hn, "cat") || alEqual(hn, "str-cat")) {
-		if (args == nil) {
+		if (!pairp(args)) {
 			return "\"\""
-		} else if (alTail(args) == nil) {
+		} else if (!pairp(alTail(args))) {
 			return xarSwRenderExpr(alHead(args), env, stbl)
 		} else {
 			return stringJoin(xarSwRenderInfixArgs(args, env, stbl, nil), " + ")

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 171 fns, 0 structs | 7 effectful]
+// [Alien pure view (cpp) | 173 fns, 0 structs | 7 effectful]
 
 #include <any>
 #include <cstddef>
@@ -910,6 +910,25 @@ template <typename A = AlVal>
 /// Predicate checking that a value is nil or a nil-terminated proper list.
 [[nodiscard]] AlVal xar_proper_list_p(auto xs) {
   return (xar_proper_list_len(xs) >= int64_t{0});
+}
+
+/// Tail-recursively collect the proper-list prefix of a possibly dotted list.
+// local
+[[nodiscard]] AlVal xar_proper_prefix_loop(auto xs, auto acc) {
+  if (al_is_pair(xs)) {
+    return xar_proper_prefix_loop(al_tail(xs), al_cons(al_head(xs), acc));
+  } else {
+    return al_reverse(acc);
+  }
+}
+
+/// Return the proper-list prefix of a possibly dotted list (preserving proper lists without allocation).
+[[nodiscard]] AlVal xar_proper_prefix(auto xs) {
+  if (al_truthy(xar_proper_list_p(xs))) {
+    return xs;
+  } else {
+    return xar_proper_prefix_loop(xs, nullptr);
+  }
 }
 
 /// Compute non-negative elapsed milliseconds since a monotonic nanosecond timestamp.

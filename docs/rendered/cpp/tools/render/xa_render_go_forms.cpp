@@ -737,7 +737,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 
 /// Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
 [[nodiscard]] AlVal xar_go_render_cond_chain(auto clauses, auto mode, auto lvl, auto env, auto stbl, auto is_first, auto multi_ret, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     if (!(al_equal(mode, "void"))) {
       const auto pad = xar_go_indent(lvl);
       const auto tail = al_if(al_truthy(is_first), [&]() { return xar_go_emit_nil_fallback(mode, lvl, multi_ret); }, [&]() { return al_cat(pad, "} else {\n", xar_go_emit_nil_fallback(mode, al_fx_add(lvl, int64_t{1}), multi_ret), pad, "}\n"); });
@@ -830,7 +830,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 
 /// Emit Go `switch` `case`/`default` arms, dropping unreachable clauses after the first `t`/`else` default and filling missing returns.
 [[nodiscard]] AlVal xar_go_render_switch_clauses(auto clauses, auto mode, auto lvl, auto env, auto stbl, auto has_def, auto multi_ret, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     const auto acc2 = al_if(((!al_truthy(has_def)) && (!(al_equal(mode, "void")))), [&]() { return al_cons(al_cat(xar_go_indent(lvl), "default:\n", xar_go_emit_nil_fallback(mode, al_fx_add(lvl, int64_t{1}), multi_ret)), acc); }, [&]() { return acc; });
     return al_bytes_concat(al_reverse(acc2));
   } else {

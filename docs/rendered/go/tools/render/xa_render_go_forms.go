@@ -588,7 +588,7 @@ func xarGoRenderIfChain(tst any, thn any, els any, mode any, lvl any, env any, s
 
 // Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
 func xarGoRenderCondChain(clauses any, mode any, lvl any, env any, stbl any, isFirst any, multiRet any, acc any) any {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		if (!(alEqual(mode, "void"))) {
 			pad := xarGoIndent(lvl)
 			tail := func() any { if alTruthy(isFirst) { return xarGoEmitNilFallback(mode, lvl, multiRet) }; return alCat(pad, "} else {\n", xarGoEmitNilFallback(mode, alWrap((lvl + 1)), multiRet), pad, "}\n") }()
@@ -645,7 +645,7 @@ func xarGoSwitchKeysList(ks any, acc any) any {
 
 // Emit Go `switch` `case`/`default` arms, dropping unreachable clauses after the first `t`/`else` default and filling missing returns.
 func xarGoRenderSwitchClauses(clauses any, mode any, lvl any, env any, stbl any, hasDef any, multiRet any, acc any) any {
-	if (clauses == nil) {
+	if (!pairp(clauses)) {
 		acc2 := func() any { if ((!alTruthy(hasDef)) && (!(alEqual(mode, "void")))) { return alCons(alCat(xarGoIndent(lvl), "default:\n", xarGoEmitNilFallback(mode, alWrap((lvl + 1)), multiRet)), acc) }; return acc }()
 		return bytesConcat(reverse(acc2))
 	} else {

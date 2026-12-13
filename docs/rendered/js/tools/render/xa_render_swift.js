@@ -1594,13 +1594,13 @@ function xarSwRenderVecMake(hn, cnt, fill, env, stbl) {
 /** @param {string} hn @param {bigint} n */
 function xarSwRenderStdBuiltin(hn, args, n, env, stbl) {
   if (al_truthy(xarStrEq2(hn, "and", "or"))) {
-    if ((n === 0n)) {
+    if ((!pairp(args))) {
       if (al_equal(hn, "and")) {
         return "true";
       } else {
         return "false";
       }
-    } else if ((n === 1n)) {
+    } else if (((n === 1n) || (!pairp(tail(args))))) {
       return xarSwRenderExpr(head(args), env, stbl);
     } else {
       return xarFmtBinChain(
@@ -1615,9 +1615,9 @@ function xarSwRenderStdBuiltin(hn, args, n, env, stbl) {
   } else if ((al_equal(hn, "null") && (n === 1n))) {
     return (xarSwWrapRecv(xarSwRenderExpr(head(args), env, stbl)) + " == nil");
   } else if ((al_equal(hn, "string-append") || al_equal(hn, "cat") || al_equal(hn, "str-cat"))) {
-    if ((args === null)) {
+    if ((!pairp(args))) {
       return "\"\"";
-    } else if ((tail(args) === null)) {
+    } else if ((!pairp(tail(args)))) {
       return xarSwRenderExpr(head(args), env, stbl);
     } else {
       return stringJoin(xarSwRenderInfixArgs(args, env, stbl, null), " + ");

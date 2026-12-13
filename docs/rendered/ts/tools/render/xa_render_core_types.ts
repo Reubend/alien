@@ -451,7 +451,8 @@ function xarNpForms(forms: unknown, ftbl: unknown, lang: string): unknown {
       } else if ((pairp(f) &&
         symbolp(head(f)) &&
         al_truthy(xarStrEq2(al_str(head(f)), "impl", "trait")) &&
-        pairp(tail(f)))) {
+        pairp(tail(f)) &&
+        al_truthy(xarProperListP(tail(tail(f)))))) {
         return cons(
           head(f),
           cons(
@@ -468,7 +469,11 @@ function xarNpForms(forms: unknown, ftbl: unknown, lang: string): unknown {
             )
           )
         );
-      } else if ((pairp(f) && symbolp(head(f)) && al_equal(al_str(head(f)), "module") && pairp(tail(f)))) {
+      } else if ((pairp(f) &&
+        symbolp(head(f)) &&
+        al_equal(al_str(head(f)), "module") &&
+        pairp(tail(f)) &&
+        al_truthy(xarProperListP(tail(tail(f)))))) {
         return cons(head(f), cons(head(tail(f)), xarNpForms(tail(tail(f)), ftbl, lang)));
       } else {
         return f;
@@ -2138,7 +2143,11 @@ export function xarFieldTysLoop(fields: unknown, tpset: unknown, acc: unknown): 
  * function body.
  */
 export function xarSplitContractsLoop(forms: unknown, reqsRev: unknown, ensRev: unknown, decsRev: unknown): unknown {
-  if ((pairp(forms) && pairp(tail(forms)) && pairp(head(forms)) && symbolp(head(head(forms))))) {
+  if ((pairp(forms) &&
+    pairp(tail(forms)) &&
+    pairp(head(forms)) &&
+    al_truthy(xarProperListP(head(forms))) &&
+    symbolp(head(head(forms))))) {
     const hn = stringDowncase(al_str(head(head(forms))));
     if (al_equal(hn, "requires")) {
       return xarSplitContractsLoop(tail(forms), xarRevAppend(tail(head(forms)), reqsRev), ensRev, decsRev);

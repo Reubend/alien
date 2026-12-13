@@ -216,7 +216,7 @@ def xar_kt_render_if_chain(tst, thn, els, mode: str, lvl: int, env, stbl, is_fir
 # Emit Kotlin `when { ... }` branches for `(cond ...)` clauses.
 # local
 def xar_kt_render_cond_branches(clauses, mode: str, lvl: int, env, stbl, has_def: bool, acc) -> str:
-    if (clauses is None):
+    if (not pairp(clauses)):
         pad = xar_kt_indent(lvl)
         acc2 = (
             acc
@@ -258,7 +258,7 @@ def xar_kt_case_keys_list(ks, acc) -> str:
 # Emit Kotlin `when (key)` arms for `(case ...)`, adding `else ->` when needed in value-returning modes.
 # local
 def xar_kt_render_case_clauses(clauses, mode: str, lvl: int, env, stbl, has_def: bool, acc) -> str:
-    if (clauses is None):
+    if (not pairp(clauses)):
         pad = xar_kt_indent(lvl)
         acc2 = (
             acc
@@ -323,6 +323,7 @@ def xar_kt_when_subj_pat_p(pat, env, stbl) -> bool:
     elif (symbolp(head(pat)) and al_eq(head(pat), sym("quote"))):
         return True
     elif (symbolp(head(pat)) and
+        al_truthy(xar_proper_list_p(tail(pat))) and
         (not (xar_kt_prescan_lookup("__kt_adts", str(head(pat)), env, stbl) is None))):
         return xar_all_p(tail(pat), (lambda p: xar_kt_plain_var_pat_p(p, env, stbl)))
     else:
@@ -336,6 +337,7 @@ def xar_kt_collect_pat_adt(pat, env, stbl, owner_key, seen):
     else:
         vraw = (str(pat) if symbolp(pat) else (str(head(pat)) if (pairp(pat) and
             symbolp(head(pat)) and
+            al_truthy(xar_proper_list_p(tail(pat))) and
             al_truthy(xar_all_p(tail(pat), (lambda a: xar_kt_plain_var_pat_p(a, env, stbl))))) else None))
         vinfo = (None if (vraw is None) else xar_kt_prescan_lookup("__kt_adts", vraw, env, stbl))
         if (vinfo is None):
@@ -352,7 +354,7 @@ def xar_kt_collect_pat_adt(pat, env, stbl, owner_key, seen):
 # Fold `xar-kt-collect-pat-adt` across the alternatives of an unguarded `(or ...)` pattern.
 # local
 def xar_kt_collect_pat_adt_list(pats, env, stbl, owner_key, seen):
-    if (pats is None):
+    if (not pairp(pats)):
         return (owner_key, seen)
     else:
         ok2, seen2 = xar_kt_collect_pat_adt(head(pats), env, stbl, owner_key, seen)
@@ -361,7 +363,7 @@ def xar_kt_collect_pat_adt_list(pats, env, stbl, owner_key, seen):
 # Collect unguarded ADT variant names covered by a `(match ...)` clause list to detect exhaustiveness.
 # local
 def xar_kt_collect_adt_covered(clauses, env, stbl, owner_key, seen):
-    if (clauses is None):
+    if (not pairp(clauses)):
         return (owner_key, seen)
     else:
         cl = head(clauses)
@@ -404,6 +406,8 @@ def xar_kt_pat_head_key(pat, env, stbl):
 def xar_kt_when_subj_ok_p(clauses, env, stbl, seen) -> bool:
     if (clauses is None):
         return True
+    elif (not pairp(clauses)):
+        return None
     else:
         cl = head(clauses)
         if (not pairp(cl)):
@@ -424,7 +428,7 @@ def xar_kt_when_subj_ok_p(clauses, env, stbl, seen) -> bool:
 # Collect Kotlin `val x = scrut.field` bindings for an ADT or struct pattern's positional arguments.
 # local
 def xar_kt_pat_field_binds(fnames, pats, access: str, env, stbl, acc):
-    if ((fnames is None) or (pats is None)):
+    if ((not pairp(fnames)) or (not pairp(pats))):
         return acc
     else:
         return xar_kt_pat_field_binds(tail(fnames), tail(pats), access, env, stbl, xar_kt_pat_binds(head(pats), (access + "." + head(fnames)), env, stbl, acc))
@@ -432,7 +436,7 @@ def xar_kt_pat_field_binds(fnames, pats, access: str, env, stbl, acc):
 # Collect indexed element bindings for `(list ...)` / `(vec ...)` patterns in Kotlin.
 # local
 def xar_kt_pat_idx_binds(pats, idx: int, access: str, env, stbl, acc):
-    if (pats is None):
+    if (not pairp(pats)):
         return acc
     else:
         return xar_kt_pat_idx_binds(tail(pats), al_wrap((idx + 1)), access, env, stbl, xar_kt_pat_binds(head(pats), (access + "[" + str(idx) + "]"), env, stbl, acc))
@@ -528,7 +532,7 @@ def xar_kt_when_subj_lhs(pat, env, stbl, is_adt: bool) -> str:
 # Emit Kotlin `when (scrut)` branches for unguarded distinct ADT/literal `(match ...)` clauses.
 # local
 def xar_kt_render_match_subj_clauses(scrut: str, clauses, mode: str, lvl: int, env, stbl, is_adt: bool, is_exh: bool, has_def: bool, acc) -> str:
-    if (clauses is None):
+    if (not pairp(clauses)):
         pad = xar_kt_indent(lvl)
         acc2 = (
             acc
@@ -566,7 +570,7 @@ def xar_kt_join_conds(cs) -> str:
 # Build element sub-pattern predicates for `(list ...)` / `(vec ...)` patterns in Kotlin.
 # local
 def xar_kt_pat_idx_conds(pats, idx: int, scrut: str, env, stbl, acc):
-    if (pats is None):
+    if (not pairp(pats)):
         return reverse(acc)
     else:
         c = xar_kt_pat_cond(head(pats), (scrut + "[" + str(idx) + "]"), env, stbl)
@@ -575,7 +579,7 @@ def xar_kt_pat_idx_conds(pats, idx: int, scrut: str, env, stbl, acc):
 # Build field sub-pattern predicates for ADT or struct patterns in Kotlin.
 # local
 def xar_kt_pat_field_conds(fnames, pats, scrut: str, env, stbl, acc):
-    if ((fnames is None) or (pats is None)):
+    if ((not pairp(fnames)) or (not pairp(pats))):
         return reverse(acc)
     else:
         c = xar_kt_pat_cond(head(pats), (scrut + "." + head(fnames)), env, stbl)
@@ -607,7 +611,10 @@ def xar_kt_pat_cond(pat, scrut: str, env, stbl) -> str:
     elif (symbolp(head(pat)) and al_eq(head(pat), sym("quote"))):
         return (scrut + " == " + xar_kt_render_quote(head(tail(pat))))
     elif (symbolp(head(pat)) and al_eq(head(pat), sym("or"))):
-        return ("(" + string_join(xar_map_list(tail(pat), (lambda p: xar_kt_pat_cond(p, scrut, env, stbl))), " || ") + ")")
+        return ("(" + string_join(
+            xar_map_list(xar_proper_prefix(tail(pat)), (lambda p: xar_kt_pat_cond(p, scrut, env, stbl))),
+            " || "
+        ) + ")")
     elif (symbolp(head(pat)) and
         al_eq(head(pat), sym("cons")) and
         al_num_eq(xar_proper_list_len(tail(pat)), 2)):
@@ -660,7 +667,7 @@ def xar_kt_guard_env(bnds, env):
 # Emit Kotlin subjectless `when { ... }` branches for guarded or complex `(match ...)` clauses.
 # local
 def xar_kt_render_match_when_clauses(scrut: str, clauses, mode: str, lvl: int, env, stbl, is_adt: bool, has_def: bool, acc) -> str:
-    if (clauses is None):
+    if (not pairp(clauses)):
         pad = xar_kt_indent(lvl)
         acc2 = (
             acc
@@ -691,7 +698,7 @@ def xar_kt_render_match_when_clauses(scrut: str, clauses, mode: str, lvl: int, e
 # Check whether any pattern in `pats` binds a variable in Kotlin matching.
 # local
 def xar_kt_pats_any_bind_p(pats, env, stbl) -> bool:
-    if (pats is None):
+    if (not pairp(pats)):
         return None
     elif al_truthy(xar_kt_pat_has_bind_p(head(pats), env, stbl)):
         return True
@@ -731,7 +738,7 @@ def xar_kt_rev_prepend(xs, acc):
 # Flatten expanded alternatives of a binding `(or ...)` pattern for Kotlin matching.
 # local
 def xar_kt_expand_or_alts(alts, env, stbl, acc):
-    if (alts is None):
+    if (not pairp(alts)):
         return reverse(acc)
     else:
         return xar_kt_expand_or_alts(tail(alts), env, stbl, xar_kt_rev_prepend(xar_kt_expand_binding_or_pat(head(alts), env, stbl), acc))
@@ -755,7 +762,7 @@ def xar_kt_pat_product(heads, tail_combos, acc):
 # Expand each sub-pattern of a compound pattern into argument-list combinations.
 # local
 def xar_kt_expand_pat_args(args, env, stbl):
-    if (args is None):
+    if (not pairp(args)):
         return [None]
     else:
         hs = xar_kt_expand_binding_or_pat(head(args), env, stbl)
@@ -795,7 +802,7 @@ def xar_kt_prepend_expanded(pats, tail_2, acc):
 # Expand Kotlin match clauses containing binding `(or ...)` patterns into separate per-alternative clauses.
 # local
 def xar_kt_expand_match_clauses(clauses, env, stbl, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         return reverse(acc)
     else:
         cl = head(clauses)

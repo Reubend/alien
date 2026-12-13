@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 171 fns, 0 structs | 7 effectful]
+// [Alien pure view (go) | 173 fns, 0 structs | 7 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -411,6 +411,25 @@ func xarProperListLen(xs any) any {
 // Predicate checking that a value is nil or a nil-terminated proper list.
 func xarProperListP(xs any) any {
 	return (xarProperListLen(xs) >= 0)
+}
+
+// Tail-recursively collect the proper-list prefix of a possibly dotted list.
+// local
+func xarProperPrefixLoop(xs any, acc any) any {
+	if pairp(xs) {
+		return xarProperPrefixLoop(alTail(xs), alCons(alHead(xs), acc))
+	} else {
+		return reverse(acc)
+	}
+}
+
+// Return the proper-list prefix of a possibly dotted list (preserving proper lists without allocation).
+func xarProperPrefix(xs any) any {
+	if alTruthy(xarProperListP(xs)) {
+		return xs
+	} else {
+		return xarProperPrefixLoop(xs, nil)
+	}
 }
 
 // Compute non-negative elapsed milliseconds since a monotonic nanosecond timestamp.

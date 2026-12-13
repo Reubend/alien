@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 68 fns, 0 structs | 30 effectful]
+// [Alien pure view (ts) | 70 fns, 0 structs | 32 effectful]
 // effects: sys-exec=14
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -3513,6 +3513,40 @@ function xarStMalformedLangs(cname: string, src: string, forms: unknown, langs: 
   }
 }
 
+/** Verify rendering `src` fails with an error message containing `want` (not a raw host exception) across every target in `langs`. */
+// local
+/** @caps !try */
+function xarStCleanErrAll(src: string, langs: XarStrlist, want: string): boolean {
+  const pres = xarParseLisp(src);
+  if ((head(pres) === null)) {
+    return null;
+  } else {
+    return xarStCleanErrLoop(src, tail(pres), langs, want);
+  }
+}
+
+/** Tail-recursive helper checking clean error message substring across `langs`. */
+// local
+/** @caps !try */
+function xarStCleanErrLoop(src: string, forms: unknown, langs: XarStrlist, want: string): boolean {
+  if ((langs === null)) {
+    return true;
+  } else {
+    const r = xaTry(
+      (() => {
+        return xarRenderProgramSrc(src, forms, head(langs), null);
+      })
+    );
+    if ((vecp(r) &&
+      (!(al_eq(al_at(r, 0n), sym("ok")))) &&
+      al_truthy(xarStrContainsP(al_str(al_at(r, 1n)), want)))) {
+      return xarStCleanErrLoop(src, forms, tail(langs), want);
+    } else {
+      return null;
+    }
+  }
+}
+
 /** Verify `--annotate` succeeds and preserves `needle` across every target language in `langs`. */
 // local
 /** @caps !try */
@@ -3565,7 +3599,21 @@ export function xarStRenderMalformed(): unknown {
     cons("dot-type", "(type T (a . b))\n"),
     cons("dot-call", "(def f (x) (+ 1 . x))\n"),
     cons("dot-while", "(def f () (while t . 1))\n"),
-    cons("dot-progn", "(def f () (progn 1 . 2))\n")
+    cons("dot-progn", "(def f () (progn 1 . 2))\n"),
+    cons("dot-match-tail", "(def f (x) (match x (1 2) . 3))\n"),
+    cons("dot-match-pat", "(def f (x) (match x ((Some . a) 1)))\n"),
+    cons("dot-match-or", "(def f (x) (match x ((or 1 . 2) 3)))\n"),
+    cons("dot-match-vec", "(def f (x) (match x ((vec a . b) 1)))\n"),
+    cons("dot-if-match", "(def f (x) (if-match (Some . a) x 1 0))\n"),
+    cons("dot-cond-tail", "(def f (x) (cond ((= x 1) 2) . 3))\n"),
+    cons("dot-case-tail", "(def f (x) (case x (1 2) . 3))\n"),
+    cons("dot-and", "(def f (x) (and x . 1))\n"),
+    cons("dot-or", "(def f (x) (or x . 1))\n"),
+    cons("dot-recv-match", "(def f () (recv-match (1 2) . 3))\n"),
+    cons("dot-req", "(def f (x) (requires (= x 1) . 2) x)\n"),
+    cons("dot-ens", "(def f (x) (ensures (= result 1) . 2) x)\n"),
+    cons("dot-dec", "(def f (x) (decreases x . 2) x)\n"),
+    cons("dot-impl-int", "(impl T int (def m (x) x) . 1)\n")
   ];
   const fail = xarStMalformedLoop(cases, langs);
   const cf1 = [sym("def"), stringToSymbol("a b"), null, (bytesByte(1n) + "hi")];
@@ -3661,6 +3709,8 @@ export function xarStRenderMalformed(): unknown {
   );
   const swUSrc = "(type U (or i64 (? str)))\n";
   const swUOk = xarStrContainsP(xarStMRs(swUSrc, tail(xarParseLisp(swUSrc)), "swift", null), "typealias U = Any?");
+  const recDotOk = xarStCleanErrAll("(def f (x) (match x ((record (:a 1) . 2) 3)))\n", ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:");
+  const recFldOk = xarStCleanErrAll("(def f (x) (match x ((record (:a . 1)) 3)))\n", ["py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"], "Match error:");
   const cmpOk = (
     al_eq(al_at(cr1, 0n), sym("ok"))
       ? (
@@ -3673,7 +3723,15 @@ export function xarStRenderMalformed(): unknown {
                     al_truthy(dpOk)
                       ? (
                         al_truthy(shOk)
-                          ? (al_truthy(annOk) ? (al_truthy(vcOk) ? (al_truthy(bdOk) ? swUOk : null) : null) : null)
+                          ? (
+                            al_truthy(annOk)
+                              ? (
+                                al_truthy(vcOk)
+                                  ? (al_truthy(bdOk) ? (al_truthy(swUOk) ? (al_truthy(recDotOk) ? recFldOk : null) : null) : null)
+                                  : null
+                              )
+                              : null
+                          )
                           : null
                       )
                       : null

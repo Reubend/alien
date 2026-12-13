@@ -257,7 +257,7 @@ end ++ Cstr ++ ") {\n"),
 % local
 % -spec xar_kt_render_cond_branches(any(), string(), integer(), any(), any(), boolean(), any()) -> string().
 xar_kt_render_cond_branches(Clauses, Mode, Lvl, Env, Stbl, HasDef, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true ->
             Pad = xar_kt_indent(Lvl),
             Acc2 = case (al_truthy(HasDef) orelse (Mode =:= "void")) of
@@ -321,7 +321,7 @@ xar_kt_case_keys_list(Ks, Acc) ->
 % local
 % -spec xar_kt_render_case_clauses(any(), string(), integer(), any(), any(), boolean(), any()) -> string().
 xar_kt_render_case_clauses(Clauses, Mode, Lvl, Env, Stbl, HasDef, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true ->
             Pad = xar_kt_indent(Lvl),
             Acc2 = case (al_truthy(HasDef) orelse (Mode =:= "void")) of
@@ -412,6 +412,7 @@ xar_kt_when_subj_pat_p(Pat, Env, Stbl) ->
                 false -> case (is_atom(al_car(Pat)) andalso (al_car(Pat) =:= quote)) of
                     true -> true;
                     false -> case (is_atom(al_car(Pat)) andalso
+                        al_truthy(xar_proper_list_p(al_cdr(Pat))) andalso
                         (not al_null(xar_kt_prescan_lookup("__kt_adts", al_str(al_car(Pat)), Env, Stbl)))) of
                         true -> xar_all_p(al_cdr(Pat), fun(P) -> xar_kt_plain_var_pat_p(P, Env, Stbl) end);
                         false -> nil
@@ -430,6 +431,7 @@ xar_kt_collect_pat_adt(Pat, Env, Stbl, OwnerKey, Seen) ->
             true -> al_str(Pat);
             false -> case ((is_list(Pat) andalso Pat =/= []) andalso
                 is_atom(al_car(Pat)) andalso
+                al_truthy(xar_proper_list_p(al_cdr(Pat))) andalso
                 al_truthy(xar_all_p(al_cdr(Pat), fun(A) -> xar_kt_plain_var_pat_p(A, Env, Stbl) end))) of
                 true -> al_str(al_car(Pat));
                 false -> nil
@@ -462,7 +464,7 @@ xar_kt_collect_pat_adt(Pat, Env, Stbl, OwnerKey, Seen) ->
 %% Fold `xar-kt-collect-pat-adt` across the alternatives of an unguarded `(or ...)` pattern.
 % local
 xar_kt_collect_pat_adt_list(Pats, Env, Stbl, OwnerKey, Seen) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true -> {values, OwnerKey, Seen};
         false ->
             {values, Ok2, Seen2} = xar_kt_collect_pat_adt(al_car(Pats), Env, Stbl, OwnerKey, Seen),
@@ -472,7 +474,7 @@ xar_kt_collect_pat_adt_list(Pats, Env, Stbl, OwnerKey, Seen) ->
 %% Collect unguarded ADT variant names covered by a `(match ...)` clause list to detect exhaustiveness.
 % local
 xar_kt_collect_adt_covered(Clauses, Env, Stbl, OwnerKey, Seen) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true -> {values, OwnerKey, Seen};
         false ->
             Cl = al_car(Clauses),
@@ -530,8 +532,9 @@ xar_kt_pat_head_key(Pat, Env, Stbl) ->
 xar_kt_when_subj_ok_p(Clauses, Env, Stbl, Seen) ->
     case (Clauses =:= nil orelse Clauses =:= []) of
         true -> true;
-        false ->
-            Cl = al_car(Clauses),
+        false -> case (not (is_list(Clauses) andalso Clauses =/= [])) of
+            true -> nil;
+            false -> Cl = al_car(Clauses),
             case (not (is_list(Cl) andalso Cl =/= [])) of
                 true -> xar_kt_when_subj_ok_p(al_cdr(Clauses), Env, Stbl, Seen);
                 false ->
@@ -549,13 +552,14 @@ xar_kt_when_subj_ok_p(Clauses, Env, Stbl, Seen) ->
                             end
                     end
             end
+        end
     end.
 
 %% Collect Kotlin `val x = scrut.field` bindings for an ADT or struct pattern's positional arguments.
 % local
 % -spec xar_kt_pat_field_binds(any(), any(), string(), any(), any(), any()) -> any().
 xar_kt_pat_field_binds(Fnames, Pats, Access, Env, Stbl, Acc) ->
-    case ((Fnames =:= nil orelse Fnames =:= []) orelse (Pats =:= nil orelse Pats =:= [])) of
+    case ((not (is_list(Fnames) andalso Fnames =/= [])) orelse (not (is_list(Pats) andalso Pats =/= []))) of
         true -> Acc;
         false ->
             xar_kt_pat_field_binds(
@@ -572,7 +576,7 @@ xar_kt_pat_field_binds(Fnames, Pats, Access, Env, Stbl, Acc) ->
 % local
 % -spec xar_kt_pat_idx_binds(any(), integer(), string(), any(), any(), any()) -> any().
 xar_kt_pat_idx_binds(Pats, Idx, Access, Env, Stbl, Acc) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true -> Acc;
         false ->
             xar_kt_pat_idx_binds(
@@ -708,7 +712,7 @@ xar_kt_when_subj_lhs(Pat, Env, Stbl, IsAdt) ->
 % local
 % -spec xar_kt_render_match_subj_clauses(string(), any(), string(), integer(), any(), any(), boolean(), boolean(), boolean(), any()) -> string().
 xar_kt_render_match_subj_clauses(Scrut, Clauses, Mode, Lvl, Env, Stbl, IsAdt, IsExh, HasDef, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true ->
             Pad = xar_kt_indent(Lvl),
             Acc2 = case (al_truthy(HasDef) orelse al_truthy(IsExh) orelse (Mode =:= "void")) of
@@ -768,7 +772,7 @@ xar_kt_join_conds(Cs) ->
 % local
 % -spec xar_kt_pat_idx_conds(any(), integer(), string(), any(), any(), any()) -> any().
 xar_kt_pat_idx_conds(Pats, Idx, Scrut, Env, Stbl, Acc) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true -> lists:reverse(Acc);
         false ->
             C = xar_kt_pat_cond(al_car(Pats), (Scrut ++ "[" ++ al_str(Idx) ++ "]"), Env, Stbl),
@@ -789,7 +793,7 @@ xar_kt_pat_idx_conds(Pats, Idx, Scrut, Env, Stbl, Acc) ->
 % local
 % -spec xar_kt_pat_field_conds(any(), any(), string(), any(), any(), any()) -> any().
 xar_kt_pat_field_conds(Fnames, Pats, Scrut, Env, Stbl, Acc) ->
-    case ((Fnames =:= nil orelse Fnames =:= []) orelse (Pats =:= nil orelse Pats =:= [])) of
+    case ((not (is_list(Fnames) andalso Fnames =/= [])) orelse (not (is_list(Pats) andalso Pats =/= []))) of
         true -> lists:reverse(Acc);
         false ->
             C = xar_kt_pat_cond(al_car(Pats), (Scrut ++ "." ++ al_car(Fnames)), Env, Stbl),
@@ -835,7 +839,10 @@ xar_kt_pat_cond(Pat, Scrut, Env, Stbl) ->
                         false -> case (is_atom(al_car(Pat)) andalso (al_car(Pat) =:= quote)) of
                             true -> (Scrut ++ " == " ++ xar_kt_render_quote(al_car(al_cdr(Pat))));
                             false -> case (is_atom(al_car(Pat)) andalso (al_car(Pat) =:= 'or')) of
-                                true -> ("(" ++ string_join(xar_map_list(al_cdr(Pat), fun(P) -> xar_kt_pat_cond(P, Scrut, Env, Stbl) end), " || ") ++ ")");
+                                true -> ("(" ++ string_join(
+    xar_map_list(xar_proper_prefix(al_cdr(Pat)), fun(P) -> xar_kt_pat_cond(P, Scrut, Env, Stbl) end),
+    " || "
+) ++ ")");
                                 false -> case (is_atom(al_car(Pat)) andalso
                                     (al_car(Pat) =:= cons) andalso
                                     (xar_proper_list_len(al_cdr(Pat)) =:= 2)) of
@@ -896,7 +903,7 @@ xar_kt_guard_env(Bnds, Env) ->
 % local
 % -spec xar_kt_render_match_when_clauses(string(), any(), string(), integer(), any(), any(), boolean(), boolean(), any()) -> string().
 xar_kt_render_match_when_clauses(Scrut, Clauses, Mode, Lvl, Env, Stbl, IsAdt, HasDef, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true ->
             Pad = xar_kt_indent(Lvl),
             Acc2 = case (al_truthy(HasDef) orelse (Mode =:= "void")) of
@@ -971,7 +978,7 @@ xar_kt_render_match_when_clauses(Scrut, Clauses, Mode, Lvl, Env, Stbl, IsAdt, Ha
 % local
 % -spec xar_kt_pats_any_bind_p(any(), any(), any()) -> boolean().
 xar_kt_pats_any_bind_p(Pats, Env, Stbl) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true -> nil;
         false -> case al_truthy(xar_kt_pat_has_bind_p(al_car(Pats), Env, Stbl)) of
             true -> true;
@@ -1009,7 +1016,7 @@ xar_kt_rev_prepend(Xs, Acc) ->
 %% Flatten expanded alternatives of a binding `(or ...)` pattern for Kotlin matching.
 % local
 xar_kt_expand_or_alts(Alts, Env, Stbl, Acc) ->
-    case (Alts =:= nil orelse Alts =:= []) of
+    case (not (is_list(Alts) andalso Alts =/= [])) of
         true -> lists:reverse(Acc);
         false ->
             xar_kt_expand_or_alts(
@@ -1039,7 +1046,7 @@ xar_kt_pat_product(Heads, TailCombos, Acc) ->
 %% Expand each sub-pattern of a compound pattern into argument-list combinations.
 % local
 xar_kt_expand_pat_args(Args, Env, Stbl) ->
-    case (Args =:= nil orelse Args =:= []) of
+    case (not (is_list(Args) andalso Args =/= [])) of
         true -> [nil];
         false ->
             Hs = xar_kt_expand_binding_or_pat(al_car(Args), Env, Stbl),
@@ -1087,7 +1094,7 @@ xar_kt_prepend_expanded(Pats, Tail, Acc) ->
 %% Expand Kotlin match clauses containing binding `(or ...)` patterns into separate per-alternative clauses.
 % local
 xar_kt_expand_match_clauses(Clauses, Env, Stbl, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true -> lists:reverse(Acc);
         false ->
             Cl = al_car(Clauses),

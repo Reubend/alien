@@ -2061,17 +2061,17 @@ fun xarCppRenderCond(expr: Any?, env: Any?, stbl: Any?): Any? {
 fun xarCppRenderAndor(hn: Any?, args: Any?, env: Any?, stbl: Any?): Any? {
     val n = xarProperListLen(args)
     when {
-        n == 0L -> {
+        !pairp(args) -> {
             if (hn == "and") {
                 return "true"
             } else {
                 return "nullptr"
             }
         }
-        n == 1L -> {
+        (n == 1L || !pairp(args.second)) -> {
             return xarCppRenderExpr(args.first, env, stbl)
         }
-        (xarCppAllStaticBoolP(args, env, stbl)) != null -> {
+        (n >= 2L && (xarCppAllStaticBoolP(args, env, stbl)) != null) -> {
             val vals = xarCppRenderExprList(args, env, stbl, null)
             return xarFmtBinChain(vals, if (hn == "and") "&&" else "||", "  ", 92L)
         }
@@ -3613,7 +3613,7 @@ fun xarCppRenderExpr(expr: Any?, env: Any?, stbl: Any?): Any? {
 
 // Compile a fixed-length `(list ...)` match pattern into nested C++20 `al_is_pair`/`al_head`/`al_tail` checks.
 fun xarCppPatList(pats: Any?, scrut: Any?, env: Any?, stbl: Any?): Any? {
-    if (pats == null) {
+    if (!pairp(pats)) {
         return "al_is_null(" + scrut + ")"
     } else {
         val c0 = xarCppPatCond(pats.first, "al_head(" + scrut + ")", env, stbl)

@@ -1557,13 +1557,13 @@ func xarKtRenderQq(q any, env any, stbl any, depth int64) string {
 // local
 func xarKtRenderStdBuiltin(hn string, args any, n int64, env any, stbl any) any {
 	if alTruthy(xarStrEq2(hn, "and", "or")) {
-		if (n == 0) {
+		if (!pairp(args)) {
 			if alEqual(hn, "and") {
 				return "true"
 			} else {
 				return "false"
 			}
-		} else if (n == 1) {
+		} else if ((n == 1) || (!pairp(alTail(args)))) {
 			return xarKtRenderExpr(alHead(args), env, stbl)
 		} else {
 			return xarFmtBinChain(
@@ -1578,9 +1578,9 @@ func xarKtRenderStdBuiltin(hn string, args any, n int64, env any, stbl any) any 
 	} else if (alEqual(hn, "null") && (n == 1)) {
 		return alCat(xarKtWrapRecv(xarKtRenderExpr(alHead(args), env, stbl)), " == null")
 	} else if (alEqual(hn, "string-append") || alEqual(hn, "cat") || alEqual(hn, "str-cat")) {
-		if (args == nil) {
+		if (!pairp(args)) {
 			return "\"\""
-		} else if (alTail(args) == nil) {
+		} else if (!pairp(alTail(args))) {
 			return xarKtRenderExpr(alHead(args), env, stbl)
 		} else {
 			return stringJoin(xarKtRenderInfixArgs(args, env, stbl, nil), " + ")

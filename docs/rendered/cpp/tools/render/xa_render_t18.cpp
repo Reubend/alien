@@ -857,14 +857,16 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
 /// Validate/translate a record type's fields, only testing present optional fields.
 // local
 [[nodiscard]] AlVal xar_t18_record_type(auto fs, auto v, auto aliases, auto seen, std::string lang, auto checks, auto counts) {
-  if (al_is_null(fs)) {
+  if (!al_is_pair(fs)) {
     return xar_t18_all(al_reverse(al_cons(xar_t18_size_test(v, counts), checks)));
   } else if (al_eq(al_head(fs), al_sym("&open"))) {
     return xar_t18_all(al_reverse(checks));
+  } else if (!(al_is_pair(al_head(fs)) && al_is_pair(al_tail(al_head(fs))))) {
+    return xar_t18_record_type(al_tail(fs), v, aliases, seen, lang, checks, counts);
   } else {
     const auto f = al_head(fs);
     const auto key = al_list(al_sym("quote"), al_head(f));
-    const auto opt = al_eq(al_head(al_tail(f)), al_sym(":opt"));
+    const auto opt = (al_eq(al_head(al_tail(f)), al_sym(":opt")) && al_is_pair(al_tail(al_tail(f))));
     const auto has = xar_t18_op(al_sym("__xar_t18_map_has"), {v, key});
     const auto ty = al_if(al_truthy(opt), [&]() { return al_nth(int64_t{2}, f); }, [&]() { return al_head(al_tail(f)); });
     const auto test = xar_t18_type_test(
@@ -1165,6 +1167,8 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
     } else {
       return std::vector<AlVal>{al_cons(al_sym("or"), al_reverse(ts)), nullptr};
     }
+  } else if (!al_is_pair(ps)) {
+    throw std::runtime_error(al_str("Match error: invalid or-pattern"));
   } else {
     const auto p = xar_t18_plan(al_head(ps), v, aliases, lang);
     const auto bs = al_at_c<1>(p);
@@ -1184,7 +1188,7 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
   const auto n = xar_proper_list_len(f);
   const auto k = al_if(al_is_pair(f), [&]() { return al_head(f); }, [&]() { return nullptr; });
   const auto ks = al_if(al_is_sym(k), [&]() { return al_str(k); }, [&]() { return ""; });
-  const auto opt = (al_is_pair(f) && al_eq(al_head(al_tail(f)), al_sym(":opt")));
+  const auto opt = (al_is_pair(f) && al_is_pair(al_tail(f)) && al_eq(al_head(al_tail(f)), al_sym(":opt")));
   if ((!al_is_pair(f)) ||
     (n < int64_t{1}) ||
     (n > int64_t{4}) ||
@@ -1273,14 +1277,15 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
 /// Search record fields, distinguishing impossible keys in closed records from unknown open rows.
 // local
 [[nodiscard]] AlVal xar_t18_field_type_loop(auto fs, auto key) {
-  if (al_is_null(fs)) {
+  if (!al_is_pair(fs)) {
     return nullptr;
   } else if (al_eq(al_head(fs), al_sym("&open"))) {
     return al_sym("any");
-  } else if (!al_is_pair(al_head(fs))) {
+  } else if (!(al_is_pair(al_head(fs)) && al_is_pair(al_tail(al_head(fs))))) {
     return al_sym("any");
   } else if (al_eq(al_head(al_head(fs)), key)) {
-    if (al_eq(al_head(al_tail(al_head(fs))), al_sym(":opt"))) {
+    if (al_eq(al_head(al_tail(al_head(fs))), al_sym(":opt")) &&
+      al_is_pair(al_tail(al_tail(al_head(fs))))) {
       return al_nth(int64_t{2}, al_head(fs));
     } else {
       return al_head(al_tail(al_head(fs)));
@@ -1293,7 +1298,7 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
 /// Keep a native field type only when all possible union projections agree on it.
 // local
 [[nodiscard]] AlVal xar_t18_field_type_union(auto ts, auto key, AlMap index, auto hit) {
-  if (al_is_null(ts)) {
+  if (!al_is_pair(ts)) {
     return hit;
   } else {
     const auto ty = xar_t18_field_type(al_head(ts), key, index);
@@ -1362,6 +1367,8 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
       xar_t18_all(al_reverse(al_cons(xar_t18_size_test(v, counts), tests))),
       al_reverse(bs),
     };
+  } else if (!al_is_pair(fs)) {
+    throw std::runtime_error(al_str("Match error: malformed record pattern"));
   } else if (al_eq(al_head(fs), al_sym("&open"))) {
     if (al_is_null(al_tail(fs))) {
       return std::vector<AlVal>{xar_t18_all(al_reverse(tests)), al_reverse(bs)};
@@ -1638,7 +1645,7 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
 /// Descend through nominal fields in source order without executing an outer binder early.
 // local
 [[nodiscard]] std::vector<AlVal> xar_t18_probe_nominal(auto ps, auto name, auto v, int64_t i, auto aliases, std::string lang, std::vector<AlVal> state) {
-  if (al_is_null(ps)) {
+  if (!al_is_pair(ps)) {
     return state;
   } else {
     return xar_t18_probe_nominal(
@@ -1708,6 +1715,8 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
 [[nodiscard]] std::vector<AlVal> xar_t18_probe_fields(auto fs, auto v, auto aliases, std::string lang, std::vector<AlVal> state, AlMap seen, auto counts) {
   if (al_is_null(fs)) {
     return xar_t18_probe_test(xar_t18_size_test(v, counts), state);
+  } else if (!al_is_pair(fs)) {
+    throw std::runtime_error(al_str("Match error: malformed record pattern"));
   } else if (al_eq(al_head(fs), al_sym("&open"))) {
     if (al_is_null(al_tail(fs))) {
       return state;

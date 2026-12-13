@@ -363,7 +363,11 @@ private func xarNpForms(_ forms: Any?, _ ftbl: Any?, _ lang: String) -> Any? {
         { (f) in
             if xarNpDefP(f) {
                 return xarNpDef(f, [:], ftbl, lang)
-            } else if (pairp(f) && symbolp(f.0) && (xarStrEq2(String(f.0), "impl", "trait")) != nil && pairp(f.1)) {
+            } else if (pairp(f) &&
+                symbolp(f.0) &&
+                (xarStrEq2(String(f.0), "impl", "trait")) != nil &&
+                pairp(f.1) &&
+                xarProperListP(cddr(f)) != nil) {
                 return (f.0, (cadr(f), xarMapList(
                     cddr(f),
                     { (d) in
@@ -374,7 +378,11 @@ private func xarNpForms(_ forms: Any?, _ ftbl: Any?, _ lang: String) -> Any? {
                         }
                     }
                 )))
-            } else if (pairp(f) && symbolp(f.0) && String(f.0) == "module" && pairp(f.1)) {
+            } else if (pairp(f) &&
+                symbolp(f.0) &&
+                String(f.0) == "module" &&
+                pairp(f.1) &&
+                xarProperListP(cddr(f)) != nil) {
                 return (f.0, (cadr(f), xarNpForms(cddr(f), ftbl, lang)))
             } else {
                 return f
@@ -1680,7 +1688,11 @@ func xarFieldTysLoop(_ fields: Any?, _ tpset: Any?, _ acc: Any?) -> Any? {
 /// Peel leading `(requires ...)`, `(ensures ...)`, and `(decreases ...)` contract clauses off a
 /// function body.
 func xarSplitContractsLoop(_ forms: Any?, _ reqsRev: Any?, _ ensRev: Any?, _ decsRev: Any?) -> Any? {
-    if (pairp(forms) && pairp(forms.1) && pairp(forms.0) && symbolp(forms.0.0)) {
+    if (pairp(forms) &&
+        pairp(forms.1) &&
+        pairp(forms.0) &&
+        xarProperListP(forms.0) != nil &&
+        symbolp(forms.0.0)) {
         let hn = stringDowncase(String(forms.0.0))
         if hn == "requires" {
             return xarSplitContractsLoop(forms.1, xarRevAppend(forms.0.1, reqsRev), ensRev, decsRev)

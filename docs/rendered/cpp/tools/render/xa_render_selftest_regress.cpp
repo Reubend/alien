@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 68 fns, 0 structs | 30 effectful]
+// [Alien pure view (cpp) | 70 fns, 0 structs | 32 effectful]
 // effects: sys-exec=14
 
 #include <any>
@@ -511,6 +511,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 inline int64_t al_sys_mkdir(const std::string&) { return 0; }
 
 [[nodiscard]] AlVal xar_st_malformed_langs(std::string cname, std::string src, auto forms, auto langs);
+[[nodiscard]] bool xar_st_clean_err_loop(std::string src, auto forms, XarStrlist langs, std::string want);
 
 /// Wave 2 typing parity: explicit fn type params, type aliases (concrete/generic/module-scoped/phantom),
 /// and checked `(fn () R)` / `(fn (A B) R)` across all 7 targets with live python3, node, gofmt, and erlc.
@@ -4201,6 +4202,38 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   }
 }
 
+/// Verify rendering `src` fails with an error message containing `want` (not a raw host exception) across every target in `langs`.
+// local
+// effects: !try
+[[nodiscard]] bool xar_st_clean_err_all(std::string src, XarStrlist langs, std::string want) {
+  const auto pres = xar_parse_lisp(src);
+  if (al_is_null(al_head(pres))) {
+    return false;
+  } else {
+    return xar_st_clean_err_loop(src, al_tail(pres), langs, want);
+  }
+}
+
+/// Tail-recursive helper checking clean error message substring across `langs`.
+// local
+// effects: !try
+[[nodiscard]] bool xar_st_clean_err_loop(std::string src, auto forms, XarStrlist langs, std::string want) {
+  if (al_is_null(langs)) {
+    return true;
+  } else {
+    const auto r = al_try([=]() -> AlVal {
+      return xar_render_program_src(src, forms, al_head(langs), nullptr);
+    });
+    if (al_is_vec(r) &&
+      (!(al_eq(al_at_c<0>(r), al_sym("ok")))) &&
+      al_truthy(xar_str_contains_p(al_str(al_at_c<1>(r)), want))) {
+      return xar_st_clean_err_loop(src, forms, al_tail(langs), want);
+    } else {
+      return false;
+    }
+  }
+}
+
 /// Verify `--annotate` succeeds and preserves `needle` across every target language in `langs`.
 // local
 // effects: !try
@@ -4249,7 +4282,21 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     al_cons("dot-type", "(type T (a . b))\n"),
     al_cons("dot-call", "(def f (x) (+ 1 . x))\n"),
     al_cons("dot-while", "(def f () (while t . 1))\n"),
-    al_cons("dot-progn", "(def f () (progn 1 . 2))\n")
+    al_cons("dot-progn", "(def f () (progn 1 . 2))\n"),
+    al_cons("dot-match-tail", "(def f (x) (match x (1 2) . 3))\n"),
+    al_cons("dot-match-pat", "(def f (x) (match x ((Some . a) 1)))\n"),
+    al_cons("dot-match-or", "(def f (x) (match x ((or 1 . 2) 3)))\n"),
+    al_cons("dot-match-vec", "(def f (x) (match x ((vec a . b) 1)))\n"),
+    al_cons("dot-if-match", "(def f (x) (if-match (Some . a) x 1 0))\n"),
+    al_cons("dot-cond-tail", "(def f (x) (cond ((= x 1) 2) . 3))\n"),
+    al_cons("dot-case-tail", "(def f (x) (case x (1 2) . 3))\n"),
+    al_cons("dot-and", "(def f (x) (and x . 1))\n"),
+    al_cons("dot-or", "(def f (x) (or x . 1))\n"),
+    al_cons("dot-recv-match", "(def f () (recv-match (1 2) . 3))\n"),
+    al_cons("dot-req", "(def f (x) (requires (= x 1) . 2) x)\n"),
+    al_cons("dot-ens", "(def f (x) (ensures (= result 1) . 2) x)\n"),
+    al_cons("dot-dec", "(def f (x) (decreases x . 2) x)\n"),
+    al_cons("dot-impl-int", "(impl T int (def m (x) x) . 1)\n")
   );
   const auto fail = xar_st_malformed_loop(cases, langs);
   const auto cf1 = al_list(al_sym("def"), al_sym("a b"), nullptr, al_cat(al_bytes_byte(int64_t{1}), "hi"));
@@ -4396,6 +4443,16 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     xar_st_m_rs(sw_u_src, al_tail(xar_parse_lisp(sw_u_src)), "swift", nullptr),
     "typealias U = Any?"
   );
+  const auto rec_dot_ok = xar_st_clean_err_all(
+    "(def f (x) (match x ((record (:a 1) . 2) 3)))\n",
+    al_list("py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"),
+    "Match error:"
+  );
+  const auto rec_fld_ok = xar_st_clean_err_all(
+    "(def f (x) (match x ((record (:a . 1)) 3)))\n",
+    al_list("py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"),
+    "Match error:"
+  );
   const auto cmp_ok = al_and(
     al_eq(al_at_c<0>(cr1), al_sym("ok")),
     [&]() -> AlVal {
@@ -4417,7 +4474,22 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
                           return al_and(
                             ann_ok,
                             [&]() -> AlVal {
-                              return al_and(vc_ok, [&]() -> AlVal { return al_and(bd_ok, [&]() -> AlVal { return sw_u_ok; }); });
+                              return al_and(
+                                vc_ok,
+                                [&]() -> AlVal {
+                                  return al_and(
+                                    bd_ok,
+                                    [&]() -> AlVal {
+                                      return al_and(
+                                        sw_u_ok,
+                                        [&]() -> AlVal {
+                                          return al_and(rec_dot_ok, [&]() -> AlVal { return rec_fld_ok; });
+                                        }
+                                      );
+                                    }
+                                  );
+                                }
+                              );
                             }
                           );
                         }

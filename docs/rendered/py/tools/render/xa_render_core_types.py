@@ -374,7 +374,12 @@ def xar_np_forms(forms, ftbl, lang: str):
         ) if (pairp(f) and
             symbolp(head(f)) and
             al_truthy(xar_str_eq2(str(head(f)), "impl", "trait")) and
-            pairp(tail(f))) else (cons(head(f), cons(head(tail(f)), xar_np_forms(tail(tail(f)), ftbl, lang))) if (pairp(f) and symbolp(head(f)) and al_equal(str(head(f)), "module") and pairp(tail(f))) else f))))
+            pairp(tail(f)) and
+            al_truthy(xar_proper_list_p(tail(tail(f))))) else (cons(head(f), cons(head(tail(f)), xar_np_forms(tail(tail(f)), ftbl, lang))) if (pairp(f) and
+            symbolp(head(f)) and
+            al_equal(str(head(f)), "module") and
+            pairp(tail(f)) and
+            al_truthy(xar_proper_list_p(tail(tail(f))))) else f))))
     )
 
 # Wave-T11 numeric pass: route arithmetic on `int` / `num` values through checked helpers so no
@@ -1826,7 +1831,11 @@ def xar_field_tys_loop(fields, tpset, acc):
 # Peel leading `(requires ...)`, `(ensures ...)`, and `(decreases ...)` contract clauses off a
 # function body.
 def xar_split_contracts_loop(forms, reqs_rev, ens_rev, decs_rev):
-    if (pairp(forms) and pairp(tail(forms)) and pairp(head(forms)) and symbolp(head(head(forms)))):
+    if (pairp(forms) and
+        pairp(tail(forms)) and
+        pairp(head(forms)) and
+        al_truthy(xar_proper_list_p(head(forms))) and
+        symbolp(head(head(forms)))):
         hn = string_downcase(str(head(head(forms))))
         if al_equal(hn, "requires"):
             return xar_split_contracts_loop(tail(forms), xar_rev_append(tail(head(forms)), reqs_rev), ens_rev, decs_rev)

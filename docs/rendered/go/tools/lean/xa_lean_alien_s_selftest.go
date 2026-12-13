@@ -288,6 +288,17 @@ func xalAsNegMatrixA() [][]any {
 			d,
 			"duplicate let binding",
 		},
+		[]any{
+			"(def f ((x i64)) -> i64 (let ((a i64 1) . 2) (return a)))",
+			d,
+			"unsupported statement let",
+		},
+		[]any{
+			"(def f ((x i64)) -> i64 (let* ((a i64 1) . 2) (return a)))",
+			d,
+			"unsupported statement let*",
+		},
+		[]any{"(def f ((x i64)) -> i64 (let 123 (return x)))", d, "unsupported statement let"},
 		[]any{"(def f ((x i64)) -> i64 (return 1.5))", d, "f64"},
 	}
 }

@@ -1774,7 +1774,7 @@ func xarErlGuardExpr(_ expr: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
 
 /// Compute the Cartesian expansion of a pattern argument list so nested `(or ...)` patterns flatten into separate Erlang clauses.
 func xarErlPatExpandList(_ pats: Any?, _ acc: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         return [reverse(acc)]
     } else {
         let alts = xarErlExpandOrPat(pats.0)
@@ -1832,7 +1832,7 @@ func xarErlPrependHead(_ hd: Any?, _ argLists: Any?, _ acc: Any?) -> Any? {
 
 /// Render a sequence of sub-patterns into Erlang patterns while threading pattern-local variable bindings for non-linear checks.
 func xarErlPatList(_ pats: Any?, _ env: Any?, _ stbl: Any?, _ isAdt: Any?, _ pvars: Any?, _ acc: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         return (reverse(acc), env, pvars)
     } else {
         let (ps, env1, pv1) = xarErlRenderPat(pats.0, env, stbl, isAdt, pvars)
@@ -1842,7 +1842,7 @@ func xarErlPatList(_ pats: Any?, _ env: Any?, _ stbl: Any?, _ isAdt: Any?, _ pva
 
 /// Render struct pattern fields as Erlang `#rec{field = Pat}` matches, omitting wildcard `_` slots.
 func xarErlPatStructFields(_ fields: Any?, _ args: Any?, _ env: Any?, _ stbl: Any?, _ isAdt: Any?, _ pvars: Any?, _ kw: Any?, _ acc: Any?) -> Any? {
-    if (fields == nil || args == nil) {
+    if (!pairp(fields) || !pairp(args)) {
         return (reverse(acc), env, pvars)
     } else {
         let fname = xarErlAtomIdent(String(fields.0), kw)
@@ -2172,7 +2172,7 @@ func xarErlRenderIf(_ tst: Any?, _ thn: Any?, _ els: Any?, _ env: Any?, _ stbl: 
 
 /// Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
 func xarErlRenderCondLoop(_ clauses: Any?, _ env: Any?, _ stbl: Any?, _ lvl: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         return ("nil", xarErlEnvUsed(env))
     } else {
         let cl = clauses.0
@@ -2222,11 +2222,11 @@ func xarErlRenderAndor(_ hn: Any?, _ args: Any?, _ env: Any?, _ stbl: Any?, _ lv
     let pad = xarIndent(lvl)
     let cpad = xarIndent(lvl + 1)
     let bpad = xarIndent(lvl + 2)
-    if n == 0 {
+    if !pairp(args) {
         return ((hn == "and" ? "true" : "nil"), xarErlEnvUsed(env))
-    } else if n == 1 {
+    } else if (n == 1 || !pairp(args.1)) {
         return xarErlExpr(args.0, env, stbl, nil, lvl)
-    } else if (xarErlAllStaticBoolP(args, env)) != nil {
+    } else if (n >= 2 && (xarErlAllStaticBoolP(args, env)) != nil) {
         let (parts, u1) = xarErlExprList(args, env, stbl, nil)
         let op = (hn == "and" ? "andalso" : "orelse")
         return (xarIndentCont(xarFmtBinChain(parts, op, "    ", 96), pad), u1)
@@ -2263,7 +2263,7 @@ func xarErlCaseGuardList(_ vnm: Any?, _ keys: Any?, _ kw: Any?, _ acc: Any?) -> 
 
 /// Render `(case ...)` datum arms into Erlang `case` clauses, using `when V =:= ...` guards for multi-key clauses and stopping at defaults.
 func xarErlRenderCaseClauses(_ clauses: Any?, _ env: Any?, _ stbl: Any?, _ lvl: Any?, _ hasDef: Any?, _ acc: Any?) -> Any? {
-    if (clauses == nil || hasDef != nil) {
+    if (!pairp(clauses) || hasDef != nil) {
         let cpad = xarIndent(lvl + 1)
         let finalAcc = (hasDef != nil ? acc : (cpad + "_ -> nil", acc))
         return (reverse(finalAcc), xarErlEnvUsed(env))
@@ -2413,7 +2413,7 @@ func xarErlRenderMatchAlts(_ alts: Any?, _ hasG: Any?, _ `guard`: Any?, _ body: 
 
 /// Walk `(match ...)` clauses expanding `(or ...)` patterns, stopping after an unguarded wildcard, and appending `_ -> nil` if non-exhaustive.
 func xarErlRenderMatchClauses(_ clauses: Any?, _ env: Any?, _ stbl: Any?, _ isAdt: Any?, _ lvl: Any?, _ hasWild: Any?, _ acc: Any?) -> Any? {
-    if (clauses == nil || hasWild != nil) {
+    if (!pairp(clauses) || hasWild != nil) {
         let cpad = xarIndent(lvl + 1)
         let finalAcc = (hasWild != nil ? acc : (cpad + "_ -> nil", acc))
         return (reverse(finalAcc), xarErlEnvUsed(env))
@@ -2464,7 +2464,7 @@ func xarErlRenderMatch(_ scrut: Any?, _ clauses: Any?, _ env: Any?, _ stbl: Any?
 
 /// recv-match -> native Erlang `receive ... after ... end`!
 func xarErlFindWildClause(_ clauses: Any?, _ env: Any?, _ stbl: Any?, _ isAdt: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         return nil
     } else {
         let cl = clauses.0
@@ -2547,7 +2547,7 @@ func xarErlRenderRecvAlts(_ alts: Any?, _ hasG: Any?, _ `guard`: Any?, _ body: A
 
 /// Walk `recv-match` pattern clauses, expanding `(or ...)` patterns and rendering each into Erlang `receive` arms.
 func xarErlRenderRecvClauses(_ clauses: Any?, _ wildBody: Any?, _ env: Any?, _ stbl: Any?, _ isAdt: Any?, _ lvl: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         return (reverse(acc), xarErlEnvUsed(env))
     } else {
         let cl = clauses.0

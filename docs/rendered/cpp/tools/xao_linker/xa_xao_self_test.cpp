@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 49 fns, 0 structs | 13 effectful]
+// [Alien pure view (cpp) | 50 fns, 0 structs | 13 effectful]
 // effects: sys-exec=3
 
 #include <any>
@@ -3036,6 +3036,22 @@ inline AlVal al_sys_stat(const std::string&) { return nullptr; }
   }
 }
 
+/// Rewrite `p_vaddr`, `p_memsz`, `.bss` `sh_addr`, and `.bss` `sh_size` in a synthetic ELF64 fixture.
+// local
+[[nodiscard]] std::string xal_st_patch_elf_ranges(std::string bs, int64_t pv, int64_t pm, int64_t sa, int64_t ss) {
+  return al_bytes_concat(al_list(
+    al_sub(bs, int64_t{0}, int64_t{136}),
+    al_bytes_u64(pv),
+    al_sub(bs, int64_t{144}, int64_t{160}),
+    al_bytes_u64(pm),
+    al_sub(bs, int64_t{168}, int64_t{272}),
+    al_bytes_u64(sa),
+    al_sub(bs, int64_t{280}, int64_t{288}),
+    al_bytes_u64(ss),
+    al_sub(bs, int64_t{296}, al_len(bs))
+  ));
+}
+
 /// Verify `-g` / `--debug-prefix-map` CLI parity across all 6 targets, non-Linux `--acr` rejection, and ELF64 `.bss` shdr sync.
 // effects: !try
 [[nodiscard]] std::optional<std::string> xal_st_dbg_parity() {
@@ -3196,6 +3212,28 @@ inline AlVal al_sys_stat(const std::string&) { return nullptr; }
     int64_t{0}
   ) == int64_t{-1})) {
     return "dbg-parity self-test: xal-elf-u64le did not reject >= 2^60 value";
+  } else if (!(al_is_null(xal_dbg_patch_elf_bss_size(
+    xal_st_patch_elf_ranges(
+      elf0,
+      int64_t{0},
+      int64_t{1152921504606846875LL},
+      int64_t{0},
+      int64_t{1152921504606846875LL}
+    ),
+    int64_t{524288}
+  )))) {
+    return "dbg-parity self-test: xal-dbg-patch-elf-bss-size did not reject p_memsz+delta 61-bit wrap";
+  } else if (!(al_is_null(xal_dbg_patch_elf_bss_size(
+    xal_st_patch_elf_ranges(
+      elf0,
+      int64_t{576460752303423488LL},
+      int64_t{576460752303423488LL},
+      int64_t{576460752303423488LL},
+      int64_t{576460752303423488LL}
+    ),
+    int64_t{524288}
+  )))) {
+    return "dbg-parity self-test: xal-dbg-patch-elf-bss-size did not reject vaddr+memsz 61-bit wrap";
   } else if (!(al_is_null(xa_xao_ae_evex(
     xal_bytes_of(sexp(int64_t{98}, int64_t{13}, int64_t{125}, int64_t{72}, int64_t{111}, int64_t{192})),
     int64_t{0},

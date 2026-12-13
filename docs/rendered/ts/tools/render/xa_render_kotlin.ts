@@ -1436,13 +1436,13 @@ export function xarKtRenderQq(q: unknown, env: unknown, stbl: unknown, depth: bi
 // local
 function xarKtRenderStdBuiltin(hn: string, args: unknown, n: bigint, env: unknown, stbl: unknown): unknown {
   if (al_truthy(xarStrEq2(hn, "and", "or"))) {
-    if ((n === 0n)) {
+    if ((!pairp(args))) {
       if (al_equal(hn, "and")) {
         return "true";
       } else {
         return "false";
       }
-    } else if ((n === 1n)) {
+    } else if (((n === 1n) || (!pairp(tail(args))))) {
       return xarKtRenderExpr(head(args), env, stbl);
     } else {
       return xarFmtBinChain(
@@ -1457,9 +1457,9 @@ function xarKtRenderStdBuiltin(hn: string, args: unknown, n: bigint, env: unknow
   } else if ((al_equal(hn, "null") && (n === 1n))) {
     return (xarKtWrapRecv(xarKtRenderExpr(head(args), env, stbl)) + " == null");
   } else if ((al_equal(hn, "string-append") || al_equal(hn, "cat") || al_equal(hn, "str-cat"))) {
-    if ((args === null)) {
+    if ((!pairp(args))) {
       return "\"\"";
-    } else if ((tail(args) === null)) {
+    } else if ((!pairp(tail(args)))) {
       return xarKtRenderExpr(head(args), env, stbl);
     } else {
       return stringJoin(xarKtRenderInfixArgs(args, env, stbl, null), " + ");

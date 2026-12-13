@@ -659,7 +659,8 @@ func xarNpForms(forms any, ftbl any, lang string) any {
 			} else if (pairp(f) &&
 				symbolp(alHead(f)) &&
 				alTruthy(xarStrEq2(alStr(alHead(f)), "impl", "trait")) &&
-				pairp(alTail(f))) {
+				pairp(alTail(f)) &&
+				alTruthy(xarProperListP(alTail(alTail(f))))) {
 				return alCons(alHead(f), alCons(alHead(alTail(f)), xarMapList(
 					alTail(alTail(f)),
 					func(d any) any {
@@ -670,7 +671,11 @@ func xarNpForms(forms any, ftbl any, lang string) any {
 						}
 					},
 				)))
-			} else if (pairp(f) && symbolp(alHead(f)) && alEqual(alStr(alHead(f)), "module") && pairp(alTail(f))) {
+			} else if (pairp(f) &&
+				symbolp(alHead(f)) &&
+				alEqual(alStr(alHead(f)), "module") &&
+				pairp(alTail(f)) &&
+				alTruthy(xarProperListP(alTail(alTail(f))))) {
 				return alCons(alHead(f), alCons(alHead(alTail(f)), xarNpForms(alTail(alTail(f)), ftbl, lang)))
 			} else {
 				return f
@@ -2164,7 +2169,11 @@ func xarFieldTysLoop(fields any, tpset any, acc any) any {
 // Peel leading `(requires ...)`, `(ensures ...)`, and `(decreases ...)` contract clauses off a
 // function body.
 func xarSplitContractsLoop(forms any, reqsRev any, ensRev any, decsRev any) (any, any, any, any) {
-	if (pairp(forms) && pairp(alTail(forms)) && pairp(alHead(forms)) && symbolp(alHead(alHead(forms)))) {
+	if (pairp(forms) &&
+		pairp(alTail(forms)) &&
+		pairp(alHead(forms)) &&
+		alTruthy(xarProperListP(alHead(forms))) &&
+		symbolp(alHead(alHead(forms)))) {
 		hn := stringDowncase(alStr(alHead(alHead(forms))))
 		if alEqual(hn, "requires") {
 			return xarSplitContractsLoop(

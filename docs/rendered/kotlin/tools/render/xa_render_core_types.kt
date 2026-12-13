@@ -436,7 +436,8 @@ private fun xarNpForms(forms: Any?, ftbl: Any?, lang: String): Any? {
                 (pairp(f) &&
                     symbolp(f.first) &&
                     (xarStrEq2(f.first.toString(), "impl", "trait")) != null &&
-                    pairp(f.second)) -> {
+                    pairp(f.second) &&
+                    xarProperListP(cddr(f)) != null) -> {
                     Pair(f.first, Pair(cadr(f), xarMapList(
                         cddr(f),
                         { d ->
@@ -448,7 +449,11 @@ private fun xarNpForms(forms: Any?, ftbl: Any?, lang: String): Any? {
                         }
                     )))
                 }
-                (pairp(f) && symbolp(f.first) && f.first.toString() == "module" && pairp(f.second)) -> {
+                (pairp(f) &&
+                    symbolp(f.first) &&
+                    f.first.toString() == "module" &&
+                    pairp(f.second) &&
+                    xarProperListP(cddr(f)) != null) -> {
                     Pair(f.first, Pair(cadr(f), xarNpForms(cddr(f), ftbl, lang)))
                 }
                 else -> {
@@ -1953,7 +1958,11 @@ fun xarFieldTysLoop(fields: Any?, tpset: Any?, acc: Any?): Any? {
 // Peel leading `(requires ...)`, `(ensures ...)`, and `(decreases ...)` contract clauses off a
 // function body.
 fun xarSplitContractsLoop(forms: Any?, reqsRev: Any?, ensRev: Any?, decsRev: Any?): Any? {
-    if (pairp(forms) && pairp(forms.second) && pairp(forms.first) && symbolp(forms.first.first)) {
+    if (pairp(forms) &&
+        pairp(forms.second) &&
+        pairp(forms.first) &&
+        xarProperListP(forms.first) != null &&
+        symbolp(forms.first.first)) {
         val hn = stringDowncase(forms.first.first.toString())
         when {
             hn == "requires" -> {

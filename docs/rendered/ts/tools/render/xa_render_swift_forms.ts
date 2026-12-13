@@ -226,7 +226,7 @@ function xarSwRenderIfChain(tst: unknown, thn: unknown, els: unknown, mode: stri
 /** Render `(cond ...)` clauses as Swift `if` / `else if` / `else` statements. */
 // local
 function xarSwRenderCondChain(clauses: unknown, mode: string, lvl: bigint, env: unknown, stbl: unknown, isFirst: boolean, acc: unknown): string {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     if ((!(al_equal(mode, "void")))) {
       const pad = xarSwIndent(lvl);
       const tail_2 = (
@@ -283,7 +283,7 @@ function xarSwCaseKeysList(ks: unknown, acc: unknown): string {
 /** Emit Swift `switch` `case`/`default` arms for `(case ...)`, filling a `default:` arm for exhaustiveness. */
 // local
 function xarSwRenderCaseClauses(clauses: unknown, mode: string, lvl: bigint, env: unknown, stbl: unknown, hasDef: boolean, acc: unknown): string {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const pad = xarSwIndent(lvl);
     const acc2 = (
       al_truthy(hasDef)
@@ -345,7 +345,10 @@ function xarSwSwitchPatP(pat: unknown, env: unknown, stbl: unknown, allowOr: boo
     return null;
   } else if ((symbolp(head(pat)) && al_eq(head(pat), sym("quote")))) {
     return true;
-  } else if ((al_truthy(allowOr) && symbolp(head(pat)) && al_eq(head(pat), sym("or")))) {
+  } else if ((al_truthy(allowOr) &&
+    symbolp(head(pat)) &&
+    al_eq(head(pat), sym("or")) &&
+    al_truthy(xarProperListP(tail(pat))))) {
     return xarAllP(
       tail(pat),
       ((p) => {
@@ -353,6 +356,7 @@ function xarSwSwitchPatP(pat: unknown, env: unknown, stbl: unknown, allowOr: boo
       })
     );
   } else if ((symbolp(head(pat)) &&
+    al_truthy(xarProperListP(tail(pat))) &&
     (!(xarSwPrescanLookup("__sw_adts", al_str(head(pat)), env, stbl) === null)))) {
     return xarAllP(
       tail(pat),
@@ -370,6 +374,8 @@ function xarSwSwitchPatP(pat: unknown, env: unknown, stbl: unknown, allowOr: boo
 function xarSwSwitchClausesP(clauses: unknown, env: unknown, stbl: unknown): boolean {
   if ((clauses === null)) {
     return true;
+  } else if ((!pairp(clauses))) {
+    return null;
   } else {
     const cl = head(clauses);
     if ((!pairp(cl))) {
@@ -393,6 +399,7 @@ function xarSwCollectPatAdt(pat: unknown, env: unknown, stbl: unknown, ownerKey:
   } else {
     const vraw = (symbolp(pat) ? al_str(pat) : ((pairp(pat) &&
       symbolp(head(pat)) &&
+      al_truthy(xarProperListP(tail(pat))) &&
       al_truthy(xarAllP(
         tail(pat),
         ((a) => {
@@ -427,7 +434,7 @@ function xarSwCollectPatAdt(pat: unknown, env: unknown, stbl: unknown, ownerKey:
 /** Fold `xar-sw-collect-pat-adt` across the alternatives of an unguarded `(or ...)` pattern. */
 // local
 function xarSwCollectPatAdtList(pats: unknown, env: unknown, stbl: unknown, ownerKey: unknown, seen: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [ownerKey, seen];
   } else {
     const [ok2, seen2] = xarSwCollectPatAdt(head(pats), env, stbl, ownerKey, seen);
@@ -438,7 +445,7 @@ function xarSwCollectPatAdtList(pats: unknown, env: unknown, stbl: unknown, owne
 /** Collect unguarded ADT variant names covered by a `(match ...)` clause list to detect exhaustiveness. */
 // local
 function xarSwCollectAdtCovered(clauses: unknown, env: unknown, stbl: unknown, ownerKey: unknown, seen: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return [ownerKey, seen];
   } else {
     const cl = head(clauses);
@@ -493,7 +500,7 @@ function xarSwMergeOrEnv(env1: unknown, env2: unknown): unknown {
 /** Render each alternative of a Swift `switch` `(or ...)` pattern from the same pre-`or` `env` so shared binder names match. */
 // local
 function xarSwRenderSwitchOrPats(pats: unknown, baseEnv: unknown, envAcc: unknown, stbl: unknown, acc: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [reverse(acc), ((envAcc === null) ? baseEnv : envAcc)];
   } else {
     const [ps, env2] = xarSwRenderSwitchPat(head(pats), baseEnv, stbl);
@@ -505,7 +512,7 @@ function xarSwRenderSwitchOrPats(pats: unknown, baseEnv: unknown, envAcc: unknow
 /** Render a list of Swift `switch` sub-patterns while accumulating newly bound pattern variables in `env`. */
 // local
 function xarSwRenderSwitchSubpats(pats: unknown, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [stringJoin(reverse(acc), ", "), env];
   } else {
     const [ps, env2] = xarSwRenderSwitchPat(head(pats), env, stbl);
@@ -604,7 +611,7 @@ function xarSwFmtSwitchCaseHdr(pat: unknown, hasG: unknown, guard: unknown, pad:
 /** Emit Swift `switch` arms for a switch-compatible `(match ...)` with native `where` guards and exhaustiveness fallback. */
 // local
 function xarSwRenderMatchSwitchClauses(clauses: unknown, mode: string, lvl: bigint, env: unknown, stbl: unknown, isAdt: boolean, isExh: boolean, hasDef: boolean, acc: unknown): string {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const pad = xarSwIndent(lvl);
     const acc2 = (
       (al_truthy(hasDef) || al_truthy(isExh))
@@ -667,7 +674,7 @@ function xarSwJoinConds(cs: unknown): string {
 /** Build element predicates for a `(list ...)` or `(vec ...)` pattern in Swift fallback matching. */
 // local
 function xarSwPatIdxConds(pats: unknown, idx: bigint, scrut: string, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return reverse(acc);
   } else {
     const c = xarSwPatCond(head(pats), (scrut + "[" + al_str(idx) + "]"), env, stbl);
@@ -678,7 +685,7 @@ function xarSwPatIdxConds(pats: unknown, idx: bigint, scrut: string, env: unknow
 /** Build named field predicates for a struct pattern in Swift fallback matching. */
 // local
 function xarSwPatFieldConds(fields: unknown, pats: unknown, scrut: string, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if (((fields === null) || (pats === null))) {
+  if (((!pairp(fields)) || (!pairp(pats)))) {
     return reverse(acc);
   } else {
     const fnm = xarSwMemberIdent(al_str(head(fields)), xarEnvKw(env));
@@ -690,7 +697,7 @@ function xarSwPatFieldConds(fields: unknown, pats: unknown, scrut: string, env: 
 /** Build binder names `let _p0, let _p1` and sub-pattern predicates for an ADT fallback match in Swift. */
 // local
 function xarSwPatAdtCondArgs(pats: unknown, idx: bigint, env: unknown, stbl: unknown, accB: unknown, accC: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [stringJoin(reverse(accB), ", "), xarSwJoinConds(reverse(accC))];
   } else {
     const vn = ("_p" + al_str(idx));
@@ -728,7 +735,7 @@ function xarSwPatCond(pat: unknown, scrut: string, env: unknown, stbl: unknown):
   } else if ((symbolp(head(pat)) && al_eq(head(pat), sym("or")))) {
     return ("(" + stringJoin(
       xarMapList(
-        tail(pat),
+        xarProperPrefix(tail(pat)),
         ((p) => {
           return xarSwPatCond(p, scrut, env, stbl);
         })
@@ -781,7 +788,7 @@ function xarSwAdtExtractExpr(qcase: string, arity: bigint, idx: bigint, access: 
 /** Collect positional payload bindings for an ADT pattern in Swift fallback matching. */
 // local
 function xarSwPatAdtBinds(qcase: string, arity: bigint, pats: unknown, idx: bigint, access: string, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return acc;
   } else {
     const ax = xarSwAdtExtractExpr(qcase, arity, idx, access, 0n, null);
@@ -830,7 +837,7 @@ function xarSwPatBinds(pat: unknown, access: string, env: unknown, stbl: unknown
 /** Collect indexed element bindings for `(list ...)` / `(vec ...)` fallback patterns in Swift. */
 // local
 function xarSwPatIdxBinds(pats: unknown, idx: bigint, access: string, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return acc;
   } else {
     return xarSwPatIdxBinds(tail(pats), al_wrap((idx + 1n)), access, env, stbl, xarSwPatBinds(head(pats), (access + "[" + al_str(idx) + "]"), env, stbl, acc));
@@ -840,7 +847,7 @@ function xarSwPatIdxBinds(pats: unknown, idx: bigint, access: string, env: unkno
 /** Collect named struct field bindings for fallback struct patterns in Swift. */
 // local
 function xarSwPatFieldBinds(fields: unknown, pats: unknown, access: string, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if (((fields === null) || (pats === null))) {
+  if (((!pairp(fields)) || (!pairp(pats)))) {
     return acc;
   } else {
     const fnm = xarSwMemberIdent(al_str(head(fields)), xarEnvKw(env));
@@ -876,7 +883,7 @@ function xarSwGuardEnv(bnds: unknown, env: unknown): unknown {
 /** Check whether any pattern in `pats` binds a variable in Swift fallback matching. */
 // local
 function xarSwPatsAnyBindP(pats: unknown, env: unknown, stbl: unknown): boolean {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return null;
   } else if (al_truthy(xarSwPatHasBindP(head(pats), env, stbl))) {
     return true;
@@ -912,7 +919,7 @@ function xarSwPatHasBindP(pat: unknown, env: unknown, stbl: unknown): boolean {
 /** Flatten expanded alternatives of a binding `(or ...)` pattern for Swift fallback matching. */
 // local
 function xarSwExpandOrAlts(alts: unknown, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if ((alts === null)) {
+  if ((!pairp(alts))) {
     return reverse(acc);
   } else {
     return xarSwExpandOrAlts(tail(alts), env, stbl, xarRevPrepend(xarSwExpandBindingOrPat(head(alts), env, stbl), acc));
@@ -952,7 +959,7 @@ function xarSwPatProduct(heads: unknown, tailCombos: unknown, acc: unknown): unk
 /** Expand each sub-pattern of a compound pattern into argument-list combinations. */
 // local
 function xarSwExpandPatArgs(args: unknown, env: unknown, stbl: unknown): unknown {
-  if ((args === null)) {
+  if ((!pairp(args))) {
     return [null];
   } else {
     const hs = xarSwExpandBindingOrPat(head(args), env, stbl);
@@ -1006,7 +1013,7 @@ function xarSwPrependExpanded(pats: unknown, tail_2: unknown, acc: unknown): unk
 /** Expand Swift fallback match clauses containing binding `(or ...)` patterns into per-alternative clauses. */
 // local
 function xarSwExpandMatchClauses(clauses: unknown, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return reverse(acc);
   } else {
     const cl = head(clauses);
@@ -1022,7 +1029,7 @@ function xarSwExpandMatchClauses(clauses: unknown, env: unknown, stbl: unknown, 
 /** Emit `if`/`else if`/`else` fallback clauses for non-switch `(match ...)` forms in Swift. */
 // local
 function xarSwRenderMatchIfClauses(scrut: string, clauses: unknown, mode: string, lvl: bigint, env: unknown, stbl: unknown, first: boolean, acc: unknown): string {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const pad = xarSwIndent(lvl);
     if (al_equal(mode, "void")) {
       return bytesConcat(reverse((al_truthy(first) ? acc : cons((pad + "}\n"), acc))));

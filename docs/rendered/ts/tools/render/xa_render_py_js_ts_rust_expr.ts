@@ -502,7 +502,7 @@ export function xarAndorValueStr(hn: unknown, first: unknown, restS: unknown, fi
 export function xarRenderAndorTail(hn: unknown, args: unknown, env: unknown, stbl: unknown, lang: unknown): unknown {
   const first = head(args);
   const rest = tail(args);
-  if ((rest === null)) {
+  if ((!pairp(rest))) {
     return [xarRenderExpr(first, env, stbl, lang), xarStaticBoolP(first, env)];
   } else {
     const firstS = xarRenderExpr(first, env, stbl, lang);
@@ -516,13 +516,13 @@ export function xarRenderAndorTail(hn: unknown, args: unknown, env: unknown, stb
 /** Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls. */
 export function xarRenderAndor(hn: unknown, args: unknown, env: unknown, stbl: unknown, lang: unknown): unknown {
   const n = xarProperListLen(args);
-  if ((n === 0n)) {
+  if ((!pairp(args))) {
     if (al_equal(hn, "and")) {
       return xarLitTrue(lang);
     } else {
       return xarLitNil(lang);
     }
-  } else if ((n === 1n)) {
+  } else if (((n === 1n) || (!pairp(tail(args))))) {
     return xarRenderExpr(head(args), env, stbl, lang);
   } else {
     const [s, _b] = xarRenderAndorTail(hn, args, env, stbl, lang);
@@ -1097,7 +1097,7 @@ export function xarRenderInfixRaw(hn: unknown, args: unknown, env: unknown, stbl
 
 /** Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness. */
 export function xarRenderCondExprLoop(clauses: unknown, env: unknown, stbl: unknown, lang: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return xarLitNil(lang);
   } else {
     const cl = head(clauses);
@@ -1297,7 +1297,7 @@ export function xarPyCaseKeyChecks(kvar: unknown, keys: unknown, env: unknown, a
  * `else`/`t` defaults.
  */
 export function xarPyCaseExprLoop(kvar: unknown, clauses: unknown, env: unknown, stbl: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return "None";
   } else {
     const cl = head(clauses);
@@ -2663,7 +2663,7 @@ function xarPjtrMPatPairIn(scrut: unknown, c0: unknown, c1: unknown, lang: unkno
 /** Combine sub-pattern tests of an `(or ...)` pattern into a host disjunction. */
 // local
 function xarPjtrMPatOrIn(pats: unknown, scrut: unknown, env: unknown, stbl: unknown, lang: unknown, acc: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     if ((acc === null)) {
       if (al_equal(lang, "py")) {
         return "False";
@@ -2681,7 +2681,7 @@ function xarPjtrMPatOrIn(pats: unknown, scrut: unknown, env: unknown, stbl: unkn
 /** Compile a `(list ...)` pattern into nested pair checks terminated by nil check. */
 // local
 function xarPjtrMPatListIn(pats: unknown, scrut: unknown, env: unknown, stbl: unknown, lang: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return xarLangCase(
       lang,
       ("(" + scrut + " is None)"),
@@ -2696,7 +2696,7 @@ function xarPjtrMPatListIn(pats: unknown, scrut: unknown, env: unknown, stbl: un
 /** Compile a `(vec ...)` pattern into a host vector/array type + length + per-index conjunction. */
 // local
 function xarPjtrMPatVecIn(pats: unknown, idx: unknown, n: unknown, scrut: unknown, env: unknown, stbl: unknown, lang: unknown, acc: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     const hdr = xarLangCase(
       lang,
       ("isinstance(" + scrut + ", list) and len(" + scrut + ") == " + al_str(n)),
@@ -2715,7 +2715,7 @@ function xarPjtrMPatVecIn(pats: unknown, idx: unknown, n: unknown, scrut: unknow
 /** Build field-access sub-conditions for every non-trivial field pattern of a struct or ADT match. */
 // local
 function xarPjtrMPatStructFieldsIn(fields: unknown, args: unknown, scrut: unknown, env: unknown, stbl: unknown, lang: unknown, acc: unknown): unknown {
-  if (((fields === null) || (args === null))) {
+  if (((!pairp(fields)) || (!pairp(args)))) {
     return reverse(acc);
   } else {
     const f = xarSanitizeIdent(al_str(head(fields)), lang, xarStblKw(stbl, lang));
@@ -2834,7 +2834,7 @@ export function xarPatCollectBindsIn(pat: unknown, access: unknown, env: unknown
  * chains.
  */
 export function xarPatCollectListBindsIn(pats: unknown, access: unknown, env: unknown, stbl: unknown, lang: unknown, acc: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return acc;
   } else {
     return xarPatCollectListBindsIn(tail(pats), ("tail(" + access + ")"), env, stbl, lang, xarPatCollectBindsIn(head(pats), ("head(" + access + ")"), env, stbl, lang, acc));
@@ -2843,7 +2843,7 @@ export function xarPatCollectListBindsIn(pats: unknown, access: unknown, env: un
 
 /** Recursively collect variable bindings from each indexed slot of a `(vec ...)` pattern. */
 export function xarPatCollectVecBindsIn(pats: unknown, idx: unknown, access: unknown, env: unknown, stbl: unknown, lang: unknown, acc: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return acc;
   } else {
     return xarPatCollectVecBindsIn(tail(pats), al_wrap((idx + 1n)), access, env, stbl, lang, xarPatCollectBindsIn(head(pats), (access + "[" + al_str(idx) + "]"), env, stbl, lang, acc));
@@ -2852,7 +2852,7 @@ export function xarPatCollectVecBindsIn(pats: unknown, idx: unknown, access: unk
 
 /** Recursively collect variable bindings from each named field of a struct/variant pattern. */
 export function xarPatCollectStructBindsIn(fields: unknown, args: unknown, access: unknown, env: unknown, stbl: unknown, lang: unknown, acc: unknown): unknown {
-  if (((fields === null) || (args === null))) {
+  if (((!pairp(fields)) || (!pairp(args)))) {
     return acc;
   } else {
     const f = xarSanitizeIdent(al_str(head(fields)), lang, xarStblKw(stbl, lang));
@@ -2888,7 +2888,7 @@ export function xarPatBindVarsIn(pat: unknown, env: unknown, stbl: unknown, acc:
 }
 
 export function xarPatsBindVarsIn(ps: unknown, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if ((ps === null)) {
+  if ((!pairp(ps))) {
     return acc;
   } else {
     return xarPatsBindVarsIn(tail(ps), env, stbl, xarPatBindVarsIn(head(ps), env, stbl, acc));
@@ -2910,8 +2910,8 @@ export function xarMapSameKeysP(a: unknown, b: unknown): unknown {
 }
 
 export function xarOrSameVarsLoop(ps: unknown, v0: unknown, env: unknown, stbl: unknown): unknown {
-  if ((ps === null)) {
-    return true;
+  if ((!pairp(ps))) {
+    return al_bool((ps === null));
   } else if ((!(al_truthy(xarMapSameKeysP(v0, xarPatBindVarsIn(head(ps), env, stbl, new Map())))))) {
     return null;
   } else {
@@ -2920,7 +2920,7 @@ export function xarOrSameVarsLoop(ps: unknown, v0: unknown, env: unknown, stbl: 
 }
 
 export function xarOrSameVarsInP(ps: unknown, env: unknown, stbl: unknown): unknown {
-  if ((ps === null)) {
+  if ((!pairp(ps))) {
     return null;
   } else {
     const v0 = xarPatBindVarsIn(head(ps), env, stbl, new Map());
@@ -2951,7 +2951,7 @@ export function xarPatHasOrBindsInP(pat: unknown, env: unknown, stbl: unknown): 
 }
 
 export function xarPatsHasOrBindsInP(ps: unknown, env: unknown, stbl: unknown): unknown {
-  if ((ps === null)) {
+  if ((!pairp(ps))) {
     return null;
   } else if (al_truthy(xarPatHasOrBindsInP(head(ps), env, stbl))) {
     return true;
@@ -2977,7 +2977,7 @@ export function xarPatCartPrepend(heads: unknown, tails: unknown, acc: unknown):
 }
 
 export function xarPatExpandArgs(args: unknown, env: unknown, stbl: unknown): unknown {
-  if ((args === null)) {
+  if ((!pairp(args))) {
     return [null];
   } else {
     const hAlts = xarPatExpandOrsIn(head(args), env, stbl);
@@ -2995,7 +2995,7 @@ export function xarPatWrapHead(hd: unknown, combos: unknown, acc: unknown): unkn
 }
 
 export function xarPatExpandOrList(ps: unknown, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if ((ps === null)) {
+  if ((!pairp(ps))) {
     return acc;
   } else {
     return xarPatExpandOrList(tail(ps), env, stbl, xarAppendFast(acc, xarPatExpandOrsIn(head(ps), env, stbl)));
@@ -3062,7 +3062,7 @@ export function xarSplitMatchClause(cl: unknown): unknown {
  * fallback.
  */
 export function xarSplitRecvClauses(clauses: unknown, accP: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return [reverse(accP), null, null, null];
   } else {
     const cl = head(clauses);
@@ -3109,7 +3109,7 @@ export function xarPatIsAdtInP(pat: unknown, env: unknown, stbl: unknown): unkno
 }
 
 export function xarPatsAnyAdtInP(ps: unknown, env: unknown, stbl: unknown): unknown {
-  if ((ps === null)) {
+  if ((!pairp(ps))) {
     return null;
   } else if (al_truthy(xarPatIsAdtInP(head(ps), env, stbl))) {
     return true;
@@ -3123,7 +3123,7 @@ export function xarPatsAnyAdtInP(ps: unknown, env: unknown, stbl: unknown): unkn
  * wildcard fallback rather than boolean true).
  */
 export function xarMatchAdtInP(clauses: unknown, env: unknown, stbl: unknown): unknown {
-  if (((clauses === null) || (stbl === null))) {
+  if (((!pairp(clauses)) || (stbl === null))) {
     return null;
   } else {
     const cl = head(clauses);
@@ -3168,7 +3168,7 @@ export function xarPyMatchExprOrAlts(mv: unknown, alts: unknown, guard: unknown,
  * `:when` guards and pattern bindings.
  */
 export function xarPyMatchExprLoop(mv: unknown, clauses: unknown, env: unknown, stbl: unknown, isAdt: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return "None";
   } else {
     const cl = head(clauses);
@@ -3402,6 +3402,8 @@ export function xarPyPatCanMatchInP(pat: unknown, env: unknown, stbl: unknown, i
 export function xarPyPatsCanMatchInP(ps: unknown, env: unknown, stbl: unknown, isLast: unknown): unknown {
   if ((ps === null)) {
     return true;
+  } else if ((!pairp(ps))) {
+    return null;
   } else if (al_truthy(xarPyPatCanMatchInP(head(ps), env, stbl, isLast))) {
     return xarPyPatsCanMatchInP(tail(ps), env, stbl, isLast);
   } else {
@@ -3416,6 +3418,8 @@ export function xarPyPatsCanMatchInP(ps: unknown, env: unknown, stbl: unknown, i
 export function xarPyPatsCanMatchOrInP(ps: unknown, env: unknown, stbl: unknown, isLast: unknown): unknown {
   if ((ps === null)) {
     return true;
+  } else if ((!pairp(ps))) {
+    return null;
   } else if ((tail(ps) === null)) {
     return xarPyPatCanMatchInP(head(ps), env, stbl, isLast);
   } else if (al_truthy(xarPyPatCanMatchInP(head(ps), env, stbl, null))) {
@@ -3430,11 +3434,15 @@ export function xarPyPatsCanMatchOrInP(ps: unknown, env: unknown, stbl: unknown,
  * across `|` alternatives.
  */
 export function xarPyPatsNoQuoteP(ps: unknown): unknown {
-  if ((ps === null)) {
-    return true;
+  if ((!pairp(ps))) {
+    return al_bool((ps === null));
   } else {
     const p = head(ps);
-    if ((pairp(p) && symbolp(head(p)) && al_eq(head(p), sym("quote")) && symbolp(head(tail(p))))) {
+    if ((pairp(p) &&
+      symbolp(head(p)) &&
+      al_eq(head(p), sym("quote")) &&
+      pairp(tail(p)) &&
+      symbolp(head(tail(p))))) {
       return null;
     } else if (pairp(p)) {
       return (al_truthy(xarPyPatsNoQuoteP(p)) ? xarPyPatsNoQuoteP(tail(ps)) : null);
@@ -3451,6 +3459,8 @@ export function xarPyPatsNoQuoteP(ps: unknown): unknown {
 export function xarPyMatchAllOkLoop(clauses: unknown, env: unknown, stbl: unknown, isAdt: unknown): unknown {
   if ((clauses === null)) {
     return true;
+  } else if ((!pairp(clauses))) {
+    return null;
   } else {
     const cl = head(clauses);
     const rem = tail(clauses);
@@ -3622,7 +3632,7 @@ export function xarPyCompilePatIn(pat: unknown, env: unknown, stbl: unknown, gua
  * and temp IDs.
  */
 export function xarPyCompilePatListIn(pats: unknown, env: unknown, stbl: unknown, guards: unknown, stars: unknown, gid: unknown, shared: unknown, acc: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [reverse(acc), guards, stars, env, gid];
   } else {
     const [ps, g2, s2, env2, gid2] = xarPyCompilePatIn(head(pats), env, stbl, guards, stars, gid, shared);
@@ -3639,7 +3649,7 @@ export function xarPyCompilePat(pat: unknown, env: unknown, stbl: unknown, guard
  * statement.
  */
 export function xarRenderPyMatchClauses(clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, isAdt: unknown, acc: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return bytesConcat(reverse(acc));
   } else {
     const cl = head(clauses);
@@ -3807,7 +3817,7 @@ export function xarFmtIfHdr(pad: string, kw: string, cstr: string, lang: string)
  * local `const` declarations instead of giant inline arrow-function IIFEs.
  */
 export function xarRenderJsRetMatchClauses(scrut: unknown, clauses: unknown, lvl: unknown, env: unknown, stbl: unknown, lang: unknown, isAdt: unknown, acc: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return bytesConcat(reverse(cons((xarLangIndent(lang, lvl) + "return null;\n"), acc)));
   } else {
     const cl = head(clauses);
@@ -3882,7 +3892,7 @@ export function xarRenderIfMatchClauses(scrut: unknown, clauses: unknown, mode: 
     al_truthy(xarStrEq2(lang, "js", "ts")) &&
     al_equal(mode, "ret"))) {
     return xarRenderJsRetMatchClauses(scrut, clauses, lvl, env, stbl, lang, isAdt, null);
-  } else if ((clauses === null)) {
+  } else if ((!pairp(clauses))) {
     if ((!(al_equal(mode, "void")))) {
       const pad = xarLangIndent(lang, lvl);
       const retNil = (al_equal(lang, "py") ? (
@@ -4018,6 +4028,8 @@ export function xarRustPatOkInP(pat: unknown, env: unknown, stbl: unknown, isLas
 export function xarRustPatsOkInP(ps: unknown, env: unknown, stbl: unknown, isLast: unknown): unknown {
   if ((ps === null)) {
     return true;
+  } else if ((!pairp(ps))) {
+    return null;
   } else if (al_truthy(xarRustPatOkInP(head(ps), env, stbl, isLast))) {
     return xarRustPatsOkInP(tail(ps), env, stbl, isLast);
   } else {
@@ -4032,6 +4044,8 @@ export function xarRustPatsOkInP(ps: unknown, env: unknown, stbl: unknown, isLas
 export function xarRustMatchAllOkInP(clauses: unknown, env: unknown, stbl: unknown): unknown {
   if ((clauses === null)) {
     return true;
+  } else if ((!pairp(clauses))) {
+    return null;
   } else {
     const cl = head(clauses);
     const rem = tail(clauses);
@@ -4129,7 +4143,7 @@ export function xarRustCompilePatIn(pat: unknown, env: unknown, stbl: unknown, s
  * allocations across sub-patterns.
  */
 export function xarRustStructPatItems(fields: unknown, args: unknown, env: unknown, stbl: unknown, shared: unknown, kw: unknown, acc: unknown): unknown {
-  if (((fields === null) || (args === null))) {
+  if (((!pairp(fields)) || (!pairp(args)))) {
     return [reverse(acc), env];
   } else {
     const [ps, env2] = xarRustCompilePatIn(head(args), env, stbl, shared);
@@ -4156,7 +4170,7 @@ export function xarRustCompileStructPat(sname: unknown, fields: unknown, args: u
 
 /** Compile a list of sub-patterns for Rust `match`, threading lexical variable allocations. */
 export function xarRustCompilePatListIn(pats: unknown, env: unknown, stbl: unknown, shared: unknown, acc: unknown): unknown {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return [reverse(acc), env];
   } else {
     const [ps, env2] = xarRustCompilePatIn(head(pats), env, stbl, shared);
@@ -4173,7 +4187,7 @@ export function xarRustCompilePat(pat: unknown, env: unknown, stbl: unknown): un
  * last arm is guarded.
  */
 export function xarRenderRustMatchClauses(clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, isAdt: unknown, lastGuarded: unknown, acc: unknown): unknown {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const acc2 = (
       al_truthy(lastGuarded)
         ? cons((xarIndent(lvl) + "_ => " + (al_equal(mode, "void") ? "{}\n" : "None\n")), acc)

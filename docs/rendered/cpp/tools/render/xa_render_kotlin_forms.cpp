@@ -732,7 +732,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Emit Kotlin `when { ... }` branches for `(cond ...)` clauses.
 // local
 [[nodiscard]] std::string xar_kt_render_cond_branches(auto clauses, std::string mode, int64_t lvl, auto env, auto stbl, bool has_def, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     const auto pad = xar_kt_indent(lvl);
     const auto acc2 = al_if((has_def || al_equal(mode, "void")), [&]() { return acc; }, [&]() { return al_cons(al_cat(pad, "else -> {\n", xar_kt_emit_pass(mode, al_fx_add(lvl, int64_t{1})), pad, "}\n"), acc); });
     return al_bytes_concat(al_reverse(acc2));
@@ -792,7 +792,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Emit Kotlin `when (key)` arms for `(case ...)`, adding `else ->` when needed in value-returning modes.
 // local
 [[nodiscard]] std::string xar_kt_render_case_clauses(auto clauses, std::string mode, int64_t lvl, auto env, auto stbl, bool has_def, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     const auto pad = xar_kt_indent(lvl);
     const auto acc2 = al_if((has_def || al_equal(mode, "void")), [&]() { return acc; }, [&]() { return al_cons(al_cat(pad, "else -> {\n", xar_kt_emit_pass(mode, al_fx_add(lvl, int64_t{1})), pad, "}\n"), acc); });
     return al_bytes_concat(al_reverse(acc2));
@@ -868,6 +868,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   } else if (al_is_sym(al_head(pat)) && al_eq(al_head(pat), al_sym("quote"))) {
     return true;
   } else if (al_is_sym(al_head(pat)) &&
+    al_truthy(xar_proper_list_p(al_tail(pat))) &&
     (!(al_is_null(xar_kt_prescan_lookup("__kt_adts", al_str(al_head(pat)), env, stbl))))) {
     return al_truthy(xar_all_p(
       al_tail(pat),
@@ -891,6 +892,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
         return al_str(pat);
       } else if (al_is_pair(pat) &&
         al_is_sym(al_head(pat)) &&
+        al_truthy(xar_proper_list_p(al_tail(pat))) &&
         al_truthy(xar_all_p(
           al_tail(pat),
           [=](auto a) -> AlVal {
@@ -921,7 +923,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Fold `xar-kt-collect-pat-adt` across the alternatives of an unguarded `(or ...)` pattern.
 // local
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_kt_collect_pat_adt_list(auto pats, auto env, auto stbl, auto owner_key, auto seen) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return std::make_tuple(owner_key, seen);
   } else {
     const auto [ok2, seen2] = xar_kt_collect_pat_adt(al_head(pats), env, stbl, owner_key, seen);
@@ -932,7 +934,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Collect unguarded ADT variant names covered by a `(match ...)` clause list to detect exhaustiveness.
 // local
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_kt_collect_adt_covered(auto clauses, auto env, auto stbl, auto owner_key, auto seen) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     return std::make_tuple(owner_key, seen);
   } else {
     const auto cl = al_head(clauses);
@@ -993,6 +995,8 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 [[nodiscard]] bool xar_kt_when_subj_ok_p(auto clauses, auto env, auto stbl, auto seen) {
   if (al_is_null(clauses)) {
     return true;
+  } else if (!al_is_pair(clauses)) {
+    return false;
   } else {
     const auto cl = al_head(clauses);
     if (!al_is_pair(cl)) {
@@ -1018,7 +1022,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Collect Kotlin `val x = scrut.field` bindings for an ADT or struct pattern's positional arguments.
 // local
 [[nodiscard]] AlVal xar_kt_pat_field_binds(auto fnames, auto pats, std::string access, auto env, auto stbl, auto acc) {
-  if (al_is_null(fnames) || al_is_null(pats)) {
+  if ((!al_is_pair(fnames)) || (!al_is_pair(pats))) {
     return acc;
   } else {
     return xar_kt_pat_field_binds(
@@ -1035,7 +1039,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Collect indexed element bindings for `(list ...)` / `(vec ...)` patterns in Kotlin.
 // local
 [[nodiscard]] AlVal xar_kt_pat_idx_binds(auto pats, int64_t idx, std::string access, auto env, auto stbl, auto acc) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return acc;
   } else {
     return xar_kt_pat_idx_binds(
@@ -1160,7 +1164,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Emit Kotlin `when (scrut)` branches for unguarded distinct ADT/literal `(match ...)` clauses.
 // local
 [[nodiscard]] std::string xar_kt_render_match_subj_clauses(std::string scrut, auto clauses, std::string mode, int64_t lvl, auto env, auto stbl, bool is_adt, bool is_exh, bool has_def, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     const auto pad = xar_kt_indent(lvl);
     const auto acc2 = al_if((has_def || is_exh || al_equal(mode, "void")), [&]() { return acc; }, [&]() { return al_cons(al_cat(pad, "else -> {\n", xar_kt_emit_pass(mode, al_fx_add(lvl, int64_t{1})), pad, "}\n"), acc); });
     return al_bytes_concat(al_reverse(acc2));
@@ -1226,7 +1230,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Build element sub-pattern predicates for `(list ...)` / `(vec ...)` patterns in Kotlin.
 // local
 [[nodiscard]] AlVal xar_kt_pat_idx_conds(auto pats, int64_t idx, std::string scrut, auto env, auto stbl, auto acc) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return al_reverse(acc);
   } else {
     const auto c = xar_kt_pat_cond(al_head(pats), al_cat(scrut, "[", al_str(idx), "]"), env, stbl);
@@ -1244,7 +1248,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Build field sub-pattern predicates for ADT or struct patterns in Kotlin.
 // local
 [[nodiscard]] AlVal xar_kt_pat_field_conds(auto fnames, auto pats, std::string scrut, auto env, auto stbl, auto acc) {
-  if (al_is_null(fnames) || al_is_null(pats)) {
+  if ((!al_is_pair(fnames)) || (!al_is_pair(pats))) {
     return al_reverse(acc);
   } else {
     const auto c = xar_kt_pat_cond(al_head(pats), al_cat(scrut, ".", al_head(fnames)), env, stbl);
@@ -1287,7 +1291,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     return al_cat(scrut, " == ", xar_kt_render_quote(al_head(al_tail(pat))));
   } else if (al_is_sym(al_head(pat)) && al_eq(al_head(pat), al_sym("or"))) {
     return al_cat("(", al_string_join(xar_map_list(
-      al_tail(pat),
+      xar_proper_prefix(al_tail(pat)),
       [=](auto p) -> AlVal {
         return xar_kt_pat_cond(p, scrut, env, stbl);
       }
@@ -1350,7 +1354,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Emit Kotlin subjectless `when { ... }` branches for guarded or complex `(match ...)` clauses.
 // local
 [[nodiscard]] std::string xar_kt_render_match_when_clauses(std::string scrut, auto clauses, std::string mode, int64_t lvl, auto env, auto stbl, bool is_adt, bool has_def, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     const auto pad = xar_kt_indent(lvl);
     const auto acc2 = al_if((has_def || al_equal(mode, "void")), [&]() { return acc; }, [&]() { return al_cons(al_cat(pad, "else -> {\n", xar_kt_emit_pass(mode, al_fx_add(lvl, int64_t{1})), pad, "}\n"), acc); });
     return al_bytes_concat(al_reverse(acc2));
@@ -1405,7 +1409,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Check whether any pattern in `pats` binds a variable in Kotlin matching.
 // local
 [[nodiscard]] bool xar_kt_pats_any_bind_p(auto pats, auto env, auto stbl) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return false;
   } else if (xar_kt_pat_has_bind_p(al_head(pats), env, stbl)) {
     return true;
@@ -1445,7 +1449,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Flatten expanded alternatives of a binding `(or ...)` pattern for Kotlin matching.
 // local
 [[nodiscard]] AlVal xar_kt_expand_or_alts(auto alts, auto env, auto stbl, auto acc) {
-  if (al_is_null(alts)) {
+  if (!al_is_pair(alts)) {
     return al_reverse(acc);
   } else {
     return xar_kt_expand_or_alts(
@@ -1488,7 +1492,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Expand each sub-pattern of a compound pattern into argument-list combinations.
 // local
 [[nodiscard]] AlVal xar_kt_expand_pat_args(auto args, auto env, auto stbl) {
-  if (al_is_null(args)) {
+  if (!al_is_pair(args)) {
     return al_list(nullptr);
   } else {
     const auto hs = xar_kt_expand_binding_or_pat(al_head(args), env, stbl);
@@ -1542,7 +1546,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Expand Kotlin match clauses containing binding `(or ...)` patterns into separate per-alternative clauses.
 // local
 [[nodiscard]] AlVal xar_kt_expand_match_clauses(auto clauses, auto env, auto stbl, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     return al_reverse(acc);
   } else {
     const auto cl = al_head(clauses);

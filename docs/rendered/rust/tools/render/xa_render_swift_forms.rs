@@ -196,7 +196,7 @@ fn xar_sw_render_if_chain(tst: Val, thn: Val, els: Val, mode: String, lvl: i64, 
 /// Render `(cond ...)` clauses as Swift `if` / `else if` / `else` statements.
 // local
 fn xar_sw_render_cond_chain(clauses: Val, mode: String, lvl: i64, env: Val, stbl: Val, is_first: bool, acc: Val) -> String {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         if (!(mode == "void")) {
             let pad = xar_sw_indent(lvl);
             let tail_2 = if al_truthy(&(is_first)) {
@@ -253,7 +253,7 @@ fn xar_sw_case_keys_list(ks: Val, acc: Val) -> String {
 /// Emit Swift `switch` `case`/`default` arms for `(case ...)`, filling a `default:` arm for exhaustiveness.
 // local
 fn xar_sw_render_case_clauses(clauses: Val, mode: String, lvl: i64, env: Val, stbl: Val, has_def: bool, acc: Val) -> String {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         let pad = xar_sw_indent(lvl);
         let acc2 = if al_truthy(&(has_def)) {
             acc
@@ -315,7 +315,10 @@ fn xar_sw_switch_pat_p(pat: Val, env: Val, stbl: Val, allow_or: bool) -> bool {
         None
     } else if (symbolp(head(pat)) && al_eq(head(pat), sym("quote"))) {
         true
-    } else if (al_truthy(&(allow_or)) && symbolp(head(pat)) && al_eq(head(pat), sym("or"))) {
+    } else if (al_truthy(&(allow_or)) &&
+        symbolp(head(pat)) &&
+        al_eq(head(pat), sym("or")) &&
+        al_truthy(&(xar_proper_list_p(tail(pat))))) {
         xar_all_p(
             tail(pat),
             (|p| {
@@ -323,6 +326,7 @@ fn xar_sw_switch_pat_p(pat: Val, env: Val, stbl: Val, allow_or: bool) -> bool {
             })
         )
     } else if (symbolp(head(pat)) &&
+        al_truthy(&(xar_proper_list_p(tail(pat)))) &&
         (!((xar_sw_prescan_lookup("__sw_adts", head(pat).to_string(), env, stbl)).is_none()))) {
         xar_all_p(
             tail(pat),
@@ -340,6 +344,8 @@ fn xar_sw_switch_pat_p(pat: Val, env: Val, stbl: Val, allow_or: bool) -> bool {
 fn xar_sw_switch_clauses_p(clauses: Val, env: Val, stbl: Val) -> bool {
     if clauses.is_none() {
         true
+    } else if (!pairp(clauses)) {
+        None
     } else {
         let cl = head(clauses);
         if (!pairp(cl)) {
@@ -363,6 +369,7 @@ fn xar_sw_collect_pat_adt(pat: Val, env: Val, stbl: Val, owner_key: Val, seen: V
     } else {
         let vraw = (if symbolp(pat) { pat.to_string() } else { (if (pairp(pat) &&
             symbolp(head(pat)) &&
+            al_truthy(&(xar_proper_list_p(tail(pat)))) &&
             al_truthy(&(xar_all_p(
                 tail(pat),
                 (|a| {
@@ -397,7 +404,7 @@ fn xar_sw_collect_pat_adt(pat: Val, env: Val, stbl: Val, owner_key: Val, seen: V
 /// Fold `xar-sw-collect-pat-adt` across the alternatives of an unguarded `(or ...)` pattern.
 // local
 fn xar_sw_collect_pat_adt_list(pats: Val, env: Val, stbl: Val, owner_key: Val, seen: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         (owner_key, seen)
     } else {
         let (ok2, seen2) = xar_sw_collect_pat_adt(head(pats), env, stbl, owner_key, seen);
@@ -408,7 +415,7 @@ fn xar_sw_collect_pat_adt_list(pats: Val, env: Val, stbl: Val, owner_key: Val, s
 /// Collect unguarded ADT variant names covered by a `(match ...)` clause list to detect exhaustiveness.
 // local
 fn xar_sw_collect_adt_covered(clauses: Val, env: Val, stbl: Val, owner_key: Val, seen: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         (owner_key, seen)
     } else {
         let cl = head(clauses);
@@ -463,7 +470,7 @@ fn xar_sw_merge_or_env(env1: Val, env2: Val) -> Val {
 /// Render each alternative of a Swift `switch` `(or ...)` pattern from the same pre-`or` `env` so shared binder names match.
 // local
 fn xar_sw_render_switch_or_pats(pats: Val, base_env: Val, env_acc: Val, stbl: Val, acc: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         (reverse(acc), (if env_acc.is_none() { base_env } else { env_acc }))
     } else {
         let (ps, env2) = xar_sw_render_switch_pat(head(pats), base_env, stbl);
@@ -475,7 +482,7 @@ fn xar_sw_render_switch_or_pats(pats: Val, base_env: Val, env_acc: Val, stbl: Va
 /// Render a list of Swift `switch` sub-patterns while accumulating newly bound pattern variables in `env`.
 // local
 fn xar_sw_render_switch_subpats(pats: Val, env: Val, stbl: Val, acc: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         (string_join(reverse(acc), ", "), env)
     } else {
         let (ps, env2) = xar_sw_render_switch_pat(head(pats), env, stbl);
@@ -582,7 +589,7 @@ fn xar_sw_fmt_switch_case_hdr(pat: Val, has_g: Val, guard: Val, pad: String, env
 /// Emit Swift `switch` arms for a switch-compatible `(match ...)` with native `where` guards and exhaustiveness fallback.
 // local
 fn xar_sw_render_match_switch_clauses(clauses: Val, mode: String, lvl: i64, env: Val, stbl: Val, is_adt: bool, is_exh: bool, has_def: bool, acc: Val) -> String {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         let pad = xar_sw_indent(lvl);
         let acc2 = if (al_truthy(&(has_def)) || al_truthy(&(is_exh))) {
             acc
@@ -649,7 +656,7 @@ fn xar_sw_join_conds(cs: Val) -> String {
 /// Build element predicates for a `(list ...)` or `(vec ...)` pattern in Swift fallback matching.
 // local
 fn xar_sw_pat_idx_conds(pats: Val, idx: i64, scrut: String, env: Val, stbl: Val, acc: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         reverse(acc)
     } else {
         let c = xar_sw_pat_cond(head(pats), concat(scrut, "[", idx.to_string(), "]"), env, stbl);
@@ -660,7 +667,7 @@ fn xar_sw_pat_idx_conds(pats: Val, idx: i64, scrut: String, env: Val, stbl: Val,
 /// Build named field predicates for a struct pattern in Swift fallback matching.
 // local
 fn xar_sw_pat_field_conds(fields: Val, pats: Val, scrut: String, env: Val, stbl: Val, acc: Val) -> Val {
-    if (fields.is_none() || pats.is_none()) {
+    if ((!pairp(fields)) || (!pairp(pats))) {
         reverse(acc)
     } else {
         let fnm = xar_sw_member_ident(head(fields).to_string(), xar_env_kw(env));
@@ -672,7 +679,7 @@ fn xar_sw_pat_field_conds(fields: Val, pats: Val, scrut: String, env: Val, stbl:
 /// Build binder names `let _p0, let _p1` and sub-pattern predicates for an ADT fallback match in Swift.
 // local
 fn xar_sw_pat_adt_cond_args(pats: Val, idx: i64, env: Val, stbl: Val, acc_b: Val, acc_c: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         (string_join(reverse(acc_b), ", "), xar_sw_join_conds(reverse(acc_c)))
     } else {
         let vn = concat("_p", idx.to_string());
@@ -710,7 +717,7 @@ fn xar_sw_pat_cond(pat: Val, scrut: String, env: Val, stbl: Val) -> String {
     } else if (symbolp(head(pat)) && al_eq(head(pat), sym("or"))) {
         concat("(", string_join(
             xar_map_list(
-                tail(pat),
+                xar_proper_prefix(tail(pat)),
                 (|p| {
                     xar_sw_pat_cond(p, scrut, env, stbl)
                 })
@@ -763,7 +770,7 @@ fn xar_sw_adt_extract_expr(qcase: String, arity: i64, idx: i64, access: String, 
 /// Collect positional payload bindings for an ADT pattern in Swift fallback matching.
 // local
 fn xar_sw_pat_adt_binds(qcase: String, arity: i64, pats: Val, idx: i64, access: String, env: Val, stbl: Val, acc: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         acc
     } else {
         let ax = xar_sw_adt_extract_expr(qcase, arity, idx, access, 0, None);
@@ -812,7 +819,7 @@ fn xar_sw_pat_binds(pat: Val, access: String, env: Val, stbl: Val, acc: Val) -> 
 /// Collect indexed element bindings for `(list ...)` / `(vec ...)` fallback patterns in Swift.
 // local
 fn xar_sw_pat_idx_binds(pats: Val, idx: i64, access: String, env: Val, stbl: Val, acc: Val) -> Val {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         acc
     } else {
         xar_sw_pat_idx_binds(tail(pats), al_wrap((idx + 1)), access, env, stbl, xar_sw_pat_binds(head(pats), concat(access, "[", idx.to_string(), "]"), env, stbl, acc))
@@ -822,7 +829,7 @@ fn xar_sw_pat_idx_binds(pats: Val, idx: i64, access: String, env: Val, stbl: Val
 /// Collect named struct field bindings for fallback struct patterns in Swift.
 // local
 fn xar_sw_pat_field_binds(fields: Val, pats: Val, access: String, env: Val, stbl: Val, acc: Val) -> Val {
-    if (fields.is_none() || pats.is_none()) {
+    if ((!pairp(fields)) || (!pairp(pats))) {
         acc
     } else {
         let fnm = xar_sw_member_ident(head(fields).to_string(), xar_env_kw(env));
@@ -865,7 +872,7 @@ fn xar_sw_guard_env(bnds: Val, env: Val) -> Val {
 /// Check whether any pattern in `pats` binds a variable in Swift fallback matching.
 // local
 fn xar_sw_pats_any_bind_p(pats: Val, env: Val, stbl: Val) -> bool {
-    if pats.is_none() {
+    if (!pairp(pats)) {
         None
     } else if al_truthy(&(xar_sw_pat_has_bind_p(head(pats), env, stbl))) {
         true
@@ -898,7 +905,7 @@ fn xar_sw_pat_has_bind_p(pat: Val, env: Val, stbl: Val) -> bool {
 /// Flatten expanded alternatives of a binding `(or ...)` pattern for Swift fallback matching.
 // local
 fn xar_sw_expand_or_alts(alts: Val, env: Val, stbl: Val, acc: Val) -> Val {
-    if alts.is_none() {
+    if (!pairp(alts)) {
         reverse(acc)
     } else {
         xar_sw_expand_or_alts(tail(alts), env, stbl, xar_rev_prepend(xar_sw_expand_binding_or_pat(head(alts), env, stbl), acc))
@@ -938,7 +945,7 @@ fn xar_sw_pat_product(heads: Val, tail_combos: Val, acc: Val) -> Val {
 /// Expand each sub-pattern of a compound pattern into argument-list combinations.
 // local
 fn xar_sw_expand_pat_args(args: Val, env: Val, stbl: Val) -> Val {
-    if args.is_none() {
+    if (!pairp(args)) {
         vec![None]
     } else {
         let hs = xar_sw_expand_binding_or_pat(head(args), env, stbl);
@@ -992,7 +999,7 @@ fn xar_sw_prepend_expanded(pats: Val, tail_2: Val, acc: Val) -> Val {
 /// Expand Swift fallback match clauses containing binding `(or ...)` patterns into per-alternative clauses.
 // local
 fn xar_sw_expand_match_clauses(clauses: Val, env: Val, stbl: Val, acc: Val) -> Val {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         reverse(acc)
     } else {
         let cl = head(clauses);
@@ -1008,7 +1015,7 @@ fn xar_sw_expand_match_clauses(clauses: Val, env: Val, stbl: Val, acc: Val) -> V
 /// Emit `if`/`else if`/`else` fallback clauses for non-switch `(match ...)` forms in Swift.
 // local
 fn xar_sw_render_match_if_clauses(scrut: String, clauses: Val, mode: String, lvl: i64, env: Val, stbl: Val, first: bool, acc: Val) -> String {
-    if clauses.is_none() {
+    if (!pairp(clauses)) {
         let pad = xar_sw_indent(lvl);
         if (mode == "void") {
             bytes_concat(reverse((if al_truthy(&(first)) { acc } else { cons(concat(pad, "}\n"), acc) })))

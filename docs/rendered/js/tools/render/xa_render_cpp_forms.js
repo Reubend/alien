@@ -60,7 +60,7 @@ const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigI
 
 /** Compile a `(vec ...)` match pattern into a C++20 `al_is_vec` + length check conjoined with element predicates. */
 function xarCppPatVec(pats, idx, n, scrut, env, stbl, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     const hdr = ("al_is_vec(" + scrut + ") && (al_len(" + scrut + ") == " + xarCppIntLit(n) + ")");
     return ("(" + stringJoin(cons(hdr, reverse(acc)), " && ") + ")");
   } else {
@@ -118,7 +118,7 @@ function xarCppPatFieldBoxedP(hn, rawField, env, stbl) {
 
 /** Compile struct/ADT pattern sub-patterns into C++20 field predicates over a bound pointer or direct struct. */
 function xarCppPatStructFieldsDirect(fields, args, base, isPtr, env, stbl, acc) {
-  if (((fields === null) || (args === null))) {
+  if (((!pairp(fields)) || (!pairp(args)))) {
     return reverse(acc);
   } else {
     const facc = xarCppFieldAccess(base, isPtr, al_str(head(fields)), xarCppStblKw(stbl));
@@ -239,7 +239,7 @@ function xarCppPatCond(pat, scrut, env, stbl) {
 
 /** Collect pattern variable bindings from a `(vec ...)` pattern using indexed `al_at_c<idx>(scrut)` accessors. */
 function xarCppPatCollectVecBinds(pats, idx, access, env, stbl, acc) {
-  if ((pats === null)) {
+  if ((!pairp(pats))) {
     return acc;
   } else {
     return xarCppPatCollectVecBinds(tail(pats), al_wrap((idx + 1n)), access, env, stbl, xarCppPatCollectBinds(head(pats), ("al_at_c<" + al_str(idx) + ">(" + access + ")"), env, stbl, acc));
@@ -248,7 +248,7 @@ function xarCppPatCollectVecBinds(pats, idx, access, env, stbl, acc) {
 
 /** Collect pattern variable bindings from struct/ADT fields over a bound pointer (`v->f`) or value (`v.f`), marking boxed fields. */
 function xarCppPatCollectStructBindsDirect(hn, fields, args, base, isPtr, env, stbl, acc) {
-  if (((fields === null) || (args === null))) {
+  if (((!pairp(fields)) || (!pairp(args)))) {
     return acc;
   } else {
     const fraw = al_str(head(fields));
@@ -474,7 +474,7 @@ function xarCppRenderMatchOrGuarded(scrut, alts, guard, body, rem, mode, lvl, en
 
 /** Check whether any clause in a `match` clause list carries a `:when` guard (used to add `done` flag in void mode). */
 function xarCppMatchHasGuardP(clauses) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return null;
   } else if ((!pairp(head(clauses)))) {
     return xarCppMatchHasGuardP(tail(clauses));
@@ -490,7 +490,7 @@ function xarCppMatchHasGuardP(clauses) {
 
 /** Emit sequential C++20 `if` blocks for `match` clauses using `std::get_if<...>(&scrut)` / `al_get_if<...>(scrut)`. */
 function xarCppRenderMatchClausesLoop(scrut, clauses, mode, lvl, env, stbl, isAdt, multiRet, doneVar, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return bytesConcat(reverse(cons(xarCppEmitNilFallback(mode, lvl, env, stbl, multiRet), acc)));
   } else {
     const cl = head(clauses);
@@ -1011,7 +1011,7 @@ function xarCppRenderIfChain(tst, thn, els, mode, lvl, env, stbl, isFirst, multi
 
 /** Render `(cond ...)` clauses as C++20 `if / else if / else` statements, preserving single-eval test-only clauses. */
 function xarCppRenderCondChain(clauses, mode, lvl, env, stbl, isFirst, multiRet, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     if ((!(al_equal(mode, "void")))) {
       const pad = xarCppIndent(lvl);
       const tail_2 = (
@@ -1086,7 +1086,7 @@ function xarCppCaseKeysIntP(ks, seen) {
 
 /** Check whether all clauses in a `(case ...)` expression can be lowered to a native C++ `switch`. */
 function xarCppCaseAllIntP(clauses, seen, hasKey) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return hasKey;
   } else {
     const cl = head(clauses);
@@ -1120,7 +1120,7 @@ function xarCppSwitchCaseLabels(ks, pad, acc) {
 
 /** Split `(case ...)` clauses into non-default integer clauses and an optional default clause body. */
 function xarCppSplitCaseDefault(clauses, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     return [reverse(acc), null, null];
   } else {
     const cl = head(clauses);
@@ -1136,7 +1136,7 @@ function xarCppSplitCaseDefault(clauses, acc) {
 
 /** Emit C++20 `switch` `case`/`default` arms with `{ ... break; }` scoping and optional `hit-var` tracking. */
 function xarCppRenderSwitchClausesOpt(clauses, mode, lvl, env, stbl, hasDef, multiRet, hitVar, emitBreakDef, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     const acc2 = (al_truthy(emitBreakDef) ? cons((xarCppIndent(lvl) + "default: break;\n"), acc) : (((!al_truthy(hasDef)) && (!(al_equal(mode, "void")))) ? cons(
       (xarCppIndent(lvl) + "default: {\n" + xarCppEmitNilFallback(mode, al_wrap((lvl + 1n)), env, stbl, multiRet) + xarCppIndent(lvl) + "}\n"),
       acc
@@ -1185,7 +1185,7 @@ function xarCppCaseIfCond(kv, keys, acc) {
 
 /** Emit C++20 `if / else if / else` arms for `(case ...)` forms with symbol, string, or mixed keys. */
 function xarCppRenderCaseIfClauses(kv, clauses, mode, lvl, env, stbl, isFirst, multiRet, acc) {
-  if ((clauses === null)) {
+  if ((!pairp(clauses))) {
     if ((!(al_equal(mode, "void")))) {
       const pad = xarCppIndent(lvl);
       const tail_2 = (

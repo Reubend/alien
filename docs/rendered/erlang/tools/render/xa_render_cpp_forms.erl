@@ -4,7 +4,7 @@
 
 %% Compile a `(vec ...)` match pattern into a C++20 `al_is_vec` + length check conjoined with element predicates.
 xar_cpp_pat_vec(Pats, Idx, N, Scrut, Env, Stbl, Acc) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true ->
             Hdr = ("al_is_vec(" ++ Scrut ++ ") && (al_len(" ++ Scrut ++ ") == " ++ xar_cpp_int_lit(N) ++ ")"),
             ("(" ++ string_join(al_cons(Hdr, lists:reverse(Acc)), " && ") ++ ")");
@@ -80,7 +80,7 @@ xar_cpp_pat_field_boxed_p(Hn, RawField, Env, Stbl) ->
 
 %% Compile struct/ADT pattern sub-patterns into C++20 field predicates over a bound pointer or direct struct.
 xar_cpp_pat_struct_fields_direct(Fields, Args, Base, IsPtr, Env, Stbl, Acc) ->
-    case ((Fields =:= nil orelse Fields =:= []) orelse (Args =:= nil orelse Args =:= [])) of
+    case ((not (is_list(Fields) andalso Fields =/= [])) orelse (not (is_list(Args) andalso Args =/= []))) of
         true -> lists:reverse(Acc);
         false ->
             Facc = xar_cpp_field_access(Base, IsPtr, al_str(al_car(Fields)), xar_cpp_stbl_kw(Stbl)),
@@ -227,7 +227,7 @@ xar_cpp_pat_cond(Pat, Scrut, Env, Stbl) ->
 
 %% Collect pattern variable bindings from a `(vec ...)` pattern using indexed `al_at_c<idx>(scrut)` accessors.
 xar_cpp_pat_collect_vec_binds(Pats, Idx, Access, Env, Stbl, Acc) ->
-    case (Pats =:= nil orelse Pats =:= []) of
+    case (not (is_list(Pats) andalso Pats =/= [])) of
         true -> Acc;
         false ->
             xar_cpp_pat_collect_vec_binds(
@@ -248,7 +248,7 @@ xar_cpp_pat_collect_vec_binds(Pats, Idx, Access, Env, Stbl, Acc) ->
 
 %% Collect pattern variable bindings from struct/ADT fields over a bound pointer (`v->f`) or value (`v.f`), marking boxed fields.
 xar_cpp_pat_collect_struct_binds_direct(Hn, Fields, Args, Base, IsPtr, Env, Stbl, Acc) ->
-    case ((Fields =:= nil orelse Fields =:= []) orelse (Args =:= nil orelse Args =:= [])) of
+    case ((not (is_list(Fields) andalso Fields =/= [])) orelse (not (is_list(Args) andalso Args =/= []))) of
         true -> Acc;
         false ->
             Fraw = al_str(al_car(Fields)),
@@ -606,7 +606,7 @@ end ++ CondS ++ ") {\n"),
 
 %% Check whether any clause in a `match` clause list carries a `:when` guard (used to add `done` flag in void mode).
 xar_cpp_match_has_guard_p(Clauses) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true -> nil;
         false -> case (not al_pairp(al_car(Clauses))) of
             true -> xar_cpp_match_has_guard_p(al_cdr(Clauses));
@@ -620,7 +620,7 @@ xar_cpp_match_has_guard_p(Clauses) ->
 
 %% Emit sequential C++20 `if` blocks for `match` clauses using `std::get_if<...>(&scrut)` / `al_get_if<...>(scrut)`.
 xar_cpp_render_match_clauses_loop(Scrut, Clauses, Mode, Lvl, Env, Stbl, IsAdt, MultiRet, DoneVar, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true -> bytes_concat(lists:reverse(al_cons(xar_cpp_emit_nil_fallback(Mode, Lvl, Env, Stbl, MultiRet), Acc)));
         false ->
             Cl = al_car(Clauses),
@@ -1408,7 +1408,7 @@ end ++ Cstr ++ ") {\n"),
 
 %% Render `(cond ...)` clauses as C++20 `if / else if / else` statements, preserving single-eval test-only clauses.
 xar_cpp_render_cond_chain(Clauses, Mode, Lvl, Env, Stbl, IsFirst, MultiRet, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true ->
             case (not (Mode =:= "void")) of
                 true -> Pad = xar_cpp_indent(Lvl),
@@ -1490,7 +1490,7 @@ xar_cpp_case_keys_int_p(Ks, Seen) ->
 
 %% Check whether all clauses in a `(case ...)` expression can be lowered to a native C++ `switch`.
 xar_cpp_case_all_int_p(Clauses, Seen, HasKey) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true -> HasKey;
         false ->
             Cl = al_car(Clauses),
@@ -1534,7 +1534,7 @@ xar_cpp_switch_case_labels(Ks, Pad, Acc) ->
 
 %% Split `(case ...)` clauses into non-default integer clauses and an optional default clause body.
 xar_cpp_split_case_default(Clauses, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true -> {values, lists:reverse(Acc), nil, nil};
         false ->
             Cl = al_car(Clauses),
@@ -1552,7 +1552,7 @@ end};
 
 %% Emit C++20 `switch` `case`/`default` arms with `{ ... break; }` scoping and optional `hit-var` tracking.
 xar_cpp_render_switch_clauses_opt(Clauses, Mode, Lvl, Env, Stbl, HasDef, MultiRet, HitVar, EmitBreakDef, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true ->
             Acc2 = case al_truthy(EmitBreakDef) of
                 true -> al_cons((xar_cpp_indent(Lvl) ++ "default: break;\n"), Acc);
@@ -1666,7 +1666,7 @@ xar_cpp_case_if_cond(Kv, Keys, Acc) ->
 
 %% Emit C++20 `if / else if / else` arms for `(case ...)` forms with symbol, string, or mixed keys.
 xar_cpp_render_case_if_clauses(Kv, Clauses, Mode, Lvl, Env, Stbl, IsFirst, MultiRet, Acc) ->
-    case (Clauses =:= nil orelse Clauses =:= []) of
+    case (not (is_list(Clauses) andalso Clauses =/= [])) of
         true ->
             case (not (Mode =:= "void")) of
                 true -> Pad = xar_cpp_indent(Lvl),

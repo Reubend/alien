@@ -333,14 +333,16 @@ function xarT18Equal(a, b) {
 // local
 /** @param {string} lang */
 function xarT18RecordType(fs, v, aliases, seen, lang, checks, counts) {
-  if ((fs === null)) {
+  if ((!pairp(fs))) {
     return xarT18All(reverse(cons(xarT18SizeTest(v, counts), checks)));
   } else if (al_eq(head(fs), sym("&open"))) {
     return xarT18All(reverse(checks));
+  } else if ((!(pairp(head(fs)) && pairp(tail(head(fs)))))) {
+    return xarT18RecordType(tail(fs), v, aliases, seen, lang, checks, counts);
   } else {
     const f = head(fs);
     const key = [sym("quote"), head(f)];
-    const opt = al_eq(head(tail(f)), sym(":opt"));
+    const opt = (al_eq(head(tail(f)), sym(":opt")) && pairp(tail(tail(f))));
     const has = xarT18Op(sym("__xar_t18_map_has"), v, key);
     const ty = (al_truthy(opt) ? nth(2n, f) : head(tail(f)));
     const test = xarT18TypeTest(ty, xarT18Op(sym("__xar_t18_map_get"), v, key), aliases, seen, lang);
@@ -674,6 +676,8 @@ function xarT18OrPlan(ps, v, aliases, lang, ts) {
     } else {
       return [cons(sym("or"), reverse(ts)), null];
     }
+  } else if ((!pairp(ps))) {
+    throw new Error("Match error: invalid or-pattern");
   } else {
     const p = xarT18Plan(head(ps), v, aliases, lang);
     const bs = al_at(p, 1n);
@@ -693,7 +697,7 @@ function xarT18Field(f) {
   const n = xarProperListLen(f);
   const k = (pairp(f) ? head(f) : null);
   const ks = (symbolp(k) ? al_str(k) : "");
-  const opt = (pairp(f) && al_eq(head(tail(f)), sym(":opt")));
+  const opt = (pairp(f) && (pairp(tail(f)) && al_eq(head(tail(f)), sym(":opt"))));
   if (((!pairp(f)) ||
     (n < 1n) ||
     (n > 4n) ||
@@ -760,14 +764,14 @@ function xarT18FieldType(raw, key, index) {
 /** Search record fields, distinguishing impossible keys in closed records from unknown open rows. */
 // local
 function xarT18FieldTypeLoop(fs, key) {
-  if ((fs === null)) {
+  if ((!pairp(fs))) {
     return null;
   } else if (al_eq(head(fs), sym("&open"))) {
     return sym("any");
-  } else if ((!pairp(head(fs)))) {
+  } else if ((!(pairp(head(fs)) && pairp(tail(head(fs)))))) {
     return sym("any");
   } else if (al_eq(caar(fs), key)) {
-    if (al_eq(head(tail(head(fs))), sym(":opt"))) {
+    if ((al_eq(head(tail(head(fs))), sym(":opt")) && pairp(tail(tail(head(fs)))))) {
       return nth(2n, head(fs));
     } else {
       return head(tail(head(fs)));
@@ -781,7 +785,7 @@ function xarT18FieldTypeLoop(fs, key) {
 // local
 /** @param {ReadonlyMap<unknown, unknown>} index */
 function xarT18FieldTypeUnion(ts, key, index, hit) {
-  if ((ts === null)) {
+  if ((!pairp(ts))) {
     return hit;
   } else {
     const ty = xarT18FieldType(head(ts), key, index);
@@ -839,6 +843,8 @@ function xarT18NativeField(lang, key, v, rhs, index) {
 function xarT18RecordPlan(fs, v, aliases, lang, seen, tests, counts, bs) {
   if ((fs === null)) {
     return [xarT18All(reverse(cons(xarT18SizeTest(v, counts), tests))), reverse(bs)];
+  } else if ((!pairp(fs))) {
+    throw new Error("Match error: malformed record pattern");
   } else if (al_eq(head(fs), sym("&open"))) {
     if ((tail(fs) === null)) {
       return [xarT18All(reverse(tests)), reverse(bs)];
@@ -1019,7 +1025,7 @@ function xarT18KnownNominalP(h, index) {
 // local
 /** @param {bigint} i @param {string} lang @param {readonly unknown[]} state @returns {readonly unknown[]} */
 function xarT18ProbeNominal(ps, name, v, i, aliases, lang, state) {
-  if ((ps === null)) {
+  if ((!pairp(ps))) {
     return state;
   } else {
     return xarT18ProbeNominal(tail(ps), name, v, al_wrap((i + 1n)), aliases, lang, xarT18ProbePattern(head(ps), xarT18Op(sym("__xar_t18_field"), name, v, i), aliases, lang, state));
@@ -1049,6 +1055,8 @@ function xarT18ProbeField(f, v, aliases, lang, state) {
 function xarT18ProbeFields(fs, v, aliases, lang, state, seen, counts) {
   if ((fs === null)) {
     return xarT18ProbeTest(xarT18SizeTest(v, counts), state);
+  } else if ((!pairp(fs))) {
+    throw new Error("Match error: malformed record pattern");
   } else if (al_eq(head(fs), sym("&open"))) {
     if ((tail(fs) === null)) {
       return state;

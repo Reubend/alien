@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 68 fns, 0 structs | 30 effectful]
+// [Alien pure view (go) | 70 fns, 0 structs | 32 effectful]
 // effects: sys-exec=14
 package alien
 
@@ -3879,6 +3879,40 @@ func xarStMalformedLangs(cname string, src string, forms any, langs any) any {
 	}
 }
 
+// Verify rendering `src` fails with an error message containing `want` (not a raw host exception) across every target in `langs`.
+// local
+// !caps: !try
+func xarStCleanErrAll(src string, langs XarStrlist, want string) bool {
+	pres := xarParseLisp(src)
+	if (alHead(pres) == nil) {
+		return nil
+	} else {
+		return xarStCleanErrLoop(src, alTail(pres), langs, want)
+	}
+}
+
+// Tail-recursive helper checking clean error message substring across `langs`.
+// local
+// !caps: !try
+func xarStCleanErrLoop(src string, forms any, langs XarStrlist, want string) bool {
+	if (langs == nil) {
+		return true
+	} else {
+		r := xaTry(
+			func() any {
+				return xarRenderProgramSrc(src, forms, alHead(langs), nil)
+			},
+		)
+		if (vecp(r) &&
+			(!(alEq(alAt(r, 0), alSym("ok")))) &&
+			alTruthy(xarStrContainsP(alStr(alAt(r, 1)), want))) {
+			return xarStCleanErrLoop(src, forms, alTail(langs), want)
+		} else {
+			panic("non-exhaustive")
+		}
+	}
+}
+
 // Verify `--annotate` succeeds and preserves `needle` across every target language in `langs`.
 // local
 // !caps: !try
@@ -3930,6 +3964,20 @@ func xarStRenderMalformed() any {
 		alCons("dot-call", "(def f (x) (+ 1 . x))\n"),
 		alCons("dot-while", "(def f () (while t . 1))\n"),
 		alCons("dot-progn", "(def f () (progn 1 . 2))\n"),
+		alCons("dot-match-tail", "(def f (x) (match x (1 2) . 3))\n"),
+		alCons("dot-match-pat", "(def f (x) (match x ((Some . a) 1)))\n"),
+		alCons("dot-match-or", "(def f (x) (match x ((or 1 . 2) 3)))\n"),
+		alCons("dot-match-vec", "(def f (x) (match x ((vec a . b) 1)))\n"),
+		alCons("dot-if-match", "(def f (x) (if-match (Some . a) x 1 0))\n"),
+		alCons("dot-cond-tail", "(def f (x) (cond ((= x 1) 2) . 3))\n"),
+		alCons("dot-case-tail", "(def f (x) (case x (1 2) . 3))\n"),
+		alCons("dot-and", "(def f (x) (and x . 1))\n"),
+		alCons("dot-or", "(def f (x) (or x . 1))\n"),
+		alCons("dot-recv-match", "(def f () (recv-match (1 2) . 3))\n"),
+		alCons("dot-req", "(def f (x) (requires (= x 1) . 2) x)\n"),
+		alCons("dot-ens", "(def f (x) (ensures (= result 1) . 2) x)\n"),
+		alCons("dot-dec", "(def f (x) (decreases x . 2) x)\n"),
+		alCons("dot-impl-int", "(impl T int (def m (x) x) . 1)\n"),
 	}
 	fail := xarStMalformedLoop(cases, langs)
 	cf1 := []any{alSym("def"), alSym("a b"), nil, alCat(bytesByte(1), "hi")}
@@ -4055,6 +4103,16 @@ func xarStRenderMalformed() any {
 		xarStMRs(swUSrc, alTail(xarParseLisp(swUSrc)), "swift", nil),
 		"typealias U = Any?",
 	)
+	recDotOk := xarStCleanErrAll(
+		"(def f (x) (match x ((record (:a 1) . 2) 3)))\n",
+		[]any{"py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"},
+		"Match error:",
+	)
+	recFldOk := xarStCleanErrAll(
+		"(def f (x) (match x ((record (:a . 1)) 3)))\n",
+		[]any{"py", "js", "ts", "rust", "go", "erl", "cpp", "swift", "kotlin"},
+		"Match error:",
+	)
 	cmpOk := alAnd(
 		alEq(alAt(cr1, 0), alSym("ok")),
 		func() any {
@@ -4076,7 +4134,17 @@ func xarStRenderMalformed() any {
 													return alAnd(
 														annOk,
 														func() any {
-															return alAnd(vcOk, func() any { return alAnd(bdOk, func() any { return swUOk }) })
+															return alAnd(
+																vcOk,
+																func() any {
+																	return alAnd(
+																		bdOk,
+																		func() any {
+																			return alAnd(swUOk, func() any { return alAnd(recDotOk, func() any { return recFldOk }) })
+																		},
+																	)
+																},
+															)
 														},
 													)
 												},

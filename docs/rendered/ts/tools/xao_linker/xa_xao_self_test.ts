@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 49 fns, 0 structs | 13 effectful]
+// [Alien pure view (ts) | 50 fns, 0 structs | 13 effectful]
 // effects: sys-exec=3
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -2107,6 +2107,24 @@ function xalStSynthDbgElf(withBss: boolean, eiClass: bigint, eiData: bigint, bss
   }
 }
 
+/** Rewrite `p_vaddr`, `p_memsz`, `.bss` `sh_addr`, and `.bss` `sh_size` in a synthetic ELF64 fixture. */
+// local
+function xalStPatchElfRanges(bs: string, pv: bigint, pm: bigint, sa: bigint, ss: bigint): string {
+  return bytesConcat(
+    [
+      al_sub(bs, 0n, 136n),
+      bytesU64(pv),
+      al_sub(bs, 144n, 160n),
+      bytesU64(pm),
+      al_sub(bs, 168n, 272n),
+      bytesU64(sa),
+      al_sub(bs, 280n, 288n),
+      bytesU64(ss),
+      al_sub(bs, 296n, al_len(bs))
+    ]
+  );
+}
+
 /** Verify `-g` / `--debug-prefix-map` CLI parity across all 6 targets, non-Linux `--acr` rejection, and ELF64 `.bss` shdr sync. */
 /** @caps !try */
 export function xalStDbgParity(): string | null {
@@ -2228,6 +2246,16 @@ export function xalStDbgParity(): string | null {
     return "dbg-parity self-test: invalid ELF64 header or misaligned .bss did not fail closed";
   } else if ((!(xalElfU64le((bytesU32(0n) + bytesU32(268435456n)), 0n) === -1n))) {
     return "dbg-parity self-test: xal-elf-u64le did not reject >= 2^60 value";
+  } else if ((!(xalDbgPatchElfBssSize(
+    xalStPatchElfRanges(elf0, 0n, 1152921504606846875n, 0n, 1152921504606846875n),
+    524288n
+  ) === null))) {
+    return "dbg-parity self-test: xal-dbg-patch-elf-bss-size did not reject p_memsz+delta 61-bit wrap";
+  } else if ((!(xalDbgPatchElfBssSize(
+    xalStPatchElfRanges(elf0, 576460752303423488n, 576460752303423488n, 576460752303423488n, 576460752303423488n),
+    524288n
+  ) === null))) {
+    return "dbg-parity self-test: xal-dbg-patch-elf-bss-size did not reject vaddr+memsz 61-bit wrap";
   } else if ((!(xaXaoAeEvex(xalBytesOf([98n, 13n, 125n, 72n, 111n, 192n]), 0n, 0n, 6n) === null))) {
     return "dbg-parity self-test: xa-xao-ae-evex accepted reserved P0[3:2] bits";
   } else if ((!(xaXaoAeEvex(xalBytesOf([98n, 1n, 121n, 72n, 111n, 192n]), 0n, 0n, 6n) === null))) {

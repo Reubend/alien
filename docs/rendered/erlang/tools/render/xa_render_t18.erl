@@ -363,34 +363,37 @@ xar_t18_equal(A, B) ->
 % local
 % -spec xar_t18_record_type(any(), any(), any(), any(), string(), any(), any()) -> any().
 xar_t18_record_type(Fs, V, Aliases, Seen, Lang, Checks, Counts) ->
-    case (Fs =:= nil orelse Fs =:= []) of
+    case (not (is_list(Fs) andalso Fs =/= [])) of
         true -> xar_t18_all(lists:reverse(al_cons(xar_t18_size_test(V, Counts), Checks)));
         false -> case (al_car(Fs) =:= '&open') of
             true -> xar_t18_all(lists:reverse(Checks));
-            false -> F = al_car(Fs),
-            Key = [quote, al_car(F)],
-            Opt = (al_car(al_cdr(F)) =:= ':opt'),
-            Has = xar_t18_op('__xar_t18_map_has', [V, Key]),
-            Ty = case al_truthy(Opt) of
-                true -> al_nth(2, F);
-                false -> al_car(al_cdr(F))
-            end,
-            Test = xar_t18_type_test(Ty, xar_t18_op('__xar_t18_map_get', [V, Key]), Aliases, Seen, Lang),
-            xar_t18_record_type(
-                al_cdr(Fs),
-                V,
-                Aliases,
-                Seen,
-                Lang,
-                al_cons(case al_truthy(Opt) of
-                    true -> ['or', ['not', Has], Test];
-                    false -> ['and', Has, Test]
-                end, Checks),
-                al_cons(case al_truthy(Opt) of
-                    true -> ['if', Has, 1, 0];
-                    false -> 1
-                end, Counts)
-            )
+            false -> case (not (al_pairp(al_car(Fs)) andalso al_pairp(al_cdr(al_car(Fs))))) of
+                true -> xar_t18_record_type(al_cdr(Fs), V, Aliases, Seen, Lang, Checks, Counts);
+                false -> F = al_car(Fs),
+                Key = [quote, al_car(F)],
+                Opt = ((al_car(al_cdr(F)) =:= ':opt') andalso al_pairp(al_cdr(al_cdr(F)))),
+                Has = xar_t18_op('__xar_t18_map_has', [V, Key]),
+                Ty = case al_truthy(Opt) of
+                    true -> al_nth(2, F);
+                    false -> al_car(al_cdr(F))
+                end,
+                Test = xar_t18_type_test(Ty, xar_t18_op('__xar_t18_map_get', [V, Key]), Aliases, Seen, Lang),
+                xar_t18_record_type(
+                    al_cdr(Fs),
+                    V,
+                    Aliases,
+                    Seen,
+                    Lang,
+                    al_cons(case al_truthy(Opt) of
+                        true -> ['or', ['not', Has], Test];
+                        false -> ['and', Has, Test]
+                    end, Checks),
+                    al_cons(case al_truthy(Opt) of
+                        true -> ['if', Has, 1, 0];
+                        false -> 1
+                    end, Counts)
+                )
+            end
         end
     end.
 
@@ -687,13 +690,13 @@ xar_t18_default_binds_p(Bs) ->
 % -spec xar_t18_or_plan(any(), any(), any(), string(), any()) -> any().
 xar_t18_or_plan(Ps, V, Aliases, Lang, Ts) ->
     case (Ps =:= nil orelse Ps =:= []) of
-        true ->
-            case (Ts =:= nil orelse Ts =:= []) of
-                true -> error("Match error: invalid or-pattern");
-                false -> al_vec([al_cons('or', lists:reverse(Ts)), nil])
-            end;
-        false ->
-            P = xar_t18_plan(al_car(Ps), V, Aliases, Lang),
+        true -> case (Ts =:= nil orelse Ts =:= []) of
+            true -> error("Match error: invalid or-pattern");
+            false -> al_vec([al_cons('or', lists:reverse(Ts)), nil])
+        end;
+        false -> case (not (is_list(Ps) andalso Ps =/= [])) of
+            true -> error("Match error: invalid or-pattern");
+            false -> P = xar_t18_plan(al_car(Ps), V, Aliases, Lang),
             Bs = al_at(P, 1),
             case al_truthy(xar_t18_default_binds_p(Bs)) of
                 true -> error("Match error: record pattern defaults are not allowed inside an or pattern");
@@ -702,6 +705,7 @@ xar_t18_or_plan(Ps, V, Aliases, Lang, Ts) ->
                     false -> xar_t18_or_plan(al_cdr(Ps), V, Aliases, Lang, al_cons(al_at(P, 0), Ts))
                 end
             end
+        end
     end.
 
 %% Decode a field without treating keys, type expressions, or defaults as pattern binders.
@@ -716,7 +720,9 @@ xar_t18_field(F) ->
         true -> al_str(K);
         false -> ""
     end,
-    Opt = ((is_list(F) andalso F =/= []) andalso (al_car(al_cdr(F)) =:= ':opt')),
+    Opt = ((is_list(F) andalso F =/= []) andalso
+        al_pairp(al_cdr(F)) andalso
+        (al_car(al_cdr(F)) =:= ':opt')),
     case ((not (is_list(F) andalso F =/= [])) orelse
         (N < 1) orelse
         (N > 4) orelse
@@ -809,14 +815,14 @@ xar_t18_field_type(Raw, Key, Index) ->
 %% Search record fields, distinguishing impossible keys in closed records from unknown open rows.
 % local
 xar_t18_field_type_loop(Fs, Key) ->
-    case (Fs =:= nil orelse Fs =:= []) of
+    case (not (is_list(Fs) andalso Fs =/= [])) of
         true -> nil;
         false -> case (al_car(Fs) =:= '&open') of
             true -> any;
-            false -> case (not al_pairp(al_car(Fs))) of
+            false -> case (not (al_pairp(al_car(Fs)) andalso al_pairp(al_cdr(al_car(Fs))))) of
                 true -> any;
                 false -> case (caar(Fs) =:= Key) of
-                    true -> case (al_car(al_cdr(al_car(Fs))) =:= ':opt') of
+                    true -> case ((al_car(al_cdr(al_car(Fs))) =:= ':opt') andalso al_pairp(al_cdr(al_cdr(al_car(Fs))))) of
                         true -> al_nth(2, al_car(Fs));
                         false -> al_car(al_cdr(al_car(Fs)))
                     end;
@@ -830,7 +836,7 @@ xar_t18_field_type_loop(Fs, Key) ->
 % local
 % -spec xar_t18_field_type_union(any(), any(), map(), any()) -> any().
 xar_t18_field_type_union(Ts, Key, Index, Hit) ->
-    case (Ts =:= nil orelse Ts =:= []) of
+    case (not (is_list(Ts) andalso Ts =/= [])) of
         true -> Hit;
         false ->
             Ty = xar_t18_field_type(al_car(Ts), Key, Index),
@@ -894,63 +900,66 @@ xar_t18_record_plan(Fs, V, Aliases, Lang, Seen, Tests, Counts, Bs) ->
             xar_t18_all(lists:reverse(al_cons(xar_t18_size_test(V, Counts), Tests))),
             lists:reverse(Bs)
         ]);
-        false -> case (al_car(Fs) =:= '&open') of
-            true -> case al_null(al_cdr(Fs)) of
-                true -> al_vec([xar_t18_all(lists:reverse(Tests)), lists:reverse(Bs)]);
-                false -> error("Match error: &open must end a record pattern")
-            end;
-            false -> F = xar_t18_field(al_car(Fs)),
-            K = al_at(F, 0),
-            Pat = al_at(F, 1),
-            Opt = al_at(F, 2),
-            Dflt = al_at(F, 3),
-            Key = [quote, K],
-            HasKey = xar_t18_op('__xar_t18_map_has', [V, Key]),
-            Read = xar_t18_op(
-                case ((Lang =:= "rust") andalso (al_truthy(Dflt) orelse (not al_truthy(Opt)))) of
-                    true -> '__xar_t18_map_get_req';
-                    false -> '__xar_t18_map_get'
+        false -> case (not (is_list(Fs) andalso Fs =/= [])) of
+            true -> error("Match error: malformed record pattern");
+            false -> case (al_car(Fs) =:= '&open') of
+                true -> case al_null(al_cdr(Fs)) of
+                    true -> al_vec([xar_t18_all(lists:reverse(Tests)), lists:reverse(Bs)]);
+                    false -> error("Match error: &open must end a record pattern")
+                end;
+                false -> F = xar_t18_field(al_car(Fs)),
+                K = al_at(F, 0),
+                Pat = al_at(F, 1),
+                Opt = al_at(F, 2),
+                Dflt = al_at(F, 3),
+                Key = [quote, K],
+                HasKey = xar_t18_op('__xar_t18_map_has', [V, Key]),
+                Read = xar_t18_op(
+                    case ((Lang =:= "rust") andalso (al_truthy(Dflt) orelse (not al_truthy(Opt)))) of
+                        true -> '__xar_t18_map_get_req';
+                        false -> '__xar_t18_map_get'
+                    end,
+                    [V, Key]
+                ),
+                CanNarrow = case Dflt of
+                    AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                    _ ->
+                        ((not al_truthy(Opt)) andalso
+                            is_atom(Pat) andalso
+                            (not (Pat =:= nil orelse Pat =:= [])) andalso
+                            (not (Pat =:= true)) andalso
+                            (not (Pat =:= '_')))
                 end,
-                [V, Key]
-            ),
-            CanNarrow = case Dflt of
-                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                _ ->
-                    ((not al_truthy(Opt)) andalso
-                        is_atom(Pat) andalso
-                        (not (Pat =:= nil orelse Pat =:= [])) andalso
-                        (not (Pat =:= true)) andalso
-                        (not (Pat =:= '_')))
-            end,
-            Sub = case al_truthy(Dflt) of
-                true -> al_vec([
-                    true,
-                    [[Pat, xar_t18_native_field(Lang, K, V, ['if', HasKey, Read, al_at(F, 4)], Aliases), true]]
-                ]);
-                false -> case al_truthy(CanNarrow) of
-                    true -> xar_t18_plan(Pat, xar_t18_native_field(Lang, K, V, Read, Aliases), Aliases, Lang);
-                    false -> xar_t18_plan(Pat, Read, Aliases, Lang)
+                Sub = case al_truthy(Dflt) of
+                    true -> al_vec([
+                        true,
+                        [[Pat, xar_t18_native_field(Lang, K, V, ['if', HasKey, Read, al_at(F, 4)], Aliases), true]]
+                    ]);
+                    false -> case al_truthy(CanNarrow) of
+                        true -> xar_t18_plan(Pat, xar_t18_native_field(Lang, K, V, Read, Aliases), Aliases, Lang);
+                        false -> xar_t18_plan(Pat, Read, Aliases, Lang)
+                    end
+                end,
+                case maps:is_key(K, Seen) of
+                    true -> error(("Match error: duplicate record pattern key " ++ format_sexp(K)));
+                    false ->
+                        xar_t18_record_plan(
+                            al_cdr(Fs),
+                            V,
+                            Aliases,
+                            Lang,
+                            al_put(Seen, K, true),
+                            al_cons(case al_truthy(Opt) of
+                                true -> al_at(Sub, 0);
+                                false -> xar_t18_all([HasKey, al_at(Sub, 0)])
+                            end, Tests),
+                            al_cons(case al_truthy(Opt) of
+                                true -> ['if', HasKey, 1, 0];
+                                false -> 1
+                            end, Counts),
+                            xar_rev_append(al_at(Sub, 1), Bs)
+                        )
                 end
-            end,
-            case maps:is_key(K, Seen) of
-                true -> error(("Match error: duplicate record pattern key " ++ format_sexp(K)));
-                false ->
-                    xar_t18_record_plan(
-                        al_cdr(Fs),
-                        V,
-                        Aliases,
-                        Lang,
-                        al_put(Seen, K, true),
-                        al_cons(case al_truthy(Opt) of
-                            true -> al_at(Sub, 0);
-                            false -> xar_t18_all([HasKey, al_at(Sub, 0)])
-                        end, Tests),
-                        al_cons(case al_truthy(Opt) of
-                            true -> ['if', HasKey, 1, 0];
-                            false -> 1
-                        end, Counts),
-                        xar_rev_append(al_at(Sub, 1), Bs)
-                    )
             end
         end
     end.
@@ -1170,7 +1179,7 @@ xar_t18_known_nominal_p(H, Index) ->
 % local
 % -spec xar_t18_probe_nominal(any(), any(), any(), integer(), any(), string(), list()) -> list().
 xar_t18_probe_nominal(Ps, Name, V, I, Aliases, Lang, State) ->
-    case (Ps =:= nil orelse Ps =:= []) of
+    case (not (is_list(Ps) andalso Ps =/= [])) of
         true -> State;
         false ->
             xar_t18_probe_nominal(
@@ -1228,29 +1237,32 @@ end}.
 xar_t18_probe_fields(Fs, V, Aliases, Lang, State, Seen, Counts) ->
     case (Fs =:= nil orelse Fs =:= []) of
         true -> xar_t18_probe_test(xar_t18_size_test(V, Counts), State);
-        false -> case (al_car(Fs) =:= '&open') of
-            true -> case al_null(al_cdr(Fs)) of
-                true -> State;
-                false -> error("Match error: &open must end a record pattern")
-            end;
-            false -> F = xar_t18_field(al_car(Fs)),
-            K = al_at(F, 0),
-            case maps:is_key(K, Seen) of
-                true -> error(("Match error: duplicate record pattern key " ++ format_sexp(K)));
-                false ->
-                    {values, Present, Next} = xar_t18_probe_field(F, V, Aliases, Lang, State),
-                    xar_t18_probe_fields(
-                        al_cdr(Fs),
-                        V,
-                        Aliases,
-                        Lang,
-                        Next,
-                        al_put(Seen, K, true),
-                        al_cons(case al_truthy(al_at(F, 2)) of
-                            true -> ['if', Present, 1, 0];
-                            false -> 1
-                        end, Counts)
-                    )
+        false -> case (not (is_list(Fs) andalso Fs =/= [])) of
+            true -> error("Match error: malformed record pattern");
+            false -> case (al_car(Fs) =:= '&open') of
+                true -> case al_null(al_cdr(Fs)) of
+                    true -> State;
+                    false -> error("Match error: &open must end a record pattern")
+                end;
+                false -> F = xar_t18_field(al_car(Fs)),
+                K = al_at(F, 0),
+                case maps:is_key(K, Seen) of
+                    true -> error(("Match error: duplicate record pattern key " ++ format_sexp(K)));
+                    false ->
+                        {values, Present, Next} = xar_t18_probe_field(F, V, Aliases, Lang, State),
+                        xar_t18_probe_fields(
+                            al_cdr(Fs),
+                            V,
+                            Aliases,
+                            Lang,
+                            Next,
+                            al_put(Seen, K, true),
+                            al_cons(case al_truthy(al_at(F, 2)) of
+                                true -> ['if', Present, 1, 0];
+                                false -> 1
+                            end, Counts)
+                        )
+                end
             end
         end
     end.

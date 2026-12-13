@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 49 fns, 0 structs | 13 effectful]
+// [Alien pure view (rust) | 50 fns, 0 structs | 13 effectful]
 // effects: sys-exec=3
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -2024,6 +2024,24 @@ fn xal_st_synth_dbg_elf(with_bss: bool, ei_class: i64, ei_data: i64, bss_addr: i
     }
 }
 
+/// Rewrite `p_vaddr`, `p_memsz`, `.bss` `sh_addr`, and `.bss` `sh_size` in a synthetic ELF64 fixture.
+// local
+fn xal_st_patch_elf_ranges(bs: String, pv: i64, pm: i64, sa: i64, ss: i64) -> String {
+    bytes_concat(
+        vec![
+            (&bs[0..136] /* approximate: byte-string sub, panics off a UTF-8 boundary */),
+            bytes_u64(pv),
+            (&bs[144..160] /* approximate: byte-string sub, panics off a UTF-8 boundary */),
+            bytes_u64(pm),
+            (&bs[168..272] /* approximate: byte-string sub, panics off a UTF-8 boundary */),
+            bytes_u64(sa),
+            (&bs[280..288] /* approximate: byte-string sub, panics off a UTF-8 boundary */),
+            bytes_u64(ss),
+            (&bs[296..bs.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+        ]
+    )
+}
+
 /// Verify `-g` / `--debug-prefix-map` CLI parity across all 6 targets, non-Linux `--acr` rejection, and ELF64 `.bss` shdr sync.
 // !caps: !try
 pub fn xal_st_dbg_parity() -> Option<String> {
@@ -2149,6 +2167,16 @@ pub fn xal_st_dbg_parity() -> Option<String> {
         "dbg-parity self-test: invalid ELF64 header or misaligned .bss did not fail closed"
     } else if (!(xal_elf_u64le(concat(bytes_u32(0), bytes_u32(268435456)), 0) == -1)) {
         "dbg-parity self-test: xal-elf-u64le did not reject >= 2^60 value"
+    } else if (!((xal_dbg_patch_elf_bss_size(
+        xal_st_patch_elf_ranges(elf0, 0, 1152921504606846875, 0, 1152921504606846875),
+        524288
+    )).is_none())) {
+        "dbg-parity self-test: xal-dbg-patch-elf-bss-size did not reject p_memsz+delta 61-bit wrap"
+    } else if (!((xal_dbg_patch_elf_bss_size(
+        xal_st_patch_elf_ranges(elf0, 576460752303423488, 576460752303423488, 576460752303423488, 576460752303423488),
+        524288
+    )).is_none())) {
+        "dbg-parity self-test: xal-dbg-patch-elf-bss-size did not reject vaddr+memsz 61-bit wrap"
     } else if (!((xa_xao_ae_evex(xal_bytes_of(vec![98, 13, 125, 72, 111, 192]), 0, 0, 6)).is_none())) {
         "dbg-parity self-test: xa-xao-ae-evex accepted reserved P0[3:2] bits"
     } else if (!((xa_xao_ae_evex(xal_bytes_of(vec![98, 1, 121, 72, 111, 192]), 0, 0, 6)).is_none())) {

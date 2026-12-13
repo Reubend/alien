@@ -453,7 +453,7 @@ func xarAndorValueStr(_ hn: Any?, _ first: Any?, _ restS: Any?, _ firstS: Any?, 
 func xarRenderAndorTail(_ hn: Any?, _ args: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?) -> Any? {
     let first = args.0
     let rest = args.1
-    if rest == nil {
+    if !pairp(rest) {
         return (xarRenderExpr(first, env, stbl, lang), xarStaticBoolP(first, env))
     } else {
         let firstS = xarRenderExpr(first, env, stbl, lang)
@@ -467,13 +467,13 @@ func xarRenderAndorTail(_ hn: Any?, _ args: Any?, _ env: Any?, _ stbl: Any?, _ l
 /// Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls.
 func xarRenderAndor(_ hn: Any?, _ args: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?) -> Any? {
     let n = xarProperListLen(args)
-    if n == 0 {
+    if !pairp(args) {
         if hn == "and" {
             return xarLitTrue(lang)
         } else {
             return xarLitNil(lang)
         }
-    } else if n == 1 {
+    } else if (n == 1 || !pairp(args.1)) {
         return xarRenderExpr(args.0, env, stbl, lang)
     } else {
         let (s, _b) = xarRenderAndorTail(hn, args, env, stbl, lang)
@@ -964,7 +964,7 @@ func xarRenderInfixRaw(_ hn: Any?, _ args: Any?, _ env: Any?, _ stbl: Any?, _ la
 
 /// Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
 func xarRenderCondExprLoop(_ clauses: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         return xarLitNil(lang)
     } else {
         let cl = clauses.0
@@ -1156,7 +1156,7 @@ func xarPyCaseKeyChecks(_ kvar: Any?, _ keys: Any?, _ env: Any?, _ acc: Any?) ->
 /// Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
 /// `else`/`t` defaults.
 func xarPyCaseExprLoop(_ kvar: Any?, _ clauses: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         return "None"
     } else {
         let cl = clauses.0
@@ -2398,7 +2398,7 @@ private func xarPjtrMPatPairIn(_ scrut: Any?, _ c0: Any?, _ c1: Any?, _ lang: An
 
 /// Combine sub-pattern tests of an `(or ...)` pattern into a host disjunction.
 private func xarPjtrMPatOrIn(_ pats: Any?, _ scrut: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?, _ acc: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         if acc == nil {
             if lang == "py" {
                 return "False"
@@ -2422,7 +2422,7 @@ private func xarPjtrMPatOrIn(_ pats: Any?, _ scrut: Any?, _ env: Any?, _ stbl: A
 
 /// Compile a `(list ...)` pattern into nested pair checks terminated by nil check.
 private func xarPjtrMPatListIn(_ pats: Any?, _ scrut: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         return xarLangCase(
             lang,
             "(" + scrut + " is None)",
@@ -2441,7 +2441,7 @@ private func xarPjtrMPatListIn(_ pats: Any?, _ scrut: Any?, _ env: Any?, _ stbl:
 
 /// Compile a `(vec ...)` pattern into a host vector/array type + length + per-index conjunction.
 private func xarPjtrMPatVecIn(_ pats: Any?, _ idx: Any?, _ n: Any?, _ scrut: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?, _ acc: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         let hdr = xarLangCase(
             lang,
             "isinstance(" + scrut + ", list) and len(" + scrut + ") == " + String(n),
@@ -2468,7 +2468,7 @@ private func xarPjtrMPatVecIn(_ pats: Any?, _ idx: Any?, _ n: Any?, _ scrut: Any
 
 /// Build field-access sub-conditions for every non-trivial field pattern of a struct or ADT match.
 private func xarPjtrMPatStructFieldsIn(_ fields: Any?, _ args: Any?, _ scrut: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?, _ acc: Any?) -> Any? {
-    if (fields == nil || args == nil) {
+    if (!pairp(fields) || !pairp(args)) {
         return reverse(acc)
     } else {
         let f = xarSanitizeIdent(String(fields.0), lang, xarStblKw(stbl, lang))
@@ -2600,7 +2600,7 @@ func xarPatCollectBindsIn(_ pat: Any?, _ access: Any?, _ env: Any?, _ stbl: Any?
 /// Recursively collect variable bindings from each element of a `(list ...)` pattern via `head`/`tail`
 /// chains.
 func xarPatCollectListBindsIn(_ pats: Any?, _ access: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?, _ acc: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         return acc
     } else {
         return xarPatCollectListBindsIn(
@@ -2616,7 +2616,7 @@ func xarPatCollectListBindsIn(_ pats: Any?, _ access: Any?, _ env: Any?, _ stbl:
 
 /// Recursively collect variable bindings from each indexed slot of a `(vec ...)` pattern.
 func xarPatCollectVecBindsIn(_ pats: Any?, _ idx: Any?, _ access: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?, _ acc: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         return acc
     } else {
         return xarPatCollectVecBindsIn(
@@ -2633,7 +2633,7 @@ func xarPatCollectVecBindsIn(_ pats: Any?, _ idx: Any?, _ access: Any?, _ env: A
 
 /// Recursively collect variable bindings from each named field of a struct/variant pattern.
 func xarPatCollectStructBindsIn(_ fields: Any?, _ args: Any?, _ access: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?, _ acc: Any?) -> Any? {
-    if (fields == nil || args == nil) {
+    if (!pairp(fields) || !pairp(args)) {
         return acc
     } else {
         let f = xarSanitizeIdent(String(fields.0), lang, xarStblKw(stbl, lang))
@@ -2673,7 +2673,7 @@ func xarPatBindVarsIn(_ pat: Any?, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> An
 }
 
 func xarPatsBindVarsIn(_ ps: Any?, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if ps == nil {
+    if !pairp(ps) {
         return acc
     } else {
         return xarPatsBindVarsIn(ps.1, env, stbl, xarPatBindVarsIn(ps.0, env, stbl, acc))
@@ -2695,8 +2695,8 @@ func xarMapSameKeysP(_ a: Any?, _ b: Any?) -> Any? {
 }
 
 func xarOrSameVarsLoop(_ ps: Any?, _ v0: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
-    if ps == nil {
-        return true
+    if !pairp(ps) {
+        return ps == nil
     } else if !((xarMapSameKeysP(v0, xarPatBindVarsIn(ps.0, env, stbl, [:]))) != nil) {
         return nil
     } else {
@@ -2705,7 +2705,7 @@ func xarOrSameVarsLoop(_ ps: Any?, _ v0: Any?, _ env: Any?, _ stbl: Any?) -> Any
 }
 
 func xarOrSameVarsInP(_ ps: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
-    if ps == nil {
+    if !pairp(ps) {
         return nil
     } else {
         let v0 = xarPatBindVarsIn(ps.0, env, stbl, [:])
@@ -2736,7 +2736,7 @@ func xarPatHasOrBindsInP(_ pat: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
 }
 
 func xarPatsHasOrBindsInP(_ ps: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
-    if ps == nil {
+    if !pairp(ps) {
         return nil
     } else if (xarPatHasOrBindsInP(ps.0, env, stbl)) != nil {
         return true
@@ -2762,7 +2762,7 @@ func xarPatCartPrepend(_ heads: Any?, _ tails: Any?, _ acc: Any?) -> Any? {
 }
 
 func xarPatExpandArgs(_ args: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
-    if args == nil {
+    if !pairp(args) {
         return [nil]
     } else {
         let hAlts = xarPatExpandOrsIn(args.0, env, stbl)
@@ -2780,7 +2780,7 @@ func xarPatWrapHead(_ hd: Any?, _ combos: Any?, _ acc: Any?) -> Any? {
 }
 
 func xarPatExpandOrList(_ ps: Any?, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if ps == nil {
+    if !pairp(ps) {
         return acc
     } else {
         return xarPatExpandOrList(ps.1, env, stbl, xarAppendFast(acc, xarPatExpandOrsIn(ps.0, env, stbl)))
@@ -2843,7 +2843,7 @@ func xarSplitMatchClause(_ cl: Any?) -> Any? {
 /// Separate a `recv-match` clause list into pattern clauses plus an optional `(:after timeout ...)`
 /// fallback.
 func xarSplitRecvClauses(_ clauses: Any?, _ accP: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         return (reverse(accP), nil, nil, nil)
     } else {
         let cl = clauses.0
@@ -2879,7 +2879,7 @@ func xarPatIsAdtInP(_ pat: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
 }
 
 func xarPatsAnyAdtInP(_ ps: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
-    if ps == nil {
+    if !pairp(ps) {
         return nil
     } else if (xarPatIsAdtInP(ps.0, env, stbl)) != nil {
         return true
@@ -2891,7 +2891,7 @@ func xarPatsAnyAdtInP(_ ps: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
 /// Detect whether any clause in a `match` discriminates on an ADT variant (so bare `t` acts as a
 /// wildcard fallback rather than boolean true).
 func xarMatchAdtInP(_ clauses: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
-    if (clauses == nil || stbl == nil) {
+    if (!pairp(clauses) || stbl == nil) {
         return nil
     } else {
         let cl = clauses.0
@@ -2934,7 +2934,7 @@ func xarPyMatchExprOrAlts(_ mv: Any?, _ alts: Any?, _ `guard`: Any?, _ body: Any
 /// Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
 /// `:when` guards and pattern bindings.
 func xarPyMatchExprLoop(_ mv: Any?, _ clauses: Any?, _ env: Any?, _ stbl: Any?, _ isAdt: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         return "None"
     } else {
         let cl = clauses.0
@@ -3133,6 +3133,8 @@ func xarPyPatCanMatchInP(_ pat: Any?, _ env: Any?, _ stbl: Any?, _ isLast: Any?)
 func xarPyPatsCanMatchInP(_ ps: Any?, _ env: Any?, _ stbl: Any?, _ isLast: Any?) -> Any? {
     if ps == nil {
         return true
+    } else if !pairp(ps) {
+        return nil
     } else if (xarPyPatCanMatchInP(ps.0, env, stbl, isLast)) != nil {
         return xarPyPatsCanMatchInP(ps.1, env, stbl, isLast)
     } else {
@@ -3145,6 +3147,8 @@ func xarPyPatsCanMatchInP(_ ps: Any?, _ env: Any?, _ stbl: Any?, _ isLast: Any?)
 func xarPyPatsCanMatchOrInP(_ ps: Any?, _ env: Any?, _ stbl: Any?, _ isLast: Any?) -> Any? {
     if ps == nil {
         return true
+    } else if !pairp(ps) {
+        return nil
     } else if ps.1 == nil {
         return xarPyPatCanMatchInP(ps.0, env, stbl, isLast)
     } else if (xarPyPatCanMatchInP(ps.0, env, stbl, nil)) != nil {
@@ -3157,11 +3161,11 @@ func xarPyPatsCanMatchOrInP(_ ps: Any?, _ env: Any?, _ stbl: Any?, _ isLast: Any
 /// Reject quoted symbols inside Python `or` patterns since they require guard temporaries unsupported
 /// across `|` alternatives.
 func xarPyPatsNoQuoteP(_ ps: Any?) -> Any? {
-    if ps == nil {
-        return true
+    if !pairp(ps) {
+        return ps == nil
     } else {
         let p = ps.0
-        if (pairp(p) && symbolp(p.0) && p.0 == "quote" && symbolp(cadr(p))) {
+        if (pairp(p) && symbolp(p.0) && p.0 == "quote" && pairp(p.1) && symbolp(cadr(p))) {
             return nil
         } else if pairp(p) {
             return (xarPyPatsNoQuoteP(p) != nil && xarPyPatsNoQuoteP(ps.1) != nil)
@@ -3176,6 +3180,8 @@ func xarPyPatsNoQuoteP(_ ps: Any?) -> Any? {
 func xarPyMatchAllOkLoop(_ clauses: Any?, _ env: Any?, _ stbl: Any?, _ isAdt: Any?) -> Any? {
     if clauses == nil {
         return true
+    } else if !pairp(clauses) {
+        return nil
     } else {
         let cl = clauses.0
         let rem = clauses.1
@@ -3339,7 +3345,7 @@ func xarPyCompilePatIn(_ pat: Any?, _ env: Any?, _ stbl: Any?, _ guards: Any?, _
 /// Compile a list of sub-patterns for Python native `match`, threading guard expressions, lexical env,
 /// and temp IDs.
 func xarPyCompilePatListIn(_ pats: Any?, _ env: Any?, _ stbl: Any?, _ guards: Any?, _ stars: Any?, _ gid: Any?, _ shared: Any?, _ acc: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         return (reverse(acc), guards, stars, env, gid)
     } else {
         let (ps, g2, s2, env2, gid2) = xarPyCompilePatIn(pats.0, env, stbl, guards, stars, gid, shared)
@@ -3354,7 +3360,7 @@ func xarPyCompilePat(_ pat: Any?, _ env: Any?, _ stbl: Any?, _ guards: Any?, _ g
 /// Emit Python 3.10+ `case <pat> [if <guards>]:` blocks for every clause of a native `match`
 /// statement.
 func xarRenderPyMatchClauses(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ isAdt: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         return bytesConcat(reverse(acc))
     } else {
         let cl = clauses.0
@@ -3552,7 +3558,7 @@ func xarFmtIfHdr(_ pad: String, _ kw: String, _ cstr: String, _ lang: String) ->
 /// Emit sequential return-mode `if` blocks for JS/TS `match` clauses so `:when` guards use bound
 /// local `const` declarations instead of giant inline arrow-function IIFEs.
 func xarRenderJsRetMatchClauses(_ scrut: Any?, _ clauses: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?, _ isAdt: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         return bytesConcat(reverse((xarLangIndent(lang, lvl) + "return null;\n", acc)))
     } else {
         let cl = clauses.0
@@ -3646,7 +3652,7 @@ func xarRenderJsRetMatchClauses(_ scrut: Any?, _ clauses: Any?, _ lvl: Any?, _ e
 func xarRenderIfMatchClauses(_ scrut: Any?, _ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?, _ first: Any?, _ isAdt: Any?, _ acc: Any?) -> Any? {
     if (first != nil && acc == nil && (xarStrEq2(lang, "js", "ts")) != nil && mode == "ret") {
         return xarRenderJsRetMatchClauses(scrut, clauses, lvl, env, stbl, lang, isAdt, nil)
-    } else if clauses == nil {
+    } else if !pairp(clauses) {
         if !(mode == "void") {
             let pad = xarLangIndent(lang, lvl)
             let retNil = ({
@@ -3845,6 +3851,8 @@ func xarRustPatOkInP(_ pat: Any?, _ env: Any?, _ stbl: Any?, _ isLast: Any?) -> 
 func xarRustPatsOkInP(_ ps: Any?, _ env: Any?, _ stbl: Any?, _ isLast: Any?) -> Any? {
     if ps == nil {
         return true
+    } else if !pairp(ps) {
+        return nil
     } else if (xarRustPatOkInP(ps.0, env, stbl, isLast)) != nil {
         return xarRustPatsOkInP(ps.1, env, stbl, isLast)
     } else {
@@ -3857,6 +3865,8 @@ func xarRustPatsOkInP(_ ps: Any?, _ env: Any?, _ stbl: Any?, _ isLast: Any?) -> 
 func xarRustMatchAllOkInP(_ clauses: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
     if clauses == nil {
         return true
+    } else if !pairp(clauses) {
+        return nil
     } else {
         let cl = clauses.0
         let rem = clauses.1
@@ -3950,7 +3960,7 @@ func xarRustCompilePatIn(_ pat: Any?, _ env: Any?, _ stbl: Any?, _ shared: Any?)
 /// Compile the `field: subpattern` items of a Rust braced struct pattern, threading lexical variable
 /// allocations across sub-patterns.
 func xarRustStructPatItems(_ fields: Any?, _ args: Any?, _ env: Any?, _ stbl: Any?, _ shared: Any?, _ kw: Any?, _ acc: Any?) -> Any? {
-    if (fields == nil || args == nil) {
+    if (!pairp(fields) || !pairp(args)) {
         return (reverse(acc), env)
     } else {
         let (ps, env2) = xarRustCompilePatIn(args.0, env, stbl, shared)
@@ -3975,7 +3985,7 @@ func xarRustCompileStructPat(_ sname: Any?, _ fields: Any?, _ args: Any?, _ env:
 
 /// Compile a list of sub-patterns for Rust `match`, threading lexical variable allocations.
 func xarRustCompilePatListIn(_ pats: Any?, _ env: Any?, _ stbl: Any?, _ shared: Any?, _ acc: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         return (reverse(acc), env)
     } else {
         let (ps, env2) = xarRustCompilePatIn(pats.0, env, stbl, shared)
@@ -3990,7 +4000,7 @@ func xarRustCompilePat(_ pat: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
 /// Emit Rust `match` arms with optional `if` guards and an exhaustive `_ => ...` fallback when the
 /// last arm is guarded.
 func xarRenderRustMatchClauses(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ isAdt: Any?, _ lastGuarded: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         let acc2 = (lastGuarded != nil ? (xarIndent(lvl) + "_ => " + ((mode == "void" ? "{}\n" : "None\n")), acc) : acc)
         return bytesConcat(reverse(acc2))
     } else {

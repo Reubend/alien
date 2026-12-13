@@ -811,7 +811,7 @@ def xal_as_scan_forms(forms: list[Any], standalone_p: bool, slist: list[list[Any
 
 # Pushes let/let* initializer expressions onto a dependency-collection worklist.
 # local
-def xal_as_push_let_inits(bs: list[Any], stk: list[Any]) -> list[Any]:
+def xal_as_push_let_inits(bs: Any, stk: list[Any]) -> list[Any]:
     if (not pairp(bs)):
         return stk
     else:

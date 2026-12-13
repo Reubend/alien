@@ -921,7 +921,7 @@ function xalAsScanForms(forms, standaloneP, slist, smap, llist, lmap, leanSeen) 
 
 /** Pushes let/let* initializer expressions onto a dependency-collection worklist. */
 // local
-/** @param {readonly unknown[]} bs @param {readonly unknown[]} stk @returns {readonly unknown[]} */
+/** @param {unknown} bs @param {readonly unknown[]} stk @returns {readonly unknown[]} */
 function xalAsPushLetInits(bs, stk) {
   if ((!pairp(bs))) {
     return stk;

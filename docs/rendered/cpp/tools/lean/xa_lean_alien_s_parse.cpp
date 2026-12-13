@@ -1280,7 +1280,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 
 /// Pushes let/let* initializer expressions onto a dependency-collection worklist.
 // local
-[[nodiscard]] std::vector<AlVal> xal_as_push_let_inits(std::vector<AlVal> bs, std::vector<AlVal> stk) {
+[[nodiscard]] std::vector<AlVal> xal_as_push_let_inits(AlVal bs, std::vector<AlVal> stk) {
   if (!al_is_pair(bs)) {
     return stk;
   } else {

@@ -575,7 +575,7 @@ inline auto al_get_if(const U& x) {
 
 /// Compile a `(vec ...)` match pattern into a C++20 `al_is_vec` + length check conjoined with element predicates.
 [[nodiscard]] AlVal xar_cpp_pat_vec(auto pats, auto idx, auto n, auto scrut, auto env, auto stbl, auto acc) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     const auto hdr = al_cat("al_is_vec(", scrut, ") && (al_len(", scrut, ") == ", xar_cpp_int_lit(n), ")");
     return al_cat("(", al_string_join(al_cons(hdr, al_reverse(acc)), " && "), ")");
   } else {
@@ -649,7 +649,7 @@ inline auto al_get_if(const U& x) {
 
 /// Compile struct/ADT pattern sub-patterns into C++20 field predicates over a bound pointer or direct struct.
 [[nodiscard]] AlVal xar_cpp_pat_struct_fields_direct(auto fields, auto args, auto base, auto is_ptr, auto env, auto stbl, auto acc) {
-  if (al_is_null(fields) || al_is_null(args)) {
+  if ((!al_is_pair(fields)) || (!al_is_pair(args))) {
     return al_reverse(acc);
   } else {
     const auto facc = xar_cpp_field_access(base, is_ptr, al_str(al_head(fields)), xar_cpp_stbl_kw(stbl));
@@ -770,7 +770,7 @@ inline auto al_get_if(const U& x) {
 
 /// Collect pattern variable bindings from a `(vec ...)` pattern using indexed `al_at_c<idx>(scrut)` accessors.
 [[nodiscard]] AlVal xar_cpp_pat_collect_vec_binds(auto pats, auto idx, auto access, auto env, auto stbl, auto acc) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return acc;
   } else {
     return xar_cpp_pat_collect_vec_binds(
@@ -792,7 +792,7 @@ inline auto al_get_if(const U& x) {
 
 /// Collect pattern variable bindings from struct/ADT fields over a bound pointer (`v->f`) or value (`v.f`), marking boxed fields.
 [[nodiscard]] AlVal xar_cpp_pat_collect_struct_binds_direct(auto hn, auto fields, auto args, auto base, auto is_ptr, auto env, auto stbl, auto acc) {
-  if (al_is_null(fields) || al_is_null(args)) {
+  if ((!al_is_pair(fields)) || (!al_is_pair(args))) {
     return acc;
   } else {
     const auto fraw = al_str(al_head(fields));
@@ -1178,7 +1178,7 @@ inline auto al_get_if(const U& x) {
 
 /// Check whether any clause in a `match` clause list carries a `:when` guard (used to add `done` flag in void mode).
 [[nodiscard]] AlVal xar_cpp_match_has_guard_p(auto clauses) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     return nullptr;
   } else if (!al_is_pair(al_head(clauses))) {
     return xar_cpp_match_has_guard_p(al_tail(clauses));
@@ -1194,7 +1194,7 @@ inline auto al_get_if(const U& x) {
 
 /// Emit sequential C++20 `if` blocks for `match` clauses using `std::get_if<...>(&scrut)` / `al_get_if<...>(scrut)`.
 [[nodiscard]] AlVal xar_cpp_render_match_clauses_loop(auto scrut, auto clauses, auto mode, auto lvl, auto env, auto stbl, auto is_adt, auto multi_ret, auto done_var, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     return al_bytes_concat(al_reverse(al_cons(xar_cpp_emit_nil_fallback(mode, lvl, env, stbl, multi_ret), acc)));
   } else {
     const auto cl = al_head(clauses);
@@ -2062,7 +2062,7 @@ inline auto al_get_if(const U& x) {
 
 /// Render `(cond ...)` clauses as C++20 `if / else if / else` statements, preserving single-eval test-only clauses.
 [[nodiscard]] AlVal xar_cpp_render_cond_chain(auto clauses, auto mode, auto lvl, auto env, auto stbl, auto is_first, auto multi_ret, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     if (!(al_equal(mode, "void"))) {
       const auto pad = xar_cpp_indent(lvl);
       const auto tail = al_if(al_truthy(is_first), [&]() { return xar_cpp_emit_nil_fallback(mode, lvl, env, stbl, multi_ret); }, [&]() { return al_cat(pad, "} else {\n", xar_cpp_emit_nil_fallback(mode, al_fx_add(lvl, int64_t{1}), env, stbl, multi_ret), pad, "}\n"); });
@@ -2163,7 +2163,7 @@ inline auto al_get_if(const U& x) {
 
 /// Check whether all clauses in a `(case ...)` expression can be lowered to a native C++ `switch`.
 [[nodiscard]] AlVal xar_cpp_case_all_int_p(auto clauses, auto seen, auto has_key) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     return has_key;
   } else {
     const auto cl = al_head(clauses);
@@ -2205,7 +2205,7 @@ inline auto al_get_if(const U& x) {
 
 /// Split `(case ...)` clauses into non-default integer clauses and an optional default clause body.
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xar_cpp_split_case_default(auto clauses, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     return std::make_tuple(al_reverse(acc), nullptr, nullptr);
   } else {
     const auto cl = al_head(clauses);
@@ -2221,7 +2221,7 @@ inline auto al_get_if(const U& x) {
 
 /// Emit C++20 `switch` `case`/`default` arms with `{ ... break; }` scoping and optional `hit-var` tracking.
 [[nodiscard]] AlVal xar_cpp_render_switch_clauses_opt(auto clauses, auto mode, auto lvl, auto env, auto stbl, auto has_def, auto multi_ret, auto hit_var, auto emit_break_def, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     const auto acc2 = [&]() -> AlVal {
       if (al_truthy(emit_break_def)) {
         return al_cons(al_cat(xar_cpp_indent(lvl), "default: break;\n"), acc);
@@ -2327,7 +2327,7 @@ inline auto al_get_if(const U& x) {
 
 /// Emit C++20 `if / else if / else` arms for `(case ...)` forms with symbol, string, or mixed keys.
 [[nodiscard]] AlVal xar_cpp_render_case_if_clauses(auto kv, auto clauses, auto mode, auto lvl, auto env, auto stbl, auto is_first, auto multi_ret, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     if (!(al_equal(mode, "void"))) {
       const auto pad = xar_cpp_indent(lvl);
       const auto tail = al_if(al_truthy(is_first), [&]() { return xar_cpp_emit_nil_fallback(mode, lvl, env, stbl, multi_ret); }, [&]() { return al_cat(pad, "} else {\n", xar_cpp_emit_nil_fallback(mode, al_fx_add(lvl, int64_t{1}), env, stbl, multi_ret), pad, "}\n"); });

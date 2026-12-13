@@ -58,7 +58,7 @@ def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum
 
 # Compile a `(vec ...)` match pattern into a C++20 `al_is_vec` + length check conjoined with element predicates.
 def xar_cpp_pat_vec(pats, idx, n, scrut, env, stbl, acc):
-    if (pats is None):
+    if (not pairp(pats)):
         hdr = ("al_is_vec(" + scrut + ") && (al_len(" + scrut + ") == " + xar_cpp_int_lit(n) + ")")
         return ("(" + string_join(cons(hdr, reverse(acc)), " && ") + ")")
     else:
@@ -108,7 +108,7 @@ def xar_cpp_pat_field_boxed_p(hn, raw_field, env, stbl):
 
 # Compile struct/ADT pattern sub-patterns into C++20 field predicates over a bound pointer or direct struct.
 def xar_cpp_pat_struct_fields_direct(fields, args, base, is_ptr, env, stbl, acc):
-    if ((fields is None) or (args is None)):
+    if ((not pairp(fields)) or (not pairp(args))):
         return reverse(acc)
     else:
         facc = xar_cpp_field_access(base, is_ptr, str(head(fields)), xar_cpp_stbl_kw(stbl))
@@ -215,14 +215,14 @@ def xar_cpp_pat_cond(pat, scrut, env, stbl):
 
 # Collect pattern variable bindings from a `(vec ...)` pattern using indexed `al_at_c<idx>(scrut)` accessors.
 def xar_cpp_pat_collect_vec_binds(pats, idx, access, env, stbl, acc):
-    if (pats is None):
+    if (not pairp(pats)):
         return acc
     else:
         return xar_cpp_pat_collect_vec_binds(tail(pats), al_wrap((idx + 1)), access, env, stbl, xar_cpp_pat_collect_binds(head(pats), ("al_at_c<" + str(idx) + ">(" + access + ")"), env, stbl, acc))
 
 # Collect pattern variable bindings from struct/ADT fields over a bound pointer (`v->f`) or value (`v.f`), marking boxed fields.
 def xar_cpp_pat_collect_struct_binds_direct(hn, fields, args, base, is_ptr, env, stbl, acc):
-    if ((fields is None) or (args is None)):
+    if ((not pairp(fields)) or (not pairp(args))):
         return acc
     else:
         fraw = str(head(fields))
@@ -430,7 +430,7 @@ def xar_cpp_render_match_or_guarded(scrut, alts, guard, body, rem, mode, lvl, en
 
 # Check whether any clause in a `match` clause list carries a `:when` guard (used to add `done` flag in void mode).
 def xar_cpp_match_has_guard_p(clauses):
-    if (clauses is None):
+    if (not pairp(clauses)):
         return None
     elif (not pairp(head(clauses))):
         return xar_cpp_match_has_guard_p(tail(clauses))
@@ -443,7 +443,7 @@ def xar_cpp_match_has_guard_p(clauses):
 
 # Emit sequential C++20 `if` blocks for `match` clauses using `std::get_if<...>(&scrut)` / `al_get_if<...>(scrut)`.
 def xar_cpp_render_match_clauses_loop(scrut, clauses, mode, lvl, env, stbl, is_adt, multi_ret, done_var, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         return bytes_concat(reverse(cons(xar_cpp_emit_nil_fallback(mode, lvl, env, stbl, multi_ret), acc)))
     else:
         cl = head(clauses)
@@ -940,7 +940,7 @@ def xar_cpp_render_if_chain(tst, thn, els, mode, lvl, env, stbl, is_first, multi
 
 # Render `(cond ...)` clauses as C++20 `if / else if / else` statements, preserving single-eval test-only clauses.
 def xar_cpp_render_cond_chain(clauses, mode, lvl, env, stbl, is_first, multi_ret, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         if (not al_equal(mode, "void")):
             pad = xar_cpp_indent(lvl)
             tail_2 = (
@@ -1007,7 +1007,7 @@ def xar_cpp_case_keys_int_p(ks, seen):
 
 # Check whether all clauses in a `(case ...)` expression can be lowered to a native C++ `switch`.
 def xar_cpp_case_all_int_p(clauses, seen, has_key):
-    if (clauses is None):
+    if (not pairp(clauses)):
         return has_key
     else:
         cl = head(clauses)
@@ -1034,7 +1034,7 @@ def xar_cpp_switch_case_labels(ks, pad, acc):
 
 # Split `(case ...)` clauses into non-default integer clauses and an optional default clause body.
 def xar_cpp_split_case_default(clauses, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         return (reverse(acc), None, None)
     else:
         cl = head(clauses)
@@ -1047,7 +1047,7 @@ def xar_cpp_split_case_default(clauses, acc):
 
 # Emit C++20 `switch` `case`/`default` arms with `{ ... break; }` scoping and optional `hit-var` tracking.
 def xar_cpp_render_switch_clauses_opt(clauses, mode, lvl, env, stbl, has_def, multi_ret, hit_var, emit_break_def, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         acc2 = (cons((xar_cpp_indent(lvl) + "default: break;\n"), acc) if al_truthy(emit_break_def) else (cons(
             (xar_cpp_indent(lvl) + "default: {\n" + xar_cpp_emit_nil_fallback(mode, al_wrap((lvl + 1)), env, stbl, multi_ret) + xar_cpp_indent(lvl) + "}\n"),
             acc
@@ -1090,7 +1090,7 @@ def xar_cpp_case_if_cond(kv, keys, acc):
 
 # Emit C++20 `if / else if / else` arms for `(case ...)` forms with symbol, string, or mixed keys.
 def xar_cpp_render_case_if_clauses(kv, clauses, mode, lvl, env, stbl, is_first, multi_ret, acc):
-    if (clauses is None):
+    if (not pairp(clauses)):
         if (not al_equal(mode, "void")):
             pad = xar_cpp_indent(lvl)
             tail_2 = (

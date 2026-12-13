@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 49 fns, 0 structs | 13 effectful]
+# [Alien pure view (python) | 50 fns, 0 structs | 13 effectful]
 # effects: sys-exec=3
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -1881,6 +1881,23 @@ def xal_st_synth_dbg_elf(with_bss: bool, ei_class: int, ei_data: int, bss_addr: 
     else:
         return bytes_concat([ehdr, ph_rx, ph_rw, shstr, sh_null, sh_str])
 
+# Rewrite `p_vaddr`, `p_memsz`, `.bss` `sh_addr`, and `.bss` `sh_size` in a synthetic ELF64 fixture.
+# local
+def xal_st_patch_elf_ranges(bs: str, pv: int, pm: int, sa: int, ss: int) -> str:
+    return bytes_concat(
+        [
+            al_sub(bs, 0, 136),
+            bytes_u64(pv),
+            al_sub(bs, 144, 160),
+            bytes_u64(pm),
+            al_sub(bs, 168, 272),
+            bytes_u64(sa),
+            al_sub(bs, 280, 288),
+            bytes_u64(ss),
+            al_sub(bs, 296, al_len(bs))
+        ]
+    )
+
 # Verify `-g` / `--debug-prefix-map` CLI parity across all 6 targets, non-Linux `--acr` rejection, and ELF64 `.bss` shdr sync.
 # !caps: !try
 def xal_st_dbg_parity() -> str | None:
@@ -2002,6 +2019,16 @@ def xal_st_dbg_parity() -> str | None:
         return "dbg-parity self-test: invalid ELF64 header or misaligned .bss did not fail closed"
     elif (not al_num_eq(xal_elf_u64le((bytes_u32(0) + bytes_u32(268435456)), 0), -1)):
         return "dbg-parity self-test: xal-elf-u64le did not reject >= 2^60 value"
+    elif (not (xal_dbg_patch_elf_bss_size(
+        xal_st_patch_elf_ranges(elf0, 0, 1152921504606846875, 0, 1152921504606846875),
+        524288
+    ) is None)):
+        return "dbg-parity self-test: xal-dbg-patch-elf-bss-size did not reject p_memsz+delta 61-bit wrap"
+    elif (not (xal_dbg_patch_elf_bss_size(
+        xal_st_patch_elf_ranges(elf0, 576460752303423488, 576460752303423488, 576460752303423488, 576460752303423488),
+        524288
+    ) is None)):
+        return "dbg-parity self-test: xal-dbg-patch-elf-bss-size did not reject vaddr+memsz 61-bit wrap"
     elif (not (xa_xao_ae_evex(xal_bytes_of([98, 13, 125, 72, 111, 192]), 0, 0, 6) is None)):
         return "dbg-parity self-test: xa-xao-ae-evex accepted reserved P0[3:2] bits"
     elif (not (xa_xao_ae_evex(xal_bytes_of([98, 1, 121, 72, 111, 192]), 0, 0, 6) is None)):

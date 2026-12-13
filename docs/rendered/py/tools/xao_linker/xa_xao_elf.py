@@ -3578,19 +3578,23 @@ def xal_dbg_patch_elf_bss_size(bs: str, bss_size: int) -> str | None:
         if ((bss_hdr < 176) or (al_wrap((bss_hdr + 64)) > al_len(bs))):
             return None
         else:
+            max60 = 1152921504606846975
             p_vaddr = xal_elf_u64le(bs, 136)
             p_memsz = xal_elf_u64le(bs, 160)
             sh_addr = xal_elf_u64le(bs, al_wrap((bss_hdr + 16)))
             sh_sz_off = al_wrap((bss_hdr + 32))
             sh_sz = xal_elf_u64le(bs, sh_sz_off)
+            delta = al_wrap((bss_size - 180224))
             if (not ((p_vaddr >= 0) and
                 (p_memsz >= 0) and
                 (sh_addr >= p_vaddr) and
                 (sh_sz >= 0) and
-                al_num_eq(al_wrap((sh_addr + sh_sz)), al_wrap((p_vaddr + p_memsz))))):
+                (sh_sz <= al_wrap((max60 - sh_addr))) and
+                (p_memsz <= al_wrap((max60 - p_vaddr))) and
+                al_num_eq(al_wrap((sh_addr + sh_sz)), al_wrap((p_vaddr + p_memsz))) and
+                (delta <= al_wrap((max60 - al_wrap((p_vaddr + p_memsz))))))):
                 return None
             else:
-                delta = al_wrap((bss_size - 180224))
                 new_memsz = al_wrap((p_memsz + delta))
                 new_sh_sz = al_wrap((sh_sz + delta))
                 return bytes_concat(

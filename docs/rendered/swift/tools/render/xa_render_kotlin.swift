@@ -1233,13 +1233,13 @@ func xarKtRenderQq(_ q: Any?, _ env: Any?, _ stbl: Any?, _ depth: Int64) -> Stri
 /// Render Kotlin collection, string, and conversion builtin expressions, returning nil if unhandled.
 private func xarKtRenderStdBuiltin(_ hn: String, _ args: Any?, _ n: Int64, _ env: Any?, _ stbl: Any?) -> Any? {
     if (xarStrEq2(hn, "and", "or")) != nil {
-        if n == 0 {
+        if !pairp(args) {
             if hn == "and" {
                 return "true"
             } else {
                 return "false"
             }
-        } else if n == 1 {
+        } else if (n == 1 || !pairp(args.1)) {
             return xarKtRenderExpr(args.0, env, stbl)
         } else {
             return xarFmtBinChain(
@@ -1254,9 +1254,9 @@ private func xarKtRenderStdBuiltin(_ hn: String, _ args: Any?, _ n: Int64, _ env
     } else if (hn == "null" && n == 1) {
         return xarKtWrapRecv(xarKtRenderExpr(args.0, env, stbl)) + " == null"
     } else if (hn == "string-append" || hn == "cat" || hn == "str-cat") {
-        if args == nil {
+        if !pairp(args) {
             return "\"\""
-        } else if args.1 == nil {
+        } else if !pairp(args.1) {
             return xarKtRenderExpr(args.0, env, stbl)
         } else {
             return stringJoin(xarKtRenderInfixArgs(args, env, stbl, nil), " + ")

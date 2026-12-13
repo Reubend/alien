@@ -2606,7 +2606,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 /// Compute the Cartesian expansion of a pattern argument list so nested `(or ...)` patterns flatten into separate Erlang clauses.
 [[nodiscard]] AlVal xar_erl_pat_expand_list(auto pats, auto acc) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return al_list(al_reverse(acc));
   } else {
     const auto alts = xar_erl_expand_or_pat(al_head(pats));
@@ -2674,7 +2674,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 /// Render a sequence of sub-patterns into Erlang patterns while threading pattern-local variable bindings for non-linear checks.
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xar_erl_pat_list(auto pats, auto env, auto stbl, auto is_adt, auto pvars, auto acc) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return std::make_tuple(al_reverse(acc), env, pvars);
   } else {
     const auto [ps, env1, pv1] = xar_erl_render_pat(al_head(pats), env, stbl, is_adt, pvars);
@@ -2684,7 +2684,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 /// Render struct pattern fields as Erlang `#rec{field = Pat}` matches, omitting wildcard `_` slots.
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xar_erl_pat_struct_fields(auto fields, auto args, auto env, auto stbl, auto is_adt, auto pvars, auto kw, auto acc) {
-  if (al_is_null(fields) || al_is_null(args)) {
+  if ((!al_is_pair(fields)) || (!al_is_pair(args))) {
     return std::make_tuple(al_reverse(acc), env, pvars);
   } else {
     const auto fname = xar_erl_atom_ident(al_str(al_head(fields)), kw);
@@ -3070,7 +3070,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 /// Render `(cond ...)` clauses as nested Erlang `case` expressions, preserving single-eval test-only clauses and `t`/`else` defaults.
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_erl_render_cond_loop(auto clauses, auto env, auto stbl, auto lvl) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     return std::make_tuple("nil", xar_erl_env_used(env));
   } else {
     const auto cl = al_head(clauses);
@@ -3125,11 +3125,11 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto pad = xar_indent(lvl);
   const auto cpad = xar_indent(al_fx_add(lvl, int64_t{1}));
   const auto bpad = xar_indent(al_fx_add(lvl, int64_t{2}));
-  if (n == int64_t{0}) {
+  if (!al_is_pair(args)) {
     return std::make_tuple((al_equal(hn, "and") ? "true" : "nil"), xar_erl_env_used(env));
-  } else if (n == int64_t{1}) {
+  } else if ((n == int64_t{1}) || (!al_is_pair(al_tail(args)))) {
     return xar_erl_expr(al_head(args), env, stbl, nullptr, lvl);
-  } else if (al_truthy(xar_erl_all_static_bool_p(args, env))) {
+  } else if ((n >= int64_t{2}) && al_truthy(xar_erl_all_static_bool_p(args, env))) {
     const auto [parts, u1] = xar_erl_expr_list(args, env, stbl, nullptr);
     const auto op = (al_equal(hn, "and") ? "andalso" : "orelse");
     return std::make_tuple(xar_indent_cont(xar_fmt_bin_chain(parts, op, "    ", int64_t{96}), pad), u1);
@@ -3179,7 +3179,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 /// Render `(case ...)` datum arms into Erlang `case` clauses, using `when V =:= ...` guards for multi-key clauses and stopping at defaults.
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_erl_render_case_clauses(auto clauses, auto env, auto stbl, auto lvl, auto has_def, auto acc) {
-  if (al_is_null(clauses) || al_truthy(has_def)) {
+  if ((!al_is_pair(clauses)) || al_truthy(has_def)) {
     const auto cpad = xar_indent(al_fx_add(lvl, int64_t{1}));
     const auto final_acc = al_if(al_truthy(has_def), [&]() { return acc; }, [&]() { return al_cons(al_cat(cpad, "_ -> nil"), acc); });
     return std::make_tuple(al_reverse(final_acc), xar_erl_env_used(env));
@@ -3350,7 +3350,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 /// Walk `(match ...)` clauses expanding `(or ...)` patterns, stopping after an unguarded wildcard, and appending `_ -> nil` if non-exhaustive.
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_erl_render_match_clauses(auto clauses, auto env, auto stbl, auto is_adt, auto lvl, auto has_wild, auto acc) {
-  if (al_is_null(clauses) || al_truthy(has_wild)) {
+  if ((!al_is_pair(clauses)) || al_truthy(has_wild)) {
     const auto cpad = xar_indent(al_fx_add(lvl, int64_t{1}));
     const auto final_acc = al_if(al_truthy(has_wild), [&]() { return acc; }, [&]() { return al_cons(al_cat(cpad, "_ -> nil"), acc); });
     return std::make_tuple(al_reverse(final_acc), xar_erl_env_used(env));
@@ -3406,7 +3406,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 /// recv-match -> native Erlang `receive ... after ... end`!
 [[nodiscard]] AlVal xar_erl_find_wild_clause(auto clauses, auto env, auto stbl, auto is_adt) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     return nullptr;
   } else {
     const auto cl = al_head(clauses);
@@ -3507,7 +3507,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 /// Walk `recv-match` pattern clauses, expanding `(or ...)` patterns and rendering each into Erlang `receive` arms.
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_erl_render_recv_clauses(auto clauses, auto wild_body, auto env, auto stbl, auto is_adt, auto lvl, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     return std::make_tuple(al_reverse(acc), xar_erl_env_used(env));
   } else {
     const auto cl = al_head(clauses);

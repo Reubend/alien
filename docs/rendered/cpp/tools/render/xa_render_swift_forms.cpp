@@ -708,7 +708,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Render `(cond ...)` clauses as Swift `if` / `else if` / `else` statements.
 // local
 [[nodiscard]] std::string xar_sw_render_cond_chain(auto clauses, std::string mode, int64_t lvl, auto env, auto stbl, bool is_first, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     if (!(al_equal(mode, "void"))) {
       const auto pad = xar_sw_indent(lvl);
       const auto tail = al_if(is_first, [&]() { return xar_sw_emit_pass(mode, lvl); }, [&]() { return al_cat(pad, "} else {\n", xar_sw_emit_pass(mode, al_fx_add(lvl, int64_t{1})), pad, "}\n"); });
@@ -769,7 +769,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Emit Swift `switch` `case`/`default` arms for `(case ...)`, filling a `default:` arm for exhaustiveness.
 // local
 [[nodiscard]] std::string xar_sw_render_case_clauses(auto clauses, std::string mode, int64_t lvl, auto env, auto stbl, bool has_def, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     const auto pad = xar_sw_indent(lvl);
     const auto acc2 = al_if(has_def, [&]() { return acc; }, [&]() { return al_cons(al_cat(pad, "default:\n", al_if(al_equal(mode, "void"), [&]() { return al_cat(xar_sw_indent(al_fx_add(lvl, int64_t{1})), "break\n"); }, [&]() { return xar_sw_emit_pass(mode, al_fx_add(lvl, int64_t{1})); })), acc); });
     return al_bytes_concat(al_reverse(acc2));
@@ -827,7 +827,10 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     return false;
   } else if (al_is_sym(al_head(pat)) && al_eq(al_head(pat), al_sym("quote"))) {
     return true;
-  } else if (allow_or && al_is_sym(al_head(pat)) && al_eq(al_head(pat), al_sym("or"))) {
+  } else if (allow_or &&
+    al_is_sym(al_head(pat)) &&
+    al_eq(al_head(pat), al_sym("or")) &&
+    al_truthy(xar_proper_list_p(al_tail(pat)))) {
     return al_truthy(xar_all_p(
       al_tail(pat),
       [=](auto p) -> AlVal {
@@ -835,6 +838,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
       }
     ));
   } else if (al_is_sym(al_head(pat)) &&
+    al_truthy(xar_proper_list_p(al_tail(pat))) &&
     (!(al_is_null(xar_sw_prescan_lookup("__sw_adts", al_str(al_head(pat)), env, stbl))))) {
     return al_truthy(xar_all_p(
       al_tail(pat),
@@ -852,6 +856,8 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] bool xar_sw_switch_clauses_p(auto clauses, auto env, auto stbl) {
   if (al_is_null(clauses)) {
     return true;
+  } else if (!al_is_pair(clauses)) {
+    return false;
   } else {
     const auto cl = al_head(clauses);
     if (!al_is_pair(cl)) {
@@ -878,6 +884,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
         return al_str(pat);
       } else if (al_is_pair(pat) &&
         al_is_sym(al_head(pat)) &&
+        al_truthy(xar_proper_list_p(al_tail(pat))) &&
         al_truthy(xar_all_p(
           al_tail(pat),
           [=](auto a) -> AlVal {
@@ -911,7 +918,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Fold `xar-sw-collect-pat-adt` across the alternatives of an unguarded `(or ...)` pattern.
 // local
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_sw_collect_pat_adt_list(auto pats, auto env, auto stbl, auto owner_key, auto seen) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return std::make_tuple(owner_key, seen);
   } else {
     const auto [ok2, seen2] = xar_sw_collect_pat_adt(al_head(pats), env, stbl, owner_key, seen);
@@ -922,7 +929,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Collect unguarded ADT variant names covered by a `(match ...)` clause list to detect exhaustiveness.
 // local
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_sw_collect_adt_covered(auto clauses, auto env, auto stbl, auto owner_key, auto seen) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     return std::make_tuple(owner_key, seen);
   } else {
     const auto cl = al_head(clauses);
@@ -974,7 +981,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Render each alternative of a Swift `switch` `(or ...)` pattern from the same pre-`or` `env` so shared binder names match.
 // local
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_sw_render_switch_or_pats(auto pats, auto base_env, auto env_acc, auto stbl, auto acc) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return std::make_tuple(al_reverse(acc), al_if(al_is_null(env_acc), [&]() { return base_env; }, [&]() { return env_acc; }));
   } else {
     const auto [ps, env2] = xar_sw_render_switch_pat(al_head(pats), base_env, stbl);
@@ -986,7 +993,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Render a list of Swift `switch` sub-patterns while accumulating newly bound pattern variables in `env`.
 // local
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_sw_render_switch_subpats(auto pats, auto env, auto stbl, auto acc) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return std::make_tuple(al_string_join(al_reverse(acc), ", "), env);
   } else {
     const auto [ps, env2] = xar_sw_render_switch_pat(al_head(pats), env, stbl);
@@ -1082,7 +1089,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Emit Swift `switch` arms for a switch-compatible `(match ...)` with native `where` guards and exhaustiveness fallback.
 // local
 [[nodiscard]] std::string xar_sw_render_match_switch_clauses(auto clauses, std::string mode, int64_t lvl, auto env, auto stbl, bool is_adt, bool is_exh, bool has_def, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     const auto pad = xar_sw_indent(lvl);
     const auto acc2 = al_if((has_def || is_exh), [&]() { return acc; }, [&]() { return al_cons(al_cat(pad, "default:\n", al_if(al_equal(mode, "void"), [&]() { return al_cat(xar_sw_indent(al_fx_add(lvl, int64_t{1})), "break\n"); }, [&]() { return xar_sw_emit_pass(mode, al_fx_add(lvl, int64_t{1})); })), acc); });
     return al_bytes_concat(al_reverse(acc2));
@@ -1166,7 +1173,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Build element predicates for a `(list ...)` or `(vec ...)` pattern in Swift fallback matching.
 // local
 [[nodiscard]] AlVal xar_sw_pat_idx_conds(auto pats, int64_t idx, std::string scrut, auto env, auto stbl, auto acc) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return al_reverse(acc);
   } else {
     const auto c = xar_sw_pat_cond(al_head(pats), al_cat(scrut, "[", al_str(idx), "]"), env, stbl);
@@ -1184,7 +1191,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Build named field predicates for a struct pattern in Swift fallback matching.
 // local
 [[nodiscard]] AlVal xar_sw_pat_field_conds(auto fields, auto pats, std::string scrut, auto env, auto stbl, auto acc) {
-  if (al_is_null(fields) || al_is_null(pats)) {
+  if ((!al_is_pair(fields)) || (!al_is_pair(pats))) {
     return al_reverse(acc);
   } else {
     const auto fnm = xar_sw_member_ident(al_str(al_head(fields)), xar_env_kw(env));
@@ -1203,7 +1210,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Build binder names `let _p0, let _p1` and sub-pattern predicates for an ADT fallback match in Swift.
 // local
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_sw_pat_adt_cond_args(auto pats, int64_t idx, auto env, auto stbl, auto acc_b, auto acc_c) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return std::make_tuple(al_string_join(al_reverse(acc_b), ", "), xar_sw_join_conds(al_reverse(acc_c)));
   } else {
     const auto vn = al_cat("_p", al_str(idx));
@@ -1247,7 +1254,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     return al_cat(scrut, " == ", xar_sw_render_quote(al_head(al_tail(pat))));
   } else if (al_is_sym(al_head(pat)) && al_eq(al_head(pat), al_sym("or"))) {
     return al_cat("(", al_string_join(xar_map_list(
-      al_tail(pat),
+      xar_proper_prefix(al_tail(pat)),
       [=](auto p) -> AlVal {
         return xar_sw_pat_cond(p, scrut, env, stbl);
       }
@@ -1313,7 +1320,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Collect positional payload bindings for an ADT pattern in Swift fallback matching.
 // local
 [[nodiscard]] AlVal xar_sw_pat_adt_binds(std::string qcase, int64_t arity, auto pats, int64_t idx, std::string access, auto env, auto stbl, auto acc) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return acc;
   } else {
     const auto ax = xar_sw_adt_extract_expr(qcase, arity, idx, access, int64_t{0}, nullptr);
@@ -1397,7 +1404,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Collect indexed element bindings for `(list ...)` / `(vec ...)` fallback patterns in Swift.
 // local
 [[nodiscard]] AlVal xar_sw_pat_idx_binds(auto pats, int64_t idx, std::string access, auto env, auto stbl, auto acc) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return acc;
   } else {
     return xar_sw_pat_idx_binds(
@@ -1414,7 +1421,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Collect named struct field bindings for fallback struct patterns in Swift.
 // local
 [[nodiscard]] AlVal xar_sw_pat_field_binds(auto fields, auto pats, std::string access, auto env, auto stbl, auto acc) {
-  if (al_is_null(fields) || al_is_null(pats)) {
+  if ((!al_is_pair(fields)) || (!al_is_pair(pats))) {
     return acc;
   } else {
     const auto fnm = xar_sw_member_ident(al_str(al_head(fields)), xar_env_kw(env));
@@ -1467,7 +1474,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Check whether any pattern in `pats` binds a variable in Swift fallback matching.
 // local
 [[nodiscard]] bool xar_sw_pats_any_bind_p(auto pats, auto env, auto stbl) {
-  if (al_is_null(pats)) {
+  if (!al_is_pair(pats)) {
     return false;
   } else if (xar_sw_pat_has_bind_p(al_head(pats), env, stbl)) {
     return true;
@@ -1497,7 +1504,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Flatten expanded alternatives of a binding `(or ...)` pattern for Swift fallback matching.
 // local
 [[nodiscard]] AlVal xar_sw_expand_or_alts(auto alts, auto env, auto stbl, auto acc) {
-  if (al_is_null(alts)) {
+  if (!al_is_pair(alts)) {
     return al_reverse(acc);
   } else {
     return xar_sw_expand_or_alts(
@@ -1550,7 +1557,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Expand each sub-pattern of a compound pattern into argument-list combinations.
 // local
 [[nodiscard]] AlVal xar_sw_expand_pat_args(auto args, auto env, auto stbl) {
-  if (al_is_null(args)) {
+  if (!al_is_pair(args)) {
     return al_list(nullptr);
   } else {
     const auto hs = xar_sw_expand_binding_or_pat(al_head(args), env, stbl);
@@ -1604,7 +1611,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Expand Swift fallback match clauses containing binding `(or ...)` patterns into per-alternative clauses.
 // local
 [[nodiscard]] AlVal xar_sw_expand_match_clauses(auto clauses, auto env, auto stbl, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     return al_reverse(acc);
   } else {
     const auto cl = al_head(clauses);
@@ -1625,7 +1632,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Emit `if`/`else if`/`else` fallback clauses for non-switch `(match ...)` forms in Swift.
 // local
 [[nodiscard]] std::string xar_sw_render_match_if_clauses(std::string scrut, auto clauses, std::string mode, int64_t lvl, auto env, auto stbl, bool first, auto acc) {
-  if (al_is_null(clauses)) {
+  if (!al_is_pair(clauses)) {
     const auto pad = xar_sw_indent(lvl);
     if (al_equal(mode, "void")) {
       return al_bytes_concat(al_reverse(al_if(first, [&]() { return acc; }, [&]() { return al_cons(al_cat(pad, "}\n"), acc); })));

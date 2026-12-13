@@ -3,7 +3,7 @@
 
 // Compile a `(vec ...)` match pattern into a C++20 `al_is_vec` + length check conjoined with element predicates.
 fun xarCppPatVec(pats: Any?, idx: Any?, n: Any?, scrut: Any?, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (pats == null) {
+    if (!pairp(pats)) {
         val hdr = "al_is_vec(" + scrut + ") && (al_len(" + scrut + ") == " + xarCppIntLit(n) + ")"
         return "(" + stringJoin(Pair(hdr, reverse(acc)), " && ") + ")"
     } else {
@@ -60,7 +60,7 @@ fun xarCppPatFieldBoxedP(hn: Any?, rawField: Any?, env: Any?, stbl: Any?): Any? 
 
 // Compile struct/ADT pattern sub-patterns into C++20 field predicates over a bound pointer or direct struct.
 fun xarCppPatStructFieldsDirect(fields: Any?, args: Any?, base: Any?, isPtr: Any?, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (fields == null || args == null) {
+    if (!pairp(fields) || !pairp(args)) {
         return reverse(acc)
     } else {
         val facc = xarCppFieldAccess(base, isPtr, fields.first.toString(), xarCppStblKw(stbl))
@@ -215,7 +215,7 @@ fun xarCppPatCond(pat: Any?, scrut: Any?, env: Any?, stbl: Any?): Any? {
 
 // Collect pattern variable bindings from a `(vec ...)` pattern using indexed `al_at_c<idx>(scrut)` accessors.
 fun xarCppPatCollectVecBinds(pats: Any?, idx: Any?, access: Any?, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (pats == null) {
+    if (!pairp(pats)) {
         return acc
     } else {
         return xarCppPatCollectVecBinds(
@@ -237,7 +237,7 @@ fun xarCppPatCollectVecBinds(pats: Any?, idx: Any?, access: Any?, env: Any?, stb
 
 // Collect pattern variable bindings from struct/ADT fields over a bound pointer (`v->f`) or value (`v.f`), marking boxed fields.
 fun xarCppPatCollectStructBindsDirect(hn: Any?, fields: Any?, args: Any?, base: Any?, isPtr: Any?, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (fields == null || args == null) {
+    if (!pairp(fields) || !pairp(args)) {
         return acc
     } else {
         val fraw = fields.first.toString()
@@ -539,7 +539,7 @@ fun xarCppRenderMatchOrGuarded(scrut: Any?, alts: Any?, guard: Any?, body: Any?,
 // Check whether any clause in a `match` clause list carries a `:when` guard (used to add `done` flag in void mode).
 fun xarCppMatchHasGuardP(clauses: Any?): Any? {
     when {
-        clauses == null -> {
+        !pairp(clauses) -> {
             return null
         }
         !pairp(clauses.first) -> {
@@ -558,7 +558,7 @@ fun xarCppMatchHasGuardP(clauses: Any?): Any? {
 
 // Emit sequential C++20 `if` blocks for `match` clauses using `std::get_if<...>(&scrut)` / `al_get_if<...>(scrut)`.
 fun xarCppRenderMatchClausesLoop(scrut: Any?, clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: Any?, isAdt: Any?, multiRet: Any?, doneVar: Any?, acc: Any?): Any? {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         return bytesConcat(reverse(Pair(xarCppEmitNilFallback(mode, lvl, env, stbl, multiRet), acc)))
     } else {
         val cl = clauses.first
@@ -1253,7 +1253,7 @@ fun xarCppRenderIfChain(tst: Any?, thn: Any?, els: Any?, mode: Any?, lvl: Any?, 
 
 // Render `(cond ...)` clauses as C++20 `if / else if / else` statements, preserving single-eval test-only clauses.
 fun xarCppRenderCondChain(clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: Any?, isFirst: Any?, multiRet: Any?, acc: Any?): Any? {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         when {
             !(mode == "void") -> {
                 val pad = xarCppIndent(lvl)
@@ -1331,7 +1331,7 @@ fun xarCppCaseKeysIntP(ks: Any?, seen: Any?): Any? {
 
 // Check whether all clauses in a `(case ...)` expression can be lowered to a native C++ `switch`.
 fun xarCppCaseAllIntP(clauses: Any?, seen: Any?, hasKey: Any?): Any? {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         return hasKey
     } else {
         val cl = clauses.first
@@ -1369,7 +1369,7 @@ fun xarCppSwitchCaseLabels(ks: Any?, pad: Any?, acc: Any?): Any? {
 
 // Split `(case ...)` clauses into non-default integer clauses and an optional default clause body.
 fun xarCppSplitCaseDefault(clauses: Any?, acc: Any?): Any? {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         return Triple(reverse(acc), null, null)
     } else {
         val cl = clauses.first
@@ -1389,7 +1389,7 @@ fun xarCppSplitCaseDefault(clauses: Any?, acc: Any?): Any? {
 
 // Emit C++20 `switch` `case`/`default` arms with `{ ... break; }` scoping and optional `hit-var` tracking.
 fun xarCppRenderSwitchClausesOpt(clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: Any?, hasDef: Any?, multiRet: Any?, hitVar: Any?, emitBreakDef: Any?, acc: Any?): Any? {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         val acc2 = run {
             when {
                 emitBreakDef != null -> {
@@ -1468,7 +1468,7 @@ fun xarCppCaseIfCond(kv: Any?, keys: Any?, acc: Any?): Any? {
 
 // Emit C++20 `if / else if / else` arms for `(case ...)` forms with symbol, string, or mixed keys.
 fun xarCppRenderCaseIfClauses(kv: Any?, clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: Any?, isFirst: Any?, multiRet: Any?, acc: Any?): Any? {
-    if (clauses == null) {
+    if (!pairp(clauses)) {
         when {
             !(mode == "void") -> {
                 val pad = xarCppIndent(lvl)

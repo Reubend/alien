@@ -160,7 +160,7 @@ private func xarSwRenderIfChain(_ tst: Any?, _ thn: Any?, _ els: Any?, _ mode: S
 
 /// Render `(cond ...)` clauses as Swift `if` / `else if` / `else` statements.
 private func xarSwRenderCondChain(_ clauses: Any?, _ mode: String, _ lvl: Int64, _ env: Any?, _ stbl: Any?, _ isFirst: Bool, _ acc: Any?) -> String {
-    if clauses == nil {
+    if !pairp(clauses) {
         if !(mode == "void") {
             let pad = xarSwIndent(lvl)
             let tail = (isFirst ? xarSwEmitPass(mode, lvl) : pad + "} else {\n" + xarSwEmitPass(mode, lvl + 1) + pad + "}\n")
@@ -209,7 +209,7 @@ private func xarSwCaseKeysList(_ ks: Any?, _ acc: Any?) -> String {
 
 /// Emit Swift `switch` `case`/`default` arms for `(case ...)`, filling a `default:` arm for exhaustiveness.
 private func xarSwRenderCaseClauses(_ clauses: Any?, _ mode: String, _ lvl: Int64, _ env: Any?, _ stbl: Any?, _ hasDef: Bool, _ acc: Any?) -> String {
-    if clauses == nil {
+    if !pairp(clauses) {
         let pad = xarSwIndent(lvl)
         let acc2 = (hasDef ? acc : (pad + "default:\n" + ((mode == "void" ? xarSwIndent(lvl + 1) + "break\n" : xarSwEmitPass(mode, lvl + 1))), acc))
         return bytesConcat(reverse(acc2))
@@ -262,9 +262,11 @@ private func xarSwSwitchPatP(_ pat: Any?, _ env: Any?, _ stbl: Any?, _ allowOr: 
         return nil
     } else if (symbolp(pat.0) && pat.0 == "quote") {
         return true
-    } else if (allowOr && symbolp(pat.0) && pat.0 == "or") {
+    } else if (allowOr && symbolp(pat.0) && pat.0 == "or" && xarProperListP(pat.1) != nil) {
         return xarAllP(pat.1, { (p) in xarSwSwitchPatP(p, env, stbl, nil) })
-    } else if (symbolp(pat.0) && (xarSwPrescanLookup("__sw_adts", String(pat.0), env, stbl)) != nil) {
+    } else if (symbolp(pat.0) &&
+        xarProperListP(pat.1) != nil &&
+        (xarSwPrescanLookup("__sw_adts", String(pat.0), env, stbl)) != nil) {
         return xarAllP(pat.1, { (p) in xarSwSwitchPatP(p, env, stbl, nil) })
     } else {
         return nil
@@ -275,6 +277,8 @@ private func xarSwSwitchPatP(_ pat: Any?, _ env: Any?, _ stbl: Any?, _ allowOr: 
 private func xarSwSwitchClausesP(_ clauses: Any?, _ env: Any?, _ stbl: Any?) -> Bool {
     if clauses == nil {
         return true
+    } else if !pairp(clauses) {
+        return nil
     } else {
         let cl = clauses.0
         if !pairp(cl) {
@@ -300,6 +304,7 @@ private func xarSwCollectPatAdt(_ pat: Any?, _ env: Any?, _ stbl: Any?, _ ownerK
                 return String(pat)
             } else if (pairp(pat) &&
                 symbolp(pat.0) &&
+                xarProperListP(pat.1) != nil &&
                 (xarAllP(
                     pat.1,
                     { (a) in
@@ -332,7 +337,7 @@ private func xarSwCollectPatAdt(_ pat: Any?, _ env: Any?, _ stbl: Any?, _ ownerK
 
 /// Fold `xar-sw-collect-pat-adt` across the alternatives of an unguarded `(or ...)` pattern.
 private func xarSwCollectPatAdtList(_ pats: Any?, _ env: Any?, _ stbl: Any?, _ ownerKey: Any?, _ seen: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         return (ownerKey, seen)
     } else {
         let (ok2, seen2) = xarSwCollectPatAdt(pats.0, env, stbl, ownerKey, seen)
@@ -342,7 +347,7 @@ private func xarSwCollectPatAdtList(_ pats: Any?, _ env: Any?, _ stbl: Any?, _ o
 
 /// Collect unguarded ADT variant names covered by a `(match ...)` clause list to detect exhaustiveness.
 private func xarSwCollectAdtCovered(_ clauses: Any?, _ env: Any?, _ stbl: Any?, _ ownerKey: Any?, _ seen: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         return (ownerKey, seen)
     } else {
         let cl = clauses.0
@@ -386,7 +391,7 @@ private func xarSwMergeOrEnv(_ env1: Any?, _ env2: Any?) -> Any? {
 
 /// Render each alternative of a Swift `switch` `(or ...)` pattern from the same pre-`or` `env` so shared binder names match.
 private func xarSwRenderSwitchOrPats(_ pats: Any?, _ baseEnv: Any?, _ envAcc: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         return (reverse(acc), (envAcc == nil ? baseEnv : envAcc))
     } else {
         let (ps, env2) = xarSwRenderSwitchPat(pats.0, baseEnv, stbl)
@@ -397,7 +402,7 @@ private func xarSwRenderSwitchOrPats(_ pats: Any?, _ baseEnv: Any?, _ envAcc: An
 
 /// Render a list of Swift `switch` sub-patterns while accumulating newly bound pattern variables in `env`.
 private func xarSwRenderSwitchSubpats(_ pats: Any?, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         return (stringJoin(reverse(acc), ", "), env)
     } else {
         let (ps, env2) = xarSwRenderSwitchPat(pats.0, env, stbl)
@@ -479,7 +484,7 @@ private func xarSwFmtSwitchCaseHdr(_ pat: Any?, _ hasG: Any?, _ `guard`: Any?, _
 
 /// Emit Swift `switch` arms for a switch-compatible `(match ...)` with native `where` guards and exhaustiveness fallback.
 private func xarSwRenderMatchSwitchClauses(_ clauses: Any?, _ mode: String, _ lvl: Int64, _ env: Any?, _ stbl: Any?, _ isAdt: Bool, _ isExh: Bool, _ hasDef: Bool, _ acc: Any?) -> String {
-    if clauses == nil {
+    if !pairp(clauses) {
         let pad = xarSwIndent(lvl)
         let acc2 = ((hasDef || isExh) ? acc : (pad + "default:\n" + ((mode == "void" ? xarSwIndent(lvl + 1) + "break\n" : xarSwEmitPass(mode, lvl + 1))), acc))
         return bytesConcat(reverse(acc2))
@@ -530,7 +535,7 @@ private func xarSwJoinConds(_ cs: Any?) -> String {
 
 /// Build element predicates for a `(list ...)` or `(vec ...)` pattern in Swift fallback matching.
 private func xarSwPatIdxConds(_ pats: Any?, _ idx: Int64, _ scrut: String, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         return reverse(acc)
     } else {
         let c = xarSwPatCond(pats.0, scrut + "[" + String(idx) + "]", env, stbl)
@@ -540,7 +545,7 @@ private func xarSwPatIdxConds(_ pats: Any?, _ idx: Int64, _ scrut: String, _ env
 
 /// Build named field predicates for a struct pattern in Swift fallback matching.
 private func xarSwPatFieldConds(_ fields: Any?, _ pats: Any?, _ scrut: String, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if (fields == nil || pats == nil) {
+    if (!pairp(fields) || !pairp(pats)) {
         return reverse(acc)
     } else {
         let fnm = xarSwMemberIdent(String(fields.0), xarEnvKw(env))
@@ -551,7 +556,7 @@ private func xarSwPatFieldConds(_ fields: Any?, _ pats: Any?, _ scrut: String, _
 
 /// Build binder names `let _p0, let _p1` and sub-pattern predicates for an ADT fallback match in Swift.
 private func xarSwPatAdtCondArgs(_ pats: Any?, _ idx: Int64, _ env: Any?, _ stbl: Any?, _ accB: Any?, _ accC: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         return (stringJoin(reverse(accB), ", "), xarSwJoinConds(reverse(accC)))
     } else {
         let vn = "_p" + String(idx)
@@ -586,7 +591,10 @@ private func xarSwPatCond(_ pat: Any?, _ scrut: String, _ env: Any?, _ stbl: Any
     } else if (symbolp(pat.0) && pat.0 == "quote") {
         return scrut + " == " + xarSwRenderQuote(cadr(pat))
     } else if (symbolp(pat.0) && pat.0 == "or") {
-        return "(" + stringJoin(xarMapList(pat.1, { (p) in xarSwPatCond(p, scrut, env, stbl) }), " || ") + ")"
+        return "(" + stringJoin(
+            xarMapList(xarProperPrefix(pat.1), { (p) in xarSwPatCond(p, scrut, env, stbl) }),
+            " || "
+        ) + ")"
     } else if (symbolp(pat.0) && pat.0 == "cons" && xarProperListLen(pat.1) == 2) {
         return xarSwJoinConds(
             [
@@ -627,7 +635,7 @@ private func xarSwAdtExtractExpr(_ qcase: String, _ arity: Int64, _ idx: Int64, 
 
 /// Collect positional payload bindings for an ADT pattern in Swift fallback matching.
 private func xarSwPatAdtBinds(_ qcase: String, _ arity: Int64, _ pats: Any?, _ idx: Int64, _ access: String, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         return acc
     } else {
         let ax = xarSwAdtExtractExpr(qcase, arity, idx, access, 0, nil)
@@ -689,7 +697,7 @@ private func xarSwPatBinds(_ pat: Any?, _ access: String, _ env: Any?, _ stbl: A
 
 /// Collect indexed element bindings for `(list ...)` / `(vec ...)` fallback patterns in Swift.
 private func xarSwPatIdxBinds(_ pats: Any?, _ idx: Int64, _ access: String, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if pats == nil {
+    if !pairp(pats) {
         return acc
     } else {
         return xarSwPatIdxBinds(
@@ -705,7 +713,7 @@ private func xarSwPatIdxBinds(_ pats: Any?, _ idx: Int64, _ access: String, _ en
 
 /// Collect named struct field bindings for fallback struct patterns in Swift.
 private func xarSwPatFieldBinds(_ fields: Any?, _ pats: Any?, _ access: String, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if (fields == nil || pats == nil) {
+    if (!pairp(fields) || !pairp(pats)) {
         return acc
     } else {
         let fnm = xarSwMemberIdent(String(fields.0), xarEnvKw(env))
@@ -748,7 +756,7 @@ private func xarSwGuardEnv(_ bnds: Any?, _ env: Any?) -> Any? {
 
 /// Check whether any pattern in `pats` binds a variable in Swift fallback matching.
 private func xarSwPatsAnyBindP(_ pats: Any?, _ env: Any?, _ stbl: Any?) -> Bool {
-    if pats == nil {
+    if !pairp(pats) {
         return nil
     } else if xarSwPatHasBindP(pats.0, env, stbl) {
         return true
@@ -776,7 +784,7 @@ private func xarSwPatHasBindP(_ pat: Any?, _ env: Any?, _ stbl: Any?) -> Bool {
 
 /// Flatten expanded alternatives of a binding `(or ...)` pattern for Swift fallback matching.
 private func xarSwExpandOrAlts(_ alts: Any?, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if alts == nil {
+    if !pairp(alts) {
         return reverse(acc)
     } else {
         return xarSwExpandOrAlts(
@@ -817,7 +825,7 @@ private func xarSwPatProduct(_ heads: Any?, _ tailCombos: Any?, _ acc: Any?) -> 
 
 /// Expand each sub-pattern of a compound pattern into argument-list combinations.
 private func xarSwExpandPatArgs(_ args: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
-    if args == nil {
+    if !pairp(args) {
         return [nil]
     } else {
         let hs = xarSwExpandBindingOrPat(args.0, env, stbl)
@@ -863,7 +871,7 @@ private func xarSwPrependExpanded(_ pats: Any?, _ tail: Any?, _ acc: Any?) -> An
 
 /// Expand Swift fallback match clauses containing binding `(or ...)` patterns into per-alternative clauses.
 private func xarSwExpandMatchClauses(_ clauses: Any?, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if clauses == nil {
+    if !pairp(clauses) {
         return reverse(acc)
     } else {
         let cl = clauses.0
@@ -878,7 +886,7 @@ private func xarSwExpandMatchClauses(_ clauses: Any?, _ env: Any?, _ stbl: Any?,
 
 /// Emit `if`/`else if`/`else` fallback clauses for non-switch `(match ...)` forms in Swift.
 private func xarSwRenderMatchIfClauses(_ scrut: String, _ clauses: Any?, _ mode: String, _ lvl: Int64, _ env: Any?, _ stbl: Any?, _ first: Bool, _ acc: Any?) -> String {
-    if clauses == nil {
+    if !pairp(clauses) {
         let pad = xarSwIndent(lvl)
         if mode == "void" {
             return bytesConcat(reverse((first ? acc : (pad + "}\n", acc))))
