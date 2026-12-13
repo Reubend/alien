@@ -129,6 +129,16 @@
                       (close (strbuf-to-str (strbuf-push-backref! (strbuf-push-byte! (strbuf-new 256) 41) 1 199)))
                       (d (bc-ddl (sr/DialectPostgres) (cat open "active" close) "")))
                  (has-sub d "max depth")))
+          (chk "deep WHERE predicate (= 64 nesting) renders cleanly O(1) stack"
+               (let ((q (sr/make-queryast "q64" "bc" nil (nest-pred-not 64 (sr/PredEq "active" (dbt/DbBool t))) nil -1 (sr/AggNone) "")))
+                 (match (sr/db-render-query (sr/DialectPostgres) q)
+                   ((res/Ok rs) (and (has-sub (sr/renderedsql-sql rs) "$1") (fx= (len (sr/renderedsql-params rs)) 1)))
+                   (_ nil))))
+          (chk "deep CHECK expression (= 64 nesting) renders cleanly O(1) stack"
+               (let* ((open (strbuf-to-str (strbuf-push-backref! (strbuf-push-str! (strbuf-new 320) "(not ") 5 315)))
+                      (close (strbuf-to-str (strbuf-push-backref! (strbuf-push-byte! (strbuf-new 64) 41) 1 63)))
+                      (d (bc-ddl (sr/DialectPostgres) (cat open "active" close) "")))
+                 (and (has-sub d "CHECK (NOT ") (not (has-sub d "ERR:")))))
           (chk "deep WHERE predicate (> 64 nesting) fails closed"
                (let ((q (sr/make-queryast "q" "bc" nil (nest-pred-not 200 (sr/PredEq "active" (dbt/DbBool t))) nil -1 (sr/AggNone) "")))
                  (match (sr/db-render-query (sr/DialectPostgres) q)

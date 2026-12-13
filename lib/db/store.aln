@@ -1118,10 +1118,17 @@
                ((res/Err e) (res/Err e))
                ((res/Ok eng2) (res/Ok (vec eng2 ret ops-ord))))))))))
 
+  ;; Saturating 61-bit addition for SI lease deadlines so large lease durations never wrap negative.
+  (def- sat-add-i61 ((a i64) (b i64)) -> i64
+    (cond
+      ((and (fx> b 0) (fx> a (fx- (dbt/DB-I61-MAX) b))) (dbt/DB-I61-MAX))
+      ((and (fx< b 0) (fx< a (fx- (dbt/DB-I61-MIN) b))) (dbt/DB-I61-MIN))
+      (t (fx+ a b))))
+
   ;; Pin an immutable snapshot lease for an opt-in First-Committer-Wins SI transaction.
   (def db-begin-si ((eng DbEngine) (now-ms i64) (lease-ms i64)) -> (pair DbEngine DbTxn)
     (let* ((lid (dbengine-next-lease-id eng))
-           (dl (fx+ now-ms lease-ms))
+           (dl (sat-add-i61 now-ms lease-ms))
            (snap (dbengine-snap eng))
            (leases1 (put (dbengine-leases eng) lid (make-snaplease (dbsnap-tx-id snap) dl)))
            (eng1 (make-dbengine snap (dbengine-history eng) (dbengine-min-retained-tx eng)
