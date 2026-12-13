@@ -217,6 +217,113 @@
           (let ((o (nl/spice-rcm-order c lay)))
             (and (fx= (i32-vec-len (nl/spicercm-perm o)) (fx+ n 1)) (fx= (nl/spicercm-bw o) 1)))))))))
 
+;; Verifies m3-fast Dirichlet Schur solve, interleaved rr/sc, update-jb-m3-c1!, and self-tail-recursive tran-loop! parity.
+(def- m3-fast-bridge-parity () -> bool
+  (let ((l (nl/spice-default-limits))
+        (text (cat "V1 a 0 SIN(0 3 100)\nD1 a plus hot\nD2 0 plus hot\nD3 minus a hot\nD4 minus 0 hot\n"
+                "R1 plus minus 1k\nRP plus 0 10meg\nRN minus 0 10meg\nC1 plus minus 10u\n.model hot D(IS=1p VT=.025852)\n")))
+    (match (nl/spice-parse-netlist text l)
+      ((r/Err _e) nil)
+      ((r/Ok c)
+       (match (tr/spice-transient c l 0.01 0.000025 'trap 400 nil)
+         ((r/Err _e) nil)
+         ((r/Ok xs)
+          (let* ((op (tr/spicesample-op (at xs 400)))
+                 (v (dc/spiceop-solution op))
+                 (vdiff (f64- (f64-vec-ref v 2) (f64-vec-ref v 3))))
+            (and (fx= (len xs) 401) (f64< (dc/spiceop-max-kcl op) 1e-11)
+                 (f64< (dc/spiceop-max-residual op) 1e-11) (f64> vdiff 1.5) (f64< vdiff 2.5)))))))))
+
+;; Verifies m>=4 floating-V diode+cap transient (factor-sm! inline pivot, mark-pnj!, march-fallback unmodified x0).
+(def- floating-v-diode-cap-fallback () -> bool
+  (let ((l (nl/spice-default-limits))
+        (text (cat "V1 n1 n2 SIN(0 2.3136491950865947 269.0432593270771)\nR1 n2 n1 43607.835507743956\n"
+                "R2 n4 n1 29017.405966277565\nR3 n4 n2 19581.824979018846\nC1 n2 n3 1.0506313267719539e-5\n"
+                "D1 n3 n1 dm\nD2 n1 n3 dm\nD3 0 n2 dm\n.model dm D(IS=1p N=1.05 VT=.025852)\n")))
+    (match (nl/spice-parse-netlist text l)
+      ((r/Err _e) nil)
+      ((r/Ok c)
+       (match (tr/spice-transient c l 0.0004752416266117342 0.00011881040665293354 'trap 4 nil)
+         ((r/Err _e) nil)
+         ((r/Ok xs)
+          (let* ((op2 (tr/spicesample-op (at xs 2))) (x2 (dc/spiceop-solution op2))
+                 (op4 (tr/spicesample-op (at xs 4))) (x4 (dc/spiceop-solution op4)))
+            (and (fx= (len xs) 5)
+                 (near (f64-vec-ref x2 4) 0.2402968072507235 1e-12)
+                 (near (f64-vec-ref x4 4) 1.0089360379612444 1e-12)
+                 (f64< (dc/spiceop-max-residual op4) 1e-12)))))))))
+
+;; Builds k parallel devices between nodes a and b for small-dense packer overflow regression tests.
+(def- rep-devs ((pfx str) (a str) (b str) (val str) (i i64) (k i64) (acc str)) -> str
+  (if (fx>= i k) acc
+    (rep-devs pfx a b val (fx+ i 1) k (cat acc pfx (str i) " " a " " b " " val "\n"))))
+
+;; Verifies res-zrc! widened bit-packing (any nr/nc within limits) against exact RC solutions.
+(def- parallel-rc-pack-bounds () -> bool
+  (let* ((l (nl/spice-default-limits))
+         (check-rc
+           (lambda ((net str) (want-v f64) (want-i f64) (check-i bool)) -> bool
+             (match (nl/spice-parse-netlist net l)
+               ((r/Err _e) nil)
+               ((r/Ok c)
+                (match (tr/spice-transient c l 1e-3 2e-4 'trap 5 nil)
+                  ((r/Err _e) nil)
+                  ((r/Ok xs)
+                   (let ((x (dc/spiceop-solution (tr/spicesample-op (at xs 5)))))
+                     (and (near (f64-vec-ref x 2) want-v 1e-6)
+                          (or (not check-i) (near (f64-vec-ref x 3) want-i 1e-6))))))))))
+         ;; nr=34, nc=1: 33 parallel 33k (=1k) + 1k load + 1u cap (tests old 5-bit idx overflow)
+         (c1 (cat "V1 a 0 5\n" (rep-devs "RP" "a" "b" "33k" 0 33 "") "RL b 0 1k\nC1 b 0 1u\n"))
+         ;; nc=33, nr=2: 33 parallel 1n (=33n) + two 1k resistors (tests old 5-bit cap idx overflow)
+         (c2 (cat "V1 a 0 SIN(0 5 100)\nR1 a b 1k\nR2 b 0 1k\n" (rep-devs "CP" "b" "0" "1n" 0 33 "")))
+         ;; nr=2, nc=64: 64 parallel 1n (=64n) (tests old 6-bit nc -> phase overflow)
+         (c3 (cat "V1 a 0 SIN(0 5 100)\nR1 a b 1k\nR2 b 0 1k\n" (rep-devs "CP" "b" "0" "1n" 0 64 "")))
+         ;; nr=2051, nc=1: stays packed (tests old 12-bit co >= 4096 overflow)
+         (c4 (cat "V1 a 0 5\n" (rep-devs "RP" "a" "b" "2050k" 0 2050 "") "RL b 0 1k\nC1 b 0 1u\n"))
+         ;; nr=2049, nc=0: stays packed without OOB jb[576] crash
+         (c5 (cat "V1 a 0 5\n" (rep-devs "RP" "a" "b" "2048k" 0 2048 "") "RL b 0 1k\n")))
+    (and (funcall check-rc c1 2.5 -0.0025 t)
+         (funcall check-rc c2 1.4434028956852039 -0.0014955233657771622 t)
+         (funcall check-rc c3 1.4263397037108603 -0.0015125865577515056 t)
+         (funcall check-rc c4 2.5 -0.0025 t)
+         (funcall check-rc c5 2.5 -0.0025 t))))
+
+;; Final-sample node bits (lanes 2 and 3) of a parsed transient, or -1 lanes on any parse or solve error.
+(def- final-bits ((net str) (stop f64) (dt f64) (steps i64) (method sym)) -> (pair int int)
+  (let ((l (nl/spice-default-limits)))
+    (match (nl/spice-parse-netlist net l)
+      ((r/Err _e) (cons -1 -1))
+      ((r/Ok c)
+       (match (tr/spice-transient c l stop dt method steps nil)
+         ((r/Err _e) (cons -1 -1))
+         ((r/Ok xs)
+          (let ((x (dc/spiceop-solution (tr/spicesample-op (at xs (fx- (len xs) 1))))))
+            (cons (f64->bits (f64-vec-ref x 2)) (f64->bits (f64-vec-ref x 3))))))))))
+
+;; Verifies 1025 parallel R and a 4097-device deck keep the small-dense packed path's exact pre-swing bits.
+(def- pack-cap-parity () -> bool
+  (let ((a (final-bits (cat "V1 a 0 SIN(0 3 100)\n" (rep-devs "RP" "a" "b" "1025k" 0 1025 "") "RL b 0 1k\nC1 b 0 1u\n")
+             0.001 0.0002 5 'trap))
+        (b (final-bits (cat "V1 a 0 SIN(0 3 100)\nRL b 0 1k\n" (rep-devs "RP" "a" "b" "1000meg" 0 1000 "")
+                         (rep-devs "CP" "b" "0" "1p" 0 1000 "") (rep-devs "IP" "b" "0" "1p" 0 1000 "")
+                         (rep-devs "RS" "b" "b" "1k" 0 1097 ""))
+             0.001 0.0002 5 'trap)))
+    (and (= (car a) 4602782048452452984) (= (cdr a) 13786788206442748288)
+         (= (car b) 4565747242948929752) (= (cdr b) 13744297776677534780))))
+
+;; Verifies a deck whose packed Newton falls back to spice_dc on all 600 steps (O(1) stack on Wasm32 --wasm-no-tail-call).
+(def- fallback-chain-long () -> bool
+  (let ((l (nl/spice-default-limits))
+        (text (cat "V1 a 0 0\nR1 a b 0.05412179909951415\nD1 b 0 dl\nD2 c b dh\nC1 c 0 0.0001842196955598723\n"
+                "R2 c 0 7.35968578015799\n.model dl D(IS=2.642899835169667e-15 N=1.732143023939545 VT=.025852)\n"
+                ".model dh D(IS=1e10 N=0.001 VT=0.001)\n")))
+    (match (nl/spice-parse-netlist text l)
+      ((r/Err _e) nil)
+      ((r/Ok c)
+       (match (tr/spice-transient c l 0.0024985468817037066 4.164244802839511e-06 'be 700 nil)
+         ((r/Err _e) nil)
+         ((r/Ok xs) (fx= (len xs) 601)))))))
+
 ;; Exercises the review's decimal grids, wide scales, roundoff poles, and waveform initial conditions.
 (def main () -> str
   (show (list
@@ -240,4 +347,9 @@
     (cons "rcm-bounds-safe" (rcm-bounds-safe))
     (cons "rcm-deep-chain" (rcm-deep-chain))
     (cons "dense-sm-bounds-safe" (dense-sm-bounds-safe))
-    (cons "tran-three-sin" (tran-three-sin))) "" t))
+    (cons "tran-three-sin" (tran-three-sin))
+    (cons "m3-fast-bridge-parity" (m3-fast-bridge-parity))
+    (cons "floating-v-diode-cap-fallback" (floating-v-diode-cap-fallback))
+    (cons "parallel-rc-pack-bounds" (parallel-rc-pack-bounds))
+    (cons "pack-cap-parity" (pack-cap-parity))
+    (cons "fallback-chain-long" (fallback-chain-long))) "" t))
