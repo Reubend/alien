@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 312 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 313 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5465,34 +5465,54 @@ func xaAirRaRematFilterI64(blocks any, nb int64, defs any, split any) any {
 	}
 }
 
-// Collects x86-64 root `val` regs (`rm`), GPR-resident `i64` regs (`vloc`), and whether any `i64` spilled (`i64sp`).
+// Builds a map `vid -> t` for intervals in `ivs` that cross a call or safepoint.
 // local
-func xaAirRaRvbLocs(vregs any, i int64, n int64, locMap any, rm any, vloc any, i64sp any) any {
+func xaAirRaRvbCrossMap(ivs any, m any) any {
+	if (ivs == nil) {
+		return m
+	} else {
+		iv := alHead(ivs)
+		return xaAirRaRvbCrossMap(
+			alTail(ivs),
+			func() any { if alTruthy(xaAirRaIvCrossesAnyP(iv)) { return alPut(m, alVecRef(iv, 0), true) }; return m }(),
+		)
+	}
+}
+
+// Collects x86-64 GPR-resident `val` regs (`rm`), `i64` GPR/crossing-`'spill` locs (`vloc`), and whether any `i64` spilled.
+// local
+func xaAirRaRvbLocs(vregs any, i int64, n int64, locMap any, cm any, rm any, vloc any, i64sp any) any {
 	if (i >= n) {
 		return []any{rm, vloc, i64sp}
 	} else {
 		vr := alVecRef(vregs, i)
+		vid := alVecRef(vr, 0)
 		rep := alVecRef(vr, 2)
 		nm := alVecRef(vr, 1)
-		loc := alGet(locMap, alVecRef(vr, 0))
+		loc := alGet(locMap, vid)
+		sp := alAnd(alEqual(rep, "i64"), func() any { return xaAirRaAnySlotP(loc) })
 		return xaAirRaRvbLocs(
 			vregs,
 			alWrap((i + 1)),
 			n,
 			locMap,
-			func() any { if (alEqual(rep, "val") && (alEqual(loc, "rbx") || alEqual(loc, "r14") || alEqual(loc, "r15"))) { return alPut(rm, nm, loc) }; return rm }(),
-			func() any { if (alEqual(rep, "i64") && stringp(loc)) { return alPut(vloc, nm, loc) }; return vloc }(),
-			alOr(
-				i64sp,
-				func() any {
-					return alAnd(alEqual(rep, "i64"), func() any { return xaAirRaAnySlotP(loc) })
-				},
-			),
+			cm,
+			func() any { if (alEqual(rep, "val") && stringp(loc)) { return alPut(rm, nm, loc) }; return rm }(),
+			func() any {
+				if (alEqual(rep, "i64") && stringp(loc)) {
+					return alPut(vloc, nm, loc)
+				} else if (alTruthy(sp) && alHas(cm, vid)) {
+					return alPut(vloc, nm, alSym("spill"))
+				} else {
+					return vloc
+				}
+			}(),
+			alOr(i64sp, func() any { return sp }),
 		)
 	}
 }
 
-// Scans block `b`'s instructions for GPR-resident `(l.val.bits fix_var)` copies, returning nil on arena ops.
+// Scans block `b`'s instructions for `(l.val.bits fix_var)` copies (root-split GPR or spilled `i64`), nil on arena ops.
 // local
 func xaAirRaRvbScanInsts(insts any, i int64, n int64, b int64, valtbl any, rm any, vloc any, defs any, bad any, vbd any, dup any) any {
 	if (i >= n) {
@@ -5534,6 +5554,7 @@ func xaAirRaRvbScanInsts(insts any, i int64, n int64, b int64, valtbl any, rm an
 																				x := nth(1, alHead(as))
 																				ly := alGet(vloc, y)
 																				rx := alGet(rm, x)
+																				rt := (alEqual(rx, "rbx") || alEqual(rx, "r14") || alEqual(rx, "r15"))
 																				ent := func() any { if (rx == nil) { return nil }; return xaAirVValEntry(x, valtbl) }()
 																				return alAnd(
 																					(!(rx == nil)),
@@ -5542,7 +5563,12 @@ func xaAirRaRvbScanInsts(insts any, i int64, n int64, b int64, valtbl any, rm an
 																							(!(ly == nil)),
 																							func() any {
 																								return alAnd(
-																									(!(alEqual(ly, rx))),
+																									alOr(
+																										alEq(ly, alSym("spill")),
+																										func() any {
+																											return alAnd(rt, func() any { return (!(alEqual(ly, rx))) })
+																										},
+																									),
 																									func() any {
 																										return alAnd(
 																											(!(alHas(defs, x))),
@@ -5729,10 +5755,21 @@ func xaAirRaRvbInstall(ks any, vbd any, defs any, split any) any {
 	}
 }
 
-// On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block GPR-resident `(l.val.bits fix_var)` copies
-// whose proven-fixnum `val` lives in a root GPR (`rbx`/`r14`/`r15`), freeing the copy's scratch GPR.
-func xaAirRaRematVbX64(blocks any, nb int64, valtbl any, vregs any, locMap any, defs any, bad any, split0 any) any {
-	ls := xaAirRaRvbLocs(vregs, 0, alLen(vregs), locMap, map[any]any{}, map[any]any{}, nil)
+// On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block `(l.val.bits fix_var)` copies that either
+// hold a duplicate scratch GPR beside a root-GPR `val` or spill across a call/safepoint while their `val` is in a GPR.
+func xaAirRaRematVbX64(blocks any, nb int64, valtbl any, vregs any, raRes any, defs any, bad any, split0 any) any {
+	ivinfo := xaAirRaResIvinfo(raRes)
+	cm := func() any { if (ivinfo == nil) { return map[any]any{} }; return xaAirRaRvbCrossMap(xaAirRaIvinfoIvs(ivinfo), map[any]any{}) }()
+	ls := xaAirRaRvbLocs(
+		vregs,
+		0,
+		alLen(vregs),
+		xaAirRaResLocMap(raRes),
+		cm,
+		map[any]any{},
+		map[any]any{},
+		nil,
+	)
 	rm := nth(0, ls)
 	vloc := nth(1, ls)
 	i64sp := nth(2, ls)

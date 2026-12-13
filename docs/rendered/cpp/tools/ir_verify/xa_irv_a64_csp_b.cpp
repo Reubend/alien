@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 126 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 128 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3624,6 +3624,73 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }, AlMap{}, cm);
 }
 
+/// Spec list `((v . root) ...)` / `((k . word) ...)` for one `l.select` arm `arg`, or `'skip` for non-scalar constants.
+// local
+[[nodiscard]] AlVal xav_a64_csp_lsel_arm_specs(auto arg, AlMap eqv, AlMap consts) {
+  if (al_is_null(arg)) {
+    return al_list(al_cons(al_sym("k"), int64_t{7}));
+  } else if (al_eq(arg, true)) {
+    return al_list(al_cons(al_sym("k"), int64_t{15}));
+  } else if (al_is_sym(arg)) {
+    const auto v = xav_a64_csp_atom(arg);
+    const auto r = xav_a64_csp_root(eqv, v, int64_t{16});
+    if (al_has(consts, v)) {
+      const auto cw = al_get(consts, v);
+      if (al_truthy(fixnump(cw))) {
+        return al_list(al_cons(al_sym("v"), r), al_cons(al_sym("k"), cw));
+      } else {
+        return al_sym("skip");
+      }
+    } else {
+      return al_list(al_cons(al_sym("v"), r));
+    }
+  } else if (al_is_pair(arg) &&
+    al_equal(xav_a64_csp_head(arg), "i") &&
+    al_truthy(fixnump(al_nth(int64_t{1}, arg)))) {
+    return al_list(al_cons(al_sym("k"), al_shl(al_nth(int64_t{1}, arg), int64_t{3})));
+  } else {
+    return al_sym("skip");
+  }
+}
+
+/// Map `root -> arm-specs` for heap-pointer `val`-typed `l.select` instructions in `af` with trackable arm operands.
+// local
+[[nodiscard]] AlMap xav_a64_csp_lsel_map(std::vector<AlVal> af, AlMap eqv, AlMap gcs, AlMap consts) {
+  return xav_list_fold(
+    [=](AlMap m, auto b) -> AlMap {
+      return xav_list_fold(
+        [=](AlMap m2, std::vector<AlVal> pi) -> AlMap {
+          const auto ds = al_nth(int64_t{0}, pi);
+          const auto args = al_nth(int64_t{2}, pi);
+          if (al_equal(al_nth(int64_t{1}, pi), "l.select") &&
+            al_is_pair(ds) &&
+            al_is_null(al_tail(ds)) &&
+            (xav_list_len(args) == int64_t{3})) {
+            const auto rt = xav_a64_csp_root(eqv, al_head(al_head(ds)), int64_t{16});
+            if (!(al_truthy(al_member(al_map_get_or(gcs, rt, nullptr), sexp(true, al_sym("tag0")))))) {
+              return m2;
+            } else {
+              const auto s1 = xav_a64_csp_lsel_arm_specs(al_nth(int64_t{1}, args), eqv, consts);
+              const auto s2 = xav_a64_csp_lsel_arm_specs(al_nth(int64_t{2}, args), eqv, consts);
+              if (al_eq(s1, al_sym("skip")) || al_eq(s2, al_sym("skip"))) {
+                return m2;
+              } else {
+                return al_put(m2, rt, al_append(s1, s2));
+              }
+            }
+          } else {
+            return m2;
+          }
+        },
+        m,
+        al_at_c<3>(b)
+      );
+    },
+    AlMap{},
+    al_at_c<1>(af)
+  );
+}
+
 /// The token abstract interpretation and its check pass (A-CSP-2..6) for one entry.
 // local
 [[nodiscard]] std::optional<std::string> xav_a64_csp_tokens(std::vector<AlVal> prep, auto af, std::vector<AlVal> v, AlMap cm, [[maybe_unused]] AlMap sm, auto b, [[maybe_unused]] AlMap bound, AlMap dm, int64_t nn, std::vector<AlVal> fent, [[maybe_unused]] std::vector<AlVal> sp, AlMap al) {
@@ -3639,11 +3706,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }, AlMap{}, cm);
   const auto eqv = xav_a64_csp_eqv(af, al);
   const auto gcs = xav_a64_csp_gc_names(eqv, af, al_at_c<7>(prep));
+  const auto consts = al_if(al_is_vec(af), [&]() { return xav_a64_csp_consts(al_narrow<std::vector<AlVal>>(af)); }, [&]() { return AlMap{}; });
   const auto cdm0 = xav_a64_csp_canon_defs(
     al_if(al_has(dm, int64_t{-2}), [&]() { return al_del(dm, int64_t{-2}); }, [&]() { return dm; }),
     eqv
   );
   const auto cdm = al_if(al_is_vec(af), [&]() { return xav_a64_csp_dup_val_defs(af, v, ov, eqv, cdm0, int64_t{0}, n); }, [&]() { return cdm0; });
+  const auto smap = al_if(al_is_vec(af), [&]() { return xav_a64_csp_lsel_map(al_narrow<std::vector<AlVal>>(af), eqv, gcs, consts); }, [&]() { return AlMap{}; });
   const auto cx0 = std::vector<AlVal>{
     cdm,
     facts,
@@ -3652,6 +3721,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     AlMap{},
     al_if(al_is_vec(af), [&]() { return xav_a64_csp_raw_roots(al_narrow<std::vector<AlVal>>(af), cm, ov, eqv, gcs); }, [&]() { return AlMap{}; }),
     gcs,
+    smap,
   };
   const auto li = al_if(al_is_vec(af), [&]() { return xav_a64_csp_live_in(af); }, [&]() { return nullptr; });
   const auto ax = std::vector<AlVal>{
@@ -3664,7 +3734,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     al_map_get_or(dm, int64_t{-2}, AlMap{}),
     al_if(al_is_vec(af), [&]() { return xav_a64_csp_param_tc(al_at_c<4>(af), int64_t{0}, int64_t{0}, int64_t{0}, {}, eqv); }, [&]() { return nullptr; }),
     gcs,
-    al_if(al_is_vec(af), [&]() { return xav_a64_csp_consts(al_narrow<std::vector<AlVal>>(af)); }, [&]() { return AlMap{}; }),
+    consts,
     li,
   };
   const auto bstart = [&]() -> AlVal {

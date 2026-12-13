@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 161 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 162 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -3561,6 +3561,34 @@ function xavA64CspStepRaw(st: readonly unknown[], ins: readonly unknown[], j: bi
 }
 
 /**
+ * Apply one checked `l.select` def anchor `(sl tk)` onto `s` using `s0[sl]` and arm `specs`: accepts a matching `csel`
+ * or valid arm copy, clobbers a pure-variable heap-`val` `csel` with a definite wrong operand, and drops non-selects.
+ */
+// local
+function xavA64CspApplyLsel(s: readonly unknown[], s0: readonly unknown[], sl: bigint, tk: unknown, src: unknown, specs: readonly unknown[], gcs: ReadonlyMap<unknown, unknown>, nm: unknown, killP: unknown): readonly unknown[] {
+  const cur = al_at(s0, sl);
+  const s1 = xavA64CspKillIf(s, nm, killP, gcs);
+  if ((pairp(cur) && al_eq(head(cur), sym("csel")))) {
+    if (al_truthy(xavA64CspSelMatchP(cur, specs, gcs))) {
+      return mapPut(s1, sl, tk);
+    } else if (((!al_truthy(xavA64CspSpecsHasKP(specs))) &&
+      (al_truthy(xavA64CspDefWrongSelOpP(nth(1n, cur), specs, gcs)) ||
+        al_truthy(xavA64CspDefWrongSelOpP(nth(2n, cur), specs, gcs))))) {
+      return mapPut(s1, sl, sym("clob"));
+    } else {
+      return s1;
+    }
+  } else if (((!(src === null)) && al_truthy(xavA64CspSelOpOkP(cur, specs, gcs)))) {
+    return mapPut(s1, sl, tk);
+  } else if (((!al_truthy(xavA64CspSpecsHasKP(specs))) &&
+    ((pairp(cur) && al_eq(head(cur), sym("i"))) || al_truthy(xavA64CspDpTokP(cur))))) {
+    return mapPut(s1, sl, sym("clob"));
+  } else {
+    return s1;
+  }
+}
+
+/**
  * State after instruction `ins` at `j` with its checked def anchors applied: each `(token slot . root-p)` writes the token
  * into the slot (the anchor of an identity-class root first drops the name from every older copy).
  * An anchor on a register move or frame reload (xav-a64-csp-copy-src) also names the copied bits: when the source held a fresh word `(i . J)`, every copy of
@@ -3594,8 +3622,15 @@ function xavA64CspStep(st: readonly unknown[], ins: readonly unknown[], j: bigin
           ? cons(sym("f0"), tail(head(d)))
           : head(d)
       );
+      const specs = (
+        ((al_len(cx) > 7n) && pairp(head(d)))
+          ? al_map_get_or(al_at(cx, 7n), tail(head(d)), null)
+          : null
+      );
       if ((al_truthy(xavA64CspFrameTokP(al_at(s0, sl))) || al_truthy(xavA64CspTcTokP(al_at(s0, sl))))) {
         return s;
+      } else if (pairp(specs)) {
+        return xavA64CspApplyLsel(s, s0, sl, tk, src, specs, al_at(cx, 6n), tail(head(d)), tail(tail(d)));
       } else if (pairp(xavA64CspTnames(src))) {
         return s;
       } else if ((pairp(src) && al_eq(head(src), sym("i")))) {

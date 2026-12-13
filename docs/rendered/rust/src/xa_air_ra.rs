@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 312 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 313 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4532,29 +4532,34 @@ pub fn xa_air_ra_remat_filter_i64(blocks: Val, nb: i64, defs: Val, split: Val) -
     }
 }
 
-/// Collects x86-64 root `val` regs (`rm`), GPR-resident `i64` regs (`vloc`), and whether any `i64` spilled (`i64sp`).
+/// Builds a map `vid -> t` for intervals in `ivs` that cross a call or safepoint.
 // local
-fn xa_air_ra_rvb_locs(vregs: Val, i: i64, n: i64, loc_map: Val, rm: Val, vloc: Val, i64sp: Val) -> Val {
+fn xa_air_ra_rvb_cross_map(ivs: Val, m: Val) -> Val {
+    if ivs.is_none() {
+        m
+    } else {
+        let iv = head(ivs);
+        xa_air_ra_rvb_cross_map(tail(ivs), (if al_truthy(&(xa_air_ra_iv_crosses_any_p(iv))) { map_put(m, iv[0], true) } else { m }))
+    }
+}
+
+/// Collects x86-64 GPR-resident `val` regs (`rm`), `i64` GPR/crossing-`'spill` locs (`vloc`), and whether any `i64` spilled.
+// local
+fn xa_air_ra_rvb_locs(vregs: Val, i: i64, n: i64, loc_map: Val, cm: Val, rm: Val, vloc: Val, i64sp: Val) -> Val {
     if (i >= n) {
         vec![rm, vloc, i64sp]
     } else {
         let vr = al_vec_ref(vregs, i);
+        let vid = vr[0];
         let rep = vr[2];
         let nm = vr[1];
-        let loc = loc_map.get(vr[0]);
-        xa_air_ra_rvb_locs(vregs, al_wrap((i + 1)), n, loc_map, if ((rep == "val") && ((loc == "rbx") || (loc == "r14") || (loc == "r15"))) {
-            map_put(rm, nm, loc)
-        } else {
-            rm
-        }, (if ((rep == "i64") && stringp(loc)) { map_put(vloc, nm, loc) } else { vloc }), if al_truthy(&(i64sp)) {
-            i64sp
-        } else {
-            (if (rep == "i64") { xa_air_ra_any_slot_p(loc) } else { None })
-        })
+        let loc = loc_map.get(vid);
+        let sp = (if (rep == "i64") { xa_air_ra_any_slot_p(loc) } else { None });
+        xa_air_ra_rvb_locs(vregs, al_wrap((i + 1)), n, loc_map, cm, (if ((rep == "val") && stringp(loc)) { map_put(rm, nm, loc) } else { rm }), (if ((rep == "i64") && stringp(loc)) { map_put(vloc, nm, loc) } else { (if (al_truthy(&(sp)) && cm.contains_key(vid)) { map_put(vloc, nm, sym("spill")) } else { vloc }) }), (if al_truthy(&(i64sp)) { i64sp } else { sp }))
     }
 }
 
-/// Scans block `b`'s instructions for GPR-resident `(l.val.bits fix_var)` copies, returning nil on arena ops.
+/// Scans block `b`'s instructions for `(l.val.bits fix_var)` copies (root-split GPR or spilled `i64`), nil on arena ops.
 // local
 fn xa_air_ra_rvb_scan_insts(insts: Val, i: i64, n: i64, b: i64, valtbl: Val, rm: Val, vloc: Val, defs: Val, bad: Val, vbd: Val, dup: Val) -> Val {
     if (i >= n) {
@@ -4580,10 +4585,15 @@ fn xa_air_ra_rvb_scan_insts(insts: Val, i: i64, n: i64, b: i64, valtbl: Val, rm:
                                                 let x = nth(1, head(as_));
                                                 let ly = vloc.get(y);
                                                 let rx = rm.get(x);
+                                                let rt = ((rx == "rbx") || ((rx == "r14") || (rx == "r15")));
                                                 let ent = (if rx.is_none() { None } else { xa_air_v_val_entry(x, valtbl) });
                                                 if (!rx.is_none()) {
                                                     if (!ly.is_none()) {
-                                                        if (!(ly == rx)) {
+                                                        if al_truthy(&(if al_eq(ly, sym("spill")) {
+                                                                true
+                                                            } else {
+                                                                (if al_truthy(&(rt)) { (!(ly == rx)) } else { None })
+                                                            })) {
                                                             if (!defs.contains_key(x)) {
                                                                 if (!defs.contains_key(y)) {
                                                                     if (!bad.contains_key(y)) {
@@ -4731,10 +4741,16 @@ fn xa_air_ra_rvb_install(ks: Val, vbd: Val, defs: Val, split: Val) -> Val {
     }
 }
 
-/// On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block GPR-resident `(l.val.bits fix_var)` copies
-/// whose proven-fixnum `val` lives in a root GPR (`rbx`/`r14`/`r15`), freeing the copy's scratch GPR.
-pub fn xa_air_ra_remat_vb_x64(blocks: Val, nb: i64, valtbl: Val, vregs: Val, loc_map: Val, defs: Val, bad: Val, split0: Val) -> Val {
-    let ls = xa_air_ra_rvb_locs(vregs, 0, vregs.len(), loc_map, HashMap::new(), HashMap::new(), None);
+/// On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block `(l.val.bits fix_var)` copies that either
+/// hold a duplicate scratch GPR beside a root-GPR `val` or spill across a call/safepoint while their `val` is in a GPR.
+pub fn xa_air_ra_remat_vb_x64(blocks: Val, nb: i64, valtbl: Val, vregs: Val, ra_res: Val, defs: Val, bad: Val, split0: Val) -> Val {
+    let ivinfo = xa_air_ra_res_ivinfo(ra_res);
+    let cm = if ivinfo.is_none() {
+        HashMap::new()
+    } else {
+        xa_air_ra_rvb_cross_map(xa_air_ra_ivinfo_ivs(ivinfo), HashMap::new())
+    };
+    let ls = xa_air_ra_rvb_locs(vregs, 0, vregs.len(), xa_air_ra_res_loc_map(ra_res), cm, HashMap::new(), HashMap::new(), None);
     let rm = nth(0, ls);
     let vloc = nth(1, ls);
     let i64sp = nth(2, ls);

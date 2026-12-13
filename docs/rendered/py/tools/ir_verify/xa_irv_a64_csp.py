@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 161 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 162 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2648,6 +2648,29 @@ def xav_a64_csp_step_raw(st: list[Any], ins: list[Any], j: int, cx: list[Any]) -
     else:
         return xav_a64_csp_step_mem(st, ins, j, cx)
 
+# Apply one checked `l.select` def anchor `(sl tk)` onto `s` using `s0[sl]` and arm `specs`: accepts a matching `csel`
+# or valid arm copy, clobbers a pure-variable heap-`val` `csel` with a definite wrong operand, and drops non-selects.
+# local
+def xav_a64_csp_apply_lsel(s: list[Any], s0: list[Any], sl: int, tk, src, specs: list[Any], gcs: dict[Any, Any], nm, kill_p) -> list[Any]:
+    cur = al_at(s0, sl)
+    s1 = xav_a64_csp_kill_if(s, nm, kill_p, gcs)
+    if (pairp(cur) and al_eq(head(cur), sym("csel"))):
+        if al_truthy(xav_a64_csp_sel_match_p(cur, specs, gcs)):
+            return map_put(s1, sl, tk)
+        elif ((not al_truthy(xav_a64_csp_specs_has_k_p(specs))) and
+            (al_truthy(xav_a64_csp_def_wrong_sel_op_p(nth(1, cur), specs, gcs)) or
+                al_truthy(xav_a64_csp_def_wrong_sel_op_p(nth(2, cur), specs, gcs)))):
+            return map_put(s1, sl, sym("clob"))
+        else:
+            return s1
+    elif ((not (src is None)) and al_truthy(xav_a64_csp_sel_op_ok_p(cur, specs, gcs))):
+        return map_put(s1, sl, tk)
+    elif ((not al_truthy(xav_a64_csp_specs_has_k_p(specs))) and
+        ((pairp(cur) and al_eq(head(cur), sym("i"))) or al_truthy(xav_a64_csp_dp_tok_p(cur)))):
+        return map_put(s1, sl, sym("clob"))
+    else:
+        return s1
+
 # State after instruction `ins` at `j` with its checked def anchors applied: each `(token slot . root-p)` writes the token
 # into the slot (the anchor of an identity-class root first drops the name from every older copy).
 # An anchor on a register move or frame reload (xav-a64-csp-copy-src) also names the copied bits: when the source held a fresh word `(i . J)`, every copy of
@@ -2674,8 +2697,15 @@ def xav_a64_csp_step(st: list[Any], ins: list[Any], j: int, cx: list[Any]) -> li
                     lambda src:
                         (
                             lambda tk:
-                                (s if (al_truthy(xav_a64_csp_frame_tok_p(al_at(s0, sl))) or
-                                    al_truthy(xav_a64_csp_tc_tok_p(al_at(s0, sl)))) else (s if pairp(xav_a64_csp_tnames(src)) else (xav_a64_csp_subst_tok(map_put(xav_a64_csp_kill_if(s, tail(head(d)), tail(tail(d)), al_at(cx, 6)), sl, tk), src, tk) if (pairp(src) and al_eq(head(src), sym("i"))) else map_put(xav_a64_csp_kill_if(s, tail(head(d)), tail(tail(d)), al_at(cx, 6)), sl, tk))))
+                                (
+                                    lambda specs:
+                                        (s if (al_truthy(xav_a64_csp_frame_tok_p(al_at(s0, sl))) or
+                                            al_truthy(xav_a64_csp_tc_tok_p(al_at(s0, sl)))) else (xav_a64_csp_apply_lsel(s, s0, sl, tk, src, specs, al_at(cx, 6), tail(head(d)), tail(tail(d))) if pairp(specs) else (s if pairp(xav_a64_csp_tnames(src)) else (xav_a64_csp_subst_tok(map_put(xav_a64_csp_kill_if(s, tail(head(d)), tail(tail(d)), al_at(cx, 6)), sl, tk), src, tk) if (pairp(src) and al_eq(head(src), sym("i"))) else map_put(xav_a64_csp_kill_if(s, tail(head(d)), tail(tail(d)), al_at(cx, 6)), sl, tk)))))
+                                )((
+                                        al_map_get_or(al_at(cx, 7), tail(head(d)), None)
+                                        if ((al_len(cx) > 7) and pairp(head(d)))
+                                        else None
+                                    ))
                         )((
                                 cons(sym("f0"), tail(head(d)))
                                 if (al_truthy(xav_a64_csp_tag0_p(al_at(s0, sl), al_at(cx, 6))) and

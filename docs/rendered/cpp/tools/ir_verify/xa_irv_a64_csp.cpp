@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 161 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 162 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3926,6 +3926,33 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// Apply one checked `l.select` def anchor `(sl tk)` onto `s` using `s0[sl]` and arm `specs`: accepts a matching `csel`
+/// or valid arm copy, clobbers a pure-variable heap-`val` `csel` with a definite wrong operand, and drops non-selects.
+// local
+[[nodiscard]] std::vector<AlVal> xav_a64_csp_apply_lsel(std::vector<AlVal> s, std::vector<AlVal> s0, int64_t sl, auto tk, auto src, std::vector<AlVal> specs, AlMap gcs, auto nm, auto kill_p) {
+  const auto cur = al_at(s0, sl);
+  const auto s1 = xav_a64_csp_kill_if(s, nm, kill_p, gcs);
+  if (al_is_pair(cur) && al_eq(al_head(cur), al_sym("csel"))) {
+    if (al_truthy(xav_a64_csp_sel_match_p(cur, specs, gcs))) {
+      return al_put(s1, sl, tk);
+    } else if ((!al_truthy(xav_a64_csp_specs_has_k_p(specs))) &&
+      (al_truthy(xav_a64_csp_def_wrong_sel_op_p(al_nth(int64_t{1}, cur), specs, gcs)) ||
+        al_truthy(xav_a64_csp_def_wrong_sel_op_p(al_nth(int64_t{2}, cur), specs, gcs)))) {
+      return al_put(s1, sl, al_sym("clob"));
+    } else {
+      return s1;
+    }
+  } else if ((!al_is_null(src)) && al_truthy(xav_a64_csp_sel_op_ok_p(cur, specs, gcs))) {
+    return al_put(s1, sl, tk);
+  } else if ((!al_truthy(xav_a64_csp_specs_has_k_p(specs))) &&
+    ((al_is_pair(cur) && al_eq(al_head(cur), al_sym("i"))) ||
+      al_truthy(xav_a64_csp_dp_tok_p(cur)))) {
+    return al_put(s1, sl, al_sym("clob"));
+  } else {
+    return s1;
+  }
+}
+
 /// State after instruction `ins` at `j` with its checked def anchors applied: each `(token slot . root-p)` writes the token
 /// into the slot (the anchor of an identity-class root first drops the name from every older copy).
 /// An anchor on a register move or frame reload (xav-a64-csp-copy-src) also names the copied bits: when the source held a fresh word `(i . J)`, every copy of
@@ -3966,8 +3993,21 @@ template <typename C> inline auto al_reverse(const C& xs) {
           return al_head(d);
         }
       }();
+      const auto specs = al_if(((al_len(cx) > int64_t{7}) && al_is_pair(al_head(d))), [&]() { return al_map_get_or(al_at_c<7>(cx), al_tail(al_head(d)), nullptr); }, [&]() { return nullptr; });
       if (xav_a64_csp_frame_tok_p(al_at(s0, sl)) || al_truthy(xav_a64_csp_tc_tok_p(al_at(s0, sl)))) {
         return s;
+      } else if (al_is_pair(specs)) {
+        return xav_a64_csp_apply_lsel(
+          s,
+          s0,
+          sl,
+          tk,
+          src,
+          specs,
+          al_at_c<6>(cx),
+          al_tail(al_head(d)),
+          al_tail(al_tail(d))
+        );
       } else if (al_is_pair(xav_a64_csp_tnames(src))) {
         return s;
       } else if (al_is_pair(src) && al_eq(al_head(src), al_sym("i"))) {

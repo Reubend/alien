@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 312 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 313 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3988,24 +3988,30 @@ def xa_air_ra_remat_filter_i64(blocks, nb: int, defs, split):
     else:
         return xa_air_ra_remat_prune_wide_i64(ks, defs, xa_air_ra_remat_cnt_blks(blocks, 0, nb, split, {}), 8, split)
 
-# Collects x86-64 root `val` regs (`rm`), GPR-resident `i64` regs (`vloc`), and whether any `i64` spilled (`i64sp`).
+# Builds a map `vid -> t` for intervals in `ivs` that cross a call or safepoint.
 # local
-def xa_air_ra_rvb_locs(vregs, i: int, n: int, loc_map, rm, vloc, i64sp):
+def xa_air_ra_rvb_cross_map(ivs, m):
+    if (ivs is None):
+        return m
+    else:
+        iv = head(ivs)
+        return xa_air_ra_rvb_cross_map(tail(ivs), (map_put(m, iv[0], True) if al_truthy(xa_air_ra_iv_crosses_any_p(iv)) else m))
+
+# Collects x86-64 GPR-resident `val` regs (`rm`), `i64` GPR/crossing-`'spill` locs (`vloc`), and whether any `i64` spilled.
+# local
+def xa_air_ra_rvb_locs(vregs, i: int, n: int, loc_map, cm, rm, vloc, i64sp):
     if (i >= n):
         return [rm, vloc, i64sp]
     else:
         vr = al_vec_ref(vregs, i)
+        vid = vr[0]
         rep = vr[2]
         nm = vr[1]
-        loc = loc_map.get(vr[0])
-        return xa_air_ra_rvb_locs(vregs, al_wrap((i + 1)), n, loc_map, (
-            map_put(rm, nm, loc)
-            if (al_equal(rep, "val") and
-                (al_equal(loc, "rbx") or al_equal(loc, "r14") or al_equal(loc, "r15")))
-            else rm
-        ), (map_put(vloc, nm, loc) if (al_equal(rep, "i64") and stringp(loc)) else vloc), (i64sp if al_truthy(i64sp) else (xa_air_ra_any_slot_p(loc) if al_equal(rep, "i64") else None)))
+        loc = loc_map.get(vid)
+        sp = (xa_air_ra_any_slot_p(loc) if al_equal(rep, "i64") else None)
+        return xa_air_ra_rvb_locs(vregs, al_wrap((i + 1)), n, loc_map, cm, (map_put(rm, nm, loc) if (al_equal(rep, "val") and stringp(loc)) else rm), (map_put(vloc, nm, loc) if (al_equal(rep, "i64") and stringp(loc)) else (map_put(vloc, nm, sym("spill")) if (al_truthy(sp) and (vid in cm)) else vloc)), (i64sp if al_truthy(i64sp) else sp))
 
-# Scans block `b`'s instructions for GPR-resident `(l.val.bits fix_var)` copies, returning nil on arena ops.
+# Scans block `b`'s instructions for `(l.val.bits fix_var)` copies (root-split GPR or spilled `i64`), nil on arena ops.
 # local
 def xa_air_ra_rvb_scan_insts(insts, i: int, n: int, b: int, valtbl, rm, vloc, defs, bad, vbd, dup):
     if (i >= n):
@@ -4035,33 +4041,40 @@ def xa_air_ra_rvb_scan_insts(insts, i: int, n: int, b: int, valtbl, rm, vloc, de
                                                                     (
                                                                         lambda rx:
                                                                             (
-                                                                                lambda ent:
+                                                                                lambda rt:
                                                                                     (
-                                                                                        (
+                                                                                        lambda ent:
                                                                                             (
                                                                                                 (
                                                                                                     (
                                                                                                         (
-                                                                                                            (xa_air_v_has_fact_p(nth(2, ent), "fix") if (not (ent is None)) else None)
-                                                                                                            if (not (y in bad))
+                                                                                                            (
+                                                                                                                (
+                                                                                                                    (xa_air_v_has_fact_p(nth(2, ent), "fix") if (not (ent is None)) else None)
+                                                                                                                    if (not (y in bad))
+                                                                                                                    else None
+                                                                                                                )
+                                                                                                                if (not (y in defs))
+                                                                                                                else None
+                                                                                                            )
+                                                                                                            if (not (x in defs))
                                                                                                             else None
                                                                                                         )
-                                                                                                        if (not (y in defs))
+                                                                                                        if al_truthy((
+                                                                                                            True
+                                                                                                            if al_eq(ly, sym("spill"))
+                                                                                                            else (al_bool((not al_equal(ly, rx))) if al_truthy(rt) else None)
+                                                                                                        ))
                                                                                                         else None
                                                                                                     )
-                                                                                                    if (not (x in defs))
+                                                                                                    if (not (ly is None))
                                                                                                     else None
                                                                                                 )
-                                                                                                if (not al_equal(ly, rx))
+                                                                                                if (not (rx is None))
                                                                                                 else None
                                                                                             )
-                                                                                            if (not (ly is None))
-                                                                                            else None
-                                                                                        )
-                                                                                        if (not (rx is None))
-                                                                                        else None
-                                                                                    )
-                                                                            )((None if (rx is None) else xa_air_v_val_entry(x, valtbl)))
+                                                                                    )((None if (rx is None) else xa_air_v_val_entry(x, valtbl)))
+                                                                            )((al_equal(rx, "rbx") or (al_equal(rx, "r14") or al_equal(rx, "r15"))))
                                                                     )(rm.get(x))
                                                             )(vloc.get(y))
                                                     )(nth(1, head(as_)))
@@ -4168,10 +4181,12 @@ def xa_air_ra_rvb_install(ks, vbd, defs, split):
         k = head(ks)
         return xa_air_ra_rvb_install(tail(ks), vbd, map_put(defs, k, tail(vbd.get(k))), map_put(split, k, True))
 
-# On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block GPR-resident `(l.val.bits fix_var)` copies
-# whose proven-fixnum `val` lives in a root GPR (`rbx`/`r14`/`r15`), freeing the copy's scratch GPR.
-def xa_air_ra_remat_vb_x64(blocks, nb: int, valtbl, vregs, loc_map, defs, bad, split0):
-    ls = xa_air_ra_rvb_locs(vregs, 0, al_len(vregs), loc_map, {}, {}, None)
+# On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block `(l.val.bits fix_var)` copies that either
+# hold a duplicate scratch GPR beside a root-GPR `val` or spill across a call/safepoint while their `val` is in a GPR.
+def xa_air_ra_remat_vb_x64(blocks, nb: int, valtbl, vregs, ra_res, defs, bad, split0):
+    ivinfo = xa_air_ra_res_ivinfo(ra_res)
+    cm = ({} if (ivinfo is None) else xa_air_ra_rvb_cross_map(xa_air_ra_ivinfo_ivs(ivinfo), {}))
+    ls = xa_air_ra_rvb_locs(vregs, 0, al_len(vregs), xa_air_ra_res_loc_map(ra_res), cm, {}, {}, None)
     rm = nth(0, ls)
     vloc = nth(1, ls)
     i64sp = nth(2, ls)

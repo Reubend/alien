@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 312 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 313 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -6514,41 +6514,54 @@ template <typename A = AlVal>
   }
 }
 
-/// Collects x86-64 root `val` regs (`rm`), GPR-resident `i64` regs (`vloc`), and whether any `i64` spilled (`i64sp`).
+/// Builds a map `vid -> t` for intervals in `ivs` that cross a call or safepoint.
 // local
-[[nodiscard]] AlVal xa_air_ra_rvb_locs(auto vregs, int64_t i, int64_t n, auto loc_map, auto rm, auto vloc, auto i64sp) {
+[[nodiscard]] AlVal xa_air_ra_rvb_cross_map(auto ivs, auto m) {
+  if (al_is_null(ivs)) {
+    return m;
+  } else {
+    const auto iv = al_head(ivs);
+    return xa_air_ra_rvb_cross_map(
+      al_tail(ivs),
+      al_if(al_truthy(xa_air_ra_iv_crosses_any_p(iv)), [&]() { return al_put(m, al_at_c<0>(iv), true); }, [&]() { return m; })
+    );
+  }
+}
+
+/// Collects x86-64 GPR-resident `val` regs (`rm`), `i64` GPR/crossing-`'spill` locs (`vloc`), and whether any `i64` spilled.
+// local
+[[nodiscard]] AlVal xa_air_ra_rvb_locs(auto vregs, int64_t i, int64_t n, auto loc_map, auto cm, auto rm, auto vloc, auto i64sp) {
   if (i >= n) {
     return al_list(rm, vloc, i64sp);
   } else {
     const auto vr = al_vec_ref(vregs, i);
+    const auto vid = al_at_c<0>(vr);
     const auto rep = al_at_c<2>(vr);
     const auto nm = al_at_c<1>(vr);
-    const auto loc = al_get(loc_map, al_at_c<0>(vr));
+    const auto loc = al_get(loc_map, vid);
+    const auto sp = al_and(al_equal(rep, "i64"), [&]() -> AlVal { return xa_air_ra_any_slot_p(loc); });
     return xa_air_ra_rvb_locs(
       vregs,
       al_fx_add(i, int64_t{1}),
       n,
       loc_map,
+      cm,
+      al_if((al_equal(rep, "val") && al_is_str(loc)), [&]() { return al_put(rm, nm, loc); }, [&]() { return rm; }),
       [&]() -> AlVal {
-        if (al_equal(rep, "val") &&
-          (al_equal(loc, "rbx") || al_equal(loc, "r14") || al_equal(loc, "r15"))) {
-          return al_put(rm, nm, loc);
+        if (al_equal(rep, "i64") && al_is_str(loc)) {
+          return al_put(vloc, nm, loc);
+        } else if (al_truthy(sp) && al_has(cm, vid)) {
+          return al_put(vloc, nm, al_sym("spill"));
         } else {
-          return rm;
+          return vloc;
         }
       }(),
-      al_if((al_equal(rep, "i64") && al_is_str(loc)), [&]() { return al_put(vloc, nm, loc); }, [&]() { return vloc; }),
-      al_or(
-        i64sp,
-        [&]() -> AlVal {
-          return al_and(al_equal(rep, "i64"), [&]() -> AlVal { return xa_air_ra_any_slot_p(loc); });
-        }
-      )
+      al_or(i64sp, [&]() -> AlVal { return sp; })
     );
   }
 }
 
-/// Scans block `b`'s instructions for GPR-resident `(l.val.bits fix_var)` copies, returning nil on arena ops.
+/// Scans block `b`'s instructions for `(l.val.bits fix_var)` copies (root-split GPR or spilled `i64`), nil on arena ops.
 // local
 [[nodiscard]] AlVal xa_air_ra_rvb_scan_insts(auto insts, int64_t i, int64_t n, int64_t b, auto valtbl, auto rm, auto vloc, auto defs, auto bad, auto vbd, auto dup) {
   if (i >= n) {
@@ -6590,6 +6603,7 @@ template <typename A = AlVal>
                                         const auto x = al_nth(int64_t{1}, al_head(as));
                                         const auto ly = al_get(vloc, y);
                                         const auto rx = al_get(rm, x);
+                                        const auto rt = (al_equal(rx, "rbx") || al_equal(rx, "r14") || al_equal(rx, "r15"));
                                         const auto ent = al_if(al_is_null(rx), [&]() { return nullptr; }, [&]() { return xa_air_v_val_entry(x, valtbl); });
                                         return al_and(
                                           (!al_is_null(rx)),
@@ -6598,7 +6612,12 @@ template <typename A = AlVal>
                                               (!al_is_null(ly)),
                                               [&]() -> AlVal {
                                                 return al_and(
-                                                  (!(al_equal(ly, rx))),
+                                                  al_or(
+                                                    al_eq(ly, al_sym("spill")),
+                                                    [&]() -> AlVal {
+                                                      return al_and(rt, [&]() -> AlVal { return (!(al_equal(ly, rx))); });
+                                                    }
+                                                  ),
                                                   [&]() -> AlVal {
                                                     return al_and(
                                                       (!(al_has(defs, x))),
@@ -6824,10 +6843,21 @@ template <typename A = AlVal>
   }
 }
 
-/// On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block GPR-resident `(l.val.bits fix_var)` copies
-/// whose proven-fixnum `val` lives in a root GPR (`rbx`/`r14`/`r15`), freeing the copy's scratch GPR.
-[[nodiscard]] AlVal xa_air_ra_remat_vb_x64(auto blocks, int64_t nb, auto valtbl, auto vregs, auto loc_map, auto defs, auto bad, auto split0) {
-  const auto ls = xa_air_ra_rvb_locs(vregs, int64_t{0}, al_len(vregs), loc_map, AlMap{}, AlMap{}, nullptr);
+/// On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block `(l.val.bits fix_var)` copies that either
+/// hold a duplicate scratch GPR beside a root-GPR `val` or spill across a call/safepoint while their `val` is in a GPR.
+[[nodiscard]] AlVal xa_air_ra_remat_vb_x64(auto blocks, int64_t nb, auto valtbl, auto vregs, auto ra_res, auto defs, auto bad, auto split0) {
+  const auto ivinfo = xa_air_ra_res_ivinfo(ra_res);
+  const auto cm = al_if(al_is_null(ivinfo), [&]() { return AlMap{}; }, [&]() { return xa_air_ra_rvb_cross_map(xa_air_ra_ivinfo_ivs(ivinfo), AlMap{}); });
+  const auto ls = xa_air_ra_rvb_locs(
+    vregs,
+    int64_t{0},
+    al_len(vregs),
+    xa_air_ra_res_loc_map(ra_res),
+    cm,
+    AlMap{},
+    AlMap{},
+    nullptr
+  );
   const auto rm = al_nth(int64_t{0}, ls);
   const auto vloc = al_nth(int64_t{1}, ls);
   const auto i64sp = al_nth(int64_t{2}, ls);

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 312 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 313 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -4727,25 +4727,34 @@ export function xaAirRaRematFilterI64(blocks: unknown, nb: bigint, defs: unknown
   }
 }
 
-/** Collects x86-64 root `val` regs (`rm`), GPR-resident `i64` regs (`vloc`), and whether any `i64` spilled (`i64sp`). */
+/** Builds a map `vid -> t` for intervals in `ivs` that cross a call or safepoint. */
 // local
-function xaAirRaRvbLocs(vregs: unknown, i: bigint, n: bigint, locMap: unknown, rm: unknown, vloc: unknown, i64sp: unknown): unknown {
+function xaAirRaRvbCrossMap(ivs: unknown, m: unknown): unknown {
+  if ((ivs === null)) {
+    return m;
+  } else {
+    const iv = head(ivs);
+    return xaAirRaRvbCrossMap(tail(ivs), (al_truthy(xaAirRaIvCrossesAnyP(iv)) ? mapPut(m, al_vec_ref(iv, 0n), true) : m));
+  }
+}
+
+/** Collects x86-64 GPR-resident `val` regs (`rm`), `i64` GPR/crossing-`'spill` locs (`vloc`), and whether any `i64` spilled. */
+// local
+function xaAirRaRvbLocs(vregs: unknown, i: bigint, n: bigint, locMap: unknown, cm: unknown, rm: unknown, vloc: unknown, i64sp: unknown): unknown {
   if ((i >= n)) {
     return [rm, vloc, i64sp];
   } else {
     const vr = al_vec_ref(vregs, i);
+    const vid = al_vec_ref(vr, 0n);
     const rep = al_vec_ref(vr, 2n);
     const nm = al_vec_ref(vr, 1n);
-    const loc = (locMap.get(al_vec_ref(vr, 0n)) ?? null);
-    return xaAirRaRvbLocs(vregs, al_wrap((i + 1n)), n, locMap, (
-      (al_equal(rep, "val") && (al_equal(loc, "rbx") || al_equal(loc, "r14") || al_equal(loc, "r15")))
-        ? mapPut(rm, nm, loc)
-        : rm
-    ), ((al_equal(rep, "i64") && stringp(loc)) ? mapPut(vloc, nm, loc) : vloc), (al_truthy(i64sp) ? i64sp : (al_equal(rep, "i64") ? xaAirRaAnySlotP(loc) : null)));
+    const loc = (locMap.get(vid) ?? null);
+    const sp = (al_equal(rep, "i64") ? xaAirRaAnySlotP(loc) : null);
+    return xaAirRaRvbLocs(vregs, al_wrap((i + 1n)), n, locMap, cm, ((al_equal(rep, "val") && stringp(loc)) ? mapPut(rm, nm, loc) : rm), ((al_equal(rep, "i64") && stringp(loc)) ? mapPut(vloc, nm, loc) : ((al_truthy(sp) && cm.has(vid)) ? mapPut(vloc, nm, sym("spill")) : vloc)), (al_truthy(i64sp) ? i64sp : sp));
   }
 }
 
-/** Scans block `b`'s instructions for GPR-resident `(l.val.bits fix_var)` copies, returning nil on arena ops. */
+/** Scans block `b`'s instructions for `(l.val.bits fix_var)` copies (root-split GPR or spilled `i64`), nil on arena ops. */
 // local
 function xaAirRaRvbScanInsts(insts: unknown, i: bigint, n: bigint, b: bigint, valtbl: unknown, rm: unknown, vloc: unknown, defs: unknown, bad: unknown, vbd: unknown, dup: unknown): unknown {
   if ((i >= n)) {
@@ -4779,13 +4788,14 @@ function xaAirRaRvbScanInsts(insts: unknown, i: bigint, n: bigint, b: bigint, va
                                         const x = nth(1n, head(as));
                                         const ly = (vloc.get(y) ?? null);
                                         const rx = (rm.get(x) ?? null);
+                                        const rt = (al_equal(rx, "rbx") || (al_equal(rx, "r14") || al_equal(rx, "r15")));
                                         const ent = ((rx === null) ? null : xaAirVValEntry(x, valtbl));
                                         return (
                                           (!(rx === null))
                                             ? (
                                               (!(ly === null))
                                                 ? (
-                                                  (!(al_equal(ly, rx)))
+                                                  al_truthy((al_eq(ly, sym("spill")) ? true : (al_truthy(rt) ? al_bool((!(al_equal(ly, rx)))) : null)))
                                                     ? (
                                                       (!defs.has(x))
                                                         ? (
@@ -4911,11 +4921,13 @@ function xaAirRaRvbInstall(ks: unknown, vbd: unknown, defs: unknown, split: unkn
 }
 
 /**
- * On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block GPR-resident `(l.val.bits fix_var)` copies
- * whose proven-fixnum `val` lives in a root GPR (`rbx`/`r14`/`r15`), freeing the copy's scratch GPR.
+ * On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block `(l.val.bits fix_var)` copies that either
+ * hold a duplicate scratch GPR beside a root-GPR `val` or spill across a call/safepoint while their `val` is in a GPR.
  */
-export function xaAirRaRematVbX64(blocks: unknown, nb: bigint, valtbl: unknown, vregs: unknown, locMap: unknown, defs: unknown, bad: unknown, split0: unknown): unknown {
-  const ls = xaAirRaRvbLocs(vregs, 0n, al_len(vregs), locMap, new Map(), new Map(), null);
+export function xaAirRaRematVbX64(blocks: unknown, nb: bigint, valtbl: unknown, vregs: unknown, raRes: unknown, defs: unknown, bad: unknown, split0: unknown): unknown {
+  const ivinfo = xaAirRaResIvinfo(raRes);
+  const cm = ((ivinfo === null) ? new Map() : xaAirRaRvbCrossMap(xaAirRaIvinfoIvs(ivinfo), new Map()));
+  const ls = xaAirRaRvbLocs(vregs, 0n, al_len(vregs), xaAirRaResLocMap(raRes), cm, new Map(), new Map(), null);
   const rm = nth(0n, ls);
   const vloc = nth(1n, ls);
   const i64sp = nth(2n, ls);

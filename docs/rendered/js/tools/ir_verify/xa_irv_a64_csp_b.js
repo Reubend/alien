@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 126 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 128 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2929,6 +2929,73 @@ function xavA64CspRawRoots(af, cm, ov, eqv, gcs) {
   }), new Map(), cm);
 }
 
+/** Spec list `((v . root) ...)` / `((k . word) ...)` for one `l.select` arm `arg`, or `'skip` for non-scalar constants. */
+// local
+/** @param {ReadonlyMap<unknown, unknown>} eqv @param {ReadonlyMap<unknown, unknown>} consts @returns {unknown} */
+function xavA64CspLselArmSpecs(arg, eqv, consts) {
+  if ((arg === null)) {
+    return [cons(sym("k"), 7n)];
+  } else if (al_eq(arg, true)) {
+    return [cons(sym("k"), 15n)];
+  } else if (symbolp(arg)) {
+    const v = xavA64CspAtom(arg);
+    const r = xavA64CspRoot(eqv, v, 16n);
+    if (consts.has(v)) {
+      const cw = (consts.get(v) ?? null);
+      if (al_truthy(fixnump(cw))) {
+        return [cons(sym("v"), r), cons(sym("k"), cw)];
+      } else {
+        return sym("skip");
+      }
+    } else {
+      return [cons(sym("v"), r)];
+    }
+  } else if ((pairp(arg) && al_equal(xavA64CspHead(arg), "i") && al_truthy(fixnump(nth(1n, arg))))) {
+    return [cons(sym("k"), al_wrap((nth(1n, arg) << 3n)))];
+  } else {
+    return sym("skip");
+  }
+}
+
+/** Map `root -> arm-specs` for heap-pointer `val`-typed `l.select` instructions in `af` with trackable arm operands. */
+// local
+/** @param {readonly unknown[]} af @param {ReadonlyMap<unknown, unknown>} eqv @param {ReadonlyMap<unknown, unknown>} gcs @param {ReadonlyMap<unknown, unknown>} consts @returns {ReadonlyMap<unknown, unknown>} */
+function xavA64CspLselMap(af, eqv, gcs, consts) {
+  return xavListFold(
+    ((m, b) => {
+      return xavListFold(
+        ((m2, pi) => {
+          const ds = nth(0n, pi);
+          const args = nth(2n, pi);
+          if ((al_equal(nth(1n, pi), "l.select") &&
+            pairp(ds) &&
+            (tail(ds) === null) &&
+            (xavListLen(args) === 3n))) {
+            const rt = xavA64CspRoot(eqv, head(head(ds)), 16n);
+            if ((!(al_truthy(member(al_map_get_or(gcs, rt, null), [true, sym("tag0")]))))) {
+              return m2;
+            } else {
+              const s1 = xavA64CspLselArmSpecs(nth(1n, args), eqv, consts);
+              const s2 = xavA64CspLselArmSpecs(nth(2n, args), eqv, consts);
+              if ((al_eq(s1, sym("skip")) || al_eq(s2, sym("skip")))) {
+                return m2;
+              } else {
+                return mapPut(m2, rt, append(s1, s2));
+              }
+            }
+          } else {
+            return m2;
+          }
+        }),
+        m,
+        al_at(b, 3n)
+      );
+    }),
+    new Map(),
+    al_at(af, 1n)
+  );
+}
+
 /** The token abstract interpretation and its check pass (A-CSP-2..6) for one entry. */
 // local
 /** @param {readonly unknown[]} prep @param {readonly unknown[]} v @param {ReadonlyMap<unknown, unknown>} cm @param {ReadonlyMap<unknown, unknown>} sm @param {ReadonlyMap<unknown, unknown>} bound @param {ReadonlyMap<unknown, unknown>} dm @param {bigint} nn @param {readonly unknown[]} fent @param {readonly unknown[]} sp @param {ReadonlyMap<unknown, unknown>} al @returns {(string | null)} */
@@ -2942,8 +3009,10 @@ function xavA64CspTokens(prep, af, v, cm, sm, b, bound, dm, nn, fent, sp, al) {
   }), new Map(), cm);
   const eqv = xavA64CspEqv(af, al);
   const gcs = xavA64CspGcNames(eqv, af, al_at(prep, 7n));
+  const consts = (vecp(af) ? xavA64CspConsts(af) : new Map());
   const cdm0 = xavA64CspCanonDefs((dm.has(-2n) ? mapDel(dm, -2n) : dm), eqv);
   const cdm = (vecp(af) ? xavA64CspDupValDefs(af, v, ov, eqv, cdm0, 0n, n) : cdm0);
+  const smap = (vecp(af) ? xavA64CspLselMap(af, eqv, gcs, consts) : new Map());
   const cx0 = [
     cdm,
     facts,
@@ -2951,7 +3020,8 @@ function xavA64CspTokens(prep, af, v, cm, sm, b, bound, dm, nn, fent, sp, al) {
     nn,
     new Map(),
     (vecp(af) ? xavA64CspRawRoots(af, cm, ov, eqv, gcs) : new Map()),
-    gcs
+    gcs,
+    smap
   ];
   const li = (vecp(af) ? xavA64CspLiveIn(af) : null);
   const ax = [
@@ -2964,7 +3034,7 @@ function xavA64CspTokens(prep, af, v, cm, sm, b, bound, dm, nn, fent, sp, al) {
     al_map_get_or(dm, -2n, new Map()),
     (vecp(af) ? xavA64CspParamTc(al_at(af, 4n), 0n, 0n, 0n, null, eqv) : null),
     gcs,
-    (vecp(af) ? xavA64CspConsts(af) : new Map()),
+    consts,
     li
   ];
   const bstart = (vecp(b) ? xavA64CspDupStarts(ov, 1n, n, xavA64CspBstarts(af, al_at(b, 1n))) : new Map());

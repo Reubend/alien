@@ -5262,7 +5262,7 @@ fun xaAirRaRematFn(airFn: Any?, mfn: Any?, raRes: Any?, target: Any?): Any? {
                     nb,
                     xaAirFnValtbl(airFn),
                     vregs,
-                    locMap,
+                    raRes,
                     nth(0L, sc),
                     nth(1L, sc),
                     split0

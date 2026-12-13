@@ -4539,7 +4539,7 @@ export function xaAirRaRematFn(airFn: unknown, mfn: unknown, raRes: unknown, tar
     const hasLoop = xaAirOptLicmHasRetreatP(blocks, 0n, nb, bmap);
     const aug = (
       (al_equal(tname, "x86-64") && al_truthy(hasLoop))
-        ? xaAirRaRematVbX64(blocks, nb, xaAirFnValtbl(airFn), vregs, locMap, nth(0n, sc), nth(1n, sc), split0)
+        ? xaAirRaRematVbX64(blocks, nb, xaAirFnValtbl(airFn), vregs, raRes, nth(0n, sc), nth(1n, sc), split0)
         : cons(nth(0n, sc), split0)
     );
     const defs = head(aug);

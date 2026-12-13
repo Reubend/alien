@@ -5475,7 +5475,7 @@ xa_air_ra_remat_fn(AirFn, Mfn, RaRes, Target) ->
                         Nb,
                         xa_air_fn_valtbl(AirFn),
                         Vregs,
-                        LocMap,
+                        RaRes,
                         al_nth(0, Sc),
                         al_nth(1, Sc),
                         Split0

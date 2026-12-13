@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 126 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 128 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2277,6 +2277,62 @@ def xav_a64_csp_raw_roots(af: list[Any], cm: dict[Any, Any], ov: list[Any], eqv:
             )
     )((al_at(ov, j) if ((j >= 0) and (j < al_len(ov))) else None))), {}, cm)
 
+# Spec list `((v . root) ...)` / `((k . word) ...)` for one `l.select` arm `arg`, or `'skip` for non-scalar constants.
+# local
+def xav_a64_csp_lsel_arm_specs(arg, eqv: dict[Any, Any], consts: dict[Any, Any]) -> Any:
+    if (arg is None):
+        return [cons(sym("k"), 7)]
+    elif al_eq(arg, True):
+        return [cons(sym("k"), 15)]
+    elif symbolp(arg):
+        v = xav_a64_csp_atom(arg)
+        r = xav_a64_csp_root(eqv, v, 16)
+        if (v in consts):
+            cw = consts.get(v)
+            if al_truthy(fixnump(cw)):
+                return [cons(sym("v"), r), cons(sym("k"), cw)]
+            else:
+                return sym("skip")
+        else:
+            return [cons(sym("v"), r)]
+    elif (pairp(arg) and al_equal(xav_a64_csp_head(arg), "i") and al_truthy(fixnump(nth(1, arg)))):
+        return [cons(sym("k"), al_wrap((nth(1, arg) << 3)))]
+    else:
+        return sym("skip")
+
+# Map `root -> arm-specs` for heap-pointer `val`-typed `l.select` instructions in `af` with trackable arm operands.
+# local
+def xav_a64_csp_lsel_map(af: list[Any], eqv: dict[Any, Any], gcs: dict[Any, Any], consts: dict[Any, Any]) -> dict[Any, Any]:
+    return xav_list_fold(
+        (lambda m, b: xav_list_fold(
+            (lambda m2, pi: (
+                lambda ds, args:
+                    (
+                        (
+                            lambda rt:
+                                (
+                                    m2
+                                    if (not al_truthy(member(al_map_get_or(gcs, rt, None), [True, sym("tag0")])))
+                                    else (
+                                        lambda s1, s2:
+                                            (m2 if (al_eq(s1, sym("skip")) or al_eq(s2, sym("skip"))) else map_put(m2, rt, append(s1, s2)))
+                                    )(xav_a64_csp_lsel_arm_specs(nth(1, args), eqv, consts), xav_a64_csp_lsel_arm_specs(nth(2, args), eqv, consts))
+                                )
+                        )(xav_a64_csp_root(eqv, head(head(ds)), 16))
+                        if (al_equal(nth(1, pi), "l.select") and
+                            pairp(ds) and
+                            (tail(ds) is None) and
+                            al_num_eq(xav_list_len(args), 3))
+                        else m2
+                    )
+            )(nth(0, pi), nth(2, pi))),
+            m,
+            al_at(b, 3)
+        )),
+        {},
+        al_at(af, 1)
+    )
+
 # The token abstract interpretation and its check pass (A-CSP-2..6) for one entry.
 # local
 def xav_a64_csp_tokens(prep: list[Any], af, v: list[Any], cm: dict[Any, Any], sm: dict[Any, Any], b, bound: dict[Any, Any], dm: dict[Any, Any], nn: int, fent: list[Any], sp: list[Any], al: dict[Any, Any]) -> str | None:
@@ -2287,8 +2343,10 @@ def xav_a64_csp_tokens(prep: list[Any], af, v: list[Any], cm: dict[Any, Any], sm
     facts = al_map_fold((lambda m, j, r: map_put(m, j, xav_a64_csp_call_fact(af, r))), {}, cm)
     eqv = xav_a64_csp_eqv(af, al)
     gcs = xav_a64_csp_gc_names(eqv, af, al_at(prep, 7))
+    consts = (xav_a64_csp_consts(af) if vecp(af) else {})
     cdm0 = xav_a64_csp_canon_defs((map_del(dm, -2) if (-2 in dm) else dm), eqv)
     cdm = (xav_a64_csp_dup_val_defs(af, v, ov, eqv, cdm0, 0, n) if vecp(af) else cdm0)
+    smap = (xav_a64_csp_lsel_map(af, eqv, gcs, consts) if vecp(af) else {})
     cx0 = [
         cdm,
         facts,
@@ -2296,7 +2354,8 @@ def xav_a64_csp_tokens(prep: list[Any], af, v: list[Any], cm: dict[Any, Any], sm
         nn,
         {},
         (xav_a64_csp_raw_roots(af, cm, ov, eqv, gcs) if vecp(af) else {}),
-        gcs
+        gcs,
+        smap
     ]
     li = (xav_a64_csp_live_in(af) if vecp(af) else None)
     ax = [
@@ -2309,7 +2368,7 @@ def xav_a64_csp_tokens(prep: list[Any], af, v: list[Any], cm: dict[Any, Any], sm
         al_map_get_or(dm, -2, {}),
         (xav_a64_csp_param_tc(al_at(af, 4), 0, 0, 0, None, eqv) if vecp(af) else None),
         gcs,
-        (xav_a64_csp_consts(af) if vecp(af) else {}),
+        consts,
         li
     ]
     bstart = (xav_a64_csp_dup_starts(ov, 1, n, xav_a64_csp_bstarts(af, al_at(b, 1))) if vecp(b) else {})

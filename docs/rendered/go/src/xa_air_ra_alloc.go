@@ -5557,7 +5557,7 @@ func xaAirRaRematFn(airFn any, mfn any, raRes any, target any) any {
 					nb,
 					xaAirFnValtbl(airFn),
 					vregs,
-					locMap,
+					raRes,
 					nth(0, sc),
 					nth(1, sc),
 					split0,

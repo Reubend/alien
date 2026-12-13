@@ -6586,7 +6586,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           nb,
           xa_air_fn_valtbl(air_fn),
           vregs,
-          loc_map,
+          ra_res,
           al_nth(int64_t{0}, sc),
           al_nth(int64_t{1}, sc),
           split0

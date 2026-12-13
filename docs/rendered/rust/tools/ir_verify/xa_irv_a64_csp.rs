@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 161 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 162 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -3165,6 +3165,32 @@ fn xav_a64_csp_step_raw(st: Vec<Val>, ins: Vec<Val>, j: i64, cx: Vec<Val>) -> Ve
     }
 }
 
+/// Apply one checked `l.select` def anchor `(sl tk)` onto `s` using `s0[sl]` and arm `specs`: accepts a matching `csel`
+/// or valid arm copy, clobbers a pure-variable heap-`val` `csel` with a definite wrong operand, and drops non-selects.
+// local
+fn xav_a64_csp_apply_lsel(s: Vec<Val>, s0: Vec<Val>, sl: i64, tk: Val, src: Val, specs: Vec<Val>, gcs: HashMap<Val, Val>, nm: Val, kill_p: Val) -> Vec<Val> {
+    let cur = al_at(s0, sl);
+    let s1 = xav_a64_csp_kill_if(s, nm, kill_p, gcs);
+    if (pairp(cur) && al_eq(head(cur), sym("csel"))) {
+        if al_truthy(&(xav_a64_csp_sel_match_p(cur, specs, gcs))) {
+            map_put(s1, sl, tk)
+        } else if ((!al_truthy(&(xav_a64_csp_specs_has_k_p(specs)))) &&
+            (al_truthy(&(xav_a64_csp_def_wrong_sel_op_p(nth(1, cur), specs, gcs))) ||
+                al_truthy(&(xav_a64_csp_def_wrong_sel_op_p(nth(2, cur), specs, gcs))))) {
+            map_put(s1, sl, sym("clob"))
+        } else {
+            s1
+        }
+    } else if ((!src.is_none()) && al_truthy(&(xav_a64_csp_sel_op_ok_p(cur, specs, gcs)))) {
+        map_put(s1, sl, tk)
+    } else if ((!al_truthy(&(xav_a64_csp_specs_has_k_p(specs)))) &&
+        ((pairp(cur) && al_eq(head(cur), sym("i"))) || al_truthy(&(xav_a64_csp_dp_tok_p(cur))))) {
+        map_put(s1, sl, sym("clob"))
+    } else {
+        s1
+    }
+}
+
 /// State after instruction `ins` at `j` with its checked def anchors applied: each `(token slot . root-p)` writes the token
 /// into the slot (the anchor of an identity-class root first drops the name from every older copy).
 /// An anchor on a register move or frame reload (xav-a64-csp-copy-src) also names the copied bits: when the source held a fresh word `(i . J)`, every copy of
@@ -3197,9 +3223,16 @@ fn xav_a64_csp_step(st: Vec<Val>, ins: Vec<Val>, j: i64, cx: Vec<Val>) -> Vec<Va
             } else {
                 head(d)
             };
+            let specs = if ((cx.len() > 7) && pairp(head(d))) {
+                al_map_get_or(al_at(cx, 7), tail(head(d)), None)
+            } else {
+                None
+            };
             if (al_truthy(&(xav_a64_csp_frame_tok_p(al_at(s0, sl)))) ||
                 al_truthy(&(xav_a64_csp_tc_tok_p(al_at(s0, sl))))) {
                 s
+            } else if pairp(specs) {
+                xav_a64_csp_apply_lsel(s, s0, sl, tk, src, specs, al_at(cx, 6), tail(head(d)), tail(tail(d)))
             } else if pairp(xav_a64_csp_tnames(src)) {
                 s
             } else if (pairp(src) && al_eq(head(src), sym("i"))) {

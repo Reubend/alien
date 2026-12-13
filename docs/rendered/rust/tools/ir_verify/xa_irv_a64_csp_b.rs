@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 126 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 128 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2716,6 +2716,68 @@ fn xav_a64_csp_raw_roots(af: Vec<Val>, cm: HashMap<Val, Val>, ov: Vec<Val>, eqv:
     }), HashMap::new(), cm)
 }
 
+/// Spec list `((v . root) ...)` / `((k . word) ...)` for one `l.select` arm `arg`, or `'skip` for non-scalar constants.
+// local
+fn xav_a64_csp_lsel_arm_specs(arg: Val, eqv: HashMap<Val, Val>, consts: HashMap<Val, Val>) -> Val {
+    if arg.is_none() {
+        vec![cons(sym("k"), 7)]
+    } else if al_eq(arg, true) {
+        vec![cons(sym("k"), 15)]
+    } else if symbolp(arg) {
+        let v = xav_a64_csp_atom(arg);
+        let r = xav_a64_csp_root(eqv, v, 16);
+        if consts.contains_key(v) {
+            let cw = consts.get(v);
+            if al_truthy(&(fixnump(cw))) {
+                vec![cons(sym("v"), r), cons(sym("k"), cw)]
+            } else {
+                sym("skip")
+            }
+        } else {
+            vec![cons(sym("v"), r)]
+        }
+    } else if (pairp(arg) && (xav_a64_csp_head(arg) == "i") && al_truthy(&(fixnump(nth(1, arg))))) {
+        vec![cons(sym("k"), al_wrap((nth(1, arg) << 3)))]
+    } else {
+        sym("skip")
+    }
+}
+
+/// Map `root -> arm-specs` for heap-pointer `val`-typed `l.select` instructions in `af` with trackable arm operands.
+// local
+fn xav_a64_csp_lsel_map(af: Vec<Val>, eqv: HashMap<Val, Val>, gcs: HashMap<Val, Val>, consts: HashMap<Val, Val>) -> HashMap<Val, Val> {
+    xav_list_fold(
+        (|m: HashMap<Val, Val>, b| -> HashMap<Val, Val> {
+            xav_list_fold(
+                (|m2: HashMap<Val, Val>, pi: Vec<Val>| -> HashMap<Val, Val> {
+                    let ds = nth(0, pi);
+                    let args = nth(2, pi);
+                    if ((nth(1, pi) == "l.select") && pairp(ds) && tail(ds).is_none() && (xav_list_len(args) == 3)) {
+                        let rt = xav_a64_csp_root(eqv, head(head(ds)), 16);
+                        if (!(al_truthy(&(member(al_map_get_or(gcs, rt, None), vec![true, sym("tag0")]))))) {
+                            m2
+                        } else {
+                            let s1 = xav_a64_csp_lsel_arm_specs(nth(1, args), eqv, consts);
+                            let s2 = xav_a64_csp_lsel_arm_specs(nth(2, args), eqv, consts);
+                            if (al_eq(s1, sym("skip")) || al_eq(s2, sym("skip"))) {
+                                m2
+                            } else {
+                                map_put(m2, rt, append(s1, s2))
+                            }
+                        }
+                    } else {
+                        m2
+                    }
+                }),
+                m,
+                al_at(b, 3)
+            )
+        }),
+        HashMap::new(),
+        al_at(af, 1)
+    )
+}
+
 /// The token abstract interpretation and its check pass (A-CSP-2..6) for one entry.
 // local
 fn xav_a64_csp_tokens(prep: Vec<Val>, af: Val, v: Vec<Val>, cm: HashMap<Val, Val>, sm: HashMap<Val, Val>, b: Val, bound: HashMap<Val, Val>, dm: HashMap<Val, Val>, nn: i64, fent: Vec<Val>, sp: Vec<Val>, al: HashMap<Val, Val>) -> Option<String> {
@@ -2728,8 +2790,10 @@ fn xav_a64_csp_tokens(prep: Vec<Val>, af: Val, v: Vec<Val>, cm: HashMap<Val, Val
     }), HashMap::new(), cm);
     let eqv = xav_a64_csp_eqv(af, al);
     let gcs = xav_a64_csp_gc_names(eqv, af, al_at(prep, 7));
+    let consts = (if vecp(af) { xav_a64_csp_consts(af) } else { HashMap::new() });
     let cdm0 = xav_a64_csp_canon_defs((if dm.contains_key(-2) { map_del(dm, -2) } else { dm }), eqv);
     let cdm = (if vecp(af) { xav_a64_csp_dup_val_defs(af, v, ov, eqv, cdm0, 0, n) } else { cdm0 });
+    let smap = (if vecp(af) { xav_a64_csp_lsel_map(af, eqv, gcs, consts) } else { HashMap::new() });
     let cx0 = vec![
         cdm,
         facts,
@@ -2737,7 +2801,8 @@ fn xav_a64_csp_tokens(prep: Vec<Val>, af: Val, v: Vec<Val>, cm: HashMap<Val, Val
         nn,
         HashMap::new(),
         (if vecp(af) { xav_a64_csp_raw_roots(af, cm, ov, eqv, gcs) } else { HashMap::new() }),
-        gcs
+        gcs,
+        smap
     ];
     let li = (if vecp(af) { xav_a64_csp_live_in(af) } else { None });
     let ax = vec![
@@ -2750,7 +2815,7 @@ fn xav_a64_csp_tokens(prep: Vec<Val>, af: Val, v: Vec<Val>, cm: HashMap<Val, Val
         al_map_get_or(dm, -2, HashMap::new()),
         (if vecp(af) { xav_a64_csp_param_tc(al_at(af, 4), 0, 0, 0, None, eqv) } else { None }),
         gcs,
-        (if vecp(af) { xav_a64_csp_consts(af) } else { HashMap::new() }),
+        consts,
         li
     ];
     let bstart = if vecp(b) {

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 126 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 128 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xav_a64_csp_recognize/4, xav_a64_csp_check_ev/4, xav_a64_csp_check/4]).
 
@@ -2923,6 +2923,69 @@ xav_a64_csp_raw_roots(Af, Cm, Ov, Eqv, Gcs) ->
         false -> M
     end end, #{}, Cm).
 
+%% Spec list `((v . root) ...)` / `((k . word) ...)` for one `l.select` arm `arg`, or `'skip` for non-scalar constants.
+% local
+% -spec xav_a64_csp_lsel_arm_specs(any(), map(), map()) -> any().
+xav_a64_csp_lsel_arm_specs(Arg, Eqv, Consts) ->
+    case (Arg =:= nil orelse Arg =:= []) of
+        true -> [al_cons(k, 7)];
+        false -> case (Arg =:= true) of
+            true -> [al_cons(k, 15)];
+            false -> case is_atom(Arg) of
+                true -> V = xav_a64_csp_atom(Arg),
+                R = xav_a64_csp_root(Eqv, V, 16),
+                case maps:is_key(V, Consts) of
+                    true ->
+                        Cw = maps:get(V, Consts, nil),
+                        case al_truthy(fixnump(Cw)) of
+                            true -> [al_cons(v, R), al_cons(k, Cw)];
+                            false -> skip
+                        end;
+                    false -> [al_cons(v, R)]
+                end;
+                false -> case ((is_list(Arg) andalso Arg =/= []) andalso
+                    (xav_a64_csp_head(Arg) =:= "i") andalso
+                    al_truthy(fixnump(al_nth(1, Arg)))) of
+                    true -> [al_cons(k, al_wrap((al_nth(1, Arg) bsl 3)))];
+                    false -> skip
+                end
+            end
+        end
+    end.
+
+%% Map `root -> arm-specs` for heap-pointer `val`-typed `l.select` instructions in `af` with trackable arm operands.
+% local
+% -spec xav_a64_csp_lsel_map(list(), map(), map(), map()) -> map().
+xav_a64_csp_lsel_map(Af, Eqv, Gcs, Consts) ->
+    xav_list_fold(
+        fun(M, B) -> xav_list_fold(
+                fun(M2, Pi) -> Ds = al_nth(0, Pi),
+                    Args = al_nth(2, Pi),
+                    case ((al_nth(1, Pi) =:= "l.select") andalso
+                        (is_list(Ds) andalso Ds =/= []) andalso
+                        al_null(al_cdr(Ds)) andalso
+                        (xav_list_len(Args) =:= 3)) of
+                        true ->
+                            Rt = xav_a64_csp_root(Eqv, al_car(al_car(Ds)), 16),
+                            case (not al_truthy(member(al_map_get_or(Gcs, Rt, nil), [true, tag0]))) of
+                                true -> M2;
+                                false ->
+                                    S1 = xav_a64_csp_lsel_arm_specs(al_nth(1, Args), Eqv, Consts),
+                                    S2 = xav_a64_csp_lsel_arm_specs(al_nth(2, Args), Eqv, Consts),
+                                    case ((S1 =:= skip) orelse (S2 =:= skip)) of
+                                        true -> M2;
+                                        false -> al_put(M2, Rt, (S1 ++ S2))
+                                    end
+                            end;
+                        false -> M2
+                    end end,
+                M,
+                al_at(B, 3)
+            ) end,
+        #{},
+        al_at(Af, 1)
+    ).
+
 %% The token abstract interpretation and its check pass (A-CSP-2..6) for one entry.
 % local
 % -spec xav_a64_csp_tokens(list(), any(), list(), map(), map(), any(), map(), map(), integer(), list(), list(), map()) -> string() | nil.
@@ -2943,6 +3006,10 @@ xav_a64_csp_tokens(Prep, Af, V, Cm, Sm, B, Bound, Dm, Nn, Fent, Sp, Al) ->
     Facts = al_map_fold(fun(M, J, R) -> al_put(M, J, xav_a64_csp_call_fact(Af, R)) end, #{}, Cm),
     Eqv = xav_a64_csp_eqv(Af, Al),
     Gcs = xav_a64_csp_gc_names(Eqv, Af, al_at(Prep, 7)),
+    Consts = case (is_tuple(Af) andalso element(1, Af) =:= al_vec) of
+        true -> xav_a64_csp_consts(Af);
+        false -> #{}
+    end,
     Cdm0 = xav_a64_csp_canon_defs(
         case maps:is_key(-2, Dm) of
             true -> maps:remove(-2, Dm);
@@ -2953,6 +3020,10 @@ xav_a64_csp_tokens(Prep, Af, V, Cm, Sm, B, Bound, Dm, Nn, Fent, Sp, Al) ->
     Cdm = case (is_tuple(Af) andalso element(1, Af) =:= al_vec) of
         true -> xav_a64_csp_dup_val_defs(Af, V, Ov, Eqv, Cdm0, 0, N);
         false -> Cdm0
+    end,
+    Smap = case (is_tuple(Af) andalso element(1, Af) =:= al_vec) of
+        true -> xav_a64_csp_lsel_map(Af, Eqv, Gcs, Consts);
+        false -> #{}
     end,
     Cx0 = al_vec([
         Cdm,
@@ -2967,7 +3038,8 @@ xav_a64_csp_tokens(Prep, Af, V, Cm, Sm, B, Bound, Dm, Nn, Fent, Sp, Al) ->
             true -> xav_a64_csp_raw_roots(Af, Cm, Ov, Eqv, Gcs);
             false -> #{}
         end,
-        Gcs
+        Gcs,
+        Smap
     ]),
     Li = case (is_tuple(Af) andalso element(1, Af) =:= al_vec) of
         true -> xav_a64_csp_live_in(Af);
@@ -2992,10 +3064,7 @@ xav_a64_csp_tokens(Prep, Af, V, Cm, Sm, B, Bound, Dm, Nn, Fent, Sp, Al) ->
             false -> nil
         end,
         Gcs,
-        case (is_tuple(Af) andalso element(1, Af) =:= al_vec) of
-            true -> xav_a64_csp_consts(Af);
-            false -> #{}
-        end,
+        Consts,
         Li
     ]),
     Bstart = case (is_tuple(B) andalso element(1, B) =:= al_vec) of

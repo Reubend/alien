@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 126 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 128 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3009,6 +3009,68 @@ func xavA64CspRawRoots(af []any, cm map[any]any, ov []any, eqv map[any]any, gcs 
 	}, map[any]any{}, cm)
 }
 
+// Spec list `((v . root) ...)` / `((k . word) ...)` for one `l.select` arm `arg`, or `'skip` for non-scalar constants.
+// local
+func xavA64CspLselArmSpecs(arg any, eqv map[any]any, consts map[any]any) any {
+	if (arg == nil) {
+		return []any{alCons(alSym("k"), 7)}
+	} else if alEq(arg, true) {
+		return []any{alCons(alSym("k"), 15)}
+	} else if symbolp(arg) {
+		v := xavA64CspAtom(arg)
+		r := xavA64CspRoot(eqv, v, 16)
+		if alHas(consts, v) {
+			cw := alGet(consts, v)
+			if alTruthy(fixnump(cw)) {
+				return []any{alCons(alSym("v"), r), alCons(alSym("k"), cw)}
+			} else {
+				return alSym("skip")
+			}
+		} else {
+			return []any{alCons(alSym("v"), r)}
+		}
+	} else if (pairp(arg) && alEqual(xavA64CspHead(arg), "i") && alTruthy(fixnump(nth(1, arg)))) {
+		return []any{alCons(alSym("k"), alWrap(alShl(nth(1, arg), 3)))}
+	} else {
+		return alSym("skip")
+	}
+}
+
+// Map `root -> arm-specs` for heap-pointer `val`-typed `l.select` instructions in `af` with trackable arm operands.
+// local
+func xavA64CspLselMap(af []any, eqv map[any]any, gcs map[any]any, consts map[any]any) map[any]any {
+	return xavListFold(
+		func(m map[any]any, b any) map[any]any {
+			return xavListFold(
+				func(m2 map[any]any, pi []any) map[any]any {
+					ds := nth(0, pi)
+					args := nth(2, pi)
+					if (alEqual(nth(1, pi), "l.select") && pairp(ds) && (alTail(ds) == nil) && (xavListLen(args) == 3)) {
+						rt := xavA64CspRoot(eqv, alHead(alHead(ds)), 16)
+						if (!(alTruthy(member(alMapGetOr(gcs, rt, nil), []any{true, alSym("tag0")})))) {
+							return m2
+						} else {
+							s1 := xavA64CspLselArmSpecs(nth(1, args), eqv, consts)
+							s2 := xavA64CspLselArmSpecs(nth(2, args), eqv, consts)
+							if (alEq(s1, alSym("skip")) || alEq(s2, alSym("skip"))) {
+								return m2
+							} else {
+								return alNarrow[map[any]any](alPut(m2, rt, append(s1, s2)))
+							}
+						}
+					} else {
+						return m2
+					}
+				},
+				m,
+				alAt(b, 3),
+			)
+		},
+		map[any]any{},
+		alAt(af, 1),
+	)
+}
+
 // The token abstract interpretation and its check pass (A-CSP-2..6) for one entry.
 // local
 func xavA64CspTokens(prep []any, af any, v []any, cm map[any]any, sm map[any]any, b any, bound map[any]any, dm map[any]any, nn int64, fent []any, sp []any, al map[any]any) *string {
@@ -3021,8 +3083,10 @@ func xavA64CspTokens(prep []any, af any, v []any, cm map[any]any, sm map[any]any
 	}, map[any]any{}, cm)
 	eqv := xavA64CspEqv(af, al)
 	gcs := xavA64CspGcNames(eqv, af, alAt(prep, 7))
+	consts := func() any { if vecp(af) { return xavA64CspConsts(af) }; return map[any]any{} }()
 	cdm0 := xavA64CspCanonDefs(func() any { if alHas(dm, -2) { return alDel(dm, -2) }; return dm }(), eqv)
 	cdm := func() any { if vecp(af) { return xavA64CspDupValDefs(af, v, ov, eqv, cdm0, 0, n) }; return cdm0 }()
+	smap := func() any { if vecp(af) { return xavA64CspLselMap(af, eqv, gcs, consts) }; return map[any]any{} }()
 	cx0 := []any{
 		cdm,
 		facts,
@@ -3031,6 +3095,7 @@ func xavA64CspTokens(prep []any, af any, v []any, cm map[any]any, sm map[any]any
 		map[any]any{},
 		func() any { if vecp(af) { return xavA64CspRawRoots(af, cm, ov, eqv, gcs) }; return map[any]any{} }(),
 		gcs,
+		smap,
 	}
 	li := func() any { if vecp(af) { return xavA64CspLiveIn(af) }; return nil }()
 	ax := []any{
@@ -3043,7 +3108,7 @@ func xavA64CspTokens(prep []any, af any, v []any, cm map[any]any, sm map[any]any
 		alMapGetOr(dm, -2, map[any]any{}),
 		func() any { if vecp(af) { return xavA64CspParamTc(alAt(af, 4), 0, 0, 0, nil, eqv) }; return nil }(),
 		gcs,
-		func() any { if vecp(af) { return xavA64CspConsts(af) }; return map[any]any{} }(),
+		consts,
 		li,
 	}
 	bstart := func() any { if vecp(b) { return xavA64CspDupStarts(ov, 1, n, xavA64CspBstarts(af, alAt(b, 1))) }; return map[any]any{} }()

@@ -3756,7 +3756,7 @@ def xa_air_ra_remat_fn(air_fn, mfn, ra_res, target):
                 nb,
                 xa_air_fn_valtbl(air_fn),
                 vregs,
-                loc_map,
+                ra_res,
                 nth(0, sc),
                 nth(1, sc),
                 split0

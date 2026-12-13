@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 161 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 162 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xav_a64_csp_noreturn_p/1, xav_a64_csp_pro_p/4, xav_a64_csp_pro_end/5, xav_a64_csp_frame/1, xav_a64_csp_prep/3, xav_a64_csp_prep_form/4, xav_a64_csp_strict_tbls/1, xav_a64_csp_raw_lmod/1, xav_a64_csp_legacy_tbls/1, xav_a64_csp_legacy_p/1, xav_a64_csp_air_fn/1, xav_a64_csp_live_across/4, xav_a64_csp_air_sp/2, xav_a64_csp_eligible_p/4, xav_a64_gc_rt_fix_ret_p/1, xav_a64_gc_mv_call_fix/4, xav_a64_sa_str_len_ld_p/7, xav_a64_sa_str_pay_ld_p/6, xav_a64_sa_bc_str_read_p/5, xav_a64_gc_bm0_fix_p/2, xav_a64_gc_fxv_addr_p/3, xav_a64_gc_fxv_flag_om/3, xav_a64_gc_fxv_bcond/3, xav_a64_nzcv_cc_eval/2]).
 
@@ -3286,6 +3286,35 @@ end);
         _ -> xav_a64_csp_step_mem(St, Ins, J, Cx)
     end.
 
+%% Apply one checked `l.select` def anchor `(sl tk)` onto `s` using `s0[sl]` and arm `specs`: accepts a matching `csel`
+%% or valid arm copy, clobbers a pure-variable heap-`val` `csel` with a definite wrong operand, and drops non-selects.
+% local
+% -spec xav_a64_csp_apply_lsel(list(), list(), integer(), any(), any(), list(), map(), any(), any()) -> list().
+xav_a64_csp_apply_lsel(S, S0, Sl, Tk, Src, Specs, Gcs, Nm, KillP) ->
+    Cur = al_at(S0, Sl),
+    S1 = xav_a64_csp_kill_if(S, Nm, KillP, Gcs),
+    case ((is_list(Cur) andalso Cur =/= []) andalso (al_car(Cur) =:= csel)) of
+        true -> case al_truthy(xav_a64_csp_sel_match_p(Cur, Specs, Gcs)) of
+            true -> al_put(S1, Sl, Tk);
+            false -> case ((not al_truthy(xav_a64_csp_specs_has_k_p(Specs))) andalso
+                (al_truthy(xav_a64_csp_def_wrong_sel_op_p(al_nth(1, Cur), Specs, Gcs)) orelse
+                    al_truthy(xav_a64_csp_def_wrong_sel_op_p(al_nth(2, Cur), Specs, Gcs)))) of
+                true -> al_put(S1, Sl, clob);
+                false -> S1
+            end
+        end;
+        false -> case ((not (Src =:= nil orelse Src =:= [])) andalso
+            al_truthy(xav_a64_csp_sel_op_ok_p(Cur, Specs, Gcs))) of
+            true -> al_put(S1, Sl, Tk);
+            false -> case ((not al_truthy(xav_a64_csp_specs_has_k_p(Specs))) andalso
+                (((is_list(Cur) andalso Cur =/= []) andalso (al_car(Cur) =:= i)) orelse
+                    al_truthy(xav_a64_csp_dp_tok_p(Cur)))) of
+                true -> al_put(S1, Sl, clob);
+                false -> S1
+            end
+        end
+    end.
+
 %% State after instruction `ins` at `j` with its checked def anchors applied: each `(token slot . root-p)` writes the token
 %% into the slot (the anchor of an identity-class root first drops the name from every older copy).
 %% An anchor on a register move or frame reload (xav-a64-csp-copy-src) also names the copied bits: when the source held a fresh word `(i . J)`, every copy of
@@ -3315,18 +3344,35 @@ xav_a64_csp_step(St, Ins, J, Cx) ->
                 true -> al_cons(f0, al_cdr(al_car(D)));
                 false -> al_car(D)
             end,
+            Specs = case ((al_len(Cx) > 7) andalso al_pairp(al_car(D))) of
+                true -> al_map_get_or(al_at(Cx, 7), al_cdr(al_car(D)), nil);
+                false -> nil
+            end,
             case (al_truthy(xav_a64_csp_frame_tok_p(al_at(S0, Sl))) orelse
                 al_truthy(xav_a64_csp_tc_tok_p(al_at(S0, Sl)))) of
                 true -> S_1;
-                false -> case al_pairp(xav_a64_csp_tnames(Src)) of
-                    true -> S_1;
-                    false -> case ((is_list(Src) andalso Src =/= []) andalso (al_car(Src) =:= i)) of
-                        true -> xav_a64_csp_subst_tok(
-                            al_put(xav_a64_csp_kill_if(S_1, al_cdr(al_car(D)), al_cdr(al_cdr(D)), al_at(Cx, 6)), Sl, Tk),
-                            Src,
-                            Tk
-                        );
-                        false -> al_put(xav_a64_csp_kill_if(S_1, al_cdr(al_car(D)), al_cdr(al_cdr(D)), al_at(Cx, 6)), Sl, Tk)
+                false -> case (is_list(Specs) andalso Specs =/= []) of
+                    true -> xav_a64_csp_apply_lsel(
+                        S_1,
+                        S0,
+                        Sl,
+                        Tk,
+                        Src,
+                        Specs,
+                        al_at(Cx, 6),
+                        al_cdr(al_car(D)),
+                        al_cdr(al_cdr(D))
+                    );
+                    false -> case al_pairp(xav_a64_csp_tnames(Src)) of
+                        true -> S_1;
+                        false -> case ((is_list(Src) andalso Src =/= []) andalso (al_car(Src) =:= i)) of
+                            true -> xav_a64_csp_subst_tok(
+                                al_put(xav_a64_csp_kill_if(S_1, al_cdr(al_car(D)), al_cdr(al_cdr(D)), al_at(Cx, 6)), Sl, Tk),
+                                Src,
+                                Tk
+                            );
+                            false -> al_put(xav_a64_csp_kill_if(S_1, al_cdr(al_car(D)), al_cdr(al_cdr(D)), al_at(Cx, 6)), Sl, Tk)
+                        end
                     end
                 end
             end end,

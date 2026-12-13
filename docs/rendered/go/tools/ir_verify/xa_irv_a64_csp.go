@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 161 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 162 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3392,6 +3392,32 @@ func xavA64CspStepRaw(st []any, ins []any, j int64, cx []any) []any {
 	}
 }
 
+// Apply one checked `l.select` def anchor `(sl tk)` onto `s` using `s0[sl]` and arm `specs`: accepts a matching `csel`
+// or valid arm copy, clobbers a pure-variable heap-`val` `csel` with a definite wrong operand, and drops non-selects.
+// local
+func xavA64CspApplyLsel(s []any, s0 []any, sl int64, tk any, src any, specs []any, gcs map[any]any, nm any, killP any) []any {
+	cur := alAt(s0, sl)
+	s1 := xavA64CspKillIf(s, nm, killP, gcs)
+	if (pairp(cur) && alEq(alHead(cur), alSym("csel"))) {
+		if alTruthy(xavA64CspSelMatchP(cur, specs, gcs)) {
+			return alNarrow[[]any](alPut(s1, sl, tk))
+		} else if ((!alTruthy(xavA64CspSpecsHasKP(specs))) &&
+			(alTruthy(xavA64CspDefWrongSelOpP(nth(1, cur), specs, gcs)) ||
+				alTruthy(xavA64CspDefWrongSelOpP(nth(2, cur), specs, gcs)))) {
+			return alNarrow[[]any](alPut(s1, sl, alSym("clob")))
+		} else {
+			return s1
+		}
+	} else if ((!(src == nil)) && alTruthy(xavA64CspSelOpOkP(cur, specs, gcs))) {
+		return alNarrow[[]any](alPut(s1, sl, tk))
+	} else if ((!alTruthy(xavA64CspSpecsHasKP(specs))) &&
+		((pairp(cur) && alEq(alHead(cur), alSym("i"))) || alTruthy(xavA64CspDpTokP(cur)))) {
+		return alNarrow[[]any](alPut(s1, sl, alSym("clob")))
+	} else {
+		return s1
+	}
+}
+
 // State after instruction `ins` at `j` with its checked def anchors applied: each `(token slot . root-p)` writes the token
 // into the slot (the anchor of an identity-class root first drops the name from every older copy).
 // An anchor on a register move or frame reload (xav-a64-csp-copy-src) also names the copied bits: when the source held a fresh word `(i . J)`, every copy of
@@ -3428,8 +3454,11 @@ func xavA64CspStep(st []any, ins []any, j int64, cx []any) []any {
 					return alHead(d)
 				}
 			}()
+			specs := func() any { if ((alLen(cx) > 7) && pairp(alHead(d))) { return alMapGetOr(alAt(cx, 7), alTail(alHead(d)), nil) }; return nil }()
 			if (alTruthy(xavA64CspFrameTokP(alAt(s0, sl))) || alTruthy(xavA64CspTcTokP(alAt(s0, sl)))) {
 				return s
+			} else if pairp(specs) {
+				return xavA64CspApplyLsel(s, s0, sl, tk, src, specs, alAt(cx, 6), alTail(alHead(d)), alTail(alTail(d)))
 			} else if pairp(xavA64CspTnames(src)) {
 				return s
 			} else if (pairp(src) && alEq(alHead(src), alSym("i"))) {

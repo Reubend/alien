@@ -202724,15 +202724,21 @@ RH U2 ^ !RH0 xA8w
   (let ((ks (map-keys split)))
     (if (not (xa-air-ra-remat-any-wide-i64-p ks defs)) split
       (xa-air-ra-remat-prune-wide-i64 ks defs (xa-air-ra-remat-cnt-blks blocks 0 nb split (map)) 8 split))))
-;; Collects x86-64 root `val` regs (`rm`), GPR-resident `i64` regs (`vloc`), and whether any `i64` spilled (`i64sp`).
-(def- xa-air-ra-rvb-locs (vregs (i i64) (n i64) loc-map rm vloc i64sp)
+;; Builds a map `vid -> t` for intervals in `ivs` that cross a call or safepoint.
+(def- xa-air-ra-rvb-cross-map (ivs m)
+  (if (null ivs) m
+    (let ((iv (car ivs)))
+      (xa-air-ra-rvb-cross-map (cdr ivs) (if (xa-air-ra-iv-crosses-any-p iv) (put m (vec-ref iv 0) t) m)))))
+;; Collects x86-64 GPR-resident `val` regs (`rm`), `i64` GPR/crossing-`'spill` locs (`vloc`), and whether any `i64` spilled.
+(def- xa-air-ra-rvb-locs (vregs (i i64) (n i64) loc-map cm rm vloc i64sp)
   (if (fx>= i n) (list rm vloc i64sp)
-    (let* ((vr (vec-ref vregs i)) (rep (vec-ref vr 2)) (nm (vec-ref vr 1)) (loc (get loc-map (vec-ref vr 0))))
-      (xa-air-ra-rvb-locs vregs (fx+ i 1) n loc-map
-        (if (and (equal rep "val") (or (equal loc "rbx") (equal loc "r14") (equal loc "r15"))) (put rm nm loc) rm)
-        (if (and (equal rep "i64") (stringp loc)) (put vloc nm loc) vloc)
-        (or i64sp (and (equal rep "i64") (xa-air-ra-any-slot-p loc)))))))
-;; Scans block `b`'s instructions for GPR-resident `(l.val.bits fix_var)` copies, returning nil on arena ops.
+    (let* ((vr (vec-ref vregs i)) (vid (vec-ref vr 0)) (rep (vec-ref vr 2)) (nm (vec-ref vr 1)) (loc (get loc-map vid))
+           (sp (and (equal rep "i64") (xa-air-ra-any-slot-p loc))))
+      (xa-air-ra-rvb-locs vregs (fx+ i 1) n loc-map cm
+        (if (and (equal rep "val") (stringp loc)) (put rm nm loc) rm)
+        (cond ((and (equal rep "i64") (stringp loc)) (put vloc nm loc)) ((and sp (has cm vid)) (put vloc nm 'spill)) (t vloc))
+        (or i64sp sp)))))
+;; Scans block `b`'s instructions for `(l.val.bits fix_var)` copies (root-split GPR or spilled `i64`), nil on arena ops.
 (def- xa-air-ra-rvb-scan-insts (insts (i i64) (n i64) (b i64) valtbl rm vloc defs bad vbd dup)
   (if (fx>= i n) (cons vbd dup)
     (let* ((ins (vec-ref insts i)) (op (str (xa-air-inst-op ins))))
@@ -202741,8 +202747,10 @@ RH U2 ^ !RH0 xA8w
                (hit (and (equal op "l.val.bits") (pairp ds) (null (cdr ds)) (equal (str (nth 1 (car ds))) "i64")
                          (pairp as) (null (cdr as)) (pairp (car as)) (eq (car (car as)) 'var)
                          (let* ((y (nth 0 (car ds))) (x (nth 1 (car as))) (ly (get vloc y)) (rx (get rm x))
+                                (rt (or (equal rx "rbx") (equal rx "r14") (equal rx "r15")))
                                 (ent (if (null rx) nil (xa-air-v-val-entry x valtbl))))
-                           (and (not (null rx)) (not (null ly)) (not (equal ly rx))
+                           (and (not (null rx)) (not (null ly))
+                                (or (eq ly 'spill) (and rt (not (equal ly rx))))
                                 (not (has defs x)) (not (has defs y)) (not (has bad y))
                                 (not (null ent)) (xa-air-v-has-fact-p (nth 2 ent) "fix"))))))
           (if (not hit) (xa-air-ra-rvb-scan-insts insts (fx+ i 1) n b valtbl rm vloc defs bad vbd dup)
@@ -202786,10 +202794,12 @@ RH U2 ^ !RH0 xA8w
 (def- xa-air-ra-rvb-install (ks vbd defs split)
   (if (null ks) (cons defs split)
     (let ((k (car ks))) (xa-air-ra-rvb-install (cdr ks) vbd (put defs k (cdr (get vbd k))) (put split k t)))))
-;; On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block GPR-resident `(l.val.bits fix_var)` copies
-;; whose proven-fixnum `val` lives in a root GPR (`rbx`/`r14`/`r15`), freeing the copy's scratch GPR.
-(def xa-air-ra-remat-vb-x64 (blocks (nb i64) valtbl vregs loc-map defs bad split0)
-  (let* ((ls (xa-air-ra-rvb-locs vregs 0 (vec-len vregs) loc-map (map) (map) nil))
+;; On x86-64 `i64`-spilling arena-free loops, rematerializes cross-block `(l.val.bits fix_var)` copies that either
+;; hold a duplicate scratch GPR beside a root-GPR `val` or spill across a call/safepoint while their `val` is in a GPR.
+(def xa-air-ra-remat-vb-x64 (blocks (nb i64) valtbl vregs ra-res defs bad split0)
+  (let* ((ivinfo (xa-air-ra-res-ivinfo ra-res))
+         (cm (if (null ivinfo) (map) (xa-air-ra-rvb-cross-map (xa-air-ra-ivinfo-ivs ivinfo) (map))))
+         (ls (xa-air-ra-rvb-locs vregs 0 (vec-len vregs) (xa-air-ra-res-loc-map ra-res) cm (map) (map) nil))
          (rm (nth 0 ls)) (vloc (nth 1 ls)) (i64sp (nth 2 ls)))
     (if (or (not i64sp) (fx= (map-len rm) 0)) (cons defs split0)
       (let ((vbd (xa-air-ra-rvb-scan-blks blocks 0 nb valtbl rm vloc defs bad (map) (map))))
@@ -208715,7 +208725,7 @@ RH U2 ^ !RH0 xA8w
              (bmap (if (and (mapp bi0) (fx= (map-len bi0) nb)) bi0 (xa-air-ra-bridge-blk-map-loop blocks 0 nb (map))))
              (has-loop (xa-air-opt-licm-has-retreat-p blocks 0 nb bmap))
              (aug (if (and (equal tname "x86-64") has-loop)
-                    (xa-air-ra-remat-vb-x64 blocks nb (xa-air-fn-valtbl air-fn) vregs loc-map (nth 0 sc) (nth 1 sc) split0)
+                    (xa-air-ra-remat-vb-x64 blocks nb (xa-air-fn-valtbl air-fn) vregs ra-res (nth 0 sc) (nth 1 sc) split0)
                     (cons (nth 0 sc) split0)))
              (defs (car aug)) (split1 (cdr aug))
              (split (if (fx= (map-len split1) 0) split1 (xa-air-ra-remat-filter-i64 blocks nb defs split1)))
