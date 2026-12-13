@@ -782,9 +782,13 @@
                "(((0 \"f\") (18 5) (1 5 4) (20 1515870720) (12 4 48) (3 5 -16 12) (5 \"e\" \".Lstore\") (0 \".Lredef\") (2 12 7 0) (7 \".Lload\") (0 \".Lstore\") (14 10 6 8) (3 5 -24 10) (4 10 0) (11 7 8) (5 \"ne\" \".Lredef\") (0 \".Lload\") (2 8 5 -24) (23 8 12) (22 0 0) (23 0 8) (2 9 5 -24) (23 9 12) (22 0 0) (23 0 9) (2 12 5 -16) (1 4 5) (19 5) (21)) t)"))
          (r7 (call-comp comp "xa-be-x64-framed-raw-opt"
                "(((0 \"f\") (18 5) (1 5 4) (20 1515870720) (12 4 48) (148 8 7 12 0 16) (142 8 0 0) (11 12 32) (163 9 9) (148 8 12 7 0 0) (136 8 0 9) (1 0 8) (4 12 0) (22 0 0) (1 4 5) (19 5) (21)) t)"))
+         (r8 (call-comp comp "xa-be-x64-pp-r2-pass" "(((120 0 6 7) (145 32 1 0) (23 1 1) (1 0 1) (21)))"))
+         (r9 (call-comp comp "xa-be-x64-pp-r2-pass" "(((120 0 6 7 16) (145 32 1 0) (23 1 1) (1 0 1) (21)))"))
+         (r10 (call-comp comp "xa-inst-size" "((120 1 6 7) 0)"))
          (o1 (s/trim (at r1 1))) (o2 (s/trim (at r2 1)))
          (o3 (s/trim (at r3 1))) (o4 (s/trim (at r4 1))) (o5 (s/trim (at r5 1)))
-         (o6 (s/trim (at r6 1))) (o7 (s/trim (at r7 1))))
+         (o6 (s/trim (at r6 1))) (o7 (s/trim (at r7 1)))
+         (o8 (s/trim (at r8 1))) (o9 (s/trim (at r9 1))) (o10 (s/trim (at r10 1))))
     (fx+ (report (and (fx= (at r1 0) 0) (equal o1 "((163 9 9) (189 0 9) (21))"))
            "xa-be-x64-peep-arm-189 keeps (163 d d) when d == s" o1)
       (fx+ (report (and (fx= (at r2 0) 0) (equal o2 "((163 1 1) (163 0 0) (189 0 1) (21))"))
@@ -795,8 +799,13 @@
                "xa-be-x64-pp-tzcnt-coal preserves MV ret regs rcx/rdx/r8 when single-ret-p=nil" (cat o3 " | " o4 " | " o5))
           (fx+ (report (and (fx= (at r6 0) 0) (fx>= (string-find o6 "(14 10 6 8)" 0) 0) (fx>= (string-find o6 "(23 8 12)" 0) 0))
                  "xa-be-x64-remat-add-spills refuses 'fold when base-r is redefined after store" o6)
-               (report (and (fx= (at r7 0) 0) (fx>= (string-find o7 "(148 8 12 7 0 0)" 0) 0) (fx>= (string-find o7 "(136 8 0 9)" 0) 0))
-                 "xa-be-x64-sp-post-polish refuses clause (a) when r is live after store" o7)))))))
+            (fx+ (report (and (fx= (at r7 0) 0) (fx>= (string-find o7 "(148 8 12 7 0 0)" 0) 0) (fx>= (string-find o7 "(136 8 0 9)" 0) 0))
+                   "xa-be-x64-sp-post-polish refuses clause (a) when r is live after store" o7)
+                 (report (and (fx= (at r8 0) 0) (equal o8 "((120 1 6 7) (23 1 1) (1 0 1) (21))")
+                              (fx= (at r9 0) 0) (equal o9 "((120 1 6 7 16) (23 1 1) (1 0 1) (21))")
+                              (fx= (at r10 0) 0) (equal o10 "4"))
+                   "xa-be-x64-pp-try-fold-sext32-after handles 4-elem disp=0 (120 d b i) without nil"
+                   (cat o8 " | " o9 " | " o10)))))))))
 
 ;; Regression for AWFY R5-8B (`xa-air-opt-r5-unbox-affine-iv-fn`): sibling `(fx+ i 1)` uses on early exits
 ;; (direct tagged return and arithmetic accumulation) must not be rewritten into shifted `(idx + 1)` while valid
