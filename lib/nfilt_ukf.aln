@@ -8,7 +8,7 @@
     nfilt-limits nfilt-default-limits nfilt-budget nfilt-state nfilt-state-data nfilt-covariance
     nfilt-sigma nfilt-subtract nfilt-wrap-pi nfilt-frame-data nfilt-ekf-prepare nfilt-ekf-prepare-imm
     nfilt-ekf-step nfilt-ekf-run nfilt-srukf-step nfilt-srukf-run nfilt-urts-smooth
-    nfilt-frame-post-raw nfilt-frame-lls nfilt-imm3-frames-quad nfilt-mix3-raw nfilt-mix3-triple nfilt-mix-state)
+    nfilt-frame-post-raw nfilt-frame5-l-unpack nfilt-state5-l-unpack nfilt-state5-from-lo15 nfilt-mix3-raw nfilt-mix-state)
 
   ;; Independently caps dense allocations, state/observation order, time steps and particle count.
   (struct NfiltLimits (cells int) (order int) (steps int) (particles int))
@@ -26,7 +26,6 @@
   (type NfiltTrace (pair (vec NfiltFrame) f64))
   (type StateData (pair f64-vec f64-vec))
   (type FrameData (tuple NfiltState NfiltState f64-vec f64 f64))
-  (type RootData (tuple f64-vec f64-vec f64-vec))
 
   ;; Constructors for factor-backed, hybrid, and covariance-backed Gaussian states and frames.
   (def- mk-state-l ((x f64-vec) (l f64-vec)) -> NfiltState (make-NfiltState x l nil))
@@ -50,8 +49,14 @@
   (defmacro fits? (a b cap) `(let ((a# ,a) (b# ,b) (c# ,cap)) (and (fx> a# 0) (fx> b# 0) (fx<= a# (fx/ c# b#)))))
   ;; Inline finite checking avoids boxing in numerical inner loops.
   (defmacro fin? (x) `(let ((v# ,x)) (f64= (f64- v# v#) 0.0)))
+  ;; Expands conjunction into nested ifs so float comparisons stay in branch-test position without bool boxing.
+  (defmacro all-if (&rest xs)
+    (cond
+      ((null xs) t)
+      ((null (cdr xs)) (car xs))
+      (t `(if ,(car xs) (all-if ,@(cdr xs)) nil))))
   ;; Separates magnitude from sign without integer bit conversion.
-  (defmacro abs-f (x) `(let ((v# ,x)) (if (f64< v# 0.0) (f64- 0.0 v#) v#)))
+  (defmacro abs-f (x) `(bits->f64 (u64-shr (u64-shl (f64->bits ,x) 1) 1)))
   ;; Packs row-major coordinates after the public entry points have checked dimensions.
   (defmacro ix (n i j) `(fx+ (fx* ,i ,n) ,j))
   ;; One exact row-dot accumulator for output lane o.
@@ -91,54 +96,25 @@
       `(if (fx>= i rows) out
          (let* ((ai (fx* i ,inner)) (oi (fx* i ,cols)) ,@(mk-a mk-a 0 nil))
            (row-prod-k ,name a b ai oi 0 ,inner ,cols ,bs ,cs out)))))
-  ;; Generates unrolled inner product (0.0 + a[ai+0]*b[bj+0] + ...) for single vector dot.
-  (defmacro dot-k (a b ai bj bs k n acc)
-    (if (fx>= k n) acc
-      (let ((ia (if (fx= k 0) ai `(fx+ ,ai ,k)))
-            (ib (if (fx= k 0) bj (if (fx= bs 1) `(fx+ ,bj ,k) `(fx+ ,bj ,(fx* k bs))))))
-        `(dot-k ,a ,b ,ai ,bj ,bs ,(fx+ k 1) ,n (f64+ ,acc (f64* (f64-vec-ref ,a ,ia) (f64-vec-ref ,b ,ib)))))))
-  ;; Specialized single-call hot 5x2, 5x5, 6x6 kernels (general dims handled by prod-rows!).
-  (def- mm-5-2 ((a &f64-vec) (b &f64-vec) (i i64) (rows i64) (out !f64-vec)) -> !f64-vec (prod-k-body mm-5-2 5 2 nil))
-  ;; Specialized single-call 5x5 A*B kernel.
-  (def- mm-5-5 ((a &f64-vec) (b &f64-vec) (i i64) (rows i64) (out !f64-vec)) -> !f64-vec (prod-k-body mm-5-5 5 5 nil))
-  ;; Specialized single-call 6x6 A*B kernel.
+  ;; Specialized single-call 6x6 A*B kernel for URTS smoother.
   (def- mm-6-6 ((a &f64-vec) (b &f64-vec) (i i64) (rows i64) (out !f64-vec)) -> !f64-vec (prod-k-body mm-6-6 6 6 nil))
-  ;; Specialized single-call 5x2 A*B^T kernel.
-  (def- mt-5-2 ((a &f64-vec) (b &f64-vec) (i i64) (rows i64) (out !f64-vec)) -> !f64-vec (prod-k-body mt-5-2 5 2 t))
-  ;; Specialized single-call 5x5 A*B^T kernel.
-  (def- mt-5-5 ((a &f64-vec) (b &f64-vec) (i i64) (rows i64) (out !f64-vec)) -> !f64-vec (prod-k-body mt-5-5 5 5 t))
-  ;; Specialized single-call 6x6 A*B^T kernel.
+  ;; Specialized single-call 6x6 A*B^T kernel for URTS smoother.
   (def- mt-6-6 ((a &f64-vec) (b &f64-vec) (i i64) (rows i64) (out !f64-vec)) -> !f64-vec (prod-k-body mt-6-6 6 6 t))
   ;; Dot product of row ai of g against vector d over [k, inner) in ascending order.
   (def- mv-dot ((g &f64-vec) (d &f64-vec) (ai i64) (k i64) (inner i64) (acc f64)) -> f64
     (if (fx>= k inner) acc
       (mv-dot g d ai (fx+ k 1) inner (f64+ acc (f64* (f64-vec-ref g (fx+ ai k)) (f64-vec-ref d k))))))
-  ;; Fused x0 + G*d for small observation/state dims (2, 3, 4, 5, 6) without allocating an intermediate G*d vector.
+  ;; Fused x0 + G*d for small dims without allocating an intermediate G*d vector.
   (def- add-mv! ((x0 f64-vec) (g &f64-vec) (d f64-vec) (i i64) (rows i64) (inner i64) (out !f64-vec)) -> f64-vec
     (if (fx>= i rows) out
-      (let* ((ai (fx* i inner))
-             (s (cond
-                  ((fx= inner 2) (dot-k g d ai 0 1 0 2 0.0))
-                  ((fx= inner 3) (dot-k g d ai 0 1 0 3 0.0))
-                  ((fx= inner 4) (dot-k g d ai 0 1 0 4 0.0))
-                  ((fx= inner 5) (dot-k g d ai 0 1 0 5 0.0))
-                  ((fx= inner 6) (dot-k g d ai 0 1 0 6 0.0))
-                  (t (mv-dot g d ai 0 inner 0.0)))))
-        (add-mv! x0 g d (fx+ i 1) rows inner (f64-vec-set out i (f64+ (f64-vec-ref x0 i) s))))))
-  ;; Writes A*B into caller-owned affine buffer out, dispatching hot 5x5, 5x2, 6x6 kernels.
+      (add-mv! x0 g d (fx+ i 1) rows inner
+        (f64-vec-set out i (f64+ (f64-vec-ref x0 i) (mv-dot g d (fx* i inner) 0 inner 0.0))))))
+  ;; Writes A*B into caller-owned affine buffer out, dispatching hot 6x6 kernel.
   (def- mm-into! ((a &f64-vec) (b &f64-vec) (rows i64) (inner i64) (cols i64) (out !f64-vec)) -> !f64-vec
-    (cond
-      ((and (fx= inner 5) (fx= cols 5)) (mm-5-5 a b 0 rows out))
-      ((and (fx= inner 5) (fx= cols 2)) (mm-5-2 a b 0 rows out))
-      ((and (fx= inner 6) (fx= cols 6)) (mm-6-6 a b 0 rows out))
-      (t (prod-rows! a b 0 rows inner cols nil out))))
-  ;; Writes A*B^T into caller-owned affine buffer out, dispatching hot 5x5, 5x2, 6x6 kernels.
+    (if (and (fx= inner 6) (fx= cols 6)) (mm-6-6 a b 0 rows out) (prod-rows! a b 0 rows inner cols nil out)))
+  ;; Writes A*B^T into caller-owned affine buffer out, dispatching hot 6x6 kernel.
   (def- mt-into! ((a &f64-vec) (b &f64-vec) (rows i64) (inner i64) (cols i64) (out !f64-vec)) -> !f64-vec
-    (cond
-      ((and (fx= inner 5) (fx= cols 5)) (mt-5-5 a b 0 rows out))
-      ((and (fx= inner 5) (fx= cols 2)) (mt-5-2 a b 0 rows out))
-      ((and (fx= inner 6) (fx= cols 6)) (mt-6-6 a b 0 rows out))
-      (t (prod-rows! a b 0 rows inner cols t out))))
+    (if (and (fx= inner 6) (fx= cols 6)) (mt-6-6 a b 0 rows out) (prod-rows! a b 0 rows inner cols t out)))
   ;; A*B allocating a fresh output vector with exact k/mm lane values.
   (def- mm ((a &f64-vec) (b &f64-vec) (rows i64) (inner i64) (cols i64)) -> f64-vec
     (mm-into! a b rows inner cols (f64-vec-make (fx* rows cols) 0.0)))
@@ -162,74 +138,76 @@
              (up (f64+ (f64-vec-ref a ji) (f64-vec-ref b ji)))
              (v (f64+ (f64* 0.5 lo) (f64* 0.5 up))))
         (add-sym-self-row! (f64-vec-set (f64-vec-set a ij v) ji v) b n ri i (fx+ j 1) (fx+ ji n)))))
-  ;; Expands straight-line branchless sym(a + b) for 6x6 URTS smoother covariance updates (zero loop calls!).
-  (defmacro add-sym6-body (a b)
-    (let ((gen (lambda (self i j cur acc)
-                 (cond
-                   ((fx>= i 6) `(let* ((h# 0.5) ,@(reverse acc)) ,cur))
-                   ((fx> j i) (self self (fx+ i 1) 0 cur acc))
-                   ((fx= i j)
-                    (let* ((d (fx* i 7)) (nx (sym (cat "s_" (str d)))))
-                      (self self i (fx+ j 1) nx
-                        (cons (list (list nx '!f64-vec)
-                                `(f64-vec-set ,cur ,d (f64+ (f64-vec-ref ,cur ,d) (f64-vec-ref ,b ,d)))) acc))))
-                   (t
-                    (let* ((ij (fx+ (fx* i 6) j)) (ji (fx+ (fx* j 6) i)) (nx (sym (cat "s_" (str ij)))))
-                      (self self i (fx+ j 1) nx
-                        (cons (list (list nx '!f64-vec)
-                                `(let ((v# (f64+ (f64* h# (f64+ (f64-vec-ref ,cur ,ij) (f64-vec-ref ,b ,ij)))
-                                                 (f64* h# (f64+ (f64-vec-ref ,cur ,ji) (f64-vec-ref ,b ,ji))))))
-                                   (f64-vec-set (f64-vec-set ,cur ,ij v#) ,ji v#))) acc))))))))
-      (gen gen 0 0 a nil)))
-  ;; Generates unrolled lower-triangular 6x6 dot(L[i, 0..j], L[j, 0..j]) (56 muls vs 216 in dense mt-6-6!).
-  (defmacro llt6-dot (l i j k acc)
-    (if (fx> k j) acc
-      `(llt6-dot ,l ,i ,j ,(fx+ k 1)
-         (f64+ ,acc (f64* (f64-vec-ref ,l ,(fx+ (fx* i 6) k)) (f64-vec-ref ,l ,(fx+ (fx* j 6) k)))))))
-  ;; Expands straight-line lower-triangular 6x6 L * L^T into unique !f64-vec out (zero loop calls!).
-  (defmacro llt6-body (l out)
-    (let ((gen (lambda (self i j cur acc)
-                 (cond
-                   ((fx>= i 6) `(let* ,(reverse acc) ,cur))
-                   ((fx> j i) (self self (fx+ i 1) 0 cur acc))
-                   ((fx= i j)
-                    (let* ((d (fx* i 7)) (nx (sym (cat "p_" (str d)))))
-                      (self self i (fx+ j 1) nx
-                        (cons (list (list nx '!f64-vec) `(f64-vec-set ,cur ,d (llt6-dot ,l ,i ,i 0 0.0))) acc))))
-                   (t
-                    (let* ((ij (fx+ (fx* i 6) j)) (ji (fx+ (fx* j 6) i)) (nx (sym (cat "p_" (str ij)))))
-                      (self self i (fx+ j 1) nx
-                        (cons (list (list nx '!f64-vec)
-                                `(let ((v# (llt6-dot ,l ,i ,j 0 0.0)))
-                                   (f64-vec-set (f64-vec-set ,cur ,ij v#) ,ji v#))) acc))))))))
-      (gen gen 0 0 out nil)))
-  ;; Straight-line lower-triangular 6x6 L * L^T (56 muls, zero calls).
-  (def- llt-6! ((l &f64-vec) (out !f64-vec)) -> !f64-vec (llt6-body l out))
-  ;; Straight-line branchless 6x6 sym(a + b) for URTS smoother.
-  (def- add-sym-self-6! ((a !f64-vec) (b &f64-vec)) -> !f64-vec (add-sym6-body a b))
-  ;; Lower-triangular L * L^T into caller-owned out, fast-pathing n == 6 to llt-6!.
+  ;; Branchless 1D loop-versioned 6x6 out <- sym(a + b) (0 branches inside loop -> 0 bounds/PWF checks!).
+  (def- add-sym-6-into! ((a &f64-vec) (b &f64-vec) (i i64) (out !f64-vec)) -> !f64-vec
+    (if (fx>= i 6) out
+      (let* ((ri (fx* i 6)) (h 0.5)
+             (s0 (f64+ (f64* h (f64+ (f64-vec-ref a ri) (f64-vec-ref b ri))) (f64* h (f64+ (f64-vec-ref a i) (f64-vec-ref b i)))))
+             (s1 (f64+ (f64* h (f64+ (f64-vec-ref a (fx+ ri 1)) (f64-vec-ref b (fx+ ri 1)))) (f64* h (f64+ (f64-vec-ref a (fx+ 6 i)) (f64-vec-ref b (fx+ 6 i))))))
+             (s2 (f64+ (f64* h (f64+ (f64-vec-ref a (fx+ ri 2)) (f64-vec-ref b (fx+ ri 2)))) (f64* h (f64+ (f64-vec-ref a (fx+ 12 i)) (f64-vec-ref b (fx+ 12 i))))))
+             (s3 (f64+ (f64* h (f64+ (f64-vec-ref a (fx+ ri 3)) (f64-vec-ref b (fx+ ri 3)))) (f64* h (f64+ (f64-vec-ref a (fx+ 18 i)) (f64-vec-ref b (fx+ 18 i))))))
+             (s4 (f64+ (f64* h (f64+ (f64-vec-ref a (fx+ ri 4)) (f64-vec-ref b (fx+ ri 4)))) (f64* h (f64+ (f64-vec-ref a (fx+ 24 i)) (f64-vec-ref b (fx+ 24 i))))))
+             (s5 (f64+ (f64* h (f64+ (f64-vec-ref a (fx+ ri 5)) (f64-vec-ref b (fx+ ri 5)))) (f64* h (f64+ (f64-vec-ref a (fx+ 30 i)) (f64-vec-ref b (fx+ 30 i))))))
+             ((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set out ri s0) (fx+ ri 1) s1) (fx+ ri 2) s2)))
+        (add-sym-6-into! a b (fx+ i 1) (f64-vec-set (f64-vec-set (f64-vec-set o0 (fx+ ri 3) s3) (fx+ ri 4) s4) (fx+ ri 5) s5)))))
+  ;; Expands 1D single-IV loop-versioned row dot-product kernels (sole IV ri < n*n unlocks full BCE+PWF+0 imul!).
+  ;; mode: 0=A*L, 1=AL*L^T, 2=L*L^T, 3=AL*AL^T+q0*I.
+  (defmacro tri-row-loop (fn-nm a b n mode exit-expr)
+    (let* ((as (lambda (k) (sym (cat "a" (str k))))) (cs (lambda (j) (sym (cat "c" (str j)))))
+           (mk-a (lambda (self k acc) (if (fx>= k n) (reverse acc) (self self (fx+ k 1) (cons (list (as k) `(f64-vec-ref ,a ,(if (fx= k 0) 'ri `(fx+ ri ,k)))) acc)))))
+           (rng (lambda (j) (cond ((fx= mode 0) (cons j (fx- n 1))) ((or (fx= mode 1) (fx= mode 2)) (cons 0 j)) (t (cons 0 (fx- n 1))))))
+           (bidx (lambda (j k) (if (fx= mode 0) (fx+ (fx* k n) j) (fx+ (fx* j n) k))))
+           (terms (lambda (self j k hi acc)
+                    (if (fx> k hi) (reverse acc)
+                      (self self j (fx+ k 1) hi (cons `(f64* ,(as k) (f64-vec-ref ,b ,(bidx j k))) acc)))))
+           (tree (lambda (self xs)
+                   (cond ((null (cdr xs)) (car xs))
+                         ((null (cddr xs)) `(f64+ ,(car xs) ,(cadr xs)))
+                         (t (let* ((m (fxshr (len xs) 1))
+                                   (sp (lambda (s2 ys k l) (if (fx= k 0) (cons (reverse l) ys) (s2 s2 (cdr ys) (fx- k 1) (cons (car ys) l)))))
+                                   (pr (sp sp xs m nil)))
+                              `(f64+ ,(self self (car pr)) ,(self self (cdr pr))))))))
+           (mk-c (lambda (self j acc) (if (fx>= j n) (reverse acc) (let ((r (rng j))) (self self (fx+ j 1) (cons (list (cs j) (tree tree (terms terms j (car r) (cdr r) nil))) acc))))))
+           (mk-st (lambda (self j cur) (if (fx>= j n) cur (self self (fx+ j 1) `(f64-vec-set ,cur ,(if (fx= j 0) 'ri `(fx+ ri ,j)) ,(cs j))))))
+           (args (cond ((fx= mode 3) `(,a q0 (fx+ ri ,n))) ((fx= mode 2) `(,a (fx+ ri ,n))) (t `(,a ,b (fx+ ri ,n))))))
+      `(if (fx>= ri ,(fx* n n)) ,exit-expr (let* (,@(mk-a mk-a 0 nil) ,@(mk-c mk-c 0 nil)) (,fn-nm ,@args ,(mk-st mk-st 0 'out))))))
+  ;; Single-IV 1D loop-versioned 6x6 L * L^T exploiting lower-triangular L (126 muls, 0 bounds/PWF checks!).
+  (def- llt-6-fast! ((l &f64-vec) (ri i64) (out !f64-vec)) -> !f64-vec (tri-row-loop llt-6-fast! l l 6 2 out))
+  ;; Lower-triangular L * L^T into caller-owned out, fast-pathing n == 6 to llt-6-fast!.
   (def- llt-into! ((l &f64-vec) (n i64) (out !f64-vec)) -> !f64-vec
-    (if (fx= n 6) (llt-6! l out) (mt-into! l l n n n out)))
-  ;; Lower-triangular L * L^T allocating a fresh packed matrix.
+    (if (fx= n 6) (llt-6-fast! l 0 out) (mt-into! l l n n n out)))
+  ;; Lower-triangular L * L^T in a fresh matrix; mirrors the n == 6 lower triangle so exported covariances stay exactly symmetric.
   (def- llt ((l &f64-vec) (n i64)) -> f64-vec
-    (llt-into! l n (f64-vec-make (fx* n n) 0.0)))
-  ;; Fused in-place a <- sym(a + b) for square n x n matrices, fast-pathing n == 6 to add-sym-self-6!.
+    (if (fx= n 6) (mix-mir! (llt-6-fast! l 0 (f64-vec-make 36 0.0)) 6 1 6) (llt-into! l n (f64-vec-make (fx* n n) 0.0))))
+  ;; Fused in-place a <- sym(a + b) for square n x n matrices.
   (def- add-sym-self! ((a !f64-vec) (b &f64-vec) (n i64) (i i64) (ri i64)) -> !f64-vec
-    (cond ((and (fx= i 0) (fx= n 6)) (add-sym-self-6! a b))
-          ((fx>= i n) a)
-          (t (add-sym-self! (add-sym-self-row! a b n ri i 0 i) b n (fx+ i 1) (fx+ ri n)))))
+    (if (fx>= i n) a
+      (add-sym-self! (add-sym-self-row! a b n ri i 0 i) b n (fx+ i 1) (fx+ ri n))))
   ;; Allocates and fills sym(a + b) in one fused pass via in-place add-sym-self!.
   (def- add-sym ((a f64-vec) (b f64-vec) (n i64)) -> f64-vec
     (add-sym-self! (own-copy! a) b n 0 0))
-  ;; 4-way FP ILP finiteness accumulator (x - x summed in groups of 4: borrows &f64-vec, zero runtime call on small vectors).
-  (def- fin-sum4 ((x &f64-vec) (i i64) (n i64) (acc f64)) -> f64
+  ;; 4-way FP ILP exact finiteness accumulator (cold fallback when fast sum overflows).
+  (def- fin-sum4-exact ((x &f64-vec) (i i64) (n i64) (acc f64)) -> f64
     (cond
       ((fx<= (fx+ i 4) n)
        (let* ((a (f64-vec-ref x i)) (b (f64-vec-ref x (fx+ i 1)))
               (c (f64-vec-ref x (fx+ i 2))) (d (f64-vec-ref x (fx+ i 3))))
-         (fin-sum4 x (fx+ i 4) n (f64+ acc (f64+ (f64+ (f64- a a) (f64- b b)) (f64+ (f64- c c) (f64- d d)))))))
-      ((fx< i n) (let ((a (f64-vec-ref x i))) (fin-sum4 x (fx+ i 1) n (f64+ acc (f64- a a)))))
+         (fin-sum4-exact x (fx+ i 4) n (f64+ acc (f64+ (f64+ (f64- a a) (f64- b b)) (f64+ (f64- c c) (f64- d d)))))))
+      ((fx< i n) (let ((a (f64-vec-ref x i))) (fin-sum4-exact x (fx+ i 1) n (f64+ acc (f64- a a)))))
       (t acc)))
+  ;; Fast 4-way sum finiteness scan (4 adds/iter instead of 8 FP ops; exact fallback if sum overflows).
+  (def- fin-add4 ((x &f64-vec) (i i64) (n i64) (acc f64)) -> f64
+    (cond
+      ((fx<= (fx+ i 4) n)
+       (fin-add4 x (fx+ i 4) n
+         (f64+ acc (f64+ (f64+ (f64-vec-ref x i) (f64-vec-ref x (fx+ i 1)))
+                         (f64+ (f64-vec-ref x (fx+ i 2)) (f64-vec-ref x (fx+ i 3)))))))
+      ((fx< i n) (fin-add4 x (fx+ i 1) n (f64+ acc (f64-vec-ref x i))))
+      (t acc)))
+  ;; Returns 0.0 iff every element in x[i..n-1] is finite (fast 4-way sum + exact overflow fallback).
+  (def- fin-sum4 ((x &f64-vec) (i i64) (n i64) (acc f64)) -> f64
+    (let ((s (fin-add4 x i n acc)))
+      (if (f64= (f64- s s) 0.0) 0.0 (fin-sum4-exact x i n acc))))
   ;; Lane scan for k/finite-vec? with the finite test inlined.
   (def- fin-from? ((x f64-vec) (i i64) (n i64)) -> bool
     (cond ((fx>= i n) t) ((fin? (f64-vec-ref x i)) (fin-from? x (fx+ i 1) n)) (t nil)))
@@ -275,35 +253,49 @@
       ((fx>= j i) (mirrored? a n (fx+ i 1) 0))
       ((f64= (f64-vec-ref a (ix n i j)) (f64-vec-ref a (ix n j i))) (mirrored? a n i (fx+ j 1)))
       (t nil)))
-  ;; Generates unrolled exact left-to-right Cholesky inner subtraction (((a_ij - l_i0*l_j0) - l_i1*l_j1) ...).
-  (defmacro chol-sub-k (n i j k acc)
-    (if (fx>= k j) acc
-      (let ((li (sym (cat "l#" (str i) "_" (str k)))) (lj (sym (cat "l#" (str j) "_" (str k)))))
-        `(chol-sub-k ,n ,i ,j ,(fx+ k 1) (f64- ,acc (f64* ,li ,lj))))))
-  ;; Generates exact register-resident Cholesky body for fixed dimension n (exact chol-left order, zero calls).
-  (defmacro chol-fixed-body (a n i j stores)
-    (cond
-      ((fx>= i n)
-       (let ((build (lambda (self ss cur)
-                      (if (null ss) cur
-                        (self self (cdr ss) `(f64-vec-set ,cur ,(car (car ss)) ,(cdr (car ss))))))))
-         (build build (reverse stores) `(f64-vec-make ,(fx* n n) 0.0))))
-      ((fx> j i) `(chol-fixed-body ,a ,n ,(fx+ i 1) 0 ,stores))
-      ((fx= i j)
-       (let ((idx (fx+ (fx* i n) i)) (ls (sym (cat "l#" (str i) "_" (str i)))))
-         `(let ((d# (chol-sub-k ,n ,i ,i 0 (f64-vec-ref ,a ,idx))))
-            (if (not (and (fin? d#) (f64> d# 0.0))) (empty-f)
-              (let ((,ls (f64sqrt d#)))
-                (chol-fixed-body ,a ,n ,(fx+ i 1) 0 ,(cons (cons idx ls) stores)))))))
-      (t (let ((idx (fx+ (fx* i n) j)) (ls (sym (cat "l#" (str i) "_" (str j))))
-               (dj (sym (cat "l#" (str j) "_" (str j)))))
-           `(let ((,ls (f64/ (chol-sub-k ,n ,i ,j 0 (f64-vec-ref ,a ,idx)) ,dj)))
-              (if (not (fin? ,ls)) (empty-f)
-                (chol-fixed-body ,a ,n ,i ,(fx+ j 1) ,(cons (cons idx ls) stores))))))))
-  ;; Register-resident 5x5 Cholesky kernel (exact chol! bit-for-bit, zero chol-left calls).
-  (def- chol-5 ((a &f64-vec)) -> f64-vec (chol-fixed-body a 5 0 0 nil))
-  ;; Register-resident 6x6 Cholesky kernel (exact chol! bit-for-bit, zero chol-left calls).
-  (def- chol-6 ((a &f64-vec)) -> f64-vec (chol-fixed-body a 6 0 0 nil))
+  ;; Generates column-order exact n x n Cholesky body (n = 5 or 6, packed or dense, ok/new/ip, exact chol! pivots).
+  (defmacro chol-col-n (a n packed mode out-sym)
+    (let* ((idx (lambda (i j) (if packed (fx+ (fx/ (fx* i (fx+ i 1)) 2) j) (fx+ (fx* i n) j))))
+           (ls (lambda (i j) (sym (cat "l#" (str i) "_" (str j)))))
+           (sub (lambda (self i j k acc)
+                  (if (fx>= k j) acc (self self i j (fx+ k 1) `(f64- ,acc (f64* ,(ls i k) ,(ls j k)))))))
+           (fail (if (eq mode 'ok) nil '(empty-f)))
+           (osym (sym "chol_out"))
+           (dst (if (eq mode 'new) osym out-sym))
+           (mk-st (lambda (self i j cur)
+                    (cond ((fx< i 0) cur) ((fx< j 0) (self self (fx- i 1) (fx- i 1) cur))
+                          (t (self self i (fx- j 1) `(f64-vec-set ,cur ,(fx+ (fx* i n) j) ,(ls i j)))))))
+           (mk-zu (lambda (self i j cur)
+                    (cond ((fx>= i (fx- n 1)) cur) ((fx>= j n) (self self (fx+ i 1) (fx+ i 2) cur))
+                          (t (self self i (fx+ j 1) `(f64-vec-set ,cur ,(fx+ (fx* i n) j) 0.0))))))
+           (fin (cond ((eq mode 'ok) t) ((eq mode 'new) (mk-st mk-st (fx- n 1) (fx- n 1) dst))
+                      (t (mk-zu mk-zu 0 1 (mk-st mk-st (fx- n 1) (fx- n 1) dst)))))
+           (col-binds (lambda (self c r acc)
+                        (if (fx>= r n) (reverse acc)
+                          (self self c (fx+ r 1)
+                            (cons (list (ls r c) `(f64/ ,(sub sub r c 0 `(f64-vec-ref ,a ,(idx r c))) ,(ls c c))) acc)))))
+           (gen (lambda (self c)
+                  (let* ((dn (sym (cat "d#" (str c))))
+                         (a-ref (if (fx= c (fx- n 1)) 'chol_ann `(f64-vec-ref ,a ,(idx c c))))
+                         (d-exp (sub sub c c 0 a-ref))
+                         (al (if (and (fx= c 0) (eq mode 'new)) (list (list (list osym '!f64-vec) `(f64-vec-make ,(fx* n n) 0.0))) nil))
+                         (body (if (fx= c (fx- n 1)) `(let ((,(ls c c) (f64sqrt ,dn))) ,fin)
+                                 `(let* (,@al (,(ls c c) (f64sqrt ,dn)) ,@(col-binds col-binds c (fx+ c 1) nil))
+                                    ,(self self (fx+ c 1))))))
+                    `(let ((,dn ,d-exp)) (if (not (all-if (f64> ,dn 0.0) (f64< ,dn chol_inf))) ,fail ,body))))))
+      `(let* ((chol_inf (f64/ 1.0 0.0)) (chol_ann (f64-vec-ref ,a ,(idx (fx- n 1) (fx- n 1))))) ,(gen gen 0))))
+  ;; Column-order register-resident 5x5 Cholesky (exact chol! bit-for-bit, 0 spills, 4-way divsd ILP).
+  (def- chol-5 ((a &f64-vec)) -> f64-vec (chol-col-n a 5 nil new nil))
+  ;; Column-order exact 5x5 Cholesky from packed 15-element lower triangle a[0..14] into fresh 5x5 L (non-inlined).
+  (def- chol-5-lo15-k ((a &f64-vec) (g i64)) -> f64-vec (if (fx< g 0) (chol-5-lo15-k a 0) (chol-col-n a 5 t new nil)))
+  ;; Entry wrapper for packed lower-triangle 5x5 Cholesky.
+  (def- chol-5-lo15 ((a &f64-vec)) -> f64-vec (chol-5-lo15-k a 0))
+  ;; Column-order exact 5x5 Cholesky overwriting full 25-element affine buffer a in place (non-inlined to keep callers in L1-I).
+  (def- chol-5-ip-k! ((a !f64-vec) (g i64)) -> f64-vec (if (fx< g 0) (chol-5-ip-k! a 0) (chol-col-n a 5 nil ip a)))
+  ;; Entry wrapper for in-place 5x5 Cholesky on full symmetric buffers.
+  (def- chol-5-ip! ((a !f64-vec)) -> f64-vec (chol-5-ip-k! a 0))
+  ;; Column-order exact 6x6 Cholesky (5-way parallel divsd, 6 branches, allocates after d0 so 0 spills, 1 bounds check).
+  (def- chol-6 ((a &f64-vec)) -> f64-vec (chol-col-n a 6 nil new nil))
   ;; Subtracts l[ir+k] l[jr+k] from the running pivot in k order, exactly as the k/chol sweep does.
   (def- chol-left ((l &f64-vec) (ir i64) (jr i64) (k i64) (j i64) (left f64)) -> f64
     (if (fx>= k j) left (chol-left l ir jr (fx+ k 1) j (f64- left (f64* (f64-vec-ref l (fx+ ir k)) (f64-vec-ref l (fx+ jr k)))))))
@@ -329,57 +321,55 @@
         (rsolve-3-inv! b l (fx+ r 3) total
           (f64-vec-set (f64-vec-set (f64-vec-set out (fx+ r 2) x2) (fx+ r 1) x1) r x0)
           i0 i1 i2 l10 l20 l21))))
-  ;; Reciprocal-hoisted 6x6 right-solve loop (0 divsd inside loop; 6 divs total instead of 72!).
-  (def- rsolve-6-inv! ((b &f64-vec) (l &f64-vec) (r i64) (total i64) (out !f64-vec)
-                       (i0 f64) (i1 f64) (i2 f64) (i3 f64) (i4 f64) (i5 f64)) -> !f64-vec
-    (if (fx>= r total) out
-      (let* ((l34 (f64-vec-ref l 34))
-             (b5 (f64-vec-ref b (fx+ r 5))) (b4 (f64-vec-ref b (fx+ r 4))) (b3 (f64-vec-ref b (fx+ r 3)))
-             (b2 (f64-vec-ref b (fx+ r 2))) (b1 (f64-vec-ref b (fx+ r 1))) (b0 (f64-vec-ref b r))
-             (y0 (f64* b0 i0))
-             (y1 (f64* (f64- b1 (f64* (f64-vec-ref l 6) y0)) i1))
-             (y2 (f64* (f64- (f64- b2 (f64* (f64-vec-ref l 12) y0)) (f64* (f64-vec-ref l 13) y1)) i2))
-             (y3 (f64* (f64- (f64- (f64- b3 (f64* (f64-vec-ref l 18) y0)) (f64* (f64-vec-ref l 19) y1)) (f64* (f64-vec-ref l 20) y2)) i3))
-             (y4 (f64* (f64- (f64- (f64- (f64- b4 (f64* (f64-vec-ref l 24) y0)) (f64* (f64-vec-ref l 25) y1))
-                                   (f64* (f64-vec-ref l 26) y2)) (f64* (f64-vec-ref l 27) y3)) i4))
-             (y5 (f64* (f64- (f64- (f64- (f64- (f64- b5 (f64* (f64-vec-ref l 30) y0)) (f64* (f64-vec-ref l 31) y1))
-                                         (f64* (f64-vec-ref l 32) y2)) (f64* (f64-vec-ref l 33) y3)) (f64* l34 y4)) i5))
-             (x5 (f64* y5 i5))
-             (x4 (f64* (f64- y4 (f64* l34 x5)) i4))
-             (x3 (f64* (f64- (f64- y3 (f64* (f64-vec-ref l 33) x5)) (f64* (f64-vec-ref l 27) x4)) i3))
-             (x2 (f64* (f64- (f64- (f64- y2 (f64* (f64-vec-ref l 32) x5)) (f64* (f64-vec-ref l 26) x4)) (f64* (f64-vec-ref l 20) x3)) i2))
-             (x1 (f64* (f64- (f64- (f64- (f64- y1 (f64* (f64-vec-ref l 31) x5)) (f64* (f64-vec-ref l 25) x4))
-                                   (f64* (f64-vec-ref l 19) x3)) (f64* (f64-vec-ref l 13) x2)) i1))
-             (x0 (f64* (f64- (f64- (f64- (f64- (f64- y0 (f64* (f64-vec-ref l 30) x5)) (f64* (f64-vec-ref l 24) x4))
-                                         (f64* (f64-vec-ref l 18) x3)) (f64* (f64-vec-ref l 12) x2)) (f64* (f64-vec-ref l 6) x1)) i0))
-             ((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set out (fx+ r 5) x5) (fx+ r 4) x4) (fx+ r 3) x3)))
-        (rsolve-6-inv! b l (fx+ r 6) total (f64-vec-set (f64-vec-set (f64-vec-set o0 (fx+ r 2) x2) (fx+ r 1) x1) r x0)
-          i0 i1 i2 i3 i4 i5))))
-  ;; Into-workspace right-solve for m == 3 or m == 6 with safe reciprocal hoisting (zero alloc in smooth-back!).
-  (def- rsolve-into! ((b &f64-vec) (l f64-vec) (m i64) (total i64) (out !f64-vec)) -> !f64-vec
-    (cond
-      ((fx= m 3)
-       (let ((d0 (f64-vec-ref l 0)) (d1 (f64-vec-ref l 4)) (d2 (f64-vec-ref l 8)))
-         (if (and (f64> d0 1.0e-250) (f64< d0 1.0e250) (f64> d1 1.0e-250) (f64< d1 1.0e250) (f64> d2 1.0e-250) (f64< d2 1.0e250))
-           (rsolve-3-inv! b l 0 total out (f64/ 1.0 d0) (f64/ 1.0 d1) (f64/ 1.0 d2)
-             (f64-vec-ref l 3) (f64-vec-ref l 6) (f64-vec-ref l 7))
-           (own-copy! (k/right-solve (copy! out b 0 0 total) l 3)))))
-      ((fx= m 6)
-       (let ((d0 (f64-vec-ref l 0)) (d1 (f64-vec-ref l 7)) (d2 (f64-vec-ref l 14))
-             (d3 (f64-vec-ref l 21)) (d4 (f64-vec-ref l 28)) (d5 (f64-vec-ref l 35)))
-         (if (and (f64> d0 1.0e-250) (f64< d0 1.0e250) (f64> d1 1.0e-250) (f64< d1 1.0e250)
+  ;; Generates spill-free 6x6 triangular right-solve loop body (fwd=t: Y*L^T=B; fwd=nil: X*L=Y in place).
+  (defmacro rsolve6-body (fn-nm src l fwd)
+    (let* ((ord (if fwd '(0 1 2 3 4 5) '(5 4 3 2 1 0)))
+           (in-s (lambda (k) (sym (cat "b" (str k))))) (out-s (lambda (k) (sym (cat "v" (str k)))))
+           (sub (lambda (self k ps acc)
+                  (if (null ps) acc
+                    (let* ((j (car ps)) (li (if fwd (fx+ (fx* k 6) j) (fx+ (fx* j 6) k))))
+                      (self self k (cdr ps) `(f64- ,acc (f64* (f64-vec-ref ,l ,li) ,(out-s j))))))))
+           (mk-in (lambda (self k acc) (if (fx< k 0) (reverse acc) (self self (fx- k 1) (cons (list (in-s k) `(f64-vec-ref ,src ,(if (fx= k 0) 'r `(fx+ r ,k)))) acc)))))
+           (mk-v (lambda (self ks done acc)
+                   (if (null ks) (reverse acc)
+                     (let ((k (car ks)))
+                       (self self (cdr ks) (append done (list k))
+                         (cons (list (out-s k) `(f64* ,(sub sub k done (in-s k)) ,(sym (cat "i" (str k))))) acc))))))
+           (args (if fwd `(b l (fx+ r 6) total) `(l (fx+ r 6) total))))
+      `(if (fx>= r total) out
+         (let* (,@(mk-in mk-in 5 nil) ,@(mk-v mk-v ord nil nil)
+                ((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set out (fx+ r 5) v5) (fx+ r 4) v4) (fx+ r 3) v3)))
+           (,fn-nm ,@args (f64-vec-set (f64-vec-set (f64-vec-set o0 (fx+ r 2) v2) (fx+ r 1) v1) r v0) i0 i1 i2 i3 i4 i5)))))
+  ;; Spill-free 6x6 forward-substitution loop Y * L^T = B (each l[idx] read once -> 0 stack spills!).
+  (def- rsolve-6-fwd! ((b &f64-vec) (l &f64-vec) (r i64) (total i64) (out !f64-vec) (i0 f64) (i1 f64) (i2 f64) (i3 f64) (i4 f64) (i5 f64)) -> !f64-vec (rsolve6-body rsolve-6-fwd! b l t))
+  ;; Spill-free 6x6 backward-substitution loop X * L = Y in place (each l[idx] read once -> 0 stack spills!).
+  (def- rsolve-6-bwd! ((l &f64-vec) (r i64) (total i64) (out !f64-vec) (i0 f64) (i1 f64) (i2 f64) (i3 f64) (i4 f64) (i5 f64)) -> !f64-vec (rsolve6-body rsolve-6-bwd! out l nil))
+  ;; Direct 3x3 right-solve into caller-owned out (reciprocal-hoisted on normal scale, k/right-solve fallback).
+  (def- rsolve-3-ws! ((b &f64-vec) (l f64-vec) (total i64) (out !f64-vec)) -> !f64-vec
+    (let ((d0 (f64-vec-ref l 0)) (d1 (f64-vec-ref l 4)) (d2 (f64-vec-ref l 8)))
+      (if (all-if (f64> d0 1.0e-250) (f64< d0 1.0e250) (f64> d1 1.0e-250) (f64< d1 1.0e250) (f64> d2 1.0e-250) (f64< d2 1.0e250))
+        (rsolve-3-inv! b l 0 total out (f64/ 1.0 d0) (f64/ 1.0 d1) (f64/ 1.0 d2) (f64-vec-ref l 3) (f64-vec-ref l 6) (f64-vec-ref l 7))
+        (own-copy! (k/right-solve (copy! out b 0 0 total) l 3)))))
+  ;; Direct 6x6 right-solve into caller-owned out (spill-free fwd/bwd reciprocal-hoisted, k/right-solve fallback).
+  (def- rsolve-6-ws! ((b &f64-vec) (l f64-vec) (total i64) (out !f64-vec)) -> !f64-vec
+    (let ((d0 (f64-vec-ref l 0)) (d1 (f64-vec-ref l 7)) (d2 (f64-vec-ref l 14))
+          (d3 (f64-vec-ref l 21)) (d4 (f64-vec-ref l 28)) (d5 (f64-vec-ref l 35)))
+      (if (all-if (f64> d0 1.0e-250) (f64< d0 1.0e250) (f64> d1 1.0e-250) (f64< d1 1.0e250)
                   (f64> d2 1.0e-250) (f64< d2 1.0e250) (f64> d3 1.0e-250) (f64< d3 1.0e250)
                   (f64> d4 1.0e-250) (f64< d4 1.0e250) (f64> d5 1.0e-250) (f64< d5 1.0e250))
-           (rsolve-6-inv! b l 0 total out (f64/ 1.0 d0) (f64/ 1.0 d1) (f64/ 1.0 d2)
-             (f64/ 1.0 d3) (f64/ 1.0 d4) (f64/ 1.0 d5))
-           (own-copy! (k/right-solve (copy! out b 0 0 total) l 6)))))
-      (t (own-copy! (k/right-solve (copy! out b 0 0 total) l m)))))
-  ;; Right-solve X (L L^T) = B specializing m == 3, 6 (reciprocal-hoisted).
+        (let ((i0 (f64/ 1.0 d0)) (i1 (f64/ 1.0 d1)) (i2 (f64/ 1.0 d2)) (i3 (f64/ 1.0 d3)) (i4 (f64/ 1.0 d4)) (i5 (f64/ 1.0 d5)))
+          (rsolve-6-bwd! l 0 total (rsolve-6-fwd! b l 0 total out i0 i1 i2 i3 i4 i5) i0 i1 i2 i3 i4 i5))
+        (own-copy! (k/right-solve (copy! out b 0 0 total) l 6)))))
+  ;; Into-workspace right-solve dispatching m == 3, 6 or general k/right-solve.
+  (def- rsolve-into! ((b &f64-vec) (l f64-vec) (m i64) (total i64) (out !f64-vec)) -> !f64-vec
+    (cond ((fx= m 3) (rsolve-3-ws! b l total out)) ((fx= m 6) (rsolve-6-ws! b l total out))
+          (t (own-copy! (k/right-solve (copy! out b 0 0 total) l m)))))
+  ;; Right-solve X (L L^T) = B specializing m == 3, 6.
   (def- right-solve ((b f64-vec) (l f64-vec) (m i64)) -> f64-vec
-    (if (or (fx= m 3) (fx= m 6)) (rsolve-into! b l m (len b) (f64-vec-make (len b) 0.0)) (k/right-solve b l m)))
+    (if (or (fx= m 3) (fx= m 6)) (rsolve-into! b l m (f64-vec-len b) (f64-vec-make (f64-vec-len b) 0.0)) (k/right-solve b l m)))
   ;; Borrowed right-solve preserving affine ph for later reuse in ekf-condition-ws.
   (def- right-solve-b ((b &f64-vec) (l f64-vec) (m i64)) -> f64-vec
-    (let ((total (len b)))
+    (let ((total (f64-vec-len b)))
       (if (or (fx= m 3) (fx= m 6)) (rsolve-into! b l m total (f64-vec-make total 0.0))
         (k/right-solve (copy! (f64-vec-make total 0.0) b 0 0 total) l m))))
   ;; Compact bit-exact vector subtraction loop (avoids 8 KB unroll bloat and unlocks BCE).
@@ -417,89 +407,41 @@
   ;; Checks strictly positive diagonal pivots from row i on for general dimensions.
   (def- pivots? ((l f64-vec) (n i64) (i i64)) -> bool
     (cond ((fx>= i n) t) ((f64> (f64-vec-ref l (ix n i i)) 0.0) (pivots? l n (fx+ i 1))) (t nil)))
-  ;; Branchless bit-exact upper-zero + finite + positive-pivot check for 6x6 lower Cholesky factor (1 bounds check!).
-  ;; Shifting f64->bits left by 1 clears only the sign bit: 0 iff x is +0.0 or -0.0 (exact even for 5e-324 subnormals/NaN).
-  (def- lower6? ((l &f64-vec)) -> bool
-    (let* ((d5 (f64-vec-ref l 35)) (d4 (f64-vec-ref l 28)) (d3 (f64-vec-ref l 21))
-           (d2 (f64-vec-ref l 14)) (d1 (f64-vec-ref l 7)) (d0 (f64-vec-ref l 0))
-           (uz (u64-shl (u64-or (u64-or (u64-or (u64-or (f64->bits (f64-vec-ref l 1)) (f64->bits (f64-vec-ref l 2)))
-                                                (u64-or (f64->bits (f64-vec-ref l 3)) (f64->bits (f64-vec-ref l 4))))
-                                        (u64-or (u64-or (f64->bits (f64-vec-ref l 5)) (f64->bits (f64-vec-ref l 8)))
-                                                (u64-or (f64->bits (f64-vec-ref l 9)) (f64->bits (f64-vec-ref l 10)))))
-                                (u64-or (u64-or (u64-or (f64->bits (f64-vec-ref l 11)) (f64->bits (f64-vec-ref l 15)))
-                                                (u64-or (f64->bits (f64-vec-ref l 16)) (f64->bits (f64-vec-ref l 17))))
-                                        (u64-or (u64-or (f64->bits (f64-vec-ref l 22)) (f64->bits (f64-vec-ref l 23)))
-                                                (f64->bits (f64-vec-ref l 29))))) 1)))
-      (and (u64= uz 0)
-           (f64> d0 0.0) (f64> d1 0.0) (f64> d2 0.0) (f64> d3 0.0) (f64> d4 0.0) (f64> d5 0.0)
-           (let ((a6 (f64-vec-ref l 6)) (a12 (f64-vec-ref l 12)) (a13 (f64-vec-ref l 13))
-                 (a18 (f64-vec-ref l 18)) (a19 (f64-vec-ref l 19)) (a20 (f64-vec-ref l 20))
-                 (a24 (f64-vec-ref l 24)) (a25 (f64-vec-ref l 25)) (a26 (f64-vec-ref l 26)) (a27 (f64-vec-ref l 27))
-                 (a30 (f64-vec-ref l 30)) (a31 (f64-vec-ref l 31)) (a32 (f64-vec-ref l 32))
-                 (a33 (f64-vec-ref l 33)) (a34 (f64-vec-ref l 34)))
-             (f64= (f64+ (f64+ (f64+ (f64+ (f64- d0 d0) (f64- d1 d1)) (f64+ (f64- d2 d2) (f64- d3 d3)))
-                               (f64+ (f64+ (f64- d4 d4) (f64- d5 d5)) (f64+ (f64- a6 a6) (f64- a12 a12))))
-                         (f64+ (f64+ (f64+ (f64- a13 a13) (f64- a18 a18)) (f64+ (f64- a19 a19) (f64- a20 a20)))
-                               (f64+ (f64+ (f64+ (f64- a24 a24) (f64- a25 a25)) (f64+ (f64- a26 a26) (f64- a27 a27)))
-                                     (f64+ (f64+ (f64- a30 a30) (f64- a31 a31))
-                                           (f64+ (f64+ (f64- a32 a32) (f64- a33 a33)) (f64- a34 a34)))))) 0.0)))))
-  ;; Branchless bit-exact upper-zero + finite + positive-pivot check for 5x5 lower Cholesky factor (1 bounds check!).
-  (def- lower5? ((l &f64-vec)) -> bool
-    (let* ((d4 (f64-vec-ref l 24)) (d3 (f64-vec-ref l 18)) (d2 (f64-vec-ref l 12))
-           (d1 (f64-vec-ref l 6)) (d0 (f64-vec-ref l 0))
-           (uz (u64-shl (u64-or (u64-or (u64-or (f64->bits (f64-vec-ref l 1)) (f64->bits (f64-vec-ref l 2)))
-                                        (u64-or (f64->bits (f64-vec-ref l 3)) (f64->bits (f64-vec-ref l 4))))
-                                (u64-or (u64-or (u64-or (f64->bits (f64-vec-ref l 7)) (f64->bits (f64-vec-ref l 8)))
-                                                (u64-or (f64->bits (f64-vec-ref l 9)) (f64->bits (f64-vec-ref l 13))))
-                                        (u64-or (f64->bits (f64-vec-ref l 14)) (f64->bits (f64-vec-ref l 19))))) 1)))
-      (and (u64= uz 0)
-           (f64> d0 0.0) (f64> d1 0.0) (f64> d2 0.0) (f64> d3 0.0) (f64> d4 0.0)
-           (let ((a5 (f64-vec-ref l 5)) (a10 (f64-vec-ref l 10)) (a11 (f64-vec-ref l 11))
-                 (a15 (f64-vec-ref l 15)) (a16 (f64-vec-ref l 16)) (a17 (f64-vec-ref l 17))
-                 (a20 (f64-vec-ref l 20)) (a21 (f64-vec-ref l 21)) (a22 (f64-vec-ref l 22)) (a23 (f64-vec-ref l 23)))
-             (f64= (f64+ (f64+ (f64+ (f64- d0 d0) (f64- d1 d1)) (f64+ (f64- d2 d2) (f64+ (f64- d3 d3) (f64- d4 d4))))
-                         (f64+ (f64+ (f64+ (f64- a5 a5) (f64- a10 a10)) (f64+ (f64- a11 a11) (f64- a15 a15)))
-                               (f64+ (f64+ (f64- a16 a16) (f64- a17 a17))
-                                     (f64+ (f64+ (f64- a20 a20) (f64- a21 a21)) (f64+ (f64- a22 a22) (f64- a23 a23)))))) 0.0)))))
+  ;; Generates branchless bit-exact upper-zero + finite + positive-pivot check for fixed n x n lower Cholesky factor.
+  (defmacro lower-fixed-body (l n)
+    (let* ((mk-d (lambda (self i acc) (if (fx< i 0) (reverse acc) (self self (fx- i 1) (cons (list (sym (cat "d" (str i))) `(f64-vec-ref ,l ,(fx* i (fx+ n 1)))) acc)))))
+           (mk-dc (lambda (self i acc) (if (fx>= i n) (reverse acc) (let ((d (sym (cat "d" (str i))))) (self self (fx+ i 1) (cons `(f64< ,d inf#) (cons `(f64> ,d 0.0) acc)))))))
+           (mk-u (lambda (self i j acc) (cond ((fx>= i n) acc) ((fx>= j n) (self self (fx+ i 1) (fx+ i 2) acc)) (t (self self i (fx+ j 1) (let ((b `(f64->bits (f64-vec-ref ,l ,(fx+ (fx* i n) j))))) (if (null acc) b `(u64-or ,acc ,b))))))))
+           (mk-lo (lambda (self i j acc) (cond ((fx>= i n) acc) ((fx>= j i) (self self (fx+ i 1) 0 acc)) (t (self self i (fx+ j 1) (let ((v `(f64-vec-ref ,l ,(fx+ (fx* i n) j)))) (if (null acc) v `(f64+ ,acc ,v)))))))))
+      `(let* ((inf# (f64/ 1.0 0.0)) ,@(mk-d mk-d (fx- n 1) nil) (uz# (u64-shl ,(mk-u mk-u 0 1 nil) 1)))
+         (all-if (u64= uz# 0) ,@(mk-dc mk-dc 0 nil) (let ((s# ,(mk-lo mk-lo 1 0 nil))) (if (f64= (f64- s# s#) 0.0) t (f64= (fin-sum4-exact ,l 0 ,(fx* n n) 0.0) 0.0)))))))
+  ;; Branchless bit-exact upper-zero + finite + positive-pivot check for 6x6 lower Cholesky factor.
+  (def- lower6? ((l &f64-vec)) -> bool (lower-fixed-body l 6))
+  ;; Branchless bit-exact upper-zero + finite + positive-pivot check for 5x5 lower Cholesky factor.
+  (def- lower5? ((l &f64-vec)) -> bool (lower-fixed-body l 5))
   ;; Checks the exact triangular structure and strictly positive pivots of a supplied finite square factor.
   (def- lower? ((l f64-vec) (n i64) (i i64) (j i64)) -> bool
-    (cond
-      ((and (fx= i 0) (fx= j 0) (fx= n 6)) (and (fx= (len l) 36) (lower6? l)))
-      ((and (fx= i 0) (fx= j 0) (fx= n 5)) (and (fx= (len l) 25) (lower5? l)))
-      (t (and (fx= i 0) (fx= j 0) (fx= (len l) (fx* n n)) (fin-vec? l) (pivots? l n 0) (upper-zero? l n 0 1)))))
+    (cond ((and (fx= i 0) (fx= j 0) (fx= n 6)) (all-if (fx= (f64-vec-len l) 36) (lower6? l)))
+          ((and (fx= i 0) (fx= j 0) (fx= n 5)) (all-if (fx= (f64-vec-len l) 25) (lower5? l)))
+          (t (and (fx= i 0) (fx= j 0) (fx= (f64-vec-len l) (fx* n n)) (fin-vec? l) (pivots? l n 0) (upper-zero? l n 0 1)))))
   ;; Checks Gaussian shape without taking a square root or multiplying a caller-supplied dimension.
-  (def- order? ((n i64) (budget NfiltBudget)) -> bool
-    (and (fx> n 0) (fx<= n (at budget 1)) (fits? n n (at budget 0))))
-  ;; Exact chol-5 verdict used by spd-matrix? for non-diagonal Q/R validation.
-  (def- chol5-ok-exact? ((a &f64-vec)) -> bool (k/chol-ok? (chol-5 a)))
-  ;; Generates a register-resident predicate with exactly chol-fixed-body's pivots: t iff that Cholesky succeeds.
-  (defmacro chol-ok-fixed-body (a n i j)
-    (cond
-      ((fx>= i n) t)
-      ((fx> j i) `(chol-ok-fixed-body ,a ,n ,(fx+ i 1) 0))
-      ((fx= i j)
-       (let ((idx (fx+ (fx* i n) i)) (ls (sym (cat "l#" (str i) "_" (str i)))))
-         `(let ((d# (chol-sub-k ,n ,i ,i 0 (f64-vec-ref ,a ,idx))))
-            (if (not (and (fin? d#) (f64> d# 0.0))) nil
-              (let ((,ls (f64sqrt d#)))
-                (chol-ok-fixed-body ,a ,n ,(fx+ i 1) 0))))))
-      (t (let ((idx (fx+ (fx* i n) j)) (ls (sym (cat "l#" (str i) "_" (str j))))
-               (dj (sym (cat "l#" (str j) "_" (str j)))))
-           `(let ((,ls (f64/ (chol-sub-k ,n ,i ,j 0 (f64-vec-ref ,a ,idx)) ,dj)))
-              (if (not (fin? ,ls)) nil
-                (chol-ok-fixed-body ,a ,n ,i ,(fx+ j 1))))))))
-  ;; Zero-allocation 5x5 Cholesky acceptance with the same pivot arithmetic as chol-5 (bit-identical verdicts).
-  (def- chol5-ok? ((a &f64-vec)) -> bool (chol-ok-fixed-body a 5 0 0))
-  ;; Checks exact 5x5 symmetry across all 10 off-diagonal pairs (reads p[23] first for single-check BCE).
-  (def- sym5-eq? ((p &f64-vec)) -> bool
-    (and (f64= (f64-vec-ref p 23) (f64-vec-ref p 19)) (f64= (f64-vec-ref p 22) (f64-vec-ref p 14))
-         (f64= (f64-vec-ref p 21) (f64-vec-ref p 9)) (f64= (f64-vec-ref p 20) (f64-vec-ref p 4))
-         (f64= (f64-vec-ref p 17) (f64-vec-ref p 13)) (f64= (f64-vec-ref p 16) (f64-vec-ref p 8))
-         (f64= (f64-vec-ref p 15) (f64-vec-ref p 3)) (f64= (f64-vec-ref p 11) (f64-vec-ref p 7))
-         (f64= (f64-vec-ref p 10) (f64-vec-ref p 2)) (f64= (f64-vec-ref p 5) (f64-vec-ref p 1))))
+  (def- order? ((n i64) (budget NfiltBudget)) -> bool (and (fx> n 0) (fx<= n (at budget 1)) (fits? n n (at budget 0))))
+  ;; Zero-allocation exact column-order 5x5 Cholesky acceptance (0 verdict mismatches vs chol-5).
+  (def- chol5-ok? ((a &f64-vec)) -> bool (chol-col-n a 5 nil ok nil))
+  ;; Expands branchless bit-exact 5x5 off-diagonal equality via XOR of normalized f64->bits.
+  (defmacro sym5-eq-body (p)
+    (let ((gen (lambda (self i j acc)
+                 (cond ((fx< i 1) `(u64= ,acc 0))
+                       ((fx< j 0) (self self (fx- i 1) (fx- i 2) acc))
+                       (t (let ((x `(u64-xor (f64->bits (f64+ (f64-vec-ref ,p ,(fx+ (fx* i 5) j)) 0.0))
+                                             (f64->bits (f64+ (f64-vec-ref ,p ,(fx+ (fx* j 5) i)) 0.0)))))
+                            (self self i (fx- j 1) (if (null acc) x `(u64-or ,acc ,x)))))))))
+      (gen gen 4 3 nil)))
+  ;; Branchless bit-exact 5x5 symmetry check for a matrix whose lower triangle is already proven finite by chol5-ok?.
+  (def- sym5-fin-eq? ((p &f64-vec)) -> bool (sym5-eq-body p))
   ;; Zero-allocation exact 5x5 SPD check accepting exactly the matrices covariance-root/chol-5 accepts.
   (def- spd5? ((p &f64-vec)) -> bool
-    (and (fx= (len p) 25) (sym5-eq? p) (chol5-ok? p)))
+    (all-if (fx= (f64-vec-len p) 25) (chol5-ok? p) (sym5-fin-eq? p)))
   ;; Validates every NfiltState structurally with zero seal trust; materializes lazy Cholesky on covariance-backed states.
   (def- (state-view a) ((raw a) (budget NfiltBudget)) -> (r/Result StateData str)
     (if (nfiltstate-p raw)
@@ -543,9 +485,22 @@
                    (r/Err "nfilt: invalid mean or covariance factor"))))
               (t (r/Err "nfilt: malformed state"))))))
       (r/Err "nfilt: malformed state")))
-  ;; Reads mean and lower factor without exposing an unchecked record accessor.
+  ;; Reads mean and lower factor without exposing an unchecked record accessor (zero-alloc budget & L-state fast paths).
   (def (nfilt-state-data a z) ((raw a) (limits z)) -> (r/Result StateData str)
-    (match (nfilt-budget limits) ((r/Err e) (r/Err e)) ((r/Ok budget) (state-view raw budget))))
+    (if (nfiltlimits-p limits)
+      (let* (((lv (vec z)) (narrow limits)) (c (at lv 1)) (d (at lv 2)) (s (at lv 3)) (p (at lv 4)))
+        (if (all-if (fixnump c) (fixnump d) (fixnump s) (fixnump p)
+                    (in-range? (narrow c) 1 33554432) (in-range? (narrow d) 1 128)
+                    (in-range? (narrow s) 0 33554432) (in-range? (narrow p) 1 33554432))
+          (let (((ci i64) (narrow c)) ((di i64) (narrow d)))
+            (cond
+              ((all-if (fx>= di 6) (fx>= ci 36) (state6-l-ok? raw))
+               (let (((st NfiltState) (narrow raw))) (r/Ok (cons (nfiltstate-x st) (narrow (nfiltstate-l st))))))
+              ((all-if (fx>= di 5) (fx>= ci 25) (state5-l-ok? raw))
+               (let (((st NfiltState) (narrow raw))) (r/Ok (cons (nfiltstate-x st) (narrow (nfiltstate-l st))))))
+              (t (let (((b NfiltBudget) (vec ci di (narrow s) (narrow p)))) (state-view raw b)))))
+          (r/Err "nfilt: invalid resource limits")))
+      (r/Err "nfilt: malformed resource limits")))
   ;; Factors a matrix already guaranteed exact-symmetric by add-sym (specializes n == 5, 6).
   (def- chol-sym ((p &f64-vec) (n i64)) -> f64-vec
     (cond ((fx= n 5) (chol-5 p)) ((fx= n 6) (chol-6 p)) (t (chol! p n 0 0 (f64-vec-make (fx* n n) 0.0)))))
@@ -567,22 +522,22 @@
   ;; Zero-allocation SPD predicate for Q and R validation in nfilt-ekf-step (diagonal fast path avoids chol & allocation).
   (def- spd-matrix? ((p f64-vec) (n i64)) -> bool
     (cond
-      ((not (fx= (len p) (fx* n n))) nil)
-      ((fx= n 5) (if (diag-spd-fixed p 5) t (and (sym5-eq? p) (chol5-ok-exact? p))))
+      ((not (fx= (f64-vec-len p) (fx* n n))) nil)
+      ((fx= n 5) (if (diag-spd-fixed p 5) t (all-if (chol5-ok? p) (sym5-fin-eq? p))))
       ((and (fx= n 2) (diag-spd-fixed p 2)) t)
       ((and (fx= n 4) (diag-spd-fixed p 4)) t)
       ((and (fx= n 3) (diag-spd-fixed p 3)) t)
       ((and (fx= n 6) (diag-spd-fixed p 6)) t)
       (t (k/chol-ok? (covariance-root p n)))))
-  ;; Constructs a Gaussian from a symmetric positive-definite covariance, caching validated P alongside L.
+  ;; Constructs a Gaussian from a symmetric positive-definite covariance as a factor-backed state (L is single source of truth).
   (def (nfilt-state z) ((x f64-vec) (p f64-vec) (limits z)) -> (r/Result NfiltState str)
     (match (nfilt-budget limits)
       ((r/Err e) (r/Err e))
       ((r/Ok budget)
-       (let ((n (len x)))
+       (let ((n (f64-vec-len x)))
          (if (and (order? n budget) (fin-vec? x))
            (let ((l (covariance-root p n)))
-             (if (k/chol-ok? l) (r/Ok (mk-state-lp x l p)) (r/Err "nfilt: covariance is not SPD")))
+             (if (k/chol-ok? l) (r/Ok (mk-state-l x l)) (r/Err "nfilt: covariance is not SPD")))
            (r/Err "nfilt: invalid or excessive state dimension"))))))
   ;; Returns exact-symmetric P from validated state-cov-view (spd5?/spd-matrix?/llt guarantee exact mirrored symmetry).
   (def (nfilt-covariance a z) ((raw a) (limits z)) -> (r/Result f64-vec str)
@@ -612,14 +567,20 @@
   ;; Default Euclidean difference for innovations, finite differences and sigma deviations.
   (def nfilt-subtract ((a f64-vec) (b f64-vec)) -> f64-vec
     (if (fx= (len a) (len b)) (sub-vec a b) (empty-f)))
-  ;; Wraps a finite bearing to [-pi, pi), without integer conversion or unbounded reduction.
-  (def nfilt-wrap-pi ((a f64)) -> f64
-    (cond ((and (not (f64< a -3.141592653589793)) (f64< a 3.141592653589793)) a)
+  ;; Cold trig fallback kept out of nfilt-wrap-pi so inlining into callers avoids spilling a across trig calls.
+  (def- wrap-pi-slow ((a f64)) -> f64
+    (cond
       ((not (fin? a)) (f64/ 0.0 0.0))
-      ((and (not (f64< a 3.141592653589793)) (f64< a 9.42477796076938)) (f64- a 6.283185307179586))
-      ((and (f64< a -3.141592653589793) (not (f64< a -9.42477796076938))) (f64+ a 6.283185307179586))
+      ((all-if (not (f64< a 3.141592653589793)) (f64< a 9.42477796076938)) (f64- a 6.283185307179586))
+      ((all-if (f64< a -3.141592653589793) (not (f64< a -9.42477796076938))) (f64+ a 6.283185307179586))
       (t (let ((x (geo/geo-atan2 (math/sin a) (math/cos a))))
            (if (f64< x 3.141592653589793) x -3.141592653589793)))))
+  ;; Wraps a finite bearing to [-pi, pi), without integer conversion or unbounded reduction.
+  (def nfilt-wrap-pi ((a f64)) -> f64
+    (cond
+      ((f64< a -3.141592653589793) (wrap-pi-slow a))
+      ((f64< a 3.141592653589793) a)
+      (t (wrap-pi-slow a))))
 
   ;; Validates every NfiltFrame structurally with zero seal trust; materializes lazy L / cross transpose on demand.
   (def- (frame-view a) ((raw a) (budget NfiltBudget)) -> (r/Result FrameData str)
@@ -646,25 +607,31 @@
   ;; Returns (prediction, posterior, lagged cross covariance, log likelihood, NIS).
   (def (nfilt-frame-data a z) ((raw a) (limits z)) -> (r/Result FrameData str)
     (match (nfilt-budget limits) ((r/Err e) (r/Err e)) ((r/Ok budget) (frame-view raw budget))))
-  ;; Structurally validates a covariance-backed 5D NfiltState with zero allocations (used by IMM fast paths).
+  ;; Structurally validates a factor-backed 5D NfiltState with zero allocations and zero Cholesky calls.
+  (def- (state5-l-ok? a) ((raw a)) -> bool
+    (if (not (nfiltstate-p raw)) nil
+      (let* (((v (vec a)) (narrow raw)) (x (at v 1)) (l (at v 2)) (pv (at v 3)))
+        (all-if (null pv) (f64-vecp x) (fx= (f64-vec-len (narrow x)) 5) (fin5? (narrow x))
+                (f64-vecp l) (fx= (f64-vec-len (narrow l)) 25) (lower5? (narrow l))))))
+  ;; Structurally validates a covariance-backed 5D NfiltState with zero allocations (fallback for cov-only states).
   (def- (state5-p-ok? a) ((raw a)) -> bool
     (if (not (nfiltstate-p raw)) nil
       (let* (((v (vec a)) (narrow raw)) (x (at v 1)) (l (at v 2)) (pv (at v 3)))
-        (and (null l)
-             (f64-vecp x) (fx= (len (narrow x)) 5) (fin5? (narrow x)) (f64-vecp pv) (spd5? (narrow pv))))))
-  ;; General fallback for nfilt-frame-post-raw when d != 5 or frame is factor-backed.
+        (all-if (null l) (f64-vecp x) (fx= (f64-vec-len (narrow x)) 5) (fin5? (narrow x))
+                (f64-vecp pv) (spd5? (narrow pv))))))
+  ;; General fallback for nfilt-frame-post-raw when d != 5 or frame needs general validation.
   (def- (frame-post-slow a) ((raw a) (d i64) (budget NfiltBudget)) -> (values (? NfiltState) f64)
     (match (frame-view raw budget)
       ((r/Err _) (values nil (f64/ 0.0 0.0)))
-      ((r/Ok fr) (let ((u (at fr 1))) (if (fx= (len (nfiltstate-x u)) d) (values u (at fr 3)) (values nil (f64/ 0.0 0.0)))))))
-  ;; Zero-alloc IMM frame extractor validating all frame fields structurally (zero seal trust; spd5? fast path for d == 5).
+      ((r/Ok fr) (let ((u (at fr 1))) (if (fx= (f64-vec-len (nfiltstate-x u)) d) (values u (at fr 3)) (values nil (f64/ 0.0 0.0)))))))
+  ;; Zero-alloc IMM frame extractor validating all frame fields structurally (zero seal trust; lower5? fast path for d == 5).
   (def (nfilt-frame-post-raw a) ((raw a) (d i64) (budget NfiltBudget)) -> (values (? NfiltState) f64)
-    (if (and (fx= d 5) (order? 5 budget) (nfiltframe-p raw))
+    (if (all-if (fx= d 5) (order? 5 budget) (nfiltframe-p raw))
       (let* (((v (vec a)) (narrow raw)) (pr (at v 1)) (po (at v 2)) (c (at v 3)) (xp (at v 4)) (ll (at v 5)) (nis (at v 6)))
-        (if (and (state5-p-ok? pr) (state5-p-ok? po)
-                 (f64-vecp c) (fx= (len (narrow c)) 25) (f64= (fin-sum4 (narrow c) 0 25 0.0) 0.0)
-                 (or (null xp) (eq xp t)) (f64p ll) (f64p nis)
-                 (fin? (narrow ll)) (fin? (narrow nis)) (not (f64< (narrow nis) 0.0)))
+        (if (all-if (or (state5-l-ok? pr) (state5-p-ok? pr)) (or (state5-l-ok? po) (state5-p-ok? po))
+                    (f64-vecp c) (fx= (f64-vec-len (narrow c)) 25) (f64= (fin-sum4 (narrow c) 0 25 0.0) 0.0)
+                    (or (null xp) (eq xp t)) (f64p ll) (f64p nis)
+                    (fin? (narrow ll)) (fin? (narrow nis)) (not (f64< (narrow nis) 0.0)))
           (values (narrow po) (narrow ll))
           (frame-post-slow raw d budget)))
       (frame-post-slow raw d budget)))
@@ -704,15 +671,15 @@
           (whiten! d l i1 0 (f64-vec-ref d i1) (f64-vec-set out i x) n)))))
   ;; Natural log via ml.math_pure (<= 0.51 ULP; keeps log-likelihoods bit-identical to the reference path).
   (def- log-u ((x f64)) -> f64 (math/log x))
-  ;; Shares the whitening and log determinant convention across both Gaussian filters; register fast paths for n == 2, 3.
-  (def- diagnostics ((d f64-vec) (l f64-vec) (n i64)) -> (pair f64 f64)
+  ;; Unboxed (ll, nis) diagnostics avoiding cons allocation on SR-UKF hot path; single math/log for normal-scale 3x3.
+  (def- diagnostics-mv ((d f64-vec) (l f64-vec) (n i64)) -> (values f64 f64)
     (cond
       ((fx= n 2)
        (let* ((l00 (f64-vec-ref l 0)) (l10 (f64-vec-ref l 2)) (l11 (f64-vec-ref l 3))
               (w0 (f64/ (f64-vec-ref d 0) l00)) (w1 (f64/ (f64- (f64-vec-ref d 1) (f64* l10 w0)) l11))
               (nis (f64+ (f64+ 0.0 (f64* w0 w0)) (f64* w1 w1)))
               (ld (f64* 2.0 (f64+ (f64+ 0.0 (log-u l00)) (log-u l11)))))
-         (cons (f64* -0.5 (f64+ (f64* 2.0 1.8378770664093453) (f64+ ld nis))) nis)))
+         (values (f64* -0.5 (f64+ (f64* 2.0 1.8378770664093453) (f64+ ld nis))) nis)))
       ((fx= n 3)
        (let* ((l00 (f64-vec-ref l 0)) (l10 (f64-vec-ref l 3)) (l11 (f64-vec-ref l 4))
               (l20 (f64-vec-ref l 6)) (l21 (f64-vec-ref l 7)) (l22 (f64-vec-ref l 8))
@@ -720,10 +687,13 @@
               (w1 (f64/ (f64- (f64-vec-ref d 1) (f64* l10 w0)) l11))
               (w2 (f64/ (f64- (f64- (f64-vec-ref d 2) (f64* l20 w0)) (f64* l21 w1)) l22))
               (nis (f64+ (f64+ (f64+ 0.0 (f64* w0 w0)) (f64* w1 w1)) (f64* w2 w2)))
-              (ld (f64* 2.0 (f64+ (f64+ (f64+ 0.0 (log-u l00)) (log-u l11)) (log-u l22)))))
-         (cons (f64* -0.5 (f64+ (f64* 3.0 1.8378770664093453) (f64+ ld nis))) nis)))
+              (ld (if (all-if (f64> l00 1.0e-100) (f64< l00 1.0e100) (f64> l11 1.0e-100) (f64< l11 1.0e100)
+                              (f64> l22 1.0e-100) (f64< l22 1.0e100))
+                    (f64* 2.0 (log-u (f64* (f64* l00 l11) l22)))
+                    (f64* 2.0 (f64+ (f64+ (f64+ 0.0 (log-u l00)) (log-u l11)) (log-u l22))))))
+         (values (f64* -0.5 (f64+ (f64* 3.0 1.8378770664093453) (f64+ ld nis))) nis)))
       (t (let* ((w (whiten! d l 0 0 (f64-vec-ref d 0) (f64-vec-make n 0.0) n)) (nis (k/dot w w)))
-           (cons (f64* -0.5 (f64+ (f64* (f64 n) 1.8378770664093453) (f64+ (k/logdet l n) nis))) nis)))))
+           (values (f64* -0.5 (f64+ (f64* (f64 n) 1.8378770664093453) (f64+ (k/logdet l n) nis))) nis)))))
   ;; Writes one central-difference column using the actual representable perturbation separation.
   (def- jac-write! ((out !f64-vec) (d f64-vec) (n i64) (j i64) (i i64) (p i64) (span f64)) -> !f64-vec
     (if (fx= i p) out
@@ -759,17 +729,6 @@
   (def- dot-col2 ((a f64-vec) (b &f64-vec) (ar i64) (bc i64) (k i64) (n i64) (acc f64)) -> f64
     (if (fx>= k n) acc
       (dot-col2 a b ar bc (fx+ k 1) n (f64+ acc (f64* (f64-vec-ref a (fx+ ar k)) (f64-vec-ref b (fx+ (fxshl k 1) bc)))))))
-  ;; Fused I - gain*H for 5x2 * 2x5 = 5x5 returning unique !f64-vec (bit-exact with k/eye-minus).
-  (def- eye-minus-5-2! ((g f64-vec) (h f64-vec) (i i64) (out !f64-vec)) -> !f64-vec
-    (if (fx>= i 5) out
-      (let* ((gi (fx* i 2)) (oi (fx* i 5)) (g0 (f64-vec-ref g gi)) (g1 (f64-vec-ref g (fx+ gi 1)))
-             (v0 (f64- (if (fx= i 0) 1.0 0.0) (f64+ (f64+ 0.0 (f64* g0 (f64-vec-ref h 0))) (f64* g1 (f64-vec-ref h 5)))))
-             (v1 (f64- (if (fx= i 1) 1.0 0.0) (f64+ (f64+ 0.0 (f64* g0 (f64-vec-ref h 1))) (f64* g1 (f64-vec-ref h 6)))))
-             (v2 (f64- (if (fx= i 2) 1.0 0.0) (f64+ (f64+ 0.0 (f64* g0 (f64-vec-ref h 2))) (f64* g1 (f64-vec-ref h 7)))))
-             (v3 (f64- (if (fx= i 3) 1.0 0.0) (f64+ (f64+ 0.0 (f64* g0 (f64-vec-ref h 3))) (f64* g1 (f64-vec-ref h 8)))))
-             (v4 (f64- (if (fx= i 4) 1.0 0.0) (f64+ (f64+ 0.0 (f64* g0 (f64-vec-ref h 4))) (f64* g1 (f64-vec-ref h 9)))))
-             ((o1 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set out oi v0) (fx+ oi 1) v1) (fx+ oi 2) v2)))
-        (eye-minus-5-2! g h (fx+ i 1) (f64-vec-set (f64-vec-set o1 (fx+ oi 3) v3) (fx+ oi 4) v4)))))
   ;; Returns isotropic scalar q0 > 0 when p == q0 * I_n (bit-exact diagonal equality), else -1.0.
   (def- iso-diag-val ((p &f64-vec) (n i64)) -> f64
     (if (not (fx= (len p) (fx* n n)))
@@ -783,309 +742,171 @@
                     (f64= (f64-vec-ref p 18) d0) (f64= (f64-vec-ref p 24) d0)) d0 -1.0))
           ((fx= n 2) (if (and (diag-spd-fixed p 2) (f64= (f64-vec-ref p 3) d0)) d0 -1.0))
           (t -1.0)))))
-  ;; Compact 5-GPR 15-iteration lower-triangle 5x5 predict covariance: out <- (W2*A^T) + q0*I_5 mirrored (0 sym5-loop!).
-  (def- mt5-iso-lo! ((w2 &f64-vec) (a &f64-vec) (out !f64-vec) (i i64) (j i64) (q0 f64) (eacc f64)) -> f64-vec
-    (if (fx>= i 5) (if (f64= eacc 0.0) out (empty-f))
-      (let* ((ri (fx* i 5)) (rj (fx* j 5))
-             (d (f64+ (f64+ (f64+ (f64+ (f64* (f64-vec-ref w2 ri) (f64-vec-ref a rj))
-                                        (f64* (f64-vec-ref w2 (fx+ ri 1)) (f64-vec-ref a (fx+ rj 1))))
-                                  (f64* (f64-vec-ref w2 (fx+ ri 2)) (f64-vec-ref a (fx+ rj 2))))
-                            (f64* (f64-vec-ref w2 (fx+ ri 3)) (f64-vec-ref a (fx+ rj 3))))
-                      (f64* (f64-vec-ref w2 (fx+ ri 4)) (f64-vec-ref a (fx+ rj 4)))))
-             (v (if (fx= i j) (f64+ d q0) d))
-             (e1 (f64+ eacc (f64- v v))) (ij (fx+ ri j)))
-        (if (fx= j i)
-          (mt5-iso-lo! w2 a (f64-vec-set out ij v) (fx+ i 1) 0 (f64- q0 0.0) e1)
-          (mt5-iso-lo! w2 a (f64-vec-set (f64-vec-set out ij v) (fx+ rj i) v) i (fx+ j 1) (f64- q0 0.0) e1)))))
-  ;; Compact 6-GPR lower-triangle 5x5 predict covariance with general symmetric Q (15 dots vs 25, ZERO sym5-loop!).
-  (def- mt5-sym-lo! ((w2 &f64-vec) (a &f64-vec) (q &f64-vec) (out !f64-vec) (i i64) (j i64) (eacc f64)) -> f64-vec
-    (if (fx>= i 5) (if (f64= eacc 0.0) out (empty-f))
-      (let* ((ri (fx* i 5)) (rj (fx* j 5)) (ij (fx+ ri j))
-             (v (f64+ (f64+ (f64+ (f64+ (f64+ (f64* (f64-vec-ref w2 ri) (f64-vec-ref a rj))
-                                              (f64* (f64-vec-ref w2 (fx+ ri 1)) (f64-vec-ref a (fx+ rj 1))))
-                                        (f64* (f64-vec-ref w2 (fx+ ri 2)) (f64-vec-ref a (fx+ rj 2))))
-                                  (f64* (f64-vec-ref w2 (fx+ ri 3)) (f64-vec-ref a (fx+ rj 3))))
-                            (f64* (f64-vec-ref w2 (fx+ ri 4)) (f64-vec-ref a (fx+ rj 4)))) (f64-vec-ref q ij)))
-             (e1 (f64+ eacc (f64- v v))))
-        (if (fx= j i)
-          (mt5-sym-lo! w2 a q (f64-vec-set out ij v) (fx+ i 1) 0 e1)
-          (mt5-sym-lo! w2 a q (f64-vec-set (f64-vec-set out ij v) (fx+ rj i) v) i (fx+ j 1) e1)))))
-  ;; 5-GPR lower-triangle inner loop for 5x5 Joseph update with H = [I_2 | 0] (zero stack args, 15 entries vs 25!).
-  (def- joseph5-h25-row! ((pp &f64-vec) (g &f64-vec) (out !f64-vec) (i i64) (j i64)
-                          (k0 f64) (k1 f64) (c0 f64) (c1 f64) (eacc f64)) -> f64-vec
-    (let* ((ri (fx* i 5)) (ij (fx+ ri j)) (gj (fxshl j 1))
-           (bij (f64- (f64- (f64-vec-ref pp ij) (f64* k0 (f64-vec-ref pp j))) (f64* k1 (f64-vec-ref pp (fx+ 5 j)))))
-           (v (f64+ bij (f64+ (f64* c0 (f64-vec-ref g gj)) (f64* c1 (f64-vec-ref g (fx+ gj 1))))))
-           (e1 (f64+ eacc (f64- v v))))
-      (if (fx= j i)
-        (joseph5-h25-iso! pp g (fx+ i 1) (f64-vec-set out ij v) (f64-vec-ref g 10) e1)
-        (joseph5-h25-row! pp g (f64-vec-set (f64-vec-set out ij v) (fx+ (fx* j 5) i) v) i (fx+ j 1)
-          (f64- k0 0.0) (f64- k1 0.0) (f64- c0 0.0) (f64- c1 0.0) e1))))
-  ;; Lower-triangle 5x5 Joseph update for H = [I_2 | 0] and isotropic R = rv*I_2 (rv at g[10]; 0 sym5-loop, ~0 spills!).
-  (def- joseph5-h25-iso! ((pp &f64-vec) (g &f64-vec) (i i64) (out !f64-vec) (rv f64) (eacc f64)) -> f64-vec
-    (if (fx>= i 5) (if (f64= eacc 0.0) out (empty-f))
+  ;; Single-IV 1D loop-versioned 5x5 A * L exploiting lower-triangular L (75 muls, 0 bounds/PWF checks!).
+  (def- al-prod-5! ((a &f64-vec) (l &f64-vec) (ri i64) (out !f64-vec)) -> !f64-vec (tri-row-loop al-prod-5! a l 5 0 out))
+  ;; Single-IV 1D loop-versioned 5x5 AL * L^T exploiting lower-triangular L (75 muls, 0 bounds/PWF checks!).
+  (def- al-lt-5! ((al &f64-vec) (l &f64-vec) (ri i64) (out !f64-vec)) -> !f64-vec (tri-row-loop al-lt-5! al l 5 1 out))
+  ;; Single-IV branchless 1D loop-versioned 5x5 AL * AL^T + q0 * I (0 branches/bounds/PWF checks inside loop!).
+  (def- pp-iso-5! ((al &f64-vec) (q0 f64) (ri i64) (out !f64-vec)) -> !f64-vec
+    (tri-row-loop pp-iso-5! al al 5 3
+      (let ((d4 (f64+ (f64-vec-ref out 24) q0)) (d3 (f64+ (f64-vec-ref out 18) q0))
+            (d2 (f64+ (f64-vec-ref out 12) q0)) (d1 (f64+ (f64-vec-ref out 6) q0)) (d0 (f64+ (f64-vec-ref out 0) q0)))
+        (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out 24 d4) 18 d3) 12 d2) 6 d1) 0 d0))))
+  ;; AVX2-vectorized in-place addition a[k] += b[k] over 25 lanes for general symmetric 5x5 Q.
+  (def- add-vec25! ((a !f64-vec) (b &f64-vec) (k i64)) -> !f64-vec
+    (if (fx>= k 25) a
+      (add-vec25! (f64-vec-set a k (f64+ (f64-vec-ref a k) (f64-vec-ref b k))) b (fx+ k 1))))
+  ;; Branchless 1D loop-versioned 5x5 Joseph update for H = [I_2 | 0] and R = rv*I_2 (0 branches -> 0 bounds/PWF checks!).
+  (def- joseph5-h25-iso! ((pp &f64-vec) (g &f64-vec) (i i64) (rv f64) (out !f64-vec)) -> !f64-vec
+    (if (fx>= i 5) out
       (let* ((ri (fx* i 5)) (gi (fxshl i 1)) (k0 (f64-vec-ref g gi)) (k1 (f64-vec-ref g (fx+ gi 1)))
              (bi0 (f64- (f64- (f64-vec-ref pp ri) (f64* k0 (f64-vec-ref pp 0))) (f64* k1 (f64-vec-ref pp 5))))
              (bi1 (f64- (f64- (f64-vec-ref pp (fx+ ri 1)) (f64* k0 (f64-vec-ref pp 1))) (f64* k1 (f64-vec-ref pp 6))))
-             (c0 (f64- (f64* k0 rv) bi0)) (c1 (f64- (f64* k1 rv) bi1)))
-        (joseph5-h25-row! pp g out i 0 k0 k1 c0 c1 (f64- eacc 0.0)))))
-  ;; Compact inner row loop for general 5x5 Joseph posterior covariance: sym(ap * im^T + gr * g^T).
-  (def- joseph5-row! ((ap &f64-vec) (im &f64-vec) (gr &f64-vec) (g &f64-vec) (ri i64) (i i64)
-                      (j i64) (rj i64) (out !f64-vec)) -> !f64-vec
-    (let* ((dot (f64+ (f64+ (f64+ (f64+ (f64* (f64-vec-ref ap ri) (f64-vec-ref im rj))
-                                        (f64* (f64-vec-ref ap (fx+ ri 1)) (f64-vec-ref im (fx+ rj 1))))
-                                  (f64* (f64-vec-ref ap (fx+ ri 2)) (f64-vec-ref im (fx+ rj 2))))
-                            (f64* (f64-vec-ref ap (fx+ ri 3)) (f64-vec-ref im (fx+ rj 3))))
-                      (f64* (f64-vec-ref ap (fx+ ri 4)) (f64-vec-ref im (fx+ rj 4)))))
-           (gi (fxshl i 1)) (gj (fxshl j 1)) (ij (fx+ ri j))
-           (v (f64+ dot (f64+ (f64* (f64-vec-ref gr gi) (f64-vec-ref g gj))
-                              (f64* (f64-vec-ref gr (fx+ gi 1)) (f64-vec-ref g (fx+ gj 1)))))))
-      (if (fx= j i) (f64-vec-set out ij v)
-        (joseph5-row! ap im gr g ri i (fx+ j 1) (fx+ rj 5) (f64-vec-set (f64-vec-set out ij v) (fx+ rj i) v)))))
-  ;; Compact L1-friendly symmetric 5x5 Joseph covariance update: out <- sym(ap * im^T + gr * g^T) (< 1.5 KB).
-  (def- joseph5-sym! ((ap &f64-vec) (im &f64-vec) (gr &f64-vec) (g &f64-vec) (i i64) (ri i64) (out !f64-vec)) -> f64-vec
-    (if (fx>= i 5) out (joseph5-sym! ap im gr g (fx+ i 1) (fx+ ri 5) (joseph5-row! ap im gr g ri i 0 0 out))))
-  ;; Exact canonical [I_2 | 0] 2x5 observation predicate (reads h[9] first for single-check BCE).
+             (c0 (f64- (f64* k0 rv) bi0)) (c1 (f64- (f64* k1 rv) bi1))
+             (v0 (f64+ bi0 (f64+ (f64* c0 (f64-vec-ref g 0)) (f64* c1 (f64-vec-ref g 1)))))
+             (v1 (f64+ bi1 (f64+ (f64* c0 (f64-vec-ref g 2)) (f64* c1 (f64-vec-ref g 3)))))
+             (v2 (f64+ (f64- (f64- (f64-vec-ref pp (fx+ ri 2)) (f64* k0 (f64-vec-ref pp 2))) (f64* k1 (f64-vec-ref pp 7)))
+                       (f64+ (f64* c0 (f64-vec-ref g 4)) (f64* c1 (f64-vec-ref g 5)))))
+             (v3 (f64+ (f64- (f64- (f64-vec-ref pp (fx+ ri 3)) (f64* k0 (f64-vec-ref pp 3))) (f64* k1 (f64-vec-ref pp 8)))
+                       (f64+ (f64* c0 (f64-vec-ref g 6)) (f64* c1 (f64-vec-ref g 7)))))
+             (v4 (f64+ (f64- (f64- (f64-vec-ref pp (fx+ ri 4)) (f64* k0 (f64-vec-ref pp 4))) (f64* k1 (f64-vec-ref pp 9)))
+                       (f64+ (f64* c0 (f64-vec-ref g 8)) (f64* c1 (f64-vec-ref g 9)))))
+             ((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set out ri v0) (fx+ ri 1) v1) (fx+ ri 2) v2)))
+        (joseph5-h25-iso! pp g (fx+ i 1) rv (f64-vec-set (f64-vec-set o0 (fx+ ri 3) v3) (fx+ ri 4) v4)))))
+  ;; Branchless bit-exact [I_2 | 0] 2x5 observation predicate (1 bounds check, 1 branch!).
   (def- h25-canonical? ((h &f64-vec)) -> bool
-    (and (fx= (len h) 10)
-         (f64= (f64-vec-ref h 9) 0.0) (f64= (f64-vec-ref h 8) 0.0) (f64= (f64-vec-ref h 7) 0.0)
-         (f64= (f64-vec-ref h 6) 1.0) (f64= (f64-vec-ref h 5) 0.0) (f64= (f64-vec-ref h 4) 0.0)
-         (f64= (f64-vec-ref h 3) 0.0) (f64= (f64-vec-ref h 2) 0.0) (f64= (f64-vec-ref h 1) 0.0)
-         (f64= (f64-vec-ref h 0) 1.0)))
+    (if (not (fx= (f64-vec-len h) 10)) nil
+      (let* ((z (u64-shl (u64-or (u64-or (u64-or (f64->bits (f64-vec-ref h 9)) (f64->bits (f64-vec-ref h 8)))
+                                         (u64-or (f64->bits (f64-vec-ref h 7)) (f64->bits (f64-vec-ref h 5))))
+                                 (u64-or (u64-or (f64->bits (f64-vec-ref h 4)) (f64->bits (f64-vec-ref h 3)))
+                                         (u64-or (f64->bits (f64-vec-ref h 2)) (f64->bits (f64-vec-ref h 1))))) 1))
+             (o (u64-or (u64-xor (f64->bits (f64-vec-ref h 6)) 4607182418800017408)
+                        (u64-xor (f64->bits (f64-vec-ref h 0)) 4607182418800017408))))
+        (u64= (u64-or z o) 0))))
   ;; Reciprocal-hoisted 5x2 right-solve directly from first 2 columns of pp (2 divsd instead of 20!).
   (def- rsolve-pp2-inv! ((pp &f64-vec) (il0 f64) (l10 f64) (il1 f64) (i i64) (out !f64-vec)) -> !f64-vec
     (if (fx>= i 5) out
       (let* ((ri (fx* i 5)) (gi (fxshl i 1))
-             (y0 (f64* (f64-vec-ref pp ri) il0))
-             (y1 (f64* (f64- (f64-vec-ref pp (fx+ ri 1)) (f64* l10 y0)) il1))
-             (x1 (f64* y1 il1))
-             (x0 (f64* (f64- y0 (f64* l10 x1)) il0)))
+             (y0 (f64* (f64-vec-ref pp ri) il0)) (y1 (f64* (f64- (f64-vec-ref pp (fx+ ri 1)) (f64* l10 y0)) il1))
+             (x1 (f64* y1 il1)) (x0 (f64* (f64- y0 (f64* l10 x1)) il0)))
         (rsolve-pp2-inv! pp il0 l10 il1 (fx+ i 1) (f64-vec-set (f64-vec-set out gi x0) (fx+ gi 1) x1)))))
-  ;; Exact-division fallback for extreme-scale 5x2 right-solve directly from first 2 columns of pp.
+  ;; Cold exact-division fallback for extreme-scale 5x2 right-solve directly from first 2 columns of pp.
   (def- rsolve-pp2! ((pp &f64-vec) (l00 f64) (l10 f64) (l11 f64) (i i64) (out !f64-vec)) -> !f64-vec
     (if (fx>= i 5) out
       (let* ((ri (fx* i 5)) (gi (fxshl i 1))
-             (y0 (f64/ (f64-vec-ref pp ri) l00))
-             (y1 (f64/ (f64- (f64-vec-ref pp (fx+ ri 1)) (f64* l10 y0)) l11))
-             (x1 (f64/ y1 l11))
-             (x0 (f64/ (f64- y0 (f64* l10 x1)) l00)))
+             (y0 (f64/ (f64-vec-ref pp ri) l00)) (y1 (f64/ (f64- (f64-vec-ref pp (fx+ ri 1)) (f64* l10 y0)) l11))
+             (x1 (f64/ y1 l11)) (x0 (f64/ (f64- y0 (f64* l10 x1)) l00)))
         (rsolve-pp2! pp l00 l10 l11 (fx+ i 1) (f64-vec-set (f64-vec-set out gi x0) (fx+ gi 1) x1)))))
-  ;; Inline finiteness check for 5-element state vectors (zero fin-vec? call overhead).
-  (def- fin5? ((v &f64-vec)) -> bool
+  ;; Cold exact finiteness fallback for 5-element state vectors when the fast sum overflows.
+  (def- fin5-slow? ((v &f64-vec)) -> bool
     (let ((a (f64-vec-ref v 0)) (b (f64-vec-ref v 1)) (c (f64-vec-ref v 2)) (d (f64-vec-ref v 3)) (e (f64-vec-ref v 4)))
       (f64= (f64+ (f64+ (f64+ (f64- a a) (f64- b b)) (f64+ (f64- c c) (f64- d d))) (f64- e e)) 0.0)))
-  ;; In-place 5x2 right-solve overwriting ph with gain = ph * (L L^T)^-1 (zero gain allocation).
-  (def- rsolve-5-2-ip! ((ph !f64-vec) (l00 f64) (l10 f64) (l11 f64) (i i64)) -> f64-vec
-    (if (fx>= i 10) ph
-      (let* ((y0 (f64/ (f64-vec-ref ph i) l00))
-             (y1 (f64/ (f64- (f64-vec-ref ph (fx+ i 1)) (f64* l10 y0)) l11))
-             (x1 (f64/ y1 l11))
-             (x0 (f64/ (f64- y0 (f64* l10 x1)) l00)))
-        (rsolve-5-2-ip! (f64-vec-set (f64-vec-set ph i x0) (fx+ i 1) x1) l00 l10 l11 (fx+ i 2)))))
-  ;; Unrolled 5x2 G * R into gr[0..9] for general 2x5 observation fallback.
-  (def- gr-5-2! ((g &f64-vec) (r0 &f64-vec) (i i64) (out !f64-vec)) -> f64-vec
-    (if (fx>= i 10) out
-      (let ((g0 (f64-vec-ref g i)) (g1 (f64-vec-ref g (fx+ i 1))))
-        (gr-5-2! g r0 (fx+ i 2)
-          (f64-vec-set (f64-vec-set out i (f64+ (f64* g0 (f64-vec-ref r0 0)) (f64* g1 (f64-vec-ref r0 2))))
-            (fx+ i 1) (f64+ (f64* g0 (f64-vec-ref r0 1)) (f64* g1 (f64-vec-ref r0 3))))))))
-  ;; Finishes 5D/2D EKF conditioning once (gain, l00, l10, l11, pp2) are validated SPD.
-  (def- ekf-5-2-pack ((xp f64-vec) (pp f64-vec) (w2 f64-vec) (gain f64-vec) (pp2 f64-vec)
-                      (d0 f64) (d1 f64) (l00 f64) (l10 f64) (l11 f64)) -> (r/Result NfiltFrame str)
-    (if (fx= (len pp2) 0) (r/Err "nfilt: singular posterior or nonfinite update")
-      (let* ((x0 (f64+ (f64-vec-ref xp 0) (f64+ (f64* (f64-vec-ref gain 0) d0) (f64* (f64-vec-ref gain 1) d1))))
+  ;; Fast 5-element finiteness check via single sum (4 adds + 1 sub on normal floats; exact fallback on overflow).
+  (def- fin5? ((v &f64-vec)) -> bool
+    (let ((s (f64+ (f64+ (f64+ (f64-vec-ref v 0) (f64-vec-ref v 1))
+                         (f64+ (f64-vec-ref v 2) (f64-vec-ref v 3))) (f64-vec-ref v 4))))
+      (if (f64= (f64- s s) 0.0) t (fin5-slow? v))))
+  ;; Finishes 5D/2D EKF conditioning once factor-backed (lp, l2) are validated SPD; uses single math/log(det) on normal scale.
+  (def- ekf-5-2-pack ((xp f64-vec) (lp f64-vec) (w2 f64-vec) (gain &f64-vec) (l2 f64-vec)
+                      (d0 f64) (d1 f64) (a00 f64) (dd1 f64) (l00 f64) (l10 f64) (l11 f64)) -> (r/Result NfiltFrame str)
+    (if (fx= (f64-vec-len l2) 0) (r/Err "nfilt: singular posterior or nonfinite update")
+      (let* (((x0v !f64-vec) (f64-vec-make 5 0.0))
+             (x0 (f64+ (f64-vec-ref xp 0) (f64+ (f64* (f64-vec-ref gain 0) d0) (f64* (f64-vec-ref gain 1) d1))))
              (x1 (f64+ (f64-vec-ref xp 1) (f64+ (f64* (f64-vec-ref gain 2) d0) (f64* (f64-vec-ref gain 3) d1))))
              (x2 (f64+ (f64-vec-ref xp 2) (f64+ (f64* (f64-vec-ref gain 4) d0) (f64* (f64-vec-ref gain 5) d1))))
              (x3 (f64+ (f64-vec-ref xp 3) (f64+ (f64* (f64-vec-ref gain 6) d0) (f64* (f64-vec-ref gain 7) d1))))
              (x4 (f64+ (f64-vec-ref xp 4) (f64+ (f64* (f64-vec-ref gain 8) d0) (f64* (f64-vec-ref gain 9) d1))))
-             (xpost (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 5 0.0) 0 x0) 1 x1) 2 x2) 3 x3) 4 x4))
+             (xpost (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set x0v 4 x4) 3 x3) 2 x2) 1 x1) 0 x0))
              (w0v (f64/ d0 l00)) (w1v (f64/ (f64- d1 (f64* l10 w0v)) l11))
-             (nis (f64+ (f64* w0v w0v) (f64* w1v w1v)))
-             (ll (f64* -0.5 (f64+ 3.6757541328186907 (f64+ (f64* 2.0 (f64+ (log-u l00) (log-u l11))) nis)))))
-        (if (and (fin5? xpost) (fin? ll) (fin? nis))
-          (r/Ok (mk-frame (mk-state-p xp pp) (mk-state-p xpost pp2) w2 t ll nis))
+             (nis (f64+ (f64* w0v w0v) (f64* w1v w1v))) (det (f64* a00 dd1))
+             (ld (if (all-if (f64> det 1.0e-250) (f64< det 1.0e250)) (log-u det) (f64* 2.0 (f64+ (log-u l00) (log-u l11)))))
+             (ll (f64* -0.5 (f64+ 3.6757541328186907 (f64+ ld nis)))))
+        (if (all-if (fin5? xpost) (fin? ll) (fin? nis))
+          (r/Ok (mk-frame (mk-state-l xp lp) (mk-state-l xpost l2) w2 t ll nis))
           (r/Err "nfilt: singular posterior or nonfinite update")))))
-  ;; General 2x5 observation update fallback inside ekf-core-5-2 (compact L1-friendly loops).
-  (def- ekf-5-2-gen ((xp f64-vec) (pp f64-vec) (w2 f64-vec) (j f64-vec) (r0 f64-vec) (d0 f64) (d1 f64)) -> (r/Result NfiltFrame str)
-    (let* (((ph !f64-vec) (mt-5-2 pp j 0 5 (f64-vec-make 10 0.0)))
-           (a00 (f64+ (dot-col2 j ph 0 0 0 5 0.0) (f64-vec-ref r0 0)))
-           (a01 (f64+ (dot-col2 j ph 0 1 0 5 0.0) (f64-vec-ref r0 1)))
-           (a10 (f64+ (dot-col2 j ph 5 0 0 5 0.0) (f64-vec-ref r0 2)))
-           (a11 (f64+ (dot-col2 j ph 5 1 0 5 0.0) (f64-vec-ref r0 3))))
-      (if (not (and (fin? a00) (fin? a01) (fin? a10) (fin? a11) (f64> a00 0.0)))
-        (r/Err "nfilt: innovation covariance is not SPD")
-        (let* ((s10 (f64+ (f64* 0.5 a10) (f64* 0.5 a01)))
-               (l00 (f64sqrt a00)) (l10 (f64/ s10 l00)) (dd1 (f64- a11 (f64* l10 l10))))
-          (if (not (and (fin? l10) (fin? dd1) (f64> dd1 0.0)))
-            (r/Err "nfilt: innovation covariance is not SPD")
-            (let* ((l11 (f64sqrt dd1))
-                   (gain (rsolve-5-2-ip! ph l00 l10 l11 0))
-                   ((im !f64-vec) (eye-minus-5-2! gain j 0 (f64-vec-make 25 0.0)))
-                   ((ap !f64-vec) (mm-5-5 im pp 0 5 (f64-vec-make 25 0.0)))
-                   (gr (gr-5-2! gain r0 0 (f64-vec-make 10 0.0)))
-                   (pp2 (joseph5-sym! ap im gr gain 0 0 (f64-vec-make 25 0.0))))
-              (ekf-5-2-pack xp pp w2 gain (if (spd5? pp2) pp2 (empty-f)) d0 d1 l00 l10 l11)))))))
-  ;; Fused 5D/2D covariance-form EKF core: unit-stride A*P^T, 15-entry lower-tri predict/Joseph, reciprocal-hoisted gain.
-  (def- ekf-core-5-2 ((x f64-vec) (p f64-vec) (y f64-vec) (q f64-vec) (r0 f64-vec) (f NfiltMap) (h NfiltMap)
+  ;; General 2x5 observation fallback delegating to ekf-condition-ws once pp is validated SPD.
+  (def- ekf-5-2-gen ((xp f64-vec) (pp !f64-vec) (w2 f64-vec) (a &f64-vec) (j f64-vec) (r0 f64-vec)
+                     (d0 f64) (d1 f64)) -> (r/Result NfiltFrame str)
+    (let ((lp (chol-5 pp)))
+      (if (fx= (f64-vec-len lp) 0)
+        (r/Err (if (not (f64= (fin-sum4 a 0 25 0.0) 0.0)) "nfilt: invalid transition or Jacobian"
+                 "nfilt: invalid prediction or observation Jacobian"))
+        (let ((d (f64-vec-set (f64-vec-set (f64-vec-make 2 0.0) 1 d1) 0 d0))
+              (cr (trans-sq! w2 5 0 0 (f64-vec-make 25 0.0))))
+          (ekf-condition-ws (mk-state-l xp lp) pp (f64-vec-make 25 0.0) cr d j r0)))))
+  ;; Fused 5D/2D factor-backed EKF core: lower-tri A*L & AL*L^T, fused pp-iso-5!, loop-versioned Joseph, in-place chol-5-ip!.
+  (def- ekf-core-5-2 ((x f64-vec) (l f64-vec) (y f64-vec) (q f64-vec) (r0 f64-vec) (f NfiltMap) (h NfiltMap)
                       (df NfiltMap) (dh NfiltMap) (qiso f64) (riso f64)) -> (r/Result NfiltFrame str)
-    (let ((xp (funcall f x))
-          (a (funcall df x)))
-      (if (not (and (fx= (len xp) 5) (fin5? xp) (fx= (len a) 25)))
+    (let ((xp (funcall f x)) (a (funcall df x)))
+      (if (not (all-if (fx= (f64-vec-len xp) 5) (fin5? xp) (fx= (f64-vec-len a) 25)))
         (r/Err "nfilt: invalid transition or Jacobian")
-        (let* ((w2 (mt-5-5 a p 0 5 (f64-vec-make 25 0.0)))
-               (pp (if (f64> qiso 0.0)
-                     (mt5-iso-lo! w2 a (f64-vec-make 25 0.0) 0 0 qiso 0.0)
-                     (mt5-sym-lo! w2 a q (f64-vec-make 25 0.0) 0 0 0.0)))
-               (pp-ok (and (fx= (len pp) 25) (chol5-ok? pp)))
-               (yp (funcall h xp))
-               (j (funcall dh xp)))
-          (if (not (and pp-ok (fx= (len yp) 2) (fin? (f64-vec-ref yp 0)) (fin? (f64-vec-ref yp 1))))
+        (let* (((al !f64-vec) (al-prod-5! a l 0 (f64-vec-make 25 0.0)))
+               ((pp !f64-vec) (if (f64> qiso 0.0)
+                                (pp-iso-5! al qiso 0 (f64-vec-make 25 0.0))
+                                (add-vec25! (prod-rows! al al 0 5 5 5 t (f64-vec-make 25 0.0)) q 0)))
+               (w2 (al-lt-5! al l 0 (f64-vec-make 25 0.0)))
+               (yp (funcall h xp)) (j (funcall dh xp)))
+          (if (not (all-if (fx= (f64-vec-len yp) 2) (fin? (f64-vec-ref yp 0)) (fin? (f64-vec-ref yp 1))))
             (r/Err (if (not (f64= (fin-sum4 a 0 25 0.0) 0.0)) "nfilt: invalid transition or Jacobian"
                      "nfilt: invalid prediction or observation Jacobian"))
-            (let* ((d0 (f64- (f64-vec-ref y 0) (f64-vec-ref yp 0)))
-                   (d1 (f64- (f64-vec-ref y 1) (f64-vec-ref yp 1))))
+            (let ((d0 (f64- (f64-vec-ref y 0) (f64-vec-ref yp 0))) (d1 (f64- (f64-vec-ref y 1) (f64-vec-ref yp 1))))
               (cond
-                ((not (and (fin? d0) (fin? d1)))
-                 (r/Err "nfilt: invalid innovation"))
-                ((and (f64> riso 0.0) (h25-canonical? j))
+                ((not (all-if (fin? d0) (fin? d1))) (r/Err "nfilt: invalid innovation"))
+                ((all-if (f64> riso 0.0) (h25-canonical? j))
                  (let* ((a00 (f64+ (f64-vec-ref pp 0) riso)) (a10 (f64-vec-ref pp 5)) (a11 (f64+ (f64-vec-ref pp 6) riso)))
-                   (if (not (and (fin? a00) (fin? a10) (fin? a11) (f64> a00 0.0)))
-                     (r/Err "nfilt: innovation covariance is not SPD")
+                   (if (not (all-if (fin? a00) (fin? a10) (fin? a11) (f64> a00 0.0)))
+                     (r/Err (if (not (f64= (fin-sum4 a 0 25 0.0) 0.0)) "nfilt: invalid transition or Jacobian"
+                              "nfilt: innovation covariance is not SPD"))
                      (let* ((l00 (f64sqrt a00)) (l10 (f64/ a10 l00)) (dd1 (f64- a11 (f64* l10 l10))))
-                       (if (not (and (fin? l10) (fin? dd1) (f64> dd1 0.0)))
+                       (if (not (all-if (fin? l10) (fin? dd1) (f64> dd1 0.0)))
                          (r/Err "nfilt: innovation covariance is not SPD")
                          (let* ((l11 (f64sqrt dd1))
-                                (safe-i (and (f64> l00 1.0e-250) (f64< l00 1.0e250) (f64> l11 1.0e-250) (f64< l11 1.0e250)))
-                                ((g0 !f64-vec) (if safe-i
-                                                 (rsolve-pp2-inv! pp (f64/ 1.0 l00) l10 (f64/ 1.0 l11) 0 (f64-vec-make 11 0.0))
-                                                 (rsolve-pp2! pp l00 l10 l11 0 (f64-vec-make 11 0.0))))
-                                (gain (f64-vec-set g0 10 riso))
-                                (pp2 (joseph5-h25-iso! pp gain 0 (f64-vec-make 25 0.0) riso 0.0)))
-                           (ekf-5-2-pack xp pp w2 gain (if (and (fx= (len pp2) 25) (chol5-ok? pp2)) pp2 (empty-f)) d0 d1 l00 l10 l11)))))))
-                ((shaped? j 10) (ekf-5-2-gen xp pp w2 j r0 d0 d1))
-                (t
-                 (r/Err "nfilt: invalid prediction or observation Jacobian")))))))))
-  ;; Precomputes pairwise mean diffs [x0-x1 (0..4), x0-x2 (5..9), x1-x2 (10..14)] ONCE across all 4 quad mixtures;
-  ;; returns empty vec if any |diff| >= 1e150 so mix3-5-cov falls back to overflow-safe (w*di)*dj mix-outer!.
-  (def- pair-diffs5 ((x0 &f64-vec) (x1 &f64-vec) (x2 &f64-vec) (k i64) (out !f64-vec)) -> f64-vec
-    (if (fx>= k 5) out
-      (let* ((a (f64-vec-ref x0 k)) (b (f64-vec-ref x1 k)) (c (f64-vec-ref x2 k))
-             (ab (f64- a b)) (ac (f64- a c)) (bc (f64- b c)))
-        (if (and (f64< (abs-f ab) 1.0e150) (f64< (abs-f ac) 1.0e150) (f64< (abs-f bc) 1.0e150))
-          (pair-diffs5 x0 x1 x2 (fx+ k 1)
-            (f64-vec-set (f64-vec-set (f64-vec-set out (fx+ k 10) bc) (fx+ k 5) ac) k ab))
-          (empty-f)))))
-  ;; Sequential-store 5-row branchless 3-mode 5x5 mixer (1 live v at a time -> low spills, 0 sym5-loop, 0 eacc!).
-  ;; Commutative IEEE-754 products dd[i]*dd[j] == dd[j]*dd[i] guarantee exact out[i,j] == out[j,i]; chol5-ok? checks finiteness!
-  (def- mix3-5-pair! ((p0 &f64-vec) (p1 &f64-vec) (p2 &f64-vec) (dd &f64-vec) (out !f64-vec) (i i64)
-                      (w0 f64) (w1 f64) (w2 f64) (s01 f64) (s02 f64) (s12 f64)) -> f64-vec
-    (if (fx>= i 5) out
-      (let* ((ri (fx* i 5)) (ai (f64-vec-ref dd i)) (bi (f64-vec-ref dd (fx+ i 5))) (ci (f64-vec-ref dd (fx+ i 10)))
-             ((o4 !f64-vec) (f64-vec-set out (fx+ ri 4)
-                              (f64+ (f64+ (f64+ (f64* w0 (f64-vec-ref p0 (fx+ ri 4))) (f64* w1 (f64-vec-ref p1 (fx+ ri 4)))) (f64* w2 (f64-vec-ref p2 (fx+ ri 4))))
-                                    (f64+ (f64+ (f64* s01 (f64* ai (f64-vec-ref dd 4))) (f64* s02 (f64* bi (f64-vec-ref dd 9)))) (f64* s12 (f64* ci (f64-vec-ref dd 14)))))))
-             ((o3 !f64-vec) (f64-vec-set o4 (fx+ ri 3)
-                              (f64+ (f64+ (f64+ (f64* w0 (f64-vec-ref p0 (fx+ ri 3))) (f64* w1 (f64-vec-ref p1 (fx+ ri 3)))) (f64* w2 (f64-vec-ref p2 (fx+ ri 3))))
-                                    (f64+ (f64+ (f64* s01 (f64* ai (f64-vec-ref dd 3))) (f64* s02 (f64* bi (f64-vec-ref dd 8)))) (f64* s12 (f64* ci (f64-vec-ref dd 13)))))))
-             ((o2 !f64-vec) (f64-vec-set o3 (fx+ ri 2)
-                              (f64+ (f64+ (f64+ (f64* w0 (f64-vec-ref p0 (fx+ ri 2))) (f64* w1 (f64-vec-ref p1 (fx+ ri 2)))) (f64* w2 (f64-vec-ref p2 (fx+ ri 2))))
-                                    (f64+ (f64+ (f64* s01 (f64* ai (f64-vec-ref dd 2))) (f64* s02 (f64* bi (f64-vec-ref dd 7)))) (f64* s12 (f64* ci (f64-vec-ref dd 12)))))))
-             ((o1 !f64-vec) (f64-vec-set o2 (fx+ ri 1)
-                              (f64+ (f64+ (f64+ (f64* w0 (f64-vec-ref p0 (fx+ ri 1))) (f64* w1 (f64-vec-ref p1 (fx+ ri 1)))) (f64* w2 (f64-vec-ref p2 (fx+ ri 1))))
-                                    (f64+ (f64+ (f64* s01 (f64* ai (f64-vec-ref dd 1))) (f64* s02 (f64* bi (f64-vec-ref dd 6)))) (f64* s12 (f64* ci (f64-vec-ref dd 11)))))))
-             ((o0 !f64-vec) (f64-vec-set o1 ri
-                              (f64+ (f64+ (f64+ (f64* w0 (f64-vec-ref p0 ri)) (f64* w1 (f64-vec-ref p1 ri))) (f64* w2 (f64-vec-ref p2 ri)))
-                                    (f64+ (f64+ (f64* s01 (f64* ai (f64-vec-ref dd 0))) (f64* s02 (f64* bi (f64-vec-ref dd 5)))) (f64* s12 (f64* ci (f64-vec-ref dd 10))))))))
-        (mix3-5-pair! p0 p1 p2 dd o0 (fx+ i 1) (f64- w0 0.0) (f64- w1 0.0) (f64- w2 0.0) (f64- s01 0.0) (f64- s02 0.0) (f64- s12 0.0)))))
-  ;; Builds one 5D mixture covariance from 3 validated (x, P) pairs reusing precomputed pairwise diffs dd.
-  (def- mix3-5-cov ((x0 f64-vec) (p0 f64-vec) (x1 f64-vec) (p1 f64-vec) (x2 f64-vec) (p2 f64-vec) (dd f64-vec)
-                    (w0 f64) (w1 f64) (w2 f64) (as-l bool)) -> (? NfiltState)
-    (let* ((m0 (f64+ (f64+ (f64* w0 (f64-vec-ref x0 0)) (f64* w1 (f64-vec-ref x1 0))) (f64* w2 (f64-vec-ref x2 0))))
-           (m1 (f64+ (f64+ (f64* w0 (f64-vec-ref x0 1)) (f64* w1 (f64-vec-ref x1 1))) (f64* w2 (f64-vec-ref x2 1))))
-           (m2 (f64+ (f64+ (f64* w0 (f64-vec-ref x0 2)) (f64* w1 (f64-vec-ref x1 2))) (f64* w2 (f64-vec-ref x2 2))))
-           (m3 (f64+ (f64+ (f64* w0 (f64-vec-ref x0 3)) (f64* w1 (f64-vec-ref x1 3))) (f64* w2 (f64-vec-ref x2 3))))
-           (m4 (f64+ (f64+ (f64* w0 (f64-vec-ref x0 4)) (f64* w1 (f64-vec-ref x1 4))) (f64* w2 (f64-vec-ref x2 4))))
-           (mx (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 5 0.0) 4 m4) 3 m3) 2 m2) 1 m1) 0 m0))
-           (mp (if (and (fx= (len dd) 15) (f64> w0 0.0) (f64> w1 0.0) (f64> w2 0.0))
-                 (mix3-5-pair! p0 p1 p2 dd (f64-vec-make 25 0.0) 0 w0 w1 w2 (f64* w0 w1) (f64* w0 w2) (f64* w1 w2))
-                 (let* (((o0 !f64-vec) (f64-vec-make 25 0.0))
-                        ((o1 !f64-vec) (if (f64= w0 0.0) o0 (mix-outer! o0 p0 x0 mx w0 5 0 0)))
-                        ((o2 !f64-vec) (if (f64= w1 0.0) o1 (mix-outer! o1 p1 x1 mx w1 5 0 0)))
-                        ((o3 !f64-vec) (if (f64= w2 0.0) o2 (mix-outer! o2 p2 x2 mx w2 5 0 0))))
-                   (mix-mir! o3 5 1 5)))))
-      (cond
-        ((not (fin5? mx)) nil)
-        (as-l
-         (let ((l (chol-5 mp))) (if (k/chol-ok? l) (mk-state-l mx l) nil)))
-        ((chol5-ok? mp) (mk-state-p mx mp))
-        (t nil))))
+                                (safe-i (all-if (f64> l00 1.0e-250) (f64< l00 1.0e250) (f64> l11 1.0e-250) (f64< l11 1.0e250)))
+                                ((gain !f64-vec) (if safe-i (rsolve-pp2-inv! pp (f64/ 1.0 l00) l10 (f64/ 1.0 l11) 0 al)
+                                                   (rsolve-pp2! pp l00 l10 l11 0 al)))
+                                ((pp2 !f64-vec) (joseph5-h25-iso! pp gain 0 riso (f64-vec-make 25 0.0)))
+                                (lp (chol-5-ip! pp)))
+                           (if (fx= (f64-vec-len lp) 0)
+                             (r/Err (if (not (f64= (fin-sum4 a 0 25 0.0) 0.0)) "nfilt: invalid transition or Jacobian"
+                                      "nfilt: invalid prediction or observation Jacobian"))
+                             (ekf-5-2-pack xp lp w2 gain (chol-5-ip! pp2) d0 d1 a00 dd1 l00 l10 l11))))))))
+                ((all-if (fx= (f64-vec-len j) 10) (f64= (fin-sum4 j 0 10 0.0) 0.0)) (ekf-5-2-gen xp pp w2 a j r0 d0 d1))
+                (t (r/Err "nfilt: invalid prediction or observation Jacobian")))))))))
   ;; Checks 3 mixture weights are finite, nonnegative, and sum to 1 within 2e-14.
   (def- w3-ok? ((w0 f64) (w1 f64) (w2 f64)) -> bool
     (let ((ws (f64+ (f64+ w0 w1) w2)))
-      (and (fin? w0) (fin? w1) (fin? w2) (not (f64< w0 0.0)) (not (f64< w1 0.0)) (not (f64< w2 0.0))
-           (f64> ws 0.99999999999998) (f64< ws 1.00000000000002))))
-  ;; Extracts (ok, ll0, ll1, ll2) from 3 NfiltFrames for IMM weight prep (validated structurally in nfilt-imm3-frames-quad).
-  (def nfilt-frame-lls ((f0 NfiltFrame) (f1 NfiltFrame) (f2 NfiltFrame)) -> (values bool f64 f64 f64)
-    (if (and (nfiltframe-p f0) (nfiltframe-p f1) (nfiltframe-p f2))
-      (let ((l0 (nfiltframe-ll f0)) (l1 (nfiltframe-ll f1)) (l2 (nfiltframe-ll f2)))
-        (if (and (f64p l0) (f64p l1) (f64p l2) (fin? l0) (fin? l1) (fin? l2))
-          (values t l0 l1 l2) (values nil 0.0 0.0 0.0)))
-      (values nil 0.0 0.0 0.0)))
-  ;; Zero-trust structural validator for a 5D covariance-backed NfiltFrame (prior, post, cross, xp, ll, nis).
-  (def- frame5-ok? ((f NfiltFrame)) -> bool
-    (if (not (nfiltframe-p f)) nil
-      (let ((pr (nfiltframe-prior f)) (po (nfiltframe-post f)) (c (nfiltframe-cross f))
-            (xp (nfiltframe-xpose f)) (ll (nfiltframe-ll f)) (nis (nfiltframe-nis f)))
-        (and (state5-p-ok? pr) (state5-p-ok? po) (f64-vecp c) (fx= (len c) 25) (f64= (fin-sum4 c 0 25 0.0) 0.0)
-             (or (null xp) (eq xp t)) (f64p ll) (f64p nis) (fin? ll) (fin? nis) (not (f64< nis 0.0))))))
-  ;; Validates 3 mode frames ONCE (zero-trust) and mixes combined + optional next (in0, in1, in2) without re-validating post!
-  (def nfilt-imm3-frames-quad ((f0 NfiltFrame) (f1 NfiltFrame) (f2 NfiltFrame) (ws f64-vec) (has-next bool) (d i64) (budget NfiltBudget))
-    -> (values (? NfiltState) (? NfiltState) (? NfiltState) (? NfiltState) (? NfiltState) (? NfiltState) (? NfiltState))
-    (if (and (fx= d 5) (order? 5 budget) (fx= (len ws) 12) (frame5-ok? f0) (frame5-ok? f1) (frame5-ok? f2))
-      (let* ((s0 (nfiltframe-post f0)) (s1 (nfiltframe-post f1)) (s2 (nfiltframe-post f2))
-             (x0 (nfiltstate-x s0)) (p0 (narrow (nfiltstate-cov s0))) (x1 (nfiltstate-x s1)) (p1 (narrow (nfiltstate-cov s1)))
-             (x2 (nfiltstate-x s2)) (p2 (narrow (nfiltstate-cov s2))) (dd (pair-diffs5 x0 x1 x2 0 (f64-vec-make 15 0.0)))
-             (wc0 (f64-vec-ref ws 0)) (wc1 (f64-vec-ref ws 1)) (wc2 (f64-vec-ref ws 2))
-             (comb (if (w3-ok? wc0 wc1 wc2) (mix3-5-cov x0 p0 x1 p1 x2 p2 dd wc0 wc1 wc2 t) nil)))
-        (if (or (null comb) (not has-next)) (values s0 s1 s2 comb nil nil nil)
-          (let ((w00 (f64-vec-ref ws 3)) (w01 (f64-vec-ref ws 4)) (w02 (f64-vec-ref ws 5))
-                (w10 (f64-vec-ref ws 6)) (w11 (f64-vec-ref ws 7)) (w12 (f64-vec-ref ws 8))
-                (w20 (f64-vec-ref ws 9)) (w21 (f64-vec-ref ws 10)) (w22 (f64-vec-ref ws 11)))
-            (values s0 s1 s2 comb (if (w3-ok? w00 w01 w02) (mix3-5-cov x0 p0 x1 p1 x2 p2 dd w00 w01 w02 nil) nil)
-                    (if (w3-ok? w10 w11 w12) (mix3-5-cov x0 p0 x1 p1 x2 p2 dd w10 w11 w12 nil) nil)
-                    (if (w3-ok? w20 w21 w22) (mix3-5-cov x0 p0 x1 p1 x2 p2 dd w20 w21 w22 nil) nil)))))
-      (values nil nil nil nil nil nil nil)))
-  ;; Validates (s0, s1, s2) and all 3 weight triples once, returning all 3 IMM interaction inputs (zero seal trust!).
-  (def nfilt-mix3-triple ((s0 NfiltState) (s1 NfiltState) (s2 NfiltState) (ws f64-vec) (d i64) (budget NfiltBudget)) -> (values (? NfiltState) (? NfiltState) (? NfiltState))
-    (if (not (fx= (len ws) 9)) (values nil nil nil)
-      (let ((w00 (f64-vec-ref ws 0)) (w01 (f64-vec-ref ws 1)) (w02 (f64-vec-ref ws 2))
-            (w10 (f64-vec-ref ws 3)) (w11 (f64-vec-ref ws 4)) (w12 (f64-vec-ref ws 5))
-            (w20 (f64-vec-ref ws 6)) (w21 (f64-vec-ref ws 7)) (w22 (f64-vec-ref ws 8)))
-        (if (and (fx= d 5) (fits? 5 5 (at budget 0)) (state5-p-ok? s0) (state5-p-ok? s1) (state5-p-ok? s2))
-          (let* ((x0 (nfiltstate-x s0)) (p0 (narrow (nfiltstate-cov s0)))
-                 (x1 (nfiltstate-x s1)) (p1 (narrow (nfiltstate-cov s1)))
-                 (x2 (nfiltstate-x s2)) (p2 (narrow (nfiltstate-cov s2)))
-                 (dd (pair-diffs5 x0 x1 x2 0 (f64-vec-make 15 0.0))))
-            (values (if (w3-ok? w00 w01 w02) (mix3-5-cov x0 p0 x1 p1 x2 p2 dd w00 w01 w02 nil) nil)
-                    (if (w3-ok? w10 w11 w12) (mix3-5-cov x0 p0 x1 p1 x2 p2 dd w10 w11 w12 nil) nil)
-                    (if (w3-ok? w20 w21 w22) (mix3-5-cov x0 p0 x1 p1 x2 p2 dd w20 w21 w22 nil) nil)))
-          (values (nfilt-mix3-raw s0 s1 s2 w00 w01 w02 d budget)
-                  (nfilt-mix3-raw s0 s1 s2 w10 w11 w12 d budget)
-                  (nfilt-mix3-raw s0 s1 s2 w20 w21 w22 d budget))))))
-  ;; Zero-Ok-alloc 3-mode Gaussian mixture validating all inputs structurally (returns factor-backed L for combined d == 5).
+      (all-if (fin? w0) (fin? w1) (fin? w2) (not (f64< w0 0.0)) (not (f64< w1 0.0)) (not (f64< w2 0.0))
+              (f64> ws 0.99999999999998) (f64< ws 1.00000000000002))))
+  ;; Zero-trust structural validator for a 5D factor-backed NfiltFrame (uses lower5? instead of spd5?, 0 sqrt/div!).
+  (def- (frame5-l-ok? a) ((raw a)) -> bool
+    (if (not (nfiltframe-p raw)) nil
+      (let* (((v (vec a)) (narrow raw)) (pr (at v 1)) (po (at v 2)) (c (at v 3)) (xp (at v 4)) (ll (at v 5)) (nis (at v 6)))
+        (all-if (state5-l-ok? pr) (state5-l-ok? po) (f64-vecp c) (fx= (f64-vec-len (narrow c)) 25)
+                (f64= (fin-sum4 (narrow c) 0 25 0.0) 0.0) (or (null xp) (eq xp t))
+                (f64p ll) (f64p nis) (fin? (narrow ll)) (fin? (narrow nis)) (not (f64< (narrow nis) 0.0))))))
+  ;; Zero-trust 5D factor-backed NfiltFrame unpacker for nfilt_imm (validates structurally, returns post/x/l/ll with 0 alloc!).
+  (def (nfilt-frame5-l-unpack a) ((raw a)) -> (values bool (? NfiltState) f64-vec f64-vec f64)
+    (if (frame5-l-ok? raw)
+      (let* (((f NfiltFrame) (narrow raw)) (po (nfiltframe-post f)))
+        (values t po (nfiltstate-x po) (narrow (nfiltstate-l po)) (nfiltframe-ll f)))
+      (values nil nil (empty-f) (empty-f) 0.0)))
+  ;; Zero-trust 5D factor-backed NfiltState unpacker for nfilt_imm (validates structurally, returns x/l with 0 alloc!).
+  (def (nfilt-state5-l-unpack a) ((raw a)) -> (values bool f64-vec f64-vec)
+    (if (state5-l-ok? raw)
+      (let (((s NfiltState) (narrow raw))) (values t (nfiltstate-x s) (narrow (nfiltstate-l s))))
+      (values nil (empty-f) (empty-f))))
+  ;; Unforgeable 5D state builder from a mean and 15-float packed lower-triangle covariance (validates fin5? + exact chol-5).
+  (def nfilt-state5-from-lo15 ((mx f64-vec) (mp &f64-vec)) -> (? NfiltState)
+    (if (all-if (f64-vecp mx) (fx= (f64-vec-len mx) 5) (fin5? mx) (fx>= (f64-vec-len mp) 15))
+      (let ((l (chol-5-lo15 mp))) (if (fx= (f64-vec-len l) 25) (mk-state-l mx l) nil))
+      nil))
+  ;; Zero-Ok-alloc 3-mode Gaussian mixture validating all inputs structurally (general fallback & public API).
   (def nfilt-mix3-raw ((s0 NfiltState) (s1 NfiltState) (s2 NfiltState)
                        (w0 f64) (w1 f64) (w2 f64) (d i64) (budget NfiltBudget)) -> (? NfiltState)
-    (cond
-      ((not (and (fx> d 0) (fx<= d (at budget 1)) (w3-ok? w0 w1 w2))) nil)
-        ((and (fx= d 5) (fits? 5 5 (at budget 0)) (state5-p-ok? s0) (state5-p-ok? s1) (state5-p-ok? s2))
-         (let* ((x0 (nfiltstate-x s0)) (x1 (nfiltstate-x s1)) (x2 (nfiltstate-x s2))
-                (dd (pair-diffs5 x0 x1 x2 0 (f64-vec-make 15 0.0))))
-           (mix3-5-cov x0 (narrow (nfiltstate-cov s0)) x1 (narrow (nfiltstate-cov s1))
-             x2 (narrow (nfiltstate-cov s2)) dd w0 w1 w2 t)))
-        (t
-         (let ((mr (nfilt-mix-state (vec s0 s1 s2)
-                     (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 3 0.0) 0 w0) 1 w1) 2 w2) d budget)))
-           (if (r/ok-p mr) (r/ok-val mr) nil)))))
+    (if (not (all-if (fx> d 0) (fx<= d (at budget 1)) (w3-ok? w0 w1 w2))) nil
+      (let ((mr (nfilt-mix-state (vec s0 s1 s2)
+                  (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 3 0.0) 0 w0) 1 w1) 2 w2) d budget)))
+        (if (r/ok-p mr) (r/ok-val mr) nil))))
   ;; Accumulates mean[j] += w * src[j] for general-dimension trusted Gaussian mixing.
   (def- mix-axpy! ((out !f64-vec) (src &f64-vec) (w f64) (j i64) (d i64)) -> !f64-vec
     (if (fx>= j d) out
@@ -1152,8 +973,7 @@
            (s (if (fx= m 2) (innov-chol-2 h ph r0 n) (chol-sym (add-sym (mm h ph m n m) r0 m) m))))
       (if (not (k/chol-ok? s)) (r/Err "nfilt: innovation covariance is not SPD")
         (let* ((gain (right-solve-b ph s m)) (x (add-mv! x0 gain d 0 n m (f64-vec-make n 0.0)))
-               ((a !f64-vec) (if (and (fx= n 5) (fx= m 2)) (eye-minus-5-2! gain h 0 w2)
-                               (own-copy! (k/eye-minus (mm gain h n m n) n))))
+               ((a !f64-vec) (own-copy! (k/eye-minus (mm gain h n m n) n)))
                ((ap0 !f64-vec) (mm-into! a w1 n n n (f64-vec-make nn 0.0)))
                ((t1 !f64-vec) (mt-into! ap0 a n n n w1))
                ((gr !f64-vec) (mm-into! gain r0 n m m ph))
@@ -1161,7 +981,7 @@
                ((pp2 !f64-vec) (add-sym-self! t1 t2 n 0 0))
                (l (chol-sym pp2 n)))
           (if (k/chol-ok? l)
-            (let* ((stats (diagnostics d s m)) (ll (car stats)) (nis (cdr stats)))
+            (mv-let (ll nis) (diagnostics-mv d s m)
               (if (and (fin-vec? x) (fin-vec? cross) (fin? ll) (fin? nis))
                 (r/Ok (mk-frame prior (mk-state-lp x l pp2) cross nil ll nis))
                 (r/Err "nfilt: singular posterior or nonfinite update")))
@@ -1187,28 +1007,23 @@
   ;; Integer square root of a validated perfect square length (returns -1 if not a positive square <= cap).
   (def- sq-dim ((n i64) (k i64) (cap i64)) -> i64
     (cond ((fx> k cap) -1) ((fx= (fx* k k) n) k) ((fx> (fx* k k) n) -1) (t (sq-dim n (fx+ k 1) cap))))
-  ;; Shared validated 5D/2D prepared EKF dispatch (zero seal trust; register-only spd5? fast path on covariance-backed states).
+  ;; Shared validated 5D/2D prepared EKF dispatch (zero seal trust; lower5? fast path on factor-backed states, 0 sqrt/div!).
   (def- ekf-prep-5-2-step ((initial NfiltState) (y f64-vec) (budget NfiltBudget) (q f64-vec) (r0 f64-vec)
                            (f NfiltMap) (h NfiltMap) (df NfiltMap) (dh NfiltMap) (qiso f64) (riso f64)) -> (r/Result NfiltFrame str)
-    (if (state5-p-ok? initial)
-      (let ((m (len y)))
-        (cond
-          ((and (fx= m 2) (fin? (f64-vec-ref y 0)) (fin? (f64-vec-ref y 1)))
-           (ekf-core-5-2 (nfiltstate-x initial) (narrow (nfiltstate-cov initial)) y q r0 f h df dh qiso riso))
-          ((and (order? m budget) (fin-vec? y))
-           (r/Err "nfilt: Q and R dimensions must match state and observation"))
-          (t (r/Err "nfilt: invalid or excessive observation dimension"))))
-      (let ((sr (state-cov-view initial budget)))
-        (if (r/err-p sr)
-          (r/Err (r/err-err sr))
-          (let* ((data (r/ok-val sr)) (n (len (car data))) (m (len y)))
-            (cond
-              ((and (fx= m 2) (fin? (f64-vec-ref y 0)) (fin? (f64-vec-ref y 1)))
-               (if (fx= n 5) (ekf-core-5-2 (car data) (cdr data) y q r0 f h df dh qiso riso)
-                 (r/Err "nfilt: Q and R dimensions must match state and observation")))
-              ((and (order? m budget) (fin-vec? y))
-               (r/Err "nfilt: Q and R dimensions must match state and observation"))
-              (t (r/Err "nfilt: invalid or excessive observation dimension"))))))))
+    (let ((m (f64-vec-len y)))
+      (if (state5-l-ok? initial)
+        (cond ((all-if (fx= m 2) (fin? (f64-vec-ref y 0)) (fin? (f64-vec-ref y 1)))
+               (ekf-core-5-2 (nfiltstate-x initial) (narrow (nfiltstate-l initial)) y q r0 f h df dh qiso riso))
+              ((and (order? m budget) (fin-vec? y)) (r/Err "nfilt: Q and R dimensions must match state and observation"))
+              (t (r/Err "nfilt: invalid or excessive observation dimension")))
+        (match (state-view initial budget)
+          ((r/Err e) (r/Err e))
+          ((r/Ok data)
+           (cond ((all-if (fx= m 2) (fin? (f64-vec-ref y 0)) (fin? (f64-vec-ref y 1)))
+                  (if (fx= (f64-vec-len (car data)) 5) (ekf-core-5-2 (car data) (cdr data) y q r0 f h df dh qiso riso)
+                    (r/Err "nfilt: Q and R dimensions must match state and observation")))
+                 ((and (order? m budget) (fin-vec? y)) (r/Err "nfilt: Q and R dimensions must match state and observation"))
+                 (t (r/Err "nfilt: invalid or excessive observation dimension"))))))))
   ;; Shared general-dimension prepared EKF dispatch.
   (def- ekf-prep-gen-step ((initial NfiltState) (y f64-vec) (budget NfiltBudget) (nq i64) (mr i64) (q f64-vec) (r0 f64-vec)
                            (f NfiltMap) (h NfiltMap) (df (? NfiltMap)) (dh (? NfiltMap)) (dx NfiltDiff) (dy NfiltDiff)) -> (r/Result NfiltFrame str)
@@ -1269,176 +1084,189 @@
 
   ;; Inline finiteness check for 3-element vectors (zero fin-vec? call overhead in UKF radar observations).
   (def- fin3? ((v &f64-vec)) -> bool
-    (let ((a (f64-vec-ref v 0)) (b (f64-vec-ref v 1)) (c (f64-vec-ref v 2)))
-      (f64= (f64+ (f64+ (f64- a a) (f64- b b)) (f64- c c)) 0.0)))
-  ;; Inline finiteness check for 6-element vectors (zero fin-vec? call overhead in UKF 6D states).
-  (def- fin6? ((v &f64-vec)) -> bool
+    (let ((s (f64+ (f64+ (f64-vec-ref v 0) (f64-vec-ref v 1)) (f64-vec-ref v 2))))
+      (if (f64= (f64- s s) 0.0) t
+        (let ((a (f64-vec-ref v 0)) (b (f64-vec-ref v 1)) (c (f64-vec-ref v 2)))
+          (f64= (f64+ (f64+ (f64- a a) (f64- b b)) (f64- c c)) 0.0)))))
+  ;; Cold exact finiteness fallback for 6-element vectors when the fast sum overflows.
+  (def- fin6-slow? ((v &f64-vec)) -> bool
     (let ((a (f64-vec-ref v 0)) (b (f64-vec-ref v 1)) (c (f64-vec-ref v 2))
           (d (f64-vec-ref v 3)) (e (f64-vec-ref v 4)) (g (f64-vec-ref v 5)))
       (f64= (f64+ (f64+ (f64+ (f64- a a) (f64- b b)) (f64+ (f64- c c) (f64- d d))) (f64+ (f64- e e) (f64- g g))) 0.0)))
+  ;; Fast 6-element finiteness check via single sum (5 adds + 1 sub on normal floats; exact fallback on overflow).
+  (def- fin6? ((v &f64-vec)) -> bool
+    (let ((s (f64+ (f64+ (f64+ (f64-vec-ref v 0) (f64-vec-ref v 1))
+                         (f64+ (f64-vec-ref v 2) (f64-vec-ref v 3)))
+                   (f64+ (f64-vec-ref v 4) (f64-vec-ref v 5)))))
+      (if (f64= (f64- s s) 0.0) t (fin6-slow? v))))
   ;; Forms sigma x +/- gamma times a column of the lower state factor (hoisted n for #505 BCE).
   (def- sigma-lanes! ((x f64-vec) (l f64-vec) (scale f64) (col i64) (i i64) (n i64) (out !f64-vec)) -> f64-vec
     (if (fx>= i n) out
       (sigma-lanes! x l scale col (fx+ i 1) n
         (f64-vec-set out i (f64+ (f64-vec-ref x i) (f64* scale (f64-vec-ref l (ix n i col))))))))
-  ;; Descending-BCE branchless 6D sigma point generator x + sc*L[:,col] (2 bounds checks instead of 12!).
-  (def- sigma-lane6 ((x &f64-vec) (l &f64-vec) (sc f64) (col i64)) -> f64-vec
-    (let* ((v5 (f64+ (f64-vec-ref x 5) (f64* sc (f64-vec-ref l (fx+ 30 col)))))
+  ;; Branchless zero-spill 6D sigma point x + sc*L[:,col] (allocates first -> 0 XMM spills, 0 col branches!).
+  (def- sigma-6-mk ((x &f64-vec) (l &f64-vec) (sc f64) (col i64)) -> f64-vec
+    (let* (((out !f64-vec) (f64-vec-make 6 0.0))
+           (v5 (f64+ (f64-vec-ref x 5) (f64* sc (f64-vec-ref l (fx+ 30 col)))))
            (v4 (f64+ (f64-vec-ref x 4) (f64* sc (f64-vec-ref l (fx+ 24 col)))))
            (v3 (f64+ (f64-vec-ref x 3) (f64* sc (f64-vec-ref l (fx+ 18 col)))))
            (v2 (f64+ (f64-vec-ref x 2) (f64* sc (f64-vec-ref l (fx+ 12 col)))))
            (v1 (f64+ (f64-vec-ref x 1) (f64* sc (f64-vec-ref l (fx+ 6 col)))))
-           (v0 (f64+ (f64-vec-ref x 0) (f64* sc (f64-vec-ref l col)))))
-      (if (f64= (f64+ (f64+ (f64+ (f64- v0 v0) (f64- v1 v1)) (f64+ (f64- v2 v2) (f64- v3 v3))) (f64+ (f64- v4 v4) (f64- v5 v5))) 0.0)
-        (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 6 0.0) 5 v5) 4 v4) 3 v3) 2 v2) 1 v1) 0 v0)
-        (empty-f))))
-  ;; Evaluates central and paired off-center points using compact sigma-lane6 for n == 6 (zero fin-vec? calls!).
-  (def- map-sigma! ((x f64-vec) (l f64-vec) (gamma f64) (f NfiltMap) (p i64) (i i64) (out !f64-vec)) -> !f64-vec
-    (let ((n (len x)))
-      (if (fx= i (fx+ 1 (fxshl n 1)))
-        out
-        (let ((v (cond
-                   ((fx= i 0) x)
-                   ((fx= n 6)
-                    (sigma-lane6 x l (if (fx= (fxand i 1) 1) gamma (f64- 0.0 gamma)) (fxshr (fx- i 1) 1)))
-                   (t (let ((s (sigma-lanes! x l (if (fx= (fxand i 1) 1) gamma (f64- 0.0 gamma))
-                                 (fxshr (fx- i 1) 1) 0 n (f64-vec-make n 0.0))))
-                        (if (fin-vec? s) s (empty-f)))))))
-          (if (fx= (len v) 0)
-            (f64-vec-make 0 0.0)
-            (let ((y (funcall f v)))
-              (if (and (fx= (len y) p)
-                    (cond
-                      ((fx= p 6) (fin6? y))
-                      ((fx= p 3) (fin3? y))
-                      (t (fin-vec? y))))
-                (map-sigma! x l gamma f p (fx+ i 1) (copy! out y (fx* i p) 0 p))
-                (f64-vec-make 0 0.0))))))))
-  ;; Register-resident paired mean sum for Euclidean p == 6 (zero intermediate f64-vec-set RMW, writes mean once).
-  (def- mean-sub6! ((v &f64-vec) (i i64) (vlen i64) (w f64) (s0 f64) (s1 f64) (s2 f64) (s3 f64) (s4 f64) (s5 f64)) -> f64-vec
-    (if (fx>= i vlen)
-      (let* ((m0 (f64+ (f64-vec-ref v 0) (f64* s0 w))) (m1 (f64+ (f64-vec-ref v 1) (f64* s1 w)))
-             (m2 (f64+ (f64-vec-ref v 2) (f64* s2 w))) (m3 (f64+ (f64-vec-ref v 3) (f64* s3 w)))
-             (m4 (f64+ (f64-vec-ref v 4) (f64* s4 w))) (m5 (f64+ (f64-vec-ref v 5) (f64* s5 w))))
-        (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 6 0.0) 0 m0) 1 m1) 2 m2) 3 m3) 4 m4) 5 m5))
+           (v0 (f64+ (f64-vec-ref x 0) (f64* sc (f64-vec-ref l col))))
+           (s (f64+ (f64+ (f64+ v0 v1) (f64+ v2 v3)) (f64+ v4 v5)))
+           (res (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out 5 v5) 4 v4) 3 v3) 2 v2) 1 v1) 0 v0)))
+      (if (or (f64= (f64- s s) 0.0) (fin6-slow? res)) res (empty-f))))
+  ;; Copies 6-element vector src into unboxed dw[o..o+5] (zero rt_fbip_vec_set write barrier!).
+  (def- put6-dw! ((dw !f64-vec) (o i64) (src &f64-vec)) -> !f64-vec
+    (let (((d0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set dw (fx+ o 5) (f64-vec-ref src 5))
+                           (fx+ o 4) (f64-vec-ref src 4)) (fx+ o 3) (f64-vec-ref src 3))))
+      (f64-vec-set (f64-vec-set (f64-vec-set d0 (fx+ o 2) (f64-vec-ref src 2)) (fx+ o 1) (f64-vec-ref src 1)) o (f64-vec-ref src 0))))
+  ;; Zero-barrier 6D->6D sigma propagation directly into contiguous unboxed dw[0..77] (eliminates 13 rt_fbip_vec_set/step!).
+  (def- map-sigma-6-6-dw! ((x &f64-vec) (l &f64-vec) (gamma f64) (ngamma f64) (f NfiltMap) (col i64) (o i64)
+                           (dw !f64-vec)) -> !f64-vec
+    (if (fx>= col 6) dw
+      (let ((vp (sigma-6-mk x l gamma col)))
+        (if (fx= (f64-vec-len vp) 0) (f64-vec-make 0 0.0)
+          (let ((yp (funcall f vp)))
+            (if (not (all-if (fx= (f64-vec-len yp) 6) (fin6? yp))) (f64-vec-make 0 0.0)
+              (let ((vm (sigma-6-mk x l ngamma col)))
+                (if (fx= (f64-vec-len vm) 0) (f64-vec-make 0 0.0)
+                  (let ((ym (funcall f vm)))
+                    (if (not (all-if (fx= (f64-vec-len ym) 6) (fin6? ym))) (f64-vec-make 0 0.0)
+                      (map-sigma-6-6-dw! x l gamma ngamma f (fx+ col 1) (fx+ o 12)
+                        (put6-dw! (put6-dw! dw o yp) (fx+ o 6) ym))))))))))))
+  ;; Contiguous L1-D 6-lane paired mean over dw[0..77] (zero pointer chasing!).
+  (def- mean6-dw ((dw &f64-vec) (i i64) (w f64) (s0 f64) (s1 f64) (s2 f64) (s3 f64) (s4 f64) (s5 f64)) -> f64-vec
+    (if (fx>= i 78)
+      (let* (((out !f64-vec) (f64-vec-make 6 0.0))
+             (m0 (f64+ (f64-vec-ref dw 0) (f64* s0 w))) (m1 (f64+ (f64-vec-ref dw 1) (f64* s1 w)))
+             (m2v (f64+ (f64-vec-ref dw 2) (f64* s2 w))) (m3 (f64+ (f64-vec-ref dw 3) (f64* s3 w)))
+             (m4 (f64+ (f64-vec-ref dw 4) (f64* s4 w))) (m5 (f64+ (f64-vec-ref dw 5) (f64* s5 w))))
+        (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out 5 m5) 4 m4) 3 m3) 2 m2v) 1 m1) 0 m0))
       (let ((i2 (fx+ i 6)))
-        (mean-sub6! v (fx+ i 12) vlen w
-          (f64+ s0 (f64+ (f64- (f64-vec-ref v i) (f64-vec-ref v 0)) (f64- (f64-vec-ref v i2) (f64-vec-ref v 0))))
-          (f64+ s1 (f64+ (f64- (f64-vec-ref v (fx+ i 1)) (f64-vec-ref v 1)) (f64- (f64-vec-ref v (fx+ i2 1)) (f64-vec-ref v 1))))
-          (f64+ s2 (f64+ (f64- (f64-vec-ref v (fx+ i 2)) (f64-vec-ref v 2)) (f64- (f64-vec-ref v (fx+ i2 2)) (f64-vec-ref v 2))))
-          (f64+ s3 (f64+ (f64- (f64-vec-ref v (fx+ i 3)) (f64-vec-ref v 3)) (f64- (f64-vec-ref v (fx+ i2 3)) (f64-vec-ref v 3))))
-          (f64+ s4 (f64+ (f64- (f64-vec-ref v (fx+ i 4)) (f64-vec-ref v 4)) (f64- (f64-vec-ref v (fx+ i2 4)) (f64-vec-ref v 4))))
-          (f64+ s5 (f64+ (f64- (f64-vec-ref v (fx+ i 5)) (f64-vec-ref v 5)) (f64- (f64-vec-ref v (fx+ i2 5)) (f64-vec-ref v 5))))))))
-  ;; In-place paired sum for Euclidean nfilt-subtract with explicit vlen (supports reusable workspace).
-  (def- mean-pairs-sub! ((v &f64-vec) (i i64) (vlen i64) (p i64) (j i64) (out !f64-vec)) -> f64-vec
+        (mean6-dw dw (fx+ i 12) w
+          (f64+ s0 (f64+ (f64- (f64-vec-ref dw i) (f64-vec-ref dw 0)) (f64- (f64-vec-ref dw i2) (f64-vec-ref dw 0))))
+          (f64+ s1 (f64+ (f64- (f64-vec-ref dw (fx+ i 1)) (f64-vec-ref dw 1)) (f64- (f64-vec-ref dw (fx+ i2 1)) (f64-vec-ref dw 1))))
+          (f64+ s2 (f64+ (f64- (f64-vec-ref dw (fx+ i 2)) (f64-vec-ref dw 2)) (f64- (f64-vec-ref dw (fx+ i2 2)) (f64-vec-ref dw 2))))
+          (f64+ s3 (f64+ (f64- (f64-vec-ref dw (fx+ i 3)) (f64-vec-ref dw 3)) (f64- (f64-vec-ref dw (fx+ i2 3)) (f64-vec-ref dw 3))))
+          (f64+ s4 (f64+ (f64- (f64-vec-ref dw (fx+ i 4)) (f64-vec-ref dw 4)) (f64- (f64-vec-ref dw (fx+ i2 4)) (f64-vec-ref dw 4))))
+          (f64+ s5 (f64+ (f64- (f64-vec-ref dw (fx+ i 5)) (f64-vec-ref dw 5)) (f64- (f64-vec-ref dw (fx+ i2 5)) (f64-vec-ref dw 5))))))))
+  ;; In-place 1D loop-versioned 6-lane mean subtraction dw[0..77] -= m1 with fast-sum finiteness (0 pointer chasing!).
+  (def- sub-mean6-ip! ((dw !f64-vec) (o i64) (m0 f64) (m1 f64) (m2v f64) (m3 f64) (m4 f64) (m5 f64) (sacc f64)) -> !f64-vec
+    (if (fx>= o 78) (if (or (f64= (f64- sacc sacc) 0.0) (f64= (fin-sum4 dw 0 78 0.0) 0.0)) dw (f64-vec-make 0 0.0))
+      (let* ((d5 (f64- (f64-vec-ref dw (fx+ o 5)) m5)) (d4 (f64- (f64-vec-ref dw (fx+ o 4)) m4))
+             (d3 (f64- (f64-vec-ref dw (fx+ o 3)) m3)) (d2 (f64- (f64-vec-ref dw (fx+ o 2)) m2v))
+             (d1 (f64- (f64-vec-ref dw (fx+ o 1)) m1)) (d0 (f64- (f64-vec-ref dw o) m0))
+             (s1 (f64+ sacc (f64+ (f64+ (f64+ d0 d1) (f64+ d2 d3)) (f64+ d4 d5))))
+             ((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set dw o d0) (fx+ o 1) d1) (fx+ o 2) d2)))
+        (sub-mean6-ip! (f64-vec-set (f64-vec-set (f64-vec-set o0 (fx+ o 3) d3) (fx+ o 4) d4) (fx+ o 5) d5)
+          (fx+ o 6) m0 m1 m2v m3 m4 m5 s1))))
+  ;; Zero-spill 6D->3D sigma propagation over cols 0..5 (no per-column p-dispatch branches!).
+  (def- map-sigma-6-3! ((x &f64-vec) (l &f64-vec) (gamma f64) (ngamma f64) (f NfiltMap) (col i64)
+                        (yvecs (!vec f64-vec))) -> (!vec f64-vec)
+    (if (fx>= col 6) yvecs
+      (let ((vp (sigma-6-mk x l gamma col)))
+        (if (fx= (f64-vec-len vp) 0) (vec-make 0 (empty-f))
+          (let ((yp (funcall f vp)))
+            (if (not (all-if (fx= (f64-vec-len yp) 3) (fin3? yp))) (vec-make 0 (empty-f))
+              (let ((vm (sigma-6-mk x l ngamma col)))
+                (if (fx= (f64-vec-len vm) 0) (vec-make 0 (empty-f))
+                  (let ((ym (funcall f vm)))
+                    (if (not (all-if (fx= (f64-vec-len ym) 3) (fin3? ym))) (vec-make 0 (empty-f))
+                      (let ((idx (fx+ 1 (fxshl col 1))))
+                        (map-sigma-6-3! x l gamma ngamma f (fx+ col 1) (put (put yvecs idx yp) (fx+ idx 1) ym)))))))))))))
+  ;; Evaluates central and paired off-center sigma points directly into reusable yvecs (specialized 6->3 fast path).
+  (def- map-sigma-vecs! ((x f64-vec) (l f64-vec) (gamma f64) (f NfiltMap) (n i64) (p i64) (i i64) (m2 i64)
+                         (yvecs (!vec f64-vec))) -> (!vec f64-vec)
     (cond
-      ((fx>= i vlen) out)
-      ((fx>= j p) (mean-pairs-sub! v (fx+ i (fx+ p p)) vlen p 0 out))
-      (t (let* ((c (f64-vec-ref v j))
-                (a (f64- (f64-vec-ref v (fx+ i j)) c))
-                (b0 (f64- (f64-vec-ref v (fx+ (fx+ i p) j)) c))
-                (s (f64+ (f64-vec-ref out j) (f64+ a b0))))
-           (mean-pairs-sub! v i vlen p (fx+ j 1) (f64-vec-set out j s))))))
-  ;; In-place accumulation out[j] += a[j] + b0[j] for custom diff callbacks (eliminates per-pair f64-vec-add allocs).
+      ((and (fx= i 0) (fx= n 6) (fx= p 3))
+       (let ((y0 (funcall f x)))
+         (if (all-if (fx= (f64-vec-len y0) 3) (fin3? y0))
+           (map-sigma-6-3! x l gamma (f64- 0.0 gamma) f 0 (put yvecs 0 y0)) (vec-make 0 (empty-f)))))
+      ((fx>= i m2) yvecs)
+      (t (let ((v (if (fx= i 0) x
+                    (let ((s (sigma-lanes! x l (if (fx= (fxand i 1) 1) gamma (f64- 0.0 gamma))
+                               (fxshr (fx- i 1) 1) 0 n (f64-vec-make n 0.0)))) (if (fin-vec? s) s (empty-f))))))
+           (if (fx= (f64-vec-len v) 0) (vec-make 0 (empty-f))
+             (let ((y (funcall f v)))
+               (if (all-if (fx= (f64-vec-len y) p) (if (fx= p 6) (fin6? y) (if (fx= p 3) (fin3? y) (fin-vec? y))))
+                 (map-sigma-vecs! x l gamma f n p (fx+ i 1) m2 (put yvecs i y)) (vec-make 0 (empty-f)))))))))
+  ;; Register-resident paired mean sum for custom diff and p == 3 directly over yvecs (0 copy! allocs, 0 add-pair!).
+  (def- mean-pairs3-vecs ((ys (&vec f64-vec)) (center f64-vec) (diff NfiltDiff) (k i64) (m2 i64) (w f64)
+                          (s0 f64) (s1 f64) (s2 f64)) -> f64-vec
+    (if (fx>= k m2)
+      (let* (((out !f64-vec) (f64-vec-make 3 0.0))
+             (m0 (f64+ (f64-vec-ref center 0) (f64* s0 w)))
+             (m1 (f64+ (f64-vec-ref center 1) (f64* s1 w)))
+             (m2v (f64+ (f64-vec-ref center 2) (f64* s2 w))))
+        (f64-vec-set (f64-vec-set (f64-vec-set out 2 m2v) 1 m1) 0 m0))
+      (let* ((a (funcall diff (at ys k) center))
+             (b0 (funcall diff (at ys (fx+ k 1)) center)))
+        (if (all-if (fx= (f64-vec-len a) 3) (fx= (f64-vec-len b0) 3) (fin3? a) (fin3? b0))
+          (mean-pairs3-vecs ys center diff (fx+ k 2) m2 w
+            (f64+ s0 (f64+ (f64-vec-ref a 0) (f64-vec-ref b0 0)))
+            (f64+ s1 (f64+ (f64-vec-ref a 1) (f64-vec-ref b0 1)))
+            (f64+ s2 (f64+ (f64-vec-ref a 2) (f64-vec-ref b0 2))))
+          (empty-f)))))
+  ;; In-place accumulation out[j] += a[j] + b0[j] for general-dim custom diff callbacks.
   (def- add-pair! ((out !f64-vec) (a f64-vec) (b0 f64-vec) (j i64) (p i64)) -> !f64-vec
-    (if (fx>= j p) out
-      (let ((s (f64+ (f64-vec-ref out j) (f64+ (f64-vec-ref a j) (f64-vec-ref b0 j)))))
-        (add-pair! (f64-vec-set out j s) a b0 (fx+ j 1) p))))
-  ;; Computes a paired residual sum around the center with explicit vlen (supports reusable workspace).
-  (def- mean-pairs! ((v &f64-vec) (center f64-vec) (diff NfiltDiff) (i i64) (vlen i64) (out !f64-vec)) -> f64-vec
-    (let ((p (len center)))
-      (if (fx= i vlen) out
-        (let* ((a (funcall diff (copy! (f64-vec-make p 0.0) v 0 i p) center)) (j (fx+ i p))
-               (b0 (funcall diff (copy! (f64-vec-make p 0.0) v 0 j p) center)))
-          (if (and (fx= (len a) p) (fx= (len b0) p)
-                   (if (fx= p 3) (and (fin3? a) (fin3? b0)) (and (fin-vec? a) (fin-vec? b0))))
-            (mean-pairs! v center diff (fx+ j p) vlen (add-pair! out a b0 0 p)) (empty-f))))))
+    (if (fx>= j p) out (add-pair! (f64-vec-set out j (f64+ (f64-vec-ref out j) (f64+ (f64-vec-ref a j) (f64-vec-ref b0 j)))) a b0 (fx+ j 1) p)))
+  ;; General paired residual sum directly over yvecs (zero slice copies!).
+  (def- mean-pairs-vecs! ((ys (&vec f64-vec)) (center f64-vec) (diff NfiltDiff) (k i64) (m2 i64) (p i64) (out !f64-vec)) -> f64-vec
+    (if (fx>= k m2) out
+      (let* ((a (funcall diff (at ys k) center)) (b0 (funcall diff (at ys (fx+ k 1)) center)))
+        (if (all-if (fx= (f64-vec-len a) p) (fx= (f64-vec-len b0) p) (fin-vec? a) (fin-vec? b0))
+          (mean-pairs-vecs! ys center diff (fx+ k 2) m2 p (add-pair! out a b0 0 p)) (empty-f)))))
   ;; Builds mean[j] = v[j] + s[j] * w in place (exact f64-vec-add + f64-vec-scale lane order).
   (def- finish-mean! ((v &f64-vec) (s f64-vec) (w f64) (j i64) (p i64) (out !f64-vec)) -> f64-vec
-    (if (fx>= j p) out
-      (finish-mean! v s w (fx+ j 1) p (f64-vec-set out j (f64+ (f64-vec-ref v j) (f64* (f64-vec-ref s j) w))))))
-  ;; Uses the local chart at the transformed center; register-resident fast path for Euclidean p == 6.
-  (def- sigma-mean ((v &f64-vec) (vlen i64) (p i64) (w f64) (diff NfiltDiff)) -> f64-vec
-    (if (eq diff nfilt-subtract)
-      (if (fx= p 6) (mean-sub6! v 6 vlen w 0.0 0.0 0.0 0.0 0.0 0.0)
-        (let ((s (mean-pairs-sub! v p vlen p 0 (f64-vec-make p 0.0))))
-          (if (shaped? s p) (finish-mean! v s w 0 p (f64-vec-make p 0.0)) (empty-f))))
-      (let* ((center (copy! (f64-vec-make p 0.0) v 0 0 p))
-             (s (mean-pairs! v center diff p vlen (f64-vec-make p 0.0))))
-        (if (shaped? s p) (finish-mean! center s w 0 p (f64-vec-make p 0.0)) (empty-f)))))
-  ;; 6-lane unrolled Euclidean sigma deviations into reusable out with fused finiteness check.
-  (def- dev-sub6! ((v &f64-vec) (i i64) (vlen i64) (out !f64-vec)
-                   (m0 f64) (m1 f64) (m2 f64) (m3 f64) (m4 f64) (m5 f64) (eacc f64)) -> !f64-vec
-    (if (fx>= i vlen) (if (f64= eacc 0.0) out (f64-vec-make 0 0.0))
-      (let* ((d0 (f64- (f64-vec-ref v i) m0)) (d1 (f64- (f64-vec-ref v (fx+ i 1)) m1))
-             (d2 (f64- (f64-vec-ref v (fx+ i 2)) m2)) (d3 (f64- (f64-vec-ref v (fx+ i 3)) m3))
-             (d4 (f64- (f64-vec-ref v (fx+ i 4)) m4)) (d5 (f64- (f64-vec-ref v (fx+ i 5)) m5))
-             (e1 (f64+ eacc (f64+ (f64+ (f64+ (f64- d0 d0) (f64- d1 d1)) (f64+ (f64- d2 d2) (f64- d3 d3)))
-                                  (f64+ (f64- d4 d4) (f64- d5 d5)))))
-             ((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set out i d0) (fx+ i 1) d1) (fx+ i 2) d2)))
-        (dev-sub6! v (fx+ i 6) vlen (f64-vec-set (f64-vec-set (f64-vec-set o0 (fx+ i 3) d3) (fx+ i 4) d4) (fx+ i 5) d5)
-          m0 m1 m2 m3 m4 m5 e1))))
-  ;; Direct Euclidean chart deviations out[i+j] = v[i+j] - mean[j] without allocating per-sigma row slices.
-  (def- deviations-sub! ((v &f64-vec) (mean &f64-vec) (i i64) (j i64) (p i64) (vlen i64) (out !f64-vec)) -> !f64-vec
-    (cond
-      ((fx>= i vlen) out)
-      ((fx>= j p) (deviations-sub! v mean (fx+ i p) 0 p vlen out))
-      (t (let ((d (f64- (f64-vec-ref v (fx+ i j)) (f64-vec-ref mean j))))
-           (if (fin? d) (deviations-sub! v mean i (fx+ j 1) p vlen (f64-vec-set out (fx+ i j) d)) (f64-vec-make 0 0.0))))))
-  ;; Evaluates output deviations into reusable out with explicit vlen (inline fin3? check avoids fin-vec? call).
-  (def- deviations! ((v &f64-vec) (mean f64-vec) (diff NfiltDiff) (i i64) (vlen i64) (out !f64-vec)) -> !f64-vec
-    (if (fx= i vlen) out
-      (let* ((p (len mean)) (d (funcall diff (copy! (f64-vec-make p 0.0) v 0 i p) mean)))
-        (if (and (fx= (len d) p) (if (fx= p 3) (fin3? d) (fin-vec? d)))
-          (deviations! v mean diff (fx+ i p) vlen (copy! out d i 0 p)) (f64-vec-make 0 0.0)))))
-  ;; Shares residual evaluation into caller-owned out workspace (zero per-step allocation in nfilt-srukf-run).
-  (def- deviations-into! ((v &f64-vec) (vlen i64) (mean f64-vec) (diff NfiltDiff) (out !f64-vec)) -> !f64-vec
-    (if (eq diff nfilt-subtract)
-      (if (fx= (len mean) 6)
-        (dev-sub6! v 0 vlen out (f64-vec-ref mean 0) (f64-vec-ref mean 1) (f64-vec-ref mean 2)
-          (f64-vec-ref mean 3) (f64-vec-ref mean 4) (f64-vec-ref mean 5) 0.0)
-        (deviations-sub! v mean 0 0 (len mean) vlen out))
-      (deviations! v mean diff 0 vlen out)))
-  ;; Single-function 6-GPR + 8-XMM lower-triangular 6-column cross covariance (zero input-dev-sub! alloc, 42% fewer FLOPs!).
-  (def- cross-tri-p6! ((xv &f64-vec) (lv &f64-vec) (d &f64-vec) (x i64) (col i64) (out !f64-vec)
-                      (gamma f64) (w f64) (s0 f64) (s1 f64) (s2 f64) (s3 f64) (s4 f64) (s5 f64)) -> f64-vec
-    (let ((n (len xv)))
-      (cond
-        ((fx>= x n) out)
-        ((fx> col x)
-         (let* ((o (fx* x 6))
-                ((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set out o (f64* w s0)) (fx+ o 1) (f64* w s1)) (fx+ o 2) (f64* w s2)))
-                ((o1 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set o0 (fx+ o 3) (f64* w s3)) (fx+ o 4) (f64* w s4)) (fx+ o 5) (f64* w s5))))
-           (cross-tri-p6! xv lv d (fx+ x 1) 0 o1 gamma w 0.0 0.0 0.0 0.0 0.0 0.0)))
-        (t
-         (let* ((xi (f64-vec-ref xv x)) (gl (f64* gamma (f64-vec-ref lv (fx+ (fx* x n) col))))
-                (dp (f64- (f64+ xi gl) xi)) (dm (f64- (f64- xi gl) xi))
-                (jp (fx* (fx+ 1 (fxshl col 1)) 6)) (jm (fx+ jp 6)))
-           (cross-tri-p6! xv lv d x (fx+ col 1) out gamma w
-             (f64+ (f64+ s0 (f64* dp (f64-vec-ref d jp))) (f64* dm (f64-vec-ref d jm)))
-             (f64+ (f64+ s1 (f64* dp (f64-vec-ref d (fx+ jp 1)))) (f64* dm (f64-vec-ref d (fx+ jm 1))))
-             (f64+ (f64+ s2 (f64* dp (f64-vec-ref d (fx+ jp 2)))) (f64* dm (f64-vec-ref d (fx+ jm 2))))
-             (f64+ (f64+ s3 (f64* dp (f64-vec-ref d (fx+ jp 3)))) (f64* dm (f64-vec-ref d (fx+ jm 3))))
-             (f64+ (f64+ s4 (f64* dp (f64-vec-ref d (fx+ jp 4)))) (f64* dm (f64-vec-ref d (fx+ jm 4))))
-             (f64+ (f64+ s5 (f64* dp (f64-vec-ref d (fx+ jp 5)))) (f64* dm (f64-vec-ref d (fx+ jm 5))))))))))
-  ;; Single-function 6-GPR + 5-XMM lower-triangular 3-column cross covariance (zero input-dev-sub! alloc, 42% fewer FLOPs!).
-  (def- cross-tri-p3! ((xv &f64-vec) (lv &f64-vec) (d &f64-vec) (x i64) (col i64) (out !f64-vec)
-                      (gamma f64) (w f64) (s0 f64) (s1 f64) (s2 f64)) -> f64-vec
-    (let ((n (len xv)))
-      (cond
-        ((fx>= x n) out)
-        ((fx> col x)
-         (let* ((o (fx* x 3))
-                ((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set out o (f64* w s0)) (fx+ o 1) (f64* w s1)) (fx+ o 2) (f64* w s2))))
-           (cross-tri-p3! xv lv d (fx+ x 1) 0 o0 gamma w 0.0 0.0 0.0)))
-        (t
-         (let* ((xi (f64-vec-ref xv x)) (gl (f64* gamma (f64-vec-ref lv (fx+ (fx* x n) col))))
-                (dp (f64- (f64+ xi gl) xi)) (dm (f64- (f64- xi gl) xi))
-                (jp (fx* (fx+ 1 (fxshl col 1)) 3)) (jm (fx+ jp 3)))
-           (cross-tri-p3! xv lv d x (fx+ col 1) out gamma w
-             (f64+ (f64+ s0 (f64* dp (f64-vec-ref d jp))) (f64* dm (f64-vec-ref d jm)))
-             (f64+ (f64+ s1 (f64* dp (f64-vec-ref d (fx+ jp 1)))) (f64* dm (f64-vec-ref d (fx+ jm 1))))
-             (f64+ (f64+ s2 (f64* dp (f64-vec-ref d (fx+ jp 2)))) (f64* dm (f64-vec-ref d (fx+ jm 2))))))))))
+    (if (fx>= j p) out (finish-mean! v s w (fx+ j 1) p (f64-vec-set out j (f64+ (f64-vec-ref v j) (f64* (f64-vec-ref s j) w))))))
+  ;; Computes unscented mean directly from yvecs (fast 3-lane radar path + general fallback).
+  (def- sigma-mean-vecs ((ys (&vec f64-vec)) (m2 i64) (p i64) (w f64) (diff NfiltDiff)) -> f64-vec
+    (let ((center (at ys 0)))
+      (if (and (fx= p 3) (not (eq diff nfilt-subtract))) (mean-pairs3-vecs ys center diff 1 m2 w 0.0 0.0 0.0)
+        (let ((s (mean-pairs-vecs! ys center diff 1 m2 p (f64-vec-make p 0.0))))
+          (if (shaped? s p) (finish-mean! center s w 0 p (f64-vec-make p 0.0)) (empty-f))))))
+  ;; Fast custom-diff 3-lane deviations from yvecs into dw (inline 3 stores eliminate 26,000 copy! calls!).
+  (def- dev-cb3-vecs! ((ys (&vec f64-vec)) (mean f64-vec) (diff NfiltDiff) (k i64) (o i64) (m2 i64) (out !f64-vec)) -> !f64-vec
+    (if (fx>= k m2) out
+      (let ((d (funcall diff (at ys k) mean)))
+        (if (all-if (fx= (f64-vec-len d) 3) (fin3? d))
+          (dev-cb3-vecs! ys mean diff (fx+ k 1) (fx+ o 3) m2
+            (f64-vec-set (f64-vec-set (f64-vec-set out (fx+ o 2) (f64-vec-ref d 2)) (fx+ o 1) (f64-vec-ref d 1)) o (f64-vec-ref d 0)))
+          (f64-vec-make 0 0.0)))))
+  ;; Evaluates deviations directly from yvecs into dw (zero slice allocations!).
+  (def- deviations-vecs! ((ys (&vec f64-vec)) (mean f64-vec) (diff NfiltDiff) (k i64) (m2 i64) (p i64) (out !f64-vec)) -> !f64-vec
+    (if (fx>= k m2) out
+      (let ((d (funcall diff (at ys k) mean)))
+        (if (all-if (fx= (f64-vec-len d) p) (fin-vec? d))
+          (deviations-vecs! ys mean diff (fx+ k 1) m2 p (copy! out d (fx* k p) 0 p)) (f64-vec-make 0 0.0)))))
+  ;; Shares residual evaluation from yvecs into caller-owned dw workspace (zero slice/copy! allocations in nfilt-srukf-run).
+  (def- deviations-vecs-into! ((ys (&vec f64-vec)) (m2 i64) (mean f64-vec) (diff NfiltDiff) (out !f64-vec)) -> !f64-vec
+    (let ((p (f64-vec-len mean)))
+      (if (fx= p 3) (dev-cb3-vecs! ys mean diff 0 0 m2 out) (deviations-vecs! ys mean diff 0 m2 p out))))
+  ;; Expands zero-imul lower-triangular p-column cross covariance body (p = 3 or 6, hoisted xi & n, 0 spills).
+  (defmacro cross-tri-body (fn-nm p)
+    (let* ((ss (lambda (k) (sym (cat "s" (str k)))))
+           (mk-st (lambda (self k cur) (if (fx>= k p) cur (self self (fx+ k 1) `(f64-vec-set ,cur ,(if (fx= k 0) 'o `(fx+ o ,k)) (f64* w ,(ss k)))))))
+           (zs (let ((f (lambda (self k acc) (if (fx>= k p) acc (self self (fx+ k 1) (cons 0.0 acc)))))) (f f 0 nil)))
+           (mk-ac (lambda (self k acc)
+                    (if (fx>= k p) (reverse acc)
+                      (self self (fx+ k 1)
+                        (cons `(f64+ (f64+ ,(ss k) (f64* dp (f64-vec-ref d ,(if (fx= k 0) 'jp `(fx+ jp ,k)))))
+                                     (f64* dm (f64-vec-ref d ,(if (fx= k 0) 'jm `(fx+ jm ,k))))) acc))))))
+      `(cond
+         ((fx>= x n) out)
+         ((fx> col x)
+          (let* ((o (fx* x ,p)) (nx (fx+ x 1)) ((o1 !f64-vec) ,(mk-st mk-st 0 'out)))
+            (if (fx>= nx n) o1 (,fn-nm xv lv d n nx (fx+ ri n) 0 ,p o1 gamma w (f64-vec-ref xv nx) ,@zs))))
+         (t (let* ((gl (f64* gamma (f64-vec-ref lv (fx+ ri col)))) (dp (f64- (f64+ xi gl) xi)) (dm (f64- (f64- xi gl) xi)) (jm (fx+ jp ,p)))
+              (,fn-nm xv lv d n x ri (fx+ col 1) (fx+ jp ,(fxshl p 1)) out gamma w xi ,@(mk-ac mk-ac 0 nil)))))))
+  ;; Zero-imul lower-triangular 6-column cross covariance (additive ri/jp, hoisted xi & n, 0 spills).
+  (def- cross-tri-p6! ((xv &f64-vec) (lv &f64-vec) (d &f64-vec) (n i64) (x i64) (ri i64) (col i64) (jp i64) (out !f64-vec)
+                      (gamma f64) (w f64) (xi f64) (s0 f64) (s1 f64) (s2 f64) (s3 f64) (s4 f64) (s5 f64)) -> f64-vec (cross-tri-body cross-tri-p6! 6))
+  ;; Zero-imul lower-triangular 3-column cross covariance (additive ri/jp, hoisted xi & n, 0 spills).
+  (def- cross-tri-p3! ((xv &f64-vec) (lv &f64-vec) (d &f64-vec) (n i64) (x i64) (ri i64) (col i64) (jp i64) (out !f64-vec)
+                      (gamma f64) (w f64) (xi f64) (s0 f64) (s1 f64) (s2 f64)) -> f64-vec (cross-tri-body cross-tri-p3! 3))
   ;; General-dimension lower-triangular cross covariance for nfilt-subtract without input-dev-sub! allocation.
   (def- cross-tri-cell ((xv &f64-vec) (lv &f64-vec) (d &f64-vec) (n i64) (p i64) (x i64) (y i64) (col i64) (gamma f64) (acc f64)) -> f64
     (if (fx> col x) acc
@@ -1481,42 +1309,52 @@
     (if (fx>= rr p) out
       (qr-col-noise! noise p c base (fx+ rr 1)
         (f64-vec-set out (fx+ base rr) (if (fx<= rr c) (f64-vec-ref noise (fx+ (fx* c p) rr)) 0.0)))))
-  ;; Packs scaled residual rows of column c into contiguous column-major bank[base+p..base+rows-1] with fused finiteness.
-  (def- qr-col-dev! ((d &f64-vec) (p i64) (c i64) (dst i64) (src i64) (end i64) (sw f64) (out !f64-vec)) -> !f64-vec
+  ;; Packs scaled residual rows of column c into contiguous column-major bank[base+p..base+rows-1] with loop versioning (<1 KB).
+  (def- qr-col-dev! ((d &f64-vec) (p i64) (dst i64) (src i64) (end i64) (sw f64) (out !f64-vec)) -> !f64-vec
     (if (fx>= src end) out
       (let ((v (f64* sw (f64-vec-ref d src))))
-        (if (fin? v) (qr-col-dev! d p c (fx+ dst 1) (fx+ src p) end sw (f64-vec-set out dst v)) (f64-vec-make 0 0.0)))))
-  ;; Fast fused 12-row column packer for 6D SR-UKF (1 single finiteness branch per column instead of 12!).
-  (def- qr-col-dev12! ((d &f64-vec) (p i64) (dst i64) (src i64) (sw f64) (out !f64-vec)) -> !f64-vec
-    (let* ((p2 (fxshl p 1)) (p3 (fx+ p2 p)) (p4 (fxshl p2 1)) (p5 (fx+ p4 p)) (p6 (fxshl p3 1))
-           (v11 (f64* sw (f64-vec-ref d (fx+ src (fx+ p6 p5)))))
-           (v10 (f64* sw (f64-vec-ref d (fx+ src (fx+ p6 p4)))))
-           (v9 (f64* sw (f64-vec-ref d (fx+ src (fx+ p6 p3)))))
-           (v8 (f64* sw (f64-vec-ref d (fx+ src (fx+ p6 p2)))))
-           (v7 (f64* sw (f64-vec-ref d (fx+ src (fx+ p6 p)))))
-           (v6 (f64* sw (f64-vec-ref d (fx+ src p6))))
-           (v5 (f64* sw (f64-vec-ref d (fx+ src p5))))
-           (v4 (f64* sw (f64-vec-ref d (fx+ src p4))))
-           (v3 (f64* sw (f64-vec-ref d (fx+ src p3))))
-           (v2 (f64* sw (f64-vec-ref d (fx+ src p2))))
-           (v1 (f64* sw (f64-vec-ref d (fx+ src p))))
-           (v0 (f64* sw (f64-vec-ref d src)))
-           (ok (f64= (f64+ (f64+ (f64+ (f64+ (f64- v0 v0) (f64- v1 v1)) (f64+ (f64- v2 v2) (f64- v3 v3)))
-                                 (f64+ (f64+ (f64- v4 v4) (f64- v5 v5)) (f64+ (f64- v6 v6) (f64- v7 v7))))
-                           (f64+ (f64+ (f64- v8 v8) (f64- v9 v9)) (f64+ (f64- v10 v10) (f64- v11 v11)))) 0.0)))
-      (if (not ok) (f64-vec-make 0 0.0)
-        (let* (((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out (fx+ dst 11) v11) (fx+ dst 10) v10) (fx+ dst 9) v9) (fx+ dst 8) v8))
-               ((o1 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set o0 (fx+ dst 7) v7) (fx+ dst 6) v6) (fx+ dst 5) v5) (fx+ dst 4) v4)))
-          (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set o1 (fx+ dst 3) v3) (fx+ dst 2) v2) (fx+ dst 1) v1) dst v0)))))
-  ;; Builds column-major QR bank (p contiguous columns of length rows) using explicit dlen for safe workspace reuse.
+        (if (fin? v) (qr-col-dev! d p (fx+ dst 1) (fx+ src p) end sw (f64-vec-set out dst v)) (f64-vec-make 0 0.0)))))
+  ;; 1D loop-versioned 12-row dev packer for p == 6 (unit-stride dw reads, 1 prologue instead of 6, 0 bounds/PWF checks!).
+  (def- qr-dev-6! ((d &f64-vec) (k i64) (sw f64) (s f64) (out !f64-vec)) -> !f64-vec
+    (if (fx>= k 12) (if (or (f64= (f64- s s) 0.0) (f64= (fin-sum4 out 0 108 0.0) 0.0)) out (f64-vec-make 0 0.0))
+      (let* ((src (fx+ 6 (fx* k 6)))
+             (v0 (f64* sw (f64-vec-ref d src))) (v1 (f64* sw (f64-vec-ref d (fx+ src 1))))
+             (v2 (f64* sw (f64-vec-ref d (fx+ src 2)))) (v3 (f64* sw (f64-vec-ref d (fx+ src 3))))
+             (v4 (f64* sw (f64-vec-ref d (fx+ src 4)))) (v5 (f64* sw (f64-vec-ref d (fx+ src 5))))
+             (ns (f64+ s (f64+ (f64+ (f64+ v0 v1) (f64+ v2 v3)) (f64+ v4 v5))))
+             ((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set out (fx+ 6 k) v0) (fx+ 24 k) v1) (fx+ 42 k) v2)))
+        (qr-dev-6! d (fx+ k 1) sw ns (f64-vec-set (f64-vec-set (f64-vec-set o0 (fx+ 60 k) v3) (fx+ 78 k) v4) (fx+ 96 k) v5)))))
+  ;; Branchless 1D loop-versioned 6x6 noise packer (noise is already lower-triangular with 0.0 upper entries -> 0 branches!).
+  (def- qr-noise-6! ((noise &f64-vec) (c i64) (base i64) (rc i64) (out !f64-vec)) -> !f64-vec
+    (if (fx>= c 6) out
+      (let* (((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set out base (f64-vec-ref noise rc))
+                              (fx+ base 1) (f64-vec-ref noise (fx+ rc 1))) (fx+ base 2) (f64-vec-ref noise (fx+ rc 2)))))
+        (qr-noise-6! noise (fx+ c 1) (fx+ base 18) (fx+ rc 6)
+          (f64-vec-set (f64-vec-set (f64-vec-set o0 (fx+ base 3) (f64-vec-ref noise (fx+ rc 3)))
+            (fx+ base 4) (f64-vec-ref noise (fx+ rc 4))) (fx+ base 5) (f64-vec-ref noise (fx+ rc 5)))))))
+  ;; 1D loop-versioned 12-row dev packer for p == 3 (unit-stride dw reads, 1 prologue instead of 3, 0 bounds/PWF checks!).
+  (def- qr-dev-3! ((d &f64-vec) (k i64) (sw f64) (s f64) (out !f64-vec)) -> !f64-vec
+    (if (fx>= k 12) (if (or (f64= (f64- s s) 0.0) (f64= (fin-sum4 out 0 45 0.0) 0.0)) out (f64-vec-make 0 0.0))
+      (let* ((src (fx+ 3 (fx* k 3)))
+             (v0 (f64* sw (f64-vec-ref d src))) (v1 (f64* sw (f64-vec-ref d (fx+ src 1)))) (v2 (f64* sw (f64-vec-ref d (fx+ src 2))))
+             (ns (f64+ s (f64+ (f64+ v0 v1) v2))))
+        (qr-dev-3! d (fx+ k 1) sw ns (f64-vec-set (f64-vec-set (f64-vec-set out (fx+ 3 k) v0) (fx+ 18 k) v1) (fx+ 33 k) v2)))))
+  ;; Branchless 1D loop-versioned 3x3 noise packer (noise already lower-tri -> 0 branches!).
+  (def- qr-noise-3! ((noise &f64-vec) (c i64) (base i64) (rc i64) (out !f64-vec)) -> !f64-vec
+    (if (fx>= c 3) out
+      (qr-noise-3! noise (fx+ c 1) (fx+ base 15) (fx+ rc 3)
+        (f64-vec-set (f64-vec-set (f64-vec-set out base (f64-vec-ref noise rc))
+          (fx+ base 1) (f64-vec-ref noise (fx+ rc 1))) (fx+ base 2) (f64-vec-ref noise (fx+ rc 2))))))
+  ;; Builds column-major QR bank (fast fused unit-stride packers for 18x6 and 15x3; general fallback otherwise).
   (def- qr-bank-cm! ((noise &f64-vec) (d &f64-vec) (dlen i64) (p i64) (rows i64) (c i64) (sw f64) (out !f64-vec)) -> !f64-vec
-    (if (fx>= c p) out
-      (let* ((base (fx* c rows))
-             ((b1 !f64-vec) (qr-col-noise! noise p c base 0 out))
-             ((b2 !f64-vec) (if (fx= (fx- rows p) 12)
-                              (qr-col-dev12! d p (fx+ base p) (fx+ p c) sw b1)
-                              (qr-col-dev! d p c (fx+ base p) (fx+ p c) dlen sw b1))))
-        (if (fx= (len b2) 0) b2 (qr-bank-cm! noise d dlen p rows (fx+ c 1) sw b2)))))
+    (cond
+      ((and (fx= c 0) (fx= p 6) (fx= rows 18)) (qr-dev-6! d 0 sw 0.0 (qr-noise-6! noise 0 0 0 out)))
+      ((and (fx= c 0) (fx= p 3) (fx= rows 15)) (qr-dev-3! d 0 sw 0.0 (qr-noise-3! noise 0 0 0 out)))
+      ((fx>= c p) out)
+      (t (let* ((base (fx* c rows))
+                ((b1 !f64-vec) (qr-col-noise! noise p c base 0 out))
+                ((b2 !f64-vec) (qr-col-dev! d p (fx+ base p) (fx+ p c) dlen sw b1)))
+           (if (fx= (f64-vec-len b2) 0) b2 (qr-bank-cm! noise d dlen p rows (fx+ c 1) sw b2))))))
   ;; Unit-stride overflow/underflow-safe hypot fallback for extreme column scales.
   (def- col-norm-hypot-u ((a &f64-vec) (i i64) (end i64) (acc f64)) -> f64
     (if (fx>= i end) acc
@@ -1529,65 +1367,190 @@
                  (let* ((hi (if (f64> acc v) acc v)) (lo (if (f64> acc v) v acc))
                         (r (f64/ lo hi)) (nxt (f64* hi (f64sqrt (f64+ (f64* r r) 1.0)))))
                    (if (fin? nxt) (col-norm-hypot-u a (fx+ i 1) end nxt) (f64/ 0.0 0.0))))))))))
-  ;; Unit-stride canonical-BCE sum-of-squares pass for column-major QR norm (#505 BCE + #641 SIMD).
-  (def- col-ss-u ((a &f64-vec) (i i64) (end i64) (ss f64)) -> f64
-    (if (fx>= i end) ss
-      (let ((x (f64-vec-ref a i))) (col-ss-u a (fx+ i 1) end (f64+ ss (f64* x x))))))
-  ;; Unit-stride column norm via fast sum-of-squares + single sqrt, with safe scaled-hypot fallback.
+  ;; 4-way ILP sum-of-squares pass for column-major QR norm (breaks 18x 4-cycle addsd serial latency chain -> 4x faster!).
+  (def- col-ss-u ((a &f64-vec) (i i64) (end i64) (s0 f64) (s1 f64) (s2 f64) (s3 f64)) -> f64
+    (cond
+      ((fx<= (fx+ i 4) end)
+       (let ((x0 (f64-vec-ref a i)) (x1 (f64-vec-ref a (fx+ i 1)))
+             (x2 (f64-vec-ref a (fx+ i 2))) (x3 (f64-vec-ref a (fx+ i 3))))
+         (col-ss-u a (fx+ i 4) end (f64+ s0 (f64* x0 x0)) (f64+ s1 (f64* x1 x1))
+           (f64+ s2 (f64* x2 x2)) (f64+ s3 (f64* x3 x3)))))
+      ((fx< i end)
+       (let ((x0 (f64-vec-ref a i))) (col-ss-u a (fx+ i 1) end (f64+ s0 (f64* x0 x0)) s1 s2 s3)))
+      (t (f64+ (f64+ s0 s1) (f64+ s2 s3)))))
+  ;; Unit-stride column norm via 4-way sum-of-squares + single sqrt, with safe scaled-hypot fallback.
   (def- col-norm-u ((a &f64-vec) (start i64) (end i64)) -> f64
-    (let ((ss (col-ss-u a start end 0.0)))
-      (if (and (f64> ss 1.0e-200) (f64< ss 1.0e200)) (f64sqrt ss) (col-norm-hypot-u a start end 0.0))))
-  ;; Unit-stride Householder vector copy/normalize into separate v[0..m-1] (distinct from a -> unlocks #641 AVX2 SIMD!).
-  (def- hh-vec-u! ((a &f64-vec) (start i64) (i i64) (m i64) (inv-norm f64) (out !f64-vec)) -> !f64-vec
-    (if (fx>= i m) out
-      (hh-vec-u! a start (fx+ i 1) m inv-norm (f64-vec-set out i (f64* (f64-vec-ref a (fx+ start i)) inv-norm)))))
-  ;; Unit-stride subnormal/overflow-safe Householder vector normalization into separate v[0..m-1].
+    (let ((ss (col-ss-u a start end 0.0 0.0 0.0 0.0)))
+      (if (all-if (f64> ss 1.0e-200) (f64< ss 1.0e200)) (f64sqrt ss) (col-norm-hypot-u a start end 0.0))))
+  ;; Expands constant-stride k-column Householder axpy body (writes diag rii at loop exit while a is PWF-proven!).
+  (defmacro hh-axpy-body (fn-nm stride cols)
+    (let* ((mk-us (lambda (self c acc)
+                    (if (fx> c cols) (reverse acc)
+                      (self self (fx+ c 1)
+                        (cons (list (sym (cat "u" (str c)))
+                                `(f64- (f64-vec-ref a (fx+ i ,(fx* c stride))) (f64* ,(sym (cat "t" (str c))) vi))) acc)))))
+           (mk-st (lambda (self c cur)
+                    (if (fx> c cols) cur
+                      (self self (fx+ c 1) `(f64-vec-set ,cur (fx+ i ,(fx* c stride)) ,(sym (cat "u" (str c))))))))
+           (ts (let ((f (lambda (self c acc) (if (fx> c cols) (reverse acc) (self self (fx+ c 1) (cons (sym (cat "t" (str c))) acc))))))
+                 (f f 1 nil))))
+      `(if (fx>= i end) (f64-vec-set a s0 rii)
+         (let* ((vi (f64-vec-ref a i)) ,@(mk-us mk-us 1 nil))
+           (,fn-nm ,(mk-st mk-st 1 'a) s0 (fx+ i 1) end rii ,@ts)))))
+  ;; Expands constant-stride k-column Householder dots body tail-calling axpy-nm.
+  (defmacro hh-dots-body (fn-nm axpy-nm stride cols)
+    (let* ((mk-ns (lambda (self c acc)
+                    (if (fx> c cols) (reverse acc)
+                      (self self (fx+ c 1)
+                        (cons (list (sym (cat "n" (str c)))
+                                `(f64+ ,(sym (cat "d" (str c))) (f64* (f64-vec-ref a (fx+ i ,(fx* c stride))) vi))) acc)))))
+           (ts (let ((f (lambda (self c acc) (if (fx> c cols) (reverse acc) (self self (fx+ c 1) (cons `(f64* beta ,(sym (cat "d" (str c)))) acc))))))
+                 (f f 1 nil)))
+           (ns (let ((f (lambda (self c acc) (if (fx> c cols) (reverse acc) (self self (fx+ c 1) (cons (sym (cat "n" (str c))) acc))))))
+                 (f f 1 nil))))
+      `(if (fx>= i end) (,axpy-nm a s0 s0 end rii ,@ts)
+         (let* ((vi (f64-vec-ref a i)) ,@(mk-ns mk-ns 1 nil))
+           (,fn-nm a s0 (fx+ i 1) end rii beta ,@ns)))))
+  ;; Constant-stride 18 (18x6 QR) 5-column Householder axpy.
+  (def- hh-axpy-5-18! ((a !f64-vec) (s0 i64) (i i64) (end i64) (rii f64) (t1 f64) (t2 f64) (t3 f64) (t4 f64) (t5 f64)) -> !f64-vec (hh-axpy-body hh-axpy-5-18! 18 5))
+  ;; Constant-stride 18 (18x6 QR) 5-column Householder dots + axpy.
+  (def- hh-dots-5-18! ((a !f64-vec) (s0 i64) (i i64) (end i64) (rii f64) (beta f64) (d1 f64) (d2 f64) (d3 f64) (d4 f64) (d5 f64)) -> !f64-vec (hh-dots-body hh-dots-5-18! hh-axpy-5-18! 18 5))
+  ;; Constant-stride 18 (18x6 QR) 4-column Householder axpy.
+  (def- hh-axpy-4-18! ((a !f64-vec) (s0 i64) (i i64) (end i64) (rii f64) (t1 f64) (t2 f64) (t3 f64) (t4 f64)) -> !f64-vec (hh-axpy-body hh-axpy-4-18! 18 4))
+  ;; Constant-stride 18 (18x6 QR) 4-column Householder dots + axpy.
+  (def- hh-dots-4-18! ((a !f64-vec) (s0 i64) (i i64) (end i64) (rii f64) (beta f64) (d1 f64) (d2 f64) (d3 f64) (d4 f64)) -> !f64-vec (hh-dots-body hh-dots-4-18! hh-axpy-4-18! 18 4))
+  ;; Constant-stride 18 (18x6 QR) 3-column Householder axpy.
+  (def- hh-axpy-3-18! ((a !f64-vec) (s0 i64) (i i64) (end i64) (rii f64) (t1 f64) (t2 f64) (t3 f64)) -> !f64-vec (hh-axpy-body hh-axpy-3-18! 18 3))
+  ;; Constant-stride 18 (18x6 QR) 3-column Householder dots + axpy.
+  (def- hh-dots-3-18! ((a !f64-vec) (s0 i64) (i i64) (end i64) (rii f64) (beta f64) (d1 f64) (d2 f64) (d3 f64)) -> !f64-vec (hh-dots-body hh-dots-3-18! hh-axpy-3-18! 18 3))
+  ;; Constant-stride 18 (18x6 QR) 2-column Householder axpy.
+  (def- hh-axpy-2-18! ((a !f64-vec) (s0 i64) (i i64) (end i64) (rii f64) (t1 f64) (t2 f64)) -> !f64-vec (hh-axpy-body hh-axpy-2-18! 18 2))
+  ;; Constant-stride 18 (18x6 QR) 2-column Householder dots + axpy.
+  (def- hh-dots-2-18! ((a !f64-vec) (s0 i64) (i i64) (end i64) (rii f64) (beta f64) (d1 f64) (d2 f64)) -> !f64-vec (hh-dots-body hh-dots-2-18! hh-axpy-2-18! 18 2))
+  ;; Constant-stride 18 (18x6 QR) 1-column Householder axpy.
+  (def- hh-axpy-1-18! ((a !f64-vec) (s0 i64) (i i64) (end i64) (rii f64) (t1 f64)) -> !f64-vec (hh-axpy-body hh-axpy-1-18! 18 1))
+  ;; Constant-stride 18 (18x6 QR) 1-column Householder dot + axpy.
+  (def- hh-dots-1-18! ((a !f64-vec) (s0 i64) (i i64) (end i64) (rii f64) (beta f64) (d1 f64)) -> !f64-vec (hh-dots-body hh-dots-1-18! hh-axpy-1-18! 18 1))
+  ;; Constant-stride 15 (15x3 QR) 2-column Householder axpy.
+  (def- hh-axpy-2-15! ((a !f64-vec) (s0 i64) (i i64) (end i64) (rii f64) (t1 f64) (t2 f64)) -> !f64-vec (hh-axpy-body hh-axpy-2-15! 15 2))
+  ;; Constant-stride 15 (15x3 QR) 2-column Householder dots + axpy.
+  (def- hh-dots-2-15! ((a !f64-vec) (s0 i64) (i i64) (end i64) (rii f64) (beta f64) (d1 f64) (d2 f64)) -> !f64-vec (hh-dots-body hh-dots-2-15! hh-axpy-2-15! 15 2))
+  ;; Constant-stride 15 (15x3 QR) 1-column Householder axpy.
+  (def- hh-axpy-1-15! ((a !f64-vec) (s0 i64) (i i64) (end i64) (rii f64) (t1 f64)) -> !f64-vec (hh-axpy-body hh-axpy-1-15! 15 1))
+  ;; Constant-stride 15 (15x3 QR) 1-column Householder dot + axpy.
+  (def- hh-dots-1-15! ((a !f64-vec) (s0 i64) (i i64) (end i64) (rii f64) (beta f64) (d1 f64)) -> !f64-vec (hh-dots-body hh-dots-1-15! hh-axpy-1-15! 15 1))
+  ;; Unit-stride subnormal/overflow-safe Householder vector normalization into separate v[0..m-1] (extreme-scale fallback).
   (def- hh-vec-div-u! ((a &f64-vec) (start i64) (i i64) (m i64) (norm f64) (out !f64-vec)) -> !f64-vec
     (if (fx>= i m) out
       (hh-vec-div-u! a start (fx+ i 1) m norm (f64-vec-set out i (f64/ (f64-vec-ref a (fx+ start i)) norm)))))
-  ;; Unit-stride trailing-column dot product against separate v[0..m-1] (#505 BCE + #641 SIMD, zero imul!).
+  ;; Unit-stride trailing-column dot product against separate v[0..m-1] (general/extreme-scale fallback).
   (def- hh-dot-u ((a &f64-vec) (v &f64-vec) (start i64) (j i64) (m i64) (acc f64)) -> f64
     (if (fx>= j m) acc
       (hh-dot-u a v start (fx+ j 1) m (f64+ acc (f64* (f64-vec-ref a (fx+ start j)) (f64-vec-ref v j))))))
-  ;; Unit-stride trailing-column in-place reflection a[start+j] -= td * v[j] (distinct v != a -> #641 AVX2 SIMD!).
+  ;; Unit-stride trailing-column in-place reflection a[start+j] -= td * v[j] (general/extreme-scale fallback).
   (def- hh-col-u! ((a !f64-vec) (v &f64-vec) (start i64) (j i64) (m i64) (td f64)) -> !f64-vec
     (if (fx>= j m) a
       (let* ((idx (fx+ start j)) (x (f64- (f64-vec-ref a idx) (f64* td (f64-vec-ref v j)))))
         (hh-col-u! (f64-vec-set a idx x) v start (fx+ j 1) m td))))
-  ;; Applies separate reflector v to trailing contiguous columns j = k0+1..p-1 (single-set hh-col-u! keeps #641 SIMD!).
+  ;; Applies separate normalized reflector v to trailing columns j = k0+1..p-1 (general/extreme-scale fallback).
   (def- hh-trail-cm! ((a !f64-vec) (v &f64-vec) (p i64) (rows i64) (k0 i64) (j i64) (tau f64)) -> !f64-vec
     (if (fx>= j p) a
       (let* ((m (fx- rows k0)) (start (fx+ (fx* j rows) k0)) (dot (hh-dot-u a v start 0 m 0.0)))
         (hh-trail-cm! (hh-col-u! a v start 0 m (f64* tau dot)) v p rows k0 (fx+ j 1) tau))))
-  ;; Column-major rectangular Householder QR with separate reflector scratch v (preserves #641 AVX2 SIMD!).
-  (def- hh-qr-cm! ((a !f64-vec) (v !f64-vec) (p i64) (rows i64) (k0 i64)) -> !f64-vec
+  ;; General / extreme-scale recursive column-major Householder QR fallback.
+  (def- hh-qr-cm-gen! ((a !f64-vec) (p i64) (rows i64) (k0 i64)) -> !f64-vec
     (if (fx= k0 p) a
       (let* ((start (fx+ (fx* k0 rows) k0)) (end (fx* (fx+ k0 1) rows)) (m (fx- rows k0))
              (x (f64-vec-ref a start)) (norm (col-norm-u a start end)))
-        (if (and (fin? norm) (f64> norm 0.0))
+        (if (all-if (fin? norm) (f64> norm 0.0))
           (let ((sgn (if (f64< x 0.0) -1.0 1.0)))
-            (if (fx= (fx+ k0 1) p)
-              (f64-vec-set a start (f64* (f64- 0.0 sgn) norm))
-              (let* ((safe-inv (and (f64> norm 1.0e-300) (f64< norm 1.0e300)))
-                     (inv-norm (if safe-inv (f64/ 1.0 norm) 0.0))
-                     ((v0 !f64-vec) (if safe-inv (hh-vec-u! a start 0 m inv-norm v) (hh-vec-div-u! a start 0 m norm v)))
+            (if (fx= (fx+ k0 1) p) (f64-vec-set a start (f64* (f64- 0.0 sgn) norm))
+              (let* (((v0 !f64-vec) (hh-vec-div-u! a start 0 m norm (f64-vec-make m 0.0)))
                      ((v1 !f64-vec) (f64-vec-set v0 0 (f64+ (f64-vec-ref v0 0) sgn)))
-                     (tau (f64/ 1.0 (f64+ 1.0 (if safe-inv (f64* (abs-f x) inv-norm) (f64/ (abs-f x) norm)))))
+                     (tau (f64/ 1.0 (f64+ 1.0 (f64/ (abs-f x) norm))))
                      ((next !f64-vec) (hh-trail-cm! a v1 p rows k0 (fx+ k0 1) tau)))
-                (hh-qr-cm! (f64-vec-set next start (f64* (f64- 0.0 sgn) norm)) v1 p rows (fx+ k0 1)))))
+                (hh-qr-cm-gen! (f64-vec-set next start (f64* (f64- 0.0 sgn) norm)) p rows (fx+ k0 1)))))
           (f64-vec-make 0 0.0)))))
-  ;; Extracts column c of lower-triangular L from row c of column-major R (L[rr, c] = R[c, rr] = a[rr*rows + c]).
+  ;; Expands one unrolled Householder column step in hh-qr-18-6! / hh-qr-15-3! (zero recursion, zero imul, zero rem dispatch!).
+  (defmacro hh-step (a p rows k0 start end dots-fn zeros next-body)
+    (let ((na (sym (cat "ha#" (str k0)))))
+      `(let* ((x# (f64-vec-ref ,a ,start)) (n# (col-norm-u ,a ,start ,end)))
+         (if (not (all-if (fin? n#) (f64> n# 0.0))) (f64-vec-make 0 0.0)
+           (if (all-if (f64> n# 1.0e-140) (f64< n# 1.0e140))
+             (let* ((sg# (if (f64< x# 0.0) -1.0 1.0)) (b# (f64/ 1.0 (f64* n# (f64+ n# (abs-f x#)))))
+                    ((,na !f64-vec) (,dots-fn (f64-vec-set ,a ,start (f64+ x# (f64* sg# n#)))
+                                      ,start ,start ,end (f64* (f64- 0.0 sg#) n#) b# ,@zeros)))
+               ,next-body)
+             (hh-qr-cm-gen! ,a ,p ,rows ,k0))))))
+  ;; Direct non-recursive 18x6 Householder QR driver (0 recursion, 0 imul, 0 rem dispatch, half the PWF checks!).
+  (def- hh-qr-18-6! ((a !f64-vec)) -> !f64-vec
+    (hh-step a 6 18 0 0 18 hh-dots-5-18! (0.0 0.0 0.0 0.0 0.0)
+      (hh-step ha#0 6 18 1 19 36 hh-dots-4-18! (0.0 0.0 0.0 0.0)
+        (hh-step ha#1 6 18 2 38 54 hh-dots-3-18! (0.0 0.0 0.0)
+          (hh-step ha#2 6 18 3 57 72 hh-dots-2-18! (0.0 0.0)
+            (hh-step ha#3 6 18 4 76 90 hh-dots-1-18! (0.0)
+              (let* ((x5 (f64-vec-ref ha#4 95)) (n5 (col-norm-u ha#4 95 108)))
+                (if (all-if (fin? n5) (f64> n5 0.0))
+                  (f64-vec-set ha#4 95 (f64* (if (f64< x5 0.0) 1.0 -1.0) n5)) (f64-vec-make 0 0.0)))))))))
+  ;; Direct non-recursive 15x3 Householder QR driver (0 recursion, 0 imul, 0 rem dispatch!).
+  (def- hh-qr-15-3! ((a !f64-vec)) -> !f64-vec
+    (hh-step a 3 15 0 0 15 hh-dots-2-15! (0.0 0.0)
+      (hh-step ha#0 3 15 1 16 30 hh-dots-1-15! (0.0)
+        (let* ((x2 (f64-vec-ref ha#1 32)) (n2 (col-norm-u ha#1 32 45)))
+          (if (all-if (fin? n2) (f64> n2 0.0))
+            (f64-vec-set ha#1 32 (f64* (if (f64< x2 0.0) 1.0 -1.0) n2)) (f64-vec-make 0 0.0))))))
+  ;; True when every column norm lies in (1e-140, 1e140), the range where the unnormalized-reflector drivers cannot overflow or underflow.
+  (def- cols-in-range? ((a &f64-vec) (c i64) (p i64) (rows i64)) -> bool
+    (if (fx>= c p) t
+      (let ((ss (col-ss-u a (fx* c rows) (fx* (fx+ c 1) rows) 0.0 0.0 0.0 0.0)))
+        (if (all-if (f64> ss 1.0e-280) (f64< ss 1.0e280)) (cols-in-range? a (fx+ c 1) p rows) nil))))
+  ;; Dispatches column-major Householder QR to direct 18x6 / 15x3 drivers or general fallback.
+  (def- hh-qr-cm! ((a !f64-vec) (p i64) (rows i64)) -> !f64-vec
+    (cond
+      ((and (fx= p 6) (fx= rows 18) (cols-in-range? a 0 6 18)) (hh-qr-18-6! a))
+      ((and (fx= p 3) (fx= rows 15) (cols-in-range? a 0 3 15)) (hh-qr-15-3! a))
+      (t (hh-qr-cm-gen! a p rows 0))))
+  ;; Extracts positive-diagonal 6x6 lower factor L from 18x6 column-major R in one 6-col loop (0 inner calls!).
+  (def- qr-lower-6! ((a &f64-vec) (c i64) (out !f64-vec)) -> !f64-vec
+    (if (fx>= c 6) out
+      (let* ((sc (if (f64< (f64-vec-ref a (fx+ (fx* c 18) c)) 0.0) -1.0 1.0))
+             ((o0 !f64-vec) (f64-vec-set out (fx+ (fx* 5 6) c) (f64* sc (f64-vec-ref a (fx+ 90 c)))))
+             ((o1 !f64-vec) (if (fx<= c 4) (f64-vec-set o0 (fx+ 24 c) (f64* sc (f64-vec-ref a (fx+ 72 c)))) o0))
+             ((o2 !f64-vec) (if (fx<= c 3) (f64-vec-set o1 (fx+ 18 c) (f64* sc (f64-vec-ref a (fx+ 54 c)))) o1))
+             ((o3 !f64-vec) (if (fx<= c 2) (f64-vec-set o2 (fx+ 12 c) (f64* sc (f64-vec-ref a (fx+ 36 c)))) o2))
+             ((o4 !f64-vec) (if (fx<= c 1) (f64-vec-set o3 (fx+ 6 c) (f64* sc (f64-vec-ref a (fx+ 18 c)))) o3)))
+        (qr-lower-6! a (fx+ c 1) (if (fx= c 0) (f64-vec-set o4 0 (f64* sc (f64-vec-ref a 0))) o4)))))
+  ;; Extracts column c of lower-triangular L from row c of column-major R (general fallback).
   (def- qr-lower-col-cm! ((a &f64-vec) (p i64) (rows i64) (c i64) (rr i64) (neg bool) (out !f64-vec)) -> !f64-vec
     (if (fx>= rr p) out
       (let* ((v (f64-vec-ref a (fx+ (fx* rr rows) c))) (x (if neg (f64- 0.0 v) v)))
         (qr-lower-col-cm! a p rows c (fx+ rr 1) neg (f64-vec-set out (fx+ (fx* rr p) c) x)))))
-  ;; Extracts positive-diagonal lower-triangular L from column-major R in p*(p+1)/2 writes.
+  ;; Extracts positive-diagonal lower-triangular L from column-major R (fast specialized paths for 18x6 and 15x3).
   (def- qr-lower-cm! ((a &f64-vec) (p i64) (rows i64) (c i64) (out !f64-vec)) -> !f64-vec
-    (if (fx>= c p) out
-      (let ((neg (f64< (f64-vec-ref a (fx+ (fx* c rows) c)) 0.0)))
-        (qr-lower-cm! a p rows (fx+ c 1) (qr-lower-col-cm! a p rows c c neg out)))))
+    (cond
+      ((and (fx= c 0) (fx= p 6) (fx= rows 18)) (qr-lower-6! a 0 out))
+      ((and (fx= c 0) (fx= p 3) (fx= rows 15))
+       (let* ((s0 (if (f64< (f64-vec-ref a 0) 0.0) -1.0 1.0))
+              (s1 (if (f64< (f64-vec-ref a 16) 0.0) -1.0 1.0))
+              (s2 (if (f64< (f64-vec-ref a 32) 0.0) -1.0 1.0))
+              ((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set out 8 (f64* s2 (f64-vec-ref a 32)))
+                                           7 (f64* s1 (f64-vec-ref a 31))) 6 (f64* s0 (f64-vec-ref a 30)))))
+         (f64-vec-set (f64-vec-set (f64-vec-set o0 4 (f64* s1 (f64-vec-ref a 16))) 3 (f64* s0 (f64-vec-ref a 15)))
+           0 (f64* s0 (f64-vec-ref a 0)))))
+      ((fx>= c p) out)
+      (t (let ((neg (f64< (f64-vec-ref a (fx+ (fx* c rows) c)) 0.0)))
+           (qr-lower-cm! a p rows (fx+ c 1) (qr-lower-col-cm! a p rows c c neg out))))))
+  ;; 1D loop-versioned 6-lane copy for 36-element 6x6 factors (6 iters vs 36 in copy-asc! -> eliminates 1.9% copy-asc!).
+  (def- copy-36! ((src &f64-vec) (i i64) (out !f64-vec)) -> !f64-vec
+    (if (fx>= i 36) out
+      (let (((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set out i (f64-vec-ref src i))
+                             (fx+ i 1) (f64-vec-ref src (fx+ i 1))) (fx+ i 2) (f64-vec-ref src (fx+ i 2)))))
+        (copy-36! src (fx+ i 6) (f64-vec-set (f64-vec-set (f64-vec-set o0 (fx+ i 3) (f64-vec-ref src (fx+ i 3)))
+                                  (fx+ i 4) (f64-vec-ref src (fx+ i 4))) (fx+ i 5) (f64-vec-ref src (fx+ i 5)))))))
   ;; Copies an immutable packed value back into affine scratch when starting a rotation sweep.
-  (def- own-copy! ((a f64-vec)) -> !f64-vec (copy! (f64-vec-make (len a) 0.0) a 0 0 (len a)))
+  (def- own-copy! ((a f64-vec)) -> !f64-vec
+    (let ((n (f64-vec-len a)))
+      (if (fx= n 36) (copy-36! a 0 (f64-vec-make 36 0.0)) (copy! (f64-vec-make n 0.0) a 0 0 n))))
   ;; Fused single-function self-tail-recursive Cholesky rank-one rotation (6 GPRs + 4 XMMs: 100% PWF, zero mutual calls!).
   (def- rank1-core! ((l !f64-vec) (x !f64-vec) (n i64) (j i64) (i i64) (k0 i64)
                      (c f64) (s f64) (ss f64) (sgn f64)) -> !f64-vec
@@ -1626,129 +1589,115 @@
                         (let ((nc (f64/ d r0)) (ns (f64/ a r0)))
                           (rank1-core! (f64-vec-set l dk r0) x n jn j1 (fx+ dk n) nc ns (f64* sgn ns) sgn)))))
                    (f64-vec-make 0 0.0))))))))))
-  ;; Fast-path call-free rank-one pivot radius macro (preserves PWF writability on l; calls r1-radius-slow only on extreme scales).
-  (def- r1-radius-slow ((d f64) (a f64) (sgn f64)) -> f64
-    (let ((mag (abs-f a)))
-      (cond
-        ((or (not (fin? a)) (and (f64< sgn 0.0) (not (f64< mag d)))) -1.0)
-        ((f64< sgn 0.0)
-         (f64* (f64sqrt (f64- d mag)) (f64* (f64sqrt d) (f64sqrt (f64+ 1.0 (f64/ mag d))))))
-        (t (hyp d a)))))
-  ;; Inline call-free normal-scale radius macro for register-resident rank1-3! / rank1-6! (zero PWF drops!).
-  (defmacro r1-rad (d a sgn)
-    `(let* ((d0# ,d) (a0# ,a) (sg# ,sgn) (mg# (abs-f a0#)))
-       (cond
-         ((f64= a0# 0.0) d0#)
-         ((f64< sg# 0.0)
-          (if (and (f64< mg# d0#) (f64< d0# 1.0e150) (f64> d0# 1.0e-100))
-            (f64sqrt (f64* (f64- d0# mg#) (f64+ d0# mg#)))
-            (r1-radius-slow d0# a0# sg#)))
-         ((and (f64< d0# 1.0e150) (f64< mg# 1.0e150) (or (f64> d0# 1.0e-150) (f64> mg# 1.0e-150)))
-          (f64sqrt (f64+ (f64* d0# d0#) (f64* a0# a0#))))
-         (t (r1-radius-slow d0# a0# sg#)))))
-  ;; Register-resident call-free 3x3 Cholesky rank-one rotation (zero x allocation, 100% PWF preserved!).
-  (def- rank1-3! ((l !f64-vec) (x0 f64) (x1 f64) (x2 f64) (sgn f64)) -> !f64-vec
-    (let* ((d0 (f64-vec-ref l 0)) (r0 (r1-rad d0 x0 sgn)))
-      (if (not (and (fin? r0) (f64> r0 0.0))) (f64-vec-make 0 0.0)
-        (let* ((z0 (f64= x0 0.0)) (c0 (if z0 1.0 (f64/ d0 r0))) (s0 (if z0 0.0 (f64/ x0 r0))) (ss0 (f64* sgn s0))
-               (l10 (f64-vec-ref l 3)) (l20 (f64-vec-ref l 6))
-               (nl10 (f64+ (f64* c0 l10) (f64* ss0 x1))) (nx1 (f64- (f64* c0 x1) (f64* s0 l10)))
-               (nl20 (f64+ (f64* c0 l20) (f64* ss0 x2))) (nx2 (f64- (f64* c0 x2) (f64* s0 l20)))
-               (d1 (f64-vec-ref l 4)) (r1 (r1-rad d1 nx1 sgn)))
-          (if (not (and (fin? r1) (f64> r1 0.0))) (f64-vec-make 0 0.0)
-            (let* ((z1 (f64= nx1 0.0)) (c1 (if z1 1.0 (f64/ d1 r1))) (s1 (if z1 0.0 (f64/ nx1 r1))) (ss1 (f64* sgn s1))
-                   (l21 (f64-vec-ref l 7))
-                   (nl21 (f64+ (f64* c1 l21) (f64* ss1 nx2))) (mx2 (f64- (f64* c1 nx2) (f64* s1 l21)))
-                   (d2 (f64-vec-ref l 8)) (r2 (r1-rad d2 mx2 sgn)))
-              (if (not (and (fin? r2) (f64> r2 0.0))) (f64-vec-make 0 0.0)
-                (let* (((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set l 0 r0) 3 nl10) 6 nl20)))
-                  (f64-vec-set (f64-vec-set (f64-vec-set o0 4 r1) 7 nl21) 8 r2)))))))))
-  ;; Single-branch 1-write register-rotating 6x6 Cholesky downdate (~250 insns, 0 xv alloc, 0 boxing, 100% PWF!).
-  ;; When rem > 0 updates l[k0] & rotates nx into x4; when rem == 0 & pad > 0 shifts remaining zeros left; else next pivot.
-  (def- r1-6-rot! ((l !f64-vec) (j i64) (k0 i64) (rem i64) (pad i64) (c f64) (s f64)
-                   (x0 f64) (x1 f64) (x2 f64) (x3 f64) (x4 f64)) -> !f64-vec
-    (cond
-      ((fx> rem 0)
-       (let* ((old (f64-vec-ref l k0))
-              (l1 (f64- (f64* c old) (f64* s x0)))
-              (nx (f64- (f64* c x0) (f64* s old))))
-         (r1-6-rot! (f64-vec-set l k0 l1) j (fx+ k0 6) (fx- rem 1) pad (f64- c 0.0) (f64- s 0.0)
-           (f64- x1 0.0) (f64- x2 0.0) (f64- x3 0.0) (f64- x4 0.0) nx)))
-      ((fx> pad 0)
-       (r1-6-rot! l j 0 0 (fx- pad 1) 0.0 0.0 (f64- x1 0.0) (f64- x2 0.0) (f64- x3 0.0) (f64- x4 0.0) 0.0))
-      (t
-       (let ((jn (fx+ j 1)))
-         (if (fx>= jn 6) l
-           (let* ((dk (fx* jn 7)) (d (f64-vec-ref l dk)) (a (f64- x0 0.0)) (mag (abs-f a)))
-             (cond
-               ((f64= a 0.0) (r1-6-rot! l jn 0 0 0 0.0 0.0 (f64- x1 0.0) (f64- x2 0.0) (f64- x3 0.0) (f64- x4 0.0) 0.0))
-               ((not (and (fin? a) (f64< mag d))) (f64-vec-make 0 0.0))
-               (t
-                (let ((r0 (if (and (f64< d 1.0e150) (f64> d 1.0e-100))
-                            (f64sqrt (f64* (f64- d mag) (f64+ d mag)))
-                            (f64* (f64sqrt (f64- d mag)) (f64* (f64sqrt d) (f64sqrt (f64+ 1.0 (f64/ mag d))))))))
-                  (if (not (and (fin? r0) (f64> r0 0.0))) (f64-vec-make 0 0.0)
-                    (let ((left (fx- 5 jn)))
-                      (cond
-                        ((fx= left 0) (f64-vec-set l 35 r0))
-                        ((and (f64> r0 1.0e-300) (f64< r0 1.0e300))
-                         (let ((ir (f64/ 1.0 r0)))
-                           (r1-6-rot! (f64-vec-set l dk r0) jn (fx+ dk 6) left jn (f64* d ir) (f64* a ir)
-                             (f64- x1 0.0) (f64- x2 0.0) (f64- x3 0.0) (f64- x4 0.0) 0.0)))
-                        (t (r1-6-rot! (f64-vec-set l dk r0) jn (fx+ dk 6) left jn (f64/ d r0) (f64/ a r0)
-                             (f64- x1 0.0) (f64- x2 0.0) (f64- x3 0.0) (f64- x4 0.0) 0.0))))))))))))))
-  ;; Launches compact register-rotating 6x6 Cholesky downdate starting at column 0.
-  (def- rank1-6-neg-reg! ((l !f64-vec) (a0 f64) (a1 f64) (a2 f64) (a3 f64) (a4 f64) (a5 f64)) -> !f64-vec
-    (let* ((d (f64-vec-ref l 0)) (a (f64- a0 0.0)) (mag (abs-f a)))
-      (cond
-        ((f64= a 0.0) (r1-6-rot! l 0 0 0 0 0.0 0.0 (f64- a1 0.0) (f64- a2 0.0) (f64- a3 0.0) (f64- a4 0.0) (f64- a5 0.0)))
-        ((not (and (fin? a) (f64< mag d))) (f64-vec-make 0 0.0))
-        (t
-         (let ((r0 (if (and (f64< d 1.0e150) (f64> d 1.0e-100))
-                     (f64sqrt (f64* (f64- d mag) (f64+ d mag)))
-                     (f64* (f64sqrt (f64- d mag)) (f64* (f64sqrt d) (f64sqrt (f64+ 1.0 (f64/ mag d))))))))
-           (if (not (and (fin? r0) (f64> r0 0.0))) (f64-vec-make 0 0.0)
-             (let* ((safe (and (f64> r0 1.0e-300) (f64< r0 1.0e300)))
-                    (ir (if safe (f64/ 1.0 r0) 0.0))
-                    (c (if safe (f64* d ir) (f64/ d r0))) (s (if safe (f64* a ir) (f64/ a r0))))
-               (r1-6-rot! (f64-vec-set l 0 r0) 0 6 5 0 c s
-                 (f64- a1 0.0) (f64- a2 0.0) (f64- a3 0.0) (f64- a4 0.0) (f64- a5 0.0)))))))))
+  ;; Compact normal-scale 3x3 Cholesky rank-one rotation (<1.5 KB vs 4.6 KB; empty-f signals exact rank-pivots! fallback).
+  (def- rank1-3-fast! ((l !f64-vec) (x0 f64) (x1 f64) (x2 f64) (sgn f64)) -> !f64-vec
+    (let* ((d2 (f64-vec-ref l 8)) (d1 (f64-vec-ref l 4)) (d0 (f64-vec-ref l 0))
+           (m0 (abs-f x0))
+           (q0 (if (f64< sgn 0.0) (f64* (f64- d0 m0) (f64+ d0 m0)) (f64+ (f64* d0 d0) (f64* x0 x0))))
+           (r0 (f64sqrt q0)) (c0 (f64/ d0 r0)) (s0 (f64/ x0 r0)) (ss0 (f64* sgn s0))
+           (l10 (f64-vec-ref l 3)) (l20 (f64-vec-ref l 6))
+           (nl10 (f64+ (f64* c0 l10) (f64* ss0 x1))) (nx1 (f64- (f64* c0 x1) (f64* s0 l10)))
+           (nl20 (f64+ (f64* c0 l20) (f64* ss0 x2))) (nx2 (f64- (f64* c0 x2) (f64* s0 l20)))
+           (m1 (abs-f nx1))
+           (q1 (if (f64< sgn 0.0) (f64* (f64- d1 m1) (f64+ d1 m1)) (f64+ (f64* d1 d1) (f64* nx1 nx1))))
+           (r1 (f64sqrt q1)) (c1 (f64/ d1 r1)) (s1 (f64/ nx1 r1)) (ss1 (f64* sgn s1))
+           (l21 (f64-vec-ref l 7))
+           (nl21 (f64+ (f64* c1 l21) (f64* ss1 nx2))) (mx2 (f64- (f64* c1 nx2) (f64* s1 l21)))
+           (m2 (abs-f mx2))
+           (q2 (if (f64< sgn 0.0) (f64* (f64- d2 m2) (f64+ d2 m2)) (f64+ (f64* d2 d2) (f64* mx2 mx2))))
+           (r2 (f64sqrt q2)))
+      (if (all-if (f64< d0 1.0e100) (f64< d1 1.0e100) (f64< d2 1.0e100)
+                  (f64> r0 1.0e-100) (f64< r0 1.0e100) (f64> r1 1.0e-100) (f64< r1 1.0e100)
+                  (f64> r2 1.0e-100) (f64< r2 1.0e100))
+        (let* (((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set l 8 r2) 7 nl21) 6 nl20)))
+          (f64-vec-set (f64-vec-set (f64-vec-set o0 4 r1) 3 nl10) 0 r0))
+        (f64-vec-make 0 0.0))))
+  ;; Expands one hyperbolic rotation step for row idx below column pivot (updates l[idx] and next x).
+  (defmacro r1-neg-rot-rows (l c s idxs xs body)
+    (if (null idxs) body
+      (let* ((k (car idxs)) (xn (car xs)) (ln (sym (cat "lr#" (str k)))))
+        `(let* ((o# (f64-vec-ref ,l ,k))
+                (nl# (f64- (f64* ,c o#) (f64* ,s ,xn)))
+                (,xn (f64- (f64* ,c ,xn) (f64* ,s o#)))
+                ((,ln !f64-vec) (f64-vec-set ,l ,k nl#)))
+           (r1-neg-rot-rows ,ln ,c ,s ,(cdr idxs) ,(cdr xs) ,body)))))
+  ;; Expands one 100%-BRANCHLESS pivot column of a 6x6 Cholesky downdate (0 live d/r across cols, 0 branches -> loop-versioned!).
+  (defmacro r1-neg-col-bl (l dk xj idxs xs next-body)
+    (let ((lc (sym (cat "lc#" (str dk)))))
+      `(let* ((d# (f64-vec-ref ,l ,dk)) (mg# (abs-f ,xj))
+              (r# (f64sqrt (f64* (f64- d# mg#) (f64+ d# mg#))))
+              (c# (f64/ d# r#)) (s# (f64/ ,xj r#))
+              ((,lc !f64-vec) (f64-vec-set ,l ,dk r#)))
+         (r1-neg-rot-rows ,lc c# s# ,idxs ,xs ,next-body))))
+  ;; 100% branchless single-exit 1D loop-versioned 6x6 downdate over col = 0..2 (0 branches, 0 live d/r, 0 bounds/PWF checks!).
+  ;; Soundness: downdate pivots strictly decrease (r <= d), so initial d < 1e100 & final l[7j] > 1e-100 proves ALL 18 pivots valid.
+  (def- r1-6-neg-3-bl! ((l !f64-vec) (u &f64-vec) (col i64)) -> !f64-vec
+    (if (fx>= col 3) l
+      (let* ((x5 (f64-vec-ref u (fx+ col 15))) (x4 (f64-vec-ref u (fx+ col 12))) (x3 (f64-vec-ref u (fx+ col 9)))
+             (x2 (f64-vec-ref u (fx+ col 6))) (x1 (f64-vec-ref u (fx+ col 3))) (x0 (f64-vec-ref u col)))
+        (r1-neg-col-bl l 0 x0 (6 12 18 24 30) (x1 x2 x3 x4 x5)
+          (r1-neg-col-bl lr#30 7 x1 (13 19 25 31) (x2 x3 x4 x5)
+            (r1-neg-col-bl lr#31 14 x2 (20 26 32) (x3 x4 x5)
+              (r1-neg-col-bl lr#32 21 x3 (27 33) (x4 x5)
+                (r1-neg-col-bl lr#33 28 x4 (34) (x5)
+                  (let* ((d5 (f64-vec-ref lr#34 35)) (mg5 (abs-f x5))
+                         (r5 (f64sqrt (f64* (f64- d5 mg5) (f64+ d5 mg5)))))
+                    (r1-6-neg-3-bl! (f64-vec-set lr#34 35 r5) u (fx+ col 1)))))))))))
+  ;; Checks all 6 diagonals of a 6x6 lower factor satisfy lo < d < hi.
+  (def- diag6-in? ((l &f64-vec) (lo f64) (hi f64)) -> bool
+    (let ((d5 (f64-vec-ref l 35)) (d4 (f64-vec-ref l 28)) (d3 (f64-vec-ref l 21))
+          (d2 (f64-vec-ref l 14)) (d1 (f64-vec-ref l 7)) (d0 (f64-vec-ref l 0)))
+      (all-if (f64> d0 lo) (f64< d0 hi) (f64> d1 lo) (f64< d1 hi) (f64> d2 lo) (f64< d2 hi)
+              (f64> d3 lo) (f64< d3 hi) (f64> d4 lo) (f64< d4 hi) (f64> d5 lo) (f64< d5 hi))))
+  ;; 100% branchless single-vector normal-scale 6x6 Cholesky downdate (0 live d/r spills; caller checks diag6-in? before & after).
+  (def- r1-6-neg-one! ((l !f64-vec) (x0 f64) (x1 f64) (x2 f64) (x3 f64) (x4 f64) (x5 f64)) -> !f64-vec
+    (r1-neg-col-bl l 0 x0 (6 12 18 24 30) (x1 x2 x3 x4 x5)
+      (r1-neg-col-bl lr#30 7 x1 (13 19 25 31) (x2 x3 x4 x5)
+        (r1-neg-col-bl lr#31 14 x2 (20 26 32) (x3 x4 x5)
+          (r1-neg-col-bl lr#32 21 x3 (27 33) (x4 x5)
+            (r1-neg-col-bl lr#33 28 x4 (34) (x5)
+              (let* ((d5 (f64-vec-ref lr#34 35)) (mg5 (abs-f x5))
+                     (r5 (f64sqrt (f64* (f64- d5 mg5) (f64+ d5 mg5)))))
+                (f64-vec-set lr#34 35 r5))))))))
   ;; Entry wrapper launching fused single-function rank1-core! from pivot 0.
-  (def- rank-pivots! ((l !f64-vec) (x !f64-vec) (n i64) (sgn f64)) -> !f64-vec
-    (rank1-core! l x n -1 n 0 0.0 0.0 0.0 sgn))
+  (def- rank-pivots! ((l !f64-vec) (x !f64-vec) (n i64) (sgn f64)) -> !f64-vec (rank1-core! l x n -1 n 0 0.0 0.0 0.0 sgn))
   ;; Writes scaled central residual d[0..p-1] * sc into unique scratch out.
   (def- scale-head! ((d &f64-vec) (sc f64) (i i64) (p i64) (out !f64-vec)) -> !f64-vec
     (if (fx>= i p) out (scale-head! d sc (fx+ i 1) p (f64-vec-set out i (f64* (f64-vec-ref d i) sc)))))
-  ;; Extracts lower factor L from finished column-major QR bank and applies register-resident signed rank-one correction.
+  ;; Extracts lower factor L from finished column-major QR bank and applies signed rank-one correction (with exact fallback).
   (def- sigma-root-finish ((qr &f64-vec) (d &f64-vec) (p i64) (rows i64) (w0 f64)) -> f64-vec
     (let* (((l !f64-vec) (qr-lower-cm! qr p rows 0 (f64-vec-make (fx* p p) 0.0)))
            (root
              (cond
                ((f64= w0 0.0) l)
                ((fx= p 3)
-                (let ((sc (f64sqrt (abs-f w0))))
-                  (rank1-3! l (f64* (f64-vec-ref d 0) sc) (f64* (f64-vec-ref d 1) sc) (f64* (f64-vec-ref d 2) sc)
-                    (if (f64< w0 0.0) -1.0 1.0))))
+                (let* ((sc (f64sqrt (abs-f w0))) (sgn (if (f64< w0 0.0) -1.0 1.0))
+                       (fast (rank1-3-fast! l (f64* (f64-vec-ref d 0) sc) (f64* (f64-vec-ref d 1) sc) (f64* (f64-vec-ref d 2) sc) sgn)))
+                  (if (fx> (f64-vec-len fast) 0) fast
+                    (rank-pivots! (qr-lower-cm! qr 3 rows 0 (f64-vec-make 9 0.0)) (scale-head! d sc 0 3 (f64-vec-make 3 0.0)) 3 sgn))))
                ((and (fx= p 6) (f64< w0 0.0))
                 (let ((sc (f64sqrt (f64- 0.0 w0))))
-                  (rank1-6-neg-reg! l (f64* (f64-vec-ref d 0) sc) (f64* (f64-vec-ref d 1) sc) (f64* (f64-vec-ref d 2) sc)
-                    (f64* (f64-vec-ref d 3) sc) (f64* (f64-vec-ref d 4) sc) (f64* (f64-vec-ref d 5) sc))))
-               (t (rank-pivots! l (scale-head! d (f64sqrt (abs-f w0)) 0 p (f64-vec-make p 0.0)) p
-                    (if (f64< w0 0.0) -1.0 1.0))))))
-      (if (and (fx> (len root) 0) (if (fx= p 6) (lower6? root) (and (fin-vec? root) (pivots? root p 0)))) root (empty-f))))
+                  (if (diag6-in? l 1.0e-100 1.0e100)
+                    (let ((fast (r1-6-neg-one! l (f64* (f64-vec-ref d 0) sc) (f64* (f64-vec-ref d 1) sc) (f64* (f64-vec-ref d 2) sc)
+                                  (f64* (f64-vec-ref d 3) sc) (f64* (f64-vec-ref d 4) sc) (f64* (f64-vec-ref d 5) sc))))
+                      (if (diag6-in? fast 1.0e-100 1.0e100) fast
+                        (rank-pivots! (qr-lower-cm! qr 6 rows 0 (f64-vec-make 36 0.0)) (scale-head! d sc 0 6 (f64-vec-make 6 0.0)) 6 -1.0)))
+                    (rank-pivots! l (scale-head! d sc 0 6 (f64-vec-make 6 0.0)) 6 -1.0))))
+               (t (rank-pivots! l (scale-head! d (f64sqrt (abs-f w0)) 0 p (f64-vec-make p 0.0)) p (if (f64< w0 0.0) -1.0 1.0))))))
+      (if (and (fx> (f64-vec-len root) 0) (if (fx= p 6) (lower6? root) (and (fin-vec? root) (pivots? root p 0)))) root (empty-f))))
   ;; Reads one column of K S_y into unique scratch out[0..n-1].
   (def- column! ((a &f64-vec) (n i64) (m i64) (j i64) (i i64) (out !f64-vec)) -> !f64-vec
-    (if (fx>= i n) out
-      (column! a n m j (fx+ i 1) (f64-vec-set out i (f64-vec-ref a (ix m i j))))))
-  ;; Downdates the prior factor in place using zero-alloc unboxed rank1-6-neg-reg! for n == 6.
-  (def- downdates! ((l !f64-vec) (u &f64-vec) (n i64) (m i64) (j i64)) -> f64-vec
-    (cond
-      ((or (fx= j m) (fx= (len l) 0)) l)
-      ((fx= n 6)
-       (downdates! (rank1-6-neg-reg! l (f64-vec-ref u j) (f64-vec-ref u (fx+ m j)) (f64-vec-ref u (fx+ (fxshl m 1) j))
-                     (f64-vec-ref u (fx+ (fx* 3 m) j)) (f64-vec-ref u (fx+ (fxshl m 2) j)) (f64-vec-ref u (fx+ (fx* 5 m) j)))
-         u n m (fx+ j 1)))
-      (t (downdates! (rank-pivots! l (column! u n m j 0 (f64-vec-make n 0.0)) n -1.0) u n m (fx+ j 1)))))
+    (if (fx>= i n) out (column! a n m j (fx+ i 1) (f64-vec-set out i (f64-vec-ref a (ix m i j))))))
+  ;; General column-by-column rank-one downdate fallback for non-6D or extreme-scale inputs.
+  (def- downdates-gen! ((l !f64-vec) (u &f64-vec) (n i64) (m i64) (j i64)) -> f64-vec
+    (if (or (fx= j m) (fx= (f64-vec-len l) 0)) l
+      (downdates-gen! (rank-pivots! l (column! u n m j 0 (f64-vec-make n 0.0)) n -1.0) u n m (fx+ j 1))))
+  ;; Downdates immutable prior factor l by m columns of u (100% branchless loop-versioned r1-6-neg-3-bl! + exact fallback).
+  (def- downdates ((l f64-vec) (u &f64-vec) (n i64) (m i64)) -> f64-vec
+    (if (all-if (fx= n 6) (fx= m 3) (diag6-in? l 1.0e-100 1.0e100))
+      (let ((fast (r1-6-neg-3-bl! (own-copy! l) u 0)))
+        (if (diag6-in? fast 1.0e-100 1.0e100) fast (downdates-gen! (own-copy! l) u 6 3 0)))
+      (downdates-gen! (own-copy! l) u n m 0)))
   ;; Exploits lower-triangular 3x3 S in G(6x3) * S(3x3) (36 muls instead of 54, zero dot2!/dot1! calls!).
   (def- mm-6-3-lt! ((g &f64-vec) (s &f64-vec) (i i64) (out !f64-vec)) -> f64-vec
     (if (fx>= i 18) out
@@ -1757,47 +1706,47 @@
              (u1 (f64+ (f64* g1 (f64-vec-ref s 4)) (f64* g2 (f64-vec-ref s 7))))
              (u2 (f64* g2 (f64-vec-ref s 8))))
         (mm-6-3-lt! g s (fx+ i 3) (f64-vec-set (f64-vec-set (f64-vec-set out i u0) (fx+ i 1) u1) (fx+ i 2) u2)))))
-  ;; Straight-line 6D + 6x3*3D state update (zero add-mv! loop overhead in SR-UKF radar conditioning).
+  ;; Expands zero-spill 6D state update x + G * ds (allocates output first -> 0 XMM spills).
+  (defmacro add-mv-6-body (x g cols ds)
+    (let* ((dot (lambda (self r c acc)
+                  (if (fx>= c cols) acc
+                    (let ((t0 `(f64* (f64-vec-ref ,g ,(fx+ (fx* r cols) c)) ,(nth c ds))))
+                      (self self r (fx+ c 1) (if (null acc) t0 `(f64+ ,acc ,t0)))))))
+           (mk-v (lambda (self r acc) (if (fx>= r 6) (reverse acc) (self self (fx+ r 1) (cons (list (sym (cat "v" (str r))) `(f64+ (f64-vec-ref ,x ,r) ,(dot dot r 0 nil))) acc))))))
+      `(let* (((out !f64-vec) (f64-vec-make 6 0.0)) ,@(mk-v mk-v 0 nil))
+         (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out 5 v5) 4 v4) 3 v3) 2 v2) 1 v1) 0 v0))))
+  ;; Zero-spill 6D + 6x3*3D state update for SR-UKF radar conditioning.
   (def- add-mv-6-3 ((x &f64-vec) (g &f64-vec) (d &f64-vec)) -> f64-vec
-    (let* ((d0 (f64-vec-ref d 0)) (d1 (f64-vec-ref d 1)) (d2 (f64-vec-ref d 2))
-           (v0 (f64+ (f64-vec-ref x 0) (f64+ (f64+ (f64* (f64-vec-ref g 0) d0) (f64* (f64-vec-ref g 1) d1)) (f64* (f64-vec-ref g 2) d2))))
-           (v1 (f64+ (f64-vec-ref x 1) (f64+ (f64+ (f64* (f64-vec-ref g 3) d0) (f64* (f64-vec-ref g 4) d1)) (f64* (f64-vec-ref g 5) d2))))
-           (v2 (f64+ (f64-vec-ref x 2) (f64+ (f64+ (f64* (f64-vec-ref g 6) d0) (f64* (f64-vec-ref g 7) d1)) (f64* (f64-vec-ref g 8) d2))))
-           (v3 (f64+ (f64-vec-ref x 3) (f64+ (f64+ (f64* (f64-vec-ref g 9) d0) (f64* (f64-vec-ref g 10) d1)) (f64* (f64-vec-ref g 11) d2))))
-           (v4 (f64+ (f64-vec-ref x 4) (f64+ (f64+ (f64* (f64-vec-ref g 12) d0) (f64* (f64-vec-ref g 13) d1)) (f64* (f64-vec-ref g 14) d2))))
-           (v5 (f64+ (f64-vec-ref x 5) (f64+ (f64+ (f64* (f64-vec-ref g 15) d0) (f64* (f64-vec-ref g 16) d1)) (f64* (f64-vec-ref g 17) d2)))))
-      (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 6 0.0) 0 v0) 1 v1) 2 v2) 3 v3) 4 v4) 5 v5)))
-  ;; Conditions a square-root prediction with specialized 6x3 lower-triangular U and add-mv-6-3.
-  (def- sr-condition ((pr RootData) (ob RootData) (d f64-vec)) -> (r/Result NfiltFrame str)
-    (let* ((x (at pr 0)) (l (at pr 1)) (s (at ob 1)) (n (len x)) (m (len d))
-           (g (right-solve (at ob 2) s m))
+    (let ((d0 (f64-vec-ref d 0)) (d1 (f64-vec-ref d 1)) (d2 (f64-vec-ref d 2))) (add-mv-6-body x g 3 (d0 d1 d2))))
+  ;; Conditions a square-root prediction directly without RootData/Ok wrapper allocations (direct rsolve-3-ws! for m == 3!).
+  (def- sr-condition-raw ((x f64-vec) (l f64-vec) (c1 f64-vec) (s f64-vec) (c2 f64-vec) (d f64-vec)) -> (? NfiltFrame)
+    (let* ((n (f64-vec-len x)) (m (f64-vec-len d))
+           (g (if (fx= m 3) (rsolve-3-ws! c2 s (f64-vec-len c2) (f64-vec-make (f64-vec-len c2) 0.0)) (right-solve c2 s m)))
            (u (if (and (fx= n 6) (fx= m 3)) (mm-6-3-lt! g s 0 (f64-vec-make 18 0.0)) (mm g s n m m)))
            (post (if (and (fx= n 6) (fx= m 3)) (add-mv-6-3 x g d) (add-mv! x g d 0 n m (f64-vec-make n 0.0))))
-           (lp (downdates! (own-copy! l) u n m 0))
-           (stats (diagnostics d s m)) (ll (car stats)) (nis (cdr stats)))
-      (if (and (if (fx= n 6) (fin6? post) (fin-vec? post))
-               (fx= (len lp) (fx* n n)) (fin-vec? lp) (pivots? lp n 0)
-               (fin-vec? (at pr 2)) (fin? ll) (fin? nis))
-        (r/Ok (mk-frame (mk-state-l x l) (mk-state-l post lp) (at pr 2) nil ll nis))
-        (r/Err "nfilt: singular posterior or nonfinite update"))))
-  ;; Computes cross covariance from reusable sigma-deviation workspace d1 (zero input-dev-sub! alloc on Euclidean dx).
-  (def- unscented-cross ((data StateData) (d1 &f64-vec) (dx NfiltDiff) (n i64) (p i64)
+           (lp (downdates l u n m)))
+      (mv-let (ll nis) (diagnostics-mv d s m)
+        (if (all-if (if (fx= n 6) (fin6? post) (fin-vec? post)) (fx= (f64-vec-len lp) (fx* n n))
+                    (if (fx= n 6) (lower6? lp) (and (fin-vec? lp) (pivots? lp n 0))) (fin? ll) (fin? nis))
+          (mk-frame (mk-state-l x l) (mk-state-l post lp) c1 nil ll nis) nil))))
+  ;; Computes cross covariance directly from (sx, sl) without StateData cons allocation (zero-spill lower-tri!).
+  (def- unscented-cross ((sx f64-vec) (sl f64-vec) (d1 &f64-vec) (dx NfiltDiff) (n i64) (p i64)
                          (gamma f64) (w f64) (w0 f64)) -> f64-vec
     (if (eq dx nfilt-subtract)
       (cond
-        ((fx= p 6) (cross-tri-p6! (car data) (cdr data) d1 0 0 (f64-vec-make (fx* n 6) 0.0) gamma w 0.0 0.0 0.0 0.0 0.0 0.0))
-        ((fx= p 3) (cross-tri-p3! (car data) (cdr data) d1 0 0 (f64-vec-make (fx* n 3) 0.0) gamma w 0.0 0.0 0.0))
-        (t (cross-tri-gen! (car data) (cdr data) d1 n p 0 0 gamma w (f64-vec-make (fx* n p) 0.0))))
-      (let ((a (input-dev-cb! (car data) (cdr data) gamma dx n 0 (f64-vec-make (fx* (fx+ 1 (fx* 2 n)) n) 0.0))))
-        (if (k/chol-ok? a) (cross! a d1 n p w w0 0 0 0 (f64-vec-make (fx* n p) 0.0)) (empty-f)))))
-  ;; Single-step SR-UKF using freshly allocated workspaces for nfilt-srukf-step (#641 AVX2 SIMD hh-qr-cm!).
+        ((fx= p 6) (cross-tri-p6! sx sl d1 n 0 0 0 6 (f64-vec-make (fx* n 6) 0.0) gamma w (f64-vec-ref sx 0) 0.0 0.0 0.0 0.0 0.0 0.0))
+        ((fx= p 3) (cross-tri-p3! sx sl d1 n 0 0 0 3 (f64-vec-make (fx* n 3) 0.0) gamma w (f64-vec-ref sx 0) 0.0 0.0 0.0))
+        (t (cross-tri-gen! sx sl d1 n p 0 0 gamma w (f64-vec-make (fx* n p) 0.0))))
+      (let ((a (input-dev-cb! sx sl gamma dx n 0 (f64-vec-make (fx* (fx+ 1 (fx* 2 n)) n) 0.0))))
+        (if (fx> (f64-vec-len a) 0) (cross! a d1 n p w w0 0 0 0 (f64-vec-make (fx* n p) 0.0)) (empty-f)))))
+  ;; Single-step SR-UKF using freshly allocated workspaces for nfilt-srukf-step.
   (def- sr-core ((data StateData) (y f64-vec) (q f64-vec) (r0 f64-vec) (f NfiltMap) (h NfiltMap)
                  (dx NfiltDiff) (dy NfiltDiff) (w (tuple f64 f64 f64))) -> (r/Result NfiltFrame str)
-    (let* ((n (len (car data))) (m (len y)) (mp (if (fx> n m) n m))
-           (vsz (fx* (fx+ 1 (fxshl n 1)) mp)) (rows-max (fx+ mp (fxshl n 1))) (bsz (fx* mp rows-max)))
-      (match (trace-sr-ws! y m q r0 f h dx dy w data 0 0.0 0.0
-               (f64-vec-make vsz 0.0) (f64-vec-make vsz 0.0) (f64-vec-make bsz 0.0)
-               (vec-make 1 (mk-frame (mk-state-l (car data) (cdr data)) (mk-state-l (car data) (cdr data)) (empty-f) nil 0.0 0.0)))
+    (let* ((sx (car data)) (sl (cdr data)) (n (f64-vec-len sx)) (m (f64-vec-len y)) (mp (if (fx> n m) n m))
+           (m2 (fx+ 1 (fxshl n 1))) (vsz (fx* m2 mp)) (rows-max (fx+ mp (fxshl n 1))) (bsz (fx* mp rows-max)))
+      (match (trace-sr-ws! y m q r0 f h dx dy (at w 0) (at w 1) (at w 2) (f64sqrt (at w 1)) sx sl 0 0.0 0.0
+               (vec-make m2 (empty-f)) (f64-vec-make vsz 0.0) (f64-vec-make bsz 0.0)
+               (vec-make 1 (mk-frame (mk-state-l sx sl) (mk-state-l sx sl) (empty-f) nil 0.0 0.0)))
         ((r/Err e) (r/Err e))
         ((r/Ok tr) (r/Ok (at (car tr) 0))))))
   ;; Checks the largest sigma/QR buffer before evaluating callbacks or allocating dense scratch.
@@ -1864,53 +1813,64 @@
                   (lambda ((s StateData) (y f64-vec)) -> (r/Result NfiltFrame str) (ekf-core s y q r0 f h df dh dx dy)))
                 (r/Err "nfilt: Q and R must be SPD"))
               (r/Err "nfilt: invalid or excessive observation series"))))))))
-  ;; Collects SR-UKF forward frames reusing 3 affine workspaces (yw, dw, bw) across all steps (#641 AVX2 SIMD hh-qr-cm!).
+  ;; Runs 6D Euclidean predict sigma propagation directly into unboxed dw (zero yvecs write barriers!).
+  (def- sigma-pred-6! ((sx f64-vec) (sl &f64-vec) (gamma f64) (f NfiltMap) (dw !f64-vec)) -> !f64-vec
+    (let ((y0 (funcall f sx)))
+      (if (all-if (fx= (f64-vec-len y0) 6) (fin6? y0))
+        (map-sigma-6-6-dw! sx sl gamma (f64- 0.0 gamma) f 0 6 (put6-dw! dw 0 y0))
+        (f64-vec-make 0 0.0))))
+  ;; Collects SR-UKF forward frames reusing 3 affine workspaces with unboxed 6D predict fast path (0 yvecs barriers on f!).
   (def- trace-sr-ws! ((ys f64-vec) (m i64) (lq f64-vec) (lr f64-vec) (f NfiltMap) (h NfiltMap)
-                      (dx NfiltDiff) (dy NfiltDiff) (w (tuple f64 f64 f64)) (state StateData) (i i64)
-                      (ll f64) (correction f64) (yw !f64-vec) (dw !f64-vec) (bw !f64-vec)
+                      (dx NfiltDiff) (dy NfiltDiff) (gamma f64) (wt f64) (w0 f64) (sw f64)
+                      (sx f64-vec) (sl f64-vec) (i i64) (ll f64) (correction f64)
+                      (yvecs (!vec f64-vec)) (dw !f64-vec) (bw !f64-vec)
                       (out (!vec NfiltFrame))) -> (r/Result NfiltTrace str)
     (if (fx= i (len out)) (r/Ok (cons out ll))
-      (let* ((n (len (car state))) (gamma (at w 0)) (wt (at w 1)) (w0 (at w 2)) (sw (f64sqrt wt))
-             (v1 (fx* (fx+ 1 (fxshl n 1)) n)) (r1 (fx* 3 n))
-             ((yw1 !f64-vec) (map-sigma! (car state) (cdr state) gamma f n 0 yw)))
-        (if (fx= (len yw1) 0) (r/Err "nfilt: bad sigma point evaluation")
-          (let ((m1 (sigma-mean yw1 v1 n wt dx)))
-            (if (not (and (fx= (len m1) n) (if (fx= n 6) (fin6? m1) (fin-vec? m1)))) (r/Err "nfilt: bad unscented mean")
-              (let (((dw1 !f64-vec) (deviations-into! yw1 v1 m1 dx dw)))
-                (if (fx= (len dw1) 0) (r/Err "nfilt: bad sigma residual")
+      (let* ((n (f64-vec-len sx)) (m2 (fx+ 1 (fxshl n 1))) (v1 (fx* m2 n)) (r1 (fx* 3 n))
+             (fast6 (all-if (fx= n 6) (eq dx nfilt-subtract)))
+             ((yv1 (!vec f64-vec)) (if fast6 yvecs (map-sigma-vecs! sx sl gamma f n n 0 m2 yvecs)))
+             ((dw0 !f64-vec) (if fast6 (sigma-pred-6! sx sl gamma f dw) dw)))
+        (if (if fast6 (fx= (f64-vec-len dw0) 0) (fx= (len yv1) 0)) (r/Err "nfilt: bad sigma point evaluation")
+          (let ((m1 (if fast6 (mean6-dw dw0 6 wt 0.0 0.0 0.0 0.0 0.0 0.0) (sigma-mean-vecs yv1 m2 n wt dx))))
+            (if (not (all-if (fx= (f64-vec-len m1) n) (if (fx= n 6) (fin6? m1) (fin-vec? m1)))) (r/Err "nfilt: bad unscented mean")
+              (let (((dw1 !f64-vec) (if fast6
+                                      (sub-mean6-ip! dw0 0 (f64-vec-ref m1 0) (f64-vec-ref m1 1) (f64-vec-ref m1 2)
+                                        (f64-vec-ref m1 3) (f64-vec-ref m1 4) (f64-vec-ref m1 5) 0.0)
+                                      (deviations-vecs-into! yv1 m2 m1 dx dw0))))
+                (if (fx= (f64-vec-len dw1) 0) (r/Err "nfilt: bad sigma residual")
                   (let* (((b1 !f64-vec) (qr-bank-cm! lq dw1 v1 n r1 0 sw bw))
-                         ((q1 !f64-vec) (if (fx= (len b1) 0) b1 (hh-qr-cm! b1 (f64-vec-make r1 0.0) n r1 0)))
-                         (l1 (if (fx= (len q1) 0) (empty-f) (sigma-root-finish q1 dw1 n r1 w0)))
-                         (c1 (if (k/chol-ok? l1) (unscented-cross state dw1 dx n n gamma wt w0) (empty-f))))
-                    (if (not (and (k/chol-ok? l1) (fin-vec? c1))) (r/Err "nfilt: invalid unscented covariance")
-                      (let* ((v2 (fx* (fx+ 1 (fxshl n 1)) m)) (r2 (fx+ m (fxshl n 1))) (pr-d (cons m1 l1))
-                             ((yw2 !f64-vec) (map-sigma! m1 l1 gamma h m 0 yw1)))
-                        (if (fx= (len yw2) 0) (r/Err "nfilt: bad sigma point evaluation")
-                          (let ((m2 (sigma-mean yw2 v2 m wt dy)))
-                            (if (not (and (fx= (len m2) m) (if (fx= m 3) (fin3? m2) (fin-vec? m2)))) (r/Err "nfilt: bad unscented mean")
-                              (let (((dw2 !f64-vec) (deviations-into! yw2 v2 m2 dy dw1)))
-                                (if (fx= (len dw2) 0) (r/Err "nfilt: bad sigma residual")
+                         ((q1 !f64-vec) (if (fx= (f64-vec-len b1) 0) b1 (hh-qr-cm! b1 n r1)))
+                         (l1 (if (fx= (f64-vec-len q1) 0) (empty-f) (sigma-root-finish q1 dw1 n r1 w0)))
+                         (c1 (if (fx> (f64-vec-len l1) 0) (unscented-cross sx sl dw1 dx n n gamma wt w0) (empty-f))))
+                    (if (not (all-if (fx> (f64-vec-len l1) 0) (fin-vec? c1))) (r/Err "nfilt: invalid unscented covariance")
+                      (let* ((v2 (fx* m2 m)) (r2 (fx+ m (fxshl n 1)))
+                             ((yv2 (!vec f64-vec)) (map-sigma-vecs! m1 l1 gamma h n m 0 m2 yv1)))
+                        (if (fx= (len yv2) 0) (r/Err "nfilt: bad sigma point evaluation")
+                          (let ((m2v (sigma-mean-vecs yv2 m2 m wt dy)))
+                            (if (not (all-if (fx= (f64-vec-len m2v) m) (if (fx= m 3) (fin3? m2v) (fin-vec? m2v)))) (r/Err "nfilt: bad unscented mean")
+                              (let (((dw2 !f64-vec) (deviations-vecs-into! yv2 m2 m2v dy dw1)))
+                                (if (fx= (f64-vec-len dw2) 0) (r/Err "nfilt: bad sigma residual")
                                   (let* (((b2 !f64-vec) (qr-bank-cm! lr dw2 v2 m r2 0 sw q1))
-                                         ((q2 !f64-vec) (if (fx= (len b2) 0) b2 (hh-qr-cm! b2 (f64-vec-make r2 0.0) m r2 0)))
-                                         (l2 (if (fx= (len q2) 0) (empty-f) (sigma-root-finish q2 dw2 m r2 w0)))
-                                         (c2 (if (k/chol-ok? l2) (unscented-cross pr-d dw2 dx n m gamma wt w0) (empty-f))))
-                                    (if (not (and (k/chol-ok? l2) (fin-vec? c2))) (r/Err "nfilt: invalid unscented covariance")
+                                         ((q2 !f64-vec) (if (fx= (f64-vec-len b2) 0) b2 (hh-qr-cm! b2 m r2)))
+                                         (l2 (if (fx= (f64-vec-len q2) 0) (empty-f) (sigma-root-finish q2 dw2 m r2 w0)))
+                                         (c2 (if (fx> (f64-vec-len l2) 0) (unscented-cross m1 l1 dw2 dx n m gamma wt w0) (empty-f))))
+                                    (if (not (all-if (fx> (f64-vec-len l2) 0) (fin-vec? c2))) (r/Err "nfilt: invalid unscented covariance")
                                       (let* ((yi (fx* i m))
                                              (yv (if (fx= m 3)
                                                    (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 3 0.0)
                                                                   2 (f64-vec-ref ys (fx+ yi 2))) 1 (f64-vec-ref ys (fx+ yi 1))) 0 (f64-vec-ref ys yi))
                                                    (row ys yi m)))
-                                             (inn (funcall dy yv m2)))
-                                        (if (not (and (fx= (len inn) m) (if (fx= m 3) (fin3? inn) (fin-vec? inn))))
+                                             (inn (funcall dy yv m2v)))
+                                        (if (not (all-if (fx= (f64-vec-len inn) m) (if (fx= m 3) (fin3? inn) (fin-vec? inn))))
                                           (r/Err "nfilt: invalid innovation")
-                                          (let* (((pr RootData) (vec m1 l1 c1)) ((ob RootData) (vec m2 l2 c2))
-                                                 (fr (sr-condition pr ob inn)))
-                                            (if (r/err-p fr) (r/Err (r/err-err fr))
-                                              (let* ((frame (r/ok-val fr)) (post (nfiltframe-post frame))
+                                          (let ((frame (sr-condition-raw m1 l1 c1 l2 c2 inn)))
+                                            (if (null frame) (r/Err "nfilt: singular posterior or nonfinite update")
+                                              (let* ((post (nfiltframe-post frame))
                                                      (inc (f64- (nfiltframe-ll frame) correction)) (total (f64+ ll inc)))
                                                 (if (fin? total)
-                                                  (trace-sr-ws! ys m lq lr f h dx dy w (cons (nfiltstate-x post) (state-l-req post))
-                                                    (fx+ i 1) total (f64- (f64- total ll) inc) yw2 dw2 q2 (put out i frame))
+                                                  (trace-sr-ws! ys m lq lr f h dx dy gamma wt w0 sw
+                                                    (nfiltstate-x post) (state-l-req post)
+                                                    (fx+ i 1) total (f64- (f64- total ll) inc) yv2 dw2 q2 (put out i frame))
                                                   (r/Err "nfilt: log likelihood overflow")))))))))))))))))))))))))
   ;; Runs SR-UKF reusing fixed Cholesky noise roots and 3 affine workspaces across all time steps.
   (def (nfilt-srukf-run a z s) ((initial a) (ys f64-vec) (order int) (q f64-vec) (r0 f64-vec) (f NfiltMap) (h NfiltMap)
@@ -1921,35 +1881,81 @@
        (match (state-view initial budget)
          ((r/Err e) (r/Err e))
          ((r/Ok data)
-          (let ((n (len (car data))))
+          (let ((n (f64-vec-len (car data))))
             (if (and (series? ys order n budget) (fixnump order) (sr-fits? n order budget))
               (match (sigma-view sigma n)
                 ((r/Err e) (r/Err e))
                 ((r/Ok w)
                  (let ((lq (covariance-root q n)) (lr (covariance-root r0 order)))
-                   (if (and (k/chol-ok? lq) (k/chol-ok? lr))
-                     (let* ((mp (if (fx> n order) n order))
-                            (vsz (fx* (fx+ 1 (fxshl n 1)) mp))
-                            (bsz (fx* mp (fx+ mp (fxshl n 1))))
-                            (st (mk-state-l (car data) (cdr data)))
-                            (dummy (mk-frame st st (empty-f) nil 0.0 0.0)))
-                       (trace-sr-ws! ys order lq lr f h dx dy w data 0 0.0 0.0
-                         (f64-vec-make vsz 0.0) (f64-vec-make vsz 0.0) (f64-vec-make bsz 0.0)
-                         (vec-make (fx/ (len ys) order) dummy)))
+                   (if (and (fx> (f64-vec-len lq) 0) (fx> (f64-vec-len lr) 0))
+                     (let* ((mp (if (fx> n order) n order)) (m2 (fx+ 1 (fxshl n 1))) (vsz (fx* m2 mp))
+                            (bsz (fx* mp (fx+ mp (fxshl n 1)))) (sx (car data)) (sl (cdr data))
+                            (st (mk-state-l sx sl)) (dummy (mk-frame st st (empty-f) nil 0.0 0.0)))
+                       (trace-sr-ws! ys order lq lr f h dx dy (at w 0) (at w 1) (at w 2) (f64sqrt (at w 1))
+                         sx sl 0 0.0 0.0 (vec-make m2 (empty-f)) (f64-vec-make vsz 0.0) (f64-vec-make bsz 0.0)
+                         (vec-make (fx/ (f64-vec-len ys) order) dummy)))
                      (r/Err "nfilt: Q and R must be SPD")))))
               (r/Err "nfilt: invalid or excessive observation series"))))))))
 
   ;; In-place elementwise subtraction a[i] -= b[i] for zero-alloc URTS smoother covariance difference (#505 BCE + #641 SIMD).
   (def- sub-in! ((a !f64-vec) (b &f64-vec) (i i64) (n i64)) -> !f64-vec
     (if (fx>= i n) a (sub-in! (f64-vec-set a i (f64- (f64-vec-ref a i) (f64-vec-ref b i))) b (fx+ i 1) n)))
-  ;; Sweeps backward reusing 4 affine workspaces + carrying previous smoothed covariance ps (eliminates g & llt-6 allocs!).
+  ;; Zero-trust structural validator for a factor-backed 6D NfiltState (0 allocs, uses fast lower6? + fin6?).
+  (def- (state6-l-ok? a) ((raw a)) -> bool
+    (if (not (nfiltstate-p raw)) nil
+      (let* (((v (vec a)) (narrow raw)) (x (at v 1)) (l (at v 2)) (pv (at v 3)))
+        (all-if (null pv) (f64-vecp x) (fx= (f64-vec-len (narrow x)) 6) (fin6? (narrow x))
+                (f64-vecp l) (fx= (f64-vec-len (narrow l)) 36) (lower6? (narrow l))))))
+  ;; Zero-trust structural validator for a non-transposed factor-backed 6D NfiltFrame (0 allocs in URTS smooth!).
+  (def- (frame6-l-ok? a) ((raw a)) -> bool
+    (if (not (nfiltframe-p raw)) nil
+      (let* (((v (vec a)) (narrow raw)) (pr (at v 1)) (po (at v 2)) (c (at v 3)) (xp (at v 4)) (ll (at v 5)) (nis (at v 6)))
+        (all-if (null xp) (state6-l-ok? pr) (state6-l-ok? po)
+                (f64-vecp c) (fx= (f64-vec-len (narrow c)) 36) (f64= (fin-sum4 (narrow c) 0 36 0.0) 0.0)
+                (f64p ll) (f64p nis) (fin? (narrow ll)) (fin? (narrow nis)) (not (f64< (narrow nis) 0.0))))))
+  ;; Zero-spill 6D smoother state update cur.x + G * (s.x - xp) directly from registers (0 sub-vec alloc!).
+  (def- add-mv-6-6 ((cx &f64-vec) (g &f64-vec) (d0 f64) (d1 f64) (d2 f64) (d3 f64) (d4 f64) (d5 f64)) -> f64-vec
+    (add-mv-6-body cx g 6 (d0 d1 d2 d3 d4 d5)))
+  ;; Zero-alloc 6D Euclidean URTS backward sweep (validates frames via frame6-l-ok?, 0 FrameData/Ok/sub-vec allocs!).
+  (def- (smooth-back-6! a) ((frames (vec a)) (i i64) (nx-xp f64-vec) (nx-lp f64-vec) (nx-c f64-vec) (sx f64-vec)
+                            (b0 NfiltBudget) (ps !f64-vec) (w2 !f64-vec) (w3 !f64-vec) (w4 !f64-vec)
+                            (out (!vec NfiltState))) -> (r/Result (vec NfiltState) str)
+    (if (fx< i 0) (r/Ok out)
+      (let ((raw (at frames i)))
+        (if (not (frame6-l-ok? raw))
+          (let* ((pr (mk-state-l nx-xp nx-lp)) ((fd FrameData) (vec pr pr nx-c 0.0 0.0)))
+            (smooth-back! frames i fd (mk-state-l sx nx-lp) 6 nfilt-subtract b0 ps w2 w3 w4 out))
+          (let* (((fr NfiltFrame) (narrow raw))
+                 (pr (nfiltframe-prior fr)) (cur (nfiltframe-post fr))
+                 (d0 (f64- (f64-vec-ref sx 0) (f64-vec-ref nx-xp 0))) (d1 (f64- (f64-vec-ref sx 1) (f64-vec-ref nx-xp 1)))
+                 (d2 (f64- (f64-vec-ref sx 2) (f64-vec-ref nx-xp 2))) (d3 (f64- (f64-vec-ref sx 3) (f64-vec-ref nx-xp 3)))
+                 (d4 (f64- (f64-vec-ref sx 4) (f64-vec-ref nx-xp 4))) (d5 (f64- (f64-vec-ref sx 5) (f64-vec-ref nx-xp 5)))
+                 (ds (f64+ (f64+ (f64+ d0 d1) (f64+ d2 d3)) (f64+ d4 d5))))
+            (if (not (or (fin? ds) (all-if (fin? d0) (fin? d1) (fin? d2) (fin? d3) (fin? d4) (fin? d5))))
+              (r/Err "nfilt: invalid smoother residual")
+              (let* (((g !f64-vec) (rsolve-6-ws! nx-c nx-lp 36 w4))
+                     (x (add-mv-6-6 (nfiltstate-x cur) g d0 d1 d2 d3 d4 d5))
+                     (lf (narrow (nfiltstate-l cur)))
+                     ((p2 !f64-vec) (llt-6-fast! nx-lp 0 w2))
+                     ((dp !f64-vec) (sub-in! ps p2 0 36))
+                     ((gd !f64-vec) (mm-6-6 g dp 0 6 p2))
+                     ((cg !f64-vec) (mt-6-6 gd g 0 6 w3))
+                     ((pf !f64-vec) (llt-6-fast! lf 0 dp))
+                     ((p !f64-vec) (add-sym-6-into! pf cg 0 gd))
+                     (l (chol-6 p)))
+                (if (all-if (fin6? x) (fx> (f64-vec-len l) 0))
+                  (let ((v (mk-state-l x l)))
+                    (smooth-back-6! frames (fx- i 1) (nfiltstate-x pr) (narrow (nfiltstate-l pr))
+                      (nfiltframe-cross fr) x b0 p pf cg g (put out i v)))
+                  (r/Err "nfilt: smoother lost positive definiteness or overflowed")))))))))
+  ;; Sweeps backward reusing 4 affine workspaces + carrying previous smoothed covariance ps (general n & dx).
   (def- (smooth-back! a) ((frames (vec a)) (i i64) (next FrameData) (s NfiltState) (n i64) (dx NfiltDiff)
                           (b0 NfiltBudget) (ps !f64-vec) (w2 !f64-vec) (w3 !f64-vec) (w4 !f64-vec) (out (!vec NfiltState))) -> (r/Result (vec NfiltState) str)
     (if (fx< i 0) (r/Ok out)
       (let ((fr (frame-view (at frames i) b0)))
         (if (r/err-p fr) (r/Err (r/err-err fr))
           (let* ((frame (r/ok-val fr)) (cur (at frame 1)))
-            (if (not (fx= (len (nfiltstate-x cur)) n))
+            (if (not (fx= (f64-vec-len (nfiltstate-x cur)) n))
               (r/Err "nfilt: varying smoother state dimension")
               (let* ((pr (at next 0)) (xp (nfiltstate-x pr)) (lp (state-l-req pr)) (nn (fx* n n))
                      (d (funcall dx (nfiltstate-x s) xp)))
@@ -1980,10 +1986,15 @@
              (match (frame-view (at v (fx- t0 1)) budget)
                ((r/Err e) (r/Err e))
                ((r/Ok last-f)
-                (let* ((last (at last-f 1)) (n (len (nfiltstate-x last))) (nn (fx* n n)))
+                (let* ((last (at last-f 1)) (n (f64-vec-len (nfiltstate-x last))) (nn (fx* n n)))
                   (if (fits? t0 (fx+ n nn) (at budget 0))
-                    (smooth-back! v (fx- t0 2) last-f last n dx budget
-                      (llt-into! (state-l-req last) n (f64-vec-make nn 0.0))
-                      (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (vec-make t0 last))
+                    (if (all-if (fx= n 6) (eq dx nfilt-subtract))
+                      (let ((pr (at last-f 0)))
+                        (smooth-back-6! v (fx- t0 2) (nfiltstate-x pr) (state-l-req pr) (at last-f 2) (nfiltstate-x last)
+                          budget (llt-6-fast! (state-l-req last) 0 (f64-vec-make 36 0.0))
+                          (f64-vec-make 36 0.0) (f64-vec-make 36 0.0) (f64-vec-make 36 0.0) (vec-make t0 last)))
+                      (smooth-back! v (fx- t0 2) last-f last n dx budget
+                        (llt-into! (state-l-req last) n (f64-vec-make nn 0.0))
+                        (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (f64-vec-make nn 0.0) (vec-make t0 last)))
                     (r/Err "nfilt: smoother tape exceeds budget")))))))
          (r/Err "nfilt: invalid smoother tape"))))))
