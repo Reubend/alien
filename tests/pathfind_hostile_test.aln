@@ -580,6 +580,87 @@
            (_rp (rand-road-parity-loop 0 20 20261212)))
       t))))
 
+;; Blocks every cell on row y except column keep, leaving bit 51 walkable when keep=50 for sNaN bitset tests.
+(def- block-row-except ((c !u8-vec) (w i64) (y i64) (keep i64) (x i64)) -> !u8-vec
+  (if (fx>= x w) c
+    (block-row-except (if (fx= x keep) c (u8-vec-set c (fx+ (fx* y w) x) 1)) w y keep (fx+ x 1))))
+
+;; Builds a w x h snake maze forcing long path costs across 2^37 and 2^38 tier boundaries.
+(def- build-snake-grid ((w i64) (h i64) (x i64) (y i64) (c !u8-vec)) -> u8-vec
+  (cond
+    ((fx>= y h) c)
+    ((fx>= x w) (build-snake-grid w h 0 (fx+ y 1) c))
+    (t (let* ((wall-row (fx= (fxand y 1) 1))
+              (gap (if (fx= (fxand (fxshr y 1) 1) 0) (fx- w 1) 0))
+              (blk (if (and wall-row (not (fx= x gap))) 1 0)))
+         (build-snake-grid w h (fx+ x 1) y (u8-vec-set c (fx+ (fx* y w) x) blk))))))
+
+;; Verifies Dial and CH batch results match precomputed Dijkstra oracles across a 9,000-query stamp wraparound.
+(def- check-wrap-queries ((g pf/RoadGraph) (srcs i32-vec) (dsts i32-vec) (bb (vec pf/RoadPath)) (cb (vec pf/RoadPath))
+                          (oracles (vec pf/RoadPath)) (i i64) (q i64) (n i64)) -> bool
+  (if (fx>= i q) t
+    (let* ((s (i32-vec-ref srcs i)) (t-n (i32-vec-ref dsts i))
+           (pd (at oracles (fx+ (fx* s n) t-n)))
+           (pb (at bb i)) (pc (at cb i)))
+      (if (and (equal (pf/roadpath-found pb) (pf/roadpath-found pd))
+               (equal (pf/roadpath-found pc) (pf/roadpath-found pd))
+               (fx= (pf/roadpath-cost-i64 pb) (pf/roadpath-cost-i64 pd))
+               (fx= (pf/roadpath-cost-i64 pc) (pf/roadpath-cost-i64 pd)))
+        (check-wrap-queries g srcs dsts bb cb oracles (fx+ i 1) q n)
+        (error (cat "stamp wraparound mismatch at qi=" (str i)))))))
+
+;; Precomputes all-pairs Dijkstra oracles for a small road graph.
+(def- build-all-oracles ((g pf/RoadGraph) (n i64) (u i64) (v i64) (out (!vec pf/RoadPath))) -> (vec pf/RoadPath)
+  (cond
+    ((fx>= u n) out)
+    ((fx>= v n) (build-all-oracles g n (fx+ u 1) 0 out))
+    (t (build-all-oracles g n u (fx+ v 1) (vec-set out (fx+ (fx* u n) v) (unwrap (pf/road-dijkstra g u v) "ora"))))))
+
+;; Tests sNaN JPS obstacle words (0x7FF0000000000001), 3-tier A* cost cascade (>2^37 & >2^38), exact 2^30-1/2^30 CH
+;; calc-max-up boundary, and 9,000-query Dial + CH stamp>=8190 wraparound reset parity.
+(def- crafted-deep-redteam () -> i64 (!io !try)
+  (did-raise (lambda () -> bool
+    (let* (;; sNaN obstacle word: row y=1 has bit 51 (x=50) walkable and bits 52..62 blocked -> 0x7FF0000000000001.
+           (cnan (block-row-except (block-row-except (u8-vec-make (fx* 66 8) 0) 66 1 50 0) 66 3 50 0))
+           (gnan (unwrap (pf/grid-from-u8-vec 66 8 cnan) "snan-g"))
+           (pna (unwrap (pf/grid-astar gnan 0 0 65 5) "snan-a"))
+           (pnj (unwrap (pf/grid-jps gnan 0 0 65 5) "snan-j"))
+           (_1 (assert! (and (pf/gridpath-found pna) (pf/gridpath-found pnj)
+                             (cost-near? (pf/gridpath-cost pnj) (pf/gridpath-cost pna))
+                             (check-grid-path-ok gnan pnj 0 0 65 5)) "sNaN JPS bitset parity"))
+           ;; 100x100 snake maze triggering 3-tier A* cascade (tier-1 -> tier-2 >2^37 -> astar-loop >2^38) in one batch.
+           (gsnk (unwrap (pf/grid-from-u8-vec 100 100 (build-snake-grid 100 100 0 0 (u8-vec-make 10000 0))) "snk100"))
+           (ssx (i32-vec-from-list (list 0 0 0))) (ssy (i32-vec-from-list (list 0 0 0)))
+           (sgx (i32-vec-from-list (list 10 0 0))) (sgy (i32-vec-from-list (list 0 40 98)))
+           (sab (unwrap (pf/grid-astar-batch gsnk ssx ssy sgx sgy (pf/default-grid-opts)) "snk-ab"))
+           (sjb (unwrap (pf/grid-jps-batch gsnk ssx ssy sgx sgy (pf/default-grid-opts)) "snk-jb"))
+           (so2 (unwrap (pf/grid-astar gsnk 0 0 0 98) "snk-o2"))
+           (_2 (assert! (and (cost-near? (pf/gridpath-cost (at sab 2)) (pf/gridpath-cost so2))
+                             (cost-near? (pf/gridpath-cost (at sjb 2)) (pf/gridpath-cost so2))) "3-tier snake cascade"))
+           ;; Exact 2^30-1 vs 2^30 CH calc-max-up boundary.
+           (cu (i32-vec-from-list (list 0 1 2))) (cv (i32-vec-from-list (list 1 2 3)))
+           (gc1 (unwrap (pf/road-build 4 cu cv (i64-vec-from-list (list 357913941 357913941 357913941))) "gc1"))
+           (gc2 (unwrap (pf/road-build 4 cu cv (i64-vec-from-list (list 357913941 357913941 357913942))) "gc2"))
+           (cc1 (at (unwrap (pf/ch-query-batch (unwrap (pf/ch-build gc1) "chc1") (i32-vec-make 1 0) (i32-vec-make 1 3) (pf/default-path-limits)) "q1") 0))
+           (cc2 (at (unwrap (pf/ch-query-batch (unwrap (pf/ch-build gc2) "chc2") (i32-vec-make 1 0) (i32-vec-make 1 3) (pf/default-path-limits)) "q2") 0))
+           (_3 (assert! (and (fx= (pf/roadpath-cost-i64 cc1) 1073741823)
+                             (fx= (pf/roadpath-cost-i64 cc2) 1073741824)) "CH 2^30-1 / 2^30 boundary"))
+           ;; 9,000-query Dial and CH stamp>=8190 wraparound reset parity.
+           (wn 12) (wm 36)
+           (wus (fuzz-i32 13579 0 wm wn 0 (i32-vec-make wm 0)))
+           (wvs (fuzz-i32 24680 0 wm wn 0 (i32-vec-make wm 0)))
+           (wws (fill-rand-w wm 255 0 97531 (i64-vec-make wm 0)))
+           (wg (unwrap (pf/road-build wn wus wvs wws) "wg"))
+           (wch (unwrap (pf/ch-build wg) "wch"))
+           (oracles (build-all-oracles wg wn 0 0 (vec-make (fx* wn wn) (unwrap (pf/road-dijkstra wg 0 0) "d0"))))
+           (wq 9000)
+           (wsr (fuzz-i32 11111 0 wq wn 0 (i32-vec-make wq 0)))
+           (wds (fuzz-i32 22222 0 wq wn 0 (i32-vec-make wq 0)))
+           (wbb (unwrap (pf/road-bidir-batch wg wsr wds (pf/default-path-limits)) "wbb"))
+           (wcb (unwrap (pf/ch-query-batch wch wsr wds (pf/default-path-limits)) "wcb"))
+           (_4 (check-wrap-queries wg wsr wds wbb wcb oracles 0 wq wn)))
+      t))))
+
 ;; Runs all crafted hostile cases plus 60,000 randomized/malformed grid and road fuzz trials (0 raises required).
 (def main () -> str (!io !try)
   (let* ((n-trials 60000)
@@ -589,7 +670,8 @@
          (r-hypot (crafted-coord-hypot-and-f64-scale))
          (r-jps (crafted-jps-bitscan-cases))
          (r-par (crafted-road-parity-and-fallbacks))
+         (r-deep (crafted-deep-redteam))
          (r-fuzz (fuzz-loop 0 n-trials 987654321 0))
-         (total (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ r-grid r-road) r-clique) r-hypot) r-jps) r-par) r-fuzz))
+         (total (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ r-grid r-road) r-clique) r-hypot) r-jps) r-par) r-deep) r-fuzz))
          (_ok (assert! (fx= total 0) (cat "unexpected raises: " (str total)))))
     (cat "TRIALS=" (str n-trials) " RAISES=0 PATHFIND_HOSTILE_OK ALL_TESTS_PASSED")))
