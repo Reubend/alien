@@ -320,9 +320,66 @@
       (chk "lim-cells" (r/err-p (xlsx/xlsx-open-with raw (xt/make-xlsxlimits 67108864 67108864 256 1000 100 1000 3 64 1000))))
       (chk "lim-ok" (r/ok-p (xlsx/xlsx-open-with raw (xt/make-xlsxlimits 67108864 67108864 2 3 3 2 4 64 1000)))))))
 
-;; Run all pure xlsx unit, round-trip, formula, DAG/cycle, and limit checks.
+;; Repeat string s n times into a single string.
+(def- rep-s ((s str) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-s s (fx- n 1) (strbuf-push-str! sb s))))
+
+;; Build a formula wrapping mid inside d layers of pre ... post.
+(def- nest-f ((pre str) (mid str) (post str) (d i64)) -> str
+  (cat "=" (rep-s pre d (strbuf-new 256)) mid (rep-s post d (strbuf-new 256))))
+
+;; Verify deep formula nesting up to max-formula-depth=64 runs in O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call.
+(def- test-deep-formula-stack () -> bool
+  (let* ((f-par (nest-f "(" "B2" ")" 64))
+         (f-sum (nest-f "SUM(" "B2" ")" 64))
+         (f-if (nest-f "IF(TRUE," "B2" ",0)" 64))
+         (f-ife (nest-f "IFERROR(" "B2" ",0)" 64))
+         (f-rnd (nest-f "ROUND(" "B2" ",0)" 64))
+         (f-cnt (nest-f "COUNT(" "B2" ")" 64))
+         (f-and (cat "=IF(" (rep-s "AND(" 63 (strbuf-new 256)) "TRUE" (rep-s ")" 63 (strbuf-new 64)) ",9,0)"))
+         (f-cat (cat "=LEN(" (rep-s "CONCAT(" 60 (strbuf-new 512)) "B3" (rep-s ")" 60 (strbuf-new 64)) ")"))
+         (f-mid (cat "=LEN(" (rep-s "MID(" 60 (strbuf-new 256)) "B3" (rep-s ",1,5)" 60 (strbuf-new 256)) ")"))
+         (f-idx (nest-f "INDEX(B1:B1," "1" ")" 60))
+         (f-sif (nest-f "SUMIF(B2:B2," "7" ")" 60))
+         (sh (xw/xlsx-make-sheet "Deep"
+               (vec (xw/xlsx-num-cell 1 2 1.0)
+                    (xw/xlsx-num-cell 2 2 7.0)
+                    (xw/xlsx-str-cell 3 2 "hello")
+                    (xw/xlsx-formula-cell 1 1 f-par (xt/XEmpty))
+                    (xw/xlsx-formula-cell 2 1 f-sum (xt/XEmpty))
+                    (xw/xlsx-formula-cell 3 1 f-if (xt/XEmpty))
+                    (xw/xlsx-formula-cell 4 1 f-ife (xt/XEmpty))
+                    (xw/xlsx-formula-cell 5 1 f-rnd (xt/XEmpty))
+                    (xw/xlsx-formula-cell 6 1 f-cnt (xt/XEmpty))
+                    (xw/xlsx-formula-cell 7 1 f-and (xt/XEmpty))
+                    (xw/xlsx-formula-cell 8 1 f-cat (xt/XEmpty))
+                    (xw/xlsx-formula-cell 9 1 f-mid (xt/XEmpty))
+                    (xw/xlsx-formula-cell 10 1 f-idx (xt/XEmpty))
+                    (xw/xlsx-formula-cell 11 1 f-sif (xt/XEmpty)))
+               nil))
+         (wb0 (match (xw/xlsx-make-workbook (list sh)) ((r/Ok w) w) ((r/Err e) (error e))))
+         (wb1 (match (xf/xlsx-eval-workbook wb0) ((r/Ok w) w) ((r/Err e) (error e)))))
+    (and
+      (assert-fnum wb0 "Deep" (nest-f "(" "42" ")" 64) 42.0 1e-12)
+      (assert-fnum wb0 "Deep" (nest-f "SUM(" "1" ")" 64) 1.0 1e-12)
+      (chk "deep-par-65-err" (r/err-p (xf/xlsx-parse-formula (nest-f "(" "42" ")" 65))))
+      (chk "deep-sum-65-err" (r/err-p (xf/xlsx-parse-formula (nest-f "SUM(" "1" ")" 65))))
+      (assert-cell wb1 "Deep" "A1" (xt/XNum 7.0) f-par)
+      (assert-cell wb1 "Deep" "A2" (xt/XNum 7.0) f-sum)
+      (assert-cell wb1 "Deep" "A3" (xt/XNum 7.0) f-if)
+      (assert-cell wb1 "Deep" "A4" (xt/XNum 7.0) f-ife)
+      (assert-cell wb1 "Deep" "A5" (xt/XNum 7.0) f-rnd)
+      (assert-cell wb1 "Deep" "A6" (xt/XNum 1.0) f-cnt)
+      (assert-cell wb1 "Deep" "A7" (xt/XNum 9.0) f-and)
+      (assert-cell wb1 "Deep" "A8" (xt/XNum 5.0) f-cat)
+      (assert-cell wb1 "Deep" "A9" (xt/XNum 5.0) f-mid)
+      (assert-cell wb1 "Deep" "A10" (xt/XNum 1.0) f-idx)
+      (assert-cell wb1 "Deep" "A11" (xt/XNum 7.0) f-sif))))
+
+;; Run all pure xlsx unit, round-trip, formula, DAG/cycle, limit, and deep-stack checks.
 (def main () -> str
   (if (and (test-coords) (test-dates) (test-roundtrip) (test-ooxml-edge-cases)
-           (test-formula-functions) (test-formula-dag-and-cycles) (test-limits))
+           (test-formula-functions) (test-formula-dag-and-cycles) (test-limits)
+           (test-deep-formula-stack))
     "ALL_TESTS_PASSED"
     "FAILED"))

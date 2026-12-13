@@ -169,45 +169,47 @@
         ((r/Some idx) idx)
         ((r/None) -1))))
 
-  ;; Extract referenced dependency IDs from an expression AST list.
-  (def- expr-list-deps ((xs (list p/FExpr)) (cur-sidx i64) (smap (map str i64)) (fmap (map i64 i64))
+  ;; Extract static formula and segment-tree dependencies over an explicit AST worklist (O(1) Wasm32 stack).
+  (def- expr-deps-work ((work (list p/FExpr)) (cur-sidx i64) (smap (map str i64)) (fmap (map i64 i64))
                         (skeys (vec (vec (pair i64 i64)))) (bases (vec i64)) (rcap i64) (edge-rem i64) (acc (list i64)))
     -> (pair (list i64) i64)
     (cond
       ((fx< edge-rem 0) (cons acc -1))
-      ((null xs) (cons acc edge-rem))
-      (t (let ((res (expr-deps (car xs) cur-sidx smap fmap skeys bases rcap edge-rem acc)))
-           (expr-list-deps (cdr xs) cur-sidx smap fmap skeys bases rcap (cdr res) (car res))))))
+      ((null work) (cons acc edge-rem))
+      (t (let ((rest (cdr work)))
+           (match (car work)
+             ((p/FLit _) (expr-deps-work rest cur-sidx smap fmap skeys bases rcap edge-rem acc))
+             ((p/FEmptyArg) (expr-deps-work rest cur-sidx smap fmap skeys bases rcap edge-rem acc))
+             ((p/FRefExpr rf)
+              (let ((si (resolve-sidx smap cur-sidx (p/fref-sheet rf))))
+                (if (fx< si 0)
+                  (expr-deps-work rest cur-sidx smap fmap skeys bases rcap edge-rem acc)
+                  (match (r/map-get-opt fmap (lk/global-cell-key si (p/fref-row rf) (p/fref-col rf)))
+                    ((r/Some dep)
+                     (if (fx<= edge-rem 0)
+                       (cons acc -1)
+                       (expr-deps-work rest cur-sidx smap fmap skeys bases rcap (fx- edge-rem 1) (cons dep acc))))
+                    ((r/None) (expr-deps-work rest cur-sidx smap fmap skeys bases rcap edge-rem acc))))))
+             ((p/FRangeExpr sh r1 c1 r2 c2)
+              (let ((si (resolve-sidx smap cur-sidx sh)))
+                (if (or (fx< si 0) (fx>= si (len skeys)) (not (range-fits? r1 c1 r2 c2 rcap)))
+                  (expr-deps-work rest cur-sidx smap fmap skeys bases rcap edge-rem acc)
+                  (let* ((fk (at skeys si)) (m (len fk)))
+                    (if (fx= m 0)
+                      (expr-deps-work rest cur-sidx smap fmap skeys bases rcap edge-rem acc)
+                      (let* ((st (cfkeys-lb fk (t/xlsx-col-key r1 c1) 0 m))
+                             (res (collect-range-seg-deps fk (at bases si) st m r1 r2 c2 edge-rem acc)))
+                        (expr-deps-work rest cur-sidx smap fmap skeys bases rcap (cdr res) (car res))))))))
+             ((p/FUnary _ a) (expr-deps-work (cons a rest) cur-sidx smap fmap skeys bases rcap edge-rem acc))
+             ((p/FPostfixPct a) (expr-deps-work (cons a rest) cur-sidx smap fmap skeys bases rcap edge-rem acc))
+             ((p/FBin _ l r) (expr-deps-work (cons l (cons r rest)) cur-sidx smap fmap skeys bases rcap edge-rem acc))
+             ((p/FCall _ args) (expr-deps-work (append args rest) cur-sidx smap fmap skeys bases rcap edge-rem acc)))))))
 
   ;; Extract static formula and segment-tree dependencies from one FExpr AST node (returns rem < 0 on cap).
   (def- expr-deps ((expr p/FExpr) (cur-sidx i64) (smap (map str i64)) (fmap (map i64 i64))
                    (skeys (vec (vec (pair i64 i64)))) (bases (vec i64)) (rcap i64) (edge-rem i64) (acc (list i64)))
     -> (pair (list i64) i64)
-    (if (fx< edge-rem 0)
-      (cons acc -1)
-      (match expr
-        ((p/FLit _) (cons acc edge-rem))
-        ((p/FEmptyArg) (cons acc edge-rem))
-        ((p/FRefExpr rf)
-         (let ((si (resolve-sidx smap cur-sidx (p/fref-sheet rf))))
-           (if (fx< si 0) (cons acc edge-rem)
-             (match (r/map-get-opt fmap (lk/global-cell-key si (p/fref-row rf) (p/fref-col rf)))
-               ((r/Some dep) (if (fx<= edge-rem 0) (cons acc -1) (cons (cons dep acc) (fx- edge-rem 1))))
-               ((r/None) (cons acc edge-rem))))))
-        ((p/FRangeExpr sh r1 c1 r2 c2)
-         (let ((si (resolve-sidx smap cur-sidx sh)))
-           (if (or (fx< si 0) (fx>= si (len skeys)) (not (range-fits? r1 c1 r2 c2 rcap)))
-             (cons acc edge-rem)
-             (let* ((fk (at skeys si)) (m (len fk)))
-               (if (fx= m 0) (cons acc edge-rem)
-                 (let ((st (cfkeys-lb fk (t/xlsx-col-key r1 c1) 0 m)))
-                   (collect-range-seg-deps fk (at bases si) st m r1 r2 c2 edge-rem acc)))))))
-        ((p/FUnary _ a) (expr-deps a cur-sidx smap fmap skeys bases rcap edge-rem acc))
-        ((p/FPostfixPct a) (expr-deps a cur-sidx smap fmap skeys bases rcap edge-rem acc))
-        ((p/FBin _ l r)
-         (let ((r1 (expr-deps l cur-sidx smap fmap skeys bases rcap edge-rem acc)))
-           (expr-deps r cur-sidx smap fmap skeys bases rcap (cdr r1) (car r1))))
-        ((p/FCall _ args) (expr-list-deps args cur-sidx smap fmap skeys bases rcap edge-rem acc)))))
+    (expr-deps-work (list expr) cur-sidx smap fmap skeys bases rcap edge-rem acc))
 
   ;; Build complete adjacency vector for all nf formula nodes plus segment-tree internal nodes (fail-closed on edge cap).
   (def- build-adj-loop ((nodes (vec FNode)) (i i64) (nf i64) (smap (map str i64)) (fmap (map i64 i64))
@@ -427,21 +429,23 @@
   (def xlsx-parse-formula ((formula str)) -> (r/Result p/FExpr str)
     (xlsx-parse-formula-with formula (t/xlsx-default-limits)))
 
+  ;; Worklist loop checking whether any AST node references a cell or range (O(1) Wasm32 stack).
+  (def- ast-has-refs-work ((work (list p/FExpr))) -> bool
+    (if (null work) nil
+      (let ((rest (cdr work)))
+        (match (car work)
+          ((p/FLit _) (ast-has-refs-work rest))
+          ((p/FEmptyArg) (ast-has-refs-work rest))
+          ((p/FRefExpr _) t)
+          ((p/FRangeExpr _ _ _ _ _) t)
+          ((p/FUnary _ a) (ast-has-refs-work (cons a rest)))
+          ((p/FPostfixPct a) (ast-has-refs-work (cons a rest)))
+          ((p/FBin _ l r) (ast-has-refs-work (cons l (cons r rest))))
+          ((p/FCall _ args) (ast-has-refs-work (append args rest)))))))
+
   ;; True iff AST references any cell or range (pure literal/math formulas need no workbook DAG evaluation).
   (def- ast-has-refs? ((expr p/FExpr)) -> bool
-    (match expr
-      ((p/FLit _) nil)
-      ((p/FEmptyArg) nil)
-      ((p/FRefExpr _) t)
-      ((p/FRangeExpr _ _ _ _ _) t)
-      ((p/FUnary _ a) (ast-has-refs? a))
-      ((p/FPostfixPct a) (ast-has-refs? a))
-      ((p/FBin _ l r) (or (ast-has-refs? l) (ast-has-refs? r)))
-      ((p/FCall _ args) (ast-list-has-refs? args))))
-
-  ;; True iff any expression in args references a cell or range.
-  (def- ast-list-has-refs? ((xs (list p/FExpr))) -> bool
-    (cond ((null xs) nil) ((ast-has-refs? (car xs)) t) (t (ast-list-has-refs? (cdr xs)))))
+    (ast-has-refs-work (list expr)))
 
   ;; Evaluate an ad-hoc formula string in the context of sheet-name under explicit XlsxLimits.
   (def xlsx-eval-formula-with ((wb t/XlsxWorkbook) (sheet-name str) (formula str) (limits t/XlsxLimits))
