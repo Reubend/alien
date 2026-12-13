@@ -197,7 +197,7 @@
          (entry (cat proj "/entry.aln"))
          (x64-o1 (cat wd "/syn25_x64_cold"))
          (so1 (file-sha x64-o1))
-         ;; 2a. Symlinked output path with warm Layer-3 cache must NOT overwrite target!
+         ;; 2a. Symlinked output path with warm Layer-3 cache must fail closed and leave target untouched!
          (prec (cat wd "/precious.txt"))
          (_wp (write-file prec "DO_NOT_OVERWRITE\n"))
          (lnk (cat wd "/out_symlink"))
@@ -205,11 +205,11 @@
          (r-lnk (run-timed (list alien "--file" entry "--mod-cache" mc "-O1" "--bin" lnk)))
          (prec-after (read-file prec))
          (lnk-st (sys-lstat lnk))
-         (f0 (report (and (fx= (at r-lnk 0) 0) (equal prec-after "DO_NOT_OVERWRITE\n")
-                          (pairp lnk-st) (fx= (fxand (nth 2 lnk-st) 61440) 32768)
-                          (equal (file-sha lnk) so1))
-               "--mod-cache warm hit replaces output symlink atomically (target untouched)"
-               (cat "rc=" (str (at r-lnk 0)) " prec=" prec-after)))
+         (f0 (report (and (not (fx= (at r-lnk 0) 0)) (equal prec-after "DO_NOT_OVERWRITE\n")
+                          (pairp lnk-st) (fx= (fxand (nth 2 lnk-st) 61440) 40960)
+                          (out-has r-lnk "refusing symlinked"))
+               "--mod-cache warm hit refuses symlinked output path (target untouched)"
+               (cat "rc=" (str (at r-lnk 0)) " prec=" prec-after " err=" (at r-lnk 2))))
          ;; 2b. Missing output parent dir on warm hit returns clean JSON error (no uncaught LispError)
          (r-nodir (run-timed (list alien "--file" entry "--mod-cache" mc "-O1" "--json"
                                    "--bin" (cat wd "/no_such_dir/out.elf"))))
