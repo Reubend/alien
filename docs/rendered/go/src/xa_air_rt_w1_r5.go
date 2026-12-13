@@ -991,7 +991,14 @@ func xaAirRtW1r5Pal8RowsRoutine() any {
 						alSym("impl"),
 						[]any{alSym("wasm32"), []any{alSym("progn")}},
 						[]any{alSym("windows"), []any{alSym("progn")}},
-						[]any{alSym("aarch64"), []any{alSym("progn")}},
+						[]any{
+							alSym("aarch64"),
+							[]any{
+								alSym("if"),
+								[]any{alSym("!="), []any{alSym("and"), []any{alSym("call"), "rt_w1f_media_hw_flags"}, 4}, 0},
+								[]any{alSym("set!"), alSym("use_hw"), 1},
+							},
+						},
 						[]any{
 							alSym("portable"),
 							[]any{
@@ -1015,7 +1022,22 @@ func xaAirRtW1r5Pal8RowsRoutine() any {
 								alSym("impl"),
 								[]any{alSym("wasm32"), []any{alSym("progn")}},
 								[]any{alSym("windows"), []any{alSym("progn")}},
-								[]any{alSym("aarch64"), []any{alSym("progn")}},
+								[]any{
+									alSym("aarch64"),
+									[]any{
+										alSym("set!"),
+										alSym("hd"),
+										[]any{
+											alSym("call"),
+											"rt_r5_png_unfilter_hw",
+											[]any{alSym("or"), 55, []any{alSym("shl"), alSym("nrows"), 12}},
+											alSym("dp"),
+											alSym("rp"),
+											alSym("pp"),
+											alSym("rb"),
+										},
+									},
+								},
 								[]any{
 									alSym("portable"),
 									[]any{
@@ -1573,7 +1595,51 @@ func xaAirRtW1r5MediaExtRoutine() any {
 							alSym("impl"),
 							[]any{alSym("wasm32"), []any{alSym("progn")}},
 							[]any{alSym("windows"), []any{alSym("progn")}},
-							[]any{alSym("aarch64"), []any{alSym("progn")}},
+							[]any{
+								alSym("aarch64"),
+								[]any{
+									alSym("if"),
+									[]any{alSym("!="), []any{alSym("and"), []any{alSym("call"), "rt_w1f_media_hw_flags"}, 4}, 0},
+									[]any{
+										alSym("let*"),
+										[]any{
+											[]any{
+												alSym("fbm"),
+												alSym("i64"),
+												[]any{alSym("or"), alSym("flt"), []any{alSym("shl"), alSym("bpp"), 4}},
+											},
+											[]any{
+												alSym("hd"),
+												alSym("i64"),
+												[]any{
+													alSym("call"),
+													"rt_r5_png_unfilter_hw",
+													alSym("fbm"),
+													alSym("dp"),
+													alSym("rp"),
+													alSym("pp"),
+													alSym("rb"),
+												},
+											},
+										},
+										[]any{
+											alSym("if"),
+											[]any{alSym("<"), alSym("hd"), 0},
+											[]any{
+												alSym("tailcall"),
+												"rt_b_u8_vec_make",
+												[]any{alSym("i64->val"), 0},
+												[]any{alSym("i64->val"), 0},
+											},
+										},
+										[]any{
+											alSym("if"),
+											[]any{alSym(">"), alSym("hd"), 0},
+											[]any{alSym("set!"), alSym("done"), alSym("hd")},
+										},
+									},
+								},
+							},
 							[]any{
 								alSym("portable"),
 								[]any{
@@ -5866,7 +5932,55 @@ func xaAirRtW1r5InflateExtRoutine() any {
 										alSym("impl"),
 										[]any{alSym("wasm32"), []any{alSym("progn")}},
 										[]any{alSym("windows"), []any{alSym("progn")}},
-										[]any{alSym("aarch64"), []any{alSym("progn")}},
+										[]any{
+											alSym("aarch64"),
+											[]any{
+												alSym("if"),
+												[]any{alSym("!="), []any{alSym("and"), []any{alSym("call"), "rt_w1f_media_hw_flags"}, 4}, 0},
+												[]any{
+													alSym("progn"),
+													[]any{
+														alSym("store"),
+														alSym("i64"),
+														[]any{alSym("i64->ptr"), alSym("dp")},
+														[]any{alSym("+"), alSym("ocap"), 16},
+														alSym("lb"),
+													},
+													[]any{
+														alSym("store"),
+														alSym("i64"),
+														[]any{alSym("i64->ptr"), alSym("dp")},
+														[]any{alSym("+"), alSym("ocap"), 24},
+														alSym("ol"),
+													},
+													[]any{
+														alSym("let"),
+														[]any{
+															[]any{
+																alSym("hd"),
+																alSym("i64"),
+																[]any{
+																	alSym("call"),
+																	"rt_r5_png_unfilter_hw",
+																	13,
+																	alSym("dp"),
+																	alSym("rp"),
+																	alSym("pp"),
+																	alSym("ocap"),
+																},
+															},
+														},
+														[]any{
+															alSym("store"),
+															alSym("i64"),
+															[]any{alSym("i64->ptr"), alSym("dp")},
+															[]any{alSym("+"), alSym("ocap"), 32},
+															alSym("hd"),
+														},
+													},
+												},
+											},
+										},
 										[]any{
 											alSym("portable"),
 											[]any{

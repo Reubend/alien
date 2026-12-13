@@ -839,7 +839,14 @@ fn xa_air_rt_w1r5_pal8_rows_routine() -> Val {
                         sym("impl"),
                         vec![sym("wasm32"), vec![sym("progn")]],
                         vec![sym("windows"), vec![sym("progn")]],
-                        vec![sym("aarch64"), vec![sym("progn")]],
+                        vec![
+                            sym("aarch64"),
+                            vec![
+                                sym("if"),
+                                vec![sym("!="), vec![sym("and"), vec![sym("call"), "rt_w1f_media_hw_flags"], 4], 0],
+                                vec![sym("set!"), sym("use_hw"), 1]
+                            ]
+                        ],
                         vec![
                             sym("portable"),
                             vec![
@@ -859,7 +866,22 @@ fn xa_air_rt_w1r5_pal8_rows_routine() -> Val {
                                 sym("impl"),
                                 vec![sym("wasm32"), vec![sym("progn")]],
                                 vec![sym("windows"), vec![sym("progn")]],
-                                vec![sym("aarch64"), vec![sym("progn")]],
+                                vec![
+                                    sym("aarch64"),
+                                    vec![
+                                        sym("set!"),
+                                        sym("hd"),
+                                        vec![
+                                            sym("call"),
+                                            "rt_r5_png_unfilter_hw",
+                                            vec![sym("or"), 55, vec![sym("shl"), sym("nrows"), 12]],
+                                            sym("dp"),
+                                            sym("rp"),
+                                            sym("pp"),
+                                            sym("rb")
+                                        ]
+                                    ]
+                                ],
                                 vec![
                                     sym("portable"),
                                     vec![
@@ -1311,7 +1333,30 @@ fn xa_air_rt_w1r5_media_ext_routine() -> Val {
                             sym("impl"),
                             vec![sym("wasm32"), vec![sym("progn")]],
                             vec![sym("windows"), vec![sym("progn")]],
-                            vec![sym("aarch64"), vec![sym("progn")]],
+                            vec![
+                                sym("aarch64"),
+                                vec![
+                                    sym("if"),
+                                    vec![sym("!="), vec![sym("and"), vec![sym("call"), "rt_w1f_media_hw_flags"], 4], 0],
+                                    vec![
+                                        sym("let*"),
+                                        vec![
+                                            vec![sym("fbm"), sym("i64"), vec![sym("or"), sym("flt"), vec![sym("shl"), sym("bpp"), 4]]],
+                                            vec![
+                                                sym("hd"),
+                                                sym("i64"),
+                                                vec![sym("call"), "rt_r5_png_unfilter_hw", sym("fbm"), sym("dp"), sym("rp"), sym("pp"), sym("rb")]
+                                            ]
+                                        ],
+                                        vec![
+                                            sym("if"),
+                                            vec![sym("<"), sym("hd"), 0],
+                                            vec![sym("tailcall"), "rt_b_u8_vec_make", vec![sym("i64->val"), 0], vec![sym("i64->val"), 0]]
+                                        ],
+                                        vec![sym("if"), vec![sym(">"), sym("hd"), 0], vec![sym("set!"), sym("done"), sym("hd")]]
+                                    ]
+                                ]
+                            ],
                             vec![
                                 sym("portable"),
                                 vec![
@@ -4967,7 +5012,47 @@ fn xa_air_rt_w1r5_inflate_ext_routine() -> Val {
                                         sym("impl"),
                                         vec![sym("wasm32"), vec![sym("progn")]],
                                         vec![sym("windows"), vec![sym("progn")]],
-                                        vec![sym("aarch64"), vec![sym("progn")]],
+                                        vec![
+                                            sym("aarch64"),
+                                            vec![
+                                                sym("if"),
+                                                vec![sym("!="), vec![sym("and"), vec![sym("call"), "rt_w1f_media_hw_flags"], 4], 0],
+                                                vec![
+                                                    sym("progn"),
+                                                    vec![
+                                                        sym("store"),
+                                                        sym("i64"),
+                                                        vec![sym("i64->ptr"), sym("dp")],
+                                                        vec![sym("+"), sym("ocap"), 16],
+                                                        sym("lb")
+                                                    ],
+                                                    vec![
+                                                        sym("store"),
+                                                        sym("i64"),
+                                                        vec![sym("i64->ptr"), sym("dp")],
+                                                        vec![sym("+"), sym("ocap"), 24],
+                                                        sym("ol")
+                                                    ],
+                                                    vec![
+                                                        sym("let"),
+                                                        vec![
+                                                            vec![
+                                                                sym("hd"),
+                                                                sym("i64"),
+                                                                vec![sym("call"), "rt_r5_png_unfilter_hw", 13, sym("dp"), sym("rp"), sym("pp"), sym("ocap")]
+                                                            ]
+                                                        ],
+                                                        vec![
+                                                            sym("store"),
+                                                            sym("i64"),
+                                                            vec![sym("i64->ptr"), sym("dp")],
+                                                            vec![sym("+"), sym("ocap"), 32],
+                                                            sym("hd")
+                                                        ]
+                                                    ]
+                                                ]
+                                            ]
+                                        ],
                                         vec![
                                             sym("portable"),
                                             vec![

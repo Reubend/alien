@@ -1304,7 +1304,18 @@ template <typename C> inline auto al_reverse(const C& xs) {
             al_sym("impl"),
             sexp(al_sym("wasm32"), sexp(al_sym("progn"))),
             sexp(al_sym("windows"), sexp(al_sym("progn"))),
-            sexp(al_sym("aarch64"), sexp(al_sym("progn"))),
+            sexp(
+              al_sym("aarch64"),
+              sexp(
+                al_sym("if"),
+                sexp(
+                  al_sym("!="),
+                  sexp(al_sym("and"), sexp(al_sym("call"), "rt_w1f_media_hw_flags"), int64_t{4}),
+                  int64_t{0}
+                ),
+                sexp(al_sym("set!"), al_sym("use_hw"), int64_t{1})
+              )
+            ),
             sexp(
               al_sym("portable"),
               sexp(
@@ -1332,7 +1343,22 @@ template <typename C> inline auto al_reverse(const C& xs) {
                 al_sym("impl"),
                 sexp(al_sym("wasm32"), sexp(al_sym("progn"))),
                 sexp(al_sym("windows"), sexp(al_sym("progn"))),
-                sexp(al_sym("aarch64"), sexp(al_sym("progn"))),
+                sexp(
+                  al_sym("aarch64"),
+                  sexp(
+                    al_sym("set!"),
+                    al_sym("hd"),
+                    sexp(
+                      al_sym("call"),
+                      "rt_r5_png_unfilter_hw",
+                      sexp(al_sym("or"), int64_t{55}, sexp(al_sym("shl"), al_sym("nrows"), int64_t{12})),
+                      al_sym("dp"),
+                      al_sym("rp"),
+                      al_sym("pp"),
+                      al_sym("rb")
+                    )
+                  )
+                ),
                 sexp(
                   al_sym("portable"),
                   sexp(
@@ -1923,7 +1949,55 @@ template <typename C> inline auto al_reverse(const C& xs) {
               al_sym("impl"),
               sexp(al_sym("wasm32"), sexp(al_sym("progn"))),
               sexp(al_sym("windows"), sexp(al_sym("progn"))),
-              sexp(al_sym("aarch64"), sexp(al_sym("progn"))),
+              sexp(
+                al_sym("aarch64"),
+                sexp(
+                  al_sym("if"),
+                  sexp(
+                    al_sym("!="),
+                    sexp(al_sym("and"), sexp(al_sym("call"), "rt_w1f_media_hw_flags"), int64_t{4}),
+                    int64_t{0}
+                  ),
+                  sexp(
+                    al_sym("let*"),
+                    sexp(
+                      sexp(
+                        al_sym("fbm"),
+                        al_sym("i64"),
+                        sexp(al_sym("or"), al_sym("flt"), sexp(al_sym("shl"), al_sym("bpp"), int64_t{4}))
+                      ),
+                      sexp(
+                        al_sym("hd"),
+                        al_sym("i64"),
+                        sexp(
+                          al_sym("call"),
+                          "rt_r5_png_unfilter_hw",
+                          al_sym("fbm"),
+                          al_sym("dp"),
+                          al_sym("rp"),
+                          al_sym("pp"),
+                          al_sym("rb")
+                        )
+                      )
+                    ),
+                    sexp(
+                      al_sym("if"),
+                      sexp(al_sym("<"), al_sym("hd"), int64_t{0}),
+                      sexp(
+                        al_sym("tailcall"),
+                        "rt_b_u8_vec_make",
+                        sexp(al_sym("i64->val"), int64_t{0}),
+                        sexp(al_sym("i64->val"), int64_t{0})
+                      )
+                    ),
+                    sexp(
+                      al_sym("if"),
+                      sexp(al_sym(">"), al_sym("hd"), int64_t{0}),
+                      sexp(al_sym("set!"), al_sym("done"), al_sym("hd"))
+                    )
+                  )
+                )
+              ),
               sexp(
                 al_sym("portable"),
                 sexp(
@@ -6645,7 +6719,59 @@ template <typename C> inline auto al_reverse(const C& xs) {
                     al_sym("impl"),
                     sexp(al_sym("wasm32"), sexp(al_sym("progn"))),
                     sexp(al_sym("windows"), sexp(al_sym("progn"))),
-                    sexp(al_sym("aarch64"), sexp(al_sym("progn"))),
+                    sexp(
+                      al_sym("aarch64"),
+                      sexp(
+                        al_sym("if"),
+                        sexp(
+                          al_sym("!="),
+                          sexp(al_sym("and"), sexp(al_sym("call"), "rt_w1f_media_hw_flags"), int64_t{4}),
+                          int64_t{0}
+                        ),
+                        sexp(
+                          al_sym("progn"),
+                          sexp(
+                            al_sym("store"),
+                            al_sym("i64"),
+                            sexp(al_sym("i64->ptr"), al_sym("dp")),
+                            sexp(al_sym("+"), al_sym("ocap"), int64_t{16}),
+                            al_sym("lb")
+                          ),
+                          sexp(
+                            al_sym("store"),
+                            al_sym("i64"),
+                            sexp(al_sym("i64->ptr"), al_sym("dp")),
+                            sexp(al_sym("+"), al_sym("ocap"), int64_t{24}),
+                            al_sym("ol")
+                          ),
+                          sexp(
+                            al_sym("let"),
+                            sexp(
+                              sexp(
+                                al_sym("hd"),
+                                al_sym("i64"),
+                                sexp(
+                                  al_sym("call"),
+                                  "rt_r5_png_unfilter_hw",
+                                  int64_t{13},
+                                  al_sym("dp"),
+                                  al_sym("rp"),
+                                  al_sym("pp"),
+                                  al_sym("ocap")
+                                )
+                              )
+                            ),
+                            sexp(
+                              al_sym("store"),
+                              al_sym("i64"),
+                              sexp(al_sym("i64->ptr"), al_sym("dp")),
+                              sexp(al_sym("+"), al_sym("ocap"), int64_t{32}),
+                              al_sym("hd")
+                            )
+                          )
+                        )
+                      )
+                    ),
                     sexp(
                       al_sym("portable"),
                       sexp(

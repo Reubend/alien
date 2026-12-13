@@ -435,7 +435,7 @@ xa_air_rt_w1r5_pal8_rows_routine() ->
                         impl,
                         [wasm32, [progn]],
                         [windows, [progn]],
-                        [aarch64, [progn]],
+                        [aarch64, ['if', ['!=', ['and', [call, "rt_w1f_media_hw_flags"], 4], 0], ['set!', use_hw, 1]]],
                         [portable, ['if', ['!=', ['and', [call, "rt_w1f_media_hw_flags"], 12], 0], ['set!', use_hw, 1]]]
                     ],
                     [
@@ -448,7 +448,10 @@ xa_air_rt_w1r5_pal8_rows_routine() ->
                                 impl,
                                 [wasm32, [progn]],
                                 [windows, [progn]],
-                                [aarch64, [progn]],
+                                [
+                                    aarch64,
+                                    ['set!', hd, [call, "rt_r5_png_unfilter_hw", ['or', 55, [shl, nrows, 12]], dp, rp, pp, rb]]
+                                ],
                                 [
                                     portable,
                                     ['set!', hd, [call, "rt_r5_png_unfilter_hw", ['or', 55, [shl, nrows, 12]], dp, rp, pp, rb]]
@@ -711,7 +714,22 @@ xa_air_rt_w1r5_media_ext_routine() ->
                             impl,
                             [wasm32, [progn]],
                             [windows, [progn]],
-                            [aarch64, [progn]],
+                            [
+                                aarch64,
+                                [
+                                    'if',
+                                    ['!=', ['and', [call, "rt_w1f_media_hw_flags"], 4], 0],
+                                    [
+                                        'let*',
+                                        [
+                                            [fbm, i64, ['or', flt, [shl, bpp, 4]]],
+                                            [hd, i64, [call, "rt_r5_png_unfilter_hw", fbm, dp, rp, pp, rb]]
+                                        ],
+                                        ['if', ['<', hd, 0], [tailcall, "rt_b_u8_vec_make", ['i64->val', 0], ['i64->val', 0]]],
+                                        ['if', ['>', hd, 0], ['set!', done, hd]]
+                                    ]
+                                ]
+                            ],
                             [
                                 portable,
                                 [
@@ -2342,7 +2360,23 @@ xa_air_rt_w1r5_inflate_ext_routine() ->
                                         impl,
                                         [wasm32, [progn]],
                                         [windows, [progn]],
-                                        [aarch64, [progn]],
+                                        [
+                                            aarch64,
+                                            [
+                                                'if',
+                                                ['!=', ['and', [call, "rt_w1f_media_hw_flags"], 4], 0],
+                                                [
+                                                    progn,
+                                                    [store, i64, ['i64->ptr', dp], ['+', ocap, 16], lb],
+                                                    [store, i64, ['i64->ptr', dp], ['+', ocap, 24], ol],
+                                                    [
+                                                        'let',
+                                                        [[hd, i64, [call, "rt_r5_png_unfilter_hw", 13, dp, rp, pp, ocap]]],
+                                                        [store, i64, ['i64->ptr', dp], ['+', ocap, 32], hd]
+                                                    ]
+                                                ]
+                                            ]
+                                        ],
                                         [
                                             portable,
                                             [

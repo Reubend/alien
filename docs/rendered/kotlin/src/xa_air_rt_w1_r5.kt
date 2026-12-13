@@ -654,7 +654,14 @@ private fun xaAirRtW1r5Pal8RowsRoutine(): Any? {
                         "impl",
                         listOf("wasm32", listOf("progn")),
                         listOf("windows", listOf("progn")),
-                        listOf("aarch64", listOf("progn")),
+                        listOf(
+                            "aarch64",
+                            listOf(
+                                "if",
+                                listOf("!=", listOf("and", listOf("call", "rt_w1f_media_hw_flags"), 4L), 0L),
+                                listOf("set!", "use_hw", 1L)
+                            )
+                        ),
                         listOf(
                             "portable",
                             listOf(
@@ -674,7 +681,22 @@ private fun xaAirRtW1r5Pal8RowsRoutine(): Any? {
                                 "impl",
                                 listOf("wasm32", listOf("progn")),
                                 listOf("windows", listOf("progn")),
-                                listOf("aarch64", listOf("progn")),
+                                listOf(
+                                    "aarch64",
+                                    listOf(
+                                        "set!",
+                                        "hd",
+                                        listOf(
+                                            "call",
+                                            "rt_r5_png_unfilter_hw",
+                                            listOf("or", 55L, listOf("shl", "nrows", 12L)),
+                                            "dp",
+                                            "rp",
+                                            "pp",
+                                            "rb"
+                                        )
+                                    )
+                                ),
                                 listOf(
                                     "portable",
                                     listOf(
@@ -1047,7 +1069,26 @@ private fun xaAirRtW1r5MediaExtRoutine(): Any? {
                             "impl",
                             listOf("wasm32", listOf("progn")),
                             listOf("windows", listOf("progn")),
-                            listOf("aarch64", listOf("progn")),
+                            listOf(
+                                "aarch64",
+                                listOf(
+                                    "if",
+                                    listOf("!=", listOf("and", listOf("call", "rt_w1f_media_hw_flags"), 4L), 0L),
+                                    listOf(
+                                        "let*",
+                                        listOf(
+                                            listOf("fbm", "i64", listOf("or", "flt", listOf("shl", "bpp", 4L))),
+                                            listOf("hd", "i64", listOf("call", "rt_r5_png_unfilter_hw", "fbm", "dp", "rp", "pp", "rb"))
+                                        ),
+                                        listOf(
+                                            "if",
+                                            listOf("<", "hd", 0L),
+                                            listOf("tailcall", "rt_b_u8_vec_make", listOf("i64->val", 0L), listOf("i64->val", 0L))
+                                        ),
+                                        listOf("if", listOf(">", "hd", 0L), listOf("set!", "done", "hd"))
+                                    )
+                                )
+                            ),
                             listOf(
                                 "portable",
                                 listOf(
@@ -3955,7 +3996,23 @@ private fun xaAirRtW1r5InflateExtRoutine(): Any? {
                                         "impl",
                                         listOf("wasm32", listOf("progn")),
                                         listOf("windows", listOf("progn")),
-                                        listOf("aarch64", listOf("progn")),
+                                        listOf(
+                                            "aarch64",
+                                            listOf(
+                                                "if",
+                                                listOf("!=", listOf("and", listOf("call", "rt_w1f_media_hw_flags"), 4L), 0L),
+                                                listOf(
+                                                    "progn",
+                                                    listOf("store", "i64", listOf("i64->ptr", "dp"), listOf("+", "ocap", 16L), "lb"),
+                                                    listOf("store", "i64", listOf("i64->ptr", "dp"), listOf("+", "ocap", 24L), "ol"),
+                                                    listOf(
+                                                        "let",
+                                                        listOf(listOf("hd", "i64", listOf("call", "rt_r5_png_unfilter_hw", 13L, "dp", "rp", "pp", "ocap"))),
+                                                        listOf("store", "i64", listOf("i64->ptr", "dp"), listOf("+", "ocap", 32L), "hd")
+                                                    )
+                                                )
+                                            )
+                                        ),
                                         listOf(
                                             "portable",
                                             listOf(

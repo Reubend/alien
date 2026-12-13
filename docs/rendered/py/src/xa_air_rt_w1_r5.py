@@ -767,7 +767,14 @@ def xa_air_rt_w1r5_pal8_rows_routine():
                         sym("impl"),
                         [sym("wasm32"), [sym("progn")]],
                         [sym("windows"), [sym("progn")]],
-                        [sym("aarch64"), [sym("progn")]],
+                        [
+                            sym("aarch64"),
+                            [
+                                sym("if"),
+                                [sym("!="), [sym("and"), [sym("call"), "rt_w1f_media_hw_flags"], 4], 0],
+                                [sym("set!"), sym("use_hw"), 1]
+                            ]
+                        ],
                         [
                             sym("portable"),
                             [
@@ -787,7 +794,22 @@ def xa_air_rt_w1r5_pal8_rows_routine():
                                 sym("impl"),
                                 [sym("wasm32"), [sym("progn")]],
                                 [sym("windows"), [sym("progn")]],
-                                [sym("aarch64"), [sym("progn")]],
+                                [
+                                    sym("aarch64"),
+                                    [
+                                        sym("set!"),
+                                        sym("hd"),
+                                        [
+                                            sym("call"),
+                                            "rt_r5_png_unfilter_hw",
+                                            [sym("or"), 55, [sym("shl"), sym("nrows"), 12]],
+                                            sym("dp"),
+                                            sym("rp"),
+                                            sym("pp"),
+                                            sym("rb")
+                                        ]
+                                    ]
+                                ],
                                 [
                                     sym("portable"),
                                     [
@@ -1187,7 +1209,30 @@ def xa_air_rt_w1r5_media_ext_routine():
                             sym("impl"),
                             [sym("wasm32"), [sym("progn")]],
                             [sym("windows"), [sym("progn")]],
-                            [sym("aarch64"), [sym("progn")]],
+                            [
+                                sym("aarch64"),
+                                [
+                                    sym("if"),
+                                    [sym("!="), [sym("and"), [sym("call"), "rt_w1f_media_hw_flags"], 4], 0],
+                                    [
+                                        sym("let*"),
+                                        [
+                                            [sym("fbm"), sym("i64"), [sym("or"), sym("flt"), [sym("shl"), sym("bpp"), 4]]],
+                                            [
+                                                sym("hd"),
+                                                sym("i64"),
+                                                [sym("call"), "rt_r5_png_unfilter_hw", sym("fbm"), sym("dp"), sym("rp"), sym("pp"), sym("rb")]
+                                            ]
+                                        ],
+                                        [
+                                            sym("if"),
+                                            [sym("<"), sym("hd"), 0],
+                                            [sym("tailcall"), "rt_b_u8_vec_make", [sym("i64->val"), 0], [sym("i64->val"), 0]]
+                                        ],
+                                        [sym("if"), [sym(">"), sym("hd"), 0], [sym("set!"), sym("done"), sym("hd")]]
+                                    ]
+                                ]
+                            ],
                             [
                                 sym("portable"),
                                 [
@@ -4426,7 +4471,29 @@ def xa_air_rt_w1r5_inflate_ext_routine():
                                         sym("impl"),
                                         [sym("wasm32"), [sym("progn")]],
                                         [sym("windows"), [sym("progn")]],
-                                        [sym("aarch64"), [sym("progn")]],
+                                        [
+                                            sym("aarch64"),
+                                            [
+                                                sym("if"),
+                                                [sym("!="), [sym("and"), [sym("call"), "rt_w1f_media_hw_flags"], 4], 0],
+                                                [
+                                                    sym("progn"),
+                                                    [sym("store"), sym("i64"), [sym("i64->ptr"), sym("dp")], [sym("+"), sym("ocap"), 16], sym("lb")],
+                                                    [sym("store"), sym("i64"), [sym("i64->ptr"), sym("dp")], [sym("+"), sym("ocap"), 24], sym("ol")],
+                                                    [
+                                                        sym("let"),
+                                                        [
+                                                            [
+                                                                sym("hd"),
+                                                                sym("i64"),
+                                                                [sym("call"), "rt_r5_png_unfilter_hw", 13, sym("dp"), sym("rp"), sym("pp"), sym("ocap")]
+                                                            ]
+                                                        ],
+                                                        [sym("store"), sym("i64"), [sym("i64->ptr"), sym("dp")], [sym("+"), sym("ocap"), 32], sym("hd")]
+                                                    ]
+                                                ]
+                                            ]
+                                        ],
                                         [
                                             sym("portable"),
                                             [
