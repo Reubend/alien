@@ -830,7 +830,7 @@
 
   ;; Cold out-of-line fault marker for flat SoA tape macros (keeps error-store stubs out of hot loops).
   (def ad-tbuf-err! ((buf !f64-vec) (cap i64)) -> !f64-vec
-    (if (and (fx> cap 0) (fx= (f64-vec-len buf) (fx+ (fx* 4 cap) 2)))
+    (if (and (fx> cap 0) (fx<= cap 8388607) (fx= (f64-vec-len buf) (fx+ (fx* 4 cap) 2)))
       (f64-vec-set buf (fx+ (fx* 4 cap) 1) 1.0)
       buf))
 
@@ -993,7 +993,7 @@
 
   ;; Records cosine primal and -sin partial at slot n of buf with strict DAG operand validation.
   (def ad-tbuf-val-cos ((buf !f64-vec) (n i64) (cap i64) (a i64)) -> !f64-vec
-    (if (and (fx= (f64-vec-len buf) (fx+ (fx* 4 cap) 2))
+    (if (and (fx= (fxand cap -8388608) 0) (fx= (f64-vec-len buf) (fx+ (fx* 4 cap) 2))
              (fx>= (fxor (fxor n a) (fxor (fx- (fx- n 1) a) (fx- (fx- cap 1) n))) 0))
       (let ((x (f64-vec-ref buf a)))
         (if (not (fin-p x))
@@ -1006,7 +1006,7 @@
 
   ;; Records exponential primal and partial at slot n of buf with strict DAG operand validation.
   (def ad-tbuf-val-exp ((buf !f64-vec) (n i64) (cap i64) (a i64)) -> !f64-vec
-    (if (and (fx= (f64-vec-len buf) (fx+ (fx* 4 cap) 2))
+    (if (and (fx= (fxand cap -8388608) 0) (fx= (f64-vec-len buf) (fx+ (fx* 4 cap) 2))
              (fx>= (fxor (fxor n a) (fxor (fx- (fx- n 1) a) (fx- (fx- cap 1) n))) 0))
       (let ((v (math/exp (f64-vec-ref buf a))))
         (if (fin-p v) (f64-vec-set (f64-vec-set buf n v) (fx+ cap n) v)
@@ -1015,7 +1015,7 @@
 
   ;; Records logarithm primal and 1/x partial at slot n of buf with finite-value and finite-partial guards.
   (def ad-tbuf-val-log ((buf !f64-vec) (n i64) (cap i64) (a i64)) -> !f64-vec
-    (if (and (fx= (f64-vec-len buf) (fx+ (fx* 4 cap) 2))
+    (if (and (fx= (fxand cap -8388608) 0) (fx= (f64-vec-len buf) (fx+ (fx* 4 cap) 2))
              (fx>= (fxor (fxor n a) (fxor (fx- (fx- n 1) a) (fx- (fx- cap 1) n))) 0))
       (let ((x (f64-vec-ref buf a)))
         (if (and (fin-p x) (f64> x 0.0))
@@ -1028,7 +1028,7 @@
 
   ;; Records square root primal and 0.5/sqrt(x) partial at slot n of buf with NaN/Inf and finite-partial guards.
   (def ad-tbuf-val-sqrt ((buf !f64-vec) (n i64) (cap i64) (a i64)) -> !f64-vec
-    (if (and (fx= (f64-vec-len buf) (fx+ (fx* 4 cap) 2))
+    (if (and (fx= (fxand cap -8388608) 0) (fx= (f64-vec-len buf) (fx+ (fx* 4 cap) 2))
              (fx>= (fxor (fxor n a) (fxor (fx- (fx- n 1) a) (fx- (fx- cap 1) n))) 0))
       (let ((x (f64-vec-ref buf a)))
         (cond

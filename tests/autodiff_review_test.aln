@@ -577,13 +577,31 @@
          (foreign-grad? (f64-vec-make n 1.0e300) cap)
          (foreign-grad? (f64-vec-set (f64-vec-make n 0.0) (fx* 4 cap) (f64/ 1.0 0.0)) cap))))
 
+;; Verifies wrapping negative and oversized 61-bit cap values fail closed without OOB in unary tbuf ops and ad-tbuf-err!.
+(def- tbuf-wrapping-cap-check () -> bool
+  (let* ((p59 (fxshl 1 59))
+         (neg-cap (fx+ (fx- 0 p59) 1))
+         (pos-cap (fx+ p59 1))
+         (n-evil (fx+ p59 1))
+         ((r-cos !f64-vec) (rev/ad-tbuf-val-cos (f64-vec-make 6 1.0) n-evil neg-cap 0))
+         ((r-exp !f64-vec) (rev/ad-tbuf-val-exp (f64-vec-make 6 1.0) n-evil neg-cap 0))
+         ((r-log !f64-vec) (rev/ad-tbuf-val-log (f64-vec-make 6 1.0) n-evil neg-cap 0))
+         ((r-sqrt !f64-vec) (rev/ad-tbuf-val-sqrt (f64-vec-make 6 1.0) n-evil neg-cap 0))
+         ((r-err !f64-vec) (rev/ad-tbuf-err! (f64-vec-make 6 0.0) pos-cap)))
+    (and (fx= (f64-vec-len r-cos) 6) (f64= (f64-vec-ref r-cos 5) 1.0)
+         (fx= (f64-vec-len r-exp) 6) (f64= (f64-vec-ref r-exp 5) 1.0)
+         (fx= (f64-vec-len r-log) 6) (f64= (f64-vec-ref r-log 5) 1.0)
+         (fx= (f64-vec-len r-sqrt) 6) (f64= (f64-vec-ref r-sqrt 5) 1.0)
+         (fx= (f64-vec-len r-err) 6) (f64= (f64-vec-ref r-err 5) 0.0))))
+
 ;; Requires all individual review regressions and their negative controls to pass.
 (def main () -> str
   (let ((r (report)))
     (if (and (equal r "pow=111111111 active-pow=111 leaf=111111111111 active-adj=11 box=1111111 h1=111 m4=1111 m5=1")
              (sincos-check) (helpers-check) (tbuf-check) (fast-ad-check) (tbuf-nonfinite-check)
-             (tbuf-carry-and-fastpath-check) (tbuf-foreign-buffer-check))
+             (tbuf-carry-and-fastpath-check) (tbuf-foreign-buffer-check) (tbuf-wrapping-cap-check))
       "AUTODIFF_REVIEW_OK"
       (error (cat r " sc=" (bit (sincos-check)) " hlp=" (bit (helpers-check))
                   " tb=" (bit (tbuf-check)) " fad=" (bit (fast-ad-check))
-                  " tbnf=" (bit (tbuf-nonfinite-check)) " tbc=" (bit (tbuf-carry-and-fastpath-check)) " tbf=" (bit (tbuf-foreign-buffer-check)))))))
+                  " tbnf=" (bit (tbuf-nonfinite-check)) " tbc=" (bit (tbuf-carry-and-fastpath-check))
+                  " tbf=" (bit (tbuf-foreign-buffer-check)) " tbw=" (bit (tbuf-wrapping-cap-check)))))))
