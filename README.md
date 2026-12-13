@@ -173,7 +173,7 @@ Green actors, gradual-to-strict types, machine-checked proofs, and 9-language re
   - **Scientific Computing, Physics, Solvers & Graphics ([`lib/`](lib/README.md) · [`bench/`](bench/)):**
     - Over 100 pure numerical, simulation, and optimization packages covering linear algebra, FFT, sparse direct, wavelets, ODE/PDE/FEM/BVP, autodiff, global/NLP/SDP/MILP solvers, 2D/3D physics, robotics, bioinformatics, raytracing, geometry, Datalog, and CDCL SAT
     - Beats C `-O3 -march=native`, Rust `-O`, and Go across Datalog (**2.5x-10.5x** C/Rust), 3D physics (**2.0x-2.5x** C), exact/HNSW ANN (**1.01x-1.44x** C/Rust), spatial R-tree/booleans (**1.09x-1.96x** C), and BVH path tracing (**1.01x-1.28x** C/Rust)
-    - Certified CDCL SAT beats Rust `-O3` (**1.10x**) and Go (**1.34x**) at `1.3 MiB` RSS (*Active WIP* at `1.02x` vs C `-O3`)
+    - Certified CDCL SAT leads all 6 languages at `1.3 MiB` RSS (**1.01x** C `-O3`, **1.15x** Rust `-O3`, **1.39x** Go across 41 DRAT/model-certified instances)
   - **Networking, Consensus & Data Structures ([`bench/netarch/`](bench/netarch/README.md) · [`bench/h2_ws/`](bench/h2_ws/README.md) · [`bench/raft/`](bench/raft/README.md)):**
     - Pure DNS, ASN.1, HTTP/1.1, HTTP/2 + HPACK, WebSocket, QUIC, TLS 1.3, Raft replicated logs, persistent UTF-8 ropes, and RGA CRDTs
     - Beats suite C `-O3` and Rust on DNS (**1.15x** C / **3.07x** Go), HTTP/1.1 (**1.22x** C / **9.80x** Go), HTTP/2 frames (**1.42x** C / **1.41x** Rust), WebSocket (**1.30x** C / **1.45x** Rust), and persistent ropes (**1.76x** C), with Raft `commit100k` **1.39x** faster than Rust (*Active WIP* vs C/Go)
