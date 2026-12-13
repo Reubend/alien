@@ -10252,6 +10252,8 @@ func xaBeWasmFastBuiltinP(s any) any {
 		alEqual(s, "rt_wasm_sync_memlim") ||
 		alEqual(s, "rt_wasm_host_return") ||
 		alEqual(s, "rt_wasm_reset_state") ||
+		alEqual(s, "rt_wasm_leaf_cold") ||
+		alEqual(s, "rt_wasm_msg_i64ovf") ||
 		alEqual(s, "rt_wasm_restore_state") ||
 		alEqual(s, "rt_wasm_image_end") ||
 		alEqual(s, "rt_wasm_mmap_base") ||

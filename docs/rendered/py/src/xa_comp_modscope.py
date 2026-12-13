@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 151 fns, 0 structs | 17 effectful]
+# [Alien pure view (python) | 155 fns, 0 structs | 17 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1892,6 +1892,113 @@ def xa_obj_fs_x64_ext_refs(insts, def_m, acc):
         lbl = (c if stringp(c) else d)
         return xa_obj_fs_x64_ext_refs(tail(insts), def_m, (cons(lbl, acc) if (stringp(lbl) and (def_m.get(lbl) is None)) else acc))
 
+# Drop trailing `(141 0)` (`movzbl %al, %eax`) before `(21)` (`ret`) in a straight-line body when `%rax` is already 0 on entry
+# and untouched before `(140 cc 0)` (proven by `nn-fast-p` + `nnz-p` where every edge to `l-tag` has `%rax == 0`).
+# local
+def xa_obj_fs_x64_drop_rax0_zext(xs, acc):
+    if (xs is None):
+        return None
+    elif (al_num_eq(head(head(xs)), 140) and
+        al_num_eq(nth(2, head(xs)), 0) and
+        pairp(tail(xs)) and
+        al_equal(head(tail(xs)), [141, 0]) and
+        pairp(tail(tail(xs))) and
+        al_equal(head(tail(tail(xs))), [21]) and
+        (tail(tail(tail(xs))) is None)):
+        return reverse(cons([21], cons(head(xs), acc)))
+    elif al_truthy((
+        lambda op:
+            (
+                al_bool(al_num_eq(op, 0)) or
+                (
+                    al_bool(al_num_eq(op, 5)) or
+                    (
+                        al_bool(al_num_eq(op, 6)) or
+                        (
+                            al_bool(al_num_eq(op, 7)) or
+                            (al_bool(al_num_eq(op, 8)) or (al_bool(al_num_eq(op, 9)) or al_bool(al_num_eq(op, 21))))
+                        )
+                    )
+                )
+            )
+    )(head(head(xs)))):
+        return None
+    else:
+        m = xa_be_x64_ccw_ins_gpr_mask(head(xs))
+        if ((m >= 0) and al_num_eq((m & 1), 0)):
+            return xa_obj_fs_x64_drop_rax0_zext(tail(xs), cons(head(xs), acc))
+        else:
+            return None
+
+# Reuse entry-proven `%r11 == 0` in straight-line freestanding leaf body: replace `(163 u u)` + `(76 cc d u)` with `(76 cc d 11)`
+# when `r11` is otherwise unused and `u` is only read by `(76 cc d u)`. Returns rewritten body or original `body`.
+# local
+def xa_obj_fs_x64_r11_ok_p(xs, u):
+    if (xs is None):
+        return True
+    elif al_equal(head(xs), [21]):
+        return al_bool((tail(xs) is None))
+    elif al_truthy((
+        lambda op:
+            (
+                al_bool(al_num_eq(op, 0)) or
+                (
+                    al_bool(al_num_eq(op, 5)) or
+                    (
+                        al_bool(al_num_eq(op, 6)) or
+                        (
+                            al_bool(al_num_eq(op, 7)) or
+                            (al_bool(al_num_eq(op, 8)) or (al_bool(al_num_eq(op, 9)) or al_bool(al_num_eq(op, 21))))
+                        )
+                    )
+                )
+            )
+    )(head(head(xs)))):
+        return None
+    elif (al_num_eq(head(head(xs)), 76) and
+        al_num_eq(nth(3, head(xs)), u) and
+        (not al_num_eq(nth(2, head(xs)), u)) and
+        (not al_num_eq(nth(2, head(xs)), 11))):
+        return xa_obj_fs_x64_r11_ok_p(tail(xs), u)
+    else:
+        m = xa_be_x64_ccw_ins_gpr_mask(head(xs))
+        if ((m >= 0) and
+            al_num_eq((m & al_wrap((1 << 11))), 0) and
+            al_num_eq((m & al_wrap((1 << (u & 63)))), 0)):
+            return xa_obj_fs_x64_r11_ok_p(tail(xs), u)
+        else:
+            return None
+
+# local
+def xa_obj_fs_x64_r11_rw(xs, u, acc):
+    if (xs is None):
+        return reverse(acc)
+    else:
+        ins = head(xs)
+        return xa_obj_fs_x64_r11_rw(tail(xs), u, cons(
+            (
+                [76, nth(1, ins), nth(2, ins), 11]
+                if (al_num_eq(head(ins), 76) and al_num_eq(nth(3, ins), u))
+                else ins
+            ),
+            acc
+        ))
+
+# local
+def xa_obj_fs_x64_reuse_r11_zero(xs, pre):
+    if (xs is None):
+        return None
+    elif (al_num_eq(head(head(xs)), 163) and
+        al_num_eq(nth(1, head(xs)), nth(2, head(xs))) and
+        (not al_num_eq(nth(1, head(xs)), 0)) and
+        (not al_num_eq(nth(1, head(xs)), 11)) and
+        al_truthy(xa_obj_fs_x64_r11_ok_p(tail(xs), nth(1, head(xs))))):
+        return xa_rev_prepend(pre, xa_obj_fs_x64_r11_rw(tail(xs), nth(1, head(xs)), None))
+    elif (al_num_eq(head(head(xs)), 4) and (not al_num_eq(nth(1, head(xs)), 11))):
+        return xa_obj_fs_x64_reuse_r11_zero(tail(xs), cons(head(xs), pre))
+    else:
+        return None
+
 # Emit one x86-64 freestanding export trampoline: single-load fast path + linearizable single-word atomic CAS slow path.
 # local
 def xa_obj_fs_x64_tramp(d, flbl, idx, fn_lbl_map, td, need):
@@ -1899,7 +2006,9 @@ def xa_obj_fs_x64_tramp(d, flbl, idx, fn_lbl_map, td, need):
     params = xa_ffi_exp_params(d)
     ret_ty = str(xa_ffi_exp_ret(d))
     on_err = xa_ffi_exp_on_error(d)
-    untag0 = xa_be_x64_leaf_untag_clone_try(d, flbl, idx, td)
+    untag_r = xa_be_x64_leaf_untag_clone_try_ex(d, flbl, idx, td)
+    untag0 = (None if (untag_r is None) else head(untag_r))
+    nnz_p = (tail(untag_r) if (not (untag_r is None)) else None)
     clone0 = (xa_be_x64_leaf_clone_try(d, flbl, idx, td) if (untag0 is None) else untag0)
     untag_p = al_bool((not (untag0 is None)))
     cl_res = (cons(clone0, need) if (not (clone0 is None)) else (None if (not al_truthy(xa_obj_fs_call_sig_ok_p(params, ret_ty))) else (
@@ -1922,18 +2031,47 @@ def xa_obj_fs_x64_tramp(d, flbl, idx, fn_lbl_map, td, need):
     if (cl_res is None):
         raise RuntimeError(("--freestanding requires zero-GC pure-scalar exports (failed on " + c_sym + ")"))
     else:
-        body = head(cl_res)
+        body0 = head(cl_res)
         need1 = tail(cl_res)
         has64 = xa_obj_fs_x64_has_chk64_p(params)
+        nn_fast_p = (
+            (al_bool((xa_list_len(params) <= 5)) if al_truthy(has64) else None)
+            if al_truthy(untag_p)
+            else None
+        )
+        body1 = (
+            (
+                lambda dz:
+                    (body0 if (dz is None) else cons(head(body0), dz))
+            )(xa_obj_fs_x64_drop_rax0_zext(tail(body0), None))
+            if (al_truthy(nn_fast_p) and al_truthy(nnz_p) and pairp(body0) and al_num_eq(head(head(body0)), 0))
+            else body0
+        )
+        body = (
+            (
+                lambda rz:
+                    (body1 if (rz is None) else cons(head(body1), rz))
+            )(xa_obj_fs_x64_reuse_r11_zero(tail(body1), None))
+            if (al_truthy(nn_fast_p) and pairp(body1) and al_num_eq(head(head(body1)), 0))
+            else body1
+        )
         l_slow = (".Lfs_slow_" + c_sym)
         l_ovf = (".Lfs_ovf_" + c_sym)
         l_tag = (".Lfs_tag_" + c_sym)
+        l_ok = ((".Lfs_ok_" + c_sym) if al_truthy(nnz_p) else l_tag)
         l_uninit = (".Lfs_uninit_" + c_sym)
         l_sh = (".Lfs_sh_" + c_sym)
         l_retu = (".Lfs_retu_" + c_sym)
-        g0a = cons([16, 11, "rt_lib_fs_guard"], [[0, c_sym]])
+        g0a = cons([16, 11, "rt_lib_fs_guard"], cons([0, c_sym], [[51]]))
         g0 = (g0a if al_truthy(has64) else cons([10, 11, 0], g0a))
-        g1 = cons([5, "ne", l_slow], xa_be_x64_leaf_chk_args_td(params, None, g0))
+        g1 = cons(
+            [5, "ne", l_slow],
+            (
+                xa_be_x64_leaf_chk_nn_args(params, g0)
+                if al_truthy(nn_fast_p)
+                else xa_be_x64_leaf_chk_args_td(params, None, g0)
+            )
+        )
         g2 = (
             cons([0, l_tag], g1)
             if al_truthy(untag_p)
@@ -1944,6 +2082,56 @@ def xa_obj_fs_x64_tramp(d, flbl, idx, fn_lbl_map, td, need):
             cons([5, "ne", l_ovf], xa_be_x64_leaf_chk_args_td(params, None, s0))
             if al_truthy(has64)
             else s0
+        )
+        s1b = (
+            (
+                lambda __th_1:
+                    (
+                        lambda __th_2:
+                            (lambda __th_3: cons([5, "e", l_ok], __th_3))(cons([10, 0, 0], __th_2))
+                    )(cons([16, 0, "rt_lib_fs_guard"], __th_1))
+            )(s1)
+            if al_truthy(nn_fast_p)
+            else s1
+        )
+        s1c = (
+            lambda __th_1:
+                (
+                    lambda __th_2:
+                        (
+                            lambda __th_3:
+                                (
+                                    lambda __th_4:
+                                        (
+                                            lambda __th_5:
+                                                (
+                                                    lambda __th_6:
+                                                        (
+                                                            lambda __th_7:
+                                                                (lambda __th_8: cons([7, l_uninit], __th_8))(cons([5, "e", l_ok], __th_7))
+                                                        )(cons([10, 0, 0], __th_6))
+                                                )(cons([5, "e", l_ok], __th_5))
+                                        )(cons([74, 10, 0, 11], __th_4))
+                                )(cons([27, 11, 11], __th_3))
+                        )(cons([4, 0, 2], __th_2))
+                )(cons([15, 10, "rt_lib_fs_guard"], __th_1))
+        )(s1b)
+        s1d = (
+            (
+                lambda __th_1:
+                    (
+                        lambda __th_2:
+                            (
+                                lambda __th_3:
+                                    (
+                                        lambda __th_4:
+                                            (lambda __th_5: cons([21], __th_5))(cons([27, 0, 0], __th_4))
+                                    )(cons([5, "e", l_tag], __th_3))
+                            )(xa_be_x64_leaf_nn_test_rax(params, 0, None, __th_2))
+                    )(cons([0, l_ok], __th_1))
+            )(s1c)
+            if al_truthy(nnz_p)
+            else s1c
         )
         s2 = (
             lambda __th_1:
@@ -1995,56 +2183,32 @@ def xa_obj_fs_x64_tramp(d, flbl, idx, fn_lbl_map, td, need):
                                                                                                                                                                                                     lambda __th_24:
                                                                                                                                                                                                         (
                                                                                                                                                                                                             lambda __th_25:
-                                                                                                                                                                                                                (
-                                                                                                                                                                                                                    lambda __th_26:
-                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                            lambda __th_27:
-                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                    lambda __th_28:
-                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                            lambda __th_29:
-                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                    lambda __th_30:
-                                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                                            lambda __th_31:
-                                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                                    lambda __th_32:
-                                                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                                                            lambda __th_33:
-                                                                                                                                                                                                                                                                                (lambda __th_34: xa_obj_fs_x64_ret_err(ret_ty, on_err, __th_34))(cons([0, l_retu], __th_33))
-                                                                                                                                                                                                                                                                        )(cons([5, "ne", l_slow], __th_32))
-                                                                                                                                                                                                                                                                )(cons([74, 10, 0, 11], __th_31))
-                                                                                                                                                                                                                                                        )(cons([4, 11, 6], __th_30))
-                                                                                                                                                                                                                                                )(cons([0, (l_sh + "_w")], __th_29))
-                                                                                                                                                                                                                                        )(cons([5, "ne", l_retu], __th_28))
-                                                                                                                                                                                                                                )(cons([10, 0, 5], __th_27))
-                                                                                                                                                                                                                        )(cons([5, "e", (l_sh + "_w")], __th_26))
-                                                                                                                                                                                                                )(cons([10, 0, 3], __th_25))
-                                                                                                                                                                                                        )(cons([0, l_sh], __th_24))
-                                                                                                                                                                                                )(cons([7, l_retu], __th_23))
-                                                                                                                                                                                        )(cons([5, "ne", l_slow], __th_22))
-                                                                                                                                                                                )(cons([74, 10, 0, 11], __th_21))
-                                                                                                                                                                        )(cons([4, 11, 4], __th_20))
-                                                                                                                                                                )(cons([5, "ne", l_sh], __th_19))
-                                                                                                                                                        )(cons([10, 0, 1], __th_18))
-                                                                                                                                                )(cons([0, l_uninit], __th_17))
-                                                                                                                                        )(cons([5, "e", l_retu], __th_16))
-                                                                                                                                )(cons([10, 0, 2], __th_15))
-                                                                                                                        )(cons([5, "e", l_retu], __th_14))
+                                                                                                                                                                                                                (lambda __th_26: xa_obj_fs_x64_ret_err(ret_ty, on_err, __th_26))(cons([0, l_retu], __th_25))
+                                                                                                                                                                                                        )(cons([5, "ne", l_slow], __th_24))
+                                                                                                                                                                                                )(cons([74, 10, 0, 11], __th_23))
+                                                                                                                                                                                        )(cons([4, 11, 6], __th_22))
+                                                                                                                                                                                )(cons([0, (l_sh + "_w")], __th_21))
+                                                                                                                                                                        )(cons([5, "ne", l_retu], __th_20))
+                                                                                                                                                                )(cons([10, 0, 5], __th_19))
+                                                                                                                                                        )(cons([5, "e", (l_sh + "_w")], __th_18))
+                                                                                                                                                )(cons([10, 0, 3], __th_17))
+                                                                                                                                        )(cons([0, l_sh], __th_16))
+                                                                                                                                )(cons([7, l_retu], __th_15))
+                                                                                                                        )(cons([5, "ne", l_slow], __th_14))
                                                                                                                 )(cons([74, 10, 0, 11], __th_13))
-                                                                                                        )(cons([4, 11, 2], __th_12))
-                                                                                                )(cons([27, 0, 0], __th_11))
-                                                                                        )(cons([15, 10, "rt_lib_fs_guard"], __th_10))
-                                                                                )(cons([0, l_ovf], __th_9))
-                                                                        )(cons([7, l_uninit], __th_8))
-                                                                )(cons([5, "e", l_tag], __th_7))
-                                                        )(cons([10, 0, 0], __th_6))
-                                                )(cons([5, "e", l_tag], __th_5))
-                                        )(cons([74, 10, 0, 11], __th_4))
-                                )(cons([27, 11, 11], __th_3))
-                        )(cons([4, 0, 2], __th_2))
-                )(cons([15, 10, "rt_lib_fs_guard"], __th_1))
-        )(s1)
+                                                                                                        )(cons([4, 11, 4], __th_12))
+                                                                                                )(cons([5, "ne", l_sh], __th_11))
+                                                                                        )(cons([10, 0, 1], __th_10))
+                                                                                )(cons([0, l_uninit], __th_9))
+                                                                        )(cons([5, "e", l_retu], __th_8))
+                                                                )(cons([10, 0, 2], __th_7))
+                                                        )(cons([5, "e", l_retu], __th_6))
+                                                )(cons([74, 10, 0, 11], __th_5))
+                                        )(cons([4, 11, 2], __th_4))
+                                )(cons([27, 0, 0], __th_3))
+                        )(cons([15, 10, "rt_lib_fs_guard"], __th_2))
+                )(cons([0, l_ovf], __th_1))
+        )(s1d)
         return cons(xa_rev_prepend(g2, xa_append_fast(body, reverse(s2))), need1)
 
 # local

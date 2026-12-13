@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 172 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 190 fns, 0 structs | 2 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -2958,6 +2958,10 @@ def xa_be_wasm_gen_export_mcu(csym, pvts, rvt, ps, info, ret, mc):
             op(115),
             gget(xa_be_wasm_g_act()),
             op(114),
+            gget(xa_be_wasm_g_leaf_err()),
+            i64(0),
+            op(82),
+            op(114),
             i32(le),
             mem(45, 0, 0),
             op(114),
@@ -2985,6 +2989,8 @@ def xa_be_wasm_gen_export_mcu(csym, pvts, rvt, ps, info, ret, mc):
             mem(54, 2, 0),
             i32(2),
             gset(xa_be_wasm_g_inited()),
+            i64(0),
+            gset(xa_be_wasm_g_leaf_err()),
             end(),
             i32(1),
             gset(xa_be_wasm_g_act())
@@ -3362,6 +3368,349 @@ def xa_be_wasm_leaf_ps_ok_p(ps):
     else:
         return None
 
+# Global index of the pure-leaf error/init-state flag (`$g_leaf_err`, i64 with bit 60 set when dirty):
+# 0=clean, (1<<60)|1=i64/u64 ovf, (1<<60)|3=lasterr-buf, (1<<60)|4=init-bad.
+def xa_be_wasm_g_leaf_err():
+    return 27
+
+# Raw 61-bit overflow string matching `rt_d_msg_i64ovf` (reused at `xstr_<sid>+16` when already interned).
+# local
+def xa_be_wasm_msg_i64ovf_raw():
+    return "i64 overflow: value is outside the 61-bit i64 range (-1152921504606846976 to 1152921504606846975)\n"
+
+# Static NUL-terminated overflow message returned by `alien_last_error` when `rt_d_msg_i64ovf` was shaken out.
+def xa_be_wasm_msg_i64ovf():
+    return ("LispError: " + xa_be_wasm_msg_i64ovf_raw())
+
+# Append bytes to the linear-memory `lasterr` buffer, resetting stale length if a zero-call leaf cleared `$g_leaf_err`.
+def xa_be_wasm_lasterr_append_vec(lsrc, ln, lt, mc, acc):
+    scr24 = (xa_be_wasm_scratch(mc) + 24)
+    return xa_be_wasm_asm(
+        xa_be_wasm_buf_append(
+            xa_be_wasm_lasterr(mc),
+            4095,
+            scr24,
+            lsrc,
+            ln,
+            lt,
+            True,
+            xa_be_wasm_asm(
+                acc,
+                gget(xa_be_wasm_g_leaf_err()),
+                i64(1152921504606846979),
+                op(82),
+                if_(64),
+                i32(scr24),
+                i32(0),
+                mem(54, 2, 0),
+                end()
+            )
+        ),
+        gget(xa_be_wasm_g_inited()),
+        i32(2),
+        op(70),
+        if_(64),
+        i32(3),
+        gset(xa_be_wasm_g_inited()),
+        end(),
+        i64(1152921504606846979),
+        gset(xa_be_wasm_g_leaf_err())
+    )
+
+# Build the Wasm body of `alien_last_error`, preserving the `"LispError: "` prefix on `$g_leaf_err == (1<<60)|1`:
+# when both `"LispError: "` and `rt_d_msg_i64ovf` are already interned, stitches them into `lasterr` via `memory.copy`
+# (avoiding duplicating the 107 B string); otherwise returns static `rt_wasm_msg_i64ovf` directly.
+def xa_be_wasm_last_error_body(mc):
+    has_wl = pairp(map_keys(mc.get("wleaf-map")))
+    le = xa_be_wasm_lasterr(mc)
+    cm = mc.get("cmod")
+    ovf_sid = (
+        xa_sb_get_val(xa_be_wasm_msg_i64ovf_raw(), xa_cmod_xcmstrs(cm))
+        if (al_truthy(has_wl) and (not (cm is None)))
+        else None
+    )
+    pfx_sid = (xa_sb_get_val("LispError: ", xa_cmod_xcmstrs(cm)) if (not (ovf_sid is None)) else None)
+    reuse_p = (al_bool((not (ovf_sid is None))) and al_bool((not (pfx_sid is None))))
+    ovf_arm = (
+        xa_be_wasm_asm(
+            None,
+            i32(le),
+            xa_be_wasm_addr32(xa_obj_sym("xstr_", pfx_sid, cm), 16),
+            i32(11),
+            mcopy(),
+            i32((le + 11)),
+            xa_be_wasm_addr32(xa_obj_sym("xstr_", ovf_sid, cm), 16),
+            i32((al_len(xa_be_wasm_msg_i64ovf_raw()) + 1)),
+            mcopy(),
+            i32(le)
+        )
+        if al_truthy(reuse_p)
+        else xa_be_wasm_addr32("rt_wasm_msg_i64ovf", 0, None)
+    )
+    if al_truthy(has_wl):
+        return xa_be_wasm_asm(
+            xa_append_fast(
+                ovf_arm,
+                xa_be_wasm_asm(None, gget(xa_be_wasm_g_leaf_err()), i64(1152921504606846977), op(81), if_(127))
+            ),
+            else_(),
+            gget(xa_be_wasm_g_leaf_err()),
+            i64(1152921504606846979),
+            op(81),
+            if_(127),
+            i32(le),
+            mem(45, 0, 0),
+            if_(127),
+            i32(le),
+            else_(),
+            i32(0),
+            end(),
+            else_(),
+            i32(0),
+            end(),
+            end()
+        )
+    else:
+        return xa_be_wasm_asm(None, i32(le), mem(45, 0, 0), if_(127), i32(le), else_(), i32(0), end())
+
+# Build the shared outlined cold helper `rt_wasm_leaf_cold(ov: i32)` for non-inlined leaf exports.
+# Reports 61-bit overflow via `$g_leaf_err = (1<<60)|1` + `unreachable` so `rt_ffi_i64_to_val` / `rt_d_msg_i64ovf` can shake out.
+def xa_be_wasm_leaf_cold_body(mc):
+    le = xa_be_wasm_lasterr(mc)
+    scr24 = (xa_be_wasm_scratch(mc) + 24)
+    return xa_be_wasm_asm(
+        None,
+        gget(xa_be_wasm_g_act()),
+        if_(64),
+        call_fn("rt_wasm_reset_state", mc),
+        end(),
+        i32(1),
+        gset(xa_be_wasm_g_act()),
+        gget(xa_be_wasm_g_inited()),
+        i32(2),
+        op(72),
+        if_(64),
+        call_fn("__wasm_rt_init", mc),
+        end(),
+        i32(le),
+        i32(0),
+        mem(58, 0, 0),
+        i32(scr24),
+        i32(0),
+        mem(54, 2, 0),
+        i32(2),
+        gset(xa_be_wasm_g_inited()),
+        i64(0),
+        gset(xa_be_wasm_g_leaf_err()),
+        lget(0),
+        if_(64),
+        i64(1152921504606846977),
+        gset(xa_be_wasm_g_leaf_err()),
+        unreach(),
+        end(),
+        i32(0),
+        gset(xa_be_wasm_g_act())
+    )
+
+# Re-fold single-use `(l.add (l.shl x (i k)) x)` (`k in 4..16`) into 1-insn `(l.mul x (i (2^k+1)))` for compact Wasm32 leaves.
+# local
+def xa_be_wasm_fold_mul2k1_insts(insts, i, n, sh_m, uc, acc):
+    if (i >= n):
+        return reverse(acc)
+    else:
+        ins = al_vec_ref(insts, i)
+        op = str(xa_air_inst_op(ins))
+        as_ = xa_air_inst_args(ins)
+        ds = xa_air_inst_dsts(ins)
+        dn = (xa_air_v_dst_name(head(ds)) if (pairp(ds) and (tail(ds) is None)) else None)
+        if ((not (dn is None)) and
+            al_equal(op, "l.shl") and
+            al_num_eq(xa_list_len(as_), 2) and
+            al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) and
+            numberp(xa_air_v_op_arg1(nth(1, as_))) and
+            (xa_air_v_op_arg1(nth(1, as_)) >= 4) and
+            (xa_air_v_op_arg1(nth(1, as_)) <= 16) and
+            al_equal(uc.get(dn), 1)):
+            return xa_be_wasm_fold_mul2k1_insts(insts, al_wrap((i + 1)), n, map_put(sh_m, dn, cons(xa_air_v_op_arg1(nth(0, as_)), xa_air_v_op_arg1(nth(1, as_)))), uc, cons(ins, acc))
+        elif ((not (dn is None)) and
+            al_equal(op, "l.add") and
+            al_num_eq(xa_list_len(as_), 2) and
+            al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var"))):
+            v0 = xa_air_v_op_arg1(nth(0, as_))
+            v1 = xa_air_v_op_arg1(nth(1, as_))
+            h0 = sh_m.get(v0)
+            h1 = sh_m.get(v1)
+            hit = (h0 if ((not (h0 is None)) and al_equal(head(h0), v1)) else (h1 if ((not (h1 is None)) and al_equal(head(h1), v0)) else None))
+            if (hit is None):
+                return xa_be_wasm_fold_mul2k1_insts(insts, al_wrap((i + 1)), n, sh_m, uc, cons(ins, acc))
+            else:
+                ni = xa_air_mk_inst(
+                    ds,
+                    "l.mul",
+                    [[sym("var"), head(hit)], [sym("imm-i"), al_wrap((al_wrap((1 << (tail(hit) & 63))) + 1))]],
+                    xa_air_inst_facts(ins),
+                    xa_air_inst_src(ins),
+                    xa_air_inst_attrs(ins)
+                )
+                return xa_be_wasm_fold_mul2k1_insts(insts, al_wrap((i + 1)), n, sh_m, uc, cons(ni, acc))
+        else:
+            return xa_be_wasm_fold_mul2k1_insts(insts, al_wrap((i + 1)), n, sh_m, uc, cons(ins, acc))
+
+# local
+def xa_be_wasm_fold_mul2k1_fn(fn):
+    blks = xa_air_fn_blocks(fn)
+    if (not al_num_eq(al_len(blks), 1)):
+        return fn
+    else:
+        blk = blks[0]
+        insts = xa_air_blk_insts(blk)
+        n = al_len(insts)
+        uc = tail(xa_be_leaf_ut_scan_insts(insts, 0, n, {}, {}))
+        ni = xa_air_list_to_vec(xa_be_wasm_fold_mul2k1_insts(insts, 0, n, {}, uc, None))
+        nblk = xa_air_mk_blk(
+            0,
+            xa_air_blk_name(blk),
+            xa_air_blk_params(blk),
+            ni,
+            xa_air_blk_term(blk),
+            xa_air_blk_attrs(blk)
+        )
+        nblks = xa_air_list_to_vec([nblk])
+        return xa_air_opt_dce_fn(xa_air_opt_rebuild_fn(fn, nblks))
+
+# True when every operand in `as` is a pure scalar (`var`, `imm-i`, `type`, or `blk-ref`) with zero data/global refs.
+# local
+def xa_be_wasm_pure_args_p(as_):
+    if (as_ is None):
+        return True
+    elif al_truthy((
+        lambda tg:
+            (
+                al_eq(tg, sym("var")) or
+                (al_eq(tg, sym("imm-i")) or (al_eq(tg, sym("type")) or al_eq(tg, sym("blk-ref"))))
+            )
+    )(xa_air_v_op_tag(head(as_)))):
+        return xa_be_wasm_pure_args_p(tail(as_))
+    else:
+        return None
+
+# True when AIR-L op `op` is a pure total scalar ALU/compare/select/copy op reading zero memory, globals, or runtime state.
+# local
+def xa_be_wasm_pure_op_p(op):
+    return (
+        al_equal(op, "l.add") or
+        (
+            al_equal(op, "l.sub") or
+            (
+                al_equal(op, "l.mul") or
+                (
+                    al_equal(op, "l.and") or
+                    (
+                        al_equal(op, "l.or") or
+                        (
+                            al_equal(op, "l.xor") or
+                            (
+                                al_equal(op, "l.shl") or
+                                (
+                                    al_equal(op, "l.shr") or
+                                    (
+                                        al_equal(op, "l.sar") or
+                                        (
+                                            al_equal(op, "l.neg") or
+                                            (
+                                                al_equal(op, "l.not") or
+                                                (
+                                                    al_equal(op, "l.eq") or
+                                                    (
+                                                        al_equal(op, "l.ne") or
+                                                        (
+                                                            al_equal(op, "l.lt") or
+                                                            (
+                                                                al_equal(op, "l.le") or
+                                                                (
+                                                                    al_equal(op, "l.gt") or
+                                                                    (
+                                                                        al_equal(op, "l.ge") or
+                                                                        (
+                                                                            al_equal(op, "l.ult") or
+                                                                            (
+                                                                                al_equal(op, "l.ule") or
+                                                                                (
+                                                                                    al_equal(op, "l.ugt") or
+                                                                                    (
+                                                                                        al_equal(op, "l.uge") or
+                                                                                        (
+                                                                                            al_equal(op, "l.select") or
+                                                                                            (
+                                                                                                al_equal(op, "l.zext") or
+                                                                                                (
+                                                                                                    al_equal(op, "l.sext") or
+                                                                                                    (
+                                                                                                        al_equal(op, "l.trunc") or
+                                                                                                        (
+                                                                                                            al_equal(op, "l.copy") or
+                                                                                                            (al_equal(op, "l.val.bits") or (al_equal(op, "l.fix.word") or al_equal(op, "h.refine")))
+                                                                                                        )
+                                                                                                    )
+                                                                                                )
+                                                                                            )
+                                                                                        )
+                                                                                    )
+                                                                                )
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
+# local
+def xa_be_wasm_blk_rt_free_p(insts, i, n):
+    if (i >= n):
+        return True
+    else:
+        ins = al_vec_ref(insts, i)
+        if (al_truthy(xa_be_wasm_pure_op_p(str(xa_air_inst_op(ins)))) and
+            al_truthy(xa_be_wasm_pure_args_p(xa_air_inst_args(ins)))):
+            return xa_be_wasm_blk_rt_free_p(insts, al_wrap((i + 1)), n)
+        else:
+            return None
+
+# True when every block in `fn` is a pure total scalar function reading zero memory/globals/rt_val_t/calls (safe pre-init).
+# local
+def xa_be_wasm_fn_rt_free_p(blks, b, nb):
+    if (b >= nb):
+        return True
+    else:
+        blk = al_vec_ref(blks, b)
+        insts = xa_air_blk_insts(blk)
+        tm = xa_air_blk_term(blk)
+        top = ("" if (tm is None) else str(xa_air_term_op(tm)))
+        if (al_truthy(xa_be_wasm_blk_rt_free_p(insts, 0, al_len(insts))) and
+            (al_equal(top, "ret") or
+                al_equal(top, "jump") or
+                al_equal(top, "br") or
+                al_equal(top, "switch")) and
+            al_truthy(xa_be_wasm_pure_args_p(xa_air_term_args(tm)))):
+            return xa_be_wasm_fn_rt_free_p(blks, al_wrap((b + 1)), nb)
+        else:
+            return None
+
 # Build pure-scalar leaf clones for qualifying `export-c` entries; returns `(cons extra-fns wleaf-map)`.
 # local
 def xa_be_wasm_collect_leaf_clones(exps, ufns, extra, wlm):
@@ -3384,25 +3733,32 @@ def xa_be_wasm_collect_leaf_clones(exps, ufns, extra, wlm):
         else:
             ut = xa_be_leaf_untag_air(fn, ps, ret_ty)
             if (not (ut is None)):
+                nnz = xa_be_leaf_untag_nnz_air(ut)
+                ut0 = (ut if (nnz is None) else nnz)
+                ut1 = xa_be_wasm_fold_mul2k1_fn(ut0)
                 cnm = ("xa__wlu_" + csym)
                 cfn = xa_be_wasm_dtree_to_switch_fn(xa_air_mk_fn(
                     cnm,
-                    xa_air_fn_params(ut),
-                    xa_air_fn_rets(ut),
-                    xa_air_fn_effects(ut),
-                    xa_air_fn_caps(ut),
-                    xa_air_fn_blocks(ut),
-                    xa_air_fn_valtbl(ut),
-                    xa_air_fn_valord(ut),
-                    xa_air_fn_blkidx(ut),
+                    xa_air_fn_params(ut1),
+                    xa_air_fn_rets(ut1),
+                    xa_air_fn_effects(ut1),
+                    xa_air_fn_caps(ut1),
+                    xa_air_fn_blocks(ut1),
+                    xa_air_fn_valtbl(ut1),
+                    xa_air_fn_valord(ut1),
+                    xa_air_fn_blkidx(ut1),
                     ["loop-opt"]
                 ))
-                return xa_be_wasm_collect_leaf_clones(tail(exps), ufns, cons(cfn, extra), map_put(wlm, csym, cons(sym("untagged"), cnm)))
+                cblks = xa_air_fn_blocks(cfn)
+                one_blk_p = al_bool(al_num_eq(al_len(cblks), 1))
+                return xa_be_wasm_collect_leaf_clones(tail(exps), ufns, cons(cfn, extra), map_put(wlm, csym, [sym("untagged"), cnm, al_bool((not (nnz is None))), one_blk_p, True]))
             else:
                 tl = xa_be_wasm_peel_tagged_leaf(fn, ("xa__wlt_" + csym), ps, ret_ty)
                 if (not (tl is None)):
                     cfn = xa_be_wasm_dtree_to_switch_fn(tl)
-                    return xa_be_wasm_collect_leaf_clones(tail(exps), ufns, cons(cfn, extra), map_put(wlm, csym, cons(sym("tagged"), ("xa__wlt_" + csym))))
+                    cblks = xa_air_fn_blocks(cfn)
+                    rtf_p = xa_be_wasm_fn_rt_free_p(cblks, 0, al_len(cblks))
+                    return xa_be_wasm_collect_leaf_clones(tail(exps), ufns, cons(cfn, extra), map_put(wlm, csym, [sym("tagged"), ("xa__wlt_" + csym), None, None, rtf_p]))
                 else:
                     return xa_be_wasm_collect_leaf_clones(tail(exps), ufns, extra, wlm)
 
@@ -3422,50 +3778,76 @@ def xa_be_wasm_prep_leaf_mod(lmod, exps, td):
         tail(cl)
     )
 
-# Emit combined `i32` 61-bit range-overflow check across `i64`/`int`/`u64` params onto `acc`; returns `(cons has-chk acc)`.
+# Count `i64`/`int` params in `ps` (used to decide whether to share `1<<60` in one cold local).
 # local
-def xa_be_wasm_leaf_i64_or(ps, i, seen, acc):
+def xa_be_wasm_leaf_cnt_i64(ps, n):
+    if (ps is None):
+        return n
+    else:
+        s = str(tail(head(ps)))
+        return xa_be_wasm_leaf_cnt_i64(tail(ps), (al_wrap((n + 1)) if (al_equal(s, "i64") or al_equal(s, "int")) else n))
+
+# Emit fast non-negative 60-bit filter `i32.wrap_i64((a0 | a1 | ...) >>> 60)` across `i64`/`int`/`u64` params.
+# local
+def xa_be_wasm_leaf_nn_or(ps, i, seen, acc):
     if (ps is None):
         if al_truthy(seen):
-            return cons(True, xa_be_wasm_asm(acc, i64(61), op(136), i64(0), op(82)))
+            return cons(True, xa_be_wasm_asm(acc, i64(60), op(136), op(167)))
+        else:
+            return cons(None, acc)
+    else:
+        s = str(tail(head(ps)))
+        if (al_equal(s, "i64") or al_equal(s, "int") or al_equal(s, "u64")):
+            a1 = xa_obj_wasm_local_get(i, acc)
+            return xa_be_wasm_leaf_nn_or(tail(ps), al_wrap((i + 1)), True, (cons(132, a1) if al_truthy(seen) else a1))
+        else:
+            return xa_be_wasm_leaf_nn_or(tail(ps), al_wrap((i + 1)), seen, acc)
+
+# Emit combined `i32` 61-bit range-overflow check across `i64`/`int` params using `kloc` (`>= 0`) or inline `1<<60`;
+# uses direct `i32.wrap_i64` (`op 167`) after `i64.shr_u 61` (zero `i64.eqz; i32.eqz` double negation).
+# local
+def xa_be_wasm_leaf_i64_or_k(ps, i, seen, kloc, acc):
+    if (ps is None):
+        if al_truthy(seen):
+            return cons(True, xa_be_wasm_asm(acc, i64(61), op(136), op(167)))
         else:
             return cons(None, acc)
     else:
         s = str(tail(head(ps)))
         if (al_equal(s, "i64") or al_equal(s, "int")):
-            a1 = xa_be_wasm_asm(acc, lget(i), i64(1152921504606846976), op(124))
-            return xa_be_wasm_leaf_i64_or(tail(ps), al_wrap((i + 1)), True, (cons(132, a1) if al_truthy(seen) else a1))
+            a1 = (
+                xa_be_wasm_asm(acc, lget(i), lget(kloc), op(124))
+                if (kloc >= 0)
+                else xa_be_wasm_asm(acc, lget(i), i64(1152921504606846976), op(124))
+            )
+            return xa_be_wasm_leaf_i64_or_k(tail(ps), al_wrap((i + 1)), True, kloc, (cons(132, a1) if al_truthy(seen) else a1))
         else:
-            return xa_be_wasm_leaf_i64_or(tail(ps), al_wrap((i + 1)), seen, acc)
+            return xa_be_wasm_leaf_i64_or_k(tail(ps), al_wrap((i + 1)), seen, kloc, acc)
+
+# Emit combined `i32` 61-bit range-overflow check across `i64`/`int` params onto `acc`; returns `(cons has-chk acc)`.
+# local
+def xa_be_wasm_leaf_i64_or(ps, i, seen, acc):
+    return xa_be_wasm_leaf_i64_or_k(ps, i, seen, -1, acc)
 
 # local
 def xa_be_wasm_leaf_u64_or(ps, i, has_i32, acc):
     if (ps is None):
         return cons(has_i32, acc)
     elif al_equal(str(tail(head(ps))), "u64"):
-        a1 = xa_be_wasm_asm(acc, lget(i), i64(60), op(136), i64(0), op(82))
+        a1 = xa_be_wasm_asm(acc, lget(i), i64(60), op(136), op(167))
         return xa_be_wasm_leaf_u64_or(tail(ps), al_wrap((i + 1)), True, (cons(114, a1) if al_truthy(has_i32) else a1))
     else:
         return xa_be_wasm_leaf_u64_or(tail(ps), al_wrap((i + 1)), has_i32, acc)
 
 # local
-def xa_be_wasm_leaf_ovf_i32(ps, acc):
-    r1 = xa_be_wasm_leaf_i64_or(ps, 0, None, acc)
+def xa_be_wasm_leaf_ovf_i32_k(ps, kloc, acc):
+    a0 = (xa_be_wasm_asm(acc, i64(1152921504606846976), lset(kloc)) if (kloc >= 0) else acc)
+    r1 = xa_be_wasm_leaf_i64_or_k(ps, 0, None, kloc, a0)
     return xa_be_wasm_leaf_u64_or(ps, 0, head(r1), tail(r1))
 
-# Emit cold-path overflow calls `rt_ffi_{i64,u64}_to_val` to trigger exact `lasterr` + trap when an arg overflows 61 bits.
 # local
-def xa_be_wasm_leaf_cold_ovf(ps, i, mc, acc):
-    if (ps is None):
-        return xa_obj_wasm_unreachable(acc)
-    else:
-        s = str(tail(head(ps)))
-        if (al_equal(s, "i64") or al_equal(s, "int")):
-            return xa_be_wasm_leaf_cold_ovf(tail(ps), al_wrap((i + 1)), mc, xa_be_wasm_asm(acc, lget(i), call_fn("rt_ffi_i64_to_val", mc), op(26)))
-        elif al_equal(s, "u64"):
-            return xa_be_wasm_leaf_cold_ovf(tail(ps), al_wrap((i + 1)), mc, xa_be_wasm_asm(acc, lget(i), call_fn("rt_ffi_u64_to_val", mc), op(26)))
-        else:
-            return xa_be_wasm_leaf_cold_ovf(tail(ps), al_wrap((i + 1)), mc, acc)
+def xa_be_wasm_leaf_ovf_i32(ps, acc):
+    return xa_be_wasm_leaf_ovf_i32_k(ps, -1, acc)
 
 # Push leaf-export args onto Wasm stack (`untagged`: raw `local.get`; `tagged`: `shl 3` directly, zero range re-check).
 # local
@@ -3496,13 +3878,78 @@ def xa_be_wasm_index_wleaf_recs(recs, m):
             else m
         ))
 
+# Emit fast non-negative 60-bit + `$g_leaf_err` filter `((g_leaf_err | a0 | ...) >>> 60) != 0` as a fused branch predicate.
+# local
+def xa_be_wasm_leaf_nn_g64(ps, i, acc):
+    if (ps is None):
+        return xa_be_wasm_asm(acc, i64(60), op(136), i64(0), op(82))
+    else:
+        s = str(tail(head(ps)))
+        if (al_equal(s, "i64") or al_equal(s, "int") or al_equal(s, "u64")):
+            return xa_be_wasm_leaf_nn_g64(tail(ps), al_wrap((i + 1)), cons(132, xa_obj_wasm_local_get(i, acc)))
+        else:
+            return xa_be_wasm_leaf_nn_g64(tail(ps), al_wrap((i + 1)), acc)
+
+# Emit the shared cold guard body (exact 61-bit range check, error clear, optional `nnz` return 0).
+# Safe without a `g_leaf_err == (1<<60)|4` check because callers have `has-init=nil` (init cannot trap).
+# local
+def xa_be_wasm_leaf_zero_cold(ps, has_64, kloc, nnz_p, acc):
+    c1 = (
+        (
+            lambda ov:
+                xa_be_wasm_asm(
+                    tail(ov),
+                    if_(64),
+                    i64(1152921504606846977),
+                    gset(xa_be_wasm_g_leaf_err()),
+                    unreach(),
+                    end()
+                )
+        )(xa_be_wasm_leaf_ovf_i32_k(ps, kloc, acc))
+        if al_truthy(has_64)
+        else acc
+    )
+    c2 = xa_be_wasm_asm(c1, i64(0), gset(xa_be_wasm_g_leaf_err()))
+    if (al_truthy(nnz_p) and al_truthy(has_64)):
+        nn2 = xa_be_wasm_leaf_nn_or(ps, 0, None, c2)
+        return xa_be_wasm_asm(tail(nn2), if_(64), i64(0), ret(), end())
+    else:
+        return c2
+
+# Zero-call-guard, zero-memory Wasm32 export-c wrapper for pure-scalar leaves (`has-init=nil`).
+# Emits ZERO guard `call`s and ZERO memory ops so V8 TurboFan drops `sub rsp`, stack-limit checks, hot spills, and `memory_base` loads.
+# local
+def xa_be_wasm_gen_export_leaf_zero(csym, pvts, rvt, ps, c_locs, body_rev, nnz_p, inl_p, untag_p, cinfo):
+    ni64 = xa_be_wasm_leaf_cnt_i64(ps, 0)
+    use_kloc = al_bool((ni64 >= 2))
+    kloc = (al_wrap((xa_list_len(pvts) + xa_list_len(c_locs))) if al_truthy(use_kloc) else -1)
+    st0 = xa_obj_wasm_global_get(xa_be_wasm_g_leaf_err(), None)
+    has_64 = (True if (ni64 > 0) else head(xa_be_wasm_leaf_u64_or(ps, 0, None, None)))
+    a0 = (
+        xa_be_wasm_leaf_nn_g64(ps, 0, st0)
+        if al_truthy(has_64)
+        else xa_be_wasm_asm(st0, i64(0), op(82))
+    )
+    cold_end = xa_obj_wasm_end(xa_be_wasm_leaf_zero_cold(ps, has_64, kloc, nnz_p, xa_obj_wasm_if(64, a0)))
+    code_rev = (
+        xa_append_fast(body_rev, cold_end)
+        if al_truthy(inl_p)
+        else (
+            lambda call0:
+                (call0 if al_truthy(untag_p) else xa_be_wasm_asm(call0, i64(3), op(135)))
+        )(xa_obj_wasm_call(nth(0, cinfo), xa_be_wasm_leaf_push_args(ps, 0, untag_p, cold_end)))
+    )
+    locs_out = (xa_append_fast(c_locs, [126]) if al_truthy(use_kloc) else c_locs)
+    return [csym, pvts, (None if (rvt is None) else [rvt]), locs_out, code_rev]
+
 # Ultra-fast zero-frame Wasm32 export-c wrapper for proven pure-scalar leaves (`--wasm-no-eh`, `uses-heap=nil`, `has-big=nil`).
-# Single cold branch checks `((g_inited ^ 2) | g_act | arg_ovf)` with ZERO linear-memory loads, ZERO `memory.size`,
-# ZERO `g_act` writes, ZERO tag checks, and for untagged leaves inlines the compiled body directly (ZERO `call`!).
+# Uses the zero-call-guard path when `has-init=nil`, else outlines cold init/reset/ovf into `rt_wasm_leaf_cold`.
 # local
 def xa_be_wasm_gen_export_leaf(csym, pvts, rvt, ps, wle, ret, mc):
     untag_p = al_eq(head(wle), sym("untagged"))
-    cnm = tail(wle)
+    cnm = nth(1, wle)
+    nnz_p = nth(2, wle)
+    rtf_p = nth(4, wle)
     cinfo = xa_be_wasm_fn_info(cnm, mc)
     wlr = mc.get("wleaf-recs")
     crec = (wlr.get(cnm) if (al_truthy(untag_p) and (not (wlr is None))) else None)
@@ -3511,61 +3958,53 @@ def xa_be_wasm_gen_export_leaf(csym, pvts, rvt, ps, wle, ret, mc):
         (al_equal(nth(1, crec), pvts) and al_equal(nth(2, crec), (None if (rvt is None) else [rvt])))
     )
     c_locs = (nth(3, crec) if al_truthy(inl_p) else None)
-    le = xa_be_wasm_lasterr(mc)
-    scr24 = (xa_be_wasm_scratch(mc) + 24)
-    ovloc = al_wrap((xa_list_len(pvts) + xa_list_len(c_locs)))
-    st0 = xa_be_wasm_asm(
-        None,
-        gget(xa_be_wasm_g_inited()),
-        i32(2),
-        op(115),
-        gget(xa_be_wasm_g_act()),
-        op(114)
-    )
-    ov = xa_be_wasm_leaf_ovf_i32(ps, st0)
-    has_ov = head(ov)
-    a0 = (xa_be_wasm_asm(tail(ov), ltee(ovloc), op(114)) if al_truthy(has_ov) else tail(ov))
-    cold0 = xa_be_wasm_asm(
-        xa_obj_wasm_if(64, a0),
-        gget(xa_be_wasm_g_act()),
-        if_(64),
-        call_fn("rt_wasm_reset_state", mc),
-        end(),
-        i32(1),
-        gset(xa_be_wasm_g_act()),
-        gget(xa_be_wasm_g_inited()),
-        i32(2),
-        op(72),
-        if_(64),
-        call_fn("__wasm_rt_init", mc),
-        end(),
-        i32(le),
-        i32(0),
-        mem(58, 0, 0),
-        i32(scr24),
-        i32(0),
-        mem(54, 2, 0),
-        i32(2),
-        gset(xa_be_wasm_g_inited())
-    )
-    cold1 = (
-        xa_obj_wasm_end(xa_be_wasm_leaf_cold_ovf(ps, 0, mc, xa_obj_wasm_if(64, xa_obj_wasm_local_get(ovloc, cold0))))
-        if al_truthy(has_ov)
-        else cold0
-    )
-    cold2 = xa_obj_wasm_end(xa_be_wasm_asm(cold1, i32(0), gset(xa_be_wasm_g_act())))
-    a2 = (
-        xa_append_fast(nth(4, crec), cold2)
-        if al_truthy(inl_p)
-        else (
-            lambda call0:
-                (call0 if al_truthy(untag_p) else xa_be_wasm_asm(call0, i64(3), op(135)))
-        )(xa_obj_wasm_call(nth(0, cinfo), xa_be_wasm_leaf_push_args(ps, 0, untag_p, cold2)))
-    )
-    locs_out = (xa_append_fast(c_locs, [127]) if al_truthy(has_ov) else c_locs)
-    return [csym, pvts, (None if (rvt is None) else [rvt]), locs_out, a2]
+    if (al_truthy(rtf_p) and (not al_truthy(mc.get("has-init")))):
+        return xa_be_wasm_gen_export_leaf_zero(csym, pvts, rvt, ps, c_locs, (nth(4, crec) if al_truthy(inl_p) else None), nnz_p, inl_p, untag_p, cinfo)
+    else:
+        ovloc = al_wrap((xa_list_len(pvts) + xa_list_len(c_locs)))
+        st0 = xa_be_wasm_asm(
+            None,
+            gget(xa_be_wasm_g_inited()),
+            i32(2),
+            op(115),
+            gget(xa_be_wasm_g_act()),
+            op(114),
+            gget(xa_be_wasm_g_leaf_err()),
+            i64(0),
+            op(82),
+            op(114)
+        )
+        ov = xa_be_wasm_leaf_ovf_i32(ps, st0)
+        has_ov = head(ov)
+        a0a = (xa_be_wasm_asm(tail(ov), ltee(ovloc), op(114)) if al_truthy(has_ov) else tail(ov))
+        a0 = (
+            cons(114, tail(xa_be_wasm_leaf_nn_or(ps, 0, None, a0a)))
+            if (al_truthy(nnz_p) and al_truthy(has_ov))
+            else a0a
+        )
+        cold0a = (
+            lambda c_if:
+                (xa_obj_wasm_local_get(ovloc, c_if) if al_truthy(has_ov) else xa_obj_wasm_i32_const(0, c_if))
+        )(xa_obj_wasm_if(64, a0))
+        cold0 = xa_be_wasm_asm(cold0a, call_fn("rt_wasm_leaf_cold", mc))
+        cold1 = (
+            xa_be_wasm_asm(tail(xa_be_wasm_leaf_nn_or(ps, 0, None, cold0)), if_(64), i64(0), ret(), end())
+            if (al_truthy(nnz_p) and al_truthy(has_ov))
+            else cold0
+        )
+        cold2 = xa_obj_wasm_end(cold1)
+        a2 = (
+            xa_append_fast(nth(4, crec), cold2)
+            if al_truthy(inl_p)
+            else (
+                lambda call0:
+                    (call0 if al_truthy(untag_p) else xa_be_wasm_asm(call0, i64(3), op(135)))
+            )(xa_obj_wasm_call(nth(0, cinfo), xa_be_wasm_leaf_push_args(ps, 0, untag_p, cold2)))
+        )
+        locs_out = (xa_append_fast(c_locs, [127]) if al_truthy(has_ov) else c_locs)
+        return [csym, pvts, (None if (rvt is None) else [rvt]), locs_out, a2]
 
-# Drop unreferenced large static buffers (`rt_wasm_crc32c_tab` 4 KiB, `rt_wasm_tail_argv` 8 KiB) from `owndata`.
+# Drop unreferenced large static buffers (`rt_wasm_crc32c_tab` 4 KiB, `rt_wasm_tail_argv` 8 KiB, `rt_wasm_msg_i64ovf`) from `owndata`.
 # local
 def xa_be_wasm_shake_own_data(xs, ref_final, has_thunks, acc):
     if (xs is None):
@@ -3585,6 +4024,13 @@ def xa_be_wasm_shake_own_data(xs, ref_final, has_thunks, acc):
             (not ("rt_wasm_tail_argv" in ref_final)) and
             pairp(tail(xs))):
             return xa_be_wasm_shake_own_data(tail(tail(xs)), ref_final, has_thunks, acc)
+        elif (pairp(x) and
+            al_num_eq(head(x), 0) and
+            al_equal(nth(1, x), "rt_wasm_msg_i64ovf") and
+            (not ("rt_wasm_msg_i64ovf" in ref_final)) and
+            pairp(tail(xs)) and
+            pairp(tail(tail(xs)))):
+            return xa_be_wasm_shake_own_data(tail(tail(tail(xs))), ref_final, has_thunks, acc)
         else:
             return xa_be_wasm_shake_own_data(tail(xs), ref_final, has_thunks, cons(x, acc))
 

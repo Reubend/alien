@@ -1826,8 +1826,7 @@
           (t nil))))))
 
 ;; Tail-recursively walk internal single-pred decision-tree blocks `wl` (items `(list nid lo hi)`) on `scrut`,
-;; enforcing that every `l.eq` arm key lies strictly within `[lo, hi]` and treating narrowed single-key `[lo, hi]`
-;; (`lo == hi`) leaf blocks as implicit `eq` arms for `lo`.
+;; enforcing that every `l.eq` arm key lies strictly within the `[lo, hi]` interval implied by dominating `l.lt` edges.
 (def- xa-be-wasm-dt-walk (wl scrut blks blkidx ic fdef vt ublk dref arms keys seen)
   (if (null wl)
     (if (null dref) nil (list arms dref seen))
@@ -1836,18 +1835,15 @@
            (nid (nth 0 it))
            (lo (nth 1 it))
            (hi (nth 2 it)))
-      (if (or (fx= nid 0) (has seen nid)
+      (if (or (fx= nid 0) (has seen nid) (not (fx= (get ic nid) 1))
               (and (not (null lo)) (not (null hi)) (> lo hi)))
         nil
         (let ((blk (vec-ref blks nid)))
           (if (not (null (xa-air-blk-params blk)))
             nil
-            (let ((m (if (fx= (get ic nid) 1) (xa-be-wasm-dt-match-blk blk nid scrut fdef vt t) nil)))
+            (let ((m (xa-be-wasm-dt-match-blk blk nid scrut fdef vt t)))
               (if (null m)
-                (if (and (not (null lo)) (not (null hi)) (= lo hi) (not (has keys lo)))
-                  (xa-be-wasm-dt-walk rest scrut blks blkidx ic fdef vt ublk dref
-                    (cons (cons lo (list 'blk-ref (xa-air-blk-name blk) nil)) arms) (put keys lo t) seen)
-                  nil)
+                nil
                 (let* ((ds (xa-air-inst-dsts (vec-ref (xa-air-blk-insts blk) 0)))
                        (cn (if (and (pairp ds) (null (cdr ds))) (xa-air-v-dst-name (car ds)) nil))
                        (u (if (null cn) -1 (get ublk cn))))
@@ -1871,21 +1867,14 @@
                                    (and (not (null lo)) (< kv lo))
                                    (and (not (null hi)) (> kv hi)))
                              nil
-                             (let* ((arms1 (cons (cons kv aref) arms))
-                                    (keys1 (put keys kv t))
-                                    (e-lo (if (and (not (null lo)) (= kv lo)) (+ lo 1) lo))
-                                    (e-hi (if (and (not (null hi)) (= kv hi)) (- hi 1) hi))
-                                    (e-empty (and (not (null e-lo)) (not (null e-hi)) (> e-lo e-hi)))
-                                    (e-sing (and (not (null e-lo)) (not (null e-hi)) (= e-lo e-hi)))
-                                    (eid (if (null (nth 2 eref)) (get blkidx (nth 1 eref)) nil)))
+                             (let ((arms1 (cons (cons kv aref) arms))
+                                   (keys1 (put keys kv t)))
                                (cond
-                                 (e-empty
-                                  (xa-be-wasm-dt-walk rest scrut blks blkidx ic fdef vt ublk dref arms1 keys1 seen1))
-                                 ((and (not (null eid)) (not (has seen1 eid))
-                                       (or (and e-sing (not (has keys1 e-lo)))
-                                           (and (fx= (get ic eid) 1)
-                                                (not (null (xa-be-wasm-dt-match-blk (vec-ref blks eid) eid scrut fdef vt t))))))
-                                  (xa-be-wasm-dt-walk (cons (list eid e-lo e-hi) rest)
+                                 ((and (null (nth 2 eref))
+                                       (let ((eid (get blkidx (nth 1 eref))))
+                                         (and (not (null eid)) (fx= (get ic eid) 1) (not (has seen1 eid))
+                                              (not (null (xa-be-wasm-dt-match-blk (vec-ref blks eid) eid scrut fdef vt t))))))
+                                  (xa-be-wasm-dt-walk (cons (list (get blkidx (nth 1 eref)) lo hi) rest)
                                     scrut blks blkidx ic fdef vt ublk dref arms1 keys1 seen1))
                                  ((or (null dref) (equal dref eref))
                                   (xa-be-wasm-dt-walk rest scrut blks blkidx ic fdef vt ublk eref arms1 keys1 seen1))
@@ -2035,8 +2024,9 @@
       (gget (xa-be-wasm-g-inited)) (i32 2) (op 70) (if 64) (i32 3) (gset (xa-be-wasm-g-inited)) (end)
       (i64 1152921504606846979) (gset (xa-be-wasm-g-leaf-err)))))
 
-;; Build the Wasm body of `alien_last_error`, dispatching `$g_leaf_err == (1<<60)|1` to existing `rt_d_msg_i64ovf` (`xstr_+16`)
-;; when already interned or static `rt_wasm_msg_i64ovf` otherwise (zero duplicate overflow string bytes).
+;; Build the Wasm body of `alien_last_error`, preserving the `"LispError: "` prefix on `$g_leaf_err == (1<<60)|1`:
+;; when both `"LispError: "` and `rt_d_msg_i64ovf` are already interned, stitches them into `lasterr` via `memory.copy`
+;; (avoiding duplicating the 107 B string); otherwise returns static `rt_wasm_msg_i64ovf` directly.
 (def xa-be-wasm-last-error-body (mc)
   (let* ((has-wl (pairp (map-keys (get mc "wleaf-map"))))
          (le (xa-be-wasm-lasterr mc))
@@ -2044,12 +2034,23 @@
          (ovf-sid (if (and has-wl (not (null cm)))
                     (xa-sb-get-val (xa-be-wasm-msg-i64ovf-raw) (xa-cmod-xcmstrs cm))
                     nil))
-         (ovf-lbl (if (null ovf-sid) "rt_wasm_msg_i64ovf" (xa-obj-sym "xstr_" ovf-sid cm)))
-         (ovf-off (if (null ovf-sid) 0 16)))
+         (pfx-sid (if (not (null ovf-sid))
+                    (xa-sb-get-val "LispError: " (xa-cmod-xcmstrs cm))
+                    nil))
+         (reuse-p (and (not (null ovf-sid)) (not (null pfx-sid))))
+         (ovf-arm (if reuse-p
+                    (xa-be-wasm-asm nil
+                      (i32 le) (xa-be-wasm-addr32 (xa-obj-sym "xstr_" pfx-sid cm) 16) (i32 11) (mcopy)
+                      (i32 (+ le 11)) (xa-be-wasm-addr32 (xa-obj-sym "xstr_" ovf-sid cm) 16)
+                      (i32 (+ (len (xa-be-wasm-msg-i64ovf-raw)) 1)) (mcopy)
+                      (i32 le))
+                    (xa-be-wasm-addr32 "rt_wasm_msg_i64ovf" 0 nil))))
     (if has-wl
-      (xa-be-wasm-asm nil
-        (gget (xa-be-wasm-g-leaf-err)) (i64 1152921504606846977) (op 81)
-        (if 127) (xa-be-wasm-addr32 ovf-lbl ovf-off)
+      (xa-be-wasm-asm
+        (xa-append-fast ovf-arm
+          (xa-be-wasm-asm nil
+            (gget (xa-be-wasm-g-leaf-err)) (i64 1152921504606846977) (op 81)
+            (if 127)))
         (else)
           (gget (xa-be-wasm-g-leaf-err)) (i64 1152921504606846979) (op 81)
           (if 127) (i32 le) (mem 45 0 0) (if 127) (i32 le) (else) (i32 0) (end)

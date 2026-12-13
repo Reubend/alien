@@ -5423,6 +5423,8 @@ xa_be_wasm_fast_builtin_p(S) ->
         (S =:= "rt_wasm_sync_memlim") orelse
         (S =:= "rt_wasm_host_return") orelse
         (S =:= "rt_wasm_reset_state") orelse
+        (S =:= "rt_wasm_leaf_cold") orelse
+        (S =:= "rt_wasm_msg_i64ovf") orelse
         (S =:= "rt_wasm_restore_state") orelse
         (S =:= "rt_wasm_image_end") orelse
         (S =:= "rt_wasm_mmap_base") orelse

@@ -362,25 +362,42 @@ pub mod acr_h2_hpack {
         acr_h2_encode_frame(8, 0, sid, u32_be((inc & 2147483647)))
     }
 
-    /// Strip optional PADDED bytes from a validated DATA frame payload.
+    /// Strip optional PADDED bytes from a DATA frame payload, returning "" safely if empty or truncated.
     pub fn strip_data_padding(flags: i64, payload: String) -> String {
         if ((flags & 8) == 0) {
             payload
         } else {
-            let pad_len = al_at(payload, 0);
             let plen = payload.len();
-            (&payload[1..al_wrap((plen - pad_len))] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+            if (plen == 0) {
+                ""
+            } else {
+                let end = al_wrap((plen - al_at(payload, 0)));
+                if (end < 1) {
+                    ""
+                } else {
+                    (&payload[1..end] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+                }
+            }
         }
     }
 
-    /// Strip optional PADDED and PRIORITY fields from a validated HEADERS frame payload.
+    /// Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, returning "" safely if truncated.
     pub fn strip_headers_envelope(flags: i64, payload: String) -> String {
         let is_padded = (!((flags & 8) == 0));
         let is_prio = (!((flags & 32) == 0));
-        let pad_len = (if al_truthy(&(is_padded)) { al_at(payload, 0) } else { 0 });
-        let start = al_wrap(((if al_truthy(&(is_padded)) { 1 } else { 0 }) + (if al_truthy(&(is_prio)) { 5 } else { 0 })));
-        let end = al_wrap((payload.len() - pad_len));
-        (&payload[start..end] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+        let plen = payload.len();
+        if (al_truthy(&(is_padded)) && (plen == 0)) {
+            ""
+        } else {
+            let pad_len = (if al_truthy(&(is_padded)) { al_at(payload, 0) } else { 0 });
+            let start = al_wrap(((if al_truthy(&(is_padded)) { 1 } else { 0 }) + (if al_truthy(&(is_prio)) { 5 } else { 0 })));
+            let end = al_wrap((plen - pad_len));
+            if (end < start) {
+                ""
+            } else {
+                (&payload[start..end] /* approximate: byte-string sub, panics off a UTF-8 boundary */)
+            }
+        }
     }
 
     /// Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).

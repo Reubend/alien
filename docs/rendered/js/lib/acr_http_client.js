@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 31 fns, 2 structs | 19 effectful]
+// [Alien pure view (js) | 33 fns, 2 structs | 19 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m, k, v) { const out = new Map(m); out.set(k, v); return out; }
@@ -66,15 +66,52 @@ const al_wrap = (x) => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigI
 /** Parsed HTTP/1.1 client response record returned by plain TCP and TLS 1.3 client readers. */
 /** @typedef {Map<symbol, *>} AcrHttpClient__HttpClientResp */
 
+/** Copies s[i..n) into sb omitting all ASCII whitespace and control bytes (<= 0x20 or 0x7F). */
+// local
+/** @param {string} s @param {bigint} i @param {bigint} n @param {Strbuf} sb @unique sb: !strbuf @returns {string} */
+function acr_http_client__stripWireAtomLoop(s, i, n, sb) {
+  if ((i >= n)) {
+    return strbufToStr(sb);
+  } else {
+    const c = al_at(s, i);
+    if (((c <= 32n) || (c === 127n))) {
+      return acr_http_client__stripWireAtomLoop(s, al_wrap((i + 1n)), n, sb);
+    } else {
+      return acr_http_client__stripWireAtomLoop(s, al_wrap((i + 1n)), n, strbufPushByteBang(sb, c));
+    }
+  }
+}
+
+/** Sanitizes a request-line or Host authority atom against CRLF/CTL/space smuggling (zero-copy when already clean). */
+// local
+/** @param {string} s @returns {string} */
+function acr_http_client__sanitizeWireAtom(s) {
+  if (al_truthy(wireAtomP(s))) {
+    return s;
+  } else {
+    return acr_http_client__stripWireAtomLoop(s, 0n, al_len(s), strbufNew(al_len(s)));
+  }
+}
+
 /**
- * Formats a validated HTTP/1.1 request wire message with sanitized headers, Host, Connection, and Content-Length.
- * Suppresses Content-Length when Transfer-Encoding is already supplied.
+ * Formats a validated HTTP/1.1 request wire message with sanitized request-line, headers, Host, Connection, and
+ * Content-Length. Suppresses Content-Length when Transfer-Encoding is already supplied.
  */
 /** @template K, U @param {string} host @param {bigint} port @param {string} method @param {string} reqPath @param {(ReadonlyMap<K, U> | null)} headers @param {string} body @param {boolean} keepAlive @returns {string} */
 function acr_http_client__formatHttpRequestWire(host, port, method, reqPath, headers, body, keepAlive) {
   const hdrs = (mapp(headers) ? headers : new Map());
   const reqBody = (stringp(body) ? body : "");
-  const reqLine = (method + " " + reqPath + " HTTP/1.1\r\n");
+  const safeMethod = acr_http_client__sanitizeWireAtom(method);
+  const safePath = (() => {
+    const sp = acr_http_client__sanitizeWireAtom(reqPath);
+    if ((al_len(sp) > 0n)) {
+      return sp;
+    } else {
+      return "/";
+    }
+  })();
+  const safeHost = acr_http_client__sanitizeWireAtom(host);
+  const reqLine = (safeMethod + " " + safePath + " HTTP/1.1\r\n");
   const ft = formatHeadersTracked(hdrs, mapKeys(hdrs), [reqLine], null, null, null, null, true, null);
   const h1 = al_at(ft, 0n);
   const hasCl = al_at(ft, 1n);
@@ -82,9 +119,11 @@ function acr_http_client__formatHttpRequestWire(host, port, method, reqPath, hea
   const hasTe = al_at(ft, 3n);
   const hasHost = al_at(ft, 4n);
   const hostHdr = (
-    ((al_len(host) > 0n) && (bytesFindByte(host, 0n, 58n) >= 0n) && (!(al_at(host, 0n) === 91n)))
-      ? ("[" + host + "]")
-      : host
+    ((al_len(safeHost) > 0n) &&
+      (bytesFindByte(safeHost, 0n, 58n) >= 0n) &&
+      (!(al_at(safeHost, 0n) === 91n)))
+      ? ("[" + safeHost + "]")
+      : safeHost
   );
   const h2 = (al_truthy(hasHost) ? h1 : cons(("Host: " + hostHdr + ":" + al_str(port) + "\r\n"), h1));
   const h3 = (
@@ -95,7 +134,7 @@ function acr_http_client__formatHttpRequestWire(host, port, method, reqPath, hea
   const h4 = (
     (al_truthy(hasCl) ||
       al_truthy(hasTe) ||
-      ((al_len(reqBody) === 0n) && (al_equal(method, "GET") || al_equal(method, "HEAD"))))
+      ((al_len(reqBody) === 0n) && (al_equal(safeMethod, "GET") || al_equal(safeMethod, "HEAD"))))
       ? h3
       : cons(("Content-Length: " + al_str(al_len(reqBody)) + "\r\n"), h3)
   );
@@ -895,11 +934,11 @@ function acr_http_client__poolExpireIdle(idle, keys, nowNs, stop) {
 /** Reports write completion separately so stale-cache failures are not counted as hits. */
 /** @param {bigint} fd @param {string} wire @param {string} method @param {bigint} timeoutMs @caps !io @returns {[(AcrHttpClient__HttpClientResp | null), boolean, boolean]} */
 function acr_http_client__poolExchange(fd, wire, method, timeoutMs) {
-  const __xar_t18_tmp304 = net.acrTcpWriteOpt(fd, wire, timeoutMs);
-  if ((__xar_t18_tmp304 === null)) {
+  const __xar_t18_tmp315 = net.acrTcpWriteOpt(fd, wire, timeoutMs);
+  if ((__xar_t18_tmp315 === null)) {
     return [null, null, null];
   } else {
-    const nw = __xar_t18_tmp304;
+    const nw = __xar_t18_tmp315;
     if ((nw === al_len(wire))) {
       const result = acr_http_client__readHttpResponseLoop(fd, "", method, timeoutMs, 16n);
       return [head(result), tail(result), true];

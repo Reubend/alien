@@ -2377,7 +2377,8 @@ pub fn xa_be_wasm_stub_specs() -> Val {
                 None
             ],
             vec!["rt_wasm_host_return", None, None, None, None],
-            vec!["rt_wasm_sync_memlim", None, None, None, None]
+            vec!["rt_wasm_sync_memlim", None, None, None, None],
+            vec!["rt_wasm_leaf_cold", vec!["i32"], None, vec![127], None]
         ]
     )
 }
@@ -2393,9 +2394,9 @@ pub fn xa_be_wasm_buf_append(buf: Val, cap: Val, len_addr: Val, lsrc: Val, ln: V
 }
 
 /// Append bytes copying [src, src+n) (i64 locals) to the last-error buffer (capped at 4095, NUL-terminated)
-/// and mark `g_inited = 3` when initialized so pure-leaf fast paths detect dirty `lasterr` without a linear-memory load.
+/// and mark `g_inited = 3` and `g_leaf_err = 3` so pure-leaf fast paths detect dirty `lasterr` without a linear-memory load.
 pub fn xa_be_wasm_lasterr_append(lsrc: Val, ln: Val, lt: Val, mc: Val, acc: Val) -> Val {
-    xa_be_wasm_asm(xa_be_wasm_buf_append(xa_be_wasm_lasterr(mc), 4095, (xa_be_wasm_scratch(mc) + 24), lsrc, ln, lt, true, acc), gget(xa_be_wasm_g_inited()), i32(2), op(70), if_(64), i32(3), gset(xa_be_wasm_g_inited()), end())
+    xa_be_wasm_lasterr_append_vec(lsrc, ln, lt, mc, acc)
 }
 
 /// Load the table index only after checking the untagged closure address.
@@ -2501,7 +2502,7 @@ pub fn xa_be_wasm_stub_body(nm: Val, mc: Val) -> Val {
             vec![126],
             xa_be_wasm_asm(None, msize(), op(173), i64(16), op(134), i64(4096), op(125), ltee(0), gget(xa_be_wasm_g_memlim()), op(82), if_(64), lget(0), gset(xa_be_wasm_g_memlim()), xa_be_wasm_sync_lims(vec![1, 2, 4, 8, 16]), end())
         ]
-    ), else_(xa_be_wasm_compact_stub_body(nm, mc)))
+    ), "rt_wasm_leaf_cold"(vec![None, xa_be_wasm_leaf_cold_body(mc)]), else_(xa_be_wasm_compact_stub_body(nm, mc)))
 }
 
 /// Body of an outlined bounds-checked address check `(addr: i64) -> i32` for width nb (1/2/4/8/16).
@@ -3248,7 +3249,7 @@ pub fn xa_be_wasm_init_quotes(quos: Val, fx: Val, mc: Val, acc: Val) -> Val {
 /// recorded in mc, program init).
 pub fn xa_be_wasm_gen_rt_init(mc: Val) -> Val {
     let tc = xa_be_wasm_tc_base();
-    let a = xa_be_wasm_asm(None, gget(xa_be_wasm_g_inited()), i32(2), op(78), if_(64), ret(), end(), gget(xa_be_wasm_g_inited()), if_(64), xa_be_wasm_exit_throw(mc), end(), i32(1), gset(xa_be_wasm_g_inited()), xa_be_wasm_init_try(mc), i32(tc), i64(tc), mem(55, 3, 0), i32((tc + 504)), i64((if al_truthy(&(mc.get("mcu-nogc"))) { 12288 } else { 266240 })), mem(55, 3, 0), xa_be_wasm_init_sync_memlim(mc), xa_be_wasm_addr32("rt_wasm_mm_brk", 0), xa_be_wasm_addr64("rt_wasm_mmap_base", 0), mem(55, 3, 0), xa_be_wasm_init_ffi_arena(mc), i64(xa_be_wasm_shadow_hi(mc)), gset(xa_be_wasm_g_ssp()), i64(0), gset(xa_be_wasm_g_fp()), i64(0), i64(0), i64(xa_be_wasm_mg(mc, "nursery")), call_fn("rt_init_main_tc", mc), xa_be_wasm_init_call_prog(mc), xa_be_wasm_init_gc_stress(mc), i32(2), gset(xa_be_wasm_g_inited()), xa_be_wasm_init_catch(mc));
+    let a = xa_be_wasm_asm(None, gget(xa_be_wasm_g_inited()), i32(2), op(78), if_(64), ret(), end(), gget(xa_be_wasm_g_inited()), if_(64), xa_be_wasm_exit_throw(mc), end(), i32(1), gset(xa_be_wasm_g_inited()), i64(1152921504606846980), gset(xa_be_wasm_g_leaf_err()), xa_be_wasm_init_try(mc), i32(tc), i64(tc), mem(55, 3, 0), i32((tc + 504)), i64((if al_truthy(&(mc.get("mcu-nogc"))) { 12288 } else { 266240 })), mem(55, 3, 0), xa_be_wasm_init_sync_memlim(mc), xa_be_wasm_addr32("rt_wasm_mm_brk", 0), xa_be_wasm_addr64("rt_wasm_mmap_base", 0), mem(55, 3, 0), xa_be_wasm_init_ffi_arena(mc), i64(xa_be_wasm_shadow_hi(mc)), gset(xa_be_wasm_g_ssp()), i64(0), gset(xa_be_wasm_g_fp()), i64(0), i64(0), i64(xa_be_wasm_mg(mc, "nursery")), call_fn("rt_init_main_tc", mc), xa_be_wasm_init_call_prog(mc), xa_be_wasm_init_gc_stress(mc), i32(2), gset(xa_be_wasm_g_inited()), i64(0), gset(xa_be_wasm_g_leaf_err()), xa_be_wasm_init_catch(mc));
     vec!["__wasm_rt_init", None, None, None, a]
 }
 
@@ -3450,7 +3451,7 @@ pub fn xa_be_wasm_gen_export(d: Val, mc: Val) -> Val {
                 xa_be_wasm_conv(xa_be_wasm_info_rvt(info), 126, xa_be_wasm_call_legacy(info, a))
             }
         };
-        let body = xa_be_wasm_asm(None, call_fn("__wasm_rt_init", mc), i32((xa_be_wasm_scratch(mc) + 24)), i32(0), mem(54, 2, 0), i32(xa_be_wasm_lasterr(mc)), i32(0), mem(58, 0, 0), i32(2), gset(xa_be_wasm_g_inited()), xa_be_wasm_pro(fx, mc), xa_be_wasm_exp_params(ps, 0, fx, mc), xa_be_wasm_acc_append(call), xa_be_wasm_ffi_out(ret, mc));
+        let body = xa_be_wasm_asm(None, call_fn("__wasm_rt_init", mc), i32((xa_be_wasm_scratch(mc) + 24)), i32(0), mem(54, 2, 0), i32(xa_be_wasm_lasterr(mc)), i32(0), mem(58, 0, 0), i32(2), gset(xa_be_wasm_g_inited()), i64(0), gset(xa_be_wasm_g_leaf_err()), xa_be_wasm_pro(fx, mc), xa_be_wasm_exp_params(ps, 0, fx, mc), xa_be_wasm_acc_append(call), xa_be_wasm_ffi_out(ret, mc));
         let a0 = xa_be_wasm_helper_guard(sv, bt, body, xa_be_wasm_ffi_err_val(ret, xa_ffi_exp_on_error(d), None), mc);
         vec![
             csym,
@@ -3534,13 +3535,7 @@ pub fn xa_be_wasm_gen_helpers(mc: Val, lib_pfx: Val) -> Val {
             xa_be_wasm_asm(None, i64(0), gset(xa_be_wasm_g_imp_rec()), call_fn("rt_wasm_reset_state", mc))
         ],
         vec![concat(pfx, "alien_abi_version"), None, vec![127], None, xa_obj_wasm_i32_const(1, None)],
-        vec![
-            concat(pfx, "alien_last_error"),
-            None,
-            vec![127],
-            None,
-            xa_be_wasm_asm(None, i32(xa_be_wasm_lasterr(mc)), mem(45, 0, 0), if_(127), i32(xa_be_wasm_lasterr(mc)), else_(), i32(0), end())
-        ],
+        vec![concat(pfx, "alien_last_error"), None, vec![127], None, xa_be_wasm_last_error_body(mc)],
         vec![
             "alien_wasm_gc_stress",
             vec![127],
@@ -3738,6 +3733,9 @@ pub fn xa_be_wasm_own_data() -> Val {
         vec![48, xa_be_wasm_msg_oob()],
         vec![0, "rt_wasm_msg_stk"],
         vec![48, xa_be_wasm_msg_stk()],
+        vec![0, "rt_wasm_msg_i64ovf"],
+        vec![48, xa_be_wasm_msg_i64ovf()],
+        vec![49, 1],
         vec![50],
         vec![0, "rt_wasm_image_end"]
     ]
@@ -5162,7 +5160,8 @@ pub fn xa_be_wasm_globals(memlim: Val, ffi_base: Val, ffi_limit: Val, mc: Val) -
         xa_be_wasm_g64((memlim - 4)),
         xa_be_wasm_g64((memlim - 8)),
         xa_be_wasm_g64((memlim - 16)),
-        xa_be_wasm_g32(0)
+        xa_be_wasm_g32(0),
+        xa_be_wasm_g64(0)
     ]
 }
 

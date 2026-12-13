@@ -1,4 +1,6 @@
-// [Alien pure view (rust) | 151 fns, 0 structs | 17 effectful]
+// [Alien pure view (rust) | 155 fns, 0 structs | 17 effectful]
+fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
+fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2181,6 +2183,103 @@ fn xa_obj_fs_x64_ext_refs(insts: Val, def_m: Val, acc: Val) -> Val {
     }
 }
 
+/// Drop trailing `(141 0)` (`movzbl %al, %eax`) before `(21)` (`ret`) in a straight-line body when `%rax` is already 0 on entry
+/// and untouched before `(140 cc 0)` (proven by `nn-fast-p` + `nnz-p` where every edge to `l-tag` has `%rax == 0`).
+// local
+fn xa_obj_fs_x64_drop_rax0_zext(xs: Val, acc: Val) -> Val {
+    if xs.is_none() {
+        None
+    } else if ((head(head(xs)) == 140) &&
+        (nth(2, head(xs)) == 0) &&
+        pairp(tail(xs)) &&
+        (head(tail(xs)) == vec![141, 0]) &&
+        pairp(tail(tail(xs))) &&
+        (head(tail(tail(xs))) == vec![21]) &&
+        tail(tail(tail(xs))).is_none()) {
+        reverse(cons(vec![21], cons(head(xs), acc)))
+    } else if al_truthy(&({
+        let op = head(head(xs));
+        (
+            (op == 0) ||
+            ((op == 5) || ((op == 6) || ((op == 7) || ((op == 8) || ((op == 9) || (op == 21))))))
+        )
+    })) {
+        None
+    } else {
+        let m = xa_be_x64_ccw_ins_gpr_mask(head(xs));
+        if ((m >= 0) && ((m & 1) == 0)) {
+            xa_obj_fs_x64_drop_rax0_zext(tail(xs), cons(head(xs), acc))
+        } else {
+            None
+        }
+    }
+}
+
+/// Reuse entry-proven `%r11 == 0` in straight-line freestanding leaf body: replace `(163 u u)` + `(76 cc d u)` with `(76 cc d 11)`
+/// when `r11` is otherwise unused and `u` is only read by `(76 cc d u)`. Returns rewritten body or original `body`.
+// local
+fn xa_obj_fs_x64_r11_ok_p(xs: Val, u: Val) -> Val {
+    if xs.is_none() {
+        true
+    } else if (head(xs) == vec![21]) {
+        tail(xs).is_none()
+    } else if al_truthy(&({
+        let op = head(head(xs));
+        (
+            (op == 0) ||
+            ((op == 5) || ((op == 6) || ((op == 7) || ((op == 8) || ((op == 9) || (op == 21))))))
+        )
+    })) {
+        None
+    } else if ((head(head(xs)) == 76) &&
+        (nth(3, head(xs)) == u) &&
+        (!(nth(2, head(xs)) == u)) &&
+        (!(nth(2, head(xs)) == 11))) {
+        xa_obj_fs_x64_r11_ok_p(tail(xs), u)
+    } else {
+        let m = xa_be_x64_ccw_ins_gpr_mask(head(xs));
+        if ((m >= 0) && ((m & al_wrap((1 << 11))) == 0) && ((m & al_wrap((1 << (u & 63)))) == 0)) {
+            xa_obj_fs_x64_r11_ok_p(tail(xs), u)
+        } else {
+            None
+        }
+    }
+}
+
+// local
+fn xa_obj_fs_x64_r11_rw(xs: Val, u: Val, acc: Val) -> Val {
+    if xs.is_none() {
+        reverse(acc)
+    } else {
+        let ins = head(xs);
+        xa_obj_fs_x64_r11_rw(tail(xs), u, cons(
+            if ((head(ins) == 76) && (nth(3, ins) == u)) {
+                vec![76, nth(1, ins), nth(2, ins), 11]
+            } else {
+                ins
+            },
+            acc
+        ))
+    }
+}
+
+// local
+fn xa_obj_fs_x64_reuse_r11_zero(xs: Val, pre: Val) -> Val {
+    if xs.is_none() {
+        None
+    } else if ((head(head(xs)) == 163) &&
+        (nth(1, head(xs)) == nth(2, head(xs))) &&
+        (!(nth(1, head(xs)) == 0)) &&
+        (!(nth(1, head(xs)) == 11)) &&
+        al_truthy(&(xa_obj_fs_x64_r11_ok_p(tail(xs), nth(1, head(xs)))))) {
+        xa_rev_prepend(pre, xa_obj_fs_x64_r11_rw(tail(xs), nth(1, head(xs)), None))
+    } else if ((head(head(xs)) == 4) && (!(nth(1, head(xs)) == 11))) {
+        xa_obj_fs_x64_reuse_r11_zero(tail(xs), cons(head(xs), pre))
+    } else {
+        None
+    }
+}
+
 /// Emit one x86-64 freestanding export trampoline: single-load fast path + linearizable single-word atomic CAS slow path.
 // local
 fn xa_obj_fs_x64_tramp(d: Val, flbl: Val, idx: Val, fn_lbl_map: Val, td: Val, need: Val) -> Val {
@@ -2188,7 +2287,9 @@ fn xa_obj_fs_x64_tramp(d: Val, flbl: Val, idx: Val, fn_lbl_map: Val, td: Val, ne
     let params = xa_ffi_exp_params(d);
     let ret_ty = xa_ffi_exp_ret(d).to_string();
     let on_err = xa_ffi_exp_on_error(d);
-    let untag0 = xa_be_x64_leaf_untag_clone_try(d, flbl, idx, td);
+    let untag_r = xa_be_x64_leaf_untag_clone_try_ex(d, flbl, idx, td);
+    let untag0 = (if untag_r.is_none() { None } else { head(untag_r) });
+    let nnz_p = (if (!untag_r.is_none()) { tail(untag_r) } else { None });
     let clone0 = (if untag0.is_none() { xa_be_x64_leaf_clone_try(d, flbl, idx, td) } else { untag0 });
     let untag_p = (!untag0.is_none());
     let cl_res = (if (!clone0.is_none()) { cons(clone0, need) } else { (if (!(al_truthy(&(xa_obj_fs_call_sig_ok_p(params, ret_ty))))) { None } else { {
@@ -2209,18 +2310,55 @@ fn xa_obj_fs_x64_tramp(d: Val, flbl: Val, idx: Val, fn_lbl_map: Val, td: Val, ne
     if cl_res.is_none() {
         panic!("{}", concat("--freestanding requires zero-GC pure-scalar exports (failed on ", c_sym, ")"));
     } else {
-        let body = head(cl_res);
+        let body0 = head(cl_res);
         let need1 = tail(cl_res);
         let has64 = xa_obj_fs_x64_has_chk64_p(params);
+        let nn_fast_p = if al_truthy(&(untag_p)) {
+            (if al_truthy(&(has64)) { (xa_list_len(params) <= 5) } else { None })
+        } else {
+            None
+        };
+        let body1 = if (al_truthy(&(nn_fast_p)) && al_truthy(&(nnz_p)) && pairp(body0) && (head(head(body0)) == 0)) {
+            {
+                let dz = xa_obj_fs_x64_drop_rax0_zext(tail(body0), None);
+                if dz.is_none() {
+                    body0
+                } else {
+                    cons(head(body0), dz)
+                }
+            }
+        } else {
+            body0
+        };
+        let body = if (al_truthy(&(nn_fast_p)) && pairp(body1) && (head(head(body1)) == 0)) {
+            {
+                let rz = xa_obj_fs_x64_reuse_r11_zero(tail(body1), None);
+                if rz.is_none() {
+                    body1
+                } else {
+                    cons(head(body1), rz)
+                }
+            }
+        } else {
+            body1
+        };
         let l_slow = concat(".Lfs_slow_", c_sym);
         let l_ovf = concat(".Lfs_ovf_", c_sym);
         let l_tag = concat(".Lfs_tag_", c_sym);
+        let l_ok = (if al_truthy(&(nnz_p)) { concat(".Lfs_ok_", c_sym) } else { l_tag });
         let l_uninit = concat(".Lfs_uninit_", c_sym);
         let l_sh = concat(".Lfs_sh_", c_sym);
         let l_retu = concat(".Lfs_retu_", c_sym);
-        let g0a = cons(vec![16, 11, "rt_lib_fs_guard"], vec![vec![0, c_sym]]);
+        let g0a = cons(vec![16, 11, "rt_lib_fs_guard"], cons(vec![0, c_sym], vec![vec![51]]));
         let g0 = (if al_truthy(&(has64)) { g0a } else { cons(vec![10, 11, 0], g0a) });
-        let g1 = cons(vec![5, "ne", l_slow], xa_be_x64_leaf_chk_args_td(params, None, g0));
+        let g1 = cons(
+            vec![5, "ne", l_slow],
+            if al_truthy(&(nn_fast_p)) {
+                xa_be_x64_leaf_chk_nn_args(params, g0)
+            } else {
+                xa_be_x64_leaf_chk_args_td(params, None, g0)
+            }
+        );
         let g2 = if al_truthy(&(untag_p)) {
             cons(vec![0, l_tag], g1)
         } else {
@@ -2232,42 +2370,67 @@ fn xa_obj_fs_x64_tramp(d: Val, flbl: Val, idx: Val, fn_lbl_map: Val, td: Val, ne
         } else {
             s0
         };
-        let s2 = {
-            let __th_1 = s1;
+        let s1b = if al_truthy(&(nn_fast_p)) {
+            {
+                let __th_1 = s1;
+                let __th_2 = cons(vec![16, 0, "rt_lib_fs_guard"], __th_1);
+                let __th_3 = cons(vec![10, 0, 0], __th_2);
+                cons(vec![5, "e", l_ok], __th_3)
+            }
+        } else {
+            s1
+        };
+        let s1c = {
+            let __th_1 = s1b;
             let __th_2 = cons(vec![15, 10, "rt_lib_fs_guard"], __th_1);
             let __th_3 = cons(vec![4, 0, 2], __th_2);
             let __th_4 = cons(vec![27, 11, 11], __th_3);
             let __th_5 = cons(vec![74, 10, 0, 11], __th_4);
-            let __th_6 = cons(vec![5, "e", l_tag], __th_5);
+            let __th_6 = cons(vec![5, "e", l_ok], __th_5);
             let __th_7 = cons(vec![10, 0, 0], __th_6);
-            let __th_8 = cons(vec![5, "e", l_tag], __th_7);
-            let __th_9 = cons(vec![7, l_uninit], __th_8);
-            let __th_10 = cons(vec![0, l_ovf], __th_9);
-            let __th_11 = cons(vec![15, 10, "rt_lib_fs_guard"], __th_10);
-            let __th_12 = cons(vec![27, 0, 0], __th_11);
-            let __th_13 = cons(vec![4, 11, 2], __th_12);
+            let __th_8 = cons(vec![5, "e", l_ok], __th_7);
+            cons(vec![7, l_uninit], __th_8)
+        };
+        let s1d = if al_truthy(&(nnz_p)) {
+            {
+                let __th_1 = s1c;
+                let __th_2 = cons(vec![0, l_ok], __th_1);
+                let __th_3 = xa_be_x64_leaf_nn_test_rax(params, 0, None, __th_2);
+                let __th_4 = cons(vec![5, "e", l_tag], __th_3);
+                let __th_5 = cons(vec![27, 0, 0], __th_4);
+                cons(vec![21], __th_5)
+            }
+        } else {
+            s1c
+        };
+        let s2 = {
+            let __th_1 = s1d;
+            let __th_2 = cons(vec![0, l_ovf], __th_1);
+            let __th_3 = cons(vec![15, 10, "rt_lib_fs_guard"], __th_2);
+            let __th_4 = cons(vec![27, 0, 0], __th_3);
+            let __th_5 = cons(vec![4, 11, 2], __th_4);
+            let __th_6 = cons(vec![74, 10, 0, 11], __th_5);
+            let __th_7 = cons(vec![5, "e", l_retu], __th_6);
+            let __th_8 = cons(vec![10, 0, 2], __th_7);
+            let __th_9 = cons(vec![5, "e", l_retu], __th_8);
+            let __th_10 = cons(vec![0, l_uninit], __th_9);
+            let __th_11 = cons(vec![10, 0, 1], __th_10);
+            let __th_12 = cons(vec![5, "ne", l_sh], __th_11);
+            let __th_13 = cons(vec![4, 11, 4], __th_12);
             let __th_14 = cons(vec![74, 10, 0, 11], __th_13);
-            let __th_15 = cons(vec![5, "e", l_retu], __th_14);
-            let __th_16 = cons(vec![10, 0, 2], __th_15);
-            let __th_17 = cons(vec![5, "e", l_retu], __th_16);
-            let __th_18 = cons(vec![0, l_uninit], __th_17);
-            let __th_19 = cons(vec![10, 0, 1], __th_18);
-            let __th_20 = cons(vec![5, "ne", l_sh], __th_19);
-            let __th_21 = cons(vec![4, 11, 4], __th_20);
-            let __th_22 = cons(vec![74, 10, 0, 11], __th_21);
-            let __th_23 = cons(vec![5, "ne", l_slow], __th_22);
-            let __th_24 = cons(vec![7, l_retu], __th_23);
-            let __th_25 = cons(vec![0, l_sh], __th_24);
-            let __th_26 = cons(vec![10, 0, 3], __th_25);
-            let __th_27 = cons(vec![5, "e", concat(l_sh, "_w")], __th_26);
-            let __th_28 = cons(vec![10, 0, 5], __th_27);
-            let __th_29 = cons(vec![5, "ne", l_retu], __th_28);
-            let __th_30 = cons(vec![0, concat(l_sh, "_w")], __th_29);
-            let __th_31 = cons(vec![4, 11, 6], __th_30);
-            let __th_32 = cons(vec![74, 10, 0, 11], __th_31);
-            let __th_33 = cons(vec![5, "ne", l_slow], __th_32);
-            let __th_34 = cons(vec![0, l_retu], __th_33);
-            xa_obj_fs_x64_ret_err(ret_ty, on_err, __th_34)
+            let __th_15 = cons(vec![5, "ne", l_slow], __th_14);
+            let __th_16 = cons(vec![7, l_retu], __th_15);
+            let __th_17 = cons(vec![0, l_sh], __th_16);
+            let __th_18 = cons(vec![10, 0, 3], __th_17);
+            let __th_19 = cons(vec![5, "e", concat(l_sh, "_w")], __th_18);
+            let __th_20 = cons(vec![10, 0, 5], __th_19);
+            let __th_21 = cons(vec![5, "ne", l_retu], __th_20);
+            let __th_22 = cons(vec![0, concat(l_sh, "_w")], __th_21);
+            let __th_23 = cons(vec![4, 11, 6], __th_22);
+            let __th_24 = cons(vec![74, 10, 0, 11], __th_23);
+            let __th_25 = cons(vec![5, "ne", l_slow], __th_24);
+            let __th_26 = cons(vec![0, l_retu], __th_25);
+            xa_obj_fs_x64_ret_err(ret_ty, on_err, __th_26)
         };
         cons(xa_rev_prepend(g2, xa_append_fast(body, reverse(s2))), need1)
     }

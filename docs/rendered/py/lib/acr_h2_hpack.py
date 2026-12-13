@@ -340,23 +340,36 @@ def acr_h2_hpack__acr_h2_frame_rst_stream(sid: int, err_code: int) -> str:
 def acr_h2_hpack__acr_h2_frame_window_update(sid: int, inc: int) -> str:
     return acr_h2_hpack__acr_h2_encode_frame(8, 0, sid, acr_h2_hpack__u32_be((inc & 2147483647)))
 
-# Strip optional PADDED bytes from a validated DATA frame payload.
+# Strip optional PADDED bytes from a DATA frame payload, returning "" safely if empty or truncated.
 def acr_h2_hpack__strip_data_padding(flags: int, payload: str) -> str:
     if al_num_eq((flags & 8), 0):
         return payload
     else:
-        pad_len = al_at(payload, 0)
         plen = al_len(payload)
-        return al_sub(payload, 1, al_wrap((plen - pad_len)))
+        if al_num_eq(plen, 0):
+            return ""
+        else:
+            end = al_wrap((plen - al_at(payload, 0)))
+            if (end < 1):
+                return ""
+            else:
+                return al_sub(payload, 1, end)
 
-# Strip optional PADDED and PRIORITY fields from a validated HEADERS frame payload.
+# Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, returning "" safely if truncated.
 def acr_h2_hpack__strip_headers_envelope(flags: int, payload: str) -> str:
     is_padded = al_bool((not al_num_eq((flags & 8), 0)))
     is_prio = al_bool((not al_num_eq((flags & 32), 0)))
-    pad_len = (al_at(payload, 0) if al_truthy(is_padded) else 0)
-    start = al_wrap(((1 if al_truthy(is_padded) else 0) + (5 if al_truthy(is_prio) else 0)))
-    end = al_wrap((al_len(payload) - pad_len))
-    return al_sub(payload, start, end)
+    plen = al_len(payload)
+    if (al_truthy(is_padded) and al_num_eq(plen, 0)):
+        return ""
+    else:
+        pad_len = (al_at(payload, 0) if al_truthy(is_padded) else 0)
+        start = al_wrap(((1 if al_truthy(is_padded) else 0) + (5 if al_truthy(is_prio) else 0)))
+        end = al_wrap((plen - pad_len))
+        if (end < start):
+            return ""
+        else:
+            return al_sub(payload, start, end)
 
 # Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
 def acr_h2_hpack__parse_settings_loop(payload: str, off: int, plen: int, st: AcrH2Hpack__H2SettingsVals) -> AcrH2Hpack__H2SettingsVals:

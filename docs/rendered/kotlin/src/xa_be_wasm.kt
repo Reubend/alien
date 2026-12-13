@@ -2511,7 +2511,8 @@ fun xaBeWasmStubSpecs(): Any? {
                 null
             ),
             listOf("rt_wasm_host_return", null, null, null, null),
-            listOf("rt_wasm_sync_memlim", null, null, null, null)
+            listOf("rt_wasm_sync_memlim", null, null, null, null),
+            listOf("rt_wasm_leaf_cold", listOf("i32"), null, listOf(127L), null)
         )
     )
 }
@@ -2566,27 +2567,9 @@ fun xaBeWasmBufAppend(buf: Any?, cap: Any?, lenAddr: Any?, lsrc: Any?, ln: Any?,
 }
 
 // Append bytes copying [src, src+n) (i64 locals) to the last-error buffer (capped at 4095, NUL-terminated)
-// and mark `g_inited = 3` when initialized so pure-leaf fast paths detect dirty `lasterr` without a linear-memory load.
+// and mark `g_inited = 3` and `g_leaf_err = 3` so pure-leaf fast paths detect dirty `lasterr` without a linear-memory load.
 fun xaBeWasmLasterrAppend(lsrc: Any?, ln: Any?, lt: Any?, mc: Any?, acc: Any?): Any? {
-    return xaBeWasmAsm(
-        xaBeWasmBufAppend(
-            xaBeWasmLasterr(mc),
-            4095L,
-            xaBeWasmScratch(mc) + 24L,
-            lsrc,
-            ln,
-            lt,
-            true,
-            acc
-        ),
-        gget(xaBeWasmGInited()),
-        i32(2L),
-        op(70L),
-        `if`(64L),
-        i32(3L),
-        gset(xaBeWasmGInited()),
-        end()
-    )
+    return xaBeWasmLasterrAppendVec(lsrc, ln, lt, mc, acc)
 }
 
 // Load the table index only after checking the untagged closure address.
@@ -2946,6 +2929,7 @@ fun xaBeWasmStubBody(nm: Any?, mc: Any?): Any? {
                 )
             )
         ),
+        "rt_wasm_leaf_cold"(listOf(null, xaBeWasmLeafColdBody(mc))),
         `else`(xaBeWasmCompactStubBody(nm, mc))
     )
 }
@@ -4025,6 +4009,8 @@ fun xaBeWasmGenRtInit(mc: Any?): Any? {
         end(),
         i32(1L),
         gset(xaBeWasmGInited()),
+        i64(1152921504606846980L),
+        gset(xaBeWasmGLeafErr()),
         xaBeWasmInitTry(mc),
         i32(tc),
         i64(tc),
@@ -4049,6 +4035,8 @@ fun xaBeWasmGenRtInit(mc: Any?): Any? {
         xaBeWasmInitGcStress(mc),
         i32(2L),
         gset(xaBeWasmGInited()),
+        i64(0L),
+        gset(xaBeWasmGLeafErr()),
         xaBeWasmInitCatch(mc)
     )
     return listOf("__wasm_rt_init", null, null, null, a)
@@ -4313,6 +4301,8 @@ fun xaBeWasmGenExport(d: Any?, mc: Any?): Any? {
             mem(58L, 0L, 0L),
             i32(2L),
             gset(xaBeWasmGInited()),
+            i64(0L),
+            gset(xaBeWasmGLeafErr()),
             xaBeWasmPro(fx_2, mc),
             xaBeWasmExpParams(ps, 0L, fx_2, mc),
             xaBeWasmAccAppend(call),
@@ -4449,22 +4439,7 @@ fun xaBeWasmGenHelpers(mc: Any?, libPfx: Any?): Any? {
             xaBeWasmAsm(null, i64(0L), gset(xaBeWasmGImpRec()), callFn("rt_wasm_reset_state", mc))
         ),
         listOf(pfx + "alien_abi_version", null, listOf(127L), null, xaObjWasmI32Const(1L, null)),
-        listOf(
-            pfx + "alien_last_error",
-            null,
-            listOf(127L),
-            null,
-            xaBeWasmAsm(
-                null,
-                i32(xaBeWasmLasterr(mc)),
-                mem(45L, 0L, 0L),
-                `if`(127L),
-                i32(xaBeWasmLasterr(mc)),
-                `else`(),
-                i32(0L),
-                end()
-            )
-        ),
+        listOf(pfx + "alien_last_error", null, listOf(127L), null, xaBeWasmLastErrorBody(mc)),
         listOf(
             "alien_wasm_gc_stress",
             listOf(127L),
@@ -4715,6 +4690,9 @@ fun xaBeWasmOwnData(): Any? {
         listOf(48L, xaBeWasmMsgOob()),
         listOf(0L, "rt_wasm_msg_stk"),
         listOf(48L, xaBeWasmMsgStk()),
+        listOf(0L, "rt_wasm_msg_i64ovf"),
+        listOf(48L, xaBeWasmMsgI64ovf()),
+        listOf(49L, 1L),
         listOf(50L),
         listOf(0L, "rt_wasm_image_end")
     )
@@ -6035,7 +6013,8 @@ fun xaBeWasmGlobals(memlim: Any?, ffiBase: Any?, ffiLimit: Any?, mc: Any?): Any?
         xaBeWasmG64(memlim - 4L),
         xaBeWasmG64(memlim - 8L),
         xaBeWasmG64(memlim - 16L),
-        xaBeWasmG32(0L)
+        xaBeWasmG32(0L),
+        xaBeWasmG64(0L)
     )
 }
 

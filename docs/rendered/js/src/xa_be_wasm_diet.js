@@ -7965,44 +7965,50 @@ function xaBeWasmFastBuiltinP(s) {
                         (
                           al_equal(s, "rt_wasm_reset_state") ||
                           (
-                            al_equal(s, "rt_wasm_restore_state") ||
+                            al_equal(s, "rt_wasm_leaf_cold") ||
                             (
-                              al_equal(s, "rt_wasm_image_end") ||
+                              al_equal(s, "rt_wasm_msg_i64ovf") ||
                               (
-                                al_equal(s, "rt_wasm_mmap_base") ||
+                                al_equal(s, "rt_wasm_restore_state") ||
                                 (
-                                  al_equal(s, "rt_wasm_mm_brk") ||
+                                  al_equal(s, "rt_wasm_image_end") ||
                                   (
-                                    al_equal(s, "rt_wasm_mm_free") ||
+                                    al_equal(s, "rt_wasm_mmap_base") ||
                                     (
-                                      al_equal(s, "rt_wasm_ffi_base") ||
+                                      al_equal(s, "rt_wasm_mm_brk") ||
                                       (
-                                        al_equal(s, "rt_wasm_ffi_extent") ||
+                                        al_equal(s, "rt_wasm_mm_free") ||
                                         (
-                                          al_equal(s, "rt_wasm_ffi_free_head") ||
+                                          al_equal(s, "rt_wasm_ffi_base") ||
                                           (
-                                            al_equal(s, "rt_wasm_ffi_limit") ||
+                                            al_equal(s, "rt_wasm_ffi_extent") ||
                                             (
-                                              al_equal(s, "rt_wasm_msg_oob") ||
+                                              al_equal(s, "rt_wasm_ffi_free_head") ||
                                               (
-                                                al_equal(s, "rt_wasm_msg_stk") ||
+                                                al_equal(s, "rt_wasm_ffi_limit") ||
                                                 (
-                                                  al_equal(s, "rt_wasm_sp_nl") ||
+                                                  al_equal(s, "rt_wasm_msg_oob") ||
                                                   (
-                                                    al_equal(s, "rt_wasm_tail_argv") ||
+                                                    al_equal(s, "rt_wasm_msg_stk") ||
                                                     (
-                                                      al_equal(s, "rt_wasm_scratch_cells") ||
+                                                      al_equal(s, "rt_wasm_sp_nl") ||
                                                       (
-                                                        al_equal(s, "rt_wasm_static_str_t") ||
+                                                        al_equal(s, "rt_wasm_tail_argv") ||
                                                         (
-                                                          al_equal(s, "rt_wasm_static_sym_t") ||
+                                                          al_equal(s, "rt_wasm_scratch_cells") ||
                                                           (
-                                                            al_equal(s, "rt_semi_size") ||
+                                                            al_equal(s, "rt_wasm_static_str_t") ||
                                                             (
-                                                              al_equal(s, "rt_hash_seed") ||
+                                                              al_equal(s, "rt_wasm_static_sym_t") ||
                                                               (
-                                                                al_equal(s, "rt_val_empty_str") ||
-                                                                (al_equal(s, "rt_str_empty") || (al_equal(s, "rt_val_t") || al_equal(s, "rt_main_stk_limit")))
+                                                                al_equal(s, "rt_semi_size") ||
+                                                                (
+                                                                  al_equal(s, "rt_hash_seed") ||
+                                                                  (
+                                                                    al_equal(s, "rt_val_empty_str") ||
+                                                                    (al_equal(s, "rt_str_empty") || (al_equal(s, "rt_val_t") || al_equal(s, "rt_main_stk_limit")))
+                                                                  )
+                                                                )
                                                               )
                                                             )
                                                           )

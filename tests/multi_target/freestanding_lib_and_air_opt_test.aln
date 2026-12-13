@@ -2592,6 +2592,77 @@
                              " w32=" (str (at cw32 0)) "/" (at xw32 1) " a64=" (str (at ca64 0)) "/" (at xa64 1)
                              " avx=" (str avx-emitted) " up2=" (at up2 1) " un3=" (at un3 1) " uv1=" (at uv1 1))) 1))))
 
+;; Adversarial regressions for Swing 152B leaf untagging, nnz specialization, x86-64 peepholes, and Wasm32 leaf errors:
+;; (1) nz-sel & nz-xor: non-param `select`/`fxxor` roots inside `(l.ge or_tree 0)` MUST NOT be dropped by nnz;
+;; (2) nz-six: 6-param conjunction MUST remain sound on x86-64 freestanding (no nn-fast-p for >5 params) and Wasm32;
+;; (3) peep-pin & swap-pin: pins cmov hoist, imul $33 refold, sub->cmp flag reuse, and Wasm32 `LispError: ` ovf prefix.
+(def run-nnz-regress-tests ((work str)) -> i64 (!io !fs !exec)
+  (let* ((f-aln (cat work "/nnz_reg.aln")) (f-o (cat work "/nnz_reg.o"))
+         (f-c (cat work "/nnz_reg.c")) (f-bin (cat work "/nnz_reg"))
+         (f-w (cat work "/nnz_reg.wasm")) (f-js (cat work "/nnz_reg.mjs"))
+         (src (cat
+                "(def nz-sel ((a i64) (b i64)) -> i64\n"
+                "  (if (fx>= (fxor (fxor a b) (if (fx= a 1) -1 0)) 0) (if (fx<= a b) 1 0) 0))\n"
+                "(def nz-xor ((a i64) (b i64)) -> i64\n"
+                "  (if (fx>= (fxor (fxor a b) (fxxor a (fx- 0 b))) 0) (if (fx<= a b) 1 0) 0))\n"
+                "(def nz-six ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64)) -> i64\n"
+                "  (if (fx>= a 0) (if (fx>= b 0) (if (fx>= c 0) (if (fx>= d 0) (if (fx>= e 0) (if (fx>= f 0)\n"
+                "    (if (fx<= a b) (if (fx<= c (fx- b a)) (if (fx<= d (fx- f e)) 1 0) 0) 0) 0) 0) 0) 0) 0) 0))\n"
+                "(def peep-pin ((a i64) (b i64)) -> i64\n"
+                "  (let* ((t1 (cond ((fx>= a 85) 0) ((fx<= a 55) 1000) (t (fx* (fx- 85 a) 33))))\n"
+                "         (p1 (cond ((fx>= b 3000) 0) ((fx<= b 1000) 1000) (t (fxshr (fx- 3000 b) 1)))))\n"
+                "    (if (fx< t1 p1) t1 p1)))\n"
+                "(def swap-pin ((a i64) (b i64)) -> i64\n"
+                "  (let ((d (fx- a b))) (if (fx<= b a) d (fx- 0 d))))\n"
+                "(export-c \"nz_sel\" nz-sel ((a i64) (b i64)) -> i64)\n"
+                "(export-c \"nz_xor\" nz-xor ((a i64) (b i64)) -> i64)\n"
+                "(export-c \"nz_six\" nz-six ((a i64) (b i64) (c i64) (d i64) (e i64) (f i64)) -> i64)\n"
+                "(export-c \"peep_pin\" peep-pin ((a i64) (b i64)) -> i64)\n"
+                "(export-c \"swap_pin\" swap-pin ((a i64) (b i64)) -> i64)\n"))
+         (_ (write-file f-aln src))
+         (rf (sh/exec-cmd (list "build/alien" "--target" "x86-64-linux" "--lib" "--freestanding" "-O2" "--lib-prefix" "nz_" "--file" f-aln "--out-obj" f-o) ""))
+         (_ (write-file f-c (cat
+                              "#include <stdint.h>\n"
+                              "int nz_alien_lib_init(void); const char *nz_alien_last_error(void);\n"
+                              "int64_t nz_sel(int64_t,int64_t), nz_xor(int64_t,int64_t);\n"
+                              "int64_t nz_six(int64_t,int64_t,int64_t,int64_t,int64_t,int64_t);\n"
+                              "int64_t peep_pin(int64_t,int64_t), swap_pin(int64_t,int64_t);\n"
+                              "int main(void) {\n"
+                              "  if (nz_alien_lib_init() != 0) return 1;\n"
+                              "  int64_t hi = (1LL<<60)-1, lo = -(1LL<<60);\n"
+                              "  if (nz_sel(1, 2) != 0 || nz_sel(2, 2) != 1 || nz_sel(-1, 2) != 0 || nz_sel(2, 1) != 0 || nz_sel(hi, hi) != 1 || nz_sel(lo, hi) != 0) return 2;\n"
+                              "  if (nz_xor(1, 2) != 0 || nz_xor(0, 0) != 1 || nz_xor(-1, 2) != 0 || nz_xor(3, 5) != 0 || nz_xor(5, 5) != 0) return 3;\n"
+                              "  if (nz_six(-1, 5, 0, 0, 0, 5) != 0 || nz_six(0, 5, 0, 0, 0, -1) != 0 || nz_six(1, 5, 2, 1, 2, 5) != 1) return 4;\n"
+                              "  if (nz_six(1, 5, 5, 1, 2, 5) != 0 || nz_six(hi, hi, 0, 0, 0, hi) != 1 || nz_six(lo, hi, 0, 0, 0, hi) != 0) return 5;\n"
+                              "  if (peep_pin(70, 2000) != 495 || peep_pin(40, 500) != 1000 || peep_pin(90, 500) != 0 || peep_pin(60, 2500) != 250) return 6;\n"
+                              "  if (peep_pin(lo, lo) != 1000 || peep_pin(hi, 0) != 0 || swap_pin(10, 3) != 7 || swap_pin(3, 10) != 7) return 7;\n"
+                              "  if (nz_alien_last_error() != 0) return 8;\n"
+                              "  return 0;\n}\n")))
+         (rc (if (fx= (at rf 0) 0) (sh/exec-cmd (list "clang" "-O2" f-c f-o "-o" f-bin) "") rf))
+         (rx (if (fx= (at rc 0) 0) (sh/exec-cmd (list f-bin) "") rc))
+         (rd (if (fx= (at rf 0) 0) (sh/exec-cmd (list "objdump" "-d" f-o) "") rf))
+         (has-imul (and (fx= (at rd 0) 0) (s/contains (at rd 1) "imul   $0x21")))
+         (rw (sh/exec-cmd (list "build/alien" "--target" "wasm32-unknown-unknown" "--lib" "--wasm-embedded" "--wasm-max-pages" "1" "-O2" "--verify-ir" "--file" f-aln "--out-obj" f-w) ""))
+         (_ (write-file f-js (cat
+                               "import fs from 'node:fs';\n"
+                               "const e = new WebAssembly.Instance(new WebAssembly.Module(fs.readFileSync(process.argv[2]))).exports;\n"
+                               "const hi = (1n << 60n) - 1n, lo = -(1n << 60n);\n"
+                               "if (e.nz_sel(1n, 2n) !== 0n || e.nz_sel(2n, 2n) !== 1n || e.nz_sel(-1n, 2n) !== 0n || e.nz_sel(2n, 1n) !== 0n || e.nz_sel(hi, hi) !== 1n || e.nz_sel(lo, hi) !== 0n) process.exit(2);\n"
+                               "if (e.nz_xor(1n, 2n) !== 0n || e.nz_xor(0n, 0n) !== 1n || e.nz_xor(-1n, 2n) !== 0n || e.nz_xor(3n, 5n) !== 0n || e.nz_xor(5n, 5n) !== 0n) process.exit(3);\n"
+                               "if (e.nz_six(-1n, 5n, 0n, 0n, 0n, 5n) !== 0n || e.nz_six(0n, 5n, 0n, 0n, 0n, -1n) !== 0n || e.nz_six(1n, 5n, 2n, 1n, 2n, 5n) !== 1n) process.exit(4);\n"
+                               "if (e.nz_six(1n, 5n, 5n, 1n, 2n, 5n) !== 0n || e.nz_six(hi, hi, 0n, 0n, 0n, hi) !== 1n || e.nz_six(lo, hi, 0n, 0n, 0n, hi) !== 0n) process.exit(5);\n"
+                               "if (e.peep_pin(70n, 2000n) !== 495n || e.peep_pin(40n, 500n) !== 1000n || e.peep_pin(90n, 500n) !== 0n || e.peep_pin(60n, 2500n) !== 250n) process.exit(6);\n"
+                               "if (e.peep_pin(lo, lo) !== 1000n || e.peep_pin(hi, 0n) !== 0n || e.swap_pin(10n, 3n) !== 7n || e.swap_pin(3n, 10n) !== 7n) process.exit(7);\n"
+                               "let trapped = false; try { e.peep_pin(1n << 60n, 0n); } catch (_) { trapped = true; }\n"
+                               "const m = new Uint8Array(e.memory.buffer); let em = '';\n"
+                               "for (let q = e.alien_last_error(); q && m[q]; ++q) em += String.fromCharCode(m[q]);\n"
+                               "if (!trapped || !em.startsWith('LispError: ') || !em.includes('61-bit i64 range')) process.exit(8);\n"
+                               "if (e.peep_pin(70n, 2000n) !== 495n || e.alien_last_error() !== 0) process.exit(9);\n")))
+         (rn (if (fx= (at rw 0) 0) (sh/exec-cmd (list "node" f-js f-w) "") rw)))
+    (if (and (fx= (at rx 0) 0) has-imul (fx= (at rn 0) 0))
+      (progn (print "[PASS] Swing 152B nnz/peephole regressions: nz-sel + nz-xor + nz-six + peep-pin(imul $0x21) + swap-pin + Wasm32 LispError prefix (x64+w32)") 0)
+      (progn (print-err (cat "[FAIL] Swing 152B nnz/peephole regressions: x64=" (str (at rx 0)) " imul=" (str has-imul) " w32=" (str (at rn 0)) " " (at rn 2))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -2631,7 +2702,8 @@
          (raw22 (run-awfy-r13-redteam-tests work))
          (raw23 (run-air-verify-and-r7m-regress-tests work))
          (raw24 (run-awfy-r16-soundness-tests work))
+         (rnnz (run-nnz-regress-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 raw24)))))))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 rnnz))))))))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

@@ -1991,7 +1991,8 @@ xa_be_wasm_stub_specs() ->
                 nil
             ],
             ["rt_wasm_host_return", nil, nil, nil, nil],
-            ["rt_wasm_sync_memlim", nil, nil, nil, nil]
+            ["rt_wasm_sync_memlim", nil, nil, nil, nil],
+            ["rt_wasm_leaf_cold", ["i32"], nil, [127], nil]
         ]
     ).
 
@@ -2007,21 +2008,9 @@ xa_be_wasm_buf_append(Buf, Cap, LenAddr, Lsrc, Ln, Lt, NulTermP, Acc) ->
     end.
 
 %% Append bytes copying [src, src+n) (i64 locals) to the last-error buffer (capped at 4095, NUL-terminated)
-%% and mark `g_inited = 3` when initialized so pure-leaf fast paths detect dirty `lasterr` without a linear-memory load.
+%% and mark `g_inited = 3` and `g_leaf_err = 3` so pure-leaf fast paths detect dirty `lasterr` without a linear-memory load.
 xa_be_wasm_lasterr_append(Lsrc, Ln, Lt, Mc, Acc) ->
-    xa_be_wasm_asm(
-        xa_be_wasm_buf_append(
-            xa_be_wasm_lasterr(Mc),
-            4095,
-            (xa_be_wasm_scratch(Mc) + 24),
-            Lsrc,
-            Ln,
-            Lt,
-            true,
-            Acc
-        ),
-        [gget(xa_be_wasm_g_inited()), i32(2), op(70), nil, i32(3), gset(xa_be_wasm_g_inited()), end_()]
-    ).
+    xa_be_wasm_lasterr_append_vec(Lsrc, Ln, Lt, Mc, Acc).
 
 %% Load the table index only after checking the untagged closure address.
 xa_be_wasm_load_clo_index(Clo, Fx, Mc, Acc) ->
@@ -2145,7 +2134,7 @@ xa_be_wasm_stub_body(Nm, Mc) ->
                 nil,
                 [msize(), op(173), i64(16), op(134), i64(4096), op(125), ltee(0), gget(xa_be_wasm_g_memlim()), op(82), nil, lget(0), gset(xa_be_wasm_g_memlim()), xa_be_wasm_sync_lims([1, 2, 4, 8, 16]), end_()]
             )
-        ]), else_(xa_be_wasm_compact_stub_body(Nm, Mc))]
+        ]), ("rt_wasm_leaf_cold")([nil, xa_be_wasm_leaf_cold_body(Mc)]), else_(xa_be_wasm_compact_stub_body(Nm, Mc))]
     ).
 
 %% Body of an outlined bounds-checked address check `(addr: i64) -> i32` for width nb (1/2/4/8/16).
@@ -2848,12 +2837,12 @@ xa_be_wasm_gen_rt_init(Mc) ->
     Tc = xa_be_wasm_tc_base(),
     A = xa_be_wasm_asm(
         nil,
-        [gget(xa_be_wasm_g_inited()), i32(2), op(78), nil, ret(), end_(), gget(xa_be_wasm_g_inited()), nil, xa_be_wasm_exit_throw(Mc), end_(), i32(1), gset(xa_be_wasm_g_inited()), xa_be_wasm_init_try(Mc), i32(Tc), i64(Tc), mem(55, 3, 0), i32((Tc + 504)), i64(
+        [gget(xa_be_wasm_g_inited()), i32(2), op(78), nil, ret(), end_(), gget(xa_be_wasm_g_inited()), nil, xa_be_wasm_exit_throw(Mc), end_(), i32(1), gset(xa_be_wasm_g_inited()), i64(1152921504606846980), gset(xa_be_wasm_g_leaf_err()), xa_be_wasm_init_try(Mc), i32(Tc), i64(Tc), mem(55, 3, 0), i32((Tc + 504)), i64(
             case al_truthy(maps:get("mcu-nogc", Mc, nil)) of
                 true -> 12288;
                 false -> 266240
             end
-        ), mem(55, 3, 0), xa_be_wasm_init_sync_memlim(Mc), xa_be_wasm_addr32("rt_wasm_mm_brk", 0), xa_be_wasm_addr64("rt_wasm_mmap_base", 0), mem(55, 3, 0), xa_be_wasm_init_ffi_arena(Mc), i64(xa_be_wasm_shadow_hi(Mc)), gset(xa_be_wasm_g_ssp()), i64(0), gset(xa_be_wasm_g_fp()), i64(0), i64(0), i64(xa_be_wasm_mg(Mc, "nursery")), call_fn("rt_init_main_tc", Mc), xa_be_wasm_init_call_prog(Mc), xa_be_wasm_init_gc_stress(Mc), i32(2), gset(xa_be_wasm_g_inited()), xa_be_wasm_init_catch(Mc)]
+        ), mem(55, 3, 0), xa_be_wasm_init_sync_memlim(Mc), xa_be_wasm_addr32("rt_wasm_mm_brk", 0), xa_be_wasm_addr64("rt_wasm_mmap_base", 0), mem(55, 3, 0), xa_be_wasm_init_ffi_arena(Mc), i64(xa_be_wasm_shadow_hi(Mc)), gset(xa_be_wasm_g_ssp()), i64(0), gset(xa_be_wasm_g_fp()), i64(0), i64(0), i64(xa_be_wasm_mg(Mc, "nursery")), call_fn("rt_init_main_tc", Mc), xa_be_wasm_init_call_prog(Mc), xa_be_wasm_init_gc_stress(Mc), i32(2), gset(xa_be_wasm_g_inited()), i64(0), gset(xa_be_wasm_g_leaf_err()), xa_be_wasm_init_catch(Mc)]
     ),
     ["__wasm_rt_init", nil, nil, nil, A].
 
@@ -3079,7 +3068,7 @@ xa_be_wasm_gen_export(D, Mc) ->
             end,
             Body = xa_be_wasm_asm(
                 nil,
-                [call_fn("__wasm_rt_init", Mc), i32((xa_be_wasm_scratch(Mc) + 24)), i32(0), mem(54, 2, 0), i32(xa_be_wasm_lasterr(Mc)), i32(0), mem(58, 0, 0), i32(2), gset(xa_be_wasm_g_inited()), xa_be_wasm_pro(Fx, Mc), xa_be_wasm_exp_params(Ps, 0, Fx, Mc), xa_be_wasm_acc_append(Call), xa_be_wasm_ffi_out(Ret, Mc)]
+                [call_fn("__wasm_rt_init", Mc), i32((xa_be_wasm_scratch(Mc) + 24)), i32(0), mem(54, 2, 0), i32(xa_be_wasm_lasterr(Mc)), i32(0), mem(58, 0, 0), i32(2), gset(xa_be_wasm_g_inited()), i64(0), gset(xa_be_wasm_g_leaf_err()), xa_be_wasm_pro(Fx, Mc), xa_be_wasm_exp_params(Ps, 0, Fx, Mc), xa_be_wasm_acc_append(Call), xa_be_wasm_ffi_out(Ret, Mc)]
             ),
             A0 = xa_be_wasm_helper_guard(Sv, Bt, Body, xa_be_wasm_ffi_err_val(Ret, xa_ffi_exp_on_error(D), nil), Mc),
             [
@@ -3186,16 +3175,7 @@ xa_be_wasm_gen_helpers(Mc, LibPfx) ->
             xa_be_wasm_asm(nil, [i64(0), gset(xa_be_wasm_g_imp_rec()), call_fn("rt_wasm_reset_state", Mc)])
         ],
         [(Pfx ++ "alien_abi_version"), nil, [127], nil, xa_obj_wasm_i32_const(1, nil)],
-        [
-            (Pfx ++ "alien_last_error"),
-            nil,
-            [127],
-            nil,
-            xa_be_wasm_asm(
-                nil,
-                [i32(xa_be_wasm_lasterr(Mc)), mem(45, 0, 0), nil, i32(xa_be_wasm_lasterr(Mc)), else_(), i32(0), end_()]
-            )
-        ],
+        [(Pfx ++ "alien_last_error"), nil, [127], nil, xa_be_wasm_last_error_body(Mc)],
         [
             "alien_wasm_gc_stress",
             [127],
@@ -3441,6 +3421,9 @@ xa_be_wasm_own_data() ->
         [48, xa_be_wasm_msg_oob()],
         [0, "rt_wasm_msg_stk"],
         [48, xa_be_wasm_msg_stk()],
+        [0, "rt_wasm_msg_i64ovf"],
+        [48, xa_be_wasm_msg_i64ovf()],
+        [49, 1],
         [50],
         [0, "rt_wasm_image_end"]
     ].
@@ -4753,7 +4736,8 @@ xa_be_wasm_globals(Memlim, FfiBase, FfiLimit, Mc) ->
         xa_be_wasm_g64((Memlim - 4)),
         xa_be_wasm_g64((Memlim - 8)),
         xa_be_wasm_g64((Memlim - 16)),
-        xa_be_wasm_g32(0)
+        xa_be_wasm_g32(0),
+        xa_be_wasm_g64(0)
     ].
 
 %% Alien semantics helpers

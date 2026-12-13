@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 124 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 147 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1479,6 +1479,52 @@ func xaBeX64LeafChkI64OrLoop(params any, gi any, seenI64 any, acc any) any {
 	}
 }
 
+// Emit non-negative fast-filter `((a0 | a1 | ...) >>> 60)` OR'd into `r11` (leaves `rax` = top nibble, `r11` = guard | top nibble).
+// local
+func xaBeX64LeafChkNnLoop(params any, gi any, seen any, acc any) any {
+	if (params == nil) {
+		if alTruthy(seen) {
+			return alCons([]any{25, 11, 0}, alCons([]any{35, 0, 60}, acc))
+		} else {
+			return acc
+		}
+	} else {
+		fty := xaBeX64ParamFty(alHead(params))
+		if alEqual(fty, "f64") {
+			return xaBeX64LeafChkNnLoop(alTail(params), gi, seen, acc)
+		} else {
+			reg := nth(gi, []any{7, 6, 2, 1, 8, 9})
+			a1 := func() any { if alTruthy(seen) { return alCons([]any{25, 0, reg}, acc) }; return alCons([]any{1, 0, reg}, acc) }()
+			return xaBeX64LeafChkNnLoop(alTail(params), alWrap((gi + 1)), true, a1)
+		}
+	}
+}
+
+// Emit fast non-negative 60-bit filter `(a0 | a1 | ...) >>> 60` into `rax` and OR into `r11` onto `acc`.
+func xaBeX64LeafChkNnArgs(params any, acc any) any {
+	return xaBeX64LeafChkNnLoop(params, 0, nil, acc)
+}
+
+// Emit `(a0 | a1 | ...) >>> 60` into `rax` (sets ZF iff all integer params are in `[0, 2^60-1]`).
+func xaBeX64LeafNnTestRax(params any, gi any, seen any, acc any) any {
+	if (params == nil) {
+		if alTruthy(seen) {
+			return alCons([]any{35, 0, 60}, acc)
+		} else {
+			return acc
+		}
+	} else {
+		fty := xaBeX64ParamFty(alHead(params))
+		if alEqual(fty, "f64") {
+			return xaBeX64LeafNnTestRax(alTail(params), gi, seen, acc)
+		} else {
+			reg := nth(gi, []any{7, 6, 2, 1, 8, 9})
+			a1 := func() any { if alTruthy(seen) { return alCons([]any{25, 0, reg}, acc) }; return alCons([]any{1, 0, reg}, acc) }()
+			return xaBeX64LeafNnTestRax(alTail(params), alWrap((gi + 1)), true, a1)
+		}
+	}
+}
+
 // Emit target-aware 61-bit range checks for all integer/pointer params onto reversed accumulator `acc`.
 func xaBeX64LeafChkArgsTd(params any, win64P any, acc any) any {
 	ni64 := xaBeX64LeafCntI64(params, 0)
@@ -2322,7 +2368,7 @@ func xaBeLeafUtDagCollect(wl any, rx any, bdef any, fdef any, pAl any, seen any,
 						alPut(seen, v, true),
 						alCons(v, ord),
 					)
-				} else if ((alEqual(op, "l.add") || alEqual(op, "l.sub")) && (xaListLen(as) == 2)) {
+				} else if ((alEqual(op, "l.add") || alEqual(op, "l.sub") || alEqual(op, "l.mul")) && (xaListLen(as) == 2)) {
 					w1 := func() any { if alEq(xaAirVOpTag(nth(0, as)), alSym("var")) { return alCons(xaAirVOpArg1(nth(0, as)), rest) }; return rest }()
 					w2 := func() any { if alEq(xaAirVOpTag(nth(1, as)), alSym("var")) { return alCons(xaAirVOpArg1(nth(1, as)), w1) }; return w1 }()
 					return xaBeLeafUtDagCollect(w2, rx, bdef, fdef, pAl, alPut(seen, v, true), alCons(v, ord))
@@ -2395,6 +2441,109 @@ func xaBeLeafUtIvOp(o any, rx any, xlo any, xhi any, ivm any, fdef any, pAl any)
 	}
 }
 
+// Absolute value of integer `x` for Stage-0 interval product bounds.
+// local
+func xaBeLeafUtAbs(x any) any {
+	if (x < 0) {
+		return (0 - x)
+	} else {
+		return x
+	}
+}
+
+// True when operand `o` is a raw `l.sar` result (not a scaled multiple-of-8 tagged word).
+// local
+func xaBeLeafUtIsSarOpP(o any, fdef any) any {
+	return alAnd(
+		alEq(xaAirVOpTag(o), alSym("var")),
+		func() any {
+			return func() any {
+				di := alGet(fdef, xaAirVOpArg1(o))
+				return ((!(di == nil)) && alEqual(alStr(xaAirInstOp(di)), "l.sar"))
+			}()
+		},
+	)
+}
+
+// Return the unscaled source operand of `(l.sar src (i 3))` when `o` is that `var`, else nil.
+// local
+func xaBeLeafUtSar3Src(o any, fdef any) any {
+	if (!(alEq(xaAirVOpTag(o), alSym("var")))) {
+		return nil
+	} else {
+		di := alGet(fdef, xaAirVOpArg1(o))
+		if ((!(di == nil)) &&
+			alEqual(alStr(xaAirInstOp(di)), "l.sar") &&
+			(xaListLen(xaAirInstArgs(di)) == 2) &&
+			alEqual(nth(1, xaAirInstArgs(di)), []any{alSym("imm-i"), 3})) {
+			return nth(0, xaAirInstArgs(di))
+		} else {
+			return nil
+		}
+	}
+}
+
+// Evaluate exact unscaled product interval `[lo, hi]` for tagged `(l.mul (l.sar s0 3) s1)` or commuted form, or nil.
+// local
+func xaBeLeafUtMulIv(a0 any, a1 any, rx any, xlo any, xhi any, ivm any, fdef any, pAl any) any {
+	u0 := xaBeLeafUtSar3Src(a0, fdef)
+	u1 := func() any { if (u0 == nil) { return xaBeLeafUtSar3Src(a1, fdef) }; return nil }()
+	p0 := func() any {
+		if ((!(u0 == nil)) && (!(alTruthy(xaBeLeafUtIsSarOpP(a1, fdef))))) {
+			return alCons(u0, a1)
+		} else if ((!(u1 == nil)) && (!(alTruthy(xaBeLeafUtIsSarOpP(a0, fdef))))) {
+			return alCons(u1, a0)
+		} else {
+			return nil
+		}
+	}()
+	if (p0 == nil) {
+		return nil
+	} else {
+		iv1 := xaBeLeafUtIvOp(alHead(p0), rx, xlo, xhi, ivm, fdef, pAl)
+		iv2 := xaBeLeafUtIvOp(alTail(p0), rx, xlo, xhi, ivm, fdef, pAl)
+		if ((iv1 == nil) || (iv2 == nil)) {
+			return nil
+		} else {
+			a := alHead(iv1)
+			b := alTail(iv1)
+			c := alHead(iv2)
+			d := alTail(iv2)
+			m1 := func() any {
+				aa := xaBeLeafUtAbs(a)
+				ab := xaBeLeafUtAbs(b)
+				if (aa > ab) {
+					return aa
+				} else {
+					return ab
+				}
+			}()
+			m2 := func() any {
+				ac := xaBeLeafUtAbs(c)
+				ad := xaBeLeafUtAbs(d)
+				if (ac > ad) {
+					return ac
+				} else {
+					return ad
+				}
+			}()
+			if (!((m1 <= 1000000000) && (m2 <= 1000000000) && ((m1 == 0) || (m2 <= alDiv(1000000000000000, m1))))) {
+				return nil
+			} else {
+				p1 := (a * c)
+				p2 := (a * d)
+				p3 := (b * c)
+				p4 := (b * d)
+				mn1 := func() any { if (p1 < p2) { return p1 }; return p2 }()
+				mn2 := func() any { if (p3 < p4) { return p3 }; return p4 }()
+				mx1 := func() any { if (p1 > p2) { return p1 }; return p2 }()
+				mx2 := func() any { if (p3 > p4) { return p3 }; return p4 }()
+				return alCons(func() any { if (mn1 < mn2) { return mn1 }; return mn2 }(), func() any { if (mx1 > mx2) { return mx1 }; return mx2 }())
+			}
+		}
+	}
+}
+
 // local
 func xaBeLeafUtIvOk(lo any, hi any) any {
 	return ((lo >= -1000000000000000) && (hi <= 1000000000000000))
@@ -2435,6 +2584,8 @@ func xaBeLeafUtDagEval(insts any, i any, n any, seen any, rx any, xlo any, xhi a
 					} else {
 						return alCons((alHead(a) - alTail(b)), (alTail(a) - alHead(b)))
 					}
+				} else if alEqual(op, "l.mul") {
+					return xaBeLeafUtMulIv(nth(0, as), nth(1, as), rx, xlo, xhi, ivm, fdef, pAl)
 				} else if alEqual(op, "l.shl") {
 					a := xaBeLeafUtIvOp(nth(0, as), rx, xlo, xhi, ivm, fdef, pAl)
 					sh := xaAirVOpArg1(nth(1, as))
@@ -2545,8 +2696,30 @@ func xaBeLeafUtTryClampEv(b2 any, c1 any, wt1 any, evOp any, insts any, n any, b
 	}
 }
 
+// Try pairing a single `l.select` arm (`c1`, `wt1`, `ev-op`) with every dominating `br` bound in `dbs`.
 // local
-func xaBeLeafUtScanClamps(insts any, i any, n any, bdef any, fdef any, pAl any, uc any, aok any) any {
+func xaBeLeafUtTryDomClamps(dbs any, c1 any, wt1 any, evOp any, insts any, n any, bdef any, fdef any, pAl any, uc any, aok any) any {
+	if (dbs == nil) {
+		return aok
+	} else {
+		return xaBeLeafUtTryDomClamps(
+			alTail(dbs),
+			c1,
+			wt1,
+			evOp,
+			insts,
+			n,
+			bdef,
+			fdef,
+			pAl,
+			uc,
+			xaBeLeafUtTryClampEv(alHead(dbs), c1, wt1, evOp, insts, n, bdef, fdef, pAl, uc, aok),
+		)
+	}
+}
+
+// local
+func xaBeLeafUtScanClamps(insts any, i any, n any, bdef any, fdef any, pAl any, uc any, dbs any, aok any) any {
 	if (i >= n) {
 		return aok
 	} else {
@@ -2557,9 +2730,11 @@ func xaBeLeafUtScanClamps(insts any, i any, n any, bdef any, fdef any, pAl any, 
 			c2 := xaAirVOpArg1(nth(0, as))
 			a1 := func() any { if alEq(xaAirVOpTag(nth(2, as)), alSym("var")) { return xaBeLeafUtTryClampArm(c2, nil, xaAirVOpArg1(nth(2, as)), insts, n, bdef, fdef, pAl, uc, aok) }; return aok }()
 			a2 := func() any { if alEq(xaAirVOpTag(nth(1, as)), alSym("var")) { return xaBeLeafUtTryClampArm(c2, true, xaAirVOpArg1(nth(1, as)), insts, n, bdef, fdef, pAl, uc, a1) }; return a1 }()
-			return xaBeLeafUtScanClamps(insts, alWrap((i + 1)), n, bdef, fdef, pAl, uc, a2)
+			a3 := func() any { if (dbs == nil) { return a2 }; return xaBeLeafUtTryDomClamps(dbs, c2, nil, nth(2, as), insts, n, bdef, fdef, pAl, uc, a2) }()
+			a4 := func() any { if (dbs == nil) { return a3 }; return xaBeLeafUtTryDomClamps(dbs, c2, true, nth(1, as), insts, n, bdef, fdef, pAl, uc, a3) }()
+			return xaBeLeafUtScanClamps(insts, alWrap((i + 1)), n, bdef, fdef, pAl, uc, dbs, a4)
 		} else {
-			return xaBeLeafUtScanClamps(insts, alWrap((i + 1)), n, bdef, fdef, pAl, uc, aok)
+			return xaBeLeafUtScanClamps(insts, alWrap((i + 1)), n, bdef, fdef, pAl, uc, dbs, aok)
 		}
 	}
 }
@@ -2761,11 +2936,61 @@ func xaBeLeafUtScanConjSubs(insts any, i any, n any, bdef any, fdef any, pAl any
 	}
 }
 
+// Propagate dominating single-pred `br` comparison bounds along `ord` into `db` (`bid -> list of (rx kind bound)`).
+// local
+func xaBeLeafUtPropEdge(tid any, bnd any, cur any, ic any, db any) any {
+	if ((tid == nil) || (!(alGet(ic, tid) == 1)) || alHas(db, tid)) {
+		return db
+	} else {
+		return alPut(db, tid, func() any { if (bnd == nil) { return cur }; return alCons(bnd, cur) }())
+	}
+}
+
+// local
+func xaBeLeafUtDomBnds(ord any, blks any, bi any, ic any, fdef any, pAl any, db any) any {
+	if (ord == nil) {
+		return db
+	} else {
+		b := alHead(ord)
+		blk := alVecRef(blks, b)
+		cur := alGet(db, b)
+		tm := xaAirBlkTerm(blk)
+		top := func() any { if (tm == nil) { return "" }; return alStr(xaAirTermOp(tm)) }()
+		ta := func() any { if (tm == nil) { return nil }; return xaAirTermArgs(tm) }()
+		if (alEqual(top, "br") &&
+			(xaListLen(ta) == 3) &&
+			alEq(xaAirVOpTag(nth(0, ta)), alSym("var")) &&
+			alEq(xaAirVOpTag(nth(1, ta)), alSym("blk-ref")) &&
+			alEq(xaAirVOpTag(nth(2, ta)), alSym("blk-ref"))) {
+			cn := xaAirVOpArg1(nth(0, ta))
+			bt := xaBeLeafUtCmpBound(cn, true, fdef, pAl)
+			bf := xaBeLeafUtCmpBound(cn, nil, fdef, pAl)
+			db1 := xaBeLeafUtPropEdge(alGet(bi, nth(1, nth(1, ta))), bt, cur, ic, db)
+			db2 := xaBeLeafUtPropEdge(alGet(bi, nth(1, nth(2, ta))), bf, cur, ic, db1)
+			return xaBeLeafUtDomBnds(alTail(ord), blks, bi, ic, fdef, pAl, db2)
+		} else if (alEqual(top, "jump") &&
+			(xaListLen(ta) == 1) &&
+			alEq(xaAirVOpTag(nth(0, ta)), alSym("blk-ref"))) {
+			return xaBeLeafUtDomBnds(
+				alTail(ord),
+				blks,
+				bi,
+				ic,
+				fdef,
+				pAl,
+				xaBeLeafUtPropEdge(alGet(bi, nth(1, nth(0, ta))), nil, cur, ic, db),
+			)
+		} else {
+			return xaBeLeafUtDomBnds(alTail(ord), blks, bi, ic, fdef, pAl, db)
+		}
+	}
+}
+
 // Collect Rule 6a + Rule 6b arith-ok vars across block `insts`.
 // local
-func xaBeLeafUtBlkAok(insts any, n any, fdef any, pAl any, uc any, aok any) any {
+func xaBeLeafUtBlkAok(insts any, n any, fdef any, pAl any, uc any, dbs any, aok any) any {
 	bdef := alHead(xaBeLeafUtScanInsts(insts, 0, n, map[any]any{}, map[any]any{}))
-	aok1 := xaBeLeafUtScanClamps(insts, 0, n, bdef, fdef, pAl, uc, aok)
+	aok1 := xaBeLeafUtScanClamps(insts, 0, n, bdef, fdef, pAl, uc, dbs, aok)
 	return xaBeLeafUtScanConjRoots(insts, 0, n, bdef, fdef, pAl, uc, aok1)
 }
 
@@ -2791,18 +3016,20 @@ func xaBeLeafUtScanConjRoots(insts any, i any, n any, bdef any, fdef any, pAl an
 }
 
 // local
-func xaBeLeafUtOrdAok(ord any, blks any, fdef any, pAl any, uc any, aok any) any {
+func xaBeLeafUtOrdAok(ord any, blks any, fdef any, pAl any, uc any, db any, aok any) any {
 	if (ord == nil) {
 		return aok
 	} else {
-		insts := xaAirBlkInsts(alVecRef(blks, alHead(ord)))
+		b := alHead(ord)
+		insts := xaAirBlkInsts(alVecRef(blks, b))
 		return xaBeLeafUtOrdAok(
 			alTail(ord),
 			blks,
 			fdef,
 			pAl,
 			uc,
-			xaBeLeafUtBlkAok(insts, alLen(insts), fdef, pAl, uc, aok),
+			db,
+			xaBeLeafUtBlkAok(insts, alLen(insts), fdef, pAl, uc, alGet(db, b), aok),
 		)
 	}
 }
@@ -3080,6 +3307,40 @@ func xaBeLeafUtRwInst(ins any, scM any, b01M any, sarM any, ubM any, aok any) an
 			} else {
 				return nil
 			}
+		} else if (alHas(aok, dn) && alEqual(op, "l.mul") && (xaListLen(as) == 2)) {
+			a0 := nth(0, as)
+			a1 := nth(1, as)
+			sr0 := func() any { if alEq(xaAirVOpTag(a0), alSym("var")) { return alGet(sarM, xaAirVOpArg1(a0)) }; return nil }()
+			sr1 := func() any { if alEq(xaAirVOpTag(a1), alSym("var")) { return alGet(sarM, xaAirVOpArg1(a1)) }; return nil }()
+			if ((!(sr0 == nil)) && (alTail(sr0) == 3)) {
+				s1 := xaBeLeafUtScOp(a1, scM)
+				if (s1 == nil) {
+					return nil
+				} else {
+					return []any{
+						xaAirMkInst(dI64, "l.mul", []any{alHead(sr0), s1}, nil, src, nil),
+						alPut(scM, dn, alSym("scaled")),
+						b01M,
+						sarM,
+						ubM,
+					}
+				}
+			} else if ((!(sr1 == nil)) && (alTail(sr1) == 3)) {
+				s0 := xaBeLeafUtScOp(a0, scM)
+				if (s0 == nil) {
+					return nil
+				} else {
+					return []any{
+						xaAirMkInst(dI64, "l.mul", []any{s0, alHead(sr1)}, nil, src, nil),
+						alPut(scM, dn, alSym("scaled")),
+						b01M,
+						sarM,
+						ubM,
+					}
+				}
+			} else {
+				return nil
+			}
 		} else if (alEqual(op, "l.shl") && (xaListLen(as) == 2) && alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i"))) {
 			s0 := xaBeLeafUtScOp(nth(0, as), scM)
 			sh := xaAirVOpArg1(nth(1, as))
@@ -3263,7 +3524,8 @@ func xaBeLeafUntagAir(fn any, params any, retTy any) any {
 		} else {
 			pAl := xaBeLeafUtAlMap(aliases, map[any]any{})
 			sc := xaBeLeafUtScanOrd(ord, blks, map[any]any{}, map[any]any{})
-			aok := xaBeLeafUtOrdAok(ord, blks, alHead(sc), pAl, alTail(sc), map[any]any{})
+			db := xaBeLeafUtDomBnds(ord, blks, bi, ic, alHead(sc), pAl, map[any]any{})
+			aok := xaBeLeafUtOrdAok(ord, blks, alHead(sc), pAl, alTail(sc), db, map[any]any{})
 			pr := xaBeLeafUtRetypeParams(xaAirFnParams(fn), map[any]any{}, nil)
 			ar := xaBeLeafUtAliasInsts(aliases, alTail(pr), nil)
 			nblks := xaBeLeafUtRwBlks(
@@ -3296,7 +3558,643 @@ func xaBeLeafUntagAir(fn any, params any, retTy any) any {
 					[]any{"noguard", "loop-opt"},
 				)
 				fn1 := xaAirOptDceFn(xaAirOptLFnCore(xaAirOptRebuildFn(fn0, nblks)))
-				chk := xaAirVerifyModOpts(xaAirMkMod("untag_chk", nil, []any{fn1}, []any{"privileged"}), true)
+				fn2 := xaBeLeafUntagMinClampAir(fn1)
+				chk := xaAirVerifyModOpts(xaAirMkMod("untag_chk", nil, []any{fn2}, []any{"privileged"}), true)
+				if alTruthy(alHead(chk)) {
+					return fn2
+				} else {
+					return nil
+				}
+			}
+		}
+	}
+}
+
+// Build parameter-name set `pm` (`name -> t`) for an untagged `i64` leaf.
+// local
+func xaBeLeafNnzPmap(fps any, m any) any {
+	if (fps == nil) {
+		return m
+	} else {
+		return xaBeLeafNnzPmap(alTail(fps), alPut(m, xaAirVParamName(alHead(fps)), true))
+	}
+}
+
+// True when every parameter name in `fps` appears in non-negative root set `nn`.
+// local
+func xaBeLeafNnzAllPsP(fps any, nn any) any {
+	if (fps == nil) {
+		return true
+	} else if alHas(nn, xaAirVParamName(alHead(fps))) {
+		return xaBeLeafNnzAllPsP(alTail(fps), nn)
+	} else {
+		return nil
+	}
+}
+
+// True when every root name in `rks` belongs to entry parameter map `pm` (rejects non-param `select`/`fxxor`/imm leaves).
+// local
+func xaBeLeafNnzRootsInPmP(rks any, pm any) any {
+	if (rks == nil) {
+		return true
+	} else if alHas(pm, alHead(rks)) {
+		return xaBeLeafNnzRootsInPmP(alTail(rks), pm)
+	} else {
+		return nil
+	}
+}
+
+// Find a conjunction `b1` var `cn` in `ks` of shape `(l.ge or_tree (i 0))` whose `l.or` leaves are EXACTLY the entry params `fps`.
+// local
+func xaBeLeafNnzFindGe0(ks any, fps any, pm any, bdef any) any {
+	if (ks == nil) {
+		return nil
+	} else {
+		cn := alHead(ks)
+		ci := alGet(bdef, cn)
+		if ((!(ci == nil)) &&
+			alEqual(alStr(xaAirInstOp(ci)), "l.ge") &&
+			(xaListLen(xaAirInstArgs(ci)) == 2) &&
+			alEq(xaAirVOpTag(nth(0, xaAirInstArgs(ci))), alSym("var")) &&
+			alEqual(nth(1, xaAirInstArgs(ci)), []any{alSym("imm-i"), 0}) &&
+			alTruthy(func() any {
+				nn := xaBeLeafUtOrRoots(
+					[]any{xaAirVOpArg1(nth(0, xaAirInstArgs(ci)))},
+					bdef,
+					bdef,
+					map[any]any{},
+					map[any]any{},
+				)
+				return alAnd(xaBeLeafNnzAllPsP(fps, nn), func() any { return xaBeLeafNnzRootsInPmP(mapKeys(nn), pm) })
+			}())) {
+			return cn
+		} else {
+			return xaBeLeafNnzFindGe0(alTail(ks), fps, pm, bdef)
+		}
+	}
+}
+
+// Index param-vs-param `b <= a` comparisons in `ks` as `"b|a" -> cn`.
+// local
+func xaBeLeafNnzLeMap(ks any, pm any, bdef any, m any) any {
+	if (ks == nil) {
+		return m
+	} else {
+		cn := alHead(ks)
+		ci := alGet(bdef, cn)
+		if (ci == nil) {
+			return xaBeLeafNnzLeMap(alTail(ks), pm, bdef, m)
+		} else {
+			op := alStr(xaAirInstOp(ci))
+			as := xaAirInstArgs(ci)
+			if (alEqual(op, "l.le") &&
+				(xaListLen(as) == 2) &&
+				alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+				alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
+				alHas(pm, xaAirVOpArg1(nth(0, as))) &&
+				alHas(pm, xaAirVOpArg1(nth(1, as)))) {
+				return xaBeLeafNnzLeMap(
+					alTail(ks),
+					pm,
+					bdef,
+					alPut(m, alCat(xaAirVOpArg1(nth(0, as)), alCat("|", xaAirVOpArg1(nth(1, as)))), cn),
+				)
+			} else if (alEqual(op, "l.ge") &&
+				(xaListLen(as) == 2) &&
+				alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+				alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
+				alHas(pm, xaAirVOpArg1(nth(0, as))) &&
+				alHas(pm, xaAirVOpArg1(nth(1, as)))) {
+				return xaBeLeafNnzLeMap(
+					alTail(ks),
+					pm,
+					bdef,
+					alPut(m, alCat(xaAirVOpArg1(nth(1, as)), alCat("|", xaAirVOpArg1(nth(0, as)))), cn),
+				)
+			} else {
+				return xaBeLeafNnzLeMap(alTail(ks), pm, bdef, m)
+			}
+		}
+	}
+}
+
+// Match `(b <= a) && (c <= a - b)` where `a, b, c` are entry params in `[0, 2^60-1]` and `a - b` is single-use.
+// Returns `(list le-cn sub-vn sub-cn a b c)` or nil.
+// local
+func xaBeLeafNnzFindSubLe(ks any, pm any, lem any, bdef any, uc any) any {
+	if (ks == nil) {
+		return nil
+	} else {
+		cn := alHead(ks)
+		ci := alGet(bdef, cn)
+		if (ci == nil) {
+			return xaBeLeafNnzFindSubLe(alTail(ks), pm, lem, bdef, uc)
+		} else {
+			op := alStr(xaAirInstOp(ci))
+			as := xaAirInstArgs(ci)
+			pr := func() any {
+				if (alEqual(op, "l.le") &&
+					(xaListLen(as) == 2) &&
+					alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+					alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
+					alHas(pm, xaAirVOpArg1(nth(0, as)))) {
+					return alCons(xaAirVOpArg1(nth(0, as)), xaAirVOpArg1(nth(1, as)))
+				} else if (alEqual(op, "l.ge") &&
+					(xaListLen(as) == 2) &&
+					alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+					alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
+					alHas(pm, xaAirVOpArg1(nth(1, as)))) {
+					return alCons(xaAirVOpArg1(nth(1, as)), xaAirVOpArg1(nth(0, as)))
+				} else {
+					return nil
+				}
+			}()
+			si := func() any { if ((!(pr == nil)) && alEqual(alGet(uc, alTail(pr)), 1)) { return alGet(bdef, alTail(pr)) }; return nil }()
+			if ((!(si == nil)) &&
+				alEqual(alStr(xaAirInstOp(si)), "l.sub") &&
+				(xaListLen(xaAirInstArgs(si)) == 2) &&
+				alEq(xaAirVOpTag(nth(0, xaAirInstArgs(si))), alSym("var")) &&
+				alEq(xaAirVOpTag(nth(1, xaAirInstArgs(si))), alSym("var"))) {
+				a := xaAirVOpArg1(nth(0, xaAirInstArgs(si)))
+				b := xaAirVOpArg1(nth(1, xaAirInstArgs(si)))
+				leCn := func() any { if (alHas(pm, a) && alHas(pm, b)) { return alGet(lem, alCat(b, alCat("|", a))) }; return nil }()
+				if (!(leCn == nil)) {
+					return []any{leCn, alTail(pr), cn, a, b, alHead(pr)}
+				} else {
+					return xaBeLeafNnzFindSubLe(alTail(ks), pm, lem, bdef, uc)
+				}
+			} else {
+				return xaBeLeafNnzFindSubLe(alTail(ks), pm, lem, bdef, uc)
+			}
+		}
+	}
+}
+
+// Rewrite single-block untagged conjunction under proven `0 <= param < 2^60`, dropping constant-true terms.
+// local
+func xaBeLeafNnzRwInsts(insts any, i any, n any, trues any, subM any, acc any) any {
+	if (i >= n) {
+		return reverse(acc)
+	} else {
+		ins := alVecRef(insts, i)
+		ds := xaAirInstDsts(ins)
+		dn := func() any { if (pairp(ds) && (alTail(ds) == nil)) { return xaAirVDstName(alHead(ds)) }; return nil }()
+		op := alStr(xaAirInstOp(ins))
+		as := xaAirInstArgs(ins)
+		src := xaAirInstSrc(ins)
+		if ((!(dn == nil)) && alHas(trues, dn)) {
+			return xaBeLeafNnzRwInsts(insts, alWrap((i + 1)), n, trues, subM, acc)
+		} else if ((!(dn == nil)) && (!(subM == nil)) && alEqual(dn, nth(1, subM))) {
+			return xaBeLeafNnzRwInsts(
+				insts,
+				alWrap((i + 1)),
+				n,
+				trues,
+				subM,
+				alCons(xaAirMkInst(
+					ds,
+					"l.add",
+					[]any{[]any{alSym("var"), nth(4, subM)}, []any{alSym("var"), nth(5, subM)}},
+					nil,
+					src,
+					nil,
+				), acc),
+			)
+		} else if ((!(dn == nil)) && (!(subM == nil)) && alEqual(dn, nth(2, subM))) {
+			return xaBeLeafNnzRwInsts(
+				insts,
+				alWrap((i + 1)),
+				n,
+				trues,
+				subM,
+				alCons(xaAirMkInst(
+					ds,
+					"l.le",
+					[]any{[]any{alSym("var"), nth(1, subM)}, []any{alSym("var"), nth(3, subM)}},
+					nil,
+					src,
+					nil,
+				), acc),
+			)
+		} else if ((!(dn == nil)) &&
+			alEqual(op, "l.zext") &&
+			(xaListLen(as) == 2) &&
+			alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
+			alHas(trues, xaAirVOpArg1(nth(1, as)))) {
+			return xaBeLeafNnzRwInsts(insts, alWrap((i + 1)), n, alPut(trues, dn, true), subM, acc)
+		} else if ((!(dn == nil)) &&
+			alEqual(op, "l.and") &&
+			(xaListLen(as) == 2) &&
+			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+			alEq(xaAirVOpTag(nth(1, as)), alSym("var"))) {
+			t0 := alHas(trues, xaAirVOpArg1(nth(0, as)))
+			t1 := alHas(trues, xaAirVOpArg1(nth(1, as)))
+			if (alTruthy(t0) && alTruthy(t1)) {
+				return xaBeLeafNnzRwInsts(
+					insts,
+					alWrap((i + 1)),
+					n,
+					alPut(trues, dn, true),
+					subM,
+					alCons(xaAirMkInst(
+						ds,
+						"l.or",
+						[]any{[]any{alSym("imm-i"), 1}, []any{alSym("imm-i"), 0}},
+						nil,
+						src,
+						nil,
+					), acc),
+				)
+			} else if alTruthy(t0) {
+				return xaBeLeafNnzRwInsts(
+					insts,
+					alWrap((i + 1)),
+					n,
+					trues,
+					subM,
+					alCons(xaAirMkInst(ds, "l.or", []any{nth(1, as), []any{alSym("imm-i"), 0}}, nil, src, nil), acc),
+				)
+			} else if alTruthy(t1) {
+				return xaBeLeafNnzRwInsts(
+					insts,
+					alWrap((i + 1)),
+					n,
+					trues,
+					subM,
+					alCons(xaAirMkInst(ds, "l.or", []any{nth(0, as), []any{alSym("imm-i"), 0}}, nil, src, nil), acc),
+				)
+			} else {
+				return xaBeLeafNnzRwInsts(insts, alWrap((i + 1)), n, trues, subM, alCons(ins, acc))
+			}
+		} else {
+			return xaBeLeafNnzRwInsts(insts, alWrap((i + 1)), n, trues, subM, alCons(ins, acc))
+		}
+	}
+}
+
+// Match clamp `(l.select c_hi (i 0) (l.select c_lo (i C) expr))` (or 1-sided) and return `(list sel-lo-vn C expr-vn y-vn M)` or nil
+// when `y <= M => expr >= C` holds without 64-bit signed overflow for all 61-bit fixnums `y in [-2^60, 2^60-1]`.
+// local
+func xaBeLeafMcMatchClamp(vn any, bdef any) any {
+	si := alGet(bdef, vn)
+	if (!((!(si == nil)) &&
+		alEqual(alStr(xaAirInstOp(si)), "l.select") &&
+		(xaListLen(xaAirInstArgs(si)) == 3))) {
+		return nil
+	} else {
+		as := xaAirInstArgs(si)
+		a1 := nth(1, as)
+		a2 := nth(2, as)
+		loVn := func() any {
+			if (alEqual(a1, []any{alSym("imm-i"), 0}) && alEq(xaAirVOpTag(a2), alSym("var"))) {
+				return xaAirVOpArg1(a2)
+			} else if (alEqual(a2, []any{alSym("imm-i"), 0}) && alEq(xaAirVOpTag(a1), alSym("var"))) {
+				return xaAirVOpArg1(a1)
+			} else {
+				return nil
+			}
+		}()
+		li := func() any { if (loVn == nil) { return nil }; return alGet(bdef, loVn) }()
+		if (!((!(li == nil)) &&
+			alEqual(alStr(xaAirInstOp(li)), "l.select") &&
+			(xaListLen(xaAirInstArgs(li)) == 3))) {
+			return nil
+		} else {
+			la := xaAirInstArgs(li)
+			cv := func() any { if alEq(xaAirVOpTag(nth(0, la)), alSym("var")) { return alGet(bdef, xaAirVOpArg1(nth(0, la))) }; return nil }()
+			cop := func() any { if (cv == nil) { return "" }; return alStr(xaAirInstOp(cv)) }()
+			cas := func() any { if (cv == nil) { return nil }; return xaAirInstArgs(cv) }()
+			ym := func() any {
+				if (alEqual(cop, "l.le") &&
+					(xaListLen(cas) == 2) &&
+					alEq(xaAirVOpTag(nth(0, cas)), alSym("var")) &&
+					alEq(xaAirVOpTag(nth(1, cas)), alSym("imm-i"))) {
+					return alCons(xaAirVOpArg1(nth(0, cas)), xaAirVOpArg1(nth(1, cas)))
+				} else if (alEqual(cop, "l.lt") &&
+					(xaListLen(cas) == 2) &&
+					alEq(xaAirVOpTag(nth(0, cas)), alSym("var")) &&
+					alEq(xaAirVOpTag(nth(1, cas)), alSym("imm-i"))) {
+					return alCons(xaAirVOpArg1(nth(0, cas)), (xaAirVOpArg1(nth(1, cas)) - 1))
+				} else {
+					return nil
+				}
+			}()
+			if ((!(ym == nil)) &&
+				alEq(xaAirVOpTag(nth(1, la)), alSym("imm-i")) &&
+				alEq(xaAirVOpTag(nth(2, la)), alSym("var"))) {
+				return []any{loVn, xaAirVOpArg1(nth(1, la)), xaAirVOpArg1(nth(2, la)), alHead(ym), alTail(ym)}
+			} else {
+				return nil
+			}
+		}
+	}
+}
+
+// True when `ev` is `(l.sar (l.sub (i K) y) (i S))` with `S in 0..60`, `|K| <= 1e12`, and `(K - M) >> S >= C` (monotone decreasing in `y`).
+// local
+func xaBeLeafMcSarGeP(ev any, y any, m any, c any, bdef any) any {
+	ei := alGet(bdef, ev)
+	if (!((!(ei == nil)) &&
+		alEqual(alStr(xaAirInstOp(ei)), "l.sar") &&
+		(xaListLen(xaAirInstArgs(ei)) == 2) &&
+		alEq(xaAirVOpTag(nth(0, xaAirInstArgs(ei))), alSym("var")) &&
+		alEq(xaAirVOpTag(nth(1, xaAirInstArgs(ei))), alSym("imm-i")))) {
+		return nil
+	} else {
+		s := xaAirVOpArg1(nth(1, xaAirInstArgs(ei)))
+		di := alGet(bdef, xaAirVOpArg1(nth(0, xaAirInstArgs(ei))))
+		if ((s >= 0) &&
+			(s <= 30) &&
+			(!(di == nil)) &&
+			alEqual(alStr(xaAirInstOp(di)), "l.sub") &&
+			(xaListLen(xaAirInstArgs(di)) == 2) &&
+			alEq(xaAirVOpTag(nth(0, xaAirInstArgs(di))), alSym("imm-i")) &&
+			alEqual(nth(1, xaAirInstArgs(di)), []any{alSym("var"), y})) {
+			k := xaAirVOpArg1(nth(0, xaAirInstArgs(di)))
+			return ((k >= -1000000000000) &&
+				(k <= 1000000000000) &&
+				(m >= -1000000000000) &&
+				(m <= 1000000000000) &&
+				((k - m) >= 0) &&
+				(alShr((k - m), s) >= c))
+		} else {
+			return nil
+		}
+	}
+}
+
+// Proven upper bound `hi` for a clamped variable `vn` of shape `(select (x >= H) 0 (select (x <= L) C expr))`, or nil.
+// local
+func xaBeLeafMcClampHi(vn any, bdef any) any {
+	si := alGet(bdef, vn)
+	mc := xaBeLeafMcMatchClamp(vn, bdef)
+	if ((si == nil) || (mc == nil)) {
+		return nil
+	} else {
+		sa := xaAirInstArgs(si)
+		cv := func() any { if alEq(xaAirVOpTag(nth(0, sa)), alSym("var")) { return alGet(bdef, xaAirVOpArg1(nth(0, sa))) }; return nil }()
+		cop := func() any { if (cv == nil) { return "" }; return alStr(xaAirInstOp(cv)) }()
+		cas := func() any { if (cv == nil) { return nil }; return xaAirInstArgs(cv) }()
+		c := nth(1, mc)
+		ev := nth(2, mc)
+		x := nth(3, mc)
+		l := nth(4, mc)
+		h := func() any {
+			if (alEqual(cop, "l.ge") &&
+				(xaListLen(cas) == 2) &&
+				alEqual(nth(0, cas), []any{alSym("var"), x}) &&
+				alEq(xaAirVOpTag(nth(1, cas)), alSym("imm-i"))) {
+				return xaAirVOpArg1(nth(1, cas))
+			} else if (alEqual(cop, "l.gt") &&
+				(xaListLen(cas) == 2) &&
+				alEqual(nth(0, cas), []any{alSym("var"), x}) &&
+				alEq(xaAirVOpTag(nth(1, cas)), alSym("imm-i"))) {
+				return (xaAirVOpArg1(nth(1, cas)) + 1)
+			} else {
+				return nil
+			}
+		}()
+		if ((h == nil) || (c < 0) || (l >= h) || ((h - l) < 1) || ((h - l) > 1000000)) {
+			return nil
+		} else {
+			ei := alGet(bdef, ev)
+			eop := func() any { if (ei == nil) { return "" }; return alStr(xaAirInstOp(ei)) }()
+			eas := func() any { if (ei == nil) { return nil }; return xaAirInstArgs(ei) }()
+			eHi := func() any {
+				if (alEqual(eop, "l.add") &&
+					(xaListLen(eas) == 2) &&
+					alEq(xaAirVOpTag(nth(0, eas)), alSym("var")) &&
+					alEq(xaAirVOpTag(nth(1, eas)), alSym("var"))) {
+					v0 := xaAirVOpArg1(nth(0, eas))
+					v1 := xaAirVOpArg1(nth(1, eas))
+					s0 := alGet(bdef, v0)
+					s1 := alGet(bdef, v1)
+					pr := func() any {
+						if ((!(s0 == nil)) &&
+							alEqual(alStr(xaAirInstOp(s0)), "l.shl") &&
+							alEqual(nth(0, xaAirInstArgs(s0)), []any{alSym("var"), v1}) &&
+							alEq(xaAirVOpTag(nth(1, xaAirInstArgs(s0))), alSym("imm-i"))) {
+							return alCons(v1, xaAirVOpArg1(nth(1, xaAirInstArgs(s0))))
+						} else if ((!(s1 == nil)) &&
+							alEqual(alStr(xaAirInstOp(s1)), "l.shl") &&
+							alEqual(nth(0, xaAirInstArgs(s1)), []any{alSym("var"), v0}) &&
+							alEq(xaAirVOpTag(nth(1, xaAirInstArgs(s1))), alSym("imm-i"))) {
+							return alCons(v0, xaAirVOpArg1(nth(1, xaAirInstArgs(s1))))
+						} else {
+							return nil
+						}
+					}()
+					di := func() any { if (pr == nil) { return nil }; return alGet(bdef, alHead(pr)) }()
+					if ((!(pr == nil)) &&
+						(alTail(pr) >= 1) &&
+						(alTail(pr) <= 20) &&
+						(!(di == nil)) &&
+						alEqual(alStr(xaAirInstOp(di)), "l.sub") &&
+						alEqual(nth(0, xaAirInstArgs(di)), []any{alSym("imm-i"), h}) &&
+						alEqual(nth(1, xaAirInstArgs(di)), []any{alSym("var"), x})) {
+						return ((h - (l + 1)) * (alWrap(alShl(1, alTail(pr))) + 1))
+					} else {
+						return nil
+					}
+				} else if (alEqual(eop, "l.mul") &&
+					(xaListLen(eas) == 2) &&
+					alEq(xaAirVOpTag(nth(0, eas)), alSym("var")) &&
+					alEq(xaAirVOpTag(nth(1, eas)), alSym("imm-i"))) {
+					di := alGet(bdef, xaAirVOpArg1(nth(0, eas)))
+					k := xaAirVOpArg1(nth(1, eas))
+					if ((k >= 0) &&
+						(k <= 1000000) &&
+						(!(di == nil)) &&
+						alEqual(alStr(xaAirInstOp(di)), "l.sub") &&
+						alEqual(nth(0, xaAirInstArgs(di)), []any{alSym("imm-i"), h}) &&
+						alEqual(nth(1, xaAirInstArgs(di)), []any{alSym("var"), x})) {
+						return ((h - (l + 1)) * k)
+					} else {
+						return nil
+					}
+				} else if alTruthy(xaBeLeafMcSarGeP(ev, x, l, 0, bdef)) {
+					di := alGet(bdef, xaAirVOpArg1(nth(0, eas)))
+					s := xaAirVOpArg1(nth(1, eas))
+					k := xaAirVOpArg1(nth(0, xaAirInstArgs(di)))
+					if (k == h) {
+						return alShr((h - (l + 1)), s)
+					} else {
+						return nil
+					}
+				} else {
+					return nil
+				}
+			}()
+			if ((!(eHi == nil)) && (eHi <= c)) {
+				return c
+			} else {
+				return nil
+			}
+		}
+	}
+}
+
+// Rewrite a single-block untagged leaf returning `min(A, B)` to drop a redundant upper clamp `B_lo = (select (y <= M) C expr)`
+// when `A <= C` is proven and `y <= M => expr >= C` without overflow across all 61-bit fixnums.
+// local
+func xaBeLeafMcRwInsts(insts any, i any, n any, dropVn any, replVn any, acc any) any {
+	if (i >= n) {
+		return reverse(acc)
+	} else {
+		ins := alVecRef(insts, i)
+		ds := xaAirInstDsts(ins)
+		dn := func() any { if (pairp(ds) && (alTail(ds) == nil)) { return xaAirVDstName(alHead(ds)) }; return nil }()
+		if alEqual(dn, dropVn) {
+			return xaBeLeafMcRwInsts(
+				insts,
+				alWrap((i + 1)),
+				n,
+				dropVn,
+				replVn,
+				alCons(xaAirMkInst(
+					ds,
+					"l.or",
+					[]any{[]any{alSym("var"), replVn}, []any{alSym("imm-i"), 0}},
+					nil,
+					xaAirInstSrc(ins),
+					nil,
+				), acc),
+			)
+		} else {
+			return xaBeLeafMcRwInsts(insts, alWrap((i + 1)), n, dropVn, replVn, alCons(ins, acc))
+		}
+	}
+}
+
+// local
+func xaBeLeafUntagMinClampAir(fn any) any {
+	blks := xaAirFnBlocks(fn)
+	if (!(alLen(blks) == 1)) {
+		return fn
+	} else {
+		blk := alVecRef(blks, 0)
+		tm := xaAirBlkTerm(blk)
+		top := func() any { if (tm == nil) { return "" }; return alStr(xaAirTermOp(tm)) }()
+		ta := func() any { if (tm == nil) { return nil }; return xaAirTermArgs(tm) }()
+		if (!(alEqual(top, "ret") && (xaListLen(ta) == 1) && alEq(xaAirVOpTag(alHead(ta)), alSym("var")))) {
+			return fn
+		} else {
+			rv := xaAirVOpArg1(alHead(ta))
+			insts := xaAirBlkInsts(blk)
+			n := alLen(insts)
+			sc := xaBeLeafUtScanInsts(insts, 0, n, map[any]any{}, map[any]any{})
+			bdef := alHead(sc)
+			uc := xaBeLeafUtAddUc(ta, alTail(sc))
+			ri := alGet(bdef, rv)
+			if (!((!(ri == nil)) &&
+				alEqual(alStr(xaAirInstOp(ri)), "l.select") &&
+				(xaListLen(xaAirInstArgs(ri)) == 3) &&
+				alEq(xaAirVOpTag(nth(0, xaAirInstArgs(ri))), alSym("var")) &&
+				alEq(xaAirVOpTag(nth(1, xaAirInstArgs(ri))), alSym("var")) &&
+				alEq(xaAirVOpTag(nth(2, xaAirInstArgs(ri))), alSym("var")))) {
+				return fn
+			} else {
+				ra := xaAirInstArgs(ri)
+				a := xaAirVOpArg1(nth(1, ra))
+				b := xaAirVOpArg1(nth(2, ra))
+				ci := alGet(bdef, xaAirVOpArg1(nth(0, ra)))
+				cop := func() any { if (ci == nil) { return "" }; return alStr(xaAirInstOp(ci)) }()
+				cas := func() any { if (ci == nil) { return nil }; return xaAirInstArgs(ci) }()
+				minP := (((alEqual(cop, "l.lt") || alEqual(cop, "l.le")) &&
+						alEqual(nth(0, cas), []any{alSym("var"), a}) &&
+						alEqual(nth(1, cas), []any{alSym("var"), b})) ||
+					((alEqual(cop, "l.gt") || alEqual(cop, "l.ge")) &&
+						alEqual(nth(0, cas), []any{alSym("var"), b}) &&
+						alEqual(nth(1, cas), []any{alSym("var"), a})))
+				ha := func() any { if alTruthy(minP) { return xaBeLeafMcClampHi(a, bdef) }; return nil }()
+				mb := func() any { if (!(ha == nil)) { return xaBeLeafMcMatchClamp(b, bdef) }; return nil }()
+				hb := func() any { if (alTruthy(minP) && (mb == nil)) { return xaBeLeafMcClampHi(b, bdef) }; return nil }()
+				ma := func() any { if (!(hb == nil)) { return xaBeLeafMcMatchClamp(a, bdef) }; return nil }()
+				hit := func() any {
+					if ((!(mb == nil)) &&
+						alEqual(alGet(uc, nth(0, mb)), 1) &&
+						(ha <= nth(1, mb)) &&
+						alTruthy(xaBeLeafMcSarGeP(nth(2, mb), nth(3, mb), nth(4, mb), nth(1, mb), bdef))) {
+						return alCons(nth(0, mb), nth(2, mb))
+					} else if ((!(ma == nil)) &&
+						alEqual(alGet(uc, nth(0, ma)), 1) &&
+						(hb <= nth(1, ma)) &&
+						alTruthy(xaBeLeafMcSarGeP(nth(2, ma), nth(3, ma), nth(4, ma), nth(1, ma), bdef))) {
+						return alCons(nth(0, ma), nth(2, ma))
+					} else {
+						return nil
+					}
+				}()
+				if (hit == nil) {
+					return fn
+				} else {
+					ni := xaAirListToVec(xaBeLeafMcRwInsts(insts, 0, n, alHead(hit), alTail(hit), nil))
+					nblk := xaAirMkBlk(0, xaAirBlkName(blk), xaAirBlkParams(blk), ni, tm, xaAirBlkAttrs(blk))
+					nblks := xaAirListToVec([]any{nblk})
+					fn0 := xaAirMkFn(
+						xaAirFnName(fn),
+						xaAirFnParams(fn),
+						xaAirFnRets(fn),
+						0,
+						0,
+						nblks,
+						nil,
+						nil,
+						nil,
+						xaAirFnAttrs(fn),
+					)
+					fn1 := xaAirOptDceFn(xaAirOptLFnCore(xaAirOptRebuildFn(fn0, nblks)))
+					chk := xaAirVerifyModOpts(xaAirMkMod("untag_mc_chk", nil, []any{fn1}, []any{"privileged"}), true)
+					if alTruthy(alHead(chk)) {
+						return fn1
+					} else {
+						return fn
+					}
+				}
+			}
+		}
+	}
+}
+
+// Specialize a single-block untagged `i64 -> i64` leaf whose return is an AND-conjunction requiring every param `>= 0`
+// (so any negative arg returns `0` in the caller's entry guard, and inside the hot body every param lies in `[0, 2^60-1]`).
+// Also rewrites `(b <= a) && (c <= a - b)` -> `(b + c <= a)` (zero overflow since `b + c <= 2^61 - 2 < 2^63`). Returns new fn or nil.
+func xaBeLeafUntagNnzAir(fn any) any {
+	blks := xaAirFnBlocks(fn)
+	fps := xaAirFnParams(fn)
+	if ((!(alLen(blks) == 1)) || (fps == nil)) {
+		return nil
+	} else {
+		blk := alVecRef(blks, 0)
+		tm := xaAirBlkTerm(blk)
+		top := func() any { if (tm == nil) { return "" }; return alStr(xaAirTermOp(tm)) }()
+		ta := func() any { if (tm == nil) { return nil }; return xaAirTermArgs(tm) }()
+		if (!(alEqual(top, "ret") && (xaListLen(ta) == 1) && alEq(xaAirVOpTag(alHead(ta)), alSym("var")))) {
+			return nil
+		} else {
+			rv := xaAirVOpArg1(alHead(ta))
+			insts := xaAirBlkInsts(blk)
+			n := alLen(insts)
+			sc := xaBeLeafUtScanInsts(insts, 0, n, map[any]any{}, map[any]any{})
+			bdef := alHead(sc)
+			uc := xaBeLeafUtAddUc(ta, alTail(sc))
+			cs := xaBeLeafUtAndCs([]any{rv}, rv, bdef, uc, map[any]any{})
+			ks := mapKeys(cs)
+			pm := xaBeLeafNnzPmap(fps, map[any]any{})
+			nnC := func() any { if (alLen(cs) >= 2) { return xaBeLeafNnzFindGe0(ks, fps, pm, bdef) }; return nil }()
+			if (nnC == nil) {
+				return nil
+			} else {
+				lem := xaBeLeafNnzLeMap(ks, pm, bdef, map[any]any{})
+				subM := xaBeLeafNnzFindSubLe(ks, pm, lem, bdef, uc)
+				trues0 := alPut(map[any]any{}, nnC, true)
+				trues := func() any { if (subM == nil) { return trues0 }; return alPut(trues0, nth(0, subM), true) }()
+				ni := xaAirListToVec(xaBeLeafNnzRwInsts(insts, 0, n, trues, subM, nil))
+				nblk := xaAirMkBlk(0, xaAirBlkName(blk), xaAirBlkParams(blk), ni, tm, xaAirBlkAttrs(blk))
+				nblks := xaAirListToVec([]any{nblk})
+				fn0 := xaAirMkFn(xaAirFnName(fn), fps, xaAirFnRets(fn), 0, 0, nblks, nil, nil, nil, xaAirFnAttrs(fn))
+				fn1 := xaAirOptDceFn(xaAirOptLFnCore(xaAirOptRebuildFn(fn0, nblks)))
+				chk := xaAirVerifyModOpts(xaAirMkMod("untag_nnz_chk", nil, []any{fn1}, []any{"privileged"}), true)
 				if alTruthy(alHead(chk)) {
 					return fn1
 				} else {
@@ -3307,8 +4205,9 @@ func xaBeLeafUntagAir(fn any, params any, retTy any) any {
 	}
 }
 
-// Try compiling an untagged x86-64 leaf clone (no `shl 3` on args, no `sar 3` on return); returns MIR or nil.
-func xaBeX64LeafUntagCloneTry(d any, flbl any, idx any, td any) any {
+// Try compiling an untagged x86-64 leaf clone; returns `(cons mir nn-zero-p)` (preferring `nn-zero` when proven
+// and `params <= 5`, matching the freestanding `nn-fast-p` entry filter) or nil.
+func xaBeX64LeafUntagCloneTryEx(d any, flbl any, idx any, td any) any {
 	params := xaFfiExpParams(d)
 	retTy := alStr(xaFfiExpRet(d))
 	cSym := xaFfiExpCSym(d)
@@ -3322,7 +4221,18 @@ func xaBeX64LeafUntagCloneTry(d any, flbl any, idx any, td any) any {
 		if (lfn == nil) {
 			return nil
 		} else {
-			return xaBeX64LeafCompileCloneOpts(lfn, flbl, cSym, params, "void", nil, td, true)
+			nnz := func() any { if (xaListLen(params) <= 5) { return xaBeLeafUntagNnzAir(lfn) }; return nil }()
+			clNnz := func() any { if (nnz == nil) { return nil }; return xaBeX64LeafCompileCloneOpts(nnz, flbl, cSym, params, "void", nil, td, true) }()
+			if (!(clNnz == nil)) {
+				return alCons(clNnz, true)
+			} else {
+				cl := xaBeX64LeafCompileCloneOpts(lfn, flbl, cSym, params, "void", nil, td, true)
+				if (cl == nil) {
+					return nil
+				} else {
+					return alCons(cl, nil)
+				}
+			}
 		}
 	} else {
 		return nil

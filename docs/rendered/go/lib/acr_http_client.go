@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 31 fns, 2 structs | 19 effectful]
+// [Alien pure view (go) | 33 fns, 2 structs | 19 effectful]
 package acr_http_client
 
 // Alien semantics helpers used below
@@ -221,25 +221,61 @@ func alNarrow[T any](x any) T {
 // Parsed HTTP/1.1 client response record returned by plain TCP and TLS 1.3 client readers.
 type HttpClientResp = map[any]any /* record {:body string; :headers map[string]any; :reason string; :status int64; :version string} */
 
-// Formats a validated HTTP/1.1 request wire message with sanitized headers, Host, Connection, and Content-Length.
-// Suppresses Content-Length when Transfer-Encoding is already supplied.
+// Copies s[i..n) into sb omitting all ASCII whitespace and control bytes (<= 0x20 or 0x7F).
+// local
+// !unique: sb: !strbuf
+func stripWireAtomLoop(s string, i int64, n int64, sb Strbuf) string {
+	if (i >= n) {
+		return strbufToStr(sb)
+	} else {
+		c := alAt(s, i)
+		if ((c <= 32) || (c == 127)) {
+			return stripWireAtomLoop(s, alWrap((i + 1)), n, sb)
+		} else {
+			return stripWireAtomLoop(s, alWrap((i + 1)), n, strbufPushByteBang(sb, c))
+		}
+	}
+}
+
+// Sanitizes a request-line or Host authority atom against CRLF/CTL/space smuggling (zero-copy when already clean).
+// local
+func sanitizeWireAtom(s string) string {
+	if alTruthy(wireAtomP(s)) {
+		return s
+	} else {
+		return stripWireAtomLoop(s, 0, alLen(s), strbufNew(alLen(s)))
+	}
+}
+
+// Formats a validated HTTP/1.1 request wire message with sanitized request-line, headers, Host, Connection, and
+// Content-Length. Suppresses Content-Length when Transfer-Encoding is already supplied.
 func formatHttpRequestWire[K any, U any](host string, port int64, method string, reqPath string, headers *map[K]U, body string, keepAlive bool) string {
 	hdrs := func() any { if mapp(headers) { return headers }; return map[any]any{} }()
 	reqBody := func() any { if stringp(body) { return body }; return "" }()
-	reqLine := alCat(method, " ", reqPath, " HTTP/1.1\r\n")
+	safeMethod := sanitizeWireAtom(method)
+	safePath := func() any {
+		sp := sanitizeWireAtom(reqPath)
+		if (alLen(sp) > 0) {
+			return sp
+		} else {
+			return "/"
+		}
+	}()
+	safeHost := sanitizeWireAtom(host)
+	reqLine := alCat(safeMethod, " ", safePath, " HTTP/1.1\r\n")
 	ft := formatHeadersTracked(hdrs, mapKeys(hdrs), []any{reqLine}, nil, nil, nil, nil, true, nil)
 	h1 := alAt(ft, 0)
 	hasCl := alAt(ft, 1)
 	hasConn := alAt(ft, 2)
 	hasTe := alAt(ft, 3)
 	hasHost := alAt(ft, 4)
-	hostHdr := func() any { if ((alLen(host) > 0) && (bytesFindByte(host, 0, 58) >= 0) && (!(alAt(host, 0) == 91))) { return alCat("[", host, "]") }; return host }()
+	hostHdr := func() any { if ((alLen(safeHost) > 0) && (bytesFindByte(safeHost, 0, 58) >= 0) && (!(alAt(safeHost, 0) == 91))) { return alCat("[", safeHost, "]") }; return safeHost }()
 	h2 := func() any { if alTruthy(hasHost) { return h1 }; return alCons(alCat("Host: ", hostHdr, ":", alStr(port), "\r\n"), h1) }()
 	h3 := func() any { if alTruthy(hasConn) { return h2 }; return alCons(func() any { if alTruthy(keepAlive) { return "Connection: keep-alive\r\n" }; return "Connection: close\r\n" }(), h2) }()
 	h4 := func() any {
 		if (alTruthy(hasCl) ||
 			alTruthy(hasTe) ||
-			((alLen(reqBody) == 0) && (alEqual(method, "GET") || alEqual(method, "HEAD")))) {
+			((alLen(reqBody) == 0) && (alEqual(safeMethod, "GET") || alEqual(safeMethod, "HEAD")))) {
 			return h3
 		} else {
 			return alCons(alCat("Content-Length: ", alStr(alLen(reqBody)), "\r\n"), h3)
@@ -1029,11 +1065,11 @@ func poolExpireIdle(idle HttpPoolIdle, keys []string, nowNs int64, stop bool) Ht
 // Reports write completion separately so stale-cache failures are not counted as hits.
 // !caps: !io
 func poolExchange(fd int64, wire string, method string, timeoutMs int64) []any {
-	__xar_t18_tmp304 := net.acrTcpWriteOpt(fd, wire, timeoutMs)
-	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp304) {
+	__xar_t18_tmp315 := net.acrTcpWriteOpt(fd, wire, timeoutMs)
+	if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp315) {
 		return []any{nil, nil, nil}
 	} else {
-		nw := __xar_t18_tmp304
+		nw := __xar_t18_tmp315
 		if (nw == alLen(wire)) {
 			result := readHttpResponseLoop(fd, "", method, timeoutMs, 16)
 			return []any{alHead(result), alTail(result), true}

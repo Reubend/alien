@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 31 fns, 2 structs | 19 effectful]
+// [Alien pure view (ts) | 33 fns, 2 structs | 19 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 type AlRecord<T> = ReadonlyMap<symbol, T[keyof T]>;
@@ -66,14 +66,50 @@ export namespace acr_http_client {
   /** Parsed HTTP/1.1 client response record returned by plain TCP and TLS 1.3 client readers. */
   export type HttpClientResp = AlRecord<{ ":body": string; ":headers": ReadonlyMap<string, string | readonly string[]>; ":reason": string; ":status": bigint; ":version": string }>;
 
+  /** Copies s[i..n) into sb omitting all ASCII whitespace and control bytes (<= 0x20 or 0x7F). */
+  // local
+  /** @unique sb: !strbuf */
+  function stripWireAtomLoop(s: string, i: bigint, n: bigint, sb: Strbuf): string {
+    if ((i >= n)) {
+      return strbufToStr(sb);
+    } else {
+      const c = al_at(s, i);
+      if (((c <= 32n) || (c === 127n))) {
+        return stripWireAtomLoop(s, al_wrap((i + 1n)), n, sb);
+      } else {
+        return stripWireAtomLoop(s, al_wrap((i + 1n)), n, strbufPushByteBang(sb, c));
+      }
+    }
+  }
+
+  /** Sanitizes a request-line or Host authority atom against CRLF/CTL/space smuggling (zero-copy when already clean). */
+  // local
+  function sanitizeWireAtom(s: string): string {
+    if (al_truthy(wireAtomP(s))) {
+      return s;
+    } else {
+      return stripWireAtomLoop(s, 0n, al_len(s), strbufNew(al_len(s)));
+    }
+  }
+
   /**
-   * Formats a validated HTTP/1.1 request wire message with sanitized headers, Host, Connection, and Content-Length.
-   * Suppresses Content-Length when Transfer-Encoding is already supplied.
+   * Formats a validated HTTP/1.1 request wire message with sanitized request-line, headers, Host, Connection, and
+   * Content-Length. Suppresses Content-Length when Transfer-Encoding is already supplied.
    */
   export function formatHttpRequestWire<K, U>(host: string, port: bigint, method: string, reqPath: string, headers: ReadonlyMap<K, U> | null, body: string, keepAlive: boolean): string {
     const hdrs = (mapp(headers) ? headers : new Map());
     const reqBody = (stringp(body) ? body : "");
-    const reqLine = (method + " " + reqPath + " HTTP/1.1\r\n");
+    const safeMethod = sanitizeWireAtom(method);
+    const safePath = (() => {
+      const sp = sanitizeWireAtom(reqPath);
+      if ((al_len(sp) > 0n)) {
+        return sp;
+      } else {
+        return "/";
+      }
+    })();
+    const safeHost = sanitizeWireAtom(host);
+    const reqLine = (safeMethod + " " + safePath + " HTTP/1.1\r\n");
     const ft = formatHeadersTracked(hdrs, mapKeys(hdrs), [reqLine], null, null, null, null, true, null);
     const h1 = al_at(ft, 0n);
     const hasCl = al_at(ft, 1n);
@@ -81,9 +117,11 @@ export namespace acr_http_client {
     const hasTe = al_at(ft, 3n);
     const hasHost = al_at(ft, 4n);
     const hostHdr = (
-      ((al_len(host) > 0n) && (bytesFindByte(host, 0n, 58n) >= 0n) && (!(al_at(host, 0n) === 91n)))
-        ? ("[" + host + "]")
-        : host
+      ((al_len(safeHost) > 0n) &&
+        (bytesFindByte(safeHost, 0n, 58n) >= 0n) &&
+        (!(al_at(safeHost, 0n) === 91n)))
+        ? ("[" + safeHost + "]")
+        : safeHost
     );
     const h2 = (al_truthy(hasHost) ? h1 : cons(("Host: " + hostHdr + ":" + al_str(port) + "\r\n"), h1));
     const h3 = (
@@ -94,7 +132,7 @@ export namespace acr_http_client {
     const h4 = (
       (al_truthy(hasCl) ||
         al_truthy(hasTe) ||
-        ((al_len(reqBody) === 0n) && (al_equal(method, "GET") || al_equal(method, "HEAD"))))
+        ((al_len(reqBody) === 0n) && (al_equal(safeMethod, "GET") || al_equal(safeMethod, "HEAD"))))
         ? h3
         : cons(("Content-Length: " + al_str(al_len(reqBody)) + "\r\n"), h3)
     );
@@ -874,11 +912,11 @@ export namespace acr_http_client {
   /** Reports write completion separately so stale-cache failures are not counted as hits. */
   /** @caps !io */
   export function poolExchange(fd: bigint, wire: string, method: string, timeoutMs: bigint): [HttpClientResp | null, boolean, boolean] {
-    const __xar_t18_tmp304 = net.acrTcpWriteOpt(fd, wire, timeoutMs);
-    if ((__xar_t18_tmp304 === null)) {
+    const __xar_t18_tmp315 = net.acrTcpWriteOpt(fd, wire, timeoutMs);
+    if ((__xar_t18_tmp315 === null)) {
       return [null, null, null];
     } else {
-      const nw = __xar_t18_tmp304;
+      const nw = __xar_t18_tmp315;
       if ((nw === al_len(wire))) {
         const result = readHttpResponseLoop(fd, "", method, timeoutMs, 16n);
         return [result[0], result[1], true];

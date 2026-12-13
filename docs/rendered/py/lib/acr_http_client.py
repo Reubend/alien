@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 31 fns, 2 structs | 19 effectful]
+# [Alien pure view (python) | 33 fns, 2 structs | 19 effectful]
 from __future__ import annotations
 from dataclasses import dataclass
 from typing import Annotated, Any
@@ -59,12 +59,36 @@ import acr_http_parse
 # Parsed HTTP/1.1 client response record returned by plain TCP and TLS 1.3 client readers.
 type AcrHttpClient__HttpClientResp = Annotated[dict[_AlSym, Any], "record :body str, :headers (map str (or str (list str))), :reason str, :status i64, :version str"]
 
-# Formats a validated HTTP/1.1 request wire message with sanitized headers, Host, Connection, and Content-Length.
-# Suppresses Content-Length when Transfer-Encoding is already supplied.
+# Copies s[i..n) into sb omitting all ASCII whitespace and control bytes (<= 0x20 or 0x7F).
+# local
+# !unique: sb: !strbuf
+def acr_http_client__strip_wire_atom_loop(s: str, i: int, n: int, sb: Strbuf) -> str:
+    if (i >= n):
+        return strbuf_to_str(sb)
+    else:
+        c = al_at(s, i)
+        if ((c <= 32) or al_num_eq(c, 127)):
+            return acr_http_client__strip_wire_atom_loop(s, al_wrap((i + 1)), n, sb)
+        else:
+            return acr_http_client__strip_wire_atom_loop(s, al_wrap((i + 1)), n, strbuf_push_byte_bang(sb, c))
+
+# Sanitizes a request-line or Host authority atom against CRLF/CTL/space smuggling (zero-copy when already clean).
+# local
+def acr_http_client__sanitize_wire_atom(s: str) -> str:
+    if al_truthy(wire_atom_p(s)):
+        return s
+    else:
+        return acr_http_client__strip_wire_atom_loop(s, 0, al_len(s), strbuf_new(al_len(s)))
+
+# Formats a validated HTTP/1.1 request wire message with sanitized request-line, headers, Host, Connection, and
+# Content-Length. Suppresses Content-Length when Transfer-Encoding is already supplied.
 def acr_http_client__format_http_request_wire[K, U](host: str, port: int, method: str, req_path: str, headers: dict[K, U] | None, body: str, keep_alive: bool) -> str:
     hdrs = (headers if mapp(headers) else {})
     req_body = (body if stringp(body) else "")
-    req_line = (method + " " + req_path + " HTTP/1.1\r\n")
+    safe_method = acr_http_client__sanitize_wire_atom(method)
+    safe_path = (lambda sp: (sp if (al_len(sp) > 0) else "/"))(acr_http_client__sanitize_wire_atom(req_path))
+    safe_host = acr_http_client__sanitize_wire_atom(host)
+    req_line = (safe_method + " " + safe_path + " HTTP/1.1\r\n")
     ft = format_headers_tracked(hdrs, map_keys(hdrs), [req_line], None, None, None, None, True, None)
     h1 = al_at(ft, 0)
     has_cl = al_at(ft, 1)
@@ -72,11 +96,11 @@ def acr_http_client__format_http_request_wire[K, U](host: str, port: int, method
     has_te = al_at(ft, 3)
     has_host = al_at(ft, 4)
     host_hdr = (
-        ("[" + host + "]")
-        if ((al_len(host) > 0) and
-            (bytes_find_byte(host, 0, 58) >= 0) and
-            (not al_num_eq(al_at(host, 0), 91)))
-        else host
+        ("[" + safe_host + "]")
+        if ((al_len(safe_host) > 0) and
+            (bytes_find_byte(safe_host, 0, 58) >= 0) and
+            (not al_num_eq(al_at(safe_host, 0), 91)))
+        else safe_host
     )
     h2 = (h1 if al_truthy(has_host) else cons(("Host: " + host_hdr + ":" + str(port) + "\r\n"), h1))
     h3 = (
@@ -88,7 +112,8 @@ def acr_http_client__format_http_request_wire[K, U](host: str, port: int, method
         h3
         if (al_truthy(has_cl) or
             al_truthy(has_te) or
-            (al_num_eq(al_len(req_body), 0) and (al_equal(method, "GET") or al_equal(method, "HEAD"))))
+            (al_num_eq(al_len(req_body), 0) and
+                (al_equal(safe_method, "GET") or al_equal(safe_method, "HEAD"))))
         else cons(("Content-Length: " + str(al_len(req_body)) + "\r\n"), h3)
     )
     parts = (cons(req_body, cons("\r\n", h4)) if (al_len(req_body) > 0) else cons("\r\n", h4))
@@ -796,11 +821,11 @@ def acr_http_client__pool_expire_idle(idle: AcrHttpClient__HttpPoolIdle, keys: l
 # Reports write completion separately so stale-cache failures are not counted as hits.
 # !caps: !io
 def acr_http_client__pool_exchange(fd: int, wire: str, method: str, timeout_ms: int) -> tuple[AcrHttpClient__HttpClientResp | None, bool, bool]:
-    __xar_t18_tmp304 = net.acr_tcp_write_opt(fd, wire, timeout_ms)
-    if (__xar_t18_tmp304 is None):
+    __xar_t18_tmp315 = net.acr_tcp_write_opt(fd, wire, timeout_ms)
+    if (__xar_t18_tmp315 is None):
         return [None, None, None]
     else:
-        nw = __xar_t18_tmp304
+        nw = __xar_t18_tmp315
         if al_num_eq(nw, al_len(wire)):
             result = acr_http_client__read_http_response_loop(fd, "", method, timeout_ms, 16)
             return [head(result), tail(result), True]

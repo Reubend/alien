@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 151 fns, 0 structs | 17 effectful]
+// [Alien pure view (go) | 155 fns, 0 structs | 17 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -58,6 +58,7 @@ func alEqual(a, b any) bool { // structural equality
 	}
 }
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
+func alShl(a, b int64) int64 { return int64(uint64(a) << (uint(b) & 63)) }
 func alAt(v any, i int64) any {
 	switch x := v.(type) {
 	case string:
@@ -2534,6 +2535,94 @@ func xaObjFsX64ExtRefs(insts any, defM any, acc any) any {
 	}
 }
 
+// Drop trailing `(141 0)` (`movzbl %al, %eax`) before `(21)` (`ret`) in a straight-line body when `%rax` is already 0 on entry
+// and untouched before `(140 cc 0)` (proven by `nn-fast-p` + `nnz-p` where every edge to `l-tag` has `%rax == 0`).
+// local
+func xaObjFsX64DropRax0Zext(xs any, acc any) any {
+	if (xs == nil) {
+		return nil
+	} else if ((alHead(alHead(xs)) == 140) &&
+		(nth(2, alHead(xs)) == 0) &&
+		pairp(alTail(xs)) &&
+		alEqual(alHead(alTail(xs)), []any{141, 0}) &&
+		pairp(alTail(alTail(xs))) &&
+		alEqual(alHead(alTail(alTail(xs))), []any{21}) &&
+		(alTail(alTail(alTail(xs))) == nil)) {
+		return reverse(alCons([]any{21}, alCons(alHead(xs), acc)))
+	} else if alTruthy(func() any {
+		op := alHead(alHead(xs))
+		return ((op == 0) || (op == 5) || (op == 6) || (op == 7) || (op == 8) || (op == 9) || (op == 21))
+	}()) {
+		return nil
+	} else {
+		m := xaBeX64CcwInsGprMask(alHead(xs))
+		if ((m >= 0) && ((m & 1) == 0)) {
+			return xaObjFsX64DropRax0Zext(alTail(xs), alCons(alHead(xs), acc))
+		} else {
+			return nil
+		}
+	}
+}
+
+// Reuse entry-proven `%r11 == 0` in straight-line freestanding leaf body: replace `(163 u u)` + `(76 cc d u)` with `(76 cc d 11)`
+// when `r11` is otherwise unused and `u` is only read by `(76 cc d u)`. Returns rewritten body or original `body`.
+// local
+func xaObjFsX64R11OkP(xs any, u any) any {
+	if (xs == nil) {
+		return true
+	} else if alEqual(alHead(xs), []any{21}) {
+		return (alTail(xs) == nil)
+	} else if alTruthy(func() any {
+		op := alHead(alHead(xs))
+		return ((op == 0) || (op == 5) || (op == 6) || (op == 7) || (op == 8) || (op == 9) || (op == 21))
+	}()) {
+		return nil
+	} else if ((alHead(alHead(xs)) == 76) &&
+		(nth(3, alHead(xs)) == u) &&
+		(!(nth(2, alHead(xs)) == u)) &&
+		(!(nth(2, alHead(xs)) == 11))) {
+		return xaObjFsX64R11OkP(alTail(xs), u)
+	} else {
+		m := xaBeX64CcwInsGprMask(alHead(xs))
+		if ((m >= 0) && ((m & alWrap(alShl(1, 11))) == 0) && ((m & alWrap(alShl(1, u))) == 0)) {
+			return xaObjFsX64R11OkP(alTail(xs), u)
+		} else {
+			return nil
+		}
+	}
+}
+
+// local
+func xaObjFsX64R11Rw(xs any, u any, acc any) any {
+	if (xs == nil) {
+		return reverse(acc)
+	} else {
+		ins := alHead(xs)
+		return xaObjFsX64R11Rw(
+			alTail(xs),
+			u,
+			alCons(func() any { if ((alHead(ins) == 76) && (nth(3, ins) == u)) { return []any{76, nth(1, ins), nth(2, ins), 11} }; return ins }(), acc),
+		)
+	}
+}
+
+// local
+func xaObjFsX64ReuseR11Zero(xs any, pre any) any {
+	if (xs == nil) {
+		return nil
+	} else if ((alHead(alHead(xs)) == 163) &&
+		(nth(1, alHead(xs)) == nth(2, alHead(xs))) &&
+		(!(nth(1, alHead(xs)) == 0)) &&
+		(!(nth(1, alHead(xs)) == 11)) &&
+		alTruthy(xaObjFsX64R11OkP(alTail(xs), nth(1, alHead(xs))))) {
+		return xaRevPrepend(pre, xaObjFsX64R11Rw(alTail(xs), nth(1, alHead(xs)), nil))
+	} else if ((alHead(alHead(xs)) == 4) && (!(nth(1, alHead(xs)) == 11))) {
+		return xaObjFsX64ReuseR11Zero(alTail(xs), alCons(alHead(xs), pre))
+	} else {
+		return nil
+	}
+}
+
 // Emit one x86-64 freestanding export trampoline: single-load fast path + linearizable single-word atomic CAS slow path.
 // local
 func xaObjFsX64Tramp(d any, flbl any, idx any, fnLblMap any, td any, need any) any {
@@ -2541,7 +2630,9 @@ func xaObjFsX64Tramp(d any, flbl any, idx any, fnLblMap any, td any, need any) a
 	params := xaFfiExpParams(d)
 	retTy := alStr(xaFfiExpRet(d))
 	onErr := xaFfiExpOnError(d)
-	untag0 := xaBeX64LeafUntagCloneTry(d, flbl, idx, td)
+	untagR := xaBeX64LeafUntagCloneTryEx(d, flbl, idx, td)
+	untag0 := func() any { if (untagR == nil) { return nil }; return alHead(untagR) }()
+	nnzP := alAnd((!(untagR == nil)), func() any { return alTail(untagR) })
 	clone0 := func() any { if (untag0 == nil) { return xaBeX64LeafCloneTry(d, flbl, idx, td) }; return untag0 }()
 	untagP := (!(untag0 == nil))
 	clRes := func() any {
@@ -2565,57 +2656,113 @@ func xaObjFsX64Tramp(d any, flbl any, idx any, fnLblMap any, td any, need any) a
 	if (clRes == nil) {
 		panic(alCat("--freestanding requires zero-GC pure-scalar exports (failed on ", cSym, ")"))
 	} else {
-		body := alHead(clRes)
+		body0 := alHead(clRes)
 		need1 := alTail(clRes)
 		has64 := xaObjFsX64HasChk64P(params)
+		nnFastP := alAnd(
+			untagP,
+			func() any {
+				return alAnd(has64, func() any { return (xaListLen(params) <= 5) })
+			},
+		)
+		body1 := func() any {
+			if (alTruthy(nnFastP) && alTruthy(nnzP) && pairp(body0) && (alHead(alHead(body0)) == 0)) {
+				dz := xaObjFsX64DropRax0Zext(alTail(body0), nil)
+				if (dz == nil) {
+					return body0
+				} else {
+					return alCons(alHead(body0), dz)
+				}
+			} else {
+				return body0
+			}
+		}()
+		body := func() any {
+			if (alTruthy(nnFastP) && pairp(body1) && (alHead(alHead(body1)) == 0)) {
+				rz := xaObjFsX64ReuseR11Zero(alTail(body1), nil)
+				if (rz == nil) {
+					return body1
+				} else {
+					return alCons(alHead(body1), rz)
+				}
+			} else {
+				return body1
+			}
+		}()
 		lSlow := alCat(".Lfs_slow_", cSym)
 		lOvf := alCat(".Lfs_ovf_", cSym)
 		lTag := alCat(".Lfs_tag_", cSym)
+		lOk := func() any { if alTruthy(nnzP) { return alCat(".Lfs_ok_", cSym) }; return lTag }()
 		lUninit := alCat(".Lfs_uninit_", cSym)
 		lSh := alCat(".Lfs_sh_", cSym)
 		lRetu := alCat(".Lfs_retu_", cSym)
-		g0a := alCons([]any{16, 11, "rt_lib_fs_guard"}, []any{[]any{0, cSym}})
+		g0a := alCons([]any{16, 11, "rt_lib_fs_guard"}, alCons([]any{0, cSym}, []any{[]any{51}}))
 		g0 := func() any { if alTruthy(has64) { return g0a }; return alCons([]any{10, 11, 0}, g0a) }()
-		g1 := alCons([]any{5, "ne", lSlow}, xaBeX64LeafChkArgsTd(params, nil, g0))
+		g1 := alCons([]any{5, "ne", lSlow}, func() any { if alTruthy(nnFastP) { return xaBeX64LeafChkNnArgs(params, g0) }; return xaBeX64LeafChkArgsTd(params, nil, g0) }())
 		g2 := func() any { if alTruthy(untagP) { return alCons([]any{0, lTag}, g1) }; return xaBeX64LeafTagArgsTd(params, 0, 0, 0, nil, alCons([]any{0, lTag}, g1)) }()
 		s0 := alCons([]any{27, 11, 11}, []any{[]any{0, lSlow}})
 		s1 := func() any { if alTruthy(has64) { return alCons([]any{5, "ne", lOvf}, xaBeX64LeafChkArgsTd(params, nil, s0)) }; return s0 }()
-		s2 := func() any {
-			__th_1 := s1
+		s1b := func() any {
+			if alTruthy(nnFastP) {
+				__th_1 := s1
+				__th_2 := alCons([]any{16, 0, "rt_lib_fs_guard"}, __th_1)
+				__th_3 := alCons([]any{10, 0, 0}, __th_2)
+				return alCons([]any{5, "e", lOk}, __th_3)
+			} else {
+				return s1
+			}
+		}()
+		s1c := func() any {
+			__th_1 := s1b
 			__th_2 := alCons([]any{15, 10, "rt_lib_fs_guard"}, __th_1)
 			__th_3 := alCons([]any{4, 0, 2}, __th_2)
 			__th_4 := alCons([]any{27, 11, 11}, __th_3)
 			__th_5 := alCons([]any{74, 10, 0, 11}, __th_4)
-			__th_6 := alCons([]any{5, "e", lTag}, __th_5)
+			__th_6 := alCons([]any{5, "e", lOk}, __th_5)
 			__th_7 := alCons([]any{10, 0, 0}, __th_6)
-			__th_8 := alCons([]any{5, "e", lTag}, __th_7)
-			__th_9 := alCons([]any{7, lUninit}, __th_8)
-			__th_10 := alCons([]any{0, lOvf}, __th_9)
-			__th_11 := alCons([]any{15, 10, "rt_lib_fs_guard"}, __th_10)
-			__th_12 := alCons([]any{27, 0, 0}, __th_11)
-			__th_13 := alCons([]any{4, 11, 2}, __th_12)
+			__th_8 := alCons([]any{5, "e", lOk}, __th_7)
+			return alCons([]any{7, lUninit}, __th_8)
+		}()
+		s1d := func() any {
+			if alTruthy(nnzP) {
+				__th_1 := s1c
+				__th_2 := alCons([]any{0, lOk}, __th_1)
+				__th_3 := xaBeX64LeafNnTestRax(params, 0, nil, __th_2)
+				__th_4 := alCons([]any{5, "e", lTag}, __th_3)
+				__th_5 := alCons([]any{27, 0, 0}, __th_4)
+				return alCons([]any{21}, __th_5)
+			} else {
+				return s1c
+			}
+		}()
+		s2 := func() any {
+			__th_1 := s1d
+			__th_2 := alCons([]any{0, lOvf}, __th_1)
+			__th_3 := alCons([]any{15, 10, "rt_lib_fs_guard"}, __th_2)
+			__th_4 := alCons([]any{27, 0, 0}, __th_3)
+			__th_5 := alCons([]any{4, 11, 2}, __th_4)
+			__th_6 := alCons([]any{74, 10, 0, 11}, __th_5)
+			__th_7 := alCons([]any{5, "e", lRetu}, __th_6)
+			__th_8 := alCons([]any{10, 0, 2}, __th_7)
+			__th_9 := alCons([]any{5, "e", lRetu}, __th_8)
+			__th_10 := alCons([]any{0, lUninit}, __th_9)
+			__th_11 := alCons([]any{10, 0, 1}, __th_10)
+			__th_12 := alCons([]any{5, "ne", lSh}, __th_11)
+			__th_13 := alCons([]any{4, 11, 4}, __th_12)
 			__th_14 := alCons([]any{74, 10, 0, 11}, __th_13)
-			__th_15 := alCons([]any{5, "e", lRetu}, __th_14)
-			__th_16 := alCons([]any{10, 0, 2}, __th_15)
-			__th_17 := alCons([]any{5, "e", lRetu}, __th_16)
-			__th_18 := alCons([]any{0, lUninit}, __th_17)
-			__th_19 := alCons([]any{10, 0, 1}, __th_18)
-			__th_20 := alCons([]any{5, "ne", lSh}, __th_19)
-			__th_21 := alCons([]any{4, 11, 4}, __th_20)
-			__th_22 := alCons([]any{74, 10, 0, 11}, __th_21)
-			__th_23 := alCons([]any{5, "ne", lSlow}, __th_22)
-			__th_24 := alCons([]any{7, lRetu}, __th_23)
-			__th_25 := alCons([]any{0, lSh}, __th_24)
-			__th_26 := alCons([]any{10, 0, 3}, __th_25)
-			__th_27 := alCons([]any{5, "e", alCat(lSh, "_w")}, __th_26)
-			__th_28 := alCons([]any{10, 0, 5}, __th_27)
-			__th_29 := alCons([]any{5, "ne", lRetu}, __th_28)
-			__th_30 := alCons([]any{0, alCat(lSh, "_w")}, __th_29)
-			__th_31 := alCons([]any{4, 11, 6}, __th_30)
-			__th_32 := alCons([]any{74, 10, 0, 11}, __th_31)
-			__th_33 := alCons([]any{5, "ne", lSlow}, __th_32)
-			__th_34 := alCons([]any{0, lRetu}, __th_33)
-			return xaObjFsX64RetErr(retTy, onErr, __th_34)
+			__th_15 := alCons([]any{5, "ne", lSlow}, __th_14)
+			__th_16 := alCons([]any{7, lRetu}, __th_15)
+			__th_17 := alCons([]any{0, lSh}, __th_16)
+			__th_18 := alCons([]any{10, 0, 3}, __th_17)
+			__th_19 := alCons([]any{5, "e", alCat(lSh, "_w")}, __th_18)
+			__th_20 := alCons([]any{10, 0, 5}, __th_19)
+			__th_21 := alCons([]any{5, "ne", lRetu}, __th_20)
+			__th_22 := alCons([]any{0, alCat(lSh, "_w")}, __th_21)
+			__th_23 := alCons([]any{4, 11, 6}, __th_22)
+			__th_24 := alCons([]any{74, 10, 0, 11}, __th_23)
+			__th_25 := alCons([]any{5, "ne", lSlow}, __th_24)
+			__th_26 := alCons([]any{0, lRetu}, __th_25)
+			return xaObjFsX64RetErr(retTy, onErr, __th_26)
 		}()
 		return alCons(xaRevPrepend(g2, xaAppendFast(body, reverse(s2))), need1)
 	}

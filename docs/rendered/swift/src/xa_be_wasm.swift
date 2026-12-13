@@ -2111,7 +2111,8 @@ func xaBeWasmStubSpecs() -> Any? {
                 nil
             ],
             ["rt_wasm_host_return", nil, nil, nil, nil],
-            ["rt_wasm_sync_memlim", nil, nil, nil, nil]
+            ["rt_wasm_sync_memlim", nil, nil, nil, nil],
+            ["rt_wasm_leaf_cold", ["i32"], nil, [127], nil]
         ]
     )
 }
@@ -2157,18 +2158,9 @@ func xaBeWasmBufAppend(_ buf: Any?, _ cap: Any?, _ lenAddr: Any?, _ lsrc: Any?, 
 }
 
 /// Append bytes copying [src, src+n) (i64 locals) to the last-error buffer (capped at 4095, NUL-terminated)
-/// and mark `g_inited = 3` when initialized so pure-leaf fast paths detect dirty `lasterr` without a linear-memory load.
+/// and mark `g_inited = 3` and `g_leaf_err = 3` so pure-leaf fast paths detect dirty `lasterr` without a linear-memory load.
 func xaBeWasmLasterrAppend(_ lsrc: Any?, _ ln: Any?, _ lt: Any?, _ mc: Any?, _ acc: Any?) -> Any? {
-    return xaBeWasmAsm(
-        xaBeWasmBufAppend(xaBeWasmLasterr(mc), 4095, xaBeWasmScratch(mc) + 24, lsrc, ln, lt, true, acc),
-        gget(xaBeWasmGInited()),
-        i32(2),
-        op(70),
-        `if`(64),
-        i32(3),
-        gset(xaBeWasmGInited()),
-        end()
-    )
+    return xaBeWasmLasterrAppendVec(lsrc, ln, lt, mc, acc)
 }
 
 /// Load the table index only after checking the untagged closure address.
@@ -2498,6 +2490,7 @@ func xaBeWasmStubBody(_ nm: Any?, _ mc: Any?) -> Any? {
                 )
             ]
         ),
+        "rt_wasm_leaf_cold"([nil, xaBeWasmLeafColdBody(mc)]),
         `else`(xaBeWasmCompactStubBody(nm, mc))
     )
 }
@@ -3477,6 +3470,8 @@ func xaBeWasmGenRtInit(_ mc: Any?) -> Any? {
         end(),
         i32(1),
         gset(xaBeWasmGInited()),
+        i64(1152921504606846980),
+        gset(xaBeWasmGLeafErr()),
         xaBeWasmInitTry(mc),
         i32(tc),
         i64(tc),
@@ -3501,6 +3496,8 @@ func xaBeWasmGenRtInit(_ mc: Any?) -> Any? {
         xaBeWasmInitGcStress(mc),
         i32(2),
         gset(xaBeWasmGInited()),
+        i64(0),
+        gset(xaBeWasmGLeafErr()),
         xaBeWasmInitCatch(mc)
     )
     return ["__wasm_rt_init", nil, nil, nil, a]
@@ -3755,6 +3752,8 @@ func xaBeWasmGenExport(_ d: Any?, _ mc: Any?) -> Any? {
             mem(58, 0, 0),
             i32(2),
             gset(xaBeWasmGInited()),
+            i64(0),
+            gset(xaBeWasmGLeafErr()),
             xaBeWasmPro(fx_2, mc),
             xaBeWasmExpParams(ps, 0, fx_2, mc),
             xaBeWasmAccAppend(call),
@@ -3891,22 +3890,7 @@ func xaBeWasmGenHelpers(_ mc: Any?, _ libPfx: Any?) -> Any? {
             xaBeWasmAsm(nil, i64(0), gset(xaBeWasmGImpRec()), callFn("rt_wasm_reset_state", mc))
         ],
         [pfx + "alien_abi_version", nil, [127], nil, xaObjWasmI32Const(1, nil)],
-        [
-            pfx + "alien_last_error",
-            nil,
-            [127],
-            nil,
-            xaBeWasmAsm(
-                nil,
-                i32(xaBeWasmLasterr(mc)),
-                mem(45, 0, 0),
-                `if`(127),
-                i32(xaBeWasmLasterr(mc)),
-                `else`(),
-                i32(0),
-                end()
-            )
-        ],
+        [pfx + "alien_last_error", nil, [127], nil, xaBeWasmLastErrorBody(mc)],
         [
             "alien_wasm_gc_stress",
             [127],
@@ -4114,6 +4098,9 @@ func xaBeWasmOwnData() -> Any? {
         [48, xaBeWasmMsgOob()],
         [0, "rt_wasm_msg_stk"],
         [48, xaBeWasmMsgStk()],
+        [0, "rt_wasm_msg_i64ovf"],
+        [48, xaBeWasmMsgI64ovf()],
+        [49, 1],
         [50],
         [0, "rt_wasm_image_end"]
     ]
@@ -5322,7 +5309,8 @@ func xaBeWasmGlobals(_ memlim: Any?, _ ffiBase: Any?, _ ffiLimit: Any?, _ mc: An
         xaBeWasmG64(memlim - 4),
         xaBeWasmG64(memlim - 8),
         xaBeWasmG64(memlim - 16),
-        xaBeWasmG32(0)
+        xaBeWasmG32(0),
+        xaBeWasmG64(0)
     ]
 }
 

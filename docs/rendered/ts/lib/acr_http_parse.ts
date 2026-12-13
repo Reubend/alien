@@ -2299,32 +2299,32 @@ export namespace acr_http_parse {
     }
   }
 
-  /** Strip CR/LF/NUL bytes from header names/values to prevent HTTP response splitting / CRLF injection. */
+  /** Accumulates s[i..n) into sb omitting all RFC 9110 forbidden control bytes (0x00..0x08, 0x0A..0x1F, 0x7F). */
   // local
-  function stripCrlfLoop(s: string, i: bigint, n: bigint, acc: readonly string[]): string {
+  /** @unique sb: !strbuf */
+  function stripCtlLoop(s: string, i: bigint, n: bigint, sb: Strbuf): string {
     if ((i >= n)) {
-      return bytesConcat(reverse(acc));
+      return strbufToStr(sb);
     } else {
       const c = al_at(s, i);
-      if (((c === 13n) || (c === 10n) || (c === 0n))) {
-        return stripCrlfLoop(s, al_wrap((i + 1n)), n, acc);
+      if (al_truthy(ctlByteP(c))) {
+        return stripCtlLoop(s, al_wrap((i + 1n)), n, sb);
       } else {
-        return stripCrlfLoop(s, al_wrap((i + 1n)), n, cons(bytesByte(c), acc));
+        return stripCtlLoop(s, al_wrap((i + 1n)), n, strbufPushByteBang(sb, c));
       }
     }
   }
 
   /**
-   * Sanitize a header token or value string by removing any CR, LF, or NUL bytes (zero-copy when clean).
-   * bytes-find-byte takes (s start byte): each probe scans the whole string from index 0.
+   * Sanitize a header value string by removing all RFC 9110/9112 forbidden CTL bytes (CR, LF, NUL, 0x01..0x08,
+   * 0x0B..0x1F, 0x7F), preserving HTAB (0x09) and obs-text (>= 0x80); zero-copy when clean.
    */
   export function sanitizeHdrStr(s: string): string {
-    if (((bytesFindByte(s, 0n, 13n) < 0n) &&
-      (bytesFindByte(s, 0n, 10n) < 0n) &&
-      (bytesFindByte(s, 0n, 0n) < 0n))) {
+    const n = al_len(s);
+    if (al_truthy(fastNoCtlP(s, 0n, n))) {
       return s;
     } else {
-      return stripCrlfLoop(s, 0n, al_len(s), null);
+      return stripCtlLoop(s, 0n, n, strbufNew(n));
     }
   }
 
@@ -3046,11 +3046,11 @@ export namespace acr_http_parse {
     } else if (((hlen === 1n) && hdrs.has("content-type"))) {
       const ct = (hdrs.get("content-type") ?? null);
       return formatSimpleResponse(statusLine, (() => {
-        const __xar_t18_tmp533 = canonicalContentTypeLine(ct);
-        if ((__xar_t18_tmp533 === null)) {
+        const __xar_t18_tmp538 = canonicalContentTypeLine(ct);
+        if ((__xar_t18_tmp538 === null)) {
           return ("content-type: " + sanitizeHdrStr(al_str(ct)) + "\r\n");
         } else {
-          const line = __xar_t18_tmp533;
+          const line = __xar_t18_tmp538;
           return line;
         }
       })(), connHdr, body, al_len(body0), noBody);

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 124 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 147 fns, 0 structs | 2 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1206,6 +1206,43 @@ def xa_be_x64_leaf_chk_i64_or_loop(params, gi, seen_i64, acc):
             else:
                 return xa_be_x64_leaf_chk_i64_or_loop(tail(params), al_wrap((gi + 1)), seen_i64, acc)
 
+# Emit non-negative fast-filter `((a0 | a1 | ...) >>> 60)` OR'd into `r11` (leaves `rax` = top nibble, `r11` = guard | top nibble).
+# local
+def xa_be_x64_leaf_chk_nn_loop(params, gi, seen, acc):
+    if (params is None):
+        if al_truthy(seen):
+            return cons([25, 11, 0], cons([35, 0, 60], acc))
+        else:
+            return acc
+    else:
+        fty = xa_be_x64_param_fty(head(params))
+        if al_equal(fty, "f64"):
+            return xa_be_x64_leaf_chk_nn_loop(tail(params), gi, seen, acc)
+        else:
+            reg = nth(gi, [7, 6, 2, 1, 8, 9])
+            a1 = (cons([25, 0, reg], acc) if al_truthy(seen) else cons([1, 0, reg], acc))
+            return xa_be_x64_leaf_chk_nn_loop(tail(params), al_wrap((gi + 1)), True, a1)
+
+# Emit fast non-negative 60-bit filter `(a0 | a1 | ...) >>> 60` into `rax` and OR into `r11` onto `acc`.
+def xa_be_x64_leaf_chk_nn_args(params, acc):
+    return xa_be_x64_leaf_chk_nn_loop(params, 0, None, acc)
+
+# Emit `(a0 | a1 | ...) >>> 60` into `rax` (sets ZF iff all integer params are in `[0, 2^60-1]`).
+def xa_be_x64_leaf_nn_test_rax(params, gi, seen, acc):
+    if (params is None):
+        if al_truthy(seen):
+            return cons([35, 0, 60], acc)
+        else:
+            return acc
+    else:
+        fty = xa_be_x64_param_fty(head(params))
+        if al_equal(fty, "f64"):
+            return xa_be_x64_leaf_nn_test_rax(tail(params), gi, seen, acc)
+        else:
+            reg = nth(gi, [7, 6, 2, 1, 8, 9])
+            a1 = (cons([25, 0, reg], acc) if al_truthy(seen) else cons([1, 0, reg], acc))
+            return xa_be_x64_leaf_nn_test_rax(tail(params), al_wrap((gi + 1)), True, a1)
+
 # Emit target-aware 61-bit range checks for all integer/pointer params onto reversed accumulator `acc`.
 def xa_be_x64_leaf_chk_args_td(params, win64_p, acc):
     ni64 = xa_be_x64_leaf_cnt_i64(params, 0)
@@ -1936,7 +1973,8 @@ def xa_be_leaf_ut_dag_collect(wl, rx, bdef, fdef, p_al, seen, ord):
                     pairp(as_) and
                     al_eq(xa_air_v_op_tag(head(as_)), sym("var"))):
                     return xa_be_leaf_ut_dag_collect(cons(xa_air_v_op_arg1(head(as_)), rest), rx, bdef, fdef, p_al, map_put(seen, v, True), cons(v, ord))
-                elif ((al_equal(op, "l.add") or al_equal(op, "l.sub")) and al_num_eq(xa_list_len(as_), 2)):
+                elif ((al_equal(op, "l.add") or al_equal(op, "l.sub") or al_equal(op, "l.mul")) and
+                    al_num_eq(xa_list_len(as_), 2)):
                     w1 = (
                         cons(xa_air_v_op_arg1(nth(0, as_)), rest)
                         if al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var"))
@@ -1995,6 +2033,76 @@ def xa_be_leaf_ut_iv_op(o, rx, xlo, xhi, ivm, fdef, p_al):
     else:
         return None
 
+# Absolute value of integer `x` for Stage-0 interval product bounds.
+# local
+def xa_be_leaf_ut_abs(x):
+    if (x < 0):
+        return (0 - x)
+    else:
+        return x
+
+# True when operand `o` is a raw `l.sar` result (not a scaled multiple-of-8 tagged word).
+# local
+def xa_be_leaf_ut_is_sar_op_p(o, fdef):
+    return (
+        (
+            lambda di:
+                (al_bool((not (di is None))) and al_equal(str(xa_air_inst_op(di)), "l.sar"))
+        )(fdef.get(xa_air_v_op_arg1(o)))
+        if al_eq(xa_air_v_op_tag(o), sym("var"))
+        else None
+    )
+
+# Return the unscaled source operand of `(l.sar src (i 3))` when `o` is that `var`, else nil.
+# local
+def xa_be_leaf_ut_sar3_src(o, fdef):
+    if (not al_eq(xa_air_v_op_tag(o), sym("var"))):
+        return None
+    else:
+        di = fdef.get(xa_air_v_op_arg1(o))
+        if ((not (di is None)) and
+            al_equal(str(xa_air_inst_op(di)), "l.sar") and
+            al_num_eq(xa_list_len(xa_air_inst_args(di)), 2) and
+            al_equal(nth(1, xa_air_inst_args(di)), [sym("imm-i"), 3])):
+            return nth(0, xa_air_inst_args(di))
+        else:
+            return None
+
+# Evaluate exact unscaled product interval `[lo, hi]` for tagged `(l.mul (l.sar s0 3) s1)` or commuted form, or nil.
+# local
+def xa_be_leaf_ut_mul_iv(a0, a1, rx, xlo, xhi, ivm, fdef, p_al):
+    u0 = xa_be_leaf_ut_sar3_src(a0, fdef)
+    u1 = (xa_be_leaf_ut_sar3_src(a1, fdef) if (u0 is None) else None)
+    p0 = (cons(u0, a1) if ((not (u0 is None)) and (not al_truthy(xa_be_leaf_ut_is_sar_op_p(a1, fdef)))) else (cons(u1, a0) if ((not (u1 is None)) and (not al_truthy(xa_be_leaf_ut_is_sar_op_p(a0, fdef)))) else None))
+    if (p0 is None):
+        return None
+    else:
+        iv1 = xa_be_leaf_ut_iv_op(head(p0), rx, xlo, xhi, ivm, fdef, p_al)
+        iv2 = xa_be_leaf_ut_iv_op(tail(p0), rx, xlo, xhi, ivm, fdef, p_al)
+        if ((iv1 is None) or (iv2 is None)):
+            return None
+        else:
+            a = head(iv1)
+            b = tail(iv1)
+            c = head(iv2)
+            d = tail(iv2)
+            m1 = (lambda aa, ab: (aa if (aa > ab) else ab))(xa_be_leaf_ut_abs(a), xa_be_leaf_ut_abs(b))
+            m2 = (lambda ac, ad: (ac if (ac > ad) else ad))(xa_be_leaf_ut_abs(c), xa_be_leaf_ut_abs(d))
+            if (not ((m1 <= 1000000000) and
+                (m2 <= 1000000000) and
+                (al_num_eq(m1, 0) or (m2 <= al_div(1000000000000000, m1))))):
+                return None
+            else:
+                p1 = (a * c)
+                p2 = (a * d)
+                p3 = (b * c)
+                p4 = (b * d)
+                mn1 = (p1 if (p1 < p2) else p2)
+                mn2 = (p3 if (p3 < p4) else p4)
+                mx1 = (p1 if (p1 > p2) else p2)
+                mx2 = (p3 if (p3 > p4) else p4)
+                return cons((mn1 if (mn1 < mn2) else mn2), (mx1 if (mx1 > mx2) else mx2))
+
 # local
 def xa_be_leaf_ut_iv_ok(lo, hi):
     return (al_bool((lo >= -1000000000000000)) and al_bool((hi <= 1000000000000000)))
@@ -2021,7 +2129,7 @@ def xa_be_leaf_ut_dag_eval(insts, i, n, seen, rx, xlo, xhi, fdef, p_al, ivm):
             )(xa_be_leaf_ut_iv_op(nth(0, as_), rx, xlo, xhi, ivm, fdef, p_al), xa_be_leaf_ut_iv_op(nth(1, as_), rx, xlo, xhi, ivm, fdef, p_al)) if al_equal(op, "l.add") else ((
                 lambda a, b:
                     (None if ((a is None) or (b is None)) else cons((head(a) - tail(b)), (tail(a) - head(b))))
-            )(xa_be_leaf_ut_iv_op(nth(0, as_), rx, xlo, xhi, ivm, fdef, p_al), xa_be_leaf_ut_iv_op(nth(1, as_), rx, xlo, xhi, ivm, fdef, p_al)) if al_equal(op, "l.sub") else ((
+            )(xa_be_leaf_ut_iv_op(nth(0, as_), rx, xlo, xhi, ivm, fdef, p_al), xa_be_leaf_ut_iv_op(nth(1, as_), rx, xlo, xhi, ivm, fdef, p_al)) if al_equal(op, "l.sub") else (xa_be_leaf_ut_mul_iv(nth(0, as_), nth(1, as_), rx, xlo, xhi, ivm, fdef, p_al) if al_equal(op, "l.mul") else ((
                 lambda a, sh:
                     (
                         None
@@ -2048,7 +2156,7 @@ def xa_be_leaf_ut_dag_eval(insts, i, n, seen, rx, xlo, xhi, fdef, p_al, ivm):
                         lambda si:
                             (ivm.get(sv) if ((not (si is None)) and al_equal(str(xa_air_inst_op(si)), "l.sar")) else None)
                     )(fdef.get(sv))
-            )(xa_air_v_op_arg1(nth(0, as_))) if (al_equal(op, "l.and") and al_equal(nth(1, as_), [sym("imm-i"), -8])) else None))))))
+            )(xa_air_v_op_arg1(nth(0, as_))) if (al_equal(op, "l.and") and al_equal(nth(1, as_), [sym("imm-i"), -8])) else None)))))))
             if ((not (iv is None)) and al_truthy(xa_be_leaf_ut_iv_ok(head(iv), tail(iv)))):
                 return xa_be_leaf_ut_dag_eval(insts, al_wrap((i + 1)), n, seen, rx, xlo, xhi, fdef, p_al, map_put(ivm, dn, iv))
             else:
@@ -2110,8 +2218,16 @@ def xa_be_leaf_ut_try_clamp_ev(b2, c1, wt1, ev_op, insts, n, bdef, fdef, p_al, u
                     else:
                         return aok
 
+# Try pairing a single `l.select` arm (`c1`, `wt1`, `ev-op`) with every dominating `br` bound in `dbs`.
 # local
-def xa_be_leaf_ut_scan_clamps(insts, i, n, bdef, fdef, p_al, uc, aok):
+def xa_be_leaf_ut_try_dom_clamps(dbs, c1, wt1, ev_op, insts, n, bdef, fdef, p_al, uc, aok):
+    if (dbs is None):
+        return aok
+    else:
+        return xa_be_leaf_ut_try_dom_clamps(tail(dbs), c1, wt1, ev_op, insts, n, bdef, fdef, p_al, uc, xa_be_leaf_ut_try_clamp_ev(head(dbs), c1, wt1, ev_op, insts, n, bdef, fdef, p_al, uc, aok))
+
+# local
+def xa_be_leaf_ut_scan_clamps(insts, i, n, bdef, fdef, p_al, uc, dbs, aok):
     if (i >= n):
         return aok
     else:
@@ -2132,9 +2248,19 @@ def xa_be_leaf_ut_scan_clamps(insts, i, n, bdef, fdef, p_al, uc, aok):
                 if al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var"))
                 else a1
             )
-            return xa_be_leaf_ut_scan_clamps(insts, al_wrap((i + 1)), n, bdef, fdef, p_al, uc, a2)
+            a3 = (
+                a2
+                if (dbs is None)
+                else xa_be_leaf_ut_try_dom_clamps(dbs, c2, None, nth(2, as_), insts, n, bdef, fdef, p_al, uc, a2)
+            )
+            a4 = (
+                a3
+                if (dbs is None)
+                else xa_be_leaf_ut_try_dom_clamps(dbs, c2, True, nth(1, as_), insts, n, bdef, fdef, p_al, uc, a3)
+            )
+            return xa_be_leaf_ut_scan_clamps(insts, al_wrap((i + 1)), n, bdef, fdef, p_al, uc, dbs, a4)
         else:
-            return xa_be_leaf_ut_scan_clamps(insts, al_wrap((i + 1)), n, bdef, fdef, p_al, uc, aok)
+            return xa_be_leaf_ut_scan_clamps(insts, al_wrap((i + 1)), n, bdef, fdef, p_al, uc, dbs, aok)
 
 # Rule 6b: collect `b1` conditions AND-ed exclusively into conjunction root `root-v` (requiring `uc == 1` on every
 # interior `l.and`, `l.zext`, and `b1` comparison below `root-v` so no branch/select can observe them outside the guards).
@@ -2282,11 +2408,48 @@ def xa_be_leaf_ut_scan_conj_subs(insts, i, n, bdef, fdef, p_al, uc, cs, nn, le_m
         else:
             return xa_be_leaf_ut_scan_conj_subs(insts, al_wrap((i + 1)), n, bdef, fdef, p_al, uc, cs, nn, le_m, aok)
 
+# Propagate dominating single-pred `br` comparison bounds along `ord` into `db` (`bid -> list of (rx kind bound)`).
+# local
+def xa_be_leaf_ut_prop_edge(tid, bnd, cur, ic, db):
+    if ((tid is None) or (not al_num_eq(ic.get(tid), 1)) or (tid in db)):
+        return db
+    else:
+        return map_put(db, tid, (cur if (bnd is None) else cons(bnd, cur)))
+
+# local
+def xa_be_leaf_ut_dom_bnds(ord, blks, bi, ic, fdef, p_al, db):
+    if (ord is None):
+        return db
+    else:
+        b = head(ord)
+        blk = al_vec_ref(blks, b)
+        cur = db.get(b)
+        tm = xa_air_blk_term(blk)
+        top = ("" if (tm is None) else str(xa_air_term_op(tm)))
+        ta = (None if (tm is None) else xa_air_term_args(tm))
+        if (al_equal(top, "br") and
+            al_num_eq(xa_list_len(ta), 3) and
+            al_eq(xa_air_v_op_tag(nth(0, ta)), sym("var")) and
+            al_eq(xa_air_v_op_tag(nth(1, ta)), sym("blk-ref")) and
+            al_eq(xa_air_v_op_tag(nth(2, ta)), sym("blk-ref"))):
+            cn = xa_air_v_op_arg1(nth(0, ta))
+            bt = xa_be_leaf_ut_cmp_bound(cn, True, fdef, p_al)
+            bf = xa_be_leaf_ut_cmp_bound(cn, None, fdef, p_al)
+            db1 = xa_be_leaf_ut_prop_edge(bi.get(nth(1, nth(1, ta))), bt, cur, ic, db)
+            db2 = xa_be_leaf_ut_prop_edge(bi.get(nth(1, nth(2, ta))), bf, cur, ic, db1)
+            return xa_be_leaf_ut_dom_bnds(tail(ord), blks, bi, ic, fdef, p_al, db2)
+        elif (al_equal(top, "jump") and
+            al_num_eq(xa_list_len(ta), 1) and
+            al_eq(xa_air_v_op_tag(nth(0, ta)), sym("blk-ref"))):
+            return xa_be_leaf_ut_dom_bnds(tail(ord), blks, bi, ic, fdef, p_al, xa_be_leaf_ut_prop_edge(bi.get(nth(1, nth(0, ta))), None, cur, ic, db))
+        else:
+            return xa_be_leaf_ut_dom_bnds(tail(ord), blks, bi, ic, fdef, p_al, db)
+
 # Collect Rule 6a + Rule 6b arith-ok vars across block `insts`.
 # local
-def xa_be_leaf_ut_blk_aok(insts, n, fdef, p_al, uc, aok):
+def xa_be_leaf_ut_blk_aok(insts, n, fdef, p_al, uc, dbs, aok):
     bdef = head(xa_be_leaf_ut_scan_insts(insts, 0, n, {}, {}))
-    aok1 = xa_be_leaf_ut_scan_clamps(insts, 0, n, bdef, fdef, p_al, uc, aok)
+    aok1 = xa_be_leaf_ut_scan_clamps(insts, 0, n, bdef, fdef, p_al, uc, dbs, aok)
     return xa_be_leaf_ut_scan_conj_roots(insts, 0, n, bdef, fdef, p_al, uc, aok1)
 
 # local
@@ -2312,12 +2475,13 @@ def xa_be_leaf_ut_scan_conj_roots(insts, i, n, bdef, fdef, p_al, uc, aok):
             return xa_be_leaf_ut_scan_conj_roots(insts, al_wrap((i + 1)), n, bdef, fdef, p_al, uc, aok)
 
 # local
-def xa_be_leaf_ut_ord_aok(ord, blks, fdef, p_al, uc, aok):
+def xa_be_leaf_ut_ord_aok(ord, blks, fdef, p_al, uc, db, aok):
     if (ord is None):
         return aok
     else:
-        insts = xa_air_blk_insts(al_vec_ref(blks, head(ord)))
-        return xa_be_leaf_ut_ord_aok(tail(ord), blks, fdef, p_al, uc, xa_be_leaf_ut_blk_aok(insts, al_len(insts), fdef, p_al, uc, aok))
+        b = head(ord)
+        insts = xa_air_blk_insts(al_vec_ref(blks, b))
+        return xa_be_leaf_ut_ord_aok(tail(ord), blks, fdef, p_al, uc, db, xa_be_leaf_ut_blk_aok(insts, al_len(insts), fdef, p_al, uc, db.get(b), aok))
 
 # Rewrite a scaled operand (`var` in `sc-m` as `'scaled`, or multiple-of-8 `imm-i`); returns new operand or nil.
 # local
@@ -2550,6 +2714,37 @@ def xa_be_leaf_ut_rw_inst(ins, sc_m, b01_m, sar_m, ub_m, aok):
                 ]
             else:
                 return None
+        elif ((dn in aok) and al_equal(op, "l.mul") and al_num_eq(xa_list_len(as_), 2)):
+            a0 = nth(0, as_)
+            a1 = nth(1, as_)
+            sr0 = (sar_m.get(xa_air_v_op_arg1(a0)) if al_eq(xa_air_v_op_tag(a0), sym("var")) else None)
+            sr1 = (sar_m.get(xa_air_v_op_arg1(a1)) if al_eq(xa_air_v_op_tag(a1), sym("var")) else None)
+            if ((not (sr0 is None)) and al_num_eq(tail(sr0), 3)):
+                s1 = xa_be_leaf_ut_sc_op(a1, sc_m)
+                if (s1 is None):
+                    return None
+                else:
+                    return [
+                        xa_air_mk_inst(d_i64, "l.mul", [head(sr0), s1], None, src, None),
+                        map_put(sc_m, dn, sym("scaled")),
+                        b01_m,
+                        sar_m,
+                        ub_m
+                    ]
+            elif ((not (sr1 is None)) and al_num_eq(tail(sr1), 3)):
+                s0 = xa_be_leaf_ut_sc_op(a0, sc_m)
+                if (s0 is None):
+                    return None
+                else:
+                    return [
+                        xa_air_mk_inst(d_i64, "l.mul", [s0, head(sr1)], None, src, None),
+                        map_put(sc_m, dn, sym("scaled")),
+                        b01_m,
+                        sar_m,
+                        ub_m
+                    ]
+            else:
+                return None
         elif (al_equal(op, "l.shl") and
             al_num_eq(xa_list_len(as_), 2) and
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i"))):
@@ -2697,7 +2892,8 @@ def xa_be_leaf_untag_air(fn, params, ret_ty):
         else:
             p_al = xa_be_leaf_ut_al_map(aliases, {})
             sc = xa_be_leaf_ut_scan_ord(ord, blks, {}, {})
-            aok = xa_be_leaf_ut_ord_aok(ord, blks, head(sc), p_al, tail(sc), {})
+            db = xa_be_leaf_ut_dom_bnds(ord, blks, bi, ic, head(sc), p_al, {})
+            aok = xa_be_leaf_ut_ord_aok(ord, blks, head(sc), p_al, tail(sc), db, {})
             pr = xa_be_leaf_ut_retype_params(xa_air_fn_params(fn), {}, None)
             ar = xa_be_leaf_ut_alias_insts(aliases, tail(pr), None)
             nblks = xa_be_leaf_ut_rw_blks(ord, 0, blks, body_bid, head(pr), head(ar), tail(ar), {}, {}, {}, aok, None)
@@ -2717,14 +2913,546 @@ def xa_be_leaf_untag_air(fn, params, ret_ty):
                     ["noguard", "loop-opt"]
                 )
                 fn1 = xa_air_opt_dce_fn(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn0, nblks)))
-                chk = xa_air_verify_mod_opts(xa_air_mk_mod("untag_chk", None, [fn1], ["privileged"]), True)
+                fn2 = xa_be_leaf_untag_min_clamp_air(fn1)
+                chk = xa_air_verify_mod_opts(xa_air_mk_mod("untag_chk", None, [fn2], ["privileged"]), True)
+                if al_truthy(head(chk)):
+                    return fn2
+                else:
+                    return None
+
+# Build parameter-name set `pm` (`name -> t`) for an untagged `i64` leaf.
+# local
+def xa_be_leaf_nnz_pmap(fps, m):
+    if (fps is None):
+        return m
+    else:
+        return xa_be_leaf_nnz_pmap(tail(fps), map_put(m, xa_air_v_param_name(head(fps)), True))
+
+# True when every parameter name in `fps` appears in non-negative root set `nn`.
+# local
+def xa_be_leaf_nnz_all_ps_p(fps, nn):
+    if (fps is None):
+        return True
+    elif (xa_air_v_param_name(head(fps)) in nn):
+        return xa_be_leaf_nnz_all_ps_p(tail(fps), nn)
+    else:
+        return None
+
+# True when every root name in `rks` belongs to entry parameter map `pm` (rejects non-param `select`/`fxxor`/imm leaves).
+# local
+def xa_be_leaf_nnz_roots_in_pm_p(rks, pm):
+    if (rks is None):
+        return True
+    elif (head(rks) in pm):
+        return xa_be_leaf_nnz_roots_in_pm_p(tail(rks), pm)
+    else:
+        return None
+
+# Find a conjunction `b1` var `cn` in `ks` of shape `(l.ge or_tree (i 0))` whose `l.or` leaves are EXACTLY the entry params `fps`.
+# local
+def xa_be_leaf_nnz_find_ge0(ks, fps, pm, bdef):
+    if (ks is None):
+        return None
+    else:
+        cn = head(ks)
+        ci = bdef.get(cn)
+        if ((not (ci is None)) and
+            al_equal(str(xa_air_inst_op(ci)), "l.ge") and
+            al_num_eq(xa_list_len(xa_air_inst_args(ci)), 2) and
+            al_eq(xa_air_v_op_tag(nth(0, xa_air_inst_args(ci))), sym("var")) and
+            al_equal(nth(1, xa_air_inst_args(ci)), [sym("imm-i"), 0]) and
+            al_truthy((
+                lambda nn:
+                    (
+                        xa_be_leaf_nnz_roots_in_pm_p(map_keys(nn), pm)
+                        if al_truthy(xa_be_leaf_nnz_all_ps_p(fps, nn))
+                        else None
+                    )
+            )(xa_be_leaf_ut_or_roots([xa_air_v_op_arg1(nth(0, xa_air_inst_args(ci)))], bdef, bdef, {}, {})))):
+            return cn
+        else:
+            return xa_be_leaf_nnz_find_ge0(tail(ks), fps, pm, bdef)
+
+# Index param-vs-param `b <= a` comparisons in `ks` as `"b|a" -> cn`.
+# local
+def xa_be_leaf_nnz_le_map(ks, pm, bdef, m):
+    if (ks is None):
+        return m
+    else:
+        cn = head(ks)
+        ci = bdef.get(cn)
+        if (ci is None):
+            return xa_be_leaf_nnz_le_map(tail(ks), pm, bdef, m)
+        else:
+            op = str(xa_air_inst_op(ci))
+            as_ = xa_air_inst_args(ci)
+            if (al_equal(op, "l.le") and
+                al_num_eq(xa_list_len(as_), 2) and
+                al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
+                al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
+                (xa_air_v_op_arg1(nth(0, as_)) in pm) and
+                (xa_air_v_op_arg1(nth(1, as_)) in pm)):
+                return xa_be_leaf_nnz_le_map(tail(ks), pm, bdef, map_put(m, (xa_air_v_op_arg1(nth(0, as_)) + ("|" + xa_air_v_op_arg1(nth(1, as_)))), cn))
+            elif (al_equal(op, "l.ge") and
+                al_num_eq(xa_list_len(as_), 2) and
+                al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
+                al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
+                (xa_air_v_op_arg1(nth(0, as_)) in pm) and
+                (xa_air_v_op_arg1(nth(1, as_)) in pm)):
+                return xa_be_leaf_nnz_le_map(tail(ks), pm, bdef, map_put(m, (xa_air_v_op_arg1(nth(1, as_)) + ("|" + xa_air_v_op_arg1(nth(0, as_)))), cn))
+            else:
+                return xa_be_leaf_nnz_le_map(tail(ks), pm, bdef, m)
+
+# Match `(b <= a) && (c <= a - b)` where `a, b, c` are entry params in `[0, 2^60-1]` and `a - b` is single-use.
+# Returns `(list le-cn sub-vn sub-cn a b c)` or nil.
+# local
+def xa_be_leaf_nnz_find_sub_le(ks, pm, lem, bdef, uc):
+    if (ks is None):
+        return None
+    else:
+        cn = head(ks)
+        ci = bdef.get(cn)
+        if (ci is None):
+            return xa_be_leaf_nnz_find_sub_le(tail(ks), pm, lem, bdef, uc)
+        else:
+            op = str(xa_air_inst_op(ci))
+            as_ = xa_air_inst_args(ci)
+            pr = (cons(xa_air_v_op_arg1(nth(0, as_)), xa_air_v_op_arg1(nth(1, as_))) if (al_equal(op, "l.le") and
+                al_num_eq(xa_list_len(as_), 2) and
+                al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
+                al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
+                (xa_air_v_op_arg1(nth(0, as_)) in pm)) else (cons(xa_air_v_op_arg1(nth(1, as_)), xa_air_v_op_arg1(nth(0, as_))) if (al_equal(op, "l.ge") and
+                al_num_eq(xa_list_len(as_), 2) and
+                al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
+                al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
+                (xa_air_v_op_arg1(nth(1, as_)) in pm)) else None))
+            si = (bdef.get(tail(pr)) if ((not (pr is None)) and al_equal(uc.get(tail(pr)), 1)) else None)
+            if ((not (si is None)) and
+                al_equal(str(xa_air_inst_op(si)), "l.sub") and
+                al_num_eq(xa_list_len(xa_air_inst_args(si)), 2) and
+                al_eq(xa_air_v_op_tag(nth(0, xa_air_inst_args(si))), sym("var")) and
+                al_eq(xa_air_v_op_tag(nth(1, xa_air_inst_args(si))), sym("var"))):
+                a = xa_air_v_op_arg1(nth(0, xa_air_inst_args(si)))
+                b = xa_air_v_op_arg1(nth(1, xa_air_inst_args(si)))
+                le_cn = (lem.get((b + ("|" + a))) if ((a in pm) and (b in pm)) else None)
+                if (not (le_cn is None)):
+                    return [le_cn, tail(pr), cn, a, b, head(pr)]
+                else:
+                    return xa_be_leaf_nnz_find_sub_le(tail(ks), pm, lem, bdef, uc)
+            else:
+                return xa_be_leaf_nnz_find_sub_le(tail(ks), pm, lem, bdef, uc)
+
+# Rewrite single-block untagged conjunction under proven `0 <= param < 2^60`, dropping constant-true terms.
+# local
+def xa_be_leaf_nnz_rw_insts(insts, i, n, trues, sub_m, acc):
+    if (i >= n):
+        return reverse(acc)
+    else:
+        ins = al_vec_ref(insts, i)
+        ds = xa_air_inst_dsts(ins)
+        dn = (xa_air_v_dst_name(head(ds)) if (pairp(ds) and (tail(ds) is None)) else None)
+        op = str(xa_air_inst_op(ins))
+        as_ = xa_air_inst_args(ins)
+        src = xa_air_inst_src(ins)
+        if ((not (dn is None)) and (dn in trues)):
+            return xa_be_leaf_nnz_rw_insts(insts, al_wrap((i + 1)), n, trues, sub_m, acc)
+        elif ((not (dn is None)) and (not (sub_m is None)) and al_equal(dn, nth(1, sub_m))):
+            return xa_be_leaf_nnz_rw_insts(insts, al_wrap((i + 1)), n, trues, sub_m, cons(
+                xa_air_mk_inst(
+                    ds,
+                    "l.add",
+                    [[sym("var"), nth(4, sub_m)], [sym("var"), nth(5, sub_m)]],
+                    None,
+                    src,
+                    None
+                ),
+                acc
+            ))
+        elif ((not (dn is None)) and (not (sub_m is None)) and al_equal(dn, nth(2, sub_m))):
+            return xa_be_leaf_nnz_rw_insts(insts, al_wrap((i + 1)), n, trues, sub_m, cons(
+                xa_air_mk_inst(
+                    ds,
+                    "l.le",
+                    [[sym("var"), nth(1, sub_m)], [sym("var"), nth(3, sub_m)]],
+                    None,
+                    src,
+                    None
+                ),
+                acc
+            ))
+        elif ((not (dn is None)) and
+            al_equal(op, "l.zext") and
+            al_num_eq(xa_list_len(as_), 2) and
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
+            (xa_air_v_op_arg1(nth(1, as_)) in trues)):
+            return xa_be_leaf_nnz_rw_insts(insts, al_wrap((i + 1)), n, map_put(trues, dn, True), sub_m, acc)
+        elif ((not (dn is None)) and
+            al_equal(op, "l.and") and
+            al_num_eq(xa_list_len(as_), 2) and
+            al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var"))):
+            t0 = al_bool((xa_air_v_op_arg1(nth(0, as_)) in trues))
+            t1 = al_bool((xa_air_v_op_arg1(nth(1, as_)) in trues))
+            if (al_truthy(t0) and al_truthy(t1)):
+                return xa_be_leaf_nnz_rw_insts(insts, al_wrap((i + 1)), n, map_put(trues, dn, True), sub_m, cons(xa_air_mk_inst(ds, "l.or", [[sym("imm-i"), 1], [sym("imm-i"), 0]], None, src, None), acc))
+            elif al_truthy(t0):
+                return xa_be_leaf_nnz_rw_insts(insts, al_wrap((i + 1)), n, trues, sub_m, cons(xa_air_mk_inst(ds, "l.or", [nth(1, as_), [sym("imm-i"), 0]], None, src, None), acc))
+            elif al_truthy(t1):
+                return xa_be_leaf_nnz_rw_insts(insts, al_wrap((i + 1)), n, trues, sub_m, cons(xa_air_mk_inst(ds, "l.or", [nth(0, as_), [sym("imm-i"), 0]], None, src, None), acc))
+            else:
+                return xa_be_leaf_nnz_rw_insts(insts, al_wrap((i + 1)), n, trues, sub_m, cons(ins, acc))
+        else:
+            return xa_be_leaf_nnz_rw_insts(insts, al_wrap((i + 1)), n, trues, sub_m, cons(ins, acc))
+
+# Match clamp `(l.select c_hi (i 0) (l.select c_lo (i C) expr))` (or 1-sided) and return `(list sel-lo-vn C expr-vn y-vn M)` or nil
+# when `y <= M => expr >= C` holds without 64-bit signed overflow for all 61-bit fixnums `y in [-2^60, 2^60-1]`.
+# local
+def xa_be_leaf_mc_match_clamp(vn, bdef):
+    si = bdef.get(vn)
+    if (not ((not (si is None)) and
+        al_equal(str(xa_air_inst_op(si)), "l.select") and
+        al_num_eq(xa_list_len(xa_air_inst_args(si)), 3))):
+        return None
+    else:
+        as_ = xa_air_inst_args(si)
+        a1 = nth(1, as_)
+        a2 = nth(2, as_)
+        lo_vn = (xa_air_v_op_arg1(a2) if (al_equal(a1, [sym("imm-i"), 0]) and al_eq(xa_air_v_op_tag(a2), sym("var"))) else (xa_air_v_op_arg1(a1) if (al_equal(a2, [sym("imm-i"), 0]) and al_eq(xa_air_v_op_tag(a1), sym("var"))) else None))
+        li = (None if (lo_vn is None) else bdef.get(lo_vn))
+        if (not ((not (li is None)) and
+            al_equal(str(xa_air_inst_op(li)), "l.select") and
+            al_num_eq(xa_list_len(xa_air_inst_args(li)), 3))):
+            return None
+        else:
+            la = xa_air_inst_args(li)
+            cv = (
+                bdef.get(xa_air_v_op_arg1(nth(0, la)))
+                if al_eq(xa_air_v_op_tag(nth(0, la)), sym("var"))
+                else None
+            )
+            cop = ("" if (cv is None) else str(xa_air_inst_op(cv)))
+            cas = (None if (cv is None) else xa_air_inst_args(cv))
+            ym = (cons(xa_air_v_op_arg1(nth(0, cas)), xa_air_v_op_arg1(nth(1, cas))) if (al_equal(cop, "l.le") and
+                al_num_eq(xa_list_len(cas), 2) and
+                al_eq(xa_air_v_op_tag(nth(0, cas)), sym("var")) and
+                al_eq(xa_air_v_op_tag(nth(1, cas)), sym("imm-i"))) else (cons(xa_air_v_op_arg1(nth(0, cas)), (xa_air_v_op_arg1(nth(1, cas)) - 1)) if (al_equal(cop, "l.lt") and
+                al_num_eq(xa_list_len(cas), 2) and
+                al_eq(xa_air_v_op_tag(nth(0, cas)), sym("var")) and
+                al_eq(xa_air_v_op_tag(nth(1, cas)), sym("imm-i"))) else None))
+            if ((not (ym is None)) and
+                al_eq(xa_air_v_op_tag(nth(1, la)), sym("imm-i")) and
+                al_eq(xa_air_v_op_tag(nth(2, la)), sym("var"))):
+                return [lo_vn, xa_air_v_op_arg1(nth(1, la)), xa_air_v_op_arg1(nth(2, la)), head(ym), tail(ym)]
+            else:
+                return None
+
+# True when `ev` is `(l.sar (l.sub (i K) y) (i S))` with `S in 0..60`, `|K| <= 1e12`, and `(K - M) >> S >= C` (monotone decreasing in `y`).
+# local
+def xa_be_leaf_mc_sar_ge_p(ev, y, m, c, bdef):
+    ei = bdef.get(ev)
+    if (not ((not (ei is None)) and
+        al_equal(str(xa_air_inst_op(ei)), "l.sar") and
+        al_num_eq(xa_list_len(xa_air_inst_args(ei)), 2) and
+        al_eq(xa_air_v_op_tag(nth(0, xa_air_inst_args(ei))), sym("var")) and
+        al_eq(xa_air_v_op_tag(nth(1, xa_air_inst_args(ei))), sym("imm-i")))):
+        return None
+    else:
+        s = xa_air_v_op_arg1(nth(1, xa_air_inst_args(ei)))
+        di = bdef.get(xa_air_v_op_arg1(nth(0, xa_air_inst_args(ei))))
+        if ((s >= 0) and
+            (s <= 30) and
+            (not (di is None)) and
+            al_equal(str(xa_air_inst_op(di)), "l.sub") and
+            al_num_eq(xa_list_len(xa_air_inst_args(di)), 2) and
+            al_eq(xa_air_v_op_tag(nth(0, xa_air_inst_args(di))), sym("imm-i")) and
+            al_equal(nth(1, xa_air_inst_args(di)), [sym("var"), y])):
+            k = xa_air_v_op_arg1(nth(0, xa_air_inst_args(di)))
+            return (
+                al_bool((k >= -1000000000000)) and
+                (
+                    al_bool((k <= 1000000000000)) and
+                    (
+                        al_bool((m >= -1000000000000)) and
+                        (
+                            al_bool((m <= 1000000000000)) and
+                            (al_bool(((k - m) >= 0)) and al_bool((((k - m) >> (s & 63)) >= c)))
+                        )
+                    )
+                )
+            )
+        else:
+            return None
+
+# Proven upper bound `hi` for a clamped variable `vn` of shape `(select (x >= H) 0 (select (x <= L) C expr))`, or nil.
+# local
+def xa_be_leaf_mc_clamp_hi(vn, bdef):
+    si = bdef.get(vn)
+    mc = xa_be_leaf_mc_match_clamp(vn, bdef)
+    if ((si is None) or (mc is None)):
+        return None
+    else:
+        sa = xa_air_inst_args(si)
+        cv = (
+            bdef.get(xa_air_v_op_arg1(nth(0, sa)))
+            if al_eq(xa_air_v_op_tag(nth(0, sa)), sym("var"))
+            else None
+        )
+        cop = ("" if (cv is None) else str(xa_air_inst_op(cv)))
+        cas = (None if (cv is None) else xa_air_inst_args(cv))
+        c = nth(1, mc)
+        ev = nth(2, mc)
+        x = nth(3, mc)
+        l = nth(4, mc)
+        h = (xa_air_v_op_arg1(nth(1, cas)) if (al_equal(cop, "l.ge") and
+            al_num_eq(xa_list_len(cas), 2) and
+            al_equal(nth(0, cas), [sym("var"), x]) and
+            al_eq(xa_air_v_op_tag(nth(1, cas)), sym("imm-i"))) else ((xa_air_v_op_arg1(nth(1, cas)) + 1) if (al_equal(cop, "l.gt") and
+            al_num_eq(xa_list_len(cas), 2) and
+            al_equal(nth(0, cas), [sym("var"), x]) and
+            al_eq(xa_air_v_op_tag(nth(1, cas)), sym("imm-i"))) else None))
+        if ((h is None) or (c < 0) or (l >= h) or ((h - l) < 1) or ((h - l) > 1000000)):
+            return None
+        else:
+            ei = bdef.get(ev)
+            eop = ("" if (ei is None) else str(xa_air_inst_op(ei)))
+            eas = (None if (ei is None) else xa_air_inst_args(ei))
+            e_hi = ((
+                lambda v0:
+                    (
+                        lambda v1:
+                            (
+                                lambda s0:
+                                    (
+                                        lambda s1:
+                                            (
+                                                lambda pr:
+                                                    (
+                                                        lambda di:
+                                                            (
+                                                                ((h - (l + 1)) * (al_wrap((1 << (tail(pr) & 63))) + 1))
+                                                                if ((not (pr is None)) and
+                                                                    (tail(pr) >= 1) and
+                                                                    (tail(pr) <= 20) and
+                                                                    (not (di is None)) and
+                                                                    al_equal(str(xa_air_inst_op(di)), "l.sub") and
+                                                                    al_equal(nth(0, xa_air_inst_args(di)), [sym("imm-i"), h]) and
+                                                                    al_equal(nth(1, xa_air_inst_args(di)), [sym("var"), x]))
+                                                                else None
+                                                            )
+                                                    )((None if (pr is None) else bdef.get(head(pr))))
+                                            )((cons(v1, xa_air_v_op_arg1(nth(1, xa_air_inst_args(s0)))) if ((not (s0 is None)) and
+                                                    al_equal(str(xa_air_inst_op(s0)), "l.shl") and
+                                                    al_equal(nth(0, xa_air_inst_args(s0)), [sym("var"), v1]) and
+                                                    al_eq(xa_air_v_op_tag(nth(1, xa_air_inst_args(s0))), sym("imm-i"))) else (cons(v0, xa_air_v_op_arg1(nth(1, xa_air_inst_args(s1)))) if ((not (s1 is None)) and
+                                                    al_equal(str(xa_air_inst_op(s1)), "l.shl") and
+                                                    al_equal(nth(0, xa_air_inst_args(s1)), [sym("var"), v0]) and
+                                                    al_eq(xa_air_v_op_tag(nth(1, xa_air_inst_args(s1))), sym("imm-i"))) else None)))
+                                    )(bdef.get(v1))
+                            )(bdef.get(v0))
+                    )(xa_air_v_op_arg1(nth(1, eas)))
+            )(xa_air_v_op_arg1(nth(0, eas))) if (al_equal(eop, "l.add") and
+                al_num_eq(xa_list_len(eas), 2) and
+                al_eq(xa_air_v_op_tag(nth(0, eas)), sym("var")) and
+                al_eq(xa_air_v_op_tag(nth(1, eas)), sym("var"))) else ((
+                lambda di:
+                    (
+                        lambda k:
+                            (
+                                ((h - (l + 1)) * k)
+                                if ((k >= 0) and
+                                    (k <= 1000000) and
+                                    (not (di is None)) and
+                                    al_equal(str(xa_air_inst_op(di)), "l.sub") and
+                                    al_equal(nth(0, xa_air_inst_args(di)), [sym("imm-i"), h]) and
+                                    al_equal(nth(1, xa_air_inst_args(di)), [sym("var"), x]))
+                                else None
+                            )
+                    )(xa_air_v_op_arg1(nth(1, eas)))
+            )(bdef.get(xa_air_v_op_arg1(nth(0, eas)))) if (al_equal(eop, "l.mul") and
+                al_num_eq(xa_list_len(eas), 2) and
+                al_eq(xa_air_v_op_tag(nth(0, eas)), sym("var")) and
+                al_eq(xa_air_v_op_tag(nth(1, eas)), sym("imm-i"))) else ((
+                lambda di:
+                    (
+                        lambda s:
+                            (
+                                lambda k:
+                                    (((h - (l + 1)) >> (s & 63)) if al_num_eq(k, h) else None)
+                            )(xa_air_v_op_arg1(nth(0, xa_air_inst_args(di))))
+                    )(xa_air_v_op_arg1(nth(1, eas)))
+            )(bdef.get(xa_air_v_op_arg1(nth(0, eas)))) if al_truthy(xa_be_leaf_mc_sar_ge_p(ev, x, l, 0, bdef)) else None)))
+            if ((not (e_hi is None)) and (e_hi <= c)):
+                return c
+            else:
+                return None
+
+# Rewrite a single-block untagged leaf returning `min(A, B)` to drop a redundant upper clamp `B_lo = (select (y <= M) C expr)`
+# when `A <= C` is proven and `y <= M => expr >= C` without overflow across all 61-bit fixnums.
+# local
+def xa_be_leaf_mc_rw_insts(insts, i, n, drop_vn, repl_vn, acc):
+    if (i >= n):
+        return reverse(acc)
+    else:
+        ins = al_vec_ref(insts, i)
+        ds = xa_air_inst_dsts(ins)
+        dn = (xa_air_v_dst_name(head(ds)) if (pairp(ds) and (tail(ds) is None)) else None)
+        if al_equal(dn, drop_vn):
+            return xa_be_leaf_mc_rw_insts(insts, al_wrap((i + 1)), n, drop_vn, repl_vn, cons(
+                xa_air_mk_inst(
+                    ds,
+                    "l.or",
+                    [[sym("var"), repl_vn], [sym("imm-i"), 0]],
+                    None,
+                    xa_air_inst_src(ins),
+                    None
+                ),
+                acc
+            ))
+        else:
+            return xa_be_leaf_mc_rw_insts(insts, al_wrap((i + 1)), n, drop_vn, repl_vn, cons(ins, acc))
+
+# local
+def xa_be_leaf_untag_min_clamp_air(fn):
+    blks = xa_air_fn_blocks(fn)
+    if (not al_num_eq(al_len(blks), 1)):
+        return fn
+    else:
+        blk = blks[0]
+        tm = xa_air_blk_term(blk)
+        top = ("" if (tm is None) else str(xa_air_term_op(tm)))
+        ta = (None if (tm is None) else xa_air_term_args(tm))
+        if (not (al_equal(top, "ret") and
+            al_num_eq(xa_list_len(ta), 1) and
+            al_eq(xa_air_v_op_tag(head(ta)), sym("var")))):
+            return fn
+        else:
+            rv = xa_air_v_op_arg1(head(ta))
+            insts = xa_air_blk_insts(blk)
+            n = al_len(insts)
+            sc = xa_be_leaf_ut_scan_insts(insts, 0, n, {}, {})
+            bdef = head(sc)
+            uc = xa_be_leaf_ut_add_uc(ta, tail(sc))
+            ri = bdef.get(rv)
+            if (not ((not (ri is None)) and
+                al_equal(str(xa_air_inst_op(ri)), "l.select") and
+                al_num_eq(xa_list_len(xa_air_inst_args(ri)), 3) and
+                al_eq(xa_air_v_op_tag(nth(0, xa_air_inst_args(ri))), sym("var")) and
+                al_eq(xa_air_v_op_tag(nth(1, xa_air_inst_args(ri))), sym("var")) and
+                al_eq(xa_air_v_op_tag(nth(2, xa_air_inst_args(ri))), sym("var")))):
+                return fn
+            else:
+                ra = xa_air_inst_args(ri)
+                a = xa_air_v_op_arg1(nth(1, ra))
+                b = xa_air_v_op_arg1(nth(2, ra))
+                ci = bdef.get(xa_air_v_op_arg1(nth(0, ra)))
+                cop = ("" if (ci is None) else str(xa_air_inst_op(ci)))
+                cas = (None if (ci is None) else xa_air_inst_args(ci))
+                min_p = (
+                    (
+                        (al_equal(cop, "l.lt") or al_equal(cop, "l.le")) and
+                        (al_equal(nth(0, cas), [sym("var"), a]) and al_equal(nth(1, cas), [sym("var"), b]))
+                    ) or
+                    (
+                        (al_equal(cop, "l.gt") or al_equal(cop, "l.ge")) and
+                        (al_equal(nth(0, cas), [sym("var"), b]) and al_equal(nth(1, cas), [sym("var"), a]))
+                    )
+                )
+                ha = (xa_be_leaf_mc_clamp_hi(a, bdef) if al_truthy(min_p) else None)
+                mb = (xa_be_leaf_mc_match_clamp(b, bdef) if (not (ha is None)) else None)
+                hb = (xa_be_leaf_mc_clamp_hi(b, bdef) if (al_truthy(min_p) and (mb is None)) else None)
+                ma = (xa_be_leaf_mc_match_clamp(a, bdef) if (not (hb is None)) else None)
+                hit = (cons(nth(0, mb), nth(2, mb)) if ((not (mb is None)) and
+                    al_equal(uc.get(nth(0, mb)), 1) and
+                    (ha <= nth(1, mb)) and
+                    al_truthy(xa_be_leaf_mc_sar_ge_p(nth(2, mb), nth(3, mb), nth(4, mb), nth(1, mb), bdef))) else (cons(nth(0, ma), nth(2, ma)) if ((not (ma is None)) and
+                    al_equal(uc.get(nth(0, ma)), 1) and
+                    (hb <= nth(1, ma)) and
+                    al_truthy(xa_be_leaf_mc_sar_ge_p(nth(2, ma), nth(3, ma), nth(4, ma), nth(1, ma), bdef))) else None))
+                if (hit is None):
+                    return fn
+                else:
+                    ni = xa_air_list_to_vec(xa_be_leaf_mc_rw_insts(insts, 0, n, head(hit), tail(hit), None))
+                    nblk = xa_air_mk_blk(0, xa_air_blk_name(blk), xa_air_blk_params(blk), ni, tm, xa_air_blk_attrs(blk))
+                    nblks = xa_air_list_to_vec([nblk])
+                    fn0 = xa_air_mk_fn(
+                        xa_air_fn_name(fn),
+                        xa_air_fn_params(fn),
+                        xa_air_fn_rets(fn),
+                        0,
+                        0,
+                        nblks,
+                        None,
+                        None,
+                        None,
+                        xa_air_fn_attrs(fn)
+                    )
+                    fn1 = xa_air_opt_dce_fn(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn0, nblks)))
+                    chk = xa_air_verify_mod_opts(xa_air_mk_mod("untag_mc_chk", None, [fn1], ["privileged"]), True)
+                    if al_truthy(head(chk)):
+                        return fn1
+                    else:
+                        return fn
+
+# Specialize a single-block untagged `i64 -> i64` leaf whose return is an AND-conjunction requiring every param `>= 0`
+# (so any negative arg returns `0` in the caller's entry guard, and inside the hot body every param lies in `[0, 2^60-1]`).
+# Also rewrites `(b <= a) && (c <= a - b)` -> `(b + c <= a)` (zero overflow since `b + c <= 2^61 - 2 < 2^63`). Returns new fn or nil.
+def xa_be_leaf_untag_nnz_air(fn):
+    blks = xa_air_fn_blocks(fn)
+    fps = xa_air_fn_params(fn)
+    if ((not al_num_eq(al_len(blks), 1)) or (fps is None)):
+        return None
+    else:
+        blk = blks[0]
+        tm = xa_air_blk_term(blk)
+        top = ("" if (tm is None) else str(xa_air_term_op(tm)))
+        ta = (None if (tm is None) else xa_air_term_args(tm))
+        if (not (al_equal(top, "ret") and
+            al_num_eq(xa_list_len(ta), 1) and
+            al_eq(xa_air_v_op_tag(head(ta)), sym("var")))):
+            return None
+        else:
+            rv = xa_air_v_op_arg1(head(ta))
+            insts = xa_air_blk_insts(blk)
+            n = al_len(insts)
+            sc = xa_be_leaf_ut_scan_insts(insts, 0, n, {}, {})
+            bdef = head(sc)
+            uc = xa_be_leaf_ut_add_uc(ta, tail(sc))
+            cs = xa_be_leaf_ut_and_cs([rv], rv, bdef, uc, {})
+            ks = map_keys(cs)
+            pm = xa_be_leaf_nnz_pmap(fps, {})
+            nn_c = (xa_be_leaf_nnz_find_ge0(ks, fps, pm, bdef) if (al_len(cs) >= 2) else None)
+            if (nn_c is None):
+                return None
+            else:
+                lem = xa_be_leaf_nnz_le_map(ks, pm, bdef, {})
+                sub_m = xa_be_leaf_nnz_find_sub_le(ks, pm, lem, bdef, uc)
+                trues0 = map_put({}, nn_c, True)
+                trues = (trues0 if (sub_m is None) else map_put(trues0, nth(0, sub_m), True))
+                ni = xa_air_list_to_vec(xa_be_leaf_nnz_rw_insts(insts, 0, n, trues, sub_m, None))
+                nblk = xa_air_mk_blk(0, xa_air_blk_name(blk), xa_air_blk_params(blk), ni, tm, xa_air_blk_attrs(blk))
+                nblks = xa_air_list_to_vec([nblk])
+                fn0 = xa_air_mk_fn(
+                    xa_air_fn_name(fn),
+                    fps,
+                    xa_air_fn_rets(fn),
+                    0,
+                    0,
+                    nblks,
+                    None,
+                    None,
+                    None,
+                    xa_air_fn_attrs(fn)
+                )
+                fn1 = xa_air_opt_dce_fn(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn0, nblks)))
+                chk = xa_air_verify_mod_opts(xa_air_mk_mod("untag_nnz_chk", None, [fn1], ["privileged"]), True)
                 if al_truthy(head(chk)):
                     return fn1
                 else:
                     return None
 
-# Try compiling an untagged x86-64 leaf clone (no `shl 3` on args, no `sar 3` on return); returns MIR or nil.
-def xa_be_x64_leaf_untag_clone_try(d, flbl, idx, td):
+# Try compiling an untagged x86-64 leaf clone; returns `(cons mir nn-zero-p)` (preferring `nn-zero` when proven
+# and `params <= 5`, matching the freestanding `nn-fast-p` entry filter) or nil.
+def xa_be_x64_leaf_untag_clone_try_ex(d, flbl, idx, td):
     params = xa_ffi_exp_params(d)
     ret_ty = str(xa_ffi_exp_ret(d))
     c_sym = xa_ffi_exp_c_sym(d)
@@ -2738,7 +3466,20 @@ def xa_be_x64_leaf_untag_clone_try(d, flbl, idx, td):
         if (lfn is None):
             return None
         else:
-            return xa_be_x64_leaf_compile_clone_opts(lfn, flbl, c_sym, params, "void", None, td, True)
+            nnz = (xa_be_leaf_untag_nnz_air(lfn) if (xa_list_len(params) <= 5) else None)
+            cl_nnz = (
+                None
+                if (nnz is None)
+                else xa_be_x64_leaf_compile_clone_opts(nnz, flbl, c_sym, params, "void", None, td, True)
+            )
+            if (not (cl_nnz is None)):
+                return cons(cl_nnz, True)
+            else:
+                cl = xa_be_x64_leaf_compile_clone_opts(lfn, flbl, c_sym, params, "void", None, td, True)
+                if (cl is None):
+                    return None
+                else:
+                    return cons(cl, None)
     else:
         return None
 

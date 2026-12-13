@@ -2355,7 +2355,8 @@ function xaBeWasmStubSpecs() {
         null
       ],
       ["rt_wasm_host_return", null, null, null, null],
-      ["rt_wasm_sync_memlim", null, null, null, null]
+      ["rt_wasm_sync_memlim", null, null, null, null],
+      ["rt_wasm_leaf_cold", ["i32"], null, [127n], null]
     ]
   );
 }
@@ -2372,10 +2373,10 @@ function xaBeWasmBufAppend(buf, cap, lenAddr, lsrc, ln, lt, nulTermP, acc) {
 
 /**
  * Append bytes copying [src, src+n) (i64 locals) to the last-error buffer (capped at 4095, NUL-terminated)
- * and mark `g_inited = 3` when initialized so pure-leaf fast paths detect dirty `lasterr` without a linear-memory load.
+ * and mark `g_inited = 3` and `g_leaf_err = 3` so pure-leaf fast paths detect dirty `lasterr` without a linear-memory load.
  */
 function xaBeWasmLasterrAppend(lsrc, ln, lt, mc, acc) {
-  return xaBeWasmAsm(xaBeWasmBufAppend(xaBeWasmLasterr(mc), 4095n, (xaBeWasmScratch(mc) + 24n), lsrc, ln, lt, true, acc), gget(xaBeWasmGInited()), i32(2n), op(70n), if_(64n), i32(3n), gset(xaBeWasmGInited()), end());
+  return xaBeWasmLasterrAppendVec(lsrc, ln, lt, mc, acc);
 }
 
 /** Load the table index only after checking the untagged closure address. */
@@ -2483,7 +2484,7 @@ function xaBeWasmStubBody(nm, mc) {
       [126n],
       xaBeWasmAsm(null, msize(), op(173n), i64(16n), op(134n), i64(4096n), op(125n), ltee(0n), gget(xaBeWasmGMemlim()), op(82n), if_(64n), lget(0n), gset(xaBeWasmGMemlim()), xaBeWasmSyncLims([1n, 2n, 4n, 8n, 16n]), end())
     ]
-  ), else_(xaBeWasmCompactStubBody(nm, mc)));
+  ), "rt_wasm_leaf_cold"([null, xaBeWasmLeafColdBody(mc)]), else_(xaBeWasmCompactStubBody(nm, mc)));
 }
 
 /** Body of an outlined bounds-checked address check `(addr: i64) -> i32` for width nb (1/2/4/8/16). */
@@ -3213,7 +3214,7 @@ function xaBeWasmInitQuotes(quos, fx_2, mc, acc) {
  */
 function xaBeWasmGenRtInit(mc) {
   const tc = xaBeWasmTcBase();
-  const a = xaBeWasmAsm(null, gget(xaBeWasmGInited()), i32(2n), op(78n), if_(64n), ret(), end(), gget(xaBeWasmGInited()), if_(64n), xaBeWasmExitThrow(mc), end(), i32(1n), gset(xaBeWasmGInited()), xaBeWasmInitTry(mc), i32(tc), i64(tc), mem(55n, 3n, 0n), i32((tc + 504n)), i64((al_truthy((mc.get("mcu-nogc") ?? null)) ? 12288n : 266240n)), mem(55n, 3n, 0n), xaBeWasmInitSyncMemlim(mc), xaBeWasmAddr32("rt_wasm_mm_brk", 0n), xaBeWasmAddr64("rt_wasm_mmap_base", 0n), mem(55n, 3n, 0n), xaBeWasmInitFfiArena(mc), i64(xaBeWasmShadowHi(mc)), gset(xaBeWasmGSsp()), i64(0n), gset(xaBeWasmGFp()), i64(0n), i64(0n), i64(xaBeWasmMg(mc, "nursery")), callFn("rt_init_main_tc", mc), xaBeWasmInitCallProg(mc), xaBeWasmInitGcStress(mc), i32(2n), gset(xaBeWasmGInited()), xaBeWasmInitCatch(mc));
+  const a = xaBeWasmAsm(null, gget(xaBeWasmGInited()), i32(2n), op(78n), if_(64n), ret(), end(), gget(xaBeWasmGInited()), if_(64n), xaBeWasmExitThrow(mc), end(), i32(1n), gset(xaBeWasmGInited()), i64(1152921504606846980n), gset(xaBeWasmGLeafErr()), xaBeWasmInitTry(mc), i32(tc), i64(tc), mem(55n, 3n, 0n), i32((tc + 504n)), i64((al_truthy((mc.get("mcu-nogc") ?? null)) ? 12288n : 266240n)), mem(55n, 3n, 0n), xaBeWasmInitSyncMemlim(mc), xaBeWasmAddr32("rt_wasm_mm_brk", 0n), xaBeWasmAddr64("rt_wasm_mmap_base", 0n), mem(55n, 3n, 0n), xaBeWasmInitFfiArena(mc), i64(xaBeWasmShadowHi(mc)), gset(xaBeWasmGSsp()), i64(0n), gset(xaBeWasmGFp()), i64(0n), i64(0n), i64(xaBeWasmMg(mc, "nursery")), callFn("rt_init_main_tc", mc), xaBeWasmInitCallProg(mc), xaBeWasmInitGcStress(mc), i32(2n), gset(xaBeWasmGInited()), i64(0n), gset(xaBeWasmGLeafErr()), xaBeWasmInitCatch(mc));
   return ["__wasm_rt_init", null, null, null, a];
 }
 
@@ -3419,7 +3420,7 @@ function xaBeWasmGenExport(d, mc) {
         return xaBeWasmConv(xaBeWasmInfoRvt(info), 126n, xaBeWasmCallLegacy(info, a));
       }
     })();
-    const body = xaBeWasmAsm(null, callFn("__wasm_rt_init", mc), i32((xaBeWasmScratch(mc) + 24n)), i32(0n), mem(54n, 2n, 0n), i32(xaBeWasmLasterr(mc)), i32(0n), mem(58n, 0n, 0n), i32(2n), gset(xaBeWasmGInited()), xaBeWasmPro(fx_2, mc), xaBeWasmExpParams(ps, 0n, fx_2, mc), xaBeWasmAccAppend(call), xaBeWasmFfiOut(ret, mc));
+    const body = xaBeWasmAsm(null, callFn("__wasm_rt_init", mc), i32((xaBeWasmScratch(mc) + 24n)), i32(0n), mem(54n, 2n, 0n), i32(xaBeWasmLasterr(mc)), i32(0n), mem(58n, 0n, 0n), i32(2n), gset(xaBeWasmGInited()), i64(0n), gset(xaBeWasmGLeafErr()), xaBeWasmPro(fx_2, mc), xaBeWasmExpParams(ps, 0n, fx_2, mc), xaBeWasmAccAppend(call), xaBeWasmFfiOut(ret, mc));
     const a0 = xaBeWasmHelperGuard(sv, bt, body, xaBeWasmFfiErrVal(ret, xaFfiExpOnError(d), null), mc);
     return [
       csym,
@@ -3509,13 +3510,7 @@ function xaBeWasmGenHelpers(mc, libPfx) {
       xaBeWasmAsm(null, i64(0n), gset(xaBeWasmGImpRec()), callFn("rt_wasm_reset_state", mc))
     ],
     [(pfx + "alien_abi_version"), null, [127n], null, xaObjWasmI32Const(1n, null)],
-    [
-      (pfx + "alien_last_error"),
-      null,
-      [127n],
-      null,
-      xaBeWasmAsm(null, i32(xaBeWasmLasterr(mc)), mem(45n, 0n, 0n), if_(127n), i32(xaBeWasmLasterr(mc)), else_(), i32(0n), end())
-    ],
+    [(pfx + "alien_last_error"), null, [127n], null, xaBeWasmLastErrorBody(mc)],
     [
       "alien_wasm_gc_stress",
       [127n],
@@ -3705,6 +3700,9 @@ function xaBeWasmOwnData() {
     [48n, xaBeWasmMsgOob()],
     [0n, "rt_wasm_msg_stk"],
     [48n, xaBeWasmMsgStk()],
+    [0n, "rt_wasm_msg_i64ovf"],
+    [48n, xaBeWasmMsgI64ovf()],
+    [49n, 1n],
     [50n],
     [0n, "rt_wasm_image_end"]
   ];
@@ -4996,7 +4994,8 @@ function xaBeWasmGlobals(memlim, ffiBase, ffiLimit, mc) {
     xaBeWasmG64((memlim - 4n)),
     xaBeWasmG64((memlim - 8n)),
     xaBeWasmG64((memlim - 16n)),
-    xaBeWasmG32(0n)
+    xaBeWasmG32(0n),
+    xaBeWasmG64(0n)
   ];
 }
 

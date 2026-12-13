@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 31 fns, 2 structs | 19 effectful]
+% [Alien pure view (erlang) | 33 fns, 2 structs | 19 effectful]
 -module(acr_http_client).
 -export([format_http_request_wire/7, read_http_response_loop/5, read_http_response_cap/6, http_request_impl/7, tls_read_http_response_loop/5, tls_read_http_response_cap/6, http_ipv4_literal_p/1, http_authority_split/1, https_fetch_pinned_impl/8, tls_connect_safe/4, https_fetch_dial_impl/9, read_http_response_ex/6, tls_read_http_response_ex/6, pool_expire_entries/3, pool_idle_count/2, pool_expire_idle/4, pool_exchange/4, pool_pop_live/2, pool_headers_safe_p/2]).
 -export_type([httpclientresp/0, httppoolidle/0]).
@@ -19,8 +19,32 @@
 
 % module acr_http_client
 
-%% Formats a validated HTTP/1.1 request wire message with sanitized headers, Host, Connection, and Content-Length.
-%% Suppresses Content-Length when Transfer-Encoding is already supplied.
+%% Copies s[i..n) into sb omitting all ASCII whitespace and control bytes (<= 0x20 or 0x7F).
+% local
+% !unique: Sb: !strbuf
+% -spec strip_wire_atom_loop(string(), integer(), integer(), strbuf()) -> string().
+strip_wire_atom_loop(S, I, N, Sb) ->
+    case (I >= N) of
+        true -> strbuf_to_str(Sb);
+        false ->
+            C = al_at(S, I),
+            case ((C =< 32) orelse (C =:= 127)) of
+                true -> strip_wire_atom_loop(S, al_wrap((I + 1)), N, Sb);
+                false -> strip_wire_atom_loop(S, al_wrap((I + 1)), N, strbuf_push_byte_bang(Sb, C))
+            end
+    end.
+
+%% Sanitizes a request-line or Host authority atom against CRLF/CTL/space smuggling (zero-copy when already clean).
+% local
+% -spec sanitize_wire_atom(string()) -> string().
+sanitize_wire_atom(S) ->
+    case al_truthy(wire_atom_p(S)) of
+        true -> S;
+        false -> strip_wire_atom_loop(S, 0, al_len(S), strbuf_new(al_len(S)))
+    end.
+
+%% Formats a validated HTTP/1.1 request wire message with sanitized request-line, headers, Host, Connection, and
+%% Content-Length. Suppresses Content-Length when Transfer-Encoding is already supplied.
 % -spec format_http_request_wire(string(), integer(), string(), string(), #{K => U} | nil, string(), boolean()) -> string().
 format_http_request_wire(Host, Port, Method, ReqPath, Headers, Body, KeepAlive) ->
     Hdrs = case is_map(Headers) of
@@ -31,18 +55,27 @@ format_http_request_wire(Host, Port, Method, ReqPath, Headers, Body, KeepAlive) 
         true -> Body;
         false -> ""
     end,
-    ReqLine = (Method ++ " " ++ ReqPath ++ " HTTP/1.1\r\n"),
+    SafeMethod = sanitize_wire_atom(Method),
+    SafePath = begin
+        Sp = sanitize_wire_atom(ReqPath),
+        case (al_len(Sp) > 0) of
+            true -> Sp;
+            false -> "/"
+        end
+    end,
+    SafeHost = sanitize_wire_atom(Host),
+    ReqLine = (SafeMethod ++ " " ++ SafePath ++ " HTTP/1.1\r\n"),
     Ft = format_headers_tracked(Hdrs, maps:keys(Hdrs), [ReqLine], nil, nil, nil, nil, true, nil),
     H1 = al_at(Ft, 0),
     HasCl = al_at(Ft, 1),
     HasConn = al_at(Ft, 2),
     HasTe = al_at(Ft, 3),
     HasHost = al_at(Ft, 4),
-    HostHdr = case ((al_len(Host) > 0) andalso
-        (bytes_find_byte(Host, 0, 58) >= 0) andalso
-        (not (al_at(Host, 0) =:= 91))) of
-        true -> ("[" ++ Host ++ "]");
-        false -> Host
+    HostHdr = case ((al_len(SafeHost) > 0) andalso
+        (bytes_find_byte(SafeHost, 0, 58) >= 0) andalso
+        (not (al_at(SafeHost, 0) =:= 91))) of
+        true -> ("[" ++ SafeHost ++ "]");
+        false -> SafeHost
     end,
     H2 = case al_truthy(HasHost) of
         true -> H1;
@@ -58,7 +91,7 @@ end, H2)
     end,
     H4 = case (al_truthy(HasCl) orelse
         al_truthy(HasTe) orelse
-        ((al_len(ReqBody) =:= 0) andalso ((Method =:= "GET") orelse (Method =:= "HEAD")))) of
+        ((al_len(ReqBody) =:= 0) andalso ((SafeMethod =:= "GET") orelse (SafeMethod =:= "HEAD")))) of
         true -> H3;
         false -> al_cons(("Content-Length: " ++ al_str(al_len(ReqBody)) ++ "\r\n"), H3)
     end,
@@ -900,11 +933,11 @@ pool_expire_idle(Idle, Keys, NowNs, Stop) ->
 % !caps: !io
 % -spec pool_exchange(integer(), string(), string(), integer()) -> {httpclientresp() | nil, boolean(), boolean()}.
 pool_exchange(Fd, Wire, Method, TimeoutMs) ->
-    _XarT18Tmp304 = acr_net:acr_tcp_write_opt(Fd, Wire, TimeoutMs),
-    case (_XarT18Tmp304 =:= nil orelse _XarT18Tmp304 =:= false) of
+    _XarT18Tmp315 = acr_net:acr_tcp_write_opt(Fd, Wire, TimeoutMs),
+    case (_XarT18Tmp315 =:= nil orelse _XarT18Tmp315 =:= false) of
         true -> al_vec([nil, nil, nil]);
         false ->
-            Nw = _XarT18Tmp304,
+            Nw = _XarT18Tmp315,
             case (Nw =:= al_len(Wire)) of
                 true ->
                     Result = read_http_response_loop(Fd, "", Method, TimeoutMs, 16),

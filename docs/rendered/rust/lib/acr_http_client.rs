@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 31 fns, 2 structs | 19 effectful]
+// [Alien pure view (rust) | 33 fns, 2 structs | 19 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -27,22 +27,60 @@ pub mod acr_http_client {
     /// Parsed HTTP/1.1 client response record returned by plain TCP and TLS 1.3 client readers.
     pub type HttpClientResp = HashMap<Val, Val> /* record {:body: String, :headers: HashMap<String, AlienVal<(String, Vec<String>)>>, :reason: String, :status: i64, :version: String} */;
 
-    /// Formats a validated HTTP/1.1 request wire message with sanitized headers, Host, Connection, and Content-Length.
-    /// Suppresses Content-Length when Transfer-Encoding is already supplied.
+    /// Copies s[i..n) into sb omitting all ASCII whitespace and control bytes (<= 0x20 or 0x7F).
+    // local
+    // !unique: sb: !strbuf
+    fn strip_wire_atom_loop(s: String, i: i64, n: i64, sb: Strbuf) -> String {
+        if (i >= n) {
+            strbuf_to_str(sb)
+        } else {
+            let c = al_at(s, i);
+            if ((c <= 32) || (c == 127)) {
+                strip_wire_atom_loop(s, al_wrap((i + 1)), n, sb)
+            } else {
+                strip_wire_atom_loop(s, al_wrap((i + 1)), n, strbuf_push_byte_bang(sb, c))
+            }
+        }
+    }
+
+    /// Sanitizes a request-line or Host authority atom against CRLF/CTL/space smuggling (zero-copy when already clean).
+    // local
+    fn sanitize_wire_atom(s: String) -> String {
+        if al_truthy(&(wire_atom_p(s))) {
+            s
+        } else {
+            strip_wire_atom_loop(s, 0, s.len(), strbuf_new(s.len()))
+        }
+    }
+
+    /// Formats a validated HTTP/1.1 request wire message with sanitized request-line, headers, Host, Connection, and
+    /// Content-Length. Suppresses Content-Length when Transfer-Encoding is already supplied.
     pub fn format_http_request_wire<K, U>(host: String, port: i64, method: String, req_path: String, headers: Option<HashMap<K, U>>, body: String, keep_alive: bool) -> String {
         let hdrs = (if mapp(headers) { headers } else { HashMap::new() });
         let req_body = (if stringp(body) { body } else { "" });
-        let req_line = concat(method, " ", req_path, " HTTP/1.1\r\n");
+        let safe_method = sanitize_wire_atom(method);
+        let safe_path = {
+            let sp = sanitize_wire_atom(req_path);
+            if (sp.len() > 0) {
+                sp
+            } else {
+                "/"
+            }
+        };
+        let safe_host = sanitize_wire_atom(host);
+        let req_line = concat(safe_method, " ", safe_path, " HTTP/1.1\r\n");
         let ft = format_headers_tracked(hdrs, map_keys(hdrs), vec![req_line], None, None, None, None, true, None);
         let h1 = al_at(ft, 0);
         let has_cl = al_at(ft, 1);
         let has_conn = al_at(ft, 2);
         let has_te = al_at(ft, 3);
         let has_host = al_at(ft, 4);
-        let host_hdr = if ((host.len() > 0) && (bytes_find_byte(host, 0, 58) >= 0) && (!(al_at(host, 0) == 91))) {
-            concat("[", host, "]")
+        let host_hdr = if ((safe_host.len() > 0) &&
+                (bytes_find_byte(safe_host, 0, 58) >= 0) &&
+                (!(al_at(safe_host, 0) == 91))) {
+            concat("[", safe_host, "]")
         } else {
-            host
+            safe_host
         };
         let h2 = if al_truthy(&(has_host)) {
             h1
@@ -59,7 +97,7 @@ pub mod acr_http_client {
         };
         let h4 = if (al_truthy(&(has_cl)) ||
                 al_truthy(&(has_te)) ||
-                ((req_body.len() == 0) && ((method == "GET") || (method == "HEAD")))) {
+                ((req_body.len() == 0) && ((safe_method == "GET") || (safe_method == "HEAD")))) {
             h3
         } else {
             cons(concat("Content-Length: ", req_body.len().to_string(), "\r\n"), h3)
@@ -840,11 +878,11 @@ pub mod acr_http_client {
     /// Reports write completion separately so stale-cache failures are not counted as hits.
     // !caps: !io
     pub fn pool_exchange(fd: i64, wire: String, method: String, timeout_ms: i64) -> (Option<HttpClientResp>, bool, bool) {
-        let __xar_t18_tmp304 = net::acr_tcp_write_opt(fd, wire, timeout_ms);
-        if (__xar_t18_tmp304).is_none() {
+        let __xar_t18_tmp315 = net::acr_tcp_write_opt(fd, wire, timeout_ms);
+        if (__xar_t18_tmp315).is_none() {
             vec![None, None, None]
         } else {
-            let nw = __xar_t18_tmp304;
+            let nw = __xar_t18_tmp315;
             if (nw == wire.len()) {
                 let result = read_http_response_loop(fd, "", method, timeout_ms, 16);
                 vec![head(result), tail(result), true]

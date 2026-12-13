@@ -2889,30 +2889,30 @@ struct DlRes;
   }
 }
 
-/// Strip CR/LF/NUL bytes from header names/values to prevent HTTP response splitting / CRLF injection.
+/// Accumulates s[i..n) into sb omitting all RFC 9110 forbidden control bytes (0x00..0x08, 0x0A..0x1F, 0x7F).
 // local
-[[nodiscard]] std::string strip_crlf_loop(std::string s, int64_t i, int64_t n, std::vector<std::string> acc) {
+// !unique: sb: !strbuf
+[[nodiscard]] std::string strip_ctl_loop(std::string s, int64_t i, int64_t n, Strbuf sb) {
   if (i >= n) {
-    return al_bytes_concat(al_reverse(acc));
+    return strbuf_to_str(sb);
   } else {
     const auto c = al_at(s, i);
-    if ((c == int64_t{13}) || (c == int64_t{10}) || (c == int64_t{0})) {
-      return strip_crlf_loop(s, al_fx_add(i, int64_t{1}), n, acc);
+    if (ctl_byte_p(c)) {
+      return strip_ctl_loop(s, al_fx_add(i, int64_t{1}), n, sb);
     } else {
-      return strip_crlf_loop(s, al_fx_add(i, int64_t{1}), n, al_cons(al_bytes_byte(c), acc));
+      return strip_ctl_loop(s, al_fx_add(i, int64_t{1}), n, strbuf_push_byte_bang(sb, c));
     }
   }
 }
 
-/// Sanitize a header token or value string by removing any CR, LF, or NUL bytes (zero-copy when clean).
-/// bytes-find-byte takes (s start byte): each probe scans the whole string from index 0.
+/// Sanitize a header value string by removing all RFC 9110/9112 forbidden CTL bytes (CR, LF, NUL, 0x01..0x08,
+/// 0x0B..0x1F, 0x7F), preserving HTAB (0x09) and obs-text (>= 0x80); zero-copy when clean.
 [[nodiscard]] std::string sanitize_hdr_str(std::string s) {
-  if ((al_bytes_find_byte(s, int64_t{0}, int64_t{13}) < int64_t{0}) &&
-    (al_bytes_find_byte(s, int64_t{0}, int64_t{10}) < int64_t{0}) &&
-    (al_bytes_find_byte(s, int64_t{0}, int64_t{0}) < int64_t{0})) {
+  const auto n = al_len(s);
+  if (fast_no_ctl_p(s, int64_t{0}, n)) {
     return s;
   } else {
-    return strip_crlf_loop(s, int64_t{0}, al_len(s), {});
+    return strip_ctl_loop(s, int64_t{0}, n, strbuf_new(n));
   }
 }
 
@@ -3778,11 +3778,11 @@ template <typename U = AlVal>
     return format_simple_response(
       status_line,
       [&]() -> AlVal {
-        [[maybe_unused]] const auto _x_xar_t18_tmp533 = canonical_content_type_line(ct);
-        if (al_is_null(_x_xar_t18_tmp533)) {
+        [[maybe_unused]] const auto _x_xar_t18_tmp538 = canonical_content_type_line(ct);
+        if (al_is_null(_x_xar_t18_tmp538)) {
           return al_cat("content-type: ", sanitize_hdr_str(al_str(ct)), "\r\n");
         } else {
-          const auto line = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp533);
+          const auto line = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp538);
           return line;
         }
       }(),

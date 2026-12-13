@@ -1850,27 +1850,29 @@ enum AcrHttpParse {
         }
     }
 
-    /// Strip CR/LF/NUL bytes from header names/values to prevent HTTP response splitting / CRLF injection.
-    private static func stripCrlfLoop(_ s: String, _ i: Int64, _ n: Int64, _ acc: [String]) -> String {
+    /// Accumulates s[i..n) into sb omitting all RFC 9110 forbidden control bytes (0x00..0x08, 0x0A..0x1F, 0x7F).
+    // !unique: sb: !strbuf
+    private static func stripCtlLoop(_ s: String, _ i: Int64, _ n: Int64, _ sb: Strbuf) -> String {
         if i >= n {
-            return bytesConcat(reverse(acc))
+            return strbufToStr(sb)
         } else {
             let c = byte(s, i)
-            if (c == 13 || c == 10 || c == 0) {
-                return stripCrlfLoop(s, i + 1, n, acc)
+            if ctlByteP(c) {
+                return stripCtlLoop(s, i + 1, n, sb)
             } else {
-                return stripCrlfLoop(s, i + 1, n, (bytesByte(c), acc))
+                return stripCtlLoop(s, i + 1, n, strbufPushByteBang(sb, c))
             }
         }
     }
 
-    /// Sanitize a header token or value string by removing any CR, LF, or NUL bytes (zero-copy when clean).
-    /// bytes-find-byte takes (s start byte): each probe scans the whole string from index 0.
+    /// Sanitize a header value string by removing all RFC 9110/9112 forbidden CTL bytes (CR, LF, NUL, 0x01..0x08,
+    /// 0x0B..0x1F, 0x7F), preserving HTAB (0x09) and obs-text (>= 0x80); zero-copy when clean.
     static func sanitizeHdrStr(_ s: String) -> String {
-        if (bytesFindByte(s, 0, 13) < 0 && bytesFindByte(s, 0, 10) < 0 && bytesFindByte(s, 0, 0) < 0) {
+        let n = Int64(s.count)
+        if fastNoCtlP(s, 0, n) {
             return s
         } else {
-            return stripCrlfLoop(s, 0, Int64(s.count), nil)
+            return stripCtlLoop(s, 0, n, strbufNew(n))
         }
     }
 
@@ -2613,11 +2615,11 @@ enum AcrHttpParse {
             return formatSimpleResponse(
                 statusLine,
                 ({
-                    let __xar_t18_tmp533 = canonicalContentTypeLine(ct)
-                    if ({ (_ x: Any?) -> Bool in guard let v = x else { return true }; if let b = v as? Bool { return !b }; if case Optional<Any>.none = v { return true }; return false }(__xar_t18_tmp533)) {
+                    let __xar_t18_tmp538 = canonicalContentTypeLine(ct)
+                    if ({ (_ x: Any?) -> Bool in guard let v = x else { return true }; if let b = v as? Bool { return !b }; if case Optional<Any>.none = v { return true }; return false }(__xar_t18_tmp538)) {
                         return "content-type: " + sanitizeHdrStr(String(ct)) + "\r\n"
                     } else {
-                        let line = __alienT18Unwrap(__xar_t18_tmp533)
+                        let line = __alienT18Unwrap(__xar_t18_tmp538)
                         return line
                     }
                 }()),

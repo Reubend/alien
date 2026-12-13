@@ -2361,28 +2361,30 @@ func readUntilEofDl(s DlSrc, parts []string, total int64, maxBody int64, dl int6
 	}
 }
 
-// Strip CR/LF/NUL bytes from header names/values to prevent HTTP response splitting / CRLF injection.
+// Accumulates s[i..n) into sb omitting all RFC 9110 forbidden control bytes (0x00..0x08, 0x0A..0x1F, 0x7F).
 // local
-func stripCrlfLoop(s string, i int64, n int64, acc []string) string {
+// !unique: sb: !strbuf
+func stripCtlLoop(s string, i int64, n int64, sb Strbuf) string {
 	if (i >= n) {
-		return bytesConcat(reverse(acc))
+		return strbufToStr(sb)
 	} else {
 		c := alAt(s, i)
-		if ((c == 13) || (c == 10) || (c == 0)) {
-			return stripCrlfLoop(s, alWrap((i + 1)), n, acc)
+		if alTruthy(ctlByteP(c)) {
+			return stripCtlLoop(s, alWrap((i + 1)), n, sb)
 		} else {
-			return stripCrlfLoop(s, alWrap((i + 1)), n, alCons(bytesByte(c), acc))
+			return stripCtlLoop(s, alWrap((i + 1)), n, strbufPushByteBang(sb, c))
 		}
 	}
 }
 
-// Sanitize a header token or value string by removing any CR, LF, or NUL bytes (zero-copy when clean).
-// bytes-find-byte takes (s start byte): each probe scans the whole string from index 0.
+// Sanitize a header value string by removing all RFC 9110/9112 forbidden CTL bytes (CR, LF, NUL, 0x01..0x08,
+// 0x0B..0x1F, 0x7F), preserving HTAB (0x09) and obs-text (>= 0x80); zero-copy when clean.
 func sanitizeHdrStr(s string) string {
-	if ((bytesFindByte(s, 0, 13) < 0) && (bytesFindByte(s, 0, 10) < 0) && (bytesFindByte(s, 0, 0) < 0)) {
+	n := alLen(s)
+	if alTruthy(fastNoCtlP(s, 0, n)) {
 		return s
 	} else {
-		return stripCrlfLoop(s, 0, alLen(s), nil)
+		return stripCtlLoop(s, 0, n, strbufNew(n))
 	}
 }
 
@@ -3216,11 +3218,11 @@ func formatHttpResponseParts(status0 int64, hdrs HttpRespHeaders, body0 string, 
 		return formatSimpleResponse(
 			statusLine,
 			func() any {
-				__xar_t18_tmp533 := canonicalContentTypeLine(ct)
-				if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp533) {
+				__xar_t18_tmp538 := canonicalContentTypeLine(ct)
+				if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp538) {
 					return alCat("content-type: ", sanitizeHdrStr(alStr(ct)), "\r\n")
 				} else {
-					line := __xar_t18_tmp533
+					line := __xar_t18_tmp538
 					return line
 				}
 			}(),

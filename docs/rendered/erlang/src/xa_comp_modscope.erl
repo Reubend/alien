@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 151 fns, 0 structs | 17 effectful]
+% [Alien pure view (erlang) | 155 fns, 0 structs | 17 effectful]
 -module(alien_mod).
 -export([xa_mod_own_trait_methods/2, xa_mod_spec_heads/3, xa_mod_trait_elem_name/1, xa_mod_kw_name_p/1, xa_list_tail_safe/2, xa_list_nth_safe/2, xa_mod_uses_bind_names/2, xa_mod_uses_bind_name/1, xa_mod_uses_bind_one/2, xa_mod_uses_pat_names/2, xa_mod_uses_push/3, xa_mod_uses_clauses/4, xa_mod_pat_vars/1, xa_mod_uses_loop/2, xa_mod_uses_let/4, xa_mod_uses_let_inits/4, xa_mod_uses_steps/3, xa_mod_uses_cond_clauses/3, xa_mod_def_body/1, xa_mod_eff_form_p/1, xa_mod_bang_name_p/1, xa_mod_uses_param_names/2, xa_mod_form_uses/2, xa_mod_uses_specs/3, xa_mod_uses_variant_specs/2, xa_mod_trait_uses/2, xa_mod_impl_uses/2, xa_mod_body_uses/2, xa_mod_scope_binds/6, xa_mod_import_binds/5, xa_mod_scope_binds_all/3, xa_mod_scope_bind_map/2, xa_mod_chk_scope_traits/3, xa_umac_chk_scope_traits/2, xa_mod_trait_forms/2, xa_mod_unit_privmap/3, xa_mod_priv_union/3, xa_mod_privmeta_src_ex/3, xa_mod_privmeta_src/2, xa_mod_priv_alist/3, xa_mod_has_privmeta_p/1, xa_mod_xao_xme_meta/1, xa_mod_xao_privmeta/1, xa_mod_xao_privmeta_loop/5, xa_mod_priv_from_src/2, xa_mod_priv_put_alist/2, xa_mpp_split/2, xa_mpp_no_mods_p/1, xa_mpp_keep_defs/4, xa_mpp_hdrs/3, xa_mpp_drop_syms/3, xa_mpp_expand_body/1, xa_mpp_module/2, xa_mpp_modules/3, xa_mpp_imports/2, xa_mpp_drop/2, xa_mpp_source/2, xa_mod_priv_hit/2, xa_xif_pub_trait_metas/4, xa_expand_program_source/1, xa_expand_program_source_cacheable/1, xa_expand_program_source_mode/2, xa_mod_flat_drops_privacy_p/2, xa_mod_priv_owners/3, xa_mod_flat_decl_p/2, xa_mod_decl_owner_p/2, xa_mod_nocache_marker/0, xa_mod_priv_fail/3, xa_expand_program_pm/2, xa_expand_program_if/2, xa_umac_chk_trait_names/2, xa_compile_xao_a64_xme/3, xa_compile_xao7_a64_xme/3, xa_compile_xao_air_x64_xme/3, xa_compile_xao7_air_x64_xme/3, xa_xao_iface_with_xme/2, xa_xao_iface_xme/1, xa_xme_vec_aliases/1, xa_xme_vec_p/1, xa_xme_vec_elems/1, xa_xme_raw_elems/3, xa_xme_alias_find/3, xa_xme_alias_scan/4, xa_xme_alias_index/3, xa_xme_restore_aliases/2, xa_xme_restore_kids/2, xa_xme_restore_loop/5, xa_xao_expand_unit_xme/3, xa_esq_find/3, xa_esq_plen/2, xa_esq_key/1, xa_esq_vec_p/1, xa_esq_note/2, xa_esq_loop/2, xa_mod_chk_priv_uniq/5, xa_obj_emit_x64_freestanding/10, xa_obj_build_a64_freestanding_ir/9]).
 
@@ -2502,6 +2502,109 @@ xa_obj_fs_x64_ext_refs(Insts, DefM, Acc) ->
             )
     end.
 
+%% Drop trailing `(141 0)` (`movzbl %al, %eax`) before `(21)` (`ret`) in a straight-line body when `%rax` is already 0 on entry
+%% and untouched before `(140 cc 0)` (proven by `nn-fast-p` + `nnz-p` where every edge to `l-tag` has `%rax == 0`).
+% local
+xa_obj_fs_x64_drop_rax0_zext(Xs, Acc) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> nil;
+        false -> case ((al_car(al_car(Xs)) =:= 140) andalso
+            (al_nth(2, al_car(Xs)) =:= 0) andalso
+            al_pairp(al_cdr(Xs)) andalso
+            (al_car(al_cdr(Xs)) =:= [141, 0]) andalso
+            al_pairp(al_cdr(al_cdr(Xs))) andalso
+            (al_car(al_cdr(al_cdr(Xs))) =:= [21]) andalso
+            al_null(al_cdr(al_cdr(al_cdr(Xs))))) of
+            true -> lists:reverse([[21] | al_cons(al_car(Xs), Acc)]);
+            false -> case al_truthy(begin
+                Op = al_car(al_car(Xs)),
+                ((Op =:= 0) orelse
+                    (Op =:= 5) orelse
+                    (Op =:= 6) orelse
+                    (Op =:= 7) orelse
+                    (Op =:= 8) orelse
+                    (Op =:= 9) orelse
+                    (Op =:= 21))
+            end) of
+                true -> nil;
+                false -> M = xa_be_x64_ccw_ins_gpr_mask(al_car(Xs)),
+                case ((M >= 0) andalso ((M band 1) =:= 0)) of
+                    true -> xa_obj_fs_x64_drop_rax0_zext(al_cdr(Xs), al_cons(al_car(Xs), Acc));
+                    false -> nil
+                end
+            end
+        end
+    end.
+
+%% Reuse entry-proven `%r11 == 0` in straight-line freestanding leaf body: replace `(163 u u)` + `(76 cc d u)` with `(76 cc d 11)`
+%% when `r11` is otherwise unused and `u` is only read by `(76 cc d u)`. Returns rewritten body or original `body`.
+% local
+xa_obj_fs_x64_r11_ok_p(Xs, U) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> true;
+        false -> case (al_car(Xs) =:= [21]) of
+            true -> al_null(al_cdr(Xs));
+            false -> case al_truthy(begin
+                Op = al_car(al_car(Xs)),
+                ((Op =:= 0) orelse
+                    (Op =:= 5) orelse
+                    (Op =:= 6) orelse
+                    (Op =:= 7) orelse
+                    (Op =:= 8) orelse
+                    (Op =:= 9) orelse
+                    (Op =:= 21))
+            end) of
+                true -> nil;
+                false -> case ((al_car(al_car(Xs)) =:= 76) andalso
+                    (al_nth(3, al_car(Xs)) =:= U) andalso
+                    (not (al_nth(2, al_car(Xs)) =:= U)) andalso
+                    (not (al_nth(2, al_car(Xs)) =:= 11))) of
+                    true -> xa_obj_fs_x64_r11_ok_p(al_cdr(Xs), U);
+                    false -> M = xa_be_x64_ccw_ins_gpr_mask(al_car(Xs)),
+                    case ((M >= 0) andalso
+                        ((M band al_wrap((1 bsl 11))) =:= 0) andalso
+                        ((M band al_wrap((1 bsl (U band 63)))) =:= 0)) of
+                        true -> xa_obj_fs_x64_r11_ok_p(al_cdr(Xs), U);
+                        false -> nil
+                    end
+                end
+            end
+        end
+    end.
+
+% local
+xa_obj_fs_x64_r11_rw(Xs, U, Acc) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            Ins = al_car(Xs),
+            xa_obj_fs_x64_r11_rw(
+                al_cdr(Xs),
+                U,
+                al_cons(case ((al_car(Ins) =:= 76) andalso (al_nth(3, Ins) =:= U)) of
+                    true -> [76, al_nth(1, Ins), al_nth(2, Ins), 11];
+                    false -> Ins
+                end, Acc)
+            )
+    end.
+
+% local
+xa_obj_fs_x64_reuse_r11_zero(Xs, Pre) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> nil;
+        false -> case ((al_car(al_car(Xs)) =:= 163) andalso
+            (al_nth(1, al_car(Xs)) =:= al_nth(2, al_car(Xs))) andalso
+            (not (al_nth(1, al_car(Xs)) =:= 0)) andalso
+            (not (al_nth(1, al_car(Xs)) =:= 11)) andalso
+            al_truthy(xa_obj_fs_x64_r11_ok_p(al_cdr(Xs), al_nth(1, al_car(Xs))))) of
+            true -> xa_rev_prepend(Pre, xa_obj_fs_x64_r11_rw(al_cdr(Xs), al_nth(1, al_car(Xs)), nil));
+            false -> case ((al_car(al_car(Xs)) =:= 4) andalso (not (al_nth(1, al_car(Xs)) =:= 11))) of
+                true -> xa_obj_fs_x64_reuse_r11_zero(al_cdr(Xs), al_cons(al_car(Xs), Pre));
+                false -> nil
+            end
+        end
+    end.
+
 %% Emit one x86-64 freestanding export trampoline: single-load fast path + linearizable single-word atomic CAS slow path.
 % local
 xa_obj_fs_x64_tramp(D, Flbl, Idx, FnLblMap, Td, Need) ->
@@ -2509,7 +2612,12 @@ xa_obj_fs_x64_tramp(D, Flbl, Idx, FnLblMap, Td, Need) ->
     Params = xa_ffi_exp_params(D),
     RetTy = al_str(xa_ffi_exp_ret(D)),
     OnErr = xa_ffi_exp_on_error(D),
-    Untag0 = xa_be_x64_leaf_untag_clone_try(D, Flbl, Idx, Td),
+    UntagR = xa_be_x64_leaf_untag_clone_try_ex(D, Flbl, Idx, Td),
+    Untag0 = case (UntagR =:= nil orelse UntagR =:= []) of
+        true -> nil;
+        false -> al_car(UntagR)
+    end,
+    NnzP = case (not (UntagR =:= nil orelse UntagR =:= [])) of true -> al_cdr(UntagR); false -> nil end,
     Clone0 = case (Untag0 =:= nil orelse Untag0 =:= []) of
         true -> xa_be_x64_leaf_clone_try(D, Flbl, Idx, Td);
         false -> Untag0
@@ -2534,21 +2642,56 @@ xa_obj_fs_x64_tramp(D, Flbl, Idx, FnLblMap, Td, Need) ->
     case (ClRes =:= nil orelse ClRes =:= []) of
         true -> error(("--freestanding requires zero-GC pure-scalar exports (failed on " ++ CSym ++ ")"));
         false ->
-            Body = al_car(ClRes),
+            Body0 = al_car(ClRes),
             Need1 = al_cdr(ClRes),
             Has64 = xa_obj_fs_x64_has_chk64_p(Params),
+            NnFastP = case al_truthy(UntagP) of
+                true ->
+                    case al_truthy(Has64) of true -> (xa_list_len(Params) =< 5); false -> nil end;
+                false -> nil
+            end,
+            Body1 = case (al_truthy(NnFastP) andalso
+                al_truthy(NnzP) andalso
+                (is_list(Body0) andalso Body0 =/= []) andalso
+                (al_car(al_car(Body0)) =:= 0)) of
+                true ->
+                    Dz = xa_obj_fs_x64_drop_rax0_zext(al_cdr(Body0), nil),
+                    case (Dz =:= nil orelse Dz =:= []) of
+                        true -> Body0;
+                        false -> al_cons(al_car(Body0), Dz)
+                    end;
+                false -> Body0
+            end,
+            Body = case (al_truthy(NnFastP) andalso
+                (is_list(Body1) andalso Body1 =/= []) andalso
+                (al_car(al_car(Body1)) =:= 0)) of
+                true ->
+                    Rz = xa_obj_fs_x64_reuse_r11_zero(al_cdr(Body1), nil),
+                    case (Rz =:= nil orelse Rz =:= []) of
+                        true -> Body1;
+                        false -> al_cons(al_car(Body1), Rz)
+                    end;
+                false -> Body1
+            end,
             LSlow = (".Lfs_slow_" ++ CSym),
             LOvf = (".Lfs_ovf_" ++ CSym),
             LTag = (".Lfs_tag_" ++ CSym),
+            LOk = case al_truthy(NnzP) of
+                true -> (".Lfs_ok_" ++ CSym);
+                false -> LTag
+            end,
             LUninit = (".Lfs_uninit_" ++ CSym),
             LSh = (".Lfs_sh_" ++ CSym),
             LRetu = (".Lfs_retu_" ++ CSym),
-            G0a = [[16, 11, "rt_lib_fs_guard"] | [[0, CSym]]],
+            G0a = [[16, 11, "rt_lib_fs_guard"] | [[0, CSym] | [[51]]]],
             G0 = case al_truthy(Has64) of
                 true -> G0a;
                 false -> al_cons([10, 11, 0], G0a)
             end,
-            G1 = al_cons([5, "ne", LSlow], xa_be_x64_leaf_chk_args_td(Params, nil, G0)),
+            G1 = al_cons([5, "ne", LSlow], case al_truthy(NnFastP) of
+    true -> xa_be_x64_leaf_chk_nn_args(Params, G0);
+    false -> xa_be_x64_leaf_chk_args_td(Params, nil, G0)
+end),
             G2 = case al_truthy(UntagP) of
                 true -> al_cons([0, LTag], G1);
                 false -> xa_be_x64_leaf_tag_args_td(Params, 0, 0, 0, nil, al_cons([0, LTag], G1))
@@ -2558,42 +2701,63 @@ xa_obj_fs_x64_tramp(D, Flbl, Idx, FnLblMap, Td, Need) ->
                 true -> al_cons([5, "ne", LOvf], xa_be_x64_leaf_chk_args_td(Params, nil, S0));
                 false -> S0
             end,
-            S2 = begin
-                _Th1 = S1,
-                _Th2 = al_cons([15, 10, "rt_lib_fs_guard"], _Th1),
-                _Th3 = al_cons([4, 0, 2], _Th2),
-                _Th4 = al_cons([27, 11, 11], _Th3),
+            S1b = case al_truthy(NnFastP) of
+                true ->
+                    _Th1 = S1,
+                    _Th2 = al_cons([16, 0, "rt_lib_fs_guard"], _Th1),
+                    _Th3 = al_cons([10, 0, 0], _Th2),
+                    al_cons([5, "e", LOk], _Th3);
+                false -> S1
+            end,
+            S1c = begin
+                _Th1_1 = S1b,
+                _Th2_1 = al_cons([15, 10, "rt_lib_fs_guard"], _Th1_1),
+                _Th3_1 = al_cons([4, 0, 2], _Th2_1),
+                _Th4 = al_cons([27, 11, 11], _Th3_1),
                 _Th5 = al_cons([74, 10, 0, 11], _Th4),
-                _Th6 = al_cons([5, "e", LTag], _Th5),
+                _Th6 = al_cons([5, "e", LOk], _Th5),
                 _Th7 = al_cons([10, 0, 0], _Th6),
-                _Th8 = al_cons([5, "e", LTag], _Th7),
-                _Th9 = al_cons([7, LUninit], _Th8),
-                _Th10 = al_cons([0, LOvf], _Th9),
-                _Th11 = al_cons([15, 10, "rt_lib_fs_guard"], _Th10),
-                _Th12 = al_cons([27, 0, 0], _Th11),
-                _Th13 = al_cons([4, 11, 2], _Th12),
+                _Th8 = al_cons([5, "e", LOk], _Th7),
+                al_cons([7, LUninit], _Th8)
+            end,
+            S1d = case al_truthy(NnzP) of
+                true ->
+                    _Th1_2 = S1c,
+                    _Th2_2 = al_cons([0, LOk], _Th1_2),
+                    _Th3_2 = xa_be_x64_leaf_nn_test_rax(Params, 0, nil, _Th2_2),
+                    _Th4_1 = al_cons([5, "e", LTag], _Th3_2),
+                    _Th5_1 = al_cons([27, 0, 0], _Th4_1),
+                    al_cons([21], _Th5_1);
+                false -> S1c
+            end,
+            S2 = begin
+                _Th1_3 = S1d,
+                _Th2_3 = al_cons([0, LOvf], _Th1_3),
+                _Th3_3 = al_cons([15, 10, "rt_lib_fs_guard"], _Th2_3),
+                _Th4_2 = al_cons([27, 0, 0], _Th3_3),
+                _Th5_2 = al_cons([4, 11, 2], _Th4_2),
+                _Th6_1 = al_cons([74, 10, 0, 11], _Th5_2),
+                _Th7_1 = al_cons([5, "e", LRetu], _Th6_1),
+                _Th8_1 = al_cons([10, 0, 2], _Th7_1),
+                _Th9 = al_cons([5, "e", LRetu], _Th8_1),
+                _Th10 = al_cons([0, LUninit], _Th9),
+                _Th11 = al_cons([10, 0, 1], _Th10),
+                _Th12 = al_cons([5, "ne", LSh], _Th11),
+                _Th13 = al_cons([4, 11, 4], _Th12),
                 _Th14 = al_cons([74, 10, 0, 11], _Th13),
-                _Th15 = al_cons([5, "e", LRetu], _Th14),
-                _Th16 = al_cons([10, 0, 2], _Th15),
-                _Th17 = al_cons([5, "e", LRetu], _Th16),
-                _Th18 = al_cons([0, LUninit], _Th17),
-                _Th19 = al_cons([10, 0, 1], _Th18),
-                _Th20 = al_cons([5, "ne", LSh], _Th19),
-                _Th21 = al_cons([4, 11, 4], _Th20),
-                _Th22 = al_cons([74, 10, 0, 11], _Th21),
-                _Th23 = al_cons([5, "ne", LSlow], _Th22),
-                _Th24 = al_cons([7, LRetu], _Th23),
-                _Th25 = al_cons([0, LSh], _Th24),
-                _Th26 = al_cons([10, 0, 3], _Th25),
-                _Th27 = al_cons([5, "e", (LSh ++ "_w")], _Th26),
-                _Th28 = al_cons([10, 0, 5], _Th27),
-                _Th29 = al_cons([5, "ne", LRetu], _Th28),
-                _Th30 = al_cons([0, (LSh ++ "_w")], _Th29),
-                _Th31 = al_cons([4, 11, 6], _Th30),
-                _Th32 = al_cons([74, 10, 0, 11], _Th31),
-                _Th33 = al_cons([5, "ne", LSlow], _Th32),
-                _Th34 = al_cons([0, LRetu], _Th33),
-                xa_obj_fs_x64_ret_err(RetTy, OnErr, _Th34)
+                _Th15 = al_cons([5, "ne", LSlow], _Th14),
+                _Th16 = al_cons([7, LRetu], _Th15),
+                _Th17 = al_cons([0, LSh], _Th16),
+                _Th18 = al_cons([10, 0, 3], _Th17),
+                _Th19 = al_cons([5, "e", (LSh ++ "_w")], _Th18),
+                _Th20 = al_cons([10, 0, 5], _Th19),
+                _Th21 = al_cons([5, "ne", LRetu], _Th20),
+                _Th22 = al_cons([0, (LSh ++ "_w")], _Th21),
+                _Th23 = al_cons([4, 11, 6], _Th22),
+                _Th24 = al_cons([74, 10, 0, 11], _Th23),
+                _Th25 = al_cons([5, "ne", LSlow], _Th24),
+                _Th26 = al_cons([0, LRetu], _Th25),
+                xa_obj_fs_x64_ret_err(RetTy, OnErr, _Th26)
             end,
             al_cons(xa_rev_prepend(G2, xa_append_fast(Body, lists:reverse(S2))), Need1)
     end.

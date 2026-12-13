@@ -873,25 +873,42 @@ struct HuffTrieAcc;
   return acr_h2_encode_frame(int64_t{8}, int64_t{0}, sid, u32_be((inc & int64_t{2147483647})));
 }
 
-/// Strip optional PADDED bytes from a validated DATA frame payload.
+/// Strip optional PADDED bytes from a DATA frame payload, returning "" safely if empty or truncated.
 [[nodiscard]] std::string strip_data_padding(int64_t flags, std::string payload) {
   if ((flags & int64_t{8}) == int64_t{0}) {
     return payload;
   } else {
-    const auto pad_len = al_at_c<0>(payload);
     const auto plen = al_len(payload);
-    return al_sub(payload, int64_t{1}, al_fx_sub(plen, pad_len));
+    if (plen == int64_t{0}) {
+      return "";
+    } else {
+      const auto end = al_fx_sub(plen, al_at_c<0>(payload));
+      if (end < int64_t{1}) {
+        return "";
+      } else {
+        return al_sub(payload, int64_t{1}, end);
+      }
+    }
   }
 }
 
-/// Strip optional PADDED and PRIORITY fields from a validated HEADERS frame payload.
+/// Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, returning "" safely if truncated.
 [[nodiscard]] std::string strip_headers_envelope(int64_t flags, std::string payload) {
   const auto is_padded = (!((flags & int64_t{8}) == int64_t{0}));
   const auto is_prio = (!((flags & int64_t{32}) == int64_t{0}));
-  const auto pad_len = al_if(al_truthy(is_padded), [&]() { return al_at_c<0>(payload); }, [&]() { return int64_t{0}; });
-  const auto start = al_fx_add((al_truthy(is_padded) ? int64_t{1} : int64_t{0}), (al_truthy(is_prio) ? int64_t{5} : int64_t{0}));
-  const auto end = al_fx_sub(al_len(payload), pad_len);
-  return al_sub(payload, start, end);
+  const auto plen = al_len(payload);
+  if (al_truthy(is_padded) && (plen == int64_t{0})) {
+    return "";
+  } else {
+    const auto pad_len = al_if(al_truthy(is_padded), [&]() { return al_at_c<0>(payload); }, [&]() { return int64_t{0}; });
+    const auto start = al_fx_add((al_truthy(is_padded) ? int64_t{1} : int64_t{0}), (al_truthy(is_prio) ? int64_t{5} : int64_t{0}));
+    const auto end = al_fx_sub(plen, pad_len);
+    if (end < start) {
+      return "";
+    } else {
+      return al_sub(payload, start, end);
+    }
+  }
 }
 
 /// Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).

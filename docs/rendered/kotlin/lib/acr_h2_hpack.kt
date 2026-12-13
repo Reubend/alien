@@ -383,25 +383,42 @@ object AcrH2Hpack {
         return acrH2EncodeFrame(8L, 0L, sid, u32Be(inc and 2147483647L))
     }
 
-    // Strip optional PADDED bytes from a validated DATA frame payload.
+    // Strip optional PADDED bytes from a DATA frame payload, returning "" safely if empty or truncated.
     fun stripDataPadding(flags: Long, payload: String): String {
         if ((flags and 8L) == 0L) {
             return payload
         } else {
-            val padLen = byte(payload, 0L)
             val plen = payload.length
-            return sub(payload, 1L, plen - padLen)
+            if (plen == 0L) {
+                return ""
+            } else {
+                val end = plen - byte(payload, 0L)
+                if (end < 1L) {
+                    return ""
+                } else {
+                    return sub(payload, 1L, end)
+                }
+            }
         }
     }
 
-    // Strip optional PADDED and PRIORITY fields from a validated HEADERS frame payload.
+    // Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, returning "" safely if truncated.
     fun stripHeadersEnvelope(flags: Long, payload: String): String {
         val isPadded = !((flags and 8L) == 0L)
         val isPrio = !((flags and 32L) == 0L)
-        val padLen = if (isPadded != null) byte(payload, 0L) else 0L
-        val start = (if (isPadded != null) 1L else 0L) + (if (isPrio != null) 5L else 0L)
-        val end = payload.length - padLen
-        return sub(payload, start, end)
+        val plen = payload.length
+        if (isPadded != null && plen == 0L) {
+            return ""
+        } else {
+            val padLen = if (isPadded != null) byte(payload, 0L) else 0L
+            val start = (if (isPadded != null) 1L else 0L) + (if (isPrio != null) 5L else 0L)
+            val end = plen - padLen
+            if (end < start) {
+                return ""
+            } else {
+                return sub(payload, start, end)
+            }
+        }
     }
 
     // Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).

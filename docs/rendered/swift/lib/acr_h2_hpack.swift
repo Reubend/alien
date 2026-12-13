@@ -324,25 +324,42 @@ enum AcrH2Hpack {
         return acrH2EncodeFrame(8, 0, sid, u32Be(inc & 2147483647))
     }
 
-    /// Strip optional PADDED bytes from a validated DATA frame payload.
+    /// Strip optional PADDED bytes from a DATA frame payload, returning "" safely if empty or truncated.
     static func stripDataPadding(_ flags: Int64, _ payload: String) -> String {
         if (flags & 8) == 0 {
             return payload
         } else {
-            let padLen = byte(payload, 0)
             let plen = Int64(payload.count)
-            return sub(payload, 1, plen - padLen)
+            if plen == 0 {
+                return ""
+            } else {
+                let end = plen - byte(payload, 0)
+                if end < 1 {
+                    return ""
+                } else {
+                    return sub(payload, 1, end)
+                }
+            }
         }
     }
 
-    /// Strip optional PADDED and PRIORITY fields from a validated HEADERS frame payload.
+    /// Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, returning "" safely if truncated.
     static func stripHeadersEnvelope(_ flags: Int64, _ payload: String) -> String {
         let isPadded = !((flags & 8) == 0)
         let isPrio = !((flags & 32) == 0)
-        let padLen = (isPadded != nil ? byte(payload, 0) : 0)
-        let start = ((isPadded != nil ? 1 : 0)) + ((isPrio != nil ? 5 : 0))
-        let end = Int64(payload.count) - padLen
-        return sub(payload, start, end)
+        let plen = Int64(payload.count)
+        if (isPadded != nil && plen == 0) {
+            return ""
+        } else {
+            let padLen = (isPadded != nil ? byte(payload, 0) : 0)
+            let start = ((isPadded != nil ? 1 : 0)) + ((isPrio != nil ? 5 : 0))
+            let end = plen - padLen
+            if end < start {
+                return ""
+            } else {
+                return sub(payload, start, end)
+            }
+        }
     }
 
     /// Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).

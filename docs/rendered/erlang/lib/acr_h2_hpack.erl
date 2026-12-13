@@ -382,35 +382,50 @@ acr_h2_frame_rst_stream(Sid, ErrCode) ->
 acr_h2_frame_window_update(Sid, Inc) ->
     acr_h2_encode_frame(8, 0, Sid, u32_be((Inc band 2147483647))).
 
-%% Strip optional PADDED bytes from a validated DATA frame payload.
+%% Strip optional PADDED bytes from a DATA frame payload, returning "" safely if empty or truncated.
 % -spec strip_data_padding(integer(), string()) -> string().
 strip_data_padding(Flags, Payload) ->
     case ((Flags band 8) =:= 0) of
         true -> Payload;
         false ->
-            PadLen = al_at(Payload, 0),
             Plen = al_len(Payload),
-            al_sub(Payload, 1, al_wrap((Plen - PadLen)))
+            case (Plen =:= 0) of
+                true -> "";
+                false ->
+                    End = al_wrap((Plen - al_at(Payload, 0))),
+                    case (End < 1) of
+                        true -> "";
+                        false -> al_sub(Payload, 1, End)
+                    end
+            end
     end.
 
-%% Strip optional PADDED and PRIORITY fields from a validated HEADERS frame payload.
+%% Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, returning "" safely if truncated.
 % -spec strip_headers_envelope(integer(), string()) -> string().
 strip_headers_envelope(Flags, Payload) ->
     IsPadded = (not ((Flags band 8) =:= 0)),
     IsPrio = (not ((Flags band 32) =:= 0)),
-    PadLen = case al_truthy(IsPadded) of
-        true -> al_at(Payload, 0);
-        false -> 0
-    end,
-    Start = al_wrap((case al_truthy(IsPadded) of
+    Plen = al_len(Payload),
+    case (al_truthy(IsPadded) andalso (Plen =:= 0)) of
+        true -> "";
+        false ->
+            PadLen = case al_truthy(IsPadded) of
+                true -> al_at(Payload, 0);
+                false -> 0
+            end,
+            Start = al_wrap((case al_truthy(IsPadded) of
     true -> 1;
     false -> 0
 end + case al_truthy(IsPrio) of
     true -> 5;
     false -> 0
 end)),
-    End = al_wrap((al_len(Payload) - PadLen)),
-    al_sub(Payload, Start, End).
+            End = al_wrap((Plen - PadLen)),
+            case (End < Start) of
+                true -> "";
+                false -> al_sub(Payload, Start, End)
+            end
+    end.
 
 %% Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
 % -spec parse_settings_loop(string(), integer(), integer(), h2settingsvals()) -> h2settingsvals().

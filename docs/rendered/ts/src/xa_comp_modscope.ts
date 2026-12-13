@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 151 fns, 0 structs | 17 effectful]
+// [Alien pure view (ts) | 155 fns, 0 structs | 17 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2295,6 +2295,121 @@ function xaObjFsX64ExtRefs(insts: unknown, defM: unknown, acc: unknown): unknown
   }
 }
 
+/**
+ * Drop trailing `(141 0)` (`movzbl %al, %eax`) before `(21)` (`ret`) in a straight-line body when `%rax` is already 0 on entry
+ * and untouched before `(140 cc 0)` (proven by `nn-fast-p` + `nnz-p` where every edge to `l-tag` has `%rax == 0`).
+ */
+// local
+function xaObjFsX64DropRax0Zext(xs: unknown, acc: unknown): unknown {
+  if ((xs === null)) {
+    return null;
+  } else if (((head(head(xs)) === 140n) &&
+    (nth(2n, head(xs)) === 0n) &&
+    pairp(tail(xs)) &&
+    al_equal(head(tail(xs)), [141n, 0n]) &&
+    pairp(tail(tail(xs))) &&
+    al_equal(head(tail(tail(xs))), [21n]) &&
+    (tail(tail(tail(xs))) === null))) {
+    return reverse(cons([21n], cons(head(xs), acc)));
+  } else if (al_truthy((() => {
+    const op = head(head(xs));
+    return (
+      al_bool((op === 0n)) ||
+      (
+        al_bool((op === 5n)) ||
+        (
+          al_bool((op === 6n)) ||
+          (
+            al_bool((op === 7n)) ||
+            (al_bool((op === 8n)) || (al_bool((op === 9n)) || al_bool((op === 21n))))
+          )
+        )
+      )
+    );
+  })())) {
+    return null;
+  } else {
+    const m = xaBeX64CcwInsGprMask(head(xs));
+    if (((m >= 0n) && ((m & 1n) === 0n))) {
+      return xaObjFsX64DropRax0Zext(tail(xs), cons(head(xs), acc));
+    } else {
+      return null;
+    }
+  }
+}
+
+/**
+ * Reuse entry-proven `%r11 == 0` in straight-line freestanding leaf body: replace `(163 u u)` + `(76 cc d u)` with `(76 cc d 11)`
+ * when `r11` is otherwise unused and `u` is only read by `(76 cc d u)`. Returns rewritten body or original `body`.
+ */
+// local
+function xaObjFsX64R11OkP(xs: unknown, u: unknown): unknown {
+  if ((xs === null)) {
+    return true;
+  } else if (al_equal(head(xs), [21n])) {
+    return al_bool((tail(xs) === null));
+  } else if (al_truthy((() => {
+    const op = head(head(xs));
+    return (
+      al_bool((op === 0n)) ||
+      (
+        al_bool((op === 5n)) ||
+        (
+          al_bool((op === 6n)) ||
+          (
+            al_bool((op === 7n)) ||
+            (al_bool((op === 8n)) || (al_bool((op === 9n)) || al_bool((op === 21n))))
+          )
+        )
+      )
+    );
+  })())) {
+    return null;
+  } else if (((head(head(xs)) === 76n) &&
+    (nth(3n, head(xs)) === u) &&
+    (!(nth(2n, head(xs)) === u)) &&
+    (!(nth(2n, head(xs)) === 11n)))) {
+    return xaObjFsX64R11OkP(tail(xs), u);
+  } else {
+    const m = xaBeX64CcwInsGprMask(head(xs));
+    if (((m >= 0n) && ((m & al_wrap((1n << 11n))) === 0n) && ((m & al_wrap((1n << (u & 63n)))) === 0n))) {
+      return xaObjFsX64R11OkP(tail(xs), u);
+    } else {
+      return null;
+    }
+  }
+}
+
+// local
+function xaObjFsX64R11Rw(xs: unknown, u: unknown, acc: unknown): unknown {
+  if ((xs === null)) {
+    return reverse(acc);
+  } else {
+    const ins = head(xs);
+    return xaObjFsX64R11Rw(tail(xs), u, cons(
+      (((head(ins) === 76n) && (nth(3n, ins) === u)) ? [76n, nth(1n, ins), nth(2n, ins), 11n] : ins),
+      acc
+    ));
+  }
+}
+
+// local
+function xaObjFsX64ReuseR11Zero(xs: unknown, pre: unknown): unknown {
+  if ((xs === null)) {
+    return null;
+  } else if (((head(head(xs)) === 163n) &&
+    (nth(1n, head(xs)) === nth(2n, head(xs))) &&
+    (!(nth(1n, head(xs)) === 0n)) &&
+    (!(nth(1n, head(xs)) === 11n)) &&
+    al_truthy(xaObjFsX64R11OkP(tail(xs), nth(1n, head(xs)))))) {
+    return xaRevPrepend(pre, xaObjFsX64R11Rw(tail(xs), nth(1n, head(xs)), null));
+  } else if (((head(head(xs)) === 4n) && (!(nth(1n, head(xs)) === 11n)))) {
+    return xaObjFsX64ReuseR11Zero(tail(xs), cons(head(xs), pre));
+  } else {
+    return null;
+  }
+}
+
 /** Emit one x86-64 freestanding export trampoline: single-load fast path + linearizable single-word atomic CAS slow path. */
 // local
 function xaObjFsX64Tramp(d: unknown, flbl: unknown, idx: unknown, fnLblMap: unknown, td: unknown, need: unknown): unknown {
@@ -2302,7 +2417,9 @@ function xaObjFsX64Tramp(d: unknown, flbl: unknown, idx: unknown, fnLblMap: unkn
   const params = xaFfiExpParams(d);
   const retTy = al_str(xaFfiExpRet(d));
   const onErr = xaFfiExpOnError(d);
-  const untag0 = xaBeX64LeafUntagCloneTry(d, flbl, idx, td);
+  const untagR = xaBeX64LeafUntagCloneTryEx(d, flbl, idx, td);
+  const untag0 = ((untagR === null) ? null : head(untagR));
+  const nnzP = ((!(untagR === null)) ? tail(untagR) : null);
   const clone0 = ((untag0 === null) ? xaBeX64LeafCloneTry(d, flbl, idx, td) : untag0);
   const untagP = al_bool((!(untag0 === null)));
   const clRes = ((!(clone0 === null)) ? cons(clone0, need) : ((!(al_truthy(xaObjFsCallSigOkP(params, retTy)))) ? null : (() => {
@@ -2320,18 +2437,47 @@ function xaObjFsX64Tramp(d: unknown, flbl: unknown, idx: unknown, fnLblMap: unkn
   if ((clRes === null)) {
     throw new Error(("--freestanding requires zero-GC pure-scalar exports (failed on " + cSym + ")"));
   } else {
-    const body = head(clRes);
+    const body0 = head(clRes);
     const need1 = tail(clRes);
     const has64 = xaObjFsX64HasChk64P(params);
+    const nnFastP = (al_truthy(untagP) ? (al_truthy(has64) ? al_bool((xaListLen(params) <= 5n)) : null) : null);
+    const body1 = (
+      (al_truthy(nnFastP) && al_truthy(nnzP) && pairp(body0) && (head(head(body0)) === 0n))
+        ? (() => {
+          const dz = xaObjFsX64DropRax0Zext(tail(body0), null);
+          if ((dz === null)) {
+            return body0;
+          } else {
+            return cons(head(body0), dz);
+          }
+        })()
+        : body0
+    );
+    const body = (
+      (al_truthy(nnFastP) && pairp(body1) && (head(head(body1)) === 0n))
+        ? (() => {
+          const rz = xaObjFsX64ReuseR11Zero(tail(body1), null);
+          if ((rz === null)) {
+            return body1;
+          } else {
+            return cons(head(body1), rz);
+          }
+        })()
+        : body1
+    );
     const lSlow = (".Lfs_slow_" + cSym);
     const lOvf = (".Lfs_ovf_" + cSym);
     const lTag = (".Lfs_tag_" + cSym);
+    const lOk = (al_truthy(nnzP) ? (".Lfs_ok_" + cSym) : lTag);
     const lUninit = (".Lfs_uninit_" + cSym);
     const lSh = (".Lfs_sh_" + cSym);
     const lRetu = (".Lfs_retu_" + cSym);
-    const g0a = cons([16n, 11n, "rt_lib_fs_guard"], [[0n, cSym]]);
+    const g0a = cons([16n, 11n, "rt_lib_fs_guard"], cons([0n, cSym], [[51n]]));
     const g0 = (al_truthy(has64) ? g0a : cons([10n, 11n, 0n], g0a));
-    const g1 = cons([5n, "ne", lSlow], xaBeX64LeafChkArgsTd(params, null, g0));
+    const g1 = cons(
+      [5n, "ne", lSlow],
+      (al_truthy(nnFastP) ? xaBeX64LeafChkNnArgs(params, g0) : xaBeX64LeafChkArgsTd(params, null, g0))
+    );
     const g2 = (
       al_truthy(untagP)
         ? cons([0n, lTag], g1)
@@ -2339,42 +2485,67 @@ function xaObjFsX64Tramp(d: unknown, flbl: unknown, idx: unknown, fnLblMap: unkn
     );
     const s0 = cons([27n, 11n, 11n], [[0n, lSlow]]);
     const s1 = (al_truthy(has64) ? cons([5n, "ne", lOvf], xaBeX64LeafChkArgsTd(params, null, s0)) : s0);
-    const s2 = (() => {
-      const __th_1 = s1;
+    const s1b = (
+      al_truthy(nnFastP)
+        ? (() => {
+          const __th_1 = s1;
+          const __th_2 = cons([16n, 0n, "rt_lib_fs_guard"], __th_1);
+          const __th_3 = cons([10n, 0n, 0n], __th_2);
+          return cons([5n, "e", lOk], __th_3);
+        })()
+        : s1
+    );
+    const s1c = (() => {
+      const __th_1 = s1b;
       const __th_2 = cons([15n, 10n, "rt_lib_fs_guard"], __th_1);
       const __th_3 = cons([4n, 0n, 2n], __th_2);
       const __th_4 = cons([27n, 11n, 11n], __th_3);
       const __th_5 = cons([74n, 10n, 0n, 11n], __th_4);
-      const __th_6 = cons([5n, "e", lTag], __th_5);
+      const __th_6 = cons([5n, "e", lOk], __th_5);
       const __th_7 = cons([10n, 0n, 0n], __th_6);
-      const __th_8 = cons([5n, "e", lTag], __th_7);
-      const __th_9 = cons([7n, lUninit], __th_8);
-      const __th_10 = cons([0n, lOvf], __th_9);
-      const __th_11 = cons([15n, 10n, "rt_lib_fs_guard"], __th_10);
-      const __th_12 = cons([27n, 0n, 0n], __th_11);
-      const __th_13 = cons([4n, 11n, 2n], __th_12);
+      const __th_8 = cons([5n, "e", lOk], __th_7);
+      return cons([7n, lUninit], __th_8);
+    })();
+    const s1d = (
+      al_truthy(nnzP)
+        ? (() => {
+          const __th_1 = s1c;
+          const __th_2 = cons([0n, lOk], __th_1);
+          const __th_3 = xaBeX64LeafNnTestRax(params, 0n, null, __th_2);
+          const __th_4 = cons([5n, "e", lTag], __th_3);
+          const __th_5 = cons([27n, 0n, 0n], __th_4);
+          return cons([21n], __th_5);
+        })()
+        : s1c
+    );
+    const s2 = (() => {
+      const __th_1 = s1d;
+      const __th_2 = cons([0n, lOvf], __th_1);
+      const __th_3 = cons([15n, 10n, "rt_lib_fs_guard"], __th_2);
+      const __th_4 = cons([27n, 0n, 0n], __th_3);
+      const __th_5 = cons([4n, 11n, 2n], __th_4);
+      const __th_6 = cons([74n, 10n, 0n, 11n], __th_5);
+      const __th_7 = cons([5n, "e", lRetu], __th_6);
+      const __th_8 = cons([10n, 0n, 2n], __th_7);
+      const __th_9 = cons([5n, "e", lRetu], __th_8);
+      const __th_10 = cons([0n, lUninit], __th_9);
+      const __th_11 = cons([10n, 0n, 1n], __th_10);
+      const __th_12 = cons([5n, "ne", lSh], __th_11);
+      const __th_13 = cons([4n, 11n, 4n], __th_12);
       const __th_14 = cons([74n, 10n, 0n, 11n], __th_13);
-      const __th_15 = cons([5n, "e", lRetu], __th_14);
-      const __th_16 = cons([10n, 0n, 2n], __th_15);
-      const __th_17 = cons([5n, "e", lRetu], __th_16);
-      const __th_18 = cons([0n, lUninit], __th_17);
-      const __th_19 = cons([10n, 0n, 1n], __th_18);
-      const __th_20 = cons([5n, "ne", lSh], __th_19);
-      const __th_21 = cons([4n, 11n, 4n], __th_20);
-      const __th_22 = cons([74n, 10n, 0n, 11n], __th_21);
-      const __th_23 = cons([5n, "ne", lSlow], __th_22);
-      const __th_24 = cons([7n, lRetu], __th_23);
-      const __th_25 = cons([0n, lSh], __th_24);
-      const __th_26 = cons([10n, 0n, 3n], __th_25);
-      const __th_27 = cons([5n, "e", (lSh + "_w")], __th_26);
-      const __th_28 = cons([10n, 0n, 5n], __th_27);
-      const __th_29 = cons([5n, "ne", lRetu], __th_28);
-      const __th_30 = cons([0n, (lSh + "_w")], __th_29);
-      const __th_31 = cons([4n, 11n, 6n], __th_30);
-      const __th_32 = cons([74n, 10n, 0n, 11n], __th_31);
-      const __th_33 = cons([5n, "ne", lSlow], __th_32);
-      const __th_34 = cons([0n, lRetu], __th_33);
-      return xaObjFsX64RetErr(retTy, onErr, __th_34);
+      const __th_15 = cons([5n, "ne", lSlow], __th_14);
+      const __th_16 = cons([7n, lRetu], __th_15);
+      const __th_17 = cons([0n, lSh], __th_16);
+      const __th_18 = cons([10n, 0n, 3n], __th_17);
+      const __th_19 = cons([5n, "e", (lSh + "_w")], __th_18);
+      const __th_20 = cons([10n, 0n, 5n], __th_19);
+      const __th_21 = cons([5n, "ne", lRetu], __th_20);
+      const __th_22 = cons([0n, (lSh + "_w")], __th_21);
+      const __th_23 = cons([4n, 11n, 6n], __th_22);
+      const __th_24 = cons([74n, 10n, 0n, 11n], __th_23);
+      const __th_25 = cons([5n, "ne", lSlow], __th_24);
+      const __th_26 = cons([0n, lRetu], __th_25);
+      return xaObjFsX64RetErr(retTy, onErr, __th_26);
     })();
     return cons(xaRevPrepend(g2, xaAppendFast(body, reverse(s2))), need1);
   }

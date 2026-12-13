@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 122 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 131 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1510,6 +1510,82 @@ export function xaBeX64PeepAlDelConstLoop(r: unknown, al: unknown, acc: unknown)
   }
 }
 
+/** Return a GPR in `const-m` (excluding `rsp`/`rbp`/`forbid`) already holding `imm`, or -1. */
+// local
+function xaBeX64PeepFindConstReg(imm: unknown, constM: unknown, forbid: unknown): unknown {
+  if ((constM === null)) {
+    return -1n;
+  } else if (al_truthy((() => {
+    const r = head(head(constM));
+    return (
+      al_bool((r >= 0n)) &&
+      (
+        al_bool((!(r === 4n))) &&
+        (al_bool((!(r === 5n))) && (al_bool((!(r === forbid))) && al_equal(tail(head(constM)), imm)))
+      )
+    );
+  })())) {
+    return head(head(constM));
+  } else {
+    return xaBeX64PeepFindConstReg(imm, tail(constM), forbid);
+  }
+}
+
+/** Swap condition code `cc` for reversed operand order (`cmp b, a` -> `cmp a, b`), or nil if unswappable. */
+// local
+function xaBeX64PeepSwapCc(cc: unknown): unknown {
+  if (al_equal(cc, "e")) {
+    return "e";
+  } else if (al_equal(cc, "ne")) {
+    return "ne";
+  } else if (al_equal(cc, "l")) {
+    return "g";
+  } else if (al_equal(cc, "g")) {
+    return "l";
+  } else if (al_equal(cc, "le")) {
+    return "ge";
+  } else if (al_equal(cc, "ge")) {
+    return "le";
+  } else if (al_equal(cc, "b")) {
+    return "a";
+  } else if (al_equal(cc, "a")) {
+    return "b";
+  } else if (al_equal(cc, "be")) {
+    return "ae";
+  } else if (al_equal(cc, "ae")) {
+    return "be";
+  } else {
+    return null;
+  }
+}
+
+/** Rewrite swapped `(22 a b)` when `last-flags` is `('cmp-rr b a)` and next op is `setcc`/`jcc` with dead post-flags; else nil. */
+// local
+function xaBeX64PeepTrySwapCmp(a: unknown, b: unknown, r1: unknown, refM: unknown, lastFlags: unknown): unknown {
+  if ((!((!(lastFlags === null)) &&
+    al_eq(head(lastFlags), sym("cmp-rr")) &&
+    (nth(1n, lastFlags) === b) &&
+    (nth(2n, lastFlags) === a) &&
+    pairp(r1)))) {
+    return null;
+  } else {
+    const nx = head(r1);
+    const nop = head(nx);
+    const scc = (((nop === 140n) || (nop === 5n) || (nop === 6n)) ? xaBeX64PeepSwapCc(nth(1n, nx)) : null);
+    if ((scc === null)) {
+      return null;
+    } else if (((nop === 140n) && al_truthy(xaBeX64PeepFlagsDeadNextP(tail(r1), tail(refM), 8n)))) {
+      return cons([140n, scc, nth(2n, nx)], tail(r1));
+    } else if ((((nop === 5n) || (nop === 6n)) &&
+      al_truthy(xaBeX64PeepFlagsDeadNextP(tail(r1), tail(refM), 8n)) &&
+      tail(refM).has(nth(2n, nx)))) {
+      return cons([nop, scc, nth(2n, nx)], tail(r1));
+    } else {
+      return null;
+    }
+  }
+}
+
 /** Remove any constant-reg binding for `r` from `const-m` (zero-alloc when absent). */
 export function xaBeX64PeepAlDelConst(r: unknown, al: unknown, acc: unknown): unknown {
   if (((acc === null) && (!(al_truthy(xaBeX64PeepAlHasConstP(r, al)))))) {
@@ -1828,8 +1904,29 @@ export function xaBeX64PeepRunExTail(ins: unknown, op: unknown, r1: unknown, ref
       const r = head(tail(ins));
       const imm = nth(2n, ins);
       const curK = ((constM === null) ? null : xaBeX64PeepAlGet(r, constM));
+      const cmovK = (
+        ((r === 11n) &&
+          pairp(r1) &&
+          (head(head(r1)) === 76n) &&
+          (nth(3n, head(r1)) === 11n) &&
+          (!(constM === null)))
+          ? (() => {
+            const kr = xaBeX64PeepFindConstReg(imm, constM, 11n);
+            if (((kr >= 0n) &&
+              (!(kr === nth(2n, head(r1)))) &&
+              al_truthy(xaBeX64PeepDeadAfterP(11n, tail(r1), 8n)))) {
+              return kr;
+            } else {
+              return -1n;
+            }
+          })()
+          : -1n
+      );
       if (((!(curK === null)) && al_equal(curK, imm))) {
         return xaBeX64PeepRunEx(r1, refM, safeSlotMin, hasJtblP, copyM, andM, slotM, constM, lastFlags, backM, edgeCm, acc);
+      } else if ((cmovK >= 0n)) {
+        const cins = head(r1);
+        return xaBeX64PeepRunEx(cons([76n, nth(1n, cins), nth(2n, cins), cmovK], tail(r1)), refM, safeSlotMin, hasJtblP, copyM, andM, slotM, constM, lastFlags, backM, edgeCm, acc);
       } else {
         const cm1 = ((copyM === null) ? null : xaBeX64PeepAlDelCopy(r, copyM, null));
         const am1 = ((andM === null) ? null : xaBeX64PeepAlDelAnd(r, andM, null));
@@ -1904,6 +2001,11 @@ export function xaBeX64PeepRunExTail(ins: unknown, op: unknown, r1: unknown, ref
       const a = head(tail(ins));
       const b = nth(2n, ins);
       const bc = ((constM === null) ? null : xaBeX64PeepAlGet(b, constM));
+      const sw = (
+        (numberp(bc) && al_truthy(xaBeX64I32Fits(bc)))
+          ? null
+          : xaBeX64PeepTrySwapCmp(a, b, r1, refM, lastFlags)
+      );
       if ((numberp(bc) && al_truthy(xaBeX64I32Fits(bc)))) {
         return xaBeX64PeepRunEx(cons([10n, a, bc], r1), refM, safeSlotMin, hasJtblP, copyM, andM, slotM, constM, lastFlags, backM, edgeCm, acc);
       } else if (((!(lastFlags === null)) &&
@@ -1911,6 +2013,8 @@ export function xaBeX64PeepRunExTail(ins: unknown, op: unknown, r1: unknown, ref
         (nth(1n, lastFlags) === a) &&
         (nth(2n, lastFlags) === b))) {
         return xaBeX64PeepRunEx(r1, refM, safeSlotMin, hasJtblP, copyM, andM, slotM, constM, lastFlags, backM, edgeCm, acc);
+      } else if ((!(sw === null))) {
+        return xaBeX64PeepRunEx(cons(head(sw), tail(sw)), refM, safeSlotMin, hasJtblP, copyM, andM, slotM, constM, lastFlags, backM, edgeCm, acc);
       } else {
         return xaBeX64PeepRunEx(r1, refM, safeSlotMin, hasJtblP, copyM, andM, slotM, constM, [sym("cmp-rr"), a, b], backM, edgeCm, cons(ins, acc));
       }
@@ -2410,6 +2514,24 @@ function xaBeX64PeepU16StoreDeadMaskP(d: unknown, xs: unknown, refM: unknown, fu
   }
 }
 
+/** `(24 d s)` sub-rr arm: record `('cmp-rr a s)` flags when `d` was copied from an unmodified peer `a != d`. */
+// local
+function xaBeX64PeepArm24(ins: unknown, r1: unknown, refM: unknown, safeSlotMin: unknown, hasJtblP: unknown, copyM: unknown, andM: unknown, slotM: unknown, constM: unknown, backM: unknown, edgeCm: unknown, acc: unknown): unknown {
+  const d = head(tail(ins));
+  const s = nth(2n, ins);
+  const a = (((copyM === null) || (d === 4n) || (d === 5n)) ? d : xaBeX64PeepCopyRoot(d, copyM, 4n));
+  const lf1 = (
+    ((!(a === d)) && (!(a === 4n)) && (!(a === 5n)) && (!(s === d)))
+      ? [sym("cmp-rr"), a, s]
+      : null
+  );
+  const cm1 = ((copyM === null) ? null : xaBeX64PeepAlDelCopy(d, copyM, null));
+  const am1 = ((andM === null) ? null : xaBeX64PeepAlDelAnd(d, andM, null));
+  const sm1 = xaBeX64PeepAlXferSlotReg(d, copyM, slotM);
+  const km1 = ((constM === null) ? null : xaBeX64PeepAlDelConst(d, constM, null));
+  return xaBeX64PeepRunEx(r1, refM, safeSlotMin, hasJtblP, cm1, am1, sm1, km1, lf1, backM, edgeCm, cons(ins, acc));
+}
+
 /** `(143 d base disp)` arm: drop dead `(31 d 65535)` mask when `d` only feeds a 16-bit/8-bit store. */
 // local
 function xaBeX64PeepArm143(ins: unknown, r1: unknown, refM: unknown, safeSlotMin: unknown, hasJtblP: unknown, copyM: unknown, andM: unknown, slotM: unknown, constM: unknown, lastFlags: unknown, backM: unknown, edgeCm: unknown, acc: unknown): unknown {
@@ -2699,8 +2821,11 @@ export function xaBeX64PeepRunExTailB(ins: unknown, op: unknown, r1: unknown, re
     {
       return xaBeX64PeepArm34(ins, r1, refM, safeSlotMin, hasJtblP, copyM, andM, slotM, constM, lastFlags, backM, edgeCm, acc);
     }
-    case 23n:
     case 24n:
+    {
+      return xaBeX64PeepArm24(ins, r1, refM, safeSlotMin, hasJtblP, copyM, andM, slotM, constM, backM, edgeCm, acc);
+    }
+    case 23n:
     case 29n:
     case 30n:
     case 35n:
@@ -3727,6 +3852,8 @@ export function xaBeX64PpTryR2Ex2(ins: unknown, r1: unknown, ltM: unknown, refM:
     );
   } else if (((op === 135n) && pairp(r1) && (head(head(r1)) === 145n) && (nth(1n, head(r1)) === 32n))) {
     return xaBeX64PpTryMovsxdRm32(ins, r1, ltM, st32M, noMvRetP);
+  } else if (((op === 1n) && (!(xaBeX64PpTryMul2k1(ins, r1, ltM, noMvRetP) === null)))) {
+    return xaBeX64PpTryMul2k1(ins, r1, ltM, noMvRetP);
   } else if (((op === 140n) &&
     al_truthy(xaBeX64InvertibleCcP(nth(1n, ins))) &&
     pairp(r1) &&
@@ -4565,6 +4692,153 @@ function xaBeX64PpR2HdrBounceLoop(ir: unknown, noMvRetP: unknown, unrefOkP: unkn
   }
 }
 
+/** Fold `(1 tmp x) (34 tmp k) (23 x tmp)` (`k in 4..16`) into 1-insn `(77 x x (2^k+1))` when `tmp` and post-add flags are dead. */
+// local
+function xaBeX64PpTryMul2k1(ins: unknown, r1: unknown, ltM: unknown, noMvRetP: unknown): unknown {
+  if (((!(nth(1n, ins) === nth(2n, ins))) &&
+    (!(nth(1n, ins) === 4n)) &&
+    (!(nth(1n, ins) === 5n)) &&
+    pairp(r1) &&
+    (head(head(r1)) === 34n) &&
+    (nth(1n, head(r1)) === nth(1n, ins)) &&
+    numberp(nth(2n, head(r1))) &&
+    (nth(2n, head(r1)) >= 4n) &&
+    (nth(2n, head(r1)) <= 16n) &&
+    pairp(tail(r1)) &&
+    (head(head(tail(r1))) === 23n) &&
+    (nth(1n, head(tail(r1))) === nth(2n, ins)) &&
+    (nth(2n, head(tail(r1))) === nth(1n, ins)) &&
+    al_truthy(xaBeX64PpR2FlagsDeadP(tail(tail(r1)), 16n)) &&
+    al_truthy(xaBeX64PpR2DeadSrP(nth(1n, ins), tail(tail(r1)), ltM, noMvRetP, 40n)))) {
+    return cons(
+      [[77n, nth(2n, ins), nth(2n, ins), al_wrap((al_wrap((1n << (nth(2n, head(r1)) & 63n))) + 1n))]],
+      tail(tail(r1))
+    );
+  } else {
+    return null;
+  }
+}
+
+/** Scan a single-block straight-line MIR body for `(used-mask . kcount-map)` of repeated `(4 11 K); (76 cc d 11)` pairs. */
+// local
+function xaBeX64PpCmovScan(xs: unknown, um: unknown, cm: unknown, noMvRetP: unknown): unknown {
+  if ((xs === null)) {
+    return null;
+  } else {
+    const ins = head(xs);
+    const op = head(ins);
+    const rest = tail(xs);
+    if (((op === 21n) && (rest === null))) {
+      return cons(um, cm);
+    } else if (((op === 0n) ||
+      (op === 5n) ||
+      (op === 6n) ||
+      (op === 7n) ||
+      (op === 8n) ||
+      (op === 9n) ||
+      (op === 18n) ||
+      (op === 19n) ||
+      (op === 21n))) {
+      return null;
+    } else {
+      const m = xaBeX64CcwInsGprMask(ins);
+      if ((m < 0n)) {
+        return null;
+      } else {
+        const um1 = (um | m);
+        const cm1 = (
+          ((op === 4n) &&
+            (nth(1n, ins) === 11n) &&
+            numberp(nth(2n, ins)) &&
+            al_truthy(xaBeX64I32Fits(nth(2n, ins))) &&
+            pairp(rest) &&
+            (head(head(rest)) === 76n) &&
+            (nth(3n, head(rest)) === 11n) &&
+            (!(nth(2n, head(rest)) === 11n)) &&
+            al_truthy(xaBeX64PpR2DeadSrP(11n, tail(rest), new Map(), noMvRetP, 48n)))
+            ? (() => {
+              const k = nth(2n, ins);
+              return mapPut(cm, k, al_wrap(((cm.has(k) ? (cm.get(k) ?? null) : 0n) + 1n)));
+            })()
+            : cm
+        );
+        return xaBeX64PpCmovScan(rest, um1, cm1, noMvRetP);
+      }
+    }
+  }
+}
+
+/** Assign unused scratch GPRs from `cands` to constants with count >= 2 in `cm`; returns `(cons kreg-map init-rev)`. */
+// local
+function xaBeX64PpCmovAssign(ks: unknown, cm: unknown, um: unknown, cands: unknown, fdP: unknown, krm: unknown, inits: unknown): unknown {
+  if (((ks === null) || (cands === null))) {
+    return cons(krm, inits);
+  } else {
+    const k = head(ks);
+    if (((cm.get(k) ?? null) < 2n)) {
+      return xaBeX64PpCmovAssign(tail(ks), cm, um, cands, fdP, krm, inits);
+    } else {
+      const u = head(cands);
+      if ((!((um & al_wrap((1n << (u & 63n)))) === 0n))) {
+        return xaBeX64PpCmovAssign(ks, cm, um, tail(cands), fdP, krm, inits);
+      } else {
+        const initI = ((al_equal(k, 0n) && al_truthy(fdP)) ? [163n, u, u] : [4n, u, k]);
+        return xaBeX64PpCmovAssign(tail(ks), cm, um, tail(cands), fdP, mapPut(krm, k, u), cons(initI, inits));
+      }
+    }
+  }
+}
+
+/** Rewrite `(4 11 K); (76 cc d 11)` to `(76 cc d kreg)` across a single-block body using `krm`. */
+// local
+function xaBeX64PpCmovRw(xs: unknown, krm: unknown, noMvRetP: unknown, acc: unknown): unknown {
+  if ((xs === null)) {
+    return reverse(acc);
+  } else {
+    const ins = head(xs);
+    const op = head(ins);
+    const rest = tail(xs);
+    if (((op === 4n) &&
+      (nth(1n, ins) === 11n) &&
+      krm.has(nth(2n, ins)) &&
+      pairp(rest) &&
+      (head(head(rest)) === 76n) &&
+      (nth(3n, head(rest)) === 11n) &&
+      (!(nth(2n, head(rest)) === 11n)) &&
+      al_truthy(xaBeX64PpR2DeadSrP(11n, tail(rest), new Map(), noMvRetP, 48n)))) {
+      const ci = head(rest);
+      const u = (krm.get(nth(2n, ins)) ?? null);
+      return xaBeX64PpCmovRw(tail(rest), krm, noMvRetP, cons([76n, nth(1n, ci), nth(2n, ci), u], acc));
+    } else {
+      return xaBeX64PpCmovRw(rest, krm, noMvRetP, cons(ins, acc));
+    }
+  }
+}
+
+/** Hoist repeated `cmovcc` immediate loads (`>= 2` uses of `mov $K, %r11; cmovcc %r11, dst`) into free volatile GPRs. */
+// local
+function xaBeX64PpHoistCmovConsts(ir: unknown, noMvRetP: unknown): unknown {
+  if (((ir === null) || (!(head(head(ir)) === 0n)) || (tail(ir) === null))) {
+    return ir;
+  } else {
+    const hdr = head(ir);
+    const body = tail(ir);
+    const sc = xaBeX64PpCmovScan(body, 0n, new Map(), noMvRetP);
+    if (((sc === null) || (al_len(tail(sc)) === 0n))) {
+      return ir;
+    } else {
+      const cands = (al_truthy(noMvRetP) ? [9n, 8n, 10n] : [9n, 10n]);
+      const fdP = xaBeX64PpR2FlagsDeadP(body, 16n);
+      const asg = xaBeX64PpCmovAssign(mapKeys(tail(sc)), tail(sc), head(sc), cands, fdP, new Map(), null);
+      if ((al_len(head(asg)) === 0n)) {
+        return ir;
+      } else {
+        return cons(hdr, xaRevPrepend(tail(asg), xaBeX64PpCmovRw(body, head(asg), noMvRetP, null)));
+      }
+    }
+  }
+}
+
 export function xaBeX64PpR2PassEx4(ir: unknown, noMvRetP: unknown, unrefOkP: unknown, hbLblOkP: unknown): unknown {
   if ((ir === null)) {
     return ir;
@@ -4596,7 +4870,8 @@ export function xaBeX64PpR2PassEx4(ir: unknown, noMvRetP: unknown, unrefOkP: unk
           }
         })()
     );
-    return xaBeX64PpR2HdrBounceLoop(irMid, noMvRetP, hbLblOkP, new Map(), 4n);
+    const irHb = xaBeX64PpR2HdrBounceLoop(irMid, noMvRetP, hbLblOkP, new Map(), 4n);
+    return xaBeX64PpHoistCmovConsts(irHb, noMvRetP);
   }
 }
 

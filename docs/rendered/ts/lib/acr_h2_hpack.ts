@@ -377,25 +377,42 @@ export namespace acr_h2_hpack {
     return acrH2EncodeFrame(8n, 0n, sid, u32Be((inc & 2147483647n)));
   }
 
-  /** Strip optional PADDED bytes from a validated DATA frame payload. */
+  /** Strip optional PADDED bytes from a DATA frame payload, returning "" safely if empty or truncated. */
   export function stripDataPadding(flags: bigint, payload: string): string {
     if (((flags & 8n) === 0n)) {
       return payload;
     } else {
-      const padLen = al_at(payload, 0n);
       const plen = al_len(payload);
-      return al_sub(payload, 1n, al_wrap((plen - padLen)));
+      if ((plen === 0n)) {
+        return "";
+      } else {
+        const end = al_wrap((plen - al_at(payload, 0n)));
+        if ((end < 1n)) {
+          return "";
+        } else {
+          return al_sub(payload, 1n, end);
+        }
+      }
     }
   }
 
-  /** Strip optional PADDED and PRIORITY fields from a validated HEADERS frame payload. */
+  /** Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, returning "" safely if truncated. */
   export function stripHeadersEnvelope(flags: bigint, payload: string): string {
     const isPadded = al_bool((!((flags & 8n) === 0n)));
     const isPrio = al_bool((!((flags & 32n) === 0n)));
-    const padLen = (al_truthy(isPadded) ? al_at(payload, 0n) : 0n);
-    const start = al_wrap(((al_truthy(isPadded) ? 1n : 0n) + (al_truthy(isPrio) ? 5n : 0n)));
-    const end = al_wrap((al_len(payload) - padLen));
-    return al_sub(payload, start, end);
+    const plen = al_len(payload);
+    if ((al_truthy(isPadded) && (plen === 0n))) {
+      return "";
+    } else {
+      const padLen = (al_truthy(isPadded) ? al_at(payload, 0n) : 0n);
+      const start = al_wrap(((al_truthy(isPadded) ? 1n : 0n) + (al_truthy(isPrio) ? 5n : 0n)));
+      const end = al_wrap((plen - padLen));
+      if ((end < start)) {
+        return "";
+      } else {
+        return al_sub(payload, start, end);
+      }
+    }
   }
 
   /** Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2). */

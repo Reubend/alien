@@ -1346,7 +1346,8 @@
   (cond
     ((null xs) nil)
     ((and (fx= (car (car xs)) 163) (fx= (nth 1 (car xs)) (nth 2 (car xs)))
-          (not (fx= (nth 1 (car xs)) 11)) (xa-obj-fs-x64-r11-ok-p (cdr xs) (nth 1 (car xs))))
+          (not (fx= (nth 1 (car xs)) 0)) (not (fx= (nth 1 (car xs)) 11))
+          (xa-obj-fs-x64-r11-ok-p (cdr xs) (nth 1 (car xs))))
      (xa-rev-prepend pre (xa-obj-fs-x64-r11-rw (cdr xs) (nth 1 (car xs)) nil)))
     ((and (fx= (car (car xs)) 4) (not (fx= (nth 1 (car xs)) 11)))
      (xa-obj-fs-x64-reuse-r11-zero (cdr xs) (cons (car xs) pre)))

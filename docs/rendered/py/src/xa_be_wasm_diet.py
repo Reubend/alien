@@ -7732,44 +7732,50 @@ def xa_be_wasm_fast_builtin_p(s):
                                                 (
                                                     al_equal(s, "rt_wasm_reset_state") or
                                                     (
-                                                        al_equal(s, "rt_wasm_restore_state") or
+                                                        al_equal(s, "rt_wasm_leaf_cold") or
                                                         (
-                                                            al_equal(s, "rt_wasm_image_end") or
+                                                            al_equal(s, "rt_wasm_msg_i64ovf") or
                                                             (
-                                                                al_equal(s, "rt_wasm_mmap_base") or
+                                                                al_equal(s, "rt_wasm_restore_state") or
                                                                 (
-                                                                    al_equal(s, "rt_wasm_mm_brk") or
+                                                                    al_equal(s, "rt_wasm_image_end") or
                                                                     (
-                                                                        al_equal(s, "rt_wasm_mm_free") or
+                                                                        al_equal(s, "rt_wasm_mmap_base") or
                                                                         (
-                                                                            al_equal(s, "rt_wasm_ffi_base") or
+                                                                            al_equal(s, "rt_wasm_mm_brk") or
                                                                             (
-                                                                                al_equal(s, "rt_wasm_ffi_extent") or
+                                                                                al_equal(s, "rt_wasm_mm_free") or
                                                                                 (
-                                                                                    al_equal(s, "rt_wasm_ffi_free_head") or
+                                                                                    al_equal(s, "rt_wasm_ffi_base") or
                                                                                     (
-                                                                                        al_equal(s, "rt_wasm_ffi_limit") or
+                                                                                        al_equal(s, "rt_wasm_ffi_extent") or
                                                                                         (
-                                                                                            al_equal(s, "rt_wasm_msg_oob") or
+                                                                                            al_equal(s, "rt_wasm_ffi_free_head") or
                                                                                             (
-                                                                                                al_equal(s, "rt_wasm_msg_stk") or
+                                                                                                al_equal(s, "rt_wasm_ffi_limit") or
                                                                                                 (
-                                                                                                    al_equal(s, "rt_wasm_sp_nl") or
+                                                                                                    al_equal(s, "rt_wasm_msg_oob") or
                                                                                                     (
-                                                                                                        al_equal(s, "rt_wasm_tail_argv") or
+                                                                                                        al_equal(s, "rt_wasm_msg_stk") or
                                                                                                         (
-                                                                                                            al_equal(s, "rt_wasm_scratch_cells") or
+                                                                                                            al_equal(s, "rt_wasm_sp_nl") or
                                                                                                             (
-                                                                                                                al_equal(s, "rt_wasm_static_str_t") or
+                                                                                                                al_equal(s, "rt_wasm_tail_argv") or
                                                                                                                 (
-                                                                                                                    al_equal(s, "rt_wasm_static_sym_t") or
+                                                                                                                    al_equal(s, "rt_wasm_scratch_cells") or
                                                                                                                     (
-                                                                                                                        al_equal(s, "rt_semi_size") or
+                                                                                                                        al_equal(s, "rt_wasm_static_str_t") or
                                                                                                                         (
-                                                                                                                            al_equal(s, "rt_hash_seed") or
+                                                                                                                            al_equal(s, "rt_wasm_static_sym_t") or
                                                                                                                             (
-                                                                                                                                al_equal(s, "rt_val_empty_str") or
-                                                                                                                                (al_equal(s, "rt_str_empty") or (al_equal(s, "rt_val_t") or al_equal(s, "rt_main_stk_limit")))
+                                                                                                                                al_equal(s, "rt_semi_size") or
+                                                                                                                                (
+                                                                                                                                    al_equal(s, "rt_hash_seed") or
+                                                                                                                                    (
+                                                                                                                                        al_equal(s, "rt_val_empty_str") or
+                                                                                                                                        (al_equal(s, "rt_str_empty") or (al_equal(s, "rt_val_t") or al_equal(s, "rt_main_stk_limit")))
+                                                                                                                                    )
+                                                                                                                                )
                                                                                                                             )
                                                                                                                         )
                                                                                                                     )

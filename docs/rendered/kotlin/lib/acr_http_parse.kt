@@ -2226,29 +2226,29 @@ object AcrHttpParse {
         }
     }
 
-    // Strip CR/LF/NUL bytes from header names/values to prevent HTTP response splitting / CRLF injection.
-    private fun stripCrlfLoop(s: String, i: Long, n: Long, acc: List<String>): String {
+    // Accumulates s[i..n) into sb omitting all RFC 9110 forbidden control bytes (0x00..0x08, 0x0A..0x1F, 0x7F).
+    // !unique: sb: !strbuf
+    private fun stripCtlLoop(s: String, i: Long, n: Long, sb: Strbuf): String {
         if (i >= n) {
-            return bytesConcat(reverse(acc))
+            return strbufToStr(sb)
         } else {
             val c = byte(s, i)
-            if (c == 13L || c == 10L || c == 0L) {
-                return stripCrlfLoop(s, i + 1L, n, acc)
+            if (ctlByteP(c)) {
+                return stripCtlLoop(s, i + 1L, n, sb)
             } else {
-                return stripCrlfLoop(s, i + 1L, n, Pair(bytesByte(c), acc))
+                return stripCtlLoop(s, i + 1L, n, strbufPushByteBang(sb, c))
             }
         }
     }
 
-    // Sanitize a header token or value string by removing any CR, LF, or NUL bytes (zero-copy when clean).
-    // bytes-find-byte takes (s start byte): each probe scans the whole string from index 0.
+    // Sanitize a header value string by removing all RFC 9110/9112 forbidden CTL bytes (CR, LF, NUL, 0x01..0x08,
+    // 0x0B..0x1F, 0x7F), preserving HTAB (0x09) and obs-text (>= 0x80); zero-copy when clean.
     fun sanitizeHdrStr(s: String): String {
-        if (bytesFindByte(s, 0L, 13L) < 0L &&
-            bytesFindByte(s, 0L, 10L) < 0L &&
-            bytesFindByte(s, 0L, 0L) < 0L) {
+        val n = s.length
+        if (fastNoCtlP(s, 0L, n)) {
             return s
         } else {
-            return stripCrlfLoop(s, 0L, s.length, null)
+            return stripCtlLoop(s, 0L, n, strbufNew(n))
         }
     }
 
@@ -2978,11 +2978,11 @@ object AcrHttpParse {
                 return formatSimpleResponse(
                     statusLine,
                     run {
-                        val __xar_t18_tmp533 = canonicalContentTypeLine(ct)
-                        if ((__xar_t18_tmp533 as Any?).let { _x -> _x == null || _x == false }) {
+                        val __xar_t18_tmp538 = canonicalContentTypeLine(ct)
+                        if ((__xar_t18_tmp538 as Any?).let { _x -> _x == null || _x == false }) {
                             "content-type: " + sanitizeHdrStr(ct.toString()) + "\r\n"
                         } else {
-                            val line = (__xar_t18_tmp533!!)
+                            val line = (__xar_t18_tmp538!!)
                             line
                         }
                     },

@@ -566,25 +566,42 @@ func acrH2FrameWindowUpdate(sid int64, inc int64) string {
 	return acrH2EncodeFrame(8, 0, sid, u32Be((inc & 2147483647)))
 }
 
-// Strip optional PADDED bytes from a validated DATA frame payload.
+// Strip optional PADDED bytes from a DATA frame payload, returning "" safely if empty or truncated.
 func stripDataPadding(flags int64, payload string) string {
 	if ((flags & 8) == 0) {
 		return payload
 	} else {
-		padLen := alAt(payload, 0)
 		plen := alLen(payload)
-		return alSub(payload, 1, alWrap((plen - padLen)))
+		if (plen == 0) {
+			return ""
+		} else {
+			end := alWrap((plen - alAt(payload, 0)))
+			if (end < 1) {
+				return ""
+			} else {
+				return alSub(payload, 1, end)
+			}
+		}
 	}
 }
 
-// Strip optional PADDED and PRIORITY fields from a validated HEADERS frame payload.
+// Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, returning "" safely if truncated.
 func stripHeadersEnvelope(flags int64, payload string) string {
 	isPadded := (!((flags & 8) == 0))
 	isPrio := (!((flags & 32) == 0))
-	padLen := func() any { if alTruthy(isPadded) { return alAt(payload, 0) }; return 0 }()
-	start := alWrap((func() any { if alTruthy(isPadded) { return 1 }; return 0 }() + func() any { if alTruthy(isPrio) { return 5 }; return 0 }()))
-	end := alWrap((alLen(payload) - padLen))
-	return alSub(payload, start, end)
+	plen := alLen(payload)
+	if (alTruthy(isPadded) && (plen == 0)) {
+		return ""
+	} else {
+		padLen := func() any { if alTruthy(isPadded) { return alAt(payload, 0) }; return 0 }()
+		start := alWrap((func() any { if alTruthy(isPadded) { return 1 }; return 0 }() + func() any { if alTruthy(isPrio) { return 5 }; return 0 }()))
+		end := alWrap((plen - padLen))
+		if (end < start) {
+			return ""
+		} else {
+			return alSub(payload, start, end)
+		}
+	}
 }
 
 // Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).

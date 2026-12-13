@@ -1924,27 +1924,27 @@ def acr_http_parse__read_until_eof_dl(s: AcrHttpParse__DlSrc, parts: list[str], 
         else:
             return acr_http_parse__read_until_eof_dl(al_at(rd, 1), cons(al_at(rd, 2), parts), al_wrap((total + al_len(al_at(rd, 2)))), max_body, dl)
 
-# Strip CR/LF/NUL bytes from header names/values to prevent HTTP response splitting / CRLF injection.
+# Accumulates s[i..n) into sb omitting all RFC 9110 forbidden control bytes (0x00..0x08, 0x0A..0x1F, 0x7F).
 # local
-def acr_http_parse__strip_crlf_loop(s: str, i: int, n: int, acc: list[str]) -> str:
+# !unique: sb: !strbuf
+def acr_http_parse__strip_ctl_loop(s: str, i: int, n: int, sb: Strbuf) -> str:
     if (i >= n):
-        return bytes_concat(reverse(acc))
+        return strbuf_to_str(sb)
     else:
         c = al_at(s, i)
-        if (al_num_eq(c, 13) or al_num_eq(c, 10) or al_num_eq(c, 0)):
-            return acr_http_parse__strip_crlf_loop(s, al_wrap((i + 1)), n, acc)
+        if al_truthy(acr_http_parse__ctl_byte_p(c)):
+            return acr_http_parse__strip_ctl_loop(s, al_wrap((i + 1)), n, sb)
         else:
-            return acr_http_parse__strip_crlf_loop(s, al_wrap((i + 1)), n, cons(bytes_byte(c), acc))
+            return acr_http_parse__strip_ctl_loop(s, al_wrap((i + 1)), n, strbuf_push_byte_bang(sb, c))
 
-# Sanitize a header token or value string by removing any CR, LF, or NUL bytes (zero-copy when clean).
-# bytes-find-byte takes (s start byte): each probe scans the whole string from index 0.
+# Sanitize a header value string by removing all RFC 9110/9112 forbidden CTL bytes (CR, LF, NUL, 0x01..0x08,
+# 0x0B..0x1F, 0x7F), preserving HTAB (0x09) and obs-text (>= 0x80); zero-copy when clean.
 def acr_http_parse__sanitize_hdr_str(s: str) -> str:
-    if ((bytes_find_byte(s, 0, 13) < 0) and
-        (bytes_find_byte(s, 0, 10) < 0) and
-        (bytes_find_byte(s, 0, 0) < 0)):
+    n = al_len(s)
+    if al_truthy(acr_http_parse__fast_no_ctl_p(s, 0, n)):
         return s
     else:
-        return acr_http_parse__strip_crlf_loop(s, 0, al_len(s), None)
+        return acr_http_parse__strip_ctl_loop(s, 0, n, strbuf_new(n))
 
 # Serializes one reversed "Name: cookie" line per element of cookies (none for an empty list), because a
 # cookie's Expires attribute holds a comma and repeated Set-Cookie fields cannot be joined.
@@ -2542,11 +2542,11 @@ def acr_http_parse__format_http_response_parts(status0: int, hdrs: AcrHttpParse_
     elif (al_num_eq(hlen, 1) and ("content-type" in hdrs)):
         ct = hdrs.get("content-type")
         return acr_http_parse__format_simple_response(status_line, (
-            lambda __xar_t18_tmp533:
+            lambda __xar_t18_tmp538:
                 (
                     ("content-type: " + acr_http_parse__sanitize_hdr_str(str(ct)) + "\r\n")
-                    if (__xar_t18_tmp533 is None)
-                    else (lambda line: line)(__xar_t18_tmp533)
+                    if (__xar_t18_tmp538 is None)
+                    else (lambda line: line)(__xar_t18_tmp538)
                 )
         )(acr_http_parse__canonical_content_type_line(ct)), conn_hdr, body, al_len(body0), no_body)
     else:

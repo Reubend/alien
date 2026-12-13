@@ -12185,6 +12185,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(s, "rt_wasm_sync_memlim") ||
     al_equal(s, "rt_wasm_host_return") ||
     al_equal(s, "rt_wasm_reset_state") ||
+    al_equal(s, "rt_wasm_leaf_cold") ||
+    al_equal(s, "rt_wasm_msg_i64ovf") ||
     al_equal(s, "rt_wasm_restore_state") ||
     al_equal(s, "rt_wasm_image_end") ||
     al_equal(s, "rt_wasm_mmap_base") ||

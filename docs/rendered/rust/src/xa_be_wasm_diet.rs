@@ -8623,44 +8623,50 @@ fn xa_be_wasm_fast_builtin_p(s: Val) -> Val {
                                                 (
                                                     (s == "rt_wasm_reset_state") ||
                                                     (
-                                                        (s == "rt_wasm_restore_state") ||
+                                                        (s == "rt_wasm_leaf_cold") ||
                                                         (
-                                                            (s == "rt_wasm_image_end") ||
+                                                            (s == "rt_wasm_msg_i64ovf") ||
                                                             (
-                                                                (s == "rt_wasm_mmap_base") ||
+                                                                (s == "rt_wasm_restore_state") ||
                                                                 (
-                                                                    (s == "rt_wasm_mm_brk") ||
+                                                                    (s == "rt_wasm_image_end") ||
                                                                     (
-                                                                        (s == "rt_wasm_mm_free") ||
+                                                                        (s == "rt_wasm_mmap_base") ||
                                                                         (
-                                                                            (s == "rt_wasm_ffi_base") ||
+                                                                            (s == "rt_wasm_mm_brk") ||
                                                                             (
-                                                                                (s == "rt_wasm_ffi_extent") ||
+                                                                                (s == "rt_wasm_mm_free") ||
                                                                                 (
-                                                                                    (s == "rt_wasm_ffi_free_head") ||
+                                                                                    (s == "rt_wasm_ffi_base") ||
                                                                                     (
-                                                                                        (s == "rt_wasm_ffi_limit") ||
+                                                                                        (s == "rt_wasm_ffi_extent") ||
                                                                                         (
-                                                                                            (s == "rt_wasm_msg_oob") ||
+                                                                                            (s == "rt_wasm_ffi_free_head") ||
                                                                                             (
-                                                                                                (s == "rt_wasm_msg_stk") ||
+                                                                                                (s == "rt_wasm_ffi_limit") ||
                                                                                                 (
-                                                                                                    (s == "rt_wasm_sp_nl") ||
+                                                                                                    (s == "rt_wasm_msg_oob") ||
                                                                                                     (
-                                                                                                        (s == "rt_wasm_tail_argv") ||
+                                                                                                        (s == "rt_wasm_msg_stk") ||
                                                                                                         (
-                                                                                                            (s == "rt_wasm_scratch_cells") ||
+                                                                                                            (s == "rt_wasm_sp_nl") ||
                                                                                                             (
-                                                                                                                (s == "rt_wasm_static_str_t") ||
+                                                                                                                (s == "rt_wasm_tail_argv") ||
                                                                                                                 (
-                                                                                                                    (s == "rt_wasm_static_sym_t") ||
+                                                                                                                    (s == "rt_wasm_scratch_cells") ||
                                                                                                                     (
-                                                                                                                        (s == "rt_semi_size") ||
+                                                                                                                        (s == "rt_wasm_static_str_t") ||
                                                                                                                         (
-                                                                                                                            (s == "rt_hash_seed") ||
+                                                                                                                            (s == "rt_wasm_static_sym_t") ||
                                                                                                                             (
-                                                                                                                                (s == "rt_val_empty_str") ||
-                                                                                                                                ((s == "rt_str_empty") || ((s == "rt_val_t") || (s == "rt_main_stk_limit")))
+                                                                                                                                (s == "rt_semi_size") ||
+                                                                                                                                (
+                                                                                                                                    (s == "rt_hash_seed") ||
+                                                                                                                                    (
+                                                                                                                                        (s == "rt_val_empty_str") ||
+                                                                                                                                        ((s == "rt_str_empty") || ((s == "rt_val_t") || (s == "rt_main_stk_limit")))
+                                                                                                                                    )
+                                                                                                                                )
                                                                                                                             )
                                                                                                                         )
                                                                                                                     )

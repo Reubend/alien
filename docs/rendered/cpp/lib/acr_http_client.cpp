@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 31 fns, 2 structs | 19 effectful]
+// [Alien pure view (cpp) | 33 fns, 2 structs | 19 effectful]
 
 #include <any>
 #include <cstddef>
@@ -554,13 +554,49 @@ template <typename K = AlVal, typename U = AlVal>
 [[nodiscard]] HttpReadEx resp_ex_loop(Dlsrc s, std::string buf, std::string method, int64_t dl, int64_t max_head, int64_t max_body, int64_t used, int64_t n);
 [[nodiscard]] HttpReadEx resp_ex_body(Dlsrc s, std::string rest, std::string method, int64_t dl, int64_t max_body, std::string ver, int64_t status, Httpheaders hm, std::vector<std::pair<std::string, std::string>> hl, int64_t hb);
 
-/// Formats a validated HTTP/1.1 request wire message with sanitized headers, Host, Connection, and Content-Length.
-/// Suppresses Content-Length when Transfer-Encoding is already supplied.
+/// Copies s[i..n) into sb omitting all ASCII whitespace and control bytes (<= 0x20 or 0x7F).
+// local
+// !unique: sb: !strbuf
+[[nodiscard]] std::string strip_wire_atom_loop(std::string s, int64_t i, int64_t n, Strbuf sb) {
+  if (i >= n) {
+    return strbuf_to_str(sb);
+  } else {
+    const auto c = al_at(s, i);
+    if ((c <= int64_t{32}) || (c == int64_t{127})) {
+      return strip_wire_atom_loop(s, al_fx_add(i, int64_t{1}), n, sb);
+    } else {
+      return strip_wire_atom_loop(s, al_fx_add(i, int64_t{1}), n, strbuf_push_byte_bang(sb, c));
+    }
+  }
+}
+
+/// Sanitizes a request-line or Host authority atom against CRLF/CTL/space smuggling (zero-copy when already clean).
+// local
+[[nodiscard]] std::string sanitize_wire_atom(std::string s) {
+  if (al_truthy(wire_atom_p(s))) {
+    return s;
+  } else {
+    return strip_wire_atom_loop(s, int64_t{0}, al_len(s), strbuf_new(al_len(s)));
+  }
+}
+
+/// Formats a validated HTTP/1.1 request wire message with sanitized request-line, headers, Host, Connection, and
+/// Content-Length. Suppresses Content-Length when Transfer-Encoding is already supplied.
 template <typename K = AlVal, typename U = AlVal>
 [[nodiscard]] std::string format_http_request_wire(std::string host, int64_t port, std::string method, std::string req_path, std::optional<std::unordered_map<K, U>> headers, std::string body, bool keep_alive) {
   const auto hdrs = al_if(al_is_map(headers), [&]() { return headers; }, [&]() { return AlMap{}; });
   const auto req_body = al_if(al_is_str(body), [&]() { return body; }, [&]() { return ""; });
-  const auto req_line = al_cat(method, " ", req_path, " HTTP/1.1\r\n");
+  const auto safe_method = sanitize_wire_atom(method);
+  const auto safe_path = [&]() -> AlVal {
+    const auto sp = sanitize_wire_atom(req_path);
+    if (al_len(sp) > int64_t{0}) {
+      return sp;
+    } else {
+      return "/";
+    }
+  }();
+  const auto safe_host = sanitize_wire_atom(host);
+  const auto req_line = al_cat(safe_method, " ", safe_path, " HTTP/1.1\r\n");
   const auto ft = format_headers_tracked(
     hdrs,
     al_map_keys(hdrs),
@@ -578,12 +614,12 @@ template <typename K = AlVal, typename U = AlVal>
   const auto has_te = al_at_c<3>(ft);
   const auto has_host = al_at_c<4>(ft);
   const auto host_hdr = [&]() -> AlVal {
-    if ((al_len(host) > int64_t{0}) &&
-      (al_bytes_find_byte(host, int64_t{0}, int64_t{58}) >= int64_t{0}) &&
-      (!(al_at_c<0>(host) == int64_t{91}))) {
-      return al_cat("[", host, "]");
+    if ((al_len(safe_host) > int64_t{0}) &&
+      (al_bytes_find_byte(safe_host, int64_t{0}, int64_t{58}) >= int64_t{0}) &&
+      (!(al_at_c<0>(safe_host) == int64_t{91}))) {
+      return al_cat("[", safe_host, "]");
     } else {
-      return host;
+      return safe_host;
     }
   }();
   const auto h2 = al_if(al_truthy(has_host), [&]() { return h1; }, [&]() { return al_cons(al_cat("Host: ", host_hdr, ":", al_str(port), "\r\n"), h1); });
@@ -591,7 +627,8 @@ template <typename K = AlVal, typename U = AlVal>
   const auto h4 = [&]() -> AlVal {
     if (al_truthy(has_cl) ||
       al_truthy(has_te) ||
-      ((al_len(req_body) == int64_t{0}) && (al_equal(method, "GET") || al_equal(method, "HEAD")))) {
+      ((al_len(req_body) == int64_t{0}) &&
+        (al_equal(safe_method, "GET") || al_equal(safe_method, "HEAD")))) {
       return h3;
     } else {
       return al_cons(al_cat("Content-Length: ", al_str(al_len(req_body)), "\r\n"), h3);
@@ -1404,11 +1441,11 @@ template <typename K = AlVal, typename U = AlVal>
 /// Reports write completion separately so stale-cache failures are not counted as hits.
 // effects: !io
 [[nodiscard]] std::tuple<std::optional<HttpClientResp>, bool, bool> pool_exchange(int64_t fd, std::string wire, std::string method, int64_t timeout_ms) {
-  [[maybe_unused]] const auto _x_xar_t18_tmp304 = net::acr_tcp_write_opt(fd, wire, timeout_ms);
-  if (al_is_null(_x_xar_t18_tmp304)) {
+  [[maybe_unused]] const auto _x_xar_t18_tmp315 = net::acr_tcp_write_opt(fd, wire, timeout_ms);
+  if (al_is_null(_x_xar_t18_tmp315)) {
     return std::make_tuple(std::nullopt, false, false);
   } else {
-    const auto nw = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp304);
+    const auto nw = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp315);
     if (nw == al_len(wire)) {
       const auto result = read_http_response_loop(fd, "", method, timeout_ms, int64_t{16});
       return std::make_tuple(al_head(result), al_truthy(al_tail(result)), true);

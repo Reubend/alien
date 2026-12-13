@@ -3946,7 +3946,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         nullptr
       ),
       al_list("rt_wasm_host_return", nullptr, nullptr, nullptr, nullptr),
-      al_list("rt_wasm_sync_memlim", nullptr, nullptr, nullptr, nullptr)
+      al_list("rt_wasm_sync_memlim", nullptr, nullptr, nullptr, nullptr),
+      al_list("rt_wasm_leaf_cold", al_list("i32"), nullptr, al_list(int64_t{127}), nullptr)
     )
   );
 }
@@ -4001,27 +4002,9 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 }
 
 /// Append bytes copying [src, src+n) (i64 locals) to the last-error buffer (capped at 4095, NUL-terminated)
-/// and mark `g_inited = 3` when initialized so pure-leaf fast paths detect dirty `lasterr` without a linear-memory load.
+/// and mark `g_inited = 3` and `g_leaf_err = 3` so pure-leaf fast paths detect dirty `lasterr` without a linear-memory load.
 [[nodiscard]] AlVal xa_be_wasm_lasterr_append(auto lsrc, auto ln, auto lt, auto mc, auto acc) {
-  return xa_be_wasm_asm(
-    xa_be_wasm_buf_append(
-      xa_be_wasm_lasterr(mc),
-      int64_t{4095},
-      (xa_be_wasm_scratch(mc) + int64_t{24}),
-      lsrc,
-      ln,
-      lt,
-      true,
-      acc
-    ),
-    gget(xa_be_wasm_g_inited()),
-    i32(int64_t{2}),
-    op(int64_t{70}),
-    if_(int64_t{64}),
-    i32(int64_t{3}),
-    gset(xa_be_wasm_g_inited()),
-    end()
-  );
+  return xa_be_wasm_lasterr_append_vec(lsrc, ln, lt, mc, acc);
 }
 
 /// Load the table index only after checking the untagged closure address.
@@ -4408,6 +4391,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         end()
       )
     )),
+    "rt_wasm_leaf_cold"(al_list(nullptr, xa_be_wasm_leaf_cold_body(mc))),
     else_(xa_be_wasm_compact_stub_body(nm, mc))
   );
 }
@@ -5730,6 +5714,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     end(),
     i32(int64_t{1}),
     gset(xa_be_wasm_g_inited()),
+    i64(int64_t{1152921504606846980LL}),
+    gset(xa_be_wasm_g_leaf_err()),
     xa_be_wasm_init_try(mc),
     i32(tc),
     i64(tc),
@@ -5754,6 +5740,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     xa_be_wasm_init_gc_stress(mc),
     i32(int64_t{2}),
     gset(xa_be_wasm_g_inited()),
+    i64(int64_t{0}),
+    gset(xa_be_wasm_g_leaf_err()),
     xa_be_wasm_init_catch(mc)
   );
   return al_list("__wasm_rt_init", nullptr, nullptr, nullptr, a);
@@ -6095,6 +6083,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       mem(int64_t{58}, int64_t{0}, int64_t{0}),
       i32(int64_t{2}),
       gset(xa_be_wasm_g_inited()),
+      i64(int64_t{0}),
+      gset(xa_be_wasm_g_leaf_err()),
       xa_be_wasm_pro(fx, mc),
       xa_be_wasm_exp_params(ps, int64_t{0}, fx, mc),
       xa_be_wasm_acc_append(call),
@@ -6272,16 +6262,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       nullptr,
       al_list(int64_t{127}),
       nullptr,
-      xa_be_wasm_asm(
-        nullptr,
-        i32(xa_be_wasm_lasterr(mc)),
-        mem(int64_t{45}, int64_t{0}, int64_t{0}),
-        if_(int64_t{127}),
-        i32(xa_be_wasm_lasterr(mc)),
-        else_(),
-        i32(int64_t{0}),
-        end()
-      )
+      xa_be_wasm_last_error_body(mc)
     ),
     al_list(
       "alien_wasm_gc_stress",
@@ -6629,6 +6610,9 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     al_list(int64_t{48}, xa_be_wasm_msg_oob()),
     al_list(int64_t{0}, "rt_wasm_msg_stk"),
     al_list(int64_t{48}, xa_be_wasm_msg_stk()),
+    al_list(int64_t{0}, "rt_wasm_msg_i64ovf"),
+    al_list(int64_t{48}, xa_be_wasm_msg_i64ovf()),
+    al_list(int64_t{49}, int64_t{1}),
     al_list(int64_t{50}),
     al_list(int64_t{0}, "rt_wasm_image_end")
   );
@@ -8412,7 +8396,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     xa_be_wasm_g64((memlim - int64_t{4})),
     xa_be_wasm_g64((memlim - int64_t{8})),
     xa_be_wasm_g64((memlim - int64_t{16})),
-    xa_be_wasm_g32(int64_t{0})
+    xa_be_wasm_g32(int64_t{0}),
+    xa_be_wasm_g64(int64_t{0})
   );
 }
 

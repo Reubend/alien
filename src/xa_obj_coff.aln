@@ -1969,8 +1969,15 @@
     ((has nn (xa-air-v-param-name (car fps))) (xa-be-leaf-nnz-all-ps-p (cdr fps) nn))
     (t nil)))
 
-;; Find a conjunction `b1` var `cn` in `ks` of shape `(l.ge or_tree (i 0))` whose `l.or` leaves cover all `fps`.
-(def- xa-be-leaf-nnz-find-ge0 (ks fps bdef)
+;; True when every root name in `rks` belongs to entry parameter map `pm` (rejects non-param `select`/`fxxor`/imm leaves).
+(def- xa-be-leaf-nnz-roots-in-pm-p (rks pm)
+  (cond
+    ((null rks) t)
+    ((has pm (car rks)) (xa-be-leaf-nnz-roots-in-pm-p (cdr rks) pm))
+    (t nil)))
+
+;; Find a conjunction `b1` var `cn` in `ks` of shape `(l.ge or_tree (i 0))` whose `l.or` leaves are EXACTLY the entry params `fps`.
+(def- xa-be-leaf-nnz-find-ge0 (ks fps pm bdef)
   (if (null ks)
     nil
     (let* ((cn (car ks)) (ci (get bdef cn)))
@@ -1978,10 +1985,10 @@
                (fx= (xa-list-len (xa-air-inst-args ci)) 2)
                (eq (xa-air-v-op-tag (nth 0 (xa-air-inst-args ci))) 'var)
                (equal (nth 1 (xa-air-inst-args ci)) (list 'imm-i 0))
-               (xa-be-leaf-nnz-all-ps-p fps
-                 (xa-be-leaf-ut-or-roots (list (xa-air-v-op-arg1 (nth 0 (xa-air-inst-args ci)))) bdef bdef (map) (map))))
+               (let ((nn (xa-be-leaf-ut-or-roots (list (xa-air-v-op-arg1 (nth 0 (xa-air-inst-args ci)))) bdef bdef (map) (map))))
+                 (and (xa-be-leaf-nnz-all-ps-p fps nn) (xa-be-leaf-nnz-roots-in-pm-p (map-keys nn) pm))))
         cn
-        (xa-be-leaf-nnz-find-ge0 (cdr ks) fps bdef)))))
+        (xa-be-leaf-nnz-find-ge0 (cdr ks) fps pm bdef)))))
 
 ;; Index param-vs-param `b <= a` comparisons in `ks` as `"b|a" -> cn`.
 (def- xa-be-leaf-nnz-le-map (ks pm bdef m)
@@ -2247,11 +2254,11 @@
                  (bdef (car sc)) (uc (xa-be-leaf-ut-add-uc ta (cdr sc)))
                  (cs (xa-be-leaf-ut-and-cs (list rv) rv bdef uc (map)))
                  (ks (map-keys cs))
-                 (nn-c (if (fx>= (map-len cs) 2) (xa-be-leaf-nnz-find-ge0 ks fps bdef) nil)))
+                 (pm (xa-be-leaf-nnz-pmap fps (map)))
+                 (nn-c (if (fx>= (map-len cs) 2) (xa-be-leaf-nnz-find-ge0 ks fps pm bdef) nil)))
             (if (null nn-c)
               nil
-              (let* ((pm (xa-be-leaf-nnz-pmap fps (map)))
-                     (lem (xa-be-leaf-nnz-le-map ks pm bdef (map)))
+              (let* ((lem (xa-be-leaf-nnz-le-map ks pm bdef (map)))
                      (sub-m (xa-be-leaf-nnz-find-sub-le ks pm lem bdef uc))
                      (trues0 (put (map) nn-c t))
                      (trues (if (null sub-m) trues0 (put trues0 (nth 0 sub-m) t)))
@@ -2263,7 +2270,8 @@
                      (chk (xa-air-verify-mod-opts (xa-air-mk-mod "untag_nnz_chk" nil (list fn1) (list "privileged")) t)))
                 (if (car chk) fn1 nil)))))))))
 
-;; Try compiling an untagged x86-64 leaf clone; returns `(cons mir nn-zero-p)` (preferring `nn-zero` when proven) or nil.
+;; Try compiling an untagged x86-64 leaf clone; returns `(cons mir nn-zero-p)` (preferring `nn-zero` when proven
+;; and `params <= 5`, matching the freestanding `nn-fast-p` entry filter) or nil.
 (def xa-be-x64-leaf-untag-clone-try-ex (d flbl idx td)
   (let* ((params (xa-ffi-exp-params d)) (ret-ty (str (xa-ffi-exp-ret d))) (c-sym (xa-ffi-exp-c-sym d))
          (win64-p (and (not (null td)) (xa-tgt-win64-abi-p td)))
@@ -2275,25 +2283,12 @@
       (let ((lfn (xa-be-leaf-untag-air (car hit) params ret-ty)))
         (if (null lfn)
           nil
-          (let* ((nnz (xa-be-leaf-untag-nnz-air lfn))
+          (let* ((nnz (if (fx<= (xa-list-len params) 5) (xa-be-leaf-untag-nnz-air lfn) nil))
                  (cl-nnz (if (null nnz) nil (xa-be-x64-leaf-compile-clone-opts nnz flbl c-sym params "void" nil td t))))
             (if (not (null cl-nnz))
               (cons cl-nnz t)
               (let ((cl (xa-be-x64-leaf-compile-clone-opts lfn flbl c-sym params "void" nil td t)))
                 (if (null cl) nil (cons cl nil)))))))
-      nil)))
-
-;; Try compiling an untagged x86-64 leaf clone (no `shl 3` on args, no `sar 3` on return); returns MIR or nil.
-(def xa-be-x64-leaf-untag-clone-try (d flbl idx td)
-  (let* ((params (xa-ffi-exp-params d)) (ret-ty (str (xa-ffi-exp-ret d))) (c-sym (xa-ffi-exp-c-sym d))
-         (win64-p (and (not (null td)) (xa-tgt-win64-abi-p td)))
-         (hit (get idx flbl)))
-    (if (and (pairp hit) (not win64-p)
-             (xa-be-x64-leaf-sig-ok-td-p params ret-ty nil 0 0)
-             (equal (string-downcase (str (xa-air-fn-name (car hit))))
-               (string-downcase (str (xa-ffi-exp-alien-fn d)))))
-      (let ((lfn (xa-be-leaf-untag-air (car hit) params ret-ty)))
-        (if (null lfn) nil (xa-be-x64-leaf-compile-clone-opts lfn flbl c-sym params "void" nil td t)))
       nil)))
 
 ;; Try compiling an untagged AArch64 leaf clone (no `lsl #3` on args, no `asr #3` on return); returns MIR or nil.

@@ -7444,6 +7444,8 @@ private fun xaBeWasmFastBuiltinP(s: Any?): Any? {
         s == "rt_wasm_sync_memlim" ||
         s == "rt_wasm_host_return" ||
         s == "rt_wasm_reset_state" ||
+        s == "rt_wasm_leaf_cold" ||
+        s == "rt_wasm_msg_i64ovf" ||
         s == "rt_wasm_restore_state" ||
         s == "rt_wasm_image_end" ||
         s == "rt_wasm_mmap_base" ||

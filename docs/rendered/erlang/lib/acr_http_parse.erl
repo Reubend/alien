@@ -2196,29 +2196,29 @@ read_until_eof_dl(S, Parts, Total, MaxBody, Dl) ->
             end
     end.
 
-%% Strip CR/LF/NUL bytes from header names/values to prevent HTTP response splitting / CRLF injection.
+%% Accumulates s[i..n) into sb omitting all RFC 9110 forbidden control bytes (0x00..0x08, 0x0A..0x1F, 0x7F).
 % local
-% -spec strip_crlf_loop(string(), integer(), integer(), list(string())) -> string().
-strip_crlf_loop(S, I, N, Acc) ->
+% !unique: Sb: !strbuf
+% -spec strip_ctl_loop(string(), integer(), integer(), strbuf()) -> string().
+strip_ctl_loop(S, I, N, Sb) ->
     case (I >= N) of
-        true -> bytes_concat(lists:reverse(Acc));
+        true -> strbuf_to_str(Sb);
         false ->
             C = al_at(S, I),
-            case ((C =:= 13) orelse (C =:= 10) orelse (C =:= 0)) of
-                true -> strip_crlf_loop(S, al_wrap((I + 1)), N, Acc);
-                false -> strip_crlf_loop(S, al_wrap((I + 1)), N, al_cons(bytes_byte(C), Acc))
+            case al_truthy(ctl_byte_p(C)) of
+                true -> strip_ctl_loop(S, al_wrap((I + 1)), N, Sb);
+                false -> strip_ctl_loop(S, al_wrap((I + 1)), N, strbuf_push_byte_bang(Sb, C))
             end
     end.
 
-%% Sanitize a header token or value string by removing any CR, LF, or NUL bytes (zero-copy when clean).
-%% bytes-find-byte takes (s start byte): each probe scans the whole string from index 0.
+%% Sanitize a header value string by removing all RFC 9110/9112 forbidden CTL bytes (CR, LF, NUL, 0x01..0x08,
+%% 0x0B..0x1F, 0x7F), preserving HTAB (0x09) and obs-text (>= 0x80); zero-copy when clean.
 % -spec sanitize_hdr_str(string()) -> string().
 sanitize_hdr_str(S) ->
-    case ((bytes_find_byte(S, 0, 13) < 0) andalso
-        (bytes_find_byte(S, 0, 10) < 0) andalso
-        (bytes_find_byte(S, 0, 0) < 0)) of
+    N = al_len(S),
+    case al_truthy(fast_no_ctl_p(S, 0, N)) of
         true -> S;
-        false -> strip_crlf_loop(S, 0, al_len(S), nil)
+        false -> strip_ctl_loop(S, 0, N, strbuf_new(N))
     end.
 
 %% Serializes one reversed "Name: cookie" line per element of cookies (none for an empty list), because a
@@ -3069,11 +3069,11 @@ format_http_response_parts(Status0, Hdrs, Body0, KeepAlive, HeadP) ->
             format_simple_response(
                 StatusLine,
                 begin
-                    _XarT18Tmp533 = canonical_content_type_line(Ct),
-                    case (_XarT18Tmp533 =:= nil orelse _XarT18Tmp533 =:= false) of
+                    _XarT18Tmp538 = canonical_content_type_line(Ct),
+                    case (_XarT18Tmp538 =:= nil orelse _XarT18Tmp538 =:= false) of
                         true -> ("content-type: " ++ sanitize_hdr_str(al_str(Ct)) ++ "\r\n");
                         false ->
-                            Line = _XarT18Tmp533,
+                            Line = _XarT18Tmp538,
                             Line
                     end
                 end,
