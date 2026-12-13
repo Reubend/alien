@@ -1637,18 +1637,32 @@
   ;; Error precedence of a failed layout: lay_subtrees lays out every root before lay_lists renders any row
   ;; ---------------------------------------------------------------------------
 
+  ;; Explicit-stack zipper replacing every LAZY_LIST with a childless BOX of the same key and style (O(1) stack).
+  (def- defer-lists-loop ((mode i64) (cur ui/VNode) (ret ui/VNode)
+                          (stk (list (tuple ui/VNode (list ui/VNode) (list ui/VNode))))) -> ui/VNode
+    (cond
+      ((fx= mode 1)
+       (if (null stk)
+         ret
+         (let* ((fr (car stk)) (rest (cdr stk)) (par (at fr 0)) (rem (at fr 1)) (acc1 (cons ret (at fr 2))))
+           (if (null rem)
+             (defer-lists-loop 1 cur (ui/vnode-with-children par (reverse acc1)) rest)
+             (defer-lists-loop 0 (car rem) ret (cons (vec par (cdr rem) acc1) rest))))))
+      ((= (ui/vnode-kind cur) (p/AM-VIEW-LAZY-LIST))
+       (defer-lists-loop 1 cur
+                         (ui/make-vnode (p/AM-VIEW-BOX) (ui/vnode-key cur) (ui/vnode-style cur)
+                                        nil nil nil nil (res/None) (res/None))
+                         stk))
+      ((null (ui/vnode-children cur))
+       (defer-lists-loop 1 cur cur stk))
+      (t
+       (let ((cs (ui/vnode-children cur)))
+         (defer-lists-loop 0 (car cs) ret (cons (vec cur (cdr cs) nil) stk))))))
+
   ;; n with every LAZY_LIST replaced by a childless BOX of the same key and style, which lays out exactly like the
   ;; list does before lay_lists windows it and renders its rows.
   (def- defer-lists ((n ui/VNode)) -> ui/VNode
-    (cond
-      ((= (ui/vnode-kind n) (p/AM-VIEW-LAZY-LIST))
-       (ui/make-vnode (p/AM-VIEW-BOX) (ui/vnode-key n) (ui/vnode-style n) nil nil nil nil (res/None) (res/None)))
-      ((null (ui/vnode-children n)) n)
-      (t (ui/vnode-with-children n (defer-kids (ui/vnode-children n) nil)))))
-
-  ;; defer-lists over the siblings ns.
-  (def- defer-kids ((ns (list ui/VNode)) (acc (list ui/VNode))) -> (list ui/VNode)
-    (if (null ns) (reverse acc) (defer-kids (cdr ns) (cons (defer-lists (car ns)) acc))))
+    (defer-lists-loop 0 n n nil))
 
   ;; First construction (tree-admit-err) or lay_fill (fill-err below depth: INVALID) error of rows [idx, end-idx) of
   ;; list lid rendered by rfn, row by row as lay_lists builds and fills them, else 0.
@@ -1679,12 +1693,42 @@
            ((res/None) (if (> (listwindowinfo-total-items lwin) 0) (p/AM-ERR-NO-ROW-RENDERER) 0))
            ((res/Some rfn) (rows-fill-err (listwindowinfo-list-id lwin) fi ei rfn ctx depth)))))))
 
+  ;; Reverse-prepend reversed block stack items onto tail (O(1) stack).
+  (def- rev-append-blocks ((rev (list (tuple (list ui/VNode) (list LayoutNode) i64)))
+                           (tail (list (tuple (list ui/VNode) (list LayoutNode) i64))))
+      -> (list (tuple (list ui/VNode) (list LayoutNode) i64))
+    (if (null rev) tail (rev-append-blocks (cdr rev) (cons (car rev) tail))))
+
+  ;; Collect non-empty child blocks of vs/ls in order and push them onto rest at child-depth.
+  (def- push-kid-blocks ((vs (list ui/VNode)) (ls (list LayoutNode)) (child-depth i64)
+                         (rest (list (tuple (list ui/VNode) (list LayoutNode) i64)))
+                         (acc (list (tuple (list ui/VNode) (list LayoutNode) i64))))
+      -> (list (tuple (list ui/VNode) (list LayoutNode) i64))
+    (if (null vs)
+      (rev-append-blocks acc rest)
+      (let ((cs (ui/vnode-children (car vs))))
+        (if (null cs)
+          (push-kid-blocks (cdr vs) (cdr ls) child-depth rest acc)
+          (push-kid-blocks (cdr vs) (cdr ls) child-depth rest
+                           (cons (vec cs (layoutnode-children (car ls)) child-depth) acc))))))
+
+  ;; Explicit-stack preorder traversal over sibling blocks in am_layout.c node index order (O(1) stack).
+  (def- block-lists-err-loop ((stk (list (tuple (list ui/VNode) (list LayoutNode) i64))) (ctx LayoutCtx)) -> i64
+    (if (null stk)
+      0
+      (let* ((top (car stk)) (rest (cdr stk)) (vs (at top 0)) (ls (at top 1)) (depth (at top 2)))
+        (if (null vs)
+          (block-lists-err-loop rest ctx)
+          (let ((e (own-lists-err vs ls depth ctx)))
+            (if (= e 0)
+              (block-lists-err-loop (push-kid-blocks vs ls (fx+ depth 1) rest nil) ctx)
+              e))))))
+
   ;; First lay_lists error among the sibling block vs (laid out, deferred, as ls) at depth and below, in am_layout.c
   ;; node index order: lay_fill numbers a node's children as one block before filling each of them, so the block's
   ;; own lists come first (in order), then each member's child block in turn.
   (def- block-lists-err ((vs (list ui/VNode)) (ls (list LayoutNode)) (depth i64) (ctx LayoutCtx)) -> i64
-    (let ((e (own-lists-err vs ls depth ctx)))
-      (if (= e 0) (kid-blocks-err vs ls depth ctx) e)))
+    (block-lists-err-loop (list (vec vs ls depth)) ctx))
 
   ;; list-err for the lists of the block vs, in order.
   (def- own-lists-err ((vs (list ui/VNode)) (ls (list LayoutNode)) (depth i64) (ctx LayoutCtx)) -> i64
@@ -1694,15 +1738,6 @@
        (let ((e (list-err (car vs) (car ls) depth ctx)))
          (if (= e 0) (own-lists-err (cdr vs) (cdr ls) depth ctx) e)))
       (t (own-lists-err (cdr vs) (cdr ls) depth ctx))))
-
-  ;; block-lists-err for the child block of each member of vs, in order.
-  (def- kid-blocks-err ((vs (list ui/VNode)) (ls (list LayoutNode)) (depth i64) (ctx LayoutCtx)) -> i64
-    (if (null vs)
-      0
-      (let ((e (if (null (ui/vnode-children (car vs)))
-                 0
-                 (block-lists-err (ui/vnode-children (car vs)) (layoutnode-children (car ls)) (fx+ depth 1) ctx))))
-        (if (= e 0) (kid-blocks-err (cdr vs) (cdr ls) depth ctx) e))))
 
   ;; Lay out every (root width height) of roots with its lists deferred (lay_subtrees), returning the laid-out roots in
   ;; order or the first layout error.

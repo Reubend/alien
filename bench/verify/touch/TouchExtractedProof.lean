@@ -617,9 +617,11 @@ theorem t17_lazy_phys_surface_double_window_span (scale : Int)
   have h2sp61 : inFix61 (2 * Int.fdiv 536870912 scale) := by unfold inFix61 aFxHalf; omega
   have hspan_eq : touch_proto_ids_am_lazy_max_window_span_q4 (AVal.int scale) =
       AVal.int (Int.fdiv 536870912 scale) := by
+    have hns : ¬ (scale ≤ 0) := by omega
     unfold touch_proto_ids_am_lazy_max_window_span_q4
     rw [aIn61_int_of_inFix61 hs61]
-    simp only [aGuard_true, aMul, aDiv, hne, Bool.false_eq_true, ↓reduceIte]
+    simp only [aGuard_true, aLe, aBool, aTrue, aTruth, hns, decide_false, aMul, aDiv, hne,
+               Bool.false_eq_true, ↓reduceIte]
     exact aRet61_int_of_inFix61 hsp61
   have hphys_eq : touch_proto_ids_am_lazy_phys_surface_q4 (AVal.int scale) =
       AVal.int (2 * Int.fdiv 536870912 scale) := by
@@ -652,9 +654,10 @@ theorem t18_lazy_max_rows_bounded (scale item_h : Int)
     · omega
   have hq61 : inFix61 (Int.fdiv (Int.fdiv (2097152 * 256) scale) item_h) := by unfold inFix61 aFxHalf; omega
   have h256 : inFix61 256 := by unfold inFix61 aFxHalf; omega
+  have hnh : ¬ (item_h ≤ 0) := by omega
   unfold touch_proto_ids_am_lazy_max_rows
   rw [aIn61_int_of_inFix61 hs61, aIn61_int_of_inFix61 hh61, h17.1]
-  simp only [aGuard_true, aDiv, hne, Bool.false_eq_true, ↓reduceIte, aGt, aLt, aBool, aTrue, aTruth]
+  simp only [aGuard_true, aLe, aDiv, hne, hnh, decide_false, Bool.false_eq_true, ↓reduceIte, aGt, aLt, aBool, aTrue, aTruth]
   by_cases hgt : Int.fdiv (Int.fdiv (2097152 * 256) scale) item_h > 256
   · refine ⟨256, ?_, by omega, by omega⟩
     simp only [hgt, decide_true, ↓reduceIte, aRet61_int_of_inFix61 h256]
@@ -684,7 +687,8 @@ theorem t19_lazy_worst_vis_rows_bounded (total vp item_h : Int)
       simp only [htz, hvz, decide_false, decide_true, Bool.false_eq_true, ↓reduceIte, aTruth, aRet61_int_of_inFix61 h061]
     · have hbd := fdiv_nonneg_bounds (a := vp - 1) (b := item_h) (by omega) (by omega)
       have hw61 : inFix61 (Int.fdiv (vp - 1) item_h + 2) := by unfold inFix61 aFxHalf; omega
-      simp only [htz, hvz, decide_false, Bool.false_eq_true, ↓reduceIte, aTruth]
+      have hnh : ¬ (item_h ≤ 0) := by omega
+      simp only [htz, hvz, hnh, decide_false, Bool.false_eq_true, ↓reduceIte, aTruth]
       by_cases hgt : Int.fdiv (vp - 1) item_h + 2 > total
       · refine ⟨total, ?_, ht0, by omega⟩
         simp only [hgt, decide_true, ↓reduceIte, aRet61_int_of_inFix61 ht61]
@@ -1323,19 +1327,53 @@ theorem t30_layout_mirror_rtl_x_involutive (cw x w : Int)
     touch_layout_v2_layout_mirror_rtl_x (AVal.int cw)
       (touch_layout_v2_layout_mirror_rtl_x (AVal.int cw) (AVal.int x) (AVal.int w)) (AVal.int w) =
       AVal.int x := by
+  have heq_mod : ∀ a b : Int, Int.emod a b = a % b := fun _ _ => rfl
+  have hwrap_id : ∀ {n : Int}, inFix61 n → aFxWrap n = n := by
+    intro n hn; unfold aFxWrap aFxModVal aFxHalf; unfold inFix61 aFxHalf at hn
+    simp only [heq_mod]; split <;> omega
+  have hwrap_in : ∀ n : Int, inFix61 (aFxWrap n) := by
+    intro n; unfold inFix61 aFxWrap aFxModVal aFxHalf; simp only [heq_mod]
+    by_cases hge : n % 2305843009213693952 ≥ 1152921504606846976
+    · simp only [hge, ↓reduceIte]; omega
+    · simp only [hge, ↓reduceIte]; omega
+  have hfxsub_in : ∀ a b : Int, inFix61 (aFxSubInt a b) := fun a b => hwrap_in _
+  have hfxsub_int : ∀ {a b : Int}, inFix61 a → inFix61 b →
+      aFxSub (AVal.int a) (AVal.int b) = AVal.int (aFxSubInt a b) := by
+    intro a b ha hb
+    have ha' : aIsFix a = true := by unfold aIsFix; unfold inFix61 aFxHalf at ha; simp only [Bool.and_eq_true, decide_eq_true_eq]; omega
+    have hb' : aIsFix b = true := by unfold aIsFix; unfold inFix61 aFxHalf at hb; simp only [Bool.and_eq_true, decide_eq_true_eq]; omega
+    simp only [aFxSub, ha', hb', Bool.and_self, ↓reduceIte]
+  have hsub_sub : ∀ {a b c : Int}, inFix61 a → inFix61 b → inFix61 c → inFix61 (a - b - c) →
+      aFxSubInt (aFxSubInt a b) c = a - b - c := by
+    intro a b c ha hb hc habc
+    unfold aFxSubInt
+    rw [hwrap_id ha, hwrap_id hb, hwrap_id hc, hwrap_id (hwrap_in (a - b))]
+    unfold aFxWrap aFxModVal aFxHalf; unfold inFix61 aFxHalf at ha hb hc habc; simp only [heq_mod]
+    by_cases hge : (a - b) % 2305843009213693952 ≥ 1152921504606846976
+    · simp only [hge, ↓reduceIte]; split <;> omega
+    · simp only [hge, ↓reduceIte]; split <;> omega
+  have hsub1 : aFxSubInt (aFxSubInt cw x) w = (cw - x) - w := hsub_sub hcw hx hw hm
+  have hback : cw - ((cw - x) - w) - w = x := by omega
+  have hsub2 : aFxSubInt (aFxSubInt cw ((cw - x) - w)) w = x := by
+    have := hsub_sub hcw hm hw (by rw [hback]; exact hx)
+    rw [hback] at this
+    exact this
   have hstep1 : touch_layout_v2_layout_mirror_rtl_x (AVal.int cw) (AVal.int x) (AVal.int w) =
       AVal.int ((cw - x) - w) := by
     unfold touch_layout_v2_layout_mirror_rtl_x
     rw [aIn61_int_of_inFix61 hcw, aIn61_int_of_inFix61 hx, aIn61_int_of_inFix61 hw]
-    simp only [aGuard_true, aSub, aRet61_int_of_inFix61 hm]
+    simp only [aGuard_true]
+    rw [hfxsub_int hcw hx, hfxsub_int (hfxsub_in _ _) hw, hsub1]
+    exact aRet61_int_of_inFix61 hm
   have hstep2 : touch_layout_v2_layout_mirror_rtl_x (AVal.int cw) (AVal.int ((cw - x) - w)) (AVal.int w) =
       AVal.int x := by
     unfold touch_layout_v2_layout_mirror_rtl_x
     rw [aIn61_int_of_inFix61 hcw, aIn61_int_of_inFix61 hm, aIn61_int_of_inFix61 hw]
-    have hback : cw - ((cw - x) - w) - w = x := by omega
-    simp only [aGuard_true, aSub, hback, aRet61_int_of_inFix61 hx]
-  refine ⟨by simp only [touch_layout_v2_layout_mirror_rtl_x_typed]; omega,
-          by simp only [touch_layout_v2_layout_mirror_rtl_x_typed]; omega, ?_⟩
+    simp only [aGuard_true]
+    rw [hfxsub_int hcw hm, hfxsub_int (hfxsub_in _ _) hw, hsub2]
+    exact aRet61_int_of_inFix61 hx
+  refine ⟨by simp only [touch_layout_v2_layout_mirror_rtl_x_typed, hsub1, hsub2],
+          by simp only [touch_layout_v2_layout_mirror_rtl_x_typed, hsub1]; omega, ?_⟩
   rw [hstep1, hstep2]
 
 -- ===========================================================================
@@ -1738,9 +1776,25 @@ theorem t35_aval_layout_v2_bridge (h v cw x w y ch fh lb sp wo ws : Int)
       have hlo := hbd.1; have hhi := hbd.2.1
       simp only [h0, ↓reduceDIte]
       exact aRet61_int_of_inFix61 (by unfold inFix61 aFxHalf; omega)
-  · unfold touch_layout_v2_layout_mirror_rtl_x touch_layout_v2_layout_mirror_rtl_x_typed
+  · have _ := hm
+    have heq_mod : ∀ a b : Int, Int.emod a b = a % b := fun _ _ => rfl
+    have hwrap_in : ∀ n : Int, inFix61 (aFxWrap n) := by
+      intro n; unfold inFix61 aFxWrap aFxModVal aFxHalf; simp only [heq_mod]
+      by_cases hge : n % 2305843009213693952 ≥ 1152921504606846976
+      · simp only [hge, ↓reduceIte]; omega
+      · simp only [hge, ↓reduceIte]; omega
+    have hfxsub_in : ∀ a b : Int, inFix61 (aFxSubInt a b) := fun a b => hwrap_in _
+    have hfxsub_int : ∀ {a b : Int}, inFix61 a → inFix61 b →
+        aFxSub (AVal.int a) (AVal.int b) = AVal.int (aFxSubInt a b) := by
+      intro a b ha hb
+      have ha' : aIsFix a = true := by unfold aIsFix; unfold inFix61 aFxHalf at ha; simp only [Bool.and_eq_true, decide_eq_true_eq]; omega
+      have hb' : aIsFix b = true := by unfold aIsFix; unfold inFix61 aFxHalf at hb; simp only [Bool.and_eq_true, decide_eq_true_eq]; omega
+      simp only [aFxSub, ha', hb', Bool.and_self, ↓reduceIte]
+    unfold touch_layout_v2_layout_mirror_rtl_x touch_layout_v2_layout_mirror_rtl_x_typed
     rw [aIn61_int_of_inFix61 hcw, aIn61_int_of_inFix61 hx, aIn61_int_of_inFix61 hw]
-    simp only [aGuard_true, aSub, aRet61_int_of_inFix61 hm]
+    simp only [aGuard_true]
+    rw [hfxsub_int hcw hx, hfxsub_int (hfxsub_in _ _) hw]
+    exact aRet61_int_of_inFix61 (hfxsub_in _ _)
   · unfold touch_proto_ids_am_lazy_is_viewport_covered touch_proto_ids_am_lazy_is_viewport_covered_typed
     rw [aIn61_int_of_inFix61 hy, aIn61_int_of_inFix61 hch, aIn61_int_of_inFix61 hfh,
         aIn61_int_of_inFix61 hlb, aIn61_int_of_inFix61 hsp, aIn61_int_of_inFix61 hwo,

@@ -102,7 +102,9 @@
     (need (pinned-is (p/sticky-header xs 999) 12 -199) "sticky last collision")
     (need (pinned-is (p/sticky-header xs 1000) 54 0) "sticky section handoff")
     (need (pinned-is (p/sticky-header xs 1599) 54 -99) "sticky varying heights")
-    (need (pinned-is (p/sticky-header xs 2600) 82 0) "sticky terminal header")))
+    (need (pinned-is (p/sticky-header xs 2600) 82 0) "sticky terminal header")
+    (let ((wide (vec (p/make-Section 1 -600000000000000000 100) (p/make-Section 2 600000000000000000 100))))
+      (need (pinned-is (p/sticky-header wide -600000000000000000) 1 0) "sticky 61-bit wide offset no fx- wrap"))))
 
 ;; Use the measured result or surface a UTF-8/style error as a hard test failure.
 (def- (ok a) ((r (res/Result a str))) -> a
@@ -141,7 +143,15 @@
     (need (and (= (len accent) 2) (= (p/TextCluster-end (car accent)) 3)
                (= (p/TextCluster-width (car (cdr accent))) 160)) "combining mark and regional indicator pair")
     (need (res/err-p (p/measure-text (list (p/make-TextSpan (strbuf-to-str (strbuf-push-byte! (strbuf-new 1) 255)) nil nil 0 160 0)) 400 0))
-          "invalid UTF-8 rejected")))
+          "invalid UTF-8 rejected")
+    (let* ((adv (p/measure-clusters
+                  (list (p/make-TextCluster 0 1 1152921504606846975 1152921504606846975 -500 0 nil)
+                        (p/make-TextCluster 1 2 1152921504606846975 1152921504606846975 -500 0 t))
+                  100 1))
+           (al (car (p/TextMeasure-lines adv))))
+      (need (and (>= (p/TextLine-width-q4 al) 0) (>= (p/TextMeasure-height-q4 adv) 0)
+                 (<= (p/TextMeasure-height-q4 adv) 2147483647))
+            "adversarial TextCluster widths/heights/ellipsis clamped non-negative"))))
 
 ;; Validate a scalar reducer result without building another state object.
 (def- state-is ((x p/Gesture) (kind i64) (offset i64)) -> bool

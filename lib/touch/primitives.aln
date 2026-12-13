@@ -205,13 +205,17 @@
           (section-end xs y lo mid)))))
 
   ;; Pin the active header at zero until the next header pushes its bottom out of the way.
+  ;; Checks distance against h without overflowing 61-bit fx- across wide signed section offsets.
   (def sticky-header ((xs (vec Section)) (y i64)) -> (? PinnedHeader)
     (let ((i (section-end xs y 0 (len xs))))
       (if (= i 0) nil
         (let* ((current (at xs (fx- i 1))) (h (extent (Section-height-q4 current)))
                (push (if (= i (len xs)) 0
-                       (let ((distance (fx- (Section-top-q4 (at xs i)) y)))
-                         (if (>= distance h) 0 (fx- distance h))))))
+                       (let ((ntop (Section-top-q4 (at xs i))))
+                         (cond
+                           ((and (fx>= ntop (fx+ -1152921504606846976 h)) (fx<= y (fx- ntop h))) 0)
+                           ((fx<= ntop y) (fx- 0 h))
+                           (t (fx- (fx- ntop y) h)))))))
           (make-PinnedHeader (Section-id current) push)))))
 
   ;; Attributed runs are retained by the caller; line ranges address their concatenated UTF-8 bytes.
@@ -322,8 +326,10 @@
   (def- fit-line ((xs (list TextCluster)) (limit i64) (raw i64) (raw-h i64) (seen bool)
                   (fit Fit) (checkpoint (? Fit))) -> Fit
     (if (null xs) (fit-continue fit nil)
-      (let* ((c (car xs)) (kind (TextCluster-kind c)) (width (fx+ raw (TextCluster-width c)))
-             (h (max2 raw-h (TextCluster-height c)))
+      (let* ((c (car xs)) (kind (TextCluster-kind c))
+             (cw (extent (TextCluster-width c))) (ch (extent (TextCluster-height c)))
+             (width (min2 (fx+ limit 1) (fx+ raw cw)))
+             (h (max2 raw-h ch))
              (break (if (and seen (TextCluster-break-before c)) (fit-continue fit xs) checkpoint)))
         (cond
           ((= kind 2)
@@ -339,7 +345,8 @@
   ;; Refit a prefix of the final line with space reserved for the ellipsis, without trimming mid-grapheme.
   (def- ellipsis-fit ((xs (list TextCluster)) (end i64) (limit i64) (w i64) (h i64) (fit Fit)) -> Fit
     (if (null xs) fit
-      (let* ((c (car xs)) (width (fx+ w (TextCluster-width c))) (height (max2 h (TextCluster-height c))))
+      (let* ((c (car xs)) (width (fx+ w (extent (TextCluster-width c))))
+             (height (max2 h (extent (TextCluster-height c)))))
         (if (or (> (TextCluster-end c) end) (> width limit) (= (TextCluster-kind c) 2)) fit
           (ellipsis-fit (cdr xs) end limit width height
             (if (= (TextCluster-kind c) 1) fit (make-Fit (TextCluster-end c) width height nil nil)))))))
@@ -349,10 +356,10 @@
                        (acc (list TextLine))) -> TextMeasure
     (if (null xs) (make-TextMeasure w h n nil (reverse acc))
       (let* ((head (skip-spaces xs)) (c (if (null head) (car xs) (car head)))
-             (start (TextCluster-start c)) (base (TextCluster-height c))
+             (start (TextCluster-start c)) (base (extent (TextCluster-height c)))
              (fit (fit-line head limit 0 0 nil (make-Fit start 0 base nil nil) nil))
              (next (Fit-next fit)) (tail (Fit-break-tail fit)) (more (or (not (null next)) (not (null tail))))
-             (cut (and (= (fx+ n 1) max-lines) more)) (ew (TextCluster-ellipsis-width c))
+             (cut (and (= (fx+ n 1) max-lines) more)) (ew (extent (TextCluster-ellipsis-width c)))
              (dots (and cut (<= ew limit)))
              (part (if dots (ellipsis-fit head (Fit-end fit) (fx- limit ew) 0 0 (make-Fit start 0 0 nil nil)) fit))
              (lw (fx+ (Fit-width part) (if dots ew 0))) (lh (if dots (max2 base (Fit-height part)) (Fit-height part)))
@@ -361,7 +368,7 @@
         (cond
           (cut (make-TextMeasure width height count t (reverse lines)))
           ((and (null next) (not (null tail)))
-           (let ((end (TextCluster-end tail)) (blank (TextCluster-height tail)))
+           (let ((end (TextCluster-end tail)) (blank (extent (TextCluster-height tail))))
              (make-TextMeasure width (fx+ height blank) (fx+ count 1) nil
                (reverse (cons (make-TextLine end end 0 blank nil) lines)))))
           (t (measure-lines next limit max-lines count width height lines))))))

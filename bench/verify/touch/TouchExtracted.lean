@@ -350,23 +350,38 @@ def touch_proto_ids_am_clamp_i64 (__xal_var_x : AVal) (__xal_var_lo : AVal) (__x
 
 /-- Alien type: (display_scale_q4 : Int) -> Int -/
 def touch_proto_ids_am_lazy_max_window_span_q4 (__xal_var_display_45_scale_45_q4 : AVal) : AVal :=
-  (aGuard (aIn61 __xal_var_display_45_scale_45_q4) (aRet61 (aDiv (aMul (AVal.int 2097152) (AVal.int 256)) __xal_var_display_45_scale_45_q4)))
+  (aGuard (aIn61 __xal_var_display_45_scale_45_q4) (aRet61 (if aTruth (aLe __xal_var_display_45_scale_45_q4 (AVal.int 0)) then (AVal.int 0) else (aDiv (aMul (AVal.int 2097152) (AVal.int 256)) __xal_var_display_45_scale_45_q4))))
+
+@[simp] def touch_proto_ids_am_lazy_max_window_span_q4_typed (__xal_var_display_45_scale_45_q4 : Int) : Int :=
+  (if _h : __xal_var_display_45_scale_45_q4 <= 0 then 0 else (Int.fdiv (2097152 * 256) __xal_var_display_45_scale_45_q4))
 
 /-- Alien type: (display_scale_q4 : Int) -> Int -/
 def touch_proto_ids_am_lazy_phys_surface_q4 (__xal_var_display_45_scale_45_q4 : AVal) : AVal :=
   (aGuard (aIn61 __xal_var_display_45_scale_45_q4) (aRet61 (aMul (AVal.int 2) (touch_proto_ids_am_lazy_max_window_span_q4 __xal_var_display_45_scale_45_q4))))
 
+@[simp] def touch_proto_ids_am_lazy_phys_surface_q4_typed (__xal_var_display_45_scale_45_q4 : Int) : Int :=
+  (2 * (touch_proto_ids_am_lazy_max_window_span_q4_typed __xal_var_display_45_scale_45_q4))
+
 /-- Alien type: (display_scale_q4 : Int) -> (item_h_q4 : Int) -> Int -/
 def touch_proto_ids_am_lazy_max_rows (__xal_var_display_45_scale_45_q4 : AVal) (__xal_var_item_45_h_45_q4 : AVal) : AVal :=
-  (aGuard (aIn61 __xal_var_display_45_scale_45_q4) (aGuard (aIn61 __xal_var_item_45_h_45_q4) (aRet61 (let __xal_var_by_45_span := (aDiv (touch_proto_ids_am_lazy_max_window_span_q4 __xal_var_display_45_scale_45_q4) __xal_var_item_45_h_45_q4); (if aTruth (aGt __xal_var_by_45_span (AVal.int 256)) then (AVal.int 256) else (if aTruth (aLt __xal_var_by_45_span (AVal.int 0)) then (AVal.int 0) else __xal_var_by_45_span))))))
+  (aGuard (aIn61 __xal_var_display_45_scale_45_q4) (aGuard (aIn61 __xal_var_item_45_h_45_q4) (aRet61 (if aTruth (aLe __xal_var_item_45_h_45_q4 (AVal.int 0)) then (AVal.int 0) else (let __xal_var_by_45_span := (aDiv (touch_proto_ids_am_lazy_max_window_span_q4 __xal_var_display_45_scale_45_q4) __xal_var_item_45_h_45_q4); (if aTruth (aGt __xal_var_by_45_span (AVal.int 256)) then (AVal.int 256) else (if aTruth (aLt __xal_var_by_45_span (AVal.int 0)) then (AVal.int 0) else __xal_var_by_45_span)))))))
+
+@[simp] def touch_proto_ids_am_lazy_max_rows_typed (__xal_var_display_45_scale_45_q4 : Int) (__xal_var_item_45_h_45_q4 : Int) : Int :=
+  (if _h : __xal_var_item_45_h_45_q4 <= 0 then 0 else (let __xal_var_by_45_span := (Int.fdiv (touch_proto_ids_am_lazy_max_window_span_q4_typed __xal_var_display_45_scale_45_q4) __xal_var_item_45_h_45_q4); (if _h : __xal_var_by_45_span > 256 then 256 else (if _h : __xal_var_by_45_span < 0 then 0 else __xal_var_by_45_span))))
 
 /-- Alien type: (total : Int) -> (viewport_h_q4 : Int) -> (item_h_q4 : Int) -> Int -/
 def touch_proto_ids_am_lazy_worst_vis_rows (__xal_var_total : AVal) (__xal_var_viewport_45_h_45_q4 : AVal) (__xal_var_item_45_h_45_q4 : AVal) : AVal :=
-  (aGuard (aIn61 __xal_var_total) (aGuard (aIn61 __xal_var_viewport_45_h_45_q4) (aGuard (aIn61 __xal_var_item_45_h_45_q4) (aRet61 (if aTruth (let __xal_or := (aLe __xal_var_total (AVal.int 0)); if aTruth __xal_or then __xal_or else (aLe __xal_var_viewport_45_h_45_q4 (AVal.int 0))) then (AVal.int 0) else (let __xal_var_w := (aAdd (aDiv (aSub __xal_var_viewport_45_h_45_q4 (AVal.int 1)) __xal_var_item_45_h_45_q4) (AVal.int 2)); (if aTruth (aGt __xal_var_w __xal_var_total) then __xal_var_total else __xal_var_w)))))))
+  (aGuard (aIn61 __xal_var_total) (aGuard (aIn61 __xal_var_viewport_45_h_45_q4) (aGuard (aIn61 __xal_var_item_45_h_45_q4) (aRet61 (if aTruth (let __xal_or := (aLe __xal_var_total (AVal.int 0)); if aTruth __xal_or then __xal_or else (let __xal_or := (aLe __xal_var_viewport_45_h_45_q4 (AVal.int 0)); if aTruth __xal_or then __xal_or else (aLe __xal_var_item_45_h_45_q4 (AVal.int 0)))) then (AVal.int 0) else (let __xal_var_w := (aAdd (aDiv (aSub __xal_var_viewport_45_h_45_q4 (AVal.int 1)) __xal_var_item_45_h_45_q4) (AVal.int 2)); (if aTruth (aGt __xal_var_w __xal_var_total) then __xal_var_total else __xal_var_w)))))))
+
+@[simp] def touch_proto_ids_am_lazy_worst_vis_rows_typed (__xal_var_total : Int) (__xal_var_viewport_45_h_45_q4 : Int) (__xal_var_item_45_h_45_q4 : Int) : Int :=
+  (if _h : (((decide (__xal_var_total <= 0)) || (decide (__xal_var_viewport_45_h_45_q4 <= 0))) || (decide (__xal_var_item_45_h_45_q4 <= 0))) then 0 else (let __xal_var_w := ((Int.fdiv (__xal_var_viewport_45_h_45_q4 - 1) __xal_var_item_45_h_45_q4) + 2); (if _h : __xal_var_w > __xal_var_total then __xal_var_total else __xal_var_w)))
 
 /-- Alien type: (window_origin_y_q4 : Int) -> (window_span_q4 : Int) -> (content_h_q4 : Int) -> (display_scale_q4 : Int) -> Int -/
 def touch_proto_ids_am_lazy_logical_base_q4 (__xal_var_window_45_origin_45_y_45_q4 : AVal) (__xal_var_window_45_span_45_q4 : AVal) (__xal_var_content_45_h_45_q4 : AVal) (__xal_var_display_45_scale_45_q4 : AVal) : AVal :=
   (aGuard (aIn61 __xal_var_window_45_origin_45_y_45_q4) (aGuard (aIn61 __xal_var_window_45_span_45_q4) (aGuard (aIn61 __xal_var_content_45_h_45_q4) (aGuard (aIn61 __xal_var_display_45_scale_45_q4) (aRet61 (let __xal_var_s_45_phys := (touch_proto_ids_am_lazy_phys_surface_q4 __xal_var_display_45_scale_45_q4); (if aTruth (aLe __xal_var_content_45_h_45_q4 __xal_var_s_45_phys) then (AVal.int 0) else (let __xal_var_max_45_base := (aSub __xal_var_content_45_h_45_q4 __xal_var_s_45_phys); (let __xal_var_ideal := (aSub __xal_var_window_45_origin_45_y_45_q4 (aDiv (aSub __xal_var_s_45_phys __xal_var_window_45_span_45_q4) (AVal.int 2))); (touch_proto_ids_am_clamp_i64 __xal_var_ideal (AVal.int 0) __xal_var_max_45_base))))))))))
+
+@[simp] def touch_proto_ids_am_lazy_logical_base_q4_typed (__xal_var_window_45_origin_45_y_45_q4 : Int) (__xal_var_window_45_span_45_q4 : Int) (__xal_var_content_45_h_45_q4 : Int) (__xal_var_display_45_scale_45_q4 : Int) : Int :=
+  (let __xal_var_s_45_phys := (touch_proto_ids_am_lazy_phys_surface_q4_typed __xal_var_display_45_scale_45_q4); (if _h : __xal_var_content_45_h_45_q4 <= __xal_var_s_45_phys then 0 else (let __xal_var_max_45_base := (__xal_var_content_45_h_45_q4 - __xal_var_s_45_phys); (let __xal_var_ideal := (__xal_var_window_45_origin_45_y_45_q4 - (Int.fdiv (__xal_var_s_45_phys - __xal_var_window_45_span_45_q4) 2)); (touch_proto_ids_am_clamp_i64_typed __xal_var_ideal 0 __xal_var_max_45_base)))))
 
 /-- Alien type: (y : Int) -> (content_h_q4 : Int) -> (list_frame_h_q4 : Int) -> (logical_base_y_q4 : Int) -> (s_phys : Int) -> (window_origin_y_q4 : Int) -> (window_span_q4 : Int) -> Bool -/
 def touch_proto_ids_am_lazy_is_viewport_covered (__xal_var_y : AVal) (__xal_var_content_45_h_45_q4 : AVal) (__xal_var_list_45_frame_45_h_45_q4 : AVal) (__xal_var_logical_45_base_45_y_45_q4 : AVal) (__xal_var_s_45_phys : AVal) (__xal_var_window_45_origin_45_y_45_q4 : AVal) (__xal_var_window_45_span_45_q4 : AVal) : AVal :=
@@ -591,12 +606,12 @@ def touch_layout_v2_lv2_len (__xal_var_v : AVal) : AVal :=
 
 /-- Alien type: (container_w : Int) -> (x : Int) -> (w : Int) -> Int -/
 def touch_layout_v2_layout_mirror_rtl_x (__xal_var_container_45_w : AVal) (__xal_var_x : AVal) (__xal_var_w : AVal) : AVal :=
-  (aGuard (aIn61 __xal_var_container_45_w) (aGuard (aIn61 __xal_var_x) (aGuard (aIn61 __xal_var_w) (aRet61 (aSub (aSub __xal_var_container_45_w __xal_var_x) __xal_var_w)))))
+  (aGuard (aIn61 __xal_var_container_45_w) (aGuard (aIn61 __xal_var_x) (aGuard (aIn61 __xal_var_w) (aRet61 (aFxSub (aFxSub __xal_var_container_45_w __xal_var_x) __xal_var_w)))))
 
 def touch_layout_v2_layout_mirror_rtl_x_int (__xal_var_container_45_w : Int) (__xal_var_x : Int) (__xal_var_w : Int) : Int :=
-  ((__xal_var_container_45_w - __xal_var_x) - __xal_var_w)
+  (aFxSubInt (aFxSubInt __xal_var_container_45_w __xal_var_x) __xal_var_w)
 
 @[simp] def touch_layout_v2_layout_mirror_rtl_x_typed (__xal_var_container_45_w : Int) (__xal_var_x : Int) (__xal_var_w : Int) : Int :=
-  ((__xal_var_container_45_w - __xal_var_x) - __xal_var_w)
+  (aFxSubInt (aFxSubInt __xal_var_container_45_w __xal_var_x) __xal_var_w)
 
 end TouchExtracted
