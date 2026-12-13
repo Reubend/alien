@@ -575,17 +575,14 @@
 ;;   flt 7: pal8 RGB24 expand (returns -1 if any LUT entry < 0, else rb);
 ;;   flt 8: pal8 RGBA32 expand (returns rb);
 ;;   flt 12: i32-vec -> u8-vec (bpp 0=raw copy, 1=BGRA->RGBA, 2=SubtractGreen+BGRA->RGBA; returns rb).
-;; Emit 8 pal8 RGB24 pixels (24B) via 8 SIB LUT loads packed into 3 non-overlapping 64-bit stores (exact 24B, works for r9 >= 8!).
-(def- xa-r5x-pal8-rgb-8px (acc _k)
-  (let* ((ld (lambda (a idx) (xa-asm (xa-r5x-raw (xa-asm a (movzx-rm8 11 2 idx)) '(66 139 60 153)) (or-rr 10 7) (and-ri 7 16777215))))
-         (a0 (xa-asm (funcall ld acc 0) (mov-rr 0 7)))
-         (a1 (xa-asm (funcall ld a0 1) (shl-ri 7 24) (or-rr 0 7)))
-         (a2 (xa-asm (funcall ld a1 2) (mov-rr 11 7) (shl-ri 11 48) (or-rr 0 11) (mov-mr 6 0 0) (shr-ri 7 16) (mov-rr 0 7)))
-         (a3 (xa-asm (funcall ld a2 3) (shl-ri 7 8) (or-rr 0 7)))
-         (a4 (xa-asm (funcall ld a3 4) (shl-ri 7 32) (or-rr 0 7)))
-         (a5 (xa-asm (funcall ld a4 5) (mov-rr 11 7) (shl-ri 11 56) (or-rr 0 11) (mov-mr 6 8 0) (shr-ri 7 8) (mov-rr 0 7)))
-         (a6 (xa-asm (funcall ld a5 6) (shl-ri 7 16) (or-rr 0 7))))
-    (xa-asm (funcall ld a6 7) (shl-ri 7 40) (or-rr 0 7) (mov-mr 6 16 0))))
+;; Emit 8 pal8 RGB24 pixels (24B): 7 overlapping 32b stores + 1 exact 3B store, dual r10/r0 OOB OR-chains (4-cyc latency!).
+(def- xa-r5x-pal8-rgb-8px (acc k)
+  (let* ((a0 (xa-r5x-raw (xa-asm acc (movzx-rm8 11 2 k)) '(66 139 60 153)))
+         (a1 (cond ((= k 1) (xa-asm a0 (mov-rr 0 7)))
+                   ((= (mod k 2) 1) (xa-asm a0 (or-rr 0 7)))
+                   (t (xa-asm a0 (or-rr 10 7))))))
+    (if (= k 7) (xa-asm (xa-r5x-st16 a1 6 21 7) (shr-ri 7 16) (mov-mr8 6 23 7) (or-rr 10 0))
+      (xa-r5x-pal8-rgb-8px (xa-asm a1 (mov-mr32 6 (* k 3) 7)) (+ k 1)))))
 
 ;; Emit flt 7/8 (1-pass pal8 RGB24/RGBA32 LUT expand) and flt 12 (i32-vec -> u8-vec copy/BGRA->RGBA/Green+BGRA->RGBA).
 (def- xa-r5x-png-ext-onto (acc)
@@ -780,8 +777,7 @@
   (xa-asm (xa-r5x-raw (xa-asm acc (mov-rr 2 0) (and-ri 2 2047)) '(65 139 20 151))
     (mov-rr 6 2) (sub-ri 6 16777216) (cmp-ri 6 33554432) (jcc "ae" mlbl)
     (mov-rr 1 2) (and-ri 1 15) (shr-rcl 0) (sub-rr 9 1)
-    (mov-rr 6 2) (shr-ri 6 8) (mov-mr16 14 0 6)
-    (shr-ri 2 24) (add-rr 14 2)))
+    (shr-ri 2 8) (mov-mr16 14 0 2) (shr-ri 2 16) (add-rr 14 2)))
 
 ;; Emit flt 13 (R5 DEFLATE fast inflate): branchless 64-bit refill, branchless 1/2-lit 11-bit lt, 2-level sec, 10-bit dt, dist=1/3/4 RLE.
 ;; Table layout (16384B): [0..2047]=11-bit primary lt, [2048..3071]=secondary lt, [3072..4095]=10-bit primary dt (+12288B).
@@ -838,7 +834,7 @@
                (shr-rcl 0) (sub-rr 9 1) (jmp "Lr5p_inf_lp")
                (label "Lr5p_inf_mgo")
                (cmp-ri 2 268435456) (jcc "ae" "Lr5p_inf_done")
-               (mov-rr 1 2) (and-ri 1 15) (cmp-ri 1 0) (jcc "e" "Lr5p_inf_done")
+               (mov-rr 1 2) (and-ri 1 15) (jcc "e" "Lr5p_inf_done")
                (mov-rr 6 2) (shr-ri 6 22) (and-ri 6 7)
                (mov-rr 11 0) (shr-rcl 11)
                ;; 1-op SIB u16 (1<<k)-1 LUT load: movzwl 16(%rsp,%rsi,2), %esi (zero shl/add!).
@@ -851,8 +847,8 @@
                 (mov-rr 10 0) (mov-rr 1 7) (shr-rcl 10)
                 (mov-rr 6 10) (and-ri 6 1023)))
          (a5c (xa-asm (xa-r5x-raw a5b '(65 139 180 183 0 48 0 0))
-                (mov-rr 11 6) (sub-ri 11 1) (cmp-ri 11 268435455) (jcc "ae" "Lr5p_inf_done")
-                (mov-rr 1 6) (and-ri 1 15) (cmp-ri 1 0) (jcc "e" "Lr5p_inf_done")
+                (cmp-ri 6 268435456) (jcc "ae" "Lr5p_inf_done")
+                (mov-rr 1 6) (and-ri 1 15) (jcc "e" "Lr5p_inf_done")
                 (mov-rr 11 10) (shr-rcl 11)
                 (mov-rr 10 6) (shr-ri 10 24) (and-ri 10 15)
                 (add-rr 7 1) (add-rr 7 10)
@@ -867,13 +863,15 @@
                 (mov-rr 7 14) (add-rr 14 2)
                 (mov-rr 10 7) (sub-rr 10 6)
                 (cmp-ri 6 16) (jcc "b" "Lr5p_inf_csmall")
-                ;; Fast 1-store path for len <= 16 (~80% of all matches -> zero loop/add/jmp overhead!).
+                ;; Fast 32B unconditional copy for dist >= 16 (zero mispredict on 17..32B matches; safe for 16<=dist<32!).
                 (movdqu-xm 0 10 0) (movdqu-mx 7 0 0)
-                (cmp-ri 2 16) (jcc "le" "Lr5p_inf_lp")
+                (movdqu-xm 0 10 16) (movdqu-mx 7 16 0)
+                (cmp-ri 2 32) (jcc "le" "Lr5p_inf_lp")
+                (add-ri 10 32) (add-ri 7 32) (sub-ri 2 32)
                 (label "Lr5p_inf_csixteen")
-                (add-ri 10 16) (add-ri 7 16) (sub-ri 2 16)
                 (movdqu-xm 0 10 0) (movdqu-mx 7 0 0)
-                (cmp-ri 2 16) (jcc "g" "Lr5p_inf_csixteen")
+                (add-ri 10 16) (add-ri 7 16) (sub-ri 2 16)
+                (cmp-ri 2 0) (jcc "g" "Lr5p_inf_csixteen")
                 (jmp "Lr5p_inf_lp")
                 (label "Lr5p_inf_csmall")
                 (cmp-ri 6 1) (jcc "ne" "Lr5p_inf_cd2")
@@ -881,9 +879,10 @@
                 ;; Unconditional 16B SSE2 RLE store + 32B unrolled loop (out has 288B slack -> max overshoot 15B < 30B!).
                 (label "Lr5p_inf_rle") (movq-xr 0 11)))
          (a5e (xa-asm (xa-r5x-raw a5d '(102 15 108 192))
-                (movdqu-mx 7 0 0) (cmp-ri 2 16) (jcc "le" "Lr5p_inf_lp")
+                (movdqu-mx 7 0 0) (movdqu-mx 7 16 0) (cmp-ri 2 32) (jcc "le" "Lr5p_inf_lp")
+                (add-ri 7 32) (sub-ri 2 32)
                 (label "Lr5p_inf_rle16_lp")
-                (movdqu-mx 7 16 0) (movdqu-mx 7 32 0) (add-ri 7 32) (sub-ri 2 32) (cmp-ri 2 16) (jcc "g" "Lr5p_inf_rle16_lp")
+                (movdqu-mx 7 0 0) (add-ri 7 16) (sub-ri 2 16) (cmp-ri 2 0) (jcc "g" "Lr5p_inf_rle16_lp")
                 (jmp "Lr5p_inf_lp")
                 (label "Lr5p_inf_cd2")
                 (cmp-ri 6 2) (jcc "ne" "Lr5p_inf_cd34")
