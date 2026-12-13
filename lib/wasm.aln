@@ -1579,10 +1579,11 @@
 
   ;; True when the combined minimum size of all tables exceeds the instantiation cap.
   (def- tables-too-big ((m WasmModule) (i i64) (tot i64) (cap i64)) -> bool
-    (if (fx>= i (len (wasmmodule-tables m)))
-      nil
-      (let ((mn (wlimits-min (at (wasmmodule-tables m) i))))
-        (if (fx> mn (fx- cap tot)) t (tables-too-big m (fx+ i 1) (fx+ tot mn) cap)))))
+    (cond
+      ((fx>= i (len (wasmmodule-tables m))) nil)
+      ((fx< cap 0) t)
+      (t (let ((mn (wlimits-min (at (wasmmodule-tables m) i))))
+           (if (fx> mn (fx- cap tot)) t (tables-too-big m (fx+ i 1) (fx+ tot mn) cap))))))
 
   ;; Memory after copying active data segments from index i, or a negative error marker in the size.
   (def- init-datas ((m WasmModule) (c WComp) (gvt i64-vec) (vals (map i64 i64)) (mem !i32-vec) (msz i64) (i i64)) -> !i32-vec
@@ -1623,6 +1624,10 @@
           ((tables-too-big m 0 0 (wasmconfig-max-table cfg)) (r/Err "wasm: table size exceeds max-table"))
           ((and (fx> nmem 0) (fx> (wlimits-min (at (wasmmodule-mems m) 0)) (wasmconfig-max-pages cfg)))
            (r/Err "wasm: memory size exceeds max-pages"))
+          ((and (fx> nmem 0) (fx> (wlimits-min (at (wasmmodule-mems m) 0)) 8191))
+           (r/Err "wasm: memory size exceeds host limit"))
+          ((fx> (fx+ (wcomp-ngslots c) (len (wasmmodule-datas m))) 33554425)
+           (r/Err "wasm: call stack exhausted"))
           (t
            (let* ((gvt (i64-vec-from-list (global-vts (wasmmodule-globals m) 0 nil)))
                   (vals (init-globals m c gvt 0 (map)))
@@ -1632,7 +1637,9 @@
                   (pages (if (fx> nmem 0) (wlimits-min (at (wasmmodule-mems m) 0)) 0))
                   (dmax (if (fx> nmem 0) (wlimits-max (at (wasmmodule-mems m) 0)) -1))
                   (maxp0 (if (and (fx>= dmax 0) (fx< dmax (wasmconfig-max-pages cfg))) dmax (wasmconfig-max-pages cfg)))
-                  (maxp (if (fx> maxp0 65536) 65536 maxp0))
+                  (maxp (cond ((fx< maxp0 0) 0) ((fx> maxp0 8191) 8191) (t maxp0)))
+                  (maxs0 (wasmconfig-max-slots cfg))
+                  (maxs (if (fx> maxs0 33554425) 33554425 maxs0))
                   (msz (if (fx> nmem 0) (fxshl pages 16) -1)))
              (bind ((tabs (vec i64-vec)) (terr str)) (init-tables m c gvt vals)
                (cond
@@ -1641,7 +1648,7 @@
                  (t
                   (let* (((mem0 !i32-vec) (i32-vec-make (fxshl pages 14) 0))
                          (mem (init-datas m c gvt vals mem0 msz 0))
-                         (px (make-px m c (wcomp-code c) (apply vec hl) tabs maxp (wasmconfig-max-depth cfg) (wasmconfig-max-slots cfg)
+                         (px (make-px m c (wcomp-code c) (apply vec hl) tabs maxp (wasmconfig-max-depth cfg) maxs
                                (if (wcomp-needs-fp c) (pow2-table) (f64-vec-make 0 0.0)) (len (wasmmodule-datas m)) ng))
                          (inst (make-wasminstance px gstate mem msz)))
                     (if (fx< (wasmmodule-start m) 0)

@@ -518,8 +518,19 @@
        (_ nil)))
     (_ nil)))
 
+;; Builds an n-variable odd-sum disjunctive LRA formula (n<=11 fits nvars<=59 bitmask DPLL(T) and forces >120 refine-bm rounds).
+(def- odd-sum-lra ((n i64) (i i64) (decls str) (asserts str) (terms str)) -> str
+  (if (fx>= i n)
+    (cat "(set-logic QF_LRA)" decls asserts
+         "(assert (<= (+" terms ") " (str n) "))(assert (>= (+" terms ") " (str n) "))")
+    (let ((v (cat "x" (str i))))
+      (odd-sum-lra n (fx+ i 1)
+        (cat decls "(declare-const " v " Real)")
+        (cat asserts "(assert (>= " v " 0))(assert (<= " v " 1))(assert (or (<= " v " 0) (>= " v " 1)))")
+        (cat terms " (* 2 " v ")")))))
+
 ;; Verifies adversarial review regressions: simplex lbase==999 vs diff-run-mask status 8 (474-real & 134-real SAT),
-;; EUF Subrule B constant-only minimal core, and zero-pivot empty-term LRA conflict detection.
+;; EUF Subrule B constant-only minimal core, zero-pivot empty-term LRA conflict, and O(1)-stack refine-bm on Wasm32.
 (def- smt-adv-regress-ok? () -> bool
   (let* ((c1-474 (cat "(set-logic QF_LRA)" (big-real-decls 0 474 nil)
                    "(assert (>= x1 (- 3)))"
@@ -557,9 +568,19 @@
          (d59-unsat (cat "(set-logic QF_LRA)(declare-const x0 Real)(declare-const x1 Real)(assert "
                       (repeat-text 59 "(not " nil) "(= x0 x1)" (repeat-text 59 ")" nil) ")(assert (= x0 x1))"))
          (d64-err (cat "(set-logic QF_LRA)(declare-const x0 Real)(assert "
-                    (repeat-text 64 "(not " nil) "(= x0 0)" (repeat-text 64 ")" nil) ")")))
+                    (repeat-text 64 "(not " nil) "(= x0 0)" (repeat-text 64 ")" nil) ")"))
+         ;; Many-round bitmask DPLL(T) refinement: proves O(1) stack under Wasm32 --wasm-compact --wasm-no-tail-call.
+         (bm7-unsat (odd-sum-lra 7 0 "" "" ""))
+         (bm11-ok
+           (match (s/smt-parse (s/smt-default-limits) (odd-sum-lra 11 0 "" "" ""))
+             ((r/Ok prog)
+              (match (s/smt-solve prog)
+                ((r/Ok (s/SmtUnsat)) t)
+                ((r/Ok (s/SmtUnknown _)) t)
+                (_ nil)))
+             (_ nil))))
     (and (chk-sat? c1-474) (chk-sat? c1-134) (euf-min-core-ok?) l1-ok
-      (chk-sat? d60-sat) (chk-unsat? d59-unsat) (rejects? d64-err))))
+      (chk-sat? d60-sat) (chk-unsat? d59-unsat) (rejects? d64-err) (chk-unsat? bm7-unsat) bm11-ok)))
 
 ;; Runs the exact same corpus under default and 64 KiB GC settings.
 ;; Runs cutoff? (which allocates a 2.1 MiB oversized-input fixture) last so dead fixture bytes do not linger in old gen across fuzz.
