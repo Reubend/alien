@@ -3154,7 +3154,14 @@ fn xa_air_rt_w1r5_vp8_fancy_strip_routine() -> Val {
                     sym("impl"),
                     vec![sym("wasm32"), vec![sym("progn")]],
                     vec![sym("windows"), vec![sym("progn")]],
-                    vec![sym("aarch64"), vec![sym("progn")]],
+                    vec![
+                        sym("aarch64"),
+                        vec![
+                            sym("if"),
+                            vec![sym("!="), vec![sym("and"), vec![sym("call"), "rt_w1f_media_hw_flags"], 4], 0],
+                            vec![sym("set!"), sym("use_avx"), 1]
+                        ]
+                    ],
                     vec![
                         sym("portable"),
                         vec![
@@ -3227,7 +3234,45 @@ fn xa_air_rt_w1r5_vp8_fancy_strip_routine() -> Val {
                                 sym("impl"),
                                 vec![sym("wasm32"), vec![sym("progn")]],
                                 vec![sym("windows"), vec![sym("progn")]],
-                                vec![sym("aarch64"), vec![sym("progn")]],
+                                vec![
+                                    sym("aarch64"),
+                                    vec![
+                                        sym("let*"),
+                                        vec![
+                                            vec![
+                                                sym("fbm"),
+                                                sym("i64"),
+                                                vec![
+                                                    sym("or"),
+                                                    10,
+                                                    vec![
+                                                        sym("or"),
+                                                        vec![sym("shl"), 15, 4],
+                                                        vec![
+                                                            sym("or"),
+                                                            512,
+                                                            vec![sym("or"), vec![sym("shl"), sym("dmode"), 12], vec![sym("shl"), sym("uvst"), 16]]
+                                                        ]
+                                                    ]
+                                                ]
+                                            ],
+                                            vec![
+                                                sym("hd"),
+                                                sym("i64"),
+                                                vec![
+                                                    sym("call"),
+                                                    "rt_r5_png_unfilter_hw",
+                                                    sym("fbm"),
+                                                    sym("dp_r"),
+                                                    sym("yp_r"),
+                                                    sym("u0p"),
+                                                    sym("rb")
+                                                ]
+                                            ]
+                                        ],
+                                        vec![sym("if"), vec![sym(">"), sym("hd"), 0], vec![sym("set!"), sym("done"), sym("hd")]]
+                                    ]
+                                ],
                                 vec![
                                     sym("portable"),
                                     vec![
@@ -3463,7 +3508,14 @@ fn xa_air_rt_w1r5_color_strip420_routine() -> Val {
                     sym("impl"),
                     vec![sym("wasm32"), vec![sym("progn")]],
                     vec![sym("windows"), vec![sym("progn")]],
-                    vec![sym("aarch64"), vec![sym("progn")]],
+                    vec![
+                        sym("aarch64"),
+                        vec![
+                            sym("if"),
+                            vec![sym("!="), vec![sym("and"), vec![sym("call"), "rt_w1f_media_hw_flags"], 4], 0],
+                            vec![sym("set!"), sym("use_avx"), 1]
+                        ]
+                    ],
                     vec![
                         sym("portable"),
                         vec![
@@ -3566,7 +3618,45 @@ fn xa_air_rt_w1r5_color_strip420_routine() -> Val {
                                 sym("impl"),
                                 vec![sym("wasm32"), vec![sym("progn")]],
                                 vec![sym("windows"), vec![sym("progn")]],
-                                vec![sym("aarch64"), vec![sym("progn")]],
+                                vec![
+                                    sym("aarch64"),
+                                    vec![
+                                        sym("let*"),
+                                        vec![
+                                            vec![
+                                                sym("fbm"),
+                                                sym("i64"),
+                                                vec![
+                                                    sym("or"),
+                                                    10,
+                                                    vec![
+                                                        sym("or"),
+                                                        vec![sym("shl"), 11, 4],
+                                                        vec![
+                                                            sym("or"),
+                                                            512,
+                                                            vec![sym("or"), vec![sym("shl"), sym("dmode"), 12], vec![sym("shl"), sym("cw_s"), 16]]
+                                                        ]
+                                                    ]
+                                                ]
+                                            ],
+                                            vec![
+                                                sym("hd"),
+                                                sym("i64"),
+                                                vec![
+                                                    sym("call"),
+                                                    "rt_r5_png_unfilter_hw",
+                                                    sym("fbm"),
+                                                    sym("dp_r"),
+                                                    sym("yp_r"),
+                                                    sym("cb0p"),
+                                                    sym("rb")
+                                                ]
+                                            ]
+                                        ],
+                                        vec![sym("if"), vec![sym(">"), sym("hd"), 0], vec![sym("set!"), sym("done"), sym("hd")]]
+                                    ]
+                                ],
                                 vec![
                                     sym("portable"),
                                     vec![

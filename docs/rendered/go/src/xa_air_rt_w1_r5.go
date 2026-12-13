@@ -3660,7 +3660,14 @@ func xaAirRtW1r5Vp8FancyStripRoutine() any {
 					alSym("impl"),
 					[]any{alSym("wasm32"), []any{alSym("progn")}},
 					[]any{alSym("windows"), []any{alSym("progn")}},
-					[]any{alSym("aarch64"), []any{alSym("progn")}},
+					[]any{
+						alSym("aarch64"),
+						[]any{
+							alSym("if"),
+							[]any{alSym("!="), []any{alSym("and"), []any{alSym("call"), "rt_w1f_media_hw_flags"}, 4}, 0},
+							[]any{alSym("set!"), alSym("use_avx"), 1},
+						},
+					},
 					[]any{
 						alSym("portable"),
 						[]any{
@@ -3750,7 +3757,53 @@ func xaAirRtW1r5Vp8FancyStripRoutine() any {
 								alSym("impl"),
 								[]any{alSym("wasm32"), []any{alSym("progn")}},
 								[]any{alSym("windows"), []any{alSym("progn")}},
-								[]any{alSym("aarch64"), []any{alSym("progn")}},
+								[]any{
+									alSym("aarch64"),
+									[]any{
+										alSym("let*"),
+										[]any{
+											[]any{
+												alSym("fbm"),
+												alSym("i64"),
+												[]any{
+													alSym("or"),
+													10,
+													[]any{
+														alSym("or"),
+														[]any{alSym("shl"), 15, 4},
+														[]any{
+															alSym("or"),
+															512,
+															[]any{
+																alSym("or"),
+																[]any{alSym("shl"), alSym("dmode"), 12},
+																[]any{alSym("shl"), alSym("uvst"), 16},
+															},
+														},
+													},
+												},
+											},
+											[]any{
+												alSym("hd"),
+												alSym("i64"),
+												[]any{
+													alSym("call"),
+													"rt_r5_png_unfilter_hw",
+													alSym("fbm"),
+													alSym("dp_r"),
+													alSym("yp_r"),
+													alSym("u0p"),
+													alSym("rb"),
+												},
+											},
+										},
+										[]any{
+											alSym("if"),
+											[]any{alSym(">"), alSym("hd"), 0},
+											[]any{alSym("set!"), alSym("done"), alSym("hd")},
+										},
+									},
+								},
 								[]any{
 									alSym("portable"),
 									[]any{
@@ -4038,7 +4091,14 @@ func xaAirRtW1r5ColorStrip420Routine() any {
 					alSym("impl"),
 					[]any{alSym("wasm32"), []any{alSym("progn")}},
 					[]any{alSym("windows"), []any{alSym("progn")}},
-					[]any{alSym("aarch64"), []any{alSym("progn")}},
+					[]any{
+						alSym("aarch64"),
+						[]any{
+							alSym("if"),
+							[]any{alSym("!="), []any{alSym("and"), []any{alSym("call"), "rt_w1f_media_hw_flags"}, 4}, 0},
+							[]any{alSym("set!"), alSym("use_avx"), 1},
+						},
+					},
 					[]any{
 						alSym("portable"),
 						[]any{
@@ -4157,7 +4217,53 @@ func xaAirRtW1r5ColorStrip420Routine() any {
 								alSym("impl"),
 								[]any{alSym("wasm32"), []any{alSym("progn")}},
 								[]any{alSym("windows"), []any{alSym("progn")}},
-								[]any{alSym("aarch64"), []any{alSym("progn")}},
+								[]any{
+									alSym("aarch64"),
+									[]any{
+										alSym("let*"),
+										[]any{
+											[]any{
+												alSym("fbm"),
+												alSym("i64"),
+												[]any{
+													alSym("or"),
+													10,
+													[]any{
+														alSym("or"),
+														[]any{alSym("shl"), 11, 4},
+														[]any{
+															alSym("or"),
+															512,
+															[]any{
+																alSym("or"),
+																[]any{alSym("shl"), alSym("dmode"), 12},
+																[]any{alSym("shl"), alSym("cw_s"), 16},
+															},
+														},
+													},
+												},
+											},
+											[]any{
+												alSym("hd"),
+												alSym("i64"),
+												[]any{
+													alSym("call"),
+													"rt_r5_png_unfilter_hw",
+													alSym("fbm"),
+													alSym("dp_r"),
+													alSym("yp_r"),
+													alSym("cb0p"),
+													alSym("rb"),
+												},
+											},
+										},
+										[]any{
+											alSym("if"),
+											[]any{alSym(">"), alSym("hd"), 0},
+											[]any{alSym("set!"), alSym("done"), alSym("hd")},
+										},
+									},
+								},
 								[]any{
 									alSym("portable"),
 									[]any{

@@ -2469,7 +2469,14 @@ private fun xaAirRtW1r5Vp8FancyStripRoutine(): Any? {
                     "impl",
                     listOf("wasm32", listOf("progn")),
                     listOf("windows", listOf("progn")),
-                    listOf("aarch64", listOf("progn")),
+                    listOf(
+                        "aarch64",
+                        listOf(
+                            "if",
+                            listOf("!=", listOf("and", listOf("call", "rt_w1f_media_hw_flags"), 4L), 0L),
+                            listOf("set!", "use_avx", 1L)
+                        )
+                    ),
                     listOf(
                         "portable",
                         listOf(
@@ -2525,7 +2532,29 @@ private fun xaAirRtW1r5Vp8FancyStripRoutine(): Any? {
                                 "impl",
                                 listOf("wasm32", listOf("progn")),
                                 listOf("windows", listOf("progn")),
-                                listOf("aarch64", listOf("progn")),
+                                listOf(
+                                    "aarch64",
+                                    listOf(
+                                        "let*",
+                                        listOf(
+                                            listOf(
+                                                "fbm",
+                                                "i64",
+                                                listOf(
+                                                    "or",
+                                                    10L,
+                                                    listOf(
+                                                        "or",
+                                                        listOf("shl", 15L, 4L),
+                                                        listOf("or", 512L, listOf("or", listOf("shl", "dmode", 12L), listOf("shl", "uvst", 16L)))
+                                                    )
+                                                )
+                                            ),
+                                            listOf("hd", "i64", listOf("call", "rt_r5_png_unfilter_hw", "fbm", "dp_r", "yp_r", "u0p", "rb"))
+                                        ),
+                                        listOf("if", listOf(">", "hd", 0L), listOf("set!", "done", "hd"))
+                                    )
+                                ),
                                 listOf(
                                     "portable",
                                     listOf(
@@ -2727,7 +2756,14 @@ private fun xaAirRtW1r5ColorStrip420Routine(): Any? {
                     "impl",
                     listOf("wasm32", listOf("progn")),
                     listOf("windows", listOf("progn")),
-                    listOf("aarch64", listOf("progn")),
+                    listOf(
+                        "aarch64",
+                        listOf(
+                            "if",
+                            listOf("!=", listOf("and", listOf("call", "rt_w1f_media_hw_flags"), 4L), 0L),
+                            listOf("set!", "use_avx", 1L)
+                        )
+                    ),
                     listOf(
                         "portable",
                         listOf(
@@ -2811,7 +2847,33 @@ private fun xaAirRtW1r5ColorStrip420Routine(): Any? {
                                 "impl",
                                 listOf("wasm32", listOf("progn")),
                                 listOf("windows", listOf("progn")),
-                                listOf("aarch64", listOf("progn")),
+                                listOf(
+                                    "aarch64",
+                                    listOf(
+                                        "let*",
+                                        listOf(
+                                            listOf(
+                                                "fbm",
+                                                "i64",
+                                                listOf(
+                                                    "or",
+                                                    10L,
+                                                    listOf(
+                                                        "or",
+                                                        listOf("shl", 11L, 4L),
+                                                        listOf("or", 512L, listOf("or", listOf("shl", "dmode", 12L), listOf("shl", "cw_s", 16L)))
+                                                    )
+                                                )
+                                            ),
+                                            listOf(
+                                                "hd",
+                                                "i64",
+                                                listOf("call", "rt_r5_png_unfilter_hw", "fbm", "dp_r", "yp_r", "cb0p", "rb")
+                                            )
+                                        ),
+                                        listOf("if", listOf(">", "hd", 0L), listOf("set!", "done", "hd"))
+                                    )
+                                ),
                                 listOf(
                                     "portable",
                                     listOf(

@@ -1734,7 +1734,10 @@ private func xaAirRtW1r5Vp8FancyStripRoutine() -> Any? {
                     "impl",
                     ["wasm32", ["progn"]],
                     ["windows", ["progn"]],
-                    ["aarch64", ["progn"]],
+                    [
+                        "aarch64",
+                        ["if", ["!=", ["and", ["call", "rt_w1f_media_hw_flags"], 4], 0], ["set!", "use_avx", 1]]
+                    ],
                     [
                         "portable",
                         ["if", ["!=", ["and", ["call", "rt_w1f_media_hw_flags"], 4], 0], ["set!", "use_avx", 1]]
@@ -1781,7 +1784,25 @@ private func xaAirRtW1r5Vp8FancyStripRoutine() -> Any? {
                                 "impl",
                                 ["wasm32", ["progn"]],
                                 ["windows", ["progn"]],
-                                ["aarch64", ["progn"]],
+                                [
+                                    "aarch64",
+                                    [
+                                        "let*",
+                                        [
+                                            [
+                                                "fbm",
+                                                "i64",
+                                                [
+                                                    "or",
+                                                    10,
+                                                    ["or", ["shl", 15, 4], ["or", 512, ["or", ["shl", "dmode", 12], ["shl", "uvst", 16]]]]
+                                                ]
+                                            ],
+                                            ["hd", "i64", ["call", "rt_r5_png_unfilter_hw", "fbm", "dp_r", "yp_r", "u0p", "rb"]]
+                                        ],
+                                        ["if", [">", "hd", 0], ["set!", "done", "hd"]]
+                                    ]
+                                ],
                                 [
                                     "portable",
                                     [
@@ -1960,7 +1981,10 @@ private func xaAirRtW1r5ColorStrip420Routine() -> Any? {
                     "impl",
                     ["wasm32", ["progn"]],
                     ["windows", ["progn"]],
-                    ["aarch64", ["progn"]],
+                    [
+                        "aarch64",
+                        ["if", ["!=", ["and", ["call", "rt_w1f_media_hw_flags"], 4], 0], ["set!", "use_avx", 1]]
+                    ],
                     [
                         "portable",
                         ["if", ["!=", ["and", ["call", "rt_w1f_media_hw_flags"], 4], 0], ["set!", "use_avx", 1]]
@@ -2032,7 +2056,25 @@ private func xaAirRtW1r5ColorStrip420Routine() -> Any? {
                                 "impl",
                                 ["wasm32", ["progn"]],
                                 ["windows", ["progn"]],
-                                ["aarch64", ["progn"]],
+                                [
+                                    "aarch64",
+                                    [
+                                        "let*",
+                                        [
+                                            [
+                                                "fbm",
+                                                "i64",
+                                                [
+                                                    "or",
+                                                    10,
+                                                    ["or", ["shl", 11, 4], ["or", 512, ["or", ["shl", "dmode", 12], ["shl", "cw_s", 16]]]]
+                                                ]
+                                            ],
+                                            ["hd", "i64", ["call", "rt_r5_png_unfilter_hw", "fbm", "dp_r", "yp_r", "cb0p", "rb"]]
+                                        ],
+                                        ["if", [">", "hd", 0], ["set!", "done", "hd"]]
+                                    ]
+                                ],
                                 [
                                     "portable",
                                     [

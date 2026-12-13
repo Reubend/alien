@@ -2857,7 +2857,14 @@ function xaAirRtW1r5Vp8FancyStripRoutine() {
           sym("impl"),
           [sym("wasm32"), [sym("progn")]],
           [sym("windows"), [sym("progn")]],
-          [sym("aarch64"), [sym("progn")]],
+          [
+            sym("aarch64"),
+            [
+              sym("if"),
+              [sym("!="), [sym("and"), [sym("call"), "rt_w1f_media_hw_flags"], 4n], 0n],
+              [sym("set!"), sym("use_avx"), 1n]
+            ]
+          ],
           [
             sym("portable"),
             [
@@ -2921,7 +2928,33 @@ function xaAirRtW1r5Vp8FancyStripRoutine() {
                 sym("impl"),
                 [sym("wasm32"), [sym("progn")]],
                 [sym("windows"), [sym("progn")]],
-                [sym("aarch64"), [sym("progn")]],
+                [
+                  sym("aarch64"),
+                  [
+                    sym("let*"),
+                    [
+                      [
+                        sym("fbm"),
+                        sym("i64"),
+                        [
+                          sym("or"),
+                          10n,
+                          [
+                            sym("or"),
+                            [sym("shl"), 15n, 4n],
+                            [sym("or"), 512n, [sym("or"), [sym("shl"), sym("dmode"), 12n], [sym("shl"), sym("uvst"), 16n]]]
+                          ]
+                        ]
+                      ],
+                      [
+                        sym("hd"),
+                        sym("i64"),
+                        [sym("call"), "rt_r5_png_unfilter_hw", sym("fbm"), sym("dp_r"), sym("yp_r"), sym("u0p"), sym("rb")]
+                      ]
+                    ],
+                    [sym("if"), [sym(">"), sym("hd"), 0n], [sym("set!"), sym("done"), sym("hd")]]
+                  ]
+                ],
                 [
                   sym("portable"),
                   [
@@ -3133,7 +3166,14 @@ function xaAirRtW1r5ColorStrip420Routine() {
           sym("impl"),
           [sym("wasm32"), [sym("progn")]],
           [sym("windows"), [sym("progn")]],
-          [sym("aarch64"), [sym("progn")]],
+          [
+            sym("aarch64"),
+            [
+              sym("if"),
+              [sym("!="), [sym("and"), [sym("call"), "rt_w1f_media_hw_flags"], 4n], 0n],
+              [sym("set!"), sym("use_avx"), 1n]
+            ]
+          ],
           [
             sym("portable"),
             [
@@ -3217,7 +3257,33 @@ function xaAirRtW1r5ColorStrip420Routine() {
                 sym("impl"),
                 [sym("wasm32"), [sym("progn")]],
                 [sym("windows"), [sym("progn")]],
-                [sym("aarch64"), [sym("progn")]],
+                [
+                  sym("aarch64"),
+                  [
+                    sym("let*"),
+                    [
+                      [
+                        sym("fbm"),
+                        sym("i64"),
+                        [
+                          sym("or"),
+                          10n,
+                          [
+                            sym("or"),
+                            [sym("shl"), 11n, 4n],
+                            [sym("or"), 512n, [sym("or"), [sym("shl"), sym("dmode"), 12n], [sym("shl"), sym("cw_s"), 16n]]]
+                          ]
+                        ]
+                      ],
+                      [
+                        sym("hd"),
+                        sym("i64"),
+                        [sym("call"), "rt_r5_png_unfilter_hw", sym("fbm"), sym("dp_r"), sym("yp_r"), sym("cb0p"), sym("rb")]
+                      ]
+                    ],
+                    [sym("if"), [sym(">"), sym("hd"), 0n], [sym("set!"), sym("done"), sym("hd")]]
+                  ]
+                ],
                 [
                   sym("portable"),
                   [
