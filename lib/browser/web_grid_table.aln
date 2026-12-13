@@ -300,7 +300,7 @@
       (vec (ws/imax 1 cw))
       (let* ((n (len tracks)) (frs (fr-sum tracks 0)) (pl (grid-plan its st n))
              (occ (if (fx= frs 0) (map) (grid-occ-go (car pl) (cdr pl) 0 n (map))))
-             (ts (intr-tracks tracks 0 frs occ (ws/clampi 220 60 (ws/imin 260 (fx/ cw 4))) nil))
+             (ts (intr-tracks tracks 0 frs occ (ws/imax 1 (ws/imin 220 (fx/ cw 4))) nil))
              (tz (ws/imin (fx- n 1) (trailing-zero (reverse ts) 0))))
         (resolve-tracks0 ts (fx+ cw (fx* gap tz)) gap))))
 
