@@ -832,12 +832,20 @@
       -> (res/Result f64-vec str)
     (dsp-firwin-lim numtaps cutoffs fs window beta pass-zero (dc/dsp-default-limits)))
 
+  ;; Normalized transition width width / (fs / 2), avoiding 0.5 * fs underflow to 0.0 on subnormal sample rates.
+  (def- kaiser-norm-width ((width f64) (fs f64)) -> f64
+    (let ((nyq (f64* 0.5 fs)))
+      (if (f64> nyq 0.0) (f64/ width nyq) (f64* 2.0 (f64/ width fs)))))
+
   ;; Kaiser-window FIR whose beta follows from the transition width (Hz) like firwin(..., width=w).
   (def dsp-firwin-kaiser ((numtaps i64) (cutoffs (list f64)) (fs f64) (width f64) (pass-zero bool)) -> (res/Result f64-vec str)
     (if (or (fx> (len (dc/dsp-check-rate fs)) 0) (not (dc/dsp-finite-p width)) (not (f64> width 0.0)))
       (err-v "dsp: kaiser width and rate must be positive and finite")
-      (let ((beta (dc/dsp-kaiser-beta (dc/dsp-kaiser-atten numtaps (f64/ width (f64* 0.5 fs))))))
-        (dsp-firwin numtaps cutoffs fs 'kaiser beta pass-zero))))
+      (let ((nw (kaiser-norm-width width fs)))
+        (if (or (not (dc/dsp-finite-p nw)) (not (f64> nw 0.0)))
+          (err-v "dsp: kaiser normalized transition width overflowed or underflowed")
+          (let ((beta (dc/dsp-kaiser-beta (dc/dsp-kaiser-atten numtaps nw))))
+            (dsp-firwin numtaps cutoffs fs 'kaiser beta pass-zero))))))
 
   ;; (numtaps . beta) meeting ripple-db stopband attenuation with transition width Hz (scipy.signal.kaiserord).
   (def dsp-kaiserord ((ripple-db f64) (width f64) (fs f64)) -> (res/Result (pair i64 f64) str)
@@ -846,11 +854,14 @@
         ((fx> (len (dc/dsp-check-rate fs)) 0) (res/Err (dc/dsp-check-rate fs)))
         ((or (not (dc/dsp-finite-p a)) (f64< a 8.0) (f64> a 1000.0)) (res/Err "dsp: ripple must be in [8, 1000] dB"))
         ((or (not (dc/dsp-finite-p width)) (not (f64> width 0.0))) (res/Err "dsp: width must be positive"))
-        (t (let ((nt (f64+ (f64/ (f64/ (f64- a 7.95) 2.285) (f64* (dc/dsp-pi) (f64/ width (f64* 0.5 fs)))) 1.0)))
-             (if (f64> nt 1048576.0)
-               (res/Err "dsp: kaiserord needs more than 2^20 taps")
-               (let ((ni (f64->int (dc/dsp-floor nt))))
-                 (res/Ok (cons (if (f64> nt (f64 ni)) (fx+ ni 1) ni) (dc/dsp-kaiser-beta a))))))))))
+        (t (let ((nw (kaiser-norm-width width fs)))
+             (if (or (not (dc/dsp-finite-p nw)) (not (f64> nw 0.0)))
+               (res/Err "dsp: kaiserord transition width overflowed or underflowed")
+               (let ((nt (f64+ (f64/ (f64/ (f64- a 7.95) 2.285) (f64* (dc/dsp-pi) nw)) 1.0)))
+                 (if (or (not (dc/dsp-finite-p nt)) (f64> nt 1048576.0))
+                   (res/Err "dsp: kaiserord needs more than 2^20 taps")
+                   (let ((ni (f64->int (dc/dsp-floor nt))))
+                     (res/Ok (cons (if (f64> nt (f64 ni)) (fx+ ni 1) ni) (dc/dsp-kaiser-beta a))))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Direct time-domain FIR filtering (scipy.signal.lfilter(h, 1, x))

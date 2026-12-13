@@ -131,6 +131,28 @@
                    ((fx< id 53) (battery id j payload x)) (t (valid id payload x)))))
       (if pass (fuzz (fx+ j 1) s x) (error "edge trial did not report a verdict")))))
 
+;; Verifies Wasm32 O(1)-stack execution of deep SPM profile, CC cutoff, and EIS KK/CNLS solvers.
+(def- wasm-o1-stack-checks ((cell b/EchemCell) (lim k/EchemLimits)) -> bool
+  (let* ((prof (f64-vec-make 400 0.5))
+         (ok-prof (match (b/echem-spm-simulate cell prof 1.0 6 lim)
+                    ((r/Ok v) (and (fx= (len v) 3600) (num/finite-vector? v)))
+                    ((r/Err _) nil)))
+         (ok-cc (match (b/echem-spm-cc cell 1.0 2.8 1.0 6 400 lim)
+                  ((r/Ok p) (and (fx> (len (cdr p)) 0) (num/finite-vector? (cdr p))))
+                  ((r/Err _) nil)))
+         (rd (ok (e/echem-eis-randles 0.8 4.1 0.032 0.84 0.6)))
+         (freq (f64-vec-from-list '(0.01 0.02 0.05 0.1 0.2 0.5 1.0 2.0 5.0 10.0 20.0 50.0
+                                    100.0 200.0 500.0 1000.0 2000.0 5000.0 10000.0 20000.0
+                                    50000.0 100000.0 200000.0 500000.0)))
+         (obs (ok (e/echem-eis-eval rd freq lim)))
+         (ok-fit (match (e/echem-eis-cnls-fit freq obs (f64-vec-from-list '(1.2 3.0 0.05 0.71 0.8)) 80 lim)
+                   ((r/Ok v) (and (fx= (len v) 5) (num/finite-vector? v)))
+                   ((r/Err _) nil)))
+         (ok-kk (match (e/echem-eis-kk-check freq obs 20 1.0e-2 lim)
+                  ((r/Ok p) (and (car p) (num/finite-vector? (cdr p))))
+                  ((r/Err _) nil))))
+    (and ok-prof ok-cc ok-fit ok-kk)))
+
 ;; Initializes a unit-scale spectrum and the smallest ordinary particle grid.
 (def main () -> str
   (let* ((p (ok (b/echem-spm-particle 1e-13 1e-5 10000.0 8.0 0.5)))
@@ -138,4 +160,6 @@
          (lim (k/echem-default-limits)) (z (ok (e/echem-eis-element 'r 1.0 0.0)))
          (freq (f64-vec-from-list '(1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0 9.0 10.0)))
          (obs (ok (e/echem-eis-eval z freq lim))) (g (f64-vec-from-list '(0.8 3.0 0.05 0.8 1.0))))
-    (fuzz 0 153748322 (make-inputs lim (ok (k/echem-limits 16 8 128)) p cell z freq obs g (f64-vec-make 3 0.0)))))
+    (if (not (wasm-o1-stack-checks cell lim))
+      (error "echem O(1)-stack regression failed")
+      (fuzz 0 153748322 (make-inputs lim (ok (k/echem-limits 16 8 128)) p cell z freq obs g (f64-vec-make 3 0.0))))))

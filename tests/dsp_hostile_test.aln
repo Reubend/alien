@@ -489,6 +489,15 @@
           (t (cat "FAIL (raised: " (str (at r 1)) ")")))))
     (if ok 0 1)))
 
+;; Regression: subnormal sample rate fs = 5e-324 must not underflow 0.5 * fs to 0.0 in dsp-kaiserord / dsp-firwin-kaiser.
+(def- reg-subnormal-kaiserord () -> bool
+  (let ((k1 (df/dsp-kaiserord 60.0 1.0e-323 5.0e-324))
+        (k2 (df/dsp-kaiserord 60.0 5.0e-324 5.0e-324))
+        (k3 (df/dsp-kaiserord 60.0 1.0e-300 1.0e9)))
+    (and (match k1 ((res/Ok p) (fx= (car p) 3)) ((res/Err _) nil))
+         (match k2 ((res/Ok p) (fx= (car p) 5)) ((res/Err _) nil))
+         (res/err-p k3))))
+
 ;; Replays every review reproducer; returns the number of failures.
 (def regress () -> i64 (!io !try)
   (fx+ (fx+ (fx+ (reg-run "C1 dct2/mfcc basis cap" (lambda () -> bool (reg-c1)))
@@ -507,8 +516,10 @@
                                                   (f64< (dc/dsp-fabs (f64- (f64/ v 5.641895835477563e-155) 1.0)) 1.0e-12)))))
                                 (fx+ (reg-run "Wasm32 O(1)-stack mel/ola4s/polyphase resample"
                                               (lambda () -> bool (reg-wasm-o1-stack)))
-                                     (reg-run "mel subnormal fdelta and 61-bit copy-range/gcd"
-                                              (lambda () -> bool (reg-r659-mel-and-61b)))))))))))
+                                     (fx+ (reg-run "mel subnormal fdelta and 61-bit copy-range/gcd"
+                                                   (lambda () -> bool (reg-r659-mel-and-61b)))
+                                          (reg-run "subnormal fs kaiserord avoids 0.5*fs underflow div-by-zero"
+                                                   (lambda () -> bool (reg-subnormal-kaiserord))))))))))))
 
 ;; Entry point: regressions, crafted sweep plus 52,000 mutated calls; prints the tallies and DSP_HOSTILE_OK.
 (def main () -> str (!io !try)

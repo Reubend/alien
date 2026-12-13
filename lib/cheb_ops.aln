@@ -168,7 +168,17 @@
     (let* ((a (fx+ (fx* k n) (fx- k 1))) (b (fx+ a n)) ((h1 !f64-vec) (f64-vec-set (f64-vec-set h a s) b 0.0)))
       (if three (f64-vec-set h1 (fx+ b n) 0.0) h1)))
 
-  ;; One implicit double-shift QR bulge chase, with scaled Householder vectors.
+  ;; Reflects the active block on both sides using specialized 2/3-row BCE kernels (non-recursive).
+  (def- chase-apply ((h !f64-vec) (n i64) (lo i64) (hi i64) (k i64) (three bool) (u f64) (v f64) (w f64)) -> !f64-vec
+    (let* ((m (fx+ k (if three 3 2))) (rmax (fx+ (if (fx< m hi) m hi) 1)) (r0 (fx* k n))
+           ((hl !f64-vec) (if three
+                            (qr-left-3 h r0 (fx+ r0 n) (fx+ r0 (fx+ n n)) k (fx+ hi 1) u v w)
+                            (qr-left-2 h r0 (fx+ r0 n) k (fx+ hi 1) u v))))
+      (if three
+        (qr-right-3 hl n k lo rmax u v w)
+        (qr-right-2 hl n k lo rmax u v))))
+
+  ;; One implicit double-shift QR bulge chase, with scaled Householder vectors (strictly self-tail, O(1) stack).
   (def- chase ((h !f64-vec) (n i64) (lo i64) (hi i64) (k i64) (x f64) (y f64) (z f64)) -> !f64-vec
     (let* ((three (fx< (fx+ k 1) hi)) (s (fmax-m (fabs-m x) (fmax-m (fabs-m y) (fabs-m z)))))
       (if (f64= s 0.0) h
@@ -176,23 +186,14 @@
                (r (f64sqrt (f64+ (f64* a a) (f64+ (f64* b b) (f64* c c)))))
                (sig (if (f64< a 0.0) (f64- 0.0 r) r)) (a1 (f64+ a sig))
                (nr (f64sqrt (f64* 2.0 (f64* sig a1))))
-               (u (f64/ a1 nr)) (v (f64/ b nr)) (w (f64/ c nr)))
-          (if (fx= k lo) (chase-apply h n lo hi k three u v w)
-            (chase-apply (set-bulge h n k three (f64* (f64- 0.0 sig) s)) n lo hi k three u v w))))))
-
-  ;; Reflects the active block on both sides using specialized 2/3-row BCE kernels and reads the next bulge column.
-  (def- chase-apply ((h !f64-vec) (n i64) (lo i64) (hi i64) (k i64) (three bool) (u f64) (v f64) (w f64)) -> !f64-vec
-    (let* ((m (fx+ k (if three 3 2))) (rmax (fx+ (if (fx< m hi) m hi) 1)) (r0 (fx* k n))
-           ((hl !f64-vec) (if three
-                            (qr-left-3 h r0 (fx+ r0 n) (fx+ r0 (fx+ n n)) k (fx+ hi 1) u v w)
-                            (qr-left-2 h r0 (fx+ r0 n) k (fx+ hi 1) u v)))
-           ((h1 !f64-vec) (if three
-                            (qr-right-3 hl n k lo rmax u v w)
-                            (qr-right-2 hl n k lo rmax u v))))
-      (if (not three) h1
-        (let* ((a (fx+ (fx* (fx+ k 1) n) k)) (b (fx+ a n))
-               (x (f64-vec-ref h1 a)) (y (f64-vec-ref h1 b)) (z (if (fx< (fx+ k 2) hi) (f64-vec-ref h1 (fx+ b n)) 0.0)))
-          (chase h1 n lo hi (fx+ k 1) x y z)))))
+               (u (f64/ a1 nr)) (v (f64/ b nr)) (w (f64/ c nr))
+               ((h0 !f64-vec) (if (fx= k lo) h (set-bulge h n k three (f64* (f64- 0.0 sig) s))))
+               ((h1 !f64-vec) (chase-apply h0 n lo hi k three u v w)))
+          (if (not three) h1
+            (let* ((pa (fx+ (fx* (fx+ k 1) n) k)) (pb (fx+ pa n))
+                   (nx (f64-vec-ref h1 pa)) (ny (f64-vec-ref h1 pb))
+                   (nz (if (fx< (fx+ k 2) hi) (f64-vec-ref h1 (fx+ pb n)) 0.0)))
+              (chase h1 n lo hi (fx+ k 1) nx ny nz)))))))
 
   ;; Seeds the Francis step with (H^2 - trace*H + det*I)e1, using the trailing 2x2 shifts.
   (def- qr-step ((h !f64-vec) (n i64) (lo i64) (hi i64) (iter i64)) -> !f64-vec
@@ -224,64 +225,65 @@
                  (candidate (f64+ d s) (candidate (f64- d (f64/ (f64* b c) s)) xs)))))
         ((fge-m q -1.0e-6) (candidate mid xs)) (t xs))))
 
-  ;; Scans for a negligible subdiagonal; zeroes it explicitly before deflation/chasing.
-  (def- qr-split ((h !f64-vec) (n i64) (hi i64) (i i64) (iter i64) (roots (list f64))) -> (res/Result (list f64) str)
-    (if (fx= i 0) (qr-active h n hi i iter roots)
+  ;; Scans downward from i for a negligible subdiagonal, returning the split index (0 if none; borrows h).
+  (def- qr-split-idx ((h &f64-vec) (n i64) (i i64)) -> i64
+    (if (fx= i 0) 0
       (let* ((d (fx+ (fx* i n) i)) (e (fx- (fx- d n) 1))
              (norm (f64+ (fabs-m (f64-vec-ref h d)) (fabs-m (f64-vec-ref h e))))
              (cut (f64* 2.220446049250313e-16 (if (f64= norm 0.0) (fabs-m (f64-vec-ref h (fx+ e 1))) norm))))
-        (if (fle-m (fabs-m (f64-vec-ref h (fx- d 1))) cut)
-          (qr-active (f64-vec-set h (fx- d 1) 0.0) n hi i iter roots)
-          (qr-split h n hi (fx- i 1) iter roots)))))
+        (if (fle-m (fabs-m (f64-vec-ref h (fx- d 1))) cut) i (qr-split-idx h n (fx- i 1))))))
 
-  ;; Runs QR until only 1x1 and 2x2 blocks remain, or returns bounded nonconvergence.
-  (def- qr-active ((h !f64-vec) (n i64) (hi i64) (lo i64) (iter i64) (roots (list f64))) -> (res/Result (list f64) str)
-    (cond ((fx< hi 0) (res/Ok roots))
-      ((fx= hi lo)
-       (let ((next (candidate (f64-vec-ref h (fx+ (fx* hi n) hi)) roots)))
-         (qr-loop h n (fx- hi 1) 0 next)))
-      ((fx= hi (fx+ lo 1))
-       (let* ((d (fx+ (fx* hi n) hi)) (a (fx- (fx- d n) 1))
-              (next (schur-pair (f64-vec-ref h a) (f64-vec-ref h (fx+ a 1)) (f64-vec-ref h (fx- d 1)) (f64-vec-ref h d) roots)))
-         (qr-loop h n (fx- hi 2) 0 next)))
-      ((fx>= iter 96) (res/Err "cheb: colleague QR did not converge"))
-      (t (qr-loop (qr-step h n lo hi iter) n hi (fx+ iter 1) roots))))
-
-  ;; Restarts subdiagonal search after each sweep or eigenvalue deflation.
+  ;; Runs QR until only 1x1 and 2x2 blocks remain (strictly self-tail, O(1) stack on Wasm32 --wasm-no-tail-call).
   (def- qr-loop ((h !f64-vec) (n i64) (hi i64) (iter i64) (roots (list f64))) -> (res/Result (list f64) str)
-    (if (fx< hi 0) (res/Ok roots) (qr-split h n hi hi iter roots)))
+    (if (fx< hi 0) (res/Ok roots)
+      (let* ((lo (qr-split-idx h n hi))
+             ((h0 !f64-vec) (if (fx> lo 0) (f64-vec-set h (fx- (fx+ (fx* lo n) lo) 1) 0.0) h)))
+        (cond
+          ((fx= hi lo)
+           (let ((next (candidate (f64-vec-ref h0 (fx+ (fx* hi n) hi)) roots)))
+             (qr-loop h0 n (fx- hi 1) 0 next)))
+          ((fx= hi (fx+ lo 1))
+           (let* ((d (fx+ (fx* hi n) hi)) (a (fx- (fx- d n) 1))
+                  (next (schur-pair (f64-vec-ref h0 a) (f64-vec-ref h0 (fx+ a 1)) (f64-vec-ref h0 (fx- d 1)) (f64-vec-ref h0 d) roots)))
+             (qr-loop h0 n (fx- hi 2) 0 next)))
+          ((fx>= iter 96) (res/Err "cheb: colleague QR did not converge"))
+          (t (qr-loop (qr-step h0 n lo hi iter) n hi (fx+ iter 1) roots))))))
 
-  ;; Computes paired off-diagonal norms with #505 counted-loop BCE without borrowing the affine matrix.
-  (def- balance-norm ((h !f64-vec) (n i64) (i i64) (j i64) (col f64) (row f64) (left i64) (changed bool)) -> !f64-vec
-    (cond ((fx>= j n) (balance-factor h n i col row (f64+ col row) 1.0 32 left changed))
-      ((fx= j i) (balance-norm h n i (fx+ j 1) col row left changed))
+  ;; Computes paired off-diagonal L1 norms for row/column i (borrows h, strictly self-tail).
+  (def- balance-norm ((h &f64-vec) (n i64) (i i64) (j i64) (col f64) (row f64)) -> (values f64 f64)
+    (cond ((fx>= j n) (values col row))
+      ((fx= j i) (balance-norm h n i (fx+ j 1) col row))
       (t (let ((a (f64+ col (fabs-m (f64-vec-ref h (fx+ (fx* j n) i)))))
                (b (f64+ row (fabs-m (f64-vec-ref h (fx+ (fx* i n) j))))))
-           (balance-norm h n i (fx+ j 1) a b left changed)))))
+           (balance-norm h n i (fx+ j 1) a b)))))
 
-  ;; Chooses a radix-two scale whose similarity transform reduces the off-diagonal norms.
-  (def- balance-factor ((h !f64-vec) (n i64) (i i64) (col f64) (row f64) (old f64) (s f64)
-                        (k i64) (left i64) (changed bool)) -> !f64-vec
-    (cond ((or (f64= col 0.0) (f64= row 0.0)) (balance-pass h n (fx+ i 1) left changed))
+  ;; Chooses a radix-two scale whose similarity transform reduces the off-diagonal norms, or 0.0 when unchanged.
+  (def- balance-factor ((col f64) (row f64) (old f64) (s f64) (k i64)) -> f64
+    (cond ((or (f64= col 0.0) (f64= row 0.0)) 0.0)
       ((and (fx> k 0) (f64< col (f64* 0.5 row)))
-       (balance-factor h n i (f64+ col col) (f64* 0.5 row) old (f64+ s s) (fx- k 1) left changed))
+       (balance-factor (f64+ col col) (f64* 0.5 row) old (f64+ s s) (fx- k 1)))
       ((and (fx> k 0) (f64< row (f64* 0.5 col)))
-       (balance-factor h n i (f64* 0.5 col) (f64+ row row) old (f64* 0.5 s) (fx- k 1) left changed))
-      ((f64< (f64+ col row) (f64* 0.95 old)) (balance-scale h n i 0 s (f64/ 1.0 s) left))
-      (t (balance-pass h n (fx+ i 1) left changed))))
+       (balance-factor (f64* 0.5 col) (f64+ row row) old (f64* 0.5 s) (fx- k 1)))
+      ((f64< (f64+ col row) (f64* 0.95 old)) s)
+      (t 0.0)))
 
   ;; Applies D^-1 H D by scaling one row and column with exact binary-power products (#505 BCE, zero divsd).
-  (def- balance-scale ((h !f64-vec) (n i64) (i i64) (j i64) (s f64) (inv-s f64) (left i64)) -> !f64-vec
-    (cond ((fx>= j n) (balance-pass h n (fx+ i 1) left t))
-      ((fx= j i) (balance-scale h n i (fx+ j 1) s inv-s left))
+  (def- balance-scale ((h !f64-vec) (n i64) (i i64) (j i64) (s f64) (inv-s f64)) -> !f64-vec
+    (cond ((fx>= j n) h)
+      ((fx= j i) (balance-scale h n i (fx+ j 1) s inv-s))
       (t (let* ((r (fx+ (fx* i n) j)) (c (fx+ (fx* j n) i))
                 (u (f64* (f64-vec-ref h r) inv-s)) (v (f64* (f64-vec-ref h c) s)))
-           (balance-scale (f64-vec-set (f64-vec-set h r u) c v) n i (fx+ j 1) s inv-s left)))))
+           (balance-scale (f64-vec-set (f64-vec-set h r u) c v) n i (fx+ j 1) s inv-s)))))
 
-  ;; Bounded Parlett-Reinsch sweeps preserve Hessenberg form and stop at a fixed point.
+  ;; Bounded Parlett-Reinsch sweeps preserve Hessenberg form and stop at a fixed point (strictly self-tail, O(1) stack).
   (def- balance-pass ((h !f64-vec) (n i64) (i i64) (left i64) (changed bool)) -> !f64-vec
     (cond ((fx= left 0) h)
-      ((fx< i n) (balance-norm h n i 0 0.0 0.0 left changed))
+      ((fx< i n)
+       (bind (col row) (balance-norm h n i 0 0.0 0.0)
+         (let ((s (balance-factor col row (f64+ col row) 1.0 32)))
+           (if (f64= s 0.0)
+             (balance-pass h n (fx+ i 1) left changed)
+             (balance-pass (balance-scale h n i 0 s (f64/ 1.0 s)) n (fx+ i 1) left t)))))
       (changed (balance-pass h n 0 (fx- left 1) nil)) (t h)))
 
   ;; Builds balanced Schur seeds. Their absence never rules out a real monotonic bracket.
@@ -1058,32 +1060,7 @@
                 (ba-idx (fx+ (fx* ba-r ,stride) ba-off)))
            (f64-vec-set ba-b ba-idx (f64+ (f64-vec-ref ba-b ba-idx) ba-v))))))
 
-  ;; Evaluates and h-prescales the ODE callbacks at one interior node using inlined physical mapping (zero boxing).
-  (def- sample-interior-node ((p Bvp) (idx i64) (y f64) (vy !f64-vec) (ra !f64-vec) (rb !f64-vec)
-                              (rc !f64-vec) (rf !f64-vec) (n i64) (i i64) (j i64) (second bool))
-      -> (res/Result BvpSamples str)
-    (let* ((h (bvp-h p)) (a0 (bvp-a p)) (x (to-x-m a0 (bvp-b p) h (f64+ a0 h) y))
-           (aa (funcall (bvp-aa p) x)) (bb (funcall (bvp-bb p) x))
-           (cc (funcall (bvp-cc p) x)) (ff (funcall (bvp-ff p) x)))
-      (if (not (and (not (f64= aa 0.0)) (fin-m aa) (fin-m bb) (fin-m cc) (fin-m ff)))
-        (res/Err "cheb: invalid boundary or degenerate/non-finite ODE row")
-        (let* ((small-h (f64< h 1.0))
-               (sa (if small-h aa (f64/ (f64/ aa h) h)))
-               (sb (if small-h (f64* bb h) (f64/ bb h)))
-               (sc (if small-h (f64* (f64* cc h) h) cc))
-               (sf (if small-h (f64* (f64* ff h) h) ff)))
-          (if (not (and (fin-m sa) (fin-m sb) (fin-m sc) (fin-m sf)))
-            (res/Err "cheb: invalid boundary or degenerate/non-finite ODE row")
-            (let* (((vy1 !f64-vec) (f64-vec-set vy idx y))
-                   ((ra1 !f64-vec) (f64-vec-set ra idx sa))
-                   ((rb1 !f64-vec) (f64-vec-set rb idx sb))
-                   ((rc1 !f64-vec) (f64-vec-set rc idx sc))
-                   ((rf1 !f64-vec) (f64-vec-set rf idx sf)))
-              (if (or second (fx= i j))
-                (sample-bvp-raw p n (fx+ i 1) vy1 ra1 rb1 rc1 rf1)
-                (sample-interior-node p j (f64- 0.0 y) vy1 ra1 rb1 rc1 rf1 n i j t))))))))
-
-  ;; Samples interior Lobatto nodes (1..n-1) once in symmetric pairs (zero callback re-evaluation on fallback).
+  ;; Samples interior Lobatto nodes (1..n-1) once in symmetric pairs (strictly self-tail, O(1) stack).
   (def- sample-bvp-raw ((p Bvp) (n i64) (i i64) (vy !f64-vec) (ra !f64-vec) (rb !f64-vec)
                         (rc !f64-vec) (rf !f64-vec)) -> (res/Result BvpSamples str)
     (let ((j (fx- n i)))
@@ -1092,8 +1069,33 @@
         ((fx= i 0)
          (sample-bvp-raw p n 1 (f64-vec-set (f64-vec-set vy 0 1.0) n -1.0) ra rb rc rf))
         (t
-         (let ((y (if (fx= i j) 0.0 (mp/cos (f64* 3.141592653589793 (f64/ (f64 i) (f64 n)))))))
-           (sample-interior-node p i y vy ra rb rc rf n i j nil))))))
+         (let* ((y (if (fx= i j) 0.0 (mp/cos (f64* 3.141592653589793 (f64/ (f64 i) (f64 n))))))
+                (h (bvp-h p)) (a0 (bvp-a p)) (ah (f64+ a0 h)) (small-h (f64< h 1.0))
+                (x1 (to-x-m a0 (bvp-b p) h ah y))
+                (aa1 (funcall (bvp-aa p) x1)) (bb1 (funcall (bvp-bb p) x1))
+                (cc1 (funcall (bvp-cc p) x1)) (ff1 (funcall (bvp-ff p) x1)))
+           (if (not (and (not (f64= aa1 0.0)) (fin-m aa1) (fin-m bb1) (fin-m cc1) (fin-m ff1)))
+             (res/Err "cheb: invalid boundary or degenerate/non-finite ODE row")
+             (let* ((sa1 (if small-h aa1 (f64/ (f64/ aa1 h) h))) (sb1 (if small-h (f64* bb1 h) (f64/ bb1 h)))
+                    (sc1 (if small-h (f64* (f64* cc1 h) h) cc1)) (sf1 (if small-h (f64* (f64* ff1 h) h) ff1)))
+               (if (not (and (fin-m sa1) (fin-m sb1) (fin-m sc1) (fin-m sf1)))
+                 (res/Err "cheb: invalid boundary or degenerate/non-finite ODE row")
+                 (let* (((vy1 !f64-vec) (f64-vec-set vy i y)) ((ra1 !f64-vec) (f64-vec-set ra i sa1))
+                        ((rb1 !f64-vec) (f64-vec-set rb i sb1)) ((rc1 !f64-vec) (f64-vec-set rc i sc1))
+                        ((rf1 !f64-vec) (f64-vec-set rf i sf1)))
+                   (if (fx= i j)
+                     (sample-bvp-raw p n (fx+ i 1) vy1 ra1 rb1 rc1 rf1)
+                     (let* ((y2 (f64- 0.0 y)) (x2 (to-x-m a0 (bvp-b p) h ah y2))
+                            (aa2 (funcall (bvp-aa p) x2)) (bb2 (funcall (bvp-bb p) x2))
+                            (cc2 (funcall (bvp-cc p) x2)) (ff2 (funcall (bvp-ff p) x2)))
+                       (if (not (and (not (f64= aa2 0.0)) (fin-m aa2) (fin-m bb2) (fin-m cc2) (fin-m ff2)))
+                         (res/Err "cheb: invalid boundary or degenerate/non-finite ODE row")
+                         (let* ((sa2 (if small-h aa2 (f64/ (f64/ aa2 h) h))) (sb2 (if small-h (f64* bb2 h) (f64/ bb2 h)))
+                                (sc2 (if small-h (f64* (f64* cc2 h) h) cc2)) (sf2 (if small-h (f64* (f64* ff2 h) h) ff2)))
+                           (if (not (and (fin-m sa2) (fin-m sb2) (fin-m sc2) (fin-m sf2)))
+                             (res/Err "cheb: invalid boundary or degenerate/non-finite ODE row")
+                             (sample-bvp-raw p n (fx+ i 1) (f64-vec-set vy1 j y2) (f64-vec-set ra1 j sa2)
+                               (f64-vec-set rb1 j sb2) (f64-vec-set rc1 j sc2) (f64-vec-set rf1 j sf2))))))))))))))))
 
   ;; Fills T_k[i] = y2[i]*T_{k-1}[i] - T_{k-2}[i] in one zero-temp counted-loop BCE pass.
   (def- fill-tk ((y2 f64-vec) (tk1 f64-vec) (tk2 f64-vec) (out !f64-vec) (i i64) (dim i64)) -> f64-vec
@@ -1167,57 +1169,34 @@
   (def- iota-perm ((perm !i32-vec) (i i64) (dim i64)) -> !i32-vec
     (if (fx>= i dim) perm (iota-perm (i32-vec-set perm i i) (fx+ i 1) dim)))
 
-  ;; Pure 6-GPR left-looking L application using in-place FBIP AVX2+FMA3 / NEON f64-vec-axpy.
-  (def- apply-l-cols ((cfg LuCfg) (kj i64) (perm !i32-vec) (lcols (!vec f64-vec)) (umat !f64-vec) (cj !f64-vec))
-      -> (? f64-vec)
-    (let ((k (fxand kj 65535)) (j (fxshr kj 16)))
-      (if (fx= k j)
-        (let ((dim (lucfg-dim cfg)))
-          (if (fx= j dim)
-            (let* ((last (fx- dim 1)) (rl (f64-vec-ref cj (i32-vec-ref perm last))))
-              (back-u-dot umat cj perm (f64-vec-make dim 0.0) last dim dim (fx* last dim) rl))
-            (find-col-piv cfg (fxor (fxshl j 20) (fxor (fxshl j 10) j)) perm lcols umat cj 0.0)))
-        (let* ((pk (i32-vec-ref perm k)) (ukj (f64-vec-ref cj pk)))
-          (if (f64= ukj 0.0)
-            (apply-l-cols cfg (fx+ kj 1) perm lcols umat cj)
-            (let ((lk (at lcols k)))
-              (apply-l-cols cfg (fx+ kj 1) perm lcols umat (f64-vec-axpy (f64- 0.0 ukj) lk cj))))))))
+  ;; Applies previous L columns 0..j-1 to cj in place using FBIP AVX2+FMA3 / NEON f64-vec-axpy (strictly self-tail).
+  (def- apply-l-cols ((k i64) (j i64) (perm &i32-vec) (lcols (&vec f64-vec)) (cj !f64-vec)) -> !f64-vec
+    (if (fx= k j) cj
+      (let* ((pk (i32-vec-ref perm k)) (ukj (f64-vec-ref cj pk)))
+        (if (f64= ukj 0.0)
+          (apply-l-cols (fx+ k 1) j perm lcols cj)
+          (apply-l-cols (fx+ k 1) j perm lcols (f64-vec-axpy (f64- 0.0 ukj) (at lcols k) cj))))))
 
-  ;; Pure 6-GPR + 1-XMM partial-pivot search over perm[i..dim).
-  (def- find-col-piv ((cfg LuCfg) (jib i64) (perm !i32-vec) (lcols (!vec f64-vec)) (umat !f64-vec) (cj !f64-vec)
-                      (bv f64)) -> (? f64-vec)
-    (let ((dim (lucfg-dim cfg)) (i (fxand (fxshr jib 10) 1023)))
-      (if (fx= i dim)
-        (if (not (f64> bv (f64* 2.842170943040401e-14 (f64 dim)))) nil
-          (let* ((j (fxshr jib 20)) (best (fxand jib 1023))
-                 (pbest (i32-vec-ref perm best)) (piv-val (f64-vec-ref cj pbest))
-                 (pj-old (i32-vec-ref perm j))
-                 ((perm1 !i32-vec) (if (fx= best j) perm (i32-vec-set (i32-vec-set perm j pbest) best pj-old))))
-            (finish-col-j cfg (fxshl j 16) perm1 lcols umat cj (f64/ 1.0 piv-val))))
-        (let ((v (fabs-m (f64-vec-ref cj (i32-vec-ref perm i)))))
-          (if (f64> v bv)
-            (find-col-piv cfg (fxor (fx+ (fxand jib -1024) 1024) i) perm lcols umat cj v)
-            (find-col-piv cfg (fx+ jib 1024) perm lcols umat cj bv))))))
+  ;; Partial-pivot search over perm[i..dim) returning (values best-idx best-abs) (borrows perm and cj, strictly self-tail).
+  (def- find-col-piv ((i i64) (dim i64) (perm &i32-vec) (cj &f64-vec) (best i64) (bv f64)) -> (values i64 f64)
+    (if (fx= i dim) (values best bv)
+      (let ((v (fabs-m (f64-vec-ref cj (i32-vec-ref perm i)))))
+        (if (f64> v bv)
+          (find-col-piv (fx+ i 1) dim perm cj i v)
+          (find-col-piv (fx+ i 1) dim perm cj best bv)))))
 
-  ;; Scales remaining unpivoted physical lanes cj[perm[i..dim-1]] by inv-piv in place to form L_j (6 GPRs + 1 XMM).
-  (def- scale-l-tail ((cfg LuCfg) (ji i64) (perm !i32-vec) (lcols (!vec f64-vec)) (umat !f64-vec) (cj !f64-vec)
-                      (inv-piv f64)) -> (? f64-vec)
-    (let ((i (fxand ji 65535)) (dim (lucfg-dim cfg)))
-      (if (fx= i dim)
-        (let ((j (fxshr ji 16)))
-          (lu-col-loop cfg (fx+ j 1) perm (put lcols j cj) umat))
-        (let* ((pi (i32-vec-ref perm i)) (v (f64* (f64-vec-ref cj pi) inv-piv)))
-          (scale-l-tail cfg (fx+ ji 1) perm lcols umat (f64-vec-set cj pi v) inv-piv)))))
+  ;; Stores U[0..j, j] into umat from cj[perm[0..j]] (borrows perm and cj, strictly self-tail).
+  (def- store-u-col ((k i64) (j i64) (dim i64) (perm &i32-vec) (cj &f64-vec) (umat !f64-vec)) -> !f64-vec
+    (if (fx> k j) umat
+      (let ((v (f64-vec-ref cj (i32-vec-ref perm k))))
+        (store-u-col (fx+ k 1) j dim perm cj (f64-vec-set umat (fx+ (fx* k dim) j) v)))))
 
-  ;; Stores U[0..j, j] into umat and zeroes cj[perm[0..j]] in place (6 GPRs + 1 XMM), then scales L_j tail.
-  (def- finish-col-j ((cfg LuCfg) (jk i64) (perm !i32-vec) (lcols (!vec f64-vec)) (umat !f64-vec) (cj !f64-vec)
-                      (inv-piv f64)) -> (? f64-vec)
-    (let ((k (fxand jk 65535)) (j (fxshr jk 16)))
-      (if (fx<= k j)
-        (let* ((pk (i32-vec-ref perm k)) (v (f64-vec-ref cj pk)) (dim (lucfg-dim cfg)))
-          (finish-col-j cfg (fx+ jk 1) perm lcols
-            (f64-vec-set umat (fx+ (fx* k dim) j) v) (f64-vec-set cj pk 0.0) inv-piv))
-        (scale-l-tail cfg (fxor (fxshl j 16) (fx+ j 1)) perm lcols umat cj inv-piv))))
+  ;; Zeroes cj[perm[0..j]] and scales cj[perm[j+1..dim-1]] by inv-piv in place to form L_j (strictly self-tail).
+  (def- finalize-l-col ((i i64) (j i64) (dim i64) (perm &i32-vec) (cj !f64-vec) (inv-piv f64)) -> !f64-vec
+    (if (fx= i dim) cj
+      (let* ((pi (i32-vec-ref perm i))
+             (v (if (fx<= i j) 0.0 (f64* (f64-vec-ref cj pi) inv-piv))))
+        (finalize-l-col (fx+ i 1) j dim perm (f64-vec-set cj pi v) inv-piv))))
 
   ;; Back-substitutes row-major upper triangular U against permuted forward-solved rhs into sol[0..dim-1].
   (def- back-u-dot ((umat f64-vec) (rhs f64-vec) (perm i32-vec) (sol !f64-vec)
@@ -1231,9 +1210,21 @@
       (let ((sj (f64-vec-ref sol j)))
         (back-u-dot umat rhs perm sol i (fx+ j 1) dim row (f64- v (f64* (f64-vec-ref umat (fx+ row j)) sj))))))
 
-  ;; Permutation-indexed matrix-free left-looking column LU with partial pivoting and 6-GPR FBIP SIMD axpy.
+  ;; Permutation-indexed matrix-free left-looking column LU with partial pivoting (strictly self-tail, O(1) stack).
   (def- lu-col-loop ((cfg LuCfg) (j i64) (perm !i32-vec) (lcols (!vec f64-vec)) (umat !f64-vec)) -> (? f64-vec)
-    (apply-l-cols cfg (fxshl j 16) perm lcols umat (make-col-j cfg j)))
+    (let* ((dim (lucfg-dim cfg))
+           ((cj !f64-vec) (apply-l-cols 0 j perm lcols (make-col-j cfg j))))
+      (if (fx= j dim)
+        (let* ((last (fx- dim 1)) (rl (f64-vec-ref cj (i32-vec-ref perm last))))
+          (back-u-dot umat cj perm (f64-vec-make dim 0.0) last dim dim (fx* last dim) rl))
+        (bind (best bv) (find-col-piv j dim perm cj j 0.0)
+          (if (not (f64> bv (f64* 2.842170943040401e-14 (f64 dim)))) nil
+            (let* ((pbest (i32-vec-ref perm best)) (piv-val (f64-vec-ref cj pbest))
+                   (pj-old (i32-vec-ref perm j))
+                   ((perm1 !i32-vec) (if (fx= best j) perm (i32-vec-set (i32-vec-set perm j pbest) best pj-old)))
+                   ((umat1 !f64-vec) (store-u-col 0 j dim perm1 cj umat))
+                   ((lj !f64-vec) (finalize-l-col 0 j dim perm1 cj (f64/ 1.0 piv-val))))
+              (lu-col-loop cfg (fx+ j 1) perm1 (put lcols j lj) umat1)))))))
 
   ;; Launches streaming matrix-free SIMD column generation + LU without itvecs or inv2 allocations.
   (def- launch-lu ((n i64) (rlen i64) (vy f64-vec) (vaa f64-vec) (vbb f64-vec) (vcc f64-vec) (vrhs f64-vec))
@@ -1261,15 +1252,13 @@
             (f64-vec-set vaa i (f64/ a si)) (f64-vec-set vbb i (f64/ b si))
             (f64-vec-set vcc i (f64/ c si)) (f64-vec-set vrhs i ri))))))
 
-  ;; Evaluates and normalizes one interior node directly into dense LU vectors for n < 32 using inlined physical mapping.
-  (def- sample-dense-node ((p Bvp) (idx i64) (y f64) (vy !f64-vec) (vaa !f64-vec) (vbb !f64-vec)
-                           (vcc !f64-vec) (vrhs !f64-vec) (n i64) (rlen i64) (i i64) (j i64) (second bool))
-      -> (res/Result f64-vec str)
+  ;; Evaluates and normalizes one interior node, returning (values ok a-norm b-norm c-norm rhs-norm) (non-recursive).
+  (def- eval-dense-node ((p Bvp) (y f64)) -> (values bool f64 f64 f64 f64)
     (let* ((h (bvp-h p)) (a0 (bvp-a p)) (x (to-x-m a0 (bvp-b p) h (f64+ a0 h) y))
            (aa (funcall (bvp-aa p) x)) (bb (funcall (bvp-bb p) x))
            (cc (funcall (bvp-cc p) x)) (ff (funcall (bvp-ff p) x)))
       (if (not (and (not (f64= aa 0.0)) (fin-m aa) (fin-m bb) (fin-m cc) (fin-m ff)))
-        (res/Err "cheb: invalid boundary or degenerate/non-finite ODE row")
+        (values nil 0.0 0.0 0.0 0.0)
         (let* ((small-h (f64< h 1.0))
                (sa (if small-h aa (f64/ (f64/ aa h) h)))
                (sb (if small-h (f64* bb h) (f64/ bb h)))
@@ -1278,24 +1267,30 @@
                (si (fmax-m (fabs-m sa) (fmax-m (fabs-m sb) (fabs-m sc))))
                (ri (if (f64= si 0.0) 0.0 (f64/ sf si))))
           (if (or (f64= si 0.0) (not (and (fin-m sa) (fin-m sb) (fin-m sc) (fin-m ri))))
-            (res/Err "cheb: invalid boundary or degenerate/non-finite ODE row")
-            (let* (((vy1 !f64-vec) (f64-vec-set vy idx y))
-                   ((va1 !f64-vec) (f64-vec-set vaa idx (f64/ sa si)))
-                   ((vb1 !f64-vec) (f64-vec-set vbb idx (f64/ sb si)))
-                   ((vc1 !f64-vec) (f64-vec-set vcc idx (f64/ sc si)))
-                   ((vr1 !f64-vec) (f64-vec-set vrhs idx ri)))
-              (if (or second (fx= i j))
-                (sample-dense-direct p n rlen (fx+ i 1) vy1 va1 vb1 vc1 vr1)
-                (sample-dense-node p j (f64- 0.0 y) vy1 va1 vb1 vc1 vr1 n rlen i j t))))))))
+            (values nil 0.0 0.0 0.0 0.0)
+            (values t (f64/ sa si) (f64/ sb si) (f64/ sc si) ri))))))
 
-  ;; Directly samples and normalizes all nodes for n < 32 without intermediate buffers or Equation structs.
+  ;; Directly samples and normalizes all nodes for n < 32 (strictly self-tail, O(1) stack).
   (def- sample-dense-direct ((p Bvp) (n i64) (rlen i64) (i i64) (vy !f64-vec) (vaa !f64-vec)
                              (vbb !f64-vec) (vcc !f64-vec) (vrhs !f64-vec)) -> (res/Result f64-vec str)
     (let ((j (fx- n i)))
       (if (fx> i j)
         (launch-lu n rlen vy vaa vbb vcc vrhs)
         (let ((y (if (fx= i j) 0.0 (mp/cos (f64* 3.141592653589793 (f64/ (f64 i) (f64 n)))))))
-          (sample-dense-node p i y vy vaa vbb vcc vrhs n rlen i j nil)))))
+          (bind (ok1 a1 b1 c1 r1) (eval-dense-node p y)
+            (if (not ok1)
+              (res/Err "cheb: invalid boundary or degenerate/non-finite ODE row")
+              (let* (((vy1 !f64-vec) (f64-vec-set vy i y)) ((va1 !f64-vec) (f64-vec-set vaa i a1))
+                     ((vb1 !f64-vec) (f64-vec-set vbb i b1)) ((vc1 !f64-vec) (f64-vec-set vcc i c1))
+                     ((vr1 !f64-vec) (f64-vec-set vrhs i r1)))
+                (if (fx= i j)
+                  (sample-dense-direct p n rlen (fx+ i 1) vy1 va1 vb1 vc1 vr1)
+                  (let ((y2 (f64- 0.0 y)))
+                    (bind (ok2 a2 b2 c2 r2) (eval-dense-node p y2)
+                      (if (not ok2)
+                        (res/Err "cheb: invalid boundary or degenerate/non-finite ODE row")
+                        (sample-dense-direct p n rlen (fx+ i 1) (f64-vec-set vy1 j y2) (f64-vec-set va1 j a2)
+                          (f64-vec-set vb1 j b2) (f64-vec-set vc1 j c2) (f64-vec-set vr1 j r2)))))))))))))
 
   ;; Shared boundary normalization + recovery tail for both direct-sampled and pre-sampled dense BVP solves.
   (def- solve-dense-common ((p Bvp) (n i64) (rlen i64) (samples (? BvpSamples))) -> (res/Result ch/ChebFun str)
@@ -1652,23 +1647,14 @@
                  ((b2 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set b1 r0 w0) (fx+ r0 1) w1) (fx+ r0 2) w2)))
             (ot-band-elim-rows b2 (fx+ r 1) rend k kl stride rem inv-piv))))))
 
-  ;; Finds the partial pivot row in [k..rend) with #505 BCE and tail-calls ot-band-lu so band remains unique.
-  (def- ot-band-piv ((band !f64-vec) (r i64) (rend i64) (k i64) (best i64) (kl i64) (stride i64) (m i64)
-                     (bv f64) (thresh f64)) -> (? f64-vec)
-    (if (fx>= r rend)
-      (if (not (f64> bv thresh)) nil
-        (let* ((rk (fx* k stride)) (rb (fx* best stride)) (ok (fx+ rk kl)) (ob (fx+ rb (fx- kl (fx- best k))))
-               (ku2 (fx+ kl kl)) (rem (let ((d (fx- m k))) (if (fx< d (fx+ ku2 1)) d (fx+ ku2 1))))
-               (rhs0 (fx- stride 3))
-               ((b1 !f64-vec) (if (fx= best k) band
-                                (ot-band-swap (ot-band-swap band ok ob 0 rem) (fx+ rk rhs0) (fx+ rb rhs0) 0 3)))
-               (pv (f64-vec-ref b1 ok))
-               ((b2 !f64-vec) (ot-band-elim-rows b1 (fx+ k 1) rend k kl stride rem (f64/ 1.0 pv))))
-          (ot-band-lu b2 (fx+ k 1) m kl stride thresh)))
+  ;; Finds the partial pivot row in [k..rend), returning (values best-row best-abs) (borrows band, strictly self-tail).
+  (def- ot-band-piv ((band &f64-vec) (r i64) (rend i64) (k i64) (best i64) (kl i64) (stride i64) (bv f64))
+      -> (values i64 f64)
+    (if (fx>= r rend) (values best bv)
       (let ((v (fabs-m (f64-vec-ref band (fx+ (fx* r stride) (fx- kl (fx- r k)))))))
         (if (f64> v bv)
-          (ot-band-piv band (fx+ r 1) rend k r kl stride m v thresh)
-          (ot-band-piv band (fx+ r 1) rend k best kl stride m bv thresh)))))
+          (ot-band-piv band (fx+ r 1) rend k r kl stride v)
+          (ot-band-piv band (fx+ r 1) rend k best kl stride bv)))))
 
   ;; Back-substitutes row k across columns 1..rem-1 for all 3 RHS slots with additive rj stepping (zero multiplies).
   (def- ot-band-back-dot ((band !f64-vec) (ok i64) (r0 i64) (rj i64) (stride i64) (j i64) (rem i64)
@@ -1690,11 +1676,20 @@
              (s0 (f64-vec-ref band r0)) (s1 (f64-vec-ref band (fx+ r0 1))) (s2 (f64-vec-ref band (fx+ r0 2))))
         (ot-band-back (ot-band-back-dot band ok r0 (fx+ r0 stride) stride 1 rem s0 s1 s2) (fx- k 1) m kl stride))))
 
-  ;; Runs banded partial-pivot LU on L_J and solves [wf, w0, w1] in place, returning nil on small pivots.
+  ;; Runs banded partial-pivot LU on L_J and solves [wf, w0, w1] in place (strictly self-tail, O(1) stack).
   (def- ot-band-lu ((band !f64-vec) (k i64) (m i64) (kl i64) (stride i64) (thresh f64)) -> (? f64-vec)
     (if (fx>= k m) (ot-band-back band (fx- m 1) m kl stride)
       (let ((rend (let ((u (fx+ (fx+ k kl) 1))) (if (fx< u m) u m))))
-        (ot-band-piv band k rend k k kl stride m 0.0 thresh))))
+        (bind (best bv) (ot-band-piv band k rend k k kl stride 0.0)
+          (if (not (f64> bv thresh)) nil
+            (let* ((rk (fx* k stride)) (rb (fx* best stride)) (ok (fx+ rk kl)) (ob (fx+ rb (fx- kl (fx- best k))))
+                   (ku2 (fx+ kl kl)) (rem (let ((d (fx- m k))) (if (fx< d (fx+ ku2 1)) d (fx+ ku2 1))))
+                   (rhs0 (fx- stride 3))
+                   ((b1 !f64-vec) (if (fx= best k) band
+                                    (ot-band-swap (ot-band-swap band ok ob 0 rem) (fx+ rk rhs0) (fx+ rb rhs0) 0 3)))
+                   (pv (f64-vec-ref b1 ok))
+                   ((b2 !f64-vec) (ot-band-elim-rows b1 (fx+ k 1) rend k kl stride rem (f64/ 1.0 pv))))
+              (ot-band-lu b2 (fx+ k 1) m kl stride thresh)))))))
 
   ;; Reconstructs u[2..n] = wf - u0*w0 - u1*w1 into out[0..n] with additive r0 stepping.
   (def- ot-reconstruct ((band f64-vec) (out !f64-vec) (j i64) (m i64) (r0 i64) (stride i64) (u0 f64) (u1 f64)) -> f64-vec

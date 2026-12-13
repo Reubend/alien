@@ -130,11 +130,29 @@
       (if good (fuzz (fx+ i 1) s (if (fx< j 8) (fx+ ok 1) ok) c)
         (cat "PLASMA_EDGE_FAIL case=" (str j) " index=" (str i) " u=" (f64->str u))))))
 
+;; Fills n packed 6-lane vectors with constant components (strictly self-tail).
+(def- fill6 ((v !f64-vec) (i i64) (n i64) (a f64) (b f64) (c f64) (d f64) (e f64) (f f64)) -> f64-vec
+  (if (fx>= i n) v
+    (let* ((k (fx* i 6))
+           ((v1 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set v k a) (fx+ k 1) b) (fx+ k 2) c))
+           ((v2 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set v1 (fx+ k 3) d) (fx+ k 4) e) (fx+ k 5) f)))
+      (fill6 v2 (fx+ i 1) n a b c d e f))))
+
+;; Verifies O(1)-stack Vay batch push across 1500 pure-magnetic (E=0) cold-path particles on Wasm32 --wasm-no-tail-call.
+(def- vay-cold-batch-o1? ((p o/PlasmaParticle)) -> bool
+  (let* ((n 1500)
+         (st (fill6 (f64-vec-make (fx* n 6) 0.0) 0 n 0.0 0.0 0.0 1.0 0.0 0.0))
+         (eb (fill6 (f64-vec-make (fx* n 6) 0.0) 0 n 0.0 0.0 0.0 0.0 0.0 1.0)))
+    (match (o/plasma-vay-push-batch st eb n p 0.01)
+      ((r/Err _) nil)
+      ((r/Ok out) (and (fx= (len out) (fx* n 6)) (f64= (f64- (f64-vec-ref out 0) (f64-vec-ref out 0)) 0.0))))))
+
 ;; Run the same hostile corpus at normal and 64 KiB heap settings.
 (def main () -> str
   (match (o/plasma-particle 1.0 1.0 1.0)
     ((r/Err msg) msg)
     ((r/Ok p)
-     (fuzz 0 7261 0 (make-corpus (fv 1.0 0.05 -0.1 0.2 0.3 -0.1 1.0) (fv 0.0 0.0 0.0 0.2 0.1 -0.1)
-                      (fv 0.0 0.0 0.0 0.0 0.0 1.0) (fv 1.0 0.0 0.0 0.0 0.0 0.0 1.0 1.0 0.0 0.0 0.0 0.0 0.0 1.0)
-                      (o/plasma-default-limits) p)))))
+     (if (not (vay-cold-batch-o1? p)) "PLASMA_EDGE_FAIL vay-cold-batch-o1"
+       (fuzz 0 7261 0 (make-corpus (fv 1.0 0.05 -0.1 0.2 0.3 -0.1 1.0) (fv 0.0 0.0 0.0 0.2 0.1 -0.1)
+                        (fv 0.0 0.0 0.0 0.0 0.0 1.0) (fv 1.0 0.0 0.0 0.0 0.0 0.0 1.0 1.0 0.0 0.0 0.0 0.0 0.0 1.0)
+                        (o/plasma-default-limits) p))))))

@@ -104,10 +104,32 @@
                   (list (list 'r/Ok (car (car xs))) (self self (cdr xs))))))))
     (go go bindings)))
 
+;; Verifies sonar-ray-tl scales extreme amplitudes (1e-200, 1e200, 1.5e308) without sqrt(re^2+im^2) overflow/underflow.
+(def- tl-extreme-scale? () -> bool
+  (let ((hi (ray/sonar-ray-tl 100.0 0.1 0.5 1.0 1.0e200 1.0e200))
+        (lo (ray/sonar-ray-tl 100.0 0.1 0.5 1.0 1.0e-200 1.0e-200))
+        (huge (ray/sonar-ray-tl 100.0 0.1 0.5 1.0 1.5e308 1.5e308))
+        (zero (ray/sonar-ray-tl 100.0 0.1 0.5 1.0 0.0 0.0))
+        (inf-a (ray/sonar-ray-tl 100.0 0.1 0.5 1.0 (f64/ 1.0 0.0) 1.0)))
+    (match hi
+      ((r/Err _) nil)
+      ((r/Ok vhi)
+       (match lo
+         ((r/Err _) nil)
+         ((r/Ok vlo)
+          (match huge
+            ((r/Err _) nil)
+            ((r/Ok vhuge)
+             (let ((diff (f64- (f64- vlo vhi) 8000.0)))
+               (and (f64= (f64- vhuge vhuge) 0.0)
+                    (f64< (if (f64< diff 0.0) (f64- 0.0 diff) diff) 1.0e-9)
+                    (r/err-p zero) (r/err-p inf-a)))))))))))
+
 ;; Return failure on the first unexpected result; any raise automatically fails the external gate.
 (def main () -> str
-  (setup ((l (ssp/sonar-limits 8 16 64 16)) (b (ray/sonar-bottom 1025.0 1700.0 1650.0))
-          (w (mode/sonar-pekeris 95.0 140.0 1500.0 1800.0 1025.0 1630.0))
-          (slow (mode/sonar-pekeris 95.0 140.0 1500.0 1499.0 1025.0 1630.0))
-          (ms (mode/sonar-pekeris-modes w l)))
-    (campaign 0 711 l b w slow (f64-vec-from-list (list 0.0 1500.0 140.0 1530.0)) ms)))
+  (if (not (tl-extreme-scale?)) "SONAR_EDGE_FAILURE tl-extreme-scale"
+    (setup ((l (ssp/sonar-limits 8 16 64 16)) (b (ray/sonar-bottom 1025.0 1700.0 1650.0))
+            (w (mode/sonar-pekeris 95.0 140.0 1500.0 1800.0 1025.0 1630.0))
+            (slow (mode/sonar-pekeris 95.0 140.0 1500.0 1499.0 1025.0 1630.0))
+            (ms (mode/sonar-pekeris-modes w l)))
+      (campaign 0 711 l b w slow (f64-vec-from-list (list 0.0 1500.0 140.0 1530.0)) ms))))

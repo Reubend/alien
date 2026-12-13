@@ -562,24 +562,18 @@
                             (f64* (f64-vec-ref reals (fx+ i3 1)) (f64-vec-ref ws rk))) zi)))
         (asian-bridge-leaf (f64-vec-set ws dl w) boff reals (fx+ i 1) n))))
 
-  ;; Cold fallback for asian-plain-leaf when |dx| >= 0.3465 (tail-called so hot loop stays branchless and frameless).
-  (def- asian-plain-cold ((ws !f64-vec) (tab str) (p i64) (end i64) (mdt f64) (vdt f64) (x f64) (ax f64) (wprev f64)) -> !f64-vec
-    (if (fx>= p end) (f64-vec-set ws 0 ax)
-      (let* ((w (f64-vec-ref ws p))
-             (nx (f64* x (mc-exp (f64+ (f64* (f64- w wprev) vdt) mdt)))))
-        (asian-plain-leaf ws tab (fx+ p 1) end mdt vdt nx (f64+ ax nx) w))))
-
-  ;; Zero-spill frameless leaf (4 GPRs + 5 XMMs) with hoisted tab, reused dx2, and in-place operand ordering.
+  ;; Zero-spill strictly self-tail leaf (O(1) stack on Wasm32 --wasm-no-tail-call) with hoisted tab and inline fast exp.
   (def- asian-plain-leaf ((ws !f64-vec) (tab str) (p i64) (end i64) (mdt f64) (vdt f64) (x f64) (ax f64) (wprev f64)) -> !f64-vec
     (if (fx>= p end) (f64-vec-set ws 0 ax)
       (let* ((w (f64-vec-ref ws p))
              (dx (f64+ (f64* (f64- w wprev) vdt) mdt))
-             (dx2 (f64* dx dx)))
-        (if (not (f64< dx2 0.12006225))
-          (asian-plain-cold ws tab p end mdt vdt x ax wprev)
-          (let* ((ex (if (f64< dx2 1.3877787807814457e-17) (f64+ 1.0 dx) (exp-kern-0-t tab dx dx2)))
-                 (nx (f64* x ex)))
-            (asian-plain-leaf ws tab (fx+ p 1) end mdt vdt nx (f64+ ax nx) w))))))
+             (dx2 (f64* dx dx))
+             (ex (cond
+                   ((not (f64< dx2 0.12006225)) (mc-exp dx))
+                   ((f64< dx2 1.3877787807814457e-17) (f64+ 1.0 dx))
+                   (t (exp-kern-0-t tab dx dx2))))
+             (nx (f64* x ex)))
+        (asian-plain-leaf ws tab (fx+ p 1) end mdt vdt nx (f64+ ax nx) w))))
 
   ;; Phase C (antithetic arithmetic): walks the n dates with inline fast-path exp and returns the path payoff.
   (def- asian-path-anti ((ws &f64-vec) (cx AsianCtx) (j i64)
