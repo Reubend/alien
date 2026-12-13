@@ -292,65 +292,24 @@ export function debitSafe(balance: bigint, spend: bigint): bigint {
 
 **Alien-ML (`lib/ml/`, 318 modules; `ext/ml/`)** unifies pure models, higher-order autodiff, direct PTX 7.x GPU kernels (zero LLVM/CUDA SDK), Metal/Vulkan compute, distributed training, and LLM serving with zero core bloat.
 
-- **Single-GPU LLM & frontier FP4 inference (A100-80GB, full numerical parity):**
-  - **1.03x-4.18x** faster Llama-3 1B/3B/8B than PyTorch `gpt-fast` across BF16, FP32, W8A16, and W4A16
-  - **1.69x** faster real-weight `Gemma-4-31B` NVFP4 than PyTorch `CUDAGraph` at **1.95x** less VRAM ([results](bench/ml/results_msl_gemma4_31b_nvfp4_oss.json))
-  - **2.06x** faster real-weight `GPT-OSS-120B` MXFP4 (`155.9 tok/s` `B=1`) than PyTorch + Triton ([results](bench/ml/results_msl_gpt_oss_120b_mxfp4_oss.json))
-- **Multi-GPU LLM serving, training & RL (4x/8xA100, 2xH100 NV18 & 4xB300):**
-  - **2xH100 NV18 (`sm_90a`, vs PyTorch `2.11` · [results](bench/ml/results_msl_2xh100_sm90a_oss.json)):**
-    - **1.15x-1.29x** faster 70B TP2 decode (**1,682 tok/s** FP8 `B=32`)
-    - **1.04x-1.22x** faster 8B FSDP2 training
-    - **665 TFLOP/s** BF16 FlashAttention-3 (**1.06x-1.07x** PyTorch SDPA at `S=16384`; PyTorch leads `S=2048` at `0.96x-0.97x`)
-    - **751 TFLOP/s** FP8 FlashAttention-3 (**1.19x-1.26x** PyTorch SDPA at `S=16384`)
-  - **4xB300 Blackwell (`sm_103` + Grace, vs PyTorch `2.9` Inductor + cuDNN `9.12` · [results](bench/ml/results_msl_4xgb300_blackwell_oss.json)):**
-    - **1.36x** raw geomean (`1.3576x`; **1.30x** / `1.2962x` vs fast `21.7-24.3 us` NCCL) over **38** scored cells (**34/38** median wins, **29/38** separated wins, **7/38** parity `0.994x-1.041x`, **2/38** separated PyTorch leads: `BF16` `4096^3` `0.991x` / `0.73 us`, `FP8` `4096^3` `0.967x` / `1.42 us`).
-    - **0** step-time/throughput Active WIP across all scored serving (`15/15`), collective (`4/4`), and default training (`4/4`) cells.
-    - Active WIP remains on microkernel tuning (`2` separated `4096^3` leads, `2` overlapping median deficits `0.994x-0.999x`, unscored FP8 attention, chunk-weighted CP4 FA4 bwd estimates) and default-retain CP4 VRAM (`+10.2/+14.7/+17.7 GiB` vs PyTorch).
-    - **1.95x-2.01x** faster TP4 70B `BF16` decode (**3,139 tok/s** `B=32`) and **1.37x** faster TP4 405B `BF16` decode.
-    - **1.87x-2.33x** faster NVLink-5 `16-512 KiB` `multimem` all-reduce (**15.1-18.8 us** vs `35.2-36.6 us` NCCL `2.27.7` in this snapshot; **1.29x-1.44x** vs fast `21.7-24.3 us` NCCL runs on the same stack, **4/4** separated wins).
-    - Overlapping parity for native 2-CTA `cta_group::2` `BF16` FlashAttention-4 across `S=2048/8192/32768` (`1,071` vs `1,073 TF` `0.999x`, **1,547** vs `1,520 TF` `1.017x`, **1,642** vs `1,619 TF` `1.014x`).
-    - **4/4** separated 8B training wins (zero-stall SS-dK FA4 bwd + post-alloc retention w/ cross-rank consensus + overlapped async AR; CP4 SVG `±3%` tie band shows `2W / 1T / 0L` while 3-trial intervals separate `4/4`):
-      - **1.83x** DP4 (**149.9** vs `274.9 ms`, **54,650 tok/s**, `119.5` vs `175.4 GiB`, `-55.9 GiB` VRAM).
-      - **1.28x** `32K` ring-CP4 (**290.2** vs `372.6 ms`, **112,901 tok/s**, `80.1` vs `69.9 GiB`).
-      - **1.11x** `64K` ring-CP4 (**710.1** vs `791.5 ms`, **92,292 tok/s**, `103.5` vs `88.8 GiB`).
-      - **1.022x** `128K` ring-CP4 (**1,066.4** vs `1,090.2 ms`, **122,908 tok/s**, `84.3` vs `66.6 GiB`).
-      - Explicit `ALIEN_ML_CP_AC=1` selective checkpointing (single-trial verification vs 3-trial PyTorch median) cuts VRAM below PyTorch (`111.0/63.0/69.4/50.1 GiB`) at `1.65x` DP4, `1.16x` `32K`, `1.03x` `64K`, and `0.967x` `128K`.
-    - **1.68x-2.79x** faster 70B and **1.27x-2.12x** faster 405B single-GPU NVFP4 serving (`405B` resident on one GPU).
-    - **6/6** separated NVFP4/MXFP4 GEMM & GEMV wins up to **7,835 TFLOP/s** NVFP4 and **7,573 TFLOP/s** MXFP4 ([full scorecard](docs/benchmarks.md#55-multi-gpu-70b-live-serving-rl-speculative-decoding-sparse-moe-ep4ep8--multimodal-scorecards)).
-  - **4xA100 live HTTP/SSE serving vs vLLM & SGLang ([70B AWQ](bench/ml/results_msl_4gpu_live_serving_oss.json) · [235B MoE](bench/ml/results_msl_4gpu_235b_live_serving_oss.json)):**
-    - **4.52x-6.03x** faster 70B cold start (**20.6 s**, `49.3 GiB/GPU` vs `70.3-71.4 GiB`)
-    - **3.95x-4.62x** faster 235B MoE cold start (**41.2 s**, `38.1 GiB/GPU` vs `71.0-71.3 GiB`)
-    - **1.14x-1.52x** higher live HTTP/SSE throughput across `C=1/8/32` (up to **353.9 tok/s** on 235B and **278.5 tok/s** on 70B)
-    - **1.44x-2.97x** faster `C=32` time-to-first-token p50 (**2,848 ms** 235B; **2,752 ms** 70B)
-    - **1.24x-1.45x** lower `C=32` end-to-end request latency
-    - **11.0x-25.5x** lower `C=32` worst-request max stall (**36.5x-63.4x** lower p99.9 vs SGLang; SGLang leads raw `C=32` ITL p99 at `75.4/77.8 ms` vs `109.9/107.7 ms` due to chunked-prefill trade-offs)
-  - **4x/8xA100 training, serving & RL (vs PyTorch + NCCL):**
-    - **1.54x** faster 8xA100 TP8 `BF16` Llama-3 70B (**557.8 tok/s** `B=32`; [results](bench/ml/results_8gpu_70b_oss.json))
-    - **1.54x** faster 4xA100 70B lossless speculative decoding (**113.9 tok/s**; [results](bench/ml/results_msl_4gpu_70b_spec_oss.json))
-    - **1.42x** faster 8xA100 FSDP8 pre-training ([results](bench/ml/results_8gpu_train_oss.json))
-    - **1.27x** faster 500-step real-corpus `BF16` training (**3.17x** faster from cold start: **6.90 s** vs PyTorch `21.88 s`; [results](bench/ml/results_msl_real_weights_convergence_oss.json))
-    - **2.40x** faster 8xA100 16K-128K Ring Attention context-parallel training ([results](bench/ml/results_msl_8gpu_cp_ring_oss.json))
-    - **1.65x-1.67x** faster 8xA100 EP=8 Sparse MoE training ([results](bench/ml/results_msl_8gpu_ep8_moe_train_oss.json))
-    - **1.59x** faster 4xA100 70B GRPO RL (**1.43x-1.47x** DPO) at **1.45x** less peak VRAM ([results](bench/ml/results_msl_4gpu_70b_grpo_oss.json))
-    - **1.52x** faster 4xA100 70B Long-CoT Reasoning RL at **2.79x** less VRAM ([results](bench/ml/results_msl_4gpu_70b_reasoning_rl_oss.json))
-- **End-to-end RecSys, tabular/GBDT & multimodal ([full 88-chart scorecard](docs/benchmarks.md#54-nvidia-a100-40gb-recsys--16-bit-sequence-op-benchmarks)):**
-  - **145.4 us** 6-kernel RecSys pipeline (**605k req/s**, **1.73x-1.98x** serve / **2.72x-4.23x** train vs PyTorch; [results](bench/ml/results_a100_recsys_fullstack.json))
-  - **218.0 us** 9-module HSTU+SwiGLU+AdamW pipeline (**1.82x-2.13x** serve / **1.35x-1.43x** train; [results](bench/ml/results_a100_recsys_fullstack_v2.json))
-  - **8.69x-12.59x** faster sparse-Adagrad DLRM training vs PyTorch ([results](bench/ml/results_a100_recsys.json))
-  - **1.10x-2.78x** faster fused DLRM, Jagged HSTU, and Sparse MoE vs best-of-6 PyTorch `torch.compile+CUDAGraph`
-  - **3.05x-218.22x** faster GPU GBDT training than CatBoost/LightGBM/XGBoost (`48.2 ms/tree` at 5M rows; [oblivious](bench/ml/results_a100_gbdt_oblivious.json) · [leaf-wise](bench/ml/results_a100_gbdt_hist_leafwise.json) · [multi-task](bench/ml/results_a100_gbdt_multitask.json))
-  - **11.60x-73.60x** faster 100-tree GPU GBDT inference than XGBoost/LightGBM/CatBoost
-  - **11.8x-22.2x** faster Whisper Large v3 than PyTorch ([multimodal results](bench/ml/results_a100_multimodal_oss.json))
-  - **1.13x-1.82x** faster Qwen3-VL ViT than PyTorch
-  - **1.07x-1.29x** faster Flux.1-Schnell than PyTorch
-  - Sub-millisecond graph planning with zero `torch.compile` warmup overhead ([graph & kernel benchmarks](docs/benchmarks.md#55-multi-gpu-70b-live-serving-rl-speculative-decoding-sparse-moe-ep4ep8--multimodal-scorecards))
-- **CPU LLM serving & training:**
-  - **1.07x-2.70x** faster single-stream Llama-3 serving than PyTorch (**70.0 tok/s** `Q4_G32`)
-  - **1.08x-4.27x** faster GGUF inference than `llama.cpp` at roughly half the RAM
-  - **3.01x** faster MiniGPT training on CPU than PyTorch
-  - **2.79x** faster GPT-2 decode on CPU than PyTorch
-- **Pure models to PTX, Metal & Vulkan + machine-checked safety:**
-  - Pure `nn`, higher-order `autograd`, `.safetensors`, LoRA/QLoRA, DDP/FSDP/TP, Metal/Vulkan, and **1,380** direct zero-spill PTX kernels
+- **LLM Serving (A100, 2xH100 & 4xB300 Blackwell, full numerical parity):**
+  - **Single-GPU A100:** **1.03x-4.18x** faster Llama-3 1B/3B/8B than PyTorch `gpt-fast`, **1.69x** faster real-weight `Gemma-4-31B` NVFP4 at **1.95x** less VRAM ([results](bench/ml/results_msl_gemma4_31b_nvfp4_oss.json)), and **2.06x** faster `GPT-OSS-120B` MXFP4 (`155.9 tok/s`, [results](bench/ml/results_msl_gpt_oss_120b_mxfp4_oss.json))
+  - **4xB300 Blackwell (`sm_103`, vs PyTorch `2.9` Inductor + cuDNN `9.12` · [results](bench/ml/results_msl_4xgb300_blackwell_oss.json)):** **1.95x-2.01x** faster TP4 70B `BF16` decode (`3,139 tok/s`), **1.37x** faster TP4 405B decode, and **1.27x-2.79x** faster single-GPU 70B/405B NVFP4 serving (**1.36x** overall geomean across 38 scored cells; [full scorecard](docs/benchmarks.md#55-multi-gpu-70b-live-serving-rl-speculative-decoding-sparse-moe-ep4ep8--multimodal-scorecards))
+  - **2xH100 NV18 & 4x/8xA100:** **1.15x-1.29x** faster 70B TP2 decode on 2xH100 (`1,682 tok/s` FP8, [results](bench/ml/results_msl_2xh100_sm90a_oss.json)), **1.54x** faster 8xA100 TP8 70B (`557.8 tok/s`, [results](bench/ml/results_8gpu_70b_oss.json)), and **1.54x** faster 4xA100 70B speculative decoding ([results](bench/ml/results_msl_4gpu_70b_spec_oss.json))
+  - **Live 4xA100 HTTP/SSE serving vs vLLM & SGLang ([70B AWQ](bench/ml/results_msl_4gpu_live_serving_oss.json) · [235B MoE](bench/ml/results_msl_4gpu_235b_live_serving_oss.json)):** **3.95x-6.03x** faster cold start (`20.6 s` 70B, `41.2 s` 235B MoE) at up to **1.87x** less VRAM, **1.14x-1.52x** higher throughput, **1.44x-2.97x** lower TTFT p50, and **11.0x-25.5x** lower worst-request tail stall (SGLang leads raw `C=32` ITL p99 at `75.4/77.8` vs `109.9/107.7 ms`)
+- **Multi-GPU Training & RL (vs PyTorch + NCCL):**
+  - **4xB300 Blackwell:** **1.83x** faster 8B DP4 (`54,650 tok/s`, `55.9 GiB` less VRAM) and **1.02x-1.28x** faster `32K-128K` ring-CP4 context-parallel training (up to `122,908 tok/s`)
+  - **2xH100 & 8xA100:** **1.04x-1.22x** faster 2xH100 FSDP2, **1.42x** faster 8xA100 FSDP8 ([results](bench/ml/results_8gpu_train_oss.json)), **2.40x** faster 8xA100 `16K-128K` Ring Attention ([results](bench/ml/results_msl_8gpu_cp_ring_oss.json)), and **1.65x-1.67x** faster 8xA100 EP=8 Sparse MoE ([results](bench/ml/results_msl_8gpu_ep8_moe_train_oss.json))
+  - **4xA100 70B RL & real-corpus training:** **1.59x** faster GRPO (**1.43x-1.47x** DPO, `1.45x` less VRAM, [results](bench/ml/results_msl_4gpu_70b_grpo_oss.json)), **1.52x** faster Long-CoT Reasoning RL (`2.79x` less VRAM, [results](bench/ml/results_msl_4gpu_70b_reasoning_rl_oss.json)), and **3.17x** faster cold-to-500-step real-corpus `BF16` training (`6.90` vs `21.88 s`, [results](bench/ml/results_msl_real_weights_convergence_oss.json))
+- **End-to-End RecSys, Tabular GBDT & Multimodal ([full 88-chart scorecard](docs/benchmarks.md#54-nvidia-a100-40gb-recsys--16-bit-sequence-op-benchmarks)):**
+  - **RecSys:** **1.73x-2.13x** faster serving (`605k req/s`) and **1.35x-4.23x** faster training on full-stack DLRM/HSTU pipelines vs PyTorch ([full-stack](bench/ml/results_a100_recsys_fullstack.json) · [v2](bench/ml/results_a100_recsys_fullstack_v2.json))
+  - **GPU GBDT:** **3.05x-218.2x** faster training (`48.2 ms/tree` at 5M rows) and **11.6x-73.6x** faster 100-tree inference than CatBoost, LightGBM, and XGBoost ([oblivious](bench/ml/results_a100_gbdt_oblivious.json) · [leaf-wise](bench/ml/results_a100_gbdt_hist_leafwise.json) · [multi-task](bench/ml/results_a100_gbdt_multitask.json))
+  - **Multimodal ([results](bench/ml/results_a100_multimodal_oss.json)):** **11.8x-22.2x** faster Whisper Large v3, **1.13x-1.82x** faster Qwen3-VL ViT, and **1.07x-1.29x** faster Flux.1-Schnell than PyTorch
+- **CPU Inference & Training:**
+  - **1.08x-4.27x** faster GGUF inference than `llama.cpp` at roughly half the RAM, and **1.07x-2.70x** faster Llama-3 serving than PyTorch (`70.0 tok/s` `Q4_G32`)
+  - **3.01x** faster MiniGPT training and **2.79x** faster GPT-2 decode on CPU than PyTorch
+- **Direct GPU Backends & Machine-Checked Safety:**
+  - Pure `nn`, higher-order `autograd`, `.safetensors`, LoRA/QLoRA, DDP/FSDP/TP, Metal/Vulkan compute, and **1,380** zero-spill direct PTX kernels with zero `torch.compile` warmup overhead
   - **600** machine-checked Lean 4 GPU/ML proofs (**209** extracted + **391** hand-modeled, zero unproven gaps; [Verification](docs/ML-GUIDE.md#full-stack-verifiability-and-turnkey-proof-certificates))
 
 <p align="center">
