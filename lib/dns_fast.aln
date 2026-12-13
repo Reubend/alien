@@ -11,7 +11,7 @@
           dec-txt-fast txt-list-len emit-txt-strs
           dns-frame-tcp-fast dns-unframe-tcp-at-fast dns-unframe-tcp-all-fast enc-code-err
           dns-type-name-fast dns-class-name-fast dns-rcode-name-fast
-          valid-wire-labels-fast?
+          valid-wire-labels-fast? pack-edns-ttl caa-tag-valid? pack-hdr-w0 str-eq-mode? str-list-eq?
           CompTab comp-tab-new comp-plan-wire comp-record-wire emit-planned-name)
 
   ;; Appends a big-endian uint16 to sb inline (caller has checked room).
@@ -324,45 +324,70 @@
         (cond ((fx= b 0) (fx= (fx+ i 1) n))
               ((fx<= b 63) (and (fx< (fx+ (fx+ i 1) b) n) (valid-wire-labels-loop w (fx+ (fx+ i 1) b) n)))
               (t nil)))))
-  ;; Non-recursive frameless 4-label RFC 1035 wire-name validator (zero loop-hoisting preamble; handles <= 4 labels inline).
-  (def- valid-wire-labels-fast? ((w str) (i i64) (n i64)) -> bool
-    (if (fx>= i n)
-      nil
+  ;; Non-recursive frameless 5-label RFC 1035 wire-name validator (handles 1..5 labels inline, incl. 5-label SRV targets).
+  (def valid-wire-labels-fast? ((w str) (i i64) (n i64)) -> bool
+    (if (fx>= i n) nil
       (let ((b0 (byte w i)))
         (cond
           ((fx= b0 0) (fx= (fx+ i 1) n))
           ((fx> b0 63) nil)
-          (t
-           (let ((p1 (fx+ (fx+ i 1) b0)))
-             (if (fx>= p1 n)
-               nil
-               (let ((b1 (byte w p1)))
-                 (cond
-                   ((fx= b1 0) (fx= (fx+ p1 1) n))
-                   ((fx> b1 63) nil)
-                   (t
-                    (let ((p2 (fx+ (fx+ p1 1) b1)))
-                      (if (fx>= p2 n)
-                        nil
-                        (let ((b2 (byte w p2)))
-                          (cond
-                            ((fx= b2 0) (fx= (fx+ p2 1) n))
-                            ((fx> b2 63) nil)
-                            (t
-                             (let ((p3 (fx+ (fx+ p2 1) b2)))
-                               (if (fx>= p3 n)
-                                 nil
-                                 (let ((b3 (byte w p3)))
-                                   (cond
-                                     ((fx= b3 0) (fx= (fx+ p3 1) n))
-                                     ((fx> b3 63) nil)
-                                     (t
-                                      (let ((p4 (fx+ (fx+ p3 1) b3)))
-                                        (cond
-                                          ((fx>= p4 n) nil)
-                                          ((fx= (byte w p4) 0)
-                                           (fx= (fx+ p4 1) n))
-                                          (t (valid-wire-labels-loop w p4 n))))))))))))))))))))))))
+          (t (let ((p1 (fx+ (fx+ i 1) b0)))
+               (if (fx>= p1 n) nil
+                 (let ((b1 (byte w p1)))
+                   (cond
+                     ((fx= b1 0) (fx= (fx+ p1 1) n))
+                     ((fx> b1 63) nil)
+                     (t (let ((p2 (fx+ (fx+ p1 1) b1)))
+                          (if (fx>= p2 n) nil
+                            (let ((b2 (byte w p2)))
+                              (cond
+                                ((fx= b2 0) (fx= (fx+ p2 1) n))
+                                ((fx> b2 63) nil)
+                                (t (let ((p3 (fx+ (fx+ p2 1) b2)))
+                                     (if (fx>= p3 n) nil
+                                       (let ((b3 (byte w p3)))
+                                         (cond
+                                           ((fx= b3 0) (fx= (fx+ p3 1) n))
+                                           ((fx> b3 63) nil)
+                                           (t (let ((p4 (fx+ (fx+ p3 1) b3)))
+                                                (if (fx>= p4 n) nil
+                                                  (let ((b4 (byte w p4)))
+                                                    (cond
+                                                      ((fx= b4 0) (fx= (fx+ p4 1) n))
+                                                      ((fx> b4 63) nil)
+                                                      (t (let ((p5 (fx+ (fx+ p4 1) b4)))
+                                                           (cond
+                                                             ((fx>= p5 n) nil)
+                                                             ((fx= (byte w p5) 0) (fx= (fx+ p5 1) n))
+                                                             (t (valid-wire-labels-loop w p5 n)))))))))))))))))))))))))))))
+
+  ;; Packs EDNS0 OPT TTL fields (ext-rcode, version, DO, z-flags) into a 32-bit unsigned integer.
+  (def pack-edns-ttl ((ext-rcode i64) (version i64) (dnssec-ok bool) (z-flags i64)) -> i64
+    (fxor (fxshl ext-rcode 24) (fxor (fxshl version 16) (fxor (if dnssec-ok 32768 0) z-flags))))
+
+  ;; True when c is ASCII alphanumeric.
+  (def- alnum-fast? ((c i64)) -> bool (or (and (fx>= c 48) (fx<= c 57)) (and (fx>= c 65) (fx<= c 90)) (and (fx>= c 97) (fx<= c 122))))
+
+  ;; True when every byte of tag s[i..n) is ASCII alphanumeric (RFC 8659 Section 4.1.1).
+  (def caa-tag-valid? ((s str) (i i64) (n i64)) -> bool
+    (cond ((fx>= i n) t) ((alnum-fast? (byte s i)) (caa-tag-valid? s (fx+ i 1) n)) (t nil)))
+
+  ;; Packs DNS header ID and flag bits into big-endian wire word 0.
+  (def pack-hdr-w0 ((idv i64) (qr bool) (opv i64) (aa bool) (tc bool) (rd bool)
+                    (ra bool) (z bool) (ad bool) (cd bool) (rcv i64)) -> i64
+    (fxor (fxshl idv 16)
+          (fxor (if qr 32768 0)
+                (fxor (fxshl opv 11) (fxor (if aa 1024 0) (fxor (if tc 512 0) (fxor (if rd 256 0)
+                      (fxor (if ra 128 0) (fxor (if z 64 0) (fxor (if ad 32 0) (fxor (if cd 16 0) rcv)))))))))))
+
+  ;; Compares two strings ASCII case-insensitively when exact? is nil, else byte-exactly.
+  (def str-eq-mode? ((a str) (b str) (exact? bool)) -> bool
+    (if exact? (equal a b) (and (fx= (len a) (len b)) (wire-ci-eq? a b 0 (len a)))))
+
+  ;; Compares two lists of strings for exact element-wise equality.
+  (def str-list-eq? ((xs (list str)) (ys (list str))) -> bool
+    (cond ((and (null xs) (null ys)) t) ((or (null xs) (null ys)) nil)
+          ((equal (car xs) (car ys)) (str-list-eq? (cdr xs) (cdr ys))) (t nil)))
 
   ;; Copies validated presentation labels from s[i..n) directly into their uncompressed RFC 1035 wire string.
   (def parse-name-wire-loop ((s str) (i i64) (n i64) (out !strbuf)) -> (res/Result str str)

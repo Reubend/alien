@@ -655,51 +655,14 @@
               (i64-vec-set (i64-vec-set (i64-vec-set order k id-tag) (fx+ k 1) (d/nd-get m cur cls)) (fx+ k 2) (d/nd-get m cur z))))
           (fill-order m root nx k order)))))
 
-  ;; Scalar tail for exact capped `<` (0x3C) counting.
-  (def- count-lt-tail ((s str) (i i64) (n i64) (acc i64) (lim i64)) -> i64
-    (if (or (fx>= i n) (fx>= acc lim)) acc
-      (count-lt-tail s (fx+ i 1) n (if (fx= (byte s i) 60) (fx+ acc 1) acc) lim)))
-
-  ;; Exact borrow-free 7-byte SWAR `<` (0x3C) counter over s[i..n) capped at lim (memchr skips `<`-free words).
-  (def- count-lt-swar ((s str) (i i64) (n i64) (acc i64) (lim i64)) -> i64
-    (cond ((fx>= acc lim) lim)
-          ((fx> (fx+ i 7) n) (count-lt-tail s i n acc lim))
-          (t (let* ((x (fxxor (bytes-u56-at s i) 16954728008924220))
-                    (z (fxand (fxxor -1 (fxor (fx- (fxor (fxand x 35887507618889599) 36170086419038336) 282578800148737) x)) 36170086419038336)))
-               (if (fx> z 0) (count-lt-swar s (fx+ i 7) n (fx+ acc (i64-popcnt z)) lim)
-                 (let ((j (bytes-find-byte-in s (fx+ i 7) n 60))) (if (fx< j 0) acc (count-lt-swar s j n acc lim))))))))
-
-  ;; 16-window trimmed-mean `<` density sampler (16 x 128 B = 2 KiB, drops top 4 windows in O(1) space):
-  ;; immune to any <= 4-window skew bomb while estimating full-document tag density in < 2 microseconds!
-  (def- sample-lt-16 ((s str) (n i64) (k i64) (tot i64) (m1 i64) (m2 i64) (m3 i64) (m4 i64)) -> i64
-    (if (fx>= k 16)
-      (fx/ (fx* (fx- tot (fx+ (fx+ m1 m2) (fx+ m3 m4))) n) 1340)
-      (let* ((off (fx/ (fx* k (fx- n 128)) 15))
-             (c (count-lt-swar s off (fx+ off 128) 0 128)))
-        (cond
-          ((fx>= c m1) (sample-lt-16 s n (fx+ k 1) (fx+ tot c) c m1 m2 m3))
-          ((fx>= c m2) (sample-lt-16 s n (fx+ k 1) (fx+ tot c) m1 c m2 m3))
-          ((fx>= c m3) (sample-lt-16 s n (fx+ k 1) (fx+ tot c) m1 m2 c m3))
-          ((fx>= c m4) (sample-lt-16 s n (fx+ k 1) (fx+ tot c) m1 m2 m3 c))
-          (t (sample-lt-16 s n (fx+ k 1) (fx+ tot c) m1 m2 m3 m4))))))
-
-  ;; Arena words for an n-byte input: exact SWAR `<` count for <= 16 KiB or when the 16-window sample implies > 1 word/byte.
-  (def- arena-estimate ((s str) (max-nodes i64) (per i64)) -> i64
-    (let* ((n (len s))
-           (cap-tags (if (fx< max-nodes 2000000) (fx+ max-nodes 64) 2000000))
-           (max-w (fx* cap-tags 28))
-           (ts (if (fx<= n 16384) (count-lt-swar s 0 n 0 cap-tags) (sample-lt-16 s n 0 0 0 0 0 0)))
-           (tags0 (if (and (fx> n 16384) (fx> (fx* ts per) n)) (count-lt-swar s 0 n 0 cap-tags) ts))
-           (tags (if (fx> tags0 cap-tags) cap-tags tags0))
-           (a0 (fx* tags per))
-           (a (if (fx> a0 max-w) max-w a0))
-           (b0 (fxshr n 3))
-           (b (if (fx> b0 max-w) max-w b0)))
-      (if (fx> a b) a b)))
-
   ;; Read-only environment for the well-formed HTML5 fast-path parser (keeps fp-loop parameter count lean).
   (struct FpCtx (n i64) (cats str) (clens str) (cwords str) (sbase i64) (tbase i64) (abase i64)
           (lim-nodes i64) (lim-depth i64) (lim-attrs i64) (docid i64))
+
+  ;; Compile-time 8-byte little-endian splat of octet b into an unsigned 64-bit integer literal.
+  (defmacro fp-u64-splat (b)
+    (let ((go (lambda (me k acc) (if (= k 0) acc (me me (- k 1) (+ (* acc 256) b))))))
+      (go go 8 0)))
 
   ;; Expands a 1-7 byte ASCII literal into its little-endian integer word at macro-expansion time.
   (defmacro fp-lit (w)
@@ -838,19 +801,17 @@
                    ((fx= fc--cj 38) (values -1 ,cls))
                    (t (fp-class-tok ,s (fx+ fc--j 1) ,n (fx* (fxxor 2166136261 fc--cj) 16777619) ,cls))))))))))
 
-  ;; Bind-free `id="..."` quote scanner & unmasked 61-bit FNV-1a bloom hasher writing tmp0 = quote-pos (-1 on `&`/EOF), tmp2 = bits.
-  (def- fp-id-scan-loop ((m !i64-vec) (s str) (i i64) (n i64) (h i64)) -> !i64-vec
-    (if (fx>= i n) (d/set-reg m tmp0 -1)
-      (let ((c (byte s i)))
-        (cond
-          ((fx> c 38) (fp-id-scan-loop m s (fx+ i 1) n (fx* (fxxor h c) 16777619)))
-          ((fx= c 34) (d/set-reg (d/set-reg m tmp0 i) tmp2 (bloom2 (fxand h 4294967295))))
-          ((fx= c 38) (d/set-reg m tmp0 -1))
-          (t (fp-id-scan-loop m s (fx+ i 1) n (fx* (fxxor h c) 16777619)))))))
-
-  ;; Entry point for bind-free `id="..."` scanning into tmp0/tmp2.
-  (def- fp-id-scan-into ((m !i64-vec) (s str) (va i64) (n i64)) -> !i64-vec
-    (fp-id-scan-loop m s va n 84696351))
+  ;; Frameless 4x-unrolled FNV-1a hasher over known-clean id value s[i..e) (zero m param, zero per-byte quote/amp checks).
+  (def- fp-id-hash ((s str) (i i64) (e i64) (h i64)) -> i64
+    (cond
+      ((fx<= (fx+ i 4) e)
+       (let* ((w (bytes-u32-at s i))
+              (h1 (fx* (fxxor h (fxand w 255)) 16777619))
+              (h2 (fx* (fxxor h1 (fxand (fxshr w 8) 255)) 16777619))
+              (h3 (fx* (fxxor h2 (fxand (fxshr w 16) 255)) 16777619)))
+         (fp-id-hash s (fx+ i 4) e (fx* (fxxor h3 (fxshr w 24)) 16777619))))
+      ((fx< i e) (fp-id-hash s (fx+ i 1) e (fx* (fxxor h (byte s i)) 16777619)))
+      (t h)))
 
   ;; Inline duplicate-attribute check macro: O(1) skip via 26-bit first-letter bitmask `seen` in cfg[32..57] (~99.9% skip!).
   (defmacro fp-dup?! (m s blk0 cnt j ln b0 cfg)
@@ -862,41 +823,21 @@
                    (clean-bytes-eq? ,s fd--a0 ,j ,ln)))
             (clean-dup-loop ,m ,s ,blk0 (fx+ ,blk0 (fx* ,cnt 3)) ,j ,ln ,b0))))
 
-  ;; Compact 5-arg L1 256-slot class-bloom cache probe over m[abase..abase+1023] for 0..13B `class="..."` values:
-  ;; returns `(vb << 10) | (b - abase)` on hit (>= 0), -2 on miss, -3 on >13B (shared helper keeps L1i tiny!).
-  (def- fp-class-probe ((m &i64-vec) (s str) (va i64) (n i64) (abase i64)) -> i64
-    (if (fx<= (fx+ va 7) n)
-      (let* ((w1 (bytes-u56-at s va))
-             (x1 (fxxor w1 9607679205057058))
-             (h1 (fxand (fxand (fx- x1 282578800148737) (fxxor -1 x1)) 36170086419038336)))
-        (cond
-          ((not (fx= h1 0))
-           (let* ((k (fxshr (i64-ctz h1) 3))
-                  (m1 (fxand w1 (fx- (fxshl 1 (fxshl (fx+ k 1) 3)) 1)))
-                  (off (fxshl (fxand (fxshr (fx* (fxxor m1 (fxshr m1 23)) 704602925438635313) 40) 255) 2)))
-             (if (fx= (at m (fx+ abase off)) m1) (fxor (fxshl (fx+ va k) 10) off) -2)))
-          ((fx<= (fx+ va 14) n)
-           (let* ((w2 (bytes-u56-at s (fx+ va 7)))
-                  (x2 (fxxor w2 9607679205057058))
-                  (h2 (fxand (fxand (fx- x2 282578800148737) (fxxor -1 x2)) 36170086419038336)))
-             (if (not (fx= h2 0))
-               (let* ((k2 (fxshr (i64-ctz h2) 3))
-                      (m2 (fxand w2 (fx- (fxshl 1 (fxshl (fx+ k2 1) 3)) 1)))
-                      (off (fxshl (fxand (fxshr (fx* (fxxor (fxxor w1 (fxshr w1 23)) m2) 704602925438635313) 40) 255) 2))
-                      (b (fx+ abase off)))
-                 (if (and (fx= (at m b) w1) (fx= (at m (fx+ b 2)) m2))
-                   (fxor (fxshl (fx+ (fx+ va 7) k2) 10) off) -2))
-               -3)))
-          (t -3)))
+  ;; Word-2 (7..13B) class-bloom cache probe taking already-loaded w1 (zero re-load of w1, keeps L1i tiny!).
+  (def- fp-class-probe-w2 ((m &i64-vec) (s str) (va i64) (n i64) (abase i64) (w1 i64)) -> i64
+    (if (fx<= (fx+ va 14) n)
+      (let* ((w2 (bytes-u56-at s (fx+ va 7)))
+             (x2 (fxxor w2 9607679205057058))
+             (h2 (fxand (fxand (fx- x2 282578800148737) (fxxor -1 x2)) 36170086419038336)))
+        (if (not (fx= h2 0))
+          (let* ((k2 (fxshr (i64-ctz h2) 3))
+                 (m2 (fxand w2 (fx- (fxshl 1 (fxshl (fx+ k2 1) 3)) 1)))
+                 (off (fxshl (fxand (fxshr (fx* (fxxor (fxxor w1 (fxshr w1 23)) m2) 704602925438635313) 40) 255) 2))
+                 (b (fx+ abase off)))
+            (if (and (fx= (at m b) w1) (fx= (at m (fx+ b 2)) m2))
+              (fxor (fxshl (fx+ (fx+ va 7) k2) 10) off) -2))
+          -3))
       -3))
-
-  ;; Shared 2-put packed 3-word plain-attribute writer (word 0 stays -1 from arena fill!).
-  (def- fp-put-attr ((m !i64-vec) (p i64) (na i64) (nb i64) (va i64) (vb i64)) -> !i64-vec
-    (put (put m (fx+ p 1) (d/attr-pack-span na nb)) (fx+ p 2) (d/attr-pack-span va vb)))
-
-  ;; Shared 3-register return writer for fp-attrs-clean exit paths.
-  (def- fp-ret3 ((m !i64-vec) (r0 i64) (r1 i64) (r2 i64)) -> !i64-vec
-    (d/set-reg (d/set-reg (d/set-reg m tmp0 r0) tmp1 r1) tmp2 r2))
 
   ;; Cold miss handler for the 256-slot L1 class-bloom cache: hashes s[va..], stores (w1m, cls, w2m) at m[b..b+2] if
   ;; entity-free and <= 13 bytes, and leaves tmp0 = quote-pos (-1 on `&`/EOF), tmp1 = cls-bits.
@@ -918,7 +859,7 @@
                  (d/set-reg (d/set-reg (put (put (put m b w1) (fx+ b 1) cls) (fx+ b 2) m2) tmp0 vb) tmp1 cls)))
               (t (d/set-reg (d/set-reg m tmp0 vb) tmp1 cls))))))))
 
-  ;; Inline 1-word (0..6B) class-bloom fast probe (hits ~80% of all single-class tags in 6 cycles, falls back to fp-class-probe for 7..13B).
+  ;; Inline 1-word (0..6B) class-bloom fast probe delegating 7..13B with already-loaded w1 to fp-class-probe-w2.
   (defmacro fp-class-probe-fast! (m s va n abase)
     `(if (fx<= (fx+ ,va 7) ,n)
        (let* ((cp--w1 (bytes-u56-at ,s ,va))
@@ -929,7 +870,7 @@
                   (cp--m1 (fxand cp--w1 (fx- (fxshl 1 (fxshl (fx+ cp--k 1) 3)) 1)))
                   (cp--off (fxshl (fxand (fxshr (fx* (fxxor cp--m1 (fxshr cp--m1 23)) 704602925438635313) 40) 255) 2)))
              (if (fx= (at ,m (fx+ ,abase cp--off)) cp--m1) (fxor (fxshl (fx+ ,va cp--k) 10) cp--off) -2))
-           (fp-class-probe ,m ,s ,va ,n ,abase)))
+           (fp-class-probe-w2 ,m ,s ,va ,n ,abase cp--w1)))
        -3))
 
   ;; Scans a clean attribute value from i (at most r special-byte restarts, then one `"` and one bounded `&` scan):
@@ -940,12 +881,26 @@
             ((fx< k 0) -1)
             (t (let ((c (byte s k))) (cond ((fx= c 34) k) ((fx= c 38) (fx- -2 k)) (t (fp-scan-attr-val s (fx+ k 1) (fx- r 1)))))))))
 
-  ;; Direct SSE2/AVX2 `"`/`&` attribute value scanner (inlined fast check avoids wrapper call on 99.9% of attrs!).
-  (defmacro fp-scan-attr-fast! (s va)
-    `(let ((sa--k (bytes-find-html-special ,s ,va)))
-       (if (fx< sa--k 0) -1
-         (let ((sa--c (byte ,s sa--k)))
-           (cond ((fx= sa--c 34) sa--k) ((fx= sa--c 38) (fx- -2 sa--k)) (t (fp-scan-attr-val ,s (fx+ sa--k 1) 0)))))))
+  ;; Direct 1-word (8B) unboxed u64 SWAR `"`/`&` + SSE2/AVX2 bytes-find-html-special scanner (preserves #831 H4).
+  (defmacro fp-scan-attr-fast! (s va n)
+    `(if (fx<= (fx+ ,va 8) ,n)
+       (let* ((sa--w (bytes-u64-at ,s ,va))
+              (sa--l (u64 (fp-u64-splat 1))) (sa--m (u64 (fp-u64-splat 128)))
+              (sa--xq (u64-xor sa--w (u64 (fp-u64-splat 34))))
+              (sa--xa (u64-xor sa--w (u64 (fp-u64-splat 38))))
+              (sa--h (u64-and (u64-or (u64-and (u64- sa--xq sa--l) (u64-not sa--xq))
+                                      (u64-and (u64- sa--xa sa--l) (u64-not sa--xa))) sa--m)))
+         (if (not (u64= sa--h (u64 0)))
+           (let ((sa--k (fx+ ,va (fxshr (i64-ctz sa--h) 3))))
+             (if (fx= (byte ,s sa--k) 34) sa--k (fx- -2 sa--k)))
+           (let ((sa--k (bytes-find-html-special ,s (fx+ ,va 8))))
+             (if (fx< sa--k 0) -1
+               (let ((sa--c (byte ,s sa--k)))
+                 (cond ((fx= sa--c 34) sa--k) ((fx= sa--c 38) (fx- -2 sa--k)) (t (fp-scan-attr-val ,s (fx+ sa--k 1) 0))))))))
+       (let ((sa--k (bytes-find-html-special ,s ,va)))
+         (if (fx< sa--k 0) -1
+           (let ((sa--c (byte ,s sa--k)))
+             (cond ((fx= sa--c 34) sa--k) ((fx= sa--c 38) (fx- -2 sa--k)) (t (fp-scan-attr-val ,s (fx+ sa--k 1) 0))))))))
 
   ;; Scans HTML text from i: at most r bytes-find-html-special passes, then one `<` scan and one bounded `&` scan (no per-quote restarts).
   (def- fp-scan-text ((s str) (i i64) (n i64) (r i64)) -> i64
@@ -954,106 +909,90 @@
             ((fx< k 0) n)
             (t (let ((c (byte s k))) (cond ((fx= c 60) k) ((fx= c 38) (fx- -1 k)) (t (fp-scan-text s (fx+ k 1) n (fx- r 1)))))))))
 
-  ;; Inline 7-byte SWAR `<`+`&` + direct SSE2/AVX2 bytes-find-html-special (zero wrapper calls on 99.9% of text!).
+  ;; Inline 1-word (8B) unboxed u64 SWAR `<`+`&` + direct SSE2/AVX2 bytes-find-html-special (preserves #831 H4).
   (defmacro fp-scan-text-fast! (s pos n)
-    `(if (fx<= (fx+ ,pos 7) ,n)
-       (let* ((st--w (bytes-u56-at ,s ,pos))
-              (st--xl (fxxor st--w 16954728008924220))
-              (st--xa (fxxor st--w 10737994405652006))
-              (st--h (fxor (fxand (fxand (fx- st--xl 282578800148737) (fxxor -1 st--xl)) 36170086419038336)
-                           (fxand (fxand (fx- st--xa 282578800148737) (fxxor -1 st--xa)) 36170086419038336))))
-         (if (not (fx= st--h 0))
+    `(if (fx<= (fx+ ,pos 8) ,n)
+       (let* ((st--w (bytes-u64-at ,s ,pos))
+              (st--l (u64 (fp-u64-splat 1))) (st--m (u64 (fp-u64-splat 128)))
+              (st--xl (u64-xor st--w (u64 (fp-u64-splat 60))))
+              (st--xa (u64-xor st--w (u64 (fp-u64-splat 38))))
+              (st--h (u64-and (u64-or (u64-and (u64- st--xl st--l) (u64-not st--xl))
+                                      (u64-and (u64- st--xa st--l) (u64-not st--xa))) st--m)))
+         (if (not (u64= st--h (u64 0)))
            (let ((st--k (fx+ ,pos (fxshr (i64-ctz st--h) 3))))
              (if (fx= (byte ,s st--k) 60) st--k (fx- -1 st--k)))
-           (let ((st--k (bytes-find-html-special ,s (fx+ ,pos 7))))
+           (let ((st--k (bytes-find-html-special ,s (fx+ ,pos 8))))
              (if (fx< st--k 0) ,n
                (let ((st--c (byte ,s st--k)))
                  (cond ((fx= st--c 60) st--k) ((fx= st--c 38) (fx- -1 st--k)) (t (fp-scan-text ,s (fx+ st--k 1) ,n 0))))))))
        (fp-scan-text ,s ,pos ,n 1)))
 
-  ;; Single-exit L1i-compact 6-arg packed 3-word attribute scanner (only 2 puts/attr, inline 7B SWAR quotes!).
+  ;; Single-exit L1i-compact 6-arg packed 3-word attribute scanner (one unified put/dup/exit path, 4x-unrolled id hash, u64 SWAR values).
   (def- fp-attrs-clean ((m !i64-vec) (s str) (i i64) (blk0 i64) (cls i64) (cfg i64)) -> !i64-vec
     (let ((n (len s)) (cnt (fxand (fxshr cfg 26) 7)))
       (if (fx>= i n) (d/set-reg m tmp0 -1)
         (let ((c0 (byte s i)))
           (cond
-            ((fx= c0 62) (fp-ret3 m (fx+ i 1) cnt cls))
+            ((fx= c0 62) (d/fp-ret3 m (fx+ i 1) cnt cls))
             ((fx= c0 32)
              (let ((j (fx+ i 1)) (lim (fxand (fxshr cfg 29) 7)))
                (if (fx>= j n) (d/set-reg m tmp0 -1)
                  (let ((c1 (byte s j)))
                    (cond
-                     ((fx= c1 62) (fp-ret3 m (fx+ j 1) cnt cls))
+                     ((fx= c1 62) (d/fp-ret3 m (fx+ j 1) cnt cls))
                      ((or (fx>= cnt lim) (fx< c1 97) (fx> c1 122)) (d/set-reg m tmp0 -1))
                      (t
                       (let* ((w7 (if (fx<= (fx+ j 7) n) (bytes-u56-at s j) 0))
-                             (is-cls (and (fx= c1 99) (fx<= (fx+ j 7) n) (fx= w7 (fp-lit "class=\""))))
-                             (is-id (and (not is-cls) (fx= c1 105) (fx<= (fx+ j 4) n) (fx= (fxand w7 4294967295) (fp-lit "id=\""))))
-                             (k (cond
-                                  (is-cls (fx+ j 5))
-                                  (is-id (fx+ j 2))
-                                  (t (case c1
-                                       ((104) (cond ((fx= (fxand w7 281474976710655) (fp-lit "href=\"")) (fx+ j 4))
-                                                    ((and (fx= w7 (fp-lit "height=")) (fx< (fx+ j 7) n)) (fx+ j 6))
-                                                    (t (clean-name-end s (fx+ j 1) n))))
-                                       ((115) (cond ((fx= (fxand w7 1099511627775) (fp-lit "src=\"")) (fx+ j 3))
-                                                    ((fx= w7 (fp-lit "style=\"")) (fx+ j 5)) (t (clean-name-end s (fx+ j 1) n))))
-                                       ((97) (if (fx= (fxand w7 1099511627775) (fp-lit "alt=\"")) (fx+ j 3) (clean-name-end s (fx+ j 1) n)))
-                                       ((114) (if (fx= (fxand w7 1099511627775) (fp-lit "rel=\"")) (fx+ j 3) (clean-name-end s (fx+ j 1) n)))
-                                       ((119) (if (fx= w7 (fp-lit "width=\"")) (fx+ j 5) (clean-name-end s (fx+ j 1) n)))
-                                       ((116) (cond ((fx= (fxand w7 281474976710655) (fp-lit "type=\"")) (fx+ j 4))
-                                                    ((fx= w7 (fp-lit "title=\"")) (fx+ j 5)) (t (clean-name-end s (fx+ j 1) n))))
-                                       ((111) (if (and (fx< (fx+ j 8) n) (or (fx= w7 (fp-lit "onclick")) (fx= w7 (fp-lit "onerror"))) (fx= (byte s (fx+ j 7)) 61))
-                                                (fx+ j 7) (clean-name-end s (fx+ j 1) n)))
-                                       ((100) (cond ((and (fx< (fx+ j 9) n) (fx= w7 (fp-lit "datetim")) (fx= (bytes-u16-at s (fx+ j 7)) (fp-lit "e="))) (fx+ j 8))
-                                                    ((and (fx< (fx+ j 12) n) (fx= w7 (fp-lit "data-au")) (fx= (bytes-u32-at s (fx+ j 7)) (fp-lit "thor")) (fx= (byte s (fx+ j 11)) 61)) (fx+ j 11))
-                                                    ((and (fx< (fx+ j 9) n) (fx= w7 (fp-lit "data-id")) (fx= (bytes-u16-at s (fx+ j 7)) (fp-lit "x="))) (fx+ j 8))
-                                                    ((fx= (fxand w7 1099511627775) (fp-lit "data-")) (clean-name-end s (fx+ j 5) n))
-                                                    (t (clean-name-end s (fx+ j 1) n))))
-                                       (else (clean-name-end s (fx+ j 1) n)))))))
+                             (k-tag
+                               (case c1
+                                 ((99) (if (and (fx<= (fx+ j 7) n) (fx= w7 (fp-lit "class=\""))) (fxor (fx+ j 5) 33554432) (clean-name-end s (fx+ j 1) n)))
+                                 ((105) (if (and (fx<= (fx+ j 4) n) (fx= (bytes-u32-at s j) (fp-lit "id=\""))) (fxor (fx+ j 2) 67108864) (clean-name-end s (fx+ j 1) n)))
+                                 ((104) (cond ((fx= (fxand w7 281474976710655) (fp-lit "href=\"")) (fx+ j 4))
+                                              ((and (fx= w7 (fp-lit "height=")) (fx< (fx+ j 7) n)) (fx+ j 6))
+                                              (t (clean-name-end s (fx+ j 1) n))))
+                                 ((115) (cond ((fx= (fxand w7 1099511627775) (fp-lit "src=\"")) (fx+ j 3))
+                                              ((fx= w7 (fp-lit "style=\"")) (fx+ j 5)) (t (clean-name-end s (fx+ j 1) n))))
+                                 ((97) (if (fx= (fxand w7 1099511627775) (fp-lit "alt=\"")) (fx+ j 3) (clean-name-end s (fx+ j 1) n)))
+                                 ((114) (if (fx= (fxand w7 1099511627775) (fp-lit "rel=\"")) (fx+ j 3) (clean-name-end s (fx+ j 1) n)))
+                                 ((119) (if (fx= w7 (fp-lit "width=\"")) (fx+ j 5) (clean-name-end s (fx+ j 1) n)))
+                                 ((116) (cond ((fx= (fxand w7 281474976710655) (fp-lit "type=\"")) (fx+ j 4))
+                                              ((fx= w7 (fp-lit "title=\"")) (fx+ j 5)) (t (clean-name-end s (fx+ j 1) n))))
+                                 ((111) (if (and (fx< (fx+ j 8) n) (or (fx= w7 (fp-lit "onclick")) (fx= w7 (fp-lit "onerror"))) (fx= (byte s (fx+ j 7)) 61))
+                                          (fx+ j 7) (clean-name-end s (fx+ j 1) n)))
+                                 ((100) (cond ((and (fx< (fx+ j 9) n) (fx= w7 (fp-lit "datetim")) (fx= (bytes-u16-at s (fx+ j 7)) (fp-lit "e="))) (fx+ j 8))
+                                              ((and (fx< (fx+ j 12) n) (fx= w7 (fp-lit "data-au")) (fx= (bytes-u32-at s (fx+ j 7)) (fp-lit "thor")) (fx= (byte s (fx+ j 11)) 61)) (fx+ j 11))
+                                              ((and (fx< (fx+ j 9) n) (fx= w7 (fp-lit "data-id")) (fx= (bytes-u16-at s (fx+ j 7)) (fp-lit "x="))) (fx+ j 8))
+                                              ((fx= (fxand w7 1099511627775) (fp-lit "data-")) (clean-name-end s (fx+ j 5) n))
+                                              (t (clean-name-end s (fx+ j 1) n))))
+                                 (else (clean-name-end s (fx+ j 1) n))))
+                             (k (fxand k-tag 33554431)) (ak (fxshr k-tag 25)))
                         (if (not (and (fx> k 0) (fx< (fx+ k 1) n) (fx= (byte s (fx+ k 1)) 34)))
                           (d/set-reg m tmp0 -1)
                           (let* ((va (fx+ k 2))
-                                 (ab (if is-cls (d/reg m afl) 0))
-                                 (cpr (if is-cls (fp-class-probe-fast! m s va n ab) -1))
-                                 ((m0 !i64-vec)
-                                  (cond ((and is-cls (fx< cpr 0)) (fp-class-fill m s va ab))
-                                        (is-id (fp-id-scan-into m s va n))
-                                        (t m)))
-                                 (vr (cond ((and is-cls (fx>= cpr 0)) (fxshr cpr 10))
-                                           ((or is-cls is-id) (d/reg m0 tmp0))
-                                           (t (fp-scan-attr-fast! s va))))
-                                 (hc (cond ((and is-cls (fx>= cpr 0)) (at m0 (fx+ ab (fx+ (fxand cpr 1023) 1))))
-                                           (is-cls (d/reg m0 tmp1))
-                                           (is-id (d/reg m0 tmp2))
-                                           (t 0)))
+                                 (ab (if (fx= ak 1) (d/reg m afl) 0))
+                                 (cpr (if (fx= ak 1) (fp-class-probe-fast! m s va n ab) -1))
+                                 ((m0 !i64-vec) (if (and (fx= ak 1) (fx< cpr 0)) (fp-class-fill m s va ab) m))
+                                 (vr (cond ((fx= ak 1) (if (fx>= cpr 0) (fxshr cpr 10) (d/reg m0 tmp0)))
+                                           (t (fp-scan-attr-fast! s va n))))
                                  (p (fx+ blk0 (fx+ (fxshl cnt 1) cnt))))
                             (cond
                               ((fx= vr -1) (d/set-reg m0 tmp0 -1))
                               ((fx< vr -1)
-                               (let ((vb (bytes-find-byte s (fx- -1 vr) 34)))
-                                 (if (or (fx< vb 0) (fp-dup?! m0 s blk0 cnt j (fx- k j) c1 cfg))
-                                   (d/set-reg m0 tmp0 -1)
-                                   (d/set-reg (fp-ret3 (put (fp-put-attr m0 p j k va vb) p (d/attr-pack-src -1 2)) -2 cnt cls) ra (fx+ vb 1)))))
+                               (if (fx= ak 2) (d/set-reg m0 tmp0 -1)
+                                 (let ((vb (bytes-find-byte s (fx- -1 vr) 34)))
+                                   (if (or (fx< vb 0) (fp-dup?! m0 s blk0 cnt j (fx- k j) c1 cfg))
+                                     (d/set-reg m0 tmp0 -1)
+                                     (d/set-reg (d/fp-ret3 (put (d/fp-put-attr m0 p j k va vb) p (d/attr-pack-src -1 2)) -2 cnt cls) ra (fx+ vb 1))))))
                               ((fp-dup?! m0 s blk0 cnt j (fx- k j) c1 cfg) (d/set-reg m0 tmp0 -1))
-                              (t (let* ((nx (fx+ vr 1)) (nc1 (fxor cls hc))
-                                        ((m1 !i64-vec) (fp-put-attr m0 p j k va vr)))
-                                   (if (and (fx< nx n) (fx= (byte s nx) 62)) (fp-ret3 m1 (fx+ nx 1) (fx+ cnt 1) nc1)
-                                     (fp-attrs-clean m1 s nx blk0 nc1 (fxor (fx+ cfg 67108864) (fxshl 1 (fx+ 32 (fx- c1 97))))))))))))))))))
+                              (t (let* ((hc (cond ((fx= ak 1) (if (fx>= cpr 0) (at m0 (fx+ ab (fx+ (fxand cpr 1023) 1))) (d/reg m0 tmp1)))
+                                                  ((fx= ak 2) (bloom2 (fxand (fp-id-hash s va vr 84696351) 4294967295)))
+                                                  (t 0)))
+                                        (nx (fx+ vr 1)) (nc1 (fxor cls hc)))
+                                   (if (and (fx< nx n) (fx= (byte s nx) 62))
+                                     (d/fp-put-attr-ret3 m0 p (d/attr-pack-span j k) (d/attr-pack-span va vr) (fxor (fx+ nx 1) (fxshl (fx+ cnt 1) 25)) nc1)
+                                     (fp-attrs-clean (d/fp-put-attr m0 p j k va vr) s nx blk0 nc1
+                                                     (fxor (fx+ cfg 67108864) (fxshl 1 (fx+ 32 (fx- c1 97))))))))))))))))))
             (t (d/set-reg m tmp0 -1)))))))
-
-  ;; Copies src[i..n) into dst using 4x unrolling for arena growth.
-  (def- fp-copy-i64 ((dst !i64-vec) (src i64-vec) (i i64) (n i64)) -> !i64-vec
-    (cond
-      ((fx<= (fx+ i 4) n)
-       (fp-copy-i64 (put (put (put (put dst i (at src i)) (fx+ i 1) (at src (fx+ i 1)))
-                              (fx+ i 2) (at src (fx+ i 2))) (fx+ i 3) (at src (fx+ i 3))) src (fx+ i 4) n))
-      ((fx< i n) (fp-copy-i64 (put dst i (at src i)) src (fx+ i 1) n))
-      (t dst)))
-
-  ;; Trims or grows an affine i64-vec preserving [0..cnt) into a new vector of length new-len filled with fill.
-  (def- fp-resize-i64 ((src !i64-vec) (cnt i64) (new-len i64) (fill i64)) -> !i64-vec
-    (fp-copy-i64 (i64-vec-make new-len fill) src 0 cnt))
 
   ;; Resets precomputed idx/esib/nelem/cls/z fields on every node (Document nelem + element fields, never past 11-word text).
   (def- fp-reset-tree ((m !i64-vec) (root i64) (cur i64)) -> !i64-vec
@@ -1079,21 +1018,6 @@
           ((fx= c 25) (fp-rebuild-afl (put m1 (fx+ abase afn) -1) cats sbase abase (fx+ i 1) sp (fx+ afn 1)))
           (t (fp-rebuild-afl m1 cats sbase abase (fx+ i 1) sp afn))))))
 
-  ;; Fills m[i..e) with -1 so unused scratch words past heap stay pristine on bailout to step.
-  (def- fp-fill-neg1 ((m !i64-vec) (i i64) (e i64)) -> !i64-vec
-    (if (fx>= i e) m (fp-fill-neg1 (put m i -1) (fx+ i 1) e)))
-
-  ;; Flushes deferred `last` pointers (fo offset 9) on open stack ancestors and cur before EOF return or slow-path bailout.
-  (def- fp-flush-anc ((m !i64-vec) (sbase i64) (i i64) (lim i64)) -> !i64-vec
-    (if (fx>= i lim) m
-      (fp-flush-anc (put m (fx+ (at m (fx+ sbase i)) 9) (at m (fx+ sbase (fx+ i 1)))) sbase (fx+ i 1) lim)))
-
-  ;; Flushes deferred `last` pointers (fo offset 9) on docid, open stack ancestors, and cur.
-  (def- fp-flush-lasts ((m !i64-vec) (sbase i64) (docid i64) (sp i64) (cur i64) (clast i64)) -> !i64-vec
-    (let* (((m0 !i64-vec) (if (fx>= clast 0) (put m (fx+ cur 9) clast) m))
-           ((m1 !i64-vec) (if (fx> sp 0) (put m0 (fx+ docid 9) (at m0 sbase)) m0)))
-      (if (fx> sp 1) (fp-flush-anc m1 sbase 0 (fx- sp 1)) m1)))
-
   ;; Seamless bailout from fast-path to full WHATWG step at exact offset pos (zero re-parsing of [0..pos)).
   (def- fp-bail ((ctx FpCtx) (s str) (m !i64-vec) (pool !strbuf) (pos i64) (cur i64) (clast i64) (heap i64) (nodes i64) (st i64))
     -> (res/Result HtmlDoc str)
@@ -1101,7 +1025,7 @@
            (docid (fpctx-docid ctx)) (sbase (fpctx-sbase ctx)) (abase (d/reg m afl))
            (end-cl (let ((e (fx+ heap 64))) (if (fx< e (len m)) e (len m))))
            (strs (if (fx> (strbuf-len pool) 0) (pvec-push (strs0) (strbuf-to-str pool)) (strs0)))
-           ((m0 !i64-vec) (fp-fill-neg1 (fp-flush-lasts m sbase docid sp cur clast) heap end-cl))
+           ((m0 !i64-vec) (d/fp-fill-neg1 (d/fp-flush-lasts m sbase docid sp cur clast) heap end-cl))
            ((m1 !i64-vec) (d/set-reg (d/set-reg (d/set-reg (d/set-reg m0 heap heap) nodes nodes) mode mode) sp sp))
            ((m2 !i64-vec) (d/set-reg (d/set-reg (d/set-reg (d/set-reg m1 fsok (fxand flags 1)) quirks 0) np (fxand (fxshr flags 1) 1)) tstate 0))
            ((m3 !i64-vec) (d/set-reg (d/set-reg (d/set-reg (d/set-reg (d/set-reg m2 last 0) redo 0) foster 0) skiplf 0) ra -1))
@@ -1124,30 +1048,6 @@
   ;; Cold helper for >= 7-byte closing tags (keeps fp-match-close! inline expansion tiny in L1i).
   (def- fp-match-close-long ((s str) (n i64) (pos i64) (cur-tag i64) (gt i64)) -> i64
     (if (and (fx< gt n) (fx= (byte s gt) 62) (string-eq-at s (fx+ pos 2) (tg/html-tag-name cur-tag))) (fx+ gt 1) -1))
-
-  ;; True when all bytes of s[i..b) are HTML ASCII whitespace.
-  (def- fp-ws-only? ((s str) (i i64) (b i64)) -> bool
-    (if (fx>= i b) t (and (html-ws? (byte s i)) (fp-ws-only? s (fx+ i 1) b))))
-
-  ;; True when the bytes at lt start a token that flushes the WHATWG pending table character tokens (EOF, `<!`, a
-  ;; `<[a-z]` start tag or a `</[a-z]` end tag), so a whitespace-only run in a table mode may be inserted at once.
-  (def- fp-table-flush-at? ((s str) (lt i64) (n i64)) -> bool
-    (or (fx>= lt n)
-        (and (fx< (fx+ lt 1) n)
-             (let ((c (byte s (fx+ lt 1))))
-               (or (and (fx>= c 97) (fx<= c 122)) (fx= c 33)
-                   (and (fx= c 47) (fx< (fx+ lt 2) n)
-                        (let ((c2 (byte s (fx+ lt 2)))) (and (fx>= c2 97) (fx<= c2 122)))))))))
-
-  ;; Shared 6-put compact 7-word plain-text writer (src=-1 & next=-1 already in arena, a|b<<28 in word 5!).
-  (def- fp-put-plain-text ((m !i64-vec) (h i64) (cur i64) (clast i64) (a i64) (b i64) (idx0 i64)) -> !i64-vec
-    (let ((lnk (if (fx< clast 0) (fx+ cur 8) (fx+ clast 3))))
-      (put (put (put (put (put (put m h (fx+ (d/node-magic) 66)) (fx+ h 2) cur)
-                          (fx+ h 4) clast) (fx+ h 5) (d/attr-pack-span a b)) (fx+ h 6) idx0) lnk h)))
-
-  ;; Shared 3-put order-vector writer (eliminates 6 inline puts from fp-loop).
-  (def- fp-put-ord ((ord !i64-vec) (ok i64) (id-tag i64) (cls i64) (anc i64)) -> !i64-vec
-    (put (put (put ord ok id-tag) (fx+ ok 1) cls) (fx+ ok 2) anc))
 
   ;; Pure helper: scans rawtext/RCDATA/script content end and validates closing `>`; returns te | ((as+1)<<25) or -1 to bail.
   (def- fp-raw-scan ((s str) (i i64) (n i64) (tid i64) (cat i64)) -> i64
@@ -1195,7 +1095,7 @@
                    (cur i64) (clast i64) (heap i64) (nodes i64) (ok i64) (st i64)) -> (res/Result HtmlDoc str)
     (let* ((docid (fpctx-docid ctx))
            (strs (if (fx> (strbuf-len pool) 0) (pvec-push (strs0) (strbuf-to-str pool)) (strs0)))
-           ((mf !i64-vec) (fp-flush-lasts m (fpctx-sbase ctx) docid (fxand st 65535) cur clast))
+           ((mf !i64-vec) (d/fp-flush-lasts m (fpctx-sbase ctx) docid (fxand st 65535) cur clast))
            ((m1 !i64-vec) (d/set-reg (d/set-reg (d/set-reg mf heap heap) nodes nodes) quirks 0)))
       (res/Ok (make-htmldoc s m1 strs (make-map) docid nil 0 ord ok))))
 
@@ -1273,15 +1173,6 @@
       (fp-attrs-clean (put ma (fx+ p 2) (d/attr-pack-span ep0 ep1)) s rnx blk0 c0
                       (fxor (fxor (fxand acfg 3825205247) (fxshl (fx+ ac0 1) 26)) (fxshl 67108863 32)))))
 
-  ;; Cold 5-arg compact 7-word text writer for non-body whitespace and entity-decoded text runs.
-  (def- fp-cold-text ((m !i64-vec) (hc i64) (clast i64) (ab i64) (nodes i64)) -> !i64-vec
-    (let* ((h (fxand hc 33554431)) (cur (fxshr hc 25))
-           (a (fxand ab 33554431)) (b (fxand (fxshr ab 25) 33554431))
-           (src (if (fx>= ab 1125899906842624) 2 -1))
-           (lnk (if (fx< clast 0) (fx+ cur 8) (fx+ clast 3))))
-      (put (put (put (put (put (put (put m h (fx+ (d/node-magic) 66)) (fx+ h 1) src) (fx+ h 2) cur)
-                               (fx+ h 4) clast) (fx+ h 5) (d/attr-pack-span a b)) (fx+ h 6) nodes) lnk h)))
-
   ;; 6-arg leaf writer for no-attr/empty/void/entity/multi-attr leaves (3-word attrs + 7-word text!).
   (def- fp-cold-leaf ((m !i64-vec) (cls i64) (anc i64) (hc i64) (ctan i64) (ab i64)) -> !i64-vec
     (let* ((h (fxand hc 33554431)) (cur (fxshr hc 25))
@@ -1315,29 +1206,30 @@
          (t (tg/html-fp-start-plan ,mode ,flags ,cat (byte ,cats ,ct))))
        (tg/html-fp-start-plan ,mode ,flags ,cat (byte ,cats ,ct))))
 
-  ;; Inline macro: zero-join fast path for kind=1 no-attr and single-class elements (~69% of all tags) using compact
-  ;; 3-word attrs + 7-word text + inline 7B SWAR text scan!
-  (defmacro fp-fast1-step! (ctx s n m pool ord pos cur clast cur-anc heap no nodes ok st sp mode tid cat fb vb0 cls0 no-a fast-1 nm nf)
-    `(let* ((nx0 (if ,no-a (fx+ ,fb 1) (fx+ ,vb0 2))) (cls (if ,no-a 0 ,cls0)) (nh (fx+ ,heap (if ,no-a 14 17)))
-            (leaf-ok (and (fx< nx0 ,n) (or (and (or (fx= ,mode 6) (fx= ,mode 14)) (or (fx<= ,cat 7) (fx= ,cat 13)))
-                                           (and (fx= ,mode 13) (fx= ,cat 25)))))
-            (tr (cond ((and leaf-ok (fx= (byte ,s nx0) 60)) nx0) (leaf-ok (fp-scan-text-fast! ,s nx0 ,n)) (t 0)))
-            (lt (if (fx>= tr 0) tr (let ((k (bytes-find-byte ,s (fx- 0 tr) 60))) (if (fx< k 0) ,n k))))
-            (clx (if (and leaf-ok (fx< (fx+ lt 1) ,n) (fx= (byte ,s (fx+ lt 1)) 47))
-                   (fp-match-close! ,s ,n lt ,tid (fpctx-clens ,ctx) (fpctx-cwords ,ctx)) -1))
-            ((ord1 !i64-vec) (fp-put-ord ,ord ,ok (fxor (fxshl ,heap 20) ,tid) cls ,cur-anc))
+  ;; Inline macro: zero-bool-spill fast path for kind=1 no-attr (vb0 < 0) and single-class (vb0 >= 0) elements (~70% of tags).
+  (defmacro fp-fast1-step! (ctx s n m pool ord pos cur clast cur-anc heap no nodes ok st sp mode tid cat fb vb0 cls0 nm nf)
+    `(let* ((nx0 (if (fx< ,vb0 0) (fx+ ,fb 1) (fx+ ,vb0 2)))
+            (nh (fx+ ,heap (if (fx< ,vb0 0) 14 17)))
             (hc (fxor ,heap (fxshl ,cur 25)))
-            (ct0 (fxor (fx+ ,clast 1) (fxshl ,tid 24))))
+            (ct0 (fxor (fx+ ,clast 1) (fxshl ,tid 24)))
+            ((ord1 !i64-vec) (d/fp-put-ord ,ord ,ok (fxor (fxshl ,heap 20) ,tid) ,cls0 ,cur-anc))
+            (tr (if (and (fx< nx0 ,n) (or (and (or (fx= ,mode 6) (fx= ,mode 14)) (or (fx<= ,cat 7) (fx= ,cat 13)))
+                                          (and (fx= ,mode 13) (fx= ,cat 25))))
+                  (if (fx= (byte ,s nx0) 60) nx0 (fp-scan-text-fast! ,s nx0 ,n))
+                  -99999999))
+            (lt (cond ((fx= tr -99999999) -1) ((fx>= tr 0) tr) (t (let ((k (bytes-find-byte ,s (fx- 0 tr) 60))) (if (fx< k 0) ,n k)))))
+            (clx (if (and (fx>= lt 0) (fx< (fx+ lt 1) ,n) (fx= (byte ,s (fx+ lt 1)) 47))
+                   (fp-match-close! ,s ,n lt ,tid (fpctx-clens ,ctx) (fpctx-cwords ,ctx)) -1)))
        (if (fx>= clx 0)
          (let ((st0 (fxand ,st (if (or (fx= ,cat 5) (fx= ,cat 13)) 4503599610593279 4503599627370495))))
            (if (fx<= lt nx0)
-             (let* (((m0 !i64-vec) (if ,fast-1 (fp-put-attr ,m (fx+ ,heap 14) (fx+ ,fb 1) (fx+ ,fb 6) (fx+ ,fb 8) ,vb0) ,m))
-                    (ctan (fxor ct0 (fxor (fxshl (if ,fast-1 1 0) 36) (fxshl ,nodes 39)))))
-               (fp-loop ,ctx ,s (fp-cold-leaf m0 cls ,cur-anc hc ctan -1) ,pool ord1 clx ,cur ,heap ,cur-anc nh (fx+ ,no 6291457) st0))
-             (let ((st1 (if (and (fx= (fxand (fxshr st0 24) 1) 1) (or (fx< tr 0) (not (fp-ws-only? ,s nx0 lt))))
+             (let* (((m0 !i64-vec) (if (fx>= ,vb0 0) (d/fp-put-attr ,m (fx+ ,heap 14) (fx+ ,fb 1) (fx+ ,fb 6) (fx+ ,fb 8) ,vb0) ,m))
+                    (ctan (fxor ct0 (fxor (fxshl (if (fx>= ,vb0 0) 1 0) 36) (fxshl ,nodes 39)))))
+               (fp-loop ,ctx ,s (fp-cold-leaf m0 ,cls0 ,cur-anc hc ctan -1) ,pool ord1 clx ,cur ,heap ,cur-anc nh (fx+ ,no 6291457) st0))
+             (let ((st1 (if (and (fx= (fxand (fxshr st0 24) 1) 1) (or (fx< tr 0) (not (tok/tok-ws-only? ,s nx0 lt))))
                           (fxand st0 (fxxor -1 (fxshl 1 24))) st0)))
                (if (fx>= tr 0)
-                 (if ,fast-1
+                 (if (fx>= ,vb0 0)
                    (fp-loop ,ctx ,s (fp-emit-cls-leaf ,m ,cls0 ,cur-anc hc (fxor ct0 (fxshl ,nodes 36))
                                                       (fxor (fxor ,fb (fxshl (fx- ,vb0 ,fb) 25)) (fxshl (fx- lt ,vb0) 31)))
                             ,pool ord1 clx ,cur ,heap ,cur-anc (fx+ ,heap 24) (fx+ ,no 6291458) st1)
@@ -1345,20 +1237,91 @@
                             ,pool ord1 clx ,cur ,heap ,cur-anc (fx+ ,heap 21) (fx+ ,no 6291458) st1))
                  (let* ((p0 (strbuf-len ,pool)) ((pool2 !strbuf) (ent/html-decode-into-buf ,pool ,s nx0 lt (fx- -1 tr) nil))
                         (p1 (strbuf-len pool2))
-                        ((m0 !i64-vec) (if ,fast-1 (fp-put-attr ,m (fx+ ,heap 14) (fx+ ,fb 1) (fx+ ,fb 6) (fx+ ,fb 8) ,vb0) ,m))
-                        (ctan (fxor ct0 (fxor (fxshl (if ,fast-1 1 0) 36) (fxshl ,nodes 39)))))
+                        ((m0 !i64-vec) (if (fx>= ,vb0 0) (d/fp-put-attr ,m (fx+ ,heap 14) (fx+ ,fb 1) (fx+ ,fb 6) (fx+ ,fb 8) ,vb0) ,m))
+                        (ctan (fxor ct0 (fxor (fxshl (if (fx>= ,vb0 0) 1 0) 36) (fxshl ,nodes 39)))))
                    (if (fx>= p1 33554432) (fp-bail ,ctx ,s m0 pool2 ,pos ,cur ,clast ,heap ,nodes ,st)
-                     (fp-loop ,ctx ,s (fp-cold-leaf m0 cls ,cur-anc hc ctan (fxor (fxor p0 (fxshl p1 25)) 1125899906842624))
+                     (fp-loop ,ctx ,s (fp-cold-leaf m0 ,cls0 ,cur-anc hc ctan (fxor (fxor p0 (fxshl p1 25)) 1125899906842624))
                               pool2 ord1 clx ,cur ,heap ,cur-anc (fx+ nh 7) (fx+ ,no 6291458) st1)))))))
-         (let ((nanc (fxor ,cur-anc (fxor cls (html-tag-bit ,tid)))))
-           (if ,fast-1
+         (let ((nanc (fxor ,cur-anc (fxor ,cls0 (html-tag-bit ,tid)))))
+           (if (fx>= ,vb0 0)
              (fp-loop ,ctx ,s (fp-emit-cls-push ,m ,cls0 ,cur-anc hc (fxor ct0 (fxshl ,nodes 36))
                                                 (fxor (fxor ,fb (fxshl (fx- ,vb0 ,fb) 25)) (fxshl ,sp 31)))
                       ,pool ord1 nx0 ,heap -1 nanc nh (fx+ ,no 6291457) (fp-pack-st (fx+ ,sp 1) ,nm ,nf ,tid))
              (fp-loop ,ctx ,s (fp-emit-noa-push ,m ,cur-anc hc (fxor ct0 (fxshl ,nodes 36)) ,sp)
                       ,pool ord1 nx0 ,heap -1 nanc nh (fx+ ,no 6291457) (fp-pack-st (fx+ ,sp 1) ,nm ,nf ,tid)))))))
 
-  ;; Direct self-tail-recursive 12-parameter bind-free HTML5 fast-path parser (3-word attrs + 7-word text + inline SWAR).
+  ;; Inline macro: single-call-site multi-attr/void/rawtext/head/form start-tag handler (eliminates fp-attrs-clean dual clone!).
+  (defmacro fp-slow-inline! (ctx s n m pool ord pos cur clast cur-anc heap no nodes ok st sp mode ct tid cat fb cpr vb0 cls0 kind nm nf)
+    `(let* ((blk0 (fx+ ,heap 14))
+            (lim7 (let ((la (fpctx-lim-attrs ,ctx))) (if (fx> la 7) 7 la)))
+            (acfg (fxor (fxshl lim7 29) (if (fx>= ,vb0 0) 17246978048 0)))
+            (skip-k (cond ((fx= ,cpr -4) 1) ((and (fx>= ,vb0 0) (fx< (fx+ ,vb0 1) ,n) (fx= (byte ,s (fx+ ,vb0 1)) 62)) 2) (t 0)))
+            ((m0 !i64-vec) (if (fx>= ,vb0 0) (d/fp-put-attr ,m blk0 (fx+ ,fb 1) (fx+ ,fb 6) (fx+ ,fb 8) ,vb0) ,m))
+            ((ma !i64-vec)
+             (if (fx> skip-k 0) m0
+               (fp-attrs-clean m0 ,s (if (fx>= ,vb0 0) (fx+ ,vb0 1) ,fb) blk0 (if (fx>= ,vb0 0) ,cls0 0) acfg)))
+            (sr0 (if (fx= skip-k 0) (d/reg ma tmp0) 0))
+            (ep0 (if (fx= sr0 -2) (strbuf-len ,pool) 0))
+            ((pool1 !strbuf)
+             (if (fx= sr0 -2)
+               (let* ((ai (d/reg ma tmp1)) (p (fx+ blk0 (fx+ (fxshl ai 1) ai))))
+                 (ent/html-decode-into-buf ,pool ,s (d/attr-va ma p) (d/attr-vb ma p) -1 t))
+               ,pool))
+            ((m1 !i64-vec) (if (fx= sr0 -2) (fp-resume-ent-attr ma ,s blk0 acfg ep0 (strbuf-len pool1)) ma))
+            (nx0 (cond ((fx= skip-k 1) (fx+ ,fb 1)) ((fx= skip-k 2) (fx+ ,vb0 2)) (t (d/reg m1 tmp0)))))
+       (if (fx< nx0 0) (fp-bail ,ctx ,s m1 pool1 ,pos ,cur ,clast ,heap ,nodes ,st)
+         (let* ((acnt (cond ((fx= skip-k 1) 0) ((fx= skip-k 2) 1) (t (d/reg m1 tmp1))))
+                (cls (cond ((fx= skip-k 1) 0) ((fx= skip-k 2) ,cls0) (t (d/reg m1 tmp2))))
+                (nh (fx+ ,heap (fx+ 14 (fx+ (fxshl acnt 1) acnt))))
+                (rr (if (fx= ,kind 4) (fp-raw-scan ,s nx0 ,n ,tid ,cat) 0)))
+           (if (fx< rr 0) (fp-bail ,ctx ,s m1 pool1 ,pos ,cur ,clast ,heap ,nodes ,st)
+             (let* (((ord1 !i64-vec) (d/fp-put-ord ,ord ,ok (fxor (fxshl ,heap 20) ,tid) cls ,cur-anc))
+                    (hc (fxor ,heap (fxshl ,cur 25)))
+                    (ctan (fxor (fxor (fx+ ,clast 1) (fxshl ,tid 24)) (fxor (fxshl acnt 36) (fxshl ,nodes 39)))))
+               (cond
+                 ((fx= ,kind 2)
+                  (fp-loop ,ctx ,s (fp-cold-leaf m1 cls ,cur-anc hc ctan -1) pool1 ord1 nx0 ,cur ,heap ,cur-anc nh (fx+ ,no 6291457)
+                           (fp-pack-st ,sp ,nm ,nf ,ct)))
+                 ((fx= ,kind 4)
+                  (let ((te (fxand rr 33554431)) (rnx (fxshr rr 25)) (st0 (fp-pack-st ,sp ,nm ,nf ,ct)))
+                    (if (fx<= te nx0)
+                      (fp-loop ,ctx ,s (fp-cold-leaf m1 cls ,cur-anc hc ctan -1) pool1 ord1 rnx ,cur ,heap ,cur-anc nh (fx+ ,no 6291457) st0)
+                      (let ((j0 (if (fx= ,cat 17) (let ((a (bytes-find-byte-in ,s nx0 te 38))) (if (fx< a 0) te a)) te)))
+                        (if (fx>= j0 te)
+                          (fp-loop ,ctx ,s (fp-cold-leaf m1 cls ,cur-anc hc ctan (fxor nx0 (fxshl te 25)))
+                                   pool1 ord1 rnx ,cur ,heap ,cur-anc (fx+ nh 7) (fx+ ,no 6291458) st0)
+                          (let* ((p0 (strbuf-len pool1)) ((pool2 !strbuf) (ent/html-decode-into-buf pool1 ,s nx0 te j0 nil))
+                                 (p1b (strbuf-len pool2)))
+                            (if (fx>= p1b 33554432) (fp-bail ,ctx ,s m1 pool2 ,pos ,cur ,clast ,heap ,nodes ,st)
+                              (fp-loop ,ctx ,s (fp-cold-leaf m1 cls ,cur-anc hc ctan (fxor (fxor p0 (fxshl p1b 25)) 1125899906842624))
+                                       pool2 ord1 rnx ,cur ,heap ,cur-anc (fx+ nh 7) (fx+ ,no 6291458) st0))))))))
+                 ((and (fx= ,kind 1) (fx< nx0 ,n)
+                       (or (and (or (fx= ,mode 6) (fx= ,mode 14)) (or (fx<= ,cat 7) (fx= ,cat 13))) (and (fx= ,mode 13) (fx= ,cat 25))))
+                  (let* ((tr (if (fx= (byte ,s nx0) 60) nx0 (fp-scan-text-fast! ,s nx0 ,n)))
+                         (lt (if (fx>= tr 0) tr (let ((k (bytes-find-byte ,s (fx- 0 tr) 60))) (if (fx< k 0) ,n k))))
+                         (clx (if (and (fx< (fx+ lt 1) ,n) (fx= (byte ,s (fx+ lt 1)) 47))
+                                (fp-match-close! ,s ,n lt ,tid (fpctx-clens ,ctx) (fpctx-cwords ,ctx)) -1)))
+                    (if (fx>= clx 0)
+                      (let ((st0 (fxand ,st (if (or (fx= ,cat 5) (fx= ,cat 13)) 4503599610593279 4503599627370495))))
+                        (if (fx<= lt nx0)
+                          (fp-loop ,ctx ,s (fp-cold-leaf m1 cls ,cur-anc hc ctan -1) pool1 ord1 clx ,cur ,heap ,cur-anc nh (fx+ ,no 6291457) st0)
+                          (let ((st1 (if (and (fx= (fxand (fxshr st0 24) 1) 1) (or (fx< tr 0) (not (tok/tok-ws-only? ,s nx0 lt))))
+                                       (fxand st0 (fxxor -1 (fxshl 1 24))) st0)))
+                            (if (fx>= tr 0)
+                              (fp-loop ,ctx ,s (fp-cold-leaf m1 cls ,cur-anc hc ctan (fxor nx0 (fxshl lt 25)))
+                                       pool1 ord1 clx ,cur ,heap ,cur-anc (fx+ nh 7) (fx+ ,no 6291458) st1)
+                              (let* ((p0 (strbuf-len pool1)) ((pool2 !strbuf) (ent/html-decode-into-buf pool1 ,s nx0 lt (fx- -1 tr) nil))
+                                     (p1b (strbuf-len pool2)))
+                                (if (fx>= p1b 33554432) (fp-bail ,ctx ,s m1 pool2 ,pos ,cur ,clast ,heap ,nodes ,st)
+                                  (fp-loop ,ctx ,s (fp-cold-leaf m1 cls ,cur-anc hc ctan (fxor (fxor p0 (fxshl p1b 25)) 1125899906842624))
+                                           pool2 ord1 clx ,cur ,heap ,cur-anc (fx+ nh 7) (fx+ ,no 6291458) st1)))))))
+                      (fp-loop ,ctx ,s (fp-cold-push m1 cls ,cur-anc hc ctan (fxor ,sp (fxshl ,kind 16))) pool1 ord1 nx0 ,heap -1
+                               (fxor ,cur-anc (fxor cls (html-tag-bit ,tid))) nh (fx+ ,no 6291457) (fp-pack-st (fx+ ,sp 1) ,nm ,nf ,tid)))))
+                 (t
+                  (fp-loop ,ctx ,s (fp-cold-push m1 cls ,cur-anc hc ctan (fxor ,sp (fxshl ,kind 16))) pool1 ord1 nx0 ,heap -1
+                           (fxor ,cur-anc (fxor cls (html-tag-bit ,tid))) nh (fx+ ,no 6291457) (fp-pack-st (fx+ ,sp 1) ,nm ,nf ,tid))))))))))
+
+  ;; Direct self-tail-recursive 12-parameter HTML5 fast-path parser (single plain-text site, inline close-pop, u64 SWAR).
   (def- fp-loop ((ctx FpCtx) (s str) (m !i64-vec) (pool !strbuf) (ord !i64-vec)
                  (pos i64) (cur i64) (clast i64) (cur-anc i64) (heap i64) (no i64) (st i64))
     -> (res/Result HtmlDoc str)
@@ -1369,26 +1332,32 @@
            (fp-finish ctx s m pool ord cur clast heap nodes (fxshr no 21) st)
            (fp-bail ctx s m pool pos cur clast heap nodes st)))
         ((not (fx= (byte s pos) 60))
-         (let* ((tr (if (and (fx< (fx+ pos 1) n) (fx= (byte s (fx+ pos 1)) 60)) (fx+ pos 1) (fp-scan-text-fast! s pos n)))
+         (let* ((tr (if (and (fx< (fx+ pos 1) n) (fx= (byte s (fx+ pos 1)) 60))
+                      (if (fx= (byte s pos) 38) (fx- -1 pos) (fx+ pos 1))
+                      (fp-scan-text-fast! s pos n)))
                 (lt (if (fx>= tr 0) tr (let ((k (bytes-find-byte s (fx- 0 tr) 60))) (if (fx< k 0) n k)))))
            (cond
              ((or (fx= mode 6) (fx= mode 14))
               (if (or (fx>= st 4503599627370496) (fx> (fx+ heap 14) (len m)) (fx>= (fx+ nodes 1) (fpctx-lim-nodes ctx)) (fx>= heap 16777000))
                 (fp-bail ctx s m pool pos cur clast heap nodes st)
-                (let ((st1 (fxor (if (and (fx= (fxand (fxshr st 24) 1) 1) (or (fx< tr 0) (not (fp-ws-only? s pos lt))))
+                (let ((st1 (fxor (if (and (fx= (fxand (fxshr st 24) 1) 1)
+                                          (or (fx< tr 0)
+                                              (if (fx= lt (fx+ pos 1))
+                                                (let ((c0 (byte s pos))) (and (not (fx= c0 10)) (not (fx= c0 32)) (not (fx= c0 9)) (not (fx= c0 12))))
+                                                (not (tok/tok-ws-only? s pos lt)))))
                                    (fxand st (fxxor -1 (fxshl 1 24))) st) 4503599627370496)))
                   (if (fx>= tr 0)
-                    (fp-loop ctx s (fp-put-plain-text m heap cur clast pos lt nodes) pool ord lt cur heap cur-anc (fx+ heap 7) (fx+ no 1) st1)
+                    (fp-loop ctx s (d/fp-put-plain-text m heap cur clast pos lt nodes) pool ord lt cur heap cur-anc (fx+ heap 7) (fx+ no 1) st1)
                     (let* ((p0 (strbuf-len pool)) ((pool1 !strbuf) (ent/html-decode-into-buf pool s pos lt (fx- -1 tr) nil))
                            (p1b (strbuf-len pool1)))
                       (if (fx>= p1b 33554432) (fp-bail ctx s m pool1 pos cur clast heap nodes st)
-                        (fp-loop ctx s (fp-cold-text m (fxor heap (fxshl cur 25)) clast (fxor (fxor p0 (fxshl p1b 25)) 1125899906842624) nodes)
+                        (fp-loop ctx s (d/fp-cold-text m (fxor heap (fxshl cur 25)) clast (fxor (fxor p0 (fxshl p1b 25)) 1125899906842624) nodes)
                                  pool1 ord lt cur heap cur-anc (fx+ heap 7) (fx+ no 1) st1)))))))
-             ((and (fx<= mode 2) (fx>= tr 0) (fp-ws-only? s pos lt)) (fp-loop ctx s m pool ord lt cur clast cur-anc heap no st))
-             ((and (or (fx= mode 3) (fx= mode 5) (and (or (fx= mode 8) (fx= mode 12) (fx= mode 13)) (fp-table-flush-at? s lt n)))
-                   (fx>= tr 0) (fx< st 4503599627370496) (fp-ws-only? s pos lt) (fx<= (fx+ heap 14) (len m)) (fx< (fx+ nodes 1) (fpctx-lim-nodes ctx))
+             ((and (fx<= mode 2) (fx>= tr 0) (tok/tok-ws-only? s pos lt)) (fp-loop ctx s m pool ord lt cur clast cur-anc heap no st))
+             ((and (or (fx= mode 3) (fx= mode 5) (and (or (fx= mode 8) (fx= mode 12) (fx= mode 13)) (tok/tok-table-flush-at? s lt n)))
+                   (fx>= tr 0) (fx< st 4503599627370496) (tok/tok-ws-only? s pos lt) (fx<= (fx+ heap 14) (len m)) (fx< (fx+ nodes 1) (fpctx-lim-nodes ctx))
                    (fx< heap 16777000))
-              (fp-loop ctx s (fp-cold-text m (fxor heap (fxshl cur 25)) clast (fxor pos (fxshl lt 25)) nodes)
+              (fp-loop ctx s (d/fp-cold-text m (fxor heap (fxshl cur 25)) clast (fxor pos (fxshl lt 25)) nodes)
                        pool ord lt cur heap cur-anc (fx+ heap 7) (fx+ no 1) (fxor st 4503599627370496)))
              (t (fp-bail ctx s m pool pos cur clast heap nodes st)))))
         (t
@@ -1397,13 +1366,7 @@
              ((fx= c1 47)
               (let ((sp (fxand st 65535)) (ct (fxand (fxshr st 40) 4095)))
                 (cond
-                  ((and (fx= mode 6) (fx= sp 2) (fx= ct (tg/tag body)) (fx<= (fx+ pos 7) n)
-                        (fx= (bytes-u32-at s (fx+ pos 2)) 2036625250) (fx= (byte s (fx+ pos 6)) 62))
-                   (fp-loop ctx s m pool ord (fx+ pos 7) cur clast cur-anc heap no (fxor (fxand st -16711681) (fxshl 18 16))))
-                  ((and (fx= mode 18) (fx<= (fx+ pos 7) n)
-                        (fx= (bytes-u32-at s (fx+ pos 2)) 1819112552) (fx= (byte s (fx+ pos 6)) 62))
-                   (fp-loop ctx s m pool ord (fx+ pos 7) cur clast cur-anc heap no (fxor (fxand st -16711681) (fxshl 21 16))))
-                  ((fx> sp 0)
+                  ((and (fx> sp 0) (not (and (fx= mode 6) (fx= sp 2) (fx= ct (tg/tag body)))) (not (fx= mode 18)))
                    (let ((nx (fp-match-close! s n pos ct (fpctx-clens ctx) (fpctx-cwords ctx))))
                      (if (fx< nx 0) (fp-bail ctx s m pool pos cur clast heap nodes st)
                        (let* ((ccat (byte (fpctx-cats ctx) ct)) (flags (fxand (fxshr st 24) 65535))
@@ -1416,6 +1379,12 @@
                                   (panc (if (fx> sp1 0) (at m0 (fx+ (fpctx-tbase ctx) sp1)) 0))
                                   ((m1 !i64-vec) (if (fx= ccat 12) (d/set-reg m0 form -1) m0)))
                              (fp-loop ctx s m1 pool ord nx par cur panc heap no (fp-pack-st sp1 (fxshr ep 16) (fxand ep 65535) pt))))))))
+                  ((and (fx= mode 6) (fx= sp 2) (fx= ct (tg/tag body)) (fx<= (fx+ pos 7) n)
+                        (fx= (bytes-u32-at s (fx+ pos 2)) 2036625250) (fx= (byte s (fx+ pos 6)) 62))
+                   (fp-loop ctx s m pool ord (fx+ pos 7) cur clast cur-anc heap no (fxor (fxand st -16711681) (fxshl 18 16))))
+                  ((and (fx= mode 18) (fx<= (fx+ pos 7) n)
+                        (fx= (bytes-u32-at s (fx+ pos 2)) 1819112552) (fx= (byte s (fx+ pos 6)) 62))
+                   (fp-loop ctx s m pool ord (fx+ pos 7) cur clast cur-anc heap no (fxor (fxand st -16711681) (fxshl 21 16))))
                   (t (fp-bail ctx s m pool pos cur clast heap nodes st)))))
              ((fx= c1 33)
               (let* (((m0 !i64-vec) (if (fx>= clast 0) (put m (fx+ cur 9) clast) m))
@@ -1430,10 +1399,10 @@
                   ((fx> (fx+ heap 50) (len m))
                    (let ((nc (fx* (len m) 2)))
                      (if (fx> nc (heap-cap)) (fp-bail ctx s m pool pos cur clast heap nodes st)
-                       (fp-loop ctx s (fp-resize-i64 m heap nc -1) pool ord pos cur clast cur-anc heap no st))))
+                       (fp-loop ctx s (d/fp-resize-i64 m heap nc -1) pool ord pos cur clast cur-anc heap no st))))
                   ((fx> (fx+ ok 3) (len ord))
                    (let ((nolen (fx* (len ord) 2)))
-                     (fp-loop ctx s m pool (fp-resize-i64 ord ok nolen -1) pos cur clast cur-anc heap no st)))
+                     (fp-loop ctx s m pool (d/fp-resize-i64 ord ok nolen -1) pos cur clast cur-anc heap no st)))
                   (t
                    (let ((pk (fp-scan-tag s p1 n (fpctx-cats ctx))))
                      (if (fx= pk 0) (fp-bail ctx s m pool pos cur clast heap nodes st)
@@ -1443,69 +1412,23 @@
                               (kind (fxshr pl 24)))
                          (if (or (fx= kind 0) (fx>= (fx+ nodes 2) (fpctx-lim-nodes ctx)) (fx>= sp (fpctx-lim-depth ctx)))
                            (fp-bail ctx s m pool pos cur clast heap nodes st)
-                           (let* ((no-a (and (fx< fb n) (fx= (byte s fb) 62)))
-                                  (cls-first (and (not no-a) (fx<= (fx+ fb 8) n) (fx= (byte s fb) 32)
-                                                  (fx= (bytes-u56-at s (fx+ fb 1)) (fp-lit "class=\"")) (fx> (fpctx-lim-attrs ctx) 0)))
-                                  (ab (fpctx-abase ctx))
-                                  (cpr (if cls-first (fp-class-probe-fast! m s (fx+ fb 8) n ab) -3)))
-                             (if (and cls-first (fx= cpr -2))
+                           (let* ((ab (fpctx-abase ctx))
+                                  (cpr (cond
+                                         ((and (fx< fb n) (fx= (byte s fb) 62)) -4)
+                                         ((and (fx<= (fx+ fb 8) n) (fx= (byte s fb) 32)
+                                               (fx= (bytes-u56-at s (fx+ fb 1)) (fp-lit "class=\"")) (fx> (fpctx-lim-attrs ctx) 0))
+                                          (fp-class-probe-fast! m s (fx+ fb 8) n ab))
+                                         (t -3))))
+                             (if (fx= cpr -2)
                                (let (((mf !i64-vec) (fp-class-fill m s (fx+ fb 8) ab)))
                                  (if (fx< (d/reg mf tmp0) 0) (fp-bail ctx s mf pool pos cur clast heap nodes st)
                                    (fp-loop ctx s mf pool ord pos cur clast cur-anc heap no st)))
-                               (let* ((vb0 (if (fx>= cpr 0) (fxshr cpr 10) cpr))
+                               (let* ((vb0 (if (fx>= cpr 0) (fxshr cpr 10) -1))
                                       (cls0 (if (fx>= cpr 0) (at m (fx+ ab (fx+ (fxand cpr 1023) 1))) 0))
-                                      (fast-1 (and cls-first (fx>= vb0 0) (fx< (fx+ vb0 1) n) (fx= (byte s (fx+ vb0 1)) 62)))
                                       (nm (fxand (fxshr pl 16) 255)) (nf (fxand pl 65535)))
-                                 (if (and (fx= kind 1) (or no-a fast-1))
-                                   (fp-fast1-step! ctx s n m pool ord pos cur clast cur-anc heap no nodes ok st sp mode tid cat fb vb0 cls0 no-a fast-1 nm nf)
-                                   (let* ((fast-m (and cls-first (not fast-1) (fx>= vb0 0))) (blk0 (fx+ heap 14))
-                                          (skip-a (or no-a fast-1))
-                                          (lim7 (let ((la (fpctx-lim-attrs ctx))) (if (fx> la 7) 7 la)))
-                                          (acfg (if skip-a 0 (fxor (fxshl lim7 29) (if fast-m 17246978048 0))))
-                                          ((ma !i64-vec)
-                                           (cond (no-a m)
-                                                 (fast-1 (fp-put-attr m blk0 (fx+ fb 1) (fx+ fb 6) (fx+ fb 8) vb0))
-                                                 (fast-m (fp-attrs-clean (fp-put-attr m blk0 (fx+ fb 1) (fx+ fb 6) (fx+ fb 8) vb0) s (fx+ vb0 1) blk0 cls0 acfg))
-                                                 (t (fp-attrs-clean m s fb blk0 0 acfg))))
-                                          (hit-e (and (not skip-a) (fx= (d/reg ma tmp0) -2)))
-                                          (ep0 (if hit-e (strbuf-len pool) 0))
-                                          ((pool1 !strbuf) (if (not hit-e) pool (let* ((ai (d/reg ma tmp1)) (p (fx+ blk0 (fx+ (fxshl ai 1) ai)))) (ent/html-decode-into-buf pool s (d/attr-va ma p) (d/attr-vb ma p) -1 t))))
-                                          ((m1 !i64-vec) (if (not hit-e) ma (fp-resume-ent-attr ma s blk0 acfg ep0 (strbuf-len pool1))))
-                                          (nx0 (cond (no-a (fx+ fb 1)) (fast-1 (fx+ vb0 2)) (t (d/reg m1 tmp0)))))
-                                     (if (fx< nx0 0) (fp-bail ctx s m1 pool1 pos cur clast heap nodes st)
-                                       (let* ((acnt (cond (no-a 0) (fast-1 1) (t (d/reg m1 tmp1)))) (cls (cond (no-a 0) (fast-1 cls0) (t (d/reg m1 tmp2))))
-                                              (nh (fx+ heap (fx+ 14 (fx+ (fxshl acnt 1) acnt))))
-                                              (rr (if (fx= kind 4) (fp-raw-scan s nx0 n tid cat) 0)))
-                                         (if (fx< rr 0) (fp-bail ctx s m1 pool1 pos cur clast heap nodes st)
-                                           (let* ((te (fxand rr 33554431)) (rnx (fxshr rr 25))
-                                                  (leaf-ok (and (fx= kind 1) (fx< nx0 n) (or (and (or (fx= mode 6) (fx= mode 14)) (or (fx<= cat 7) (fx= cat 13))) (and (fx= mode 13) (fx= cat 25)))))
-                                                  (tr (cond ((fx= kind 4) te) ((and leaf-ok (fx= (byte s nx0) 60)) nx0) (leaf-ok (fp-scan-text s nx0 n 1)) (t 0)))
-                                                  (lt (if (fx>= tr 0) tr (let ((k (bytes-find-byte s (fx- 0 tr) 60))) (if (fx< k 0) n k))))
-                                                  (clx (cond ((fx= kind 4) rnx) ((and leaf-ok (fx< (fx+ lt 1) n) (fx= (byte s (fx+ lt 1)) 47)) (fp-match-close! s n lt tid (fpctx-clens ctx) (fpctx-cwords ctx))) (t -1)))
-                                                  ((ord1 !i64-vec) (fp-put-ord ord ok (fxor (fxshl heap 20) tid) cls cur-anc))
-                                                  (hc (fxor heap (fxshl cur 25)))
-                                                  (ctan (fxor (fxor (fx+ clast 1) (fxshl tid 24)) (fxor (fxshl acnt 36) (fxshl nodes 39)))))
-                                             (cond
-                                               ((fx= kind 2) (fp-loop ctx s (fp-cold-leaf m1 cls cur-anc hc ctan -1) pool1 ord1 nx0 cur heap cur-anc nh (fx+ no 6291457) (fp-pack-st sp nm nf ct)))
-                                               ((fx>= clx 0)
-                                                (let ((st0 (if (fx= kind 4) (fp-pack-st sp nm nf ct) (fxand st (if (or (fx= cat 5) (fx= cat 13)) 4503599610593279 4503599627370495)))))
-                                                  (if (fx<= lt nx0)
-                                                    (fp-loop ctx s (fp-cold-leaf m1 cls cur-anc hc ctan -1) pool1 ord1 clx cur heap cur-anc nh (fx+ no 6291457) st0)
-                                                    (let* ((raw-ent (and (fx= kind 4) (fx= cat 17)))
-                                                           (j0 (cond ((fx= kind 4) (if raw-ent (let ((a (bytes-find-byte-in s nx0 lt 38))) (if (fx< a 0) lt a)) lt))
-                                                                     ((fx< tr 0) (fx- -1 tr))
-                                                                     (t lt)))
-                                                           (dec? (fx< j0 lt))
-                                                           (st1 (if (and (not (fx= kind 4)) (fx= (fxand (fxshr st0 24) 1) 1) (or dec? (not (fp-ws-only? s nx0 lt)))) (fxand st0 (fxxor -1 (fxshl 1 24))) st0))
-                                                           (p0 (if dec? (strbuf-len pool1) nx0))
-                                                           ((pool2 !strbuf) (if dec? (ent/html-decode-into-buf pool1 s nx0 lt j0 nil) pool1))
-                                                           (p1b (if dec? (strbuf-len pool2) lt)))
-                                                      (if (fx>= p1b 33554432) (fp-bail ctx s m1 pool2 pos cur clast heap nodes st)
-                                                        (fp-loop ctx s (fp-cold-leaf m1 cls cur-anc hc ctan (fxor (fxor p0 (fxshl p1b 25)) (if dec? 1125899906842624 0)))
-                                                                 pool2 ord1 clx cur heap cur-anc (fx+ nh 7) (fx+ no 6291458) st1))))))
-                                               (t
-                                                (fp-loop ctx s (fp-cold-push m1 cls cur-anc hc ctan (fxor sp (fxshl kind 16))) pool1 ord1 nx0 heap -1
-                                                         (fxor cur-anc (fxor cls (html-tag-bit tid))) nh (fx+ no 6291457) (fp-pack-st (fx+ sp 1) nm nf tid)))))))))))))))))))))
+                                 (if (and (fx= kind 1) (or (fx= cpr -4) (and (fx>= vb0 0) (fx< (fx+ vb0 1) n) (fx= (byte s (fx+ vb0 1)) 62))))
+                                   (fp-fast1-step! ctx s n m pool ord pos cur clast cur-anc heap no nodes ok st sp mode tid cat fb vb0 cls0 nm nf)
+                                   (fp-slow-inline! ctx s n m pool ord pos cur clast cur-anc heap no nodes ok st sp mode ct tid cat fb cpr vb0 cls0 kind nm nf)))))))))))))
              (t (fp-bail ctx s m pool pos cur clast heap nodes st))))))))
 
   ;; Expands to a string literal of 1,024 U+FFFD replacement characters.
@@ -1520,13 +1443,14 @@
   (def- strs0 () -> (pvec str)
     (pvec-push (pvec-push (pvec-empty) (cat (bytes-byte 239) (cat (bytes-byte 191) (bytes-byte 189)))) (make-fffd-chunk)))
 
-  ;; Compact fast-path launcher: builds FpCtx and enters fp-loop with zero-copy `ord`.
+  ;; Compact fast-path launcher: builds FpCtx and enters fp-loop with zero-copy `ord` and right-sized entity pool.
   (def- html-parse-opts-fast ((s str) (n i64) (m2 !i64-vec) (docid i64) (ln i64) (ld i64) (la i64)) -> (res/Result HtmlDoc str)
     (let* ((heap0 (d/reg m2 heap))
            (ctx (make-fpctx n (tg/html-fast-cat-table) (tg/html-close-len-table) (tg/html-close-words-table)
                             (d/reg m2 stack) (d/reg m2 tms) (d/reg m2 afl) ln ld la docid))
-           (oest (let ((e (fx* (fx+ (fx/ (len m2) 28) 64) 3))) (if (fx< e 768) 768 e))))
-      (fp-loop ctx s m2 (strbuf-new (fx+ (fxshr n 3) 256)) (i64-vec-make oest -1) 0 docid -1 0 heap0 1 (fxshl 1 24))))
+           (oest (let ((e (fx* (fx+ (fx/ (len m2) 28) 64) 3))) (if (fx< e 768) 768 e)))
+           (pest (let ((p (fx+ (fxshr n 2) 256))) (if (fx> p 2097152) 2097152 p))))
+      (fp-loop ctx s m2 (strbuf-new pest) (i64-vec-make oest -1) 0 docid -1 0 heap0 1 (fxshl 1 24))))
 
   ;; Parses a complete document under limits (single-pass fast path with seamless WHATWG fallback).
   (def html-parse-opts ((src str) (lim HtmlLimits)) -> (res/Result HtmlDoc str)
@@ -1535,7 +1459,7 @@
              (ld (htmllimits-depth lim)) (ln (htmllimits-nodes lim)) (la (htmllimits-attrs lim))
              (fast? (and (fx>= n 15) (fx< n 33554432) (fx= (byte s 0) 60) (fx= (byte s 1) 33) (fx>= ln 8) (fx>= ld 4)
                          (fx< (bytes-find-byte s 0 0) 0)))
-             ((m !i64-vec) (d/mem-new (arena-estimate s ln (if fast? 15 24)) ld ln la (heap-cap)))
+             ((m !i64-vec) (d/mem-new (tok/tok-arena-estimate s ln (if fast? 15 24)) ld ln la (heap-cap)))
              ((m1 !i64-vec) (d/node-new m 0 0 0)) (docid (d/reg m1 tmp0))
              ((m2 !i64-vec) (d/set-reg m1 doc docid)))
         (if fast? (html-parse-opts-fast s n m2 docid ln ld la)
@@ -1563,7 +1487,7 @@
              (lc (bytes-ascii-downcase ctx))
              (t0 (tg/html-tag-id-i64 lc 0 (len lc)))
              (cns (cond ((fx= t0 (tg/tag svg)) 1) ((fx= t0 (tg/tag math)) 2) (t 0)))
-             ((m !i64-vec) (d/mem-new (arena-estimate s (htmllimits-nodes lim) 28) (htmllimits-depth lim) (htmllimits-nodes lim) (htmllimits-attrs lim) (heap-cap)))
+             ((m !i64-vec) (d/mem-new (tok/tok-arena-estimate s (htmllimits-nodes lim) 28) (htmllimits-depth lim) (htmllimits-nodes lim) (htmllimits-attrs lim) (heap-cap)))
              ((m1 !i64-vec) (d/node-new m 0 0 0)) (docid (d/reg m1 tmp0))
              ((m2 !i64-vec) (d/create-element (d/set-reg m1 doc docid) "" (pvec-empty) (if (fx> t0 0) t0 (tg/tag body)) cns nil))
              (ce (d/reg m2 tmp0))

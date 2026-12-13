@@ -5,7 +5,7 @@
   (export tk DocTok doctok-name doctok-public doctok-system doctok-force-quirks doctok-next
     tok-normalize tok-lt tok-attr tok-attr-fast tok-data-end tok-lt-or-nul-end
     tok-raw-end tok-script-end tok-doctype tok-doctype-quirks tok-fix-nul tok-name-string
-    tok-ws? tok-ci-at? tok-class)
+    tok-ws? tok-ci-at? tok-class tok-arena-estimate tok-ws-only? tok-table-flush-at?)
   (import html5_ent :as ent)
 
   ;; Expands to the literal code of a token or attribute-scan kind.
@@ -599,4 +599,58 @@
         ((and pub sys (or (string-eq-at pub 0 "-//w3c//dtd html 4.01 frameset//")
                           (string-eq-at pub 0 "-//w3c//dtd html 4.01 transitional//")))
          2)
-        (t 0)))))
+        (t 0))))
+
+  ;; Scalar tail for exact capped `<` (0x3C) counting.
+  (def- count-lt-tail ((s str) (i i64) (n i64) (acc i64) (lim i64)) -> i64
+    (if (or (fx>= i n) (fx>= acc lim)) acc
+      (count-lt-tail s (fx+ i 1) n (if (fx= (byte s i) 60) (fx+ acc 1) acc) lim)))
+
+  ;; Exact borrow-free 7-byte SWAR `<` (0x3C) counter over s[i..n) capped at lim (memchr skips `<`-free words).
+  (def- count-lt-swar ((s str) (i i64) (n i64) (acc i64) (lim i64)) -> i64
+    (cond ((fx>= acc lim) lim)
+          ((fx> (fx+ i 7) n) (count-lt-tail s i n acc lim))
+          (t (let* ((x (fxxor (bytes-u56-at s i) 16954728008924220))
+                    (z (fxand (fxxor -1 (fxor (fx- (fxor (fxand x 35887507618889599) 36170086419038336) 282578800148737) x)) 36170086419038336)))
+               (if (fx> z 0) (count-lt-swar s (fx+ i 7) n (fx+ acc (i64-popcnt z)) lim)
+                 (let ((j (bytes-find-byte-in s (fx+ i 7) n 60))) (if (fx< j 0) acc (count-lt-swar s j n acc lim))))))))
+
+  ;; 16-window trimmed-mean `<` density sampler (16 x 128 B = 2 KiB, drops top 4 windows in O(1) space).
+  (def- sample-lt-16 ((s str) (n i64) (k i64) (tot i64) (m1 i64) (m2 i64) (m3 i64) (m4 i64)) -> i64
+    (if (fx>= k 16)
+      (fx/ (fx* (fx- tot (fx+ (fx+ m1 m2) (fx+ m3 m4))) n) 1340)
+      (let* ((off (fx/ (fx* k (fx- n 128)) 15))
+             (c (count-lt-swar s off (fx+ off 128) 0 128)))
+        (cond
+          ((fx>= c m1) (sample-lt-16 s n (fx+ k 1) (fx+ tot c) c m1 m2 m3))
+          ((fx>= c m2) (sample-lt-16 s n (fx+ k 1) (fx+ tot c) m1 c m2 m3))
+          ((fx>= c m3) (sample-lt-16 s n (fx+ k 1) (fx+ tot c) m1 m2 c m3))
+          ((fx>= c m4) (sample-lt-16 s n (fx+ k 1) (fx+ tot c) m1 m2 m3 c))
+          (t (sample-lt-16 s n (fx+ k 1) (fx+ tot c) m1 m2 m3 m4))))))
+
+  ;; Arena words for an n-byte input: exact SWAR `<` count for <= 16 KiB or when the 16-window sample implies > 1 word/byte.
+  (def tok-arena-estimate ((s str) (max-nodes i64) (per i64)) -> i64
+    (let* ((n (len s))
+           (cap-tags (if (fx< max-nodes 2000000) (fx+ max-nodes 64) 2000000))
+           (max-w (fx* cap-tags 28))
+           (ts (if (fx<= n 16384) (count-lt-swar s 0 n 0 cap-tags) (sample-lt-16 s n 0 0 0 0 0 0)))
+           (tags0 (if (and (fx> n 16384) (fx> (fx* ts per) n)) (count-lt-swar s 0 n 0 cap-tags) ts))
+           (tags (if (fx> tags0 cap-tags) cap-tags tags0))
+           (a0 (fx* tags per))
+           (a (if (fx> a0 max-w) max-w a0))
+           (b0 (fxshr n 3))
+           (b (if (fx> b0 max-w) max-w b0)))
+      (if (fx> a b) a b)))
+
+  ;; True when all bytes of s[i..b) are HTML ASCII whitespace.
+  (def tok-ws-only? ((s str) (i i64) (b i64)) -> bool
+    (if (fx>= i b) t (and (tok-ws? (byte s i)) (tok-ws-only? s (fx+ i 1) b))))
+
+  ;; True when the bytes at lt start a token that flushes pending table character tokens.
+  (def tok-table-flush-at? ((s str) (lt i64) (n i64)) -> bool
+    (or (fx>= lt n)
+        (and (fx< (fx+ lt 1) n)
+             (let ((c (byte s (fx+ lt 1))))
+               (or (and (fx>= c 97) (fx<= c 122)) (fx= c 33)
+                   (and (fx= c 47) (fx< (fx+ lt 2) n)
+                        (let ((c2 (byte s (fx+ lt 2)))) (and (fx>= c2 97) (fx<= c2 122))))))))))

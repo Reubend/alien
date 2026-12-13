@@ -13,7 +13,9 @@
     in-scope node-in-scope heading-in-scope last-tag-index boundary? special-tag? gen-implied gen-implied-thorough pop-until-tag pop-until-node
     pop-until-heading close-p insert-loc append-child insert-before detach-node insert-chars insert-chars-fast insert-comment
     create-element clone-element insert-element insert-node-at reset-mode reconstruct-afe html-elem? is-tag?
-    special? set-reg reg ws-only? first-non-ws text-append-piece node-magic set-redo redo-at set-use insert-ws-runs)
+    special? set-reg reg ws-only? first-non-ws text-append-piece node-magic set-redo redo-at set-use insert-ws-runs
+    fp-resize-i64 fp-fill-neg1 fp-flush-lasts
+    fp-put-ord fp-put-attr fp-ret3 fp-put-attr-ret3 fp-slow-ret fp-put-plain-text fp-cold-text)
   (import html5_tags :as tg)
   (import html5_tok :as tok)
 
@@ -1102,4 +1104,67 @@
              ((m2 !i64-vec) (clone-element m1 e))
              (c (reg m2 tmp0))
              ((m3 !i64-vec) (push-open (insert-before m2 par c ref) c)))
-        (reconstruct-from (afl-set m3 i c) (fx+ i 1) n)))))
+        (reconstruct-from (afl-set m3 i c) (fx+ i 1) n))))
+
+  ;; Copies src[i..n) into dst using 4x unrolling for fast-path arena growth.
+  (def- fp-copy-i64 ((dst !i64-vec) (src i64-vec) (i i64) (n i64)) -> !i64-vec
+    (cond
+      ((fx<= (fx+ i 4) n)
+       (fp-copy-i64 (put (put (put (put dst i (at src i)) (fx+ i 1) (at src (fx+ i 1)))
+                              (fx+ i 2) (at src (fx+ i 2))) (fx+ i 3) (at src (fx+ i 3))) src (fx+ i 4) n))
+      ((fx< i n) (fp-copy-i64 (put dst i (at src i)) src (fx+ i 1) n))
+      (t dst)))
+
+  ;; Trims or grows an affine i64-vec preserving [0..cnt) into a new vector of length new-len filled with fill.
+  (def fp-resize-i64 ((src !i64-vec) (cnt i64) (new-len i64) (fill i64)) -> !i64-vec
+    (fp-copy-i64 (i64-vec-make new-len fill) src 0 cnt))
+
+  ;; Fills m[i..e) with -1 so unused scratch words past heap stay pristine on bailout to step.
+  (def fp-fill-neg1 ((m !i64-vec) (i i64) (e i64)) -> !i64-vec
+    (if (fx>= i e) m (fp-fill-neg1 (put m i -1) (fx+ i 1) e)))
+
+  ;; Flushes deferred `last` pointers (fo offset 9) on open stack ancestors before EOF return or bailout.
+  (def- fp-flush-anc ((m !i64-vec) (sbase i64) (i i64) (lim i64)) -> !i64-vec
+    (if (fx>= i lim) m
+      (fp-flush-anc (put m (fx+ (at m (fx+ sbase i)) 9) (at m (fx+ sbase (fx+ i 1)))) sbase (fx+ i 1) lim)))
+
+  ;; Flushes deferred `last` pointers (fo offset 9) on docid, open stack ancestors, and cur.
+  (def fp-flush-lasts ((m !i64-vec) (sbase i64) (docid i64) (sp i64) (cur i64) (clast i64)) -> !i64-vec
+    (let* (((m0 !i64-vec) (if (fx>= clast 0) (put m (fx+ cur 9) clast) m))
+           ((m1 !i64-vec) (if (fx> sp 0) (put m0 (fx+ docid 9) (at m0 sbase)) m0)))
+      (if (fx> sp 1) (fp-flush-anc m1 sbase 0 (fx- sp 1)) m1)))
+
+  ;; Writes one 3-word pre-order element entry into the selector order vector (kept out of fp-loop for L1i residency).
+  (def fp-put-ord ((ord !i64-vec) (ok i64) (id-tag i64) (cls i64) (anc i64)) -> !i64-vec
+    (put (put (put ord ok id-tag) (fx+ ok 1) cls) (fx+ ok 2) anc))
+
+  ;; Writes one 3-word packed attribute slot at p (src word 0 already initialized to -1 in the arena).
+  (def fp-put-attr ((m !i64-vec) (p i64) (na i64) (nb i64) (va i64) (vb i64)) -> !i64-vec
+    (put (put m (fx+ p 1) (attr-pack-span na nb)) (fx+ p 2) (attr-pack-span va vb)))
+
+  ;; Writes the 3 return registers (tmp0, tmp1, tmp2) of fp-attrs-clean in one out-of-line call.
+  (def fp-ret3 ((m !i64-vec) (r0 i64) (r1 i64) (r2 i64)) -> !i64-vec
+    (set-reg (set-reg (set-reg m tmp0 r0) tmp1 r1) tmp2 r2))
+
+  ;; Writes one 3-word packed attribute at p and the 3 return registers of fp-attrs-clean in one call.
+  (def fp-put-attr-ret3 ((m !i64-vec) (p i64) (na-nb i64) (va-vb i64) (r0-r1 i64) (r2 i64)) -> !i64-vec
+    (set-reg (set-reg (set-reg (put (put m (fx+ p 1) na-nb) (fx+ p 2) va-vb) tmp0 (fxand r0-r1 33554431)) tmp1 (fxshr r0-r1 25)) tmp2 r2))
+
+  ;; Writes the 5 return registers (tmp0, tmp1, tmp2, ra, res) of fp-start-slow in one out-of-line call.
+  (def fp-slow-ret ((m !i64-vec) (nx i64) (cc1 i64) (ht i64) (st1 i64) (cls i64)) -> !i64-vec
+    (set-reg (set-reg (set-reg (set-reg (set-reg m tmp0 nx) tmp1 cc1) tmp2 ht) ra st1) res cls))
+
+  ;; Writes one compact 7-word plain-text node (src=-1 & next=-1 already in arena, a|b<<28 in word 5).
+  (def fp-put-plain-text ((m !i64-vec) (h i64) (cur i64) (clast i64) (a i64) (b i64) (idx0 i64)) -> !i64-vec
+    (let ((lnk (if (fx< clast 0) (fx+ cur 8) (fx+ clast 3))))
+      (put (put (put (put (put (put m h (fx+ (node-magic) 66)) (fx+ h 2) cur)
+                          (fx+ h 4) clast) (fx+ h 5) (attr-pack-span a b)) (fx+ h 6) idx0) lnk h)))
+
+  ;; Writes one compact 7-word text node for non-body whitespace or entity-decoded text runs.
+  (def fp-cold-text ((m !i64-vec) (hc i64) (clast i64) (ab i64) (nodes i64)) -> !i64-vec
+    (let* ((h (fxand hc 33554431)) (cur (fxshr hc 25))
+           (a (fxand ab 33554431)) (b (fxand (fxshr ab 25) 33554431))
+           (src (if (fx>= ab 1125899906842624) 2 -1))
+           (lnk (if (fx< clast 0) (fx+ cur 8) (fx+ clast 3))))
+      (put (put (put (put (put (put (put m h (fx+ (node-magic) 66)) (fx+ h 1) src) (fx+ h 2) cur)
+                               (fx+ h 4) clast) (fx+ h 5) (attr-pack-span a b)) (fx+ h 6) nodes) lnk h))))

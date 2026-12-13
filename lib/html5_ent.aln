@@ -614,15 +614,26 @@ zscr:1D4CF zwj:200D zwnj:200C")
       ((fx= (byte s i) 38) i)
       (t (find-amp-short s (fx+ i 1) b))))
 
-  ;; Fast next-`&` finder inside s[i..b): 1-word SWAR inline, then SSE2/AVX2 bounded bytes-find-byte-in.
+  ;; Compile-time 8-byte little-endian splat of octet b into an unsigned 64-bit integer literal.
+  (defmacro u64-splat (b)
+    (let ((go (lambda (me k acc) (if (= k 0) acc (me me (- k 1) (+ (* acc 256) b))))))
+      (go go 8 0)))
+
+  ;; Fast next-`&` finder inside s[i..b): 2-word (16B) unboxed u64 SWAR inline, then SSE2/AVX2 bounded bytes-find-byte-in.
   (defmacro find-amp-in (s i b)
     `(let ((fa--rem (fx- ,b ,i)))
-       (if (fx>= fa--rem 7)
-         (let* ((fa--w (fxxor (bytes-u56-at ,s ,i) (lit-le "&&&&&&&")))
-                (fa--h (fxand (fxand (fx- fa--w 282578800148737) (fxxor -1 fa--w)) 36170086419038336)))
-           (if (not (fx= fa--h 0))
+       (if (fx>= fa--rem 8)
+         (let* ((fa--w (u64-xor (bytes-u64-at ,s ,i) (u64 (u64-splat 38))))
+                (fa--h (u64-and (u64-and (u64- fa--w (u64 (u64-splat 1))) (u64-not fa--w)) (u64 (u64-splat 128)))))
+           (if (not (u64= fa--h (u64 0)))
              (fx+ ,i (fxshr (i64-ctz fa--h) 3))
-             (let ((fa--k (bytes-find-byte-in ,s (fx+ ,i 7) ,b 38))) (if (fx< fa--k 0) ,b fa--k))))
+             (if (fx>= fa--rem 16)
+               (let* ((fa--w2 (u64-xor (bytes-u64-at ,s (fx+ ,i 8)) (u64 (u64-splat 38))))
+                      (fa--h2 (u64-and (u64-and (u64- fa--w2 (u64 (u64-splat 1))) (u64-not fa--w2)) (u64 (u64-splat 128)))))
+                 (if (not (u64= fa--h2 (u64 0)))
+                   (fx+ (fx+ ,i 8) (fxshr (i64-ctz fa--h2) 3))
+                   (let ((fa--k (bytes-find-byte-in ,s (fx+ ,i 16) ,b 38))) (if (fx< fa--k 0) ,b fa--k))))
+               (find-amp-short ,s (fx+ ,i 8) ,b))))
          (if (or (fx<= fa--rem 0) (fx= (byte ,s ,i) 38)) (if (fx<= fa--rem 0) ,b ,i) (find-amp-short ,s (fx+ ,i 1) ,b)))))
 
   ;; Inline macro version of fast-ent-pack for zero-call hot decoding of the 14 most frequent entities.
@@ -758,16 +769,36 @@ zscr:1D4CF zwj:200D zwnj:200C")
   (def- ent-cold-pair-nx ((s str) (j i64) (b i64) (attr bool)) -> i64
     (bind (_c1 _c2 nx) (ref-end s j b attr) nx))
 
-  ;; Ultra-compact L1i-resident bind-free strictly self-tail-recursive entity decoder (1 unified fast-ent-utf8 call!).
-  (def- decode-buf-loop ((sb !strbuf) (s str) (i i64) (b i64) (j0 i64) (attr bool)) -> !strbuf
+  ;; Compile-time 8-byte little-endian splat of octet b into an unsigned 64-bit integer literal.
+  (defmacro ent-u64-splat (b)
+    (let ((go (lambda (me k acc) (if (= k 0) acc (me me (- k 1) (+ (* acc 256) b))))))
+      (go go 8 0)))
+
+  ;; Branch-compact 0..7-byte copy from s[i..i+k) into sb (zero indirect jump table, zero rt_fbip_strbuf_push_slice).
+  (defmacro ent-push-lt8! (sb s i k)
+    `(let ((ep--k ,k))
+       (if (fx<= ep--k 0) ,sb
+         (let* ((ep--i ,i)
+                ((ep--s1 !strbuf) (if (fx>= ep--k 4) (strbuf-push-u32! ,sb (bytes-u32-at ,s ep--i)) ,sb))
+                (ep--i1 (if (fx>= ep--k 4) (fx+ ep--i 4) ep--i))
+                (ep--r1 (fxand ep--k 3))
+                ((ep--s2 !strbuf) (if (fx>= ep--r1 2) (strbuf-push-u16! ep--s1 (bytes-u16-at ,s ep--i1)) ep--s1))
+                (ep--i2 (if (fx>= ep--r1 2) (fx+ ep--i1 2) ep--i1)))
+           (if (fx= (fxand ep--r1 1) 1) (strbuf-push-byte! ep--s2 (byte ,s ep--i2)) ep--s2)))))
+
+  ;; Tiny scalar `&` finder over 1..7 trailing bytes s[i..b); returns index of `&` or b.
+  (def- find-amp-tail ((s str) (i i64) (b i64)) -> i64
+    (cond
+      ((fx>= i b) b)
+      ((fx= (byte s i) 38) i)
+      (t (find-amp-tail s (fx+ i 1) b))))
+
+  ;; Cold helper for the final 1..7 trailing bytes of decode-buf-loop (keeps the hot 8B u64 SWAR loop compact in L1i).
+  (def- decode-buf-tail ((sb !strbuf) (s str) (i i64) (b i64) (attr bool)) -> !strbuf
     (if (fx>= i b)
       sb
-      (let* ((j (if (fx>= j0 0) j0 (find-amp-in s i b)))
-             ((sb1 !strbuf)
-              (cond
-                ((fx<= j i) sb)
-                ((fx= (fx- j i) 1) (strbuf-push-byte! sb (byte s i)))
-                (t (strbuf-push-slice! sb s i j)))))
+      (let* ((j (find-amp-tail s i b))
+             ((sb1 !strbuf) (ent-push-lt8! sb s i (fx- j i))))
         (cond
           ((fx>= j b) sb1)
           ((fx>= (fx+ j 1) b) (strbuf-push-byte! sb1 38))
@@ -780,16 +811,61 @@ zscr:1D4CF zwj:200D zwnj:200C")
                              ((fx< u 65536) (strbuf-push-u16! sb1 u))
                              ((fx< u 16777216) (strbuf-push-byte! (strbuf-push-u16! sb1 (fxand u 65535)) (fxshr u 16)))
                              (t (strbuf-push-u32! sb1 u)))))
-                 (decode-buf-loop sb2 s (fx+ j (fxshr pk 32)) b -1 attr))
+                 (decode-buf-tail sb2 s (fx+ j (fxshr pk 32)) b attr))
                (let ((ck (ent-cold-pack s j b attr)))
                  (if (fx< ck 0)
-                   (decode-buf-loop (ent-cold-pair-push sb1 s j b attr) s (ent-cold-pair-nx s j b attr) b -1 attr)
+                   (decode-buf-tail (ent-cold-pair-push sb1 s j b attr) s (ent-cold-pair-nx s j b attr) b attr)
                    (let ((cp (fx- (fxand ck 4194303) 1)))
-                     (decode-buf-loop (if (fx< cp 0) (strbuf-push-byte! sb1 38) (html-push-utf8 sb1 cp)) s (fxshr ck 22) b -1 attr)))))))))))
+                     (decode-buf-tail (if (fx< cp 0) (strbuf-push-byte! sb1 38) (html-push-utf8 sb1 cp)) s (fxshr ck 22) b attr)))))))))))
 
-  ;; Decodes NUL-free s[i..b) directly into sb with first `&` at j0 via private zero-guard decode-buf-loop.
+  ;; Single-pass L1i-compact 5-arg unboxed u64 SWAR streaming entity decoder: inline 1-load u56 fast path for the 8 hottest
+  ;; HTML5 named entities (~88% of all refs, zero calls to fast-ent-utf8!).
+  (def- decode-buf-loop ((sb !strbuf) (s str) (i i64) (b i64) (attr bool)) -> !strbuf
+    (if (fx> (fx+ i 8) b)
+      (decode-buf-tail sb s i b attr)
+      (let* ((w (bytes-u64-at s i))
+             (x (u64-xor w (u64 (ent-u64-splat 38))))
+             (h (u64-and (u64-and (u64- x (u64 (ent-u64-splat 1))) (u64-not x)) (u64 (ent-u64-splat 128)))))
+        (if (u64= h (u64 0))
+          (decode-buf-loop (strbuf-push-u64! sb w) s (fx+ i 8) b attr)
+          (let* ((k (fxshr (i64-ctz h) 3))
+                 (j (fx+ i k))
+                 ((sb1 !strbuf) (ent-push-lt8! sb s i k)))
+            (if (fx<= (fx+ j 8) b)
+              (let ((w7 (bytes-u56-at s (fx+ j 1))))
+                (cond
+                  ((fx= (fxand w7 16777215) (lit-le "lt;")) (decode-buf-loop (strbuf-push-byte! sb1 60) s (fx+ j 4) b attr))
+                  ((fx= (fxand w7 16777215) (lit-le "gt;")) (decode-buf-loop (strbuf-push-byte! sb1 62) s (fx+ j 4) b attr))
+                  ((fx= (fxand w7 4294967295) (lit-le "amp;")) (decode-buf-loop (strbuf-push-byte! sb1 38) s (fx+ j 5) b attr))
+                  ((fx= (fxand w7 1099511627775) (lit-le "quot;")) (decode-buf-loop (strbuf-push-byte! sb1 34) s (fx+ j 6) b attr))
+                  ((fx= (fxand w7 1099511627775) (lit-le "nbsp;")) (decode-buf-loop (strbuf-push-u16! sb1 41154) s (fx+ j 6) b attr))
+                  ((fx= (fxand w7 1099511627775) (lit-le "copy;")) (decode-buf-loop (strbuf-push-u16! sb1 43458) s (fx+ j 6) b attr))
+                  ((fx= (fxand w7 281474976710655) (lit-le "mdash;"))
+                   (decode-buf-loop (strbuf-push-byte! (strbuf-push-u16! sb1 32994) 148) s (fx+ j 7) b attr))
+                  ((fx= w7 (lit-le "hellip;"))
+                   (decode-buf-loop (strbuf-push-byte! (strbuf-push-u16! sb1 32994) 166) s (fx+ j 8) b attr))
+                  (t
+                   (let ((pk (fast-ent-utf8 s j b)))
+                     (if (not (fx= pk 0))
+                       (let* ((u (fxand pk 4294967295))
+                              ((sb2 !strbuf)
+                               (cond ((fx< u 256) (strbuf-push-byte! sb1 u))
+                                     ((fx< u 65536) (strbuf-push-u16! sb1 u))
+                                     ((fx< u 16777216) (strbuf-push-byte! (strbuf-push-u16! sb1 (fxand u 65535)) (fxshr u 16)))
+                                     (t (strbuf-push-u32! sb1 u)))))
+                         (decode-buf-loop sb2 s (fx+ j (fxshr pk 32)) b attr))
+                       (let ((ck (ent-cold-pack s j b attr)))
+                         (if (fx< ck 0)
+                           (decode-buf-loop (ent-cold-pair-push sb1 s j b attr) s (ent-cold-pair-nx s j b attr) b attr)
+                           (let ((cp (fx- (fxand ck 4194303) 1)))
+                             (decode-buf-loop (if (fx< cp 0) (strbuf-push-byte! sb1 38) (html-push-utf8 sb1 cp)) s (fxshr ck 22) b attr)))))))))
+              (decode-buf-tail sb1 s j b attr)))))))
+
+  ;; Decodes NUL-free s[i..b) directly into sb with first `&` at j0 via single-pass u64 SWAR decode-buf-loop.
   (def html-decode-into-buf ((sb !strbuf) (s str) (i i64) (b i64) (j0 i64) (attr bool)) -> !strbuf
-    (decode-buf-loop sb s i b j0 attr))
+    (if (and (fx>= j0 i) (fx> (fx- j0 i) 15))
+      (decode-buf-loop (strbuf-push-slice! sb s i j0) s j0 b attr)
+      (decode-buf-loop sb s i b attr)))
 
   ;; Inline sanitizer-escape append for one decoded Unicode scalar cp into sb.
   (defmacro push-esc-cp! (sb cp attr?)
