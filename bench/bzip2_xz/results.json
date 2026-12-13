@@ -1,228 +1,228 @@
 {
   "c_sanitizers": "n/a (system bzip2/xz CLI)",
-  "cpu": 48,
+  "cpu": 140,
   "input_bytes": 2097152,
   "input_sha256": "3cbbf39c764eb6a497880a16f6fbeb8f8c1d0a17e5bda66e7625fa4db95f0b2b",
   "results": [
     {
       "format": "bzip2",
       "implementation": "Alien",
-      "median_ms": 154.155696,
-      "median_ns": 154155696,
-      "median_us": 154155,
+      "median_ms": 160.104634,
+      "median_ns": 160104634,
+      "median_us": 160104,
       "mib_s": 12,
       "operation": "enc",
       "output_bytes": 109395,
       "samples_ns": [
-        153789134,
-        153736996,
-        157829750,
-        154155696,
-        155536095
+        142430543,
+        165479913,
+        158590340,
+        160104634,
+        163790695
       ]
     },
     {
       "format": "bzip2",
       "implementation": "CLI",
-      "median_ms": 174.271098,
-      "median_ns": 174271098,
-      "median_us": 174271,
+      "median_ms": 176.591647,
+      "median_ns": 176591647,
+      "median_us": 176591,
       "mib_s": 11,
       "operation": "enc",
       "output_bytes": 76572,
       "samples_ns": [
-        171798664,
-        174271098,
-        177095491,
-        172130534,
-        194648874
+        173988135,
+        176591647,
+        176732660,
+        175676190,
+        176968106
       ]
     },
     {
       "format": "bzip2",
       "implementation": "Alien",
-      "median_ms": 55.135285,
-      "median_ns": 55135285,
-      "median_us": 55135,
-      "mib_s": 36,
+      "median_ms": 56.798959,
+      "median_ns": 56798959,
+      "median_us": 56798,
+      "mib_s": 35,
       "operation": "dec",
       "output_bytes": 2097152,
       "samples_ns": [
-        52205641,
-        55135285,
-        53150134,
-        55243086,
-        111671098
+        44815744,
+        71796057,
+        62050260,
+        56245631,
+        56798959
       ]
     },
     {
       "format": "bzip2",
       "implementation": "CLI",
-      "median_ms": 43.97298,
-      "median_ns": 43972980,
-      "median_us": 43972,
-      "mib_s": 45,
+      "median_ms": 45.972316,
+      "median_ns": 45972316,
+      "median_us": 45972,
+      "mib_s": 43,
       "operation": "dec",
       "output_bytes": 2097152,
       "samples_ns": [
-        43650715,
-        42700763,
-        44977012,
-        43972980,
-        73170181
+        42625800,
+        46144957,
+        45953989,
+        55284586,
+        45972316
       ]
     },
     {
       "format": "bzip2",
       "implementation": "Python",
-      "median_ms": 206.904636,
-      "median_ns": 206904636,
-      "median_us": 206904,
-      "mib_s": 9,
+      "median_ms": 197.635628,
+      "median_ns": 197635628,
+      "median_us": 197635,
+      "mib_s": 10,
       "operation": "enc",
       "output_bytes": 76572,
       "samples_ns": [
-        206189188,
-        207839784,
-        206904636,
-        206833569,
-        207238669
+        193623354,
+        198647171,
+        198717047,
+        197635628,
+        196588264
       ]
     },
     {
       "format": "bzip2",
       "implementation": "Python",
-      "median_ms": 68.117561,
-      "median_ns": 68117561,
-      "median_us": 68117,
+      "median_ms": 66.802625,
+      "median_ns": 66802625,
+      "median_us": 66802,
       "mib_s": 29,
       "operation": "dec",
       "output_bytes": 2097152,
       "samples_ns": [
-        67097493,
-        68117561,
-        67583466,
-        68873629,
-        69630620
+        63067490,
+        66802625,
+        66825800,
+        65607756,
+        68637534
       ]
     },
     {
       "format": "bzip2",
       "implementation": "Go stdlib",
-      "median_ms": 52.96799,
-      "median_ns": 52967990,
-      "median_us": 52967,
-      "mib_s": 37,
+      "median_ms": 56.225591,
+      "median_ns": 56225591,
+      "median_us": 56225,
+      "mib_s": 35,
       "operation": "dec",
       "output_bytes": 2097152,
       "samples_ns": [
-        51738037,
-        52452323,
-        52967990,
-        53147040,
-        54256381
+        51621430,
+        56611425,
+        53757764,
+        60465480,
+        56225591
       ]
     },
     {
       "format": "xz",
       "implementation": "Alien",
-      "median_ms": 26.798569,
-      "median_ns": 26798569,
-      "median_us": 26798,
-      "mib_s": 74,
+      "median_ms": 12.494498,
+      "median_ns": 12494498,
+      "median_us": 12494,
+      "mib_s": 160,
       "operation": "enc",
-      "output_bytes": 26404,
+      "output_bytes": 27376,
       "samples_ns": [
-        25109314,
-        26757087,
-        26798569,
-        27579215,
-        27707809
+        11429646,
+        12380124,
+        13546621,
+        12494498,
+        12824838
       ]
     },
     {
       "format": "xz",
       "implementation": "CLI",
-      "median_ms": 25.076234,
-      "median_ns": 25076234,
-      "median_us": 25076,
+      "median_ms": 25.080865,
+      "median_ns": 25080865,
+      "median_us": 25080,
       "mib_s": 79,
       "operation": "enc",
       "output_bytes": 27512,
       "samples_ns": [
-        23658018,
-        25070205,
-        25076234,
-        25305520,
-        26085454
+        24455267,
+        24835404,
+        26248242,
+        25157681,
+        25080865
       ]
     },
     {
       "format": "xz",
       "implementation": "Alien",
-      "median_ms": 19.101254,
-      "median_ns": 19101254,
-      "median_us": 19101,
-      "mib_s": 104,
+      "median_ms": 13.552039,
+      "median_ns": 13552039,
+      "median_us": 13552,
+      "mib_s": 147,
       "operation": "dec",
       "output_bytes": 2097152,
       "samples_ns": [
-        18550123,
-        18303643,
-        19237029,
-        19260794,
-        19101254
+        12463621,
+        12848615,
+        13552039,
+        15624877,
+        13604758
       ]
     },
     {
       "format": "xz",
       "implementation": "CLI",
-      "median_ms": 14.10671,
-      "median_ns": 14106710,
-      "median_us": 14106,
-      "mib_s": 141,
+      "median_ms": 14.660297,
+      "median_ns": 14660297,
+      "median_us": 14660,
+      "mib_s": 136,
       "operation": "dec",
       "output_bytes": 2097152,
       "samples_ns": [
-        14534243,
-        13418824,
-        13838837,
-        14106710,
-        15872209
+        13421402,
+        14547136,
+        15176238,
+        14660297,
+        15624648
       ]
     },
     {
       "format": "xz",
       "implementation": "Python",
-      "median_ms": 46.227436,
-      "median_ns": 46227436,
-      "median_us": 46227,
-      "mib_s": 43,
+      "median_ms": 48.708799,
+      "median_ns": 48708799,
+      "median_us": 48708,
+      "mib_s": 41,
       "operation": "enc",
       "output_bytes": 27512,
       "samples_ns": [
-        46227436,
-        45325317,
-        46236690,
-        46094225,
-        47078818
+        52990152,
+        51626137,
+        48708799,
+        47975319,
+        47082437
       ]
     },
     {
       "format": "xz",
       "implementation": "Python",
-      "median_ms": 36.187441,
-      "median_ns": 36187441,
-      "median_us": 36187,
-      "mib_s": 55,
+      "median_ms": 35.361881,
+      "median_ns": 35361881,
+      "median_us": 35361,
+      "mib_s": 56,
       "operation": "dec",
       "output_bytes": 2097152,
       "samples_ns": [
-        35769011,
-        36187441,
-        36165078,
-        37055320,
-        36232760
+        33853237,
+        35489835,
+        35361881,
+        35509595,
+        33891475
       ]
     }
   ],
@@ -232,9 +232,9 @@
     "alien": "-O2 --strict-types",
     "bzip2": "bzip2, a block-sorting file compressor.  Version 1.0.8, 13-Jul-2019.",
     "go": "go version go1.27.3 (Red Hat 1.27.3-1.el9) linux/amd64",
-    "python": "Python 3.14.10",
+    "python": "Python 3.9.25",
     "xz": "xz (XZ Utils) 5.2.5"
   },
-  "uptime_after": "00:55:18 up 2 days, 13:48,  0 users,  load average: 12.54, 13.35, 14.82",
-  "uptime_before": "00:55:13 up 2 days, 13:48,  0 users,  load average: 10.84, 13.03, 14.72"
+  "uptime_after": "18:24:39 up 8 days, 28 min,  3 users,  load average: 26.85, 33.54, 49.50",
+  "uptime_before": "18:24:34 up 8 days, 28 min,  3 users,  load average: 28.52, 34.08, 49.84"
 }
