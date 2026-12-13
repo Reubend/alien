@@ -118,6 +118,29 @@
       ((r/Ok v) (f64-vec-ref v 0))
       ((r/Err e) (error e)))))
 
+;; Check that seis-zoeppritz-into fails closed on invalid input without leaving stale 0.0 status or finite lanes.
+(def- zoep-into-rejects? ((in f64-vec) (out-len i64)) -> bool
+  (let ((o (ray/seis-zoeppritz-into in (f64-vec-make out-len 0.0))))
+    (and (fx= (f64-vec-len o) out-len)
+         (f64= (f64-vec-ref o (fx- out-len 1)) 1.0)
+         (let ((x (f64-vec-ref o 0))) (not (f64= (f64- x x) 0.0))))))
+
+;; Check identical media return the exact identity vector [0,0,0,0,1,0,0,0,0,0,1,0] (bitwise, +0.0 zeros) at angle.
+(def- zoep-ident-exact? ((v f64) (w f64) (rho f64) (ang f64)) -> bool
+  (let ((o (ray/seis-zoeppritz-into (f64-vec-from-list (list v w rho v w rho ang)) (f64-vec-make 13 -1.0))))
+    (and (= (f64->bits (f64-vec-ref o 0)) 0) (= (f64->bits (f64-vec-ref o 1)) 0) (= (f64->bits (f64-vec-ref o 2)) 0)
+         (= (f64->bits (f64-vec-ref o 3)) 0) (f64= (f64-vec-ref o 4) 1.0) (= (f64->bits (f64-vec-ref o 5)) 0)
+         (= (f64->bits (f64-vec-ref o 6)) 0) (= (f64->bits (f64-vec-ref o 7)) 0) (= (f64->bits (f64-vec-ref o 8)) 0)
+         (= (f64->bits (f64-vec-ref o 9)) 0) (f64= (f64-vec-ref o 10) 1.0) (= (f64->bits (f64-vec-ref o 11)) 0)
+         (= (f64->bits (f64-vec-ref o 12)) 0))))
+
+;; Check critical-angle neighborhood (base + offsets) matches seis-zoeppritz within 1e-14 on all 12 lanes.
+(def- zoep-crit-ok? ((v1 f64) (w1 f64) (r1 f64) (v2 f64) (w2 f64) (r2 f64) (base f64) (offs (list f64))) -> bool
+  (if (null offs)
+    t
+    (and (zoep-into-parity? v1 w1 r1 v2 w2 r2 (f64+ base (car offs)))
+         (zoep-crit-ok? v1 w1 r1 v2 w2 r2 base (cdr offs)))))
+
 ;; Verify Zoeppritz regime parity, monotone + LVZ hypocenter recovery, and dispersion CPS fast paths.
 (def- fast-path-regressions-ok? ((l ray/SeisLimits)) -> bool
   (let* ((m-mono (f64-vec-from-list '(4.0 4.5 2.6 2.5 6.0 6.0 3.4 2.7 30.0 7.8 4.4 3.2)))
@@ -148,17 +171,49 @@
          (hl (loc/seis-hypocenter m-lvz obs-lvz g0 20 l))
          (hn (loc/seis-hypocenter m-mono obs-noisy g0 40 l))
          (rl (dsp/seis-rayleigh-dispersion m-mono fs 0 64 l))
-         (lv (dsp/seis-love-dispersion m-mono fs 0 64 l)))
+         (lv (dsp/seis-love-dispersion m-mono fs 0 64 l))
+         (coffs (list -1e-12 -1e-14 -1e-15 -2e-16 0.0 2e-16 1e-15 1e-14 1e-12))
+         (nan (f64/ 0.0 0.0)))
     (and (zoep-into-parity? 5.0 2.9 2.6 6.8 3.9 2.9 0.0)
+         (zoep-into-parity? 5.0 2.9 2.6 6.8 3.9 2.9 -0.0)
+         (zoep-into-parity? 5.0 2.9 2.6 6.8 3.9 2.9 1e-15)
          (zoep-into-parity? 5.0 2.9 2.6 6.8 3.9 2.9 0.45)
          (zoep-into-parity? 5.0 2.9 2.6 6.8 3.9 2.9 0.92)
          (zoep-into-parity? 5.0 2.9 2.6 6.8 3.9 2.9 1.35)
          (zoep-into-parity? 5.0 2.9 2.6 6.8 3.9 2.9 1.570795)
          (zoep-into-parity? 5.0 2.9 2.6 5.0 2.9 2.6 0.5)
+         (zoep-into-parity? 5.0 2.9 2.6 5.0 3.4 2.9 0.9)
          (zoep-into-parity? 2.0 1.1 2.0 8.5 4.9 3.3 1.2)
+         (zoep-into-parity? 1e-7 5e-8 1e-7 1.5e-7 8e-8 2e-7 0.5)
+         (zoep-into-parity? 1e7 5e6 1e7 1.5e7 8e6 2e7 1.1)
+         ;; Exact P-critical, S-critical, pi/4, 1.56, and grazing neighborhoods.
+         (zoep-crit-ok? 6.0 3.2 2.6 9.0 6.5 3.1 0.7297276562269663 coffs)
+         (zoep-crit-ok? 6.0 3.2 2.6 9.0 6.5 3.1 1.1760052070951352 coffs)
+         (zoep-crit-ok? 6.0 3.2 2.6 8.0 4.5 3.1 0.848062078981481 coffs)
+         (zoep-crit-ok? 6.0 3.2 2.6 9.0 6.5 3.1 0.7853981633974483 coffs)
+         (zoep-crit-ok? 6.0 3.2 2.6 9.0 6.5 3.1 1.56 coffs)
+         (zoep-crit-ok? 6.0 3.2 2.6 9.0 6.5 3.1 1.5707963267948966 (list -1e-6 -1e-9 -1e-12 -1e-15))
          ;; Near-critical P-wave incidence where Montgomery batch reciprocals previously flipped branch sign.
-         (zoep-into-parity? 6.493760591260919 3.649929258181303 1.3344492699684942
-                            6.584347490536387 3.9313216084122815 4.174867793688556 1.404726589047294)
+         (zoep-crit-ok? 6.493760591260919 3.649929258181303 1.3344492699684942
+                        6.584347490536387 3.9313216084122815 4.174867793688556 1.404726589047294 coffs)
+         ;; Fail-closed rejections: NaN angle (including identical media), pi/2, negative angle, bad material, short buffers.
+         (zoep-into-rejects? (f64-vec-from-list (list 6.0 3.2 2.6 9.0 6.5 3.1 nan)) 13)
+         (zoep-into-rejects? (f64-vec-from-list (list 6.0 3.2 2.6 6.0 3.2 2.6 nan)) 13)
+         (zoep-into-rejects? (f64-vec-from-list (list 6.0 3.2 2.6 9.0 6.5 3.1 1.5707963267948966)) 13)
+         (zoep-into-rejects? (f64-vec-from-list (list 6.0 3.2 2.6 9.0 6.5 3.1 -1e-300)) 13)
+         (zoep-into-rejects? (f64-vec-from-list (list 6.0 3.2 2.6 9.0 6.5 3.1 (f64/ 1.0 0.0))) 13)
+         (zoep-into-rejects? (f64-vec-from-list (list 1.0e8 9.0e7 2.6 9.0 6.5 3.1 0.5)) 13)
+         (zoep-into-rejects? (f64-vec-from-list (list 6.0 9.0e-9 2.6 9.0 6.5 3.1 0.5)) 13)
+         (zoep-into-rejects? (f64-vec-from-list (list 6.0 3.2 100000000.00000001 9.0 6.5 3.1 0.5)) 13)
+         (zoep-into-rejects? (f64-vec-from-list (list 6.0 3.2 2.6 9.0 6.5 9.999999999999999e-09 0.5)) 13)
+         ;; Identical media stay the exact identity at grazing angles; S-critical routing keeps parity.
+         (zoep-ident-exact? 6.0 3.2 2.6 1.56)
+         (zoep-ident-exact? 3.6152226633540825 2.8303631385515566 1.865565378442841 1.5707963267948963)
+         (zoep-ident-exact? 1.4481618257806501e-07 1.2541449299168915e-07 1.0 1.5650)
+         (zoep-into-parity? 2.0761991382420577 0.47380420843520227 2.908417588829919
+                            4.5145545508174845 2.7621059479049013 2.6864773915341837 0.8505943296057787)
+         (zoep-into-rejects? (f64-vec-from-list (list 6.0 3.2 2.6 9.0 6.5 3.1)) 13)
+         (zoep-into-rejects? (f64-vec-from-list (list 6.0 3.2 2.6 9.0 6.5 3.1 0.5)) 12)
          ;; Non-reciprocal vmax=49.0 (49*(1/49)!=1) must keep c2=0.0 at long horizontal offsets for exact dT/dz.
          (let* ((m49 (f64-vec-from-list '(1.0 49.0 25.0 2.8 2000.0 48.0 24.0 2.7)))
                 (r49 (ray/seis-ray-traveltime m49 nil 5.0e4 0.999 1001.0 'direct 0 l))
