@@ -1014,6 +1014,13 @@
         ((and (not (fx= (sgn m0) (sgn m1))) (f64> (absf d) (f64* 3.0 (absf m0)))) (f64* 3.0 m0))
         (t d))))
 
+  ;; Cold overflow-safe weighted harmonic mean (w1+w2) / (w1/m0 + w2/m1) when w1/m0 or w2/m1 overflows on tiny slopes.
+  (def- pchip-harmonic-safe ((w1 f64) (w2 f64) (m0 f64) (m1 f64)) -> f64
+    (let* ((ws (f64+ w1 w2)) (a1 (f64/ w1 ws)) (a2 (f64/ w2 ws)))
+      (if (not (f64> (absf m0) (absf m1)))
+        (f64/ m0 (f64+ a1 (f64* a2 (f64/ m0 m1))))
+        (f64/ m1 (f64+ (f64* a1 (f64/ m1 m0)) a2)))))
+
   ;; Interior PCHIP derivatives (weighted harmonic mean of the neighbouring slopes, 0 at extrema).
   (def- pchip-interior ((dx f64-vec) (sl f64-vec) (d !f64-vec) (k i64) (n i64)) -> !f64-vec
     (if (fx>= k (fx- n 1))
@@ -1023,8 +1030,9 @@
              (v (if (or (not (fx= (sgn m1) (sgn m0))) (f64= m1 0.0) (f64= m0 0.0))
                   0.0
                   (let* ((w1 (f64+ (f64* 2.0 h1) h0))
-                         (w2 (f64+ h1 (f64* 2.0 h0))))
-                    (f64/ 1.0 (f64/ (f64+ (f64/ w1 m0) (f64/ w2 m1)) (f64+ w1 w2)))))))
+                         (w2 (f64+ h1 (f64* 2.0 h0)))
+                         (raw (f64/ 1.0 (f64/ (f64+ (f64/ w1 m0) (f64/ w2 m1)) (f64+ w1 w2)))))
+                    (if (or (f64= raw 0.0) (not (finite-p raw))) (pchip-harmonic-safe w1 w2 m0 m1) raw)))))
         (pchip-interior dx sl (f64-vec-set d k v) (fx+ k 1) n))))
 
   ;; Single-pass PCHIP builder for ordinary-scale n >= 4: checks strict knot increase inline, computes interior
@@ -1043,8 +1051,9 @@
           (let* ((yk2 (f64-vec-ref y i2))
                  (m1 (f64/ (f64- yk2 yk1) h1))
                  (dk1 (if (or (and (f64> m0 0.0) (f64> m1 0.0)) (and (f64< m0 0.0) (f64< m1 0.0)))
-                        (let ((w1 (f64+ (f64* 2.0 h1) h0)) (w2 (f64+ h1 (f64* 2.0 h0))))
-                          (f64/ 1.0 (f64/ (f64+ (f64/ w1 m0) (f64/ w2 m1)) (f64+ w1 w2))))
+                        (let* ((w1 (f64+ (f64* 2.0 h1) h0)) (w2 (f64+ h1 (f64* 2.0 h0)))
+                               (raw (f64/ 1.0 (f64/ (f64+ (f64/ w1 m0) (f64/ w2 m1)) (f64+ w1 w2)))))
+                          (if (or (f64= raw 0.0) (not (finite-p raw))) (pchip-harmonic-safe w1 w2 m0 m1) raw))
                         0.0))
                  (tt (f64/ (f64- (f64+ dk dk1) (f64* 2.0 m0)) h0))
                  (k (fxshl i 2)))

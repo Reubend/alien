@@ -211,18 +211,55 @@
         (cat "QUAD_EDGE_FAILED index=" (str i) " seed=" (str next))
         (fuzz (fx+ i 1) n next (fx+ ok res) c)))))
 
+;; Absolute value helper for deterministic extreme-scale quadrature regressions.
+(def- qabs ((x f64)) -> f64 (if (f64< x 0.0) (f64- 0.0 x) x))
+
+;; Deterministic extreme-scale regressions for QAWC/QAWO/QAGS/tanh-sinh on wide +-1e308 spans and subnormal integrands.
+(def- extreme-quad-checks ((lim qk/QuadLimits)) -> str
+  (let* ((ok-qawc (match (qo/quad-qawc (lambda ((x f64)) -> f64 (f64/ x 1.0e308)) -1.0e308 1.0e308 1.0e307 1.0e-10 1.0e-10 50 lim)
+                    ((r/Ok res) (and (qk/quad-result-converged? res)
+                                     (f64< (qabs (f64- (qk/quad-result-value res) 1.979932930453785)) 1.0e-8)))
+                    ((r/Err _) nil)))
+         (ok-qawo1 (match (qo/quad-qawo (lambda ((x f64)) -> f64 1.0e308) 0.0 1.0 10.0 'cos 0.0 1.0e-8 50 lim)
+                     ((r/Ok res) (and (qk/quad-result-converged? res)
+                                      (f64< (qabs (f64- (qk/quad-result-value res) -5.440211108893698e306)) 1.0e299)))
+                     ((r/Err _) nil)))
+         (ok-qawo2 (match (qo/quad-qawo (lambda ((x f64)) -> f64 1.0e-308) -1.0e308 1.0e308 1.0e-307 'cos 1.0e-8 1.0e-8 50 lim)
+                     ((r/Ok res) (and (qk/quad-result-converged? res)
+                                      (f64< (qabs (f64- (qk/quad-result-value res) -0.10880422217787396)) 1.0e-6)))
+                     ((r/Err _) nil)))
+         (ok-qags (match (qk/quad-qags (lambda ((x f64)) -> f64 (f64* 1.0e-308 (f64/ (qabs x) 1.0e308))) -1.0e308 1.0e308 1.0e-8 1.0e-8 100 lim)
+                    ((r/Ok res) (and (qk/quad-result-converged? res)
+                                     (f64< (qabs (f64- (qk/quad-result-value res) 1.0)) 1.0e-6)))
+                    ((r/Err _) nil)))
+         (ok-tsd (match (qk/quad-tanh-sinh-dist (lambda ((x f64) (dl f64) (dr f64)) -> f64
+                                                  (if (and (f64= (f64- dl dl) 0.0) (f64= (f64- dr dr) 0.0)) 1.0e-308 (f64/ 0.0 0.0)))
+                          -8.0e307 8.0e307 1.0e-8 1.0e-8 8 lim)
+                   ((r/Ok res) (and (qk/quad-result-converged? res)
+                                    (f64< (qabs (f64- (qk/quad-result-value res) 1.6)) 1.0e-6)))
+                   ((r/Err _) nil)))
+         (ok-tsub (match (qk/quad-tanh-sinh-dist (lambda ((x f64) (dl f64) (dr f64)) -> f64 1.0e-318) 0.0 1.0 0.0 1.0e-4 8 lim)
+                    ((r/Ok res) (and (qk/quad-result-converged? res)
+                                     (f64< (qabs (f64- (qk/quad-result-value res) 1.0e-318)) 1.0e-320)))
+                    ((r/Err _) nil))))
+    (cond ((not ok-qawc) "qawc-wide-1e308") ((not ok-qawo1) "qawo-f-1e308") ((not ok-qawo2) "qawo-wide-1e308")
+          ((not ok-qags) "qags-wide-1e308") ((not ok-tsd) "ts-dist-wide") ((not ok-tsub) "ts-dist-subnorm") (t ""))))
+
 ;; Builds shared fixtures and runs n trials.
 (def- run-edge ((n i64)) -> str
-  (let ((lim (qk/quad-default-limits)))
-    (match (qk/quad-limits 200 1000 32)
-      ((r/Err _) "QUAD_EDGE_FAILED tiny-lim")
-      ((r/Ok tlim)
-       (match (qo/quad-gauss-legendre 4 lim)
-         ((r/Err _) "QUAD_EDGE_FAILED gl4")
-         ((r/Ok gl4)
-          (fuzz 0 n 918273645 0
-            (make-corpus lim tlim (fv 0.0 0.0) (fv 1.0 1.0)
-              (fv 0.0 0.0 0.0) (fv 1.0 1.0 1.0) (fv 0.25 0.75) gl4))))))))
+  (let* ((lim (qk/quad-default-limits))
+         (ex (extreme-quad-checks lim)))
+    (if (fx> (len ex) 0)
+      (cat "QUAD_EDGE_FAILED " ex)
+      (match (qk/quad-limits 200 1000 32)
+        ((r/Err _) "QUAD_EDGE_FAILED tiny-lim")
+        ((r/Ok tlim)
+         (match (qo/quad-gauss-legendre 4 lim)
+           ((r/Err _) "QUAD_EDGE_FAILED gl4")
+           ((r/Ok gl4)
+            (fuzz 0 n 918273645 0
+              (make-corpus lim tlim (fv 0.0 0.0) (fv 1.0 1.0)
+                (fv 0.0 0.0 0.0) (fv 1.0 1.0 1.0) (fv 0.25 0.75) gl4)))))))))
 
 ;; Full 56,000-trial native edge suite (tested at -O2 and -O2 GC64K).
 (def main () -> str (run-edge 56000))

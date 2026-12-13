@@ -424,6 +424,18 @@
       (assert-true (f64= (f64-vec-ref (fft/complexvec-re r1009) 1) 0.0)
         "bluestein subnormal n=1009 bin1 re==0")
       (assert-true (f64= (f64-vec-ref (fft/complexvec-re rt5) 0) 5.0e-324) "bluestein subnormal n=5 ifft roundtrip"))
+    ;; Extreme-scale 1e308 rfft/irfft/ifft roundtrips across pow2 (n=4), odd (n=5), and non-pow2 even (n=6) lengths.
+    (let* ((e4 (f64-vec-set (f64-vec-make 4 0.0) 0 1.0e308))
+           (r4 (ok-v (fft/irfft (ok-cv (fft/rfft e4) "rfft 1e308 n=4") 4) "irfft 1e308 n=4"))
+           (e5 (f64-vec-set (f64-vec-make 5 0.0) 0 1.0e308))
+           (r5 (ok-v (fft/irfft (ok-cv (fft/rfft e5) "rfft 1e308 n=5") 5) "irfft 1e308 n=5"))
+           (e6 (f64-vec-set (f64-vec-make 6 0.0) 0 1.0e308))
+           (r6 (ok-v (fft/irfft (ok-cv (fft/rfft e6) "rfft 1e308 n=6") 6) "irfft 1e308 n=6"))
+           (c4 (ok-cv (fft/ifft (ok-cv (fft/fft (ok-cv (fft/complex-vec-from-real e4) "cvec 1e308 n=4")) "fft 1e308 n=4")) "ifft 1e308 n=4")))
+      (assert-true (f64< (fabs (f64- (f64-vec-ref r4 0) 1.0e308)) 1.0e294) "irfft(rfft(1e308)) n=4")
+      (assert-true (f64< (fabs (f64- (f64-vec-ref r5 0) 1.0e308)) 1.0e294) "irfft(rfft(1e308)) n=5")
+      (assert-true (f64< (fabs (f64- (f64-vec-ref r6 0) 1.0e308)) 1.0e294) "irfft(rfft(1e308)) n=6")
+      (assert-true (f64< (fabs (f64- (f64-vec-ref (fft/complexvec-re c4) 0) 1.0e308)) 1.0e294) "ifft(fft(1e308)) n=4"))
     ;; Wasm32 --wasm-no-tail-call O(1)-stack regression: 4096 tiled passes (2 x 131072, tile=32) in flat Stockham.
     (let* ((tw2 (fp/build-twiddles 2))
            (re2 (f64-vec-make 262144 1.0))

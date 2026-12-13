@@ -166,6 +166,16 @@
         ((<= m 36) (let ((x (v0 (- m 24)))) (if (= x 0.0) 0.0 (- 0.0 x))))
         (t (v0 (- 48 m))))))
 
+  ;; Half-sum (a + b)/2 preserving subnormal precision while avoiding +Inf overflow near DBL_MAX.
+  (defmacro half-sum (a b)
+    `(let* ((hs-a# ,a) (hs-b# ,b) (hs-s# (f64+ hs-a# hs-b#)))
+       (if (fin hs-s#) (f64* 0.5 hs-s#) (f64+ (f64* 0.5 hs-a#) (f64* 0.5 hs-b#)))))
+
+  ;; Half-difference (a - b)/2 preserving subnormal precision while avoiding +Inf overflow near DBL_MAX.
+  (defmacro half-diff (a b)
+    `(let* ((hd-a# ,a) (hd-b# ,b) (hd-d# (f64- hd-a# hd-b#)))
+       (if (fin hd-d#) (f64* 0.5 hd-d#) (f64- (f64* 0.5 hd-a#) (f64* 0.5 hd-b#)))))
+
   ;; Compact loop sampling 25 Chebyshev-Lobatto points into fefo[0..24] using .rodata cos24-bytes (zero switch/bloat).
   (def- sample-cheb24-loop ((f qk/QuadFn) (c f64) (h f64) (ct str) (j i64) (fefo !f64-vec)) -> !f64-vec
     (if (fx>= j 12)
@@ -175,8 +185,8 @@
              (fp (rawf (f (f64+ c d)))) (fm (rawf (f (f64- c d)))))
         (if (and (fin fp) (fin fm))
           (sample-cheb24-loop f c h ct (fx+ j 1)
-            (f64-vec-set (f64-vec-set fefo j (f64* 0.5 (f64+ fp fm)))
-              (fx+ j 13) (f64* 0.5 (f64- fp fm))))
+            (f64-vec-set (f64-vec-set fefo j (half-sum fp fm))
+              (fx+ j 13) (half-diff fp fm)))
           (f64-vec-set fefo 0 (f64/ 0.0 0.0))))))
 
   ;; Samples 25 Chebyshev-Lobatto points into a dynamic !f64-vec (used by QAWC).
@@ -190,8 +200,8 @@
              (fp (rawf (f (f64+ c d)))) (fm (rawf (f (f64- c d)))))
         (if (and (fin fp) (fin fm))
           (sample-cheb24-ws f c h ct (fx+ j 1)
-            (f64-vec-set (f64-vec-set ws j (f64* 0.5 (f64+ fp fm)))
-              (fx+ j 13) (f64* 0.5 (f64- fp fm))))
+            (f64-vec-set (f64-vec-set ws j (half-sum fp fm))
+              (fx+ j 13) (half-diff fp fm)))
           (f64-vec-set ws 0 (f64/ 0.0 0.0))))))
 
   ;; Unrolled 5-term even-j DCT-I sum over register variables (f2, f4, f6, f8, f10) at fixed compile-time k.
@@ -654,6 +664,21 @@
       (let ((k (fx+ (fxshl lo 3) lo)))
         (q9-resum buf (fx+ lo 1) hi (f64+ vs (f64-vec-ref buf (fx+ k 2))) (f64+ es (f64-vec-ref buf (fx+ k 3)))))))
 
+  ;; Scales ws[i..25) in place by exact power-of-two factor s (cold overflow fallback for |f| > 1e306).
+  (def- ws-scale25 ((ws (!f64-vec 144)) (i i64) (s f64)) -> (!f64-vec 144)
+    (if (fx>= i 25) ws
+      (ws-scale25 (f64-vec-set ws i (f64* (f64-vec-ref ws i) s)) (fx+ i 1) s)))
+
+  ;; Cold overflow-safe QAWO DCT-I fallback when raw butterfly sums exceed DBL_MAX on finite |f| near 1e308.
+  (def- qawo-dot-scaled ((ws (!f64-vec 144)) (moff i64) (h f64) (ap f64) (co f64) (si f64) (is-cos bool)) -> (!f64-vec 144)
+    (let* (((w1 (!f64-vec 144)) (qawo-dot-finish-in (qawo-dot-even-in (ws-scale25 ws 0 0.015625) moff) moff h ap co si is-cos))
+           (v (f64* (f64-vec-ref w1 25) 64.0))
+           (e (f64* (f64-vec-ref w1 26) 64.0))
+           (ra (f64* (f64-vec-ref w1 27) 64.0))
+           (ok (and (f64> (f64-vec-ref w1 29) 0.5) (fin v) (fin e) (fin ra)))
+           ((w2 (!f64-vec 144)) (ws-scale25 w1 0 64.0)))
+      (ws-put-panel w2 (if ok v 0.0) (if ok e 0.0) (if ok ra 0.0) 25.0 (if ok 1.0 0.0))))
+
   ;; Evaluates one QAWO panel on [a, b] into reusable 144-lane workspace ws, reusing known (fa, fb, fc) when finite (22 vs 25 evals).
   (def- qawo-panel-in ((f qk/QuadFn) (a f64) (b f64) (omega f64) (is-cos bool) (ws (!f64-vec 144)) (mc-slots i64)
                        (ct str) (fa0 f64) (fb0 f64) (fc0 f64)) -> (!f64-vec 144)
@@ -671,8 +696,8 @@
                (fc (if (fin fc0) fc0 (rawf (f c)))))
           (if (not (and (fin fa) (fin fb) (fin fc)))
             (ws-put-panel ws 0.0 0.0 0.0 25.0 0.0)
-            (let* (((ws0 (!f64-vec 144)) (f64-vec-set (f64-vec-set (f64-vec-set ws 0 (f64* 0.5 (f64+ fb fa)))
-                                                        13 (f64* 0.5 (f64- fb fa))) 12 fc))
+            (let* (((ws0 (!f64-vec 144)) (f64-vec-set (f64-vec-set (f64-vec-set ws 0 (half-sum fb fa))
+                                                        13 (half-diff fb fa)) 12 fc))
                    ((ws1 (!f64-vec 144)) (sample-cheb24-ws f c h ct 1 ws0)))
               (if (not (fin (f64-vec-ref ws1 0)))
                 (ws-put-panel ws1 0.0 0.0 0.0 25.0 0.0)
@@ -687,8 +712,9 @@
                                   ((wm (!f64-vec 144)) (qawo-moments-in p moff ws1)))
                              (f64-vec-set (f64-vec-set (f64-vec-set wm (fx- moff 1) p) 30 (f64 cnt1)) 31 (f64 nxt)))))
                        (oc (f64* omega c)) (co (mp/cos oc)) (si (mp/sin oc))
-                       ((ws3 (!f64-vec 144)) (qawo-dot-even-in ws2 moff)))
-                  (qawo-dot-finish-in ws3 moff h ap co si is-cos)))))))))
+                       ((ws3 (!f64-vec 144)) (qawo-dot-finish-in (qawo-dot-even-in ws2 moff) moff h ap co si is-cos)))
+                  (if (f64> (f64-vec-ref ws3 29) 0.5) ws3
+                    (qawo-dot-scaled ws3 moff h ap co si is-cos))))))))))
 
   ;; Adaptive max-heap loop for QAWO oscillatory integration reusing parent (fa, fb, fm, fql, fqr) across bisections.
   (def- qawo-loop ((f qk/QuadFn) (omega f64) (is-cos bool) (ws (!f64-vec 144)) (mc-slots i64) (ct str)
@@ -703,8 +729,8 @@
            (fm0 (f64-vec-ref buf 6)) (fql0 (f64-vec-ref buf 7)) (fqr0 (f64-vec-ref buf 8))
            (mid (f64+ (f64* 0.5 a1) (f64* 0.5 b2))))
       (if (or (f64= mid a1) (f64= mid b2)
-              (fle (ab (f64- b2 a1))
-                (f64+ (f64* (f64* 100.0 (eps-f64)) (f64+ (ab a1) (ab b2))) (f64* 1000.0 (uflow-f64)))))
+              (fle (ab (f64- (f64* 0.5 b2) (f64* 0.5 a1)))
+                (f64+ (f64* (f64* 100.0 (eps-f64)) (f64+ (f64* 0.5 (ab a1)) (f64* 0.5 (ab b2)))) (f64* 500.0 (uflow-f64)))))
         (bind ((sv f64) (se f64)) (q9-resum buf 0 n 0.0 0.0)
           (let ((use-e (and (fin rb) (fin eb) (f64< eb se))))
             (qk/quad-make-result (if use-e rb sv) (if use-e eb se) neval n nil 'roundoff)))
@@ -857,7 +883,10 @@
        (bind ((c24 f64-vec) (c12 f64-vec) (ok bool)) (cheb24-12 f a b (f64-vec-make 25 0.0))
          (if (not ok)
            (values 0.0 0.0 25 nil)
-           (let* ((d-lo (f64- c a)) (d-hi (f64- b c))
+           (let* ((d-lo0 (f64- c a)) (d-hi0 (f64- b c))
+                  (big (not (and (fin d-lo0) (fin d-hi0) (fin (f64+ d-lo0 d-hi0)))))
+                  (d-lo (if big (f64- (f64* 0.5 c) (f64* 0.5 a)) d-lo0))
+                  (d-hi (if big (f64- (f64* 0.5 b) (f64* 0.5 c)) d-hi0))
                   (cc (f64/ (f64- d-lo d-hi) (f64+ d-lo d-hi)))
                   (qs (qawc-moments cc d-lo d-hi))
                   (v24 (dot-f64 c24 qs 0 24 0.0))
@@ -874,9 +903,10 @@
 
   ;; Chooses a pole-safe bisection midpoint on [a1, b2] keeping c strictly away from subinterval boundaries.
   (def- qawc-split-point ((a1 f64) (b2 f64) (c f64)) -> f64
-    (let ((mid (f64+ (f64* 0.5 a1) (f64* 0.5 b2))))
-      (if (and (f64> c a1) (f64< c b2) (f64< (ab (f64- mid c)) (f64* 0.1 (f64- b2 a1))))
-        (if (fge (f64- c a1) (f64- b2 c))
+    (let ((mid (f64+ (f64* 0.5 a1) (f64* 0.5 b2)))
+          (hw (f64- (f64* 0.5 b2) (f64* 0.5 a1))))
+      (if (and (f64> c a1) (f64< c b2) (f64< (ab (f64- mid c)) (f64* 0.2 hw)))
+        (if (fge (f64- (f64* 0.5 c) (f64* 0.5 a1)) (f64- (f64* 0.5 b2) (f64* 0.5 c)))
           (f64+ (f64* 0.5 a1) (f64* 0.5 c))
           (f64+ (f64* 0.5 c) (f64* 0.5 b2)))
         mid)))
@@ -889,8 +919,8 @@
            (r0 (f64-vec-ref buf 2)) (e0 (f64-vec-ref buf 3))
            (mid (qawc-split-point a1 b2 c)))
       (if (or (f64= mid a1) (f64= mid b2) (f64= mid c)
-              (fle (ab (f64- b2 a1))
-                (f64+ (f64* (f64* 100.0 (eps-f64)) (f64+ (ab a1) (ab b2))) (f64* 1000.0 (uflow-f64)))))
+              (fle (ab (f64- (f64* 0.5 b2) (f64* 0.5 a1)))
+                (f64+ (f64* (f64* 100.0 (eps-f64)) (f64+ (f64* 0.5 (ab a1)) (f64* 0.5 (ab b2)))) (f64* 500.0 (uflow-f64)))))
         (bind ((sv f64) (se f64)) (resum-range buf 0 n 0.0 0.0)
           (qk/quad-make-result (f64* sgn sv) se neval n nil 'roundoff))
         (let (((buf0 !f64-vec) (heap-pop-drop buf n)))
