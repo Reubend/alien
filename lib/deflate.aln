@@ -15,7 +15,8 @@
 (module deflate
   (export crc32 crc32-update adler32 adler32-update default-max-out-bytes
           DeflateCtx deflate-fixed-ctx
-          deflate-decompress deflate-decompress-limit deflate-decompress-at-limit deflate-compress deflate-compress-level
+          deflate-decompress deflate-decompress-limit deflate-decompress-at-limit deflate-decompress-range-ctx
+          deflate-compress deflate-compress-level deflate-compress-batch deflate-compress-batch-at-epoch
           zlib-decompress zlib-decompress-limit zlib-decompress-range zlib-decompress-at-limit zlib-decompress-at-ctx
           zlib-compress zlib-compress-level zlib-compress-filtered-level
           gzip-decompress gzip-decompress-limit gzip-compress gzip-compress-level
@@ -27,6 +28,7 @@
 
   (import result :as res)
   (import archive_crc :as acrc)
+  (import deflate_enc :as enc)
 
   ;; ---------------------------------------------------------------------------
   ;; Checksums (R2 crc32-ieee-str and R3 adler32-update)
@@ -680,14 +682,24 @@
   ;; Public decoders
   ;; ---------------------------------------------------------------------------
 
+  ;; Decompresses a zero-copy raw DEFLATE stream bounded strictly to src[start .. end), reusing fixed Huffman
+  ;; tables from cx and pre-sizing output with init-cap (clamped to max-out). Rejects trailing bytes in [start, end).
+  (def deflate-decompress-range-ctx ((src str) (start i64) (end i64) (max-out i64)
+                                     (cx DeflateCtx) (init-cap i64)) -> (res/Result str str)
+    (if (or (fx< start 0) (fx< end start) (fx> end (len src)))
+      (res/Err (eof-msg))
+      (let ((lim (clamp-limit max-out)))
+        (match (inf-block src end start 0 0 (strbuf-new (imin lim (imax 0 init-cap))) cx 0 lim)
+          ((InfError err) (res/Err (inflate-error-msg err)))
+          ((InfDone o e _)
+           (if (fx= e end) (res/Ok o) (res/Err "deflate: trailing data after end of stream")))))))
+
   ;; Decompresses a raw DEFLATE stream (RFC 1951) whose output may not exceed max-out bytes (negative acts as 0,
   ;; above 64 MiB as 64 MiB); bytes after the final block are rejected, its padding bits are ignored.
   (def deflate-decompress-limit ((src str) (max-out i64)) -> (res/Result str str)
     (let* ((lim (clamp-limit max-out))
            (hint (imax 4096 (imin 16777216 (fxshl (len src) 3)))))
-      (match (inflate-at-ctx src 0 lim (ctx0) hint)
-        ((InfError err) (res/Err (inflate-error-msg err)))
-        ((InfDone o e _) (if (fx= e (len src)) (res/Ok o) (res/Err "deflate: trailing data after end of stream"))))))
+      (deflate-decompress-range-ctx src 0 (len src) lim (ctx0) hint)))
 
   ;; Decompresses the raw DEFLATE stream that starts at src[start] (output capped as in deflate-decompress-limit);
   ;; returns the bytes and the offset just past the final block, so a caller can accept trailing bytes in one pass.
@@ -879,931 +891,42 @@
                    ((fx< (fx+ end 4) (len s)) (res/Err (DeflateTrailing)))
                    (t (res/Ok o)))))))))
 
-  ;; ---------------------------------------------------------------------------
-  ;; Bit writer
-  ;; ---------------------------------------------------------------------------
-
-  ;; Output under construction: finished pieces (newest first) and fewer than 32 pending bits.
-  (struct BitW (acc (list str)) (bits i64) (cnt i64))
-
-  ;; Appends the k (at most 16) low bits of v, moving a 32-bit word into the piece list once 32 bits are pending.
-  (def- bw-put ((w BitW) (v i64) (k i64)) -> BitW
-    (let ((b (fxor (bitw-bits w) (fxshl v (bitw-cnt w))))
-          (c (fx+ (bitw-cnt w) k)))
-      (if (fx>= c 32)
-        (make-bitw (cons (bytes-u32 (fxand b 4294967295)) (bitw-acc w)) (fxshr b 32) (fx- c 32))
-        (make-bitw (bitw-acc w) b c))))
-
-  ;; Prepends the k low bytes of b (least significant first) to acc.
-  (def- bytes-out ((acc (list str)) (b i64) (k i64)) -> (list str)
-    (if (fx<= k 0) acc (bytes-out (cons (bytes-byte (fxand b 255)) acc) (fxshr b 8) (fx- k 1))))
-
-  ;; Pads the pending bits with zeros to a byte boundary and moves them into the piece list.
-  (def- bw-align ((w BitW)) -> BitW
-    (make-bitw (bytes-out (bitw-acc w) (bitw-bits w) (fxshr (fx+ (bitw-cnt w) 7) 3)) 0 0))
-
-  ;; Finishes the bit stream: pads the last byte and joins every piece.
-  (def- bw-finish ((w BitW)) -> str
-    (bytes-concat (reverse (bitw-acc (bw-align w)))))
-
-  ;; ---------------------------------------------------------------------------
-  ;; Encoder: symbols, Huffman code construction and block emission
-  ;; ---------------------------------------------------------------------------
-  ;; A block's symbols are a packed vector of words: a literal is its byte value, a match is bit 30 plus its length code
-  ;; (bits 23..27), length extra (18..22), distance code (13..17) and distance extra (0..12).
-
-  ;; Length code index (0..28, code 257 + index) of a match length of 3..258.
-  (def- len-code ((ln i64)) -> i64
-    (cond
-      ((fx<= ln 10) (fx- ln 3))
-      ((fx= ln 258) 28)
-      (t (let* ((v (fx- ln 3))
-                (e (fx- (bit-len v) 3)))
-           (fx+ (fx+ (fx* 4 e) 4) (fxand (fxshr v e) 3))))))
-
-  ;; Distance code (0..29) of a distance of 1..32768.
-  (def- dist-code ((d i64)) -> i64
-    (let ((v (fx- d 1)))
-      (if (fx< v 4)
-        v
-        (let ((e (fx- (bit-len v) 2)))
-          (fx+ (fx+ (fx* 2 e) 2) (fxand (fxshr v e) 1))))))
-
-  ;; Packs a match of length ln at distance d as one symbol word.
-  (def- match-sym ((ln i64) (d i64)) -> i64
-    (let ((li (len-code ln))
-          (di (dist-code d)))
-      (fxor (fxor (fxshl 1 30) (fxshl li 23))
-            (fxor (fxor (fxshl (fx- ln (vec-ref (len-base) li)) 18) (fxshl di 13)) (fx- d (vec-ref (dist-base) di))))))
-
-  ;; Lengths 3..10 have no extra bits; compute the RFC 1951 distance code + extra bits for any dist in 1..32768
-  ;; inline via i64-clz (zero calls/tables so writable proofs hoist out of all LZ77 loops).
-  (defmacro near-match-symbol (ln dist)
-    `(if (fx<= ,ln 10)
-       (let* ((__v (fx- ,dist 1)) (__small (fx< __v 4))
-              (__e (if __small 0 (fx- 62 (i64-clz __v))))
-              (__di (if __small __v (fx+ (fx+ (fxshl __e 1) 2) (fxand (fxshr __v __e) 1))))
-              (__extra (if __small 0 (fxand __v (fx- (fxshl 1 __e) 1)))))
-         (fxor 1073741824 (fxor (fxshl (fx- ,ln 3) 23) (fxor (fxshl __di 13) __extra))))
-       (match-sym ,ln ,dist)))
-
-  ;; Writes (freq << 9) | sym for nonzero f[off..off+m) into kv[0..k) and stores k at kv[m].
-  (def- hz-keys-vec ((f i32-vec) (off i64) (i i64) (m i64) (kv !i64-vec) (k i64)) -> !i64-vec
-    (if (fx>= i m)
-      (i64-vec-set kv m k)
-      (let ((c (i32-vec-ref f (fx+ off i))))
-        (if (fx> c 0)
-          (hz-keys-vec f off (fx+ i 1) m (i64-vec-set kv k (fxor (fxshl c 9) i)) (fx+ k 1))
-          (hz-keys-vec f off (fx+ i 1) m kv k)))))
-
-  ;; Adds frequency-1 dummy symbols until at least two are coded, so every code is complete.
-  (def- hz-pad-vec ((kv !i64-vec) (m i64)) -> !i64-vec
-    (let ((k (i64-vec-ref kv m)))
-      (cond
-        ((fx= k 0)
-         (let* (((k1 !i64-vec) (i64-vec-set kv 0 512))
-                ((k2 !i64-vec) (i64-vec-set k1 1 513)))
-           (i64-vec-set k2 m 2)))
-        ((fx= k 1)
-         (let* ((s0 (fxand (i64-vec-ref kv 0) 511))
-                ((k1 !i64-vec) (i64-vec-set kv 1 (if (fx= s0 0) 513 512))))
-           (i64-vec-set k1 m 2)))
-        (t kv))))
-
-  ;; Shifts kv[j] right by gap while kv[j] > key, then inserts key at kv[j + gap].
-  (def- hz-ins ((kv !i64-vec) (j i64) (gap i64) (key i64)) -> !i64-vec
-    (if (fx< j 0) (i64-vec-set kv (fx+ j gap) key)
-      (let ((v (i64-vec-ref kv j)))
-        (if (fx> v key) (hz-ins (i64-vec-set kv (fx+ j gap) v) (fx- j gap) gap key) (i64-vec-set kv (fx+ j gap) key)))))
-
-  ;; Runs one Shell-sort gap pass over kv[i .. k) with stride gap.
-  (def- hz-gap ((kv !i64-vec) (i i64) (k i64) (gap i64)) -> !i64-vec
-    (if (fx>= i k) kv (let ((key (i64-vec-ref kv i))) (hz-gap (hz-ins kv (fx- i gap) gap key) (fx+ i 1) k gap))))
-
-  ;; Sorts kv[0..k) ascending in place via Ciura/Shell sort (k <= 286, zero allocations).
-  (def- hz-sort-vec ((kv !i64-vec) (k i64)) -> !i64-vec
-    (let* (((k1 !i64-vec) (if (fx> k 57) (hz-gap kv 57 k 57) kv)) ((k2 !i64-vec) (if (fx> k 23) (hz-gap k1 23 k 23) k1))
-           ((k3 !i64-vec) (if (fx> k 10) (hz-gap k2 10 k 10) k2)) ((k4 !i64-vec) (if (fx> k 4) (hz-gap k3 4 k 4) k3)))
-      (hz-gap k4 1 k 1)))
-
-  ;; Stores the leaf weights (sorted keys / 512) at tv[0 .. k).
-  (def- hz-leaves ((tv !i32-vec) (kv i64-vec) (j i64) (k i64)) -> !i32-vec
-    (if (fx>= j k) tv (hz-leaves (i32-vec-set tv j (fxshr (i64-vec-ref kv j) 9)) kv (fx+ j 1) k)))
-
-  ;; Two-queue Huffman merge: leaves tv[0 .. m) ascending, internal nodes appended at m.., parents at tv[2m + id].
-  (def- hz-merge ((tv !i32-vec) (m i64) (i1 i64) (i2 i64) (nx i64)) -> !i32-vec
-    (if (fx>= nx (fx- (fx* 2 m) 1))
-      tv
-      (let* ((al (and (fx< i1 m) (or (fx>= i2 nx) (fx<= (i32-vec-ref tv i1) (i32-vec-ref tv i2)))))
-             (a (if al i1 i2))
-             (j1 (if al (fx+ i1 1) i1))
-             (j2 (if al i2 (fx+ i2 1)))
-             (bl (and (fx< j1 m) (or (fx>= j2 nx) (fx<= (i32-vec-ref tv j1) (i32-vec-ref tv j2)))))
-             (b (if bl j1 j2))
-             (w (fx+ (i32-vec-ref tv a) (i32-vec-ref tv b)))
-             ((t1 !i32-vec) (i32-vec-set tv nx w))
-             ((t2 !i32-vec) (i32-vec-set t1 (fx+ (fx* 2 m) a) nx)))
-        (hz-merge (i32-vec-set t2 (fx+ (fx* 2 m) b) nx) m (if bl (fx+ j1 1) j1) (if bl j2 (fx+ j2 1)) (fx+ nx 1)))))
-
-  ;; Node depths from the root (id 2m - 2) down: depth[id] = depth[parent] + 1.
-  (def- hz-depth ((tv i32-vec) (m i64) (dv !i32-vec) (id i64)) -> !i32-vec
-    (if (fx< id 0)
-      dv
-      (hz-depth tv m (i32-vec-set dv id (fx+ (i32-vec-ref dv (i32-vec-ref tv (fx+ (fx* 2 m) id))) 1)) (fx- id 1))))
-
-  ;; Deepest leaf among dv[0 .. m).
-  (def- hz-maxdep ((dv i32-vec) (j i64) (m i64) (acc i64)) -> i64
-    (if (fx>= j m) acc (hz-maxdep dv (fx+ j 1) m (imax acc (i32-vec-ref dv j)))))
-
-  ;; Writes each leaf depth as the code length of its symbol.
-  (def- hz-assign ((lens !i32-vec) (kv i64-vec) (dv i32-vec) (j i64) (k i64)) -> !i32-vec
-    (if (fx>= j k) lens
-      (hz-assign (i32-vec-set lens (fxand (i64-vec-ref kv j) 511) (i32-vec-ref dv j)) kv dv (fx+ j 1) k)))
-
-  ;; Counts clamped leaf depths min(dv[j], lmax) into bl[1..lmax] and stores scaled Kraft sum in bl[0].
-  (def- hz-clamp-bl ((dv i32-vec) (j i64) (k i64) (lmax i64) (bl !i32-vec) (kraft i64)) -> !i32-vec
-    (if (fx>= j k)
-      (i32-vec-set bl 0 kraft)
-      (let ((d (imin (i32-vec-ref dv j) lmax)))
-        (hz-clamp-bl dv (fx+ j 1) k lmax (i32-vec-set bl d (fx+ (i32-vec-ref bl d) 1))
-                     (fx+ kraft (fxshl 1 (fx- lmax d)))))))
-
-  ;; Restores exact Kraft completeness (sum == 2^lmax) in ov unit steps matching zlib gen_bitlen.
-  (def- hz-fix-ov ((bl !i32-vec) (lmax i64) (ov i64) (b i64)) -> !i32-vec
-    (cond
-      ((fx<= ov 0) bl)
-      ((and (fx> b 1) (fx= (i32-vec-ref bl b) 0)) (hz-fix-ov bl lmax ov (fx- b 1)))
-      (t (let* (((b1 !i32-vec) (i32-vec-set bl b (fx- (i32-vec-ref bl b) 1)))
-                (bp (fx+ b 1))
-                ((b2 !i32-vec) (i32-vec-set b1 bp (fx+ (i32-vec-ref b1 bp) 2)))
-                ((b3 !i32-vec) (i32-vec-set b2 lmax (fx- (i32-vec-ref b2 lmax) 1))))
-           (hz-fix-ov b3 lmax (fx- ov 1) (fx- lmax 1))))))
-
-  ;; Assigns bounded lengths from bl[lmax..1] to ascending-frequency symbols kv[0..k).
-  (def- hz-assign-bl ((lens !i32-vec) (kv i64-vec) (bl i32-vec) (d i64) (rem i64) (j i64) (k i64)) -> !i32-vec
-    (cond
-      ((fx>= j k) lens)
-      ((fx<= rem 0) (let ((d1 (fx- d 1))) (hz-assign-bl lens kv bl d1 (i32-vec-ref bl d1) j k)))
-      (t (hz-assign-bl (i32-vec-set lens (fxand (i64-vec-ref kv j) 511) d) kv bl d (fx- rem 1) (fx+ j 1) k))))
-
-  ;; Huffman code lengths of at most lmax bits for frequencies f[off .. off+m): unused symbols get 0, at least
-  ;; two symbols are coded, and trees deeper than lmax are redistributed in one pass to Kraft-complete lengths.
-  (def- huff-lens ((f i32-vec) (off i64) (m i64) (lmax i64)) -> i32-vec
-    (let* (((kv0 !i64-vec) (hz-pad-vec (hz-keys-vec f off 0 m (i64-vec-make (fx+ m 1) 0) 0) m))
-           (k (i64-vec-ref kv0 m))
-           (kv (hz-sort-vec kv0 k))
-           (tv (hz-merge (hz-leaves (i32-vec-make (fx* 4 k) 0) kv 0 k) k 0 k k))
-           (dv (hz-depth tv k (i32-vec-make (fx* 2 k) 0) (fx- (fx* 2 k) 3))))
-      (if (fx> (hz-maxdep dv 0 k 0) lmax)
-        (let* (((bl0 !i32-vec) (hz-clamp-bl dv 0 k lmax (i32-vec-make (fx+ lmax 1) 0) 0))
-               (ov (fx- (i32-vec-ref bl0 0) (fxshl 1 lmax)))
-               (bl (hz-fix-ov bl0 lmax ov (fx- lmax 1))))
-          (hz-assign-bl (i32-vec-make m 0) kv bl lmax (i32-vec-ref bl lmax) 0 k))
-        (hz-assign (i32-vec-make m 0) kv dv 0 k))))
-
-  ;; First canonical code of each length (RFC 1951 3.2.2) into nc[1..15].
+  ;; First canonical code of each length (RFC 1951 3.2.2) into nc[1..15] (used by hb-build).
   (def- hc-next ((c i32-vec) (nc !i32-vec) (l i64) (code i64)) -> !i32-vec
     (if (fx> l 15)
       nc
       (let ((cd (fxshl (fx+ code (if (fx= l 1) 0 (i32-vec-ref c (fx- l 1)))) 1)))
         (hc-next c (i32-vec-set nc l cd) (fx+ l 1) cd))))
 
-  ;; Assigns consecutive codes per length in symbol order: entry 16 + s = bit-reversed code * 16 + length.
-  (def- hc-assign ((lens i32-vec) (m i64) (tb !i32-vec) (s i64)) -> !i32-vec
-    (if (fx>= s m)
-      tb
-      (let ((l (i32-vec-ref lens s)))
-        (if (fx= l 0)
-          (hc-assign lens m tb (fx+ s 1))
-          (let* ((cd (i32-vec-ref tb l))
-                 ((t1 !i32-vec) (i32-vec-set tb l (fx+ cd 1))))
-            (hc-assign lens m (i32-vec-set t1 (fx+ 16 s) (fxor (fxshl (rev15 cd l) 4) l)) (fx+ s 1)))))))
-
-  ;; Encoder table of the lengths lens[0 .. m): slots 0..15 are scratch, symbol s is at 16 + s.
-  (def- huff-codes ((lens i32-vec) (m i64)) -> i32-vec
-    (let ((c (hb-count lens 0 0 m (i32-vec-make 16 0))))
-      (hc-assign lens m (hc-next c (i32-vec-make (fx+ 16 m) 0) 1 0) 0)))
-
-  ;; Bits of all literal/length and distance symbols (codes plus extra bits) under lengths ll and dl.
-  (def- dyn-block-bits ((f i32-vec) (ll i32-vec) (dl i32-vec) (s i64) (acc i64)) -> i64
-    (if (fx>= s 316) acc
-      (let ((c (i32-vec-ref f s)))
-        (dyn-block-bits f ll dl (fx+ s 1)
-          (if (fx= c 0) acc
-            (fx+ acc (fx* c (cond ((fx< s 257) (i32-vec-ref ll s))
-                                  ((fx< s 286) (fx+ (i32-vec-ref ll s) (vec-ref (len-extra) (fx- s 257))))
-                                  (t (fx+ (i32-vec-ref dl (fx- s 286)) (vec-ref (dist-extra) (fx- s 286))))))))))))
-
-  ;; Index of the last nonzero entry of v below i, or lo - 1 when none is at or above lo.
-  (def- last-nz ((v i32-vec) (i i64) (lo i64)) -> i64
-    (cond
-      ((fx< i lo) (fx- lo 1))
-      ((fx> (i32-vec-ref v i) 0) i)
-      (t (last-nz v (fx- i 1) lo))))
-
-  ;; Copies v[0 .. k) into out starting at o.
-  (def- vcopy ((out !i32-vec) (v i32-vec) (o i64) (i i64) (k i64)) -> !i32-vec
-    (if (fx>= i k) out (vcopy (i32-vec-set out (fx+ o i) (i32-vec-ref v i)) v o (fx+ i 1) k)))
-
-  ;; Number of consecutive entries equal to x starting at i.
-  (def- run-len ((v i32-vec) (i i64) (n i64) (x i64) (r i64)) -> i64
-    (if (and (fx< i n) (fx= (i32-vec-ref v i) x)) (run-len v (fx+ i 1) n x (fx+ r 1)) r))
-
-  ;; Run-length items (sym + 32 * extra, newest first) for r copies of length x; first marks the run's head.
-  (def- rle-run ((x i64) (r i64) (acc (list i64)) (first bool)) -> (list i64)
-    (cond
-      ((fx<= r 0) acc)
-      ((fx= x 0)
-       (cond
-         ((fx>= r 11) (let ((k (imin r 138))) (rle-run x (fx- r k) (cons (fxor 18 (fxshl (fx- k 11) 5)) acc) nil)))
-         ((fx>= r 3) (cons (fxor 17 (fxshl (fx- r 3) 5)) acc))
-         (t (rle-run x (fx- r 1) (cons 0 acc) nil))))
-      (first (rle-run x (fx- r 1) (cons x acc) nil))
-      ((fx>= r 3) (let ((k (imin r 6))) (rle-run x (fx- r k) (cons (fxor 16 (fxshl (fx- k 3) 5)) acc) nil)))
-      (t (rle-run x (fx- r 1) (cons x acc) nil))))
-
-  ;; Run-length items of the code lengths v[i .. n), newest first.
-  (def- rle-lens ((v i32-vec) (i i64) (n i64) (acc (list i64))) -> (list i64)
-    (if (fx>= i n)
-      acc
-      (let* ((x (i32-vec-ref v i))
-             (r (run-len v i n x 0)))
-        (rle-lens v (fx+ i r) n (rle-run x r acc t)))))
-
-  ;; Extra bits carried by code length symbol sym (16: 2, 17: 3, 18: 7).
-  (def- cl-extra ((sym i64)) -> i64
-    (cond ((fx= sym 16) 2) ((fx= sym 17) 3) ((fx= sym 18) 7) (t 0)))
-
-  ;; Code length symbol frequencies of the items.
-  (def- cl-freqs ((items (list i64)) (f !i32-vec)) -> !i32-vec
-    (if (null items)
-      f
-      (let ((s (fxand (car items) 31)))
-        (cl-freqs (cdr items) (i32-vec-set f s (fx+ (i32-vec-ref f s) 1))))))
-
-  ;; Bits of the run-length items under the code length code lengths cll.
-  (def- items-bits ((items (list i64)) (cll i32-vec) (acc i64)) -> i64
-    (if (null items)
-      acc
-      (let ((s (fxand (car items) 31)))
-        (items-bits (cdr items) cll (fx+ acc (fx+ (i32-vec-ref cll s) (cl-extra s)))))))
-
-  ;; Number of code length code lengths sent: through the last nonzero one in cl-order, at least 4.
-  (def- cl-count ((cll i32-vec) (j i64)) -> i64
-    (cond
-      ((fx< j 4) 4)
-      ((fx> (i32-vec-ref cll (vec-ref (cl-order) (fx- j 1))) 0) j)
-      (t (cl-count cll (fx- j 1)))))
-
-  ;; A dynamic block header: alphabet sizes, run-length items (in order), code length code and size in bits.
-  (struct DynHdr (nlen i64) (ndist i64) (ncl i64) (items (list i64)) (cll i32-vec) (clc i32-vec) (bits i64))
-
-  ;; Plans the dynamic header of the literal/length lengths ll and distance lengths dl.
-  (def- dyn-header ((ll i32-vec) (dl i32-vec)) -> DynHdr
-    (let* ((nlen (imax 257 (fx+ (last-nz ll 285 0) 1)))
-           (ndist (imax 1 (fx+ (last-nz dl 29 0) 1)))
-           (all (vcopy (vcopy (i32-vec-make (fx+ nlen ndist) 0) ll 0 0 nlen) dl nlen 0 ndist))
-           (items (reverse (rle-lens all 0 (fx+ nlen ndist) nil)))
-           (cll (huff-lens (cl-freqs items (i32-vec-make 19 0)) 0 19 7))
-           (ncl (cl-count cll 19)))
-      (make-dynhdr nlen ndist ncl items cll (huff-codes cll 19) (fx+ (fx+ 14 (fx* 3 ncl)) (items-bits items cll 0)))))
-
-  ;; Writes one pre-combined token, preserving at most 55 pending bits. A flush writes seven bytes at once:
-  ;; Precompute total and Huffman widths into one contiguous table (lits at 0..ln-1, dists at 288..288+dn-1).
-  (def- body-codes ((src i32-vec) (dst !i32-vec) (j i64) (end i64) (off i64) (dist bool)) -> !i32-vec
-    (if (fx>= j end) dst
-      (let* ((e (i32-vec-ref src (fx+ 16 j))) (k (fxand e 15))
-             (x (cond (dist (if (fx< j 30) (vec-ref (dist-extra) j) 0))
-                      ((and (fx>= j 257) (fx< j 286)) (vec-ref (len-extra) (fx- j 257)))
-                      (t 0))))
-        (body-codes src (i32-vec-set dst (fx+ off j) (fxor (fxshl e 5) (fx+ k x))) (fx+ j 1) end off dist))))
-
-  ;; Fast zero-spill symbol serializer using a 32-bit-bounded i64 bit buffer (bc always in 0..31):
-  ;; pairs of literals always fit without overflow in local u64, flushing 4 bytes via strbuf-push-u32! when bc >= 32.
-  (def- emit-syms ((syms i32-vec) (i i64) (n i64) (tbl i32-vec) (sb !strbuf) (bb i64) (bc i64)) -> BitW
-    (if (fx>= i n)
-      (let* ((e (i32-vec-ref tbl 256)) (b1 (fxor bb (fxshl (fxshr e 9) bc))) (c1 (fx+ bc (fxand e 31))))
-        (if (fx>= c1 32)
-          (make-bitw (list (strbuf-to-str (strbuf-push-u32! sb b1))) (fxshr b1 32) (fx- c1 32))
-          (make-bitw (list (strbuf-to-str sb)) b1 c1)))
-      (let ((v0 (i32-vec-ref syms i)) (next (fx+ i 1)))
-        (if (fx< v0 256)
-          (let ((e0 (i32-vec-ref tbl v0)))
-            (if (and (fx< next n) (fx< (i32-vec-ref syms next) 256))
-              (let* ((e1 (i32-vec-ref tbl (i32-vec-ref syms next)))
-                     (bb1 (u64-or (u64 bb) (u64-shl (u64 (fxshr e0 9)) bc)))
-                     (bc1 (fx+ bc (fxand e0 31)))
-                     (bb2 (u64-or bb1 (u64-shl (u64 (fxshr e1 9)) bc1)))
-                     (bc2 (fx+ bc1 (fxand e1 31))))
-                (if (fx>= bc2 32)
-                  (emit-syms syms (fx+ i 2) n tbl (strbuf-push-u32! sb (u64->fx (u64-and bb2 4294967295)))
-                             (u64->fx (u64-shr bb2 32)) (fx- bc2 32))
-                  (emit-syms syms (fx+ i 2) n tbl sb (u64->fx (u64-and bb2 4294967295)) bc2)))
-              (let* ((bb1 (fxor bb (fxshl (fxshr e0 9) bc))) (bc1 (fx+ bc (fxand e0 31))))
-                (if (fx>= bc1 32)
-                  (emit-syms syms next n tbl (strbuf-push-u32! sb bb1) (fxshr bb1 32) (fx- bc1 32))
-                  (emit-syms syms next n tbl sb bb1 bc1)))))
-          (let* ((le (i32-vec-ref tbl (fx+ 257 (fxand (fxshr v0 23) 31))))
-                 (lb (fxor (fxshr le 9) (fxshl (fxand (fxshr v0 18) 31) (fxand (fxshr le 5) 15))))
-                 (bb1 (fxor bb (fxshl lb bc))) (bc1 (fx+ bc (fxand le 31)))
-                 ((sb !strbuf) (if (fx>= bc1 32) (strbuf-push-u32! sb bb1) sb))
-                 (bb2 (if (fx>= bc1 32) (fxshr bb1 32) bb1)) (bc2 (if (fx>= bc1 32) (fx- bc1 32) bc1))
-                 (de (i32-vec-ref tbl (fx+ 288 (fxand (fxshr v0 13) 31))))
-                 (db (fxor (fxshr de 9) (fxshl (fxand v0 8191) (fxand (fxshr de 5) 15))))
-                 (bb3 (fxor bb2 (fxshl db bc2))) (bc3 (fx+ bc2 (fxand de 31))))
-            (if (fx>= bc3 32)
-              (emit-syms syms next n tbl (strbuf-push-u32! sb bb3) (fxshr bb3 32) (fx- bc3 32))
-              (emit-syms syms next n tbl sb bb3 bc3)))))))
-
-  ;; Writes one table code (entry = reversed code * 16 + length) for symbol s.
-  (def- put-code ((w BitW) (tb i32-vec) (s i64)) -> BitW
-    (let ((e (i32-vec-ref tb (fx+ 16 s))))
-      (bw-put w (fxshr e 4) (fxand e 15))))
-
-  ;; Serializes the block body into one buffer, preserving a pending byte across block boundaries.
-  (def- emit-body ((w BitW) (syms i32-vec) (n i64) (lc i32-vec) (dc i32-vec)) -> BitW
-    (let* ((ln (fx- (i32-vec-len lc) 16)) (dn (fx- (i32-vec-len dc) 16))
-           ((t0 !i32-vec) (body-codes lc (i32-vec-make 320 0) 0 ln 0 nil))
-           (tbl (body-codes dc t0 0 dn 288 t))
-           (end (emit-syms syms 0 n tbl (strbuf-new (fx+ 8 (fx* n 2))) (bitw-bits w) (bitw-cnt w))))
-      (make-bitw (cons (car (bitw-acc end)) (bitw-acc w)) (bitw-bits end) (bitw-cnt end))))
-
-  ;; Writes the code length code lengths in cl-order.
-  (def- emit-cll ((w BitW) (cll i32-vec) (j i64) (ncl i64)) -> BitW
-    (if (fx>= j ncl) w (emit-cll (bw-put w (i32-vec-ref cll (vec-ref (cl-order) j)) 3) cll (fx+ j 1) ncl)))
-
-  ;; Writes the run-length items with the code length code clc.
-  (def- emit-items ((w BitW) (items (list i64)) (clc i32-vec)) -> BitW
-    (if (null items)
-      w
-      (let ((s (fxand (car items) 31)))
-        (emit-items (bw-put (put-code w clc s) (fxshr (car items) 5) (cl-extra s)) (cdr items) clc))))
-
-  ;; Writes s[a .. b) as stored blocks of at most 65535 bytes; only the last one carries BFINAL when fin is set.
-  (def- emit-stored ((s str) (a i64) (b i64) (w BitW) (fin bool)) -> BitW
-    (let* ((e (imin b (fx+ a 65535)))
-           (last (fx= e b))
-           (ln (fx- e a))
-           (w1 (bw-align (bw-put w (if (and fin last) 1 0) 3)))
-           (hd (cat (le16-str ln) (le16-str (fxxor ln 65535))))
-           (w2 (make-bitw (cons (sub s a e) (cons hd (bitw-acc w1))) 0 0)))
-      (if last w2 (emit-stored s e b w2 fin))))
-
-  ;; Code lengths of the fixed literal/length code (288 symbols) or fixed distance code (32 symbols).
-  (def- fixed-lens-of ((dist bool)) -> i32-vec
-    (fixed-lens (i32-vec-make (if dist 32 288) 0) 0 dist))
-
-  ;; Zero-alloc bit cost of encoding frequency table f under the RFC 1951 fixed Huffman code.
-  (def- fixed-block-bits ((f i32-vec) (i i64) (acc i64)) -> i64
-    (if (fx>= i 316) acc
-      (let ((c (i32-vec-ref f i)))
-        (fixed-block-bits f (fx+ i 1)
-          (if (fx= c 0) acc
-            (fx+ acc (fx* c (cond ((fx< i 144) 8) ((fx< i 256) 9) ((fx= i 256) 7)
-                                  ((fx< i 280) (fx+ 7 (vec-ref (len-extra) (fx- i 257))))
-                                  ((fx< i 286) (fx+ 8 (vec-ref (len-extra) (fx- i 257))))
-                                  (t (fx+ 5 (vec-ref (dist-extra) (fx- i 286))))))))))))
-
-  ;; Flushes the block of symbol words (in order) covering input bytes [bs, be) as the cheapest of a stored, fixed
-  ;; Huffman or dynamic Huffman block (ties prefer stored, then fixed).
-  (def- flush-block ((s str) (syms i32-vec) (ns i64) (bs i64) (be i64) (w BitW) (fin bool)) -> BitW
-    (let* ((f (sym-freqs-4 syms 0 ns (i32-vec-set (i32-vec-make 316 0) 256 1)))
-           (ll (huff-lens f 0 286 15))
-           (dl (huff-lens f 286 30 15))
-           (hd (dyn-header ll dl))
-           (dbits (fx+ (fx+ 3 (dynhdr-bits hd)) (dyn-block-bits f ll dl 0 0)))
-           (fbits (fx+ 3 (fixed-block-bits f 0 0)))
-           (raw (fx- be bs))
-           (sbits (fx+ (fx* 8 raw) (fx* 40 (imax 1 (fx/ (fx+ raw 65534) 65535)))))
-           (fb (if fin 1 0)))
-      (cond
-        ((and (fx<= sbits fbits) (fx<= sbits dbits)) (emit-stored s bs be w fin))
-        ((fx<= fbits dbits)
-         (emit-body (bw-put w (fx+ fb 2) 3) syms ns (huff-codes (fixed-lens-of nil) 288) (huff-codes (fixed-lens-of t) 32)))
-        (t (let* ((w1 (bw-put (bw-put (bw-put (bw-put w (fx+ fb 4) 3) (fx- (dynhdr-nlen hd) 257) 5) (fx- (dynhdr-ndist hd) 1) 5)
-                              (fx- (dynhdr-ncl hd) 4) 4))
-                  (w2 (emit-items (emit-cll w1 (dynhdr-cll hd) 0 (dynhdr-ncl hd)) (dynhdr-items hd) (dynhdr-clc hd))))
-             (emit-body w2 syms ns (huff-codes ll 286) (huff-codes dl 30)))))))
-
   ;; ---------------------------------------------------------------------------
-  ;; Encoder: hash-chain LZ77 matcher
+  ;; Public encoders (delegated to pure lib/deflate_enc.aln)
   ;; ---------------------------------------------------------------------------
-  ;; Slot zero holds the search result, followed by up to 32768 predecessor positions and either one dynamic
-  ;; head array (base + mask, sized to input length) or three fixed L1/L2-sized head arrays (8K/32K/64K).
-  ;; A link encodes position + 1 and four prefix bits. Search before overwriting the ring
-  ;; entry, so a candidate exactly 32768 bytes behind is still live on wraparound.
-
-  ;; The zlib level table: (good, lazy, nice, chain) for levels 0..9.
-  (def- level-table () -> (vec i64)
-    #(0 0 0 0 4 4 8 4 4 5 16 8 4 6 32 32 4 4 16 16 8 16 32 32 8 16 128 128 8 32 128 256 32 128 258 1024 32 258 258 4096))
-
-  ;; Packs level tuning so the parser and search loops do not call struct accessors.
-  (def- level-cfg ((lv i64)) -> i64
-    (let ((tb (level-table)) (b (fx* 4 lv)))
-      (fxor (vec-ref tb (fx+ b 1))
-            (fxor (fxshl (vec-ref tb (fx+ b 2)) 10)
-                  (fxor (fxshl (vec-ref tb b) 19) (fxshl (vec-ref tb (fx+ b 3)) 25))))))
-
-  ;; Load four bytes when possible, or exactly three at the input boundary.
-  (defmacro prefix-word (s i left)
-    `(if (fx>= ,left 4) (bytes-u32-at ,s ,i) (fxor (bytes-u16-at ,s ,i) (fxshl (byte ,s (fx+ ,i 2)) 16))))
-
-  ;; Maps the low three bytes to a head slot after the scratch word and the predecessor ring.
-  (defmacro hash3 (w base mask)
-    `(fx+ ,base (fxand (fxshr (fx* (fxand ,w 16777215) 2654435761) 16) ,mask)))
-
-  ;; Width of one head array for single-chain dictionaries.
-  (def- head-mask ((n i64)) -> i64
-    (cond ((fx<= n 512) 255)
-          ((fx<= n 8192) 2047)
-          ((fx<= n 65536) 32767)
-          (t 65535)))
-
-  ;; Multi-head 3-byte hash slot in the 8192-entry L1-resident head array (dist <= 4096).
-  (defmacro m-hash3 (w base)
-    `(fx+ ,base (fxand (fxshr (fx* (fxand ,w 16777215) 2654435761) 19) 8191)))
-
-  ;; Multi-head 4-byte hash slot in the 32768-entry L2-resident head array.
-  (defmacro m-hash4 (w base)
-    `(fx+ (fx+ ,base 8192) (fxand (fxshr (fx* ,w 2654435761) 17) 32767)))
-
-  ;; Multi-head 5-byte hash slot in the 65536-entry chained head array.
-  (defmacro m-hash5 (b4 w base)
-    `(fx+ (fx+ ,base 40960) (fxand (fxshr (fx* (fxxor ,w (fx* ,b4 40503)) 2654435761) 16) 65535)))
-
-  ;; The position fits 27 bits up to the 64 MiB input limit. Four bits from the third byte
-  ;; filter collisions without requiring a source load for most rejected links.
-  (defmacro chain-link (i key)
-    `(fxor (fxshl (fxand ,key 15728640) 7) (fx+ ,i 1)))
-
-  ;; Checks the fingerprint shared by the three-, four- and five-byte chains.
-  (defmacro key-tag-matches (key cand)
-    `(fx= (fxand (fxxor (fxshl ,key 7) ,cand) 2013265920) 0))
-
-  ;; Only read a live candidate. Its earlier position proves four bytes remain even at the three-byte tail.
-  (defmacro short-match (s i key cand mask width window)
-    `(if (fx= ,cand 0) 0
-       (let* ((__p (fx- (fxand ,cand 134217727) 1)) (__dist (fx- ,i __p)))
-         (if (and (fx<= __dist ,window) (key-tag-matches ,key ,cand)
-                  (fx= (fxand (fxxor ,key (bytes-u32-at ,s __p)) ,mask) 0))
-           (fxor (fxshl ,width 16) __dist)
-           0))))
-
-  ;; A far four-byte reference is often more expensive than a near three-byte reference plus a literal.
-  ;; Prefer the near match when the distance alone would add at least six fixed-code bits.
-  (defmacro prefer-short (short long)
-    `(and (fx> ,short 0) (fx> ,long 0)
-          (fx>= (fxshr (fx- (fxand ,long 65535) 1) 6) (imax 4 (fx- (fxand ,short 65535) 1)))))
-
-  ;; Returns how many leading bytes of a differing little-endian word still agree via single hardware ctz.
-  ;; Length of the common prefix of s[a ..] and s[b ..] (a < b) from k, capped at mx (b + mx <= len), via 32B/8B u64 xor.
-  (def- match-len ((s str) (a i64) (b i64) (k i64) (mx i64)) -> i64
-    (cond
-      ((fx<= (fx+ k 32) mx)
-       (let ((x0 (u64-xor (bytes-u64-at s (fx+ a k)) (bytes-u64-at s (fx+ b k)))))
-         (if (not (u64= x0 0))
-           (fx+ k (fxshr (i64-ctz x0) 3))
-           (let ((x1 (u64-xor (bytes-u64-at s (fx+ a (fx+ k 8))) (bytes-u64-at s (fx+ b (fx+ k 8))))))
-             (if (not (u64= x1 0))
-               (fx+ (fx+ k 8) (fxshr (i64-ctz x1) 3))
-               (let ((x2 (u64-xor (bytes-u64-at s (fx+ a (fx+ k 16))) (bytes-u64-at s (fx+ b (fx+ k 16))))))
-                 (if (not (u64= x2 0))
-                   (fx+ (fx+ k 16) (fxshr (i64-ctz x2) 3))
-                   (let ((x3 (u64-xor (bytes-u64-at s (fx+ a (fx+ k 24))) (bytes-u64-at s (fx+ b (fx+ k 24))))))
-                     (if (not (u64= x3 0))
-                       (fx+ (fx+ k 24) (fxshr (i64-ctz x3) 3))
-                       (match-len s a b (fx+ k 32) mx))))))))))
-      ((fx<= (fx+ k 8) mx)
-       (let ((x (u64-xor (bytes-u64-at s (fx+ a k)) (bytes-u64-at s (fx+ b k)))))
-         (if (u64= x 0) (match-len s a b (fx+ k 8) mx) (fx+ k (fxshr (i64-ctz x) 3)))))
-      ((fx<= (fx+ k 4) mx)
-       (let ((x (fxxor (bytes-u32-at s (fx+ a k)) (bytes-u32-at s (fx+ b k)))))
-         (if (fx= x 0) (match-len s a b (fx+ k 4) mx) (fx+ k (fxshr (i64-ctz x) 3)))))
-      ((fx>= k mx) mx)
-      ((fx= (byte s (fx+ a k)) (byte s (fx+ b k))) (match-len s a b (fx+ k 1) mx))
-      (t k)))
-
-  ;; Reject a mismatched fingerprint before comparing exact source bytes.
-  (defmacro probe-word-tag (s i key tag cand p bl mx)
-    `(if (not (fx= (fxand ,cand 2013265920) ,tag)) 0
-       (let ((__x (fxxor ,key (bytes-u32-at ,s ,p))))
-         (cond ((not (fx= (fxand __x 16777215) 0)) 0)
-               ((fx<= ,mx 3) ,mx)
-               ((not (fx= __x 0)) 3)
-               ((and (fx>= ,bl 4) (not (fx= (byte ,s (fx+ ,p ,bl)) (byte ,s (fx+ ,i ,bl))))) 0)
-               (t (match-len ,s ,p ,i 4 ,mx))))))
-
-  ;; Walks the hash chain with precomputed min-p and key fingerprint tag; keeps bl and bd unpacked in registers.
-  (def- enc-search ((s str) (i i64) (min-p i64) (dict !i32-vec) (key i64) (tag i64) (cand i64)
-                    (chain i64) (bl i64) (bd i64) (mx i64) (stop i64)) -> !i32-vec
-    (let ((p (fx- (fxand cand 134217727) 1)))
-      (if (fx< p min-p)
-        (i32-vec-set dict 0 (fxor (fxshl bl 16) bd))
-        (let* ((ml (probe-word-tag s i key tag cand p bl mx))
-               (better (fx> ml bl))
-               (bl1 (if better ml bl)) (bd1 (if better (fx- i p) bd)))
-          (if (or (fx>= bl1 stop) (fx= chain 1))
-            (i32-vec-set dict 0 (fxor (fxshl bl1 16) bd1))
-            (let ((next (i32-vec-ref dict (fx+ 1 (fxand p 32767)))))
-              (if (fx= next 0)
-                (i32-vec-set dict 0 (fxor (fxshl bl1 16) bd1))
-                (enc-search s i min-p dict key tag next (fx- chain 1) bl1 bd1 mx stop))))))))
-
-  ;; Installs the prefix and predecessor separately. An unused ring slot already contains zero.
-  (defmacro push-chain (dict i h old v)
-    `(let* (((d# !i32-vec) (if (or (fx> ,old 0) (fx>= ,i 32768))
-                                (i32-vec-set ,dict (fx+ 1 (fxand ,i 32767)) ,old)
-                                ,dict)))
-       (i32-vec-set d# ,h ,v)))
-
-  ;; Inline multi-head interior update (h4 >= 0 and h5 >= 0 proven) so #403 fuses all 4 i32-vec-set checks.
-  (defmacro link-lazy-fast (dict i v h3 h4 h5 prev)
-    `(let* (((d1# !i32-vec) (i32-vec-set ,dict ,h3 ,v))
-            ((d2# !i32-vec) (i32-vec-set d1# ,h4 ,v)))
-       (push-chain d2# ,i ,h5 ,prev ,v)))
-
-  ;; 4-way unrolled single-chain insertion using one bytes-u56-at load and #403-fused i32-vec-set chains.
-  (def- enc-ins-single ((s str) (n i64) (j i64) (e i64) (dict !i32-vec) (base i64) (mask i64)) -> !i32-vec
-    (cond
-      ((and (fx<= (fx+ j 4) e) (fx<= (fx+ j 7) n))
-       (let* ((w56 (bytes-u56-at s j))
-              (w0 (fxand w56 16777215)) (h0 (hash3 w0 base mask)) (o0 (i32-vec-ref dict h0))
-              ((d1 !i32-vec) (push-chain dict j h0 o0 (chain-link j w0)))
-              (j1 (fx+ j 1)) (w1 (fxand (fxshr w56 8) 16777215)) (h1 (hash3 w1 base mask)) (o1 (i32-vec-ref d1 h1))
-              ((d2 !i32-vec) (push-chain d1 j1 h1 o1 (chain-link j1 w1)))
-              (j2 (fx+ j 2)) (w2 (fxand (fxshr w56 16) 16777215)) (h2 (hash3 w2 base mask)) (o2 (i32-vec-ref d2 h2))
-              ((d3 !i32-vec) (push-chain d2 j2 h2 o2 (chain-link j2 w2)))
-              (j3 (fx+ j 3)) (w3 (fxand (fxshr w56 24) 16777215)) (h3 (hash3 w3 base mask)) (o3 (i32-vec-ref d3 h3))
-              ((d4 !i32-vec) (push-chain d3 j3 h3 o3 (chain-link j3 w3))))
-         (enc-ins-single s n (fx+ j 4) e d4 base mask)))
-      ((or (fx>= j e) (fx< (fx- n j) 3)) dict)
-      (t (let* ((key (prefix-word s j (fx- n j))) (h (hash3 key base mask)) (prev (i32-vec-ref dict h)))
-           (enc-ins-single s n (fx+ j 1) e (push-chain dict j h prev (chain-link j key)) base mask)))))
-
-  ;; Multi-chain insertion with inline bytes-u56-at load and #403-fused link updates.
-  (def- enc-ins-lazy ((s str) (n i64) (j i64) (e i64) (dict !i32-vec) (base i64)) -> !i32-vec
-    (let ((left (fx- n j)))
-      (cond
-        ((or (fx>= j e) (fx< left 7)) dict)
-        (t (let* ((w56 (bytes-u56-at s j)) (key (fxand w56 4294967295)) (b4 (fxand (fxshr w56 32) 255))
-                  (h3 (m-hash3 key base)) (h4 (m-hash4 key base)) (h5 (m-hash5 b4 key base))
-                  (prev (i32-vec-ref dict h5)) (v (chain-link j key)))
-             (enc-ins-lazy s n (fx+ j 1) e (link-lazy-fast dict j v h3 h4 h5 prev) base))))))
-
-  ;; Out-of-line bounded insertion helper for single-chain lazy matches (keeps hot parser lean).
-  (def- enc-ins-single-span ((s str) (n i64) (i i64) (nx i64) (pl i64) (cfg i64)
-                             (dict !i32-vec) (base i64) (mask i64)) -> !i32-vec
-    (if (and (fx<= (fxand cfg 511) 16) (fx> pl 32))
-      (let (((d1 !i32-vec) (enc-ins-single s n (fx+ i 1) (imin nx (fx+ i 9)) dict base mask)))
-        (enc-ins-single s n (imax (fx+ i 9) (fx- nx 2)) nx d1 base mask))
-      (enc-ins-single s n (fx+ i 1) nx dict base mask)))
-
-  ;; Out-of-line bounded insertion helper for multi-chain lazy matches (keeps enc-pos-multi lean).
-  (def- enc-ins-lazy-span ((s str) (n i64) (i i64) (nx i64) (pl i64) (cfg i64)
-                           (dict !i32-vec) (base i64)) -> !i32-vec
-    (if (and (fx<= (fxand cfg 511) 16) (fx> pl 32))
-      (let (((d1 !i32-vec) (enc-ins-lazy s n (fx+ i 1) (imin nx (fx+ i 9)) dict base)))
-        (enc-ins-lazy s n (imax (fx+ i 9) (fx- nx 2)) nx d1 base))
-      (enc-ins-lazy s n (fx+ i 1) nx dict base)))
-
-  ;; Copies the buffered portion of a non-final block into one finished piece, keeping the pending bits.
-  (def- compact-block ((s str) (syms i32-vec) (ns i64) (bs i64) (be i64) (w BitW)) -> BitW
-    (let ((w2 (flush-block s syms ns bs be (make-bitw nil (bitw-bits w) (bitw-cnt w)) nil)))
-      (make-bitw (cons (bytes-concat (reverse (bitw-acc w2))) (bitw-acc w)) (bitw-bits w2) (bitw-cnt w2))))
-
-  ;; Greedy levels commit a token immediately; they need neither pending state nor the lazy parser's short heads.
-  (def- enc-greedy ((s str) (n i64) (i i64) (dict !i32-vec) (syms !i32-vec) (ns i64) (bs i64)
-                    (w BitW) (cfg i64) (base i64) (mask i64) (fin bool)) -> BitW
-    (cond
-      ((fx>= ns 16384)
-       (let ((w2 (compact-block s syms ns bs i w)))
-         (enc-greedy s n i dict (i32-vec-make 16384 0) 0 i w2 cfg base mask fin)))
-      ((fx>= i n) (if (and (fx= ns 0) (not fin)) w (flush-block s syms ns bs n w fin)))
-      ((fx< (fx- n i) 3)
-       (enc-greedy s n (fx+ i 1) dict (i32-vec-set syms ns (byte s i)) (fx+ ns 1) bs w cfg base mask fin))
-      (t (let* ((left (fx- n i))
-                (key (prefix-word s i left)) (tag (fxand (fxshl key 7) 2013265920))
-                (h (hash3 key base mask)) (old (i32-vec-ref dict h))
-                (first (fx- (fxand old 134217727) 1)) (min-p (imax 0 (fx- i 32768)))
-                (active (fx>= first min-p))
-                (mx (if (fx< left 258) left 258))
-                (nice (fxand (fxshr cfg 10) 511)) (stop (if (fx< nice mx) nice mx))
-                (ml (if active (probe-word-tag s i key tag old first 2 mx) 0))
-                (bl0 (if (fx>= ml 3) ml 2)) (bd0 (if (fx>= ml 3) (fx- i first) 0))
-                (next (if (and active (fx< ml stop)) (i32-vec-ref dict (fx+ 1 (fxand first 32767))) 0))
-                ((d1 !i32-vec) (if (fx= next 0) dict (enc-search s i min-p dict key tag next (fx- (fxshr cfg 25) 1) bl0 bd0 mx stop)))
-                (b (if (fx= next 0) (fxor (fxshl bl0 16) bd0) (i32-vec-ref d1 0)))
-                (bd (fxand b 65535)) (bl (fxshr b 16))
-                ((d2 !i32-vec) (push-chain d1 i h old (chain-link i key))))
-           (if (or (fx= bd 0) (and (fx= bl 3) (fx> bd 4096)))
-             (enc-greedy s n (fx+ i 1) d2 (i32-vec-set syms ns (fxand key 255)) (fx+ ns 1) bs w cfg base mask fin)
-             (let* ((nx (fx+ i bl))
-                    ((d3 !i32-vec) (if (fx<= bl (fxand cfg 511)) (enc-ins-single s n (fx+ i 1) nx d2 base mask) d2)))
-               (enc-greedy s n nx d3 (i32-vec-set syms ns (near-match-symbol bl bd)) (fx+ ns 1) bs w cfg base mask fin)))))))
-
-  ;; Inspect the head once, then (only if necessary) continue its chain. The head can win equal-length ties
-  ;; against a farther short-head match; deeper links only win by finding a longer substring.
-  (def- enc-lazy-search ((s str) (i i64) (dict !i32-vec) (key i64) (first i64) (left i64)
-                         (pl i64) (cfg i64) (initial i64)) -> !i32-vec
-    (let* ((p (fx- (fxand first 134217727) 1)) (min-p (imax 0 (fx- i 32768)))
-           (mx (imin left 258)) (stop (imin mx (fxand (fxshr cfg 10) 511)))
-           (base (fxshr initial 16)))
-      (if (or (fx< p min-p) (fx>= pl (fxand cfg 511)) (fx>= base stop))
-        (i32-vec-set dict 0 initial)
-        (let* ((tag (fxand (fxshl key 7) 2013265920))
-               (dist (fx- i p))
-               (ml (probe-word-tag s i key tag first p base mx))
-               (win-head (or (fx> ml base) (and (fx= ml base) (fx> ml (imax pl 2)) (fx< dist (fxand initial 65535)))))
-               (bl1 (if win-head ml base)) (bd1 (if win-head dist (fxand initial 65535)))
-               (chain0 (fxshr cfg 25))
-               (chain (if (fx>= pl (fxand (fxshr cfg 19) 63)) (fxshr chain0 2) chain0)))
-          (if (or (fx>= bl1 stop) (fx<= chain 1))
-            (i32-vec-set dict 0 (fxor (fxshl bl1 16) bd1))
-            (let ((next (i32-vec-ref dict (fx+ 1 (fxand p 32767)))))
-              (if (fx= next 0) (i32-vec-set dict 0 (fxor (fxshl bl1 16) bd1))
-                (enc-search s i min-p dict key tag next (fx- chain 1) bl1 bd1 mx stop))))))))
-
-  ;; Flushes a full 16 KiB symbol block out-of-line, returning (values new-bs new-w) for strictly self-tail-recursive enc-pos-single.
-  (def- enc-single-flush ((s str) (i i64) (syms i32-vec) (ns i64) (bs i64) (w BitW) (pending i64)) -> (values i64 BitW)
-    (let ((be (if (fx> (fxshr pending 16) 0) (fx- i 1) i)))
-      (values be (compact-block s syms ns bs be w))))
-
-  ;; Flushes a full 16 KiB symbol block out-of-line, returning updated EncCtx for strictly self-tail-recursive enc-pos-multi.
-  (def- enc-multi-flush ((s str) (i i64) (syms i32-vec) (ns i64) (pending i64) (ctx EncCtx)) -> EncCtx
-    (let* ((be (if (fx> (fxshr pending 16) 0) (fx- i 1) i))
-           (w2 (compact-block s syms ns (encctx-bs ctx) be (encctx-w ctx))))
-      (make-encctx (encctx-n ctx) be w2 (encctx-cfg ctx) (encctx-base ctx) (encctx-fin ctx))))
-
-  ;; Lazy parser specialized for single-chain dense inputs (strictly self-tail-recursive for O(1) Wasm32 stack).
-  (def- enc-pos-single ((s str) (n i64) (i i64) (dict !i32-vec) (syms !i32-vec) (ns i64) (bs i64)
-                        (w BitW) (pending i64) (cfg i64) (base i64) (mask i64) (fin bool)) -> BitW
-    (let ((left (fx- n i)) (pl (fxshr pending 16)))
-      (cond
-        ((fx>= ns 16384)
-         (bind ((be i64) (w2 BitW)) (enc-single-flush s i syms ns bs w pending)
-           (enc-pos-single s n i dict (i32-vec-make 16384 0) 0 be w2 pending cfg base mask fin)))
-        ((fx>= i n) (if (and (fx= ns 0) (not fin)) w (flush-block s syms ns bs n w fin)))
-        ((fx< left 3)
-         (if (fx>= pl 3)
-           (enc-pos-single s n (fx+ i (fx- pl 1)) dict (i32-vec-set syms ns (near-match-symbol pl (fxand pending 65535))) (fx+ ns 1) bs w 0 cfg base mask fin)
-           (enc-pos-single s n (fx+ i 1) dict (i32-vec-set syms ns (byte s i)) (fx+ ns 1) bs w 0 cfg base mask fin)))
-        (t (let* ((key (prefix-word s i left)) (h3 (hash3 key base mask)) (old3 (i32-vec-ref dict h3))
-                  (do-search (and (fx> old3 0) (fx< pl (fxand cfg 511))
-                                  (fx<= (fx- i (fx- (fxand old3 134217727) 1)) 32768)))
-                  ((d1 !i32-vec) (if do-search (enc-lazy-search s i dict key old3 left pl cfg (fxshl (imax pl 2) 16)) dict))
-                  (b (if do-search (i32-vec-ref d1 0) 0))
-                  ((d2 !i32-vec) (push-chain d1 i h3 old3 (chain-link i key)))
-                  (bd (fxand b 65535)) (bl0 (fxshr b 16))
-                  (bl (if (or (fx= bd 0) (and (fx= bl0 3) (fx> bd 4096))) 0 bl0)))
-             (cond
-               ((and (fx>= pl 3) (or (fx<= bl pl) (and (fx= pl 3) (fx= bl 4) (prefer-short pending b))))
-                (let* ((nx (fx+ i (fx- pl 1)))
-                       ((d3 !i32-vec) (enc-ins-single-span s n i nx pl cfg d2 base mask)))
-                  (enc-pos-single s n nx d3 (i32-vec-set syms ns (near-match-symbol pl (fxand pending 65535))) (fx+ ns 1) bs w 0 cfg base mask fin)))
-               ((fx>= pl 3) (enc-pos-single s n (fx+ i 1) d2 (i32-vec-set syms ns (byte s (fx- i 1))) (fx+ ns 1) bs w b cfg base mask fin))
-               ((fx>= bl 3) (enc-pos-single s n (fx+ i 1) d2 syms ns bs w b cfg base mask fin))
-               (t (enc-pos-single s n (fx+ i 1) d2 (i32-vec-set syms ns (fxand key 255)) (fx+ ns 1) bs w 0 cfg base mask fin))))))))
-
-  ;; Tail finalizer for the last 0..6 bytes of a multi-head or sparse stream (no hash updates needed at the end).
-  ;; Handles final pending match emission and 16 KiB block flushes cleanly without allocating a dictionary.
-  (def- enc-multi-tail ((s str) (n i64) (i i64) (syms !i32-vec) (ns i64) (bs i64) (w BitW) (pending i64) (fin bool)) -> BitW
-    (let ((pl (fxshr pending 16)))
-      (cond
-        ((fx>= ns 16384)
-         (let* ((be (if (fx> pl 0) (fx- i 1) i))
-                (w2 (compact-block s syms ns bs be w)))
-           (enc-multi-tail s n i (i32-vec-make 16384 0) 0 be w2 pending fin)))
-        ((fx>= i n) (if (and (fx= ns 0) (not fin)) w (flush-block s syms ns bs n w fin)))
-        ((fx>= pl 3)
-         (enc-multi-tail s n (fx+ i (fx- pl 1)) (i32-vec-set syms ns (near-match-symbol pl (fxand pending 65535))) (fx+ ns 1) bs w 0 fin))
-        (t (enc-multi-tail s n (fx+ i 1) (i32-vec-set syms ns (byte s i)) (fx+ ns 1) bs w 0 fin)))))
-
-  ;; Lazy parser specialized for multi-head sparse binary inputs at best levels (7..9; strictly self-tail-recursive).
-  (def- enc-pos-multi ((s str) (i i64) (dict !i32-vec) (syms !i32-vec) (ns i64) (pending i64) (ctx EncCtx)) -> BitW
-    (let* ((n (encctx-n ctx)) (left (fx- n i)) (pl (fxshr pending 16)))
-      (cond
-        ((fx>= ns 16384)
-         (enc-pos-multi s i dict (i32-vec-make 16384 0) 0 pending (enc-multi-flush s i syms ns pending ctx)))
-        ((fx>= i n) (if (and (fx= ns 0) (not (encctx-fin ctx))) (encctx-w ctx)
-                      (flush-block s syms ns (encctx-bs ctx) n (encctx-w ctx) (encctx-fin ctx))))
-        ((fx< left 7) (enc-multi-tail s n i syms ns (encctx-bs ctx) (encctx-w ctx) pending (encctx-fin ctx)))
-        (t
-         (let* ((base (encctx-base ctx)) (cfg (encctx-cfg ctx)) (w56 (bytes-u56-at s i))
-                (key (fxand w56 4294967295)) (h3 (m-hash3 key base)) (h4 (m-hash4 key base))
-                (h5 (m-hash5 (fxand (fxshr w56 32) 255) key base)) (old5 (i32-vec-ref dict h5))
-                (m3 (if (fx< pl 3) (short-match s i key (i32-vec-ref dict h3) 16777215 3 4096) 0))
-                (m4 (if (fx< pl 4) (short-match s i key (i32-vec-ref dict h4) 4294967295 4 32768) 0))
-                (m0 (if (or (fx= m4 0) (prefer-short m3 m4)) m3 m4))
-                (p5 (fx- (fxand old5 134217727) 1))
-                (live5 (and (fx> old5 0) (fx< pl (fxand cfg 511)) (fx<= (fx- i p5) 32768)))
-                (head5
-                  (cond
-                    ((not live5) 0)
-                    ((key-tag-matches key old5) old5)
-                    (t (let ((nx5 (i32-vec-ref dict (fx+ 1 (fxand p5 32767)))))
-                         (if (and (fx> nx5 0) (fx<= (fx- i (fx- (fxand nx5 134217727) 1)) 32768)) nx5 0)))))
-                ((d1 !i32-vec) (if (fx> head5 0)
-                                 (enc-lazy-search s i dict key head5 left pl cfg (if (fx> m0 0) m0 (fxshl (imax pl 2) 16)))
-                                 dict))
-                (b (if (fx> head5 0) (i32-vec-ref d1 0) m0))
-                ((d2 !i32-vec) (link-lazy-fast d1 i (chain-link i key) h3 h4 h5 old5))
-                (bd (fxand b 65535)) (bl0 (fxshr b 16))
-                (bl (if (or (fx= bd 0) (and (fx= bl0 3) (fx> bd 4096))) 0 bl0)))
-           (cond
-             ((and (fx>= pl 3) (or (fx<= bl pl) (and (fx= pl 3) (fx= bl 4) (prefer-short pending b))))
-              (let* ((nx (fx+ i (fx- pl 1))) ((d3 !i32-vec) (enc-ins-lazy-span s n i nx pl cfg d2 base)))
-                (enc-pos-multi s nx d3 (i32-vec-set syms ns (near-match-symbol pl (fxand pending 65535))) (fx+ ns 1) 0 ctx)))
-             ((fx>= pl 3) (enc-pos-multi s (fx+ i 1) d2 (i32-vec-set syms ns (byte s (fx- i 1))) (fx+ ns 1) b ctx))
-             ((fx>= bl 3) (enc-pos-multi s (fx+ i 1) d2 syms ns b ctx))
-             (t (enc-pos-multi s (fx+ i 1) d2 (i32-vec-set syms ns (fxand key 255)) (fx+ ns 1) 0 ctx))))))))
-
-  ;; ---------------------------------------------------------------------------
-  ;; Public encoders
-  ;; ---------------------------------------------------------------------------
-
-  ;; Sample a 1024-byte span for repeated five-byte prefixes. Collisions can only undercount runs because
-  ;; the full prefix is checked. The two cheap writes of the single chain win when long matches are common.
-  (def- repeat-sample ((s str) (i i64) (end i64) (seen !i64-vec) (hits i64)) -> i64
-    (if (fx>= i end)
-      hits
-      (let* ((word (bytes-u32-at s i))
-             (key (fx+ 1 (fxor word (fxshl (byte s (fx+ i 4)) 32))))
-             (h (fxand (fxshr (fx* (fxxor word (fxshr key 26)) 2654435761) 16) 2047))
-             (hit (fx= (i64-vec-ref seen h) key)))
-        (repeat-sample s (fx+ i 1) end (i64-vec-set seen h key) (if hit (fx+ hits 1) hits)))))
-
-  ;; Sample 5-byte repeat density across 8 evenly-spaced 512-byte windows (4 KiB total):
-  ;; >= 1536 selects single-chain (dense text/JSON), < 96 at levels 4..6 selects the fast sparse-binary
-  ;; 4B+3B direct encoder (with per-block escalation back to enc-pos-multi if structured data appears),
-  ;; and all other inputs use multi-head lazy matching.
-  (def- repeat-hits ((s str) (n i64)) -> i64
-    (if (fx< n 32768)
-      1536
-      (repeat-hits-8 s n 0 0 0)))
-
-  ;; Normalizes a compression level: negative selects the default 6, above 9 acts as 9.
-  (def- norm-level ((level i64)) -> i64
-    (cond
-      ((fx< level 0) 6)
-      ((fx> level 9) 9)
-      (t level)))
-
-  ;; 6-byte hash for Z_FILTERED strategy (matches of length >= 6 only, cutting residual hash collisions).
-  (defmacro hash6 (w48 base mask)
-    `(fx+ ,base (fxand (fxshr (fx* (fxxor (fxand ,w48 4294967295) (fx* (fxshr ,w48 32) 40503)) 2654435761) 16) ,mask)))
-
-  ;; Packs position + 1 and a 4-bit fingerprint from w48 for Z_FILTERED chain filtering.
-  (defmacro chain-link6 (i w48)
-    `(fxor (fxand (fxshr ,w48 9) 2013265920) (fx+ ,i 1)))
-
-  ;; Walks the 6-byte hash chain for Z_FILTERED (min match length 6), filtering by tag, end-byte, and 48-bit equality.
-  (def- enc-search-filt ((s str) (i i64) (min-p i64) (dict !i32-vec) (w48 i64) (tag i64) (cand i64)
-                         (chain i64) (bl i64) (bd i64) (end-b i64) (mx i64) (stop i64)) -> !i32-vec
-    (let ((p (fx- (fxand cand 134217727) 1)))
-      (if (fx< p min-p)
-        (i32-vec-set dict 0 (fxor (fxshl bl 16) bd))
-        (let* ((hit (and (fx= (fxand cand 2013265920) tag)
-                         (or (fx<= bl 5) (fx= (byte s (fx+ p bl)) end-b))
-                         (fx= (fxand (fxxor w48 (bytes-u56-at s p)) 281474976710655) 0)))
-               (ml (if hit (match-len s p i 6 mx) 0))
-               (better (fx> ml bl))
-               (bl1 (if better ml bl)) (bd1 (if better (fx- i p) bd)))
-          (if (or (fx>= bl1 stop) (fx= chain 1))
-            (i32-vec-set dict 0 (fxor (fxshl bl1 16) bd1))
-            (let ((next (i32-vec-ref dict (fx+ 1 (fxand p 32767)))))
-              (if (fx= next 0)
-                (i32-vec-set dict 0 (fxor (fxshl bl1 16) bd1))
-                (let ((eb1 (if (and better (fx< bl1 mx)) (byte s (fx+ i bl1)) end-b)))
-                  (enc-search-filt s i min-p dict w48 tag next (fx- chain 1) bl1 bd1 eb1 mx stop)))))))))
-
-  ;; Inserts positions j..e into the 6-byte Z_FILTERED hash chain.
-  (def- enc-ins-filt ((s str) (n i64) (j i64) (e i64) (dict !i32-vec) (base i64) (mask i64)) -> !i32-vec
-    (if (or (fx>= j e) (fx< (fx- n j) 7))
-      dict
-      (let* ((w48 (fxand (bytes-u56-at s j) 281474976710655))
-             (h (hash6 w48 base mask))
-             (old (i32-vec-ref dict h)))
-        (enc-ins-filt s n (fx+ j 1) e (push-chain dict j h old (chain-link6 j w48)) base mask))))
-
-  ;; Lazy Z_FILTERED parser (6-byte hash, min match 6) tailored for filtered residual streams like PNG scanlines.
-  (def- enc-pos-filt ((s str) (n i64) (i i64) (dict !i32-vec) (syms !i32-vec) (ns i64) (bs i64)
-                      (w BitW) (pending i64) (cfg i64) (base i64) (mask i64) (fin bool)) -> BitW
-    (let ((left (fx- n i)) (pl (fxshr pending 16)))
-      (cond
-        ((fx>= ns 16384)
-         (let* ((be (if (fx> pl 0) (fx- i 1) i))
-                (w2 (compact-block s syms ns bs be w)))
-           (enc-pos-filt s n i dict (i32-vec-make 16384 0) 0 be w2 pending cfg base mask fin)))
-        ((fx>= i n) (if (and (fx= ns 0) (not fin)) w (flush-block s syms ns bs n w fin)))
-        ((fx< left 7)
-         (if (fx>= pl 6)
-           (enc-pos-filt s n (fx+ i (fx- pl 1)) dict (i32-vec-set syms ns (match-sym pl (fxand pending 65535)))
-                         (fx+ ns 1) bs w 0 cfg base mask fin)
-           (enc-pos-filt s n (fx+ i 1) dict (i32-vec-set syms ns (byte s i)) (fx+ ns 1) bs w 0 cfg base mask fin)))
-        (t (let* ((w48 (fxand (bytes-u56-at s i) 281474976710655))
-                  (mx (imin left 258))
-                  (stop (imin mx (fxand (fxshr cfg 10) 511)))
-                  (zrun (if (and (fx= pl 0) (fx= w48 0) (fx> i 0) (fx= (byte s (fx- i 1)) 0))
-                          (match-len s (fx- i 1) i 6 mx)
-                          0)))
-             (if (and (fx> zrun 0) (fx>= zrun stop))
-               (let* ((nx (fx+ i zrun))
-                      ((d3 !i32-vec) (enc-ins-filt s n (imax i (fx- nx 5)) nx dict base mask)))
-                 (enc-pos-filt s n nx d3 (i32-vec-set syms ns (match-sym zrun 1))
-                               (fx+ ns 1) bs w 0 cfg base mask fin))
-               (let* ((h (hash6 w48 base mask)) (old (i32-vec-ref dict h))
-                      (min-p (imax 0 (fx- i 32768)))
-                      (bl-init (imax pl 5))
-                      (do-search (and (fx> old 0) (fx< pl (fxand cfg 511)) (fx< bl-init stop)
-                                      (fx>= (fx- (fxand old 134217727) 1) min-p)))
-                      (chain0 (fxshr cfg 25))
-                      (chain (if (fx>= pl (fxand (fxshr cfg 19) 63)) (fxshr chain0 2) chain0))
-                      (eb0 (if (and do-search (fx> bl-init 5) (fx< bl-init mx)) (byte s (fx+ i bl-init)) 0))
-                      ((d1 !i32-vec) (if do-search
-                                       (enc-search-filt s i min-p dict w48 (fxand (fxshr w48 9) 2013265920)
-                                                        old chain bl-init 0 eb0 mx stop)
-                                       dict))
-                      (b (if do-search (i32-vec-ref d1 0) 0))
-                      ((d2 !i32-vec) (push-chain d1 i h old (chain-link6 i w48)))
-                      (bd (fxand b 65535))
-                      (bl (if (fx= bd 0) 0 (fxshr b 16))))
-                 (cond
-                   ((and (fx>= pl 6) (fx<= bl pl))
-                    (let* ((nx (fx+ i (fx- pl 1)))
-                           ((d3 !i32-vec) (if (and (fx<= (fxand cfg 511) 16) (fx> pl 32))
-                                            (let (((da !i32-vec) (enc-ins-filt s n (fx+ i 1) (imin nx (fx+ i 9)) d2 base mask)))
-                                              (enc-ins-filt s n (imax (fx+ i 9) (fx- nx 2)) nx da base mask))
-                                            (enc-ins-filt s n (fx+ i 1) nx d2 base mask))))
-                      (enc-pos-filt s n nx d3 (i32-vec-set syms ns (match-sym pl (fxand pending 65535)))
-                                    (fx+ ns 1) bs w 0 cfg base mask fin)))
-                   ((fx>= pl 6) (enc-pos-filt s n (fx+ i 1) d2 (i32-vec-set syms ns (byte s (fx- i 1))) (fx+ ns 1) bs w b cfg base mask fin))
-                   ((fx>= bl 6) (enc-pos-filt s n (fx+ i 1) d2 syms ns bs w b cfg base mask fin))
-                   (t (enc-pos-filt s n (fx+ i 1) d2 (i32-vec-set syms ns (fxand w48 255)) (fx+ ns 1) bs w 0 cfg base mask fin))))))))))
-
-  ;; Encode data into a BitW starting from w0 with stream-final flag fin.
-  (def- encode-raw-bitw ((data str) (lv i64) (w0 BitW) (fin bool)) -> BitW
-    (if (fx= lv 0)
-      (emit-stored data 0 (len data) w0 fin)
-      (let* ((n (len data))
-             (greedy (fx< lv 4))
-             (hits (if greedy 1536 (repeat-hits data n)))
-             (base (fx+ 1 (imin n 32768)))
-             (cfg (level-cfg lv)))
-        (cond
-          ((or greedy (fx>= hits 1536))
-           (let* ((mask (head-mask n))
-                  ((dict !i32-vec) (i32-vec-make (fx+ base (fx+ mask 1)) 0))
-                  ((syms !i32-vec) (i32-vec-make (imin n 16384) 0)))
-             (if greedy
-               (enc-greedy data n 0 dict syms 0 0 w0 cfg base mask fin)
-               (enc-pos-single data n 0 dict syms 0 0 w0 0 cfg base mask fin))))
-          ((and (fx< hits 96) (fx<= lv 6))
-           (enc-2way-sparse data 0 (i32-vec-make 36864 0) (i32-vec-make 65536 0) 0
-             (make-encctx n 0 w0 cfg base fin)))
-          (t
-           (enc-pos-multi data 0 (i32-vec-make (fx+ base 106496) 0) (i32-vec-make (imin n 16384) 0) 0 0
-             (make-encctx n 0 w0 cfg base fin)))))))
-
-  ;; Sum byte lengths of all finished pieces in a BitW accumulator.
-  (def- acc-byte-len ((xs (list str)) (tot i64)) -> i64
-    (if (null xs) tot (acc-byte-len (cdr xs) (fx+ tot (len (car xs))))))
 
   ;; Output of one streaming DEFLATE chunk: complete bytes plus 0..7 carried trailing bits.
   (struct DeflateChunk (bytes str) (pending-bits i64) (pending-cnt i64))
 
   ;; Compresses one chunk carrying 0..7 pending bits between calls, with stored fallback at the true bit offset.
   (def deflate-compress-chunk ((data str) (level i64) (final bool) (pending-bits i64) (pending-cnt i64)) -> DeflateChunk
-    (let* ((pcnt (imax 0 (imin 7 pending-cnt)))
-           (pbits (fxand pending-bits (fx- (fxshl 1 pcnt) 1)))
-           (w0 (make-bitw nil pbits pcnt))
-           (n (len data))
-           (lv (norm-level level)))
-      (cond
-        ((and (fx= n 0) (not final)) (make-deflatechunk "" pbits pcnt))
-        ((fx= n 0) (make-deflatechunk (bw-finish (bw-put w0 3 10)) 0 0))
-        (t
-         (let* ((wc (encode-raw-bitw data lv w0 final))
-                (cbits (fx+ (fxshl (acc-byte-len (bitw-acc wc) 0) 3) (bitw-cnt wc)))
-                (nb (imax 1 (fx/ (fx+ n 65534) 65535)))
-                (fpad (fxand (fx- 8 (fxand (fx+ pcnt 3) 7)) 7))
-                (sbits (fx+ pcnt (fx+ (fx+ 3 (fx+ fpad 32)) (fx+ (fx* (fx- nb 1) 40) (fxshl n 3)))))
-                (w (if (and (not (fx= lv 0)) (fx<= sbits cbits)) (emit-stored data 0 n w0 final) wc)))
-           (if final
-             (make-deflatechunk (bw-finish w) 0 0)
-             (let* ((whole (fxshr (bitw-cnt w) 3))
-                    (rcnt (fxand (bitw-cnt w) 7))
-                    (rbits (fxand (fxshr (bitw-bits w) (fxshl whole 3)) (fx- (fxshl 1 rcnt) 1)))
-                    (acc (bytes-out (bitw-acc w) (bitw-bits w) whole)))
-               (make-deflatechunk (bytes-concat (reverse acc)) rbits rcnt))))))))
+    (bind (bs rb rc) (enc/deflate-compress-chunk-raw data level final pending-bits pending-cnt)
+      (make-deflatechunk bs rb rc)))
 
   ;; Compresses data to a raw DEFLATE stream (RFC 1951) at level 0 (stored blocks only) to 9 (best). Each 16 KiB
   ;; block adds at most 42 bits to the input, so inputs up to 64 MiB minus 24 KiB always fit one string.
   (def deflate-compress-level ((data str) (level i64)) -> str
-    (bw-finish (encode-raw-bitw data (norm-level level) (make-bitw nil 0 0) t)))
+    (enc/deflate-compress-level data level))
 
   ;; Compresses data to a raw DEFLATE stream at the default level 6.
   (def deflate-compress ((data str)) -> str
-    (deflate-compress-level data 6))
+    (enc/deflate-compress data))
+
+  ;; Compresses a list of payloads reusing one epoch-indexed workspace, stopping early if output exceeds budget.
+  (def deflate-compress-batch ((datas (list str)) (level i64) (budget i64)) -> (res/Result (list str) str)
+    (enc/deflate-compress-batch datas level budget))
+
+  ;; Compresses a list of payloads reusing one epoch-indexed workspace starting at init-epoch (for wrap tests).
+  (def deflate-compress-batch-at-epoch ((datas (list str)) (level i64) (budget i64) (init-epoch i64))
+    -> (res/Result (list str) str)
+    (enc/deflate-compress-batch-at-epoch datas level budget init-epoch))
 
   ;; Builds the 2-byte RFC 1950 zlib header (CMF=0x78, FLG with FLEVEL and FCHECK) for normalized level lv.
   (def- zlib-hdr ((lv i64)) -> str
@@ -1813,21 +936,13 @@
 
   ;; Compresses data to a zlib stream (RFC 1950): header 78 01/5e/9c/da by level, DEFLATE data, Adler-32 trailer.
   (def zlib-compress-level ((data str) (level i64)) -> str
-    (let ((lv (norm-level level)))
-      (bytes-concat (list (zlib-hdr lv) (deflate-compress-level data lv) (be32-str (adler32 data))))))
+    (let ((lv (enc/norm-level level)))
+      (bytes-concat (list (zlib-hdr lv) (enc/deflate-compress-level data lv) (be32-str (adler32 data))))))
 
   ;; Compresses filtered residual data (such as PNG scanlines) to a zlib stream using Z_FILTERED strategy.
   (def zlib-compress-filtered-level ((data str) (level i64)) -> str
-    (let ((lv (norm-level level)))
-      (if (fx= lv 0)
-        (zlib-compress-level data 0)
-        (let* ((n (len data))
-               (base (fx+ 1 (imin n 32768)))
-               (mask (head-mask n))
-               ((dict !i32-vec) (i32-vec-make (fx+ base (fx+ mask 1)) 0))
-               ((syms !i32-vec) (i32-vec-make (imin n 16384) 0))
-               (raw (bw-finish (enc-pos-filt data n 0 dict syms 0 0 (make-bitw nil 0 0) 0 (level-cfg lv) base mask t))))
-          (bytes-concat (list (zlib-hdr lv) raw (be32-str (adler32 data))))))))
+    (let ((lv (enc/norm-level level)))
+      (bytes-concat (list (zlib-hdr lv) (enc/deflate-compress-filtered-raw data lv) (be32-str (adler32 data))))))
 
   ;; Compresses data to a zlib stream at the default level 6.
   (def zlib-compress ((data str)) -> str
@@ -1858,7 +973,7 @@
 
   ;; Wraps data in a single-member gzip container at normalized level lv with validated header opts.
   (def- gz-wrap ((data str) (lv i64) (opts GzipOpts)) -> str
-    (bytes-concat (list (gz-head lv opts) (deflate-compress-level data lv) (le32-str (crc32 data)) (le32-str (len data)))))
+    (bytes-concat (list (gz-head lv opts) (enc/deflate-compress-level data lv) (le32-str (crc32 data)) (le32-str (len data)))))
 
   ;; Compresses data to a single-member gzip stream with header fields from opts: (Err msg) when the name or
   ;; comment contains a NUL byte, the extra field exceeds 65535 bytes, or mtime is outside [0, 2^32).
@@ -1868,116 +983,13 @@
       ((fx>= (bytes-find-byte (gzipopts-comment opts) 0 0) 0) (res/Err "gzip: comment contains a NUL byte"))
       ((fx> (len (gzipopts-extra opts)) 65535) (res/Err "gzip: extra field longer than 65535 bytes"))
       ((or (fx< (gzipopts-mtime opts) 0) (fx> (gzipopts-mtime opts) 4294967295)) (res/Err "gzip: mtime out of range"))
-      (t (res/Ok (gz-wrap data (norm-level level) opts)))))
+      (t (res/Ok (gz-wrap data (enc/norm-level level) opts)))))
 
   ;; Compresses data to a single-member gzip stream (no optional fields, MTIME 0, OS 255) at level 0..9.
   (def gzip-compress-level ((data str) (level i64)) -> str
-    (gz-wrap data (norm-level level) (make-gzipopts "" "" "" 0 nil)))
+    (gz-wrap data (enc/norm-level level) (make-gzipopts "" "" "" 0 nil)))
 
   ;; Compresses data to a single-member gzip stream at the default level 6.
   (def gzip-compress ((data str)) -> str
     (gzip-compress-level data 6))
-
-  ;; Stream-constant and block-boundary context bundled into one struct to keep hot encoder loops at <= 7 params.
-  (struct EncCtx (n i64) (bs i64) (w BitW) (cfg i64) (base i64) (fin bool))
-
-  ;; Inline frequency tally step for one packed symbol word v (literals in 0..255, matches in 257..315).
-  (defmacro sym-freq-step! (f v)
-    `(let ((__v ,v))
-       (if (fx< __v 256) (i32-vec-set ,f __v (fx+ (i32-vec-ref ,f __v) 1))
-         (let* ((__li (fx+ 257 (fxand (fxshr __v 23) 31))) (__di (fx+ 286 (fxand (fxshr __v 13) 31)))
-                ((__fa !i32-vec) (i32-vec-set ,f __li (fx+ (i32-vec-ref ,f __li) 1))))
-           (i32-vec-set __fa __di (fx+ (i32-vec-ref __fa __di) 1))))))
-
-  ;; 4-way unrolled symbol frequency tally loop for syms[i .. n) with inlined writable-proof-preserving updates.
-  (def- sym-freqs-4 ((syms i32-vec) (i i64) (n i64) (f !i32-vec)) -> !i32-vec
-    (cond
-      ((fx<= (fx+ i 4) n)
-       (let* (((f1 !i32-vec) (sym-freq-step! f (i32-vec-ref syms i)))
-              ((f2 !i32-vec) (sym-freq-step! f1 (i32-vec-ref syms (fx+ i 1))))
-              ((f3 !i32-vec) (sym-freq-step! f2 (i32-vec-ref syms (fx+ i 2))))
-              ((f4 !i32-vec) (sym-freq-step! f3 (i32-vec-ref syms (fx+ i 3)))))
-         (sym-freqs-4 syms (fx+ i 4) n f4)))
-      ((fx>= i n) f)
-      (t (sym-freqs-4 syms (fx+ i 1) n (sym-freq-step! f (i32-vec-ref syms i))))))
-
-  ;; Sample 8 evenly-spaced 512-byte windows across s[0..n) to prevent mixed sparse/text inputs from misrouting.
-  (def- repeat-hits-8 ((s str) (n i64) (k i64) (step i64) (acc i64)) -> i64
-    (if (fx>= k 8) acc
-      (let* ((st (if (fx= k 0) (fxshr (fx- n 512) 3) step))
-             (pos (fx* k st)))
-        (repeat-hits-8 s n (fx+ k 1) st
-          (fx+ acc (repeat-sample s pos (fx+ pos 512) (i64-vec-make 2048 0) 0))))))
-
-  ;; Flushes a full 64K symbol block for enc-2way-sparse, returning (values escalate? ctx2) for O(1) Wasm32 stack.
-  (def- enc-2way-flush ((s str) (i i64) (syms i32-vec) (ns i64) (ctx EncCtx)) -> (values bool EncCtx)
-    (let* ((bs (encctx-bs ctx))
-           (w2 (compact-block s syms ns bs i (encctx-w ctx)))
-           (ctx2 (make-encctx (encctx-n ctx) i w2 (encctx-cfg ctx) (encctx-base ctx) (encctx-fin ctx))))
-      (values (fx> (fx- i bs) (fx+ ns (fxshr ns 1))) ctx2)))
-
-  ;; Direct-mapped tagged 32K 4-byte + lazy L1-resident tagged 4K 3-byte hash encoder (strictly self-tail-recursive).
-  (def- enc-2way-sparse ((s str) (i i64) (dict !i32-vec) (syms !i32-vec) (ns i64) (ctx EncCtx)) -> BitW
-    (let* ((n (encctx-n ctx)) (left (fx- n i)))
-      (cond
-        ((fx>= ns 65534)
-         (bind ((esc bool) (ctx2 EncCtx)) (enc-2way-flush s i syms ns ctx)
-           (if esc
-             (enc-pos-multi s i (i32-vec-make (fx+ (encctx-base ctx2) 106496) 0) (i32-vec-make 16384 0) 0 0 ctx2)
-             (enc-2way-sparse s i dict (i32-vec-make 65536 0) 0 ctx2))))
-        ((fx>= i n) (if (and (fx= ns 0) (not (encctx-fin ctx))) (encctx-w ctx)
-                      (flush-block s syms ns (encctx-bs ctx) n (encctx-w ctx) (encctx-fin ctx))))
-        ((fx< left 13) (enc-multi-tail s n i syms ns (encctx-bs ctx) (encctx-w ctx) 0 (encctx-fin ctx)))
-        (t
-         (let* ((w56 (bytes-u56-at s i)) (k0 (fxand w56 4294967295)) (m4 (fx* k0 2654435761))
-                (h4 (fxand (fxshr m4 17) 32767)) (t4 (fxor (fxand (fxshr m4 3) 16383) 16384)) (c4 (i32-vec-ref dict h4))
-                ((d1 !i32-vec) (i32-vec-set dict h4 (fxor (fxshl t4 16) (fxand i 65535))))
-                (d4 (if (fx= (fxshr c4 16) t4) (fxand (fx- i c4) 65535) 0)))
-           (if (and (fx> d4 0) (fx<= d4 32768) (fx<= d4 i) (fx= (bytes-u32-at s (fx- i d4)) k0))
-             (let* ((p4 (fx- i d4)) (x (u64-xor (bytes-u64-at s (fx+ p4 4)) (bytes-u64-at s (fx+ i 4)))))
-               (if (u64= x 0)
-                 (let ((bl (match-len s p4 i 12 (if (fx< left 258) left 258))))
-                   (enc-2way-sparse s (fx+ i bl) d1 (i32-vec-set syms ns (near-match-symbol bl d4)) (fx+ ns 1) ctx))
-                 (let ((bl (fx+ 4 (fxshr (i64-ctz x) 3))))
-                   (if (fx> bl 5)
-                     (enc-2way-sparse s (fx+ i bl) d1 (i32-vec-set syms ns (near-match-symbol bl d4)) (fx+ ns 1) ctx)
-                     (let* ((i1 (fx+ i 1)) (k1 (fxand (fxshr w56 8) 4294967295)) (m4b (fx* k1 2654435761))
-                            (h4b (fxand (fxshr m4b 17) 32767)) (t4b (fxor (fxand (fxshr m4b 3) 16383) 16384))
-                            (c4b (i32-vec-ref d1 h4b)) ((d2 !i32-vec) (i32-vec-set d1 h4b (fxor (fxshl t4b 16) (fxand i1 65535))))
-                            (d4b (if (fx= (fxshr c4b 16) t4b) (fxand (fx- i1 c4b) 65535) 0)))
-                       (if (and (fx> d4b 0) (fx<= d4b 32768) (fx<= d4b i1) (fx= (bytes-u32-at s (fx- i1 d4b)) k1))
-                         (let* ((p4b (fx- i1 d4b)) (x1 (u64-xor (bytes-u64-at s (fx+ p4b 4)) (bytes-u64-at s (fx+ i1 4)))))
-                           (cond
-                             ((u64= x1 0)
-                              (let ((bl1 (match-len s p4b i1 12 (if (fx< (fx- left 1) 258) (fx- left 1) 258)))
-                                    ((s1 !i32-vec) (i32-vec-set syms ns (fxand w56 255))))
-                                (enc-2way-sparse s (fx+ i1 bl1) d2
-                                  (i32-vec-set s1 (fx+ ns 1) (near-match-symbol bl1 d4b)) (fx+ ns 2) ctx)))
-                             ((fx> (fx+ 4 (fxshr (i64-ctz x1) 3)) bl)
-                              (let ((bl1 (fx+ 4 (fxshr (i64-ctz x1) 3))) ((s1 !i32-vec) (i32-vec-set syms ns (fxand w56 255))))
-                                (enc-2way-sparse s (fx+ i1 bl1) d2
-                                  (i32-vec-set s1 (fx+ ns 1) (near-match-symbol bl1 d4b)) (fx+ ns 2) ctx)))
-                             (t (enc-2way-sparse s (fx+ i bl) d2 (i32-vec-set syms ns (near-match-symbol bl d4)) (fx+ ns 1) ctx))))
-                         (enc-2way-sparse s (fx+ i bl) d2 (i32-vec-set syms ns (near-match-symbol bl d4)) (fx+ ns 1) ctx)))))))
-             (let* ((k3 (fxand k0 16777215)) (m3 (fx* k3 2654435761))
-                    (h3 (fx+ 32768 (fxand (fxshr m3 20) 4095))) (t3 (fxor (fxand (fxshr m3 3) 131071) 131072))
-                    (c3 (i32-vec-ref d1 h3)) ((d2 !i32-vec) (i32-vec-set d1 h3 (fxor (fxshl t3 13) (fxand i 8191))))
-                    (d3 (if (fx= (fxshr c3 13) t3) (fxand (fx- i c3) 8191) 0)))
-               (if (and (fx> d3 0) (fx<= d3 4096) (fx<= d3 i) (fx= (fxand (bytes-u32-at s (fx- i d3)) 16777215) k3))
-                 (let* ((i1 (fx+ i 1)) (k1 (fxand (fxshr w56 8) 4294967295)) (m4b (fx* k1 2654435761))
-                        (h4b (fxand (fxshr m4b 17) 32767)) (t4b (fxor (fxand (fxshr m4b 3) 16383) 16384))
-                        (c4b (i32-vec-ref d2 h4b)) ((d3v !i32-vec) (i32-vec-set d2 h4b (fxor (fxshl t4b 16) (fxand i1 65535))))
-                        (d4b (if (fx= (fxshr c4b 16) t4b) (fxand (fx- i1 c4b) 65535) 0)))
-                   (if (and (fx> d4b 0) (fx<= d4b 32768) (fx<= d4b i1) (fx= (bytes-u32-at s (fx- i1 d4b)) k1))
-                     (let* ((p4b (fx- i1 d4b)) (x1 (u64-xor (bytes-u64-at s (fx+ p4b 4)) (bytes-u64-at s (fx+ i1 4))))
-                            ((s1 !i32-vec) (i32-vec-set syms ns (fxand w56 255))))
-                       (if (u64= x1 0)
-                         (let ((bl1 (match-len s p4b i1 12 (if (fx< (fx- left 1) 258) (fx- left 1) 258))))
-                           (enc-2way-sparse s (fx+ i1 bl1) d3v
-                             (i32-vec-set s1 (fx+ ns 1) (near-match-symbol bl1 d4b)) (fx+ ns 2) ctx))
-                         (let ((bl1 (fx+ 4 (fxshr (i64-ctz x1) 3))))
-                           (enc-2way-sparse s (fx+ i1 bl1) d3v
-                             (i32-vec-set s1 (fx+ ns 1) (near-match-symbol bl1 d4b)) (fx+ ns 2) ctx))))
-                     (enc-2way-sparse s (fx+ i 3) d3v (i32-vec-set syms ns (near-match-symbol 3 d3)) (fx+ ns 1) ctx)))
-                 (enc-2way-sparse s (fx+ i 1) d2 (i32-vec-set syms ns (fxand w56 255)) (fx+ ns 1) ctx)))))))))
 )

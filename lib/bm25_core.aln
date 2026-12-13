@@ -228,121 +228,6 @@
              ((ik1s1 !f64-vec) (f64-vec-set ik1s tid (f64* idf k1p1))))
         (fill-idf-loop nd k1p1 po (fx+ tid 1) nt idfs1 ik1s1))))
 
-  ;; Linear affine pass computing blk-max-doc[bi] for every 64-posting block across all terms.
-  (def- fill-blk-max-doc ((po i32-vec) (bo i32-vec) (pdocs i32-vec) (tid i64) (nt i64) (out !i32-vec)) -> i32-vec
-    (if (fx>= tid nt)
-      out
-      (let* ((p0 (i32-vec-ref po tid))
-             (p1 (i32-vec-ref po (fx+ tid 1)))
-             (b0 (i32-vec-ref bo tid))
-             ((out1 !i32-vec) (fill-blk-max-doc-term pdocs p0 p1 b0 out)))
-        (fill-blk-max-doc po bo pdocs (fx+ tid 1) nt out1))))
-
-  ;; Inner loop writing blk-max-doc for one term's blocks.
-  (def- fill-blk-max-doc-term ((pdocs i32-vec) (p i64) (pend i64) (bi i64) (out !i32-vec)) -> !i32-vec
-    (if (fx>= p pend)
-      out
-      (let* ((pe0 (fx+ p 64))
-             (pe (if (fx< pe0 pend) pe0 pend))
-             ((out1 !i32-vec) (i32-vec-set out bi (i32-vec-ref pdocs (fx- pe 1)))))
-        (fill-blk-max-doc-term pdocs pe pend (fx+ bi 1) out1))))
-
-  ;; Linear affine pass computing blk-max-tf[bi] for every 64-posting block across all terms.
-  (def- fill-blk-max-tf ((po i32-vec) (bo i32-vec) (ptfs i32-vec) (tid i64) (nt i64) (out !i32-vec)) -> i32-vec
-    (if (fx>= tid nt)
-      out
-      (let* ((p0 (i32-vec-ref po tid))
-             (p1 (i32-vec-ref po (fx+ tid 1)))
-             (b0 (i32-vec-ref bo tid))
-             ((out1 !i32-vec) (fill-blk-max-tf-term ptfs p0 p1 b0 out)))
-        (fill-blk-max-tf po bo ptfs (fx+ tid 1) nt out1))))
-
-  ;; Inner loop computing max tf over one block [p..pe).
-  (def- scan-max-tf ((ptfs i32-vec) (p i64) (pe i64) (acc i64)) -> i64
-    (if (fx>= p pe)
-      acc
-      (let ((tf (i32-vec-ref ptfs p)))
-        (scan-max-tf ptfs (fx+ p 1) pe (if (fx> tf acc) tf acc)))))
-
-  ;; Inner loop writing blk-max-tf for one term's blocks.
-  (def- fill-blk-max-tf-term ((ptfs i32-vec) (p i64) (pend i64) (bi i64) (out !i32-vec)) -> !i32-vec
-    (if (fx>= p pend)
-      out
-      (let* ((pe0 (fx+ p 64))
-             (pe (if (fx< pe0 pend) pe0 pend))
-             ((out1 !i32-vec) (i32-vec-set out bi (scan-max-tf ptfs p pe 0))))
-        (fill-blk-max-tf-term ptfs pe pend (fx+ bi 1) out1))))
-
-  ;; Inner loop finding minimum dnorm over a unit-tf block [p..pe) (5 params, unboxed f64 CC, zero divisions).
-  (def- scan-min-dnorm ((pdocs i32-vec) (dnorms f64-vec) (p i64) (pe i64) (best f64)) -> f64
-    (if (fx>= p pe)
-      best
-      (let ((dn (f64-vec-ref dnorms (i32-vec-ref pdocs p))))
-        (scan-min-dnorm pdocs dnorms (fx+ p 1) pe (if (f64< dn best) dn best)))))
-
-  ;; Inner loop computing exact maximum BM25 score over a general block [p..pe): defers tf==1 postings via min-dn1
-  ;; (+Inf sentinel; zero f64/ on 90%+ of postings) and evaluates exact bit-identical formula only for tf>=2 postings.
-  (def- scan-exact-max ((pdocs i32-vec) (ptfs i32-vec) (dnorms f64-vec) (p i64) (pe i64)
-                        (ik1 f64) (best f64) (min-dn1 f64)) -> f64
-    (if (fx>= p pe)
-      (if (f64< min-dn1 (f64/ 1.0 0.0))
-        (let ((sc1 (f64/ ik1 (f64+ 1.0 min-dn1)))) (if (f64> sc1 best) sc1 best))
-        best)
-      (let* ((tf (i32-vec-ref ptfs p))
-             (dn (f64-vec-ref dnorms (i32-vec-ref pdocs p))))
-        (if (fx= tf 1)
-          (scan-exact-max pdocs ptfs dnorms (fx+ p 1) pe ik1 best (if (f64< dn min-dn1) dn min-dn1))
-          (let* ((ftf (f64 tf))
-                 (sc (f64/ (f64* ik1 ftf) (f64+ ftf dn))))
-            (scan-exact-max pdocs ptfs dnorms (fx+ p 1) pe ik1 (if (f64> sc best) sc best) min-dn1))))))
-
-  ;; Computes exact block max score over [p..pe) using zero-division unit-tf fast path when max-tf == 1.
-  (def- block-max-score ((pdocs i32-vec) (ptfs i32-vec) (dnorms f64-vec) (ik1 f64) (p i64) (pe i64) (mtf i64)) -> f64
-    (cond
-      ((not (f64> ik1 0.0)) 0.0)
-      ((fx= mtf 1)
-       (f64/ ik1 (f64+ 1.0 (scan-min-dnorm pdocs dnorms (fx+ p 1) pe (f64-vec-ref dnorms (i32-vec-ref pdocs p))))))
-      (t (scan-exact-max pdocs ptfs dnorms p pe ik1 0.0 (f64/ 1.0 0.0)))))
-
-  ;; Inner loop writing blk-max-score for one term's blocks.
-  (def- fill-blk-max-sc-term ((pdocs i32-vec) (ptfs i32-vec) (dnorms f64-vec) (btf i32-vec) (ik1 f64)
-                              (p i64) (pend i64) (bi i64) (out !f64-vec)) -> !f64-vec
-    (if (fx>= p pend)
-      out
-      (let* ((pe0 (fx+ p 64))
-             (pe (if (fx< pe0 pend) pe0 pend))
-             (sc (block-max-score pdocs ptfs dnorms ik1 p pe (i32-vec-ref btf bi)))
-             ((out1 !f64-vec) (f64-vec-set out bi sc)))
-        (fill-blk-max-sc-term pdocs ptfs dnorms btf ik1 pe pend (fx+ bi 1) out1))))
-
-  ;; Linear affine pass computing blk-max-score[bi] for every 64-posting block across all terms.
-  (def- fill-blk-max-sc ((po i32-vec) (bo i32-vec) (pdocs i32-vec) (ptfs i32-vec) (dnorms f64-vec)
-                         (btf i32-vec) (ik1s f64-vec) (tid i64) (nt i64) (out !f64-vec)) -> f64-vec
-    (if (fx>= tid nt)
-      out
-      (let* ((p0 (i32-vec-ref po tid))
-             (p1 (i32-vec-ref po (fx+ tid 1)))
-             (b0 (i32-vec-ref bo tid))
-             (ik1 (f64-vec-ref ik1s tid))
-             ((out1 !f64-vec) (fill-blk-max-sc-term pdocs ptfs dnorms btf ik1 p0 p1 b0 out)))
-        (fill-blk-max-sc po bo pdocs ptfs dnorms btf ik1s (fx+ tid 1) nt out1))))
-
-  ;; Computes max of blk-max-score[b0..b1) for one term.
-  (def- max-f64-span ((v f64-vec) (i i64) (e i64) (acc f64)) -> f64
-    (if (fx>= i e)
-      acc
-      (let ((x (f64-vec-ref v i)))
-        (max-f64-span v (fx+ i 1) e (if (f64> x acc) x acc)))))
-
-  ;; Linear affine pass filling term-max-score[tid] from blk-max-score.
-  (def- fill-term-max-sc ((bo i32-vec) (bsc f64-vec) (tid i64) (nt i64) (out !f64-vec)) -> f64-vec
-    (if (fx>= tid nt)
-      out
-      (let* ((b0 (i32-vec-ref bo tid))
-             (b1 (i32-vec-ref bo (fx+ tid 1)))
-             ((out1 !f64-vec) (f64-vec-set out tid (max-f64-span bsc b0 b1 0.0))))
-        (fill-term-max-sc bo bsc (fx+ tid 1) nt out1))))
-
   ;; Quantizes a non-negative f64 upper bound upward to fixed-point Q14 (scale 16384) for sound integer BMW pruning.
   (def- quant-upper-q14 ((x f64)) -> i64
     (cond
@@ -350,11 +235,60 @@
       ((f64> x 131000.0) 2147483647)
       (t (fx+ (f64->int (f64* x 16384.0)) 1))))
 
-  ;; Quantizes an f64-vec of score upper bounds into an i32-vec of conservative Q14 integer upper bounds.
-  (def- fill-quant-q14 ((src f64-vec) (i i64) (n i64) (out !i32-vec)) -> i32-vec
-    (if (fx>= i n)
-      out
-      (fill-quant-q14 src (fx+ i 1) n (i32-vec-set out i (quant-upper-q14 (f64-vec-ref src i))))))
+  ;; Single-pass 6-GPR+3-XMM read-only leaf computing exact (max-tf, max-bm25-score) over one block [p..pe).
+  ;; Defers tf==1 postings via min-dn1 (+Inf sentinel; zero f64/ on 96% of postings) and scores tf>=2 exactly.
+  (def- scan-blk-leaf ((pdocs i32-vec) (ptfs i32-vec) (dnorms f64-vec) (p i64) (pe i64)
+                       (mtf i64) (ik1 f64) (best f64) (min-dn1 f64)) -> (values i64 f64)
+    (if (fx>= p pe)
+      (let ((sc (if (and (f64> ik1 0.0) (f64< min-dn1 (f64/ 1.0 0.0)))
+                  (let ((sc1 (f64/ ik1 (f64+ 1.0 min-dn1))))
+                    (if (f64> sc1 best) sc1 best))
+                  best)))
+        (values mtf sc))
+      (let ((tf (i32-vec-ref ptfs p))
+            (dn (f64-vec-ref dnorms (i32-vec-ref pdocs p))))
+        (if (fx= tf 1)
+          (scan-blk-leaf pdocs ptfs dnorms (fx+ p 1) pe mtf ik1 best (if (f64< dn min-dn1) dn min-dn1))
+          (let* ((nmtf (if (fx> tf mtf) tf mtf))
+                 (nbest (if (f64> ik1 0.0)
+                          (let* ((ftf (f64 tf))
+                                 (sc (f64/ (f64* ik1 ftf) (f64+ ftf dn))))
+                            (if (f64> sc best) sc best))
+                          best)))
+            (scan-blk-leaf pdocs ptfs dnorms (fx+ p 1) pe nmtf ik1 nbest min-dn1))))))
+
+  ;; Single-pass fused Block-Max WAND metadata builder filling bdoc, btf, bsc, bq, tmax, and tmq in one traversal
+  ;; over all terms and 64-posting blocks (O(1) Wasm32 stack; zero redundant scans of pdocs/ptfs/bsc).
+  (def- fill-derived-blks ((po i32-vec) (pdocs i32-vec) (ptfs i32-vec) (dnorms f64-vec) (ik1s f64-vec)
+                           (nt i64) (tid i64) (p i64) (p1 i64) (bi i64) (ik1 f64) (tbest f64)
+                           (bdoc !i32-vec) (btf !i32-vec) (bsc !f64-vec) (bq !i32-vec)
+                           (tmax !f64-vec) (tmq !i32-vec))
+                           -> (values i32-vec i32-vec f64-vec i32-vec f64-vec i32-vec)
+    (cond
+      ((fx< p p1)
+       (let* ((pe0 (fx+ p 64))
+              (pe (if (fx< pe0 p1) pe0 p1)))
+         (bind ((mtf i64) (sc f64)) (scan-blk-leaf pdocs ptfs dnorms p pe 1 ik1 0.0 (f64/ 1.0 0.0))
+           (let* ((ntb (if (f64> sc tbest) sc tbest))
+                  ((bdoc1 !i32-vec) (i32-vec-set bdoc bi (i32-vec-ref pdocs (fx- pe 1))))
+                  ((btf1 !i32-vec) (i32-vec-set btf bi mtf))
+                  ((bsc1 !f64-vec) (f64-vec-set bsc bi sc))
+                  ((bq1 !i32-vec) (i32-vec-set bq bi (quant-upper-q14 sc))))
+             (fill-derived-blks po pdocs ptfs dnorms ik1s nt tid pe p1 (fx+ bi 1) ik1 ntb
+                                bdoc1 btf1 bsc1 bq1 tmax tmq)))))
+      ((fx>= tid 0)
+       (let* (((tmax1 !f64-vec) (f64-vec-set tmax tid tbest))
+              ((tmq1 !i32-vec) (i32-vec-set tmq tid (quant-upper-q14 tbest)))
+              (ntid (fx+ tid 1)))
+         (if (fx>= ntid nt)
+           (values bdoc btf bsc bq tmax1 tmq1)
+           (fill-derived-blks po pdocs ptfs dnorms ik1s nt ntid (i32-vec-ref po ntid)
+                              (i32-vec-ref po (fx+ ntid 1)) bi (f64-vec-ref ik1s ntid) 0.0
+                              bdoc btf bsc bq tmax1 tmq1))))
+      ((fx<= nt 0) (values bdoc btf bsc bq tmax tmq))
+      (t
+       (fill-derived-blks po pdocs ptfs dnorms ik1s nt 0 (i32-vec-ref po 0) (i32-vec-ref po 1)
+                          0 (f64-vec-ref ik1s 0) 0.0 bdoc btf bsc bq tmax tmq))))
 
   ;; Constructs a complete Bm25Index by deriving doc norms, vocabulary hash table, IDFs, and Block-Max WAND tables.
   (def build-derived-index ((cfg Bm25Config) (num-docs i64) (num-terms i64) (total-tokens i64)
@@ -373,17 +307,15 @@
            (idfs (car idfp))
            (ik1s (cdr idfp))
            (bo (fill-blk-offs term-post-off 0 num-terms 0 (i32-vec-make (fx+ num-terms 1) 0)))
-           (nblks (i32-vec-ref bo num-terms))
-           (bdoc (fill-blk-max-doc term-post-off bo post-docs 0 num-terms (i32-vec-make nblks 0)))
-           (btf (fill-blk-max-tf term-post-off bo post-tfs 0 num-terms (i32-vec-make nblks 0)))
-           (bsc (fill-blk-max-sc term-post-off bo post-docs post-tfs dnorms btf ik1s 0 num-terms (lim/f64-vec-zeros nblks)))
-           (tmax (fill-term-max-sc bo bsc 0 num-terms (lim/f64-vec-zeros num-terms)))
-           (bq (fill-quant-q14 bsc 0 nblks (i32-vec-make nblks 0)))
-           (tmq (fill-quant-q14 tmax 0 num-terms (i32-vec-make num-terms 0))))
-      (make-bm25index cfg num-docs num-terms (i32-vec-len post-docs) (i32-vec-len post-pos)
-                      total-tokens avg-dl doc-lens dnorms term-bytes term-offs ht
-                      idfs ik1s tmax term-post-off post-docs post-tfs post-pos-off post-pos
-                      bo bdoc btf bsc bq tmq)))
+           (nblks (i32-vec-ref bo num-terms)))
+      (bind ((bdoc i32-vec) (btf i32-vec) (bsc f64-vec) (bq i32-vec) (tmax f64-vec) (tmq i32-vec))
+            (fill-derived-blks term-post-off post-docs post-tfs dnorms ik1s num-terms -1 0 0 0 0.0 0.0
+                               (i32-vec-make nblks 0) (i32-vec-make nblks 0) (lim/f64-vec-zeros nblks)
+                               (i32-vec-make nblks 0) (lim/f64-vec-zeros num-terms) (i32-vec-make num-terms 0))
+        (make-bm25index cfg num-docs num-terms (i32-vec-len post-docs) (i32-vec-len post-pos)
+                        total-tokens avg-dl doc-lens dnorms term-bytes term-offs ht
+                        idfs ik1s tmax term-post-off post-docs post-tfs post-pos-off post-pos
+                        bo bdoc btf bsc bq tmq))))
 
   ;; ---------------------------------------------------------------------------
   ;; Binary index serialization and hardened deserialization ("ABM2" v1)

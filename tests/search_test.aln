@@ -905,6 +905,129 @@
                           ((res/Ok hs) (fx= (len hs) 70))
                           (_ nil)))))))
     (and ed-ok hq-ok)))
+;; Generates n docs with tie groups spanning multiple 64-posting blocks plus rare/high-tf docs for BMW tie tests.
+(def- gen-tie-docs ((i i64) (n i64) (acc (list str))) -> (vec str)
+  (if (fx>= i n)
+    (apply vec (reverse acc))
+    (let ((d (cond
+               ((fx= (fxmod i 30) 29) "alpha alpha beta gamma delta raretop")
+               ((fx= (fxmod i 7) 0) "alpha beta gamma delta pad1 pad2")
+               ((fx= (fxmod i 5) 0) "alpha beta gamma pad1 pad2 pad3")
+               ((fx= (fxmod i 3) 0) "alpha beta pad1 pad2 pad3 pad4")
+               (t "alpha pad1 pad2 pad3 pad4 pad5"))))
+      (gen-tie-docs (fx+ i 1) n (cons d acc)))))
+
+;; Checks BMW == Exhaustive for every query in qs across k = 1, 5, 10, 25.
+(def- check-bmw-qs-all-k? ((idx bm25/Bm25Index) (qs (list str))) -> bool
+  (if (null qs)
+    t
+    (and (check-bmw-one-q idx (car qs)) (check-bmw-qs-all-k? idx (cdr qs)))))
+
+;; Extracts exact stored positions for term tid in doc d from CSR post-pos/post-pos-off.
+(def- doc-term-positions ((idx bm25/Bm25Index) (tstr str) (d i64)) -> (list i64)
+  (let ((tid (bm25/bm25-lookup-term idx tstr)))
+    (if (fx< tid 0)
+      nil
+      (let* ((po (bcore/bm25index-term-post-off idx))
+             (pdocs (bcore/bm25index-post-docs idx))
+             (ppo (bcore/bm25index-post-pos-off idx))
+             (ppos (bcore/bm25index-post-pos idx))
+             (pi (find-doc-pos pdocs (i32-vec-ref po tid) (i32-vec-ref po (fx+ tid 1)) d)))
+        (if (fx< pi 0)
+          nil
+          (slice-i32-list ppos (i32-vec-ref ppo pi) (i32-vec-ref ppo (fx+ pi 1)) nil))))))
+
+;; Linear lookup of doc d in pdocs[p..pe), returning posting index or -1.
+(def- find-doc-pos ((pdocs i32-vec) (p i64) (pe i64) (d i64)) -> i64
+  (cond
+    ((fx>= p pe) -1)
+    ((fx= (i32-vec-ref pdocs p) d) p)
+    (t (find-doc-pos pdocs (fx+ p 1) pe d))))
+
+;; Collects i32-vec slice v[i..e) as a list.
+(def- slice-i32-list ((v i32-vec) (i i64) (e i64) (acc (list i64))) -> (list i64)
+  (if (fx>= i e) (reverse acc) (slice-i32-list v (fx+ i 1) e (cons (i32-vec-ref v i) acc))))
+
+;; Repeats word w n times space-separated into sb.
+(def- rep-word-str ((w str) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0)
+    (strbuf-to-str sb)
+    (rep-word-str w (fx- n 1) (strbuf-push-str! (if (fx> (strbuf-len sb) 0) (strbuf-push-byte! sb 32) sb) w))))
+
+;; Verifies tie-breaking (1/2/3/4-term + conj + one-dom), SWAR/rollback/boundary docs, and exact position storage.
+(def- test-bm25-opt-regressions? () -> bool
+  (let* (;; 1) Multi-block tie-breaking across 1-term, 2-term (bmw2-loop/conj/one-dom), and >=3-term queries.
+         (tie-docs (gen-tie-docs 0 320 nil))
+         (tie-ok (match (bm25/bm25-build tie-docs)
+                   ((res/Err _) nil)
+                   ((res/Ok tidx)
+                    (check-bmw-qs-all-k? tidx
+                      (list "alpha" "beta" "raretop" "alpha beta" "raretop alpha" "alpha gamma"
+                            "beta delta" "alpha alpha" "alpha beta beta" "alpha beta gamma"
+                            "alpha beta gamma delta" "raretop alpha beta gamma")))))
+         ;; 2) Diverse corpus: empty, whitespace, 1..8B & >8B tokens, non-ASCII rollback, 256/260/1100-tok docs, repeats.
+         (d-256 (build-qterms 0 256 (strbuf-new 2048)))
+         (d-260 (build-qterms 0 260 (strbuf-new 2200)))
+         (d-1100 (cat (build-qterms 0 1050 (strbuf-new 9000)) " lateanchor latephrase " (build-qterms 1052 1100 (strbuf-new 600))))
+         (d-hot (rep-word-str "hot" 40 (strbuf-new 256)))
+         (div-docs (vec ""
+                        "   ---   !!!   "
+                        "A ab ABC abcd AbCdE abcdef ABCDEFG AbCdEfGh superlongtokennine extraverysuperlongtoken25"
+                        "rbok rbok café"
+                        "gluedwordé eightchr\xc3\xa9 rbok"
+                        "m1 m2 m2 m1 m3 m1 m2"
+                        d-256
+                        d-260
+                        d-1100
+                        d-hot
+                        "abcdefgh"))
+         (div-ok (match (bm25/bm25-build div-docs)
+                   ((res/Err _) nil)
+                   ((res/Ok didx)
+                    (let* (;; Rollback check: rbok appears in docs 3 and 4 only -> df must be exact 2, no phantom glued terms.
+                           (tid-rb (bm25/bm25-lookup-term didx "rbok"))
+                           (rb-ok (and (fx>= tid-rb 0)
+                                       (fx= (bm25/bm25-term-df didx tid-rb) 2)
+                                       (fx= (bm25/bm25-lookup-term didx "gluedword") -1)
+                                       (fx= (bm25/bm25-lookup-term didx "eightchr") -1)
+                                       (fx>= (bm25/bm25-lookup-term didx "abcdefgh") 0)
+                                       (fx>= (bm25/bm25-lookup-term didx "superlongtokennine") 0)))
+                           ;; Exact positions on interleaved repeats (doc 5) and pos >= 1024 escape (doc 8).
+                           (pos-ok (and (equal (doc-term-positions didx "m1" 5) (list 0 3 5))
+                                        (equal (doc-term-positions didx "m2" 5) (list 1 2 6))
+                                        (equal (doc-term-positions didx "m3" 5) (list 4))
+                                        (equal (doc-term-positions didx "lateanchor" 8) (list 1050))
+                                        (equal (doc-term-positions didx "latephrase" 8) (list 1051))))
+                           ;; Phrase search checks (interleaved repeats + pos >= 1024 + negative phrase).
+                           (phr-ok (and (match (bm25/bm25-search-phrase didx "m2 m2 m1" 5)
+                                          ((res/Ok hs) (equal (bm25-ids hs nil) (list 5))) (_ nil))
+                                        (match (bm25/bm25-search-phrase didx "m1 m3 m1" 5)
+                                          ((res/Ok hs) (equal (bm25-ids hs nil) (list 5))) (_ nil))
+                                        (match (bm25/bm25-search-phrase didx "m1 m1" 5)
+                                          ((res/Ok hs) (null hs)) (_ nil))
+                                        (match (bm25/bm25-search-phrase didx "lateanchor latephrase" 5)
+                                          ((res/Ok hs) (equal (bm25-ids hs nil) (list 8))) (_ nil))
+                                        (match (bm25/bm25-search-phrase didx "q254 q255" 5)
+                                          ((res/Ok hs) (fx= (len hs) 3)) (_ nil))))
+                           ;; BMW vs Exhaustive parity across diverse queries.
+                           (eq-ok (check-bmw-qs-all-k? didx
+                                    (list "a" "ab" "abc" "abcd" "abcde" "abcdef" "abcdefg" "abcdefgh"
+                                          "superlongtokennine" "abcdefgh superlongtokennine"
+                                          "rbok café" "m1 m2" "m1 m2 m3" "hot hot abcdefgh"
+                                          "q0 q255" "lateanchor latephrase q0")))
+                           ;; Full codec encode->decode validation (checks every post-pos-off and post-pos invariant!).
+                           (dec-ok (match (bm25/bm25-encode didx)
+                                     ((res/Ok wire) (match (bm25/bm25-decode wire) ((res/Ok _) t) (_ nil)))
+                                     (_ nil))))
+                      (and rb-ok pos-ok phr-ok eq-ok dec-ok)))))
+         ;; 3) Exact-tie dnorm-cut-tf1 boundary check (k1=1.2, b=0.0 equal norms and near-equal lengths across 2-term fast paths).
+         (cfg-b0 (bm25/bm25config-with-b (bm25/default-bm25-config) 0.0))
+         (b0-ok (match (bm25/bm25-build-cfg tie-docs cfg-b0)
+                  ((res/Err _) nil)
+                  ((res/Ok bidx)
+                   (check-bmw-qs-all-k? bidx
+                     (list "alpha beta" "raretop alpha" "alpha gamma" "beta delta" "raretop beta"))))))
+    (and tie-ok div-ok b0-ok)))
 
 ;; Main entry point verifying BM25 oracle, 220-query BMW parity, BM25 features, HNSW core + bit-exact digest, and Hybrid search.
 (def main () -> str
@@ -917,6 +1040,7 @@
     ((not (test-review-regressions?)) "FAIL: adversarial review regressions (C1/M5/M6/L1/L3/L4)")
     ((not (test-bm25-audit-regressions?)) "FAIL: bm25 256-term and exact blk-max-score regressions")
     ((not (test-fixmax-regressions?)) "FAIL: fixmax edit-distance / hybrid-query candidate-k regressions")
+    ((not (test-bm25-opt-regressions?)) "FAIL: bm25 tie-breaking, SWAR rollback, and position regressions")
     (t
      (match (test-hnsw-core?)
        ((res/Err e) (cat "FAIL: hnsw core: " e))

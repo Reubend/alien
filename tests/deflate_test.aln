@@ -1240,6 +1240,127 @@
          (wire (z/deflate-compress-level src 6)))
     (check "enc-2way-sparse 6768 long matches O(1) stack" (ok-is (z/deflate-decompress wire) src) tl)))
 
+;; Checks every element of compressed list cs matches standalone deflate-compress-level and round-trips to ds.
+(def- batch-parity-ok ((ds (list str)) (cs (list str)) (lv i64) (cx z/DeflateCtx)) -> bool
+  (cond
+    ((and (null ds) (null cs)) t)
+    ((or (null ds) (null cs)) nil)
+    (t (let* ((d (car ds)) (c (car cs)) (solo (z/deflate-compress-level d lv))
+              (framed (cat "PRE" c "POST"))
+              (dec (z/deflate-decompress-range-ctx framed 3 (fx+ 3 (len c)) (fx+ (len d) 16) cx (len d))))
+         (and (equal c solo) (ok-is dec d) (batch-parity-ok (cdr ds) (cdr cs) lv cx))))))
+
+;; Builds a deterministic mixed payload: repetitive prefix followed by incompressible pseudo-random bytes.
+(def- mk-mixed-ent ((seed i64) (rep-n i64) (rnd-n i64)) -> str
+  (let* ((pref (rep (cat "record=" (str seed) " status=ok\n") rep-n))
+         (tail (sparse-binary-fixture rnd-n 0 (fx+ seed 17) (strbuf-new (fx+ rnd-n 8)))))
+    (cat pref tail)))
+
+;; Builds an incompressible 131,072-byte buffer with periodic far (> 4096 B) 3-byte repeats every ~1,100 B
+;; to verify adaptive all-literal splits never exceed the 42-bit per 16 KiB framing bound.
+(def- mk-adv-far-hits ((n i64) (i i64) (s i64) (out !u8-vec)) -> str
+  (cond
+    ((fx>= i n) (bytes-from-tvec out 0 n))
+    ((and (fx>= i 5000) (fx= (fxmod i 1088) 0) (fx<= (fx+ i 4) n))
+     (let* ((p (fx- i 4608))
+            ((o1 !u8-vec) (u8-vec-set out i (u8-vec-ref out p)))
+            ((o2 !u8-vec) (u8-vec-set o1 (fx+ i 1) (u8-vec-ref o1 (fx+ p 1))))
+            ((o3 !u8-vec) (u8-vec-set o2 (fx+ i 2) (u8-vec-ref o2 (fx+ p 2))))
+            ((o4 !u8-vec) (u8-vec-set o3 (fx+ i 3) (fxxor (u8-vec-ref o3 (fx+ p 3)) 1))))
+       (mk-adv-far-hits n (fx+ i 4) (fxand (fx+ (fx* s 1664525) 1013904223) 4294967295) o4)))
+    (t
+     (let ((ns (fxand (fx+ (fx* s 1664525) 1013904223) 4294967295)))
+       (mk-adv-far-hits n (fx+ i 1) ns (u8-vec-set out i (fxand (fxshr ns 20) 255)))))))
+
+;; Exercises deflate-decompress-range-ctx, deflate-compress-batch across diverse sequential files
+;; (empty, <512, >32K repetitive, incompressible, mixed entropy split, levels 0/1/4/6/9), budget rejection,
+;; overlapping back-references, and exact 27-bit epoch wraparound across 134,217,727.
+(def- t-batch-and-range-regress ((tl Tally)) -> Tally
+  (let* ((cx (z/deflate-fixed-ctx))
+         (ov1 (rep "a" 500))
+         (ov2 (rep "ab" 300))
+         (ov3 (rep "xyz" 200))
+         (c-ov1 (z/deflate-compress ov1))
+         (c-ov2 (z/deflate-compress ov2))
+         (c-ov3 (z/deflate-compress ov3))
+         (f-ov1 (cat "HH" c-ov1 "TT"))
+         (f-ov2 (cat "HH" c-ov2 "TT"))
+         (f-ov3 (cat "HH" c-ov3 "TT"))
+         (c-stored (z/deflate-compress-level "hello stored range!" 0))
+         (c-fixed (z/deflate-compress "abcabc"))
+         (c-dyn (z/deflate-compress (json-doc 25)))
+         (f-dyn (cat "XXXX" c-dyn "YYYY"))
+         (b1m (bomb 4000))
+         (f-bomb (cat "BB" b1m "EE"))
+         (mixed1 (mk-mixed-ent 1 240 20000))
+         (mixed2 (mk-mixed-ent 2 180 18000))
+         (big-rep (rep "The quick brown fox jumps over the lazy dog!\n" 900))
+         (big-rnd (sparse-binary-fixture 36000 0 8888 (strbuf-new 36008)))
+         (seq (list "" "a" "abcabc" (prose) (noise 11 400) mixed1 big-rep (noise 23 19000) big-rnd mixed2 (json-doc 60)))
+         (b0 (z/deflate-compress-batch seq 0 67108864))
+         (b1 (z/deflate-compress-batch seq 1 67108864))
+         (b4 (z/deflate-compress-batch seq 4 67108864))
+         (b6 (z/deflate-compress-batch seq 6 67108864))
+         (b9 (z/deflate-compress-batch seq 9 67108864))
+         (b-wrap (z/deflate-compress-batch-at-epoch seq 6 67108864 134217000))
+         (b-wrap1 (z/deflate-compress-batch-at-epoch seq 1 67108864 134217600))
+         (b-over (z/deflate-compress-batch seq 6 1000))
+         (c-mix6 (z/deflate-compress-level mixed1 6))
+         (adv (mk-adv-far-hits 131072 0 777 (u8-vec-make 131072 0)))
+         (c-adv1 (z/deflate-compress-level adv 1))
+         (c-adv6 (z/deflate-compress-level adv 6))
+         (adv-cap (fx+ 131072 96)))
+    (->> tl
+      (check "range-ctx stored/fixed/dynamic with shared fixed ctx"
+             (and (ok-is (z/deflate-decompress-range-ctx (cat "A" c-stored "B") 1 (fx+ 1 (len c-stored)) 64 cx 64) "hello stored range!")
+                  (ok-is (z/deflate-decompress-range-ctx (cat "A" c-fixed "B") 1 (fx+ 1 (len c-fixed)) 64 cx 64) "abcabc")
+                  (ok-is (z/deflate-decompress-range-ctx f-dyn 4 (fx+ 4 (len c-dyn)) (len (json-doc 25)) cx (len (json-doc 25))) (json-doc 25))))
+      (check "range-ctx overlapping back-refs dist 1, 2, 3"
+             (and (ok-is (z/deflate-decompress-range-ctx f-ov1 2 (fx+ 2 (len c-ov1)) 500 cx 500) ov1)
+                  (ok-is (z/deflate-decompress-range-ctx f-ov2 2 (fx+ 2 (len c-ov2)) 600 cx 600) ov2)
+                  (ok-is (z/deflate-decompress-range-ctx f-ov3 2 (fx+ 2 (len c-ov3)) 600 cx 600) ov3)))
+      (check "range-ctx exact cap - 1 and 1 MiB bomb rejected"
+             (and (err-is (z/deflate-decompress-range-ctx f-ov1 2 (fx+ 2 (len c-ov1)) 499 cx 499) "deflate: output exceeds limit")
+                  (err-is (z/deflate-decompress-range-ctx f-bomb 2 (fx+ 2 (len b1m)) 65536 cx 4096) "deflate: output exceeds limit")))
+      (check "range-ctx trailing byte and invalid bounds rejected"
+             (and (err-is (z/deflate-decompress-range-ctx f-dyn 4 (fx+ 5 (len c-dyn)) 100000 cx 4096) "deflate: trailing data after end of stream")
+                  (err-is (z/deflate-decompress-range-ctx f-dyn -1 10 1000 cx 64) "deflate: unexpected end of stream")
+                  (err-is (z/deflate-decompress-range-ctx f-dyn 10 4 1000 cx 64) "deflate: unexpected end of stream")
+                  (err-is (z/deflate-decompress-range-ctx f-dyn 4 (fx+ (len f-dyn) 1) 1000 cx 64) "deflate: unexpected end of stream")))
+      (check "batch parity level 0 across diverse sequence"
+             (match b0 ((res/Ok cs) (batch-parity-ok seq cs 0 cx)) ((res/Err _) nil)))
+      (check "batch parity level 1 across diverse sequence"
+             (match b1 ((res/Ok cs) (batch-parity-ok seq cs 1 cx)) ((res/Err _) nil)))
+      (check "batch parity level 4 across diverse sequence"
+             (match b4 ((res/Ok cs) (batch-parity-ok seq cs 4 cx)) ((res/Err _) nil)))
+      (check "batch parity level 6 across diverse sequence"
+             (match b6 ((res/Ok cs) (batch-parity-ok seq cs 6 cx)) ((res/Err _) nil)))
+      (check "batch parity level 9 across diverse sequence"
+             (match b9 ((res/Ok cs) (batch-parity-ok seq cs 9 cx)) ((res/Err _) nil)))
+      (check "batch exact 27-bit epoch wraparound parity (level 6 & level 1)"
+             (and (match b-wrap ((res/Ok cs) (batch-parity-ok seq cs 6 cx)) ((res/Err _) nil))
+                  (match b-wrap1 ((res/Ok cs) (batch-parity-ok seq cs 1 cx)) ((res/Err _) nil))))
+      (check "batch budget cap fails closed"
+             (match b-over ((res/Err e) (equal e "deflate: output exceeds limit")) ((res/Ok _) nil)))
+      (check "mixed entropy split beats naive random-tail overhead and round-trips"
+             (and (ok-is (z/deflate-decompress c-mix6) mixed1)
+                  (fx< (len c-mix6) 20200)))
+      (check "adversarial far 3-byte hits respect <= 42 bits per 16 KiB framing bound"
+             (and (ok-is (z/deflate-decompress-limit c-adv1 200000) adv)
+                  (ok-is (z/deflate-decompress-limit c-adv6 200000) adv)
+                  (fx<= (len c-adv1) adv-cap)
+                  (fx<= (len c-adv6) adv-cap)))
+      (check "skip-on-miss inserts skipped span so periodic tail after random prefix stays compact"
+             (let* ((rnd-pre (sparse-binary-fixture 5000 0 91 (strbuf-new 5016)))
+                    (per-tail (rep "0123456789abcdefXYZ_period!" 450))
+                    (mix-rp (cat rnd-pre per-tail))
+                    (c-rp1 (z/deflate-compress-level mix-rp 1))
+                    (c-rp6 (z/deflate-compress-level mix-rp 6)))
+               (and (ok-is (z/deflate-decompress c-rp1) mix-rp)
+                    (ok-is (z/deflate-decompress c-rp6) mix-rp)
+                    (fx< (len c-rp1) 5600)
+                    (fx< (len c-rp6) 5600)))))))
+
 ;; Pure suite entry.
 (def main () -> str
   (let ((tl (->> (make-tally nil 0)
@@ -1261,7 +1382,8 @@
               (t-sparse-fast)
               (t-zlib-range)
               (t-o1-stack)
-              (t-o1-stack-enc-sparse))))
+              (t-o1-stack-enc-sparse)
+              (t-batch-and-range-regress))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED " (str (tally-count tl)))
       (cat "FAIL: " (string-join (reverse (tally-fails tl)) "; ")))))

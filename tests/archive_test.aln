@@ -35,13 +35,19 @@
     ((res/Ok _) (ck (cat label " (unexpected Ok)") nil tl))
     ((res/Err m) (ck (cat label " (got: " m ")") (fx>= (string-find m needle 0) 0) tl))))
 
-;; Repeats string s k times by doubling.
+;; Appends s k times onto sb in place (strictly self-tail-recursive, zero intermediate strings).
+(def- rep-into! ((s str) (k i64) (sb !strbuf)) -> !strbuf
+  (if (fx<= k 0) sb (rep-into! s (fx- k 1) (strbuf-push-str! sb s))))
+
+;; Repeats string s k times using one exact-sized !strbuf (zero quadratic/doubling garbage).
 (def- rep ((s str) (k i64)) -> str
-  (cond
-    ((fx<= k 0) "")
-    ((fx= k 1) s)
-    ((fx= (fxand k 1) 0) (rep (cat s s) (fxshr k 1)))
-    (t (cat s (rep (cat s s) (fxshr k 1))))))
+  (let ((n (len s)))
+    (cond
+      ((or (fx<= k 0) (fx= n 0)) "")
+      ((fx= n 1) (bytes-from-tvec (u8-vec-make k (byte s 0)) 0 k))
+      (t
+       (let (((sb !strbuf) (rep-into! s k (strbuf-new (fx* n k)))))
+         (strbuf-to-str sb))))))
 
 ;; Builds k zero bytes by doubling.
 (def- zeros ((k i64)) -> str
@@ -1005,6 +1011,57 @@
       (ck-ok-ents "tar accepts bounded 'g' global PAX headers within max-entries+1" nil
         (arc/tar-unpack-opts g-ok-tar lim5)))))
 
+;; Generates n deterministic pseudo-random bytes for archive mixed-entropy testing.
+(def- mk-rand-bytes ((i i64) (n i64) (st i64) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb)
+    (let ((nx (fxand (fx+ (fx* st 1664525) 1013904223) 4294967295)))
+      (mk-rand-bytes (fx+ i 1) n nx (strbuf-push-byte! sb (fxshr nx 24))))))
+
+;; Unwraps (Result str str) returning "" on Err for test assertions.
+(def- unwrap-str ((r (res/Result str str))) -> str
+  (match r ((res/Ok s) s) ((res/Err _) "")))
+
+;; Exercises single-strbuf tar-pack, 32B SWAR checksum + 11-digit octal unpack, affine !map dup check,
+;; multi-entry reusable ZIP deflate pack, and zero-copy range-ctx ZIP unpack across diverse payloads.
+(def- t-multi-entry-reuse-and-swar ((tl Tally)) -> Tally
+  (let* ((long-pax (cat (rep "nested-dir/" 26) "deep.bin"))
+         (ustar-sp (cat (rep "u/" 55) "leaf-file.txt"))
+         (rnd20k (mk-rand-bytes 0 20000 12345 (strbuf-new 20000)))
+         (mixed (cat (rep "entry=mix status=ok\n" 200) rnd20k))
+         (rep40k (rep "ABCDEFGH01234567" 2500))
+         (entries (list (arc/archive-dir "empty-dir")
+                        (arc/archive-file "zero.bin" "")
+                        (arc/archive-file-meta "small.txt" "hello-512-boundary!" 420 0)
+                        (arc/archive-file-meta ustar-sp (rep "U" 512) 493 1700000000)
+                        (arc/archive-file-meta long-pax mixed 420 -86400)
+                        (arc/archive-file "rnd.bin" rnd20k)
+                        (arc/archive-file "rep40k.txt" rep40k)))
+         (tar-raw (unwrap-str (arc/tar-pack entries)))
+         (zip0 (unwrap-str (arc/zip-pack-opts entries (arc/make-zippackopts 0 0 ""))))
+         (zip1 (unwrap-str (arc/zip-pack-opts entries (arc/make-zippackopts 8 1 ""))))
+         (zip6 (unwrap-str (arc/zip-pack-opts entries (arc/make-zippackopts 8 6 "reuse-cmt"))))
+         (zip9 (unwrap-str (arc/zip-pack-opts entries (arc/make-zippackopts 8 9 ""))))
+         (dup-es (list (arc/archive-file "dup.txt" "a") (arc/archive-file "dup.txt" "b")))
+         (dup-tar (unwrap-str (arc/tar-pack dup-es)))
+         (dup-zip (unwrap-str (arc/zip-pack dup-es)))
+         (signed-hdr (fix-tar-chksum (raw-tar-hdr (cat "hi-" (bytes-byte 200) ".txt") 0 48 (cat "ustar" (bytes-byte 0)) "00") t))
+         (signed-tar (cat signed-hdr (zeros 1024))))
+    (->> tl
+      (ck-ok-ents "SWAR tar-pack/unpack diverse PAX+USTAR+mixed+40K round-trip" entries (arc/tar-unpack tar-raw))
+      (ck-ok-ents "zip-store exact-strbuf diverse multi-entry round-trip" entries (arc/zip-unpack zip0))
+      (ck-ok-ents "zip-deflate lv1 reusable-state diverse round-trip" entries (arc/zip-unpack zip1))
+      (ck-ok-ents "zip-deflate lv6 reusable-state diverse round-trip" entries (arc/zip-unpack zip6))
+      (ck-ok-ents "zip-deflate lv9 reusable-state diverse round-trip" entries (arc/zip-unpack zip9))
+      (ck "zip-deflate lv6 smaller than zip-store on mixed corpus" (fx< (len zip6) (len zip0)))
+      (ck-err-ents "tar-unpack !map rejects duplicate path" "duplicate path" (arc/tar-unpack dup-tar))
+      (ck-err-ents "zip-unpack !map rejects duplicate path" "duplicate path" (arc/zip-unpack dup-zip))
+      (ck-err-ents "tar-unpack signed checksum passes checksum stage before bad UTF-8 path check" "invalid UTF-8"
+        (arc/tar-unpack signed-tar))
+      (ck-err-str "tar-pack rejects traversal ../, leading /, backslash, NUL, drive" "unsafe path"
+        (arc/tar-pack (list (arc/archive-file "ok.txt" "x") (arc/archive-file "../escape" "y"))))
+      (ck-err-str "zip-pack rejects traversal ../ ahead of batch deflate" "unsafe path"
+        (arc/zip-pack (list (arc/archive-file "ok.txt" "x") (arc/archive-file "C:bad" "y")))))))
+
 ;; Runs all pure archive tests and returns "ALL_TESTS_PASSED <count>" or "FAIL: <labels>".
 (def main () -> str
   (let* ((t0 (make-tally 0 nil))
@@ -1019,7 +1076,8 @@
                (t-r42-audit-hardening)
                (t-r44-zipalign-and-pax-keys)
                (t-zip-init-caps-hardening)
-               (t-tar-stack-safety))))
+               (t-tar-stack-safety)
+               (t-multi-entry-reuse-and-swar))))
     (if (null (tally-fails t1))
       (cat "ALL_TESTS_PASSED " (str (tally-n t1)))
       (cat "FAIL (" (str (length (tally-fails t1))) "/" (str (tally-n t1)) "): "

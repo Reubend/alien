@@ -16,6 +16,7 @@
     (nd i64)
     (cfg core/Bm25Config)
     (fast-ascii bool)
+    (ultra-ascii bool)
     (store-pos bool)
     (min-len i64)
     (max-tlen i64)
@@ -25,10 +26,18 @@
     (max-bytes i64))
 
   ;; ---------------------------------------------------------------------------
-  ;; Zero-spill ASCII scanning, hashing, inline-key probing, and vocab helpers
-  ;; ht stride 4 per bucket (slot << 2): [tid(-1=empty), alen(1..8 or -1), k0, k1]
-  ;; tmeta stride 4 per term tid (tid << 2): [start, end, df, cf]
+  ;; Zero-spill 8-byte u64 SWAR ASCII scanning, stride-2 i64-vec hash table, and vocab helpers
+  ;; ht stride 2 per bucket (slot << 1): [key64 (0=empty, 1=long/unicode, >1=zero-padded 1..8B ASCII), tid]
+  ;; tspan stride 4 per term tid (tid << 2): [start, end, cfx, 0]; df lives in packed tstat64
   ;; ---------------------------------------------------------------------------
+
+  ;; Narrows an int provably within signed 61-bit fixnum range to i64 (-O2 elides the check on bounded u64 ops).
+  (defmacro u64->fx (x)
+    `(let ((u# ,x)) (if (fixnump u#) u# 0)))
+
+  ;; Full-avalanche 64-bit hash for zero-padded 1..8-byte ASCII key64 values (mixes high bytes 4..7 into low bits before mul).
+  (defmacro hash-key64 (key mask)
+    `(fxand (u64->fx (u64-shr (u64* (u64-xor ,key (u64-shr ,key 33)) 11400714819323198485) 36)) ,mask))
 
   ;; Zero-letter-vs-digit-branch ASCII alphanumeric predicate for bytes guaranteed in [0..127].
   (def- alnum-b? ((b i64)) -> bool
@@ -37,25 +46,25 @@
       (let ((lb (fxor b 32)))
         (and (fx<= lb 122) (fx> (fxand (fx- lb 58) 255) 38)))))
 
-  ;; Advances past non-alphanumeric ASCII bytes in s[i..n).
-  (def- skip-sep ((s str) (i i64) (n i64)) -> i64
-    (if (or (fx>= i n) (alnum-b? (byte s i))) i (skip-sep s (fx+ i 1) n)))
-
-  ;; Fast zero-dependency 3-param ASCII token-end scanner (zero FNV-1a chain; zero letter-vs-digit mispredict).
-  (def- scan-end-ascii ((s str) (i i64) (n i64)) -> i64
+  ;; Advances past ASCII non-alnum bytes in s[i..n), returning -1 immediately if any byte >= 128 is seen.
+  (def- skip-sep-chk ((s str) (i i64) (n i64)) -> i64
     (if (fx>= i n)
       i
       (let ((b (byte s i)))
-        (if (fx< b 48)
-          i
-          (let ((lb (fxor b 32)))
-            (if (and (fx<= lb 122) (fx> (fxand (fx- lb 58) 255) 38))
-              (scan-end-ascii s (fx+ i 1) n)
-              i))))))
+        (cond
+          ((fx>= b 128) -1)
+          ((alnum-b? b) i)
+          (t (skip-sep-chk s (fx+ i 1) n))))))
 
-  ;; Fast 2-multiply avalanche hash for 1..8-byte ASCII keys (wlen, k0, k1) used by temporary build ht.
-  (defmacro hash-short (wlen k0 k1)
-    `(fxshr (fx* (fxxor ,k0 (fx* (fx+ ,k1 ,wlen) 2654435761)) 1099511628211) 20))
+  ;; Scans ASCII alnum token end in s[i..n), returning -1 immediately if any byte >= 128 is seen (cold >8B / tail path).
+  (def- scan-end-ascii-chk ((s str) (i i64) (n i64)) -> i64
+    (if (fx>= i n)
+      i
+      (let ((b (byte s i)))
+        (cond
+          ((fx>= b 128) -1)
+          ((alnum-b? b) (scan-end-ascii-chk s (fx+ i 1) n))
+          (t i)))))
 
   ;; Unmasked FNV-1a hash over lowercased ASCII slice s[i..end) for cold >8-byte tokens.
   (def- hash-ascii-long ((s str) (i i64) (end i64) (h i64)) -> i64
@@ -72,41 +81,51 @@
       (t nil)))
 
   ;; Cold fallback probe for >8-byte or non-ASCII tokens (mlw = (is-ascii<<45) | (lo<<16) | wlen).
-  (def- probe-long ((s str) (tb &u8-vec) (tm &i32-vec) (ht &i32-vec) (mlw i64) (slot i64)) -> i64
-    (let ((tid (i32-vec-ref ht (fxshl slot 2))))
-      (if (fx< tid 0)
-        (fx- -1 slot)
-        (let* ((mask (if (fx> (fxshr mlw 45) 0) 32 0))
-               (lo (fxand (fxshr mlw 16) 536870911))
-               (wlen (fxand mlw 65535))
-               (base (fxshl tid 2))
-               (t0 (i32-vec-ref tm base))
-               (t1 (i32-vec-ref tm (fx+ base 1))))
-          (if (and (fx= (fx- t1 t0) wlen) (cmp-span-tb s lo (fx+ lo wlen) mask tb t0))
-            tid
-            (probe-long s tb tm ht mlw (fxand (fx+ slot 1) (fx- (fxshr (i32-vec-len ht) 2) 1))))))))
-
-  ;; Pure-leaf 5-param SWAR hash probe comparing [tid, wlen, k0, k1] in one cache line of ht (zero tm/tb/s loads!).
-  (def- probe-fast ((ht &i32-vec) (wlen i64) (k0 i64) (k1 i64) (slot i64)) -> i64
-    (let* ((hb (fxshl slot 2))
-           (tid (i32-vec-ref ht hb)))
+  ;; Skips short-ASCII buckets (hk > 1) with zero tspan/tb memory loads. tspan stride 4: [start, end, cfx, 0].
+  (def- probe-long ((s str) (tb &u8-vec) (tspan &i32-vec) (ht &i64-vec) (mlw i64) (slot i64)) -> i64
+    (let* ((hb (fxshl slot 1))
+           (hk (i64-vec-ref ht hb)))
       (cond
-        ((fx< tid 0) (fx- -1 slot))
-        ((and (fx= (i32-vec-ref ht (fx+ hb 1)) wlen)
-              (fx= (i32-vec-ref ht (fx+ hb 2)) k0)
-              (fx= (i32-vec-ref ht (fx+ hb 3)) k1))
-         tid)
+        ((u64= hk 0) (fx- -1 slot))
+        ((u64= hk 1)
+         (let* ((tid (u64->fx (u64-and (i64-vec-ref ht (fx+ hb 1)) 2147483647)))
+                (mask (if (fx> (fxshr mlw 45) 0) 32 0))
+                (lo (fxand (fxshr mlw 16) 536870911))
+                (wlen (fxand mlw 65535))
+                (base (fxshl tid 2))
+                (t0 (i32-vec-ref tspan base))
+                (t1 (i32-vec-ref tspan (fx+ base 1))))
+           (if (and (fx= (fx- t1 t0) wlen) (cmp-span-tb s lo (fx+ lo wlen) mask tb t0))
+             tid
+             (probe-long s tb tspan ht mlw (fxand (fx+ slot 1) (fx- (fxshr (i64-vec-len ht) 1) 1))))))
         (t
-         (probe-fast ht wlen k0 k1 (fxand (fx+ slot 1) (fx- (fxshr (i32-vec-len ht) 2) 1)))))))
+         (probe-long s tb tspan ht mlw (fxand (fx+ slot 1) (fx- (fxshr (i64-vec-len ht) 1) 1)))))))
 
-  ;; Packs 1..3-byte slice s[lo..lo+wlen) (mask=32 for ASCII lower, 0 for raw) into one 24-bit int.
-  (def- pack-short-u8 ((s str) (lo i64) (wlen i64) (mask i64)) -> i64
-    (let ((b0 (fxor (byte s lo) mask)))
+  ;; Pure-leaf 4-param probe on stride-2 i64-vec ht comparing 64-bit key reconstructed from (k0, k1) (zero BigInt!).
+  (def- probe-fast ((ht &i64-vec) (k0 i64) (k1 i64) (slot i64)) -> i64
+    (let* ((key (u64-or k0 (u64-shl k1 32)))
+           (hb (fxshl slot 1))
+           (hk (i64-vec-ref ht hb)))
       (cond
-        ((fx= wlen 1) b0)
-        ((fx= wlen 2) (fxor b0 (fxshl (fxor (byte s (fx+ lo 1)) mask) 8)))
-        (t (fxor b0 (fxor (fxshl (fxor (byte s (fx+ lo 1)) mask) 8)
-                          (fxshl (fxor (byte s (fx+ lo 2)) mask) 16)))))))
+        ((u64= hk key) (u64->fx (u64-and (i64-vec-ref ht (fx+ hb 1)) 2147483647)))
+        ((u64= hk 0) (fx- -1 slot))
+        (t (probe-fast ht k0 k1 (fxand (fx+ slot 1) (fx- (fxshr (i64-vec-len ht) 1) 1)))))))
+
+  ;; Packs 1..4 bytes s[lo..lo+n) (| mask) into one little-endian 32-bit fixnum.
+  (def- pack-u32-le ((s str) (lo i64) (n i64) (mask i64) (acc i64) (sh i64)) -> i64
+    (if (fx<= n 0)
+      acc
+      (pack-u32-le s (fx+ lo 1) (fx- n 1) mask (fxor acc (fxshl (fxor (byte s lo) mask) sh)) (fx+ sh 8))))
+
+  ;; Packs 1..8-byte ASCII slice s[lo..hi) (| case-mask) into zero-padded (k0, k1), or (1, 0) for long/non-ASCII.
+  (def- short-key-fields ((s str) (lo i64) (hi i64) (is-asc bool) (case-mask i64)) -> (values i64 i64)
+    (let ((wlen (fx- hi lo)))
+      (if (and is-asc (fx>= wlen 1) (fx<= wlen 8))
+        (if (fx<= wlen 4)
+          (values (pack-u32-le s lo wlen case-mask 0 0) 0)
+          (values (fxor (bytes-u32-at s lo) (if (fx= case-mask 32) 538976288 0))
+                  (pack-u32-le s (fx+ lo 4) (fx- wlen 4) case-mask 0 0)))
+        (values 1 0))))
 
   ;; Writes lowercased ASCII-alnum (mask=32) or raw (mask=0) bytes s[lo..hi) into tb starting at dst.
   (def- write-term-u8 ((s str) (lo i64) (hi i64) (dst i64) (mask i64) (tb !u8-vec)) -> !u8-vec
@@ -114,10 +133,10 @@
       tb
       (write-term-u8 s (fx+ lo 1) hi (fx+ dst 1) mask (u8-vec-set tb dst (fxor (byte s lo) mask)))))
 
-  ;; Initializes byte span [start, end] for newly interned term tid (df/cf already zero-initialized in tm).
-  (def- init-term-meta ((tm !i32-vec) (tid i64) (t0 i64) (t1 i64)) -> !i32-vec
+  ;; Initializes byte span [start, end] for newly interned term tid in stride-4 tspan ([start, end, cfx=0, 0]).
+  (def- init-term-span ((tspan !i32-vec) (tid i64) (t0 i64) (t1 i64)) -> !i32-vec
     (let ((base (fxshl tid 2)))
-      (i32-vec-set (i32-vec-set tm base t0) (fx+ base 1) t1)))
+      (i32-vec-set (i32-vec-set tspan base t0) (fx+ base 1) t1)))
 
   ;; Computes unmasked FNV-1a hash over tb[i..end) for table rehashing.
   (def- hash-u8-span ((tb &u8-vec) (i i64) (end i64) (h i64)) -> i64
@@ -125,44 +144,57 @@
       h
       (hash-u8-span tb (fx+ i 1) end (fx* (fxxor h (u8-vec-ref tb i)) 1099511628211))))
 
-  ;; Finds first empty bucket index in stride-4 nht starting at slot (3 params, zero spills).
-  (def- find-empty-bucket ((nht &i32-vec) (mask i64) (slot i64)) -> i64
-    (if (fx< (i32-vec-ref nht (fxshl slot 2)) 0)
+  ;; Finds first empty bucket index (key64 == 0) in stride-2 i64-vec nht starting at slot (3 params, zero spills).
+  (def- find-empty-bucket ((nht &i64-vec) (mask i64) (slot i64)) -> i64
+    (if (u64= (i64-vec-ref nht (fxshl slot 1)) 0)
       slot
       (find-empty-bucket nht mask (fxand (fx+ slot 1) mask))))
 
-  ;; Writes 4 consecutive i32 lanes into v[b..b+3] via a single-write loop (cold helper shared by ht, docbuf, work).
+  ;; Writes 4 consecutive i32 lanes into v[b..b+3] via a single-write loop (cold helper shared by docbuf, work).
   (def- i32-put4 ((v !i32-vec) (b i64) (k i64) (a i64) (x i64) (y i64) (z i64)) -> !i32-vec
     (if (fx>= k 4)
       v
       (let ((val (cond ((fx= k 0) a) ((fx= k 1) x) ((fx= k 2) y) (t z))))
         (i32-put4 (i32-vec-set v (fx+ b k) val) b (fx+ k 1) a x y z))))
 
-  ;; Rehashes all occupied 4-lane buckets from old-ht into fresh table nht (uses inline hash-short when alen > 0).
-  (def- rehash-ht ((old-ht &i32-vec) (tb &u8-vec) (tm &i32-vec) (s i64) (nmask i64) (nht !i32-vec)) -> !i32-vec
-    (if (fx>= (fxshl s 2) (i32-vec-len old-ht))
+  ;; Writes 4 consecutive i64 lanes into v[b..b+3] via a single-write loop (cold helper for tstat64 header/rep).
+  (def- i64-put4 ((v !i64-vec) (b i64) (k i64) (a i64) (x i64) (y i64) (z i64)) -> !i64-vec
+    (if (fx>= k 4)
+      v
+      (let ((val (cond ((fx= k 0) a) ((fx= k 1) x) ((fx= k 2) y) (t z))))
+        (i64-put4 (i64-vec-set v (fx+ b k) val) b (fx+ k 1) a x y z))))
+
+  ;; Copies the first n lanes from src into fresh dst !i64-vec (cold growth helper for tstat64).
+  (def- copy-i64-loop ((dst !i64-vec) (src &i64-vec) (i i64) (n i64)) -> !i64-vec
+    (if (fx>= i n) dst (copy-i64-loop (i64-vec-set dst i (i64-vec-ref src i)) src (fx+ i 1) n)))
+
+  ;; Rehashes all occupied stride-2 buckets from old-ht into fresh i64-vec nht (1-mul hash on short ASCII keys).
+  (def- rehash-ht ((old-ht &i64-vec) (tb &u8-vec) (tspan &i32-vec) (s i64) (nmask i64) (nht !i64-vec)) -> !i64-vec
+    (if (fx>= (fxshl s 1) (i64-vec-len old-ht))
       nht
-      (let* ((ob (fxshl s 2))
-             (tid (i32-vec-ref old-ht ob)))
-        (if (fx< tid 0)
-          (rehash-ht old-ht tb tm (fx+ s 1) nmask nht)
-          (let* ((alen (i32-vec-ref old-ht (fx+ ob 1)))
-                 (k0 (i32-vec-ref old-ht (fx+ ob 2)))
-                 (k1 (i32-vec-ref old-ht (fx+ ob 3)))
-                 (h (if (fx> alen 0)
-                      (hash-short alen k0 k1)
-                      (let ((tbase (fxshl tid 2)))
-                        (hash-u8-span tb (i32-vec-ref tm tbase) (i32-vec-ref tm (fx+ tbase 1)) 146959810393466560))))
-                 (ns (find-empty-bucket nht nmask (fxand h nmask))))
-            (rehash-ht old-ht tb tm (fx+ s 1) nmask (i32-put4 nht (fxshl ns 2) 0 tid alen k0 k1)))))))
+      (let* ((ob (fxshl s 1))
+             (hk (i64-vec-ref old-ht ob)))
+        (if (u64= hk 0)
+          (rehash-ht old-ht tb tspan (fx+ s 1) nmask nht)
+          (let* ((tid (u64->fx (u64-and (i64-vec-ref old-ht (fx+ ob 1)) 2147483647)))
+                 (ns0 (if (u64= hk 1)
+                        (let ((tbase (fxshl tid 2)))
+                          (fxand (hash-u8-span tb (i32-vec-ref tspan tbase) (i32-vec-ref tspan (fx+ tbase 1)) 146959810393466560) nmask))
+                        (hash-key64 hk nmask)))
+                 (ns (find-empty-bucket nht nmask ns0))
+                 (nb (fxshl ns 1))
+                 ((h1 !i64-vec) (i64-vec-set nht nb (u64->i64 hk)))
+                 ((h2 !i64-vec) (i64-vec-set h1 (fx+ nb 1) tid)))
+            (rehash-ht old-ht tb tspan (fx+ s 1) nmask h2))))))
 
   ;; Smallest power of two >= cap starting from p.
   (def- next-pow2 ((cap i64) (p i64)) -> i64
     (if (fx>= p cap) p (next-pow2 cap (fxshl p 1))))
 
   ;; ---------------------------------------------------------------------------
-  ;; Zero-spill per-doc scanner, L1-cache aggregator, and compact flush loops
-  ;; docbuf layout: [0:(pos<<2)|st, 1:lo, 2:hi, 3:slot, 8+p:tid]
+  ;; Zero-spill 8-byte SWAR per-doc scanner, L1-cache aggregator, and compact flush loops
+  ;; docbuf layout: [0:(pos<<3)|st, 1:lo, 2:hi, 3:slot, 8+p:tid]
+  ;; st: 0=done, 1=new-short, 2=poserr, 3=long, 4=grow, 5=non-ascii
   ;; ---------------------------------------------------------------------------
 
   ;; Appends tid into docbuf[pos+8], growing docbuf if needed (3 params, cold grow isolated).
@@ -175,48 +207,397 @@
                             docbuf)))
       (i32-vec-set d0 idx tid)))
 
-  ;; Scans known 1..8-byte ASCII tokens into docbuf[8+pos] with docbuf at param 0 (__pwf writable elision, zero
-  ;; docbuf-push calls inside hot loop). Returns status in docbuf[0]&7: 0=done, 1=new, 2=poserr, 3=long, 4=grow.
-  (def- scan-known-ascii ((docbuf !i32-vec) (s str) (ht &i32-vec) (lims i64) (i i64) (pos i64)) -> !i32-vec
+  ;; Scalar tail scanner for the final 0..7 bytes of an ASCII document (detects any byte >= 128 -> st=5).
+  (def- scan-tail-ascii ((docbuf !i32-vec) (s str) (ht &i64-vec) (lims i64) (i i64) (pos i64)) -> !i32-vec
     (let* ((slen (len s))
-           (lo (if (and (fx< i slen) (alnum-b? (byte s i))) i (skip-sep s i slen))))
-      (if (fx>= lo slen)
-        (i32-vec-set docbuf 0 (fxshl pos 3))
-        (let* ((hi (scan-end-ascii s (fx+ lo 1) slen))
-               (wlen (fx- hi lo))
-               (nxt (if (fx< hi slen) (fx+ hi 1) hi)))
-          (cond
-            ((or (fx< wlen (fxand lims 8191)) (fx> wlen (fxand (fxshr lims 13) 8191)))
-             (scan-known-ascii docbuf s ht lims nxt pos))
-            ((fx>= pos (fxshr lims 26))
-             (i32-vec-set docbuf 0 (fxor (fxshl pos 3) 2)))
-            ((fx>= (fx+ pos 8) (i32-vec-len docbuf))
-             (i32-put4 docbuf 0 0 (fxor (fxshl pos 3) 4) lo hi 0))
-            ((fx> wlen 8)
-             (i32-put4 docbuf 0 0 (fxor (fxshl pos 3) 3) lo hi
-                       (fxand (hash-ascii-long s lo hi 146959810393466560) (fx- (fxshr (i32-vec-len ht) 2) 1))))
-            (t
-             (let* ((mask (fx- (fxshr (i32-vec-len ht) 2) 1))
-                    (res (if (fx>= wlen 4)
-                           (let* ((k0 (fxor (bytes-u32-at s lo) 538976288))
-                                  (k1 (fxor (bytes-u32-at s (fx- hi 4)) 538976288))
-                                  (slot (fxand (hash-short wlen k0 k1) mask))
-                                  (hb (fxshl slot 2))
-                                  (tid0 (i32-vec-ref ht hb)))
-                             (if (and (fx>= tid0 0)
-                                      (fx= (i32-vec-ref ht (fx+ hb 1)) wlen)
-                                      (fx= (i32-vec-ref ht (fx+ hb 2)) k0)
-                                      (fx= (i32-vec-ref ht (fx+ hb 3)) k1))
-                               tid0
-                               (probe-fast ht wlen k0 k1 slot)))
-                           (let* ((k0 (pack-short-u8 s lo wlen 32))
-                                  (slot (fxand (hash-short wlen k0 0) mask)))
-                             (probe-fast ht wlen k0 0 slot)))))
-               (if (fx< res 0)
-                 (i32-put4 docbuf 0 0 (fxor (fxshl pos 3) 1) lo hi (fx- -1 res))
-                 (scan-known-ascii (i32-vec-set docbuf (fx+ pos 8) res) s ht lims nxt (fx+ pos 1))))))))))
+           (lo (skip-sep-chk s i slen)))
+      (cond
+        ((fx< lo 0) (i32-vec-set docbuf 0 5))
+        ((fx>= lo slen) (i32-vec-set docbuf 0 (fxshl pos 3)))
+        (t
+         (let ((hi (scan-end-ascii-chk s (fx+ lo 1) slen)))
+           (if (fx< hi 0)
+             (i32-vec-set docbuf 0 5)
+             (let ((wlen (fx- hi lo))
+                   (nxt (if (fx< hi slen) (fx+ hi 1) hi)))
+               (cond
+                 ((or (fx< wlen (fxand lims 8191)) (fx> wlen (fxand (fxshr lims 13) 8191)))
+                  (scan-tail-ascii docbuf s ht lims nxt pos))
+                 ((fx>= pos (fxshr lims 26))
+                  (i32-vec-set docbuf 0 (fxor (fxshl pos 3) 2)))
+                 ((fx>= (fx+ pos 8) (i32-vec-len docbuf))
+                  (i32-put4 docbuf 0 0 (fxor (fxshl pos 3) 4) lo hi 0))
+                 (t
+                  (bind ((k0 i64) (k1 i64)) (short-key-fields s lo hi t 32)
+                    (let* ((key (u64-or k0 (u64-shl k1 32)))
+                           (mask (fx- (fxshr (i64-vec-len ht) 1) 1))
+                           (res (probe-fast ht k0 k1 (hash-key64 key mask))))
+                      (if (fx< res 0)
+                        (i32-put4 docbuf 0 0 (fxor (fxshl pos 3) 1) lo hi (fx- -1 res))
+                        (scan-tail-ascii (i32-vec-set docbuf (fx+ pos 8) res) s ht lims nxt (fx+ pos 1))))))))))))))
 
-  ;; Probes per-doc table in work[8..8+2*(mask+1)) starting at bucket b; returns slot >= 0 or (-1 - bucket).
+  ;; Inline short-key (1..8B) hash lookup and docbuf emit shared by 1..7B and 8B SWAR branches in scan-known-ascii.
+  (defmacro swar-lookup-emit! (docbuf s ht lims lo wlen nxt pos key)
+    `(cond
+       ((or (fx< ,wlen (fxand ,lims 8191)) (fx> ,wlen (fxand (fxshr ,lims 13) 8191)))
+        (scan-known-ascii ,docbuf ,s ,ht ,lims ,nxt ,pos))
+       ((fx>= ,pos (fxshr ,lims 26))
+        (i32-vec-set ,docbuf 0 (fxor (fxshl ,pos 3) 2)))
+       ((fx>= (fx+ ,pos 8) (i32-vec-len ,docbuf))
+        (i32-put4 ,docbuf 0 0 (fxor (fxshl ,pos 3) 4) ,lo (fx+ ,lo ,wlen) 0))
+       (t
+        (let* ((mask# (fx- (fxshr (i64-vec-len ,ht) 1) 1))
+               (slot# (hash-key64 ,key mask#))
+               (hb# (fxshl slot# 1))
+               (hk# (i64-vec-ref ,ht hb#)))
+          (cond
+            ((u64= hk# ,key)
+             (scan-known-ascii (i32-vec-set ,docbuf (fx+ ,pos 8) (u64->fx (u64-and (i64-vec-ref ,ht (fx+ hb# 1)) 2147483647)))
+                               ,s ,ht ,lims ,nxt (fx+ ,pos 1)))
+            ((u64= hk# 0)
+             (i32-put4 ,docbuf 0 0 (fxor (fxshl ,pos 3) 1) ,lo (fx+ ,lo ,wlen) slot#))
+            (t
+             (let ((res# (probe-fast ,ht (u64->fx (u64-and ,key 4294967295)) (u64->fx (u64-shr ,key 32))
+                                     (fxand (fx+ slot# 1) mask#))))
+               (if (fx< res# 0)
+                 (i32-put4 ,docbuf 0 0 (fxor (fxshl ,pos 3) 1) ,lo (fx+ ,lo ,wlen) (fx- -1 res#))
+                 (scan-known-ascii (i32-vec-set ,docbuf (fx+ ,pos 8) res#) ,s ,ht ,lims ,nxt (fx+ ,pos 1))))))))))
+
+  ;; 8-byte u64 SWAR ASCII scanner with inline non-ASCII detection, zero-reload key64 extraction, and 1-cmp ht probe.
+  ;; Returns status in docbuf[0]&7: 0=done, 1=new-short, 2=poserr, 3=long, 4=grow, 5=non-ascii.
+  (def- scan-known-ascii ((docbuf !i32-vec) (s str) (ht &i64-vec) (lims i64) (i i64) (pos i64)) -> !i32-vec
+    (let ((slen (len s)))
+      (if (fx> (fx+ i 8) slen)
+        (scan-tail-ascii docbuf s ht lims i pos)
+        (let ((w (bytes-u64-at s i)))
+          (if (not (u64= (u64-and w 9259542123273814144) 0))
+            (i32-vec-set docbuf 0 5)
+            (let* ((lw (u64-or w 2314885530818453536))
+                   (al (u64-and (u64+ lw 2242545357980376863) (u64-not (u64+ lw 361700864190383365))))
+                   (dg (u64-and (u64+ w 5787213827046133840) (u64-not (u64+ w 5063812098665367110))))
+                   (ok (u64-and (u64-or al dg) 9259542123273814144))
+                   (non (u64-xor ok 9259542123273814144)))
+              (if (not (u64= non 0))
+                (let ((wlen (fxshr (i64-ctz non) 3)))
+                  (if (fx= wlen 0)
+                    (if (u64= ok 0)
+                      (scan-known-ascii docbuf s ht lims (fx+ i 8) pos)
+                      (scan-known-ascii docbuf s ht lims (fx+ i (fxshr (i64-ctz ok) 3)) pos))
+                    (let ((key (u64-and lw (u64-shr 18446744073709551615 (fxshl (fx- 8 wlen) 3)))))
+                      (swar-lookup-emit! docbuf s ht lims i wlen (fx+ i (fx+ wlen 1)) pos key))))
+                (let ((i8 (fx+ i 8)))
+                  (if (fx= i8 slen)
+                    (swar-lookup-emit! docbuf s ht lims i 8 slen pos lw)
+                    (let ((b8 (byte s i8)))
+                      (cond
+                        ((fx>= b8 128) (i32-vec-set docbuf 0 5))
+                        ((not (alnum-b? b8)) (swar-lookup-emit! docbuf s ht lims i 8 (fx+ i8 1) pos lw))
+                        (t
+                         (let ((hi (scan-end-ascii-chk s (fx+ i8 1) slen)))
+                           (if (fx< hi 0)
+                             (i32-vec-set docbuf 0 5)
+                             (let ((wlen (fx- hi i))
+                                   (nxt (if (fx< hi slen) (fx+ hi 1) hi)))
+                               (cond
+                                 ((or (fx< wlen (fxand lims 8191)) (fx> wlen (fxand (fxshr lims 13) 8191)))
+                                  (scan-known-ascii docbuf s ht lims nxt pos))
+                                 ((fx>= pos (fxshr lims 26))
+                                  (i32-vec-set docbuf 0 (fxor (fxshl pos 3) 2)))
+                                 ((fx>= (fx+ pos 8) (i32-vec-len docbuf))
+                                  (i32-put4 docbuf 0 0 (fxor (fxshl pos 3) 4) i hi 0))
+                                 (t
+                                  (i32-put4 docbuf 0 0 (fxor (fxshl pos 3) 3) i hi
+                                            (fxand (hash-ascii-long s i hi 146959810393466560)
+                                                   (fx- (fxshr (i64-vec-len ht) 1) 1))))))))))))))))))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Packed 58-bit i64-vec tstat64 single-pass doc aggregator (<=256 tokens) + fused SWAR scan-agg-fast
+  ;; tstat64 layout (40 KB hot per-term table for 5k terms: 1 load + 1 store per term!):
+  ;;   [0: lcnt, 1: rcnt, 2: st, 3: lo, 4: hi, 5: slot, 6: pos,
+  ;;    8..263: loc[0..255] ((pos<<21)|tid or -1-rs),
+  ;;    264..1287: rep[0..255] stride 4 (tid, tf, hd, tl), 1288..1543: pn[0..255],
+  ;;    1544 + tid: packed 58-bit (last_doc<<33) | (df<<8) | last_slot]
+  ;; Extra cf (cf - df) is accumulated ONLY for repeated terms (~1.4/doc) into tspan[(tid<<2)+2].
+  ;; ---------------------------------------------------------------------------
+
+  ;; Unboxed 58-bit non-negative i64-vec read (zero fixnump, zero BigInt).
+  (defmacro t64-ref (v i)
+    `(u64->fx (u64-and (i64-vec-ref ,v ,i) 288230376151711743)))
+
+  ;; Signed i64-vec read for loc entries ((pos<<21)|tid or -1-rs, always fixnum).
+  (defmacro t64-sref (v i)
+    `(u64->fx (i64-vec-ref ,v ,i)))
+
+  ;; Records a repeated term (last_doc == gen) in tstat64's inline rep/pn scratch area (3.8% branch; zero i64-put4 call).
+  (def- agg-tstat-rep ((tstat !i64-vec) (slot i64) (tid i64) (pos i64)) -> !i64-vec
+    (let ((prev (t64-sref tstat (fx+ 8 slot))))
+      (if (fx>= prev 0)
+        (let* ((fpos (fxshr prev 21))
+               (rc (t64-ref tstat 1))
+               (rb (fx+ 264 (fxshl rc 2)))
+               ((t1 !i64-vec) (i64-vec-set tstat 1 (fx+ rc 1)))
+               ((t2 !i64-vec) (i64-vec-set t1 (fx+ 8 slot) (fx- -1 rc)))
+               ((t3 !i64-vec) (i64-vec-set t2 rb tid))
+               ((t4 !i64-vec) (i64-vec-set t3 (fx+ rb 1) 2))
+               ((t5 !i64-vec) (i64-vec-set t4 (fx+ rb 2) fpos))
+               ((t6 !i64-vec) (i64-vec-set t5 (fx+ rb 3) pos)))
+          (i64-vec-set t6 (fx+ 1288 fpos) pos))
+        (let* ((rs (fx- -1 prev))
+               (rb (fx+ 264 (fxshl rs 2)))
+               (tl (t64-ref tstat (fx+ rb 3)))
+               ((t1 !i64-vec) (i64-vec-set tstat (fx+ rb 1) (fx+ (t64-ref tstat (fx+ rb 1)) 1)))
+               ((t2 !i64-vec) (i64-vec-set t1 (fx+ rb 3) pos)))
+          (i64-vec-set t2 (fx+ 1288 tl) pos)))))
+
+  ;; Records an escaped first occurrence (tid >= 2^21) directly in tstat64's rep area.
+  (def- agg-tstat-esc ((tstat !i64-vec) (st i64) (tid i64) (pos i64) (gen i64) (lcnt i64)) -> !i64-vec
+    (let* ((rc (t64-ref tstat 1))
+           (rb (fx+ 264 (fxshl rc 2)))
+           (ndf (fx+ (fxand (fxshr st 8) 33554431) 1))
+           (nst (fxor (fxshl gen 33) (fxor (fxshl ndf 8) lcnt)))
+           ((t1 !i64-vec) (i64-vec-set tstat (fx+ 1544 tid) nst))
+           ((t2 !i64-vec) (i64-vec-set t1 1 (fx+ rc 1)))
+           ((t3 !i64-vec) (i64-vec-set t2 (fx+ 8 lcnt) (fx- -1 rc))))
+      (i64-put4 t3 rb 0 tid 1 pos pos)))
+
+  ;; Records one token (tid, pos) into tstat64 and stores new lcnt in tstat64[0].
+  (def- agg-tstat-one ((tstat !i64-vec) (tid i64) (pos i64) (gen i64) (lcnt i64)) -> !i64-vec
+    (let* ((idx (fx+ 1544 tid))
+           (st (t64-ref tstat idx)))
+      (cond
+        ((fx= (fxshr st 33) gen)
+         (i64-vec-set (agg-tstat-rep tstat (fxand st 255) tid pos) 0 lcnt))
+        ((fx< tid 2097152)
+         (let* ((ndf (fx+ (fxand (fxshr st 8) 33554431) 1))
+                (nst (fxor (fxshl gen 33) (fxor (fxshl ndf 8) lcnt)))
+                ((t1 !i64-vec) (i64-vec-set tstat idx nst))
+                ((t2 !i64-vec) (i64-vec-set t1 (fx+ 8 lcnt) (fxor (fxshl pos 21) tid))))
+           (i64-vec-set t2 0 (fx+ lcnt 1))))
+        (t
+         (i64-vec-set (agg-tstat-esc tstat st tid pos gen lcnt) 0 (fx+ lcnt 1))))))
+
+  ;; Undoes tstat64 df/last_doc updates for loc[j..lcnt) when scan-agg-fast bails to phase 2 or >256-tok fallback.
+  (def- rollback-tstat ((tstat !i64-vec) (j i64) (lcnt i64)) -> !i64-vec
+    (if (fx>= j lcnt)
+      (i64-vec-set (i64-vec-set tstat 0 0) 1 0)
+      (let* ((v (t64-sref tstat (fx+ 8 j)))
+             (tid (if (fx>= v 0) (fxand v 2097151) (t64-ref tstat (fx+ 264 (fxshl (fx- -1 v) 2)))))
+             (idx (fx+ 1544 tid))
+             (df1 (fx- (fxand (fxshr (t64-ref tstat idx) 8) 33554431) 1)))
+        (rollback-tstat (i64-vec-set tstat idx (fxshl df1 8)) (fx+ j 1) lcnt))))
+
+  ;; Stores cold non-zero exit metadata [st|(lcnt<<3)|(pos<<12), lo, hi, slot] into tstat64 header slots 0, 2..4.
+  ;; Normal EOF (st==0) only writes tstat64[0] directly (zero i64-put4 call on 50,000 docs!).
+  (def- tstat-exit ((tstat !i64-vec) (lcnt i64) (st i64) (lo i64) (hi i64) (slot i64) (pos i64)) -> !i64-vec
+    (let ((hdr (fxor (fxshl pos 12) (fxor (fxshl lcnt 3) st))))
+      (if (fx= st 0)
+        (i64-vec-set tstat 0 hdr)
+        (let* (((t1 !i64-vec) (i64-vec-set tstat 0 hdr))
+               ((t2 !i64-vec) (i64-vec-set t1 2 lo))
+               ((t3 !i64-vec) (i64-vec-set t2 3 hi)))
+          (i64-vec-set t3 4 slot)))))
+
+  ;; Scalar tail of fused scan-agg-fast for the final 0..7 bytes of an ASCII document (gpl=(gen<<33)|(pos<<9)|lcnt).
+  (def- scan-agg-tail ((tstat !i64-vec) (s str) (ht &i64-vec) (i i64) (gpl i64)) -> !i64-vec
+    (let* ((slen (len s))
+           (lcnt (fxand gpl 511))
+           (pos (fxand (fxshr gpl 9) 511))
+           (gen (fxshr gpl 33))
+           (lo (skip-sep-chk s i slen)))
+      (cond
+        ((fx< lo 0) (tstat-exit tstat lcnt 5 0 0 0 pos))
+        ((fx>= lo slen) (i64-vec-set tstat 0 (fxor (fxshl pos 12) (fxshl lcnt 3))))
+        (t
+         (let ((hi (scan-end-ascii-chk s (fx+ lo 1) slen)))
+           (cond
+             ((fx< hi 0) (tstat-exit tstat lcnt 5 0 0 0 pos))
+             ((fx>= pos 256) (tstat-exit tstat lcnt 4 lo hi 0 pos))
+             (t
+              (let ((nxt (if (fx< hi slen) (fx+ hi 1) hi)))
+                (bind ((k0 i64) (k1 i64)) (short-key-fields s lo hi t 32)
+                  (let* ((key (u64-or k0 (u64-shl k1 32)))
+                         (mask (fx- (fxshr (i64-vec-len ht) 1) 1))
+                         (res (probe-fast ht k0 k1 (hash-key64 key mask))))
+                    (if (fx< res 0)
+                      (tstat-exit tstat lcnt 1 lo hi (fx- -1 res) pos)
+                      (let* (((t1 !i64-vec) (agg-tstat-one tstat res pos gen lcnt))
+                             (nlcnt (t64-ref t1 0)))
+                        (scan-agg-tail t1 s ht nxt (fxor (fxshl gen 33) (fxor (fxshl (fx+ pos 1) 9) nlcnt)))))))))))))))
+
+  ;; Fused 6-param zero-spill 8-byte SWAR ASCII scanner + ht lookup + 1-load-1-store packed 58-bit tstat64 aggregator.
+  ;; gpl = (gen << 33) | (pos << 9) | lcnt; mslen = (ht-mask << 27) | slen (zero len(s) / len(ht) reloads per token!).
+  (def- scan-agg-fast ((tstat !i64-vec) (s str) (ht &i64-vec) (i i64) (gpl i64) (mslen i64)) -> !i64-vec
+    (let ((slen (fxand mslen 134217727)))
+      (if (fx> (fx+ i 8) slen)
+        (scan-agg-tail tstat s ht i gpl)
+        (let ((w (bytes-u64-at s i)))
+          (if (not (u64= (u64-and w 9259542123273814144) 0))
+            (tstat-exit tstat (fxand gpl 511) 5 0 0 0 (fxand (fxshr gpl 9) 511))
+            (let* ((lw (u64-or w 2314885530818453536))
+                   (al (u64-and (u64+ lw 2242545357980376863) (u64-not (u64+ lw 361700864190383365))))
+                   (dg (u64-and (u64+ w 5787213827046133840) (u64-not (u64+ w 5063812098665367110))))
+                   (ok (u64-and (u64-or al dg) 9259542123273814144))
+                   (non (u64-xor ok 9259542123273814144))
+                   (wlen (if (not (u64= non 0))
+                           (fxshr (i64-ctz non) 3)
+                           (let ((i8 (fx+ i 8)))
+                             (if (fx= i8 slen)
+                               8
+                               (let ((b8 (byte s i8)))
+                                 (cond ((fx>= b8 128) -1) ((alnum-b? b8) -2) (t 8))))))))
+              (cond
+                ((fx= wlen 0)
+                 (if (u64= ok 0)
+                   (scan-agg-fast tstat s ht (fx+ i 8) gpl mslen)
+                   (scan-agg-fast tstat s ht (fx+ i (fxshr (i64-ctz ok) 3)) gpl mslen)))
+                ((fx> wlen 0)
+                 (let ((lcnt (fxand gpl 511)))
+                   (if (not (fx= (fxand gpl 131072) 0))
+                     (tstat-exit tstat lcnt 4 i (fx+ i wlen) 0 256)
+                     (let* ((key (u64-and lw (u64-shr 18446744073709551615 (fxshl (fx- 8 wlen) 3))))
+                            (hi (fx+ i wlen))
+                            (nxt (if (fx< hi slen) (fx+ hi 1) hi))
+                            (mask (fxshr mslen 27))
+                            (slot (hash-key64 key mask))
+                            (hb (fxshl slot 1))
+                            (hk (i64-vec-ref ht hb))
+                            (tid (cond
+                                   ((u64= hk key) (u64->fx (u64-and (i64-vec-ref ht (fx+ hb 1)) 2147483647)))
+                                   ((u64= hk 0) (fx- -1 slot))
+                                   (t
+                                    (let* ((s1 (fxand (fx+ slot 1) mask))
+                                           (hb1 (fxshl s1 1))
+                                           (hk1 (i64-vec-ref ht hb1)))
+                                      (cond
+                                        ((u64= hk1 key) (u64->fx (u64-and (i64-vec-ref ht (fx+ hb1 1)) 2147483647)))
+                                        ((u64= hk1 0) (fx- -1 s1))
+                                        (t (probe-fast ht (u64->fx (u64-and key 4294967295)) (u64->fx (u64-shr key 32))
+                                                       (fxand (fx+ s1 1) mask)))))))))
+                       (if (fx< tid 0)
+                         (tstat-exit tstat lcnt 1 i hi (fx- -1 tid) (fxand (fxshr gpl 9) 511))
+                         (let* ((pos (fxand (fxshr gpl 9) 511))
+                                (gen33 (fxand gpl -8589934592))
+                                (idx (fx+ 1544 tid))
+                                (st (t64-ref tstat idx)))
+                           (cond
+                             ((fx= (fxand st -8589934592) gen33)
+                              (scan-agg-fast (agg-tstat-rep tstat (fxand st 255) tid pos) s ht nxt (fx+ gpl 512) mslen))
+                             ((fx< tid 2097152)
+                              (let* ((nst (fxor gen33 (fxor (fx+ (fxand st 8589934336) 256) lcnt)))
+                                     ((t1 !i64-vec) (i64-vec-set tstat idx nst))
+                                     ((t2 !i64-vec) (i64-vec-set t1 (fx+ 8 lcnt) (fxor (fxshl pos 21) tid))))
+                                (scan-agg-fast t2 s ht nxt (fx+ gpl 513) mslen)))
+                             (t
+                              (scan-agg-fast (agg-tstat-esc tstat st tid pos (fxshr gpl 33) lcnt) s ht nxt (fx+ gpl 513) mslen)))))))))
+                ((fx= wlen -1) (tstat-exit tstat (fxand gpl 511) 5 0 0 0 (fxand (fxshr gpl 9) 511)))
+                (t
+                 (let ((hi (scan-end-ascii-chk s (fx+ i 9) slen))
+                       (lcnt (fxand gpl 511))
+                       (pos (fxand (fxshr gpl 9) 511)))
+                   (cond
+                     ((fx< hi 0) (tstat-exit tstat lcnt 5 0 0 0 pos))
+                     ((fx>= pos 256) (tstat-exit tstat lcnt 4 i hi 0 pos))
+                     (t (tstat-exit tstat lcnt 3 i hi
+                                    (fxand (hash-ascii-long s i hi 146959810393466560) (fxshr mslen 27))
+                                    pos))))))))))))
+
+  ;; 6-param zero-spill direct per-doc aggregator for <=256-token docs from docbuf (used by phase 1/2).
+  (def- agg-tstat ((tstat !i64-vec) (docbuf &i32-vec) (pos i64) (dtoks i64) (gen i64) (lcnt i64)) -> !i64-vec
+    (if (fx>= pos dtoks)
+      (i64-vec-set tstat 0 lcnt)
+      (let* ((tid (i32-vec-ref docbuf (fx+ pos 8)))
+             (idx (fx+ 1544 tid))
+             (st (t64-ref tstat idx)))
+        (cond
+          ((fx= (fxshr st 33) gen)
+           (agg-tstat (agg-tstat-rep tstat (fxand st 255) tid pos) docbuf (fx+ pos 1) dtoks gen lcnt))
+          ((fx< tid 2097152)
+           (let* ((ndf (fx+ (fxand (fxshr st 8) 33554431) 1))
+                  (nst (fxor (fxshl gen 33) (fxor (fxshl ndf 8) lcnt)))
+                  ((t1 !i64-vec) (i64-vec-set tstat idx nst))
+                  ((t2 !i64-vec) (i64-vec-set t1 (fx+ 8 lcnt) (fxor (fxshl pos 21) tid))))
+             (agg-tstat t2 docbuf (fx+ pos 1) dtoks gen (fx+ lcnt 1))))
+          (t
+           (agg-tstat (agg-tstat-esc tstat st tid pos gen lcnt) docbuf (fx+ pos 1) dtoks gen (fx+ lcnt 1)))))))
+
+  ;; Copies inline non-repeated packed postings (v >= 0) from tstat64[8..8+lcnt) into rpost[rp..] (5 params, zero spills).
+  (def- flush-rpost-inline ((rpost !i32-vec) (tstat &i64-vec) (j i64) (lcnt i64) (rp i64)) -> !i32-vec
+    (if (fx>= j lcnt)
+      (i32-vec-set rpost 0 rp)
+      (let ((v (t64-sref tstat (fx+ 8 j))))
+        (if (fx>= v 0)
+          (flush-rpost-inline (i32-vec-set rpost rp v) tstat (fx+ j 1) lcnt (fx+ rp 1))
+          (flush-rpost-inline rpost tstat (fx+ j 1) lcnt rp)))))
+
+  ;; Appends only the rcnt repeated/escaped postings from tstat64[264..] in rs=0..rcnt-1 order (matches flush-rpos-reps!).
+  (def- flush-rpost-reps ((rpost !i32-vec) (tstat &i64-vec) (rs i64) (rcnt i64) (rp i64)) -> !i32-vec
+    (if (fx>= rs rcnt)
+      (i32-vec-set rpost 0 rp)
+      (let* ((rb (fx+ 264 (fxshl rs 2)))
+             ((r1 !i32-vec) (i32-vec-set rpost rp (fx- -1 (t64-ref tstat rb))))
+             ((r2 !i32-vec) (i32-vec-set r1 (fx+ rp 1) (t64-ref tstat (fx+ rb 1)))))
+        (flush-rpost-reps r2 tstat (fx+ rs 1) rcnt (fx+ rp 2)))))
+
+  ;; Accumulates extra collection frequency (tf - 1) for ONLY the rcnt repeated terms into tspan[(tid<<2)+2].
+  (def- flush-cfx-reps ((tspan !i32-vec) (tstat &i64-vec) (rs i64) (rcnt i64)) -> !i32-vec
+    (if (fx>= rs rcnt)
+      tspan
+      (let* ((rb (fx+ 264 (fxshl rs 2)))
+             (tf (t64-ref tstat (fx+ rb 1))))
+        (if (fx> tf 1)
+          (let ((ci (fx+ (fxshl (t64-ref tstat rb) 2) 2)))
+            (flush-cfx-reps (i32-vec-set tspan ci (fx+ (i32-vec-ref tspan ci) (fx- tf 1))) tstat (fx+ rs 1) rcnt))
+          (flush-cfx-reps tspan tstat (fx+ rs 1) rcnt)))))
+
+  ;; Ensures capacity in rpost and flushes inline postings + rcnt repeated postings from tstat64.
+  (def- flush-rpost-tstat ((tstat &i64-vec) (lcnt i64) (rcnt i64) (rpost !i32-vec)) -> !i32-vec
+    (let* ((rp (i32-vec-ref rpost 0))
+           (need (fx+ rp (fx+ lcnt rcnt)))
+           (cap (i32-vec-len rpost))
+           ((r0 !i32-vec) (if (fx> need cap)
+                            (lim/grow-i32-vec rpost rp (lim/grow-cap-clamped cap need (lim/i32-vec-limit)) 0)
+                            rpost))
+           ((r1 !i32-vec) (flush-rpost-inline r0 tstat 0 lcnt rp))
+           (rp1 (i32-vec-ref r1 0)))
+      (if (fx> rcnt 0) (flush-rpost-reps r1 tstat 0 rcnt rp1) r1)))
+
+  ;; Walks rem linked positions starting at p in work[pn-off+...] into rpos[rp..] (6 params, zero spills).
+  (def- flush-pos-chain ((rpos !i32-vec) (work &i32-vec) (pn-off i64) (p i64) (rp i64) (rem i64)) -> !i32-vec
+    (let (((r1 !i32-vec) (i32-vec-set rpos rp p)))
+      (if (fx<= rem 1)
+        r1
+        (flush-pos-chain r1 work pn-off (i32-vec-ref work (fx+ pn-off p)) (fx+ rp 1) (fx- rem 1)))))
+
+  ;; Walks rem linked positions starting at p in tstat64[1288+...] into rpos[rp..] (5 params, zero spills).
+  (def- flush-pos-chain64 ((rpos !i32-vec) (tstat &i64-vec) (p i64) (rp i64) (rem i64)) -> !i32-vec
+    (let (((r1 !i32-vec) (i32-vec-set rpos rp p)))
+      (if (fx<= rem 1)
+        r1
+        (flush-pos-chain64 r1 tstat (t64-ref tstat (fx+ 1288 p)) (fx+ rp 1) (fx- rem 1)))))
+
+  ;; Appends positions for ONLY the rcnt repeated/escaped terms in tstat64[264..] (rs=0..rcnt-1 order).
+  (def- flush-rpos-reps-loop ((rpos !i32-vec) (tstat &i64-vec) (rs i64) (rcnt i64) (ep i64)) -> !i32-vec
+    (if (fx>= rs rcnt)
+      (i32-vec-set rpos 0 ep)
+      (let* ((rb (fx+ 264 (fxshl rs 2)))
+             (tf (t64-ref tstat (fx+ rb 1)))
+             (hd (t64-ref tstat (fx+ rb 2)))
+             ((r1 !i32-vec) (flush-pos-chain64 rpos tstat hd ep tf)))
+        (flush-rpos-reps-loop r1 tstat (fx+ rs 1) rcnt (fx+ ep tf)))))
+
+  ;; Ensures capacity in rpos and flushes positions for the rcnt repeated/escaped terms in tstat64.
+  (def- flush-rpos-tstat ((tstat &i64-vec) (rcnt i64) (dtoks i64) (rpos !i32-vec)) -> !i32-vec
+    (let* ((ep (i32-vec-ref rpos 0))
+           (need (fx+ ep dtoks))
+           (cap (i32-vec-len rpos))
+           ((r0 !i32-vec) (if (fx> need cap)
+                            (lim/grow-i32-vec rpos ep (lim/grow-cap-clamped cap need (lim/i32-vec-limit)) 0)
+                            rpos)))
+      (flush-rpos-reps-loop r0 tstat 0 rcnt ep)))
+
+  ;; --- Cold >256-token document fallback (reusable generation-stamped lwork) ---
+
+  ;; Probes per-doc table in lwork[8..8+2*(mask+1)) starting at bucket b; returns slot >= 0 or (-1 - bucket).
   (def- agg-probe ((work &i32-vec) (b i64) (mask i64) (loc-off i64) (gen i64) (tid i64)) -> i64
     (let* ((hb (fx+ 8 (fxshl b 1)))
            (g (i32-vec-ref work hb)))
@@ -227,7 +608,7 @@
             slot
             (agg-probe work (fxand (fx+ b 1) mask) mask loc-off gen tid))))))
 
-  ;; Updates repeated-term tf and position-chain link in work (3.7% branch; isolated to keep agg-doc small).
+  ;; Updates repeated-term tf and position-chain link in lwork (cold >256-token fallback).
   (def- agg-repeat ((work !i32-vec) (lb i64) (pos i64)) -> !i32-vec
     (let* ((tail (i32-vec-ref work (fx+ lb 3)))
            (pn-off (i32-vec-ref work 3))
@@ -235,7 +616,7 @@
            ((w2 !i32-vec) (i32-vec-set w1 (fx+ lb 3) pos)))
       (if (fx> pn-off 0) (i32-vec-set w2 (fx+ pn-off tail) pos) w2)))
 
-  ;; Unified 6-param per-doc aggregator with direct dtoks (full BCE) and gmask = (gen << 27) | mask (inline probe-0).
+  ;; Per-doc hash aggregator for >256-token documents using reusable lwork.
   (def- agg-doc ((docbuf &i32-vec) (pos i64) (dtoks i64) (gmask i64) (lcnt i64) (work !i32-vec)) -> !i32-vec
     (if (fx>= pos dtoks)
       (i32-vec-set work 0 lcnt)
@@ -244,52 +625,52 @@
              (loc-off (fx+ (fxshl mask 1) 10))
              (tid (i32-vec-ref docbuf (fx+ pos 8)))
              (b0 (fxand (fxxor tid (fxshr tid 8)) mask))
-             (hb0 (fx+ 8 (fxshl b0 1)))
-             (res (if (not (fx= (i32-vec-ref work hb0) gen))
-                    (fx- -1 b0)
-                    (let ((s0 (i32-vec-ref work (fx+ hb0 1))))
-                      (if (fx= (i32-vec-ref work (fx+ loc-off (fxshl s0 2))) tid)
-                        s0
-                        (agg-probe work (fxand (fx+ b0 1) mask) mask loc-off gen tid))))))
+             (res (agg-probe work b0 mask loc-off gen tid)))
         (if (fx< res 0)
           (let* ((hb (fx+ 8 (fxshl (fx- -1 res) 1)))
                  (lb (fx+ loc-off (fxshl lcnt 2)))
                  ((w1 !i32-vec) (i32-vec-set work hb gen))
                  ((w2 !i32-vec) (i32-vec-set w1 (fx+ hb 1) lcnt))
-                 ((w3 !i32-vec) (i32-vec-set w2 lb tid))
-                 ((w4 !i32-vec) (i32-vec-set w3 (fx+ lb 1) 1))
-                 ((w5 !i32-vec) (i32-vec-set w4 (fx+ lb 2) pos))
-                 ((w6 !i32-vec) (i32-vec-set w5 (fx+ lb 3) pos)))
-            (agg-doc docbuf (fx+ pos 1) dtoks gmask (fx+ lcnt 1) w6))
+                 ((w3 !i32-vec) (i32-put4 w2 lb 0 tid 1 pos pos)))
+            (agg-doc docbuf (fx+ pos 1) dtoks gmask (fx+ lcnt 1) w3))
           (agg-doc docbuf (fx+ pos 1) dtoks gmask lcnt
                    (agg-repeat work (fx+ loc-off (fxshl res 2)) pos))))))
 
-  ;; Increments df and cf in tm for each unique term in work[loc-off..loc-off+4*lcnt) (5 params, zero spills).
-  (def- flush-tm ((work &i32-vec) (loc-off i64) (j i64) (lcnt i64) (tm !i32-vec)) -> !i32-vec
+  ;; Increments df in tstat64[1544+tid] for each unique term in lwork (cold >256-token fallback).
+  (def- flush-df-large ((tstat !i64-vec) (work &i32-vec) (loc-off i64) (j i64) (lcnt i64)) -> !i64-vec
     (if (fx>= j lcnt)
-      tm
-      (let* ((lb (fx+ loc-off (fxshl j 2)))
-             (tid (i32-vec-ref work lb))
-             (tf (i32-vec-ref work (fx+ lb 1)))
-             (tb (fxshl tid 2))
-             ((tm1 !i32-vec) (i32-vec-set tm (fx+ tb 2) (fx+ (i32-vec-ref tm (fx+ tb 2)) 1)))
-             ((tm2 !i32-vec) (i32-vec-set tm1 (fx+ tb 3) (fx+ (i32-vec-ref tm1 (fx+ tb 3)) tf))))
-        (flush-tm work loc-off (fx+ j 1) lcnt tm2))))
+      tstat
+      (let* ((tid (i32-vec-ref work (fx+ loc-off (fxshl j 2))))
+             (idx (fx+ 1544 tid))
+             (df1 (fx+ (fxand (fxshr (t64-ref tstat idx) 8) 33554431) 1)))
+        (flush-df-large (i64-vec-set tstat idx (fxshl df1 8)) work loc-off (fx+ j 1) lcnt))))
 
-  ;; Appends compact raw postings into rpost (tf==1 -> 1 int tid; tf>=2 -> 2 ints -1-tid, tf); stores new rp at rpost[0].
-  (def- flush-rpost-loop ((work &i32-vec) (loc-off i64) (j i64) (lcnt i64) (rp i64) (rpost !i32-vec)) -> !i32-vec
+  ;; Increments cf_extra (tf-1) in tspan[(tid<<2)+2] for repeated terms in lwork (cold >256-token fallback).
+  (def- flush-cfx-large ((tspan !i32-vec) (work &i32-vec) (loc-off i64) (j i64) (lcnt i64)) -> !i32-vec
+    (if (fx>= j lcnt)
+      tspan
+      (let* ((lb (fx+ loc-off (fxshl j 2)))
+             (tf (i32-vec-ref work (fx+ lb 1))))
+        (if (fx> tf 1)
+          (let ((ci (fx+ (fxshl (i32-vec-ref work lb) 2) 2)))
+            (flush-cfx-large (i32-vec-set tspan ci (fx+ (i32-vec-ref tspan ci) (fx- tf 1))) work loc-off (fx+ j 1) lcnt))
+          (flush-cfx-large tspan work loc-off (fx+ j 1) lcnt)))))
+
+  ;; Appends compact raw postings from lwork into rpost (cold >256-token fallback).
+  (def- flush-rpost-loop ((rpost !i32-vec) (work &i32-vec) (loc-off i64) (j i64) (lcnt i64) (rp i64)) -> !i32-vec
     (if (fx>= j lcnt)
       (i32-vec-set rpost 0 rp)
       (let* ((lb (fx+ loc-off (fxshl j 2)))
              (tid (i32-vec-ref work lb))
-             (tf (i32-vec-ref work (fx+ lb 1))))
-        (if (fx= tf 1)
-          (flush-rpost-loop work loc-off (fx+ j 1) lcnt (fx+ rp 1) (i32-vec-set rpost rp tid))
+             (tf (i32-vec-ref work (fx+ lb 1)))
+             (hd (i32-vec-ref work (fx+ lb 2))))
+        (if (and (fx= tf 1) (fx< tid 2097152) (fx< hd 1024))
+          (flush-rpost-loop (i32-vec-set rpost rp (fxor (fxshl hd 21) tid)) work loc-off (fx+ j 1) lcnt (fx+ rp 1))
           (let* (((r1 !i32-vec) (i32-vec-set rpost rp (fx- -1 tid)))
                  ((r2 !i32-vec) (i32-vec-set r1 (fx+ rp 1) tf)))
-            (flush-rpost-loop work loc-off (fx+ j 1) lcnt (fx+ rp 2) r2))))))
+            (flush-rpost-loop r2 work loc-off (fx+ j 1) lcnt (fx+ rp 2)))))))
 
-  ;; Ensures capacity in rpost and appends lcnt postings from work.
+  ;; Ensures capacity in rpost and appends lcnt postings from lwork.
   (def- flush-rpost ((work &i32-vec) (loc-off i64) (lcnt i64) (rpost !i32-vec)) -> !i32-vec
     (let* ((rp (i32-vec-ref rpost 0))
            (need (fx+ rp (fxshl lcnt 1)))
@@ -297,37 +678,33 @@
            ((r0 !i32-vec) (if (fx> need cap)
                             (lim/grow-i32-vec rpost rp (lim/grow-cap-clamped cap need (lim/i32-vec-limit)) 0)
                             rpost)))
-      (flush-rpost-loop work loc-off 0 lcnt rp r0)))
+      (flush-rpost-loop r0 work loc-off 0 lcnt rp)))
 
-  ;; Walks rem linked positions starting at p in work[pn-off+...] into rpos[rp..] (6 params, zero spills).
-  (def- flush-pos-chain ((work &i32-vec) (pn-off i64) (p i64) (rp i64) (rem i64) (rpos !i32-vec)) -> !i32-vec
-    (let (((r1 !i32-vec) (i32-vec-set rpos rp p)))
-      (if (fx<= rem 1)
-        r1
-        (flush-pos-chain work pn-off (i32-vec-ref work (fx+ pn-off p)) (fx+ rp 1) (fx- rem 1) r1))))
-
-  ;; Appends positions for all lcnt terms of one doc into rpos (offs = (loc-off << 28) | pn-off; inline tf==1 fast path).
-  (def- flush-rpos-loop ((work &i32-vec) (offs i64) (j i64) (lcnt i64) (npos i64) (rpos !i32-vec)) -> !i32-vec
+  ;; Appends only escaped positions from lwork into rpos (cold >256-token fallback).
+  (def- flush-rpos-loop ((rpos !i32-vec) (work &i32-vec) (offs i64) (j i64) (lcnt i64) (ep i64)) -> !i32-vec
     (if (fx>= j lcnt)
-      rpos
+      (i32-vec-set rpos 0 ep)
       (let* ((loc-off (fxshr offs 28))
              (lb (fx+ loc-off (fxshl j 2)))
              (tf (i32-vec-ref work (fx+ lb 1)))
              (hd (i32-vec-ref work (fx+ lb 2))))
         (if (fx= tf 1)
-          (flush-rpos-loop work offs (fx+ j 1) lcnt (fx+ npos 1) (i32-vec-set rpos npos hd))
+          (if (and (fx< hd 1024) (fx< (i32-vec-ref work lb) 2097152))
+            (flush-rpos-loop rpos work offs (fx+ j 1) lcnt ep)
+            (flush-rpos-loop (i32-vec-set rpos ep hd) work offs (fx+ j 1) lcnt (fx+ ep 1)))
           (let* ((pn-off (fxand offs 268435455))
-                 ((r1 !i32-vec) (flush-pos-chain work pn-off hd npos tf rpos)))
-            (flush-rpos-loop work offs (fx+ j 1) lcnt (fx+ npos tf) r1))))))
+                 ((r1 !i32-vec) (flush-pos-chain rpos work pn-off hd ep tf)))
+            (flush-rpos-loop r1 work offs (fx+ j 1) lcnt (fx+ ep tf)))))))
 
-  ;; Ensures capacity in rpos and appends dtoks positions from work.
-  (def- flush-rpos ((work &i32-vec) (offs i64) (lcnt i64) (npos i64) (dtoks i64) (rpos !i32-vec)) -> !i32-vec
-    (let* ((need (fx+ npos dtoks))
+  ;; Ensures capacity in rpos and appends escaped positions from lwork.
+  (def- flush-rpos ((work &i32-vec) (offs i64) (lcnt i64) (dtoks i64) (rpos !i32-vec)) -> !i32-vec
+    (let* ((ep (i32-vec-ref rpos 0))
+           (need (fx+ ep dtoks))
            (cap (i32-vec-len rpos))
            ((r0 !i32-vec) (if (fx> need cap)
-                            (lim/grow-i32-vec rpos npos (lim/grow-cap-clamped cap need (lim/i32-vec-limit)) 0)
+                            (lim/grow-i32-vec rpos ep (lim/grow-cap-clamped cap need (lim/i32-vec-limit)) 0)
                             rpos)))
-      (flush-rpos-loop work offs 0 lcnt npos r0)))
+      (flush-rpos-loop r0 work offs 0 lcnt ep)))
 
   ;; ---------------------------------------------------------------------------
   ;; Document-level state machine (runs once per document or per new vocab term)
@@ -367,37 +744,37 @@
                             tb)))
       (write-term-u8 s lo hi tblen (if is-ascii 32 0) tb0)))
 
-  ;; Ensures capacity in tm and initializes stride-4 metadata [start, end, df=0, cf=0] for new-tid.
-  (def- append-term-meta ((tm !i32-vec) (new-tid i64) (t0 i64) (t1 i64)) -> !i32-vec
+  ;; Ensures capacity in stride-4 tspan ([start, end, cfx=0, 0]) and writes [t0, t1] for new-tid.
+  (def- append-term-span ((tspan !i32-vec) (new-tid i64) (t0 i64) (t1 i64)) -> !i32-vec
     (let* ((need (fxshl (fx+ new-tid 1) 2))
-           (cap (i32-vec-len tm))
-           ((tm0 !i32-vec) (if (fx> need cap)
-                             (lim/grow-i32-vec tm (fxshl new-tid 2)
+           (cap (i32-vec-len tspan))
+           ((ts0 !i32-vec) (if (fx> need cap)
+                             (lim/grow-i32-vec tspan (fxshl new-tid 2)
                                                (lim/grow-cap-clamped cap need (lim/i32-vec-limit)) 0)
-                             tm)))
-      (init-term-meta tm0 new-tid t0 t1)))
+                             tspan)))
+      (init-term-span ts0 new-tid t0 t1)))
 
-  ;; Writes [new-tid, alen, k0, k1] into stride-4 ht[slot<<2] and rehashes if load factor exceeds 60%.
-  (def- insert-ht-maybe-rehash ((ht !i32-vec) (slot i64) (new-tid i64) (alen i64) (k0 i64) (k1 i64)
-                                (tb &u8-vec) (tm &i32-vec)) -> !i32-vec
-    (let* (((h4 !i32-vec) (i32-put4 ht (fxshl slot 2) 0 new-tid alen k0 k1))
+  ;; Ensures capacity in packed i64-vec tstat64 (1544 + new-tid + 1) with zero-initialized packed slots.
+  (def- ensure-tstat ((tstat !i64-vec) (new-tid i64)) -> !i64-vec
+    (let* ((need (fx+ 1545 new-tid))
+           (cap (i64-vec-len tstat)))
+      (if (fx> need cap)
+        (copy-i64-loop (i64-vec-make (lim/grow-cap-clamped cap need 67108862) 0) tstat 0 (fx+ 1544 new-tid))
+        tstat)))
+
+  ;; Writes [key64, new-tid] into stride-2 i64-vec ht[slot<<1] and rehashes if load factor exceeds 50%.
+  (def- insert-ht-maybe-rehash ((ht !i64-vec) (slot i64) (new-tid i64) (k0 i64) (k1 i64)
+                                (tb &u8-vec) (tspan &i32-vec)) -> !i64-vec
+    (let* ((hb (fxshl slot 1))
+           (key (u64-or k0 (u64-shl k1 32)))
+           ((h1 !i64-vec) (i64-vec-set ht hb (u64->i64 key)))
+           ((h2 !i64-vec) (i64-vec-set h1 (fx+ hb 1) new-tid))
            (nt1 (fx+ new-tid 1))
-           (nslots (fxshr (i32-vec-len h4) 2)))
-      (if (and (fx> (fx* nt1 10) (fx* nslots 6)) (fx<= (fxshl nslots 3) (lim/i32-vec-limit)))
+           (nslots (fxshr (i64-vec-len h2) 1)))
+      (if (and (fx> (fxshl nt1 1) nslots) (fx<= (fxshl nslots 2) 67108862))
         (let ((nnslots (fxshl nslots 1)))
-          (rehash-ht h4 tb tm 0 (fx- nnslots 1) (i32-vec-make (fxshl nnslots 2) -1)))
-        h4)))
-
-  ;; Computes packed short-ASCII key fields (values alen k0 k1) for a token slice s[lo..hi).
-  (def- short-key-fields ((s str) (lo i64) (hi i64) (is-asc bool) (case-mask i64)) -> (values i64 i64 i64)
-    (let ((wlen (fx- hi lo)))
-      (cond
-        ((and is-asc (fx>= wlen 4) (fx<= wlen 8))
-         (let ((m (if (fx= case-mask 32) 538976288 0)))
-           (values wlen (fxor (bytes-u32-at s lo) m) (fxor (bytes-u32-at s (fx- hi 4)) m))))
-        ((and is-asc (fx>= wlen 1) (fx< wlen 4))
-         (values wlen (pack-short-u8 s lo wlen case-mask) 0))
-        (t (values -1 0 0)))))
+          (rehash-ht h2 tb tspan 0 (fx- nnslots 1) (i64-vec-make (fxshl nnslots 1) 0)))
+        h2)))
 
   ;; Aggregates >256-token docbuf into reusable generation-stamped lwork.
   (def- agg-large-doc ((docbuf &i32-vec) (d i64) (dtoks i64) (nt i64) (store-pos bool) (lwork !i32-vec)) -> !i32-vec
@@ -406,159 +783,226 @@
            (gm (fxor (fxshl (fx+ d 1) 27) (i32-vec-ref lw0 1))))
       (agg-doc docbuf 0 dtoks gm 0 lw0)))
 
-  ;; Flushes aggregated per-doc buffer wbuf and self-tail-recurses into index-docs-loop at doc d+1.
-  (defmacro flush-doc-step! (ctx d dtoks tot-tok nt tblen np npos ht tb tm dl drend rpost rpos docbuf
-                             wbuf lo po work-next lwork-next)
-    `(let ((lcnt# (i32-vec-ref ,wbuf 0)))
+  ;; Flushes already-aggregated tstat64 (with lcnt already unpacked) into tspan/rpost/rpos and advances to doc d+1.
+  (defmacro flush-tstat-step! (ctx d dtoks lcnt tot-tok nt tblen np npos ht tb tspan tst1 dl drend rpost rpos docbuf lwork)
+    `(let ((rcnt# (t64-ref ,tst1 1)))
        (cond
-         ((fx> (fx+ ,np lcnt#) (buildctx-max-posts ,ctx))
-          (res/Err "bm25: posting count exceeds max-postings limit"))
+         ((fx= ,dtoks 0)
+          (let ((rp0# (i32-vec-ref ,rpost 0)))
+            (index-docs-loop ,ctx 0 (fx+ ,d 1) "" 0 0 0 nil ,tot-tok ,nt ,tblen ,np ,npos
+                             ,ht ,tb ,tspan ,tst1 (i32-vec-set ,dl ,d 0) (i32-vec-set ,drend ,d rp0#) ,rpost ,rpos ,docbuf ,lwork)))
          ((and (buildctx-store-pos ,ctx) (fx> (fx+ ,npos ,dtoks) (buildctx-max-pos ,ctx)))
           (res/Err "bm25: position count exceeds max-positions limit"))
+         ((fx> (fx+ ,np ,lcnt) (buildctx-max-posts ,ctx))
+          (res/Err "bm25: posting count exceeds max-postings limit"))
          (t
-          (let* (((tm1# !i32-vec) (flush-tm ,wbuf ,lo 0 lcnt# ,tm))
-                 ((rpost1# !i32-vec) (flush-rpost ,wbuf ,lo lcnt# ,rpost))
+          (let* (((tspan1# !i32-vec) (if (fx> rcnt# 0) (flush-cfx-reps ,tspan ,tst1 0 rcnt#) ,tspan))
+                 ((rpost1# !i32-vec) (flush-rpost-tstat ,tst1 ,lcnt rcnt# ,rpost))
                  (rp1# (i32-vec-ref rpost1# 0))
-                 ((rpos1# !i32-vec) (if (buildctx-store-pos ,ctx)
-                                      (flush-rpos ,wbuf (fxor (fxshl ,lo 28) ,po) lcnt# ,npos ,dtoks ,rpos)
+                 ((rpos1# !i32-vec) (if (and (buildctx-store-pos ,ctx) (fx> rcnt# 0))
+                                      (flush-rpos-tstat ,tst1 rcnt# ,dtoks ,rpos)
                                       ,rpos)))
-            (index-docs-loop ,ctx 0 (fx+ ,d 1) "" 0 0 0 nil (fx+ ,tot-tok ,dtoks) ,nt ,tblen (fx+ ,np lcnt#)
+            (index-docs-loop ,ctx 0 (fx+ ,d 1) "" 0 0 0 nil (fx+ ,tot-tok ,dtoks) ,nt ,tblen (fx+ ,np ,lcnt)
                              (if (buildctx-store-pos ,ctx) (fx+ ,npos ,dtoks) ,npos)
-                             ,ht ,tb tm1# (i32-vec-set ,dl ,d ,dtoks) (i32-vec-set ,drend ,d rp1#)
-                             rpost1# rpos1# ,docbuf ,work-next ,lwork-next))))))
+                             ,ht ,tb tspan1# ,tst1 (i32-vec-set ,dl ,d ,dtoks) (i32-vec-set ,drend ,d rp1#)
+                             rpost1# rpos1# ,docbuf ,lwork))))))
 
-  ;; Single pure self-tail-recursive document+token builder (phases 0=next-doc, 1=ascii, 2=list, 3=finish; O(1) Wasm32 stack).
+  ;; Cold phase-4 continuation for scan-agg-fast non-zero exits (keeps index-docs-loop compact <= 125 LOC).
+  (defmacro phase4-step! (ctx d s slen tot-tok nt tblen np npos ht tb tspan tstat dl drend rpost rpos docbuf lwork)
+    `(let* ((hdr# (t64-ref ,tstat 0))
+            (st# (fxand hdr# 7))
+            (lcnt# (fxand (fxshr hdr# 3) 511))
+            (pos0# (fxshr hdr# 12)))
+       (cond
+         ((fx= st# 0) (flush-tstat-step! ,ctx ,d pos0# lcnt# ,tot-tok ,nt ,tblen ,np ,npos ,ht ,tb ,tspan ,tstat ,dl ,drend ,rpost ,rpos ,docbuf ,lwork))
+         ((fx= st# 5)
+          (index-docs-loop ,ctx 2 ,d "" 0 0 0 (tok/tokenize-opts ,s (core/bm25config-tok-opts (buildctx-cfg ,ctx)))
+                           ,tot-tok ,nt ,tblen ,np ,npos ,ht ,tb ,tspan (rollback-tstat ,tstat 0 lcnt#) ,dl ,drend ,rpost ,rpos ,docbuf ,lwork))
+         ((fx= st# 4)
+          (index-docs-loop ,ctx 1 ,d ,s ,slen 0 0 nil ,tot-tok ,nt ,tblen ,np ,npos
+                           ,ht ,tb ,tspan (rollback-tstat ,tstat 0 lcnt#) ,dl ,drend ,rpost ,rpos ,docbuf ,lwork))
+         (t
+          (let* ((lo# (t64-ref ,tstat 2)) (hi# (t64-ref ,tstat 3)) (slot0# (t64-ref ,tstat 4))
+                 (wlen# (fx- hi# lo#)) (nxt# (if (fx< hi# ,slen) (fx+ hi# 1) hi#)))
+            (if (fx> wlen# (buildctx-max-tlen ,ctx))
+              (let* ((ml# (fxor (fxshl (fx- (fxshr (i64-vec-len ,ht) 1) 1) 27) ,slen))
+                     ((t2# !i64-vec) (scan-agg-fast ,tstat ,s ,ht nxt# (fxor (fxshl (fx+ ,d 1) 33) (fxor (fxshl pos0# 9) lcnt#)) ml#)))
+                (index-docs-loop ,ctx 4 ,d ,s ,slen 0 0 nil ,tot-tok ,nt ,tblen ,np ,npos ,ht ,tb ,tspan t2# ,dl ,drend ,rpost ,rpos ,docbuf ,lwork))
+              (let ((pres# (if (fx= st# 3) (probe-long ,s ,tb ,tspan ,ht (fxor (fxshl 1 45) (fxor (fxshl lo# 16) wlen#)) slot0#) (fx- -1 slot0#))))
+                (cond
+                  ((fx>= pres# 0)
+                   (let* (((t1# !i64-vec) (agg-tstat-one ,tstat pres# pos0# (fx+ ,d 1) lcnt#))
+                          (nl# (t64-ref t1# 0))
+                          (ml# (fxor (fxshl (fx- (fxshr (i64-vec-len ,ht) 1) 1) 27) ,slen))
+                          ((t2# !i64-vec) (scan-agg-fast t1# ,s ,ht nxt# (fxor (fxshl (fx+ ,d 1) 33) (fxor (fxshl (fx+ pos0# 1) 9) nl#)) ml#)))
+                     (index-docs-loop ,ctx 4 ,d ,s ,slen 0 0 nil ,tot-tok ,nt ,tblen ,np ,npos ,ht ,tb ,tspan t2# ,dl ,drend ,rpost ,rpos ,docbuf ,lwork)))
+                  ((fx>= ,nt (buildctx-max-terms ,ctx)) (res/Err "bm25: vocabulary exceeds max-terms limit"))
+                  ((fx> (fx+ ,tblen wlen#) (buildctx-max-bytes ,ctx)) (res/Err "bm25: term bytes exceed max-bytes limit"))
+                  (t
+                   (bind ((k0# i64) (k1# i64)) (short-key-fields ,s lo# hi# t 32)
+                     (let* ((tblen1# (fx+ ,tblen wlen#))
+                            ((tb1# !u8-vec) (append-term-bytes ,s lo# hi# t ,tblen ,tb))
+                            ((ts1# !i32-vec) (append-term-span ,tspan ,nt ,tblen tblen1#))
+                            ((tst0# !i64-vec) (ensure-tstat ,tstat ,nt))
+                            ((ht1# !i64-vec) (insert-ht-maybe-rehash ,ht (fx- -1 pres#) ,nt k0# k1# tb1# ts1#))
+                            ((tst1# !i64-vec) (agg-tstat-one tst0# ,nt pos0# (fx+ ,d 1) lcnt#))
+                            (nl# (t64-ref tst1# 0))
+                            (ml# (fxor (fxshl (fx- (fxshr (i64-vec-len ht1#) 1) 1) 27) ,slen))
+                            ((tst2# !i64-vec) (scan-agg-fast tst1# ,s ht1# nxt# (fxor (fxshl (fx+ ,d 1) 33) (fxor (fxshl (fx+ pos0# 1) 9) nl#)) ml#)))
+                       (index-docs-loop ,ctx 4 ,d ,s ,slen 0 0 nil ,tot-tok (fx+ ,nt 1) tblen1# ,np ,npos
+                                        ht1# tb1# ts1# tst2# ,dl ,drend ,rpost ,rpos ,docbuf ,lwork))))))))))))
+
+  ;; Single pure self-tail-recursive document+token builder (phases 0=next-doc, 1=ascii, 2=list, 3=finish, 4=ultra-ascii).
   (def- index-docs-loop ((ctx BuildCtx) (phase i64) (d i64) (s str) (slen i64) (i i64) (pos0 i64) (toks (list str))
                          (tot-tok i64) (nt i64) (tblen i64) (np i64) (npos i64)
-                         (ht !i32-vec) (tb !u8-vec) (tm !i32-vec) (dl !i32-vec) (drend !i32-vec)
-                         (rpost !i32-vec) (rpos !i32-vec) (docbuf !i32-vec) (work !i32-vec)
-                         (lwork !i32-vec)) -> (res/Result core/Bm25Index str)
+                         (ht !i64-vec) (tb !u8-vec) (tspan !i32-vec) (tstat !i64-vec) (dl !i32-vec) (drend !i32-vec)
+                         (rpost !i32-vec) (rpos !i32-vec) (docbuf !i32-vec) (lwork !i32-vec)) -> (res/Result core/Bm25Index str)
     (cond
       ((fx= phase 0)
        (if (fx>= d (buildctx-nd ctx))
          (finalize-index (buildctx-cfg ctx) (buildctx-nd ctx) tot-tok nt tblen np npos
-                         (buildctx-store-pos ctx) tb tm dl drend rpost rpos)
+                         (buildctx-store-pos ctx) tb tspan tstat dl drend rpost rpos)
          (let* ((doc (vec-ref (buildctx-docs ctx) d))
                 (dlen (len doc)))
-           (if (and (buildctx-fast-ascii ctx) (fx>= (bytes-find-non-ascii doc 0) dlen))
-             (index-docs-loop ctx 1 d doc dlen 0 0 nil tot-tok nt tblen np npos ht tb tm dl drend rpost rpos docbuf work lwork)
-             (index-docs-loop ctx 2 d "" 0 0 0 (tok/tokenize-opts doc (core/bm25config-tok-opts (buildctx-cfg ctx)))
-                              tot-tok nt tblen np npos ht tb tm dl drend rpost rpos docbuf work lwork)))))
+           (cond
+             ((buildctx-ultra-ascii ctx)
+              (let* ((ml (fxor (fxshl (fx- (fxshr (i64-vec-len ht) 1) 1) 27) dlen))
+                     ((tst1 !i64-vec) (scan-agg-fast (i64-vec-set tstat 1 0) doc ht 0 (fxshl (fx+ d 1) 33) ml))
+                     (hdr (t64-ref tst1 0)))
+                (if (fx= (fxand hdr 7) 0)
+                  (flush-tstat-step! ctx d (fxshr hdr 12) (fxand (fxshr hdr 3) 511) tot-tok nt tblen np npos ht tb tspan tst1 dl drend rpost rpos docbuf lwork)
+                  (index-docs-loop ctx 4 d doc dlen 0 0 nil tot-tok nt tblen np npos ht tb tspan tst1 dl drend rpost rpos docbuf lwork))))
+             ((buildctx-fast-ascii ctx)
+              (index-docs-loop ctx 1 d doc dlen 0 0 nil tot-tok nt tblen np npos ht tb tspan tstat dl drend rpost rpos docbuf lwork))
+             (t
+              (index-docs-loop ctx 2 d "" 0 0 0 (tok/tokenize-opts doc (core/bm25config-tok-opts (buildctx-cfg ctx)))
+                               tot-tok nt tblen np npos ht tb tspan tstat dl drend rpost rpos docbuf lwork))))))
+      ((fx= phase 4)
+       (phase4-step! ctx d s slen tot-tok nt tblen np npos ht tb tspan tstat dl drend rpost rpos docbuf lwork))
       ((fx= phase 1)
        (let* ((mp (if (buildctx-store-pos ctx) (buildctx-max-pos ctx) 134217728))
               (lims (fxor (fxshl mp 26) (fxor (fxshl (buildctx-max-tlen ctx) 13) (buildctx-min-len ctx))))
               ((db1 !i32-vec) (scan-known-ascii docbuf s ht lims i pos0))
-              (ps (i32-vec-ref db1 0))
-              (pos (fxshr ps 3))
-              (st (fxand ps 7)))
+              (ps (i32-vec-ref db1 0)) (pos (fxshr ps 3)) (st (fxand ps 7)))
          (cond
-           ((fx= st 0)
-            (index-docs-loop ctx 3 d "" 0 0 pos nil tot-tok nt tblen np npos ht tb tm dl drend rpost rpos db1 work lwork))
+           ((fx= st 0) (index-docs-loop ctx 3 d "" 0 0 pos nil tot-tok nt tblen np npos ht tb tspan tstat dl drend rpost rpos db1 lwork))
+           ((fx= st 5)
+            (index-docs-loop ctx 2 d "" 0 0 0 (tok/tokenize-opts s (core/bm25config-tok-opts (buildctx-cfg ctx)))
+                             tot-tok nt tblen np npos ht tb tspan tstat dl drend rpost rpos db1 lwork))
            ((fx= st 2) (res/Err "bm25: position count exceeds max-positions limit"))
            ((fx= st 4)
-            (let* ((lo (i32-vec-ref db1 1))
-                   (cap (i32-vec-len db1))
-                   ((db2 !i32-vec) (lim/grow-i32-vec db1 (fx+ pos 8)
-                                     (lim/grow-cap-clamped cap (fx+ pos 72) (lim/i32-vec-limit)) 0)))
-              (index-docs-loop ctx 1 d s slen lo pos nil tot-tok nt tblen np npos ht tb tm dl drend rpost rpos db2 work lwork)))
+            (let* ((lo (i32-vec-ref db1 1)) (cap (i32-vec-len db1))
+                   ((db2 !i32-vec) (lim/grow-i32-vec db1 (fx+ pos 8) (lim/grow-cap-clamped cap (fx+ pos 72) (lim/i32-vec-limit)) 0)))
+              (index-docs-loop ctx 1 d s slen lo pos nil tot-tok nt tblen np npos ht tb tspan tstat dl drend rpost rpos db2 lwork)))
            (t
             (let* ((lo (i32-vec-ref db1 1)) (hi (i32-vec-ref db1 2)) (slot0 (i32-vec-ref db1 3))
                    (wlen (fx- hi lo)) (nxt (if (fx< hi slen) (fx+ hi 1) hi))
-                   (pres (if (fx= st 3) (probe-long s tb tm ht (fxor (fxshl 1 45) (fxor (fxshl lo 16) wlen)) slot0) (fx- -1 slot0))))
+                   (pres (if (fx= st 3) (probe-long s tb tspan ht (fxor (fxshl 1 45) (fxor (fxshl lo 16) wlen)) slot0) (fx- -1 slot0))))
               (cond
                 ((fx>= pres 0)
                  (index-docs-loop ctx 1 d s slen nxt (fx+ pos 1) nil tot-tok nt tblen np npos
-                                  ht tb tm dl drend rpost rpos (docbuf-push db1 pos pres) work lwork))
+                                  ht tb tspan tstat dl drend rpost rpos (docbuf-push db1 pos pres) lwork))
                 ((fx>= nt (buildctx-max-terms ctx)) (res/Err "bm25: vocabulary exceeds max-terms limit"))
                 ((fx> (fx+ tblen wlen) (buildctx-max-bytes ctx)) (res/Err "bm25: term bytes exceed max-bytes limit"))
                 (t
-                 (bind ((alen i64) (k0 i64) (k1 i64)) (short-key-fields s lo hi t 32)
-                   (let* ((tblen1 (fx+ tblen wlen))
-                          ((tb1 !u8-vec) (append-term-bytes s lo hi t tblen tb))
-                          ((tm1 !i32-vec) (append-term-meta tm nt tblen tblen1))
-                          ((ht1 !i32-vec) (insert-ht-maybe-rehash ht (fx- -1 pres) nt alen k0 k1 tb1 tm1)))
+                 (bind ((k0 i64) (k1 i64)) (short-key-fields s lo hi t 32)
+                   (let* ((tblen1 (fx+ tblen wlen)) ((tb1 !u8-vec) (append-term-bytes s lo hi t tblen tb))
+                          ((ts1 !i32-vec) (append-term-span tspan nt tblen tblen1))
+                          ((tst1 !i64-vec) (ensure-tstat tstat nt))
+                          ((ht1 !i64-vec) (insert-ht-maybe-rehash ht (fx- -1 pres) nt k0 k1 tb1 ts1)))
                      (index-docs-loop ctx 1 d s slen nxt (fx+ pos 1) nil tot-tok (fx+ nt 1) tblen1 np npos
-                                      ht1 tb1 tm1 dl drend rpost rpos (docbuf-push db1 pos nt) work lwork))))))))))
+                                      ht1 tb1 ts1 tst1 dl drend rpost rpos (docbuf-push db1 pos nt) lwork))))))))))
       ((fx= phase 2)
        (cond
-         ((null toks)
-          (index-docs-loop ctx 3 d "" 0 0 pos0 nil tot-tok nt tblen np npos ht tb tm dl drend rpost rpos docbuf work lwork))
-         ((and (buildctx-store-pos ctx) (fx>= pos0 (buildctx-max-pos ctx)))
-          (res/Err "bm25: position count exceeds max-positions limit"))
+         ((null toks) (index-docs-loop ctx 3 d "" 0 0 pos0 nil tot-tok nt tblen np npos ht tb tspan tstat dl drend rpost rpos docbuf lwork))
+         ((and (buildctx-store-pos ctx) (fx>= pos0 (buildctx-max-pos ctx))) (res/Err "bm25: position count exceeds max-positions limit"))
          (t
-          (let* ((w (car toks)) (rest (cdr toks)) (wlen (len w))
-                 (mask (fx- (fxshr (i32-vec-len ht) 2) 1))
+          (let* ((w (car toks)) (rest (cdr toks)) (wlen (len w)) (mask (fx- (fxshr (i64-vec-len ht) 1) 1))
                  (is-sa (and (fx>= wlen 1) (fx<= wlen 8) (fx>= (bytes-find-non-ascii w 0) wlen))))
-            (bind ((alen i64) (k0 i64) (k1 i64)) (short-key-fields w 0 wlen is-sa 0)
+            (bind ((k0 i64) (k1 i64)) (short-key-fields w 0 wlen is-sa 0)
               (let ((res (if is-sa
-                           (probe-fast ht wlen k0 k1 (fxand (hash-short wlen k0 k1) mask))
-                           (probe-long w tb tm ht wlen (fxand (tok/hash-bytes-str w 0 wlen) mask)))))
+                           (probe-fast ht k0 k1 (hash-key64 (u64-or k0 (u64-shl k1 32)) mask))
+                           (probe-long w tb tspan ht wlen (fxand (tok/hash-bytes-str w 0 wlen) mask)))))
                 (cond
                   ((fx>= res 0)
                    (index-docs-loop ctx 2 d "" 0 0 (fx+ pos0 1) rest tot-tok nt tblen np npos
-                                    ht tb tm dl drend rpost rpos (docbuf-push docbuf pos0 res) work lwork))
+                                    ht tb tspan tstat dl drend rpost rpos (docbuf-push docbuf pos0 res) lwork))
                   ((fx>= nt (buildctx-max-terms ctx)) (res/Err "bm25: vocabulary exceeds max-terms limit"))
                   ((fx> (fx+ tblen wlen) (buildctx-max-bytes ctx)) (res/Err "bm25: term bytes exceed max-bytes limit"))
                   (t
-                   (let* ((tblen1 (fx+ tblen wlen))
-                          ((tb1 !u8-vec) (append-term-bytes w 0 wlen nil tblen tb))
-                          ((tm1 !i32-vec) (append-term-meta tm nt tblen tblen1))
-                          ((ht1 !i32-vec) (insert-ht-maybe-rehash ht (fx- -1 res) nt alen k0 k1 tb1 tm1)))
+                   (let* ((tblen1 (fx+ tblen wlen)) ((tb1 !u8-vec) (append-term-bytes w 0 wlen nil tblen tb))
+                          ((ts1 !i32-vec) (append-term-span tspan nt tblen tblen1))
+                          ((tst1 !i64-vec) (ensure-tstat tstat nt))
+                          ((ht1 !i64-vec) (insert-ht-maybe-rehash ht (fx- -1 res) nt k0 k1 tb1 ts1)))
                      (index-docs-loop ctx 2 d "" 0 0 (fx+ pos0 1) rest tot-tok (fx+ nt 1) tblen1 np npos
-                                      ht1 tb1 tm1 dl drend rpost rpos (docbuf-push docbuf pos0 nt) work lwork))))))))))
+                                      ht1 tb1 ts1 tst1 dl drend rpost rpos (docbuf-push docbuf pos0 nt) lwork))))))))))
       (t
        (cond
          ((fx= pos0 0)
           (let ((rp (i32-vec-ref rpost 0)))
             (index-docs-loop ctx 0 (fx+ d 1) "" 0 0 0 nil tot-tok nt tblen np npos
-                             ht tb tm (i32-vec-set dl d 0) (i32-vec-set drend d rp) rpost rpos docbuf work lwork)))
+                             ht tb tspan tstat (i32-vec-set dl d 0) (i32-vec-set drend d rp) rpost rpos docbuf lwork)))
+         ((and (buildctx-store-pos ctx) (fx> (fx+ npos pos0) (buildctx-max-pos ctx)))
+          (res/Err "bm25: position count exceeds max-positions limit"))
          ((fx<= pos0 256)
-          (let (((w1 !i32-vec) (agg-doc docbuf 0 pos0 (fxor (fxshl (fx+ d 1) 27) 511) 0 work)))
-            (flush-doc-step! ctx d pos0 tot-tok nt tblen np npos ht tb tm dl drend rpost rpos docbuf w1 1032 2056 w1 lwork)))
+          (let* (((tst1 !i64-vec) (agg-tstat (i64-vec-set tstat 1 0) docbuf 0 pos0 (fx+ d 1) 0))
+                 (lc (t64-ref tst1 0)))
+            (flush-tstat-step! ctx d pos0 lc tot-tok nt tblen np npos ht tb tspan tst1 dl drend rpost rpos docbuf lwork)))
          (t
           (let* (((lw1 !i32-vec) (agg-large-doc docbuf d pos0 nt (buildctx-store-pos ctx) lwork))
-                 (lo (i32-vec-ref lw1 2))
-                 (po (i32-vec-ref lw1 3)))
-            (flush-doc-step! ctx d pos0 tot-tok nt tblen np npos ht tb tm dl drend rpost rpos docbuf lw1 lo po work lw1)))))))
+                 (lcnt (i32-vec-ref lw1 0)) (lo (i32-vec-ref lw1 2)) (po (i32-vec-ref lw1 3)))
+            (if (fx> (fx+ np lcnt) (buildctx-max-posts ctx))
+              (res/Err "bm25: posting count exceeds max-postings limit")
+              (let* (((tst1 !i64-vec) (flush-df-large tstat lw1 lo 0 lcnt))
+                     ((ts1 !i32-vec) (flush-cfx-large tspan lw1 lo 0 lcnt))
+                     ((rpost1 !i32-vec) (flush-rpost lw1 lo lcnt rpost))
+                     (rp1 (i32-vec-ref rpost1 0))
+                     ((rpos1 !i32-vec) (if (and (buildctx-store-pos ctx)
+                                                (or (fx< lcnt pos0) (fx> pos0 1024) (fx> nt 2097152)))
+                                         (flush-rpos lw1 (fxor (fxshl lo 28) po) lcnt pos0 rpos) rpos)))
+                (index-docs-loop ctx 0 (fx+ d 1) "" 0 0 0 nil (fx+ tot-tok pos0) nt tblen (fx+ np lcnt)
+                                 (if (buildctx-store-pos ctx) (fx+ npos pos0) npos)
+                                 ht tb ts1 tst1 (i32-vec-set dl d pos0) (i32-vec-set drend d rp1)
+                                 rpost1 rpos1 docbuf lw1)))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Finalization: worst-case O(V log V) heapsort + zero-dest typed CSR scatter
   ;; ---------------------------------------------------------------------------
 
-  ;; True iff term id a is lexicographically less than term id b.
-  (def- term-lt? ((tb u8-vec) (tm i32-vec) (a i64) (b i64)) -> bool
+  ;; True iff term id a is lexicographically less than term id b (reads stride-4 tspan [start, end, cfx, 0]).
+  (def- term-lt? ((tb u8-vec) (tspan i32-vec) (a i64) (b i64)) -> bool
     (let ((ba (fxshl a 2))
           (bb (fxshl b 2)))
-      (fx< (tok/cmp-u8-slices tb (i32-vec-ref tm ba) (i32-vec-ref tm (fx+ ba 1))
-                              (i32-vec-ref tm bb) (i32-vec-ref tm (fx+ bb 1)))
+      (fx< (tok/cmp-u8-slices tb (i32-vec-ref tspan ba) (i32-vec-ref tspan (fx+ ba 1))
+                              (i32-vec-ref tspan bb) (i32-vec-ref tspan (fx+ bb 1)))
            0)))
 
   ;; Sifts down root in max-heap ord[0..end) ordered by lexicographic term comparison.
-  (def- sift-down-vocab ((tb u8-vec) (tm i32-vec) (ord !i32-vec) (root i64) (end i64)) -> !i32-vec
+  (def- sift-down-vocab ((tb u8-vec) (tspan i32-vec) (ord !i32-vec) (root i64) (end i64)) -> !i32-vec
     (let ((left (fx+ (fxshl root 1) 1)))
       (if (fx>= left end)
         ord
         (let* ((right (fx+ left 1))
                (rv (i32-vec-ref ord root))
                (lv (i32-vec-ref ord left))
-               (best (if (term-lt? tb tm rv lv) left root))
+               (best (if (term-lt? tb tspan rv lv) left root))
                (bv (if (fx= best left) lv rv))
-               (best2 (if (and (fx< right end) (term-lt? tb tm bv (i32-vec-ref ord right))) right best)))
+               (best2 (if (and (fx< right end) (term-lt? tb tspan bv (i32-vec-ref ord right))) right best)))
           (if (fx= best2 root)
             ord
             (let* ((sv (i32-vec-ref ord best2))
                    ((o1 !i32-vec) (i32-vec-set ord root sv))
                    ((o2 !i32-vec) (i32-vec-set o1 best2 rv)))
-              (sift-down-vocab tb tm o2 best2 end)))))))
+              (sift-down-vocab tb tspan o2 best2 end)))))))
 
   ;; Builds initial max-heap on ord[0..n).
-  (def- build-vocab-heap ((tb u8-vec) (tm i32-vec) (ord !i32-vec) (i i64) (n i64)) -> !i32-vec
+  (def- build-vocab-heap ((tb u8-vec) (tspan i32-vec) (ord !i32-vec) (i i64) (n i64)) -> !i32-vec
     (if (fx< i 0)
       ord
-      (build-vocab-heap tb tm (sift-down-vocab tb tm ord i n) (fx- i 1) n)))
+      (build-vocab-heap tb tspan (sift-down-vocab tb tspan ord i n) (fx- i 1) n)))
 
   ;; Drains max-heap ord[0..end) into ascending lexicographic order.
-  (def- drain-vocab-heap ((tb u8-vec) (tm i32-vec) (ord !i32-vec) (end i64)) -> i32-vec
+  (def- drain-vocab-heap ((tb u8-vec) (tspan i32-vec) (ord !i32-vec) (end i64)) -> i32-vec
     (if (fx<= end 1)
       ord
       (let* ((last (fx- end 1))
@@ -566,25 +1010,19 @@
              (lv (i32-vec-ref ord last))
              ((o1 !i32-vec) (i32-vec-set ord 0 lv))
              ((o2 !i32-vec) (i32-vec-set o1 last top)))
-        (drain-vocab-heap tb tm (sift-down-vocab tb tm o2 0 last) last))))
+        (drain-vocab-heap tb tspan (sift-down-vocab tb tspan o2 0 last) last))))
 
   ;; Fills identity permutation [0..n).
   (def- fill-iota ((v !i32-vec) (i i64) (n i64)) -> !i32-vec
     (if (fx>= i n) v (fill-iota (i32-vec-set v i i) (fx+ i 1) n)))
 
   ;; Sorts term ids [0..nt) lexicographically in guaranteed O(nt log nt) worst-case time.
-  (def- sort-vocab ((tb u8-vec) (tm i32-vec) (nt i64)) -> i32-vec
+  (def- sort-vocab ((tb u8-vec) (tspan i32-vec) (nt i64)) -> i32-vec
     (if (fx<= nt 1)
       (fill-iota (i32-vec-make nt 0) 0 nt)
       (let* (((ord0 !i32-vec) (fill-iota (i32-vec-make nt 0) 0 nt))
-             ((ord1 !i32-vec) (build-vocab-heap tb tm ord0 (fx- (fxshr nt 1) 1) nt)))
-        (drain-vocab-heap tb tm ord1 nt))))
-
-  ;; Builds inverse permutation rank[old_tid] = new_tid.
-  (def- build-rank ((ord i32-vec) (i i64) (nt i64) (out !i32-vec)) -> i32-vec
-    (if (fx>= i nt)
-      out
-      (build-rank ord (fx+ i 1) nt (i32-vec-set out (i32-vec-ref ord i) i))))
+             ((ord1 !i32-vec) (build-vocab-heap tb tspan ord0 (fx- (fxshr nt 1) 1) nt)))
+        (drain-vocab-heap tb tspan ord1 nt))))
 
   ;; Copies bytes tb[a..b) into sb.
   (def- push-u8-span! ((tb u8-vec) (a i64) (b i64) (sb !strbuf)) -> !strbuf
@@ -593,97 +1031,126 @@
       (push-u8-span! tb (fx+ a 1) b (strbuf-push-byte! sb (u8-vec-ref tb a)))))
 
   ;; Concatenates sorted vocabulary bytes into one immutable string.
-  (def- pack-term-bytes ((tb u8-vec) (tm i32-vec) (ord i32-vec) (i i64) (nt i64) (sb !strbuf)) -> str
+  (def- pack-term-bytes ((tb u8-vec) (tspan i32-vec) (ord i32-vec) (i i64) (nt i64) (sb !strbuf)) -> str
     (if (fx>= i nt)
       (strbuf-to-str sb)
       (let* ((old (i32-vec-ref ord i))
              (base (fxshl old 2))
-             ((sb1 !strbuf) (push-u8-span! tb (i32-vec-ref tm base) (i32-vec-ref tm (fx+ base 1)) sb)))
-        (pack-term-bytes tb tm ord (fx+ i 1) nt sb1))))
+             ((sb1 !strbuf) (push-u8-span! tb (i32-vec-ref tspan base) (i32-vec-ref tspan (fx+ base 1)) sb)))
+        (pack-term-bytes tb tspan ord (fx+ i 1) nt sb1))))
 
-  ;; Unified prefix-sum builder over sorted term order ord: mode 0=term bytes, 2=df postings, 3=cf positions.
-  (def- build-tm-prefix ((tm i32-vec) (ord i32-vec) (mode i64) (i i64) (acc i64) (out !i32-vec)) -> !i32-vec
+  ;; Builds term-offs[0..nt] prefix sum over sorted term byte spans in stride-4 tspan.
+  (def- build-toffs ((out !i32-vec) (tspan i32-vec) (ord i32-vec) (i i64) (acc i64)) -> i32-vec
     (if (fx>= i (i32-vec-len ord))
-      (if (fx< i (i32-vec-len out)) (i32-vec-set out i acc) out)
+      (i32-vec-set out i acc)
       (let* ((base (fxshl (i32-vec-ref ord i) 2))
-             (delta (if (fx= mode 0)
-                      (fx- (i32-vec-ref tm (fx+ base 1)) (i32-vec-ref tm base))
-                      (i32-vec-ref tm (fx+ base mode))))
-             ((out1 !i32-vec) (i32-vec-set out i acc)))
-        (build-tm-prefix tm ord mode (fx+ i 1) (fx+ acc delta) out1))))
+             (delta (fx- (i32-vec-ref tspan (fx+ base 1)) (i32-vec-ref tspan base))))
+        (build-toffs (i32-vec-set out i acc) tspan ord (fx+ i 1) (fx+ acc delta)))))
 
-  ;; Fused single-pass CSR scatter of both post-docs and post-tfs from compact rpost + drend (halves rpost/rank/cur
-  ;; traffic and avoids duplicating the poffs cursor vector).
-  (def- scatter-pdocs-ptfs ((cur !i32-vec) (pdocs !i32-vec) (ptfs !i32-vec) (rpost i32-vec) (drend i32-vec)
-                            (rank i32-vec) (d i64) (rp i64)) -> (values i32-vec i32-vec)
-    (cond
-      ((fx>= d (i32-vec-len drend)) (values pdocs ptfs))
-      ((fx>= rp (i32-vec-ref drend d))
-       (scatter-pdocs-ptfs cur pdocs ptfs rpost drend rank (fx+ d 1) rp))
-      (t
-       (let* ((v (i32-vec-ref rpost rp))
-              (is1 (fx>= v 0))
-              (tid (if is1 v (fx- -1 v)))
-              (tf (if is1 1 (i32-vec-ref rpost (fx+ rp 1))))
-              (nrp (if is1 (fx+ rp 1) (fx+ rp 2)))
-              (ntid (i32-vec-ref rank tid))
-              (dst (i32-vec-ref cur ntid))
-              ((cur1 !i32-vec) (i32-vec-set cur ntid (fx+ dst 1)))
-              ((pd1 !i32-vec) (i32-vec-set pdocs dst d))
-              ((pt1 !i32-vec) (i32-vec-set ptfs dst tf)))
-         (scatter-pdocs-ptfs cur1 pd1 pt1 rpost drend rank d nrp)))))
+  ;; Builds sorted df prefix sum out[0..nt] from packed 58-bit tstat64[1544+old].
+  (def- build-df-prefix ((out !i32-vec) (tstat i64-vec) (ord i32-vec) (i i64) (acc i64)) -> i32-vec
+    (if (fx>= i (i32-vec-len ord))
+      (i32-vec-set out i acc)
+      (let ((df (fxand (fxshr (t64-ref tstat (fx+ 1544 (i32-vec-ref ord i))) 8) 33554431)))
+        (build-df-prefix (i32-vec-set out i acc) tstat ord (fx+ i 1) (fx+ acc df)))))
 
-  ;; Builds post-pos-off[0..np] by prefix-summing CSR post-tfs (5 params, zero spills).
-  (def- build-pos-offs ((ptfs i32-vec) (p i64) (np i64) (acc i64) (out !i32-vec)) -> i32-vec
+  ;; Builds old-tid-indexed df scatter cursor out[ord[i]] = prefix-sum(df) from tstat64 (zero rank array).
+  (def- build-old-df-cur ((out !i32-vec) (tstat i64-vec) (ord i32-vec) (i i64) (acc i64)) -> !i32-vec
+    (if (fx>= i (i32-vec-len ord))
+      out
+      (let* ((old (i32-vec-ref ord i))
+             (df (fxand (fxshr (t64-ref tstat (fx+ 1544 old)) 8) 33554431)))
+        (build-old-df-cur (i32-vec-set out old acc) tstat ord (fx+ i 1) (fx+ acc df)))))
+
+  ;; Builds old-tid-indexed cf scatter cursor out[ord[i]] = prefix-sum(df + cfx) (zero rank array).
+  (def- build-old-cf-cur ((out !i32-vec) (tstat i64-vec) (tspan i32-vec) (ord i32-vec) (i i64) (acc i64)) -> !i32-vec
+    (if (fx>= i (i32-vec-len ord))
+      out
+      (let* ((old (i32-vec-ref ord i))
+             (df (fxand (fxshr (t64-ref tstat (fx+ 1544 old)) 8) 33554431))
+             (cf (fx+ df (i32-vec-ref tspan (fx+ (fxshl old 2) 2)))))
+        (build-old-cf-cur (i32-vec-set out old acc) tstat tspan ord (fx+ i 1) (fx+ acc cf)))))
+
+  ;; Zero-rank, cached-dend CSR scatter of post-docs and post-tfs (ptfs pre-filled with 1 -> 96.2% tf==1 path writes
+  ;; ONLY cur and pdocs; ddend = (d << 27) | dend; no boolean boxing).
+  (def- scatter-pdocs-ptfs ((pdocs !i32-vec) (ptfs !i32-vec) (cur !i32-vec) (rpost i32-vec) (drend i32-vec)
+                            (rp i64) (ddend i64)) -> (values i32-vec i32-vec)
+    (let ((dend (fxand ddend 134217727))
+          (d (fxshr ddend 27)))
+      (if (fx>= rp dend)
+        (let ((nd1 (fx+ d 1)))
+          (if (fx>= nd1 (i32-vec-len drend))
+            (values pdocs ptfs)
+            (scatter-pdocs-ptfs pdocs ptfs cur rpost drend rp (fxor (fxshl nd1 27) (i32-vec-ref drend nd1)))))
+        (let ((v (i32-vec-ref rpost rp)))
+          (if (fx>= v 0)
+            (let* ((tid (fxand v 2097151))
+                   (dst (i32-vec-ref cur tid))
+                   ((cur1 !i32-vec) (i32-vec-set cur tid (fx+ dst 1)))
+                   ((pd1 !i32-vec) (i32-vec-set pdocs dst d)))
+              (scatter-pdocs-ptfs pd1 ptfs cur1 rpost drend (fx+ rp 1) ddend))
+            (let* ((tid (fx- -1 v))
+                   (tf (i32-vec-ref rpost (fx+ rp 1)))
+                   (dst (i32-vec-ref cur tid))
+                   ((cur1 !i32-vec) (i32-vec-set cur tid (fx+ dst 1)))
+                   ((pd1 !i32-vec) (i32-vec-set pdocs dst d))
+                   ((pt1 !i32-vec) (if (fx> tf 1) (i32-vec-set ptfs dst tf) ptfs)))
+              (scatter-pdocs-ptfs pd1 pt1 cur1 rpost drend (fx+ rp 2) ddend)))))))
+
+  ;; Builds post-pos-off[0..np] by prefix-summing CSR post-tfs (out at param 0, 5 params, zero spills).
+  (def- build-pos-offs ((out !i32-vec) (ptfs i32-vec) (p i64) (np i64) (acc i64)) -> i32-vec
     (if (fx>= p np)
       (i32-vec-set out np acc)
-      (let (((out1 !i32-vec) (i32-vec-set out p acc)))
-        (build-pos-offs ptfs (fx+ p 1) np (fx+ acc (i32-vec-ref ptfs p)) out1))))
+      (build-pos-offs (i32-vec-set out p acc) ptfs (fx+ p 1) np (fx+ acc (i32-vec-ref ptfs p)))))
 
-  ;; Copies rem consecutive positions from rpos[src..src+rem) into out[dst..dst+rem).
-  (def- copy-pos-run ((rpos i32-vec) (src i64) (dst i64) (rem i64) (out !i32-vec)) -> !i32-vec
+  ;; Copies rem consecutive positions from rpos[src..src+rem) into out[dst..dst+rem) (out at param 0).
+  (def- copy-pos-run ((out !i32-vec) (rpos i32-vec) (src i64) (dst i64) (rem i64)) -> !i32-vec
     (if (fx<= rem 0)
       out
-      (copy-pos-run rpos (fx+ src 1) (fx+ dst 1) (fx- rem 1) (i32-vec-set out dst (i32-vec-ref rpos src)))))
+      (copy-pos-run (i32-vec-set out dst (i32-vec-ref rpos src)) rpos (fx+ src 1) (fx+ dst 1) (fx- rem 1))))
 
-  ;; Scatters CSR post-pos directly from compact rpost + rpos using per-term cf cursors (zero drend, zero ppo, zero dest).
-  (def- scatter-ppos ((rpost i32-vec) (rpos i32-vec) (rank i32-vec) (rpsrc i64) (rpend i64)
-                      (cur !i32-vec) (ppos !i32-vec)) -> i32-vec
+  ;; 6-param zero-spill zero-rank CSR position scatter: v >= 0 unpacks inline (pos << 21) | tid directly from rpost
+  ;; with zero rpos memory load; v < 0 copies tf positions from rpos[src..src+tf). rpsrc = (src << 27) | rp.
+  (def- scatter-ppos ((ppos !i32-vec) (cur !i32-vec) (rpost i32-vec) (rpos i32-vec)
+                      (rpsrc i64) (rpend i64)) -> i32-vec
     (let ((rp (fxand rpsrc 134217727)))
       (if (fx>= rp rpend)
         ppos
-        (let ((src (fxshr rpsrc 27))
-              (v (i32-vec-ref rpost rp)))
+        (let ((v (i32-vec-ref rpost rp)))
           (if (fx>= v 0)
-            (let* ((ntid (i32-vec-ref rank v))
-                   (dst (i32-vec-ref cur ntid))
-                   ((cur1 !i32-vec) (i32-vec-set cur ntid (fx+ dst 1)))
-                   ((pp1 !i32-vec) (i32-vec-set ppos dst (i32-vec-ref rpos src))))
-              (scatter-ppos rpost rpos rank (fxor (fxshl (fx+ src 1) 27) (fx+ rp 1)) rpend cur1 pp1))
-            (let* ((tid (fx- -1 v))
+            (let* ((tid (fxand v 2097151))
+                   (dst (i32-vec-ref cur tid))
+                   ((cur1 !i32-vec) (i32-vec-set cur tid (fx+ dst 1)))
+                   ((pp1 !i32-vec) (i32-vec-set ppos dst (fxshr v 21))))
+              (scatter-ppos pp1 cur1 rpost rpos (fx+ rpsrc 1) rpend))
+            (let* ((src (fxshr rpsrc 27))
+                   (tid (fx- -1 v))
                    (tf (i32-vec-ref rpost (fx+ rp 1)))
-                   (ntid (i32-vec-ref rank tid))
-                   (dst (i32-vec-ref cur ntid))
-                   ((cur1 !i32-vec) (i32-vec-set cur ntid (fx+ dst tf)))
-                   ((pp1 !i32-vec) (copy-pos-run rpos src dst tf ppos)))
-              (scatter-ppos rpost rpos rank (fxor (fxshl (fx+ src tf) 27) (fx+ rp 2)) rpend cur1 pp1)))))))
+                   (dst (i32-vec-ref cur tid))
+                   ((cur1 !i32-vec) (i32-vec-set cur tid (fx+ dst tf)))
+                   ((pp1 !i32-vec) (copy-pos-run ppos rpos src dst tf)))
+              (scatter-ppos pp1 cur1 rpost rpos (fx+ rpsrc (fx+ (fxshl tf 27) 2)) rpend)))))))
 
-  ;; Sorts vocabulary, scatters CSR postings and positions cleanly without dest array, and builds final Bm25Index.
+  ;; Sorts vocabulary, scatters CSR postings and positions without rank/dest arrays, and builds final Bm25Index.
   (def- finalize-index ((cfg core/Bm25Config) (nd i64) (tot-tok i64) (nt i64) (tblen i64) (np i64) (npos i64)
-                        (store-pos bool) (tb u8-vec) (tm i32-vec) (dl i32-vec) (drend i32-vec)
+                        (store-pos bool) (tb u8-vec) (tspan i32-vec) (tstat i64-vec) (dl i32-vec) (drend i32-vec)
                         (rpost i32-vec) (rpos i32-vec)) -> (res/Result core/Bm25Index str)
-    (let* ((ord (sort-vocab tb tm nt))
-           (rank (build-rank ord 0 nt (i32-vec-make nt 0)))
-           (tstr (pack-term-bytes tb tm ord 0 nt (strbuf-new tblen)))
-           (toffs (build-tm-prefix tm ord 0 0 0 (i32-vec-make (fx+ nt 1) 0)))
-           (poffs (build-tm-prefix tm ord 2 0 0 (i32-vec-make (fx+ nt 1) 0)))
+    (let* ((ord (sort-vocab tb tspan nt))
+           (tstr (pack-term-bytes tb tspan ord 0 nt (strbuf-new tblen)))
+           (toffs (build-toffs (i32-vec-make (fx+ nt 1) 0) tspan ord 0 0))
+           (poffs (build-df-prefix (i32-vec-make (fx+ nt 1) 0) tstat ord 0 0))
            (rpend (i32-vec-ref rpost 0)))
       (bind ((pdocs i32-vec) (ptfs i32-vec))
-            (scatter-pdocs-ptfs (lim/grow-i32-vec poffs nt nt 0) (i32-vec-make np 0) (i32-vec-make np 0) rpost drend rank 0 1)
-        (let* ((ppo (if store-pos (build-pos-offs ptfs 0 np 0 (i32-vec-make (fx+ np 1) 0)) (i32-vec-make 0 0)))
+            (if (or (fx= nd 0) (fx= np 0))
+              (values (i32-vec-make 0 0) (i32-vec-make 0 1))
+              (scatter-pdocs-ptfs (i32-vec-make np 0) (i32-vec-make np 1)
+                                  (build-old-df-cur (i32-vec-make nt 0) tstat ord 0 0)
+                                  rpost drend 1 (i32-vec-ref drend 0)))
+        (let* ((ppo (if store-pos (build-pos-offs (i32-vec-make (fx+ np 1) 0) ptfs 0 np 0) (i32-vec-make 0 0)))
                (ppos (if store-pos
-                       (scatter-ppos rpost rpos rank 1 rpend
-                                     (build-tm-prefix tm ord 3 0 0 (i32-vec-make nt 0)) (i32-vec-make npos 0))
+                       (scatter-ppos (i32-vec-make npos 0)
+                                     (build-old-cf-cur (i32-vec-make nt 0) tstat tspan ord 0 0)
+                                     rpost rpos (fxor (fxshl 1 27) 1) rpend)
                        (i32-vec-make 0 0))))
           (res/Ok (core/build-derived-index cfg nd nt tot-tok dl tstr toffs poffs pdocs ptfs ppo ppos))))))
 
@@ -706,24 +1173,26 @@
                   (tot-bytes (sum-doc-bytes docs 0 nd 0))
                   (max-p (lim/searchlimits-max-postings sl))
                   (max-pos (lim/searchlimits-max-positions sl))
+                  (ultra-ascii (and fast-ascii (fx= (tok/tokopts-min-len to) 1) (fx>= (tok/tokopts-max-token-len to) 8)
+                                    (or (not store-pos) (fx>= max-pos 256))))
                   (est-rp (lim/clamp-i64 (fx+ (fx/ tot-bytes 7) 64) 256 (lim/min-i64 4194304 (lim/max-i64 256 (fx+ (fxshl max-p 1) 1)))))
-                  (est-pos (if store-pos (lim/clamp-i64 (fx/ tot-bytes 7) 256 (lim/min-i64 4194304 (lim/max-i64 256 max-pos))) 0))
-                  (ctx (make-buildctx docs nd cfg fast-ascii store-pos
+                  (est-pos (if store-pos (lim/clamp-i64 (fx+ (fxshr tot-bytes 6) 64) 256 (lim/min-i64 262144 (lim/max-i64 256 (fx+ max-pos 1)))) 0))
+                  (ctx (make-buildctx docs nd cfg fast-ascii ultra-ascii store-pos
                                       (tok/tokopts-min-len to) (tok/tokopts-max-token-len to)
                                       (lim/min-i64 (lim/searchlimits-max-terms sl) 10066329) max-p max-pos
                                       (lim/searchlimits-max-bytes sl)))
                   ((rpost0 !i32-vec) (i32-vec-set (i32-vec-make est-rp 0) 0 1))
-                  ((work0 !i32-vec) (make-work-buf 256 256 store-pos)))
+                  ((rpos0 !i32-vec) (if store-pos (i32-vec-set (i32-vec-make est-pos 0) 0 1) (i32-vec-make 0 0))))
              (index-docs-loop ctx 0 0 "" 0 0 0 nil 0 0 0 0 0
-                              (i32-vec-make (fxshl 1024 2) -1)
+                              (i64-vec-make (fxshl 1024 1) 0)
                               (u8-vec-make 8192 0)
                               (i32-vec-make (fxshl 512 2) 0)
+                              (i64-vec-make (fx+ 1544 512) 0)
                               (i32-vec-make nd 0)
                               (i32-vec-make nd 0)
                               rpost0
-                              (i32-vec-make est-pos 0)
+                              rpos0
                               (i32-vec-make 264 0)
-                              work0
                               (i32-vec-make 0 0))))))))
 
   ;; Builds a BM25 inverted index over docs with default Okapi BM25 configuration.
