@@ -126,7 +126,7 @@
 
 ;; Render `(cond ...)` clauses as Swift `if` / `else if` / `else` statements.
 (def- xar-sw-render-cond-chain (clauses (mode str) (lvl i64) env stbl (is-first bool) acc) -> str
-  (if (null clauses)
+  (if (not (pairp clauses))
     (cond
       ((not (equal mode "void"))
        (let* ((pad (xar-sw-indent lvl))
@@ -163,7 +163,7 @@
 
 ;; Emit Swift `switch` `case`/`default` arms for `(case ...)`, filling a `default:` arm for exhaustiveness.
 (def- xar-sw-render-case-clauses (clauses (mode str) (lvl i64) env stbl (has-def bool) acc) -> str
-  (if (null clauses)
+  (if (not (pairp clauses))
     (let* ((pad (xar-sw-indent lvl))
            (acc2 (if has-def
                    acc
@@ -212,23 +212,25 @@
     ((symbolp pat) t)
     ((not (pairp pat)) nil)
     ((and (symbolp (car pat)) (eq (car pat) 'quote)) t)
-    ((and allow-or (symbolp (car pat)) (eq (car pat) 'or))
+    ((and allow-or (symbolp (car pat)) (eq (car pat) 'or) (xar-proper-list-p (cdr pat)))
      (xar-all-p (cdr pat) (lambda (p) (xar-sw-switch-pat-p p env stbl nil))))
-    ((and (symbolp (car pat)) (not (null (xar-sw-prescan-lookup "__sw_adts" (str (car pat)) env stbl))))
+    ((and (symbolp (car pat)) (xar-proper-list-p (cdr pat)) (not (null (xar-sw-prescan-lookup "__sw_adts" (str (car pat)) env stbl))))
      (xar-all-p (cdr pat) (lambda (p) (xar-sw-switch-pat-p p env stbl nil))))
     (t nil)))
 
 ;; Check whether every clause in a `(match ...)` is compatible with native Swift `switch` syntax.
 (def- xar-sw-switch-clauses-p (clauses env stbl) -> bool
-  (if (null clauses)
-    t
-    (let ((cl (car clauses)))
-      (if (not (pairp cl))
-        (xar-sw-switch-clauses-p (cdr clauses) env stbl)
-        (bind (pat _hg _g _b) (xar-split-match-clause cl)
-          (if (xar-sw-switch-pat-p pat env stbl t)
-            (xar-sw-switch-clauses-p (cdr clauses) env stbl)
-            nil))))))
+  (cond
+    ((null clauses) t)
+    ((not (pairp clauses)) nil)
+    (t
+     (let ((cl (car clauses)))
+       (if (not (pairp cl))
+         (xar-sw-switch-clauses-p (cdr clauses) env stbl)
+         (bind (pat _hg _g _b) (xar-split-match-clause cl)
+           (if (xar-sw-switch-pat-p pat env stbl t)
+             (xar-sw-switch-clauses-p (cdr clauses) env stbl)
+             nil)))))))
 
 ;; Record unguarded ADT variants covered by one pattern (including `or` alternatives) using bare lowercase names.
 (def- xar-sw-collect-pat-adt (pat env stbl owner-key seen)
@@ -238,7 +240,7 @@
     (t
      (let* ((vraw (cond
                     ((symbolp pat) (str pat))
-                    ((and (pairp pat) (symbolp (car pat))
+                    ((and (pairp pat) (symbolp (car pat)) (xar-proper-list-p (cdr pat))
                           (xar-all-p (cdr pat) (lambda (a) (and (symbolp a) (not (equal (str a) "nil")) (not (equal (str a) "t"))
                                                                 (null (xar-sw-prescan-lookup "__sw_adts" (str a) env stbl))))))
                      (str (car pat)))
@@ -255,14 +257,14 @@
 
 ;; Fold `xar-sw-collect-pat-adt` across the alternatives of an unguarded `(or ...)` pattern.
 (def- xar-sw-collect-pat-adt-list (pats env stbl owner-key seen)
-  (if (null pats)
+  (if (not (pairp pats))
     (values owner-key seen)
     (bind (ok2 seen2) (xar-sw-collect-pat-adt (car pats) env stbl owner-key seen)
       (xar-sw-collect-pat-adt-list (cdr pats) env stbl ok2 seen2))))
 
 ;; Collect unguarded ADT variant names covered by a `(match ...)` clause list to detect exhaustiveness.
 (def- xar-sw-collect-adt-covered (clauses env stbl owner-key seen)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (values owner-key seen)
     (let ((cl (car clauses)))
       (if (not (pairp cl))
@@ -293,7 +295,7 @@
 
 ;; Render each alternative of a Swift `switch` `(or ...)` pattern from the same pre-`or` `env` so shared binder names match.
 (def- xar-sw-render-switch-or-pats (pats base-env env-acc stbl acc)
-  (if (null pats)
+  (if (not (pairp pats))
     (values (reverse acc) (if (null env-acc) base-env env-acc))
     (bind (ps env2) (xar-sw-render-switch-pat (car pats) base-env stbl)
       (let ((next-env (if (null env-acc) env2 (xar-sw-merge-or-env env-acc env2))))
@@ -301,7 +303,7 @@
 
 ;; Render a list of Swift `switch` sub-patterns while accumulating newly bound pattern variables in `env`.
 (def- xar-sw-render-switch-subpats (pats env stbl acc)
-  (if (null pats)
+  (if (not (pairp pats))
     (values (string-join (reverse acc) ", ") env)
     (bind (ps env2) (xar-sw-render-switch-pat (car pats) env stbl)
       (xar-sw-render-switch-subpats (cdr pats) env2 stbl (cons ps acc)))))
@@ -364,7 +366,7 @@
 
 ;; Emit Swift `switch` arms for a switch-compatible `(match ...)` with native `where` guards and exhaustiveness fallback.
 (def- xar-sw-render-match-switch-clauses (clauses (mode str) (lvl i64) env stbl (is-adt bool) (is-exh bool) (has-def bool) acc) -> str
-  (if (null clauses)
+  (if (not (pairp clauses))
     (let* ((pad (xar-sw-indent lvl))
            (acc2 (if (or has-def is-exh)
                    acc
@@ -398,14 +400,14 @@
 
 ;; Build element predicates for a `(list ...)` or `(vec ...)` pattern in Swift fallback matching.
 (def- xar-sw-pat-idx-conds (pats (idx i64) (scrut str) env stbl acc)
-  (if (null pats)
+  (if (not (pairp pats))
     (reverse acc)
     (let ((c (xar-sw-pat-cond (car pats) (cat scrut "[" (str idx) "]") env stbl)))
       (xar-sw-pat-idx-conds (cdr pats) (fx+ idx 1) scrut env stbl (if (equal c "true") acc (cons c acc))))))
 
 ;; Build named field predicates for a struct pattern in Swift fallback matching.
 (def- xar-sw-pat-field-conds (fields pats (scrut str) env stbl acc)
-  (if (or (null fields) (null pats))
+  (if (or (not (pairp fields)) (not (pairp pats)))
     (reverse acc)
     (let* ((fnm (xar-sw-member-ident (str (car fields)) (xar-env-kw env)))
            (c (xar-sw-pat-cond (car pats) (cat scrut "." fnm) env stbl)))
@@ -413,7 +415,7 @@
 
 ;; Build binder names `let _p0, let _p1` and sub-pattern predicates for an ADT fallback match in Swift.
 (def- xar-sw-pat-adt-cond-args (pats (idx i64) env stbl acc-b acc-c)
-  (if (null pats)
+  (if (not (pairp pats))
     (values (string-join (reverse acc-b) ", ") (xar-sw-join-conds (reverse acc-c)))
     (let* ((vn (cat "_p" (str idx)))
            (c (xar-sw-pat-cond (car pats) vn env stbl)))
@@ -439,7 +441,7 @@
       ((not (pairp pat)) "true")
       ((and (symbolp (car pat)) (eq (car pat) 'quote)) (cat scrut " == " (xar-sw-render-quote (cadr pat))))
       ((and (symbolp (car pat)) (eq (car pat) 'or))
-       (cat "(" (string-join (xar-map-list (cdr pat) (lambda (p) (xar-sw-pat-cond p scrut env stbl))) " || ") ")"))
+       (cat "(" (string-join (xar-map-list (xar-proper-prefix (cdr pat)) (lambda (p) (xar-sw-pat-cond p scrut env stbl))) " || ") ")"))
       ((and (symbolp (car pat)) (eq (car pat) 'cons) (fx= (xar-proper-list-len (cdr pat)) 2))
        (xar-sw-join-conds (list (xar-sw-pat-cond (cadr pat) (cat scrut ".0") env stbl)
                                 (xar-sw-pat-cond (car (cddr pat)) (cat scrut ".1") env stbl))))
@@ -472,7 +474,7 @@
 
 ;; Collect positional payload bindings for an ADT pattern in Swift fallback matching.
 (def- xar-sw-pat-adt-binds ((qcase str) (arity i64) pats (idx i64) (access str) env stbl acc)
-  (if (null pats)
+  (if (not (pairp pats))
     acc
     (let ((ax (xar-sw-adt-extract-expr qcase arity idx access 0 nil)))
       (xar-sw-pat-adt-binds qcase arity (cdr pats) (fx+ idx 1) access env stbl
@@ -508,14 +510,14 @@
 
 ;; Collect indexed element bindings for `(list ...)` / `(vec ...)` fallback patterns in Swift.
 (def- xar-sw-pat-idx-binds (pats (idx i64) (access str) env stbl acc)
-  (if (null pats)
+  (if (not (pairp pats))
     acc
     (xar-sw-pat-idx-binds (cdr pats) (fx+ idx 1) access env stbl
       (xar-sw-pat-binds (car pats) (cat access "[" (str idx) "]") env stbl acc))))
 
 ;; Collect named struct field bindings for fallback struct patterns in Swift.
 (def- xar-sw-pat-field-binds (fields pats (access str) env stbl acc)
-  (if (or (null fields) (null pats))
+  (if (or (not (pairp fields)) (not (pairp pats)))
     acc
     (let ((fnm (xar-sw-member-ident (str (car fields)) (xar-env-kw env))))
       (xar-sw-pat-field-binds (cdr fields) (cdr pats) access env stbl
@@ -542,7 +544,7 @@
 ;; Check whether any pattern in `pats` binds a variable in Swift fallback matching.
 (def- xar-sw-pats-any-bind-p (pats env stbl) -> bool
   (cond
-    ((null pats) nil)
+    ((not (pairp pats)) nil)
     ((xar-sw-pat-has-bind-p (car pats) env stbl) t)
     (t (xar-sw-pats-any-bind-p (cdr pats) env stbl))))
 
@@ -559,7 +561,7 @@
 
 ;; Flatten expanded alternatives of a binding `(or ...)` pattern for Swift fallback matching.
 (def- xar-sw-expand-or-alts (alts env stbl acc)
-  (if (null alts)
+  (if (not (pairp alts))
     (reverse acc)
     (xar-sw-expand-or-alts (cdr alts) env stbl
       (xar-rev-prepend (xar-sw-expand-binding-or-pat (car alts) env stbl) acc))))
@@ -584,7 +586,7 @@
 
 ;; Expand each sub-pattern of a compound pattern into argument-list combinations.
 (def- xar-sw-expand-pat-args (args env stbl)
-  (if (null args)
+  (if (not (pairp args))
     (list nil)
     (let ((hs (xar-sw-expand-binding-or-pat (car args) env stbl))
           (tcs (xar-sw-expand-pat-args (cdr args) env stbl)))
@@ -615,7 +617,7 @@
 
 ;; Expand Swift fallback match clauses containing binding `(or ...)` patterns into per-alternative clauses.
 (def- xar-sw-expand-match-clauses (clauses env stbl acc)
-  (if (null clauses)
+  (if (not (pairp clauses))
     (reverse acc)
     (let ((cl (car clauses)))
       (if (not (pairp cl))
@@ -626,7 +628,7 @@
 
 ;; Emit `if`/`else if`/`else` fallback clauses for non-switch `(match ...)` forms in Swift.
 (def- xar-sw-render-match-if-clauses ((scrut str) clauses (mode str) (lvl i64) env stbl (first bool) acc) -> str
-  (if (null clauses)
+  (if (not (pairp clauses))
     (let ((pad (xar-sw-indent lvl)))
       (if (equal mode "void")
         (bytes-concat (reverse (if first acc (cons (cat pad "}\n") acc))))

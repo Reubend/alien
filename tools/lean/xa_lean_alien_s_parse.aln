@@ -395,7 +395,7 @@
         (t (cons nil "Alien-S: expected (struct-layout ...) or (def name (params...) -> i64 ...)"))))))
 
 ;; Pushes let/let* initializer expressions onto a dependency-collection worklist.
-(def- xal-as-push-let-inits ((bs (list any)) (stk (list any))) -> (list any)
+(def- xal-as-push-let-inits ((bs any) (stk (list any))) -> (list any)
   (if (not (pairp bs))
     stk
     (let ((b (car bs)))

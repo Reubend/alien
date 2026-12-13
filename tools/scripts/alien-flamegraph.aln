@@ -58,6 +58,119 @@
          ((r/Err e) (r/Err (cat path ": " e)))
          ((r/Ok p) (r/Ok p)))))))
 
+;; True when path contains ASCII control bytes (< 32 or 127) unsafe in output paths.
+(def- path-ctrl-p ((p str) (i i64) (n i64)) -> bool
+  (cond
+    ((fx>= i n) nil)
+    ((let ((c (at p i))) (or (fx< c 32) (fx= c 127))) t)
+    (t (path-ctrl-p p (fx+ i 1) n))))
+
+;; Split an absolute path on '/' into non-empty path segments in order.
+(def- split-path-segs ((p str) (i i64) (n i64) (acc (list str))) -> (list str)
+  (cond
+    ((fx>= i n) (reverse acc))
+    ((fx= (at p i) 47) (split-path-segs p (fx+ i 1) n acc))
+    (t
+     (let* ((sl (bytes-find-byte p i 47))
+            (e (if (fx< sl 0) n sl)))
+       (split-path-segs p e n (cons (sub p i e) acc))))))
+
+;; Join one segment onto an absolute directory prefix without duplicating '/'.
+(def- join-abs-seg ((base str) (seg str)) -> str
+  (if (equal base "/") (cat "/" seg) (cat base "/" seg)))
+
+;; Incrementally walk path segments with a prefix stack, lstat-checking each pushed prefix before '..' can pop it.
+(def- walk-symlink-stack ((segs (list str)) (stk (list str))) -> (? str) (!fs-ro !try)
+  (if (null segs)
+    nil
+    (let ((seg (car segs))
+          (rem (cdr segs)))
+      (cond
+        ((equal seg ".") (walk-symlink-stack rem stk))
+        ((equal seg "..") (walk-symlink-stack rem (if (null stk) nil (cdr stk))))
+        (t
+         (let* ((cur (if (null stk) "/" (car stk)))
+                (next (join-abs-seg cur seg)))
+           (if (sh/symlink-p next)
+             next
+             (walk-symlink-stack rem (cons next stk)))))))))
+
+;; Resolve path against CWD into a normalized absolute path with '.' and '..' collapsed.
+(def- norm-path-segs ((segs (list str)) (stk (list str))) -> str
+  (if (null segs)
+    (if (null stk) "/" (cat "/" (string-join (reverse stk) "/")))
+    (let ((seg (car segs))
+          (rem (cdr segs)))
+      (cond
+        ((equal seg ".") (norm-path-segs rem stk))
+        ((equal seg "..") (norm-path-segs rem (if (null stk) nil (cdr stk))))
+        (t (norm-path-segs rem (cons seg stk)))))))
+
+;; Normalize path relative to CWD without following symlinks, returning "" if CWD cannot be read.
+(def- norm-abs-path ((p str)) -> str (!fs-ro !try)
+  (let ((abs-p (if (and (fx> (len p) 0) (fx= (at p 0) 47))
+                 p
+                 (let ((wd (sh/cwd))) (if (stringp wd) (sh/path-join wd p) "")))))
+    (if (fx= (len abs-p) 0) "" (norm-path-segs (split-path-segs abs-p 0 (len abs-p) nil) nil))))
+
+;; Return the first symlinked leaf or ancestor component along path, or nil when symlink-free.
+(def- path-symlink-hit ((p str)) -> (? str) (!fs-ro !try)
+  (let ((abs-p (if (and (fx> (len p) 0) (fx= (at p 0) 47))
+                 p
+                 (let ((wd (sh/cwd))) (if (stringp wd) (sh/path-join wd p) p)))))
+    (walk-symlink-stack (split-path-segs abs-p 0 (len abs-p) nil) nil)))
+
+;; True when two paths refer to the same file (via normalized spelling or stat/-ef for existing files).
+(def- paths-alias-p ((a str) (b str)) -> bool (!fs-ro !exec !try)
+  (cond
+    ((or (fx= (len a) 0) (fx= (len b) 0) (equal a "-") (equal b "-")) nil)
+    ((equal a b) t)
+    (t
+     (let ((na (norm-abs-path a))
+           (nb (norm-abs-path b)))
+       (if (and (fx> (len na) 0) (equal na nb))
+         t
+         (let* ((ra (xa-try (lambda () (sys-stat a))))
+                (rb (xa-try (lambda () (sys-stat b))))
+                (sa (if (and (vecp ra) (eq (at ra 0) 'ok)) (at ra 1) nil))
+                (sb (if (and (vecp rb) (eq (at rb 0) 'ok)) (at rb 1) nil)))
+           (cond
+             ((or (null sa) (null sb)) nil)
+             ((or (not (equal (nth 0 sa) (nth 0 sb)))
+                  (not (equal (nth 1 sa) (nth 1 sb)))
+                  (not (fx= (nth 2 sa) (nth 2 sb))))
+              nil)
+             (t (fx= (car (sys-exec (list "/bin/sh" "-c" "[ \"$1\" -ef \"$2\" ]" "_" a b) "")) 0)))))))))
+
+;; Return the first path in others that aliases out, or nil if disjoint.
+(def- find-aliased-path ((out str) (others (list str))) -> (? str) (!fs-ro !exec !try)
+  (cond
+    ((null others) nil)
+    ((paths-alias-p out (car others)) (car others))
+    (t (find-aliased-path out (cdr others)))))
+
+;; Validate an output path (when non-empty and not "-") against control bytes, symlinks, non-regular targets, and aliases.
+(def- validate-out-path ((path str) (forbidden (list str))) -> str (!fs-ro !exec !try)
+  (cond
+    ((or (fx= (len path) 0) (equal path "-")) "")
+    ((path-ctrl-p path 0 (len path)) (cat "cannot write " path ": invalid control byte in path"))
+    (t
+     (let ((shit (path-symlink-hit path)))
+       (cond
+         ((stringp shit) (cat "cannot write " path ": refusing symlinked path " shit))
+         (t
+          (let ((ahit (find-aliased-path path forbidden)))
+            (if (stringp ahit)
+              (cat "cannot write " path ": refusing to overwrite input or aliased path " ahit)
+              (let* ((sr (xa-try (lambda () (sys-stat path))))
+                     (st (if (and (vecp sr) (eq (at sr 0) 'ok)) (at sr 1) nil)))
+                (cond
+                  ((null st) "")
+                  ((nth 3 st) (cat "cannot write " path ": target is a directory"))
+                  ((and (not (fx= (fxand (nth 2 st) 61440) 32768)) (not (equal path "/dev/null")))
+                   (cat "cannot write " path ": target is not a regular file"))
+                  (t "")))))))))))
+
 ;; Writes content to path ("-" is stdout) atomically; returns t on success.
 (def- write-output ((path str) (content str)) -> bool (!io !fs !try)
   (if (equal path "-") (write-stdout content) (sh/write-atomic path content 420)))
@@ -94,58 +207,64 @@
       (append (prof/profile-notes p) (list (wrote-line out))))))
 
 ;; --in: profile one input.
-(def- run-in ((o prof/Opts)) -> i64 (!io !fs !try)
-  (let ((path (car (prof/opts-inputs o))))
-    (match (load-profile path (prof/opts-fmt o))
-      ((r/Err e) (die o e 1))
-      ((r/Ok p)
-       (let* ((out (prof/opts-out o))
-              (title (if (fx> (len (prof/opts-title o)) 0) (prof/opts-title o) (cat "Alien profile: " path)))
-              (werr (if (fx= (len out) 0)
-                      ""
-                      (emit-svg out (prof/render-svg p title (prof/opts-width o) (prof/opts-js o) (list (cat "input: " path)))))))
-         (cond
-           ((fx> (len werr) 0) (die o werr 1))
-           ((prof/opts-json o)
-            (progn
-              (print (prof/summary-json p (prof/opts-top o) (list (cons "input" (prof/json-str path)) (cons "svg" (json-or-null out)))))
-              0))
-           (t
-            (progn
-              (print-report p o out)
-              0))))))))
+(def- run-in ((o prof/Opts)) -> i64 (!io !fs !exec !try)
+  (let* ((path (car (prof/opts-inputs o)))
+         (out (prof/opts-out o))
+         (verr (validate-out-path out (list path))))
+    (if (fx> (len verr) 0)
+      (die o verr 1)
+      (match (load-profile path (prof/opts-fmt o))
+        ((r/Err e) (die o e 1))
+        ((r/Ok p)
+         (let* ((title (if (fx> (len (prof/opts-title o)) 0) (prof/opts-title o) (cat "Alien profile: " path)))
+                (werr (if (fx= (len out) 0)
+                        ""
+                        (emit-svg out (prof/render-svg p title (prof/opts-width o) (prof/opts-js o) (list (cat "input: " path)))))))
+           (cond
+             ((fx> (len werr) 0) (die o werr 1))
+             ((prof/opts-json o)
+              (progn
+                (print (prof/summary-json p (prof/opts-top o) (list (cons "input" (prof/json-str path)) (cons "svg" (json-or-null out)))))
+                0))
+             (t
+              (progn
+                (print-report p o out)
+                0)))))))))
 
 ;; --diff: compare two inputs; profiles whose weight units differ (cycles, ns, samples) are refused with exit 1
 ;; instead of printing meaningless deltas.
-(def- run-diff ((o prof/Opts)) -> i64 (!io !fs !try)
+(def- run-diff ((o prof/Opts)) -> i64 (!io !fs !exec !try)
   (let* ((ins (prof/opts-inputs o))
-         (pa (load-profile (car ins) (prof/opts-fmt o)))
-         (pb (load-profile (car (cdr ins)) (prof/opts-fmt o))))
-    (match pa
-      ((r/Err e) (die o e 1))
-      ((r/Ok a)
-       (match pb
-         ((r/Err e) (die o e 1))
-         ((r/Ok b)
-          (let* ((out (prof/opts-out o))
-                 (norm (prof/opts-normalize o))
-                 (mismatch (prof/diff-mismatch a b))
-                 (title (if (fx> (len (prof/opts-title o)) 0) (prof/opts-title o) (cat "Alien profile diff: " (car ins) " -> " (car (cdr ins)))))
-                 (werr (if (or (fx= (len out) 0) (fx> (len mismatch) 0))
-                         ""
-                         (emit-svg out (prof/render-diff-svg a b title (prof/opts-width o) (prof/opts-js o) norm
-                                         (list (cat "before: " (car ins) " | after: " (car (cdr ins)))))))))
-            (cond
-              ((fx> (len mismatch) 0) (die o (cat (car ins) " -> " (car (cdr ins)) ": " mismatch) 1))
-              ((fx> (len werr) 0) (die o werr 1))
-              ((prof/opts-json o)
-               (progn
-                 (print (prof/diff-json a b (prof/opts-top o) norm (list (cons "svg" (json-or-null out)))))
-                 0))
-              (t
-               (progn
-                 (print-lines o (list (prof/diff-table a b (prof/opts-top o) norm) (wrote-line out)))
-                 0))))))))))
+         (out (prof/opts-out o))
+         (verr (validate-out-path out ins)))
+    (if (fx> (len verr) 0)
+      (die o verr 1)
+      (let* ((pa (load-profile (car ins) (prof/opts-fmt o)))
+             (pb (load-profile (car (cdr ins)) (prof/opts-fmt o))))
+        (match pa
+          ((r/Err e) (die o e 1))
+          ((r/Ok a)
+           (match pb
+             ((r/Err e) (die o e 1))
+             ((r/Ok b)
+              (let* ((norm (prof/opts-normalize o))
+                     (mismatch (prof/diff-mismatch a b))
+                     (title (if (fx> (len (prof/opts-title o)) 0) (prof/opts-title o) (cat "Alien profile diff: " (car ins) " -> " (car (cdr ins)))))
+                     (werr (if (or (fx= (len out) 0) (fx> (len mismatch) 0))
+                             ""
+                             (emit-svg out (prof/render-diff-svg a b title (prof/opts-width o) (prof/opts-js o) norm
+                                             (list (cat "before: " (car ins) " | after: " (car (cdr ins)))))))))
+                (cond
+                  ((fx> (len mismatch) 0) (die o (cat (car ins) " -> " (car (cdr ins)) ": " mismatch) 1))
+                  ((fx> (len werr) 0) (die o werr 1))
+                  ((prof/opts-json o)
+                   (progn
+                     (print (prof/diff-json a b (prof/opts-top o) norm (list (cons "svg" (json-or-null out)))))
+                     0))
+                  (t
+                   (progn
+                     (print-lines o (list (prof/diff-table a b (prof/opts-top o) norm) (wrote-line out)))
+                     0))))))))))))
 
 ;; --check: XML well-formedness of a file and its count of script carriers (SVG self-test without python or xmllint).
 (def- run-check ((o prof/Opts)) -> i64 (!io !fs-ro !try)
@@ -325,12 +444,19 @@
 ;; --run: profiles inside a private scratch directory that is always removed, turning any raised I/O error (a
 ;; symlink loop, an unsearchable directory) into a clean exit-1 error.
 (def- run-run ((o prof/Opts)) -> i64 (!io !fs !exec !try)
-  (let ((tmp (sh/mktemp-dir "alien-flamegraph")))
-    (if (null tmp)
-      (die o "cannot create a temporary directory" 1)
-      (let* ((res (xa-try (lambda () -> i64 (run-in-tmp o tmp))))
-             (_rm (sh/rm-rf tmp)))
-        (if (eq (at res 0) 'ok) (at res 1) (die o (cat "--run failed: " (prof/trim (str (at res 1)))) 1))))))
+  (let* ((prog (car (prof/opts-prog o)))
+         (out (if (fx> (len (prof/opts-out o)) 0) (prof/opts-out o) "flame.svg"))
+         (save (prof/opts-save o))
+         (verr1 (validate-out-path out (list prog)))
+         (verr2 (if (fx> (len verr1) 0) verr1 (validate-out-path save (list prog out)))))
+    (if (fx> (len verr2) 0)
+      (die o verr2 1)
+      (let ((tmp (sh/mktemp-dir "alien-flamegraph")))
+        (if (null tmp)
+          (die o "cannot create a temporary directory" 1)
+          (let* ((res (xa-try (lambda () -> i64 (run-in-tmp o tmp))))
+                 (_rm (sh/rm-rf tmp)))
+            (if (eq (at res 0) 'ok) (at res 1) (die o (cat "--run failed: " (prof/trim (str (at res 1)))) 1))))))))
 
 ;; Dispatches a parsed command line, mapping any raised error to a clean exit-1 error.
 (def- dispatch ((o prof/Opts)) -> i64 (!io !fs !exec !try)

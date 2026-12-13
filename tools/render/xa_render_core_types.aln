@@ -214,9 +214,9 @@
     (lambda (f)
       (cond
         ((xar-np-def-p f) (xar-np-def f (map) ftbl lang))
-        ((and (pairp f) (symbolp (car f)) (xar-str-eq2 (str (car f)) "impl" "trait") (pairp (cdr f)))
+        ((and (pairp f) (symbolp (car f)) (xar-str-eq2 (str (car f)) "impl" "trait") (pairp (cdr f)) (xar-proper-list-p (cddr f)))
          (cons (car f) (cons (cadr f) (xar-map-list (cddr f) (lambda (d) (if (xar-np-def-p d) (xar-np-def d (map) ftbl lang) d))))))
-        ((and (pairp f) (symbolp (car f)) (equal (str (car f)) "module") (pairp (cdr f)))
+        ((and (pairp f) (symbolp (car f)) (equal (str (car f)) "module") (pairp (cdr f)) (xar-proper-list-p (cddr f)))
          (cons (car f) (cons (cadr f) (xar-np-forms (cddr f) ftbl lang))))
         (t f)))))
 
@@ -1236,7 +1236,8 @@
 ;; Peel leading `(requires ...)`, `(ensures ...)`, and `(decreases ...)` contract clauses off a
 ;; function body.
 (def xar-split-contracts-loop (forms reqs-rev ens-rev decs-rev)
-  (if (and (pairp forms) (pairp (cdr forms)) (pairp (car forms)) (symbolp (car (car forms))))
+  (if (and (pairp forms) (pairp (cdr forms)) (pairp (car forms))
+           (xar-proper-list-p (car forms)) (symbolp (car (car forms))))
     (let ((hn (string-downcase (str (car (car forms))))))
       (cond
         ((equal hn "requires")

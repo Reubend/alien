@@ -1333,9 +1333,9 @@
 (def xar-cpp-render-andor (hn args env stbl)
   (let ((n (xar-proper-list-len args)))
     (cond
-      ((fx= n 0) (if (equal hn "and") "true" "nullptr"))
-      ((fx= n 1) (xar-cpp-render-expr (car args) env stbl))
-      ((xar-cpp-all-static-bool-p args env stbl)
+      ((not (pairp args)) (if (equal hn "and") "true" "nullptr"))
+      ((or (fx= n 1) (not (pairp (cdr args)))) (xar-cpp-render-expr (car args) env stbl))
+      ((and (fx>= n 2) (xar-cpp-all-static-bool-p args env stbl))
        (let ((vals (xar-cpp-render-expr-list args env stbl nil)))
          (xar-fmt-bin-chain vals (if (equal hn "and") "&&" "||") "  " 92)))
       (t
@@ -2309,7 +2309,7 @@
 
 ;; Compile a fixed-length `(list ...)` match pattern into nested C++20 `al_is_pair`/`al_head`/`al_tail` checks.
 (def xar-cpp-pat-list (pats scrut env stbl)
-  (if (null pats)
+  (if (not (pairp pats))
     (cat "al_is_null(" scrut ")")
     (let* ((c0 (xar-cpp-pat-cond (car pats) (cat "al_head(" scrut ")") env stbl))
            (c1 (xar-cpp-pat-list (cdr pats) (cat "al_tail(" scrut ")") env stbl))

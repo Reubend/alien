@@ -151,6 +151,16 @@
 (def xar-proper-list-p (xs)
   (fx>= (xar-proper-list-len xs) 0))
 
+;; Tail-recursively collect the proper-list prefix of a possibly dotted list.
+(def- xar-proper-prefix-loop (xs acc)
+  (if (pairp xs)
+    (xar-proper-prefix-loop (cdr xs) (cons (car xs) acc))
+    (reverse acc)))
+
+;; Return the proper-list prefix of a possibly dotted list (preserving proper lists without allocation).
+(def xar-proper-prefix (xs)
+  (if (xar-proper-list-p xs) xs (xar-proper-prefix-loop xs nil)))
+
 ;; Compute non-negative elapsed milliseconds since a monotonic nanosecond timestamp.
 (def xar-ms-since (t0) !io
   (let ((dt (- (sys-time-ns) t0)))

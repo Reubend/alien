@@ -150,12 +150,14 @@
 ;; Validate/translate a record type's fields, only testing present optional fields.
 (def- xar-t18-record-type (fs v aliases seen (lang str) checks counts)
   (cond
-    ((null fs) (xar-t18-all (reverse (cons (xar-t18-size-test v counts) checks))))
+    ((not (pairp fs)) (xar-t18-all (reverse (cons (xar-t18-size-test v counts) checks))))
     ((eq (car fs) '&open) (xar-t18-all (reverse checks)))
+    ((not (and (pairp (car fs)) (pairp (cdr (car fs)))))
+     (xar-t18-record-type (cdr fs) v aliases seen lang checks counts))
     (t
      (let* ((f (car fs))
             (key (list 'quote (car f)))
-            (opt (eq (cadr f) ':opt))
+            (opt (and (eq (cadr f) ':opt) (pairp (cddr f))))
             (has (xar-t18-op '__xar_t18_map_has v key))
             (ty (if opt (nth 2 f) (cadr f)))
             (test (xar-t18-type-test ty (xar-t18-op '__xar_t18_map_get v key) aliases seen lang)))
@@ -298,19 +300,22 @@
 
 ;; Match refutable alternatives that bind nothing; binding alternatives need a selection slot.
 (def- xar-t18-or-plan (ps v aliases (lang str) ts)
-  (if (null ps)
-    (if (null ts) (error "Match error: invalid or-pattern") (vec (cons 'or (reverse ts)) nil))
-    (let* ((p (xar-t18-plan (car ps) v aliases lang)) (bs (at p 1)))
-      (cond ((xar-t18-default-binds-p bs) (error "Match error: record pattern defaults are not allowed inside an or pattern"))
-            ((not (null bs)) (xar-t18-unsupported "binding or pattern within a typed arm" lang))
-            (t (xar-t18-or-plan (cdr ps) v aliases lang (cons (at p 0) ts)))))))
+  (cond
+    ((null ps)
+     (if (null ts) (error "Match error: invalid or-pattern") (vec (cons 'or (reverse ts)) nil)))
+    ((not (pairp ps)) (error "Match error: invalid or-pattern"))
+    (t
+     (let* ((p (xar-t18-plan (car ps) v aliases lang)) (bs (at p 1)))
+       (cond ((xar-t18-default-binds-p bs) (error "Match error: record pattern defaults are not allowed inside an or pattern"))
+             ((not (null bs)) (xar-t18-unsupported "binding or pattern within a typed arm" lang))
+             (t (xar-t18-or-plan (cdr ps) v aliases lang (cons (at p 0) ts))))))))
 
 ;; Decode a field without treating keys, type expressions, or defaults as pattern binders.
 (def- xar-t18-field (f)
   (let* ((n (xar-proper-list-len f))
          (k (if (pairp f) (car f) nil))
          (ks (if (symbolp k) (str k) ""))
-         (opt (and (pairp f) (eq (cadr f) ':opt))))
+         (opt (and (pairp f) (pairp (cdr f)) (eq (cadr f) ':opt))))
     (cond
       ((or (not (pairp f)) (fx< n 1) (fx> n 4) (and opt (fx< n 3)) (and (not opt) (fx> n 2)))
        (error (cat "Match error: malformed record field pattern " (format-sexp f)
@@ -355,15 +360,15 @@
 
 ;; Search record fields, distinguishing impossible keys in closed records from unknown open rows.
 (def- xar-t18-field-type-loop (fs key)
-  (cond ((null fs) nil)
+  (cond ((not (pairp fs)) nil)
         ((eq (car fs) '&open) 'any)
-        ((not (pairp (car fs))) 'any)
-        ((eq (caar fs) key) (if (eq (cadr (car fs)) ':opt) (nth 2 (car fs)) (cadr (car fs))))
+        ((not (and (pairp (car fs)) (pairp (cdr (car fs))))) 'any)
+        ((eq (caar fs) key) (if (and (eq (cadr (car fs)) ':opt) (pairp (cddr (car fs)))) (nth 2 (car fs)) (cadr (car fs))))
         (t (xar-t18-field-type-loop (cdr fs) key))))
 
 ;; Keep a native field type only when all possible union projections agree on it.
 (def- xar-t18-field-type-union (ts key (index map) hit)
-  (if (null ts) hit
+  (if (not (pairp ts)) hit
     (let ((ty (xar-t18-field-type (car ts) key index)))
       (cond ((null ty) (xar-t18-field-type-union (cdr ts) key index hit))
             ((or (null hit) (equal ty hit)) (xar-t18-field-type-union (cdr ts) key index ty))
@@ -392,6 +397,7 @@
 (def- xar-t18-record-plan (fs v aliases (lang str) seen tests counts bs)
   (cond
     ((null fs) (vec (xar-t18-all (reverse (cons (xar-t18-size-test v counts) tests))) (reverse bs)))
+    ((not (pairp fs)) (error "Match error: malformed record pattern"))
     ((eq (car fs) '&open)
      (if (null (cdr fs)) (vec (xar-t18-all (reverse tests)) (reverse bs))
        (error "Match error: &open must end a record pattern")))
@@ -501,7 +507,7 @@
 
 ;; Descend through nominal fields in source order without executing an outer binder early.
 (def- xar-t18-probe-nominal (ps name v (i i64) aliases (lang str) (state vec)) -> vec
-  (if (null ps) state
+  (if (not (pairp ps)) state
     (xar-t18-probe-nominal (cdr ps) name v (fx+ i 1) aliases lang
       (xar-t18-probe-pattern (car ps) (xar-t18-op '__xar_t18_field name v i) aliases lang state))))
 
@@ -523,6 +529,7 @@
 (def- xar-t18-probe-fields (fs v aliases (lang str) (state vec) (seen map) counts) -> vec
   (cond
     ((null fs) (xar-t18-probe-test (xar-t18-size-test v counts) state))
+    ((not (pairp fs)) (error "Match error: malformed record pattern"))
     ((eq (car fs) '&open)
      (if (null (cdr fs)) state (error "Match error: &open must end a record pattern")))
     (t

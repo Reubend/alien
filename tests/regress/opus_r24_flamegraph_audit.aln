@@ -106,6 +106,19 @@
     ;; A symlinked --out is refused and its target is untouched.
     (r24-expect (r24-fg root (list "--in" geo "--out" link)) 1 "cannot write" "symlink out")
     (r24-assert (equal (read-file target) "KEEP") "symlink target" "the symlink target was overwritten")
+    ;; A symlinked ancestor directory for --out and input-aliasing --out paths are refused before writing.
+    (let* ((reald (cat work "/reald"))
+           (symd (cat work "/symd"))
+           (subd (cat work "/subd")))
+      (sys-mkdir reald)
+      (sys-mkdir subd)
+      (sys-exec (list "ln" "-s" reald symd) "")
+      (r24-expect (r24-fg root (list "--in" geo "--out" (cat symd "/out.svg"))) 1 "refusing symlinked path" "symlink ancestor")
+      (r24-assert (null (sys-stat (cat reald "/out.svg"))) "symlink ancestor no write" "wrote through symlinked ancestor")
+      (r24-expect (r24-fg root (list "--in" geo "--out" geo)) 1 "refusing to overwrite" "alias direct")
+      (r24-expect (r24-fg root (list "--in" geo "--out" (cat subd "/../geo.folded"))) 1 "refusing to overwrite" "alias dotdot")
+      (r24-expect (r24-fg root (list "--diff" pj geo "--out" geo)) 1 "refusing to overwrite" "diff alias")
+      (r24-assert (equal (read-file geo) "a 2\nb 3\nb;c 1\nd 1\n") "alias preserved" "input file was clobbered"))
     ;; Children nest inside their parents (b ends at 1022.28 = c's end, not 1022.27).
     (r24-expect (r24-fg root (list "--in" geo "--out" (cat work "/geo.svg") "--width" "1201")) 0 "wrote" "geometry")
     (let ((svg (read-file (cat work "/geo.svg"))))
