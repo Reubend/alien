@@ -648,8 +648,19 @@
     (let ((off (fx/ (fx* k (fx- n 128)) 15)))
       (planted-loop n (fx+ k 1) (pad-to (pad-to sb 120 off) 60 (fx+ off 128))))))
 
+;; Returns the count of arena offsets recognized by html-node? across [i..lim) that are absent from live.
+(def- count-orphan-handles ((d h/HtmlDoc) (live (list i64)) (i i64) (lim i64) (acc i64)) -> i64
+  (cond ((fx>= i lim) acc)
+        ((and (h/html-node? d i) (not (elem-in? live i))) (count-orphan-handles d live (fx+ i 1) lim (fx+ acc 1)))
+        (t (count-orphan-handles d live (fx+ i 1) lim acc))))
+
+;; True when x appears in xs.
+(def- elem-in? ((xs (list i64)) (x i64)) -> bool
+  (and (not (null xs)) (or (fx= (car xs) x) (elem-in? (cdr xs) x))))
+
 ;; Swing144 review: flat :is()/:not() list work stays inside the CSS budget, planted `<` windows cannot inflate the
-;; arena, and of-type positions under 65..256 element siblings (the sibling-scan band) match nth-child forms.
+;; arena, of-type positions under 65..256 element siblings match nth-child forms, and promoted fast-path text nodes
+;; invalidate their superseded 7-word arena headers.
 (def- swing144-review-regress ((fails (list str))) -> (list str) !try
   (->> fails
     (probe "Flat :is()/:not() selector lists stay inside the CSS work budget"
@@ -669,7 +680,19 @@
                                              "</ul></body></html>")))))
           (and (equal (ids (css/css-query-all d "li:nth-of-type(2n+1)")) (ids (css/css-query-all d "li:nth-child(4n+1)")))
                (equal (ids (css/css-query-all d "li:last-of-type")) (ids (css/css-query-all d "li:nth-last-child(2)")))
-               (fx= (len (ids (css/css-query-all d "i:only-of-type"))) 0)))))))
+               (fx= (len (ids (css/css-query-all d "i:only-of-type"))) 0)))))
+    (probe "Promoted 7-word fast-path text nodes invalidate superseded arena headers"
+      (lambda () -> bool
+        (let* ((d1 (doc-of (h/html-parse "<!DOCTYPE html><html><head></head><body><div><p>hello</z>world</p></div></body></html>")))
+               (r1 (h/html-document d1))
+               (live1 (cons r1 (h/html-descendants d1 r1)))
+               (d2 (doc-of (h/html-parse "<!DOCTYPE html><html><head></head><body><div><p><i>a</i>hello</z>world<b>b</b></p></div></body></html>")))
+               (r2 (h/html-document d2))
+               (live2 (cons r2 (h/html-descendants d2 r2))))
+          (and (fx= (count-orphan-handles d1 live1 64 (len (h/html-doc-mem d1)) 0) 0)
+               (fx= (count-orphan-handles d2 live2 64 (len (h/html-doc-mem d2)) 0) 0)
+               (equal (h/html-text-content d1 r1) "helloworld")
+               (equal (h/html-text-content d2 r2) "ahelloworldb")))))))
 
 ;; Runs every finding's checks and reports the failures by id.
 (def main () -> str !try
