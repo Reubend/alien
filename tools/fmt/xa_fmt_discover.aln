@@ -1974,7 +1974,9 @@
         1)
       (bind (ok out top) (xaf-discover-sources src-pairs dcfg)
         (if (null ok)
-          (error out)
+          (progn
+            (print-err out)
+            1)
           (progn
             (print out)
             0))))))

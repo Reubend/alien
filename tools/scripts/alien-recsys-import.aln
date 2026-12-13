@@ -335,10 +335,15 @@
                    (t (pt/import-bundle! (cdr ck) (sym ar) quant out (cdr h))))))
         (if (eq (car im) 'err) im (cons 'ok (report! (cdr im))))))))
 
-;; Entry point for the Alien script runner.
-(def xa-cli-main () -> bool (!io !fs !fs-ro !net !exec !try !dyn)
+;; Entry point for the Alien script runner: exits 0 on success, 2 on option errors, and 1 on runtime failures.
+(def xa-cli-main () -> i64 (!io !fs !fs-ro !net !exec !try !dyn)
   (let ((args (cdr (sys-argv))))
     (if (or (null args) (equal args (list "--help")) (equal args (list "-h")))
-      (progn (print (usage)) t)
-      (let* ((o (options args (map))) (r (if (eq (car o) 'err) o (run! (cdr o)))))
-        (if (eq (car r) 'err) (error (cat "alien-recsys-import: " (str (cdr r)))) t)))))
+      (progn (print (usage)) 0)
+      (let ((o (options args (map))))
+        (if (eq (car o) 'err)
+          (progn (print-err (cat "alien-recsys-import: " (str (cdr o)))) 2)
+          (let ((r (run! (cdr o))))
+            (if (eq (car r) 'err)
+              (progn (print-err (cat "alien-recsys-import: " (str (cdr r)))) 1)
+              0)))))))

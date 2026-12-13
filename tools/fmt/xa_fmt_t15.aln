@@ -231,15 +231,16 @@
             (let ((rest-s (xaf-t15-emit-where-ctrs src (cdr ctrs) on-same-col nil)))
               (xaf-emit-close (cat "(" pre-s " " w-s " " c0-same rest-s) trail on-same-col))
             (let* ((wcol (fx+ col 2))
+                   (open-p (if (and (null pre-inl) (not (null pre))) "(\n" "("))
                    (wtr (xaf-emit-triv (xaf-item-triv w-it) wcol nil)))
               (if (or (fx> (len (xaf-item-eol w-it)) 0) (not (null (xaf-item-triv c0))))
                 (let* ((ccol (fx+ wcol 2))
                        (all-s (xaf-t15-emit-where-ctrs src ctrs ccol nil)))
-                  (xaf-emit-close (cat "(" pre-s "\n" wtr (xaf-spaces wcol) w-s all-s) trail ccol))
+                  (xaf-emit-close (cat open-p pre-s "\n" wtr (xaf-spaces wcol) w-s all-s) trail ccol))
                 (let* ((ccol (fx+ wcol (fx+ (len w-s) 1)))
                        (c0-s (xaf-t18b-emit-trait-hdr-item src c0 ccol))
                        (rest-s (xaf-t15-emit-where-ctrs src (cdr ctrs) ccol nil)))
-                  (xaf-emit-close (cat "(" pre-s "\n" wtr (xaf-spaces wcol) w-s " " c0-s rest-s) trail ccol)))))))))))
+                  (xaf-emit-close (cat open-p pre-s "\n" wtr (xaf-spaces wcol) w-s " " c0-s rest-s) trail ccol)))))))))))
 
 ;;; ============================================================================
 ;;; Wave-T15 self-test suite
@@ -409,6 +410,20 @@
           "  (Show s)\n"
           "  (Store s\n"
           "    (!io !fs))) ((x s)) -> str\n"
+          "  (store-get x))\n")
+        all)
+      (xaf-st-case "t15-where-pre-comment-breaks-after-open-paren"
+        (cat
+          "(def (load-a s ; cmt\n"
+          "  :where (Store s\n"
+          "    (!io !fs))) ((x s)) -> str\n"
+          "  (store-get x))\n")
+        (cat
+          "(def (\n"
+          "       load-a\n"
+          "       s ; cmt\n"
+          "       :where (Store s (!io !fs)))\n"
+          "  ((x s)) -> str\n"
           "  (store-get x))\n")
         all)
       (let* ((pad (xaf-st-repeat 60 ";; xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n" nil))

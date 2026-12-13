@@ -133,21 +133,35 @@
                (cat flag " path is not a regular file: " out-path))
               (t nil)))))))))
 
-;; Lexically normalize path `p` by collapsing repeated `/` and `.` segments for non-existent path alias detection.
-(def- xao-norm-path-loop ((p str) (i i64) (n i64) (seg-start i64) (acc (list str))) -> (list str)
+;; Lexically normalize path `p`, collapsing repeated `/`, `.`, and `..` segments for non-existent path alias detection.
+(def- xao-norm-path-loop ((p str) (i i64) (n i64) (seg-start i64) (abs-p bool) (acc (list str))) -> (list str)
   (cond
     ((fx> i n) (reverse acc))
     ((and (fx< i n) (not (fx= (at p i) 47)))
-     (xao-norm-path-loop p (fx+ i 1) n seg-start acc))
+     (xao-norm-path-loop p (fx+ i 1) n seg-start abs-p acc))
     (t
      (let ((seg (sub p seg-start i)))
-       (xao-norm-path-loop p (fx+ i 1) n (fx+ i 1)
-         (if (or (fx= (len seg) 0) (equal seg ".")) acc (cons seg acc)))))))
+       (xao-norm-path-loop p (fx+ i 1) n (fx+ i 1) abs-p
+         (cond
+           ((or (fx= (len seg) 0) (equal seg ".")) acc)
+           ((equal seg "..")
+            (cond
+              ((and (pairp acc) (not (equal (car acc) ".."))) (cdr acc))
+              (abs-p acc)
+              (t (cons ".." acc))))
+           (t (cons seg acc))))))))
 
-;; Return a canonically formatted lexical path for comparing two output paths before either exists.
-(def- xao-norm-path ((p str)) -> str
-  (let* ((abs-p (and (fx> (len p) 0) (fx= (at p 0) 47)))
-         (segs (xao-norm-path-loop p 0 (len p) 0 nil))
+;; Return a canonically formatted lexical path (anchored at CWD when relative) for comparing output paths before either exists.
+(def- xao-norm-path ((p str)) -> str (!fs-ro !try)
+  (let* ((raw-abs (and (fx> (len p) 0) (fx= (at p 0) 47)))
+         (cr (if raw-abs nil (xa-try (lambda () (sys-getcwd)))))
+         (cwd (if (and (vecp cr) (eq (at cr 0) 'ok) (stringp (at cr 1))
+                       (fx> (len (at cr 1)) 0) (fx= (at (at cr 1) 0) 47))
+                (at cr 1)
+                nil))
+         (full (if (and (not raw-abs) (not (null cwd))) (cat cwd "/" p) p))
+         (abs-p (or raw-abs (not (null cwd))))
+         (segs (xao-norm-path-loop full 0 (len full) 0 abs-p nil))
          (joined (string-join segs "/")))
     (cond
       (abs-p (cat "/" joined))
