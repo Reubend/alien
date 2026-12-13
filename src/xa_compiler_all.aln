@@ -24018,7 +24018,7 @@
   (and (stringp k)
        (or (equal k "any") (equal k "fix") (equal k "f64") (equal k "string")
            (equal k "symbol") (equal k "pair") (equal k "list") (equal k "vec")
-           (equal k "map") (equal k "closure") (equal k "slice") (equal k "strbuf") (equal k "pid")
+           (equal k "map") (equal k "closure") (equal k "slice") (equal k "pid")
            (equal k "i64-vec") (equal k "f64-vec") (equal k "f32-vec") (equal k "i32-vec")
            (equal k "u8-vec") (equal k "number") (equal k "bigint") (equal k "future")
            (equal k "raw-f64-struct") (equal k "raw-i64-struct")
@@ -24761,6 +24761,44 @@
     (if (null (car pr))
       (list nil (list (cdr pr)))
       (xa-air-verify-mod-opts (cdr pr) t))))
+
+;; True when every `tag0` attr key on instructions in `iv[i..n)` is a string (never a symbol).
+(def- xa-air-r12fs-tag0-str-iv ((iv vec) (i i64) (n i64)) -> bool
+  (if (fx>= i n) t
+    (let* ((at (xa-air-inst-attrs (vec-ref iv i)))
+           (bad (and (xa-air-v-has-attr-p at "tag0") (pairp (car at)) (not (stringp (car (car at)))))))
+      (if bad nil (xa-air-r12fs-tag0-str-iv iv (fx+ i 1) n)))))
+
+;; Direct AIR-L text harness for R12-1 `tag0` string-key and falsy-`tag0` soundness unit tests.
+(def xa-air-opt-r12-unbox-fix-sel-text ((src str))
+  (let ((pr (xa-air-parse-str src)))
+    (if (null (car pr)) (error (cdr pr))
+      (let* ((m (cdr pr)) (f (car (xa-air-mod-funcs m)))
+             (f1 (xa-air-opt-r12-unbox-fix-sel-fn f))
+             (m1 (xa-air-mk-mod (xa-air-mod-name m) (xa-air-mod-data m) (list f1) (xa-air-mod-attrs m)))
+             (vr (xa-air-verify-mod m1))
+             (b0 (vec-ref (xa-air-fn-blocks f1) 0))
+             (iv (xa-air-blk-insts b0)))
+        (list (car vr) (xa-air-r12fs-tag0-str-iv iv 0 (vec-len iv)) (xa-air-print-mod m1))))))
+
+;; Tags each function in `fns` with `mod-local` for `xa-air-r7m-dead-ptw-text`.
+(def- xa-air-r7m-tag-ml (fns acc)
+  (if (null fns) (reverse acc)
+    (let ((f (car fns)))
+      (xa-air-r7m-tag-ml (cdr fns)
+        (cons (xa-air-mk-fn (xa-air-fn-name f) (xa-air-fn-params f) (xa-air-fn-rets f)
+                (xa-air-fn-effects f) (xa-air-fn-caps f) (xa-air-fn-blocks f) (xa-air-fn-valtbl f)
+                (xa-air-fn-valord f) (xa-air-fn-blkidx f) (cons "mod-local" (xa-air-fn-attrs f))) acc)))))
+
+;; Direct AIR-L text harness verifying `xa-air-r7m-ptw-wrappers` and `xa-air-r7m-dead-ptw-map-data`.
+(def xa-air-r7m-dead-ptw-text ((src str))
+  (let ((pr (xa-air-parse-str src)))
+    (if (null (car pr)) (error (cdr pr))
+      (let* ((m (cdr pr)) (fns (xa-air-r7m-tag-ml (xa-air-mod-funcs m) nil))
+             (ptw-m (xa-air-r3-ptw-twins-map fns))
+             (wr-m (xa-air-r7m-ptw-wrappers (map-keys ptw-m) ptw-m (map)))
+             (dm (xa-air-r7m-dead-ptw-map-data fns ptw-m (xa-air-mod-data m))))
+        (list (map-keys wr-m) (map-keys dm))))))
 
 ;;; src/xa_air_verify_term.aln -- AIR verifier shard: ret/trap/switch terminator operand checks
 ;;; Split from src/xa_air_verify.aln (Phase 0 size ratchet); pure Stage-0, xa-air-v- namespace.
@@ -28523,7 +28561,7 @@
       ((equal low "pid") "pid")
       ((equal low "slice") "slice")
       ((equal low "strbuf") "strbuf")
-      ((equal low "mut-bytes") "mut-bytes")
+      ((or (equal low "ext-bytes") (equal low "mut-bytes")) low)
       ((or (equal low "closure") (equal low "fn") (equal low "function")) "closure")
       ((or (equal low "f64-vec") (equal low "i64-vec") (equal low "f32-vec")
            (equal low "i32-vec") (equal low "u8-vec") (equal low "bigint")
@@ -180418,7 +180456,7 @@ pH U2 ^ !pH0 xA8w
              nil)))
         ((and (not seen-fix) (equal op "l.fix.word") (equal dn inext) (not (null add-v)) (pairp as) (null (cdr as))
               (eq (xa-air-v-op-tag (car as)) 'var) (equal (xa-air-v-op-arg1 (car as)) add-v)
-              (xa-air-v-has-attr-p (xa-air-inst-attrs ins) "tag0"))
+              (xa-air-opt-kd-attr-true-p (xa-air-inst-attrs ins) "tag0"))
          (xa-word-ziv-split-latch insts (fx+ i 1) n ip ib inext rem-v add-v step t oth (cons ins ivs)))
         (t (xa-word-ziv-split-latch insts (fx+ i 1) n ip ib inext rem-v add-v step seen-fix (cons ins oth) ivs))))))
 
@@ -305301,7 +305339,7 @@ pH U2 ^ !pH0 xA8w
          (a0 (if (pairp args) (car args) nil)))
     (if (and (pairp args) (null (cdr args)) (eq (xa-air-v-op-tag a0) 'var)
              (or (equal op "l.val.bits") (equal op "l.bits.val") (equal op "l.bitcast") (equal op "l.mov") (equal op "h.refine")
-                 (and (equal op "l.fix.word") (xa-air-v-has-attr-p (xa-air-inst-attrs ins) "tag0"))))
+                 (and (equal op "l.fix.word") (xa-air-opt-kd-attr-true-p (xa-air-inst-attrs ins) "tag0"))))
       (xa-air-v-op-arg1 a0)
       nil)))
 
@@ -408070,7 +408108,7 @@ pH U2 ^ !pH0 xA8w
 ;; Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
 (def xa-air-opt-r2-post-mod-data (fns mod-data)
   (let* ((f1 (xa-air-opt-r3-inl-pwf-fns fns))
-         (f2 (xa-air-opt-r3-prop-len-ret-fns (xa-air-opt-r3-ipa-i32-pwf-fns f1))))
+         (f2 (xa-air-opt-r3-prop-len-ret-fns-data (xa-air-opt-r3-ipa-i32-pwf-fns-data f1 mod-data) mod-data)))
     (xa-air-opt-r4-post-mod-data (xa-air-opt-r2-post-mod-loop f2 nil) mod-data)))
 ;; Legacy 1-arg wrapper forwarding `nil` `mod-data`.
 (def xa-air-opt-r2-post-mod (fns) (xa-air-opt-r2-post-mod-data fns nil))
@@ -408778,17 +408816,19 @@ pH U2 ^ !pH0 xA8w
                       nblks (xa-air-fn-valtbl fn) (xa-air-fn-valord fn) (xa-air-fn-blkidx fn) at))
                (nfn (xa-air-opt-l-fn-post-ro (xa-air-opt-rebuild-fn fn1 nblks) nil)))
           (xa-air-r3lp-add-p0-fns (cdr fns) ptw-m cs-m bad-m lp-m (cons nfn acc) t))))))
-(def- xa-air-r3lp-rounds (fns ptw-m lp-m (rem i64))
+(def- xa-air-r3lp-rounds (fns ptw-m lp-m dref (rem i64))
   (if (fx<= rem 0) fns
-    (let* ((sc (xa-air-r3lp-scan-c-fns fns (map) (map)))
+    (let* ((sc (xa-air-r3lp-scan-c-fns fns (map) dref))
            (r1 (xa-air-r3lp-add-p0-fns fns ptw-m (car sc) (cdr sc) lp-m nil nil))
            (f1 (if (cdr r1) (car r1) fns))
            (r2 (if (fx= (map-len lp-m) 0) (cons f1 nil) (xa-air-r3lp-map-fns f1 lp-m nil nil))))
-      (if (and (not (cdr r1)) (not (cdr r2))) f1 (xa-air-r3lp-rounds (if (cdr r2) (car r2) f1) ptw-m lp-m (fx- rem 1))))))
-(def xa-air-opt-r3-prop-len-ret-fns (fns)
-  (let* ((ptw-m (xa-air-r3-ptw-twins-map fns))
-         (bad0 (cdr (xa-air-r3lp-scan-c-fns fns (map) (map)))))
-    (xa-air-r3lp-rounds fns ptw-m (xa-air-r3lp-collect fns ptw-m bad0 (map) 6) 6)))
+      (if (and (not (cdr r1)) (not (cdr r2))) f1 (xa-air-r3lp-rounds (if (cdr r2) (car r2) f1) ptw-m lp-m dref (fx- rem 1))))))
+(def xa-air-opt-r3-prop-len-ret-fns-data (fns mod-data)
+  (let* ((dref (if (null mod-data) (map) (xa-air-ipa2-scan-data mod-data (map))))
+         (ptw-m (xa-air-r3-ptw-twins-map fns))
+         (bad0 (cdr (xa-air-r3lp-scan-c-fns fns (map) dref))))
+    (xa-air-r3lp-rounds fns ptw-m (xa-air-r3lp-collect fns ptw-m bad0 (map) 6) dref 6)))
+(def xa-air-opt-r3-prop-len-ret-fns (fns) (xa-air-opt-r3-prop-len-ret-fns-data fns nil))
 (def- xa-air-r3lp-map-fns (fns lp-m acc chg)
   (if (null fns) (cons (if chg (reverse acc) nil) chg)
     (let* ((f0 (car fns)) (f1 (xa-air-r3lp-rw-fn f0 lp-m)))
@@ -409556,10 +409596,11 @@ pH U2 ^ !pH0 xA8w
       (if (fx= (map-len (car sr)) 0) fns
         (let ((r (xa-air-r3ip32-apply-fns fns ptw-m (car sr) (cdr sr) nil nil)))
           (if (not (cdr r)) fns (xa-air-r3ip32-rounds (car r) ptw-m dead-m (fx- rem 1))))))))
-(def xa-air-opt-r3-ipa-i32-pwf-fns (fns)
+(def xa-air-opt-r3-ipa-i32-pwf-fns-data (fns mod-data)
   (let* ((ptw-m (xa-air-r3-ptw-twins-map fns))
-         (dead-m (xa-air-r7m-dead-ptw-map fns ptw-m)))
+         (dead-m (xa-air-r7m-dead-ptw-map-data fns ptw-m mod-data)))
     (xa-air-r3ip32-rounds fns ptw-m dead-m 4)))
+(def xa-air-opt-r3-ipa-i32-pwf-fns (fns) (xa-air-opt-r3-ipa-i32-pwf-fns-data fns nil))
 ;; R3-W4D: Struct-in-Array Bounds-Check Window Fast-Path Guarding (`(base+k_min) <u (L-span)` ==> `(base+k) <u L` in Z/2^64Z).
 (def- xa-air-r3wg-base-off (v def-m)
   (let ((ins (get def-m v)))
@@ -416629,15 +416670,26 @@ pH U2 ^ !pH0 xA8w
       (xa-air-r7m-ref-fns (cdr fns) (xa-air-r7m-ref-blks blks 0 (vec-len blks) m)))))
 
 (def xa-air-r7m-ptw-wrappers (ks ptw-m m)
-  (if (null ks) m (xa-air-r7m-ptw-wrappers (cdr ks) ptw-m (put m (get ptw-m (car ks)) t))))
+  (if (null ks) m
+    (let* ((k (car ks))
+           (v (get ptw-m k))
+           (wn (cond
+                 ((stringp v) v)
+                 ((and (stringp k) (fx> (len k) 5) (string-eq-at k (fx- (len k) 5) "__pwf"))
+                  (substring k 0 (fx- (len k) 5)))
+                 (t nil))))
+      (xa-air-r7m-ptw-wrappers (cdr ks) ptw-m (if (null wn) m (put m wn t))))))
 
 (def xa-air-r7m-dead-wrappers (fns wr-m ref-m acc)
   (if (null fns) acc
     (let* ((fn (car fns)) (nm (xa-air-fn-name fn)) (at (xa-air-fn-attrs fn))
-           (is-dead (and (has wr-m nm) (not (has ref-m nm))
+           (is-dead (and (has wr-m nm) (not (has ref-m nm)) (not (equal nm "main"))
                          (or (xa-air-v-has-attr-p at "mod-local") (xa-air-v-has-attr-p at "closed-world"))
                          (not (xa-air-v-has-attr-p at "entry")) (not (xa-air-v-has-attr-p at "ffi-export"))
-                         (not (xa-air-v-has-attr-p at "wproof-body")))))
+                         (not (xa-air-v-has-attr-p at "wproof-body"))
+                         (not (xa-air-v-has-attr-p at "isr"))
+                         (not (xa-air-v-has-attr-p at "no-tc"))
+                         (not (xa-air-v-has-attr-p at "noguard")))))
       (xa-air-r7m-dead-wrappers (cdr fns) wr-m ref-m (if is-dead (put acc nm t) acc)))))
 
 (def- xa-air-r7m-scan-live-fns (fns dead-m cs-m bad-m)
@@ -416651,14 +416703,17 @@ pH U2 ^ !pH0 xA8w
                (r (xa-air-r3lp-scan-c-blks blks 0 nb nm p0nm (xa-air-fn-valtbl fn) cs-m bad-m)))
           (xa-air-r7m-scan-live-fns (cdr fns) dead-m (car r) (cdr r)))))))
 
-(def xa-air-r6m-rounds (fns ptw-m lp-m dead-m (rem i64))
+(def xa-air-r6m-rounds-data (fns ptw-m lp-m dead-m dref (rem i64))
   (if (fx<= rem 0) fns
-    (let* ((sc (xa-air-r7m-scan-live-fns fns dead-m (map) (map)))
+    (let* ((sc (xa-air-r7m-scan-live-fns fns dead-m (map) dref))
            (r1 (xa-air-r3lp-add-p0-fns fns ptw-m (car sc) (cdr sc) lp-m nil nil))
            (f1 (if (cdr r1) (car r1) fns))
            (r2 (xa-air-r6m-map-fns f1 lp-m nil nil)))
       (if (and (not (cdr r1)) (not (cdr r2))) f1
-        (xa-air-r6m-rounds (if (cdr r2) (car r2) f1) ptw-m lp-m dead-m (fx- rem 1))))))
+        (xa-air-r6m-rounds-data (if (cdr r2) (car r2) f1) ptw-m lp-m dead-m dref (fx- rem 1))))))
+
+(def xa-air-r6m-rounds (fns ptw-m lp-m dead-m (rem i64))
+  (xa-air-r6m-rounds-data fns ptw-m lp-m dead-m (map) rem))
 
 ;; True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
 (def xa-air-opt-nonuser-trap-p (top tas)
@@ -417567,11 +417622,11 @@ pH U2 ^ !pH0 xA8w
 
 ;; Module-wide R5/R9/R10 post-pass pipeline honoring `mod-data` symbol escapes and references.
 (def xa-air-opt-r5-post-mod-data (fns mod-data)
-  (let* ((ptw-m (xa-air-r3-ptw-twins-map fns))
-         (bad0 (cdr (xa-air-r3lp-scan-c-fns fns (map) (map))))
+  (let* ((dref (if (null mod-data) (map) (xa-air-ipa2-scan-data mod-data (map)))) (ptw-m (xa-air-r3-ptw-twins-map fns))
+         (bad0 (cdr (xa-air-r3lp-scan-c-fns fns (map) dref)))
          (lp-m (xa-air-r3lp-collect fns ptw-m bad0 (map) 6))
          (dead-m (xa-air-r7m-dead-ptw-map-data fns ptw-m mod-data))
-         (f1 (if (fx= (map-len lp-m) 0) fns (xa-air-r6m-rounds fns ptw-m lp-m dead-m 4)))
+         (f1 (if (fx= (map-len lp-m) 0) fns (xa-air-r6m-rounds-data fns ptw-m lp-m dead-m dref 4)))
          (f2 (xa-air-opt-r9-prop-arg-len-fns-data f1 ptw-m dead-m mod-data)))
     (xa-air-opt-r10-post-mod-fns f2 nil)))
 
@@ -418421,7 +418476,7 @@ pH U2 ^ !pH0 xA8w
               (fx>= (xa-air-v-op-arg1 (car as)) -2147483648) (fx<= (xa-air-v-op-arg1 (car as)) 2147483647))
          (xa-air-r12fs-scan-iv iv (fx+ i 1) n shl-m (put vm d (list 'imm-i (xa-air-v-op-arg1 (car as))))))
         ((and (not (null d)) (equal op "l.fix.word") (fx= (xa-list-len as) 1)
-              (eq (xa-air-v-op-tag (car as)) 'var) (xa-air-v-has-attr-p (xa-air-inst-attrs ins) "tag0")
+              (eq (xa-air-v-op-tag (car as)) 'var) (xa-air-opt-kd-attr-true-p (xa-air-inst-attrs ins) "tag0")
               (has shl-m (xa-air-v-op-arg1 (car as))))
          (xa-air-r12fs-scan-iv iv (fx+ i 1) n shl-m (put vm d (list 'var (get shl-m (xa-air-v-op-arg1 (car as)))))))
         (t (xa-air-r12fs-scan-iv iv (fx+ i 1) n shl-m vm))))))
@@ -418451,7 +418506,7 @@ pH U2 ^ !pH0 xA8w
                (i-sel (xa-air-mk-inst (list (list du "i64")) "l.select" (list (nth 0 as) u0 u1) nil (xa-air-inst-src ins) nil))
                (i-shl (xa-air-mk-inst (list (list ds "i64")) "l.shl" (list (list 'var du) (list 'imm-i 3)) nil (xa-air-inst-src ins) nil))
                (i-fw  (xa-air-mk-inst (xa-air-inst-dsts ins) "l.fix.word" (list (list 'var ds))
-                        (xa-air-inst-facts ins) (xa-air-inst-src ins) (list (list 'tag0 t)))))
+                        (xa-air-inst-facts ins) (xa-air-inst-src ins) (list (list "tag0" t)))))
           (xa-air-r12fs-rw-iv iv (fx+ i 1) n vm vt tk2 (cons i-fw (cons i-shl (cons i-sel acc))) t))
         (xa-air-r12fs-rw-iv iv (fx+ i 1) n vm vt tk (cons ins acc) chg)))))
 
@@ -469424,7 +469479,7 @@ pH U2 ^ !pH0 xA8w
          (f4 (cond
                ((not o2-p) f3)
                ((fx>= (xa-list-len f3) 24)
-                (let ((f3a (xa-air-opt-r3-prop-len-ret-fns (xa-air-opt-r3-ipa-i32-pwf-fns (xa-air-opt-r3-inl-pwf-fns f3)))))
+                (let ((f3a (xa-air-opt-r3-prop-len-ret-fns-data (xa-air-opt-r3-ipa-i32-pwf-fns-data (xa-air-opt-r3-inl-pwf-fns f3) mod-data) mod-data)))
                   (xa-air-opt-r4-post-mod-data (xa-air-m4b-par-map-ord f3a 'r2post nil k-lim) mod-data)))
                (t (xa-air-opt-r2-post-mod-data f3 mod-data))))
          (f5 (xa-air-m4b-wproof-pre-ipa f4 nil))
