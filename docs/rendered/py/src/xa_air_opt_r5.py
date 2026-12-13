@@ -4615,7 +4615,11 @@ def xa_air_r6m_rw_blks(blks: list[Any], b: int, nb: int, km, acc, chg):
         return cons((xa_air_list_to_vec(reverse(acc)) if al_truthy(chg) else blks), chg)
     else:
         blk = al_vec_ref(blks, b)
-        rp = xa_air_r6m_rw_ps(xa_air_blk_params(blk), km, None, None)
+        rp = (
+            cons(xa_air_blk_params(blk), None)
+            if al_num_eq(b, 0)
+            else xa_air_r6m_rw_ps(xa_air_blk_params(blk), km, None, None)
+        )
         ri = xa_air_r6m_rw_is(xa_air_blk_insts(blk), 0, al_len(xa_air_blk_insts(blk)), km, None, None)
         c1 = al_or(tail(rp), lambda: tail(ri))
         nbk = (

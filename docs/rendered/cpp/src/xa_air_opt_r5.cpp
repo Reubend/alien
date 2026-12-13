@@ -8359,7 +8359,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return al_cons(al_if(al_truthy(chg), [&]() { return xa_air_list_to_vec(al_reverse(acc)); }, [&]() { return blks; }), chg);
   } else {
     const auto blk = al_vec_ref(blks, b);
-    const auto rp = xa_air_r6m_rw_ps(xa_air_blk_params(blk), km, nullptr, nullptr);
+    const auto rp = al_if((b == int64_t{0}), [&]() { return al_cons(xa_air_blk_params(blk), nullptr); }, [&]() { return xa_air_r6m_rw_ps(xa_air_blk_params(blk), km, nullptr, nullptr); });
     const auto ri = xa_air_r6m_rw_is(
       xa_air_blk_insts(blk),
       int64_t{0},

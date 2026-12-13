@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 301 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 302 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2088,32 +2088,41 @@ def xa_air_r3lp_rec_args(ps, as_, pm):
         cur = pm.get(pn)
         return xa_air_r3lp_rec_args(tail(ps), tail(as_), map_put(pm, pn, (sym("bad") if (v is None) else (sym("bad") if al_eq(cur, sym("bad")) else cons(v, cur)))))
 
+# Scan terminator block-ref arguments for non-entry, non-handler, non-inst-target blocks into `pm`.
 # local
-def xa_air_r3lp_scan_targs(tas, bi, blks, pm):
+def xa_air_r3lp_scan_targs(tas, bi, blks, it, pm):
     if (tas is None):
         return pm
     else:
         op = head(tas)
         tg = xa_air_v_op_tag(op)
         if al_eq(tg, sym("blk-ref")):
-            bid = bi.get(str(xa_air_v_op_arg1(op)))
-            return xa_air_r3lp_scan_targs(tail(tas), bi, blks, (
-                pm
-                if (bid is None)
-                else xa_air_r3lp_rec_args(xa_air_blk_params(al_vec_ref(blks, bid)), nth(2, op), pm)
-            ))
+            bnm = str(xa_air_v_op_arg1(op))
+            bid = bi.get(bnm)
+            blk = (al_vec_ref(blks, bid) if ((not (bid is None)) and (bid > 0) and (not (bnm in it))) else None)
+            ok = (
+                al_bool((not (blk is None))) and
+                al_bool((not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))))
+            )
+            return xa_air_r3lp_scan_targs(tail(tas), bi, blks, it, (xa_air_r3lp_rec_args(xa_air_blk_params(blk), nth(2, op), pm) if al_truthy(ok) else pm))
         elif al_eq(tg, sym("sw-arm")):
-            return xa_air_r3lp_scan_targs(cons(nth(2, op), tail(tas)), bi, blks, pm)
+            return xa_air_r3lp_scan_targs(cons(nth(2, op), tail(tas)), bi, blks, it, pm)
         else:
-            return xa_air_r3lp_scan_targs(tail(tas), bi, blks, pm)
+            return xa_air_r3lp_scan_targs(tail(tas), bi, blks, it, pm)
 
+# Accumulate incoming terminator arguments per non-entry block param using precomputed `it` inst-target set.
 # local
-def xa_air_r3lp_scan_blks(blks: list[Any], b: int, nb: int, bi, pm):
+def xa_air_r3lp_scan_blks_it(blks: list[Any], b: int, nb: int, bi, it, pm):
     if (b >= nb):
         return pm
     else:
         tm = xa_air_blk_term(al_vec_ref(blks, b))
-        return xa_air_r3lp_scan_blks(blks, al_wrap((b + 1)), nb, bi, (pm if (tm is None) else xa_air_r3lp_scan_targs(xa_air_term_args(tm), bi, blks, pm)))
+        return xa_air_r3lp_scan_blks_it(blks, al_wrap((b + 1)), nb, bi, it, (pm if (tm is None) else xa_air_r3lp_scan_targs(xa_air_term_args(tm), bi, blks, it, pm)))
+
+# Collect incoming terminator args for non-entry, non-handler, non-inst-target block params across `blks`.
+# local
+def xa_air_r3lp_scan_blks(blks: list[Any], b: int, nb: int, bi, pm):
+    return xa_air_r3lp_scan_blks_it(blks, b, nb, bi, xa_air_dbp_inst_tgts_blks(blks, 0, nb, {}), pm)
 
 # local
 def xa_air_r3lp_in_eq_p(vs, eqm, pn):
@@ -2608,12 +2617,12 @@ def xa_air_r3lp_collect_step(fns, ptw_m, bad_m, lp_m, chg):
             if al_truthy(ok0)
             else None
         )
-        p0_eds = (pm.get(p0nm) if al_truthy(ok0) else None)
-        b0_ok = (
-            True
-            if (p0_eds is None)
-            else (xa_air_r3lp_in_eq_p(p0_eds, eqm, p0nm) if (not al_eq(p0_eds, sym("bad"))) else None)
+        p0_eds = (
+            xa_air_uiv_in_edges(blks, 0, nb, str(xa_air_blk_name(blks[0])), 0, None)
+            if al_truthy(ok0)
+            else None
         )
+        b0_ok = (True if (p0_eds is None) else xa_air_r3lp_eds_in_eqm_p(p0_eds, eqm))
         ok = (
             (xa_air_r3lp_blks_ret0_p(blks, 0, nb, nm, lp_m, eqm) if al_truthy(b0_ok) else None)
             if al_truthy(ok0)
@@ -2904,7 +2913,11 @@ def xa_air_r3lp_rw_blks(blks: list[Any], b: int, nb: int, lmap, acc, chg):
         return cons(xa_air_list_to_vec(reverse(acc)), chg)
     else:
         blk = al_vec_ref(blks, b)
-        rp = xa_air_r3lp_rw_ps(xa_air_blk_params(blk), lmap, None, None)
+        rp = (
+            cons(xa_air_blk_params(blk), None)
+            if al_num_eq(b, 0)
+            else xa_air_r3lp_rw_ps(xa_air_blk_params(blk), lmap, None, None)
+        )
         ri = xa_air_r3lp_rw_is(xa_air_blk_insts(blk), 0, al_len(xa_air_blk_insts(blk)), lmap, None, None)
         c1 = al_or(tail(rp), lambda: tail(ri))
         nbk = (

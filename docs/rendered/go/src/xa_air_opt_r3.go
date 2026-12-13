@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 301 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 302 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2659,43 +2659,56 @@ func xaAirR3lpRecArgs(ps any, as any, pm any) any {
 	}
 }
 
+// Scan terminator block-ref arguments for non-entry, non-handler, non-inst-target blocks into `pm`.
 // local
-func xaAirR3lpScanTargs(tas any, bi any, blks any, pm any) any {
+func xaAirR3lpScanTargs(tas any, bi any, blks any, it any, pm any) any {
 	if (tas == nil) {
 		return pm
 	} else {
 		op := alHead(tas)
 		tg := xaAirVOpTag(op)
 		if alEq(tg, alSym("blk-ref")) {
-			bid := alGet(bi, alStr(xaAirVOpArg1(op)))
+			bnm := alStr(xaAirVOpArg1(op))
+			bid := alGet(bi, bnm)
+			blk := func() any { if ((!(bid == nil)) && (bid > 0) && (!(alHas(it, bnm)))) { return alVecRef(blks, bid) }; return nil }()
+			ok := ((!(blk == nil)) && (!(alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")))))
 			return xaAirR3lpScanTargs(
 				alTail(tas),
 				bi,
 				blks,
-				func() any { if (bid == nil) { return pm }; return xaAirR3lpRecArgs(xaAirBlkParams(alVecRef(blks, bid)), nth(2, op), pm) }(),
+				it,
+				func() any { if alTruthy(ok) { return xaAirR3lpRecArgs(xaAirBlkParams(blk), nth(2, op), pm) }; return pm }(),
 			)
 		} else if alEq(tg, alSym("sw-arm")) {
-			return xaAirR3lpScanTargs(alCons(nth(2, op), alTail(tas)), bi, blks, pm)
+			return xaAirR3lpScanTargs(alCons(nth(2, op), alTail(tas)), bi, blks, it, pm)
 		} else {
-			return xaAirR3lpScanTargs(alTail(tas), bi, blks, pm)
+			return xaAirR3lpScanTargs(alTail(tas), bi, blks, it, pm)
 		}
 	}
 }
 
+// Accumulate incoming terminator arguments per non-entry block param using precomputed `it` inst-target set.
 // local
-func xaAirR3lpScanBlks(blks []any, b int64, nb int64, bi any, pm any) any {
+func xaAirR3lpScanBlksIt(blks []any, b int64, nb int64, bi any, it any, pm any) any {
 	if (b >= nb) {
 		return pm
 	} else {
 		tm := xaAirBlkTerm(alVecRef(blks, b))
-		return xaAirR3lpScanBlks(
+		return xaAirR3lpScanBlksIt(
 			blks,
 			alWrap((b + 1)),
 			nb,
 			bi,
-			func() any { if (tm == nil) { return pm }; return xaAirR3lpScanTargs(xaAirTermArgs(tm), bi, blks, pm) }(),
+			it,
+			func() any { if (tm == nil) { return pm }; return xaAirR3lpScanTargs(xaAirTermArgs(tm), bi, blks, it, pm) }(),
 		)
 	}
+}
+
+// Collect incoming terminator args for non-entry, non-handler, non-inst-target block params across `blks`.
+// local
+func xaAirR3lpScanBlks(blks []any, b int64, nb int64, bi any, pm any) any {
+	return xaAirR3lpScanBlksIt(blks, b, nb, bi, xaAirDbpInstTgtsBlks(blks, 0, nb, map[any]any{}), pm)
 }
 
 // local
@@ -3297,13 +3310,8 @@ func xaAirR3lpCollectStep(fns any, ptwM any, badM any, lpM any, chg any) any {
 		)
 		pm := func() any { if alTruthy(ok0) { return xaAirR3lpScanBlks(blks, 0, nb, xaAirFnBlkidx(fn), map[any]any{}) }; return nil }()
 		eqm := func() any { if alTruthy(ok0) { return xaAirR3lpEqFix(blks, nb, lpM, mapKeys(pm), pm, alPut(map[any]any{}, p0nm, true), 8) }; return nil }()
-		p0Eds := func() any { if alTruthy(ok0) { return alGet(pm, p0nm) }; return nil }()
-		b0Ok := alOr(
-			(p0Eds == nil),
-			func() any {
-				return alAnd((!(alEq(p0Eds, alSym("bad")))), func() any { return xaAirR3lpInEqP(p0Eds, eqm, p0nm) })
-			},
-		)
+		p0Eds := func() any { if alTruthy(ok0) { return xaAirUivInEdges(blks, 0, nb, alStr(xaAirBlkName(alVecRef(blks, 0))), 0, nil) }; return nil }()
+		b0Ok := alOr((p0Eds == nil), func() any { return xaAirR3lpEdsInEqmP(p0Eds, eqm) })
 		ok := alAnd(
 			ok0,
 			func() any {
@@ -3640,7 +3648,7 @@ func xaAirR3lpRwBlks(blks []any, b int64, nb int64, lmap any, acc any, chg any) 
 		return alCons(xaAirListToVec(reverse(acc)), chg)
 	} else {
 		blk := alVecRef(blks, b)
-		rp := xaAirR3lpRwPs(xaAirBlkParams(blk), lmap, nil, nil)
+		rp := func() any { if (b == 0) { return alCons(xaAirBlkParams(blk), nil) }; return xaAirR3lpRwPs(xaAirBlkParams(blk), lmap, nil, nil) }()
 		ri := xaAirR3lpRwIs(xaAirBlkInsts(blk), 0, alLen(xaAirBlkInsts(blk)), lmap, nil, nil)
 		c1 := alOr(alTail(rp), func() any { return alTail(ri) })
 		nbk := func() any {

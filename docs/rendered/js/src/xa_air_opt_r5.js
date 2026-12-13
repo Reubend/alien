@@ -5200,7 +5200,11 @@ function xaAirR6mRwBlks(blks, b, nb, km, acc, chg) {
     return cons((al_truthy(chg) ? xaAirListToVec(reverse(acc)) : blks), chg);
   } else {
     const blk = al_vec_ref(blks, b);
-    const rp = xaAirR6mRwPs(xaAirBlkParams(blk), km, null, null);
+    const rp = (
+      (b === 0n)
+        ? cons(xaAirBlkParams(blk), null)
+        : xaAirR6mRwPs(xaAirBlkParams(blk), km, null, null)
+    );
     const ri = xaAirR6mRwIs(xaAirBlkInsts(blk), 0n, al_len(xaAirBlkInsts(blk)), km, null, null);
     const c1 = al_or(tail(rp), () => tail(ri));
     const nbk = (

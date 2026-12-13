@@ -5833,7 +5833,7 @@ private fun xaAirR6mRwBlks(blks: List<Any?>, b: Long, nb: Long, km: Any?, acc: A
         return Pair(if (chg != null) xaAirListToVec(reverse(acc)) else blks, chg)
     } else {
         val blk = blks[b.toInt()]
-        val rp = xaAirR6mRwPs(xaAirBlkParams(blk), km, null, null)
+        val rp = if (b == 0L) Pair(xaAirBlkParams(blk), null) else xaAirR6mRwPs(xaAirBlkParams(blk), km, null, null)
         val ri = xaAirR6mRwIs(xaAirBlkInsts(blk), 0L, xaAirBlkInsts(blk).size, km, null, null)
         val c1 = (rp.second != null || ri.second != null)
         val nbk = run {

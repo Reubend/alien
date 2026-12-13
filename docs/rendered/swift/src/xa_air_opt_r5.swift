@@ -5367,7 +5367,7 @@ private func xaAirR6mRwBlks(_ blks: [Any], _ b: Int64, _ nb: Int64, _ km: Any?, 
         return ((chg != nil ? xaAirListToVec(reverse(acc)) : blks), chg)
     } else {
         let blk = blks[b]
-        let rp = xaAirR6mRwPs(xaAirBlkParams(blk), km, nil, nil)
+        let rp = (b == 0 ? (xaAirBlkParams(blk), nil) : xaAirR6mRwPs(xaAirBlkParams(blk), km, nil, nil))
         let ri = xaAirR6mRwIs(xaAirBlkInsts(blk), 0, Int64(xaAirBlkInsts(blk).count), km, nil, nil)
         let c1 = (rp.1 != nil || ri.1 != nil)
         let nbk = ({

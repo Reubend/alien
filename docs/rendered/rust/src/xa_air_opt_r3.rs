@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 301 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 302 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2340,36 +2340,51 @@ fn xa_air_r3lp_rec_args(ps: Val, as_: Val, pm: Val) -> Val {
     }
 }
 
+/// Scan terminator block-ref arguments for non-entry, non-handler, non-inst-target blocks into `pm`.
 // local
-fn xa_air_r3lp_scan_targs(tas: Val, bi: Val, blks: Val, pm: Val) -> Val {
+fn xa_air_r3lp_scan_targs(tas: Val, bi: Val, blks: Val, it: Val, pm: Val) -> Val {
     if tas.is_none() {
         pm
     } else {
         let op = head(tas);
         let tg = xa_air_v_op_tag(op);
         if al_eq(tg, sym("blk-ref")) {
-            let bid = bi.get(xa_air_v_op_arg1(op).to_string());
-            xa_air_r3lp_scan_targs(tail(tas), bi, blks, if bid.is_none() {
-                pm
+            let bnm = xa_air_v_op_arg1(op).to_string();
+            let bid = bi.get(bnm);
+            let blk = if ((!bid.is_none()) && (bid > 0) && (!it.contains_key(bnm))) {
+                al_vec_ref(blks, bid)
             } else {
-                xa_air_r3lp_rec_args(xa_air_blk_params(al_vec_ref(blks, bid)), nth(2, op), pm)
+                None
+            };
+            let ok = ((!blk.is_none()) && (!(al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))))));
+            xa_air_r3lp_scan_targs(tail(tas), bi, blks, it, if al_truthy(&(ok)) {
+                xa_air_r3lp_rec_args(xa_air_blk_params(blk), nth(2, op), pm)
+            } else {
+                pm
             })
         } else if al_eq(tg, sym("sw-arm")) {
-            xa_air_r3lp_scan_targs(cons(nth(2, op), tail(tas)), bi, blks, pm)
+            xa_air_r3lp_scan_targs(cons(nth(2, op), tail(tas)), bi, blks, it, pm)
         } else {
-            xa_air_r3lp_scan_targs(tail(tas), bi, blks, pm)
+            xa_air_r3lp_scan_targs(tail(tas), bi, blks, it, pm)
         }
     }
 }
 
+/// Accumulate incoming terminator arguments per non-entry block param using precomputed `it` inst-target set.
 // local
-fn xa_air_r3lp_scan_blks(blks: Vec<Val>, b: i64, nb: i64, bi: Val, pm: Val) -> Val {
+fn xa_air_r3lp_scan_blks_it(blks: Vec<Val>, b: i64, nb: i64, bi: Val, it: Val, pm: Val) -> Val {
     if (b >= nb) {
         pm
     } else {
         let tm = xa_air_blk_term(al_vec_ref(blks, b));
-        xa_air_r3lp_scan_blks(blks, al_wrap((b + 1)), nb, bi, (if tm.is_none() { pm } else { xa_air_r3lp_scan_targs(xa_air_term_args(tm), bi, blks, pm) }))
+        xa_air_r3lp_scan_blks_it(blks, al_wrap((b + 1)), nb, bi, it, (if tm.is_none() { pm } else { xa_air_r3lp_scan_targs(xa_air_term_args(tm), bi, blks, it, pm) }))
     }
+}
+
+/// Collect incoming terminator args for non-entry, non-handler, non-inst-target block params across `blks`.
+// local
+fn xa_air_r3lp_scan_blks(blks: Vec<Val>, b: i64, nb: i64, bi: Val, pm: Val) -> Val {
+    xa_air_r3lp_scan_blks_it(blks, b, nb, bi, xa_air_dbp_inst_tgts_blks(blks, 0, nb, HashMap::new()), pm)
 }
 
 // local
@@ -2927,12 +2942,12 @@ fn xa_air_r3lp_collect_step(fns: Val, ptw_m: Val, bad_m: Val, lp_m: Val, chg: Va
         } else {
             None
         };
-        let p0_eds = (if al_truthy(&(ok0)) { pm.get(p0nm) } else { None });
-        let b0_ok = if p0_eds.is_none() {
-            true
+        let p0_eds = if al_truthy(&(ok0)) {
+            xa_air_uiv_in_edges(blks, 0, nb, xa_air_blk_name(blks[0]).to_string(), 0, None)
         } else {
-            (if (!(al_eq(p0_eds, sym("bad")))) { xa_air_r3lp_in_eq_p(p0_eds, eqm, p0nm) } else { None })
+            None
         };
+        let b0_ok = (if p0_eds.is_none() { true } else { xa_air_r3lp_eds_in_eqm_p(p0_eds, eqm) });
         let ok = if al_truthy(&(ok0)) {
             (if al_truthy(&(b0_ok)) { xa_air_r3lp_blks_ret0_p(blks, 0, nb, nm, lp_m, eqm) } else { None })
         } else {
@@ -3264,7 +3279,11 @@ fn xa_air_r3lp_rw_blks(blks: Vec<Val>, b: i64, nb: i64, lmap: Val, acc: Val, chg
         cons(xa_air_list_to_vec(reverse(acc)), chg)
     } else {
         let blk = al_vec_ref(blks, b);
-        let rp = xa_air_r3lp_rw_ps(xa_air_blk_params(blk), lmap, None, None);
+        let rp = if (b == 0) {
+            cons(xa_air_blk_params(blk), None)
+        } else {
+            xa_air_r3lp_rw_ps(xa_air_blk_params(blk), lmap, None, None)
+        };
         let ri = xa_air_r3lp_rw_is(xa_air_blk_insts(blk), 0, xa_air_blk_insts(blk).len(), lmap, None, None);
         let c1 = al_or(tail(rp), || tail(ri));
         let nbk = if al_truthy(&(c1)) {

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 301 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 302 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3502,53 +3502,64 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// Scan terminator block-ref arguments for non-entry, non-handler, non-inst-target blocks into `pm`.
 // local
-[[nodiscard]] AlVal xa_air_r3lp_scan_targs(auto tas, auto bi, auto blks, auto pm) {
+[[nodiscard]] AlVal xa_air_r3lp_scan_targs(auto tas, auto bi, auto blks, auto it, auto pm) {
   if (al_is_null(tas)) {
     return pm;
   } else {
     const auto op = al_head(tas);
     const auto tg = xa_air_v_op_tag(op);
     if (al_eq(tg, al_sym("blk-ref"))) {
-      const auto bid = al_get(bi, al_str(xa_air_v_op_arg1(op)));
+      const auto bnm = al_str(xa_air_v_op_arg1(op));
+      const auto bid = al_get(bi, bnm);
+      const auto blk = al_if(((!al_is_null(bid)) && (bid > int64_t{0}) && (!(al_has(it, bnm)))), [&]() { return al_vec_ref(blks, bid); }, [&]() { return nullptr; });
+      const auto ok = ((!al_is_null(blk)) &&
+        (!(al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler")))));
       return xa_air_r3lp_scan_targs(
         al_tail(tas),
         bi,
         blks,
-        [&]() -> AlVal {
-          if (al_is_null(bid)) {
-            return pm;
-          } else {
-            return xa_air_r3lp_rec_args(
-              xa_air_blk_params(al_vec_ref(blks, bid)),
-              al_nth(int64_t{2}, op),
-              pm
-            );
-          }
-        }()
+        it,
+        al_if(al_truthy(ok), [&]() { return xa_air_r3lp_rec_args(xa_air_blk_params(blk), al_nth(int64_t{2}, op), pm); }, [&]() { return pm; })
       );
     } else if (al_eq(tg, al_sym("sw-arm"))) {
-      return xa_air_r3lp_scan_targs(al_cons(al_nth(int64_t{2}, op), al_tail(tas)), bi, blks, pm);
+      return xa_air_r3lp_scan_targs(al_cons(al_nth(int64_t{2}, op), al_tail(tas)), bi, blks, it, pm);
     } else {
-      return xa_air_r3lp_scan_targs(al_tail(tas), bi, blks, pm);
+      return xa_air_r3lp_scan_targs(al_tail(tas), bi, blks, it, pm);
     }
   }
 }
 
+/// Accumulate incoming terminator arguments per non-entry block param using precomputed `it` inst-target set.
 // local
-[[nodiscard]] AlVal xa_air_r3lp_scan_blks(std::vector<AlVal> blks, int64_t b, int64_t nb, auto bi, auto pm) {
+[[nodiscard]] AlVal xa_air_r3lp_scan_blks_it(std::vector<AlVal> blks, int64_t b, int64_t nb, auto bi, auto it, auto pm) {
   if (b >= nb) {
     return pm;
   } else {
     const auto tm = xa_air_blk_term(al_vec_ref(blks, b));
-    return xa_air_r3lp_scan_blks(
+    return xa_air_r3lp_scan_blks_it(
       blks,
       al_fx_add(b, int64_t{1}),
       nb,
       bi,
-      al_if(al_is_null(tm), [&]() { return pm; }, [&]() { return xa_air_r3lp_scan_targs(xa_air_term_args(tm), bi, blks, pm); })
+      it,
+      al_if(al_is_null(tm), [&]() { return pm; }, [&]() { return xa_air_r3lp_scan_targs(xa_air_term_args(tm), bi, blks, it, pm); })
     );
   }
+}
+
+/// Collect incoming terminator args for non-entry, non-handler, non-inst-target block params across `blks`.
+// local
+[[nodiscard]] AlVal xa_air_r3lp_scan_blks(std::vector<AlVal> blks, int64_t b, int64_t nb, auto bi, auto pm) {
+  return xa_air_r3lp_scan_blks_it(
+    blks,
+    b,
+    nb,
+    bi,
+    xa_air_dbp_inst_tgts_blks(blks, int64_t{0}, nb, AlMap{}),
+    pm
+  );
 }
 
 // local
@@ -4196,18 +4207,21 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return nullptr;
       }
     }();
-    const auto p0_eds = al_if(al_truthy(ok0), [&]() { return al_get(pm, p0nm); }, [&]() { return nullptr; });
-    const auto b0_ok = al_or(
-      al_is_null(p0_eds),
-      [&]() -> AlVal {
-        return al_and(
-          (!(al_eq(p0_eds, al_sym("bad")))),
-          [&]() -> AlVal {
-            return xa_air_r3lp_in_eq_p(p0_eds, eqm, p0nm);
-          }
+    const auto p0_eds = [&]() -> AlVal {
+      if (al_truthy(ok0)) {
+        return xa_air_uiv_in_edges(
+          blks,
+          int64_t{0},
+          nb,
+          al_str(xa_air_blk_name(al_at_c<0>(blks))),
+          int64_t{0},
+          nullptr
         );
+      } else {
+        return nullptr;
       }
-    );
+    }();
+    const auto b0_ok = al_or(al_is_null(p0_eds), [&]() -> AlVal { return xa_air_r3lp_eds_in_eqm_p(p0_eds, eqm); });
     const auto ok = al_and(
       ok0,
       [&]() -> AlVal {
@@ -4592,7 +4606,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return al_cons(xa_air_list_to_vec(al_reverse(acc)), chg);
   } else {
     const auto blk = al_vec_ref(blks, b);
-    const auto rp = xa_air_r3lp_rw_ps(xa_air_blk_params(blk), lmap, nullptr, nullptr);
+    const auto rp = al_if((b == int64_t{0}), [&]() { return al_cons(xa_air_blk_params(blk), nullptr); }, [&]() { return xa_air_r3lp_rw_ps(xa_air_blk_params(blk), lmap, nullptr, nullptr); });
     const auto ri = xa_air_r3lp_rw_is(
       xa_air_blk_insts(blk),
       int64_t{0},

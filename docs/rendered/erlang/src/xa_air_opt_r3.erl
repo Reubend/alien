@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 301 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 302 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_opt_r3_unbox_cbound_iv_fn/1, xa_air_r3sd_ops_in_p/2, xa_air_r3sd_raw_blks/4, xa_air_opt_r3_order_latch_fn/1, xa_air_r3_ptw_twins_map/1, xa_air_r3ip_pwf_name_p/1, xa_air_opt_r3_inl_pwf_fns/1, xa_air_opt_r2_post_fn/1, xa_air_opt_r2_post_mod/1, xa_air_opt_r3_sink_dom_fn/1, xa_air_opt_r3_split_dom_ule_fn/1, xa_air_r3lp_fn_hdr_safe_p_ex/5, xa_air_opt_r3_prop_len_ret_fns/1, xa_air_opt_r3_dead_storex_fn/1, xa_air_opt_r3_fold_i32_cmp_fn/1, xa_air_opt_r3_pred_st_fwd_fn/1, xa_air_opt_r3_dom_sar3_fn/1, xa_air_opt_r3_wrap_cse_fn/1, xa_air_r2v_f64_lim_scan/3, xa_air_r2v_build_ld_maps/7, xa_air_opt_r3_fix_i32_param_fn/1, xa_air_r1_shl_imm_add_p/3, xa_air_opt_r3_ipa_i32_pwf_fns/1, xa_air_opt_r3_win_guard_fn/1, xa_air_opt_r3_ml_unbox_iv_fn/1, xa_air_opt_r3_state_split_fn/1, xa_air_opt_r3_ml_bce_fn/1, xa_air_opt_r3_hoist_len_sub_fn/1, xa_air_opt_r3_ml_loop_fn/1, xa_air_opt_r3_drop_dup_bce_fn/1]).
 
@@ -2597,49 +2597,66 @@ xa_air_r3lp_rec_args(Ps, As, Pm) ->
             )
     end.
 
+%% Scan terminator block-ref arguments for non-entry, non-handler, non-inst-target blocks into `pm`.
 % local
-xa_air_r3lp_scan_targs(Tas, Bi, Blks, Pm) ->
+xa_air_r3lp_scan_targs(Tas, Bi, Blks, It, Pm) ->
     case (Tas =:= nil orelse Tas =:= []) of
         true -> Pm;
         false ->
             Op = al_car(Tas),
             Tg = xa_air_v_op_tag(Op),
             case (Tg =:= 'blk-ref') of
-                true -> Bid = maps:get(al_str(xa_air_v_op_arg1(Op)), Bi, nil),
+                true -> Bnm = al_str(xa_air_v_op_arg1(Op)),
+                Bid = maps:get(Bnm, Bi, nil),
+                Blk = case ((not (Bid =:= nil orelse Bid =:= [])) andalso (Bid > 0) andalso (not maps:is_key(Bnm, It))) of
+                    true -> al_at(Blks, Bid);
+                    false -> nil
+                end,
+                Ok = ((not (Blk =:= nil orelse Blk =:= [])) andalso
+                    (not al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(Blk), "handler")))),
                 xa_air_r3lp_scan_targs(
                     al_cdr(Tas),
                     Bi,
                     Blks,
-                    case (Bid =:= nil orelse Bid =:= []) of
-                        true -> Pm;
-                        false -> xa_air_r3lp_rec_args(xa_air_blk_params(al_at(Blks, Bid)), al_nth(2, Op), Pm)
+                    It,
+                    case al_truthy(Ok) of
+                        true -> xa_air_r3lp_rec_args(xa_air_blk_params(Blk), al_nth(2, Op), Pm);
+                        false -> Pm
                     end
                 );
                 false -> case (Tg =:= 'sw-arm') of
-                    true -> xa_air_r3lp_scan_targs(al_cons(al_nth(2, Op), al_cdr(Tas)), Bi, Blks, Pm);
-                    false -> xa_air_r3lp_scan_targs(al_cdr(Tas), Bi, Blks, Pm)
+                    true -> xa_air_r3lp_scan_targs(al_cons(al_nth(2, Op), al_cdr(Tas)), Bi, Blks, It, Pm);
+                    false -> xa_air_r3lp_scan_targs(al_cdr(Tas), Bi, Blks, It, Pm)
                 end
             end
     end.
 
+%% Accumulate incoming terminator arguments per non-entry block param using precomputed `it` inst-target set.
 % local
-% -spec xa_air_r3lp_scan_blks(list(), integer(), integer(), any(), any()) -> any().
-xa_air_r3lp_scan_blks(Blks, B, Nb, Bi, Pm) ->
+% -spec xa_air_r3lp_scan_blks_it(list(), integer(), integer(), any(), any(), any()) -> any().
+xa_air_r3lp_scan_blks_it(Blks, B, Nb, Bi, It, Pm) ->
     case (B >= Nb) of
         true -> Pm;
         false ->
             Tm = xa_air_blk_term(al_at(Blks, B)),
-            xa_air_r3lp_scan_blks(
+            xa_air_r3lp_scan_blks_it(
                 Blks,
                 al_wrap((B + 1)),
                 Nb,
                 Bi,
+                It,
                 case (Tm =:= nil orelse Tm =:= []) of
                     true -> Pm;
-                    false -> xa_air_r3lp_scan_targs(xa_air_term_args(Tm), Bi, Blks, Pm)
+                    false -> xa_air_r3lp_scan_targs(xa_air_term_args(Tm), Bi, Blks, It, Pm)
                 end
             )
     end.
+
+%% Collect incoming terminator args for non-entry, non-handler, non-inst-target block params across `blks`.
+% local
+% -spec xa_air_r3lp_scan_blks(list(), integer(), integer(), any(), any()) -> any().
+xa_air_r3lp_scan_blks(Blks, B, Nb, Bi, Pm) ->
+    xa_air_r3lp_scan_blks_it(Blks, B, Nb, Bi, xa_air_dbp_inst_tgts_blks(Blks, 0, Nb, #{}), Pm).
 
 % local
 xa_air_r3lp_in_eq_p(Vs, Eqm, Pn) ->
@@ -3221,13 +3238,13 @@ xa_air_r3lp_collect_step(Fns, PtwM, BadM, LpM, Chg) ->
                 false -> nil
             end,
             P0Eds = case al_truthy(Ok0) of
-                true -> maps:get(P0nm, Pm, nil);
+                true -> xa_air_uiv_in_edges(Blks, 0, Nb, al_str(xa_air_blk_name(al_at(Blks, 0))), 0, nil);
                 false -> nil
             end,
             B0Ok = case (P0Eds =:= nil orelse P0Eds =:= []) of
                 AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
                 _ ->
-                    case (not (P0Eds =:= bad)) of true -> xa_air_r3lp_in_eq_p(P0Eds, Eqm, P0nm); false -> nil end
+                    xa_air_r3lp_eds_in_eqm_p(P0Eds, Eqm)
             end,
             Ok = case al_truthy(Ok0) of
                 true ->
@@ -3591,7 +3608,10 @@ xa_air_r3lp_rw_blks(Blks, B, Nb, Lmap, Acc, Chg) ->
         true -> al_cons(xa_air_list_to_vec(lists:reverse(Acc)), Chg);
         false ->
             Blk = al_at(Blks, B),
-            Rp = xa_air_r3lp_rw_ps(xa_air_blk_params(Blk), Lmap, nil, nil),
+            Rp = case (B =:= 0) of
+                true -> [xa_air_blk_params(Blk)];
+                false -> xa_air_r3lp_rw_ps(xa_air_blk_params(Blk), Lmap, nil, nil)
+            end,
             Ri = xa_air_r3lp_rw_is(xa_air_blk_insts(Blk), 0, al_len(xa_air_blk_insts(Blk)), Lmap, nil, nil),
             C1 = case al_cdr(Rp) of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> al_cdr(Ri) end,
             Nbk = case al_truthy(C1) of

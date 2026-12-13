@@ -406432,22 +406432,30 @@ pH U2 ^ !pH0 xA8w
             ((null v) 'bad)
             ((eq cur 'bad) 'bad)
             (t (cons v cur))))))))
-(def- xa-air-r3lp-scan-targs (tas bi blks pm)
+;; Scan terminator block-ref arguments for non-entry, non-handler, non-inst-target blocks into `pm`.
+(def- xa-air-r3lp-scan-targs (tas bi blks it pm)
   (if (null tas) pm
     (let* ((op (car tas)) (tg (xa-air-v-op-tag op)))
       (cond
         ((eq tg 'blk-ref)
-         (let ((bid (get bi (str (xa-air-v-op-arg1 op)))))
-           (xa-air-r3lp-scan-targs (cdr tas) bi blks
-             (if (null bid) pm (xa-air-r3lp-rec-args (xa-air-blk-params (vec-ref blks bid)) (nth 2 op) pm)))))
+         (let* ((bnm (str (xa-air-v-op-arg1 op))) (bid (get bi bnm))
+                (blk (if (and (not (null bid)) (fx> bid 0) (not (has it bnm))) (vec-ref blks bid) nil))
+                (ok (and (not (null blk))
+                         (not (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler")))))
+           (xa-air-r3lp-scan-targs (cdr tas) bi blks it
+             (if ok (xa-air-r3lp-rec-args (xa-air-blk-params blk) (nth 2 op) pm) pm))))
         ((eq tg 'sw-arm)
-         (xa-air-r3lp-scan-targs (cons (nth 2 op) (cdr tas)) bi blks pm))
-        (t (xa-air-r3lp-scan-targs (cdr tas) bi blks pm))))))
-(def- xa-air-r3lp-scan-blks ((blks vec) (b i64) (nb i64) bi pm)
+         (xa-air-r3lp-scan-targs (cons (nth 2 op) (cdr tas)) bi blks it pm))
+        (t (xa-air-r3lp-scan-targs (cdr tas) bi blks it pm))))))
+;; Accumulate incoming terminator arguments per non-entry block param using precomputed `it` inst-target set.
+(def- xa-air-r3lp-scan-blks-it ((blks vec) (b i64) (nb i64) bi it pm)
   (if (fx>= b nb) pm
     (let ((tm (xa-air-blk-term (vec-ref blks b))))
-      (xa-air-r3lp-scan-blks blks (fx+ b 1) nb bi
-        (if (null tm) pm (xa-air-r3lp-scan-targs (xa-air-term-args tm) bi blks pm))))))
+      (xa-air-r3lp-scan-blks-it blks (fx+ b 1) nb bi it
+        (if (null tm) pm (xa-air-r3lp-scan-targs (xa-air-term-args tm) bi blks it pm))))))
+;; Collect incoming terminator args for non-entry, non-handler, non-inst-target block params across `blks`.
+(def- xa-air-r3lp-scan-blks ((blks vec) (b i64) (nb i64) bi pm)
+  (xa-air-r3lp-scan-blks-it blks b nb bi (xa-air-dbp-inst-tgts-blks blks 0 nb (map)) pm))
 (def- xa-air-r3lp-in-eq-p (vs eqm pn)
   (cond ((null vs) t)
         ((or (equal (car vs) pn) (has eqm (car vs))) (xa-air-r3lp-in-eq-p (cdr vs) eqm pn))
@@ -406647,8 +406655,8 @@ pH U2 ^ !pH0 xA8w
            (pm (if ok0 (xa-air-r3lp-scan-blks blks 0 nb (xa-air-fn-blkidx fn) (map)) nil))
            (eqm (if ok0 (xa-air-r3lp-eq-fix blks nb lp-m (map-keys pm) pm (put (map) p0nm t) 8) nil))
            ;; Also verify block-0 back-edges (if any) pass only `eqm` values into `p0nm` (never swapping vectors!).
-           (p0-eds (if ok0 (get pm p0nm) nil))
-           (b0-ok (or (null p0-eds) (and (not (eq p0-eds 'bad)) (xa-air-r3lp-in-eq-p p0-eds eqm p0nm))))
+           (p0-eds (if ok0 (xa-air-uiv-in-edges blks 0 nb (str (xa-air-blk-name (vec-ref blks 0))) 0 nil) nil))
+           (b0-ok (or (null p0-eds) (xa-air-r3lp-eds-in-eqm-p p0-eds eqm)))
            (ok (and ok0 b0-ok (xa-air-r3lp-blks-ret0-p blks 0 nb nm lp-m eqm))))
       (xa-air-r3lp-collect-step (cdr fns) ptw-m bad-m (if ok (put lp-m nm t) lp-m) (or chg ok)))))
 (def- xa-air-r3lp-collect (fns ptw-m bad-m lp-m (rem i64))
@@ -406765,7 +406773,7 @@ pH U2 ^ !pH0 xA8w
 (def- xa-air-r3lp-rw-blks ((blks vec) (b i64) (nb i64) lmap acc chg)
   (if (fx>= b nb) (cons (xa-air-list-to-vec (reverse acc)) chg)
     (let* ((blk (vec-ref blks b))
-           (rp (xa-air-r3lp-rw-ps (xa-air-blk-params blk) lmap nil nil))
+           (rp (if (fx= b 0) (cons (xa-air-blk-params blk) nil) (xa-air-r3lp-rw-ps (xa-air-blk-params blk) lmap nil nil)))
            (ri (xa-air-r3lp-rw-is (xa-air-blk-insts blk) 0 (vec-len (xa-air-blk-insts blk)) lmap nil nil))
            (c1 (or (cdr rp) (cdr ri)))
            (nbk (if c1 (xa-air-mk-blk b (xa-air-blk-name blk) (if (cdr rp) (car rp) (xa-air-blk-params blk))
@@ -414092,7 +414100,7 @@ pH U2 ^ !pH0 xA8w
 (def- xa-air-r6m-rw-blks ((blks vec) (b i64) (nb i64) km acc chg)
   (if (fx>= b nb) (cons (if chg (xa-air-list-to-vec (reverse acc)) blks) chg)
     (let* ((blk (vec-ref blks b))
-           (rp (xa-air-r6m-rw-ps (xa-air-blk-params blk) km nil nil))
+           (rp (if (fx= b 0) (cons (xa-air-blk-params blk) nil) (xa-air-r6m-rw-ps (xa-air-blk-params blk) km nil nil)))
            (ri (xa-air-r6m-rw-is (xa-air-blk-insts blk) 0 (vec-len (xa-air-blk-insts blk)) km nil nil))
            (c1 (or (cdr rp) (cdr ri)))
            (nbk (if c1

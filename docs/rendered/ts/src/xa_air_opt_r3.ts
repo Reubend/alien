@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 301 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 302 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2281,32 +2281,46 @@ function xaAirR3lpRecArgs(ps: unknown, as: unknown, pm: unknown): unknown {
   }
 }
 
+/** Scan terminator block-ref arguments for non-entry, non-handler, non-inst-target blocks into `pm`. */
 // local
-function xaAirR3lpScanTargs(tas: unknown, bi: unknown, blks: unknown, pm: unknown): unknown {
+function xaAirR3lpScanTargs(tas: unknown, bi: unknown, blks: unknown, it: unknown, pm: unknown): unknown {
   if ((tas === null)) {
     return pm;
   } else {
     const op = head(tas);
     const tg = xaAirVOpTag(op);
     if (al_eq(tg, sym("blk-ref"))) {
-      const bid = (bi.get(al_str(xaAirVOpArg1(op))) ?? null);
-      return xaAirR3lpScanTargs(tail(tas), bi, blks, ((bid === null) ? pm : xaAirR3lpRecArgs(xaAirBlkParams(al_vec_ref(blks, bid)), nth(2n, op), pm)));
+      const bnm = al_str(xaAirVOpArg1(op));
+      const bid = (bi.get(bnm) ?? null);
+      const blk = (((!(bid === null)) && (bid > 0n) && (!it.has(bnm))) ? al_vec_ref(blks, bid) : null);
+      const ok = (
+        al_bool((!(blk === null))) &&
+        al_bool((!(al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")))))
+      );
+      return xaAirR3lpScanTargs(tail(tas), bi, blks, it, (al_truthy(ok) ? xaAirR3lpRecArgs(xaAirBlkParams(blk), nth(2n, op), pm) : pm));
     } else if (al_eq(tg, sym("sw-arm"))) {
-      return xaAirR3lpScanTargs(cons(nth(2n, op), tail(tas)), bi, blks, pm);
+      return xaAirR3lpScanTargs(cons(nth(2n, op), tail(tas)), bi, blks, it, pm);
     } else {
-      return xaAirR3lpScanTargs(tail(tas), bi, blks, pm);
+      return xaAirR3lpScanTargs(tail(tas), bi, blks, it, pm);
     }
   }
 }
 
+/** Accumulate incoming terminator arguments per non-entry block param using precomputed `it` inst-target set. */
 // local
-function xaAirR3lpScanBlks(blks: readonly unknown[], b: bigint, nb: bigint, bi: unknown, pm: unknown): unknown {
+function xaAirR3lpScanBlksIt(blks: readonly unknown[], b: bigint, nb: bigint, bi: unknown, it: unknown, pm: unknown): unknown {
   if ((b >= nb)) {
     return pm;
   } else {
     const tm = xaAirBlkTerm(al_vec_ref(blks, b));
-    return xaAirR3lpScanBlks(blks, al_wrap((b + 1n)), nb, bi, ((tm === null) ? pm : xaAirR3lpScanTargs(xaAirTermArgs(tm), bi, blks, pm)));
+    return xaAirR3lpScanBlksIt(blks, al_wrap((b + 1n)), nb, bi, it, ((tm === null) ? pm : xaAirR3lpScanTargs(xaAirTermArgs(tm), bi, blks, it, pm)));
   }
+}
+
+/** Collect incoming terminator args for non-entry, non-handler, non-inst-target block params across `blks`. */
+// local
+function xaAirR3lpScanBlks(blks: readonly unknown[], b: bigint, nb: bigint, bi: unknown, pm: unknown): unknown {
+  return xaAirR3lpScanBlksIt(blks, b, nb, bi, xaAirDbpInstTgtsBlks(blks, 0n, nb, new Map()), pm);
 }
 
 // local
@@ -2853,12 +2867,12 @@ function xaAirR3lpCollectStep(fns: unknown, ptwM: unknown, badM: unknown, lpM: u
         ? xaAirR3lpEqFix(blks, nb, lpM, mapKeys(pm), pm, mapPut(new Map(), p0nm, true), 8n)
         : null
     );
-    const p0Eds = (al_truthy(ok0) ? (pm.get(p0nm) ?? null) : null);
-    const b0Ok = (
-      (p0Eds === null)
-        ? true
-        : ((!(al_eq(p0Eds, sym("bad")))) ? xaAirR3lpInEqP(p0Eds, eqm, p0nm) : null)
+    const p0Eds = (
+      al_truthy(ok0)
+        ? xaAirUivInEdges(blks, 0n, nb, al_str(xaAirBlkName(al_vec_ref(blks, 0n))), 0n, null)
+        : null
     );
+    const b0Ok = ((p0Eds === null) ? true : xaAirR3lpEdsInEqmP(p0Eds, eqm));
     const ok = (
       al_truthy(ok0)
         ? (al_truthy(b0Ok) ? xaAirR3lpBlksRet0P(blks, 0n, nb, nm, lpM, eqm) : null)
@@ -3179,7 +3193,11 @@ function xaAirR3lpRwBlks(blks: readonly unknown[], b: bigint, nb: bigint, lmap: 
     return cons(xaAirListToVec(reverse(acc)), chg);
   } else {
     const blk = al_vec_ref(blks, b);
-    const rp = xaAirR3lpRwPs(xaAirBlkParams(blk), lmap, null, null);
+    const rp = (
+      (b === 0n)
+        ? cons(xaAirBlkParams(blk), null)
+        : xaAirR3lpRwPs(xaAirBlkParams(blk), lmap, null, null)
+    );
     const ri = xaAirR3lpRwIs(xaAirBlkInsts(blk), 0n, al_len(xaAirBlkInsts(blk)), lmap, null, null);
     const c1 = al_or(tail(rp), () => tail(ri));
     const nbk = (

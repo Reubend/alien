@@ -6427,7 +6427,10 @@ xa_air_r6m_rw_blks(Blks, B, Nb, Km, Acc, Chg) ->
 end, Chg);
         false ->
             Blk = al_at(Blks, B),
-            Rp = xa_air_r6m_rw_ps(xa_air_blk_params(Blk), Km, nil, nil),
+            Rp = case (B =:= 0) of
+                true -> [xa_air_blk_params(Blk)];
+                false -> xa_air_r6m_rw_ps(xa_air_blk_params(Blk), Km, nil, nil)
+            end,
             Ri = xa_air_r6m_rw_is(xa_air_blk_insts(Blk), 0, al_len(xa_air_blk_insts(Blk)), Km, nil, nil),
             C1 = case al_cdr(Rp) of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> al_cdr(Ri) end,
             Nbk = case al_truthy(C1) of

@@ -5239,7 +5239,11 @@ fn xa_air_r6m_rw_blks(blks: Vec<Val>, b: i64, nb: i64, km: Val, acc: Val, chg: V
         cons((if al_truthy(&(chg)) { xa_air_list_to_vec(reverse(acc)) } else { blks }), chg)
     } else {
         let blk = al_vec_ref(blks, b);
-        let rp = xa_air_r6m_rw_ps(xa_air_blk_params(blk), km, None, None);
+        let rp = if (b == 0) {
+            cons(xa_air_blk_params(blk), None)
+        } else {
+            xa_air_r6m_rw_ps(xa_air_blk_params(blk), km, None, None)
+        };
         let ri = xa_air_r6m_rw_is(xa_air_blk_insts(blk), 0, xa_air_blk_insts(blk).len(), km, None, None);
         let c1 = al_or(tail(rp), || tail(ri));
         let nbk = if al_truthy(&(c1)) {

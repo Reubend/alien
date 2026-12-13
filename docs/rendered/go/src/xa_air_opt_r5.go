@@ -6611,7 +6611,7 @@ func xaAirR6mRwBlks(blks []any, b int64, nb int64, km any, acc any, chg any) any
 		return alCons(func() any { if alTruthy(chg) { return xaAirListToVec(reverse(acc)) }; return blks }(), chg)
 	} else {
 		blk := alVecRef(blks, b)
-		rp := xaAirR6mRwPs(xaAirBlkParams(blk), km, nil, nil)
+		rp := func() any { if (b == 0) { return alCons(xaAirBlkParams(blk), nil) }; return xaAirR6mRwPs(xaAirBlkParams(blk), km, nil, nil) }()
 		ri := xaAirR6mRwIs(xaAirBlkInsts(blk), 0, alLen(xaAirBlkInsts(blk)), km, nil, nil)
 		c1 := alOr(alTail(rp), func() any { return alTail(ri) })
 		nbk := func() any {
