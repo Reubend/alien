@@ -450,27 +450,43 @@
                           (if (not (null s6)) s6
                             (pass2-step7-media v3sp apps held-f))))))))))))))
 
+  ;; Tail-recursive insertion of server row r into ascending dom list xs (O(1) stack on Wasm32).
+  (def- srv-insert-loop ((r (list i64)) (xs (list (list i64))) (pre (list (list i64)))) -> (list (list i64))
+    (cond
+      ((null xs) (reverse (cons r pre)))
+      ((fx< (nth-i r 0) (nth-i (car xs) 0)) (append (reverse pre) (cons r xs)))
+      (t (srv-insert-loop r (cdr xs) (cons (car xs) pre)))))
+
   ;; Canonical sorting & serialization for aosw3_digest (Section 6.1 exact format).
   (def- srv-insert ((r (list i64)) (xs (list (list i64)))) -> (list (list i64))
-    (cond
-      ((null xs) (list r))
-      ((fx< (nth-i r 0) (nth-i (car xs) 0)) (cons r xs))
-      (t (cons (car xs) (srv-insert r (cdr xs))))))
+    (srv-insert-loop r xs nil))
 
   (def- sort-srvs ((rs (list (list i64))) (acc (list (list i64)))) -> (list (list i64))
     (if (null rs) acc (sort-srvs (cdr rs) (srv-insert (car rs) acc))))
 
-  (def- fmt-srvs ((rs (list (list i64)))) -> str
-    (if (null rs) ""
+  ;; Append canonical colon-separated server tuples into sb (O(1) stack on Wasm32).
+  (def- fmt-srvs-into! ((rs (list (list i64))) (sb !strbuf)) -> !strbuf
+    (if (null rs) sb
       (let ((r (car rs)))
-        (cat (str (nth-i r 0)) ":" (str (nth-i r 1)) ":" (str (nth-i r 2)) ":"
-             (str (nth-i r 3)) ":" (str (nth-i r 4)) "," (fmt-srvs (cdr rs))))))
+        (fmt-srvs-into! (cdr rs)
+          (strbuf-push-str! sb
+            (cat (str (nth-i r 0)) ":" (str (nth-i r 1)) ":" (str (nth-i r 2)) ":"
+                 (str (nth-i r 3)) ":" (str (nth-i r 4)) ","))))))
 
+  ;; Format sorted server rows for canonical aosw3_digest serialization.
+  (def- fmt-srvs ((rs (list (list i64)))) -> str
+    (strbuf-to-str (fmt-srvs-into! rs (strbuf-new 64))))
+
+  ;; Append comma-separated i64s into sb (O(1) stack on Wasm32).
+  (def- fmt-csv-i64s-into! ((xs (list i64)) (first bool) (sb !strbuf)) -> !strbuf
+    (if (null xs) sb
+      (let* (((s1 !strbuf) (if first sb (strbuf-push-byte! sb 44)))
+             ((s2 !strbuf) (strbuf-push-str! s1 (str (car xs)))))
+        (fmt-csv-i64s-into! (cdr xs) nil s2))))
+
+  ;; Format i64 list as comma-separated ASCII decimals.
   (def- fmt-csv-i64s ((xs (list i64))) -> str
-    (cond
-      ((null xs) "")
-      ((null (cdr xs)) (str (car xs)))
-      (t (cat (str (car xs)) "," (fmt-csv-i64s (cdr xs))))))
+    (strbuf-to-str (fmt-csv-i64s-into! xs t (strbuf-new 64))))
 
   ;; Exact canonical-v3-spec string per docs/ALIEN-OS-WHOLE-ACCESS-V3-DESIGN.md Section 6.1.
   (def v3-canonical-spec ((sp V3Spec)) -> str
@@ -492,12 +508,16 @@
   (def v3-spec-digest-hex ((v2-dig str) (sp V3Spec)) -> str
     (s/bytes-to-hex (sha256 (cat "AOSW3:" v2-dig ":" (v3-canonical-spec sp)))))
 
+  ;; Append ", "-separated server domain IDs into sb (O(1) stack on Wasm32).
+  (def- srv-doms-csv-into! ((rs (list (list i64))) (first bool) (sb !strbuf)) -> !strbuf
+    (if (null rs) sb
+      (let* (((s1 !strbuf) (if first sb (strbuf-push-str! sb ", ")))
+             ((s2 !strbuf) (strbuf-push-str! s1 (str (nth-i (car rs) 0)))))
+        (srv-doms-csv-into! (cdr rs) nil s2))))
+
   ;; Lean Int list literal of declared tcp-srv-cap domains (for V3 LISTEN deferral in cert emission).
   (def- srv-doms-csv ((rs (list (list i64)))) -> str
-    (cond
-      ((null rs) "")
-      ((null (cdr rs)) (str (nth-i (car rs) 0)))
-      (t (cat (str (nth-i (car rs) 0)) ", " (srv-doms-csv (cdr rs))))))
+    (strbuf-to-str (srv-doms-csv-into! rs t (strbuf-new 64))))
 
   (def v3-tcp-srv-doms-lean ((sp V3Spec)) -> str
     (cat "[" (srv-doms-csv (sort-srvs (v3spec-tcp-srvs sp) nil)) "]"))
@@ -507,16 +527,20 @@
     (cat "os_whole_access_os_wc_tcp_srv_op_ok_typed 1 " (str v6-en) " " (str d)
          " 16777232 1 " (str fm) " " (str rfb) " " (str bz) " 0 0 " (str ml) " 0 0 0 0 = true"))
 
-  ;; Lean conjuncts verifying every declared tcp-srv-cap row clears Root 35 BIND (op=1) for every enabled family bit.
-  (def- srv-cert-conj ((v6-en i64) (rs (list (list i64)))) -> str
-    (if (null rs) "True"
+  ;; Tail-recursive builder for Lean Root 35 BIND conjuncts (O(1) stack on Wasm32).
+  (def- srv-cert-conj-loop ((v6-en i64) (rs (list (list i64))) (acc (list str))) -> str
+    (if (null rs)
+      (if (null acc) "True" (string-join (reverse acc) " /\\\n    "))
       (let* ((r (car rs)) (d (nth-i r 0)) (fm (nth-i r 1)) (bz (nth-i r 2)) (ml (nth-i r 3))
-             (rest (srv-cert-conj v6-en (cdr rs)))
              (term (cond
                      ((fx= fm 3) (cat (srv-cert-term v6-en d fm 1 bz ml) " /\\\n    " (srv-cert-term v6-en d fm 2 bz ml)))
                      ((not (fx= (fxand fm 1) 0)) (srv-cert-term v6-en d fm 1 bz ml))
                      (t (srv-cert-term v6-en d fm 2 bz ml)))))
-        (if (equal rest "True") term (cat term " /\\\n    " rest)))))
+        (srv-cert-conj-loop v6-en (cdr rs) (cons term acc)))))
+
+  ;; Lean conjuncts verifying every declared tcp-srv-cap row clears Root 35 BIND (op=1) for every enabled family bit.
+  (def- srv-cert-conj ((v6-en i64) (rs (list (list i64)))) -> str
+    (srv-cert-conj-loop v6-en rs nil))
 
   ;; Emit deterministic Lean 4 V3 theorems for a manifest-mode AOSW3 certificate using the whole-manifest aosw3_digest.
   ;; Fails closed on non-hex digests or out-of-range anchor modes so callers cannot inject raw Lean tokens.

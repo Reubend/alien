@@ -1274,17 +1274,20 @@
                                     (cons (cons (aosh1gpiosummary-gpio-chip-id g) (aosh1gpiosummary-pin-num g))
                                           seen-gp))))))))))))
 
+  ;; Tail-recursive search/bind of (ifc_id -> radio_id) uniqueness (O(1) stack on Wasm32).
+  (def- bind-ifc-owner-loop ((iid i64) (rid i64) (cur (list (pair i64 i64))) (all (list (pair i64 i64))))
+      -> (res/Result (list (pair i64 i64)) str)
+    (cond
+      ((null cur) (res/Ok (cons (cons iid rid) all)))
+      ((fx= iid (car (car cur)))
+       (if (fx= rid (cdr (car cur))) (res/Ok all)
+         (res/Err "ERR_ARG: WV10 interface owned by multiple radios")))
+      (t (bind-ifc-owner-loop iid rid (cdr cur) all))))
+
   ;; Bind (ifc_id -> radio_id) uniqueness in ownership list, failing if owned by a different radio.
   (def- bind-ifc-owner ((iid i64) (rid i64) (owners (list (pair i64 i64))))
       -> (res/Result (list (pair i64 i64)) str)
-    (cond
-      ((null owners) (res/Ok (list (cons iid rid))))
-      ((fx= iid (car (car owners)))
-       (if (fx= rid (cdr (car owners))) (res/Ok owners)
-         (res/Err "ERR_ARG: WV10 interface owned by multiple radios")))
-      (t
-       (let ((r (bind-ifc-owner iid rid (cdr owners))))
-         (if (res/err-p r) r (res/Ok (cons (car owners) (res/ok-val r))))))))
+    (bind-ifc-owner-loop iid rid owners owners))
 
   ;; Collect interface owners from WlanProfRow list.
   (def- collect-wlan-owners ((ws (list WlanProfRow)) (acc (list (pair i64 i64))))

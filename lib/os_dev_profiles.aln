@@ -795,21 +795,31 @@
             (append (broker-doms (halprofile-brokers p))
                     (append (wdt-doms (halprofile-wdts p))
                             (append (part-doms (halprofile-parts p)) (sensor-doms (halprofile-sensors p)))))))
+  ;; Tail-recursive domain ID extractors for each row list (O(1) stack on Wasm32).
+  (def- grant-doms-loop ((xs (list DevGrantSpec)) (acc (list i64))) -> (list i64)
+    (if (null xs) (reverse acc) (grant-doms-loop (cdr xs) (cons (devgrantspec-dom-id (car xs)) acc))))
   ;; Domain IDs of each row list.
-  (def- grant-doms ((xs (list DevGrantSpec))) -> (list i64)
-    (if (null xs) nil (cons (devgrantspec-dom-id (car xs)) (grant-doms (cdr xs)))))
+  (def- grant-doms ((xs (list DevGrantSpec))) -> (list i64) (grant-doms-loop xs nil))
+  ;; Tail-recursive broker domain ID extractor.
+  (def- broker-doms-loop ((xs (list BrokerGrantSpec)) (acc (list i64))) -> (list i64)
+    (if (null xs) (reverse acc) (broker-doms-loop (cdr xs) (cons (brokergrantspec-dom-id (car xs)) acc))))
   ;; Domain IDs of the broker rows.
-  (def- broker-doms ((xs (list BrokerGrantSpec))) -> (list i64)
-    (if (null xs) nil (cons (brokergrantspec-dom-id (car xs)) (broker-doms (cdr xs)))))
+  (def- broker-doms ((xs (list BrokerGrantSpec))) -> (list i64) (broker-doms-loop xs nil))
+  ;; Tail-recursive watchdog domain ID extractor.
+  (def- wdt-doms-loop ((xs (list WdtClientSpec)) (acc (list i64))) -> (list i64)
+    (if (null xs) (reverse acc) (wdt-doms-loop (cdr xs) (cons (wdtclientspec-dom-id (car xs)) acc))))
   ;; Domain IDs of the watchdog rows.
-  (def- wdt-doms ((xs (list WdtClientSpec))) -> (list i64)
-    (if (null xs) nil (cons (wdtclientspec-dom-id (car xs)) (wdt-doms (cdr xs)))))
+  (def- wdt-doms ((xs (list WdtClientSpec))) -> (list i64) (wdt-doms-loop xs nil))
+  ;; Tail-recursive partition domain ID extractor.
+  (def- part-doms-loop ((xs (list StorePartSpec)) (acc (list i64))) -> (list i64)
+    (if (null xs) (reverse acc) (part-doms-loop (cdr xs) (cons (storepartspec-dom-id (car xs)) acc))))
   ;; Domain IDs of the partition rows.
-  (def- part-doms ((xs (list StorePartSpec))) -> (list i64)
-    (if (null xs) nil (cons (storepartspec-dom-id (car xs)) (part-doms (cdr xs)))))
+  (def- part-doms ((xs (list StorePartSpec))) -> (list i64) (part-doms-loop xs nil))
+  ;; Tail-recursive sensor domain ID extractor.
+  (def- sensor-doms-loop ((xs (list SensorSpec)) (acc (list i64))) -> (list i64)
+    (if (null xs) (reverse acc) (sensor-doms-loop (cdr xs) (cons (sensorspec-dom-id (car xs)) acc))))
   ;; Domain IDs of the sensor rows.
-  (def- sensor-doms ((xs (list SensorSpec))) -> (list i64)
-    (if (null xs) nil (cons (sensorspec-dom-id (car xs)) (sensor-doms (cdr xs)))))
+  (def- sensor-doms ((xs (list SensorSpec))) -> (list i64) (sensor-doms-loop xs nil))
   ;; V2 with an AOSP1 table: every non-kernel, non-template domain that has a row has its DomainState value.
   (def- aosp1-complete-p ((p HalProfile) (aosp1 (map i64 bool))) -> bool
     (doms-in-p (row-doms p) aosp1))

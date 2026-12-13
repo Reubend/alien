@@ -225,20 +225,17 @@
        (res/Err "ERR_ARG: invalid max_ckpt_bytes"))
       (t (res/Ok t))))
 
-  ;; Validate a SpacePolicy list, rejecting invalid entries and duplicate space_ids fail-closed.
-  (def- validate-spaces-loop ((xs (list SpacePolicy)) (seen (map i64 bool))) -> (res/Result (map i64 SpacePolicy) str)
+  ;; Validate a SpacePolicy list tail-recursively, rejecting invalid entries and duplicate space_ids fail-closed.
+  (def- validate-spaces-loop ((xs (list SpacePolicy)) (acc (map i64 SpacePolicy))) -> (res/Result (map i64 SpacePolicy) str)
     (if (null xs)
-      (res/Ok (map))
+      (res/Ok acc)
       (let* ((sp (car xs))
              (sid (spacepolicy-space-id sp))
              (chk (space-policy-ok sp)))
         (cond
           ((res/err-p chk) (res/Err (res/err-err chk)))
-          ((has seen sid) (res/Err "ERR_ARG: duplicate space_id in SpacePolicy"))
-          (t (let ((rest (validate-spaces-loop (cdr xs) (put seen sid t))))
-               (if (res/err-p rest)
-                 rest
-                 (res/Ok (put (res/ok-val rest) sid sp)))))))))
+          ((has acc sid) (res/Err "ERR_ARG: duplicate space_id in SpacePolicy"))
+          (t (validate-spaces-loop (cdr xs) (put acc sid sp)))))))
 
   ;; Validate SpacePolicy list and return map space_id -> SpacePolicy.
   (def os-prof-validate-spaces ((spaces (list SpacePolicy))) -> (res/Result (map i64 SpacePolicy) str)

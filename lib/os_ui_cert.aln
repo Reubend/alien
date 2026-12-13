@@ -34,12 +34,16 @@
   (def- lean-str ((s str)) -> str
     (cat "\"" (escape-loop s 0 (len s) (strbuf-new (fx+ (len s) 8))) "\""))
 
+  ;; Append strings joined by sep into sb (O(1) stack on Wasm32).
+  (def- join-with-into! ((xs (list str)) (sep str) (first bool) (sb !strbuf)) -> !strbuf
+    (if (null xs) sb
+      (let* (((s1 !strbuf) (if first sb (strbuf-push-str! sb sep)))
+             ((s2 !strbuf) (strbuf-push-str! s1 (car xs))))
+        (join-with-into! (cdr xs) sep nil s2))))
+
   ;; Join a list of strings with sep.
   (def- join-with ((xs (list str)) (sep str)) -> str
-    (cond
-      ((null xs) "")
-      ((null (cdr xs)) (car xs))
-      (t (cat (car xs) sep (join-with (cdr xs) sep)))))
+    (strbuf-to-str (join-with-into! xs sep t (strbuf-new 256))))
 
   ;; The bytes of raw from i as decimal strings, each but the first preceded by ", " or, after every 24, ",\n  ".
   (def- byte-items ((raw str) (i i64) (n i64) (acc (list str))) -> (list str)
@@ -506,12 +510,16 @@
        (if (fx< found 0) (pick-owner (cdr rows) (prof/uidomrow-dom-id (car rows))) -2))
       (t (pick-owner (cdr rows) found))))
 
+  ;; Tail-recursive collector for user_photos Spaces (O(1) stack on Wasm32).
+  (def- photo-spaces-loop ((sps (list afs/SpacePolicy)) (acc (list afs/SpacePolicy))) -> (list afs/SpacePolicy)
+    (cond
+      ((null sps) (reverse acc))
+      ((equal (afs/spacepolicy-name (car sps)) "user_photos") (photo-spaces-loop (cdr sps) (cons (car sps) acc)))
+      (t (photo-spaces-loop (cdr sps) acc))))
+
   ;; The user_photos Spaces of sps.
   (def- photo-spaces ((sps (list afs/SpacePolicy))) -> (list afs/SpacePolicy)
-    (cond
-      ((null sps) nil)
-      ((equal (afs/spacepolicy-name (car sps)) "user_photos") (cons (car sps) (photo-spaces (cdr sps))))
-      (t (photo-spaces (cdr sps)))))
+    (photo-spaces-loop sps nil))
 
   ;; The AOSP1 cross-certificates at runtime: trust agreement and confinement over every grant, and exactly one
   ;; user_photos Space, owned by the PHOTO-PICK owner, whose only other boot grant is AlienPic's exact CREATE.

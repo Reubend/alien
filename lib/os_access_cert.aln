@@ -181,17 +181,22 @@
   (def- bytes-lt-p ((a str) (b str)) -> bool
     (bytes-lt-loop a b 0 (len a) (len b)))
 
-  ;; Insertion sort for SpacePolicy ascending numerically by space_id.
-  (def- insert-space ((x prof/SpacePolicy) (xs (list prof/SpacePolicy))) -> (list prof/SpacePolicy)
+  ;; Tail-recursive insertion of SpacePolicy x into ascending space_id list xs (O(1) stack on Wasm32).
+  (def- insert-space-loop ((x prof/SpacePolicy) (xs (list prof/SpacePolicy)) (pre (list prof/SpacePolicy)))
+    -> (list prof/SpacePolicy)
     (cond
-      ((null xs) (list x))
+      ((null xs) (reverse (cons x pre)))
       ((fx< (prof/spacepolicy-space-id x) (prof/spacepolicy-space-id (car xs)))
-       (cons x xs))
-      (t (cons (car xs) (insert-space x (cdr xs))))))
+       (append (reverse pre) (cons x xs)))
+      (t (insert-space-loop x (cdr xs) (cons (car xs) pre)))))
+
+  ;; Tail-recursive insertion sort loop for SpacePolicy ascending by space_id.
+  (def- sort-spaces-loop ((xs (list prof/SpacePolicy)) (acc (list prof/SpacePolicy))) -> (list prof/SpacePolicy)
+    (if (null xs) acc (sort-spaces-loop (cdr xs) (insert-space-loop (car xs) acc nil))))
 
   ;; Sort SpacePolicy list ascending by space_id.
   (def- sort-spaces ((xs (list prof/SpacePolicy))) -> (list prof/SpacePolicy)
-    (if (null xs) nil (insert-space (car xs) (sort-spaces (cdr xs)))))
+    (sort-spaces-loop (reverse xs) nil))
 
   ;; Compare two AppGrantSpecs ascending by (dom_id, space_id).
   (def- grant-lt-p ((a prof/AppGrantSpec) (b prof/AppGrantSpec)) -> bool
@@ -199,16 +204,21 @@
       (or (fx< da db)
           (and (fx= da db) (fx< (prof/appgrantspec-space-id a) (prof/appgrantspec-space-id b))))))
 
-  ;; Insertion sort for AppGrantSpec ascending by (dom_id, space_id).
-  (def- insert-grant ((x prof/AppGrantSpec) (xs (list prof/AppGrantSpec))) -> (list prof/AppGrantSpec)
+  ;; Tail-recursive insertion of AppGrantSpec x into ascending list xs (O(1) stack on Wasm32).
+  (def- insert-grant-loop ((x prof/AppGrantSpec) (xs (list prof/AppGrantSpec)) (pre (list prof/AppGrantSpec)))
+    -> (list prof/AppGrantSpec)
     (cond
-      ((null xs) (list x))
-      ((grant-lt-p x (car xs)) (cons x xs))
-      (t (cons (car xs) (insert-grant x (cdr xs))))))
+      ((null xs) (reverse (cons x pre)))
+      ((grant-lt-p x (car xs)) (append (reverse pre) (cons x xs)))
+      (t (insert-grant-loop x (cdr xs) (cons (car xs) pre)))))
+
+  ;; Tail-recursive insertion sort loop for AppGrantSpec ascending by (dom_id, space_id).
+  (def- sort-grants-loop ((xs (list prof/AppGrantSpec)) (acc (list prof/AppGrantSpec))) -> (list prof/AppGrantSpec)
+    (if (null xs) acc (sort-grants-loop (cdr xs) (insert-grant-loop (car xs) acc nil))))
 
   ;; Sort AppGrantSpec list ascending by (dom_id, space_id).
   (def- sort-grants ((xs (list prof/AppGrantSpec))) -> (list prof/AppGrantSpec)
-    (if (null xs) nil (insert-grant (car xs) (sort-grants (cdr xs)))))
+    (sort-grants-loop (reverse xs) nil))
 
   ;; Compare two BootSealedSpecs ascending by (space_id, label UTF-8 bytes).
   (def- sealed-lt-p ((a prof/BootSealedSpec) (b prof/BootSealedSpec)) -> bool
@@ -216,16 +226,21 @@
       (or (fx< sa sb)
           (and (fx= sa sb) (bytes-lt-p (prof/bootsealedspec-label a) (prof/bootsealedspec-label b))))))
 
-  ;; Insertion sort for BootSealedSpec ascending by (space_id, label).
-  (def- insert-sealed ((x prof/BootSealedSpec) (xs (list prof/BootSealedSpec))) -> (list prof/BootSealedSpec)
+  ;; Tail-recursive insertion of BootSealedSpec x into ascending list xs (O(1) stack on Wasm32).
+  (def- insert-sealed-loop ((x prof/BootSealedSpec) (xs (list prof/BootSealedSpec)) (pre (list prof/BootSealedSpec)))
+    -> (list prof/BootSealedSpec)
     (cond
-      ((null xs) (list x))
-      ((sealed-lt-p x (car xs)) (cons x xs))
-      (t (cons (car xs) (insert-sealed x (cdr xs))))))
+      ((null xs) (reverse (cons x pre)))
+      ((sealed-lt-p x (car xs)) (append (reverse pre) (cons x xs)))
+      (t (insert-sealed-loop x (cdr xs) (cons (car xs) pre)))))
+
+  ;; Tail-recursive insertion sort loop for BootSealedSpec ascending by (space_id, label).
+  (def- sort-sealed-loop ((xs (list prof/BootSealedSpec)) (acc (list prof/BootSealedSpec))) -> (list prof/BootSealedSpec)
+    (if (null xs) acc (sort-sealed-loop (cdr xs) (insert-sealed-loop (car xs) acc nil))))
 
   ;; Sort BootSealedSpec list ascending by (space_id, label).
   (def- sort-sealed ((xs (list prof/BootSealedSpec))) -> (list prof/BootSealedSpec)
-    (if (null xs) nil (insert-sealed (car xs) (sort-sealed (cdr xs)))))
+    (sort-sealed-loop (reverse xs) nil))
 
   ;; Append one encoded SpacePolicy (Appendix A.2 enc_space) into strbuf.
   (def- encode-space ((sb !strbuf) (sp prof/SpacePolicy)) -> !strbuf
@@ -368,12 +383,16 @@
          ", max_objs := " (str (prof/spacepolicy-max-objs sp))
          ", max_ckpt_bytes := " (str (prof/spacepolicy-max-ckpt-bytes sp)) " }"))
 
+  ;; Append Lean 4 SpacePolicy records into sb (O(1) stack on Wasm32).
+  (def- emit-space-list-into! ((xs (list prof/SpacePolicy)) (first bool) (sb !strbuf)) -> !strbuf
+    (if (null xs) sb
+      (let* (((s1 !strbuf) (if first sb (strbuf-push-str! sb ",\n")))
+             ((s2 !strbuf) (strbuf-push-str! s1 (emit-space-rec (car xs)))))
+        (emit-space-list-into! (cdr xs) nil s2))))
+
   ;; Format a list of SpacePolicy records as a Lean 4 list literal.
   (def- emit-space-list ((xs (list prof/SpacePolicy)) (first bool)) -> str
-    (if (null xs)
-      ""
-      (cat (if first "" ",
-") (emit-space-rec (car xs)) (emit-space-list (cdr xs) nil))))
+    (strbuf-to-str (emit-space-list-into! xs first (strbuf-new 256))))
 
   ;; Format a single validated AppGrantSpec as a Lean 4 BootGrantRec literal.
   (def- emit-grant-rec ((g prof/AppGrantSpec)) -> str
@@ -388,12 +407,16 @@
          ", max_cls := " (str (prof/appgrantspec-max-cls g))
          ", flags := " (str (prof/appgrantspec-flags g)) " }"))
 
+  ;; Append Lean 4 AppGrantSpec records into sb (O(1) stack on Wasm32).
+  (def- emit-grant-list-into! ((xs (list prof/AppGrantSpec)) (first bool) (sb !strbuf)) -> !strbuf
+    (if (null xs) sb
+      (let* (((s1 !strbuf) (if first sb (strbuf-push-str! sb ",\n")))
+             ((s2 !strbuf) (strbuf-push-str! s1 (emit-grant-rec (car xs)))))
+        (emit-grant-list-into! (cdr xs) nil s2))))
+
   ;; Format a list of AppGrantSpec records as a Lean 4 list literal.
   (def- emit-grant-list ((xs (list prof/AppGrantSpec)) (first bool)) -> str
-    (if (null xs)
-      ""
-      (cat (if first "" ",
-") (emit-grant-rec (car xs)) (emit-grant-list (cdr xs) nil))))
+    (strbuf-to-str (emit-grant-list-into! xs first (strbuf-new 256))))
 
   ;; Emit header, pinned digests, and mechanically generated effective Spaces/Grants Lean tables.
   (def- emit-cert-header ((h-t1 str) (h-t3 str) (h-bs str) (h-pp str) (h-pe str) (h-mc str)

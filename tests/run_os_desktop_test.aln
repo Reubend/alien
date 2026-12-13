@@ -2565,14 +2565,17 @@
          ;; Pixel commit with huge width exceeding max-frame-bytes/4 must fail closed without stride wrap.
          (rp (disp/os-display-commit-pixel d2 sid 1 sid 1 w h (fx* 4 w) 1 (vec) "" 4096 1000))
          ;; O(1)-stack destroy-work & epoch-bump smoke check.
-         (d3 (disp/os-display-epoch-bump d2)))
+         (d3 (disp/os-display-epoch-bump d2))
+         ;; ring-depth avoids 61-bit hz*100 wrap on huge refresh rates and static-bytes runs O(1) stack.
+         (rd-big (prof/os-ui-prof-ring-depth 115292150460684697)))
     (chk (and (fx= (len (disp/uiscenering-snaps r-deep)) 512)
               (not (null latest))
               (fx= (disp/uisnapshot-evidence-id latest) 520)
               (res/err-p rc)
               (res/err-p rp)
-              (fx= (map-len (disp/uidisplay-surfaces d3)) 0))
-         "disp: deep ring O(1)-stack, 2^30x2^30 viewport-wrap & stride refusal, and worklist destroy" t)))
+              (fx= (map-len (disp/uidisplay-surfaces d3)) 0)
+              (fx> rd-big 32))
+         "disp: deep ring O(1)-stack, 2^30x2^30 viewport-wrap & stride refusal, ring-depth overflow, and worklist destroy" t)))
 
 ;; Hardware EV-L sequencer/watermark/resync/loss and Section 4.2 hardware lock-order/CAS cases
 ;; now run live in tests/run_os_desktop_hw_test.aln (Track osh-6-hw-wiring, wired into make test-os-desktop).
