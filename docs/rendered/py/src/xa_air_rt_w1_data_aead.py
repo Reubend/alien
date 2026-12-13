@@ -9361,20 +9361,39 @@ def xa_air_rt_w1d_ecc_dispatch():
                             sym("and"),
                             [sym("=="), sym("f"), 1],
                             [sym("u<="), 220, sym("n")],
-                            [sym("u<="), [sym("+"), sym("d"), 5], sym("n")],
-                            [sym("u<="), [sym("shl"), [sym("+"), sym("a"), 1024], 5], sym("cl")]
+                            [sym("u<="), [sym("+"), sym("d"), 5], sym("n")]
                         ],
                         [
-                            sym("progn"),
+                            sym("if"),
+                            [sym("!="), [sym("shr"), sym("w"), 56], 0],
                             [
-                                sym("call-void"),
-                                "rt_w1d_ecc_p256_comb",
-                                sym("sb"),
-                                [sym("+"), sym("cb"), [sym("shl"), sym("a"), 5]],
-                                [sym("+"), sym("sb"), [sym("shl"), sym("d"), 3]],
-                                sym("hw")
+                                sym("progn"),
+                                [
+                                    sym("call-void"),
+                                    "rt_w1d_ecc_p256_vmul",
+                                    sym("sb"),
+                                    [sym("+"), sym("sb"), [sym("shl"), sym("d"), 3]],
+                                    sym("hw")
+                                ],
+                                [sym("ret"), 1]
                             ],
-                            [sym("ret"), 1]
+                            [
+                                sym("if"),
+                                [sym("u<="), [sym("shl"), [sym("+"), sym("a"), 1024], 5], sym("cl")],
+                                [
+                                    sym("progn"),
+                                    [
+                                        sym("call-void"),
+                                        "rt_w1d_ecc_p256_comb",
+                                        sym("sb"),
+                                        [sym("+"), sym("cb"), [sym("shl"), sym("a"), 5]],
+                                        [sym("+"), sym("sb"), [sym("shl"), sym("d"), 3]],
+                                        sym("hw")
+                                    ],
+                                    [sym("ret"), 1]
+                                ],
+                                [sym("ret"), 0]
+                            ]
                         ],
                         [sym("ret"), 0]
                     ]
@@ -9768,7 +9787,15 @@ def xa_air_rt_w1d_ecc_vm_entry():
                         [sym("if"), [sym("=="), sym("op"), 13], [sym("set!"), sym("cost"), [sym("+"), sym("cost"), 64]]],
                         [sym("if"), [sym("=="), sym("op"), 14], [sym("set!"), sym("cost"), [sym("+"), sym("cost"), 128]]],
                         [sym("if"), [sym("=="), sym("op"), 15], [sym("set!"), sym("cost"), [sym("+"), sym("cost"), 24576]]],
-                        [sym("if"), [sym("=="), sym("op"), 16], [sym("set!"), sym("cost"), [sym("+"), sym("cost"), 16384]]],
+                        [
+                            sym("if"),
+                            [sym("=="), sym("op"), 16],
+                            [
+                                sym("set!"),
+                                sym("cost"),
+                                [sym("+"), sym("cost"), [sym("select"), [sym("=="), [sym("shr"), sym("w"), 56], 0], 16384, 24576]]
+                            ]
+                        ],
                         [
                             sym("if"),
                             [
@@ -9936,7 +9963,7 @@ def xa_air_rt_w1d_ecc_routines():
 # Portable stubs for the 24 x86-64 HW leaf labels on targets without hand-written leaves (Apple, WASM, Windows).
 def xa_air_rt_w1d_aead_nonx64_stubs():
     return xa_append_fast(
-        xa_air_rt_w1d_simd_x64_stubs(),
+        xa_append_fast(xa_air_rt_w1d_simd_x64_stubs(), xa_air_rt_w1d_aes_blk_stubs(None)),
         [
             [
                 sym("routine"),
@@ -10208,7 +10235,7 @@ def xa_air_rt_w1d_aead_nonx64_stubs():
 # with the builtins that call them).
 def xa_air_rt_w1d_aead_a64_stubs():
     return xa_append_fast(
-        xa_air_rt_w1d_simd_x64_stubs(),
+        xa_append_fast(xa_air_rt_w1d_simd_x64_stubs(), xa_air_rt_w1d_aes_blk_stubs(True)),
         [
             [
                 sym("routine"),

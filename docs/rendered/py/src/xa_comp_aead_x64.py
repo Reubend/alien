@@ -2992,62 +2992,94 @@ def xa_rt_pqc_probe_onto(acc):
 # True when any AEAD runtime entry is present in the shaken runtime routine set `rt-names`.
 def xa_rt_aead_needed_p(rt_names):
     return (
-        al_bool((not (xa_sb_has_p("rt_b_bytes_aes128_ecb_block", rt_names) is None))) or
-        (
-            al_bool((not (xa_sb_has_p("rt_b_bytes_aes128_gcm_seal", rt_names) is None))) or
-            (
-                al_bool((not (xa_sb_has_p("rt_b_bytes_aes128_gcm_open", rt_names) is None))) or
-                (
-                    al_bool((not (xa_sb_has_p("rt_b_bytes_aes256_gcm_seal", rt_names) is None))) or
-                    (
-                        al_bool((not (xa_sb_has_p("rt_b_bytes_aes256_gcm_open", rt_names) is None))) or
-                        (
-                            al_bool((not (xa_sb_has_p("rt_b_bytes_aes128_gcm_seal_iv", rt_names) is None))) or
-                            (
-                                al_bool((not (xa_sb_has_p("rt_b_bytes_aes128_gcm_open_iv", rt_names) is None))) or
-                                (
-                                    al_bool((not (xa_sb_has_p("rt_b_bytes_aes256_gcm_seal_iv", rt_names) is None))) or
-                                    (
-                                        al_bool((not (xa_sb_has_p("rt_b_bytes_aes256_gcm_open_iv", rt_names) is None))) or
-                                        (
-                                            al_bool((not (xa_sb_has_p("rt_b_bytes_chacha20_poly1305_seal", rt_names) is None))) or
-                                            (
-                                                al_bool((not (xa_sb_has_p("rt_b_bytes_chacha20_poly1305_open", rt_names) is None))) or
-                                                (
-                                                    al_bool((not (xa_sb_has_p("rt_b_bytes_aes256_gcm_siv_seal", rt_names) is None))) or
-                                                    (
-                                                        al_bool((not (xa_sb_has_p("rt_b_bytes_aes256_gcm_siv_open", rt_names) is None))) or
-                                                        (
-                                                            al_bool((not (xa_sb_has_p("rt_b_secret_slot_aead_seal", rt_names) is None))) or
-                                                            (
-                                                                al_bool((not (xa_sb_has_p("rt_b_secret_slot_aead_open", rt_names) is None))) or
-                                                                (
-                                                                    al_bool((not (xa_sb_has_p("rt_b_secret_slot_aead_seal_into", rt_names) is None))) or
-                                                                    (
-                                                                        al_bool((not (xa_sb_has_p("rt_fbip_secret_slot_aead_seal_into", rt_names) is None))) or
-                                                                        (
-                                                                            al_bool((not (xa_sb_has_p("rt_b_secret_slot_aead_open_into", rt_names) is None))) or
-                                                                            (
-                                                                                al_bool((not (xa_sb_has_p("rt_fbip_secret_slot_aead_open_into", rt_names) is None))) or
-                                                                                (
-                                                                                    al_bool((not (xa_sb_has_p("rt_b_secret_slot_tls13_seal", rt_names) is None))) or
-                                                                                    (
-                                                                                        al_bool((not (xa_sb_has_p("rt_b_secret_slot_tls13_open", rt_names) is None))) or
-                                                                                        (
-                                                                                            al_bool((not (xa_sb_has_p("rt_b_secret_slot_aes128_ecb", rt_names) is None))) or
-                                                                                            (
-                                                                                                al_bool((not (xa_sb_has_p("rt_b_secret_slot_hmac_into", rt_names) is None))) or
-                                                                                                (
-                                                                                                    al_bool((not (xa_sb_has_p("rt_b_secret_slot_hkdf_expand", rt_names) is None))) or
-                                                                                                    (
-                                                                                                        al_bool((not (xa_sb_has_p("rt_b_bytes_sha512", rt_names) is None))) or
-                                                                                                        (
-                                                                                                            al_bool((not (xa_sb_has_p("rt_b_bytes_sha384", rt_names) is None))) or
-                                                                                                            (
-                                                                                                                al_bool((not (xa_sb_has_p("rt_b_i32_vec_argon2_fill_block", rt_names) is None))) or
-                                                                                                                (
-                                                                                                                    al_bool((not (xa_sb_has_p("rt_fbip_i32_vec_argon2_fill_block", rt_names) is None))) or
-                                                                                                                    al_bool((not (xa_sb_has_p("rt_w1d_pqc_hw_flags", rt_names) is None)))
+        True
+        if (not (xa_sb_has_p("rt_b_bytes_aes128_ecb_block", rt_names) is None))
+        else (
+            True
+            if (not (xa_sb_has_p("rt_b_bytes_aes128_gcm_seal", rt_names) is None))
+            else (
+                True
+                if (not (xa_sb_has_p("rt_b_bytes_aes128_gcm_open", rt_names) is None))
+                else (
+                    True
+                    if (not (xa_sb_has_p("rt_b_bytes_aes256_gcm_seal", rt_names) is None))
+                    else (
+                        True
+                        if (not (xa_sb_has_p("rt_b_bytes_aes256_gcm_open", rt_names) is None))
+                        else (
+                            True
+                            if (not (xa_sb_has_p("rt_b_bytes_aes128_gcm_seal_iv", rt_names) is None))
+                            else (
+                                True
+                                if (not (xa_sb_has_p("rt_b_bytes_aes128_gcm_open_iv", rt_names) is None))
+                                else (
+                                    True
+                                    if (not (xa_sb_has_p("rt_b_bytes_aes256_gcm_seal_iv", rt_names) is None))
+                                    else (
+                                        True
+                                        if (not (xa_sb_has_p("rt_b_bytes_aes256_gcm_open_iv", rt_names) is None))
+                                        else (
+                                            True
+                                            if (not (xa_sb_has_p("rt_b_bytes_chacha20_poly1305_seal", rt_names) is None))
+                                            else (
+                                                True
+                                                if (not (xa_sb_has_p("rt_b_bytes_chacha20_poly1305_open", rt_names) is None))
+                                                else (
+                                                    True
+                                                    if (not (xa_sb_has_p("rt_b_bytes_aes256_gcm_siv_seal", rt_names) is None))
+                                                    else (
+                                                        True
+                                                        if (not (xa_sb_has_p("rt_b_bytes_aes256_gcm_siv_open", rt_names) is None))
+                                                        else (
+                                                            True
+                                                            if (not (xa_sb_has_p("rt_b_secret_slot_aead_seal", rt_names) is None))
+                                                            else (
+                                                                True
+                                                                if (not (xa_sb_has_p("rt_b_secret_slot_aead_open", rt_names) is None))
+                                                                else (
+                                                                    True
+                                                                    if (not (xa_sb_has_p("rt_b_secret_slot_aead_seal_into", rt_names) is None))
+                                                                    else (
+                                                                        True
+                                                                        if (not (xa_sb_has_p("rt_fbip_secret_slot_aead_seal_into", rt_names) is None))
+                                                                        else (
+                                                                            True
+                                                                            if (not (xa_sb_has_p("rt_b_secret_slot_aead_open_into", rt_names) is None))
+                                                                            else (
+                                                                                True
+                                                                                if (not (xa_sb_has_p("rt_fbip_secret_slot_aead_open_into", rt_names) is None))
+                                                                                else (
+                                                                                    True
+                                                                                    if (not (xa_sb_has_p("rt_b_secret_slot_tls13_seal", rt_names) is None))
+                                                                                    else (
+                                                                                        True
+                                                                                        if (not (xa_sb_has_p("rt_b_secret_slot_tls13_open", rt_names) is None))
+                                                                                        else (
+                                                                                            True
+                                                                                            if (not (xa_sb_has_p("rt_b_secret_slot_aes128_ecb", rt_names) is None))
+                                                                                            else (
+                                                                                                True
+                                                                                                if (not (xa_sb_has_p("rt_b_secret_slot_hmac_into", rt_names) is None))
+                                                                                                else (
+                                                                                                    True
+                                                                                                    if (not (xa_sb_has_p("rt_b_secret_slot_hkdf_expand", rt_names) is None))
+                                                                                                    else (
+                                                                                                        True
+                                                                                                        if (not (xa_sb_has_p("rt_b_bytes_sha512", rt_names) is None))
+                                                                                                        else (
+                                                                                                            True
+                                                                                                            if (not (xa_sb_has_p("rt_b_bytes_sha384", rt_names) is None))
+                                                                                                            else (
+                                                                                                                True
+                                                                                                                if (not (xa_sb_has_p("rt_b_i32_vec_argon2_fill_block", rt_names) is None))
+                                                                                                                else (
+                                                                                                                    True
+                                                                                                                    if (not (xa_sb_has_p("rt_fbip_i32_vec_argon2_fill_block", rt_names) is None))
+                                                                                                                    else (
+                                                                                                                        True
+                                                                                                                        if (not (xa_sb_has_p("rt_w1d_pqc_hw_flags", rt_names) is None))
+                                                                                                                        else xa_rt_aead_simd_needed_p(rt_names)
+                                                                                                                    )
                                                                                                                 )
                                                                                                             )
                                                                                                         )

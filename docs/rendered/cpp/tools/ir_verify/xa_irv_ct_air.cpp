@@ -2257,8 +2257,15 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
     return "sha256-mid";
   } else if (al_equal(name, "rt_b_bytes_blake2b") || al_equal(name, "rt_b_bytes_blake2b_param")) {
     return "blake2b";
-  } else if (al_equal(name, "rt_b_bytes_aes128_ecb_block")) {
+  } else if (al_equal(name, "rt_b_bytes_aes128_ecb_block") ||
+    al_equal(name, "rt_b_bytes_aes256_ecb_block") ||
+    al_equal(name, "rt_b_bytes_aes128_ecb_decrypt_block") ||
+    al_equal(name, "rt_b_bytes_aes256_ecb_decrypt_block")) {
     return "aead-ecb";
+  } else if (al_equal(name, "rt_b_bytes_aes128_cbc_mac")) {
+    return "aead-cbcmac";
+  } else if (al_equal(name, "rt_b_bytes_aes128_ctr32be")) {
+    return "aead-ctr";
   } else if (al_equal(name, "rt_b_bytes_aes128_gcm_seal") ||
     al_equal(name, "rt_b_bytes_aes256_gcm_seal") ||
     al_equal(name, "rt_b_bytes_aes128_gcm_seal_iv") ||
@@ -2444,7 +2451,11 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
     return xct_rt_sha256_mid(c, name, args, site, where);
   } else if (al_equal(kind, "blake2b")) {
     return xct_rt_blake2b(c, name, args, site, where);
-  } else if (al_equal(kind, "aead-ecb") || al_equal(kind, "aead-seal") || al_equal(kind, "aead-open")) {
+  } else if (al_equal(kind, "aead-ecb") ||
+    al_equal(kind, "aead-cbcmac") ||
+    al_equal(kind, "aead-ctr") ||
+    al_equal(kind, "aead-seal") ||
+    al_equal(kind, "aead-open")) {
     return xct_rt_aead(c, kind, name, args, site, where);
   } else if (al_equal(kind, "sslot-seal-into") || al_equal(kind, "sslot-open-into")) {
     return xct_rt_sslot_aead_into(c, al_equal(kind, "sslot-open-into"), name, args, site, where);
@@ -3004,11 +3015,13 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
 /// bits so callers may branch on `(null pt)` while the plaintext bytes remain secret-tainted).
 [[nodiscard]] std::tuple<AlVal, AlVal> xct_rt_aead(XaiCfgMap c, std::string kind, std::string name, std::vector<AlVal> args, std::string site, std::string where) {
   const auto ecb = al_equal(kind, "aead-ecb");
+  const auto cbc = al_equal(kind, "aead-cbcmac");
+  const auto ctr = al_equal(kind, "aead-ctr");
   const auto opn = al_equal(kind, "aead-open");
   const auto a0 = xct_arg(args, int64_t{0});
   const auto a1 = xct_arg(args, int64_t{1});
   const auto a2 = al_if(al_truthy(ecb), [&]() { return nullptr; }, [&]() { return xct_arg(args, int64_t{2}); });
-  const auto a3 = al_if(al_truthy(ecb), [&]() { return nullptr; }, [&]() { return xct_arg(args, int64_t{3}); });
+  const auto a3 = al_if((al_truthy(ecb) || al_truthy(cbc) || al_truthy(ctr)), [&]() { return nullptr; }, [&]() { return xct_arg(args, int64_t{3}); });
   const auto c1 = xct_need_pub(
     xct_need_pub(c, a0, al_cat("key pointer passed to ", name), where),
     a1,
@@ -3018,6 +3031,8 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
   const auto c2 = [&]() -> AlVal {
     if (al_truthy(ecb)) {
       return c1;
+    } else if (al_truthy(cbc) || al_truthy(ctr)) {
+      return xct_need_pub(c1, a2, al_cat("data pointer passed to ", name), where);
     } else {
       return xct_need_pub(
         xct_need_pub(c1, a2, al_cat("aad pointer passed to ", name), where),
@@ -3028,10 +3043,20 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
     }
   }();
   const auto ids0 = al_append(xct_base_ids(a0), xct_base_ids(a1));
-  const auto ids = al_if(al_truthy(ecb), [&]() { return ids0; }, [&]() { return al_append(ids0, al_append(xct_base_ids(a2), xct_base_ids(a3))); });
-  const auto ln = [&]() -> AlVal {
+  const auto ids = [&]() -> AlVal {
     if (al_truthy(ecb)) {
+      return ids0;
+    } else if (al_truthy(cbc) || al_truthy(ctr)) {
+      return al_append(ids0, xct_base_ids(a2));
+    } else {
+      return al_append(ids0, al_append(xct_base_ids(a2), xct_base_ids(a3)));
+    }
+  }();
+  const auto ln = [&]() -> AlVal {
+    if (al_truthy(ecb) || al_truthy(cbc)) {
       return al_put(AlMap{}, int64_t{16}, true);
+    } else if (al_truthy(ctr)) {
+      return xct_ln(a2);
     } else if ((!al_truthy(opn)) && (!al_is_null(xct_ln(a3)))) {
       return xav_list_fold(
         [=](auto m, int64_t n) -> AlVal {

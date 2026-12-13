@@ -13054,19 +13054,38 @@ func xaAirRtW1dEccDispatch() any {
 							[]any{alSym("=="), alSym("f"), 1},
 							[]any{alSym("u<="), 220, alSym("n")},
 							[]any{alSym("u<="), []any{alSym("+"), alSym("d"), 5}, alSym("n")},
-							[]any{alSym("u<="), []any{alSym("shl"), []any{alSym("+"), alSym("a"), 1024}, 5}, alSym("cl")},
 						},
 						[]any{
-							alSym("progn"),
+							alSym("if"),
+							[]any{alSym("!="), []any{alSym("shr"), alSym("w"), 56}, 0},
 							[]any{
-								alSym("call-void"),
-								"rt_w1d_ecc_p256_comb",
-								alSym("sb"),
-								[]any{alSym("+"), alSym("cb"), []any{alSym("shl"), alSym("a"), 5}},
-								[]any{alSym("+"), alSym("sb"), []any{alSym("shl"), alSym("d"), 3}},
-								alSym("hw"),
+								alSym("progn"),
+								[]any{
+									alSym("call-void"),
+									"rt_w1d_ecc_p256_vmul",
+									alSym("sb"),
+									[]any{alSym("+"), alSym("sb"), []any{alSym("shl"), alSym("d"), 3}},
+									alSym("hw"),
+								},
+								[]any{alSym("ret"), 1},
 							},
-							[]any{alSym("ret"), 1},
+							[]any{
+								alSym("if"),
+								[]any{alSym("u<="), []any{alSym("shl"), []any{alSym("+"), alSym("a"), 1024}, 5}, alSym("cl")},
+								[]any{
+									alSym("progn"),
+									[]any{
+										alSym("call-void"),
+										"rt_w1d_ecc_p256_comb",
+										alSym("sb"),
+										[]any{alSym("+"), alSym("cb"), []any{alSym("shl"), alSym("a"), 5}},
+										[]any{alSym("+"), alSym("sb"), []any{alSym("shl"), alSym("d"), 3}},
+										alSym("hw"),
+									},
+									[]any{alSym("ret"), 1},
+								},
+								[]any{alSym("ret"), 0},
+							},
 						},
 						[]any{alSym("ret"), 0},
 					},
@@ -13613,7 +13632,15 @@ func xaAirRtW1dEccVmEntry() any {
 						[]any{
 							alSym("if"),
 							[]any{alSym("=="), alSym("op"), 16},
-							[]any{alSym("set!"), alSym("cost"), []any{alSym("+"), alSym("cost"), 16384}},
+							[]any{
+								alSym("set!"),
+								alSym("cost"),
+								[]any{
+									alSym("+"),
+									alSym("cost"),
+									[]any{alSym("select"), []any{alSym("=="), []any{alSym("shr"), alSym("w"), 56}, 0}, 16384, 24576},
+								},
+							},
 						},
 						[]any{
 							alSym("if"),
@@ -13830,7 +13857,7 @@ func xaAirRtW1dEccRoutines() any {
 // Portable stubs for the 24 x86-64 HW leaf labels on targets without hand-written leaves (Apple, WASM, Windows).
 func xaAirRtW1dAeadNonx64Stubs() any {
 	return xaAppendFast(
-		xaAirRtW1dSimdX64Stubs(),
+		xaAppendFast(xaAirRtW1dSimdX64Stubs(), xaAirRtW1dAesBlkStubs(nil)),
 		[]any{
 			[]any{
 				alSym("routine"),
@@ -14144,7 +14171,7 @@ func xaAirRtW1dAeadNonx64Stubs() any {
 // with the builtins that call them).
 func xaAirRtW1dAeadA64Stubs() any {
 	return xaAppendFast(
-		xaAirRtW1dSimdX64Stubs(),
+		xaAppendFast(xaAirRtW1dSimdX64Stubs(), xaAirRtW1dAesBlkStubs(true)),
 		[]any{
 			[]any{
 				alSym("routine"),

@@ -3465,89 +3465,117 @@ function xaRtPqcProbeOnto(acc) {
 /** True when any AEAD runtime entry is present in the shaken runtime routine set `rt-names`. */
 function xaRtAeadNeededP(rtNames) {
   return (
-    al_bool((!(xaSbHasP("rt_b_bytes_aes128_ecb_block", rtNames) === null))) ||
-    (
-      al_bool((!(xaSbHasP("rt_b_bytes_aes128_gcm_seal", rtNames) === null))) ||
-      (
-        al_bool((!(xaSbHasP("rt_b_bytes_aes128_gcm_open", rtNames) === null))) ||
-        (
-          al_bool((!(xaSbHasP("rt_b_bytes_aes256_gcm_seal", rtNames) === null))) ||
-          (
-            al_bool((!(xaSbHasP("rt_b_bytes_aes256_gcm_open", rtNames) === null))) ||
-            (
-              al_bool((!(xaSbHasP("rt_b_bytes_aes128_gcm_seal_iv", rtNames) === null))) ||
-              (
-                al_bool((!(xaSbHasP("rt_b_bytes_aes128_gcm_open_iv", rtNames) === null))) ||
-                (
-                  al_bool((!(xaSbHasP("rt_b_bytes_aes256_gcm_seal_iv", rtNames) === null))) ||
-                  (
-                    al_bool((!(xaSbHasP("rt_b_bytes_aes256_gcm_open_iv", rtNames) === null))) ||
-                    (
-                      al_bool((!(xaSbHasP("rt_b_bytes_chacha20_poly1305_seal", rtNames) === null))) ||
-                      (
-                        al_bool((!(xaSbHasP("rt_b_bytes_chacha20_poly1305_open", rtNames) === null))) ||
-                        (
-                          al_bool((!(xaSbHasP("rt_b_bytes_aes256_gcm_siv_seal", rtNames) === null))) ||
-                          (
-                            al_bool((!(xaSbHasP("rt_b_bytes_aes256_gcm_siv_open", rtNames) === null))) ||
-                            (
-                              al_bool((!(xaSbHasP("rt_b_secret_slot_aead_seal", rtNames) === null))) ||
-                              (
-                                al_bool((!(xaSbHasP("rt_b_secret_slot_aead_open", rtNames) === null))) ||
-                                (
-                                  al_bool((!(xaSbHasP("rt_b_secret_slot_aead_seal_into", rtNames) === null))) ||
-                                  (
-                                    al_bool((!(xaSbHasP("rt_fbip_secret_slot_aead_seal_into", rtNames) === null))) ||
-                                    (
-                                      al_bool((!(xaSbHasP("rt_b_secret_slot_aead_open_into", rtNames) === null))) ||
-                                      (
-                                        al_bool((!(xaSbHasP("rt_fbip_secret_slot_aead_open_into", rtNames) === null))) ||
-                                        (
-                                          al_bool((!(xaSbHasP("rt_b_secret_slot_tls13_seal", rtNames) === null))) ||
-                                          (
-                                            al_bool((!(xaSbHasP("rt_b_secret_slot_tls13_open", rtNames) === null))) ||
-                                            (
-                                              al_bool((!(xaSbHasP("rt_b_secret_slot_aes128_ecb", rtNames) === null))) ||
-                                              (
-                                                al_bool((!(xaSbHasP("rt_b_secret_slot_hmac_into", rtNames) === null))) ||
-                                                (
-                                                  al_bool((!(xaSbHasP("rt_b_secret_slot_hkdf_expand", rtNames) === null))) ||
-                                                  (
-                                                    al_bool((!(xaSbHasP("rt_b_bytes_sha512", rtNames) === null))) ||
-                                                    (
-                                                      al_bool((!(xaSbHasP("rt_b_bytes_sha384", rtNames) === null))) ||
-                                                      (
-                                                        al_bool((!(xaSbHasP("rt_b_i32_vec_argon2_fill_block", rtNames) === null))) ||
-                                                        (
-                                                          al_bool((!(xaSbHasP("rt_fbip_i32_vec_argon2_fill_block", rtNames) === null))) ||
-                                                          al_bool((!(xaSbHasP("rt_w1d_pqc_hw_flags", rtNames) === null)))
-                                                        )
+    (!(xaSbHasP("rt_b_bytes_aes128_ecb_block", rtNames) === null))
+      ? true
+      : (
+        (!(xaSbHasP("rt_b_bytes_aes128_gcm_seal", rtNames) === null))
+          ? true
+          : (
+            (!(xaSbHasP("rt_b_bytes_aes128_gcm_open", rtNames) === null))
+              ? true
+              : (
+                (!(xaSbHasP("rt_b_bytes_aes256_gcm_seal", rtNames) === null))
+                  ? true
+                  : (
+                    (!(xaSbHasP("rt_b_bytes_aes256_gcm_open", rtNames) === null))
+                      ? true
+                      : (
+                        (!(xaSbHasP("rt_b_bytes_aes128_gcm_seal_iv", rtNames) === null))
+                          ? true
+                          : (
+                            (!(xaSbHasP("rt_b_bytes_aes128_gcm_open_iv", rtNames) === null))
+                              ? true
+                              : (
+                                (!(xaSbHasP("rt_b_bytes_aes256_gcm_seal_iv", rtNames) === null))
+                                  ? true
+                                  : (
+                                    (!(xaSbHasP("rt_b_bytes_aes256_gcm_open_iv", rtNames) === null))
+                                      ? true
+                                      : (
+                                        (!(xaSbHasP("rt_b_bytes_chacha20_poly1305_seal", rtNames) === null))
+                                          ? true
+                                          : (
+                                            (!(xaSbHasP("rt_b_bytes_chacha20_poly1305_open", rtNames) === null))
+                                              ? true
+                                              : (
+                                                (!(xaSbHasP("rt_b_bytes_aes256_gcm_siv_seal", rtNames) === null))
+                                                  ? true
+                                                  : (
+                                                    (!(xaSbHasP("rt_b_bytes_aes256_gcm_siv_open", rtNames) === null))
+                                                      ? true
+                                                      : (
+                                                        (!(xaSbHasP("rt_b_secret_slot_aead_seal", rtNames) === null))
+                                                          ? true
+                                                          : (
+                                                            (!(xaSbHasP("rt_b_secret_slot_aead_open", rtNames) === null))
+                                                              ? true
+                                                              : (
+                                                                (!(xaSbHasP("rt_b_secret_slot_aead_seal_into", rtNames) === null))
+                                                                  ? true
+                                                                  : (
+                                                                    (!(xaSbHasP("rt_fbip_secret_slot_aead_seal_into", rtNames) === null))
+                                                                      ? true
+                                                                      : (
+                                                                        (!(xaSbHasP("rt_b_secret_slot_aead_open_into", rtNames) === null))
+                                                                          ? true
+                                                                          : (
+                                                                            (!(xaSbHasP("rt_fbip_secret_slot_aead_open_into", rtNames) === null))
+                                                                              ? true
+                                                                              : (
+                                                                                (!(xaSbHasP("rt_b_secret_slot_tls13_seal", rtNames) === null))
+                                                                                  ? true
+                                                                                  : (
+                                                                                    (!(xaSbHasP("rt_b_secret_slot_tls13_open", rtNames) === null))
+                                                                                      ? true
+                                                                                      : (
+                                                                                        (!(xaSbHasP("rt_b_secret_slot_aes128_ecb", rtNames) === null))
+                                                                                          ? true
+                                                                                          : (
+                                                                                            (!(xaSbHasP("rt_b_secret_slot_hmac_into", rtNames) === null))
+                                                                                              ? true
+                                                                                              : (
+                                                                                                (!(xaSbHasP("rt_b_secret_slot_hkdf_expand", rtNames) === null))
+                                                                                                  ? true
+                                                                                                  : (
+                                                                                                    (!(xaSbHasP("rt_b_bytes_sha512", rtNames) === null))
+                                                                                                      ? true
+                                                                                                      : (
+                                                                                                        (!(xaSbHasP("rt_b_bytes_sha384", rtNames) === null))
+                                                                                                          ? true
+                                                                                                          : (
+                                                                                                            (!(xaSbHasP("rt_b_i32_vec_argon2_fill_block", rtNames) === null))
+                                                                                                              ? true
+                                                                                                              : (
+                                                                                                                (!(xaSbHasP("rt_fbip_i32_vec_argon2_fill_block", rtNames) === null))
+                                                                                                                  ? true
+                                                                                                                  : ((!(xaSbHasP("rt_w1d_pqc_hw_flags", rtNames) === null)) ? true : xaRtAeadSimdNeededP(rtNames))
+                                                                                                              )
+                                                                                                          )
+                                                                                                      )
+                                                                                                  )
+                                                                                              )
+                                                                                          )
+                                                                                      )
+                                                                                  )
+                                                                              )
+                                                                          )
+                                                                      )
+                                                                  )
+                                                              )
+                                                          )
                                                       )
-                                                    )
                                                   )
-                                                )
                                               )
-                                            )
                                           )
-                                        )
                                       )
-                                    )
                                   )
-                                )
                               )
-                            )
                           )
-                        )
                       )
-                    )
                   )
-                )
               )
-            )
           )
-        )
       )
-    )
   );
 }
 

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 308 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 323 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_aead_gcm_copy16/6, xa_aead_gcm_zhpow_to/2, xa_aead_gcm_zghash_k_pair/7, xa_aead_gcm_ztail11_stitched/4, xa_aead_gcm_ztail/3, xa_rt_aead_simd_x64_ir/0]).
+-export([xa_aead_gcm_copy16/6, xa_aead_gcm_zhpow_to/2, xa_aead_gcm_zghash_k_pair/7, xa_aead_gcm_ztail11_stitched/4, xa_aead_gcm_ztail/3, xa_rt_aead_simd_needed_p/1, xa_rt_aead_simd_x64_ir/0]).
 
 % local
 xa_simd_bytes_loop(Bs, Acc) ->
@@ -454,6 +454,18 @@ xa_simd_aesenc(Acc, Dst, Src) ->
 % local
 xa_simd_aesenclast(Acc, Dst, Src) ->
     xa_simd_sse38(Acc, 221, Dst, Src).
+
+% local
+xa_simd_aesimc(Acc, Dst, Src) ->
+    xa_simd_sse38(Acc, 219, Dst, Src).
+
+% local
+xa_simd_aesdec(Acc, Dst, Src) ->
+    xa_simd_sse38(Acc, 222, Dst, Src).
+
+% local
+xa_simd_aesdeclast(Acc, Dst, Src) ->
+    xa_simd_sse38(Acc, 223, Dst, Src).
 
 % local
 xa_simd_aeskeygen(Acc, Dst, Src, Imm) ->
@@ -5328,6 +5340,256 @@ xa_ecc_lkp_c2e8(Acc, J) ->
             )
     end.
 
+%% Expand AES-128 round keys 1..10 from xmm0 into `[rsp + 16..175]`.
+% local
+xa_simd_aes128_exp_lp(Acc, Rcons, Off) ->
+    case (Rcons =:= nil orelse Rcons =:= []) of
+        true -> Acc;
+        false ->
+            xa_simd_aes128_exp_lp(
+                xa_simd_rk_step(Acc, 0, 0, al_car(Rcons), 255, Off),
+                al_cdr(Rcons),
+                (Off + 16)
+            )
+    end.
+
+%% Expand 16-byte AES-128 key at `[base + disp]` into `[rsp + 0..175]`.
+% local
+xa_simd_aes128_expand(Acc, Base, Disp) ->
+    xa_simd_aes128_exp_lp(
+        xa_asm(Acc, movdqu_xm(0, Base, Disp), movdqu_mx(4, 0, 0)),
+        [1, 2, 4, 8, 16, 32, 64, 128, 27, 54],
+        16
+    ).
+
+%% Apply `nr` AES encryption rounds to `blk` with round keys at `[rsp + 0..16*nr]`.
+% local
+xa_simd_enc1_nr_lp(Acc, Blk, Off, Last) ->
+    case (Off == Last) of
+        true -> xa_simd_aesenclast(xa_asm(Acc, movdqu_xm(15, 4, Last)), Blk, 15);
+        false ->
+            xa_simd_enc1_nr_lp(
+                xa_simd_aesenc(xa_asm(Acc, movdqu_xm(15, 4, Off)), Blk, 15),
+                Blk,
+                (Off + 16),
+                Last
+            )
+    end.
+
+%% Encrypt 1 block in `blk` with `nr` rounds (10 or 14) using round keys at `[rsp + 0..]`.
+% local
+xa_simd_enc1_nr(Acc, Blk, Nr) ->
+    xa_simd_enc1_nr_lp(xa_asm(Acc, movdqu_xm(15, 4, 0), pxor_xx(Blk, 15)), Blk, 16, (Nr * 16)).
+
+%% Apply `nr` AES decryption rounds to `blk` using forward round keys at `[rsp + 0..16*nr]` via on-the-fly `aesimc`.
+% local
+xa_simd_dec1_nr_lp(Acc, Blk, Off) ->
+    case (Off == 0) of
+        true -> xa_simd_aesdeclast(xa_asm(Acc, movdqu_xm(15, 4, 0)), Blk, 15);
+        false ->
+            xa_simd_dec1_nr_lp(
+                xa_simd_aesdec(xa_simd_aesimc(xa_asm(Acc, movdqu_xm(15, 4, Off)), 15, 15), Blk, 15),
+                Blk,
+                (Off - 16)
+            )
+    end.
+
+%% Decrypt 1 block in `blk` with `nr` rounds (10 or 14) using forward round keys at `[rsp + 0..]`.
+% local
+xa_simd_dec1_nr(Acc, Blk, Nr) ->
+    Top = (Nr * 16),
+    xa_simd_dec1_nr_lp(xa_asm(Acc, movdqu_xm(15, 4, Top), pxor_xx(Blk, 15)), Blk, (Top - 16)).
+
+%% Apply `nr` AES encryption rounds to 4 blocks in `xmm0..xmm3` with round keys at `[rsp + 0..16*nr]`.
+% local
+xa_simd_enc4_nr_lp(Acc, Off, Last) ->
+    case (Off == Last) of
+        true ->
+            A0 = xa_asm(Acc, movdqu_xm(15, 4, Last)),
+            A1 = xa_simd_aesenclast(xa_simd_aesenclast(A0, 0, 15), 1, 15),
+            xa_simd_aesenclast(xa_simd_aesenclast(A1, 2, 15), 3, 15);
+        false ->
+            A0_1 = xa_asm(Acc, movdqu_xm(15, 4, Off)),
+            A1_1 = xa_simd_aesenc(xa_simd_aesenc(A0_1, 0, 15), 1, 15),
+            xa_simd_enc4_nr_lp(xa_simd_aesenc(xa_simd_aesenc(A1_1, 2, 15), 3, 15), (Off + 16), Last)
+    end.
+
+%% Encrypt 4 blocks in `xmm0..xmm3` with `nr` rounds using round keys at `[rsp + 0..]`.
+% local
+xa_simd_enc4_nr(Acc, Nr) ->
+    xa_simd_enc4_nr_lp(
+        xa_asm(Acc, movdqu_xm(15, 4, 0), pxor_xx(0, 15), pxor_xx(1, 15), pxor_xx(2, 15), pxor_xx(3, 15)),
+        16,
+        (Nr * 16)
+    ).
+
+%% Emit `rt_aead_aes_ecb_hw(rdi = ctx {key, in, out, nr, is_dec}) -> 0` (AES-128/256 ECB enc/dec, full wipe).
+% local
+xa_rt_aead_aes_ecb_onto(Acc) ->
+    A0 = xa_asm(
+        Acc,
+        label("rt_aead_aes_ecb_hw"),
+        sub_ri(4, 248),
+        mov_rr(8, 7),
+        mov_rm(6, 8, 0),
+        mov_rm(0, 8, 24),
+        mov_rm(1, 8, 32),
+        cmp_ri(0, 14),
+        jcc("e", ".Laecb_256")
+    ),
+    A1 = xa_asm(
+        xa_simd_aes128_expand(A0, 6, 0),
+        mov_rm(2, 8, 8),
+        movdqu_xm(3, 2, 0),
+        cmp_ri(1, 0),
+        jcc("ne", ".Laecb_128d")
+    ),
+    A2 = xa_asm(xa_simd_enc1_nr(A1, 3, 10), jmp(".Laecb_st"), label(".Laecb_128d")),
+    A3 = xa_asm(xa_simd_dec1_nr(A2, 3, 10), jmp(".Laecb_st"), label(".Laecb_256")),
+    A4 = xa_asm(
+        xa_simd_aes256_expand(A3, 6, 0),
+        mov_rm(2, 8, 8),
+        movdqu_xm(3, 2, 0),
+        cmp_ri(1, 0),
+        jcc("ne", ".Laecb_256d")
+    ),
+    A5 = xa_asm(xa_simd_enc1_nr(A4, 3, 14), jmp(".Laecb_st"), label(".Laecb_256d")),
+    A6 = xa_asm(
+        xa_simd_dec1_nr(A5, 3, 14),
+        label(".Laecb_st"),
+        mov_rm(2, 8, 16),
+        movdqu_mx(2, 0, 3),
+        pxor_xx(1, 1)
+    ),
+    xa_asm(xa_simd_zero_xmms(xa_simd_wipe16(A6, 0, 15), 0), add_ri(4, 248), xor_rr(0, 0), ret()).
+
+%% Emit `rt_aead_aes128_cbcmac_hw(rdi = ctx {key, iv, in, nblocks, out}) -> 0` (1 key expansion, full wipe).
+% local
+xa_rt_aead_aes128_cbcmac_onto(Acc) ->
+    A0 = xa_asm(Acc, label("rt_aead_aes128_cbcmac_hw"), sub_ri(4, 184), mov_rr(8, 7), mov_rm(6, 8, 0)),
+    A1 = xa_asm(
+        xa_simd_aes128_expand(A0, 6, 0),
+        mov_rm(2, 8, 8),
+        movdqu_xm(3, 2, 0),
+        mov_rm(6, 8, 16),
+        mov_rm(1, 8, 24),
+        label(".Lacm_lp"),
+        cmp_ri(1, 0),
+        jcc("e", ".Lacm_dn"),
+        movdqu_xm(4, 6, 0),
+        pxor_xx(3, 4)
+    ),
+    A2 = xa_asm(
+        xa_simd_enc1_nr(A1, 3, 10),
+        add_ri(6, 16),
+        sub_ri(1, 1),
+        jmp(".Lacm_lp"),
+        label(".Lacm_dn"),
+        mov_rm(2, 8, 32),
+        movdqu_mx(2, 0, 3),
+        pxor_xx(1, 1)
+    ),
+    xa_asm(xa_simd_zero_xmms(xa_simd_wipe16(A2, 0, 11), 0), add_ri(4, 184), xor_rr(0, 0), ret()).
+
+%% Emit `rt_aead_aes128_ctr_hw(rdi = ctx {key, iv, in, in_len, out}) -> 0` (4-block pipelined CTR32BE, full wipe).
+% local
+xa_rt_aead_aes128_ctr_onto(Acc) ->
+    A0 = xa_asm(Acc, label("rt_aead_aes128_ctr_hw"), sub_ri(4, 248), mov_rr(8, 7), mov_rm(6, 8, 0)),
+    A1 = xa_simd_store_u32s(
+        xa_simd_store_u32s(xa_simd_aes128_expand(A0, 6, 0), 0, 192, [202182159, 134810123, 67438087, 66051]),
+        0,
+        208,
+        [1, 0, 0, 0]
+    ),
+    A2 = xa_asm(
+        A1,
+        movdqu_xm(6, 4, 192),
+        movdqu_xm(7, 4, 208),
+        mov_rm(2, 8, 8),
+        movdqu_xm(11, 2, 0),
+        pshufb_xx(11, 6),
+        mov_rm(6, 8, 16),
+        mov_rm(1, 8, 24),
+        mov_rm(2, 8, 32),
+        label(".Lactr_b4"),
+        cmp_ri(1, 64),
+        jcc("b", ".Lactr_b1"),
+        movdqa_xx(0, 11),
+        movdqa_xx(1, 11)
+    ),
+    A3 = xa_simd_paddd(A2, 1, 7),
+    A4 = xa_simd_paddd(xa_asm(A3, movdqa_xx(2, 1)), 2, 7),
+    A5 = xa_simd_paddd(xa_asm(A4, movdqa_xx(3, 2)), 3, 7),
+    A6 = xa_simd_paddd(xa_asm(A5, movdqa_xx(11, 3)), 11, 7),
+    A7 = xa_asm(
+        xa_simd_enc4_nr(xa_asm(A6, pshufb_xx(0, 6), pshufb_xx(1, 6), pshufb_xx(2, 6), pshufb_xx(3, 6)), 10),
+        movdqu_xm(4, 6, 0),
+        movdqu_xm(5, 6, 16),
+        movdqu_xm(12, 6, 32),
+        movdqu_xm(13, 6, 48),
+        pxor_xx(0, 4),
+        pxor_xx(1, 5),
+        pxor_xx(2, 12),
+        pxor_xx(3, 13),
+        movdqu_mx(2, 0, 0),
+        movdqu_mx(2, 16, 1),
+        movdqu_mx(2, 32, 2),
+        movdqu_mx(2, 48, 3),
+        add_ri(6, 64),
+        add_ri(2, 64),
+        sub_ri(1, 64),
+        jmp(".Lactr_b4"),
+        label(".Lactr_b1"),
+        cmp_ri(1, 16),
+        jcc("b", ".Lactr_rem"),
+        movdqa_xx(0, 11)
+    ),
+    A8 = xa_asm(
+        xa_simd_enc1_nr(xa_asm(xa_simd_paddd(A7, 11, 7), pshufb_xx(0, 6)), 0, 10),
+        movdqu_xm(4, 6, 0),
+        pxor_xx(0, 4),
+        movdqu_mx(2, 0, 0),
+        add_ri(6, 16),
+        add_ri(2, 16),
+        sub_ri(1, 16),
+        jmp(".Lactr_b1"),
+        label(".Lactr_rem"),
+        cmp_ri(1, 0),
+        jcc("e", ".Lactr_dn"),
+        movdqa_xx(0, 11),
+        pshufb_xx(0, 6)
+    ),
+    A9 = xa_asm(
+        xa_simd_enc1_nr(A8, 0, 10),
+        movdqu_mx(4, 176, 0),
+        xor_rr(10, 10),
+        label(".Lactr_rlp"),
+        movzx_rm8(0, 6, 0),
+        mov_rr(11, 4),
+        add_ri(11, 176),
+        add_rr(11, 10),
+        movzx_rm8(9, 11, 0),
+        xor_rr(9, 0),
+        mov_mr8(2, 0, 9),
+        add_ri(6, 1),
+        add_ri(2, 1),
+        add_ri(10, 1),
+        cmp_rr(10, 1),
+        jcc("b", ".Lactr_rlp"),
+        label(".Lactr_dn"),
+        xor_rr(9, 9),
+        pxor_xx(1, 1)
+    ),
+    xa_asm(xa_simd_zero_xmms(xa_simd_wipe16(A9, 0, 15), 0), add_ri(4, 248), xor_rr(0, 0), ret()).
+
+%% True when any AES block-mode builtin in `xa_air_rt_w1_data_sha1.aln` is present in `rt-names`.
+xa_rt_aead_simd_needed_p(RtNames) ->
+    ((not al_null(xa_sb_has_p("rt_b_bytes_aes256_ecb_block", RtNames))) orelse
+        (not al_null(xa_sb_has_p("rt_b_bytes_aes128_ecb_decrypt_block", RtNames))) orelse
+        (not al_null(xa_sb_has_p("rt_b_bytes_aes256_ecb_decrypt_block", RtNames))) orelse
+        (not al_null(xa_sb_has_p("rt_b_bytes_aes128_cbc_mac", RtNames))) orelse
+        (not al_null(xa_sb_has_p("rt_b_bytes_aes128_ctr32be", RtNames)))).
+
 %% Collect the SIMD entrypoints so the linker can retain each leaf only when reachable.
 xa_rt_aead_simd_x64_ir() ->
     lists:reverse(begin
@@ -5338,7 +5600,10 @@ xa_rt_aead_simd_x64_ir() ->
     _Th5 = xa_rt_keccak1x_avx512_onto(_Th4),
     _Th6 = xa_rt_keccak1x_absorb_avx512_onto(_Th5),
     _Th7 = xa_rt_argon2_avx512_onto(_Th6),
-    xa_rt_argon2_avx2_onto(_Th7)
+    _Th8 = xa_rt_argon2_avx2_onto(_Th7),
+    _Th9 = xa_rt_aead_aes_ecb_onto(_Th8),
+    _Th10 = xa_rt_aead_aes128_cbcmac_onto(_Th9),
+    xa_rt_aead_aes128_ctr_onto(_Th10)
 end).
 
 %% Alien semantics helpers

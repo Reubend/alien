@@ -8474,20 +8474,39 @@ private fun xaAirRtW1dEccDispatch(): Any? {
                             "and",
                             listOf("==", "f", 1L),
                             listOf("u<=", 220L, "n"),
-                            listOf("u<=", listOf("+", "d", 5L), "n"),
-                            listOf("u<=", listOf("shl", listOf("+", "a", 1024L), 5L), "cl")
+                            listOf("u<=", listOf("+", "d", 5L), "n")
                         ),
                         listOf(
-                            "progn",
+                            "if",
+                            listOf("!=", listOf("shr", "w", 56L), 0L),
                             listOf(
-                                "call-void",
-                                "rt_w1d_ecc_p256_comb",
-                                "sb",
-                                listOf("+", "cb", listOf("shl", "a", 5L)),
-                                listOf("+", "sb", listOf("shl", "d", 3L)),
-                                "hw"
+                                "progn",
+                                listOf(
+                                    "call-void",
+                                    "rt_w1d_ecc_p256_vmul",
+                                    "sb",
+                                    listOf("+", "sb", listOf("shl", "d", 3L)),
+                                    "hw"
+                                ),
+                                listOf("ret", 1L)
                             ),
-                            listOf("ret", 1L)
+                            listOf(
+                                "if",
+                                listOf("u<=", listOf("shl", listOf("+", "a", 1024L), 5L), "cl"),
+                                listOf(
+                                    "progn",
+                                    listOf(
+                                        "call-void",
+                                        "rt_w1d_ecc_p256_comb",
+                                        "sb",
+                                        listOf("+", "cb", listOf("shl", "a", 5L)),
+                                        listOf("+", "sb", listOf("shl", "d", 3L)),
+                                        "hw"
+                                    ),
+                                    listOf("ret", 1L)
+                                ),
+                                listOf("ret", 0L)
+                            )
                         ),
                         listOf("ret", 0L)
                     )
@@ -8861,7 +8880,15 @@ private fun xaAirRtW1dEccVmEntry(): Any? {
                         listOf("if", listOf("==", "op", 13L), listOf("set!", "cost", listOf("+", "cost", 64L))),
                         listOf("if", listOf("==", "op", 14L), listOf("set!", "cost", listOf("+", "cost", 128L))),
                         listOf("if", listOf("==", "op", 15L), listOf("set!", "cost", listOf("+", "cost", 24576L))),
-                        listOf("if", listOf("==", "op", 16L), listOf("set!", "cost", listOf("+", "cost", 16384L))),
+                        listOf(
+                            "if",
+                            listOf("==", "op", 16L),
+                            listOf(
+                                "set!",
+                                "cost",
+                                listOf("+", "cost", listOf("select", listOf("==", listOf("shr", "w", 56L), 0L), 16384L, 24576L))
+                            )
+                        ),
                         listOf(
                             "if",
                             listOf(
@@ -9010,7 +9037,7 @@ fun xaAirRtW1dEccRoutines(): Any? {
 // Portable stubs for the 24 x86-64 HW leaf labels on targets without hand-written leaves (Apple, WASM, Windows).
 fun xaAirRtW1dAeadNonx64Stubs(): Any? {
     return xaAppendFast(
-        xaAirRtW1dSimdX64Stubs(),
+        xaAppendFast(xaAirRtW1dSimdX64Stubs(), xaAirRtW1dAesBlkStubs(null)),
         listOf(
             listOf(
                 "routine",
@@ -9268,7 +9295,7 @@ fun xaAirRtW1dAeadNonx64Stubs(): Any? {
 // with the builtins that call them).
 fun xaAirRtW1dAeadA64Stubs(): Any? {
     return xaAppendFast(
-        xaAirRtW1dSimdX64Stubs(),
+        xaAppendFast(xaAirRtW1dSimdX64Stubs(), xaAirRtW1dAesBlkStubs(true)),
         listOf(
             listOf(
                 "routine",

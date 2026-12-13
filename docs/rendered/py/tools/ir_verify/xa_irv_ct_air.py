@@ -1436,8 +1436,15 @@ def xct_rt_kind(name: str):
         return "sha256-mid"
     elif (al_equal(name, "rt_b_bytes_blake2b") or al_equal(name, "rt_b_bytes_blake2b_param")):
         return "blake2b"
-    elif al_equal(name, "rt_b_bytes_aes128_ecb_block"):
+    elif (al_equal(name, "rt_b_bytes_aes128_ecb_block") or
+        al_equal(name, "rt_b_bytes_aes256_ecb_block") or
+        al_equal(name, "rt_b_bytes_aes128_ecb_decrypt_block") or
+        al_equal(name, "rt_b_bytes_aes256_ecb_decrypt_block")):
         return "aead-ecb"
+    elif al_equal(name, "rt_b_bytes_aes128_cbc_mac"):
+        return "aead-cbcmac"
+    elif al_equal(name, "rt_b_bytes_aes128_ctr32be"):
+        return "aead-ctr"
     elif (al_equal(name, "rt_b_bytes_aes128_gcm_seal") or
         al_equal(name, "rt_b_bytes_aes256_gcm_seal") or
         al_equal(name, "rt_b_bytes_aes128_gcm_seal_iv") or
@@ -1582,7 +1589,11 @@ def xct_rt_write(c: XaiCfgMap, kind: str, name: str, args: list[Any], site: str,
         return xct_rt_sha256_mid(c, name, args, site, where)
     elif al_equal(kind, "blake2b"):
         return xct_rt_blake2b(c, name, args, site, where)
-    elif (al_equal(kind, "aead-ecb") or al_equal(kind, "aead-seal") or al_equal(kind, "aead-open")):
+    elif (al_equal(kind, "aead-ecb") or
+        al_equal(kind, "aead-cbcmac") or
+        al_equal(kind, "aead-ctr") or
+        al_equal(kind, "aead-seal") or
+        al_equal(kind, "aead-open")):
         return xct_rt_aead(c, kind, name, args, site, where)
     elif (al_equal(kind, "sslot-seal-into") or al_equal(kind, "sslot-open-into")):
         return xct_rt_sslot_aead_into(c, al_equal(kind, "sslot-open-into"), name, args, site, where)
@@ -1901,20 +1912,18 @@ def xct_rt_blake2b(c: XaiCfgMap, name: str, args: list[Any], site: str, where: s
 # bits so callers may branch on `(null pt)` while the plaintext bytes remain secret-tainted).
 def xct_rt_aead(c: XaiCfgMap, kind: str, name: str, args: list[Any], site: str, where: str):
     ecb = al_equal(kind, "aead-ecb")
+    cbc = al_equal(kind, "aead-cbcmac")
+    ctr = al_equal(kind, "aead-ctr")
     opn = al_equal(kind, "aead-open")
     a0 = xct_arg(args, 0)
     a1 = xct_arg(args, 1)
     a2 = (None if al_truthy(ecb) else xct_arg(args, 2))
-    a3 = (None if al_truthy(ecb) else xct_arg(args, 3))
+    a3 = (None if (al_truthy(ecb) or al_truthy(cbc) or al_truthy(ctr)) else xct_arg(args, 3))
     c1 = xct_need_pub(xct_need_pub(c, a0, ("key pointer passed to " + name), where), a1, (("block" if al_truthy(ecb) else "nonce/iv") + " pointer passed to " + name), where)
-    c2 = (
-        c1
-        if al_truthy(ecb)
-        else xct_need_pub(xct_need_pub(c1, a2, ("aad pointer passed to " + name), where), a3, (("ciphertext" if al_truthy(opn) else "plaintext") + " pointer passed to " + name), where)
-    )
+    c2 = (c1 if al_truthy(ecb) else (xct_need_pub(c1, a2, ("data pointer passed to " + name), where) if (al_truthy(cbc) or al_truthy(ctr)) else xct_need_pub(xct_need_pub(c1, a2, ("aad pointer passed to " + name), where), a3, (("ciphertext" if al_truthy(opn) else "plaintext") + " pointer passed to " + name), where)))
     ids0 = append(xct_base_ids(a0), xct_base_ids(a1))
-    ids = (ids0 if al_truthy(ecb) else append(ids0, append(xct_base_ids(a2), xct_base_ids(a3))))
-    ln = (map_put({}, 16, True) if al_truthy(ecb) else (xav_list_fold((lambda m, n: map_put(m, al_wrap((n + 16)), True)), {}, map_keys(xct_ln(a3))) if ((not al_truthy(opn)) and (not (xct_ln(a3) is None))) else None))
+    ids = (ids0 if al_truthy(ecb) else (append(ids0, xct_base_ids(a2)) if (al_truthy(cbc) or al_truthy(ctr)) else append(ids0, append(xct_base_ids(a2), xct_base_ids(a3)))))
+    ln = (map_put({}, 16, True) if (al_truthy(ecb) or al_truthy(cbc)) else (xct_ln(a2) if al_truthy(ctr) else (xav_list_fold((lambda m, n: map_put(m, al_wrap((n + 16)), True)), {}, map_keys(xct_ln(a3))) if ((not al_truthy(opn)) and (not (xct_ln(a3) is None))) else None)))
     ms, mfx = xct_rg_read_meta(c2, ids)
     cs, cfx = xct_rg_read_loop(c2, ids, 16, None, True)
     c3 = xct_rg_put((xct_viol(c2, (where + ": secret string length passed to " + name)) if al_truthy(ms) else c2), site, None, cs, None, "str")

@@ -2182,6 +2182,9 @@ xav_fp_known_stub_p(Nm) ->
         (Nm =:= "rt_sha1_blocks_shani") orelse
         (Nm =:= "rt_aead_hw_probe") orelse
         (Nm =:= "rt_aead_aes128_ecb_hw") orelse
+        (Nm =:= "rt_aead_aes_ecb_hw") orelse
+        (Nm =:= "rt_aead_aes128_cbcmac_hw") orelse
+        (Nm =:= "rt_aead_aes128_ctr_hw") orelse
         (Nm =:= "rt_aead_aes128_gcm_hw") orelse
         (Nm =:= "rt_aead_aes256_gcm_hw") orelse
         (Nm =:= "rt_adler32_hw") orelse

@@ -11,6 +11,7 @@ type AlPair struct {
 
 func alSym(s string) AlSym { return AlSym(s) }
 func alTruthy(x any) bool { return x != nil && x != false } // only nil is false (0, "", [] are true)
+func alOr(a any, b func() any) any { if alTruthy(a) { return a }; return b() }
 func alEq(a, b any) (eq bool) {
 	switch a.(type) {
 	case []any, map[any]any:
@@ -4344,35 +4345,152 @@ func xaRtPqcProbeOnto(acc any) any {
 
 // True when any AEAD runtime entry is present in the shaken runtime routine set `rt-names`.
 func xaRtAeadNeededP(rtNames any) any {
-	return ((!(xaSbHasP("rt_b_bytes_aes128_ecb_block", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_bytes_aes128_gcm_seal", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_bytes_aes128_gcm_open", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_bytes_aes256_gcm_seal", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_bytes_aes256_gcm_open", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_bytes_aes128_gcm_seal_iv", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_bytes_aes128_gcm_open_iv", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_bytes_aes256_gcm_seal_iv", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_bytes_aes256_gcm_open_iv", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_bytes_chacha20_poly1305_seal", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_bytes_chacha20_poly1305_open", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_bytes_aes256_gcm_siv_seal", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_bytes_aes256_gcm_siv_open", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_secret_slot_aead_seal", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_secret_slot_aead_open", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_secret_slot_aead_seal_into", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_fbip_secret_slot_aead_seal_into", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_secret_slot_aead_open_into", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_fbip_secret_slot_aead_open_into", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_secret_slot_tls13_seal", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_secret_slot_tls13_open", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_secret_slot_aes128_ecb", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_secret_slot_hmac_into", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_secret_slot_hkdf_expand", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_bytes_sha512", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_bytes_sha384", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_b_i32_vec_argon2_fill_block", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_fbip_i32_vec_argon2_fill_block", rtNames) == nil)) ||
-		(!(xaSbHasP("rt_w1d_pqc_hw_flags", rtNames) == nil)))
+	return alOr(
+		(!(xaSbHasP("rt_b_bytes_aes128_ecb_block", rtNames) == nil)),
+		func() any {
+			return alOr(
+				(!(xaSbHasP("rt_b_bytes_aes128_gcm_seal", rtNames) == nil)),
+				func() any {
+					return alOr(
+						(!(xaSbHasP("rt_b_bytes_aes128_gcm_open", rtNames) == nil)),
+						func() any {
+							return alOr(
+								(!(xaSbHasP("rt_b_bytes_aes256_gcm_seal", rtNames) == nil)),
+								func() any {
+									return alOr(
+										(!(xaSbHasP("rt_b_bytes_aes256_gcm_open", rtNames) == nil)),
+										func() any {
+											return alOr(
+												(!(xaSbHasP("rt_b_bytes_aes128_gcm_seal_iv", rtNames) == nil)),
+												func() any {
+													return alOr(
+														(!(xaSbHasP("rt_b_bytes_aes128_gcm_open_iv", rtNames) == nil)),
+														func() any {
+															return alOr(
+																(!(xaSbHasP("rt_b_bytes_aes256_gcm_seal_iv", rtNames) == nil)),
+																func() any {
+																	return alOr(
+																		(!(xaSbHasP("rt_b_bytes_aes256_gcm_open_iv", rtNames) == nil)),
+																		func() any {
+																			return alOr(
+																				(!(xaSbHasP("rt_b_bytes_chacha20_poly1305_seal", rtNames) == nil)),
+																				func() any {
+																					return alOr(
+																						(!(xaSbHasP("rt_b_bytes_chacha20_poly1305_open", rtNames) == nil)),
+																						func() any {
+																							return alOr(
+																								(!(xaSbHasP("rt_b_bytes_aes256_gcm_siv_seal", rtNames) == nil)),
+																								func() any {
+																									return alOr(
+																										(!(xaSbHasP("rt_b_bytes_aes256_gcm_siv_open", rtNames) == nil)),
+																										func() any {
+																											return alOr(
+																												(!(xaSbHasP("rt_b_secret_slot_aead_seal", rtNames) == nil)),
+																												func() any {
+																													return alOr(
+																														(!(xaSbHasP("rt_b_secret_slot_aead_open", rtNames) == nil)),
+																														func() any {
+																															return alOr(
+																																(!(xaSbHasP("rt_b_secret_slot_aead_seal_into", rtNames) == nil)),
+																																func() any {
+																																	return alOr(
+																																		(!(xaSbHasP("rt_fbip_secret_slot_aead_seal_into", rtNames) == nil)),
+																																		func() any {
+																																			return alOr(
+																																				(!(xaSbHasP("rt_b_secret_slot_aead_open_into", rtNames) == nil)),
+																																				func() any {
+																																					return alOr(
+																																						(!(xaSbHasP("rt_fbip_secret_slot_aead_open_into", rtNames) == nil)),
+																																						func() any {
+																																							return alOr(
+																																								(!(xaSbHasP("rt_b_secret_slot_tls13_seal", rtNames) == nil)),
+																																								func() any {
+																																									return alOr(
+																																										(!(xaSbHasP("rt_b_secret_slot_tls13_open", rtNames) == nil)),
+																																										func() any {
+																																											return alOr(
+																																												(!(xaSbHasP("rt_b_secret_slot_aes128_ecb", rtNames) == nil)),
+																																												func() any {
+																																													return alOr(
+																																														(!(xaSbHasP("rt_b_secret_slot_hmac_into", rtNames) == nil)),
+																																														func() any {
+																																															return alOr(
+																																																(!(xaSbHasP("rt_b_secret_slot_hkdf_expand", rtNames) == nil)),
+																																																func() any {
+																																																	return alOr(
+																																																		(!(xaSbHasP("rt_b_bytes_sha512", rtNames) == nil)),
+																																																		func() any {
+																																																			return alOr(
+																																																				(!(xaSbHasP("rt_b_bytes_sha384", rtNames) == nil)),
+																																																				func() any {
+																																																					return alOr(
+																																																						(!(xaSbHasP("rt_b_i32_vec_argon2_fill_block", rtNames) == nil)),
+																																																						func() any {
+																																																							return alOr(
+																																																								(!(xaSbHasP("rt_fbip_i32_vec_argon2_fill_block", rtNames) == nil)),
+																																																								func() any {
+																																																									return alOr(
+																																																										(!(xaSbHasP("rt_w1d_pqc_hw_flags", rtNames) == nil)),
+																																																										func() any {
+																																																											return xaRtAeadSimdNeededP(rtNames)
+																																																										},
+																																																									)
+																																																								},
+																																																							)
+																																																						},
+																																																					)
+																																																				},
+																																																			)
+																																																		},
+																																																	)
+																																																},
+																																															)
+																																														},
+																																													)
+																																												},
+																																											)
+																																										},
+																																									)
+																																								},
+																																							)
+																																						},
+																																					)
+																																				},
+																																			)
+																																		},
+																																	)
+																																},
+																															)
+																														},
+																													)
+																												},
+																											)
+																										},
+																									)
+																								},
+																							)
+																						},
+																					)
+																				},
+																			)
+																		},
+																	)
+																},
+															)
+														},
+													)
+												},
+											)
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+		},
+	)
 }
 
 // Emit all x86-64 hardware AEAD leaves as an xa-asm IR list (constants materialized via instructions).

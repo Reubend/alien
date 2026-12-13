@@ -2178,6 +2178,9 @@ func xavFpKnownStubP(nm string) bool {
 		alEqual(nm, "rt_sha1_blocks_shani") ||
 		alEqual(nm, "rt_aead_hw_probe") ||
 		alEqual(nm, "rt_aead_aes128_ecb_hw") ||
+		alEqual(nm, "rt_aead_aes_ecb_hw") ||
+		alEqual(nm, "rt_aead_aes128_cbcmac_hw") ||
+		alEqual(nm, "rt_aead_aes128_ctr_hw") ||
 		alEqual(nm, "rt_aead_aes128_gcm_hw") ||
 		alEqual(nm, "rt_aead_aes256_gcm_hw") ||
 		alEqual(nm, "rt_adler32_hw") ||

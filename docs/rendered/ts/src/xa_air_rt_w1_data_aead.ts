@@ -9624,20 +9624,39 @@ function xaAirRtW1dEccDispatch(): unknown {
               sym("and"),
               [sym("=="), sym("f"), 1n],
               [sym("u<="), 220n, sym("n")],
-              [sym("u<="), [sym("+"), sym("d"), 5n], sym("n")],
-              [sym("u<="), [sym("shl"), [sym("+"), sym("a"), 1024n], 5n], sym("cl")]
+              [sym("u<="), [sym("+"), sym("d"), 5n], sym("n")]
             ],
             [
-              sym("progn"),
+              sym("if"),
+              [sym("!="), [sym("shr"), sym("w"), 56n], 0n],
               [
-                sym("call-void"),
-                "rt_w1d_ecc_p256_comb",
-                sym("sb"),
-                [sym("+"), sym("cb"), [sym("shl"), sym("a"), 5n]],
-                [sym("+"), sym("sb"), [sym("shl"), sym("d"), 3n]],
-                sym("hw")
+                sym("progn"),
+                [
+                  sym("call-void"),
+                  "rt_w1d_ecc_p256_vmul",
+                  sym("sb"),
+                  [sym("+"), sym("sb"), [sym("shl"), sym("d"), 3n]],
+                  sym("hw")
+                ],
+                [sym("ret"), 1n]
               ],
-              [sym("ret"), 1n]
+              [
+                sym("if"),
+                [sym("u<="), [sym("shl"), [sym("+"), sym("a"), 1024n], 5n], sym("cl")],
+                [
+                  sym("progn"),
+                  [
+                    sym("call-void"),
+                    "rt_w1d_ecc_p256_comb",
+                    sym("sb"),
+                    [sym("+"), sym("cb"), [sym("shl"), sym("a"), 5n]],
+                    [sym("+"), sym("sb"), [sym("shl"), sym("d"), 3n]],
+                    sym("hw")
+                  ],
+                  [sym("ret"), 1n]
+                ],
+                [sym("ret"), 0n]
+              ]
             ],
             [sym("ret"), 0n]
           ]
@@ -10039,7 +10058,15 @@ function xaAirRtW1dEccVmEntry(): unknown {
             [
               sym("if"),
               [sym("=="), sym("op"), 16n],
-              [sym("set!"), sym("cost"), [sym("+"), sym("cost"), 16384n]]
+              [
+                sym("set!"),
+                sym("cost"),
+                [
+                  sym("+"),
+                  sym("cost"),
+                  [sym("select"), [sym("=="), [sym("shr"), sym("w"), 56n], 0n], 16384n, 24576n]
+                ]
+              ]
             ],
             [
               sym("if"),
@@ -10207,7 +10234,7 @@ export function xaAirRtW1dEccRoutines(): unknown {
 /** Portable stubs for the 24 x86-64 HW leaf labels on targets without hand-written leaves (Apple, WASM, Windows). */
 export function xaAirRtW1dAeadNonx64Stubs(): unknown {
   return xaAppendFast(
-    xaAirRtW1dSimdX64Stubs(),
+    xaAppendFast(xaAirRtW1dSimdX64Stubs(), xaAirRtW1dAesBlkStubs(null)),
     [
       [
         sym("routine"),
@@ -10482,7 +10509,7 @@ export function xaAirRtW1dAeadNonx64Stubs(): unknown {
  */
 export function xaAirRtW1dAeadA64Stubs(): unknown {
   return xaAppendFast(
-    xaAirRtW1dSimdX64Stubs(),
+    xaAppendFast(xaAirRtW1dSimdX64Stubs(), xaAirRtW1dAesBlkStubs(true)),
     [
       [
         sym("routine"),

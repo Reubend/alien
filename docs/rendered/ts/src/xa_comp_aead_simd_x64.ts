@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 308 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 323 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -486,6 +486,21 @@ function xaSimdAesenc(acc: unknown, dst: unknown, src: unknown): unknown {
 // local
 function xaSimdAesenclast(acc: unknown, dst: unknown, src: unknown): unknown {
   return xaSimdSse38(acc, 221n, dst, src);
+}
+
+// local
+function xaSimdAesimc(acc: unknown, dst: unknown, src: unknown): unknown {
+  return xaSimdSse38(acc, 219n, dst, src);
+}
+
+// local
+function xaSimdAesdec(acc: unknown, dst: unknown, src: unknown): unknown {
+  return xaSimdSse38(acc, 222n, dst, src);
+}
+
+// local
+function xaSimdAesdeclast(acc: unknown, dst: unknown, src: unknown): unknown {
+  return xaSimdSse38(acc, 223n, dst, src);
 }
 
 // local
@@ -4080,6 +4095,256 @@ function xaEccLkpC2e8(acc: unknown, j: unknown): unknown {
   }
 }
 
+/** Expand AES-128 round keys 1..10 from xmm0 into `[rsp + 16..175]`. */
+// local
+function xaSimdAes128ExpLp(acc: unknown, rcons: unknown, off: unknown): unknown {
+  if ((rcons === null)) {
+    return acc;
+  } else {
+    return xaSimdAes128ExpLp(xaSimdRkStep(acc, 0n, 0n, head(rcons), 255n, off), tail(rcons), (off + 16n));
+  }
+}
+
+/** Expand 16-byte AES-128 key at `[base + disp]` into `[rsp + 0..175]`. */
+// local
+function xaSimdAes128Expand(acc: unknown, base: unknown, disp: unknown): unknown {
+  return xaSimdAes128ExpLp(xaAsm(acc, movdquXm(0n, base, disp), movdquMx(4n, 0n, 0n)), [1n, 2n, 4n, 8n, 16n, 32n, 64n, 128n, 27n, 54n], 16n);
+}
+
+/** Apply `nr` AES encryption rounds to `blk` with round keys at `[rsp + 0..16*nr]`. */
+// local
+function xaSimdEnc1NrLp(acc: unknown, blk: unknown, off: unknown, last: unknown): unknown {
+  if ((off === last)) {
+    return xaSimdAesenclast(xaAsm(acc, movdquXm(15n, 4n, last)), blk, 15n);
+  } else {
+    return xaSimdEnc1NrLp(xaSimdAesenc(xaAsm(acc, movdquXm(15n, 4n, off)), blk, 15n), blk, (off + 16n), last);
+  }
+}
+
+/** Encrypt 1 block in `blk` with `nr` rounds (10 or 14) using round keys at `[rsp + 0..]`. */
+// local
+function xaSimdEnc1Nr(acc: unknown, blk: unknown, nr: unknown): unknown {
+  return xaSimdEnc1NrLp(xaAsm(acc, movdquXm(15n, 4n, 0n), pxorXx(blk, 15n)), blk, 16n, (nr * 16n));
+}
+
+/** Apply `nr` AES decryption rounds to `blk` using forward round keys at `[rsp + 0..16*nr]` via on-the-fly `aesimc`. */
+// local
+function xaSimdDec1NrLp(acc: unknown, blk: unknown, off: unknown): unknown {
+  if ((off === 0n)) {
+    return xaSimdAesdeclast(xaAsm(acc, movdquXm(15n, 4n, 0n)), blk, 15n);
+  } else {
+    return xaSimdDec1NrLp(xaSimdAesdec(xaSimdAesimc(xaAsm(acc, movdquXm(15n, 4n, off)), 15n, 15n), blk, 15n), blk, (off - 16n));
+  }
+}
+
+/** Decrypt 1 block in `blk` with `nr` rounds (10 or 14) using forward round keys at `[rsp + 0..]`. */
+// local
+function xaSimdDec1Nr(acc: unknown, blk: unknown, nr: unknown): unknown {
+  const top = (nr * 16n);
+  return xaSimdDec1NrLp(xaAsm(acc, movdquXm(15n, 4n, top), pxorXx(blk, 15n)), blk, (top - 16n));
+}
+
+/** Apply `nr` AES encryption rounds to 4 blocks in `xmm0..xmm3` with round keys at `[rsp + 0..16*nr]`. */
+// local
+function xaSimdEnc4NrLp(acc: unknown, off: unknown, last: unknown): unknown {
+  if ((off === last)) {
+    const a0 = xaAsm(acc, movdquXm(15n, 4n, last));
+    const a1 = xaSimdAesenclast(xaSimdAesenclast(a0, 0n, 15n), 1n, 15n);
+    return xaSimdAesenclast(xaSimdAesenclast(a1, 2n, 15n), 3n, 15n);
+  } else {
+    const a0 = xaAsm(acc, movdquXm(15n, 4n, off));
+    const a1 = xaSimdAesenc(xaSimdAesenc(a0, 0n, 15n), 1n, 15n);
+    return xaSimdEnc4NrLp(xaSimdAesenc(xaSimdAesenc(a1, 2n, 15n), 3n, 15n), (off + 16n), last);
+  }
+}
+
+/** Encrypt 4 blocks in `xmm0..xmm3` with `nr` rounds using round keys at `[rsp + 0..]`. */
+// local
+function xaSimdEnc4Nr(acc: unknown, nr: unknown): unknown {
+  return xaSimdEnc4NrLp(xaAsm(
+    acc,
+    movdquXm(15n, 4n, 0n),
+    pxorXx(0n, 15n),
+    pxorXx(1n, 15n),
+    pxorXx(2n, 15n),
+    pxorXx(3n, 15n)
+  ), 16n, (nr * 16n));
+}
+
+/** Emit `rt_aead_aes_ecb_hw(rdi = ctx {key, in, out, nr, is_dec}) -> 0` (AES-128/256 ECB enc/dec, full wipe). */
+// local
+function xaRtAeadAesEcbOnto(acc: unknown): unknown {
+  const a0 = xaAsm(
+    acc,
+    label("rt_aead_aes_ecb_hw"),
+    subRi(4n, 248n),
+    movRr(8n, 7n),
+    movRm(6n, 8n, 0n),
+    movRm(0n, 8n, 24n),
+    movRm(1n, 8n, 32n),
+    cmpRi(0n, 14n),
+    jcc("e", ".Laecb_256")
+  );
+  const a1 = xaAsm(
+    xaSimdAes128Expand(a0, 6n, 0n),
+    movRm(2n, 8n, 8n),
+    movdquXm(3n, 2n, 0n),
+    cmpRi(1n, 0n),
+    jcc("ne", ".Laecb_128d")
+  );
+  const a2 = xaAsm(xaSimdEnc1Nr(a1, 3n, 10n), jmp(".Laecb_st"), label(".Laecb_128d"));
+  const a3 = xaAsm(xaSimdDec1Nr(a2, 3n, 10n), jmp(".Laecb_st"), label(".Laecb_256"));
+  const a4 = xaAsm(
+    xaSimdAes256Expand(a3, 6n, 0n),
+    movRm(2n, 8n, 8n),
+    movdquXm(3n, 2n, 0n),
+    cmpRi(1n, 0n),
+    jcc("ne", ".Laecb_256d")
+  );
+  const a5 = xaAsm(xaSimdEnc1Nr(a4, 3n, 14n), jmp(".Laecb_st"), label(".Laecb_256d"));
+  const a6 = xaAsm(
+    xaSimdDec1Nr(a5, 3n, 14n),
+    label(".Laecb_st"),
+    movRm(2n, 8n, 16n),
+    movdquMx(2n, 0n, 3n),
+    pxorXx(1n, 1n)
+  );
+  return xaAsm(xaSimdZeroXmms(xaSimdWipe16(a6, 0n, 15n), 0n), addRi(4n, 248n), xorRr(0n, 0n), ret());
+}
+
+/** Emit `rt_aead_aes128_cbcmac_hw(rdi = ctx {key, iv, in, nblocks, out}) -> 0` (1 key expansion, full wipe). */
+// local
+function xaRtAeadAes128CbcmacOnto(acc: unknown): unknown {
+  const a0 = xaAsm(acc, label("rt_aead_aes128_cbcmac_hw"), subRi(4n, 184n), movRr(8n, 7n), movRm(6n, 8n, 0n));
+  const a1 = xaAsm(
+    xaSimdAes128Expand(a0, 6n, 0n),
+    movRm(2n, 8n, 8n),
+    movdquXm(3n, 2n, 0n),
+    movRm(6n, 8n, 16n),
+    movRm(1n, 8n, 24n),
+    label(".Lacm_lp"),
+    cmpRi(1n, 0n),
+    jcc("e", ".Lacm_dn"),
+    movdquXm(4n, 6n, 0n),
+    pxorXx(3n, 4n)
+  );
+  const a2 = xaAsm(
+    xaSimdEnc1Nr(a1, 3n, 10n),
+    addRi(6n, 16n),
+    subRi(1n, 1n),
+    jmp(".Lacm_lp"),
+    label(".Lacm_dn"),
+    movRm(2n, 8n, 32n),
+    movdquMx(2n, 0n, 3n),
+    pxorXx(1n, 1n)
+  );
+  return xaAsm(xaSimdZeroXmms(xaSimdWipe16(a2, 0n, 11n), 0n), addRi(4n, 184n), xorRr(0n, 0n), ret());
+}
+
+/** Emit `rt_aead_aes128_ctr_hw(rdi = ctx {key, iv, in, in_len, out}) -> 0` (4-block pipelined CTR32BE, full wipe). */
+// local
+function xaRtAeadAes128CtrOnto(acc: unknown): unknown {
+  const a0 = xaAsm(acc, label("rt_aead_aes128_ctr_hw"), subRi(4n, 248n), movRr(8n, 7n), movRm(6n, 8n, 0n));
+  const a1 = xaSimdStoreU32s(xaSimdStoreU32s(xaSimdAes128Expand(a0, 6n, 0n), 0n, 192n, [202182159n, 134810123n, 67438087n, 66051n]), 0n, 208n, [1n, 0n, 0n, 0n]);
+  const a2 = xaAsm(
+    a1,
+    movdquXm(6n, 4n, 192n),
+    movdquXm(7n, 4n, 208n),
+    movRm(2n, 8n, 8n),
+    movdquXm(11n, 2n, 0n),
+    pshufbXx(11n, 6n),
+    movRm(6n, 8n, 16n),
+    movRm(1n, 8n, 24n),
+    movRm(2n, 8n, 32n),
+    label(".Lactr_b4"),
+    cmpRi(1n, 64n),
+    jcc("b", ".Lactr_b1"),
+    movdqaXx(0n, 11n),
+    movdqaXx(1n, 11n)
+  );
+  const a3 = xaSimdPaddd(a2, 1n, 7n);
+  const a4 = xaSimdPaddd(xaAsm(a3, movdqaXx(2n, 1n)), 2n, 7n);
+  const a5 = xaSimdPaddd(xaAsm(a4, movdqaXx(3n, 2n)), 3n, 7n);
+  const a6 = xaSimdPaddd(xaAsm(a5, movdqaXx(11n, 3n)), 11n, 7n);
+  const a7 = xaAsm(
+    xaSimdEnc4Nr(xaAsm(a6, pshufbXx(0n, 6n), pshufbXx(1n, 6n), pshufbXx(2n, 6n), pshufbXx(3n, 6n)), 10n),
+    movdquXm(4n, 6n, 0n),
+    movdquXm(5n, 6n, 16n),
+    movdquXm(12n, 6n, 32n),
+    movdquXm(13n, 6n, 48n),
+    pxorXx(0n, 4n),
+    pxorXx(1n, 5n),
+    pxorXx(2n, 12n),
+    pxorXx(3n, 13n),
+    movdquMx(2n, 0n, 0n),
+    movdquMx(2n, 16n, 1n),
+    movdquMx(2n, 32n, 2n),
+    movdquMx(2n, 48n, 3n),
+    addRi(6n, 64n),
+    addRi(2n, 64n),
+    subRi(1n, 64n),
+    jmp(".Lactr_b4"),
+    label(".Lactr_b1"),
+    cmpRi(1n, 16n),
+    jcc("b", ".Lactr_rem"),
+    movdqaXx(0n, 11n)
+  );
+  const a8 = xaAsm(
+    xaSimdEnc1Nr(xaAsm(xaSimdPaddd(a7, 11n, 7n), pshufbXx(0n, 6n)), 0n, 10n),
+    movdquXm(4n, 6n, 0n),
+    pxorXx(0n, 4n),
+    movdquMx(2n, 0n, 0n),
+    addRi(6n, 16n),
+    addRi(2n, 16n),
+    subRi(1n, 16n),
+    jmp(".Lactr_b1"),
+    label(".Lactr_rem"),
+    cmpRi(1n, 0n),
+    jcc("e", ".Lactr_dn"),
+    movdqaXx(0n, 11n),
+    pshufbXx(0n, 6n)
+  );
+  const a9 = xaAsm(
+    xaSimdEnc1Nr(a8, 0n, 10n),
+    movdquMx(4n, 176n, 0n),
+    xorRr(10n, 10n),
+    label(".Lactr_rlp"),
+    movzxRm8(0n, 6n, 0n),
+    movRr(11n, 4n),
+    addRi(11n, 176n),
+    addRr(11n, 10n),
+    movzxRm8(9n, 11n, 0n),
+    xorRr(9n, 0n),
+    movMr8(2n, 0n, 9n),
+    addRi(6n, 1n),
+    addRi(2n, 1n),
+    addRi(10n, 1n),
+    cmpRr(10n, 1n),
+    jcc("b", ".Lactr_rlp"),
+    label(".Lactr_dn"),
+    xorRr(9n, 9n),
+    pxorXx(1n, 1n)
+  );
+  return xaAsm(xaSimdZeroXmms(xaSimdWipe16(a9, 0n, 15n), 0n), addRi(4n, 248n), xorRr(0n, 0n), ret());
+}
+
+/** True when any AES block-mode builtin in `xa_air_rt_w1_data_sha1.aln` is present in `rt-names`. */
+export function xaRtAeadSimdNeededP(rtNames: unknown): unknown {
+  return (
+    al_bool((!(xaSbHasP("rt_b_bytes_aes256_ecb_block", rtNames) === null))) ||
+    (
+      al_bool((!(xaSbHasP("rt_b_bytes_aes128_ecb_decrypt_block", rtNames) === null))) ||
+      (
+        al_bool((!(xaSbHasP("rt_b_bytes_aes256_ecb_decrypt_block", rtNames) === null))) ||
+        (
+          al_bool((!(xaSbHasP("rt_b_bytes_aes128_cbc_mac", rtNames) === null))) ||
+          al_bool((!(xaSbHasP("rt_b_bytes_aes128_ctr32be", rtNames) === null)))
+        )
+      )
+    )
+  );
+}
+
 /** Collect the SIMD entrypoints so the linker can retain each leaf only when reachable. */
 export function xaRtAeadSimdX64Ir(): unknown {
   return reverse(
@@ -4091,7 +4356,10 @@ export function xaRtAeadSimdX64Ir(): unknown {
       const __th_5 = xaRtKeccak1xAvx512Onto(__th_4);
       const __th_6 = xaRtKeccak1xAbsorbAvx512Onto(__th_5);
       const __th_7 = xaRtArgon2Avx512Onto(__th_6);
-      return xaRtArgon2Avx2Onto(__th_7);
+      const __th_8 = xaRtArgon2Avx2Onto(__th_7);
+      const __th_9 = xaRtAeadAesEcbOnto(__th_8);
+      const __th_10 = xaRtAeadAes128CbcmacOnto(__th_9);
+      return xaRtAeadAes128CtrOnto(__th_10);
     })()
   );
 }

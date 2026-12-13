@@ -16289,24 +16289,43 @@ template <typename C> inline auto al_reverse(const C& xs) {
               al_sym("and"),
               sexp(al_sym("=="), al_sym("f"), int64_t{1}),
               sexp(al_sym("u<="), int64_t{220}, al_sym("n")),
-              sexp(al_sym("u<="), sexp(al_sym("+"), al_sym("d"), int64_t{5}), al_sym("n")),
-              sexp(
-                al_sym("u<="),
-                sexp(al_sym("shl"), sexp(al_sym("+"), al_sym("a"), int64_t{1024}), int64_t{5}),
-                al_sym("cl")
-              )
+              sexp(al_sym("u<="), sexp(al_sym("+"), al_sym("d"), int64_t{5}), al_sym("n"))
             ),
             sexp(
-              al_sym("progn"),
+              al_sym("if"),
+              sexp(al_sym("!="), sexp(al_sym("shr"), al_sym("w"), int64_t{56}), int64_t{0}),
               sexp(
-                al_sym("call-void"),
-                "rt_w1d_ecc_p256_comb",
-                al_sym("sb"),
-                sexp(al_sym("+"), al_sym("cb"), sexp(al_sym("shl"), al_sym("a"), int64_t{5})),
-                sexp(al_sym("+"), al_sym("sb"), sexp(al_sym("shl"), al_sym("d"), int64_t{3})),
-                al_sym("hw")
+                al_sym("progn"),
+                sexp(
+                  al_sym("call-void"),
+                  "rt_w1d_ecc_p256_vmul",
+                  al_sym("sb"),
+                  sexp(al_sym("+"), al_sym("sb"), sexp(al_sym("shl"), al_sym("d"), int64_t{3})),
+                  al_sym("hw")
+                ),
+                sexp(al_sym("ret"), int64_t{1})
               ),
-              sexp(al_sym("ret"), int64_t{1})
+              sexp(
+                al_sym("if"),
+                sexp(
+                  al_sym("u<="),
+                  sexp(al_sym("shl"), sexp(al_sym("+"), al_sym("a"), int64_t{1024}), int64_t{5}),
+                  al_sym("cl")
+                ),
+                sexp(
+                  al_sym("progn"),
+                  sexp(
+                    al_sym("call-void"),
+                    "rt_w1d_ecc_p256_comb",
+                    al_sym("sb"),
+                    sexp(al_sym("+"), al_sym("cb"), sexp(al_sym("shl"), al_sym("a"), int64_t{5})),
+                    sexp(al_sym("+"), al_sym("sb"), sexp(al_sym("shl"), al_sym("d"), int64_t{3})),
+                    al_sym("hw")
+                  ),
+                  sexp(al_sym("ret"), int64_t{1})
+                ),
+                sexp(al_sym("ret"), int64_t{0})
+              )
             ),
             sexp(al_sym("ret"), int64_t{0})
           )
@@ -16953,7 +16972,20 @@ template <typename C> inline auto al_reverse(const C& xs) {
             sexp(
               al_sym("if"),
               sexp(al_sym("=="), al_sym("op"), int64_t{16}),
-              sexp(al_sym("set!"), al_sym("cost"), sexp(al_sym("+"), al_sym("cost"), int64_t{16384}))
+              sexp(
+                al_sym("set!"),
+                al_sym("cost"),
+                sexp(
+                  al_sym("+"),
+                  al_sym("cost"),
+                  sexp(
+                    al_sym("select"),
+                    sexp(al_sym("=="), sexp(al_sym("shr"), al_sym("w"), int64_t{56}), int64_t{0}),
+                    int64_t{16384},
+                    int64_t{24576}
+                  )
+                )
+              )
             ),
             sexp(
               al_sym("if"),
@@ -17209,7 +17241,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Portable stubs for the 24 x86-64 HW leaf labels on targets without hand-written leaves (Apple, WASM, Windows).
 [[nodiscard]] AlVal xa_air_rt_w1d_aead_nonx64_stubs() {
   return xa_append_fast(
-    xa_air_rt_w1d_simd_x64_stubs(),
+    xa_append_fast(xa_air_rt_w1d_simd_x64_stubs(), xa_air_rt_w1d_aes_blk_stubs(nullptr)),
     sexp(
       sexp(
         al_sym("routine"),
@@ -17523,7 +17555,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// with the builtins that call them).
 [[nodiscard]] AlVal xa_air_rt_w1d_aead_a64_stubs() {
   return xa_append_fast(
-    xa_air_rt_w1d_simd_x64_stubs(),
+    xa_append_fast(xa_air_rt_w1d_simd_x64_stubs(), xa_air_rt_w1d_aes_blk_stubs(true)),
     sexp(
       sexp(
         al_sym("routine"),

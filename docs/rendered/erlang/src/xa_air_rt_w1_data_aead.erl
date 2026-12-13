@@ -6368,17 +6368,21 @@ xa_air_rt_w1d_ecc_dispatch() ->
                     ['==', op, 16],
                     [
                         'if',
+                        ['and', ['==', f, 1], ['u<=', 220, n], ['u<=', ['+', d, 5], n]],
                         [
-                            'and',
-                            ['==', f, 1],
-                            ['u<=', 220, n],
-                            ['u<=', ['+', d, 5], n],
-                            ['u<=', [shl, ['+', a, 1024], 5], cl]
-                        ],
-                        [
-                            progn,
-                            ['call-void', "rt_w1d_ecc_p256_comb", sb, ['+', cb, [shl, a, 5]], ['+', sb, [shl, d, 3]], hw],
-                            [ret, 1]
+                            'if',
+                            ['!=', [shr, w, 56], 0],
+                            [progn, ['call-void', "rt_w1d_ecc_p256_vmul", sb, ['+', sb, [shl, d, 3]], hw], [ret, 1]],
+                            [
+                                'if',
+                                ['u<=', [shl, ['+', a, 1024], 5], cl],
+                                [
+                                    progn,
+                                    ['call-void', "rt_w1d_ecc_p256_comb", sb, ['+', cb, [shl, a, 5]], ['+', sb, [shl, d, 3]], hw],
+                                    [ret, 1]
+                                ],
+                                [ret, 0]
+                            ]
                         ],
                         [ret, 0]
                     ]
@@ -6670,7 +6674,7 @@ xa_air_rt_w1d_ecc_vm_entry() ->
                         ['if', ['==', op, 13], ['set!', cost, ['+', cost, 64]]],
                         ['if', ['==', op, 14], ['set!', cost, ['+', cost, 128]]],
                         ['if', ['==', op, 15], ['set!', cost, ['+', cost, 24576]]],
-                        ['if', ['==', op, 16], ['set!', cost, ['+', cost, 16384]]],
+                        ['if', ['==', op, 16], ['set!', cost, ['+', cost, [select, ['==', [shr, w, 56], 0], 16384, 24576]]]],
                         [
                             'if',
                             [
@@ -6769,7 +6773,7 @@ xa_air_rt_w1d_ecc_routines() ->
 %% Portable stubs for the 24 x86-64 HW leaf labels on targets without hand-written leaves (Apple, WASM, Windows).
 xa_air_rt_w1d_aead_nonx64_stubs() ->
     xa_append_fast(
-        xa_air_rt_w1d_simd_x64_stubs(),
+        xa_append_fast(xa_air_rt_w1d_simd_x64_stubs(), xa_air_rt_w1d_aes_blk_stubs(nil)),
         [
             [routine, "rt_sha512_hw_probe", [[dummy, i64]], '->', [i64], [attrs, noguard], [ret, 1]],
             [
@@ -6925,7 +6929,7 @@ xa_air_rt_w1d_aead_nonx64_stubs() ->
 %% with the builtins that call them).
 xa_air_rt_w1d_aead_a64_stubs() ->
     xa_append_fast(
-        xa_air_rt_w1d_simd_x64_stubs(),
+        xa_append_fast(xa_air_rt_w1d_simd_x64_stubs(), xa_air_rt_w1d_aes_blk_stubs(true)),
         [
             [
                 routine,

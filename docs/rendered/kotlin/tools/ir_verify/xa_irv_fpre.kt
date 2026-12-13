@@ -1992,6 +1992,9 @@ private fun xavFpKnownStubP(nm: String): Boolean {
         nm == "rt_sha1_blocks_shani" ||
         nm == "rt_aead_hw_probe" ||
         nm == "rt_aead_aes128_ecb_hw" ||
+        nm == "rt_aead_aes_ecb_hw" ||
+        nm == "rt_aead_aes128_cbcmac_hw" ||
+        nm == "rt_aead_aes128_ctr_hw" ||
         nm == "rt_aead_aes128_gcm_hw" ||
         nm == "rt_aead_aes256_gcm_hw" ||
         nm == "rt_adler32_hw" ||

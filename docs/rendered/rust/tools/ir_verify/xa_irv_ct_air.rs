@@ -1625,8 +1625,15 @@ pub fn xct_rt_kind(name: String) -> Val {
         "sha256-mid"
     } else if ((name == "rt_b_bytes_blake2b") || (name == "rt_b_bytes_blake2b_param")) {
         "blake2b"
-    } else if (name == "rt_b_bytes_aes128_ecb_block") {
+    } else if ((name == "rt_b_bytes_aes128_ecb_block") ||
+        (name == "rt_b_bytes_aes256_ecb_block") ||
+        (name == "rt_b_bytes_aes128_ecb_decrypt_block") ||
+        (name == "rt_b_bytes_aes256_ecb_decrypt_block")) {
         "aead-ecb"
+    } else if (name == "rt_b_bytes_aes128_cbc_mac") {
+        "aead-cbcmac"
+    } else if (name == "rt_b_bytes_aes128_ctr32be") {
+        "aead-ctr"
     } else if ((name == "rt_b_bytes_aes128_gcm_seal") ||
         (name == "rt_b_bytes_aes256_gcm_seal") ||
         (name == "rt_b_bytes_aes128_gcm_seal_iv") ||
@@ -1788,7 +1795,11 @@ pub fn xct_rt_write(c: XaiCfgMap, kind: String, name: String, args: Vec<Val>, si
         xct_rt_sha256_mid(c, name, args, site, where_)
     } else if (kind == "blake2b") {
         xct_rt_blake2b(c, name, args, site, where_)
-    } else if ((kind == "aead-ecb") || (kind == "aead-seal") || (kind == "aead-open")) {
+    } else if ((kind == "aead-ecb") ||
+        (kind == "aead-cbcmac") ||
+        (kind == "aead-ctr") ||
+        (kind == "aead-seal") ||
+        (kind == "aead-open")) {
         xct_rt_aead(c, kind, name, args, site, where_)
     } else if ((kind == "sslot-seal-into") || (kind == "sslot-open-into")) {
         xct_rt_sslot_aead_into(c, (kind == "sslot-open-into"), name, args, site, where_)
@@ -2191,30 +2202,28 @@ pub fn xct_rt_blake2b(c: XaiCfgMap, name: String, args: Vec<Val>, site: String, 
 /// bits so callers may branch on `(null pt)` while the plaintext bytes remain secret-tainted).
 pub fn xct_rt_aead(c: XaiCfgMap, kind: String, name: String, args: Vec<Val>, site: String, where_: String) -> Val {
     let ecb = (kind == "aead-ecb");
+    let cbc = (kind == "aead-cbcmac");
+    let ctr = (kind == "aead-ctr");
     let opn = (kind == "aead-open");
     let a0 = xct_arg(args, 0);
     let a1 = xct_arg(args, 1);
     let a2 = (if al_truthy(&(ecb)) { None } else { xct_arg(args, 2) });
-    let a3 = (if al_truthy(&(ecb)) { None } else { xct_arg(args, 3) });
+    let a3 = if (al_truthy(&(ecb)) || al_truthy(&(cbc)) || al_truthy(&(ctr))) {
+        None
+    } else {
+        xct_arg(args, 3)
+    };
     let c1 = xct_need_pub(xct_need_pub(c, a0, concat("key pointer passed to ", name), where_), a1, concat((if al_truthy(&(ecb)) { "block" } else { "nonce/iv" }), " pointer passed to ", name), where_);
-    let c2 = if al_truthy(&(ecb)) {
-        c1
-    } else {
-        xct_need_pub(xct_need_pub(c1, a2, concat("aad pointer passed to ", name), where_), a3, concat((if al_truthy(&(opn)) { "ciphertext" } else { "plaintext" }), " pointer passed to ", name), where_)
-    };
+    let c2 = (if al_truthy(&(ecb)) { c1 } else { (if (al_truthy(&(cbc)) || al_truthy(&(ctr))) { xct_need_pub(c1, a2, concat("data pointer passed to ", name), where_) } else { xct_need_pub(xct_need_pub(c1, a2, concat("aad pointer passed to ", name), where_), a3, concat((if al_truthy(&(opn)) { "ciphertext" } else { "plaintext" }), " pointer passed to ", name), where_) }) });
     let ids0 = append(xct_base_ids(a0), xct_base_ids(a1));
-    let ids = if al_truthy(&(ecb)) {
-        ids0
-    } else {
-        append(ids0, append(xct_base_ids(a2), xct_base_ids(a3)))
-    };
-    let ln = (if al_truthy(&(ecb)) { map_put(HashMap::new(), 16, true) } else { (if ((!al_truthy(&(opn))) && (!xct_ln(a3).is_none())) { xav_list_fold(
+    let ids = (if al_truthy(&(ecb)) { ids0 } else { (if (al_truthy(&(cbc)) || al_truthy(&(ctr))) { append(ids0, xct_base_ids(a2)) } else { append(ids0, append(xct_base_ids(a2), xct_base_ids(a3))) }) });
+    let ln = (if (al_truthy(&(ecb)) || al_truthy(&(cbc))) { map_put(HashMap::new(), 16, true) } else { (if al_truthy(&(ctr)) { xct_ln(a2) } else { (if ((!al_truthy(&(opn))) && (!xct_ln(a3).is_none())) { xav_list_fold(
         (|m, n: i64| {
             map_put(m, al_wrap((n + 16)), true)
         }),
         HashMap::new(),
         map_keys(xct_ln(a3))
-    ) } else { None }) });
+    ) } else { None }) }) });
     let (ms, mfx) = xct_rg_read_meta(c2, ids);
     let (cs, cfx) = xct_rg_read_loop(c2, ids, 16, None, true);
     let c3 = xct_rg_put(if al_truthy(&(ms)) {

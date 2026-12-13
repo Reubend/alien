@@ -10827,20 +10827,39 @@ fn xa_air_rt_w1d_ecc_dispatch() -> Val {
                             sym("and"),
                             vec![sym("=="), sym("f"), 1],
                             vec![sym("u<="), 220, sym("n")],
-                            vec![sym("u<="), vec![sym("+"), sym("d"), 5], sym("n")],
-                            vec![sym("u<="), vec![sym("shl"), vec![sym("+"), sym("a"), 1024], 5], sym("cl")]
+                            vec![sym("u<="), vec![sym("+"), sym("d"), 5], sym("n")]
                         ],
                         vec![
-                            sym("progn"),
+                            sym("if"),
+                            vec![sym("!="), vec![sym("shr"), sym("w"), 56], 0],
                             vec![
-                                sym("call-void"),
-                                "rt_w1d_ecc_p256_comb",
-                                sym("sb"),
-                                vec![sym("+"), sym("cb"), vec![sym("shl"), sym("a"), 5]],
-                                vec![sym("+"), sym("sb"), vec![sym("shl"), sym("d"), 3]],
-                                sym("hw")
+                                sym("progn"),
+                                vec![
+                                    sym("call-void"),
+                                    "rt_w1d_ecc_p256_vmul",
+                                    sym("sb"),
+                                    vec![sym("+"), sym("sb"), vec![sym("shl"), sym("d"), 3]],
+                                    sym("hw")
+                                ],
+                                vec![sym("ret"), 1]
                             ],
-                            vec![sym("ret"), 1]
+                            vec![
+                                sym("if"),
+                                vec![sym("u<="), vec![sym("shl"), vec![sym("+"), sym("a"), 1024], 5], sym("cl")],
+                                vec![
+                                    sym("progn"),
+                                    vec![
+                                        sym("call-void"),
+                                        "rt_w1d_ecc_p256_comb",
+                                        sym("sb"),
+                                        vec![sym("+"), sym("cb"), vec![sym("shl"), sym("a"), 5]],
+                                        vec![sym("+"), sym("sb"), vec![sym("shl"), sym("d"), 3]],
+                                        sym("hw")
+                                    ],
+                                    vec![sym("ret"), 1]
+                                ],
+                                vec![sym("ret"), 0]
+                            ]
                         ],
                         vec![sym("ret"), 0]
                     ]
@@ -11292,7 +11311,15 @@ fn xa_air_rt_w1d_ecc_vm_entry() -> Val {
                         vec![
                             sym("if"),
                             vec![sym("=="), sym("op"), 16],
-                            vec![sym("set!"), sym("cost"), vec![sym("+"), sym("cost"), 16384]]
+                            vec![
+                                sym("set!"),
+                                sym("cost"),
+                                vec![
+                                    sym("+"),
+                                    sym("cost"),
+                                    vec![sym("select"), vec![sym("=="), vec![sym("shr"), sym("w"), 56], 0], 16384, 24576]
+                                ]
+                            ]
                         ],
                         vec![
                             sym("if"),
@@ -11488,7 +11515,7 @@ pub fn xa_air_rt_w1d_ecc_routines() -> Val {
 /// Portable stubs for the 24 x86-64 HW leaf labels on targets without hand-written leaves (Apple, WASM, Windows).
 pub fn xa_air_rt_w1d_aead_nonx64_stubs() -> Val {
     xa_append_fast(
-        xa_air_rt_w1d_simd_x64_stubs(),
+        xa_append_fast(xa_air_rt_w1d_simd_x64_stubs(), xa_air_rt_w1d_aes_blk_stubs(None)),
         vec![
             vec![
                 sym("routine"),
@@ -11766,7 +11793,7 @@ pub fn xa_air_rt_w1d_aead_nonx64_stubs() -> Val {
 /// with the builtins that call them).
 pub fn xa_air_rt_w1d_aead_a64_stubs() -> Val {
     xa_append_fast(
-        xa_air_rt_w1d_simd_x64_stubs(),
+        xa_append_fast(xa_air_rt_w1d_simd_x64_stubs(), xa_air_rt_w1d_aes_blk_stubs(true)),
         vec![
             vec![
                 sym("routine"),

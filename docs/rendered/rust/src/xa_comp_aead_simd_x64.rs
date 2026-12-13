@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 308 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 323 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -481,6 +481,21 @@ fn xa_simd_aesenc(acc: Val, dst: Val, src: Val) -> Val {
 // local
 fn xa_simd_aesenclast(acc: Val, dst: Val, src: Val) -> Val {
     xa_simd_sse38(acc, 221, dst, src)
+}
+
+// local
+fn xa_simd_aesimc(acc: Val, dst: Val, src: Val) -> Val {
+    xa_simd_sse38(acc, 219, dst, src)
+}
+
+// local
+fn xa_simd_aesdec(acc: Val, dst: Val, src: Val) -> Val {
+    xa_simd_sse38(acc, 222, dst, src)
+}
+
+// local
+fn xa_simd_aesdeclast(acc: Val, dst: Val, src: Val) -> Val {
+    xa_simd_sse38(acc, 223, dst, src)
 }
 
 // local
@@ -3934,6 +3949,249 @@ fn xa_ecc_lkp_c2e8(acc: Val, j: Val) -> Val {
     }
 }
 
+/// Expand AES-128 round keys 1..10 from xmm0 into `[rsp + 16..175]`.
+// local
+fn xa_simd_aes128_exp_lp(acc: Val, rcons: Val, off: Val) -> Val {
+    if rcons.is_none() {
+        acc
+    } else {
+        xa_simd_aes128_exp_lp(xa_simd_rk_step(acc, 0, 0, head(rcons), 255, off), tail(rcons), (off + 16))
+    }
+}
+
+/// Expand 16-byte AES-128 key at `[base + disp]` into `[rsp + 0..175]`.
+// local
+fn xa_simd_aes128_expand(acc: Val, base: Val, disp: Val) -> Val {
+    xa_simd_aes128_exp_lp(xa_asm(acc, movdqu_xm(0, base, disp), movdqu_mx(4, 0, 0)), vec![1, 2, 4, 8, 16, 32, 64, 128, 27, 54], 16)
+}
+
+/// Apply `nr` AES encryption rounds to `blk` with round keys at `[rsp + 0..16*nr]`.
+// local
+fn xa_simd_enc1_nr_lp(acc: Val, blk: Val, off: Val, last: Val) -> Val {
+    if (off == last) {
+        xa_simd_aesenclast(xa_asm(acc, movdqu_xm(15, 4, last)), blk, 15)
+    } else {
+        xa_simd_enc1_nr_lp(xa_simd_aesenc(xa_asm(acc, movdqu_xm(15, 4, off)), blk, 15), blk, (off + 16), last)
+    }
+}
+
+/// Encrypt 1 block in `blk` with `nr` rounds (10 or 14) using round keys at `[rsp + 0..]`.
+// local
+fn xa_simd_enc1_nr(acc: Val, blk: Val, nr: Val) -> Val {
+    xa_simd_enc1_nr_lp(xa_asm(acc, movdqu_xm(15, 4, 0), pxor_xx(blk, 15)), blk, 16, (nr * 16))
+}
+
+/// Apply `nr` AES decryption rounds to `blk` using forward round keys at `[rsp + 0..16*nr]` via on-the-fly `aesimc`.
+// local
+fn xa_simd_dec1_nr_lp(acc: Val, blk: Val, off: Val) -> Val {
+    if (off == 0) {
+        xa_simd_aesdeclast(xa_asm(acc, movdqu_xm(15, 4, 0)), blk, 15)
+    } else {
+        xa_simd_dec1_nr_lp(xa_simd_aesdec(xa_simd_aesimc(xa_asm(acc, movdqu_xm(15, 4, off)), 15, 15), blk, 15), blk, (off - 16))
+    }
+}
+
+/// Decrypt 1 block in `blk` with `nr` rounds (10 or 14) using forward round keys at `[rsp + 0..]`.
+// local
+fn xa_simd_dec1_nr(acc: Val, blk: Val, nr: Val) -> Val {
+    let top = (nr * 16);
+    xa_simd_dec1_nr_lp(xa_asm(acc, movdqu_xm(15, 4, top), pxor_xx(blk, 15)), blk, (top - 16))
+}
+
+/// Apply `nr` AES encryption rounds to 4 blocks in `xmm0..xmm3` with round keys at `[rsp + 0..16*nr]`.
+// local
+fn xa_simd_enc4_nr_lp(acc: Val, off: Val, last: Val) -> Val {
+    if (off == last) {
+        let a0 = xa_asm(acc, movdqu_xm(15, 4, last));
+        let a1 = xa_simd_aesenclast(xa_simd_aesenclast(a0, 0, 15), 1, 15);
+        xa_simd_aesenclast(xa_simd_aesenclast(a1, 2, 15), 3, 15)
+    } else {
+        let a0 = xa_asm(acc, movdqu_xm(15, 4, off));
+        let a1 = xa_simd_aesenc(xa_simd_aesenc(a0, 0, 15), 1, 15);
+        xa_simd_enc4_nr_lp(xa_simd_aesenc(xa_simd_aesenc(a1, 2, 15), 3, 15), (off + 16), last)
+    }
+}
+
+/// Encrypt 4 blocks in `xmm0..xmm3` with `nr` rounds using round keys at `[rsp + 0..]`.
+// local
+fn xa_simd_enc4_nr(acc: Val, nr: Val) -> Val {
+    xa_simd_enc4_nr_lp(xa_asm(acc, movdqu_xm(15, 4, 0), pxor_xx(0, 15), pxor_xx(1, 15), pxor_xx(2, 15), pxor_xx(3, 15)), 16, (nr * 16))
+}
+
+/// Emit `rt_aead_aes_ecb_hw(rdi = ctx {key, in, out, nr, is_dec}) -> 0` (AES-128/256 ECB enc/dec, full wipe).
+// local
+fn xa_rt_aead_aes_ecb_onto(acc: Val) -> Val {
+    let a0 = xa_asm(
+        acc,
+        label("rt_aead_aes_ecb_hw"),
+        sub_ri(4, 248),
+        mov_rr(8, 7),
+        mov_rm(6, 8, 0),
+        mov_rm(0, 8, 24),
+        mov_rm(1, 8, 32),
+        cmp_ri(0, 14),
+        jcc("e", ".Laecb_256")
+    );
+    let a1 = xa_asm(
+        xa_simd_aes128_expand(a0, 6, 0),
+        mov_rm(2, 8, 8),
+        movdqu_xm(3, 2, 0),
+        cmp_ri(1, 0),
+        jcc("ne", ".Laecb_128d")
+    );
+    let a2 = xa_asm(xa_simd_enc1_nr(a1, 3, 10), jmp(".Laecb_st"), label(".Laecb_128d"));
+    let a3 = xa_asm(xa_simd_dec1_nr(a2, 3, 10), jmp(".Laecb_st"), label(".Laecb_256"));
+    let a4 = xa_asm(
+        xa_simd_aes256_expand(a3, 6, 0),
+        mov_rm(2, 8, 8),
+        movdqu_xm(3, 2, 0),
+        cmp_ri(1, 0),
+        jcc("ne", ".Laecb_256d")
+    );
+    let a5 = xa_asm(xa_simd_enc1_nr(a4, 3, 14), jmp(".Laecb_st"), label(".Laecb_256d"));
+    let a6 = xa_asm(
+        xa_simd_dec1_nr(a5, 3, 14),
+        label(".Laecb_st"),
+        mov_rm(2, 8, 16),
+        movdqu_mx(2, 0, 3),
+        pxor_xx(1, 1)
+    );
+    xa_asm(xa_simd_zero_xmms(xa_simd_wipe16(a6, 0, 15), 0), add_ri(4, 248), xor_rr(0, 0), ret())
+}
+
+/// Emit `rt_aead_aes128_cbcmac_hw(rdi = ctx {key, iv, in, nblocks, out}) -> 0` (1 key expansion, full wipe).
+// local
+fn xa_rt_aead_aes128_cbcmac_onto(acc: Val) -> Val {
+    let a0 = xa_asm(acc, label("rt_aead_aes128_cbcmac_hw"), sub_ri(4, 184), mov_rr(8, 7), mov_rm(6, 8, 0));
+    let a1 = xa_asm(
+        xa_simd_aes128_expand(a0, 6, 0),
+        mov_rm(2, 8, 8),
+        movdqu_xm(3, 2, 0),
+        mov_rm(6, 8, 16),
+        mov_rm(1, 8, 24),
+        label(".Lacm_lp"),
+        cmp_ri(1, 0),
+        jcc("e", ".Lacm_dn"),
+        movdqu_xm(4, 6, 0),
+        pxor_xx(3, 4)
+    );
+    let a2 = xa_asm(
+        xa_simd_enc1_nr(a1, 3, 10),
+        add_ri(6, 16),
+        sub_ri(1, 1),
+        jmp(".Lacm_lp"),
+        label(".Lacm_dn"),
+        mov_rm(2, 8, 32),
+        movdqu_mx(2, 0, 3),
+        pxor_xx(1, 1)
+    );
+    xa_asm(xa_simd_zero_xmms(xa_simd_wipe16(a2, 0, 11), 0), add_ri(4, 184), xor_rr(0, 0), ret())
+}
+
+/// Emit `rt_aead_aes128_ctr_hw(rdi = ctx {key, iv, in, in_len, out}) -> 0` (4-block pipelined CTR32BE, full wipe).
+// local
+fn xa_rt_aead_aes128_ctr_onto(acc: Val) -> Val {
+    let a0 = xa_asm(acc, label("rt_aead_aes128_ctr_hw"), sub_ri(4, 248), mov_rr(8, 7), mov_rm(6, 8, 0));
+    let a1 = xa_simd_store_u32s(xa_simd_store_u32s(xa_simd_aes128_expand(a0, 6, 0), 0, 192, vec![202182159, 134810123, 67438087, 66051]), 0, 208, vec![1, 0, 0, 0]);
+    let a2 = xa_asm(
+        a1,
+        movdqu_xm(6, 4, 192),
+        movdqu_xm(7, 4, 208),
+        mov_rm(2, 8, 8),
+        movdqu_xm(11, 2, 0),
+        pshufb_xx(11, 6),
+        mov_rm(6, 8, 16),
+        mov_rm(1, 8, 24),
+        mov_rm(2, 8, 32),
+        label(".Lactr_b4"),
+        cmp_ri(1, 64),
+        jcc("b", ".Lactr_b1"),
+        movdqa_xx(0, 11),
+        movdqa_xx(1, 11)
+    );
+    let a3 = xa_simd_paddd(a2, 1, 7);
+    let a4 = xa_simd_paddd(xa_asm(a3, movdqa_xx(2, 1)), 2, 7);
+    let a5 = xa_simd_paddd(xa_asm(a4, movdqa_xx(3, 2)), 3, 7);
+    let a6 = xa_simd_paddd(xa_asm(a5, movdqa_xx(11, 3)), 11, 7);
+    let a7 = xa_asm(
+        xa_simd_enc4_nr(xa_asm(a6, pshufb_xx(0, 6), pshufb_xx(1, 6), pshufb_xx(2, 6), pshufb_xx(3, 6)), 10),
+        movdqu_xm(4, 6, 0),
+        movdqu_xm(5, 6, 16),
+        movdqu_xm(12, 6, 32),
+        movdqu_xm(13, 6, 48),
+        pxor_xx(0, 4),
+        pxor_xx(1, 5),
+        pxor_xx(2, 12),
+        pxor_xx(3, 13),
+        movdqu_mx(2, 0, 0),
+        movdqu_mx(2, 16, 1),
+        movdqu_mx(2, 32, 2),
+        movdqu_mx(2, 48, 3),
+        add_ri(6, 64),
+        add_ri(2, 64),
+        sub_ri(1, 64),
+        jmp(".Lactr_b4"),
+        label(".Lactr_b1"),
+        cmp_ri(1, 16),
+        jcc("b", ".Lactr_rem"),
+        movdqa_xx(0, 11)
+    );
+    let a8 = xa_asm(
+        xa_simd_enc1_nr(xa_asm(xa_simd_paddd(a7, 11, 7), pshufb_xx(0, 6)), 0, 10),
+        movdqu_xm(4, 6, 0),
+        pxor_xx(0, 4),
+        movdqu_mx(2, 0, 0),
+        add_ri(6, 16),
+        add_ri(2, 16),
+        sub_ri(1, 16),
+        jmp(".Lactr_b1"),
+        label(".Lactr_rem"),
+        cmp_ri(1, 0),
+        jcc("e", ".Lactr_dn"),
+        movdqa_xx(0, 11),
+        pshufb_xx(0, 6)
+    );
+    let a9 = xa_asm(
+        xa_simd_enc1_nr(a8, 0, 10),
+        movdqu_mx(4, 176, 0),
+        xor_rr(10, 10),
+        label(".Lactr_rlp"),
+        movzx_rm8(0, 6, 0),
+        mov_rr(11, 4),
+        add_ri(11, 176),
+        add_rr(11, 10),
+        movzx_rm8(9, 11, 0),
+        xor_rr(9, 0),
+        mov_mr8(2, 0, 9),
+        add_ri(6, 1),
+        add_ri(2, 1),
+        add_ri(10, 1),
+        cmp_rr(10, 1),
+        jcc("b", ".Lactr_rlp"),
+        label(".Lactr_dn"),
+        xor_rr(9, 9),
+        pxor_xx(1, 1)
+    );
+    xa_asm(xa_simd_zero_xmms(xa_simd_wipe16(a9, 0, 15), 0), add_ri(4, 248), xor_rr(0, 0), ret())
+}
+
+/// True when any AES block-mode builtin in `xa_air_rt_w1_data_sha1.aln` is present in `rt-names`.
+pub fn xa_rt_aead_simd_needed_p(rt_names: Val) -> Val {
+    (
+        (!((xa_sb_has_p("rt_b_bytes_aes256_ecb_block", rt_names)).is_none())) ||
+        (
+            (!((xa_sb_has_p("rt_b_bytes_aes128_ecb_decrypt_block", rt_names)).is_none())) ||
+            (
+                (!((xa_sb_has_p("rt_b_bytes_aes256_ecb_decrypt_block", rt_names)).is_none())) ||
+                (
+                    (!((xa_sb_has_p("rt_b_bytes_aes128_cbc_mac", rt_names)).is_none())) ||
+                    (!((xa_sb_has_p("rt_b_bytes_aes128_ctr32be", rt_names)).is_none()))
+                )
+            )
+        )
+    )
+}
+
 /// Collect the SIMD entrypoints so the linker can retain each leaf only when reachable.
 pub fn xa_rt_aead_simd_x64_ir() -> Val {
     reverse(
@@ -3945,7 +4203,10 @@ pub fn xa_rt_aead_simd_x64_ir() -> Val {
             let __th_5 = xa_rt_keccak1x_avx512_onto(__th_4);
             let __th_6 = xa_rt_keccak1x_absorb_avx512_onto(__th_5);
             let __th_7 = xa_rt_argon2_avx512_onto(__th_6);
-            xa_rt_argon2_avx2_onto(__th_7)
+            let __th_8 = xa_rt_argon2_avx2_onto(__th_7);
+            let __th_9 = xa_rt_aead_aes_ecb_onto(__th_8);
+            let __th_10 = xa_rt_aead_aes128_cbcmac_onto(__th_9);
+            xa_rt_aead_aes128_ctr_onto(__th_10)
         }
     )
 }

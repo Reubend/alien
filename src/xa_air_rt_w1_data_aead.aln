@@ -2755,8 +2755,9 @@
               (progn (call-void "rt_w1d_ecc_ed_straus" sb (+ cb (shl a 5)) (+ sb (shl d 3)) (+ sb (shl b 3)) hw) (ret 1))
               (ret 0))))
         (if (== op 16)
-          (if (and (== f 1) (u<= 220 n) (u<= (+ d 5) n) (u<= (shl (+ a 1024) 5) cl))
-            (progn (call-void "rt_w1d_ecc_p256_comb" sb (+ cb (shl a 5)) (+ sb (shl d 3)) hw) (ret 1)) (ret 0)))
+          (if (and (== f 1) (u<= 220 n) (u<= (+ d 5) n))
+            (if (!= (shr w 56) 0) (progn (call-void "rt_w1d_ecc_p256_vmul" sb (+ sb (shl d 3)) hw) (ret 1))
+              (if (u<= (shl (+ a 1024) 5) cl) (progn (call-void "rt_w1d_ecc_p256_comb" sb (+ cb (shl a 5)) (+ sb (shl d 3)) hw) (ret 1)) (ret 0))) (ret 0)))
         (let* ((code i64 (select (or (== op 8) (== op 9)) 1 0))
                (ok i64 (call "rt_w1d_ecc_ok" w n cl)))
           (if (!= ok 0)
@@ -2879,7 +2880,7 @@
             (if (== op 13) (set! cost (+ cost 64)))
             (if (== op 14) (set! cost (+ cost 128)))
             (if (== op 15) (set! cost (+ cost 24576)))
-            (if (== op 16) (set! cost (+ cost 16384)))
+            (if (== op 16) (set! cost (+ cost (select (== (shr w 56) 0) 16384 24576))))
             (if (or (== op 4) (or (== op 5) (or (== op 8) (or (== op 9) (== op 10)))))
               (set! cost (+ cost (shl (* c (select (== op 9) (+ 1 (shr w 56)) 1)) 2)))))
           (set! pc (+ pc 1)))
@@ -2922,7 +2923,7 @@
 
 ;; Portable stubs for the 24 x86-64 HW leaf labels on targets without hand-written leaves (Apple, WASM, Windows).
 (def xa-air-rt-w1d-aead-nonx64-stubs ()
-  (xa-append-fast (xa-air-rt-w1d-simd-x64-stubs)
+  (xa-append-fast (xa-append-fast (xa-air-rt-w1d-simd-x64-stubs) (xa-air-rt-w1d-aes-blk-stubs nil))
     '(
     (routine "rt_sha512_hw_probe" ((dummy i64)) -> (i64) (attrs noguard) (ret 1))
     (routine "rt_sha512_blocks_hw" ((st i64) (blk i64) (n i64) (kp i64)) -> (i64) (attrs noguard) (ret 0))
@@ -2956,7 +2957,7 @@
 ;; hand-written AESE/AESMC + PMULL/PMULL2, NEON ChaCha20 or SHA512H leaf from `xa_comp_aead_a64.aln` (tree-shaken
 ;; with the builtins that call them).
 (def xa-air-rt-w1d-aead-a64-stubs ()
-  (xa-append-fast (xa-air-rt-w1d-simd-x64-stubs)
+  (xa-append-fast (xa-append-fast (xa-air-rt-w1d-simd-x64-stubs) (xa-air-rt-w1d-aes-blk-stubs t))
     '(
     (routine "rt_sha512_hw_probe" ((dummy i64)) -> (i64) (attrs noguard noinline a64-aead-hw) (ret 1))
     (routine "rt_sha512_blocks_hw" ((st i64) (blk i64) (n i64) (kp i64)) -> (i64)

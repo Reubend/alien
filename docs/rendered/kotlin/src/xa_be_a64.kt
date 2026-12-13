@@ -1952,8 +1952,14 @@ private fun xaBeA64InstWordG3(op: Any?, a1: Any?, a2: Any?, a3: Any?, a4: Any?):
         "v-aese" -> {
             return xaBeA64Dproc2Word(1311262720L, a1, a2, 0L)
         }
+        "v-aesd" -> {
+            return xaBeA64Dproc2Word(1311266816L, a1, a2, 0L)
+        }
         "v-aesmc" -> {
             return xaBeA64Dproc2Word(1311270912L, a1, a2, 0L)
+        }
+        "v-aesimc" -> {
+            return xaBeA64Dproc2Word(1311275008L, a1, a2, 0L)
         }
         "v-pmull" -> {
             return xaBeA64Dproc2Word(249618432L, a1, a2, a3)

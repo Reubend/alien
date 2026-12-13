@@ -63,7 +63,7 @@
        "         (o2 (bytes-aes256-gcm-open k2 n \"aad\" c2))\n"
        "         (c3 (bytes-chacha20-poly1305-seal k2 n \"aad\" \"hello world\"))\n"
        "         (o3 (bytes-chacha20-poly1305-open k2 n \"aad\" c3))\n"
-       "         (e (bytes-aes128-ecb-block k k))\n"
+       "         (e (cat (bytes-aes128-ecb-block k k) (bytes-aes256-ecb-block k2 k) (bytes-aes128-ecb-decrypt-block k k) (bytes-aes256-ecb-decrypt-block k2 k) (bytes-aes128-cbc-mac k k k) (bytes-aes128-ctr32be k k \"hello\")))\n"
        "         (h (cat (bytes-sha512 \"x\") (bytes-sha384 \"y\") (bytes-sha1 \"z\")))\n"
        "         (st (cat k2 k2 k2 k2 k2 k2 (sub k2 0 8)))\n"
        "         (kk (cat (bytes-keccak-f1600 st) (bytes-keccak-f1600-4x (cat st st st st))))\n"
@@ -75,7 +75,8 @@
 
 ;; Every hand-emitted crypto leaf symbol of the x86-64 fixture.
 (def- x64-leaves () -> (list str)
-  (list "rt_aead_hw_probe" "rt_aead_aes128_ecb_hw" "rt_aead_aes128_gcm_hw" "rt_aead_aes256_gcm_hw"
+  (list "rt_aead_hw_probe" "rt_aead_aes128_ecb_hw" "rt_aead_aes_ecb_hw" "rt_aead_aes128_cbcmac_hw" "rt_aead_aes128_ctr_hw"
+        "rt_aead_aes128_gcm_hw" "rt_aead_aes256_gcm_hw"
         "rt_aead_chacha20_avx2" "rt_aead_chacha20_avx512" "rt_aead_aes256_gcm_siv_hw"
         "rt_argon2_fill_block_avx512" "rt_argon2_fill_block_avx2"
         "rt_sha512_hw_probe" "rt_sha512_blocks_hw" "rt_sha512_blocks_avx512"
@@ -88,7 +89,8 @@
 
 ;; Every hand-emitted crypto leaf symbol of the AArch64 fixture.
 (def- a64-leaves () -> (list str)
-  (list "rt_aead_hw_probe" "rt_aead_aes128_ecb_hw" "rt_aead_aes128_gcm_hw" "rt_aead_aes256_gcm_hw"
+  (list "rt_aead_hw_probe" "rt_aead_aes128_ecb_hw" "rt_aead_aes_ecb_hw" "rt_aead_aes128_cbcmac_hw" "rt_aead_aes128_ctr_hw"
+        "rt_aead_aes128_gcm_hw" "rt_aead_aes256_gcm_hw"
         "rt_aead_chacha20_avx2" "rt_sha512_hw_probe" "rt_sha512_blocks_hw" "rt_pqc_hw_probe" "rt_keccak1x_hw"
         "rt_sha256_blocks_shani" "rt_sha1_blocks_shani" "rt_ntt_a64" "rt_pqmul_a64"))
 

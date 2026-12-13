@@ -1769,8 +1769,15 @@ function xctRtKind(name) {
     return "sha256-mid";
   } else if ((al_equal(name, "rt_b_bytes_blake2b") || al_equal(name, "rt_b_bytes_blake2b_param"))) {
     return "blake2b";
-  } else if (al_equal(name, "rt_b_bytes_aes128_ecb_block")) {
+  } else if ((al_equal(name, "rt_b_bytes_aes128_ecb_block") ||
+    al_equal(name, "rt_b_bytes_aes256_ecb_block") ||
+    al_equal(name, "rt_b_bytes_aes128_ecb_decrypt_block") ||
+    al_equal(name, "rt_b_bytes_aes256_ecb_decrypt_block"))) {
     return "aead-ecb";
+  } else if (al_equal(name, "rt_b_bytes_aes128_cbc_mac")) {
+    return "aead-cbcmac";
+  } else if (al_equal(name, "rt_b_bytes_aes128_ctr32be")) {
+    return "aead-ctr";
   } else if ((al_equal(name, "rt_b_bytes_aes128_gcm_seal") ||
     al_equal(name, "rt_b_bytes_aes256_gcm_seal") ||
     al_equal(name, "rt_b_bytes_aes128_gcm_seal_iv") ||
@@ -1934,7 +1941,11 @@ function xctRtWrite(c, kind, name, args, site, where) {
     return xctRtSha256Mid(c, name, args, site, where);
   } else if (al_equal(kind, "blake2b")) {
     return xctRtBlake2b(c, name, args, site, where);
-  } else if ((al_equal(kind, "aead-ecb") || al_equal(kind, "aead-seal") || al_equal(kind, "aead-open"))) {
+  } else if ((al_equal(kind, "aead-ecb") ||
+    al_equal(kind, "aead-cbcmac") ||
+    al_equal(kind, "aead-ctr") ||
+    al_equal(kind, "aead-seal") ||
+    al_equal(kind, "aead-open"))) {
     return xctRtAead(c, kind, name, args, site, where);
   } else if ((al_equal(kind, "sslot-seal-into") || al_equal(kind, "sslot-open-into"))) {
     return xctRtSslotAeadInto(c, al_equal(kind, "sslot-open-into"), name, args, site, where);
@@ -2313,26 +2324,24 @@ function xctRtBlake2b(c, name, args, site, where) {
 /** @param {XaiCfgMap} c @param {string} kind @param {string} name @param {readonly unknown[]} args @param {string} site @param {string} where */
 function xctRtAead(c, kind, name, args, site, where) {
   const ecb = al_equal(kind, "aead-ecb");
+  const cbc = al_equal(kind, "aead-cbcmac");
+  const ctr = al_equal(kind, "aead-ctr");
   const opn = al_equal(kind, "aead-open");
   const a0 = xctArg(args, 0n);
   const a1 = xctArg(args, 1n);
   const a2 = (al_truthy(ecb) ? null : xctArg(args, 2n));
-  const a3 = (al_truthy(ecb) ? null : xctArg(args, 3n));
+  const a3 = ((al_truthy(ecb) || al_truthy(cbc) || al_truthy(ctr)) ? null : xctArg(args, 3n));
   const c1 = xctNeedPub(xctNeedPub(c, a0, ("key pointer passed to " + name), where), a1, ((al_truthy(ecb) ? "block" : "nonce/iv") + " pointer passed to " + name), where);
-  const c2 = (
-    al_truthy(ecb)
-      ? c1
-      : xctNeedPub(xctNeedPub(c1, a2, ("aad pointer passed to " + name), where), a3, ((al_truthy(opn) ? "ciphertext" : "plaintext") + " pointer passed to " + name), where)
-  );
+  const c2 = (al_truthy(ecb) ? c1 : ((al_truthy(cbc) || al_truthy(ctr)) ? xctNeedPub(c1, a2, ("data pointer passed to " + name), where) : xctNeedPub(xctNeedPub(c1, a2, ("aad pointer passed to " + name), where), a3, ((al_truthy(opn) ? "ciphertext" : "plaintext") + " pointer passed to " + name), where)));
   const ids0 = append(xctBaseIds(a0), xctBaseIds(a1));
-  const ids = (al_truthy(ecb) ? ids0 : append(ids0, append(xctBaseIds(a2), xctBaseIds(a3))));
-  const ln = (al_truthy(ecb) ? mapPut(new Map(), 16n, true) : (((!al_truthy(opn)) && (!(xctLn(a3) === null))) ? xavListFold(
+  const ids = (al_truthy(ecb) ? ids0 : ((al_truthy(cbc) || al_truthy(ctr)) ? append(ids0, xctBaseIds(a2)) : append(ids0, append(xctBaseIds(a2), xctBaseIds(a3)))));
+  const ln = ((al_truthy(ecb) || al_truthy(cbc)) ? mapPut(new Map(), 16n, true) : (al_truthy(ctr) ? xctLn(a2) : (((!al_truthy(opn)) && (!(xctLn(a3) === null))) ? xavListFold(
     ((m, n) => {
       return mapPut(m, al_wrap((n + 16n)), true);
     }),
     new Map(),
     mapKeys(xctLn(a3))
-  ) : null));
+  ) : null)));
   const [ms, mfx] = xctRgReadMeta(c2, ids);
   const [cs, cfx] = xctRgReadLoop(c2, ids, 16n, null, true);
   const c3 = xctRgPut((al_truthy(ms) ? xctViol(c2, (where + ": secret string length passed to " + name)) : c2), site, null, cs, null, "str");

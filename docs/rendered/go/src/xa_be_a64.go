@@ -1727,8 +1727,12 @@ func xaBeA64InstWordG3(op any, a1 any, a2 any, a3 any, a4 any) any {
 		return xaBeA64Dproc2Word(1577082880, a1, a2, a3)
 	case alSym("v-aese"):
 		return xaBeA64Dproc2Word(1311262720, a1, a2, 0)
+	case alSym("v-aesd"):
+		return xaBeA64Dproc2Word(1311266816, a1, a2, 0)
 	case alSym("v-aesmc"):
 		return xaBeA64Dproc2Word(1311270912, a1, a2, 0)
+	case alSym("v-aesimc"):
+		return xaBeA64Dproc2Word(1311275008, a1, a2, 0)
 	case alSym("v-pmull"):
 		return xaBeA64Dproc2Word(249618432, a1, a2, a3)
 	case alSym("v-pmull2"):

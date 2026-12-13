@@ -1396,8 +1396,15 @@ func xctRtKind(_ name: String) -> Any? {
         return "sha256-mid"
     } else if (name == "rt_b_bytes_blake2b" || name == "rt_b_bytes_blake2b_param") {
         return "blake2b"
-    } else if name == "rt_b_bytes_aes128_ecb_block" {
+    } else if (name == "rt_b_bytes_aes128_ecb_block" ||
+        name == "rt_b_bytes_aes256_ecb_block" ||
+        name == "rt_b_bytes_aes128_ecb_decrypt_block" ||
+        name == "rt_b_bytes_aes256_ecb_decrypt_block") {
         return "aead-ecb"
+    } else if name == "rt_b_bytes_aes128_cbc_mac" {
+        return "aead-cbcmac"
+    } else if name == "rt_b_bytes_aes128_ctr32be" {
+        return "aead-ctr"
     } else if (name == "rt_b_bytes_aes128_gcm_seal" ||
         name == "rt_b_bytes_aes256_gcm_seal" ||
         name == "rt_b_bytes_aes128_gcm_seal_iv" ||
@@ -1568,7 +1575,11 @@ func xctRtWrite(_ c: XaiCfgMap, _ kind: String, _ name: String, _ args: [Any], _
         return xctRtSha256Mid(c, name, args, site, `where`)
     } else if kind == "blake2b" {
         return xctRtBlake2b(c, name, args, site, `where`)
-    } else if (kind == "aead-ecb" || kind == "aead-seal" || kind == "aead-open") {
+    } else if (kind == "aead-ecb" ||
+        kind == "aead-cbcmac" ||
+        kind == "aead-ctr" ||
+        kind == "aead-seal" ||
+        kind == "aead-open") {
         return xctRtAead(c, kind, name, args, site, `where`)
     } else if (kind == "sslot-seal-into" || kind == "sslot-open-into") {
         return xctRtSslotAeadInto(c, kind == "sslot-open-into", name, args, site, `where`)
@@ -2022,11 +2033,13 @@ func xctRtBlake2b(_ c: XaiCfgMap, _ name: String, _ args: [Any], _ site: String,
 /// bits so callers may branch on `(null pt)` while the plaintext bytes remain secret-tainted).
 func xctRtAead(_ c: XaiCfgMap, _ kind: String, _ name: String, _ args: [Any], _ site: String, _ `where`: String) -> Any? {
     let ecb = kind == "aead-ecb"
+    let cbc = kind == "aead-cbcmac"
+    let ctr = kind == "aead-ctr"
     let opn = kind == "aead-open"
     let a0 = xctArg(args, 0)
     let a1 = xctArg(args, 1)
     let a2 = (ecb != nil ? nil : xctArg(args, 2))
-    let a3 = (ecb != nil ? nil : xctArg(args, 3))
+    let a3 = ((ecb != nil || cbc != nil || ctr != nil) ? nil : xctArg(args, 3))
     let c1 = xctNeedPub(
         xctNeedPub(c, a0, "key pointer passed to " + name, `where`),
         a1,
@@ -2036,6 +2049,8 @@ func xctRtAead(_ c: XaiCfgMap, _ kind: String, _ name: String, _ args: [Any], _ 
     let c2 = ({
         if ecb != nil {
             return c1
+        } else if (cbc != nil || ctr != nil) {
+            return xctNeedPub(c1, a2, "data pointer passed to " + name, `where`)
         } else {
             return xctNeedPub(
                 xctNeedPub(c1, a2, "aad pointer passed to " + name, `where`),
@@ -2046,10 +2061,20 @@ func xctRtAead(_ c: XaiCfgMap, _ kind: String, _ name: String, _ args: [Any], _ 
         }
     }())
     let ids0 = append(xctBaseIds(a0), xctBaseIds(a1))
-    let ids = (ecb != nil ? ids0 : append(ids0, append(xctBaseIds(a2), xctBaseIds(a3))))
-    let ln = ({
+    let ids = ({
         if ecb != nil {
+            return ids0
+        } else if (cbc != nil || ctr != nil) {
+            return append(ids0, xctBaseIds(a2))
+        } else {
+            return append(ids0, append(xctBaseIds(a2), xctBaseIds(a3)))
+        }
+    }())
+    let ln = ({
+        if (ecb != nil || cbc != nil) {
             return [:].merging([16: true]) { _, new in new }
+        } else if ctr != nil {
+            return xctLn(a2)
         } else if (!(opn != nil) && xctLn(a3) != nil) {
             return xavListFold(
                 { (m, n: Int64) in m.merging([n + 16: true]) { _, new in new } },

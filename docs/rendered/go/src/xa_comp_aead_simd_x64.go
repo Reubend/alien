@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 308 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 323 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -552,6 +552,21 @@ func xaSimdAesenc(acc any, dst any, src any) any {
 // local
 func xaSimdAesenclast(acc any, dst any, src any) any {
 	return xaSimdSse38(acc, 221, dst, src)
+}
+
+// local
+func xaSimdAesimc(acc any, dst any, src any) any {
+	return xaSimdSse38(acc, 219, dst, src)
+}
+
+// local
+func xaSimdAesdec(acc any, dst any, src any) any {
+	return xaSimdSse38(acc, 222, dst, src)
+}
+
+// local
+func xaSimdAesdeclast(acc any, dst any, src any) any {
+	return xaSimdSse38(acc, 223, dst, src)
 }
 
 // local
@@ -5426,6 +5441,263 @@ func xaEccLkpC2e8(acc any, j any) any {
 	}
 }
 
+// Expand AES-128 round keys 1..10 from xmm0 into `[rsp + 16..175]`.
+// local
+func xaSimdAes128ExpLp(acc any, rcons any, off any) any {
+	if (rcons == nil) {
+		return acc
+	} else {
+		return xaSimdAes128ExpLp(xaSimdRkStep(acc, 0, 0, alHead(rcons), 255, off), alTail(rcons), (off + 16))
+	}
+}
+
+// Expand 16-byte AES-128 key at `[base + disp]` into `[rsp + 0..175]`.
+// local
+func xaSimdAes128Expand(acc any, base any, disp any) any {
+	return xaSimdAes128ExpLp(
+		xaAsm(acc, movdquXm(0, base, disp), movdquMx(4, 0, 0)),
+		[]any{1, 2, 4, 8, 16, 32, 64, 128, 27, 54},
+		16,
+	)
+}
+
+// Apply `nr` AES encryption rounds to `blk` with round keys at `[rsp + 0..16*nr]`.
+// local
+func xaSimdEnc1NrLp(acc any, blk any, off any, last any) any {
+	if (off == last) {
+		return xaSimdAesenclast(xaAsm(acc, movdquXm(15, 4, last)), blk, 15)
+	} else {
+		return xaSimdEnc1NrLp(xaSimdAesenc(xaAsm(acc, movdquXm(15, 4, off)), blk, 15), blk, (off + 16), last)
+	}
+}
+
+// Encrypt 1 block in `blk` with `nr` rounds (10 or 14) using round keys at `[rsp + 0..]`.
+// local
+func xaSimdEnc1Nr(acc any, blk any, nr any) any {
+	return xaSimdEnc1NrLp(xaAsm(acc, movdquXm(15, 4, 0), pxorXx(blk, 15)), blk, 16, (nr * 16))
+}
+
+// Apply `nr` AES decryption rounds to `blk` using forward round keys at `[rsp + 0..16*nr]` via on-the-fly `aesimc`.
+// local
+func xaSimdDec1NrLp(acc any, blk any, off any) any {
+	if (off == 0) {
+		return xaSimdAesdeclast(xaAsm(acc, movdquXm(15, 4, 0)), blk, 15)
+	} else {
+		return xaSimdDec1NrLp(
+			xaSimdAesdec(xaSimdAesimc(xaAsm(acc, movdquXm(15, 4, off)), 15, 15), blk, 15),
+			blk,
+			(off - 16),
+		)
+	}
+}
+
+// Decrypt 1 block in `blk` with `nr` rounds (10 or 14) using forward round keys at `[rsp + 0..]`.
+// local
+func xaSimdDec1Nr(acc any, blk any, nr any) any {
+	top := (nr * 16)
+	return xaSimdDec1NrLp(xaAsm(acc, movdquXm(15, 4, top), pxorXx(blk, 15)), blk, (top - 16))
+}
+
+// Apply `nr` AES encryption rounds to 4 blocks in `xmm0..xmm3` with round keys at `[rsp + 0..16*nr]`.
+// local
+func xaSimdEnc4NrLp(acc any, off any, last any) any {
+	if (off == last) {
+		a0 := xaAsm(acc, movdquXm(15, 4, last))
+		a1 := xaSimdAesenclast(xaSimdAesenclast(a0, 0, 15), 1, 15)
+		return xaSimdAesenclast(xaSimdAesenclast(a1, 2, 15), 3, 15)
+	} else {
+		a0 := xaAsm(acc, movdquXm(15, 4, off))
+		a1 := xaSimdAesenc(xaSimdAesenc(a0, 0, 15), 1, 15)
+		return xaSimdEnc4NrLp(xaSimdAesenc(xaSimdAesenc(a1, 2, 15), 3, 15), (off + 16), last)
+	}
+}
+
+// Encrypt 4 blocks in `xmm0..xmm3` with `nr` rounds using round keys at `[rsp + 0..]`.
+// local
+func xaSimdEnc4Nr(acc any, nr any) any {
+	return xaSimdEnc4NrLp(
+		xaAsm(acc, movdquXm(15, 4, 0), pxorXx(0, 15), pxorXx(1, 15), pxorXx(2, 15), pxorXx(3, 15)),
+		16,
+		(nr * 16),
+	)
+}
+
+// Emit `rt_aead_aes_ecb_hw(rdi = ctx {key, in, out, nr, is_dec}) -> 0` (AES-128/256 ECB enc/dec, full wipe).
+// local
+func xaRtAeadAesEcbOnto(acc any) any {
+	a0 := xaAsm(
+		acc,
+		label("rt_aead_aes_ecb_hw"),
+		subRi(4, 248),
+		movRr(8, 7),
+		movRm(6, 8, 0),
+		movRm(0, 8, 24),
+		movRm(1, 8, 32),
+		cmpRi(0, 14),
+		jcc("e", ".Laecb_256"),
+	)
+	a1 := xaAsm(
+		xaSimdAes128Expand(a0, 6, 0),
+		movRm(2, 8, 8),
+		movdquXm(3, 2, 0),
+		cmpRi(1, 0),
+		jcc("ne", ".Laecb_128d"),
+	)
+	a2 := xaAsm(xaSimdEnc1Nr(a1, 3, 10), jmp(".Laecb_st"), label(".Laecb_128d"))
+	a3 := xaAsm(xaSimdDec1Nr(a2, 3, 10), jmp(".Laecb_st"), label(".Laecb_256"))
+	a4 := xaAsm(
+		xaSimdAes256Expand(a3, 6, 0),
+		movRm(2, 8, 8),
+		movdquXm(3, 2, 0),
+		cmpRi(1, 0),
+		jcc("ne", ".Laecb_256d"),
+	)
+	a5 := xaAsm(xaSimdEnc1Nr(a4, 3, 14), jmp(".Laecb_st"), label(".Laecb_256d"))
+	a6 := xaAsm(
+		xaSimdDec1Nr(a5, 3, 14),
+		label(".Laecb_st"),
+		movRm(2, 8, 16),
+		movdquMx(2, 0, 3),
+		pxorXx(1, 1),
+	)
+	return xaAsm(xaSimdZeroXmms(xaSimdWipe16(a6, 0, 15), 0), addRi(4, 248), xorRr(0, 0), ret())
+}
+
+// Emit `rt_aead_aes128_cbcmac_hw(rdi = ctx {key, iv, in, nblocks, out}) -> 0` (1 key expansion, full wipe).
+// local
+func xaRtAeadAes128CbcmacOnto(acc any) any {
+	a0 := xaAsm(acc, label("rt_aead_aes128_cbcmac_hw"), subRi(4, 184), movRr(8, 7), movRm(6, 8, 0))
+	a1 := xaAsm(
+		xaSimdAes128Expand(a0, 6, 0),
+		movRm(2, 8, 8),
+		movdquXm(3, 2, 0),
+		movRm(6, 8, 16),
+		movRm(1, 8, 24),
+		label(".Lacm_lp"),
+		cmpRi(1, 0),
+		jcc("e", ".Lacm_dn"),
+		movdquXm(4, 6, 0),
+		pxorXx(3, 4),
+	)
+	a2 := xaAsm(
+		xaSimdEnc1Nr(a1, 3, 10),
+		addRi(6, 16),
+		subRi(1, 1),
+		jmp(".Lacm_lp"),
+		label(".Lacm_dn"),
+		movRm(2, 8, 32),
+		movdquMx(2, 0, 3),
+		pxorXx(1, 1),
+	)
+	return xaAsm(xaSimdZeroXmms(xaSimdWipe16(a2, 0, 11), 0), addRi(4, 184), xorRr(0, 0), ret())
+}
+
+// Emit `rt_aead_aes128_ctr_hw(rdi = ctx {key, iv, in, in_len, out}) -> 0` (4-block pipelined CTR32BE, full wipe).
+// local
+func xaRtAeadAes128CtrOnto(acc any) any {
+	a0 := xaAsm(acc, label("rt_aead_aes128_ctr_hw"), subRi(4, 248), movRr(8, 7), movRm(6, 8, 0))
+	a1 := xaSimdStoreU32s(
+		xaSimdStoreU32s(
+			xaSimdAes128Expand(a0, 6, 0),
+			0,
+			192,
+			[]any{202182159, 134810123, 67438087, 66051},
+		),
+		0,
+		208,
+		[]any{1, 0, 0, 0},
+	)
+	a2 := xaAsm(
+		a1,
+		movdquXm(6, 4, 192),
+		movdquXm(7, 4, 208),
+		movRm(2, 8, 8),
+		movdquXm(11, 2, 0),
+		pshufbXx(11, 6),
+		movRm(6, 8, 16),
+		movRm(1, 8, 24),
+		movRm(2, 8, 32),
+		label(".Lactr_b4"),
+		cmpRi(1, 64),
+		jcc("b", ".Lactr_b1"),
+		movdqaXx(0, 11),
+		movdqaXx(1, 11),
+	)
+	a3 := xaSimdPaddd(a2, 1, 7)
+	a4 := xaSimdPaddd(xaAsm(a3, movdqaXx(2, 1)), 2, 7)
+	a5 := xaSimdPaddd(xaAsm(a4, movdqaXx(3, 2)), 3, 7)
+	a6 := xaSimdPaddd(xaAsm(a5, movdqaXx(11, 3)), 11, 7)
+	a7 := xaAsm(
+		xaSimdEnc4Nr(xaAsm(a6, pshufbXx(0, 6), pshufbXx(1, 6), pshufbXx(2, 6), pshufbXx(3, 6)), 10),
+		movdquXm(4, 6, 0),
+		movdquXm(5, 6, 16),
+		movdquXm(12, 6, 32),
+		movdquXm(13, 6, 48),
+		pxorXx(0, 4),
+		pxorXx(1, 5),
+		pxorXx(2, 12),
+		pxorXx(3, 13),
+		movdquMx(2, 0, 0),
+		movdquMx(2, 16, 1),
+		movdquMx(2, 32, 2),
+		movdquMx(2, 48, 3),
+		addRi(6, 64),
+		addRi(2, 64),
+		subRi(1, 64),
+		jmp(".Lactr_b4"),
+		label(".Lactr_b1"),
+		cmpRi(1, 16),
+		jcc("b", ".Lactr_rem"),
+		movdqaXx(0, 11),
+	)
+	a8 := xaAsm(
+		xaSimdEnc1Nr(xaAsm(xaSimdPaddd(a7, 11, 7), pshufbXx(0, 6)), 0, 10),
+		movdquXm(4, 6, 0),
+		pxorXx(0, 4),
+		movdquMx(2, 0, 0),
+		addRi(6, 16),
+		addRi(2, 16),
+		subRi(1, 16),
+		jmp(".Lactr_b1"),
+		label(".Lactr_rem"),
+		cmpRi(1, 0),
+		jcc("e", ".Lactr_dn"),
+		movdqaXx(0, 11),
+		pshufbXx(0, 6),
+	)
+	a9 := xaAsm(
+		xaSimdEnc1Nr(a8, 0, 10),
+		movdquMx(4, 176, 0),
+		xorRr(10, 10),
+		label(".Lactr_rlp"),
+		movzxRm8(0, 6, 0),
+		movRr(11, 4),
+		addRi(11, 176),
+		addRr(11, 10),
+		movzxRm8(9, 11, 0),
+		xorRr(9, 0),
+		movMr8(2, 0, 9),
+		addRi(6, 1),
+		addRi(2, 1),
+		addRi(10, 1),
+		cmpRr(10, 1),
+		jcc("b", ".Lactr_rlp"),
+		label(".Lactr_dn"),
+		xorRr(9, 9),
+		pxorXx(1, 1),
+	)
+	return xaAsm(xaSimdZeroXmms(xaSimdWipe16(a9, 0, 15), 0), addRi(4, 248), xorRr(0, 0), ret())
+}
+
+// True when any AES block-mode builtin in `xa_air_rt_w1_data_sha1.aln` is present in `rt-names`.
+func xaRtAeadSimdNeededP(rtNames any) any {
+	return ((!(xaSbHasP("rt_b_bytes_aes256_ecb_block", rtNames) == nil)) ||
+		(!(xaSbHasP("rt_b_bytes_aes128_ecb_decrypt_block", rtNames) == nil)) ||
+		(!(xaSbHasP("rt_b_bytes_aes256_ecb_decrypt_block", rtNames) == nil)) ||
+		(!(xaSbHasP("rt_b_bytes_aes128_cbc_mac", rtNames) == nil)) ||
+		(!(xaSbHasP("rt_b_bytes_aes128_ctr32be", rtNames) == nil)))
+}
+
 // Collect the SIMD entrypoints so the linker can retain each leaf only when reachable.
 func xaRtAeadSimdX64Ir() any {
 	return reverse(
@@ -5437,7 +5709,10 @@ func xaRtAeadSimdX64Ir() any {
 			__th_5 := xaRtKeccak1xAvx512Onto(__th_4)
 			__th_6 := xaRtKeccak1xAbsorbAvx512Onto(__th_5)
 			__th_7 := xaRtArgon2Avx512Onto(__th_6)
-			return xaRtArgon2Avx2Onto(__th_7)
+			__th_8 := xaRtArgon2Avx2Onto(__th_7)
+			__th_9 := xaRtAeadAesEcbOnto(__th_8)
+			__th_10 := xaRtAeadAes128CbcmacOnto(__th_9)
+			return xaRtAeadAes128CtrOnto(__th_10)
 		}(),
 	)
 }

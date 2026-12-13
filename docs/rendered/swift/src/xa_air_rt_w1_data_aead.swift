@@ -7060,24 +7060,32 @@ private func xaAirRtW1dEccDispatch() -> Any? {
                     ["==", "op", 16],
                     [
                         "if",
+                        ["and", ["==", "f", 1], ["u<=", 220, "n"], ["u<=", ["+", "d", 5], "n"]],
                         [
-                            "and",
-                            ["==", "f", 1],
-                            ["u<=", 220, "n"],
-                            ["u<=", ["+", "d", 5], "n"],
-                            ["u<=", ["shl", ["+", "a", 1024], 5], "cl"]
-                        ],
-                        [
-                            "progn",
+                            "if",
+                            ["!=", ["shr", "w", 56], 0],
                             [
-                                "call-void",
-                                "rt_w1d_ecc_p256_comb",
-                                "sb",
-                                ["+", "cb", ["shl", "a", 5]],
-                                ["+", "sb", ["shl", "d", 3]],
-                                "hw"
+                                "progn",
+                                ["call-void", "rt_w1d_ecc_p256_vmul", "sb", ["+", "sb", ["shl", "d", 3]], "hw"],
+                                ["ret", 1]
                             ],
-                            ["ret", 1]
+                            [
+                                "if",
+                                ["u<=", ["shl", ["+", "a", 1024], 5], "cl"],
+                                [
+                                    "progn",
+                                    [
+                                        "call-void",
+                                        "rt_w1d_ecc_p256_comb",
+                                        "sb",
+                                        ["+", "cb", ["shl", "a", 5]],
+                                        ["+", "sb", ["shl", "d", 3]],
+                                        "hw"
+                                    ],
+                                    ["ret", 1]
+                                ],
+                                ["ret", 0]
+                            ]
                         ],
                         ["ret", 0]
                     ]
@@ -7393,7 +7401,11 @@ private func xaAirRtW1dEccVmEntry() -> Any? {
                         ["if", ["==", "op", 13], ["set!", "cost", ["+", "cost", 64]]],
                         ["if", ["==", "op", 14], ["set!", "cost", ["+", "cost", 128]]],
                         ["if", ["==", "op", 15], ["set!", "cost", ["+", "cost", 24576]]],
-                        ["if", ["==", "op", 16], ["set!", "cost", ["+", "cost", 16384]]],
+                        [
+                            "if",
+                            ["==", "op", 16],
+                            ["set!", "cost", ["+", "cost", ["select", ["==", ["shr", "w", 56], 0], 16384, 24576]]]
+                        ],
                         [
                             "if",
                             [
@@ -7509,7 +7521,7 @@ func xaAirRtW1dEccRoutines() -> Any? {
 /// Portable stubs for the 24 x86-64 HW leaf labels on targets without hand-written leaves (Apple, WASM, Windows).
 func xaAirRtW1dAeadNonx64Stubs() -> Any? {
     return xaAppendFast(
-        xaAirRtW1dSimdX64Stubs(),
+        xaAppendFast(xaAirRtW1dSimdX64Stubs(), xaAirRtW1dAesBlkStubs(nil)),
         [
             [
                 "routine",
@@ -7754,7 +7766,7 @@ func xaAirRtW1dAeadNonx64Stubs() -> Any? {
 /// with the builtins that call them).
 func xaAirRtW1dAeadA64Stubs() -> Any? {
     return xaAppendFast(
-        xaAirRtW1dSimdX64Stubs(),
+        xaAppendFast(xaAirRtW1dSimdX64Stubs(), xaAirRtW1dAesBlkStubs(true)),
         [
             [
                 "routine",

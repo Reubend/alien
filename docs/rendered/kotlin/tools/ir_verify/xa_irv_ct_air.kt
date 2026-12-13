@@ -1590,8 +1590,17 @@ fun xctRtKind(name: String): Any? {
         (name == "rt_b_bytes_blake2b" || name == "rt_b_bytes_blake2b_param") -> {
             return "blake2b"
         }
-        name == "rt_b_bytes_aes128_ecb_block" -> {
+        (name == "rt_b_bytes_aes128_ecb_block" ||
+            name == "rt_b_bytes_aes256_ecb_block" ||
+            name == "rt_b_bytes_aes128_ecb_decrypt_block" ||
+            name == "rt_b_bytes_aes256_ecb_decrypt_block") -> {
             return "aead-ecb"
+        }
+        name == "rt_b_bytes_aes128_cbc_mac" -> {
+            return "aead-cbcmac"
+        }
+        name == "rt_b_bytes_aes128_ctr32be" -> {
+            return "aead-ctr"
         }
         (name == "rt_b_bytes_aes128_gcm_seal" ||
             name == "rt_b_bytes_aes256_gcm_seal" ||
@@ -1797,7 +1806,11 @@ fun xctRtWrite(c: XaiCfgMap, kind: String, name: String, args: List<Any?>, site:
         kind == "blake2b" -> {
             return xctRtBlake2b(c, name, args, site, where)
         }
-        (kind == "aead-ecb" || kind == "aead-seal" || kind == "aead-open") -> {
+        (kind == "aead-ecb" ||
+            kind == "aead-cbcmac" ||
+            kind == "aead-ctr" ||
+            kind == "aead-seal" ||
+            kind == "aead-open") -> {
             return xctRtAead(c, kind, name, args, site, where)
         }
         (kind == "sslot-seal-into" || kind == "sslot-open-into") -> {
@@ -2276,11 +2289,13 @@ fun xctRtBlake2b(c: XaiCfgMap, name: String, args: List<Any?>, site: String, whe
 // bits so callers may branch on `(null pt)` while the plaintext bytes remain secret-tainted).
 fun xctRtAead(c: XaiCfgMap, kind: String, name: String, args: List<Any?>, site: String, where: String): Any? {
     val ecb = kind == "aead-ecb"
+    val cbc = kind == "aead-cbcmac"
+    val ctr = kind == "aead-ctr"
     val opn = kind == "aead-open"
     val a0 = xctArg(args, 0L)
     val a1 = xctArg(args, 1L)
     val a2 = if (ecb != null) null else xctArg(args, 2L)
-    val a3 = if (ecb != null) null else xctArg(args, 3L)
+    val a3 = if (ecb != null || cbc != null || ctr != null) null else xctArg(args, 3L)
     val c1 = xctNeedPub(
         xctNeedPub(c, a0, "key pointer passed to " + name, where),
         a1,
@@ -2288,23 +2303,44 @@ fun xctRtAead(c: XaiCfgMap, kind: String, name: String, args: List<Any?>, site: 
         where
     )
     val c2 = run {
-        if (ecb != null) {
-            c1
-        } else {
-            xctNeedPub(
-                xctNeedPub(c1, a2, "aad pointer passed to " + name, where),
-                a3,
-                (if (opn != null) "ciphertext" else "plaintext") + " pointer passed to " + name,
-                where
-            )
+        when {
+            ecb != null -> {
+                c1
+            }
+            (cbc != null || ctr != null) -> {
+                xctNeedPub(c1, a2, "data pointer passed to " + name, where)
+            }
+            else -> {
+                xctNeedPub(
+                    xctNeedPub(c1, a2, "aad pointer passed to " + name, where),
+                    a3,
+                    (if (opn != null) "ciphertext" else "plaintext") + " pointer passed to " + name,
+                    where
+                )
+            }
         }
     }
     val ids0 = append(xctBaseIds(a0), xctBaseIds(a1))
-    val ids = if (ecb != null) ids0 else append(ids0, append(xctBaseIds(a2), xctBaseIds(a3)))
-    val ln = run {
+    val ids = run {
         when {
             ecb != null -> {
+                ids0
+            }
+            (cbc != null || ctr != null) -> {
+                append(ids0, xctBaseIds(a2))
+            }
+            else -> {
+                append(ids0, append(xctBaseIds(a2), xctBaseIds(a3)))
+            }
+        }
+    }
+    val ln = run {
+        when {
+            (ecb != null || cbc != null) -> {
                 (emptyMap() + (16L to true))
+            }
+            ctr != null -> {
+                xctLn(a2)
             }
             (!(opn != null) && xctLn(a3) != null) -> {
                 xavListFold({ m, n: Long -> (m + (n + 16L to true)) }, emptyMap(), mapKeys(xctLn(a3)))
