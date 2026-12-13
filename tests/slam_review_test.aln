@@ -603,7 +603,7 @@
                       (match (s/ukf-step-batch o st mp ukf-id-batch q0 ukf6-proj2-batch z2 r2 -1 -7)
                         ((r/Err _) t) ((r/Ok _) nil)))))
     (and ok-6x2 ok-ang ok-m3 ok-ill ok-hi ok-kap ok-huge ok-rej
-         (ukf-m1-chol6-regression o) (ukf-scale-and-spd2-regressions o))))
+         (ukf-m1-chol6-regression o) (ukf-scale-and-spd2-regressions o) (ukf-6x2-consistency-regressions o))))
 
 ;; Batch observation helper for extreme-scale correlated 6x2 UKF posterior regression.
 (def- corr-obs-loop ((pts f64-vec) (rows i64) (k i64) (out !f64-vec)) -> f64-vec
@@ -696,6 +696,73 @@
     (match (s/ukf-step-batch o (s/make-ukfstate x p) mp ukf-id-batch q m1-obs-batch z rn -1 -1)
       ((r/Err _) t)
       ((r/Ok _) nil))))
+
+;; Relative closeness that rejects NaN and treats both-zero as equal.
+(def- rel-close? ((a f64) (b f64) (tol f64)) -> bool
+  (let ((d (f64- a b)) (m (f64+ (f64* a a) (f64* b b))))
+    (or (f64= a b) (f64< (f64* d d) (f64* (f64* tol tol) m)))))
+
+;; Sign-sensitive 6D motion: lane 0 gains 1.0 when lane 2 is negative or -0.0 (exposes sigma-lane zero signs).
+(def- sgn-move-loop ((pts f64-vec) (rows i64) (r i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= r rows) out
+    (let* ((b (fx* r 6)) (neg (if (f64< (f64/ 1.0 (f64-vec-ref pts (fx+ b 2))) 0.0) 1.0 0.0))
+           ((o1 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set out b (f64+ (f64-vec-ref pts b) neg))
+                            (fx+ b 1) (f64-vec-ref pts (fx+ b 1))) (fx+ b 2) (f64-vec-ref pts (fx+ b 2)))))
+      (sgn-move-loop pts rows (fx+ r 1)
+        (f64-vec-set (f64-vec-set (f64-vec-set o1 (fx+ b 3) (f64-vec-ref pts (fx+ b 3)))
+          (fx+ b 4) (f64-vec-ref pts (fx+ b 4))) (fx+ b 5) (f64-vec-ref pts (fx+ b 5)))))))
+
+;; Batch wrapper for the sign-sensitive motion.
+(def- sgn-move-batch ((pts f64-vec) (rows i64) (_d i64)) -> f64-vec (sgn-move-loop pts rows 0 (f64-vec-make (fx* rows 6) 0.0)))
+
+;; Nearly collinear 2D observation (x0, x0 + 1e-4 x1) giving an innovation covariance with cond(S) near 1e8.
+(def- collin-loop ((pts f64-vec) (rows i64) (r i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= r rows) out
+    (let* ((b (fx* r 6)) (x0 (f64-vec-ref pts b)) (x1 (f64-vec-ref pts (fx+ b 1))))
+      (collin-loop pts rows (fx+ r 1) (f64-vec-set (f64-vec-set out (fx* r 2) x0) (fx+ (fx* r 2) 1) (f64+ x0 (f64* 1.0e-4 x1)))))))
+
+;; Batch wrapper for the nearly collinear observation.
+(def- collin-batch ((pts f64-vec) (rows i64) (_d i64)) -> f64-vec (collin-loop pts rows 0 (f64-vec-make (fx* rows 2) 0.0)))
+
+;; Diagonal 6x6 matrix d*I with one symmetric off-diagonal pair (i, j) = v.
+(def- diag6-pair ((d f64) (i i64) (j i64) (v f64)) -> f64-vec
+  (let* (((a !f64-vec) (f64-vec-make 36 0.0)) ((a1 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set a 0 d) 7 d) 14 d))
+         ((a2 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set a1 21 d) 28 d) 35 d)))
+    (if (fx= i j) a2 (f64-vec-set (f64-vec-set a2 (fx+ (fx* i 6) j) v) (fx+ (fx* j 6) i) v))))
+
+;; Fast ukf-step-batch must agree with general ukf-predict-batch + ukf-update-batch (posterior lane k, relative tol).
+(def- fast-vs-general? ((o s/SlamLimits) (u s/UkfState) (mp s/MerweParams) (f s/BatchObserveFn) (q f64-vec)
+                        (h s/BatchObserveFn) (z f64-vec) (rn f64-vec) (k i64) (tol f64)) -> bool
+  (match (s/ukf-step-batch o u mp f q h z rn -1 -1)
+    ((r/Err _) nil)
+    ((r/Ok fast)
+     (match (s/ukf-predict-batch o u mp f q -1)
+       ((r/Err _) nil)
+       ((r/Ok pr)
+        (match (s/ukf-update-batch o pr mp h z rn -1 -1)
+          ((r/Err _) nil)
+          ((r/Ok gen)
+           (let ((a (at (s/ukfstate-cov (s/ukfupdate-state fast)) k)) (b (at (s/ukfstate-cov (s/ukfupdate-state gen)) k))
+                 (ma (at (s/ukfstate-mean (s/ukfupdate-state fast)) 0)) (mb (at (s/ukfstate-mean (s/ukfupdate-state gen)) 0)))
+             (and (rel-close? a b tol) (rel-close? ma mb tol))))))))))
+
+;; 6x2 fast-path consistency: exactly singular P0, -0.0 mean lanes, and an ill-conditioned S posterior.
+(def- ukf-6x2-consistency-regressions ((o s/SlamLimits)) -> bool
+  (let* ((mp (s/make-merweparams 0.7 2.0 0.0)) (x0 (f64-vec-make 6 0.0))
+         (q (diag6-pair 0.01 0 0 0.0)) (rn (f64-vec-from-list (list 1.0 0.0 0.0 1.0)))
+         (z (f64-vec-from-list (list 0.1 0.2)))
+         (ps (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (diag6-pair 3.0 3 2 589824.0)
+               7 10.0) 14 40.5) 21 8589934592.0) 28 3.0) 35 0.3) 0 3.0))
+         (us (s/make-ukfstate x0 ps))
+         (ok-sing (and (match (s/ukf-step-batch o us mp ukf-id-batch q ukf6-proj2-batch z rn -1 -1) ((r/Err _) t) ((r/Ok _) nil))
+                       (match (s/ukf-predict-batch o us mp ukf-id-batch q -1) ((r/Err _) t) ((r/Ok _) nil))))
+         (xn (f64-vec-from-list (list 0.0 0.0 -0.0 0.0 0.0 0.0)))
+         (ok-negz (fast-vs-general? o (s/make-ukfstate xn (diag6-pair 1.0 0 0 0.0)) mp sgn-move-batch q ukf6-proj2-batch
+                    (f64-vec-from-list (list 0.5 0.0)) rn 0 1.0e-9))
+         (mp1 (s/make-merweparams 1.0 2.0 0.0)) (rn8 (f64-vec-from-list (list 1.0e-8 0.0 0.0 1.0e-8)))
+         (ok-sinv (fast-vs-general? o (s/make-ukfstate x0 (diag6-pair 1.0e4 0 0 0.0)) mp1 ukf-id-batch q collin-batch
+                    (f64-vec-from-list (list 0.5 0.5)) rn8 0 1.0e-6)))
+    (and ok-sing ok-negz ok-sinv)))
 
 ;; Verifies bit-exact 4-wide LCG uniformity against scalar next-seed for arbitrary particle counts n.
 (def- pf-prng-match? ((us f64-vec) (seed i64) (i i64) (n i64)) -> bool
