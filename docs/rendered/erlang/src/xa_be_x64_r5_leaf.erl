@@ -884,10 +884,80 @@ xa_r5x_vp8_fancy_onto(Acc) ->
         add_rr(13, 3),
         label("Lr5c_vf_lp")
     ),
+    Vf2b = xa_asm(
+        xa_r5x_up420_16(
+            xa_r5x_up420_16(xa_asm(Vf2, cmp_ri(7, 3), jcc("e", "Lr5c_vf_nr")), 1, 1, 10),
+            2,
+            12,
+            13
+        ),
+        jmp("Lr5c_vf_cv"),
+        label("Lr5c_vf_nr")
+    ),
+    Vf2n = xa_r5x_vex(
+        xa_r5x_vex(
+            xa_r5x_vex(
+                xa_r5x_vmem(
+                    xa_r5x_vex(
+                        xa_r5x_vex(
+                            xa_r5x_vex(xa_r5x_vmem(Vf2b, 2, 0, 1, 48, 3, 1, 0), 1, 0, 0, 3, 105, 4, 3, -1),
+                            1,
+                            0,
+                            0,
+                            3,
+                            97,
+                            3,
+                            3,
+                            -1
+                        ),
+                        3,
+                        0,
+                        1,
+                        3,
+                        56,
+                        1,
+                        4,
+                        1
+                    ),
+                    2,
+                    0,
+                    1,
+                    48,
+                    3,
+                    12,
+                    0
+                ),
+                1,
+                0,
+                0,
+                3,
+                105,
+                4,
+                3,
+                -1
+            ),
+            1,
+            0,
+            0,
+            3,
+            97,
+            3,
+            3,
+            -1
+        ),
+        3,
+        0,
+        1,
+        3,
+        56,
+        2,
+        4,
+        1
+    ),
     Vf3 = xa_r5x_vex(
         xa_r5x_vex(
             xa_r5x_vex(
-                xa_r5x_vmem(xa_r5x_up420_16(xa_r5x_up420_16(Vf2, 1, 1, 10), 2, 12, 13), 2, 1, 1, 48, 0, 2, 0),
+                xa_r5x_vmem(xa_asm(Vf2n, label("Lr5c_vf_cv")), 2, 1, 1, 48, 0, 2, 0),
                 1,
                 0,
                 1,

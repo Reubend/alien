@@ -1798,16 +1798,105 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     add_rr(int64_t{13}, int64_t{3}),
     label("Lr5c_vf_lp")
   );
+  const auto vf2b = xa_asm(
+    xa_r5x_up420_16(
+      xa_r5x_up420_16(
+        xa_asm(vf2, cmp_ri(int64_t{7}, int64_t{3}), jcc("e", "Lr5c_vf_nr")),
+        int64_t{1},
+        int64_t{1},
+        int64_t{10}
+      ),
+      int64_t{2},
+      int64_t{12},
+      int64_t{13}
+    ),
+    jmp("Lr5c_vf_cv"),
+    label("Lr5c_vf_nr")
+  );
+  const auto vf2n = xa_r5x_vex(
+    xa_r5x_vex(
+      xa_r5x_vex(
+        xa_r5x_vmem(
+          xa_r5x_vex(
+            xa_r5x_vex(
+              xa_r5x_vex(
+                xa_r5x_vmem(
+                  vf2b,
+                  int64_t{2},
+                  int64_t{0},
+                  int64_t{1},
+                  int64_t{48},
+                  int64_t{3},
+                  int64_t{1},
+                  int64_t{0}
+                ),
+                int64_t{1},
+                int64_t{0},
+                int64_t{0},
+                int64_t{3},
+                int64_t{105},
+                int64_t{4},
+                int64_t{3},
+                int64_t{-1}
+              ),
+              int64_t{1},
+              int64_t{0},
+              int64_t{0},
+              int64_t{3},
+              int64_t{97},
+              int64_t{3},
+              int64_t{3},
+              int64_t{-1}
+            ),
+            int64_t{3},
+            int64_t{0},
+            int64_t{1},
+            int64_t{3},
+            int64_t{56},
+            int64_t{1},
+            int64_t{4},
+            int64_t{1}
+          ),
+          int64_t{2},
+          int64_t{0},
+          int64_t{1},
+          int64_t{48},
+          int64_t{3},
+          int64_t{12},
+          int64_t{0}
+        ),
+        int64_t{1},
+        int64_t{0},
+        int64_t{0},
+        int64_t{3},
+        int64_t{105},
+        int64_t{4},
+        int64_t{3},
+        int64_t{-1}
+      ),
+      int64_t{1},
+      int64_t{0},
+      int64_t{0},
+      int64_t{3},
+      int64_t{97},
+      int64_t{3},
+      int64_t{3},
+      int64_t{-1}
+    ),
+    int64_t{3},
+    int64_t{0},
+    int64_t{1},
+    int64_t{3},
+    int64_t{56},
+    int64_t{2},
+    int64_t{4},
+    int64_t{1}
+  );
   const auto vf3 = xa_r5x_vex(
     xa_r5x_vex(
       xa_r5x_vex(
         xa_r5x_vmem(
-          xa_r5x_up420_16(
-            xa_r5x_up420_16(vf2, int64_t{1}, int64_t{1}, int64_t{10}),
-            int64_t{2},
-            int64_t{12},
-            int64_t{13}
-          ),
+          xa_asm(vf2n, label("Lr5c_vf_cv")),
           int64_t{2},
           int64_t{1},
           int64_t{1},

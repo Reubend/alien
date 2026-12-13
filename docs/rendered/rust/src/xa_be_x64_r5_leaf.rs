@@ -308,7 +308,13 @@ fn xa_r5x_vp8_fancy_onto(acc: Val) -> Val {
         add_rr(13, 3),
         label("Lr5c_vf_lp")
     );
-    let vf3 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vmem(xa_r5x_up420_16(xa_r5x_up420_16(vf2, 1, 1, 10), 2, 12, 13), 2, 1, 1, 48, 0, 2, 0), 1, 0, 1, 0, 113, 6, 0, 8), 1, 0, 1, 1, 113, 6, 1, 8), 1, 0, 1, 2, 113, 6, 2, 8);
+    let vf2b = xa_asm(
+        xa_r5x_up420_16(xa_r5x_up420_16(xa_asm(vf2, cmp_ri(7, 3), jcc("e", "Lr5c_vf_nr")), 1, 1, 10), 2, 12, 13),
+        jmp("Lr5c_vf_cv"),
+        label("Lr5c_vf_nr")
+    );
+    let vf2n = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vmem(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vmem(vf2b, 2, 0, 1, 48, 3, 1, 0), 1, 0, 0, 3, 105, 4, 3, -1), 1, 0, 0, 3, 97, 3, 3, -1), 3, 0, 1, 3, 56, 1, 4, 1), 2, 0, 1, 48, 3, 12, 0), 1, 0, 0, 3, 105, 4, 3, -1), 1, 0, 0, 3, 97, 3, 3, -1), 3, 0, 1, 3, 56, 2, 4, 1);
+    let vf3 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vmem(xa_asm(vf2n, label("Lr5c_vf_cv")), 2, 1, 1, 48, 0, 2, 0), 1, 0, 1, 0, 113, 6, 0, 8), 1, 0, 1, 1, 113, 6, 1, 8), 1, 0, 1, 2, 113, 6, 2, 8);
     let vf4 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(vf3, 1, 0, 1, 0, 228, 0, 8, -1), 1, 0, 1, 2, 228, 3, 9, -1), 1, 0, 1, 0, 253, 4, 10, -1), 1, 0, 1, 3, 253, 3, 4, -1), 1, 0, 1, 3, 113, 4, 3, 6);
     let vf5 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(vf4, 1, 0, 1, 1, 228, 4, 11, -1), 1, 0, 1, 2, 228, 5, 12, -1), 1, 0, 1, 0, 253, 6, 13, -1), 1, 0, 1, 6, 249, 6, 4, -1), 1, 0, 1, 6, 249, 4, 5, -1), 1, 0, 1, 4, 113, 4, 4, 6);
     let vf6 = xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_r5x_vex(xa_asm(vf5, vmovdqu_ym(6, 4, 32), vmovdqu_ym(7, 4, 64)), 1, 0, 1, 1, 228, 5, 6, -1), 1, 0, 1, 5, 249, 5, 7, -1), 1, 0, 1, 0, 237, 5, 5, -1), 1, 0, 1, 5, 113, 4, 5, 6);

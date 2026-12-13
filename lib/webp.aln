@@ -477,40 +477,11 @@
          ((res/Ok _wh)
           (let ((mw (let ((m (c/codeclimits-max-width lim))) (if (fx< m 16383) m 16383)))
                 (mh (let ((m (c/codeclimits-max-height lim))) (if (fx< m 16383) m 16383))))
-            ;; Exact RFC 6386 138 KiB L2-hot 3-slot streaming fast path for opaque fancy VP8 (zero 3.14 MB YUV planes!).
-            (if (and fancy (fx= as0 0))
-              (match (vd/vp8-decode-rgba-stream s s0 e0 mw mh
-                                                (c/codeclimits-max-pixels lim) (c/codeclimits-max-bytes lim))
-                ((res/Ok sr)
-                 (let ((w (car (cdr sr))) (h (cdr (cdr sr))))
-                   (cond
-                     ((and (fx> ew 0) (or (not (fx= w ew)) (not (fx= h eh))))
-                      (res/Err "webp: VP8X canvas dimension mismatch"))
-                     ((fx< (c/raster-bytes w h lim) 0)
-                      (res/Err "webp: VP8 dimensions exceed limits"))
-                     (t (res/Ok (cons (cons (car sr) nil) (cons rem-lut rem-work)))))))
-                ((res/Err _e)
-                 (match (vd/vp8-decode-yuv-limits s s0 e0 mw mh
-                                                  (c/codeclimits-max-pixels lim) (c/codeclimits-max-bytes lim))
-                   ((res/Err e) (res/Err e))
-                   ((res/Ok yuv)
-                    (let ((w (vd/vp8yuv-width yuv)) (h (vd/vp8yuv-height yuv)))
-                      (cond
-                        ((and (fx> ew 0) (or (not (fx= w ew)) (not (fx= h eh))))
-                         (res/Err "webp: VP8X canvas dimension mismatch"))
-                        ((fx< (c/raster-bytes w h lim) 0)
-                         (res/Err "webp: VP8 dimensions exceed limits"))
-                        (t
-                         (let* ((emp (u8-vec-make 0 0))
-                                (rgba (vy/vp8-yuv-to-rgba (vd/vp8yuv-y yuv) (vd/vp8yuv-u yuv) (vd/vp8yuv-v yuv)
-                                                          emp w h (vd/vp8yuv-y-stride yuv) (vd/vp8yuv-uv-stride yuv))))
-                           (res/Ok (cons (cons rgba nil) (cons rem-lut rem-work)))))))))))
-              (match (vd/vp8-decode-yuv-limits s s0 e0 mw mh
-                                               (c/codeclimits-max-pixels lim)
-                                               (c/codeclimits-max-bytes lim))
-              ((res/Err e) (res/Err e))
-              ((res/Ok yuv)
-               (let ((w (vd/vp8yuv-width yuv)) (h (vd/vp8yuv-height yuv)))
+            ;; Exact RFC 6386 138 KiB L2-hot 3-slot streaming fast path for ALL lossy VP8 (fancy, no_fancy, VP8+ALPH, ANMF)!
+            (match (vd/vp8-decode-rgba-stream-opts s s0 e0 mw mh
+                                                   (c/codeclimits-max-pixels lim) (c/codeclimits-max-bytes lim) fancy)
+              ((res/Ok sr)
+               (let ((w (car (cdr sr))) (h (cdr (cdr sr))))
                  (cond
                    ((and (fx> ew 0) (or (not (fx= w ew)) (not (fx= h eh))))
                     (res/Err "webp: VP8X canvas dimension mismatch"))
@@ -520,20 +491,39 @@
                     (match (decode-alph s as0 ae0 w h lim rem-lut rem-work)
                       ((res/Err e) (res/Err e))
                       ((res/Ok ab)
-                       (let ((rgba (if fancy
-                                     (vy/vp8-yuv-to-rgba (vd/vp8yuv-y yuv) (vd/vp8yuv-u yuv) (vd/vp8yuv-v yuv)
-                                                         (car ab) w h (vd/vp8yuv-y-stride yuv) (vd/vp8yuv-uv-stride yuv))
-                                     (vy/vp8-yuv-to-rgba-nearest (vd/vp8yuv-y yuv) (vd/vp8yuv-u yuv) (vd/vp8yuv-v yuv)
-                                                                 (car ab) w h (vd/vp8yuv-y-stride yuv) (vd/vp8yuv-uv-stride yuv)))))
+                       (let ((rgba (u8-vec-png-unfilter-row 12 4 (car sr) 0 (car ab) 0 (car ab) 0 (fx* w h))))
                          (res/Ok (cons (cons rgba t) (cdr ab)))))))
-                   (t
-                    (let* ((emp (u8-vec-make 0 0))
-                           (rgba (if fancy
-                                   (vy/vp8-yuv-to-rgba (vd/vp8yuv-y yuv) (vd/vp8yuv-u yuv) (vd/vp8yuv-v yuv)
-                                                       emp w h (vd/vp8yuv-y-stride yuv) (vd/vp8yuv-uv-stride yuv))
-                                   (vy/vp8-yuv-to-rgba-nearest (vd/vp8yuv-y yuv) (vd/vp8yuv-u yuv) (vd/vp8yuv-v yuv)
-                                                               emp w h (vd/vp8yuv-y-stride yuv) (vd/vp8yuv-uv-stride yuv)))))
-                      (res/Ok (cons (cons rgba nil) (cons rem-lut rem-work))))))))))))))))
+                   (t (res/Ok (cons (cons (car sr) nil) (cons rem-lut rem-work)))))))
+              ((res/Err _e)
+               (match (vd/vp8-decode-yuv-limits s s0 e0 mw mh
+                                                (c/codeclimits-max-pixels lim)
+                                                (c/codeclimits-max-bytes lim))
+                 ((res/Err e) (res/Err e))
+                 ((res/Ok yuv)
+                  (let ((w (vd/vp8yuv-width yuv)) (h (vd/vp8yuv-height yuv)))
+                    (cond
+                      ((and (fx> ew 0) (or (not (fx= w ew)) (not (fx= h eh))))
+                       (res/Err "webp: VP8X canvas dimension mismatch"))
+                      ((fx< (c/raster-bytes w h lim) 0)
+                       (res/Err "webp: VP8 dimensions exceed limits"))
+                      ((fx> as0 0)
+                       (match (decode-alph s as0 ae0 w h lim rem-lut rem-work)
+                         ((res/Err e) (res/Err e))
+                         ((res/Ok ab)
+                          (let ((rgba (if fancy
+                                        (vy/vp8-yuv-to-rgba (vd/vp8yuv-y yuv) (vd/vp8yuv-u yuv) (vd/vp8yuv-v yuv)
+                                                            (car ab) w h (vd/vp8yuv-y-stride yuv) (vd/vp8yuv-uv-stride yuv))
+                                        (vy/vp8-yuv-to-rgba-nearest (vd/vp8yuv-y yuv) (vd/vp8yuv-u yuv) (vd/vp8yuv-v yuv)
+                                                                    (car ab) w h (vd/vp8yuv-y-stride yuv) (vd/vp8yuv-uv-stride yuv)))))
+                            (res/Ok (cons (cons rgba t) (cdr ab)))))))
+                      (t
+                       (let* ((emp (u8-vec-make 0 0))
+                              (rgba (if fancy
+                                      (vy/vp8-yuv-to-rgba (vd/vp8yuv-y yuv) (vd/vp8yuv-u yuv) (vd/vp8yuv-v yuv)
+                                                          emp w h (vd/vp8yuv-y-stride yuv) (vd/vp8yuv-uv-stride yuv))
+                                      (vy/vp8-yuv-to-rgba-nearest (vd/vp8yuv-y yuv) (vd/vp8yuv-u yuv) (vd/vp8yuv-v yuv)
+                                                                  emp w h (vd/vp8yuv-y-stride yuv) (vd/vp8yuv-uv-stride yuv)))))
+                         (res/Ok (cons (cons rgba nil) (cons rem-lut rem-work)))))))))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Animation compositing (exact libwebp 1.6.0 IsKeyFrame & BlendPixelNonPremult)

@@ -853,19 +853,80 @@ private fun xaR5xVp8FancyOnto(acc: Any?): Any? {
         addRr(13L, 3L),
         label("Lr5c_vf_lp")
     )
-    val vf3 = xaR5xVex(
+    val vf2b = xaAsm(
+        xaR5xUp42016(
+            xaR5xUp42016(xaAsm(vf2, cmpRi(7L, 3L), jcc("e", "Lr5c_vf_nr")), 1L, 1L, 10L),
+            2L,
+            12L,
+            13L
+        ),
+        jmp("Lr5c_vf_cv"),
+        label("Lr5c_vf_nr")
+    )
+    val vf2n = xaR5xVex(
         xaR5xVex(
             xaR5xVex(
                 xaR5xVmem(
-                    xaR5xUp42016(xaR5xUp42016(vf2, 1L, 1L, 10L), 2L, 12L, 13L),
+                    xaR5xVex(
+                        xaR5xVex(
+                            xaR5xVex(xaR5xVmem(vf2b, 2L, 0L, 1L, 48L, 3L, 1L, 0L), 1L, 0L, 0L, 3L, 105L, 4L, 3L, -1L),
+                            1L,
+                            0L,
+                            0L,
+                            3L,
+                            97L,
+                            3L,
+                            3L,
+                            -1L
+                        ),
+                        3L,
+                        0L,
+                        1L,
+                        3L,
+                        56L,
+                        1L,
+                        4L,
+                        1L
+                    ),
                     2L,
-                    1L,
+                    0L,
                     1L,
                     48L,
-                    0L,
-                    2L,
+                    3L,
+                    12L,
                     0L
                 ),
+                1L,
+                0L,
+                0L,
+                3L,
+                105L,
+                4L,
+                3L,
+                -1L
+            ),
+            1L,
+            0L,
+            0L,
+            3L,
+            97L,
+            3L,
+            3L,
+            -1L
+        ),
+        3L,
+        0L,
+        1L,
+        3L,
+        56L,
+        2L,
+        4L,
+        1L
+    )
+    val vf3 = xaR5xVex(
+        xaR5xVex(
+            xaR5xVex(
+                xaR5xVmem(xaAsm(vf2n, label("Lr5c_vf_cv")), 2L, 1L, 1L, 48L, 0L, 2L, 0L),
                 1L,
                 0L,
                 1L,

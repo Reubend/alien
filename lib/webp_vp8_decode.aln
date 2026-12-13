@@ -7,7 +7,7 @@
           vp8-parse-frame-hdr vp8-copy-i64! vp8-init-parts-flat! vp8-parse-intra-row-step!
           vp8-load-part-st! vp8-store-part-st! vp8-parse-mb-res! vp8-clear-mb-coeffs!
           vp8-recon-mb-y! vp8-recon-mb-uv! vp8-store-lf-meta!
-          vp8-decode-yuv-limits vp8-decode-rgba-stream)
+          vp8-decode-yuv-limits vp8-decode-rgba-stream vp8-decode-rgba-stream-opts)
   (import result :as res)
   (import media_geom :as mg)
   (import webp_vp8_tables :as tbl)
@@ -1606,10 +1606,11 @@
   ;; Emits all rend (1..16) rows of finalized MCU row `my-out` at slot-idx (0 or 1) via ONE flt=10 bpp=15 strip call!
   (def- emit-vp8-s3-rows! ((rgba !u8-vec) (yuv-b &u8-vec) (uv-scr &u8-vec)
                            (w i64) (y-st i64) (uv-st i64) (slot-idx i64) (my-out i64)
-                           (rend i64) (has-next bool)) -> !u8-vec
+                           (rend i64) (has-next bool) (fancy bool)) -> !u8-vec
     (let* ((ht (if (fx> my-out 0) 131072 0))
            (hn (if has-next 65536 0))
-           (meta (fxor slot-idx (fxor (fxshl rend 8) (fxor hn (fxor ht (fxshl y-st 24)))))))
+           (nf (if fancy 0 262144))
+           (meta (fxor slot-idx (fxor (fxshl rend 8) (fxor hn (fxor ht (fxor nf (fxshl y-st 24))))))))
       (u8-vec-png-unfilter-row 10 15 rgba (fxshl (fx* (fxshl my-out 4) w) 2) yuv-b meta uv-scr uv-st w)))
 
   ;; Runs 1-row R5 loop filter at slot 1 of yuv-b (is-y: 1=Y [0..48*y_st), 3=paired 16-lane U+V [48*y_st..72*y_st)).
@@ -1637,11 +1638,11 @@
         4 (vp8-get-i64 yuv-b (fx+ st-off 24)))
       449 (vp8-get-i64 yuv-b (fx+ st-off 48))))
 
-  ;; Wave 34 fused 1-call-per-row 3-slot streaming VP8 -> RGBA8 loop (ZERO 107 KiB row_res, ZERO 3x row_recon, ZERO Alien LF loop!).
+  ;; Wave 34/45 fused 1-call-per-row 3-slot streaming VP8 -> RGBA8 loop (fancy or nearest; ZERO 3.14 MB YUV planes!).
   ;; yuv-b layout: Y[0..48*y_st), U[48*y_st..60*y_st), V[60*y_st..72*y_st), state+lf_lut+nz_top[st_off..lf_off), lf_cur[lf_off..).
   (def- decode-mbs-stream3! ((s str) (p0st !i64-vec) (parts !i64-vec) (mbst !i64-vec)
                              (hdr Vp8Hdr) (t0 Vp8Tables) (v8tab !u8-vec)
-                             (tail-x i64) (my i64) (mb-h i64) (row-base i64)
+                             (tail-x i64) (my i64) (mb-h i64) (row-base i64) (fancy bool)
                              (yuv-b !u8-vec) (prev-uv !u8-vec) (uv-scr !u8-vec)
                              (lf-prev !u8-vec) (rgba !u8-vec)) -> (res/Result u8-vec str)
     (let* ((w (vp8hdr-w hdr)) (h (vp8hdr-h hdr))
@@ -1656,12 +1657,12 @@
                 ((y1 !u8-vec) (if do-lf (lpf-s3-slot1! yuv-b 1 lf-prev mb-w ht) yuv-b))
                 ((y2 !u8-vec) (if do-lf (lpf-s3-slot1! y1 3 lf-prev mb-w ht) y1))
                 ((us1 !u8-vec) (if ht (pack-vp8-uv-scr! uv-scr y2 prev-uv uv-st 0 (fx- mb-h 2) t) uv-scr))
-                ((rg1 !u8-vec) (if ht (emit-vp8-s3-rows! rgba y2 us1 w y-st uv-st 0 (fx- mb-h 2) 16 t) rgba))
+                ((rg1 !u8-vec) (if ht (emit-vp8-s3-rows! rgba y2 us1 w y-st uv-st 0 (fx- mb-h 2) 16 t fancy) rgba))
                 ((puv1 !u8-vec) (if ht (u8-vec-copy (u8-vec-copy prev-uv 0 y2 (fx+ u-off (fx* 7 uv-st)) uv-st) uv-st y2 (fx+ v-off (fx* 7 uv-st)) uv-st) prev-uv))
                 (last-my (fx- mb-h 1))
                 (rem (fx- h (fxshl last-my 4)))
                 ((us2 !u8-vec) (pack-vp8-uv-scr! us1 y2 puv1 uv-st 1 last-my nil))
-                ((rg2 !u8-vec) (emit-vp8-s3-rows! rg1 y2 us2 w y-st uv-st 1 last-my rem nil)))
+                ((rg2 !u8-vec) (emit-vp8-s3-rows! rg1 y2 us2 w y-st uv-st 1 last-my rem nil fancy)))
            (res/Ok rg2)))
         ((fx< tail-x 0)
          (let* ((p0-off (fxand (fx+ (fx+ 1456 (fx* mb-w 20)) 7) -8))
@@ -1683,7 +1684,7 @@
                  (let* ((dn (if (fx= rst 1) mb-w (vp8-get-i64 yb1 (fx+ st-off 40))))
                         ((mb1 !i64-vec) (if (fx> dn 0) (sync-fused-bool! mb0 yb1 st-off) mb0))
                         ((p2 !i64-vec) (if (and p0-ok (fx< dn mb-w)) (unpack-v8-row-meta! v8t row-base dn mb-w 0 p1) p1)))
-                   (decode-mbs-stream3! s p2 parts mb1 hdr t0 v8t dn my mb-h row-base yb1 prev-uv uv-scr lf-prev rgba)))))))
+                   (decode-mbs-stream3! s p2 parts mb1 hdr t0 v8t dn my mb-h row-base fancy yb1 prev-uv uv-scr lf-prev rgba)))))))
         ((fx< tail-x mb-w)
          ;; Finish near-EOF tail MBs into SLOT 2 of yuv-b (Y row 2, U row 14, V row 17; my > 0 guaranteed!).
          (if (fx= my 0)
@@ -1721,7 +1722,7 @@
                              (fx+ lo 1) lf1)
                            (fx+ lo 2) lf2)
                          (fx+ lo 3) sk-b)))
-                 (decode-mbs-stream3! s p0st parts m4 hdr t0 v8tab (fx+ tail-x 1) my mb-h row-base y4 prev-uv uv-scr lf-prev rgba))))))
+                 (decode-mbs-stream3! s p0st parts m4 hdr t0 v8tab (fx+ tail-x 1) my mb-h row-base fancy y4 prev-uv uv-scr lf-prev rgba))))))
         (t
          ;; Row `my` is now reconstructed in slot 2 -> LPF slot 1 (Y + paired U+V!) -> emit slot 0 -> slide!
          (let* ((pbase (fx* (fxand my (fx- (vp8hdr-n-parts hdr) 1)) 7))
@@ -1731,17 +1732,18 @@
                 ((y1 !u8-vec) (if do-lf (lpf-s3-slot1! yuv-b 1 lf-prev mb-w ht) yuv-b))
                 ((y2 !u8-vec) (if do-lf (lpf-s3-slot1! y1 3 lf-prev mb-w ht) y1))
                 ((us1 !u8-vec) (if ht (pack-vp8-uv-scr! uv-scr y2 prev-uv uv-st 0 (fx- my 2) t) uv-scr))
-                ((rg1 !u8-vec) (if ht (emit-vp8-s3-rows! rgba y2 us1 w y-st uv-st 0 (fx- my 2) 16 t) rgba))
+                ((rg1 !u8-vec) (if ht (emit-vp8-s3-rows! rgba y2 us1 w y-st uv-st 0 (fx- my 2) 16 t fancy) rgba))
                 ((puv1 !u8-vec) (if ht (u8-vec-copy (u8-vec-copy prev-uv 0 y2 (fx+ u-off (fx* 7 uv-st)) uv-st) uv-st y2 (fx+ v-off (fx* 7 uv-st)) uv-st) prev-uv))
                 ((lfp1 !u8-vec) (u8-vec-copy lf-prev 0 y2 lf-off (fxshl mb-w 2)))
                 ((y3 !u8-vec) (u8-vec-copy y2 0 y2 (fxshl y-st 4) (fxshl y-st 5)))
                 ((y4 !u8-vec) (u8-vec-copy y3 u-off y3 (fx+ u-off (fxshl uv-st 3)) (fxshl uv-st 4)))
                 ((y5 !u8-vec) (u8-vec-copy y4 v-off y4 (fx+ v-off (fxshl uv-st 3)) (fxshl uv-st 4))))
-           (decode-mbs-stream3! s p0st parts1 mbst hdr t0 v8tab -1 (fx+ my 1) mb-h row-base y5 puv1 us1 lfp1 rg1))))))
+           (decode-mbs-stream3! s p0st parts1 mbst hdr t0 v8tab -1 (fx+ my 1) mb-h row-base fancy y5 puv1 us1 lfp1 rg1))))))
 
-  ;; Exact RFC 6386 138 KiB L2-hot 3-slot streaming VP8 -> opaque RGBA8 decoder (returns (Ok (rgba . (w . h))) or (Err "") to fallback).
-  (def vp8-decode-rgba-stream ((s str) (start i64) (end i64)
-                               (max-w i64) (max-h i64) (max-px i64) (max-bytes i64)) -> (res/Result (pair u8-vec (pair i64 i64)) str)
+  ;; Exact RFC 6386 138 KiB L2-hot 3-slot streaming VP8 -> opaque RGBA8 decoder (fancy=t or nearest=nil).
+  (def vp8-decode-rgba-stream-opts ((s str) (start i64) (end i64)
+                                    (max-w i64) (max-h i64) (max-px i64) (max-bytes i64)
+                                    (fancy bool)) -> (res/Result (pair u8-vec (pair i64 i64)) str)
     (let ((plen (fx- end start)))
       (if (or (fx< start 0) (fx> end (len s)) (fx< plen 10))
         (res/Err "")
@@ -1779,7 +1781,7 @@
                                     ((yuv0 !u8-vec) (init-lf-lut! (u8-vec-make (fx+ lf-off (fxshl mb-w 2)) 0) st-off hdr 0))
                                     ((v8-init !u8-vec) (build-v8-r5-tab hdr t0 p0-init)))
                                (match (decode-mbs-stream3! s p0-init parts (i64-vec-make 466 0) hdr t0
-                                                           v8-init -1 0 mb-h row-base
+                                                           v8-init -1 0 mb-h row-base fancy
                                                            yuv0
                                                            (u8-vec-make (fxshl uv-st 1) 0)
                                                            (u8-vec-make (fx* 20 uv-st) 0)
@@ -1787,6 +1789,11 @@
                                                            (u8-vec-make (fxshl (fx* w h) 2) 0))
                                  ((res/Err e) (res/Err e))
                                  ((res/Ok rg) (res/Ok (cons rg (cons w h))))))))))))))))))))
+
+  ;; Exact RFC 6386 138 KiB L2-hot 3-slot streaming VP8 -> opaque RGBA8 decoder (fancy upsampling).
+  (def vp8-decode-rgba-stream ((s str) (start i64) (end i64)
+                               (max-w i64) (max-h i64) (max-px i64) (max-bytes i64)) -> (res/Result (pair u8-vec (pair i64 i64)) str)
+    (vp8-decode-rgba-stream-opts s start end max-w max-h max-px max-bytes t))
 
   ;; Validates the 10-byte VP8 keyframe tag, checks limits & aligned working-byte admission, and decodes YUV420.
   (def vp8-decode-yuv-limits ((s str) (start i64) (end i64)

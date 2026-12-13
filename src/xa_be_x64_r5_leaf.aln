@@ -190,9 +190,13 @@
                 (mov-rr 3 0) (shl-ri 3 3) (shl-ri 0 1) (add-rr 3 0)
                 (mov-rr 12 1) (add-rr 12 3) (mov-rr 13 10) (add-rr 13 3)
                 (label "Lr5c_vf_lp")))
-         ;; Upsample 16 U -> ymm1 (u16[16]), 16 V -> ymm2 (u16[16]), load 16 Y -> ymm0 (u16[16]), shift all << 8!
+         ;; Upsample 16 U -> ymm1 (u16[16]), 16 V -> ymm2 (u16[16]) via fancy (dmode!=3) or 2x nearest (dmode==3), load 16 Y -> ymm0, shift << 8!
+         (vf2b (xa-asm (xa-r5x-up420-16 (xa-r5x-up420-16 (xa-asm vf2 (cmp-ri 7 3) (jcc "e" "Lr5c_vf_nr")) 1 1 10) 2 12 13) (jmp "Lr5c_vf_cv") (label "Lr5c_vf_nr")))
+         (vf2n (xa-r5x-vex (xa-r5x-vex (xa-r5x-vex (xa-r5x-vmem
+                 (xa-r5x-vex (xa-r5x-vex (xa-r5x-vex (xa-r5x-vmem vf2b 2 0 1 48 3 1 0) 1 0 0 3 105 4 3 -1) 1 0 0 3 97 3 3 -1) 3 0 1 3 56 1 4 1)
+                 2 0 1 48 3 12 0) 1 0 0 3 105 4 3 -1) 1 0 0 3 97 3 3 -1) 3 0 1 3 56 2 4 1))
          (vf3 (xa-r5x-vex (xa-r5x-vex (xa-r5x-vex
-                (xa-r5x-vmem (xa-r5x-up420-16 (xa-r5x-up420-16 vf2 1 1 10) 2 12 13) 2 1 1 48 0 2 0)
+                (xa-r5x-vmem (xa-asm vf2n (label "Lr5c_vf_cv")) 2 1 1 48 0 2 0)
                 1 0 1 0 113 6 0 8) 1 0 1 1 113 6 1 8) 1 0 1 2 113 6 2 8))
          ;; y0 = vpmulhuw(Y<<8, 19077) -> ymm0; vr = vpmulhuw(V<<8, 26149) -> ymm3; R = ((y0 - 14234 + vr) >> 6) -> ymm3.
          (vf4 (xa-r5x-vex (xa-r5x-vex (xa-r5x-vex (xa-r5x-vex (xa-r5x-vex vf3

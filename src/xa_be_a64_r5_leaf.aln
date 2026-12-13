@@ -454,7 +454,15 @@
     (cons '(movz 14 8 0)) (cons (xa-r5a-r2 1308756992 27 14))
     (cons '(raw-u32 1325918195))
     (cons '(lbl ".Lr5a_vflp"))
-    (xa-r5a-fancy-ch 3 9 4 5 nil) (xa-r5a-fancy-ch 10 11 6 7 nil)
+    (cons '(cmp-i 7 3)) (cons '(bcond "eq" ".Lr5a_vfnr"))
+    (xa-r5a-fancy-ch 3 9 4 5 nil) (xa-r5a-fancy-ch 10 11 6 7 nil) (cons '(b ".Lr5a_vfcv"))
+    ;; dmode==3: nearest-neighbor 2x chroma replication (zip1.16b + uxtl/uxtl2, 16px/iter -> st4.16b!).
+    (cons '(lbl ".Lr5a_vfnr"))
+    (cons '(add-i 14 3 1)) (cons '(ldr-d 4 14 0)) (cons '(add-i 15 10 1)) (cons '(ldr-d 6 15 0))
+    (cons '(raw-u32 1308899460)) (cons '(raw-u32 1309030598))
+    (cons (xa-r5a-r2 1862837248 5 4)) (cons (xa-r5a-r2 789095424 4 4))
+    (cons (xa-r5a-r2 1862837248 7 6)) (cons (xa-r5a-r2 789095424 6 6))
+    (cons '(lbl ".Lr5a_vfcv"))
     (cons (xa-r5a-r2 1019282432 0 2)) (cons (xa-r5a-r2 1862837248 1 0)) (cons (xa-r5a-r2 789095424 0 0))
     ;; Note: v18 temporarily holds -17685 during vp8-yuv8, then receives B.16b before st4!
     (xa-r5a-dup-s4-full 18 -17685)

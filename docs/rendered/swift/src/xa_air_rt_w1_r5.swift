@@ -436,26 +436,42 @@ private func xaAirRtW1r5MediaExtSwRoutine() -> Any? {
                                 ]
                             ],
                             [
-                                "while",
-                                ["<", "i", "rb"],
+                                "if",
+                                ["==", "bpp", 4],
                                 [
-                                    "let*",
+                                    "while",
+                                    ["<", "i", "rb"],
                                     [
-                                        ["w", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "rp"], ["shl", "i", 2]]]],
-                                        ["b0", "i64", ["and", "w", 255]],
-                                        ["g0", "i64", ["and", ["shr", "w", 8], 255]],
-                                        ["r0", "i64", ["and", ["shr", "w", 16], 255]],
-                                        ["a0", "i64", ["and", ["shr", "w", 24], 255]],
-                                        ["b1", "i64", ["if", ["==", "bpp", 2], ["and", ["+", "b0", "g0"], 255], "b0"]],
-                                        ["r1", "i64", ["if", ["==", "bpp", 2], ["and", ["+", "r0", "g0"], 255], "r0"]],
-                                        [
-                                            "px",
-                                            "i64",
-                                            ["or", "r1", ["or", ["shl", "g0", 8], ["or", ["shl", "b1", 16], ["shl", "a0", 24]]]]
-                                        ]
+                                        "store",
+                                        "i8",
+                                        ["i64->ptr", "dp"],
+                                        ["+", ["shl", "i", 2], 3],
+                                        ["load", "i8", ["i64->ptr", "rp"], "i"]
                                     ],
-                                    ["store", "i32", ["i64->ptr", "dp"], ["shl", "i", 2], ["trunc", "i32", "px"]],
                                     ["set!", "i", ["+", "i", 1]]
+                                ],
+                                [
+                                    "while",
+                                    ["<", "i", "rb"],
+                                    [
+                                        "let*",
+                                        [
+                                            ["w", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "rp"], ["shl", "i", 2]]]],
+                                            ["b0", "i64", ["and", "w", 255]],
+                                            ["g0", "i64", ["and", ["shr", "w", 8], 255]],
+                                            ["r0", "i64", ["and", ["shr", "w", 16], 255]],
+                                            ["a0", "i64", ["and", ["shr", "w", 24], 255]],
+                                            ["b1", "i64", ["if", ["==", "bpp", 2], ["and", ["+", "b0", "g0"], 255], "b0"]],
+                                            ["r1", "i64", ["if", ["==", "bpp", 2], ["and", ["+", "r0", "g0"], 255], "r0"]],
+                                            [
+                                                "px",
+                                                "i64",
+                                                ["or", "r1", ["or", ["shl", "g0", 8], ["or", ["shl", "b1", 16], ["shl", "a0", 24]]]]
+                                            ]
+                                        ],
+                                        ["store", "i32", ["i64->ptr", "dp"], ["shl", "i", 2], ["trunc", "i32", "px"]],
+                                        ["set!", "i", ["+", "i", 1]]
+                                    ]
                                 ]
                             ]
                         ]
@@ -834,33 +850,48 @@ private func xaAirRtW1r5MediaRowExtRoutine() -> Any? {
                         "if",
                         ["==", "flt", 12],
                         [
-                            "progn",
+                            "if",
+                            ["==", "bpp", 4],
                             [
-                                "if",
+                                "progn",
                                 [
-                                    "or",
-                                    ["!=", "rtg", 5],
-                                    [
-                                        "and",
-                                        ["!=", ["and", ["load", "i64", ["i64->ptr", "rw"], -5], 248], 184],
-                                        ["!=", ["and", ["load", "i64", ["i64->ptr", "rw"], -5], 248], 248]
-                                    ]
+                                    "if",
+                                    ["or", ["!=", "rtg", 5], ["!=", ["and", ["load", "i64", ["i64->ptr", "rw"], -5], 248], 248]],
+                                    ["tailcall", "rt_err_type_val"]
                                 ],
-                                ["tailcall", "rt_err_type_val"]
+                                ["set!", "rlen", ["load", "i64", ["i64->ptr", "rw"], 3]],
+                                ["set!", "rsh", 0],
+                                ["set!", "dbpp", 4]
                             ],
                             [
-                                "if",
-                                ["or", ["u>", "bpp", 3], ["and", ["==", "bpp", 3], ["<", "rb", 2048]]],
-                                ["tailcall", "rt_prim_oob_val"]
-                            ],
-                            [
-                                "if",
-                                ["==", ["and", ["load", "i64", ["i64->ptr", "rw"], -5], 248], 248],
-                                ["set!", "rlen", ["shr", ["load", "i64", ["i64->ptr", "rw"], 3], 2]],
-                                ["set!", "rlen", ["load", "i64", ["i64->ptr", "rw"], 3]]
-                            ],
-                            ["set!", "rsh", 2],
-                            ["set!", "dbpp", 4]
+                                "progn",
+                                [
+                                    "if",
+                                    [
+                                        "or",
+                                        ["!=", "rtg", 5],
+                                        [
+                                            "and",
+                                            ["!=", ["and", ["load", "i64", ["i64->ptr", "rw"], -5], 248], 184],
+                                            ["!=", ["and", ["load", "i64", ["i64->ptr", "rw"], -5], 248], 248]
+                                        ]
+                                    ],
+                                    ["tailcall", "rt_err_type_val"]
+                                ],
+                                [
+                                    "if",
+                                    ["or", ["u>", "bpp", 3], ["and", ["==", "bpp", 3], ["<", "rb", 2048]]],
+                                    ["tailcall", "rt_prim_oob_val"]
+                                ],
+                                [
+                                    "if",
+                                    ["==", ["and", ["load", "i64", ["i64->ptr", "rw"], -5], 248], 248],
+                                    ["set!", "rlen", ["shr", ["load", "i64", ["i64->ptr", "rw"], 3], 2]],
+                                    ["set!", "rlen", ["load", "i64", ["i64->ptr", "rw"], 3]]
+                                ],
+                                ["set!", "rsh", 2],
+                                ["set!", "dbpp", 4]
+                            ]
                         ],
                         [
                             "progn",
@@ -978,42 +1009,46 @@ private func xaAirRtW1r5MediaRowExtRoutine() -> Any? {
                             ["done", "i64", 0]
                         ],
                         [
-                            "impl",
-                            ["wasm32", ["progn"]],
-                            ["windows", ["progn"]],
+                            "if",
+                            ["or", ["!=", "flt", 12], ["!=", "bpp", 4]],
                             [
-                                "aarch64",
+                                "impl",
+                                ["wasm32", ["progn"]],
+                                ["windows", ["progn"]],
                                 [
-                                    "if",
-                                    ["!=", ["and", ["call", "rt_w1f_media_hw_flags"], 4], 0],
-                                    [
-                                        "let*",
-                                        [
-                                            ["fbm", "i64", ["or", "flt", ["shl", "bpp", 4]]],
-                                            ["hd", "i64", ["call", "rt_r5_media_ext_hw", "fbm", "dp", "rp", "pp", "rb"]]
-                                        ],
-                                        ["if", ["<", "hd", 0], ["tailcall", "rt_b_u8_vec_make", ["i64->val", 0], ["i64->val", 0]]],
-                                        ["if", [">", "hd", 0], ["set!", "done", "hd"]]
-                                    ]
-                                ]
-                            ],
-                            [
-                                "portable",
-                                [
-                                    "let",
-                                    [["fl", "i64", ["call", "rt_w1f_media_hw_flags"]]],
+                                    "aarch64",
                                     [
                                         "if",
-                                        ["!=", ["and", "fl", 12], 0],
+                                        ["!=", ["and", ["call", "rt_w1f_media_hw_flags"], 4], 0],
                                         [
                                             "let*",
                                             [
-                                                ["hm", "i64", ["if", ["!=", ["and", "fl", 4], 0], 2, 1]],
-                                                ["fbm", "i64", ["or", "flt", ["or", ["shl", "bpp", 4], ["shl", "hm", 8]]]],
-                                                ["hd", "i64", ["call", "rt_r5_png_unfilter_hw", "fbm", "dp", "rp", "pp", "rb"]]
+                                                ["fbm", "i64", ["or", "flt", ["shl", "bpp", 4]]],
+                                                ["hd", "i64", ["call", "rt_r5_media_ext_hw", "fbm", "dp", "rp", "pp", "rb"]]
                                             ],
                                             ["if", ["<", "hd", 0], ["tailcall", "rt_b_u8_vec_make", ["i64->val", 0], ["i64->val", 0]]],
                                             ["if", [">", "hd", 0], ["set!", "done", "hd"]]
+                                        ]
+                                    ]
+                                ],
+                                [
+                                    "portable",
+                                    [
+                                        "let",
+                                        [["fl", "i64", ["call", "rt_w1f_media_hw_flags"]]],
+                                        [
+                                            "if",
+                                            ["!=", ["and", "fl", 12], 0],
+                                            [
+                                                "let*",
+                                                [
+                                                    ["hm", "i64", ["if", ["!=", ["and", "fl", 4], 0], 2, 1]],
+                                                    ["fbm", "i64", ["or", "flt", ["or", ["shl", "bpp", 4], ["shl", "hm", 8]]]],
+                                                    ["hd", "i64", ["call", "rt_r5_png_unfilter_hw", "fbm", "dp", "rp", "pp", "rb"]]
+                                                ],
+                                                ["if", ["<", "hd", 0], ["tailcall", "rt_b_u8_vec_make", ["i64->val", 0], ["i64->val", 0]]],
+                                                ["if", [">", "hd", 0], ["set!", "done", "hd"]]
+                                            ]
                                         ]
                                     ]
                                 ]
@@ -1707,7 +1742,7 @@ private func xaAirRtW1r5Color420DirSwRoutine() -> Any? {
     ]
 }
 
-/// Portable SW helper for direct-strip VP8 fancy YUV420->RGBA8 (edge pixels x=0..1 and x=d2+2..rb-1, or full row on SW/A64).
+/// Portable SW helper for direct-strip VP8 fancy/nearest YUV420->RGBA8 (edge pixels x=0..1 and x=d2+2..rb-1, or full row on SW).
 private func xaAirRtW1r5Vp8FancyDirSwRoutine() -> Any? {
     return [
         "routine",
@@ -1721,7 +1756,8 @@ private func xaAirRtW1r5Vp8FancyDirSwRoutine() -> Any? {
             ["v1p", "i64"],
             ["rb", "i64"],
             ["x0", "i64"],
-            ["x1", "i64"]
+            ["x1", "i64"],
+            ["nf", "i64"]
         ],
         "->",
         nil,
@@ -1737,81 +1773,97 @@ private func xaAirRtW1r5Vp8FancyDirSwRoutine() -> Any? {
                     [
                         ["y", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "yp"], "x"]]],
                         ["cx", "i64", ["shr", "x", 1]],
-                        ["odd", "i64", ["and", "x", 1]],
-                        [
-                            "nx",
-                            "i64",
-                            [
-                                "if",
-                                ["==", "odd", 0],
-                                ["if", [">", "cx", 0], ["-", "cx", 1], 0],
-                                ["if", ["<", ["+", "cx", 1], "cw"], ["+", "cx", 1], "cx"]
-                            ]
-                        ],
                         ["u0", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "u0p"], "cx"]]],
-                        ["u1", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "u1p"], "cx"]]],
-                        ["un0", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "u0p"], "nx"]]],
-                        ["un1", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "u1p"], "nx"]]],
-                        [
-                            "u",
-                            "i64",
-                            [
-                                "shr",
-                                ["+", ["+", ["*", 3, ["+", ["*", 3, "u0"], "u1"]], ["+", ["*", 3, "un0"], "un1"]], 8],
-                                4
-                            ]
-                        ],
                         ["v0", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "v0p"], "cx"]]],
-                        ["v1", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "v1p"], "cx"]]],
-                        ["vn0", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "v0p"], "nx"]]],
-                        ["vn1", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "v1p"], "nx"]]],
+                        ["u", "i64", "u0"],
+                        ["v", "i64", "v0"]
+                    ],
+                    [
+                        "if",
+                        ["==", "nf", 0],
                         [
-                            "v",
-                            "i64",
+                            "let*",
                             [
-                                "shr",
-                                ["+", ["+", ["*", 3, ["+", ["*", 3, "v0"], "v1"]], ["+", ["*", 3, "vn0"], "vn1"]], 8],
-                                4
-                            ]
-                        ],
-                        ["ym", "i64", ["shr", ["*", "y", 19077], 8]],
-                        [
-                            "r",
-                            "i64",
-                            [
-                                "call",
-                                "rt_w1r5_clamp255",
-                                ["sar", ["+", ["+", "ym", ["shr", ["*", "v", 26149], 8]], -14234], 6]
-                            ]
-                        ],
-                        [
-                            "g",
-                            "i64",
-                            [
-                                "call",
-                                "rt_w1r5_clamp255",
+                                ["odd", "i64", ["and", "x", 1]],
                                 [
-                                    "sar",
-                                    ["+", ["-", ["-", "ym", ["shr", ["*", "u", 6419], 8]], ["shr", ["*", "v", 13320], 8]], 8708],
-                                    6
+                                    "nx",
+                                    "i64",
+                                    [
+                                        "if",
+                                        ["==", "odd", 0],
+                                        ["if", [">", "cx", 0], ["-", "cx", 1], 0],
+                                        ["if", ["<", ["+", "cx", 1], "cw"], ["+", "cx", 1], "cx"]
+                                    ]
+                                ],
+                                ["u1", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "u1p"], "cx"]]],
+                                ["un0", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "u0p"], "nx"]]],
+                                ["un1", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "u1p"], "nx"]]],
+                                ["v1", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "v1p"], "cx"]]],
+                                ["vn0", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "v0p"], "nx"]]],
+                                ["vn1", "i64", ["zext", "i64", ["load", "i8", ["i64->ptr", "v1p"], "nx"]]]
+                            ],
+                            [
+                                "set!",
+                                "u",
+                                [
+                                    "shr",
+                                    ["+", ["+", ["*", 3, ["+", ["*", 3, "u0"], "u1"]], ["+", ["*", 3, "un0"], "un1"]], 8],
+                                    4
+                                ]
+                            ],
+                            [
+                                "set!",
+                                "v",
+                                [
+                                    "shr",
+                                    ["+", ["+", ["*", 3, ["+", ["*", 3, "v0"], "v1"]], ["+", ["*", 3, "vn0"], "vn1"]], 8],
+                                    4
                                 ]
                             ]
-                        ],
-                        [
-                            "b",
-                            "i64",
-                            [
-                                "call",
-                                "rt_w1r5_clamp255",
-                                ["sar", ["+", ["+", "ym", ["shr", ["*", "u", 33050], 8]], -17685], 6]
-                            ]
-                        ],
-                        ["do", "i64", ["shl", "x", 2]]
+                        ]
                     ],
-                    ["store", "i8", ["i64->ptr", "dp"], "do", ["trunc", "i8", "r"]],
-                    ["store", "i8", ["i64->ptr", "dp"], ["+", "do", 1], ["trunc", "i8", "g"]],
-                    ["store", "i8", ["i64->ptr", "dp"], ["+", "do", 2], ["trunc", "i8", "b"]],
-                    ["store", "i8", ["i64->ptr", "dp"], ["+", "do", 3], ["trunc", "i8", 255]],
+                    [
+                        "let*",
+                        [
+                            ["ym", "i64", ["shr", ["*", "y", 19077], 8]],
+                            [
+                                "r",
+                                "i64",
+                                [
+                                    "call",
+                                    "rt_w1r5_clamp255",
+                                    ["sar", ["+", ["+", "ym", ["shr", ["*", "v", 26149], 8]], -14234], 6]
+                                ]
+                            ],
+                            [
+                                "g",
+                                "i64",
+                                [
+                                    "call",
+                                    "rt_w1r5_clamp255",
+                                    [
+                                        "sar",
+                                        ["+", ["-", ["-", "ym", ["shr", ["*", "u", 6419], 8]], ["shr", ["*", "v", 13320], 8]], 8708],
+                                        6
+                                    ]
+                                ]
+                            ],
+                            [
+                                "b",
+                                "i64",
+                                [
+                                    "call",
+                                    "rt_w1r5_clamp255",
+                                    ["sar", ["+", ["+", "ym", ["shr", ["*", "u", 33050], 8]], -17685], 6]
+                                ]
+                            ],
+                            ["do", "i64", ["shl", "x", 2]]
+                        ],
+                        ["store", "i8", ["i64->ptr", "dp"], "do", ["trunc", "i8", "r"]],
+                        ["store", "i8", ["i64->ptr", "dp"], ["+", "do", 1], ["trunc", "i8", "g"]],
+                        ["store", "i8", ["i64->ptr", "dp"], ["+", "do", 2], ["trunc", "i8", "b"]],
+                        ["store", "i8", ["i64->ptr", "dp"], ["+", "do", 3], ["trunc", "i8", 255]]
+                    ],
                     ["set!", "x", ["+", "x", 1]]
                 ]
             ]
@@ -1820,8 +1872,8 @@ private func xaAirRtW1r5Vp8FancyDirSwRoutine() -> Any? {
     ]
 }
 
-/// Direct 16-row VP8 fancy YUV420->RGBA8 strip helper (flt=10 bpp=15): 68 calls vs 5,400 calls/frame!
-/// roff = (y_st << 24) | (has_top << 17) | (has_next << 16) | (rend << 8) | slot_idx; prev = 20*uv_st [pU|U0..8|pV|V0..8]; poff = uv_st.
+/// Direct 16-row VP8 fancy/nearest YUV420->RGBA8 strip helper (flt=10 bpp=15): 68 calls vs 5,400 calls/frame!
+/// roff = (y_st << 24) | (no_fancy << 18) | (has_top << 17) | (has_next << 16) | (rend << 8) | slot_idx; prev = 20*uv_st; poff = uv_st.
 private func xaAirRtW1r5Vp8FancyStripRoutine() -> Any? {
     return [
         "routine",
@@ -1852,6 +1904,7 @@ private func xaAirRtW1r5Vp8FancyStripRoutine() -> Any? {
                 ["rend", "i64", ["and", ["shr", "roff", 8], 255]],
                 ["hnext", "i64", ["and", ["shr", "roff", 16], 1]],
                 ["htop", "i64", ["and", ["shr", "roff", 17], 1]],
+                ["nf", "i64", ["and", ["shr", "roff", 18], 1]],
                 ["yst", "i64", ["shr", "roff", 24]],
                 ["uvst", "i64", "poff"]
             ],
@@ -1941,9 +1994,14 @@ private func xaAirRtW1r5Vp8FancyStripRoutine() -> Any? {
                                 "i64",
                                 [
                                     "if",
-                                    ["==", ["and", "r", 1], 0],
-                                    ["if", ["or", [">", "r", 0], ["!=", "htop", 0]], 2, 0],
-                                    ["if", ["or", ["<", ["+", "r", 1], "rend"], ["!=", "hnext", 0]], 1, 0]
+                                    ["!=", "nf", 0],
+                                    3,
+                                    [
+                                        "if",
+                                        ["==", ["and", "r", 1], 0],
+                                        ["if", ["or", [">", "r", 0], ["!=", "htop", 0]], 2, 0],
+                                        ["if", ["or", ["<", ["+", "r", 1], "rend"], ["!=", "hnext", 0]], 1, 0]
+                                    ]
                                 ]
                             ],
                             [
@@ -2024,7 +2082,8 @@ private func xaAirRtW1r5Vp8FancyStripRoutine() -> Any? {
                                     "v1p",
                                     "rb",
                                     0,
-                                    2
+                                    2,
+                                    "nf"
                                 ],
                                 [
                                     "if",
@@ -2040,7 +2099,8 @@ private func xaAirRtW1r5Vp8FancyStripRoutine() -> Any? {
                                         "v1p",
                                         "rb",
                                         ["+", "d2", 2],
-                                        "rb"
+                                        "rb",
+                                        "nf"
                                     ]
                                 ]
                             ],
@@ -2055,7 +2115,8 @@ private func xaAirRtW1r5Vp8FancyStripRoutine() -> Any? {
                                 "v1p",
                                 "rb",
                                 0,
-                                "rb"
+                                "rb",
+                                "nf"
                             ]
                         ]
                     ],
