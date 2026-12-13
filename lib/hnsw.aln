@@ -1,9 +1,10 @@
 ;;; lib/hnsw.aln -- Native pure Hierarchical Navigable Small World (HNSW) Vector ANN & Exact SIMD Flat Search Engine.
 ;;;
 ;;; 100% pure (`--caps none --strict-types`), zero C dependencies, zero raises on untrusted/hostile inputs.
-;;; Supports Cosine, Dot Product (IP), and Squared L2 via AVX2/NEON f32-vec-dot, flat !i32-vec neighbor lists,
-;;; zero-per-query-allocation generation-stamped visited !u8-vec, compact unboxed interleaved !f64-vec heaps,
-;;; Algorithm 4 heuristic pruning, and pmap-vec parallel batches.
+;;; Supports Cosine, Dot Product (IP), and Squared L2 over a contiguous row-major f32 slab via native
+;;; AVX2/NEON f32-beam-search (layer 0), f32-vec-dot-batch (upper-layer greedy descent), f32-vec-dot-rows
+;;; (512-row exact flat search), zero-per-query-allocation generation-stamped beam scratch, bit-exact
+;;; f32-vec-dot final hit distances, lazy metadata filtering, and pmap-vec parallel batches.
 
 (module hnsw
   (export SearchLimits make-searchlimits default-search-limits sanitize-limits
@@ -34,14 +35,6 @@
   (type HnswConfig core/HnswConfig)
   (type HnswHit core/HnswHit)
   (type HnswIndex core/HnswIndex)
-
-  ;; Packs a nonnegative 32-bit node id into a normal IEEE-754 double without float conversion.
-  (defmacro pack-id (id)
-    `(bits->f64 (fxor ,id 4503599627370496)))
-
-  ;; Unpacks a 32-bit node id from a packed IEEE-754 double slot without float conversion.
-  (defmacro unpack-id (x)
-    `(let ((b# (f64->bits ,x))) (if (fixnump b#) (fxand b# 4294967295) 0)))
 
   ;; Re-exports of limits, config, hit/index accessors, builders, and snapshot codec.
   (def make-searchlimits ((mb i64) (md i64) (mt i64) (mp i64) (mpos i64) (mqb i64) (mqt i64) (mdim i64) (mm i64) (ml i64) (mef i64)) -> SearchLimits
@@ -142,177 +135,61 @@
   (def hnsw-decode-limits ((s str) (l SearchLimits)) -> (res/Result HnswIndex str) (core/hnsw-decode-limits s l))
 
   ;; ---------------------------------------------------------------------------
-  ;; Module-private unboxed f64 SIMD distance kernel and compact heaps
+  ;; Shared distance, exact final hit materialization, and scratch helpers
   ;; ---------------------------------------------------------------------------
-
-  ;; Exact squared L2 distance fallback for near-identical vectors.
-  (def- l2-exact-local ((a f32-vec) (b f32-vec) (i i64) (dim i64) (acc f64)) -> f64
-    (if (fx>= i dim)
-      acc
-      (let ((d (f64- (f32-vec-ref a i) (f32-vec-ref b i))))
-        (l2-exact-local a b (fx+ i 1) dim (f64+ acc (f64* d d))))))
-
-  ;; Unboxed-return SIMD distance between query (qv, qn2, qinv) and node id (5 params <= 6 -> unboxed xmm0).
-  (def- qdist-idx ((idx HnswIndex) (qv f32-vec) (qn2 f64) (qinv f64) (id i64)) -> f64
-    (let ((mc (core/hnswindex-metric-code idx))
-          (v (vec-ref (core/hnswindex-vecs idx) id)))
-      (cond
-        ((fx= mc 0)
-         (f64- 1.0 (f64* (f32-vec-dot qv v) (f64* qinv (f64-vec-ref (core/hnswindex-inv-norms idx) id)))))
-        ((fx= mc 1) (f64- 0.0 (f32-vec-dot qv v)))
-        (t
-         (let* ((dot (f32-vec-dot qv v))
-                (sum2 (f64+ qn2 (f64-vec-ref (core/hnswindex-norms2 idx) id)))
-                (d2 (f64- sum2 (f64* 2.0 dot))))
-           (if (f64< d2 (f64* 1e-6 sum2))
-             (l2-exact-local qv v 0 (f32-vec-len qv) 0.0)
-             d2))))))
 
   ;; Converts minimized distance to higher-is-better similarity score.
   (def- to-score ((mcode i64) (d f64)) -> f64
     (if (fx= mcode 0) (f64- 1.0 d) (f64- 0.0 d)))
 
-  ;; Sifts (nbf, nd) up in min-heap h (root = closest by (dist asc, id asc)).
-  (def- min-heap-up ((h !f64-vec) (pos i64) (nbf f64) (nd f64)) -> !f64-vec
-    (if (fx<= pos 0)
-      (f64-vec-set (f64-vec-set h 0 nd) 1 nbf)
-      (let* ((par (fxshr (fx- pos 1) 1))
-             (p2 (fxshl par 1))
-             (pd (f64-vec-ref h p2)))
-        (if (or (f64< nd pd) (and (f64= nd pd) (f64< nbf (f64-vec-ref h (fx+ p2 1)))))
-          (let* ((c2 (fxshl pos 1))
-                 (pidf (f64-vec-ref h (fx+ p2 1)))
-                 ((h1 !f64-vec) (f64-vec-set h c2 pd))
-                 ((h2 !f64-vec) (f64-vec-set h1 (fx+ c2 1) pidf)))
-            (min-heap-up h2 par nbf nd))
-          (let ((c2 (fxshl pos 1)))
-            (f64-vec-set (f64-vec-set h c2 nd) (fx+ c2 1) nbf))))))
+  ;; Exact f32-vec-dot distance between query (qv, qn2, qinv) and node id.
+  (def- qdist-exact ((idx HnswIndex) (qv f32-vec) (qn2 f64) (qinv f64) (id i64)) -> f64
+    (core/dist-raw (core/hnswindex-metric-code idx) qv qn2 qinv
+                   (vec-ref (core/hnswindex-vecs idx) id)
+                   (f64-vec-ref (core/hnswindex-norms2 idx) id)
+                   (f64-vec-ref (core/hnswindex-inv-norms idx) id)))
 
-  ;; Sifts (nbf, nd) down in min-heap h of length hlen (root = closest).
-  (def- min-heap-down ((h !f64-vec) (hlen i64) (pos i64) (nbf f64) (nd f64)) -> !f64-vec
-    (let ((left (fx+ (fxshl pos 1) 1)))
-      (if (fx>= left hlen)
-        (let ((c2 (fxshl pos 1)))
-          (f64-vec-set (f64-vec-set h c2 nd) (fx+ c2 1) nbf))
-        (let* ((l2 (fxshl left 1))
-               (ld (f64-vec-ref h l2))
-               (right (fx+ left 1))
-               (use-r (and (fx< right hlen)
-                           (let ((rd (f64-vec-ref h (fx+ l2 2))))
-                             (or (f64< rd ld)
-                                 (and (f64= rd ld) (f64< (f64-vec-ref h (fx+ l2 3)) (f64-vec-ref h (fx+ l2 1))))))))
-               (ch (if use-r right left))
-               (ch2 (if use-r (fx+ l2 2) l2))
-               (cd (if use-r (f64-vec-ref h ch2) ld)))
-          (if (or (f64< cd nd) (and (f64= cd nd) (f64< (f64-vec-ref h (fx+ ch2 1)) nbf)))
-            (let* ((c2 (fxshl pos 1))
-                   (cidf (f64-vec-ref h (fx+ ch2 1)))
-                   ((h1 !f64-vec) (f64-vec-set h c2 cd))
-                   ((h2 !f64-vec) (f64-vec-set h1 (fx+ c2 1) cidf)))
-              (min-heap-down h2 hlen ch nbf nd))
-            (let ((c2 (fxshl pos 1)))
-              (f64-vec-set (f64-vec-set h c2 nd) (fx+ c2 1) nbf)))))))
-
-  ;; Sifts (nbf, nd) up in max-heap h (root = farthest by (dist desc, id desc)).
-  (def- max-heap-up ((h !f64-vec) (pos i64) (nbf f64) (nd f64)) -> !f64-vec
-    (if (fx<= pos 0)
-      (f64-vec-set (f64-vec-set h 0 nd) 1 nbf)
-      (let* ((par (fxshr (fx- pos 1) 1))
-             (p2 (fxshl par 1))
-             (pd (f64-vec-ref h p2)))
-        (if (or (f64> nd pd) (and (f64= nd pd) (f64> nbf (f64-vec-ref h (fx+ p2 1)))))
-          (let* ((c2 (fxshl pos 1))
-                 (pidf (f64-vec-ref h (fx+ p2 1)))
-                 ((h1 !f64-vec) (f64-vec-set h c2 pd))
-                 ((h2 !f64-vec) (f64-vec-set h1 (fx+ c2 1) pidf)))
-            (max-heap-up h2 par nbf nd))
-          (let ((c2 (fxshl pos 1)))
-            (f64-vec-set (f64-vec-set h c2 nd) (fx+ c2 1) nbf))))))
-
-  ;; Sifts (nbf, nd) down in max-heap h of length hlen (root = farthest).
-  (def- max-heap-down ((h !f64-vec) (hlen i64) (pos i64) (nbf f64) (nd f64)) -> !f64-vec
-    (let ((left (fx+ (fxshl pos 1) 1)))
-      (if (fx>= left hlen)
-        (let ((c2 (fxshl pos 1)))
-          (f64-vec-set (f64-vec-set h c2 nd) (fx+ c2 1) nbf))
-        (let* ((l2 (fxshl left 1))
-               (ld (f64-vec-ref h l2))
-               (right (fx+ left 1))
-               (use-r (and (fx< right hlen)
-                           (let ((rd (f64-vec-ref h (fx+ l2 2))))
-                             (or (f64> rd ld)
-                                 (and (f64= rd ld) (f64> (f64-vec-ref h (fx+ l2 3)) (f64-vec-ref h (fx+ l2 1))))))))
-               (ch (if use-r right left))
-               (ch2 (if use-r (fx+ l2 2) l2))
-               (cd (if use-r (f64-vec-ref h ch2) ld)))
-          (if (or (f64> cd nd) (and (f64= cd nd) (f64> (f64-vec-ref h (fx+ ch2 1)) nbf)))
-            (let* ((c2 (fxshl pos 1))
-                   (cidf (f64-vec-ref h (fx+ ch2 1)))
-                   ((h1 !f64-vec) (f64-vec-set h c2 cd))
-                   ((h2 !f64-vec) (f64-vec-set h1 (fx+ c2 1) cidf)))
-              (max-heap-down h2 hlen ch nbf nd))
-            (let ((c2 (fxshl pos 1)))
-              (f64-vec-set (f64-vec-set h c2 nd) (fx+ c2 1) nbf)))))))
-
-  ;; Heapsorts max-heap h[0..2*rlen) in place into ascending (dist asc, id asc) order.
-  (def- sort-max-heap! ((h !f64-vec) (rem i64)) -> !f64-vec
-    (if (fx<= rem 1)
-      h
-      (let* ((nr (fx- rem 1))
-             (nr2 (fxshl nr 1))
-             (fd (f64-vec-ref h 0))
-             (fidf (f64-vec-ref h 1))
-             (ld (f64-vec-ref h nr2))
-             (lidf (f64-vec-ref h (fx+ nr2 1)))
-             ((h1 !f64-vec) (f64-vec-set (f64-vec-set h nr2 fd) (fx+ nr2 1) fidf))
-             ((h2 !f64-vec) (max-heap-down h1 nr 0 lidf ld)))
-        (sort-max-heap! h2 nr))))
-
-  ;; Builds ascending HnswHit list from sorted h[0..2*cnt) (keeping first k hits).
-  (def- collect-hits ((h &f64-vec) (mcode i64) (i i64) (acc (list HnswHit))) -> (list HnswHit)
+  ;; Builds ascending HnswHit list from sorted beam pairs s[r0..r0+2*cnt), recomputing bit-exact f32-vec-dot dists.
+  (def- collect-hits-exact ((idx HnswIndex) (qv f32-vec) (qn2 f64) (qinv f64)
+                            (s &f64-vec) (r0 i64) (i i64) (acc (list HnswHit))) -> (list HnswHit)
     (if (fx< i 0)
       acc
-      (let* ((i2 (fxshl i 1))
-             (d (f64-vec-ref h i2))
-             (id (unpack-id (f64-vec-ref h (fx+ i2 1)))))
-        (collect-hits h mcode (fx- i 1) (cons (core/make-hnswhit id d (to-score mcode d)) acc)))))
+      (let* ((mc (core/hnswindex-metric-code idx))
+             (id (f64->int (f64-vec-ref s (fx+ r0 (fx+ (fxshl i 1) 1)))))
+             (d (qdist-exact idx qv qn2 qinv id)))
+        (collect-hits-exact idx qv qn2 qinv s r0 (fx- i 1) (cons (core/make-hnswhit id d (to-score mc d)) acc)))))
+
+  ;; Zero-fills lanes [i..end) of s in place (generation counter wraparound guard).
+  (def- zero-f64-span! ((s !f64-vec) (i i64) (end i64)) -> !f64-vec
+    (if (fx>= i end) s (zero-f64-span! (f64-vec-set s i 0.0) (fx+ i 1) end)))
+
+  ;; Advances generation counter in s[sl-1] (wrapping cleanly at 2e9) and resets beam at lane 520.
+  (def- prep-qbeam! ((s !f64-vec) (ef i64) (ccap i64) (sl i64)) -> !f64-vec
+    (let ((g (f64-vec-ref s (fx- sl 1)))
+          (slen (f64-vec-len s)))
+      (if (f64> g 2000000000.0)
+        (let (((s0 !f64-vec) (zero-f64-span! s sl slen)))
+          (f64-beam-reset (f64-vec-set s0 (fx- sl 1) 1.0) 520 ef ccap))
+        (f64-beam-reset (f64-vec-set s (fx- sl 1) (f64+ g 1.0)) 520 ef ccap))))
+
+  ;; Copies lanes [i..end) from src into dst in place.
+  (def- copy-f64-span! ((dst !f64-vec) (src &f64-vec) (i i64) (end i64)) -> !f64-vec
+    (if (fx>= i end)
+      dst
+      (copy-f64-span! (f64-vec-set dst i (f64-vec-ref src i)) src (fx+ i 1) end)))
+
+  ;; Grows fallback beam scratch s when candidate heap needs more capacity.
+  (def- grow-beam-s ((s &f64-vec) (beam i64) (ef i64) (cn i64) (need i64) (n i64)) -> !f64-vec
+    (let* ((old-cap (f64->int (f64-vec-ref s (fx+ beam 2))))
+           (cap-lim (lim/min-i64 (lim/max-i64 n need) (fx- (fxshr (fx- 33554432 (fx+ beam 4)) 1) ef)))
+           (new-cap (lim/max-i64 old-cap (lim/grow-cap-clamped old-cap need cap-lim)))
+           (new-len (fx+ (fx+ beam 4) (fxshl (fx+ ef new-cap) 1)))
+           (copy-end (fx+ (fx+ beam 4) (fxshl (fx+ ef cn) 1)))
+           ((ns !f64-vec) (copy-f64-span! (lim/f64-vec-zeros new-len) s 0 copy-end)))
+      (f64-vec-set ns (fx+ beam 2) (f64 new-cap))))
 
   ;; ---------------------------------------------------------------------------
-  ;; Greedy upper-layer descent (zero allocation, step-bounded against hostile graphs)
-  ;; ---------------------------------------------------------------------------
-
-  ;; Scans neighbors j..deg of cur-ep at upper layer lvl > 0 looking for a strictly closer neighbor.
-  (def- qgreedy-scan ((idx HnswIndex) (qv f32-vec) (qn2 f64) (qinv f64)
-                      (up i32-vec) (uoff i32-vec) (m1 i64) (n i64) (lvl i64)
-                      (cur-ep i64) (best-id i64) (best-d f64) (base i64) (j i64) (deg i64) (steps i64)) -> (pair i64 f64)
-    (if (fx> j deg)
-      (if (and (not (fx= best-id cur-ep)) (fx< steps n))
-        (let* ((nbase (fx* (fx+ (i32-vec-ref uoff best-id) (fx- lvl 1)) m1))
-               (ndeg (i32-vec-ref up nbase)))
-          (qgreedy-scan idx qv qn2 qinv up uoff m1 n lvl
-                        best-id best-id best-d nbase 1 ndeg (fx+ steps 1)))
-        (cons best-id best-d))
-      (let* ((nb (i32-vec-ref up (fx+ base j)))
-             (nd (qdist-idx idx qv qn2 qinv nb)))
-        (if (or (f64< nd best-d) (and (f64= nd best-d) (fx< nb best-id)))
-          (qgreedy-scan idx qv qn2 qinv up uoff m1 n lvl cur-ep nb nd base (fx+ j 1) deg steps)
-          (qgreedy-scan idx qv qn2 qinv up uoff m1 n lvl cur-ep best-id best-d base (fx+ j 1) deg steps)))))
-
-  ;; Greedily descends upper layers max-layer down to 1, returning layer-0 entry (ep . ep-dist).
-  (def- qgreedy-descend ((idx HnswIndex) (qv f32-vec) (qn2 f64) (qinv f64)
-                         (lvl i64) (ep i64) (epd f64)) -> (pair i64 f64)
-    (if (fx<= lvl 0)
-      (cons ep epd)
-      (let* ((m1 (fx+ (core/hnswindex-m idx) 1))
-             (up (core/hnswindex-up idx))
-             (uoff (core/hnswindex-up-off idx))
-             (base (fx* (fx+ (i32-vec-ref uoff ep) (fx- lvl 1)) m1))
-             (deg (i32-vec-ref up base))
-             (res (qgreedy-scan idx qv qn2 qinv up uoff m1 (core/hnswindex-n idx) lvl ep ep epd base 1 deg 0)))
-        (qgreedy-descend idx qv qn2 qinv (fx- lvl 1) (car res) (cdr res)))))
-
-  ;; ---------------------------------------------------------------------------
-  ;; Zero-allocation generation-stamped layer-0 search & batch driver
+  ;; Slab Fast Path: native f32-vec-dot-batch greedy descent + f32-beam-search
   ;; ---------------------------------------------------------------------------
 
   ;; Immutable batch query context bundle.
@@ -320,133 +197,234 @@
     (idx HnswIndex)
     (mcode i64)
     (n i64)
+    (dim i64)
+    (m1 i64)
+    (m0 i64)
     (m01 i64)
-    (vecs (vec f32-vec))
-    (norms2 f64-vec)
-    (inv-norms f64-vec)
+    (max-l i64)
+    (ep0 i64)
+    (stride i64)
+    (tb i64)
+    (sl i64)
+    (slab f32-vec)
     (l0 i32-vec)
+    (up i32-vec)
+    (uoff i32-vec)
     (queries (vec f32-vec))
     (qend i64)
     (k i64)
     (ef i64)
+    (eu u8-vec)
     (filt (? (fn (i64) bool))))
 
-  ;; Immutable per-query state struct allocated once per query to keep hot layer-0 loops compact.
-  (struct QState
-    (bx BatchCtx)
-    (qi i64)
-    (qv f32-vec)
-    (qn2 f64)
-    (qinv f64)
-    (gen i64)
-    (mcode i64)
-    (m01 i64)
-    (ef i64)
-    (k i64)
-    (vecs (vec f32-vec))
-    (norms2 f64-vec)
-    (invs f64-vec)
-    (l0 i32-vec)
-    (filt (? (fn (i64) bool)))
-    (acc (list (list HnswHit))))
+  ;; Greedily descends upper layers max-layer..1 via f32-vec-dot-batch, storing final ep in s[tb+5].
+  (def- qgreedy-slab ((bx BatchCtx) (qf &f32-vec) (lvl i64) (ep i64) (epk f64) (steps i64) (s !f64-vec)) -> !f64-vec
+    (let ((tb (batchctx-tb bx)))
+      (if (fx<= lvl 0)
+        (f64-vec-set (f64-vec-set s (fx+ tb 4) epk) (fx+ tb 5) (f64 ep))
+        (let* ((up (batchctx-up bx))
+               (base (fx* (fx+ (i32-vec-ref (batchctx-uoff bx) ep) (fx- lvl 1)) (batchctx-m1 bx)))
+               (deg (i32-vec-ref up base)))
+          (if (fx<= deg 0)
+            (qgreedy-slab bx qf (fx- lvl 1) ep epk 0 s)
+            (let* (((s0 !f64-vec) (f64-beam-reset s tb 1 0))
+                   (st (batchctx-stride bx))
+                   ((s1 !f64-vec) (f32-vec-dot-batch qf (batchctx-slab bx) st st up (fx+ base 1) deg s0))
+                   ((s2 !f64-vec) (f64-beam-merge s1 0 up (fx+ base 1) deg tb (batchctx-eu bx)))
+                   (bk (f64-vec-ref s2 (fx+ tb 4)))
+                   (bu (f64->int (f64-vec-ref s2 (fx+ tb 5)))))
+              (if (and (fx< steps (batchctx-n bx))
+                       (or (f64< bk epk) (and (f64= bk epk) (fx< bu ep))))
+                (qgreedy-slab bx qf lvl bu bk (fx+ steps 1) s2)
+                (qgreedy-slab bx qf (fx- lvl 1) ep epk 0 s2))))))))
 
-  ;; 2-parameter unboxed-return SIMD distance for layer-0 search (<= 6 params -> unboxed xmm0 return).
-  (def- qdist-qs ((qs QState) (id i64)) -> f64
-    (let ((mc (qstate-mcode qs))
-          (qv (qstate-qv qs))
-          (v (vec-ref (qstate-vecs qs) id)))
-      (cond
-        ((fx= mc 0)
-         (f64- 1.0 (f64* (f32-vec-dot qv v) (f64* (qstate-qinv qs) (f64-vec-ref (qstate-invs qs) id)))))
-        ((fx= mc 1) (f64- 0.0 (f32-vec-dot qv v)))
-        (t
-         (let* ((dot (f32-vec-dot qv v))
-                (sum2 (f64+ (qstate-qn2 qs) (f64-vec-ref (qstate-norms2 qs) id)))
-                (d2 (f64- sum2 (f64* 2.0 dot))))
-           (if (f64< d2 (f64* 1e-6 sum2))
-             (l2-exact-local qv v 0 (f32-vec-len qv) 0.0)
-             d2))))))
+  ;; Executes one unfiltered slab query: greedy upper descent + 1-call native f32-beam-search (pool left unsorted).
+  (def- run-query-slab ((bx BatchCtx) (qf &f32-vec) (epv !i32-vec) (s !f64-vec)) -> !f64-vec
+    (let* ((ep0 (batchctx-ep0 bx))
+           (st (batchctx-stride bx))
+           (slab (batchctx-slab bx))
+           (epk0 (f32-vec-dot-at qf 0 slab (fx* ep0 st) st))
+           ((s0 !f64-vec) (if (fx> (batchctx-max-l bx) 0)
+                            (qgreedy-slab bx qf (batchctx-max-l bx) ep0 epk0 0 s)
+                            (f64-vec-set s (fx+ (batchctx-tb bx) 5) (f64 ep0))))
+           (ep (f64->int (f64-vec-ref s0 (fx+ (batchctx-tb bx) 5))))
+           (ef (batchctx-ef bx))
+           (sl (batchctx-sl bx))
+           ((s1 !f64-vec) (prep-qbeam! s0 ef ef sl))
+           ((ev1 !i32-vec) (i32-vec-set epv 0 ep))
+           ((s2 !f64-vec) (f32-beam-step s1 520 qf slab st ev1 0 1 (batchctx-eu bx) sl))
+           ((s3 !f64-vec) (f32-beam-search s2 520 qf slab st (batchctx-l0 bx) 0 (batchctx-m01 bx) (batchctx-eu bx) sl)))
+      s3))
 
-  ;; Single pure self-tail-recursive HNSW query engine (phases 0=next-query, 1=pop, 2=expand-l0; O(1) Wasm32 stack).
-  (def- q-batch-loop ((bx BatchCtx) (phase i64) (qi i64) (gen i64) (qs (? QState))
-                      (base i64) (j i64) (deg i64)
-                      (vis !u8-vec) (cheap !f64-vec) (clen i64) (rheap !f64-vec) (rlen i64)
-                      (acc (list (list HnswHit)))) -> (list (list HnswHit))
+  ;; ---------------------------------------------------------------------------
+  ;; Filtered & Extreme-Scale Fallback Query Path (lazy filt + exact f32-vec-dot)
+  ;; ---------------------------------------------------------------------------
+
+  ;; Scans upper-layer neighbors up[p..end] using exact f32-vec-dot.
+  (def- qgreedy-hop-exact ((idx HnswIndex) (qv f32-vec) (qn2 f64) (qinv f64) (up i32-vec)
+                            (p i64) (end i64) (best-id i64) (best-d f64)) -> (pair i64 f64)
+    (if (fx> p end)
+      (cons best-id best-d)
+      (let* ((nb (i32-vec-ref up p))
+             (nd (qdist-exact idx qv qn2 qinv nb)))
+        (if (or (f64< nd best-d) (and (f64= nd best-d) (fx< nb best-id)))
+          (qgreedy-hop-exact idx qv qn2 qinv up (fx+ p 1) end nb nd)
+          (qgreedy-hop-exact idx qv qn2 qinv up (fx+ p 1) end best-id best-d)))))
+
+  ;; Greedily descends upper layers max-layer..1 in fallback/filtered mode.
+  (def- qgreedy-descend-exact ((idx HnswIndex) (qv f32-vec) (qn2 f64) (qinv f64)
+                               (lvl i64) (ep i64) (epd f64) (steps i64)) -> (pair i64 f64)
+    (if (fx<= lvl 0)
+      (cons ep epd)
+      (let* ((m1 (fx+ (core/hnswindex-m idx) 1))
+             (up (core/hnswindex-up idx))
+             (base (fx* (fx+ (i32-vec-ref (core/hnswindex-up-off idx) ep) (fx- lvl 1)) m1))
+             (deg (i32-vec-ref up base))
+             (pr (if (fx<= deg 0) (cons ep epd) (qgreedy-hop-exact idx qv qn2 qinv up (fx+ base 1) (fx+ base deg) ep epd)))
+             (nid (car pr))
+             (nd (cdr pr)))
+        (if (and (not (fx= nid ep)) (fx< steps (core/hnswindex-n idx)))
+          (qgreedy-descend-exact idx qv qn2 qinv lvl nid nd (fx+ steps 1))
+          (qgreedy-descend-exact idx qv qn2 qinv (fx- lvl 1) nid nd 0)))))
+
+  ;; Sifts (idf, nd) up in min-heap located at s[c0..c0+2*pos] (5 params -> unboxed).
+  (def- min-heap-up-off ((s !f64-vec) (c0 i64) (pos i64) (idf f64) (nd f64)) -> !f64-vec
+    (if (fx<= pos 0)
+      (f64-vec-set (f64-vec-set s c0 nd) (fx+ c0 1) idf)
+      (let* ((par (fxshr (fx- pos 1) 1))
+             (p2 (fx+ c0 (fxshl par 1)))
+             (pd (f64-vec-ref s p2)))
+        (if (or (f64< nd pd) (and (f64= nd pd) (f64< idf (f64-vec-ref s (fx+ p2 1)))))
+          (let* ((j2 (fx+ c0 (fxshl pos 1)))
+                 (pidf (f64-vec-ref s (fx+ p2 1)))
+                 ((s1 !f64-vec) (f64-vec-set (f64-vec-set s j2 pd) (fx+ j2 1) pidf)))
+            (min-heap-up-off s1 c0 par idf nd))
+          (let ((j2 (fx+ c0 (fxshl pos 1))))
+            (f64-vec-set (f64-vec-set s j2 nd) (fx+ j2 1) idf))))))
+
+  ;; Fallback/filtered best-first layer-0 search (phase 0=pop, 1=expand; lazy filt; O(1) Wasm32 stack).
+  (def- q-search-fallback-loop ((bx BatchCtx) (qv f32-vec) (qn2 f64) (qinv f64)
+                                (phase i64) (p i64) (end i64)
+                                (vis !u8-vec) (nbuf !i32-vec) (s !f64-vec)) -> !f64-vec
     (cond
       ((fx= phase 0)
-       (if (fx>= qi (batchctx-qend bx))
-         (reverse acc)
-         (let* ((qv (vec-ref (batchctx-queries bx) qi))
-                (qn2 (core/vec-norm2 qv))
-                (qinv (core/inv-norm-of qn2))
-                (idx (batchctx-idx bx))
-                (ep0 (core/hnswindex-entry-point idx))
-                (epd0 (qdist-idx idx qv qn2 qinv ep0))
-                (l0ep (qgreedy-descend idx qv qn2 qinv (core/hnswindex-max-layer idx) ep0 epd0))
-                (ep (car l0ep))
-                (epd (cdr l0ep))
-                (wrap (fx>= gen 255))
-                (ngen (if wrap 1 (fx+ gen 1)))
-                ((vis0 !u8-vec) (if wrap (u8-vec-fill vis 0 (batchctx-n bx) 0) vis))
-                ((vis1 !u8-vec) (u8-vec-set vis0 ep ngen))
-                (epf (pack-id ep))
-                ((ch1 !f64-vec) (f64-vec-set (f64-vec-set cheap 0 epd) 1 epf))
-                (filt (batchctx-filt bx))
-                (ep-ok (or (null filt) (funcall filt ep)))
-                ((rh1 !f64-vec) (if ep-ok (f64-vec-set (f64-vec-set rheap 0 epd) 1 epf) rheap))
-                (qs1 (make-qstate bx qi qv qn2 qinv ngen (batchctx-mcode bx) (batchctx-m01 bx)
-                                  (batchctx-ef bx) (batchctx-k bx) (batchctx-vecs bx) (batchctx-norms2 bx)
-                                  (batchctx-inv-norms bx) (batchctx-l0 bx) filt acc)))
-           (q-batch-loop bx 1 qi ngen qs1 0 0 0 vis1 ch1 1 rh1 (if ep-ok 1 0) acc))))
-      ((fx= phase 1)
-       (let ((q (if (null qs) (error "hnsw: internal qstate") qs)))
-         (if (or (fx<= clen 0)
-                 (and (fx>= rlen (qstate-ef q)) (f64> (f64-vec-ref cheap 0) (f64-vec-ref rheap 0))))
-           (let* (((rh1 !f64-vec) (sort-max-heap! rheap rlen))
-                  (cnt (lim/min-i64 rlen (qstate-k q)))
-                  (hits (collect-hits rh1 (qstate-mcode q) (fx- cnt 1) nil)))
-             (q-batch-loop bx 0 (fx+ qi 1) gen nil 0 0 0 vis cheap 0 rh1 0 (cons hits acc)))
-           (let* ((cid (unpack-id (f64-vec-ref cheap 1)))
-                  (nclen (fx- clen 1))
-                  ((ch1 !f64-vec) (if (fx<= nclen 0)
-                                    cheap
-                                    (let* ((n2 (fxshl nclen 1))
-                                           (ld (f64-vec-ref cheap n2))
-                                           (lidf (f64-vec-ref cheap (fx+ n2 1))))
-                                      (min-heap-down cheap nclen 0 lidf ld))))
-                  (b0 (fx* cid (qstate-m01 q)))
-                  (d0 (i32-vec-ref (qstate-l0 q) b0)))
-             (q-batch-loop bx 2 qi gen q b0 1 d0 vis ch1 nclen rheap rlen acc)))))
+       (let* ((ef (batchctx-ef bx))
+              (c0 (fx+ 524 (fxshl ef 1)))
+              (cn (f64->int (f64-vec-ref s 521)))
+              (rn (f64->int (f64-vec-ref s 523))))
+         (if (or (fx<= cn 0) (and (fx>= rn ef) (f64> (f64-vec-ref s c0) (f64-vec-ref s 524))))
+           (f64-beam-sort s 520 (batchctx-k bx))
+           (let* ((cid (f64->int (f64-vec-ref s (fx+ c0 1))))
+                  ((s0 !f64-vec) (f64-beam-pop s 520))
+                  (b0 (fx* cid (batchctx-m01 bx)))
+                  (deg (i32-vec-ref (batchctx-l0 bx) b0)))
+             (if (fx<= deg 0)
+               (q-search-fallback-loop bx qv qn2 qinv 0 0 0 vis nbuf s0)
+               (q-search-fallback-loop bx qv qn2 qinv 1 (fx+ b0 1) (fx+ b0 deg) vis nbuf s0))))))
+      ((fx> p end) (q-search-fallback-loop bx qv qn2 qinv 0 0 0 vis nbuf s))
       (t
-       (let ((q (if (null qs) (error "hnsw: internal qstate") qs)))
-         (if (fx> j deg)
-           (q-batch-loop bx 1 qi gen q 0 0 0 vis cheap clen rheap rlen acc)
-           (let ((nb (i32-vec-ref (qstate-l0 q) (fx+ base j))))
-             (if (fx= (u8-vec-ref vis nb) gen)
-               (q-batch-loop bx 2 qi gen q base (fx+ j 1) deg vis cheap clen rheap rlen acc)
-               (let* (((vis1 !u8-vec) (u8-vec-set vis nb gen))
-                      (nd (qdist-qs q nb))
-                      (ef (qstate-ef q))
-                      (worth (or (fx< rlen ef)
-                                 (let ((wd (f64-vec-ref rheap 0)))
-                                   (or (f64< nd wd) (and (f64= nd wd) (f64< (pack-id nb) (f64-vec-ref rheap 1))))))))
-                 (if (not worth)
-                   (q-batch-loop bx 2 qi gen q base (fx+ j 1) deg vis1 cheap clen rheap rlen acc)
-                   (let* ((nbf (pack-id nb))
-                          (filt (qstate-filt q))
-                          (in-res (or (null filt) (funcall filt nb)))
-                          (ccap (fxshr (f64-vec-len cheap) 1))
-                          (ncap (lim/grow-cap-clamped (fxshl ccap 1) (fxshl (fx+ clen 1) 1) 33554432))
-                          ((ch0 !f64-vec) (if (fx>= clen ccap) (lim/grow-f64-vec cheap (fxshl clen 1) ncap 0.0) cheap))
-                          ((ch1 !f64-vec) (min-heap-up ch0 clen nbf nd))
-                          (nrlen (if (and in-res (fx< rlen ef)) (fx+ rlen 1) rlen))
-                          ((rh1 !f64-vec) (cond
-                                            ((not in-res) rheap)
-                                            ((fx< rlen ef) (max-heap-up rheap rlen nbf nd))
-                                            (t (max-heap-down rheap rlen 0 nbf nd)))))
-                     (q-batch-loop bx 2 qi gen q base (fx+ j 1) deg vis1 ch1 (fx+ clen 1) rh1 nrlen acc)))))))))))
+       (let ((nb (i32-vec-ref (batchctx-l0 bx) p)))
+         (if (not (fx= (u8-vec-ref vis nb) 0))
+           (q-search-fallback-loop bx qv qn2 qinv 1 (fx+ p 1) end vis nbuf s)
+           (let* (((v1 !u8-vec) (u8-vec-set vis nb 1))
+                  (d (qdist-exact (batchctx-idx bx) qv qn2 qinv nb))
+                  (ef (batchctx-ef bx))
+                  (rn (f64->int (f64-vec-ref s 523)))
+                  (worth (or (fx< rn ef) (f64< d (f64-vec-ref s 524)))))
+             (if (not worth)
+               (q-search-fallback-loop bx qv qn2 qinv 1 (fx+ p 1) end v1 nbuf s)
+               (let* ((cn (f64->int (f64-vec-ref s 521)))
+                      (ccap (f64->int (f64-vec-ref s 522)))
+                      ((s0 !f64-vec) (if (fx>= cn ccap) (grow-beam-s s 520 ef cn (fx+ cn 1) (batchctx-n bx)) s))
+                      (filt (batchctx-filt bx))
+                      (ok (or (null filt) (funcall filt nb)))
+                      ((nb1 !i32-vec) (i32-vec-set nbuf 0 nb))
+                      ((s1 !f64-vec)
+                        (cond
+                          (ok
+                           (f64-beam-merge (f64-vec-set s0 0 d) 0 nb1 0 1 520 (batchctx-eu bx)))
+                          ((fx>= cn (f64->int (f64-vec-ref s0 522))) s0)
+                          (t
+                                       (let* ((c0 (fx+ 524 (fxshl ef 1)))
+                                              ((sa !f64-vec) (min-heap-up-off s0 c0 cn (f64 nb) d)))
+                             (f64-vec-set sa 521 (f64 (fx+ cn 1))))))))
+                 (q-search-fallback-loop bx qv qn2 qinv 1 (fx+ p 1) end v1 nb1 s1)))))))))
 
-  ;; Runs zero-alloc HNSW search on slice queries[qlo..qhi) with ONE shared vis + heap allocation.
+  ;; Executes one query on the exact/filtered fallback path and returns ascending HnswHit list.
+  (def- run-query-fallback ((bx BatchCtx) (qv f32-vec) (qn2 f64) (qinv f64)) -> (list HnswHit)
+    (let* ((idx (batchctx-idx bx))
+           (ep0 (batchctx-ep0 bx))
+           (epd0 (qdist-exact idx qv qn2 qinv ep0))
+           (pr (qgreedy-descend-exact idx qv qn2 qinv (batchctx-max-l bx) ep0 epd0 0))
+           (ep (car pr))
+           (epd (cdr pr))
+           (ef (batchctx-ef bx))
+           (ccap (lim/max-i64 ef (lim/min-i64 (lim/max-i64 (fxshl ef 3) 512) (lim/min-i64 (batchctx-n bx) 16777216))))
+           ((s0 !f64-vec) (f64-beam-reset (lim/f64-vec-zeros (fx+ 524 (fxshl (fx+ ef ccap) 1))) 520 ef ccap))
+           (c0 (fx+ 524 (fxshl ef 1)))
+           (filt (batchctx-filt bx))
+           (ep-ok (or (null filt) (funcall filt ep)))
+           ((s1 !f64-vec) (f64-vec-set (f64-vec-set s0 521 1.0) 523 (if ep-ok 1.0 0.0)))
+           ((s2 !f64-vec) (f64-vec-set (f64-vec-set s1 c0 epd) (fx+ c0 1) (f64 ep)))
+           ((s3 !f64-vec) (if ep-ok (f64-vec-set (f64-vec-set s2 524 epd) 525 (f64 ep)) s2))
+           ((s4 !f64-vec) (q-search-fallback-loop bx qv qn2 qinv 0 0 0
+                                                  (u8-vec-set (u8-vec-make (batchctx-n bx) 0) ep 1)
+                                                  (i32-vec-make 1 0) s3))
+           (rlen (f64->int (f64-vec-ref s4 523)))
+           (cnt (lim/min-i64 rlen (batchctx-k bx))))
+      (collect-hits-exact idx qv qn2 qinv s4 524 (fx- cnt 1) nil)))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Strictly self-tail-recursive batch query driver (zero per-query scratch alloc)
+  ;; ---------------------------------------------------------------------------
+
+  ;; Overwrites the keys of the rn pool pairs at lane r0 with exact f32-vec-dot distances (payloads kept).
+  (def- rescore-pool! ((idx HnswIndex) (qv f32-vec) (qn2 f64) (qinv f64) (r0 i64) (i i64) (rn i64) (s !f64-vec)) -> !f64-vec
+    (if (fx>= i rn)
+      s
+      (let* ((off (fx+ r0 (fxshl i 1)))
+             (id (f64->int (f64-vec-ref s (fx+ off 1)))))
+        (rescore-pool! idx qv qn2 qinv r0 (fx+ i 1) rn (f64-vec-set s off (qdist-exact idx qv qn2 qinv id))))))
+
+  ;; Builds ascending HnswHit list from sorted exact (dist, id) pairs s[r0..r0+2*cnt).
+  (def- collect-hits-keyed ((mc i64) (s &f64-vec) (r0 i64) (i i64) (acc (list HnswHit))) -> (list HnswHit)
+    (if (fx< i 0)
+      acc
+      (let* ((off (fx+ r0 (fxshl i 1)))
+             (d (f64-vec-ref s off))
+             (id (f64->int (f64-vec-ref s (fx+ off 1)))))
+        (collect-hits-keyed mc s r0 (fx- i 1) (cons (core/make-hnswhit id d (to-score mc d)) acc)))))
+
+  ;; Loops over queries[qi..qend), reusing ONE qbuf and ONE beam+visited scratch s (O(1) Wasm32 stack).
+  ;; The slab walk only ranks candidates: every pool entry is re-scored exactly in place and the top k by
+  ;; (dist, id) selected with f64-beam-sort (zero extra allocation).
+  (def- q-batch-loop ((bx BatchCtx) (qi i64) (qbuf !f32-vec) (s !f64-vec)
+                      (acc (list (list HnswHit)))) -> (list (list HnswHit))
+    (if (fx>= qi (batchctx-qend bx))
+      (reverse acc)
+      (let* ((qv (vec-ref (batchctx-queries bx) qi))
+             (qn2 (core/vec-norm2 qv))
+             (qinv (core/inv-norm-of qn2))
+             (mc (batchctx-mcode bx))
+             (slab-ok (and (null (batchctx-filt bx)) (fx> (f64-vec-len s) 0) (fx> (batchctx-stride bx) 0)))
+             ((qb1 !f32-vec) (cond
+                               ((not slab-ok) qbuf)
+                               ((fx= mc 2) (core/fill-qform-l2c-into! qv (batchctx-dim bx) (batchctx-slab bx)
+                                                                      (core/slab-center-base (batchctx-n bx) (batchctx-stride bx)) qbuf))
+                               (t (core/fill-qform-into! qv (batchctx-dim bx) mc qinv qbuf))))
+             (sq (if (and slab-ok (fx= mc 2)) (core/qform-l2c-norm2 qb1 (batchctx-dim bx)) qn2))
+             (use-slab (and slab-ok (core/query-slab-safe? mc (batchctx-stride bx) sq))))
+        (if (not use-slab)
+          (q-batch-loop bx (fx+ qi 1) qb1 s (cons (run-query-fallback bx qv qn2 qinv) acc))
+          (let* (((s1 !f64-vec) (run-query-slab bx qb1 (i32-vec-make 1 0) s))
+                 (rlen (lim/min-i64 (f64->int (f64-vec-ref s1 523)) (batchctx-ef bx)))
+                 ((s2 !f64-vec) (rescore-pool! (batchctx-idx bx) qv qn2 qinv 524 0 rlen s1))
+                 ((s3 !f64-vec) (f64-beam-sort s2 520 (batchctx-k bx)))
+                 (cnt (lim/min-i64 rlen (batchctx-k bx)))
+                 (hits (collect-hits-keyed mc s3 524 (fx- cnt 1) nil)))
+            (q-batch-loop bx (fx+ qi 1) qb1 s3 (cons hits acc)))))))
+
+  ;; Runs HNSW search on slice queries[qlo..qhi) with ONE shared beam+visited scratch and query buffer.
   (def- run-hnsw-chunk ((idx HnswIndex) (queries (vec f32-vec)) (qlo i64) (qhi i64)
                         (k i64) (ef i64) (filt (? (fn (i64) bool)))) -> (list (list HnswHit))
     (let* ((n (core/hnswindex-n idx))
@@ -454,15 +432,24 @@
       (if (or (fx<= keff 0) (fx<= n 0) (fx>= qlo qhi))
         (repeat-nil (fx- qhi qlo) nil)
         (let* ((ef-eff (lim/max-i64 ef keff))
-               (ccap (lim/min-i64 (lim/max-i64 (fxshl ef-eff 3) 512) (lim/min-i64 n 16777216)))
-               (bx (make-batchctx idx (core/hnswindex-metric-code idx) n (fx+ (core/hnswindex-m0 idx) 1)
-                                  (core/hnswindex-vecs idx) (core/hnswindex-norms2 idx) (core/hnswindex-inv-norms idx)
-                                  (core/hnswindex-l0 idx) queries qhi keff ef-eff filt)))
-          (q-batch-loop bx 0 qlo 0 nil 0 0 0
-                        (u8-vec-make n 0)
-                        (lim/f64-vec-zeros (fxshl ccap 1)) 0
-                        (lim/f64-vec-zeros (fxshl ef-eff 1)) 0
-                        nil)))))
+               (m (core/hnswindex-m idx))
+               (m0 (core/hnswindex-m0 idx))
+               (st (core/hnswindex-stride idx))
+               (tb (fx+ 524 (fxshl (fxshl ef-eff 1) 1)))
+               (sl (fx+ tb 7))
+               (raw-slen (fx+ sl (fx+ (fxshr (fx+ n 1) 1) 2)))
+               (slen (if (and (null filt) (fx> st 0) (fx<= raw-slen 33554432)) raw-slen 0))
+               ((s0 !f64-vec) (if (fx> slen 0)
+                                (f64-beam-reset (lim/f64-vec-zeros slen) 520 ef-eff ef-eff)
+                                (lim/f64-vec-zeros 0)))
+               (qlen (if (fx> st 0) st 0))
+               (bx (make-batchctx idx (core/hnswindex-metric-code idx) n (core/hnswindex-dim idx)
+                                  (fx+ m 1) m0 (fx+ m0 1) (core/hnswindex-max-layer idx)
+                                  (core/hnswindex-entry-point idx) st tb sl
+                                  (core/hnswindex-slab idx) (core/hnswindex-l0 idx)
+                                  (core/hnswindex-up idx) (core/hnswindex-up-off idx)
+                                  queries qhi keff ef-eff (u8-vec-make 0 0) filt)))
+          (q-batch-loop bx qlo (f32-vec-make qlen 0.0) s0 nil)))))
 
   ;; Produces n empty hit lists.
   (def- repeat-nil ((n i64) (acc (list (list HnswHit)))) -> (list (list HnswHit))
@@ -512,7 +499,7 @@
   (def hnsw-search ((idx HnswIndex) (q f32-vec) (k i64)) -> (res/Result (list HnswHit) str)
     (hnsw-search-filter idx q k (core/hnswconfig-ef-search (core/hnswindex-cfg idx)) nil))
 
-  ;; Single-core zero-allocation batch HNSW search reusing ONE generation-stamped visited !u8-vec across all queries.
+  ;; Single-core zero-allocation batch HNSW search reusing ONE beam+visited scratch across all queries.
   (def hnsw-search-batch ((idx HnswIndex) (queries (vec f32-vec)) (k i64) (ef i64)) -> (res/Result (vec (list HnswHit)) str)
     (match (validate-ef idx ef)
       ((res/Err e) (res/Err e))
@@ -540,7 +527,7 @@
   (def- rev-prepend ((xs (list (list HnswHit))) (acc (list (list HnswHit)))) -> (list (list HnswHit))
     (if (null xs) acc (rev-prepend (cdr xs) (cons (car xs) acc))))
 
-  ;; Parallel pmap-vec batch HNSW search: each worker chunk reuses its own generation-stamped visited !u8-vec.
+  ;; Parallel pmap-vec batch HNSW search: each worker chunk reuses its own beam+visited scratch.
   ;; Produces 100% bit-exact results identical to single-core hnsw-search-batch.
   (def hnsw-search-batch-par ((idx HnswIndex) (queries (vec f32-vec)) (k i64) (ef i64) (chunks i64))
                              -> (res/Result (vec (list HnswHit)) str)
@@ -561,38 +548,23 @@
                   (res/Ok (flatten-chunks parts 0 (vec-len parts) nil)))))))))))
 
   ;; ---------------------------------------------------------------------------
-  ;; Exact Brute-Force SIMD Flat Search (single-core + pmap-vec parallel batch)
+  ;; Exact Brute-Force SIMD Flat Search (512-row f32-vec-dot-rows + fallback)
   ;; ---------------------------------------------------------------------------
 
-  ;; Context bundle for exact flat SIMD scan (keeps flat-scan-loop at 4 params -> zero f64 boxing).
-  (struct FlatCtx
-    (idx HnswIndex)
-    (qv f32-vec)
-    (qn2 f64)
-    (qinv f64)
-    (n i64)
-    (k i64)
-    (filt (? (fn (i64) bool))))
-
-  ;; Linear brute-force SIMD scan over vectors i..n maintaining exact top-k max-heap in rheap.
-  (def- flat-scan-loop ((fc FlatCtx) (i i64) (rheap !f64-vec) (rlen i64)) -> (pair f64-vec i64)
-    (let ((n (flatctx-n fc))
-          (filt (flatctx-filt fc)))
-      (cond
-        ((fx>= i n) (cons (sort-max-heap! rheap rlen) rlen))
-        ((and (not (null filt)) (not (funcall filt i)))
-         (flat-scan-loop fc (fx+ i 1) rheap rlen))
-        (t
-         (let ((d (qdist-idx (flatctx-idx fc) (flatctx-qv fc) (flatctx-qn2 fc) (flatctx-qinv fc) i))
-               (k (flatctx-k fc)))
-           (cond
-             ((fx< rlen k)
-              (flat-scan-loop fc (fx+ i 1) (max-heap-up rheap rlen (pack-id i) d) (fx+ rlen 1)))
-             ((let ((wd (f64-vec-ref rheap 0)))
-                (or (f64< d wd) (and (f64= d wd) (f64< (pack-id i) (f64-vec-ref rheap 1)))))
-              (flat-scan-loop fc (fx+ i 1) (max-heap-down rheap rlen 0 (pack-id i) d) rlen))
-             (t
-              (flat-scan-loop fc (fx+ i 1) rheap rlen))))))))
+  ;; Fallback linear brute-force exact scan supporting arbitrary filters and extreme scales.
+  (def- flat-exact-loop ((idx HnswIndex) (qv f32-vec) (qn2 f64) (qinv f64) (i i64) (n i64)
+                         (keff i64) (ei i32-vec) (eu u8-vec) (filt (? (fn (i64) bool))) (s !f64-vec)) -> !f64-vec
+    (cond
+      ((fx>= i n) (f64-beam-sort s 4 keff))
+      ((and (not (null filt)) (not (funcall filt i)))
+       (flat-exact-loop idx qv qn2 qinv (fx+ i 1) n keff ei eu filt s))
+      (t
+       (let* ((d (qdist-exact idx qv qn2 qinv i))
+              (rn (f64->int (f64-vec-ref s 7))))
+         (if (or (fx< rn keff) (f64< d (f64-vec-ref s 8)))
+           (flat-exact-loop idx qv qn2 qinv (fx+ i 1) n keff ei eu filt
+                            (f64-beam-merge (f64-vec-set s 0 d) 0 ei i 1 4 eu))
+           (flat-exact-loop idx qv qn2 qinv (fx+ i 1) n keff ei eu filt s))))))
 
   ;; Executes exact SIMD brute-force top-k search for one pre-validated query vector.
   (def- flat-one-unchecked ((idx HnswIndex) (qv f32-vec) (k i64) (filt (? (fn (i64) bool)))) -> (list HnswHit)
@@ -602,9 +574,12 @@
         nil
         (let* ((qn2 (core/vec-norm2 qv))
                (qinv (core/inv-norm-of qn2))
-               (fc (make-flatctx idx qv qn2 qinv n keff filt))
-               (pr (flat-scan-loop fc 0 (lim/f64-vec-zeros (fxshl keff 1)) 0)))
-          (collect-hits (car pr) (core/hnswindex-metric-code idx) (fx- (cdr pr) 1) nil)))))
+               (ei (i32-vec-make 0 0))
+               (eu (u8-vec-make 0 0))
+               ((s0 !f64-vec) (f64-beam-reset (lim/f64-vec-zeros (fx+ 8 (fxshl keff 1))) 4 keff 0))
+                   ((s1 !f64-vec) (flat-exact-loop idx qv qn2 qinv 0 n keff ei eu filt s0))
+                   (cnt (lim/min-i64 (f64->int (f64-vec-ref s1 7)) keff)))
+          (collect-hits-exact idx qv qn2 qinv s1 8 (fx- cnt 1) nil)))))
 
   ;; Exact brute-force SIMD search with optional metadata filter predicate.
   (def flat-search-filter ((idx HnswIndex) (q f32-vec) (k i64) (filt (? (fn (i64) bool)))) -> (res/Result (list HnswHit) str)

@@ -1,9 +1,10 @@
 ;;; lib/hnsw_build.aln -- Pure HNSW graph construction with deterministic SplitMix64 levels and Algorithm 4 heuristic pruning.
 ;;;
 ;;; 100% pure (`--caps none --strict-types`). Uses flat affine !i32-vec adjacency buffers (l0, up),
-;;; a single generation-stamped visited !u8-vec reused across all insertions, compact 4-5 param unboxed
-;;; interleaved !f64-vec (dist, id-bits) priority heaps, zero-cons flat Algorithm 4 heuristic pruning,
-;;; and Malkov & Yashunin (2018) keep-pruned-connections for >= 0.97 Recall@10.
+;;; symmetric edge-distance caches (l0-dist, up-dist) eliminating reverse-link recomputation,
+;;; contiguous augmented f32-vec slab with native f32-beam-search (layer 0), f32-beam-step (upper layers),
+;;; native f32-vec-rng-select Algorithm 4 diversity pruning + O(cnt) keep-pruned-connections backfill,
+;;; and exact f32-vec-dot fallback for extreme-scale or high-degree (>512) configs.
 
 (module hnsw_build
   (export hnsw-build hnsw-build-cfg hnsw-build-empty hnsw-insert)
@@ -12,66 +13,49 @@
   (import hnsw_core :as core)
   (import ml.math_pure :as mp)
 
-  ;; Immutable construction metadata bundle passed across tail-recursive build states.
+  ;; Immutable construction metadata bundle passed across build loops.
   (struct BuildInfo
     (cfg core/HnswConfig)
     (mcode i64)
+    (rng-mc i64)
     (n i64)
     (dim i64)
     (m i64)
     (m0 i64)
+    (m01 i64)
     (efc i64)
     (up-slots i64)
+    (stride i64)
+    (max-n2 f64)
+    (tb i64)
+    (sl i64)
     (vecs (vec f32-vec))
+    (slab f32-vec)
     (norms2 f64-vec)
     (inv-norms f64-vec)
-    (packed-ids f64-vec)
     (node-level i32-vec)
-    (up-off i32-vec))
-
-  ;; Per-node insertion state bundled once per node to eliminate >6-param f64 boxing and register spills.
-  (struct NodeCtx
-    (bi BuildInfo)
-    (cur i64)
-    (cur-lv i64)
-    (qv f32-vec)
-    (qn2 f64)
-    (qinv f64)
-    (ep i64)
-    (max-l i64))
-
-  ;; Packs a nonnegative 32-bit node id into a normal IEEE-754 double without float conversion.
-  (defmacro pack-id (id)
-    `(bits->f64 (fxor ,id 4503599627370496)))
-
-  ;; Unpacks a 32-bit node id from a packed IEEE-754 double slot without float conversion.
-  (defmacro unpack-id (x)
-    `(let ((b# (f64->bits ,x))) (if (fixnump b#) (fxand b# 4294967295) 0)))
+    (up-off i32-vec)
+    (eu u8-vec))
 
   ;; ---------------------------------------------------------------------------
-  ;; Vector validation, norm precomputation, and deterministic SplitMix64 levels
+  ;; Vector validation, norm/slab precomputation, and deterministic SplitMix64 levels
   ;; ---------------------------------------------------------------------------
 
-  ;; Precomputes order-preserving packed normal-double ids for 0..n-1 once per index build (zero per-edge boxing).
-  (def- fill-packed-ids ((i i64) (n i64) (out !f64-vec)) -> f64-vec
+  ;; Validates every vector has length dim and finite f32 lanes, populating norms2, inv-norms, and max-n2.
+  (def- prep-vecs ((vecs (vec f32-vec)) (i i64) (n i64) (dim i64) (max-sq f64)
+                   (n2 !f64-vec) (invs !f64-vec)) -> (res/Result (tuple f64-vec f64-vec f64) str)
     (if (fx>= i n)
-      out
-      (fill-packed-ids (fx+ i 1) n (f64-vec-set out i (pack-id i)))))
-
-  ;; Validates every vector has length dim and finite f32 lanes, populating norms2 and inv-norms.
-  (def- prep-vecs ((vecs (vec f32-vec)) (i i64) (n i64) (dim i64)
-                   (n2 !f64-vec) (invs !f64-vec)) -> (res/Result (pair f64-vec f64-vec) str)
-    (if (fx>= i n)
-      (res/Ok (cons n2 invs))
+      (res/Ok (vec n2 invs max-sq))
       (let ((v (vec-ref vecs i)))
         (if (not (fx= (f32-vec-len v) dim))
           (res/Err "hnsw: vector dimension mismatch")
           (let ((sq (core/vec-norm2 v)))
             (if (not (lim/f64-finite? sq))
               (res/Err "hnsw: non-finite vector entry")
-              (let* (((n2-1 !f64-vec) (f64-vec-set n2 i sq))
+              (let* ((nmax (if (f64> sq max-sq) sq max-sq))
+                     ((n2-1 !f64-vec) (f64-vec-set n2 i sq))
                      ((invs-1 !f64-vec) (f64-vec-set invs i (core/inv-norm-of sq))))
-                (prep-vecs vecs (fx+ i 1) n dim n2-1 invs-1))))))))
+                (prep-vecs vecs (fx+ i 1) n dim nmax n2-1 invs-1))))))))
 
   ;; Assigns deterministic SplitMix64 levels and upper-layer slot offsets for nodes [i..n).
   (def- assign-levels ((i i64) (n i64) (ml f64) (max-cap i64) (rng lim/RngState)
@@ -87,374 +71,441 @@
              ((uoff1 !i32-vec) (i32-vec-set uoff i (if (fx> lv 0) up-cur -1))))
         (assign-levels (fx+ i 1) n ml max-cap nrng (fx+ up-cur lv) nl1 uoff1))))
 
-  ;; Local unboxed squared L2 fallback avoiding catastrophic cancellation (5 params <= 6 -> unboxed f64).
-  (def- bld-l2-exact ((a f32-vec) (b f32-vec) (i i64) (dim i64) (acc f64)) -> f64
-    (if (fx>= i dim)
-      acc
-      (let ((d (f64- (f32-vec-ref a i) (f32-vec-ref b i))))
-        (bld-l2-exact a b (fx+ i 1) dim (f64+ acc (f64* d d))))))
-
-  ;; Evaluates distance between hoisted query (qv, qn2, qinv) and node id (5 params <= 6 -> unboxed xmm0).
-  (def- dist-q-node ((bi BuildInfo) (qv f32-vec) (qn2 f64) (qinv f64) (id i64)) -> f64
-    (let ((mc (buildinfo-mcode bi))
-          (v (vec-ref (buildinfo-vecs bi) id)))
-      (cond
-        ((fx= mc 0)
-         (f64- 1.0 (f64* (f32-vec-dot qv v) (f64* qinv (f64-vec-ref (buildinfo-inv-norms bi) id)))))
-        ((fx= mc 1) (f64- 0.0 (f32-vec-dot qv v)))
-        (t
-         (let* ((dot (f32-vec-dot qv v))
-                (sum2 (f64+ qn2 (f64-vec-ref (buildinfo-norms2 bi) id)))
-                (d2 (f64- sum2 (f64* 2.0 dot))))
-           (if (f64< d2 (f64* 1e-6 sum2))
-             (bld-l2-exact qv v 0 (f32-vec-len qv) 0.0)
-             d2))))))
-
-  ;; ---------------------------------------------------------------------------
-  ;; Compact 4-5 param unboxed interleaved !f64-vec heaps: [dist0, id0, dist1, id1, ...]
-  ;; Packed ids (bits->f64 (fxor id 2^52)) are positive normal doubles preserving exact
-  ;; ascending id order under f64</f64>, eliminating f64->bits from every heap loop.
-  ;; ---------------------------------------------------------------------------
-
-  ;; Sifts (nbf, nd) up in min-heap h (root = closest by (dist asc, id asc)).
-  (def- min-heap-up ((h !f64-vec) (pos i64) (nbf f64) (nd f64)) -> !f64-vec
-    (if (fx<= pos 0)
-      (f64-vec-set (f64-vec-set h 0 nd) 1 nbf)
-      (let* ((par (fxshr (fx- pos 1) 1))
-             (p2 (fxshl par 1))
-             (pd (f64-vec-ref h p2)))
-        (if (or (f64< nd pd) (and (f64= nd pd) (f64< nbf (f64-vec-ref h (fx+ p2 1)))))
-          (let* ((c2 (fxshl pos 1))
-                 (pidf (f64-vec-ref h (fx+ p2 1)))
-                 ((h1 !f64-vec) (f64-vec-set h c2 pd))
-                 ((h2 !f64-vec) (f64-vec-set h1 (fx+ c2 1) pidf)))
-            (min-heap-up h2 par nbf nd))
-          (let ((c2 (fxshl pos 1)))
-            (f64-vec-set (f64-vec-set h c2 nd) (fx+ c2 1) nbf))))))
-
-  ;; Sifts (nbf, nd) down in min-heap h of length hlen (root = closest).
-  (def- min-heap-down ((h !f64-vec) (hlen i64) (pos i64) (nbf f64) (nd f64)) -> !f64-vec
-    (let ((left (fx+ (fxshl pos 1) 1)))
-      (if (fx>= left hlen)
-        (let ((c2 (fxshl pos 1)))
-          (f64-vec-set (f64-vec-set h c2 nd) (fx+ c2 1) nbf))
-        (let* ((l2 (fxshl left 1))
-               (ld (f64-vec-ref h l2))
-               (right (fx+ left 1))
-               (use-r (and (fx< right hlen)
-                           (let ((rd (f64-vec-ref h (fx+ l2 2))))
-                             (or (f64< rd ld)
-                                 (and (f64= rd ld) (f64< (f64-vec-ref h (fx+ l2 3)) (f64-vec-ref h (fx+ l2 1))))))))
-               (ch (if use-r right left))
-               (ch2 (if use-r (fx+ l2 2) l2))
-               (cd (if use-r (f64-vec-ref h ch2) ld)))
-          (if (or (f64< cd nd) (and (f64= cd nd) (f64< (f64-vec-ref h (fx+ ch2 1)) nbf)))
-            (let* ((c2 (fxshl pos 1))
-                   (cidf (f64-vec-ref h (fx+ ch2 1)))
-                   ((h1 !f64-vec) (f64-vec-set h c2 cd))
-                   ((h2 !f64-vec) (f64-vec-set h1 (fx+ c2 1) cidf)))
-              (min-heap-down h2 hlen ch nbf nd))
-            (let ((c2 (fxshl pos 1)))
-              (f64-vec-set (f64-vec-set h c2 nd) (fx+ c2 1) nbf)))))))
-
-  ;; Sifts (nbf, nd) up in max-heap h (root = farthest by (dist desc, id desc)).
-  (def- max-heap-up ((h !f64-vec) (pos i64) (nbf f64) (nd f64)) -> !f64-vec
-    (if (fx<= pos 0)
-      (f64-vec-set (f64-vec-set h 0 nd) 1 nbf)
-      (let* ((par (fxshr (fx- pos 1) 1))
-             (p2 (fxshl par 1))
-             (pd (f64-vec-ref h p2)))
-        (if (or (f64> nd pd) (and (f64= nd pd) (f64> nbf (f64-vec-ref h (fx+ p2 1)))))
-          (let* ((c2 (fxshl pos 1))
-                 (pidf (f64-vec-ref h (fx+ p2 1)))
-                 ((h1 !f64-vec) (f64-vec-set h c2 pd))
-                 ((h2 !f64-vec) (f64-vec-set h1 (fx+ c2 1) pidf)))
-            (max-heap-up h2 par nbf nd))
-          (let ((c2 (fxshl pos 1)))
-            (f64-vec-set (f64-vec-set h c2 nd) (fx+ c2 1) nbf))))))
-
-  ;; Sifts (nbf, nd) down in max-heap h of length hlen (root = farthest).
-  (def- max-heap-down ((h !f64-vec) (hlen i64) (pos i64) (nbf f64) (nd f64)) -> !f64-vec
-    (let ((left (fx+ (fxshl pos 1) 1)))
-      (if (fx>= left hlen)
-        (let ((c2 (fxshl pos 1)))
-          (f64-vec-set (f64-vec-set h c2 nd) (fx+ c2 1) nbf))
-        (let* ((l2 (fxshl left 1))
-               (ld (f64-vec-ref h l2))
-               (right (fx+ left 1))
-               (use-r (and (fx< right hlen)
-                           (let ((rd (f64-vec-ref h (fx+ l2 2))))
-                             (or (f64> rd ld)
-                                 (and (f64= rd ld) (f64> (f64-vec-ref h (fx+ l2 3)) (f64-vec-ref h (fx+ l2 1))))))))
-               (ch (if use-r right left))
-               (ch2 (if use-r (fx+ l2 2) l2))
-               (cd (if use-r (f64-vec-ref h ch2) ld)))
-          (if (or (f64> cd nd) (and (f64= cd nd) (f64> (f64-vec-ref h (fx+ ch2 1)) nbf)))
-            (let* ((c2 (fxshl pos 1))
-                   (cidf (f64-vec-ref h (fx+ ch2 1)))
-                   ((h1 !f64-vec) (f64-vec-set h c2 cd))
-                   ((h2 !f64-vec) (f64-vec-set h1 (fx+ c2 1) cidf)))
-              (max-heap-down h2 hlen ch nbf nd))
-            (let ((c2 (fxshl pos 1)))
-              (f64-vec-set (f64-vec-set h c2 nd) (fx+ c2 1) nbf)))))))
-
-  ;; Heapsorts max-heap h[0..2*rlen) in place into ascending (dist asc, id asc) order (zero allocation).
-  (def- sort-max-heap-inplace! ((h !f64-vec) (rem i64)) -> !f64-vec
-    (if (fx<= rem 1)
-      h
-      (let* ((nr (fx- rem 1))
-             (nr2 (fxshl nr 1))
-             (fd (f64-vec-ref h 0))
-             (fidf (f64-vec-ref h 1))
-             (ld (f64-vec-ref h nr2))
-             (lidf (f64-vec-ref h (fx+ nr2 1)))
-             ((h1 !f64-vec) (f64-vec-set (f64-vec-set h nr2 fd) (fx+ nr2 1) fidf))
-             ((h2 !f64-vec) (max-heap-down h1 nr 0 lidf ld)))
-        (sort-max-heap-inplace! h2 nr))))
-
-  ;; ---------------------------------------------------------------------------
-  ;; Zero-cons flat Algorithm 4 heuristic selection (Malkov & Yashunin 2018)
-  ;; ---------------------------------------------------------------------------
-
-  ;; True iff candidate e (hoisted ve, en2, einv, dist de) is not shadowed by sel[k..scnt) (scans closest-first for early exit).
-  (def- heur-good-flat? ((mc i64) (vs (vec f32-vec)) (n2s f64-vec) (invs f64-vec)
-                         (ve f32-vec) (en2 f64) (einv f64) (de f64) (sel &i32-vec) (k i64) (scnt i64)) -> bool
-    (if (fx>= k scnt)
-      t
-      (let* ((r (i32-vec-ref sel k))
-             (vr (vec-ref vs r))
-             (d (cond
-                  ((fx= mc 0) (f64- 1.0 (f64* (f32-vec-dot ve vr) (f64* einv (f64-vec-ref invs r)))))
-                  ((fx= mc 1) (f64- 0.0 (f32-vec-dot ve vr)))
-                  (t (let* ((dot (f32-vec-dot ve vr))
-                            (sum2 (f64+ en2 (f64-vec-ref n2s r)))
-                            (d2 (f64- sum2 (f64* 2.0 dot))))
-                       (if (f64< d2 (f64* 1e-6 sum2)) (bld-l2-exact ve vr 0 (f32-vec-len ve) 0.0) d2))))))
-        (if (not (f64> d de))
-          nil
-          (heur-good-flat? mc vs n2s invs ve en2 einv de sel (fx+ k 1) scnt)))))
-
-  ;; Appends up to rem discarded candidates from sel[dbase+j..dbase+dcnt) into sel[scnt..), storing final count at sel[max-m].
-  (def- fill-pruned-flat! ((sel !i32-vec) (scnt i64) (dbase i64) (j i64) (dcnt i64) (max-m i64)) -> !i32-vec
-    (if (or (fx>= scnt max-m) (fx>= j dcnt))
-      (i32-vec-set sel max-m scnt)
-      (fill-pruned-flat! (i32-vec-set sel scnt (i32-vec-ref sel (fx+ dbase j))) (fx+ scnt 1) dbase (fx+ j 1) dcnt max-m)))
-
-  ;; Runs Algorithm 4 heuristic over ascending pairs in cbuf[0..2*cnt), writing selected ids into sel[0..out-cnt),
-  ;; discarded ids into sel[max-m+1..), and final out-cnt into sel[max-m].
-  (def- select-heur-flat! ((bi BuildInfo) (cbuf &f64-vec) (i i64) (cnt i64) (max-m i64)
-                           (scnt i64) (dcnt i64) (sel !i32-vec)) -> !i32-vec
-    (let ((dbase (fx+ max-m 1)))
-      (if (or (fx>= i cnt) (fx>= scnt max-m))
-        (fill-pruned-flat! sel scnt dbase 0 dcnt max-m)
-        (let* ((i2 (fxshl i 1))
-               (de (f64-vec-ref cbuf i2))
-               (e (unpack-id (f64-vec-ref cbuf (fx+ i2 1))))
-               (vs (buildinfo-vecs bi))
-               (n2s (buildinfo-norms2 bi))
-               (invs (buildinfo-inv-norms bi))
-               (ve (vec-ref vs e))
-               (en2 (f64-vec-ref n2s e))
-               (einv (f64-vec-ref invs e)))
-          (if (heur-good-flat? (buildinfo-mcode bi) vs n2s invs ve en2 einv de sel 0 scnt)
-            (select-heur-flat! bi cbuf (fx+ i 1) cnt max-m (fx+ scnt 1) dcnt (i32-vec-set sel scnt e))
-            (select-heur-flat! bi cbuf (fx+ i 1) cnt max-m scnt (fx+ dcnt 1) (i32-vec-set sel (fx+ dbase dcnt) e)))))))
-
-  ;; Writes sel[0..cnt) into adj[base+1..base+cnt] and sets adj[base] = cnt.
-  (def- write-adj-flat! ((adj !i32-vec) (base i64) (sel &i32-vec) (i i64) (cnt i64)) -> !i32-vec
-    (if (fx>= i cnt)
-      (i32-vec-set adj base cnt)
-      (write-adj-flat! (i32-vec-set adj (fx+ base (fx+ i 1)) (i32-vec-ref sel i)) base sel (fx+ i 1) cnt)))
-
-  ;; Inserts (idf, d) into ascending sorted prefix sbuf[0..2*j) in place (tiny lists <= M0+1, zero consing).
-  (def- ins-sorted-flat! ((sbuf !f64-vec) (j i64) (idf f64) (d f64)) -> !f64-vec
-    (if (fx<= j 0)
-      (f64-vec-set (f64-vec-set sbuf 0 d) 1 idf)
-      (let* ((p (fx- j 1))
-             (p2 (fxshl p 1))
-             (pd (f64-vec-ref sbuf p2)))
-        (if (or (f64< d pd) (and (f64= d pd) (f64< idf (f64-vec-ref sbuf (fx+ p2 1)))))
-          (let* ((j2 (fxshl j 1))
-                 (pidf (f64-vec-ref sbuf (fx+ p2 1)))
-                 ((s1 !f64-vec) (f64-vec-set sbuf j2 pd))
-                 ((s2 !f64-vec) (f64-vec-set s1 (fx+ j2 1) pidf)))
-            (ins-sorted-flat! s2 p idf d))
-          (let ((j2 (fxshl j 1)))
-            (f64-vec-set (f64-vec-set sbuf j2 d) (fx+ j2 1) idf))))))
-
-  ;; Computes distances from hoisted target node nb to its deg existing neighbors in adj[base+1..base+deg],
-  ;; inserting each into ascending sbuf[0..2*(deg+1)) alongside cur.
-  (def- collect-sort-nbs! ((bi BuildInfo) (vnb f32-vec) (nbn2 f64) (nbinv f64)
-                           (adj &i32-vec) (base i64) (k i64) (deg i64) (sbuf !f64-vec)) -> !f64-vec
-    (if (fx> k deg)
-      sbuf
-      (let* ((x (i32-vec-ref adj (fx+ base k)))
-             (dx (dist-q-node bi vnb nbn2 nbinv x)))
-        (collect-sort-nbs! bi vnb nbn2 nbinv adj base (fx+ k 1) deg
-          (ins-sorted-flat! sbuf k (f64-vec-ref (buildinfo-packed-ids bi) x) dx)))))
-
   ;; Computes flat adjacency base offset for node u at layer lvl (in l0 if lvl==0, else in up).
   (def- adj-base ((bi BuildInfo) (u i64) (lvl i64)) -> i64
     (if (fx= lvl 0)
-      (fx* u (fx+ (buildinfo-m0 bi) 1))
+      (fx* u (buildinfo-m01 bi))
       (fx* (fx+ (i32-vec-ref (buildinfo-up-off bi) u) (fx- lvl 1)) (fx+ (buildinfo-m bi) 1))))
 
+  ;; Converts augmented-slab gather-dot key into symmetric minimized distance (Cosine: 1+k, IP: k, L2: k+qn2).
+  (def- key-to-sym-dist ((mcode i64) (qn2 f64) (key f64)) -> f64
+    (cond
+      ((fx= mcode 0) (f64+ 1.0 key))
+      ((fx= mcode 1) key)
+      (t (f64+ key qn2))))
+
+  ;; Additive offset qadd converting a beam key to actual distance for f32-vec-rng-select.
+  (def- beam-qadd ((mcode i64) (qn2 f64)) -> f64
+    (cond
+      ((fx= mcode 0) 1.0)
+      ((fx= mcode 1) 0.0)
+      (t qn2)))
+
+  ;; Zero-fills lanes [i..end) of s in place (generation counter wraparound guard).
+  (def- zero-f64-span! ((s !f64-vec) (i i64) (end i64)) -> !f64-vec
+    (if (fx>= i end) s (zero-f64-span! (f64-vec-set s i 0.0) (fx+ i 1) end)))
+
+  ;; Advances generation counter in s[sl-1] (wrapping cleanly at 2e9) and resets main beam at lane 520.
+  (def- prep-beam! ((s !f64-vec) (efc i64) (ccap i64) (sl i64)) -> !f64-vec
+    (let ((g (f64-vec-ref s (fx- sl 1)))
+          (slen (f64-vec-len s)))
+      (if (f64> g 2000000000.0)
+        (let (((s0 !f64-vec) (zero-f64-span! s sl slen)))
+          (f64-beam-reset (f64-vec-set s0 (fx- sl 1) 1.0) 520 efc ccap))
+        (f64-beam-reset (f64-vec-set s (fx- sl 1) (f64+ g 1.0)) 520 efc ccap))))
+
   ;; ---------------------------------------------------------------------------
-  ;; Greedy upper-layer descent for node insertion (lvl = max-l down to cur-lv + 1)
+  ;; Slab Fast Path: native f32-beam-search / f32-beam-step / f32-vec-rng-select
   ;; ---------------------------------------------------------------------------
 
-  ;; Scans neighbors j..deg of cur-ep at upper layer lvl > 0 looking for a strictly closer neighbor.
-  (def- greedy-scan-up ((nc NodeCtx) (lvl i64) (cur-ep i64) (best-id i64) (best-d f64)
-                        (base i64) (j i64) (deg i64) (steps i64) (up &i32-vec)) -> (pair i64 f64)
-    (let ((bi (nodectx-bi nc)))
-      (if (fx> j deg)
-        (if (and (not (fx= best-id cur-ep)) (fx< steps (buildinfo-n bi)))
-          (let* ((nbase (adj-base bi best-id lvl))
-                 (ndeg (i32-vec-ref up nbase)))
-            (greedy-scan-up nc lvl best-id best-id best-d nbase 1 ndeg (fx+ steps 1) up))
-          (cons best-id best-d))
-        (let* ((nb (i32-vec-ref up (fx+ base j)))
-               (nd (dist-q-node bi (nodectx-qv nc) (nodectx-qn2 nc) (nodectx-qinv nc) nb)))
-          (if (or (f64< nd best-d) (and (f64= nd best-d) (fx< nb best-id)))
-            (greedy-scan-up nc lvl cur-ep nb nd base (fx+ j 1) deg steps up)
-            (greedy-scan-up nc lvl cur-ep best-id best-d base (fx+ j 1) deg steps up))))))
+  ;; Greedily descends upper layers max-l down to cur-lv+1 via batched f32-vec-dot-batch.
+  ;; Writes final (ep-key, ep) into s[tb+4..tb+5] and returns s.
+  (def- greedy-descend-slab ((bi BuildInfo) (qf &f32-vec) (cur-lv i64) (lvl i64)
+                             (ep i64) (epk f64) (steps i64) (up &i32-vec) (s !f64-vec)) -> !f64-vec
+    (let ((tb (buildinfo-tb bi)))
+      (if (fx<= lvl cur-lv)
+        (f64-vec-set (f64-vec-set s (fx+ tb 4) epk) (fx+ tb 5) (f64 ep))
+        (let* ((base (adj-base bi ep lvl))
+               (deg (i32-vec-ref up base)))
+          (if (fx<= deg 0)
+            (greedy-descend-slab bi qf cur-lv (fx- lvl 1) ep epk 0 up s)
+            (let* (((s0 !f64-vec) (f64-beam-reset s tb 1 0))
+                   ((s1 !f64-vec) (f32-vec-dot-batch qf (buildinfo-slab bi) (buildinfo-stride bi)
+                                                     (buildinfo-stride bi) up (fx+ base 1) deg s0))
+                   ((s2 !f64-vec) (f64-beam-merge s1 0 up (fx+ base 1) deg tb (buildinfo-eu bi)))
+                   (bk (f64-vec-ref s2 (fx+ tb 4)))
+                   (bu (f64->int (f64-vec-ref s2 (fx+ tb 5)))))
+              (if (and (fx< steps (buildinfo-n bi))
+                       (or (f64< bk epk) (and (f64= bk epk) (fx< bu ep))))
+                (greedy-descend-slab bi qf cur-lv lvl bu bk (fx+ steps 1) up s2)
+                (greedy-descend-slab bi qf cur-lv (fx- lvl 1) ep epk 0 up s2))))))))
 
-  ;; Greedily descends upper layers down to cur-lv + 1, returning layer entry (ep . epd).
-  (def- greedy-descend ((nc NodeCtx) (lvl i64) (cur-ep i64) (cur-d f64) (up &i32-vec)) -> (pair i64 f64)
-    (if (fx<= lvl (nodectx-cur-lv nc))
-      (cons cur-ep cur-d)
-      (let* ((bi (nodectx-bi nc))
-             (base (adj-base bi cur-ep lvl))
+  ;; Steps an upper-layer best-first search via native f32-beam-step until completion, returning sorted s.
+  (def- search-up-slab ((bi BuildInfo) (qf &f32-vec) (lvl i64) (up &i32-vec) (s !f64-vec)) -> !f64-vec
+    (let ((u (f64->int (f64-vec-ref s 519))))
+      (if (fx< u 0)
+        (f64-beam-sort s 520 (buildinfo-efc bi))
+        (let* ((b (adj-base bi u lvl))
+               (deg (i32-vec-ref up b))
+               ((s1 !f64-vec) (f32-beam-step s 520 qf (buildinfo-slab bi) (buildinfo-stride bi)
+                                             up (fx+ b 1) deg (buildinfo-eu bi) (buildinfo-sl bi))))
+          (search-up-slab bi qf lvl up s1)))))
+
+  ;; Runs layer-0 search in ONE native f32-beam-search call (pool walk), or upper-layer search via f32-beam-step.
+  (def- search-layer-slab ((bi BuildInfo) (qf &f32-vec) (lvl i64) (cur-ep i64)
+                           (adj &i32-vec) (epv !i32-vec) (s !f64-vec)) -> !f64-vec
+    (let* ((efc (buildinfo-efc bi))
+           (ccap (f64->int (f64-vec-ref s 522)))
+           (sl (buildinfo-sl bi))
+           ((s0 !f64-vec) (prep-beam! s efc ccap sl))
+           ((ev1 !i32-vec) (i32-vec-set epv 0 cur-ep))
+           ((s1 !f64-vec) (f32-beam-step s0 520 qf (buildinfo-slab bi) (buildinfo-stride bi)
+                                         ev1 0 1 (buildinfo-eu bi) sl)))
+      (if (fx= lvl 0)
+        (let (((s2 !f64-vec) (f32-beam-search s1 520 qf (buildinfo-slab bi) (buildinfo-stride bi)
+                                              adj 0 (buildinfo-m01 bi) (buildinfo-eu bi) sl)))
+          (f64-beam-sort s2 520 efc))
+        (search-up-slab bi qf lvl adj s1))))
+
+  ;; Two-pointer O(cnt) backfill appending pruned candidates from cbuf[r0..r0+2*cnt) into sel[nsel0+1..max-m].
+  ;; Stores final count at sel[0]. Skipped completely whenever f32-vec-rng-select already found max-m neighbors.
+  (def- backfill-rng! ((cbuf &f64-vec) (r0 i64) (cnt i64) (nsel0 i64) (max-m i64)
+                       (i i64) (ki i64) (bi i64) (sel !i32-vec)) -> !i32-vec
+    (if (or (fx>= i cnt) (fx> bi max-m))
+      (i32-vec-set sel 0 (fx- bi 1))
+      (let ((cid (f64->int (f64-vec-ref cbuf (fx+ r0 (fx+ (fxshl i 1) 1))))))
+        (if (and (fx<= ki nsel0) (fx= cid (i32-vec-ref sel ki)))
+          (backfill-rng! cbuf r0 cnt nsel0 max-m (fx+ i 1) (fx+ ki 1) bi sel)
+          (backfill-rng! cbuf r0 cnt nsel0 max-m (fx+ i 1) ki (fx+ bi 1) (i32-vec-set sel bi cid))))))
+
+  ;; Two-pointer O(cnt) scan extracting symmetric distances from cbuf into seld[1..scnt] aligned with sel[1..scnt].
+  (def- fill-dists-rng! ((cbuf &f64-vec) (r0 i64) (cnt i64) (nsel0 i64) (scnt i64)
+                         (is-sym bool) (mcode i64) (qn2 f64)
+                         (i i64) (ki i64) (bi i64) (sel &i32-vec) (seld !f64-vec)) -> !f64-vec
+    (if (or (fx>= i cnt) (and (fx> ki nsel0) (fx> bi scnt)))
+      seld
+      (let* ((off (fx+ r0 (fxshl i 1)))
+             (cid (f64->int (f64-vec-ref cbuf (fx+ off 1)))))
+        (cond
+          ((and (fx<= ki nsel0) (fx= cid (i32-vec-ref sel ki)))
+           (let* ((raw (f64-vec-ref cbuf off))
+                  (d (if is-sym raw (key-to-sym-dist mcode qn2 raw))))
+             (fill-dists-rng! cbuf r0 cnt nsel0 scnt is-sym mcode qn2 (fx+ i 1) (fx+ ki 1) bi sel (f64-vec-set seld ki d))))
+          ((and (fx<= bi scnt) (fx= cid (i32-vec-ref sel bi)))
+           (let* ((raw (f64-vec-ref cbuf off))
+                  (d (if is-sym raw (key-to-sym-dist mcode qn2 raw))))
+             (fill-dists-rng! cbuf r0 cnt nsel0 scnt is-sym mcode qn2 (fx+ i 1) ki (fx+ bi 1) sel (f64-vec-set seld bi d))))
+          (t
+           (fill-dists-rng! cbuf r0 cnt nsel0 scnt is-sym mcode qn2 (fx+ i 1) ki bi sel seld))))))
+
+  ;; Runs native f32-vec-rng-select on beam b in cbuf + O(cnt) keep-pruned-connections backfill into sel[0..max-m].
+  ;; Stores original RNG count nsel0 at sel[max-m + 1] for two-pointer distance extraction.
+  (def- select-heur-rng! ((bi BuildInfo) (cbuf &f64-vec) (b i64) (cnt i64) (max-m i64)
+                          (qadd f64) (sel !i32-vec)) -> !i32-vec
+    (let* (((s1 !i32-vec) (f32-vec-rng-select sel 0 max-m cbuf b qadd (buildinfo-slab bi)
+                                              (buildinfo-dim bi) (buildinfo-stride bi) (buildinfo-rng-mc bi)))
+           (nsel0 (i32-vec-ref s1 0))
+           ((s2 !i32-vec) (i32-vec-set s1 (fx+ max-m 1) nsel0)))
+      (if (or (fx>= nsel0 max-m) (fx>= nsel0 cnt))
+        s2
+        (backfill-rng! cbuf (fx+ b 4) cnt nsel0 max-m 0 1 (fx+ nsel0 1) s2))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Exact f32-vec-dot Fallback Path (when m0 > 512 or extreme IP/L2 norms)
+  ;; ---------------------------------------------------------------------------
+
+  ;; Evaluates exact f32-vec-dot distance between node a (hoisted qv, qn2, qinv) and node id.
+  (def- dist-q-exact ((bi BuildInfo) (qv f32-vec) (qn2 f64) (qinv f64) (id i64)) -> f64
+    (core/dist-raw (buildinfo-mcode bi) qv qn2 qinv
+                   (vec-ref (buildinfo-vecs bi) id)
+                   (f64-vec-ref (buildinfo-norms2 bi) id)
+                   (f64-vec-ref (buildinfo-inv-norms bi) id)))
+
+  ;; Scans up[p..end] for a strictly closer neighbor using exact f32-vec-dot.
+  (def- greedy-hop-exact ((bi BuildInfo) (qv f32-vec) (qn2 f64) (qinv f64) (up &i32-vec)
+                          (p i64) (end i64) (best-id i64) (best-d f64)) -> (pair i64 f64)
+    (if (fx> p end)
+      (cons best-id best-d)
+      (let* ((nb (i32-vec-ref up p))
+             (nd (dist-q-exact bi qv qn2 qinv nb)))
+        (if (or (f64< nd best-d) (and (f64= nd best-d) (fx< nb best-id)))
+          (greedy-hop-exact bi qv qn2 qinv up (fx+ p 1) end nb nd)
+          (greedy-hop-exact bi qv qn2 qinv up (fx+ p 1) end best-id best-d)))))
+
+  ;; Greedily descends upper layers in fallback mode.
+  (def- greedy-descend-exact ((bi BuildInfo) (qv f32-vec) (qn2 f64) (qinv f64) (cur-lv i64) (lvl i64)
+                              (ep i64) (epd f64) (steps i64) (up &i32-vec)) -> (pair i64 f64)
+    (if (fx<= lvl cur-lv)
+      (cons ep epd)
+      (let* ((base (adj-base bi ep lvl))
              (deg (i32-vec-ref up base))
-             (pr (greedy-scan-up nc lvl cur-ep cur-ep cur-d base 1 deg 0 up)))
-        (greedy-descend nc (fx- lvl 1) (car pr) (cdr pr) up))))
+             (pr (if (fx<= deg 0) (cons ep epd) (greedy-hop-exact bi qv qn2 qinv up (fx+ base 1) (fx+ base deg) ep epd)))
+             (nid (car pr))
+             (nd (cdr pr)))
+        (if (and (not (fx= nid ep)) (fx< steps (buildinfo-n bi)))
+          (greedy-descend-exact bi qv qn2 qinv cur-lv lvl nid nd (fx+ steps 1) up)
+          (greedy-descend-exact bi qv qn2 qinv cur-lv (fx- lvl 1) nid nd 0 up)))))
 
-  ;; Appends cur to nb's adjacency list in adj if room, else prunes with Algorithm 4 heuristic into adj.
-  (def- rev-link-one! ((bi BuildInfo) (cur i64) (nb i64) (base i64) (deg i64) (max-m i64)
-                       (adj !i32-vec) (sbuf &f64-vec) (rsel &i32-vec)) -> !i32-vec
-    (if (fx< deg max-m)
-      (i32-vec-set (i32-vec-set adj (fx+ base (fx+ deg 1)) cur) base (fx+ deg 1))
-      (write-adj-flat! adj base rsel 0 (i32-vec-ref rsel max-m))))
+  ;; Copies lanes [i..end) from src into dst in place.
+  (def- copy-f64-span! ((dst !f64-vec) (src &f64-vec) (i i64) (end i64)) -> !f64-vec
+    (if (fx>= i end) dst (copy-f64-span! (f64-vec-set dst i (f64-vec-ref src i)) src (fx+ i 1) end)))
 
-  ;; Single pure self-tail-recursive HNSW builder (phases 0=node, 1=start-layer, 2=pop, 3=expand, 4=connect-rev; O(1) Wasm32 stack).
-  (def- insert-node-loop ((bi BuildInfo) (phase i64) (cur i64) (ep i64) (max-l i64) (gen i64)
-                          (nc (? NodeCtx)) (lvl i64) (cur-ep i64) (cur-epd f64)
-                          (base i64) (j i64) (deg i64) (clen i64) (rlen i64)
-                          (l0 !i32-vec) (up !i32-vec) (vis !u8-vec)
-                          (cheap !f64-vec) (rheap !f64-vec)
-                          (sel !i32-vec) (sbuf !f64-vec) (rsel !i32-vec)) -> core/HnswIndex
+  ;; Grows fallback beam scratch s when candidate heap needs more capacity.
+  (def- grow-beam-s ((s &f64-vec) (ef i64) (cn i64) (need i64) (n i64)) -> !f64-vec
+    (let* ((old-cap (f64->int (f64-vec-ref s 522)))
+           (cap-lim (lim/min-i64 (lim/max-i64 n need) (fx- (fxshr (fx- 33554432 524) 1) ef)))
+           (new-cap (lim/max-i64 old-cap (lim/grow-cap-clamped old-cap need cap-lim)))
+           (new-len (fx+ 524 (fxshl (fx+ ef new-cap) 1)))
+           (copy-end (fx+ 524 (fxshl (fx+ ef cn) 1)))
+           ((ns !f64-vec) (copy-f64-span! (lim/f64-vec-zeros new-len) s 0 copy-end)))
+      (f64-vec-set ns 522 (f64 new-cap))))
+
+  ;; Fallback best-first layer search (phase 0=pop, 1=expand; safe for any m0 <= 1024; O(1) Wasm32 stack).
+  (def- search-layer-exact-loop ((bi BuildInfo) (qv f32-vec) (qn2 f64) (qinv f64) (lvl i64)
+                                 (phase i64) (p i64) (end i64)
+                                 (adj &i32-vec) (vis !u8-vec) (nbuf !i32-vec) (s !f64-vec)) -> !f64-vec
+    (cond
+      ((fx= phase 0)
+       (let* ((efc (buildinfo-efc bi))
+              (c0 (fx+ 524 (fxshl efc 1)))
+              (cn (f64->int (f64-vec-ref s 521)))
+              (rn (f64->int (f64-vec-ref s 523))))
+         (if (or (fx<= cn 0) (and (fx>= rn efc) (f64> (f64-vec-ref s c0) (f64-vec-ref s 524))))
+           (f64-beam-sort s 520 efc)
+           (let* ((cid (f64->int (f64-vec-ref s (fx+ c0 1))))
+                  ((s0 !f64-vec) (f64-beam-pop s 520))
+                  (b0 (adj-base bi cid lvl))
+                  (deg (i32-vec-ref adj b0)))
+             (if (fx<= deg 0)
+               (search-layer-exact-loop bi qv qn2 qinv lvl 0 0 0 adj vis nbuf s0)
+               (search-layer-exact-loop bi qv qn2 qinv lvl 1 (fx+ b0 1) (fx+ b0 deg) adj vis nbuf s0))))))
+      ((fx> p end)
+       (search-layer-exact-loop bi qv qn2 qinv lvl 0 0 0 adj vis nbuf s))
+      (t
+       (let ((nb (i32-vec-ref adj p)))
+         (if (not (fx= (u8-vec-ref vis nb) 0))
+           (search-layer-exact-loop bi qv qn2 qinv lvl 1 (fx+ p 1) end adj vis nbuf s)
+           (let* (((v1 !u8-vec) (u8-vec-set vis nb 1))
+                  (d (dist-q-exact bi qv qn2 qinv nb))
+                  (efc (buildinfo-efc bi))
+                  (rn (f64->int (f64-vec-ref s 523))))
+             (if (and (fx>= rn efc) (not (f64< d (f64-vec-ref s 524))))
+               (search-layer-exact-loop bi qv qn2 qinv lvl 1 (fx+ p 1) end adj v1 nbuf s)
+               (let* ((cn (f64->int (f64-vec-ref s 521)))
+                      (ccap (f64->int (f64-vec-ref s 522)))
+                      ((s0 !f64-vec) (if (fx>= cn ccap) (grow-beam-s s efc cn (fx+ cn 1) (buildinfo-n bi)) s))
+                      ((nb1 !i32-vec) (i32-vec-set nbuf 0 nb))
+                      ((s1 !f64-vec) (f64-beam-merge (f64-vec-set s0 0 d) 0 nb1 0 1 520 (buildinfo-eu bi))))
+                 (search-layer-exact-loop bi qv qn2 qinv lvl 1 (fx+ p 1) end adj v1 nb1 s1)))))))))
+
+  ;; Fallback Algorithm 4 diversity check using exact f32-vec-dot against 1-indexed sel[k..scnt].
+  (def- heur-good-exact? ((bi BuildInfo) (ve f32-vec) (en2 f64) (einv f64) (de f64)
+                          (sel &i32-vec) (k i64) (scnt i64)) -> bool
+    (if (fx> k scnt)
+      t
+      (let ((d (dist-q-exact bi ve en2 einv (i32-vec-ref sel k))))
+        (if (not (f64> d de)) nil (heur-good-exact? bi ve en2 einv de sel (fx+ k 1) scnt)))))
+
+  ;; Fallback Algorithm 4 selection into 1-indexed sel[1..max-m], count at sel[0], nsel0 at sel[max-m+1].
+  (def- select-heur-exact! ((bi BuildInfo) (cbuf &f64-vec) (r0 i64) (i i64) (cnt i64)
+                            (max-m i64) (scnt i64) (sel !i32-vec)) -> !i32-vec
+    (if (or (fx>= i cnt) (fx>= scnt max-m))
+      (let (((s1 !i32-vec) (i32-vec-set (i32-vec-set sel 0 scnt) (fx+ max-m 1) scnt)))
+        (if (or (fx>= scnt max-m) (fx>= scnt cnt))
+          s1
+          (backfill-rng! cbuf r0 cnt scnt max-m 0 1 (fx+ scnt 1) s1)))
+      (let* ((off (fx+ r0 (fxshl i 1)))
+             (de (f64-vec-ref cbuf off))
+             (e (f64->int (f64-vec-ref cbuf (fx+ off 1))))
+             (ve (vec-ref (buildinfo-vecs bi) e))
+             (en2 (f64-vec-ref (buildinfo-norms2 bi) e))
+             (einv (f64-vec-ref (buildinfo-inv-norms bi) e)))
+        (if (heur-good-exact? bi ve en2 einv de sel 1 scnt)
+          (select-heur-exact! bi cbuf r0 (fx+ i 1) cnt max-m (fx+ scnt 1) (i32-vec-set sel (fx+ scnt 1) e))
+          (select-heur-exact! bi cbuf r0 (fx+ i 1) cnt max-m scnt sel)))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Adjacency & edge-distance cache writers and reverse-link insertion sort
+  ;; ---------------------------------------------------------------------------
+
+  ;; Writes 1-indexed sel[1..cnt] into adj[base+1..base+cnt] and sets adj[base] = cnt.
+  (def- write-adj-1! ((adj !i32-vec) (base i64) (sel &i32-vec) (i i64) (cnt i64)) -> !i32-vec
+    (if (fx> i cnt)
+      (i32-vec-set adj base cnt)
+      (write-adj-1! (i32-vec-set adj (fx+ base i) (i32-vec-ref sel i)) base sel (fx+ i 1) cnt)))
+
+  ;; Writes 1-indexed seld[1..cnt] into adjd[base+1..base+cnt] when edge-distance cache is active.
+  (def- write-dist-1! ((adjd !f64-vec) (base i64) (seld &f64-vec) (i i64) (cnt i64)) -> !f64-vec
+    (if (or (fx= (f64-vec-len adjd) 0) (fx> i cnt))
+      adjd
+      (write-dist-1! (f64-vec-set adjd (fx+ base i) (f64-vec-ref seld i)) base seld (fx+ i 1) cnt)))
+
+  ;; Inserts (idf, d) into ascending sorted prefix sbuf[4..4+2*j) in place (4 params -> unboxed).
+  (def- ins-sorted-off4! ((sbuf !f64-vec) (j i64) (idf f64) (d f64)) -> !f64-vec
+    (if (fx<= j 0)
+      (f64-vec-set (f64-vec-set sbuf 4 d) 5 idf)
+      (let* ((p (fx- j 1))
+             (p2 (fx+ 4 (fxshl p 1)))
+             (pd (f64-vec-ref sbuf p2)))
+        (if (or (f64< d pd) (and (f64= d pd) (f64< idf (f64-vec-ref sbuf (fx+ p2 1)))))
+          (let* ((j2 (fx+ 4 (fxshl j 1)))
+                 (pidf (f64-vec-ref sbuf (fx+ p2 1)))
+                 ((s1 !f64-vec) (f64-vec-set sbuf j2 pd))
+                 ((s2 !f64-vec) (f64-vec-set s1 (fx+ j2 1) pidf)))
+            (ins-sorted-off4! s2 p idf d))
+          (let ((j2 (fx+ 4 (fxshl j 1))))
+            (f64-vec-set (f64-vec-set sbuf j2 d) (fx+ j2 1) idf))))))
+
+  ;; Reads cached symmetric neighbor distances from adjd[base+1..base+deg] into ascending sbuf[4..) (zero dots!).
+  (def- collect-sort-cached! ((adj &i32-vec) (adjd &f64-vec) (base i64) (k i64) (deg i64) (sbuf !f64-vec)) -> !f64-vec
+    (if (fx> k deg)
+      sbuf
+      (let* ((idx (fx+ base k))
+             (x (i32-vec-ref adj idx))
+             (dx (f64-vec-ref adjd idx)))
+        (collect-sort-cached! adj adjd base (fx+ k 1) deg (ins-sorted-off4! sbuf k (f64 x) dx)))))
+
+  ;; Recomputes neighbor distances into ascending sbuf[4..) when edge-distance cache is disabled (>33.5M edges, f64-vec limit).
+  (def- collect-sort-recomp! ((bi BuildInfo) (vnb f32-vec) (nbn2 f64) (nbinv f64) (adj &i32-vec) (base i64)
+                              (k i64) (deg i64) (sbuf !f64-vec)) -> !f64-vec
+    (if (fx> k deg)
+      sbuf
+      (let* ((x (i32-vec-ref adj (fx+ base k)))
+             (dx (dist-q-exact bi vnb nbn2 nbinv x)))
+        (collect-sort-recomp! bi vnb nbn2 nbinv adj base (fx+ k 1) deg (ins-sorted-off4! sbuf k (f64 x) dx)))))
+
+  ;; Runs layer search on slab fast path or exact fallback path, returning sorted beam in s.
+  (def- run-layer-search ((bi BuildInfo) (cur i64) (qn2 f64) (qf &f32-vec) (lvl i64) (cur-ep i64) (cur-epk f64)
+                          (adj &i32-vec) (s !f64-vec)) -> !f64-vec
+    (if (fx> (buildinfo-stride bi) 0)
+      (search-layer-slab bi qf lvl cur-ep adj (i32-vec-make 1 0) s)
+      (let* ((efc (buildinfo-efc bi))
+             (ccap (f64->int (f64-vec-ref s 522)))
+             ((s0 !f64-vec) (f64-beam-reset s 520 efc ccap))
+             (c0 (fx+ 524 (fxshl efc 1)))
+             ((s1 !f64-vec) (f64-vec-set (f64-vec-set s0 521 1.0) 523 1.0))
+             ((s2 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set s1 524 cur-epk) 525 (f64 cur-ep)) c0 cur-epk) (fx+ c0 1) (f64 cur-ep)))
+             (qv (vec-ref (buildinfo-vecs bi) cur))
+             (qinv (f64-vec-ref (buildinfo-inv-norms bi) cur)))
+        (search-layer-exact-loop bi qv qn2 qinv lvl 0 0 0 adj
+                                 (u8-vec-set (u8-vec-make (buildinfo-n bi) 0) cur-ep 1)
+                                 (i32-vec-make 1 0) s2))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Single strictly self-tail-recursive outer build driver (O(1) Wasm32 stack)
+  ;; ---------------------------------------------------------------------------
+
+  ;; Drives node insertion across phases (0=node, 1=layer search+select, 2=rev-link; strictly self-tail).
+  (def- insert-driver ((bi BuildInfo) (phase i64) (cur i64) (cur-lv i64) (qn2 f64)
+                       (lvl i64) (cur-ep i64) (cur-epk f64) (j i64) (scnt i64) (ep i64) (max-l i64)
+                       (l0 !i32-vec) (up !i32-vec) (l0d !f64-vec) (upd !f64-vec)
+                       (qbuf !f32-vec) (s !f64-vec) (sel !i32-vec) (seld !f64-vec)
+                       (sbuf !f64-vec) (rsel !i32-vec) (rseld !f64-vec)) -> core/HnswIndex
     (cond
       ((fx= phase 0)
        (if (fx>= cur (buildinfo-n bi))
          (core/make-hnswindex (buildinfo-cfg bi) (buildinfo-mcode bi) (buildinfo-n bi) (buildinfo-dim bi)
                               (buildinfo-m bi) (buildinfo-m0 bi) max-l ep (buildinfo-up-slots bi)
-                              (buildinfo-vecs bi) (buildinfo-norms2 bi) (buildinfo-inv-norms bi)
+                              (buildinfo-vecs bi) (buildinfo-slab bi) (buildinfo-stride bi) (buildinfo-max-n2 bi)
+                              (buildinfo-norms2 bi) (buildinfo-inv-norms bi)
                               (buildinfo-node-level bi) (buildinfo-up-off bi) l0 up)
-         (let* ((cur-lv (i32-vec-ref (buildinfo-node-level bi) cur))
-                (qv (vec-ref (buildinfo-vecs bi) cur))
-                (qn2 (f64-vec-ref (buildinfo-norms2 bi) cur))
+         (let* ((clv (i32-vec-ref (buildinfo-node-level bi) cur))
+                (q2 (f64-vec-ref (buildinfo-norms2 bi) cur))
                 (qinv (f64-vec-ref (buildinfo-inv-norms bi) cur))
-                (epd (dist-q-node bi qv qn2 qinv ep))
-                (nc1 (make-nodectx bi cur cur-lv qv qn2 qinv ep max-l))
-                (pr (greedy-descend nc1 max-l ep epd up))
-                (start-lvl (if (fx< cur-lv max-l) cur-lv max-l)))
-           (insert-node-loop bi 1 cur ep max-l gen nc1 start-lvl (car pr) (cdr pr) 0 0 0 0 0
-                             l0 up vis cheap rheap sel sbuf rsel))))
+                (qv (vec-ref (buildinfo-vecs bi) cur))
+                (start-lvl (if (fx< clv max-l) clv max-l)))
+           (if (fx> (buildinfo-stride bi) 0)
+             (let* ((st (buildinfo-stride bi))
+                    (l2c (fx= (buildinfo-mcode bi) 2))
+                    ((qb1 !f32-vec) (if l2c
+                                      (core/fill-qform-l2c-into! qv (buildinfo-dim bi) (buildinfo-slab bi)
+                                                                 (core/slab-center-base (buildinfo-n bi) st) qbuf)
+                                      (core/fill-qform-into! qv (buildinfo-dim bi) (buildinfo-mcode bi) qinv qbuf)))
+                    (sq2 (if l2c (core/qform-l2c-norm2 qb1 (buildinfo-dim bi)) q2))
+                    (epk (f32-vec-dot-at qb1 0 (buildinfo-slab bi) (fx* ep st) st))
+                    ((s1 !f64-vec) (if (fx> max-l clv)
+                                     (greedy-descend-slab bi qb1 clv max-l ep epk 0 up s)
+                                     (f64-vec-set (f64-vec-set s (fx+ (buildinfo-tb bi) 4) epk)
+                                                  (fx+ (buildinfo-tb bi) 5) (f64 ep))))
+                    (tb (buildinfo-tb bi)))
+               (insert-driver bi 1 cur clv sq2 start-lvl
+                              (f64->int (f64-vec-ref s1 (fx+ tb 5))) (f64-vec-ref s1 (fx+ tb 4))
+                              0 0 ep max-l l0 up l0d upd qb1 s1 sel seld sbuf rsel rseld))
+             (let* ((epd (dist-q-exact bi qv q2 qinv ep))
+                    (pr (greedy-descend-exact bi qv q2 qinv clv max-l ep epd 0 up)))
+               (insert-driver bi 1 cur clv q2 start-lvl (car pr) (cdr pr)
+                              0 0 ep max-l l0 up l0d upd qbuf s sel seld sbuf rsel rseld))))))
       ((fx= phase 1)
-       (let* ((wrap (fx>= gen 255))
-              (ngen (if wrap 1 (fx+ gen 1)))
-              ((vis0 !u8-vec) (if wrap (u8-vec-fill vis 0 (buildinfo-n bi) 0) vis))
-              ((vis1 !u8-vec) (u8-vec-set vis0 cur-ep ngen))
-              (epf (f64-vec-ref (buildinfo-packed-ids bi) cur-ep))
-              ((ch1 !f64-vec) (f64-vec-set (f64-vec-set cheap 0 cur-epd) 1 epf))
-              ((rh1 !f64-vec) (f64-vec-set (f64-vec-set rheap 0 cur-epd) 1 epf)))
-         (insert-node-loop bi 2 cur ep max-l ngen nc lvl cur-ep cur-epd 0 0 0 1 1
-                           l0 up vis1 ch1 rh1 sel sbuf rsel)))
-      ((fx= phase 2)
-       (let ((c (if (null nc) (error "hnsw: internal nodectx") nc)))
-         (if (or (fx<= clen 0)
-                 (and (fx>= rlen (buildinfo-efc bi)) (f64> (f64-vec-ref cheap 0) (f64-vec-ref rheap 0))))
-           (let* (((rh1 !f64-vec) (sort-max-heap-inplace! rheap rlen))
-                  (sel-m (buildinfo-m bi))
-                  ((sel1 !i32-vec) (select-heur-flat! bi rh1 0 rlen sel-m 0 0 sel))
-                  (scnt (i32-vec-ref sel1 sel-m))
-                  (nep (if (fx> rlen 0) (unpack-id (f64-vec-ref rh1 1)) (nodectx-ep c)))
-                  (nepd (if (fx> rlen 0) (f64-vec-ref rh1 0)
-                          (dist-q-node bi (nodectx-qv c) (nodectx-qn2 c) (nodectx-qinv c) nep)))
-                  (cbase (adj-base bi cur lvl)))
-             (if (fx= lvl 0)
-               (insert-node-loop bi 4 cur ep max-l gen c 0 nep nepd 0 0 scnt 0 rlen
-                                 (write-adj-flat! l0 cbase sel1 0 scnt) up vis cheap rh1 sel1 sbuf rsel)
-               (insert-node-loop bi 4 cur ep max-l gen c lvl nep nepd 0 0 scnt 0 rlen
-                                 l0 (write-adj-flat! up cbase sel1 0 scnt) vis cheap rh1 sel1 sbuf rsel)))
-           (let* ((cid (unpack-id (f64-vec-ref cheap 1)))
-                  (nclen (fx- clen 1))
-                  ((ch1 !f64-vec) (if (fx<= nclen 0) cheap
-                                    (let* ((n2 (fxshl nclen 1))
-                                           (ld (f64-vec-ref cheap n2))
-                                           (lidf (f64-vec-ref cheap (fx+ n2 1))))
-                                      (min-heap-down cheap nclen 0 lidf ld))))
-                  (b0 (adj-base bi cid lvl))
-                  (d0 (if (fx= lvl 0) (i32-vec-ref l0 b0) (i32-vec-ref up b0))))
-             (insert-node-loop bi 3 cur ep max-l gen c lvl cur-ep cur-epd b0 1 d0 nclen rlen
-                               l0 up vis ch1 rheap sel sbuf rsel)))))
-      ((fx= phase 3)
-       (let ((c (if (null nc) (error "hnsw: internal nodectx") nc)))
-         (if (fx> j deg)
-           (insert-node-loop bi 2 cur ep max-l gen c lvl cur-ep cur-epd 0 0 0 clen rlen
-                             l0 up vis cheap rheap sel sbuf rsel)
-           (let ((nb (if (fx= lvl 0) (i32-vec-ref l0 (fx+ base j)) (i32-vec-ref up (fx+ base j)))))
-             (if (fx= (u8-vec-ref vis nb) gen)
-               (insert-node-loop bi 3 cur ep max-l gen c lvl cur-ep cur-epd base (fx+ j 1) deg clen rlen
-                                 l0 up vis cheap rheap sel sbuf rsel)
-               (let* (((vis1 !u8-vec) (u8-vec-set vis nb gen))
-                      (nd (dist-q-node bi (nodectx-qv c) (nodectx-qn2 c) (nodectx-qinv c) nb))
-                      (efc (buildinfo-efc bi))
-                      (nbf (f64-vec-ref (buildinfo-packed-ids bi) nb))
-                      (take (or (fx< rlen efc)
-                                (let ((wd (f64-vec-ref rheap 0)))
-                                  (or (f64< nd wd) (and (f64= nd wd) (f64< nbf (f64-vec-ref rheap 1))))))))
-                 (if (not take)
-                   (insert-node-loop bi 3 cur ep max-l gen c lvl cur-ep cur-epd base (fx+ j 1) deg clen rlen
-                                     l0 up vis1 cheap rheap sel sbuf rsel)
-                   (let* ((ccap (fxshr (f64-vec-len cheap) 1))
-                          (ncap (lim/grow-cap-clamped (fxshl ccap 1) (fxshl (fx+ clen 1) 1) 33554432))
-                          ((ch0 !f64-vec) (if (fx>= clen ccap) (lim/grow-f64-vec cheap (fxshl clen 1) ncap 0.0) cheap))
-                          ((ch1 !f64-vec) (min-heap-up ch0 clen nbf nd))
-                          (nrlen (if (fx< rlen efc) (fx+ rlen 1) rlen))
-                          ((rh1 !f64-vec) (if (fx< rlen efc) (max-heap-up rheap rlen nbf nd) (max-heap-down rheap rlen 0 nbf nd))))
-                     (insert-node-loop bi 3 cur ep max-l gen c lvl cur-ep cur-epd base (fx+ j 1) deg (fx+ clen 1) nrlen
-                                       l0 up vis1 ch1 rh1 sel sbuf rsel)))))))))
+       (let* ((use-slab (fx> (buildinfo-stride bi) 0))
+              (mc (buildinfo-mcode bi))
+              ((s1 !f64-vec) (if (fx= lvl 0)
+                               (run-layer-search bi cur qn2 qbuf 0 cur-ep cur-epk l0 s)
+                               (run-layer-search bi cur qn2 qbuf lvl cur-ep cur-epk up s)))
+              (rlen (f64->int (f64-vec-ref s1 523)))
+              (sel-m (buildinfo-m bi))
+              ((sel1 !i32-vec) (if use-slab
+                                 (select-heur-rng! bi s1 520 rlen sel-m (beam-qadd mc qn2) sel)
+                                 (select-heur-exact! bi s1 524 0 rlen sel-m 0 sel)))
+              (sc (i32-vec-ref sel1 0))
+              (nsel0 (i32-vec-ref sel1 (fx+ sel-m 1)))
+              ((seld1 !f64-vec) (fill-dists-rng! s1 524 rlen nsel0 sc (not use-slab) mc qn2 0 1 (fx+ nsel0 1) sel1 seld))
+              (nep (if (fx> rlen 0) (f64->int (f64-vec-ref s1 525)) ep))
+              (nepk (if (fx> rlen 0) (f64-vec-ref s1 524) cur-epk))
+              (cbase (adj-base bi cur lvl)))
+         (if (fx= lvl 0)
+           (insert-driver bi 2 cur cur-lv qn2 0 nep nepk 1 sc ep max-l
+                          (write-adj-1! l0 cbase sel1 1 sc) up
+                          (write-dist-1! l0d cbase seld1 1 sc) upd qbuf s1 sel1 seld1 sbuf rsel rseld)
+           (insert-driver bi 2 cur cur-lv qn2 lvl nep nepk 1 sc ep max-l
+                          l0 (write-adj-1! up cbase sel1 1 sc)
+                          l0d (write-dist-1! upd cbase seld1 1 sc) qbuf s1 sel1 seld1 sbuf rsel rseld))))
       (t
-       (let ((c (if (null nc) (error "hnsw: internal nodectx") nc)))
-         (if (fx>= j deg)
-           (if (fx= lvl 0)
-             (let* ((cur-lv (nodectx-cur-lv c))
-                    (new-ep (if (fx> cur-lv max-l) cur ep))
-                    (new-ml (if (fx> cur-lv max-l) cur-lv max-l)))
-               (insert-node-loop bi 0 (fx+ cur 1) new-ep new-ml gen nil 0 0 0.0 0 0 0 0 0
-                                 l0 up vis cheap rheap sel sbuf rsel))
-             (insert-node-loop bi 1 cur ep max-l gen c (fx- lvl 1) cur-ep cur-epd 0 0 0 0 0
-                               l0 up vis cheap rheap sel sbuf rsel))
-           (let* ((max-m (if (fx= lvl 0) (buildinfo-m0 bi) (buildinfo-m bi)))
-                  (nb (i32-vec-ref sel j))
-                  (nb-b (adj-base bi nb lvl))
-                  (nb-d (if (fx= lvl 0) (i32-vec-ref l0 nb-b) (i32-vec-ref up nb-b)))
-                  ((sb1 !f64-vec) (if (fx< nb-d max-m) sbuf
-                                    (let* ((vnb (vec-ref (buildinfo-vecs bi) nb))
-                                           (nbn2 (f64-vec-ref (buildinfo-norms2 bi) nb))
-                                           (nbinv (f64-vec-ref (buildinfo-inv-norms bi) nb))
-                                           (dcur (dist-q-node bi vnb nbn2 nbinv cur))
-                                           ((sb0 !f64-vec) (f64-vec-set (f64-vec-set sbuf 0 dcur) 1 (f64-vec-ref (buildinfo-packed-ids bi) cur))))
-                                      (if (fx= lvl 0)
-                                        (collect-sort-nbs! bi vnb nbn2 nbinv l0 nb-b 1 nb-d sb0)
-                                        (collect-sort-nbs! bi vnb nbn2 nbinv up nb-b 1 nb-d sb0)))))
-                  ((rs1 !i32-vec) (if (fx< nb-d max-m) rsel (select-heur-flat! bi sb1 0 (fx+ nb-d 1) max-m 0 0 rsel))))
-             (if (fx= lvl 0)
-               (insert-node-loop bi 4 cur ep max-l gen c 0 cur-ep cur-epd 0 (fx+ j 1) deg 0 rlen
-                                 (rev-link-one! bi cur nb nb-b nb-d max-m l0 sb1 rs1) up vis cheap rheap sel sb1 rs1)
-               (insert-node-loop bi 4 cur ep max-l gen c lvl cur-ep cur-epd 0 (fx+ j 1) deg 0 rlen
-                                 l0 (rev-link-one! bi cur nb nb-b nb-d max-m up sb1 rs1) vis cheap rheap sel sb1 rs1))))))))
+       (if (fx> j scnt)
+         (if (fx= lvl 0)
+           (let ((new-ep (if (fx> cur-lv max-l) cur ep))
+                 (new-ml (if (fx> cur-lv max-l) cur-lv max-l)))
+             (insert-driver bi 0 (fx+ cur 1) 0 0.0 0 0 0.0 0 0 new-ep new-ml
+                            l0 up l0d upd qbuf s sel seld sbuf rsel rseld))
+           (insert-driver bi 1 cur cur-lv qn2 (fx- lvl 1) cur-ep cur-epk 0 0 ep max-l
+                          l0 up l0d upd qbuf s sel seld sbuf rsel rseld))
+         (let* ((max-m (if (fx= lvl 0) (buildinfo-m0 bi) (buildinfo-m bi)))
+                (nb (i32-vec-ref sel j))
+                (dcur (f64-vec-ref seld j))
+                (nb-b (adj-base bi nb lvl))
+                (nb-d (if (fx= lvl 0) (i32-vec-ref l0 nb-b) (i32-vec-ref up nb-b))))
+           (if (fx< nb-d max-m)
+             (let ((nd1 (fx+ nb-d 1)))
+               (if (fx= lvl 0)
+                 (insert-driver bi 2 cur cur-lv qn2 0 cur-ep cur-epk (fx+ j 1) scnt ep max-l
+                                (i32-vec-set (i32-vec-set l0 (fx+ nb-b nd1) cur) nb-b nd1) up
+                                (if (fx> (f64-vec-len l0d) 0) (f64-vec-set l0d (fx+ nb-b nd1) dcur) l0d) upd
+                                qbuf s sel seld sbuf rsel rseld)
+                 (insert-driver bi 2 cur cur-lv qn2 lvl cur-ep cur-epk (fx+ j 1) scnt ep max-l
+                                l0 (i32-vec-set (i32-vec-set up (fx+ nb-b nd1) cur) nb-b nd1)
+                                l0d (if (fx> (f64-vec-len upd) 0) (f64-vec-set upd (fx+ nb-b nd1) dcur) upd)
+                                qbuf s sel seld sbuf rsel rseld)))
+             (let* ((rn (fx+ nb-d 1))
+                    (rnf (f64 rn))
+                    ((sb-hdr !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set sbuf 0 rnf) 1 0.0) 2 0.0) 3 rnf))
+                    ((sb0 !f64-vec) (f64-vec-set (f64-vec-set sb-hdr 4 dcur) 5 (f64 cur)))
+                    ((sb1 !f64-vec)
+                      (cond
+                        ((fx= lvl 0)
+                         (if (fx> (f64-vec-len l0d) 0)
+                           (collect-sort-cached! l0 l0d nb-b 1 nb-d sb0)
+                           (collect-sort-recomp! bi (vec-ref (buildinfo-vecs bi) nb) (f64-vec-ref (buildinfo-norms2 bi) nb)
+                                                 (f64-vec-ref (buildinfo-inv-norms bi) nb) l0 nb-b 1 nb-d sb0)))
+                        ((fx> (f64-vec-len upd) 0)
+                         (collect-sort-cached! up upd nb-b 1 nb-d sb0))
+                        (t
+                         (collect-sort-recomp! bi (vec-ref (buildinfo-vecs bi) nb) (f64-vec-ref (buildinfo-norms2 bi) nb)
+                                               (f64-vec-ref (buildinfo-inv-norms bi) nb) up nb-b 1 nb-d sb0))))
+                    (use-slab (fx> (buildinfo-stride bi) 0))
+                    ((rs1 !i32-vec) (if use-slab
+                                      (select-heur-rng! bi sb1 0 rn max-m 0.0 rsel)
+                                      (select-heur-exact! bi sb1 4 0 rn max-m 0 rsel)))
+                    (rcnt (i32-vec-ref rs1 0))
+                    (rnsel0 (i32-vec-ref rs1 (fx+ max-m 1)))
+                    ((rsd1 !f64-vec) (fill-dists-rng! sb1 4 rn rnsel0 rcnt t (buildinfo-mcode bi) 0.0 0 1 (fx+ rnsel0 1) rs1 rseld)))
+               (if (fx= lvl 0)
+                 (insert-driver bi 2 cur cur-lv qn2 0 cur-ep cur-epk (fx+ j 1) scnt ep max-l
+                                (write-adj-1! l0 nb-b rs1 1 rcnt) up
+                                (write-dist-1! l0d nb-b rsd1 1 rcnt) upd
+                                qbuf s sel seld sb1 rs1 rsd1)
+                 (insert-driver bi 2 cur cur-lv qn2 lvl cur-ep cur-epk (fx+ j 1) scnt ep max-l
+                                l0 (write-adj-1! up nb-b rs1 1 rcnt)
+                                l0d (write-dist-1! upd nb-b rsd1 1 rcnt)
+                                qbuf s sel seld sb1 rs1 rsd1)))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Public HNSW builders
@@ -471,7 +522,8 @@
            (let ((m (core/hnswconfig-m cfg)))
              (res/Ok (core/make-hnswindex cfg (core/metric-to-code (core/hnswconfig-metric cfg))
                                           0 dim m (fxshl m 1) 0 -1 0
-                                          (vec) (lim/f64-vec-zeros 0) (lim/f64-vec-zeros 0)
+                                          (vec) (f32-vec-make 0 0.0) 0 0.0
+                                          (lim/f64-vec-zeros 0) (lim/f64-vec-zeros 0)
                                           (i32-vec-make 0 0) (i32-vec-make 0 0)
                                           (i32-vec-make 0 0) (i32-vec-make 0 0)))))))))
 
@@ -488,14 +540,19 @@
             (res/Err "hnsw: layer-0 adjacency exceeds i32-vec capacity"))
            ((fx= n 0) (hnsw-build-empty 1 cfg))
            (t
-            (let ((dim (f32-vec-len (vec-ref vecs 0))))
+            (let ((dim (f32-vec-len (vec-ref vecs 0)))
+                  (mcode (core/metric-to-code (core/hnswconfig-metric cfg))))
               (if (or (fx< dim 1) (fx> dim (lim/searchlimits-max-dim sl)))
                 (res/Err "hnsw: vector dim out of bounds")
-                (match (prep-vecs vecs 0 n dim (lim/f64-vec-zeros n) (lim/f64-vec-zeros n))
+                (match (prep-vecs vecs 0 n dim 0.0 (lim/f64-vec-zeros n) (lim/f64-vec-zeros n))
                   ((res/Err e) (res/Err e))
-                  ((res/Ok np)
-                   (let* ((m (core/hnswconfig-m cfg))
+                  ((res/Ok vt)
+                   (let* ((n2s (at vt 0))
+                          (invs (at vt 1))
+                          (max-sq (at vt 2))
+                          (m (core/hnswconfig-m cfg))
                           (m0 (fxshl m 1))
+                          (m01 (fx+ m0 1))
                           (efc (core/hnswconfig-ef-construction cfg))
                           (ml (f64/ 1.0 (mp/log (f64 m))))
                           (max-cap (lim/searchlimits-max-layer sl))
@@ -505,25 +562,35 @@
                           (uoff (at lv-tup 1))
                           (us (at lv-tup 2)))
                      (cond
-                       ((not (lim/safe-mul-le? n (fx+ m0 1) (lim/i32-vec-limit)))
+                       ((not (lim/safe-mul-le? n m01 (lim/i32-vec-limit)))
                         (res/Err "hnsw: layer-0 adjacency exceeds i32-vec capacity"))
                        ((not (lim/safe-mul-le? us (fx+ m 1) (lim/i32-vec-limit)))
                         (res/Err "hnsw: upper-layer adjacency exceeds i32-vec capacity"))
                        (t
-                        (let* ((pids (fill-packed-ids 0 n (lim/f64-vec-zeros n)))
-                               (bi (make-buildinfo cfg (core/metric-to-code (core/hnswconfig-metric cfg))
-                                                   n dim m m0 efc us vecs (car np) (cdr np) pids nl uoff))
-                               (ccap (lim/min-i64 (lim/max-i64 (fxshl efc 3) 512) (lim/min-i64 n 16777216)))
+                        (let* ((sp (core/build-slab vecs n2s invs mcode n dim m0 max-sq))
+                               (slab (car sp))
+                               (stride (cdr sp))
+                               (rng-mc (cond ((fx= mcode 0) 1) ((fx= mcode 1) 2) (t 0)))
+                               (ccap (lim/max-i64 efc (lim/min-i64 (lim/max-i64 (fxshl efc 2) 512) (lim/min-i64 n 16777216))))
+                               (tb (fx+ 524 (fxshl (fx+ efc ccap) 1)))
+                               (sl-off (fx+ tb 7))
+                               (slen (fx+ sl-off (fx+ (fxshr (fx+ n 1) 1) 2)))
+                               ((s0 !f64-vec) (f64-beam-reset (lim/f64-vec-zeros slen) 520 efc ccap))
+                               (l0-sz (fx* n m01))
+                               (up-sz (fx* us (fx+ m 1)))
+                               (l0d-sz (if (fx<= l0-sz 33554432) l0-sz 0))
+                               (upd-sz (if (fx<= up-sz 33554432) up-sz 0))
+                               (qlen (if (fx> stride 0) stride 0))
+                               (bi (make-buildinfo cfg mcode rng-mc n dim m m0 m01 efc us stride max-sq tb sl-off
+                                                   vecs slab n2s invs nl uoff (u8-vec-make 0 0)))
                                (max-l0 (i32-vec-ref nl 0)))
-                          (res/Ok (insert-node-loop bi 0 1 0 max-l0 0 nil 0 0 0.0 0 0 0 0 0
-                                                    (i32-vec-make (fx* n (fx+ m0 1)) 0)
-                                                    (i32-vec-make (fx* us (fx+ m 1)) 0)
-                                                    (u8-vec-make n 0)
-                                                    (lim/f64-vec-zeros (fxshl ccap 1))
-                                                    (lim/f64-vec-zeros (fxshl efc 1))
-                                                    (i32-vec-make (fx+ (fx+ m 1) efc) 0)
-                                                    (lim/f64-vec-zeros (fxshl (fx+ m0 1) 1))
-                                                    (i32-vec-make (fxshl (fx+ m0 1) 1) 0)))))))))))))))))
+                          (res/Ok (insert-driver bi 0 1 0 0.0 0 0 0.0 0 0 0 max-l0
+                                                 (i32-vec-make l0-sz 0) (i32-vec-make up-sz 0)
+                                                 (lim/f64-vec-zeros l0d-sz) (lim/f64-vec-zeros upd-sz)
+                                                 (f32-vec-make qlen 0.0) s0
+                                                 (i32-vec-make (fx+ m 3) 0) (lim/f64-vec-zeros (fx+ m 3))
+                                                 (lim/f64-vec-zeros (fx+ 4 (fxshl (fx+ m0 2) 1)))
+                                                 (i32-vec-make (fx+ m0 3) 0) (lim/f64-vec-zeros (fx+ m0 3))))))))))))))))))
 
   ;; Builds an immutable HnswIndex over vecs using default configuration (Cosine, M=16, efC=128, efS=64).
   (def hnsw-build ((vecs (vec f32-vec))) -> (res/Result core/HnswIndex str)

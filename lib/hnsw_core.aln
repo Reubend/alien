@@ -1,6 +1,6 @@
-;;; lib/hnsw_core.aln -- Core HNSW data structures, AVX2/NEON SIMD distance kernels, and hardened binary snapshot codec.
+;;; lib/hnsw_core.aln -- Core HNSW data structures, AVX2/NEON SIMD distance kernels, flat f32 slab builders, and hardened binary snapshot codec.
 ;;;
-;;; 100% pure (`--caps none --strict-types`). All SIMD distances use Alien's bit-identical f32-vec-dot kernel.
+;;; 100% pure (`--caps none --strict-types`). All reported distances use Alien's bit-identical f32-vec-dot kernel.
 ;;; Snapshot decoding validates all dimensions, limits, finite IEEE-754 floats, and graph invariants before allocation.
 
 (module hnsw_core
@@ -15,9 +15,12 @@
           HnswIndex make-hnswindex hnswindex-p
           hnswindex-cfg hnswindex-metric-code hnswindex-n hnswindex-dim
           hnswindex-m hnswindex-m0 hnswindex-max-layer hnswindex-entry-point hnswindex-up-slots
-          hnswindex-vecs hnswindex-norms2 hnswindex-inv-norms
+          hnswindex-vecs hnswindex-slab hnswindex-stride hnswindex-max-n2
+          hnswindex-norms2 hnswindex-inv-norms
           hnswindex-node-level hnswindex-up-off hnswindex-l0 hnswindex-up
           vec-norm2 vec-finite? inv-norm-of
+          slab-eligible? query-slab-safe? fill-qform-into! make-qform pack-slab-row! build-slab
+          fill-qform-l2c-into! qform-l2c-norm2 slab-center-base
           dist-l2-exact dist-raw dist-to-score dist-worse? dist-better?
           hnsw-encode hnsw-encode-limits hnsw-decode hnsw-decode-limits)
   (import result :as res)
@@ -41,7 +44,7 @@
     (dist f64)
     (score f64))
 
-  ;; Immutable flat-adjacency HNSW index with precomputed norms for SIMD Cosine/IP/L2 evaluation.
+  ;; Immutable flat-adjacency HNSW index with precomputed norms and contiguous f32 slab for gather-dot SIMD evaluation.
   (struct HnswIndex
     (cfg HnswConfig)
     (metric-code i64)
@@ -53,6 +56,9 @@
     (entry-point i64)
     (up-slots i64)
     (vecs (vec f32-vec))
+    (slab f32-vec)
+    (stride i64)
+    (max-n2 f64)
     (norms2 f64-vec)
     (inv-norms f64-vec)
     (node-level i32-vec)
@@ -99,7 +105,7 @@
         (t (res/Ok (hnswconfig-with-limits cfg sl))))))
 
   ;; ---------------------------------------------------------------------------
-  ;; SIMD Distance Kernels (bit-identical across x86-64 AVX2 and AArch64 NEON)
+  ;; SIMD Distance Kernels & Contiguous Flat f32 Slab Helpers
   ;; ---------------------------------------------------------------------------
 
   ;; Computes squared L2 norm via AVX2/NEON f32-vec-dot (finite iff every lane is finite).
@@ -113,6 +119,187 @@
   ;; Computes inverse L2 norm 1 / sqrt(n2), returning 0.0 for zero-norm vectors.
   (def inv-norm-of ((n2 f64)) -> f64
     (if (f64> n2 0.0) (f64/ 1.0 (f64sqrt n2)) 0.0))
+
+  ;; True iff an index of (mcode, n, dim, m0, max-n2) safely fits f32-beam-search / f32-vec-rng-select bounds
+  ;; (no f32 overflow, and no f32 product underflow for tiny-scale IP/L2 data).
+  (def slab-eligible? ((mcode i64) (n i64) (dim i64) (m0 i64) (max-n2 f64)) -> bool
+    (let ((st (fx+ dim 1)))
+      (and (fx> n 0)
+           (fx<= m0 512)
+           (lim/safe-mul-le? n st (lim/i32-vec-limit))
+           (cond
+             ((fx= mcode 0) t)
+             ((fx= mcode 1) (and (f64< max-n2 1.0e30) (f64> max-n2 1.0e-30)))
+             (t (and (f64< max-n2 1.0e14) (f64> max-n2 1.0e-30)))))))
+
+  ;; True iff a query with squared norm qn2 can safely evaluate against an active slab without f32 overflow.
+  (def query-slab-safe? ((mcode i64) (stride i64) (qn2 f64)) -> bool
+    (and (fx> stride 0)
+         (cond
+           ((fx= mcode 0) t)
+           ((fx= mcode 1) (and (f64< qn2 1.0e30) (f64> qn2 1.0e-30)))
+           (t (f64< qn2 1.0e14)))))
+
+  ;; Writes scaled f32 lanes v[i..dim) * sc into dst[base+i..base+dim) in place.
+  (def- copy-f32-scaled! ((v f32-vec) (i i64) (dim i64) (sc f64) (base i64) (dst !f32-vec)) -> !f32-vec
+    (if (fx>= i dim)
+      dst
+      (copy-f32-scaled! v (fx+ i 1) dim sc base (f32-vec-set dst (fx+ base i) (f64* (f32-vec-ref v i) sc)))))
+
+  ;; Writes raw f32 lanes v[i..dim) into dst[base+i..base+dim) in place.
+  (def- copy-f32-raw! ((v f32-vec) (i i64) (dim i64) (base i64) (dst !f32-vec)) -> !f32-vec
+    (if (fx>= i dim)
+      dst
+      (copy-f32-raw! v (fx+ i 1) dim base (f32-vec-set dst (fx+ base i) (f32-vec-ref v i)))))
+
+  ;; Writes negated f32 lanes -v[i..dim) into dst[i..dim) in place.
+  (def- copy-f32-neg! ((v f32-vec) (i i64) (dim i64) (dst !f32-vec)) -> !f32-vec
+    (if (fx>= i dim)
+      dst
+      (copy-f32-neg! v (fx+ i 1) dim (f32-vec-set dst i (f64- 0.0 (f32-vec-ref v i))))))
+
+  ;; Populates reusable query-form buffer out (length dim+1) for f32-beam-search / f32-vec-dot-batch.
+  ;; Cosine: [-q*qinv, 0.0]; IP: [-q, 0.0]; L2: [-2*q, 1.0].
+  (def fill-qform-into! ((v f32-vec) (dim i64) (mcode i64) (qinv f64) (out !f32-vec)) -> !f32-vec
+    (cond
+      ((fx= mcode 0) (f32-vec-set (copy-f32-scaled! v 0 dim (f64- 0.0 qinv) 0 out) dim 0.0))
+      ((fx= mcode 1) (f32-vec-set (copy-f32-neg! v 0 dim out) dim 0.0))
+      (t (f32-vec-set (copy-f32-scaled! v 0 dim -2.0 0 out) dim 1.0))))
+
+  ;; Allocates a fresh query-form f32-vec of length dim+1 for node/query v.
+  (def make-qform ((v f32-vec) (dim i64) (mcode i64) (qinv f64)) -> f32-vec
+    (fill-qform-into! v dim mcode qinv (f32-vec-make (fx+ dim 1) 0.0)))
+
+  ;; Packs one augmented vector row (stride dim+1) into contiguous slab starting at lane base.
+  ;; Cosine: [v*inv, 0.0]; IP: [v, 0.0]; L2: [v, ||v||^2].
+  (def pack-slab-row! ((v f32-vec) (dim i64) (mcode i64) (sq f64) (inv f64) (base i64) (slab !f32-vec)) -> !f32-vec
+    (cond
+      ((fx= mcode 0) (f32-vec-set (copy-f32-scaled! v 0 dim inv base slab) (fx+ base dim) 0.0))
+      ((fx= mcode 1) (f32-vec-set (copy-f32-raw! v 0 dim base slab) (fx+ base dim) 0.0))
+      (t (f32-vec-set (copy-f32-raw! v 0 dim base slab) (fx+ base dim) sq))))
+
+  ;; Packs all n vectors into contiguous f32 slab rows [i..n).
+  (def- pack-slab-loop ((vecs (vec f32-vec)) (n2 f64-vec) (invs f64-vec) (mcode i64)
+                        (i i64) (n i64) (dim i64) (st i64) (slab !f32-vec)) -> f32-vec
+    (if (fx>= i n)
+      slab
+      (let (((s1 !f32-vec) (pack-slab-row! (vec-ref vecs i) dim mcode (f64-vec-ref n2 i) (f64-vec-ref invs i) (fx* i st) slab)))
+        (pack-slab-loop vecs n2 invs mcode (fx+ i 1) n dim st s1))))
+
+  ;; Adds the lanes of v[j..dim) into the f64 accumulator acc (L2 slab centering).
+  (def- add-lanes! ((v f32-vec) (j i64) (dim i64) (acc !f64-vec)) -> !f64-vec
+    (if (fx>= j dim)
+      acc
+      (add-lanes! v (fx+ j 1) dim (f64-vec-set acc j (f64+ (f64-vec-ref acc j) (f32-vec-ref v j))))))
+
+  ;; Sums vecs[i..n) lane-wise into acc.
+  (def- sum-vecs! ((vecs (vec f32-vec)) (i i64) (n i64) (dim i64) (acc !f64-vec)) -> !f64-vec
+    (if (fx>= i n) acc (sum-vecs! vecs (fx+ i 1) n dim (add-lanes! (vec-ref vecs i) 0 dim acc))))
+
+  ;; Writes the f32-rounded mean sums[j]/n into mu[j..dim).
+  (def- mean-lanes! ((sums &f64-vec) (j i64) (dim i64) (nf f64) (mu !f32-vec)) -> f32-vec
+    (if (fx>= j dim) mu (mean-lanes! sums (fx+ j 1) dim nf (f32-vec-set mu j (f64/ (f64-vec-ref sums j) nf)))))
+
+  ;; Squared L2 norm of v - mu over lanes [j..dim) in f64.
+  (def- centered-n2 ((v f32-vec) (mu f32-vec) (j i64) (dim i64) (acc f64)) -> f64
+    (if (fx>= j dim)
+      acc
+      (let ((d (f64- (f32-vec-ref v j) (f32-vec-ref mu j))))
+        (centered-n2 v mu (fx+ j 1) dim (f64+ acc (f64* d d))))))
+
+  ;; Largest centered squared norm over vecs[i..n).
+  (def- max-centered-n2 ((vecs (vec f32-vec)) (mu f32-vec) (i i64) (n i64) (dim i64) (mx f64)) -> f64
+    (if (fx>= i n)
+      mx
+      (let ((c (centered-n2 (vec-ref vecs i) mu 0 dim 0.0)))
+        (max-centered-n2 vecs mu (fx+ i 1) n dim (if (f64> c mx) c mx)))))
+
+  ;; Writes centered lanes v[i..dim) - mu into dst[base+i..base+dim) in place.
+  (def- copy-f32-centered! ((v f32-vec) (mu f32-vec) (i i64) (dim i64) (base i64) (dst !f32-vec)) -> !f32-vec
+    (if (fx>= i dim)
+      dst
+      (copy-f32-centered! v mu (fx+ i 1) dim base (f32-vec-set dst (fx+ base i) (f64- (f32-vec-ref v i) (f32-vec-ref mu i))))))
+
+  ;; Packs centered L2 rows [v - mu, ||v - mu||^2] for vecs[i..n).
+  (def- pack-l2c-loop ((vecs (vec f32-vec)) (mu f32-vec) (i i64) (n i64) (dim i64) (st i64) (slab !f32-vec)) -> f32-vec
+    (if (fx>= i n)
+      slab
+      (let* ((v (vec-ref vecs i))
+             (base (fx* i st))
+             ((s1 !f32-vec) (copy-f32-centered! v mu 0 dim base slab)))
+        (pack-l2c-loop vecs mu (fx+ i 1) n dim st (f32-vec-set s1 (fx+ base dim) (centered-n2 v mu 0 dim 0.0))))))
+
+  ;; Lane of the L2 slab center row (row n, holding the f32 mean vector after the n data rows).
+  (def slab-center-base ((n i64) (stride i64)) -> i64
+    (fx* n stride))
+
+  ;; Builds the mean-centered L2 slab (translation invariant: no ||a||^2 + ||b||^2 - 2ab offset cancellation).
+  (def- build-slab-l2 ((vecs (vec f32-vec)) (n i64) (dim i64) (m0 i64)) -> (pair f32-vec i64)
+    (let ((st (fx+ dim 1)))
+      (if (or (fx<= n 0) (fx> m0 512) (not (lim/safe-mul-le? (fx+ n 1) st (lim/i32-vec-limit))))
+        (cons (f32-vec-make 0 0.0) 0)
+        (let* (((sums !f64-vec) (sum-vecs! vecs 0 n dim (lim/f64-vec-zeros dim)))
+               (mu (mean-lanes! sums 0 dim (f64 n) (f32-vec-make dim 0.0)))
+               (cmax (max-centered-n2 vecs mu 0 n dim 0.0)))
+          (if (not (and (f64< cmax 1.0e14) (f64> cmax 1.0e-30)))
+            (cons (f32-vec-make 0 0.0) 0)
+            (let (((s0 !f32-vec) (copy-f32-raw! mu 0 dim (fx* n st) (f32-vec-make (fx* (fx+ n 1) st) 0.0))))
+              (cons (pack-l2c-loop vecs mu 0 n dim st s0) st)))))))
+
+  ;; Accumulates inv_i * v_i[j] into sums[0..dim) for cosine cone tightness detection (M3).
+  (def- add-norm-lanes! ((v f32-vec) (inv f64) (j i64) (dim i64) (sums !f64-vec)) -> !f64-vec
+    (if (fx>= j dim) sums
+      (add-norm-lanes! v inv (fx+ j 1) dim
+                       (f64-vec-set sums j (f64+ (f64-vec-ref sums j) (f64* (f32-vec-ref v j) inv))))))
+
+  ;; Sums normalized unit vectors across vecs[i..n) into sums[0..dim).
+  (def- sum-norm-vecs! ((vecs (vec f32-vec)) (invs f64-vec) (i i64) (n i64) (dim i64) (sums !f64-vec)) -> !f64-vec
+    (if (fx>= i n) sums
+      (let ((inv (f64-vec-ref invs i)))
+        (sum-norm-vecs! vecs invs (fx+ i 1) n dim
+                        (if (f64= inv 0.0) sums (add-norm-lanes! (vec-ref vecs i) inv 0 dim sums))))))
+
+  ;; Squared norm of mean normalized direction (1/n * sum u_i); near 1.0 iff cosine corpus lies in a tight near-dup cone.
+  (def- mean-norm2 ((sums &f64-vec) (j i64) (dim i64) (inv-n f64) (acc f64)) -> f64
+    (if (fx>= j dim) acc
+      (let ((m (f64* (f64-vec-ref sums j) inv-n)))
+        (mean-norm2 sums (fx+ j 1) dim inv-n (f64+ acc (f64* m m))))))
+
+  ;; True iff normalized cosine rows cluster in a tight cone (||mean_u||^2 > 0.9) where f32 1-cos loses precision.
+  (def- cosine-tight-cone? ((vecs (vec f32-vec)) (invs f64-vec) (n i64) (dim i64)) -> bool
+    (if (fx<= n 1) nil
+      (let (((sums !f64-vec) (sum-norm-vecs! vecs invs 0 n dim (lim/f64-vec-zeros dim))))
+        (f64> (mean-norm2 sums 0 dim (f64/ 1.0 (f64 n)) 0.0) 0.9))))
+
+  ;; Builds contiguous augmented row-major f32 slab (stride dim+1) when eligible, returning (slab . stride).
+  ;; L2 slabs are mean-centered with the center stored as an extra row n (never an adjacency target).
+  (def build-slab ((vecs (vec f32-vec)) (n2 f64-vec) (invs f64-vec) (mcode i64)
+                   (n i64) (dim i64) (m0 i64) (max-n2 f64)) -> (pair f32-vec i64)
+    (cond
+      ((fx= mcode 2) (build-slab-l2 vecs n dim m0))
+      ((not (slab-eligible? mcode n dim m0 max-n2)) (cons (f32-vec-make 0 0.0) 0))
+      ((and (fx= mcode 0) (cosine-tight-cone? vecs invs n dim)) (cons (f32-vec-make 0 0.0) 0))
+      (t (let ((st (fx+ dim 1)))
+           (cons (pack-slab-loop vecs n2 invs mcode 0 n dim st (f32-vec-make (fx* n st) 0.0)) st)))))
+
+  ;; Writes -2 * (v[i..dim) - center) into dst[i..dim) in place (center row at slab lane cb).
+  (def- copy-f32-cneg2! ((v f32-vec) (i i64) (dim i64) (slab f32-vec) (cb i64) (dst !f32-vec)) -> !f32-vec
+    (if (fx>= i dim)
+      dst
+      (copy-f32-cneg2! v (fx+ i 1) dim slab cb
+                       (f32-vec-set dst i (f64* -2.0 (f64- (f32-vec-ref v i) (f32-vec-ref slab (fx+ cb i))))))))
+
+  ;; Populates the centered L2 query form [-2*(v - center), 1.0] for a mean-centered L2 slab.
+  (def fill-qform-l2c-into! ((v f32-vec) (dim i64) (slab f32-vec) (cb i64) (out !f32-vec)) -> !f32-vec
+    (f32-vec-set (copy-f32-cneg2! v 0 dim slab cb out) dim 1.0))
+
+  ;; Sums qf[j]^2 over lanes [j..dim) in f64.
+  (def- sum-sq-lanes ((qf &f32-vec) (j i64) (dim i64) (acc f64)) -> f64
+    (if (fx>= j dim) acc (sum-sq-lanes qf (fx+ j 1) dim (f64+ acc (f64* (f32-vec-ref qf j) (f32-vec-ref qf j))))))
+
+  ;; Centered squared norm ||q - center||^2 recovered from a filled centered L2 query form.
+  (def qform-l2c-norm2 ((qf &f32-vec) (dim i64)) -> f64
+    (f64* 0.25 (sum-sq-lanes qf 0 dim 0.0)))
 
   ;; Exact elementwise squared L2 distance fallback avoiding catastrophic cancellation for near-identical vectors.
   (def dist-l2-exact ((a f32-vec) (b f32-vec) (i i64) (dim i64) (acc f64)) -> f64
@@ -226,19 +413,20 @@
     (hnsw-encode-limits idx (hnswconfig-limits (hnswindex-cfg idx))))
 
   ;; Bulk-decodes all n finite f32 vectors via bytes-to-f32-vec, rejecting NaN/Inf via widened f64 norm2.
-  (def- decode-vecs-loop ((s str) (off i64) (i i64) (n i64) (dim i64)
+  (def- decode-vecs-loop ((s str) (off i64) (i i64) (n i64) (dim i64) (max-sq f64)
                           (out (!vec f32-vec)) (n2 !f64-vec) (invs !f64-vec))
-                          -> (res/Result (tuple (vec f32-vec) f64-vec f64-vec) str)
+                          -> (res/Result (tuple (vec f32-vec) f64-vec f64-vec f64) str)
     (if (fx>= i n)
-      (res/Ok (vec out n2 invs))
+      (res/Ok (vec out n2 invs max-sq))
       (let* ((v (bytes-to-f32-vec s (fx+ off (fxshl (fx* i dim) 2)) dim))
              (sq (vec-norm2 v)))
         (if (not (lim/f64-finite? sq))
           (res/Err "hnsw: non-finite vector entry in snapshot")
-          (let* (((out1 (!vec f32-vec)) (vec-set out i v))
+          (let* ((nmax (if (f64> sq max-sq) sq max-sq))
+                 ((out1 (!vec f32-vec)) (vec-set out i v))
                  ((n2-1 !f64-vec) (f64-vec-set n2 i sq))
                  ((invs-1 !f64-vec) (f64-vec-set invs i (inv-norm-of sq))))
-            (decode-vecs-loop s off (fx+ i 1) n dim out1 n2-1 invs-1))))))
+            (decode-vecs-loop s off (fx+ i 1) n dim nmax out1 n2-1 invs-1))))))
 
   ;; Bulk-reads n signed 32-bit integers from s starting at off.
   (def- read-i32-bulk ((s str) (off i64) (n i64)) -> i32-vec
@@ -360,11 +548,16 @@
                    ((res/Err e) (res/Err e))
                    ((res/Ok _)
                     (let ((dv (f32-vec-make 0 0.0)))
-                      (match (decode-vecs-loop data off-vecs 0 n dim (vec-make n dv) (lim/f64-vec-zeros n) (lim/f64-vec-zeros n))
+                      (match (decode-vecs-loop data off-vecs 0 n dim 0.0 (vec-make n dv) (lim/f64-vec-zeros n) (lim/f64-vec-zeros n))
                         ((res/Err e) (res/Err e))
                         ((res/Ok vt)
-                         (res/Ok (make-hnswindex cfg mcode n dim m m0 max-l ep us
-                                                 (at vt 0) (at vt 1) (at vt 2) nl uoff l0 up))))))))))))))))
+                         (let* ((vs (at vt 0))
+                                (n2s (at vt 1))
+                                (invs (at vt 2))
+                                (max-sq (at vt 3))
+                                (sp (build-slab vs n2s invs mcode n dim m0 max-sq)))
+                           (res/Ok (make-hnswindex cfg mcode n dim m m0 max-l ep us
+                                                   vs (car sp) (cdr sp) max-sq n2s invs nl uoff l0 up)))))))))))))))))
 
   ;; Validates HNSW header fields against SearchLimits and exact snapshot byte size before any allocation.
   (def hnsw-decode-limits ((data str) (raw-lim lim/SearchLimits)) -> (res/Result HnswIndex str)
