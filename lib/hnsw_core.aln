@@ -233,7 +233,48 @@
   (def slab-center-base ((n i64) (stride i64)) -> i64
     (fx* n stride))
 
+  ;; Collects up to s strided sample indices [0..n) and their centered squared norms for L2 cancellation check.
+  (def- sample-l2-vecs! ((vecs (vec f32-vec)) (mu f32-vec) (k i64) (s i64) (n i64) (dim i64)
+                         (idxs !i32-vec) (r2s !f64-vec)) -> (pair i32-vec f64-vec)
+    (if (fx>= k s)
+      (cons idxs r2s)
+      (let* ((vi (fx/ (fx* k n) s))
+             (r2 (centered-n2 (vec-ref vecs vi) mu 0 dim 0.0)))
+        (sample-l2-vecs! vecs mu (fx+ k 1) s n dim (i32-vec-set idxs k vi) (f64-vec-set r2s k r2)))))
+
+  ;; True iff sampled point a has any distinct sampled neighbor b with exact L2 d2 < 1e-4 * (r2_a + r2_b).
+  (def- l2-sample-cancels? ((vecs (vec f32-vec)) (idxs &i32-vec) (r2s &f64-vec) (a i64) (va f32-vec)
+                            (r2a f64) (b i64) (s i64) (dim i64)) -> bool
+    (cond
+      ((fx>= b s) nil)
+      ((fx= a b) (l2-sample-cancels? vecs idxs r2s a va r2a (fx+ b 1) s dim))
+      (t
+       (let* ((vb (vec-ref vecs (i32-vec-ref idxs b)))
+              (d2 (dist-l2-exact va vb 0 dim 0.0)))
+         (if (and (f64> d2 0.0) (f64< d2 (f64* 1.0e-4 (f64+ r2a (f64-vec-ref r2s b)))))
+           t
+           (l2-sample-cancels? vecs idxs r2s a va r2a (fx+ b 1) s dim))))))
+
+  ;; Counts sampled points [a..s) that suffer severe centered-norm f32 cancellation against a distinct neighbor.
+  (def- count-l2-cancel ((vecs (vec f32-vec)) (idxs &i32-vec) (r2s &f64-vec) (a i64) (s i64) (dim i64) (bad i64)) -> i64
+    (if (fx>= a s)
+      bad
+      (let* ((va (vec-ref vecs (i32-vec-ref idxs a)))
+             (r2a (f64-vec-ref r2s a))
+             (hit (l2-sample-cancels? vecs idxs r2s a va r2a 0 s dim)))
+        (count-l2-cancel vecs idxs r2s (fx+ a 1) s dim (if hit (fx+ bad 1) bad)))))
+
+  ;; True iff >= 25% of strided samples lose >= 13 f32 mantissa bits to centered-norm cancellation (outliers/multi-cluster).
+  (def- l2-centered-cancels? ((vecs (vec f32-vec)) (mu f32-vec) (n i64) (dim i64)) -> bool
+    (if (fx<= n 2)
+      nil
+      (let* ((s (lim/min-i64 n 32))
+             (pr (sample-l2-vecs! vecs mu 0 s n dim (i32-vec-make s 0) (lim/f64-vec-zeros s)))
+             (bad (count-l2-cancel vecs (car pr) (cdr pr) 0 s dim 0)))
+        (fx>= (fxshl bad 2) s))))
+
   ;; Builds the mean-centered L2 slab (translation invariant: no ||a||^2 + ||b||^2 - 2ab offset cancellation).
+  ;; Falls back to exact f64 distances when outlier/multi-cluster dynamic range causes centered-norm f32 cancellation.
   (def- build-slab-l2 ((vecs (vec f32-vec)) (n i64) (dim i64) (m0 i64)) -> (pair f32-vec i64)
     (let ((st (fx+ dim 1)))
       (if (or (fx<= n 0) (fx> m0 512) (not (lim/safe-mul-le? (fx+ n 1) st (lim/i32-vec-limit))))
@@ -241,7 +282,8 @@
         (let* (((sums !f64-vec) (sum-vecs! vecs 0 n dim (lim/f64-vec-zeros dim)))
                (mu (mean-lanes! sums 0 dim (f64 n) (f32-vec-make dim 0.0)))
                (cmax (max-centered-n2 vecs mu 0 n dim 0.0)))
-          (if (not (and (f64< cmax 1.0e14) (f64> cmax 1.0e-30)))
+          (if (or (not (and (f64< cmax 1.0e14) (f64> cmax 1.0e-30)))
+                  (l2-centered-cancels? vecs mu n dim))
             (cons (f32-vec-make 0 0.0) 0)
             (let (((s0 !f32-vec) (copy-f32-raw! mu 0 dim (fx* n st) (f32-vec-make (fx* (fx+ n 1) st) 0.0))))
               (cons (pack-l2c-loop vecs mu 0 n dim st s0) st)))))))
@@ -252,24 +294,77 @@
       (add-norm-lanes! v inv (fx+ j 1) dim
                        (f64-vec-set sums j (f64+ (f64-vec-ref sums j) (f64* (f32-vec-ref v j) inv))))))
 
-  ;; Sums normalized unit vectors across vecs[i..n) into sums[0..dim).
-  (def- sum-norm-vecs! ((vecs (vec f32-vec)) (invs f64-vec) (i i64) (n i64) (dim i64) (sums !f64-vec)) -> !f64-vec
-    (if (fx>= i n) sums
+  ;; Sums normalized unit vectors across vecs[i..n) into sums[0..dim), returning (sums . nonzero-count).
+  (def- sum-norm-vecs! ((vecs (vec f32-vec)) (invs f64-vec) (i i64) (n i64) (dim i64) (nz i64) (sums !f64-vec))
+                       -> (pair f64-vec i64)
+    (if (fx>= i n)
+      (cons sums nz)
       (let ((inv (f64-vec-ref invs i)))
-        (sum-norm-vecs! vecs invs (fx+ i 1) n dim
-                        (if (f64= inv 0.0) sums (add-norm-lanes! (vec-ref vecs i) inv 0 dim sums))))))
+        (if (f64= inv 0.0)
+          (sum-norm-vecs! vecs invs (fx+ i 1) n dim nz sums)
+          (sum-norm-vecs! vecs invs (fx+ i 1) n dim (fx+ nz 1) (add-norm-lanes! (vec-ref vecs i) inv 0 dim sums))))))
 
-  ;; Squared norm of mean normalized direction (1/n * sum u_i); near 1.0 iff cosine corpus lies in a tight near-dup cone.
+  ;; Squared norm of mean normalized direction (1/nz * sum u_i); near 1.0 iff non-zero rows lie in a tight cone.
   (def- mean-norm2 ((sums &f64-vec) (j i64) (dim i64) (inv-n f64) (acc f64)) -> f64
     (if (fx>= j dim) acc
       (let ((m (f64* (f64-vec-ref sums j) inv-n)))
         (mean-norm2 sums (fx+ j 1) dim inv-n (f64+ acc (f64* m m))))))
 
-  ;; True iff normalized cosine rows cluster in a tight cone (||mean_u||^2 > 0.9) where f32 1-cos loses precision.
+  ;; Collects up to s strided non-zero sample indices [0..n) into idxs, returning (idxs . count).
+  (def- sample-cos-nz! ((invs f64-vec) (k i64) (s i64) (n i64) (cnt i64) (idxs !i32-vec)) -> (pair i32-vec i64)
+    (if (fx>= k s)
+      (cons idxs cnt)
+      (let ((vi (fx/ (fx* k n) s)))
+        (if (f64= (f64-vec-ref invs vi) 0.0)
+          (sample-cos-nz! invs (fx+ k 1) s n cnt idxs)
+          (sample-cos-nz! invs (fx+ k 1) s n (fx+ cnt 1) (i32-vec-set idxs cnt vi))))))
+
+  ;; True iff sampled non-zero vector a has a distinct sampled neighbor b with 1 - cos(a, b) in (1e-12, 1e-4).
+  (def- cos-sample-tight? ((vecs (vec f32-vec)) (invs f64-vec) (idxs &i32-vec) (a i64) (va f32-vec)
+                           (inva f64) (b i64) (cnt i64)) -> bool
+    (cond
+      ((fx>= b cnt) nil)
+      ((fx= a b) (cos-sample-tight? vecs invs idxs a va inva (fx+ b 1) cnt))
+      (t
+       (let* ((ib (i32-vec-ref idxs b))
+              (d (f64- 1.0 (f64* (f32-vec-dot va (vec-ref vecs ib)) (f64* inva (f64-vec-ref invs ib))))))
+         (if (and (f64> d 1.0e-12) (f64< d 1.0e-4))
+           t
+           (cos-sample-tight? vecs invs idxs a va inva (fx+ b 1) cnt))))))
+
+  ;; Counts sampled non-zero vectors [a..cnt) that sit inside a tight near-duplicate cosine cone.
+  (def- count-cos-tight ((vecs (vec f32-vec)) (invs f64-vec) (idxs &i32-vec) (a i64) (cnt i64) (bad i64)) -> i64
+    (if (fx>= a cnt)
+      bad
+      (let* ((ia (i32-vec-ref idxs a))
+             (hit (cos-sample-tight? vecs invs idxs a (vec-ref vecs ia) (f64-vec-ref invs ia) 0 cnt)))
+        (count-cos-tight vecs invs idxs (fx+ a 1) cnt (if hit (fx+ bad 1) bad)))))
+
+  ;; True iff normalized cosine rows cluster in one or more tight cones (global mean or multi-cone sample) where f32 loses precision.
   (def- cosine-tight-cone? ((vecs (vec f32-vec)) (invs f64-vec) (n i64) (dim i64)) -> bool
-    (if (fx<= n 1) nil
-      (let (((sums !f64-vec) (sum-norm-vecs! vecs invs 0 n dim (lim/f64-vec-zeros dim))))
-        (f64> (mean-norm2 sums 0 dim (f64/ 1.0 (f64 n)) 0.0) 0.9))))
+    (if (fx<= n 1)
+      nil
+      (let* ((pr (sum-norm-vecs! vecs invs 0 n dim 0 (lim/f64-vec-zeros dim)))
+             (sums (car pr))
+             (nz (cdr pr)))
+        (cond
+          ((fx<= nz 1) nil)
+          ((f64> (mean-norm2 sums 0 dim (f64/ 1.0 (f64 nz)) 0.0) 0.9) t)
+          (t
+           (let* ((s (lim/min-i64 n 32))
+                  (sp (sample-cos-nz! invs 0 s n 0 (i32-vec-make s 0)))
+                  (cnt (cdr sp)))
+             (and (fx>= cnt 2)
+                  (fx>= (fxshl (count-cos-tight vecs invs (car sp) 0 cnt 0) 2) cnt))))))))
+
+  ;; True iff any non-zero vector in n2[i..n) has squared norm <= 1e-30 (risk of f32 product underflow in IP slab).
+  (def- ip-has-tiny-norm? ((n2 f64-vec) (i i64) (n i64)) -> bool
+    (if (fx>= i n)
+      nil
+      (let ((sq (f64-vec-ref n2 i)))
+        (if (and (f64> sq 0.0) (not (f64> sq 1.0e-30)))
+          t
+          (ip-has-tiny-norm? n2 (fx+ i 1) n)))))
 
   ;; Builds contiguous augmented row-major f32 slab (stride dim+1) when eligible, returning (slab . stride).
   ;; L2 slabs are mean-centered with the center stored as an extra row n (never an adjacency target).
@@ -279,6 +374,7 @@
       ((fx= mcode 2) (build-slab-l2 vecs n dim m0))
       ((not (slab-eligible? mcode n dim m0 max-n2)) (cons (f32-vec-make 0 0.0) 0))
       ((and (fx= mcode 0) (cosine-tight-cone? vecs invs n dim)) (cons (f32-vec-make 0 0.0) 0))
+      ((and (fx= mcode 1) (ip-has-tiny-norm? n2 0 n)) (cons (f32-vec-make 0 0.0) 0))
       (t (let ((st (fx+ dim 1)))
            (cons (pack-slab-loop vecs n2 invs mcode 0 n dim st (f32-vec-make (fx* n st) 0.0)) st)))))
 
