@@ -518,7 +518,8 @@
     (cond
       ((not (fx= (len db-uuid) 16)) (res/Err (dbt/DbErrConstraint "seg db-uuid must be 16 bytes")))
       ((null txns) (res/Err (dbt/DbErrConstraint "cannot encode empty WAL segment")))
-      ((fx< seg-id 0) (res/Err (dbt/DbErrRange "seg-id must be non-negative")))
+      ((fx< epoch 1) (res/Err (dbt/DbErrRange "epoch must be >= 1")))
+      ((or (fx< seg-id 0) (fx> seg-id 4294967295)) (res/Err (dbt/DbErrRange "seg-id must fit in u32")))
       (t
        (match (dbt/enc-u60 epoch)
          ((res/Err e) (res/Err e))
@@ -763,6 +764,8 @@
          (res/Err (dbt/DbErrCorruptWal off "live WAL bad frame magic")))
         ((not (fx= (bytes-u32-at s (fx+ off 28)) (dbt/crc32c (sub s off (fx+ off 28)))))
          (res/Err (dbt/DbErrCorruptWal off "live WAL frame header crc32c mismatch")))
+        ((or (not (fx= (at s (fx+ off 5)) 0)) (not (fx= (at s (fx+ off 6)) 0)) (not (fx= (at s (fx+ off 7)) 0)))
+         (res/Err (dbt/DbErrCorruptWal off "live WAL frame nonzero reserved bytes")))
         (t
          (let* ((op (at s (fx+ off 4)))
                 (plen (bytes-u32-at s (fx+ off 24)))

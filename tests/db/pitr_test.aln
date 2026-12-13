@@ -734,6 +734,36 @@
                           (and gone1 gone2 has-lwm (fx>= recl 3072))))))))
     (and ok-m2-mid ok-m2-exact ok-m1-refuse ok-h4-p3)))
 
+;; Build one ADBF WAL frame with explicit reserved byte rsv for parity testing against wal-replay.
+(def- mk-adbf-rsv ((op i64) (rsv i64) (lsn i64) (tx-id i64)) -> str
+  (let* ((hdr (cat "ADBF" (bytes-byte op) (bytes-byte rsv) (bytes-byte 0) (bytes-byte 0)
+                   (bytes-u64 lsn) (bytes-u64 tx-id) (dbt/enc-u32 0)))
+         (body (cat hdr (dbt/enc-u32 (dbt/crc32c hdr)))))
+    (cat body (dbt/enc-u32 (dbt/crc32c body)))))
+
+;; Regression: seg-id u32 overflow, epoch < 1, and nonzero reserved op bytes in live ADBW frames fail closed.
+(def- test-pitr-regressions-hdr ((work str)) -> bool (!io !fs !fs-ro !try)
+  (let* ((uuid "pitr-reg-hdr-001")
+         (txn (pitr/make-pitrtxnrecord 1 1 1 1000 "dummy"))
+         (ok-seg-hi (chk "pitr-seg-id-u32-overflow-rejected"
+                      (err-has-p (pitr/pitr-encode-wal-seg uuid 1 4294967296 (list txn)) "u32")))
+         (ok-ep0 (chk "pitr-epoch-zero-rejected"
+                   (err-has-p (pitr/pitr-encode-wal-seg uuid 0 1 (list txn)) "epoch")))
+         (db-dir (cat work "/rsv_db"))
+         (arch-dir (cat work "/rsv_arch"))
+         (d0 (match (stor/disk-db-create db-dir uuid (stor/DurableWalBuffered) 1000 1048576)
+               ((res/Ok d) d) ((res/Err e) (error (dbt/db-err-msg e)))))
+         (ep (stor/diskdb-epoch d0))
+         (wpath (cat db-dir "/wal." (str ep) ".adbw"))
+         (orig (read-file wpath))
+         (lsn (st/dbsnap-lsn (stor/diskdb-snap d0)))
+         (tx (fx+ (st/dbsnap-tx-id (stor/diskdb-snap d0)) 1))
+         (_w (write-file wpath (cat orig (mk-adbf-rsv 1 1 (fx+ lsn 1) tx) (mk-adbf-rsv 4 0 (fx+ lsn 2) tx))))
+         (ok-rsv (chk "pitr-archive-disk-wal-rejects-nonzero-reserved-bytes"
+                   (err-has-p (pitr/pitr-archive-disk-wal d0 arch-dir 1 0 1000) "reserved")))
+         (_c (stor/disk-db-close d0)))
+    (and ok-seg-hi ok-ep0 ok-rsv)))
+
 ;; Run all PITR and unified vacuum torture suites inside fresh scratch directories.
 (def main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((ok1 (in-storage-scratch "e2e" test-pitr-e2e))
@@ -743,7 +773,8 @@
          (ok5 (in-storage-scratch "regvac" test-pitr-regressions-vac))
          (ok6 (in-storage-scratch "m10live" test-pitr-live-disk-wal))
          (ok7 (in-storage-scratch "regr2" test-pitr-regressions-r2))
-         (ok8 (in-storage-scratch "regm2" test-pitr-regressions-m2)))
-    (if (and ok1 ok2 ok3 ok4 ok5 ok6 ok7 ok8)
+         (ok8 (in-storage-scratch "regm2" test-pitr-regressions-m2))
+         (ok9 (in-storage-scratch "reghdr" test-pitr-regressions-hdr)))
+    (if (and ok1 ok2 ok3 ok4 ok5 ok6 ok7 ok8 ok9)
       (let ((_ (print "ALL PITR TESTS PASSED"))) 0)
       (let ((_ (print "PITR TESTS FAILED"))) 1))))

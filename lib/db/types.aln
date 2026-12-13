@@ -444,6 +444,15 @@
          ((res/Err e) (res/Err e))
          ((res/Ok out) (res/Ok (cat (bytes-byte 5) out)))))))
 
+  ;; True when byte b may appear in a canonical ASCII decimal/scientific float literal.
+  (def- real-byte-p ((b i64)) -> bool
+    (or (and (fx>= b 48) (fx<= b 57))
+        (fx= b 46) (fx= b 45) (fx= b 43) (fx= b 101) (fx= b 69)))
+
+  ;; True when s[i..n) holds only ASCII float literal characters (rejects comments, whitespace, and Lisp syntax).
+  (def- real-bytes-ok-p ((s str) (i i64) (n i64)) -> bool
+    (or (fx>= i n) (and (real-byte-p (at s i)) (real-bytes-ok-p s (fx+ i 1) n))))
+
   ;; Decode a tagged DbVal at byte offset off, returning (DbVal . next-off).
   (def dec-dbval ((s str) (off i64)) -> (res/Result (pair DbVal i64) DbErr)
     (if (or (fx< off 0) (fx>= off (len s)))
@@ -468,17 +477,21 @@
            (match (dec-str s p)
              ((res/Err e) (res/Err e))
              ((res/Ok pr)
-              (let ((f (try-parse-lisp (car pr))))
-                (if (and (vecp f) (fx= (vec-len f) 2) (eq (vec-ref f 0) 'ok))
-                  (let ((forms (vec-ref f 1)))
-                    (if (and (pairp forms) (null (cdr forms))
-                             (or (f64p (car forms)) (numberp (car forms))))
-                      (let ((fv (f64 (car forms))))
-                        (if (not (db-f64-finite-p fv))
-                          (res/Err (DbErrConstraint "dec-dbval non-finite float rejected"))
-                          (res/Ok (cons (DbReal fv) (cdr pr)))))
-                      (res/Err (DbErrRange "dec-dbval invalid real"))))
-                  (res/Err (DbErrRange "dec-dbval invalid real")))))))
+              (let* ((rs (car pr))
+                     (rn (len rs)))
+                (if (or (fx= rn 0) (fx> rn 64) (not (real-bytes-ok-p rs 0 rn)))
+                  (res/Err (DbErrRange "dec-dbval invalid real"))
+                  (let ((f (try-parse-lisp rs)))
+                    (if (and (vecp f) (fx= (vec-len f) 2) (eq (vec-ref f 0) 'ok))
+                      (let ((forms (vec-ref f 1)))
+                        (if (and (pairp forms) (null (cdr forms))
+                                 (or (f64p (car forms)) (numberp (car forms))))
+                          (let ((fv (f64 (car forms))))
+                            (if (not (db-f64-finite-p fv))
+                              (res/Err (DbErrConstraint "dec-dbval non-finite float rejected"))
+                              (res/Ok (cons (DbReal fv) (cdr pr)))))
+                          (res/Err (DbErrRange "dec-dbval invalid real"))))
+                      (res/Err (DbErrRange "dec-dbval invalid real")))))))))
           ((fx= tag 4)
            (match (dec-str s p)
              ((res/Err e) (res/Err e))

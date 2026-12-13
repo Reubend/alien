@@ -153,10 +153,21 @@
   (def- i64-range ((n i64) (i i64) (d !i64-vec)) -> i64-vec
     (if (fx>= i n) d (i64-range n (fx+ i 1) (i64-vec-set d i i))))
 
-  ;; True when every vector in data[i..n-1] has length dim.
+  ;; Maximum finite IEEE-754 f32 value (squared norm upper bound for augmented f32 centroid rows).
+  (def- F32-MAX () -> f64 3.4028234663852886e38)
+
+  ;; True when every vector in data[i..n-1] has length dim and all finite lanes.
   (def- data-dims-ok ((data (vec f32-vec)) (dim i64) (i i64)) -> bool
     (or (fx>= i (len data))
-        (and (fx= (f32-vec-len (vec-ref data i)) dim) (data-dims-ok data dim (fx+ i 1)))))
+        (let ((v (vec-ref data i)))
+          (and (fx= (f32-vec-len v) dim) (finite-vec-p v) (data-dims-ok data dim (fx+ i 1))))))
+
+  ;; True when every prepared vector in vs[i..n-1] has a finite squared norm that fits in an f32 norm lane.
+  (def- prepped-norms-ok ((vs (vec f32-vec)) (i i64)) -> bool
+    (or (fx>= i (len vs))
+        (let* ((v (vec-ref vs i))
+               (n2 (f32-vec-dot v v)))
+          (and (f64= (f64- n2 n2) 0.0) (not (f64> n2 (F32-MAX))) (prepped-norms-ok vs (fx+ i 1))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 1. Coarse k-means training (up to 4096 centroids) and SQ8 / SQ2 bounds
@@ -408,36 +419,45 @@
            (id-len (i64-vec-len ids)))
       (cond
         ((or (fx< dim 1) (fx> dim 65536)) (res/Err (dbt/DbErrRange "compact-build: dim out of range (1..65536)")))
-        ((or (fx< nlist 1) (fx< nprobe 1) (fx< rerank-k 1))
-         (res/Err (dbt/DbErrRange "compact-build: nlist, nprobe, and rerank-k must be >= 1")))
+        ((or (fx< nlist 1) (fx< nprobe 1) (fx< rerank-k 1) (fx> rerank-k 1000000))
+         (res/Err (dbt/DbErrRange "compact-build: nlist/nprobe must be >= 1 and rerank-k in 1..1000000")))
+        ((fx> n 16777216)
+         (res/Err (dbt/DbErrRange "compact-build: data length exceeds 16777216")))
         ((and (fx> id-len 0) (not (fx= id-len n)))
          (res/Err (dbt/DbErrRange "compact-build: non-empty ids length does not match data length")))
         ((not (data-dims-ok data dim 0))
-         (res/Err (dbt/DbErrRange "compact-build: vector dimension mismatch")))
+         (res/Err (dbt/DbErrRange "compact-build: vector dimension mismatch or non-finite lane")))
         (t
          (let* ((mc (compact-metric-code metric))
                 (mode-c (compact-mode-code mode))
-                (vs (prep-all mc data (fx- n 1) nil))
-                (cb (compact-code-bytes mode-c dim))
-                (rw (compact-row-width dim))
-                (nl (imax 1 (imin 4096 (imin nlist (imax 1 n)))))
-                (tr (sample-vecs vs 8192))
-                (cents (compact-train-cents tr nl dim rw))
-                (sqp (cond
-                       ((fx= mode-c 1) (compact-train-sq8 tr dim))
-                       ((fx= mode-c 2) (compact-train-sq2 tr cents nl dim rw))
-                       (t (cons (f32-vec-make 0 0.0) (f32-vec-make 0 0.0)))))
-                (asg (if (fx= nl 1) (i32-vec-make n 0)
-                       (assign-vec-loop (compact-f64-zeros (fx+ nl 16)) cents nl dim rw vs 0 n
-                         (i32-vec-make 0 0) (u8-vec-make 0 0) (i32-vec-make n 0))))
-                (offs (compact-prefix-offs (count-lists asg 0 n (i64-vec-make nl 0)) 0 0 (i64-vec-make (fx+ nl 1) 0)))
-                (in-ids (if (fx= id-len n) ids (i64-range n 0 (i64-vec-make n 0))))
-                (placed (build-place-loop vs asg in-ids mode-c cents (car sqp) (cdr sqp) dim cb rw 0 n
-                          (compact-copy-i64 offs 0 (i64-vec-make (fx+ nl 1) 0))
-                          (i64-vec-make n 0) (i32-vec-make n 0) (u8-vec-make (fx* n cb) 0))))
-           (res/Ok (make-compactvecindex metric mc mode mode-c dim cb n nl (imax 1 (imin nprobe nl))
-                     (imax 1 rerank-k) rw cents offs (placed-ids placed) (placed-rows placed) (placed-codes placed)
-                     (car sqp) (cdr sqp) 0 (u8-vec-make 0 0))))))))
+                (vs (prep-all mc data (fx- n 1) nil)))
+           (if (not (prepped-norms-ok vs 0))
+             (res/Err (dbt/DbErrRange "compact-build: vector norm overflows f32 centroid lane"))
+             (let* ((cb (compact-code-bytes mode-c dim))
+                    (rw (compact-row-width dim))
+                    (nl (imax 1 (imin 4096 (imin nlist (imax 1 n)))))
+                    (tr (sample-vecs vs 8192))
+                    (cents (compact-train-cents tr nl dim rw))
+                    (sqp (cond
+                           ((fx= mode-c 1) (compact-train-sq8 tr dim))
+                           ((fx= mode-c 2) (compact-train-sq2 tr cents nl dim rw))
+                           (t (cons (f32-vec-make 0 0.0) (f32-vec-make 0 0.0))))))
+               (if (or (not (finite-vec-p cents))
+                       (and (fx> mode-c 0)
+                            (or (not (finite-vec-p (car sqp)))
+                                (not (nonneg-finite-f32-p (cdr sqp) 0 dim)))))
+                 (res/Err (dbt/DbErrRange "compact-build: non-finite trained centroids or quantizer bounds"))
+                 (let* ((asg (if (fx= nl 1) (i32-vec-make n 0)
+                               (assign-vec-loop (compact-f64-zeros (fx+ nl 16)) cents nl dim rw vs 0 n
+                                 (i32-vec-make 0 0) (u8-vec-make 0 0) (i32-vec-make n 0))))
+                        (offs (compact-prefix-offs (count-lists asg 0 n (i64-vec-make nl 0)) 0 0 (i64-vec-make (fx+ nl 1) 0)))
+                        (in-ids (if (fx= id-len n) ids (i64-range n 0 (i64-vec-make n 0))))
+                        (placed (build-place-loop vs asg in-ids mode-c cents (car sqp) (cdr sqp) dim cb rw 0 n
+                                  (compact-copy-i64 offs 0 (i64-vec-make (fx+ nl 1) 0))
+                                  (i64-vec-make n 0) (i32-vec-make n 0) (u8-vec-make (fx* n cb) 0))))
+                   (res/Ok (make-compactvecindex metric mc mode mode-c dim cb n nl (imax 1 (imin nprobe nl))
+                             (imax 1 rerank-k) rw cents offs (placed-ids placed) (placed-rows placed) (placed-codes placed)
+                             (car sqp) (cdr sqp) 0 (u8-vec-make 0 0))))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 3. Inspection and tombstones (pure)
