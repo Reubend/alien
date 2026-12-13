@@ -1268,7 +1268,8 @@ function xaAirOptLSrValBits(insts: readonly unknown[], i: bigint, n: bigint, val
   const d = (al_truthy(a0IsVar) ? (defM.get(xaAirVOpArg1(a0)) ?? null) : null);
   if (((!(d === null)) && al_eq(head(d), sym("fix-word")))) {
     const wOp = nth(1n, d);
-    if (al_truthy(xaAirOptLOpTag0P(wOp, tag0M))) {
+    const hasT0Attr = (pairp(tail(tail(d))) ? nth(2n, d) : null);
+    if ((al_truthy(xaAirOptLOpTag0P(wOp, tag0M)) || al_truthy(hasT0Attr))) {
       const cr = xaAirOptLCopyToOp(d0, wOp, "i64", valtbl, tag0M, ci64M, defM, fit61M, subst);
       const next = [nth(4n, cr), allocM, fstore1];
       return xaAirOptLSrInsts(insts, al_wrap((i + 1n)), n, valtbl, blocks, nth(1n, cr), nth(2n, cr), cb1M, notB1M, nth(3n, cr), nth(0n, cr), next, tmpId, xaAirOptLSrAcc(insts, i, ins, acc, chg, true), true);
@@ -1372,10 +1373,10 @@ function xaAirOptLSrFixWord(insts: readonly unknown[], i: bigint, n: bigint, val
     const hasT0 = xaAirOptTagsHasP(attrs, "tag0");
     const nattrs = (al_truthy(hasT0) ? attrs : xaAirOptAttrsSet(attrs, "tag0", true));
     const nins = (al_truthy(hasT0) ? ins : xaAirMkInst(dsts, op, args, facts, isrc, nattrs));
-    const ndef = mapPut(defM, d0, [sym("fix-word"), a0]);
+    const ndef = mapPut(defM, d0, [sym("fix-word"), a0, true]);
     return xaAirOptLSrInsts(insts, al_wrap((i + 1n)), n, valtbl, blocks, tag0M, ci64M, cb1M, notB1M, ndef, subst, ext1, tmpId, xaAirOptLSrAcc(insts, i, nins, acc, chg, (al_truthy(subChg) ? subChg : al_bool((!al_truthy(hasT0))))), (al_truthy(nchgKeep) ? nchgKeep : al_bool((!al_truthy(hasT0)))));
   } else {
-    const ndef = mapPut(defM, d0, [sym("fix-word"), a0]);
+    const ndef = mapPut(defM, d0, [sym("fix-word"), a0, xaAirOptKdAttrTrueP(attrs, "tag0")]);
     return xaAirOptLSrInsts(insts, al_wrap((i + 1n)), n, valtbl, blocks, tag0M, ci64M, cb1M, notB1M, ndef, subst, ext1, tmpId, accKeep, nchgKeep);
   }
 }

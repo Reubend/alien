@@ -1345,14 +1345,19 @@ private fun xaAirRtW1dPvecPart05(): Any? {
                                         listOf("shl", "start", 3L)
                                     )
                                 )
+                            ),
+                            listOf(
+                                "avx",
+                                "i64",
+                                listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_has_avx2_fma")), 0L)
                             )
                         ),
                         listOf(
                             "if",
-                            listOf("or", listOf("==", "has_avx", 0L), listOf("<", "m", 4L)),
-                            listOf("tailcall", "rt_w1x_f64_sum_sse", "cur", "m")
+                            listOf("and", listOf("!=", "avx", 0L), listOf(">=", "m", 4L)),
+                            listOf("tailcall", "rt_w1x_f64_sum_avx", "cur", "m")
                         ),
-                        listOf("tailcall", "rt_w1x_f64_sum_avx", "cur", "m")
+                        listOf("tailcall", "rt_w1x_f64_sum_sse", "cur", "m")
                     )
                 ),
                 listOf(

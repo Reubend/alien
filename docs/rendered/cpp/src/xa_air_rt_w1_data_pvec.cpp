@@ -2346,18 +2346,28 @@ template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
                     sexp(al_sym("shl"), al_sym("start"), int64_t{3})
                   )
                 )
+              ),
+              sexp(
+                al_sym("avx"),
+                al_sym("i64"),
+                sexp(
+                  al_sym("load"),
+                  al_sym("i64"),
+                  sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_has_avx2_fma")),
+                  int64_t{0}
+                )
               )
             ),
             sexp(
               al_sym("if"),
               sexp(
-                al_sym("or"),
-                sexp(al_sym("=="), al_sym("has_avx"), int64_t{0}),
-                sexp(al_sym("<"), al_sym("m"), int64_t{4})
+                al_sym("and"),
+                sexp(al_sym("!="), al_sym("avx"), int64_t{0}),
+                sexp(al_sym(">="), al_sym("m"), int64_t{4})
               ),
-              sexp(al_sym("tailcall"), "rt_w1x_f64_sum_sse", al_sym("cur"), al_sym("m"))
+              sexp(al_sym("tailcall"), "rt_w1x_f64_sum_avx", al_sym("cur"), al_sym("m"))
             ),
-            sexp(al_sym("tailcall"), "rt_w1x_f64_sum_avx", al_sym("cur"), al_sym("m"))
+            sexp(al_sym("tailcall"), "rt_w1x_f64_sum_sse", al_sym("cur"), al_sym("m"))
           )
         ),
         sexp(

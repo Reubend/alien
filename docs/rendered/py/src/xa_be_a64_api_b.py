@@ -3242,7 +3242,7 @@ def xa_be_a64_post_peep(ir, call_use_m, single_ret_p, raw_mv_p):
 
 # Recover the ordered vector inputs of one scalarized fused-subtract lane. None of the erased SSA names may escape.
 # local
-def xa_be_a64_fmls_lane(is_, i, k, ety, dst, off, uses):
+def xa_be_a64_fmls_lane(is_, i, k, ety, dst, off, base_d, uses):
     ia = al_vec_ref(is_, i)
     ib = al_vec_ref(is_, al_wrap((i + 1)))
     ic = al_vec_ref(is_, al_wrap((i + 2)))
@@ -3252,7 +3252,7 @@ def xa_be_a64_fmls_lane(is_, i, k, ety, dst, off, uses):
     b = xa_be_a64_fmls_extract(ib, k, ety, uses)
     c = xa_be_a64_fmls_extract(ic, k, ety, uses)
     sd = xa_be_a64_fmls_single_dst(f, ety, uses)
-    delta = al_wrap((k * (8 if al_equal(ety, "f64") else 4)))
+    delta = al_wrap((base_d + al_wrap((k * (8 if al_equal(ety, "f64") else 4)))))
     if (al_truthy(a) and
         al_truthy(b) and
         al_truthy(c) and
@@ -3297,31 +3297,43 @@ def xa_be_a64_fmls_extract(ins, k, ety, uses):
 
 # Require the same ordered inputs, base and offset for all contiguous lane stores.
 # local
-def xa_be_a64_fmls_lanes_p(is_, i, k, n, ety, dst, off, uses, args):
+def xa_be_a64_fmls_lanes_p(is_, i, k, n, ety, dst, off, base_d, uses, args):
     return (
         True
         if al_num_eq(k, n)
         else (
-            xa_be_a64_fmls_lanes_p(is_, al_wrap((i + 5)), al_wrap((k + 1)), n, ety, dst, off, uses, args)
-            if al_equal(xa_be_a64_fmls_lane(is_, i, k, ety, dst, off, uses), args)
+            xa_be_a64_fmls_lanes_p(is_, al_wrap((i + 5)), al_wrap((k + 1)), n, ety, dst, off, base_d, uses, args)
+            if al_equal(xa_be_a64_fmls_lane(is_, i, k, ety, dst, off, base_d, uses), args)
             else None
         )
     )
 
-# Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector.
+# Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector,
+# preserving non-zero folded `l.storex` base displacements (e.g. +11 header offset) via an `l.add` offset op.
 # local
-def xa_be_a64_fmls_group(is_, i, vt, uses):
+def xa_be_a64_fmls_group(is_, i, vt, uses, tid):
     f = al_vec_ref(is_, al_wrap((i + 3)))
     st = al_vec_ref(is_, al_wrap((i + 4)))
     sa = xa_air_inst_args(st)
     ety = xa_air_v_dst_type(head(xa_air_inst_dsts(f)))
     n = (2 if al_equal(ety, "f64") else (4 if al_equal(ety, "f32") else 0))
     ty = [sym("vec"), ety, n]
-    dst = nth(1, sa)
-    off = nth(2, sa)
+    has_st = (
+        al_equal(xa_air_inst_op(st), "l.storex") and
+        (al_bool(al_num_eq(xa_list_len(sa), 6)) and al_eq(xa_air_v_op_tag(nth(4, sa)), sym("imm-i")))
+    )
+    dst = (nth(1, sa) if al_truthy(has_st) else None)
+    off = (nth(2, sa) if al_truthy(has_st) else None)
+    base_d = (xa_air_v_op_arg1(nth(4, sa)) if al_truthy(has_st) else -1)
     as_ = (
-        xa_be_a64_fmls_lane(is_, i, 0, ety, dst, off, uses)
-        if ((n > 0) and
+        xa_be_a64_fmls_lane(is_, i, 0, ety, dst, off, base_d, uses)
+        if (al_truthy(has_st) and
+            numberp(base_d) and
+            (not f64p(base_d)) and
+            al_truthy(xa_air_l_fixnum_fits(base_d)) and
+            (base_d >= 0) and
+            (base_d <= 4095) and
+            (n > 0) and
             (al_wrap((i + al_wrap((n * 5)))) <= al_len(is_)) and
             al_truthy(xa_air_v_type_is_p(xa_air_v_op_type(dst, vt), "val")) and
             al_truthy(xa_air_v_type_is_p(xa_air_v_op_type(off, vt), "i64")))
@@ -3331,18 +3343,42 @@ def xa_be_a64_fmls_group(is_, i, vt, uses):
         al_truthy(xa_air_type_eq_p(xa_air_v_op_type(nth(0, as_), vt), ty)) and
         al_truthy(xa_air_type_eq_p(xa_air_v_op_type(nth(1, as_), vt), ty)) and
         al_truthy(xa_air_type_eq_p(xa_air_v_op_type(nth(2, as_), vt), ty)) and
-        al_truthy(xa_be_a64_fmls_lanes_p(is_, al_wrap((i + 5)), 1, n, ety, dst, off, uses, as_))):
+        al_truthy(xa_be_a64_fmls_lanes_p(is_, al_wrap((i + 5)), 1, n, ety, dst, off, base_d, uses, as_))):
         nm = xa_air_v_dst_name(head(xa_air_inst_dsts(f)))
         op = xa_air_mk_inst([[nm, ty]], "v.a64.fmls", as_, None, xa_air_inst_src(f), None)
-        ss = xa_air_mk_inst(
-            None,
-            "v.store",
-            [[sym("imm-type"), ty], dst, off, [sym("var"), nm]],
-            None,
-            None,
-            None
-        )
-        return [al_wrap((n * 5)), op, ss]
+        if al_num_eq(base_d, 0):
+            ss = xa_air_mk_inst(
+                None,
+                "v.store",
+                [[sym("imm-type"), ty], dst, off, [sym("var"), nm]],
+                None,
+                None,
+                None
+            )
+            return cons(tid, [al_wrap((n * 5)), op, ss])
+        elif al_eq(xa_air_v_op_tag(off), sym("imm-i")):
+            ss = xa_air_mk_inst(
+                None,
+                "v.store",
+                [[sym("imm-type"), ty], dst, [sym("imm-i"), (xa_air_v_op_arg1(off) + base_d)], [sym("var"), nm]],
+                None,
+                None,
+                None
+            )
+            return cons(tid, [al_wrap((n * 5)), op, ss])
+        else:
+            fr = xa_air_opt_fresh_var("_a64_fmls_off_", tid, vt)
+            onm = head(fr)
+            oa = xa_air_mk_inst([[onm, "i64"]], "l.add", [off, [sym("imm-i"), base_d]], None, None, None)
+            ss = xa_air_mk_inst(
+                None,
+                "v.store",
+                [[sym("imm-type"), ty], dst, [sym("var"), onm], [sym("var"), nm]],
+                None,
+                None,
+                None
+            )
+            return cons(tail(fr), [al_wrap((n * 5)), oa, op, ss])
     else:
         return None
 
@@ -3359,7 +3395,7 @@ def xa_be_a64_fmls_candidate_p(is_, i):
 
 # Rebuild only changed blocks, and compute function-wide use counts lazily on the first candidate.
 # local
-def xa_be_a64_fmls_walk(bs, b, i, vt, uses, changed):
+def xa_be_a64_fmls_walk(bs, b, i, vt, uses, tid, changed):
     if al_num_eq(b, al_len(bs)):
         if al_truthy(changed):
             return bs
@@ -3369,15 +3405,16 @@ def xa_be_a64_fmls_walk(bs, b, i, vt, uses, changed):
         blk = al_vec_ref(bs, b)
         is_ = xa_air_blk_insts(blk)
         if al_num_eq(i, al_len(is_)):
-            return xa_be_a64_fmls_walk(bs, al_wrap((b + 1)), 0, vt, uses, changed)
+            return xa_be_a64_fmls_walk(bs, al_wrap((b + 1)), 0, vt, uses, tid, changed)
         elif (not al_truthy(xa_be_a64_fmls_candidate_p(is_, i))):
-            return xa_be_a64_fmls_walk(bs, b, al_wrap((i + 1)), vt, uses, changed)
+            return xa_be_a64_fmls_walk(bs, b, al_wrap((i + 1)), vt, uses, tid, changed)
         else:
             um = (uses if al_truthy(uses) else xa_air_opt_count_uses_blks(bs, 0, al_len(bs), {}))
-            r = xa_be_a64_fmls_group(is_, i, vt, um)
-            if (r is None):
-                return xa_be_a64_fmls_walk(bs, b, al_wrap((i + 1)), vt, um, changed)
+            gr = xa_be_a64_fmls_group(is_, i, vt, um, tid)
+            if (gr is None):
+                return xa_be_a64_fmls_walk(bs, b, al_wrap((i + 1)), vt, um, tid, changed)
             else:
+                r = tail(gr)
                 out = xa_be_a64_fmls_replace(is_, i, r)
                 bb = xa_air_mk_blk(
                     b,
@@ -3387,7 +3424,7 @@ def xa_be_a64_fmls_walk(bs, b, i, vt, uses, changed):
                     xa_air_blk_term(blk),
                     xa_air_blk_attrs(blk)
                 )
-                return xa_be_a64_fmls_walk(vec_set(bs, b, bb), b, al_wrap((i + 2)), vt, um, True)
+                return xa_be_a64_fmls_walk(vec_set(bs, b, bb), b, al_wrap((i + xa_list_len(tail(r)))), vt, um, head(gr), True)
 
 # Replace the verified run and retain the surrounding instruction order.
 # local
@@ -3395,9 +3432,9 @@ def xa_be_a64_fmls_replace(is_, i, r):
     return xa_air_list_to_vec(
         xa_rev_prepend(
             xa_air_opt_vec_to_rev_list(is_, 0, i, None),
-            cons(
-                nth(1, r),
-                cons(nth(2, r), reverse(xa_air_opt_vec_to_rev_list(is_, al_wrap((i + head(r))), al_len(is_), None)))
+            xa_append_fast(
+                tail(r),
+                reverse(xa_air_opt_vec_to_rev_list(is_, al_wrap((i + head(r))), al_len(is_), None))
             )
         )
     )
@@ -3406,7 +3443,7 @@ def xa_be_a64_fmls_replace(is_, i, r):
 # local
 def xa_be_a64_fmls_combine(fn):
     bs = xa_air_fn_blocks(fn)
-    out = xa_be_a64_fmls_walk(bs, 0, 0, xa_air_fn_valtbl(fn), None, None)
+    out = xa_be_a64_fmls_walk(bs, 0, 0, xa_air_fn_valtbl(fn), None, 0, None)
     if al_truthy(out):
         return xa_air_opt_rebuild_fn_bi(fn, out, xa_air_fn_blkidx(fn))
     else:

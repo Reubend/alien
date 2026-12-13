@@ -2780,10 +2780,11 @@ def xav_x64_lower_edges() -> list[Any]:
     ]
 
 # Runtime names the x86-64 selectors only compare and never emit as an edge: the syscall name table, the `nogc` /
-# `nhr` whitelists, the noreturn-label predicate, the stack-guard matcher, name-prefix tests and the JIT-only init.
+# `nhr` / `tco-rt-ok` whitelists, the noreturn-label predicate, the stack-guard matcher, name-prefix tests and the JIT-only init.
 def xav_x64_lower_edge_non_edges() -> list[Any]:
     return [
         "rt_sigaction",
+        "rt_",
         "rt_err_",
         "rt_arena_",
         "rt_fatal_str",
@@ -2808,7 +2809,9 @@ def xav_x64_lower_edge_non_edges() -> list[Any]:
         "rt_b_equal",
         "rt_w1d_strbuf_writable",
         "rt_w2s_jit_init_freeze",
-        "rt_sha1_blocks_shani"
+        "rt_sha1_blocks_shani",
+        "rt_alloc_slow",
+        "rt_b_cons"
     ]
 
 # RW data words the lowering reads RIP-relative (CPU feature flags): data references, never code-item edges.

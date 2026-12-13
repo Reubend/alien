@@ -1539,14 +1539,19 @@ fn xa_air_rt_w1d_pvec_part_05() -> Val {
                                         vec![sym("shl"), sym("start"), 3]
                                     ]
                                 ]
+                            ],
+                            vec![
+                                sym("avx"),
+                                sym("i64"),
+                                vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_has_avx2_fma"]], 0]
                             ]
                         ],
                         vec![
                             sym("if"),
-                            vec![sym("or"), vec![sym("=="), sym("has_avx"), 0], vec![sym("<"), sym("m"), 4]],
-                            vec![sym("tailcall"), "rt_w1x_f64_sum_sse", sym("cur"), sym("m")]
+                            vec![sym("and"), vec![sym("!="), sym("avx"), 0], vec![sym(">="), sym("m"), 4]],
+                            vec![sym("tailcall"), "rt_w1x_f64_sum_avx", sym("cur"), sym("m")]
                         ],
-                        vec![sym("tailcall"), "rt_w1x_f64_sum_avx", sym("cur"), sym("m")]
+                        vec![sym("tailcall"), "rt_w1x_f64_sum_sse", sym("cur"), sym("m")]
                     ]
                 ],
                 vec![

@@ -4322,7 +4322,7 @@ func xaBeA64PostPeep(ir any, callUseM any, singleRetP any, rawMvP any) any {
 
 // Recover the ordered vector inputs of one scalarized fused-subtract lane. None of the erased SSA names may escape.
 // local
-func xaBeA64FmlsLane(is any, i any, k any, ety any, dst any, off any, uses any) any {
+func xaBeA64FmlsLane(is any, i any, k any, ety any, dst any, off any, baseD any, uses any) any {
 	ia := alVecRef(is, i)
 	ib := alVecRef(is, alWrap((i + 1)))
 	ic := alVecRef(is, alWrap((i + 2)))
@@ -4332,7 +4332,7 @@ func xaBeA64FmlsLane(is any, i any, k any, ety any, dst any, off any, uses any) 
 	b := xaBeA64FmlsExtract(ib, k, ety, uses)
 	c := xaBeA64FmlsExtract(ic, k, ety, uses)
 	sd := xaBeA64FmlsSingleDst(f, ety, uses)
-	delta := alWrap((k * func() any { if alEqual(ety, "f64") { return 8 }; return 4 }()))
+	delta := alWrap((baseD + alWrap((k * func() any { if alEqual(ety, "f64") { return 8 }; return 4 }()))))
 	if (alTruthy(a) &&
 		alTruthy(b) &&
 		alTruthy(c) &&
@@ -4391,23 +4391,24 @@ func xaBeA64FmlsExtract(ins any, k any, ety any, uses any) any {
 
 // Require the same ordered inputs, base and offset for all contiguous lane stores.
 // local
-func xaBeA64FmlsLanesP(is any, i any, k any, n any, ety any, dst any, off any, uses any, args any) any {
+func xaBeA64FmlsLanesP(is any, i any, k any, n any, ety any, dst any, off any, baseD any, uses any, args any) any {
 	return alOr(
 		(k == n),
 		func() any {
 			return alAnd(
-				alEqual(xaBeA64FmlsLane(is, i, k, ety, dst, off, uses), args),
+				alEqual(xaBeA64FmlsLane(is, i, k, ety, dst, off, baseD, uses), args),
 				func() any {
-					return xaBeA64FmlsLanesP(is, alWrap((i + 5)), alWrap((k + 1)), n, ety, dst, off, uses, args)
+					return xaBeA64FmlsLanesP(is, alWrap((i + 5)), alWrap((k + 1)), n, ety, dst, off, baseD, uses, args)
 				},
 			)
 		},
 	)
 }
 
-// Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector.
+// Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector,
+// preserving non-zero folded `l.storex` base displacements (e.g. +11 header offset) via an `l.add` offset op.
 // local
-func xaBeA64FmlsGroup(is any, i any, vt any, uses any) any {
+func xaBeA64FmlsGroup(is any, i any, vt any, uses any, tid any) any {
 	f := alVecRef(is, alWrap((i + 3)))
 	st := alVecRef(is, alWrap((i + 4)))
 	sa := xaAirInstArgs(st)
@@ -4422,14 +4423,24 @@ func xaBeA64FmlsGroup(is any, i any, vt any, uses any) any {
 		}
 	}()
 	ty := []any{alSym("vec"), ety, n}
-	dst := nth(1, sa)
-	off := nth(2, sa)
+	hasSt := (alEqual(xaAirInstOp(st), "l.storex") &&
+		(xaListLen(sa) == 6) &&
+		alEq(xaAirVOpTag(nth(4, sa)), alSym("imm-i")))
+	dst := func() any { if alTruthy(hasSt) { return nth(1, sa) }; return nil }()
+	off := func() any { if alTruthy(hasSt) { return nth(2, sa) }; return nil }()
+	baseD := func() any { if alTruthy(hasSt) { return xaAirVOpArg1(nth(4, sa)) }; return -1 }()
 	as := func() any {
-		if ((n > 0) &&
+		if (alTruthy(hasSt) &&
+			numberp(baseD) &&
+			(!f64p(baseD)) &&
+			alTruthy(xaAirLFixnumFits(baseD)) &&
+			(baseD >= 0) &&
+			(baseD <= 4095) &&
+			(n > 0) &&
 			(alWrap((i + alWrap((n * 5)))) <= alLen(is)) &&
 			alTruthy(xaAirVTypeIsP(xaAirVOpType(dst, vt), "val")) &&
 			alTruthy(xaAirVTypeIsP(xaAirVOpType(off, vt), "i64"))) {
-			return xaBeA64FmlsLane(is, i, 0, ety, dst, off, uses)
+			return xaBeA64FmlsLane(is, i, 0, ety, dst, off, baseD, uses)
 		} else {
 			return nil
 		}
@@ -4438,18 +4449,55 @@ func xaBeA64FmlsGroup(is any, i any, vt any, uses any) any {
 		alTruthy(xaAirTypeEqP(xaAirVOpType(nth(0, as), vt), ty)) &&
 		alTruthy(xaAirTypeEqP(xaAirVOpType(nth(1, as), vt), ty)) &&
 		alTruthy(xaAirTypeEqP(xaAirVOpType(nth(2, as), vt), ty)) &&
-		alTruthy(xaBeA64FmlsLanesP(is, alWrap((i + 5)), 1, n, ety, dst, off, uses, as))) {
+		alTruthy(xaBeA64FmlsLanesP(is, alWrap((i + 5)), 1, n, ety, dst, off, baseD, uses, as))) {
 		nm := xaAirVDstName(alHead(xaAirInstDsts(f)))
 		op := xaAirMkInst([]any{[]any{nm, ty}}, "v.a64.fmls", as, nil, xaAirInstSrc(f), nil)
-		ss := xaAirMkInst(
-			nil,
-			"v.store",
-			[]any{[]any{alSym("imm-type"), ty}, dst, off, []any{alSym("var"), nm}},
-			nil,
-			nil,
-			nil,
-		)
-		return []any{alWrap((n * 5)), op, ss}
+		if (baseD == 0) {
+			ss := xaAirMkInst(
+				nil,
+				"v.store",
+				[]any{[]any{alSym("imm-type"), ty}, dst, off, []any{alSym("var"), nm}},
+				nil,
+				nil,
+				nil,
+			)
+			return alCons(tid, []any{alWrap((n * 5)), op, ss})
+		} else if alEq(xaAirVOpTag(off), alSym("imm-i")) {
+			ss := xaAirMkInst(
+				nil,
+				"v.store",
+				[]any{
+					[]any{alSym("imm-type"), ty},
+					dst,
+					[]any{alSym("imm-i"), (xaAirVOpArg1(off) + baseD)},
+					[]any{alSym("var"), nm},
+				},
+				nil,
+				nil,
+				nil,
+			)
+			return alCons(tid, []any{alWrap((n * 5)), op, ss})
+		} else {
+			fr := xaAirOptFreshVar("_a64_fmls_off_", tid, vt)
+			onm := alHead(fr)
+			oa := xaAirMkInst(
+				[]any{[]any{onm, "i64"}},
+				"l.add",
+				[]any{off, []any{alSym("imm-i"), baseD}},
+				nil,
+				nil,
+				nil,
+			)
+			ss := xaAirMkInst(
+				nil,
+				"v.store",
+				[]any{[]any{alSym("imm-type"), ty}, dst, []any{alSym("var"), onm}, []any{alSym("var"), nm}},
+				nil,
+				nil,
+				nil,
+			)
+			return alCons(alTail(fr), []any{alWrap((n * 5)), oa, op, ss})
+		}
 	} else {
 		return nil
 	}
@@ -4465,7 +4513,7 @@ func xaBeA64FmlsCandidateP(is any, i any) any {
 
 // Rebuild only changed blocks, and compute function-wide use counts lazily on the first candidate.
 // local
-func xaBeA64FmlsWalk(bs any, b any, i any, vt any, uses any, changed any) any {
+func xaBeA64FmlsWalk(bs any, b any, i any, vt any, uses any, tid any, changed any) any {
 	if (b == alLen(bs)) {
 		if alTruthy(changed) {
 			return bs
@@ -4476,15 +4524,16 @@ func xaBeA64FmlsWalk(bs any, b any, i any, vt any, uses any, changed any) any {
 		blk := alVecRef(bs, b)
 		is := xaAirBlkInsts(blk)
 		if (i == alLen(is)) {
-			return xaBeA64FmlsWalk(bs, alWrap((b + 1)), 0, vt, uses, changed)
+			return xaBeA64FmlsWalk(bs, alWrap((b + 1)), 0, vt, uses, tid, changed)
 		} else if (!(alTruthy(xaBeA64FmlsCandidateP(is, i)))) {
-			return xaBeA64FmlsWalk(bs, b, alWrap((i + 1)), vt, uses, changed)
+			return xaBeA64FmlsWalk(bs, b, alWrap((i + 1)), vt, uses, tid, changed)
 		} else {
 			um := func() any { if alTruthy(uses) { return uses }; return xaAirOptCountUsesBlks(bs, 0, alLen(bs), map[any]any{}) }()
-			r := xaBeA64FmlsGroup(is, i, vt, um)
-			if (r == nil) {
-				return xaBeA64FmlsWalk(bs, b, alWrap((i + 1)), vt, um, changed)
+			gr := xaBeA64FmlsGroup(is, i, vt, um, tid)
+			if (gr == nil) {
+				return xaBeA64FmlsWalk(bs, b, alWrap((i + 1)), vt, um, tid, changed)
 			} else {
+				r := alTail(gr)
 				out := xaBeA64FmlsReplace(is, i, r)
 				bb := xaAirMkBlk(
 					b,
@@ -4494,7 +4543,15 @@ func xaBeA64FmlsWalk(bs any, b any, i any, vt any, uses any, changed any) any {
 					xaAirBlkTerm(blk),
 					xaAirBlkAttrs(blk),
 				)
-				return xaBeA64FmlsWalk(vecSet(bs, b, bb), b, alWrap((i + 2)), vt, um, true)
+				return xaBeA64FmlsWalk(
+					vecSet(bs, b, bb),
+					b,
+					alWrap((i + xaListLen(alTail(r)))),
+					vt,
+					um,
+					alHead(gr),
+					true,
+				)
 			}
 		}
 	}
@@ -4506,7 +4563,10 @@ func xaBeA64FmlsReplace(is any, i any, r any) any {
 	return xaAirListToVec(
 		xaRevPrepend(
 			xaAirOptVecToRevList(is, 0, i, nil),
-			alCons(nth(1, r), alCons(nth(2, r), reverse(xaAirOptVecToRevList(is, alWrap((i + alHead(r))), alLen(is), nil)))),
+			xaAppendFast(
+				alTail(r),
+				reverse(xaAirOptVecToRevList(is, alWrap((i + alHead(r))), alLen(is), nil)),
+			),
 		),
 	)
 }
@@ -4515,7 +4575,7 @@ func xaBeA64FmlsReplace(is any, i any, r any) any {
 // local
 func xaBeA64FmlsCombine(fn any) any {
 	bs := xaAirFnBlocks(fn)
-	out := xaBeA64FmlsWalk(bs, 0, 0, xaAirFnValtbl(fn), nil, nil)
+	out := xaBeA64FmlsWalk(bs, 0, 0, xaAirFnValtbl(fn), nil, 0, nil)
 	if alTruthy(out) {
 		return xaAirOptRebuildFnBi(fn, out, xaAirFnBlkidx(fn))
 	} else {

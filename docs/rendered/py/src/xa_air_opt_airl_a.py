@@ -1208,7 +1208,8 @@ def xa_air_opt_l_sr_val_bits(insts: list[Any], i: int, n: int, valtbl, blocks, t
     d = (def_m.get(xa_air_v_op_arg1(a0)) if al_truthy(a0_is_var) else None)
     if ((not (d is None)) and al_eq(head(d), sym("fix-word"))):
         w_op = nth(1, d)
-        if al_truthy(xa_air_opt_l_op_tag0_p(w_op, tag0_m)):
+        has_t0_attr = (nth(2, d) if pairp(tail(tail(d))) else None)
+        if (al_truthy(xa_air_opt_l_op_tag0_p(w_op, tag0_m)) or al_truthy(has_t0_attr)):
             cr = xa_air_opt_l_copy_to_op(d0, w_op, "i64", valtbl, tag0_m, ci64_m, def_m, fit61_m, subst)
             next = [nth(4, cr), alloc_m, fstore1]
             return xa_air_opt_l_sr_insts(insts, al_wrap((i + 1)), n, valtbl, blocks, nth(1, cr), nth(2, cr), cb1_m, not_b1_m, nth(3, cr), nth(0, cr), next, tmp_id, xa_air_opt_l_sr_acc(insts, i, ins, acc, chg, True), True)
@@ -1312,10 +1313,10 @@ def xa_air_opt_l_sr_fix_word(insts: list[Any], i: int, n: int, valtbl, blocks, t
         has_t0 = xa_air_opt_tags_has_p(attrs, "tag0")
         nattrs = (attrs if al_truthy(has_t0) else xa_air_opt_attrs_set(attrs, "tag0", True))
         nins = (ins if al_truthy(has_t0) else xa_air_mk_inst(dsts, op, args, facts, isrc, nattrs))
-        ndef = map_put(def_m, d0, [sym("fix-word"), a0])
+        ndef = map_put(def_m, d0, [sym("fix-word"), a0, True])
         return xa_air_opt_l_sr_insts(insts, al_wrap((i + 1)), n, valtbl, blocks, tag0_m, ci64_m, cb1_m, not_b1_m, ndef, subst, ext1, tmp_id, xa_air_opt_l_sr_acc(insts, i, nins, acc, chg, (sub_chg if al_truthy(sub_chg) else al_bool((not al_truthy(has_t0))))), (nchg_keep if al_truthy(nchg_keep) else al_bool((not al_truthy(has_t0)))))
     else:
-        ndef = map_put(def_m, d0, [sym("fix-word"), a0])
+        ndef = map_put(def_m, d0, [sym("fix-word"), a0, xa_air_opt_kd_attr_true_p(attrs, "tag0")])
         return xa_air_opt_l_sr_insts(insts, al_wrap((i + 1)), n, valtbl, blocks, tag0_m, ci64_m, cb1_m, not_b1_m, ndef, subst, ext1, tmp_id, acc_keep, nchg_keep)
 
 # Forwards a tracked f64 box store to a matching load when available.

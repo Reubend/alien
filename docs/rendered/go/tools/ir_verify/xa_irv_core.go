@@ -3381,10 +3381,11 @@ func xavX64LowerEdges() []any {
 }
 
 // Runtime names the x86-64 selectors only compare and never emit as an edge: the syscall name table, the `nogc` /
-// `nhr` whitelists, the noreturn-label predicate, the stack-guard matcher, name-prefix tests and the JIT-only init.
+// `nhr` / `tco-rt-ok` whitelists, the noreturn-label predicate, the stack-guard matcher, name-prefix tests and the JIT-only init.
 func xavX64LowerEdgeNonEdges() []any {
 	return []any{
 		"rt_sigaction",
+		"rt_",
 		"rt_err_",
 		"rt_arena_",
 		"rt_fatal_str",
@@ -3410,6 +3411,8 @@ func xavX64LowerEdgeNonEdges() []any {
 		"rt_w1d_strbuf_writable",
 		"rt_w2s_jit_init_freeze",
 		"rt_sha1_blocks_shani",
+		"rt_alloc_slow",
+		"rt_b_cons",
 	}
 }
 

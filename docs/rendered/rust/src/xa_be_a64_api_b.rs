@@ -3675,7 +3675,7 @@ fn xa_be_a64_post_peep(ir: Val, call_use_m: Val, single_ret_p: Val, raw_mv_p: Va
 
 /// Recover the ordered vector inputs of one scalarized fused-subtract lane. None of the erased SSA names may escape.
 // local
-fn xa_be_a64_fmls_lane(is: Val, i: Val, k: Val, ety: Val, dst: Val, off: Val, uses: Val) -> Val {
+fn xa_be_a64_fmls_lane(is: Val, i: Val, k: Val, ety: Val, dst: Val, off: Val, base_d: Val, uses: Val) -> Val {
     let ia = al_vec_ref(is, i);
     let ib = al_vec_ref(is, al_wrap((i + 1)));
     let ic = al_vec_ref(is, al_wrap((i + 2)));
@@ -3685,7 +3685,7 @@ fn xa_be_a64_fmls_lane(is: Val, i: Val, k: Val, ety: Val, dst: Val, off: Val, us
     let b = xa_be_a64_fmls_extract(ib, k, ety, uses);
     let c = xa_be_a64_fmls_extract(ic, k, ety, uses);
     let sd = xa_be_a64_fmls_single_dst(f, ety, uses);
-    let delta = al_wrap((k * (if (ety == "f64") { 8 } else { 4 })));
+    let delta = al_wrap((base_d + al_wrap((k * (if (ety == "f64") { 8 } else { 4 })))));
     if (al_truthy(&(a)) &&
         al_truthy(&(b)) &&
         al_truthy(&(c)) &&
@@ -3734,34 +3734,46 @@ fn xa_be_a64_fmls_extract(ins: Val, k: Val, ety: Val, uses: Val) -> Val {
 
 /// Require the same ordered inputs, base and offset for all contiguous lane stores.
 // local
-fn xa_be_a64_fmls_lanes_p(is: Val, i: Val, k: Val, n: Val, ety: Val, dst: Val, off: Val, uses: Val, args: Val) -> Val {
+fn xa_be_a64_fmls_lanes_p(is: Val, i: Val, k: Val, n: Val, ety: Val, dst: Val, off: Val, base_d: Val, uses: Val, args: Val) -> Val {
     if (k == n) {
         true
     } else {
-        if (xa_be_a64_fmls_lane(is, i, k, ety, dst, off, uses) == args) {
-            xa_be_a64_fmls_lanes_p(is, al_wrap((i + 5)), al_wrap((k + 1)), n, ety, dst, off, uses, args)
+        if (xa_be_a64_fmls_lane(is, i, k, ety, dst, off, base_d, uses) == args) {
+            xa_be_a64_fmls_lanes_p(is, al_wrap((i + 5)), al_wrap((k + 1)), n, ety, dst, off, base_d, uses, args)
         } else {
             None
         }
     }
 }
 
-/// Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector.
+/// Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector,
+/// preserving non-zero folded `l.storex` base displacements (e.g. +11 header offset) via an `l.add` offset op.
 // local
-fn xa_be_a64_fmls_group(is: Val, i: Val, vt: Val, uses: Val) -> Val {
+fn xa_be_a64_fmls_group(is: Val, i: Val, vt: Val, uses: Val, tid: Val) -> Val {
     let f = al_vec_ref(is, al_wrap((i + 3)));
     let st = al_vec_ref(is, al_wrap((i + 4)));
     let sa = xa_air_inst_args(st);
     let ety = xa_air_v_dst_type(head(xa_air_inst_dsts(f)));
     let n = (if (ety == "f64") { 2 } else { (if (ety == "f32") { 4 } else { 0 }) });
     let ty = vec![sym("vec"), ety, n];
-    let dst = nth(1, sa);
-    let off = nth(2, sa);
-    let as_ = if ((n > 0) &&
+    let has_st = (
+        (xa_air_inst_op(st) == "l.storex") &&
+        ((xa_list_len(sa) == 6) && al_eq(xa_air_v_op_tag(nth(4, sa)), sym("imm-i")))
+    );
+    let dst = (if al_truthy(&(has_st)) { nth(1, sa) } else { None });
+    let off = (if al_truthy(&(has_st)) { nth(2, sa) } else { None });
+    let base_d = (if al_truthy(&(has_st)) { xa_air_v_op_arg1(nth(4, sa)) } else { -1 });
+    let as_ = if (al_truthy(&(has_st)) &&
+            numberp(base_d) &&
+            (!f64p(base_d)) &&
+            al_truthy(&(xa_air_l_fixnum_fits(base_d))) &&
+            (base_d >= 0) &&
+            (base_d <= 4095) &&
+            (n > 0) &&
             (al_wrap((i + al_wrap((n * 5)))) <= is.len()) &&
             al_truthy(&(xa_air_v_type_is_p(xa_air_v_op_type(dst, vt), "val"))) &&
             al_truthy(&(xa_air_v_type_is_p(xa_air_v_op_type(off, vt), "i64")))) {
-        xa_be_a64_fmls_lane(is, i, 0, ety, dst, off, uses)
+        xa_be_a64_fmls_lane(is, i, 0, ety, dst, off, base_d, uses)
     } else {
         None
     };
@@ -3769,18 +3781,55 @@ fn xa_be_a64_fmls_group(is: Val, i: Val, vt: Val, uses: Val) -> Val {
         al_truthy(&(xa_air_type_eq_p(xa_air_v_op_type(nth(0, as_), vt), ty))) &&
         al_truthy(&(xa_air_type_eq_p(xa_air_v_op_type(nth(1, as_), vt), ty))) &&
         al_truthy(&(xa_air_type_eq_p(xa_air_v_op_type(nth(2, as_), vt), ty))) &&
-        al_truthy(&(xa_be_a64_fmls_lanes_p(is, al_wrap((i + 5)), 1, n, ety, dst, off, uses, as_)))) {
+        al_truthy(&(xa_be_a64_fmls_lanes_p(is, al_wrap((i + 5)), 1, n, ety, dst, off, base_d, uses, as_)))) {
         let nm = xa_air_v_dst_name(head(xa_air_inst_dsts(f)));
         let op = xa_air_mk_inst(vec![vec![nm, ty]], "v.a64.fmls", as_, None, xa_air_inst_src(f), None);
-        let ss = xa_air_mk_inst(
-            None,
-            "v.store",
-            vec![vec![sym("imm-type"), ty], dst, off, vec![sym("var"), nm]],
-            None,
-            None,
-            None
-        );
-        vec![al_wrap((n * 5)), op, ss]
+        if (base_d == 0) {
+            let ss = xa_air_mk_inst(
+                None,
+                "v.store",
+                vec![vec![sym("imm-type"), ty], dst, off, vec![sym("var"), nm]],
+                None,
+                None,
+                None
+            );
+            cons(tid, vec![al_wrap((n * 5)), op, ss])
+        } else if al_eq(xa_air_v_op_tag(off), sym("imm-i")) {
+            let ss = xa_air_mk_inst(
+                None,
+                "v.store",
+                vec![
+                    vec![sym("imm-type"), ty],
+                    dst,
+                    vec![sym("imm-i"), (xa_air_v_op_arg1(off) + base_d)],
+                    vec![sym("var"), nm]
+                ],
+                None,
+                None,
+                None
+            );
+            cons(tid, vec![al_wrap((n * 5)), op, ss])
+        } else {
+            let fr = xa_air_opt_fresh_var("_a64_fmls_off_", tid, vt);
+            let onm = head(fr);
+            let oa = xa_air_mk_inst(
+                vec![vec![onm, "i64"]],
+                "l.add",
+                vec![off, vec![sym("imm-i"), base_d]],
+                None,
+                None,
+                None
+            );
+            let ss = xa_air_mk_inst(
+                None,
+                "v.store",
+                vec![vec![sym("imm-type"), ty], dst, vec![sym("var"), onm], vec![sym("var"), nm]],
+                None,
+                None,
+                None
+            );
+            cons(tail(fr), vec![al_wrap((n * 5)), oa, op, ss])
+        }
     } else {
         None
     }
@@ -3800,7 +3849,7 @@ fn xa_be_a64_fmls_candidate_p(is: Val, i: Val) -> Val {
 
 /// Rebuild only changed blocks, and compute function-wide use counts lazily on the first candidate.
 // local
-fn xa_be_a64_fmls_walk(bs: Val, b: Val, i: Val, vt: Val, uses: Val, changed: Val) -> Val {
+fn xa_be_a64_fmls_walk(bs: Val, b: Val, i: Val, vt: Val, uses: Val, tid: Val, changed: Val) -> Val {
     if (b == bs.len()) {
         if al_truthy(&(changed)) {
             bs
@@ -3811,19 +3860,20 @@ fn xa_be_a64_fmls_walk(bs: Val, b: Val, i: Val, vt: Val, uses: Val, changed: Val
         let blk = al_vec_ref(bs, b);
         let is = xa_air_blk_insts(blk);
         if (i == is.len()) {
-            xa_be_a64_fmls_walk(bs, al_wrap((b + 1)), 0, vt, uses, changed)
+            xa_be_a64_fmls_walk(bs, al_wrap((b + 1)), 0, vt, uses, tid, changed)
         } else if (!(al_truthy(&(xa_be_a64_fmls_candidate_p(is, i))))) {
-            xa_be_a64_fmls_walk(bs, b, al_wrap((i + 1)), vt, uses, changed)
+            xa_be_a64_fmls_walk(bs, b, al_wrap((i + 1)), vt, uses, tid, changed)
         } else {
             let um = if al_truthy(&(uses)) {
                 uses
             } else {
                 xa_air_opt_count_uses_blks(bs, 0, bs.len(), HashMap::new())
             };
-            let r = xa_be_a64_fmls_group(is, i, vt, um);
-            if r.is_none() {
-                xa_be_a64_fmls_walk(bs, b, al_wrap((i + 1)), vt, um, changed)
+            let gr = xa_be_a64_fmls_group(is, i, vt, um, tid);
+            if gr.is_none() {
+                xa_be_a64_fmls_walk(bs, b, al_wrap((i + 1)), vt, um, tid, changed)
             } else {
+                let r = tail(gr);
                 let out = xa_be_a64_fmls_replace(is, i, r);
                 let bb = xa_air_mk_blk(
                     b,
@@ -3833,7 +3883,7 @@ fn xa_be_a64_fmls_walk(bs: Val, b: Val, i: Val, vt: Val, uses: Val, changed: Val
                     xa_air_blk_term(blk),
                     xa_air_blk_attrs(blk)
                 );
-                xa_be_a64_fmls_walk(vec_set(bs, b, bb), b, al_wrap((i + 2)), vt, um, true)
+                xa_be_a64_fmls_walk(vec_set(bs, b, bb), b, al_wrap((i + xa_list_len(tail(r)))), vt, um, head(gr), true)
             }
         }
     }
@@ -3845,9 +3895,9 @@ fn xa_be_a64_fmls_replace(is: Val, i: Val, r: Val) -> Val {
     xa_air_list_to_vec(
         xa_rev_prepend(
             xa_air_opt_vec_to_rev_list(is, 0, i, None),
-            cons(
-                nth(1, r),
-                cons(nth(2, r), reverse(xa_air_opt_vec_to_rev_list(is, al_wrap((i + head(r))), is.len(), None)))
+            xa_append_fast(
+                tail(r),
+                reverse(xa_air_opt_vec_to_rev_list(is, al_wrap((i + head(r))), is.len(), None))
             )
         )
     )
@@ -3857,7 +3907,7 @@ fn xa_be_a64_fmls_replace(is: Val, i: Val, r: Val) -> Val {
 // local
 fn xa_be_a64_fmls_combine(fn_: Val) -> Val {
     let bs = xa_air_fn_blocks(fn_);
-    let out = xa_be_a64_fmls_walk(bs, 0, 0, xa_air_fn_valtbl(fn_), None, None);
+    let out = xa_be_a64_fmls_walk(bs, 0, 0, xa_air_fn_valtbl(fn_), None, 0, None);
     if al_truthy(&(out)) {
         xa_air_opt_rebuild_fn_bi(fn_, out, xa_air_fn_blkidx(fn_))
     } else {

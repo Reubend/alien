@@ -4229,7 +4229,7 @@ function xaBeA64PostPeep(ir, callUseM, singleRetP, rawMvP) {
 
 /** Recover the ordered vector inputs of one scalarized fused-subtract lane. None of the erased SSA names may escape. */
 // local
-function xaBeA64FmlsLane(is, i, k, ety, dst, off, uses) {
+function xaBeA64FmlsLane(is, i, k, ety, dst, off, baseD, uses) {
   const ia = al_vec_ref(is, i);
   const ib = al_vec_ref(is, al_wrap((i + 1n)));
   const ic = al_vec_ref(is, al_wrap((i + 2n)));
@@ -4239,7 +4239,7 @@ function xaBeA64FmlsLane(is, i, k, ety, dst, off, uses) {
   const b = xaBeA64FmlsExtract(ib, k, ety, uses);
   const c = xaBeA64FmlsExtract(ic, k, ety, uses);
   const sd = xaBeA64FmlsSingleDst(f, ety, uses);
-  const delta = al_wrap((k * (al_equal(ety, "f64") ? 8n : 4n)));
+  const delta = al_wrap((baseD + al_wrap((k * (al_equal(ety, "f64") ? 8n : 4n)))));
   if ((al_truthy(a) &&
     al_truthy(b) &&
     al_truthy(c) &&
@@ -4291,46 +4291,85 @@ function xaBeA64FmlsExtract(ins, k, ety, uses) {
 
 /** Require the same ordered inputs, base and offset for all contiguous lane stores. */
 // local
-function xaBeA64FmlsLanesP(is, i, k, n, ety, dst, off, uses, args) {
+function xaBeA64FmlsLanesP(is, i, k, n, ety, dst, off, baseD, uses, args) {
   return (
     (k === n)
       ? true
       : (
-        al_equal(xaBeA64FmlsLane(is, i, k, ety, dst, off, uses), args)
-          ? xaBeA64FmlsLanesP(is, al_wrap((i + 5n)), al_wrap((k + 1n)), n, ety, dst, off, uses, args)
+        al_equal(xaBeA64FmlsLane(is, i, k, ety, dst, off, baseD, uses), args)
+          ? xaBeA64FmlsLanesP(is, al_wrap((i + 5n)), al_wrap((k + 1n)), n, ety, dst, off, baseD, uses, args)
           : null
       )
   );
 }
 
-/** Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector. */
+/**
+ * Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector,
+ * preserving non-zero folded `l.storex` base displacements (e.g. +11 header offset) via an `l.add` offset op.
+ */
 // local
-function xaBeA64FmlsGroup(is, i, vt, uses) {
+function xaBeA64FmlsGroup(is, i, vt, uses, tid) {
   const f = al_vec_ref(is, al_wrap((i + 3n)));
   const st = al_vec_ref(is, al_wrap((i + 4n)));
   const sa = xaAirInstArgs(st);
   const ety = xaAirVDstType(head(xaAirInstDsts(f)));
   const n = (al_equal(ety, "f64") ? 2n : (al_equal(ety, "f32") ? 4n : 0n));
   const ty = [sym("vec"), ety, n];
-  const dst = nth(1n, sa);
-  const off = nth(2n, sa);
+  const hasSt = (
+    al_equal(xaAirInstOp(st), "l.storex") &&
+    (al_bool((xaListLen(sa) === 6n)) && al_eq(xaAirVOpTag(nth(4n, sa)), sym("imm-i")))
+  );
+  const dst = (al_truthy(hasSt) ? nth(1n, sa) : null);
+  const off = (al_truthy(hasSt) ? nth(2n, sa) : null);
+  const baseD = (al_truthy(hasSt) ? xaAirVOpArg1(nth(4n, sa)) : -1n);
   const as = (
-    ((n > 0n) &&
+    (al_truthy(hasSt) &&
+      numberp(baseD) &&
+      (!f64p(baseD)) &&
+      al_truthy(xaAirLFixnumFits(baseD)) &&
+      (baseD >= 0n) &&
+      (baseD <= 4095n) &&
+      (n > 0n) &&
       (al_wrap((i + al_wrap((n * 5n)))) <= al_len(is)) &&
       al_truthy(xaAirVTypeIsP(xaAirVOpType(dst, vt), "val")) &&
       al_truthy(xaAirVTypeIsP(xaAirVOpType(off, vt), "i64")))
-      ? xaBeA64FmlsLane(is, i, 0n, ety, dst, off, uses)
+      ? xaBeA64FmlsLane(is, i, 0n, ety, dst, off, baseD, uses)
       : null
   );
   if ((al_truthy(as) &&
     al_truthy(xaAirTypeEqP(xaAirVOpType(nth(0n, as), vt), ty)) &&
     al_truthy(xaAirTypeEqP(xaAirVOpType(nth(1n, as), vt), ty)) &&
     al_truthy(xaAirTypeEqP(xaAirVOpType(nth(2n, as), vt), ty)) &&
-    al_truthy(xaBeA64FmlsLanesP(is, al_wrap((i + 5n)), 1n, n, ety, dst, off, uses, as)))) {
+    al_truthy(xaBeA64FmlsLanesP(is, al_wrap((i + 5n)), 1n, n, ety, dst, off, baseD, uses, as)))) {
     const nm = xaAirVDstName(head(xaAirInstDsts(f)));
     const op = xaAirMkInst([[nm, ty]], "v.a64.fmls", as, null, xaAirInstSrc(f), null);
-    const ss = xaAirMkInst(null, "v.store", [[sym("imm-type"), ty], dst, off, [sym("var"), nm]], null, null, null);
-    return [al_wrap((n * 5n)), op, ss];
+    if ((baseD === 0n)) {
+      const ss = xaAirMkInst(null, "v.store", [[sym("imm-type"), ty], dst, off, [sym("var"), nm]], null, null, null);
+      return cons(tid, [al_wrap((n * 5n)), op, ss]);
+    } else if (al_eq(xaAirVOpTag(off), sym("imm-i"))) {
+      const ss = xaAirMkInst(
+        null,
+        "v.store",
+        [[sym("imm-type"), ty], dst, [sym("imm-i"), (xaAirVOpArg1(off) + baseD)], [sym("var"), nm]],
+        null,
+        null,
+        null
+      );
+      return cons(tid, [al_wrap((n * 5n)), op, ss]);
+    } else {
+      const fr = xaAirOptFreshVar("_a64_fmls_off_", tid, vt);
+      const onm = head(fr);
+      const oa = xaAirMkInst([[onm, "i64"]], "l.add", [off, [sym("imm-i"), baseD]], null, null, null);
+      const ss = xaAirMkInst(
+        null,
+        "v.store",
+        [[sym("imm-type"), ty], dst, [sym("var"), onm], [sym("var"), nm]],
+        null,
+        null,
+        null
+      );
+      return cons(tail(fr), [al_wrap((n * 5n)), oa, op, ss]);
+    }
   } else {
     return null;
   }
@@ -4350,7 +4389,7 @@ function xaBeA64FmlsCandidateP(is, i) {
 
 /** Rebuild only changed blocks, and compute function-wide use counts lazily on the first candidate. */
 // local
-function xaBeA64FmlsWalk(bs, b, i, vt, uses, changed) {
+function xaBeA64FmlsWalk(bs, b, i, vt, uses, tid, changed) {
   if ((b === al_len(bs))) {
     if (al_truthy(changed)) {
       return bs;
@@ -4361,18 +4400,19 @@ function xaBeA64FmlsWalk(bs, b, i, vt, uses, changed) {
     const blk = al_vec_ref(bs, b);
     const is = xaAirBlkInsts(blk);
     if ((i === al_len(is))) {
-      return xaBeA64FmlsWalk(bs, al_wrap((b + 1n)), 0n, vt, uses, changed);
+      return xaBeA64FmlsWalk(bs, al_wrap((b + 1n)), 0n, vt, uses, tid, changed);
     } else if ((!(al_truthy(xaBeA64FmlsCandidateP(is, i))))) {
-      return xaBeA64FmlsWalk(bs, b, al_wrap((i + 1n)), vt, uses, changed);
+      return xaBeA64FmlsWalk(bs, b, al_wrap((i + 1n)), vt, uses, tid, changed);
     } else {
       const um = (al_truthy(uses) ? uses : xaAirOptCountUsesBlks(bs, 0n, al_len(bs), new Map()));
-      const r = xaBeA64FmlsGroup(is, i, vt, um);
-      if ((r === null)) {
-        return xaBeA64FmlsWalk(bs, b, al_wrap((i + 1n)), vt, um, changed);
+      const gr = xaBeA64FmlsGroup(is, i, vt, um, tid);
+      if ((gr === null)) {
+        return xaBeA64FmlsWalk(bs, b, al_wrap((i + 1n)), vt, um, tid, changed);
       } else {
+        const r = tail(gr);
         const out = xaBeA64FmlsReplace(is, i, r);
         const bb = xaAirMkBlk(b, xaAirBlkName(blk), xaAirBlkParams(blk), out, xaAirBlkTerm(blk), xaAirBlkAttrs(blk));
-        return xaBeA64FmlsWalk(vecSet(bs, b, bb), b, al_wrap((i + 2n)), vt, um, true);
+        return xaBeA64FmlsWalk(vecSet(bs, b, bb), b, al_wrap((i + xaListLen(tail(r)))), vt, um, head(gr), true);
       }
     }
   }
@@ -4384,10 +4424,7 @@ function xaBeA64FmlsReplace(is, i, r) {
   return xaAirListToVec(
     xaRevPrepend(
       xaAirOptVecToRevList(is, 0n, i, null),
-      cons(
-        nth(1n, r),
-        cons(nth(2n, r), reverse(xaAirOptVecToRevList(is, al_wrap((i + head(r))), al_len(is), null)))
-      )
+      xaAppendFast(tail(r), reverse(xaAirOptVecToRevList(is, al_wrap((i + head(r))), al_len(is), null)))
     )
   );
 }
@@ -4396,7 +4433,7 @@ function xaBeA64FmlsReplace(is, i, r) {
 // local
 function xaBeA64FmlsCombine(fn) {
   const bs = xaAirFnBlocks(fn);
-  const out = xaBeA64FmlsWalk(bs, 0n, 0n, xaAirFnValtbl(fn), null, null);
+  const out = xaBeA64FmlsWalk(bs, 0n, 0n, xaAirFnValtbl(fn), null, 0n, null);
   if (al_truthy(out)) {
     return xaAirOptRebuildFnBi(fn, out, xaAirFnBlkidx(fn));
   } else {

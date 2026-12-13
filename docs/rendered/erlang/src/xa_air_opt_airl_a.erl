@@ -1812,7 +1812,8 @@ xa_air_opt_l_sr_val_bits(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB1M
     end,
     case ((not (D =:= nil orelse D =:= [])) andalso (al_car(D) =:= 'fix-word')) of
         true -> WOp = al_nth(1, D),
-        case al_truthy(xa_air_opt_l_op_tag0_p(WOp, Tag0M)) of
+        HasT0Attr = case al_pairp(al_cdr(al_cdr(D))) of true -> al_nth(2, D); false -> nil end,
+        case (al_truthy(xa_air_opt_l_op_tag0_p(WOp, Tag0M)) orelse al_truthy(HasT0Attr)) of
             true ->
                 Cr = xa_air_opt_l_copy_to_op(D0, WOp, "i64", Valtbl, Tag0M, Ci64M, DefM, Fit61M, Subst),
                 Next = [al_nth(4, Cr), AllocM, Fstore1],
@@ -2106,7 +2107,7 @@ xa_air_opt_l_sr_fix_word(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB1M
                 true -> Ins;
                 false -> xa_air_mk_inst(Dsts, Op, Args, Facts, Isrc, Nattrs)
             end,
-            Ndef = al_put(DefM, D0, ['fix-word', A0]),
+            Ndef = al_put(DefM, D0, ['fix-word', A0, true]),
             xa_air_opt_l_sr_insts(
                 Insts,
                 al_wrap((I + 1)),
@@ -2139,7 +2140,7 @@ xa_air_opt_l_sr_fix_word(Insts, I, N, Valtbl, Blocks, Tag0M, Ci64M, Cb1M, NotB1M
                         (not al_truthy(HasT0))
                 end
             );
-            false -> Ndef_1 = al_put(DefM, D0, ['fix-word', A0]),
+            false -> Ndef_1 = al_put(DefM, D0, ['fix-word', A0, xa_air_opt_kd_attr_true_p(Attrs, "tag0")]),
             xa_air_opt_l_sr_insts(
                 Insts,
                 al_wrap((I + 1)),

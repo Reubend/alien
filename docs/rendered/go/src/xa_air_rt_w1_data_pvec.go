@@ -1833,13 +1833,23 @@ func xaAirRtW1dPvecPart05() any {
 									},
 								},
 							},
+							[]any{
+								alSym("avx"),
+								alSym("i64"),
+								[]any{
+									alSym("load"),
+									alSym("i64"),
+									[]any{alSym("i64->ptr"), []any{alSym("sym-addr"), "rt_has_avx2_fma"}},
+									0,
+								},
+							},
 						},
 						[]any{
 							alSym("if"),
-							[]any{alSym("or"), []any{alSym("=="), alSym("has_avx"), 0}, []any{alSym("<"), alSym("m"), 4}},
-							[]any{alSym("tailcall"), "rt_w1x_f64_sum_sse", alSym("cur"), alSym("m")},
+							[]any{alSym("and"), []any{alSym("!="), alSym("avx"), 0}, []any{alSym(">="), alSym("m"), 4}},
+							[]any{alSym("tailcall"), "rt_w1x_f64_sum_avx", alSym("cur"), alSym("m")},
 						},
-						[]any{alSym("tailcall"), "rt_w1x_f64_sum_avx", alSym("cur"), alSym("m")},
+						[]any{alSym("tailcall"), "rt_w1x_f64_sum_sse", alSym("cur"), alSym("m")},
 					},
 				},
 				[]any{

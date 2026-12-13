@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 132 fns, 0 structs | 4 effectful]
+// [Alien pure view (rust) | 133 fns, 0 structs | 4 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -184,10 +184,10 @@ fn xav_fp_det_open_offs() -> Vec<Val> {
     vec![1, 14, 21, 28, 95, 121, 162, 241, 267, 303, 329, 370, 423, 449, 521]
 }
 
-/// Canonical 160-byte hex skeleton of `m4b_detect_sse42` with zeroed 4-byte open fields at offsets 33 and 140.
+/// Canonical 408-byte hex skeleton of `m4b_detect_sse42` with zeroed 4-byte open fields at offsets 33, 180, 197, 374.
 // local
 fn xav_fp_sse42_canon_hex() -> String {
-    concat("53b8010000004831c90fa25bb80200000048f7c1000010000f846b0000004c8b05000000004983f80074594d8b084983f90074504983c0084c8d1552", "00000041bb0f0000004983fb00741b490fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8", "007402ebaeb802000000eb05b80100000048890500000000c3414c49454e5f4e4f5f53534534323d")
+    concat("53b8010000004831c90fa25bb80200000048f7c1000010000f84550100004c8b05000000004983f800745c4d8b084983f90074534983c0084c8d153c", "01000041bb0f0000004983fb00741b490fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8", "007402ebaeb802000000e9ec000000b801000000f6c1020f84de000000b8030000004989ca4981e2000000184981fa000000180f85c20000004c8b05", "0000000041f6c0080f85ac0000004c8b05000000004983f80074594d8b084983f90074504983c0084c8d15a700000041bb0e0000004983fb00741b49", "0fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8007402ebaeb803000000eb4b53b80000", "00000fa24883f80772304831c90f01d04883e0064883f8067520b8070000004831c90fa2f6c320741148f7c10004000074085bb807000000eb0d5bb8", "03000000eb05b80b00000048890500000000c3414c49454e5f4e4f5f53534534323d414c49454e5f4e4f5f415658323d")
 }
 
 /// True when offset `i` lies inside one of the 4-byte open relocation fields `opens`.
@@ -225,7 +225,7 @@ fn xav_fp_det_rip(elf: String, va: i64, foff: i64, off: i64) -> i64 {
     al_wrap((al_wrap((va + al_wrap((off + 4)))) + xav_fp_i32(elf, al_wrap((foff + off)))))
 }
 
-/// Verify pinned 160-byte `m4b_detect_sse42` body and its two open fields (`rt_cli_envp`, `rt_has_sse42`).
+/// Verify pinned 408-byte `m4b_detect_sse42` body and its four open fields (`rt_cli_envp` x2, `rt_has_sse42` x2).
 // local
 fn xav_fp_check_sse42(elf: String, vbase: i64, dv: i64, fb_end: i64, sse_it: Val, envp_va: i64, g_fma: i64, g_f16: i64, g_sha: i64) -> String {
     if (sse_it.is_none() || (!(al_eq(al_at(sse_it, 1), sym("stub"))))) {
@@ -234,15 +234,19 @@ fn xav_fp_check_sse42(elf: String, vbase: i64, dv: i64, fb_end: i64, sse_it: Val
         let va = al_at(sse_it, 2);
         let en = al_at(sse_it, 3);
         let foff = al_wrap((va - vbase));
-        if (!(al_wrap((en - va)) == 160)) {
-            "m4b_detect_sse42 length differs from canonical 160 bytes"
-        } else if (!(al_truthy(&(xav_fp_match_skel(elf, foff, xav_fp_sse42_canon_hex(), vec![33, 140], 0, 160))))) {
+        if (!(al_wrap((en - va)) == 408)) {
+            "m4b_detect_sse42 length differs from canonical 408 bytes"
+        } else if (!(al_truthy(&(xav_fp_match_skel(elf, foff, xav_fp_sse42_canon_hex(), vec![33, 180, 197, 374], 0, 408))))) {
             "m4b_detect_sse42 bytes or internal CFG differ from canonical"
         } else {
-            let e_va = xav_fp_det_rip(elf, va, foff, 33);
-            let g_sse = xav_fp_det_rip(elf, va, foff, 140);
-            if (!(e_va == envp_va)) {
+            let e1_va = xav_fp_det_rip(elf, va, foff, 33);
+            let g_sse_r = xav_fp_det_rip(elf, va, foff, 180);
+            let e2_va = xav_fp_det_rip(elf, va, foff, 197);
+            let g_sse = xav_fp_det_rip(elf, va, foff, 374);
+            if ((!(e1_va == envp_va)) || (!(e2_va == envp_va))) {
                 "m4b_detect_sse42 rt_cli_envp target disagrees with detector"
+            } else if (!(g_sse_r == g_sse)) {
+                "m4b_detect_sse42 rt_has_sse42 load and store targets disagree"
             } else if (!((g_sse & 7) == 0)) {
                 "m4b_detect_sse42 flag word is not 8-byte aligned"
             } else if ((g_sse < dv) || (al_wrap((g_sse + 8)) > fb_end)) {
@@ -981,7 +985,7 @@ fn xav_fp_dec_vex(s: String, p0: i64, p: i64, end: i64, pc: i64) -> Vec<Val> {
                 (if (map_sel == 1) { xav_fp_vex_m1_imm8_p(op) } else { None })
             };
             let p_end = (if ((p_imm >= 0) && al_truthy(&(has_imm))) { al_wrap((p_imm + 1)) } else { p_imm });
-            let fpx = (if ((map_sel == 2) && al_truthy(&(xav_fp_fma3_op_p(op)))) { sym("fma") } else { (if (al_truthy(&(vex_l)) && al_truthy(&(xav_fp_avx2_int_op_p(map_sel, op)))) { sym("fma") } else { (if (al_truthy(&(vex3)) && (map_sel == 1) && ((op == 110) || (op == 126))) { sym("fma") } else { (if (((map_sel == 2) && (op == 19)) || ((map_sel == 3) && (op == 29))) { sym("f16c") } else { None }) }) }) });
+            let fpx = (if ((map_sel == 2) && al_truthy(&(xav_fp_fma3_op_p(op)))) { sym("fma") } else { (if (al_truthy(&(vex_l)) && al_truthy(&(xav_fp_avx2_int_op_p(map_sel, op)))) { sym("avx2") } else { (if (al_truthy(&(vex3)) && (map_sel == 1) && ((op == 110) || (op == 126))) { sym("avx2") } else { (if (((map_sel == 2) && (op == 19)) || ((map_sel == 3) && (op == 29))) { sym("f16c") } else { None }) }) }) });
             let wr_p = ((map_sel == 1) && ((op == 17) || ((op == 127) || ((op == 41) || (op == 214)))));
             let rip_p = al_at(mr, 4);
             let rip_a = if al_truthy(&(rip_p)) {
@@ -2237,6 +2241,49 @@ fn xav_fp_known_stub_p(nm: String) -> bool {
     )
 }
 
+/// Known trusted HW stubs gated by their own CPUID/XGETBV probe (AES-NI/VAES/VPCLMULQDQ/AVX2/AVX-512),
+/// allowed to execute non-FMA3/non-F16C AVX2 integer instructions (`'avx2`), never `'fma` or `'f16c`.
+// local
+fn xav_fp_hw_avx2_stub_p(nm: String) -> bool {
+    (
+        (nm == "rt_aead_aes128_gcm_hw") ||
+        (
+            (nm == "rt_aead_aes256_gcm_hw") ||
+            (
+                (nm == "rt_aead_aes256_gcm_siv_hw") ||
+                (
+                    (nm == "rt_aead_chacha20_avx2") ||
+                    (
+                        (nm == "rt_aead_chacha20_avx512") ||
+                        (
+                            (nm == "rt_argon2_fill_block_avx2") ||
+                            (
+                                (nm == "rt_argon2_fill_block_avx512") ||
+                                (
+                                    (nm == "rt_sha512_blocks_avx512") ||
+                                    (
+                                        (nm == "rt_keccak1x_avx512") ||
+                                        (
+                                            (nm == "rt_keccak1x_absorb_avx512") ||
+                                            (
+                                                (nm == "rt_keccak4x_hw") ||
+                                                (
+                                                    (nm == "rt_ntt_avx2") ||
+                                                    ((nm == "rt_pqmul_avx2") || ((nm == "rt_adler32_hw") || (nm == "rt_crc32_ieee_hw")))
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+}
+
 /// Verifier's copy of `xa-be-x64-peep-rt-sv-p` (`RtSv`): rule (d) requires `P'` to be disjoint from `RtSv`.
 // local
 fn xav_fp_rtsv_p(nm: String) -> bool {
@@ -2354,7 +2401,9 @@ fn xav_fp_check_item_insts(insts: Vec<Val>, o2i: HashMap<Val, Val>, i: i64, n: i
         let ir = xav_fp_check_imms(imms, nm, pc, iv, niv, det_st, det_en, vbase, text_end, g_fma, g_f16, cedges);
         if (!(head(ir) == "")) {
             vec![head(ir), None, None, None]
-        } else if (al_eq(al_at(it, 1), sym("stub")) && (!fpx.is_none())) {
+        } else if (al_eq(al_at(it, 1), sym("stub")) &&
+            (!fpx.is_none()) &&
+            (!(al_eq(fpx, sym("avx2")) && al_truthy(&(xav_fp_hw_avx2_stub_p(nm)))))) {
             vec![concat("stub ", nm, " contains forbidden FMA/F16C instruction"), None, None, None]
         } else if ((!rk.is_none()) &&
             (al_truthy(&(xav_fp_overlap_flag_p(ra, 8, g_fma))) ||
@@ -2451,7 +2500,8 @@ fn xav_fp_check_item_insts(insts: Vec<Val>, o2i: HashMap<Val, Val>, i: i64, n: i
                 ]
             } else {
                 let e1 = cons(vec![sym("addr"), al_at(tit, 0), pc], edges);
-                let en1 = if ((ra == al_at(tit, 2)) || ((ist == sse_st) && (ra == al_wrap((sse_st + 145))))) {
+                let en1 = if ((ra == al_at(tit, 2)) ||
+                        ((ist == sse_st) && ((ra == al_wrap((sse_st + 379))) || (ra == al_wrap((sse_st + 394)))))) {
                     entries
                 } else {
                     cons(cons(al_at(tit, 0), ra), entries)
@@ -2703,7 +2753,7 @@ fn xav_fp_check_item_fpx(insts: Vec<Val>, states: Vec<Val>, i: i64, n: i64, nm: 
                 concat(nm, "@", (al_at(ins, 0)).to_string(), ": unguarded F16C instruction (never excused by fpre)"),
                 None
             ]
-        } else if (al_eq(fpx, sym("fma")) && ((gm & 1) == 0)) {
+        } else if ((al_eq(fpx, sym("fma")) || al_eq(fpx, sym("avx2"))) && ((gm & 1) == 0)) {
             xav_fp_check_item_fpx(insts, states, al_wrap((i + 1)), n, nm, true)
         } else {
             xav_fp_check_item_fpx(insts, states, al_wrap((i + 1)), n, nm, u_fma)
@@ -3365,7 +3415,7 @@ fn xav_fp_decode_all(iv: Vec<Val>, i: i64, n: i64, elf: String, vbase: i64, text
         let kd = al_at(it, 1);
         let st = al_at(it, 2);
         let en = al_at(it, 3);
-        let dec_en = (if (st == sse_st) { al_wrap((st + 145)) } else { en });
+        let dec_en = (if (st == sse_st) { al_wrap((st + 379)) } else { en });
         let dr = xav_fp_decode_item_loop(elf, al_wrap((st - vbase)), al_wrap((dec_en - vbase)), vbase, 0, HashMap::new(), None);
         if (!(al_at(dr, 0) == "")) {
             vec![al_at(dr, 0), insts_v, o2i_v, edges_v, cedges_v, ent_m]
@@ -3442,10 +3492,15 @@ fn xav_fp_run_guards(iv: Vec<Val>, i: i64, n: i64, insts_v: Vec<Val>, o2i_v: Vec
         } else {
             let sts1 = xav_fp_guard_wl(al_at(r1, 2), ins_v, ni, o2i, al_at(r1, 1), g_fma, g_f16, call_ok_m);
             let fr = xav_fp_check_item_fpx(ins_v, sts1, 0, ni, nm, None);
+            let hw_avx2 = (if al_eq(al_at(it, 1), sym("stub")) { xav_fp_hw_avx2_stub_p(nm) } else { None });
             if (!(al_at(fr, 0) == "")) {
                 vec![al_at(fr, 0), states_v, p0]
             } else {
-                xav_fp_run_guards(iv, al_wrap((i + 1)), n, insts_v, o2i_v, ent_m, g_fma, g_f16, call_ok_m, vec_set(states_v, i, sts1), (if al_truthy(&(al_at(fr, 1))) { map_put(p0, nm, true) } else { p0 }))
+                xav_fp_run_guards(iv, al_wrap((i + 1)), n, insts_v, o2i_v, ent_m, g_fma, g_f16, call_ok_m, vec_set(states_v, i, sts1), if (al_truthy(&(al_at(fr, 1))) && (!al_truthy(&(hw_avx2)))) {
+                    map_put(p0, nm, true)
+                } else {
+                    p0
+                })
             }
         }
     }

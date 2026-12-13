@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 220 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 222 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5311,6 +5311,64 @@ func xaBeX64FpxSymbolRefs(a any, rev any) any {
 	}
 }
 
+// Byte width of an AIR `(vec elem n)` type, or 0 for non-vector types.
+// local
+func xaBeX64FpxVecBytes(ty any) any {
+	if (!alTruthy(xaAirVVecTypeP(ty))) {
+		return 0
+	} else {
+		e := alStr(nth(1, ty))
+		n := nth(2, ty)
+		return alWrap((n * func() any {
+			if (alEqual(e, "f64") || alEqual(e, "i64") || alEqual(e, "u64")) {
+				return 8
+			} else if (alEqual(e, "f32") || alEqual(e, "i32") || alEqual(e, "u32")) {
+				return 4
+			} else if (alEqual(e, "i16") || alEqual(e, "u16") || alEqual(e, "f16")) {
+				return 2
+			} else if (alEqual(e, "i8") || alEqual(e, "u8")) {
+				return 1
+			} else {
+				return 0
+			}
+		}()))
+	}
+}
+
+// True when a runtime AIR instruction uses a 256-bit (32-byte) vector type (AVX2 YMM), requiring `avx2-fma`.
+// local
+func xaBeX64FpxAvx2SeedP(ins any) any {
+	op := xaAirInstOp(ins)
+	return alAnd(
+		stringp(op),
+		func() any {
+			return alAnd(
+				(alLen(op) >= 2),
+				func() any {
+					return alAnd(
+						(alAt(op, 0) == 118),
+						func() any {
+							return alAnd(
+								(alAt(op, 1) == 46),
+								func() any {
+									return func() any {
+										ds := xaAirInstDsts(ins)
+										as := xaAirInstArgs(ins)
+										return ((pairp(ds) && (xaBeX64FpxVecBytes(xaAirVDstType(alHead(ds))) == 32)) ||
+											(pairp(as) &&
+												alEq(xaAirVOpTag(alHead(as)), alSym("imm-type")) &&
+												(xaBeX64FpxVecBytes(xaAirVOpArg1(alHead(as))) == 32)))
+									}()
+								},
+							)
+						},
+					)
+				},
+			)
+		},
+	)
+}
+
 // Collect seeds, unproven direct calls, and forbidden address references from one program point.
 // local
 func xaBeX64FpxSummaryOp(op any, a any, ins any, unproven any, runtime any, r any) any {
@@ -5328,7 +5386,17 @@ func xaBeX64FpxSummaryOp(op any, a any, ins any, unproven any, runtime any, r an
 	seed := alAnd(
 		unproven,
 		func() any {
-			return alAnd(ins, func() any { return (xaBeX64FpxWidth(ins) == 32) })
+			return alAnd(
+				ins,
+				func() any {
+					return alOr(
+						(xaBeX64FpxWidth(ins) == 32),
+						func() any {
+							return alAnd(runtime, func() any { return xaBeX64FpxAvx2SeedP(ins) })
+						},
+					)
+				},
+			)
 		},
 	)
 	cl := alAnd(

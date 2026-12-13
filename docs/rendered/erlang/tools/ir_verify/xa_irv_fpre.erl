@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 132 fns, 0 structs | 4 effectful]
+% [Alien pure view (erlang) | 133 fns, 0 structs | 4 effectful]
 -module(alien_mod).
 -export([xav_fp_decode_one/4, xav_fpre_verify_image_form/4, xav_fpre_verify_image_files/4, xav_fpre_decoder_unit_tests/0]).
 
@@ -179,11 +179,11 @@ xav_fp_det_canon_hex() ->
 xav_fp_det_open_offs() ->
     [1, 14, 21, 28, 95, 121, 162, 241, 267, 303, 329, 370, 423, 449, 521].
 
-%% Canonical 160-byte hex skeleton of `m4b_detect_sse42` with zeroed 4-byte open fields at offsets 33 and 140.
+%% Canonical 408-byte hex skeleton of `m4b_detect_sse42` with zeroed 4-byte open fields at offsets 33, 180, 197, 374.
 % local
 % -spec xav_fp_sse42_canon_hex() -> string().
 xav_fp_sse42_canon_hex() ->
-    ("53b8010000004831c90fa25bb80200000048f7c1000010000f846b0000004c8b05000000004983f80074594d8b084983f90074504983c0084c8d1552" ++ "00000041bb0f0000004983fb00741b490fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8" ++ "007402ebaeb802000000eb05b80100000048890500000000c3414c49454e5f4e4f5f53534534323d").
+    ("53b8010000004831c90fa25bb80200000048f7c1000010000f84550100004c8b05000000004983f800745c4d8b084983f90074534983c0084c8d153c" ++ "01000041bb0f0000004983fb00741b490fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8" ++ "007402ebaeb802000000e9ec000000b801000000f6c1020f84de000000b8030000004989ca4981e2000000184981fa000000180f85c20000004c8b05" ++ "0000000041f6c0080f85ac0000004c8b05000000004983f80074594d8b084983f90074504983c0084c8d15a700000041bb0e0000004983fb00741b49" ++ "0fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8007402ebaeb803000000eb4b53b80000" ++ "00000fa24883f80772304831c90f01d04883e0064883f8067520b8070000004831c90fa2f6c320741148f7c10004000074085bb807000000eb0d5bb8" ++ "03000000eb05b80b00000048890500000000c3414c49454e5f4e4f5f53534534323d414c49454e5f4e4f5f415658323d").
 
 %% True when offset `i` lies inside one of the 4-byte open relocation fields `opens`.
 % local
@@ -219,7 +219,7 @@ xav_fp_match_skel(Elf, Foff, Hex, Opens, I, N) ->
 xav_fp_det_rip(Elf, Va, Foff, Off) ->
     al_wrap((al_wrap((Va + al_wrap((Off + 4)))) + xav_fp_i32(Elf, al_wrap((Foff + Off))))).
 
-%% Verify pinned 160-byte `m4b_detect_sse42` body and its two open fields (`rt_cli_envp`, `rt_has_sse42`).
+%% Verify pinned 408-byte `m4b_detect_sse42` body and its four open fields (`rt_cli_envp` x2, `rt_has_sse42` x2).
 % local
 % -spec xav_fp_check_sse42(string(), integer(), integer(), integer(), any(), integer(), integer(), integer(), integer()) -> string().
 xav_fp_check_sse42(Elf, Vbase, Dv, FbEnd, SseIt, EnvpVa, GFma, GF16, GSha) ->
@@ -229,21 +229,26 @@ xav_fp_check_sse42(Elf, Vbase, Dv, FbEnd, SseIt, EnvpVa, GFma, GF16, GSha) ->
             Va = al_at(SseIt, 2),
             En = al_at(SseIt, 3),
             Foff = al_wrap((Va - Vbase)),
-            case (not (al_wrap((En - Va)) =:= 160)) of
-                true -> "m4b_detect_sse42 length differs from canonical 160 bytes";
-                false -> case (not al_truthy(xav_fp_match_skel(Elf, Foff, xav_fp_sse42_canon_hex(), [33, 140], 0, 160))) of
+            case (not (al_wrap((En - Va)) =:= 408)) of
+                true -> "m4b_detect_sse42 length differs from canonical 408 bytes";
+                false -> case (not al_truthy(xav_fp_match_skel(Elf, Foff, xav_fp_sse42_canon_hex(), [33, 180, 197, 374], 0, 408))) of
                     true -> "m4b_detect_sse42 bytes or internal CFG differ from canonical";
-                    false -> EVa = xav_fp_det_rip(Elf, Va, Foff, 33),
-                    GSse = xav_fp_det_rip(Elf, Va, Foff, 140),
-                    case (not (EVa =:= EnvpVa)) of
+                    false -> E1Va = xav_fp_det_rip(Elf, Va, Foff, 33),
+                    GSseR = xav_fp_det_rip(Elf, Va, Foff, 180),
+                    E2Va = xav_fp_det_rip(Elf, Va, Foff, 197),
+                    GSse = xav_fp_det_rip(Elf, Va, Foff, 374),
+                    case ((not (E1Va =:= EnvpVa)) orelse (not (E2Va =:= EnvpVa))) of
                         true -> "m4b_detect_sse42 rt_cli_envp target disagrees with detector";
-                        false -> case (not ((GSse band 7) =:= 0)) of
-                            true -> "m4b_detect_sse42 flag word is not 8-byte aligned";
-                            false -> case ((GSse < Dv) orelse (al_wrap((GSse + 8)) > FbEnd)) of
-                                true -> "m4b_detect_sse42 flag word is not file-backed in RW data";
-                                false -> case ((GSse =:= GFma) orelse (GSse =:= GF16) orelse (GSse =:= GSha)) of
-                                    true -> "m4b_detect_sse42 flag word overlaps FMA/F16C/SHA-NI guard flags";
-                                    false -> ""
+                        false -> case (not (GSseR =:= GSse)) of
+                            true -> "m4b_detect_sse42 rt_has_sse42 load and store targets disagree";
+                            false -> case (not ((GSse band 7) =:= 0)) of
+                                true -> "m4b_detect_sse42 flag word is not 8-byte aligned";
+                                false -> case ((GSse < Dv) orelse (al_wrap((GSse + 8)) > FbEnd)) of
+                                    true -> "m4b_detect_sse42 flag word is not file-backed in RW data";
+                                    false -> case ((GSse =:= GFma) orelse (GSse =:= GF16) orelse (GSse =:= GSha)) of
+                                        true -> "m4b_detect_sse42 flag word overlaps FMA/F16C/SHA-NI guard flags";
+                                        false -> ""
+                                    end
                                 end
                             end
                         end
@@ -1133,9 +1138,9 @@ end))) band 4) =:= 0)),
                     Fpx = case ((MapSel =:= 2) andalso al_truthy(xav_fp_fma3_op_p(Op))) of
                         true -> fma;
                         false -> case (al_truthy(VexL) andalso al_truthy(xav_fp_avx2_int_op_p(MapSel, Op))) of
-                            true -> fma;
+                            true -> avx2;
                             false -> case (al_truthy(Vex3) andalso (MapSel =:= 1) andalso ((Op =:= 110) orelse (Op =:= 126))) of
-                                true -> fma;
+                                true -> avx2;
                                 false -> case (((MapSel =:= 2) andalso (Op =:= 19)) orelse ((MapSel =:= 3) andalso (Op =:= 29))) of
                                     true -> f16c;
                                     false -> nil
@@ -2238,6 +2243,27 @@ xav_fp_known_stub_p(Nm) ->
         (Nm =:= "rt_f64_xmm0_to_int") orelse
         ((al_len(Nm) >= 12) andalso (al_sub(Nm, 0, 12) =:= "rt_err_i64_r"))).
 
+%% Known trusted HW stubs gated by their own CPUID/XGETBV probe (AES-NI/VAES/VPCLMULQDQ/AVX2/AVX-512),
+%% allowed to execute non-FMA3/non-F16C AVX2 integer instructions (`'avx2`), never `'fma` or `'f16c`.
+% local
+% -spec xav_fp_hw_avx2_stub_p(string()) -> boolean().
+xav_fp_hw_avx2_stub_p(Nm) ->
+    ((Nm =:= "rt_aead_aes128_gcm_hw") orelse
+        (Nm =:= "rt_aead_aes256_gcm_hw") orelse
+        (Nm =:= "rt_aead_aes256_gcm_siv_hw") orelse
+        (Nm =:= "rt_aead_chacha20_avx2") orelse
+        (Nm =:= "rt_aead_chacha20_avx512") orelse
+        (Nm =:= "rt_argon2_fill_block_avx2") orelse
+        (Nm =:= "rt_argon2_fill_block_avx512") orelse
+        (Nm =:= "rt_sha512_blocks_avx512") orelse
+        (Nm =:= "rt_keccak1x_avx512") orelse
+        (Nm =:= "rt_keccak1x_absorb_avx512") orelse
+        (Nm =:= "rt_keccak4x_hw") orelse
+        (Nm =:= "rt_ntt_avx2") orelse
+        (Nm =:= "rt_pqmul_avx2") orelse
+        (Nm =:= "rt_adler32_hw") orelse
+        (Nm =:= "rt_crc32_ieee_hw")).
+
 %% Verifier's copy of `xa-be-x64-peep-rt-sv-p` (`RtSv`): rule (d) requires `P'` to be disjoint from `RtSv`.
 % local
 % -spec xav_fp_rtsv_p(string()) -> boolean().
@@ -2402,7 +2428,9 @@ xav_fp_check_item_insts(Insts, O2i, I, N, It, Iv, Niv, DetSt, DetEn, SseSt, Vbas
             Ir = xav_fp_check_imms(Imms, Nm, Pc, Iv, Niv, DetSt, DetEn, Vbase, TextEnd, GFma, GF16, Cedges),
             case (not (al_car(Ir) =:= "")) of
                 true -> al_vec([al_car(Ir), nil, nil, nil]);
-                false -> case ((al_at(It, 1) =:= stub) andalso (not (Fpx =:= nil orelse Fpx =:= []))) of
+                false -> case ((al_at(It, 1) =:= stub) andalso
+                    (not (Fpx =:= nil orelse Fpx =:= [])) andalso
+                    (not ((Fpx =:= avx2) andalso al_truthy(xav_fp_hw_avx2_stub_p(Nm))))) of
                     true -> al_vec([("stub " ++ Nm ++ " contains forbidden FMA/F16C instruction"), nil, nil, nil]);
                     false -> case ((not (Rk =:= nil orelse Rk =:= [])) andalso
                         (al_truthy(xav_fp_overlap_flag_p(Ra, 8, GFma)) orelse
@@ -2576,7 +2604,9 @@ xav_fp_check_item_insts(Insts, O2i, I, N, It, Iv, Niv, DetSt, DetEn, SseSt, Vbas
                                                     ]);
                                                 false ->
                                                     E1 = al_cons([addr, al_at(Tit_1, 0), Pc], Edges),
-                                                    En1_1 = case ((Ra =:= al_at(Tit_1, 2)) orelse ((Ist =:= SseSt) andalso (Ra =:= al_wrap((SseSt + 145))))) of
+                                                    En1_1 = case ((Ra =:= al_at(Tit_1, 2)) orelse
+                                                        ((Ist =:= SseSt) andalso
+                                                            ((Ra =:= al_wrap((SseSt + 379))) orelse (Ra =:= al_wrap((SseSt + 394)))))) of
                                                         true -> Entries;
                                                         false -> al_cons(al_cons(al_at(Tit_1, 0), Ra), Entries)
                                                     end,
@@ -2994,7 +3024,7 @@ xav_fp_check_item_fpx(Insts, States, I, N, Nm, UFma) ->
                     (Nm ++ "@" ++ al_str(al_at(Ins, 0)) ++ ": unguarded F16C instruction (never excused by fpre)"),
                     nil
                 ]);
-                false -> case ((Fpx =:= fma) andalso ((Gm band 1) =:= 0)) of
+                false -> case (((Fpx =:= fma) orelse (Fpx =:= avx2)) andalso ((Gm band 1) =:= 0)) of
                     true -> xav_fp_check_item_fpx(Insts, States, al_wrap((I + 1)), N, Nm, true);
                     false -> xav_fp_check_item_fpx(Insts, States, al_wrap((I + 1)), N, Nm, UFma)
                 end
@@ -3723,7 +3753,7 @@ xav_fp_decode_all(Iv, I, N, Elf, Vbase, TextEnd, Dv, RwEnd, DetSt, DetEn, SseSt,
             St = al_at(It, 2),
             En = al_at(It, 3),
             DecEn = case (St =:= SseSt) of
-                true -> al_wrap((St + 145));
+                true -> al_wrap((St + 379));
                 false -> En
             end,
             Dr = xav_fp_decode_item_loop(Elf, al_wrap((St - Vbase)), al_wrap((DecEn - Vbase)), Vbase, 0, #{}, nil),
@@ -3868,6 +3898,7 @@ xav_fp_run_guards(Iv, I, N, InstsV, O2iV, EntM, GFma, GF16, CallOkM, StatesV, P0
                 false ->
                     Sts1 = xav_fp_guard_wl(al_at(R1, 2), InsV, Ni, O2i, al_at(R1, 1), GFma, GF16, CallOkM),
                     Fr = xav_fp_check_item_fpx(InsV, Sts1, 0, Ni, Nm, nil),
+                    HwAvx2 = case (al_at(It, 1) =:= stub) of true -> xav_fp_hw_avx2_stub_p(Nm); false -> nil end,
                     case (not (al_at(Fr, 0) =:= "")) of
                         true -> al_vec([al_at(Fr, 0), StatesV, P0]);
                         false ->
@@ -3882,7 +3913,7 @@ xav_fp_run_guards(Iv, I, N, InstsV, O2iV, EntM, GFma, GF16, CallOkM, StatesV, P0
                                 GF16,
                                 CallOkM,
                                 vec_set(StatesV, I, Sts1),
-                                case al_truthy(al_at(Fr, 1)) of
+                                case (al_truthy(al_at(Fr, 1)) andalso (not al_truthy(HwAvx2))) of
                                     true -> al_put(P0, Nm, true);
                                     false -> P0
                                 end

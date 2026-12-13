@@ -1536,7 +1536,8 @@ private fun xaAirOptLSrValBits(insts: List<Any?>, i: Long, n: Long, valtbl: Any?
     when {
         (d != null && d.first == "fix-word") -> {
             val wOp = nth(1L, d)
-            if ((xaAirOptLOpTag0P(wOp, tag0M)) != null) {
+            val hasT0Attr = (pairp(d.second.second) && (nth(2L, d)) != null)
+            if ((xaAirOptLOpTag0P(wOp, tag0M)) != null || hasT0Attr != null) {
                 val cr = xaAirOptLCopyToOp(d0, wOp, "i64", valtbl, tag0M, ci64M, defM, fit61M, subst)
                 val next = listOf(nth(4L, cr), allocM, fstore1)
                 return xaAirOptLSrInsts(
@@ -1804,7 +1805,7 @@ private fun xaAirOptLSrFixWord(insts: List<Any?>, i: Long, n: Long, valtbl: Any?
             val hasT0 = xaAirOptTagsHasP(attrs, "tag0")
             val nattrs = if (hasT0 != null) attrs else xaAirOptAttrsSet(attrs, "tag0", true)
             val nins = if (hasT0 != null) ins else xaAirMkInst(dsts, op, args, facts, isrc, nattrs)
-            val ndef = (defM + (d0 to listOf("fix-word", a0)))
+            val ndef = (defM + (d0 to listOf("fix-word", a0, true)))
             return xaAirOptLSrInsts(
                 insts,
                 i + 1L,
@@ -1824,7 +1825,7 @@ private fun xaAirOptLSrFixWord(insts: List<Any?>, i: Long, n: Long, valtbl: Any?
             )
         }
         else -> {
-            val ndef = (defM + (d0 to listOf("fix-word", a0)))
+            val ndef = (defM + (d0 to listOf("fix-word", a0, xaAirOptKdAttrTrueP(attrs, "tag0"))))
             return xaAirOptLSrInsts(
                 insts,
                 i + 1L,

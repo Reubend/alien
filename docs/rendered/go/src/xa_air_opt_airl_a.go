@@ -1965,7 +1965,8 @@ func xaAirOptLSrValBits(insts []any, i int64, n int64, valtbl any, blocks any, t
 	d := func() any { if alTruthy(a0IsVar) { return alGet(defM, xaAirVOpArg1(a0)) }; return nil }()
 	if ((!(d == nil)) && alEq(alHead(d), alSym("fix-word"))) {
 		wOp := nth(1, d)
-		if alTruthy(xaAirOptLOpTag0P(wOp, tag0M)) {
+		hasT0Attr := alAnd(pairp(alTail(alTail(d))), func() any { return nth(2, d) })
+		if (alTruthy(xaAirOptLOpTag0P(wOp, tag0M)) || alTruthy(hasT0Attr)) {
 			cr := xaAirOptLCopyToOp(d0, wOp, "i64", valtbl, tag0M, ci64M, defM, fit61M, subst)
 			next := []any{nth(4, cr), allocM, fstore1}
 			return xaAirOptLSrInsts(
@@ -2256,7 +2257,7 @@ func xaAirOptLSrFixWord(insts []any, i int64, n int64, valtbl any, blocks any, t
 		hasT0 := xaAirOptTagsHasP(attrs, "tag0")
 		nattrs := func() any { if alTruthy(hasT0) { return attrs }; return xaAirOptAttrsSet(attrs, "tag0", true) }()
 		nins := func() any { if alTruthy(hasT0) { return ins }; return xaAirMkInst(dsts, op, args, facts, isrc, nattrs) }()
-		ndef := alPut(defM, d0, []any{alSym("fix-word"), a0})
+		ndef := alPut(defM, d0, []any{alSym("fix-word"), a0, true})
 		return xaAirOptLSrInsts(
 			insts,
 			alWrap((i + 1)),
@@ -2275,7 +2276,7 @@ func xaAirOptLSrFixWord(insts []any, i int64, n int64, valtbl any, blocks any, t
 			alOr(nchgKeep, func() any { return (!alTruthy(hasT0)) }),
 		)
 	} else {
-		ndef := alPut(defM, d0, []any{alSym("fix-word"), a0})
+		ndef := alPut(defM, d0, []any{alSym("fix-word"), a0, xaAirOptKdAttrTrueP(attrs, "tag0")})
 		return xaAirOptLSrInsts(
 			insts,
 			alWrap((i + 1)),

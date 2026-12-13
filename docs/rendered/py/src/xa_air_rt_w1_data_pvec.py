@@ -1380,14 +1380,19 @@ def xa_air_rt_w1d_pvec_part_05():
                                         [sym("shl"), sym("start"), 3]
                                     ]
                                 ]
+                            ],
+                            [
+                                sym("avx"),
+                                sym("i64"),
+                                [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_has_avx2_fma"]], 0]
                             ]
                         ],
                         [
                             sym("if"),
-                            [sym("or"), [sym("=="), sym("has_avx"), 0], [sym("<"), sym("m"), 4]],
-                            [sym("tailcall"), "rt_w1x_f64_sum_sse", sym("cur"), sym("m")]
+                            [sym("and"), [sym("!="), sym("avx"), 0], [sym(">="), sym("m"), 4]],
+                            [sym("tailcall"), "rt_w1x_f64_sum_avx", sym("cur"), sym("m")]
                         ],
-                        [sym("tailcall"), "rt_w1x_f64_sum_avx", sym("cur"), sym("m")]
+                        [sym("tailcall"), "rt_w1x_f64_sum_sse", sym("cur"), sym("m")]
                     ]
                 ],
                 [

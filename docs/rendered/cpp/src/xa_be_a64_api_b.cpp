@@ -5449,7 +5449,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// Recover the ordered vector inputs of one scalarized fused-subtract lane. None of the erased SSA names may escape.
 // local
-[[nodiscard]] AlVal xa_be_a64_fmls_lane(auto is, auto i, auto k, auto ety, auto dst, auto off, auto uses) {
+[[nodiscard]] AlVal xa_be_a64_fmls_lane(auto is, auto i, auto k, auto ety, auto dst, auto off, auto base_d, auto uses) {
   const auto ia = al_vec_ref(is, i);
   const auto ib = al_vec_ref(is, al_fx_add(i, int64_t{1}));
   const auto ic = al_vec_ref(is, al_fx_add(i, int64_t{2}));
@@ -5459,7 +5459,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto b = xa_be_a64_fmls_extract(ib, k, ety, uses);
   const auto c = xa_be_a64_fmls_extract(ic, k, ety, uses);
   const auto sd = xa_be_a64_fmls_single_dst(f, ety, uses);
-  const auto delta = al_fx_mul(k, (al_equal(ety, "f64") ? int64_t{8} : int64_t{4}));
+  const auto delta = al_fx_add(base_d, al_fx_mul(k, (al_equal(ety, "f64") ? int64_t{8} : int64_t{4})));
   if (al_truthy(a) &&
     al_truthy(b) &&
     al_truthy(c) &&
@@ -5518,12 +5518,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// Require the same ordered inputs, base and offset for all contiguous lane stores.
 // local
-[[nodiscard]] AlVal xa_be_a64_fmls_lanes_p(auto is, auto i, auto k, auto n, auto ety, auto dst, auto off, auto uses, auto args) {
+[[nodiscard]] AlVal xa_be_a64_fmls_lanes_p(auto is, auto i, auto k, auto n, auto ety, auto dst, auto off, auto base_d, auto uses, auto args) {
   return al_or(
     (k == n),
     [&]() -> AlVal {
       return al_and(
-        al_equal(xa_be_a64_fmls_lane(is, i, k, ety, dst, off, uses), args),
+        al_equal(xa_be_a64_fmls_lane(is, i, k, ety, dst, off, base_d, uses), args),
         [&]() -> AlVal {
           return xa_be_a64_fmls_lanes_p(
             is,
@@ -5533,6 +5533,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             ety,
             dst,
             off,
+            base_d,
             uses,
             args
           );
@@ -5542,9 +5543,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   );
 }
 
-/// Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector.
+/// Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector,
+/// preserving non-zero folded `l.storex` base displacements (e.g. +11 header offset) via an `l.add` offset op.
 // local
-[[nodiscard]] AlVal xa_be_a64_fmls_group(auto is, auto i, auto vt, auto uses) {
+[[nodiscard]] AlVal xa_be_a64_fmls_group(auto is, auto i, auto vt, auto uses, auto tid) {
   const auto f = al_vec_ref(is, al_fx_add(i, int64_t{3}));
   const auto st = al_vec_ref(is, al_fx_add(i, int64_t{4}));
   const auto sa = xa_air_inst_args(st);
@@ -5559,14 +5561,24 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     }
   }();
   const auto ty = al_list(al_sym("vec"), ety, n);
-  const auto dst = al_nth(int64_t{1}, sa);
-  const auto off = al_nth(int64_t{2}, sa);
+  const auto has_st = (al_equal(xa_air_inst_op(st), "l.storex") &&
+    (xa_list_len(sa) == int64_t{6}) &&
+    al_eq(xa_air_v_op_tag(al_nth(int64_t{4}, sa)), al_sym("imm-i")));
+  const auto dst = al_if(al_truthy(has_st), [&]() { return al_nth(int64_t{1}, sa); }, [&]() { return nullptr; });
+  const auto off = al_if(al_truthy(has_st), [&]() { return al_nth(int64_t{2}, sa); }, [&]() { return nullptr; });
+  const auto base_d = al_if(al_truthy(has_st), [&]() { return xa_air_v_op_arg1(al_nth(int64_t{4}, sa)); }, [&]() { return int64_t{-1}; });
   const auto as = [&]() -> AlVal {
-    if ((n > int64_t{0}) &&
+    if (al_truthy(has_st) &&
+      al_is_int(base_d) &&
+      (!al_is_f64(base_d)) &&
+      al_truthy(xa_air_l_fixnum_fits(base_d)) &&
+      (base_d >= int64_t{0}) &&
+      (base_d <= int64_t{4095}) &&
+      (n > int64_t{0}) &&
       (al_fx_add(i, al_fx_mul(n, int64_t{5})) <= al_len(is)) &&
       al_truthy(xa_air_v_type_is_p(xa_air_v_op_type(dst, vt), "val")) &&
       al_truthy(xa_air_v_type_is_p(xa_air_v_op_type(off, vt), "i64"))) {
-      return xa_be_a64_fmls_lane(is, i, int64_t{0}, ety, dst, off, uses);
+      return xa_be_a64_fmls_lane(is, i, int64_t{0}, ety, dst, off, base_d, uses);
     } else {
       return nullptr;
     }
@@ -5583,6 +5595,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       ety,
       dst,
       off,
+      base_d,
       uses,
       as
     ))) {
@@ -5595,15 +5608,57 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       xa_air_inst_src(f),
       nullptr
     );
-    const auto ss = xa_air_mk_inst(
-      nullptr,
-      "v.store",
-      al_list(al_list(al_sym("imm-type"), ty), dst, off, al_list(al_sym("var"), nm)),
-      nullptr,
-      nullptr,
-      nullptr
-    );
-    return al_list(al_fx_mul(n, int64_t{5}), op, ss);
+    if (base_d == int64_t{0}) {
+      const auto ss = xa_air_mk_inst(
+        nullptr,
+        "v.store",
+        al_list(al_list(al_sym("imm-type"), ty), dst, off, al_list(al_sym("var"), nm)),
+        nullptr,
+        nullptr,
+        nullptr
+      );
+      return al_cons(tid, al_list(al_fx_mul(n, int64_t{5}), op, ss));
+    } else if (al_eq(xa_air_v_op_tag(off), al_sym("imm-i"))) {
+      const auto ss = xa_air_mk_inst(
+        nullptr,
+        "v.store",
+        al_list(
+          al_list(al_sym("imm-type"), ty),
+          dst,
+          al_list(al_sym("imm-i"), (xa_air_v_op_arg1(off) + base_d)),
+          al_list(al_sym("var"), nm)
+        ),
+        nullptr,
+        nullptr,
+        nullptr
+      );
+      return al_cons(tid, al_list(al_fx_mul(n, int64_t{5}), op, ss));
+    } else {
+      const auto fr = xa_air_opt_fresh_var("_a64_fmls_off_", tid, vt);
+      const auto onm = al_head(fr);
+      const auto oa = xa_air_mk_inst(
+        al_list(al_list(onm, "i64")),
+        "l.add",
+        al_list(off, al_list(al_sym("imm-i"), base_d)),
+        nullptr,
+        nullptr,
+        nullptr
+      );
+      const auto ss = xa_air_mk_inst(
+        nullptr,
+        "v.store",
+        al_list(
+          al_list(al_sym("imm-type"), ty),
+          dst,
+          al_list(al_sym("var"), onm),
+          al_list(al_sym("var"), nm)
+        ),
+        nullptr,
+        nullptr,
+        nullptr
+      );
+      return al_cons(al_tail(fr), al_list(al_fx_mul(n, int64_t{5}), oa, op, ss));
+    }
   } else {
     return nullptr;
   }
@@ -5619,7 +5674,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// Rebuild only changed blocks, and compute function-wide use counts lazily on the first candidate.
 // local
-[[nodiscard]] AlVal xa_be_a64_fmls_walk(auto bs, auto b, auto i, auto vt, auto uses, auto changed) {
+[[nodiscard]] AlVal xa_be_a64_fmls_walk(auto bs, auto b, auto i, auto vt, auto uses, auto tid, auto changed) {
   if (b == al_len(bs)) {
     if (al_truthy(changed)) {
       return bs;
@@ -5630,15 +5685,16 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto blk = al_vec_ref(bs, b);
     const auto is = xa_air_blk_insts(blk);
     if (i == al_len(is)) {
-      return xa_be_a64_fmls_walk(bs, al_fx_add(b, int64_t{1}), int64_t{0}, vt, uses, changed);
+      return xa_be_a64_fmls_walk(bs, al_fx_add(b, int64_t{1}), int64_t{0}, vt, uses, tid, changed);
     } else if (!(al_truthy(xa_be_a64_fmls_candidate_p(is, i)))) {
-      return xa_be_a64_fmls_walk(bs, b, al_fx_add(i, int64_t{1}), vt, uses, changed);
+      return xa_be_a64_fmls_walk(bs, b, al_fx_add(i, int64_t{1}), vt, uses, tid, changed);
     } else {
       const auto um = al_if(al_truthy(uses), [&]() { return uses; }, [&]() { return xa_air_opt_count_uses_blks(bs, int64_t{0}, al_len(bs), AlMap{}); });
-      const auto r = xa_be_a64_fmls_group(is, i, vt, um);
-      if (al_is_null(r)) {
-        return xa_be_a64_fmls_walk(bs, b, al_fx_add(i, int64_t{1}), vt, um, changed);
+      const auto gr = xa_be_a64_fmls_group(is, i, vt, um, tid);
+      if (al_is_null(gr)) {
+        return xa_be_a64_fmls_walk(bs, b, al_fx_add(i, int64_t{1}), vt, um, tid, changed);
       } else {
+        const auto r = al_tail(gr);
         const auto out = xa_be_a64_fmls_replace(is, i, r);
         const auto bb = xa_air_mk_blk(
           b,
@@ -5648,7 +5704,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           xa_air_blk_term(blk),
           xa_air_blk_attrs(blk)
         );
-        return xa_be_a64_fmls_walk(al_vec_set(bs, b, bb), b, al_fx_add(i, int64_t{2}), vt, um, true);
+        return xa_be_a64_fmls_walk(
+          al_vec_set(bs, b, bb),
+          b,
+          al_fx_add(i, xa_list_len(al_tail(r))),
+          vt,
+          um,
+          al_head(gr),
+          true
+        );
       }
     }
   }
@@ -5660,7 +5724,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return xa_air_list_to_vec(
     xa_rev_prepend(
       xa_air_opt_vec_to_rev_list(is, int64_t{0}, i, nullptr),
-      al_cons(al_nth(int64_t{1}, r), al_cons(al_nth(int64_t{2}, r), al_reverse(xa_air_opt_vec_to_rev_list(is, al_fx_add(i, al_head(r)), al_len(is), nullptr))))
+      xa_append_fast(
+        al_tail(r),
+        al_reverse(xa_air_opt_vec_to_rev_list(is, al_fx_add(i, al_head(r)), al_len(is), nullptr))
+      )
     )
   );
 }
@@ -5669,7 +5736,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 // local
 [[nodiscard]] AlVal xa_be_a64_fmls_combine(auto fn) {
   const auto bs = xa_air_fn_blocks(fn);
-  const auto out = xa_be_a64_fmls_walk(bs, int64_t{0}, int64_t{0}, xa_air_fn_valtbl(fn), nullptr, nullptr);
+  const auto out = xa_be_a64_fmls_walk(
+    bs,
+    int64_t{0},
+    int64_t{0},
+    xa_air_fn_valtbl(fn),
+    nullptr,
+    int64_t{0},
+    nullptr
+  );
   if (al_truthy(out)) {
     return xa_air_opt_rebuild_fn_bi(fn, out, xa_air_fn_blkidx(fn));
   } else {

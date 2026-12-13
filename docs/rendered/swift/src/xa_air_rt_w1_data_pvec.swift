@@ -1055,13 +1055,16 @@ private func xaAirRtW1dPvecPart05() -> Any? {
                     "x86-64",
                     [
                         "let",
-                        [["cur", "ptr", ["i64->ptr", ["+", ["+", ["-", ["val->i64", "v"], 5], 16], ["shl", "start", 3]]]]],
+                        [
+                            ["cur", "ptr", ["i64->ptr", ["+", ["+", ["-", ["val->i64", "v"], 5], 16], ["shl", "start", 3]]]],
+                            ["avx", "i64", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_has_avx2_fma"]], 0]]
+                        ],
                         [
                             "if",
-                            ["or", ["==", "has_avx", 0], ["<", "m", 4]],
-                            ["tailcall", "rt_w1x_f64_sum_sse", "cur", "m"]
+                            ["and", ["!=", "avx", 0], [">=", "m", 4]],
+                            ["tailcall", "rt_w1x_f64_sum_avx", "cur", "m"]
                         ],
-                        ["tailcall", "rt_w1x_f64_sum_avx", "cur", "m"]
+                        ["tailcall", "rt_w1x_f64_sum_sse", "cur", "m"]
                     ]
                 ],
                 [

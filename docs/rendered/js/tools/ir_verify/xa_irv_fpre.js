@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 132 fns, 0 structs | 4 effectful]
+// [Alien pure view (js) | 133 fns, 0 structs | 4 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -234,11 +234,11 @@ function xavFpDetOpenOffs() {
   return [1n, 14n, 21n, 28n, 95n, 121n, 162n, 241n, 267n, 303n, 329n, 370n, 423n, 449n, 521n];
 }
 
-/** Canonical 160-byte hex skeleton of `m4b_detect_sse42` with zeroed 4-byte open fields at offsets 33 and 140. */
+/** Canonical 408-byte hex skeleton of `m4b_detect_sse42` with zeroed 4-byte open fields at offsets 33, 180, 197, 374. */
 // local
 /** @returns {string} */
 function xavFpSse42CanonHex() {
-  return ("53b8010000004831c90fa25bb80200000048f7c1000010000f846b0000004c8b05000000004983f80074594d8b084983f90074504983c0084c8d1552" + "00000041bb0f0000004983fb00741b490fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8" + "007402ebaeb802000000eb05b80100000048890500000000c3414c49454e5f4e4f5f53534534323d");
+  return ("53b8010000004831c90fa25bb80200000048f7c1000010000f84550100004c8b05000000004983f800745c4d8b084983f90074534983c0084c8d153c" + "01000041bb0f0000004983fb00741b490fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8" + "007402ebaeb802000000e9ec000000b801000000f6c1020f84de000000b8030000004989ca4981e2000000184981fa000000180f85c20000004c8b05" + "0000000041f6c0080f85ac0000004c8b05000000004983f80074594d8b084983f90074504983c0084c8d15a700000041bb0e0000004983fb00741b49" + "0fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8007402ebaeb803000000eb4b53b80000" + "00000fa24883f80772304831c90f01d04883e0064883f8067520b8070000004831c90fa2f6c320741148f7c10004000074085bb807000000eb0d5bb8" + "03000000eb05b80b00000048890500000000c3414c49454e5f4e4f5f53534534323d414c49454e5f4e4f5f415658323d");
 }
 
 /** True when offset `i` lies inside one of the 4-byte open relocation fields `opens`. */
@@ -279,7 +279,7 @@ function xavFpDetRip(elf, va, foff, off) {
   return al_wrap((al_wrap((va + al_wrap((off + 4n)))) + xavFpI32(elf, al_wrap((foff + off)))));
 }
 
-/** Verify pinned 160-byte `m4b_detect_sse42` body and its two open fields (`rt_cli_envp`, `rt_has_sse42`). */
+/** Verify pinned 408-byte `m4b_detect_sse42` body and its four open fields (`rt_cli_envp` x2, `rt_has_sse42` x2). */
 // local
 /** @param {string} elf @param {bigint} vbase @param {bigint} dv @param {bigint} fbEnd @param {unknown} sseIt @param {bigint} envpVa @param {bigint} gFma @param {bigint} gF16 @param {bigint} gSha @returns {string} */
 function xavFpCheckSse42(elf, vbase, dv, fbEnd, sseIt, envpVa, gFma, gF16, gSha) {
@@ -289,15 +289,19 @@ function xavFpCheckSse42(elf, vbase, dv, fbEnd, sseIt, envpVa, gFma, gF16, gSha)
     const va = al_at(sseIt, 2n);
     const en = al_at(sseIt, 3n);
     const foff = al_wrap((va - vbase));
-    if ((!(al_wrap((en - va)) === 160n))) {
-      return "m4b_detect_sse42 length differs from canonical 160 bytes";
-    } else if ((!(al_truthy(xavFpMatchSkel(elf, foff, xavFpSse42CanonHex(), [33n, 140n], 0n, 160n))))) {
+    if ((!(al_wrap((en - va)) === 408n))) {
+      return "m4b_detect_sse42 length differs from canonical 408 bytes";
+    } else if ((!(al_truthy(xavFpMatchSkel(elf, foff, xavFpSse42CanonHex(), [33n, 180n, 197n, 374n], 0n, 408n))))) {
       return "m4b_detect_sse42 bytes or internal CFG differ from canonical";
     } else {
-      const eVa = xavFpDetRip(elf, va, foff, 33n);
-      const gSse = xavFpDetRip(elf, va, foff, 140n);
-      if ((!(eVa === envpVa))) {
+      const e1Va = xavFpDetRip(elf, va, foff, 33n);
+      const gSseR = xavFpDetRip(elf, va, foff, 180n);
+      const e2Va = xavFpDetRip(elf, va, foff, 197n);
+      const gSse = xavFpDetRip(elf, va, foff, 374n);
+      if (((!(e1Va === envpVa)) || (!(e2Va === envpVa)))) {
         return "m4b_detect_sse42 rt_cli_envp target disagrees with detector";
+      } else if ((!(gSseR === gSse))) {
+        return "m4b_detect_sse42 rt_has_sse42 load and store targets disagree";
       } else if ((!((gSse & 7n) === 0n))) {
         return "m4b_detect_sse42 flag word is not 8-byte aligned";
       } else if (((gSse < dv) || (al_wrap((gSse + 8n)) > fbEnd))) {
@@ -1067,7 +1071,7 @@ function xavFpDecVex(s, p0, p, end, pc) {
       const pImm = al_at(mr, 0n);
       const hasImm = ((mapSel === 3n) ? true : ((mapSel === 1n) ? xavFpVexM1Imm8P(op) : null));
       const pEnd = (((pImm >= 0n) && al_truthy(hasImm)) ? al_wrap((pImm + 1n)) : pImm);
-      const fpx = (((mapSel === 2n) && al_truthy(xavFpFma3OpP(op))) ? sym("fma") : ((al_truthy(vexL) && al_truthy(xavFpAvx2IntOpP(mapSel, op))) ? sym("fma") : ((al_truthy(vex3) && (mapSel === 1n) && ((op === 110n) || (op === 126n))) ? sym("fma") : ((((mapSel === 2n) && (op === 19n)) || ((mapSel === 3n) && (op === 29n))) ? sym("f16c") : null))));
+      const fpx = (((mapSel === 2n) && al_truthy(xavFpFma3OpP(op))) ? sym("fma") : ((al_truthy(vexL) && al_truthy(xavFpAvx2IntOpP(mapSel, op))) ? sym("avx2") : ((al_truthy(vex3) && (mapSel === 1n) && ((op === 110n) || (op === 126n))) ? sym("avx2") : ((((mapSel === 2n) && (op === 19n)) || ((mapSel === 3n) && (op === 29n))) ? sym("f16c") : null))));
       const wrP = (
         al_bool((mapSel === 1n)) &&
         (
@@ -2358,6 +2362,55 @@ function xavFpKnownStubP(nm) {
   );
 }
 
+/**
+ * Known trusted HW stubs gated by their own CPUID/XGETBV probe (AES-NI/VAES/VPCLMULQDQ/AVX2/AVX-512),
+ * allowed to execute non-FMA3/non-F16C AVX2 integer instructions (`'avx2`), never `'fma` or `'f16c`.
+ */
+// local
+/** @param {string} nm @returns {boolean} */
+function xavFpHwAvx2StubP(nm) {
+  return (
+    al_equal(nm, "rt_aead_aes128_gcm_hw") ||
+    (
+      al_equal(nm, "rt_aead_aes256_gcm_hw") ||
+      (
+        al_equal(nm, "rt_aead_aes256_gcm_siv_hw") ||
+        (
+          al_equal(nm, "rt_aead_chacha20_avx2") ||
+          (
+            al_equal(nm, "rt_aead_chacha20_avx512") ||
+            (
+              al_equal(nm, "rt_argon2_fill_block_avx2") ||
+              (
+                al_equal(nm, "rt_argon2_fill_block_avx512") ||
+                (
+                  al_equal(nm, "rt_sha512_blocks_avx512") ||
+                  (
+                    al_equal(nm, "rt_keccak1x_avx512") ||
+                    (
+                      al_equal(nm, "rt_keccak1x_absorb_avx512") ||
+                      (
+                        al_equal(nm, "rt_keccak4x_hw") ||
+                        (
+                          al_equal(nm, "rt_ntt_avx2") ||
+                          (
+                            al_equal(nm, "rt_pqmul_avx2") ||
+                            (al_equal(nm, "rt_adler32_hw") || al_equal(nm, "rt_crc32_ieee_hw"))
+                          )
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
 /** Verifier's copy of `xa-be-x64-peep-rt-sv-p` (`RtSv`): rule (d) requires `P'` to be disjoint from `RtSv`. */
 // local
 /** @param {string} nm @returns {boolean} */
@@ -2481,7 +2534,9 @@ function xavFpCheckItemInsts(insts, o2i, i, n, it, iv, niv, detSt, detEn, sseSt,
     const ir = xavFpCheckImms(imms, nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, cedges);
     if ((!(al_equal(head(ir), "")))) {
       return [head(ir), null, null, null];
-    } else if ((al_eq(al_at(it, 1n), sym("stub")) && (!(fpx === null)))) {
+    } else if ((al_eq(al_at(it, 1n), sym("stub")) &&
+      (!(fpx === null)) &&
+      (!(al_eq(fpx, sym("avx2")) && al_truthy(xavFpHwAvx2StubP(nm)))))) {
       return [("stub " + nm + " contains forbidden FMA/F16C instruction"), null, null, null];
     } else if (((!(rk === null)) &&
       (al_truthy(xavFpOverlapFlagP(ra, 8n, gFma)) || al_truthy(xavFpOverlapFlagP(ra, 8n, gF16))) &&
@@ -2558,7 +2613,8 @@ function xavFpCheckItemInsts(insts, o2i, i, n, it, iv, niv, detSt, detEn, sseSt,
       } else {
         const e1 = cons([sym("addr"), al_at(tit, 0n), pc], edges);
         const en1 = (
-          ((ra === al_at(tit, 2n)) || ((ist === sseSt) && (ra === al_wrap((sseSt + 145n)))))
+          ((ra === al_at(tit, 2n)) ||
+            ((ist === sseSt) && ((ra === al_wrap((sseSt + 379n))) || (ra === al_wrap((sseSt + 394n))))))
             ? entries
             : cons(cons(al_at(tit, 0n), ra), entries)
         );
@@ -2809,7 +2865,7 @@ function xavFpCheckItemFpx(insts, states, i, n, nm, uFma) {
     const gm = ((st === null) ? 0n : al_at(st, 0n));
     if ((al_eq(fpx, sym("f16c")) && ((gm & 2n) === 0n))) {
       return [(nm + "@" + al_str(al_at(ins, 0n)) + ": unguarded F16C instruction (never excused by fpre)"), null];
-    } else if ((al_eq(fpx, sym("fma")) && ((gm & 1n) === 0n))) {
+    } else if (((al_eq(fpx, sym("fma")) || al_eq(fpx, sym("avx2"))) && ((gm & 1n) === 0n))) {
       return xavFpCheckItemFpx(insts, states, al_wrap((i + 1n)), n, nm, true);
     } else {
       return xavFpCheckItemFpx(insts, states, al_wrap((i + 1n)), n, nm, uFma);
@@ -3484,7 +3540,7 @@ function xavFpDecodeAll(iv, i, n, elf, vbase, textEnd, dv, rwEnd, detSt, detEn, 
     const kd = al_at(it, 1n);
     const st = al_at(it, 2n);
     const en = al_at(it, 3n);
-    const decEn = ((st === sseSt) ? al_wrap((st + 145n)) : en);
+    const decEn = ((st === sseSt) ? al_wrap((st + 379n)) : en);
     const dr = xavFpDecodeItemLoop(elf, al_wrap((st - vbase)), al_wrap((decEn - vbase)), vbase, 0n, new Map(), null);
     if ((!(al_equal(al_at(dr, 0n), "")))) {
       return [al_at(dr, 0n), instsV, o2iV, edgesV, cedgesV, entM];
@@ -3559,10 +3615,11 @@ function xavFpRunGuards(iv, i, n, instsV, o2iV, entM, gFma, gF16, callOkM, state
     } else {
       const sts1 = xavFpGuardWl(al_at(r1, 2n), insV, ni, o2i, al_at(r1, 1n), gFma, gF16, callOkM);
       const fr = xavFpCheckItemFpx(insV, sts1, 0n, ni, nm, null);
+      const hwAvx2 = (al_eq(al_at(it, 1n), sym("stub")) ? xavFpHwAvx2StubP(nm) : null);
       if ((!(al_equal(al_at(fr, 0n), "")))) {
         return [al_at(fr, 0n), statesV, p0];
       } else {
-        return xavFpRunGuards(iv, al_wrap((i + 1n)), n, instsV, o2iV, entM, gFma, gF16, callOkM, vecSet(statesV, i, sts1), (al_truthy(al_at(fr, 1n)) ? mapPut(p0, nm, true) : p0));
+        return xavFpRunGuards(iv, al_wrap((i + 1n)), n, instsV, o2iV, entM, gFma, gF16, callOkM, vecSet(statesV, i, sts1), ((al_truthy(al_at(fr, 1n)) && (!al_truthy(hwAvx2))) ? mapPut(p0, nm, true) : p0));
       }
     }
   }

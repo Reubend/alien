@@ -2462,7 +2462,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto d = al_if(al_truthy(a0_is_var), [&]() { return al_get(def_m, xa_air_v_op_arg1(a0)); }, [&]() { return nullptr; });
   if ((!al_is_null(d)) && al_eq(al_head(d), al_sym("fix-word"))) {
     const auto w_op = al_nth(int64_t{1}, d);
-    if (al_truthy(xa_air_opt_l_op_tag0_p(w_op, tag0_m))) {
+    const auto has_t0_attr = al_and(al_is_pair(al_tail(al_tail(d))), [&]() -> AlVal { return al_nth(int64_t{2}, d); });
+    if (al_truthy(xa_air_opt_l_op_tag0_p(w_op, tag0_m)) || al_truthy(has_t0_attr)) {
       const auto cr = xa_air_opt_l_copy_to_op(d0, w_op, "i64", valtbl, tag0_m, ci64_m, def_m, fit61_m, subst);
       const auto next = al_list(al_nth(int64_t{4}, cr), alloc_m, fstore1);
       return xa_air_opt_l_sr_insts(
@@ -2772,7 +2773,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto has_t0 = xa_air_opt_tags_has_p(attrs, "tag0");
     const auto nattrs = al_if(al_truthy(has_t0), [&]() { return attrs; }, [&]() { return xa_air_opt_attrs_set(attrs, "tag0", true); });
     const auto nins = al_if(al_truthy(has_t0), [&]() { return ins; }, [&]() { return xa_air_mk_inst(dsts, op, args, facts, isrc, nattrs); });
-    const auto ndef = al_put(def_m, d0, al_list(al_sym("fix-word"), a0));
+    const auto ndef = al_put(def_m, d0, al_list(al_sym("fix-word"), a0, true));
     return xa_air_opt_l_sr_insts(
       insts,
       al_fx_add(i, int64_t{1}),
@@ -2798,7 +2799,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_or(nchg_keep, [&]() -> AlVal { return (!al_truthy(has_t0)); })
     );
   } else {
-    const auto ndef = al_put(def_m, d0, al_list(al_sym("fix-word"), a0));
+    const auto ndef = al_put(def_m, d0, al_list(al_sym("fix-word"), a0, xa_air_opt_kd_attr_true_p(attrs, "tag0")));
     return xa_air_opt_l_sr_insts(
       insts,
       al_fx_add(i, int64_t{1}),

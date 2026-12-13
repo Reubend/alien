@@ -3957,7 +3957,7 @@ private fun xaBeA64PostPeep(ir: Any?, callUseM: Any?, singleRetP: Any?, rawMvP: 
 }
 
 // Recover the ordered vector inputs of one scalarized fused-subtract lane. None of the erased SSA names may escape.
-private fun xaBeA64FmlsLane(`is`: Any?, i: Any?, k: Any?, ety: Any?, dst: Any?, off: Any?, uses: Any?): Any? {
+private fun xaBeA64FmlsLane(`is`: Any?, i: Any?, k: Any?, ety: Any?, dst: Any?, off: Any?, baseD: Any?, uses: Any?): Any? {
     val ia = `is`[i.toInt()]
     val ib = `is`[(i + 1L).toInt()]
     val ic = `is`[(i + 2L).toInt()]
@@ -3967,7 +3967,7 @@ private fun xaBeA64FmlsLane(`is`: Any?, i: Any?, k: Any?, ety: Any?, dst: Any?, 
     val b = xaBeA64FmlsExtract(ib, k, ety, uses)
     val c = xaBeA64FmlsExtract(ic, k, ety, uses)
     val sd = xaBeA64FmlsSingleDst(f, ety, uses)
-    val delta = k * (if (ety == "f64") 8L else 4L)
+    val delta = baseD + (k * (if (ety == "f64") 8L else 4L))
     if (a != null &&
         b != null &&
         c != null &&
@@ -4013,14 +4013,15 @@ private fun xaBeA64FmlsExtract(ins: Any?, k: Any?, ety: Any?, uses: Any?): Any? 
 }
 
 // Require the same ordered inputs, base and offset for all contiguous lane stores.
-private fun xaBeA64FmlsLanesP(`is`: Any?, i: Any?, k: Any?, n: Any?, ety: Any?, dst: Any?, off: Any?, uses: Any?, args: Any?): Any? {
+private fun xaBeA64FmlsLanesP(`is`: Any?, i: Any?, k: Any?, n: Any?, ety: Any?, dst: Any?, off: Any?, baseD: Any?, uses: Any?, args: Any?): Any? {
     return (k == n ||
-        (xaBeA64FmlsLane(`is`, i, k, ety, dst, off, uses) == args &&
-            (xaBeA64FmlsLanesP(`is`, i + 5L, k + 1L, n, ety, dst, off, uses, args)) != null))
+        (xaBeA64FmlsLane(`is`, i, k, ety, dst, off, baseD, uses) == args &&
+            (xaBeA64FmlsLanesP(`is`, i + 5L, k + 1L, n, ety, dst, off, baseD, uses, args)) != null))
 }
 
-// Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector.
-private fun xaBeA64FmlsGroup(`is`: Any?, i: Any?, vt: Any?, uses: Any?): Any? {
+// Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector,
+// preserving non-zero folded `l.storex` base displacements (e.g. +11 header offset) via an `l.add` offset op.
+private fun xaBeA64FmlsGroup(`is`: Any?, i: Any?, vt: Any?, uses: Any?, tid: Any?): Any? {
     val f = `is`[(i + 3L).toInt()]
     val st = `is`[(i + 4L).toInt()]
     val sa = xaAirInstArgs(st)
@@ -4039,14 +4040,22 @@ private fun xaBeA64FmlsGroup(`is`: Any?, i: Any?, vt: Any?, uses: Any?): Any? {
         }
     }
     val ty = listOf("vec", ety, n)
-    val dst = nth(1L, sa)
-    val off = nth(2L, sa)
+    val hasSt = (xaAirInstOp(st) == "l.storex" && xaListLen(sa) == 6L && xaAirVOpTag(nth(4L, sa)) == "imm-i")
+    val dst = if (hasSt != null) nth(1L, sa) else null
+    val off = if (hasSt != null) nth(2L, sa) else null
+    val baseD = if (hasSt != null) xaAirVOpArg1(nth(4L, sa)) else -1L
     val `as` = run {
-        if (n > 0L &&
+        if (hasSt != null &&
+            numberp(baseD) &&
+            !f64p(baseD) &&
+            xaAirLFixnumFits(baseD) != null &&
+            baseD >= 0L &&
+            baseD <= 4095L &&
+            n > 0L &&
             (i + (n * 5L)) <= `is`.size &&
             (xaAirVTypeIsP(xaAirVOpType(dst, vt), "val")) != null &&
             (xaAirVTypeIsP(xaAirVOpType(off, vt), "i64")) != null) {
-            xaBeA64FmlsLane(`is`, i, 0L, ety, dst, off, uses)
+            xaBeA64FmlsLane(`is`, i, 0L, ety, dst, off, baseD, uses)
         } else {
             null
         }
@@ -4055,18 +4064,59 @@ private fun xaBeA64FmlsGroup(`is`: Any?, i: Any?, vt: Any?, uses: Any?): Any? {
         (xaAirTypeEqP(xaAirVOpType(nth(0L, `as`), vt), ty)) != null &&
         (xaAirTypeEqP(xaAirVOpType(nth(1L, `as`), vt), ty)) != null &&
         (xaAirTypeEqP(xaAirVOpType(nth(2L, `as`), vt), ty)) != null &&
-        (xaBeA64FmlsLanesP(`is`, i + 5L, 1L, n, ety, dst, off, uses, `as`)) != null) {
+        (xaBeA64FmlsLanesP(`is`, i + 5L, 1L, n, ety, dst, off, baseD, uses, `as`)) != null) {
         val nm = xaAirVDstName(xaAirInstDsts(f).first)
         val op = xaAirMkInst(listOf(listOf(nm, ty)), "v.a64.fmls", `as`, null, xaAirInstSrc(f), null)
-        val ss = xaAirMkInst(
-            null,
-            "v.store",
-            listOf(listOf("imm-type", ty), dst, off, listOf("var", nm)),
-            null,
-            null,
-            null
-        )
-        return listOf(n * 5L, op, ss)
+        when {
+            baseD == 0L -> {
+                val ss = xaAirMkInst(
+                    null,
+                    "v.store",
+                    listOf(listOf("imm-type", ty), dst, off, listOf("var", nm)),
+                    null,
+                    null,
+                    null
+                )
+                return Pair(tid, listOf(n * 5L, op, ss))
+            }
+            xaAirVOpTag(off) == "imm-i" -> {
+                val ss = xaAirMkInst(
+                    null,
+                    "v.store",
+                    listOf(
+                        listOf("imm-type", ty),
+                        dst,
+                        listOf("imm-i", xaAirVOpArg1(off) + baseD),
+                        listOf("var", nm)
+                    ),
+                    null,
+                    null,
+                    null
+                )
+                return Pair(tid, listOf(n * 5L, op, ss))
+            }
+            else -> {
+                val fr = xaAirOptFreshVar("_a64_fmls_off_", tid, vt)
+                val onm = fr.first
+                val oa = xaAirMkInst(
+                    listOf(listOf(onm, "i64")),
+                    "l.add",
+                    listOf(off, listOf("imm-i", baseD)),
+                    null,
+                    null,
+                    null
+                )
+                val ss = xaAirMkInst(
+                    null,
+                    "v.store",
+                    listOf(listOf("imm-type", ty), dst, listOf("var", onm), listOf("var", nm)),
+                    null,
+                    null,
+                    null
+                )
+                return Pair(fr.second, listOf(n * 5L, oa, op, ss))
+            }
+        }
     } else {
         return null
     }
@@ -4080,7 +4130,7 @@ private fun xaBeA64FmlsCandidateP(`is`: Any?, i: Any?): Any? {
 }
 
 // Rebuild only changed blocks, and compute function-wide use counts lazily on the first candidate.
-private fun xaBeA64FmlsWalk(bs: Any?, b: Any?, i: Any?, vt: Any?, uses: Any?, changed: Any?): Any? {
+private fun xaBeA64FmlsWalk(bs: Any?, b: Any?, i: Any?, vt: Any?, uses: Any?, tid: Any?, changed: Any?): Any? {
     when {
         b == bs.size -> {
             if (changed != null) {
@@ -4094,17 +4144,18 @@ private fun xaBeA64FmlsWalk(bs: Any?, b: Any?, i: Any?, vt: Any?, uses: Any?, ch
             val `is` = xaAirBlkInsts(blk)
             when {
                 i == `is`.size -> {
-                    return xaBeA64FmlsWalk(bs, b + 1L, 0L, vt, uses, changed)
+                    return xaBeA64FmlsWalk(bs, b + 1L, 0L, vt, uses, tid, changed)
                 }
                 !((xaBeA64FmlsCandidateP(`is`, i)) != null) -> {
-                    return xaBeA64FmlsWalk(bs, b, i + 1L, vt, uses, changed)
+                    return xaBeA64FmlsWalk(bs, b, i + 1L, vt, uses, tid, changed)
                 }
                 else -> {
                     val um = if (uses != null) uses else xaAirOptCountUsesBlks(bs, 0L, bs.size, emptyMap())
-                    val r = xaBeA64FmlsGroup(`is`, i, vt, um)
-                    if (r == null) {
-                        return xaBeA64FmlsWalk(bs, b, i + 1L, vt, um, changed)
+                    val gr = xaBeA64FmlsGroup(`is`, i, vt, um, tid)
+                    if (gr == null) {
+                        return xaBeA64FmlsWalk(bs, b, i + 1L, vt, um, tid, changed)
                     } else {
+                        val r = gr.second
                         val out = xaBeA64FmlsReplace(`is`, i, r)
                         val bb = xaAirMkBlk(
                             b,
@@ -4114,7 +4165,7 @@ private fun xaBeA64FmlsWalk(bs: Any?, b: Any?, i: Any?, vt: Any?, uses: Any?, ch
                             xaAirBlkTerm(blk),
                             xaAirBlkAttrs(blk)
                         )
-                        return xaBeA64FmlsWalk(vecSet(bs, b, bb), b, i + 2L, vt, um, true)
+                        return xaBeA64FmlsWalk(vecSet(bs, b, bb), b, i + xaListLen(r.second), vt, um, gr.first, true)
                     }
                 }
             }
@@ -4127,7 +4178,7 @@ private fun xaBeA64FmlsReplace(`is`: Any?, i: Any?, r: Any?): Any? {
     return xaAirListToVec(
         xaRevPrepend(
             xaAirOptVecToRevList(`is`, 0L, i, null),
-            Pair(nth(1L, r), Pair(nth(2L, r), reverse(xaAirOptVecToRevList(`is`, i + r.first, `is`.size, null))))
+            xaAppendFast(r.second, reverse(xaAirOptVecToRevList(`is`, i + r.first, `is`.size, null)))
         )
     )
 }
@@ -4135,7 +4186,7 @@ private fun xaBeA64FmlsReplace(`is`: Any?, i: Any?, r: Any?): Any? {
 // Run the combine before allocation so all three packed inputs and any spilled result get correct live ranges.
 private fun xaBeA64FmlsCombine(fn: Any?): Any? {
     val bs = xaAirFnBlocks(fn)
-    val out = xaBeA64FmlsWalk(bs, 0L, 0L, xaAirFnValtbl(fn), null, null)
+    val out = xaBeA64FmlsWalk(bs, 0L, 0L, xaAirFnValtbl(fn), null, 0L, null)
     if (out != null) {
         return xaAirOptRebuildFnBi(fn, out, xaAirFnBlkidx(fn))
     } else {

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 220 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 222 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -6784,6 +6784,64 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
+/// Byte width of an AIR `(vec elem n)` type, or 0 for non-vector types.
+// local
+[[nodiscard]] AlVal xa_be_x64_fpx_vec_bytes(auto ty) {
+  if (!al_truthy(xa_air_v_vec_type_p(ty))) {
+    return int64_t{0};
+  } else {
+    const auto e = al_str(al_nth(int64_t{1}, ty));
+    const auto n = al_nth(int64_t{2}, ty);
+    return al_fx_mul(n, [&]() -> AlVal {
+      if (al_equal(e, "f64") || al_equal(e, "i64") || al_equal(e, "u64")) {
+        return int64_t{8};
+      } else if (al_equal(e, "f32") || al_equal(e, "i32") || al_equal(e, "u32")) {
+        return int64_t{4};
+      } else if (al_equal(e, "i16") || al_equal(e, "u16") || al_equal(e, "f16")) {
+        return int64_t{2};
+      } else if (al_equal(e, "i8") || al_equal(e, "u8")) {
+        return int64_t{1};
+      } else {
+        return int64_t{0};
+      }
+    }());
+  }
+}
+
+/// True when a runtime AIR instruction uses a 256-bit (32-byte) vector type (AVX2 YMM), requiring `avx2-fma`.
+// local
+[[nodiscard]] AlVal xa_be_x64_fpx_avx2_seed_p(auto ins) {
+  const auto op = xa_air_inst_op(ins);
+  return al_and(
+    al_is_str(op),
+    [&]() -> AlVal {
+      return al_and(
+        (al_len(op) >= int64_t{2}),
+        [&]() -> AlVal {
+          return al_and(
+            (al_at_c<0>(op) == int64_t{118}),
+            [&]() -> AlVal {
+              return al_and(
+                (al_at_c<1>(op) == int64_t{46}),
+                [&]() -> AlVal {
+                  return [&]() -> AlVal {
+                    const auto ds = xa_air_inst_dsts(ins);
+                    const auto as = xa_air_inst_args(ins);
+                    return ((al_is_pair(ds) && (xa_be_x64_fpx_vec_bytes(xa_air_v_dst_type(al_head(ds))) == int64_t{32})) ||
+                      (al_is_pair(as) &&
+                        al_eq(xa_air_v_op_tag(al_head(as)), al_sym("imm-type")) &&
+                        (xa_be_x64_fpx_vec_bytes(xa_air_v_op_arg1(al_head(as))) == int64_t{32})));
+                  }();
+                }
+              );
+            }
+          );
+        }
+      );
+    }
+  );
+}
+
 /// Collect seeds, unproven direct calls, and forbidden address references from one program point.
 // local
 [[nodiscard]] AlVal xa_be_x64_fpx_summary_op(auto op, auto a, auto ins, auto unproven, auto runtime, auto r) {
@@ -6801,7 +6859,17 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto seed = al_and(
     unproven,
     [&]() -> AlVal {
-      return al_and(ins, [&]() -> AlVal { return (xa_be_x64_fpx_width(ins) == int64_t{32}); });
+      return al_and(
+        ins,
+        [&]() -> AlVal {
+          return al_or(
+            (xa_be_x64_fpx_width(ins) == int64_t{32}),
+            [&]() -> AlVal {
+              return al_and(runtime, [&]() -> AlVal { return xa_be_x64_fpx_avx2_seed_p(ins); });
+            }
+          );
+        }
+      );
     }
   );
   const auto cl = al_and(

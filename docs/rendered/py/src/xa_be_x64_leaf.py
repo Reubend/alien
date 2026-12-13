@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 220 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 222 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -4038,6 +4038,50 @@ def xa_be_x64_fpx_symbol_refs(a, rev):
         else:
             return xa_be_x64_fpx_symbol_refs(tail(a), rev)
 
+# Byte width of an AIR `(vec elem n)` type, or 0 for non-vector types.
+# local
+def xa_be_x64_fpx_vec_bytes(ty):
+    if (not al_truthy(xa_air_v_vec_type_p(ty))):
+        return 0
+    else:
+        e = str(nth(1, ty))
+        n = nth(2, ty)
+        return al_wrap((n * (8 if (al_equal(e, "f64") or al_equal(e, "i64") or al_equal(e, "u64")) else (4 if (al_equal(e, "f32") or al_equal(e, "i32") or al_equal(e, "u32")) else (2 if (al_equal(e, "i16") or al_equal(e, "u16") or al_equal(e, "f16")) else (1 if (al_equal(e, "i8") or al_equal(e, "u8")) else 0))))))
+
+# True when a runtime AIR instruction uses a 256-bit (32-byte) vector type (AVX2 YMM), requiring `avx2-fma`.
+# local
+def xa_be_x64_fpx_avx2_seed_p(ins):
+    op = xa_air_inst_op(ins)
+    return (
+        (
+            (
+                (
+                    (
+                        lambda ds, as_:
+                            (
+                                (pairp(ds) and al_bool(al_num_eq(xa_be_x64_fpx_vec_bytes(xa_air_v_dst_type(head(ds))), 32))) or
+                                (
+                                    pairp(as_) and
+                                    (
+                                        al_eq(xa_air_v_op_tag(head(as_)), sym("imm-type")) and
+                                        al_bool(al_num_eq(xa_be_x64_fpx_vec_bytes(xa_air_v_op_arg1(head(as_))), 32))
+                                    )
+                                )
+                            )
+                    )(xa_air_inst_dsts(ins), xa_air_inst_args(ins))
+                    if al_num_eq(al_at(op, 1), 46)
+                    else None
+                )
+                if al_num_eq(al_at(op, 0), 118)
+                else None
+            )
+            if (al_len(op) >= 2)
+            else None
+        )
+        if stringp(op)
+        else None
+    )
+
 # Collect seeds, unproven direct calls, and forbidden address references from one program point.
 # local
 def xa_be_x64_fpx_summary_op(op, a, ins, unproven, runtime, r):
@@ -4052,7 +4096,15 @@ def xa_be_x64_fpx_summary_op(op, a, ins, unproven, runtime, r):
     )
     target = (xa_air_v_callee_name(a) if al_truthy(direct) else None)
     seed = (
-        (al_bool(al_num_eq(xa_be_x64_fpx_width(ins), 32)) if al_truthy(ins) else None)
+        (
+            (
+                True
+                if al_num_eq(xa_be_x64_fpx_width(ins), 32)
+                else (xa_be_x64_fpx_avx2_seed_p(ins) if al_truthy(runtime) else None)
+            )
+            if al_truthy(ins)
+            else None
+        )
         if al_truthy(unproven)
         else None
     )

@@ -1319,7 +1319,8 @@ fn xa_air_opt_l_sr_val_bits(insts: Vec<Val>, i: i64, n: i64, valtbl: Val, blocks
     let d = (if al_truthy(&(a0_is_var)) { def_m.get(xa_air_v_op_arg1(a0)) } else { None });
     if ((!d.is_none()) && al_eq(head(d), sym("fix-word"))) {
         let w_op = nth(1, d);
-        if al_truthy(&(xa_air_opt_l_op_tag0_p(w_op, tag0_m))) {
+        let has_t0_attr = (if pairp(tail(tail(d))) { nth(2, d) } else { None });
+        if (al_truthy(&(xa_air_opt_l_op_tag0_p(w_op, tag0_m))) || al_truthy(&(has_t0_attr))) {
             let cr = xa_air_opt_l_copy_to_op(d0, w_op, "i64", valtbl, tag0_m, ci64_m, def_m, fit61_m, subst);
             let next = vec![nth(4, cr), alloc_m, fstore1];
             xa_air_opt_l_sr_insts(insts, al_wrap((i + 1)), n, valtbl, blocks, nth(1, cr), nth(2, cr), cb1_m, not_b1_m, nth(3, cr), nth(0, cr), next, tmp_id, xa_air_opt_l_sr_acc(insts, i, ins, acc, chg, true), true)
@@ -1455,10 +1456,10 @@ fn xa_air_opt_l_sr_fix_word(insts: Vec<Val>, i: i64, n: i64, valtbl: Val, blocks
         let has_t0 = xa_air_opt_tags_has_p(attrs, "tag0");
         let nattrs = (if al_truthy(&(has_t0)) { attrs } else { xa_air_opt_attrs_set(attrs, "tag0", true) });
         let nins = (if al_truthy(&(has_t0)) { ins } else { xa_air_mk_inst(dsts, op, args, facts, isrc, nattrs) });
-        let ndef = map_put(def_m, d0, vec![sym("fix-word"), a0]);
+        let ndef = map_put(def_m, d0, vec![sym("fix-word"), a0, true]);
         xa_air_opt_l_sr_insts(insts, al_wrap((i + 1)), n, valtbl, blocks, tag0_m, ci64_m, cb1_m, not_b1_m, ndef, subst, ext1, tmp_id, xa_air_opt_l_sr_acc(insts, i, nins, acc, chg, (if al_truthy(&(sub_chg)) { sub_chg } else { (!al_truthy(&(has_t0))) })), (if al_truthy(&(nchg_keep)) { nchg_keep } else { (!al_truthy(&(has_t0))) }))
     } else {
-        let ndef = map_put(def_m, d0, vec![sym("fix-word"), a0]);
+        let ndef = map_put(def_m, d0, vec![sym("fix-word"), a0, xa_air_opt_kd_attr_true_p(attrs, "tag0")]);
         xa_air_opt_l_sr_insts(insts, al_wrap((i + 1)), n, valtbl, blocks, tag0_m, ci64_m, cb1_m, not_b1_m, ndef, subst, ext1, tmp_id, acc_keep, nchg_keep)
     }
 }

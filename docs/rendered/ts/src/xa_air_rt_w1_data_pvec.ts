@@ -1404,14 +1404,19 @@ function xaAirRtW1dPvecPart05(): unknown {
                     [sym("shl"), sym("start"), 3n]
                   ]
                 ]
+              ],
+              [
+                sym("avx"),
+                sym("i64"),
+                [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_has_avx2_fma"]], 0n]
               ]
             ],
             [
               sym("if"),
-              [sym("or"), [sym("=="), sym("has_avx"), 0n], [sym("<"), sym("m"), 4n]],
-              [sym("tailcall"), "rt_w1x_f64_sum_sse", sym("cur"), sym("m")]
+              [sym("and"), [sym("!="), sym("avx"), 0n], [sym(">="), sym("m"), 4n]],
+              [sym("tailcall"), "rt_w1x_f64_sum_avx", sym("cur"), sym("m")]
             ],
-            [sym("tailcall"), "rt_w1x_f64_sum_avx", sym("cur"), sym("m")]
+            [sym("tailcall"), "rt_w1x_f64_sum_sse", sym("cur"), sym("m")]
           ]
         ],
         [

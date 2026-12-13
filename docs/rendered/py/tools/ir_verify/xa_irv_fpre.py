@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 132 fns, 0 structs | 4 effectful]
+# [Alien pure view (python) | 133 fns, 0 structs | 4 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -185,10 +185,10 @@ def xav_fp_det_canon_hex() -> str:
 def xav_fp_det_open_offs() -> list[Any]:
     return [1, 14, 21, 28, 95, 121, 162, 241, 267, 303, 329, 370, 423, 449, 521]
 
-# Canonical 160-byte hex skeleton of `m4b_detect_sse42` with zeroed 4-byte open fields at offsets 33 and 140.
+# Canonical 408-byte hex skeleton of `m4b_detect_sse42` with zeroed 4-byte open fields at offsets 33, 180, 197, 374.
 # local
 def xav_fp_sse42_canon_hex() -> str:
-    return ("53b8010000004831c90fa25bb80200000048f7c1000010000f846b0000004c8b05000000004983f80074594d8b084983f90074504983c0084c8d1552" + "00000041bb0f0000004983fb00741b490fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8" + "007402ebaeb802000000eb05b80100000048890500000000c3414c49454e5f4e4f5f53534534323d")
+    return ("53b8010000004831c90fa25bb80200000048f7c1000010000f84550100004c8b05000000004983f800745c4d8b084983f90074534983c0084c8d153c" + "01000041bb0f0000004983fb00741b490fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8" + "007402ebaeb802000000e9ec000000b801000000f6c1020f84de000000b8030000004989ca4981e2000000184981fa000000180f85c20000004c8b05" + "0000000041f6c0080f85ac0000004c8b05000000004983f80074594d8b084983f90074504983c0084c8d15a700000041bb0e0000004983fb00741b49" + "0fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8007402ebaeb803000000eb4b53b80000" + "00000fa24883f80772304831c90f01d04883e0064883f8067520b8070000004831c90fa2f6c320741148f7c10004000074085bb807000000eb0d5bb8" + "03000000eb05b80b00000048890500000000c3414c49454e5f4e4f5f53534534323d414c49454e5f4e4f5f415658323d")
 
 # True when offset `i` lies inside one of the 4-byte open relocation fields `opens`.
 # local
@@ -219,7 +219,7 @@ def xav_fp_match_skel(elf: str, foff: int, hex: str, opens: list[Any], i: int, n
 def xav_fp_det_rip(elf: str, va: int, foff: int, off: int) -> int:
     return al_wrap((al_wrap((va + al_wrap((off + 4)))) + xav_fp_i32(elf, al_wrap((foff + off)))))
 
-# Verify pinned 160-byte `m4b_detect_sse42` body and its two open fields (`rt_cli_envp`, `rt_has_sse42`).
+# Verify pinned 408-byte `m4b_detect_sse42` body and its four open fields (`rt_cli_envp` x2, `rt_has_sse42` x2).
 # local
 def xav_fp_check_sse42(elf: str, vbase: int, dv: int, fb_end: int, sse_it: Any, envp_va: int, g_fma: int, g_f16: int, g_sha: int) -> str:
     if ((sse_it is None) or (not al_eq(al_at(sse_it, 1), sym("stub")))):
@@ -228,15 +228,19 @@ def xav_fp_check_sse42(elf: str, vbase: int, dv: int, fb_end: int, sse_it: Any, 
         va = al_at(sse_it, 2)
         en = al_at(sse_it, 3)
         foff = al_wrap((va - vbase))
-        if (not al_num_eq(al_wrap((en - va)), 160)):
-            return "m4b_detect_sse42 length differs from canonical 160 bytes"
-        elif (not al_truthy(xav_fp_match_skel(elf, foff, xav_fp_sse42_canon_hex(), [33, 140], 0, 160))):
+        if (not al_num_eq(al_wrap((en - va)), 408)):
+            return "m4b_detect_sse42 length differs from canonical 408 bytes"
+        elif (not al_truthy(xav_fp_match_skel(elf, foff, xav_fp_sse42_canon_hex(), [33, 180, 197, 374], 0, 408))):
             return "m4b_detect_sse42 bytes or internal CFG differ from canonical"
         else:
-            e_va = xav_fp_det_rip(elf, va, foff, 33)
-            g_sse = xav_fp_det_rip(elf, va, foff, 140)
-            if (not al_num_eq(e_va, envp_va)):
+            e1_va = xav_fp_det_rip(elf, va, foff, 33)
+            g_sse_r = xav_fp_det_rip(elf, va, foff, 180)
+            e2_va = xav_fp_det_rip(elf, va, foff, 197)
+            g_sse = xav_fp_det_rip(elf, va, foff, 374)
+            if ((not al_num_eq(e1_va, envp_va)) or (not al_num_eq(e2_va, envp_va))):
                 return "m4b_detect_sse42 rt_cli_envp target disagrees with detector"
+            elif (not al_num_eq(g_sse_r, g_sse)):
+                return "m4b_detect_sse42 rt_has_sse42 load and store targets disagree"
             elif (not al_num_eq((g_sse & 7), 0)):
                 return "m4b_detect_sse42 flag word is not 8-byte aligned"
             elif ((g_sse < dv) or (al_wrap((g_sse + 8)) > fb_end)):
@@ -887,7 +891,7 @@ def xav_fp_dec_vex(s: str, p0: int, p: int, end: int, pc: int) -> list[Any]:
                 else (xav_fp_vex_m1_imm8_p(op) if al_num_eq(map_sel, 1) else None)
             )
             p_end = (al_wrap((p_imm + 1)) if ((p_imm >= 0) and al_truthy(has_imm)) else p_imm)
-            fpx = (sym("fma") if (al_num_eq(map_sel, 2) and al_truthy(xav_fp_fma3_op_p(op))) else (sym("fma") if (al_truthy(vex_l) and al_truthy(xav_fp_avx2_int_op_p(map_sel, op))) else (sym("fma") if (al_truthy(vex3) and al_num_eq(map_sel, 1) and (al_num_eq(op, 110) or al_num_eq(op, 126))) else (sym("f16c") if ((al_num_eq(map_sel, 2) and al_num_eq(op, 19)) or (al_num_eq(map_sel, 3) and al_num_eq(op, 29))) else None))))
+            fpx = (sym("fma") if (al_num_eq(map_sel, 2) and al_truthy(xav_fp_fma3_op_p(op))) else (sym("avx2") if (al_truthy(vex_l) and al_truthy(xav_fp_avx2_int_op_p(map_sel, op))) else (sym("avx2") if (al_truthy(vex3) and al_num_eq(map_sel, 1) and (al_num_eq(op, 110) or al_num_eq(op, 126))) else (sym("f16c") if ((al_num_eq(map_sel, 2) and al_num_eq(op, 19)) or (al_num_eq(map_sel, 3) and al_num_eq(op, 29))) else None))))
             wr_p = (
                 al_bool(al_num_eq(map_sel, 1)) and
                 (
@@ -2138,6 +2142,51 @@ def xav_fp_known_stub_p(nm: str) -> bool:
         )
     )
 
+# Known trusted HW stubs gated by their own CPUID/XGETBV probe (AES-NI/VAES/VPCLMULQDQ/AVX2/AVX-512),
+# allowed to execute non-FMA3/non-F16C AVX2 integer instructions (`'avx2`), never `'fma` or `'f16c`.
+# local
+def xav_fp_hw_avx2_stub_p(nm: str) -> bool:
+    return (
+        al_equal(nm, "rt_aead_aes128_gcm_hw") or
+        (
+            al_equal(nm, "rt_aead_aes256_gcm_hw") or
+            (
+                al_equal(nm, "rt_aead_aes256_gcm_siv_hw") or
+                (
+                    al_equal(nm, "rt_aead_chacha20_avx2") or
+                    (
+                        al_equal(nm, "rt_aead_chacha20_avx512") or
+                        (
+                            al_equal(nm, "rt_argon2_fill_block_avx2") or
+                            (
+                                al_equal(nm, "rt_argon2_fill_block_avx512") or
+                                (
+                                    al_equal(nm, "rt_sha512_blocks_avx512") or
+                                    (
+                                        al_equal(nm, "rt_keccak1x_avx512") or
+                                        (
+                                            al_equal(nm, "rt_keccak1x_absorb_avx512") or
+                                            (
+                                                al_equal(nm, "rt_keccak4x_hw") or
+                                                (
+                                                    al_equal(nm, "rt_ntt_avx2") or
+                                                    (
+                                                        al_equal(nm, "rt_pqmul_avx2") or
+                                                        (al_equal(nm, "rt_adler32_hw") or al_equal(nm, "rt_crc32_ieee_hw"))
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
 # Verifier's copy of `xa-be-x64-peep-rt-sv-p` (`RtSv`): rule (d) requires `P'` to be disjoint from `RtSv`.
 # local
 def xav_fp_rtsv_p(nm: str) -> bool:
@@ -2248,7 +2297,9 @@ def xav_fp_check_item_insts(insts: list[Any], o2i: dict[Any, Any], i: int, n: in
         ir = xav_fp_check_imms(imms, nm, pc, iv, niv, det_st, det_en, vbase, text_end, g_fma, g_f16, cedges)
         if (not al_equal(head(ir), "")):
             return [head(ir), None, None, None]
-        elif (al_eq(al_at(it, 1), sym("stub")) and (not (fpx is None))):
+        elif (al_eq(al_at(it, 1), sym("stub")) and
+            (not (fpx is None)) and
+            (not (al_eq(fpx, sym("avx2")) and al_truthy(xav_fp_hw_avx2_stub_p(nm))))):
             return [("stub " + nm + " contains forbidden FMA/F16C instruction"), None, None, None]
         elif ((not (rk is None)) and
             (al_truthy(xav_fp_overlap_flag_p(ra, 8, g_fma)) or
@@ -2322,7 +2373,8 @@ def xav_fp_check_item_insts(insts: list[Any], o2i: dict[Any, Any], i: int, n: in
                 en1 = (
                     entries
                     if (al_num_eq(ra, al_at(tit, 2)) or
-                        (al_num_eq(ist, sse_st) and al_num_eq(ra, al_wrap((sse_st + 145)))))
+                        (al_num_eq(ist, sse_st) and
+                            (al_num_eq(ra, al_wrap((sse_st + 379))) or al_num_eq(ra, al_wrap((sse_st + 394))))))
                     else cons(cons(al_at(tit, 0), ra), entries)
                 )
                 return xav_fp_check_item_insts(insts, o2i, al_wrap((i + 1)), n, it, iv, niv, det_st, det_en, sse_st, vbase, text_end, dv, rw_end, g_fma, g_f16, dranges, e1, tail(ir), en1)
@@ -2534,7 +2586,7 @@ def xav_fp_check_item_fpx(insts: list[Any], states: list[Any], i: int, n: int, n
         gm = (0 if (st is None) else al_at(st, 0))
         if (al_eq(fpx, sym("f16c")) and al_num_eq((gm & 2), 0)):
             return [(nm + "@" + str(al_at(ins, 0)) + ": unguarded F16C instruction (never excused by fpre)"), None]
-        elif (al_eq(fpx, sym("fma")) and al_num_eq((gm & 1), 0)):
+        elif ((al_eq(fpx, sym("fma")) or al_eq(fpx, sym("avx2"))) and al_num_eq((gm & 1), 0)):
             return xav_fp_check_item_fpx(insts, states, al_wrap((i + 1)), n, nm, True)
         else:
             return xav_fp_check_item_fpx(insts, states, al_wrap((i + 1)), n, nm, u_fma)
@@ -3100,7 +3152,7 @@ def xav_fp_decode_all(iv: list[Any], i: int, n: int, elf: str, vbase: int, text_
         kd = al_at(it, 1)
         st = al_at(it, 2)
         en = al_at(it, 3)
-        dec_en = (al_wrap((st + 145)) if al_num_eq(st, sse_st) else en)
+        dec_en = (al_wrap((st + 379)) if al_num_eq(st, sse_st) else en)
         dr = xav_fp_decode_item_loop(elf, al_wrap((st - vbase)), al_wrap((dec_en - vbase)), vbase, 0, {}, None)
         if (not al_equal(al_at(dr, 0), "")):
             return [al_at(dr, 0), insts_v, o2i_v, edges_v, cedges_v, ent_m]
@@ -3165,10 +3217,11 @@ def xav_fp_run_guards(iv: list[Any], i: int, n: int, insts_v: list[Any], o2i_v: 
         else:
             sts1 = xav_fp_guard_wl(al_at(r1, 2), ins_v, ni, o2i, al_at(r1, 1), g_fma, g_f16, call_ok_m)
             fr = xav_fp_check_item_fpx(ins_v, sts1, 0, ni, nm, None)
+            hw_avx2 = (xav_fp_hw_avx2_stub_p(nm) if al_eq(al_at(it, 1), sym("stub")) else None)
             if (not al_equal(al_at(fr, 0), "")):
                 return [al_at(fr, 0), states_v, p0]
             else:
-                return xav_fp_run_guards(iv, al_wrap((i + 1)), n, insts_v, o2i_v, ent_m, g_fma, g_f16, call_ok_m, vec_set(states_v, i, sts1), (map_put(p0, nm, True) if al_truthy(al_at(fr, 1)) else p0))
+                return xav_fp_run_guards(iv, al_wrap((i + 1)), n, insts_v, o2i_v, ent_m, g_fma, g_f16, call_ok_m, vec_set(states_v, i, sts1), (map_put(p0, nm, True) if (al_truthy(al_at(fr, 1)) and (not al_truthy(hw_avx2))) else p0))
 
 # Collect all root names from `(roots (core ...) (err ...) (static ...))` into a map.
 # local

@@ -3446,7 +3446,7 @@ private func xaBeA64PostPeep(_ ir: Any?, _ callUseM: Any?, _ singleRetP: Any?, _
 }
 
 /// Recover the ordered vector inputs of one scalarized fused-subtract lane. None of the erased SSA names may escape.
-private func xaBeA64FmlsLane(_ `is`: Any?, _ i: Any?, _ k: Any?, _ ety: Any?, _ dst: Any?, _ off: Any?, _ uses: Any?) -> Any? {
+private func xaBeA64FmlsLane(_ `is`: Any?, _ i: Any?, _ k: Any?, _ ety: Any?, _ dst: Any?, _ off: Any?, _ baseD: Any?, _ uses: Any?) -> Any? {
     let ia = `is`[i]
     let ib = `is`[i + 1]
     let ic = `is`[i + 2]
@@ -3456,7 +3456,7 @@ private func xaBeA64FmlsLane(_ `is`: Any?, _ i: Any?, _ k: Any?, _ ety: Any?, _ 
     let b = xaBeA64FmlsExtract(ib, k, ety, uses)
     let c = xaBeA64FmlsExtract(ic, k, ety, uses)
     let sd = xaBeA64FmlsSingleDst(f, ety, uses)
-    let delta = k * ((ety == "f64" ? 8 : 4))
+    let delta = baseD + (k * ((ety == "f64" ? 8 : 4)))
     if (a != nil &&
         b != nil &&
         c != nil &&
@@ -3500,14 +3500,15 @@ private func xaBeA64FmlsExtract(_ ins: Any?, _ k: Any?, _ ety: Any?, _ uses: Any
 }
 
 /// Require the same ordered inputs, base and offset for all contiguous lane stores.
-private func xaBeA64FmlsLanesP(_ `is`: Any?, _ i: Any?, _ k: Any?, _ n: Any?, _ ety: Any?, _ dst: Any?, _ off: Any?, _ uses: Any?, _ args: Any?) -> Any? {
+private func xaBeA64FmlsLanesP(_ `is`: Any?, _ i: Any?, _ k: Any?, _ n: Any?, _ ety: Any?, _ dst: Any?, _ off: Any?, _ baseD: Any?, _ uses: Any?, _ args: Any?) -> Any? {
     return (k == n ||
-        (xaBeA64FmlsLane(`is`, i, k, ety, dst, off, uses) == args &&
-            (xaBeA64FmlsLanesP(`is`, i + 5, k + 1, n, ety, dst, off, uses, args)) != nil))
+        (xaBeA64FmlsLane(`is`, i, k, ety, dst, off, baseD, uses) == args &&
+            (xaBeA64FmlsLanesP(`is`, i + 5, k + 1, n, ety, dst, off, baseD, uses, args)) != nil))
 }
 
-/// Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector.
-private func xaBeA64FmlsGroup(_ `is`: Any?, _ i: Any?, _ vt: Any?, _ uses: Any?) -> Any? {
+/// Keep the portable AIR scalarized. AArch64 can combine exactly 16 bytes into FMLS + STR Q on an Alien vector,
+/// preserving non-zero folded `l.storex` base displacements (e.g. +11 header offset) via an `l.add` offset op.
+private func xaBeA64FmlsGroup(_ `is`: Any?, _ i: Any?, _ vt: Any?, _ uses: Any?, _ tid: Any?) -> Any? {
     let f = `is`[i + 3]
     let st = `is`[i + 4]
     let sa = xaAirInstArgs(st)
@@ -3522,14 +3523,22 @@ private func xaBeA64FmlsGroup(_ `is`: Any?, _ i: Any?, _ vt: Any?, _ uses: Any?)
         }
     }())
     let ty = ["vec", ety, n]
-    let dst = nth(1, sa)
-    let off = nth(2, sa)
+    let hasSt = (xaAirInstOp(st) == "l.storex" && xaListLen(sa) == 6 && xaAirVOpTag(nth(4, sa)) == "imm-i")
+    let dst = (hasSt != nil ? nth(1, sa) : nil)
+    let off = (hasSt != nil ? nth(2, sa) : nil)
+    let baseD = (hasSt != nil ? xaAirVOpArg1(nth(4, sa)) : -1)
     let `as` = ({
-        if (n > 0 &&
+        if (hasSt != nil &&
+            numberp(baseD) &&
+            !f64p(baseD) &&
+            xaAirLFixnumFits(baseD) != nil &&
+            baseD >= 0 &&
+            baseD <= 4095 &&
+            n > 0 &&
             (i + (n * 5)) <= Int64(`is`.count) &&
             (xaAirVTypeIsP(xaAirVOpType(dst, vt), "val")) != nil &&
             (xaAirVTypeIsP(xaAirVOpType(off, vt), "i64")) != nil) {
-            return xaBeA64FmlsLane(`is`, i, 0, ety, dst, off, uses)
+            return xaBeA64FmlsLane(`is`, i, 0, ety, dst, off, baseD, uses)
         } else {
             return nil
         }
@@ -3538,11 +3547,29 @@ private func xaBeA64FmlsGroup(_ `is`: Any?, _ i: Any?, _ vt: Any?, _ uses: Any?)
         (xaAirTypeEqP(xaAirVOpType(nth(0, `as`), vt), ty)) != nil &&
         (xaAirTypeEqP(xaAirVOpType(nth(1, `as`), vt), ty)) != nil &&
         (xaAirTypeEqP(xaAirVOpType(nth(2, `as`), vt), ty)) != nil &&
-        (xaBeA64FmlsLanesP(`is`, i + 5, 1, n, ety, dst, off, uses, `as`)) != nil) {
+        (xaBeA64FmlsLanesP(`is`, i + 5, 1, n, ety, dst, off, baseD, uses, `as`)) != nil) {
         let nm = xaAirVDstName(xaAirInstDsts(f).0)
         let op = xaAirMkInst([[nm, ty]], "v.a64.fmls", `as`, nil, xaAirInstSrc(f), nil)
-        let ss = xaAirMkInst(nil, "v.store", [["imm-type", ty], dst, off, ["var", nm]], nil, nil, nil)
-        return [n * 5, op, ss]
+        if baseD == 0 {
+            let ss = xaAirMkInst(nil, "v.store", [["imm-type", ty], dst, off, ["var", nm]], nil, nil, nil)
+            return (tid, [n * 5, op, ss])
+        } else if xaAirVOpTag(off) == "imm-i" {
+            let ss = xaAirMkInst(
+                nil,
+                "v.store",
+                [["imm-type", ty], dst, ["imm-i", xaAirVOpArg1(off) + baseD], ["var", nm]],
+                nil,
+                nil,
+                nil
+            )
+            return (tid, [n * 5, op, ss])
+        } else {
+            let fr = xaAirOptFreshVar("_a64_fmls_off_", tid, vt)
+            let onm = fr.0
+            let oa = xaAirMkInst([[onm, "i64"]], "l.add", [off, ["imm-i", baseD]], nil, nil, nil)
+            let ss = xaAirMkInst(nil, "v.store", [["imm-type", ty], dst, ["var", onm], ["var", nm]], nil, nil, nil)
+            return (fr.1, [n * 5, oa, op, ss])
+        }
     } else {
         return nil
     }
@@ -3556,7 +3583,7 @@ private func xaBeA64FmlsCandidateP(_ `is`: Any?, _ i: Any?) -> Any? {
 }
 
 /// Rebuild only changed blocks, and compute function-wide use counts lazily on the first candidate.
-private func xaBeA64FmlsWalk(_ bs: Any?, _ b: Any?, _ i: Any?, _ vt: Any?, _ uses: Any?, _ changed: Any?) -> Any? {
+private func xaBeA64FmlsWalk(_ bs: Any?, _ b: Any?, _ i: Any?, _ vt: Any?, _ uses: Any?, _ tid: Any?, _ changed: Any?) -> Any? {
     if b == Int64(bs.count) {
         if changed != nil {
             return bs
@@ -3567,15 +3594,16 @@ private func xaBeA64FmlsWalk(_ bs: Any?, _ b: Any?, _ i: Any?, _ vt: Any?, _ use
         let blk = bs[b]
         let `is` = xaAirBlkInsts(blk)
         if i == Int64(`is`.count) {
-            return xaBeA64FmlsWalk(bs, b + 1, 0, vt, uses, changed)
+            return xaBeA64FmlsWalk(bs, b + 1, 0, vt, uses, tid, changed)
         } else if !((xaBeA64FmlsCandidateP(`is`, i)) != nil) {
-            return xaBeA64FmlsWalk(bs, b, i + 1, vt, uses, changed)
+            return xaBeA64FmlsWalk(bs, b, i + 1, vt, uses, tid, changed)
         } else {
             let um = (uses != nil ? uses : xaAirOptCountUsesBlks(bs, 0, Int64(bs.count), [:]))
-            let r = xaBeA64FmlsGroup(`is`, i, vt, um)
-            if r == nil {
-                return xaBeA64FmlsWalk(bs, b, i + 1, vt, um, changed)
+            let gr = xaBeA64FmlsGroup(`is`, i, vt, um, tid)
+            if gr == nil {
+                return xaBeA64FmlsWalk(bs, b, i + 1, vt, um, tid, changed)
             } else {
+                let r = gr.1
                 let out = xaBeA64FmlsReplace(`is`, i, r)
                 let bb = xaAirMkBlk(
                     b,
@@ -3585,7 +3613,7 @@ private func xaBeA64FmlsWalk(_ bs: Any?, _ b: Any?, _ i: Any?, _ vt: Any?, _ use
                     xaAirBlkTerm(blk),
                     xaAirBlkAttrs(blk)
                 )
-                return xaBeA64FmlsWalk(vecSet(bs, b, bb), b, i + 2, vt, um, true)
+                return xaBeA64FmlsWalk(vecSet(bs, b, bb), b, i + xaListLen(r.1), vt, um, gr.0, true)
             }
         }
     }
@@ -3596,7 +3624,7 @@ private func xaBeA64FmlsReplace(_ `is`: Any?, _ i: Any?, _ r: Any?) -> Any? {
     return xaAirListToVec(
         xaRevPrepend(
             xaAirOptVecToRevList(`is`, 0, i, nil),
-            (nth(1, r), (nth(2, r), reverse(xaAirOptVecToRevList(`is`, i + r.0, Int64(`is`.count), nil))))
+            xaAppendFast(r.1, reverse(xaAirOptVecToRevList(`is`, i + r.0, Int64(`is`.count), nil)))
         )
     )
 }
@@ -3604,7 +3632,7 @@ private func xaBeA64FmlsReplace(_ `is`: Any?, _ i: Any?, _ r: Any?) -> Any? {
 /// Run the combine before allocation so all three packed inputs and any spilled result get correct live ranges.
 private func xaBeA64FmlsCombine(_ fn: Any?) -> Any? {
     let bs = xaAirFnBlocks(fn)
-    let out = xaBeA64FmlsWalk(bs, 0, 0, xaAirFnValtbl(fn), nil, nil)
+    let out = xaBeA64FmlsWalk(bs, 0, 0, xaAirFnValtbl(fn), nil, 0, nil)
     if out != nil {
         return xaAirOptRebuildFnBi(fn, out, xaAirFnBlkidx(fn))
     } else {

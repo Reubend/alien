@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 220 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 222 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4560,6 +4560,54 @@ function xaBeX64FpxSymbolRefs(a: unknown, rev: unknown): unknown {
   }
 }
 
+/** Byte width of an AIR `(vec elem n)` type, or 0 for non-vector types. */
+// local
+function xaBeX64FpxVecBytes(ty: unknown): unknown {
+  if ((!al_truthy(xaAirVVecTypeP(ty)))) {
+    return 0n;
+  } else {
+    const e = al_str(nth(1n, ty));
+    const n = nth(2n, ty);
+    return al_wrap((n * ((al_equal(e, "f64") || al_equal(e, "i64") || al_equal(e, "u64")) ? 8n : ((al_equal(e, "f32") || al_equal(e, "i32") || al_equal(e, "u32")) ? 4n : ((al_equal(e, "i16") || al_equal(e, "u16") || al_equal(e, "f16")) ? 2n : ((al_equal(e, "i8") || al_equal(e, "u8")) ? 1n : 0n))))));
+  }
+}
+
+/** True when a runtime AIR instruction uses a 256-bit (32-byte) vector type (AVX2 YMM), requiring `avx2-fma`. */
+// local
+function xaBeX64FpxAvx2SeedP(ins: unknown): unknown {
+  const op = xaAirInstOp(ins);
+  return (
+    stringp(op)
+      ? (
+        (al_len(op) >= 2n)
+          ? (
+            (al_at(op, 0n) === 118n)
+              ? (
+                (al_at(op, 1n) === 46n)
+                  ? (() => {
+                    const ds = xaAirInstDsts(ins);
+                    const as = xaAirInstArgs(ins);
+                    return (
+                      (pairp(ds) && al_bool((xaBeX64FpxVecBytes(xaAirVDstType(head(ds))) === 32n))) ||
+                      (
+                        pairp(as) &&
+                        (
+                          al_eq(xaAirVOpTag(head(as)), sym("imm-type")) &&
+                          al_bool((xaBeX64FpxVecBytes(xaAirVOpArg1(head(as))) === 32n))
+                        )
+                      )
+                    );
+                  })()
+                  : null
+              )
+              : null
+          )
+          : null
+      )
+      : null
+  );
+}
+
 /** Collect seeds, unproven direct calls, and forbidden address references from one program point. */
 // local
 function xaBeX64FpxSummaryOp(op: unknown, a: unknown, ins: unknown, unproven: unknown, runtime: unknown, r: unknown): unknown {
@@ -4573,7 +4621,15 @@ function xaBeX64FpxSummaryOp(op: unknown, a: unknown, ins: unknown, unproven: un
       )
   );
   const target = (al_truthy(direct) ? xaAirVCalleeName(a) : null);
-  const seed = (al_truthy(unproven) ? (al_truthy(ins) ? al_bool((xaBeX64FpxWidth(ins) === 32n)) : null) : null);
+  const seed = (
+    al_truthy(unproven)
+      ? (
+        al_truthy(ins)
+          ? ((xaBeX64FpxWidth(ins) === 32n) ? true : (al_truthy(runtime) ? xaBeX64FpxAvx2SeedP(ins) : null))
+          : null
+      )
+      : null
+  );
   const cl = (al_truthy(unproven) ? (al_truthy((al_truthy(rt) ? rt : runtime)) ? target : null) : null);
   const refs = xaBeX64FpxSymbolRefs((al_truthy(target) ? tail(a) : a), al_at(r, 2n));
   if ((al_truthy(seed) || al_truthy(cl) || (!(al_eq(refs, al_at(r, 2n)))))) {

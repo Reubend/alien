@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 220 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 222 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4504,6 +4504,54 @@ fn xa_be_x64_fpx_symbol_refs(a: Val, rev: Val) -> Val {
     }
 }
 
+/// Byte width of an AIR `(vec elem n)` type, or 0 for non-vector types.
+// local
+fn xa_be_x64_fpx_vec_bytes(ty: Val) -> Val {
+    if (!al_truthy(&(xa_air_v_vec_type_p(ty)))) {
+        0
+    } else {
+        let e = (nth(1, ty)).to_string();
+        let n = nth(2, ty);
+        al_wrap((n * (if ((e == "f64") || (e == "i64") || (e == "u64")) { 8 } else { (if ((e == "f32") || (e == "i32") || (e == "u32")) { 4 } else { (if ((e == "i16") || (e == "u16") || (e == "f16")) { 2 } else { (if ((e == "i8") || (e == "u8")) { 1 } else { 0 }) }) }) })))
+    }
+}
+
+/// True when a runtime AIR instruction uses a 256-bit (32-byte) vector type (AVX2 YMM), requiring `avx2-fma`.
+// local
+fn xa_be_x64_fpx_avx2_seed_p(ins: Val) -> Val {
+    let op = xa_air_inst_op(ins);
+    if stringp(op) {
+        if (op.len() >= 2) {
+            if (al_at(op, 0) == 118) {
+                if (al_at(op, 1) == 46) {
+                    {
+                        let ds = xa_air_inst_dsts(ins);
+                        let as_ = xa_air_inst_args(ins);
+                        (
+                            (pairp(ds) && (xa_be_x64_fpx_vec_bytes(xa_air_v_dst_type(head(ds))) == 32)) ||
+                            (
+                                pairp(as_) &&
+                                (
+                                    al_eq(xa_air_v_op_tag(head(as_)), sym("imm-type")) &&
+                                    (xa_be_x64_fpx_vec_bytes(xa_air_v_op_arg1(head(as_))) == 32)
+                                )
+                            )
+                        )
+                    }
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
 /// Collect seeds, unproven direct calls, and forbidden address references from one program point.
 // local
 fn xa_be_x64_fpx_summary_op(op: Val, a: Val, ins: Val, unproven: Val, runtime: Val, r: Val) -> Val {
@@ -4515,7 +4563,15 @@ fn xa_be_x64_fpx_summary_op(op: Val, a: Val, ins: Val, unproven: Val, runtime: V
     };
     let target = (if al_truthy(&(direct)) { xa_air_v_callee_name(a) } else { None });
     let seed = if al_truthy(&(unproven)) {
-        (if al_truthy(&(ins)) { (xa_be_x64_fpx_width(ins) == 32) } else { None })
+        if al_truthy(&(ins)) {
+            if (xa_be_x64_fpx_width(ins) == 32) {
+                true
+            } else {
+                (if al_truthy(&(runtime)) { xa_be_x64_fpx_avx2_seed_p(ins) } else { None })
+            }
+        } else {
+            None
+        }
     } else {
         None
     };

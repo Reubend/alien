@@ -1578,7 +1578,8 @@ private func xaAirOptLSrValBits(_ insts: [Any], _ i: Int64, _ n: Int64, _ valtbl
     let d = (a0IsVar != nil ? defM[xaAirVOpArg1(a0)] : nil)
     if (d != nil && d.0 == "fix-word") {
         let wOp = nth(1, d)
-        if (xaAirOptLOpTag0P(wOp, tag0M)) != nil {
+        let hasT0Attr = (pairp(d.1.1) && (nth(2, d)) != nil)
+        if ((xaAirOptLOpTag0P(wOp, tag0M)) != nil || hasT0Attr != nil) {
             let cr = xaAirOptLCopyToOp(d0, wOp, "i64", valtbl, tag0M, ci64M, defM, fit61M, subst)
             let next = [nth(4, cr), allocM, fstore1]
             return xaAirOptLSrInsts(
@@ -1828,7 +1829,7 @@ private func xaAirOptLSrFixWord(_ insts: [Any], _ i: Int64, _ n: Int64, _ valtbl
         let hasT0 = xaAirOptTagsHasP(attrs, "tag0")
         let nattrs = (hasT0 != nil ? attrs : xaAirOptAttrsSet(attrs, "tag0", true))
         let nins = (hasT0 != nil ? ins : xaAirMkInst(dsts, op, args, facts, isrc, nattrs))
-        let ndef = defM.merging([d0: ["fix-word", a0]]) { _, new in new }
+        let ndef = defM.merging([d0: ["fix-word", a0, true]]) { _, new in new }
         return xaAirOptLSrInsts(
             insts,
             i + 1,
@@ -1847,7 +1848,7 @@ private func xaAirOptLSrFixWord(_ insts: [Any], _ i: Int64, _ n: Int64, _ valtbl
             (nchgKeep != nil || !(hasT0 != nil))
         )
     } else {
-        let ndef = defM.merging([d0: ["fix-word", a0]]) { _, new in new }
+        let ndef = defM.merging([d0: ["fix-word", a0, xaAirOptKdAttrTrueP(attrs, "tag0")]]) { _, new in new }
         return xaAirOptLSrInsts(
             insts,
             i + 1,

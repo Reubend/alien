@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 132 fns, 0 structs | 4 effectful]
+// [Alien pure view (go) | 133 fns, 0 structs | 4 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -386,10 +386,10 @@ func xavFpDetOpenOffs() []any {
 	return []any{1, 14, 21, 28, 95, 121, 162, 241, 267, 303, 329, 370, 423, 449, 521}
 }
 
-// Canonical 160-byte hex skeleton of `m4b_detect_sse42` with zeroed 4-byte open fields at offsets 33 and 140.
+// Canonical 408-byte hex skeleton of `m4b_detect_sse42` with zeroed 4-byte open fields at offsets 33, 180, 197, 374.
 // local
 func xavFpSse42CanonHex() string {
-	return alCat("53b8010000004831c90fa25bb80200000048f7c1000010000f846b0000004c8b05000000004983f80074594d8b084983f90074504983c0084c8d1552", "00000041bb0f0000004983fb00741b490fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8", "007402ebaeb802000000eb05b80100000048890500000000c3414c49454e5f4e4f5f53534534323d")
+	return alCat("53b8010000004831c90fa25bb80200000048f7c1000010000f84550100004c8b05000000004983f800745c4d8b084983f90074534983c0084c8d153c", "01000041bb0f0000004983fb00741b490fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8", "007402ebaeb802000000e9ec000000b801000000f6c1020f84de000000b8030000004989ca4981e2000000184981fa000000180f85c20000004c8b05", "0000000041f6c0080f85ac0000004c8b05000000004983f80074594d8b084983f90074504983c0084c8d15a700000041bb0e0000004983fb00741b49", "0fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8007402ebaeb803000000eb4b53b80000", "00000fa24883f80772304831c90f01d04883e0064883f8067520b8070000004831c90fa2f6c320741148f7c10004000074085bb807000000eb0d5bb8", "03000000eb05b80b00000048890500000000c3414c49454e5f4e4f5f53534534323d414c49454e5f4e4f5f415658323d")
 }
 
 // True when offset `i` lies inside one of the 4-byte open relocation fields `opens`.
@@ -427,7 +427,7 @@ func xavFpDetRip(elf string, va int64, foff int64, off int64) int64 {
 	return alWrap((alWrap((va + alWrap((off + 4)))) + xavFpI32(elf, alWrap((foff + off)))))
 }
 
-// Verify pinned 160-byte `m4b_detect_sse42` body and its two open fields (`rt_cli_envp`, `rt_has_sse42`).
+// Verify pinned 408-byte `m4b_detect_sse42` body and its four open fields (`rt_cli_envp` x2, `rt_has_sse42` x2).
 // local
 func xavFpCheckSse42(elf string, vbase int64, dv int64, fbEnd int64, sseIt any, envpVa int64, gFma int64, gF16 int64, gSha int64) string {
 	if ((sseIt == nil) || (!(alEq(alAt(sseIt, 1), alSym("stub"))))) {
@@ -436,15 +436,19 @@ func xavFpCheckSse42(elf string, vbase int64, dv int64, fbEnd int64, sseIt any, 
 		va := alAt(sseIt, 2)
 		en := alAt(sseIt, 3)
 		foff := alWrap((va - vbase))
-		if (!(alWrap((en - va)) == 160)) {
-			return "m4b_detect_sse42 length differs from canonical 160 bytes"
-		} else if (!(alTruthy(xavFpMatchSkel(elf, foff, xavFpSse42CanonHex(), []any{33, 140}, 0, 160)))) {
+		if (!(alWrap((en - va)) == 408)) {
+			return "m4b_detect_sse42 length differs from canonical 408 bytes"
+		} else if (!(alTruthy(xavFpMatchSkel(elf, foff, xavFpSse42CanonHex(), []any{33, 180, 197, 374}, 0, 408)))) {
 			return "m4b_detect_sse42 bytes or internal CFG differ from canonical"
 		} else {
-			eVa := xavFpDetRip(elf, va, foff, 33)
-			gSse := xavFpDetRip(elf, va, foff, 140)
-			if (!(eVa == envpVa)) {
+			e1Va := xavFpDetRip(elf, va, foff, 33)
+			gSseR := xavFpDetRip(elf, va, foff, 180)
+			e2Va := xavFpDetRip(elf, va, foff, 197)
+			gSse := xavFpDetRip(elf, va, foff, 374)
+			if ((!(e1Va == envpVa)) || (!(e2Va == envpVa))) {
 				return "m4b_detect_sse42 rt_cli_envp target disagrees with detector"
+			} else if (!(gSseR == gSse)) {
+				return "m4b_detect_sse42 rt_has_sse42 load and store targets disagree"
 			} else if (!((gSse & 7) == 0)) {
 				return "m4b_detect_sse42 flag word is not 8-byte aligned"
 			} else if ((gSse < dv) || (alWrap((gSse + 8)) > fbEnd)) {
@@ -1268,9 +1272,9 @@ func xavFpDecVex(s string, p0 int64, p int64, end int64, pc int64) []any {
 				if ((mapSel == 2) && alTruthy(xavFpFma3OpP(op))) {
 					return alSym("fma")
 				} else if (alTruthy(vexL) && alTruthy(xavFpAvx2IntOpP(mapSel, op))) {
-					return alSym("fma")
+					return alSym("avx2")
 				} else if (alTruthy(vex3) && (mapSel == 1) && ((op == 110) || (op == 126))) {
-					return alSym("fma")
+					return alSym("avx2")
 				} else if (((mapSel == 2) && (op == 19)) || ((mapSel == 3) && (op == 29))) {
 					return alSym("f16c")
 				} else {
@@ -2235,6 +2239,27 @@ func xavFpKnownStubP(nm string) bool {
 		((alLen(nm) >= 12) && alEqual(alSub(nm, 0, 12), "rt_err_i64_r")))
 }
 
+// Known trusted HW stubs gated by their own CPUID/XGETBV probe (AES-NI/VAES/VPCLMULQDQ/AVX2/AVX-512),
+// allowed to execute non-FMA3/non-F16C AVX2 integer instructions (`'avx2`), never `'fma` or `'f16c`.
+// local
+func xavFpHwAvx2StubP(nm string) bool {
+	return (alEqual(nm, "rt_aead_aes128_gcm_hw") ||
+		alEqual(nm, "rt_aead_aes256_gcm_hw") ||
+		alEqual(nm, "rt_aead_aes256_gcm_siv_hw") ||
+		alEqual(nm, "rt_aead_chacha20_avx2") ||
+		alEqual(nm, "rt_aead_chacha20_avx512") ||
+		alEqual(nm, "rt_argon2_fill_block_avx2") ||
+		alEqual(nm, "rt_argon2_fill_block_avx512") ||
+		alEqual(nm, "rt_sha512_blocks_avx512") ||
+		alEqual(nm, "rt_keccak1x_avx512") ||
+		alEqual(nm, "rt_keccak1x_absorb_avx512") ||
+		alEqual(nm, "rt_keccak4x_hw") ||
+		alEqual(nm, "rt_ntt_avx2") ||
+		alEqual(nm, "rt_pqmul_avx2") ||
+		alEqual(nm, "rt_adler32_hw") ||
+		alEqual(nm, "rt_crc32_ieee_hw"))
+}
+
 // Verifier's copy of `xa-be-x64-peep-rt-sv-p` (`RtSv`): rule (d) requires `P'` to be disjoint from `RtSv`.
 // local
 func xavFpRtsvP(nm string) bool {
@@ -2388,7 +2413,9 @@ func xavFpCheckItemInsts(insts []any, o2i map[any]any, i int64, n int64, it []an
 		ir := xavFpCheckImms(imms, nm, pc, iv, niv, detSt, detEn, vbase, textEnd, gFma, gF16, cedges)
 		if (!(alEqual(alHead(ir), ""))) {
 			return []any{alHead(ir), nil, nil, nil}
-		} else if (alEq(alAt(it, 1), alSym("stub")) && (!(fpx == nil))) {
+		} else if (alEq(alAt(it, 1), alSym("stub")) &&
+			(!(fpx == nil)) &&
+			(!(alEq(fpx, alSym("avx2")) && alTruthy(xavFpHwAvx2StubP(nm))))) {
 			return []any{alCat("stub ", nm, " contains forbidden FMA/F16C instruction"), nil, nil, nil}
 		} else if ((!(rk == nil)) &&
 			(alTruthy(xavFpOverlapFlagP(ra, 8, gFma)) || alTruthy(xavFpOverlapFlagP(ra, 8, gF16))) &&
@@ -2552,7 +2579,14 @@ func xavFpCheckItemInsts(insts []any, o2i map[any]any, i int64, n int64, it []an
 				}
 			} else {
 				e1 := alCons([]any{alSym("addr"), alAt(tit, 0), pc}, edges)
-				en1 := func() any { if ((ra == alAt(tit, 2)) || ((ist == sseSt) && (ra == alWrap((sseSt + 145))))) { return entries }; return alCons(alCons(alAt(tit, 0), ra), entries) }()
+				en1 := func() any {
+					if ((ra == alAt(tit, 2)) ||
+						((ist == sseSt) && ((ra == alWrap((sseSt + 379))) || (ra == alWrap((sseSt + 394)))))) {
+						return entries
+					} else {
+						return alCons(alCons(alAt(tit, 0), ra), entries)
+					}
+				}()
 				return xavFpCheckItemInsts(
 					insts,
 					o2i,
@@ -2874,7 +2908,7 @@ func xavFpCheckItemFpx(insts []any, states []any, i int64, n int64, nm string, u
 				alCat(nm, "@", alStr(alAt(ins, 0)), ": unguarded F16C instruction (never excused by fpre)"),
 				nil,
 			}
-		} else if (alEq(fpx, alSym("fma")) && ((gm & 1) == 0)) {
+		} else if ((alEq(fpx, alSym("fma")) || alEq(fpx, alSym("avx2"))) && ((gm & 1) == 0)) {
 			return xavFpCheckItemFpx(insts, states, alWrap((i + 1)), n, nm, true)
 		} else {
 			return xavFpCheckItemFpx(insts, states, alWrap((i + 1)), n, nm, uFma)
@@ -3541,7 +3575,7 @@ func xavFpDecodeAll(iv []any, i int64, n int64, elf string, vbase int64, textEnd
 		kd := alAt(it, 1)
 		st := alAt(it, 2)
 		en := alAt(it, 3)
-		decEn := func() any { if (st == sseSt) { return alWrap((st + 145)) }; return en }()
+		decEn := func() any { if (st == sseSt) { return alWrap((st + 379)) }; return en }()
 		dr := xavFpDecodeItemLoop(
 			elf,
 			alWrap((st - vbase)),
@@ -3689,6 +3723,7 @@ func xavFpRunGuards(iv []any, i int64, n int64, instsV []any, o2iV []any, entM m
 		} else {
 			sts1 := xavFpGuardWl(alAt(r1, 2), insV, ni, o2i, alAt(r1, 1), gFma, gF16, callOkM)
 			fr := xavFpCheckItemFpx(insV, sts1, 0, ni, nm, nil)
+			hwAvx2 := alAnd(alEq(alAt(it, 1), alSym("stub")), func() any { return xavFpHwAvx2StubP(nm) })
 			if (!(alEqual(alAt(fr, 0), ""))) {
 				return []any{alAt(fr, 0), statesV, p0}
 			} else {
@@ -3703,7 +3738,7 @@ func xavFpRunGuards(iv []any, i int64, n int64, instsV []any, o2iV []any, entM m
 					gF16,
 					callOkM,
 					vecSet(statesV, i, sts1),
-					func() any { if alTruthy(alAt(fr, 1)) { return alPut(p0, nm, true) }; return p0 }(),
+					func() any { if (alTruthy(alAt(fr, 1)) && (!alTruthy(hwAvx2))) { return alPut(p0, nm, true) }; return p0 }(),
 				)
 			}
 		}

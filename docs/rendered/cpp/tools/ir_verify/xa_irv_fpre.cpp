@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 132 fns, 0 structs | 4 effectful]
+// [Alien pure view (cpp) | 133 fns, 0 structs | 4 effectful]
 
 #include <any>
 #include <cstddef>
@@ -747,10 +747,10 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   );
 }
 
-/// Canonical 160-byte hex skeleton of `m4b_detect_sse42` with zeroed 4-byte open fields at offsets 33 and 140.
+/// Canonical 408-byte hex skeleton of `m4b_detect_sse42` with zeroed 4-byte open fields at offsets 33, 180, 197, 374.
 // local
 [[nodiscard]] std::string xav_fp_sse42_canon_hex() {
-  return al_cat("53b8010000004831c90fa25bb80200000048f7c1000010000f846b0000004c8b05000000004983f80074594d8b084983f90074504983c0084c8d1552", "00000041bb0f0000004983fb00741b490fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8", "007402ebaeb802000000eb05b80100000048890500000000c3414c49454e5f4e4f5f53534534323d");
+  return al_cat("53b8010000004831c90fa25bb80200000048f7c1000010000f84550100004c8b05000000004983f800745c4d8b084983f90074534983c0084c8d153c", "01000041bb0f0000004983fb00741b490fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8", "007402ebaeb802000000e9ec000000b801000000f6c1020f84de000000b8030000004989ca4981e2000000184981fa000000180f85c20000004c8b05", "0000000041f6c0080f85ac0000004c8b05000000004983f80074594d8b084983f90074504983c0084c8d15a700000041bb0e0000004983fb00741b49", "0fb601490fb6124839d075d34983c1014983c2014983eb01ebdf490fb6014883f83175bb490fb641014883f8007402ebaeb803000000eb4b53b80000", "00000fa24883f80772304831c90f01d04883e0064883f8067520b8070000004831c90fa2f6c320741148f7c10004000074085bb807000000eb0d5bb8", "03000000eb05b80b00000048890500000000c3414c49454e5f4e4f5f53534534323d414c49454e5f4e4f5f415658323d");
 }
 
 /// True when offset `i` lies inside one of the 4-byte open relocation fields `opens`.
@@ -788,7 +788,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   return al_fx_add(al_fx_add(va, al_fx_add(off, int64_t{4})), xav_fp_i32(elf, al_fx_add(foff, off)));
 }
 
-/// Verify pinned 160-byte `m4b_detect_sse42` body and its two open fields (`rt_cli_envp`, `rt_has_sse42`).
+/// Verify pinned 408-byte `m4b_detect_sse42` body and its four open fields (`rt_cli_envp` x2, `rt_has_sse42` x2).
 // local
 [[nodiscard]] std::string xav_fp_check_sse42(std::string elf, int64_t vbase, int64_t dv, int64_t fb_end, AlVal sse_it, int64_t envp_va, int64_t g_fma, int64_t g_f16, int64_t g_sha) {
   if (al_is_null(sse_it) || (!(al_eq(al_at_c<1>(sse_it), al_sym("stub"))))) {
@@ -797,22 +797,26 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     const auto va = al_at_c<2>(sse_it);
     const auto en = al_at_c<3>(sse_it);
     const auto foff = al_fx_sub(va, vbase);
-    if (!(al_fx_sub(en, va) == int64_t{160})) {
-      return "m4b_detect_sse42 length differs from canonical 160 bytes";
+    if (!(al_fx_sub(en, va) == int64_t{408})) {
+      return "m4b_detect_sse42 length differs from canonical 408 bytes";
     } else if (!(xav_fp_match_skel(
       elf,
       foff,
       xav_fp_sse42_canon_hex(),
-      sexp(int64_t{33}, int64_t{140}),
+      sexp(int64_t{33}, int64_t{180}, int64_t{197}, int64_t{374}),
       int64_t{0},
-      int64_t{160}
+      int64_t{408}
     ))) {
       return "m4b_detect_sse42 bytes or internal CFG differ from canonical";
     } else {
-      const auto e_va = xav_fp_det_rip(elf, va, foff, int64_t{33});
-      const auto g_sse = xav_fp_det_rip(elf, va, foff, int64_t{140});
-      if (!(e_va == envp_va)) {
+      const auto e1_va = xav_fp_det_rip(elf, va, foff, int64_t{33});
+      const auto g_sse_r = xav_fp_det_rip(elf, va, foff, int64_t{180});
+      const auto e2_va = xav_fp_det_rip(elf, va, foff, int64_t{197});
+      const auto g_sse = xav_fp_det_rip(elf, va, foff, int64_t{374});
+      if ((!(e1_va == envp_va)) || (!(e2_va == envp_va))) {
         return "m4b_detect_sse42 rt_cli_envp target disagrees with detector";
+      } else if (!(g_sse_r == g_sse)) {
+        return "m4b_detect_sse42 rt_has_sse42 load and store targets disagree";
       } else if (!((g_sse & int64_t{7}) == int64_t{0})) {
         return "m4b_detect_sse42 flag word is not 8-byte aligned";
       } else if ((g_sse < dv) || (al_fx_add(g_sse, int64_t{8}) > fb_end)) {
@@ -1858,11 +1862,11 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         if ((map_sel == int64_t{2}) && xav_fp_fma3_op_p(op)) {
           return al_sym("fma");
         } else if (al_truthy(vex_l) && xav_fp_avx2_int_op_p(map_sel, op)) {
-          return al_sym("fma");
+          return al_sym("avx2");
         } else if (al_truthy(vex3) &&
           (map_sel == int64_t{1}) &&
           ((op == int64_t{110}) || (op == int64_t{126}))) {
-          return al_sym("fma");
+          return al_sym("avx2");
         } else if (((map_sel == int64_t{2}) && (op == int64_t{19})) ||
           ((map_sel == int64_t{3}) && (op == int64_t{29}))) {
           return al_sym("f16c");
@@ -3256,6 +3260,27 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       al_equal(al_sub(nm, int64_t{0}, int64_t{12}), "rt_err_i64_r")));
 }
 
+/// Known trusted HW stubs gated by their own CPUID/XGETBV probe (AES-NI/VAES/VPCLMULQDQ/AVX2/AVX-512),
+/// allowed to execute non-FMA3/non-F16C AVX2 integer instructions (`'avx2`), never `'fma` or `'f16c`.
+// local
+[[nodiscard]] bool xav_fp_hw_avx2_stub_p(std::string nm) {
+  return (al_equal(nm, "rt_aead_aes128_gcm_hw") ||
+    al_equal(nm, "rt_aead_aes256_gcm_hw") ||
+    al_equal(nm, "rt_aead_aes256_gcm_siv_hw") ||
+    al_equal(nm, "rt_aead_chacha20_avx2") ||
+    al_equal(nm, "rt_aead_chacha20_avx512") ||
+    al_equal(nm, "rt_argon2_fill_block_avx2") ||
+    al_equal(nm, "rt_argon2_fill_block_avx512") ||
+    al_equal(nm, "rt_sha512_blocks_avx512") ||
+    al_equal(nm, "rt_keccak1x_avx512") ||
+    al_equal(nm, "rt_keccak1x_absorb_avx512") ||
+    al_equal(nm, "rt_keccak4x_hw") ||
+    al_equal(nm, "rt_ntt_avx2") ||
+    al_equal(nm, "rt_pqmul_avx2") ||
+    al_equal(nm, "rt_adler32_hw") ||
+    al_equal(nm, "rt_crc32_ieee_hw"));
+}
+
 /// Verifier's copy of `xa-be-x64-peep-rt-sv-p` (`RtSv`): rule (d) requires `P'` to be disjoint from `RtSv`.
 // local
 [[nodiscard]] bool xav_fp_rtsv_p(std::string nm) {
@@ -3462,7 +3487,9 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     );
     if (!(al_equal(al_head(ir), ""))) {
       return std::vector<AlVal>{al_head(ir), nullptr, nullptr, nullptr};
-    } else if (al_eq(al_at_c<1>(it), al_sym("stub")) && (!al_is_null(fpx))) {
+    } else if (al_eq(al_at_c<1>(it), al_sym("stub")) &&
+      (!al_is_null(fpx)) &&
+      (!(al_eq(fpx, al_sym("avx2")) && xav_fp_hw_avx2_stub_p(nm)))) {
       return std::vector<AlVal>{
         al_cat("stub ", nm, " contains forbidden FMA/F16C instruction"),
         nullptr,
@@ -3642,7 +3669,15 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         };
       } else {
         const auto e1 = al_cons(al_list(al_sym("addr"), al_at_c<0>(tit), pc), edges);
-        const auto en1 = al_if(((ra == al_at_c<2>(tit)) || ((ist == sse_st) && (ra == al_fx_add(sse_st, int64_t{145})))), [&]() { return entries; }, [&]() { return al_cons(al_cons(al_at_c<0>(tit), ra), entries); });
+        const auto en1 = [&]() -> AlVal {
+          if ((ra == al_at_c<2>(tit)) ||
+            ((ist == sse_st) &&
+              ((ra == al_fx_add(sse_st, int64_t{379})) || (ra == al_fx_add(sse_st, int64_t{394}))))) {
+            return entries;
+          } else {
+            return al_cons(al_cons(al_at_c<0>(tit), ra), entries);
+          }
+        }();
         return xav_fp_check_item_insts(
           insts,
           o2i,
@@ -4029,7 +4064,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
         al_cat(nm, "@", al_str(al_at_c<0>(ins)), ": unguarded F16C instruction (never excused by fpre)"),
         nullptr,
       };
-    } else if (al_eq(fpx, al_sym("fma")) && ((gm & int64_t{1}) == int64_t{0})) {
+    } else if ((al_eq(fpx, al_sym("fma")) || al_eq(fpx, al_sym("avx2"))) &&
+      ((gm & int64_t{1}) == int64_t{0})) {
       return xav_fp_check_item_fpx(insts, states, al_fx_add(i, int64_t{1}), n, nm, true);
     } else {
       return xav_fp_check_item_fpx(insts, states, al_fx_add(i, int64_t{1}), n, nm, u_fma);
@@ -4743,7 +4779,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     const auto kd = al_at_c<1>(it);
     const auto st = al_at_c<2>(it);
     const auto en = al_at_c<3>(it);
-    const auto dec_en = al_if((st == sse_st), [&]() { return al_fx_add(st, int64_t{145}); }, [&]() { return en; });
+    const auto dec_en = al_if((st == sse_st), [&]() { return al_fx_add(st, int64_t{379}); }, [&]() { return en; });
     const auto dr = xav_fp_decode_item_loop(
       elf,
       al_fx_sub(st, vbase),
@@ -4912,6 +4948,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     } else {
       const auto sts1 = xav_fp_guard_wl(al_at_c<2>(r1), ins_v, ni, o2i, al_at_c<1>(r1), g_fma, g_f16, call_ok_m);
       const auto fr = xav_fp_check_item_fpx(ins_v, sts1, int64_t{0}, ni, nm, false);
+      const auto hw_avx2 = (al_eq(al_at_c<1>(it), al_sym("stub")) && xav_fp_hw_avx2_stub_p(nm));
       if (!(al_equal(al_at_c<0>(fr), ""))) {
         return std::vector<AlVal>{al_at_c<0>(fr), states_v, p0};
       } else {
@@ -4926,7 +4963,7 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
           g_f16,
           call_ok_m,
           al_vec_set(states_v, i, sts1),
-          al_if(al_truthy(al_at_c<1>(fr)), [&]() { return al_put(p0, nm, true); }, [&]() { return p0; })
+          al_if((al_truthy(al_at_c<1>(fr)) && (!al_truthy(hw_avx2))), [&]() { return al_put(p0, nm, true); }, [&]() { return p0; })
         );
       }
     }

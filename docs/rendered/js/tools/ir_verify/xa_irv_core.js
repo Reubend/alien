@@ -3538,12 +3538,13 @@ function xavX64LowerEdges() {
 
 /**
  * Runtime names the x86-64 selectors only compare and never emit as an edge: the syscall name table, the `nogc` /
- * `nhr` whitelists, the noreturn-label predicate, the stack-guard matcher, name-prefix tests and the JIT-only init.
+ * `nhr` / `tco-rt-ok` whitelists, the noreturn-label predicate, the stack-guard matcher, name-prefix tests and the JIT-only init.
  */
 /** @returns {readonly unknown[]} */
 function xavX64LowerEdgeNonEdges() {
   return [
     "rt_sigaction",
+    "rt_",
     "rt_err_",
     "rt_arena_",
     "rt_fatal_str",
@@ -3568,7 +3569,9 @@ function xavX64LowerEdgeNonEdges() {
     "rt_b_equal",
     "rt_w1d_strbuf_writable",
     "rt_w2s_jit_init_freeze",
-    "rt_sha1_blocks_shani"
+    "rt_sha1_blocks_shani",
+    "rt_alloc_slow",
+    "rt_b_cons"
   ];
 }
 
