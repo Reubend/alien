@@ -1271,23 +1271,22 @@
           ((fx= (len (at rd 2)) 0) (make-dlres 'ok (dl-join parts) "" (at rd 1)))
           (t (read-until-eof-dl (at rd 1) (cons (at rd 2) parts) (fx+ total (len (at rd 2))) max-body dl))))))
 
-  ;; Strip CR/LF/NUL bytes from header names/values to prevent HTTP response splitting / CRLF injection.
-  (def- strip-crlf-loop ((s str) (i i64) (n i64) (acc (list str))) -> str
+  ;; Accumulates s[i..n) into sb omitting all RFC 9110 forbidden control bytes (0x00..0x08, 0x0A..0x1F, 0x7F).
+  (def- strip-ctl-loop ((s str) (i i64) (n i64) (sb !strbuf)) -> str
     (if (fx>= i n)
-      (bytes-concat (reverse acc))
+      (strbuf-to-str sb)
       (let ((c (byte s i)))
-        (if (or (fx= c 13) (fx= c 10) (fx= c 0))
-          (strip-crlf-loop s (fx+ i 1) n acc)
-          (strip-crlf-loop s (fx+ i 1) n (cons (bytes-byte c) acc))))))
+        (if (ctl-byte-p c)
+          (strip-ctl-loop s (fx+ i 1) n sb)
+          (strip-ctl-loop s (fx+ i 1) n (strbuf-push-byte! sb c))))))
 
-  ;; Sanitize a header token or value string by removing any CR, LF, or NUL bytes (zero-copy when clean).
-  ;; bytes-find-byte takes (s start byte): each probe scans the whole string from index 0.
+  ;; Sanitize a header value string by removing all RFC 9110/9112 forbidden CTL bytes (CR, LF, NUL, 0x01..0x08,
+  ;; 0x0B..0x1F, 0x7F), preserving HTAB (0x09) and obs-text (>= 0x80); zero-copy when clean.
   (def sanitize-hdr-str ((s str)) -> str
-    (if (and (fx< (bytes-find-byte s 0 13) 0)
-             (fx< (bytes-find-byte s 0 10) 0)
-             (fx< (bytes-find-byte s 0 0) 0))
-      s
-      (strip-crlf-loop s 0 (len s) nil)))
+    (let ((n (len s)))
+      (if (fast-no-ctl-p s 0 n)
+        s
+        (strip-ctl-loop s 0 n (strbuf-new n)))))
 
   ;; Serializes one reversed "Name: cookie" line per element of cookies (none for an empty list), because a
   ;; cookie's Expires attribute holds a comma and repeated Set-Cookie fields cannot be joined.

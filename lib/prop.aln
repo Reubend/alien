@@ -905,26 +905,56 @@
        (escape-loop s q (fx+ i 1) n (fx+ i 1) (cons (sub s i (fx+ i 1)) (cons "\\" (cons (sub s start i) acc)))))
       (t (escape-loop s q (fx+ i 1) n start acc))))
 
+  ;; Worklist item for O(1)-stack S-expression rendering into a single strbuf.
+  (data SexpEmit
+    (SEVal (x Sexp))
+    (SEItems (xs (list Sexp)) (need-sp bool))
+    (SETok (s str)))
+
+  ;; Renders worklist items left-to-right into sb in O(1) call stack (safe under Wasm32 --wasm-no-tail-call).
+  (def- sexp-emit-loop ((work (list SexpEmit)) (sb !strbuf)) -> str
+    (if (null work)
+      (strbuf-to-str sb)
+      (let ((rest (cdr work)))
+        (match (car work)
+          ((SETok s) (sexp-emit-loop rest (strbuf-push-str! sb s)))
+          ((SEItems xs need-sp)
+           (if (null xs)
+             (sexp-emit-loop rest sb)
+             (let ((next (cons (SEVal (car xs)) (cons (SEItems (cdr xs) t) rest))))
+               (sexp-emit-loop next (if need-sp (strbuf-push-byte! sb 32) sb)))))
+          ((SEVal x)
+           (match x
+             ((SexpInt d) (sexp-emit-loop rest (strbuf-push-str! sb d)))
+             ((SexpF64 v) (sexp-emit-loop rest (strbuf-push-str! sb (str v))))
+             ((SexpStr s)
+              (let* (((s1 !strbuf) (strbuf-push-byte! sb 34))
+                     ((s2 !strbuf) (strbuf-push-str! s1 (escape-loop s 34 0 (len s) 0 nil))))
+                (sexp-emit-loop rest (strbuf-push-byte! s2 34))))
+             ((SexpSym name)
+              (if (plain-sym-p name)
+                (sexp-emit-loop rest (strbuf-push-str! sb name))
+                (let* (((s1 !strbuf) (strbuf-push-byte! sb 124))
+                       ((s2 !strbuf) (strbuf-push-str! s1 (escape-loop name 124 0 (len name) 0 nil))))
+                  (sexp-emit-loop rest (strbuf-push-byte! s2 124)))))
+             ((SexpList items)
+              (sexp-emit-loop (cons (SEItems items nil) (cons (SETok ")") rest))
+                (strbuf-push-byte! sb 40)))
+             ((SexpDot items tail)
+              (if (null items)
+                (sexp-emit-loop (cons (SEVal tail) rest) sb)
+                (sexp-emit-loop
+                  (cons (SEItems items nil) (cons (SETok " . ") (cons (SEVal tail) (cons (SETok ")") rest))))
+                  (strbuf-push-byte! sb 40))))
+             ((SexpVec items)
+              (sexp-emit-loop (cons (SEItems items nil) (cons (SETok ")") rest))
+                (strbuf-push-str! sb "#(")))
+             ((SexpQuote v)
+              (sexp-emit-loop (cons (SEVal v) rest) (strbuf-push-byte! sb 39)))))))))
+
   ;; Alien source text of a generated S-expression: plain or |barred| symbols, escaped strings, shortest f64 text.
   (def sexp-render ((x Sexp)) -> str
-    (match x
-      ((SexpInt d) d)
-      ((SexpF64 v) (str v))
-      ((SexpStr s) (cat "\"" (escape-loop s 34 0 (len s) 0 nil) "\""))
-      ((SexpSym name) (if (plain-sym-p name) name (cat "|" (escape-loop name 124 0 (len name) 0 nil) "|")))
-      ((SexpList items) (cat "(" (render-items items nil) ")"))
-      ((SexpDot items tail)
-       (if (null items)
-         (sexp-render tail)
-         (cat "(" (render-items items nil) " . " (sexp-render tail) ")")))
-      ((SexpVec items) (cat "#(" (render-items items nil) ")"))
-      ((SexpQuote v) (cat "'" (sexp-render v)))))
-
-  ;; Space-separated rendering of items.
-  (def- render-items ((items (list Sexp)) (acc (list str))) -> str
-    (if (null items)
-      (string-join (reverse acc) " ")
-      (render-items (cdr items) (cons (sexp-render (car items)) acc))))
+    (sexp-emit-loop (list (SEVal x)) (strbuf-new 64)))
 
   ;; ---------------------------------------------------------------------------
   ;; UTF-8 checks
@@ -1058,8 +1088,9 @@
       (make-shrinkend cand msg (reverse path) steps attempts t)
       (walk-kids cand msg (funcall (propcand-kids cand)) 0 path steps attempts budget ev)))
 
-  ;; Tests the candidate stream in order (one evaluation per attempt), descends into the first failing candidate,
-  ;; and stops at a node whose stream holds no failing candidate; the rest of a stream is forced only when needed.
+  ;; Tests the candidate stream in order (one evaluation per attempt), descends into the first failing candidate in
+  ;; a single self-tail-recursive loop (O(1) stack on Wasm32 --wasm-no-tail-call), and stops at a local minimum or
+  ;; spent budget; the rest of a stream is forced only when needed.
   (def- (walk-kids !e) ((cand PropCand) (msg str) (kids (LSeq PropCand)) (idx i64) (path (list i64)) (steps i64) (attempts i64) (budget i64) (ev (fn (PropCand) Verdict !e))) -> ShrinkEnd !e
     (match kids
       ((LNil) (make-shrinkend cand msg (reverse path) steps attempts nil))
@@ -1067,12 +1098,18 @@
        (cond
          ((not (propcand-ok k)) (walk-kids cand msg (lseq-rest kids) (fx+ idx 1) path steps attempts budget ev))
          (t
-          (match (ev k)
-            ((Fail m) (walk-node k m (cons idx path) (fx+ steps 1) (fx+ attempts 1) budget ev))
-            (_
-             (if (fx>= (fx+ attempts 1) budget)
-               (make-shrinkend cand msg (reverse path) steps (fx+ attempts 1) t)
-               (walk-kids cand msg (lseq-rest kids) (fx+ idx 1) path steps (fx+ attempts 1) budget ev)))))))))
+          (let ((next-att (fx+ attempts 1)))
+            (match (ev k)
+              ((Fail m)
+               (let ((next-path (cons idx path))
+                     (next-steps (fx+ steps 1)))
+                 (if (fx>= next-att budget)
+                   (make-shrinkend k m (reverse next-path) next-steps next-att t)
+                   (walk-kids k m (funcall (propcand-kids k)) 0 next-path next-steps next-att budget ev))))
+              (_
+               (if (fx>= next-att budget)
+                 (make-shrinkend cand msg (reverse path) steps next-att t)
+                 (walk-kids cand msg (lseq-rest kids) (fx+ idx 1) path steps next-att budget ev))))))))))
 
   ;; Report for a run whose trials all passed (or that stopped on discards when status is gave-up).
   (def- quiet-report ((pc PropCase) (cfg PropConfig) (status sym) (passed i64) (discarded i64)) -> PropReport

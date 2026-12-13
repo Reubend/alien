@@ -9,6 +9,7 @@
 (import acr_net :as net)
 (import acr_h2 :as h2)
 (import acr_h2_conn :as h2c)
+(import acr_h2_hpack :as h2p)
 
 ;; Abort with a diagnostic message if ok is nil.
 (def- check ((label str) (ok bool)) -> bool
@@ -1531,6 +1532,20 @@
       (_ (check "hpack-int-decode rejects 9-bit prefix" nil)))
     (let ((neg-ctx (h2/acr-h2-hpack-set-max-size (h2/acr-h2-hpack-new 4096) -100)))
       (check "hpack-set-max-size clamps negative size to 0" (fx= (h2/hpackctx-max-size neg-ctx) 0)))
+    (check "strip-data-padding handles empty padded payload without OOB"
+      (equal (h2p/strip-data-padding 8 "") ""))
+    (check "strip-data-padding handles oversized pad-len safely"
+      (equal (h2p/strip-data-padding 8 (cat (bytes-byte 10) "abc")) ""))
+    (check "strip-data-padding strips valid padding"
+      (equal (h2p/strip-data-padding 8 (cat (bytes-byte 2) "hi00")) "hi"))
+    (check "strip-headers-envelope handles empty padded payload without OOB"
+      (and (equal (h2p/strip-headers-envelope 8 "") "")
+           (equal (h2p/strip-headers-envelope 40 "") "")))
+    (check "strip-headers-envelope handles truncated priority and oversized pad-len safely"
+      (and (equal (h2p/strip-headers-envelope 32 "abc") "")
+           (equal (h2p/strip-headers-envelope 40 (cat (bytes-byte 5) "12345ab")) "")))
+    (check "strip-headers-envelope strips valid padded+priority envelope"
+      (equal (h2p/strip-headers-envelope 40 (cat (bytes-byte 2) "12345hdr00")) "hdr"))
     t))
 
 ;; Regression: closed H2Client RPCs (reset, ping, request-async, await, double close) fast-fail instead of hanging.

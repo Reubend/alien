@@ -34,22 +34,38 @@
             (:headers (map str (or str (list str))))
             (:body str)))
 
-  ;; Formats a validated HTTP/1.1 request wire message with sanitized headers, Host, Connection, and Content-Length.
-  ;; Suppresses Content-Length when Transfer-Encoding is already supplied.
+  ;; Copies s[i..n) into sb omitting all ASCII whitespace and control bytes (<= 0x20 or 0x7F).
+  (def- strip-wire-atom-loop ((s str) (i i64) (n i64) (sb !strbuf)) -> str
+    (if (fx>= i n)
+      (strbuf-to-str sb)
+      (let ((c (byte s i)))
+        (if (or (fx<= c 32) (fx= c 127))
+          (strip-wire-atom-loop s (fx+ i 1) n sb)
+          (strip-wire-atom-loop s (fx+ i 1) n (strbuf-push-byte! sb c))))))
+
+  ;; Sanitizes a request-line or Host authority atom against CRLF/CTL/space smuggling (zero-copy when already clean).
+  (def- sanitize-wire-atom ((s str)) -> str
+    (if (wire-atom-p s) s (strip-wire-atom-loop s 0 (len s) (strbuf-new (len s)))))
+
+  ;; Formats a validated HTTP/1.1 request wire message with sanitized request-line, headers, Host, Connection, and
+  ;; Content-Length. Suppresses Content-Length when Transfer-Encoding is already supplied.
   (def (format-http-request-wire k u) ((host str) (port i64) (method str) (req-path str)
                                         (headers (? (map k u))) (body str) (keep-alive bool)) -> str
     (let* ((hdrs (if (mapp headers) headers (map)))
            (req-body (if (stringp body) body ""))
-           (req-line (cat method " " req-path " HTTP/1.1\r\n"))
+           (safe-method (sanitize-wire-atom method))
+           (safe-path (let ((sp (sanitize-wire-atom req-path))) (if (fx> (len sp) 0) sp "/")))
+           (safe-host (sanitize-wire-atom host))
+           (req-line (cat safe-method " " safe-path " HTTP/1.1\r\n"))
            (ft (format-headers-tracked hdrs (map-keys hdrs) (list req-line) nil nil nil nil t nil))
            (h1 (at ft 0))
            (has-cl (at ft 1))
            (has-conn (at ft 2))
            (has-te (at ft 3))
            (has-host (at ft 4))
-           (host-hdr (if (and (fx> (len host) 0) (fx>= (bytes-find-byte host 0 58) 0) (not (fx= (byte host 0) 91)))
-                       (cat "[" host "]")
-                       host))
+           (host-hdr (if (and (fx> (len safe-host) 0) (fx>= (bytes-find-byte safe-host 0 58) 0) (not (fx= (byte safe-host 0) 91)))
+                       (cat "[" safe-host "]")
+                       safe-host))
            (h2 (if has-host
                  h1
                  (cons (cat "Host: " host-hdr ":" (str port) "\r\n") h1)))
@@ -59,7 +75,7 @@
            (h4 (if (or has-cl
                        has-te
                        (and (fx= (len req-body) 0)
-                            (or (equal method "GET") (equal method "HEAD"))))
+                            (or (equal safe-method "GET") (equal safe-method "HEAD"))))
                  h3
                  (cons (cat "Content-Length: " (str (len req-body)) "\r\n") h3)))
            (parts (if (fx> (len req-body) 0)

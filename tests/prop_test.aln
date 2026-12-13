@@ -555,6 +555,39 @@
                ((p/LCons h _tl) (fx= h 5))
                (_ nil)))))))
 
+;; Builds a deeply nested SexpList of depth n for O(1) Wasm32 stack-depth regression checks.
+(def- build-deep-sexp ((n i64) (acc p/Sexp)) -> p/Sexp
+  (if (fx<= n 0) acc (build-deep-sexp (fx- n 1) (p/SexpList (list acc)))))
+
+;; Builds a lazy single-child Rose chain of length k so greedy shrinking takes k accepted steps.
+(def- deep-shrink-rose ((k i64)) -> (p/Rose i64)
+  (p/make-rose k t
+    (lambda () -> (p/LSeq (p/Rose i64))
+      (if (fx<= k 0)
+        (p/LNil)
+        (p/LCons (deep-shrink-rose (fx- k 1)) (lambda () -> (p/LSeq (p/Rose i64)) (p/LNil)))))))
+
+;; Verifies O(1) stack depth under Wasm32 --wasm-no-tail-call for deep sexp-render and deep shrink walks.
+(def- wasm-stack-checks ((fails (list str))) -> (list str)
+  (let* ((deep-s (p/sexp-render (build-deep-sexp 1500 (p/SexpInt "7"))))
+         (dot-empty (p/sexp-render (p/SexpDot nil (p/SexpSym "x"))))
+         (dot-pair (p/sexp-render (p/SexpDot (list (p/SexpInt "1") (p/SexpInt "2")) (p/SexpInt "3"))))
+         (gen (lambda ((_r p/PropRng) (_s i64)) -> (p/Rose i64) (deep-shrink-rose 2000)))
+         (pc (p/prop-for-all "deep-shrink" gen (lambda ((_x i64)) -> bool nil)))
+         (cfg (p/propconfig-with-shrink-budget (p/prop-config 1 1) 2500))
+         (rep (p/prop-check pc cfg)))
+    (->> fails
+      (check "sexp-render handles depth 1500 in O(1) stack"
+        (and (fx= (len deep-s) 3001) (fx= (byte deep-s 0) 40) (fx= (byte deep-s 1500) 55) (fx= (byte deep-s 3000) 41)))
+      (check "sexp-render preserves SexpDot empty and multi-item shapes"
+        (and (equal dot-empty "x") (equal dot-pair "(1 2 . 3)")))
+      (check "prop-check greedy shrink handles 2000 steps in O(1) stack"
+        (and (eq (p/propreport-status rep) 'fail)
+             (fx= (p/propreport-shrink-steps rep) 2000)
+             (fx= (p/propreport-shrink-attempts rep) 2000)
+             (not (p/propreport-shrink-exhausted rep))
+             (equal (p/propreport-minimal rep) "0"))))))
+
 ;; Rendered outputs folded into the digest, so every execution mode must agree byte for byte.
 (def- digest-text () -> str
   (let ((cfg (p/prop-config 42 200)))
@@ -576,7 +609,7 @@
 
 ;; Runs every check; returns the pass marker with the output digest, or the failing labels.
 (def main () -> str
-  (let ((fails (->> nil (rng-checks) (gen-checks) (text-checks) (run-checks) (lazy-checks))))
+  (let ((fails (->> nil (rng-checks) (gen-checks) (text-checks) (run-checks) (lazy-checks) (wasm-stack-checks))))
     (if (null fails)
       (cat "PROP_TESTS_PASSED " (hex-prefix (sha256 (digest-text)) 0 nil))
       (cat "FAIL: " (string-join (reverse fails) ", ")))))

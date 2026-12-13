@@ -279,9 +279,34 @@
         (and (fx>= (string-find neg-txt "http_request_duration_seconds_sum 0.000000\n" 0) 0)
              (fx>= (string-find neg-txt "http_request_duration_seconds_bucket{le=\"0.0005\"} 1\n" 0) 0))))))
 
+;; 8. 61-bit counter and active-connection gauge saturation (never wrap negative or reset to 0).
+(def- test-counter-saturation () -> bool
+  (let* ((mx 1152921504606846975)
+         (r0 (otel/otel-set-active-conns (otel/otel-registry-new) mx))
+         (r1 (otel/otel-inc-active-conns r0 1))
+         (r2 (otel/otel-inc-active-conns (otel/otel-set-active-conns (otel/otel-registry-new) 5) mx))
+         (r3 (otel/otel-inc-active-conns (otel/otel-set-active-conns (otel/otel-registry-new) 5) -1152921504606846976))
+         (full-reg (otel/make-otelregistry
+                     (map "method=\"GET\",route=\"/\",status_class=\"2xx\"" mx)
+                     (vec mx mx 0 0 0 0 0 0 0 0 0 0 0 0) mx mx mx))
+         (full-after (otel/otel-record-req full-reg "/" "GET" "2xx" 100))
+         (txt (otel/otel-render-prometheus full-after)))
+    (and
+      (chk "sat-active-conns-max-plus-1" (fx= (otel/otelregistry-active-conns r1) mx))
+      (chk "sat-active-conns-5-plus-max" (fx= (otel/otelregistry-active-conns r2) mx))
+      (chk "sat-active-conns-min-delta-clamps-0" (fx= (otel/otelregistry-active-conns r3) 0))
+      (chk "sat-req-count-no-wrap"
+        (fx= (get-or (otel/otelregistry-req-counts full-after) "method=\"GET\",route=\"/\",status_class=\"2xx\"" 0) mx))
+      (chk "sat-hist-count-no-wrap" (fx= (otel/otelregistry-hist-count full-after) mx))
+      (chk "sat-hist-bucket-no-wrap" (fx= (at (otel/otelregistry-hist-buckets full-after) 0) mx))
+      (chk "sat-prom-cum-bucket-nonneg"
+        (and (fx>= (string-find txt (cat "http_request_duration_seconds_bucket{le=\"0.001\"} " (str mx) "\n") 0) 0)
+             (fx< (string-find txt "bucket{le=\"0.001\"} -" 0) 0))))))
+
 ;; Run all web.otel tests.
 (def main () -> i64
   (if (and (test-traceparent) (test-otel-middleware) (test-prometheus-metrics) (test-probes)
-           (test-w4-traceparent-versions) (test-w4-tracestate) (test-w4-cardinality-and-duration))
+           (test-w4-traceparent-versions) (test-w4-tracestate) (test-w4-cardinality-and-duration)
+           (test-counter-saturation))
     0
     1))
