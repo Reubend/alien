@@ -516,6 +516,44 @@
                         (fx= (fm/streaminfo-total si) 2880000)))))))))
     (and ok600 ok2880)))
 
+;; Fills polynomial / alternating signals designed to trigger FLAC FIXED orders 0..4 and Rice partition coding.
+(def- fill-poly ((v !i64-vec) (deg i64) (i i64) (n i64) (ch i64) (c i64) (bits i64)) -> !i64-vec
+  (cond
+    ((fx>= i n) v)
+    ((fx>= c ch) (fill-poly v deg (fx+ i 1) n ch 0 bits))
+    (t (let* ((t0 (fx- (fxmod (fx+ i (fx* c 5)) 32) 16))
+              (raw (cond
+                     ((fx= deg 0) (fx+ 17 (fx* c 13)))
+                     ((fx= deg 1) (fx+ (fx* 19 i) (fx* c 7)))
+                     ((fx= deg 2) (fx+ (fx* t0 t0) (fx* c 3)))
+                     ((fx= deg 3) (fx+ (fx* (fx* t0 t0) t0) (fx* 2 t0)))
+                     ((fx= deg 4) (fx* (fx* t0 t0) (fx* t0 t0)))
+                     (t (if (fx= (fxand i 1) 0) 20000 -20000))))
+              (s (clampb raw bits)))
+         (fill-poly (i64-vec-set v (fx+ (fx* i ch) c) s) deg i n ch (fx+ c 1) bits)))))
+
+;; Verifies lossless encode+decode parity for one polynomial degree across levels 0, 1, 5, 8 and multiple blocksizes.
+(def- check-fixed-deg ((deg i64) (ch i64) (bits i64) (n i64) (bs i64) (lv i64)) -> bool
+  (match (pcm/pcm-int 44100 ch bits (fill-poly (i64-vec-make (fx* n ch) 0) deg 0 n ch 0 bits))
+    ((res/Err _) nil)
+    ((res/Ok p)
+     (match (fe/flac-encode-opts p (fe/with-blocksize (fe/enc-level lv) bs))
+       ((res/Err _) nil)
+       ((res/Ok f)
+        (match (flac/flac-decode f)
+          ((res/Err _) nil)
+          ((res/Ok dec) (pcm/pcm-equal p dec))))))))
+
+;; Regression for rewritten flac_enc fixed-sums-012/34, fixed-res0..4, and emit-rice-loop across orders 0..4.
+(def- test-flac-fixed-orders () -> bool
+  (and (check-fixed-deg 0 1 16 192 16 0)
+       (check-fixed-deg 1 1 16 257 64 0)
+       (check-fixed-deg 2 2 16 513 192 1)
+       (check-fixed-deg 3 2 24 1025 192 5)
+       (check-fixed-deg 4 1 24 4100 4096 8)
+       (check-fixed-deg 5 2 16 300 17 5)
+       (check-fixed-deg 4 2 8 100 16 1)))
+
 ;; Runs every group and reports the first failure.
 (def main () -> str
   (cond
@@ -530,6 +568,7 @@
     ((not (test-flac-errors)) "FAIL: test-flac-errors")
     ((not (test-enc-limits)) "FAIL: test-enc-limits")
     ((not (test-flac-deep-frames)) "FAIL: test-flac-deep-frames")
+    ((not (test-flac-fixed-orders)) "FAIL: test-flac-fixed-orders")
     ((not (test-facade-convert)) "FAIL: test-facade-convert")
     ((not (test-facade-dsp)) "FAIL: test-facade-dsp")
     ((not (test-lpc-bounds)) "FAIL: test-lpc-bounds")

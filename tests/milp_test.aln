@@ -1,6 +1,7 @@
 ;;; Objective, primal/dual, warm reoptimization, and exact GMI pins.
 (import result :as r)
 (import milp :as m)
+(import milp_dict :as dict)
 (import milp_simplex :as lp)
 (import milp_cut :as cut)
 (import stats_num :as stats)
@@ -113,10 +114,33 @@
     (cat (check-objective facility 7.0 limits) " " (check-objective assign 2.0 limits) " "
          (check-objective pack -17.0 limits))))
 
+;; Populates a 16-column dense tail band in a 2 x p matrix (p >= 2^20) to exercise the band-width guard.
+(def- fill-wide-band ((a !f64-vec) (i i64) (p i64)) -> !f64-vec
+  (if (fx>= i 16) a
+    (let ((j (fx+ (fx- p 16) i))
+          (v0 (cond ((fx= i 14) 1.0) ((fx= i 15) 2.0) (t (f64 (fx+ 1 (fxmod i 3))))))
+          (v1 (cond ((fx= i 14) 3.0) ((fx= i 15) 1.0) (t (f64 (fx+ 2 (fxmod i 2)))))))
+      (fill-wide-band (f64-vec-set (f64-vec-set a j v0) (fx+ p j) v1) (fx+ i 1) p))))
+
+;; Regression for M1: tableau width w = p + 2 >= 2^20 must bypass 20-bit slh band packing with exact zero gap.
+(def- wide-band-regression () -> bool
+  (let* ((p 1048590)
+         (a (fill-wide-band (f64-vec-make (fx* 2 p) 0.0) 0 p))
+         (b (f64-vec-from-list (list 4.0 6.0)))
+         (c0 (f64-vec-make p 0.0))
+         (c (f64-vec-set (f64-vec-set c0 (fx- p 2) 1.0) (fx- p 1) 1.0)))
+    (match (dict/solve-detailed a b c 10000 nil)
+      ((dict/Certified x _ gap _)
+       (and (f64= gap 0.0)
+            (close? (f64-vec-dot c x) 2.8 1e-12)
+            (close? (at x (fx- p 2)) 1.6 1e-12)
+            (close? (at x (fx- p 1)) 1.2 1e-12)))
+      (_ nil))))
+
 ;; Adds both overdetermined and tiny-scaled rows to isolate absolute feasibility from scale handling.
 (def main () -> str
   (if (and (lp-certificate 1e-10) (lp-certificate 1e-6) (lp-certificate 1.0) (lp-certificate 1e6) (lp-certificate 1e10)
-           (warm-bound) (gmi) (dive))
+           (warm-bound) (gmi) (dive) (wide-band-regression))
     (let* ((limits (m/default-milp-limits)) (nocuts (unwrap (m/milp-limits 10485760 2048 10000 0))))
       (cat "MILP_CERTIFICATES_OK " (cover limits) " " (cover nocuts) " " (builders limits) " ALL_TESTS_PASSED"))
-    (error "MILP LP certificate, warm solve, or GMI pin failed")))
+    (error "MILP LP certificate, warm solve, GMI pin, or wide-band regression failed")))

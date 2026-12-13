@@ -812,36 +812,46 @@
           (scale-col-mults p (fx+ ij cp) end-ij cp piv)
           (scale-col-mults (f64-vec-set p ij (f64/ a-jc piv)) (fx+ ij cp) end-ij cp piv)))))
 
-  ;; Applies column multipliers in a single pass using 4-row and 2-row #505-BCE tiles (skipping only all-zero tiles).
+  ;; Row-by-row column elimination over [ij..stop-ij) skipping zero entries so mixed tiles preserve exact signed zeros.
+  (def- elim-col-tile ((p !f64-vec) (ij i64) (stop-ij i64) (oc-next i64) (cp i64) (rem i64) (piv f64)) -> !f64-vec
+    (if (fx>= ij stop-ij) p
+      (let ((a0 (f64-vec-ref p ij)))
+        (if (f64= a0 0.0)
+          (elim-col-tile p (fx+ ij cp) stop-ij oc-next cp rem piv)
+          (let ((m0 (f64/ a0 piv)))
+            (elim-col-tile (axpy-1-step (f64-vec-set p ij m0) (fx+ ij 1) oc-next 0 rem m0)
+              (fx+ ij cp) stop-ij oc-next cp rem piv))))))
+
+  ;; Applies column multipliers in a single pass using 4-row and 2-row #505-BCE tiles on all-nonzero tiles
+  ;; and exact row-wise skipping on sparse/mixed tiles (bit-identical signed zeros).
   (def- elim-col-apply ((p !f64-vec) (ij i64) (end-ij i64) (oc-next i64) (cp i64) (rem i64) (piv f64)) -> !f64-vec
     (cond
       ((fx>= ij end-ij) p)
       ((fx<= (fx+ ij (fx* 4 cp)) end-ij)
-       (let* ((r1 (fx+ ij cp)) (r2 (fx+ r1 cp)) (r3 (fx+ r2 cp))
+       (let* ((r1 (fx+ ij cp)) (r2 (fx+ r1 cp)) (r3 (fx+ r2 cp)) (r4 (fx+ r3 cp))
               (a0 (f64-vec-ref p ij)) (a1 (f64-vec-ref p r1))
               (a2 (f64-vec-ref p r2)) (a3 (f64-vec-ref p r3)))
-         (if (and (f64= a0 0.0) (f64= a1 0.0) (f64= a2 0.0) (f64= a3 0.0))
-           (elim-col-apply p (fx+ r3 cp) end-ij oc-next cp rem piv)
-           (let* ((m0 (if (f64= a0 0.0) 0.0 (f64/ a0 piv))) (m1 (if (f64= a1 0.0) 0.0 (f64/ a1 piv)))
-                  (m2 (if (f64= a2 0.0) 0.0 (f64/ a2 piv))) (m3 (if (f64= a3 0.0) 0.0 (f64/ a3 piv)))
-                  ((pm !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set p ij m0) r1 m1) r2 m2) r3 m3)))
-             (elim-col-apply (axpy-4-step pm (fx+ ij 1) cp oc-next 0 rem m0 m1 m2 m3)
-               (fx+ r3 cp) end-ij oc-next cp rem piv)))))
+         (cond
+           ((and (f64= a0 0.0) (f64= a1 0.0) (f64= a2 0.0) (f64= a3 0.0))
+            (elim-col-apply p r4 end-ij oc-next cp rem piv))
+           ((and (not (f64= a0 0.0)) (not (f64= a1 0.0)) (not (f64= a2 0.0)) (not (f64= a3 0.0)))
+            (let* ((m0 (f64/ a0 piv)) (m1 (f64/ a1 piv)) (m2 (f64/ a2 piv)) (m3 (f64/ a3 piv))
+                   ((pm !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set p ij m0) r1 m1) r2 m2) r3 m3)))
+              (elim-col-apply (axpy-4-step pm (fx+ ij 1) cp oc-next 0 rem m0 m1 m2 m3)
+                r4 end-ij oc-next cp rem piv)))
+           (t (elim-col-apply (elim-col-tile p ij r4 oc-next cp rem piv) r4 end-ij oc-next cp rem piv)))))
       ((fx<= (fx+ ij (fx* 2 cp)) end-ij)
-       (let* ((r1 (fx+ ij cp)) (a0 (f64-vec-ref p ij)) (a1 (f64-vec-ref p r1)))
-         (if (and (f64= a0 0.0) (f64= a1 0.0))
-           (elim-col-apply p (fx+ r1 cp) end-ij oc-next cp rem piv)
-           (let* ((m0 (if (f64= a0 0.0) 0.0 (f64/ a0 piv))) (m1 (if (f64= a1 0.0) 0.0 (f64/ a1 piv)))
-                  ((pm !f64-vec) (f64-vec-set (f64-vec-set p ij m0) r1 m1)))
-             (elim-col-apply (axpy-2-step pm (fx+ ij 1) (fx+ r1 1) oc-next 0 rem m0 m1)
-               (fx+ r1 cp) end-ij oc-next cp rem piv)))))
-      (t
-       (let ((a0 (f64-vec-ref p ij)))
-         (if (f64= a0 0.0)
-           (elim-col-apply p (fx+ ij cp) end-ij oc-next cp rem piv)
-           (let ((m0 (f64/ a0 piv)))
-             (elim-col-apply (axpy-1-step (f64-vec-set p ij m0) (fx+ ij 1) oc-next 0 rem m0)
-               (fx+ ij cp) end-ij oc-next cp rem piv)))))))
+       (let* ((r1 (fx+ ij cp)) (r2 (fx+ r1 cp)) (a0 (f64-vec-ref p ij)) (a1 (f64-vec-ref p r1)))
+         (cond
+           ((and (f64= a0 0.0) (f64= a1 0.0))
+            (elim-col-apply p r2 end-ij oc-next cp rem piv))
+           ((and (not (f64= a0 0.0)) (not (f64= a1 0.0)))
+            (let* ((m0 (f64/ a0 piv)) (m1 (f64/ a1 piv))
+                   ((pm !f64-vec) (f64-vec-set (f64-vec-set p ij m0) r1 m1)))
+              (elim-col-apply (axpy-2-step pm (fx+ ij 1) (fx+ r1 1) oc-next 0 rem m0 m1)
+                r2 end-ij oc-next cp rem piv)))
+           (t (elim-col-apply (elim-col-tile p ij r2 oc-next cp rem piv) r2 end-ij oc-next cp rem piv)))))
+      (t (elim-col-tile p ij end-ij oc-next cp rem piv))))
 
   ;; Single-IV 256-bit AVX2 row AXPY u[uo+k] -= mult * piv[k] using pointer-disjoint pivot buffer piv.
   (def- axpy-row-piv ((u !f64-vec) (piv &f64-vec) (uo i64) (rem i64) (mult f64) (k i64)) -> !f64-vec
@@ -1539,47 +1549,57 @@
         (r/Err "bvp_abd: invalid factor or limits")
         (abd-solve-certified (bvp-narrow fac) rhs cap (bvp-limits-max-nodes limits)))))
 
-  ;; Lean 7-GPR + 2-XMM tiled column elimination using exact IEEE f64/ pval (bit-identical to factor+solve)
-  ;; and skipping all-zero 4-row/2-row tiles without per-row zero-branch explosion.
+  ;; Exact row-wise fused elimination over [j..stop-j) skipping a==0 AXPY and m==0 RHS updates (bit-identical signed zeros).
+  (def- fs-col-rows ((u !f64-vec) (j i64) (stop-j i64) (ij i64) (cp i64) (rem i64) (oc-next i64) (poff i64)
+                     (pval f64) (pc f64)) -> !f64-vec
+    (if (fx>= j stop-j) u
+      (let ((a0 (f64-vec-ref u ij)))
+        (if (f64= a0 0.0)
+          (fs-col-rows u (fx+ j 1) stop-j (fx+ ij cp) cp rem oc-next poff pval pc)
+          (let* ((m0 (f64/ a0 pval))
+                 ((u1 !f64-vec) (axpy-1-step u (fx+ ij 1) oc-next 0 rem m0))
+                 (pj (fx+ poff j))
+                 ((u2 !f64-vec) (if (f64= m0 0.0) u1 (f64-vec-set u1 pj (f64- (f64-vec-ref u1 pj) (f64* m0 pc))))))
+            (fs-col-rows u2 (fx+ j 1) stop-j (fx+ ij cp) cp rem oc-next poff pval pc))))))
+
+  ;; Lean 7-GPR + 2-XMM tiled column elimination using exact IEEE f64/ pval (bit-identical to factor+solve
+  ;; including signed zeros: 4-row/2-row tiles fire only on all-nonzero rows and skip m==0 RHS updates).
   (def- fs-col-loop ((u !f64-vec) (j i64) (rp i64) (ij i64) (cp-rem i64) (oc-next i64) (poff i64)
                      (pval f64) (pc f64)) -> !f64-vec
     (let ((cp (fxshr cp-rem 20)) (rem (fxand cp-rem 1048575)))
       (cond
         ((fx>= j rp) u)
         ((fx<= (fx+ j 4) rp)
-         (let* ((r1 (fx+ ij cp)) (r2 (fx+ r1 cp)) (r3 (fx+ r2 cp))
+         (let* ((r1 (fx+ ij cp)) (r2 (fx+ r1 cp)) (r3 (fx+ r2 cp)) (r4 (fx+ r3 cp)) (j4 (fx+ j 4))
                 (a0 (f64-vec-ref u ij)) (a1 (f64-vec-ref u r1)) (a2 (f64-vec-ref u r2)) (a3 (f64-vec-ref u r3)))
-           (if (and (f64= a0 0.0) (f64= a1 0.0) (f64= a2 0.0) (f64= a3 0.0))
-             (fs-col-loop u (fx+ j 4) rp (fx+ r3 cp) cp-rem oc-next poff pval pc)
-             (let* ((m0 (if (f64= a0 0.0) 0.0 (f64/ a0 pval))) (m1 (if (f64= a1 0.0) 0.0 (f64/ a1 pval)))
-                    (m2 (if (f64= a2 0.0) 0.0 (f64/ a2 pval))) (m3 (if (f64= a3 0.0) 0.0 (f64/ a3 pval)))
-                    ((u1 !f64-vec) (axpy-4-step u (fx+ ij 1) cp oc-next 0 rem m0 m1 m2 m3))
-                    (pj (fx+ poff j))
-                    (v0 (f64- (f64-vec-ref u1 pj) (f64* m0 pc)))
-                    (v1 (f64- (f64-vec-ref u1 (fx+ pj 1)) (f64* m1 pc)))
-                    (v2 (f64- (f64-vec-ref u1 (fx+ pj 2)) (f64* m2 pc)))
-                    (v3 (f64- (f64-vec-ref u1 (fx+ pj 3)) (f64* m3 pc)))
-                    ((u2 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set u1 pj v0)
-                                                              (fx+ pj 1) v1) (fx+ pj 2) v2) (fx+ pj 3) v3)))
-               (fs-col-loop u2 (fx+ j 4) rp (fx+ r3 cp) cp-rem oc-next poff pval pc)))))
+           (cond
+             ((and (f64= a0 0.0) (f64= a1 0.0) (f64= a2 0.0) (f64= a3 0.0))
+              (fs-col-loop u j4 rp r4 cp-rem oc-next poff pval pc))
+             ((and (not (f64= a0 0.0)) (not (f64= a1 0.0)) (not (f64= a2 0.0)) (not (f64= a3 0.0)))
+              (let* ((m0 (f64/ a0 pval)) (m1 (f64/ a1 pval)) (m2 (f64/ a2 pval)) (m3 (f64/ a3 pval))
+                     ((u1 !f64-vec) (axpy-4-step u (fx+ ij 1) cp oc-next 0 rem m0 m1 m2 m3))
+                     (pj (fx+ poff j))
+                     ((u2 !f64-vec) (if (f64= m0 0.0) u1 (f64-vec-set u1 pj (f64- (f64-vec-ref u1 pj) (f64* m0 pc)))))
+                     ((u3 !f64-vec) (if (f64= m1 0.0) u2 (f64-vec-set u2 (fx+ pj 1) (f64- (f64-vec-ref u2 (fx+ pj 1)) (f64* m1 pc)))))
+                     ((u4 !f64-vec) (if (f64= m2 0.0) u3 (f64-vec-set u3 (fx+ pj 2) (f64- (f64-vec-ref u3 (fx+ pj 2)) (f64* m2 pc)))))
+                     ((u5 !f64-vec) (if (f64= m3 0.0) u4 (f64-vec-set u4 (fx+ pj 3) (f64- (f64-vec-ref u4 (fx+ pj 3)) (f64* m3 pc))))))
+                (fs-col-loop u5 j4 rp r4 cp-rem oc-next poff pval pc)))
+             (t (fs-col-loop (fs-col-rows u j j4 ij cp rem oc-next poff pval pc) j4 rp r4 cp-rem oc-next poff pval pc)))))
         ((fx<= (fx+ j 2) rp)
-         (let* ((r1 (fx+ ij cp)) (a0 (f64-vec-ref u ij)) (a1 (f64-vec-ref u r1)))
-           (if (and (f64= a0 0.0) (f64= a1 0.0))
-             (fs-col-loop u (fx+ j 2) rp (fx+ r1 cp) cp-rem oc-next poff pval pc)
-             (let* ((m0 (if (f64= a0 0.0) 0.0 (f64/ a0 pval))) (m1 (if (f64= a1 0.0) 0.0 (f64/ a1 pval)))
-                    ((u1 !f64-vec) (axpy-2-step u (fx+ ij 1) (fx+ r1 1) oc-next 0 rem m0 m1))
-                    (pj (fx+ poff j))
-                    (v0 (f64- (f64-vec-ref u1 pj) (f64* m0 pc)))
-                    (v1 (f64- (f64-vec-ref u1 (fx+ pj 1)) (f64* m1 pc)))
-                    ((u2 !f64-vec) (f64-vec-set (f64-vec-set u1 pj v0) (fx+ pj 1) v1)))
-               (fs-col-loop u2 (fx+ j 2) rp (fx+ r1 cp) cp-rem oc-next poff pval pc)))))
-        (t (let ((a0 (f64-vec-ref u ij)) (pj (fx+ poff j)))
-             (if (f64= a0 0.0)
-               (fs-col-loop u (fx+ j 1) rp (fx+ ij cp) cp-rem oc-next poff pval pc)
-               (let* ((m0 (f64/ a0 pval))
-                      ((u1 !f64-vec) (axpy-1-step u (fx+ ij 1) oc-next 0 rem m0))
-                      ((u2 !f64-vec) (f64-vec-set u1 pj (f64- (f64-vec-ref u1 pj) (f64* m0 pc)))))
-                 (fs-col-loop u2 (fx+ j 1) rp (fx+ ij cp) cp-rem oc-next poff pval pc))))))))
+         (let* ((r1 (fx+ ij cp)) (r2 (fx+ r1 cp)) (j2 (fx+ j 2))
+                (a0 (f64-vec-ref u ij)) (a1 (f64-vec-ref u r1)))
+           (cond
+             ((and (f64= a0 0.0) (f64= a1 0.0))
+              (fs-col-loop u j2 rp r2 cp-rem oc-next poff pval pc))
+             ((and (not (f64= a0 0.0)) (not (f64= a1 0.0)))
+              (let* ((m0 (f64/ a0 pval)) (m1 (f64/ a1 pval))
+                     ((u1 !f64-vec) (axpy-2-step u (fx+ ij 1) (fx+ r1 1) oc-next 0 rem m0 m1))
+                     (pj (fx+ poff j))
+                     ((u2 !f64-vec) (if (f64= m0 0.0) u1 (f64-vec-set u1 pj (f64- (f64-vec-ref u1 pj) (f64* m0 pc)))))
+                     ((u3 !f64-vec) (if (f64= m1 0.0) u2 (f64-vec-set u2 (fx+ pj 1) (f64- (f64-vec-ref u2 (fx+ pj 1)) (f64* m1 pc))))))
+                (fs-col-loop u3 j2 rp r2 cp-rem oc-next poff pval pc)))
+             (t (fs-col-loop (fs-col-rows u j j2 ij cp rem oc-next poff pval pc) j2 rp r2 cp-rem oc-next poff pval pc)))))
+        (t (fs-col-rows u j rp ij cp rem oc-next poff pval pc)))))
 
   ;; Disjoint-pivot AVX2 column elimination updating u rows and trailing prhs[poff+j] in place.
   (def- fs-col-piv ((u !f64-vec) (piv &f64-vec) (j i64) (rp i64) (ij i64) (cp i64) (rem i64) (poff i64)

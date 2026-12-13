@@ -792,6 +792,51 @@
 (def- (is-err? a) ((v (r/Result a str))) -> bool
   (match v ((r/Err _) t) ((r/Ok _) nil)))
 
+;; Fills a sparse vector with exact zeros, negative zeros, and bounded nonzeros to stress ABD signed-zero tiles.
+(def- fill-sparse-sz ((v !f64-vec) (i i64) (n i64) (s i64) (zero-pct i64)) -> (pair f64-vec i64)
+  (if (fx>= i n) (cons v s)
+    (let* ((s1 (lcg s)) (r (fxmod s1 100))
+           (val (cond
+                  ((fx< r (fx/ zero-pct 2)) 0.0)
+                  ((fx< r zero-pct) -0.0)
+                  (t (f64- (f64/ (f64 (fxmod (fx/ s1 100) 2001)) 1000.0) 1.0)))))
+      (fill-sparse-sz (f64-vec-set v i val) (fx+ i 1) n s1 zero-pct))))
+
+;; Adds a diagonal shift onto each m-interval n x n A_i block so sparse signed-zero ABD systems stay nonsingular.
+(def- add-diag-shift ((a !f64-vec) (blk i64) (r i64) (m i64) (n i64) (shift f64)) -> !f64-vec
+  (cond
+    ((fx>= blk m) a)
+    ((fx>= r n) (add-diag-shift a (fx+ blk 1) 0 m n shift))
+    (t (let ((idx (fx+ (fx* blk (fx* n n)) (fx+ (fx* r n) r))))
+         (add-diag-shift (f64-vec-set a idx (f64+ (f64-vec-ref a idx) shift)) blk (fx+ r 1) m n shift)))))
+
+;; Verifies exact IEEE bit-for-bit parity (including +/-0.0 sign bits) between abd-factor-solve and factor+solve
+;; across 32 sparse mixed-zero ABD systems covering 4-row, 2-row, and 1-row fs-col-loop tiles.
+(def- abd-signed-zero-parity ((trial i64) (seed i64) (lim abd/BvpLimits)) -> bool
+  (if (fx>= trial 32) t
+    (let* ((n (fx+ 2 (fxmod trial 6)))
+           (k (fxmod (fx/ trial 3) 3))
+           (m (fx+ 2 (fxmod trial 7)))
+           (nn (fx* n n)) (nk (fx+ n k)) (dim (fx+ (fx* (fx+ m 1) n) k))
+           (zpct (if (fx= (fxmod trial 2) 0) 60 80))
+           (pa (fill-sparse-sz (f64-vec-make (fx* m nn) 0.0) 0 (fx* m nn) seed zpct))
+           (a-diag (add-diag-shift (f64-vec-scale (car pa) 1.0) 0 0 m n 3.5))
+           (pb (fill-sparse-sz (f64-vec-make (fx* m nn) 0.0) 0 (fx* m nn) (cdr pa) zpct))
+           (pc (fill-sparse-sz (f64-vec-make (fx* m (fx* n k)) 0.0) 0 (fx* m (fx* n k)) (cdr pb) zpct))
+           (pga (fill-sparse-sz (f64-vec-make (fx* nk n) 0.0) 0 (fx* nk n) (cdr pc) zpct))
+           (pgb (fill-sparse-sz (f64-vec-make (fx* nk n) 0.0) 0 (fx* nk n) (cdr pga) zpct))
+           (pgc (fill-sparse-sz (f64-vec-make (fx* nk k) 0.0) 0 (fx* nk k) (cdr pgb) zpct))
+           (prhs (fill-sparse-sz (f64-vec-make dim 0.0) 0 dim (cdr pgc) zpct))
+           (r-fac (abd/bvp-abd-factor a-diag (car pb) (car pc) (car pga) (car pgb) (car pgc) m n k lim))
+           (r-fs (abd/bvp-abd-factor-solve a-diag (car pb) (car pc) (car pga) (car pgb) (car pgc) (car prhs) m n k lim))
+           (ok (match r-fac
+                 ((r/Err e1) (match r-fs ((r/Err e2) (equal e1 e2)) ((r/Ok _) nil)))
+                 ((r/Ok fac)
+                  (match (abd/bvp-abd-solve fac (car prhs) lim)
+                    ((r/Err e1) (match r-fs ((r/Err e2) (equal e1 e2)) ((r/Ok _) nil)))
+                    ((r/Ok z1) (match r-fs ((r/Err _) nil) ((r/Ok z2) (vec-bits-eq? z1 z2 0 dim)))))))))
+      (and ok (abd-signed-zero-parity (fx+ trial 1) (cdr prhs) lim)))))
+
 ;; Tests all vectorized public BVP exports (valid parity + hostile wrong-len/NaN callbacks) and M5 ABD bit-parity.
 (def- verify-vec-and-abd-parity ((o10 bvp/BvpOpts) (lim abd/BvpLimits)) -> bool
   (let* ((xb (linspace 0.0 1.0 11)) (yb (f64-vec-make 22 0.0)) (empty (f64-vec-make 0 0.0))
@@ -823,6 +868,7 @@
                          ((r/Err _) nil)
                          ((r/Ok z2) (vec-bits-eq? z1 z2 0 70)))))))))
     (and abd-ok
+         (abd-signed-zero-parity 0 1357911 lim)
          (is-err? (lob/bvp-colloc-residual-vec bad-short bratu-bc xb yb empty 2 lim))
          (is-err? (lob/bvp-colloc-residual-vec bad-nan bratu-bc xb yb empty 2 lim))
          (is-err? (lob/bvp-colloc-residual-vec bad-inf bratu-bc xb yb empty 2 lim))
