@@ -66,8 +66,8 @@
                       "test -n \"$mods\"; for m in $mods; do printf '; stub\\n' > \"src/xa_$m\"; done"
                       "if ! command -v make >/dev/null; then echo '[SKIP] tooling Makefile checks: make not found'; exit 0; fi"
                       "mkdir tools; : > 'compiler path/compiler'"
-                      ;; Let make expand mixed literal/addprefix shard lists and the MVC prerequisites before stubbing them.
-                      "printf '%s\\n\\t%s\\n' 'tooling-fixture-stubs:' '@printf \"%s\\n\" $(sort $(filter tools/%.aln,$(foreach v,$(filter %_MODULES,$(.VARIABLES)),$($(v)))) $(MVC_CLI_SRCS))' > fixture.mk"
+                      ;; Let make expand mixed literal/addprefix shard lists and the MVC/PKG prerequisites before stubbing them.
+                      "printf '%s\\n\\t%s\\n' 'tooling-fixture-stubs:' '@printf \"%s\\n\" $(sort $(filter tools/%.aln,$(foreach v,$(filter %_MODULES,$(.VARIABLES)),$($(v)))) $(MVC_CLI_SRCS) $(PKG_CLI_SRCS))' > fixture.mk"
                       "mods=$(env -u MAKEFLAGS -u MFLAGS make -s -f Makefile -f fixture.mk tooling-fixture-stubs)"
                       "test -n \"$mods\"; for m in $mods; do mkdir -p \"${m%/*}\"; : > \"$m\"; done"
                       "env -u MAKEFLAGS -u MFLAGS make -n 'COMPILER=compiler path/compiler' build/alien-run > plan"
@@ -257,6 +257,40 @@
          (r (sh/exec-cmd (list "/bin/sh" "-c" cmd "sh" root work) "")))
     (tr-expect r 0 "size lint fixtures OK" "size lint fixtures")))
 
+;; Assert a command returns exit code rc, contains fragment, and leaks no host Backtrace.
+(def- tr-expect-no-bt (r rc fragment label) !io
+  (let ((text (cat (at r 1) "\n" (at r 2))))
+    (if (and (fx= (at r 0) rc) (s/contains text fragment) (not (s/contains text "Backtrace:")))
+      0
+      (progn (print-err (cat "[FAIL] " label ": rc=" (str (at r 0)) "\n" text)) 1))))
+
+;; Verify alien-eval and alien-lean handle malformed dotted-list forms cleanly without host exceptions or backtraces.
+(def- tr-eval-lean-dotted (root work) (!io !fs !exec)
+  (let* ((ev (sh/path-join root "build/alien-eval"))
+         (ln (sh/path-join root "build/alien-lean"))
+         (p-mod (sh/path-join work "dot_mod.aln"))
+         (p-st (sh/path-join work "dot_struct.aln"))
+         (p-dec (sh/path-join work "dot_dec.aln"))
+         (p-rec (sh/path-join work "dot_rec.aln"))
+         (p-ifm (sh/path-join work "dot_ifm.aln")))
+    (write-file p-mod "(module m (def f () 1) . bad)\n")
+    (write-file p-st "(struct S . bad)\n")
+    (write-file p-dec "(def f (x) (decreases . x) x)\n")
+    (write-file p-rec "(type R (record (:a . i64)))\n")
+    (write-file p-ifm "(def f (x) (if-match (Some . a) x a 0))\n")
+    (+ (tr-expect-no-bt (sh/exec-cmd (list ev "--eval-file" p-mod "--call" "f") "") 1
+         "Module error" "alien-eval rejects dotted module cleanly")
+       (tr-expect-no-bt (sh/exec-cmd (list ev "--eval-file" p-st "--call" "f") "") 1
+         "Struct error" "alien-eval rejects dotted struct cleanly")
+       (tr-expect-no-bt (sh/exec-cmd (list ev "--eval-file" p-dec "--call" "f") "") 1
+         "improper argument list" "alien-eval rejects dotted decreases cleanly")
+       (tr-expect-no-bt (sh/exec-cmd (list ln "--file" p-dec) "") 1
+         "alien-lean: error:" "alien-lean rejects dotted decreases cleanly")
+       (tr-expect-no-bt (sh/exec-cmd (list ln "--file" p-rec) "") 1
+         "malformed record field" "alien-lean rejects dotted record field cleanly")
+       (tr-expect-no-bt (sh/exec-cmd (list ln "--file" p-ifm) "") 0
+         "namespace AlienExtracted" "alien-lean handles dotted if-match without host crash"))))
+
 ;; Execute fast CLI/build regressions from the checkout, cleaning the private fixtures on completion.
 (def xa-cli-main () (!io !fs !exec)
   (let* ((root (sys-getcwd))
@@ -265,7 +299,8 @@
     (if (null work)
       (progn (print-err "[FAIL] could not allocate tooling self-test scratch") 1)
       (let ((fails (+ (tr-clauses root work runner) (+ (tr-build root work) (tr-derived root work))
-                      (+ (tr-split-file root runner) (tr-size-lint root work)))))
+                      (+ (tr-split-file root runner) (tr-size-lint root work))
+                      (tr-eval-lean-dotted root work))))
         (cond
           ((not (sh/rm-rf work))
            (progn (print-err (cat "[FAIL] could not remove " work)) 1))
