@@ -211,7 +211,11 @@
                 "(def xa-be-x64-leaf-strip-gs224 (xs _acc) xs)\n(def xa-be-x64-leaf-label-map (_xs _flbl _pfx lm _used) lm)\n"
                 "(def xa-be-x64-leaf-label-tails (_xs m) m)\n"
                 "(def xa-ffi-cstr-rt-bail-p (_s) nil)\n(def xa-ffi-cstr-rt-map (_s) nil)\n"
-                "(def xa-ffi-cstr-clone-one (_a _b _c _d _e _f _g) nil)\n"))
+                "(def xa-ffi-cstr-clone-one (_a _b _c _d _e _f _g) nil)\n"
+                "(def xa-obj-b-leaf-meta (_b) nil)\n"
+                "(def xa-obj-leaf-elf-note (_m) \"\")\n"
+                "(def xa-be-leaf-elf-note-shdr (_no _off _sz _acc) _acc)\n"
+                "(def xa-obj-x64-leaf-unw-close (_fn _ins ops pro _rel _nk) (cons pro ops))\n"))
          (base-src (cat dws-stubs (read-file "src/xa_ir_asm.aln") "\n" (read-file "src/xa_ir_asm_enc.aln") "\n"
                         (read-file "src/xa_obj_elf.aln")))
          (_w (write-file unit-src
