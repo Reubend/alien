@@ -468,6 +468,21 @@
            ((bzd/ParsedU8Ok _ n _ _ _ _) (fx= n 3001021))
            ((bzd/ParsedU8Err _) nil)))))
 
+;; Pins payload-small RLE2 RUNA/RUNB 61-bit step and sum wraparound rejection on huge bwt-cap (>= 2^59).
+(def- bzip-rle2-step-wrap () -> bool
+  (let* ((a2 (res/result-unwrap-or (cr/hex-decode "00000004003000200040804000000000000000000000000000000046") ""))
+         (a16 (res/result-unwrap-or (cr/hex-decode "000000040030002002000002010000000000000000000000000000000118") ""))
+         (b2 (res/result-unwrap-or (cr/hex-decode "00000004003000200040804000000000000000000000000000000318") ""))
+         (b16 (res/result-unwrap-or (cr/hex-decode "000000040030002002000002010000000000000000000000000000000c60") ""))
+         (cap-max 1152921504606846975)
+         (cap-59 576460752303423488))
+    (and (equal (bzd/parse-block-u8 a2 0 cap-max) (bzd/ParsedU8Err "bzip2: BWT block exceeds limit"))
+         (equal (bzd/parse-block-u8 a16 0 cap-max) (bzd/ParsedU8Err "bzip2: BWT block exceeds limit"))
+         (equal (bzd/parse-block-u8 b2 0 cap-59) (bzd/ParsedU8Err "bzip2: BWT block exceeds limit"))
+         (equal (bzd/parse-block-u8 b16 0 cap-59) (bzd/ParsedU8Err "bzip2: BWT block exceeds limit"))
+         (equal (bzd/block a2 0 cap-max 100) (co/Invalid "bzip2: BWT block exceeds limit"))
+         (equal (bzd/block b16 0 cap-59 100) (co/Invalid "bzip2: BWT block exceeds limit")))))
+
 ;; Any raise terminates the pure test binary and fails the required marker check.
 (def main () -> str
   (cond ((not (lzma2-continuation)) "LZMA2 continuation regression")
@@ -485,6 +500,7 @@
         ((not (bzip-meet-fallback)) "Bzip2 bidirectional cycle-meet fallback regression")
         ((not (bzip-mtf-inplace-edges)) "Bzip2 disjoint-AVX2 MTF or in-place RLE1 regression")
         ((not (bzip-inplace-budget-tail)) "Bzip2 in-place budget-tail staging or 2^21 symbol-count regression")
+        ((not (bzip-rle2-step-wrap)) "Bzip2 payload-small RLE2 61-bit wraparound regression")
         ((not (lzma-overlap-crc64-edges)) "LZMA overlap or CRC64 tier parity failure")
         ((not (xz-edges)) "XZ Check, filter or Index edge failure")
         ((not (alone-edges)) "LZMA-Alone header edge failure")
