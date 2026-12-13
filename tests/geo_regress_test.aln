@@ -432,6 +432,65 @@
       ((not (fx= (len ss) 6)) "simplify-line dropped 1e-200 apex")
       (t ""))))
 
+;; Builds a d-level nested WKT GEOMETRYCOLLECTION wrapping inner.
+(def- mk-nested-wkt ((d i64) (acc str)) -> str
+  (if (fx<= d 0) acc (mk-nested-wkt (fx- d 1) (cat "GEOMETRYCOLLECTION (" acc ")"))))
+
+;; Builds a d-level nested JSON array or object string wrapping inner.
+(def- mk-nested-json ((d i64) (obj bool) (acc str)) -> str
+  (if (fx<= d 0) acc
+    (mk-nested-json (fx- d 1) obj (if obj (cat "{\"a\":" acc "}") (cat "[" acc "]")))))
+
+;; Builds a d-level nested little-endian WKB GeometryCollection wrapping inner.
+(def- mk-nested-wkb ((d i64) (inner str)) -> str
+  (if (fx<= d 0) inner
+    (mk-nested-wkb (fx- d 1) (bytes-concat (list (bytes-byte 1) (bytes-u32 7) (bytes-u32 1) inner)))))
+
+;; Verifies O(1)-stack WKT, GeoJSON, and WKB codecs across deep nesting (default depth 32, JSON 128/129, WKB 120,
+;; and depth-60 full round-trip = 122 JSON levels) without overflowing Wasm32 --wasm-compact 192 KiB stacks.
+(def- check-codec-depth-stack () -> str
+  (let* ((wkt32 (mk-nested-wkt 32 "POINT (1 2)"))
+         (wkt33 (mk-nested-wkt 33 "POINT (1 2)"))
+         (wkt60 (mk-nested-wkt 60 "POINT (1 2)"))
+         (lim60 (gio/geolimits-with-max-depth (gio/geo-default-limits) 60))
+         (lim120 (gio/geolimits-with-max-depth (gio/geo-default-limits) 120))
+         (pt-wkb (match (gx/wkt-parse "POINT (1 2)")
+                   ((r/Err _) "")
+                   ((r/Ok g) (match (gio/wkb-encode g) ((r/Ok b) b) ((r/Err _) "")))))
+         (wkb120 (mk-nested-wkb 120 pt-wkb)))
+    (cond
+      ((r/err-p (gx/wkt-parse wkt32)) "wkt-parse depth 32 failed")
+      ((r/ok-p (gx/wkt-parse wkt33)) "wkt-parse depth 33 should fail")
+      ((r/ok-p (gx/geojson-parse (mk-nested-json 128 nil "1"))) "geojson array depth 128 should fail")
+      ((r/ok-p (gx/geojson-parse (mk-nested-json 129 nil "1"))) "geojson array depth 129 should fail")
+      ((r/ok-p (gx/geojson-parse (mk-nested-json 128 t "1"))) "geojson object depth 128 should fail")
+      ((r/err-p (gio/wkb-decode-opts wkb120 lim120)) "wkb-decode depth 120 failed")
+      (t
+       (match (gx/wkt-parse-opts wkt60 lim60)
+         ((r/Err e) (cat "wkt-parse depth 60 failed: " e))
+         ((r/Ok g60)
+          (match (gx/wkt-format g60)
+            ((r/Err e) (cat "wkt-format depth 60 failed: " e))
+            ((r/Ok wf)
+             (match (gio/wkb-encode g60)
+               ((r/Err e) (cat "wkb-encode depth 60 failed: " e))
+               ((r/Ok wb)
+                (match (gio/wkb-decode-opts wb lim60)
+                  ((r/Err e) (cat "wkb-decode depth 60 failed: " e))
+                  ((r/Ok g60b)
+                   (match (gx/geojson-format g60b)
+                     ((r/Err e) (cat "geojson-format depth 60 failed: " e))
+                     ((r/Ok gj)
+                      (match (gx/geojson-parse-opts gj lim60)
+                        ((r/Err e) (cat "geojson-parse depth 60 failed: " e))
+                        ((r/Ok g60c)
+                         (cond
+                           ((not (equal wf wkt60)) "wkt depth 60 round-trip text mismatch")
+                           ((not (gio/geom-equal? g60 g60b)) "wkb depth 60 equality mismatch")
+                           ((not (gio/geom-equal? g60 g60c)) "geojson depth 60 equality mismatch")
+                           ((not (fx= (gio/geom-coord-count g60c) 1)) "depth 60 coord-count mismatch")
+                           (t ""))))))))))))))))))
+
 ;; Runs one named check under xa-try ("" on success).
 (def- run-check ((name str)) -> str (!io !fs-ro !try)
   (let ((res (xa-try (lambda () (cond ((equal name "c1") (check-c1)) ((equal name "c2") (check-c2)) ((equal name "c3") (check-c3))
@@ -442,12 +501,14 @@
                                       ((equal name "rtree-hard") (check-rtree-hard))
                                       ((equal name "rtree-str-stack") (check-rtree-str-stack))
                                       ((equal name "wasm-stack") (check-wasm-stack))
-                                      ((equal name "extreme-scale") (check-extreme-scale)) (t "unknown check"))))))
+                                      ((equal name "extreme-scale") (check-extreme-scale))
+                                      ((equal name "codec-depth-stack") (check-codec-depth-stack)) (t "unknown check"))))))
     (if (eq (at res 0) 'ok) (at res 1) (cat "raised: " (str (at res 1))))))
 
 ;; Every check name.
 (def- names () -> (list str)
-  (list "c1" "c2" "c3" "h1" "h2" "h3" "h4" "h5" "h6" "m1" "m2" "m3" "l2" "l3" "rtree-hard" "rtree-str-stack" "wasm-stack" "extreme-scale"))
+  (list "c1" "c2" "c3" "h1" "h2" "h3" "h4" "h5" "h6" "m1" "m2" "m3" "l2" "l3" "rtree-hard" "rtree-str-stack" "wasm-stack"
+        "extreme-scale" "codec-depth-stack"))
 
 ;; Runs the checks, printing one line each; returns the failing names.
 (def- run-all ((ns (list str)) (bad (list str))) -> (list str) (!io !fs-ro !try)

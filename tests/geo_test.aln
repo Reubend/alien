@@ -624,8 +624,8 @@
 ;; Entry point and parity digest
 ;; ---------------------------------------------------------------------------
 
-;; SHA-256 of every pinned result; identical on -O1, -O2, GC64K and AArch64.
-(def- expected-digest () -> str "1020c725711ede55ea7c257db705a896a35925fdde0c7d25b035e621aac61720")
+;; SHA-256 of every pinned result; identical on -O1, -O2, GC64K, Wasm32 and AArch64.
+(def- expected-digest () -> str "5895ad1d69867999b8943918972e053306d714ee52511d749e815b70c1d85c91")
 
 ;; Runs every section, then compares the digest of all pinned results.
 (def main () -> str
