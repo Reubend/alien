@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 235 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 236 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4032,10 +4032,41 @@ pub fn xa_air_h2l_vs_fwd_edge_p(ps: Val, d: Val, b: Val, idom: Val, seen_d: Val)
     }
 }
 
+/// Seed `(ml . plain)` at block 0 from certified `wproof-body` twin `shape` facts (`tag5` + `sub:104`, and `w:3:i:K` count),
+/// so folding plain-struct guards never causes H2L to re-emit subtag or bounds traps in the guard-free twin.
+// local
+fn xa_air_h2l_vs_twin_seed(efs: Val, ps: Val, ml: Val, plain: Val) -> Val {
+    if efs.is_none() {
+        cons(ml, plain)
+    } else {
+        let ef = head(efs);
+        let idx = (if pairp(ef) { head(ef) } else { -1 });
+        let cn = (if pairp(ef) { tail(ef) } else { None });
+        let p = (if (numberp(idx) && (idx >= 0) && (idx < xa_list_len(ps))) { nth(idx, ps) } else { None });
+        let pn = (if p.is_none() { None } else { xa_air_v_param_name(p) });
+        let as_ = (if (stringp(pn) && al_truthy(&(xa_air_wproof_shape_p(cn)))) { tail(tail(cn)) } else { None });
+        let is_p104 = if pairp(as_) {
+            if al_truthy(&(xa_air_wproof_atom_mem_p("tag5", as_))) {
+                xa_air_wproof_atom_mem_p("sub:104", as_)
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+        let k = (if al_truthy(&(is_p104)) { xa_air_wproof_vec_count(as_) } else { None });
+        xa_air_h2l_vs_twin_seed(tail(efs), ps, if k.is_none() {
+            ml
+        } else {
+            xa_air_h2l_vs_set_exact(pn, "vec", k, xa_air_h2l_vs_raise(pn, k, ml))
+        }, (if al_truthy(&(is_p104)) { xa_sb_put(pn, true, plain) } else { plain }))
+    }
+}
+
 /// Walk the reachable blocks in reverse postorder, starting each from the facts at the end of its immediate dominator
-/// plus its single-predecessor edge facts and its loop-header induction facts (the entry block starts empty). Returns
-/// `(acc obligations ends)`.
-pub fn xa_air_h2l_vs_walk(rpo: Val, blocks: Val, idom: Val, preds_m: Val, subst: Val, valtbl: Val, data_map: Val, cse_ok: Val, ends: Val, acc: Val, deny: Val, obl: Val) -> Val {
+/// plus its single-predecessor edge facts and its loop-header induction facts (entry seeds any certified twin shape).
+/// Returns `(acc obligations ends)`.
+pub fn xa_air_h2l_vs_walk(rpo: Val, blocks: Val, idom: Val, preds_m: Val, subst: Val, valtbl: Val, data_map: Val, cse_ok: Val, ends: Val, acc: Val, deny: Val, obl: Val, tw_seed: Val) -> Val {
     if rpo.is_none() {
         vec![acc, obl, ends]
     } else {
@@ -4043,8 +4074,8 @@ pub fn xa_air_h2l_vs_walk(rpo: Val, blocks: Val, idom: Val, preds_m: Val, subst:
         let d = (if (b == 0) { None } else { xa_sb_get_val(b, idom) });
         let base = (if d.is_none() { None } else { xa_sb_get_val(d, ends) });
         let avail0 = (if base.is_none() { HashMap::new() } else { nth(0, base) });
-        let ml0 = (if base.is_none() { HashMap::new() } else { nth(1, base) });
-        let plain0 = (if base.is_none() { HashMap::new() } else { nth(2, base) });
+        let ml0 = (if (!base.is_none()) { nth(1, base) } else { (if ((b == 0) && (!tw_seed.is_none())) { head(tw_seed) } else { HashMap::new() }) });
+        let plain0 = (if (!base.is_none()) { nth(2, base) } else { (if ((b == 0) && (!tw_seed.is_none())) { tail(tw_seed) } else { HashMap::new() }) });
         let ps = (if base.is_none() { None } else { xa_sb_get_val(b, preds_m) });
         let single_p = (if pairp(ps) { xa_air_h2l_vs_fwd_edge_p(ps, d, b, idom, None) } else { None });
         let ml1 = if al_truthy(&(single_p)) {
@@ -4065,13 +4096,13 @@ pub fn xa_air_h2l_vs_walk(rpo: Val, blocks: Val, idom: Val, preds_m: Val, subst:
         };
         let insts = xa_air_blk_insts(al_vec_ref(blocks, b));
         let r = xa_air_h2l_vs_insts(insts, 0, insts.len(), subst, valtbl, blocks, data_map, cse_ok, avail0, head(ir), plain1, HashMap::new(), acc);
-        xa_air_h2l_vs_walk(tail(rpo), blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, xa_sb_put(b, head(r), ends), tail(r), deny, tail(ir))
+        xa_air_h2l_vs_walk(tail(rpo), blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, xa_sb_put(b, head(r), ends), tail(r), deny, tail(ir), tw_seed)
     }
 }
 
 /// Walk until every loop-header induction assumption is discharged: a round whose obligations fail reruns with the
 /// failing parameters denied, and after 8 rounds induction is switched off altogether. Returns the walk's `acc`.
-pub fn xa_air_h2l_vs_fix_walk(rpo: Val, blocks: Val, idom: Val, preds_m: Val, subst: Val, valtbl: Val, data_map: Val, cse_ok: Val, deny: Val, round: Val) -> Val {
+pub fn xa_air_h2l_vs_fix_walk(rpo: Val, blocks: Val, idom: Val, preds_m: Val, subst: Val, valtbl: Val, data_map: Val, cse_ok: Val, deny: Val, round: Val, tw_seed: Val) -> Val {
     let w = xa_air_h2l_vs_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, HashMap::new(), vec![
         HashMap::new(),
         HashMap::new(),
@@ -4080,7 +4111,7 @@ pub fn xa_air_h2l_vs_fix_walk(rpo: Val, blocks: Val, idom: Val, preds_m: Val, su
         HashMap::new(),
         HashMap::new(),
         HashMap::new()
-    ], deny, None);
+    ], deny, None, tw_seed);
     let bad = if (nth(1, w)).is_none() {
         HashMap::new()
     } else {
@@ -4089,9 +4120,9 @@ pub fn xa_air_h2l_vs_fix_walk(rpo: Val, blocks: Val, idom: Val, preds_m: Val, su
     if (bad.len() == 0) {
         head(w)
     } else if (round >= 8) {
-        xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, true, round)
+        xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, true, round, tw_seed)
     } else {
-        xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, xa_air_h2l_bce_deny_add(map_keys(bad), deny), al_wrap((round + 1)))
+        xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, xa_air_h2l_bce_deny_add(map_keys(bad), deny), al_wrap((round + 1)), tw_seed)
     }
 }
 
@@ -4106,7 +4137,24 @@ pub fn xa_air_h2l_vs_analyze(fn_: Val, subst: Val, valtbl: Val, data_map: Val, c
         let cr = xa_air_opt_blks_pri(blocks, xa_air_fn_blkidx(fn_));
         let preds_m = nth(0, cr);
         let idom = nth(2, cr);
-        let acc = xa_air_h2l_vs_fix_walk(nth(1, cr), blocks, idom, preds_m, subst, valtbl, data_map, al_eq(cls, sym("ok")), HashMap::new(), 0);
+        let tw_efs = xa_air_wproof_twin_facts(fn_);
+        let tw_seed = if tw_efs.is_none() {
+            None
+        } else {
+            xa_air_h2l_vs_twin_seed(tw_efs, xa_air_fn_params(fn_), HashMap::new(), HashMap::new())
+        };
+        let vsubst = if tw_seed.is_none() {
+            subst
+        } else {
+            xa_air_wproof_param_alias(
+                blocks,
+                1,
+                blocks.len(),
+                xa_air_wproof_l_edges(blocks, 0, blocks.len(), HashMap::new()),
+                subst
+            )
+        };
+        let acc = xa_air_h2l_vs_fix_walk(nth(1, cr), blocks, idom, preds_m, vsubst, valtbl, data_map, al_eq(cls, sym("ok")), HashMap::new(), 0, tw_seed);
         let cse = acc[0];
         cons(
             cse,

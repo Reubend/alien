@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 235 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 236 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -6073,10 +6073,44 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// Seed `(ml . plain)` at block 0 from certified `wproof-body` twin `shape` facts (`tag5` + `sub:104`, and `w:3:i:K` count),
+/// so folding plain-struct guards never causes H2L to re-emit subtag or bounds traps in the guard-free twin.
+// local
+[[nodiscard]] AlVal xa_air_h2l_vs_twin_seed(auto efs, auto ps, auto ml, auto plain) {
+  if (al_is_null(efs)) {
+    return al_cons(ml, plain);
+  } else {
+    const auto ef = al_head(efs);
+    const auto idx = al_if(al_is_pair(ef), [&]() { return al_head(ef); }, [&]() { return int64_t{-1}; });
+    const auto cn = al_if(al_is_pair(ef), [&]() { return al_tail(ef); }, [&]() { return nullptr; });
+    const auto p = al_if((al_is_int(idx) && (idx >= int64_t{0}) && (idx < xa_list_len(ps))), [&]() { return al_nth(idx, ps); }, [&]() { return nullptr; });
+    const auto pn = al_if(al_is_null(p), [&]() { return nullptr; }, [&]() { return xa_air_v_param_name(p); });
+    const auto as = al_if((al_is_str(pn) && al_truthy(xa_air_wproof_shape_p(cn))), [&]() { return al_tail(al_tail(cn)); }, [&]() { return nullptr; });
+    const auto is_p104 = al_and(
+      al_is_pair(as),
+      [&]() -> AlVal {
+        return al_and(
+          xa_air_wproof_atom_mem_p("tag5", as),
+          [&]() -> AlVal {
+            return xa_air_wproof_atom_mem_p("sub:104", as);
+          }
+        );
+      }
+    );
+    const auto k = al_if(al_truthy(is_p104), [&]() { return xa_air_wproof_vec_count(as); }, [&]() { return nullptr; });
+    return xa_air_h2l_vs_twin_seed(
+      al_tail(efs),
+      ps,
+      al_if(al_is_null(k), [&]() { return ml; }, [&]() { return xa_air_h2l_vs_set_exact(pn, "vec", k, xa_air_h2l_vs_raise(pn, k, ml)); }),
+      al_if(al_truthy(is_p104), [&]() { return xa_sb_put(pn, true, plain); }, [&]() { return plain; })
+    );
+  }
+}
+
 /// Walk the reachable blocks in reverse postorder, starting each from the facts at the end of its immediate dominator
-/// plus its single-predecessor edge facts and its loop-header induction facts (the entry block starts empty). Returns
-/// `(acc obligations ends)`.
-[[nodiscard]] AlVal xa_air_h2l_vs_walk(auto rpo, auto blocks, auto idom, auto preds_m, auto subst, auto valtbl, auto data_map, auto cse_ok, auto ends, auto acc, auto deny, auto obl) {
+/// plus its single-predecessor edge facts and its loop-header induction facts (entry seeds any certified twin shape).
+/// Returns `(acc obligations ends)`.
+[[nodiscard]] AlVal xa_air_h2l_vs_walk(auto rpo, auto blocks, auto idom, auto preds_m, auto subst, auto valtbl, auto data_map, auto cse_ok, auto ends, auto acc, auto deny, auto obl, auto tw_seed) {
   if (al_is_null(rpo)) {
     return al_list(acc, obl, ends);
   } else {
@@ -6084,8 +6118,24 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto d = al_if((b == int64_t{0}), [&]() { return nullptr; }, [&]() { return xa_sb_get_val(b, idom); });
     const auto base = al_if(al_is_null(d), [&]() { return nullptr; }, [&]() { return xa_sb_get_val(d, ends); });
     const auto avail0 = al_if(al_is_null(base), [&]() { return AlMap{}; }, [&]() { return al_nth(int64_t{0}, base); });
-    const auto ml0 = al_if(al_is_null(base), [&]() { return AlMap{}; }, [&]() { return al_nth(int64_t{1}, base); });
-    const auto plain0 = al_if(al_is_null(base), [&]() { return AlMap{}; }, [&]() { return al_nth(int64_t{2}, base); });
+    const auto ml0 = [&]() -> AlVal {
+      if (!al_is_null(base)) {
+        return al_nth(int64_t{1}, base);
+      } else if ((b == int64_t{0}) && (!al_is_null(tw_seed))) {
+        return al_head(tw_seed);
+      } else {
+        return AlMap{};
+      }
+    }();
+    const auto plain0 = [&]() -> AlVal {
+      if (!al_is_null(base)) {
+        return al_nth(int64_t{2}, base);
+      } else if ((b == int64_t{0}) && (!al_is_null(tw_seed))) {
+        return al_tail(tw_seed);
+      } else {
+        return AlMap{};
+      }
+    }();
     const auto ps = al_if(al_is_null(base), [&]() { return nullptr; }, [&]() { return xa_sb_get_val(b, preds_m); });
     const auto single_p = al_and(
       al_is_pair(ps),
@@ -6125,14 +6175,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       xa_sb_put(b, al_head(r), ends),
       al_tail(r),
       deny,
-      al_tail(ir)
+      al_tail(ir),
+      tw_seed
     );
   }
 }
 
 /// Walk until every loop-header induction assumption is discharged: a round whose obligations fail reruns with the
 /// failing parameters denied, and after 8 rounds induction is switched off altogether. Returns the walk's `acc`.
-[[nodiscard]] AlVal xa_air_h2l_vs_fix_walk(auto rpo, auto blocks, auto idom, auto preds_m, auto subst, auto valtbl, auto data_map, auto cse_ok, auto deny, auto round) {
+[[nodiscard]] AlVal xa_air_h2l_vs_fix_walk(auto rpo, auto blocks, auto idom, auto preds_m, auto subst, auto valtbl, auto data_map, auto cse_ok, auto deny, auto round, auto tw_seed) {
   const auto w = xa_air_h2l_vs_walk(
     rpo,
     blocks,
@@ -6145,7 +6196,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     AlMap{},
     std::vector<AlVal>{AlMap{}, AlMap{}, AlMap{}, AlMap{}, AlMap{}, AlMap{}, AlMap{}},
     deny,
-    nullptr
+    nullptr,
+    tw_seed
   );
   const auto bad = [&]() -> AlVal {
     if (al_is_null(al_nth(int64_t{1}, w))) {
@@ -6174,7 +6226,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       data_map,
       cse_ok,
       true,
-      round
+      round,
+      tw_seed
     );
   } else {
     return xa_air_h2l_vs_fix_walk(
@@ -6187,7 +6240,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       data_map,
       cse_ok,
       xa_air_h2l_bce_deny_add(al_map_keys(bad), deny),
-      al_fx_add(round, int64_t{1})
+      al_fx_add(round, int64_t{1}),
+      tw_seed
     );
   }
 }
@@ -6203,17 +6257,33 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto cr = xa_air_opt_blks_pri(blocks, xa_air_fn_blkidx(fn));
     const auto preds_m = al_nth(int64_t{0}, cr);
     const auto idom = al_nth(int64_t{2}, cr);
+    const auto tw_efs = xa_air_wproof_twin_facts(fn);
+    const auto tw_seed = al_if(al_is_null(tw_efs), [&]() { return nullptr; }, [&]() { return xa_air_h2l_vs_twin_seed(tw_efs, xa_air_fn_params(fn), AlMap{}, AlMap{}); });
+    const auto vsubst = [&]() -> AlVal {
+      if (al_is_null(tw_seed)) {
+        return subst;
+      } else {
+        return xa_air_wproof_param_alias(
+          blocks,
+          int64_t{1},
+          al_len(blocks),
+          xa_air_wproof_l_edges(blocks, int64_t{0}, al_len(blocks), AlMap{}),
+          subst
+        );
+      }
+    }();
     const auto acc = xa_air_h2l_vs_fix_walk(
       al_nth(int64_t{1}, cr),
       blocks,
       idom,
       preds_m,
-      subst,
+      vsubst,
       valtbl,
       data_map,
       al_eq(cls, al_sym("ok")),
       AlMap{},
-      int64_t{0}
+      int64_t{0},
+      tw_seed
     );
     const auto cse = al_at_c<0>(acc);
     return al_cons(cse, std::vector<AlVal>{

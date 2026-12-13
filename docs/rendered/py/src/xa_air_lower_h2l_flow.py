@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 235 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 236 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3503,10 +3503,35 @@ def xa_air_h2l_vs_fwd_edge_p(ps, d, b, idom, seen_d):
     else:
         return None
 
+# Seed `(ml . plain)` at block 0 from certified `wproof-body` twin `shape` facts (`tag5` + `sub:104`, and `w:3:i:K` count),
+# so folding plain-struct guards never causes H2L to re-emit subtag or bounds traps in the guard-free twin.
+# local
+def xa_air_h2l_vs_twin_seed(efs, ps, ml, plain):
+    if (efs is None):
+        return cons(ml, plain)
+    else:
+        ef = head(efs)
+        idx = (head(ef) if pairp(ef) else -1)
+        cn = (tail(ef) if pairp(ef) else None)
+        p = (nth(idx, ps) if (numberp(idx) and (idx >= 0) and (idx < xa_list_len(ps))) else None)
+        pn = (None if (p is None) else xa_air_v_param_name(p))
+        as_ = (tail(tail(cn)) if (stringp(pn) and al_truthy(xa_air_wproof_shape_p(cn))) else None)
+        is_p104 = (
+            (
+                xa_air_wproof_atom_mem_p("sub:104", as_)
+                if al_truthy(xa_air_wproof_atom_mem_p("tag5", as_))
+                else None
+            )
+            if pairp(as_)
+            else None
+        )
+        k = (xa_air_wproof_vec_count(as_) if al_truthy(is_p104) else None)
+        return xa_air_h2l_vs_twin_seed(tail(efs), ps, (ml if (k is None) else xa_air_h2l_vs_set_exact(pn, "vec", k, xa_air_h2l_vs_raise(pn, k, ml))), (xa_sb_put(pn, True, plain) if al_truthy(is_p104) else plain))
+
 # Walk the reachable blocks in reverse postorder, starting each from the facts at the end of its immediate dominator
-# plus its single-predecessor edge facts and its loop-header induction facts (the entry block starts empty). Returns
-# `(acc obligations ends)`.
-def xa_air_h2l_vs_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, ends, acc, deny, obl):
+# plus its single-predecessor edge facts and its loop-header induction facts (entry seeds any certified twin shape).
+# Returns `(acc obligations ends)`.
+def xa_air_h2l_vs_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, ends, acc, deny, obl, tw_seed):
     if (rpo is None):
         return [acc, obl, ends]
     else:
@@ -3514,8 +3539,8 @@ def xa_air_h2l_vs_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_
         d = (None if al_num_eq(b, 0) else xa_sb_get_val(b, idom))
         base = (None if (d is None) else xa_sb_get_val(d, ends))
         avail0 = ({} if (base is None) else nth(0, base))
-        ml0 = ({} if (base is None) else nth(1, base))
-        plain0 = ({} if (base is None) else nth(2, base))
+        ml0 = (nth(1, base) if (not (base is None)) else (head(tw_seed) if (al_num_eq(b, 0) and (not (tw_seed is None))) else {}))
+        plain0 = (nth(2, base) if (not (base is None)) else (tail(tw_seed) if (al_num_eq(b, 0) and (not (tw_seed is None))) else {}))
         ps = (None if (base is None) else xa_sb_get_val(b, preds_m))
         single_p = (xa_air_h2l_vs_fwd_edge_p(ps, d, b, idom, None) if pairp(ps) else None)
         ml1 = (
@@ -3536,12 +3561,12 @@ def xa_air_h2l_vs_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_
         )
         insts = xa_air_blk_insts(al_vec_ref(blocks, b))
         r = xa_air_h2l_vs_insts(insts, 0, al_len(insts), subst, valtbl, blocks, data_map, cse_ok, avail0, head(ir), plain1, {}, acc)
-        return xa_air_h2l_vs_walk(tail(rpo), blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, xa_sb_put(b, head(r), ends), tail(r), deny, tail(ir))
+        return xa_air_h2l_vs_walk(tail(rpo), blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, xa_sb_put(b, head(r), ends), tail(r), deny, tail(ir), tw_seed)
 
 # Walk until every loop-header induction assumption is discharged: a round whose obligations fail reruns with the
 # failing parameters denied, and after 8 rounds induction is switched off altogether. Returns the walk's `acc`.
-def xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, deny, round):
-    w = xa_air_h2l_vs_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, {}, [{}, {}, {}, {}, {}, {}, {}], deny, None)
+def xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, deny, round, tw_seed):
+    w = xa_air_h2l_vs_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, {}, [{}, {}, {}, {}, {}, {}, {}], deny, None, tw_seed)
     bad = (
         {}
         if (nth(1, w) is None)
@@ -3550,9 +3575,9 @@ def xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, 
     if al_num_eq(al_len(bad), 0):
         return head(w)
     elif (round >= 8):
-        return xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, True, round)
+        return xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, True, round, tw_seed)
     else:
-        return xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, xa_air_h2l_bce_deny_add(map_keys(bad), deny), al_wrap((round + 1)))
+        return xa_air_h2l_vs_fix_walk(rpo, blocks, idom, preds_m, subst, valtbl, data_map, cse_ok, xa_air_h2l_bce_deny_add(map_keys(bad), deny), al_wrap((round + 1)), tw_seed)
 
 # Vector shape facts of a region-free AIR-H function: `(cse . vs)` where `cse` maps each skipped read's result to the
 # reused one (merged into the substitution map) and `vs` is the 9-slot H->L state vector
@@ -3565,7 +3590,20 @@ def xa_air_h2l_vs_analyze(fn, subst, valtbl, data_map, cls):
         cr = xa_air_opt_blks_pri(blocks, xa_air_fn_blkidx(fn))
         preds_m = nth(0, cr)
         idom = nth(2, cr)
-        acc = xa_air_h2l_vs_fix_walk(nth(1, cr), blocks, idom, preds_m, subst, valtbl, data_map, al_eq(cls, sym("ok")), {}, 0)
+        tw_efs = xa_air_wproof_twin_facts(fn)
+        tw_seed = (None if (tw_efs is None) else xa_air_h2l_vs_twin_seed(tw_efs, xa_air_fn_params(fn), {}, {}))
+        vsubst = (
+            subst
+            if (tw_seed is None)
+            else xa_air_wproof_param_alias(
+                blocks,
+                1,
+                al_len(blocks),
+                xa_air_wproof_l_edges(blocks, 0, al_len(blocks), {}),
+                subst
+            )
+        )
+        acc = xa_air_h2l_vs_fix_walk(nth(1, cr), blocks, idom, preds_m, vsubst, valtbl, data_map, al_eq(cls, sym("ok")), {}, 0, tw_seed)
         cse = acc[0]
         return cons(cse, [cse, acc[1], {}, {}, idom, acc[3], {}, {}, acc[4], acc[5], acc[6]])
 

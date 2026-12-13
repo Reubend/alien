@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 235 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 236 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4118,11 +4118,36 @@ export function xaAirH2lVsFwdEdgeP(ps: unknown, d: unknown, b: unknown, idom: un
 }
 
 /**
- * Walk the reachable blocks in reverse postorder, starting each from the facts at the end of its immediate dominator
- * plus its single-predecessor edge facts and its loop-header induction facts (the entry block starts empty). Returns
- * `(acc obligations ends)`.
+ * Seed `(ml . plain)` at block 0 from certified `wproof-body` twin `shape` facts (`tag5` + `sub:104`, and `w:3:i:K` count),
+ * so folding plain-struct guards never causes H2L to re-emit subtag or bounds traps in the guard-free twin.
  */
-export function xaAirH2lVsWalk(rpo: unknown, blocks: unknown, idom: unknown, predsM: unknown, subst: unknown, valtbl: unknown, dataMap: unknown, cseOk: unknown, ends: unknown, acc: unknown, deny: unknown, obl: unknown): unknown {
+// local
+function xaAirH2lVsTwinSeed(efs: unknown, ps: unknown, ml: unknown, plain: unknown): unknown {
+  if ((efs === null)) {
+    return cons(ml, plain);
+  } else {
+    const ef = head(efs);
+    const idx = (pairp(ef) ? head(ef) : -1n);
+    const cn = (pairp(ef) ? tail(ef) : null);
+    const p = ((numberp(idx) && (idx >= 0n) && (idx < xaListLen(ps))) ? nth(idx, ps) : null);
+    const pn = ((p === null) ? null : xaAirVParamName(p));
+    const as = ((stringp(pn) && al_truthy(xaAirWproofShapeP(cn))) ? tail(tail(cn)) : null);
+    const isP104 = (
+      pairp(as)
+        ? (al_truthy(xaAirWproofAtomMemP("tag5", as)) ? xaAirWproofAtomMemP("sub:104", as) : null)
+        : null
+    );
+    const k = (al_truthy(isP104) ? xaAirWproofVecCount(as) : null);
+    return xaAirH2lVsTwinSeed(tail(efs), ps, ((k === null) ? ml : xaAirH2lVsSetExact(pn, "vec", k, xaAirH2lVsRaise(pn, k, ml))), (al_truthy(isP104) ? xaSbPut(pn, true, plain) : plain));
+  }
+}
+
+/**
+ * Walk the reachable blocks in reverse postorder, starting each from the facts at the end of its immediate dominator
+ * plus its single-predecessor edge facts and its loop-header induction facts (entry seeds any certified twin shape).
+ * Returns `(acc obligations ends)`.
+ */
+export function xaAirH2lVsWalk(rpo: unknown, blocks: unknown, idom: unknown, predsM: unknown, subst: unknown, valtbl: unknown, dataMap: unknown, cseOk: unknown, ends: unknown, acc: unknown, deny: unknown, obl: unknown, twSeed: unknown): unknown {
   if ((rpo === null)) {
     return [acc, obl, ends];
   } else {
@@ -4130,8 +4155,8 @@ export function xaAirH2lVsWalk(rpo: unknown, blocks: unknown, idom: unknown, pre
     const d = ((b === 0n) ? null : xaSbGetVal(b, idom));
     const base = ((d === null) ? null : xaSbGetVal(d, ends));
     const avail0 = ((base === null) ? new Map() : nth(0n, base));
-    const ml0 = ((base === null) ? new Map() : nth(1n, base));
-    const plain0 = ((base === null) ? new Map() : nth(2n, base));
+    const ml0 = ((!(base === null)) ? nth(1n, base) : (((b === 0n) && (!(twSeed === null))) ? head(twSeed) : new Map()));
+    const plain0 = ((!(base === null)) ? nth(2n, base) : (((b === 0n) && (!(twSeed === null))) ? tail(twSeed) : new Map()));
     const ps = ((base === null) ? null : xaSbGetVal(b, predsM));
     const singleP = (pairp(ps) ? xaAirH2lVsFwdEdgeP(ps, d, b, idom, null) : null);
     const ml1 = (
@@ -4148,7 +4173,7 @@ export function xaAirH2lVsWalk(rpo: unknown, blocks: unknown, idom: unknown, pre
     const plain1 = (al_truthy(singleP) ? xaAirH2lVsEdgePlain(d, b, blocks, subst, valtbl, plain0) : plain0);
     const insts = xaAirBlkInsts(al_vec_ref(blocks, b));
     const r = xaAirH2lVsInsts(insts, 0n, al_len(insts), subst, valtbl, blocks, dataMap, cseOk, avail0, head(ir), plain1, new Map(), acc);
-    return xaAirH2lVsWalk(tail(rpo), blocks, idom, predsM, subst, valtbl, dataMap, cseOk, xaSbPut(b, head(r), ends), tail(r), deny, tail(ir));
+    return xaAirH2lVsWalk(tail(rpo), blocks, idom, predsM, subst, valtbl, dataMap, cseOk, xaSbPut(b, head(r), ends), tail(r), deny, tail(ir), twSeed);
   }
 }
 
@@ -4156,8 +4181,8 @@ export function xaAirH2lVsWalk(rpo: unknown, blocks: unknown, idom: unknown, pre
  * Walk until every loop-header induction assumption is discharged: a round whose obligations fail reruns with the
  * failing parameters denied, and after 8 rounds induction is switched off altogether. Returns the walk's `acc`.
  */
-export function xaAirH2lVsFixWalk(rpo: unknown, blocks: unknown, idom: unknown, predsM: unknown, subst: unknown, valtbl: unknown, dataMap: unknown, cseOk: unknown, deny: unknown, round: unknown): unknown {
-  const w = xaAirH2lVsWalk(rpo, blocks, idom, predsM, subst, valtbl, dataMap, cseOk, new Map(), [new Map(), new Map(), new Map(), new Map(), new Map(), new Map(), new Map()], deny, null);
+export function xaAirH2lVsFixWalk(rpo: unknown, blocks: unknown, idom: unknown, predsM: unknown, subst: unknown, valtbl: unknown, dataMap: unknown, cseOk: unknown, deny: unknown, round: unknown, twSeed: unknown): unknown {
+  const w = xaAirH2lVsWalk(rpo, blocks, idom, predsM, subst, valtbl, dataMap, cseOk, new Map(), [new Map(), new Map(), new Map(), new Map(), new Map(), new Map(), new Map()], deny, null, twSeed);
   const bad = (
     (nth(1n, w) === null)
       ? new Map()
@@ -4166,9 +4191,9 @@ export function xaAirH2lVsFixWalk(rpo: unknown, blocks: unknown, idom: unknown, 
   if ((al_len(bad) === 0n)) {
     return head(w);
   } else if ((round >= 8n)) {
-    return xaAirH2lVsFixWalk(rpo, blocks, idom, predsM, subst, valtbl, dataMap, cseOk, true, round);
+    return xaAirH2lVsFixWalk(rpo, blocks, idom, predsM, subst, valtbl, dataMap, cseOk, true, round, twSeed);
   } else {
-    return xaAirH2lVsFixWalk(rpo, blocks, idom, predsM, subst, valtbl, dataMap, cseOk, xaAirH2lBceDenyAdd(mapKeys(bad), deny), al_wrap((round + 1n)));
+    return xaAirH2lVsFixWalk(rpo, blocks, idom, predsM, subst, valtbl, dataMap, cseOk, xaAirH2lBceDenyAdd(mapKeys(bad), deny), al_wrap((round + 1n)), twSeed);
   }
 }
 
@@ -4185,7 +4210,20 @@ export function xaAirH2lVsAnalyze(fn: unknown, subst: unknown, valtbl: unknown, 
     const cr = xaAirOptBlksPri(blocks, xaAirFnBlkidx(fn));
     const predsM = nth(0n, cr);
     const idom = nth(2n, cr);
-    const acc = xaAirH2lVsFixWalk(nth(1n, cr), blocks, idom, predsM, subst, valtbl, dataMap, al_eq(cls, sym("ok")), new Map(), 0n);
+    const twEfs = xaAirWproofTwinFacts(fn);
+    const twSeed = ((twEfs === null) ? null : xaAirH2lVsTwinSeed(twEfs, xaAirFnParams(fn), new Map(), new Map()));
+    const vsubst = (
+      (twSeed === null)
+        ? subst
+        : xaAirWproofParamAlias(
+          blocks,
+          1n,
+          al_len(blocks),
+          xaAirWproofLEdges(blocks, 0n, al_len(blocks), new Map()),
+          subst
+        )
+    );
+    const acc = xaAirH2lVsFixWalk(nth(1n, cr), blocks, idom, predsM, vsubst, valtbl, dataMap, al_eq(cls, sym("ok")), new Map(), 0n, twSeed);
     const cse = al_vec_ref(acc, 0n);
     return cons(
       cse,

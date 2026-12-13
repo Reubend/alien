@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 235 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 236 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4992,10 +4992,39 @@ func xaAirH2lVsFwdEdgeP(ps any, d any, b any, idom any, seenD any) any {
 	}
 }
 
+// Seed `(ml . plain)` at block 0 from certified `wproof-body` twin `shape` facts (`tag5` + `sub:104`, and `w:3:i:K` count),
+// so folding plain-struct guards never causes H2L to re-emit subtag or bounds traps in the guard-free twin.
+// local
+func xaAirH2lVsTwinSeed(efs any, ps any, ml any, plain any) any {
+	if (efs == nil) {
+		return alCons(ml, plain)
+	} else {
+		ef := alHead(efs)
+		idx := func() any { if pairp(ef) { return alHead(ef) }; return -1 }()
+		cn := func() any { if pairp(ef) { return alTail(ef) }; return nil }()
+		p := func() any { if (numberp(idx) && (idx >= 0) && (idx < xaListLen(ps))) { return nth(idx, ps) }; return nil }()
+		pn := func() any { if (p == nil) { return nil }; return xaAirVParamName(p) }()
+		as := func() any { if (stringp(pn) && alTruthy(xaAirWproofShapeP(cn))) { return alTail(alTail(cn)) }; return nil }()
+		isP104 := alAnd(
+			pairp(as),
+			func() any {
+				return alAnd(xaAirWproofAtomMemP("tag5", as), func() any { return xaAirWproofAtomMemP("sub:104", as) })
+			},
+		)
+		k := func() any { if alTruthy(isP104) { return xaAirWproofVecCount(as) }; return nil }()
+		return xaAirH2lVsTwinSeed(
+			alTail(efs),
+			ps,
+			func() any { if (k == nil) { return ml }; return xaAirH2lVsSetExact(pn, "vec", k, xaAirH2lVsRaise(pn, k, ml)) }(),
+			func() any { if alTruthy(isP104) { return xaSbPut(pn, true, plain) }; return plain }(),
+		)
+	}
+}
+
 // Walk the reachable blocks in reverse postorder, starting each from the facts at the end of its immediate dominator
-// plus its single-predecessor edge facts and its loop-header induction facts (the entry block starts empty). Returns
-// `(acc obligations ends)`.
-func xaAirH2lVsWalk(rpo any, blocks any, idom any, predsM any, subst any, valtbl any, dataMap any, cseOk any, ends any, acc any, deny any, obl any) any {
+// plus its single-predecessor edge facts and its loop-header induction facts (entry seeds any certified twin shape).
+// Returns `(acc obligations ends)`.
+func xaAirH2lVsWalk(rpo any, blocks any, idom any, predsM any, subst any, valtbl any, dataMap any, cseOk any, ends any, acc any, deny any, obl any, twSeed any) any {
 	if (rpo == nil) {
 		return []any{acc, obl, ends}
 	} else {
@@ -5003,8 +5032,24 @@ func xaAirH2lVsWalk(rpo any, blocks any, idom any, predsM any, subst any, valtbl
 		d := func() any { if (b == 0) { return nil }; return xaSbGetVal(b, idom) }()
 		base := func() any { if (d == nil) { return nil }; return xaSbGetVal(d, ends) }()
 		avail0 := func() any { if (base == nil) { return map[any]any{} }; return nth(0, base) }()
-		ml0 := func() any { if (base == nil) { return map[any]any{} }; return nth(1, base) }()
-		plain0 := func() any { if (base == nil) { return map[any]any{} }; return nth(2, base) }()
+		ml0 := func() any {
+			if (!(base == nil)) {
+				return nth(1, base)
+			} else if ((b == 0) && (!(twSeed == nil))) {
+				return alHead(twSeed)
+			} else {
+				return map[any]any{}
+			}
+		}()
+		plain0 := func() any {
+			if (!(base == nil)) {
+				return nth(2, base)
+			} else if ((b == 0) && (!(twSeed == nil))) {
+				return alTail(twSeed)
+			} else {
+				return map[any]any{}
+			}
+		}()
 		ps := func() any { if (base == nil) { return nil }; return xaSbGetVal(b, predsM) }()
 		singleP := alAnd(pairp(ps), func() any { return xaAirH2lVsFwdEdgeP(ps, d, b, idom, nil) })
 		ml1 := func() any { if alTruthy(singleP) { return xaAirH2lVsEdgeFact(d, b, blocks, subst, valtbl, alVecRef(acc, 2), ml0) }; return ml0 }()
@@ -5040,13 +5085,14 @@ func xaAirH2lVsWalk(rpo any, blocks any, idom any, predsM any, subst any, valtbl
 			alTail(r),
 			deny,
 			alTail(ir),
+			twSeed,
 		)
 	}
 }
 
 // Walk until every loop-header induction assumption is discharged: a round whose obligations fail reruns with the
 // failing parameters denied, and after 8 rounds induction is switched off altogether. Returns the walk's `acc`.
-func xaAirH2lVsFixWalk(rpo any, blocks any, idom any, predsM any, subst any, valtbl any, dataMap any, cseOk any, deny any, round any) any {
+func xaAirH2lVsFixWalk(rpo any, blocks any, idom any, predsM any, subst any, valtbl any, dataMap any, cseOk any, deny any, round any, twSeed any) any {
 	w := xaAirH2lVsWalk(
 		rpo,
 		blocks,
@@ -5068,12 +5114,13 @@ func xaAirH2lVsFixWalk(rpo any, blocks any, idom any, predsM any, subst any, val
 		},
 		deny,
 		nil,
+		twSeed,
 	)
 	bad := func() any { if (nth(1, w) == nil) { return map[any]any{} }; return xaAirH2lBceOblFail(nth(1, w), subst, valtbl, blocks, nth(2, w), map[any]any{}) }()
 	if (alLen(bad) == 0) {
 		return alHead(w)
 	} else if (round >= 8) {
-		return xaAirH2lVsFixWalk(rpo, blocks, idom, predsM, subst, valtbl, dataMap, cseOk, true, round)
+		return xaAirH2lVsFixWalk(rpo, blocks, idom, predsM, subst, valtbl, dataMap, cseOk, true, round, twSeed)
 	} else {
 		return xaAirH2lVsFixWalk(
 			rpo,
@@ -5086,6 +5133,7 @@ func xaAirH2lVsFixWalk(rpo any, blocks any, idom any, predsM any, subst any, val
 			cseOk,
 			xaAirH2lBceDenyAdd(mapKeys(bad), deny),
 			alWrap((round + 1)),
+			twSeed,
 		)
 	}
 }
@@ -5101,17 +5149,33 @@ func xaAirH2lVsAnalyze(fn any, subst any, valtbl any, dataMap any, cls any) any 
 		cr := xaAirOptBlksPri(blocks, xaAirFnBlkidx(fn))
 		predsM := nth(0, cr)
 		idom := nth(2, cr)
+		twEfs := xaAirWproofTwinFacts(fn)
+		twSeed := func() any { if (twEfs == nil) { return nil }; return xaAirH2lVsTwinSeed(twEfs, xaAirFnParams(fn), map[any]any{}, map[any]any{}) }()
+		vsubst := func() any {
+			if (twSeed == nil) {
+				return subst
+			} else {
+				return xaAirWproofParamAlias(
+					blocks,
+					1,
+					alLen(blocks),
+					xaAirWproofLEdges(blocks, 0, alLen(blocks), map[any]any{}),
+					subst,
+				)
+			}
+		}()
 		acc := xaAirH2lVsFixWalk(
 			nth(1, cr),
 			blocks,
 			idom,
 			predsM,
-			subst,
+			vsubst,
 			valtbl,
 			dataMap,
 			alEq(cls, alSym("ok")),
 			map[any]any{},
 			0,
+			twSeed,
 		)
 		cse := alVecRef(acc, 0)
 		return alCons(cse, []any{
