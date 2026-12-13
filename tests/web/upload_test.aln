@@ -436,7 +436,22 @@
         (equal (up/upload-sanitize-filename (cat "a." (bytes-byte 226) (bytes-byte 128) (bytes-byte 174) ".b") 128) "a.b"))
       (chk "w4-fn-nul-dotdot-slash" (equal (up/upload-sanitize-filename (cat "." (bytes-byte 0) "./x") 128) "x"))
       (chk "w4-fn-sanitize-fuzz-2000" (fuzz-sanitize-loop 20261205 2000))
-      (chk "w4-total-bound-chunk-fuzz" (fuzz-total-loop body 777 64)))))
+      (chk "w4-total-bound-chunk-fuzz" (fuzz-total-loop body 777 64))
+      (chk "w4-i61-max-header-preamble-split"
+        (let* ((mx 1152921504606846975)
+               (cfg (up/make-multipartcfg 8 1024 mx mx nil)))
+          (match (up/multipart-stream-new cfg "b")
+            ((res/Err _) nil)
+            ((res/Ok st0)
+             (match (up/multipart-stream-feed st0 "P")
+               ((res/Err _) nil)
+               ((res/Ok st1)
+                (match (up/multipart-stream-feed st1 "\r\n--b\r\nContent-Disposition: form-data; name=\"k\"\r\n\r\nval\r\n--b--\r\n")
+                  ((res/Err _) nil)
+                  ((res/Ok st2)
+                   (match (up/multipart-stream-finish st2)
+                     ((res/Err _) nil)
+                     ((res/Ok ps) (and (fx= (len ps) 1) (equal (up/multipartpart-data (car ps)) "val")))))))))))))))
 
 ;; Run all web.upload tests.
 (def main () -> i64
