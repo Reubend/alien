@@ -156,6 +156,22 @@
          (zoep-into-parity? 5.0 2.9 2.6 6.8 3.9 2.9 1.570795)
          (zoep-into-parity? 5.0 2.9 2.6 5.0 2.9 2.6 0.5)
          (zoep-into-parity? 2.0 1.1 2.0 8.5 4.9 3.3 1.2)
+         ;; Near-critical P-wave incidence where Montgomery batch reciprocals previously flipped branch sign.
+         (zoep-into-parity? 6.493760591260919 3.649929258181303 1.3344492699684942
+                            6.584347490536387 3.9313216084122815 4.174867793688556 1.404726589047294)
+         ;; Non-reciprocal vmax=49.0 (49*(1/49)!=1) must keep c2=0.0 at long horizontal offsets for exact dT/dz.
+         (let* ((m49 (f64-vec-from-list '(1.0 49.0 25.0 2.8 2000.0 48.0 24.0 2.7)))
+                (r49 (ray/seis-ray-traveltime m49 nil 5.0e4 0.999 1001.0 'direct 0 l))
+                (m49u (f64-vec-from-list '(1000.0 20.0 10.0 2.5 1000.0 48.0 24.0 2.7 1000.0 49.0 25.0 2.8)))
+                (r49u (ray/seis-ray-traveltime m49u nil 5.0e4 2000.001 0.0 'direct 0 l)))
+           (and (match r49
+                  ((r/Ok v) (let ((e (f64- (f64-vec-ref v 2) -4.522450521263258e-10)))
+                              (and (f64> e -1.0e-18) (f64< e 1.0e-18))))
+                  ((r/Err _) nil))
+                (match r49u
+                  ((r/Ok v) (let ((e (f64- (f64-vec-ref v 2) 4.5677063508728415e-10)))
+                              (and (f64> e -1.0e-18) (f64< e 1.0e-18))))
+                  ((r/Err _) nil))))
          (r/ok-p hm) (r/ok-p hl) (r/ok-p hn) (r/ok-p rl) (r/ok-p lv)
          (match hm ((r/Ok v) (f64< (f64-vec-ref v 4) 1.0e-4)) ((r/Err _) nil))
          (match hl ((r/Ok v) (f64< (f64-vec-ref v 4) 1.0e-4)) ((r/Err _) nil))
