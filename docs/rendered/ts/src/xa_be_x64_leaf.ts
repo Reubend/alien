@@ -4138,13 +4138,14 @@ function xaMdRebaseLbls(ir: unknown, base: unknown, acc: unknown): unknown {
   }
 }
 
-/** Compile one `x64-hw-leaf` media routine, reserving 16 unique numeric labels in `cmod` so XAO and .o bundles never collide. */
+/** Compile one `x64-hw-leaf` media routine, reserving 32 unique numeric labels in `cmod` so XAO and .o bundles never collide. */
 export function xaX64CompileMediaLeaf(fname: unknown, cmod: unknown): unknown {
   const bl = xaBeX64ReserveBlkLbls(32n, cmod);
   const base = head(bl);
   const cmod2 = tail(bl);
+  const cmod3 = (al_equal(fname, "rt_r5_vp8_lpf_hw") ? xaR5xVp8P4ShufData(cmod2) : cmod2);
   const ir = xaMdRebaseLbls(xaX64MediaLeafIr(fname), base, null);
-  return xaAirOk([ir, cmod2, [0n, 0n, 0n, sym("fast"), [null, 0n, true, 0n]]]);
+  return xaAirOk([ir, cmod3, [0n, 0n, 0n, sym("fast"), [null, 0n, true, 0n]]]);
 }
 
 /** Emit one 4-round Intel SHA-NI SHA-1 group g (0..19) with interleaved message-schedule expansion onto reversed acc. */

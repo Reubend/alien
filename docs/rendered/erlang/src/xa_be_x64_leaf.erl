@@ -4724,13 +4724,17 @@ xa_md_rebase_lbls(Ir, Base, Acc) ->
             xa_md_rebase_lbls(al_cdr(Ir), Base, al_cons(Ni, Acc))
     end.
 
-%% Compile one `x64-hw-leaf` media routine, reserving 16 unique numeric labels in `cmod` so XAO and .o bundles never collide.
+%% Compile one `x64-hw-leaf` media routine, reserving 32 unique numeric labels in `cmod` so XAO and .o bundles never collide.
 xa_x64_compile_media_leaf(Fname, Cmod) ->
     Bl = xa_be_x64_reserve_blk_lbls(32, Cmod),
     Base = al_car(Bl),
     Cmod2 = al_cdr(Bl),
+    Cmod3 = case (Fname =:= "rt_r5_vp8_lpf_hw") of
+        true -> xa_r5x_vp8_p4_shuf_data(Cmod2);
+        false -> Cmod2
+    end,
     Ir = xa_md_rebase_lbls(xa_x64_media_leaf_ir(Fname), Base, nil),
-    xa_air_ok([Ir, Cmod2, [0, 0, 0, fast, [nil, 0, true, 0]]]).
+    xa_air_ok([Ir, Cmod3, [0, 0, 0, fast, [nil, 0, true, 0]]]).
 
 %% Emit one 4-round Intel SHA-NI SHA-1 group g (0..19) with interleaved message-schedule expansion onto reversed acc.
 % local

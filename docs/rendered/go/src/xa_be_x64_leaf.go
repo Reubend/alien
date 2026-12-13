@@ -4795,13 +4795,14 @@ func xaMdRebaseLbls(ir any, base any, acc any) any {
 	}
 }
 
-// Compile one `x64-hw-leaf` media routine, reserving 16 unique numeric labels in `cmod` so XAO and .o bundles never collide.
+// Compile one `x64-hw-leaf` media routine, reserving 32 unique numeric labels in `cmod` so XAO and .o bundles never collide.
 func xaX64CompileMediaLeaf(fname any, cmod any) any {
 	bl := xaBeX64ReserveBlkLbls(32, cmod)
 	base := alHead(bl)
 	cmod2 := alTail(bl)
+	cmod3 := func() any { if alEqual(fname, "rt_r5_vp8_lpf_hw") { return xaR5xVp8P4ShufData(cmod2) }; return cmod2 }()
 	ir := xaMdRebaseLbls(xaX64MediaLeafIr(fname), base, nil)
-	return xaAirOk([]any{ir, cmod2, []any{0, 0, 0, alSym("fast"), []any{nil, 0, true, 0}}})
+	return xaAirOk([]any{ir, cmod3, []any{0, 0, 0, alSym("fast"), []any{nil, 0, true, 0}}})
 }
 
 // Emit one 4-round Intel SHA-NI SHA-1 group g (0..19) with interleaved message-schedule expansion onto reversed acc.

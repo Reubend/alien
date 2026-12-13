@@ -3635,13 +3635,14 @@ def xa_md_rebase_lbls(ir, base, acc):
         ni = ([op, al_wrap((base + nth(1, ins)))] if ((al_num_eq(op, 0) or al_num_eq(op, 7)) and numberp(nth(1, ins))) else ([op, nth(1, ins), al_wrap((base + nth(2, ins)))] if (al_num_eq(op, 5) and numberp(nth(2, ins))) else ins))
         return xa_md_rebase_lbls(tail(ir), base, cons(ni, acc))
 
-# Compile one `x64-hw-leaf` media routine, reserving 16 unique numeric labels in `cmod` so XAO and .o bundles never collide.
+# Compile one `x64-hw-leaf` media routine, reserving 32 unique numeric labels in `cmod` so XAO and .o bundles never collide.
 def xa_x64_compile_media_leaf(fname, cmod):
     bl = xa_be_x64_reserve_blk_lbls(32, cmod)
     base = head(bl)
     cmod2 = tail(bl)
+    cmod3 = (xa_r5x_vp8_p4_shuf_data(cmod2) if al_equal(fname, "rt_r5_vp8_lpf_hw") else cmod2)
     ir = xa_md_rebase_lbls(xa_x64_media_leaf_ir(fname), base, None)
-    return xa_air_ok([ir, cmod2, [0, 0, 0, sym("fast"), [None, 0, True, 0]]])
+    return xa_air_ok([ir, cmod3, [0, 0, 0, sym("fast"), [None, 0, True, 0]]])
 
 # Emit one 4-round Intel SHA-NI SHA-1 group g (0..19) with interleaved message-schedule expansion onto reversed acc.
 # local
