@@ -339,6 +339,22 @@
          (vx (g/Vec2-x (p/body-velocity (pvec-ref (p/world-bodies w) 3)))))
     (require (f64< vx -1.0) "v8 warm disk-disk predicate dropped a touching contact")))
 
+;; A static-A rod whose bob starts away from its anchor (upgrading step 1 to cstride=8) and collapses onto the
+;; anchor during step 1 must gate world-step's warm v8 path on janc-ok? instead of crashing in solve-step-v8.
+(def- v8-warm-rod-collapse-ok () -> bool
+  (let* ((z (xy 0.0 0.0)) (lim (p/make-physicslimits 64 64 1024 4096 8 12)) (dt (f64/ 1.0 60.0))
+         (fl (p/make-body (g/Box 20.0 0.5) (xy 0.0 -5.0) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (c (p/make-body (g/Circle 0.5) (xy 5.0 -4.01) 0.0 (xy 0.0 -1.0) 0.0 1.0 2.0 0.0 0.0))
+         (anchor (p/make-body (g/Box 0.2 0.2) (xy 0.0 10.0) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (bob (p/make-body (g/Circle 0.25) (xy 0.0 1.0e-14) 0.0 z 0.0 1.0 2.0 0.0 0.0))
+         (w (step-n (world! (p/world-new (vec fl c anchor bob)
+                              (vec (p/distance-joint 2 3 (xy 0.0 -10.0) z 1.0e-20)
+                                   (p/revolute-joint 2 3 (xy 0.0 -10.0) z))
+                              (xy 0.0 -10.0) lim))
+              dt 0 3))
+         (y (g/Vec2-y (p/body-position (pvec-ref (p/world-bodies w) 3)))))
+    (require (f64= y 3.333333333333335e-21) "v8 warm rod-collapse drifted from generic bits")))
+
 (def main () -> str
   (h1-face)
   (h1-wall)
@@ -358,5 +374,6 @@
   (v8-rod-on-anchor-ok)
   (v8-disk-predicate-ok)
   (subnormal-rest-rod-ok)
+  (v8-warm-rod-collapse-ok)
   (cat "APEX_60_DRIFT=" (f64->str (m3-apex-60)) " APEX_240_DRIFT=" (f64->str (m3-apex-240))
     " MAX_TUMBLE_LOSS=" (f64->str (m4-tumble)) " PHYSICS2D_REVIEW_OK"))

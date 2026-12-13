@@ -5,7 +5,7 @@
   (import prop :as rng)
   (import result :as r)
   (export HmcOptions make-HmcOptions MhOptions make-MhOptions McmcChain mcmcchain-draws mcmcchain-accepted
-    mcmcchain-divergent mcmcchain-step-size hmc hmc-chains mh)
+    mcmcchain-divergent mcmcchain-step-size hmc-dim-ok? hmc hmc-chains mh)
 
   ;; Adaptation uses a target acceptance probability of 0.8 and ends with warmup.
   (struct HmcOptions (warmup i64) (draws i64) (step-size f64) (leapfrog-steps i64) (adapt bool))
@@ -515,9 +515,12 @@
                       (rng/proprng-hi st) (rng/proprng-lo st) 0 eps initial 0 0)))
            (r/Ok (hmc-chain-warm! cfg ch0)))))))
 
+  ;; True when an HMC state dimension leaves room for the (n + 1)-element momentum/energy scratch buffer.
+  (def hmc-dim-ok? ((n i64)) -> bool (and (fx> n 0) (fx< n 33554432)))
+
   ;; Runs one HMC chain; the same seed and chain ID reproduce its parallel result.
   (def hmc ((target Target) (x f64-vec) (o HmcOptions) (seed i64) (id i64) (l p/ProbLimits)) -> (r/Result McmcChain str)
-    (if (or (fx< id 0) (fx>= id 33554432) (not (step? (hmcoptions-step-size o)))
+    (if (or (fx< id 0) (fx>= id 33554432) (not (hmc-dim-ok? (f64-vec-len x))) (not (step? (hmcoptions-step-size o)))
             (not (bounds? (f64-vec-len x) 1 (hmcoptions-warmup o) (hmcoptions-draws o) (hmcoptions-leapfrog-steps o) l)))
       (r/Err "mcmc: invalid HMC options or work limit exceeded")
       (run-hmc target x o seed id)))
@@ -548,7 +551,7 @@
   (def hmc-chains ((target Target) (xs (vec f64-vec)) (o HmcOptions) (seed i64) (l p/ProbLimits)
                    (parallel bool)) -> (r/Result (vec McmcChain) str)
     (let* ((k (len xs)) (n (if (fx= k 0) 0 (f64-vec-len (at xs 0)))))
-      (if (or (not (step? (hmcoptions-step-size o)))
+      (if (or (not (hmc-dim-ok? n)) (not (step? (hmcoptions-step-size o)))
               (not (bounds? n k (hmcoptions-warmup o) (hmcoptions-draws o) (hmcoptions-leapfrog-steps o) l))
               (not (dimensions? xs 0 k n)))
         (r/Err "mcmc: invalid chain dimensions, options, or work limit exceeded")

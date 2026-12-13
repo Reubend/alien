@@ -144,6 +144,33 @@
     (and (check (and (f64> (q/v3-y pb) 1.75) (f64< (q/v3-y pb) 2.35)) "edge-edge crossed boxes support y")
          (check (f64= (q/norm2 vs) 0.0) "separated tilted boxes stay motionless"))))
 
+;; Packs one box collider pose and half-extents into a 36-lane bstate slot for direct box-box-ws testing.
+(def- pack-ws-box ((bst !f64-vec) (o i64) (cy f64) (u q/Quat) (hx f64) (hy f64) (hz f64)) -> !f64-vec
+  (let* (((b1 !f64-vec) (f64-vec-set bst (fx+ o 1) cy))
+         ((b2 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set b1 (fx+ o 3) (q/quat-w u))
+                          (fx+ o 4) (q/quat-x u)) (fx+ o 5) (q/quat-y u)) (fx+ o 6) (q/quat-z u))))
+    (f64-vec-set (f64-vec-set (f64-vec-set b2 (fx+ o 31) hx) (fx+ o 32) hy) (fx+ o 33) hz)))
+
+;; Verifies sat-edge-ws uses a scale-relative tolerance so large-scale grazing edge contacts match normalized SAT.
+(def- test-edge-sat-large-scale () -> bool
+  (let* ((qa (must (q/axis-angle (q/make-v3 0.2 0.3 0.9) 0.71)))
+         (qb (must (q/axis-angle (q/make-v3 0.9 -0.3 0.2) 0.83)))
+         (qa2 (must (q/axis-angle (q/make-v3 0.0 0.0 1.0) 0.7853981633974483)))
+         (qb2 (must (q/axis-angle (q/make-v3 0.99 0.05 0.1) 0.7853981633974483)))
+         (s 1.0e8) (s3 (f64* s 3.0))
+         ((a0 !f64-vec) (pack-ws-box (f64-vec-make 72 0.0) 0 0.0 qa s s s3))
+         (b-hit1 (pack-ws-box a0 36 280707614.0560483 qb s3 s s))
+         (ws1 (c/box-box-ws (f64-vec-make 272 0.0) b-hit1 0 36))
+         ((a1 !f64-vec) (pack-ws-box (f64-vec-make 72 0.0) 0 0.0 qa2 s s s3))
+         (b-hit2 (pack-ws-box a1 36 283362223.7228731 qb2 s3 s s))
+         (ws2 (c/box-box-ws (f64-vec-make 272 0.0) b-hit2 0 36))
+         ((a2 !f64-vec) (pack-ws-box (f64-vec-make 72 0.0) 0 0.0 qa s s s3))
+         (b-sep (pack-ws-box a2 36 280707614.05605 qb s3 s s))
+         (ws3 (c/box-box-ws (f64-vec-make 272 0.0) b-sep 0 36)))
+    (and (check (f64= (f64-vec-ref ws1 216) 1.0) "large-scale grazing edge-edge contact 1 dropped")
+         (check (f64= (f64-vec-ref ws2 216) 1.0) "large-scale grazing edge-edge contact 2 dropped")
+         (check (f64= (f64-vec-ref ws3 216) 0.0) "large-scale separated edge-edge phantom hit"))))
+
 ;; Executes all R79 physics3d regression checks across native modes and AArch64.
 (def main () -> str
   (test-unit-or-extreme)
@@ -154,4 +181,5 @@
   (test-flat-broadphase-sat-manifold)
   (test-pos-pass-parity-bits)
   (test-compact-contact-and-edge-sat)
+  (test-edge-sat-large-scale)
   "PHYSICS3D_R79_REGRESS_OK")
