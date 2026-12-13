@@ -1147,6 +1147,78 @@
          (f4 (check (match (webp/webp-decode wl-trunc) ((res/Err _) t) ((res/Ok _) nil)) "simple VP8L truncated trailing reject")))
     (fx+ f0 (fx+ f1 (fx+ f2 (fx+ f3 f4))))))
 
+;; Encodes a 16x16 V_PRED / UV V_PRED macroblock mode (skip disabled).
+(def- encode-mb-v16 ((e BoolEnc)) -> BoolEnc
+  (let* ((e1 (be-put e 1 145))
+         (e2 (be-put (be-put e1 0 156) 1 163)))
+    (be-put (be-put e2 1 142) 0 114)))
+
+;; Encodes a single magnitude-3 token (+3 when sgn=0, -3 when sgn=1) at (tp, band, ctx).
+(def- encode-three-tok ((e BoolEnc) (defp u8-vec) (tp i64) (band i64) (ctx i64) (sgn i64)) -> BoolEnc
+  (let* ((pb (fx+ (fx* tp 264) (fx+ (fx* band 33) (fx* ctx 11))))
+         (e1 (be-put (be-put (be-put e 1 (u8-vec-ref defp pb)) 1 (u8-vec-ref defp (fx+ pb 1))) 1 (u8-vec-ref defp (fx+ pb 2))))
+         (e2 (be-put (be-put (be-put e1 0 (u8-vec-ref defp (fx+ pb 3))) 1 (u8-vec-ref defp (fx+ pb 4))) 0 (u8-vec-ref defp (fx+ pb 5)))))
+    (be-put e2 sgn 128)))
+
+;; Builds a 32x32 I16x16 frame with sharp 4x4 interior edges in MB(0,1) and a single U[0] DC CAT6 token wrapping s16(val*uv_dc)==0.
+(def- build-hasnz-wrap-frame ((base-q i64) (wrap-val i64) (sgn i64)) -> str
+  (let* ((defp (tbl/vp8-default-coeffs-proba))
+         (c6 (tbl/vp8-cat6-probs))
+         (p0e0 (encode-p0-hdr 0 63 0 0 0 0 base-q 0 0 0 0 0 0 0))
+         (p0 (be-finish (encode-mb-dc16 (encode-mb-v16 (encode-mb-dc16 (encode-mb-dc16 p0e0 nil 0 0) nil 0 0)) nil 0 0)))
+         ;; MB(0,0): Y2=[0, +3], Y=EOB, U[0..3]=[+3, -3, +3, -3], V=EOB (creates sharp 4x4 interior edges along bottom of row 0).
+         (t0 (be-put (be-put (be-new) 1 (u8-vec-ref defp 264)) 0 (u8-vec-ref defp 265)))
+         (t1 (let* ((pb (fx+ 264 33))
+                    (ea (be-put (be-put t0 1 (u8-vec-ref defp (fx+ pb 1))) 1 (u8-vec-ref defp (fx+ pb 2))))
+                    (eb (be-put (be-put (be-put ea 0 (u8-vec-ref defp (fx+ pb 3))) 1 (u8-vec-ref defp (fx+ pb 4))) 0 (u8-vec-ref defp (fx+ pb 5)))))
+               (encode-eob (be-put eb 0 128) defp 1 2 2)))
+         (t2 (encode-eobs t1 defp 0 1 0 16))
+         (t3 (encode-eob (encode-three-tok t2 defp 2 0 0 0) defp 2 1 2))
+         (t4 (encode-eob (encode-three-tok t3 defp 2 0 1 1) defp 2 1 2))
+         (t5 (encode-eob (encode-three-tok t4 defp 2 0 1 0) defp 2 1 2))
+         (t6 (encode-eob (encode-three-tok t5 defp 2 0 2 1) defp 2 1 2))
+         (t7 (encode-eobs t6 defp 2 0 0 4))
+         ;; MB(1,0): all EOB (respecting left ctx from MB(0,0)).
+         (t8 (encode-eobs (encode-eob t7 defp 1 0 1) defp 0 1 0 16))
+         (t9 (encode-eobs (encode-eob (encode-eob (encode-eob (encode-eob t8 defp 2 0 1) defp 2 0 0) defp 2 0 1) defp 2 0 0) defp 2 0 0 4))
+         ;; MB(0,1): V_PRED copies sharp interior 4x4 edges; Y2/Y all EOB; U[0] single CAT6 DC token with s16(val*uv_dc)==0!
+         (t10 (encode-eobs (encode-eob t9 defp 1 0 1) defp 0 1 0 16))
+         (t11 (encode-eob (encode-cat6-tok t10 defp 2 0 1 wrap-val sgn c6) defp 2 1 2))
+         (t12 (encode-eobs (encode-eob (encode-eob (encode-eob t11 defp 2 0 2) defp 2 0 1) defp 2 0 0) defp 2 0 0 4))
+         ;; MB(1,1): all EOB.
+         (t13 (encode-eobs (encode-eobs (encode-eob t12 defp 1 0 0) defp 0 1 0 16) defp 2 0 0 8))
+         (pad "00000000000000000000000000000000"))
+    (mk-vp8-frame 32 32 (cat p0 pad) (cat (be-finish t13) pad))))
+
+;; Verifies fused SSE2 stream3 and full YUV/scalar decode agree byte-for-byte on one UV DC s16-wraparound case.
+(def- check-hasnz-wrap-one ((base-q i64) (wrap-val i64) (sgn i64) (label str)) -> i64 (!io)
+  (let* ((frame (build-hasnz-wrap-frame base-q wrap-val sgn))
+         (wbytes (riff-webp (riff-chunk "VP8 " frame)))
+         (r-yuv (vd/vp8-decode-yuv-limits frame 0 (len frame) 16383 16383 8388608 33554432))
+         (r-full (webp/webp-decode wbytes)))
+    (check (match r-yuv
+             ((res/Err _) nil)
+             ((res/Ok yuv)
+              (let ((ref (vy/vp8-yuv-to-rgba (vd/vp8yuv-y yuv) (vd/vp8yuv-u yuv) (vd/vp8yuv-v yuv)
+                                             (u8-vec-make 0 0) (vd/vp8yuv-width yuv) (vd/vp8yuv-height yuv)
+                                             (vd/vp8yuv-y-stride yuv) (vd/vp8yuv-uv-stride yuv))))
+                (match r-full
+                  ((res/Err _) nil)
+                  ((res/Ok im)
+                   (let ((ok-full (u8-vec-eq-range (img/image-bytes im) 0 ref 0 (u8-vec-len ref))))
+                     (match (vd/vp8-decode-rgba-stream frame 0 (len frame) 16383 16383 8388608 33554432)
+                       ((res/Err _) ok-full)
+                       ((res/Ok sp) (and ok-full (u8-vec-eq-range (car sp) 0 ref 0 (u8-vec-len ref)))))))))))
+           label)))
+
+;; Group 12: Wave 42 branchless has_nz s16-wraparound regression (val*uv_dc == 0 mod 65536 must keep skip_in==1!).
+(def- test-w42-hasnz-wrap-parity () -> i64 (!io)
+  (fx+ (check-hasnz-wrap-one 69 1024 0 "hasnz wrap q=69 +1024")
+       (fx+ (check-hasnz-wrap-one 69 1024 1 "hasnz wrap q=69 -1024")
+            (fx+ (check-hasnz-wrap-one 115 512 0 "hasnz wrap q=115 +512")
+                 (fx+ (check-hasnz-wrap-one 35 2048 0 "hasnz wrap q=35 +2048")
+                      (check-hasnz-wrap-one 99 2048 0 "hasnz wrap q=99 +2048"))))))
+
 ;; Shared test driver for both presubmit (n=2,000) and full (n=100,000) tiers.
 (def- run-suite ((n-mut i64)) -> str (!io)
   (let ((fails (fx+ (test-bool-and-geom)
@@ -1158,7 +1230,9 @@
                                              (fx+ (test-seg-and-features)
                                                   (fx+ (test-anim-h1-and-512)
                                                        (fx+ (test-prealloc-and-alph-adj)
-                                                            (fx+ (test-trackb-hardening) (test-w38-conformance)))))))))))))
+                                                            (fx+ (test-trackb-hardening)
+                                                                 (fx+ (test-w38-conformance)
+                                                                      (test-w42-hasnz-wrap-parity))))))))))))))
     (if (fx= fails 0)
       (cat "MEDIA_WEBP_VP8_OK n=" (str n-mut) " transcript=" (run-mutants n-mut))
       (error (cat "MEDIA_WEBP_VP8_FAIL count=" (str fails))))))
