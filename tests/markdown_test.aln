@@ -751,6 +751,31 @@
       (check-html "+\n| --:|\n" "<ul>\n<li></li>\n</ul>\n<p>| --:|</p>\n" "empty bullet before delimiter row")
       (check-err (md/md-to-html-opts qcode o2450) "max-output-bytes" "streamed output honors max-output-bytes"))))
 
+;; Pins classify-lt-range parity for non-alpha email autolinks, >255B uppercase/mailto URI autolinks, and exact 256/2048 bounds.
+(def- t-autolink-fast-path-regressions () -> bool
+  (let* ((hi-opts (md/make-mdopts (md/md-default-max-bytes) (md/md-default-max-depth) (md/md-default-max-output-bytes) t nil))
+         (long-https (cat "HTTPS://example.com/" (rep-md-s "a" 260 (strbuf-new 272))))
+         (long-mailto (cat "mailto:" (rep-md-s "a" 260 (strbuf-new 272)) "@example.com"))
+         (uri-2048 (cat "HTTPS://a" (rep-md-s "x" 2038 (strbuf-new 2048))))
+         (uri-2049 (cat "HTTPS://a" (rep-md-s "x" 2039 (strbuf-new 2048))))
+         (em-256-a (cat (rep-md-s "a" 200 (strbuf-new 208)) "@" (rep-md-s "b" 51 (strbuf-new 64)) ".cd"))
+         (em-256-d (cat "1" (rep-md-s "a" 199 (strbuf-new 208)) "@" (rep-md-s "b" 51 (strbuf-new 64)) ".cd"))
+         (em-257 (cat (rep-md-s "a" 200 (strbuf-new 208)) "@" (rep-md-s "b" 52 (strbuf-new 64)) ".cd")))
+    (and
+      (check-html "<123@example.com>" "<p><a href=\"mailto:123@example.com\">123@example.com</a></p>\n" "digit email autolink")
+      (check-html "<+foo@bar.com>" "<p><a href=\"mailto:+foo@bar.com\">+foo@bar.com</a></p>\n" "plus email autolink")
+      (check-html "<_a@b.c>" "<p><a href=\"mailto:_a@b.c\">_a@b.c</a></p>\n" "underscore email autolink")
+      (check (equal (ok-html (md/md-to-html-opts "<123@example.com>" hi-opts) "hi-opts digit email")
+                    "<p><a href=\"mailto:123@example.com\">123@example.com</a></p>\n")
+             "heading-ids path digit email autolink")
+      (check-html (cat "<" long-https ">") (cat "<p><a href=\"" long-https "\">" long-https "</a></p>\n") "long uppercase HTTPS autolink")
+      (check-html (cat "<" long-mailto ">") (cat "<p><a href=\"" long-mailto "\">" long-mailto "</a></p>\n") "long mailto URI autolink")
+      (check-html (cat "<" uri-2048 ">") (cat "<p><a href=\"" uri-2048 "\">" uri-2048 "</a></p>\n") "exact 2048-offset URI autolink")
+      (check-html (cat "<" uri-2049 ">") (cat "<p>&lt;" uri-2049 "&gt;</p>\n") "2049-offset URI exceeds cap")
+      (check-html (cat "<" em-256-a ">") (cat "<p><a href=\"mailto:" em-256-a "\">" em-256-a "</a></p>\n") "exact 256-offset alpha email")
+      (check-html (cat "<" em-256-d ">") (cat "<p><a href=\"mailto:" em-256-d "\">" em-256-d "</a></p>\n") "exact 256-offset digit email")
+      (check-html (cat "<" em-257 ">") (cat "<p>&lt;" em-257 "&gt;</p>\n") "257-offset email exceeds cap"))))
+
 ;; Entry point: runs all CommonMark + GFM regression checks.
 (def main () -> str
   (if (and (test-autolink-nesting)
@@ -771,6 +796,7 @@
            (t-redos-correctness)
            (t-wasm-stack)
            (t-direct-stream-regressions)
-           (t-stream-review-regressions))
+           (t-stream-review-regressions)
+           (t-autolink-fast-path-regressions))
     "ALL_TESTS_PASSED"
     (error "markdown_test failed")))
