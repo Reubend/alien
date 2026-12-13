@@ -125,7 +125,9 @@
                    (match (parse-u-escape s (fx+ i 3) n 0 0)
                      ((res/Err err) (res/Err err))
                      ((res/Ok pr)
-                      (read-str-loop s (cdr pr) n (push-utf8-cp! sb (car pr)) (+ out-len 4) max-len))))
+                      (let* ((cp (car pr))
+                             (cw (cond ((fx< cp 128) 1) ((fx< cp 2048) 2) ((fx< cp 65536) 3) (t 4))))
+                        (read-str-loop s (cdr pr) n (push-utf8-cp! sb cp) (fx+ out-len cw) max-len)))))
                   (t (res/Err "ERR_SYNTAX: unsupported string escape"))))))
            (t (read-str-loop s (fx+ i 1) n (strbuf-push-byte! sb b) (+ out-len 1) max-len)))))))
 

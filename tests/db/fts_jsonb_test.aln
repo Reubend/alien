@@ -895,13 +895,20 @@
                        (_ nil)))
          (tbl (dbt/crc32c-make-table))
          (crc-wrap (dbt/crc32c-raw-loop tbl "abcd" (fx- 1152921504606846975 3) 4 0))
-         (crc-neg (dbt/crc32c-raw-loop tbl "abcd" -4 4 0)))
+         (crc-neg (dbt/crc32c-raw-loop tbl "abcd" -4 4 0))
+         ;; Regression: fts-build with >= 699,051 short docs must not overshoot the 2^25 packed-vector lane cap.
+         (big-empty (fts/fts-build (fts/fts-config-default) (vec-make 700000 "")))
+         (add-res (fts/fts-add-doc (fts/fts-build (fts/fts-config-default) (vec-make 500 "alpha")) "beta")))
     (+ (+ (check "r696-jsonb-128-validate" val-ok)
           (check "r696-jsonb-128-render" rnd-ok))
        (+ (+ (check "r696-jsonb-128-contains" cnt-ok)
              (check "r696-jsonb-128-gin" gin-ok))
           (+ (check "r696-jsonb-120-set-del" set-del-ok)
-             (check "r696-crc32c-raw-loop-61b-wrap" (and (fx= crc-wrap 0) (fx= crc-neg 0))))))))
+             (+ (check "r696-crc32c-raw-loop-61b-wrap" (and (fx= crc-wrap 0) (fx= crc-neg 0)))
+                (check "fts-build-700k-docs-and-add-doc-o1-stack"
+                  (and (fx= (fts/fts-doc-count big-empty) 700000)
+                       (fx= (cdr add-res) 500)
+                       (fx= (len (fts/fts-search-bm25 (car add-res) "beta" 5)) 1)))))))))
 
 ;; Run all FTS + JSONB suites and report the failure count.
 (def main () -> i64 !io

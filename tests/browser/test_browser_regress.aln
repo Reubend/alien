@@ -3042,7 +3042,34 @@
                         (match (sx/sx-parse sx65 lims)
                           ((res/Err e) (equal e "ERR_LIMIT: S-expression depth exceeds max_depth"))
                           (_ nil)))
-                   "aml-sexp-depth-64-wasm-compact-o1-stack" p)))
+                   "aml-sexp-depth-64-wasm-compact-o1-stack" p))
+         ;; Regression: sec_url 61-bit data: URL limit wraparound, malformed authority '%' skip, and aml_sexp \u{...} byte accounting.
+         (pol-huge (u/make-urlpolicy nil t nil 576460752303423488))
+         (pol-neg-wrap (u/make-urlpolicy nil t nil -576460752303423489))
+         (pol-neg (u/make-urlpolicy nil t nil -1))
+         (pol-def (u/url-default-policy))
+         (forbid-err "ERR_URL: forbidden character, userinfo @, or encoded delimiter in authority")
+         (lim-str (lim/make-browserlimits 8192 16384 50 5 64 50000 2048 8 32768 1024
+                    3686400 8388608 4194304 33554432 524288 4194304 64
+                    4096 8388608 100000 8 500000 1000000 20000000
+                    16384 8388608 10000 32 256 200000 4 4 67108864))
+         (u400 (cat "\"" (rep-str "\\u{41}" 400 (strbuf-new 2500)) "\""))
+         (u1025 (cat "\"" (rep-str "\\u{41}" 1025 (strbuf-new 6300)) "\""))
+         (p (check (and (res/ok-p (u/sec-url-parse "data:image/png;base64,AAAA" pol-huge))
+                        (res/err-p (u/sec-url-parse "data:image/png;base64,AAAA" pol-neg-wrap))
+                        (res/err-p (u/sec-url-parse "data:image/png;base64,AAAA" pol-neg))
+                        (match (u/sec-url-parse "https://evil.com%2@127.0.0.1/" pol-def)
+                          ((res/Err e) (equal e forbid-err))
+                          (_ nil))
+                        (match (u/sec-url-parse "https://evil.com%2%2f/" pol-def)
+                          ((res/Err e) (equal e forbid-err))
+                          (_ nil))
+                        (match (u/sec-url-parse "https://evil.com%2 a/" pol-def)
+                          ((res/Err e) (equal e forbid-err))
+                          (_ nil))
+                        (res/ok-p (sx/sx-parse u400 lim-str))
+                        (res/err-p (sx/sx-parse u1025 lim-str)))
+                   "sec-url-61b-wrap-pct-skip-and-aml-sexp-u-len" p)))
     p))
 
 ;; main.

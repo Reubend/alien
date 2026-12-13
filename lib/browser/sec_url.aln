@@ -125,6 +125,12 @@
   (def- ascii-digit? ((b i64)) -> bool
     (and (fx>= b 48) (fx<= b 57)))
 
+  ;; Check ASCII hexadecimal digit byte (0-9, A-F, a-f).
+  (def- ascii-hex? ((b i64)) -> bool
+    (or (and (fx>= b 48) (fx<= b 57))
+        (and (fx>= b 65) (fx<= b 70))
+        (and (fx>= b 97) (fx<= b 102))))
+
   ;; Check valid scheme characters after initial letter.
   (def- scheme-chars-ok? ((s str) (i i64) (n i64)) -> bool
     (if (fx>= i n)
@@ -134,7 +140,7 @@
           (scheme-chars-ok? s (fx+ i 1) n)
           nil))))
 
-  ;; Check for spaces, userinfo '@', or percent-encoded authority delimiters (%2f, %5c, %40) in authority.
+  ;; Check for spaces, userinfo '@', malformed '%', or percent-encoded authority delimiters (%2f, %5c, %40).
   (def- auth-has-forbidden? ((s str) (i i64) (n i64)) -> bool
     (if (fx>= i n)
       nil
@@ -145,7 +151,9 @@
            (if (fx>= (fx+ i 2) n)
              t
              (let ((h1 (byte s (fx+ i 1))) (h2 (byte s (fx+ i 2))))
-               (if (or (and (fx= h1 50) (or (fx= h2 102) (fx= h2 70)))
+               (if (or (not (ascii-hex? h1))
+                       (not (ascii-hex? h2))
+                       (and (fx= h1 50) (or (fx= h2 102) (fx= h2 70)))
                        (and (fx= h1 53) (or (fx= h2 99) (fx= h2 67)))
                        (and (fx= h1 52) (fx= h2 48)))
                  t
@@ -773,6 +781,13 @@
                (let ((orig (origin-opaque-new)))
                  (res/Ok (make-safeurl (vs/SCHEME-DATA-IMG) "data" "" 0 raw "" "" orig raw nil))))))))))
 
+  ;; Overflow-safe outer length ceiling for data: URLs without 61-bit fixnum wraparound.
+  (def- data-url-max-len ((max-bytes i64)) -> i64
+    (cond
+      ((fx< max-bytes 0) -1)
+      ((fx> max-bytes 33554432) 67108864)
+      (t (fx+ (fx* max-bytes 2) 128))))
+
   ;; Parse and validate a URL string against UrlPolicy (docs/ALIEN-BROWSER-DESIGN.md §4.1).
   ;; Note: data:image/* uses max_data_image_bytes rather than the 8192 B hierarchical URL cap.
   (def sec-url-parse ((raw str) (pol UrlPolicy)) -> (res/Result SafeUrl str)
@@ -780,9 +795,10 @@
       (cond
         ((fx= n 0) (res/Err "ERR_URL: empty URL"))
         ((and (fx>= n 5) (equal (bytes-ascii-downcase (sub raw 0 5)) "data:"))
-         (if (or (fx> n (fx+ (fx* (urlpolicy-max-data-image-bytes pol) 2) 128)) (has-bad-raw-byte? raw 0 n))
-           (res/Err "ERR_LIMIT: data: URL too large or contains forbidden byte")
-           (parse-data-image-url raw pol)))
+         (let ((max-url (data-url-max-len (urlpolicy-max-data-image-bytes pol))))
+           (if (or (fx< max-url 0) (fx> n max-url) (has-bad-raw-byte? raw 0 n))
+             (res/Err "ERR_LIMIT: data: URL too large or contains forbidden byte")
+             (parse-data-image-url raw pol))))
         ((fx> n 8192) (res/Err "ERR_URL: overlong URL"))
         ((has-bad-raw-byte? raw 0 n) (res/Err "ERR_URL: control byte or backslash rejected"))
         (t
