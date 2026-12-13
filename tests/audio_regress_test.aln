@@ -19,6 +19,7 @@
 (import audio_pcm :as pcm)
 (import wav :as wav)
 (import flac_meta :as fm)
+(import flac_frame :as ff)
 (import flac :as flac)
 (import flac_enc :as fe)
 (import flac_lpc :as lpc)
@@ -421,6 +422,20 @@
                  (cons (and (fx= (lpc/lpcset-order ls) 0) (fx= bo 0))
                        "w3 best-order on silent LpcSet must be 0")))))
 
+;; Regression: flac_frame/parse-header and flac_meta/parse-streaminfo reject 61-bit p+K wraparound and negative offsets.
+(def- check-w4 () -> str
+  (let* ((fxmax 1152921504606846975)
+         (tb8 (fc/crc8-table))
+         (s34 "0123456789012345678901234567890123"))
+    (fails (list (cons (res/err-p (ff/parse-header "123456" (fx- fxmax 5) 44100 1 16 -1 tb8))
+                       "w4 parse-header wrap must fail closed")
+                 (cons (res/err-p (ff/parse-header "123456" -1 44100 1 16 -1 tb8))
+                       "w4 parse-header negative offset must fail closed")
+                 (cons (res/err-p (fm/parse-streaminfo s34 (fx- fxmax 33)))
+                       "w4 parse-streaminfo wrap must fail closed")
+                 (cons (res/err-p (fm/parse-streaminfo s34 -1))
+                       "w4 parse-streaminfo negative offset must fail closed")))))
+
 ;; ---------------------------------------------------------------------------
 ;; Driver
 ;; ---------------------------------------------------------------------------
@@ -431,7 +446,7 @@
                                     ((equal name "h1") (check-h1)) ((equal name "h2") (check-h2)) ((equal name "h4") (check-h4))
                                     ((equal name "h5") (check-h5)) ((equal name "m1") (check-m1)) ((equal name "m3") (check-m3))
                                     ((equal name "l1") (check-l1)) ((equal name "w1") (check-w1)) ((equal name "w2") (check-w2))
-                                    ((equal name "w3") (check-w3))
+                                    ((equal name "w3") (check-w3)) ((equal name "w4") (check-w4))
                                     (t "unknown check"))))))
     (cond ((equal name "h3") (check-h3))
           ((eq (at r 0) 'ok) (at r 1))
@@ -439,7 +454,7 @@
 
 ;; All check names.
 (def- names () -> (list str)
-  (list "c1" "c2" "c3" "h1" "h2" "h3" "h4" "h5" "m1" "m3" "l1" "w1" "w2" "w3"))
+  (list "c1" "c2" "c3" "h1" "h2" "h3" "h4" "h5" "m1" "m3" "l1" "w1" "w2" "w3" "w4"))
 
 ;; Runs the named checks, printing one line each; returns the failing names.
 (def- run-all ((ns (list str)) (bad (list str))) -> (list str) (!io !try)

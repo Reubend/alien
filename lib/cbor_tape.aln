@@ -292,15 +292,15 @@
   (def cbor-tape-skip ((tv i64-vec) (i i64) (tlen i64) (rem i64)) -> i64
     (cond
       ((fx<= rem 0) i)
-      ((or (fx>= i tlen) (fx> rem (fx- tlen i))) -1)
+      ((or (fx< i 0) (fx< tlen 0) (fx> tlen (i64-vec-len tv)) (fx>= i tlen) (fx> rem (fx- tlen i))) -1)
       (t (let* ((w (i64-vec-ref tv i)) (k (fxand w 15)))
            (case k
              ((0 1 2 3 7 11 12) (cbor-tape-skip tv (fx+ i 1) tlen (fx- rem 1)))
-             ((8 9 13) (if (fx>= (fx+ i 1) tlen) -1 (cbor-tape-skip tv (fx+ i 2) tlen (fx- rem 1))))
+             ((8 9 13) (if (fx>= i (fx- tlen 1)) -1 (cbor-tape-skip tv (fx+ i 2) tlen (fx- rem 1))))
              (4 (let ((c (fxshr w 4))) (if (or (fx< c 0) (fx> c 33554432)) -1 (cbor-tape-skip tv (fx+ i 1) tlen (fx+ (fx- rem 1) c)))))
              (5 (let ((c (fxshr w 4))) (if (or (fx< c 0) (fx> c 16777216)) -1 (cbor-tape-skip tv (fx+ i 1) tlen (fx+ (fx- rem 1) (fx+ c c))))))
              (6 (cbor-tape-skip tv (fx+ i 1) tlen rem))
-             (10 (if (fx>= (fx+ i 1) tlen) -1 (cbor-tape-skip tv (fx+ i 2) tlen rem)))
+             (10 (if (fx>= i (fx- tlen 1)) -1 (cbor-tape-skip tv (fx+ i 2) tlen rem)))
              (else -1))))))
 
   ;; Searches a root map CTape directly for UTF-8 text key ks without allocating; returns value tape index, -1 absent, -2 bail.

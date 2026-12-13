@@ -6,6 +6,7 @@
 (import parquet_meta :as m)
 (import parquet_delta :as pd)
 (import parquet_bits :as pb_bits)
+(import parquet_bytes :as pby)
 (import parquet_write :as pw)
 (import thrift_compact :as tc)
 (import columnar_wire :as w)
@@ -379,6 +380,17 @@
          (fx= (m/chunk-end c) end)))
       ((r/Err _) nil))))
 
+;; Regression: parquet_bytes/dict-seg and bss-seg must reject 61-bit k*wd wraparound without raising.
+(def- bytes-mul-wrap-ok? () -> bool
+  (let ((z (i64-vec-make 0 0)))
+    (and (r/err-p (pby/dict-seg "abcd" 0 4 1073741824 2147483648))
+         (r/err-p (pby/dict-seg "abcd" -1 4 1 1))
+         (r/err-p (pby/dict-seg "abcd" 0 10 1 1))
+         (r/err-p (pby/bss-seg "abcd" 0 2147483648 1073741824 0 1 z 0 t 100))
+         (r/err-p (pby/bss-seg "abcd" -1 1 1 0 1 z 0 t 100))
+         (r/err-p (pby/bss-seg "abcd" 0 0 1 0 1 z 0 t 100))
+         (r/err-p (pby/bss-seg "abcd" 0 1 1 0 1 z 0 t -1)))))
+
 ;; Runs every check (io only for the clock).
 (def main () -> str !io
   (cond
@@ -399,4 +411,5 @@
     ((not (r63-codec-guards-ok?)) "FAIL: delta i32 / RLE mask / single-bits / write limits")
     ((not (w12-oob-sentinel-ok?)) "FAIL: 12-bit multi-run OOB sentinel leak")
     ((not (dict-pad-wrap-ok?)) "FAIL: PARQUET-816 dict-header-pad 61-bit wrap")
+    ((not (bytes-mul-wrap-ok?)) "FAIL: parquet_bytes dict-seg/bss-seg 61-bit mul wrap")
     (t "ALL_TESTS_PASSED")))

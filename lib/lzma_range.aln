@@ -33,9 +33,9 @@
 
   ;; Accepts a fully flushed known-empty LZMA-Alone payload, with or without an end marker.
   (def empty-alone? ((s str) (start i64)) -> bool
-    (let ((p (fx+ start 5)) (end (len s)))
-      (and (fx>= start 0) (fx<= p end) (fx= (byte s start) 0)
-           (let ((code (initial-code s (fx+ start 1))))
+    (let ((end (len s)))
+      (and (fx>= start 0) (fx<= start end) (fx>= (fx- end start) 5) (fx= (byte s start) 0)
+           (let ((p (fx+ start 5)) (code (initial-code s (fx+ start 1))))
              (if (fx= p end) (fx= code 0)
                (and (fx< code 4294967295) (empty-end s p end 4294967295 code 0)))))))
 
@@ -45,7 +45,8 @@
 
   ;; Opens a new range-coded payload without touching the existing adaptive state.
   (def begin ((s str) (p i64) (end i64) (v !i32-vec)) -> !i32-vec
-    (if (or (fx> (fx+ p 5) end) (not (fx= (byte s p) 0))) (i32-vec-set v 0 -1)
+    (if (or (fx< p 0) (fx< end 0) (fx> end (len s)) (fx> p end) (fx< (fx- end p) 5) (not (fx= (byte s p) 0)))
+      (i32-vec-set v 0 -1)
       (let* ((code (initial-code s (fx+ p 1)))
              ((v !i32-vec) (i32-vec-set v 0 (if (fx= code 4294967295) -1 (fx+ p 5))))
              ((v !i32-vec) (i32-vec-set v 1 -1)))

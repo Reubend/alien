@@ -45,12 +45,36 @@
   (def- label-name-p ((s str)) -> bool
     (and (fx> (len s) 0) (name-byte-p (byte s 0) nil) (name-rest-p s 1)))
 
-  ;; Inserts l into the name-sorted list xs (insertion sort step).
-  (def- insert-label ((l Label) (xs (list Label))) -> (list Label)
+  ;; Reverses xs onto acc in O(1) stack.
+  (def- rev-labels-onto ((xs (list Label)) (acc (list Label))) -> (list Label)
+    (if (null xs) acc (rev-labels-onto (cdr xs) (cons (car xs) acc))))
+
+  ;; Merges two name-sorted label lists tail-recursively in O(1) stack.
+  (def- merge-label-pair ((a (list Label)) (b (list Label)) (acc (list Label))) -> (list Label)
     (cond
-      ((null xs) (list l))
-      ((fx< (str-cmp (label-name l) (label-name (car xs))) 0) (cons l xs))
-      (t (cons (car xs) (insert-label l (cdr xs))))))
+      ((null a) (rev-labels-onto acc b))
+      ((null b) (rev-labels-onto acc a))
+      ((fx<= (str-cmp (label-name (car a)) (label-name (car b))) 0)
+       (merge-label-pair (cdr a) b (cons (car a) acc)))
+      (t (merge-label-pair a (cdr b) (cons (car b) acc)))))
+
+  ;; Wraps each label into a singleton sorted run for bottom-up merge sort.
+  (def- label-runs ((xs (list Label)) (acc (list (list Label)))) -> (list (list Label))
+    (if (null xs) acc (label-runs (cdr xs) (cons (list (car xs)) acc))))
+
+  ;; Merges adjacent pairs of sorted runs in one O(1)-stack pass.
+  (def- merge-label-pass ((runs (list (list Label))) (acc (list (list Label)))) -> (list (list Label))
+    (cond
+      ((null runs) acc)
+      ((null (cdr runs)) (cons (car runs) acc))
+      (t (merge-label-pass (cdr (cdr runs)) (cons (merge-label-pair (car runs) (car (cdr runs)) nil) acc)))))
+
+  ;; Reduces sorted runs bottom-up until a single sorted label list remains (O(N log N) time, O(1) Wasm32 stack).
+  (def- merge-label-runs ((runs (list (list Label)))) -> (list Label)
+    (cond
+      ((null runs) nil)
+      ((null (cdr runs)) (car runs))
+      (t (merge-label-runs (merge-label-pass runs nil)))))
 
   ;; Validates the raw pairs, dropping empty values, into an unsorted label list (Err on a bad name or size).
   (def- check-pairs ((ps (list (pair str str))) (max-bytes i64) (acc (list Label))) -> (r/Result (list Label) str)
@@ -62,9 +86,9 @@
           ((fx= (len v) 0) (check-pairs (cdr ps) max-bytes acc))
           (t (check-pairs (cdr ps) max-bytes (cons (make-label nm v) acc)))))))
 
-  ;; Sorts xs by name.
-  (def- sort-labels ((xs (list Label)) (acc (list Label))) -> (list Label)
-    (if (null xs) acc (sort-labels (cdr xs) (insert-label (car xs) acc))))
+  ;; Sorts xs by name in O(N log N) time and O(1) call stack.
+  (def- sort-labels ((xs (list Label))) -> (list Label)
+    (merge-label-runs (label-runs xs nil)))
 
   ;; True when the sorted list has two labels with one name.
   (def- dup-names-p ((xs (list Label))) -> bool
@@ -80,7 +104,7 @@
       (match (check-pairs ps max-bytes nil)
         ((r/Err e) (r/Err e))
         ((r/Ok xs)
-         (let ((sorted (sort-labels xs nil)))
+         (let ((sorted (sort-labels xs)))
            (cond
              ((null sorted) (r/Err "tsdb: empty label set"))
              ((dup-names-p sorted) (r/Err "tsdb: duplicate label name"))

@@ -672,6 +672,14 @@
          (mr (weh/build-meta-huff-opts (weh/log2-mant-lut) ta tb n w h 0 2 524288 1000000000)))
     (fx>= (weh/metares-k mr) 1)))
 
+;; Regression: bmp_rle/decode-rle must reject 61-bit p+2 wraparound without raising.
+(def- crafted-bmp-rle-wrap () -> bool
+  (let ((fxmax 1152921504606846975))
+    (and (res/err-p (rle/decode-rle "abcd" (fx- fxmax 1) 4 1 1 nil 10))
+         (res/err-p (rle/decode-rle "abcd" fxmax 4 1 1 nil 10))
+         (res/err-p (rle/decode-rle "abcd" -1 4 1 1 nil 10))
+         (res/err-p (rle/decode-rle "abcd" 0 10 1 1 nil 10)))))
+
 ;; Runs 15,000 inputs per format (60,000 total) after checking all explicit malformed cases.
 (def main () -> str
   (let* ((im (seed-image)) (lim (limits))
@@ -693,6 +701,7 @@
       ((not (crafted-vp8l-o1-stack)) "FAIL: crafted VP8L O(1)-stack LZ77 case")
       ((not (crafted-vp8l-meta-huff-o1-stack)) "FAIL: crafted VP8L Meta-Huffman O(1)-stack case")
       ((not (crafted-bmp-gif-o1-stack)) "FAIL: crafted BMP RLE / GIF extension O(1)-stack case")
+      ((not (crafted-bmp-rle-wrap)) "FAIL: crafted BMP RLE 61-bit wraparound case")
       ((not (crafted-bmp-pnm bmp24)) "FAIL: crafted BMP/PNM hostile cases")
       (t (let* ((a (fuzz 0 (vec gif-a gif-d) lim 811 0 15000 0))
                 (b (fuzz 1 (vec wp-pal wp-sg) lim 947 0 15000 0))

@@ -108,7 +108,7 @@
 
   ;; Parses a 34-byte STREAMINFO body at p, validating the RFC 9639 ranges.
   (def parse-streaminfo ((s str) (p i64)) -> (res/Result StreamInfo str)
-    (if (fx> (fx+ p 34) (len s)) (res/Err "flac: truncated STREAMINFO")
+    (if (or (fx< p 0) (fx> p (len s)) (fx< (fx- (len s) p) 34)) (res/Err "flac: truncated STREAMINFO")
       (let* ((minb (bytes-u16be-at s p)) (maxb (bytes-u16be-at s (fx+ p 2)))
              (minf (u24be-at s (fx+ p 4))) (maxf (u24be-at s (fx+ p 7)))
              (w (bytes-u32be-at s (fx+ p 10)))
