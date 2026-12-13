@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 102 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 103 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4827,6 +4827,37 @@ func xaBeX64PpR2FlagsDeadP(xs any, fuel int64) any {
 	}
 }
 
+// Strictly 0-argument `() -> ()` / `() -> (val)` `(attrs noguard noreturn)` runtime trap routines
+// (verified in `src/xa_air_rt_core.aln` and `src/xa_air_rt_w1_data.aln`; excludes 1-arg `rt_fatal_str`,
+// `rt_err_vsz`, `rt_err_i64_val`, `rt_b_error`, `rt_w1d_err_len_type_val`). Never read any SysV GPR arg!
+// local
+func xaBeX64NoreturnRt0P(nm any) any {
+	return (stringp(nm) &&
+		(alEqual(nm, "rt_err_i32_rng") ||
+			alEqual(nm, "rt_err_u8_rng") ||
+			alEqual(nm, "rt_prim_oob") ||
+			alEqual(nm, "rt_prim_oob_val") ||
+			alEqual(nm, "rt_div_zero") ||
+			alEqual(nm, "rt_sb_stack_err") ||
+			alEqual(nm, "rt_gc_oom") ||
+			alEqual(nm, "rt_err_i64raw_ovf") ||
+			alEqual(nm, "rt_err_type") ||
+			alEqual(nm, "rt_err_type_val") ||
+			alEqual(nm, "rt_err_not_num") ||
+			alEqual(nm, "rt_err_not_num_val") ||
+			alEqual(nm, "rt_err_pair") ||
+			alEqual(nm, "rt_err_pair_val") ||
+			alEqual(nm, "rt_err_not_str") ||
+			alEqual(nm, "rt_err_not_str_val") ||
+			alEqual(nm, "rt_err_not_vec") ||
+			alEqual(nm, "rt_err_arity") ||
+			alEqual(nm, "rt_err_notfn") ||
+			alEqual(nm, "rt_err_str_big") ||
+			alEqual(nm, "rt_err_str_big_val") ||
+			alEqual(nm, "rt_sb_cap_err") ||
+			alEqual(nm, "rt_sandbox_fuel_err")))
+}
+
 // Strictly tail-recursive worklist dead-GPR check (handles callee-saved GPRs + CFG cycles via `seen` label map).
 // local
 func xaBeX64PpR2DeadWl(r int64, xs any, wl any, seen any, ltM any, singleRetP any, fuel int64) any {
@@ -4864,7 +4895,10 @@ func xaBeX64PpR2DeadWl(r int64, xs any, wl any, seen any, ltM any, singleRetP an
 		} else if ((op == 19) && (!(nth(1, ins) == r))) {
 			return xaBeX64PpR2DeadWl(r, alTail(xs), wl, seen, ltM, singleRetP, alWrap((fuel - 1)))
 		} else if (((op == 7) || (op == 9)) && alTruthy(xaBeX64NoreturnRtP(nth(1, ins)))) {
-			if ((r == 1) || (r == 2) || (r == 6) || (r == 7) || (r == 8) || (r == 9)) {
+			if ((r == 4) || (r == 5)) {
+				return nil
+			} else if ((!(alTruthy(xaBeX64NoreturnRt0P(nth(1, ins))))) &&
+				((r == 1) || (r == 2) || (r == 6) || (r == 7) || (r == 8) || (r == 9))) {
 				return nil
 			} else if (wl == nil) {
 				return true
@@ -5496,7 +5530,10 @@ func xaBeX64PpHi32DeadWl(r int64, xs any, wl any, seen any, ltM any, singleRetP 
 				)
 			}
 		} else if (((op == 7) || (op == 9)) && alTruthy(xaBeX64NoreturnRtP(nth(1, ins)))) {
-			if ((r == 1) || (r == 2) || (r == 6) || (r == 7) || (r == 8) || (r == 9)) {
+			if ((r == 4) || (r == 5)) {
+				return nil
+			} else if ((!(alTruthy(xaBeX64NoreturnRt0P(nth(1, ins))))) &&
+				((r == 1) || (r == 2) || (r == 6) || (r == 7) || (r == 8) || (r == 9))) {
 				return nil
 			} else if (wl == nil) {
 				return true

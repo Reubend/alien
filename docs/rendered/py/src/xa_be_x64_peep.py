@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 102 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 103 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3030,6 +3030,79 @@ def xa_be_x64_pp_r2_flags_dead_p(xs, fuel: int):
     else:
         return xa_be_x64_pp_flags_dead_p(xs, fuel)
 
+# Strictly 0-argument `() -> ()` / `() -> (val)` `(attrs noguard noreturn)` runtime trap routines
+# (verified in `src/xa_air_rt_core.aln` and `src/xa_air_rt_w1_data.aln`; excludes 1-arg `rt_fatal_str`,
+# `rt_err_vsz`, `rt_err_i64_val`, `rt_b_error`, `rt_w1d_err_len_type_val`). Never read any SysV GPR arg!
+# local
+def xa_be_x64_noreturn_rt0_p(nm):
+    return (
+        stringp(nm) and
+        (
+            al_equal(nm, "rt_err_i32_rng") or
+            (
+                al_equal(nm, "rt_err_u8_rng") or
+                (
+                    al_equal(nm, "rt_prim_oob") or
+                    (
+                        al_equal(nm, "rt_prim_oob_val") or
+                        (
+                            al_equal(nm, "rt_div_zero") or
+                            (
+                                al_equal(nm, "rt_sb_stack_err") or
+                                (
+                                    al_equal(nm, "rt_gc_oom") or
+                                    (
+                                        al_equal(nm, "rt_err_i64raw_ovf") or
+                                        (
+                                            al_equal(nm, "rt_err_type") or
+                                            (
+                                                al_equal(nm, "rt_err_type_val") or
+                                                (
+                                                    al_equal(nm, "rt_err_not_num") or
+                                                    (
+                                                        al_equal(nm, "rt_err_not_num_val") or
+                                                        (
+                                                            al_equal(nm, "rt_err_pair") or
+                                                            (
+                                                                al_equal(nm, "rt_err_pair_val") or
+                                                                (
+                                                                    al_equal(nm, "rt_err_not_str") or
+                                                                    (
+                                                                        al_equal(nm, "rt_err_not_str_val") or
+                                                                        (
+                                                                            al_equal(nm, "rt_err_not_vec") or
+                                                                            (
+                                                                                al_equal(nm, "rt_err_arity") or
+                                                                                (
+                                                                                    al_equal(nm, "rt_err_notfn") or
+                                                                                    (
+                                                                                        al_equal(nm, "rt_err_str_big") or
+                                                                                        (
+                                                                                            al_equal(nm, "rt_err_str_big_val") or
+                                                                                            (al_equal(nm, "rt_sb_cap_err") or al_equal(nm, "rt_sandbox_fuel_err"))
+                                                                                        )
+                                                                                    )
+                                                                                )
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
 # Strictly tail-recursive worklist dead-GPR check (handles callee-saved GPRs + CFG cycles via `seen` label map).
 # local
 def xa_be_x64_pp_r2_dead_wl(r: int, xs, wl, seen, lt_m, single_ret_p, fuel: int):
@@ -3071,12 +3144,15 @@ def xa_be_x64_pp_r2_dead_wl(r: int, xs, wl, seen, lt_m, single_ret_p, fuel: int)
         elif (al_num_eq(op, 19) and (not al_num_eq(nth(1, ins), r))):
             return xa_be_x64_pp_r2_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
         elif ((al_num_eq(op, 7) or al_num_eq(op, 9)) and al_truthy(xa_be_x64_noreturn_rt_p(nth(1, ins)))):
-            if (al_num_eq(r, 1) or
-                al_num_eq(r, 2) or
-                al_num_eq(r, 6) or
-                al_num_eq(r, 7) or
-                al_num_eq(r, 8) or
-                al_num_eq(r, 9)):
+            if (al_num_eq(r, 4) or al_num_eq(r, 5)):
+                return None
+            elif ((not al_truthy(xa_be_x64_noreturn_rt0_p(nth(1, ins)))) and
+                (al_num_eq(r, 1) or
+                    al_num_eq(r, 2) or
+                    al_num_eq(r, 6) or
+                    al_num_eq(r, 7) or
+                    al_num_eq(r, 8) or
+                    al_num_eq(r, 9))):
                 return None
             elif (wl is None):
                 return True
@@ -3633,12 +3709,15 @@ def xa_be_x64_pp_hi32_dead_wl(r: int, xs, wl, seen, lt_m, single_ret_p, fuel: in
             else:
                 return xa_be_x64_pp_hi32_dead_wl(r, tail(tail(xs)), cons(t1, wl), map_put(seen, lbl, True), lt_m, single_ret_p, al_wrap((fuel - 1)))
         elif ((al_num_eq(op, 7) or al_num_eq(op, 9)) and al_truthy(xa_be_x64_noreturn_rt_p(nth(1, ins)))):
-            if (al_num_eq(r, 1) or
-                al_num_eq(r, 2) or
-                al_num_eq(r, 6) or
-                al_num_eq(r, 7) or
-                al_num_eq(r, 8) or
-                al_num_eq(r, 9)):
+            if (al_num_eq(r, 4) or al_num_eq(r, 5)):
+                return None
+            elif ((not al_truthy(xa_be_x64_noreturn_rt0_p(nth(1, ins)))) and
+                (al_num_eq(r, 1) or
+                    al_num_eq(r, 2) or
+                    al_num_eq(r, 6) or
+                    al_num_eq(r, 7) or
+                    al_num_eq(r, 8) or
+                    al_num_eq(r, 9))):
                 return None
             elif (wl is None):
                 return True

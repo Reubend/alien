@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 102 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 103 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5893,6 +5893,37 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
+/// Strictly 0-argument `() -> ()` / `() -> (val)` `(attrs noguard noreturn)` runtime trap routines
+/// (verified in `src/xa_air_rt_core.aln` and `src/xa_air_rt_w1_data.aln`; excludes 1-arg `rt_fatal_str`,
+/// `rt_err_vsz`, `rt_err_i64_val`, `rt_b_error`, `rt_w1d_err_len_type_val`). Never read any SysV GPR arg!
+// local
+[[nodiscard]] AlVal xa_be_x64_noreturn_rt0_p(auto nm) {
+  return (al_is_str(nm) &&
+    (al_equal(nm, "rt_err_i32_rng") ||
+      al_equal(nm, "rt_err_u8_rng") ||
+      al_equal(nm, "rt_prim_oob") ||
+      al_equal(nm, "rt_prim_oob_val") ||
+      al_equal(nm, "rt_div_zero") ||
+      al_equal(nm, "rt_sb_stack_err") ||
+      al_equal(nm, "rt_gc_oom") ||
+      al_equal(nm, "rt_err_i64raw_ovf") ||
+      al_equal(nm, "rt_err_type") ||
+      al_equal(nm, "rt_err_type_val") ||
+      al_equal(nm, "rt_err_not_num") ||
+      al_equal(nm, "rt_err_not_num_val") ||
+      al_equal(nm, "rt_err_pair") ||
+      al_equal(nm, "rt_err_pair_val") ||
+      al_equal(nm, "rt_err_not_str") ||
+      al_equal(nm, "rt_err_not_str_val") ||
+      al_equal(nm, "rt_err_not_vec") ||
+      al_equal(nm, "rt_err_arity") ||
+      al_equal(nm, "rt_err_notfn") ||
+      al_equal(nm, "rt_err_str_big") ||
+      al_equal(nm, "rt_err_str_big_val") ||
+      al_equal(nm, "rt_sb_cap_err") ||
+      al_equal(nm, "rt_sandbox_fuel_err")));
+}
+
 /// Strictly tail-recursive worklist dead-GPR check (handles callee-saved GPRs + CFG cycles via `seen` label map).
 // local
 [[nodiscard]] AlVal xa_be_x64_pp_r2_dead_wl(int64_t r, auto xs, auto wl, auto seen, auto lt_m, auto single_ret_p, int64_t fuel) {
@@ -5955,12 +5986,15 @@ template <typename C> inline auto al_reverse(const C& xs) {
       );
     } else if (((op == int64_t{7}) || (op == int64_t{9})) &&
       al_truthy(xa_be_x64_noreturn_rt_p(al_nth(int64_t{1}, ins)))) {
-      if ((r == int64_t{1}) ||
-        (r == int64_t{2}) ||
-        (r == int64_t{6}) ||
-        (r == int64_t{7}) ||
-        (r == int64_t{8}) ||
-        (r == int64_t{9})) {
+      if ((r == int64_t{4}) || (r == int64_t{5})) {
+        return nullptr;
+      } else if ((!(al_truthy(xa_be_x64_noreturn_rt0_p(al_nth(int64_t{1}, ins))))) &&
+        ((r == int64_t{1}) ||
+          (r == int64_t{2}) ||
+          (r == int64_t{6}) ||
+          (r == int64_t{7}) ||
+          (r == int64_t{8}) ||
+          (r == int64_t{9}))) {
         return nullptr;
       } else if (al_is_null(wl)) {
         return true;
@@ -6800,12 +6834,15 @@ template <typename C> inline auto al_reverse(const C& xs) {
       }
     } else if (((op == int64_t{7}) || (op == int64_t{9})) &&
       al_truthy(xa_be_x64_noreturn_rt_p(al_nth(int64_t{1}, ins)))) {
-      if ((r == int64_t{1}) ||
-        (r == int64_t{2}) ||
-        (r == int64_t{6}) ||
-        (r == int64_t{7}) ||
-        (r == int64_t{8}) ||
-        (r == int64_t{9})) {
+      if ((r == int64_t{4}) || (r == int64_t{5})) {
+        return nullptr;
+      } else if ((!(al_truthy(xa_be_x64_noreturn_rt0_p(al_nth(int64_t{1}, ins))))) &&
+        ((r == int64_t{1}) ||
+          (r == int64_t{2}) ||
+          (r == int64_t{6}) ||
+          (r == int64_t{7}) ||
+          (r == int64_t{8}) ||
+          (r == int64_t{9}))) {
         return nullptr;
       } else if (al_is_null(wl)) {
         return true;

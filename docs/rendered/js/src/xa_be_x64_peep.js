@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 102 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 103 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3741,6 +3741,82 @@ function xaBeX64PpR2FlagsDeadP(xs, fuel) {
   }
 }
 
+/**
+ * Strictly 0-argument `() -> ()` / `() -> (val)` `(attrs noguard noreturn)` runtime trap routines
+ * (verified in `src/xa_air_rt_core.aln` and `src/xa_air_rt_w1_data.aln`; excludes 1-arg `rt_fatal_str`,
+ * `rt_err_vsz`, `rt_err_i64_val`, `rt_b_error`, `rt_w1d_err_len_type_val`). Never read any SysV GPR arg!
+ */
+// local
+function xaBeX64NoreturnRt0P(nm) {
+  return (
+    stringp(nm) &&
+    (
+      al_equal(nm, "rt_err_i32_rng") ||
+      (
+        al_equal(nm, "rt_err_u8_rng") ||
+        (
+          al_equal(nm, "rt_prim_oob") ||
+          (
+            al_equal(nm, "rt_prim_oob_val") ||
+            (
+              al_equal(nm, "rt_div_zero") ||
+              (
+                al_equal(nm, "rt_sb_stack_err") ||
+                (
+                  al_equal(nm, "rt_gc_oom") ||
+                  (
+                    al_equal(nm, "rt_err_i64raw_ovf") ||
+                    (
+                      al_equal(nm, "rt_err_type") ||
+                      (
+                        al_equal(nm, "rt_err_type_val") ||
+                        (
+                          al_equal(nm, "rt_err_not_num") ||
+                          (
+                            al_equal(nm, "rt_err_not_num_val") ||
+                            (
+                              al_equal(nm, "rt_err_pair") ||
+                              (
+                                al_equal(nm, "rt_err_pair_val") ||
+                                (
+                                  al_equal(nm, "rt_err_not_str") ||
+                                  (
+                                    al_equal(nm, "rt_err_not_str_val") ||
+                                    (
+                                      al_equal(nm, "rt_err_not_vec") ||
+                                      (
+                                        al_equal(nm, "rt_err_arity") ||
+                                        (
+                                          al_equal(nm, "rt_err_notfn") ||
+                                          (
+                                            al_equal(nm, "rt_err_str_big") ||
+                                            (
+                                              al_equal(nm, "rt_err_str_big_val") ||
+                                              (al_equal(nm, "rt_sb_cap_err") || al_equal(nm, "rt_sandbox_fuel_err"))
+                                            )
+                                          )
+                                        )
+                                      )
+                                    )
+                                  )
+                                )
+                              )
+                            )
+                          )
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
 /** Strictly tail-recursive worklist dead-GPR check (handles callee-saved GPRs + CFG cycles via `seen` label map). */
 // local
 /** @param {bigint} r @param {bigint} fuel */
@@ -3779,7 +3855,10 @@ function xaBeX64PpR2DeadWl(r, xs, wl, seen, ltM, singleRetP, fuel) {
     } else if (((op === 19n) && (!(nth(1n, ins) === r)))) {
       return xaBeX64PpR2DeadWl(r, tail(xs), wl, seen, ltM, singleRetP, al_wrap((fuel - 1n)));
     } else if ((((op === 7n) || (op === 9n)) && al_truthy(xaBeX64NoreturnRtP(nth(1n, ins))))) {
-      if (((r === 1n) || (r === 2n) || (r === 6n) || (r === 7n) || (r === 8n) || (r === 9n))) {
+      if (((r === 4n) || (r === 5n))) {
+        return null;
+      } else if (((!(al_truthy(xaBeX64NoreturnRt0P(nth(1n, ins))))) &&
+        ((r === 1n) || (r === 2n) || (r === 6n) || (r === 7n) || (r === 8n) || (r === 9n)))) {
         return null;
       } else if ((wl === null)) {
         return true;
@@ -4395,7 +4474,10 @@ function xaBeX64PpHi32DeadWl(r, xs, wl, seen, ltM, singleRetP, fuel) {
         return xaBeX64PpHi32DeadWl(r, tail(tail(xs)), cons(t1, wl), mapPut(seen, lbl, true), ltM, singleRetP, al_wrap((fuel - 1n)));
       }
     } else if ((((op === 7n) || (op === 9n)) && al_truthy(xaBeX64NoreturnRtP(nth(1n, ins))))) {
-      if (((r === 1n) || (r === 2n) || (r === 6n) || (r === 7n) || (r === 8n) || (r === 9n))) {
+      if (((r === 4n) || (r === 5n))) {
+        return null;
+      } else if (((!(al_truthy(xaBeX64NoreturnRt0P(nth(1n, ins))))) &&
+        ((r === 1n) || (r === 2n) || (r === 6n) || (r === 7n) || (r === 8n) || (r === 9n)))) {
         return null;
       } else if ((wl === null)) {
         return true;

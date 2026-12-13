@@ -1747,6 +1747,24 @@
      (xa-be-x64-pp-r2-flags-dead-p (cdr xs) (fx- fuel 1)))
     (t (xa-be-x64-pp-flags-dead-p xs fuel))))
 
+;; Strictly 0-argument `() -> ()` / `() -> (val)` `(attrs noguard noreturn)` runtime trap routines
+;; (verified in `src/xa_air_rt_core.aln` and `src/xa_air_rt_w1_data.aln`; excludes 1-arg `rt_fatal_str`,
+;; `rt_err_vsz`, `rt_err_i64_val`, `rt_b_error`, `rt_w1d_err_len_type_val`). Never read any SysV GPR arg!
+(def- xa-be-x64-noreturn-rt0-p (nm)
+  (and (stringp nm)
+       (or (equal nm "rt_err_i32_rng") (equal nm "rt_err_u8_rng")
+           (equal nm "rt_prim_oob") (equal nm "rt_prim_oob_val")
+           (equal nm "rt_div_zero") (equal nm "rt_sb_stack_err")
+           (equal nm "rt_gc_oom") (equal nm "rt_err_i64raw_ovf")
+           (equal nm "rt_err_type") (equal nm "rt_err_type_val")
+           (equal nm "rt_err_not_num") (equal nm "rt_err_not_num_val")
+           (equal nm "rt_err_pair") (equal nm "rt_err_pair_val")
+           (equal nm "rt_err_not_str") (equal nm "rt_err_not_str_val")
+           (equal nm "rt_err_not_vec") (equal nm "rt_err_arity")
+           (equal nm "rt_err_notfn") (equal nm "rt_err_str_big")
+           (equal nm "rt_err_str_big_val") (equal nm "rt_sb_cap_err")
+           (equal nm "rt_sandbox_fuel_err"))))
+
 ;; Strictly tail-recursive worklist dead-GPR check (handles callee-saved GPRs + CFG cycles via `seen` label map).
 (def- xa-be-x64-pp-r2-dead-wl ((r i64) xs wl seen lt-m single-ret-p (fuel i64))
   (cond
@@ -1769,10 +1787,13 @@
           (if (null wl) t (xa-be-x64-pp-r2-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1))))
          ((and (fx= op 19) (not (fx= (nth 1 ins) r)))
           (xa-be-x64-pp-r2-dead-wl r (cdr xs) wl seen lt-m single-ret-p (fx- fuel 1)))
-         ;; Noreturn runtime error call/tail-jmp: never kill SysV argument regs (`rcx/rdx/rsi/rdi/r8/r9`) since error handlers may read args.
+         ;; Noreturn runtime error call/tail-jmp: 0-arg traps read no GPR args (except rsp/rbp);
+         ;; general noreturn traps conservatively keep SysV arg regs (`rcx/rdx/rsi/rdi/r8/r9`) live.
          ((and (or (fx= op 7) (fx= op 9)) (xa-be-x64-noreturn-rt-p (nth 1 ins)))
           (cond
-            ((or (fx= r 1) (fx= r 2) (fx= r 6) (fx= r 7) (fx= r 8) (fx= r 9))
+            ((or (fx= r 4) (fx= r 5)) nil)
+            ((and (not (xa-be-x64-noreturn-rt0-p (nth 1 ins)))
+                  (or (fx= r 1) (fx= r 2) (fx= r 6) (fx= r 7) (fx= r 8) (fx= r 9)))
              nil)
             ((null wl) t)
             (t
@@ -2078,10 +2099,14 @@
             (if (has seen lbl)
               (xa-be-x64-pp-hi32-dead-wl r (cddr xs) wl seen lt-m single-ret-p (fx- fuel 1))
               (xa-be-x64-pp-hi32-dead-wl r (cddr xs) (cons t1 wl) (put seen lbl t) lt-m single-ret-p (fx- fuel 1)))))
-         ;; Noreturn runtime error call/tail-jmp: dead for non-SysV-arg regs.
+         ;; Noreturn runtime error call/tail-jmp: 0-arg traps read no GPR args (except rsp/rbp);
+         ;; general noreturn traps conservatively keep SysV arg regs live.
          ((and (or (fx= op 7) (fx= op 9)) (xa-be-x64-noreturn-rt-p (nth 1 ins)))
           (cond
-            ((or (fx= r 1) (fx= r 2) (fx= r 6) (fx= r 7) (fx= r 8) (fx= r 9)) nil)
+            ((or (fx= r 4) (fx= r 5)) nil)
+            ((and (not (xa-be-x64-noreturn-rt0-p (nth 1 ins)))
+                  (or (fx= r 1) (fx= r 2) (fx= r 6) (fx= r 7) (fx= r 8) (fx= r 9)))
+             nil)
             ((null wl) t)
             (t (xa-be-x64-pp-hi32-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1)))))
          ((or (fx= op 7) (fx= op 8))

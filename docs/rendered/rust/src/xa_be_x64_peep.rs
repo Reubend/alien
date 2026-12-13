@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 102 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 103 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -3243,6 +3243,77 @@ fn xa_be_x64_pp_r2_flags_dead_p(xs: Val, fuel: i64) -> Val {
     }
 }
 
+/// Strictly 0-argument `() -> ()` / `() -> (val)` `(attrs noguard noreturn)` runtime trap routines
+/// (verified in `src/xa_air_rt_core.aln` and `src/xa_air_rt_w1_data.aln`; excludes 1-arg `rt_fatal_str`,
+/// `rt_err_vsz`, `rt_err_i64_val`, `rt_b_error`, `rt_w1d_err_len_type_val`). Never read any SysV GPR arg!
+// local
+fn xa_be_x64_noreturn_rt0_p(nm: Val) -> Val {
+    (
+        stringp(nm) &&
+        (
+            (nm == "rt_err_i32_rng") ||
+            (
+                (nm == "rt_err_u8_rng") ||
+                (
+                    (nm == "rt_prim_oob") ||
+                    (
+                        (nm == "rt_prim_oob_val") ||
+                        (
+                            (nm == "rt_div_zero") ||
+                            (
+                                (nm == "rt_sb_stack_err") ||
+                                (
+                                    (nm == "rt_gc_oom") ||
+                                    (
+                                        (nm == "rt_err_i64raw_ovf") ||
+                                        (
+                                            (nm == "rt_err_type") ||
+                                            (
+                                                (nm == "rt_err_type_val") ||
+                                                (
+                                                    (nm == "rt_err_not_num") ||
+                                                    (
+                                                        (nm == "rt_err_not_num_val") ||
+                                                        (
+                                                            (nm == "rt_err_pair") ||
+                                                            (
+                                                                (nm == "rt_err_pair_val") ||
+                                                                (
+                                                                    (nm == "rt_err_not_str") ||
+                                                                    (
+                                                                        (nm == "rt_err_not_str_val") ||
+                                                                        (
+                                                                            (nm == "rt_err_not_vec") ||
+                                                                            (
+                                                                                (nm == "rt_err_arity") ||
+                                                                                (
+                                                                                    (nm == "rt_err_notfn") ||
+                                                                                    (
+                                                                                        (nm == "rt_err_str_big") ||
+                                                                                        ((nm == "rt_err_str_big_val") || ((nm == "rt_sb_cap_err") || (nm == "rt_sandbox_fuel_err")))
+                                                                                    )
+                                                                                )
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+}
+
 /// Strictly tail-recursive worklist dead-GPR check (handles callee-saved GPRs + CFG cycles via `seen` label map).
 // local
 fn xa_be_x64_pp_r2_dead_wl(r: i64, xs: Val, wl: Val, seen: Val, lt_m: Val, single_ret_p: Val, fuel: i64) -> Val {
@@ -3277,7 +3348,10 @@ fn xa_be_x64_pp_r2_dead_wl(r: i64, xs: Val, wl: Val, seen: Val, lt_m: Val, singl
         } else if ((op == 19) && (!(nth(1, ins) == r))) {
             xa_be_x64_pp_r2_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
         } else if (((op == 7) || (op == 9)) && al_truthy(&(xa_be_x64_noreturn_rt_p(nth(1, ins))))) {
-            if ((r == 1) || (r == 2) || (r == 6) || (r == 7) || (r == 8) || (r == 9)) {
+            if ((r == 4) || (r == 5)) {
+                None
+            } else if ((!(al_truthy(&(xa_be_x64_noreturn_rt0_p(nth(1, ins)))))) &&
+                ((r == 1) || (r == 2) || (r == 6) || (r == 7) || (r == 8) || (r == 9))) {
                 None
             } else if wl.is_none() {
                 true
@@ -3863,7 +3937,10 @@ fn xa_be_x64_pp_hi32_dead_wl(r: i64, xs: Val, wl: Val, seen: Val, lt_m: Val, sin
                 xa_be_x64_pp_hi32_dead_wl(r, tail(tail(xs)), cons(t1, wl), map_put(seen, lbl, true), lt_m, single_ret_p, al_wrap((fuel - 1)))
             }
         } else if (((op == 7) || (op == 9)) && al_truthy(&(xa_be_x64_noreturn_rt_p(nth(1, ins))))) {
-            if ((r == 1) || (r == 2) || (r == 6) || (r == 7) || (r == 8) || (r == 9)) {
+            if ((r == 4) || (r == 5)) {
+                None
+            } else if ((!(al_truthy(&(xa_be_x64_noreturn_rt0_p(nth(1, ins)))))) &&
+                ((r == 1) || (r == 2) || (r == 6) || (r == 7) || (r == 8) || (r == 9))) {
                 None
             } else if wl.is_none() {
                 true

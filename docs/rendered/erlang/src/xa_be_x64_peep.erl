@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 102 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 103 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_be_x64_peep_al_get/2, xa_be_x64_peep_al_has_copy_p/2, xa_be_x64_peep_al_del_copy_loop/4, xa_be_x64_peep_al_del_copy/3, xa_be_x64_peep_al_has_and_p/2, xa_be_x64_peep_al_del_and_loop/3, xa_be_x64_peep_al_del_and/3, xa_be_x64_peep_al_has_slot_reg_p/2, xa_be_x64_peep_al_del_slot_reg_loop/3, xa_be_x64_peep_al_del_slot_reg/3, xa_be_x64_peep_al_has_slot_off_p/2, xa_be_x64_peep_al_del_slot_off_loop/3, xa_be_x64_peep_al_del_slot_off/3, xa_be_x64_peep_al_del_slot_overlap/4, xa_be_x64_peep_skip_unref_lbls/2, xa_be_x64_peep_local_lbl_p/1, xa_be_x64_peep_label_info_r2/7, xa_be_x64_peep_def_lbl_span/4, xa_be_x64_peep_label_info_ex/5, xa_be_x64_peep_label_info/3, xa_be_x64_peep_copy_root/3, xa_be_x64_peep_subst_ins/2, xa_be_x64_peep_base_flags_on_def/2, xa_be_x64_peep_flags_on_def/2, xa_be_x64_peep_const_set/3, xa_be_x64_peep_static_jcc/3, xa_be_x64_peep_branch_consts/3, xa_be_x64_peep_trim_dead_cmp/3, xa_be_x64_peep_skip_dead_to_lbl/1, xa_be_x64_peep_flag_sink_p/1, xa_be_x64_peep_flag_transp_p/1, xa_be_x64_peep_flags_dead_next_p/3, xa_be_x64_peep_leading_lbl_p/2, xa_be_x64_peep_overwrites_gpr_p/2, xa_be_x64_peep_trim_acc_lbl/2, xa_be_x64_peep_single_gpr_def_p/1, xa_be_x64_peep_logic_op_p/1, xa_be_x64_peep_addsub_op_p/1, xa_be_x64_peep_fold_lea_load/2, xa_be_x64_peep_fold_lea_copy/2, xa_be_x64_peep_al_isect/3, xa_be_x64_peep_copy_isect/3, xa_be_x64_peep_cfg_bm/1, xa_be_x64_peep_record_edge_ex/6, xa_be_x64_peep_record_edge/4, xa_be_x64_peep_al_has_const_p/2, xa_be_x64_peep_al_del_const_loop/3, xa_be_x64_peep_al_del_const/3, xa_be_x64_peep_rt_sv_p/1, xa_be_x64_peep_fold_leasib_load/2, xa_be_x64_peep_run_ex/12, xa_be_x64_peep_run_ex_tail/14, xa_be_x64_fold_trunc_imm/2, xa_be_x64_peep_arm_145/13, xa_be_x64_peep_arm_189/13, xa_be_x64_peep_run_ex_tail_b/14, xa_be_x64_peep_arm_0/13, xa_be_x64_peep_arm_1/13, xa_be_x64_peep_arm_2/13, xa_be_x64_peep_arm_5/13, xa_be_x64_peep_arm_14/13, xa_be_x64_pp_try_r2_ex/5, xa_be_x64_pp_try_r2/4, xa_be_x64_pp_r2_loop_ex/6, xa_be_x64_pp_r2_loop/4, xa_be_x64_pp_r2_pass_ex3/3, xa_be_x64_pp_r2_pass_ex/2, xa_be_x64_pp_r2_pass/1]).
 
@@ -5070,6 +5070,36 @@ xa_be_x64_pp_r2_flags_dead_p(Xs, Fuel) ->
         end
     end.
 
+%% Strictly 0-argument `() -> ()` / `() -> (val)` `(attrs noguard noreturn)` runtime trap routines
+%% (verified in `src/xa_air_rt_core.aln` and `src/xa_air_rt_w1_data.aln`; excludes 1-arg `rt_fatal_str`,
+%% `rt_err_vsz`, `rt_err_i64_val`, `rt_b_error`, `rt_w1d_err_len_type_val`). Never read any SysV GPR arg!
+% local
+xa_be_x64_noreturn_rt0_p(Nm) ->
+    (is_list(Nm) andalso
+        ((Nm =:= "rt_err_i32_rng") orelse
+            (Nm =:= "rt_err_u8_rng") orelse
+            (Nm =:= "rt_prim_oob") orelse
+            (Nm =:= "rt_prim_oob_val") orelse
+            (Nm =:= "rt_div_zero") orelse
+            (Nm =:= "rt_sb_stack_err") orelse
+            (Nm =:= "rt_gc_oom") orelse
+            (Nm =:= "rt_err_i64raw_ovf") orelse
+            (Nm =:= "rt_err_type") orelse
+            (Nm =:= "rt_err_type_val") orelse
+            (Nm =:= "rt_err_not_num") orelse
+            (Nm =:= "rt_err_not_num_val") orelse
+            (Nm =:= "rt_err_pair") orelse
+            (Nm =:= "rt_err_pair_val") orelse
+            (Nm =:= "rt_err_not_str") orelse
+            (Nm =:= "rt_err_not_str_val") orelse
+            (Nm =:= "rt_err_not_vec") orelse
+            (Nm =:= "rt_err_arity") orelse
+            (Nm =:= "rt_err_notfn") orelse
+            (Nm =:= "rt_err_str_big") orelse
+            (Nm =:= "rt_err_str_big_val") orelse
+            (Nm =:= "rt_sb_cap_err") orelse
+            (Nm =:= "rt_sandbox_fuel_err"))).
+
 %% Strictly tail-recursive worklist dead-GPR check (handles callee-saved GPRs + CFG cycles via `seen` label map).
 % local
 % -spec xa_be_x64_pp_r2_dead_wl(integer(), any(), any(), any(), any(), any(), integer()) -> any().
@@ -5107,11 +5137,15 @@ xa_be_x64_pp_r2_dead_wl(R, Xs, Wl, Seen, LtM, SingleRetP, Fuel) ->
                 false -> case ((Op =:= 19) andalso (not (al_nth(1, Ins) =:= R))) of
                     true -> xa_be_x64_pp_r2_dead_wl(R, al_cdr(Xs), Wl, Seen, LtM, SingleRetP, al_wrap((Fuel - 1)));
                     false -> case (((Op =:= 7) orelse (Op =:= 9)) andalso al_truthy(xa_be_x64_noreturn_rt_p(al_nth(1, Ins)))) of
-                        true -> case ((R =:= 1) orelse (R =:= 2) orelse (R =:= 6) orelse (R =:= 7) orelse (R =:= 8) orelse (R =:= 9)) of
+                        true -> case ((R =:= 4) orelse (R =:= 5)) of
                             true -> nil;
-                            false -> case (Wl =:= nil orelse Wl =:= []) of
-                                true -> true;
-                                false -> xa_be_x64_pp_r2_dead_wl(R, al_car(Wl), al_cdr(Wl), Seen, LtM, SingleRetP, al_wrap((Fuel - 1)))
+                            false -> case ((not al_truthy(xa_be_x64_noreturn_rt0_p(al_nth(1, Ins)))) andalso
+                                ((R =:= 1) orelse (R =:= 2) orelse (R =:= 6) orelse (R =:= 7) orelse (R =:= 8) orelse (R =:= 9))) of
+                                true -> nil;
+                                false -> case (Wl =:= nil orelse Wl =:= []) of
+                                    true -> true;
+                                    false -> xa_be_x64_pp_r2_dead_wl(R, al_car(Wl), al_cdr(Wl), Seen, LtM, SingleRetP, al_wrap((Fuel - 1)))
+                                end
                             end
                         end;
                         false -> case ((Op =:= 7) orelse (Op =:= 8)) of
@@ -5766,11 +5800,15 @@ xa_be_x64_pp_hi32_dead_wl(R, Xs, Wl, Seen, LtM, SingleRetP, Fuel) ->
                                         )
                                 end;
                                 false -> case (((Op =:= 7) orelse (Op =:= 9)) andalso al_truthy(xa_be_x64_noreturn_rt_p(al_nth(1, Ins)))) of
-                                    true -> case ((R =:= 1) orelse (R =:= 2) orelse (R =:= 6) orelse (R =:= 7) orelse (R =:= 8) orelse (R =:= 9)) of
+                                    true -> case ((R =:= 4) orelse (R =:= 5)) of
                                         true -> nil;
-                                        false -> case (Wl =:= nil orelse Wl =:= []) of
-                                            true -> true;
-                                            false -> xa_be_x64_pp_hi32_dead_wl(R, al_car(Wl), al_cdr(Wl), Seen, LtM, SingleRetP, al_wrap((Fuel - 1)))
+                                        false -> case ((not al_truthy(xa_be_x64_noreturn_rt0_p(al_nth(1, Ins)))) andalso
+                                            ((R =:= 1) orelse (R =:= 2) orelse (R =:= 6) orelse (R =:= 7) orelse (R =:= 8) orelse (R =:= 9))) of
+                                            true -> nil;
+                                            false -> case (Wl =:= nil orelse Wl =:= []) of
+                                                true -> true;
+                                                false -> xa_be_x64_pp_hi32_dead_wl(R, al_car(Wl), al_cdr(Wl), Seen, LtM, SingleRetP, al_wrap((Fuel - 1)))
+                                            end
                                         end
                                     end;
                                     false -> case ((Op =:= 7) orelse (Op =:= 8)) of

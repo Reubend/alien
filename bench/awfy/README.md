@@ -13,36 +13,36 @@ All 6 runtimes implement matched algorithms (including matched switch-dispatched
 
 Measured across 3 warmup + 9 measured rounds per benchmark on x86-64 Linux (`clang++ 23.1.3`, `rustc 1.99.1`, `go 1.27.3`, `Node.js v24.19.0`, `Bun 1.3.11`):
 
-- **Alien (`-O2`) vs Bun 1.3 (JSC JIT):** **2.99x faster** overall geometric mean (`2.985x`).
-- **Alien (`-O2`) vs Node.js v24 (V8 JIT):** **2.56x faster** overall geometric mean (`2.556x`).
-- **Alien (`-O2`) vs Go 1.27:** **1.88x faster** overall geometric mean (`1.883x`).
-- **Alien (`-O2`) vs Rust 1.99 (`rustc -O`):** **1.44x faster** overall geometric mean (`1.444x`), beating Rust on **9 of 11** benchmarks (`Storage`, `Towers`, `List`, `DeltaBlue` **1.27x**, `Sieve`, `Richards` **1.09x**, `Permute`, `Queens` **1.04x**, `Bounce`) with `Mandelbrot` (`0.998x`) at FP parity (only `NBody` trails Rust).
-- **Alien (`-O2`) vs C++ (`clang++ 23.1.3 -O3`):** **1.23x faster** overall geometric mean (`1.231x`) against hand-devirtualized unchecked C++, beating C++ on **8 of 11** benchmarks (`Storage`, `Towers`, `NBody`, `Queens`, `Sieve`, `Permute`, `List`, `Bounce`) with `Mandelbrot` (`0.997x`) at parity and `DeltaBlue` (`0.965x`, fewer raw CPU cycles than C++) right behind while retaining full bounds, overflow, and stack safety.
+- **Alien (`-O2`) vs Bun 1.3 (JSC JIT):** **2.89x faster** overall geometric mean (`2.890x`).
+- **Alien (`-O2`) vs Node.js v24 (V8 JIT):** **2.61x faster** overall geometric mean (`2.607x`).
+- **Alien (`-O2`) vs Go 1.27:** **1.86x faster** overall geometric mean (`1.864x`).
+- **Alien (`-O2`) vs Rust 1.99 (`rustc -O`):** **1.46x faster** overall geometric mean (`1.459x`), beating Rust on **9 of 11** benchmarks (`Storage`, `Towers`, `List`, `DeltaBlue` **1.32x**, `Sieve`, `Richards` **1.10x**, `Permute`, `Queens`, `Bounce`) with `Mandelbrot` (`0.994x`) at FP parity (only `NBody` trails Rust).
+- **Alien (`-O2`) vs C++ (`clang++ 23.1.3 -O3`):** **1.23x faster** overall geometric mean (`1.234x`) against hand-devirtualized unchecked C++, beating C++ on **7 of 11** benchmarks (`Storage`, `Towers`, `NBody`, `Queens`, `List`, `Sieve`, `Permute`) with `Bounce` (`0.999x`), `Mandelbrot` (`0.998x`), and `DeltaBlue` (`0.990x`, `-17M` fewer hardware cycles than C++) at parity while retaining full bounds, overflow, and stack safety.
 
 ## Per-Benchmark Breakdown (Lower Is Better)
 
 - **`Storage`** (`inner=1000`, depth-7 quadtree allocation & GC stress, verifies `5461` nodes):
-  - **Alien (`-O2`): 36.0 ms** (**#1 overall**: **5.35x** C++ `192.4 ms`, **9.86x** Rust `354.7 ms`, **17.45x** Go `627.6 ms`, **1.95x** Node/V8 `70.0 ms`, **3.13x** Bun/JSC `112.4 ms`).
+  - **Alien (`-O2`): 36.6 ms** (**#1 overall**: **5.26x** C++ `192.7 ms`, **9.62x** Rust `352.4 ms`, **17.31x** Go `633.8 ms`, **1.92x** Node/V8 `70.5 ms`, **3.08x** Bun/JSC `112.9 ms`).
 - **`Towers`** (`inner=600`, 13-disk linked-list Towers of Hanoi, verifies `8191` moves):
-  - **Alien (`-O2`): 10.4 ms** (**#1 overall**: **1.20x** C++ `12.5 ms`, **2.40x** Rust `24.9 ms`, **1.52x** Go `15.8 ms`, **7.37x** Node/V8 `76.4 ms`, **7.68x** Bun/JSC `79.7 ms`).
+  - **Alien (`-O2`): 10.2 ms** (**#1 overall**: **1.22x** C++ `12.4 ms`, **2.44x** Rust `24.9 ms`, **1.53x** Go `15.6 ms`, **7.26x** Node/V8 `74.0 ms`, **7.88x** Bun/JSC `80.4 ms`).
 - **`Queens`** (`inner=1000`, 8-queens recursive backtracking x 10):
-  - **Alien (`-O2`): 6.34 ms** (**#1 overall**: **1.19x** C++ `7.53 ms`, **1.04x** Rust `6.62 ms`, **2.13x** Go `13.5 ms`, **5.87x** Node/V8 `37.3 ms`, **5.13x** Bun/JSC `32.5 ms`).
-- **`Sieve`** (`inner=3000`, 5,000-element prime sieve, verifies `669` primes):
-  - **Alien (`-O2`): 18.2 ms** (**#1 overall**: **1.13x** C++ `20.6 ms`, **1.14x** Rust `20.8 ms`, **2.07x** Go `37.8 ms`, **3.61x** Node/V8 `65.7 ms`, **3.03x** Bun/JSC `55.2 ms`).
-- **`Permute`** (`inner=1000`, recursive 6-element permutation, verifies `8660` calls):
-  - **Alien (`-O2`): 15.6 ms** (**#1 overall**: **1.09x** C++ `16.9 ms`, **1.08x** Rust `16.9 ms`, **1.47x** Go `23.0 ms`, **3.85x** Node/V8 `60.0 ms`, **4.08x** Bun/JSC `63.6 ms`).
+  - **Alien (`-O2`): 6.32 ms** (**#1 overall**: **1.16x** C++ `7.33 ms`, **1.03x** Rust `6.49 ms`, **2.13x** Go `13.5 ms`, **5.89x** Node/V8 `37.2 ms`, **5.05x** Bun/JSC `31.9 ms`).
 - **`List`** (`inner=1500`, recursive cons-cell Tak, verifies `length=10`):
-  - **Alien (`-O2`): 20.1 ms** (**#1 overall**: **1.08x** C++ `21.8 ms`, **1.66x** Rust `33.3 ms`, **1.21x** Go `24.2 ms`, **2.33x** Node/V8 `46.7 ms`, **2.02x** Bun/JSC `40.6 ms`).
+  - **Alien (`-O2`): 19.2 ms** (**#1 overall**: **1.14x** C++ `22.0 ms`, **1.79x** Rust `34.4 ms`, **1.24x** Go `23.8 ms`, **2.42x** Node/V8 `46.5 ms`, **2.16x** Bun/JSC `41.4 ms`).
+- **`Sieve`** (`inner=3000`, 5,000-element prime sieve, verifies `669` primes):
+  - **Alien (`-O2`): 18.3 ms** (**#1 overall**: **1.14x** C++ `20.8 ms`, **1.14x** Rust `20.8 ms`, **2.05x** Go `37.5 ms`, **3.45x** Node/V8 `63.1 ms`, **2.91x** Bun/JSC `53.3 ms`).
+- **`Permute`** (`inner=1000`, recursive 6-element permutation, verifies `8660` calls):
+  - **Alien (`-O2`): 15.5 ms** (**#1 overall**: **1.07x** C++ `16.5 ms`, **1.09x** Rust `16.9 ms`, **1.44x** Go `22.4 ms`, **3.83x** Node/V8 `59.3 ms`, **4.05x** Bun/JSC `62.7 ms`).
 - **`Bounce`** (`inner=1500`, 100-ball physics x 50 steps, verifies `1331` bounces):
-  - **Alien (`-O2`): 13.7 ms** (**#1 overall**: **1.02x** C++ `13.9 ms`, **1.01x** Rust `13.8 ms`, **1.81x** Go `24.7 ms`, **2.01x** Node/V8 `27.4 ms`, **4.92x** Bun/JSC `67.2 ms`).
+  - **Alien (`-O2`): 13.7 ms** (parity with C++ `13.7 ms` at `0.999x`; **1.01x** Rust `13.8 ms`, **1.81x** Go `24.7 ms`, **2.01x** Node/V8 `27.6 ms`, **3.23x** Bun/JSC `44.3 ms`).
 - **`Mandelbrot`** (`inner=500`, bit-packed `f64` escape loop, verifies `3233055`):
-  - **Alien (`-O2`): 47.2 ms** (hardware FP latency floor: `0.997x` C++ `47.0 ms`, `0.998x` Rust `47.1 ms`, `0.993x` Go `46.8 ms`, `0.990x` Node/V8 `46.7 ms`, Bun/JSC `47.0 ms`).
+  - **Alien (`-O2`): 47.3 ms** (hardware FP latency floor: `0.998x` C++ `47.2 ms`, `0.994x` Rust `47.0 ms`, `0.993x` Go `46.9 ms`, `0.986x` Node/V8 `46.6 ms`, Bun/JSC `46.3 ms`).
 - **`NBody`** (`inner=250000`, 5-body `f64` orbital physics, exact IEEE-754 energy):
-  - **Alien (`-O2`): 16.4 ms** (**1.19x** faster than C++ `19.5 ms`, **1.26x** Go `20.6 ms`, **1.44x** Node/V8 `23.6 ms`, **2.06x** Bun/JSC `33.7 ms`; Rust `-O` `13.3 ms` via cross-pair SoA `sqrtpd`/`divpd`, `Active WIP (optimization in progress)`).
+  - **Alien (`-O2`): 16.3 ms** (**1.20x** faster than C++ `19.5 ms`, **1.28x** Go `20.9 ms`, **1.44x** Node/V8 `23.4 ms`, **2.11x** Bun/JSC `34.4 ms`; Rust `-O` `13.3 ms` via cross-pair SoA `sqrtpd`/`divpd`, `Active WIP (optimization in progress)`).
 - **`DeltaBlue`** (`inner=12000`, incremental constraint solver, `chainTest` + `projectionTest`):
-  - **Alien (`-O2`): 7.83 ms** (**1.27x** faster than Rust `9.92 ms`, **1.95x** Go `15.2 ms`, **1.89x** Node/V8 `14.8 ms`, **2.10x** Bun/JSC `16.5 ms`; `0.965x` of matched switch-dispatched unchecked C++ `7.56 ms` while executing fewer hardware cycles than C++, `Active WIP (optimization in progress)`).
+  - **Alien (`-O2`): 7.53 ms** (**1.32x** faster than Rust `9.94 ms`, **2.11x** Go `15.8 ms`, **3.01x** Node/V8 `22.7 ms`, **2.09x** Bun/JSC `15.7 ms`; `0.990x` parity with matched switch-dispatched unchecked C++ `7.45 ms` while executing `-17M` fewer hardware cycles than C++, `Active WIP (optimization in progress)`).
 - **`Richards`** (`inner=10`, OS task-scheduler simulation, verifies `23246` packets and `9297` holds):
-  - **Alien (`-O2`): 4.64 ms** (**#2 overall**: **1.09x** faster than Rust `5.04 ms`, **1.15x** Go `5.32 ms`, **2.06x** Node/V8 `9.55 ms`, **2.56x** Bun/JSC `11.9 ms`; matched switch-dispatched unchecked C++ `3.83 ms` at `0.826x`, `Active WIP (optimization in progress)`).
+  - **Alien (`-O2`): 4.52 ms** (**1.10x** faster than Rust `4.99 ms`, **1.68x** Node/V8 `7.58 ms`, **2.70x** Bun/JSC `12.2 ms`; Go `4.26 ms` at `0.942x`, matched switch-dispatched unchecked C++ `3.74 ms` at `0.827x`, `Active WIP (optimization in progress)`).
 
 ## Reproduce
 
