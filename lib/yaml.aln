@@ -1037,7 +1037,7 @@
                  (if (null cv) (values nil -1 rn2 en2 eb2 anc2 ch2)
                    (fbm-commit cfg mi depth cls kstr b cv rn2 en2 eb2 anc2 ch2 kvs cnt seen bm0 bm1)))))
             (t
-             (let* ((p1 (fxand a 134217727)) (ksl (fx- (fxand (fxshr a 27) 255) 1)) (kb (fxshr a 35))
+             (let* ((p1 (fxand a 134217727)) (ksl (fx- (fxshr a 27) 1)) (kb (len kstr))
                     (eb0 (fx+ eb kb)))
                (if (or (fx> kb (fx- max-b eb)) (fx>= rn (yfastcfg-max-n cfg)) (fx>= en (yfastcfg-max-e cfg)))
                  (values nil -1 rn en eb anc ch1)
