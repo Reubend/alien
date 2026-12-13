@@ -647,10 +647,51 @@
          (check "daq-dec-val rejects non-boolean tag-4 byte" (res/err-p tr-bool))
          (check "daq-part-row guards count=0 against div-by-zero" (match avg-z (dbt/DbNull t) (_ nil))))))
 
+;; Drain all pages of a pushdown opcode starting at cur with step limit 1, returning collected PKs in order.
+(def- drain-neg-pks ((snap st/DbSnap) (op i64) (mk (fn (i64) str)) (cur i64) (steps i64) (acc (list i64))) -> (list i64)
+  (if (fx<= steps 0) (reverse acc)
+    (let* ((rep (pq/daq-serve snap op (funcall mk cur) (lambda ((_k i64)) -> bool t)))
+           (dec (pq/daq-dec-rows rep)))
+      (if (null dec) nil
+        (let* ((more (car dec)) (ncur (car (cdr dec))) (rs (cdr (cdr dec)))
+               (pk (if (null rs) 0 (match (at (car rs) 0) ((dbt/DbInt n) n) (_ 0))))
+               (acc1 (if (null rs) acc (cons pk acc))))
+          (if more (drain-neg-pks snap op mk ncur (fx- steps 1) acc1) (reverse acc1)))))))
+
+;; Regression: negative 61-bit primary keys paginate cleanly across SCAN_FILTER, BJOIN, and CJOIN without -1 sentinel loss.
+(def- pushdown-neg-pk-check () -> bool !io
+  (let* ((kv-sch (dbt/make-tableschema 1 "kv" 1 "id"
+                   (list (dbt/make-coldef "id" 'i64 nil "") (dbt/make-coldef "val" 'i64 nil "") (dbt/make-coldef "ver" 'i64 nil ""))
+                   nil 'none))
+         (doc-sch (dbt/make-tableschema 3 "docs" 1 "id"
+                    (list (dbt/make-coldef "id" 'i64 nil "") (dbt/make-coldef "vec" 'bytes nil "") (dbt/make-coldef "txt" 'text nil ""))
+                    nil 'none))
+         (s0 (match (st/db-create-table (st/db-empty-snap "push-neg") kv-sch) ((res/Ok s) s) ((res/Err e) (error (dbt/db-err-msg e)))))
+         (s1 (match (st/db-create-table s0 doc-sch) ((res/Ok s) s) ((res/Err e) (error (dbt/db-err-msg e)))))
+         (put-kv (lambda ((sn st/DbSnap) (pk i64)) -> st/DbSnap
+                   (match (st/db-snap-put sn 1 (dbt/make-dbrow pk (vec (dbt/DbInt pk) (dbt/DbInt 7) (dbt/DbInt 1))))
+                     ((res/Ok x) x) ((res/Err e) (error (dbt/db-err-msg e))))))
+         (put-doc (lambda ((sn st/DbSnap) (pk i64)) -> st/DbSnap
+                    (match (st/db-snap-put sn 3 (dbt/make-dbrow pk (vec (dbt/DbInt pk) (dbt/DbBytes "") (dbt/DbText "d"))))
+                      ((res/Ok x) x) ((res/Err e) (error (dbt/db-err-msg e))))))
+         (s2 (funcall put-doc (funcall put-doc (funcall put-doc (funcall put-doc
+               (funcall put-kv (funcall put-kv (funcall put-kv (funcall put-kv s1 -10) -5) -2) -1) -10) -5) -2) -1))
+         (want (list -10 -5 -2 -1))
+         (scan-pks (drain-neg-pks s2 (pq/daq-op-scan) (lambda ((c i64)) -> str (pq/daq-scan-body c 0 1 (aq/AqlTrue))) -100 10 nil))
+         (bld (pq/daq-enc-build (list (vec (dbt/DbInt 7))) 1))
+         (bjoin-pks (drain-neg-pks s2 (pq/daq-op-bjoin)
+                      (lambda ((c i64)) -> str (pq/daq-bjoin-body c 0 1 0 nil 1 0 1 1 bld (aq/AqlTrue))) -100 10 nil))
+         (cjoin-pks (drain-neg-pks s2 (pq/daq-op-cjoin)
+                      (lambda ((c i64)) -> str (pq/daq-cjoin-body c 0 1 nil (aq/AqlTrue))) -100 10 nil)))
+    (and (check "pushdown SCAN_FILTER paginates negative i61 PKs without dropping rows" (equal scan-pks want))
+         (check "pushdown BJOIN paginates negative i61 PKs without dropping rows" (equal bjoin-pks want))
+         (check "pushdown CJOIN paginates negative i61 PKs without dropping rows" (equal cjoin-pks want)))))
+
 ;; Phase 3: 2 groups x 1 replica; join page bounds, column clamps, empty range, refused page, session, M1 and L1/L2 checks.
 (def- regress-phase ((exe str) (base str)) -> bool (!io !fs !fs-ro !actors !try !exec)
   (let* ((_l2 (agg-group-cap-check))
          (_ph (pushdown-hardening-check))
+         (_np (pushdown-neg-pk-check))
          (cl (must (da/dist-alnr-launch exe (cat base "/r") 2 0 1 1 nil (KMAX)))) (seeds (da/dancluster-seeds cl))
          (ld (load7 (da/dist-alnr-session seeds nil 1601) 0 4200 nil))
          (dd (docs-pad (car ld) 0 4200 (rep 300 "d") nil)) (_c (da/dist-alnr-close (car dd)))

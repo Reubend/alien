@@ -393,7 +393,7 @@
   ;; Append a small record (header word type | words << 8, LSN, pid, a, b) of nw words (3 to 5); return its LSN in r4.
   (def- wal-rec ((st !i64-vec) (ty i64) (nw i64) (pid i64) (a i64) (b i64)) -> !i64-vec
     (let ((wl (rd st (hx wblen))))
-      (if (or (errp st) (fx> (fx+ wl 5) (rx wbcap))) (set-err st (PG-ERR-WAL))
+      (if (or (errp st) (fx> (fx+ wl 5) (rx wbcap)) (fx>= (rd st (hx lsn)) (PG-FIXMAX))) (set-err st (PG-ERR-WAL))
         (let ((p (fx+ (rx wb) wl)) (lsn (fx+ (rd st (hx lsn)) 1)))
           (wr (wr (wr (wr (wr (wr (wr (wr st p (fx+ ty (fx* nw 256))) (fx+ p 1) lsn) (fx+ p 2) pid) (fx+ p 3) a) (fx+ p 4) b)
                       (hx wblen) (fx+ wl nw))
@@ -405,7 +405,7 @@
   (def- wal-image ((st0 !i64-vec) (f i64)) -> !i64-vec
     (let* ((b (fb st0 f)) ((st !i64-vec) (gp/gap-close st0 b))
            (n (rd st (fx+ b (px n)))) (nw (fx+ 11 (fx* n 2))) (wl (rd st (hx wblen))))
-      (if (or (errp st) (fx> (fx+ wl nw) (rx wbcap))) (set-err st (PG-ERR-WAL))
+      (if (or (errp st) (fx> (fx+ wl nw) (rx wbcap)) (fx>= (rd st (hx lsn)) (PG-FIXMAX))) (set-err st (PG-ERR-WAL))
         (let* ((eb (ebase st b)) (p (fx+ (rx wb) wl)) (ph (fx+ p 3))
                (lsn (fx+ (rd st (hx lsn)) 1)) (pid (rd st (fmx f 0)))
                ((s1 !i64-vec) (wr (wr (wr (wr st (fx+ b (px lsn)) lsn) p (fx+ (wx cimg) (fx* nw 256))) (fx+ p 1) lsn)
@@ -416,7 +416,7 @@
   ;; Append a meta record (root, page count, height) so replay restores tree-shape changes after the checkpoint.
   (def- wal-meta ((st !i64-vec)) -> !i64-vec
     (let ((wl (rd st (hx wblen))))
-      (if (or (errp st) (fx> (fx+ wl 6) (rx wbcap))) (set-err st (PG-ERR-WAL))
+      (if (or (errp st) (fx> (fx+ wl 6) (rx wbcap)) (fx>= (rd st (hx lsn)) (PG-FIXMAX))) (set-err st (PG-ERR-WAL))
         (let ((p (fx+ (rx wb) wl)) (lsn (fx+ (rd st (hx lsn)) 1)) (root (rd st (hx root)))
               (np (rd st (hx npages))) (ht (rd st (hx height))))
           (wr (wr (wr (wr (wr (wr (wr (wr st p (fx+ (wx meta) (fx* 6 256))) (fx+ p 1) lsn) (fx+ p 2) 0) (fx+ p 3) root)
@@ -441,7 +441,7 @@
               (cond ((fx= ty (wx ins)) (wal-rec s2 (wx rowinc) 3 0 0 0))
                     ((fx= ty (wx del)) (wal-rec s2 (wx rowdec) 3 0 0 0)) (t s2)))))
         (let ((wl (rd st (hx wblen))))
-          (if (or (errp st) (fx> (fx+ wl 5) (rx wbcap))) (set-err st (PG-ERR-WAL))
+          (if (or (errp st) (fx> (fx+ wl 5) (rx wbcap)) (fx>= (rd st (hx lsn)) (PG-FIXMAX))) (set-err st (PG-ERR-WAL))
             (let ((p (fx+ (rx wb) wl)) (lsn (fx+ (rd st (hx lsn)) 1)) (pid (rd st (fmx f 0))))
               (wr (wr (wr (wr (wr (wr (wr (wr (wr st p (fx+ ty (fx* nw 256))) (fx+ p 1) lsn) (fx+ p 2) pid) (fx+ p 3) a)
                                   (fx+ p 4) b) (hx wblen) (fx+ wl nw)) (hx lsn) lsn) (fx+ pb (px lsn)) lsn) (fmx f 2) 1)))))))
@@ -466,7 +466,7 @@
       (if (or (fx<= (rd st (fx+ pb (px lsn))) (rd st (hx ckpt))) (fx= (rd st (hx nowal)) 1))
         (log-image st f)
         (let ((nw (fx+ 5 (fx* cnt 2))) (wl (rd st (hx wblen))))
-          (if (or (errp st) (fx> (fx+ wl nw) (rx wbcap))) (set-err st (PG-ERR-WAL))
+          (if (or (errp st) (fx> (fx+ wl nw) (rx wbcap)) (fx>= (rd st (hx lsn)) (PG-FIXMAX))) (set-err st (PG-ERR-WAL))
             (let* ((n (rd st (fx+ pb (px n))))
                    (src (fx+ (ebase st pb) (if (fx= side 0) 0 (fx* (fx- n cnt) 2))))
                    (p (fx+ (rx wb) wl)) (lsn (fx+ (rd st (hx lsn)) 1)) (pid (rd st (fmx f 0)))
@@ -556,24 +556,27 @@
 
   ;; Bring page pid into the pool and pin it; its frame goes to r2 (-1 on error).
   (def- fetch ((st !i64-vec) (pid i64) (track i64)) -> !i64-vec (!fs !fs-ro !try)
-    (let ((f (gp/dir-find-ix st pid)))
-      (if (fx>= f 0)
-        (wr (pin st f track) (hx r2) f)
-        (let* (((s2 !i64-vec) (frame-acquire st))
-               (g (rd s2 (hx r2))))
-          (if (not (fx= (rd s2 (hx err)) 0))
-            (wr s2 (hx r2) -1)
-            (let* (((s3 !i64-vec) (page-read (wr (wr s2 (fmx g 0) pid) (fmx g 2) 0) g pid)))
-              (if (not (fx= (rd s3 (hx err)) 0))
-                (wr (wr s3 (fmx g 0) -1) (hx r2) -1)
-                (wr (pin (gp/dir-insert s3 pid g) g track) (hx r2) g))))))))
+    (if (or (fx< pid 2) (and (fx= (rd st (hx recov)) 0) (fx>= pid (rd st (hx npages)))))
+      (wr (set-err st (PG-ERR-CORRUPT)) (hx r2) -1)
+      (let ((f (gp/dir-find-ix st pid)))
+        (if (fx>= f 0)
+          (wr (pin st f track) (hx r2) f)
+          (let* (((s2 !i64-vec) (frame-acquire st))
+                 (g (rd s2 (hx r2))))
+            (if (not (fx= (rd s2 (hx err)) 0))
+              (wr s2 (hx r2) -1)
+              (let* (((s3 !i64-vec) (page-read (wr (wr s2 (fmx g 0) pid) (fmx g 2) 0) g pid)))
+                (if (not (fx= (rd s3 (hx err)) 0))
+                  (wr (wr s3 (fmx g 0) -1) (hx r2) -1)
+                  (wr (pin (gp/dir-insert s3 pid g) g track) (hx r2) g)))))))))
 
   ;; fetch for the page at depth of a root-to-leaf descent: when the previous descent's path entry at that depth
   ;; still names pid and its frame still holds pid, the hash directory probe is skipped (upper levels always hit).
   (def- fetch-at ((st !i64-vec) (pid i64) (track i64) (depth i64)) -> !i64-vec (!fs !fs-ro !try)
     (let* ((pe (fx+ (rx path) (fx* depth 2)))
            (hf (rd st (fx+ pe 1))))
-      (if (and (fx= (rd st pe) pid) (fx<= depth 31) (fx>= hf 0) (fx< hf (rd st (hx cap))) (fx= (rd st (fmx hf 0)) pid))
+      (if (and (fx>= pid 2) (fx< pid (rd st (hx npages))) (fx= (rd st pe) pid) (fx<= depth 31) (fx>= hf 0)
+               (fx< hf (rd st (hx cap))) (fx= (rd st (fmx hf 0)) pid))
         (wr (pin st hf track) (hx r2) hf)
         (fetch st pid track))))
 
@@ -1327,7 +1330,7 @@
       (if (or (fx<= (rd st (fx+ pb (px lsn))) (rd st (hx ckpt))) (fx= (rd st (hx nowal)) 1))
         (wal-rec (log-image st f) (wx rowadd) 5 0 m 0)
         (let ((nw (fx+ 5 (fx* m 2))) (wl (rd st (hx wblen))))
-          (if (or (errp st) (fx> (fx+ wl (fx+ nw 5)) (rx wbcap))) (set-err st (PG-ERR-WAL))
+          (if (or (errp st) (fx> (fx+ wl (fx+ nw 5)) (rx wbcap)) (fx>= (rd st (hx lsn)) (PG-FIXMAX))) (set-err st (PG-ERR-WAL))
             (let* ((p (fx+ (rx wb) wl)) (lsn (fx+ (rd st (hx lsn)) 1)) (pid (rd st (fmx f 0)))
                    ((s1 !i64-vec) (wr (wr (wr (wr (wr st p (fx+ (wx mins) (fx* nw 256))) (fx+ p 1) lsn) (fx+ p 2) pid) (fx+ p 3) m)
                                       (fx+ p 4) 0))
@@ -1566,8 +1569,8 @@
   ;; pager-checkpoint without the write-buffer flush; it also records the page count (cknp) that no-WAL mode treats
   ;; as pre-checkpoint and clears the no-WAL dirty count.
   (def- ckpt-core ((st !i64-vec)) -> !i64-vec (!fs !fs-ro !try)
-    (if (errp st)
-      st
+    (if (or (errp st) (fx>= (rd st (hx mseq)) (PG-FIXMAX)))
+      (if (errp st) st (set-err st (PG-ERR-CORRUPT)))
       (let* (((s00 !i64-vec) (wal-flush-all (if (and (fx= (rd st (hx nowal)) 1) (fx> (rd st (hx ndo)) 0)) (nowal-group st) st)))
              (lsn0 (rd s00 (hx lsn))) ((s0 !i64-vec) (wal-ensure-durable s00 lsn0))
              ((s1 !i64-vec) (if (errp s0) s0 (flush-dirty s0 0 0 (map)))) (dbfd (rd s1 (hx dbfd)))
@@ -1716,18 +1719,18 @@
                          (wb/words-fix-p p (fx+ o 8) (fx- sz 1))))
              (lsn0 (if fits0 (bytes-i64-at p (fx+ o 8)) 0)) (pid0 (if fits0 (bytes-i64-at p (fx+ o 16)) 0))
              (fits (and fits0 (wb/fixp lsn0) (wb/fixp pid0))) (lsn (if fits lsn0 0)) (pid (if fits pid0 0))
-             (nx (rd st (hx rnext)))
-             (gap (or (fx<= lsn 0) (if (fx= nx 0) (fx> lsn (fx+ (rd st (hx ckpt)) 1)) (not (fx= lsn nx))))))
+             (nx (rd st (hx rnext))) (ck (rd st (hx ckpt))) (nxl (if (fx= lsn (PG-FIXMAX)) -1 (fx+ lsn 1)))
+             (gap (or (fx<= lsn 0) (if (fx= nx 0) (or (fx< ck 0) (fx> (fx- lsn 1) ck)) (not (fx= lsn nx))))))
         (cond
           ((not fits) (set-err st (PG-ERR-WAL)))
           ((and (wb/page-rec-p ty) (or (fx< pid 2) (fx> pid 1099511627776))) (set-err st (PG-ERR-WAL)))
           (gap (set-err st (PG-ERR-WAL)))
-          ((fx<= lsn (rd st (hx ckpt))) (replay-recs (wr st (hx rnext) (fx+ lsn 1)) p (fx+ w sz) nw))
+          ((fx<= lsn ck) (replay-recs (wr st (hx rnext) nxl) p (fx+ w sz) nw))
           (t
            (let* ((ml (if (fx> lsn (rd st (hx lsn))) lsn (rd st (hx lsn))))
                   (cur-rows (rd st (hx rows))) (rdlt (wb/rec-row-delta ty))
                   (rows-bad (or (and (fx< rdlt 0) (fx< cur-rows (fx- 0 rdlt))) (and (fx> rdlt 0) (fx> cur-rows (fx- 1152921504606846975 rdlt)))))
-                  ((s1 !i64-vec) (if rows-bad (set-err st (PG-ERR-WAL)) (wr (wr (wr st (hx lsn) ml) (hx rows) (fx+ cur-rows rdlt)) (hx rnext) (fx+ lsn 1))))
+                  ((s1 !i64-vec) (if rows-bad (set-err st (PG-ERR-WAL)) (wr (wr (wr st (hx lsn) ml) (hx rows) (fx+ cur-rows rdlt)) (hx rnext) nxl)))
                   ((s2 !i64-vec)
                    (cond
                      (rows-bad s1)
