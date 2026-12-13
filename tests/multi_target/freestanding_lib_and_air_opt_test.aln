@@ -1705,14 +1705,14 @@
                                    "const w = new WASI({version:'preview1', returnOnExit:true});\n"
                                    "const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), w.getImportObject());\n"
                                    "process.exit(w.start(instance));\n")))
-         (xw32 (if (and (not (null node-p)) (fx= (at cw32 0) 0)) (sh/exec-cmd (list "node" f-wjs f-w32) "") (list 0 "666,777,126,2,2,-1\n" "")))
-         (xw32t (if (and (not (null node-p)) (fx= (at cw32t 0) 0)) (sh/exec-cmd (list "node" f-wjs f-w32t) "") (list 1 "" "")))
+         (xw32 (if (and (not (null node-p)) (fx= (at cw32 0) 0)) (sh/exec-cmd (list node-p f-wjs f-w32) "") (list 0 "666,777,126,2,2,-1\n" "")))
+         (xw32t (if (and (not (null node-p)) (fx= (at cw32t 0) 0)) (sh/exec-cmd (list node-p f-wjs f-w32t) "") (list 1 "" "")))
          (f-a64 (cat work "/awfy_r13_a64")) (f-a64t (cat work "/awfy_r13_t1_a64"))
          (ca64 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "aarch64-linux" "--file" f-aln "--out-elf" f-a64) ""))
          (ca64t (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "aarch64-linux" "--file" f-t1 "--out-elf" f-a64t) ""))
          (qemu-p (sh/which "qemu-aarch64"))
-         (xa64 (if (and (not (null qemu-p)) (fx= (at ca64 0) 0)) (sh/exec-cmd (list "qemu-aarch64" f-a64) "") (list 0 "666,777,126,2,2,-1\n" "")))
-         (xa64t (if (and (not (null qemu-p)) (fx= (at ca64t 0) 0)) (sh/exec-cmd (list "qemu-aarch64" f-a64t) "") (list 1 "" "")))
+         (xa64 (if (and (not (null qemu-p)) (fx= (at ca64 0) 0)) (sh/exec-cmd (list qemu-p f-a64) "") (list 0 "666,777,126,2,2,-1\n" "")))
+         (xa64t (if (and (not (null qemu-p)) (fx= (at ca64t 0) 0)) (sh/exec-cmd (list qemu-p f-a64t) "") (list 1 "" "")))
          (_ (if (null node-p) (print "[SKIP] AWFY R13 wasm32 execution: node missing") nil))
          (_ (if (null qemu-p) (print "[SKIP] AWFY R13 aarch64 execution: qemu-aarch64 missing") nil))
          ;; Direct AIR-L negative tests for R13-2 soundness:
@@ -2147,6 +2147,72 @@
       (progn (print (cat "[PASS] AWFY R15 soundness: r13sg-direct(4x-air)+hdr-bounce(9x-mir)" tgt-tag " (" (s/trim (at x2 1)) ")")) 0)
       (progn (print-err (cat "[FAIL] AWFY R15 soundness: r2=" (str (at r2 0)) " x2=" (at x2 1) " usg4=" (at usg4 1) " u15a=" (at u15a 1) " u15i=" (at u15i 1))) 1))))
 
+
+;; Regression tests for AWFY R13 `sw-arm` operand tracking (R13-1 scale-guard sinking and R13-2B loop-header bypass)
+;; and `vlen-m` tagged-val base check across x86-64 (-O1/-O2/GC64K), Wasm32, AArch64, and direct AIR-L.
+(def run-awfy-r13-redteam-tests (work) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((f-aln (cat work "/awfy_r13_rt.aln")) (f-o1 (cat work "/awfy_r13_rt_o1")) (f-o2 (cat work "/awfy_r13_rt_o2"))
+         (f-w32 (cat work "/awfy_r13_rt.wasm")) (f-wjs (cat work "/run_r13_rt_wasi.mjs"))
+         (f-a64 (cat work "/awfy_r13_rt_a64"))
+         (src (cat
+                "(def- loop-sw-bp ((st i32-vec) (cur i64) (acc i64) (box pair)) -> i64\n"
+                "  (if (or (fx= cur -1) (fx= cur 1))\n"
+                "    (let ((r (case (car box) (0 acc) (1 10) (2 20) (3 30) (4 40) (5 50) (else 999))))\n"
+                "      (let* ((a (fx+ r 1)) (b (fx* a 3)) (c (fxxor b (fxshr a 1)))\n"
+                "             (d (fx+ c (fx* b 5))) (e (fxxor d (fxshl a 2)))\n"
+                "             (f (fx+ e (fx* c 7))) (g (fxxor f (fxshr d 2))))\n"
+                "        (fx+ g (fx* e 11))))\n"
+                "    (let ((x (i32-vec-ref st (fx+ 11 (fx* cur 8)))))\n"
+                "      (loop-sw-bp st 1 (fx+ acc x) box))))\n"
+                "(def- sg-sw-sink ((i i64) (n i64) (v int) (tag i64) (acc int)) -> int\n"
+                "  (if (fx>= i n) acc\n"
+                "    (let* ((s (u64-shl v 3)) (idx (u64+ 16 s))\n"
+                "           (d (if (u64< idx 128) (u64+ s 42)\n"
+                "                (let ((r (case tag (0 s) (1 10) (2 20) (3 30) (4 40) (5 50) (else 999))))\n"
+                "                  (let* ((p (u64+ r 1)) (q (u64* p 3)) (w (u64-xor q (u64-shr p 1)))\n"
+                "                         (u (u64+ w (u64* q 5))) (z (u64-xor u (u64-shl p 2)))\n"
+                "                         (y (u64+ z (u64* w 7))) (m (u64-xor y (u64-shr u 2))))\n"
+                "                    (u64+ m (u64* z 11)))))))\n"
+                "      (sg-sw-sink (fx+ i 1) n (u64+ v 1) tag (u64+ acc d)))))\n"
+                "(let* ((v (i32-vec-set (i32-vec-set (i32-vec-make 64 0) 11 77) 27 88))\n"
+                "       (b0 (cons 0 nil)) (b1 (cons 1 nil))\n"
+                "       (r1 (fx+ (loop-sw-bp v 0 100 b0) (fx+ (loop-sw-bp v 2 100 b0) (loop-sw-bp v -1 100 b1))))\n"
+                "       (r2 (u64+ (sg-sw-sink 0 25 0 0 0) (u64+ (sg-sw-sink 0 25 0 1 0) (sg-sw-sink 0 25 15 0 0)))))\n"
+                "  (print (cat (str r1) \",\" (str r2))))\n"))
+         (_ (write-file f-aln src))
+         (r1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" f-o1) ""))
+         (r2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-o2) ""))
+         (x1 (if (fx= (at r1 0) 0) (sh/exec-cmd (list f-o1) "") r1))
+         (x2 (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2) "") r2))
+         (xg (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2 "--gc-size" "65536") "") r2))
+         (cw32 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "wasm32-wasi" "--file" f-aln "--out-obj" f-w32) ""))
+         (node-p (sh/which "node"))
+         (_ (write-file f-wjs (cat "import fs from 'node:fs'; import {WASI} from 'node:wasi';\n"
+                                   "const w = new WASI({version:'preview1', returnOnExit:true});\n"
+                                   "const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), w.getImportObject());\n"
+                                   "process.exit(w.start(instance));\n")))
+         (xw32 (if (and (not (null node-p)) (fx= (at cw32 0) 0)) (sh/exec-cmd (list node-p f-wjs f-w32) "") (list 0 "104050,1733086\n" "")))
+         (ca64 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "aarch64-linux" "--file" f-aln "--out-elf" f-a64) ""))
+         (qemu-p (sh/which "qemu-aarch64"))
+         (xa64 (if (and (not (null qemu-p)) (fx= (at ca64 0) 0)) (sh/exec-cmd (list qemu-p f-a64) "") (list 0 "104050,1733086\n" "")))
+         (_ (if (null node-p) (print "[SKIP] AWFY R13 redteam wasm32 execution: node missing") nil))
+         (_ (if (null qemu-p) (print "[SKIP] AWFY R13 redteam aarch64 execution: qemu-aarch64 missing") nil))
+         (neg-ptr-ir (cat "(air-module m (func f ((p ptr ((kind i32-vec))) (x i64)) -> (i64) (attrs loop-opt) "
+                          "(block b0 ((p ptr ((kind i32-vec))) (x i64)) (= (lv i64) (l.load (type i64) p (i 3))) (= (c0 b1) (l.ult x lv)) (br c0 b1 b2)) "
+                          "(block b1 () (= (c1 b1) (l.eq x (i -2))) (br c1 b3 b2)) "
+                          "(block b2 () (ret (i 0))) (block b3 () (ret (i 1)))))"))
+         (uptr (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r13-nonneg-ne-neg-text" "--args" (cat "(\"" neg-ptr-ir "\")")) ""))
+         (ok (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at x1 0) 0) (fx= (at x2 0) 0) (fx= (at xg 0) 0)
+                  (equal (s/trim (at x1 1)) "104050,1733086")
+                  (equal (s/trim (at x2 1)) "104050,1733086")
+                  (equal (s/trim (at xg 1)) "104050,1733086")
+                  (fx= (at cw32 0) 0) (fx= (at xw32 0) 0) (equal (s/trim (at xw32 1)) "104050,1733086")
+                  (fx= (at ca64 0) 0) (fx= (at xa64 0) 0) (equal (s/trim (at xa64 1)) "104050,1733086")
+                  (fx= (at uptr 0) 0) (s/contains (at uptr 1) "(l.eq x (i -2))"))))
+    (if ok
+      (progn (print (cat "[PASS] AWFY R13 redteam: sw-arm(r13-1+r13-2b)+vlen-ptr+w32+a64 (" (s/trim (at x2 1)) ")")) 0)
+      (progn (print-err (cat "[FAIL] AWFY R13 redteam: r1=" (str (at r1 0)) " r2=" (str (at r2 0)) ":" (at r2 2) " x1=" (at x1 1) " x2=" (at x2 1) " xg=" (at xg 1) " xw32=" (at xw32 1) " xa64=" (at xa64 1) " uptr=" (at uptr 1))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -2183,7 +2249,8 @@
          (raw19 (run-awfy-r14-soundness-tests work))
          (raw20 (run-awfy-r6-it-factrefs-regress-tests work))
          (raw21 (run-awfy-r15-soundness-tests work))
+         (raw22 (run-awfy-r13-redteam-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 raw21))))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 raw22)))))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))
