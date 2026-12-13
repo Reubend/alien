@@ -5514,7 +5514,14 @@ xa_be_x64_pp_try_fold_sext32_after(Ins, Nx, R2, LtM, NoMvRetP) ->
         true -> al_cons([Ins], R2);
         false -> case al_truthy(xa_be_x64_pp_r2_dead_sr_p(D, R2, LtM, NoMvRetP, 40)) of
             true -> case (Op =:= 120) of
-                true -> al_cons([[120, D2, al_nth(2, Ins), al_nth(3, Ins), al_nth(4, Ins)]], R2);
+                true ->
+                    Dp = xa_idx_disp(Ins),
+                    al_cons([
+    case (Dp =:= 0) of
+        true -> [120, D2, al_nth(2, Ins), al_nth(3, Ins)];
+        false -> [120, D2, al_nth(2, Ins), al_nth(3, Ins), Dp]
+    end
+], R2);
                 false -> al_cons([[145, 32, D2, al_nth(3, Ins)]], R2)
             end;
             false -> case ((is_list(R2) andalso R2 =/= []) andalso

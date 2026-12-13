@@ -3396,7 +3396,17 @@ def xa_be_x64_pp_try_fold_sext32_after(ins, nx, r2, lt_m, no_mv_ret_p):
         return cons([ins], r2)
     elif al_truthy(xa_be_x64_pp_r2_dead_sr_p(d, r2, lt_m, no_mv_ret_p, 40)):
         if al_num_eq(op, 120):
-            return cons([[120, d2, nth(2, ins), nth(3, ins), nth(4, ins)]], r2)
+            dp = xa_idx_disp(ins)
+            return cons(
+                [
+                    (
+                        [120, d2, nth(2, ins), nth(3, ins)]
+                        if al_num_eq(dp, 0)
+                        else [120, d2, nth(2, ins), nth(3, ins), dp]
+                    )
+                ],
+                r2
+            )
         else:
             return cons([[145, 32, d2, nth(3, ins)]], r2)
     elif (pairp(r2) and

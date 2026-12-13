@@ -5256,7 +5256,8 @@ func xaBeX64PpTryFoldSext32After(ins any, nx any, r2 any, ltM any, noMvRetP any)
 		return alCons([]any{ins}, r2)
 	} else if alTruthy(xaBeX64PpR2DeadSrP(d, r2, ltM, noMvRetP, 40)) {
 		if (op == 120) {
-			return alCons([]any{[]any{120, d2, nth(2, ins), nth(3, ins), nth(4, ins)}}, r2)
+			dp := xaIdxDisp(ins)
+			return alCons([]any{func() any { if (dp == 0) { return []any{120, d2, nth(2, ins), nth(3, ins)} }; return []any{120, d2, nth(2, ins), nth(3, ins), dp} }()}, r2)
 		} else {
 			return alCons([]any{[]any{145, 32, d2, nth(3, ins)}}, r2)
 		}

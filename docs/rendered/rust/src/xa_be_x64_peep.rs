@@ -3639,7 +3639,17 @@ fn xa_be_x64_pp_try_fold_sext32_after(ins: Val, nx: Val, r2: Val, lt_m: Val, no_
         cons(vec![ins], r2)
     } else if al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(d, r2, lt_m, no_mv_ret_p, 40))) {
         if (op == 120) {
-            cons(vec![vec![120, d2, nth(2, ins), nth(3, ins), nth(4, ins)]], r2)
+            let dp = xa_idx_disp(ins);
+            cons(
+                vec![
+                    if (dp == 0) {
+                        vec![120, d2, nth(2, ins), nth(3, ins)]
+                    } else {
+                        vec![120, d2, nth(2, ins), nth(3, ins), dp]
+                    }
+                ],
+                r2
+            )
         } else {
             cons(vec![vec![145, 32, d2, nth(3, ins)]], r2)
         }

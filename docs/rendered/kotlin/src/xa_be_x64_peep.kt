@@ -4723,7 +4723,8 @@ private fun xaBeX64PpTryFoldSext32After(ins: Any?, nx: Any?, r2: Any?, ltM: Any?
         }
         (xaBeX64PpR2DeadSrP(d, r2, ltM, noMvRetP, 40L)) != null -> {
             if (op == 120L) {
-                return Pair(listOf(listOf(120L, d2, nth(2L, ins), nth(3L, ins), nth(4L, ins))), r2)
+                val dp = xaIdxDisp(ins)
+                return Pair(listOf(if (dp == 0L) listOf(120L, d2, nth(2L, ins), nth(3L, ins)) else listOf(120L, d2, nth(2L, ins), nth(3L, ins), dp)), r2)
             } else {
                 return Pair(listOf(listOf(145L, 32L, d2, nth(3L, ins))), r2)
             }

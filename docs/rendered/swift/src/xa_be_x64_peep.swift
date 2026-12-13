@@ -4533,7 +4533,8 @@ private func xaBeX64PpTryFoldSext32After(_ ins: Any?, _ nx: Any?, _ r2: Any?, _ 
         return ([ins], r2)
     } else if (xaBeX64PpR2DeadSrP(d, r2, ltM, noMvRetP, 40)) != nil {
         if op == 120 {
-            return ([[120, d2, nth(2, ins), nth(3, ins), nth(4, ins)]], r2)
+            let dp = xaIdxDisp(ins)
+            return ([(dp == 0 ? [120, d2, nth(2, ins), nth(3, ins)] : [120, d2, nth(2, ins), nth(3, ins), dp])], r2)
         } else {
             return ([[145, 32, d2, nth(3, ins)]], r2)
         }

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 152 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 154 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_r9bm_emit/4, xa_air_opt_r9_tail_dup_fn/1, xa_air_opt_r9_untag_mparam_fn/1, xa_air_opt_r9_loadx_fast_fn/1, xa_air_opt_r9_prop_arg_len_fns/3, xa_air_opt_r10_unbox_fix_mparam_fn/1, xa_air_opt_r10_thread_hot_ult_fn/1, xa_air_opt_r10_sink_edge_alu_fn/1, xa_air_opt_r11_untag_cmp_fn/1, xa_air_opt_r11_i32_sext_shl_fn/1, xa_air_opt_r12_unbox_fix_sel_fn/1, xa_air_opt_r12_unbox_nil_mparam_fn/1, xa_air_opt_r6_post_fn/1, xa_air_opt_r10_post_mod_fns/2, xa_air_opt_r6_post_r4uf_fn/1]).
 
@@ -289,13 +289,39 @@ xa_air_r9td_term_ok_p(Tm, M, Bi, Blks, RpM) ->
             end
     end.
 
+%% True when no block parameter name in `ps` is referenced by any relational fact in `frefs`.
 % local
-% -spec xa_air_r9td_blk_ok_p(list(), integer(), any(), any(), any(), any(), any()) -> any().
-xa_air_r9td_blk_ok_p(Blks, B, Bi, Pc, It, ExtM, RpM) ->
+xa_air_r9td_ps_clean_p(Ps, Frefs) ->
+    case (Ps =:= nil orelse Ps =:= []) of
+        true -> true;
+        false -> case maps:is_key(xa_air_v_param_name(al_car(Ps)), Frefs) of
+            true -> nil;
+            false -> xa_air_r9td_ps_clean_p(al_cdr(Ps), Frefs)
+        end
+    end.
+
+%% True when no single-dst instruction in `iv[i..n-1]` is referenced by any relational fact in `frefs`.
+% local
+% -spec xa_air_r9td_iv_clean_p(list(), integer(), integer(), any()) -> any().
+xa_air_r9td_iv_clean_p(Iv, I, N, Frefs) ->
+    case (I >= N) of
+        true -> true;
+        false ->
+            D = xa_air_r4_one_dst(al_at(Iv, I)),
+            case ((not (D =:= nil orelse D =:= [])) andalso maps:is_key(D, Frefs)) of
+                true -> nil;
+                false -> xa_air_r9td_iv_clean_p(Iv, al_wrap((I + 1)), N, Frefs)
+            end
+    end.
+
+% local
+% -spec xa_air_r9td_blk_ok_p(list(), integer(), any(), any(), any(), any(), any(), any()) -> any().
+xa_air_r9td_blk_ok_p(Blks, B, Bi, Pc, It, ExtM, RpM, Frefs) ->
     Blk = al_at(Blks, B),
     Ats = xa_air_blk_attrs(Blk),
     Iv = xa_air_blk_insts(Blk),
     Ni = al_len(Iv),
+    Bnm = al_str(xa_air_blk_name(Blk)),
     Pv = maps:get(B, Pc, nil),
     case (B > 0) of
         true ->
@@ -303,7 +329,7 @@ xa_air_r9td_blk_ok_p(Blks, B, Bi, Pc, It, ExtM, RpM) ->
                 true ->
                     case (Pv >= 2) of
                         true ->
-                            case (not maps:is_key(B, It)) of
+                            case (not maps:is_key(Bnm, It)) of
                                 true ->
                                     case (not maps:is_key(B, ExtM)) of
                                         true ->
@@ -323,9 +349,17 @@ xa_air_r9td_blk_ok_p(Blks, B, Bi, Pc, It, ExtM, RpM) ->
                                                                                                 true ->
                                                                                                     case (Ni =< 3) of
                                                                                                         true ->
-                                                                                                            case al_truthy(xa_air_r9td_insts_ok_p(Iv, 0, Ni)) of
+                                                                                                            case al_truthy(xa_air_r9td_ps_clean_p(xa_air_blk_params(Blk), Frefs)) of
                                                                                                                 true ->
-                                                                                                                    xa_air_r9td_term_ok_p(xa_air_blk_term(Blk), B, Bi, Blks, RpM);
+                                                                                                                    case al_truthy(xa_air_r9td_iv_clean_p(Iv, 0, Ni, Frefs)) of
+                                                                                                                        true ->
+                                                                                                                            case al_truthy(xa_air_r9td_insts_ok_p(Iv, 0, Ni)) of
+                                                                                                                                true ->
+                                                                                                                                    xa_air_r9td_term_ok_p(xa_air_blk_term(Blk), B, Bi, Blks, RpM);
+                                                                                                                                false -> nil
+                                                                                                                            end;
+                                                                                                                        false -> nil
+                                                                                                                    end;
                                                                                                                 false -> nil
                                                                                                             end;
                                                                                                         false -> nil
@@ -455,13 +489,13 @@ xa_air_r9td_dup_preds(Preds, Blks, Mblk, Vt, Tk, Edits) ->
     end.
 
 % local
-% -spec xa_air_r9td_find(list(), integer(), integer(), any(), any(), any(), any(), any()) -> any().
-xa_air_r9td_find(Blks, B, Nb, Bi, Pc, It, ExtM, RpM) ->
+% -spec xa_air_r9td_find(list(), integer(), integer(), any(), any(), any(), any(), any(), any()) -> any().
+xa_air_r9td_find(Blks, B, Nb, Bi, Pc, It, ExtM, RpM, Frefs) ->
     case (B >= Nb) of
         true -> nil;
         false ->
-            case (not al_truthy(xa_air_r9td_blk_ok_p(Blks, B, Bi, Pc, It, ExtM, RpM))) of
-                true -> xa_air_r9td_find(Blks, al_wrap((B + 1)), Nb, Bi, Pc, It, ExtM, RpM);
+            case (not al_truthy(xa_air_r9td_blk_ok_p(Blks, B, Bi, Pc, It, ExtM, RpM, Frefs))) of
+                true -> xa_air_r9td_find(Blks, al_wrap((B + 1)), Nb, Bi, Pc, It, ExtM, RpM, Frefs);
                 false ->
                     Mblk = al_at(Blks, B),
                     Mnm = al_str(xa_air_blk_name(Mblk)),
@@ -470,7 +504,7 @@ xa_air_r9td_find(Blks, B, Nb, Bi, Pc, It, ExtM, RpM) ->
                     K = xa_list_len(Preds),
                     case ((K >= 2) andalso (K =< 36)) of
                         true -> [B, Preds];
-                        false -> xa_air_r9td_find(Blks, al_wrap((B + 1)), Nb, Bi, Pc, It, ExtM, RpM)
+                        false -> xa_air_r9td_find(Blks, al_wrap((B + 1)), Nb, Bi, Pc, It, ExtM, RpM, Frefs)
                     end
             end
     end.
@@ -495,7 +529,8 @@ xa_air_r9td_rounds(Fn, Rem) ->
                     It = xa_air_dbp_inst_tgts_blks(Blks, 0, Nb, #{}),
                     DbM = xa_air_r5ca_def_blks(Blks, 0, Nb, #{}),
                     ExtM = xa_air_r9td_ext_blks(Blks, 0, Nb, DbM, #{}),
-                    Hit = xa_air_r9td_find(Blks, 1, Nb, Bi, Pc, It, ExtM, RpM),
+                    Frefs = xa_air_uiv_fact_refs(Fn, Blks, 0, Nb, xa_air_dbp_mark_pfacts(xa_air_fn_params(Fn), #{})),
+                    Hit = xa_air_r9td_find(Blks, 1, Nb, Bi, Pc, It, ExtM, RpM, Frefs),
                     case (Hit =:= nil orelse Hit =:= []) of
                         true -> Fn;
                         false ->
@@ -631,28 +666,38 @@ xa_air_r9um_arg_uses_p(As, Pnm) ->
 
 %% Scan all uses of `pnm`: returns `(list ok sar-cnt cold-blks-map)`.
 % local
-% -spec xa_air_r9um_scan_uses_iv(list(), integer(), integer(), integer(), any(), string(), integer(), any()) -> any().
-xa_air_r9um_scan_uses_iv(Iv, I, N, B, ColdP, Pnm, Sc, CbM) ->
+% -spec xa_air_r9um_scan_uses_iv(list(), integer(), integer(), integer(), any(), string(), integer(), any(), any()) -> any().
+xa_air_r9um_scan_uses_iv(Iv, I, N, B, ColdP, Pnm, Sc, CbM, Frefs) ->
     case (I >= N) of
         true -> [true, Sc, CbM];
         false ->
             Ins = al_at(Iv, I),
             As = xa_air_inst_args(Ins),
             case (not al_truthy(xa_air_r9um_arg_uses_p(As, Pnm))) of
-                true -> xa_air_r9um_scan_uses_iv(Iv, al_wrap((I + 1)), N, B, ColdP, Pnm, Sc, CbM);
+                true -> xa_air_r9um_scan_uses_iv(Iv, al_wrap((I + 1)), N, B, ColdP, Pnm, Sc, CbM, Frefs);
                 false ->
                     Op = al_str(xa_air_inst_op(Ins)),
+                    D = xa_air_r4_one_dst(Ins),
                     case ((Op =:= "l.sar") andalso
                         (xa_list_len(As) =:= 2) andalso
-                        (not al_null(xa_air_r4_one_dst(Ins))) andalso
+                        (not (D =:= nil orelse D =:= [])) andalso
                         al_null(xa_air_inst_facts(Ins)) andalso
+                        (not maps:is_key(D, Frefs)) andalso
                         (xa_air_v_op_tag(al_nth(0, As)) =:= var) andalso
                         (xa_air_v_op_arg1(al_nth(0, As)) =:= Pnm) andalso
                         (xa_air_v_op_tag(al_nth(1, As)) =:= 'imm-i') andalso
                         (xa_air_v_op_arg1(al_nth(1, As)) =:= 3)) of
-                        true -> xa_air_r9um_scan_uses_iv(Iv, al_wrap((I + 1)), N, B, ColdP, Pnm, al_wrap((Sc + 1)), CbM);
-                        false -> case al_truthy(ColdP) of
-                            true -> xa_air_r9um_scan_uses_iv(Iv, al_wrap((I + 1)), N, B, ColdP, Pnm, Sc, al_put(CbM, B, true));
+                        true -> xa_air_r9um_scan_uses_iv(Iv, al_wrap((I + 1)), N, B, ColdP, Pnm, al_wrap((Sc + 1)), CbM, Frefs);
+                        false -> case (al_truthy(ColdP) andalso
+                            (not ((Op =:= "l.sar") andalso
+                                (xa_list_len(As) =:= 2) andalso
+                                (not (D =:= nil orelse D =:= [])) andalso
+                                al_null(xa_air_inst_facts(Ins)) andalso
+                                (xa_air_v_op_tag(al_nth(0, As)) =:= var) andalso
+                                (xa_air_v_op_arg1(al_nth(0, As)) =:= Pnm) andalso
+                                (xa_air_v_op_tag(al_nth(1, As)) =:= 'imm-i') andalso
+                                (xa_air_v_op_arg1(al_nth(1, As)) =:= 3)))) of
+                            true -> xa_air_r9um_scan_uses_iv(Iv, al_wrap((I + 1)), N, B, ColdP, Pnm, Sc, al_put(CbM, B, true), Frefs);
                             false -> [nil, 0, CbM]
                         end
                     end
@@ -660,8 +705,8 @@ xa_air_r9um_scan_uses_iv(Iv, I, N, B, ColdP, Pnm, Sc, CbM) ->
     end.
 
 % local
-% -spec xa_air_r9um_scan_uses_blks(list(), integer(), integer(), string(), integer(), any()) -> any().
-xa_air_r9um_scan_uses_blks(Blks, B, Nb, Pnm, Sc, CbM) ->
+% -spec xa_air_r9um_scan_uses_blks(list(), integer(), integer(), string(), integer(), any(), any()) -> any().
+xa_air_r9um_scan_uses_blks(Blks, B, Nb, Pnm, Sc, CbM, Frefs) ->
     case (B >= Nb) of
         true -> [true, Sc, CbM];
         false ->
@@ -673,7 +718,7 @@ xa_air_r9um_scan_uses_blks(Blks, B, Nb, Pnm, Sc, CbM) ->
                     xa_air_v_has_attr_p(Ats, "pwf-cold")
             end,
             Iv = xa_air_blk_insts(Blk),
-            R = xa_air_r9um_scan_uses_iv(Iv, 0, al_len(Iv), B, ColdP, Pnm, Sc, CbM),
+            R = xa_air_r9um_scan_uses_iv(Iv, 0, al_len(Iv), B, ColdP, Pnm, Sc, CbM, Frefs),
             case (not al_truthy(al_nth(0, R))) of
                 true -> R;
                 false ->
@@ -695,7 +740,8 @@ xa_air_r9um_scan_uses_blks(Blks, B, Nb, Pnm, Sc, CbM) ->
                                 case al_truthy(THit) of
                                     true -> al_put(al_nth(2, R), B, true);
                                     false -> al_nth(2, R)
-                                end
+                                end,
+                                Frefs
                             )
                     end
             end
@@ -775,8 +821,8 @@ xa_air_r9um_check_edges(Blks, B, Nb, Mb, Mnm, Pidx, SwM, UtM, Ec) ->
     end.
 
 % local
-% -spec xa_air_r9um_find_param(any(), integer(), integer(), string(), list(), integer(), any(), any()) -> any().
-xa_air_r9um_find_param(Ps, Idx, B, Mnm, Blks, Nb, SwM, UtM) ->
+% -spec xa_air_r9um_find_param(any(), integer(), integer(), string(), list(), integer(), any(), any(), any()) -> any().
+xa_air_r9um_find_param(Ps, Idx, B, Mnm, Blks, Nb, SwM, UtM, Frefs) ->
     case (Ps =:= nil orelse Ps =:= []) of
         true -> nil;
         false ->
@@ -784,54 +830,46 @@ xa_air_r9um_find_param(Ps, Idx, B, Mnm, Blks, Nb, SwM, UtM) ->
             Pnm = xa_air_v_param_name(P),
             Pty = al_str(xa_air_v_param_type(P)),
             Pfs = xa_air_v_param_facts(P),
-            case ((Pty =:= "i64") andalso (Pfs =:= nil orelse Pfs =:= [])) of
+            case ((Pty =:= "i64") andalso (Pfs =:= nil orelse Pfs =:= []) andalso (not maps:is_key(Pnm, Frefs))) of
                 true ->
                     Ec = xa_air_r9um_check_edges(Blks, 0, Nb, B, Mnm, Idx, SwM, UtM, 0),
                     case (Ec >= 2) of
                         true ->
-                            Ur = xa_air_r9um_scan_uses_blks(Blks, 0, Nb, Pnm, 0, #{}),
+                            Ur = xa_air_r9um_scan_uses_blks(Blks, 0, Nb, Pnm, 0, #{}, Frefs),
                             case (al_truthy(al_nth(0, Ur)) andalso (al_nth(1, Ur) >= 1)) of
                                 true -> [B, Mnm, Idx, Pnm, al_nth(2, Ur)];
-                                false -> xa_air_r9um_find_param(al_cdr(Ps), al_wrap((Idx + 1)), B, Mnm, Blks, Nb, SwM, UtM)
+                                false -> xa_air_r9um_find_param(al_cdr(Ps), al_wrap((Idx + 1)), B, Mnm, Blks, Nb, SwM, UtM, Frefs)
                             end;
-                        false -> xa_air_r9um_find_param(al_cdr(Ps), al_wrap((Idx + 1)), B, Mnm, Blks, Nb, SwM, UtM)
+                        false -> xa_air_r9um_find_param(al_cdr(Ps), al_wrap((Idx + 1)), B, Mnm, Blks, Nb, SwM, UtM, Frefs)
                     end;
-                false -> xa_air_r9um_find_param(al_cdr(Ps), al_wrap((Idx + 1)), B, Mnm, Blks, Nb, SwM, UtM)
+                false -> xa_air_r9um_find_param(al_cdr(Ps), al_wrap((Idx + 1)), B, Mnm, Blks, Nb, SwM, UtM, Frefs)
             end
     end.
 
 % local
-% -spec xa_air_r9um_find(list(), integer(), integer(), any(), any(), any(), any()) -> any().
-xa_air_r9um_find(Blks, B, Nb, Pc, It, SwM, UtM) ->
+% -spec xa_air_r9um_find(list(), integer(), integer(), any(), any(), any(), any(), any()) -> any().
+xa_air_r9um_find(Blks, B, Nb, Pc, It, SwM, UtM, Frefs) ->
     case (B >= Nb) of
         true -> nil;
         false ->
             Blk = al_at(Blks, B),
             Ats = xa_air_blk_attrs(Blk),
+            Bnm = al_str(xa_air_blk_name(Blk)),
             Pv = maps:get(B, Pc, nil),
             case ((B > 0) andalso
                 (not (Pv =:= nil orelse Pv =:= [])) andalso
                 (Pv >= 2) andalso
-                (not maps:is_key(B, It)) andalso
+                (not maps:is_key(Bnm, It)) andalso
                 (not al_truthy(xa_air_v_has_attr_p(Ats, "handler"))) andalso
                 (not al_truthy(xa_air_v_has_attr_p(Ats, "loop-header"))) andalso
                 al_pairp(xa_air_blk_params(Blk))) of
                 true ->
-                    Hit = xa_air_r9um_find_param(
-                        xa_air_blk_params(Blk),
-                        0,
-                        B,
-                        al_str(xa_air_blk_name(Blk)),
-                        Blks,
-                        Nb,
-                        SwM,
-                        UtM
-                    ),
+                    Hit = xa_air_r9um_find_param(xa_air_blk_params(Blk), 0, B, Bnm, Blks, Nb, SwM, UtM, Frefs),
                     case (not (Hit =:= nil orelse Hit =:= [])) of
                         true -> Hit;
-                        false -> xa_air_r9um_find(Blks, al_wrap((B + 1)), Nb, Pc, It, SwM, UtM)
+                        false -> xa_air_r9um_find(Blks, al_wrap((B + 1)), Nb, Pc, It, SwM, UtM, Frefs)
                     end;
-                false -> xa_air_r9um_find(Blks, al_wrap((B + 1)), Nb, Pc, It, SwM, UtM)
+                false -> xa_air_r9um_find(Blks, al_wrap((B + 1)), Nb, Pc, It, SwM, UtM, Frefs)
             end
     end.
 
@@ -1009,7 +1047,8 @@ xa_air_r9um_rounds(Fn, Rem) ->
                             Sc = xa_air_r5ua_scan_rpo(Rpo, Blks, Vt, #{}, #{}, #{}, #{}),
                             SwM = al_nth(0, Sc),
                             UtM = al_nth(1, Sc),
-                            Hit = xa_air_r9um_find(Blks, 1, Nb, Pc, It, SwM, UtM),
+                            Frefs = xa_air_uiv_fact_refs(Fn, Blks, 0, Nb, xa_air_dbp_mark_pfacts(xa_air_fn_params(Fn), #{})),
+                            Hit = xa_air_r9um_find(Blks, 1, Nb, Pc, It, SwM, UtM, Frefs),
                             case (Hit =:= nil orelse Hit =:= []) of
                                 true -> Fn;
                                 false ->
@@ -1091,8 +1130,8 @@ xa_air_r9lf_scan_add_blks(Blks, B, Nb, Am) ->
     end.
 
 % local
-% -spec xa_air_r9lf_find(list(), integer(), integer(), any(), any(), any(), any(), any()) -> any().
-xa_air_r9lf_find(Blks, B, Nb, Bi, Pc, It, UcM, Am) ->
+% -spec xa_air_r9lf_find(list(), integer(), integer(), any(), any(), any(), any(), any(), any()) -> any().
+xa_air_r9lf_find(Blks, B, Nb, Bi, Pc, It, UcM, Am, Frefs) ->
     case (B >= Nb) of
         true -> nil;
         false ->
@@ -1104,7 +1143,7 @@ xa_air_r9lf_find(Blks, B, Nb, Bi, Pc, It, UcM, Am) ->
                 al_truthy(xa_air_v_has_attr_p(Bats, "pwf-cold")) orelse
                 (not (al_str(xa_air_term_op(Tm)) =:= "br")) orelse
                 (not (xa_list_len(xa_air_term_args(Tm)) =:= 3))) of
-                true -> xa_air_r9lf_find(Blks, al_wrap((B + 1)), Nb, Bi, Pc, It, UcM, Am);
+                true -> xa_air_r9lf_find(Blks, al_wrap((B + 1)), Nb, Bi, Pc, It, UcM, Am, Frefs);
                 false ->
                     Tas = xa_air_term_args(Tm),
                     Tr = al_nth(1, Tas),
@@ -1113,7 +1152,7 @@ xa_air_r9lf_find(Blks, B, Nb, Bi, Pc, It, UcM, Am) ->
                         (xa_air_v_op_tag(Fr) =:= 'blk-ref') andalso
                         (xa_list_len(xa_air_v_op_arg2(Tr)) =:= 1) andalso
                         al_null(xa_air_v_op_arg2(Fr)))) of
-                        true -> xa_air_r9lf_find(Blks, al_wrap((B + 1)), Nb, Bi, Pc, It, UcM, Am);
+                        true -> xa_air_r9lf_find(Blks, al_wrap((B + 1)), Nb, Bi, Pc, It, UcM, Am, Frefs);
                         false ->
                             IdxOp = al_car(xa_air_v_op_arg2(Tr)),
                             Fnm = al_str(xa_air_v_op_arg1(Tr)),
@@ -1128,9 +1167,9 @@ xa_air_r9lf_find(Blks, B, Nb, Bi, Pc, It, UcM, Am) ->
                                 (not (Fi =:= al_wrap((B + 2)))) orelse
                                 (not (maps:get(Fi, Pc, nil) =:= 2)) orelse
                                 (not (maps:get(Si, Pc, nil) =:= 1)) orelse
-                                maps:is_key(Fi, It) orelse
-                                maps:is_key(Si, It)) of
-                                true -> xa_air_r9lf_find(Blks, al_wrap((B + 1)), Nb, Bi, Pc, It, UcM, Am);
+                                maps:is_key(Fnm, It) orelse
+                                maps:is_key(Snm, It)) of
+                                true -> xa_air_r9lf_find(Blks, al_wrap((B + 1)), Nb, Bi, Pc, It, UcM, Am, Frefs);
                                 false ->
                                     Fblk = al_at(Blks, Fi),
                                     Sblk = al_at(Blks, Si),
@@ -1151,6 +1190,7 @@ xa_air_r9lf_find(Blks, B, Nb, Bi, Pc, It, UcM, Am) ->
                                         (xa_list_len(Fps) =:= 1) andalso
                                         (al_str(xa_air_v_param_type(al_car(Fps))) =:= "i64") andalso
                                         al_null(xa_air_v_param_facts(al_car(Fps))) andalso
+                                        (not maps:is_key(xa_air_v_param_name(al_car(Fps)), Frefs)) andalso
                                         (al_len(Fiv) >= 1) andalso
                                         (not (Stm =:= nil orelse Stm =:= [])) andalso
                                         (al_str(xa_air_term_op(Stm)) =:= "br") andalso
@@ -1225,22 +1265,26 @@ xa_air_r9lf_find(Blks, B, Nb, Bi, Pc, It, UcM, Am) ->
                                                 true ->
                                                     case (maps:get(Ldst_1, UcM, nil) =:= 1) of
                                                         true ->
-                                                            begin
-                                                                S1 = al_at(Fiv, 1),
-                                                                Sas = xa_air_inst_args(S1),
-                                                                ((not al_null(xa_air_r4_one_dst(S1))) andalso
-                                                                    al_null(xa_air_inst_facts(S1)) andalso
-                                                                    ((al_str(xa_air_inst_op(S1)) =:= "l.sext") orelse (al_str(xa_air_inst_op(S1)) =:= "l.zext")) andalso
-                                                                    (xa_list_len(Sas) =:= 2) andalso
-                                                                    (xa_air_v_op_tag(al_nth(1, Sas)) =:= var) andalso
-                                                                    (xa_air_v_op_arg1(al_nth(1, Sas)) =:= Ldst_1))
+                                                            case (not maps:is_key(Ldst_1, Frefs)) of
+                                                                true ->
+                                                                    begin
+                                                                        S1 = al_at(Fiv, 1),
+                                                                        Sas = xa_air_inst_args(S1),
+                                                                        ((not al_null(xa_air_r4_one_dst(S1))) andalso
+                                                                            al_null(xa_air_inst_facts(S1)) andalso
+                                                                            ((al_str(xa_air_inst_op(S1)) =:= "l.sext") orelse (al_str(xa_air_inst_op(S1)) =:= "l.zext")) andalso
+                                                                            (xa_list_len(Sas) =:= 2) andalso
+                                                                            (xa_air_v_op_tag(al_nth(1, Sas)) =:= var) andalso
+                                                                            (xa_air_v_op_arg1(al_nth(1, Sas)) =:= Ldst_1))
+                                                                    end;
+                                                                false -> nil
                                                             end;
                                                         false -> nil
                                                     end;
                                                 false -> nil
                                             end,
                                             [B, Fi, Si, IdxOp, HasSx];
-                                        false -> xa_air_r9lf_find(Blks, al_wrap((B + 1)), Nb, Bi, Pc, It, UcM, Am)
+                                        false -> xa_air_r9lf_find(Blks, al_wrap((B + 1)), Nb, Bi, Pc, It, UcM, Am, Frefs)
                                     end
                             end
                     end
@@ -1264,7 +1308,8 @@ xa_air_r9lf_rounds(Fn, Rem) ->
                     It = xa_air_dbp_inst_tgts_blks(Blks, 0, Nb, #{}),
                     UcM = xa_air_r5_uc_blks(Blks, 0, Nb, #{}),
                     Am = xa_air_r9lf_scan_add_blks(Blks, 0, Nb, #{}),
-                    Hit = xa_air_r9lf_find(Blks, 0, Nb, Bi, Pc, It, UcM, Am),
+                    Frefs = xa_air_uiv_fact_refs(Fn, Blks, 0, Nb, xa_air_dbp_mark_pfacts(xa_air_fn_params(Fn), #{})),
+                    Hit = xa_air_r9lf_find(Blks, 0, Nb, Bi, Pc, It, UcM, Am, Frefs),
                     case (Hit =:= nil orelse Hit =:= []) of
                         true -> Fn;
                         false ->

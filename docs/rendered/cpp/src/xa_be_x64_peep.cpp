@@ -6495,15 +6495,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
     return al_cons(al_list(ins), r2);
   } else if (al_truthy(xa_be_x64_pp_r2_dead_sr_p(d, r2, lt_m, no_mv_ret_p, int64_t{40}))) {
     if (op == int64_t{120}) {
-      return al_cons(al_list(
-        al_list(
-          int64_t{120},
-          d2,
-          al_nth(int64_t{2}, ins),
-          al_nth(int64_t{3}, ins),
-          al_nth(int64_t{4}, ins)
-        )
-      ), r2);
+      const auto dp = xa_idx_disp(ins);
+      return al_cons(al_list(al_if((dp == int64_t{0}), [&]() { return al_list(int64_t{120}, d2, al_nth(int64_t{2}, ins), al_nth(int64_t{3}, ins)); }, [&]() { return al_list(int64_t{120}, d2, al_nth(int64_t{2}, ins), al_nth(int64_t{3}, ins), dp); })), r2);
     } else {
       return al_cons(al_list(al_list(int64_t{145}, int64_t{32}, d2, al_nth(int64_t{3}, ins))), r2);
     }

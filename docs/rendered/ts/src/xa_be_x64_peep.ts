@@ -4150,7 +4150,17 @@ function xaBeX64PpTryFoldSext32After(ins: unknown, nx: unknown, r2: unknown, ltM
     return cons([ins], r2);
   } else if (al_truthy(xaBeX64PpR2DeadSrP(d, r2, ltM, noMvRetP, 40n))) {
     if ((op === 120n)) {
-      return cons([[120n, d2, nth(2n, ins), nth(3n, ins), nth(4n, ins)]], r2);
+      const dp = xaIdxDisp(ins);
+      return cons(
+        [
+          (
+            (dp === 0n)
+              ? [120n, d2, nth(2n, ins), nth(3n, ins)]
+              : [120n, d2, nth(2n, ins), nth(3n, ins), dp]
+          )
+        ],
+        r2
+      );
     } else {
       return cons([[145n, 32n, d2, nth(3n, ins)]], r2);
     }
