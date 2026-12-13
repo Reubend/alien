@@ -1709,81 +1709,43 @@
     (paint Paint)
     (clip ClipRect))
 
-  ;; Processes strips of up to 64 rows across [by0, by1) for a solid paint, then tail-calls fill-ops-loop! with delta.
-  (def- strips-solid! ((px !i32-vec) (delta !f64-vec) (edata f64-vec) (ecnt i64) (w i64) (h i64) (bx0 i64) (bx1 i64)
-                       (bw i64) (stride i64) (sy0 i64) (by1 i64) (eo bool) (need-zero bool)
-                       (sr i64) (sg i64) (sb i64) (sa i64) (cpack i64) (opw i64) (fsa f64)
-                       (ops (list FillOp))) -> !i32-vec
-    (if (fx>= sy0 by1)
-      (fill-ops-loop! ops px delta w h)
-      (let* ((sy1 (if (fx< (fx+ sy0 64) by1) (fx+ sy0 64) by1))
-             (rh (fx- sy1 sy0))
-             ((delta !f64-vec) (if need-zero (zero-f64! delta 0 (fx* rh stride)) delta))
-             ((delta !f64-vec) (accum-edges-strip! delta edata 0 ecnt stride (fxor sy0 (fxshl sy1 28))
-                                                   (fxor bx0 (fxshl bx1 28)) (f64 sy0) (f64 sy1)))
-             ((px !i32-vec) (sweep-strip-solid! px delta stride w bx0 bw sy0 0 rh eo sr sg sb sa cpack opw fsa)))
-        (strips-solid! px delta edata ecnt w h bx0 bx1 bw stride sy1 by1 eo t sr sg sb sa cpack opw fsa ops))))
+  ;; Prepared per-op strip descriptor for O(1)-stack self-tail-recursive fill-ops-loop!.
+  (data OpWork
+    (OpSkip)
+    (OpSolid (edata f64-vec) (ecnt i64) (bx0 i64) (bx1 i64) (bw i64) (stride i64) (by0 i64) (by1 i64) (eo bool)
+             (sr i64) (sg i64) (sb i64) (sa i64) (cpack i64) (opw i64) (fsa f64))
+    (OpLinear (edata f64-vec) (ecnt i64) (bx0 i64) (bx1 i64) (bw i64) (stride i64) (by0 i64) (by1 i64) (eo bool)
+              (x0 f64) (y0 f64) (dtdx f64) (dtdy f64) (lut i64-vec) (cpl i64-vec) (spread sym))
+    (OpRadial (edata f64-vec) (ecnt i64) (bx0 i64) (bx1 i64) (bw i64) (stride i64) (by0 i64) (by1 i64) (eo bool)
+              (cx f64) (cy f64) (r f64) (r2 f64) (fx f64) (fy f64) (centered bool)
+              (lut i64-vec) (cpl i64-vec) (spread sym)))
 
-  ;; Processes strips of up to 64 rows across [by0, by1) for a linear gradient paint, then continues ops with delta.
-  (def- strips-linear! ((px !i32-vec) (delta !f64-vec) (edata f64-vec) (ecnt i64) (w i64) (h i64) (bx0 i64) (bx1 i64)
-                        (bw i64) (stride i64) (sy0 i64) (by1 i64) (eo bool) (need-zero bool)
-                        (x0 f64) (y0 f64) (dtdx f64) (dtdy f64) (lut i64-vec) (cpl i64-vec) (spread sym)
-                        (ops (list FillOp))) -> !i32-vec
-    (if (fx>= sy0 by1)
-      (fill-ops-loop! ops px delta w h)
-      (let* ((sy1 (if (fx< (fx+ sy0 64) by1) (fx+ sy0 64) by1))
-             (rh (fx- sy1 sy0))
-             ((delta !f64-vec) (if need-zero (zero-f64! delta 0 (fx* rh stride)) delta))
-             ((delta !f64-vec) (accum-edges-strip! delta edata 0 ecnt stride (fxor sy0 (fxshl sy1 28))
-                                                   (fxor bx0 (fxshl bx1 28)) (f64 sy0) (f64 sy1)))
-             ((px !i32-vec) (sweep-strip-linear! px delta stride w bx0 bw sy0 0 rh eo x0 y0 dtdx dtdy lut cpl spread)))
-        (strips-linear! px delta edata ecnt w h bx0 bx1 bw stride sy1 by1 eo t x0 y0 dtdx dtdy lut cpl spread ops))))
-
-  ;; Processes strips of up to 64 rows across [by0, by1) for a radial gradient paint, then continues ops with delta.
-  (def- strips-radial! ((px !i32-vec) (delta !f64-vec) (edata f64-vec) (ecnt i64) (w i64) (h i64) (bx0 i64) (bx1 i64)
-                        (bw i64) (stride i64) (sy0 i64) (by1 i64) (eo bool) (need-zero bool)
-                        (cx f64) (cy f64) (r f64) (r2 f64) (fx f64) (fy f64) (centered bool)
-                        (lut i64-vec) (cpl i64-vec) (spread sym) (ops (list FillOp))) -> !i32-vec
-    (if (fx>= sy0 by1)
-      (fill-ops-loop! ops px delta w h)
-      (let* ((sy1 (if (fx< (fx+ sy0 64) by1) (fx+ sy0 64) by1))
-             (rh (fx- sy1 sy0))
-             ((delta !f64-vec) (if need-zero (zero-f64! delta 0 (fx* rh stride)) delta))
-             ((delta !f64-vec) (accum-edges-strip! delta edata 0 ecnt stride (fxor sy0 (fxshl sy1 28))
-                                                   (fxor bx0 (fxshl bx1 28)) (f64 sy0) (f64 sy1)))
-             ((px !i32-vec) (sweep-strip-radial! px delta stride w bx0 bw sy0 0 rh eo
-                                                 cx cy r r2 fx fy centered lut cpl spread)))
-        (strips-radial! px delta edata ecnt w h bx0 bx1 bw stride sy1 by1 eo t cx cy r r2 fx fy centered lut cpl spread ops))))
-
-  ;; Dispatches linear gradient rendering given an already-built 256-entry packed RGBA LUT, threading delta into ops.
-  (def- dispatch-linear-lut! ((px !i32-vec) (delta !f64-vec) (edata f64-vec) (ecnt i64) (w i64) (h i64) (bx0 i64)
-                              (bx1 i64) (bw i64) (stride i64) (by0 i64) (by1 i64) (eo bool) (need-zero bool)
-                              (x0 f64) (y0 f64) (x1 f64) (y1 f64) (lut i64-vec) (spread sym)
-                              (ops (list FillOp))) -> !i32-vec
+  ;; Prepares a linear gradient OpWork descriptor from an already-built 256-entry packed RGBA LUT.
+  (def- prep-linear-lut ((edata f64-vec) (ecnt i64) (bx0 i64) (bx1 i64) (bw i64) (stride i64)
+                         (by0 i64) (by1 i64) (eo bool) (x0 f64) (y0 f64) (x1 f64) (y1 f64)
+                         (lut i64-vec) (spread sym)) -> OpWork
     (if (fx< (i64-vec-len lut) 256)
-      (fill-ops-loop! ops px delta w h)
+      (OpSkip)
       (let* ((dx (f64- x1 x0)) (dy (f64- y1 y0))
              (len2 (f64+ (f64* dx dx) (f64* dy dy))))
         (if (or (not (f64= (f64- len2 len2) 0.0)) (f64< len2 1.0e-18))
           (let* ((pw (i64-vec-ref lut 255))
                  (sa (fxand (fxshr pw 24) 255)))
-            (if (fx<= sa 0) (fill-ops-loop! ops px delta w h)
+            (if (fx<= sa 0)
+              (OpSkip)
               (let ((sr (fxand pw 255)) (sg (fxand (fxshr pw 8) 255)) (sb (fxand (fxshr pw 16) 255)))
-                (strips-solid! px delta edata ecnt w h bx0 bx1 bw stride by0 by1 eo need-zero
-                               sr sg sb sa (cp-word sr sg sb sa)
-                               (fxor -16777216 (fxand pw 16777215)) (f64 sa) ops))))
+                (OpSolid edata ecnt bx0 bx1 bw stride by0 by1 eo sr sg sb sa (cp-word sr sg sb sa)
+                         (fxor -16777216 (fxand pw 16777215)) (f64 sa)))))
           (let ((inv (f64/ 1.0 len2)))
-            (strips-linear! px delta edata ecnt w h bx0 bx1 bw stride by0 by1 eo need-zero
-                            x0 y0 (f64* dx inv) (f64* dy inv) lut
-                            (if (and (not eo) (eq spread 'pad)) (build-cp-lut lut) (i64-vec-make 0 0)) spread ops))))))
+            (OpLinear edata ecnt bx0 bx1 bw stride by0 by1 eo x0 y0 (f64* dx inv) (f64* dy inv) lut
+                      (if (and (not eo) (eq spread 'pad)) (build-cp-lut lut) (i64-vec-make 0 0)) spread))))))
 
-  ;; Dispatches radial gradient rendering given an already-built 256-entry packed RGBA LUT, threading delta into ops.
-  (def- dispatch-radial-lut! ((px !i32-vec) (delta !f64-vec) (edata f64-vec) (ecnt i64) (w i64) (h i64) (bx0 i64)
-                              (bx1 i64) (bw i64) (stride i64) (by0 i64) (by1 i64) (eo bool) (need-zero bool)
-                              (cx f64) (cy f64) (r f64) (fx f64) (fy f64) (lut i64-vec) (spread sym)
-                              (ops (list FillOp))) -> !i32-vec
+  ;; Prepares a radial gradient OpWork descriptor from an already-built 256-entry packed RGBA LUT.
+  (def- prep-radial-lut ((edata f64-vec) (ecnt i64) (bx0 i64) (bx1 i64) (bw i64) (stride i64)
+                         (by0 i64) (by1 i64) (eo bool) (cx f64) (cy f64) (r f64) (fx f64) (fy f64)
+                         (lut i64-vec) (spread sym)) -> OpWork
     (if (fx< (i64-vec-len lut) 256)
-      (fill-ops-loop! ops px delta w h)
+      (OpSkip)
       (let* ((dfx0 (f64- fx cx)) (dfy0 (f64- fy cy))
              (halved (or (not (m/f64-finite? dfx0)) (not (m/f64-finite? dfy0))))
              (dfx (if halved (f64- (f64* fx 0.5) (f64* cx 0.5)) dfx0))
@@ -1796,21 +1758,18 @@
                               (or halved (not (f64< dist r998)))))
              (fx1 (if need-clamp (f64+ cx (f64* (f64/ dfx dist) r998)) fx))
              (fy1 (if need-clamp (f64+ cy (f64* (f64/ dfy dist) r998)) fy)))
-        (strips-radial! px delta edata ecnt w h bx0 bx1 bw stride by0 by1 eo need-zero
-                        cx cy r r2 fx1 fy1 centered lut
-                        (if (and centered (not eo) (eq spread 'pad)) (build-cp-lut lut) (i64-vec-make 0 0)) spread ops))))
+        (OpRadial edata ecnt bx0 bx1 bw stride by0 by1 eo cx cy r r2 fx1 fy1 centered lut
+                  (if (and centered (not eo) (eq spread 'pad)) (build-cp-lut lut) (i64-vec-make 0 0)) spread))))
 
-  ;; Executes one FillOp reusing delta (grown on demand if undersized) and tail-continues remaining ops with delta.
-  (def- fill-one-op! ((px !i32-vec) (delta !f64-vec) (w i64) (h i64) (clip ClipRect)
-                      (ed rp/Edges) (fill-rule sym) (paint Paint) (ops (list FillOp))) -> !i32-vec
+  ;; Clamps bounds and prepares a pure OpWork descriptor for one FillOp (returns OpSkip for empty/transparent ops).
+  (def- prepare-op ((w i64) (h i64) (clip ClipRect) (ed rp/Edges) (fill-rule sym) (paint Paint)) -> OpWork
     (let* ((ecnt (rp/edges-count ed))
            (cx0 (if (fx< (cliprect-x0 clip) 0) 0 (cliprect-x0 clip)))
            (cy0 (if (fx< (cliprect-y0 clip) 0) 0 (cliprect-y0 clip)))
            (cx1 (if (fx> (cliprect-x1 clip) w) w (cliprect-x1 clip)))
            (cy1 (if (fx> (cliprect-y1 clip) h) h (cliprect-y1 clip))))
-      (if (or (fx<= w 0) (fx<= h 0) (fx> w (fx/ (i32-vec-len px) h))
-              (fx<= ecnt 0) (fx>= cx0 cx1) (fx>= cy0 cy1))
-        (fill-ops-loop! ops px delta w h)
+      (if (or (fx<= ecnt 0) (fx>= cx0 cx1) (fx>= cy0 cy1))
+        (OpSkip)
         (let* ((bx0 (loc-floor-i (rp/edges-min-x ed) cx0 cx1))
                (by0 (loc-floor-i (rp/edges-min-y ed) cy0 cy1))
                (bx1 (loc-ceil-i (rp/edges-max-x ed) cx0 cx1))
@@ -1819,70 +1778,102 @@
                (bh (fx- by1 by0))
                (eo (eq fill-rule 'evenodd)))
           (if (or (fx<= bw 0) (fx<= bh 0))
-            (fill-ops-loop! ops px delta w h)
-            (let* ((edata (rp/edges-data ed))
-                   (stride (fx+ bw 1))
-                   (max-rh (if (fx< bh 64) bh 64))
-                   (need (fx* max-rh stride))
-                   (fresh (fx< (f64-vec-len delta) need))
-                   ((delta !f64-vec) (if fresh (f64-vec-make need 0.0) delta))
-                   (nz (not fresh)))
+            (OpSkip)
+            (let ((edata (rp/edges-data ed))
+                  (stride (fx+ bw 1)))
               (match paint
                 ((PaintSolid c)
                  (let ((sa (clamp-u8 (color-a c))))
                    (if (fx<= sa 0)
-                     (fill-ops-loop! ops px delta w h)
+                     (OpSkip)
                      (let ((sr (clamp-u8 (color-r c)))
                            (sg (clamp-u8 (color-g c)))
                            (sb (clamp-u8 (color-b c))))
-                       (strips-solid! px delta edata ecnt w h bx0 bx1 bw stride by0 by1 eo nz
-                                      sr sg sb sa (cp-word sr sg sb sa)
-                                      (fxor -16777216 (fxor sr (fxor (fxshl sg 8) (fxshl sb 16)))) (f64 sa) ops)))))
+                       (OpSolid edata ecnt bx0 bx1 bw stride by0 by1 eo sr sg sb sa (cp-word sr sg sb sa)
+                                (fxor -16777216 (fxor sr (fxor (fxshl sg 8) (fxshl sb 16)))) (f64 sa))))))
                 ((PaintLinear x0 y0 x1 y1 stops spread)
-                 (dispatch-linear-lut! px delta edata ecnt w h bx0 bx1 bw stride by0 by1 eo nz
-                                       x0 y0 x1 y1 (build-grad-lut stops) spread ops))
+                 (prep-linear-lut edata ecnt bx0 bx1 bw stride by0 by1 eo x0 y0 x1 y1 (build-grad-lut stops) spread))
                 ((PaintRadial cx cy r fx fy stops spread)
-                 (dispatch-radial-lut! px delta edata ecnt w h bx0 bx1 bw stride by0 by1 eo nz
-                                       cx cy r fx fy (build-grad-lut stops) spread ops))
+                 (prep-radial-lut edata ecnt bx0 bx1 bw stride by0 by1 eo cx cy r fx fy (build-grad-lut stops) spread))
                 ((PaintLinearLut x0 y0 x1 y1 lut spread)
-                 (dispatch-linear-lut! px delta edata ecnt w h bx0 bx1 bw stride by0 by1 eo nz
-                                       x0 y0 x1 y1 lut spread ops))
+                 (prep-linear-lut edata ecnt bx0 bx1 bw stride by0 by1 eo x0 y0 x1 y1 lut spread))
                 ((PaintRadialLut cx cy r fx fy lut spread)
-                 (dispatch-radial-lut! px delta edata ecnt w h bx0 bx1 bw stride by0 by1 eo nz
-                                       cx cy r fx fy lut spread ops)))))))))
+                 (prep-radial-lut edata ecnt bx0 bx1 bw stride by0 by1 eo cx cy r fx fy lut spread)))))))))
 
-  ;; Splits at most rem FillOps from ops into (chunk, rest) so px32-fill-ops keeps O(1) call stack on Wasm32 --wasm-no-tail-call.
-  (def- split-fill-ops ((ops (list FillOp)) (rem i64) (acc (list FillOp))) -> (values (list FillOp) (list FillOp))
-    (if (or (null ops) (fx<= rem 0))
-      (values (reverse acc) ops)
-      (split-fill-ops (cdr ops) (fx- rem 1) (cons (car ops) acc))))
+  ;; Returns the starting y coordinate of an active OpWork descriptor (0 for OpSkip).
+  (def- op-work-by0 ((work OpWork)) -> i64
+    (match work
+      ((OpSkip) 0)
+      ((OpSolid _ _ _ _ _ _ by0 _ _ _ _ _ _ _ _ _) by0)
+      ((OpLinear _ _ _ _ _ _ by0 _ _ _ _ _ _ _ _ _) by0)
+      ((OpRadial _ _ _ _ _ _ by0 _ _ _ _ _ _ _ _ _ _ _ _) by0)))
 
-  ;; Iterates a bounded FillOp chunk threading one reusable delta buffer across ops with zero intermediate delta allocations.
-  (def- fill-ops-loop! ((ops (list FillOp)) (px !i32-vec) (delta !f64-vec) (w i64) (h i64)) -> !i32-vec
-    (if (null ops)
-      px
-      (let ((op (car ops)))
-        (fill-one-op! px delta w h (fillop-clip op) (fillop-edges op) (fillop-fill-rule op) (fillop-paint op) (cdr ops)))))
+  ;; Strictly self-tail-recursive strip+op engine: O(1) stack on Wasm32 --wasm-no-tail-call with zero delta reallocation.
+  (def- fill-ops-loop! ((ops (list FillOp)) (work OpWork) (sy0 i64) (need-zero bool)
+                        (px !i32-vec) (delta !f64-vec) (w i64) (h i64)) -> !i32-vec
+    (match work
+      ((OpSkip)
+       (if (null ops)
+         px
+         (let* ((op (car ops))
+                (w1 (prepare-op w h (fillop-clip op) (fillop-edges op) (fillop-fill-rule op) (fillop-paint op))))
+           (fill-ops-loop! (cdr ops) w1 (op-work-by0 w1) t px delta w h))))
+      ((OpSolid edata ecnt bx0 bx1 bw stride _by0 by1 eo sr sg sb sa cpack opw fsa)
+       (if (fx>= sy0 by1)
+         (fill-ops-loop! ops (OpSkip) 0 t px delta w h)
+         (let* ((sy1 (if (fx< (fx+ sy0 64) by1) (fx+ sy0 64) by1))
+                (rh (fx- sy1 sy0))
+                (need (fx* rh stride))
+                (fresh (fx< (f64-vec-len delta) need))
+                ((delta !f64-vec) (if fresh (f64-vec-make (fx* (if (fx< (fx- by1 sy0) 64) (fx- by1 sy0) 64) stride) 0.0) delta))
+                ((delta !f64-vec) (if (and need-zero (not fresh)) (zero-f64! delta 0 need) delta))
+                ((delta !f64-vec) (accum-edges-strip! delta edata 0 ecnt stride (fxor sy0 (fxshl sy1 28))
+                                                      (fxor bx0 (fxshl bx1 28)) (f64 sy0) (f64 sy1)))
+                ((px !i32-vec) (sweep-strip-solid! px delta stride w bx0 bw sy0 0 rh eo sr sg sb sa cpack opw fsa)))
+           (fill-ops-loop! ops work sy1 t px delta w h))))
+      ((OpLinear edata ecnt bx0 bx1 bw stride _by0 by1 eo x0 y0 dtdx dtdy lut cpl spread)
+       (if (fx>= sy0 by1)
+         (fill-ops-loop! ops (OpSkip) 0 t px delta w h)
+         (let* ((sy1 (if (fx< (fx+ sy0 64) by1) (fx+ sy0 64) by1))
+                (rh (fx- sy1 sy0))
+                (need (fx* rh stride))
+                (fresh (fx< (f64-vec-len delta) need))
+                ((delta !f64-vec) (if fresh (f64-vec-make (fx* (if (fx< (fx- by1 sy0) 64) (fx- by1 sy0) 64) stride) 0.0) delta))
+                ((delta !f64-vec) (if (and need-zero (not fresh)) (zero-f64! delta 0 need) delta))
+                ((delta !f64-vec) (accum-edges-strip! delta edata 0 ecnt stride (fxor sy0 (fxshl sy1 28))
+                                                      (fxor bx0 (fxshl bx1 28)) (f64 sy0) (f64 sy1)))
+                ((px !i32-vec) (sweep-strip-linear! px delta stride w bx0 bw sy0 0 rh eo x0 y0 dtdx dtdy lut cpl spread)))
+           (fill-ops-loop! ops work sy1 t px delta w h))))
+      ((OpRadial edata ecnt bx0 bx1 bw stride _by0 by1 eo cx cy r r2 fx fy centered lut cpl spread)
+       (if (fx>= sy0 by1)
+         (fill-ops-loop! ops (OpSkip) 0 t px delta w h)
+         (let* ((sy1 (if (fx< (fx+ sy0 64) by1) (fx+ sy0 64) by1))
+                (rh (fx- sy1 sy0))
+                (need (fx* rh stride))
+                (fresh (fx< (f64-vec-len delta) need))
+                ((delta !f64-vec) (if fresh (f64-vec-make (fx* (if (fx< (fx- by1 sy0) 64) (fx- by1 sy0) 64) stride) 0.0) delta))
+                ((delta !f64-vec) (if (and need-zero (not fresh)) (zero-f64! delta 0 need) delta))
+                ((delta !f64-vec) (accum-edges-strip! delta edata 0 ecnt stride (fxor sy0 (fxshl sy1 28))
+                                                      (fxor bx0 (fxshl bx1 28)) (f64 sy0) (f64 sy1)))
+                ((px !i32-vec) (sweep-strip-radial! px delta stride w bx0 bw sy0 0 rh eo
+                                                    cx cy r r2 fx fy centered lut cpl spread)))
+           (fill-ops-loop! ops work sy1 t px delta w h))))))
 
-  ;; Processes FillOps in bounded 32-op chunks (self-tail-recursive -> O(1) stack on Wasm32 --wasm-no-tail-call).
-  (def- fill-ops-chunks! ((ops (list FillOp)) (px !i32-vec) (w i64) (h i64) (init-n i64)) -> !i32-vec
-    (if (null ops)
-      px
-      (bind ((chunk (list FillOp)) (rest (list FillOp))) (split-fill-ops ops 32 nil)
-        (fill-ops-chunks! rest (fill-ops-loop! chunk px (f64-vec-make init-n 0.0) w h) w h init-n))))
-
-  ;; Rasterizes a list of FillOps into affine packed RGBA !i32-vec reusing a 64-row scanline delta buffer per chunk
+  ;; Rasterizes a list of FillOps into affine packed RGBA !i32-vec reusing a 64-row scanline delta buffer
   ;; (starts at min(w+1, 256)*64 doubles to keep L2/page-fault footprint small and grows on demand for wider spans).
   (def px32-fill-ops ((px !i32-vec) (w i64) (h i64) (ops (list FillOp))) -> !i32-vec
-    (if (or (null ops) (fx<= w 0) (fx<= h 0))
+    (if (or (null ops) (fx<= w 0) (fx<= h 0) (fx> w (fx/ (i32-vec-len px) h)))
       px
       (let ((init-w (if (fx< (fx+ w 1) 256) (fx+ w 1) 256)))
-        (fill-ops-chunks! ops px w h (fx* 64 init-w)))))
+        (fill-ops-loop! ops (OpSkip) 0 t px (f64-vec-make (fx* 64 init-w) 0.0) w h))))
 
   ;; Rasterizes packed Edges into affine packed RGBA !i32-vec with exact analytic AA, fill-rule, and Paint.
   (def px32-fill-edges ((px !i32-vec) (w i64) (h i64) (clip ClipRect)
                         (ed rp/Edges) (fill-rule sym) (paint Paint)) -> !i32-vec
-    (fill-one-op! px (f64-vec-make 0 0.0) w h clip ed fill-rule paint nil))
+    (if (or (fx<= w 0) (fx<= h 0) (fx> w (fx/ (i32-vec-len px) h)))
+      px
+      (let ((w1 (prepare-op w h clip ed fill-rule paint)))
+        (fill-ops-loop! nil w1 (op-work-by0 w1) nil px (f64-vec-make 0 0.0) w h))))
 
   ;; Converts packed RGBA i32-vec into an affine !u8-vec via chunked bulk copies (safe past 64 MiB string cap).
   (def- px32-to-u8-chunk-mut ((px i32-vec) (i i64) (n i64) (dst !u8-vec)) -> !u8-vec

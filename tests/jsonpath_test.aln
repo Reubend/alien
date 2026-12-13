@@ -197,7 +197,11 @@
       (ck "jval-object keeps the last name" (equal (sj (jp/jval-object (list (cons "a" (jp/JInt 1)) (cons "a" (jp/JInt 2))))) (dq "{'a':2}")))
       (ck "raw bridge round trip" (match (jp/jval-to-json (pj "{'k':[1,'v',null]}"))
                                     ((res/Ok raw) (match (jp/jval-from-json raw) ((res/Ok v) (equal (sj v) (dq "{'k':[1,'v',null]}"))) ((res/Err _) nil)))
-                                    ((res/Err _) nil))))))
+                                    ((res/Err _) nil)))
+      (ck "raw bridge depth 128 O(1)-stack" (match (jp/jval-to-json (nest 128 (jp/JNull)))
+                                              ((res/Ok raw) (match (jp/jval-from-json raw) ((res/Ok v) (jp/jval-identical? v (nest 128 (jp/JNull)))) ((res/Err _) nil)))
+                                              ((res/Err _) nil)))
+      (ck "raw bridge rejects depth 129" (match (jp/jval-to-json (nest 129 (jp/JNull))) ((res/Err e) (jp-err? e)) ((res/Ok _) nil))))))
 
 ;; ---------------------------------------------------------------------------
 ;; 2. RFC 6901 JSON Pointer
@@ -392,9 +396,12 @@
     (ck "merge depth cap is Err"
       (match (jp/jmerge-patch (jp/JNull) (nest-obj 1100)) ((res/Err e) (jp-err? e)) ((res/Ok _) nil)))))
 
+;; Tail-recursively nests k single-member objects around acc.
+(def- nest-obj-acc ((k i64) (acc jp/JVal)) -> jp/JVal
+  (if (fx<= k 0) acc (nest-obj-acc (fx- k 1) (jp/JObj (map "a" acc)))))
+
 ;; Nests k single-member objects.
-(def- nest-obj ((k i64)) -> jp/JVal
-  (if (fx<= k 0) (jp/JInt 1) (jp/JObj (map "a" (nest-obj (fx- k 1))))))
+(def- nest-obj ((k i64)) -> jp/JVal (nest-obj-acc k (jp/JInt 1)))
 
 ;; ---------------------------------------------------------------------------
 ;; 5. RFC 9535 JSONPath

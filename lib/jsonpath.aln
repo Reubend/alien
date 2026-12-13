@@ -117,43 +117,48 @@
                   (if (not (stringp kn)) (res/Err "jsonpath: object member name is not a string")
                     (from-raw-loop t (get m (car rks)) d x (cons (FkMap m (cdr rks) d kn acc1) rest))))))))))))
 
+  ;; Continuation frame for O(1)-stack JVal-to-raw-JSON conversion.
+  (data (ToRawK r)
+    (TrArr (xs (vec JVal)) (i i64) (n i64) (d i64) (acc (list r)) (cnt i64))
+    (TrObj (m (map str JVal)) (ks (list str)) (k str) (d i64) (acc (list (pair str r)))))
+
   ;; Converts v into the raw json representation, or Err for non-finite floats, malformed JBig text or > 128 levels.
-  (def (jval-to-json r) ((v JVal)) -> (res/Result r str)
-    (match (to-raw v 0 t) ((res/Ok x) (res/Ok x)) ((res/Err _) (to-raw v 0 nil))))
+  (def (jval-to-json r) ((v JVal)) -> (res/Result r str) (to-raw-loop t v 0 (cast 'json-null) nil))
 
   ;; Error text for containers nested past the json limit.
   (def- json-nest-msg () -> str "jsonpath: value nesting exceeds 128 levels")
 
-  ;; Converts v found at container depth depth.
-  (def- (to-raw r) ((v JVal) (depth i64) (fast bool)) -> (res/Result r str)
-    (match v
-      ((JNull) (res/Ok (cast 'json-null)))
-      ((JBool b) (res/Ok (cast (if b 'json-true 'json-false))))
-      ((JInt n) (res/Ok (cast n)))
-      ((JBig d) (if (lex/big-text-ok? d) (res/Ok (cast (int d))) (res/Err "jsonpath: malformed JBig digits")))
-      ((JFloat x) (if (lex/f64-finite? x) (res/Ok (cast x)) (res/Err "jsonpath: non-finite number has no JSON form")))
-      ((JStr s) (res/Ok (cast s)))
-      ((JArr xs) (if (fx>= depth 128) (res/Err (json-nest-msg)) (to-raw-vec xs 0 (len xs) (fx+ depth 1) nil 0 fast)))
-      ((JObj m)
-       (if (fx>= depth 128) (res/Err (json-nest-msg))
-         (let ((d1 (fx+ depth 1)))
-           (if (not fast)
-             (let (((m0 (!map str r)) (make-map))) (to-raw-map m (map-keys m) d1 m0))
-             (let ((ok-r (map-fold (lambda ((acc (? (map str r))) (k str) (val JVal)) -> (? (map str r))
-                                     (if (null acc) nil (match (to-raw val d1 t) ((res/Err _) nil) ((res/Ok x) (put acc k x)))))
-                                   (map) m)))
-               (if (not (null ok-r)) (res/Ok (cast ok-r)) (res/Err "")))))))))
+  ;; Fills a raw object map from reversed (key . val) pairs.
+  (def- (fill-raw-map r) ((ps (list (pair str r))) (acc (!map str r))) -> (map str r)
+    (if (null ps) acc (fill-raw-map (cdr ps) (put acc (car (car ps)) (cdr (car ps))))))
 
-  ;; Converts the elements xs[i, n) onto the reversed raw list acc, filling the final vec in one pass.
-  (def- (to-raw-vec r) ((xs (vec JVal)) (i i64) (n i64) (depth i64) (acc (list r)) (cnt i64) (fast bool)) -> (res/Result r str)
-    (if (fx>= i n)
-      (res/Ok (cast (if (fx= cnt 0) (vec) (fill-rev-vec (cdr acc) (vec-make cnt (car acc)) (fx- cnt 2)))))
-      (match (to-raw (at xs i) depth fast) ((res/Err e) (res/Err e)) ((res/Ok x) (to-raw-vec xs (fx+ i 1) n depth (cons x acc) (fx+ cnt 1) fast)))))
-
-  ;; Deterministic sorted-key error-path fallback for JObj-to-raw conversion.
-  (def- (to-raw-map r) ((m (map str JVal)) (keys (list str)) (depth i64) (acc (!map str r))) -> (res/Result r str)
-    (if (null keys) (let (((done (map str r)) acc)) (res/Ok (cast done)))
-      (match (to-raw (get m (car keys)) depth nil) ((res/Err e) (res/Err e)) ((res/Ok x) (to-raw-map m (cdr keys) depth (put acc (car keys) x))))))
+  ;; Strictly self-tail-recursive JVal-to-raw converter (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- (to-raw-loop r) ((entering bool) (v JVal) (depth i64) (x r) (ks (list (ToRawK r)))) -> (res/Result r str)
+    (cond
+      (entering
+       (match v
+         ((JNull) (to-raw-loop nil v depth (cast 'json-null) ks))
+         ((JBool b) (to-raw-loop nil v depth (cast (if b 'json-true 'json-false)) ks))
+         ((JInt n) (to-raw-loop nil v depth (cast n) ks))
+         ((JBig d) (if (lex/big-text-ok? d) (to-raw-loop nil v depth (cast (int d)) ks) (res/Err "jsonpath: malformed JBig digits")))
+         ((JFloat f) (if (lex/f64-finite? f) (to-raw-loop nil v depth (cast f) ks) (res/Err "jsonpath: non-finite number has no JSON form")))
+         ((JStr s) (to-raw-loop nil v depth (cast s) ks))
+         ((JArr xs) (cond ((fx>= depth 128) (res/Err (json-nest-msg))) ((fx= (len xs) 0) (to-raw-loop nil v depth (cast (vec)) ks))
+                          (t (to-raw-loop t (at xs 0) (fx+ depth 1) x (cons (TrArr xs 1 (len xs) (fx+ depth 1) nil 0) ks)))))
+         ((JObj m) (cond ((fx>= depth 128) (res/Err (json-nest-msg))) ((fx= (len m) 0) (to-raw-loop nil v depth (cast (map)) ks))
+                         (t (let ((keys (map-keys m))) (to-raw-loop t (get m (car keys)) (fx+ depth 1) x (cons (TrObj m (cdr keys) (car keys) (fx+ depth 1) nil) ks))))))))
+      ((null ks) (res/Ok x))
+      (t
+       (let ((rest (cdr ks)))
+         (match (car ks)
+           ((TrArr xs i n d acc cnt)
+            (let ((a1 (cons x acc)) (c1 (fx+ cnt 1)))
+              (if (fx>= i n) (to-raw-loop nil v d (cast (fill-rev-vec (cdr a1) (vec-make c1 (car a1)) (fx- c1 2))) rest)
+                (to-raw-loop t (at xs i) d x (cons (TrArr xs (fx+ i 1) n d a1 c1) rest)))))
+           ((TrObj m keys k d acc)
+            (let ((a1 (cons (cons k x) acc)))
+              (if (null keys) (let (((m0 (!map str r)) (make-map))) (to-raw-loop nil v d (cast (fill-raw-map a1 m0)) rest))
+                (to-raw-loop t (get m (car keys)) d x (cons (TrObj m (cdr keys) (car keys) d a1) rest))))))))))
 
   ;; Wraps a decoded fixnum as JInt for the direct JSON-to-JVal codec.
   (def- mk-jint ((n i64)) -> JVal (JInt n))
@@ -234,116 +239,106 @@
 
   ;; Maps a deterministic json-size negative error code to the public jval-stringify Err diagnostic.
   (def- stringify-err ((n i64)) -> (res/Result str str)
-    (cond
-      ((fx= n -1) (res/Err (json-nest-msg)))
-      ((fx= n -2) (res/Err "jsonpath: non-finite number has no JSON form"))
-      ((fx= n -3) (res/Err "jsonpath: malformed JBig digits"))
-      ((fx= n -4) (res/Err "jsonpath: string is not valid UTF-8"))
-      (t (res/Err "jsonpath: JSON text exceeds 64 MiB"))))
+    (cond ((fx= n -1) (res/Err (json-nest-msg))) ((fx= n -2) (res/Err "jsonpath: non-finite number has no JSON form"))
+          ((fx= n -3) (res/Err "jsonpath: malformed JBig digits")) ((fx= n -4) (res/Err "jsonpath: string is not valid UTF-8"))
+          (t (res/Err "jsonpath: JSON text exceeds 64 MiB"))))
+
+  ;; Work item for O(1)-stack cold error-path JSON sizing.
+  (data SzWork (SzVal (v JVal) (d i64)) (SzArr (xs (vec JVal)) (i i64) (n i64) (d i64)) (SzObj (m (map str JVal)) (ks (list str)) (d i64)))
+
+  ;; Work item for O(1)-stack single-pass JSON serialization with sibling shape hints.
+  (data EmWork (EmVal (v JVal) (d i64) (sh JShape)) (EmClose (b i64))
+    (EmArr (xs (vec JVal)) (i i64) (n i64) (d i64) (esh JShape))
+    (EmObj (m (map str JVal)) (ks (list str)) (kids (list JShape)) (first bool) (plain bool) (hinted bool) (d i64) (def-sh JShape)))
 
   ;; Runs single-pass stringify with optional sibling shape hints; falls back to json-size on error for exact codes.
   (def- stringify-pass ((v JVal) (plain bool)) -> (res/Result str str)
     (let* ((cap (match v ((JArr xs) (if (fx> (len xs) 8) 4096 256)) ((JObj m) (if (fx> (len m) 4) 1024 256)) (_ 64)))
-           ((out !strbuf) (emit-json v 0 (if plain (ShOff) (ShNone)) (strbuf-new cap))))
-      (if (fx> (strbuf-len out) (text/max-text-bytes))
-        (stringify-err (json-size v 0 0))
-        (let* ((s (strbuf-to-str out))
-               (code (if (fx= (len s) 1) (byte s 0) 0)))
-          (cond
-            ((or (fx< code 1) (fx> code 6)) (res/Ok s))
-            ((and (fx= code 6) (not plain)) (stringify-pass v t))
-            (t (stringify-err (json-size v 0 0))))))))
+           ((out !strbuf) (emit-json-loop (list (EmVal v 0 (if plain (ShOff) (ShNone)))) (strbuf-new cap))))
+      (if (fx> (strbuf-len out) (text/max-text-bytes)) (stringify-err (json-size-loop (list (SzVal v 0)) 0))
+        (let* ((s (strbuf-to-str out)) (code (if (fx= (len s) 1) (byte s 0) 0)))
+          (cond ((or (fx< code 1) (fx> code 6)) (res/Ok s)) ((and (fx= code 6) (not plain)) (stringify-pass v t))
+                (t (stringify-err (json-size-loop (list (SzVal v 0)) 0))))))))
 
   ;; Serializes v as compact JSON text (members in bytewise name order) in one pass with sibling shape hints.
   (def jval-stringify ((v JVal)) -> (res/Result str str) (stringify-pass v nil))
 
-  ;; JSON text size of v added to acc (cold error-path oracle for deterministic error precedence).
-  (def- json-size ((v JVal) (depth i64) (acc i64)) -> i64
-    (if (fx> acc (text/max-text-bytes)) -5
-      (match v
-        ((JNull) (fx+ acc 4))
-        ((JBool b) (fx+ acc (if b 4 5)))
-        ((JInt n) (fx+ acc (len (str n))))
-        ((JBig d) (if (lex/big-text-ok? d) (fx+ acc (len d)) -3))
-        ((JFloat x) (if (lex/f64-finite? x) (fx+ acc (len (f64->str x))) -2))
-        ((JStr x) (text/str-size x acc))
-        ((JArr xs) (if (fx>= depth 128) -1 (arr-size xs 0 (len xs) (fx+ depth 1) (fx+ acc (if (fx= (len xs) 0) 2 (fx+ 1 (len xs)))))))
-        ((JObj m) (if (fx>= depth 128) -1 (obj-size-sorted m (map-keys m) (fx+ depth 1) (fx+ acc (if (fx= (len m) 0) 2 (fx+ 1 (fx* 2 (len m)))))))))))
+  ;; Strictly self-tail-recursive JSON text sizer (cold error-path oracle for deterministic error precedence).
+  (def- json-size-loop ((stk (list SzWork)) (acc i64)) -> i64
+    (cond
+      ((fx< acc 0) acc) ((fx> acc (text/max-text-bytes)) -5) ((null stk) acc)
+      (t
+       (let ((rest (cdr stk)))
+         (match (car stk)
+           ((SzArr xs i n d)
+            (if (fx>= i n) (json-size-loop rest acc)
+              (json-size-loop (cons (SzVal (at xs i) d) (if (fx< (fx+ i 1) n) (cons (SzArr xs (fx+ i 1) n d) rest) rest)) acc)))
+           ((SzObj m ks d)
+            (if (null ks) (json-size-loop rest acc)
+              (let ((a1 (text/str-size (car ks) acc)))
+                (if (fx< a1 0) a1 (json-size-loop (cons (SzVal (get m (car ks)) d) (if (pairp (cdr ks)) (cons (SzObj m (cdr ks) d) rest) rest)) a1)))))
+           ((SzVal v depth)
+            (match v
+              ((JNull) (json-size-loop rest (fx+ acc 4))) ((JBool b) (json-size-loop rest (fx+ acc (if b 4 5))))
+              ((JInt n) (json-size-loop rest (fx+ acc (len (str n)))))
+              ((JBig d) (if (lex/big-text-ok? d) (json-size-loop rest (fx+ acc (len d))) -3))
+              ((JFloat x) (if (lex/f64-finite? x) (json-size-loop rest (fx+ acc (len (f64->str x)))) -2))
+              ((JStr x) (json-size-loop rest (text/str-size x acc)))
+              ((JArr xs) (if (fx>= depth 128) -1 (let ((n (len xs))) (json-size-loop (if (fx= n 0) rest (cons (SzArr xs 0 n (fx+ depth 1)) rest)) (fx+ acc (if (fx= n 0) 2 (fx+ 1 n)))))))
+              ((JObj m) (if (fx>= depth 128) -1 (let ((n (len m))) (json-size-loop (if (fx= n 0) rest (cons (SzObj m (map-keys m) (fx+ depth 1)) rest)) (fx+ acc (if (fx= n 0) 2 (fx+ 1 (fx* 2 n)))))))))))))))
 
-  ;; Adds the sizes of the elements xs[i, n).
-  (def- arr-size ((xs (vec JVal)) (i i64) (n i64) (depth i64) (acc i64)) -> i64
-    (if (or (fx>= i n) (fx< acc 0)) acc (arr-size xs (fx+ i 1) n depth (json-size (at xs i) depth acc))))
+  ;; Builds the EmObj + EmClose stack prefix for a non-empty JObj with optional sibling shape hint.
+  (def- emit-obj-work ((m (map str JVal)) (depth i64) (shape JShape) (rest (list EmWork))) -> (list EmWork)
+    (let ((d1 (fx+ depth 1)) (r1 (cons (EmClose 125) rest)))
+      (match shape
+        ((ShObj kl pl ks kids)
+         (if (fx= (len m) kl) (cons (EmObj m ks kids t pl t d1 (ShNone)) r1)
+           (let ((ks2 (map-keys m))) (cons (EmObj m ks2 nil t (plain-keys? ks2) nil d1 (ShNone)) r1))))
+        ((ShOff) (let ((ks2 (map-keys m))) (cons (EmObj m ks2 nil t (plain-keys? ks2) nil d1 (ShOff)) r1)))
+        (_ (let ((ks2 (map-keys m))) (cons (EmObj m ks2 nil t (plain-keys? ks2) nil d1 (ShNone)) r1))))))
 
-  ;; Adds member sizes in canonical sorted key order so error precedence is exact.
-  (def- obj-size-sorted ((m (map str JVal)) (ks (list str)) (depth i64) (acc i64)) -> i64
-    (if (or (null ks) (fx< acc 0)) acc
-      (let ((a1 (text/str-size (car ks) acc)))
-        (obj-size-sorted m (cdr ks) depth (if (fx< a1 0) a1 (json-size (get m (car ks)) depth a1))))))
-
-  ;; Writes the JSON text of v into out in one pass with sibling shape hints and inline error codes 1..6.
-  (def- emit-json ((v JVal) (depth i64) (shape JShape) (out !strbuf)) -> !strbuf
-    (match v
-      ((JNull) (strbuf-push-str! out "null"))
-      ((JBool b) (strbuf-push-str! out (if b "true" "false")))
-      ((JInt n) (strbuf-push-i64! out n))
-      ((JBig d) (if (lex/big-text-ok? d) (strbuf-push-str! out d) (emit-fail out 3)))
-      ((JFloat x) (if (lex/f64-finite? x) (strbuf-push-str! out (f64->str x)) (emit-fail out 2)))
-      ((JStr x) (emit-jstr x out))
-      ((JArr xs)
-       (cond
-         ((fx>= depth 128) (emit-fail out 1))
-         ((fx= (len xs) 0) (strbuf-push-str! out "[]"))
-         (t
-          (let* ((esh (match shape
-                        ((ShArr e) e) ((ShOff) (ShOff))
-                        (_ (if (fx< (len xs) 2) (ShNone)
-                             (bind ((e JShape) (_r i64))
-                                   (jshape-of (at xs 0) (fx+ depth 1) 8 (if (fx< (len xs) 32) (fx* 8 (len xs)) 256)) e)))))
-                 ((o1 !strbuf) (emit-elems xs 0 (len xs) (fx+ depth 1) esh (strbuf-push-byte! out 91))))
-            (if (fx= (strbuf-len o1) 1) o1 (strbuf-push-byte! o1 93))))))
-      ((JObj m)
-       (cond
-         ((fx>= depth 128) (emit-fail out 1))
-         ((fx= (len m) 0) (strbuf-push-str! out "{}"))
-         (t
-          (match shape
-            ((ShObj kl pl ks kids)
-             (if (fx= (len m) kl)
-               (let (((o1 !strbuf) (emit-members-json m ks kids t pl t (fx+ depth 1) (ShNone) (strbuf-push-byte! out 123))))
-                 (if (fx= (strbuf-len o1) 1) o1 (strbuf-push-byte! o1 125)))
-               (emit-obj-unhinted m depth (ShNone) out)))
-            ((ShOff) (emit-obj-unhinted m depth (ShOff) out))
-            (_ (emit-obj-unhinted m depth (ShNone) out))))))))
-
-  ;; Emits a non-empty JObj without a matching shape hint by sorting its keys once.
-  (def- emit-obj-unhinted ((m (map str JVal)) (depth i64) (child-sh JShape) (out !strbuf)) -> !strbuf
-    (let* ((ks (map-keys m)) (pl (plain-keys? ks))
-           ((o1 !strbuf) (emit-members-json m ks nil t pl nil (fx+ depth 1) child-sh (strbuf-push-byte! out 123))))
-      (if (fx= (strbuf-len o1) 1) o1 (strbuf-push-byte! o1 125))))
-
-  ;; Writes the elements xs[i, n) separated by commas, aborting early on failure code or > 64 MiB.
-  (def- emit-elems ((xs (vec JVal)) (i i64) (n i64) (depth i64) (esh JShape) (out !strbuf)) -> !strbuf
-    (if (fx>= i n) out
-      (let* (((o1 !strbuf) (if (fx= i 0) out (strbuf-push-byte! out 44)))
-             ((o2 !strbuf) (emit-json (at xs i) depth esh o1))
-             (ol (strbuf-len o2)))
-        (cond ((fx= ol 1) o2) ((fx> ol 67108864) (emit-fail o2 5)) (t (emit-elems xs (fx+ i 1) n depth esh o2))))))
-
-  ;; Writes "name":value members separated by commas; hinted runs confirm key presence via single null check.
-  (def- emit-members-json ((m (map str JVal)) (ks (list str)) (kids (list JShape)) (first bool) (plain bool)
-                           (hinted bool) (depth i64) (def-sh JShape) (out !strbuf)) -> !strbuf
-    (if (null ks) out
-      (let* ((k (car ks)) ((val (? JVal)) (get m k)))
-        (if (null val) (emit-fail out 6)
-          (let* (((o1 !strbuf) (cond (plain (if first (strbuf-push-byte! out 34) (strbuf-push-u16! out 8748)))
-                                     (first out) (t (strbuf-push-byte! out 44))))
-                 ((o2 !strbuf) (if plain (strbuf-push-u16! (strbuf-push-str! o1 k) 14882)
-                                 (let (((oq !strbuf) (emit-jstr k o1))) (if (fx= (strbuf-len oq) 1) oq (strbuf-push-byte! oq 58))))))
-            (if (and (not plain) (fx= (strbuf-len o2) 1)) o2
-              (let* (((o3 !strbuf) (emit-json val depth (if (and hinted (pairp kids)) (car kids) def-sh) o2))
-                     (ol3 (strbuf-len o3)))
-                (cond ((fx= ol3 1) o3) ((fx> ol3 67108864) (emit-fail o3 5))
-                      (t (emit-members-json m (cdr ks) (if (pairp kids) (cdr kids) nil) nil plain hinted depth def-sh o3))))))))))
+  ;; Strictly self-tail-recursive single-pass JSON emitter with sibling shape hints and inline error codes 1..6.
+  (def- emit-json-loop ((stk (list EmWork)) (out !strbuf)) -> !strbuf
+    (cond
+      ((fx> (strbuf-len out) 67108864) (emit-fail out 5))
+      ((null stk) out)
+      (t
+       (let ((rest (cdr stk)))
+         (match (car stk)
+           ((EmClose b) (emit-json-loop rest (strbuf-push-byte! out b)))
+           ((EmArr xs i n d esh)
+            (if (fx>= i n) (emit-json-loop rest out)
+              (emit-json-loop (cons (EmVal (at xs i) d esh) (if (fx< (fx+ i 1) n) (cons (EmArr xs (fx+ i 1) n d esh) rest) rest))
+                              (if (fx= i 0) out (strbuf-push-byte! out 44)))))
+           ((EmObj m ks kids first plain hinted d def-sh)
+            (if (null ks) (emit-json-loop rest out)
+              (let* ((k (car ks)) ((val (? JVal)) (get m k)))
+                (if (null val) (emit-fail out 6)
+                  (let* (((o1 !strbuf) (cond (plain (if first (strbuf-push-byte! out 34) (strbuf-push-u16! out 8748)))
+                                             (first out) (t (strbuf-push-byte! out 44))))
+                         ((o2 !strbuf) (if plain (strbuf-push-u16! (strbuf-push-str! o1 k) 14882)
+                                         (let (((oq !strbuf) (emit-jstr k o1))) (if (fx= (strbuf-len oq) 1) oq (strbuf-push-byte! oq 58))))))
+                    (if (and (not plain) (fx= (strbuf-len o2) 1)) o2
+                      (emit-json-loop (cons (EmVal val d (if (and hinted (pairp kids)) (car kids) def-sh))
+                                            (if (pairp (cdr ks)) (cons (EmObj m (cdr ks) (if (pairp kids) (cdr kids) nil) nil plain hinted d def-sh) rest) rest)) o2)))))))
+           ((EmVal v depth shape)
+            (match v
+              ((JNull) (emit-json-loop rest (strbuf-push-str! out "null")))
+              ((JBool b) (emit-json-loop rest (strbuf-push-str! out (if b "true" "false"))))
+              ((JInt n) (emit-json-loop rest (strbuf-push-i64! out n)))
+              ((JBig d) (if (lex/big-text-ok? d) (emit-json-loop rest (strbuf-push-str! out d)) (emit-fail out 3)))
+              ((JFloat x) (if (lex/f64-finite? x) (emit-json-loop rest (strbuf-push-str! out (f64->str x))) (emit-fail out 2)))
+              ((JStr x) (let (((o1 !strbuf) (emit-jstr x out))) (if (fx= (strbuf-len o1) 1) o1 (emit-json-loop rest o1))))
+              ((JArr xs)
+               (cond ((fx>= depth 128) (emit-fail out 1))
+                     ((fx= (len xs) 0) (emit-json-loop rest (strbuf-push-str! out "[]")))
+                     (t (let ((esh (match shape ((ShArr e) e) ((ShOff) (ShOff))
+                                     (_ (if (fx< (len xs) 2) (ShNone) (bind ((e JShape) (_r i64)) (jshape-of (at xs 0) (fx+ depth 1) 8 (if (fx< (len xs) 32) (fx* 8 (len xs)) 256)) e))))))
+                          (emit-json-loop (cons (EmArr xs 0 (len xs) (fx+ depth 1) esh) (cons (EmClose 93) rest)) (strbuf-push-byte! out 91))))))
+              ((JObj m)
+               (cond ((fx>= depth 128) (emit-fail out 1))
+                     ((fx= (len m) 0) (emit-json-loop rest (strbuf-push-str! out "{}")))
+                     (t (emit-json-loop (emit-obj-work m depth shape rest) (strbuf-push-byte! out 123))))))))))))
 
   ;; ---- Equality and ordering ----
 

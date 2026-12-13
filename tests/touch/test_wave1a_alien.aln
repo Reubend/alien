@@ -415,11 +415,15 @@
 ;; 5. Wire codecs (AMBP, AMEV, AMEF, AMMQ, AMMR, AMST) + UTF-8 NUL & emoji
 ;; ---------------------------------------------------------------------------
 
+;; Tail-recursively wrap acc in d levels of AmstList for O(1)-stack cap testing.
+(def- deep-amst-acc ((d i64) (acc cod/AmstVal)) -> cod/AmstVal
+  (if (<= d 0)
+    acc
+    (deep-amst-acc (- d 1) (cod/AmstList (list acc)))))
+
 ;; Build deeply nested AmstList of depth d for cap testing.
 (def- deep-amst ((d i64)) -> cod/AmstVal
-  (if (<= d 0)
-    (cod/AmstNil)
-    (cod/AmstList (list (deep-amst (- d 1))))))
+  (deep-amst-acc d (cod/AmstNil)))
 
 ;; Verify all 6 wire protocol codecs with embedded NUL, emoji UTF-8, and error checks.
 (def- test-codecs () -> i64
@@ -533,6 +537,15 @@
               (match (cod/amstpacket-val spkt-neg)
                 ((cod/AmstI59 v) (assert-eq v -1 "amst negative non-2^32-multiple -1 round-trip"))
                 (_ (assert-true nil "amst -1 wrong ctor")))))))
+        (match (cod/encode-amst (cod/make-amstpacket (cod/amsd-hash desc) desc (deep-amst 63)))
+          ((res/Err e) (assert-true nil (cat "enc amst depth-64 err " (str e))))
+          ((res/Ok bs64)
+           (match (cod/decode-amst bs64)
+             ((res/Err e) (assert-true nil (cat "dec amst depth-64 err " (str e))))
+             ((res/Ok spkt64)
+              (match (cod/encode-amst spkt64)
+                ((res/Err e) (assert-true nil (cat "re-enc amst depth-64 err " (str e))))
+                ((res/Ok bs64-2) (assert-true (equal bs64 bs64-2) "amst depth-64 O(1)-stack round-trip")))))))
         (match (cod/encode-amst (cod/make-amstpacket (cod/amsd-hash desc) desc (deep-amst 66)))
           ((res/Ok _) (assert-true nil "amst depth > 64 should fail"))
           ((res/Err e) (assert-eq e (p/AM-ERR-STATE-TOO-LARGE) "amst depth cap err"))))
