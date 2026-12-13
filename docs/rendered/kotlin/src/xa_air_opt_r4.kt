@@ -310,34 +310,38 @@ private fun xaAirR4sb0DisjP(ks: Any?, m: Any?): Any? {
 }
 
 private fun xaAirR4sb0SubSubset(blocks: List<Any?>, b: Long, nb: Long, tset: Any?, subM: Any?, acc: Any?): Any? {
-    if (b >= nb) {
-        return xaAirListToVec(reverse(acc))
-    } else if (!tset.containsKey(b)) {
-        return xaAirR4sb0SubSubset(blocks, b + 1L, nb, tset, subM, Pair(blocks[b.toInt()], acc))
-    } else {
-        val blk = blocks[b.toInt()]
-        val tm = xaAirBlkTerm(blk)
-        val iv1 = xaAirR2rlSubInsts(xaAirBlkInsts(blk), subM)
-        val tm1 = run {
-            if (tm == null) {
-                null
-            } else {
-                xaAirMkTerm(
-                    xaAirTermOp(tm),
-                    xaAirOptSubstOps(xaAirTermArgs(tm), subM, null),
-                    xaAirTermSrc(tm),
-                    xaAirTermAttrs(tm)
-                )
-            }
+    when {
+        b >= nb -> {
+            return xaAirListToVec(reverse(acc))
         }
-        return xaAirR4sb0SubSubset(
-            blocks,
-            b + 1L,
-            nb,
-            tset,
-            subM,
-            Pair(xaAirMkBlk(b, xaAirBlkName(blk), xaAirBlkParams(blk), iv1, tm1, xaAirBlkAttrs(blk)), acc)
-        )
+        !tset.containsKey(b) -> {
+            return xaAirR4sb0SubSubset(blocks, b + 1L, nb, tset, subM, Pair(blocks[b.toInt()], acc))
+        }
+        else -> {
+            val blk = blocks[b.toInt()]
+            val tm = xaAirBlkTerm(blk)
+            val iv1 = xaAirR2rlSubInsts(xaAirBlkInsts(blk), subM)
+            val tm1 = run {
+                if (tm == null) {
+                    null
+                } else {
+                    xaAirMkTerm(
+                        xaAirTermOp(tm),
+                        xaAirOptSubstOps(xaAirTermArgs(tm), subM, null),
+                        xaAirTermSrc(tm),
+                        xaAirTermAttrs(tm)
+                    )
+                }
+            }
+            return xaAirR4sb0SubSubset(
+                blocks,
+                b + 1L,
+                nb,
+                tset,
+                subM,
+                Pair(xaAirMkBlk(b, xaAirBlkName(blk), xaAirBlkParams(blk), iv1, tm1, xaAirBlkAttrs(blk)), acc)
+            )
+        }
     }
 }
 
@@ -506,21 +510,25 @@ private fun xaAirR4d2FindBackedge(blocks: List<Any?>, b: Long, nb: Long, hnm: An
         val tm = xaAirBlkTerm(blk)
         if (tm != null && xaAirTermOp(tm).toString() == "jump") {
             val bref = xaAirTermArgs(tm).first
-            if (!(xaAirVOpArg1(bref).toString() == hnm)) {
-                return xaAirR4d2FindBackedge(blocks, b + 1L, nb, hnm, pidx, l0Nm, step, found)
-            } else if (found != null) {
-                return "multi"
-            } else {
-                val bargs = xaAirVOpArg2(bref)
-                val iv = xaAirBlkInsts(blk)
-                val ak = if (pidx < xaListLen(bargs)) nth(pidx, bargs) else null
-                val ok = (ak != null &&
-                    xaAirVOpTag(ak) == "var" &&
-                    (xaAirR4d2IsFixSubP(iv, xaAirVOpArg1(ak), l0Nm, step)) != null)
-                if (ok != null) {
-                    return xaAirR4d2FindBackedge(blocks, b + 1L, nb, hnm, pidx, l0Nm, step, Pair(b, bargs))
-                } else {
+            when {
+                !(xaAirVOpArg1(bref).toString() == hnm) -> {
+                    return xaAirR4d2FindBackedge(blocks, b + 1L, nb, hnm, pidx, l0Nm, step, found)
+                }
+                found != null -> {
                     return "multi"
+                }
+                else -> {
+                    val bargs = xaAirVOpArg2(bref)
+                    val iv = xaAirBlkInsts(blk)
+                    val ak = if (pidx < xaListLen(bargs)) nth(pidx, bargs) else null
+                    val ok = (ak != null &&
+                        xaAirVOpTag(ak) == "var" &&
+                        (xaAirR4d2IsFixSubP(iv, xaAirVOpArg1(ak), l0Nm, step)) != null)
+                    if (ok != null) {
+                        return xaAirR4d2FindBackedge(blocks, b + 1L, nb, hnm, pidx, l0Nm, step, Pair(b, bargs))
+                    } else {
+                        return "multi"
+                    }
                 }
             }
         } else {
@@ -750,6 +758,11 @@ private fun xaAirR4d2Match(fn: Any?, fnNames: Any?): Any? {
                                 fn,
                                 blocks,
                                 xaAirR4jtPnames(xaAirBlkParams(b0), (emptyMap() + (l0Nm to true)))
+                            )) != null &&
+                            (xaAirR2uFactsCleanP(
+                                fn,
+                                blocks,
+                                (xaAirR2eqDset(mapKeys(bset), blocks, emptyMap(), emptyMap())).first
                             )) != null)
                         val sl = if (beOk != null) xaAirR4d2MatchSlow(rblk, recId, blocks, nb, bi, predsM, fname, np, nrets, pidx, lsubNm, kval) else null
                         if (sl == null || it.containsKey((xaAirBlkName(blocks[(nth(0L, sl)).toInt()])).toString())) {
@@ -1103,19 +1116,11 @@ fun xaAirOptR4SpecRecD2Fns(fns: Any?): Any? {
     return xaAirR4d2ModLoop(fns, xaAirR4d2FnNames(fns, emptyMap()), null)
 }
 
+// Fail-closed barrier check: true for any call, store, alloc, GC, atomic, volatile, or unknown instruction.
 private fun xaAirR4sdStoreP(ins: Any?): Any? {
     val op = xaAirInstOp(ins).toString()
-    return (op == "l.store" ||
-        op == "l.storex" ||
-        op == "v.store" ||
-        op == "call" ||
-        op == "call.u" ||
-        op == "call.ind" ||
-        op == "call.rt" ||
-        op == "l.alloc" ||
-        op == "l.gc.wb" ||
-        op == "l.atomic.cas" ||
-        op == "l.atomic.rmw")
+    val info = xaAirOpInfo(op)
+    return (info == null || xaAirVAnyCallOpP(op) != null || !((nth(4L, info) and 222L) == 0L))
 }
 
 private fun xaAirR4ssNegCmpOp(op: String): Any? {
@@ -1306,23 +1311,31 @@ private fun xaAirR4ssScanBlks(fn: Any?, vt: Any?, blocks: List<Any?>, b: Long, n
 }
 
 private fun xaAirR4ssBlkWritesP(iv: List<Any?>, i: Long, n: Long): Any? {
-    if (i >= n) {
-        return null
-    } else if (xaAirR4sdStoreP(iv[i.toInt()]) != null) {
-        return true
-    } else {
-        return xaAirR4ssBlkWritesP(iv, i + 1L, n)
+    when {
+        i >= n -> {
+            return null
+        }
+        xaAirR4sdStoreP(iv[i.toInt()]) != null -> {
+            return true
+        }
+        else -> {
+            return xaAirR4ssBlkWritesP(iv, i + 1L, n)
+        }
     }
 }
 
 // True when no instruction in `iv[lo .. hi - 1]` writes memory or calls.
 private fun xaAirR4ssRangeCleanP(iv: List<Any?>, lo: Long, hi: Long): Any? {
-    if (lo >= hi) {
-        return true
-    } else if (xaAirR4sdStoreP(iv[lo.toInt()]) != null) {
-        return null
-    } else {
-        return xaAirR4ssRangeCleanP(iv, lo + 1L, hi)
+    when {
+        lo >= hi -> {
+            return true
+        }
+        xaAirR4sdStoreP(iv[lo.toInt()]) != null -> {
+            return null
+        }
+        else -> {
+            return xaAirR4ssRangeCleanP(iv, lo + 1L, hi)
+        }
     }
 }
 
@@ -2649,11 +2662,7 @@ private fun xaAirR4jpSub(wl: Any?, mid: Long, jid: Long, blocks: List<Any?>, bi:
                                 fuel - 1L
                             )
                         }
-                        (top == "ret" ||
-                            top == "tailcall" ||
-                            top == "tailcall.ind" ||
-                            tm == null ||
-                            xaAirR4spHasSwarmP(xaAirTermArgs(tm)) != null) -> {
+                        (tm == null || !(top == "jump" || top == "br") || xaAirR4spHasSwarmP(xaAirTermArgs(tm)) != null) -> {
                             return listOf(null, tset, exits, traps)
                         }
                         else -> {
@@ -2694,12 +2703,16 @@ private fun xaAirR4jpMemI(xs: Any?, v: Long): Any? {
 }
 
 private fun xaAirR4jpPredsOk(bids: Any?, jid: Long, tset: Any?, predsM: Any?): Any? {
-    if (bids == null) {
-        return true
-    } else if ((xaAirR4jpPsIn(predsM[bids.first], jid, tset)) != null) {
-        return xaAirR4jpPredsOk(bids.second, jid, tset, predsM)
-    } else {
-        return null
+    when {
+        bids == null -> {
+            return true
+        }
+        (xaAirR4jpPsIn(predsM[bids.first], jid, tset)) != null -> {
+            return xaAirR4jpPredsOk(bids.second, jid, tset, predsM)
+        }
+        else -> {
+            return null
+        }
     }
 }
 
@@ -2725,7 +2738,19 @@ private fun xaAirR4jpUsesInP(bids: Any?, blocks: List<Any?>, v: Any?): Any? {
         val iv = xaAirBlkInsts(blk)
         val tm = xaAirBlkTerm(blk)
         val u0 = xaAirR4jpIvUses(iv, 0L, iv.size, v)
-        val u1 = if (u0 != null) true else if (tm == null) null else (xaAirR4CollectVarsOps(xaAirTermArgs(tm), emptyMap())).containsKey(v)
+        val u1 = run {
+            when {
+                u0 != null -> {
+                    true
+                }
+                tm == null -> {
+                    null
+                }
+                else -> {
+                    (xaAirR4CollectVarsOps(xaAirTermArgs(tm), emptyMap())).containsKey(v)
+                }
+            }
+        }
         if (u1 != null) {
             return true
         } else {
@@ -2735,24 +2760,33 @@ private fun xaAirR4jpUsesInP(bids: Any?, blocks: List<Any?>, v: Any?): Any? {
 }
 
 private fun xaAirR4jpIvUses(iv: List<Any?>, i: Long, n: Long, v: Any?): Any? {
-    if (i >= n) {
-        return null
-    } else if ((xaAirR4InstVars(iv[i.toInt()], emptyMap())).containsKey(v)) {
-        return true
-    } else {
-        return xaAirR4jpIvUses(iv, i + 1L, n, v)
+    when {
+        i >= n -> {
+            return null
+        }
+        (xaAirR4InstVars(iv[i.toInt()], emptyMap())).containsKey(v) -> {
+            return true
+        }
+        else -> {
+            return xaAirR4jpIvUses(iv, i + 1L, n, v)
+        }
     }
 }
 
 private fun xaAirR4jpUsesDomByM(blocks: List<Any?>, b: Long, nb: Long, jid: Long, mid: Long, tset: Any?, idom: Any?, v: Any?): Any? {
-    if (b >= nb) {
-        return true
-    } else if (b == jid || tset.containsKey(b) || !((xaAirR4jpUsesInP(listOf(b), blocks, v)) != null)) {
-        return xaAirR4jpUsesDomByM(blocks, b + 1L, nb, jid, mid, tset, idom, v)
-    } else if ((xaAirR1DomP(mid, b, idom, nb)) != null) {
-        return xaAirR4jpUsesDomByM(blocks, b + 1L, nb, jid, mid, tset, idom, v)
-    } else {
-        return null
+    when {
+        b >= nb -> {
+            return true
+        }
+        (b == jid || tset.containsKey(b) || !((xaAirR4jpUsesInP(listOf(b), blocks, v)) != null)) -> {
+            return xaAirR4jpUsesDomByM(blocks, b + 1L, nb, jid, mid, tset, idom, v)
+        }
+        (xaAirR1DomP(mid, b, idom, nb)) != null -> {
+            return xaAirR4jpUsesDomByM(blocks, b + 1L, nb, jid, mid, tset, idom, v)
+        }
+        else -> {
+            return null
+        }
     }
 }
 
@@ -2874,14 +2908,19 @@ private fun xaAirR4jpFind(fn: Any?, blocks: List<Any?>, jid: Long, nb: Long, bi:
 }
 
 private fun xaAirR4jpUsesOutsideP(blocks: List<Any?>, b: Long, nb: Long, jid: Long, tset: Any?, v: Any?): Any? {
-    if (b >= nb) {
-        return null
-    } else if (b == jid || tset.containsKey(b)) {
-        return xaAirR4jpUsesOutsideP(blocks, b + 1L, nb, jid, tset, v)
-    } else if ((xaAirR4jpUsesInP(listOf(b), blocks, v)) != null) {
-        return true
-    } else {
-        return xaAirR4jpUsesOutsideP(blocks, b + 1L, nb, jid, tset, v)
+    when {
+        b >= nb -> {
+            return null
+        }
+        (b == jid || tset.containsKey(b)) -> {
+            return xaAirR4jpUsesOutsideP(blocks, b + 1L, nb, jid, tset, v)
+        }
+        (xaAirR4jpUsesInP(listOf(b), blocks, v)) != null -> {
+            return true
+        }
+        else -> {
+            return xaAirR4jpUsesOutsideP(blocks, b + 1L, nb, jid, tset, v)
+        }
     }
 }
 
@@ -3206,24 +3245,28 @@ private fun xaAirR4jtPnames(ps: Any?, acc: Any?): Any? {
 }
 
 private fun xaAirR4jtNoEsc(blocks: List<Any?>, b: Long, nb: Long, jid: Long, dset: Any?): Any? {
-    if (b >= nb) {
-        return true
-    } else if (b == jid) {
-        return xaAirR4jtNoEsc(blocks, b + 1L, nb, jid, dset)
-    } else {
-        val blk = blocks[b.toInt()]
-        val iv = xaAirBlkInsts(blk)
-        val tm = xaAirBlkTerm(blk)
-        val us = xaAirR4jtBlkVars(
-            iv,
-            0L,
-            iv.size,
-            if (tm == null) emptyMap() else xaAirR4CollectVarsOps(xaAirTermArgs(tm), emptyMap())
-        )
-        if ((xaAirR4jtOverlapP(mapKeys(dset), us)) != null) {
-            return null
-        } else {
+    when {
+        b >= nb -> {
+            return true
+        }
+        b == jid -> {
             return xaAirR4jtNoEsc(blocks, b + 1L, nb, jid, dset)
+        }
+        else -> {
+            val blk = blocks[b.toInt()]
+            val iv = xaAirBlkInsts(blk)
+            val tm = xaAirBlkTerm(blk)
+            val us = xaAirR4jtBlkVars(
+                iv,
+                0L,
+                iv.size,
+                if (tm == null) emptyMap() else xaAirR4CollectVarsOps(xaAirTermArgs(tm), emptyMap())
+            )
+            if ((xaAirR4jtOverlapP(mapKeys(dset), us)) != null) {
+                return null
+            } else {
+                return xaAirR4jtNoEsc(blocks, b + 1L, nb, jid, dset)
+            }
         }
     }
 }
@@ -3439,14 +3482,19 @@ private fun xaAirR4sbPredsResolved(ps: Any?, v: Any?, k: Long, jnm: Any?, blocks
 }
 
 private fun xaAirR4sbUsesSplitOk(blocks: List<Any?>, b: Long, nb: Long, jid: Long, tid: Long, fid: Long, idom: Any?, p0nm: Any?): Any? {
-    if (b >= nb) {
-        return true
-    } else if (b == jid || !((xaAirR4jpUsesInP(listOf(b), blocks, p0nm)) != null)) {
-        return xaAirR4sbUsesSplitOk(blocks, b + 1L, nb, jid, tid, fid, idom, p0nm)
-    } else if ((xaAirR1DomP(tid, b, idom, nb)) != null || (xaAirR1DomP(fid, b, idom, nb)) != null) {
-        return xaAirR4sbUsesSplitOk(blocks, b + 1L, nb, jid, tid, fid, idom, p0nm)
-    } else {
-        return null
+    when {
+        b >= nb -> {
+            return true
+        }
+        (b == jid || !((xaAirR4jpUsesInP(listOf(b), blocks, p0nm)) != null)) -> {
+            return xaAirR4sbUsesSplitOk(blocks, b + 1L, nb, jid, tid, fid, idom, p0nm)
+        }
+        ((xaAirR1DomP(tid, b, idom, nb)) != null || (xaAirR1DomP(fid, b, idom, nb)) != null) -> {
+            return xaAirR4sbUsesSplitOk(blocks, b + 1L, nb, jid, tid, fid, idom, p0nm)
+        }
+        else -> {
+            return null
+        }
     }
 }
 
@@ -3742,11 +3790,11 @@ private fun xaAirR4mlScanBase(wl: Any?, recId: Long, nrets: Long, blocks: List<A
                 val top = if (tm == null) "" else xaAirTermOp(tm).toString()
                 if (ic1 > 110L ||
                     (xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) != null ||
+                    (xaAirVHasAttrP(xaAirBlkAttrs(blk), "loop-header")) != null ||
                     instTgts.containsKey(xaAirBlkName(blk).toString()) ||
                     !((xaAirR4mlInstsOk(iv, 0L, iv.size)) != null) ||
                     tm == null ||
-                    top == "tailcall" ||
-                    top == "tailcall.ind" ||
+                    !(top == "jump" || top == "br" || top == "ret" || top == "trap" || top == "unreachable") ||
                     xaAirR4spHasSwarmP(xaAirTermArgs(tm)) != null ||
                     (top == "ret" && !(xaListLen(xaAirTermArgs(tm)) == nrets))) {
                     return listOf(null, bset)
@@ -3773,7 +3821,12 @@ private fun xaAirR4mlInstsOk(iv: List<Any?>, i: Long, n: Long): Any? {
         return true
     } else {
         val op = xaAirInstOp(iv[i.toInt()]).toString()
-        if (op == "call" || op == "call.u" || op == "call.ind") {
+        if (op == "call" ||
+            op == "call.u" ||
+            op == "call.clo" ||
+            op == "call.ext" ||
+            op == "call.ext.raw" ||
+            op == "h.mv.call") {
             return null
         } else {
             return xaAirR4mlInstsOk(iv, i + 1L, n)
@@ -4436,7 +4489,19 @@ private fun xaAirR4s3RwInsts(iv: List<Any?>, i: Long, n: Long, bw: Any?, shM: An
                                 }
                             }
                         }
-                        val iop = if (vop == null) null else if (vop == p0) p1 else p0
+                        val iop = run {
+                            when {
+                                vop == null -> {
+                                    null
+                                }
+                                vop == p0 -> {
+                                    p1
+                                }
+                                else -> {
+                                    p0
+                                }
+                            }
+                        }
                         val sv = if (vop == null) null else shM[xaAirVOpArg1(vop)]
                         val cv = if (iop == null) 1L else xaAirVOpArg1(iop)
                         (sv != null &&
@@ -4799,7 +4864,14 @@ private fun xaAirR4scScanBlks(blocks: List<Any?>, b: Long, nb: Long, ucM: Any?, 
         val r = xaAirR4scScanIv(iv, 0L, iv.size, b, ucM, stM, impure, cm, escV, vbOf, escVb)
         val uc2 = if (tm == null) nth(0L, r) else xaAirR4scCountOps(xaAirTermArgs(tm), nth(0L, r))
         val top = if (tm == null) "" else xaAirTermOp(tm).toString()
-        val imp2 = ((nth(2L, r)) != null || top == "tailcall" || top == "tailcall.ind")
+        val imp2 = ((nth(2L, r)) != null ||
+            !(top == "" ||
+                top == "jump" ||
+                top == "br" ||
+                top == "switch" ||
+                top == "ret" ||
+                top == "trap" ||
+                top == "unreachable"))
         val esc2 = if (tm == null || top == "ret") nth(4L, r) else xaAirR4scMarkAllOps(xaAirTermArgs(tm), null, nth(4L, r))
         val evb2 = if (tm == null) nth(6L, r) else xaAirR4scMarkAllOps(xaAirTermArgs(tm), null, nth(6L, r))
         return xaAirR4scScanBlks(blocks, b + 1L, nb, uc2, nth(1L, r), imp2, nth(3L, r), esc2, nth(5L, r), evb2)
@@ -5183,9 +5255,13 @@ private fun xaAirR4enSpecCase(fn: Any?, l1Nm: Any?, l2Nm: Any?, ka: Long, kb: Lo
         val ds = xaAirR2eqDset(bids, blks2, emptyMap(), emptyMap())
         val dset = xaAirR4enDelParams(xaAirBlkParams(blks2[0]), ds.first)
         val bsetN = ds.second
-        val sfx = xaAirR2PickSfx(baseSfx, mapKeys(dset), mapKeys(bsetN), vt, bi, 0L)
-        val vren = xaAirR2uBuildVren(mapKeys(dset), sfx, emptyMap())
-        return xaAirR4enRenBlks(blks2, 0L, nb2, vren, bsetN, sfx, null)
+        if (!((xaAirR2uFactsCleanP(f1, blks2, dset)) != null)) {
+            return null
+        } else {
+            val sfx = xaAirR2PickSfx(baseSfx, mapKeys(dset), mapKeys(bsetN), vt, bi, 0L)
+            val vren = xaAirR2uBuildVren(mapKeys(dset), sfx, emptyMap())
+            return xaAirR4enRenBlks(blks2, 0L, nb2, vren, bsetN, sfx, null)
+        }
     }
 }
 
@@ -5297,8 +5373,13 @@ private fun xaAirR4enCallFreeP(blks: List<Any?>, b: Long, nb: Long): Any? {
         val top = if (tm == null) "" else xaAirTermOp(tm).toString()
         if ((xaAirVHasAttrP(at, "loop-header")) != null ||
             (xaAirVHasAttrP(at, "handler")) != null ||
-            top == "tailcall" ||
-            top == "tailcall.ind" ||
+            !(top == "" ||
+                top == "jump" ||
+                top == "br" ||
+                top == "switch" ||
+                top == "ret" ||
+                top == "trap" ||
+                top == "unreachable") ||
             !((xaAirR4mlInstsOk(iv, 0L, iv.size)) != null)) {
             return null
         } else {
@@ -5683,12 +5764,16 @@ private fun xaAirR4dpCallersArityOk(fns: Any?, nm: Any?, np: Long, reqVarIdx: Lo
     } else {
         val fn = fns.first
         val blks = xaAirFnBlocks(fn)
-        if (skipNm != null && xaAirFnName(fn).toString() == skipNm) {
-            return xaAirR4dpCallersArityOk(fns.second, nm, np, reqVarIdx, skipNm)
-        } else if ((xaAirR4dpBlksArityOk(blks, 0L, blks.size, nm, np, reqVarIdx)) != null) {
-            return xaAirR4dpCallersArityOk(fns.second, nm, np, reqVarIdx, skipNm)
-        } else {
-            return null
+        when {
+            (skipNm != null && xaAirFnName(fn).toString() == skipNm) -> {
+                return xaAirR4dpCallersArityOk(fns.second, nm, np, reqVarIdx, skipNm)
+            }
+            (xaAirR4dpBlksArityOk(blks, 0L, blks.size, nm, np, reqVarIdx)) != null -> {
+                return xaAirR4dpCallersArityOk(fns.second, nm, np, reqVarIdx, skipNm)
+            }
+            else -> {
+                return null
+            }
         }
     }
 }
@@ -5979,14 +6064,15 @@ fun xaAirOptR4PostFn(fn: Any?): Any? {
     if (!(xaAirOptLoopEnabledP(fn) != null)) {
         return fn
     } else {
-        val f0 = xaAirOptR4SinkB0CmpFn(fn)
-        val f1 = xaAirOptR4PushJparamFn(f0)
-        val f2 = xaAirOptR4RecMvLeafFn(f1)
-        val f3 = xaAirOptR4SimpSelectStoreFn(f2)
-        val f4 = xaAirOptR4PromoteLoopSlotFn(f3)
-        val f5 = xaAirOptR4I32Sar3Fn(f4)
-        val f6 = xaAirOptR4SroaConsFn(f5)
-        return xaAirOptR5PostFn(f6)
+        val __th_1 = fn
+        val __th_2 = xaAirOptR4SinkB0CmpFn(__th_1)
+        val __th_3 = xaAirOptR4PushJparamFn(__th_2)
+        val __th_4 = xaAirOptR4RecMvLeafFn(__th_3)
+        val __th_5 = xaAirOptR4SimpSelectStoreFn(__th_4)
+        val __th_6 = xaAirOptR4PromoteLoopSlotFn(__th_5)
+        val __th_7 = xaAirOptR4I32Sar3Fn(__th_6)
+        val __th_8 = xaAirOptR4SroaConsFn(__th_7)
+        return xaAirOptR5PostFn(__th_8)
     }
 }
 
@@ -6075,7 +6161,9 @@ private fun xaAirR4ufIvSelfCallsOk(iv: List<Any?>, i: Long, n: Long, fname: Any?
 
 private fun xaAirR4ufCheckVb(fn: Any?, blks: List<Any?>, nb: Long, fname: Any?, pidx: Long, np: Long, vb: Any?): Any? {
     val aRes = xaAirR4ufScanVb(blks, 0L, nb, vb, emptyMap(), emptyMap(), true)
-    if (!((nth(0L, aRes)) != null) || !((xaAirR2uFactsCleanP(fn, blks, nth(2L, aRes))) != null)) {
+    if (!((nth(0L, aRes)) != null) ||
+        !((xaAirR2uFactsCleanP(fn, blks, nth(2L, aRes))) != null) ||
+        !((xaAirR2uFactsCleanP(fn, blks, nth(1L, aRes))) != null)) {
         return null
     } else {
         val addM = nth(1L, aRes)
@@ -6217,13 +6305,17 @@ private fun xaAirR4ufScanFws(blks: List<Any?>, b: Long, nb: Long, fname: Any?, p
     } else {
         val blk = blks[b.toInt()]
         val tm = xaAirBlkTerm(blk)
-        if (tm != null &&
-            (xaAirR4jtOverlapP(mapKeys(fwM), xaAirR4CollectVarsOps(xaAirTermArgs(tm), emptyMap()))) != null) {
-            return null
-        } else if ((xaAirR4ufScanFwsIv(xaAirBlkInsts(blk), 0L, xaAirBlkInsts(blk).size, fname, pidx, fwM)) != null) {
-            return xaAirR4ufScanFws(blks, b + 1L, nb, fname, pidx, fwM)
-        } else {
-            return null
+        when {
+            (tm != null &&
+                (xaAirR4jtOverlapP(mapKeys(fwM), xaAirR4CollectVarsOps(xaAirTermArgs(tm), emptyMap()))) != null) -> {
+                return null
+            }
+            (xaAirR4ufScanFwsIv(xaAirBlkInsts(blk), 0L, xaAirBlkInsts(blk).size, fname, pidx, fwM)) != null -> {
+                return xaAirR4ufScanFws(blks, b + 1L, nb, fname, pidx, fwM)
+            }
+            else -> {
+                return null
+            }
         }
     }
 }

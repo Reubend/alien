@@ -985,10 +985,19 @@ func xaAirR4d2Match(fn any, fnNames any) any {
 												return alAnd(
 													(!(alHas(it, alStr(xaAirBlkName(b0))))),
 													func() any {
-														return xaAirR2uFactsCleanP(
-															fn,
-															blocks,
-															xaAirR4jtPnames(xaAirBlkParams(b0), alPut(map[any]any{}, l0Nm, true)),
+														return alAnd(
+															xaAirR2uFactsCleanP(
+																fn,
+																blocks,
+																xaAirR4jtPnames(xaAirBlkParams(b0), alPut(map[any]any{}, l0Nm, true)),
+															),
+															func() any {
+																return xaAirR2uFactsCleanP(
+																	fn,
+																	blocks,
+																	alHead(xaAirR2eqDset(mapKeys(bset), blocks, map[any]any{}, map[any]any{})),
+																)
+															},
 														)
 													},
 												)
@@ -1363,20 +1372,17 @@ func xaAirOptR4SpecRecD2Fns(fns any) any {
 	return xaAirR4d2ModLoop(fns, xaAirR4d2FnNames(fns, map[any]any{}), nil)
 }
 
+// Fail-closed barrier check: true for any call, store, alloc, GC, atomic, volatile, or unknown instruction.
 // local
 func xaAirR4sdStoreP(ins any) any {
 	op := alStr(xaAirInstOp(ins))
-	return (alEqual(op, "l.store") ||
-		alEqual(op, "l.storex") ||
-		alEqual(op, "v.store") ||
-		alEqual(op, "call") ||
-		alEqual(op, "call.u") ||
-		alEqual(op, "call.ind") ||
-		alEqual(op, "call.rt") ||
-		alEqual(op, "l.alloc") ||
-		alEqual(op, "l.gc.wb") ||
-		alEqual(op, "l.atomic.cas") ||
-		alEqual(op, "l.atomic.rmw"))
+	info := xaAirOpInfo(op)
+	return alOr(
+		(info == nil),
+		func() any {
+			return alOr(xaAirVAnyCallOpP(op), func() any { return (!((nth(4, info) & 222) == 0)) })
+		},
+	)
 }
 
 // local
@@ -2961,10 +2967,8 @@ func xaAirR4jpSub(wl any, mid int64, jid int64, blocks []any, bi any, instTgts a
 					alPut(traps, b, true),
 					alWrap((fuel - 1)),
 				)
-			} else if (alEqual(top, "ret") ||
-				alEqual(top, "tailcall") ||
-				alEqual(top, "tailcall.ind") ||
-				(tm == nil) ||
+			} else if ((tm == nil) ||
+				(!(alEqual(top, "jump") || alEqual(top, "br"))) ||
 				alTruthy(xaAirR4spHasSwarmP(xaAirTermArgs(tm)))) {
 				return []any{nil, tset, exits, traps}
 			} else {
@@ -3029,7 +3033,15 @@ func xaAirR4jpUsesInP(bids any, blocks []any, v any) any {
 		iv := xaAirBlkInsts(blk)
 		tm := xaAirBlkTerm(blk)
 		u0 := xaAirR4jpIvUses(iv, 0, alLen(iv), v)
-		u1 := func() any { if alTruthy(u0) { return true }; return func() any { if (tm == nil) { return nil }; return alHas(xaAirR4CollectVarsOps(xaAirTermArgs(tm), map[any]any{}), v) }() }()
+		u1 := func() any {
+			if alTruthy(u0) {
+				return true
+			} else if (tm == nil) {
+				return nil
+			} else {
+				return alHas(xaAirR4CollectVarsOps(xaAirTermArgs(tm), map[any]any{}), v)
+			}
+		}()
 		if alTruthy(u1) {
 			return true
 		} else {
@@ -4140,11 +4152,15 @@ func xaAirR4mlScanBase(wl any, recId int64, nrets int64, blocks []any, bi any, i
 			top := func() any { if (tm == nil) { return "" }; return alStr(xaAirTermOp(tm)) }()
 			if ((ic1 > 110) ||
 				alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) ||
+				alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "loop-header")) ||
 				alHas(instTgts, alStr(xaAirBlkName(blk))) ||
 				(!(alTruthy(xaAirR4mlInstsOk(iv, 0, alLen(iv))))) ||
 				(tm == nil) ||
-				alEqual(top, "tailcall") ||
-				alEqual(top, "tailcall.ind") ||
+				(!(alEqual(top, "jump") ||
+					alEqual(top, "br") ||
+					alEqual(top, "ret") ||
+					alEqual(top, "trap") ||
+					alEqual(top, "unreachable"))) ||
 				alTruthy(xaAirR4spHasSwarmP(xaAirTermArgs(tm))) ||
 				(alEqual(top, "ret") && (!(xaListLen(xaAirTermArgs(tm)) == nrets)))) {
 				return []any{nil, bset}
@@ -4171,7 +4187,12 @@ func xaAirR4mlInstsOk(iv []any, i int64, n int64) any {
 		return true
 	} else {
 		op := alStr(xaAirInstOp(alVecRef(iv, i)))
-		if (alEqual(op, "call") || alEqual(op, "call.u") || alEqual(op, "call.ind")) {
+		if (alEqual(op, "call") ||
+			alEqual(op, "call.u") ||
+			alEqual(op, "call.clo") ||
+			alEqual(op, "call.ext") ||
+			alEqual(op, "call.ext.raw") ||
+			alEqual(op, "h.mv.call")) {
 			return nil
 		} else {
 			return xaAirR4mlInstsOk(iv, alWrap((i + 1)), n)
@@ -4820,7 +4841,15 @@ func xaAirR4s3RwInsts(iv []any, i int64, n int64, bw any, shM any, asM any, vt a
 							return nil
 						}
 					}()
-					iop := func() any { if (vop == nil) { return nil }; return func() any { if alEq(vop, p0) { return p1 }; return p0 }() }()
+					iop := func() any {
+						if (vop == nil) {
+							return nil
+						} else if alEq(vop, p0) {
+							return p1
+						} else {
+							return p0
+						}
+					}()
 					sv := func() any { if (vop == nil) { return nil }; return alGet(shM, xaAirVOpArg1(vop)) }()
 					cv := func() any { if (iop == nil) { return 1 }; return xaAirVOpArg1(iop) }()
 					return alAnd(
@@ -5199,7 +5228,13 @@ func xaAirR4scScanBlks(blocks []any, b int64, nb int64, ucM any, stM any, impure
 		imp2 := alOr(
 			nth(2, r),
 			func() any {
-				return (alEqual(top, "tailcall") || alEqual(top, "tailcall.ind"))
+				return (!(alEqual(top, "") ||
+					alEqual(top, "jump") ||
+					alEqual(top, "br") ||
+					alEqual(top, "switch") ||
+					alEqual(top, "ret") ||
+					alEqual(top, "trap") ||
+					alEqual(top, "unreachable")))
 			},
 		)
 		esc2 := func() any { if ((tm == nil) || alEqual(top, "ret")) { return nth(4, r) }; return xaAirR4scMarkAllOps(xaAirTermArgs(tm), nil, nth(4, r)) }()
@@ -5609,9 +5644,13 @@ func xaAirR4enSpecCase(fn any, l1Nm any, l2Nm any, ka int64, kb int64, baseSfx a
 		ds := xaAirR2eqDset(bids, blks2, map[any]any{}, map[any]any{})
 		dset := xaAirR4enDelParams(xaAirBlkParams(alVecRef(blks2, 0)), alHead(ds))
 		bsetN := alTail(ds)
-		sfx := xaAirR2PickSfx(baseSfx, mapKeys(dset), mapKeys(bsetN), vt, bi, 0)
-		vren := xaAirR2uBuildVren(mapKeys(dset), sfx, map[any]any{})
-		return xaAirR4enRenBlks(blks2, 0, nb2, vren, bsetN, sfx, nil)
+		if (!(alTruthy(xaAirR2uFactsCleanP(f1, blks2, dset)))) {
+			return nil
+		} else {
+			sfx := xaAirR2PickSfx(baseSfx, mapKeys(dset), mapKeys(bsetN), vt, bi, 0)
+			vren := xaAirR2uBuildVren(mapKeys(dset), sfx, map[any]any{})
+			return xaAirR4enRenBlks(blks2, 0, nb2, vren, bsetN, sfx, nil)
+		}
 	}
 }
 
@@ -5723,8 +5762,13 @@ func xaAirR4enCallFreeP(blks []any, b int64, nb int64) any {
 		top := func() any { if (tm == nil) { return "" }; return alStr(xaAirTermOp(tm)) }()
 		if (alTruthy(xaAirVHasAttrP(at, "loop-header")) ||
 			alTruthy(xaAirVHasAttrP(at, "handler")) ||
-			alEqual(top, "tailcall") ||
-			alEqual(top, "tailcall.ind") ||
+			(!(alEqual(top, "") ||
+				alEqual(top, "jump") ||
+				alEqual(top, "br") ||
+				alEqual(top, "switch") ||
+				alEqual(top, "ret") ||
+				alEqual(top, "trap") ||
+				alEqual(top, "unreachable"))) ||
 			(!(alTruthy(xaAirR4mlInstsOk(iv, 0, alLen(iv)))))) {
 			return nil
 		} else {
@@ -6475,14 +6519,15 @@ func xaAirOptR4PostFn(fn any) any {
 	if (!alTruthy(xaAirOptLoopEnabledP(fn))) {
 		return fn
 	} else {
-		f0 := xaAirOptR4SinkB0CmpFn(fn)
-		f1 := xaAirOptR4PushJparamFn(f0)
-		f2 := xaAirOptR4RecMvLeafFn(f1)
-		f3 := xaAirOptR4SimpSelectStoreFn(f2)
-		f4 := xaAirOptR4PromoteLoopSlotFn(f3)
-		f5 := xaAirOptR4I32Sar3Fn(f4)
-		f6 := xaAirOptR4SroaConsFn(f5)
-		return xaAirOptR5PostFn(f6)
+		__th_1 := fn
+		__th_2 := xaAirOptR4SinkB0CmpFn(__th_1)
+		__th_3 := xaAirOptR4PushJparamFn(__th_2)
+		__th_4 := xaAirOptR4RecMvLeafFn(__th_3)
+		__th_5 := xaAirOptR4SimpSelectStoreFn(__th_4)
+		__th_6 := xaAirOptR4PromoteLoopSlotFn(__th_5)
+		__th_7 := xaAirOptR4I32Sar3Fn(__th_6)
+		__th_8 := xaAirOptR4SroaConsFn(__th_7)
+		return xaAirOptR5PostFn(__th_8)
 	}
 }
 
@@ -6577,7 +6622,9 @@ func xaAirR4ufIvSelfCallsOk(iv []any, i int64, n int64, fname any, pidx int64, n
 // local
 func xaAirR4ufCheckVb(fn any, blks []any, nb int64, fname any, pidx int64, np int64, vb any) any {
 	aRes := xaAirR4ufScanVb(blks, 0, nb, vb, map[any]any{}, map[any]any{}, true)
-	if ((!(alTruthy(nth(0, aRes)))) || (!(alTruthy(xaAirR2uFactsCleanP(fn, blks, nth(2, aRes)))))) {
+	if ((!(alTruthy(nth(0, aRes)))) ||
+		(!(alTruthy(xaAirR2uFactsCleanP(fn, blks, nth(2, aRes))))) ||
+		(!(alTruthy(xaAirR2uFactsCleanP(fn, blks, nth(1, aRes)))))) {
 		return nil
 	} else {
 		addM := nth(1, aRes)

@@ -925,7 +925,11 @@ function xaAirR4d2Match(fn, fnNames) {
                       al_equal((predsM.get(0n) ?? null), [head(be)])
                         ? (
                           (!it.has(al_str(xaAirBlkName(b0))))
-                            ? xaAirR2uFactsCleanP(fn, blocks, xaAirR4jtPnames(xaAirBlkParams(b0), mapPut(new Map(), l0Nm, true)))
+                            ? (
+                              al_truthy(xaAirR2uFactsCleanP(fn, blocks, xaAirR4jtPnames(xaAirBlkParams(b0), mapPut(new Map(), l0Nm, true))))
+                                ? xaAirR2uFactsCleanP(fn, blocks, head(xaAirR2eqDset(mapKeys(bset), blocks, new Map(), new Map())))
+                                : null
+                            )
                             : null
                         )
                         : null
@@ -1268,33 +1272,15 @@ function xaAirOptR4SpecRecD2Fns(fns) {
   return xaAirR4d2ModLoop(fns, xaAirR4d2FnNames(fns, new Map()), null);
 }
 
+/** Fail-closed barrier check: true for any call, store, alloc, GC, atomic, volatile, or unknown instruction. */
 // local
 function xaAirR4sdStoreP(ins) {
   const op = al_str(xaAirInstOp(ins));
+  const info = xaAirOpInfo(op);
   return (
-    al_equal(op, "l.store") ||
-    (
-      al_equal(op, "l.storex") ||
-      (
-        al_equal(op, "v.store") ||
-        (
-          al_equal(op, "call") ||
-          (
-            al_equal(op, "call.u") ||
-            (
-              al_equal(op, "call.ind") ||
-              (
-                al_equal(op, "call.rt") ||
-                (
-                  al_equal(op, "l.alloc") ||
-                  (al_equal(op, "l.gc.wb") || (al_equal(op, "l.atomic.cas") || al_equal(op, "l.atomic.rmw")))
-                )
-              )
-            )
-          )
-        )
-      )
-    )
+    (info === null)
+      ? true
+      : al_or(xaAirVAnyCallOpP(op), () => al_bool((!((nth(4n, info) & 222n) === 0n))))
   );
 }
 
@@ -2589,10 +2575,8 @@ function xaAirR4jpSub(wl, mid, jid, blocks, bi, instTgts, tset, exits, traps, fu
         return [null, tset, exits, traps];
       } else if ((al_equal(top, "trap") || al_equal(top, "unreachable"))) {
         return xaAirR4jpSub(tail(wl), mid, jid, blocks, bi, instTgts, tset, exits, mapPut(traps, b, true), al_wrap((fuel - 1n)));
-      } else if ((al_equal(top, "ret") ||
-        al_equal(top, "tailcall") ||
-        al_equal(top, "tailcall.ind") ||
-        (tm === null) ||
+      } else if (((tm === null) ||
+        (!(al_equal(top, "jump") || al_equal(top, "br"))) ||
         al_truthy(xaAirR4spHasSwarmP(xaAirTermArgs(tm))))) {
         return [null, tset, exits, traps];
       } else {
@@ -2650,11 +2634,7 @@ function xaAirR4jpUsesInP(bids, blocks, v) {
     const iv = xaAirBlkInsts(blk);
     const tm = xaAirBlkTerm(blk);
     const u0 = xaAirR4jpIvUses(iv, 0n, al_len(iv), v);
-    const u1 = (
-      al_truthy(u0)
-        ? true
-        : ((tm === null) ? null : al_bool((xaAirR4CollectVarsOps(xaAirTermArgs(tm), new Map())).has(v)))
-    );
+    const u1 = (al_truthy(u0) ? true : ((tm === null) ? null : al_bool((xaAirR4CollectVarsOps(xaAirTermArgs(tm), new Map())).has(v))));
     if (al_truthy(u1)) {
       return true;
     } else {
@@ -3515,11 +3495,15 @@ function xaAirR4mlScanBase(wl, recId, nrets, blocks, bi, instTgts, bset, icnt) {
       const top = ((tm === null) ? "" : al_str(xaAirTermOp(tm)));
       if (((ic1 > 110n) ||
         al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) ||
+        al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(blk), "loop-header")) ||
         instTgts.has(al_str(xaAirBlkName(blk))) ||
         (!(al_truthy(xaAirR4mlInstsOk(iv, 0n, al_len(iv))))) ||
         (tm === null) ||
-        al_equal(top, "tailcall") ||
-        al_equal(top, "tailcall.ind") ||
+        (!(al_equal(top, "jump") ||
+          al_equal(top, "br") ||
+          al_equal(top, "ret") ||
+          al_equal(top, "trap") ||
+          al_equal(top, "unreachable"))) ||
         al_truthy(xaAirR4spHasSwarmP(xaAirTermArgs(tm))) ||
         (al_equal(top, "ret") && (!(xaListLen(xaAirTermArgs(tm)) === nrets))))) {
         return [null, bset];
@@ -3538,7 +3522,12 @@ function xaAirR4mlInstsOk(iv, i, n) {
     return true;
   } else {
     const op = al_str(xaAirInstOp(al_vec_ref(iv, i)));
-    if ((al_equal(op, "call") || al_equal(op, "call.u") || al_equal(op, "call.ind"))) {
+    if ((al_equal(op, "call") ||
+      al_equal(op, "call.u") ||
+      al_equal(op, "call.clo") ||
+      al_equal(op, "call.ext") ||
+      al_equal(op, "call.ext.raw") ||
+      al_equal(op, "h.mv.call"))) {
       return null;
     } else {
       return xaAirR4mlInstsOk(iv, al_wrap((i + 1n)), n);
@@ -4538,7 +4527,16 @@ function xaAirR4scScanBlks(blocks, b, nb, ucM, stM, impure, cm, escV, vbOf, escV
     const r = xaAirR4scScanIv(iv, 0n, al_len(iv), b, ucM, stM, impure, cm, escV, vbOf, escVb);
     const uc2 = ((tm === null) ? nth(0n, r) : xaAirR4scCountOps(xaAirTermArgs(tm), nth(0n, r)));
     const top = ((tm === null) ? "" : al_str(xaAirTermOp(tm)));
-    const imp2 = al_or(nth(2n, r), () => (al_equal(top, "tailcall") || al_equal(top, "tailcall.ind")));
+    const imp2 = al_or(
+      nth(2n, r),
+      () => al_bool((!(al_equal(top, "") ||
+        al_equal(top, "jump") ||
+        al_equal(top, "br") ||
+        al_equal(top, "switch") ||
+        al_equal(top, "ret") ||
+        al_equal(top, "trap") ||
+        al_equal(top, "unreachable"))))
+    );
     const esc2 = (
       ((tm === null) || al_equal(top, "ret"))
         ? nth(4n, r)
@@ -4874,9 +4872,13 @@ function xaAirR4enSpecCase(fn, l1Nm, l2Nm, ka, kb, baseSfx, vt, bi) {
     const ds = xaAirR2eqDset(bids, blks2, new Map(), new Map());
     const dset = xaAirR4enDelParams(xaAirBlkParams(al_vec_ref(blks2, 0n)), head(ds));
     const bsetN = tail(ds);
-    const sfx = xaAirR2PickSfx(baseSfx, mapKeys(dset), mapKeys(bsetN), vt, bi, 0n);
-    const vren = xaAirR2uBuildVren(mapKeys(dset), sfx, new Map());
-    return xaAirR4enRenBlks(blks2, 0n, nb2, vren, bsetN, sfx, null);
+    if ((!(al_truthy(xaAirR2uFactsCleanP(f1, blks2, dset))))) {
+      return null;
+    } else {
+      const sfx = xaAirR2PickSfx(baseSfx, mapKeys(dset), mapKeys(bsetN), vt, bi, 0n);
+      const vren = xaAirR2uBuildVren(mapKeys(dset), sfx, new Map());
+      return xaAirR4enRenBlks(blks2, 0n, nb2, vren, bsetN, sfx, null);
+    }
   }
 }
 
@@ -4948,8 +4950,13 @@ function xaAirR4enCallFreeP(blks, b, nb) {
     const top = ((tm === null) ? "" : al_str(xaAirTermOp(tm)));
     if ((al_truthy(xaAirVHasAttrP(at, "loop-header")) ||
       al_truthy(xaAirVHasAttrP(at, "handler")) ||
-      al_equal(top, "tailcall") ||
-      al_equal(top, "tailcall.ind") ||
+      (!(al_equal(top, "") ||
+        al_equal(top, "jump") ||
+        al_equal(top, "br") ||
+        al_equal(top, "switch") ||
+        al_equal(top, "ret") ||
+        al_equal(top, "trap") ||
+        al_equal(top, "unreachable"))) ||
       (!(al_truthy(xaAirR4mlInstsOk(iv, 0n, al_len(iv))))))) {
       return null;
     } else {
@@ -5581,14 +5588,15 @@ function xaAirOptR4PostFn(fn) {
   if ((!al_truthy(xaAirOptLoopEnabledP(fn)))) {
     return fn;
   } else {
-    const f0 = xaAirOptR4SinkB0CmpFn(fn);
-    const f1 = xaAirOptR4PushJparamFn(f0);
-    const f2 = xaAirOptR4RecMvLeafFn(f1);
-    const f3 = xaAirOptR4SimpSelectStoreFn(f2);
-    const f4 = xaAirOptR4PromoteLoopSlotFn(f3);
-    const f5 = xaAirOptR4I32Sar3Fn(f4);
-    const f6 = xaAirOptR4SroaConsFn(f5);
-    return xaAirOptR5PostFn(f6);
+    const __th_1 = fn;
+    const __th_2 = xaAirOptR4SinkB0CmpFn(__th_1);
+    const __th_3 = xaAirOptR4PushJparamFn(__th_2);
+    const __th_4 = xaAirOptR4RecMvLeafFn(__th_3);
+    const __th_5 = xaAirOptR4SimpSelectStoreFn(__th_4);
+    const __th_6 = xaAirOptR4PromoteLoopSlotFn(__th_5);
+    const __th_7 = xaAirOptR4I32Sar3Fn(__th_6);
+    const __th_8 = xaAirOptR4SroaConsFn(__th_7);
+    return xaAirOptR5PostFn(__th_8);
   }
 }
 
@@ -5701,7 +5709,9 @@ function xaAirR4ufIvSelfCallsOk(iv, i, n, fname, pidx, np, fwM) {
 /** @param {readonly unknown[]} blks @param {bigint} nb @param {bigint} pidx @param {bigint} np */
 function xaAirR4ufCheckVb(fn, blks, nb, fname, pidx, np, vb) {
   const aRes = xaAirR4ufScanVb(blks, 0n, nb, vb, new Map(), new Map(), true);
-  if (((!(al_truthy(nth(0n, aRes)))) || (!(al_truthy(xaAirR2uFactsCleanP(fn, blks, nth(2n, aRes))))))) {
+  if (((!(al_truthy(nth(0n, aRes)))) ||
+    (!(al_truthy(xaAirR2uFactsCleanP(fn, blks, nth(2n, aRes))))) ||
+    (!(al_truthy(xaAirR2uFactsCleanP(fn, blks, nth(1n, aRes))))))) {
     return null;
   } else {
     const addM = nth(1n, aRes);

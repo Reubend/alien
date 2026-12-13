@@ -881,11 +881,19 @@ fn xa_air_r4d2_match(fn_: Val, fn_names: Val) -> Val {
                             if (!(al_eq(be, sym("multi")))) {
                                 if (preds_m.get(0) == vec![head(be)]) {
                                     if (!it.contains_key(xa_air_blk_name(b0).to_string())) {
-                                        xa_air_r2u_facts_clean_p(
-                                            fn_,
-                                            blocks,
-                                            xa_air_r4jt_pnames(xa_air_blk_params(b0), map_put(HashMap::new(), l0_nm, true))
-                                        )
+                                        if al_truthy(&(xa_air_r2u_facts_clean_p(
+                                                fn_,
+                                                blocks,
+                                                xa_air_r4jt_pnames(xa_air_blk_params(b0), map_put(HashMap::new(), l0_nm, true))
+                                            ))) {
+                                            xa_air_r2u_facts_clean_p(
+                                                fn_,
+                                                blocks,
+                                                head(xa_air_r2eq_dset(map_keys(bset), blocks, HashMap::new(), HashMap::new()))
+                                            )
+                                        } else {
+                                            None
+                                        }
                                     } else {
                                         None
                                     }
@@ -1250,31 +1258,16 @@ pub fn xa_air_opt_r4_spec_rec_d2_fns(fns: Val) -> Val {
     xa_air_r4d2_mod_loop(fns, xa_air_r4d2_fn_names(fns, HashMap::new()), None)
 }
 
+/// Fail-closed barrier check: true for any call, store, alloc, GC, atomic, volatile, or unknown instruction.
 // local
 fn xa_air_r4sd_store_p(ins: Val) -> Val {
     let op = xa_air_inst_op(ins).to_string();
-    (
-        (op == "l.store") ||
-        (
-            (op == "l.storex") ||
-            (
-                (op == "v.store") ||
-                (
-                    (op == "call") ||
-                    (
-                        (op == "call.u") ||
-                        (
-                            (op == "call.ind") ||
-                            (
-                                (op == "call.rt") ||
-                                ((op == "l.alloc") || ((op == "l.gc.wb") || ((op == "l.atomic.cas") || (op == "l.atomic.rmw"))))
-                            )
-                        )
-                    )
-                )
-            )
-        )
-    )
+    let info = xa_air_op_info(op);
+    if info.is_none() {
+        true
+    } else {
+        al_or(xa_air_v_any_call_op_p(op), || (!((nth(4, info) & 222) == 0)))
+    }
 }
 
 // local
@@ -2544,10 +2537,8 @@ fn xa_air_r4jp_sub(wl: Val, mid: i64, jid: i64, blocks: Vec<Val>, bi: Val, inst_
                 vec![None, tset, exits, traps]
             } else if ((top == "trap") || (top == "unreachable")) {
                 xa_air_r4jp_sub(tail(wl), mid, jid, blocks, bi, inst_tgts, tset, exits, map_put(traps, b, true), al_wrap((fuel - 1)))
-            } else if ((top == "ret") ||
-                (top == "tailcall") ||
-                (top == "tailcall.ind") ||
-                tm.is_none() ||
+            } else if (tm.is_none() ||
+                (!((top == "jump") || (top == "br"))) ||
                 al_truthy(&(xa_air_r4sp_has_swarm_p(xa_air_term_args(tm))))) {
                 vec![None, tset, exits, traps]
             } else {
@@ -2601,15 +2592,7 @@ fn xa_air_r4jp_uses_in_p(bids: Val, blocks: Vec<Val>, v: Val) -> Val {
         let iv = xa_air_blk_insts(blk);
         let tm = xa_air_blk_term(blk);
         let u0 = xa_air_r4jp_iv_uses(iv, 0, iv.len(), v);
-        let u1 = if al_truthy(&(u0)) {
-            true
-        } else {
-            if tm.is_none() {
-                None
-            } else {
-                (xa_air_r4_collect_vars_ops(xa_air_term_args(tm), HashMap::new())).contains_key(v)
-            }
-        };
+        let u1 = (if al_truthy(&(u0)) { true } else { (if tm.is_none() { None } else { (xa_air_r4_collect_vars_ops(xa_air_term_args(tm), HashMap::new())).contains_key(v) }) });
         if al_truthy(&(u1)) {
             true
         } else {
@@ -3508,11 +3491,15 @@ fn xa_air_r4ml_scan_base(wl: Val, rec_id: i64, nrets: i64, blocks: Vec<Val>, bi:
             let top = (if tm.is_none() { "" } else { xa_air_term_op(tm).to_string() });
             if ((ic1 > 110) ||
                 al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))) ||
+                al_truthy(&(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "loop-header"))) ||
                 inst_tgts.contains_key(xa_air_blk_name(blk).to_string()) ||
                 (!(al_truthy(&(xa_air_r4ml_insts_ok(iv, 0, iv.len()))))) ||
                 tm.is_none() ||
-                (top == "tailcall") ||
-                (top == "tailcall.ind") ||
+                (!((top == "jump") ||
+                    (top == "br") ||
+                    (top == "ret") ||
+                    (top == "trap") ||
+                    (top == "unreachable"))) ||
                 al_truthy(&(xa_air_r4sp_has_swarm_p(xa_air_term_args(tm)))) ||
                 ((top == "ret") && (!(xa_list_len(xa_air_term_args(tm)) == nrets)))) {
                 vec![None, bset]
@@ -3530,7 +3517,12 @@ fn xa_air_r4ml_insts_ok(iv: Vec<Val>, i: i64, n: i64) -> Val {
         true
     } else {
         let op = (xa_air_inst_op(al_vec_ref(iv, i))).to_string();
-        if ((op == "call") || (op == "call.u") || (op == "call.ind")) {
+        if ((op == "call") ||
+            (op == "call.u") ||
+            (op == "call.clo") ||
+            (op == "call.ext") ||
+            (op == "call.ext.raw") ||
+            (op == "h.mv.call")) {
             None
         } else {
             xa_air_r4ml_insts_ok(iv, al_wrap((i + 1)), n)
@@ -4536,7 +4528,16 @@ fn xa_air_r4sc_scan_blks(blocks: Vec<Val>, b: i64, nb: i64, uc_m: Val, st_m: Val
         let r = xa_air_r4sc_scan_iv(iv, 0, iv.len(), b, uc_m, st_m, impure, cm, esc_v, vb_of, esc_vb);
         let uc2 = (if tm.is_none() { nth(0, r) } else { xa_air_r4sc_count_ops(xa_air_term_args(tm), nth(0, r)) });
         let top = (if tm.is_none() { "" } else { xa_air_term_op(tm).to_string() });
-        let imp2 = al_or(nth(2, r), || ((top == "tailcall") || (top == "tailcall.ind")));
+        let imp2 = al_or(
+            nth(2, r),
+            || (!((top == "") ||
+                (top == "jump") ||
+                (top == "br") ||
+                (top == "switch") ||
+                (top == "ret") ||
+                (top == "trap") ||
+                (top == "unreachable")))
+        );
         let esc2 = if (tm.is_none() || (top == "ret")) {
             nth(4, r)
         } else {
@@ -4883,9 +4884,13 @@ fn xa_air_r4en_spec_case(fn_: Val, l1_nm: Val, l2_nm: Val, ka: i64, kb: i64, bas
         let ds = xa_air_r2eq_dset(bids, blks2, HashMap::new(), HashMap::new());
         let dset = xa_air_r4en_del_params(xa_air_blk_params(blks2[0]), head(ds));
         let bset_n = tail(ds);
-        let sfx = xa_air_r2_pick_sfx(base_sfx, map_keys(dset), map_keys(bset_n), vt, bi, 0);
-        let vren = xa_air_r2u_build_vren(map_keys(dset), sfx, HashMap::new());
-        xa_air_r4en_ren_blks(blks2, 0, nb2, vren, bset_n, sfx, None)
+        if (!(al_truthy(&(xa_air_r2u_facts_clean_p(f1, blks2, dset))))) {
+            None
+        } else {
+            let sfx = xa_air_r2_pick_sfx(base_sfx, map_keys(dset), map_keys(bset_n), vt, bi, 0);
+            let vren = xa_air_r2u_build_vren(map_keys(dset), sfx, HashMap::new());
+            xa_air_r4en_ren_blks(blks2, 0, nb2, vren, bset_n, sfx, None)
+        }
     }
 }
 
@@ -4977,8 +4982,13 @@ fn xa_air_r4en_call_free_p(blks: Vec<Val>, b: i64, nb: i64) -> Val {
         let top = (if tm.is_none() { "" } else { xa_air_term_op(tm).to_string() });
         if (al_truthy(&(xa_air_v_has_attr_p(at, "loop-header"))) ||
             al_truthy(&(xa_air_v_has_attr_p(at, "handler"))) ||
-            (top == "tailcall") ||
-            (top == "tailcall.ind") ||
+            (!((top == "") ||
+                (top == "jump") ||
+                (top == "br") ||
+                (top == "switch") ||
+                (top == "ret") ||
+                (top == "trap") ||
+                (top == "unreachable"))) ||
             (!(al_truthy(&(xa_air_r4ml_insts_ok(iv, 0, iv.len())))))) {
             None
         } else {
@@ -5704,14 +5714,15 @@ pub fn xa_air_opt_r4_post_fn(fn_: Val) -> Val {
     if (!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) {
         fn_
     } else {
-        let f0 = xa_air_opt_r4_sink_b0_cmp_fn(fn_);
-        let f1 = xa_air_opt_r4_push_jparam_fn(f0);
-        let f2 = xa_air_opt_r4_rec_mv_leaf_fn(f1);
-        let f3 = xa_air_opt_r4_simp_select_store_fn(f2);
-        let f4 = xa_air_opt_r4_promote_loop_slot_fn(f3);
-        let f5 = xa_air_opt_r4_i32_sar3_fn(f4);
-        let f6 = xa_air_opt_r4_sroa_cons_fn(f5);
-        xa_air_opt_r5_post_fn(f6)
+        let __th_1 = fn_;
+        let __th_2 = xa_air_opt_r4_sink_b0_cmp_fn(__th_1);
+        let __th_3 = xa_air_opt_r4_push_jparam_fn(__th_2);
+        let __th_4 = xa_air_opt_r4_rec_mv_leaf_fn(__th_3);
+        let __th_5 = xa_air_opt_r4_simp_select_store_fn(__th_4);
+        let __th_6 = xa_air_opt_r4_promote_loop_slot_fn(__th_5);
+        let __th_7 = xa_air_opt_r4_i32_sar3_fn(__th_6);
+        let __th_8 = xa_air_opt_r4_sroa_cons_fn(__th_7);
+        xa_air_opt_r5_post_fn(__th_8)
     }
 }
 
@@ -5813,7 +5824,8 @@ fn xa_air_r4uf_iv_self_calls_ok(iv: Vec<Val>, i: i64, n: i64, fname: Val, pidx: 
 fn xa_air_r4uf_check_vb(fn_: Val, blks: Vec<Val>, nb: i64, fname: Val, pidx: i64, np: i64, vb: Val) -> Val {
     let a_res = xa_air_r4uf_scan_vb(blks, 0, nb, vb, HashMap::new(), HashMap::new(), true);
     if ((!(al_truthy(&(nth(0, a_res))))) ||
-        (!(al_truthy(&(xa_air_r2u_facts_clean_p(fn_, blks, nth(2, a_res))))))) {
+        (!(al_truthy(&(xa_air_r2u_facts_clean_p(fn_, blks, nth(2, a_res)))))) ||
+        (!(al_truthy(&(xa_air_r2u_facts_clean_p(fn_, blks, nth(1, a_res))))))) {
         None
     } else {
         let add_m = nth(1, a_res);

@@ -696,7 +696,8 @@ private func xaAirR4d2Match(_ fn: Any?, _ fnNames: Any?) -> Any? {
                                 fn,
                                 blocks,
                                 xaAirR4jtPnames(xaAirBlkParams(b0), [:].merging([l0Nm: true]) { _, new in new })
-                            )) != nil)
+                            )) != nil &&
+                            (xaAirR2uFactsCleanP(fn, blocks, (xaAirR2eqDset(mapKeys(bset), blocks, [:], [:])).0)) != nil)
                         let sl = (beOk != nil ? xaAirR4d2MatchSlow(rblk, recId, blocks, nb, bi, predsM, fname, np, nrets, pidx, lsubNm, kval) : nil)
                         if (sl == nil || (it.index(forKey: String(xaAirBlkName(blocks[nth(0, sl)]))) != nil)) {
                             return nil
@@ -1006,19 +1007,11 @@ func xaAirOptR4SpecRecD2Fns(_ fns: Any?) -> Any? {
     return xaAirR4d2ModLoop(fns, xaAirR4d2FnNames(fns, [:]), nil)
 }
 
+/// Fail-closed barrier check: true for any call, store, alloc, GC, atomic, volatile, or unknown instruction.
 private func xaAirR4sdStoreP(_ ins: Any?) -> Any? {
     let op = String(xaAirInstOp(ins))
-    return (op == "l.store" ||
-        op == "l.storex" ||
-        op == "v.store" ||
-        op == "call" ||
-        op == "call.u" ||
-        op == "call.ind" ||
-        op == "call.rt" ||
-        op == "l.alloc" ||
-        op == "l.gc.wb" ||
-        op == "l.atomic.cas" ||
-        op == "l.atomic.rmw")
+    let info = xaAirOpInfo(op)
+    return (info == nil || xaAirVAnyCallOpP(op) != nil || !((nth(4, info) & 222) == 0))
 }
 
 private func xaAirR4ssNegCmpOp(_ op: String) -> Any? {
@@ -2433,11 +2426,7 @@ private func xaAirR4jpSub(_ wl: Any?, _ mid: Int64, _ jid: Int64, _ blocks: [Any
                     traps.merging([b: true]) { _, new in new },
                     fuel - 1
                 )
-            } else if (top == "ret" ||
-                top == "tailcall" ||
-                top == "tailcall.ind" ||
-                tm == nil ||
-                xaAirR4spHasSwarmP(xaAirTermArgs(tm)) != nil) {
+            } else if (tm == nil || !(top == "jump" || top == "br") || xaAirR4spHasSwarmP(xaAirTermArgs(tm)) != nil) {
                 return [nil, tset, exits, traps]
             } else {
                 let tgs = xaAirR2eqTargs(xaAirTermArgs(tm), bi, nil)
@@ -2497,7 +2486,15 @@ private func xaAirR4jpUsesInP(_ bids: Any?, _ blocks: [Any], _ v: Any?) -> Any? 
         let iv = xaAirBlkInsts(blk)
         let tm = xaAirBlkTerm(blk)
         let u0 = xaAirR4jpIvUses(iv, 0, Int64(iv.count), v)
-        let u1 = (u0 != nil ? true : (tm == nil ? nil : ((xaAirR4CollectVarsOps(xaAirTermArgs(tm), [:])).index(forKey: v) != nil)))
+        let u1 = ({
+            if u0 != nil {
+                return true
+            } else if tm == nil {
+                return nil
+            } else {
+                return ((xaAirR4CollectVarsOps(xaAirTermArgs(tm), [:])).index(forKey: v) != nil)
+            }
+        }())
         if u1 != nil {
             return true
         } else {
@@ -3481,11 +3478,11 @@ private func xaAirR4mlScanBase(_ wl: Any?, _ recId: Int64, _ nrets: Int64, _ blo
             let top = (tm == nil ? "" : String(xaAirTermOp(tm)))
             if (ic1 > 110 ||
                 (xaAirVHasAttrP(xaAirBlkAttrs(blk), "handler")) != nil ||
+                (xaAirVHasAttrP(xaAirBlkAttrs(blk), "loop-header")) != nil ||
                 (instTgts.index(forKey: String(xaAirBlkName(blk))) != nil) ||
                 !((xaAirR4mlInstsOk(iv, 0, Int64(iv.count))) != nil) ||
                 tm == nil ||
-                top == "tailcall" ||
-                top == "tailcall.ind" ||
+                !(top == "jump" || top == "br" || top == "ret" || top == "trap" || top == "unreachable") ||
                 xaAirR4spHasSwarmP(xaAirTermArgs(tm)) != nil ||
                 (top == "ret" && !(xaListLen(xaAirTermArgs(tm)) == nrets))) {
                 return [nil, bset]
@@ -3511,7 +3508,12 @@ private func xaAirR4mlInstsOk(_ iv: [Any], _ i: Int64, _ n: Int64) -> Any? {
         return true
     } else {
         let op = String(xaAirInstOp(iv[i]))
-        if (op == "call" || op == "call.u" || op == "call.ind") {
+        if (op == "call" ||
+            op == "call.u" ||
+            op == "call.clo" ||
+            op == "call.ext" ||
+            op == "call.ext.raw" ||
+            op == "h.mv.call") {
             return nil
         } else {
             return xaAirR4mlInstsOk(iv, i + 1, n)
@@ -4117,7 +4119,15 @@ private func xaAirR4s3RwInsts(_ iv: [Any], _ i: Int64, _ n: Int64, _ bw: Any?, _
                             return nil
                         }
                     }())
-                    let iop = (vop == nil ? nil : (vop == p0 ? p1 : p0))
+                    let iop = ({
+                        if vop == nil {
+                            return nil
+                        } else if vop == p0 {
+                            return p1
+                        } else {
+                            return p0
+                        }
+                    }())
                     let sv = (vop == nil ? nil : shM[xaAirVOpArg1(vop)])
                     let cv = (iop == nil ? 1 : xaAirVOpArg1(iop))
                     return (sv != nil &&
@@ -4443,7 +4453,14 @@ private func xaAirR4scScanBlks(_ blocks: [Any], _ b: Int64, _ nb: Int64, _ ucM: 
         let r = xaAirR4scScanIv(iv, 0, Int64(iv.count), b, ucM, stM, impure, cm, escV, vbOf, escVb)
         let uc2 = (tm == nil ? nth(0, r) : xaAirR4scCountOps(xaAirTermArgs(tm), nth(0, r)))
         let top = (tm == nil ? "" : String(xaAirTermOp(tm)))
-        let imp2 = ((nth(2, r)) != nil || top == "tailcall" || top == "tailcall.ind")
+        let imp2 = ((nth(2, r)) != nil ||
+            !(top == "" ||
+                top == "jump" ||
+                top == "br" ||
+                top == "switch" ||
+                top == "ret" ||
+                top == "trap" ||
+                top == "unreachable"))
         let esc2 = ((tm == nil || top == "ret") ? nth(4, r) : xaAirR4scMarkAllOps(xaAirTermArgs(tm), nil, nth(4, r)))
         let evb2 = (tm == nil ? nth(6, r) : xaAirR4scMarkAllOps(xaAirTermArgs(tm), nil, nth(6, r)))
         return xaAirR4scScanBlks(blocks, b + 1, nb, uc2, nth(1, r), imp2, nth(3, r), esc2, nth(5, r), evb2)
@@ -4803,9 +4820,13 @@ private func xaAirR4enSpecCase(_ fn: Any?, _ l1Nm: Any?, _ l2Nm: Any?, _ ka: Int
         let ds = xaAirR2eqDset(bids, blks2, [:], [:])
         let dset = xaAirR4enDelParams(xaAirBlkParams(blks2[0]), ds.0)
         let bsetN = ds.1
-        let sfx = xaAirR2PickSfx(baseSfx, mapKeys(dset), mapKeys(bsetN), vt, bi, 0)
-        let vren = xaAirR2uBuildVren(mapKeys(dset), sfx, [:])
-        return xaAirR4enRenBlks(blks2, 0, nb2, vren, bsetN, sfx, nil)
+        if !((xaAirR2uFactsCleanP(f1, blks2, dset)) != nil) {
+            return nil
+        } else {
+            let sfx = xaAirR2PickSfx(baseSfx, mapKeys(dset), mapKeys(bsetN), vt, bi, 0)
+            let vren = xaAirR2uBuildVren(mapKeys(dset), sfx, [:])
+            return xaAirR4enRenBlks(blks2, 0, nb2, vren, bsetN, sfx, nil)
+        }
     }
 }
 
@@ -4899,8 +4920,13 @@ private func xaAirR4enCallFreeP(_ blks: [Any], _ b: Int64, _ nb: Int64) -> Any? 
         let top = (tm == nil ? "" : String(xaAirTermOp(tm)))
         if ((xaAirVHasAttrP(at, "loop-header")) != nil ||
             (xaAirVHasAttrP(at, "handler")) != nil ||
-            top == "tailcall" ||
-            top == "tailcall.ind" ||
+            !(top == "" ||
+                top == "jump" ||
+                top == "br" ||
+                top == "switch" ||
+                top == "ret" ||
+                top == "trap" ||
+                top == "unreachable") ||
             !((xaAirR4mlInstsOk(iv, 0, Int64(iv.count))) != nil)) {
             return nil
         } else {
@@ -5421,14 +5447,15 @@ func xaAirOptR4PostFn(_ fn: Any?) -> Any? {
     if !(xaAirOptLoopEnabledP(fn) != nil) {
         return fn
     } else {
-        let f0 = xaAirOptR4SinkB0CmpFn(fn)
-        let f1 = xaAirOptR4PushJparamFn(f0)
-        let f2 = xaAirOptR4RecMvLeafFn(f1)
-        let f3 = xaAirOptR4SimpSelectStoreFn(f2)
-        let f4 = xaAirOptR4PromoteLoopSlotFn(f3)
-        let f5 = xaAirOptR4I32Sar3Fn(f4)
-        let f6 = xaAirOptR4SroaConsFn(f5)
-        return xaAirOptR5PostFn(f6)
+        let __th_1 = fn
+        let __th_2 = xaAirOptR4SinkB0CmpFn(__th_1)
+        let __th_3 = xaAirOptR4PushJparamFn(__th_2)
+        let __th_4 = xaAirOptR4RecMvLeafFn(__th_3)
+        let __th_5 = xaAirOptR4SimpSelectStoreFn(__th_4)
+        let __th_6 = xaAirOptR4PromoteLoopSlotFn(__th_5)
+        let __th_7 = xaAirOptR4I32Sar3Fn(__th_6)
+        let __th_8 = xaAirOptR4SroaConsFn(__th_7)
+        return xaAirOptR5PostFn(__th_8)
     }
 }
 
@@ -5520,7 +5547,9 @@ private func xaAirR4ufIvSelfCallsOk(_ iv: [Any], _ i: Int64, _ n: Int64, _ fname
 
 private func xaAirR4ufCheckVb(_ fn: Any?, _ blks: [Any], _ nb: Int64, _ fname: Any?, _ pidx: Int64, _ np: Int64, _ vb: Any?) -> Any? {
     let aRes = xaAirR4ufScanVb(blks, 0, nb, vb, [:], [:], true)
-    if (!((nth(0, aRes)) != nil) || !((xaAirR2uFactsCleanP(fn, blks, nth(2, aRes))) != nil)) {
+    if (!((nth(0, aRes)) != nil) ||
+        !((xaAirR2uFactsCleanP(fn, blks, nth(2, aRes))) != nil) ||
+        !((xaAirR2uFactsCleanP(fn, blks, nth(1, aRes))) != nil)) {
         return nil
     } else {
         let addM = nth(1, aRes)

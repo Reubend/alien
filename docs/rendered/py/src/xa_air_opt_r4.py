@@ -829,10 +829,14 @@ def xa_air_r4d2_match(fn, fn_names):
                             (
                                 (
                                     (
-                                        xa_air_r2u_facts_clean_p(
-                                            fn,
-                                            blocks,
-                                            xa_air_r4jt_pnames(xa_air_blk_params(b0), map_put({}, l0_nm, True))
+                                        (
+                                            xa_air_r2u_facts_clean_p(fn, blocks, head(xa_air_r2eq_dset(map_keys(bset), blocks, {}, {})))
+                                            if al_truthy(xa_air_r2u_facts_clean_p(
+                                                fn,
+                                                blocks,
+                                                xa_air_r4jt_pnames(xa_air_blk_params(b0), map_put({}, l0_nm, True))
+                                            ))
+                                            else None
                                         )
                                         if (not (str(xa_air_blk_name(b0)) in it))
                                         else None
@@ -1173,33 +1177,15 @@ def xa_air_r4d2_mod_loop(fns, fn_names, acc):
 def xa_air_opt_r4_spec_rec_d2_fns(fns):
     return xa_air_r4d2_mod_loop(fns, xa_air_r4d2_fn_names(fns, {}), None)
 
+# Fail-closed barrier check: true for any call, store, alloc, GC, atomic, volatile, or unknown instruction.
 # local
 def xa_air_r4sd_store_p(ins):
     op = str(xa_air_inst_op(ins))
+    info = xa_air_op_info(op)
     return (
-        al_equal(op, "l.store") or
-        (
-            al_equal(op, "l.storex") or
-            (
-                al_equal(op, "v.store") or
-                (
-                    al_equal(op, "call") or
-                    (
-                        al_equal(op, "call.u") or
-                        (
-                            al_equal(op, "call.ind") or
-                            (
-                                al_equal(op, "call.rt") or
-                                (
-                                    al_equal(op, "l.alloc") or
-                                    (al_equal(op, "l.gc.wb") or (al_equal(op, "l.atomic.cas") or al_equal(op, "l.atomic.rmw")))
-                                )
-                            )
-                        )
-                    )
-                )
-            )
-        )
+        True
+        if (info is None)
+        else al_or(xa_air_v_any_call_op_p(op), lambda: al_bool((not al_num_eq((nth(4, info) & 222), 0))))
     )
 
 # local
@@ -2337,10 +2323,8 @@ def xa_air_r4jp_sub(wl, mid: int, jid: int, blocks: list[Any], bi, inst_tgts, ts
                 return [None, tset, exits, traps]
             elif (al_equal(top, "trap") or al_equal(top, "unreachable")):
                 return xa_air_r4jp_sub(tail(wl), mid, jid, blocks, bi, inst_tgts, tset, exits, map_put(traps, b, True), al_wrap((fuel - 1)))
-            elif (al_equal(top, "ret") or
-                al_equal(top, "tailcall") or
-                al_equal(top, "tailcall.ind") or
-                (tm is None) or
+            elif ((tm is None) or
+                (not (al_equal(top, "jump") or al_equal(top, "br"))) or
                 al_truthy(xa_air_r4sp_has_swarm_p(xa_air_term_args(tm)))):
                 return [None, tset, exits, traps]
             else:
@@ -2384,11 +2368,7 @@ def xa_air_r4jp_uses_in_p(bids, blocks: list[Any], v):
         iv = xa_air_blk_insts(blk)
         tm = xa_air_blk_term(blk)
         u0 = xa_air_r4jp_iv_uses(iv, 0, al_len(iv), v)
-        u1 = (
-            True
-            if al_truthy(u0)
-            else (None if (tm is None) else al_bool((v in xa_air_r4_collect_vars_ops(xa_air_term_args(tm), {}))))
-        )
+        u1 = (True if al_truthy(u0) else (None if (tm is None) else al_bool((v in xa_air_r4_collect_vars_ops(xa_air_term_args(tm), {})))))
         if al_truthy(u1):
             return True
         else:
@@ -3175,11 +3155,15 @@ def xa_air_r4ml_scan_base(wl, rec_id: int, nrets: int, blocks: list[Any], bi, in
             top = ("" if (tm is None) else str(xa_air_term_op(tm)))
             if ((ic1 > 110) or
                 al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler")) or
+                al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "loop-header")) or
                 (str(xa_air_blk_name(blk)) in inst_tgts) or
                 (not al_truthy(xa_air_r4ml_insts_ok(iv, 0, al_len(iv)))) or
                 (tm is None) or
-                al_equal(top, "tailcall") or
-                al_equal(top, "tailcall.ind") or
+                (not (al_equal(top, "jump") or
+                    al_equal(top, "br") or
+                    al_equal(top, "ret") or
+                    al_equal(top, "trap") or
+                    al_equal(top, "unreachable"))) or
                 al_truthy(xa_air_r4sp_has_swarm_p(xa_air_term_args(tm))) or
                 (al_equal(top, "ret") and (not al_num_eq(xa_list_len(xa_air_term_args(tm)), nrets)))):
                 return [None, bset]
@@ -3193,7 +3177,12 @@ def xa_air_r4ml_insts_ok(iv: list[Any], i: int, n: int):
         return True
     else:
         op = str(xa_air_inst_op(al_vec_ref(iv, i)))
-        if (al_equal(op, "call") or al_equal(op, "call.u") or al_equal(op, "call.ind")):
+        if (al_equal(op, "call") or
+            al_equal(op, "call.u") or
+            al_equal(op, "call.clo") or
+            al_equal(op, "call.ext") or
+            al_equal(op, "call.ext.raw") or
+            al_equal(op, "h.mv.call")):
             return None
         else:
             return xa_air_r4ml_insts_ok(iv, al_wrap((i + 1)), n)
@@ -4131,7 +4120,16 @@ def xa_air_r4sc_scan_blks(blocks: list[Any], b: int, nb: int, uc_m, st_m, impure
         r = xa_air_r4sc_scan_iv(iv, 0, al_len(iv), b, uc_m, st_m, impure, cm, esc_v, vb_of, esc_vb)
         uc2 = (nth(0, r) if (tm is None) else xa_air_r4sc_count_ops(xa_air_term_args(tm), nth(0, r)))
         top = ("" if (tm is None) else str(xa_air_term_op(tm)))
-        imp2 = al_or(nth(2, r), lambda: (al_equal(top, "tailcall") or al_equal(top, "tailcall.ind")))
+        imp2 = al_or(
+            nth(2, r),
+            lambda: al_bool((not (al_equal(top, "") or
+                al_equal(top, "jump") or
+                al_equal(top, "br") or
+                al_equal(top, "switch") or
+                al_equal(top, "ret") or
+                al_equal(top, "trap") or
+                al_equal(top, "unreachable"))))
+        )
         esc2 = (
             nth(4, r)
             if ((tm is None) or al_equal(top, "ret"))
@@ -4434,9 +4432,12 @@ def xa_air_r4en_spec_case(fn, l1_nm, l2_nm, ka: int, kb: int, base_sfx, vt, bi):
         ds = xa_air_r2eq_dset(bids, blks2, {}, {})
         dset = xa_air_r4en_del_params(xa_air_blk_params(blks2[0]), head(ds))
         bset_n = tail(ds)
-        sfx = xa_air_r2_pick_sfx(base_sfx, map_keys(dset), map_keys(bset_n), vt, bi, 0)
-        vren = xa_air_r2u_build_vren(map_keys(dset), sfx, {})
-        return xa_air_r4en_ren_blks(blks2, 0, nb2, vren, bset_n, sfx, None)
+        if (not al_truthy(xa_air_r2u_facts_clean_p(f1, blks2, dset))):
+            return None
+        else:
+            sfx = xa_air_r2_pick_sfx(base_sfx, map_keys(dset), map_keys(bset_n), vt, bi, 0)
+            vren = xa_air_r2u_build_vren(map_keys(dset), sfx, {})
+            return xa_air_r4en_ren_blks(blks2, 0, nb2, vren, bset_n, sfx, None)
 
 # local
 def xa_air_r4en_range(i: int, n: int, acc):
@@ -4505,8 +4506,13 @@ def xa_air_r4en_call_free_p(blks: list[Any], b: int, nb: int):
         top = ("" if (tm is None) else str(xa_air_term_op(tm)))
         if (al_truthy(xa_air_v_has_attr_p(at, "loop-header")) or
             al_truthy(xa_air_v_has_attr_p(at, "handler")) or
-            al_equal(top, "tailcall") or
-            al_equal(top, "tailcall.ind") or
+            (not (al_equal(top, "") or
+                al_equal(top, "jump") or
+                al_equal(top, "br") or
+                al_equal(top, "switch") or
+                al_equal(top, "ret") or
+                al_equal(top, "trap") or
+                al_equal(top, "unreachable"))) or
             (not al_truthy(xa_air_r4ml_insts_ok(iv, 0, al_len(iv))))):
             return None
         else:
@@ -5100,14 +5106,15 @@ def xa_air_opt_r4_post_fn(fn):
     if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
         return fn
     else:
-        f0 = xa_air_opt_r4_sink_b0_cmp_fn(fn)
-        f1 = xa_air_opt_r4_push_jparam_fn(f0)
-        f2 = xa_air_opt_r4_rec_mv_leaf_fn(f1)
-        f3 = xa_air_opt_r4_simp_select_store_fn(f2)
-        f4 = xa_air_opt_r4_promote_loop_slot_fn(f3)
-        f5 = xa_air_opt_r4_i32_sar3_fn(f4)
-        f6 = xa_air_opt_r4_sroa_cons_fn(f5)
-        return xa_air_opt_r5_post_fn(f6)
+        __th_1 = fn
+        __th_2 = xa_air_opt_r4_sink_b0_cmp_fn(__th_1)
+        __th_3 = xa_air_opt_r4_push_jparam_fn(__th_2)
+        __th_4 = xa_air_opt_r4_rec_mv_leaf_fn(__th_3)
+        __th_5 = xa_air_opt_r4_simp_select_store_fn(__th_4)
+        __th_6 = xa_air_opt_r4_promote_loop_slot_fn(__th_5)
+        __th_7 = xa_air_opt_r4_i32_sar3_fn(__th_6)
+        __th_8 = xa_air_opt_r4_sroa_cons_fn(__th_7)
+        return xa_air_opt_r5_post_fn(__th_8)
 
 # local
 def xa_air_r4uf_param_safe_fix_p(p):
@@ -5201,7 +5208,8 @@ def xa_air_r4uf_iv_self_calls_ok(iv: list[Any], i: int, n: int, fname, pidx: int
 def xa_air_r4uf_check_vb(fn, blks: list[Any], nb: int, fname, pidx: int, np: int, vb):
     a_res = xa_air_r4uf_scan_vb(blks, 0, nb, vb, {}, {}, True)
     if ((not al_truthy(nth(0, a_res))) or
-        (not al_truthy(xa_air_r2u_facts_clean_p(fn, blks, nth(2, a_res))))):
+        (not al_truthy(xa_air_r2u_facts_clean_p(fn, blks, nth(2, a_res)))) or
+        (not al_truthy(xa_air_r2u_facts_clean_p(fn, blks, nth(1, a_res))))):
         return None
     else:
         add_m = nth(1, a_res)
