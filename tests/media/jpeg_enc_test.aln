@@ -1074,10 +1074,34 @@
     (chk (match r-minus ((res/Err m) (equal m "jpeg: encoded output exceeds max-output-bytes")) ((res/Ok _) nil))
          "r5 flt=15 exact-1 cap must reject")))
 
-;; Regression test for R5 flt=15 mid-row early stop on both Y420 and Gray8.
+;; Verifies multi-row R5 flt=15 batches (mode 0 Gray8 / mode 11 RGB24) reset done=0 on between-row headroom breaks.
+(def- test-r5-multirow-headroom-stop () -> i64
+  (let* ((g1 (make-rand-img 128 170 1 1024))
+         (g2 (make-rand-img 128 128 1 88888))
+         (r1 (make-rand-img 16 1365 3 1034))
+         (r2 (make-rand-img 32 682 3 1036))
+         (bg1 (unwrap-str (je/jpeg-encode-fast g1 85)))
+         (bg2 (unwrap-str (je/jpeg-encode-fast g2 100)))
+         (br1 (unwrap-str (je/jpeg-encode-fast r1 85)))
+         (br2 (unwrap-str (je/jpeg-encode-fast r2 85)))
+         (rg1 (unwrap-str (je/jpeg-encode-fast-raw (bytes-from-tvec (img/image-bytes g1) 0 (u8-vec-len (img/image-bytes g1))) 128 170 1 85)))
+         (rr2 (unwrap-str (je/jpeg-encode-fast-raw (bytes-from-tvec (img/image-bytes r2) 0 (u8-vec-len (img/image-bytes r2))) 32 682 3 85))))
+    (chk (equal bg1 rg1) "r5 multirow gray 128x170 raw-str parity")
+    (chk (equal br2 rr2) "r5 multirow rgb 32x682 raw-str parity")
+    (chk (match (jd/jpeg-decode bg1) ((res/Ok d) (fx= (img/image-height (jd/jpegdecoded-image d)) 170)) ((res/Err _) nil))
+         "r5 multirow gray 128x170 decode failed")
+    (chk (match (jd/jpeg-decode bg2) ((res/Ok d) (fx= (img/image-height (jd/jpegdecoded-image d)) 128)) ((res/Err _) nil))
+         "r5 multirow gray 128x128 q100 decode failed")
+    (chk (match (jd/jpeg-decode br1) ((res/Ok d) (fx= (img/image-height (jd/jpegdecoded-image d)) 1365)) ((res/Err _) nil))
+         "r5 multirow rgb 16x1365 decode failed")
+    (chk (match (jd/jpeg-decode br2) ((res/Ok d) (fx= (img/image-height (jd/jpegdecoded-image d)) 682)) ((res/Err _) nil))
+         "r5 multirow rgb 32x682 decode failed")))
+
+;; Regression test for R5 flt=15 mid-row early stop and multi-row between-row headroom break on Y420 and Gray8.
 (def- test-r5-tight-max-output () -> i64
   (test-r5-tight-max-output-one 'y420 3)
-  (test-r5-tight-max-output-one 'gray 1))
+  (test-r5-tight-max-output-one 'gray 1)
+  (test-r5-multirow-headroom-stop))
 
 ;; Unwraps an Ok string result or aborts the test.
 (def- unwrap-str ((r (res/Result str str))) -> str
