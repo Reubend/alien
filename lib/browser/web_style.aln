@@ -407,9 +407,13 @@
             (let ((e (string-find v ")" fp))) (if (fx< e 0) -1 (css/css-color-rgba (sub v fp (fx+ e 1)))))
             (first-color (words-go (str-replace-commas v) 0 (len v) nil)))))))
 
-  ;; First token that parses as a CSS color, or -1.
+  ;; First token that parses as a CSS color (-2 for `currentcolor`), or -1.
   (def- first-color ((ts (list str))) -> i64
-    (if (null ts) -1 (let ((c (css/css-color-rgba (car ts)))) (if (fx>= c 0) c (first-color (cdr ts))))))
+    (cond
+      ((null ts) -1)
+      ((equal (car ts) "currentcolor") -2)
+      (t
+       (let ((c (css/css-color-rgba (car ts)))) (if (fx>= c 0) c (first-color (cdr ts)))))))
 
   ;; v with `,` `(` `)` turned into spaces (token scan helper).
   (def- str-replace-commas ((v str)) -> str
@@ -641,13 +645,13 @@
 
   (def- apply-border ((st Sty) (p str) (v str) (fs i64)) -> Sty
     (cond
-      ((equal p "border") (let ((bp (border-parts v fs))) (sp (sp st "bw" (car bp)) "bc" (if (fx>= (cdr bp) 0) (cdr bp) (sty-fg st)))))
+      ((equal p "border") (let ((bp (border-parts v fs))) (sp (sp st "bw" (car bp)) "bc" (if (fx>= (cdr bp) 0) (cdr bp) -2))))
       ((equal p "border-width") (sp st "bw" (border-width (words-go v 0 (len v) nil) fs 0)))
-      ((equal p "border-color") (let ((c (find-color v))) (if (fx>= c 0) (sp st "bc" c) st)))
+      ((equal p "border-color") (let ((c (find-color v))) (if (or (fx>= c 0) (fx= c -2)) (sp st "bc" c) st)))
       ((equal p "border-style") (if (or (equal v "none") (equal v "hidden")) (sp st "bw" 0) st))
       ((or (equal p "border-left") (equal p "border-right") (equal p "border-bottom") (equal p "border-top"))
        (let ((bp (border-parts v fs)) (k (cond ((equal p "border-left") "bl") ((equal p "border-right") "br") ((equal p "border-bottom") "bb") (t "bt"))))
-         (sp (sp st k (car bp)) (cat k "c") (if (fx>= (cdr bp) 0) (cdr bp) (sty-fg st)))))
+         (sp (sp st k (car bp)) (cat k "c") (if (fx>= (cdr bp) 0) (cdr bp) -2))))
       ((equal p "border-radius") (sp st "rad" (if (has-sub? v "%") 999 (clampi (len-px (first-word v) fs 0) 0 999))))
       ((or (equal p "background") (equal p "background-color") (equal p "background-image"))
        (cond ((or (equal v "none") (equal v "transparent"))
@@ -656,7 +660,7 @@
               (let ((g (w15/v15-parse-gradient v)))
                 (if (not (null g))
                   (set-vars (sp st "bg" (w15/cssgradstop-rgba (at (w15/cssgradient-stops g) 0))) (put (sty-vars st) " __v15_grad" v))
-                  (let ((c (find-color v))) (if (fx>= c 0) (let ((s1 (sp st "bg" c))) (if (equal p "background") (del-var s1 " __v15_grad") s1)) st)))))))
+                  (let ((c (find-color v))) (if (or (fx>= c 0) (fx= c -2)) (let ((s1 (sp st "bg" c))) (if (equal p "background") (del-var s1 " __v15_grad") s1)) st)))))))
       ((equal p "box-shadow")
        (let ((s1 (sp-bit st 64 (if (equal v "none") 0 1))))
          (cond
@@ -839,12 +843,12 @@
                  (st2 (if (and (css/cssdecl-important d) (not (eq st1 st))) (mark-imp-dim st1 p t) st1)))
             (apply-decls-p2 st2 (cdr ds) vw))))))
 
+  (def- res-cc ((st Sty) (ks (list str)) (fg i64)) -> Sty
+    (if (null ks) st (res-cc (if (fx= (sg st (car ks) 0) -2) (sp st (car ks) fg) st) (cdr ks) fg)))
   (def apply-decls ((st Sty) (ds (list css/CssDecl)) (vw i64)) -> Sty
     (if (null ds) st
-      (let* ((pfs (sty-fs st))
-             (st-v (apply-decls-vars st ds))
-             (st-f (apply-decls-p1 st-v ds pfs vw)))
-        (apply-decls-p2 st-f ds vw))))
+      (let* ((st2 (apply-decls-p2 (apply-decls-p1 (apply-decls-vars st ds) ds (sty-fs st) vw) ds vw)))
+        (if (sty-has-box st2) (res-cc st2 (list "bg" "bc" "blc" "brc" "btc" "bbc") (sty-fg st2)) st2))))
 
   ;; camelCase -> kebab-case loop.
   (def- kebab-go ((s str) (i i64) (n i64) (sb !strbuf)) -> str
