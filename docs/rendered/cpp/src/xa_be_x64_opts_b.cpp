@@ -1486,6 +1486,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{21}:
       case int64_t{22}:
       case int64_t{28}:
+      case int64_t{263}:
       case int64_t{39}:
       case int64_t{41}:
       case int64_t{43}:
@@ -2085,6 +2086,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{26}:
       case int64_t{27}:
       case int64_t{28}:
+      case int64_t{263}:
       case int64_t{29}:
       case int64_t{30}:
       case int64_t{37}:
@@ -2695,6 +2697,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }
       case int64_t{22}:
       case int64_t{28}:
+      case int64_t{263}:
       {
         return al_cons((al_shl(int64_t{1}, al_nth(int64_t{1}, ins)) | al_shl(int64_t{1}, al_nth(int64_t{2}, ins))), int64_t{0});
       }
@@ -3291,8 +3294,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Collect clean direct, 1-hop split, or cold noreturn trap targets for prefix shrink-wrapping.
-[[nodiscard]] AlVal xa_be_x64_sw_collect_exits(auto xs, auto full_rest, auto cand_m, auto allow_empty_tail_p, auto allow_split_p, auto tails, auto m) {
+/// Collect clean direct, 1-hop split, or cold noreturn trap targets for prefix shrink-wrapping (SysV-only caller).
+[[nodiscard]] AlVal xa_be_x64_sw_collect_exits(auto xs, auto full_rest, auto cand_m, auto allow_empty_tail_p, auto allow_split_p, auto forbid_m, auto win64_p, auto tails, auto m) {
   if (al_is_null(xs)) {
     return m;
   } else {
@@ -3306,14 +3309,20 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           cand_m,
           allow_empty_tail_p,
           allow_split_p,
+          forbid_m,
+          win64_p,
           tails,
           al_put(m, al_nth(int64_t{1}, ins), al_cons(al_sym("direct"), eb))
         );
       } else {
         const auto split = al_if(al_truthy(allow_split_p), [&]() { return xa_be_x64_sw_parse_split_exit(al_tail(xs), int64_t{0}, nullptr, allow_empty_tail_p); }, [&]() { return nullptr; });
         if (al_is_null(split)) {
+          const auto index = al_if(al_is_null(tails), [&]() { return xa_be_x64_sw_local_tails(full_rest, AlMap{}); }, [&]() { return tails; });
+          const auto lcfg = xa_be_x64_sw_parse_leaf_cfg(al_nth(int64_t{1}, ins), index, forbid_m, win64_p);
           const auto m1 = [&]() -> AlVal {
-            if (al_truthy(allow_split_p) &&
+            if (!al_is_null(lcfg)) {
+              return al_put(m, al_nth(int64_t{1}, ins), lcfg);
+            } else if (al_truthy(allow_split_p) &&
               al_truthy(xa_be_x64_sw_trap_body_p(al_tail(xs), int64_t{16}, nullptr)) &&
               al_truthy(xa_be_x64_peep_flags_dead_next_p(al_tail(xs), nullptr, int64_t{16}))) {
               return al_put(m, al_nth(int64_t{1}, ins), al_sym("trap"));
@@ -3327,7 +3336,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             cand_m,
             allow_empty_tail_p,
             allow_split_p,
-            tails,
+            forbid_m,
+            win64_p,
+            index,
             m1
           );
         } else {
@@ -3340,6 +3351,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             cand_m,
             allow_empty_tail_p,
             allow_split_p,
+            forbid_m,
+            win64_p,
             index,
             m1
           );
@@ -3352,6 +3365,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         cand_m,
         allow_empty_tail_p,
         allow_split_p,
+        forbid_m,
+        win64_p,
         tails,
         m
       );
@@ -3363,7 +3378,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 /// `allow-empty-tail-p` (re-checking emptiness after `'drop` self-move elision so `xa-peephole-o2` never threads a
 /// cross-function `jcc` disallowed by `alien-ir-verify`), or nil.
 [[nodiscard]] AlVal xa_be_x64_sw_build_stub(auto spec, auto cs_copy_m, auto forbid_wm, auto sunk_movs, auto allow_empty_tail_p) {
-  if (al_eq(al_head(spec), al_sym("direct"))) {
+  if (al_eq(al_head(spec), al_sym("leaf-cfg"))) {
+    return spec;
+  } else if (al_eq(al_head(spec), al_sym("direct"))) {
     const auto eb = al_tail(spec);
     const auto term = al_tail(eb);
     const auto sb = xa_be_x64_sw_subst_body(
@@ -4024,7 +4041,24 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         const auto lp = xa_cmod_label(".Lsw_", cmod);
         const auto slbl = al_head(lp);
         const auto cmod1 = al_tail(lp);
-        if (al_eq(al_head(built), al_sym("direct"))) {
+        if (al_eq(al_head(built), al_sym("leaf-cfg"))) {
+          const auto er = xa_be_x64_sw_emit_leaf_cfg(built, slbl, cmod1, stubs_acc);
+          return xa_be_x64_sw_rewrite_pfx(
+            al_tail(xs),
+            pro,
+            rem,
+            air_l_fn,
+            fr,
+            spill_m,
+            sv_m,
+            use_cnt_m,
+            stub_lbl_m,
+            inj_m,
+            al_tail(er),
+            al_cons(al_list(int64_t{5}, cc, slbl), pfx_acc),
+            al_head(er)
+          );
+        } else if (al_eq(al_head(built), al_sym("direct"))) {
           const auto st1 = al_cons(al_nth(int64_t{2}, built), xa_rev_prepend(al_nth(int64_t{1}, built), al_cons(al_list(int64_t{0}, slbl), stubs_acc)));
           return xa_be_x64_sw_rewrite_pfx(
             al_tail(xs),
@@ -4440,7 +4474,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           return al_cons(ir, cmod);
         } else {
           const auto cand_m = al_put(AlMap{}, ret_lbl, true);
-          const auto ex = xa_be_x64_sw_collect_exits(rest, rest, cand_m, nullptr, nullptr, nullptr, AlMap{});
+          const auto ex = xa_be_x64_sw_collect_exits(
+            rest,
+            rest,
+            cand_m,
+            nullptr,
+            nullptr,
+            forbid1,
+            true,
+            nullptr,
+            AlMap{}
+          );
           const auto spec = al_get(ex, ret_lbl);
           const auto built = al_if(((!al_is_null(spec)) && al_eq(al_head(spec), al_sym("direct"))), [&]() { return xa_be_x64_sw_build_stub(spec, cs_m, forbid1, sunk, nullptr); }, [&]() { return nullptr; });
           if (al_is_null(built) || (!(al_head(al_nth(int64_t{2}, built)) == int64_t{21}))) {
@@ -4606,7 +4650,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     } else {
       const auto ref_m = xa_be_x64_collect_ref_lbls(rest, AlMap{});
       const auto tails = xa_be_x64_sw_local_tails(rest, AlMap{});
-      const auto ex = xa_be_x64_sw_collect_exits(rest, rest, cands, nullptr, nullptr, nullptr, AlMap{});
+      const auto ex = xa_be_x64_sw_collect_exits(
+        rest,
+        rest,
+        cands,
+        nullptr,
+        nullptr,
+        forbid,
+        true,
+        nullptr,
+        AlMap{}
+      );
       const auto hit = xa_be_x64_sw_sr_find(rest, forbid, ex, ref_m, tails, nullptr, int64_t{16}, nullptr);
       if (al_is_null(hit)) {
         return al_cons(ir, cmod);
@@ -4816,7 +4870,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
               }
             );
             const auto allow_split = (xa_list_len(pro) <= int64_t{16});
-            const auto clean_exits = xa_be_x64_sw_collect_exits(rest, rest, cand_m, allow_et, allow_split, nullptr, AlMap{});
+            const auto clean_exits = xa_be_x64_sw_collect_exits(
+              rest,
+              rest,
+              cand_m,
+              allow_et,
+              allow_split,
+              forbid_wm,
+              nullptr,
+              nullptr,
+              AlMap{}
+            );
             if (al_len(clean_exits) == int64_t{0}) {
               return xa_be_x64_sw_fallback(ir, pre_pro, pro, rest, fr, spill_m, cmod);
             } else {
@@ -5509,6 +5573,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{26}:
       case int64_t{27}:
       case int64_t{28}:
+      case int64_t{263}:
       case int64_t{29}:
       case int64_t{30}:
       case int64_t{37}:
@@ -7124,6 +7189,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
               case int64_t{26}:
               case int64_t{27}:
               case int64_t{28}:
+              case int64_t{263}:
               case int64_t{29}:
               case int64_t{30}:
               case int64_t{37}:
@@ -7303,6 +7369,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           case int64_t{26}:
           case int64_t{27}:
           case int64_t{28}:
+          case int64_t{263}:
           case int64_t{29}:
           case int64_t{30}:
           case int64_t{37}:
@@ -8033,6 +8100,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         (op == int64_t{22}) ||
         (op == int64_t{26}) ||
         (op == int64_t{28}) ||
+        (op == int64_t{263}) ||
         (op == int64_t{38}) ||
         (op == int64_t{135}) ||
         (op == int64_t{143}) ||

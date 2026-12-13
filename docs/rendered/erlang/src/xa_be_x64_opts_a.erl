@@ -136,6 +136,7 @@ xa_be_x64_lv_step(Ins, Live, LblToBid, LiveInM, CallArityM, RetMask) ->
         19 -> ((Live band (131071 bxor al_wrap((1 bsl (al_car(al_cdr(Ins)) band 63))))) bor 16);
         20 -> (Live bor 16);
         AlCase_10 when AlCase_10 =:= 22; AlCase_10 =:= 28 -> ((Live band 65535) bor (al_wrap((1 bsl (al_car(al_cdr(Ins)) band 63))) bor al_wrap((1 bsl (al_nth(2, Ins) band 63)))));
+        263 -> (Live bor (al_wrap((1 bsl (al_car(al_cdr(Ins)) band 63))) bor al_wrap((1 bsl (al_nth(2, Ins) band 63)))));
         AlCase_11 when AlCase_11 =:= 23; AlCase_11 =:= 24; AlCase_11 =:= 25; AlCase_11 =:= 26 -> ((Live band 65535) bor (al_wrap((1 bsl (al_car(al_cdr(Ins)) band 63))) bor al_wrap((1 bsl (al_nth(2, Ins) band 63)))));
         AlCase_12 when AlCase_12 =:= 27; AlCase_12 =:= 163 -> D = al_car(al_cdr(Ins)),
         S = al_nth(2, Ins),
@@ -242,6 +243,12 @@ xa_be_x64_lv_body_ud(RevBody, U, K, CallArityM) ->
                     Rem,
                     ((U band 65535) bor (al_wrap((1 bsl (al_car(al_cdr(Ins)) band 63))) bor al_wrap((1 bsl (al_nth(2, Ins) band 63))))),
                     (K bor 65536),
+                    CallArityM
+                );
+                263 -> xa_be_x64_lv_body_ud(
+                    Rem,
+                    (U bor (al_wrap((1 bsl (al_car(al_cdr(Ins)) band 63))) bor al_wrap((1 bsl (al_nth(2, Ins) band 63))))),
+                    K,
                     CallArityM
                 );
                 AlCase_10 when AlCase_10 =:= 27; AlCase_10 =:= 163 -> D = al_car(al_cdr(Ins)),
@@ -1099,7 +1106,7 @@ xa_be_x64_lv_prepend_rewritten(RevXs, Live, Out, OutLives, LblToBid, LiveInM, Ca
 xa_be_x64_lv_sc_rw_mask(Ins, Off) ->
     Op = al_car(Ins),
     case Op of
-        AlCase_1 when AlCase_1 =:= 1; AlCase_1 =:= 22; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 28; AlCase_1 =:= 37; AlCase_1 =:= 56; AlCase_1 =:= 77; AlCase_1 =:= 163 -> (al_wrap((1 bsl (al_nth(1, Ins) band 63))) bor al_wrap((1 bsl (al_nth(2, Ins) band 63))));
+        AlCase_1 when AlCase_1 =:= 1; AlCase_1 =:= 22; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 28; AlCase_1 =:= 263; AlCase_1 =:= 37; AlCase_1 =:= 56; AlCase_1 =:= 77; AlCase_1 =:= 163 -> (al_wrap((1 bsl (al_nth(1, Ins) band 63))) bor al_wrap((1 bsl (al_nth(2, Ins) band 63))));
         AlCase_2 when AlCase_2 =:= 4; AlCase_2 =:= 10; AlCase_2 =:= 11; AlCase_2 =:= 12; AlCase_2 =:= 13; AlCase_2 =:= 15; AlCase_2 =:= 16; AlCase_2 =:= 31; AlCase_2 =:= 32; AlCase_2 =:= 33; AlCase_2 =:= 34; AlCase_2 =:= 35; AlCase_2 =:= 36; AlCase_2 =:= 61; AlCase_2 =:= 62; AlCase_2 =:= 70; AlCase_2 =:= 141 -> al_wrap((1 bsl (al_nth(1, Ins) band 63)));
         71 -> al_wrap((1 bsl (al_nth(2, Ins) band 63)));
         150 -> 0;
@@ -1486,7 +1493,7 @@ xa_be_x64_lv_try_mov_next2(Ins, Op, Rem, O0, O1, L1, Out, OutLives, LblToBid, Li
 %% Return the 16-bit GPR read/write mask for a straight-line instruction with no implicit GPRs, or -1 otherwise.
 xa_be_x64_lv_straight_rw_mask(Ins) ->
     case al_car(Ins) of
-        AlCase_1 when AlCase_1 =:= 1; AlCase_1 =:= 2; AlCase_1 =:= 14; AlCase_1 =:= 22; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 28; AlCase_1 =:= 37; AlCase_1 =:= 38; AlCase_1 =:= 56; AlCase_1 =:= 69; AlCase_1 =:= 77; AlCase_1 =:= 78; AlCase_1 =:= 189; AlCase_1 =:= 135; AlCase_1 =:= 139; AlCase_1 =:= 143; AlCase_1 =:= 245; AlCase_1 =:= 261; AlCase_1 =:= 163 -> (al_wrap((1 bsl (al_nth(1, Ins) band 63))) bor al_wrap((1 bsl (al_nth(2, Ins) band 63))));
+        AlCase_1 when AlCase_1 =:= 1; AlCase_1 =:= 2; AlCase_1 =:= 14; AlCase_1 =:= 22; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 28; AlCase_1 =:= 263; AlCase_1 =:= 37; AlCase_1 =:= 38; AlCase_1 =:= 56; AlCase_1 =:= 69; AlCase_1 =:= 77; AlCase_1 =:= 78; AlCase_1 =:= 189; AlCase_1 =:= 135; AlCase_1 =:= 139; AlCase_1 =:= 143; AlCase_1 =:= 245; AlCase_1 =:= 261; AlCase_1 =:= 163 -> (al_wrap((1 bsl (al_nth(1, Ins) band 63))) bor al_wrap((1 bsl (al_nth(2, Ins) band 63))));
         AlCase_2 when AlCase_2 =:= 4; AlCase_2 =:= 10; AlCase_2 =:= 11; AlCase_2 =:= 12; AlCase_2 =:= 13; AlCase_2 =:= 15; AlCase_2 =:= 16; AlCase_2 =:= 31; AlCase_2 =:= 32; AlCase_2 =:= 33; AlCase_2 =:= 34; AlCase_2 =:= 35; AlCase_2 =:= 36; AlCase_2 =:= 61; AlCase_2 =:= 62; AlCase_2 =:= 70; AlCase_2 =:= 80; AlCase_2 =:= 84; AlCase_2 =:= 93; AlCase_2 =:= 96; AlCase_2 =:= 98; AlCase_2 =:= 107; AlCase_2 =:= 115; AlCase_2 =:= 122; AlCase_2 =:= 128; AlCase_2 =:= 132; AlCase_2 =:= 137; AlCase_2 =:= 183; AlCase_2 =:= 138; AlCase_2 =:= 207; AlCase_2 =:= 141; AlCase_2 =:= 142; AlCase_2 =:= 151 -> al_wrap((1 bsl (al_nth(1, Ins) band 63)));
         AlCase_3 when AlCase_3 =:= 71; AlCase_3 =:= 79; AlCase_3 =:= 81; AlCase_3 =:= 92; AlCase_3 =:= 95; AlCase_3 =:= 97; AlCase_3 =:= 106; AlCase_3 =:= 111; AlCase_3 =:= 114; AlCase_3 =:= 121; AlCase_3 =:= 126; AlCase_3 =:= 127; AlCase_3 =:= 134; AlCase_3 =:= 140; AlCase_3 =:= 171 -> al_wrap((1 bsl (al_nth(2, Ins) band 63)));
         AlCase_4 when AlCase_4 =:= 3; AlCase_4 =:= 39; AlCase_4 =:= 136; AlCase_4 =:= 144 -> (al_wrap((1 bsl (al_nth(1, Ins) band 63))) bor al_wrap((1 bsl (al_nth(3, Ins) band 63))));
@@ -2502,7 +2509,7 @@ xa_be_x64_lv_rw_mov_subst(O0, O0Op, R, S, RDeadP) ->
             true -> [13, S, al_nth(2, O0)];
             false -> nil
         end;
-        AlCase_2 when AlCase_2 =:= 22; AlCase_2 =:= 28 -> case (al_truthy(RDeadP) andalso ((al_nth(1, O0) =:= R) orelse (al_nth(2, O0) =:= R))) of
+        AlCase_2 when AlCase_2 =:= 22; AlCase_2 =:= 28; AlCase_2 =:= 263 -> case (al_truthy(RDeadP) andalso ((al_nth(1, O0) =:= R) orelse (al_nth(2, O0) =:= R))) of
             true ->
                 [
                     O0Op,
@@ -3387,6 +3394,7 @@ xa_be_x64_lv_has_prior_spill_p(R, Off, Rem, Fuel) ->
                     (Op =:= 13) orelse
                     (Op =:= 22) orelse
                     (Op =:= 28) orelse
+                    (Op =:= 263) orelse
                     (((Op =:= 1) orelse
                             (Op =:= 2) orelse
                             (Op =:= 4) orelse

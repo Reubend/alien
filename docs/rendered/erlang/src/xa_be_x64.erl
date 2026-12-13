@@ -5304,7 +5304,8 @@ xa_be_x64_peep_dead_rr_p(D, Xs, RefM, Fuel) ->
                                             (Op =:= 28) orelse
                                             (Op =:= 29) orelse
                                             (Op =:= 30) orelse
-                                            (Op =:= 37)) of
+                                            (Op =:= 37) orelse
+                                            (Op =:= 263)) of
                                             true -> case ((al_car(al_cdr(Ins)) =:= D) orelse (al_nth(2, Ins) =:= D)) of
                                                 true -> nil;
                                                 false -> xa_be_x64_peep_dead_rr_p(D, al_cdr(Xs), RefM, al_wrap((Fuel - 1)))

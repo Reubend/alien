@@ -6294,7 +6294,7 @@ pub fn xa_air_opt_r10_post_mod_fns(fns: Val, acc: Val) -> Val {
         let f1 = xa_air_opt_r10_sink_edge_alu_fn(xa_air_opt_r10_thread_hot_ult_fn(fn_));
         let f1b = xa_air_opt_r11_untag_cmp_fn(f1);
         let f2 = xa_air_opt_r13_scale_guard_fn(f1b);
-        let f3 = xa_air_opt_r13_nonneg_ne_neg_fn(f2);
+        let f3 = xa_air_opt_r17_post_mod_fn(xa_air_opt_r13_nonneg_ne_neg_fn(f2));
         xa_air_opt_r10_post_mod_fns(tail(fns), cons(f3, acc))
     }
 }

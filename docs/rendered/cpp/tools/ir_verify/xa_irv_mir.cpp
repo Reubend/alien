@@ -1355,12 +1355,12 @@ template <typename V = AlVal>
     const auto alen = xav_list_len(ins);
     if ((!al_is_int(op)) ||
       (op < int64_t{0}) ||
-      (op > int64_t{262}) ||
+      (op > int64_t{263}) ||
       (op == int64_t{146}) ||
       (op == int64_t{147}) ||
       (op == int64_t{149}) ||
       (op == int64_t{182})) {
-      return al_cat(fn_name, "@", al_str(idx), ": MIR opcode out of range 0..262: ", al_str(op));
+      return al_cat(fn_name, "@", al_str(idx), ": MIR opcode out of range 0..263: ", al_str(op));
     } else {
       const auto xar_case_k = op;
       if (al_is_int(xar_case_k)) {
@@ -1419,6 +1419,16 @@ template <typename V = AlVal>
               return nullptr;
             } else {
               return al_cat(fn_name, "@", al_str(idx), ": invalid SIMD reg-reg operand in op ", al_str(op));
+            }
+          }
+          case int64_t{263}:
+          {
+            if ((alen == int64_t{3}) &&
+              al_truthy(xav_reg_ok_p(xav_i1(ins))) &&
+              al_truthy(xav_reg_ok_p(xav_i2(ins)))) {
+              return nullptr;
+            } else {
+              return al_cat(fn_name, "@", al_str(idx), ": invalid reg-reg operand in op 263");
             }
           }
           case int64_t{171}:
@@ -2227,6 +2237,7 @@ template <typename V = AlVal>
     case int64_t{225}:
     case int64_t{226}:
     case int64_t{262}:
+    case int64_t{263}:
     {
       return true;
     }
@@ -2636,6 +2647,7 @@ template <typename V = AlVal>
       }
       case int64_t{22}:
       case int64_t{28}:
+      case int64_t{263}:
       {
         return std::make_tuple((xav_bitm(xav_i1(ins)) | xav_bitm(xav_i2(ins))), int64_t{0}, int64_t{0}, int64_t{0});
       }
@@ -2705,6 +2717,7 @@ template <typename V = AlVal>
       case int64_t{26}:
       case int64_t{27}:
       case int64_t{28}:
+      case int64_t{263}:
       case int64_t{31}:
       case int64_t{32}:
       case int64_t{33}:
@@ -2822,9 +2835,9 @@ template <typename V = AlVal>
   return al_quasiquote(sexp(al_sym("fxand"), sexp(al_sym("fxshr"), al_unquote(cd), int64_t{16}), int64_t{15}));
 }
 
-/// Pack a state slot-13 word from its dead GPR mask, multi-value publication word, sticky `'clob`-spill bit 20, and R2-03 bits 21..56.
+/// Pack a state slot-13 word from its dead GPR mask, multi-value publication word, sticky `'clob`-spill bit 20, R2-03 bits 21..56, and bt-rr CF-only bit 57.
 [[nodiscard]] int64_t xav_cd_pack(int64_t dead, int64_t mv, int64_t hi) {
-  return (dead | (al_shl(mv, int64_t{16}) | (hi & int64_t{144115188074807296LL})));
+  return (dead | (al_shl(mv, int64_t{16}) | (hi & int64_t{288230376150663168LL})));
 }
 
 /// Join two slot-13 words at a CFG merge: dead masks, spill bit, and R2-03 `adr`/`ptr60`/taint bits unite, while
@@ -3486,7 +3499,7 @@ template <typename V = AlVal>
     }();
     if ((!al_is_int(op)) ||
       (op < int64_t{0}) ||
-      (op > int64_t{262}) ||
+      (op > int64_t{263}) ||
       (op == int64_t{146}) ||
       (op == int64_t{147}) ||
       (op == int64_t{149}) ||

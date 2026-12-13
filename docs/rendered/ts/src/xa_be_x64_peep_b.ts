@@ -347,7 +347,8 @@ function xaBeX64ExtIndepInsP(ins: unknown, r: unknown): unknown {
     (op === 135n) ||
     (op === 143n) ||
     (op === 245n) ||
-    (op === 261n))) {
+    (op === 261n) ||
+    (op === 263n))) {
     return (al_bool((!(head(tail(ins)) === r))) && al_bool((!(nth(2n, ins) === r))));
   } else if (((op === 4n) || (op === 10n) || (op === 31n) || (op === 141n))) {
     return al_bool((!(head(tail(ins)) === r)));
@@ -663,6 +664,7 @@ function xaBeX64ExtDefMask(ins: unknown): unknown {
     case 21n:
     case 22n:
     case 28n:
+    case 263n:
     case 39n:
     case 41n:
     case 43n:
@@ -3009,6 +3011,7 @@ function xaBeX64CcStubW(ins: unknown): unknown {
     case 10n:
     case 22n:
     case 28n:
+    case 263n:
     {
       return 0n;
     }
@@ -4731,6 +4734,7 @@ function xaBeX64LfPreIdxOkP(acc: unknown, cnt: unknown, idxR: unknown): unknown 
       (op === 10n) ||
       (op === 22n) ||
       (op === 28n) ||
+      (op === 263n) ||
       (((op === 1n) || (op === 4n)) && (!(nth(1n, ins) === idxR)) && (!(nth(1n, ins) === cnt))))) {
       return xaBeX64LfPreIdxOkP(tail(acc), cnt, idxR);
     } else if (((op === 36n) && (nth(1n, ins) === idxR) && (nth(2n, ins) === 3n) && pairp(tail(acc)))) {
@@ -5501,6 +5505,7 @@ function xaBeX64StPreOkP(acc: unknown, cnt: unknown, idxR: unknown, copyR: unkno
           case 10n:
           case 22n:
           case 28n:
+          case 263n:
           case 51n:
           case 191n:
           {

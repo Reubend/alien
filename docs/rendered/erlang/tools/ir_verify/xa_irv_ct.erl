@@ -4211,7 +4211,7 @@ xcb_step(C, St, Ins, Idx) ->
                         true -> xcb_step_shift_k(C, St, Ins, Idx);
                         false -> case ((Op =:= 57) orelse (Op =:= 58) orelse (Op =:= 67)) of
                             true -> xcb_step_shift_cl(C, St, Ins, Idx);
-                            false -> case ((Op =:= 10) orelse (Op =:= 22) orelse (Op =:= 13) orelse (Op =:= 28)) of
+                            false -> case ((Op =:= 10) orelse (Op =:= 22) orelse (Op =:= 13) orelse (Op =:= 28) orelse (Op =:= 263)) of
                                 true -> xcb_step_cmp(C, St, Ins, Idx);
                                 false -> case ((Op =:= 29) orelse (Op =:= 30) orelse (Op =:= 76) orelse (Op =:= 140)) of
                                     true -> xcb_step_flag_use(C, St, Ins, Idx);

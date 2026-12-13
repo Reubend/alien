@@ -5459,7 +5459,8 @@ function xaBeX64PeepDeadRrP(d, xs, refM, fuel) {
       (op === 28n) ||
       (op === 29n) ||
       (op === 30n) ||
-      (op === 37n))) {
+      (op === 37n) ||
+      (op === 263n))) {
       if (((head(tail(ins)) === d) || (nth(2n, ins) === d))) {
         return null;
       } else {

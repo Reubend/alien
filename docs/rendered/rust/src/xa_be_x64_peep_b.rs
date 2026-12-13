@@ -319,7 +319,8 @@ fn xa_be_x64_ext_indep_ins_p(ins: Val, r: Val) -> Val {
         (op == 135) ||
         (op == 143) ||
         (op == 245) ||
-        (op == 261)) {
+        (op == 261) ||
+        (op == 263)) {
         ((!(head(tail(ins)) == r)) && (!(nth(2, ins) == r)))
     } else if ((op == 4) || (op == 10) || (op == 31) || (op == 141)) {
         (!(head(tail(ins)) == r))
@@ -619,7 +620,7 @@ fn xa_be_x64_ext_u16_pair_loop(xs: Val, lt_m: Val, acc: Val) -> Val {
 fn xa_be_x64_ext_def_mask(ins: Val) -> Val {
     let op = head(ins);
     match op {
-        0 | 3 | 5 | 6 | 7 | 8 | 10 | 13 | 18 | 20 | 21 | 22 | 28 | 39 | 41 | 43 | 45 | 50 | 51 | 71 | 75 | 136 | 142 | 144 | 186 | 188 | 190 | 191 | 210 | 211 | 248 => {
+        0 | 3 | 5 | 6 | 7 | 8 | 10 | 13 | 18 | 20 | 21 | 22 | 28 | 263 | 39 | 41 | 43 | 45 | 50 | 51 | 71 | 75 | 136 | 142 | 144 | 186 | 188 | 190 | 191 | 210 | 211 | 248 => {
             0
         }
         17 => {
@@ -2852,7 +2853,7 @@ pub fn xa_be_x64_lv_shl_cmp_chain(r: Val, k: Val, mask: Val, xs: Val, ls: Val, l
 fn xa_be_x64_cc_stub_w(ins: Val) -> Val {
     let op = head(ins);
     match op {
-        10 | 22 | 28 => {
+        10 | 22 | 28 | 263 => {
             0
         }
         1 | 4 | 11 | 12 | 14 | 23 | 24 | 25 | 26 | 27 | 31 | 32 | 33 | 34 | 35 | 36 | 141 | 148 | 163 => {
@@ -4422,6 +4423,7 @@ fn xa_be_x64_lf_pre_idx_ok_p(acc: Val, cnt: Val, idx_r: Val) -> Val {
             (op == 10) ||
             (op == 22) ||
             (op == 28) ||
+            (op == 263) ||
             (((op == 1) || (op == 4)) && (!(nth(1, ins) == idx_r)) && (!(nth(1, ins) == cnt)))) {
             xa_be_x64_lf_pre_idx_ok_p(tail(acc), cnt, idx_r)
         } else if ((op == 36) && (nth(1, ins) == idx_r) && (nth(2, ins) == 3) && pairp(tail(acc))) {
@@ -5160,7 +5162,7 @@ fn xa_be_x64_st_pre_ok_p(acc: Val, cnt: Val, idx_r: Val, copy_r: Val, lim_r: Val
         let op0 = head(i0);
         if (al_truthy(&({
                 match op0 {
-                    5 | 6 | 10 | 22 | 28 | 51 | 191 => {
+                    5 | 6 | 10 | 22 | 28 | 263 | 51 | 191 => {
                         true
                     }
                     _ => {

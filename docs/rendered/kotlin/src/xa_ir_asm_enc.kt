@@ -103,7 +103,7 @@ fun xaInstSize(ins: Any?, pos: Any?): Any? {
                 return 3L
             }
         }
-        183L -> {
+        183L, 263L -> {
             return 4L
         }
         138L -> {
@@ -1096,6 +1096,11 @@ private fun xaEncInstRawHigh(ins: Any?, vaddr: Any?, lbls: Any?, acc: Any?): Any
         }
         261L -> {
             return xaEncMemopRaw(1L, 99L, nth(1L, ins), nth(2L, ins), nth(3L, ins), acc)
+        }
+        263L -> {
+            val b = nth(1L, ins)
+            val k = nth(2L, ins)
+            return Pair(xaPk4(xaRex(1L, xaRegHi(k), 0L, xaRegHi(b)), 15L, 163L, xaModrm(3L, xaRegLo(k), xaRegLo(b))), acc)
         }
         136L -> {
             return xaEncMemop32Raw(137L, nth(3L, ins), nth(1L, ins), nth(2L, ins), acc)

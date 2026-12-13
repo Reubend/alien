@@ -351,6 +351,9 @@ fun xaOpIdM2(op: String): Long {
         op == "movsxd-rm32" -> {
             return 261L
         }
+        op == "bt-rr" -> {
+            return 263L
+        }
         op == "mov-mr32" -> {
             return 136L
         }
@@ -2900,7 +2903,7 @@ fun xaPeepFwdDst(x: Any?): Any? {
         1L, 2L, 4L, 14L, 15L, 16L, 11L, 12L, 23L, 24L, 25L, 26L, 27L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 77L, 61L, 62L, 38L, 40L, 42L, 44L, 187L, 163L, 245L, 246L, 247L, 261L -> {
             return nth(1L, x)
         }
-        10L, 13L, 22L, 28L -> {
+        10L, 13L, 22L, 28L, 263L -> {
             return -1L
         }
         else -> {
@@ -3039,7 +3042,7 @@ fun xaPeepO2FoldLea(prev: Any?, ins: Any?, op2: Any?, acc: Any?, rem: Any?): Any
 fun xaPeepOpModifiesRegP(ins: Any?, reg: Any?): Any? {
     val op = ins.first
     when (op) {
-        3L, 10L, 13L, 17L, 22L, 28L, 39L, 41L, 43L, 45L, 188L, 190L, 248L, 71L, 75L, 136L, 142L, 144L, 150L, 79L, 81L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 94L, 95L, 96L, 97L, 98L, 99L, 100L, 101L, 102L, 105L, 106L, 107L, 108L, 109L, 110L, 111L, 112L, 113L, 114L, 115L, 116L, 117L, 118L, 119L, 121L, 122L, 123L, 124L, 125L, 126L, 127L, 128L, 129L, 130L, 131L, 133L, 134L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 171L, 172L, 173L, 174L, 175L, 176L, 178L, 179L, 180L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 196L, 197L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 210L, 211L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 249L, 250L, 251L, 252L, 253L, 254L, 255L, 256L, 257L, 258L, 259L, 262L -> {
+        3L, 10L, 13L, 17L, 22L, 28L, 263L, 39L, 41L, 43L, 45L, 188L, 190L, 248L, 71L, 75L, 136L, 142L, 144L, 150L, 79L, 81L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 94L, 95L, 96L, 97L, 98L, 99L, 100L, 101L, 102L, 105L, 106L, 107L, 108L, 109L, 110L, 111L, 112L, 113L, 114L, 115L, 116L, 117L, 118L, 119L, 121L, 122L, 123L, 124L, 125L, 126L, 127L, 128L, 129L, 130L, 131L, 133L, 134L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 171L, 172L, 173L, 174L, 175L, 176L, 178L, 179L, 180L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 196L, 197L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 210L, 211L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 249L, 250L, 251L, 252L, 253L, 254L, 255L, 256L, 257L, 258L, 259L, 262L -> {
             return null
         }
         1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 187L, 245L, 246L, 247L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 189L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 183L, 138L, 207L, 139L, 141L, 143L, 148L, 163L, 177L, 260L, 261L -> {
@@ -4071,7 +4074,7 @@ fun xaGcdRegpos(op: Any?): Any? {
         0L, 5L, 6L, 7L, 8L, 9L, 20L, 21L, 46L, 47L, 48L, 49L, 50L, 51L, 191L, 52L, 53L, 54L, 55L, 68L, 75L, 103L, 104L, 105L, 142L, 150L, 186L, 227L, 228L, 229L, 230L, 231L, 232L, 233L, 234L, 237L, 243L, 244L -> {
             return null
         }
-        1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 56L, 69L, 77L, 78L, 189L, 139L, 163L -> {
+        1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 56L, 69L, 77L, 78L, 189L, 139L, 163L, 263L -> {
             return listOf(1L, 2L)
         }
         4L, 10L, 11L, 12L, 13L, 31L, 32L, 33L, 34L, 35L, 36L, 15L, 16L, 18L, 19L, 57L, 58L, 59L, 60L, 61L, 62L, 63L, 64L, 65L, 66L, 238L, 67L, 70L, 80L, 84L, 93L, 132L, 137L, 183L, 138L, 207L, 141L, 177L, 178L, 235L, 236L, 260L -> {
@@ -4463,7 +4466,7 @@ fun xaGcdFwd(xs: Any?, i: Any?, gen: Any?, kill: Any?, evs: Any?, st: Any?): Any
                     return xaGcdFwd(xs.second, i + 1L, gen, kill, evs, st)
                 }
             }
-            22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 56L, 69L, 77L, 78L, 189L, 139L, 163L -> {
+            22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 56L, 69L, 77L, 78L, 189L, 139L, 163L, 263L -> {
                 if (ins.second.first == 5L || ins.second.second.first == 5L || st[5] != null) {
                     return xaGcdFwdGen(xs, i, gen, kill, evs, st)
                 } else {
@@ -5614,6 +5617,9 @@ private fun xaGasInstHigh(op: Any?, ins: Any?): Any? {
                 xaGasMem(nth(2L, ins), nth(3L, ins)),
                 "\n"
             )
+        }
+        263L -> {
+            return xaCat5("  bt ", xaRegName(nth(1L, ins)), ", ", xaRegName(nth(2L, ins)), "\n")
         }
         136L -> {
             return xaCat5(

@@ -3737,7 +3737,7 @@ export function xcbStep(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): u
     return xcbStepShiftK(c, st, ins, idx);
   } else if (((op === 57n) || (op === 58n) || (op === 67n))) {
     return xcbStepShiftCl(c, st, ins, idx);
-  } else if (((op === 10n) || (op === 22n) || (op === 13n) || (op === 28n))) {
+  } else if (((op === 10n) || (op === 22n) || (op === 13n) || (op === 28n) || (op === 263n))) {
     return xcbStepCmp(c, st, ins, idx);
   } else if (((op === 29n) || (op === 30n) || (op === 76n) || (op === 140n))) {
     return xcbStepFlagUse(c, st, ins, idx);

@@ -192,7 +192,7 @@ xav_ubnd_pow2(Sh) ->
 xav_ubnd_step_inst(Ins, Ubnds, Um) ->
     Op = al_car(Ins),
     case Op of
-        AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 8; AlCase_1 =:= 10; AlCase_1 =:= 13; AlCase_1 =:= 21; AlCase_1 =:= 22; AlCase_1 =:= 28; AlCase_1 =:= 60 -> {values, Ubnds, Um};
+        AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 8; AlCase_1 =:= 10; AlCase_1 =:= 13; AlCase_1 =:= 21; AlCase_1 =:= 22; AlCase_1 =:= 28; AlCase_1 =:= 263; AlCase_1 =:= 60 -> {values, Ubnds, Um};
         4 -> D = xav_i1(Ins),
         Imm = xav_i2(Ins),
         case (al_truthy(fixnump(Imm)) andalso (Imm >= 0) andalso (Imm =< 2147483646)) of

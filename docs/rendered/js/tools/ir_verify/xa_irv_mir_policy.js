@@ -266,6 +266,7 @@ function xavUbndStepInst(ins, ubnds, um) {
     case 21n:
     case 22n:
     case 28n:
+    case 263n:
     case 60n:
     {
       return [ubnds, um];

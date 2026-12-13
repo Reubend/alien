@@ -658,8 +658,8 @@ func xavAmirCheckInstBounds<V>(_ ins: Any?, _ fnName: String, _ idx: Int64, _ lo
     } else {
         let op = ins.0
         let alen = xavListLen(ins)
-        if (!numberp(op) || op < 0 || op > 262 || op == 146 || op == 147 || op == 149 || op == 182) {
-            return fnName + "@" + String(idx) + ": MIR opcode out of range 0..262: " + String(op)
+        if (!numberp(op) || op < 0 || op > 263 || op == 146 || op == 147 || op == 149 || op == 182) {
+            return fnName + "@" + String(idx) + ": MIR opcode out of range 0..263: " + String(op)
         } else {
             switch op {
             case 0, 5, 6, 7, 8, 9, 15, 16, 17, 47, 180:
@@ -677,6 +677,12 @@ func xavAmirCheckInstBounds<V>(_ ins: Any?, _ fnName: String, _ idx: Int64, _ lo
                     return nil
                 } else {
                     return fnName + "@" + String(idx) + ": invalid SIMD reg-reg operand in op " + String(op)
+                }
+            case 263:
+                if (alen == 3 && xavRegOkP(xavI1(ins)) != nil && xavRegOkP(xavI2(ins)) != nil) {
+                    return nil
+                } else {
+                    return fnName + "@" + String(idx) + ": invalid reg-reg operand in op 263"
                 }
             case 171:
                 if (alen == 4 &&
@@ -1167,7 +1173,7 @@ private func xavFpxKeepFlagsP(_ op: Int64) -> Bool {
 /// True when MIR opcode `op` writes no stack memory (safe to preserve `[rbp+disp]` spill-slot facts).
 private func xavFpxKeepSmP(_ op: Int64) -> Bool {
     switch op {
-    case 0, 1, 2, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 76, 79, 80, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 97, 140, 141, 163, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 262:
+    case 0, 1, 2, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 76, 79, 80, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 97, 140, 141, 163, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 262, 263:
         return true
     default:
         return nil
@@ -1445,7 +1451,7 @@ func xavAmirRwMasks(_ ins: Any?) -> Any? {
     case 11, 12, 31, 32, 33, 34, 35, 36:
         let b = xavBitm(xavI1(ins))
         return (b, b, 0, 0)
-    case 22, 28:
+    case 22, 28, 263:
         return (xavBitm(xavI1(ins)) | xavBitm(xavI2(ins)), 0, 0, 0)
     case 140:
         let b = xavBitm(xavI2(ins))
@@ -1470,7 +1476,7 @@ func xavAmirRwMasks(_ ins: Any?) -> Any? {
 func xavAmirMemInfo(_ ins: Any?) -> Any? {
     let op = ins.0
     switch op {
-    case 0, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 34, 35, 36, 37, 70, 71, 75, 76, 77, 140, 141, 145, 148, 150, 163, 186, 191:
+    case 0, 1, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 263, 31, 32, 33, 34, 35, 36, 37, 70, 71, 75, 76, 77, 140, 141, 145, 148, 150, 163, 186, 191:
         return (0, 0, 0, 0)
     case 2:
         return (1, xavI2(ins), xavI3(ins), 8)
@@ -1555,9 +1561,9 @@ func xavCdMv(_ cd: Any?) -> Any? {
     return ["fxand", ["fxshr", cd, 16], 15]
 }
 
-/// Pack a state slot-13 word from its dead GPR mask, multi-value publication word, sticky `'clob`-spill bit 20, and R2-03 bits 21..56.
+/// Pack a state slot-13 word from its dead GPR mask, multi-value publication word, sticky `'clob`-spill bit 20, R2-03 bits 21..56, and bt-rr CF-only bit 57.
 func xavCdPack(_ dead: Int64, _ mv: Int64, _ hi: Int64) -> Int64 {
-    return dead | ((mv << 16) | (hi & 144115188074807296))
+    return dead | ((mv << 16) | (hi & 288230376150663168))
 }
 
 /// Join two slot-13 words at a CFG merge: dead masks, spill bit, and R2-03 `adr`/`ptr60`/taint bits unite, while
@@ -2133,7 +2139,7 @@ private func xavAmirNhrScanInsts(_ insts: [Any], _ idx: Int64, _ blkStart: Int64
         let ins = insts.0
         let op = ins.0
         let nextBs = ((numberp(op) && (op == 0 || op == 5 || op == 6 || op == 7 || op == 8 || op == 21 || op == 60)) ? idx + 1 : blkStart)
-        if (!numberp(op) || op < 0 || op > 262 || op == 146 || op == 147 || op == 149 || op == 182) {
+        if (!numberp(op) || op < 0 || op > 263 || op == 146 || op == 147 || op == 149 || op == 182) {
             return (nil, 0)
         } else {
             let (rmask, wmask, _xrm, _xwm) = xavAmirRwMasks(ins)

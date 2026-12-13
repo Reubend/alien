@@ -5360,7 +5360,8 @@ func xaBeX64PeepDeadRrP(d any, xs any, refM any, fuel int64) any {
 			(op == 28) ||
 			(op == 29) ||
 			(op == 30) ||
-			(op == 37)) {
+			(op == 37) ||
+			(op == 263)) {
 			if ((alHead(alTail(ins)) == d) || (nth(2, ins) == d)) {
 				return nil
 			} else {

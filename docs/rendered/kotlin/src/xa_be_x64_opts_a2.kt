@@ -1500,7 +1500,7 @@ private fun xaBeX64NtsScan(xs: Any?, gcFloor: Any?, safeM: Any?, wrM: Any?): Any
 private fun xaBeX64NtsMidOkP(ins: Any?, off: Any?, r: Any?): Any? {
     val op = ins.first
     when (op) {
-        10L, 13L, 22L, 28L, 50L, 51L, 79L, 94L, 95L, 114L, 152L, 168L, 191L -> {
+        10L, 13L, 22L, 28L, 263L, 50L, 51L, 79L, 94L, 95L, 114L, 152L, 168L, 191L -> {
             return true
         }
         96L, 115L -> {
@@ -1745,7 +1745,7 @@ fun xaBeX64LeaCse(xs: Any?, ref: Any?, lm: Any?, acc: Any?): Any? {
             }
             (run {
                 when (op) {
-                    5L, 6L, 10L, 13L, 22L, 28L, 51L, 191L, 91L -> {
+                    5L, 6L, 10L, 13L, 22L, 28L, 263L, 51L, 191L, 91L -> {
                         true
                     }
                     else -> {
@@ -2058,13 +2058,22 @@ fun xaBeX64DupBackEdges(xs: Any?, hdrs: Any?, seen: Any?, coldFirst: Any?, inCol
             (op == 0L && hdrs.containsKey(nth(1L, ins))) -> {
                 val lbl = nth(1L, ins)
                 val b1 = nth(3L, hdrs[lbl])
+                val a32 = (pairp(acc) && acc.first.first == 191L)
                 val s0 = (seen + (lbl to true))
-                val s1 = if (s0.containsKey("no-align") || s0[b1] == true) s0 else (s0 + (b1 to Pair("b1", lbl)))
-                return xaBeX64DupBackEdges(xs.second, hdrs, s1, coldFirst, cold1, Pair(ins, acc), ref)
+                val s1 = if (s0.containsKey("no-align") || s0[b1] == true) s0 else (s0 + (b1 to Pair(if (a32 != null) "b1-32" else "b1", lbl)))
+                return xaBeX64DupBackEdges(
+                    xs.second,
+                    hdrs,
+                    s1,
+                    coldFirst,
+                    cold1,
+                    Pair(ins, if (a32 != null) acc.second else acc),
+                    ref
+                )
             }
             (op == 0L &&
                 pairp(seen[nth(1L, ins)]) &&
-                (seen[nth(1L, ins)]).first == "b1" &&
+                ((seen[nth(1L, ins)]).first == "b1" || (seen[nth(1L, ins)]).first == "b1-32") &&
                 !(pairp(acc) && (acc.first.first == 51L || acc.first.first == 191L)) &&
                 (xaBeX64TightB1P(xs.second, (seen[nth(1L, ins)]).second, 64L)) != null) -> {
                 return xaBeX64DupBackEdges(
@@ -2073,7 +2082,7 @@ fun xaBeX64DupBackEdges(xs: Any?, hdrs: Any?, seen: Any?, coldFirst: Any?, inCol
                     seen,
                     coldFirst,
                     cold1,
-                    Pair(ins, Pair(listOf(51L), acc)),
+                    Pair(ins, Pair(if ((seen[nth(1L, ins)]).first == "b1-32") listOf(191L) else listOf(51L), acc)),
                     ref
                 )
             }
@@ -2277,7 +2286,7 @@ fun xaBeX64LoopLayout(xs: Any?, ref: Any?, coldFirst: Any?, has51P: Any?, jm0: A
 private fun xaBeX64FcsWriteCsMask(ins: Any?): Any? {
     val op = ins.first
     when (op) {
-        0L, 3L, 5L, 6L, 7L, 8L, 9L, 10L, 13L, 17L, 18L, 20L, 21L, 22L, 28L, 39L, 41L, 43L, 45L, 50L, 51L, 52L, 63L, 64L, 65L, 66L, 238L, 71L, 75L, 79L, 81L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 94L, 95L, 96L, 97L, 98L, 99L, 100L, 101L, 102L, 105L, 106L, 107L, 108L, 109L, 110L, 111L, 112L, 113L, 114L, 115L, 116L, 117L, 118L, 119L, 121L, 122L, 123L, 124L, 125L, 126L, 127L, 128L, 129L, 130L, 131L, 133L, 134L, 136L, 142L, 144L, 150L, 151L, 152L, 153L, 154L, 155L, 156L, 157L, 158L, 159L, 160L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 171L, 172L, 173L, 174L, 175L, 176L, 178L, 179L, 180L, 181L, 184L, 185L, 186L, 188L, 190L, 191L, 192L, 248L, 193L, 194L, 195L, 196L, 197L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 210L, 211L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 262L -> {
+        0L, 3L, 5L, 6L, 7L, 8L, 9L, 10L, 13L, 17L, 18L, 20L, 21L, 22L, 28L, 263L, 39L, 41L, 43L, 45L, 50L, 51L, 52L, 63L, 64L, 65L, 66L, 238L, 71L, 75L, 79L, 81L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 94L, 95L, 96L, 97L, 98L, 99L, 100L, 101L, 102L, 105L, 106L, 107L, 108L, 109L, 110L, 111L, 112L, 113L, 114L, 115L, 116L, 117L, 118L, 119L, 121L, 122L, 123L, 124L, 125L, 126L, 127L, 128L, 129L, 130L, 131L, 133L, 134L, 136L, 142L, 144L, 150L, 151L, 152L, 153L, 154L, 155L, 156L, 157L, 158L, 159L, 160L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 171L, 172L, 173L, 174L, 175L, 176L, 178L, 179L, 180L, 181L, 184L, 185L, 186L, 188L, 190L, 191L, 192L, 248L, 193L, 194L, 195L, 196L, 197L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 210L, 211L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 262L -> {
             return 0L
         }
         1L, 2L, 4L, 11L, 12L, 14L, 15L, 16L, 19L, 23L, 24L, 25L, 26L, 27L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 40L, 42L, 44L, 56L, 57L, 58L, 61L, 62L, 67L, 69L, 70L, 77L, 78L, 80L, 84L, 93L, 120L, 132L, 135L, 137L, 138L, 207L, 139L, 141L, 143L, 148L, 163L, 177L, 183L, 187L, 189L, 245L, 246L, 247L, 261L -> {
@@ -2657,7 +2666,7 @@ private fun xaBeX64FcsSubstIns(ins: Any?, dupM: Any?): Any? {
         0L, 5L, 6L, 7L, 8L, 9L, 20L, 21L, 50L, 51L, 52L, 75L, 150L, 186L, 191L -> {
             return Pair(true, ins)
         }
-        1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 56L, 69L, 78L, 139L, 189L, 163L -> {
+        1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 263L, 29L, 30L, 37L, 56L, 69L, 78L, 139L, 189L, 163L -> {
             return Pair(true, listOf(op, xaBeX64FcsSubstReg(nth(1L, ins), dupM), xaBeX64FcsSubstReg(nth(2L, ins), dupM)))
         }
         2L, 14L, 38L, 135L, 143L, 245L, 261L -> {
@@ -3012,7 +3021,7 @@ private fun xaBeX64CrfRw11(ins: Any?, cs: Any?, saveOff: Any?): Any? {
                 10L, 13L, 63L, 64L, 65L, 66L, 238L, 142L -> {
                     return xaBeX64CrfRd(nth(1L, ins), cs)
                 }
-                22L, 28L -> {
+                22L, 28L, 263L -> {
                     return xaBeX64CrfRd(nth(1L, ins), cs) or xaBeX64CrfRd(nth(2L, ins), cs)
                 }
                 3L, 39L, 136L, 144L, 74L -> {
@@ -3316,7 +3325,8 @@ fun xaBeX64PpFlagsDeadP(xs: Any?, fuel: Long): Any? {
                 op == 76L ||
                 op == 140L ||
                 op == 29L ||
-                op == 30L) -> {
+                op == 30L ||
+                op == 263L) -> {
                 return null
             }
             (op == 0L ||
@@ -3735,7 +3745,8 @@ private fun xaBeX64PpOwWork(a: Any?, work: Any?, ltM: Any?, singleRetP: Any?): A
                             op == 23L ||
                             op == 24L ||
                             op == 28L ||
-                            op == 163L) &&
+                            op == 163L ||
+                            op == 263L) &&
                         !(cadr(ins) == a) &&
                         !(nth(2L, ins) == a)) ||
                     ((op == 3L || op == 39L || op == 136L || op == 144L) &&
@@ -4393,7 +4404,7 @@ private fun xaBeX64LvOvwNoReadP(ins: Any?, r: Any?): Any? {
 private fun xaBeX64LvEmgRwMask(ins: Any?, off: Any?): Any? {
     val op = ins.first
     when (op) {
-        1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 37L, 56L, 77L, 163L, 189L -> {
+        1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 263L, 37L, 56L, 77L, 163L, 189L -> {
             return (1L shl nth(1L, ins)) or (1L shl nth(2L, ins))
         }
         4L, 10L, 11L, 12L, 16L, 31L, 32L, 33L, 34L, 35L, 36L, 61L, 62L, 141L -> {
@@ -4471,7 +4482,7 @@ private fun xaBeX64LvEmgSubIns(ins: Any?, r: Any?, f: Any?): Any? {
                 return ins
             }
         }
-        1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 37L, 56L, 163L, 189L -> {
+        1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 263L, 37L, 56L, 163L, 189L -> {
             val a = nth(1L, ins)
             val b = nth(2L, ins)
             if (a == r || b == r) {
@@ -5711,7 +5722,12 @@ fun xaBeX64LvRwExtra(ins: Any?, op: Any?, rem: Any?, o0: Any?, o0Op: Any?, l0: A
             if (zt != null) {
                 return zt
             } else {
-                return xaBeX64LvFoldImmAlu(ins, rem, o0, l0, out, outLives, lblToBid, liveInM, callArityM, retMask)
+                val cb = xaBeX64LvFoldCmovBool(ins, rem, out, outLives, lblToBid, liveInM, callArityM, retMask)
+                if (cb != null) {
+                    return cb
+                } else {
+                    return xaBeX64LvFoldImmAlu(ins, rem, o0, l0, out, outLives, lblToBid, liveInM, callArityM, retMask)
+                }
             }
         }
         27L, 163L -> {
@@ -5906,7 +5922,7 @@ private fun xaBeX64LrInsInfo(ins: Any?, gcLo: Any?, safeMin: Any?, initBad: Any?
                 return null
             }
         }
-        22L, 28L -> {
+        22L, 28L, 263L -> {
             val a = nth(1L, ins)
             val b = nth(2L, ins)
             if (xaBeX64LrGprP(a) != null && xaBeX64LrGprP(b) != null) {
@@ -6208,7 +6224,7 @@ private fun xaBeX64LrSymRun(xs: Any?, regM: Any?, slotM: Any?, fl: Any?, wsl: An
                     wsl
                 )
             }
-            22L, 28L -> {
+            22L, 28L, 263L -> {
                 return xaBeX64LrSymRun(
                     xs.second,
                     regM,

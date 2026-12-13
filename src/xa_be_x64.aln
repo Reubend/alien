@@ -2905,7 +2905,7 @@
            ((and (fx= (cadr ins) d) (not (fx= (nth 2 ins) d)) (not (fx= (nth 3 ins) d))) t)
            ((or (fx= (nth 2 ins) d) (fx= (nth 3 ins) d)) nil)
            (t (xa-be-x64-peep-dead-rr-p d (cdr xs) ref-m (fx- fuel 1)))))
-        ((or (fx= op 22) (fx= op 23) (fx= op 24) (fx= op 25) (fx= op 26) (fx= op 27) (fx= op 28) (fx= op 29) (fx= op 30) (fx= op 37))
+        ((or (fx= op 22) (fx= op 23) (fx= op 24) (fx= op 25) (fx= op 26) (fx= op 27) (fx= op 28) (fx= op 29) (fx= op 30) (fx= op 37) (fx= op 263))
          (if (or (fx= (cadr ins) d) (fx= (nth 2 ins) d)) nil (xa-be-x64-peep-dead-rr-p d (cdr xs) ref-m (fx- fuel 1))))
         ((or (fx= op 10) (fx= op 11) (fx= op 12) (fx= op 13) (fx= op 31) (fx= op 32) (fx= op 33) (fx= op 34) (fx= op 35) (fx= op 36))
          (if (or (fx= (cadr ins) d) (not (numberp (nth 2 ins)))) nil (xa-be-x64-peep-dead-rr-p d (cdr xs) ref-m (fx- fuel 1))))

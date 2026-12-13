@@ -6512,7 +6512,7 @@ fun xaAirOptR10PostModFns(fns: Any?, acc: Any?): Any? {
         val f1 = xaAirOptR10SinkEdgeAluFn(xaAirOptR10ThreadHotUltFn(fn))
         val f1b = xaAirOptR11UntagCmpFn(f1)
         val f2 = xaAirOptR13ScaleGuardFn(f1b)
-        val f3 = xaAirOptR13NonnegNeNegFn(f2)
+        val f3 = xaAirOptR17PostModFn(xaAirOptR13NonnegNeNegFn(f2))
         return xaAirOptR10PostModFns(fns.second, Pair(f3, acc))
     }
 }

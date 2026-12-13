@@ -288,7 +288,7 @@
       ((or (fx= op 0) (fx= op 21) (fx= op 51) (fx= op 191)) t)
       ((or (fx= op 5) (fx= op 6)) (and (stringp (nth 1 ins)) (has lm (nth 2 ins))))
       ((or (fx= op 7) (fx= op 8)) (has lm (nth 1 ins)))
-      ((xa-be-x64-leaf-in-p op '(1 14 22 23 24 25 26 27 28 29 30 37 56 69 77 78 189 139 163))
+      ((xa-be-x64-leaf-in-p op '(1 14 22 23 24 25 26 27 28 29 30 37 56 69 77 78 189 139 163 263))
        (and (xa-be-x64-leaf-reg-ok-p-win (nth 1 ins) win64-p) (xa-be-x64-leaf-reg-ok-p-win (nth 2 ins) win64-p)))
       ((xa-be-x64-leaf-in-p op '(4 10 11 12 13 31 32 33 34 35 36 57 58 61 62 67 137 183 138 207 141))
        (xa-be-x64-leaf-reg-ok-p-win (nth 1 ins) win64-p))
@@ -327,6 +327,7 @@
   (let ((op (car ins)))
     (cond
       ((xa-be-x64-leaf-in-p op '(10 11 12 13 22 23 24 25 26 27 28 31 32 33 61 69 91 163)) (xa-be-x64-leaf-all-flags))
+      ((fx= op 263) '("cf" "of" "sf" "af" "pf"))
       ((and (xa-be-x64-leaf-in-p op '(34 35 36)) (numberp (nth 2 ins)))
        (let ((c (fxand (nth 2 ins) 63)))
          (cond
@@ -377,7 +378,7 @@
        (xa-be-x64-leaf-flags-dead-p (get tails (nth 1 (car xs))) live tails (put seen (nth 1 (car xs)) t))))
     ((xa-be-x64-leaf-flags-use-p (car xs)) nil)
     ((xa-be-x64-leaf-in-p (car (car xs))
-       '(1 4 10 11 12 13 14 16 22 23 24 25 26 27 28 31 32 33 34 35 36 37 51 191 56 57 58 61 62 67 69 77 78 79 80 83 86 87 88 89 90 91
+       '(1 4 10 11 12 13 14 16 22 23 24 25 26 27 28 263 31 32 33 34 35 36 37 51 191 56 57 58 61 62 67 69 77 78 79 80 83 86 87 88 89 90 91
          92 94 152 168 184 185 189 195 137 183 138 207 139 141 145 148 163))
      (xa-be-x64-leaf-flags-dead-p (cdr xs) (xa-be-x64-leaf-minus live (xa-be-x64-leaf-flags-def (car xs)) nil) tails seen))
     (t nil)))
@@ -403,7 +404,7 @@
       ((xa-be-x64-leaf-in-p op '(76 140)) (xa-be-x64-leaf-in-p r (cdr (cdr ins))))
       ((xa-be-x64-leaf-in-p op '(57 58 67)) (or (equal (nth 1 ins) r) (equal r 1)))
       ((xa-be-x64-leaf-in-p op '(10 11 12 13 31 32 33 34 35 36 61 62 137 183 138 207 141)) (equal (nth 1 ins) r))
-      ((xa-be-x64-leaf-in-p op '(22 23 24 25 26 27 28 29 30 37 69 78 139 163 189))
+      ((xa-be-x64-leaf-in-p op '(22 23 24 25 26 27 28 29 30 37 69 78 139 163 189 263))
        (or (equal (nth 1 ins) r) (equal (nth 2 ins) r)))
       (t t))))
 

@@ -116,7 +116,7 @@ def xa_inst_size(ins, pos):
             return 4
         else:
             return 3
-    elif al_equal(__xar_case_k, 183):
+    elif al_equal(__xar_case_k, 183) or al_equal(__xar_case_k, 263):
         return 4
     elif al_equal(__xar_case_k, 138):
         if (nth(1, ins) >= 8):
@@ -691,6 +691,13 @@ def xa_enc_inst_raw_high(ins, vaddr, lbls, acc):
         return xa_enc_memop32_raw(139, nth(1, ins), nth(2, ins), nth(3, ins), acc)
     elif al_equal(__xar_case_k, 261):
         return xa_enc_memop_raw(1, 99, nth(1, ins), nth(2, ins), nth(3, ins), acc)
+    elif al_equal(__xar_case_k, 263):
+        b = nth(1, ins)
+        k = nth(2, ins)
+        return cons(
+            xa_pk4(xa_rex(1, xa_reg_hi(k), 0, xa_reg_hi(b)), 15, 163, xa_modrm(3, xa_reg_lo(k), xa_reg_lo(b))),
+            acc
+        )
     elif al_equal(__xar_case_k, 136):
         return xa_enc_memop32_raw(137, nth(3, ins), nth(1, ins), nth(2, ins), acc)
     elif al_equal(__xar_case_k, 137):

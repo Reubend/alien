@@ -1970,7 +1970,7 @@
       ((xav-list-any-p (lambda ((x i64)) -> bool (fx= x op)) (list 11 12 23 24 25 26 27 31 32 33 37)) (xcb-step-alu c st ins idx))
       ((or (fx= op 34) (fx= op 35) (fx= op 36)) (xcb-step-shift-k c st ins idx))
       ((or (fx= op 57) (fx= op 58) (fx= op 67)) (xcb-step-shift-cl c st ins idx))
-      ((or (fx= op 10) (fx= op 22) (fx= op 13) (fx= op 28)) (xcb-step-cmp c st ins idx))
+      ((or (fx= op 10) (fx= op 22) (fx= op 13) (fx= op 28) (fx= op 263)) (xcb-step-cmp c st ins idx))
       ((or (fx= op 29) (fx= op 30) (fx= op 76) (fx= op 140)) (xcb-step-flag-use c st ins idx))
       ((xav-list-any-p (lambda ((x i64)) -> bool (fx= x op)) (list 1 4 14 56 141 145 148 163)) (xcb-step-mov c st ins idx))
       ((xav-list-any-p (lambda ((x i64)) -> bool (fx= x op)) (list 52 61 62 63 64 65 66 238 69 77 78 189 137 138 207 139)) (xcb-step-unary c st ins idx))

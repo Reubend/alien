@@ -746,7 +746,7 @@ fun xaBeX64RcsMaskSr(xs: Any?, offM: Any?, acc: Any?): Any? {
 fun xaBeX64RcsDefMask(ins: Any?, lblToBid: Any?): Any? {
     val op = ins.first
     when (op) {
-        0L, 3L, 5L, 6L, 10L, 13L, 17L, 18L, 20L, 21L, 22L, 28L, 39L, 41L, 43L, 45L, 188L, 190L, 248L, 51L, 191L, 71L, 75L, 186L, 79L, 81L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 94L, 95L, 96L, 97L, 98L, 99L, 100L, 101L, 102L, 105L, 106L, 107L, 108L, 109L, 110L, 111L, 112L, 113L, 114L, 115L, 116L, 117L, 118L, 119L, 121L, 122L, 123L, 124L, 125L, 126L, 127L, 128L, 129L, 130L, 131L, 133L, 134L, 136L, 142L, 144L, 150L, 151L, 152L, 153L, 154L, 155L, 156L, 157L, 158L, 159L, 160L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 171L, 172L, 173L, 174L, 175L, 176L, 179L, 180L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 196L, 197L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 210L, 211L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 262L -> {
+        0L, 3L, 5L, 6L, 10L, 13L, 17L, 18L, 20L, 21L, 22L, 28L, 263L, 39L, 41L, 43L, 45L, 188L, 190L, 248L, 51L, 191L, 71L, 75L, 186L, 79L, 81L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 94L, 95L, 96L, 97L, 98L, 99L, 100L, 101L, 102L, 105L, 106L, 107L, 108L, 109L, 110L, 111L, 112L, 113L, 114L, 115L, 116L, 117L, 118L, 119L, 121L, 122L, 123L, 124L, 125L, 126L, 127L, 128L, 129L, 130L, 131L, 133L, 134L, 136L, 142L, 144L, 150L, 151L, 152L, 153L, 154L, 155L, 156L, 157L, 158L, 159L, 160L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 171L, 172L, 173L, 174L, 175L, 176L, 179L, 180L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 196L, 197L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 210L, 211L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 262L -> {
             return 0L
         }
         7L, 8L -> {
@@ -916,7 +916,7 @@ fun xaBeX64RcsSubstIns(ins: Any?, remapM: Any?): Any? {
         17L, 71L, 79L, 92L -> {
             return listOf(op, nth(1L, ins), xaBeX64RcsR(nth(2L, ins), remapM))
         }
-        22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 56L, 69L, 78L, 189L, 139L, 163L -> {
+        22L, 23L, 24L, 25L, 26L, 27L, 28L, 263L, 29L, 30L, 37L, 56L, 69L, 78L, 189L, 139L, 163L -> {
             return listOf(op, xaBeX64RcsR(nth(1L, ins), remapM), xaBeX64RcsR(nth(2L, ins), remapM))
         }
         2L, 14L, 38L, 77L, 135L, 143L, 245L, 261L -> {
@@ -1376,7 +1376,7 @@ fun xaBeX64SwPureInfo(ins: Any?, allowGsiP: Any?): Any? {
         10L, 13L -> {
             return Pair(1L shl nth(1L, ins), 0L)
         }
-        22L, 28L -> {
+        22L, 28L, 263L -> {
             return Pair((1L shl nth(1L, ins)) or (1L shl nth(2L, ins)), 0L)
         }
         11L, 12L, 31L, 32L, 33L, 34L, 35L, 36L, 61L, 62L, 137L, 183L, 138L, 207L, 141L -> {
@@ -1819,8 +1819,8 @@ fun xaBeX64SwTrapBodyP(xs: Any?, k: Any?, r11DefP: Any?): Any? {
     }
 }
 
-// Collect clean direct, 1-hop split, or cold noreturn trap targets for prefix shrink-wrapping.
-fun xaBeX64SwCollectExits(xs: Any?, fullRest: Any?, candM: Any?, allowEmptyTailP: Any?, allowSplitP: Any?, tails: Any?, m: Any?): Any? {
+// Collect clean direct, 1-hop split, or cold noreturn trap targets for prefix shrink-wrapping (SysV-only caller).
+fun xaBeX64SwCollectExits(xs: Any?, fullRest: Any?, candM: Any?, allowEmptyTailP: Any?, allowSplitP: Any?, forbidM: Any?, win64P: Any?, tails: Any?, m: Any?): Any? {
     if (xs == null) {
         return m
     } else {
@@ -1834,31 +1834,50 @@ fun xaBeX64SwCollectExits(xs: Any?, fullRest: Any?, candM: Any?, allowEmptyTailP
                     candM,
                     allowEmptyTailP,
                     allowSplitP,
+                    forbidM,
+                    win64P,
                     tails,
                     (m + (nth(1L, ins) to Pair("direct", eb)))
                 )
             } else {
                 val split = if (allowSplitP != null) xaBeX64SwParseSplitExit(xs.second, 0L, null, allowEmptyTailP) else null
                 if (split == null) {
+                    val index = if (tails == null) xaBeX64SwLocalTails(fullRest, emptyMap()) else tails
+                    val lcfg = xaBeX64SwParseLeafCfg(nth(1L, ins), index, forbidM, win64P)
                     val m1 = run {
-                        if (allowSplitP != null &&
-                            (xaBeX64SwTrapBodyP(xs.second, 16L, null)) != null &&
-                            (xaBeX64PeepFlagsDeadNextP(xs.second, null, 16L)) != null) {
-                            (m + (nth(1L, ins) to "trap"))
-                        } else {
-                            m
+                        when {
+                            lcfg != null -> {
+                                (m + (nth(1L, ins) to lcfg))
+                            }
+                            (allowSplitP != null &&
+                                (xaBeX64SwTrapBodyP(xs.second, 16L, null)) != null &&
+                                (xaBeX64PeepFlagsDeadNextP(xs.second, null, 16L)) != null) -> {
+                                (m + (nth(1L, ins) to "trap"))
+                            }
+                            else -> {
+                                m
+                            }
                         }
                     }
-                    return xaBeX64SwCollectExits(xs.second, fullRest, candM, allowEmptyTailP, allowSplitP, tails, m1)
+                    return xaBeX64SwCollectExits(
+                        xs.second, fullRest, candM, allowEmptyTailP, allowSplitP, forbidM, win64P,
+                        index, m1
+                    )
                 } else {
                     val index = if (tails == null) xaBeX64SwLocalTails(fullRest, emptyMap()) else tails
                     val target = index[nth(3L, split)]
                     val m1 = if ((xaBeX64PeepFlagsDeadNextP(target, null, 16L)) != null) (m + (nth(1L, ins) to split)) else m
-                    return xaBeX64SwCollectExits(xs.second, fullRest, candM, allowEmptyTailP, allowSplitP, index, m1)
+                    return xaBeX64SwCollectExits(
+                        xs.second, fullRest, candM, allowEmptyTailP, allowSplitP, forbidM, win64P,
+                        index, m1
+                    )
                 }
             }
         } else {
-            return xaBeX64SwCollectExits(xs.second, fullRest, candM, allowEmptyTailP, allowSplitP, tails, m)
+            return xaBeX64SwCollectExits(
+                xs.second, fullRest, candM, allowEmptyTailP, allowSplitP, forbidM, win64P,
+                tails, m
+            )
         }
     }
 }
@@ -1867,32 +1886,38 @@ fun xaBeX64SwCollectExits(xs: Any?, fullRest: Any?, candM: Any?, allowEmptyTailP
 // `allow-empty-tail-p` (re-checking emptiness after `'drop` self-move elision so `xa-peephole-o2` never threads a
 // cross-function `jcc` disallowed by `alien-ir-verify`), or nil.
 fun xaBeX64SwBuildStub(spec: Any?, csCopyM: Any?, forbidWm: Any?, sunkMovs: Any?, allowEmptyTailP: Any?): Any? {
-    if (spec.first == "direct") {
-        val eb = spec.second
-        val term = eb.second
-        val sb = xaBeX64SwSubstBody(eb.first, csCopyM, 0L, 61496L, true, null)
-        if ((nth(0L, sb)) != null &&
-            (allowEmptyTailP != null || !(term.first == 7L) || pairp(nth(1L, sb)))) {
-            return listOf("direct", nth(1L, sb), term)
-        } else {
-            return null
+    when {
+        spec.first == "leaf-cfg" -> {
+            return spec
         }
-    } else {
-        val chkBody = nth(1L, spec)
-        val cc2 = nth(2L, spec)
-        val lfrm = nth(3L, spec)
-        val eb = nth(4L, spec)
-        val term = eb.second
-        val sb1 = xaBeX64SwSubstBody(chkBody, csCopyM, 0L, forbidWm, null, null)
-        if (!((nth(0L, sb1)) != null)) {
-            return null
-        } else {
-            val sb2 = xaBeX64SwSubstBody(eb.first, csCopyM, nth(2L, sb1), 61496L, true, null)
-            if ((nth(0L, sb2)) != null &&
-                (allowEmptyTailP != null || !(term.first == 7L) || pairp(nth(1L, sb2)))) {
-                return listOf("split", nth(1L, sb1), cc2, lfrm, nth(1L, sb2), term, reverse(sunkMovs), csCopyM)
+        spec.first == "direct" -> {
+            val eb = spec.second
+            val term = eb.second
+            val sb = xaBeX64SwSubstBody(eb.first, csCopyM, 0L, 61496L, true, null)
+            if ((nth(0L, sb)) != null &&
+                (allowEmptyTailP != null || !(term.first == 7L) || pairp(nth(1L, sb)))) {
+                return listOf("direct", nth(1L, sb), term)
             } else {
                 return null
+            }
+        }
+        else -> {
+            val chkBody = nth(1L, spec)
+            val cc2 = nth(2L, spec)
+            val lfrm = nth(3L, spec)
+            val eb = nth(4L, spec)
+            val term = eb.second
+            val sb1 = xaBeX64SwSubstBody(chkBody, csCopyM, 0L, forbidWm, null, null)
+            if (!((nth(0L, sb1)) != null)) {
+                return null
+            } else {
+                val sb2 = xaBeX64SwSubstBody(eb.first, csCopyM, nth(2L, sb1), 61496L, true, null)
+                if ((nth(0L, sb2)) != null &&
+                    (allowEmptyTailP != null || !(term.first == 7L) || pairp(nth(1L, sb2)))) {
+                    return listOf("split", nth(1L, sb1), cc2, lfrm, nth(1L, sb2), term, reverse(sunkMovs), csCopyM)
+                } else {
+                    return null
+                }
             }
         }
     }
@@ -2434,100 +2459,9 @@ fun xaBeX64SwRewritePfx(xs: Any?, pro: Any?, rem: Any?, airLFn: Any?, fr: Any?, 
                     val lp = xaCmodLabel(".Lsw_", cmod)
                     val slbl = lp.first
                     val cmod1 = lp.second
-                    if (built.first == "direct") {
-                        val st1 = Pair(nth(2L, built), xaRevPrepend(nth(1L, built), Pair(listOf(0L, slbl), stubsAcc)))
-                        return xaBeX64SwRewritePfx(
-                            xs.second,
-                            pro,
-                            rem,
-                            airLFn,
-                            fr,
-                            spillM,
-                            svM,
-                            useCntM,
-                            (stubLblM + (lex to Pair(slbl, built))),
-                            injM,
-                            cmod1,
-                            Pair(listOf(5L, cc, slbl), pfxAcc),
-                            st1
-                        )
-                    } else {
-                        val csCopyM = nth(7L, built)
-                        val saveArgs = xaBeX64SwMiniSaveArgs(csCopyM, airLFn, fr, pro, xaBeX64SwSunkSpillM(nth(6L, built), spillM))
-                        val noMvRxP = (pairp(saveArgs) &&
-                            airLFn != null &&
-                            run {
-                                val blks = xaAirFnBlocks(airLFn)
-                                !((xaBeX64FnHasMvCallLoop(blks, 0L, xaAirVNblks(blks), useCntM)) != null)
-                            } &&
-                            !(xaBeX64IrReadsMvP(rem) != null))
-                        val fc = run {
-                            if (pairp(saveArgs)) {
-                                xaBeX64SwParseFastCall(
-                                    rem,
-                                    nth(3L, built),
-                                    csCopyM,
-                                    svM,
-                                    noMvRxP,
-                                    xaBeX64SwArgsMask(saveArgs, 0L)
-                                )
-                            } else {
-                                null
-                            }
-                        }
-                        if (fc != null) {
-                            val kArgs = xaListLen(saveArgs)
-                            val lmP = xaCmodLabel(".Lswm_", cmod1)
-                            val mlbl = lmP.first
-                            val lp2 = xaCmodLabel(".Lswp_", lmP.second)
-                            val plbl = lp2.first
-                            val slowI = nth(5L, fc)
-                            val hasSi = injM.containsKey(slowI)
-                            val lsP = if (hasSi != null) Pair(injM[slowI], lp2.second) else xaCmodLabel(".Lsws_", lp2.second)
-                            val slbl2 = lsP.first
-                            val cmod2 = lsP.second
-                            val inj1 = if (hasSi != null) injM else (injM + (slowI to slbl2))
-                            val st1 = Pair(nth(5L, built), xaRevPrepend(
-                                nth(4L, built),
-                                Pair(listOf(5L, nth(2L, built), mlbl), xaRevPrepend(nth(1L, built), Pair(listOf(0L, slbl), stubsAcc)))
-                            ))
-                            val a0 = Pair(listOf(20L, kArgs), Pair(listOf(1L, 5L, 4L), Pair(listOf(18L, 5L), Pair(listOf(0L, mlbl), st1))))
-                            val a1 = xaBeX64SwPushArgs(saveArgs, a0)
-                            val a2 = if ((kArgs and 1L) == 0L) Pair(listOf(12L, 4L, 8L), a1) else a1
-                            val a3 = Pair(listOf(9L, nth(1L, fc)), xaRevPrepend(nth(0L, fc), a2))
-                            val a4 = Pair(listOf(5L, xaBeX64InvertCc(nth(3L, fc)), plbl), xaRevPrepend(nth(2L, fc), a3))
-                            val fcSvP = ((xaBeX64PeepRtSvP(nth(1L, fc))) != null || (svM != null && svM.containsKey(nth(1L, fc))))
-                            val retBody = if (fcSvP != null) xaBeX64SwDropMvclr(nth(4L, fc), null) else nth(4L, fc)
-                            val a5 = Pair(listOf(21L), Pair(listOf(19L, 5L), Pair(listOf(1L, 4L, 5L), xaRevPrepend(retBody, a4))))
-                            val a6 = xaBeX64SwReloadArgs(saveArgs, 0L, Pair(listOf(0L, plbl), a5))
-                            val a7 = Pair(listOf(7L, slbl2), xaRevPrepend(
-                                nth(6L, built),
-                                xaRevPrepend(pro, Pair(listOf(19L, 5L), Pair(listOf(1L, 4L, 5L), a6)))
-                            ))
-                            return xaBeX64SwRewritePfx(
-                                xs.second,
-                                pro,
-                                rem,
-                                airLFn,
-                                fr,
-                                spillM,
-                                svM,
-                                useCntM,
-                                stubLblM,
-                                inj1,
-                                cmod2,
-                                Pair(listOf(5L, cc, slbl), pfxAcc),
-                                a7
-                            )
-                        } else {
-                            val lp2 = xaCmodLabel(".Lswp_", cmod1)
-                            val plbl = lp2.first
-                            val cmod2 = lp2.second
-                            val st1 = Pair(nth(5L, built), xaRevPrepend(
-                                nth(4L, built),
-                                Pair(listOf(5L, nth(2L, built), plbl), xaRevPrepend(nth(1L, built), Pair(listOf(0L, slbl), stubsAcc)))
-                            ))
-                            val st2 = Pair(listOf(7L, nth(3L, built)), xaRevPrepend(nth(6L, built), xaRevPrepend(pro, Pair(listOf(0L, plbl), st1))))
+                    when {
+                        built.first == "leaf-cfg" -> {
+                            val er = xaBeX64SwEmitLeafCfg(built, slbl, cmod1, stubsAcc)
                             return xaBeX64SwRewritePfx(
                                 xs.second,
                                 pro,
@@ -2539,10 +2473,122 @@ fun xaBeX64SwRewritePfx(xs: Any?, pro: Any?, rem: Any?, airLFn: Any?, fr: Any?, 
                                 useCntM,
                                 stubLblM,
                                 injM,
-                                cmod2,
+                                er.second,
                                 Pair(listOf(5L, cc, slbl), pfxAcc),
-                                st2
+                                er.first
                             )
+                        }
+                        built.first == "direct" -> {
+                            val st1 = Pair(nth(2L, built), xaRevPrepend(nth(1L, built), Pair(listOf(0L, slbl), stubsAcc)))
+                            return xaBeX64SwRewritePfx(
+                                xs.second,
+                                pro,
+                                rem,
+                                airLFn,
+                                fr,
+                                spillM,
+                                svM,
+                                useCntM,
+                                (stubLblM + (lex to Pair(slbl, built))),
+                                injM,
+                                cmod1,
+                                Pair(listOf(5L, cc, slbl), pfxAcc),
+                                st1
+                            )
+                        }
+                        else -> {
+                            val csCopyM = nth(7L, built)
+                            val saveArgs = xaBeX64SwMiniSaveArgs(csCopyM, airLFn, fr, pro, xaBeX64SwSunkSpillM(nth(6L, built), spillM))
+                            val noMvRxP = (pairp(saveArgs) &&
+                                airLFn != null &&
+                                run {
+                                    val blks = xaAirFnBlocks(airLFn)
+                                    !((xaBeX64FnHasMvCallLoop(blks, 0L, xaAirVNblks(blks), useCntM)) != null)
+                                } &&
+                                !(xaBeX64IrReadsMvP(rem) != null))
+                            val fc = run {
+                                if (pairp(saveArgs)) {
+                                    xaBeX64SwParseFastCall(
+                                        rem,
+                                        nth(3L, built),
+                                        csCopyM,
+                                        svM,
+                                        noMvRxP,
+                                        xaBeX64SwArgsMask(saveArgs, 0L)
+                                    )
+                                } else {
+                                    null
+                                }
+                            }
+                            if (fc != null) {
+                                val kArgs = xaListLen(saveArgs)
+                                val lmP = xaCmodLabel(".Lswm_", cmod1)
+                                val mlbl = lmP.first
+                                val lp2 = xaCmodLabel(".Lswp_", lmP.second)
+                                val plbl = lp2.first
+                                val slowI = nth(5L, fc)
+                                val hasSi = injM.containsKey(slowI)
+                                val lsP = if (hasSi != null) Pair(injM[slowI], lp2.second) else xaCmodLabel(".Lsws_", lp2.second)
+                                val slbl2 = lsP.first
+                                val cmod2 = lsP.second
+                                val inj1 = if (hasSi != null) injM else (injM + (slowI to slbl2))
+                                val st1 = Pair(nth(5L, built), xaRevPrepend(
+                                    nth(4L, built),
+                                    Pair(listOf(5L, nth(2L, built), mlbl), xaRevPrepend(nth(1L, built), Pair(listOf(0L, slbl), stubsAcc)))
+                                ))
+                                val a0 = Pair(listOf(20L, kArgs), Pair(listOf(1L, 5L, 4L), Pair(listOf(18L, 5L), Pair(listOf(0L, mlbl), st1))))
+                                val a1 = xaBeX64SwPushArgs(saveArgs, a0)
+                                val a2 = if ((kArgs and 1L) == 0L) Pair(listOf(12L, 4L, 8L), a1) else a1
+                                val a3 = Pair(listOf(9L, nth(1L, fc)), xaRevPrepend(nth(0L, fc), a2))
+                                val a4 = Pair(listOf(5L, xaBeX64InvertCc(nth(3L, fc)), plbl), xaRevPrepend(nth(2L, fc), a3))
+                                val fcSvP = ((xaBeX64PeepRtSvP(nth(1L, fc))) != null || (svM != null && svM.containsKey(nth(1L, fc))))
+                                val retBody = if (fcSvP != null) xaBeX64SwDropMvclr(nth(4L, fc), null) else nth(4L, fc)
+                                val a5 = Pair(listOf(21L), Pair(listOf(19L, 5L), Pair(listOf(1L, 4L, 5L), xaRevPrepend(retBody, a4))))
+                                val a6 = xaBeX64SwReloadArgs(saveArgs, 0L, Pair(listOf(0L, plbl), a5))
+                                val a7 = Pair(listOf(7L, slbl2), xaRevPrepend(
+                                    nth(6L, built),
+                                    xaRevPrepend(pro, Pair(listOf(19L, 5L), Pair(listOf(1L, 4L, 5L), a6)))
+                                ))
+                                return xaBeX64SwRewritePfx(
+                                    xs.second,
+                                    pro,
+                                    rem,
+                                    airLFn,
+                                    fr,
+                                    spillM,
+                                    svM,
+                                    useCntM,
+                                    stubLblM,
+                                    inj1,
+                                    cmod2,
+                                    Pair(listOf(5L, cc, slbl), pfxAcc),
+                                    a7
+                                )
+                            } else {
+                                val lp2 = xaCmodLabel(".Lswp_", cmod1)
+                                val plbl = lp2.first
+                                val cmod2 = lp2.second
+                                val st1 = Pair(nth(5L, built), xaRevPrepend(
+                                    nth(4L, built),
+                                    Pair(listOf(5L, nth(2L, built), plbl), xaRevPrepend(nth(1L, built), Pair(listOf(0L, slbl), stubsAcc)))
+                                ))
+                                val st2 = Pair(listOf(7L, nth(3L, built)), xaRevPrepend(nth(6L, built), xaRevPrepend(pro, Pair(listOf(0L, plbl), st1))))
+                                return xaBeX64SwRewritePfx(
+                                    xs.second,
+                                    pro,
+                                    rem,
+                                    airLFn,
+                                    fr,
+                                    spillM,
+                                    svM,
+                                    useCntM,
+                                    stubLblM,
+                                    injM,
+                                    cmod2,
+                                    Pair(listOf(5L, cc, slbl), pfxAcc),
+                                    st2
+                                )
+                            }
                         }
                     }
                 }
@@ -2829,7 +2875,7 @@ private fun xaBeX64SwReadloopRet(ir: Any?, prePro: Any?, pro: Any?, rest: Any?, 
                     return Pair(ir, cmod)
                 } else {
                     val candM = (emptyMap() + (retLbl to true))
-                    val ex = xaBeX64SwCollectExits(rest, rest, candM, null, null, null, emptyMap())
+                    val ex = xaBeX64SwCollectExits(rest, rest, candM, null, null, forbid1, true, null, emptyMap())
                     val spec = ex[retLbl]
                     val built = if (spec != null && spec.first == "direct") xaBeX64SwBuildStub(spec, csM, forbid1, sunk, null) else null
                     if (built == null || !((nth(2L, built)).first == 21L)) {
@@ -2964,7 +3010,7 @@ private fun xaBeX64SwStoreRet(ir: Any?, prePro: Any?, pro: Any?, rest: Any?, fr:
         } else {
             val refM = xaBeX64CollectRefLbls(rest, emptyMap())
             val tails = xaBeX64SwLocalTails(rest, emptyMap())
-            val ex = xaBeX64SwCollectExits(rest, rest, cands, null, null, null, emptyMap())
+            val ex = xaBeX64SwCollectExits(rest, rest, cands, null, null, forbid, true, null, emptyMap())
             val hit = xaBeX64SwSrFind(rest, forbid, ex, refM, tails, null, 16L, null)
             if (hit == null) {
                 return Pair(ir, cmod)
@@ -3140,7 +3186,7 @@ fun xaBeX64ShrinkWrapEx(ir: Any?, airLFn: Any?, fr: Any?, fnLbl: Any?, noguardP:
                             charCodeAt(fnLbl, 1L) == 116L &&
                             charCodeAt(fnLbl, 2L) == 95L)
                         val allowSplit = xaListLen(pro) <= 16L
-                        val cleanExits = xaBeX64SwCollectExits(rest, rest, candM, allowEt, allowSplit, null, emptyMap())
+                        val cleanExits = xaBeX64SwCollectExits(rest, rest, candM, allowEt, allowSplit, forbidWm, null, null, emptyMap())
                         if (cleanExits.size == 0L) {
                             xaBeX64SwFallback(ir, prePro, pro, rest, fr, spillM, cmod)
                         } else {
@@ -3690,7 +3736,7 @@ fun xaBeX64CcwInsGprMask(ins: Any?): Any? {
         17L, 71L, 79L, 92L, 140L -> {
             return 1L shl nth(2L, ins)
         }
-        1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 56L, 69L, 77L, 78L, 189L, 139L, 163L -> {
+        1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 263L, 29L, 30L, 37L, 56L, 69L, 77L, 78L, 189L, 139L, 163L -> {
             return (1L shl nth(1L, ins)) or (1L shl nth(2L, ins))
         }
         2L, 14L, 38L, 135L, 143L, 245L, 261L -> {
@@ -4955,7 +5001,7 @@ private fun xaBeX64CrfAnySpbpP(args: Any?, op: Any?, p: Any?): Any? {
         val isReg = (numberp(a) &&
             (run {
                 when (op) {
-                    1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 56L, 69L, 78L, 139L, 189L, 163L -> {
+                    1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 263L, 29L, 30L, 37L, 56L, 69L, 78L, 139L, 189L, 163L -> {
                         (p == 1L || p == 2L)
                     }
                     2L, 14L, 38L, 135L, 143L, 245L, 261L -> {
@@ -5055,7 +5101,7 @@ private fun xaBeX64CrfArgsCsMask(args: Any?, op: Any?, p: Any?, mask: Any?): Any
         val a = args.first
         val kind = run {
             when (op) {
-                1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 56L, 69L, 78L, 139L, 189L, 163L -> {
+                1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 263L, 29L, 30L, 37L, 56L, 69L, 78L, 139L, 189L, 163L -> {
                     if (p == 1L || p == 2L) {
                         1L
                     } else {
@@ -5549,6 +5595,7 @@ private fun xaBeX64PpSkipIndep(r: Any?, xs: Any?, ltM: Any?, fuel: Long, singleR
                     op == 22L ||
                     op == 26L ||
                     op == 28L ||
+                    op == 263L ||
                     op == 38L ||
                     op == 135L ||
                     op == 143L ||

@@ -323,6 +323,8 @@ func xaBeX64LvStep(ins any, live any, lblToBid any, liveInM any, callArityM any,
 		return (live | 16)
 	case 22, 28:
 		return ((live & 65535) | (alWrap(alShl(1, alHead(alTail(ins)))) | alWrap(alShl(1, nth(2, ins)))))
+	case 263:
+		return (live | (alWrap(alShl(1, alHead(alTail(ins)))) | alWrap(alShl(1, nth(2, ins)))))
 	case 23, 24, 25, 26:
 		return ((live & 65535) | (alWrap(alShl(1, alHead(alTail(ins)))) | alWrap(alShl(1, nth(2, ins)))))
 	case 27, 163:
@@ -472,6 +474,13 @@ func xaBeX64LvBodyUd(revBody any, u any, k any, callArityM any) any {
 				rem,
 				((u & 65535) | (alWrap(alShl(1, alHead(alTail(ins)))) | alWrap(alShl(1, nth(2, ins))))),
 				(k | 65536),
+				callArityM,
+			)
+		case 263:
+			return xaBeX64LvBodyUd(
+				rem,
+				(u | (alWrap(alShl(1, alHead(alTail(ins)))) | alWrap(alShl(1, nth(2, ins))))),
+				k,
 				callArityM,
 			)
 		case 27, 163:
@@ -1349,7 +1358,7 @@ func xaBeX64LvScRwMask(ins any, off any) any {
 	op := alHead(ins)
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 1, 22, 23, 24, 25, 26, 27, 28, 37, 56, 77, 163:
+	case 1, 22, 23, 24, 25, 26, 27, 28, 263, 37, 56, 77, 163:
 		return (alWrap(alShl(1, nth(1, ins))) | alWrap(alShl(1, nth(2, ins))))
 	case 4, 10, 11, 12, 13, 15, 16, 31, 32, 33, 34, 35, 36, 61, 62, 70, 141:
 		return alWrap(alShl(1, nth(1, ins)))
@@ -1704,7 +1713,7 @@ func xaBeX64LvTryMovNext2(ins any, op any, rem any, o0 any, o1 any, l1 any, out 
 func xaBeX64LvStraightRwMask(ins any) any {
 	__xar_case_k := alHead(ins)
 	switch __xar_case_k {
-	case 1, 2, 14, 22, 23, 24, 25, 26, 27, 28, 37, 38, 56, 69, 77, 78, 189, 135, 139, 143, 245, 261, 163:
+	case 1, 2, 14, 22, 23, 24, 25, 26, 27, 28, 263, 37, 38, 56, 69, 77, 78, 189, 135, 139, 143, 245, 261, 163:
 		return (alWrap(alShl(1, nth(1, ins))) | alWrap(alShl(1, nth(2, ins))))
 	case 4, 10, 11, 12, 13, 15, 16, 31, 32, 33, 34, 35, 36, 61, 62, 70, 80, 84, 93, 96, 98, 107, 115, 122, 128, 132, 137, 183, 138, 207, 141, 142, 151:
 		return alWrap(alShl(1, nth(1, ins)))
@@ -2763,7 +2772,7 @@ func xaBeX64LvRwMovSubst(o0 any, o0Op any, r any, s any, rDeadP any) any {
 		} else {
 			return nil
 		}
-	case 22, 28:
+	case 22, 28, 263:
 		if (alTruthy(rDeadP) && ((nth(1, o0) == r) || (nth(2, o0) == r))) {
 			return []any{
 				o0Op,
@@ -3676,6 +3685,7 @@ func xaBeX64LvHasPriorSpillP(r any, off any, rem any, fuel int64) any {
 			(op == 13) ||
 			(op == 22) ||
 			(op == 28) ||
+			(op == 263) ||
 			(((op == 1) || (op == 2) || (op == 4) || (op == 14) || (op == 38) || (op == 135)) &&
 				(!(nth(1, x) == r)))) {
 			return xaBeX64LvHasPriorSpillP(r, off, alTail(rem), alWrap((fuel - 1)))

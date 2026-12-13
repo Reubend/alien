@@ -164,6 +164,7 @@ export function xaInstSize(ins: unknown, pos: unknown): unknown {
       }
     }
     case 183n:
+    case 263n:
     {
       return 4n;
     }
@@ -1521,6 +1522,15 @@ function xaEncInstRawHigh(ins: unknown, vaddr: unknown, lbls: unknown, acc: unkn
     case 261n:
     {
       return xaEncMemopRaw(1n, 99n, nth(1n, ins), nth(2n, ins), nth(3n, ins), acc);
+    }
+    case 263n:
+    {
+      const b = nth(1n, ins);
+      const k = nth(2n, ins);
+      return cons(
+        xaPk4(xaRex(1n, xaRegHi(k), 0n, xaRegHi(b)), 15n, 163n, xaModrm(3n, xaRegLo(k), xaRegLo(b))),
+        acc
+      );
     }
     case 136n:
     {

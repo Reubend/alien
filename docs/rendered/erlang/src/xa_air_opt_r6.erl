@@ -7100,7 +7100,7 @@ xa_air_opt_r10_post_mod_fns(Fns, Acc) ->
             F1 = xa_air_opt_r10_sink_edge_alu_fn(xa_air_opt_r10_thread_hot_ult_fn(Fn)),
             F1b = xa_air_opt_r11_untag_cmp_fn(F1),
             F2 = xa_air_opt_r13_scale_guard_fn(F1b),
-            F3 = xa_air_opt_r13_nonneg_ne_neg_fn(F2),
+            F3 = xa_air_opt_r17_post_mod_fn(xa_air_opt_r13_nonneg_ne_neg_fn(F2)),
             xa_air_opt_r10_post_mod_fns(al_cdr(Fns), al_cons(F3, Acc))
     end.
 

@@ -1056,7 +1056,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{78},
       int64_t{189},
       int64_t{139},
-      int64_t{163}
+      int64_t{163},
+      int64_t{263}
     )
   ))) {
     return al_and(
@@ -1227,6 +1228,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     )
   ))) {
     return xa_be_x64_leaf_all_flags();
+  } else if (op == int64_t{263}) {
+    return sexp("cf", "of", "sf", "af", "pf");
   } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{34}, int64_t{35}, int64_t{36}))) &&
     al_is_int(al_nth(int64_t{2}, ins))) {
     const auto c = (al_nth(int64_t{2}, ins) & int64_t{63});
@@ -1335,6 +1338,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{26},
       int64_t{27},
       int64_t{28},
+      int64_t{263},
       int64_t{31},
       int64_t{32},
       int64_t{33},
@@ -1531,7 +1535,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{78},
       int64_t{139},
       int64_t{163},
-      int64_t{189}
+      int64_t{189},
+      int64_t{263}
     )
   ))) {
     return (al_equal(al_nth(int64_t{1}, ins), r) || al_equal(al_nth(int64_t{2}, ins), r));

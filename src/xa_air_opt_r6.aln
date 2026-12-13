@@ -2966,7 +2966,7 @@
            (f1 (xa-air-opt-r10-sink-edge-alu-fn (xa-air-opt-r10-thread-hot-ult-fn fn)))
            (f1b (xa-air-opt-r11-untag-cmp-fn f1))
            (f2 (xa-air-opt-r13-scale-guard-fn f1b))
-           (f3 (xa-air-opt-r13-nonneg-ne-neg-fn f2)))
+           (f3 (xa-air-opt-r17-post-mod-fn (xa-air-opt-r13-nonneg-ne-neg-fn f2))))
       (xa-air-opt-r10-post-mod-fns (cdr fns) (cons f3 acc)))))
 
 ;; Post-`r4-unbox-fix-param` cleanup: re-run `untag-affine` + `i32-sar3` + `win-guard` on unboxed functions!

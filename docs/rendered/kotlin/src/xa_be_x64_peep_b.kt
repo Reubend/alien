@@ -311,7 +311,8 @@ private fun xaBeX64ExtIndepInsP(ins: Any?, r: Any?): Any? {
             op == 135L ||
             op == 143L ||
             op == 245L ||
-            op == 261L) -> {
+            op == 261L ||
+            op == 263L) -> {
             return (!(cadr(ins) == r) && !(nth(2L, ins) == r))
         }
         (op == 4L || op == 10L || op == 31L || op == 141L) -> {
@@ -636,7 +637,7 @@ private fun xaBeX64ExtU16PairLoop(xs: Any?, ltM: Any?, acc: Any?): Any? {
 private fun xaBeX64ExtDefMask(ins: Any?): Any? {
     val op = ins.first
     when (op) {
-        0L, 3L, 5L, 6L, 7L, 8L, 10L, 13L, 18L, 20L, 21L, 22L, 28L, 39L, 41L, 43L, 45L, 50L, 51L, 71L, 75L, 136L, 142L, 144L, 186L, 188L, 190L, 191L, 210L, 211L, 248L -> {
+        0L, 3L, 5L, 6L, 7L, 8L, 10L, 13L, 18L, 20L, 21L, 22L, 28L, 263L, 39L, 41L, 43L, 45L, 50L, 51L, 71L, 75L, 136L, 142L, 144L, 186L, 188L, 190L, 191L, 210L, 211L, 248L -> {
             return 0L
         }
         17L -> {
@@ -3013,7 +3014,7 @@ fun xaBeX64LvShlCmpChain(r: Any?, k: Any?, mask: Any?, xs: Any?, ls: Any?, lblTo
 private fun xaBeX64CcStubW(ins: Any?): Any? {
     val op = ins.first
     when (op) {
-        10L, 22L, 28L -> {
+        10L, 22L, 28L, 263L -> {
             return 0L
         }
         1L, 4L, 11L, 12L, 14L, 23L, 24L, 25L, 26L, 27L, 31L, 32L, 33L, 34L, 35L, 36L, 141L, 148L, 163L -> {
@@ -4834,6 +4835,7 @@ private fun xaBeX64LfPreIdxOkP(acc: Any?, cnt: Any?, idxR: Any?): Any? {
                 op == 10L ||
                 op == 22L ||
                 op == 28L ||
+                op == 263L ||
                 ((op == 1L || op == 4L) && !(nth(1L, ins) == idxR) && !(nth(1L, ins) == cnt))) -> {
                 return xaBeX64LfPreIdxOkP(acc.second, cnt, idxR)
             }
@@ -5644,7 +5646,7 @@ private fun xaBeX64StPreOkP(acc: Any?, cnt: Any?, idxR: Any?, copyR: Any?, limR:
             when {
                 ((run {
                         when (op0) {
-                            5L, 6L, 10L, 22L, 28L, 51L, 191L -> {
+                            5L, 6L, 10L, 22L, 28L, 263L, 51L, 191L -> {
                                 true
                             }
                             else -> {

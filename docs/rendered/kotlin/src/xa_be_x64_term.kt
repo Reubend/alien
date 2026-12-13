@@ -3660,7 +3660,7 @@ fun xaBeX64LowerBlksLoop(ord: Any?, airFn: Any?, ctx: Any?, st: Any?): Any? {
                 !(bid == 0L) &&
                 pairp(battrs) &&
                 (xaAirVHasAttrP(battrs, "loop-header")) != null))
-        val stAl = if (lhAlignP != null) xaBeX64Emit(listOf(51L), st) else st
+        val stAl = if (lhAlignP != null) xaBeX64Emit(listOf(if ((xaAirVHasAttrP(battrs, "lv-bce-fh")) != null) 191L else 51L), st) else st
         val st0a = xaBeX64Emit(listOf(0L, blbl), stAl)
         val jbl = if (ctx.size > 12L && ctx[12] != null) ctx[12][bid] else null
         val st0 = if (jbl == null) st0a else xaBeX64Emit(listOf(0L, jbl), st0a)
@@ -3975,8 +3975,8 @@ fun xaBeX64ChkOneInst(ins: Any?, idx: Any?, errs: Any?): Any? {
             !numberp(op) -> {
                 return Pair("non-integer opcode at #" + idx.toString(), errs)
             }
-            (op < 0L || op > 262L || op == 146L || op == 147L || op == 149L || op == 182L) -> {
-                return Pair("opcode out of range 0..262 at #" + idx.toString(), errs)
+            (op < 0L || op > 263L || op == 146L || op == 147L || op == 149L || op == 182L) -> {
+                return Pair("opcode out of range 0..263 at #" + idx.toString(), errs)
             }
             op == 191L -> {
                 if (ins.second == null ||
@@ -4138,7 +4138,7 @@ fun xaBeX64ChkOneInst(ins: Any?, idx: Any?, errs: Any?): Any? {
 // Second-tier opcode validation for `xa-be-x64-chk-one-inst` (reg-reg, mem-load/store, setcc, SIB, AVX, cmovcc).
 fun xaBeX64ChkOneInstExt(ins: Any?, op: Any?, idx: Any?, errs: Any?): Any? {
     when (op) {
-        1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 56L, 69L, 78L, 189L, 79L, 80L, 82L, 83L, 84L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 93L, 94L, 99L, 100L, 101L, 102L, 116L, 117L, 118L, 119L, 132L, 133L, 139L, 163L, 152L, 153L, 154L, 156L, 158L, 159L, 160L, 240L, 241L, 242L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 173L, 179L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 214L -> {
+        1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 263L, 29L, 30L, 37L, 56L, 69L, 78L, 189L, 79L, 80L, 82L, 83L, 84L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 93L, 94L, 99L, 100L, 101L, 102L, 116L, 117L, 118L, 119L, 132L, 133L, 139L, 163L, 152L, 153L, 154L, 156L, 158L, 159L, 160L, 240L, 241L, 242L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 173L, 179L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 214L -> {
             if ((xaBeX64ChkRegP(nth(1L, ins))) != null && (xaBeX64ChkRegP(nth(2L, ins))) != null) {
                 return errs
             } else {
@@ -4702,7 +4702,7 @@ private fun xaBeX64UpDeadRbpStP(off: Any?, xs: Any?, fuel: Long): Any? {
                     76L, 140L, 145L -> {
                         (!(nth(2L, x) == 4L) && !(nth(2L, x) == 5L))
                     }
-                    10L, 13L, 22L, 28L -> {
+                    10L, 13L, 22L, 28L, 263L -> {
                         true
                     }
                     else -> {
@@ -4738,7 +4738,7 @@ private fun xaBeX64UpKeepCallKs(ks: Any?, acc: Any?): Any? {
 private fun xaBeX64UpCmpIndepP(ins: Any?, ins1: Any?): Any? {
     val op = ins.first
     val op1 = ins1.first
-    return ((op == 10L || op == 13L || op == 22L || op == 28L) &&
+    return ((op == 10L || op == 13L || op == 22L || op == 28L || op == 263L) &&
         (op1 == 1L || op1 == 4L || op1 == 14L) &&
         run {
             val d = nth(1L, ins1)
@@ -4752,7 +4752,7 @@ private fun xaBeX64UpCmpIndepP(ins: Any?, ins1: Any?): Any? {
 // Single GPR destination of a frame-preserving op (not writing `rbp` or frame memory), -1 if pure/no-GPR-write, -2 else.
 private fun xaBeX64UpSafeDef(ins: Any?, op: Any?): Any? {
     when (op) {
-        5L, 6L, 10L, 13L, 22L, 28L, 50L, 51L, 191L, 150L -> {
+        5L, 6L, 10L, 13L, 22L, 28L, 263L, 50L, 51L, 191L, 150L -> {
             return -1L
         }
         1L, 2L, 4L, 11L, 12L, 15L, 16L, 23L, 24L, 25L, 26L, 27L, 31L, 32L, 33L, 34L, 35L, 36L, 37L, 38L, 56L, 61L, 62L, 69L, 70L, 77L, 78L, 135L, 137L, 138L, 139L, 141L, 143L, 163L, 183L, 189L, 207L, 245L, 261L -> {
@@ -5183,7 +5183,7 @@ private fun xaBeX64OvfMatch(r: Any?, a: Any?, xs: Any?, ltM: Any?, callArityM: A
                     !(nth(1L, ins) == a) &&
                     (op == 4L || op == 31L || op == 32L || op == 33L || !(nth(2L, ins) == r))) ||
                 ((op == 10L || op == 13L) && !(nth(1L, ins) == r)) ||
-                ((op == 22L || op == 28L) && !(nth(1L, ins) == r) && !(nth(2L, ins) == r))) -> {
+                ((op == 22L || op == 28L || op == 263L) && !(nth(1L, ins) == r) && !(nth(2L, ins) == r))) -> {
                 return xaBeX64OvfMatch(r, a, r1, ltM, callArityM, retMask, fuel - 1L, Pair(ins, mid))
             }
             else -> {

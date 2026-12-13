@@ -987,12 +987,12 @@ pub fn xav_amir_check_inst_bounds<V>(ins: Val, fn_name: String, idx: i64, local_
         let alen = xav_list_len(ins);
         if ((!numberp(op)) ||
             (op < 0) ||
-            (op > 262) ||
+            (op > 263) ||
             (op == 146) ||
             (op == 147) ||
             (op == 149) ||
             (op == 182)) {
-            concat(fn_name, "@", idx.to_string(), ": MIR opcode out of range 0..262: ", op.to_string())
+            concat(fn_name, "@", idx.to_string(), ": MIR opcode out of range 0..263: ", op.to_string())
         } else {
             match op {
                 0 | 5 | 6 | 7 | 8 | 9 | 15 | 16 | 17 | 47 | 180 => {
@@ -1014,6 +1014,15 @@ pub fn xav_amir_check_inst_bounds<V>(ins: Val, fn_name: String, idx: i64, local_
                         None
                     } else {
                         concat(fn_name, "@", idx.to_string(), ": invalid SIMD reg-reg operand in op ", op.to_string())
+                    }
+                }
+                263 => {
+                    if ((alen == 3) &&
+                        al_truthy(&(xav_reg_ok_p(xav_i1(ins)))) &&
+                        al_truthy(&(xav_reg_ok_p(xav_i2(ins))))) {
+                        None
+                    } else {
+                        concat(fn_name, "@", idx.to_string(), ": invalid reg-reg operand in op 263")
                     }
                 }
                 171 => {
@@ -1577,7 +1586,7 @@ fn xav_fpx_keep_flags_p(op: i64) -> bool {
 // local
 fn xav_fpx_keep_sm_p(op: i64) -> bool {
     match op {
-        0 | 1 | 2 | 4 | 5 | 6 | 7 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 76 | 79 | 80 | 82 | 83 | 85 | 86 | 87 | 88 | 89 | 90 | 91 | 92 | 93 | 94 | 95 | 97 | 140 | 141 | 163 | 215 | 216 | 217 | 218 | 219 | 220 | 221 | 222 | 223 | 224 | 225 | 226 | 262 => {
+        0 | 1 | 2 | 4 | 5 | 6 | 7 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 76 | 79 | 80 | 82 | 83 | 85 | 86 | 87 | 88 | 89 | 90 | 91 | 92 | 93 | 94 | 95 | 97 | 140 | 141 | 163 | 215 | 216 | 217 | 218 | 219 | 220 | 221 | 222 | 223 | 224 | 225 | 226 | 262 | 263 => {
             true
         }
         _ => {
@@ -1865,7 +1874,7 @@ pub fn xav_amir_rw_masks(ins: Val) -> Val {
             let b = xav_bitm(xav_i1(ins));
             (b, b, 0, 0)
         }
-        22 | 28 => {
+        22 | 28 | 263 => {
             ((xav_bitm(xav_i1(ins)) | xav_bitm(xav_i2(ins))), 0, 0, 0)
         }
         140 => {
@@ -1898,7 +1907,7 @@ pub fn xav_amir_rw_masks(ins: Val) -> Val {
 pub fn xav_amir_mem_info(ins: Val) -> Val {
     let op = head(ins);
     match op {
-        0 | 1 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 70 | 71 | 75 | 76 | 77 | 140 | 141 | 145 | 148 | 150 | 163 | 186 | 191 => {
+        0 | 1 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 18 | 19 | 20 | 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 263 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 70 | 71 | 75 | 76 | 77 | 140 | 141 | 145 | 148 | 150 | 163 | 186 | 191 => {
             (0, 0, 0, 0)
         }
         2 => {
@@ -1989,9 +1998,9 @@ pub fn xav_cd_mv(cd: Val) -> Val {
     vec![sym("fxand"), vec![sym("fxshr"), cd, 16], 15]
 }
 
-/// Pack a state slot-13 word from its dead GPR mask, multi-value publication word, sticky `'clob`-spill bit 20, and R2-03 bits 21..56.
+/// Pack a state slot-13 word from its dead GPR mask, multi-value publication word, sticky `'clob`-spill bit 20, R2-03 bits 21..56, and bt-rr CF-only bit 57.
 pub fn xav_cd_pack(dead: i64, mv: i64, hi: i64) -> i64 {
-    (dead | (al_wrap((mv << 16)) | (hi & 144115188074807296)))
+    (dead | (al_wrap((mv << 16)) | (hi & 288230376150663168)))
 }
 
 /// Join two slot-13 words at a CFG merge: dead masks, spill bit, and R2-03 `adr`/`ptr60`/taint bits unite, while
@@ -2679,7 +2688,7 @@ fn xav_amir_nhr_scan_insts(insts: Vec<Val>, idx: i64, blk_start: i64, imap: Val,
         };
         if ((!numberp(op)) ||
             (op < 0) ||
-            (op > 262) ||
+            (op > 263) ||
             (op == 146) ||
             (op == 147) ||
             (op == 149) ||

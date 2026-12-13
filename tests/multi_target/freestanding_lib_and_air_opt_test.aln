@@ -2722,6 +2722,338 @@
       (progn (print-err (cat "[FAIL] SSE4.1 f64-floor/ceil/trunc CPUID gate: c=" (str (list (at c1 0) (at c2 0) (at c3 0) (at cb 0) (at cf 0)))
                              " h1=" (s/trim (at h1 1)) " s1=" (s/trim (at s1 1)) " eq=" (str (equal (at hb 1) (at sb 1))))) 1))))
 
+(def- run-awfy-r17-soundness-tests ((work str)) -> i64 (!io !fs-ro !fs !exec)
+  ;; Exercises all AWFY R17 general-purpose passes end-to-end across x86-64, Wasm32, and AArch64 plus direct AIR-L & MIR tests:
+  ;;   1) R17-1: region-based loop constant-offset `i32` slot scalar promotion + `xa-try` caught-trap writeback soundness,
+  ;;   2) R17-2: RPO predecessor-intersection `l.storex`/`l.loadx` forwarding + redundant self-`l.storex` DSE,
+  ;;   3) R17-3B: AIR-L loop hot-fallthrough cold-side-path marking,
+  ;;   4) R17-4: `'leaf-cfg` pure leaf sub-CFG shrink-wrapping (positive + negative callee-saved/call rejections),
+  ;;   5) R17-5: x86-64 MIR `op 263` (`bt-rr`) + Rule 28 (`M=7`/`M=15`/inverted + full signed/negative/high-bit oracle)
+  ;;      + Rules 25, 26, 27, 29 + malformed `op 263` verifier rejections.
+  (let* ((f-aln (cat work "/r17_e2e.aln")) (f-o1 (cat work "/r17_e2e_o1")) (f-o2 (cat work "/r17_e2e_o2"))
+         (f-try (cat work "/r17_try.aln")) (f-try-o2 (cat work "/r17_try_o2"))
+         (f-w32 (cat work "/r17_e2e.wasm")) (f-wjs (cat work "/r17_w.mjs")) (f-a64 (cat work "/r17_e2e_a64"))
+         (src (cat
+           ";; R17-1/2/3B/4/5 E2E parity + full negative/signed bt-rr oracle across x86-64, Wasm32, AArch64\n"
+           "(def step-acc ((v !i32-vec) (i i64) (lim i64)) -> !i32-vec\n"
+           "  (if (fx>= i lim) v\n"
+           "    (let* ((x (i32-vec-ref v i))\n"
+           "           (y (i32-vec-ref v (fx+ i 1)))\n"
+           "           (nx (fx+ x 3))\n"
+           "           (ny (fx+ y 2)))\n"
+           "      (if (and (fx>= nx 0) (fx<= nx 50) (fx>= ny 0) (fx<= ny 50))\n"
+           "        (let* (((v !i32-vec) (i32-vec-set v i nx))\n"
+           "               ((v !i32-vec) (i32-vec-set v (fx+ i 1) ny)))\n"
+           "          (step-acc v (fx+ i 2) lim))\n"
+           "        (let* (((v !i32-vec) (i32-vec-set v i (if (fx< nx 0) 0 50)))\n"
+           "               ((v !i32-vec) (i32-vec-set v (fx+ i 1) y))\n"
+           "               (c (i32-vec-ref v 20))\n"
+           "               ((v !i32-vec) (i32-vec-set v 20 (fx+ c 1))))\n"
+           "          (step-acc v (fx+ i 2) lim))))))\n"
+           "(def run-steps ((v !i32-vec) (s i64) (lim i64)) -> !i32-vec\n"
+           "  (if (fx>= s 8) v (let (((v !i32-vec) (step-acc v 0 lim))) (run-steps v (fx+ s 1) lim))))\n"
+           ";; Pure leaf sub-CFG recursion (exercises R17-4 `'leaf-cfg` shrink-wrapping!)\n"
+           "(def rec-leaf ((v !i32-vec) (d i64)) -> !i32-vec\n"
+           "  (if (fx>= d 3)\n"
+           "    (if (fx= (i32-vec-ref v 0) 0)\n"
+           "      (let* (((v !i32-vec) (i32-vec-set v 0 1)) ((v !i32-vec) (i32-vec-set v 1 7))) v)\n"
+           "      (let* (((v !i32-vec) (i32-vec-set v 1 (fx+ (i32-vec-ref v 1) 1)))) v))\n"
+           "    (let* (((v !i32-vec) (rec-leaf v (fx+ d 1))) ((v !i32-vec) (rec-leaf v (fx+ d 1)))) v)))\n"
+           ";; Mod-8/16 bitset membership oracle across positive, negative, and extreme signed 32-bit values (R17-5 bt-rr!)\n"
+           "(def bt-check-loop ((v i32-vec) (i i64) (n i64) (acc i64)) -> i64\n"
+           "  (if (fx>= i n) acc\n"
+           "    (let* ((s (i32-vec-ref v i))\n"
+           "           (m (fxand s 7))\n"
+           "           (ok (if (or (fx= m 0) (fx= m 1) (fx= m 3)) 1 0))\n"
+           "           (ok2 (if (or (fx= (fxand s 15) 2) (fx= (fxand s 15) 5) (fx= (fxand s 15) 9)) 2 0)))\n"
+           "      (bt-check-loop v (fx+ i 1) n (fx+ acc (fx+ ok (fx+ ok2 (if (fx= s -1) 0 1))))))))\n"
+           "(def fill-bt ((v !i32-vec) (i i64)) -> !i32-vec\n"
+           "  (if (fx>= i 128) v\n"
+           "    (let (((v !i32-vec) (i32-vec-set v i (fx- i 64)))) (fill-bt v (fx+ i 1)))))\n"
+           "(def xa-cli-main () -> i64 (!io)\n"
+           "  (let* (((v !i32-vec) (i32-vec-make 21 0))\n"
+           "         ((v !i32-vec) (i32-vec-set v 0 47))\n"
+           "         ((v !i32-vec) (i32-vec-set v 2 49))\n"
+           "         ((v !i32-vec) (run-steps v 0 20))\n"
+           "         (c-ok (i32-vec-ref v 20))\n"
+           "         ((rv !i32-vec) (i32-vec-make 4 0))\n"
+           "         ((rv !i32-vec) (rec-leaf rv 0))\n"
+           "         ((bv !i32-vec) (i32-vec-make 130 0))\n"
+           "         ((bv !i32-vec) (fill-bt bv 0))\n"
+           "         ((bv !i32-vec) (i32-vec-set bv 128 -2147483648))\n"
+           "         ((bv !i32-vec) (i32-vec-set bv 129 2147483647))\n"
+           "         (bs (bt-check-loop bv 0 130 0)))\n"
+           "    (print (cat (str c-ok) \",\" (str (i32-vec-ref rv 1)) \",\" (str bs))) 0))\n"))
+         ;; Native `xa-try` caught-trap + normal-return E2E test for R17-1 on `!i32-vec` (`-O1 == -O2 --verify-ir`):
+         ;; normal call verifies exact writeback (`v[20] == 8`), and trapping call mutates `v[20]` twice before OOB!
+         (try-src (cat
+           "(def step-acc ((v !i32-vec) (i i64) (lim i64)) -> !i32-vec\n"
+           "  (if (fx>= i lim) v\n"
+           "    (let* ((x (i32-vec-ref v i)) (nx (fx+ x 3)))\n"
+           "      (if (fx<= nx 50)\n"
+           "        (let (((v2 !i32-vec) (i32-vec-set v i nx))) (step-acc v2 (fx+ i 2) lim))\n"
+           "        (let* (((v1 !i32-vec) (i32-vec-set v i 50))\n"
+           "               ((v2 !i32-vec) (i32-vec-set v1 20 (fx+ (i32-vec-ref v1 20) 1))))\n"
+           "          (step-acc v2 (fx+ i 2) lim))))))\n"
+           "(def run-steps ((v !i32-vec) (s i64) (lim i64)) -> !i32-vec\n"
+           "  (if (fx>= s 4) v (let (((v2 !i32-vec) (step-acc v 0 lim))) (run-steps v2 (fx+ s 1) lim))))\n"
+           "(def xa-cli-main () -> i64 (!io !try)\n"
+           "  (let* (((a0 !i32-vec) (i32-vec-make 21 0))\n"
+           "         ((a1 !i32-vec) (i32-vec-set a0 0 49))\n"
+           "         ((a2 !i32-vec) (i32-vec-set a1 2 49))\n"
+           "         ((a3 !i32-vec) (run-steps a2 0 20))\n"
+           "         (okv (i32-vec-ref a3 20))\n"
+           "         (tr (xa-try (lambda ()\n"
+           "               (let* (((b0 !i32-vec) (i32-vec-make 21 0))\n"
+           "                      ((b1 !i32-vec) (i32-vec-set b0 0 49))\n"
+           "                      ((b2 !i32-vec) (i32-vec-set b1 2 49))\n"
+           "                      ((b3 !i32-vec) (run-steps b2 0 24)))\n"
+           "                 (i32-vec-ref b3 20)))))\n"
+           "         (caught (if (eq (at tr 0) 'err) 1 0)))\n"
+           "    (print (cat (str caught) \",\" (str okv))) 0))\n"))
+         (_ (write-file f-aln src)) (_ (write-file f-try try-src))
+         (r1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" f-o1) ""))
+         (r2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-o2) ""))
+         (f-try-o1 (cat work "/r17_try_o1"))
+         (ctry1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-try "--out-elf" f-try-o1) ""))
+         (ctry (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-try "--out-elf" f-try-o2) ""))
+         (x1 (if (fx= (at r1 0) 0) (sh/exec-cmd (list f-o1) "") r1))
+         (x2 (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2) "") r2))
+         (xtry1 (if (fx= (at ctry1 0) 0) (sh/exec-cmd (list f-try-o1) "") ctry1))
+         (xtry (if (fx= (at ctry 0) 0) (sh/exec-cmd (list f-try-o2) "") ctry))
+         (want (s/trim (at x1 1)))
+         (cw32 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "wasm32-wasi" "--file" f-aln "--out-obj" f-w32) ""))
+         (node-p (sh/which "node")) (w32-ran (not (null node-p)))
+         (_ (if (not w32-ran) (print "[SKIP] AWFY R17 Wasm32 execution: node not found") nil))
+         (_ (write-file f-wjs (cat "import fs from 'node:fs'; import {WASI} from 'node:wasi';\n"
+                                   "const w = new WASI({version:'preview1', returnOnExit:true});\n"
+                                   "const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), w.getImportObject());\n"
+                                   "process.exit(w.start(instance));\n")))
+         (xw32 (if (and w32-ran (fx= (at cw32 0) 0)) (sh/exec-cmd (list node-p f-wjs f-w32) "") (list 0 "" "")))
+         (w32-ok (and (fx= (at cw32 0) 0) (or (not w32-ran) (and (fx= (at xw32 0) 0) (equal (s/trim (at xw32 1)) want)))))
+         (ca64 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "aarch64-linux" "--file" f-aln "--out-elf" f-a64) ""))
+         (qa64 (sh/which "qemu-aarch64")) (a64-ran (not (null qa64)))
+         (_ (if (not a64-ran) (print "[SKIP] AWFY R17 AArch64 execution: qemu-aarch64 not found") nil))
+         (xa64 (if (and a64-ran (fx= (at ca64 0) 0)) (sh/exec-cmd (list qa64 f-a64) "") (list 0 "" "")))
+         (a64-ok (and (fx= (at ca64 0) 0) (or (not a64-ran) (and (fx= (at xa64 0) 0) (equal (s/trim (at xa64 1)) want)))))
+         ;; Direct AIR-L tests for R17-1 (positive + negative aliasing), R17-2 (pred-intersect self-store DSE + neg), R17-3B:
+         (ir-sp-pos (cat "(air-module m (func f ((b val ((len-is 10) (kind i32-vec))) (s i64)) -> (val) (attrs loop-opt) "
+                         "(block entry ((b val ((len-is 10) (kind i32-vec))) (s i64)) (attrs loop-header) "
+                         "(= (cs b1) (l.ge s (i 4))) (br cs ex (in (i 0)))) "
+                         "(block in ((i i64)) (attrs loop-header) (= (c b1) (l.ge i (i 8))) (br c next bd)) "
+                         "(block bd () (= (x i32) (l.loadx (type i32) b i (i 4) (i 11))) "
+                         "(= (k i32) (l.load (type i32) b (i 47))) (= (k1 i32) (l.add k x)) (l.store (type i32) b (i 47) k1) "
+                         "(= (i1 i64) (l.add i (i 1))) (jump in i1)) "
+                         "(block next () (= (s1 i64) (l.add s (i 1))) (jump entry b s1)) "
+                         "(block ex () (ret b))))"))
+         (ir-sp-neg (cat "(air-module m (func f ((b val ((len-is 10) (kind i32-vec))) (s i64)) -> (val) (attrs loop-opt) "
+                         "(block entry ((b val ((len-is 10) (kind i32-vec))) (s i64)) (attrs loop-header) "
+                         "(= (cs b1) (l.ge s (i 4))) (br cs ex (in (i 0)))) "
+                         "(block in ((i i64)) (attrs loop-header) (= (c b1) (l.ge i (i 10))) (br c next bd)) "
+                         "(block bd () (= (x i32) (l.loadx (type i32) b i (i 4) (i 11))) "
+                         "(= (k i32) (l.load (type i32) b (i 47))) (= (k1 i32) (l.add k x)) (l.store (type i32) b (i 47) k1) "
+                         "(= (i1 i64) (l.add i (i 1))) (jump in i1)) "
+                         "(block next () (= (s1 i64) (l.add s (i 1))) (jump entry b s1)) "
+                         "(block ex () (ret b))))"))
+         (ir-sf-pos (cat "(air-module m (func f ((b val) (idx i64) (c b1)) -> (val) (attrs loop-opt) "
+                         "(block e ((b val) (idx i64) (c b1)) (= (v i32) (l.loadx (type i32) b idx (i 4) (i 23))) (br c t1 t2)) "
+                         "(block t1 () (l.storex (type i32) b idx (i 4) (i 19) v) (jump j)) "
+                         "(block t2 () (l.storex (type i32) b idx (i 4) (i 11) v) (jump j)) "
+                         "(block j () (l.storex (type i32) b idx (i 4) (i 23) v) (ret b))))"))
+         (ir-sf-neg (cat "(air-module m (func f ((b val) (idx i64) (c b1)) -> (val) (attrs loop-opt) "
+                         "(block e ((b val) (idx i64) (c b1)) (= (v i32) (l.loadx (type i32) b idx (i 4) (i 23))) "
+                         "(= (w i32) (l.add v (i 1))) (br c t1 t2)) "
+                         "(block t1 () (l.storex (type i32) b idx (i 4) (i 23) w) (jump j)) "
+                         "(block t2 () (l.storex (type i32) b idx (i 4) (i 11) v) (jump j)) "
+                         "(block j () (l.storex (type i32) b idx (i 4) (i 23) v) (ret b))))"))
+         ;; Positive R17-1 trap-exit writeback check: loop with BOTH a normal exit and an OOB trap exit MUST emit
+         ;; guarded writeback blocks `_r17wb_` on BOTH exits (before the trap call)!
+         (ir-sp-trap (cat "(air-module m (func f ((b val ((len-is 10) (kind i32-vec))) (s i64) (lim i64)) -> (val) (attrs loop-opt) "
+                          "(block entry ((b val ((len-is 10) (kind i32-vec))) (s i64) (lim i64)) (attrs loop-header) "
+                          "(= (cs b1) (l.ge s lim)) (br cs ex bd)) "
+                          "(block bd () (= (k i32) (l.load (type i32) b (i 47))) (= (k1 i32) (l.add k (i 1))) (l.store (type i32) b (i 47) k1) "
+                          "(= (ok b1) (l.ult s (i 10))) (br ok nxt trp)) "
+                          "(block nxt () (= (s1 i64) (l.add s (i 1))) (jump entry b s1 lim)) "
+                          "(block trp () (call.rt (sym rt_err_oob)) (trap)) "
+                          "(block ex () (ret b))))"))
+         ;; Negative R17-1: loop-variant swapped `base` params `(a, b) -> (b, a)` MUST NOT promote!
+         (ir-sp-swap (cat "(air-module m (func f ((a val ((len-is 10) (kind i32-vec))) (b val ((len-is 10) (kind i32-vec))) (s i64)) -> (val) (attrs loop-opt) "
+                          "(block entry ((a val ((len-is 10) (kind i32-vec))) (b val ((len-is 10) (kind i32-vec))) (s i64)) (attrs loop-header) "
+                          "(= (cs b1) (l.ge s (i 4))) (br cs ex bd)) "
+                          "(block bd () (= (k i32) (l.load (type i32) a (i 47))) (= (k1 i32) (l.add k (i 1))) (l.store (type i32) a (i 47) k1) "
+                          "(= (s1 i64) (l.add s (i 1))) (jump entry b a s1)) "
+                          "(block ex () (ret a))))"))
+         ;; Negative R17-2: multi-predecessor join-block `l.ult` guard MUST NOT mark `idx >= 0` across aliasing store!
+         (ir-sf-join (cat "(air-module m (func f ((b val) (idx i64) (c b1)) -> (i32) (attrs loop-opt) "
+                          "(block e ((b val) (idx i64) (c b1)) (= (u b1) (l.ult idx (i 100))) (br u j k)) "
+                          "(block k () (jump j)) "
+                          "(block j () (= (v1 i32) (l.loadx (type i32) b idx (i 4) (i 15))) "
+                          "(l.store (type i32) b (i 11) v1) (= (v2 i32) (l.loadx (type i32) b idx (i 4) (i 15))) (ret v2))))"))
+         ;; Negative R17-2: unbounded `(range 0 9223372036854775807)` can wrap `4 * idx` -> MUST NOT forward across `l.store`!
+         (ir-sf-hi (cat "(air-module m (func f ((b val) (idx i64 ((range 0 9223372036854775807)))) -> (i32) (attrs loop-opt) "
+                        "(block e ((b val) (idx i64 ((range 0 9223372036854775807)))) "
+                        "(= (v1 i32) (l.loadx (type i32) b idx (i 4) (i 15))) "
+                        "(l.store (type i32) b (i 11) v1) (= (v2 i32) (l.loadx (type i32) b idx (i 4) (i 15))) (ret v2))))"))
+         ;; Positive vs Negative R17-2 `ub-at` width & `storex` type checks:
+         ;;   `ir-sf-i64`: valid `i64` `l.shl` chain (`<= 2^30`) MUST forward `v1 -> v2` across disjoint `l.store b 11`;
+         ;;   `ir-sf-i32`: wrapping `i32` `l.shl` chain MUST NOT forward across `l.store b 11`!
+         (ir-sf-i64 (cat "(air-module m (func f ((b val) (x i64 ((range 0 1000)))) -> (i32) (attrs loop-opt) "
+                         "(block e ((b val) (x i64 ((range 0 1000)))) "
+                         "(= (idx i64) (l.shl x (i 2))) "
+                         "(= (v1 i32) (l.loadx (type i32) b idx (i 4) (i 15))) "
+                         "(l.store (type i32) b (i 11) v1) (= (v2 i32) (l.loadx (type i32) b idx (i 4) (i 15))) (ret v2))))"))
+         (ir-sf-i32 (cat "(air-module m (func f ((b val) (x i32 ((range 0 67108864)))) -> (i32) (attrs loop-opt) "
+                         "(block e ((b val) (x i32 ((range 0 67108864)))) "
+                         "(= (s1 i32) (l.shl x (i 3))) (= (s2 i32) (l.shl s1 (i 3))) (= (idx i64) (l.sext (type i64) s2)) "
+                         "(= (v1 i32) (l.loadx (type i32) b idx (i 4) (i 15))) "
+                         "(l.store (type i32) b (i 11) v1) (= (v2 i32) (l.loadx (type i32) b idx (i 4) (i 15))) (ret v2))))"))
+         ;; Negative R17-2: `l.storex (type i32)` storing an `i64` var MUST NOT forward `v64` into an `i32` `l.loadx`!
+         (ir-sf-st64 (cat "(air-module m (func f ((b val) (idx i64) (v64 i64)) -> (i32) (attrs loop-opt) "
+                          "(block e ((b val) (idx i64) (v64 i64)) "
+                          "(l.storex (type i32) b idx (i 4) (i 15) v64) (= (v2 i32) (l.loadx (type i32) b idx (i 4) (i 15))) (ret v2))))"))
+         ;; Negative R17-1: small `(len-is 10)` base with near-FIXNUM_MAX `off` (`2^60 - 1`) MUST NOT wrap `off + 4` and promote!
+         (ir-sp-maxo (cat "(air-module m (func f ((b val ((len-is 10) (kind i32-vec))) (s i64)) -> (val) (attrs loop-opt) "
+                          "(block entry ((b val ((len-is 10) (kind i32-vec))) (s i64)) (attrs loop-header) "
+                          "(= (cs b1) (l.ge s (i 4))) (br cs ex bd)) "
+                          "(block bd () (= (k i32) (l.load (type i32) b (i 1152921504606846975))) (= (k1 i32) (l.add k (i 1))) "
+                          "(l.store (type i32) b (i 1152921504606846975) k1) (= (s1 i64) (l.add s (i 1))) (jump entry b s1)) "
+                          "(block ex () (ret b))))"))
+         ;; Negative vs Positive R17-2 near-FIXNUM_MAX displacements (`M = 2^60 - 1`):
+         ;;   `ir-sf-maxd` (`M-2` vs `M`, overlapping): MUST kill cached loadx;
+         ;;   `ir-sf-maxd-ok` (`M-8` vs `M`, provably disjoint `|d2-ed| == 8 >= 4`): MUST forward `v1 -> v2`!
+         (ir-sf-maxd (cat "(air-module m (func f ((b val) (idx i64) (w i32)) -> (i32) (attrs loop-opt) "
+                          "(block e ((b val) (idx i64) (w i32)) "
+                          "(= (v1 i32) (l.loadx (type i32) b idx (i 4) (i 1152921504606846973))) "
+                          "(l.storex (type i32) b idx (i 4) (i 1152921504606846975) w) "
+                          "(= (v2 i32) (l.loadx (type i32) b idx (i 4) (i 1152921504606846973))) (ret v2))))"))
+         (ir-sf-maxd-ok (cat "(air-module m (func f ((b val) (idx i64) (w i32)) -> (i32) (attrs loop-opt) "
+                             "(block e ((b val) (idx i64) (w i32)) "
+                             "(= (v1 i32) (l.loadx (type i32) b idx (i 4) (i 1152921504606846967))) "
+                             "(l.storex (type i32) b idx (i 4) (i 1152921504606846975) w) "
+                             "(= (v2 i32) (l.loadx (type i32) b idx (i 4) (i 1152921504606846967))) (ret v2))))"))
+         (usp1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sp-pos "\")")) ""))
+         (uspt (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sp-trap "\")")) ""))
+         (usn1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sp-neg "\")")) ""))
+         (uspsw (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sp-swap "\")")) ""))
+         (usf1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sf-pos "\")")) ""))
+         (usf2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sf-neg "\")")) ""))
+         (usfj (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sf-join "\")")) ""))
+         (usfh (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sf-hi "\")")) ""))
+         (usfi64 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sf-i64 "\")")) ""))
+         (usfi32 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sf-i32 "\")")) ""))
+         (usfst64 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sf-st64 "\")")) ""))
+         (usfmaxd (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sf-maxd "\")")) ""))
+         (usfmaxdok (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sf-maxd-ok "\")")) ""))
+         (uspmaxo (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r17-post-mod-text" "--args" (cat "(\"" ir-sp-maxo "\")")) ""))
+         ;; Verify compiled Richards.aln -O2 `.o` `.text` actually emits `bt` (absent at -O1!) with fail-honest [SKIP]!
+         (f-rc1 (cat work "/r17_rc_o1.o")) (f-rc2 (cat work "/r17_rc_o2.o"))
+         (crc1 (sh/exec-cmd (list "build/alien" "-O1" "--file" "bench/awfy/aln/Richards.aln" "--out-obj" f-rc1) ""))
+         (crc2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" "bench/awfy/aln/Richards.aln" "--out-obj" f-rc2) ""))
+         (objd-p (sh/which "objdump"))
+         (_ (if (null objd-p) (print "[SKIP] AWFY R17 bt-rr disassembly: objdump not found") nil))
+         (drc1 (if (and (fx= (at crc1 0) 0) (not (null objd-p))) (sh/exec-cmd (list "objdump" "-d" f-rc1) "") (list 0 "" "")))
+         (drc2 (if (and (fx= (at crc2 0) 0) (not (null objd-p))) (sh/exec-cmd (list "objdump" "-d" f-rc2) "") (list 0 "" "")))
+         (bt-dis-ok (and (fx= (at crc1 0) 0) (fx= (at crc2 0) 0)
+                         (or (null objd-p) (and (fx= (at drc1 0) 0) (not (s/contains (at drc1 1) "\tbt "))
+                                                (fx= (at drc2 0) 0) (s/contains (at drc2 1) "\tbt ")))))
+         ;; Direct MIR unit tests for R17-5 (`op 263` `bt-rr` Rule 28 positive/negative shapes + Rules 25/27/29 + 3 neg checks):
+         (ub1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                 "(((1 1 0) (31 1 7) (33 1 1) (10 1 3) (5 \"b\" \".Lt\") (120 6 7 15 43) (34 6 3) (10 6 -8) (21) (0 \".Lt\") (10 0 3) (21)) t)") ""))
+         (ub1b (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                  "(((1 1 0) (31 1 15) (33 1 2) (10 1 3) (5 \"b\" \".Lt\") (10 6 -8) (21) (0 \".Lt\") (10 0 3) (21)) t)") ""))
+         (ub1c (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                  "(((1 1 0) (31 1 7) (33 1 4) (10 1 5) (5 \"b\" \".Lt\") (10 6 -8) (21) (0 \".Lt\") (10 0 3) (21)) t)") ""))
+         ;; Negative Rule 28: live `t` on fallthrough (`ub2a`), live `t` on taken target (`ub2b`), `M=31` (`ub2c`), `cc="l"` (`ub2d`), `s==t` (`ub2e`)!
+         (ub2a (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                  "(((1 1 0) (31 1 7) (33 1 1) (10 1 3) (5 \"b\" \".Lt\") (23 0 1) (21) (0 \".Lt\") (10 0 3) (21)) t)") ""))
+         (ub2b (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                  "(((1 1 0) (31 1 7) (33 1 1) (10 1 3) (5 \"b\" \".Lt\") (10 6 -8) (21) (0 \".Lt\") (23 0 1) (21)) t)") ""))
+         (ub2c (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                  "(((1 1 0) (31 1 31) (33 1 1) (10 1 3) (5 \"b\" \".Lt\") (10 6 -8) (21) (0 \".Lt\") (10 0 3) (21)) t)") ""))
+         (ub2d (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                  "(((1 1 0) (31 1 7) (33 1 1) (10 1 3) (5 \"l\" \".Lt\") (10 6 -8) (21) (0 \".Lt\") (10 0 3) (21)) t)") ""))
+         (ub2e (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                  "(((1 1 1) (31 1 7) (33 1 1) (10 1 3) (5 \"b\" \".Lt\") (10 6 -8) (21) (0 \".Lt\") (10 0 3) (21)) t)") ""))
+         (ub3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                 "(((22 1 1) (5 \"ne\" \".Lt\") (4 0 7) (21) (0 \".Lt\") (4 0 9) (21)) t)") ""))
+         (ub4 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                 "(((4 6 1) (10 8 -1) (4 11 0) (76 \"e\" 6 11) (43 7 15 6 55) (28 8 8) (21)) t)") ""))
+         ;; Negative Rule 27 (lv-fold-cmov-bool): flag-clobbering `(163 11 11)` between `cmp` and `cmove` MUST NOT fold!
+         (ub4n (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-lv-fold-cmov-bool" "--args"
+                                  "((4 6 1) nil ((10 8 -1) (163 11 11) (76 \"e\" 6 11) (21)) (0 0 0 0) nil nil nil 0)") ""))
+         (ub5 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                 "(((1 8 6) (43 7 15 6 51) (10 8 -1) (140 \"ne\" 6) (141 6) (4 8 0) (21)) t)") ""))
+         (ubv1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((263 16 0) 0 nil)") ""))
+         (ubv2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((263 0 16) 0 nil)") ""))
+         (ubv3 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-chk-one-inst" "--args" "((264 0 1) 0 nil)") ""))
+         ;; Direct `bt-rr` (op 263) encoder REX/ModRM packed 4B words (`48 0F A3 C1` & `4D 0F A3 D1`), leaf flags-def, Rule 26, and `'leaf-cfg` Win64/forbid tests!
+         (uenc1 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-enc-inst-raw" "--args" "((263 1 0) 0 nil nil)") ""))
+         (uenc2 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-enc-inst-raw" "--args" "((263 9 10) 0 nil nil)") ""))
+         (ufdef (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-leaf-flags-def" "--args" "((263 1 0))") ""))
+         (ur26 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex" "--args"
+                                  "(((0 \".Lhdr\") (11 0 1) (10 0 10) (5 \"ge\" \".Lout\") (7 \".Lhdr\") (0 \".Lout\") (21)) t)") ""))
+         (ulc-ok (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-sw-parse-leaf-cfg-ir" "--args"
+                                    "(\".L1\" ((0 \".L1\") (136 7 11 6) (1 4 5) (19 5) (21)) 0 nil)") ""))
+         (ulc-cs (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-sw-parse-leaf-cfg-ir" "--args"
+                                    "(\".L1\" ((0 \".L1\") (4 3 1) (1 4 5) (19 5) (21)) 0 nil)") ""))
+         (ulc-w64 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-sw-parse-leaf-cfg-ir" "--args"
+                                     "(\".L1\" ((0 \".L1\") (136 7 11 6) (1 4 5) (19 5) (21)) 0 t)") ""))
+         (ulc-fb (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-sw-parse-leaf-cfg-ir" "--args"
+                                    "(\".L1\" ((0 \".L1\") (4 6 1) (1 4 5) (19 5) (21)) 64 nil)") ""))
+         (ok (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at x1 0) 0) (fx= (at x2 0) 0)
+                  (equal (at x1 1) (at x2 1)) (equal want "15,14,226")
+                  (fx= (at ctry1 0) 0) (fx= (at ctry 0) 0) (fx= (at xtry1 0) 0) (fx= (at xtry 0) 0)
+                  (equal (at xtry1 1) (at xtry 1)) (equal (s/trim (at xtry 1)) "1,8")
+                  w32-ok a64-ok bt-dis-ok
+                  (fx= (at usp1 0) 0) (s/contains (at usp1 1) "_r17pre_") (s/contains (at usp1 1) "_r17sp_") (s/contains (at usp1 1) "(l.ne ")
+                  ;; Structural proof for `ir-sp-trap`: `bd` branches directly to `_r17wc_1` -> `_r17wb_1` -> `(jump trp)`!
+                  (fx= (at uspt 0) 0) (s/contains (at uspt 1) "(br ok (nxt k1) _r17wc_1)")
+                  (s/contains (at uspt 1) "(br _r17wd_1 _r17wb_1 trp)")
+                  (s/contains (at uspt 1) "(l.store (type i32) b (i 47) k1)\\n      (jump trp)")
+                  (s/contains (at uspt 1) "_r17rw_4")
+                  (fx= (at usn1 0) 0) (not (s/contains (at usn1 1) "_r17pre_"))
+                  (fx= (at uspsw 0) 0) (not (s/contains (at uspsw 1) "_r17pre_"))
+                  (fx= (at usf1 0) 0) (not (s/contains (at usf1 1) "(l.storex (type i32) b idx (i 4) (i 23) v)"))
+                  (fx= (at usf2 0) 0) (s/contains (at usf2 1) "(l.storex (type i32) b idx (i 4) (i 23) v)")
+                  (fx= (at usfj 0) 0) (s/contains (at usfj 1) "(= (v2 i32) (l.loadx")
+                  (fx= (at usfh 0) 0) (s/contains (at usfh 1) "(= (v2 i32) (l.loadx")
+                  (fx= (at usfi64 0) 0) (not (s/contains (at usfi64 1) "(= (v2 i32) (l.loadx")) (s/contains (at usfi64 1) "(ret v1)")
+                  (fx= (at usfi32 0) 0) (s/contains (at usfi32 1) "(= (v2 i32) (l.loadx")
+                  (fx= (at usfst64 0) 0) (s/contains (at usfst64 1) "(= (v2 i32) (l.loadx")
+                  (fx= (at usfmaxd 0) 0) (s/contains (at usfmaxd 1) "(= (v2 i32) (l.loadx")
+                  (fx= (at usfmaxdok 0) 0) (not (s/contains (at usfmaxdok 1) "(= (v2 i32) (l.loadx")) (s/contains (at usfmaxdok 1) "(ret v1)")
+                  (fx= (at uspmaxo 0) 0) (not (s/contains (at uspmaxo 1) "_r17pre_"))
+                  (fx= (at ub1 0) 0) (s/contains (at ub1 1) "(263 1 0)") (s/contains (at ub1 1) "795741901218843403")
+                  (fx= (at ub1b 0) 0) (s/contains (at ub1b 1) "(263 1 0)")
+                  (fx= (at ub1c 0) 0) (s/contains (at ub1c 1) "(263 1 0)") (s/contains (at ub1c 1) "(5 \"ae\" \".Lt\")")
+                  (fx= (at ub2a 0) 0) (not (s/contains (at ub2a 1) "(263 "))
+                  (fx= (at ub2b 0) 0) (not (s/contains (at ub2b 1) "(263 "))
+                  (fx= (at ub2c 0) 0) (not (s/contains (at ub2c 1) "(263 "))
+                  (fx= (at ub2d 0) 0) (not (s/contains (at ub2d 1) "(263 "))
+                  (fx= (at ub2e 0) 0) (not (s/contains (at ub2e 1) "(263 "))
+                  (fx= (at ub3 0) 0) (not (s/contains (at ub3 1) "(22 1 1)"))
+                  (fx= (at ub4 0) 0) (s/contains (at ub4 1) "(140 \"ne\" 6) (141 6)")
+                  (fx= (at ub4n 0) 0) (equal (s/trim (at ub4n 1)) "nil")
+                  (fx= (at ub5 0) 0) (not (s/contains (at ub5 1) "(1 8 6)")) (s/contains (at ub5 1) "(10 6 -1)")
+                  (fx= (at ubv1 0) 0) (s/contains (at ubv1 1) "invalid reg")
+                  (fx= (at ubv2 0) 0) (s/contains (at ubv2 1) "invalid reg")
+                  (fx= (at ubv3 0) 0) (s/contains (at ubv3 1) "0..263")
+                  (fx= (at uenc1 0) 0) (equal (s/trim (at uenc1 1)) "(288230379400400712)")
+                  (fx= (at uenc2 0) 0) (equal (s/trim (at uenc2 1)) "(288230379668836173)")
+                  (fx= (at ufdef 0) 0) (equal (s/trim (at ufdef 1)) "(\"cf\" \"of\" \"sf\" \"af\" \"pf\")")
+                  (fx= (at ur26 0) 0) (s/contains (at ur26 1) "(5 \"l\" \".Lhdr\") (7 \".Lout\")")
+                  (fx= (at ulc-ok 0) 0) (s/contains (at ulc-ok 1) "(leaf-cfg (\".L1\")")
+                  (fx= (at ulc-cs 0) 0) (equal (s/trim (at ulc-cs 1)) "nil")
+                  (fx= (at ulc-w64 0) 0) (equal (s/trim (at ulc-w64 1)) "nil")
+                  (fx= (at ulc-fb 0) 0) (equal (s/trim (at ulc-fb 1)) "nil")))
+         (tgt-tag (cat "+x64" (if (not (null objd-p)) "+bt-dis" "")
+                       (if w32-ran "+w32-exec" "+w32-build-only") (if a64-ran "+a64-exec" "+a64-build-only"))))
+    (if ok
+      (progn (print (cat "[PASS] AWFY R17 soundness: cslot-prom(xa-try+struct-trap-wb+2x-neg)+storex-fwd(pred-inter+4x-neg)+hot-layout+leaf-cfg-sw(pos+cs+w64+forbid)+bt-rr(op263+enc+fdef+r26+3x-pos+6x-neg+3x-chk)" tgt-tag " (" want "|try=" (s/trim (at xtry 1)) ")")) 0)
+      (progn (print-err (cat "[FAIL] AWFY R17 soundness: r2=" (str (at r2 0)) " xtry=" (at xtry 1)
+                             " uenc1=" (at uenc1 1) " uenc2=" (at uenc2 1) " ufdef=" (at ufdef 1)
+                             " ur26=" (at ur26 1) " ulc=" (at ulc-ok 1) "/" (at ulc-w64 1))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -2763,7 +3095,8 @@
          (raw24 (run-awfy-r16-soundness-tests work))
          (rnnz (run-nnz-regress-tests work))
          (rs41 (run-sse41-f64-round-gate-tests work))
+         (raw25 (run-awfy-r17-soundness-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz rs41)))))))))))))))))))))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 (fx+ raw8 (fx+ raw9 (fx+ raw10 (fx+ raw11 (fx+ raw12 (fx+ raw13 (fx+ raw14 (fx+ raw15 (fx+ raw16 (fx+ raw17 (fx+ raw18 (fx+ raw19 (fx+ raw20 (fx+ raw21 (fx+ raw22 (fx+ raw23 (fx+ raw24 (fx+ rnnz (fx+ rs41 raw25))))))))))))))))))))))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))

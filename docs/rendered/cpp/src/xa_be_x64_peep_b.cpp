@@ -876,7 +876,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (op == int64_t{135}) ||
     (op == int64_t{143}) ||
     (op == int64_t{245}) ||
-    (op == int64_t{261})) {
+    (op == int64_t{261}) ||
+    (op == int64_t{263})) {
     return ((!(al_head(al_tail(ins)) == r)) && (!(al_nth(int64_t{2}, ins) == r)));
   } else if ((op == int64_t{4}) || (op == int64_t{10}) || (op == int64_t{31}) || (op == int64_t{141})) {
     return (!(al_head(al_tail(ins)) == r));
@@ -1268,6 +1269,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{21}:
       case int64_t{22}:
       case int64_t{28}:
+      case int64_t{263}:
       case int64_t{39}:
       case int64_t{41}:
       case int64_t{43}:
@@ -4442,6 +4444,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{10}:
       case int64_t{22}:
       case int64_t{28}:
+      case int64_t{263}:
       {
         return int64_t{0};
       }
@@ -6596,6 +6599,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       (op == int64_t{10}) ||
       (op == int64_t{22}) ||
       (op == int64_t{28}) ||
+      (op == int64_t{263}) ||
       (((op == int64_t{1}) || (op == int64_t{4})) &&
         (!(al_nth(int64_t{1}, ins) == idx_r)) &&
         (!(al_nth(int64_t{1}, ins) == cnt)))) {
@@ -7542,6 +7546,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             case int64_t{10}:
             case int64_t{22}:
             case int64_t{28}:
+            case int64_t{263}:
             case int64_t{51}:
             case int64_t{191}:
             {

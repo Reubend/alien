@@ -1186,12 +1186,12 @@ function xavAmirCheckInstBounds(ins, fnName, idx, localLbls, fnEntries, codeLbls
     const alen = xavListLen(ins);
     if (((!numberp(op)) ||
       (op < 0n) ||
-      (op > 262n) ||
+      (op > 263n) ||
       (op === 146n) ||
       (op === 147n) ||
       (op === 149n) ||
       (op === 182n))) {
-      return (fnName + "@" + al_str(idx) + ": MIR opcode out of range 0..262: " + al_str(op));
+      return (fnName + "@" + al_str(idx) + ": MIR opcode out of range 0..263: " + al_str(op));
     } else {
       switch (op) {
         case 0n:
@@ -1236,6 +1236,14 @@ function xavAmirCheckInstBounds(ins, fnName, idx, localLbls, fnEntries, codeLbls
             return null;
           } else {
             return (fnName + "@" + al_str(idx) + ": invalid SIMD reg-reg operand in op " + al_str(op));
+          }
+        }
+        case 263n:
+        {
+          if (((alen === 3n) && al_truthy(xavRegOkP(xavI1(ins))) && al_truthy(xavRegOkP(xavI2(ins))))) {
+            return null;
+          } else {
+            return (fnName + "@" + al_str(idx) + ": invalid reg-reg operand in op 263");
           }
         }
         case 171n:
@@ -1996,6 +2004,7 @@ function xavFpxKeepSmP(op) {
     case 225n:
     case 226n:
     case 262n:
+    case 263n:
     {
       return true;
     }
@@ -2338,6 +2347,7 @@ function xavAmirRwMasks(ins) {
     }
     case 22n:
     case 28n:
+    case 263n:
     {
       return [(xavBitm(xavI1(ins)) | xavBitm(xavI2(ins))), 0n, 0n, 0n];
     }
@@ -2406,6 +2416,7 @@ function xavAmirMemInfo(ins) {
     case 26n:
     case 27n:
     case 28n:
+    case 263n:
     case 31n:
     case 32n:
     case 33n:
@@ -2527,10 +2538,10 @@ function xavCdMv(cd) {
   return [sym("fxand"), [sym("fxshr"), cd, 16n], 15n];
 }
 
-/** Pack a state slot-13 word from its dead GPR mask, multi-value publication word, sticky `'clob`-spill bit 20, and R2-03 bits 21..56. */
+/** Pack a state slot-13 word from its dead GPR mask, multi-value publication word, sticky `'clob`-spill bit 20, R2-03 bits 21..56, and bt-rr CF-only bit 57. */
 /** @param {bigint} dead @param {bigint} mv @param {bigint} hi @returns {bigint} */
 function xavCdPack(dead, mv, hi) {
-  return (dead | (al_wrap((mv << 16n)) | (hi & 144115188074807296n)));
+  return (dead | (al_wrap((mv << 16n)) | (hi & 288230376150663168n)));
 }
 
 /**
@@ -3324,7 +3335,7 @@ function xavAmirNhrScanInsts(insts, idx, blkStart, imap, l2b, strictNoalloc, all
     );
     if (((!numberp(op)) ||
       (op < 0n) ||
-      (op > 262n) ||
+      (op > 263n) ||
       (op === 146n) ||
       (op === 147n) ||
       (op === 149n) ||

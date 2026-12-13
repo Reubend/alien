@@ -653,7 +653,7 @@ func xaBeX64RcsMaskSr(_ xs: Any?, _ offM: Any?, _ acc: Any?) -> Any? {
 func xaBeX64RcsDefMask(_ ins: Any?, _ lblToBid: Any?) -> Any? {
     let op = ins.0
     switch op {
-    case 0, 3, 5, 6, 10, 13, 17, 18, 20, 21, 22, 28, 39, 41, 43, 45, 188, 190, 248, 51, 191, 71, 75, 186, 79, 81, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 94, 95, 96, 97, 98, 99, 100, 101, 102, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 136, 142, 144, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 179, 180, 181, 184, 185, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 262:
+    case 0, 3, 5, 6, 10, 13, 17, 18, 20, 21, 22, 28, 263, 39, 41, 43, 45, 188, 190, 248, 51, 191, 71, 75, 186, 79, 81, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 94, 95, 96, 97, 98, 99, 100, 101, 102, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 136, 142, 144, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 179, 180, 181, 184, 185, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 262:
         return 0
     case 7, 8:
         if (lblToBid != nil && (lblToBid[nth(1, ins)]) != nil) {
@@ -802,7 +802,7 @@ func xaBeX64RcsSubstIns(_ ins: Any?, _ remapM: Any?) -> Any? {
         return [op, xaBeX64RcsR(nth(1, ins), remapM), nth(2, ins)]
     case 17, 71, 79, 92:
         return [op, nth(1, ins), xaBeX64RcsR(nth(2, ins), remapM)]
-    case 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 78, 189, 139, 163:
+    case 22, 23, 24, 25, 26, 27, 28, 263, 29, 30, 37, 56, 69, 78, 189, 139, 163:
         return [op, xaBeX64RcsR(nth(1, ins), remapM), xaBeX64RcsR(nth(2, ins), remapM)]
     case 2, 14, 38, 77, 135, 143, 245, 261:
         return [op, xaBeX64RcsR(nth(1, ins), remapM), xaBeX64RcsR(nth(2, ins), remapM), nth(3, ins)]
@@ -1208,7 +1208,7 @@ func xaBeX64SwPureInfo(_ ins: Any?, _ allowGsiP: Any?) -> Any? {
         return (0, 1 << nth(1, ins))
     case 10, 13:
         return (1 << nth(1, ins), 0)
-    case 22, 28:
+    case 22, 28, 263:
         return ((1 << nth(1, ins)) | (1 << nth(2, ins)), 0)
     case 11, 12, 31, 32, 33, 34, 35, 36, 61, 62, 137, 183, 138, 207, 141:
         let b = 1 << nth(1, ins)
@@ -1579,8 +1579,8 @@ func xaBeX64SwTrapBodyP(_ xs: Any?, _ k: Any?, _ r11DefP: Any?) -> Any? {
     }
 }
 
-/// Collect clean direct, 1-hop split, or cold noreturn trap targets for prefix shrink-wrapping.
-func xaBeX64SwCollectExits(_ xs: Any?, _ fullRest: Any?, _ candM: Any?, _ allowEmptyTailP: Any?, _ allowSplitP: Any?, _ tails: Any?, _ m: Any?) -> Any? {
+/// Collect clean direct, 1-hop split, or cold noreturn trap targets for prefix shrink-wrapping (SysV-only caller).
+func xaBeX64SwCollectExits(_ xs: Any?, _ fullRest: Any?, _ candM: Any?, _ allowEmptyTailP: Any?, _ allowSplitP: Any?, _ forbidM: Any?, _ win64P: Any?, _ tails: Any?, _ m: Any?) -> Any? {
     if xs == nil {
         return m
     } else {
@@ -1594,14 +1594,20 @@ func xaBeX64SwCollectExits(_ xs: Any?, _ fullRest: Any?, _ candM: Any?, _ allowE
                     candM,
                     allowEmptyTailP,
                     allowSplitP,
+                    forbidM,
+                    win64P,
                     tails,
                     m.merging([nth(1, ins): ("direct", eb)]) { _, new in new }
                 )
             } else {
                 let split = (allowSplitP != nil ? xaBeX64SwParseSplitExit(xs.1, 0, nil, allowEmptyTailP) : nil)
                 if split == nil {
+                    let index = (tails == nil ? xaBeX64SwLocalTails(fullRest, [:]) : tails)
+                    let lcfg = xaBeX64SwParseLeafCfg(nth(1, ins), index, forbidM, win64P)
                     let m1 = ({
-                        if (allowSplitP != nil &&
+                        if lcfg != nil {
+                            return m.merging([nth(1, ins): lcfg]) { _, new in new }
+                        } else if (allowSplitP != nil &&
                             (xaBeX64SwTrapBodyP(xs.1, 16, nil)) != nil &&
                             (xaBeX64PeepFlagsDeadNextP(xs.1, nil, 16)) != nil) {
                             return m.merging([nth(1, ins): "trap"]) { _, new in new }
@@ -1609,16 +1615,46 @@ func xaBeX64SwCollectExits(_ xs: Any?, _ fullRest: Any?, _ candM: Any?, _ allowE
                             return m
                         }
                     }())
-                    return xaBeX64SwCollectExits(xs.1, fullRest, candM, allowEmptyTailP, allowSplitP, tails, m1)
+                    return xaBeX64SwCollectExits(
+                        xs.1,
+                        fullRest,
+                        candM,
+                        allowEmptyTailP,
+                        allowSplitP,
+                        forbidM,
+                        win64P,
+                        index,
+                        m1
+                    )
                 } else {
                     let index = (tails == nil ? xaBeX64SwLocalTails(fullRest, [:]) : tails)
                     let target = index[nth(3, split)]
                     let m1 = ((xaBeX64PeepFlagsDeadNextP(target, nil, 16)) != nil ? m.merging([nth(1, ins): split]) { _, new in new } : m)
-                    return xaBeX64SwCollectExits(xs.1, fullRest, candM, allowEmptyTailP, allowSplitP, index, m1)
+                    return xaBeX64SwCollectExits(
+                        xs.1,
+                        fullRest,
+                        candM,
+                        allowEmptyTailP,
+                        allowSplitP,
+                        forbidM,
+                        win64P,
+                        index,
+                        m1
+                    )
                 }
             }
         } else {
-            return xaBeX64SwCollectExits(xs.1, fullRest, candM, allowEmptyTailP, allowSplitP, tails, m)
+            return xaBeX64SwCollectExits(
+                xs.1,
+                fullRest,
+                candM,
+                allowEmptyTailP,
+                allowSplitP,
+                forbidM,
+                win64P,
+                tails,
+                m
+            )
         }
     }
 }
@@ -1627,7 +1663,9 @@ func xaBeX64SwCollectExits(_ xs: Any?, _ fullRest: Any?, _ candM: Any?, _ allowE
 /// `allow-empty-tail-p` (re-checking emptiness after `'drop` self-move elision so `xa-peephole-o2` never threads a
 /// cross-function `jcc` disallowed by `alien-ir-verify`), or nil.
 func xaBeX64SwBuildStub(_ spec: Any?, _ csCopyM: Any?, _ forbidWm: Any?, _ sunkMovs: Any?, _ allowEmptyTailP: Any?) -> Any? {
-    if spec.0 == "direct" {
+    if spec.0 == "leaf-cfg" {
+        return spec
+    } else if spec.0 == "direct" {
         let eb = spec.1
         let term = eb.1
         let sb = xaBeX64SwSubstBody(eb.0, csCopyM, 0, 61496, true, nil)
@@ -2132,7 +2170,24 @@ func xaBeX64SwRewritePfx(_ xs: Any?, _ pro: Any?, _ rem: Any?, _ airLFn: Any?, _
                 let lp = xaCmodLabel(".Lsw_", cmod)
                 let slbl = lp.0
                 let cmod1 = lp.1
-                if built.0 == "direct" {
+                if built.0 == "leaf-cfg" {
+                    let er = xaBeX64SwEmitLeafCfg(built, slbl, cmod1, stubsAcc)
+                    return xaBeX64SwRewritePfx(
+                        xs.1,
+                        pro,
+                        rem,
+                        airLFn,
+                        fr,
+                        spillM,
+                        svM,
+                        useCntM,
+                        stubLblM,
+                        injM,
+                        er.1,
+                        ([5, cc, slbl], pfxAcc),
+                        er.0
+                    )
+                } else if built.0 == "direct" {
                     let st1 = (nth(2, built), xaRevPrepend(nth(1, built), ([0, slbl], stubsAcc)))
                     return xaBeX64SwRewritePfx(
                         xs.1,
@@ -2485,7 +2540,7 @@ private func xaBeX64SwReadloopRet(_ ir: Any?, _ prePro: Any?, _ pro: Any?, _ res
                     return (ir, cmod)
                 } else {
                     let candM = [:].merging([retLbl: true]) { _, new in new }
-                    let ex = xaBeX64SwCollectExits(rest, rest, candM, nil, nil, nil, [:])
+                    let ex = xaBeX64SwCollectExits(rest, rest, candM, nil, nil, forbid1, true, nil, [:])
                     let spec = ex[retLbl]
                     let built = ((spec != nil && spec.0 == "direct") ? xaBeX64SwBuildStub(spec, csM, forbid1, sunk, nil) : nil)
                     if (built == nil || !((nth(2, built)).0 == 21)) {
@@ -2613,7 +2668,7 @@ private func xaBeX64SwStoreRet(_ ir: Any?, _ prePro: Any?, _ pro: Any?, _ rest: 
         } else {
             let refM = xaBeX64CollectRefLbls(rest, [:])
             let tails = xaBeX64SwLocalTails(rest, [:])
-            let ex = xaBeX64SwCollectExits(rest, rest, cands, nil, nil, nil, [:])
+            let ex = xaBeX64SwCollectExits(rest, rest, cands, nil, nil, forbid, true, nil, [:])
             let hit = xaBeX64SwSrFind(rest, forbid, ex, refM, tails, nil, 16, nil)
             if hit == nil {
                 return (ir, cmod)
@@ -2786,7 +2841,7 @@ func xaBeX64ShrinkWrapEx(_ ir: Any?, _ airLFn: Any?, _ fr: Any?, _ fnLbl: Any?, 
                             charCodeAt(fnLbl, 1) == 116 &&
                             charCodeAt(fnLbl, 2) == 95)
                         let allowSplit = xaListLen(pro) <= 16
-                        let cleanExits = xaBeX64SwCollectExits(rest, rest, candM, allowEt, allowSplit, nil, [:])
+                        let cleanExits = xaBeX64SwCollectExits(rest, rest, candM, allowEt, allowSplit, forbidWm, nil, nil, [:])
                         if Int64(cleanExits.count) == 0 {
                             return xaBeX64SwFallback(ir, prePro, pro, rest, fr, spillM, cmod)
                         } else {
@@ -3266,7 +3321,7 @@ func xaBeX64CcwInsGprMask(_ ins: Any?) -> Any? {
         return 1 << nth(1, ins)
     case 17, 71, 79, 92, 140:
         return 1 << nth(2, ins)
-    case 1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163:
+    case 1, 22, 23, 24, 25, 26, 27, 28, 263, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163:
         return (1 << nth(1, ins)) | (1 << nth(2, ins))
     case 2, 14, 38, 135, 143, 245, 261:
         return (1 << nth(1, ins)) | (1 << nth(2, ins))
@@ -4499,7 +4554,7 @@ private func xaBeX64CrfAnySpbpP(_ args: Any?, _ op: Any?, _ p: Any?) -> Any? {
         let isReg = (numberp(a) &&
             ({
                 switch op {
-                case 1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 78, 139, 189, 163:
+                case 1, 22, 23, 24, 25, 26, 27, 28, 263, 29, 30, 37, 56, 69, 78, 139, 189, 163:
                     return (p == 1 || p == 2)
                 case 2, 14, 38, 135, 143, 245, 261:
                     return (p == 1 || p == 2)
@@ -4580,7 +4635,7 @@ private func xaBeX64CrfArgsCsMask(_ args: Any?, _ op: Any?, _ p: Any?, _ mask: A
         let a = args.0
         let kind = ({
             switch op {
-            case 1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 78, 139, 189, 163:
+            case 1, 22, 23, 24, 25, 26, 27, 28, 263, 29, 30, 37, 56, 69, 78, 139, 189, 163:
                 if (p == 1 || p == 2) {
                     return 1
                 } else {
@@ -4974,6 +5029,7 @@ private func xaBeX64PpSkipIndep(_ r: Any?, _ xs: Any?, _ ltM: Any?, _ fuel: Int6
                 op == 22 ||
                 op == 26 ||
                 op == 28 ||
+                op == 263 ||
                 op == 38 ||
                 op == 135 ||
                 op == 143 ||

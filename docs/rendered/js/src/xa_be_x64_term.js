@@ -3501,7 +3501,11 @@ function xaBeX64LowerBlksLoop(ord, airFn, ctx, st) {
             : null
         )
     );
-    const stAl = (al_truthy(lhAlignP) ? xaBeX64Emit([51n], st) : st);
+    const stAl = (
+      al_truthy(lhAlignP)
+        ? xaBeX64Emit([(al_truthy(xaAirVHasAttrP(battrs, "lv-bce-fh")) ? 191n : 51n)], st)
+        : st
+    );
     const st0a = xaBeX64Emit([0n, blbl], stAl);
     const jbl = (
       ((al_len(ctx) > 12n) && (!(al_at(ctx, 12n) === null)))
@@ -3812,8 +3816,8 @@ function xaBeX64ChkOneInst(ins, idx, errs) {
     const op = head(ins);
     if ((!numberp(op))) {
       return cons(("non-integer opcode at #" + al_str(idx)), errs);
-    } else if (((op < 0n) || (op > 262n) || (op === 146n) || (op === 147n) || (op === 149n) || (op === 182n))) {
-      return cons(("opcode out of range 0..262 at #" + al_str(idx)), errs);
+    } else if (((op < 0n) || (op > 263n) || (op === 146n) || (op === 147n) || (op === 149n) || (op === 182n))) {
+      return cons(("opcode out of range 0..263 at #" + al_str(idx)), errs);
     } else if ((op === 191n)) {
       if (((tail(ins) === null) ||
         ((tail(tail(ins)) === null) &&
@@ -3971,6 +3975,7 @@ function xaBeX64ChkOneInstExt(ins, op, idx, errs) {
     case 26n:
     case 27n:
     case 28n:
+    case 263n:
     case 29n:
     case 30n:
     case 37n:
@@ -4870,6 +4875,7 @@ function xaBeX64UpDeadRbpStP(off, xs, fuel) {
         case 13n:
         case 22n:
         case 28n:
+        case 263n:
         {
           return true;
         }
@@ -4904,7 +4910,7 @@ function xaBeX64UpCmpIndepP(ins, ins1) {
   const op = head(ins);
   const op1 = head(ins1);
   return (
-    ((op === 10n) || (op === 13n) || (op === 22n) || (op === 28n))
+    ((op === 10n) || (op === 13n) || (op === 22n) || (op === 28n) || (op === 263n))
       ? (
         ((op1 === 1n) || (op1 === 4n) || (op1 === 14n))
           ? (() => {
@@ -4936,6 +4942,7 @@ function xaBeX64UpSafeDef(ins, op) {
     case 13n:
     case 22n:
     case 28n:
+    case 263n:
     case 50n:
     case 51n:
     case 191n:
@@ -5409,7 +5416,9 @@ function xaBeX64OvfMatch(r, a, xs, ltM, callArityM, retMask, fuel, mid) {
         (!(nth(1n, ins) === a)) &&
         ((op === 4n) || (op === 31n) || (op === 32n) || (op === 33n) || (!(nth(2n, ins) === r)))) ||
       (((op === 10n) || (op === 13n)) && (!(nth(1n, ins) === r))) ||
-      (((op === 22n) || (op === 28n)) && (!(nth(1n, ins) === r)) && (!(nth(2n, ins) === r))))) {
+      (((op === 22n) || (op === 28n) || (op === 263n)) &&
+        (!(nth(1n, ins) === r)) &&
+        (!(nth(2n, ins) === r))))) {
       return xaBeX64OvfMatch(r, a, r1, ltM, callArityM, retMask, al_wrap((fuel - 1n)), cons(ins, mid));
     } else {
       return null;

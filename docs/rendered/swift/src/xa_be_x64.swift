@@ -4807,7 +4807,8 @@ private func xaBeX64PeepDeadRrP(_ d: Any?, _ xs: Any?, _ refM: Any?, _ fuel: Int
             op == 28 ||
             op == 29 ||
             op == 30 ||
-            op == 37) {
+            op == 37 ||
+            op == 263) {
             if (cadr(ins) == d || nth(2, ins) == d) {
                 return nil
             } else {

@@ -8488,12 +8488,12 @@ function xavAirNegGroup51() {
       [21n]
     ),
     xavAmirNeg(
-      "air-mir-neg-avx2-op262-oob",
+      "air-mir-neg-avx2-op264-oob",
       "xfn_avx2_6",
       0n,
       true,
       [0n, "xfn_avx2_6"],
-      [263n, 0n, 1n],
+      [264n, 0n, 1n],
       [21n]
     ),
     xavAmirNeg(
@@ -8632,6 +8632,88 @@ function xavAirNegGroup51() {
           ]
         ]
       ]
+    ),
+    xavAmirNeg(
+      "air-mir-neg-r17-bt-je",
+      "xfn_r17_bt1",
+      0n,
+      true,
+      [0n, "xfn_r17_bt1"],
+      [263n, 7n, 6n],
+      [5n, "e", ".Lb"],
+      [4n, 0n, 7n],
+      [21n],
+      [0n, ".Lb"],
+      [4n, 0n, 15n],
+      [21n]
+    ),
+    xavAmirNeg(
+      "air-mir-neg-r17-bt-jne",
+      "xfn_r17_bt2",
+      0n,
+      true,
+      [0n, "xfn_r17_bt2"],
+      [263n, 7n, 6n],
+      [5n, "ne", ".Lb"],
+      [4n, 0n, 7n],
+      [21n],
+      [0n, ".Lb"],
+      [4n, 0n, 15n],
+      [21n]
+    ),
+    xavAmirNeg(
+      "air-mir-neg-r17-bt-jl",
+      "xfn_r17_bt3",
+      0n,
+      true,
+      [0n, "xfn_r17_bt3"],
+      [263n, 7n, 6n],
+      [5n, "l", ".Lb"],
+      [4n, 0n, 7n],
+      [21n],
+      [0n, ".Lb"],
+      [4n, 0n, 15n],
+      [21n]
+    ),
+    xavAmirNeg(
+      "air-mir-neg-r17-bt-cmove",
+      "xfn_r17_bt4",
+      0n,
+      true,
+      [0n, "xfn_r17_bt4"],
+      [263n, 7n, 6n],
+      [76n, "e", 0n, 7n],
+      [21n]
+    ),
+    xavAmirNeg(
+      "air-mir-neg-r17-bt-self-undef",
+      "xfn_r17_bt5",
+      0n,
+      true,
+      [0n, "xfn_r17_bt5"],
+      [263n, 10n, 10n],
+      [5n, "b", ".Lb"],
+      [4n, 0n, 7n],
+      [21n],
+      [0n, ".Lb"],
+      [4n, 0n, 15n],
+      [21n]
+    ),
+    xavAmirNeg(
+      "air-mir-neg-r17-bt-merge",
+      "xfn_r17_bt6",
+      0n,
+      true,
+      [0n, "xfn_r17_bt6"],
+      [263n, 7n, 6n],
+      [5n, "b", ".La"],
+      [0n, ".La"],
+      [5n, "e", ".Lx"],
+      [4n, 0n, 7n],
+      [21n],
+      [0n, ".Lx"],
+      [4n, 0n, 15n],
+      [21n]
     )
   ];
 }

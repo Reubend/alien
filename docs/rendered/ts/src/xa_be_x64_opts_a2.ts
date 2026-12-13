@@ -1667,6 +1667,7 @@ function xaBeX64NtsMidOkP(ins: unknown, off: unknown, r: unknown): unknown {
     case 13n:
     case 22n:
     case 28n:
+    case 263n:
     case 50n:
     case 51n:
     case 79n:
@@ -2036,6 +2037,7 @@ export function xaBeX64LeaCse(xs: unknown, ref: unknown, lm: unknown, acc: unkno
         case 13n:
         case 22n:
         case 28n:
+        case 263n:
         case 51n:
         case 191n:
         case 91n:
@@ -2476,19 +2478,21 @@ export function xaBeX64DupBackEdges(xs: unknown, hdrs: unknown, seen: unknown, c
     } else if (((op === 0n) && hdrs.has(nth(1n, ins)))) {
       const lbl = nth(1n, ins);
       const b1 = nth(3n, (hdrs.get(lbl) ?? null));
+      const a32 = (pairp(acc) && al_bool((head(head(acc)) === 191n)));
       const s0 = mapPut(seen, lbl, true);
       const s1 = (
         (s0.has(sym("no-align")) || al_eq((s0.get(b1) ?? null), true))
           ? s0
-          : mapPut(s0, b1, cons(sym("b1"), lbl))
+          : mapPut(s0, b1, cons((al_truthy(a32) ? sym("b1-32") : sym("b1")), lbl))
       );
-      return xaBeX64DupBackEdges(tail(xs), hdrs, s1, coldFirst, cold1, cons(ins, acc), ref);
+      return xaBeX64DupBackEdges(tail(xs), hdrs, s1, coldFirst, cold1, cons(ins, (al_truthy(a32) ? tail(acc) : acc)), ref);
     } else if (((op === 0n) &&
       pairp((seen.get(nth(1n, ins)) ?? null)) &&
-      al_eq(head((seen.get(nth(1n, ins)) ?? null)), sym("b1")) &&
+      (al_eq(head((seen.get(nth(1n, ins)) ?? null)), sym("b1")) ||
+        al_eq(head((seen.get(nth(1n, ins)) ?? null)), sym("b1-32"))) &&
       (!(pairp(acc) && ((head(head(acc)) === 51n) || (head(head(acc)) === 191n)))) &&
       al_truthy(xaBeX64TightB1P(tail(xs), tail((seen.get(nth(1n, ins)) ?? null)), 64n)))) {
-      return xaBeX64DupBackEdges(tail(xs), hdrs, seen, coldFirst, cold1, cons(ins, cons([51n], acc)), ref);
+      return xaBeX64DupBackEdges(tail(xs), hdrs, seen, coldFirst, cold1, cons(ins, cons((al_eq(head((seen.get(nth(1n, ins)) ?? null)), sym("b1-32")) ? [191n] : [51n]), acc)), ref);
     } else if (((op === 7n) && (!al_truthy(cold1)) && al_eq((seen.get(nth(1n, ins)) ?? null), true))) {
       const h = (hdrs.get(nth(1n, ins)) ?? null);
       const b1 = nth(3n, h);
@@ -2703,6 +2707,7 @@ function xaBeX64FcsWriteCsMask(ins: unknown): unknown {
     case 21n:
     case 22n:
     case 28n:
+    case 263n:
     case 39n:
     case 41n:
     case 43n:
@@ -3263,6 +3268,7 @@ function xaBeX64FcsSubstIns(ins: unknown, dupM: unknown): unknown {
     case 26n:
     case 27n:
     case 28n:
+    case 263n:
     case 29n:
     case 30n:
     case 37n:
@@ -3716,6 +3722,7 @@ function xaBeX64CrfRw11(ins: unknown, cs: unknown, saveOff: unknown): unknown {
       }
       case 22n:
       case 28n:
+      case 263n:
       {
         return (xaBeX64CrfRd(nth(1n, ins), cs) | xaBeX64CrfRd(nth(2n, ins), cs));
       }
@@ -3973,7 +3980,8 @@ export function xaBeX64PpFlagsDeadP(xs: unknown, fuel: bigint): unknown {
       (op === 76n) ||
       (op === 140n) ||
       (op === 29n) ||
-      (op === 30n))) {
+      (op === 30n) ||
+      (op === 263n))) {
       return null;
     } else if (((op === 0n) ||
       (op === 1n) ||
@@ -4370,7 +4378,8 @@ function xaBeX64PpOwWork(a: unknown, work: unknown, ltM: unknown, singleRetP: un
             (op === 23n) ||
             (op === 24n) ||
             (op === 28n) ||
-            (op === 163n)) &&
+            (op === 163n) ||
+            (op === 263n)) &&
           (!(head(tail(ins)) === a)) &&
           (!(nth(2n, ins) === a))) ||
         (((op === 3n) || (op === 39n) || (op === 136n) || (op === 144n)) &&
@@ -5068,6 +5077,7 @@ function xaBeX64LvEmgRwMask(ins: unknown, off: unknown): unknown {
     case 26n:
     case 27n:
     case 28n:
+    case 263n:
     case 37n:
     case 56n:
     case 77n:
@@ -5224,6 +5234,7 @@ function xaBeX64LvEmgSubIns(ins: unknown, r: unknown, f: unknown): unknown {
     case 26n:
     case 27n:
     case 28n:
+    case 263n:
     case 37n:
     case 56n:
     case 163n:
@@ -6586,7 +6597,12 @@ export function xaBeX64LvRwExtra(ins: unknown, op: unknown, rem: unknown, o0: un
       if ((!(zt === null))) {
         return zt;
       } else {
-        return xaBeX64LvFoldImmAlu(ins, rem, o0, l0, out, outLives, lblToBid, liveInM, callArityM, retMask);
+        const cb = xaBeX64LvFoldCmovBool(ins, rem, out, outLives, lblToBid, liveInM, callArityM, retMask);
+        if ((!(cb === null))) {
+          return cb;
+        } else {
+          return xaBeX64LvFoldImmAlu(ins, rem, o0, l0, out, outLives, lblToBid, liveInM, callArityM, retMask);
+        }
       }
     }
     case 27n:
@@ -7069,6 +7085,7 @@ function xaBeX64LrInsInfo(ins: unknown, gcLo: unknown, safeMin: unknown, initBad
     }
     case 22n:
     case 28n:
+    case 263n:
     {
       const a = nth(1n, ins);
       const b = nth(2n, ins);
@@ -7362,6 +7379,7 @@ function xaBeX64LrSymRun(xs: unknown, regM: unknown, slotM: unknown, fl: unknown
       }
       case 22n:
       case 28n:
+      case 263n:
       {
         return xaBeX64LrSymRun(tail(xs), regM, slotM, [op, xaBeX64LrRg(regM, nth(1n, ins)), xaBeX64LrRg(regM, nth(2n, ins))], wsl);
       }

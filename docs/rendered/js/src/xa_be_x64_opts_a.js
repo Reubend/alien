@@ -286,6 +286,10 @@ function xaBeX64LvStep(ins, live, lblToBid, liveInM, callArityM, retMask) {
     {
       return ((live & 65535n) | (al_wrap((1n << (head(tail(ins)) & 63n))) | al_wrap((1n << (nth(2n, ins) & 63n)))));
     }
+    case 263n:
+    {
+      return (live | (al_wrap((1n << (head(tail(ins)) & 63n))) | al_wrap((1n << (nth(2n, ins) & 63n)))));
+    }
     case 23n:
     case 24n:
     case 25n:
@@ -771,6 +775,10 @@ function xaBeX64LvBodyUd(revBody, u, k, callArityM) {
       case 28n:
       {
         return xaBeX64LvBodyUd(rem, ((u & 65535n) | (al_wrap((1n << (head(tail(ins)) & 63n))) | al_wrap((1n << (nth(2n, ins) & 63n))))), (k | 65536n), callArityM);
+      }
+      case 263n:
+      {
+        return xaBeX64LvBodyUd(rem, (u | (al_wrap((1n << (head(tail(ins)) & 63n))) | al_wrap((1n << (nth(2n, ins) & 63n))))), k, callArityM);
       }
       case 27n:
       case 163n:
@@ -1850,6 +1858,7 @@ function xaBeX64LvScRwMask(ins, off) {
     case 26n:
     case 27n:
     case 28n:
+    case 263n:
     case 37n:
     case 56n:
     case 77n:
@@ -2320,6 +2329,7 @@ function xaBeX64LvStraightRwMask(ins) {
     case 26n:
     case 27n:
     case 28n:
+    case 263n:
     case 37n:
     case 38n:
     case 56n:
@@ -3399,6 +3409,7 @@ function xaBeX64LvRwMovSubst(o0, o0Op, r, s, rDeadP) {
     }
     case 22n:
     case 28n:
+    case 263n:
     {
       if ((al_truthy(rDeadP) && ((nth(1n, o0) === r) || (nth(2n, o0) === r)))) {
         return [o0Op, ((nth(1n, o0) === r) ? s : nth(1n, o0)), ((nth(2n, o0) === r) ? s : nth(2n, o0))];
@@ -4529,6 +4540,7 @@ function xaBeX64LvHasPriorSpillP(r, off, rem, fuel) {
       (op === 13n) ||
       (op === 22n) ||
       (op === 28n) ||
+      (op === 263n) ||
       (((op === 1n) || (op === 2n) || (op === 4n) || (op === 14n) || (op === 38n) || (op === 135n)) &&
         (!(nth(1n, x) === r))))) {
       return xaBeX64LvHasPriorSpillP(r, off, tail(rem), al_wrap((fuel - 1n)));

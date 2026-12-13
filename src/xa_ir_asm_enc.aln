@@ -51,7 +51,7 @@
     (135 (fx+ (if (or (fx>= (nth 1 ins) 8) (fx>= (nth 2 ins) 8)) 2 1) (xa-mem-tail-len (nth 2 ins) (nth 3 ins))))
     (136 (fx+ (if (or (fx>= (nth 3 ins) 8) (fx>= (nth 1 ins) 8)) 2 1) (xa-mem-tail-len (nth 1 ins) (nth 2 ins))))
     (137 (if (fx>= (nth 1 ins) 8) 4 3))
-    (183 4)
+    ((183 263) 4)
     (138 (if (fx>= (nth 1 ins) 8) 3 2))
     (207 3)
     (4 (xa-movri-size (nth 1 ins) (nth 2 ins)))
@@ -351,6 +351,7 @@
   (case op
     (135 (xa-enc-memop32-raw 139 (nth 1 ins) (nth 2 ins) (nth 3 ins) acc))
     (261 (xa-enc-memop-raw 1 99 (nth 1 ins) (nth 2 ins) (nth 3 ins) acc))
+    (263 (let ((b (nth 1 ins)) (k (nth 2 ins))) (cons (xa-pk4 (xa-rex 1 (xa-reg-hi k) 0 (xa-reg-hi b)) 15 163 (xa-modrm 3 (xa-reg-lo k) (xa-reg-lo b))) acc)))
     (136 (xa-enc-memop32-raw 137 (nth 3 ins) (nth 1 ins) (nth 2 ins) acc))
     (137 (xa-enc-ror32-raw (nth 1 ins) (nth 2 ins) acc))
     (183 (xa-enc-ror64-raw (nth 1 ins) (nth 2 ins) acc))

@@ -191,6 +191,9 @@ pub fn xa_be_x64_lv_step(ins: Val, live: Val, lbl_to_bid: Val, live_in_m: Val, c
         22 | 28 => {
             ((live & 65535) | (al_wrap((1 << (head(tail(ins)) & 63))) | al_wrap((1 << (nth(2, ins) & 63)))))
         }
+        263 => {
+            (live | (al_wrap((1 << (head(tail(ins)) & 63))) | al_wrap((1 << (nth(2, ins) & 63)))))
+        }
         23 | 24 | 25 | 26 => {
             ((live & 65535) | (al_wrap((1 << (head(tail(ins)) & 63))) | al_wrap((1 << (nth(2, ins) & 63)))))
         }
@@ -354,6 +357,9 @@ pub fn xa_be_x64_lv_body_ud(rev_body: Val, u: Val, k: Val, call_arity_m: Val) ->
             }
             22 | 23 | 24 | 25 | 26 | 28 => {
                 xa_be_x64_lv_body_ud(rem, ((u & 65535) | (al_wrap((1 << (head(tail(ins)) & 63))) | al_wrap((1 << (nth(2, ins) & 63))))), (k | 65536), call_arity_m)
+            }
+            263 => {
+                xa_be_x64_lv_body_ud(rem, (u | (al_wrap((1 << (head(tail(ins)) & 63))) | al_wrap((1 << (nth(2, ins) & 63))))), k, call_arity_m)
             }
             27 | 163 => {
                 let d = head(tail(ins));
@@ -1117,7 +1123,7 @@ pub fn xa_be_x64_lv_prepend_rewritten(rev_xs: Val, live: Val, out: Val, out_live
 pub fn xa_be_x64_lv_sc_rw_mask(ins: Val, off: Val) -> Val {
     let op = head(ins);
     match op {
-        1 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 37 | 56 | 77 | 163 => {
+        1 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 263 | 37 | 56 | 77 | 163 => {
             (al_wrap((1 << (nth(1, ins) & 63))) | al_wrap((1 << (nth(2, ins) & 63))))
         }
         4 | 10 | 11 | 12 | 13 | 15 | 16 | 31 | 32 | 33 | 34 | 35 | 36 | 61 | 62 | 70 | 141 => {
@@ -1489,7 +1495,7 @@ pub fn xa_be_x64_lv_try_mov_next2(ins: Val, op: Val, rem: Val, o0: Val, o1: Val,
 /// Return the 16-bit GPR read/write mask for a straight-line instruction with no implicit GPRs, or -1 otherwise.
 pub fn xa_be_x64_lv_straight_rw_mask(ins: Val) -> Val {
     match head(ins) {
-        1 | 2 | 14 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 37 | 38 | 56 | 69 | 77 | 78 | 189 | 135 | 139 | 143 | 245 | 261 | 163 => {
+        1 | 2 | 14 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 263 | 37 | 38 | 56 | 69 | 77 | 78 | 189 | 135 | 139 | 143 | 245 | 261 | 163 => {
             (al_wrap((1 << (nth(1, ins) & 63))) | al_wrap((1 << (nth(2, ins) & 63))))
         }
         4 | 10 | 11 | 12 | 13 | 15 | 16 | 31 | 32 | 33 | 34 | 35 | 36 | 61 | 62 | 70 | 80 | 84 | 93 | 96 | 98 | 107 | 115 | 122 | 128 | 132 | 137 | 183 | 138 | 207 | 141 | 142 | 151 => {
@@ -2426,7 +2432,7 @@ pub fn xa_be_x64_lv_rw_mov_subst(o0: Val, o0_op: Val, r: Val, s: Val, r_dead_p: 
                 None
             }
         }
-        22 | 28 => {
+        22 | 28 | 263 => {
             if (al_truthy(&(r_dead_p)) && ((nth(1, o0) == r) || (nth(2, o0) == r))) {
                 vec![
                     o0_op,
@@ -3305,6 +3311,7 @@ fn xa_be_x64_lv_has_prior_spill_p(r: Val, off: Val, rem: Val, fuel: i64) -> Val 
             (op == 13) ||
             (op == 22) ||
             (op == 28) ||
+            (op == 263) ||
             (((op == 1) || (op == 2) || (op == 4) || (op == 14) || (op == 38) || (op == 135)) &&
                 (!(nth(1, x) == r)))) {
             xa_be_x64_lv_has_prior_spill_p(r, off, tail(rem), al_wrap((fuel - 1)))

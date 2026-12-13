@@ -890,12 +890,12 @@ xav_amir_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, Str
             Alen = xav_list_len(Ins),
             case ((not is_number(Op)) orelse
                 (Op < 0) orelse
-                (Op > 262) orelse
+                (Op > 263) orelse
                 (Op =:= 146) orelse
                 (Op =:= 147) orelse
                 (Op =:= 149) orelse
                 (Op =:= 182)) of
-                true -> (FnName ++ "@" ++ al_str(Idx) ++ ": MIR opcode out of range 0..262: " ++ al_str(Op));
+                true -> (FnName ++ "@" ++ al_str(Idx) ++ ": MIR opcode out of range 0..263: " ++ al_str(Op));
                 false ->
                     case Op of
                         AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 8; AlCase_1 =:= 9; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 17; AlCase_1 =:= 47; AlCase_1 =:= 180 -> xav_amir_check_inst_labels(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, StrictP, Op, Alen);
@@ -911,6 +911,12 @@ xav_amir_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, Str
                             al_truthy(xav_reg_ok_p(xav_i2(Ins)))) of
                             true -> nil;
                             false -> (FnName ++ "@" ++ al_str(Idx) ++ ": invalid SIMD reg-reg operand in op " ++ al_str(Op))
+                        end;
+                        263 -> case ((Alen =:= 3) andalso
+                            al_truthy(xav_reg_ok_p(xav_i1(Ins))) andalso
+                            al_truthy(xav_reg_ok_p(xav_i2(Ins)))) of
+                            true -> nil;
+                            false -> (FnName ++ "@" ++ al_str(Idx) ++ ": invalid reg-reg operand in op 263")
                         end;
                         171 -> case ((Alen =:= 4) andalso
                             al_truthy(xav_reg_ok_p(xav_i1(Ins))) andalso
@@ -1418,7 +1424,7 @@ xav_fpx_keep_flags_p(Op) ->
 % -spec xav_fpx_keep_sm_p(integer()) -> boolean().
 xav_fpx_keep_sm_p(Op) ->
     case Op of
-        AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 1; AlCase_1 =:= 2; AlCase_1 =:= 4; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 10; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 13; AlCase_1 =:= 14; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 22; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 28; AlCase_1 =:= 29; AlCase_1 =:= 30; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 34; AlCase_1 =:= 35; AlCase_1 =:= 36; AlCase_1 =:= 76; AlCase_1 =:= 79; AlCase_1 =:= 80; AlCase_1 =:= 82; AlCase_1 =:= 83; AlCase_1 =:= 85; AlCase_1 =:= 86; AlCase_1 =:= 87; AlCase_1 =:= 88; AlCase_1 =:= 89; AlCase_1 =:= 90; AlCase_1 =:= 91; AlCase_1 =:= 92; AlCase_1 =:= 93; AlCase_1 =:= 94; AlCase_1 =:= 95; AlCase_1 =:= 97; AlCase_1 =:= 140; AlCase_1 =:= 141; AlCase_1 =:= 163; AlCase_1 =:= 215; AlCase_1 =:= 216; AlCase_1 =:= 217; AlCase_1 =:= 218; AlCase_1 =:= 219; AlCase_1 =:= 220; AlCase_1 =:= 221; AlCase_1 =:= 222; AlCase_1 =:= 223; AlCase_1 =:= 224; AlCase_1 =:= 225; AlCase_1 =:= 226; AlCase_1 =:= 262 -> true;
+        AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 1; AlCase_1 =:= 2; AlCase_1 =:= 4; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 10; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 13; AlCase_1 =:= 14; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 22; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 28; AlCase_1 =:= 29; AlCase_1 =:= 30; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 34; AlCase_1 =:= 35; AlCase_1 =:= 36; AlCase_1 =:= 76; AlCase_1 =:= 79; AlCase_1 =:= 80; AlCase_1 =:= 82; AlCase_1 =:= 83; AlCase_1 =:= 85; AlCase_1 =:= 86; AlCase_1 =:= 87; AlCase_1 =:= 88; AlCase_1 =:= 89; AlCase_1 =:= 90; AlCase_1 =:= 91; AlCase_1 =:= 92; AlCase_1 =:= 93; AlCase_1 =:= 94; AlCase_1 =:= 95; AlCase_1 =:= 97; AlCase_1 =:= 140; AlCase_1 =:= 141; AlCase_1 =:= 163; AlCase_1 =:= 215; AlCase_1 =:= 216; AlCase_1 =:= 217; AlCase_1 =:= 218; AlCase_1 =:= 219; AlCase_1 =:= 220; AlCase_1 =:= 221; AlCase_1 =:= 222; AlCase_1 =:= 223; AlCase_1 =:= 224; AlCase_1 =:= 225; AlCase_1 =:= 226; AlCase_1 =:= 262; AlCase_1 =:= 263 -> true;
         _ -> nil
     end.
 
@@ -1780,7 +1786,7 @@ xav_amir_rw_masks(Ins) ->
         AlCase_4 when AlCase_4 =:= 10; AlCase_4 =:= 13; AlCase_4 =:= 18; AlCase_4 =:= 142 -> {values, xav_bitm(xav_i1(Ins)), 0, 0, 0};
         AlCase_5 when AlCase_5 =:= 11; AlCase_5 =:= 12; AlCase_5 =:= 31; AlCase_5 =:= 32; AlCase_5 =:= 33; AlCase_5 =:= 34; AlCase_5 =:= 35; AlCase_5 =:= 36 -> B = xav_bitm(xav_i1(Ins)),
         {values, B, B, 0, 0};
-        AlCase_6 when AlCase_6 =:= 22; AlCase_6 =:= 28 -> {values, (xav_bitm(xav_i1(Ins)) bor xav_bitm(xav_i2(Ins))), 0, 0, 0};
+        AlCase_6 when AlCase_6 =:= 22; AlCase_6 =:= 28; AlCase_6 =:= 263 -> {values, (xav_bitm(xav_i1(Ins)) bor xav_bitm(xav_i2(Ins))), 0, 0, 0};
         140 -> B_1 = xav_bitm(xav_i2(Ins)),
         {values, B_1, B_1, 0, 0};
         141 -> B_2 = xav_bitm(xav_i1(Ins)),
@@ -1796,7 +1802,7 @@ xav_amir_rw_masks(Ins) ->
 xav_amir_mem_info(Ins) ->
     Op = al_car(Ins),
     case Op of
-        AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 1; AlCase_1 =:= 4; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 8; AlCase_1 =:= 9; AlCase_1 =:= 10; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 13; AlCase_1 =:= 14; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 18; AlCase_1 =:= 19; AlCase_1 =:= 20; AlCase_1 =:= 21; AlCase_1 =:= 22; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 28; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 34; AlCase_1 =:= 35; AlCase_1 =:= 36; AlCase_1 =:= 37; AlCase_1 =:= 70; AlCase_1 =:= 71; AlCase_1 =:= 75; AlCase_1 =:= 76; AlCase_1 =:= 77; AlCase_1 =:= 140; AlCase_1 =:= 141; AlCase_1 =:= 145; AlCase_1 =:= 148; AlCase_1 =:= 150; AlCase_1 =:= 163; AlCase_1 =:= 186; AlCase_1 =:= 191 -> {values, 0, 0, 0, 0};
+        AlCase_1 when AlCase_1 =:= 0; AlCase_1 =:= 1; AlCase_1 =:= 4; AlCase_1 =:= 5; AlCase_1 =:= 6; AlCase_1 =:= 7; AlCase_1 =:= 8; AlCase_1 =:= 9; AlCase_1 =:= 10; AlCase_1 =:= 11; AlCase_1 =:= 12; AlCase_1 =:= 13; AlCase_1 =:= 14; AlCase_1 =:= 15; AlCase_1 =:= 16; AlCase_1 =:= 18; AlCase_1 =:= 19; AlCase_1 =:= 20; AlCase_1 =:= 21; AlCase_1 =:= 22; AlCase_1 =:= 23; AlCase_1 =:= 24; AlCase_1 =:= 25; AlCase_1 =:= 26; AlCase_1 =:= 27; AlCase_1 =:= 28; AlCase_1 =:= 263; AlCase_1 =:= 31; AlCase_1 =:= 32; AlCase_1 =:= 33; AlCase_1 =:= 34; AlCase_1 =:= 35; AlCase_1 =:= 36; AlCase_1 =:= 37; AlCase_1 =:= 70; AlCase_1 =:= 71; AlCase_1 =:= 75; AlCase_1 =:= 76; AlCase_1 =:= 77; AlCase_1 =:= 140; AlCase_1 =:= 141; AlCase_1 =:= 145; AlCase_1 =:= 148; AlCase_1 =:= 150; AlCase_1 =:= 163; AlCase_1 =:= 186; AlCase_1 =:= 191 -> {values, 0, 0, 0, 0};
         2 -> {values, 1, xav_i2(Ins), xav_i3(Ins), 8};
         AlCase_2 when AlCase_2 =:= 3; AlCase_2 =:= 142 -> {values, 3, xav_i1(Ins), xav_i2(Ins), 8};
         AlCase_3 when AlCase_3 =:= 143; AlCase_3 =:= 245 -> {values, 1, xav_i2(Ins), xav_i3(Ins), 2};
@@ -1872,10 +1878,10 @@ xav_cd_dead(Cd) ->
 xav_cd_mv(Cd) ->
     [fxand, [fxshr, Cd, 16], 15].
 
-%% Pack a state slot-13 word from its dead GPR mask, multi-value publication word, sticky `'clob`-spill bit 20, and R2-03 bits 21..56.
+%% Pack a state slot-13 word from its dead GPR mask, multi-value publication word, sticky `'clob`-spill bit 20, R2-03 bits 21..56, and bt-rr CF-only bit 57.
 % -spec xav_cd_pack(integer(), integer(), integer()) -> integer().
 xav_cd_pack(Dead, Mv, Hi) ->
-    (Dead bor (al_wrap((Mv bsl 16)) bor (Hi band 144115188074807296))).
+    (Dead bor (al_wrap((Mv bsl 16)) bor (Hi band 288230376150663168))).
 
 %% Join two slot-13 words at a CFG merge: dead masks, spill bit, and R2-03 `adr`/`ptr60`/taint bits unite, while
 %% multi-value publication words keep the larger proven count (more registers checked at `ret`) and either bad flag.
@@ -2568,7 +2574,7 @@ xav_amir_nhr_scan_insts(Insts, Idx, BlkStart, Imap, L2b, StrictNoalloc, AllowR12
             end,
             case ((not is_number(Op)) orelse
                 (Op < 0) orelse
-                (Op > 262) orelse
+                (Op > 263) orelse
                 (Op =:= 146) orelse
                 (Op =:= 147) orelse
                 (Op =:= 149) orelse

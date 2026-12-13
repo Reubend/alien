@@ -196,7 +196,7 @@ private fun xavUbndPow2(sh: Long): Long {
 fun xavUbndStepInst(ins: List<Any?>, ubnds: XaiIntIntMap, um: Long): Pair<XaiIntIntMap, Long> {
     val op = ins.first
     when (op) {
-        0L, 5L, 6L, 7L, 8L, 10L, 13L, 21L, 22L, 28L, 60L -> {
+        0L, 5L, 6L, 7L, 8L, 10L, 13L, 21L, 22L, 28L, 263L, 60L -> {
             return Pair(ubnds, um)
         }
         4L -> {

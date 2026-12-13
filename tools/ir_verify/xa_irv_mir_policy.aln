@@ -124,7 +124,7 @@
 (def xav-ubnd-step-inst ((ins list) (ubnds xai-int-int-map) (um i64)) -> (values xai-int-int-map i64)
   (let ((op (car ins)))
     (case op
-      ((0 5 6 7 8 10 13 21 22 28 60) (values ubnds um))
+      ((0 5 6 7 8 10 13 21 22 28 263 60) (values ubnds um))
       (4
        (let ((d (xav-i1 ins)) (imm (xav-i2 ins)))
          (if (and (fixnump imm) (fx>= imm 0) (fx<= imm 2147483646))

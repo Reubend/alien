@@ -627,6 +627,23 @@ inline std::string al_read_file(const std::string&) { return {}; }
 /// demoted kinds; otherwise the CFI slots of `st` carry over); `sw` packs the GPR read (bits 0..15) and write (bits
 /// 16..31) masks of `ins`; when its bit 34 is clear, `st` itself if every slot is unchanged.
 [[nodiscard]] XaiAmirSt xav_amir_mk_stf(std::vector<AlVal> ins, auto prev_ins, XaiAmirSt st, int64_t sw, XaiStrIntMap l2b, XaiStrSet code_lbls, int64_t rsp, int64_t nslots, int64_t flags, int64_t amask, int64_t r12b, int64_t vk, XaiRslotsMap rslots, auto soffs, int64_t aux, int64_t nfx, XaiFpMap fpm, XaiIntIntMap ubnds, int64_t um, int64_t cd) {
+  const auto op_f = al_head(ins);
+  const auto cd_2 = [&]() -> AlVal {
+    if (op_f == int64_t{263}) {
+      return (cd | int64_t{144115188075855872LL});
+    } else if (((op_f >= int64_t{10}) && (op_f <= int64_t{13})) ||
+      ((op_f >= int64_t{22}) && (op_f <= int64_t{33})) ||
+      (op_f == int64_t{9}) ||
+      (op_f == int64_t{59}) ||
+      (op_f == int64_t{61}) ||
+      (op_f == int64_t{69}) ||
+      (op_f == int64_t{91}) ||
+      (op_f == int64_t{163})) {
+      return (cd & (int64_t{144115188075855872LL} ^ int64_t{-1}));
+    } else {
+      return cd;
+    }
+  }();
   const auto m = al_if(al_truthy(xav_fpm_bare_p(fpm)), [&]() { return int64_t{0}; }, [&]() { return (al_map_get_or(fpm, int64_t{36}, int64_t{0}) | al_map_get_or(fpm, int64_t{37}, int64_t{0})); });
   if ((m == int64_t{0}) && ((sw & int64_t{12884901888LL}) == int64_t{0})) {
     if (((sw & int64_t{17179869184LL}) == int64_t{0}) &&
@@ -636,7 +653,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
       (flags == al_at_c<2>(st)) &&
       al_eq(fpm, al_at_c<10>(st)) &&
       al_eq(rslots, al_at_c<6>(st)) &&
-      (cd == al_at_c<13>(st)) &&
+      (cd_2 == al_at_c<13>(st)) &&
       (amask == al_at_c<3>(st)) &&
       (r12b == al_at_c<4>(st)) &&
       (nfx == al_at_c<9>(st)) &&
@@ -660,7 +677,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
         fpm,
         ubnds,
         um,
-        cd,
+        cd_2,
         al_at_c<14>(st),
         al_at_c<15>(st),
         al_at_c<16>(st),
@@ -682,7 +699,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
       }
     }();
     const auto nfx1 = al_if((m == int64_t{0}), [&]() { return nfx; }, [&]() { return (nfx & keep); });
-    const auto cd1 = al_if((m == int64_t{0}), [&]() { return cd; }, [&]() { return xav_cd_clr_ptr60(cd, m); });
+    const auto cd1 = al_if((m == int64_t{0}), [&]() { return cd_2; }, [&]() { return xav_cd_clr_ptr60(cd_2, m); });
     const auto [ub1, um1] = [&]() -> std::tuple<AlVal, AlVal> {
       if ((sw & int64_t{4294967296LL}) == int64_t{0}) {
         return std::make_tuple(ubnds, um);
@@ -920,245 +937,260 @@ inline std::string al_read_file(const std::string&) { return {}; }
 /// post-state complete (local code label demotion, and the unsigned bounds and closure CFI words when `need` bits 0
 /// and 1 ask for them, all folded into one allocation by xav-amir-mk-stf).
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xav_amir_step_inst(std::vector<AlVal> ins, auto prev_ins, int64_t prev_vk, int64_t prev_aux, int64_t prev_nfx, XaiAmirSt st, std::string fn_name, int64_t idx, auto meta_ngc, bool is_jtbl_last, XaiStrIntMap l2b, AlVal rt_tbls, XaiStrSet code_lbls, int64_t need) {
-  const auto op = al_head(ins);
-  const auto rsp = al_at_c<0>(st);
-  const auto nslots = al_at_c<1>(st);
-  const auto flags = al_at_c<2>(st);
-  const auto rslots = al_at_c<6>(st);
-  const auto soffs = al_at_c<7>(st);
-  const auto fpm = al_at_c<10>(st);
-  const auto framed = xav_flag_pm(flags, int64_t{1});
-  const auto has_pushi = xav_flag_pm(flags, int64_t{2});
-  const auto rbp_saved = xav_flag_pm(flags, int64_t{4});
-  const auto [rmask, wmask, _xrm, _xwm] = xav_amir_rw_masks(ins);
-  const auto [mkind, base, disp, width] = xav_amir_mem_info(ins);
-  const auto sw = (((rmask & int64_t{65535}) | al_shl((wmask & int64_t{65535}), int64_t{16})) | (al_shl((need & int64_t{3}), int64_t{32}) | int64_t{17179869184LL}));
-  const auto is_wr = ((mkind == int64_t{3}) || (mkind == int64_t{4}) || (mkind == int64_t{5}));
-  const auto is_flt = (mkind == int64_t{5});
-  const auto is_sib_wr = (mkind == int64_t{7});
-  const auto is_bd = ((mkind >= int64_t{1}) && (mkind <= int64_t{5}));
-  const auto be = al_if((al_truthy(is_bd) || al_truthy(is_sib_wr)), [&]() { return xav_fp_base_ea(base, rsp, framed, fpm); }, [&]() { return nullptr; });
-  const auto fb = al_is_int(be);
-  const auto fea = al_if(al_truthy(fb), [&]() { return al_fx_add(be, disp); }, [&]() { return int64_t{0}; });
-  const auto rbp_off = al_fx_add(fea, int64_t{8});
-  const auto rbp_end = al_fx_add(rbp_off, width);
-  const auto gc_lo = al_fx_mul(int64_t{-8}, al_fx_add(nslots, int64_t{1}));
-  const auto nhi = al_if((xav_hi(flags) > nslots), [&]() { return xav_hi(flags); }, [&]() { return nslots; });
-  const auto gc_hi = al_fx_mul(int64_t{-8}, al_fx_add(nhi, int64_t{1}));
-  const auto is_uncounted_cs_save = al_and(
-    framed,
-    [&]() -> AlVal {
-      return al_and(
-        has_pushi,
-        [&]() -> AlVal {
-          return al_and(
-            (nslots == int64_t{0}),
-            [&]() -> AlVal {
-              return al_and(
-                (op == int64_t{3}),
-                [&]() -> AlVal {
-                  return al_and(
-                    (base == int64_t{5}),
-                    [&]() -> AlVal {
-                      return al_and(
-                        (disp < int64_t{0}),
-                        [&]() -> AlVal {
-                          return [&]() -> AlVal {
-                            const auto sreg = xav_i3(ins);
-                            return (((!(xav_amir_cs_saved_bit(sreg) == int64_t{0})) &&
-                                (!(al_truthy(xav_flag_pm(flags, xav_amir_cs_saved_bit(sreg))))) &&
-                                (!(al_truthy(xav_flag_pm(flags, xav_amir_cs_dirty_bit(sreg)))))) ||
-                              (((sreg == int64_t{12}) || (sreg == int64_t{13})) &&
-                                (disp == xav_amir_nhr_exp_off(fpm, sreg)) &&
-                                (!(disp == int64_t{0})) &&
-                                (!(al_truthy(xav_amir_nhr_saved_p(fpm, sreg)))) &&
-                                (!(al_truthy(xav_amir_nhr_reg_dirty_p(fpm, sreg))))));
-                          }();
-                        }
-                      );
-                    }
-                  );
-                }
-              );
-            }
-          );
-        }
+  if ((!((al_at_c<13>(st) & int64_t{144115188075855872LL}) == int64_t{0})) &&
+    al_truthy([&]() -> AlVal {
+      const auto op0 = al_head(ins);
+      return ((op0 == int64_t{5}) ||
+        (op0 == int64_t{6}) ||
+        (op0 == int64_t{76}) ||
+        (op0 == int64_t{140}));
+    }()) &&
+    al_truthy([&]() -> AlVal {
+      const auto cc0 = xav_i1(ins);
+      return (!(al_equal(cc0, "b") || al_equal(cc0, "ae")));
+    }())) {
+    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": condition code '", al_str(xav_i1(ins)), "' reads non-CF flag after bt-rr (op 263)"));
+  } else {
+    const auto op = al_head(ins);
+    const auto rsp = al_at_c<0>(st);
+    const auto nslots = al_at_c<1>(st);
+    const auto flags = al_at_c<2>(st);
+    const auto rslots = al_at_c<6>(st);
+    const auto soffs = al_at_c<7>(st);
+    const auto fpm = al_at_c<10>(st);
+    const auto framed = xav_flag_pm(flags, int64_t{1});
+    const auto has_pushi = xav_flag_pm(flags, int64_t{2});
+    const auto rbp_saved = xav_flag_pm(flags, int64_t{4});
+    const auto [rmask, wmask, _xrm, _xwm] = xav_amir_rw_masks(ins);
+    const auto [mkind, base, disp, width] = xav_amir_mem_info(ins);
+    const auto sw = (((rmask & int64_t{65535}) | al_shl((wmask & int64_t{65535}), int64_t{16})) | (al_shl((need & int64_t{3}), int64_t{32}) | int64_t{17179869184LL}));
+    const auto is_wr = ((mkind == int64_t{3}) || (mkind == int64_t{4}) || (mkind == int64_t{5}));
+    const auto is_flt = (mkind == int64_t{5});
+    const auto is_sib_wr = (mkind == int64_t{7});
+    const auto is_bd = ((mkind >= int64_t{1}) && (mkind <= int64_t{5}));
+    const auto be = al_if((al_truthy(is_bd) || al_truthy(is_sib_wr)), [&]() { return xav_fp_base_ea(base, rsp, framed, fpm); }, [&]() { return nullptr; });
+    const auto fb = al_is_int(be);
+    const auto fea = al_if(al_truthy(fb), [&]() { return al_fx_add(be, disp); }, [&]() { return int64_t{0}; });
+    const auto rbp_off = al_fx_add(fea, int64_t{8});
+    const auto rbp_end = al_fx_add(rbp_off, width);
+    const auto gc_lo = al_fx_mul(int64_t{-8}, al_fx_add(nslots, int64_t{1}));
+    const auto nhi = al_if((xav_hi(flags) > nslots), [&]() { return xav_hi(flags); }, [&]() { return nslots; });
+    const auto gc_hi = al_fx_mul(int64_t{-8}, al_fx_add(nhi, int64_t{1}));
+    const auto is_uncounted_cs_save = al_and(
+      framed,
+      [&]() -> AlVal {
+        return al_and(
+          has_pushi,
+          [&]() -> AlVal {
+            return al_and(
+              (nslots == int64_t{0}),
+              [&]() -> AlVal {
+                return al_and(
+                  (op == int64_t{3}),
+                  [&]() -> AlVal {
+                    return al_and(
+                      (base == int64_t{5}),
+                      [&]() -> AlVal {
+                        return al_and(
+                          (disp < int64_t{0}),
+                          [&]() -> AlVal {
+                            return [&]() -> AlVal {
+                              const auto sreg = xav_i3(ins);
+                              return (((!(xav_amir_cs_saved_bit(sreg) == int64_t{0})) &&
+                                  (!(al_truthy(xav_flag_pm(flags, xav_amir_cs_saved_bit(sreg))))) &&
+                                  (!(al_truthy(xav_flag_pm(flags, xav_amir_cs_dirty_bit(sreg)))))) ||
+                                (((sreg == int64_t{12}) || (sreg == int64_t{13})) &&
+                                  (disp == xav_amir_nhr_exp_off(fpm, sreg)) &&
+                                  (!(disp == int64_t{0})) &&
+                                  (!(al_truthy(xav_amir_nhr_saved_p(fpm, sreg)))) &&
+                                  (!(al_truthy(xav_amir_nhr_reg_dirty_p(fpm, sreg))))));
+                            }();
+                          }
+                        );
+                      }
+                    );
+                  }
+                );
+              }
+            );
+          }
+        );
+      }
+    );
+    if ((op == int64_t{46}) ||
+      (op == int64_t{47}) ||
+      (op == int64_t{48}) ||
+      (op == int64_t{49}) ||
+      (op == int64_t{50})) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": data pseudo-op ", al_str(op), " reached by control flow"));
+    } else if ((op == int64_t{142}) && al_eq(xav_i1(ins), int64_t{5}) && al_eq(xav_i2(ins), int64_t{-8})) {
+      const auto [cok, cst, cerr] = xav_amir_count_store(ins, st, fn_name, idx);
+      if (al_truthy(cok)) {
+        return std::make_tuple(true, xav_amir_st_fin(ins, prev_ins, st, sw, l2b, code_lbls, cst), nullptr);
+      } else {
+        return std::make_tuple(nullptr, cst, cerr);
+      }
+    } else if (al_truthy(xav_flag_pm(flags, int64_t{1024})) &&
+      al_truthy(framed) &&
+      ((mkind == int64_t{1}) ||
+        (mkind == int64_t{2}) ||
+        (op == int64_t{72}) ||
+        (op == int64_t{73}) ||
+        (op == int64_t{74})) &&
+      al_truthy(fb) &&
+      (meta_ngc > int64_t{0}) &&
+      al_truthy(xav_amir_uninit_gc_read_p(rslots, rbp_off, width, meta_ngc))) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": read of a GC slot never written or left unscanned across a GC call"));
+    } else if (al_truthy(xav_flag_pm(flags, int64_t{1024})) &&
+      al_truthy(framed) &&
+      (op == int64_t{19}) &&
+      (meta_ngc > int64_t{0}) &&
+      al_truthy(xav_amir_uninit_gc_read_p(rslots, al_fx_add(rsp, int64_t{8}), int64_t{8}, meta_ngc))) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": read of a GC slot never written or left unscanned across a GC call"));
+    } else if (al_truthy(xav_flag_pm(flags, int64_t{1024})) &&
+      al_truthy(framed) &&
+      (meta_ngc > int64_t{0}) &&
+      (!(al_is_null(xav_amir_uncounted_gc_addr_off(ins, rsp, framed, fpm, meta_ngc, gc_lo))))) {
+      const auto loff = xav_amir_uncounted_gc_addr_off(ins, rsp, framed, fpm, meta_ngc, gc_lo);
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": address of GC slot [rbp", al_str(loff), "] escapes outside the counted window (nslots=", al_str(nslots), ")"));
+    } else if ((mkind == int64_t{2}) &&
+      (al_len(fpm) > int64_t{0}) &&
+      al_truthy(xav_fpm_tc_stack_load_p(fpm, base, disp, width))) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": frame-derived address escapes into an XMM register"));
+    } else if ((mkind == int64_t{2}) &&
+      (al_len(fpm) > int64_t{0}) &&
+      al_truthy(xav_fpm_tc_ptr_load_p(fpm, base, disp, width))) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": thread-context address escapes into an XMM register"));
+    } else if ((mkind == int64_t{2}) &&
+      (al_len(fpm) > int64_t{0}) &&
+      (al_truthy(xav_amir_llbl_reg_p(fpm, base)) ||
+        al_truthy(xav_tc_handler_load_p(xav_fpm_tc_prov(fpm, base), disp, width)))) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": local code label escapes into an XMM register"));
+    } else if (((op == int64_t{196}) || (op == int64_t{197}) || (op == int64_t{210})) &&
+      xav_amir_xidx_taint_p(fpm, rsp, al_truthy(framed), xav_i2(ins), xav_i3(ins))) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": frame, thread-context or code-label word escapes into an XMM register"));
+    } else if (al_truthy(is_sib_wr) && (!al_is_null(be))) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": forbidden SIB store via ", xav_reg_name(base)));
+    } else if (al_truthy(is_sib_wr) && (!(al_is_null(xav_fp_base_ea(xav_i2(ins), rsp, framed, fpm))))) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": forbidden SIB store with frame-derived index"));
+    } else if (al_truthy(is_bd) && (!al_truthy(framed)) && al_truthy(fb) && (fea < rsp)) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": unframed access [", xav_reg_name(base), "+", al_str(disp), "] below rsp"));
+    } else if (al_truthy(is_bd) &&
+      (!al_truthy(framed)) &&
+      al_truthy(is_wr) &&
+      al_truthy(fb) &&
+      al_truthy((al_truthy(rbp_saved) ? (al_fx_add(fea, width) > int64_t{-8}) : (al_fx_add(fea, width) > int64_t{0})))) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": unframed write overlaps saved rbp/caller frame"));
+    } else if (al_truthy(is_bd) && (!al_truthy(framed)) && al_truthy(is_wr) && (base == int64_t{5})) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": unframed write through caller [rbp+", al_str(disp), "]"));
+    } else if (al_truthy(is_bd) &&
+      (!al_truthy(framed)) &&
+      al_truthy(is_wr) &&
+      al_truthy(fb) &&
+      (!al_is_null(soffs)) &&
+      al_truthy(xav_amir_soffs_overlap_p(soffs, fea, al_fx_add(fea, width)))) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": R3/R4 write overwrites saved callee-saved register slot"));
+    } else if (al_truthy(is_bd) &&
+      (!al_truthy(framed)) &&
+      ((mkind == int64_t{1}) || (mkind == int64_t{2})) &&
+      al_truthy(fb) &&
+      (!al_is_null(soffs)) &&
+      al_truthy(xav_amir_soffs_r1213_overlap_p(soffs, fea, al_fx_add(fea, width)))) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": R4 violation: unframed read of saved heap-register slot"));
+    } else if (((mkind == int64_t{1}) || (mkind == int64_t{2}) || (mkind == int64_t{6})) &&
+      (!(al_equal(xav_amir_nhr_stack_read_err(
+        ins,
+        mkind,
+        base,
+        disp,
+        width,
+        be,
+        rsp,
+        al_truthy(framed),
+        al_truthy(rbp_saved),
+        soffs,
+        fpm,
+        rt_tbls,
+        fn_name
+      ), "")))) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": ", xav_amir_nhr_stack_read_err(
+        ins,
+        mkind,
+        base,
+        disp,
+        width,
+        be,
+        rsp,
+        al_truthy(framed),
+        al_truthy(rbp_saved),
+        soffs,
+        fpm,
+        rt_tbls,
+        fn_name
+      )));
+    } else if (al_truthy(is_wr) && al_eq(be, al_sym("raw"))) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": store through frame-derived address of unknown offset"));
+    } else if (al_truthy(is_bd) && al_truthy(framed) && al_truthy(fb) && (fea < rsp)) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": frame access below current rsp"));
+    } else if (al_truthy(is_bd) &&
+      al_truthy(framed) &&
+      al_truthy(is_wr) &&
+      al_truthy(fb) &&
+      (rbp_end > int64_t{-8})) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": R3/R4 write overlaps protected frame header/retaddr [rbp-8..+inf)"));
+    } else if (al_truthy(is_bd) &&
+      al_truthy(framed) &&
+      al_truthy(is_wr) &&
+      al_truthy(fb) &&
+      (!al_truthy(is_uncounted_cs_save)) &&
+      al_truthy(xav_amir_soffs_overlap_p(soffs, rbp_off, rbp_end))) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": R3/R4 write overwrites saved callee-saved register slot"));
+    } else if (al_truthy(is_bd) &&
+      al_truthy(framed) &&
+      al_truthy(has_pushi) &&
+      al_truthy(is_flt) &&
+      al_truthy(fb) &&
+      (nhi > int64_t{0}) &&
+      (rbp_off < int64_t{-8}) &&
+      (rbp_end > gc_hi)) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": R2 violation: unboxed float/SIMD write overlaps GC-root slots"));
+    } else if ((mkind == int64_t{2}) &&
+      xav_amir_link_load_p(
+        ins,
+        mkind,
+        base,
+        disp,
+        width,
+        rsp,
+        al_truthy(framed),
+        al_truthy(rbp_saved),
+        fpm,
+        xav_amir_fn_t2_in_b(rt_tbls, fn_name)
+      )) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": saved frame link escapes into an XMM register"));
+    } else {
+      return xav_amir_step_regs(
+        ins,
+        prev_ins,
+        prev_vk,
+        prev_aux,
+        prev_nfx,
+        st,
+        fn_name,
+        idx,
+        meta_ngc,
+        is_jtbl_last,
+        l2b,
+        rt_tbls,
+        code_lbls,
+        rmask,
+        wmask,
+        (mkind | (al_shl(base, int64_t{4}) | (al_shl(width, int64_t{10}) | (al_truthy(is_uncounted_cs_save) ? int64_t{65536} : int64_t{0})))),
+        disp,
+        be,
+        sw
       );
     }
-  );
-  if ((op == int64_t{46}) ||
-    (op == int64_t{47}) ||
-    (op == int64_t{48}) ||
-    (op == int64_t{49}) ||
-    (op == int64_t{50})) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": data pseudo-op ", al_str(op), " reached by control flow"));
-  } else if ((op == int64_t{142}) && al_eq(xav_i1(ins), int64_t{5}) && al_eq(xav_i2(ins), int64_t{-8})) {
-    const auto [cok, cst, cerr] = xav_amir_count_store(ins, st, fn_name, idx);
-    if (al_truthy(cok)) {
-      return std::make_tuple(true, xav_amir_st_fin(ins, prev_ins, st, sw, l2b, code_lbls, cst), nullptr);
-    } else {
-      return std::make_tuple(nullptr, cst, cerr);
-    }
-  } else if (al_truthy(xav_flag_pm(flags, int64_t{1024})) &&
-    al_truthy(framed) &&
-    ((mkind == int64_t{1}) ||
-      (mkind == int64_t{2}) ||
-      (op == int64_t{72}) ||
-      (op == int64_t{73}) ||
-      (op == int64_t{74})) &&
-    al_truthy(fb) &&
-    (meta_ngc > int64_t{0}) &&
-    al_truthy(xav_amir_uninit_gc_read_p(rslots, rbp_off, width, meta_ngc))) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": read of a GC slot never written or left unscanned across a GC call"));
-  } else if (al_truthy(xav_flag_pm(flags, int64_t{1024})) &&
-    al_truthy(framed) &&
-    (op == int64_t{19}) &&
-    (meta_ngc > int64_t{0}) &&
-    al_truthy(xav_amir_uninit_gc_read_p(rslots, al_fx_add(rsp, int64_t{8}), int64_t{8}, meta_ngc))) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": read of a GC slot never written or left unscanned across a GC call"));
-  } else if (al_truthy(xav_flag_pm(flags, int64_t{1024})) &&
-    al_truthy(framed) &&
-    (meta_ngc > int64_t{0}) &&
-    (!(al_is_null(xav_amir_uncounted_gc_addr_off(ins, rsp, framed, fpm, meta_ngc, gc_lo))))) {
-    const auto loff = xav_amir_uncounted_gc_addr_off(ins, rsp, framed, fpm, meta_ngc, gc_lo);
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": address of GC slot [rbp", al_str(loff), "] escapes outside the counted window (nslots=", al_str(nslots), ")"));
-  } else if ((mkind == int64_t{2}) &&
-    (al_len(fpm) > int64_t{0}) &&
-    al_truthy(xav_fpm_tc_stack_load_p(fpm, base, disp, width))) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": frame-derived address escapes into an XMM register"));
-  } else if ((mkind == int64_t{2}) &&
-    (al_len(fpm) > int64_t{0}) &&
-    al_truthy(xav_fpm_tc_ptr_load_p(fpm, base, disp, width))) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": thread-context address escapes into an XMM register"));
-  } else if ((mkind == int64_t{2}) &&
-    (al_len(fpm) > int64_t{0}) &&
-    (al_truthy(xav_amir_llbl_reg_p(fpm, base)) ||
-      al_truthy(xav_tc_handler_load_p(xav_fpm_tc_prov(fpm, base), disp, width)))) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": local code label escapes into an XMM register"));
-  } else if (((op == int64_t{196}) || (op == int64_t{197}) || (op == int64_t{210})) &&
-    xav_amir_xidx_taint_p(fpm, rsp, al_truthy(framed), xav_i2(ins), xav_i3(ins))) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": frame, thread-context or code-label word escapes into an XMM register"));
-  } else if (al_truthy(is_sib_wr) && (!al_is_null(be))) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": forbidden SIB store via ", xav_reg_name(base)));
-  } else if (al_truthy(is_sib_wr) && (!(al_is_null(xav_fp_base_ea(xav_i2(ins), rsp, framed, fpm))))) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": forbidden SIB store with frame-derived index"));
-  } else if (al_truthy(is_bd) && (!al_truthy(framed)) && al_truthy(fb) && (fea < rsp)) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": unframed access [", xav_reg_name(base), "+", al_str(disp), "] below rsp"));
-  } else if (al_truthy(is_bd) &&
-    (!al_truthy(framed)) &&
-    al_truthy(is_wr) &&
-    al_truthy(fb) &&
-    al_truthy((al_truthy(rbp_saved) ? (al_fx_add(fea, width) > int64_t{-8}) : (al_fx_add(fea, width) > int64_t{0})))) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": unframed write overlaps saved rbp/caller frame"));
-  } else if (al_truthy(is_bd) && (!al_truthy(framed)) && al_truthy(is_wr) && (base == int64_t{5})) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": unframed write through caller [rbp+", al_str(disp), "]"));
-  } else if (al_truthy(is_bd) &&
-    (!al_truthy(framed)) &&
-    al_truthy(is_wr) &&
-    al_truthy(fb) &&
-    (!al_is_null(soffs)) &&
-    al_truthy(xav_amir_soffs_overlap_p(soffs, fea, al_fx_add(fea, width)))) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": R3/R4 write overwrites saved callee-saved register slot"));
-  } else if (al_truthy(is_bd) &&
-    (!al_truthy(framed)) &&
-    ((mkind == int64_t{1}) || (mkind == int64_t{2})) &&
-    al_truthy(fb) &&
-    (!al_is_null(soffs)) &&
-    al_truthy(xav_amir_soffs_r1213_overlap_p(soffs, fea, al_fx_add(fea, width)))) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": R4 violation: unframed read of saved heap-register slot"));
-  } else if (((mkind == int64_t{1}) || (mkind == int64_t{2}) || (mkind == int64_t{6})) &&
-    (!(al_equal(xav_amir_nhr_stack_read_err(
-      ins,
-      mkind,
-      base,
-      disp,
-      width,
-      be,
-      rsp,
-      al_truthy(framed),
-      al_truthy(rbp_saved),
-      soffs,
-      fpm,
-      rt_tbls,
-      fn_name
-    ), "")))) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": ", xav_amir_nhr_stack_read_err(
-      ins,
-      mkind,
-      base,
-      disp,
-      width,
-      be,
-      rsp,
-      al_truthy(framed),
-      al_truthy(rbp_saved),
-      soffs,
-      fpm,
-      rt_tbls,
-      fn_name
-    )));
-  } else if (al_truthy(is_wr) && al_eq(be, al_sym("raw"))) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": store through frame-derived address of unknown offset"));
-  } else if (al_truthy(is_bd) && al_truthy(framed) && al_truthy(fb) && (fea < rsp)) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": frame access below current rsp"));
-  } else if (al_truthy(is_bd) &&
-    al_truthy(framed) &&
-    al_truthy(is_wr) &&
-    al_truthy(fb) &&
-    (rbp_end > int64_t{-8})) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": R3/R4 write overlaps protected frame header/retaddr [rbp-8..+inf)"));
-  } else if (al_truthy(is_bd) &&
-    al_truthy(framed) &&
-    al_truthy(is_wr) &&
-    al_truthy(fb) &&
-    (!al_truthy(is_uncounted_cs_save)) &&
-    al_truthy(xav_amir_soffs_overlap_p(soffs, rbp_off, rbp_end))) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": R3/R4 write overwrites saved callee-saved register slot"));
-  } else if (al_truthy(is_bd) &&
-    al_truthy(framed) &&
-    al_truthy(has_pushi) &&
-    al_truthy(is_flt) &&
-    al_truthy(fb) &&
-    (nhi > int64_t{0}) &&
-    (rbp_off < int64_t{-8}) &&
-    (rbp_end > gc_hi)) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": R2 violation: unboxed float/SIMD write overlaps GC-root slots"));
-  } else if ((mkind == int64_t{2}) &&
-    xav_amir_link_load_p(
-      ins,
-      mkind,
-      base,
-      disp,
-      width,
-      rsp,
-      al_truthy(framed),
-      al_truthy(rbp_saved),
-      fpm,
-      xav_amir_fn_t2_in_b(rt_tbls, fn_name)
-    )) {
-    return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": saved frame link escapes into an XMM register"));
-  } else {
-    return xav_amir_step_regs(
-      ins,
-      prev_ins,
-      prev_vk,
-      prev_aux,
-      prev_nfx,
-      st,
-      fn_name,
-      idx,
-      meta_ngc,
-      is_jtbl_last,
-      l2b,
-      rt_tbls,
-      code_lbls,
-      rmask,
-      wmask,
-      (mkind | (al_shl(base, int64_t{4}) | (al_shl(width, int64_t{10}) | (al_truthy(is_uncounted_cs_save) ? int64_t{65536} : int64_t{0})))),
-      disp,
-      be,
-      sw
-    );
   }
 }
 
@@ -4127,6 +4159,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
     const auto cur_aux = al_at_c<8>(st);
     const auto cur_nfx = al_at_c<9>(st);
     if ((!(al_truthy(xav_flag_pm(al_at_c<2>(st), int64_t{512})))) &&
+      ((al_at_c<13>(st) & int64_t{144115188075855872LL}) == int64_t{0}) &&
       ((op == int64_t{0}) ||
         (op == int64_t{75}) ||
         (op == int64_t{191}) ||
@@ -5812,8 +5845,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
     if (!((alen > int64_t{0}) &&
       al_is_int(al_head(ins)) &&
       (al_head(ins) >= int64_t{0}) &&
-      (al_head(ins) <= int64_t{262}))) {
-      return std::make_tuple(al_cat(fname, "@", al_str(idx), ": malformed IR instruction (expected a proper list headed by an opcode 0..262): ", al_str(ins)), code_lbls, owners, dup_err, ll);
+      (al_head(ins) <= int64_t{263}))) {
+      return std::make_tuple(al_cat(fname, "@", al_str(idx), ": malformed IR instruction (expected a proper list headed by an opcode 0..263): ", al_str(ins)), code_lbls, owners, dup_err, ll);
     } else if ((!(al_eq(al_head(ins), int64_t{0}))) || (alen < int64_t{2})) {
       return xav_amir_pre_insts(
         al_tail(insts),

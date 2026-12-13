@@ -249,6 +249,7 @@ export function xavUbndStepInst(ins: readonly unknown[], ubnds: XaiIntIntMap, um
     case 21n:
     case 22n:
     case 28n:
+    case 263n:
     case 60n:
     {
       return [ubnds, um];

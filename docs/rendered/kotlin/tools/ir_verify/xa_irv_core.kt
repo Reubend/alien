@@ -2401,7 +2401,7 @@ fun <V> xavCheckInstBounds(ins: Any?, fnName: String, idx: Long, localLbls: Map<
                         }
                     }
                 }
-                1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 56L, 69L, 78L, 79L, 80L, 82L, 83L, 84L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 93L, 94L, 99L, 100L, 101L, 102L, 116L, 117L, 118L, 119L, 132L, 133L, 139L -> {
+                1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 263L, 29L, 30L, 37L, 56L, 69L, 78L, 79L, 80L, 82L, 83L, 84L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 93L, 94L, 99L, 100L, 101L, 102L, 116L, 117L, 118L, 119L, 132L, 133L, 139L -> {
                     if (alen == 3L && xavRegOkP(xavI1(ins)) && xavRegOkP(xavI2(ins))) {
                         return null
                     } else {

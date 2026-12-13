@@ -21,7 +21,16 @@
 (def xav-amir-mk-stf ((ins list) prev-ins (st xai-amir-st) (sw i64) (l2b xai-str-int-map) (code-lbls xai-str-set)
                       (rsp i64) (nslots i64) (flags i64) (amask i64) (r12b i64) (vk i64) (rslots xai-rslots-map) soffs
                       (aux i64) (nfx i64) (fpm xai-fp-map) (ubnds xai-int-int-map) (um i64) (cd i64)) -> xai-amir-st
-  (let ((m (if (xav-fpm-bare-p fpm) 0 (fxor (get-or fpm 36 0) (get-or fpm 37 0)))))
+  (let* ((op-f (car ins))
+         ;; Track `bt-rr` (op 263) CF-only flag state in `cd` bit 57 (`144115188075855872`): set by op 263, cleared by
+         ;; any complete RFLAGS writer (`10..13`, `22..33`, `9`, `59`, `61`, `69`, `91`, `163`).
+         (cd (cond
+               ((fx= op-f 263) (fxor cd 144115188075855872))
+               ((or (and (fx>= op-f 10) (fx<= op-f 13)) (and (fx>= op-f 22) (fx<= op-f 33))
+                    (fx= op-f 9) (fx= op-f 59) (fx= op-f 61) (fx= op-f 69) (fx= op-f 91) (fx= op-f 163))
+                (fxand cd (fxxor 144115188075855872 -1)))
+               (t cd)))
+         (m (if (xav-fpm-bare-p fpm) 0 (fxor (get-or fpm 36 0) (get-or fpm 37 0)))))
     (if (and (fx= m 0) (fx= (fxand sw 12884901888) 0))
       (if (and (fx= (fxand sw 17179869184) 0) (fx= aux (at st 8)) (fx= vk (at st 5)) (fx= rsp (at st 0))
                (fx= flags (at st 2)) (eq fpm (at st 10)) (eq rslots (at st 6)) (fx= cd (at st 13))
@@ -129,6 +138,10 @@
 ;; post-state complete (local code label demotion, and the unsigned bounds and closure CFI words when `need` bits 0
 ;; and 1 ask for them, all folded into one allocation by xav-amir-mk-stf).
 (def xav-amir-step-inst ((ins list) prev-ins (prev-vk i64) (prev-aux i64) (prev-nfx i64) (st xai-amir-st) (fn-name str) (idx i64) meta-ngc (is-jtbl-last bool) (l2b xai-str-int-map) (rt-tbls any) (code-lbls xai-str-set) (need i64))
+  (if (and (not (fx= (fxand (at st 13) 144115188075855872) 0))
+           (let ((op0 (car ins))) (or (fx= op0 5) (fx= op0 6) (fx= op0 76) (fx= op0 140)))
+           (let ((cc0 (xav-i1 ins))) (not (or (equal cc0 "b") (equal cc0 "ae")))))
+    (values nil st (cat fn-name "@" (str idx) ": condition code '" (str (xav-i1 ins)) "' reads non-CF flag after bt-rr (op 263)"))
   (let* ((op (car ins))
          (rsp (at st 0))
          (nslots (at st 1))
@@ -229,7 +242,7 @@
              (values nil st (cat fn-name "@" (str idx) ": saved frame link escapes into an XMM register")))
             (t (xav-amir-step-regs ins prev-ins prev-vk prev-aux prev-nfx st fn-name idx meta-ngc is-jtbl-last l2b rt-tbls code-lbls
                  rmask wmask (fxor mkind (fxor (fxshl base 4) (fxor (fxshl width 10) (if is-uncounted-cs-save 65536 0))))
-                 disp be sw))))))))
+                 disp be sw)))))))))
 
 ;; Lazy escape/TC/label/root-word check stage returning `""` on pass or the exact diagnostic suffix.
 (def- xav-amir-step-regs-err ((ins list) prev-ins (st xai-amir-st) (l2b xai-str-int-map) (mkind i64) (base i64)
@@ -1615,6 +1628,7 @@
        ;; Fast path: labels, nop/align, flag-only cmp/test, and local jcc/jmp outside GC prologue leave `st`, `lrip`,
        ;; and `catch-edges` unchanged; a cmp/test of r12 or r13 in a mir-nhr function steps (xav-amir-nhr-flag-read-p).
        (if (and (not (xav-flag-pm (at st 2) 512))
+                (fx= (fxand (at st 13) 144115188075855872) 0)
                 (or (fx= op 0) (fx= op 75) (fx= op 191)
                     (and (or (fx= op 10) (fx= op 13) (fx= op 22) (fx= op 28))
                          (not (xav-amir-nhr-flag-read-p ins op rt-tbls fn-name)))
@@ -2371,8 +2385,8 @@
      (let* ((ins (car insts))
             (alen (if (pairp ins) (xav-list-len ins) -1)))
        (cond
-         ((not (and (fx> alen 0) (numberp (car ins)) (>= (car ins) 0) (<= (car ins) 262)))
-          (values (cat fname "@" (str idx) ": malformed IR instruction (expected a proper list headed by an opcode 0..262): "
+         ((not (and (fx> alen 0) (numberp (car ins)) (>= (car ins) 0) (<= (car ins) 263)))
+          (values (cat fname "@" (str idx) ": malformed IR instruction (expected a proper list headed by an opcode 0..263): "
                        (str ins))
                   code-lbls owners dup-err ll))
          ((or (not (eq (car ins) 0)) (fx< alen 2))

@@ -732,6 +732,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         }
       }
       case int64_t{183}:
+      case int64_t{263}:
       {
         return int64_t{4};
       }
@@ -2446,6 +2447,17 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           al_nth(int64_t{3}, ins),
           acc
         );
+      }
+      case int64_t{263}:
+      {
+        const auto b = al_nth(int64_t{1}, ins);
+        const auto k = al_nth(int64_t{2}, ins);
+        return al_cons(xa_pk4(
+          xa_rex(int64_t{1}, xa_reg_hi(k), int64_t{0}, xa_reg_hi(b)),
+          int64_t{15},
+          int64_t{163},
+          xa_modrm(int64_t{3}, xa_reg_lo(k), xa_reg_lo(b))
+        ), acc);
       }
       case int64_t{136}:
       {

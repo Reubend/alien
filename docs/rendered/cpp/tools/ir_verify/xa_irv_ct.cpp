@@ -5214,7 +5214,11 @@ inline std::string al_read_file(const std::string&) { return {}; }
     return xcb_step_shift_k(c, st, ins, idx);
   } else if ((op == int64_t{57}) || (op == int64_t{58}) || (op == int64_t{67})) {
     return xcb_step_shift_cl(c, st, ins, idx);
-  } else if ((op == int64_t{10}) || (op == int64_t{22}) || (op == int64_t{13}) || (op == int64_t{28})) {
+  } else if ((op == int64_t{10}) ||
+    (op == int64_t{22}) ||
+    (op == int64_t{13}) ||
+    (op == int64_t{28}) ||
+    (op == int64_t{263})) {
     return xcb_step_cmp(c, st, ins, idx);
   } else if ((op == int64_t{29}) || (op == int64_t{30}) || (op == int64_t{76}) || (op == int64_t{140})) {
     return xcb_step_flag_use(c, st, ins, idx);

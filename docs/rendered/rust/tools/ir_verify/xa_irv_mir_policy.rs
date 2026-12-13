@@ -286,7 +286,7 @@ fn xav_ubnd_pow2(sh: i64) -> i64 {
 pub fn xav_ubnd_step_inst(ins: Vec<Val>, ubnds: XaiIntIntMap, um: i64) -> (XaiIntIntMap, i64) {
     let op = head(ins);
     match op {
-        0 | 5 | 6 | 7 | 8 | 10 | 13 | 21 | 22 | 28 | 60 => {
+        0 | 5 | 6 | 7 | 8 | 10 | 13 | 21 | 22 | 28 | 263 | 60 => {
             (ubnds, um)
         }
         4 => {

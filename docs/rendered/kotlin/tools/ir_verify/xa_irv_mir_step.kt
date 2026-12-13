@@ -62,6 +62,27 @@ fun xavAmirStepFpmInline(ins: Any?, prevIns: Any?, op: Any?, rsp: Any?, framed: 
 // demoted kinds; otherwise the CFI slots of `st` carry over); `sw` packs the GPR read (bits 0..15) and write (bits
 // 16..31) masks of `ins`; when its bit 34 is clear, `st` itself if every slot is unchanged.
 fun xavAmirMkStf(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, sw: Long, l2b: XaiStrIntMap, codeLbls: XaiStrSet, rsp: Long, nslots: Long, flags: Long, amask: Long, r12b: Long, vk: Long, rslots: XaiRslotsMap, soffs: Any?, aux: Long, nfx: Long, fpm: XaiFpMap, ubnds: XaiIntIntMap, um: Long, cd: Long): XaiAmirSt {
+    val opF = ins.first
+    val cd_2 = run {
+        when {
+            opF == 263L -> {
+                cd or 144115188075855872L
+            }
+            ((opF >= 10L && opF <= 13L) ||
+                (opF >= 22L && opF <= 33L) ||
+                opF == 9L ||
+                opF == 59L ||
+                opF == 61L ||
+                opF == 69L ||
+                opF == 91L ||
+                opF == 163L) -> {
+                cd and (144115188075855872L xor -1L)
+            }
+            else -> {
+                cd
+            }
+        }
+    }
     val m = if (xavFpmBareP(fpm) != null) 0L else fpm.getOrDefault(36L, 0L) or fpm.getOrDefault(37L, 0L)
     if (m == 0L && (sw and 12884901888L) == 0L) {
         if ((sw and 17179869184L) == 0L &&
@@ -71,7 +92,7 @@ fun xavAmirMkStf(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, sw: Long, l2b: X
             flags == st[2] &&
             fpm == st[10] &&
             rslots == st[6] &&
-            cd == st[13] &&
+            cd_2 == st[13] &&
             amask == st[3] &&
             r12b == st[4] &&
             nfx == st[9] &&
@@ -95,7 +116,7 @@ fun xavAmirMkStf(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, sw: Long, l2b: X
                 fpm,
                 ubnds,
                 um,
-                cd,
+                cd_2,
                 st[14],
                 st[15],
                 st[16],
@@ -107,7 +128,7 @@ fun xavAmirMkStf(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, sw: Long, l2b: X
         val vk1 = if (m == 0L) vk else xavVkClobberMaskLoop(vk, m, 0L)
         val aux1 = if (m == 0L) aux else xavAmirPackAux(aux and keep, (aux shr 16L) and keep, (aux shr 32L) and keep)
         val nfx1 = if (m == 0L) nfx else nfx and keep
-        val cd1 = if (m == 0L) cd else xavCdClrPtr60(cd, m)
+        val cd1 = if (m == 0L) cd_2 else xavCdClrPtr60(cd_2, m)
         val (ub1, um1) = if ((sw and 4294967296L) == 0L) Pair(ubnds, um) else xavUbndStepInst(ins, ubnds, um)
         val (a, b, cm, ce) = if ((sw and 8589934592L) == 0L) listOf(st[14], st[15], st[16], st[17]) else xavAmirCfiWords(ins, prevIns, st, sw, (aux1 shr 16L) and 65535L, vk1, l2b, codeLbls)
         if ((sw and 17179869184L) == 0L &&
@@ -302,207 +323,219 @@ private fun xavAmirLinkTaintFpm(f: XaiFpMap, ins: List<Any?>, op: Long, mkind: L
 // post-state complete (local code label demotion, and the unsigned bounds and closure CFI words when `need` bits 0
 // and 1 ask for them, all folded into one allocation by xav-amir-mk-stf).
 fun xavAmirStepInst(ins: List<Any?>, prevIns: Any?, prevVk: Long, prevAux: Long, prevNfx: Long, st: XaiAmirSt, fnName: String, idx: Long, metaNgc: Any?, isJtblLast: Boolean, l2b: XaiStrIntMap, rtTbls: Any?, codeLbls: XaiStrSet, need: Long): Any? {
-    val op = ins.first
-    val rsp = st[0]
-    val nslots = st[1]
-    val flags = st[2]
-    val rslots = st[6]
-    val soffs = st[7]
-    val fpm = st[10]
-    val framed = xavFlagPm(flags, 1L)
-    val hasPushi = xavFlagPm(flags, 2L)
-    val rbpSaved = xavFlagPm(flags, 4L)
-    val (rmask, wmask, _xrm, _xwm) = xavAmirRwMasks(ins)
-    val (mkind, base, disp, width) = xavAmirMemInfo(ins)
-    val sw = ((rmask and 65535L) or ((wmask and 65535L) shl 16L)) or (((need and 3L) shl 32L) or 17179869184L)
-    val isWr = (mkind == 3L || mkind == 4L || mkind == 5L)
-    val isFlt = mkind == 5L
-    val isSibWr = mkind == 7L
-    val isBd = (mkind >= 1L && mkind <= 5L)
-    val be = if (isBd != null || isSibWr != null) xavFpBaseEa(base, rsp, framed, fpm) else null
-    val fb = numberp(be)
-    val fea = if (fb != null) be + disp else 0L
-    val rbpOff = fea + 8L
-    val rbpEnd = rbpOff + width
-    val gcLo = -8L * (nslots + 1L)
-    val nhi = if (xavHi(flags) > nslots) xavHi(flags) else nslots
-    val gcHi = -8L * (nhi + 1L)
-    val isUncountedCsSave = (framed != null &&
-        hasPushi != null &&
-        nslots == 0L &&
-        op == 3L &&
-        base == 5L &&
-        disp < 0L &&
+    if (!((st[13] and 144115188075855872L) == 0L) &&
         run {
-            val sreg = xavI3(ins)
-            ((!(xavAmirCsSavedBit(sreg) == 0L) &&
-                    !((xavFlagPm(flags, xavAmirCsSavedBit(sreg))) != null) &&
-                    !((xavFlagPm(flags, xavAmirCsDirtyBit(sreg))) != null)) ||
-                ((sreg == 12L || sreg == 13L) &&
-                    disp == xavAmirNhrExpOff(fpm, sreg) &&
-                    !(disp == 0L) &&
-                    !((xavAmirNhrSavedP(fpm, sreg)) != null) &&
-                    !((xavAmirNhrRegDirtyP(fpm, sreg)) != null)))
-        })
-    when {
-        (op == 46L || op == 47L || op == 48L || op == 49L || op == 50L) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": data pseudo-op " + op.toString() + " reached by control flow")
-        }
-        (op == 142L && xavI1(ins) == 5L && xavI2(ins) == -8L) -> {
-            val (cok, cst, cerr) = xavAmirCountStore(ins, st, fnName, idx)
-            if (cok != null) {
-                return Triple(true, xavAmirStFin(ins, prevIns, st, sw, l2b, codeLbls, cst), null)
-            } else {
-                return Triple(null, cst, cerr)
-            }
-        }
-        ((xavFlagPm(flags, 1024L)) != null &&
-            framed != null &&
-            (mkind == 1L || mkind == 2L || op == 72L || op == 73L || op == 74L) &&
-            fb != null &&
-            metaNgc > 0L &&
-            (xavAmirUninitGcReadP(rslots, rbpOff, width, metaNgc)) != null) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": read of a GC slot never written or left unscanned across a GC call")
-        }
-        ((xavFlagPm(flags, 1024L)) != null &&
-            framed != null &&
-            op == 19L &&
-            metaNgc > 0L &&
-            (xavAmirUninitGcReadP(rslots, rsp + 8L, 8L, metaNgc)) != null) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": read of a GC slot never written or left unscanned across a GC call")
-        }
-        ((xavFlagPm(flags, 1024L)) != null &&
-            framed != null &&
-            metaNgc > 0L &&
-            (xavAmirUncountedGcAddrOff(ins, rsp, framed, fpm, metaNgc, gcLo)) != null) -> {
-            val loff = xavAmirUncountedGcAddrOff(ins, rsp, framed, fpm, metaNgc, gcLo)
-            return Triple(null, st, fnName + "@" + idx.toString() + ": address of GC slot [rbp" + loff.toString() + "] escapes outside the counted window (nslots=" + nslots.toString() + ")")
-        }
-        (mkind == 2L && fpm.size > 0L && (xavFpmTcStackLoadP(fpm, base, disp, width)) != null) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": frame-derived address escapes into an XMM register")
-        }
-        (mkind == 2L && fpm.size > 0L && (xavFpmTcPtrLoadP(fpm, base, disp, width)) != null) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": thread-context address escapes into an XMM register")
-        }
-        (mkind == 2L &&
-            fpm.size > 0L &&
-            ((xavAmirLlblRegP(fpm, base)) != null ||
-                (xavTcHandlerLoadP(xavFpmTcProv(fpm, base), disp, width)) != null)) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": local code label escapes into an XMM register")
-        }
-        ((op == 196L || op == 197L || op == 210L) &&
-            xavAmirXidxTaintP(fpm, rsp, framed, xavI2(ins), xavI3(ins))) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": frame, thread-context or code-label word escapes into an XMM register")
-        }
-        (isSibWr != null && be != null) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": forbidden SIB store via " + xavRegName(base))
-        }
-        (isSibWr != null && (xavFpBaseEa(xavI2(ins), rsp, framed, fpm)) != null) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": forbidden SIB store with frame-derived index")
-        }
-        (isBd != null && !(framed != null) && fb != null && fea < rsp) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": unframed access [" + xavRegName(base) + "+" + disp.toString() + "] below rsp")
-        }
-        (isBd != null &&
-            !(framed != null) &&
-            isWr != null &&
-            fb != null &&
-            if (rbpSaved != null) (fea + width) > -8L else (fea + width) > 0L) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": unframed write overlaps saved rbp/caller frame")
-        }
-        (isBd != null && !(framed != null) && isWr != null && base == 5L) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": unframed write through caller [rbp+" + disp.toString() + "]")
-        }
-        (isBd != null &&
-            !(framed != null) &&
-            isWr != null &&
-            fb != null &&
-            soffs != null &&
-            (xavAmirSoffsOverlapP(soffs, fea, fea + width)) != null) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": R3/R4 write overwrites saved callee-saved register slot")
-        }
-        (isBd != null &&
-            !(framed != null) &&
-            (mkind == 1L || mkind == 2L) &&
-            fb != null &&
-            soffs != null &&
-            (xavAmirSoffsR1213OverlapP(soffs, fea, fea + width)) != null) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": R4 violation: unframed read of saved heap-register slot")
-        }
-        ((mkind == 1L || mkind == 2L || mkind == 6L) &&
-            !(xavAmirNhrStackReadErr(
-                ins, mkind, base, disp, width, be, rsp, framed, rbpSaved, soffs, fpm,
-                rtTbls, fnName
-            ) == "")) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": " + xavAmirNhrStackReadErr(
-                ins, mkind, base, disp, width, be, rsp, framed, rbpSaved, soffs, fpm,
-                rtTbls, fnName
-            ))
-        }
-        (isWr != null && be == "raw") -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": store through frame-derived address of unknown offset")
-        }
-        (isBd != null && framed != null && fb != null && fea < rsp) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": frame access below current rsp")
-        }
-        (isBd != null && framed != null && isWr != null && fb != null && rbpEnd > -8L) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": R3/R4 write overlaps protected frame header/retaddr [rbp-8..+inf)")
-        }
-        (isBd != null &&
-            framed != null &&
-            isWr != null &&
-            fb != null &&
-            !(isUncountedCsSave != null) &&
-            (xavAmirSoffsOverlapP(soffs, rbpOff, rbpEnd)) != null) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": R3/R4 write overwrites saved callee-saved register slot")
-        }
-        (isBd != null &&
-            framed != null &&
+            val op0 = ins.first
+            (op0 == 5L || op0 == 6L || op0 == 76L || op0 == 140L)
+        } &&
+        run {
+            val cc0 = xavI1(ins)
+            !(cc0 == "b" || cc0 == "ae")
+        }) {
+        return Triple(null, st, fnName + "@" + idx.toString() + ": condition code '" + xavI1(ins).toString() + "' reads non-CF flag after bt-rr (op 263)")
+    } else {
+        val op = ins.first
+        val rsp = st[0]
+        val nslots = st[1]
+        val flags = st[2]
+        val rslots = st[6]
+        val soffs = st[7]
+        val fpm = st[10]
+        val framed = xavFlagPm(flags, 1L)
+        val hasPushi = xavFlagPm(flags, 2L)
+        val rbpSaved = xavFlagPm(flags, 4L)
+        val (rmask, wmask, _xrm, _xwm) = xavAmirRwMasks(ins)
+        val (mkind, base, disp, width) = xavAmirMemInfo(ins)
+        val sw = ((rmask and 65535L) or ((wmask and 65535L) shl 16L)) or (((need and 3L) shl 32L) or 17179869184L)
+        val isWr = (mkind == 3L || mkind == 4L || mkind == 5L)
+        val isFlt = mkind == 5L
+        val isSibWr = mkind == 7L
+        val isBd = (mkind >= 1L && mkind <= 5L)
+        val be = if (isBd != null || isSibWr != null) xavFpBaseEa(base, rsp, framed, fpm) else null
+        val fb = numberp(be)
+        val fea = if (fb != null) be + disp else 0L
+        val rbpOff = fea + 8L
+        val rbpEnd = rbpOff + width
+        val gcLo = -8L * (nslots + 1L)
+        val nhi = if (xavHi(flags) > nslots) xavHi(flags) else nslots
+        val gcHi = -8L * (nhi + 1L)
+        val isUncountedCsSave = (framed != null &&
             hasPushi != null &&
-            isFlt != null &&
-            fb != null &&
-            nhi > 0L &&
-            rbpOff < -8L &&
-            rbpEnd > gcHi) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": R2 violation: unboxed float/SIMD write overlaps GC-root slots")
-        }
-        (mkind == 2L &&
-            xavAmirLinkLoadP(
-                ins,
-                mkind,
-                base,
-                disp,
-                width,
-                rsp,
-                framed,
-                rbpSaved,
-                fpm,
-                xavAmirFnT2InB(rtTbls, fnName)
-            )) -> {
-            return Triple(null, st, fnName + "@" + idx.toString() + ": saved frame link escapes into an XMM register")
-        }
-        else -> {
-            return xavAmirStepRegs(
-                ins,
-                prevIns,
-                prevVk,
-                prevAux,
-                prevNfx,
-                st,
-                fnName,
-                idx,
-                metaNgc,
-                isJtblLast,
-                l2b,
-                rtTbls,
-                codeLbls,
-                rmask,
-                wmask,
-                mkind or ((base shl 4L) or ((width shl 10L) or (if (isUncountedCsSave != null) 65536L else 0L))),
-                disp,
-                be,
-                sw
-            )
+            nslots == 0L &&
+            op == 3L &&
+            base == 5L &&
+            disp < 0L &&
+            run {
+                val sreg = xavI3(ins)
+                ((!(xavAmirCsSavedBit(sreg) == 0L) &&
+                        !((xavFlagPm(flags, xavAmirCsSavedBit(sreg))) != null) &&
+                        !((xavFlagPm(flags, xavAmirCsDirtyBit(sreg))) != null)) ||
+                    ((sreg == 12L || sreg == 13L) &&
+                        disp == xavAmirNhrExpOff(fpm, sreg) &&
+                        !(disp == 0L) &&
+                        !((xavAmirNhrSavedP(fpm, sreg)) != null) &&
+                        !((xavAmirNhrRegDirtyP(fpm, sreg)) != null)))
+            })
+        when {
+            (op == 46L || op == 47L || op == 48L || op == 49L || op == 50L) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": data pseudo-op " + op.toString() + " reached by control flow")
+            }
+            (op == 142L && xavI1(ins) == 5L && xavI2(ins) == -8L) -> {
+                val (cok, cst, cerr) = xavAmirCountStore(ins, st, fnName, idx)
+                if (cok != null) {
+                    return Triple(true, xavAmirStFin(ins, prevIns, st, sw, l2b, codeLbls, cst), null)
+                } else {
+                    return Triple(null, cst, cerr)
+                }
+            }
+            ((xavFlagPm(flags, 1024L)) != null &&
+                framed != null &&
+                (mkind == 1L || mkind == 2L || op == 72L || op == 73L || op == 74L) &&
+                fb != null &&
+                metaNgc > 0L &&
+                (xavAmirUninitGcReadP(rslots, rbpOff, width, metaNgc)) != null) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": read of a GC slot never written or left unscanned across a GC call")
+            }
+            ((xavFlagPm(flags, 1024L)) != null &&
+                framed != null &&
+                op == 19L &&
+                metaNgc > 0L &&
+                (xavAmirUninitGcReadP(rslots, rsp + 8L, 8L, metaNgc)) != null) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": read of a GC slot never written or left unscanned across a GC call")
+            }
+            ((xavFlagPm(flags, 1024L)) != null &&
+                framed != null &&
+                metaNgc > 0L &&
+                (xavAmirUncountedGcAddrOff(ins, rsp, framed, fpm, metaNgc, gcLo)) != null) -> {
+                val loff = xavAmirUncountedGcAddrOff(ins, rsp, framed, fpm, metaNgc, gcLo)
+                return Triple(null, st, fnName + "@" + idx.toString() + ": address of GC slot [rbp" + loff.toString() + "] escapes outside the counted window (nslots=" + nslots.toString() + ")")
+            }
+            (mkind == 2L && fpm.size > 0L && (xavFpmTcStackLoadP(fpm, base, disp, width)) != null) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": frame-derived address escapes into an XMM register")
+            }
+            (mkind == 2L && fpm.size > 0L && (xavFpmTcPtrLoadP(fpm, base, disp, width)) != null) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": thread-context address escapes into an XMM register")
+            }
+            (mkind == 2L &&
+                fpm.size > 0L &&
+                ((xavAmirLlblRegP(fpm, base)) != null ||
+                    (xavTcHandlerLoadP(xavFpmTcProv(fpm, base), disp, width)) != null)) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": local code label escapes into an XMM register")
+            }
+            ((op == 196L || op == 197L || op == 210L) &&
+                xavAmirXidxTaintP(fpm, rsp, framed, xavI2(ins), xavI3(ins))) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": frame, thread-context or code-label word escapes into an XMM register")
+            }
+            (isSibWr != null && be != null) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": forbidden SIB store via " + xavRegName(base))
+            }
+            (isSibWr != null && (xavFpBaseEa(xavI2(ins), rsp, framed, fpm)) != null) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": forbidden SIB store with frame-derived index")
+            }
+            (isBd != null && !(framed != null) && fb != null && fea < rsp) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": unframed access [" + xavRegName(base) + "+" + disp.toString() + "] below rsp")
+            }
+            (isBd != null &&
+                !(framed != null) &&
+                isWr != null &&
+                fb != null &&
+                if (rbpSaved != null) (fea + width) > -8L else (fea + width) > 0L) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": unframed write overlaps saved rbp/caller frame")
+            }
+            (isBd != null && !(framed != null) && isWr != null && base == 5L) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": unframed write through caller [rbp+" + disp.toString() + "]")
+            }
+            (isBd != null &&
+                !(framed != null) &&
+                isWr != null &&
+                fb != null &&
+                soffs != null &&
+                (xavAmirSoffsOverlapP(soffs, fea, fea + width)) != null) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": R3/R4 write overwrites saved callee-saved register slot")
+            }
+            (isBd != null &&
+                !(framed != null) &&
+                (mkind == 1L || mkind == 2L) &&
+                fb != null &&
+                soffs != null &&
+                (xavAmirSoffsR1213OverlapP(soffs, fea, fea + width)) != null) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": R4 violation: unframed read of saved heap-register slot")
+            }
+            ((mkind == 1L || mkind == 2L || mkind == 6L) &&
+                !(xavAmirNhrStackReadErr(
+                    ins, mkind, base, disp, width, be, rsp, framed, rbpSaved, soffs, fpm,
+                    rtTbls, fnName
+                ) == "")) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": " + xavAmirNhrStackReadErr(
+                    ins, mkind, base, disp, width, be, rsp, framed, rbpSaved, soffs, fpm,
+                    rtTbls, fnName
+                ))
+            }
+            (isWr != null && be == "raw") -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": store through frame-derived address of unknown offset")
+            }
+            (isBd != null && framed != null && fb != null && fea < rsp) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": frame access below current rsp")
+            }
+            (isBd != null && framed != null && isWr != null && fb != null && rbpEnd > -8L) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": R3/R4 write overlaps protected frame header/retaddr [rbp-8..+inf)")
+            }
+            (isBd != null &&
+                framed != null &&
+                isWr != null &&
+                fb != null &&
+                !(isUncountedCsSave != null) &&
+                (xavAmirSoffsOverlapP(soffs, rbpOff, rbpEnd)) != null) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": R3/R4 write overwrites saved callee-saved register slot")
+            }
+            (isBd != null &&
+                framed != null &&
+                hasPushi != null &&
+                isFlt != null &&
+                fb != null &&
+                nhi > 0L &&
+                rbpOff < -8L &&
+                rbpEnd > gcHi) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": R2 violation: unboxed float/SIMD write overlaps GC-root slots")
+            }
+            (mkind == 2L &&
+                xavAmirLinkLoadP(
+                    ins,
+                    mkind,
+                    base,
+                    disp,
+                    width,
+                    rsp,
+                    framed,
+                    rbpSaved,
+                    fpm,
+                    xavAmirFnT2InB(rtTbls, fnName)
+                )) -> {
+                return Triple(null, st, fnName + "@" + idx.toString() + ": saved frame link escapes into an XMM register")
+            }
+            else -> {
+                return xavAmirStepRegs(
+                    ins,
+                    prevIns,
+                    prevVk,
+                    prevAux,
+                    prevNfx,
+                    st,
+                    fnName,
+                    idx,
+                    metaNgc,
+                    isJtblLast,
+                    l2b,
+                    rtTbls,
+                    codeLbls,
+                    rmask,
+                    wmask,
+                    mkind or ((base shl 4L) or ((width shl 10L) or (if (isUncountedCsSave != null) 65536L else 0L))),
+                    disp,
+                    be,
+                    sw
+                )
+            }
         }
     }
 }
@@ -3075,6 +3108,7 @@ fun xavAmirExecBlk(idx: Long, end: Long, imap: XaiInstVec, st: XaiAmirSt, fnName
             val curAux = st[8]
             val curNfx = st[9]
             if (!((xavFlagPm(st[2], 512L)) != null) &&
+                (st[13] and 144115188075855872L) == 0L &&
                 (op == 0L ||
                     op == 75L ||
                     op == 191L ||
@@ -4586,9 +4620,9 @@ private fun xavAmirPreInsts(insts: Any?, idx: Long, fname: String, codeLbls: Xai
             val ins = insts.first
             val alen = if (pairp(ins)) xavListLen(ins) else -1L
             when {
-                !(alen > 0L && numberp(ins.first) && ins.first >= 0L && ins.first <= 262L) -> {
+                !(alen > 0L && numberp(ins.first) && ins.first >= 0L && ins.first <= 263L) -> {
                     return listOf(
-                        fname + "@" + idx.toString() + ": malformed IR instruction (expected a proper list headed by an opcode 0..262): " + ins.toString(),
+                        fname + "@" + idx.toString() + ": malformed IR instruction (expected a proper list headed by an opcode 0..263): " + ins.toString(),
                         codeLbls,
                         owners,
                         dupErr,

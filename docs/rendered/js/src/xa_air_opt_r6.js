@@ -6215,7 +6215,7 @@ function xaAirOptR10PostModFns(fns, acc) {
     const f1 = xaAirOptR10SinkEdgeAluFn(xaAirOptR10ThreadHotUltFn(fn));
     const f1b = xaAirOptR11UntagCmpFn(f1);
     const f2 = xaAirOptR13ScaleGuardFn(f1b);
-    const f3 = xaAirOptR13NonnegNeNegFn(f2);
+    const f3 = xaAirOptR17PostModFn(xaAirOptR13NonnegNeNegFn(f2));
     return xaAirOptR10PostModFns(tail(fns), cons(f3, acc));
   }
 }

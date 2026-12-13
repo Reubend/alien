@@ -160,6 +160,8 @@ func xaBeX64LvStep(_ ins: Any?, _ live: Any?, _ lblToBid: Any?, _ liveInM: Any?,
         return live | 16
     case 22, 28:
         return (live & 65535) | ((1 << cadr(ins)) | (1 << nth(2, ins)))
+    case 263:
+        return live | ((1 << cadr(ins)) | (1 << nth(2, ins)))
     case 23, 24, 25, 26:
         return (live & 65535) | ((1 << cadr(ins)) | (1 << nth(2, ins)))
     case 27, 163:
@@ -290,6 +292,8 @@ func xaBeX64LvBodyUd(_ revBody: Any?, _ u: Any?, _ k: Any?, _ callArityM: Any?) 
                 k | 65536,
                 callArityM
             )
+        case 263:
+            return xaBeX64LvBodyUd(rem, u | ((1 << cadr(ins)) | (1 << nth(2, ins))), k, callArityM)
         case 27, 163:
             let d = cadr(ins)
             let s = nth(2, ins)
@@ -1037,7 +1041,7 @@ func xaBeX64LvPrependRewritten(_ revXs: Any?, _ live: Any?, _ out: Any?, _ outLi
 func xaBeX64LvScRwMask(_ ins: Any?, _ off: Any?) -> Any? {
     let op = ins.0
     switch op {
-    case 1, 22, 23, 24, 25, 26, 27, 28, 37, 56, 77, 163:
+    case 1, 22, 23, 24, 25, 26, 27, 28, 263, 37, 56, 77, 163:
         return (1 << nth(1, ins)) | (1 << nth(2, ins))
     case 4, 10, 11, 12, 13, 15, 16, 31, 32, 33, 34, 35, 36, 61, 62, 70, 141:
         return 1 << nth(1, ins)
@@ -1346,7 +1350,7 @@ func xaBeX64LvTryMovNext2(_ ins: Any?, _ op: Any?, _ rem: Any?, _ o0: Any?, _ o1
 /// Return the 16-bit GPR read/write mask for a straight-line instruction with no implicit GPRs, or -1 otherwise.
 func xaBeX64LvStraightRwMask(_ ins: Any?) -> Any? {
     switch ins.0 {
-    case 1, 2, 14, 22, 23, 24, 25, 26, 27, 28, 37, 38, 56, 69, 77, 78, 189, 135, 139, 143, 245, 261, 163:
+    case 1, 2, 14, 22, 23, 24, 25, 26, 27, 28, 263, 37, 38, 56, 69, 77, 78, 189, 135, 139, 143, 245, 261, 163:
         return (1 << nth(1, ins)) | (1 << nth(2, ins))
     case 4, 10, 11, 12, 13, 15, 16, 31, 32, 33, 34, 35, 36, 61, 62, 70, 80, 84, 93, 96, 98, 107, 115, 122, 128, 132, 137, 183, 138, 207, 141, 142, 151:
         return 1 << nth(1, ins)
@@ -2241,7 +2245,7 @@ func xaBeX64LvRwMovSubst(_ o0: Any?, _ o0Op: Any?, _ r: Any?, _ s: Any?, _ rDead
         } else {
             return nil
         }
-    case 22, 28:
+    case 22, 28, 263:
         if (rDeadP != nil && (nth(1, o0) == r || nth(2, o0) == r)) {
             return [o0Op, (nth(1, o0) == r ? s : nth(1, o0)), (nth(2, o0) == r ? s : nth(2, o0))]
         } else {
@@ -3089,6 +3093,7 @@ private func xaBeX64LvHasPriorSpillP(_ r: Any?, _ off: Any?, _ rem: Any?, _ fuel
             op == 13 ||
             op == 22 ||
             op == 28 ||
+            op == 263 ||
             ((op == 1 || op == 2 || op == 4 || op == 14 || op == 38 || op == 135) && !(nth(1, x) == r))) {
             return xaBeX64LvHasPriorSpillP(r, off, rem.1, fuel - 1)
         } else {

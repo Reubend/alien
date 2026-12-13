@@ -4102,7 +4102,7 @@ func xcbStep(c XaiCfgMap, st any, ins any, idx int64) any {
 		return xcbStepShiftK(c, st, ins, idx)
 	} else if ((op == 57) || (op == 58) || (op == 67)) {
 		return xcbStepShiftCl(c, st, ins, idx)
-	} else if ((op == 10) || (op == 22) || (op == 13) || (op == 28)) {
+	} else if ((op == 10) || (op == 22) || (op == 13) || (op == 28) || (op == 263)) {
 		return xcbStepCmp(c, st, ins, idx)
 	} else if ((op == 29) || (op == 30) || (op == 76) || (op == 140)) {
 		return xcbStepFlagUse(c, st, ins, idx)

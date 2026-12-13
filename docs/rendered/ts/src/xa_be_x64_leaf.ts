@@ -531,7 +531,28 @@ export function xaBeX64LeafMinsOkPOpts(ins: unknown, lm: unknown, win64P: unknow
     return (stringp(nth(1n, ins)) && al_bool(lm.has(nth(2n, ins))));
   } else if (((op === 7n) || (op === 8n))) {
     return al_bool(lm.has(nth(1n, ins)));
-  } else if (al_truthy(xaBeX64LeafInP(op, [1n, 14n, 22n, 23n, 24n, 25n, 26n, 27n, 28n, 29n, 30n, 37n, 56n, 69n, 77n, 78n, 189n, 139n, 163n]))) {
+  } else if (al_truthy(xaBeX64LeafInP(op, [
+    1n,
+    14n,
+    22n,
+    23n,
+    24n,
+    25n,
+    26n,
+    27n,
+    28n,
+    29n,
+    30n,
+    37n,
+    56n,
+    69n,
+    77n,
+    78n,
+    189n,
+    139n,
+    163n,
+    263n
+  ]))) {
     return (
       al_truthy(xaBeX64LeafRegOkPWin(nth(1n, ins), win64P))
         ? xaBeX64LeafRegOkPWin(nth(2n, ins), win64P)
@@ -642,6 +663,8 @@ export function xaBeX64LeafFlagsDef(ins: unknown): unknown {
   const op = head(ins);
   if (al_truthy(xaBeX64LeafInP(op, [10n, 11n, 12n, 13n, 22n, 23n, 24n, 25n, 26n, 27n, 28n, 31n, 32n, 33n, 61n, 69n, 91n, 163n]))) {
     return xaBeX64LeafAllFlags();
+  } else if ((op === 263n)) {
+    return ["cf", "of", "sf", "af", "pf"];
   } else if ((al_truthy(xaBeX64LeafInP(op, [34n, 35n, 36n])) && numberp(nth(2n, ins)))) {
     const c = (nth(2n, ins) & 63n);
     if ((c === 0n)) {
@@ -734,6 +757,7 @@ export function xaBeX64LeafFlagsDeadP(xs: unknown, live: unknown, tails: unknown
     26n,
     27n,
     28n,
+    263n,
     31n,
     32n,
     33n,
@@ -848,7 +872,7 @@ export function xaBeX64LeafReadsRegP(ins: unknown, r: unknown): unknown {
     return (al_equal(nth(1n, ins), r) || al_equal(r, 1n));
   } else if (al_truthy(xaBeX64LeafInP(op, [10n, 11n, 12n, 13n, 31n, 32n, 33n, 34n, 35n, 36n, 61n, 62n, 137n, 183n, 138n, 207n, 141n]))) {
     return al_equal(nth(1n, ins), r);
-  } else if (al_truthy(xaBeX64LeafInP(op, [22n, 23n, 24n, 25n, 26n, 27n, 28n, 29n, 30n, 37n, 69n, 78n, 139n, 163n, 189n]))) {
+  } else if (al_truthy(xaBeX64LeafInP(op, [22n, 23n, 24n, 25n, 26n, 27n, 28n, 29n, 30n, 37n, 69n, 78n, 139n, 163n, 189n, 263n]))) {
     return (al_equal(nth(1n, ins), r) || al_equal(nth(2n, ins), r));
   } else {
     return true;

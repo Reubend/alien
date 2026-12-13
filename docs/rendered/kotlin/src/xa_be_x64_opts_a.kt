@@ -202,6 +202,9 @@ fun xaBeX64LvStep(ins: Any?, live: Any?, lblToBid: Any?, liveInM: Any?, callArit
         22L, 28L -> {
             return (live and 65535L) or ((1L shl cadr(ins)) or (1L shl nth(2L, ins)))
         }
+        263L -> {
+            return live or ((1L shl cadr(ins)) or (1L shl nth(2L, ins)))
+        }
         23L, 24L, 25L, 26L -> {
             return (live and 65535L) or ((1L shl cadr(ins)) or (1L shl nth(2L, ins)))
         }
@@ -375,6 +378,9 @@ fun xaBeX64LvBodyUd(revBody: Any?, u: Any?, k: Any?, callArityM: Any?): Any? {
                     k or 65536L,
                     callArityM
                 )
+            }
+            263L -> {
+                return xaBeX64LvBodyUd(rem, u or ((1L shl cadr(ins)) or (1L shl nth(2L, ins))), k, callArityM)
             }
             27L, 163L -> {
                 val d = cadr(ins)
@@ -1293,7 +1299,7 @@ fun xaBeX64LvPrependRewritten(revXs: Any?, live: Any?, out: Any?, outLives: Any?
 fun xaBeX64LvScRwMask(ins: Any?, off: Any?): Any? {
     val op = ins.first
     when (op) {
-        1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 37L, 56L, 77L, 163L -> {
+        1L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 263L, 37L, 56L, 77L, 163L -> {
             return (1L shl nth(1L, ins)) or (1L shl nth(2L, ins))
         }
         4L, 10L, 11L, 12L, 13L, 15L, 16L, 31L, 32L, 33L, 34L, 35L, 36L, 61L, 62L, 70L, 141L -> {
@@ -1660,7 +1666,7 @@ fun xaBeX64LvTryMovNext2(ins: Any?, op: Any?, rem: Any?, o0: Any?, o1: Any?, l1:
 // Return the 16-bit GPR read/write mask for a straight-line instruction with no implicit GPRs, or -1 otherwise.
 fun xaBeX64LvStraightRwMask(ins: Any?): Any? {
     when (ins.first) {
-        1L, 2L, 14L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 37L, 38L, 56L, 69L, 77L, 78L, 189L, 135L, 139L, 143L, 245L, 261L, 163L -> {
+        1L, 2L, 14L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 263L, 37L, 38L, 56L, 69L, 77L, 78L, 189L, 135L, 139L, 143L, 245L, 261L, 163L -> {
             return (1L shl nth(1L, ins)) or (1L shl nth(2L, ins))
         }
         4L, 10L, 11L, 12L, 13L, 15L, 16L, 31L, 32L, 33L, 34L, 35L, 36L, 61L, 62L, 70L, 80L, 84L, 93L, 96L, 98L, 107L, 115L, 122L, 128L, 132L, 137L, 183L, 138L, 207L, 141L, 142L, 151L -> {
@@ -2620,7 +2626,7 @@ fun xaBeX64LvRwMovSubst(o0: Any?, o0Op: Any?, r: Any?, s: Any?, rDeadP: Any?): A
                 return null
             }
         }
-        22L, 28L -> {
+        22L, 28L, 263L -> {
             if (rDeadP != null && (nth(1L, o0) == r || nth(2L, o0) == r)) {
                 return listOf(o0Op, if (nth(1L, o0) == r) s else nth(1L, o0), if (nth(2L, o0) == r) s else nth(2L, o0))
             } else {
@@ -3571,6 +3577,7 @@ private fun xaBeX64LvHasPriorSpillP(r: Any?, off: Any?, rem: Any?, fuel: Long): 
                 op == 13L ||
                 op == 22L ||
                 op == 28L ||
+                op == 263L ||
                 ((op == 1L || op == 2L || op == 4L || op == 14L || op == 38L || op == 135L) &&
                     !(nth(1L, x) == r))) -> {
                 return xaBeX64LvHasPriorSpillP(r, off, rem.second, fuel - 1L)

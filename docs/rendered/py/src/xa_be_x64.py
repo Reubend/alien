@@ -4675,7 +4675,8 @@ def xa_be_x64_peep_dead_rr_p(d, xs, ref_m, fuel: int):
             al_num_eq(op, 28) or
             al_num_eq(op, 29) or
             al_num_eq(op, 30) or
-            al_num_eq(op, 37)):
+            al_num_eq(op, 37) or
+            al_num_eq(op, 263)):
             if (al_num_eq(head(tail(ins)), d) or al_num_eq(nth(2, ins), d)):
                 return None
             else:

@@ -8877,7 +8877,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto f1 = xa_air_opt_r10_sink_edge_alu_fn(xa_air_opt_r10_thread_hot_ult_fn(fn));
     const auto f1b = xa_air_opt_r11_untag_cmp_fn(f1);
     const auto f2 = xa_air_opt_r13_scale_guard_fn(f1b);
-    const auto f3 = xa_air_opt_r13_nonneg_ne_neg_fn(f2);
+    const auto f3 = xa_air_opt_r17_post_mod_fn(xa_air_opt_r13_nonneg_ne_neg_fn(f2));
     return xa_air_opt_r10_post_mod_fns(al_tail(fns), al_cons(f3, acc));
   }
 }

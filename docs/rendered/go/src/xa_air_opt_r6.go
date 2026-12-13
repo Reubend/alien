@@ -7239,7 +7239,7 @@ func xaAirOptR10PostModFns(fns any, acc any) any {
 		f1 := xaAirOptR10SinkEdgeAluFn(xaAirOptR10ThreadHotUltFn(fn))
 		f1b := xaAirOptR11UntagCmpFn(f1)
 		f2 := xaAirOptR13ScaleGuardFn(f1b)
-		f3 := xaAirOptR13NonnegNeNegFn(f2)
+		f3 := xaAirOptR17PostModFn(xaAirOptR13NonnegNeNegFn(f2))
 		return xaAirOptR10PostModFns(alTail(fns), alCons(f3, acc))
 	}
 }

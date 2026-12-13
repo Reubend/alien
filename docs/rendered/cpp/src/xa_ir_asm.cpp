@@ -818,6 +818,8 @@ using XaIrStrSet = std::unordered_map<std::string, bool>;
     return int64_t{135};
   } else if (al_equal(op, "movsxd-rm32")) {
     return int64_t{261};
+  } else if (al_equal(op, "bt-rr")) {
+    return int64_t{263};
   } else if (al_equal(op, "mov-mr32")) {
     return int64_t{136};
   } else if (al_equal(op, "movzx-rb")) {
@@ -3318,6 +3320,7 @@ template <typename A = AlVal>
       case int64_t{13}:
       case int64_t{22}:
       case int64_t{28}:
+      case int64_t{263}:
       {
         return int64_t{-1};
       }
@@ -3459,6 +3462,7 @@ template <typename A = AlVal>
       case int64_t{17}:
       case int64_t{22}:
       case int64_t{28}:
+      case int64_t{263}:
       case int64_t{39}:
       case int64_t{41}:
       case int64_t{43}:
@@ -4945,6 +4949,7 @@ template <typename A = AlVal>
       case int64_t{189}:
       case int64_t{139}:
       case int64_t{163}:
+      case int64_t{263}:
       {
         return sexp(int64_t{1}, int64_t{2});
       }
@@ -5632,6 +5637,7 @@ template <typename A = AlVal>
         case int64_t{189}:
         case int64_t{139}:
         case int64_t{163}:
+        case int64_t{263}:
         {
           if (al_eq(al_head(al_tail(ins)), int64_t{5}) ||
             al_eq(al_head(al_tail(al_tail(ins))), int64_t{5}) ||
@@ -7271,6 +7277,16 @@ template <typename A = AlVal>
           xa_reg_name(al_nth(int64_t{1}, ins)),
           ", dword ptr ",
           xa_gas_mem(al_nth(int64_t{2}, ins), al_nth(int64_t{3}, ins)),
+          "\n"
+        );
+      }
+      case int64_t{263}:
+      {
+        return xa_cat5(
+          "  bt ",
+          xa_reg_name(al_nth(int64_t{1}, ins)),
+          ", ",
+          xa_reg_name(al_nth(int64_t{2}, ins)),
           "\n"
         );
       }

@@ -3260,7 +3260,7 @@ func xaBeX64LowerBlksLoop(_ ord: Any?, _ airFn: Any?, _ ctx: Any?, _ st: Any?) -
                 !(bid == 0) &&
                 pairp(battrs) &&
                 (xaAirVHasAttrP(battrs, "loop-header")) != nil))
-        let stAl = (lhAlignP != nil ? xaBeX64Emit([51], st) : st)
+        let stAl = (lhAlignP != nil ? xaBeX64Emit([((xaAirVHasAttrP(battrs, "lv-bce-fh")) != nil ? 191 : 51)], st) : st)
         let st0a = xaBeX64Emit([0, blbl], stAl)
         let jbl = ((Int64(ctx.count) > 12 && ctx[12] != nil) ? ctx[12][bid] : nil)
         let st0 = (jbl == nil ? st0a : xaBeX64Emit([0, jbl], st0a))
@@ -3559,8 +3559,8 @@ func xaBeX64ChkOneInst(_ ins: Any?, _ idx: Any?, _ errs: Any?) -> Any? {
         let op = ins.0
         if !numberp(op) {
             return ("non-integer opcode at #" + String(idx), errs)
-        } else if (op < 0 || op > 262 || op == 146 || op == 147 || op == 149 || op == 182) {
-            return ("opcode out of range 0..262 at #" + String(idx), errs)
+        } else if (op < 0 || op > 263 || op == 146 || op == 147 || op == 149 || op == 182) {
+            return ("opcode out of range 0..263 at #" + String(idx), errs)
         } else if op == 191 {
             if (ins.1 == nil ||
                 (ins.1.1 == nil &&
@@ -3699,7 +3699,7 @@ func xaBeX64ChkOneInst(_ ins: Any?, _ idx: Any?, _ errs: Any?) -> Any? {
 /// Second-tier opcode validation for `xa-be-x64-chk-one-inst` (reg-reg, mem-load/store, setcc, SIB, AVX, cmovcc).
 func xaBeX64ChkOneInstExt(_ ins: Any?, _ op: Any?, _ idx: Any?, _ errs: Any?) -> Any? {
     switch op {
-    case 1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 78, 189, 79, 80, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 99, 100, 101, 102, 116, 117, 118, 119, 132, 133, 139, 163, 152, 153, 154, 156, 158, 159, 160, 240, 241, 242, 164, 165, 166, 167, 168, 169, 170, 173, 179, 181, 184, 185, 192, 193, 194, 195, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 214:
+    case 1, 22, 23, 24, 25, 26, 27, 28, 263, 29, 30, 37, 56, 69, 78, 189, 79, 80, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 99, 100, 101, 102, 116, 117, 118, 119, 132, 133, 139, 163, 152, 153, 154, 156, 158, 159, 160, 240, 241, 242, 164, 165, 166, 167, 168, 169, 170, 173, 179, 181, 184, 185, 192, 193, 194, 195, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 214:
         if ((xaBeX64ChkRegP(nth(1, ins))) != nil && (xaBeX64ChkRegP(nth(2, ins))) != nil) {
             return errs
         } else {
@@ -4162,7 +4162,7 @@ private func xaBeX64UpDeadRbpStP(_ off: Any?, _ xs: Any?, _ fuel: Int64) -> Any?
                     !(nth(3, x) == 5))
             case 76, 140, 145:
                 return (!(nth(2, x) == 4) && !(nth(2, x) == 5))
-            case 10, 13, 22, 28:
+            case 10, 13, 22, 28, 263:
                 return true
             default:
                 return nil
@@ -4190,7 +4190,7 @@ private func xaBeX64UpKeepCallKs(_ ks: Any?, _ acc: Any?) -> Any? {
 private func xaBeX64UpCmpIndepP(_ ins: Any?, _ ins1: Any?) -> Any? {
     let op = ins.0
     let op1 = ins1.0
-    return ((op == 10 || op == 13 || op == 22 || op == 28) &&
+    return ((op == 10 || op == 13 || op == 22 || op == 28 || op == 263) &&
         (op1 == 1 || op1 == 4 || op1 == 14) &&
         ({
             let d = nth(1, ins1)
@@ -4201,7 +4201,7 @@ private func xaBeX64UpCmpIndepP(_ ins: Any?, _ ins1: Any?) -> Any? {
 /// Single GPR destination of a frame-preserving op (not writing `rbp` or frame memory), -1 if pure/no-GPR-write, -2 else.
 private func xaBeX64UpSafeDef(_ ins: Any?, _ op: Any?) -> Any? {
     switch op {
-    case 5, 6, 10, 13, 22, 28, 50, 51, 191, 150:
+    case 5, 6, 10, 13, 22, 28, 263, 50, 51, 191, 150:
         return -1
     case 1, 2, 4, 11, 12, 15, 16, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 38, 56, 61, 62, 69, 70, 77, 78, 135, 137, 138, 139, 141, 143, 163, 183, 189, 207, 245, 261:
         let d = nth(1, ins)
@@ -4558,7 +4558,7 @@ private func xaBeX64OvfMatch(_ r: Any?, _ a: Any?, _ xs: Any?, _ ltM: Any?, _ ca
                 !(nth(1, ins) == a) &&
                 (op == 4 || op == 31 || op == 32 || op == 33 || !(nth(2, ins) == r))) ||
             ((op == 10 || op == 13) && !(nth(1, ins) == r)) ||
-            ((op == 22 || op == 28) && !(nth(1, ins) == r) && !(nth(2, ins) == r))) {
+            ((op == 22 || op == 28 || op == 263) && !(nth(1, ins) == r) && !(nth(2, ins) == r))) {
             return xaBeX64OvfMatch(r, a, r1, ltM, callArityM, retMask, fuel - 1, (ins, mid))
         } else {
             return nil

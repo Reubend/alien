@@ -4291,7 +4291,7 @@ fun xcbStep(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
         (op == 57L || op == 58L || op == 67L) -> {
             return xcbStepShiftCl(c, st, ins, idx)
         }
-        (op == 10L || op == 22L || op == 13L || op == 28L) -> {
+        (op == 10L || op == 22L || op == 13L || op == 28L || op == 263L) -> {
             return xcbStepCmp(c, st, ins, idx)
         }
         (op == 29L || op == 30L || op == 76L || op == 140L) -> {

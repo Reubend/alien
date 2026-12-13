@@ -671,6 +671,7 @@ function xavAmirAdrCdStep(ins: readonly unknown[], prevIns: unknown, st: XaiAmir
     case 21n:
     case 22n:
     case 28n:
+    case 263n:
     case 41n:
     case 43n:
     case 45n:

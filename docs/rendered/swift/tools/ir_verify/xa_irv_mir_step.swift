@@ -47,6 +47,23 @@ func xavAmirStepFpmInline(_ ins: Any?, _ prevIns: Any?, _ op: Any?, _ rsp: Any?,
 /// demoted kinds; otherwise the CFI slots of `st` carry over); `sw` packs the GPR read (bits 0..15) and write (bits
 /// 16..31) masks of `ins`; when its bit 34 is clear, `st` itself if every slot is unchanged.
 func xavAmirMkStf(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _ sw: Int64, _ l2b: XaiStrIntMap, _ codeLbls: XaiStrSet, _ rsp: Int64, _ nslots: Int64, _ flags: Int64, _ amask: Int64, _ r12b: Int64, _ vk: Int64, _ rslots: XaiRslotsMap, _ soffs: Any?, _ aux: Int64, _ nfx: Int64, _ fpm: XaiFpMap, _ ubnds: XaiIntIntMap, _ um: Int64, _ cd: Int64) -> XaiAmirSt {
+    let opF = ins.0
+    let cd_2 = ({
+        if opF == 263 {
+            return cd | 144115188075855872
+        } else if ((opF >= 10 && opF <= 13) ||
+            (opF >= 22 && opF <= 33) ||
+            opF == 9 ||
+            opF == 59 ||
+            opF == 61 ||
+            opF == 69 ||
+            opF == 91 ||
+            opF == 163) {
+            return cd & (144115188075855872 ^ -1)
+        } else {
+            return cd
+        }
+    }())
     let m = (xavFpmBareP(fpm) != nil ? 0 : fpm[36, default: 0] | fpm[37, default: 0])
     if (m == 0 && (sw & 12884901888) == 0) {
         if ((sw & 17179869184) == 0 &&
@@ -56,7 +73,7 @@ func xavAmirMkStf(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _ sw: Int64, _
             flags == st[2] &&
             fpm == st[10] &&
             rslots == st[6] &&
-            cd == st[13] &&
+            cd_2 == st[13] &&
             amask == st[3] &&
             r12b == st[4] &&
             nfx == st[9] &&
@@ -80,7 +97,7 @@ func xavAmirMkStf(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _ sw: Int64, _
                 fpm,
                 ubnds,
                 um,
-                cd,
+                cd_2,
                 st[14],
                 st[15],
                 st[16],
@@ -92,7 +109,7 @@ func xavAmirMkStf(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _ sw: Int64, _
         let vk1 = (m == 0 ? vk : xavVkClobberMaskLoop(vk, m, 0))
         let aux1 = (m == 0 ? aux : xavAmirPackAux(aux & keep, (aux >> 16) & keep, (aux >> 32) & keep))
         let nfx1 = (m == 0 ? nfx : nfx & keep)
-        let cd1 = (m == 0 ? cd : xavCdClrPtr60(cd, m))
+        let cd1 = (m == 0 ? cd_2 : xavCdClrPtr60(cd_2, m))
         let (ub1, um1) = ((sw & 4294967296) == 0 ? (ubnds, um) : xavUbndStepInst(ins, ubnds, um))
         let (a, b, cm, ce) = ((sw & 8589934592) == 0 ? (st[14], st[15], st[16], st[17]) : xavAmirCfiWords(ins, prevIns, st, sw, (aux1 >> 16) & 65535, vk1, l2b, codeLbls))
         if ((sw & 17179869184) == 0 &&
@@ -291,205 +308,217 @@ private func xavAmirLinkTaintFpm(_ f: XaiFpMap, _ ins: [Any], _ op: Int64, _ mki
 /// post-state complete (local code label demotion, and the unsigned bounds and closure CFI words when `need` bits 0
 /// and 1 ask for them, all folded into one allocation by xav-amir-mk-stf).
 func xavAmirStepInst(_ ins: [Any], _ prevIns: Any?, _ prevVk: Int64, _ prevAux: Int64, _ prevNfx: Int64, _ st: XaiAmirSt, _ fnName: String, _ idx: Int64, _ metaNgc: Any?, _ isJtblLast: Bool, _ l2b: XaiStrIntMap, _ rtTbls: Any, _ codeLbls: XaiStrSet, _ need: Int64) -> Any? {
-    let op = ins.0
-    let rsp = st[0]
-    let nslots = st[1]
-    let flags = st[2]
-    let rslots = st[6]
-    let soffs = st[7]
-    let fpm = st[10]
-    let framed = xavFlagPm(flags, 1)
-    let hasPushi = xavFlagPm(flags, 2)
-    let rbpSaved = xavFlagPm(flags, 4)
-    let (rmask, wmask, _xrm, _xwm) = xavAmirRwMasks(ins)
-    let (mkind, base, disp, width) = xavAmirMemInfo(ins)
-    let sw = ((rmask & 65535) | ((wmask & 65535) << 16)) | (((need & 3) << 32) | 17179869184)
-    let isWr = (mkind == 3 || mkind == 4 || mkind == 5)
-    let isFlt = mkind == 5
-    let isSibWr = mkind == 7
-    let isBd = (mkind >= 1 && mkind <= 5)
-    let be = ((isBd != nil || isSibWr != nil) ? xavFpBaseEa(base, rsp, framed, fpm) : nil)
-    let fb = numberp(be)
-    let fea = (fb != nil ? be + disp : 0)
-    let rbpOff = fea + 8
-    let rbpEnd = rbpOff + width
-    let gcLo = -8 * (nslots + 1)
-    let nhi = (xavHi(flags) > nslots ? xavHi(flags) : nslots)
-    let gcHi = -8 * (nhi + 1)
-    let isUncountedCsSave = (framed != nil &&
-        hasPushi != nil &&
-        nslots == 0 &&
-        op == 3 &&
-        base == 5 &&
-        disp < 0 &&
+    if (!((st[13] & 144115188075855872) == 0) &&
         ({
-            let sreg = xavI3(ins)
-            return ((!(xavAmirCsSavedBit(sreg) == 0) &&
-                    !((xavFlagPm(flags, xavAmirCsSavedBit(sreg))) != nil) &&
-                    !((xavFlagPm(flags, xavAmirCsDirtyBit(sreg))) != nil)) ||
-                ((sreg == 12 || sreg == 13) &&
-                    disp == xavAmirNhrExpOff(fpm, sreg) &&
-                    !(disp == 0) &&
-                    !((xavAmirNhrSavedP(fpm, sreg)) != nil) &&
-                    !((xavAmirNhrRegDirtyP(fpm, sreg)) != nil)))
-        }()))
-    if (op == 46 || op == 47 || op == 48 || op == 49 || op == 50) {
-        return (nil, st, fnName + "@" + String(idx) + ": data pseudo-op " + String(op) + " reached by control flow")
-    } else if (op == 142 && xavI1(ins) == 5 && xavI2(ins) == -8) {
-        let (cok, cst, cerr) = xavAmirCountStore(ins, st, fnName, idx)
-        if cok != nil {
-            return (true, xavAmirStFin(ins, prevIns, st, sw, l2b, codeLbls, cst), nil)
-        } else {
-            return (nil, cst, cerr)
-        }
-    } else if ((xavFlagPm(flags, 1024)) != nil &&
-        framed != nil &&
-        (mkind == 1 || mkind == 2 || op == 72 || op == 73 || op == 74) &&
-        fb != nil &&
-        metaNgc > 0 &&
-        (xavAmirUninitGcReadP(rslots, rbpOff, width, metaNgc)) != nil) {
-        return (nil, st, fnName + "@" + String(idx) + ": read of a GC slot never written or left unscanned across a GC call")
-    } else if ((xavFlagPm(flags, 1024)) != nil &&
-        framed != nil &&
-        op == 19 &&
-        metaNgc > 0 &&
-        (xavAmirUninitGcReadP(rslots, rsp + 8, 8, metaNgc)) != nil) {
-        return (nil, st, fnName + "@" + String(idx) + ": read of a GC slot never written or left unscanned across a GC call")
-    } else if ((xavFlagPm(flags, 1024)) != nil &&
-        framed != nil &&
-        metaNgc > 0 &&
-        (xavAmirUncountedGcAddrOff(ins, rsp, framed, fpm, metaNgc, gcLo)) != nil) {
-        let loff = xavAmirUncountedGcAddrOff(ins, rsp, framed, fpm, metaNgc, gcLo)
-        return (nil, st, fnName + "@" + String(idx) + ": address of GC slot [rbp" + String(loff) + "] escapes outside the counted window (nslots=" + String(nslots) + ")")
-    } else if (mkind == 2 && Int64(fpm.count) > 0 && (xavFpmTcStackLoadP(fpm, base, disp, width)) != nil) {
-        return (nil, st, fnName + "@" + String(idx) + ": frame-derived address escapes into an XMM register")
-    } else if (mkind == 2 && Int64(fpm.count) > 0 && (xavFpmTcPtrLoadP(fpm, base, disp, width)) != nil) {
-        return (nil, st, fnName + "@" + String(idx) + ": thread-context address escapes into an XMM register")
-    } else if (mkind == 2 &&
-        Int64(fpm.count) > 0 &&
-        ((xavAmirLlblRegP(fpm, base)) != nil ||
-            (xavTcHandlerLoadP(xavFpmTcProv(fpm, base), disp, width)) != nil)) {
-        return (nil, st, fnName + "@" + String(idx) + ": local code label escapes into an XMM register")
-    } else if ((op == 196 || op == 197 || op == 210) &&
-        xavAmirXidxTaintP(fpm, rsp, framed, xavI2(ins), xavI3(ins))) {
-        return (nil, st, fnName + "@" + String(idx) + ": frame, thread-context or code-label word escapes into an XMM register")
-    } else if (isSibWr != nil && be != nil) {
-        return (nil, st, fnName + "@" + String(idx) + ": forbidden SIB store via " + xavRegName(base))
-    } else if (isSibWr != nil && (xavFpBaseEa(xavI2(ins), rsp, framed, fpm)) != nil) {
-        return (nil, st, fnName + "@" + String(idx) + ": forbidden SIB store with frame-derived index")
-    } else if (isBd != nil && !(framed != nil) && fb != nil && fea < rsp) {
-        return (nil, st, fnName + "@" + String(idx) + ": unframed access [" + xavRegName(base) + "+" + String(disp) + "] below rsp")
-    } else if (isBd != nil &&
-        !(framed != nil) &&
-        isWr != nil &&
-        fb != nil &&
-        (rbpSaved != nil ? (fea + width) > -8 : (fea + width) > 0)) {
-        return (nil, st, fnName + "@" + String(idx) + ": unframed write overlaps saved rbp/caller frame")
-    } else if (isBd != nil && !(framed != nil) && isWr != nil && base == 5) {
-        return (nil, st, fnName + "@" + String(idx) + ": unframed write through caller [rbp+" + String(disp) + "]")
-    } else if (isBd != nil &&
-        !(framed != nil) &&
-        isWr != nil &&
-        fb != nil &&
-        soffs != nil &&
-        (xavAmirSoffsOverlapP(soffs, fea, fea + width)) != nil) {
-        return (nil, st, fnName + "@" + String(idx) + ": R3/R4 write overwrites saved callee-saved register slot")
-    } else if (isBd != nil &&
-        !(framed != nil) &&
-        (mkind == 1 || mkind == 2) &&
-        fb != nil &&
-        soffs != nil &&
-        (xavAmirSoffsR1213OverlapP(soffs, fea, fea + width)) != nil) {
-        return (nil, st, fnName + "@" + String(idx) + ": R4 violation: unframed read of saved heap-register slot")
-    } else if ((mkind == 1 || mkind == 2 || mkind == 6) &&
-        !(xavAmirNhrStackReadErr(
-            ins,
-            mkind,
-            base,
-            disp,
-            width,
-            be,
-            rsp,
-            framed,
-            rbpSaved,
-            soffs,
-            fpm,
-            rtTbls,
-            fnName
-        ) == "")) {
-        return (nil, st, fnName + "@" + String(idx) + ": " + xavAmirNhrStackReadErr(
-            ins,
-            mkind,
-            base,
-            disp,
-            width,
-            be,
-            rsp,
-            framed,
-            rbpSaved,
-            soffs,
-            fpm,
-            rtTbls,
-            fnName
-        ))
-    } else if (isWr != nil && be == "raw") {
-        return (nil, st, fnName + "@" + String(idx) + ": store through frame-derived address of unknown offset")
-    } else if (isBd != nil && framed != nil && fb != nil && fea < rsp) {
-        return (nil, st, fnName + "@" + String(idx) + ": frame access below current rsp")
-    } else if (isBd != nil && framed != nil && isWr != nil && fb != nil && rbpEnd > -8) {
-        return (nil, st, fnName + "@" + String(idx) + ": R3/R4 write overlaps protected frame header/retaddr [rbp-8..+inf)")
-    } else if (isBd != nil &&
-        framed != nil &&
-        isWr != nil &&
-        fb != nil &&
-        !(isUncountedCsSave != nil) &&
-        (xavAmirSoffsOverlapP(soffs, rbpOff, rbpEnd)) != nil) {
-        return (nil, st, fnName + "@" + String(idx) + ": R3/R4 write overwrites saved callee-saved register slot")
-    } else if (isBd != nil &&
-        framed != nil &&
-        hasPushi != nil &&
-        isFlt != nil &&
-        fb != nil &&
-        nhi > 0 &&
-        rbpOff < -8 &&
-        rbpEnd > gcHi) {
-        return (nil, st, fnName + "@" + String(idx) + ": R2 violation: unboxed float/SIMD write overlaps GC-root slots")
-    } else if (mkind == 2 &&
-        xavAmirLinkLoadP(
-            ins,
-            mkind,
-            base,
-            disp,
-            width,
-            rsp,
-            framed,
-            rbpSaved,
-            fpm,
-            xavAmirFnT2InB(rtTbls, fnName)
-        )) {
-        return (nil, st, fnName + "@" + String(idx) + ": saved frame link escapes into an XMM register")
+            let op0 = ins.0
+            return (op0 == 5 || op0 == 6 || op0 == 76 || op0 == 140)
+        }()) &&
+        ({
+            let cc0 = xavI1(ins)
+            return !(cc0 == "b" || cc0 == "ae")
+        }())) {
+        return (nil, st, fnName + "@" + String(idx) + ": condition code '" + String(xavI1(ins)) + "' reads non-CF flag after bt-rr (op 263)")
     } else {
-        return xavAmirStepRegs(
-            ins,
-            prevIns,
-            prevVk,
-            prevAux,
-            prevNfx,
-            st,
-            fnName,
-            idx,
-            metaNgc,
-            isJtblLast,
-            l2b,
-            rtTbls,
-            codeLbls,
-            rmask,
-            wmask,
-            mkind | ((base << 4) | ((width << 10) | ((isUncountedCsSave != nil ? 65536 : 0)))),
-            disp,
-            be,
-            sw
-        )
+        let op = ins.0
+        let rsp = st[0]
+        let nslots = st[1]
+        let flags = st[2]
+        let rslots = st[6]
+        let soffs = st[7]
+        let fpm = st[10]
+        let framed = xavFlagPm(flags, 1)
+        let hasPushi = xavFlagPm(flags, 2)
+        let rbpSaved = xavFlagPm(flags, 4)
+        let (rmask, wmask, _xrm, _xwm) = xavAmirRwMasks(ins)
+        let (mkind, base, disp, width) = xavAmirMemInfo(ins)
+        let sw = ((rmask & 65535) | ((wmask & 65535) << 16)) | (((need & 3) << 32) | 17179869184)
+        let isWr = (mkind == 3 || mkind == 4 || mkind == 5)
+        let isFlt = mkind == 5
+        let isSibWr = mkind == 7
+        let isBd = (mkind >= 1 && mkind <= 5)
+        let be = ((isBd != nil || isSibWr != nil) ? xavFpBaseEa(base, rsp, framed, fpm) : nil)
+        let fb = numberp(be)
+        let fea = (fb != nil ? be + disp : 0)
+        let rbpOff = fea + 8
+        let rbpEnd = rbpOff + width
+        let gcLo = -8 * (nslots + 1)
+        let nhi = (xavHi(flags) > nslots ? xavHi(flags) : nslots)
+        let gcHi = -8 * (nhi + 1)
+        let isUncountedCsSave = (framed != nil &&
+            hasPushi != nil &&
+            nslots == 0 &&
+            op == 3 &&
+            base == 5 &&
+            disp < 0 &&
+            ({
+                let sreg = xavI3(ins)
+                return ((!(xavAmirCsSavedBit(sreg) == 0) &&
+                        !((xavFlagPm(flags, xavAmirCsSavedBit(sreg))) != nil) &&
+                        !((xavFlagPm(flags, xavAmirCsDirtyBit(sreg))) != nil)) ||
+                    ((sreg == 12 || sreg == 13) &&
+                        disp == xavAmirNhrExpOff(fpm, sreg) &&
+                        !(disp == 0) &&
+                        !((xavAmirNhrSavedP(fpm, sreg)) != nil) &&
+                        !((xavAmirNhrRegDirtyP(fpm, sreg)) != nil)))
+            }()))
+        if (op == 46 || op == 47 || op == 48 || op == 49 || op == 50) {
+            return (nil, st, fnName + "@" + String(idx) + ": data pseudo-op " + String(op) + " reached by control flow")
+        } else if (op == 142 && xavI1(ins) == 5 && xavI2(ins) == -8) {
+            let (cok, cst, cerr) = xavAmirCountStore(ins, st, fnName, idx)
+            if cok != nil {
+                return (true, xavAmirStFin(ins, prevIns, st, sw, l2b, codeLbls, cst), nil)
+            } else {
+                return (nil, cst, cerr)
+            }
+        } else if ((xavFlagPm(flags, 1024)) != nil &&
+            framed != nil &&
+            (mkind == 1 || mkind == 2 || op == 72 || op == 73 || op == 74) &&
+            fb != nil &&
+            metaNgc > 0 &&
+            (xavAmirUninitGcReadP(rslots, rbpOff, width, metaNgc)) != nil) {
+            return (nil, st, fnName + "@" + String(idx) + ": read of a GC slot never written or left unscanned across a GC call")
+        } else if ((xavFlagPm(flags, 1024)) != nil &&
+            framed != nil &&
+            op == 19 &&
+            metaNgc > 0 &&
+            (xavAmirUninitGcReadP(rslots, rsp + 8, 8, metaNgc)) != nil) {
+            return (nil, st, fnName + "@" + String(idx) + ": read of a GC slot never written or left unscanned across a GC call")
+        } else if ((xavFlagPm(flags, 1024)) != nil &&
+            framed != nil &&
+            metaNgc > 0 &&
+            (xavAmirUncountedGcAddrOff(ins, rsp, framed, fpm, metaNgc, gcLo)) != nil) {
+            let loff = xavAmirUncountedGcAddrOff(ins, rsp, framed, fpm, metaNgc, gcLo)
+            return (nil, st, fnName + "@" + String(idx) + ": address of GC slot [rbp" + String(loff) + "] escapes outside the counted window (nslots=" + String(nslots) + ")")
+        } else if (mkind == 2 && Int64(fpm.count) > 0 && (xavFpmTcStackLoadP(fpm, base, disp, width)) != nil) {
+            return (nil, st, fnName + "@" + String(idx) + ": frame-derived address escapes into an XMM register")
+        } else if (mkind == 2 && Int64(fpm.count) > 0 && (xavFpmTcPtrLoadP(fpm, base, disp, width)) != nil) {
+            return (nil, st, fnName + "@" + String(idx) + ": thread-context address escapes into an XMM register")
+        } else if (mkind == 2 &&
+            Int64(fpm.count) > 0 &&
+            ((xavAmirLlblRegP(fpm, base)) != nil ||
+                (xavTcHandlerLoadP(xavFpmTcProv(fpm, base), disp, width)) != nil)) {
+            return (nil, st, fnName + "@" + String(idx) + ": local code label escapes into an XMM register")
+        } else if ((op == 196 || op == 197 || op == 210) &&
+            xavAmirXidxTaintP(fpm, rsp, framed, xavI2(ins), xavI3(ins))) {
+            return (nil, st, fnName + "@" + String(idx) + ": frame, thread-context or code-label word escapes into an XMM register")
+        } else if (isSibWr != nil && be != nil) {
+            return (nil, st, fnName + "@" + String(idx) + ": forbidden SIB store via " + xavRegName(base))
+        } else if (isSibWr != nil && (xavFpBaseEa(xavI2(ins), rsp, framed, fpm)) != nil) {
+            return (nil, st, fnName + "@" + String(idx) + ": forbidden SIB store with frame-derived index")
+        } else if (isBd != nil && !(framed != nil) && fb != nil && fea < rsp) {
+            return (nil, st, fnName + "@" + String(idx) + ": unframed access [" + xavRegName(base) + "+" + String(disp) + "] below rsp")
+        } else if (isBd != nil &&
+            !(framed != nil) &&
+            isWr != nil &&
+            fb != nil &&
+            (rbpSaved != nil ? (fea + width) > -8 : (fea + width) > 0)) {
+            return (nil, st, fnName + "@" + String(idx) + ": unframed write overlaps saved rbp/caller frame")
+        } else if (isBd != nil && !(framed != nil) && isWr != nil && base == 5) {
+            return (nil, st, fnName + "@" + String(idx) + ": unframed write through caller [rbp+" + String(disp) + "]")
+        } else if (isBd != nil &&
+            !(framed != nil) &&
+            isWr != nil &&
+            fb != nil &&
+            soffs != nil &&
+            (xavAmirSoffsOverlapP(soffs, fea, fea + width)) != nil) {
+            return (nil, st, fnName + "@" + String(idx) + ": R3/R4 write overwrites saved callee-saved register slot")
+        } else if (isBd != nil &&
+            !(framed != nil) &&
+            (mkind == 1 || mkind == 2) &&
+            fb != nil &&
+            soffs != nil &&
+            (xavAmirSoffsR1213OverlapP(soffs, fea, fea + width)) != nil) {
+            return (nil, st, fnName + "@" + String(idx) + ": R4 violation: unframed read of saved heap-register slot")
+        } else if ((mkind == 1 || mkind == 2 || mkind == 6) &&
+            !(xavAmirNhrStackReadErr(
+                ins,
+                mkind,
+                base,
+                disp,
+                width,
+                be,
+                rsp,
+                framed,
+                rbpSaved,
+                soffs,
+                fpm,
+                rtTbls,
+                fnName
+            ) == "")) {
+            return (nil, st, fnName + "@" + String(idx) + ": " + xavAmirNhrStackReadErr(
+                ins,
+                mkind,
+                base,
+                disp,
+                width,
+                be,
+                rsp,
+                framed,
+                rbpSaved,
+                soffs,
+                fpm,
+                rtTbls,
+                fnName
+            ))
+        } else if (isWr != nil && be == "raw") {
+            return (nil, st, fnName + "@" + String(idx) + ": store through frame-derived address of unknown offset")
+        } else if (isBd != nil && framed != nil && fb != nil && fea < rsp) {
+            return (nil, st, fnName + "@" + String(idx) + ": frame access below current rsp")
+        } else if (isBd != nil && framed != nil && isWr != nil && fb != nil && rbpEnd > -8) {
+            return (nil, st, fnName + "@" + String(idx) + ": R3/R4 write overlaps protected frame header/retaddr [rbp-8..+inf)")
+        } else if (isBd != nil &&
+            framed != nil &&
+            isWr != nil &&
+            fb != nil &&
+            !(isUncountedCsSave != nil) &&
+            (xavAmirSoffsOverlapP(soffs, rbpOff, rbpEnd)) != nil) {
+            return (nil, st, fnName + "@" + String(idx) + ": R3/R4 write overwrites saved callee-saved register slot")
+        } else if (isBd != nil &&
+            framed != nil &&
+            hasPushi != nil &&
+            isFlt != nil &&
+            fb != nil &&
+            nhi > 0 &&
+            rbpOff < -8 &&
+            rbpEnd > gcHi) {
+            return (nil, st, fnName + "@" + String(idx) + ": R2 violation: unboxed float/SIMD write overlaps GC-root slots")
+        } else if (mkind == 2 &&
+            xavAmirLinkLoadP(
+                ins,
+                mkind,
+                base,
+                disp,
+                width,
+                rsp,
+                framed,
+                rbpSaved,
+                fpm,
+                xavAmirFnT2InB(rtTbls, fnName)
+            )) {
+            return (nil, st, fnName + "@" + String(idx) + ": saved frame link escapes into an XMM register")
+        } else {
+            return xavAmirStepRegs(
+                ins,
+                prevIns,
+                prevVk,
+                prevAux,
+                prevNfx,
+                st,
+                fnName,
+                idx,
+                metaNgc,
+                isJtblLast,
+                l2b,
+                rtTbls,
+                codeLbls,
+                rmask,
+                wmask,
+                mkind | ((base << 4) | ((width << 10) | ((isUncountedCsSave != nil ? 65536 : 0)))),
+                disp,
+                be,
+                sw
+            )
+        }
     }
 }
 
@@ -2928,6 +2957,7 @@ func xavAmirExecBlk(_ idx: Int64, _ end: Int64, _ imap: XaiInstVec, _ st: XaiAmi
         let curAux = st[8]
         let curNfx = st[9]
         if (!((xavFlagPm(st[2], 512)) != nil) &&
+            (st[13] & 144115188075855872) == 0 &&
             (op == 0 ||
                 op == 75 ||
                 op == 191 ||
@@ -4313,8 +4343,8 @@ private func xavAmirPreInsts(_ insts: Any?, _ idx: Int64, _ fname: String, _ cod
     } else {
         let ins = insts.0
         let alen = (pairp(ins) ? xavListLen(ins) : -1)
-        if !(alen > 0 && numberp(ins.0) && ins.0 >= 0 && ins.0 <= 262) {
-            return (fname + "@" + String(idx) + ": malformed IR instruction (expected a proper list headed by an opcode 0..262): " + String(ins), codeLbls, owners, dupErr, ll)
+        if !(alen > 0 && numberp(ins.0) && ins.0 >= 0 && ins.0 <= 263) {
+            return (fname + "@" + String(idx) + ": malformed IR instruction (expected a proper list headed by an opcode 0..263): " + String(ins), codeLbls, owners, dupErr, ll)
         } else if (!(ins.0 == 0) || alen < 2) {
             return xavAmirPreInsts(insts.1, idx + 1, fname, codeLbls, owners, dupErr, ll)
         } else {

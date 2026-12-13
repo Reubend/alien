@@ -734,7 +734,7 @@ fun xavBuildEncCodeIr(): List<Any?> {
         20L(100000L),
         20L(-100000L)
     )
-    val a_23 = xavGenRrOps(listOf(22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L), rrPairs, a_22)
+    val a_23 = xavGenRrOps(listOf(22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 37L, 263L), rrPairs, a_22)
     val a_24 = xavGenAluriOps(
         listOf(34L, 35L, 36L),
         listOf(0L, 1L, 8L, 12L, 15L),

@@ -99,6 +99,9 @@
       (20 (fxor live 16))
       ((22 28)
        (fxor (fxand live 65535) (fxor (fxshl 1 (cadr ins)) (fxshl 1 (nth 2 ins)))))
+      ;; `op 263` (`bt-rr`) defines ONLY CF (ZF is unaffected), so never clear bit 16 (RFLAGS)!
+      (263
+       (fxor live (fxor (fxshl 1 (cadr ins)) (fxshl 1 (nth 2 ins)))))
       ((23 24 25 26)
        (fxor (fxand live 65535) (fxor (fxshl 1 (cadr ins)) (fxshl 1 (nth 2 ins)))))
       ((27 163)
@@ -204,6 +207,8 @@
         ((22 23 24 25 26 28)
          (xa-be-x64-lv-body-ud rem (fxor (fxand u 65535) (fxor (fxshl 1 (cadr ins)) (fxshl 1 (nth 2 ins))))
            (fxor k 65536) call-arity-m))
+        (263
+         (xa-be-x64-lv-body-ud rem (fxor u (fxor (fxshl 1 (cadr ins)) (fxshl 1 (nth 2 ins)))) k call-arity-m))
         ((27 163)
          (let ((d (cadr ins)) (s (nth 2 ins)))
            (if (fx= d s)
@@ -646,7 +651,7 @@
 (def xa-be-x64-lv-sc-rw-mask (ins off)
   (let ((op (car ins)))
     (case op
-      ((1 22 23 24 25 26 27 28 37 56 77 163) (fxor (fxshl 1 (nth 1 ins)) (fxshl 1 (nth 2 ins))))
+      ((1 22 23 24 25 26 27 28 263 37 56 77 163) (fxor (fxshl 1 (nth 1 ins)) (fxshl 1 (nth 2 ins))))
       ((4 10 11 12 13 15 16 31 32 33 34 35 36 61 62 70 141) (fxshl 1 (nth 1 ins)))
       ((71) (fxshl 1 (nth 2 ins)))
       ((150) 0)
@@ -837,7 +842,7 @@
 ;; Return the 16-bit GPR read/write mask for a straight-line instruction with no implicit GPRs, or -1 otherwise.
 (def xa-be-x64-lv-straight-rw-mask (ins)
   (case (car ins)
-    ((1 2 14 22 23 24 25 26 27 28 37 38 56 69 77 78 189 135 139 143 245 261 163)
+    ((1 2 14 22 23 24 25 26 27 28 263 37 38 56 69 77 78 189 135 139 143 245 261 163)
      (fxor (fxshl 1 (nth 1 ins)) (fxshl 1 (nth 2 ins))))
     ((4 10 11 12 13 15 16 31 32 33 34 35 36 61 62 70 80 84 93 96 98 107 115 122 128 132 137 183 138 207 141 142 151)
      (fxshl 1 (nth 1 ins)))
@@ -1318,7 +1323,7 @@
                  (or (and (fx>= (nth 2 o0) 0) (fx<= (nth 2 o0) 127)) (and (not (fx= s 0)) (xa-be-x64-i32-fits (nth 2 o0)))))
           (list 13 s (nth 2 o0))
           nil))
-    ((22 28) (if (and r-dead-p (or (fx= (nth 1 o0) r) (fx= (nth 2 o0) r)))
+    ((22 28 263) (if (and r-dead-p (or (fx= (nth 1 o0) r) (fx= (nth 2 o0) r)))
                (list o0-op (if (fx= (nth 1 o0) r) s (nth 1 o0)) (if (fx= (nth 2 o0) r) s (nth 2 o0)))
                nil))
     ((2 14 38 135 143 245 261)
@@ -1760,7 +1765,7 @@
     (let* ((x (car rem)) (op (car x)))
       (cond
         ((and (fx= op 3) (fx= (nth 1 x) 5) (fx= (nth 2 x) off) (fx= (nth 3 x) r)) t)
-        ((or (fx= op 5) (fx= op 6) (fx= op 10) (fx= op 13) (fx= op 22) (fx= op 28)
+        ((or (fx= op 5) (fx= op 6) (fx= op 10) (fx= op 13) (fx= op 22) (fx= op 28) (fx= op 263)
              (and (or (fx= op 1) (fx= op 2) (fx= op 4) (fx= op 14) (fx= op 38) (fx= op 135)) (not (fx= (nth 1 x) r))))
          (xa-be-x64-lv-has-prior-spill-p r off (cdr rem) (fx- fuel 1)))
         (t nil)))))

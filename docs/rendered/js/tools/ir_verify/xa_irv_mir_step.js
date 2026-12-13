@@ -72,6 +72,15 @@ function xavAmirStepFpmInline(ins, prevIns, op, rsp, framed, fpm, bare, l2b, rma
  */
 /** @param {readonly unknown[]} ins @param {XaiAmirSt} st @param {bigint} sw @param {XaiStrIntMap} l2b @param {XaiStrSet} codeLbls @param {bigint} rsp @param {bigint} nslots @param {bigint} flags @param {bigint} amask @param {bigint} r12b @param {bigint} vk @param {XaiRslotsMap} rslots @param {bigint} aux @param {bigint} nfx @param {XaiFpMap} fpm @param {XaiIntIntMap} ubnds @param {bigint} um @param {bigint} cd @returns {XaiAmirSt} */
 function xavAmirMkStf(ins, prevIns, st, sw, l2b, codeLbls, rsp, nslots, flags, amask, r12b, vk, rslots, soffs, aux, nfx, fpm, ubnds, um, cd) {
+  const opF = head(ins);
+  const cd_2 = ((opF === 263n) ? (cd | 144115188075855872n) : ((((opF >= 10n) && (opF <= 13n)) ||
+    ((opF >= 22n) && (opF <= 33n)) ||
+    (opF === 9n) ||
+    (opF === 59n) ||
+    (opF === 61n) ||
+    (opF === 69n) ||
+    (opF === 91n) ||
+    (opF === 163n)) ? (cd & (144115188075855872n ^ -1n)) : cd));
   const m = (al_truthy(xavFpmBareP(fpm)) ? 0n : (al_map_get_or(fpm, 36n, 0n) | al_map_get_or(fpm, 37n, 0n)));
   if (((m === 0n) && ((sw & 12884901888n) === 0n))) {
     if ((((sw & 17179869184n) === 0n) &&
@@ -81,7 +90,7 @@ function xavAmirMkStf(ins, prevIns, st, sw, l2b, codeLbls, rsp, nslots, flags, a
       (flags === al_at(st, 2n)) &&
       al_eq(fpm, al_at(st, 10n)) &&
       al_eq(rslots, al_at(st, 6n)) &&
-      (cd === al_at(st, 13n)) &&
+      (cd_2 === al_at(st, 13n)) &&
       (amask === al_at(st, 3n)) &&
       (r12b === al_at(st, 4n)) &&
       (nfx === al_at(st, 9n)) &&
@@ -105,7 +114,7 @@ function xavAmirMkStf(ins, prevIns, st, sw, l2b, codeLbls, rsp, nslots, flags, a
         fpm,
         ubnds,
         um,
-        cd,
+        cd_2,
         al_at(st, 14n),
         al_at(st, 15n),
         al_at(st, 16n),
@@ -117,7 +126,7 @@ function xavAmirMkStf(ins, prevIns, st, sw, l2b, codeLbls, rsp, nslots, flags, a
     const vk1 = ((m === 0n) ? vk : xavVkClobberMaskLoop(vk, m, 0n));
     const aux1 = ((m === 0n) ? aux : xavAmirPackAux((aux & keep), ((aux >> 16n) & keep), ((aux >> 32n) & keep)));
     const nfx1 = ((m === 0n) ? nfx : (nfx & keep));
-    const cd1 = ((m === 0n) ? cd : xavCdClrPtr60(cd, m));
+    const cd1 = ((m === 0n) ? cd_2 : xavCdClrPtr60(cd_2, m));
     const [ub1, um1] = (((sw & 4294967296n) === 0n) ? [ubnds, um] : xavUbndStepInst(ins, ubnds, um));
     const [a, b, cm, ce] = (
   ((sw & 8589934592n) === 0n)
@@ -320,182 +329,197 @@ function xavAmirLinkTaintFpm(f, ins, op, mkind, base, disp, width, rsp, framed, 
  */
 /** @param {readonly unknown[]} ins @param {bigint} prevVk @param {bigint} prevAux @param {bigint} prevNfx @param {XaiAmirSt} st @param {string} fnName @param {bigint} idx @param {boolean} isJtblLast @param {XaiStrIntMap} l2b @param {unknown} rtTbls @param {XaiStrSet} codeLbls @param {bigint} need */
 function xavAmirStepInst(ins, prevIns, prevVk, prevAux, prevNfx, st, fnName, idx, metaNgc, isJtblLast, l2b, rtTbls, codeLbls, need) {
-  const op = head(ins);
-  const rsp = al_at(st, 0n);
-  const nslots = al_at(st, 1n);
-  const flags = al_at(st, 2n);
-  const rslots = al_at(st, 6n);
-  const soffs = al_at(st, 7n);
-  const fpm = al_at(st, 10n);
-  const framed = xavFlagPm(flags, 1n);
-  const hasPushi = xavFlagPm(flags, 2n);
-  const rbpSaved = xavFlagPm(flags, 4n);
-  const [rmask, wmask, _xrm, _xwm] = xavAmirRwMasks(ins);
-  const [mkind, base, disp, width] = xavAmirMemInfo(ins);
-  const sw = (((rmask & 65535n) | al_wrap(((wmask & 65535n) << 16n))) | (al_wrap(((need & 3n) << 32n)) | 17179869184n));
-  const isWr = (al_bool((mkind === 3n)) || (al_bool((mkind === 4n)) || al_bool((mkind === 5n))));
-  const isFlt = al_bool((mkind === 5n));
-  const isSibWr = al_bool((mkind === 7n));
-  const isBd = (al_bool((mkind >= 1n)) && al_bool((mkind <= 5n)));
-  const be = ((al_truthy(isBd) || al_truthy(isSibWr)) ? xavFpBaseEa(base, rsp, framed, fpm) : null);
-  const fb = numberp(be);
-  const fea = (al_truthy(fb) ? al_wrap((be + disp)) : 0n);
-  const rbpOff = al_wrap((fea + 8n));
-  const rbpEnd = al_wrap((rbpOff + width));
-  const gcLo = al_wrap((-8n * al_wrap((nslots + 1n))));
-  const nhi = ((xavHi(flags) > nslots) ? xavHi(flags) : nslots);
-  const gcHi = al_wrap((-8n * al_wrap((nhi + 1n))));
-  const isUncountedCsSave = (
-    al_truthy(framed)
-      ? (
-        al_truthy(hasPushi)
-          ? (
-            (nslots === 0n)
-              ? (
-                (op === 3n)
-                  ? (
-                    (base === 5n)
-                      ? (
-                        (disp < 0n)
-                          ? (() => {
-                            const sreg = xavI3(ins);
-                            return (
-                              (
-                                al_bool((!(xavAmirCsSavedBit(sreg) === 0n))) &&
+  if (((!((al_at(st, 13n) & 144115188075855872n) === 0n)) &&
+    al_truthy((() => {
+      const op0 = head(ins);
+      return (
+        al_bool((op0 === 5n)) ||
+        (al_bool((op0 === 6n)) || (al_bool((op0 === 76n)) || al_bool((op0 === 140n))))
+      );
+    })()) &&
+    al_truthy((() => {
+      const cc0 = xavI1(ins);
+      return al_bool((!(al_equal(cc0, "b") || al_equal(cc0, "ae"))));
+    })()))) {
+    return [null, st, (fnName + "@" + al_str(idx) + ": condition code '" + al_str(xavI1(ins)) + "' reads non-CF flag after bt-rr (op 263)")];
+  } else {
+    const op = head(ins);
+    const rsp = al_at(st, 0n);
+    const nslots = al_at(st, 1n);
+    const flags = al_at(st, 2n);
+    const rslots = al_at(st, 6n);
+    const soffs = al_at(st, 7n);
+    const fpm = al_at(st, 10n);
+    const framed = xavFlagPm(flags, 1n);
+    const hasPushi = xavFlagPm(flags, 2n);
+    const rbpSaved = xavFlagPm(flags, 4n);
+    const [rmask, wmask, _xrm, _xwm] = xavAmirRwMasks(ins);
+    const [mkind, base, disp, width] = xavAmirMemInfo(ins);
+    const sw = (((rmask & 65535n) | al_wrap(((wmask & 65535n) << 16n))) | (al_wrap(((need & 3n) << 32n)) | 17179869184n));
+    const isWr = (al_bool((mkind === 3n)) || (al_bool((mkind === 4n)) || al_bool((mkind === 5n))));
+    const isFlt = al_bool((mkind === 5n));
+    const isSibWr = al_bool((mkind === 7n));
+    const isBd = (al_bool((mkind >= 1n)) && al_bool((mkind <= 5n)));
+    const be = ((al_truthy(isBd) || al_truthy(isSibWr)) ? xavFpBaseEa(base, rsp, framed, fpm) : null);
+    const fb = numberp(be);
+    const fea = (al_truthy(fb) ? al_wrap((be + disp)) : 0n);
+    const rbpOff = al_wrap((fea + 8n));
+    const rbpEnd = al_wrap((rbpOff + width));
+    const gcLo = al_wrap((-8n * al_wrap((nslots + 1n))));
+    const nhi = ((xavHi(flags) > nslots) ? xavHi(flags) : nslots);
+    const gcHi = al_wrap((-8n * al_wrap((nhi + 1n))));
+    const isUncountedCsSave = (
+      al_truthy(framed)
+        ? (
+          al_truthy(hasPushi)
+            ? (
+              (nslots === 0n)
+                ? (
+                  (op === 3n)
+                    ? (
+                      (base === 5n)
+                        ? (
+                          (disp < 0n)
+                            ? (() => {
+                              const sreg = xavI3(ins);
+                              return (
                                 (
-                                  al_bool((!(al_truthy(xavFlagPm(flags, xavAmirCsSavedBit(sreg)))))) &&
-                                  al_bool((!(al_truthy(xavFlagPm(flags, xavAmirCsDirtyBit(sreg))))))
-                                )
-                              ) ||
-                              (
-                                (al_bool((sreg === 12n)) || al_bool((sreg === 13n))) &&
-                                (
-                                  al_bool((disp === xavAmirNhrExpOff(fpm, sreg))) &&
+                                  al_bool((!(xavAmirCsSavedBit(sreg) === 0n))) &&
                                   (
-                                    al_bool((!(disp === 0n))) &&
+                                    al_bool((!(al_truthy(xavFlagPm(flags, xavAmirCsSavedBit(sreg)))))) &&
+                                    al_bool((!(al_truthy(xavFlagPm(flags, xavAmirCsDirtyBit(sreg))))))
+                                  )
+                                ) ||
+                                (
+                                  (al_bool((sreg === 12n)) || al_bool((sreg === 13n))) &&
+                                  (
+                                    al_bool((disp === xavAmirNhrExpOff(fpm, sreg))) &&
                                     (
-                                      al_bool((!(al_truthy(xavAmirNhrSavedP(fpm, sreg))))) &&
-                                      al_bool((!(al_truthy(xavAmirNhrRegDirtyP(fpm, sreg)))))
+                                      al_bool((!(disp === 0n))) &&
+                                      (
+                                        al_bool((!(al_truthy(xavAmirNhrSavedP(fpm, sreg))))) &&
+                                        al_bool((!(al_truthy(xavAmirNhrRegDirtyP(fpm, sreg)))))
+                                      )
                                     )
                                   )
                                 )
-                              )
-                            );
-                          })()
-                          : null
-                      )
-                      : null
-                  )
-                  : null
-              )
-              : null
-          )
-          : null
-      )
-      : null
-  );
-  if (((op === 46n) || (op === 47n) || (op === 48n) || (op === 49n) || (op === 50n))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": data pseudo-op " + al_str(op) + " reached by control flow")];
-  } else if (((op === 142n) && al_eq(xavI1(ins), 5n) && al_eq(xavI2(ins), -8n))) {
-    const [cok, cst, cerr] = xavAmirCountStore(ins, st, fnName, idx);
-    if (al_truthy(cok)) {
-      return [true, xavAmirStFin(ins, prevIns, st, sw, l2b, codeLbls, cst), null];
+                              );
+                            })()
+                            : null
+                        )
+                        : null
+                    )
+                    : null
+                )
+                : null
+            )
+            : null
+        )
+        : null
+    );
+    if (((op === 46n) || (op === 47n) || (op === 48n) || (op === 49n) || (op === 50n))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": data pseudo-op " + al_str(op) + " reached by control flow")];
+    } else if (((op === 142n) && al_eq(xavI1(ins), 5n) && al_eq(xavI2(ins), -8n))) {
+      const [cok, cst, cerr] = xavAmirCountStore(ins, st, fnName, idx);
+      if (al_truthy(cok)) {
+        return [true, xavAmirStFin(ins, prevIns, st, sw, l2b, codeLbls, cst), null];
+      } else {
+        return [null, cst, cerr];
+      }
+    } else if ((al_truthy(xavFlagPm(flags, 1024n)) &&
+      al_truthy(framed) &&
+      ((mkind === 1n) || (mkind === 2n) || (op === 72n) || (op === 73n) || (op === 74n)) &&
+      al_truthy(fb) &&
+      (metaNgc > 0n) &&
+      al_truthy(xavAmirUninitGcReadP(rslots, rbpOff, width, metaNgc)))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": read of a GC slot never written or left unscanned across a GC call")];
+    } else if ((al_truthy(xavFlagPm(flags, 1024n)) &&
+      al_truthy(framed) &&
+      (op === 19n) &&
+      (metaNgc > 0n) &&
+      al_truthy(xavAmirUninitGcReadP(rslots, al_wrap((rsp + 8n)), 8n, metaNgc)))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": read of a GC slot never written or left unscanned across a GC call")];
+    } else if ((al_truthy(xavFlagPm(flags, 1024n)) &&
+      al_truthy(framed) &&
+      (metaNgc > 0n) &&
+      (!(xavAmirUncountedGcAddrOff(ins, rsp, framed, fpm, metaNgc, gcLo) === null)))) {
+      const loff = xavAmirUncountedGcAddrOff(ins, rsp, framed, fpm, metaNgc, gcLo);
+      return [null, st, (fnName + "@" + al_str(idx) + ": address of GC slot [rbp" + al_str(loff) + "] escapes outside the counted window (nslots=" + al_str(nslots) + ")")];
+    } else if (((mkind === 2n) && (al_len(fpm) > 0n) && al_truthy(xavFpmTcStackLoadP(fpm, base, disp, width)))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": frame-derived address escapes into an XMM register")];
+    } else if (((mkind === 2n) && (al_len(fpm) > 0n) && al_truthy(xavFpmTcPtrLoadP(fpm, base, disp, width)))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": thread-context address escapes into an XMM register")];
+    } else if (((mkind === 2n) &&
+      (al_len(fpm) > 0n) &&
+      (al_truthy(xavAmirLlblRegP(fpm, base)) ||
+        al_truthy(xavTcHandlerLoadP(xavFpmTcProv(fpm, base), disp, width))))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": local code label escapes into an XMM register")];
+    } else if ((((op === 196n) || (op === 197n) || (op === 210n)) &&
+      al_truthy(xavAmirXidxTaintP(fpm, rsp, framed, xavI2(ins), xavI3(ins))))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": frame, thread-context or code-label word escapes into an XMM register")];
+    } else if ((al_truthy(isSibWr) && (!(be === null)))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": forbidden SIB store via " + xavRegName(base))];
+    } else if ((al_truthy(isSibWr) && (!(xavFpBaseEa(xavI2(ins), rsp, framed, fpm) === null)))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": forbidden SIB store with frame-derived index")];
+    } else if ((al_truthy(isBd) && (!al_truthy(framed)) && al_truthy(fb) && (fea < rsp))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": unframed access [" + xavRegName(base) + "+" + al_str(disp) + "] below rsp")];
+    } else if ((al_truthy(isBd) &&
+      (!al_truthy(framed)) &&
+      al_truthy(isWr) &&
+      al_truthy(fb) &&
+      al_truthy((
+        al_truthy(rbpSaved)
+          ? al_bool((al_wrap((fea + width)) > -8n))
+          : al_bool((al_wrap((fea + width)) > 0n))
+      )))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": unframed write overlaps saved rbp/caller frame")];
+    } else if ((al_truthy(isBd) && (!al_truthy(framed)) && al_truthy(isWr) && (base === 5n))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": unframed write through caller [rbp+" + al_str(disp) + "]")];
+    } else if ((al_truthy(isBd) &&
+      (!al_truthy(framed)) &&
+      al_truthy(isWr) &&
+      al_truthy(fb) &&
+      (!(soffs === null)) &&
+      al_truthy(xavAmirSoffsOverlapP(soffs, fea, al_wrap((fea + width)))))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": R3/R4 write overwrites saved callee-saved register slot")];
+    } else if ((al_truthy(isBd) &&
+      (!al_truthy(framed)) &&
+      ((mkind === 1n) || (mkind === 2n)) &&
+      al_truthy(fb) &&
+      (!(soffs === null)) &&
+      al_truthy(xavAmirSoffsR1213OverlapP(soffs, fea, al_wrap((fea + width)))))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": R4 violation: unframed read of saved heap-register slot")];
+    } else if ((((mkind === 1n) || (mkind === 2n) || (mkind === 6n)) &&
+      (!(al_equal(xavAmirNhrStackReadErr(ins, mkind, base, disp, width, be, rsp, framed, rbpSaved, soffs, fpm, rtTbls, fnName), ""))))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": " + xavAmirNhrStackReadErr(ins, mkind, base, disp, width, be, rsp, framed, rbpSaved, soffs, fpm, rtTbls, fnName))];
+    } else if ((al_truthy(isWr) && al_eq(be, sym("raw")))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": store through frame-derived address of unknown offset")];
+    } else if ((al_truthy(isBd) && al_truthy(framed) && al_truthy(fb) && (fea < rsp))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": frame access below current rsp")];
+    } else if ((al_truthy(isBd) && al_truthy(framed) && al_truthy(isWr) && al_truthy(fb) && (rbpEnd > -8n))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": R3/R4 write overlaps protected frame header/retaddr [rbp-8..+inf)")];
+    } else if ((al_truthy(isBd) &&
+      al_truthy(framed) &&
+      al_truthy(isWr) &&
+      al_truthy(fb) &&
+      (!al_truthy(isUncountedCsSave)) &&
+      al_truthy(xavAmirSoffsOverlapP(soffs, rbpOff, rbpEnd)))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": R3/R4 write overwrites saved callee-saved register slot")];
+    } else if ((al_truthy(isBd) &&
+      al_truthy(framed) &&
+      al_truthy(hasPushi) &&
+      al_truthy(isFlt) &&
+      al_truthy(fb) &&
+      (nhi > 0n) &&
+      (rbpOff < -8n) &&
+      (rbpEnd > gcHi))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": R2 violation: unboxed float/SIMD write overlaps GC-root slots")];
+    } else if (((mkind === 2n) &&
+      al_truthy(xavAmirLinkLoadP(ins, mkind, base, disp, width, rsp, framed, rbpSaved, fpm, xavAmirFnT2InB(rtTbls, fnName))))) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": saved frame link escapes into an XMM register")];
     } else {
-      return [null, cst, cerr];
+      return xavAmirStepRegs(ins, prevIns, prevVk, prevAux, prevNfx, st, fnName, idx, metaNgc, isJtblLast, l2b, rtTbls, codeLbls, rmask, wmask, (mkind | (al_wrap((base << 4n)) | (al_wrap((width << 10n)) | (al_truthy(isUncountedCsSave) ? 65536n : 0n)))), disp, be, sw);
     }
-  } else if ((al_truthy(xavFlagPm(flags, 1024n)) &&
-    al_truthy(framed) &&
-    ((mkind === 1n) || (mkind === 2n) || (op === 72n) || (op === 73n) || (op === 74n)) &&
-    al_truthy(fb) &&
-    (metaNgc > 0n) &&
-    al_truthy(xavAmirUninitGcReadP(rslots, rbpOff, width, metaNgc)))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": read of a GC slot never written or left unscanned across a GC call")];
-  } else if ((al_truthy(xavFlagPm(flags, 1024n)) &&
-    al_truthy(framed) &&
-    (op === 19n) &&
-    (metaNgc > 0n) &&
-    al_truthy(xavAmirUninitGcReadP(rslots, al_wrap((rsp + 8n)), 8n, metaNgc)))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": read of a GC slot never written or left unscanned across a GC call")];
-  } else if ((al_truthy(xavFlagPm(flags, 1024n)) &&
-    al_truthy(framed) &&
-    (metaNgc > 0n) &&
-    (!(xavAmirUncountedGcAddrOff(ins, rsp, framed, fpm, metaNgc, gcLo) === null)))) {
-    const loff = xavAmirUncountedGcAddrOff(ins, rsp, framed, fpm, metaNgc, gcLo);
-    return [null, st, (fnName + "@" + al_str(idx) + ": address of GC slot [rbp" + al_str(loff) + "] escapes outside the counted window (nslots=" + al_str(nslots) + ")")];
-  } else if (((mkind === 2n) && (al_len(fpm) > 0n) && al_truthy(xavFpmTcStackLoadP(fpm, base, disp, width)))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": frame-derived address escapes into an XMM register")];
-  } else if (((mkind === 2n) && (al_len(fpm) > 0n) && al_truthy(xavFpmTcPtrLoadP(fpm, base, disp, width)))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": thread-context address escapes into an XMM register")];
-  } else if (((mkind === 2n) &&
-    (al_len(fpm) > 0n) &&
-    (al_truthy(xavAmirLlblRegP(fpm, base)) ||
-      al_truthy(xavTcHandlerLoadP(xavFpmTcProv(fpm, base), disp, width))))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": local code label escapes into an XMM register")];
-  } else if ((((op === 196n) || (op === 197n) || (op === 210n)) &&
-    al_truthy(xavAmirXidxTaintP(fpm, rsp, framed, xavI2(ins), xavI3(ins))))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": frame, thread-context or code-label word escapes into an XMM register")];
-  } else if ((al_truthy(isSibWr) && (!(be === null)))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": forbidden SIB store via " + xavRegName(base))];
-  } else if ((al_truthy(isSibWr) && (!(xavFpBaseEa(xavI2(ins), rsp, framed, fpm) === null)))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": forbidden SIB store with frame-derived index")];
-  } else if ((al_truthy(isBd) && (!al_truthy(framed)) && al_truthy(fb) && (fea < rsp))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": unframed access [" + xavRegName(base) + "+" + al_str(disp) + "] below rsp")];
-  } else if ((al_truthy(isBd) &&
-    (!al_truthy(framed)) &&
-    al_truthy(isWr) &&
-    al_truthy(fb) &&
-    al_truthy((
-      al_truthy(rbpSaved)
-        ? al_bool((al_wrap((fea + width)) > -8n))
-        : al_bool((al_wrap((fea + width)) > 0n))
-    )))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": unframed write overlaps saved rbp/caller frame")];
-  } else if ((al_truthy(isBd) && (!al_truthy(framed)) && al_truthy(isWr) && (base === 5n))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": unframed write through caller [rbp+" + al_str(disp) + "]")];
-  } else if ((al_truthy(isBd) &&
-    (!al_truthy(framed)) &&
-    al_truthy(isWr) &&
-    al_truthy(fb) &&
-    (!(soffs === null)) &&
-    al_truthy(xavAmirSoffsOverlapP(soffs, fea, al_wrap((fea + width)))))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": R3/R4 write overwrites saved callee-saved register slot")];
-  } else if ((al_truthy(isBd) &&
-    (!al_truthy(framed)) &&
-    ((mkind === 1n) || (mkind === 2n)) &&
-    al_truthy(fb) &&
-    (!(soffs === null)) &&
-    al_truthy(xavAmirSoffsR1213OverlapP(soffs, fea, al_wrap((fea + width)))))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": R4 violation: unframed read of saved heap-register slot")];
-  } else if ((((mkind === 1n) || (mkind === 2n) || (mkind === 6n)) &&
-    (!(al_equal(xavAmirNhrStackReadErr(ins, mkind, base, disp, width, be, rsp, framed, rbpSaved, soffs, fpm, rtTbls, fnName), ""))))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": " + xavAmirNhrStackReadErr(ins, mkind, base, disp, width, be, rsp, framed, rbpSaved, soffs, fpm, rtTbls, fnName))];
-  } else if ((al_truthy(isWr) && al_eq(be, sym("raw")))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": store through frame-derived address of unknown offset")];
-  } else if ((al_truthy(isBd) && al_truthy(framed) && al_truthy(fb) && (fea < rsp))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": frame access below current rsp")];
-  } else if ((al_truthy(isBd) && al_truthy(framed) && al_truthy(isWr) && al_truthy(fb) && (rbpEnd > -8n))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": R3/R4 write overlaps protected frame header/retaddr [rbp-8..+inf)")];
-  } else if ((al_truthy(isBd) &&
-    al_truthy(framed) &&
-    al_truthy(isWr) &&
-    al_truthy(fb) &&
-    (!al_truthy(isUncountedCsSave)) &&
-    al_truthy(xavAmirSoffsOverlapP(soffs, rbpOff, rbpEnd)))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": R3/R4 write overwrites saved callee-saved register slot")];
-  } else if ((al_truthy(isBd) &&
-    al_truthy(framed) &&
-    al_truthy(hasPushi) &&
-    al_truthy(isFlt) &&
-    al_truthy(fb) &&
-    (nhi > 0n) &&
-    (rbpOff < -8n) &&
-    (rbpEnd > gcHi))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": R2 violation: unboxed float/SIMD write overlaps GC-root slots")];
-  } else if (((mkind === 2n) &&
-    al_truthy(xavAmirLinkLoadP(ins, mkind, base, disp, width, rsp, framed, rbpSaved, fpm, xavAmirFnT2InB(rtTbls, fnName))))) {
-    return [null, st, (fnName + "@" + al_str(idx) + ": saved frame link escapes into an XMM register")];
-  } else {
-    return xavAmirStepRegs(ins, prevIns, prevVk, prevAux, prevNfx, st, fnName, idx, metaNgc, isJtblLast, l2b, rtTbls, codeLbls, rmask, wmask, (mkind | (al_wrap((base << 4n)) | (al_wrap((width << 10n)) | (al_truthy(isUncountedCsSave) ? 65536n : 0n)))), disp, be, sw);
   }
 }
 
@@ -2755,6 +2779,7 @@ function xavAmirExecBlk(idx, end, imap, st, fnName, metaNgc, isJtbl, jinfo, next
     const curAux = al_at(st, 8n);
     const curNfx = al_at(st, 9n);
     if (((!(al_truthy(xavFlagPm(al_at(st, 2n), 512n)))) &&
+      ((al_at(st, 13n) & 144115188075855872n) === 0n) &&
       ((op === 0n) ||
         (op === 75n) ||
         (op === 191n) ||
@@ -4056,8 +4081,8 @@ function xavAmirPreInsts(insts, idx, fname, codeLbls, owners, dupErr, ll) {
   } else {
     const ins = head(insts);
     const alen = (pairp(ins) ? xavListLen(ins) : -1n);
-    if ((!((alen > 0n) && numberp(head(ins)) && (head(ins) >= 0n) && (head(ins) <= 262n)))) {
-      return [(fname + "@" + al_str(idx) + ": malformed IR instruction (expected a proper list headed by an opcode 0..262): " + al_str(ins)), codeLbls, owners, dupErr, ll];
+    if ((!((alen > 0n) && numberp(head(ins)) && (head(ins) >= 0n) && (head(ins) <= 263n)))) {
+      return [(fname + "@" + al_str(idx) + ": malformed IR instruction (expected a proper list headed by an opcode 0..263): " + al_str(ins)), codeLbls, owners, dupErr, ll];
     } else if (((!(al_eq(head(ins), 0n))) || (alen < 2n))) {
       return xavAmirPreInsts(tail(insts), al_wrap((idx + 1n)), fname, codeLbls, owners, dupErr, ll);
     } else {

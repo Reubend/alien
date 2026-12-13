@@ -6525,7 +6525,8 @@ template <typename A = AlVal>
       (op == int64_t{28}) ||
       (op == int64_t{29}) ||
       (op == int64_t{30}) ||
-      (op == int64_t{37})) {
+      (op == int64_t{37}) ||
+      (op == int64_t{263})) {
       if ((al_head(al_tail(ins)) == d) || (al_nth(int64_t{2}, ins) == d)) {
         return nullptr;
       } else {

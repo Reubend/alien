@@ -3145,7 +3145,11 @@ def xcb_step(c: XaiCfgMap, st, ins, idx: int):
         return xcb_step_shift_k(c, st, ins, idx)
     elif (al_num_eq(op, 57) or al_num_eq(op, 58) or al_num_eq(op, 67)):
         return xcb_step_shift_cl(c, st, ins, idx)
-    elif (al_num_eq(op, 10) or al_num_eq(op, 22) or al_num_eq(op, 13) or al_num_eq(op, 28)):
+    elif (al_num_eq(op, 10) or
+        al_num_eq(op, 22) or
+        al_num_eq(op, 13) or
+        al_num_eq(op, 28) or
+        al_num_eq(op, 263)):
         return xcb_step_cmp(c, st, ins, idx)
     elif (al_num_eq(op, 29) or al_num_eq(op, 30) or al_num_eq(op, 76) or al_num_eq(op, 140)):
         return xcb_step_flag_use(c, st, ins, idx)

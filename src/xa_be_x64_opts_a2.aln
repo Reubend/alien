@@ -736,7 +736,7 @@
 (def- xa-be-x64-nts-mid-ok-p (ins off r)
   (let ((op (car ins)))
     (case op
-      ((10 13 22 28 50 51 79 94 95 114 152 168 191) t)
+      ((10 13 22 28 263 50 51 79 94 95 114 152 168 191) t)
       ((96 115) (not (fx= (nth 1 ins) 5)))
       ((1 4 11 12 14 15 16 23 24 25 26 27 31 32 33 34 35 36 37 38 40 42 44 56 61 62 69 70 77 78
         120 135 137 138 139 141 143 148 163 183 187 189 207 245 246 247 261)
@@ -867,7 +867,7 @@
          (xa-be-x64-lea-cse r1 ref
            (if (or (has ref (nth 1 ins)) (not (xa-be-x64-peep-local-lbl-p (nth 1 ins)))) nil lm)
            (cons ins acc)))
-        ((case op ((5 6 10 13 22 28 51 191 91) t) (else nil))
+        ((case op ((5 6 10 13 22 28 263 51 191 91) t) (else nil))
          (xa-be-x64-lea-cse r1 ref lm (cons ins acc)))
         ((fx= op 14)
          (let ((d (nth 1 ins)) (b (nth 2 ins)) (disp (nth 3 ins)))
@@ -1032,15 +1032,14 @@
         ;; Nothing from the first cold instruction on is rewritten: share that tail.
         (cold1 (cons (xa-rev-prepend acc xs) ref))
         ((and (fx= op 0) (has hdrs (nth 1 ins)))
-         (let* ((lbl (nth 1 ins))
-                (b1 (nth 3 (get hdrs lbl)))
+         (let* ((lbl (nth 1 ins)) (b1 (nth 3 (get hdrs lbl))) (a32 (and (pairp acc) (fx= (car (car acc)) 191)))
                 (s0 (put seen lbl t))
-                (s1 (if (or (has s0 'no-align) (eq (get s0 b1) t)) s0 (put s0 b1 (cons 'b1 lbl)))))
-           (xa-be-x64-dup-back-edges (cdr xs) hdrs s1 cold-first cold1 (cons ins acc) ref)))
-        ((and (fx= op 0) (pairp (get seen (nth 1 ins))) (eq (car (get seen (nth 1 ins))) 'b1)
+                (s1 (if (or (has s0 'no-align) (eq (get s0 b1) t)) s0 (put s0 b1 (cons (if a32 'b1-32 'b1) lbl)))))
+           (xa-be-x64-dup-back-edges (cdr xs) hdrs s1 cold-first cold1 (cons ins (if a32 (cdr acc) acc)) ref)))
+        ((and (fx= op 0) (pairp (get seen (nth 1 ins))) (or (eq (car (get seen (nth 1 ins))) 'b1) (eq (car (get seen (nth 1 ins))) 'b1-32))
               (not (and (pairp acc) (or (fx= (car (car acc)) 51) (fx= (car (car acc)) 191))))
               (xa-be-x64-tight-b1-p (cdr xs) (cdr (get seen (nth 1 ins))) 64))
-         (xa-be-x64-dup-back-edges (cdr xs) hdrs seen cold-first cold1 (cons ins (cons '(51) acc)) ref))
+         (xa-be-x64-dup-back-edges (cdr xs) hdrs seen cold-first cold1 (cons ins (cons (if (eq (car (get seen (nth 1 ins))) 'b1-32) '(191) '(51)) acc)) ref))
         ((and (fx= op 7) (not cold1) (eq (get seen (nth 1 ins)) t))
          (let* ((h (get hdrs (nth 1 ins)))
                 (b1 (nth 3 h))
@@ -1168,7 +1167,7 @@
 (def- xa-be-x64-fcs-write-cs-mask (ins)
   (let ((op (car ins)))
     (case op
-      ((0 3 5 6 7 8 9 10 13 17 18 20 21 22 28 39 41 43 45 50 51 52 63 64 65 66 238 71 75 79 81 82 83 85 86 87 88 89
+      ((0 3 5 6 7 8 9 10 13 17 18 20 21 22 28 263 39 41 43 45 50 51 52 63 64 65 66 238 71 75 79 81 82 83 85 86 87 88 89
         90 91 92 94 95 96 97 98 99 100 101 102 105 106 107 108 109 110 111 112 113 114 115 116 117 118 119 121
         122 123 124 125 126 127 128 129 130 131 133 134 136 142 144 150 151 152 153 154 155 156 157 158 159 160
         161 162 164 165 166 167 168 169 170 171 172 173 174 175 176 178 179 180 181 184 185 186 188 190 191 192 248
@@ -1341,7 +1340,7 @@
   (let ((op (car ins)))
     (case op
       ((0 5 6 7 8 9 20 21 50 51 52 75 150 186 191) (cons t ins))
-      ((1 22 23 24 25 26 27 28 29 30 37 56 69 78 139 189 163)
+      ((1 22 23 24 25 26 27 28 263 29 30 37 56 69 78 139 189 163)
        (cons t (list op (xa-be-x64-fcs-subst-reg (nth 1 ins) dup-m) (xa-be-x64-fcs-subst-reg (nth 2 ins) dup-m))))
       ((2 14 38 135 143 245 261)
        (cons t (list op (xa-be-x64-fcs-subst-reg (nth 1 ins) dup-m) (xa-be-x64-fcs-subst-reg (nth 2 ins) dup-m) (nth 3 ins))))
@@ -1506,7 +1505,7 @@
          ((11 12 31 32 33 34 35 36 57 58 61 62 67 137 138 207 141 183)
           (fxor (xa-be-x64-crf-wk (nth 1 ins) cs) (xa-be-x64-crf-rd (nth 1 ins) cs)))
          ((10 13 63 64 65 66 238 142) (xa-be-x64-crf-rd (nth 1 ins) cs))
-         ((22 28) (fxor (xa-be-x64-crf-rd (nth 1 ins) cs) (xa-be-x64-crf-rd (nth 2 ins) cs)))
+         ((22 28 263) (fxor (xa-be-x64-crf-rd (nth 1 ins) cs) (xa-be-x64-crf-rd (nth 2 ins) cs)))
          ((3 39 136 144 74) (fxor (xa-be-x64-crf-rd (nth 1 ins) cs) (xa-be-x64-crf-rd (nth 3 ins) cs)))
          ((41 43 45 188 190 248)
           (fxor (xa-be-x64-crf-rd (nth 1 ins) cs)
@@ -1648,7 +1647,7 @@
         ((or (fx= op 9) (fx= op 21) (fx= op 10) (fx= op 11) (fx= op 12) (fx= op 13)
              (fx= op 22) (fx= op 23) (fx= op 24) (fx= op 25) (fx= op 26) (fx= op 27) (fx= op 28)
              (fx= op 31) (fx= op 32) (fx= op 33) (fx= op 163)) t)
-        ((or (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 76) (fx= op 140) (fx= op 29) (fx= op 30)) nil)
+        ((or (fx= op 5) (fx= op 6) (fx= op 7) (fx= op 8) (fx= op 76) (fx= op 140) (fx= op 29) (fx= op 30) (fx= op 263)) nil)
         ((or (fx= op 0) (fx= op 1) (fx= op 2) (fx= op 3) (fx= op 4) (fx= op 14) (fx= op 38) (fx= op 39)
              (fx= op 40) (fx= op 41) (fx= op 42) (fx= op 43) (fx= op 44) (fx= op 45) (fx= op 51) (fx= op 186) (fx= op 191)
              (fx= op 135) (fx= op 136) (fx= op 137) (fx= op 142) (fx= op 143) (fx= op 144) (fx= op 148) (fx= op 183)
@@ -1825,7 +1824,7 @@
                           (fx= op 141) (fx= op 142) (fx= op 183))
                       (not (fx= (cadr ins) a)))
                  (and (fx= op 140) (not (fx= (nth 2 ins) a)))
-                 (and (or (fx= op 22) (fx= op 25) (fx= op 26) (fx= op 27) (fx= op 23) (fx= op 24) (fx= op 28) (fx= op 163))
+                 (and (or (fx= op 22) (fx= op 25) (fx= op 26) (fx= op 27) (fx= op 23) (fx= op 24) (fx= op 28) (fx= op 163) (fx= op 263))
                       (not (fx= (cadr ins) a)) (not (fx= (nth 2 ins) a)))
                  (and (or (fx= op 3) (fx= op 39) (fx= op 136) (fx= op 144))
                       (not (fx= (cadr ins) a)) (not (fx= (nth 3 ins) a)))
@@ -2175,7 +2174,7 @@
 (def- xa-be-x64-lv-emg-rw-mask (ins off)
   (let ((op (car ins)))
     (case op
-      ((1 22 23 24 25 26 27 28 37 56 77 163 189) (fxor (fxshl 1 (nth 1 ins)) (fxshl 1 (nth 2 ins))))
+      ((1 22 23 24 25 26 27 28 263 37 56 77 163 189) (fxor (fxshl 1 (nth 1 ins)) (fxshl 1 (nth 2 ins))))
       ((4 10 11 12 16 31 32 33 34 35 36 61 62 141) (fxshl 1 (nth 1 ins)))
       (140 (fxshl 1 (nth 2 ins)))
       (145 (fxor (fxshl 1 (nth 2 ins)) (fxshl 1 (nth 3 ins))))
@@ -2209,7 +2208,7 @@
       ((4 10 11 12 15 16 31 32 33 34 35 36 61 62 141)
        (if (fx= (nth 1 ins) r) (cons op (cons f (cdr (cdr ins)))) ins))
       (140 (if (fx= (nth 2 ins) r) (list 140 (nth 1 ins) f) ins))
-      ((1 22 23 24 25 26 27 28 37 56 163 189)
+      ((1 22 23 24 25 26 27 28 263 37 56 163 189)
        (let ((a (nth 1 ins)) (b (nth 2 ins)))
          (if (or (fx= a r) (fx= b r)) (list op (if (fx= a r) f a) (if (fx= b r) f b)) ins)))
       ((2 14 38 77 135 143 245 261)
@@ -2736,10 +2735,10 @@
          (let ((p (xa-be-x64-lv-prom-local-slot ins out out-lives local-slot-m lbl-to-bid live-in-m call-arity-m ret-mask)))
            (if (null p) nil (list rem (nth 0 p) (nth 1 p) (nth 2 p)))))))
     (4
-     (let ((zt (if (equal (nth 2 ins) 0)
-                 (xa-be-x64-lv-fold-zero-test ins rem out out-lives lbl-to-bid live-in-m call-arity-m ret-mask) nil)))
+     (let ((zt (if (equal (nth 2 ins) 0) (xa-be-x64-lv-fold-zero-test ins rem out out-lives lbl-to-bid live-in-m call-arity-m ret-mask) nil)))
        (if (not (null zt)) zt
-         (xa-be-x64-lv-fold-imm-alu ins rem o0 l0 out out-lives lbl-to-bid live-in-m call-arity-m ret-mask))))
+         (let ((cb (xa-be-x64-lv-fold-cmov-bool ins rem out out-lives lbl-to-bid live-in-m call-arity-m ret-mask)))
+           (if (not (null cb)) cb (xa-be-x64-lv-fold-imm-alu ins rem o0 l0 out out-lives lbl-to-bid live-in-m call-arity-m ret-mask))))))
     ((27 163)
      (if (fx= (nth 1 ins) (nth 2 ins))
        (xa-be-x64-lv-fold-zero-test ins rem out out-lives lbl-to-bid live-in-m call-arity-m ret-mask) nil))
@@ -2811,7 +2810,7 @@
       (4 (let ((d (nth 1 ins))) (if (xa-be-x64-lr-gpr-p d) (list 0 (fxshl 1 d) nil nil nil t) nil)))
       (163 (let ((d (nth 1 ins))) (if (and (fx= d (nth 2 ins)) (xa-be-x64-lr-gpr-p d)) (list 0 (fxshl 1 d) t nil nil t) nil)))
       ((10 13) (let ((r (nth 1 ins))) (if (xa-be-x64-lr-gpr-p r) (list (fxshl 1 r) 0 t nil nil nil) nil)))
-      ((22 28) (let ((a (nth 1 ins)) (b (nth 2 ins)))
+      ((22 28 263) (let ((a (nth 1 ins)) (b (nth 2 ins)))
                  (if (and (xa-be-x64-lr-gpr-p a) (xa-be-x64-lr-gpr-p b)) (list (fxor (fxshl 1 a) (fxshl 1 b)) 0 t nil nil nil) nil)))
       ((11 12 31 32 33 61 62)
        (let ((d (nth 1 ins))) (if (xa-be-x64-lr-gpr-p d) (list (fxshl 1 d) (fxshl 1 d) (not (fx= op 62)) nil nil t) nil)))
@@ -2900,7 +2899,7 @@
         (163 (xa-be-x64-lr-sym-run (cdr xs) (put reg-m (nth 1 ins) '(k 0)) slot-m '(z) wsl))
         (14 (xa-be-x64-lr-sym-run (cdr xs) (put reg-m (nth 1 ins) (list 14 (xa-be-x64-lr-rg reg-m (nth 2 ins)) (nth 3 ins))) slot-m fl wsl))
         ((10 13) (xa-be-x64-lr-sym-run (cdr xs) reg-m slot-m (list op (xa-be-x64-lr-rg reg-m (nth 1 ins)) (nth 2 ins)) wsl))
-        ((22 28) (xa-be-x64-lr-sym-run (cdr xs) reg-m slot-m (list op (xa-be-x64-lr-rg reg-m (nth 1 ins)) (xa-be-x64-lr-rg reg-m (nth 2 ins))) wsl))
+        ((22 28 263) (xa-be-x64-lr-sym-run (cdr xs) reg-m slot-m (list op (xa-be-x64-lr-rg reg-m (nth 1 ins)) (xa-be-x64-lr-rg reg-m (nth 2 ins))) wsl))
         ((11 12 31 32 33 34 35 36 183)
          (let ((v (list op (xa-be-x64-lr-rg reg-m (nth 1 ins)) (nth 2 ins))))
            (xa-be-x64-lr-sym-run (cdr xs) (put reg-m (nth 1 ins) v) slot-m (cond ((and (fx>= op 34) (fx= (fxand (nth 2 ins) 63) 0)) fl) ((fx= op 183) (list 'f fl v)) (t v)) wsl)))

@@ -447,7 +447,7 @@ pub fn xa_be_x64_leaf_mins_ok_p_opts(ins: Val, lm: Val, win64_p: Val) -> Val {
         (stringp(nth(1, ins)) && lm.contains_key(nth(2, ins)))
     } else if ((op == 7) || (op == 8)) {
         lm.contains_key(nth(1, ins))
-    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![1, 14, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163]))) {
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![1, 14, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163, 263]))) {
         if al_truthy(&(xa_be_x64_leaf_reg_ok_p_win(nth(1, ins), win64_p))) {
             xa_be_x64_leaf_reg_ok_p_win(nth(2, ins), win64_p)
         } else {
@@ -534,6 +534,8 @@ pub fn xa_be_x64_leaf_flags_def(ins: Val) -> Val {
     let op = head(ins);
     if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![10, 11, 12, 13, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 61, 69, 91, 163]))) {
         xa_be_x64_leaf_all_flags()
+    } else if (op == 263) {
+        vec!["cf", "of", "sf", "af", "pf"]
     } else if (al_truthy(&(xa_be_x64_leaf_in_p(op, vec![34, 35, 36]))) && numberp(nth(2, ins))) {
         let c = (nth(2, ins) & 63);
         if (c == 0) {
@@ -624,6 +626,7 @@ pub fn xa_be_x64_leaf_flags_dead_p(xs: Val, live: Val, tails: Val, seen: Val) ->
         26,
         27,
         28,
+        263,
         31,
         32,
         33,
@@ -736,7 +739,7 @@ pub fn xa_be_x64_leaf_reads_reg_p(ins: Val, r: Val) -> Val {
         ((nth(1, ins) == r) || (r == 1))
     } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 61, 62, 137, 183, 138, 207, 141]))) {
         (nth(1, ins) == r)
-    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 69, 78, 139, 163, 189]))) {
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(op, vec![22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 69, 78, 139, 163, 189, 263]))) {
         ((nth(1, ins) == r) || (nth(2, ins) == r))
     } else {
         true

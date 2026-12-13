@@ -8506,12 +8506,12 @@ private fun xavAirNegGroup51(): List<Any?> {
             listOf(21L)
         ),
         xavAmirNeg(
-            "air-mir-neg-avx2-op262-oob",
+            "air-mir-neg-avx2-op264-oob",
             "xfn_avx2_6",
             0L,
             true,
             listOf(0L, "xfn_avx2_6"),
-            listOf(263L, 0L, 1L),
+            listOf(264L, 0L, 1L),
             listOf(21L)
         ),
         xavAmirNeg(
@@ -8644,7 +8644,89 @@ private fun xavAirNegGroup51(): List<Any?> {
                     listOf("ret", listOf("i", 7L))
                 )
             )
-        ))
+        )),
+        xavAmirNeg(
+            "air-mir-neg-r17-bt-je",
+            "xfn_r17_bt1",
+            0L,
+            true,
+            listOf(0L, "xfn_r17_bt1"),
+            listOf(263L, 7L, 6L),
+            listOf(5L, "e", ".Lb"),
+            listOf(4L, 0L, 7L),
+            listOf(21L),
+            listOf(0L, ".Lb"),
+            listOf(4L, 0L, 15L),
+            listOf(21L)
+        ),
+        xavAmirNeg(
+            "air-mir-neg-r17-bt-jne",
+            "xfn_r17_bt2",
+            0L,
+            true,
+            listOf(0L, "xfn_r17_bt2"),
+            listOf(263L, 7L, 6L),
+            listOf(5L, "ne", ".Lb"),
+            listOf(4L, 0L, 7L),
+            listOf(21L),
+            listOf(0L, ".Lb"),
+            listOf(4L, 0L, 15L),
+            listOf(21L)
+        ),
+        xavAmirNeg(
+            "air-mir-neg-r17-bt-jl",
+            "xfn_r17_bt3",
+            0L,
+            true,
+            listOf(0L, "xfn_r17_bt3"),
+            listOf(263L, 7L, 6L),
+            listOf(5L, "l", ".Lb"),
+            listOf(4L, 0L, 7L),
+            listOf(21L),
+            listOf(0L, ".Lb"),
+            listOf(4L, 0L, 15L),
+            listOf(21L)
+        ),
+        xavAmirNeg(
+            "air-mir-neg-r17-bt-cmove",
+            "xfn_r17_bt4",
+            0L,
+            true,
+            listOf(0L, "xfn_r17_bt4"),
+            listOf(263L, 7L, 6L),
+            listOf(76L, "e", 0L, 7L),
+            listOf(21L)
+        ),
+        xavAmirNeg(
+            "air-mir-neg-r17-bt-self-undef",
+            "xfn_r17_bt5",
+            0L,
+            true,
+            listOf(0L, "xfn_r17_bt5"),
+            listOf(263L, 10L, 10L),
+            listOf(5L, "b", ".Lb"),
+            listOf(4L, 0L, 7L),
+            listOf(21L),
+            listOf(0L, ".Lb"),
+            listOf(4L, 0L, 15L),
+            listOf(21L)
+        ),
+        xavAmirNeg(
+            "air-mir-neg-r17-bt-merge",
+            "xfn_r17_bt6",
+            0L,
+            true,
+            listOf(0L, "xfn_r17_bt6"),
+            listOf(263L, 7L, 6L),
+            listOf(5L, "b", ".La"),
+            listOf(0L, ".La"),
+            listOf(5L, "e", ".Lx"),
+            listOf(4L, 0L, 7L),
+            listOf(21L),
+            listOf(0L, ".Lx"),
+            listOf(4L, 0L, 15L),
+            listOf(21L)
+        )
     )
 }
 

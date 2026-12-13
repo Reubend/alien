@@ -865,7 +865,7 @@ func xaBeX64RcsDefMask(ins any, lblToBid any) any {
 	op := alHead(ins)
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 3, 5, 6, 10, 13, 17, 18, 20, 21, 22, 28, 39, 41, 43, 45, 188, 190, 248, 51, 191, 71, 75, 186, 79, 81, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 94, 95, 96, 97, 98, 99, 100, 101, 102, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 136, 142, 144, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 179, 180, 181, 184, 185, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 262:
+	case 0, 3, 5, 6, 10, 13, 17, 18, 20, 21, 22, 28, 263, 39, 41, 43, 45, 188, 190, 248, 51, 191, 71, 75, 186, 79, 81, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 94, 95, 96, 97, 98, 99, 100, 101, 102, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 121, 122, 123, 124, 125, 126, 127, 128, 129, 130, 131, 133, 134, 136, 142, 144, 150, 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 164, 165, 166, 167, 168, 169, 170, 171, 172, 173, 174, 175, 176, 179, 180, 181, 184, 185, 192, 193, 194, 195, 196, 197, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 262:
 		return 0
 	case 7, 8:
 		if ((!(lblToBid == nil)) && (!(alGet(lblToBid, nth(1, ins)) == nil))) {
@@ -1037,7 +1037,7 @@ func xaBeX64RcsSubstIns(ins any, remapM any) any {
 		return []any{op, xaBeX64RcsR(nth(1, ins), remapM), nth(2, ins)}
 	case 17, 71, 79, 92:
 		return []any{op, nth(1, ins), xaBeX64RcsR(nth(2, ins), remapM)}
-	case 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 78, 189, 139, 163:
+	case 22, 23, 24, 25, 26, 27, 28, 263, 29, 30, 37, 56, 69, 78, 189, 139, 163:
 		return []any{op, xaBeX64RcsR(nth(1, ins), remapM), xaBeX64RcsR(nth(2, ins), remapM)}
 	case 2, 14, 38, 77, 135, 143, 245, 261:
 		return []any{op, xaBeX64RcsR(nth(1, ins), remapM), xaBeX64RcsR(nth(2, ins), remapM), nth(3, ins)}
@@ -1466,7 +1466,7 @@ func xaBeX64SwPureInfo(ins any, allowGsiP any) any {
 		return alCons(0, alWrap(alShl(1, nth(1, ins))))
 	case 10, 13:
 		return alCons(alWrap(alShl(1, nth(1, ins))), 0)
-	case 22, 28:
+	case 22, 28, 263:
 		return alCons((alWrap(alShl(1, nth(1, ins))) | alWrap(alShl(1, nth(2, ins)))), 0)
 	case 11, 12, 31, 32, 33, 34, 35, 36, 61, 62, 137, 183, 138, 207, 141:
 		b := alWrap(alShl(1, nth(1, ins)))
@@ -1866,8 +1866,8 @@ func xaBeX64SwTrapBodyP(xs any, k any, r11DefP any) any {
 	}
 }
 
-// Collect clean direct, 1-hop split, or cold noreturn trap targets for prefix shrink-wrapping.
-func xaBeX64SwCollectExits(xs any, fullRest any, candM any, allowEmptyTailP any, allowSplitP any, tails any, m any) any {
+// Collect clean direct, 1-hop split, or cold noreturn trap targets for prefix shrink-wrapping (SysV-only caller).
+func xaBeX64SwCollectExits(xs any, fullRest any, candM any, allowEmptyTailP any, allowSplitP any, forbidM any, win64P any, tails any, m any) any {
 	if (xs == nil) {
 		return m
 	} else {
@@ -1881,14 +1881,20 @@ func xaBeX64SwCollectExits(xs any, fullRest any, candM any, allowEmptyTailP any,
 					candM,
 					allowEmptyTailP,
 					allowSplitP,
+					forbidM,
+					win64P,
 					tails,
 					alPut(m, nth(1, ins), alCons(alSym("direct"), eb)),
 				)
 			} else {
 				split := func() any { if alTruthy(allowSplitP) { return xaBeX64SwParseSplitExit(alTail(xs), 0, nil, allowEmptyTailP) }; return nil }()
 				if (split == nil) {
+					index := func() any { if (tails == nil) { return xaBeX64SwLocalTails(fullRest, map[any]any{}) }; return tails }()
+					lcfg := xaBeX64SwParseLeafCfg(nth(1, ins), index, forbidM, win64P)
 					m1 := func() any {
-						if (alTruthy(allowSplitP) &&
+						if (!(lcfg == nil)) {
+							return alPut(m, nth(1, ins), lcfg)
+						} else if (alTruthy(allowSplitP) &&
 							alTruthy(xaBeX64SwTrapBodyP(alTail(xs), 16, nil)) &&
 							alTruthy(xaBeX64PeepFlagsDeadNextP(alTail(xs), nil, 16))) {
 							return alPut(m, nth(1, ins), alSym("trap"))
@@ -1896,16 +1902,46 @@ func xaBeX64SwCollectExits(xs any, fullRest any, candM any, allowEmptyTailP any,
 							return m
 						}
 					}()
-					return xaBeX64SwCollectExits(alTail(xs), fullRest, candM, allowEmptyTailP, allowSplitP, tails, m1)
+					return xaBeX64SwCollectExits(
+						alTail(xs),
+						fullRest,
+						candM,
+						allowEmptyTailP,
+						allowSplitP,
+						forbidM,
+						win64P,
+						index,
+						m1,
+					)
 				} else {
 					index := func() any { if (tails == nil) { return xaBeX64SwLocalTails(fullRest, map[any]any{}) }; return tails }()
 					target := alGet(index, nth(3, split))
 					m1 := func() any { if alTruthy(xaBeX64PeepFlagsDeadNextP(target, nil, 16)) { return alPut(m, nth(1, ins), split) }; return m }()
-					return xaBeX64SwCollectExits(alTail(xs), fullRest, candM, allowEmptyTailP, allowSplitP, index, m1)
+					return xaBeX64SwCollectExits(
+						alTail(xs),
+						fullRest,
+						candM,
+						allowEmptyTailP,
+						allowSplitP,
+						forbidM,
+						win64P,
+						index,
+						m1,
+					)
 				}
 			}
 		} else {
-			return xaBeX64SwCollectExits(alTail(xs), fullRest, candM, allowEmptyTailP, allowSplitP, tails, m)
+			return xaBeX64SwCollectExits(
+				alTail(xs),
+				fullRest,
+				candM,
+				allowEmptyTailP,
+				allowSplitP,
+				forbidM,
+				win64P,
+				tails,
+				m,
+			)
 		}
 	}
 }
@@ -1914,7 +1950,9 @@ func xaBeX64SwCollectExits(xs any, fullRest any, candM any, allowEmptyTailP any,
 // `allow-empty-tail-p` (re-checking emptiness after `'drop` self-move elision so `xa-peephole-o2` never threads a
 // cross-function `jcc` disallowed by `alien-ir-verify`), or nil.
 func xaBeX64SwBuildStub(spec any, csCopyM any, forbidWm any, sunkMovs any, allowEmptyTailP any) any {
-	if alEq(alHead(spec), alSym("direct")) {
+	if alEq(alHead(spec), alSym("leaf-cfg")) {
+		return spec
+	} else if alEq(alHead(spec), alSym("direct")) {
 		eb := alTail(spec)
 		term := alTail(eb)
 		sb := xaBeX64SwSubstBody(alHead(eb), csCopyM, 0, 61496, true, nil)
@@ -2470,7 +2508,24 @@ func xaBeX64SwRewritePfx(xs any, pro any, rem any, airLFn any, fr any, spillM an
 				lp := xaCmodLabel(".Lsw_", cmod)
 				slbl := alHead(lp)
 				cmod1 := alTail(lp)
-				if alEq(alHead(built), alSym("direct")) {
+				if alEq(alHead(built), alSym("leaf-cfg")) {
+					er := xaBeX64SwEmitLeafCfg(built, slbl, cmod1, stubsAcc)
+					return xaBeX64SwRewritePfx(
+						alTail(xs),
+						pro,
+						rem,
+						airLFn,
+						fr,
+						spillM,
+						svM,
+						useCntM,
+						stubLblM,
+						injM,
+						alTail(er),
+						alCons([]any{5, cc, slbl}, pfxAcc),
+						alHead(er),
+					)
+				} else if alEq(alHead(built), alSym("direct")) {
 					st1 := alCons(nth(2, built), xaRevPrepend(nth(1, built), alCons([]any{0, slbl}, stubsAcc)))
 					return xaBeX64SwRewritePfx(
 						alTail(xs),
@@ -2854,7 +2909,7 @@ func xaBeX64SwReadloopRet(ir any, prePro any, pro any, rest any, fr any, spillM 
 					return alCons(ir, cmod)
 				} else {
 					candM := alPut(map[any]any{}, retLbl, true)
-					ex := xaBeX64SwCollectExits(rest, rest, candM, nil, nil, nil, map[any]any{})
+					ex := xaBeX64SwCollectExits(rest, rest, candM, nil, nil, forbid1, true, nil, map[any]any{})
 					spec := alGet(ex, retLbl)
 					built := func() any { if ((!(spec == nil)) && alEq(alHead(spec), alSym("direct"))) { return xaBeX64SwBuildStub(spec, csM, forbid1, sunk, nil) }; return nil }()
 					if ((built == nil) || (!(alHead(nth(2, built)) == 21))) {
@@ -2986,7 +3041,7 @@ func xaBeX64SwStoreRet(ir any, prePro any, pro any, rest any, fr any, spillM any
 		} else {
 			refM := xaBeX64CollectRefLbls(rest, map[any]any{})
 			tails := xaBeX64SwLocalTails(rest, map[any]any{})
-			ex := xaBeX64SwCollectExits(rest, rest, cands, nil, nil, nil, map[any]any{})
+			ex := xaBeX64SwCollectExits(rest, rest, cands, nil, nil, forbid, true, nil, map[any]any{})
 			hit := xaBeX64SwSrFind(rest, forbid, ex, refM, tails, nil, 16, nil)
 			if (hit == nil) {
 				return alCons(ir, cmod)
@@ -3167,7 +3222,7 @@ func xaBeX64ShrinkWrapEx(ir any, airLFn any, fr any, fnLbl any, noguardP any, sv
 							},
 						)
 						allowSplit := (xaListLen(pro) <= 16)
-						cleanExits := xaBeX64SwCollectExits(rest, rest, candM, allowEt, allowSplit, nil, map[any]any{})
+						cleanExits := xaBeX64SwCollectExits(rest, rest, candM, allowEt, allowSplit, forbidWm, nil, nil, map[any]any{})
 						if (alLen(cleanExits) == 0) {
 							return xaBeX64SwFallback(ir, prePro, pro, rest, fr, spillM, cmod)
 						} else {
@@ -3686,7 +3741,7 @@ func xaBeX64CcwInsGprMask(ins any) any {
 		return alWrap(alShl(1, nth(1, ins)))
 	case 17, 71, 79, 92, 140:
 		return alWrap(alShl(1, nth(2, ins)))
-	case 1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163:
+	case 1, 22, 23, 24, 25, 26, 27, 28, 263, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163:
 		return (alWrap(alShl(1, nth(1, ins))) | alWrap(alShl(1, nth(2, ins))))
 	case 2, 14, 38, 135, 143, 245, 261:
 		return (alWrap(alShl(1, nth(1, ins))) | alWrap(alShl(1, nth(2, ins))))
@@ -4994,7 +5049,7 @@ func xaBeX64CrfAnySpbpP(args any, op any, p any) any {
 				return func() any {
 					__xar_case_k := op
 					switch __xar_case_k {
-					case 1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 78, 139, 189, 163:
+					case 1, 22, 23, 24, 25, 26, 27, 28, 263, 29, 30, 37, 56, 69, 78, 139, 189, 163:
 						return ((p == 1) || (p == 2))
 					case 2, 14, 38, 135, 143, 245, 261:
 						return ((p == 1) || (p == 2))
@@ -5080,7 +5135,7 @@ func xaBeX64CrfArgsCsMask(args any, op any, p any, mask any) any {
 		kind := func() any {
 			__xar_case_k := op
 			switch __xar_case_k {
-			case 1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 78, 139, 189, 163:
+			case 1, 22, 23, 24, 25, 26, 27, 28, 263, 29, 30, 37, 56, 69, 78, 139, 189, 163:
 				if ((p == 1) || (p == 2)) {
 					return 1
 				} else {
@@ -5566,6 +5621,7 @@ func xaBeX64PpSkipIndep(r any, xs any, ltM any, fuel int64, singleRetP any, acc 
 				(op == 22) ||
 				(op == 26) ||
 				(op == 28) ||
+				(op == 263) ||
 				(op == 38) ||
 				(op == 135) ||
 				(op == 143) ||

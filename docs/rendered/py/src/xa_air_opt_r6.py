@@ -5537,7 +5537,7 @@ def xa_air_opt_r10_post_mod_fns(fns, acc):
         f1 = xa_air_opt_r10_sink_edge_alu_fn(xa_air_opt_r10_thread_hot_ult_fn(fn))
         f1b = xa_air_opt_r11_untag_cmp_fn(f1)
         f2 = xa_air_opt_r13_scale_guard_fn(f1b)
-        f3 = xa_air_opt_r13_nonneg_ne_neg_fn(f2)
+        f3 = xa_air_opt_r17_post_mod_fn(xa_air_opt_r13_nonneg_ne_neg_fn(f2))
         return xa_air_opt_r10_post_mod_fns(tail(fns), cons(f3, acc))
 
 # Post-`r4-unbox-fix-param` cleanup: re-run `untag-affine` + `i32-sar3` + `win-guard` on unboxed functions!

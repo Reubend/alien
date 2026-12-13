@@ -493,7 +493,8 @@ func xaBeX64ExtIndepInsP(ins any, r any) any {
 		(op == 135) ||
 		(op == 143) ||
 		(op == 245) ||
-		(op == 261)) {
+		(op == 261) ||
+		(op == 263)) {
 		return ((!(alHead(alTail(ins)) == r)) && (!(nth(2, ins) == r)))
 	} else if ((op == 4) || (op == 10) || (op == 31) || (op == 141)) {
 		return (!(alHead(alTail(ins)) == r))
@@ -817,7 +818,7 @@ func xaBeX64ExtDefMask(ins any) any {
 	op := alHead(ins)
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 3, 5, 6, 7, 8, 10, 13, 18, 20, 21, 22, 28, 39, 41, 43, 45, 50, 51, 71, 75, 136, 142, 144, 186, 188, 190, 191, 210, 211, 248:
+	case 0, 3, 5, 6, 7, 8, 10, 13, 18, 20, 21, 22, 28, 263, 39, 41, 43, 45, 50, 51, 71, 75, 136, 142, 144, 186, 188, 190, 191, 210, 211, 248:
 		return 0
 	case 17:
 		return 2048
@@ -3397,7 +3398,7 @@ func xaBeX64CcStubW(ins any) any {
 	op := alHead(ins)
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 10, 22, 28:
+	case 10, 22, 28, 263:
 		return 0
 	case 1, 4, 11, 12, 14, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 141, 148, 163:
 		return alWrap(alShl(1, nth(1, ins)))
@@ -5179,6 +5180,7 @@ func xaBeX64LfPreIdxOkP(acc any, cnt any, idxR any) any {
 			(op == 10) ||
 			(op == 22) ||
 			(op == 28) ||
+			(op == 263) ||
 			(((op == 1) || (op == 4)) && (!(nth(1, ins) == idxR)) && (!(nth(1, ins) == cnt)))) {
 			return xaBeX64LfPreIdxOkP(alTail(acc), cnt, idxR)
 		} else if ((op == 36) && (nth(1, ins) == idxR) && (nth(2, ins) == 3) && pairp(alTail(acc))) {
@@ -5972,7 +5974,7 @@ func xaBeX64StPreOkP(acc any, cnt any, idxR any, copyR any, limR any) any {
 		if (alTruthy(func() any {
 				__xar_case_k := op0
 				switch __xar_case_k {
-				case 5, 6, 10, 22, 28, 51, 191:
+				case 5, 6, 10, 22, 28, 263, 51, 191:
 					return true
 				default:
 					return nil

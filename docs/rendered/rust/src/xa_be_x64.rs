@@ -5210,7 +5210,8 @@ fn xa_be_x64_peep_dead_rr_p(d: Val, xs: Val, ref_m: Val, fuel: i64) -> Val {
             (op == 28) ||
             (op == 29) ||
             (op == 30) ||
-            (op == 37)) {
+            (op == 37) ||
+            (op == 263)) {
             if ((head(tail(ins)) == d) || (nth(2, ins) == d)) {
                 None
             } else {

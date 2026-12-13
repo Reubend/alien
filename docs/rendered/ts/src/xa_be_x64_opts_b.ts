@@ -969,6 +969,7 @@ export function xaBeX64RcsDefMask(ins: unknown, lblToBid: unknown): unknown {
     case 21n:
     case 22n:
     case 28n:
+    case 263n:
     case 39n:
     case 41n:
     case 43n:
@@ -1506,6 +1507,7 @@ export function xaBeX64RcsSubstIns(ins: unknown, remapM: unknown): unknown {
     case 26n:
     case 27n:
     case 28n:
+    case 263n:
     case 29n:
     case 30n:
     case 37n:
@@ -2015,6 +2017,7 @@ export function xaBeX64SwPureInfo(ins: unknown, allowGsiP: unknown): unknown {
     }
     case 22n:
     case 28n:
+    case 263n:
     {
       return cons((al_wrap((1n << (nth(1n, ins) & 63n))) | al_wrap((1n << (nth(2n, ins) & 63n)))), 0n);
     }
@@ -2536,8 +2539,8 @@ export function xaBeX64SwTrapBodyP(xs: unknown, k: unknown, r11DefP: unknown): u
   }
 }
 
-/** Collect clean direct, 1-hop split, or cold noreturn trap targets for prefix shrink-wrapping. */
-export function xaBeX64SwCollectExits(xs: unknown, fullRest: unknown, candM: unknown, allowEmptyTailP: unknown, allowSplitP: unknown, tails: unknown, m: unknown): unknown {
+/** Collect clean direct, 1-hop split, or cold noreturn trap targets for prefix shrink-wrapping (SysV-only caller). */
+export function xaBeX64SwCollectExits(xs: unknown, fullRest: unknown, candM: unknown, allowEmptyTailP: unknown, allowSplitP: unknown, forbidM: unknown, win64P: unknown, tails: unknown, m: unknown): unknown {
   if ((xs === null)) {
     return m;
   } else {
@@ -2545,27 +2548,25 @@ export function xaBeX64SwCollectExits(xs: unknown, fullRest: unknown, candM: unk
     if (((head(ins) === 0n) && candM.has(nth(1n, ins)))) {
       const eb = xaBeX64SwParseExitBody(tail(xs), 0n, null, allowEmptyTailP);
       if ((!(eb === null))) {
-        return xaBeX64SwCollectExits(tail(xs), fullRest, candM, allowEmptyTailP, allowSplitP, tails, mapPut(m, nth(1n, ins), cons(sym("direct"), eb)));
+        return xaBeX64SwCollectExits(tail(xs), fullRest, candM, allowEmptyTailP, allowSplitP, forbidM, win64P, tails, mapPut(m, nth(1n, ins), cons(sym("direct"), eb)));
       } else {
         const split = (al_truthy(allowSplitP) ? xaBeX64SwParseSplitExit(tail(xs), 0n, null, allowEmptyTailP) : null);
         if ((split === null)) {
-          const m1 = (
-            (al_truthy(allowSplitP) &&
-              al_truthy(xaBeX64SwTrapBodyP(tail(xs), 16n, null)) &&
-              al_truthy(xaBeX64PeepFlagsDeadNextP(tail(xs), null, 16n)))
-              ? mapPut(m, nth(1n, ins), sym("trap"))
-              : m
-          );
-          return xaBeX64SwCollectExits(tail(xs), fullRest, candM, allowEmptyTailP, allowSplitP, tails, m1);
+          const index = ((tails === null) ? xaBeX64SwLocalTails(fullRest, new Map()) : tails);
+          const lcfg = xaBeX64SwParseLeafCfg(nth(1n, ins), index, forbidM, win64P);
+          const m1 = ((!(lcfg === null)) ? mapPut(m, nth(1n, ins), lcfg) : ((al_truthy(allowSplitP) &&
+            al_truthy(xaBeX64SwTrapBodyP(tail(xs), 16n, null)) &&
+            al_truthy(xaBeX64PeepFlagsDeadNextP(tail(xs), null, 16n))) ? mapPut(m, nth(1n, ins), sym("trap")) : m));
+          return xaBeX64SwCollectExits(tail(xs), fullRest, candM, allowEmptyTailP, allowSplitP, forbidM, win64P, index, m1);
         } else {
           const index = ((tails === null) ? xaBeX64SwLocalTails(fullRest, new Map()) : tails);
           const target = (index.get(nth(3n, split)) ?? null);
           const m1 = (al_truthy(xaBeX64PeepFlagsDeadNextP(target, null, 16n)) ? mapPut(m, nth(1n, ins), split) : m);
-          return xaBeX64SwCollectExits(tail(xs), fullRest, candM, allowEmptyTailP, allowSplitP, index, m1);
+          return xaBeX64SwCollectExits(tail(xs), fullRest, candM, allowEmptyTailP, allowSplitP, forbidM, win64P, index, m1);
         }
       }
     } else {
-      return xaBeX64SwCollectExits(tail(xs), fullRest, candM, allowEmptyTailP, allowSplitP, tails, m);
+      return xaBeX64SwCollectExits(tail(xs), fullRest, candM, allowEmptyTailP, allowSplitP, forbidM, win64P, tails, m);
     }
   }
 }
@@ -2576,7 +2577,9 @@ export function xaBeX64SwCollectExits(xs: unknown, fullRest: unknown, candM: unk
  * cross-function `jcc` disallowed by `alien-ir-verify`), or nil.
  */
 export function xaBeX64SwBuildStub(spec: unknown, csCopyM: unknown, forbidWm: unknown, sunkMovs: unknown, allowEmptyTailP: unknown): unknown {
-  if (al_eq(head(spec), sym("direct"))) {
+  if (al_eq(head(spec), sym("leaf-cfg"))) {
+    return spec;
+  } else if (al_eq(head(spec), sym("direct"))) {
     const eb = tail(spec);
     const term = tail(eb);
     const sb = xaBeX64SwSubstBody(head(eb), csCopyM, 0n, 61496n, true, null);
@@ -3038,7 +3041,10 @@ export function xaBeX64SwRewritePfx(xs: unknown, pro: unknown, rem: unknown, air
         const lp = xaCmodLabel(".Lsw_", cmod);
         const slbl = head(lp);
         const cmod1 = tail(lp);
-        if (al_eq(head(built), sym("direct"))) {
+        if (al_eq(head(built), sym("leaf-cfg"))) {
+          const er = xaBeX64SwEmitLeafCfg(built, slbl, cmod1, stubsAcc);
+          return xaBeX64SwRewritePfx(tail(xs), pro, rem, airLFn, fr, spillM, svM, useCntM, stubLblM, injM, tail(er), cons([5n, cc, slbl], pfxAcc), head(er));
+        } else if (al_eq(head(built), sym("direct"))) {
           const st1 = cons(nth(2n, built), xaRevPrepend(nth(1n, built), cons([0n, slbl], stubsAcc)));
           return xaBeX64SwRewritePfx(tail(xs), pro, rem, airLFn, fr, spillM, svM, useCntM, mapPut(stubLblM, lex, cons(slbl, built)), injM, cmod1, cons([5n, cc, slbl], pfxAcc), st1);
         } else {
@@ -3309,7 +3315,7 @@ function xaBeX64SwReadloopRet(ir: unknown, prePro: unknown, pro: unknown, rest: 
           return cons(ir, cmod);
         } else {
           const candM = mapPut(new Map(), retLbl, true);
-          const ex = xaBeX64SwCollectExits(rest, rest, candM, null, null, null, new Map());
+          const ex = xaBeX64SwCollectExits(rest, rest, candM, null, null, forbid1, true, null, new Map());
           const spec = (ex.get(retLbl) ?? null);
           const built = (
             ((!(spec === null)) && al_eq(head(spec), sym("direct")))
@@ -3434,7 +3440,7 @@ function xaBeX64SwStoreRet(ir: unknown, prePro: unknown, pro: unknown, rest: unk
     } else {
       const refM = xaBeX64CollectRefLbls(rest, new Map());
       const tails = xaBeX64SwLocalTails(rest, new Map());
-      const ex = xaBeX64SwCollectExits(rest, rest, cands, null, null, null, new Map());
+      const ex = xaBeX64SwCollectExits(rest, rest, cands, null, null, forbid, true, null, new Map());
       const hit = xaBeX64SwSrFind(rest, forbid, ex, refM, tails, null, 16n, null);
       if ((hit === null)) {
         return cons(ir, cmod);
@@ -3618,7 +3624,7 @@ export function xaBeX64ShrinkWrapEx(ir: unknown, airLFn: unknown, fr: unknown, f
                   : null
               );
               const allowSplit = al_bool((xaListLen(pro) <= 16n));
-              const cleanExits = xaBeX64SwCollectExits(rest, rest, candM, allowEt, allowSplit, null, new Map());
+              const cleanExits = xaBeX64SwCollectExits(rest, rest, candM, allowEt, allowSplit, forbidWm, null, null, new Map());
               if ((al_len(cleanExits) === 0n)) {
                 return xaBeX64SwFallback(ir, prePro, pro, rest, fr, spillM, cmod);
               } else {
@@ -4209,6 +4215,7 @@ export function xaBeX64CcwInsGprMask(ins: unknown): unknown {
     case 26n:
     case 27n:
     case 28n:
+    case 263n:
     case 29n:
     case 30n:
     case 37n:
@@ -5189,6 +5196,7 @@ function xaBeX64CrfAnySpbpP(args: unknown, op: unknown, p: unknown): unknown {
             case 26n:
             case 27n:
             case 28n:
+            case 263n:
             case 29n:
             case 30n:
             case 37n:
@@ -5369,6 +5377,7 @@ function xaBeX64CrfArgsCsMask(args: unknown, op: unknown, p: unknown, mask: unkn
         case 26n:
         case 27n:
         case 28n:
+        case 263n:
         case 29n:
         case 30n:
         case 37n:
@@ -5849,6 +5858,7 @@ function xaBeX64PpSkipIndep(r: unknown, xs: unknown, ltM: unknown, fuel: bigint,
         (op === 22n) ||
         (op === 26n) ||
         (op === 28n) ||
+        (op === 263n) ||
         (op === 38n) ||
         (op === 135n) ||
         (op === 143n) ||

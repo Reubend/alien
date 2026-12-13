@@ -3451,7 +3451,14 @@ pub fn xa_be_x64_lower_blks_loop(ord: Val, air_fn: Val, ctx: Val, st: Val) -> Va
                 None
             }
         };
-        let st_al = (if al_truthy(&(lh_align_p)) { xa_be_x64_emit(vec![51], st) } else { st });
+        let st_al = if al_truthy(&(lh_align_p)) {
+            xa_be_x64_emit(
+                vec![(if al_truthy(&(xa_air_v_has_attr_p(battrs, "lv-bce-fh"))) { 191 } else { 51 })],
+                st
+            )
+        } else {
+            st
+        };
         let st0a = xa_be_x64_emit(vec![0, blbl], st_al);
         let jbl = if ((ctx.len() > 12) && (!((al_at(ctx, 12)).is_none()))) {
             (al_at(ctx, 12)).get(bid)
@@ -3767,8 +3774,8 @@ pub fn xa_be_x64_chk_one_inst(ins: Val, idx: Val, errs: Val) -> Val {
         let op = head(ins);
         if (!numberp(op)) {
             cons(concat("non-integer opcode at #", idx.to_string()), errs)
-        } else if ((op < 0) || (op > 262) || (op == 146) || (op == 147) || (op == 149) || (op == 182)) {
-            cons(concat("opcode out of range 0..262 at #", idx.to_string()), errs)
+        } else if ((op < 0) || (op > 263) || (op == 146) || (op == 147) || (op == 149) || (op == 182)) {
+            cons(concat("opcode out of range 0..263 at #", idx.to_string()), errs)
         } else if (op == 191) {
             if (tail(ins).is_none() ||
                 (tail(tail(ins)).is_none() &&
@@ -3912,7 +3919,7 @@ pub fn xa_be_x64_chk_one_inst(ins: Val, idx: Val, errs: Val) -> Val {
 /// Second-tier opcode validation for `xa-be-x64-chk-one-inst` (reg-reg, mem-load/store, setcc, SIB, AVX, cmovcc).
 pub fn xa_be_x64_chk_one_inst_ext(ins: Val, op: Val, idx: Val, errs: Val) -> Val {
     match op {
-        1 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 37 | 56 | 69 | 78 | 189 | 79 | 80 | 82 | 83 | 84 | 85 | 86 | 87 | 88 | 89 | 90 | 91 | 92 | 93 | 94 | 99 | 100 | 101 | 102 | 116 | 117 | 118 | 119 | 132 | 133 | 139 | 163 | 152 | 153 | 154 | 156 | 158 | 159 | 160 | 240 | 241 | 242 | 164 | 165 | 166 | 167 | 168 | 169 | 170 | 173 | 179 | 181 | 184 | 185 | 192 | 193 | 194 | 195 | 198 | 199 | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 208 | 209 | 214 => {
+        1 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 263 | 29 | 30 | 37 | 56 | 69 | 78 | 189 | 79 | 80 | 82 | 83 | 84 | 85 | 86 | 87 | 88 | 89 | 90 | 91 | 92 | 93 | 94 | 99 | 100 | 101 | 102 | 116 | 117 | 118 | 119 | 132 | 133 | 139 | 163 | 152 | 153 | 154 | 156 | 158 | 159 | 160 | 240 | 241 | 242 | 164 | 165 | 166 | 167 | 168 | 169 | 170 | 173 | 179 | 181 | 184 | 185 | 192 | 193 | 194 | 195 | 198 | 199 | 200 | 201 | 202 | 203 | 204 | 205 | 206 | 208 | 209 | 214 => {
             if (al_truthy(&(xa_be_x64_chk_reg_p(nth(1, ins)))) &&
                 al_truthy(&(xa_be_x64_chk_reg_p(nth(2, ins))))) {
                 errs
@@ -4490,7 +4497,7 @@ fn xa_be_x64_up_dead_rbp_st_p(off: Val, xs: Val, fuel: i64) -> Val {
                 76 | 140 | 145 => {
                     ((!(nth(2, x) == 4)) && (!(nth(2, x) == 5)))
                 }
-                10 | 13 | 22 | 28 => {
+                10 | 13 | 22 | 28 | 263 => {
                     true
                 }
                 _ => {
@@ -4522,7 +4529,7 @@ fn xa_be_x64_up_keep_call_ks(ks: Val, acc: Val) -> Val {
 fn xa_be_x64_up_cmp_indep_p(ins: Val, ins1: Val) -> Val {
     let op = head(ins);
     let op1 = head(ins1);
-    if ((op == 10) || (op == 13) || (op == 22) || (op == 28)) {
+    if ((op == 10) || (op == 13) || (op == 22) || (op == 28) || (op == 263)) {
         if ((op1 == 1) || (op1 == 4) || (op1 == 14)) {
             {
                 let d = nth(1, ins1);
@@ -4546,7 +4553,7 @@ fn xa_be_x64_up_cmp_indep_p(ins: Val, ins1: Val) -> Val {
 // local
 fn xa_be_x64_up_safe_def(ins: Val, op: Val) -> Val {
     match op {
-        5 | 6 | 10 | 13 | 22 | 28 | 50 | 51 | 191 | 150 => {
+        5 | 6 | 10 | 13 | 22 | 28 | 263 | 50 | 51 | 191 | 150 => {
             -1
         }
         1 | 2 | 4 | 11 | 12 | 15 | 16 | 23 | 24 | 25 | 26 | 27 | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 56 | 61 | 62 | 69 | 70 | 77 | 78 | 135 | 137 | 138 | 139 | 141 | 143 | 163 | 183 | 189 | 207 | 245 | 261 => {
@@ -4962,7 +4969,7 @@ fn xa_be_x64_ovf_match(r: Val, a: Val, xs: Val, lt_m: Val, call_arity_m: Val, re
                 (!(nth(1, ins) == a)) &&
                 ((op == 4) || (op == 31) || (op == 32) || (op == 33) || (!(nth(2, ins) == r)))) ||
             (((op == 10) || (op == 13)) && (!(nth(1, ins) == r))) ||
-            (((op == 22) || (op == 28)) && (!(nth(1, ins) == r)) && (!(nth(2, ins) == r)))) {
+            (((op == 22) || (op == 28) || (op == 263)) && (!(nth(1, ins) == r)) && (!(nth(2, ins) == r)))) {
             xa_be_x64_ovf_match(r, a, r1, lt_m, call_arity_m, ret_mask, al_wrap((fuel - 1)), cons(ins, mid))
         } else {
             None

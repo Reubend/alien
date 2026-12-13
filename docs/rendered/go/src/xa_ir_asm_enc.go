@@ -277,7 +277,7 @@ func xaInstSize(ins any, pos any) any {
 		} else {
 			return 3
 		}
-	case 183:
+	case 183, 263:
 		return 4
 	case 138:
 		if (nth(1, ins) >= 8) {
@@ -1058,6 +1058,10 @@ func xaEncInstRawHigh(ins any, vaddr any, lbls any, acc any) any {
 		return xaEncMemop32Raw(139, nth(1, ins), nth(2, ins), nth(3, ins), acc)
 	case 261:
 		return xaEncMemopRaw(1, 99, nth(1, ins), nth(2, ins), nth(3, ins), acc)
+	case 263:
+		b := nth(1, ins)
+		k := nth(2, ins)
+		return alCons(xaPk4(xaRex(1, xaRegHi(k), 0, xaRegHi(b)), 15, 163, xaModrm(3, xaRegLo(k), xaRegLo(b))), acc)
 	case 136:
 		return xaEncMemop32Raw(137, nth(3, ins), nth(1, ins), nth(2, ins), acc)
 	case 137:

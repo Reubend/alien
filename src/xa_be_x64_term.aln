@@ -2256,7 +2256,7 @@
                            (and (null align-record) (not (fx= bid 0))
                                 (pairp battrs)
                                 (xa-air-v-has-attr-p battrs "loop-header"))))
-           (st-al (if lh-align-p (xa-be-x64-emit (list 51) st) st))
+           (st-al (if lh-align-p (xa-be-x64-emit (list (if (xa-air-v-has-attr-p battrs "lv-bce-fh") 191 51)) st) st))
            (st0a (xa-be-x64-emit (list 0 blbl) st-al))
            (jbl (if (and (fx> (vec-len ctx) 12) (not (null (at ctx 12))))
                   (get (at ctx 12) bid)
@@ -2438,8 +2438,8 @@
       (cond
         ((not (numberp op))
          (cons (cat "non-integer opcode at #" (str idx)) errs))
-        ((or (fx< op 0) (fx> op 262) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
-         (cons (cat "opcode out of range 0..262 at #" (str idx)) errs))
+        ((or (fx< op 0) (fx> op 263) (fx= op 146) (fx= op 147) (fx= op 149) (fx= op 182))
+         (cons (cat "opcode out of range 0..263 at #" (str idx)) errs))
         ((fx= op 191)
          (if (or (null (cdr ins))
                  (and (null (cdr (cdr ins))) (numberp (nth 1 ins)) (not (f64p (nth 1 ins))) (>= (nth 1 ins) 0)
@@ -2521,7 +2521,7 @@
 ;; Second-tier opcode validation for `xa-be-x64-chk-one-inst` (reg-reg, mem-load/store, setcc, SIB, AVX, cmovcc).
 (def xa-be-x64-chk-one-inst-ext (ins op idx errs)
   (case op
-    ((1 22 23 24 25 26 27 28 29 30 37 56 69 78 189 79 80 82 83 84 85 86 87 88 89 90 91 92 93 94
+    ((1 22 23 24 25 26 27 28 263 29 30 37 56 69 78 189 79 80 82 83 84 85 86 87 88 89 90 91 92 93 94
       99 100 101 102 116 117 118 119 132 133 139 163 152 153 154 156 158 159 160 240 241 242
       164 165 166 167 168 169 170 173 179 181 184 185 192 193 194 195 198 199 200 201 202 203 204 205 206 208 209 214)
      (if (and (xa-be-x64-chk-reg-p (nth 1 ins)) (xa-be-x64-chk-reg-p (nth 2 ins))) errs
@@ -2769,7 +2769,7 @@
             (and (not (fx= (nth 1 x) 4)) (not (fx= (nth 1 x) 5)) (not (fx= (nth 2 x) 4)) (not (fx= (nth 2 x) 5))
                  (not (fx= (nth 3 x) 4)) (not (fx= (nth 3 x) 5))))
            ((76 140 145) (and (not (fx= (nth 2 x) 4)) (not (fx= (nth 2 x) 5))))
-           ((10 13 22 28) t)
+           ((10 13 22 28 263) t)
            (else nil))
          (xa-be-x64-up-dead-rbp-st-p off (cdr xs) (fx- fuel 1)))
         (t nil)))))
@@ -2783,7 +2783,7 @@
 ;; True when flag-preserving `ins1` (`mov-rr`/`mov-ri`/`lea-rm`) is independent of `cmp`/`test` `ins` inputs.
 (def- xa-be-x64-up-cmp-indep-p (ins ins1)
   (let ((op (car ins)) (op1 (car ins1)))
-    (and (or (fx= op 10) (fx= op 13) (fx= op 22) (fx= op 28)) (or (fx= op1 1) (fx= op1 4) (fx= op1 14))
+    (and (or (fx= op 10) (fx= op 13) (fx= op 22) (fx= op 28) (fx= op 263)) (or (fx= op1 1) (fx= op1 4) (fx= op1 14))
          (let ((d (nth 1 ins1)))
            (and (not (fx= d 4)) (not (fx= d 5)) (not (fx= d (nth 1 ins)))
                 (or (fx= op 10) (fx= op 13) (not (fx= d (nth 2 ins)))))))))
@@ -2791,7 +2791,7 @@
 ;; Single GPR destination of a frame-preserving op (not writing `rbp` or frame memory), -1 if pure/no-GPR-write, -2 else.
 (def- xa-be-x64-up-safe-def (ins op)
   (case op
-    ((5 6 10 13 22 28 50 51 191 150) -1)
+    ((5 6 10 13 22 28 263 50 51 191 150) -1)
     ((1 2 4 11 12 15 16 23 24 25 26 27 31 32 33 34 35 36 37 38 56 61 62 69 70 77 78 135 137 138 139 141 143 163 183 189 207 245 261)
      (let ((d (nth 1 ins))) (if (fx= d 5) -2 d)))
     (14 (let ((d (nth 1 ins))) (if (or (fx= d 5) (fx= (nth 2 ins) 5)) -2 d)))
@@ -2948,7 +2948,7 @@
                   (not (fx= (nth 1 ins) r)) (not (fx= (nth 1 ins) a))
                   (or (fx= op 4) (fx= op 31) (fx= op 32) (fx= op 33) (not (fx= (nth 2 ins) r))))
              (and (or (fx= op 10) (fx= op 13)) (not (fx= (nth 1 ins) r)))
-             (and (or (fx= op 22) (fx= op 28)) (not (fx= (nth 1 ins) r)) (not (fx= (nth 2 ins) r))))
+             (and (or (fx= op 22) (fx= op 28) (fx= op 263)) (not (fx= (nth 1 ins) r)) (not (fx= (nth 2 ins) r))))
          (xa-be-x64-ovf-match r a r1 lt-m call-arity-m ret-mask (fx- fuel 1) (cons ins mid)))
         (t nil)))))
 

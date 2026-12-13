@@ -177,7 +177,7 @@ private func xavUbndPow2(_ sh: Int64) -> Int64 {
 func xavUbndStepInst(_ ins: [Any], _ ubnds: XaiIntIntMap, _ um: Int64) -> (XaiIntIntMap, Int64) {
     let op = ins.0
     switch op {
-    case 0, 5, 6, 7, 8, 10, 13, 21, 22, 28, 60:
+    case 0, 5, 6, 7, 8, 10, 13, 21, 22, 28, 263, 60:
         return (ubnds, um)
     case 4:
         let d = xavI1(ins)

@@ -406,7 +406,7 @@ func xavUbndStepInst(ins []any, ubnds XaiIntIntMap, um int64) (XaiIntIntMap, int
 	op := alHead(ins)
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 5, 6, 7, 8, 10, 13, 21, 22, 28, 60:
+	case 0, 5, 6, 7, 8, 10, 13, 21, 22, 28, 263, 60:
 		return ubnds, um
 	case 4:
 		d := xavI1(ins)

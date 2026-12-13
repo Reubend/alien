@@ -597,7 +597,7 @@ export function xavBuildEncCodeIr(): readonly unknown[] {
   const a_20 = xavPushInsts(a_19, 18n(0n), 18n(5n), 18n(8n), 18n(15n));
   const a_21 = xavPushInsts(a_20, 19n(15n), 19n(8n), 19n(5n), 19n(0n));
   const a_22 = xavPushInsts(a_21, 20n(0n), 20n(7n), 20n(-128n), 20n(127n), 20n(128n), 20n(100000n), 20n(-100000n));
-  const a_23 = xavGenRrOps([22n, 23n, 24n, 25n, 26n, 27n, 28n, 29n, 30n, 37n], rrPairs, a_22);
+  const a_23 = xavGenRrOps([22n, 23n, 24n, 25n, 26n, 27n, 28n, 29n, 30n, 37n, 263n], rrPairs, a_22);
   const a_24 = xavGenAluriOps([34n, 35n, 36n], [0n, 1n, 8n, 12n, 15n], [1n, 3n, 7n, 31n, 63n], a_23);
   const a_25 = xavPushInsts(a_24, 57n(0n), 57n(12n), 58n(1n), 58n(15n), 67n(8n), 67n(13n));
   const a_26 = xavPushInsts(

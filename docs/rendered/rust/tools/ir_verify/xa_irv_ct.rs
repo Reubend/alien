@@ -3637,7 +3637,7 @@ pub fn xcb_step(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
         xcb_step_shift_k(c, st, ins, idx)
     } else if ((op == 57) || (op == 58) || (op == 67)) {
         xcb_step_shift_cl(c, st, ins, idx)
-    } else if ((op == 10) || (op == 22) || (op == 13) || (op == 28)) {
+    } else if ((op == 10) || (op == 22) || (op == 13) || (op == 28) || (op == 263)) {
         xcb_step_cmp(c, st, ins, idx)
     } else if ((op == 29) || (op == 30) || (op == 76) || (op == 140)) {
         xcb_step_flag_use(c, st, ins, idx)

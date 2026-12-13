@@ -504,7 +504,7 @@ xa_be_x64_leaf_mins_ok_p_opts(Ins, Lm, Win64P) ->
                     true -> maps:is_key(al_nth(1, Ins), Lm);
                     false -> case al_truthy(xa_be_x64_leaf_in_p(
                         Op,
-                        [1, 14, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163]
+                        [1, 14, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 77, 78, 189, 139, 163, 263]
                     )) of
                         true -> case al_truthy(xa_be_x64_leaf_reg_ok_p_win(al_nth(1, Ins), Win64P)) of
                             true ->
@@ -607,32 +607,35 @@ xa_be_x64_leaf_flags_def(Ins) ->
     Op = al_car(Ins),
     case al_truthy(xa_be_x64_leaf_in_p(Op, [10, 11, 12, 13, 22, 23, 24, 25, 26, 27, 28, 31, 32, 33, 61, 69, 91, 163])) of
         true -> xa_be_x64_leaf_all_flags();
-        false -> case (al_truthy(xa_be_x64_leaf_in_p(Op, [34, 35, 36])) andalso is_number(al_nth(2, Ins))) of
-            true -> C = (al_nth(2, Ins) band 63),
-            case (C =:= 0) of
-                true -> nil;
-                false -> case (C =:= 1) of
-                    true -> xa_be_x64_leaf_all_flags();
-                    false -> ["cf", "pf", "zf", "sf"]
-                end
-            end;
-            false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [37, 77])) of
-                true -> ["cf", "of"];
-                false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [78, 139])) of
-                    true -> ["zf"];
-                    false -> case (((Op =:= 137) orelse (Op =:= 183)) andalso is_number(al_nth(2, Ins))) of
-                        true -> C_1 = (al_nth(2, Ins) band case (Op =:= 137) of
+        false -> case (Op =:= 263) of
+            true -> ["cf", "of", "sf", "af", "pf"];
+            false -> case (al_truthy(xa_be_x64_leaf_in_p(Op, [34, 35, 36])) andalso is_number(al_nth(2, Ins))) of
+                true -> C = (al_nth(2, Ins) band 63),
+                case (C =:= 0) of
+                    true -> nil;
+                    false -> case (C =:= 1) of
+                        true -> xa_be_x64_leaf_all_flags();
+                        false -> ["cf", "pf", "zf", "sf"]
+                    end
+                end;
+                false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [37, 77])) of
+                    true -> ["cf", "of"];
+                    false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [78, 139])) of
+                        true -> ["zf"];
+                        false -> case (((Op =:= 137) orelse (Op =:= 183)) andalso is_number(al_nth(2, Ins))) of
+                            true -> C_1 = (al_nth(2, Ins) band case (Op =:= 137) of
     true -> 31;
     false -> 63
 end),
-                        case (C_1 =:= 0) of
-                            true -> nil;
-                            false -> case (C_1 =:= 1) of
-                                true -> ["cf", "of"];
-                                false -> ["cf"]
-                            end
-                        end;
-                        false -> nil
+                            case (C_1 =:= 0) of
+                                true -> nil;
+                                false -> case (C_1 =:= 1) of
+                                    true -> ["cf", "of"];
+                                    false -> ["cf"]
+                                end
+                            end;
+                            false -> nil
+                        end
                     end
                 end
             end
@@ -707,6 +710,7 @@ xa_be_x64_leaf_flags_dead_p(Xs, Live, Tails, Seen) ->
                                     26,
                                     27,
                                     28,
+                                    263,
                                     31,
                                     32,
                                     33,
@@ -835,7 +839,7 @@ xa_be_x64_leaf_reads_reg_p(Ins, R) ->
                                                             true -> ((al_nth(1, Ins) =:= R) orelse (R =:= 1));
                                                             false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [10, 11, 12, 13, 31, 32, 33, 34, 35, 36, 61, 62, 137, 183, 138, 207, 141])) of
                                                                 true -> (al_nth(1, Ins) =:= R);
-                                                                false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 69, 78, 139, 163, 189])) of
+                                                                false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 69, 78, 139, 163, 189, 263])) of
                                                                     true -> ((al_nth(1, Ins) =:= R) orelse (al_nth(2, Ins) =:= R));
                                                                     false -> true
                                                                 end

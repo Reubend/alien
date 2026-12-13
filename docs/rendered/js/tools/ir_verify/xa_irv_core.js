@@ -2585,6 +2585,7 @@ function xavCheckInstBounds(ins, fnName, idx, localLbls, fnEntries) {
         case 26n:
         case 27n:
         case 28n:
+        case 263n:
         case 29n:
         case 30n:
         case 37n:

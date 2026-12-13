@@ -288,6 +288,10 @@ export function xaBeX64LvStep(ins: unknown, live: unknown, lblToBid: unknown, li
     {
       return ((live & 65535n) | (al_wrap((1n << (head(tail(ins)) & 63n))) | al_wrap((1n << (nth(2n, ins) & 63n)))));
     }
+    case 263n:
+    {
+      return (live | (al_wrap((1n << (head(tail(ins)) & 63n))) | al_wrap((1n << (nth(2n, ins) & 63n)))));
+    }
     case 23n:
     case 24n:
     case 25n:
@@ -773,6 +777,10 @@ export function xaBeX64LvBodyUd(revBody: unknown, u: unknown, k: unknown, callAr
       case 28n:
       {
         return xaBeX64LvBodyUd(rem, ((u & 65535n) | (al_wrap((1n << (head(tail(ins)) & 63n))) | al_wrap((1n << (nth(2n, ins) & 63n))))), (k | 65536n), callArityM);
+      }
+      case 263n:
+      {
+        return xaBeX64LvBodyUd(rem, (u | (al_wrap((1n << (head(tail(ins)) & 63n))) | al_wrap((1n << (nth(2n, ins) & 63n))))), k, callArityM);
       }
       case 27n:
       case 163n:
@@ -1852,6 +1860,7 @@ export function xaBeX64LvScRwMask(ins: unknown, off: unknown): unknown {
     case 26n:
     case 27n:
     case 28n:
+    case 263n:
     case 37n:
     case 56n:
     case 77n:
@@ -2322,6 +2331,7 @@ export function xaBeX64LvStraightRwMask(ins: unknown): unknown {
     case 26n:
     case 27n:
     case 28n:
+    case 263n:
     case 37n:
     case 38n:
     case 56n:
@@ -3401,6 +3411,7 @@ export function xaBeX64LvRwMovSubst(o0: unknown, o0Op: unknown, r: unknown, s: u
     }
     case 22n:
     case 28n:
+    case 263n:
     {
       if ((al_truthy(rDeadP) && ((nth(1n, o0) === r) || (nth(2n, o0) === r)))) {
         return [o0Op, ((nth(1n, o0) === r) ? s : nth(1n, o0)), ((nth(2n, o0) === r) ? s : nth(2n, o0))];
@@ -4530,6 +4541,7 @@ function xaBeX64LvHasPriorSpillP(r: unknown, off: unknown, rem: unknown, fuel: b
       (op === 13n) ||
       (op === 22n) ||
       (op === 28n) ||
+      (op === 263n) ||
       (((op === 1n) || (op === 2n) || (op === 4n) || (op === 14n) || (op === 38n) || (op === 135n)) &&
         (!(nth(1n, x) === r))))) {
       return xaBeX64LvHasPriorSpillP(r, off, tail(rem), al_wrap((fuel - 1n)));

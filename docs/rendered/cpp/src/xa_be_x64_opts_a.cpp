@@ -725,6 +725,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       {
         return ((live & int64_t{65535}) | (al_shl(int64_t{1}, al_head(al_tail(ins))) | al_shl(int64_t{1}, al_nth(int64_t{2}, ins))));
       }
+      case int64_t{263}:
+      {
+        return (live | (al_shl(int64_t{1}, al_head(al_tail(ins))) | al_shl(int64_t{1}, al_nth(int64_t{2}, ins))));
+      }
       case int64_t{23}:
       case int64_t{24}:
       case int64_t{25}:
@@ -1257,6 +1261,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             rem,
             ((u & int64_t{65535}) | (al_shl(int64_t{1}, al_head(al_tail(ins))) | al_shl(int64_t{1}, al_nth(int64_t{2}, ins)))),
             (k | int64_t{65536}),
+            call_arity_m
+          );
+        }
+        case int64_t{263}:
+        {
+          return xa_be_x64_lv_body_ud(
+            rem,
+            (u | (al_shl(int64_t{1}, al_head(al_tail(ins))) | al_shl(int64_t{1}, al_nth(int64_t{2}, ins)))),
+            k,
             call_arity_m
           );
         }
@@ -2679,6 +2692,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{26}:
       case int64_t{27}:
       case int64_t{28}:
+      case int64_t{263}:
       case int64_t{37}:
       case int64_t{56}:
       case int64_t{77}:
@@ -3213,6 +3227,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{26}:
       case int64_t{27}:
       case int64_t{28}:
+      case int64_t{263}:
       case int64_t{37}:
       case int64_t{38}:
       case int64_t{56}:
@@ -4670,6 +4685,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }
       case int64_t{22}:
       case int64_t{28}:
+      case int64_t{263}:
       {
         if (al_truthy(r_dead_p) && ((al_nth(int64_t{1}, o0) == r) || (al_nth(int64_t{2}, o0) == r))) {
           return al_list(
@@ -5984,6 +6000,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       (op == int64_t{13}) ||
       (op == int64_t{22}) ||
       (op == int64_t{28}) ||
+      (op == int64_t{263}) ||
       (((op == int64_t{1}) ||
           (op == int64_t{2}) ||
           (op == int64_t{4}) ||

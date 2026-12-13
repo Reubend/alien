@@ -161,6 +161,7 @@
     ((equal op "movsxd-rx32") 120)
     ((equal op "mov-rm32") 135)
     ((equal op "movsxd-rm32") 261)
+    ((equal op "bt-rr") 263)
     ((equal op "mov-mr32") 136)
     ((equal op "movzx-rb") 141)
     ((equal op "mov-mi64") 142)
@@ -1475,7 +1476,7 @@
 (def xa-peep-fwd-dst (x)
   (case (car x)
     ((1 2 4 14 15 16 11 12 23 24 25 26 27 31 32 33 34 35 36 37 77 61 62 38 40 42 44 187 163 245 246 247 261) (nth 1 x))
-    ((10 13 22 28) -1)
+    ((10 13 22 28 263) -1)
     (else nil)))
 
 ;; Walk back over at most `k` already-emitted instructions looking for a store `mov [rbp+off], S` or prior load
@@ -1548,7 +1549,7 @@
 (def xa-peep-op-modifies-reg-p (ins reg)
   (let ((op (car ins)))
     (case op
-      ((3 10 13 17 22 28 39 41 43 45 188 190 248 71 75 136 142 144 150
+      ((3 10 13 17 22 28 263 39 41 43 45 188 190 248 71 75 136 142 144 150
         79 81 82 83 85 86 87 88 89 90 91 92 94 95 96 97 98 99 100 101 102
         105 106 107 108 109 110 111 112 113 114 115 116 117 118 119
         121 122 123 124 125 126 127 128 129 130 131 133 134 161 162
@@ -2059,7 +2060,7 @@
   (case op
     ((0 5 6 7 8 9 20 21 46 47 48 49 50 51 191 52 53 54 55 68 75 103 104 105 142 150 186
       227 228 229 230 231 232 233 234 237 243 244) nil)
-    ((1 22 23 24 25 26 27 28 29 30 37 56 69 77 78 189 139 163) '(1 2))
+    ((1 22 23 24 25 26 27 28 29 30 37 56 69 77 78 189 139 163 263) '(1 2))
     ((4 10 11 12 13 31 32 33 34 35 36 15 16 18 19 57 58 59 60 61 62 63 64 65 66 238 67 70 80 84 93 132 137 183 138 207 141 177 178 235 236 260)
      '(1))
     ((2 14 38 135 143 245 261) '(1))
@@ -2282,7 +2283,7 @@
          (if (or (eq (car (cdr ins)) 5) (not (null (vec-ref st 5))))
            (xa-gcd-fwd-gen xs i gen kill evs st)
            (xa-gcd-fwd (cdr xs) (fx+ i 1) gen kill evs st)))
-        ((22 23 24 25 26 27 28 29 30 37 56 69 77 78 189 139 163)
+        ((22 23 24 25 26 27 28 29 30 37 56 69 77 78 189 139 163 263)
          (if (or (eq (car (cdr ins)) 5) (eq (car (cdr (cdr ins))) 5) (not (null (vec-ref st 5))))
            (xa-gcd-fwd-gen xs i gen kill evs st)
            (xa-gcd-fwd (cdr xs) (fx+ i 1) gen kill evs st)))
@@ -2763,6 +2764,7 @@
   (case op
     (135 (xa-cat5 "  mov " (xa-reg32-name (nth 1 ins)) ", dword ptr " (xa-gas-mem (nth 2 ins) (nth 3 ins)) "\n"))
     (261 (xa-cat5 "  movsxd " (xa-reg-name (nth 1 ins)) ", dword ptr " (xa-gas-mem (nth 2 ins) (nth 3 ins)) "\n"))
+    (263 (xa-cat5 "  bt " (xa-reg-name (nth 1 ins)) ", " (xa-reg-name (nth 2 ins)) "\n"))
     (136 (xa-cat5 "  mov dword ptr " (xa-gas-mem (nth 1 ins) (nth 2 ins)) ", " (xa-reg32-name (nth 3 ins)) "\n"))
     (137 (xa-cat5 "  ror " (xa-reg32-name (nth 1 ins)) ", " (str (nth 2 ins)) "\n"))
     (183 (xa-cat5 "  ror " (xa-reg-name (nth 1 ins)) ", " (str (nth 2 ins)) "\n"))

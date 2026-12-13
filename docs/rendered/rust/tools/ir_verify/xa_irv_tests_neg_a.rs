@@ -8539,12 +8539,12 @@ fn xav_air_neg_group_51() -> Vec<Val> {
             vec![21]
         ),
         xav_amir_neg(
-            "air-mir-neg-avx2-op262-oob",
+            "air-mir-neg-avx2-op264-oob",
             "xfn_avx2_6",
             0,
             true,
             vec![0, "xfn_avx2_6"],
-            vec![263, 0, 1],
+            vec![264, 0, 1],
             vec![21]
         ),
         xav_amir_neg(
@@ -8683,6 +8683,88 @@ fn xav_air_neg_group_51() -> Vec<Val> {
                     ]
                 ]
             ]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-r17-bt-je",
+            "xfn_r17_bt1",
+            0,
+            true,
+            vec![0, "xfn_r17_bt1"],
+            vec![263, 7, 6],
+            vec![5, "e", ".Lb"],
+            vec![4, 0, 7],
+            vec![21],
+            vec![0, ".Lb"],
+            vec![4, 0, 15],
+            vec![21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-r17-bt-jne",
+            "xfn_r17_bt2",
+            0,
+            true,
+            vec![0, "xfn_r17_bt2"],
+            vec![263, 7, 6],
+            vec![5, "ne", ".Lb"],
+            vec![4, 0, 7],
+            vec![21],
+            vec![0, ".Lb"],
+            vec![4, 0, 15],
+            vec![21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-r17-bt-jl",
+            "xfn_r17_bt3",
+            0,
+            true,
+            vec![0, "xfn_r17_bt3"],
+            vec![263, 7, 6],
+            vec![5, "l", ".Lb"],
+            vec![4, 0, 7],
+            vec![21],
+            vec![0, ".Lb"],
+            vec![4, 0, 15],
+            vec![21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-r17-bt-cmove",
+            "xfn_r17_bt4",
+            0,
+            true,
+            vec![0, "xfn_r17_bt4"],
+            vec![263, 7, 6],
+            vec![76, "e", 0, 7],
+            vec![21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-r17-bt-self-undef",
+            "xfn_r17_bt5",
+            0,
+            true,
+            vec![0, "xfn_r17_bt5"],
+            vec![263, 10, 10],
+            vec![5, "b", ".Lb"],
+            vec![4, 0, 7],
+            vec![21],
+            vec![0, ".Lb"],
+            vec![4, 0, 15],
+            vec![21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-r17-bt-merge",
+            "xfn_r17_bt6",
+            0,
+            true,
+            vec![0, "xfn_r17_bt6"],
+            vec![263, 7, 6],
+            vec![5, "b", ".La"],
+            vec![0, ".La"],
+            vec![5, "e", ".Lx"],
+            vec![4, 0, 7],
+            vec![21],
+            vec![0, ".Lx"],
+            vec![4, 0, 15],
+            vec![21]
         )
     ]
 }

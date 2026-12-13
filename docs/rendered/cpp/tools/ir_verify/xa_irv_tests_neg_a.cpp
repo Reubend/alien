@@ -9994,12 +9994,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_list(int64_t{21})
     ),
     xav_amir_neg(
-      "air-mir-neg-avx2-op262-oob",
+      "air-mir-neg-avx2-op264-oob",
       "xfn_avx2_6",
       int64_t{0},
       true,
       al_list(int64_t{0}, "xfn_avx2_6"),
-      al_list(int64_t{263}, int64_t{0}, int64_t{1}),
+      al_list(int64_t{264}, int64_t{0}, int64_t{1}),
       al_list(int64_t{21})
     ),
     xav_amir_neg(
@@ -10143,6 +10143,88 @@ template <typename C> inline auto al_reverse(const C& xs) {
         )
       )
     )),
+    xav_amir_neg(
+      "air-mir-neg-r17-bt-je",
+      "xfn_r17_bt1",
+      int64_t{0},
+      true,
+      al_list(int64_t{0}, "xfn_r17_bt1"),
+      al_list(int64_t{263}, int64_t{7}, int64_t{6}),
+      al_list(int64_t{5}, "e", ".Lb"),
+      al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+      al_list(int64_t{21}),
+      al_list(int64_t{0}, ".Lb"),
+      al_list(int64_t{4}, int64_t{0}, int64_t{15}),
+      al_list(int64_t{21})
+    ),
+    xav_amir_neg(
+      "air-mir-neg-r17-bt-jne",
+      "xfn_r17_bt2",
+      int64_t{0},
+      true,
+      al_list(int64_t{0}, "xfn_r17_bt2"),
+      al_list(int64_t{263}, int64_t{7}, int64_t{6}),
+      al_list(int64_t{5}, "ne", ".Lb"),
+      al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+      al_list(int64_t{21}),
+      al_list(int64_t{0}, ".Lb"),
+      al_list(int64_t{4}, int64_t{0}, int64_t{15}),
+      al_list(int64_t{21})
+    ),
+    xav_amir_neg(
+      "air-mir-neg-r17-bt-jl",
+      "xfn_r17_bt3",
+      int64_t{0},
+      true,
+      al_list(int64_t{0}, "xfn_r17_bt3"),
+      al_list(int64_t{263}, int64_t{7}, int64_t{6}),
+      al_list(int64_t{5}, "l", ".Lb"),
+      al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+      al_list(int64_t{21}),
+      al_list(int64_t{0}, ".Lb"),
+      al_list(int64_t{4}, int64_t{0}, int64_t{15}),
+      al_list(int64_t{21})
+    ),
+    xav_amir_neg(
+      "air-mir-neg-r17-bt-cmove",
+      "xfn_r17_bt4",
+      int64_t{0},
+      true,
+      al_list(int64_t{0}, "xfn_r17_bt4"),
+      al_list(int64_t{263}, int64_t{7}, int64_t{6}),
+      al_list(int64_t{76}, "e", int64_t{0}, int64_t{7}),
+      al_list(int64_t{21})
+    ),
+    xav_amir_neg(
+      "air-mir-neg-r17-bt-self-undef",
+      "xfn_r17_bt5",
+      int64_t{0},
+      true,
+      al_list(int64_t{0}, "xfn_r17_bt5"),
+      al_list(int64_t{263}, int64_t{10}, int64_t{10}),
+      al_list(int64_t{5}, "b", ".Lb"),
+      al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+      al_list(int64_t{21}),
+      al_list(int64_t{0}, ".Lb"),
+      al_list(int64_t{4}, int64_t{0}, int64_t{15}),
+      al_list(int64_t{21})
+    ),
+    xav_amir_neg(
+      "air-mir-neg-r17-bt-merge",
+      "xfn_r17_bt6",
+      int64_t{0},
+      true,
+      al_list(int64_t{0}, "xfn_r17_bt6"),
+      al_list(int64_t{263}, int64_t{7}, int64_t{6}),
+      al_list(int64_t{5}, "b", ".La"),
+      al_list(int64_t{0}, ".La"),
+      al_list(int64_t{5}, "e", ".Lx"),
+      al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+      al_list(int64_t{21}),
+      al_list(int64_t{0}, ".Lx"),
+      al_list(int64_t{4}, int64_t{0}, int64_t{15}),
+      al_list(int64_t{21})
+    ),
   };
 }
 

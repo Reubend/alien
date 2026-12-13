@@ -5541,7 +5541,8 @@ private fun xaBeX64PeepDeadRrP(d: Any?, xs: Any?, refM: Any?, fuel: Long): Any? 
                 op == 28L ||
                 op == 29L ||
                 op == 30L ||
-                op == 37L) -> {
+                op == 37L ||
+                op == 263L) -> {
                 if (cadr(ins) == d || nth(2L, ins) == d) {
                     return null
                 } else {

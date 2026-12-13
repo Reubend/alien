@@ -331,6 +331,8 @@ export function xaOpIdM2(op: string): bigint {
     return 135n;
   } else if (al_equal(op, "movsxd-rm32")) {
     return 261n;
+  } else if (al_equal(op, "bt-rr")) {
+    return 263n;
   } else if (al_equal(op, "mov-mr32")) {
     return 136n;
   } else if (al_equal(op, "movzx-rb")) {
@@ -2565,6 +2567,7 @@ export function xaPeepFwdDst(x: unknown): unknown {
     case 13n:
     case 22n:
     case 28n:
+    case 263n:
     {
       return -1n;
     }
@@ -2690,6 +2693,7 @@ export function xaPeepOpModifiesRegP(ins: unknown, reg: unknown): unknown {
     case 17n:
     case 22n:
     case 28n:
+    case 263n:
     case 39n:
     case 41n:
     case 43n:
@@ -4075,6 +4079,7 @@ export function xaGcdRegpos(op: unknown): unknown {
     case 189n:
     case 139n:
     case 163n:
+    case 263n:
     {
       return [1n, 2n];
     }
@@ -4694,6 +4699,7 @@ export function xaGcdFwd(xs: unknown, i: unknown, gen: unknown, kill: unknown, e
       case 189n:
       case 139n:
       case 163n:
+      case 263n:
       {
         if ((al_eq(head(tail(ins)), 5n) ||
           al_eq(head(tail(tail(ins))), 5n) ||
@@ -5850,6 +5856,10 @@ function xaGasInstHigh(op: unknown, ins: unknown): unknown {
     case 261n:
     {
       return xaCat5("  movsxd ", xaRegName(nth(1n, ins)), ", dword ptr ", xaGasMem(nth(2n, ins), nth(3n, ins)), "\n");
+    }
+    case 263n:
+    {
+      return xaCat5("  bt ", xaRegName(nth(1n, ins)), ", ", xaRegName(nth(2n, ins)), "\n");
     }
     case 136n:
     {

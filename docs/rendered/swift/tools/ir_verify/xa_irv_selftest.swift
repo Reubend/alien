@@ -4186,7 +4186,7 @@ private func xavAirNegExpectedGroup06() -> XaiStrPairList {
         ("air-mir-neg-u64-unbox-raw-root", "xfn_u64w_674b@8: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
         ("air-mir-neg-u64-raw-to-val-arg", "xfn_u64w_674c@6: raw/unboxed value passed in rdi to rt_w1d_val_to_low_u64"),
         ("air-mir-neg-r16-ror64-count-64", "xfn_r16r_675@2: rotate immediate out of 0..63 in op 183"),
-        ("air-mir-neg-r16-win64-probe-op182", "xfn_r16r_676@2: MIR opcode out of range 0..262: 182"),
+        ("air-mir-neg-r16-win64-probe-op182", "xfn_r16r_676@2: MIR opcode out of range 0..263: 182"),
         ("air-mir-neg-w10-nhr-unsaved-r12", "xfn_w10_677@5: unauthorized write to nursery pointer r12"),
         ("air-mir-neg-w10-nhr-wrong-slot", "xfn_w10_678@5: R4 violation: read of unsaved/uninitialized heap reg r12 in no-heap-regs function"),
         ("air-mir-neg-w10-nhr-dirty-r12-ret", "xfn_w10_679@9: R3 violation: ret with unrestored callee-saved reg"),
@@ -4634,7 +4634,7 @@ private func xavAirNegExpectedGroup18() -> XaiStrPairList {
         ("air-mir-neg-avx2-vpsrlq-imm256", "xfn_avx2_3@1: invalid SSE/SSSE3 xxi imm8 operand in op 253"),
         ("air-mir-neg-avx2-vmovq-frame-escape", "xfn_avx2_4@4: frame-derived address escapes into an XMM register"),
         ("air-mir-neg-avx2-vmovq-raw-root", "xfn_avx2_5@9: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
-        ("air-mir-neg-avx2-op262-oob", "xfn_avx2_6@1: malformed IR instruction (expected a proper list headed by an opcode 0..262): (263 0 1)"),
+        ("air-mir-neg-avx2-op264-oob", "xfn_avx2_6@1: malformed IR instruction (expected a proper list headed by an opcode 0..263): (264 0 1)"),
         ("air-mir-neg-roundsd-imm256", "xfn_rnd_imm@1: invalid SSE/SSSE3 xxi imm8 operand in op 262"),
         ("air-mir-neg-r16-op261-r12", "xfn_r16_op261@5: unauthorized write to nursery pointer r12"),
         ("air-mir-neg-wr-slow-r10-fp", "xfn_wr_slow_fp@2: frame pointer passed in r10 to rt_x64_wr_slow"),
@@ -4642,7 +4642,13 @@ private func xavAirNegExpectedGroup18() -> XaiStrPairList {
         ("air-mir-neg-wr-slow-r11-dead", "xfn_wr_slow_r11@10: R1 violation"),
         ("air-mir-neg-wr-slow-r10-uninit", "xfn_wr_slow_u: root entrypoint reads r10 as its closure environment on entry"),
         ("air-neg-vpack-bad-ty", "f/entry: v.pack needs a leading (type (vec f64 2|4))"),
-        ("air-neg-vpackh-scalar", "f/entry: v.packh requires two (vec f64 2) operands")
+        ("air-neg-vpackh-scalar", "f/entry: v.packh requires two (vec f64 2) operands"),
+        ("air-mir-neg-r17-bt-je", "xfn_r17_bt1@2: condition code 'e' reads non-CF flag after bt-rr (op 263)"),
+        ("air-mir-neg-r17-bt-jne", "xfn_r17_bt2@2: condition code 'ne' reads non-CF flag after bt-rr (op 263)"),
+        ("air-mir-neg-r17-bt-jl", "xfn_r17_bt3@2: condition code 'l' reads non-CF flag after bt-rr (op 263)"),
+        ("air-mir-neg-r17-bt-cmove", "xfn_r17_bt4@2: condition code 'e' reads non-CF flag after bt-rr (op 263)"),
+        ("air-mir-neg-r17-bt-self-undef", "xfn_r17_bt5: root entrypoint reads r10 as its closure environment on entry"),
+        ("air-mir-neg-r17-bt-merge", "xfn_r17_bt6@4: condition code 'e' reads non-CF flag after bt-rr (op 263)")
     ]
 }
 

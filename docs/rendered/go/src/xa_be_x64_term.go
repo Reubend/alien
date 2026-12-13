@@ -3770,7 +3770,16 @@ func xaBeX64LowerBlksLoop(ord any, airFn any, ctx any, st any) any {
 				)
 			},
 		)
-		stAl := func() any { if alTruthy(lhAlignP) { return xaBeX64Emit([]any{51}, st) }; return st }()
+		stAl := func() any {
+			if alTruthy(lhAlignP) {
+				return xaBeX64Emit(
+					[]any{func() any { if alTruthy(xaAirVHasAttrP(battrs, "lv-bce-fh")) { return 191 }; return 51 }()},
+					st,
+				)
+			} else {
+				return st
+			}
+		}()
 		st0a := xaBeX64Emit([]any{0, blbl}, stAl)
 		jbl := func() any { if ((alLen(ctx) > 12) && (!(alAt(ctx, 12) == nil))) { return alGet(alAt(ctx, 12), bid) }; return nil }()
 		st0 := func() any { if (jbl == nil) { return st0a }; return xaBeX64Emit([]any{0, jbl}, st0a) }()
@@ -4131,8 +4140,8 @@ func xaBeX64ChkOneInst(ins any, idx any, errs any) any {
 		op := alHead(ins)
 		if (!numberp(op)) {
 			return alCons(alCat("non-integer opcode at #", alStr(idx)), errs)
-		} else if ((op < 0) || (op > 262) || (op == 146) || (op == 147) || (op == 149) || (op == 182)) {
-			return alCons(alCat("opcode out of range 0..262 at #", alStr(idx)), errs)
+		} else if ((op < 0) || (op > 263) || (op == 146) || (op == 147) || (op == 149) || (op == 182)) {
+			return alCons(alCat("opcode out of range 0..263 at #", alStr(idx)), errs)
 		} else if (op == 191) {
 			if ((alTail(ins) == nil) ||
 				((alTail(alTail(ins)) == nil) &&
@@ -4277,7 +4286,7 @@ func xaBeX64ChkOneInst(ins any, idx any, errs any) any {
 func xaBeX64ChkOneInstExt(ins any, op any, idx any, errs any) any {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 1, 22, 23, 24, 25, 26, 27, 28, 29, 30, 37, 56, 69, 78, 189, 79, 80, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 99, 100, 101, 102, 116, 117, 118, 119, 132, 133, 139, 163, 152, 153, 154, 156, 158, 159, 160, 240, 241, 242, 164, 165, 166, 167, 168, 169, 170, 173, 179, 181, 184, 185, 192, 193, 194, 195, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 214:
+	case 1, 22, 23, 24, 25, 26, 27, 28, 263, 29, 30, 37, 56, 69, 78, 189, 79, 80, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 99, 100, 101, 102, 116, 117, 118, 119, 132, 133, 139, 163, 152, 153, 154, 156, 158, 159, 160, 240, 241, 242, 164, 165, 166, 167, 168, 169, 170, 173, 179, 181, 184, 185, 192, 193, 194, 195, 198, 199, 200, 201, 202, 203, 204, 205, 206, 208, 209, 214:
 		if (alTruthy(xaBeX64ChkRegP(nth(1, ins))) && alTruthy(xaBeX64ChkRegP(nth(2, ins)))) {
 			return errs
 		} else {
@@ -4852,7 +4861,7 @@ func xaBeX64UpDeadRbpStP(off any, xs any, fuel int64) any {
 					(!(nth(3, x) == 5)))
 			case 76, 140, 145:
 				return ((!(nth(2, x) == 4)) && (!(nth(2, x) == 5)))
-			case 10, 13, 22, 28:
+			case 10, 13, 22, 28, 263:
 				return true
 			default:
 				return nil
@@ -4883,7 +4892,7 @@ func xaBeX64UpCmpIndepP(ins any, ins1 any) any {
 	op := alHead(ins)
 	op1 := alHead(ins1)
 	return alAnd(
-		((op == 10) || (op == 13) || (op == 22) || (op == 28)),
+		((op == 10) || (op == 13) || (op == 22) || (op == 28) || (op == 263)),
 		func() any {
 			return alAnd(
 				((op1 == 1) || (op1 == 4) || (op1 == 14)),
@@ -4906,7 +4915,7 @@ func xaBeX64UpCmpIndepP(ins any, ins1 any) any {
 func xaBeX64UpSafeDef(ins any, op any) any {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 5, 6, 10, 13, 22, 28, 50, 51, 191, 150:
+	case 5, 6, 10, 13, 22, 28, 263, 50, 51, 191, 150:
 		return -1
 	case 1, 2, 4, 11, 12, 15, 16, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 37, 38, 56, 61, 62, 69, 70, 77, 78, 135, 137, 138, 139, 141, 143, 163, 183, 189, 207, 245, 261:
 		d := nth(1, ins)
@@ -5358,7 +5367,7 @@ func xaBeX64OvfMatch(r any, a any, xs any, ltM any, callArityM any, retMask any,
 				(!(nth(1, ins) == a)) &&
 				((op == 4) || (op == 31) || (op == 32) || (op == 33) || (!(nth(2, ins) == r)))) ||
 			(((op == 10) || (op == 13)) && (!(nth(1, ins) == r))) ||
-			(((op == 22) || (op == 28)) && (!(nth(1, ins) == r)) && (!(nth(2, ins) == r)))) {
+			(((op == 22) || (op == 28) || (op == 263)) && (!(nth(1, ins) == r)) && (!(nth(2, ins) == r)))) {
 			return xaBeX64OvfMatch(r, a, r1, ltM, callArityM, retMask, alWrap((fuel - 1)), alCons(ins, mid))
 		} else {
 			return nil

@@ -7725,12 +7725,12 @@ xav_air_neg_group_51() ->
             [21]
         ),
         xav_amir_neg(
-            "air-mir-neg-avx2-op262-oob",
+            "air-mir-neg-avx2-op264-oob",
             "xfn_avx2_6",
             0,
             true,
             [0, "xfn_avx2_6"],
-            [263, 0, 1],
+            [264, 0, 1],
             [21]
         ),
         xav_amir_neg(
@@ -7855,7 +7855,89 @@ xav_air_neg_group_51() ->
                     [ret, [i, 7]]
                 ]
             ]
-        ])
+        ]),
+        xav_amir_neg(
+            "air-mir-neg-r17-bt-je",
+            "xfn_r17_bt1",
+            0,
+            true,
+            [0, "xfn_r17_bt1"],
+            [263, 7, 6],
+            [5, "e", ".Lb"],
+            [4, 0, 7],
+            [21],
+            [0, ".Lb"],
+            [4, 0, 15],
+            [21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-r17-bt-jne",
+            "xfn_r17_bt2",
+            0,
+            true,
+            [0, "xfn_r17_bt2"],
+            [263, 7, 6],
+            [5, "ne", ".Lb"],
+            [4, 0, 7],
+            [21],
+            [0, ".Lb"],
+            [4, 0, 15],
+            [21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-r17-bt-jl",
+            "xfn_r17_bt3",
+            0,
+            true,
+            [0, "xfn_r17_bt3"],
+            [263, 7, 6],
+            [5, "l", ".Lb"],
+            [4, 0, 7],
+            [21],
+            [0, ".Lb"],
+            [4, 0, 15],
+            [21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-r17-bt-cmove",
+            "xfn_r17_bt4",
+            0,
+            true,
+            [0, "xfn_r17_bt4"],
+            [263, 7, 6],
+            [76, "e", 0, 7],
+            [21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-r17-bt-self-undef",
+            "xfn_r17_bt5",
+            0,
+            true,
+            [0, "xfn_r17_bt5"],
+            [263, 10, 10],
+            [5, "b", ".Lb"],
+            [4, 0, 7],
+            [21],
+            [0, ".Lb"],
+            [4, 0, 15],
+            [21]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-r17-bt-merge",
+            "xfn_r17_bt6",
+            0,
+            true,
+            [0, "xfn_r17_bt6"],
+            [263, 7, 6],
+            [5, "b", ".La"],
+            [0, ".La"],
+            [5, "e", ".Lx"],
+            [4, 0, 7],
+            [21],
+            [0, ".Lx"],
+            [4, 0, 15],
+            [21]
+        )
     ].
 
 %% A two-function AArch64 MIR dump of the function entries of single-function dumps `d1` and `d2` (xav-a64-dump,

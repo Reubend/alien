@@ -114,7 +114,7 @@ pub fn xa_inst_size(ins: Val, pos: Val) -> Val {
                 3
             }
         }
-        183 => {
+        183 | 263 => {
             4
         }
         138 => {
@@ -1034,6 +1034,14 @@ fn xa_enc_inst_raw_high(ins: Val, vaddr: Val, lbls: Val, acc: Val) -> Val {
         }
         261 => {
             xa_enc_memop_raw(1, 99, nth(1, ins), nth(2, ins), nth(3, ins), acc)
+        }
+        263 => {
+            let b = nth(1, ins);
+            let k = nth(2, ins);
+            cons(
+                xa_pk4(xa_rex(1, xa_reg_hi(k), 0, xa_reg_hi(b)), 15, 163, xa_modrm(3, xa_reg_lo(k), xa_reg_lo(b))),
+                acc
+            )
         }
         136 => {
             xa_enc_memop32_raw(137, nth(3, ins), nth(1, ins), nth(2, ins), acc)

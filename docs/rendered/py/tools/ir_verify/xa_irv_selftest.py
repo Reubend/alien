@@ -3876,7 +3876,7 @@ def xav_air_neg_expected_group_06() -> XaiStrPairList:
             "xfn_u64w_674c@6: raw/unboxed value passed in rdi to rt_w1d_val_to_low_u64"
         ),
         cons("air-mir-neg-r16-ror64-count-64", "xfn_r16r_675@2: rotate immediate out of 0..63 in op 183"),
-        cons("air-mir-neg-r16-win64-probe-op182", "xfn_r16r_676@2: MIR opcode out of range 0..262: 182"),
+        cons("air-mir-neg-r16-win64-probe-op182", "xfn_r16r_676@2: MIR opcode out of range 0..263: 182"),
         cons("air-mir-neg-w10-nhr-unsaved-r12", "xfn_w10_677@5: unauthorized write to nursery pointer r12"),
         cons(
             "air-mir-neg-w10-nhr-wrong-slot",
@@ -5285,8 +5285,8 @@ def xav_air_neg_expected_group_18() -> XaiStrPairList:
             "xfn_avx2_5@9: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"
         ),
         cons(
-            "air-mir-neg-avx2-op262-oob",
-            "xfn_avx2_6@1: malformed IR instruction (expected a proper list headed by an opcode 0..262): (263 0 1)"
+            "air-mir-neg-avx2-op264-oob",
+            "xfn_avx2_6@1: malformed IR instruction (expected a proper list headed by an opcode 0..263): (264 0 1)"
         ),
         cons("air-mir-neg-roundsd-imm256", "xfn_rnd_imm@1: invalid SSE/SSSE3 xxi imm8 operand in op 262"),
         cons("air-mir-neg-r16-op261-r12", "xfn_r16_op261@5: unauthorized write to nursery pointer r12"),
@@ -5301,7 +5301,31 @@ def xav_air_neg_expected_group_18() -> XaiStrPairList:
             "xfn_wr_slow_u: root entrypoint reads r10 as its closure environment on entry"
         ),
         cons("air-neg-vpack-bad-ty", "f/entry: v.pack needs a leading (type (vec f64 2|4))"),
-        cons("air-neg-vpackh-scalar", "f/entry: v.packh requires two (vec f64 2) operands")
+        cons("air-neg-vpackh-scalar", "f/entry: v.packh requires two (vec f64 2) operands"),
+        cons(
+            "air-mir-neg-r17-bt-je",
+            "xfn_r17_bt1@2: condition code 'e' reads non-CF flag after bt-rr (op 263)"
+        ),
+        cons(
+            "air-mir-neg-r17-bt-jne",
+            "xfn_r17_bt2@2: condition code 'ne' reads non-CF flag after bt-rr (op 263)"
+        ),
+        cons(
+            "air-mir-neg-r17-bt-jl",
+            "xfn_r17_bt3@2: condition code 'l' reads non-CF flag after bt-rr (op 263)"
+        ),
+        cons(
+            "air-mir-neg-r17-bt-cmove",
+            "xfn_r17_bt4@2: condition code 'e' reads non-CF flag after bt-rr (op 263)"
+        ),
+        cons(
+            "air-mir-neg-r17-bt-self-undef",
+            "xfn_r17_bt5: root entrypoint reads r10 as its closure environment on entry"
+        ),
+        cons(
+            "air-mir-neg-r17-bt-merge",
+            "xfn_r17_bt6@4: condition code 'e' reads non-CF flag after bt-rr (op 263)"
+        )
     ]
 
 # Expected rejection reason (a substring of the verifier message, with the MIR instruction index) for every negative
