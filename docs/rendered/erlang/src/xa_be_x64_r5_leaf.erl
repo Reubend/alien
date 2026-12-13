@@ -2854,6 +2854,7 @@ xa_r5x_png_ext_onto(Acc) ->
     P0r2 = xa_asm(
         xa_r5x_raw(P0r, [66, 139, 60, 153]),
         or_rr(10, 7),
+        and_ri(7, 16777215),
         mov_rr(11, 7),
         shl_ri(11, 24),
         or_rr(11, 7),
@@ -11938,7 +11939,7 @@ xa_r5x_vp8_lpf_ir() ->
         jmp("Lr5v_lpf_plane"),
         label("Lr5v_dis_idct_go"),
         mov_rr(11, 7),
-        shr_ri(11, 19),
+        shr_ri(11, 20),
         jmp("Lr5v_vp8_idct"),
         label("Lr5v_dis_res"),
         mov_rr(0, 7),

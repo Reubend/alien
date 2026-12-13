@@ -2867,6 +2867,7 @@ private fun xaR5xPngExtOnto(acc: Any?): Any? {
     val p0r2 = xaAsm(
         xaR5xRaw(p0r, listOf(66L, 139L, 60L, 153L)),
         orRr(10L, 7L),
+        andRi(7L, 16777215L),
         movRr(11L, 7L),
         shlRi(11L, 24L),
         orRr(11L, 7L),
@@ -12377,7 +12378,7 @@ private fun xaR5xVp8LpfIr(): Any? {
         jmp("Lr5v_lpf_plane"),
         label("Lr5v_dis_idct_go"),
         movRr(11L, 7L),
-        shrRi(11L, 19L),
+        shrRi(11L, 20L),
         jmp("Lr5v_vp8_idct"),
         label("Lr5v_dis_res"),
         movRr(0L, 7L),

@@ -4785,6 +4785,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto p0r2 = xa_asm(
     xa_r5x_raw(p0r, sexp(int64_t{66}, int64_t{139}, int64_t{60}, int64_t{153})),
     or_rr(int64_t{10}, int64_t{7}),
+    and_ri(int64_t{7}, int64_t{16777215}),
     mov_rr(int64_t{11}, int64_t{7}),
     shl_ri(int64_t{11}, int64_t{24}),
     or_rr(int64_t{11}, int64_t{7}),
@@ -18435,7 +18436,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     jmp("Lr5v_lpf_plane"),
     label("Lr5v_dis_idct_go"),
     mov_rr(int64_t{11}, int64_t{7}),
-    shr_ri(int64_t{11}, int64_t{19}),
+    shr_ri(int64_t{11}, int64_t{20}),
     jmp("Lr5v_vp8_idct"),
     label("Lr5v_dis_res"),
     mov_rr(int64_t{0}, int64_t{7}),

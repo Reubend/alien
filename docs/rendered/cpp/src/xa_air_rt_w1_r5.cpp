@@ -10335,7 +10335,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
                   "rt_w1r5_vp8l_xform_sw",
                   al_sym("op"),
                   sexp(al_sym("+"), al_sym("dp"), sexp(al_sym("shl"), al_sym("done"), int64_t{2})),
-                  sexp(al_sym("+"), al_sym("pp"), sexp(al_sym("shl"), al_sym("done"), int64_t{2})),
+                  sexp(
+                    al_sym("if"),
+                    sexp(al_sym("=="), al_sym("op"), int64_t{14}),
+                    al_sym("pp"),
+                    sexp(al_sym("+"), al_sym("pp"), sexp(al_sym("shl"), al_sym("done"), int64_t{2}))
+                  ),
                   sexp(al_sym("-"), al_sym("px"), al_sym("done"))
                 )
               ),
@@ -13792,8 +13797,17 @@ template <typename C> inline auto al_reverse(const C& xs) {
                                 int64_t{196608},
                                 sexp(
                                   al_sym("or"),
-                                  sexp(al_sym("shl"), al_sym("mode"), int64_t{19}),
-                                  sexp(al_sym("shl"), al_sym("rb"), int64_t{22})
+                                  sexp(al_sym("shl"), al_sym("mode"), int64_t{20}),
+                                  sexp(
+                                    al_sym("shl"),
+                                    sexp(
+                                      al_sym("if"),
+                                      sexp(al_sym("=="), al_sym("mode"), int64_t{1}),
+                                      int64_t{0},
+                                      al_sym("rb")
+                                    ),
+                                    int64_t{23}
+                                  )
                                 )
                               )
                             )

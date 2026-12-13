@@ -9143,7 +9143,12 @@ func xaAirRtW1r5Vp8lXformU8Routine() any {
 									"rt_w1r5_vp8l_xform_sw",
 									alSym("op"),
 									[]any{alSym("+"), alSym("dp"), []any{alSym("shl"), alSym("done"), 2}},
-									[]any{alSym("+"), alSym("pp"), []any{alSym("shl"), alSym("done"), 2}},
+									[]any{
+										alSym("if"),
+										[]any{alSym("=="), alSym("op"), 14},
+										alSym("pp"),
+										[]any{alSym("+"), alSym("pp"), []any{alSym("shl"), alSym("done"), 2}},
+									},
 									[]any{alSym("-"), alSym("px"), alSym("done")},
 								},
 							},
@@ -12308,7 +12313,15 @@ func xaAirRtW1r5Vp8ExtRoutine() any {
 															[]any{
 																alSym("or"),
 																196608,
-																[]any{alSym("or"), []any{alSym("shl"), alSym("mode"), 19}, []any{alSym("shl"), alSym("rb"), 22}},
+																[]any{
+																	alSym("or"),
+																	[]any{alSym("shl"), alSym("mode"), 20},
+																	[]any{
+																		alSym("shl"),
+																		[]any{alSym("if"), []any{alSym("=="), alSym("mode"), 1}, 0, alSym("rb")},
+																		23,
+																	},
+																},
 															},
 														},
 													},

@@ -7671,7 +7671,12 @@ fn xa_air_rt_w1r5_vp8l_xform_u8_routine() -> Val {
                                     "rt_w1r5_vp8l_xform_sw",
                                     sym("op"),
                                     vec![sym("+"), sym("dp"), vec![sym("shl"), sym("done"), 2]],
-                                    vec![sym("+"), sym("pp"), vec![sym("shl"), sym("done"), 2]],
+                                    vec![
+                                        sym("if"),
+                                        vec![sym("=="), sym("op"), 14],
+                                        sym("pp"),
+                                        vec![sym("+"), sym("pp"), vec![sym("shl"), sym("done"), 2]]
+                                    ],
                                     vec![sym("-"), sym("px"), sym("done")]
                                 ]
                             ],
@@ -10208,7 +10213,11 @@ fn xa_air_rt_w1r5_vp8_ext_routine() -> Val {
                                                             vec![
                                                                 sym("or"),
                                                                 196608,
-                                                                vec![sym("or"), vec![sym("shl"), sym("mode"), 19], vec![sym("shl"), sym("rb"), 22]]
+                                                                vec![
+                                                                    sym("or"),
+                                                                    vec![sym("shl"), sym("mode"), 20],
+                                                                    vec![sym("shl"), vec![sym("if"), vec![sym("=="), sym("mode"), 1], 0, sym("rb")], 23]
+                                                                ]
                                                             ]
                                                         ]
                                                     ],

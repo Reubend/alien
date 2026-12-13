@@ -1010,6 +1010,7 @@ function xaR5xPngExtOnto(acc) {
   const p0r2 = xaAsm(
     xaR5xRaw(p0r, [66n, 139n, 60n, 153n]),
     orRr(10n, 7n),
+    andRi(7n, 16777215n),
     movRr(11n, 7n),
     shlRi(11n, 24n),
     orRr(11n, 7n),
@@ -4897,7 +4898,7 @@ function xaR5xVp8LpfIr() {
     jmp("Lr5v_lpf_plane"),
     label("Lr5v_dis_idct_go"),
     movRr(11n, 7n),
-    shrRi(11n, 19n),
+    shrRi(11n, 20n),
     jmp("Lr5v_vp8_idct"),
     label("Lr5v_dis_res"),
     movRr(0n, 7n),

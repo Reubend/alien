@@ -6226,7 +6226,7 @@ private fun xaAirRtW1r5Vp8lXformU8Routine(): Any? {
                                     "rt_w1r5_vp8l_xform_sw",
                                     "op",
                                     listOf("+", "dp", listOf("shl", "done", 2L)),
-                                    listOf("+", "pp", listOf("shl", "done", 2L)),
+                                    listOf("if", listOf("==", "op", 14L), "pp", listOf("+", "pp", listOf("shl", "done", 2L))),
                                     listOf("-", "px", "done")
                                 )
                             ),
@@ -8378,7 +8378,15 @@ private fun xaAirRtW1r5Vp8ExtRoutine(): Any? {
                                                         listOf(
                                                             "fbm",
                                                             "i64",
-                                                            listOf("or", 196608L, listOf("or", listOf("shl", "mode", 19L), listOf("shl", "rb", 22L)))
+                                                            listOf(
+                                                                "or",
+                                                                196608L,
+                                                                listOf(
+                                                                    "or",
+                                                                    listOf("shl", "mode", 20L),
+                                                                    listOf("shl", listOf("if", listOf("==", "mode", 1L), 0L, "rb"), 23L)
+                                                                )
+                                                            )
                                                         )
                                                     ),
                                                     listOf("call-void", "rt_r5_vp8_lpf_hw", "fbm", "dp", "rp", "stride")

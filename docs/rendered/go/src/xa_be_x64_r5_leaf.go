@@ -2873,6 +2873,7 @@ func xaR5xPngExtOnto(acc any) any {
 	p0r2 := xaAsm(
 		xaR5xRaw(p0r, []any{66, 139, 60, 153}),
 		orRr(10, 7),
+		andRi(7, 16777215),
 		movRr(11, 7),
 		shlRi(11, 24),
 		orRr(11, 7),
@@ -11835,7 +11836,7 @@ func xaR5xVp8LpfIr() any {
 		jmp("Lr5v_lpf_plane"),
 		label("Lr5v_dis_idct_go"),
 		movRr(11, 7),
-		shrRi(11, 19),
+		shrRi(11, 20),
 		jmp("Lr5v_vp8_idct"),
 		label("Lr5v_dis_res"),
 		movRr(0, 7),

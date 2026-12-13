@@ -6899,7 +6899,12 @@ function xaAirRtW1r5Vp8lXformU8Routine() {
                   "rt_w1r5_vp8l_xform_sw",
                   sym("op"),
                   [sym("+"), sym("dp"), [sym("shl"), sym("done"), 2n]],
-                  [sym("+"), sym("pp"), [sym("shl"), sym("done"), 2n]],
+                  [
+                    sym("if"),
+                    [sym("=="), sym("op"), 14n],
+                    sym("pp"),
+                    [sym("+"), sym("pp"), [sym("shl"), sym("done"), 2n]]
+                  ],
                   [sym("-"), sym("px"), sym("done")]
                 ]
               ],
@@ -9255,7 +9260,15 @@ function xaAirRtW1r5Vp8ExtRoutine() {
                             [
                               sym("fbm"),
                               sym("i64"),
-                              [sym("or"), 196608n, [sym("or"), [sym("shl"), sym("mode"), 19n], [sym("shl"), sym("rb"), 22n]]]
+                              [
+                                sym("or"),
+                                196608n,
+                                [
+                                  sym("or"),
+                                  [sym("shl"), sym("mode"), 20n],
+                                  [sym("shl"), [sym("if"), [sym("=="), sym("mode"), 1n], 0n, sym("rb")], 23n]
+                                ]
+                              ]
                             ]
                           ],
                           [sym("call-void"), "rt_r5_vp8_lpf_hw", sym("fbm"), sym("dp"), sym("rp"), sym("stride")]

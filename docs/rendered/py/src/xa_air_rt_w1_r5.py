@@ -6771,7 +6771,12 @@ def xa_air_rt_w1r5_vp8l_xform_u8_routine():
                                     "rt_w1r5_vp8l_xform_sw",
                                     sym("op"),
                                     [sym("+"), sym("dp"), [sym("shl"), sym("done"), 2]],
-                                    [sym("+"), sym("pp"), [sym("shl"), sym("done"), 2]],
+                                    [
+                                        sym("if"),
+                                        [sym("=="), sym("op"), 14],
+                                        sym("pp"),
+                                        [sym("+"), sym("pp"), [sym("shl"), sym("done"), 2]]
+                                    ],
                                     [sym("-"), sym("px"), sym("done")]
                                 ]
                             ],
@@ -9091,7 +9096,15 @@ def xa_air_rt_w1r5_vp8_ext_routine():
                                                         [
                                                             sym("fbm"),
                                                             sym("i64"),
-                                                            [sym("or"), 196608, [sym("or"), [sym("shl"), sym("mode"), 19], [sym("shl"), sym("rb"), 22]]]
+                                                            [
+                                                                sym("or"),
+                                                                196608,
+                                                                [
+                                                                    sym("or"),
+                                                                    [sym("shl"), sym("mode"), 20],
+                                                                    [sym("shl"), [sym("if"), [sym("=="), sym("mode"), 1], 0, sym("rb")], 23]
+                                                                ]
+                                                            ]
                                                         ]
                                                     ],
                                                     [sym("call-void"), "rt_r5_vp8_lpf_hw", sym("fbm"), sym("dp"), sym("rp"), sym("stride")]

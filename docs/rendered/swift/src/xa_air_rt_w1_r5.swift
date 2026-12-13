@@ -4823,7 +4823,7 @@ private func xaAirRtW1r5Vp8lXformU8Routine() -> Any? {
                                     "rt_w1r5_vp8l_xform_sw",
                                     "op",
                                     ["+", "dp", ["shl", "done", 2]],
-                                    ["+", "pp", ["shl", "done", 2]],
+                                    ["if", ["==", "op", 14], "pp", ["+", "pp", ["shl", "done", 2]]],
                                     ["-", "px", "done"]
                                 ]
                             ],
@@ -6547,7 +6547,13 @@ private func xaAirRtW1r5Vp8ExtRoutine() -> Any? {
                                                 ["!=", ["and", "fl", 12], 0],
                                                 [
                                                     "let",
-                                                    [["fbm", "i64", ["or", 196608, ["or", ["shl", "mode", 19], ["shl", "rb", 22]]]]],
+                                                    [
+                                                        [
+                                                            "fbm",
+                                                            "i64",
+                                                            ["or", 196608, ["or", ["shl", "mode", 20], ["shl", ["if", ["==", "mode", 1], 0, "rb"], 23]]]
+                                                        ]
+                                                    ],
                                                     ["call-void", "rt_r5_vp8_lpf_hw", "fbm", "dp", "rp", "stride"]
                                                 ]
                                             ]
