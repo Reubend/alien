@@ -3,17 +3,11 @@
 
 (module diff_myers
   (export DBox make-dbox dbox-x0 dbox-x1 dbox-y0 dbox-y1
-          MCtx make-mctx mctx-xv mctx-yv mctx-xi mctx-yi mctx-n mctx-m mctx-mb mctx-bo mctx-maxd mctx-maxw
           intern-all myers-marks patience-marks gnu-marks shift-all gnu-region)
   (import result :as res)
 
   ;; Half-open box a[x0..x1) by b[y0..y1) of the edit graph (also a hunk: base range x, side range y).
   (struct DBox (x0 i64) (x1 i64) (y0 i64) (y1 i64))
-
-  ;; Myers search context: compressed i32 id vectors, their original positions, lengths, mark base, band stride in
-  ;; words (bo), and edit-distance / work caps.
-  (struct MCtx (xv i32-vec) (yv i32-vec) (xi i32-vec) (yi i32-vec) (n i64) (m i64) (mb i64) (bo i64) (maxd i64)
-    (maxw i64))
 
   ;; Smaller of two fixnums.
   (def- imin ((x i64) (y i64)) -> i64
@@ -26,6 +20,15 @@
   ;; Total byte length of v[i..e) plus acc.
   (def- bytes-range ((v (vec str)) (i i64) (e i64) (acc i64)) -> i64
     (if (fx>= i e) acc (bytes-range v (fx+ i 1) e (fx+ acc (len (vec-ref v i))))))
+
+  ;; Copies src[i..n) into dst[i..n) in place.
+  (def- copy-i32 ((src i32-vec) (i i64) (n i64) (dst !i32-vec)) -> !i32-vec
+    (if (fx>= i n) dst (copy-i32 src (fx+ i 1) n (i32-vec-set dst i (i32-vec-ref src i)))))
+
+  ;; Doubles a flat i32 stack vector while preserving live entries [0..used).
+  (def- grow-stk ((stk !i32-vec) (used i64)) -> !i32-vec
+    (let ((ncap (fx* (imax (i32-vec-len stk) 64) 2)))
+      (copy-i32 stk 0 used (i32-vec-make ncap 0))))
 
   ;; ---------------------------------------------------------------------------
   ;; Packed i32 token interning with offset-tracked fast path on side b
@@ -88,144 +91,239 @@
       (let ((k (fx+ (fx* 2 (i32-vec-ref ids i)) (if (fx< i na) 0 1))))
         (count-ids ids na (fx+ i 1) n (i32-vec-set cnt k (fx+ (i32-vec-ref cnt k) 1))))))
 
-  ;; Counts tokens in ids[i..e) whose id also occurs on the other side (slot parity side of cnt).
-  (def- count-kept ((ids i32-vec) (cnt i32-vec) (side i64) (i i64) (e i64) (acc i64)) -> i64
-    (if (fx>= i e)
-      acc
-      (count-kept ids cnt side (fx+ i 1) e
-                  (if (fx> (i32-vec-ref cnt (fx+ (fx* 2 (i32-vec-ref ids i)) side)) 0) (fx+ acc 1) acc))))
-
   ;; Stride per direction band (forward / backward) in the flat i32-vec frontier table.
   (def- band-words ((cn i64) (cm i64)) -> i64
     (fx+ (fx+ cn cm) 8))
 
-  ;; Fills xv/xi for side a, marking unmatched lines in mk, then tail-calls split-kept-b.
-  (def- split-kept-a ((maxd i64) (maxw i64) (ids i32-vec) (cnt i32-vec) (na i64) (nb i64) (cn i64) (cm i64)
-                      (i i64) (k i64) (xv !i32-vec) (xi !i32-vec) (mk !u8-vec)) -> !u8-vec
-    (if (fx>= i na)
-      (split-kept-b maxd maxw ids cnt na nb cn cm na (fx+ na nb) 0 xv xi (i32-vec-make cm 0) (i32-vec-make cm 0) mk)
-      (let ((id (i32-vec-ref ids i)))
-        (if (fx> (i32-vec-ref cnt (fx+ (fx* 2 id) 1)) 0)
-          (split-kept-a maxd maxw ids cnt na nb cn cm (fx+ i 1) (fx+ k 1)
-                        (i32-vec-set xv k id) (i32-vec-set xi k i) mk)
-          (split-kept-a maxd maxw ids cnt na nb cn cm (fx+ i 1) k xv xi (u8-vec-set mk (fx+ 1 i) 1))))))
-
-  ;; Fills yv/yi for side b, marking unmatched lines in mk, then launches Myers mm-run.
-  (def- split-kept-b ((maxd i64) (maxw i64) (ids i32-vec) (cnt i32-vec) (na i64) (nb i64) (cn i64) (cm i64)
-                      (i i64) (n i64) (k i64) (xv i32-vec) (xi i32-vec) (yv !i32-vec) (yi !i32-vec)
-                      (mk !u8-vec)) -> !u8-vec
-    (if (fx>= i n)
-      (let* ((bo (band-words cn cm))
-             (c (make-mctx xv yv xi yi cn cm (fx+ na 3) bo maxd maxw)))
-        (mm-run c (list (make-dbox 0 cn 0 cm)) (i32-vec-make (fx+ (fx* 2 bo) 4) 0) mk 0))
-      (let ((id (i32-vec-ref ids i)))
-        (if (fx> (i32-vec-ref cnt (fx* 2 id)) 0)
-          (split-kept-b maxd maxw ids cnt na nb cn cm (fx+ i 1) n (fx+ k 1) xv xi
-                        (i32-vec-set yv k id) (i32-vec-set yi k (fx- i na)) mk)
-          (split-kept-b maxd maxw ids cnt na nb cn cm (fx+ i 1) n k xv xi yv yi
-                        (u8-vec-set mk (fx+ (fx+ na 3) (fx- i na)) 1))))))
-
   ;; ---------------------------------------------------------------------------
-  ;; Direct flat i32-vec Myers linear-space middle-snake search (__pwf writable)
+  ;; Zero-spill, call-free, Loop-BCE Myers linear-space middle-snake search
   ;; ---------------------------------------------------------------------------
-  ;; Two flat bands of stride bo live in vv (!i32-vec):
-  ;;   vf[d] at index (off + d),   vb[d] at index (bo + off + d), where off = cm + 3.
-  ;; Four result slots at tail = 2*bo hold (dw/w_lo30, hit_x, hit_d, w_hi30).
+  ;; Frontier vv (!i32-vec) layout (length 2*bo + 4, off = cm + 3, min vf index >= 2):
+  ;;   vv[0]             = exit diagonal j (-1 on normal completion)
+  ;;   vv[off + d]       = vf[d] (sentinel -2)
+  ;;   vv[bo + off + d]  = vb[d] (sentinel 1073741822)
+  ;;   vv[tail..tail+3]  = result slots (dw/w_lo30, hit_x, hit_idx/ym, w_hi30)
+  ;; Compressed sequences share one flat i32-vec xyv: xv at [0..cn), yv at [ybase..ybase+cm).
 
-  ;; End x of the forward snake from (x, y) inside the box.
-  (def- slide-fwd ((xv i32-vec) (yv i32-vec) (x i64) (x1 i64) (y i64) (y1 i64)) -> i64
-    (if (and (fx< x x1) (fx< y y1) (fx= (i32-vec-ref xv x) (i32-vec-ref yv y)))
-      (slide-fwd xv yv (fx+ x 1) x1 (fx+ y 1) y1)
+  ;; Forward snake along xyv[x] == xyv[y] while x < xlim.
+  (def- slide-fwd ((xyv i32-vec) (x i64) (xlim i64) (y i64)) -> i64
+    (if (and (fx< x xlim) (fx= (i32-vec-ref xyv x) (i32-vec-ref xyv y)))
+      (slide-fwd xyv (fx+ x 1) xlim (fx+ y 1))
       x))
 
-  ;; Start x of the backward snake ending at (x, y) inside the box.
-  (def- slide-bwd ((xv i32-vec) (yv i32-vec) (x0 i64) (x i64) (y0 i64) (y i64)) -> i64
-    (if (and (fx> x x0) (fx> y y0) (fx= (i32-vec-ref xv (fx- x 1)) (i32-vec-ref yv (fx- y 1))))
-      (slide-bwd xv yv x0 (fx- x 1) y0 (fx- y 1))
+  ;; Backward snake along xyv[x - 1] == xyv[y - 1] while x > xlo.
+  (def- slide-bwd ((xyv i32-vec) (x i64) (xlo i64) (y i64)) -> i64
+    (if (and (fx> x xlo) (fx= (i32-vec-ref xyv (fx- x 1)) (i32-vec-ref xyv (fx- y 1))))
+      (slide-bwd xyv (fx- x 1) xlo (fx- y 1))
       x))
 
-  ;; Inline macro computing one forward diagonal step (xs, sw) without function call or multi-value overhead.
-  (defmacro with-fwd-step (xv yv tlo thi d x1 y1 xs-var sw-var body)
-    `(let* ((_del (if (and (fx>= ,tlo 0) (fx< ,tlo ,x1)) (fx+ ,tlo 1) -1))
-            (_ins (if (and (fx>= ,thi 0) (fx<= (fx- ,thi ,d) ,y1)) ,thi -1))
-            (_x (if (fx>= _del _ins) _del _ins))
-            (,xs-var (if (fx< _x 0)
-                       -1
-                       (let ((_y (fx- _x ,d)))
-                         (if (and (fx< _x ,x1) (fx< _y ,y1) (fx= (i32-vec-ref ,xv _x) (i32-vec-ref ,yv _y)))
-                           (slide-fwd ,xv ,yv (fx+ _x 1) ,x1 (fx+ _y 1) ,y1)
-                           _x))))
-            (,sw-var (if (fx< _x 0) 0 (fx- ,xs-var _x))))
-       ,body))
+  ;; Call-free upward forward no-overlap loop for d >= x1 - y1 (xlim == x1); 6 register params, full Loop BCE.
+  (def- fwd-no-hi ((vv !i32-vec) (xyv i32-vec) (j i64) (j-end i64) (x1 i64) (cnoff i64)) -> !i32-vec
+    (if (fx>= j j-end)
+      (i32-vec-set vv 0 -1)
+      (let* ((tlo (i32-vec-ref vv j))
+             (thi (i32-vec-ref vv (fx+ j 2)))
+             (d1 (fx+ tlo 1))
+             (df (fx- d1 thi))
+             (x (fx- d1 (fxand df (fxshr df 31)))))
+        (if (and (fx>= tlo 0) (fx< x x1)
+                 (not (fx= (i32-vec-ref xyv x) (i32-vec-ref xyv (fx+ x (fx- cnoff j))))))
+          (fwd-no-hi (i32-vec-set vv (fx+ j 1) (fxand x 268435455)) xyv (fx+ j 2) j-end x1 cnoff)
+          (i32-vec-set vv 0 j)))))
 
-  ;; Inline macro computing one backward diagonal step (xs, sw) without function call or multi-value overhead.
-  (defmacro with-bwd-step (xv yv tlo thi d x0 y0 xs-var sw-var body)
-    `(let* ((_up (if (and (fx< ,tlo 1073741822) (fx>= (fx- ,tlo ,d) ,y0)) ,tlo 1073741822))
-            (_left (if (and (fx< ,thi 1073741822) (fx> ,thi ,x0)) (fx- ,thi 1) 1073741822))
-            (_x (if (fx<= _up _left) _up _left))
-            (,xs-var (if (fx>= _x 1073741822)
-                       1073741822
-                       (let ((_y (fx- _x ,d)))
-                         (if (and (fx> _x ,x0) (fx> _y ,y0) (fx= (i32-vec-ref ,xv (fx- _x 1)) (i32-vec-ref ,yv (fx- _y 1))))
-                           (slide-bwd ,xv ,yv ,x0 (fx- _x 1) ,y0 (fx- _y 1))
-                           _x))))
-            (,sw-var (if (fx>= _x 1073741822) 0 (fx- _x ,xs-var))))
-       ,body))
+  ;; Call-free upward forward no-overlap loop for d < x1 - y1 (xlim == j - k); 6 register params, full Loop BCE.
+  (def- fwd-no-lo ((vv !i32-vec) (xyv i32-vec) (j i64) (j-end i64) (k i64) (cnoff i64)) -> !i32-vec
+    (if (fx>= j j-end)
+      (i32-vec-set vv 0 -1)
+      (let* ((tlo (i32-vec-ref vv j))
+             (thi (i32-vec-ref vv (fx+ j 2)))
+             (d1 (fx+ tlo 1))
+             (df (fx- d1 thi))
+             (x (fx- d1 (fxand df (fxshr df 31)))))
+        (if (and (fx>= tlo 0) (fx< x (fx- j k))
+                 (not (fx= (i32-vec-ref xyv x) (i32-vec-ref xyv (fx+ x (fx- cnoff j))))))
+          (fwd-no-lo (i32-vec-set vv (fx+ j 1) (fxand x 268435455)) xyv (fx+ j 2) j-end k cnoff)
+          (i32-vec-set vv 0 j)))))
 
-  ;; Writes diagonal loop return values (dw, hx, hd) into the first 3 of 4 tail slots at the end of vv.
-  (def- pack-res ((vv !i32-vec) (dw i64) (hx i64) (hd i64)) -> !i32-vec
-    (let ((tail (fx- (i32-vec-len vv) 4)))
-      (i32-vec-set (i32-vec-set (i32-vec-set vv tail dw) (fx+ tail 1) hx) (fx+ tail 2) hd)))
+  ;; Call-free upward backward no-overlap loop for d <= x0 - y0 (xlo == x0); saves xm1+1 via cboff1 = cboff - 1.
+  (def- bwd-no-lo ((vv !i32-vec) (xyv i32-vec) (j i64) (j-end i64) (x0 i64) (cboff1 i64)) -> !i32-vec
+    (if (fx>= j j-end)
+      (i32-vec-set vv 0 -1)
+      (let* ((tlo (i32-vec-ref vv j))
+             (thi (i32-vec-ref vv (fx+ j 2)))
+             (l1 (fx- thi 1))
+             (df (fx- tlo l1))
+             (x (fx+ l1 (fxand df (fxshr df 31)))))
+        (if (and (fx< thi 1073741822) (fx> x x0)
+                 (not (fx= (i32-vec-ref xyv (fx- x 1)) (i32-vec-ref xyv (fx+ x (fx- cboff1 j))))))
+          (bwd-no-lo (i32-vec-set vv (fx+ j 1) (fxand x 268435455)) xyv (fx+ j 2) j-end x0 cboff1)
+          (i32-vec-set vv 0 j)))))
 
-  ;; Direct flat i32-vec forward diagonal scan without overlap check (param 0 is vv for __pwf writable elision).
-  ;; Carries thi = vf[d + 1] in a register so each diagonal reads only 1 i32 (vf[d - 1]) and writes 1 i32 (vf[d]).
-  (def- fwd-no ((vv !i32-vec) (xv i32-vec) (yv i32-vec) (off i64) (x1 i64) (y1 i64)
-                (dmin i64) (d i64) (thi i64) (dw i64)) -> !i32-vec
-    (if (fx< d dmin)
-      (pack-res vv dw -1 0)
-      (let* ((idx (fx+ off d))
-             (tlo (i32-vec-ref vv (fx- idx 1))))
-        (with-fwd-step xv yv tlo thi d x1 y1 xs sw
-          (fwd-no (i32-vec-set vv idx xs) xv yv off x1 y1 dmin (fx- d 2) tlo (fx+ dw sw))))))
+  ;; Call-free upward backward no-overlap loop for d > x0 - y0 (xlo == j - kb); saves xm1+1 via cboff1 = cboff - 1.
+  (def- bwd-no-hi ((vv !i32-vec) (xyv i32-vec) (j i64) (j-end i64) (kb i64) (cboff1 i64)) -> !i32-vec
+    (if (fx>= j j-end)
+      (i32-vec-set vv 0 -1)
+      (let* ((tlo (i32-vec-ref vv j))
+             (thi (i32-vec-ref vv (fx+ j 2)))
+             (l1 (fx- thi 1))
+             (df (fx- tlo l1))
+             (x (fx+ l1 (fxand df (fxshr df 31)))))
+        (if (and (fx< thi 1073741822) (fx> x (fx- j kb))
+                 (not (fx= (i32-vec-ref xyv (fx- x 1)) (i32-vec-ref xyv (fx+ x (fx- cboff1 j))))))
+          (bwd-no-hi (i32-vec-set vv (fx+ j 1) (fxand x 268435455)) xyv (fx+ j 2) j-end kb cboff1)
+          (i32-vec-set vv 0 j)))))
 
-  ;; Direct flat i32-vec forward diagonal scan with odd-parity overlap check against vb[d] = vv[bo + off + d].
-  (def- fwd-chk ((vv !i32-vec) (xv i32-vec) (yv i32-vec) (off i64) (bo i64) (x1 i64) (y1 i64)
-                 (dmin i64) (bmin i64) (bmax i64) (d i64) (thi i64) (dw i64)) -> !i32-vec
-    (if (fx< d dmin)
-      (pack-res vv dw -1 0)
-      (let* ((idx (fx+ off d))
-             (tlo (i32-vec-ref vv (fx- idx 1))))
-        (with-fwd-step xv yv tlo thi d x1 y1 xs sw
-          (let* (((v1 !i32-vec) (i32-vec-set vv idx xs))
-                 (dw2 (fx+ dw sw)))
-            (if (and (fx>= xs 0) (fx<= bmin d) (fx<= d bmax) (fx<= (i32-vec-ref v1 (fx+ bo idx)) xs))
-              (pack-res v1 dw2 xs d)
-              (fwd-chk v1 xv yv off bo x1 y1 dmin bmin bmax (fx- d 2) tlo dw2)))))))
+  ;; Driver for fwd-no-hi (hi-p = t) and fwd-no-lo (hi-p = nil): handles rare cold-edge and snake exits.
+  (def- fwd-no-drv ((vv !i32-vec) (xyv i32-vec) (j i64) (j-end i64) (x1 i64) (k i64) (cnoff i64)
+                    (tail i64) (dw i64) (hi-p bool)) -> !i32-vec
+    (if (fx>= j j-end)
+      (i32-vec-set (i32-vec-set vv tail dw) (fx+ tail 1) -1)
+      (let* (((v1 !i32-vec) (cond
+                              ((fx>= x1 268435455) (i32-vec-set vv 0 j))
+                              (hi-p (fwd-no-hi vv xyv j j-end x1 cnoff))
+                              (t (fwd-no-lo vv xyv j j-end k cnoff))))
+             (sj (i32-vec-ref v1 0)))
+        (if (fx< sj 0)
+          (i32-vec-set (i32-vec-set v1 tail dw) (fx+ tail 1) -1)
+          (let* ((tlo (i32-vec-ref v1 sj))
+                 (thi (i32-vec-ref v1 (fx+ sj 2)))
+                 (y1x (fx- sj k))
+                 (del (if (and (fx>= tlo 0) (fx< tlo x1)) (fx+ tlo 1) -2))
+                 (ins (if (and (fx>= thi 0) (fx<= thi y1x)) thi -2))
+                 (x (if (fx>= del ins) del ins)))
+            (if (fx< x 0)
+              (fwd-no-drv (i32-vec-set v1 (fx+ sj 1) -2) xyv (fx+ sj 2) j-end x1 k cnoff tail dw hi-p)
+              (let ((xlim (if hi-p x1 y1x))
+                    (y (fx+ x (fx- cnoff sj))))
+                (if (and (fx< x xlim) (fx= (i32-vec-ref xyv x) (i32-vec-ref xyv y)))
+                  (let ((xs (slide-fwd xyv (fx+ x 1) xlim (fx+ y 1))))
+                    (fwd-no-drv (i32-vec-set v1 (fx+ sj 1) xs) xyv (fx+ sj 2) j-end x1 k cnoff tail
+                                (fx+ dw (fx- xs x)) hi-p))
+                  (fwd-no-drv (i32-vec-set v1 (fx+ sj 1) x) xyv (fx+ sj 2) j-end x1 k cnoff tail dw hi-p)))))))))
 
-  ;; Direct flat i32-vec backward diagonal scan without overlap check (param 0 is vv for __pwf writable elision).
-  (def- bwd-no ((vv !i32-vec) (xv i32-vec) (yv i32-vec) (boff i64) (x0 i64) (y0 i64)
-                (dmin i64) (d i64) (thi i64) (dw i64)) -> !i32-vec
-    (if (fx< d dmin)
-      (pack-res vv dw -1 0)
-      (let* ((idx (fx+ boff d))
-             (tlo (i32-vec-ref vv (fx- idx 1))))
-        (with-bwd-step xv yv tlo thi d x0 y0 xs sw
-          (bwd-no (i32-vec-set vv idx xs) xv yv boff x0 y0 dmin (fx- d 2) tlo (fx+ dw sw))))))
+  ;; Driver for bwd-no-lo (lo-p = t) and bwd-no-hi (lo-p = nil): handles rare cold-edge and snake exits.
+  (def- bwd-no-drv ((vv !i32-vec) (xyv i32-vec) (j i64) (j-end i64) (x0 i64) (kb i64) (cboff i64)
+                    (tail i64) (dw i64) (lo-p bool)) -> !i32-vec
+    (if (fx>= j j-end)
+      (i32-vec-set (i32-vec-set vv tail dw) (fx+ tail 1) -1)
+      (let* (((v1 !i32-vec) (cond
+                              ((fx>= (i32-vec-len xyv) 268435455) (i32-vec-set vv 0 j))
+                              (lo-p (bwd-no-lo vv xyv j j-end x0 (fx- cboff 1)))
+                              (t (bwd-no-hi vv xyv j j-end kb (fx- cboff 1)))))
+             (sj (i32-vec-ref v1 0)))
+        (if (fx< sj 0)
+          (i32-vec-set (i32-vec-set v1 tail dw) (fx+ tail 1) -1)
+          (let* ((tlo (i32-vec-ref v1 sj))
+                 (thi (i32-vec-ref v1 (fx+ sj 2)))
+                 (y0x (fx- sj kb))
+                 (up (if (and (fx< tlo 1073741822) (fx>= tlo y0x)) tlo 1073741822))
+                 (left (if (and (fx< thi 1073741822) (fx> thi x0)) (fx- thi 1) 1073741822))
+                 (x (if (fx<= up left) up left)))
+            (if (fx>= x 1073741822)
+              (bwd-no-drv (i32-vec-set v1 (fx+ sj 1) 1073741822) xyv (fx+ sj 2) j-end x0 kb cboff tail dw lo-p)
+              (let ((xlo (if lo-p x0 y0x))
+                    (y (fx+ x (fx- cboff sj))))
+                (if (and (fx> x xlo) (fx= (i32-vec-ref xyv (fx- x 1)) (i32-vec-ref xyv (fx- y 1))))
+                  (let ((xs (slide-bwd xyv (fx- x 1) xlo (fx- y 1))))
+                    (bwd-no-drv (i32-vec-set v1 (fx+ sj 1) xs) xyv (fx+ sj 2) j-end x0 kb cboff tail
+                                (fx+ dw (fx- x xs)) lo-p))
+                  (bwd-no-drv (i32-vec-set v1 (fx+ sj 1) x) xyv (fx+ sj 2) j-end x0 kb cboff tail dw lo-p)))))))))
 
-  ;; Direct flat i32-vec backward diagonal scan with even-parity overlap check against vf[d] = vv[off + d].
-  (def- bwd-chk ((vv !i32-vec) (xv i32-vec) (yv i32-vec) (off i64) (bo i64) (x0 i64) (y0 i64)
-                 (dmin i64) (fmin i64) (fmax i64) (d i64) (thi i64) (dw i64)) -> !i32-vec
-    (if (fx< d dmin)
-      (pack-res vv dw -1 0)
-      (let* ((fidx (fx+ off d))
-             (bidx (fx+ bo fidx))
-             (tlo (i32-vec-ref vv (fx- bidx 1))))
-        (with-bwd-step xv yv tlo thi d x0 y0 xs sw
-          (let* (((v1 !i32-vec) (i32-vec-set vv bidx xs))
-                 (dw2 (fx+ dw sw)))
-            (if (and (fx< xs 1073741822) (fx<= fmin d) (fx<= d fmax) (fx<= xs (i32-vec-ref v1 fidx)))
-              (pack-res v1 dw2 xs d)
-              (bwd-chk v1 xv yv off bo x0 y0 dmin fmin fmax (fx- d 2) tlo dw2)))))))
+  ;; Executes the leftmost forward border diagonal j (where tlo = -2) before entering the interior loop.
+  (def- fwd-border-lo ((vv !i32-vec) (xyv i32-vec) (j i64) (x1 i64) (k i64) (cnoff i64)
+                       (tail i64) (dw i64)) -> !i32-vec
+    (let* ((thi (i32-vec-ref vv (fx+ j 2)))
+           (y1x (fx- j k)))
+      (if (and (fx>= thi 0) (fx<= thi y1x))
+        (let ((xlim (imin x1 y1x))
+              (y (fx+ thi (fx- cnoff j))))
+          (if (and (fx< thi xlim) (fx= (i32-vec-ref xyv thi) (i32-vec-ref xyv y)))
+            (let ((xs (slide-fwd xyv (fx+ thi 1) xlim (fx+ y 1))))
+              (i32-vec-set (i32-vec-set vv (fx+ j 1) xs) tail (fx+ dw (fx- xs thi))))
+            (i32-vec-set (i32-vec-set vv (fx+ j 1) thi) tail dw)))
+        (i32-vec-set (i32-vec-set vv (fx+ j 1) -2) tail dw))))
+
+  ;; Executes the rightmost backward border diagonal j (where thi = BIG) before entering the interior loop.
+  (def- bwd-border-hi ((vv !i32-vec) (xyv i32-vec) (j i64) (x0 i64) (kb i64) (cboff i64)
+                       (tail i64) (dw i64)) -> !i32-vec
+    (let* ((tlo (i32-vec-ref vv j))
+           (y0x (fx- j kb)))
+      (if (and (fx< tlo 1073741822) (fx>= tlo y0x))
+        (let ((xlo (imax x0 y0x))
+              (y (fx+ tlo (fx- cboff j))))
+          (if (and (fx> tlo xlo) (fx= (i32-vec-ref xyv (fx- tlo 1)) (i32-vec-ref xyv (fx- y 1))))
+            (let ((xs (slide-bwd xyv (fx- tlo 1) xlo (fx- y 1))))
+              (i32-vec-set (i32-vec-set vv (fx+ j 1) xs) tail (fx+ dw (fx- tlo xs))))
+            (i32-vec-set (i32-vec-set vv (fx+ j 1) tlo) tail dw)))
+        (i32-vec-set (i32-vec-set vv (fx+ j 1) 1073741822) tail dw))))
+
+  ;; Dispatches forward no-overlap range [dlo..dhi] split at bmid = x1 - y1 into fwd-no-lo and fwd-no-hi.
+  (def- fwd-no-span ((vv !i32-vec) (xyv i32-vec) (off1 i64) (x1 i64) (k i64) (cnoff i64)
+                     (bmid i64) (dlo i64) (dhi i64) (tail i64) (dw i64)) -> !i32-vec
+    (cond
+      ((fx> dlo dhi) (i32-vec-set (i32-vec-set vv tail dw) (fx+ tail 1) -1))
+      ((fx>= dlo bmid)
+       (fwd-no-drv vv xyv (fx+ off1 dlo) (fx+ off1 (fx+ dhi 1)) x1 k cnoff tail dw t))
+      ((fx< dhi bmid)
+       (fwd-no-drv vv xyv (fx+ off1 dlo) (fx+ off1 (fx+ dhi 1)) x1 k cnoff tail dw nil))
+      (t
+       (let* ((lo-hi (if (fx= (fxand (fx- bmid dlo) 1) 0) (fx- bmid 2) (fx- bmid 1)))
+              (hi-lo (fx+ lo-hi 2))
+              ((v1 !i32-vec) (fwd-no-drv vv xyv (fx+ off1 dlo) (fx+ off1 (fx+ lo-hi 1)) x1 k cnoff tail dw nil))
+              (dw1 (i32-vec-ref v1 tail)))
+         (fwd-no-drv v1 xyv (fx+ off1 hi-lo) (fx+ off1 (fx+ dhi 1)) x1 k cnoff tail dw1 t)))))
+
+  ;; Dispatches backward no-overlap range [dlo..dhi] split at fmid = x0 - y0 into bwd-no-lo and bwd-no-hi.
+  (def- bwd-no-span ((vv !i32-vec) (xyv i32-vec) (boff1 i64) (x0 i64) (kb i64) (cboff i64)
+                     (fmid i64) (dlo i64) (dhi i64) (tail i64) (dw i64)) -> !i32-vec
+    (cond
+      ((fx> dlo dhi) (i32-vec-set (i32-vec-set vv tail dw) (fx+ tail 1) -1))
+      ((fx<= dhi fmid)
+       (bwd-no-drv vv xyv (fx+ boff1 dlo) (fx+ boff1 (fx+ dhi 1)) x0 kb cboff tail dw t))
+      ((fx> dlo fmid)
+       (bwd-no-drv vv xyv (fx+ boff1 dlo) (fx+ boff1 (fx+ dhi 1)) x0 kb cboff tail dw nil))
+      (t
+       (let* ((lo-hi (if (fx= (fxand (fx- fmid dlo) 1) 0) fmid (fx- fmid 1)))
+              (hi-lo (fx+ lo-hi 2))
+              ((v1 !i32-vec) (bwd-no-drv vv xyv (fx+ boff1 dlo) (fx+ boff1 (fx+ lo-hi 1)) x0 kb cboff tail dw t))
+              (dw1 (i32-vec-ref v1 tail)))
+         (bwd-no-drv v1 xyv (fx+ boff1 hi-lo) (fx+ boff1 (fx+ dhi 1)) x0 kb cboff tail dw1 nil)))))
+
+  ;; Call-free downward overlap scan in [j-lo..j] (4 register params, full Loop BCE): returns highest overlapping index j or -1.
+  (def- find-ov-fwd ((vv &i32-vec) (j i64) (j-lo i64) (bo i64)) -> i64
+    (if (fx< j j-lo)
+      -1
+      (let ((fx (i32-vec-ref vv j)))
+        (if (and (fx>= fx 0) (fx<= (i32-vec-ref vv (fx+ bo j)) fx))
+          j
+          (find-ov-fwd vv (fx- j 2) j-lo bo)))))
+
+  ;; Call-free downward overlap scan for backward half (4 register params, full Loop BCE): returns highest overlapping b-index j or -1.
+  (def- find-ov-bwd ((vv &i32-vec) (j i64) (j-lo i64) (bo i64)) -> i64
+    (if (fx< j j-lo)
+      -1
+      (let ((bx (i32-vec-ref vv j)))
+        (if (and (fx< bx 1073741822) (fx<= bx (i32-vec-ref vv (fx- j bo))))
+          j
+          (find-ov-bwd vv (fx- j 2) j-lo bo)))))
+
+  ;; Dispatches forward no-overlap range [dlo..dhi], peeling leftmost border nfmin when flo is set.
+  (def- fwd-no-peel ((vv !i32-vec) (xyv i32-vec) (off1 i64) (x1 i64) (kf i64) (cnoff i64)
+                     (bmid i64) (dlo i64) (dhi i64) (tail i64) (dw i64) (peel bool)) -> !i32-vec
+    (if (and peel (fx<= dlo dhi))
+      (let* (((va !i32-vec) (fwd-border-lo vv xyv (fx+ off1 dlo) x1 kf cnoff tail dw))
+             (dwa (i32-vec-ref va tail)))
+        (fwd-no-span va xyv off1 x1 kf cnoff bmid (fx+ dlo 2) dhi tail dwa))
+      (fwd-no-span vv xyv off1 x1 kf cnoff bmid dlo dhi tail dw)))
+
+  ;; Dispatches backward no-overlap range [dlo..dhi], peeling rightmost border nbmax when bhi is set.
+  (def- bwd-no-peel ((vv !i32-vec) (xyv i32-vec) (boff1 i64) (x0 i64) (kb i64) (cboff i64)
+                     (fmid i64) (dlo i64) (dhi i64) (tail i64) (dw i64) (peel bool)) -> !i32-vec
+    (if (and peel (fx<= dlo dhi))
+      (let* (((va !i32-vec) (bwd-border-hi vv xyv (fx+ boff1 dhi) x0 kb cboff tail dw))
+             (dwa (i32-vec-ref va tail)))
+        (bwd-no-span va xyv boff1 x0 kb cboff fmid dlo (fx- dhi 2) tail dwa))
+      (bwd-no-span vv xyv boff1 x0 kb cboff fmid dlo dhi tail dw)))
 
   ;; Records failure code k in the status slot of mk, ending the search.
   (def- mm-fail ((mk !u8-vec) (k i64)) -> !u8-vec
@@ -238,114 +336,324 @@
                               (fx+ tail 2) ym)
                  (fx+ tail 3) (fxshr w 30)))
 
+  ;; Clamps forward lower bound nfmin0 using exact theorem ins <= pmax (bit-identical to unclamped Myers).
+  (def- clamp-flo ((nfmin0 i64) (fmid i64) (bmid i64) (k i64) (pmax i64)) -> i64
+    (cond
+      ((fx< pmax 0) nfmin0)
+      ((fx>= bmid fmid) (imax nfmin0 (fx- (fx+ fmid k) (fxshl pmax 1))))
+      (t (let* ((par (fx+ fmid k)) (lo0 (imax nfmin0 (fx- bmid pmax))))
+           (if (fx= (fxand (fx- lo0 par) 1) 1) (fx+ lo0 1) lo0)))))
+
+  ;; Clamps forward upper bound nfmax0 using exact theorem ins <= pmax (bit-identical to unclamped Myers).
+  (def- clamp-fhi ((nfmax0 i64) (fmid i64) (bmid i64) (k i64) (pmax i64)) -> i64
+    (cond
+      ((fx< pmax 0) nfmax0)
+      ((fx>= bmid fmid)
+       (let* ((par (fx+ fmid k)) (hi0 (imin nfmax0 (fx+ bmid pmax))))
+         (if (fx= (fxand (fx- hi0 par) 1) 1) (fx- hi0 1) hi0)))
+      (t (imin nfmax0 (fx+ (fx- fmid k) (fxshl pmax 1))))))
+
+  ;; Clamps backward lower bound nbmin0 using exact theorem b_ins <= pmax (bit-identical to unclamped Myers).
+  (def- clamp-blo ((nbmin0 i64) (fmid i64) (bmid i64) (k i64) (pmax i64)) -> i64
+    (cond
+      ((fx< pmax 0) nbmin0)
+      ((fx>= bmid fmid)
+       (let* ((par (fx+ bmid k)) (lo0 (imax nbmin0 (fx- fmid pmax))))
+         (if (fx= (fxand (fx- lo0 par) 1) 1) (fx+ lo0 1) lo0)))
+      (t (imax nbmin0 (fx- (fx+ bmid k) (fxshl pmax 1))))))
+
+  ;; Clamps backward upper bound nbmax0 using exact theorem b_ins <= pmax (bit-identical to unclamped Myers).
+  (def- clamp-bhi ((nbmax0 i64) (fmid i64) (bmid i64) (k i64) (pmax i64)) -> i64
+    (cond
+      ((fx< pmax 0) nbmax0)
+      ((fx>= bmid fmid) (imin nbmax0 (fx+ (fx- bmid k) (fxshl pmax 1))))
+      (t (let* ((par (fx+ bmid k)) (hi0 (imin nbmax0 (fx+ fmid pmax))))
+           (if (fx= (fxand (fx- hi0 par) 1) 1) (fx- hi0 1) hi0)))))
+
   ;; Runs forward and backward steps k = 1, 2, ... inside one trimmed box, returning vv with
   ;; tail=w_lo30, tail+1=xm (or -1/-2 on cap), tail+2=ym, tail+3=w_hi30 (lossless 60-bit work).
-  (def- ms-step ((c MCtx) (vv !i32-vec) (w i64) (x0 i64) (x1 i64) (y0 i64)
-                 (y1 i64) (odd bool) (bo i64) (off i64) (tail i64) (k i64) (fmin i64) (fmax i64)
-                 (bmin i64) (bmax i64)) -> !i32-vec
+  ;; When pmax >= 0, exact ins <= pmax diagonal clamping preserves bit-identical middle snakes.
+  (def- ms-step ((vv !i32-vec) (xyv i32-vec) (ybase i64) (maxd i64) (maxw i64) (w i64)
+                 (x0 i64) (x1 i64) (y0 i64) (y1 i64) (odd bool) (bo i64) (off i64)
+                 (k i64) (fmin i64) (fmax i64) (bmin i64) (bmax i64) (pmax i64)) -> !i32-vec
+    (let ((tail (fxshl bo 1)))
+      (cond
+        ((fx> w maxw) (i32-vec-set vv (fx+ tail 1) -1))
+        ((fx> (fx- k 1) maxd) (i32-vec-set vv (fx+ tail 1) -2))
+        (t
+         (let* ((boff (fx+ bo off))
+                (off1 (fx- off 1))
+                (boff1 (fx- boff 1))
+                (kf (fx- off1 y1))
+                (kb (fx- boff1 y0))
+                (cnoff (fx+ ybase off1))
+                (cboff (fx+ ybase boff1))
+                (fmid (fx- x0 y0))
+                (bmid (fx- x1 y1))
+                (nfmin0 (if (fx> fmin (fx- x0 y1)) (fx- fmin 1) (fx+ fmin 1)))
+                (nfmax0 (if (fx< fmax (fx- x1 y0)) (fx+ fmax 1) (fx- fmax 1)))
+                (nfmin (clamp-flo nfmin0 fmid bmid k pmax))
+                (nfmax (clamp-fhi nfmax0 fmid bmid k pmax))
+                (flo (fx< nfmin fmin))
+                ((v1 !i32-vec) (if flo (i32-vec-set vv (fx+ off (fx- nfmin 1)) -2) vv))
+                (fhi (fx> nfmax fmax))
+                ((v2 !i32-vec) (if fhi (i32-vec-set v1 (fx+ off (fx+ nfmax 1)) -2) v1))
+                (fn (if (fx<= nfmin nfmax) (fx+ (fxshr (fx- nfmax nfmin) 1) 2) 1))
+                ((v3 !i32-vec) (if (and (not flo) (fx<= nfmin nfmax) (fx< nfmax bmid))
+                                 (fwd-no-drv v2 xyv (fx+ off1 nfmin) (fx+ off1 (fx+ nfmax 1)) x1 kf cnoff tail fn nil)
+                                 (fwd-no-peel v2 xyv off1 x1 kf cnoff bmid nfmin nfmax tail fn flo)))
+                (w2 (fx+ w (i32-vec-ref v3 tail)))
+                (ov-hi (if odd (imin nfmax bmax) -1))
+                (ov-lo (if odd (imax nfmin bmin) 0))
+                (hidx (if (and odd (fx>= ov-hi ov-lo)) (find-ov-fwd v3 (fx+ off ov-hi) (fx+ off ov-lo) bo) -1)))
+           (if (fx>= hidx 0)
+             (let ((hx (i32-vec-ref v3 hidx)))
+               (if (fx> w2 maxw) (i32-vec-set v3 (fx+ tail 1) -1) (pack-ms v3 tail w2 hx (fx- hx (fx- hidx off)))))
+             (let* ((nbmin0 (if (fx> bmin (fx- x0 y1)) (fx- bmin 1) (fx+ bmin 1)))
+                    (nbmax0 (if (fx< bmax (fx- x1 y0)) (fx+ bmax 1) (fx- bmax 1)))
+                    (nbmin (clamp-blo nbmin0 fmid bmid k pmax))
+                    (nbmax (clamp-bhi nbmax0 fmid bmid k pmax))
+                    (blo (fx< nbmin bmin))
+                    ((v4 !i32-vec) (if blo (i32-vec-set v3 (fx+ boff (fx- nbmin 1)) 1073741822) v3))
+                    (bhi (fx> nbmax bmax))
+                    ((v5 !i32-vec) (if bhi (i32-vec-set v4 (fx+ boff (fx+ nbmax 1)) 1073741822) v4))
+                    (bn (if (fx<= nbmin nbmax) (fx+ (fxshr (fx- nbmax nbmin) 1) 2) 1))
+                    ((v6 !i32-vec) (if (and (not bhi) (fx<= nbmin nbmax) (fx> nbmin fmid))
+                                     (bwd-no-drv v5 xyv (fx+ boff1 nbmin) (fx+ boff1 (fx+ nbmax 1)) x0 kb cboff tail bn nil)
+                                     (bwd-no-peel v5 xyv boff1 x0 kb cboff fmid nbmin nbmax tail bn bhi)))
+                    (w3 (fx+ w2 (i32-vec-ref v6 tail)))
+                    (bov-hi (if odd -1 (imin nbmax nfmax)))
+                    (bov-lo (if odd 0 (imax nbmin nfmin)))
+                    (hbidx (if (and (not odd) (fx>= bov-hi bov-lo)) (find-ov-bwd v6 (fx+ boff bov-hi) (fx+ boff bov-lo) bo) -1)))
+               (if (fx>= hbidx 0)
+                 (let ((hx (i32-vec-ref v6 hbidx)))
+                   (if (fx> w3 maxw) (i32-vec-set v6 (fx+ tail 1) -1) (pack-ms v6 tail w3 hx (fx- hx (fx- hbidx boff)))))
+                 (ms-step v6 xyv ybase maxd maxw w3 x0 x1 y0 y1 odd bo off (fx+ k 1)
+                          nfmin nfmax nbmin nbmax pmax)))))))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Zero-alloc O(N) anchor-guided valid-CS upper bound on P (proves P_true <= P_upper >= 0)
+  ;; ---------------------------------------------------------------------------
+
+  ;; Searches up to klim lines ahead for a 1-side resync; returns packed (kind:2 | k:16) where kind=0 none, 1 a, 2 b.
+  (def- gap-resync ((xyv i32-vec) (ybase i64) (gx i64) (bx i64) (gy i64) (by i64) (k i64) (klim i64)) -> i64
     (cond
-      ((fx> w (mctx-maxw c)) (i32-vec-set vv (fx+ tail 1) -1))
-      ((fx> (fx- k 1) (mctx-maxd c)) (i32-vec-set vv (fx+ tail 1) -2))
-      (t
-       (let* ((xv (mctx-xv c))
-              (yv (mctx-yv c))
-              (boff (fx+ bo off))
-              (flo (fx> fmin (fx- x0 y1)))
-              (nfmin (if flo (fx- fmin 1) (fx+ fmin 1)))
-              ((v1 !i32-vec) (if flo (i32-vec-set vv (fx+ off (fx- nfmin 1)) -1) vv))
-              (fhi (fx< fmax (fx- x1 y0)))
-              (nfmax (if fhi (fx+ fmax 1) (fx- fmax 1)))
-              ((v2 !i32-vec) (if fhi (i32-vec-set v1 (fx+ off (fx+ nfmax 1)) -1) v1))
-              (fthi (i32-vec-ref v2 (fx+ off (fx+ nfmax 1))))
-              (fn (fx+ (fxshr (fx- nfmax nfmin) 1) 2)))
-         (if odd
-           (let* (((v3 !i32-vec) (fwd-chk v2 xv yv off bo x1 y1 nfmin bmin bmax nfmax fthi fn))
-                  (w2 (fx+ w (i32-vec-ref v3 tail)))
-                  (hx (i32-vec-ref v3 (fx+ tail 1)))
-                  (hd (i32-vec-ref v3 (fx+ tail 2))))
-             (if (fx>= hx 0)
-               (if (fx> w2 (mctx-maxw c)) (i32-vec-set v3 (fx+ tail 1) -1) (pack-ms v3 tail w2 hx (fx- hx hd)))
-               (let* ((blo (fx> bmin (fx- x0 y1)))
-                      (nbmin (if blo (fx- bmin 1) (fx+ bmin 1)))
-                      ((v4 !i32-vec) (if blo (i32-vec-set v3 (fx+ boff (fx- nbmin 1)) 1073741822) v3))
-                      (bhi (fx< bmax (fx- x1 y0)))
-                      (nbmax (if bhi (fx+ bmax 1) (fx- bmax 1)))
-                      ((v5 !i32-vec) (if bhi (i32-vec-set v4 (fx+ boff (fx+ nbmax 1)) 1073741822) v4))
-                      (bthi (i32-vec-ref v5 (fx+ boff (fx+ nbmax 1))))
-                      (bn (fx+ (fxshr (fx- nbmax nbmin) 1) 2))
-                      ((v6 !i32-vec) (bwd-no v5 xv yv boff x0 y0 nbmin nbmax bthi bn))
-                      (w3 (fx+ w2 (i32-vec-ref v6 tail))))
-                 (ms-step c v6 w3 x0 x1 y0 y1 odd bo off tail (fx+ k 1) nfmin nfmax nbmin nbmax))))
-           (let* (((v3 !i32-vec) (fwd-no v2 xv yv off x1 y1 nfmin nfmax fthi fn))
-                  (w2 (fx+ w (i32-vec-ref v3 tail)))
-                  (blo (fx> bmin (fx- x0 y1)))
-                  (nbmin (if blo (fx- bmin 1) (fx+ bmin 1)))
-                  ((v4 !i32-vec) (if blo (i32-vec-set v3 (fx+ boff (fx- nbmin 1)) 1073741822) v3))
-                  (bhi (fx< bmax (fx- x1 y0)))
-                  (nbmax (if bhi (fx+ bmax 1) (fx- bmax 1)))
-                  ((v5 !i32-vec) (if bhi (i32-vec-set v4 (fx+ boff (fx+ nbmax 1)) 1073741822) v4))
-                  (bthi (i32-vec-ref v5 (fx+ boff (fx+ nbmax 1))))
-                  (bn (fx+ (fxshr (fx- nbmax nbmin) 1) 2))
-                  ((v6 !i32-vec) (bwd-chk v5 xv yv off bo x0 y0 nbmin nfmin nfmax nbmax bthi bn))
-                  (w3 (fx+ w2 (i32-vec-ref v6 tail)))
-                  (hx (i32-vec-ref v6 (fx+ tail 1)))
-                  (hd (i32-vec-ref v6 (fx+ tail 2))))
-             (if (fx>= hx 0)
-               (if (fx> w3 (mctx-maxw c)) (i32-vec-set v6 (fx+ tail 1) -1) (pack-ms v6 tail w3 hx (fx- hx hd)))
-               (ms-step c v6 w3 x0 x1 y0 y1 odd bo off tail (fx+ k 1) nfmin nfmax nbmin nbmax))))))))
+      ((fx> k klim) (fxshl klim 2))
+      ((and (fx< (fx+ gx k) bx) (fx= (i32-vec-ref xyv (fx+ gx k)) (i32-vec-ref xyv (fx+ ybase gy))))
+       (fxor (fxshl k 2) 1))
+      ((and (fx< (fx+ gy k) by) (fx= (i32-vec-ref xyv gx) (i32-vec-ref xyv (fx+ ybase (fx+ gy k)))))
+       (fxor (fxshl k 2) 2))
+      (t (gap-resync xyv ybase gx bx gy by (fx+ k 1) klim))))
 
-  ;; Marks a[x..x1) deleted through the original positions, returning updated mk.
-  (def- mm-mark-a ((xi i32-vec) (mk !u8-vec) (x i64) (x1 i64)) -> !u8-vec
-    (if (fx>= x x1) mk (mm-mark-a xi (u8-vec-set mk (fx+ 1 (i32-vec-ref xi x)) 1) (fx+ x 1) x1)))
-
-  ;; Marks b[y..y1) inserted through the original positions, returning updated mk.
-  (def- mm-mark-b ((yi i32-vec) (mb i64) (mk !u8-vec) (y i64) (y1 i64)) -> !u8-vec
-    (if (fx>= y y1) mk (mm-mark-b yi mb (u8-vec-set mk (fx+ mb (i32-vec-ref yi y)) 1) (fx+ y 1) y1)))
-
-  ;; Self-tail-recursive Myers driver: pops a box, trims equal ends, marks one-sided boxes, or splits at middle snake.
-  (def- mm-run ((c MCtx) (stk (list DBox)) (vv !i32-vec) (mk !u8-vec) (w i64)) -> !u8-vec
+  ;; Greedily matches a valid common subsequence inside tiny gap [gx..bx) x [gy..by); returns (matched<<30) | steps.
+  (def- gap-greedy ((xyv i32-vec) (ybase i64) (gx i64) (bx i64) (gy i64) (by i64) (acc i64) (st i64)) -> i64
     (cond
-      ((null stk) mk)
-      ((fx> w (mctx-maxw c)) (mm-fail mk 1))
+      ((or (fx>= gx bx) (fx>= gy by)) (fxor (fxshl acc 30) st))
+      ((fx= (i32-vec-ref xyv gx) (i32-vec-ref xyv (fx+ ybase gy)))
+       (gap-greedy xyv ybase (fx+ gx 1) bx (fx+ gy 1) by (fx+ acc 1) (fx+ st 1)))
       (t
-       (let* ((bx (car stk))
-              (xv (mctx-xv c))
-              (yv (mctx-yv c))
-              (bx0 (dbox-x0 bx))
-              (bx1 (dbox-x1 bx))
-              (by0 (dbox-y0 bx))
-              (by1 (dbox-y1 bx))
-              (x0 (slide-fwd xv yv bx0 bx1 by0 by1))
+       (let* ((klim (imin 16 (imax (fx- bx gx) (fx- by gy))))
+              (r (gap-resync xyv ybase gx bx gy by 1 klim))
+              (kind (fxand r 3))
+              (k (fxshr r 2))
+              (ds (fxshl k 1)))
+         (cond
+           ((fx= kind 1) (gap-greedy xyv ybase (fx+ gx k) bx gy by acc (fx+ st ds)))
+           ((fx= kind 2) (gap-greedy xyv ybase gx bx (fx+ gy k) by acc (fx+ st ds)))
+           (t (gap-greedy xyv ybase (fx+ gx 1) bx (fx+ gy 1) by acc (fx+ st ds))))))))
+
+  ;; Matches front, back, then greedy interior of one gap [px..ax) x [py..ay); returns (matched<<30) | steps.
+  (def- gap-lcs ((xyv i32-vec) (ybase i64) (px i64) (ax i64) (py i64) (ay i64)) -> i64
+    (if (or (fx>= px ax) (fx>= py ay))
+      0
+      (let* ((flim (imin ax (fx+ px (fx- ay py))))
+             (fx (slide-fwd xyv px flim (fx+ ybase py)))
+             (fy (fx+ py (fx- fx px)))
+             (blo (imax fx (fx- ax (fx- ay fy))))
+             (bx (slide-bwd xyv ax blo (fx+ ybase ay)))
+             (by (fx- ay (fx- ax bx)))
+             (m0 (fx+ (fx- fx px) (fx- ax bx))))
+        (if (or (fx>= fx bx) (fx>= fy by))
+          (fxor (fxshl m0 30) (fx+ m0 1))
+          (let* ((g (gap-greedy xyv ybase fx bx fy by 0 0))
+                 (mg (fxshr g 30))
+                 (sg (fxand g 1073741823)))
+            (fxor (fxshl (fx+ m0 mg) 30) (fx+ (fx+ m0 1) sg)))))))
+
+  ;; Walks unique-both anchors (cnt[2*id+1] = -(y+1)) in [x0..x1) x [y0..y1) to find valid CS length L.
+  ;; Returns ((L + 1) << 30) | steps (with L = -1 -> 0 in high bits on wrem exceeded); zero closures, O(1) stack!
+  (def- anchor-cs-loop ((xyv i32-vec) (ybase i64) (cnt i32-vec) (x i64) (x1 i64) (y1 i64)
+                        (px i64) (py i64) (last-y i64) (acc i64) (st i64) (wrem i64)) -> i64
+    (cond
+      ((fx> st wrem) st)
+      ((fx>= x x1)
+       (let* ((g (gap-lcs xyv ybase px x1 py y1))
+              (mg (fxshr g 30))
+              (sg (fxand g 1073741823)))
+         (fxor (fxshl (fx+ (fx+ acc mg) 1) 30) (fx+ st sg))))
+      (t
+       (let* ((id (i32-vec-ref xyv x))
+              (enc (i32-vec-ref cnt (fx+ (fxshl id 1) 1))))
+         (if (fx< enc 0)
+           (let ((yy (fx- -1 enc)))
+             (if (and (fx> yy last-y) (fx< yy y1))
+               (let* ((g (gap-lcs xyv ybase px x py yy))
+                      (mg (fxshr g 30))
+                      (sg (fxand g 1073741823)))
+                 (anchor-cs-loop xyv ybase cnt (fx+ x 1) x1 y1 (fx+ x 1) (fx+ yy 1) yy
+                                 (fx+ (fx+ acc mg) 1) (fx+ (fx+ st 1) sg) wrem))
+               (anchor-cs-loop xyv ybase cnt (fx+ x 1) x1 y1 px py last-y acc (fx+ st 1) wrem)))
+           (anchor-cs-loop xyv ybase cnt (fx+ x 1) x1 y1 px py last-y acc (fx+ st 1) wrem))))))
+
+  ;; Computes exact valid upper bound P_upper >= P_true in O(dx + dy); returns ((pmax + 2) << 30) | dw (0 = maxw, 1 = -1).
+  (def- anchor-p-bound ((xyv i32-vec) (ybase i64) (cnt i32-vec) (x0 i64) (x1 i64) (y0 i64) (y1 i64)
+                        (wrem i64)) -> i64
+    (let* ((res (anchor-cs-loop xyv ybase cnt x0 x1 y1 x0 y0 (fx- y0 1) 0 1 wrem))
+           (l1 (fxshr res 30))
+           (st (fxand res 1073741823)))
+      (if (fx= l1 0)
+        st
+        (let* ((lcs-lb (fx- l1 1))
+               (dx (fx- x1 x0))
+               (dy (fx- y1 y0))
+               (mn (imin dx dy))
+               (ad (if (fx>= dx dy) (fx- dx dy) (fx- dy dx)))
+               (pup (imax 0 (fx- mn lcs-lb)))
+               (pmax (if (fx< (fxshl pup 1) ad) pup -1)))
+          (fxor (fxshl (fx+ pmax 2) 30) st)))))
+
+  ;; Marks a[x..x1) deleted through the original positions in xyi[0..cn).
+  (def- mm-mark-a ((xyi i32-vec) (mk !u8-vec) (x i64) (x1 i64)) -> !u8-vec
+    (if (fx>= x x1) mk (mm-mark-a xyi (u8-vec-set mk (fx+ 1 (i32-vec-ref xyi x)) 1) (fx+ x 1) x1)))
+
+  ;; Marks b[y..y1) inserted through the original positions in xyi[ybase..ybase+cm).
+  (def- mm-mark-b ((xyi i32-vec) (ybase i64) (mb i64) (mk !u8-vec) (y i64) (y1 i64)) -> !u8-vec
+    (if (fx>= y y1) mk (mm-mark-b xyi ybase mb (u8-vec-set mk (fx+ mb (i32-vec-ref xyi (fx+ ybase y))) 1) (fx+ y 1) y1)))
+
+  ;; Pushes two split sub-boxes (5 ints each: x0, x1, y0, y1, pmax) onto flat !i32-vec stack stk at sp0.
+  (def- push-2boxes ((stk !i32-vec) (sp0 i64) (x0 i64) (xm i64) (x1 i64) (y0 i64) (ym i64) (y1 i64)
+                     (cp i64)) -> !i32-vec
+    (let* (((s0 !i32-vec) (if (fx> (fx+ sp0 10) (i32-vec-len stk)) (grow-stk stk sp0) stk))
+           ((s1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set s0 sp0 xm) (fx+ sp0 1) x1)
+                                                                 (fx+ sp0 2) ym) (fx+ sp0 3) y1) (fx+ sp0 4) cp))
+           (sp1 (fx+ sp0 5)))
+      (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set s1 sp1 x0) (fx+ sp1 1) xm)
+                                             (fx+ sp1 2) y0) (fx+ sp1 3) ym) (fx+ sp1 4) cp)))
+
+  ;; Self-tail-recursive Myers driver over flat !i32-vec box stack stk[0..sp) (5 ints per box).
+  (def- mm-run ((xyv i32-vec) (xyi i32-vec) (cnt i32-vec) (ybase i64) (m i64) (mb i64) (bo i64) (maxd i64) (maxw i64)
+                (stk !i32-vec) (sp i64) (vv !i32-vec) (mk !u8-vec) (w i64)) -> !u8-vec
+    (cond
+      ((fx<= sp 0) mk)
+      ((fx> w maxw) (mm-fail mk 1))
+      (t
+       (let* ((sp0 (fx- sp 5))
+              (bx0 (i32-vec-ref stk sp0))
+              (bx1 (i32-vec-ref stk (fx+ sp0 1)))
+              (by0 (i32-vec-ref stk (fx+ sp0 2)))
+              (by1 (i32-vec-ref stk (fx+ sp0 3)))
+              (bp (i32-vec-ref stk (fx+ sp0 4)))
+              (flim (imin bx1 (fx+ bx0 (fx- by1 by0))))
+              (x0 (slide-fwd xyv bx0 flim (fx+ ybase by0)))
               (y0 (fx+ by0 (fx- x0 bx0)))
-              (x1 (slide-bwd xv yv x0 bx1 y0 by1))
+              (blo (imax x0 (fx- bx1 (fx- by1 y0))))
+              (x1 (slide-bwd xyv bx1 blo (fx+ ybase by1)))
               (y1 (fx- by1 (fx- bx1 x1)))
               (w2 (fx+ w (fx+ 1 (fx+ (fx- x0 bx0) (fx- bx1 x1))))))
          (cond
            ((fx= x0 x1)
-            (mm-run c (cdr stk) vv (mm-mark-b (mctx-yi c) (mctx-mb c) mk y0 y1) (fx+ w2 (fx- y1 y0))))
+            (mm-run xyv xyi cnt ybase m mb bo maxd maxw stk sp0 vv (mm-mark-b xyi ybase mb mk y0 y1) (fx+ w2 (fx- y1 y0))))
            ((fx= y0 y1)
-            (mm-run c (cdr stk) vv (mm-mark-a (mctx-xi c) mk x0 x1) (fx+ w2 (fx- x1 x0))))
+            (mm-run xyv xyi cnt ybase m mb bo maxd maxw stk sp0 vv (mm-mark-a xyi mk x0 x1) (fx+ w2 (fx- x1 x0))))
            (t
-            (let* ((bo (mctx-bo c))
-                   (off (fx+ (mctx-m c) 3))
+            (let* ((off (fx+ m 3))
                    (tail (fxshl bo 1))
                    (fmid (fx- x0 y0))
                    (bmid (fx- x1 y1))
-                   (odd (fx= (fxand (fx- fmid bmid) 1) 1))
-                   ((v1 !i32-vec) (i32-vec-set vv (fx+ off fmid) x0))
-                   ((v2 !i32-vec) (i32-vec-set v1 (fx+ (fx+ bo off) bmid) x1))
-                   ((v3 !i32-vec) (ms-step c v2 w2 x0 x1 y0 y1 odd bo off tail 1 fmid fmid bmid bmid))
-                   (xm (i32-vec-ref v3 (fx+ tail 1)))
-                   (ym (i32-vec-ref v3 (fx+ tail 2)))
-                   (w3 (fxor (fxshl (i32-vec-ref v3 (fx+ tail 3)) 30) (i32-vec-ref v3 tail))))
-              (cond
-                ((fx= xm -1) (mm-fail mk 1))
-                ((fx= xm -2) (mm-fail mk 2))
-                ((or (fx< xm x0) (fx> xm x1) (fx< ym y0) (fx> ym y1)
-                     (and (fx= xm x0) (fx= ym y0)) (and (fx= xm x1) (fx= ym y1)))
-                 (mm-fail mk 3))
-                (t
-                 (mm-run c (cons (make-dbox x0 xm y0 ym) (cons (make-dbox xm x1 ym y1) (cdr stk))) v3 mk w3))))))))))
+                   (dx (fx- x1 x0))
+                   (dy (fx- y1 y0))
+                   (ad (if (fx>= dx dy) (fx- dx dy) (fx- dy dx)))
+                   (use-bd (and (fx< bp 0) (fx>= ad 48) (fx>= (fx+ dx dy) 256)
+                                (fx> (i32-vec-len cnt) 0) (fx<= (fx+ w2 (fx+ dx dy)) maxw)))
+                   (bd (if use-bd (anchor-p-bound xyv ybase cnt x0 x1 y0 y1 (imin (fx- maxw w2) 1073741820))
+                         (fxshl (fx+ bp 2) 30)))
+                   (pmax (fx- (fxshr bd 30) 2))
+                   (w2b (fx+ w2 (fxand bd 1073741823))))
+              (if (or (fx= pmax -2) (fx> w2b maxw))
+                (mm-fail mk 1)
+                (let* ((odd (fx= (fxand (fx- fmid bmid) 1) 1))
+                       ((v1 !i32-vec) (i32-vec-set vv (fx+ off fmid) x0))
+                       ((v2 !i32-vec) (i32-vec-set v1 (fx+ (fx+ bo off) bmid) x1))
+                       ((v3 !i32-vec) (ms-step v2 xyv ybase maxd maxw w2b x0 x1 y0 y1 odd bo off 1 fmid fmid bmid bmid pmax))
+                       (xm (i32-vec-ref v3 (fx+ tail 1)))
+                       (ym (i32-vec-ref v3 (fx+ tail 2)))
+                       (w3 (fxor (fxshl (i32-vec-ref v3 (fx+ tail 3)) 30) (i32-vec-ref v3 tail))))
+                  (cond
+                    ((fx= xm -1) (mm-fail mk 1))
+                    ((fx= xm -2) (mm-fail mk 2))
+                    ((or (fx< xm x0) (fx> xm x1) (fx< ym y0) (fx> ym y1)
+                         (and (fx= xm x0) (fx= ym y0)) (and (fx= xm x1) (fx= ym y1)))
+                     (mm-fail mk 3))
+                    (t
+                     (mm-run xyv xyi cnt ybase m mb bo maxd maxw
+                             (push-2boxes stk sp0 x0 xm x1 y0 ym y1 (if (fx= pmax 0) 0 -1))
+                             (fx+ sp0 10) v3 mk w3))))))))))))
+
+  ;; Fills xyv/xyi[0..cn) for side a, marking unmatched lines in mk, then tail-calls split-kept-b.
+  (def- split-kept-a ((maxd i64) (maxw i64) (ids i32-vec) (cnt !i32-vec) (na i64) (nb i64)
+                      (i i64) (k i64) (xyv !i32-vec) (xyi !i32-vec) (mk !u8-vec)) -> !u8-vec
+    (if (fx>= i na)
+      (if (fx= k 0)
+        (if (fx= nb 0) mk (u8-vec-fill mk (fx+ na 3) nb 1))
+        (split-kept-b maxd maxw ids cnt na nb k na (fx+ na nb) na xyv xyi mk))
+      (let ((id (i32-vec-ref ids i)))
+        (if (fx> (i32-vec-ref cnt (fx+ (fx* 2 id) 1)) 0)
+          (split-kept-a maxd maxw ids cnt na nb (fx+ i 1) (fx+ k 1)
+                        (i32-vec-set xyv k id) (i32-vec-set xyi k i) mk)
+          (split-kept-a maxd maxw ids cnt na nb (fx+ i 1) k xyv xyi (u8-vec-set mk (fx+ 1 i) 1))))))
+
+  ;; Launches linear-space Myers mm-run on one trimmed box [x0..x1) x [y0..y1) with starting work w.
+  (def- run-mm-box ((xyv i32-vec) (xyi i32-vec) (cnt i32-vec) (ybase i64) (cn i64) (cm i64) (mb i64)
+                    (maxd i64) (maxw i64) (x0 i64) (x1 i64) (y0 i64) (y1 i64) (mk !u8-vec) (w i64)) -> !u8-vec
+    (let* ((bo (band-words cn cm))
+           ((stk !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 320 0) 0 x0)
+                                                                               1 x1) 2 y0) 3 y1) 4 -1)))
+      (mm-run xyv xyi cnt ybase cm mb bo maxd maxw stk 5 (i32-vec-make (fx+ (fx* 2 bo) 4) 0) mk w)))
+
+  ;; Dispatches a compressed pair (xyv, xyi) after trimming through exact linear-space 3-band Myers.
+  (def- dispatch-myers ((xyv i32-vec) (xyi i32-vec) (cnt i32-vec) (na i64) (cn i64) (cm i64) (maxd i64) (maxw i64)
+                        (mk !u8-vec)) -> !u8-vec
+    (let* ((flim (imin cn cm))
+           (x0 (slide-fwd xyv 0 flim na))
+           (y0 x0)
+           (blo (imax x0 (fx- cn (fx- cm y0))))
+           (x1 (slide-bwd xyv cn blo (fx+ na cm)))
+           (y1 (fx- cm (fx- cn x1)))
+           (w1 (fx+ 1 (fx+ x0 (fx- cn x1)))))
+      (cond
+        ((fx> w1 maxw) (mm-fail mk 1))
+        ((fx= x0 x1)
+         (if (fx> (fx+ w1 (fx- y1 y0)) maxw) (mm-fail mk 1) (mm-mark-b xyi na (fx+ na 3) mk y0 y1)))
+        ((fx= y0 y1)
+         (if (fx> (fx+ w1 (fx- x1 x0)) maxw) (mm-fail mk 1) (mm-mark-a xyi mk x0 x1)))
+        (t (run-mm-box xyv xyi cnt na cn cm (fx+ na 3) maxd maxw x0 x1 y0 y1 mk w1)))))
+
+  ;; Fills xyv/xyi[na..na+cm) for side b, recording unique-both y-positions as -(y+1) in cnt[2*id+1].
+  (def- split-kept-b ((maxd i64) (maxw i64) (ids i32-vec) (cnt !i32-vec) (na i64) (nb i64) (cn i64)
+                      (i i64) (n i64) (k i64) (xyv !i32-vec) (xyi !i32-vec) (mk !u8-vec)) -> !u8-vec
+    (if (fx>= i n)
+      (dispatch-myers xyv xyi cnt na cn (fx- k na) maxd maxw mk)
+      (let* ((id (i32-vec-ref ids i))
+             (c0 (i32-vec-ref cnt (fxshl id 1))))
+        (if (fx> c0 0)
+          (let* ((c1i (fx+ (fxshl id 1) 1))
+                 ((cnt1 !i32-vec) (if (and (fx= c0 1) (fx= (i32-vec-ref cnt c1i) 1))
+                                    (i32-vec-set cnt c1i (fx- -1 (fx- k na)))
+                                    cnt)))
+            (split-kept-b maxd maxw ids cnt1 na nb cn (fx+ i 1) n (fx+ k 1)
+                          (i32-vec-set xyv k id) (i32-vec-set xyi k (fx- i na)) mk))
+          (split-kept-b maxd maxw ids cnt na nb cn (fx+ i 1) n k xyv xyi
+                        (u8-vec-set mk (fx+ (fx+ na 3) (fx- i na)) 1))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Boundary shifting (GNU diff's shift_boundaries) via single self-tail-recursive loop
@@ -419,10 +727,8 @@
   (def myers-marks ((maxd i64) (maxw i64) (ids i32-vec) (na i64) (nb i64)) -> !u8-vec
     (let* ((n (fx+ na nb))
            (k (i32-vec-ref ids n))
-           (cnt (count-ids ids na 0 n (i32-vec-make (fx+ (fx* 2 k) 2) 0)))
-           (cn (count-kept ids cnt 1 0 na 0))
-           (cm (count-kept ids cnt 0 na n 0)))
-      (split-kept-a maxd maxw ids cnt na nb cn cm 0 0 (i32-vec-make cn 0) (i32-vec-make cn 0)
+           ((cnt !i32-vec) (count-ids ids na 0 n (i32-vec-make (fx+ (fx* 2 k) 2) 0))))
+      (split-kept-a maxd maxw ids cnt na nb 0 0 (i32-vec-make n 0) (i32-vec-make n 0)
                     (u8-vec-make (fx+ n 5) 0))))
 
   ;; True when a[x] equals b[y].
@@ -529,41 +835,56 @@
     (if (fx>= y y1) seen
       (pat-stamp-b ids na st (fx+ y 1) y1 (i32-vec-set seen (fx+ (fx* 2 (i32-vec-ref ids (fx+ na y))) 1) st))))
 
+  ;; Pushes a list of compressed DBox entries (5 ints each with pmax = -1) onto flat !i32-vec stack stk.
+  (def- boxes-to-stk ((bs (list DBox)) (stk !i32-vec) (sp i64)) -> !i32-vec
+    (if (null bs)
+      stk
+      (let* ((bx (car bs))
+             ((s0 !i32-vec) (if (fx> (fx+ sp 5) (i32-vec-len stk)) (grow-stk stk sp) stk))
+             ((s1 !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set s0 sp (dbox-x0 bx))
+                                                                                (fx+ sp 1) (dbox-x1 bx))
+                                                                   (fx+ sp 2) (dbox-y0 bx))
+                                                      (fx+ sp 3) (dbox-y1 bx))
+                                         (fx+ sp 4) -1)))
+        (boxes-to-stk (cdr bs) s1 (fx+ sp 5)))))
+
   ;; Self-tail-recursive patience packer: phase 0 pops box & stamps seen, 1 scans a, 2 scans b (O(1) Wasm32 stack).
   (def- pat-pack ((maxd i64) (maxw i64) (ids i32-vec) (na i64) (nb i64) (boxes (list DBox)) (st i64)
                   (phase i64) (cur i64) (hi i64) (y0 i64) (y1 i64)
-                  (seen !i32-vec) (xv !i32-vec) (xi !i32-vec) (yv !i32-vec) (yi !i32-vec)
+                  (seen !i32-vec) (xyv !i32-vec) (xyi !i32-vec)
                   (cx0 i64) (cx i64) (cy0 i64) (cy i64) (cboxes (list DBox)) (mk !u8-vec)) -> !u8-vec
     (cond
       ((fx= phase 0)
        (if (null boxes)
          (let* ((bo (band-words cx cy))
-                (c (make-mctx xv yv xi yi cx cy (fx+ na 3) bo maxd maxw)))
-           (mm-run c cboxes (i32-vec-make (fx+ (fx* 2 bo) 4) 0) mk 0))
+                (nbx (length cboxes))
+                (sp (fx* 5 nbx))
+                ((stk !i32-vec) (boxes-to-stk (reverse cboxes) (i32-vec-make (imax (fx+ sp 20) 320) 0) 0)))
+           (mm-run xyv xyi (i32-vec-make 0 0) na cy (fx+ na 3) bo maxd maxw stk sp (i32-vec-make (fx+ (fx* 2 bo) 4) 0) mk 0))
          (let* ((bx (car boxes))
                 (ax0 (dbox-x0 bx)) (ax1 (dbox-x1 bx)) (by0 (dbox-y0 bx)) (by1 (dbox-y1 bx))
                 ((s1 !i32-vec) (pat-stamp-a ids st ax0 ax1 seen))
                 ((s2 !i32-vec) (pat-stamp-b ids na st by0 by1 s1)))
-           (pat-pack maxd maxw ids na nb (cdr boxes) st 1 ax0 ax1 by0 by1 s2 xv xi yv yi cx cx cy cy cboxes mk))))
+           (pat-pack maxd maxw ids na nb (cdr boxes) st 1 ax0 ax1 by0 by1 s2 xyv xyi cx cx cy cy cboxes mk))))
       ((fx= phase 1)
        (if (fx>= cur hi)
-         (pat-pack maxd maxw ids na nb boxes st 2 y0 y1 y0 y1 seen xv xi yv yi cx0 cx cy0 cy cboxes mk)
+         (pat-pack maxd maxw ids na nb boxes st 2 y0 y1 y0 y1 seen xyv xyi cx0 cx cy0 cy cboxes mk)
          (let ((id (i32-vec-ref ids cur)))
            (if (fx= (i32-vec-ref seen (fx+ (fx* 2 id) 1)) st)
              (pat-pack maxd maxw ids na nb boxes st 1 (fx+ cur 1) hi y0 y1 seen
-                       (i32-vec-set xv cx id) (i32-vec-set xi cx cur) yv yi cx0 (fx+ cx 1) cy0 cy cboxes mk)
+                       (i32-vec-set xyv cx id) (i32-vec-set xyi cx cur) cx0 (fx+ cx 1) cy0 cy cboxes mk)
              (pat-pack maxd maxw ids na nb boxes st 1 (fx+ cur 1) hi y0 y1 seen
-                       xv xi yv yi cx0 cx cy0 cy cboxes (u8-vec-set mk (fx+ 1 cur) 1))))))
+                       xyv xyi cx0 cx cy0 cy cboxes (u8-vec-set mk (fx+ 1 cur) 1))))))
       (t
        (if (fx>= cur hi)
          (let ((nbx (if (and (fx> cx cx0) (fx> cy cy0)) (cons (make-dbox cx0 cx cy0 cy) cboxes) cboxes)))
-           (pat-pack maxd maxw ids na nb boxes (fx+ st 1) 0 0 0 0 0 seen xv xi yv yi cx cx cy cy nbx mk))
+           (pat-pack maxd maxw ids na nb boxes (fx+ st 1) 0 0 0 0 0 seen xyv xyi cx cx cy cy nbx mk))
          (let ((id (i32-vec-ref ids (fx+ na cur))))
            (if (fx= (i32-vec-ref seen (fx* 2 id)) st)
              (pat-pack maxd maxw ids na nb boxes st 2 (fx+ cur 1) hi y0 y1 seen
-                       xv xi (i32-vec-set yv cy id) (i32-vec-set yi cy cur) cx0 cx cy0 (fx+ cy 1) cboxes mk)
+                       (i32-vec-set xyv (fx+ na cy) id) (i32-vec-set xyi (fx+ na cy) cur) cx0 cx cy0 (fx+ cy 1) cboxes mk)
              (pat-pack maxd maxw ids na nb boxes st 2 (fx+ cur 1) hi y0 y1 seen
-                       xv xi yv yi cx0 cx cy0 cy cboxes (u8-vec-set mk (fx+ (fx+ na 3) cur) 1))))))))
+                       xyv xyi cx0 cx cy0 cy cboxes (u8-vec-set mk (fx+ (fx+ na 3) cur) 1))))))))
 
   ;; Patience marks: anchors first, then box-local unmatched stripping and exact Myers on remaining boxes.
   (def patience-marks ((maxd i64) (maxw i64) (ids i32-vec) (na i64) (nb i64)) -> !u8-vec
@@ -572,9 +893,8 @@
         ((res/Err _e) (mm-fail (u8-vec-make (fx+ n 5) 0) 1))
         ((res/Ok boxes)
          (let ((k (i32-vec-ref ids n)))
-           (pat-pack maxd maxw ids na nb boxes 1 0 0 0 0 0 (i32-vec-make (fx+ (fx* 2 k) 2) 0) (i32-vec-make na 0)
-                     (i32-vec-make na 0) (i32-vec-make nb 0) (i32-vec-make nb 0) 0 0 0 0 nil
-                     (u8-vec-make (fx+ n 5) 0)))))))
+           (pat-pack maxd maxw ids na nb boxes 1 0 0 0 0 0 (i32-vec-make (fx+ (fx* 2 k) 2) 0)
+                     (i32-vec-make n 0) (i32-vec-make n 0) 0 0 0 0 nil (u8-vec-make (fx+ n 5) 0)))))))
 
   ;; ---------------------------------------------------------------------------
   ;; GNU diff compatibility (used by diff-lines-gnu-with and merge3)
@@ -705,9 +1025,16 @@
   (def- mark-codes ((ds (list i64)) (base i64) (mk !u8-vec)) -> !u8-vec
     (if (null ds) mk (mark-codes (cdr ds) (fx+ base 1) (if (fx= (car ds) 0) mk (u8-vec-set mk base 1)))))
 
-  ;; Gathers ids[off + xi[i]] into out.
-  (def- ids-at ((ids i32-vec) (off i64) (xi i32-vec) (i i64) (out !i32-vec)) -> !i32-vec
-    (if (fx>= i (len xi)) out (ids-at ids off xi (fx+ i 1) (i32-vec-set out i (i32-vec-ref ids (fx+ off (i32-vec-ref xi i)))))))
+  ;; Gathers ids[off + xi[i]] into out[dst + i].
+  (def- ids-at-off ((ids i32-vec) (off i64) (xi i32-vec) (i i64) (dst i64) (out !i32-vec)) -> !i32-vec
+    (if (fx>= i (len xi))
+      out
+      (ids-at-off ids off xi (fx+ i 1) dst
+                  (i32-vec-set out (fx+ dst i) (i32-vec-ref ids (fx+ off (i32-vec-ref xi i)))))))
+
+  ;; Copies xi[i..n) into out[dst + i].
+  (def- copy-at ((xi i32-vec) (i i64) (dst i64) (out !i32-vec)) -> !i32-vec
+    (if (fx>= i (len xi)) out (copy-at xi (fx+ i 1) dst (i32-vec-set out (fx+ dst i) (i32-vec-ref xi i)))))
 
   ;; GNU diff marks inside region rg.
   (def gnu-marks ((maxd i64) (maxw i64) (ids i32-vec) (na i64) (nb i64) (rg DBox)) -> !u8-vec
@@ -726,6 +1053,7 @@
            (cm (len yi))
            ((mk !u8-vec) (mark-codes db (fx+ (fx+ na 3) p1) (mark-codes da (fx+ 1 p0) (u8-vec-make (fx+ n 5) 0))))
            (bo (band-words cn cm))
-           (c (make-mctx (ids-at ids 0 xi 0 (i32-vec-make cn 0)) (ids-at ids na yi 0 (i32-vec-make cm 0)) xi yi cn cm
-                         (fx+ na 3) bo maxd maxw)))
-      (mm-run c (list (make-dbox 0 cn 0 cm)) (i32-vec-make (fx+ (fx* 2 bo) 4) 0) mk 0))))
+           (xyv (ids-at-off ids na yi 0 cn (ids-at-off ids 0 xi 0 0 (i32-vec-make (fx+ cn cm) 0))))
+           (xyi (copy-at yi 0 cn (copy-at xi 0 0 (i32-vec-make (fx+ cn cm) 0))))
+           ((stk !i32-vec) (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-make 320 0) 0 0) 1 cn) 2 0) 3 cm) 4 -1)))
+      (mm-run xyv xyi (i32-vec-make 0 0) cn cm (fx+ na 3) bo maxd maxw stk 5 (i32-vec-make (fx+ (fx* 2 bo) 4) 0) mk 0))))

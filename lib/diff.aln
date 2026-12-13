@@ -17,6 +17,7 @@
   (import result :as res)
   (import diff_myers :only (DBox make-dbox dbox-x0 dbox-x1 dbox-y0 dbox-y1
                                 intern-all myers-marks patience-marks gnu-marks shift-all gnu-region))
+  (import diff_fast :only (unified-format-fast))
   (export Edit Same Delete Insert Diff make-diff diff-a diff-b diff-edits DiffLimits make-difflimits difflimits-max-lines
           difflimits-max-edit-d difflimits-max-output-bytes difflimits-max-work default-limits
           split-lines split-words diff-tokens diff-tokens-patience diff-lines diff-lines-with diff-lines-patience
@@ -634,86 +635,6 @@
              ((s5 !strbuf) (sb-push s4 " @@" (hunk-heading h) "\n")))
         (render-hunks (render-lines s5 (hunk-lines h)) (cdr hs)))))
 
-  ;; Rendered size of lines v[i..e) with 1-byte prefix and optional no-newline marker, clamped past cap.
-  (def- vec-lines-size ((v (vec str)) (i i64) (e i64) (acc i64) (cap i64)) -> i64
-    (if (or (fx>= i e) (fx> acc cap))
-      acc
-      (let ((tx (vec-ref v i)))
-        (vec-lines-size v (fx+ i 1) e (fx+ acc (fx+ (fx+ 1 (len tx)) (if (terminated-p tx) 0 29))) cap))))
-
-  ;; Rendered size of a hunk body built directly from change boxes cs inside [p0..e0), clamped past cap.
-  (def- direct-body-size ((a (vec str)) (b (vec str)) (cs (list DBox)) (p0 i64) (e0 i64) (acc i64) (cap i64)) -> i64
-    (cond
-      ((fx> acc cap) acc)
-      ((null cs) (vec-lines-size a p0 e0 acc cap))
-      (t
-       (let* ((c (car cs))
-              (n1 (vec-lines-size a p0 (dbox-x0 c) acc cap))
-              (n2 (vec-lines-size a (dbox-x0 c) (dbox-x1 c) n1 cap))
-              (n3 (vec-lines-size b (dbox-y0 c) (dbox-y1 c) n2 cap)))
-         (direct-body-size a b (cdr cs) (dbox-x1 c) e0 n3 cap)))))
-
-  ;; Rendered size of all hunk groups for change boxes cs, clamped past cap.
-  (def- direct-groups-size ((a (vec str)) (b (vec str)) (cs (list DBox)) (ctx i64) (acc i64) (cap i64)) -> i64
-    (if (or (null cs) (fx> acc cap))
-      acc
-      (bind ((g (list DBox)) (rest (list DBox)))
-            (take-group cs ctx nil)
-        (let* ((ord (reverse g))
-               (first (car ord))
-               (last (car g))
-               (s0 (imax (fx- (dbox-x0 first) ctx) 0))
-               (s1 (imax (fx- (dbox-y0 first) ctx) 0))
-               (e0 (imin (fx+ (dbox-x1 last) ctx) (len a)))
-               (e1 (imin (fx+ (dbox-y1 last) ctx) (len b)))
-               (oc (fx- e0 s0))
-               (nc (fx- e1 s1))
-               (os (if (fx= oc 0) s0 (fx+ s0 1)))
-               (ns (if (fx= nc 0) s1 (fx+ s1 1)))
-               (n0 (fx+ acc (fx+ 10 (fx+ (range-len os oc) (range-len ns nc)))))
-               (n1 (direct-body-size a b ord s0 e0 n0 cap)))
-          (direct-groups-size a b rest ctx n1 cap)))))
-
-  ;; Appends lines v[i..e) with prefix byte pfx directly to sb.
-  (def- push-vec-lines ((sb !strbuf) (v (vec str)) (i i64) (e i64) (pfx i64)) -> !strbuf
-    (if (fx>= i e)
-      sb
-      (push-vec-lines (push-hline sb pfx (vec-ref v i)) v (fx+ i 1) e pfx)))
-
-  ;; Renders one hunk body directly from change boxes cs inside [p0..e0).
-  (def- direct-render-body ((sb !strbuf) (a (vec str)) (b (vec str)) (cs (list DBox)) (p0 i64) (e0 i64)) -> !strbuf
-    (if (null cs)
-      (push-vec-lines sb a p0 e0 32)
-      (let* ((c (car cs))
-             ((s1 !strbuf) (push-vec-lines sb a p0 (dbox-x0 c) 32))
-             ((s2 !strbuf) (push-vec-lines s1 a (dbox-x0 c) (dbox-x1 c) 45))
-             ((s3 !strbuf) (push-vec-lines s2 b (dbox-y0 c) (dbox-y1 c) 43)))
-        (direct-render-body s3 a b (cdr cs) (dbox-x1 c) e0))))
-
-  ;; Renders all hunk groups for change boxes cs directly into sb.
-  (def- direct-render-groups ((sb !strbuf) (a (vec str)) (b (vec str)) (cs (list DBox)) (ctx i64)) -> !strbuf
-    (if (null cs)
-      sb
-      (bind ((g (list DBox)) (rest (list DBox)))
-            (take-group cs ctx nil)
-        (let* ((ord (reverse g))
-               (first (car ord))
-               (last (car g))
-               (s0 (imax (fx- (dbox-x0 first) ctx) 0))
-               (s1 (imax (fx- (dbox-y0 first) ctx) 0))
-               (e0 (imin (fx+ (dbox-x1 last) ctx) (len a)))
-               (e1 (imin (fx+ (dbox-y1 last) ctx) (len b)))
-               (oc (fx- e0 s0))
-               (nc (fx- e1 s1))
-               (os (if (fx= oc 0) s0 (fx+ s0 1)))
-               (ns (if (fx= nc 0) s1 (fx+ s1 1)))
-               ((s1b !strbuf) (strbuf-push-str! sb "@@ -"))
-               ((s2b !strbuf) (push-range s1b os oc))
-               ((s3b !strbuf) (strbuf-push-str! s2b " +"))
-               ((s4b !strbuf) (push-range s3b ns nc))
-               ((s5b !strbuf) (strbuf-push-str! s4b " @@\n")))
-          (direct-render-groups (direct-render-body s5b a b ord s0 e0) a b rest ctx)))))
-
   ;; Appends the "--- old" and "+++ new" header lines of p.
   (def- push-header ((sb !strbuf) (p Patch)) -> !strbuf
     (sb-push sb "--- " (patch-old-label p) "\n" "+++ " (patch-new-label p) "\n"))
@@ -742,22 +663,8 @@
         ((or (lines-over-p a ml) (lines-over-p b ml)) (res/Err "diff: input exceeds max-lines"))
         ((and (limits-nonneg-p lim) (equal a b)) (res/Ok ""))
         (t
-         (let* ((va (split-lines a))
-                (vb (split-lines-sharing b va)))
-           (ok-let ((m2 (diff-marks lim va vb (if patience 1 0) 0)))
-             (let ((cs (marks-changes m2 (len va) (len vb) 0 0 nil nil)))
-               (if (null cs)
-                 (res/Ok "")
-                 (let* ((c (imin (imax ctx 0) 1073741824))
-                        (cap (out-cap lim))
-                        (hdr (fx+ 10 (fx+ (len old-label) (len new-label))))
-                        (n (direct-groups-size va vb cs c hdr cap)))
-                   (if (fx> n cap)
-                     (res/Err (out-msg))
-                     (sized-str (direct-render-groups
-                                  (sb-push (strbuf-new (fx+ n 1)) "--- " old-label "\n" "+++ " new-label "\n")
-                                  va vb cs c)
-                                n)))))))))))
+         (unified-format-fast ml (difflimits-max-edit-d lim) (difflimits-max-work lim) (out-cap lim)
+                              ctx patience old-label new-label a b)))))
 
   ;; GNU `diff -u --label old-label --label new-label` of texts a and b: Myers, 3 lines of context, default limits.
   (def unified-format ((old-label str) (new-label str) (a str) (b str)) -> (res/Result str str)

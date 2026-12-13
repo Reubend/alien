@@ -667,6 +667,179 @@
       (ckb "wasm-stack myers 3000-line diff+parse+apply" (equal (fwd a my-u) b))
       (ckb "wasm-stack patience 3000-line diff+parse+apply" (equal (fwd a pa-u) b)))))
 
+;; Reference unified diff via diff-lines-with + diff-to-patch + unified-render (checks fast-path parity).
+(def- uf-ref ((l df/DiffLimits) (ctx i64) (pat bool) (a str) (b str)) -> str
+  (let ((dr (if pat (df/diff-lines-patience-with l a b) (df/diff-lines-with l a b))))
+    (match dr
+      ((r/Err e) (cat "ERR:" e))
+      ((r/Ok d)
+       (match (df/diff-to-patch d "a" "b" ctx)
+         ((r/Err e) (cat "ERR:" e))
+         ((r/Ok p)
+          (match (df/unified-render p (df/difflimits-max-output-bytes l))
+            ((r/Err e) (cat "ERR:" e))
+            ((r/Ok s) s))))))))
+
+;; Checks fast unified-format-with against reference diff-lines-with+diff-to-patch+unified-render and round-trip apply.
+(def- ck-parity ((name str) (ctx i64) (pat bool) (a str) (b str) (f Tally)) -> Tally
+  (let* ((l (df/default-limits))
+         (fast (match (df/unified-format-with l ctx pat "a" "b" a b) ((r/Ok s) s) ((r/Err e) (cat "ERR:" e))))
+         (slow (uf-ref l ctx pat a b))
+         (fwd-ok (if (equal fast "") (equal a b) (equal (fwd a fast) b)))
+         (rev-ok (if (equal fast "") (equal a b) (equal (rs (df/unified-apply-reverse b fast)) a))))
+    (->> f
+      (ck (cat name " parity") slow fast)
+      (ckb (cat name " round-trip") (and fwd-ok rev-ok)))))
+
+;; Builds a line of width w filled with byte ch, terminated by "\n".
+(def- mk-line-w ((w i64) (ch i64) (sb !strbuf)) -> str
+  (if (fx<= w 0) (strbuf-to-str (strbuf-push-byte! sb 10))
+    (mk-line-w (fx- w 1) ch (strbuf-push-byte! sb ch))))
+
+;; Replaces one byte at pos in s with byte ch (0 <= pos < len s).
+(def- mut-byte ((s str) (pos i64) (ch i64)) -> str
+  (cat (sub s 0 pos) (bytes-byte ch) (sub s (fx+ pos 1) (len s))))
+
+;; Tests 1-byte differences at start, middle, and end for every width in ws (covering all range-eq/hash buckets).
+(def- ck-widths ((ws (list i64)) (f Tally)) -> Tally
+  (if (null ws)
+    f
+    (let* ((w (car ws))
+           (base (mk-line-w w 97 (strbuf-new (fx+ w 2))))
+           (s-diff (mut-byte base 0 98))
+           (m-diff (mut-byte base (fxshr w 1) 98))
+           (e-diff (mut-byte base (fx- w 1) 98))
+           (a (cat "hdr\n" base "mid\n" base "tail\n" base))
+           (b (cat "hdr\n" s-diff "mid\n" m-diff "tail\n" e-diff))
+           (lbl (cat "1byte-w" (str w))))
+      (ck-widths (cdr ws) (ck-parity lbl 3 nil a b f)))))
+
+;; Builds n lines with optional prefix, skipping every step-th line when skip > 0, or modifying every mod-th line.
+(def- mk-seq ((i i64) (n i64) (skip i64) (modp i64) (tag str) (sb !strbuf)) -> str
+  (cond
+    ((fx>= i n) (strbuf-to-str sb))
+    ((and (fx> skip 0) (fx= (fxmod i skip) 0)) (mk-seq (fx+ i 1) n skip modp tag sb))
+    ((and (fx> modp 0) (fx= (fxmod i modp) 0))
+     (mk-seq (fx+ i 1) n skip modp tag
+             (strbuf-push-byte! (strbuf-push-str! (strbuf-push-str! sb tag) (str i)) 10)))
+    (t
+     (mk-seq (fx+ i 1) n skip modp tag
+             (strbuf-push-byte! (strbuf-push-str! (strbuf-push-str! sb "line_") (str i)) 10)))))
+
+;; Builds n distinct lines for hash-table rehash stress (same length, varying digits + shared suffix).
+(def- mk-many-lines ((i i64) (n i64) (flip bool) (sb !strbuf)) -> str
+  (if (fx>= i n)
+    (strbuf-to-str sb)
+    (let* ((pfx (if (and flip (fx= (fxmod i 17) 3)) "diff_key_" "same_key_"))
+           ((s1 !strbuf) (strbuf-push-str! sb pfx))
+           ((s2 !strbuf) (strbuf-push-i64! s1 (fx+ 100000 i)))
+           ((s3 !strbuf) (strbuf-push-str! s2 "_payload_common_tail_0123456789\n")))
+      (mk-many-lines (fx+ i 1) n flip s3))))
+
+;; Formats a unified diff under l and returns OK:<len> or ERR:<msg> for limit-check assertions.
+(def- uf-err-str ((l df/DiffLimits) (pat bool) (a str) (b str)) -> str
+  (match (df/unified-format-with l 3 pat "a" "b" a b)
+    ((r/Ok s) (cat "OK:" (str (len s))))
+    ((r/Err e) (cat "ERR:" e))))
+
+;; Targeted regressions for diff_fast (zero-substring interner/render) and O(NP) asymmetric search.
+(def- t-fast-and-onp ((f Tally)) -> Tally
+  (let* ((nul0 (cat (bytes-byte 0) "abc\n" "mid" (bytes-byte 0) "end\n" "tail" (bytes-byte 0)))
+         (nul1 (cat (bytes-byte 0) "abd\n" "mid" (bytes-byte 0) "end\n" "tail" (bytes-byte 1)))
+         (rehash-a (mk-many-lines 0 1200 nil (strbuf-new 65536)))
+         (rehash-b (mk-many-lines 0 1200 t (strbuf-new 65536)))
+         ;; Asymmetric O(NP) fixtures: P=0 pure delete (delta=+40), P=0 pure insert (delta=-40),
+         ;; P>0 delta=+40, P>0 delta=-40
+         (base200 (mk-seq 0 200 0 0 "" (strbuf-new 4096)))
+         (p0-del-b (mk-seq 0 200 5 0 "" (strbuf-new 4096)))
+         (ppos-del-b (mk-seq 0 200 5 11 "ins_" (strbuf-new 4096)))
+         ;; Prefix/suffix shift-boundary interaction
+         (sh-a "x\nx\na\nb\nx\nx\n")
+         (sh-b "x\nx\nx\na\nb\nx\n"))
+    (->> f
+      ;; All range-eq? / hash-range length buckets (1..90 B), 1-byte diff at start, middle, end
+      (ck-widths (list 1 2 3 4 5 6 7 8 13 14 15 21 22 28 29 42 43 64 90))
+      ;; NUL bytes, CRLF vs LF, missing final newline combinations
+      (ck-parity "nul bytes start/mid/unterm" 3 nil nul0 nul1)
+      (ck-parity "nul bytes patience" 3 t nul0 nul1)
+      (ck-parity "crlf vs lf" 3 nil "a\r\nb\r\nc\r\n" "a\nb\r\nc\n")
+      (ck-parity "no-nl old only" 3 nil "a\nb\nc" "a\nX\nc\n")
+      (ck-parity "no-nl new only" 3 nil "a\nb\nc\n" "a\nX\nc")
+      (ck-parity "no-nl both" 3 nil "a\nb\nc" "a\nX\nc")
+      (ck-parity "empty to unterminated" 3 nil "" "solo")
+      (ck-parity "unterminated to empty" 3 nil "solo" "")
+      (ck-parity "empty to empty" 3 nil "" "")
+      (ck-parity "identical multi" 3 nil "a\nb\nc\n" "a\nb\nc\n")
+      (ck-parity "single line change" 3 nil "one\n" "two\n")
+      (ck-parity "all different" 3 nil "a\nb\nc\nd\n" "w\nx\ny\nz\n")
+      (ck-parity "shift boundary prefix/suffix" 3 nil sh-a sh-b)
+      (ck-parity "shift boundary patience" 3 t sh-a sh-b)
+      ;; Deliberate exact 31-bit hash-range collision ('col027328\n' and 'col029935\n' share hash 1024908399)
+      (ck-parity "exact 31-bit hash collision cross-side" 3 nil "hdr\ncol027328\ntail\n" "hdr\ncol029935\ntail\n")
+      (ck-parity "exact 31-bit hash collision same-side" 3 nil "col027328\ncol029935\n" "col029935\ncol027328\n")
+      (ck-parity "exact 31-bit hash collision patience" 3 t "col027328\ncol029935\n" "col029935\ncol027328\n")
+      ;; Hash-table growth / rehash stress (1200 distinct lines -> multiple table doublings)
+      (ck-parity "hash rehash 1200 myers" 3 nil rehash-a rehash-b)
+      (ck-parity "hash rehash 1200 patience" 3 t rehash-a rehash-b)
+      ;; Asymmetric O(NP) paths: P=0 and P>0 in both delta >= +16 and delta <= -16 directions
+      (ck-parity "onp p0 delta=+40" 3 nil base200 p0-del-b)
+      (ck-parity "onp p0 delta=-40" 3 nil p0-del-b base200)
+      (ck-parity "onp p>0 delta=+40" 3 nil base200 ppos-del-b)
+      (ck-parity "onp p>0 delta=-40" 3 nil ppos-del-b base200)
+      (ck-parity "onp p>0 delta=+40 patience" 3 t base200 ppos-del-b)
+      (ck-parity "onp p>0 delta=-40 patience" 3 t ppos-del-b base200)
+      (ck "onp p0 delta=+40 exact dist" "40" (str (dist base200 p0-del-b)))
+      (ck "onp p0 delta=-40 exact dist" "40" (str (dist p0-del-b base200)))
+      ;; Limits on unified-format-with (both Myers incl. O(NP) and patience)
+      (ckerr "uf max-lines myers" "max-lines" (uf-err-str (lim 10 1000 100000 100000) nil base200 p0-del-b))
+      (ckerr "uf max-lines patience" "max-lines" (uf-err-str (lim 10 1000 100000 100000) t base200 p0-del-b))
+      (ckerr "uf max-edit-d onp p0" "max-edit-d" (uf-err-str (lim 1000 39 100000 100000) nil base200 p0-del-b))
+      (ckerr "uf max-edit-d onp p>0" "max-edit-d" (uf-err-str (lim 1000 45 100000 100000) nil base200 ppos-del-b))
+      (ckerr "uf max-edit-d onp swapped" "max-edit-d" (uf-err-str (lim 1000 45 100000 100000) nil ppos-del-b base200))
+      (ckerr "uf max-edit-d patience" "max-edit-d" (uf-err-str (lim 1000 39 100000 100000) t base200 p0-del-b))
+      (ckerr "uf max-output-bytes myers" "max-output-bytes" (uf-err-str (lim 1000 1000 32 100000) nil base200 p0-del-b))
+      (ckerr "uf max-output-bytes patience" "max-output-bytes" (uf-err-str (lim 1000 1000 32 100000) t base200 p0-del-b))
+      (ckerr "uf max-work onp" "max-work" (uf-err-str (lim 1000 1000 100000 10) nil base200 ppos-del-b))
+      (ckerr "uf max-work onp swapped" "max-work" (uf-err-str (lim 1000 1000 100000 10) nil ppos-del-b base200))
+      (ckerr "uf max-work patience" "max-work" (uf-err-str (lim 1000 1000 100000 10) t base200 ppos-del-b)))))
+
+;; 14-byte line whose 7-byte halves x, y pin diff_fast's 31-bit line hash to one value: y = 0x0A << 48 | ylow and
+;; x = ((T xor y) * 2654435761^-1 mod 2^61) xor 15; "" when x needs more than 7 bytes or a payload byte is a newline.
+(def- flood-line ((ylow i64)) -> str
+  (let* ((y (fxor (fxshl 10 48) ylow))
+         (x (fxxor (fx* (fxxor 987654321987654321 y) 1127207685973552977) 15)))
+    (if (or (fx< x 0) (fx>= x 72057594037927936)) ""
+      (let ((s (cat (sub (bytes-u64 x) 0 7) (sub (bytes-u64 y) 0 7))))
+        (if (fx>= (bytes-find-byte (sub s 0 13) 0 10) 0) "" s)))))
+
+;; n distinct lines with one shared fast-interner hash (hash-flooding input), concatenated.
+(def- flood-lines ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb)
+    (let ((l (flood-line (fxand (fx* (fx+ i 1) 2654435761) 281474976710655))))
+      (if (equal l "") (flood-lines (fx+ i 1) n sb) (flood-lines (fx+ i 1) (fx- n 1) (strbuf-push-str! sb l))))))
+
+;; Review-d regressions: hash-flooded fast interner falls back to the HAMT interner; CR in labels stays legal.
+(def- t-review-d ((f Tally)) -> Tally
+  (let* ((fa (flood-lines 0 3000 (strbuf-new 42000)))
+         (fb (cat (sub fa 0 14000) "tail\n" (sub fa 14000 (len fa)))))
+    (->> f
+      (ck-parity "hash-flood 3000 colliding lines myers" 3 nil fa fb)
+      (ck-parity "hash-flood 3000 colliding lines patience" 3 t fb fa)
+      (ck "label with CR is kept" "--- a\rb\n+++ b\n@@ -1 +1 @@\n-1\n+2\n" (rs (df/unified-format "a\rb" "b" "1\n" "2\n"))))))
+
+;; Adversarial-review regressions: exact GNU/c-myers tie-break on lopsided inputs and strict max-work enforcement.
+(def- t-review-c ((f Tally)) -> Tally
+  (let* ((h1a "A\nA\nB\nA\nA\nB\nB\nB\nA\nA\nB\nA\nB\nB\nB\nB\nA\nA\nA\nA\nB\nA\nA\nA\nA\nB\nB\n")
+         (h1b "A\nA\nB\nA\nA\nA\nA\nB\nA\nB\nA\n")
+         (want-fwd "--- a\n+++ b\n@@ -3,25 +3,9 @@\n B\n A\n A\n-B\n-B\n-B\n-A\n A\n-B\n A\n B\n-B\n-B\n-B\n-A\n-A\n-A\n A\n B\n A\n-A\n-A\n-A\n-B\n-B\n")
+         (want-rev "--- a\n+++ b\n@@ -3,9 +3,25 @@\n B\n A\n A\n+B\n+B\n+B\n+A\n A\n+B\n A\n B\n+B\n+B\n+B\n+A\n+A\n+A\n A\n B\n A\n+A\n+A\n+A\n+B\n+B\n")
+         (per-a (cat "X\n" (rep "A\nB\n" 3000) "Y\n"))
+         (per-b (cat "Y\n" (rep "A\nB\n" 2900) "X\n")))
+    (->> f
+      (ck "h1 lopsided exact gnu/c-myers fwd" want-fwd (uf h1a h1b))
+      (ck "h1 lopsided exact gnu/c-myers rev" want-rev (uf h1b h1a))
+      (ckerr "m1 periodic max-work strict" "max-work" (uf-err-str (lim 100000 100000 10000000 5000) nil per-a per-b)))))
+
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil)
               (t-split)
@@ -682,7 +855,10 @@
               (t-scale)
               (t-review)
               (t-r47)
-              (t-wasm-stack))))
+              (t-wasm-stack)
+              (t-fast-and-onp)
+              (t-review-c)
+              (t-review-d))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED " (str (tally-n tl)) " checks")
       (cat "FAIL: " (string-join (reverse (tally-fails tl)) "; ")))))
