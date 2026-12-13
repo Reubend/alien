@@ -672,11 +672,14 @@
 ;; Emit the export-c trampolines of an x86-64 relocatable object for target td: on x86-64 Linux --lib objects every
 ;; qualifying export gets the TC-free leaf entry in front of its general trampoline, and non-Win64 objects share
 ;; outlined cold TC save/restore and `gs:` restore helpers across exports.
+(def xa-be-x64-emit-export-c-tramps-td-data (exps lib-pfx td fn-lbl-map lib-p funcs irs mod-data)
+  (let* ((out-p (and (pairp exps) (not (and (not (null td)) (xa-tgt-win64-abi-p td)))))
+         (idx0 (if (and lib-p (xa-be-x64-leaf-target-p td)) (xa-be-x64-leaf-index funcs irs (map)) nil))
+         (md (if (and idx0 (pairp mod-data)) (xa-be-leaf-mod-data-pack mod-data) nil))
+         (idx (if (and idx0 md) (put idx0 'xa-leaf-mod-data md) idx0)))
+    (xa-be-x64-emit-export-c-tramps-loop-opt exps lib-pfx td fn-lbl-map idx out-p nil)))
 (def xa-be-x64-emit-export-c-tramps-td (exps lib-pfx td fn-lbl-map lib-p funcs irs)
-  (let ((out-p (and (pairp exps) (not (and (not (null td)) (xa-tgt-win64-abi-p td))))))
-    (xa-be-x64-emit-export-c-tramps-loop-opt exps lib-pfx td fn-lbl-map
-      (if (and lib-p (xa-be-x64-leaf-target-p td)) (xa-be-x64-leaf-index funcs irs (map)) nil)
-      out-p nil)))
+  (xa-be-x64-emit-export-c-tramps-td-data exps lib-pfx td fn-lbl-map lib-p funcs irs nil))
 
 ;; Run the machine-level leaf clone of the self-test function "f" (clone label .Lleaf_t) with tagged registers fixr.
 (def xa-be-x64-leaf-st-clone (ir fixr ret-ty)

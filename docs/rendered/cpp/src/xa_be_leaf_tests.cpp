@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 87 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 91 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -219,6 +219,12 @@ template <typename A, typename B> inline auto al_fx_sub(const A& a, const B& b) 
     return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) - static_cast<uint64_t>(static_cast<int64_t>(b)));
   } else { return AlVal(a) - AlVal(b); }
 }
+template <typename A, typename B> inline auto al_fx_mul(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) * static_cast<uint64_t>(static_cast<int64_t>(b)));
+  } else { return AlVal(a) * AlVal(b); }
+}
 template <typename A, typename B> inline bool al_eq(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
@@ -292,6 +298,11 @@ template <typename T> inline bool al_is_pair(const T& x) {
   if constexpr (requires { x.head; x.tail; } || requires { x.first; x.second; }) { (void)x; return true; }
   else if constexpr (requires { x.empty(); } && !std::is_same_v<D, std::string>) return !x.empty();
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_pair(*x);
+  else { (void)x; return false; }
+}
+template <typename T> inline bool al_is_map(const T& x) {
+  if constexpr (requires { typename std::decay_t<T>::mapped_type; }) { (void)x; return true; }
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_map(*x);
   else { (void)x; return false; }
 }
 template <typename T> inline int64_t al_int(const T& x) {
@@ -426,6 +437,8 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
 [[nodiscard]] AlVal xa_be_leaf_st_r2_iv_cases();
 [[nodiscard]] AlVal xa_be_leaf_st_dead_insts(auto n, auto k, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_st_chain_blks(auto k, auto nb, auto acc);
+[[nodiscard]] AlVal xa_be_leaf_st_brchain_blks(auto i, auto k, auto acc);
+[[nodiscard]] AlVal xa_be_leaf_st_live_adds(auto i, auto n, auto acc);
 [[nodiscard]] AlVal xa_be_leaf_st_r2_rw_cases();
 
 /// Parse AIR module text src and return its function named fname (or the first function when fname is "").
@@ -2432,34 +2445,162 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   return xa_be_leaf_st_unify(xa_be_leaf_st_chain_src(nb, ni), sexp(al_cons("x", "i64")), "i64");
 }
 
+/// Wave 4C post-unbox size-cap helpers: `k` data-dependent non-collapsible `br` steps (`2k + 1` live blocks) and
+/// `n` live chained `l.add` instructions (`n + 2` live AIR-L insts in 1 block).
+[[nodiscard]] AlVal xa_be_leaf_st_brchain_src(auto k) {
+  return al_cat("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x))", " (jump b0))", xa_be_leaf_st_brchain_blks(int64_t{0}, k, ""), "))");
+}
+
+[[nodiscard]] AlVal xa_be_leaf_st_brchain_blks(auto i, auto k, auto acc) {
+  if (i >= k) {
+    return al_cat(acc, " (block b", al_str(i), " () (ret x))");
+  } else {
+    return xa_be_leaf_st_brchain_blks(
+      al_fx_add(i, int64_t{1}),
+      k,
+      al_cat(acc, " (block b", al_str(i), " () (= (c", al_str(i), " b1) (l.eq w (i ", al_str(al_fx_mul(al_fx_add(i, int64_t{1}), int64_t{8})), ")))", " (br c", al_str(i), " t", al_str(i), " b", al_str(al_fx_add(i, int64_t{1})), "))", " (block t", al_str(i), " () (= (r", al_str(i), " val) (h.const (i ", al_str(i), "))) (ret r", al_str(i), "))")
+    );
+  }
+}
+
+[[nodiscard]] AlVal xa_be_leaf_st_liveinst_src(auto n) {
+  return al_cat("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (a0 i64) (l.val.bits x))", xa_be_leaf_st_live_adds(int64_t{1}, n, ""), " (= (r val) (l.fix.word a", al_str(n), ")) (ret r))))");
+}
+
+[[nodiscard]] AlVal xa_be_leaf_st_live_adds(auto i, auto n, auto acc) {
+  if (i > n) {
+    return acc;
+  } else {
+    return xa_be_leaf_st_live_adds(
+      al_fx_add(i, int64_t{1}),
+      n,
+      al_cat(acc, " (= (a", al_str(i), " i64) (l.add a", al_str(al_fx_sub(i, int64_t{1})), " (i 8)))")
+    );
+  }
+}
+
 [[nodiscard]] AlVal xa_be_leaf_st_size_cases() {
   const auto c96 = xa_be_leaf_st_chain(int64_t{96}, int64_t{0});
   const auto f97 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(int64_t{97}, int64_t{0}), "");
+  const auto f513 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(int64_t{513}, int64_t{0}), "");
+  const auto md_str_mod = al_tail(xa_air_parse_str("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))"));
+  const auto md_str_fn = al_head(xa_air_mod_funcs(md_str_mod));
+  const auto md_str_md = xa_be_leaf_mod_data_pack(xa_air_mod_data(md_str_mod));
+  const auto md_live_mod = al_tail(xa_air_parse_str("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret k))))"));
+  const auto md_live_fn = al_head(xa_air_mod_funcs(md_live_mod));
+  const auto md_live_md = xa_be_leaf_mod_data_pack(xa_air_mod_data(md_live_mod));
+  const auto c512 = xa_be_leaf_st_chain(int64_t{512}, int64_t{0});
+  const auto mref = [&]() -> AlVal {
+    if (al_is_pair(c512)) {
+      return xa_be_leaf_ub_replay(
+        xa_be_leaf_rw_of_fn(
+          xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(int64_t{512}, int64_t{0}), ""),
+          sexp(al_cons("x", "i64")),
+          "i64"
+        ),
+        al_nth(int64_t{2}, c512)
+      );
+    } else {
+      return nullptr;
+    }
+  }();
   return al_list(
     al_list("r2-cap-96-blocks-accepted", al_is_pair(c96), true),
+    al_list("w4c-cap-pre-512-blocks-collapses-accepted", al_is_pair(c512), true),
     al_list(
-      "r2-cap-97-blocks-declines",
-      xa_be_leaf_st_chain(int64_t{97}, int64_t{0}),
-      nullptr
-    ),
-    al_list(
-      "r2-cap-640-insts-accepted",
-      al_is_pair(xa_be_leaf_st_chain(int64_t{2}, int64_t{639})),
+      "w4c-cap-pre-512-idx-clean",
+      (al_is_map(mref) &&
+        (xa_list_len(al_get(mref, "order")) == int64_t{1}) &&
+        (al_len(al_get(mref, "pc")) == int64_t{0})),
       true
     ),
     al_list(
-      "r2-cap-641-insts-declines",
-      xa_be_leaf_st_chain(int64_t{2}, int64_t{640}),
+      "w4c-cap-pre-513-blocks-declines",
+      xa_be_leaf_st_chain(int64_t{513}, int64_t{0}),
+      nullptr
+    ),
+    al_list(
+      "w4c-cap-pre-2560-insts-dce-accepted",
+      al_is_pair(xa_be_leaf_st_chain(int64_t{2}, int64_t{2559})),
+      true
+    ),
+    al_list(
+      "w4c-cap-pre-2561-insts-declines",
+      xa_be_leaf_st_chain(int64_t{2}, int64_t{2560}),
+      nullptr
+    ),
+    al_list(
+      "w4c-cap-post-95-live-blocks-accepted",
+      al_is_pair(xa_be_leaf_st_unify(
+        xa_be_leaf_st_brchain_src(int64_t{47}),
+        sexp(al_cons("x", "i64")),
+        "i64"
+      )),
+      true
+    ),
+    al_list(
+      "w4c-cap-post-97-live-blocks-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_st_brchain_src(int64_t{48}),
+        sexp(al_cons("x", "i64")),
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4c-cap-post-630-live-insts-accepted",
+      al_is_pair(xa_be_leaf_st_unify(
+        xa_be_leaf_st_liveinst_src(int64_t{630}),
+        sexp(al_cons("x", "i64")),
+        "i64"
+      )),
+      true
+    ),
+    al_list(
+      "w4c-cap-post-641-live-insts-declines",
+      xa_be_leaf_st_unify(
+        xa_be_leaf_st_liveinst_src(int64_t{641}),
+        sexp(al_cons("x", "i64")),
+        "i64"
+      ),
+      nullptr
+    ),
+    al_list(
+      "w4c-r3-dead-nonbigint-data-accepted",
+      al_is_pair(xa_be_leaf_unify_data(md_str_fn, sexp(al_cons("x", "i64")), "i64", md_str_md)),
+      true
+    ),
+    al_list(
+      "w4c-r3-live-nonbigint-data-declines",
+      xa_be_leaf_unify_data(md_live_fn, sexp(al_cons("x", "i64")), "i64", md_live_md),
       nullptr
     ),
     al_list("r2-cap-size-ok-97-blocks", xa_be_leaf_ub_size_ok_p(f97), nullptr),
+    al_list("w4c-cap-pre-size-ok-513-blocks", xa_be_leaf_ub_pre_size_ok_p(f513), nullptr),
     al_list(
       "r2-cap-validator-rejects-oversize-fn-pre",
       [&]() -> AlVal {
         if (al_is_pair(c96)) {
           return xa_be_leaf_ub_verify_fn(
-            f97,
+            f513,
             al_nth(int64_t{1}, c96),
+            sexp(al_cons("x", "i64")),
+            "i64",
+            al_nth(int64_t{2}, c96)
+          );
+        } else {
+          return al_sym("no-clone");
+        }
+      }(),
+      nullptr
+    ),
+    al_list(
+      "w4c-cap-validator-rejects-oversize-lfn",
+      [&]() -> AlVal {
+        if (al_is_pair(c96)) {
+          return xa_be_leaf_ub_verify_fn(
+            xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(int64_t{96}, int64_t{0}), ""),
+            f97,
             sexp(al_cons("x", "i64")),
             "i64",
             al_nth(int64_t{2}, c96)

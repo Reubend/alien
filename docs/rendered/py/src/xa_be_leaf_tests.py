@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 87 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 91 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1408,19 +1408,117 @@ def xa_be_leaf_st_chain_blks(k, nb, acc):
 def xa_be_leaf_st_chain(nb, ni):
     return xa_be_leaf_st_unify(xa_be_leaf_st_chain_src(nb, ni), [cons("x", "i64")], "i64")
 
+# Wave 4C post-unbox size-cap helpers: `k` data-dependent non-collapsible `br` steps (`2k + 1` live blocks) and
+# `n` live chained `l.add` instructions (`n + 2` live AIR-L insts in 1 block).
+def xa_be_leaf_st_brchain_src(k):
+    return ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x))" + " (jump b0))" + xa_be_leaf_st_brchain_blks(0, k, "") + "))")
+
+def xa_be_leaf_st_brchain_blks(i, k, acc):
+    if (i >= k):
+        return (acc + " (block b" + str(i) + " () (ret x))")
+    else:
+        return xa_be_leaf_st_brchain_blks(al_wrap((i + 1)), k, (acc + " (block b" + str(i) + " () (= (c" + str(i) + " b1) (l.eq w (i " + str(al_wrap((al_wrap((i + 1)) * 8))) + ")))" + " (br c" + str(i) + " t" + str(i) + " b" + str(al_wrap((i + 1))) + "))" + " (block t" + str(i) + " () (= (r" + str(i) + " val) (h.const (i " + str(i) + "))) (ret r" + str(i) + "))"))
+
+def xa_be_leaf_st_liveinst_src(n):
+    return ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (a0 i64) (l.val.bits x))" + xa_be_leaf_st_live_adds(1, n, "") + " (= (r val) (l.fix.word a" + str(n) + ")) (ret r))))")
+
+def xa_be_leaf_st_live_adds(i, n, acc):
+    if (i > n):
+        return acc
+    else:
+        return xa_be_leaf_st_live_adds(al_wrap((i + 1)), n, (acc + " (= (a" + str(i) + " i64) (l.add a" + str(al_wrap((i - 1))) + " (i 8)))"))
+
 def xa_be_leaf_st_size_cases():
     c96 = xa_be_leaf_st_chain(96, 0)
     f97 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(97, 0), "")
+    f513 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(513, 0), "")
+    md_str_mod = tail(xa_air_parse_str("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))"))
+    md_str_fn = head(xa_air_mod_funcs(md_str_mod))
+    md_str_md = xa_be_leaf_mod_data_pack(xa_air_mod_data(md_str_mod))
+    md_live_mod = tail(xa_air_parse_str("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret k))))"))
+    md_live_fn = head(xa_air_mod_funcs(md_live_mod))
+    md_live_md = xa_be_leaf_mod_data_pack(xa_air_mod_data(md_live_mod))
+    c512 = xa_be_leaf_st_chain(512, 0)
+    mref = (
+        xa_be_leaf_ub_replay(
+            xa_be_leaf_rw_of_fn(
+                xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(512, 0), ""),
+                [cons("x", "i64")],
+                "i64"
+            ),
+            nth(2, c512)
+        )
+        if pairp(c512)
+        else None
+    )
     return [
         ["r2-cap-96-blocks-accepted", pairp(c96), True],
-        ["r2-cap-97-blocks-declines", xa_be_leaf_st_chain(97, 0), None],
-        ["r2-cap-640-insts-accepted", pairp(xa_be_leaf_st_chain(2, 639)), True],
-        ["r2-cap-641-insts-declines", xa_be_leaf_st_chain(2, 640), None],
+        ["w4c-cap-pre-512-blocks-collapses-accepted", pairp(c512), True],
+        [
+            "w4c-cap-pre-512-idx-clean",
+            (
+                mapp(mref) and
+                (
+                    al_bool(al_num_eq(xa_list_len(mref.get("order")), 1)) and
+                    al_bool(al_num_eq(al_len(mref.get("pc")), 0))
+                )
+            ),
+            True
+        ],
+        ["w4c-cap-pre-513-blocks-declines", xa_be_leaf_st_chain(513, 0), None],
+        ["w4c-cap-pre-2560-insts-dce-accepted", pairp(xa_be_leaf_st_chain(2, 2559)), True],
+        ["w4c-cap-pre-2561-insts-declines", xa_be_leaf_st_chain(2, 2560), None],
+        [
+            "w4c-cap-post-95-live-blocks-accepted",
+            pairp(xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(47), [cons("x", "i64")], "i64")),
+            True
+        ],
+        [
+            "w4c-cap-post-97-live-blocks-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(48), [cons("x", "i64")], "i64"),
+            None
+        ],
+        [
+            "w4c-cap-post-630-live-insts-accepted",
+            pairp(xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(630), [cons("x", "i64")], "i64")),
+            True
+        ],
+        [
+            "w4c-cap-post-641-live-insts-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(641), [cons("x", "i64")], "i64"),
+            None
+        ],
+        [
+            "w4c-r3-dead-nonbigint-data-accepted",
+            pairp(xa_be_leaf_unify_data(md_str_fn, [cons("x", "i64")], "i64", md_str_md)),
+            True
+        ],
+        [
+            "w4c-r3-live-nonbigint-data-declines",
+            xa_be_leaf_unify_data(md_live_fn, [cons("x", "i64")], "i64", md_live_md),
+            None
+        ],
         ["r2-cap-size-ok-97-blocks", xa_be_leaf_ub_size_ok_p(f97), None],
+        ["w4c-cap-pre-size-ok-513-blocks", xa_be_leaf_ub_pre_size_ok_p(f513), None],
         [
             "r2-cap-validator-rejects-oversize-fn-pre",
             (
-                xa_be_leaf_ub_verify_fn(f97, nth(1, c96), [cons("x", "i64")], "i64", nth(2, c96))
+                xa_be_leaf_ub_verify_fn(f513, nth(1, c96), [cons("x", "i64")], "i64", nth(2, c96))
+                if pairp(c96)
+                else sym("no-clone")
+            ),
+            None
+        ],
+        [
+            "w4c-cap-validator-rejects-oversize-lfn",
+            (
+                xa_be_leaf_ub_verify_fn(
+                    xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(96, 0), ""),
+                    f97,
+                    [cons("x", "i64")],
+                    "i64",
+                    nth(2, c96)
+                )
                 if pairp(c96)
                 else sym("no-clone")
             ),

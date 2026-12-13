@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 116 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 146 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -68,11 +68,13 @@ def xa_be_leaf_rw_blks_of(blks, b, nb, order, m):
         is_ = xa_air_blk_insts(blk)
         return xa_be_leaf_rw_blks_of(blks, al_wrap((b + 1)), nb, cons(nm, order), map_put(m, nm, xa_be_leaf_rb_mk(nm, xa_air_blk_params(blk), xa_be_leaf_rw_insts_list(is_, 0, xa_air_v_ninsts(is_), None), xa_air_blk_term(blk), xa_air_blk_attrs(blk))))
 
-# Initial replay state `ref := fn-pre` for C parameters cps (FFI descriptors) and C return type cret.
-def xa_be_leaf_rw_of_fn(fn, cps, cret):
+# Initial replay state `ref := fn-pre` for C parameters cps (FFI descriptors), C return type cret, and optional
+# immutable module BigInt map `bigs` (`sym -> exact-int` outside 61-bit fixnum range). Maintains exact incremental
+# indexes (`defm`, `uc`, `useb`, `pc`, `preds`) across all block mutations so def/use/pred lookups stay O(1).
+def xa_be_leaf_rw_of_fn_ex(fn, cps, cret, bigs):
     blks = xa_air_fn_blocks(fn)
     ob = xa_be_leaf_rw_blks_of(blks, 0, xa_air_v_nblks(blks), None, {})
-    return xa_be_leaf_iv_puts(
+    r0 = xa_be_leaf_iv_puts(
         {},
         [
             "name",
@@ -97,6 +99,22 @@ def xa_be_leaf_rw_of_fn(fn, cps, cret):
             {},
             "nz",
             {},
+            "bigs",
+            (bigs if mapp(bigs) else {}),
+            "defm",
+            {},
+            "uc",
+            {},
+            "useb",
+            {},
+            "pc",
+            {},
+            "preds",
+            {},
+            "tch",
+            None,
+            "tch-stale",
+            None,
             "log",
             None,
             "an",
@@ -113,6 +131,97 @@ def xa_be_leaf_rw_of_fn(fn, cps, cret):
             0
         ]
     )
+    return xa_be_leaf_rw_idx_init(r0, head(ob))
+
+# Populate incremental def/use/pred indexes across initial block list ns in O(N).
+def xa_be_leaf_rw_idx_init(ref, ns):
+    if (ns is None):
+        return ref
+    else:
+        return xa_be_leaf_rw_idx_init(xa_be_leaf_rw_idx_blk_delta(ref, xa_be_leaf_rw_blk(ref, head(ns)), 1), tail(ns))
+
+# Incremental index helpers: update `uc`/`useb` for one var use, operand lists, instructions, `defm`, and `pc`/`preds`.
+def xa_be_leaf_rw_idx_uop(st, bn, nm, d):
+    uc = head(st)
+    ub = tail(st)
+    c = al_wrap(((uc.get(nm) if (nm in uc) else 0) + d))
+    uc1 = (map_put(uc, nm, c) if (c > 0) else map_del(uc, nm))
+    bm = (ub.get(nm) if (nm in ub) else {})
+    bc = al_wrap(((bm.get(bn) if (bn in bm) else 0) + d))
+    bm1 = (map_put(bm, bn, bc) if (bc > 0) else map_del(bm, bn))
+    ub1 = (map_put(ub, nm, bm1) if (al_len(bm1) > 0) else map_del(ub, nm))
+    return cons(uc1, ub1)
+
+def xa_be_leaf_rw_idx_ops(st, bn, os, d):
+    if (os is None):
+        return st
+    elif (not pairp(head(os))):
+        return xa_be_leaf_rw_idx_ops(st, bn, tail(os), d)
+    elif (al_eq(head(head(os)), sym("var")) and stringp(nth(1, head(os)))):
+        return xa_be_leaf_rw_idx_ops(xa_be_leaf_rw_idx_uop(st, bn, nth(1, head(os)), d), bn, tail(os), d)
+    elif al_eq(head(head(os)), sym("blk-ref")):
+        return xa_be_leaf_rw_idx_ops(st, bn, xa_append_fast(nth(2, head(os)), tail(os)), d)
+    elif al_eq(head(head(os)), sym("sw-arm")):
+        return xa_be_leaf_rw_idx_ops(st, bn, xa_append_fast(tail(tail(head(os))), tail(os)), d)
+    else:
+        return xa_be_leaf_rw_idx_ops(st, bn, tail(os), d)
+
+def xa_be_leaf_rw_idx_insts_u(st, bn, is_, d):
+    if (is_ is None):
+        return st
+    else:
+        return xa_be_leaf_rw_idx_insts_u(xa_be_leaf_rw_idx_ops(st, bn, xa_air_inst_args(head(is_)), d), bn, tail(is_), d)
+
+def xa_be_leaf_rw_idx_defs_ps(dm, bn, ps, add_p):
+    if (ps is None):
+        return dm
+    else:
+        nm = head(head(ps))
+        return xa_be_leaf_rw_idx_defs_ps((map_put(dm, nm, cons(bn, sym("param"))) if al_truthy(add_p) else map_del(dm, nm)), bn, tail(ps), add_p)
+
+def xa_be_leaf_rw_idx_defs_ds(dm, bn, ins, ds, add_p):
+    if (ds is None):
+        return dm
+    else:
+        nm = xa_air_v_dst_name(head(ds))
+        return xa_be_leaf_rw_idx_defs_ds((map_put(dm, nm, cons(bn, ins)) if al_truthy(add_p) else map_del(dm, nm)), bn, ins, tail(ds), add_p)
+
+def xa_be_leaf_rw_idx_defs_is(dm, bn, is_, add_p):
+    if (is_ is None):
+        return dm
+    else:
+        return xa_be_leaf_rw_idx_defs_is(xa_be_leaf_rw_idx_defs_ds(dm, bn, head(is_), xa_air_inst_dsts(head(is_)), add_p), bn, tail(is_), add_p)
+
+def xa_be_leaf_rw_idx_edges(st, bn, rs, d):
+    if (rs is None):
+        return st
+    else:
+        pc = head(st)
+        pr = tail(st)
+        tgt = nth(1, head(rs))
+        c = al_wrap(((pc.get(tgt) if (tgt in pc) else 0) + d))
+        pc1 = (map_put(pc, tgt, c) if (c > 0) else map_del(pc, tgt))
+        pm = (pr.get(tgt) if (tgt in pr) else {})
+        ec = al_wrap(((pm.get(bn) if (bn in pm) else 0) + d))
+        pm1 = (map_put(pm, bn, ec) if (ec > 0) else map_del(pm, bn))
+        pr1 = (map_put(pr, tgt, pm1) if (al_len(pm1) > 0) else map_del(pr, tgt))
+        return xa_be_leaf_rw_idx_edges(cons(pc1, pr1), bn, tail(rs), d)
+
+def xa_be_leaf_rw_idx_blk_delta(ref, b, d):
+    bn = xa_be_leaf_rb_name(b)
+    add_p = al_bool((d > 0))
+    dm1 = xa_be_leaf_rw_idx_defs_is(xa_be_leaf_rw_idx_defs_ps(ref.get("defm"), bn, xa_be_leaf_rb_params(b), add_p), bn, xa_be_leaf_rb_insts(b), add_p)
+    u0 = cons(ref.get("uc"), ref.get("useb"))
+    u1 = xa_be_leaf_rw_idx_ops(xa_be_leaf_rw_idx_insts_u(u0, bn, xa_be_leaf_rb_insts(b), d), bn, xa_air_term_args(xa_be_leaf_rb_term(b)), d)
+    e1 = xa_be_leaf_rw_idx_edges(cons(ref.get("pc"), ref.get("preds")), bn, xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(b)), d)
+    return xa_be_leaf_iv_puts(
+        ref,
+        ["defm", dm1, "uc", head(u1), "useb", tail(u1), "pc", head(e1), "preds", tail(e1)]
+    )
+
+# Legacy 3-arg wrapper without module BigInt map.
+def xa_be_leaf_rw_of_fn(fn, cps, cret):
+    return xa_be_leaf_rw_of_fn_ex(fn, cps, cret, None)
 
 # Initial representation tag of every parameter from its C type (Section 3.4); `raw-u64-mod`, `raw-bool`, and
 # `raw-f64` are only reached through an R11 transaction, so `u64`/`i64`/`int` start tagged and bool/f64 untagged.
@@ -166,13 +275,75 @@ def xa_be_leaf_rw_blk(ref, nm):
     else:
         return None
 
-# Replace (or add) block record b.
+# Replace (or add) block record b, incrementally updating `defm`/`uc`/`useb`/`pc`/`preds` on changed parts only.
 def xa_be_leaf_rw_put_blk(ref, b):
-    return map_put(ref, "blk", map_put(ref.get("blk"), xa_be_leaf_rb_name(b), b))
+    bn = xa_be_leaf_rb_name(b)
+    old = xa_be_leaf_rw_blk(ref, bn)
+    if (old is None):
+        return map_put(xa_be_leaf_rw_idx_blk_delta(ref, b, 1), "blk", map_put(ref.get("blk"), bn, b))
+    else:
+        p_chg = al_bool((not al_eq(xa_be_leaf_rb_params(old), xa_be_leaf_rb_params(b))))
+        i_chg = al_bool((not al_eq(xa_be_leaf_rb_insts(old), xa_be_leaf_rb_insts(b))))
+        t_chg = al_bool((not al_eq(xa_be_leaf_rb_term(old), xa_be_leaf_rb_term(b))))
+        dm0 = ref.get("defm")
+        dm1 = (
+            xa_be_leaf_rw_idx_defs_ps(dm0, bn, xa_be_leaf_rb_params(old), None)
+            if al_truthy(p_chg)
+            else dm0
+        )
+        dm2 = (
+            xa_be_leaf_rw_idx_defs_is(dm1, bn, xa_be_leaf_rb_insts(old), None)
+            if al_truthy(i_chg)
+            else dm1
+        )
+        dm3 = (xa_be_leaf_rw_idx_defs_ps(dm2, bn, xa_be_leaf_rb_params(b), True) if al_truthy(p_chg) else dm2)
+        dm4 = (xa_be_leaf_rw_idx_defs_is(dm3, bn, xa_be_leaf_rb_insts(b), True) if al_truthy(i_chg) else dm3)
+        u0 = cons(ref.get("uc"), ref.get("useb"))
+        u1 = (
+            xa_be_leaf_rw_idx_insts_u(xa_be_leaf_rw_idx_insts_u(u0, bn, xa_be_leaf_rb_insts(old), -1), bn, xa_be_leaf_rb_insts(b), 1)
+            if al_truthy(i_chg)
+            else u0
+        )
+        u2 = (
+            xa_be_leaf_rw_idx_ops(xa_be_leaf_rw_idx_ops(u1, bn, xa_air_term_args(xa_be_leaf_rb_term(old)), -1), bn, xa_air_term_args(xa_be_leaf_rb_term(b)), 1)
+            if al_truthy(t_chg)
+            else u1
+        )
+        e0 = cons(ref.get("pc"), ref.get("preds"))
+        e1 = (
+            xa_be_leaf_rw_idx_edges(xa_be_leaf_rw_idx_edges(e0, bn, xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(old)), -1), bn, xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(b)), 1)
+            if al_truthy(t_chg)
+            else e0
+        )
+        return xa_be_leaf_iv_puts(
+            ref,
+            [
+                "blk",
+                map_put(ref.get("blk"), bn, b),
+                "defm",
+                dm4,
+                "uc",
+                head(u2),
+                "useb",
+                tail(u2),
+                "pc",
+                head(e1),
+                "preds",
+                tail(e1)
+            ]
+        )
 
-# Mark ref dirty (its cached analysis must be recomputed before the next interval proof).
+# Remove block record named bn and subtract its defs/uses/edges from incremental indexes.
+def xa_be_leaf_rw_del_blk(ref, bn):
+    old = xa_be_leaf_rw_blk(ref, bn)
+    if (old is None):
+        return ref
+    else:
+        return map_put(xa_be_leaf_rw_idx_blk_delta(ref, old, -1), "blk", map_del(ref.get("blk"), bn))
+
+# Mark ref dirty (its cached analysis and `touched` map must be recomputed before the next interval/PRE proof).
 def xa_be_leaf_rw_dirty(ref):
-    return map_put(map_put(ref, "dirty", True), "an", None)
+    return xa_be_leaf_iv_puts(ref, ["dirty", True, "an", None, "tch", None, "tch-stale", None])
 
 # Append a deletion/rewrite record to the accounting log.
 def xa_be_leaf_rw_log(ref, e):
@@ -221,26 +392,22 @@ def xa_be_leaf_rw_count_ops(os, nm, n):
     else:
         return xa_be_leaf_rw_count_ops(tail(os), nm, n)
 
-# Number of reads of SSA name nm anywhere in ref (instructions, terminators, edge arguments).
+# Number of reads of SSA name nm anywhere in ref (O(1) via incremental `uc` index).
 def xa_be_leaf_rw_nuses(ref, nm):
-    return xa_be_leaf_rw_nuses_blks(ref, ref.get("order"), nm, 0)
-
-def xa_be_leaf_rw_nuses_blks(ref, names, nm, n):
-    if (names is None):
-        return n
+    uc = ref.get("uc")
+    if (nm in uc):
+        return uc.get(nm)
     else:
-        b = xa_be_leaf_rw_blk(ref, head(names))
-        return xa_be_leaf_rw_nuses_blks(ref, tail(names), nm, xa_be_leaf_rw_count_ops(xa_air_term_args(xa_be_leaf_rb_term(b)), nm, xa_be_leaf_rw_nuses_insts(xa_be_leaf_rb_insts(b), nm, n)))
+        return 0
 
-def xa_be_leaf_rw_nuses_insts(is_, nm, n):
-    if (is_ is None):
-        return n
-    else:
-        return xa_be_leaf_rw_nuses_insts(tail(is_), nm, xa_be_leaf_rw_count_ops(xa_air_inst_args(head(is_)), nm, n))
-
-# Use sites of nm: list of `(blkname kind inst)` with kind 'inst (inst record) or 'term (terminator).
+# Use sites of nm: list of `(blkname kind inst)` with kind 'inst or 'term, scanning only blocks in `useb[nm]`.
 def xa_be_leaf_rw_sites(ref, nm):
-    return xa_be_leaf_rw_sites_blks(ref, ref.get("order"), nm, None)
+    ub = ref.get("useb")
+    bm = (ub.get(nm) if (nm in ub) else None)
+    if (bm is None):
+        return None
+    else:
+        return xa_be_leaf_rw_sites_blks(ref, map_keys(bm), nm, None)
 
 def xa_be_leaf_rw_sites_blks(ref, names, nm, acc):
     if (names is None):
@@ -263,30 +430,13 @@ def xa_be_leaf_rw_sites_insts(bn, is_, nm, acc):
     else:
         return xa_be_leaf_rw_sites_insts(bn, tail(is_), nm, acc)
 
-# Defining `(blkname . inst)` of SSA name nm, `(blkname . 'param)` for a block parameter, or nil.
+# Defining `(blkname . inst)` of SSA name nm, `(blkname . 'param)` for a block parameter, or nil (O(1) via `defm`).
 def xa_be_leaf_rw_def(ref, nm):
-    return xa_be_leaf_rw_def_blks(ref, ref.get("order"), nm)
-
-def xa_be_leaf_rw_def_blks(ref, names, nm):
-    if (names is None):
-        return None
+    dm = ref.get("defm")
+    if (al_truthy(nm) and (nm in dm)):
+        return dm.get(nm)
     else:
-        b = xa_be_leaf_rw_blk(ref, head(names))
-        i = xa_be_leaf_rw_def_insts(xa_be_leaf_rb_insts(b), nm)
-        if (not (i is None)):
-            return cons(head(names), i)
-        elif al_truthy(xa_be_x64_leaf_in_p(nm, xa_be_x64_leaf_names(xa_be_leaf_rb_params(b), None))):
-            return cons(head(names), sym("param"))
-        else:
-            return xa_be_leaf_rw_def_blks(ref, tail(names), nm)
-
-def xa_be_leaf_rw_def_insts(is_, nm):
-    if (is_ is None):
         return None
-    elif al_truthy(xa_be_x64_leaf_in_p(nm, xa_be_x64_leaf_names(xa_air_inst_dsts(head(is_)), None))):
-        return head(is_)
-    else:
-        return xa_be_leaf_rw_def_insts(tail(is_), nm)
 
 # Defining instruction of nm or nil.
 def xa_be_leaf_rw_dinst(ref, nm):
@@ -382,9 +532,14 @@ def xa_be_leaf_rw_subst_term1(tm, nm, o):
         xa_air_term_attrs(tm)
     )
 
-# Replace every read of nm in ref by operand o.
+# Replace every read of nm in ref by operand o, visiting only blocks in `useb[nm]`.
 def xa_be_leaf_rw_subst(ref, nm, o):
-    return xa_be_leaf_rw_subst_blks(ref, ref.get("order"), nm, o)
+    ub = ref.get("useb")
+    bm = (ub.get(nm) if (nm in ub) else None)
+    if (bm is None):
+        return ref
+    else:
+        return xa_be_leaf_rw_subst_blks(ref, map_keys(bm), nm, o)
 
 def xa_be_leaf_rw_subst_blks(ref, names, nm, o):
     if (names is None):
@@ -399,14 +554,23 @@ def xa_be_leaf_rw_subst_is(is_, nm, o, acc):
     else:
         return xa_be_leaf_rw_subst_is(tail(is_), nm, o, cons(xa_be_leaf_rw_subst_inst(head(is_), nm, o), acc))
 
-# Delete the instruction defining nm (logged as `(rule blk dst op)`), wherever it is.
+# Delete the instruction defining nm (logged as `(rule blk dst op)`): O(1) index lookup/delta on `defm`/`uc`/`useb`,
+# plus O(I) instruction-list prefix scan and rebuild via `xa-be-leaf-rw-rm-inst` (up to O(I^2) for I dead defs in one block).
 def xa_be_leaf_rw_del_def(ref, nm, rule):
     d = xa_be_leaf_rw_def(ref, nm)
     if ((d is None) or al_eq(tail(d), sym("param"))):
         return ref
     else:
-        b = xa_be_leaf_rw_blk(ref, head(d))
-        return xa_be_leaf_rw_log(xa_be_leaf_rw_put_blk(ref, xa_be_leaf_rb_mk(xa_be_leaf_rb_name(b), xa_be_leaf_rb_params(b), xa_be_leaf_rw_rm_inst(xa_be_leaf_rb_insts(b), tail(d), None), xa_be_leaf_rb_term(b), xa_be_leaf_rb_attrs(b))), [rule, head(d), nm, xa_be_leaf_rw_op(tail(d))])
+        bn = head(d)
+        ins = tail(d)
+        b = xa_be_leaf_rw_blk(ref, bn)
+        nb = xa_be_leaf_rb_mk(bn, xa_be_leaf_rb_params(b), xa_be_leaf_rw_rm_inst(xa_be_leaf_rb_insts(b), ins, None), xa_be_leaf_rb_term(b), xa_be_leaf_rb_attrs(b))
+        dm1 = xa_be_leaf_rw_idx_defs_ds(ref.get("defm"), bn, ins, xa_air_inst_dsts(ins), None)
+        u1 = xa_be_leaf_rw_idx_ops(cons(ref.get("uc"), ref.get("useb")), bn, xa_air_inst_args(ins), -1)
+        return xa_be_leaf_rw_log(xa_be_leaf_iv_puts(
+            ref,
+            ["blk", map_put(ref.get("blk"), bn, nb), "defm", dm1, "uc", head(u1), "useb", tail(u1)]
+        ), [rule, bn, nm, xa_be_leaf_rw_op(ins)])
 
 def xa_be_leaf_rw_rm_inst(is_, ins, acc):
     if (is_ is None):
@@ -416,14 +580,24 @@ def xa_be_leaf_rw_rm_inst(is_, ins, acc):
     else:
         return xa_be_leaf_rw_rm_inst(tail(is_), ins, cons(head(is_), acc))
 
-# Replace instruction old (by identity) with new in ref.
+# Replace instruction old (by identity) with new in ref, applying the index delta only when old was found in block bn.
 def xa_be_leaf_rw_repl_inst(ref, bn, old, new):
     b = xa_be_leaf_rw_blk(ref, bn)
-    return xa_be_leaf_rw_put_blk(ref, xa_be_leaf_rb_mk(bn, xa_be_leaf_rb_params(b), xa_be_leaf_rw_repl_is(xa_be_leaf_rb_insts(b), old, new, None), xa_be_leaf_rb_term(b), xa_be_leaf_rb_attrs(b)))
+    nis = (xa_be_leaf_rw_repl_is(xa_be_leaf_rb_insts(b), old, new, None) if al_truthy(b) else None)
+    if (nis is None):
+        return ref
+    else:
+        nb = xa_be_leaf_rb_mk(bn, xa_be_leaf_rb_params(b), nis, xa_be_leaf_rb_term(b), xa_be_leaf_rb_attrs(b))
+        dm1 = xa_be_leaf_rw_idx_defs_ds(xa_be_leaf_rw_idx_defs_ds(ref.get("defm"), bn, old, xa_air_inst_dsts(old), None), bn, new, xa_air_inst_dsts(new), True)
+        u1 = xa_be_leaf_rw_idx_ops(xa_be_leaf_rw_idx_ops(cons(ref.get("uc"), ref.get("useb")), bn, xa_air_inst_args(old), -1), bn, xa_air_inst_args(new), 1)
+        return xa_be_leaf_iv_puts(
+            ref,
+            ["blk", map_put(ref.get("blk"), bn, nb), "defm", dm1, "uc", head(u1), "useb", tail(u1)]
+        )
 
 def xa_be_leaf_rw_repl_is(is_, old, new, acc):
     if (is_ is None):
-        return reverse(acc)
+        return None
     elif al_eq(head(is_), old):
         return xa_append_fast(reverse(cons(new, acc)), tail(is_))
     else:
@@ -432,7 +606,13 @@ def xa_be_leaf_rw_repl_is(is_, old, new, acc):
 # Replace instruction old (by identity) with a list of instructions news in block bn of ref.
 def xa_be_leaf_rw_repl_inst_many(ref, bn, old, news):
     b = xa_be_leaf_rw_blk(ref, bn)
-    return xa_be_leaf_rw_put_blk(ref, xa_be_leaf_rb_mk(bn, xa_be_leaf_rb_params(b), xa_be_leaf_rw_repl_is_many(xa_be_leaf_rb_insts(b), old, news, None), xa_be_leaf_rb_term(b), xa_be_leaf_rb_attrs(b)))
+    nb = xa_be_leaf_rb_mk(bn, xa_be_leaf_rb_params(b), xa_be_leaf_rw_repl_is_many(xa_be_leaf_rb_insts(b), old, news, None), xa_be_leaf_rb_term(b), xa_be_leaf_rb_attrs(b))
+    dm1 = xa_be_leaf_rw_idx_defs_is(xa_be_leaf_rw_idx_defs_ds(ref.get("defm"), bn, old, xa_air_inst_dsts(old), None), bn, news, True)
+    u1 = xa_be_leaf_rw_idx_insts_u(xa_be_leaf_rw_idx_ops(cons(ref.get("uc"), ref.get("useb")), bn, xa_air_inst_args(old), -1), bn, news, 1)
+    return xa_be_leaf_iv_puts(
+        ref,
+        ["blk", map_put(ref.get("blk"), bn, nb), "defm", dm1, "uc", head(u1), "useb", tail(u1)]
+    )
 
 def xa_be_leaf_rw_repl_is_many(is_, old, news, acc):
     if (is_ is None):
@@ -447,15 +627,32 @@ def xa_be_leaf_rw_set_term(ref, bn, tm):
     b = xa_be_leaf_rw_blk(ref, bn)
     return xa_be_leaf_rw_put_blk(ref, xa_be_leaf_rb_mk(bn, xa_be_leaf_rb_params(b), xa_be_leaf_rb_insts(b), tm, xa_be_leaf_rb_attrs(b)))
 
-# Every reference `(pblk slot args)` to block nm from the terminators of ref, in block order.
+# Every reference `(pblk slot args)` to block nm from terminators of ref, in block order: avoids an `order` scan when
+# nm has 0 or 1 distinct predecessor via `preds[nm]` (scanned predecessor terminators and returned edges still cost
+# work), and scans `order` (O(V)) when nm has >= 2 distinct predecessor blocks to preserve block order.
 def xa_be_leaf_rw_refs_to(ref, nm):
-    return xa_be_leaf_rw_refs_to_blks(ref, ref.get("order"), nm, None)
+    pr = ref.get("preds")
+    pm = (pr.get(nm) if (nm in pr) else None)
+    if (pm is None):
+        return None
+    elif al_num_eq(al_len(pm), 1):
+        return xa_be_leaf_rw_refs_to_blks(ref, map_keys(pm), nm, None)
+    else:
+        return xa_be_leaf_rw_refs_to_in(ref, ref.get("order"), pm, nm, None)
 
 def xa_be_leaf_rw_refs_to_blks(ref, names, nm, acc):
     if (names is None):
         return reverse(acc)
     else:
         return xa_be_leaf_rw_refs_to_blks(ref, tail(names), nm, xa_be_leaf_rw_refs_match(head(names), xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(xa_be_leaf_rw_blk(ref, head(names)))), nm, acc))
+
+def xa_be_leaf_rw_refs_to_in(ref, names, pm, nm, acc):
+    if (names is None):
+        return reverse(acc)
+    elif (head(names) in pm):
+        return xa_be_leaf_rw_refs_to_in(ref, tail(names), pm, nm, xa_be_leaf_rw_refs_match(head(names), xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(xa_be_leaf_rw_blk(ref, head(names)))), nm, acc))
+    else:
+        return xa_be_leaf_rw_refs_to_in(ref, tail(names), pm, nm, acc)
 
 def xa_be_leaf_rw_refs_match(pb, rs, nm, acc):
     if (rs is None):
@@ -555,7 +752,28 @@ def xa_be_leaf_rw_rm_blks(ref, dead):
     if (dead is None):
         return ref
     else:
-        return xa_be_leaf_rw_rm_blks(xa_be_leaf_rw_log(map_put(map_put(ref, "order", xa_be_leaf_rw_list_rm(ref.get("order"), head(dead))), "blk", xa_be_leaf_rw_map_rm(ref.get("blk"), head(dead))), [sym("prune"), head(dead)]), tail(dead))
+        dm = xa_be_leaf_rw_set_add({}, dead)
+        return xa_be_leaf_rw_rm_blks_log(map_put(xa_be_leaf_rw_del_blks(ref, dead), "order", xa_be_leaf_rw_order_keep(ref.get("order"), dm, None)), dead)
+
+def xa_be_leaf_rw_del_blks(ref, dead):
+    if (dead is None):
+        return ref
+    else:
+        return xa_be_leaf_rw_del_blks(xa_be_leaf_rw_del_blk(ref, head(dead)), tail(dead))
+
+def xa_be_leaf_rw_order_keep(ord, dm, acc):
+    if (ord is None):
+        return reverse(acc)
+    elif (head(ord) in dm):
+        return xa_be_leaf_rw_order_keep(tail(ord), dm, acc)
+    else:
+        return xa_be_leaf_rw_order_keep(tail(ord), dm, cons(head(ord), acc))
+
+def xa_be_leaf_rw_rm_blks_log(ref, dead):
+    if (dead is None):
+        return ref
+    else:
+        return xa_be_leaf_rw_rm_blks_log(xa_be_leaf_rw_log(ref, [sym("prune"), head(dead)]), tail(dead))
 
 def xa_be_leaf_rw_list_rm(xs, x):
     return xa_be_leaf_rw_list_rm_acc(xs, x, None)
@@ -569,15 +787,7 @@ def xa_be_leaf_rw_list_rm_acc(xs, x, acc):
         return xa_be_leaf_rw_list_rm_acc(tail(xs), x, cons(head(xs), acc))
 
 def xa_be_leaf_rw_map_rm(m, k):
-    return xa_be_leaf_rw_map_rm_ks(m, map_keys(m), k, {})
-
-def xa_be_leaf_rw_map_rm_ks(m, ks, k, acc):
-    if (ks is None):
-        return acc
-    elif al_equal(head(ks), k):
-        return xa_be_leaf_rw_map_rm_ks(m, tail(ks), k, acc)
-    else:
-        return xa_be_leaf_rw_map_rm_ks(m, tail(ks), k, map_put(acc, head(ks), m.get(head(ks))))
+    return map_del(m, k)
 
 # Positive whitelist PRE_OPS (Section 3.5); every other opcode is NON_PRE.
 def xa_be_leaf_rw_pre_op_p(op):
@@ -648,7 +858,7 @@ def xa_be_leaf_rw_pre_inst_p(ins):
     else:
         return xa_be_leaf_rw_pre_op_p(op)
 
-# True when block b contains a NON_PRE instruction.
+# True when block b contains a NON_PRE instruction (context-free opcode check; divisions are NON_PRE here).
 def xa_be_leaf_rw_nonpre_blk_p(b):
     return xa_be_leaf_rw_any_nonpre_p(xa_be_leaf_rb_insts(b))
 
@@ -660,37 +870,132 @@ def xa_be_leaf_rw_any_nonpre_p(is_):
     else:
         return xa_be_leaf_rw_any_nonpre_p(tail(is_))
 
-# `touched-effect[b]` for every block: OR over ALL incoming edges of `touched-effect-out[pred]`, the entry block
-# receiving ONE synthetic `false` edge (the C call); real backedges into entry are ordinary edges. Returns a map
-# name -> t for every touched block.
-def xa_be_leaf_rw_touched(ref):
-    return xa_be_leaf_rw_touched_fix(ref, {}, al_wrap((al_wrap((2 * xa_list_len(ref.get("order")))) + 2)))
+# True when block bn contains a NON_PRE instruction under analysis an: a 64-bit integer division (`l.sdiv`/`l.srem`/
+# `l.udiv`/`l.urem`) is replayable in PRE ONLY when it already has a re-derived W1/W2 nonzero divisor witness
+# (every idiv is either guarded or has a proven non-INT64_MIN dividend, and the MIR re-verifies every division `#DE`-free).
+def xa_be_leaf_rw_nonpre_blk_at_p(ref, an, bn, b):
+    return xa_be_leaf_rw_any_nonpre_at_p(ref, an, bn, xa_be_leaf_rb_insts(b))
 
-def xa_be_leaf_rw_touched_fix(ref, tm, fuel):
-    r = xa_be_leaf_rw_touched_pass(ref, ref.get("order"), tm, None)
-    if ((not al_truthy(tail(r))) or (fuel <= 0)):
-        return head(r)
+def xa_be_leaf_rw_any_nonpre_at_p(ref, an, bn, is_):
+    if (is_ is None):
+        return None
+    elif al_truthy(xa_be_leaf_rw_pre_inst_p(head(is_))):
+        return xa_be_leaf_rw_any_nonpre_at_p(ref, an, bn, tail(is_))
+    elif ((not al_eq(an, sym("fail"))) and (not (xa_be_leaf_rw_div_wit(ref, an, bn, head(is_)) is None))):
+        return xa_be_leaf_rw_any_nonpre_at_p(ref, an, bn, tail(is_))
     else:
-        return xa_be_leaf_rw_touched_fix(ref, head(r), al_wrap((fuel - 1)))
+        return True
 
-def xa_be_leaf_rw_touched_pass(ref, names, tm, chg):
-    if (names is None):
-        return cons(tm, chg)
+# Indexed variant of `nonpre-blk-at-p` using precomputed W2 witness index `wm` (alias resolution + `idom` walks per div).
+def xa_be_leaf_rw_nonpre_blk_wm_p(ref, an, wm, bn, b):
+    return xa_be_leaf_rw_any_nonpre_wm_p(ref, an, wm, bn, xa_be_leaf_rb_insts(b))
+
+def xa_be_leaf_rw_any_nonpre_wm_p(ref, an, wm, bn, is_):
+    if (is_ is None):
+        return None
+    elif al_truthy(xa_be_leaf_rw_pre_inst_p(head(is_))):
+        return xa_be_leaf_rw_any_nonpre_wm_p(ref, an, wm, bn, tail(is_))
+    elif ((not al_eq(an, sym("fail"))) and
+        (not (xa_be_leaf_rw_div_wit_wm(ref, an, wm, bn, head(is_)) is None))):
+        return xa_be_leaf_rw_any_nonpre_wm_p(ref, an, wm, bn, tail(is_))
     else:
-        b = xa_be_leaf_rw_blk(ref, head(names))
-        out = (True if (head(names) in tm) else xa_be_leaf_rw_nonpre_blk_p(b))
-        tm1 = (
-            xa_be_leaf_rw_mark_succs(xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(b)), tm)
-            if al_truthy(out)
-            else tm
+        return True
+
+# True when any instruction of ref is a 64-bit integer division (`l.sdiv`/`l.srem`/`l.udiv`/`l.urem`).
+def xa_be_leaf_rw_has_div_p(ref):
+    return xa_be_leaf_rw_has_div_ns(ref, ref.get("order"))
+
+def xa_be_leaf_rw_has_div_ns(ref, ns):
+    if (ns is None):
+        return None
+    elif al_truthy(xa_be_leaf_rw_has_div_is(xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(ref, head(ns))))):
+        return True
+    else:
+        return xa_be_leaf_rw_has_div_ns(ref, tail(ns))
+
+def xa_be_leaf_rw_has_div_is(is_):
+    if (is_ is None):
+        return None
+    elif al_truthy(xa_be_x64_leaf_in_p(xa_be_leaf_rw_op(head(is_)), ["l.sdiv", "l.srem", "l.udiv", "l.urem"])):
+        return True
+    else:
+        return xa_be_leaf_rw_has_div_is(tail(is_))
+
+# Incremental use-count map `ssa-name -> count` across all instructions and terminators of ref (O(1) lookup).
+def xa_be_leaf_rw_use_counts(ref):
+    return ref.get("uc")
+
+# Incremental incoming CFG reference count map `blk-name -> count` across all terminators of ref (O(1) lookup).
+def xa_be_leaf_rw_pred_counts(ref):
+    return ref.get("pc")
+
+# Conservative cached `touched-effect` map `(ref1 . tm)`: OR over all incoming edges of `touched-effect-out[pred]`,
+# entry receiving one synthetic `false` edge. Cost separates into optional `iv-analyze`, W2 witness index construction
+# (`single-entry-p`/`refs-to` can scan `order` on multi-pred joins), NON_PRE seed classification (`alias-src` + `idom`
+# chain walks per division), and O(V + E) BFS worklist reachability propagation. Cached `tch` is a conservative
+# over-approximation: R10 deleting a dead pure non-PRE `h.const` can leave a stale positive bit that only declines a
+# subsequent R8 (never falsely authorizes a bailout) and is cleared on round reset or invalidation.
+def xa_be_leaf_rw_touched_res(ref):
+    if (not (ref.get("tch") is None)):
+        return cons(ref, ref.get("tch"))
+    else:
+        div_p = xa_be_leaf_rw_has_div_p(ref)
+        ra = (xa_be_leaf_rw_an(ref) if al_truthy(div_p) else cons(ref, None))
+        ref1 = head(ra)
+        an = tail(ra)
+        wm = (
+            xa_be_leaf_rw_w2_index(ref1, an)
+            if (al_truthy(div_p) and (not al_eq(an, sym("fail"))))
+            else None
         )
-        return xa_be_leaf_rw_touched_pass(ref, tail(names), tm1, (chg if al_truthy(chg) else al_bool((not al_num_eq(al_len(tm1), al_len(tm))))))
+        tm = xa_be_leaf_rw_touched_wl(ref1, an, wm)
+        return cons(map_put(map_put(ref1, "tch", tm), "tch-stale", None), tm)
 
-def xa_be_leaf_rw_mark_succs(rs, tm):
-    if (rs is None):
+def xa_be_leaf_rw_touched(ref):
+    return tail(xa_be_leaf_rw_touched_res(ref))
+
+def xa_be_leaf_rw_touched_wl(ref, an, wm):
+    seed = xa_be_leaf_rw_touched_seed(ref, an, wm, ref.get("order"), {}, None)
+    return xa_be_leaf_rw_touched_bfs(ref, tail(seed), head(seed))
+
+def xa_be_leaf_rw_touched_seed(ref, an, wm, ns, tm, wl):
+    if (ns is None):
+        return cons(tm, wl)
+    else:
+        bn = head(ns)
+        b = xa_be_leaf_rw_blk(ref, bn)
+        np = (
+            xa_be_leaf_rw_nonpre_blk_p(b)
+            if (an is None)
+            else xa_be_leaf_rw_nonpre_blk_wm_p(ref, an, wm, bn, b)
+        )
+        if al_truthy(np):
+            st = xa_be_leaf_rw_push_succs(xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(b)), tm, wl)
+            return xa_be_leaf_rw_touched_seed(ref, an, wm, tail(ns), head(st), tail(st))
+        else:
+            return xa_be_leaf_rw_touched_seed(ref, an, wm, tail(ns), tm, wl)
+
+def xa_be_leaf_rw_touched_bfs(ref, wl, tm):
+    if (wl is None):
         return tm
     else:
-        return xa_be_leaf_rw_mark_succs(tail(rs), map_put(tm, nth(1, head(rs)), True))
+        b = xa_be_leaf_rw_blk(ref, head(wl))
+        st = (
+            xa_be_leaf_rw_push_succs(xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(b)), tm, tail(wl))
+            if al_truthy(b)
+            else cons(tm, tail(wl))
+        )
+        return xa_be_leaf_rw_touched_bfs(ref, tail(st), head(st))
+
+def xa_be_leaf_rw_push_succs(rs, tm, wl):
+    if (rs is None):
+        return cons(tm, wl)
+    else:
+        t0 = nth(1, head(rs))
+        if (t0 in tm):
+            return xa_be_leaf_rw_push_succs(tail(rs), tm, wl)
+        else:
+            return xa_be_leaf_rw_push_succs(tail(rs), map_put(tm, t0, True), cons(t0, wl))
 
 # True when a `(trap "leaf_bail")` terminator tm is in its canonical form (kind operand only, no extra operands).
 def xa_be_leaf_rw_bail_term_p(tm):
@@ -796,7 +1101,7 @@ def xa_be_leaf_rw_r0(ref, bn):
 def xa_be_leaf_rw_r0_copies(ref, b, rs, k, names):
     if (rs is None):
         ord = xa_be_leaf_rw_splice(ref.get("order"), xa_be_leaf_rb_name(b), reverse(names))
-        return xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(map_put(map_put(ref, "order", ord), "blk", xa_be_leaf_rw_map_rm(ref.get("blk"), xa_be_leaf_rb_name(b))), [sym("r0"), xa_be_leaf_rb_name(b), reverse(names)]))
+        return xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(map_put(xa_be_leaf_rw_del_blk(ref, xa_be_leaf_rb_name(b)), "order", ord), [sym("r0"), xa_be_leaf_rb_name(b), reverse(names)]))
     else:
         sfx = ("__e" + str(k))
         c = xa_be_leaf_rw_rename_blk(b, sfx)
@@ -817,7 +1122,9 @@ def xa_be_leaf_rw_splice_acc(order, bn, names, acc):
         return xa_be_leaf_rw_splice_acc(tail(order), bn, names, cons(head(order), acc))
 
 # (R1) Fold the `br` of block bn to a `jump` on a b1 proved constant in the post-fixpoint of the CURRENT ref, then
-# remove every block unreachable after the fold (prove before prune: the decision is computed before any removal).
+# prune unreachable blocks via a CFG walk (prove before prune: the decision is computed before any removal).
+# Keeps cached `an` valid within the current round (dead edges pruned) and clears cached `tch` so subsequent R8 sees
+# newly-untouched blocks immediately.
 def xa_be_leaf_rw_r1(ref, bn):
     ra = xa_be_leaf_rw_an(ref)
     ref1 = head(ra)
@@ -840,7 +1147,193 @@ def xa_be_leaf_rw_r1(ref, bn):
             xa_air_term_src(xa_be_leaf_rb_term(b)),
             xa_air_term_attrs(xa_be_leaf_rb_term(b))
         )
-        return xa_be_leaf_rw_prune(xa_be_leaf_rw_log(xa_be_leaf_rw_set_term(ref1, bn, tm), [sym("r1"), bn, d]))
+        return xa_be_leaf_iv_puts(
+            xa_be_leaf_rw_prune(xa_be_leaf_rw_log(xa_be_leaf_rw_set_term(ref1, bn, tm), [sym("r1"), bn, d])),
+            ["tch", None, "tch-stale", None]
+        )
+
+# (R1b) Constant-BigInt comparison collapse at block hn: checks structural `H -> (F, C)` + `bigs` match FIRST
+# before computing/reading the post-fixpoint `an` to prove `Z(x) == true`.
+def xa_be_leaf_rw_r1b(ref, hn):
+    bigs = ref.get("bigs")
+    m = (xa_be_leaf_rw_r1b_match(ref, bigs, hn) if (mapp(bigs) and (al_len(bigs) > 0)) else None)
+    if (m is None):
+        return sym("fail")
+    else:
+        ra = xa_be_leaf_rw_an(ref)
+        ref1 = head(ra)
+        an = tail(ra)
+        xn = nth(3, m)
+        if (al_eq(an, sym("fail")) or
+            (not al_truthy(xa_be_leaf_iv_z(xa_be_leaf_rw_av(an, hn, [sym("var"), xn]))))):
+            return sym("fail")
+        else:
+            keep = nth(0, m)
+            sw = nth(1, m)
+            sym_2 = nth(2, m)
+            r1 = xa_be_leaf_rw_set_term(ref1, hn, xa_air_mk_term("jump", [keep], None, None))
+            r2 = xa_be_leaf_rw_prune(r1)
+            r3 = xa_be_leaf_rw_sweep(r2, sw)
+            return xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(r3, [sym("r1b"), hn, sym_2]))
+
+# True when every instruction in list is is pure.
+def xa_be_leaf_rw_all_pure_p(is_):
+    if (is_ is None):
+        return True
+    elif al_truthy(xa_be_leaf_rw_pure_p(head(is_))):
+        return xa_be_leaf_rw_all_pure_p(tail(is_))
+    else:
+        return None
+
+# Exact boolean result of comparing any 61-bit fixnum `x in [-2^60, 2^60 - 1]` against exact BigInt B outside that range.
+def xa_be_leaf_rw_big_cmp_eval(rtsym, bval, swapped):
+    bpos = al_bool((bval > 1152921504606846975))
+    if al_equal(rtsym, "rt_b_num_eq"):
+        return None
+    elif (al_equal(rtsym, "rt_b_lt") or al_equal(rtsym, "rt_b_le")):
+        if al_truthy(swapped):
+            return al_bool((not al_truthy(bpos)))
+        else:
+            return bpos
+    elif (al_equal(rtsym, "rt_b_gt") or al_equal(rtsym, "rt_b_ge")):
+        if al_truthy(swapped):
+            return bpos
+        else:
+            return al_bool((not al_truthy(bpos)))
+    else:
+        return None
+
+# Structural match of the R1b constant-BigInt comparison diamond headed by hn: `(keep-bref sweep-names sym xname)` or nil.
+def xa_be_leaf_rw_r1b_match(ref, bigs, hn):
+    hb = xa_be_leaf_rw_blk(ref, hn)
+    ta = (
+        xa_air_term_args(xa_be_leaf_rb_term(hb))
+        if (al_truthy(hb) and al_equal(xa_be_leaf_rw_top(hb), "br"))
+        else None
+    )
+    c = (xa_be_leaf_rw_vname(head(ta)) if al_truthy(ta) else None)
+    fn = (nth(1, nth(1, ta)) if al_truthy(ta) else None)
+    cn = (nth(1, nth(2, ta)) if al_truthy(ta) else None)
+    fb = (xa_be_leaf_rw_blk(ref, fn) if al_truthy(fn) else None)
+    cb = (xa_be_leaf_rw_blk(ref, cn) if al_truthy(cn) else None)
+    if (not (al_truthy(c) and
+        al_truthy(fb) and
+        al_truthy(cb) and
+        (not al_equal(fn, cn)) and
+        (nth(2, nth(1, ta)) is None) and
+        (nth(2, nth(2, ta)) is None) and
+        al_truthy(xa_be_leaf_rw_cold_p(cb)) and
+        al_num_eq(xa_list_len(xa_be_leaf_rb_insts(cb)), 3) and
+        al_truthy(xa_be_leaf_rw_single_entry_p(ref, fn, hn, 1)) and
+        al_truthy(xa_be_leaf_rw_single_entry_p(ref, cn, hn, 2)) and
+        al_truthy(xa_be_leaf_rw_all_pure_p(xa_be_leaf_rb_insts(fb))) and
+        al_truthy(xa_be_leaf_rw_local_defs_p(ref, fb)) and
+        al_truthy(xa_be_leaf_rw_local_defs_p(ref, cb)))):
+        return None
+    else:
+        cis = xa_be_leaf_rb_insts(cb)
+        ctm = xa_be_leaf_rb_term(cb)
+        cta = (xa_air_term_args(ctm) if al_equal(xa_be_leaf_rw_top(cb), "br") else None)
+        i0 = (nth(0, cis) if al_truthy(cta) else None)
+        i1 = (nth(1, cis) if al_truthy(i0) else None)
+        i2 = (nth(2, cis) if al_truthy(i0) else None)
+        rts = (xa_be_leaf_rw_rt_sym(i0) if al_truthy(i0) else "")
+        c_ok = (
+            (
+                (
+                    (
+                        (
+                            (
+                                (
+                                    xa_be_leaf_rw_var_p(head(cta), xa_be_leaf_rw_d0(i2))
+                                    if al_truthy(al_or(
+                                        (
+                                            xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(i2, 1), 7)
+                                            if al_truthy(xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(i2, 0), xa_be_leaf_rw_d0(i1)))
+                                            else None
+                                        ),
+                                        lambda: (
+                                            xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(i2, 0), 7)
+                                            if al_truthy(xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(i2, 1), xa_be_leaf_rw_d0(i1)))
+                                            else None
+                                        )
+                                    ))
+                                    else None
+                                )
+                                if al_equal(xa_be_leaf_rw_op(i2), "l.ne")
+                                else None
+                            )
+                            if al_truthy(xa_be_leaf_rw_var_p(xa_be_leaf_rw_arg(i1, 0), xa_be_leaf_rw_d0(i0)))
+                            else None
+                        )
+                        if al_equal(xa_be_leaf_rw_op(i1), "l.val.bits")
+                        else None
+                    )
+                    if al_num_eq(xa_list_len(xa_air_inst_args(i0)), 3)
+                    else None
+                )
+                if al_truthy(xa_be_x64_leaf_in_p(rts, ["rt_b_lt", "rt_b_le", "rt_b_gt", "rt_b_ge", "rt_b_num_eq"]))
+                else None
+            )
+            if al_truthy(i0)
+            else None
+        )
+        a1 = (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(i0, 1)) if al_truthy(c_ok) else None)
+        a2 = (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(i0, 2)) if al_truthy(c_ok) else None)
+        k1 = (xa_be_leaf_rw_r1b_big_sym(ref, bigs, a1) if al_truthy(a1) else None)
+        k2 = (xa_be_leaf_rw_r1b_big_sym(ref, bigs, a2) if al_truthy(a2) else None)
+        sw = (al_bool((k2 is None)) if al_truthy(k1) else None)
+        kn = (a2 if (al_truthy(k2) and (k1 is None)) else (a1 if al_truthy(sw) else None))
+        sym_2 = (k2 if (al_truthy(k2) and (k1 is None)) else (k1 if al_truthy(sw) else None))
+        xn = (a1 if (al_truthy(k2) and (k1 is None)) else (a2 if al_truthy(sw) else None))
+        swp = (
+            xa_be_leaf_rw_r1b_tag_chain(ref, c, kn)
+            if (al_truthy(kn) and al_truthy(xn) and al_equal(xa_be_leaf_rw_ty(ref, xn), "val"))
+            else None
+        )
+        if (swp is None):
+            return None
+        else:
+            return [
+                (
+                    nth(1, cta)
+                    if al_truthy(xa_be_leaf_rw_big_cmp_eval(rts, bigs.get(sym_2), sw))
+                    else nth(2, cta)
+                ),
+                xa_append_fast(swp, [kn]),
+                sym_2,
+                xn
+            ]
+
+# Immutable module BigInt symbol of `(h.const (data sym))` value vn when `bigs[sym]` is outside 61-bit fixnum range.
+def xa_be_leaf_rw_r1b_big_sym(ref, bigs, vn):
+    hi = xa_be_leaf_rw_dop(ref, vn, "h.const")
+    a0 = (
+        xa_be_leaf_rw_arg(hi, 0)
+        if (al_truthy(hi) and al_equal(xa_be_leaf_rw_dty(hi), "val"))
+        else None
+    )
+    sym_2 = (str(nth(1, a0)) if (pairp(a0) and al_eq(head(a0), sym("imm-data"))) else None)
+    bv = (bigs.get(sym_2) if (al_truthy(sym_2) and (sym_2 in bigs)) else None)
+    if (numberp(bv) and (not f64p(bv)) and (not al_truthy(xa_be_leaf_iv_fix_p(bv)))):
+        return sym_2
+    else:
+        return None
+
+# Verify `c = (l.eq (l.and (l.or _ wk | wk) 7) 0)` where `wk = (l.val.bits kn)`: returns dead chain names or nil.
+def xa_be_leaf_rw_r1b_tag_chain(ref, c, kn):
+    ci = xa_be_leaf_rw_dop(ref, c, "l.eq")
+    tv = (None if (ci is None) else (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ci, 0)) if al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ci, 1), 0)) else (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ci, 1)) if al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ci, 0), 0)) else None)))
+    ti = xa_be_leaf_rw_dop(ref, tv, "l.and")
+    mv = (None if (ti is None) else (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ti, 0)) if al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ti, 1), 7)) else (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(ti, 1)) if al_truthy(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(ti, 0), 7)) else None)))
+    oi = xa_be_leaf_rw_dop(ref, mv, "l.or")
+    wk = (mv if (al_truthy(mv) and al_truthy(xa_be_leaf_rw_word_of_p(ref, mv, kn))) else (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 0)) if (al_truthy(oi) and
+        al_truthy(xa_be_leaf_rw_word_of_p(ref, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 0)), kn))) else (xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 1)) if (al_truthy(oi) and
+        al_truthy(xa_be_leaf_rw_word_of_p(ref, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(oi, 1)), kn))) else None)))
+    if al_truthy(wk):
+        return [c, tv, mv, wk]
+    else:
+        return None
 
 # (R2) Invariant I1 sandbox fold at the `br` of block bn: ONLY `(l.tc.load i64 sandbox) == 2 -> false` and
 # `!= 2 -> true` (never `== 0`, `== 3`, or a bare value use), deleting the compare and, when its only use was that
@@ -1000,7 +1493,10 @@ def xa_be_leaf_rw_effect_op_p(op):
 def xa_be_leaf_rw_pure_p(ins):
     return xa_be_leaf_rw_pure_op_p(xa_be_leaf_rw_op(ins))
 
-# (R10) Delete the pure instruction defining nm when none of its destinations has a remaining use.
+# (R10) Delete the pure instruction defining nm when none of its destinations has a remaining use (O(1) `defm`/`uc`
+# lookup plus O(I) instruction-list prefix rebuild via `del-def`). Preserves live values, CFG edges, and dominance
+# (`an` stays valid); cached `tch` stays a conservative over-approximation (deleting a dead pure non-PRE `h.const` can
+# leave a stale positive bit that only declines a subsequent R8 until round reset/invalidation, never falsely allows one).
 def xa_be_leaf_rw_r10(ref, nm):
     ins = xa_be_leaf_rw_dinst(ref, nm)
     if ((ins is None) or
@@ -1008,7 +1504,7 @@ def xa_be_leaf_rw_r10(ref, nm):
         (not al_truthy(xa_be_leaf_rw_all_dead_p(ref, xa_be_x64_leaf_names(xa_air_inst_dsts(ins), None))))):
         return sym("fail")
     else:
-        return xa_be_leaf_rw_dirty(xa_be_leaf_rw_del_def(ref, nm, sym("r10")))
+        return xa_be_leaf_rw_del_def(ref, nm, sym("r10"))
 
 def xa_be_leaf_rw_all_dead_p(ref, ns):
     if (ns is None):
@@ -1018,8 +1514,10 @@ def xa_be_leaf_rw_all_dead_p(ref, ns):
     else:
         return None
 
-# (R10) Prune the unused parameter at index j of non-entry block bn together with the matching argument of EVERY
-# incoming CFG reference (every jump, both br targets, every switch target).
+# (R10p) Prune unused parameter j of non-entry block bn together with the matching argument of EVERY incoming CFG
+# reference, touching only predecessor blocks in `preds[bn]` (work scales with target parameter width plus the total
+# inspected predecessor terminator and operand size, including multi-arm switches, not the whole CFG). Preserves
+# live values, CFG edges, dominance, and conservative `an`/`tch`.
 def xa_be_leaf_rw_r10p(ref, bn, j):
     b = xa_be_leaf_rw_blk(ref, bn)
     ps = (xa_be_leaf_rb_params(b) if al_truthy(b) else None)
@@ -1029,7 +1527,9 @@ def xa_be_leaf_rw_r10p(ref, bn, j):
         (not al_num_eq(xa_be_leaf_rw_nuses(ref, pn), 0))):
         return sym("fail")
     else:
-        return xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(xa_be_leaf_rw_drop_arg_refs(xa_be_leaf_rw_put_blk(ref, xa_be_leaf_rb_mk(bn, xa_be_leaf_rw_drop_nth(ps, j), xa_be_leaf_rb_insts(b), xa_be_leaf_rb_term(b), xa_be_leaf_rb_attrs(b))), ref.get("order"), bn, j), [sym("r10p"), bn, pn]))
+        pr = ref.get("preds")
+        pns = (map_keys(pr.get(bn)) if (bn in pr) else None)
+        return xa_be_leaf_rw_log(xa_be_leaf_rw_drop_arg_refs(xa_be_leaf_rw_put_blk(ref, xa_be_leaf_rb_mk(bn, xa_be_leaf_rw_drop_nth(ps, j), xa_be_leaf_rb_insts(b), xa_be_leaf_rb_term(b), xa_be_leaf_rb_attrs(b))), pns, bn, j), [sym("r10p"), bn, pn])
 
 def xa_be_leaf_rw_drop_nth(xs, j):
     return xa_be_leaf_rw_drop_nth_acc(xs, j, None)
@@ -1076,6 +1576,89 @@ def xa_be_leaf_rw_drop_arg_acc(os, bn, j, acc):
         ))
     else:
         return xa_be_leaf_rw_drop_arg_acc(tail(os), bn, j, cons(head(os), acc))
+
+# (R10m) Merge non-cold single-predecessor jump successor `tgt` into non-cold block `pn` when `pn` ends in
+# `(jump tgt args)` (all block-arg values are `var`s so R6/R9 operand forms stay intact, `tgt != pn`, `tgt != entry`,
+# `tgt` is non-cold and not a `trap` block, and `tgt`'s sole incoming CFG reference is `pn` slot 0). Eliminates
+# trivial straight-line jump chains left behind by folded fixnum/FFI/sandbox guards before the post-unbox block cap.
+def xa_be_leaf_rw_r10m(ref, pn):
+    pb = xa_be_leaf_rw_blk(ref, pn)
+    ta = (
+        xa_air_term_args(xa_be_leaf_rb_term(pb))
+        if (al_truthy(pb) and
+            (not al_truthy(xa_be_leaf_rw_cold_p(pb))) and
+            al_equal(xa_be_leaf_rw_top(pb), "jump"))
+        else None
+    )
+    bref = (
+        head(ta)
+        if (pairp(ta) and pairp(head(ta)) and al_eq(head(head(ta)), sym("blk-ref")))
+        else None
+    )
+    tgt = (nth(1, bref) if al_truthy(bref) else None)
+    jargs = (nth(2, bref) if al_truthy(bref) else None)
+    tb = (
+        xa_be_leaf_rw_blk(ref, tgt)
+        if (al_truthy(tgt) and (not al_equal(tgt, pn)) and (not al_equal(tgt, head(ref.get("order")))))
+        else None
+    )
+    rs = (xa_be_leaf_rw_refs_to(ref, tgt) if al_truthy(tb) else None)
+    tps = (xa_be_leaf_rb_params(tb) if al_truthy(tb) else None)
+    cv = ref.get("conv")
+    if (not (al_truthy(tb) and
+        (not al_truthy(xa_be_leaf_rw_cold_p(tb))) and
+        (not al_equal(xa_be_leaf_rw_top(tb), "trap")) and
+        (not (mapp(cv) and ((pn in cv) or (tgt in cv)))) and
+        pairp(rs) and
+        (tail(rs) is None) and
+        al_equal(nth(0, head(rs)), pn) and
+        al_num_eq(nth(1, head(rs)), 0) and
+        al_num_eq(xa_list_len(tps), xa_list_len(jargs)) and
+        al_truthy(xa_be_leaf_rw_all_vars_p(jargs)) and
+        (not al_truthy(xa_be_leaf_rw_names_any_p(jargs, xa_be_x64_leaf_names(tps, None)))))):
+        return sym("fail")
+    else:
+        r1 = xa_be_leaf_rw_r10m_subst(ref, tps, jargs)
+        if al_eq(r1, sym("fail")):
+            return sym("fail")
+        else:
+            pb1 = xa_be_leaf_rw_blk(r1, pn)
+            tb1 = xa_be_leaf_rw_blk(r1, tgt)
+            mb = xa_be_leaf_rb_mk(pn, xa_be_leaf_rb_params(pb1), xa_append_fast(xa_be_leaf_rb_insts(pb1), xa_be_leaf_rb_insts(tb1)), xa_be_leaf_rb_term(tb1), xa_be_leaf_rb_attrs(pb1))
+            r2 = map_put(xa_be_leaf_rw_put_blk(xa_be_leaf_rw_del_blk(r1, tgt), mb), "order", xa_be_leaf_rw_list_rm(r1.get("order"), tgt))
+            return xa_be_leaf_rw_dirty(xa_be_leaf_rw_log(r2, [sym("r10m"), pn, tgt]))
+
+# True when every operand in os is a `(var nm)`.
+def xa_be_leaf_rw_all_vars_p(os):
+    if (os is None):
+        return True
+    elif al_truthy(xa_be_leaf_rw_vname(head(os))):
+        return xa_be_leaf_rw_all_vars_p(tail(os))
+    else:
+        return None
+
+# Substitute merged block parameters `tps` with their single-edge `var` arguments `jargs`, propagating `vb`/`rp`.
+def xa_be_leaf_rw_r10m_subst(ref, tps, jargs):
+    if (tps is None):
+        return ref
+    else:
+        pnm = head(head(tps))
+        anm = xa_be_leaf_rw_vname(head(jargs))
+        rp = ref.get("rp")
+        vb = ({} if (ref.get("vb") is None) else ref.get("vb"))
+        prp = (rp.get(pnm) if (al_truthy(rp) and (pnm in rp)) else None)
+        arp = (rp.get(anm) if (al_truthy(rp) and (anm in rp)) else None)
+        if (al_truthy(prp) and al_truthy(arp) and (not al_eq(prp, arp))):
+            return sym("fail")
+        else:
+            r1 = xa_be_leaf_rw_subst(ref, pnm, head(jargs))
+            r2 = (
+                map_put(r1, "rp", map_put(r1.get("rp"), anm, prp))
+                if (al_truthy(prp) and (arp is None))
+                else r1
+            )
+            r3 = (map_put(r2, "vb", map_put(vb, anm, True)) if (pnm in vb) else r2)
+            return xa_be_leaf_rw_r10m_subst(r3, tail(tps), tail(jargs))
 
 # R8 footprint (Theorem 2 dead cold-boxing, Sol R1 A3, Sol R2-M1; Sections 3.4-3.5), checked over the WHOLE block:
 # only PRE_OPS instructions and dead boxing (a fresh `l.alloc`, an `l.store` whose DESTINATION operand is such a box and
@@ -1165,17 +1748,33 @@ def xa_be_leaf_rw_r8_sites_in_p(ss, bn):
         return None
 
 # (R8) Rewrite the reachable `("cold")` or trap block bn with `touched-effect[bn] == false` (strictly inside PRE)
-# from its entry to the single terminator `(trap "leaf_bail")`, dropping dead boxing; the bailout re-runs the whole
-# call on `xa_lf_slow_<c-sym>` from unchanged inputs (Theorem 2).
+# from its entry to the single terminator `(trap "leaf_bail")`, dropping dead boxing (pruning unreachable blocks via
+# a CFG walk on success). Checks body shape FIRST before computing/reading conservative cached `tch`. Within a round,
+# keeps `an` and over-approximating `tch`, marking `"tch-stale"` when `bn` had outgoing edges so any later `R8` in the
+# same round hitting a positive `tch` entry refreshes `tch` once (reusing cached `an`, zero extra `iv-analyze`).
 def xa_be_leaf_rw_r8(ref, bn):
     b = xa_be_leaf_rw_blk(ref, bn)
-    tch = xa_be_leaf_rw_touched(ref)
     if ((b is None) or
-        (bn in tch) or
         al_truthy(xa_be_leaf_rw_bail_term_p(xa_be_leaf_rb_term(b))) or
         (not (al_truthy(xa_be_leaf_rw_cold_p(b)) or al_equal(xa_be_leaf_rw_top(b), "trap"))) or
         (not al_truthy(xa_be_leaf_rw_r8_body_ok_p(ref, b)))):
         return sym("fail")
     else:
-        return xa_be_leaf_rw_dirty(xa_be_leaf_rw_prune(xa_be_leaf_rw_log(xa_be_leaf_rw_put_blk(ref, xa_be_leaf_rb_mk(bn, xa_be_leaf_rb_params(b), None, xa_be_leaf_rw_bail_term(), xa_be_leaf_rb_attrs(b))), [sym("r8"), bn])))
+        rt0 = xa_be_leaf_rw_touched_res(ref)
+        rt = (
+            xa_be_leaf_rw_touched_res(map_put(map_put(head(rt0), "tch", None), "tch-stale", None))
+            if ((bn in tail(rt0)) and al_truthy(head(rt0).get("tch-stale")))
+            else rt0
+        )
+        ref1 = head(rt)
+        tch = tail(rt)
+        if (bn in tch):
+            return sym("fail")
+        else:
+            had_out = pairp(xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(b)))
+            r2 = xa_be_leaf_rw_prune(xa_be_leaf_rw_log(xa_be_leaf_rw_put_blk(ref1, xa_be_leaf_rb_mk(bn, xa_be_leaf_rb_params(b), None, xa_be_leaf_rw_bail_term(), xa_be_leaf_rb_attrs(b))), [sym("r8"), bn]))
+            if al_truthy(had_out):
+                return map_put(r2, "tch-stale", True)
+            else:
+                return r2
 

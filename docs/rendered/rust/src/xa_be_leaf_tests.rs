@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 87 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 91 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1577,19 +1577,117 @@ pub fn xa_be_leaf_st_chain(nb: Val, ni: Val) -> Val {
     xa_be_leaf_st_unify(xa_be_leaf_st_chain_src(nb, ni), vec![cons("x", "i64")], "i64")
 }
 
+/// Wave 4C post-unbox size-cap helpers: `k` data-dependent non-collapsible `br` steps (`2k + 1` live blocks) and
+/// `n` live chained `l.add` instructions (`n + 2` live AIR-L insts in 1 block).
+pub fn xa_be_leaf_st_brchain_src(k: Val) -> Val {
+    concat("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x))", " (jump b0))", xa_be_leaf_st_brchain_blks(0, k, ""), "))")
+}
+
+pub fn xa_be_leaf_st_brchain_blks(i: Val, k: Val, acc: Val) -> Val {
+    if (i >= k) {
+        concat(acc, " (block b", i.to_string(), " () (ret x))")
+    } else {
+        xa_be_leaf_st_brchain_blks(al_wrap((i + 1)), k, concat(acc, " (block b", i.to_string(), " () (= (c", i.to_string(), " b1) (l.eq w (i ", (al_wrap((al_wrap((i + 1)) * 8))).to_string(), ")))", " (br c", i.to_string(), " t", i.to_string(), " b", (al_wrap((i + 1))).to_string(), "))", " (block t", i.to_string(), " () (= (r", i.to_string(), " val) (h.const (i ", i.to_string(), "))) (ret r", i.to_string(), "))"))
+    }
+}
+
+pub fn xa_be_leaf_st_liveinst_src(n: Val) -> Val {
+    concat("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (a0 i64) (l.val.bits x))", xa_be_leaf_st_live_adds(1, n, ""), " (= (r val) (l.fix.word a", n.to_string(), ")) (ret r))))")
+}
+
+pub fn xa_be_leaf_st_live_adds(i: Val, n: Val, acc: Val) -> Val {
+    if (i > n) {
+        acc
+    } else {
+        xa_be_leaf_st_live_adds(al_wrap((i + 1)), n, concat(acc, " (= (a", i.to_string(), " i64) (l.add a", (al_wrap((i - 1))).to_string(), " (i 8)))"))
+    }
+}
+
 pub fn xa_be_leaf_st_size_cases() -> Val {
     let c96 = xa_be_leaf_st_chain(96, 0);
     let f97 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(97, 0), "");
+    let f513 = xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(513, 0), "");
+    let md_str_mod = tail(xa_air_parse_str("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))"));
+    let md_str_fn = head(xa_air_mod_funcs(md_str_mod));
+    let md_str_md = xa_be_leaf_mod_data_pack(xa_air_mod_data(md_str_mod));
+    let md_live_mod = tail(xa_air_parse_str("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret k))))"));
+    let md_live_fn = head(xa_air_mod_funcs(md_live_mod));
+    let md_live_md = xa_be_leaf_mod_data_pack(xa_air_mod_data(md_live_mod));
+    let c512 = xa_be_leaf_st_chain(512, 0);
+    let mref = if pairp(c512) {
+        xa_be_leaf_ub_replay(
+            xa_be_leaf_rw_of_fn(
+                xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(512, 0), ""),
+                vec![cons("x", "i64")],
+                "i64"
+            ),
+            nth(2, c512)
+        )
+    } else {
+        None
+    };
     vec![
         vec!["r2-cap-96-blocks-accepted", pairp(c96), true],
-        vec!["r2-cap-97-blocks-declines", xa_be_leaf_st_chain(97, 0), None],
-        vec!["r2-cap-640-insts-accepted", pairp(xa_be_leaf_st_chain(2, 639)), true],
-        vec!["r2-cap-641-insts-declines", xa_be_leaf_st_chain(2, 640), None],
+        vec!["w4c-cap-pre-512-blocks-collapses-accepted", pairp(c512), true],
+        vec![
+            "w4c-cap-pre-512-idx-clean",
+            (mapp(mref) && ((xa_list_len(mref.get("order")) == 1) && (mref.get("pc").len() == 0))),
+            true
+        ],
+        vec!["w4c-cap-pre-513-blocks-declines", xa_be_leaf_st_chain(513, 0), None],
+        vec!["w4c-cap-pre-2560-insts-dce-accepted", pairp(xa_be_leaf_st_chain(2, 2559)), true],
+        vec!["w4c-cap-pre-2561-insts-declines", xa_be_leaf_st_chain(2, 2560), None],
+        vec![
+            "w4c-cap-post-95-live-blocks-accepted",
+            pairp(xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(47), vec![cons("x", "i64")], "i64")),
+            true
+        ],
+        vec![
+            "w4c-cap-post-97-live-blocks-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_st_brchain_src(48), vec![cons("x", "i64")], "i64"),
+            None
+        ],
+        vec![
+            "w4c-cap-post-630-live-insts-accepted",
+            pairp(xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(630), vec![cons("x", "i64")], "i64")),
+            true
+        ],
+        vec![
+            "w4c-cap-post-641-live-insts-declines",
+            xa_be_leaf_st_unify(xa_be_leaf_st_liveinst_src(641), vec![cons("x", "i64")], "i64"),
+            None
+        ],
+        vec![
+            "w4c-r3-dead-nonbigint-data-accepted",
+            pairp(xa_be_leaf_unify_data(md_str_fn, vec![cons("x", "i64")], "i64", md_str_md)),
+            true
+        ],
+        vec![
+            "w4c-r3-live-nonbigint-data-declines",
+            xa_be_leaf_unify_data(md_live_fn, vec![cons("x", "i64")], "i64", md_live_md),
+            None
+        ],
         vec!["r2-cap-size-ok-97-blocks", xa_be_leaf_ub_size_ok_p(f97), None],
+        vec!["w4c-cap-pre-size-ok-513-blocks", xa_be_leaf_ub_pre_size_ok_p(f513), None],
         vec![
             "r2-cap-validator-rejects-oversize-fn-pre",
             if pairp(c96) {
-                xa_be_leaf_ub_verify_fn(f97, nth(1, c96), vec![cons("x", "i64")], "i64", nth(2, c96))
+                xa_be_leaf_ub_verify_fn(f513, nth(1, c96), vec![cons("x", "i64")], "i64", nth(2, c96))
+            } else {
+                sym("no-clone")
+            },
+            None
+        ],
+        vec![
+            "w4c-cap-validator-rejects-oversize-lfn",
+            if pairp(c96) {
+                xa_be_leaf_ub_verify_fn(
+                    xa_be_leaf_st_fn(xa_be_leaf_st_chain_src(96, 0), ""),
+                    f97,
+                    vec![cons("x", "i64")],
+                    "i64",
+                    nth(2, c96)
+                )
             } else {
                 sym("no-clone")
             },

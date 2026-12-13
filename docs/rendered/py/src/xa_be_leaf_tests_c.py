@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 63 fns, 0 structs | 6 effectful]
+# [Alien pure view (python) | 65 fns, 0 structs | 6 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3100,6 +3100,502 @@ def xa_be_leaf_stc_w4a3_r4_asm_cases():
         ["w4a3-r4-neg-a64-asm-t2-priv-store-after-bail", a_t2_bad, None]
     ]
 
+# Wave 4C Part A/B unit regressions: loop-header constant offset `(l.le (l.add X k) B)` (wrap/zero-trip/non-8-aligned
+# negatives), R10m jump-chain merge & chronological effect accounting, R1b constant-BigInt comparison collapse,
+# ordered W2 division witnesses + `cmov`/`csel` zwalk + AArch64 `ccmp-i` chain + verified non-trapping div in PRE.
+def xa_be_leaf_stc_w4c_air_cases():
+    off_ok = xa_be_leaf_st_an(
+        "(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (= (z val) (h.const (i 1))) (jump hd z)) (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (w1 i64) (l.add w (i 32))) (= (c b1) (l.le w1 (i 2048))) (br c body done)) (block body () (= (w2 i64) (l.add w (i 32))) (= (x2 val) (l.fix.word w2)) (jump hd x2)) (block done () (ret x))))",
+        [cons("n", "tagged-61-signed")]
+    )
+    off_n8 = xa_be_leaf_st_an(
+        "(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (= (z val) (h.const (i 0))) (jump hd z)) (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (w1 i64) (l.add w (i 4))) (= (c b1) (l.lt w1 (i 8))) (br c body done)) (block body () (= (w2 i64) (l.add w (i 8))) (= (x2 val) (l.fix.word w2)) (jump hd x2)) (block done () (ret x))))",
+        [cons("n", "tagged-61-signed")]
+    )
+    off_wrap = xa_be_leaf_st_an(
+        "(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (jump hd (i 9223372036854775800))) (block hd ((x i64)) (= (w1 i64) (l.add x (i 32))) (= (c b1) (l.lt w1 (i 100))) (br c body done)) (block body () (= (x2 i64) (l.add x (i 8))) (jump hd x2)) (block done () (ret n))))",
+        [cons("n", "tagged-61-signed")]
+    )
+    r1b_src = ("(air-module m (data bi_lo bigint -9223372036854775808) (data bi_hi bigint 9223372036854775807)" + " (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" + "  (block entry ((x val)) (= (k val) (h.const (data bi_lo))) (= (wx i64) (l.val.bits x)) (= (wk i64) (l.val.bits k))" + "   (= (o i64) (l.or wx wk)) (= (t1 i64) (l.and o (i 7))) (= (c b1) (l.eq t1 (i 0))) (br c f1 c1))" + "  (block f1 () (= (cf b1) (l.ge wx wk)) (br cf ok bad))" + "  (block c1 () (attrs cold) (= (rv val) (call.rt (sym rt_b_ge) x k)) (= (rw i64) (l.val.bits rv)) (= (rc b1) (l.ne rw (i 7))) (br rc ok bad))" + "  (block ok () (= (k2 val) (h.const (data bi_hi))) (= (wk2 i64) (l.val.bits k2)) (= (o2 i64) (l.or wx wk2))" + "   (= (t2 i64) (l.and o2 (i 7))) (= (c2 b1) (l.eq t2 (i 0))) (br c2 f2 c2b))" + "  (block f2 () (= (cf2 b1) (l.gt wx wk2)) (br cf2 bad retok))" + "  (block c2b () (attrs cold) (= (rv2 val) (call.rt (sym rt_b_gt) x k2)) (= (rw2 i64) (l.val.bits rv2)) (= (rc2 b1) (l.ne rw2 (i 7))) (br rc2 bad retok))" + "  (block retok () (ret x))" + "  (block bad () (= (m val) (h.const (i -1))) (ret m))))")
+    r1b_mod = tail(xa_air_parse_str(r1b_src))
+    r1b_fn = head(xa_air_mod_funcs(r1b_mod))
+    r1b_md = xa_be_leaf_mod_data_pack(xa_air_mod_data(r1b_mod))
+    r1b_ok = xa_be_leaf_unify_data(r1b_fn, [cons("x", "i64")], "i64", r1b_md)
+    r1b_nomd = xa_be_leaf_unify_data(r1b_fn, [cons("x", "i64")], "i64", None)
+    r1b_inrng = xa_be_leaf_mod_data_pack([["bi_fx", "bigint", 42]])
+    m_cold = xa_be_leaf_rw_of_fn(
+        xa_be_leaf_st_fn(
+            "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump c)) (block c () (attrs cold) (ret x))))",
+            ""
+        ),
+        [cons("x", "i64")],
+        "i64"
+    )
+    m_conv = map_put(xa_be_leaf_rw_of_fn(
+        xa_be_leaf_st_fn(
+            "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump b)) (block b () (ret x))))",
+            ""
+        ),
+        [cons("x", "i64")],
+        "i64"
+    ), "conv", map_put({}, "b", True))
+    return [
+        ["w4c-iv-hdr-off-body", xa_be_leaf_st_av(off_ok, "body", "x"), [8, 2016, True]],
+        ["w4c-iv-hdr-off-hdr", xa_be_leaf_st_av(off_ok, "hd", "x"), [8, 2048, True]],
+        [
+            "w4c-iv-hdr-off-non8-not-zerotrip",
+            xa_be_leaf_iv_reached_p(off_n8, xa_be_leaf_iv_bidx(off_n8, "body")),
+            True
+        ],
+        [
+            "w4c-iv-hdr-off-wrap-unmatched",
+            [
+                xa_be_leaf_iv_lo(xa_be_leaf_iv_base(off_wrap, "x")),
+                xa_be_leaf_iv_reached_p(off_wrap, xa_be_leaf_iv_bidx(off_wrap, "body"))
+            ],
+            [xa_be_leaf_iv_smin(), True]
+        ],
+        [
+            "w4c-r1b-bigint-bounds-unifies",
+            (pairp(r1b_ok) and al_bool(al_num_eq(xa_be_leaf_st_nbail(nth(1, r1b_ok)), 0))),
+            True
+        ],
+        ["w4c-r1b-no-data-declines", r1b_nomd, None],
+        ["w4c-r1b-inrange-bigint-excluded", al_bool(("bi_fx" in xa_be_leaf_md_bigs(r1b_inrng))), None],
+        ["w4c-r10m-refuses-cold-target", xa_be_leaf_rw_r10m(m_cold, "entry"), sym("fail")],
+        ["w4c-r10m-refuses-post-r6-conv", xa_be_leaf_rw_r10m(m_conv, "entry"), sym("fail")],
+        [
+            "w4c-eff-replay-rejects-double-merge",
+            xa_be_leaf_ub_effects_ok_p(
+                xa_be_leaf_st_fn(
+                    "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump b)) (block b () (ret x))))",
+                    ""
+                ),
+                xa_be_leaf_st_fn("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (ret x))))", ""),
+                [[sym("r10m"), "entry", "b"], [sym("r10m"), "entry", "b"]]
+            ),
+            None
+        ]
+    ]
+
+# Wave 4C MIR regressions: ordered W2 witnesses on x86-64 & AArch64, `same-val-p` copy aliases, AArch64 `ccmp-i`
+# chains, `cmov`/`csel` zwalk, and verified non-trapping division in PRE (`div-pre-ok-p = t` vs `nil`).
+def xa_be_leaf_stc_w4c_mir_cases():
+    x_le = [
+        [0, ".L0"],
+        [28, 6, 6],
+        [5, "le", ".Lb"],
+        [1, 1, 6],
+        [36, 1, 3],
+        [1, 11, 1],
+        [163, 2, 2],
+        [65, 11, [sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 1)]],
+        [21]
+    ]
+    x_alias = [
+        [0, ".L0"],
+        [1, 1, 2],
+        [28, 2, 2],
+        [5, "le", ".Lb"],
+        [4, 2, 0],
+        [1, 8, 1],
+        [36, 8, 3],
+        [1, 11, 8],
+        [163, 2, 2],
+        [65, 11, [sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 8)]],
+        [21]
+    ]
+    x_alias_bad = [
+        [0, ".L0"],
+        [1, 1, 2],
+        [28, 2, 2],
+        [4, 1, 0],
+        [5, "le", ".Lb"],
+        [1, 8, 1],
+        [36, 8, 3],
+        [1, 11, 8],
+        [163, 2, 2],
+        [65, 11, [sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 8)]],
+        [21]
+    ]
+    x_cmov = [
+        [0, ".L0"],
+        [4, 1, 800],
+        [28, 6, 6],
+        [76, "g", 1, 6],
+        [28, 1, 1],
+        [5, "e", ".Lb"],
+        [36, 1, 3],
+        [1, 11, 1],
+        [163, 2, 2],
+        [65, 11, [sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 1)]],
+        [21]
+    ]
+    x_cmov_bad = [
+        [0, ".L0"],
+        [4, 1, 801],
+        [28, 6, 6],
+        [76, "g", 1, 6],
+        [28, 1, 1],
+        [5, "e", ".Lb"],
+        [36, 1, 3],
+        [1, 11, 1],
+        [163, 2, 2],
+        [65, 11, [sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 1)]],
+        [21]
+    ]
+    a_ccmp = [
+        [sym("lbl"), ".L0"],
+        [sym("cmp-i"), 0, 0],
+        [sym("ccmp-i"), 1, 0, 4, "gt"],
+        [sym("bcond"), "le", ".Lb"],
+        [sym("sbfm"), 2, 1, 3, 63],
+        [sym("sdiv"), 3, 0, 2, [sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 2)]],
+        [sym("ret")]
+    ]
+    a_ccmp_first = [
+        [sym("lbl"), ".L0"],
+        [sym("cmp-i"), 0, 0],
+        [sym("ccmp-i"), 1, 0, 4, "gt"],
+        [sym("bcond"), "le", ".Lb"],
+        [sym("sbfm"), 2, 0, 3, 63],
+        [sym("sdiv"), 3, 1, 2, [sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 2)]],
+        [sym("ret")]
+    ]
+    a_ccmp_pos_ctrl = [
+        [sym("lbl"), ".L0"],
+        [sym("cmp-i"), 0, 0],
+        [sym("ccmp-i"), 1, 0, 4, "gt"],
+        [sym("bcond"), "le", ".Lb"],
+        [sym("sdiv"), 3, 1, 0, [sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 0)]],
+        [sym("ret")]
+    ]
+    a_ccmp_bad = [
+        [sym("lbl"), ".L0"],
+        [sym("cmp-i"), 0, 0],
+        [sym("ccmp-i"), 1, 0, 0, "gt"],
+        [sym("bcond"), "le", ".Lb"],
+        [sym("sbfm"), 2, 1, 3, 63],
+        [sym("sdiv"), 3, 0, 2, [sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 2)]],
+        [sym("ret")]
+    ]
+    a_ccmp_mi = [
+        [sym("lbl"), ".L0"],
+        [sym("cmp-i"), 0, 0],
+        [sym("ccmp-i"), 1, 0, 8, "gt"],
+        [sym("bcond"), "mi", ".Lt"],
+        [sym("b"), ".Lb"],
+        [sym("lbl"), ".Lt"],
+        [sym("sdiv"), 3, 1, 0, [sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 0)]],
+        [sym("ret")]
+    ]
+    a_ccmp_mi_asr = [
+        [sym("lbl"), ".L0"],
+        [sym("cmp-i"), 0, 0],
+        [sym("ccmp-i"), 1, 0, 8, "gt"],
+        [sym("bcond"), "mi", ".Lt"],
+        [sym("b"), ".Lb"],
+        [sym("lbl"), ".Lt"],
+        [sym("sbfm"), 2, 0, 3, 63],
+        [sym("sdiv"), 3, 1, 2, [sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 2)]],
+        [sym("ret")]
+    ]
+    a_ccmp_pl = [
+        [sym("lbl"), ".L0"],
+        [sym("cmp-i"), 0, 0],
+        [sym("ccmp-i"), 1, 0, 0, "gt"],
+        [sym("bcond"), "pl", ".Lt"],
+        [sym("b"), ".Lb"],
+        [sym("lbl"), ".Lt"],
+        [sym("sdiv"), 3, 1, 0, [sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 0)]],
+        [sym("ret")]
+    ]
+    a_ccmp_e = [
+        [sym("lbl"), ".L0"],
+        [sym("cmp-i"), 0, 0],
+        [sym("ccmp-i"), 1, 0, 4, "gt"],
+        [sym("bcond"), "e", ".Lt"],
+        [sym("b"), ".Lb"],
+        [sym("lbl"), ".Lt"],
+        [sym("sdiv"), 3, 1, 0, [sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 0)]],
+        [sym("ret")]
+    ]
+    a_ccmp_vs = [
+        [sym("lbl"), ".L0"],
+        [sym("cmp-i"), 0, 0],
+        [sym("ccmp-i"), 1, 0, 1, "gt"],
+        [sym("bcond"), "vs", ".Lt"],
+        [sym("b"), ".Lb"],
+        [sym("lbl"), ".Lt"],
+        [sym("sdiv"), 3, 1, 0, [sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 0)]],
+        [sym("ret")]
+    ]
+    a_ccmp_al = [
+        [sym("lbl"), ".L0"],
+        [sym("cmp-i"), 0, 0],
+        [sym("ccmp-i"), 1, 0, 0, "gt"],
+        [sym("bcond"), "al", ".Lt"],
+        [sym("b"), ".Lb"],
+        [sym("lbl"), ".Lt"],
+        [sym("sdiv"), 3, 1, 0, [sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 0)]],
+        [sym("ret")]
+    ]
+    a_alias = [
+        [sym("lbl"), ".L0"],
+        [sym("mov-rr"), 19, 0],
+        [sym("cmp-i"), 0, 0],
+        [sym("bcond"), "le", ".Lb"],
+        [sym("movz"), 0, 5, 0],
+        [sym("sbfm"), 2, 19, 3, 63],
+        [sym("sdiv"), 3, 1, 2, [sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 2)]],
+        [sym("ret")]
+    ]
+    a_csel = [
+        [sym("lbl"), ".L0"],
+        [sym("movz"), 2, 800, 0],
+        [sym("cmp-i"), 1, 0],
+        [sym("csel"), 3, 2, 1, "gt"],
+        [sym("cbz"), 3, ".Lb"],
+        [sym("sbfm"), 4, 3, 3, 63],
+        [sym("sdiv"), 0, 0, 4, [sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 4)]],
+        [sym("ret")]
+    ]
+    a_csel_bad = [
+        [sym("lbl"), ".L0"],
+        [sym("movz"), 2, 801, 0],
+        [sym("cmp-i"), 1, 0],
+        [sym("csel"), 3, 2, 1, "gt"],
+        [sym("cbz"), 3, ".Lb"],
+        [sym("sbfm"), 4, 3, 3, 63],
+        [sym("sdiv"), 0, 0, 4, [sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 4)]],
+        [sym("ret")]
+    ]
+    return [
+        [
+            "w4c-x64-w2-test-jle-accepted",
+            xa_be_x64_leaf_div_ok_p(x_le, [cons("q", cons(sym("w2"), True))], [6]),
+            True
+        ],
+        [
+            "w4c-x64-w2-cmp-neg1-jle-rejected",
+            xa_be_x64_leaf_div_ok_p(
+                [
+                    [0, ".L0"],
+                    [10, 6, -1],
+                    [5, "le", ".Lb"],
+                    [1, 11, 6],
+                    [163, 2, 2],
+                    [65, 11, [sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 6)]],
+                    [21]
+                ],
+                [["q", sym("w2")]],
+                [6]
+            ),
+            None
+        ],
+        [
+            "w4c-x64-w2-cmp-0-jl-rejected",
+            xa_be_x64_leaf_div_ok_p(
+                [
+                    [0, ".L0"],
+                    [10, 6, 0],
+                    [5, "l", ".Lb"],
+                    [1, 11, 6],
+                    [163, 2, 2],
+                    [65, 11, [sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 6)]],
+                    [21]
+                ],
+                [["q", sym("w2")]],
+                [6]
+            ),
+            None
+        ],
+        [
+            "w4c-x64-w2-sar-jle-rejected",
+            xa_be_x64_leaf_div_ok_p(
+                [
+                    [0, ".L0"],
+                    [36, 6, 3],
+                    [5, "le", ".Lb"],
+                    [1, 11, 6],
+                    [163, 2, 2],
+                    [65, 11, [sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 6)]],
+                    [21]
+                ],
+                [["q", sym("w2")]],
+                [6]
+            ),
+            None
+        ],
+        [
+            "w4c-x64-w2-copy-alias-accepted",
+            xa_be_x64_leaf_div_ok_p(x_alias, [cons("q", cons(sym("w2"), True))], [2]),
+            True
+        ],
+        [
+            "w4c-x64-w2-copy-alias-clobbered-rejected",
+            xa_be_x64_leaf_div_ok_p(x_alias_bad, [cons("q", cons(sym("w2"), True))], [2]),
+            None
+        ],
+        [
+            "w4c-x64-zwalk-cmov-accepted",
+            xa_be_x64_leaf_div_ok_p(x_cmov, [cons("q", cons(sym("w2"), True))], [6]),
+            True
+        ],
+        [
+            "w4c-x64-zwalk-cmov-nonz-rejected",
+            xa_be_x64_leaf_div_ok_p(x_cmov_bad, [cons("q", cons(sym("w2"), True))], [6]),
+            None
+        ],
+        [
+            "w4c-a64-w2-ccmp-second-accepted",
+            xa_be_a64_leaf_div_ok_p(a_ccmp, [cons("q", cons(sym("w2"), True))], [0, 1]),
+            True
+        ],
+        [
+            "w4c-a64-w2-ccmp-first-accepted",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_first, [cons("q", cons(sym("w2"), True))], [0, 1]),
+            True
+        ],
+        [
+            "w4c-a64-w2-ccmp-gt-ble-pos-control",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_pos_ctrl, [["q", sym("w2")]], [0, 1]),
+            True
+        ],
+        [
+            "w4c-a64-w2-ccmp-wrong-nzcv-rejected",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_bad, [cons("q", cons(sym("w2"), True))], [0, 1]),
+            None
+        ],
+        [
+            "w4c-a64-w2-ccmp-unknown-mi-rejected",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_mi, [["q", sym("w2")]], [0, 1]),
+            None
+        ],
+        [
+            "w4c-a64-w2-ccmp-unknown-mi-asr-rejected",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_mi_asr, [cons("q", cons(sym("w2"), True))], [0, 1]),
+            None
+        ],
+        [
+            "w4c-a64-w2-ccmp-unknown-pl-rejected",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_pl, [["q", sym("w2")]], [0, 1]),
+            None
+        ],
+        [
+            "w4c-a64-w2-ccmp-alias-e-rejected",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_e, [["q", sym("w2")]], [0, 1]),
+            None
+        ],
+        [
+            "w4c-a64-w2-ccmp-unknown-vs-rejected",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_vs, [["q", sym("w2")]], [0, 1]),
+            None
+        ],
+        [
+            "w4c-a64-w2-ccmp-unknown-al-rejected",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_al, [["q", sym("w2")]], [0, 1]),
+            None
+        ],
+        [
+            "w4c-a64-reg31-same-val-rejected",
+            xa_be_a64_leaf_same_val_p(
+                xa_air_list_to_vec([[sym("lbl"), ".L0"], [sym("mov-rr"), 0, 31]]),
+                1,
+                31,
+                31
+            ),
+            None
+        ],
+        ["w4c-a64-reg31-cmp-reg-rejected", xa_be_a64_leaf_cmp_reg([sym("cmp-i"), 31, 0]), None],
+        [
+            "w4c-a64-w2-cmp-1-blt-rejected",
+            xa_be_a64_leaf_div_ok_p(
+                [
+                    [sym("lbl"), ".L0"],
+                    [sym("cmp-i"), 1, 1],
+                    [sym("bcond"), "ge", ".Lb"],
+                    [sym("udiv"), 0, 0, 1, [sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 1)]],
+                    [sym("ret")]
+                ],
+                [["q", sym("w2")]],
+                [1]
+            ),
+            None
+        ],
+        [
+            "w4c-a64-w2-copy-alias-accepted",
+            xa_be_a64_leaf_div_ok_p(a_alias, [cons("q", cons(sym("w2"), True))], [0, 1]),
+            True
+        ],
+        [
+            "w4c-a64-zwalk-csel-accepted",
+            xa_be_a64_leaf_div_ok_p(a_csel, [cons("q", cons(sym("w2"), True))], [1]),
+            True
+        ],
+        [
+            "w4c-a64-zwalk-csel-nonz-rejected",
+            xa_be_a64_leaf_div_ok_p(a_csel_bad, [cons("q", cons(sym("w2"), True))], [1]),
+            None
+        ],
+        [
+            "w4c-x64-pre-div-verified-accepted",
+            xa_be_leaf_prefix_ok_ex2_p(
+                xa_air_list_to_vec([[0, ".L0"], [163, 2, 2], [65, 11], [7, ".Lb"]]),
+                "x86-64",
+                ".Lb",
+                None,
+                -4096,
+                0,
+                None,
+                True
+            ),
+            True
+        ],
+        [
+            "w4c-x64-pre-div-unverified-rejected",
+            xa_be_leaf_prefix_ok_ex2_p(
+                xa_air_list_to_vec([[0, ".L0"], [163, 2, 2], [65, 11], [7, ".Lb"]]),
+                "x86-64",
+                ".Lb",
+                None,
+                -4096,
+                0,
+                None,
+                None
+            ),
+            None
+        ],
+        [
+            "w4c-a64-pre-sdiv-verified-accepted",
+            xa_be_leaf_prefix_ok_ex2_p(
+                xa_air_list_to_vec([[sym("lbl"), ".L0"], [sym("sdiv"), 0, 0, 1], [sym("b"), ".Lb"]]),
+                "aarch64",
+                ".Lb",
+                None,
+                -256,
+                0,
+                None,
+                True
+            ),
+            True
+        ],
+        [
+            "w4c-a64-pre-sdiv-unverified-rejected",
+            xa_be_leaf_prefix_ok_ex2_p(
+                xa_air_list_to_vec([[sym("lbl"), ".L0"], [sym("sdiv"), 0, 0, 1], [sym("b"), ".Lb"]]),
+                "aarch64",
+                ".Lb",
+                None,
+                -256,
+                0,
+                None,
+                None
+            ),
+            None
+        ]
+    ]
+
 # Part C self-test entry: "OK <n>" or raises.
 def xa_be_leaf_partc_selftest():
     return ("OK " + str(xa_be_leaf_st_loop(
@@ -3130,7 +3626,13 @@ def xa_be_leaf_partc_selftest():
                                                         xa_be_leaf_stc_w4a3_r2_cases(),
                                                         xa_append_fast(
                                                             xa_be_leaf_stc_w4a3_r3_asm_cases(),
-                                                            xa_append_fast(xa_be_leaf_stc_w4a3_r3_mir_cases(), xa_be_leaf_stc_w4a3_r4_asm_cases())
+                                                            xa_append_fast(
+                                                                xa_be_leaf_stc_w4a3_r3_mir_cases(),
+                                                                xa_append_fast(
+                                                                    xa_be_leaf_stc_w4a3_r4_asm_cases(),
+                                                                    xa_append_fast(xa_be_leaf_stc_w4c_air_cases(), xa_be_leaf_stc_w4c_mir_cases())
+                                                                )
+                                                            )
                                                         )
                                                     )
                                                 )

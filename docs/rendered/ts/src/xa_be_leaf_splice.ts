@@ -499,7 +499,8 @@ export function xaBeLeafSpReachCounts(blks: unknown, b: unknown, nb: unknown, rb
 /**
  * Exact O(V+E) reachability-aware transitive spliced block and instruction count DP over bottom-up topo (prevents
  * exponential blowup on diamond helper DAGs and ignores unreachable blocks/suffixes): true iff every reachable splice
- * stays within Section 3.7 / 6.3 caps (`<= 96` blocks, `<= 640` insts).
+ * stays within the pre-unbox admission caps (`<= 512` blocks, `<= 2560` insts); the tight emitted-clone cap
+ * (`<= 96` blocks, `<= 640` insts) is enforced post-unbox after dead cold-block pruning and jump-chain merging.
  */
 export function xaBeLeafSpSizeOkP(topo: unknown, sm: unknown, rm: unknown, bmR: unknown, fm: unknown): unknown {
   return xaBeLeafSpSizeDp(topo, sm, rm, bmR, fm, new Map(), new Map());
@@ -514,7 +515,7 @@ export function xaBeLeafSpSizeDp(topo: unknown, sm: unknown, rm: unknown, bmR: u
     const blks = xaAirFnBlocks(fn);
     const rc = xaBeLeafSpReachCounts(blks, 0n, xaAirVNblks(blks), (bmR.get(nm) ?? null), 0n, 0n);
     const tot = xaBeLeafSpSumSites((sm.get(nm) ?? null), bm, im, rm, head(rc), tail(rc));
-    if (((head(tot) > xaBeLeafUbMaxBlks()) || (tail(tot) > xaBeLeafUbMaxInsts()))) {
+    if (((head(tot) > xaBeLeafUbPreMaxBlks()) || (tail(tot) > xaBeLeafUbPreMaxInsts()))) {
       return null;
     } else {
       return xaBeLeafSpSizeDp(tail(topo), sm, rm, bmR, fm, mapPut(bm, nm, head(tot)), mapPut(im, nm, tail(tot)));
@@ -928,7 +929,7 @@ export function xaBeLeafSpVerify(caller: unknown, f: unknown, recs: unknown): un
                     al_equal(xaAirFnCaps(f), xaAirFnCaps(caller))
                       ? (
                         al_equal(xaAirFnAttrs(f), xaAirFnAttrs(caller))
-                          ? (al_truthy(xaBeLeafUbSizeOkP(f)) ? al_bool((!al_truthy(xaBeLeafFnHasCallsP(f)))) : null)
+                          ? (al_truthy(xaBeLeafUbPreSizeOkP(f)) ? al_bool((!al_truthy(xaBeLeafFnHasCallsP(f)))) : null)
                           : null
                       )
                       : null

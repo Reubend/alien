@@ -83,7 +83,9 @@ xa_be_leaf_rw_term_blk_ns(Ref, Ns, Tm) ->
         end
     end.
 
-%% True when block bn has no parameters and exactly one incoming reference, from block pb slot k.
+%% True when block bn has no parameters and exactly one incoming reference, from block pb slot k (calls `refs-to`,
+%% which avoids an `order` scan for 0 or 1 distinct predecessor block while still scanning that predecessor's
+%% terminator and matching edges, and scans `order` on multi-pred joins).
 xa_be_leaf_rw_single_entry_p(Ref, Bn, Pb, K) ->
     B = xa_be_leaf_rw_blk(Ref, Bn),
     Rs = xa_be_leaf_rw_refs_to(Ref, Bn),

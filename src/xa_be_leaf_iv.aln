@@ -590,7 +590,7 @@
   (xa-be-leaf-iv-idom-fix cfg (cdr rpo) pos (put (map) 0 0) 0))
 (def xa-be-leaf-iv-idom-fix (cfg rest pos idom guard)
   (let ((r (xa-be-leaf-iv-idom-pass cfg rest pos idom nil)))
-    (if (or (not (cdr r)) (fx> guard 256)) (car r) (xa-be-leaf-iv-idom-fix cfg rest pos (car r) (fx+ guard 1)))))
+    (if (or (not (cdr r)) (fx> guard 1024)) (car r) (xa-be-leaf-iv-idom-fix cfg rest pos (car r) (fx+ guard 1)))))
 (def xa-be-leaf-iv-idom-pass (cfg bs pos idom chg)
   (if (null bs)
     (cons idom chg)
@@ -1076,32 +1076,53 @@
 (def xa-be-leaf-iv-flip-cmp (op)
   (cond ((equal op "l.lt") "l.gt") ((equal op "l.le") "l.ge") ((equal op "l.gt") "l.lt") ((equal op "l.ge") "l.le") (t "")))
 
-;; Match operand o as a non-pass-through header parameter `(j xk csh)`, where `csh` is true when o is
-;; `(l.shl phi (imm-i 3))` for an `i64` header parameter phi (`-O2` unboxed-IV compare shape).
+;; Match operand o as a non-pass-through header parameter `(j xk csh coff)`: direct phi `(j k nil 0)`, `-O2`
+;; unboxed-IV scaled form `(l.shl phi (imm-i 3))` `(ju ku t 0)`, or constant-offset `(l.add|l.sub X (imm-i c))`
+;; `(ja ka nil c)` / `(ja ka nil -c)` (chunked buffer loops `(<= (+ i k) n)`).
 (def xa-be-leaf-iv-hdr-phi (cfg ps pass o)
   (if (and (pairp o) (eq (car o) 'var))
     (let* ((v (nth 1 o))
            (k (xa-be-leaf-iv-ckey cfg v))
            (j (xa-be-leaf-iv-phi-idx cfg ps k 0)))
       (cond
-        ((and j (not (xa-be-x64-leaf-in-p (xa-air-v-param-name (nth j ps)) pass))) (list j k nil))
+        ((and j (not (xa-be-x64-leaf-in-p (xa-air-v-param-name (nth j ps)) pass))) (list j k nil 0))
         (t
          (let* ((si (xa-be-leaf-iv-def cfg v))
-                (sas (if (and si (equal (str (xa-air-inst-op si)) "l.shl") (equal (xa-be-leaf-iv-ty cfg v) "i64"))
-                       (xa-air-inst-args si) nil))
-                (u (if (and (pairp sas) (pairp (cdr sas)) (pairp (car sas)) (eq (car (car sas)) 'var)
-                            (equal (xa-be-leaf-iv-shcnt (nth 1 sas)) 3))
-                     (nth 1 (car sas)) nil))
-                (ku (if u (xa-be-leaf-iv-ckey cfg u) nil))
-                (ju (if ku (xa-be-leaf-iv-phi-idx cfg ps ku 0) nil)))
-           (if (and ju (equal (str (xa-air-v-param-type (nth ju ps))) "i64")
-                    (not (xa-be-x64-leaf-in-p (xa-air-v-param-name (nth ju ps)) pass)))
-             (list ju ku t)
-             nil)))))
+                (sop (if si (str (xa-air-inst-op si)) ""))
+                (sas (if (and si (equal (xa-be-leaf-iv-ty cfg v) "i64")) (xa-air-inst-args si) nil)))
+           (cond
+             ((and (equal sop "l.shl") (pairp sas) (pairp (cdr sas)) (pairp (car sas)) (eq (car (car sas)) 'var)
+                   (equal (xa-be-leaf-iv-shcnt (nth 1 sas)) 3))
+              (let* ((ku (xa-be-leaf-iv-ckey cfg (nth 1 (car sas))))
+                     (ju (xa-be-leaf-iv-phi-idx cfg ps ku 0)))
+                (if (and ju (equal (str (xa-air-v-param-type (nth ju ps))) "i64")
+                         (not (xa-be-x64-leaf-in-p (xa-air-v-param-name (nth ju ps)) pass)))
+                  (list ju ku t 0)
+                  nil)))
+             ((and (or (equal sop "l.add") (equal sop "l.sub")) (pairp sas) (pairp (cdr sas)))
+              (xa-be-leaf-iv-hdr-off cfg ps pass sop (car sas) (nth 1 sas)))
+             (t nil))))))
     nil))
 
+;; Match constant-offset `(l.add|l.sub X (imm-i c))` (either order for `l.add`) against header phi list ps.
+(def xa-be-leaf-iv-hdr-off (cfg ps pass op a b)
+  (let* ((wb (xa-be-leaf-iv-immw b))
+         (wa (if (and (null wb) (equal op "l.add")) (xa-be-leaf-iv-immw a) nil))
+         (vo
+           (cond
+             (wb a)
+             (wa b)
+             (t nil)))
+         (c (cond (wb (if (equal op "l.sub") (- 0 (car wb)) (car wb))) (wa (car wa)) (t nil)))
+         (k (if (and c (pairp vo) (eq (car vo) 'var)) (xa-be-leaf-iv-ckey cfg (nth 1 vo)) nil))
+         (j (if k (xa-be-leaf-iv-phi-idx cfg ps k 0) nil)))
+    (if (and j (not (xa-be-x64-leaf-in-p (xa-air-v-param-name (nth j ps)) pass)))
+      (list j k nil c)
+      nil)))
+
 ;; Rule (f)/(g) shape match of header h: a map of the loop description, or a map with only "backs"/"pass" when the
-;; counted-loop rule is unmatched (its parameters then widen). Accepts `(op X B)`, `(op (l.shl X 3) B)`, and symmetric.
+;; counted-loop rule is unmatched (its parameters then widen). Accepts `(op X B)`, `(op (l.shl X 3) B)`,
+;; `(op (l.add|l.sub X c) B)`, and symmetric forms.
 (def xa-be-leaf-iv-match-loop (cfg idom h backs ents)
   (let* ((blk (xa-air-v-blk-at (get cfg "blks") h))
          (ps (xa-air-blk-params blk))
@@ -1125,6 +1146,7 @@
          (j (if mh (nth 0 mh) nil))
          (xk (if mh (nth 1 mh) nil))
          (csh (if mh (nth 2 mh) nil))
+         (coff (if mh (nth 3 mh) 0))
          (bop (if ord-p (if flip (car as) (nth 1 as)) nil))
          (pn (if j (xa-air-v-param-name (nth j ps)) nil))
          (valp (and j (equal (str (xa-air-v-param-type (nth j ps))) "val")))
@@ -1145,7 +1167,7 @@
              (xa-be-leaf-iv-invariant-p cfg idom h bop pass)
              (not (xa-be-x64-leaf-in-p pn pass)))
       (xa-be-leaf-iv-puts base
-        (list "f" t "j" j "pn" pn "xk" xk "bop" bop "slot" slot "strict" strict "inc" inc "steps" steps "shl3" shl3 "csh" csh "valp" valp "c" c
+        (list "f" t "j" j "pn" pn "xk" xk "bop" bop "slot" slot "strict" strict "inc" inc "steps" steps "shl3" shl3 "csh" csh "coff" coff "valp" valp "c" c
               "g" (if (and inc (xa-be-leaf-iv-all-eq-p steps (car steps))) (xa-be-leaf-iv-gparams cfg ps backs 0 j nil) nil)))
       base)))
 
@@ -1211,6 +1233,8 @@
   (let* ((steps (get lp "steps"))
          (shl3 (get lp "shl3"))
          (csh (get lp "csh"))
+         (coff0 (get lp "coff"))
+         (coff (if (numberp coff0) coff0 0))
          (zs (xa-be-leaf-iv-steps-z8-p steps))
          (zx (and (xa-be-leaf-iv-z eh) zs))
          (zb (xa-be-leaf-iv-z bv))
@@ -1221,36 +1245,39 @@
     (cond
       ((and (get lp "valp") (not zx)) nil)
       ((and csh (or (< (* 8 ilo) smin) (> (* 8 ihi) smax))) nil)
+      ((and (not (= coff 0)) (or (< (+ ilo coff) smin) (> (+ ihi coff) smax))) nil)
       ((get lp "inc")
        (let* ((smx (xa-be-leaf-iv-list-max steps))
               (bhi (xa-be-leaf-iv-hi bv))
               (xmax (cond (csh (xa-be-leaf-iv-fdiv (if (get lp "strict") (- bhi 1) bhi) 8))
-                          ((not (get lp "strict")) bhi)
-                          ((and zx zb) (- bhi 8))
-                          (t (- bhi 1))))
+                          ((not (get lp "strict")) (- bhi coff))
+                          ((and zx zb (= (mod coff 8) 0)) (- (- bhi 8) coff))
+                          (t (- (- bhi 1) coff))))
               (hhi (xa-be-leaf-iv-max ihi (+ xmax smx)))
+              (coff-ok (or (= coff 0) (and (>= (+ ilo coff) smin) (<= (+ hhi coff) smax))))
               (sh-ok (cond (csh (and (>= (* 8 ilo) smin) (<= (* 8 hhi) smax)))
                            (shl3 (and (>= (* 8 ilo) smin) (<= (* 8 (+ xmax smx)) smax)))
                            (t t))))
          (cond
            ((< xmax ilo) (list (xa-be-leaf-iv-sv t ilo ihi zx) 'bot t xmax ilo))
-           ((and sh-ok (<= (+ xmax smx) smax))
+           ((and coff-ok sh-ok (<= (+ xmax smx) smax))
             (list (xa-be-leaf-iv-sv t ilo hhi zx) (xa-be-leaf-iv-sv t ilo xmax zx) nil xmax ilo))
            (t nil))))
       (t
        (let* ((smn (xa-be-leaf-iv-list-min steps))
               (blo (xa-be-leaf-iv-lo bv))
               (xmin (cond (csh (xa-be-leaf-iv-fdiv (+ blo (if (get lp "strict") 8 7)) 8))
-                          ((not (get lp "strict")) blo)
-                          ((and zx zb) (+ blo 8))
-                          (t (+ blo 1))))
+                          ((not (get lp "strict")) (- blo coff))
+                          ((and zx zb (= (mod coff 8) 0)) (- (+ blo 8) coff))
+                          (t (- (+ blo 1) coff))))
               (hlo (xa-be-leaf-iv-min ilo (+ xmin smn)))
+              (coff-ok (or (= coff 0) (and (>= (+ hlo coff) smin) (<= (+ ihi coff) smax))))
               (sh-ok (cond (csh (and (>= (* 8 hlo) smin) (<= (* 8 ihi) smax)))
                            (shl3 (and (>= (* 8 (+ xmin smn)) smin) (<= (* 8 ihi) smax)))
                            (t t))))
          (cond
            ((> xmin ihi) (list (xa-be-leaf-iv-sv t ilo ihi zx) 'bot t xmin ihi))
-           ((and sh-ok (>= (+ xmin smn) smin))
+           ((and coff-ok sh-ok (>= (+ xmin smn) smin))
             (list (xa-be-leaf-iv-sv t hlo ihi zx) (xa-be-leaf-iv-sv t xmin ihi zx) nil xmin ihi))
            (t nil)))))))
 

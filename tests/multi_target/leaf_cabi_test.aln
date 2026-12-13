@@ -46,6 +46,7 @@
 (import str :as s)
 (import leaf_cabi_c :as lcc)
 (import leaf_cabi_w4b :as w4b)
+(import leaf_cabi_w4c :as w4c)
 
 ;; Record one check into (pass fail skip) counters and print PASS or FAIL.
 (def- lc-chk ((st (list i64)) (name str) (ok bool)) -> (list i64) !io
@@ -1120,7 +1121,9 @@
          (_h4 (print "=== Wave 4A-1 Part C: Section 5.2 Tests #1, #3-#9, #11, #12, #14, #15a-#15c and the Section 6.3 gate ==="))
          (s3c (lcc/lcc-partc s3b comp alien dir))
          (_h5 (print "=== Wave 4B-1 & 4B-2: Non-Leaf Trampoline Speedups, Counterfactual Gate, & Linux --lib-tc=r15 (Tests #13a-#13h) ==="))
-         (s3 (w4b/w4b-run s3c comp alien dir)))
+         (s3d (w4b/w4b-run s3c comp alien dir))
+         (_h6 (print "=== Wave 4C: Post-Unbox Block-Budget Admission, Tier-2 Arith Bailout, & Ordered W2 / R1b / Loop-Offset Unlocks ==="))
+         (s3 (w4c/w4c-run s3d comp alien dir)))
     (sh/rm-rf dir)
     (print (cat "=== leaf_cabi_test: PASS=" (str (nth 0 s3)) " FAIL=" (str (nth 1 s3)) " SKIP=" (str (nth 2 s3)) " ==="))
     (if (and (fx= (nth 1 s3) 0) (fx= (nth 2 s3) 0)) 0 1)))

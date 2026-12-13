@@ -2426,10 +2426,10 @@ pub fn xa_be_leaf_addr_tag_p(tags: Val) -> Val {
     }
 }
 
-/// Clone the compiled body and run the independent MIR checks (prefix classification for Tier 2, division
-/// reaching-definition / reaching-flag proof with each division matched by its identity tag to the validator's
-/// per-division witness record in wits, the tagged entry registers fixr seeding the low3-zero proof): the clone result
-/// `#(body tier cs spill h stk-desc)` with every division identity tag stripped for encoding, or nil.
+/// Clone the compiled body and run the independent MIR checks: division reaching-definition / reaching-flag proof FIRST
+/// (matching each division by its identity tag to the validator's per-division witness record in wits, proving zero
+/// `#DE` on every path), then prefix classification for Tier 2 (verified non-trapping divisions are replayable in PRE).
+/// Returns `#(body tier cs spill h stk-desc div-ok)` with every division identity tag stripped for encoding, or nil.
 pub fn xa_be_x64_leaf_u_clone_checked_ex(ir_h: Val, flbl: Val, c_sym: Val, fixr: Val, win64_p: Val, cs_p: Val, mem_p: Val, spill_p: Val, wits: Val) -> Val {
     let ir = (if pairp(ir_h) { head(ir_h) } else { None });
     let homes = (if pairp(ir_h) { tail(ir_h) } else { None });
@@ -2438,12 +2438,21 @@ pub fn xa_be_x64_leaf_u_clone_checked_ex(ir_h: Val, flbl: Val, c_sym: Val, fixr:
     } else {
         xa_be_x64_leaf_clone_u_ex(ir, flbl, c_sym, fixr, win64_p, cs_p, mem_p, spill_p, homes)
     };
-    if ((!r.is_none()) &&
+    let div_ok = (if (!r.is_none()) { xa_be_x64_leaf_div_ok_p(r[0], wits, fixr) } else { None });
+    if (al_truthy(&(div_ok)) &&
         (pairp(homes) ||
             (r[1] == 1) ||
-            al_truthy(&(xa_be_leaf_prefix_ok_p(xa_air_list_to_vec(r[0]), "x86-64", xa_be_leaf_bail_lbl(c_sym))))) &&
-        al_truthy(&(xa_be_x64_leaf_div_ok_p(r[0], wits, fixr)))) {
-        vec![xa_be_leaf_strip_div_tags(r[0], None), r[1], r[2], r[3], r[4], homes]
+            al_truthy(&(xa_be_leaf_prefix_ok_ex2_p(
+                xa_air_list_to_vec(r[0]),
+                "x86-64",
+                xa_be_leaf_bail_lbl(c_sym),
+                None,
+                -4096,
+                0,
+                None,
+                true
+            ))))) {
+        vec![xa_be_leaf_strip_div_tags(r[0], None), r[1], r[2], r[3], r[4], homes, true]
     } else {
         None
     }
@@ -2481,7 +2490,7 @@ pub fn xa_be_x64_leaf_u_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
     let cls_list = (if al_truthy(&(ok)) { xa_ffi_classify_args(params, td0, 0) } else { None });
     let has_stk_p = (if al_truthy(&(ok)) { xa_be_leaf_cls_has_stack_p(cls_list) } else { None });
     let u = if (al_truthy(&(ok)) && ((!al_truthy(&(has_stk_p))) || (xa_list_len(params) <= 10))) {
-        xa_be_leaf_unbox_air_wits_mod(
+        xa_be_leaf_unbox_air_wits_mod_data(
             head(hit),
             if al_truthy(&(xa_be_leaf_fn_has_calls_p(head(hit)))) {
                 xa_be_leaf_idx_fn_map(idx)
@@ -2489,7 +2498,8 @@ pub fn xa_be_x64_leaf_u_try(d: Val, flbl: Val, idx: Val, td: Val) -> Val {
                 None
             },
             params,
-            ret_ty
+            ret_ty,
+            xa_be_leaf_idx_mod_data(idx)
         )
     } else {
         None
@@ -2565,19 +2575,21 @@ pub fn xa_be_x64_leaf_u_assemble(c_sym: Val, params: Val, r: Val, td: Val, tags:
     };
     let flo = al_wrap((0 - al_wrap((al_wrap((8 * k)) + xa_be_leaf_desc_n(desc)))));
     let fhi = al_wrap((0 - al_wrap((8 * al_wrap((k + ns))))));
+    let div_ok = (if (r.len() > 6) { r[6] } else { None });
     let stk_ok = if (!al_truthy(&(has_stk_p))) {
         true
     } else {
         if al_truthy(&(xa_be_leaf_desc_framed_p(desc))) {
             if al_truthy(&(xa_be_leaf_stk_desc_matches_cls_p(stk_desc, stk_cls, tags))) {
-                xa_be_leaf_prefix_ok_ex_p(
+                xa_be_leaf_prefix_ok_ex2_p(
                     xa_air_list_to_vec(body1),
                     "x86-64",
                     (if al_truthy(&(raw_p)) { xa_be_leaf_bail_lbl(c_sym) } else { None }),
                     stk_desc,
                     flo,
                     fhi,
-                    win64_p
+                    win64_p,
+                    div_ok
                 )
             } else {
                 None

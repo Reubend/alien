@@ -1788,14 +1788,15 @@ def xa_obj_finish_x64(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pfx,
             u_irs
         )
     else:
-        exp_ir = xa_be_x64_emit_export_c_tramps_td(
+        exp_ir = xa_be_x64_emit_export_c_tramps_td_data(
             exps,
             lib_pfx,
             tgt_desc,
             fn_lbl_map,
             lib_p,
             xa_air_mod_funcs(lmod1),
-            u_irs
+            u_irs,
+            xa_air_mod_data(lmod1)
         )
         cb_ir = xa_be_x64_emit_callback_tramps(xa_obj_norm_cbs_for_x64_loop(cbs, None), tgt_desc, fn_lbl_map)
         sa_p = xa_obj_sa_anchor_p(lib_p, exps, cbs)
@@ -2233,10 +2234,20 @@ def xa_obj_a64_build_ir(cmod0, lmod, top_fn, fn_lbl_map, data_map, lib_p, lib_pf
     if (al_truthy(lib_p) and al_truthy(xa_air_v_has_attr_p(xa_air_mod_attrs(lmod), "freestanding"))):
         return xa_obj_build_a64_freestanding_ir(lmod1, cmod0, top_fn, exps, exts, cbs, lib_pfx, fn_lbl_map, u_irs)
     else:
-        exp_idx = (
+        exp_idx0 = (
             xa_be_a64_leaf_index(xa_air_mod_funcs(lmod1), u_irs, {})
             if (al_truthy(lib_p) and pairp(exps))
             else None
+        )
+        exp_md = (
+            xa_be_leaf_mod_data_pack(xa_air_mod_data(lmod1))
+            if (al_truthy(exp_idx0) and pairp(xa_air_mod_data(lmod1)))
+            else None
+        )
+        exp_idx = (
+            map_put(exp_idx0, sym("xa-leaf-mod-data"), exp_md)
+            if (al_truthy(exp_idx0) and al_truthy(exp_md))
+            else exp_idx0
         )
         exp_ir = xa_obj_a64_emit_tramps_indexed(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, exp_idx, xa_be_a64_use_lse_p(cmod0), None)
         cb_ir = xa_be_a64_emit_callback_tramps_lse(cbs, lib_p, tgt_desc, fn_lbl_map, xa_be_a64_use_lse_p(cmod0))

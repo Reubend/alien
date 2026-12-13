@@ -1,0 +1,231 @@
+;;; tests/multi_target/fixtures/leaf_cabi/pc_w4c.aln -- Pure-OSS Wave 4C leaf C-ABI coverage unlock fixture.
+;;; Exercises:
+;;;   1. Post-unbox block-budget admission (>120..240 pre-unbox blocks collapsing well below 96 post-unbox via R1/R10m):
+;;;      - `w4c_fsm_140`: multi-state protocol transition step (>140 pre-unbox blocks, Tier 1 all targets)
+;;;      - `w4c_varint_dec`: 1/2/4/8-byte prefix-tagged varint decoder (100 pre-unbox blocks, Tier 1 all targets)
+;;;      - `w4c_pkt_hdr_parse`: multi-step binary header parser (>100 pre-unbox blocks, Tier 1 all targets)
+;;;   2. Loop-header constant offset `(<= (+ i 4) n)` + helper splicing:
+;;;      - `w4c_hash_chunk4`: 4-byte chunked hash mixer + scalar byte tail (Tier 1 all targets)
+;;;   3. Constant BigInt bound comparison folding (R1b):
+;;;      - `w4c_bigint_bounds`: range checks against INT64_MIN, INT64_MAX, 2^64 (Tier 1 all targets)
+;;;   4. Tier-2 arithmetic & division/modulo bailouts (`rt_add2`, `rt_sub2`, `rt_mul2`, `rt_div2`, `rt_mod2`):
+;;;      - `w4c_add_bail`, `w4c_sub_bail`, `w4c_mul_bail`, `w4c_div_bail`, `w4c_mod_bail` (Tier 2 POSIX/A64, Tier 0 Win64)
+;;;      - `w4c_div_chain`: chained `/`, `/`, `mod`, `-` with positive ordered guards (Tier 2 POSIX/A64, Tier 0 Win64)
+;;;      - `w4c_clamped_div`: clamped divisor with sole W2 preservation + cmov/csel zwalk (Tier 2 POSIX/A64, Tier 0 Win64)
+;;;      - `w4c_pos_div_t1`: positive-guarded `/` + `mod` with ordered W2 + ccmp-i + rdx copy-alias (Tier 1 all targets)
+;;;   5. Cold/dead non-BigInt string-data pruning (Tier 1 all targets):
+;;;      - `w4c_checked_div_t1`: inlined `(error "...")` helper under caller `(> b 0)` guard (Tier 1 all targets)
+;;;      - `w4c_cold_str_t1`: cold-arm string comparison below `-2^60` pruned in fast path (Tier 1 all targets)
+;;;   6. Negative control:
+;;;      - `w4c_neg_post_effect_ovf`: foreign store before unprovable multiply overflow (Tier 0 all targets)
+
+;; 1. Multi-state protocol transition step (>140 pre-unbox blocks from guarded `int` branches -> collapses < 40).
+(def w4c-fsm-140 ((st int) (ev int) (fl int) (ver int)) -> int
+  (cond
+    ((or (< st 0) (> st 15) (< ev 0) (> ev 15)) -1)
+    ((and (= st 0) (= ev 1)) (if (= ver 2) 1 2))
+    ((and (= st 0) (= ev 2)) (if (= fl 1) 3 4))
+    ((and (= st 1) (= ev 2)) (if (> fl 0) 2 5))
+    ((and (= st 1) (= ev 3)) (if (= ver 2) 6 7))
+    ((and (= st 2) (= ev 3)) (if (= fl 2) 3 8))
+    ((and (= st 2) (= ev 4)) (if (< ver 3) 4 9))
+    ((and (= st 3) (= ev 4)) (if (= fl 3) 5 10))
+    ((and (= st 3) (= ev 5)) (if (= ver 1) 6 11))
+    ((and (= st 4) (= ev 5)) (if (> fl 2) 7 12))
+    ((and (= st 4) (= ev 6)) (if (= ver 2) 8 13))
+    ((and (= st 5) (= ev 6)) (if (= fl 4) 9 14))
+    ((and (= st 5) (= ev 7)) (if (= ver 3) 10 15))
+    ((and (= st 6) (= ev 7)) (if (> fl 3) 11 1))
+    ((and (= st 6) (= ev 8)) (if (= ver 1) 12 2))
+    ((and (= st 7) (= ev 8)) (if (= fl 5) 13 3))
+    ((and (= st 7) (= ev 9)) (if (= ver 2) 14 4))
+    ((and (= st 8) (= ev 9)) (if (> fl 4) 15 5))
+    ((and (= st 8) (= ev 10)) (if (= ver 3) 1 6))
+    ((and (= st 9) (= ev 10)) (if (= fl 6) 2 7))
+    ((and (= st 9) (= ev 11)) (if (= ver 1) 3 8))
+    ((and (= st 10) (= ev 11)) (if (> fl 5) 4 9))
+    ((and (= st 10) (= ev 12)) (if (= ver 2) 5 10))
+    ((and (= st 11) (= ev 12)) (if (= fl 7) 6 11))
+    ((and (= st 12) (= ev 13)) (if (= ver 3) 7 12))
+    ((and (= st 13) (= ev 14)) (if (> fl 6) 8 13))
+    ((and (= st 14) (= ev 15)) (if (= ver 1) 9 14))
+    ((and (= st 15) (= ev 0)) 0)
+    (t (if (and (fixnump st) (fixnump ev) (fixnump fl) (fixnump ver))
+         (fxand (fx+ (fx+ st ev) (fx+ fl ver)) 15)
+         0))))
+(export-c "w4c_fsm_140" w4c-fsm-140 ((st i64) (ev i64) (fl i64) (ver i64)) -> i64 :on-error -77)
+
+;; 2. Prefix-tagged 1/2/4/8-byte variable-length integer decoder (>120 pre-unbox blocks).
+(def w4c-varint-dec ((p int) (n int) (out-val int) (out-used int)) -> int (!ffi)
+  (if (or (= p 0) (= out-val 0) (= out-used 0) (< n 1) (> n 65536))
+    -1
+    (let* ((b0 (ffi-read-u8 p 0))
+           (tag (fxshr b0 6))
+           (v0 (fxand b0 63)))
+      (cond
+        ((= tag 0)
+         (progn (ffi-write-i64 out-val 0 v0) (ffi-write-i32 out-used 0 1) 0))
+        ((= tag 1)
+         (if (< n 2)
+           -2
+           (let ((v (fxor (fxshl v0 8) (ffi-read-u8 p 1))))
+             (progn (ffi-write-i64 out-val 0 v) (ffi-write-i32 out-used 0 2) 0))))
+        ((= tag 2)
+         (if (< n 4)
+           -2
+           (let ((v (fxand (ffi-read-u32-be p 0) 1073741823)))
+             (progn (ffi-write-i64 out-val 0 v) (ffi-write-i32 out-used 0 4) 0))))
+        (t
+         (if (< n 8)
+           -2
+           (let* ((hi (fxand (ffi-read-u32-be p 0) 1073741823))
+                  (lo (ffi-read-u32-be p 4))
+                  (v (fxor (fxshl hi 32) lo)))
+             (if (< v 0)
+               -3
+               (progn (ffi-write-i64 out-val 0 v) (ffi-write-i32 out-used 0 8) 0)))))))))
+(export-c "w4c_varint_dec" w4c-varint-dec ((p c-ptr) (n i64) (out_val c-ptr) (out_used c-ptr)) -> i64 :on-error -77)
+
+;; 3. Multi-step binary packet header parser (>120 pre-unbox blocks -> Tier 1).
+(def w4c-pkt-hdr-parse ((p int) (n int) (out int)) -> int (!ffi)
+  (if (or (= p 0) (= out 0) (not (fixnump n)) (fx< n 12) (fx> n 65536))
+    -1
+    (let* ((magic (ffi-read-u8 p 0))
+           (ver (ffi-read-u8 p 1))
+           (kind (ffi-read-u8 p 2))
+           (flags (ffi-read-u8 p 3))
+           (seq (ffi-read-u32-be p 4))
+           (plen (ffi-read-u32-be p 8)))
+      (cond
+        ((not (= magic 171)) -2)
+        ((or (< ver 1) (> ver 4)) -3)
+        ((or (< kind 0) (> kind 12)) -4)
+        ((> flags 63) -5)
+        ((> plen (fx- n 12)) -6)
+        ((and (= kind 1) (= flags 0) (> plen 4096)) -7)
+        ((and (= kind 2) (= ver 1) (= seq 0)) -8)
+        ((and (= kind 3) (> flags 15) (= plen 0)) -9)
+        ((and (= kind 4) (< plen 4)) -10)
+        ((and (= kind 5) (= ver 4) (> seq 1048576)) -11)
+        ((and (= kind 6) (< flags 2) (> plen 1024)) -12)
+        ((and (= kind 7) (= ver 2) (< plen 8)) -13)
+        ((and (= kind 8) (> flags 31) (= seq 0)) -14)
+        (t
+         (let ((summary (fxor (fxshl ver 28) (fxor (fxshl kind 20) (fxor (fxshl flags 12) (fxand plen 4095))))))
+           (progn
+             (ffi-write-i32 out 0 summary)
+             (ffi-write-i32 out 4 seq)
+             (ffi-write-i32 out 8 plen)
+             0)))))))
+(export-c "w4c_pkt_hdr_parse" w4c-pkt-hdr-parse ((p c-ptr) (n i64) (out c-ptr)) -> i64 :on-error -77)
+
+;; 4. Chunked 4-byte hash mixer with `(<= (+ i 4) n)` loop-header offset + scalar tail helper.
+(def- w4c-hash-tail ((p int) (i i64) (n i64) (acc i64)) -> i64 (!ffi)
+  (if (fx>= i n)
+    acc
+    (let* ((b (ffi-read-u8 p i))
+           (h (fxand (fx* (fxxor acc b) 16777619) 2147483647)))
+      (w4c-hash-tail p (fx+ i 1) n h))))
+
+(def- w4c-hash-loop4 ((p int) (i i64) (n i64) (acc i64)) -> i64 (!ffi)
+  (if (fx<= (fx+ i 4) n)
+    (let* ((w (ffi-read-u32 p i))
+           (m (fxand (fxxor w (fxshr w 13)) 2147483647))
+           (h (fxand (fx* (fxxor acc m) 16777619) 2147483647)))
+      (w4c-hash-loop4 p (fx+ i 4) n h))
+    (w4c-hash-tail p i n acc)))
+
+(def w4c-hash-chunk4 ((p int) (n int) (seed int)) -> int (!ffi)
+  (if (or (= p 0) (not (fixnump n)) (fx< n 0) (fx> n 65536) (not (fixnump seed)) (fx< seed 0) (fx> seed 2147483647))
+    -1
+    (w4c-hash-loop4 p 0 n seed)))
+(export-c "w4c_hash_chunk4" w4c-hash-chunk4 ((p c-ptr) (n i64) (seed i64)) -> i64 :on-error -77)
+
+;; 5. Constant BigInt range checks (INT64_MIN, INT64_MAX, 2^64) folded cleanly by R1b.
+(def w4c-bigint-bounds ((a int) (b int) (c int)) -> int
+  (cond
+    ((or (< a -9223372036854775808) (> a 9223372036854775807)
+         (< b -9223372036854775808) (> b 9223372036854775807)
+         (< c -9223372036854775808) (>= c 18446744073709551616)
+         (= a 18446744073709551616))
+     -1)
+    ((< a b) (if (< b c) 1 2))
+    ((> a b) (if (> a c) 3 4))
+    (t (if (= b c) 5 6))))
+(export-c "w4c_bigint_bounds" w4c-bigint-bounds ((a i64) (b i64) (c i64)) -> i64 :on-error -77)
+
+;; 6-10. Tier-2 `rt_add2`, `rt_sub2`, `rt_mul2`, `rt_div2`, `rt_mod2` bailouts (preserving exact BigInt overflow,
+;; negative underflow, out-of-i64 sentinel traps, and div-by-zero traps).
+(def w4c-add-bail ((a int) (b int)) -> int (+ a b))
+(export-c "w4c_add_bail" w4c-add-bail ((a i64) (b i64)) -> i64 :on-error -77)
+
+(def w4c-sub-bail ((a int) (b int)) -> int (- a b))
+(export-c "w4c_sub_bail" w4c-sub-bail ((a i64) (b i64)) -> i64 :on-error -77)
+
+(def w4c-mul-bail ((a int) (b int)) -> int (* a b))
+(export-c "w4c_mul_bail" w4c-mul-bail ((a i64) (b i64)) -> i64 :on-error -77)
+
+(def w4c-div-bail ((a int) (b int)) -> int (/ a b))
+(export-c "w4c_div_bail" w4c-div-bail ((a i64) (b i64)) -> i64 :on-error -77)
+
+(def w4c-mod-bail ((a int) (b int)) -> int (mod a b))
+(export-c "w4c_mod_bail" w4c-mod-bail ((a i64) (b i64)) -> i64 :on-error -77)
+
+;; 9. Chained `/`, `/`, `mod`, `-` with positive ordered guards (Tier 2 POSIX/A64 via PRE non-trapping div + ordered W2).
+(def w4c-div-chain ((size int) (cap int) (align int)) -> int
+  (if (or (<= size 0) (<= cap 0) (<= align 0) (> size cap))
+    -1
+    (let* ((cnt (/ cap size))
+           (best (/ cap cnt))
+           (rem (mod best align))
+           (res (- best rem)))
+      (if (< res 0) -1 res))))
+(export-c "w4c_div_chain" w4c-div-chain ((size i64) (cap i64) (align i64)) -> i64 :on-error -77)
+
+;; 10. Clamped divisor dividing a constant (Tier 2 POSIX/A64 via sole W2 preservation + cmov/csel zwalk + BigInt bounds).
+(def w4c-clamped-div ((base int) (delta int) (scale int)) -> int
+  (if (or (< base -9223372036854775808) (> base 9223372036854775807)
+          (< delta -9223372036854775808) (> delta 9223372036854775807)
+          (< scale -9223372036854775808) (> scale 9223372036854775807))
+    -1
+    (->>
+      (cond
+        ((< scale 10000) 10000)
+        ((> scale 1000000) 1000000)
+        (t scale))
+      (/ 100000000)
+      (+ delta)
+      (+ base))))
+(export-c "w4c_clamped_div" w4c-clamped-div ((base i64) (delta i64) (scale i64)) -> i64 :on-error -77)
+
+;; 11. Positive-guarded `/` + `mod` with third-arg divisor (Tier 1 all targets: ordered W2 + ccmp-i + rdx copy-alias).
+(def w4c-pos-div-t1 ((a int) (b int) (c int)) -> int
+  (if (or (<= a 0) (<= b 0) (<= c 0))
+    -1
+    (let ((q (/ a b)))
+      (mod q c))))
+(export-c "w4c_pos_div_t1" w4c-pos-div-t1 ((a i64) (b i64) (c i64)) -> i64 :on-error -77)
+
+;; 12. Validated helper with cold `(error "...")` string data inlined under caller `(> b 0)` guard (Tier 1 all targets).
+(def- w4c-checked-div ((a int) (b int)) -> int
+  (if (= b 0) (error "checked-div: division by zero") (/ a b)))
+
+(def w4c-checked-div-t1 ((a int) (b int)) -> int
+  (if (> b 0) (w4c-checked-div a b) 0))
+(export-c "w4c_checked_div_t1" w4c-checked-div-t1 ((a i64) (b i64)) -> i64 :on-error -77)
+
+;; 13. Cold-arm string comparison below `-2^60` (unreachable in 61-bit fixnum fast path, live in slow path -> Tier 1 all targets).
+(def w4c-cold-str-t1 ((x int)) -> int
+  (if (< x -1152921504606846976)
+    (if (equal x "cold-sentinel") 99 42)
+    x))
+(export-c "w4c_cold_str_t1" w4c-cold-str-t1 ((x i64)) -> i64 :on-error -77)
+
+;; 14. Negative control: foreign store BEFORE unprovable multiply overflow MUST decline to Tier 0 on all targets.
+(def w4c-neg-post-effect-ovf ((p int) (a int) (b int)) -> int (!ffi)
+  (if (= p 0)
+    -1
+    (progn
+      (ffi-write-i32 p 0 42)
+      (* a b))))
+(export-c "w4c_neg_post_effect_ovf" w4c-neg-post-effect-ovf ((p c-ptr) (a i64) (b i64)) -> i64 :on-error -77)

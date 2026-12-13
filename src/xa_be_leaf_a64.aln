@@ -486,14 +486,139 @@
 ;; True when x names an ordinary AArch64 GPR x0..x30 (register 31 is SP or XZR by encoding: never a chain link).
 (def xa-be-a64-leaf-gpr-p (x) (and (numberp x) (fx>= x 0) (fx<= x 30)))
 
+;; Inverse AArch64 condition code ("" for unknown).
+(def xa-be-a64-leaf-inv-cc (cc)
+  (cond
+    ((equal cc "eq") "ne") ((equal cc "ne") "eq")
+    ((equal cc "gt") "le") ((equal cc "le") "gt")
+    ((equal cc "ge") "lt") ((equal cc "lt") "ge")
+    ((equal cc "hi") "ls") ((equal cc "ls") "hi")
+    ((equal cc "hs") "lo") ((equal cc "lo") "hs")
+    ((equal cc "cs") "cc") ((equal cc "cc") "cs")
+    (t "")))
+
+;; True when AArch64 ordinary GPRs a and b (x0..x30, never reg 31 SP/XZR) hold the same value just after index p:
+;; equal, or a straight-line `mov-rr a b` / `mov-rr b a` reached with zero intervening labels or writes to either.
+(def xa-be-a64-leaf-same-val-p (code p a b)
+  (cond
+    ((not (and (xa-be-a64-leaf-gpr-p a) (xa-be-a64-leaf-gpr-p b))) nil)
+    ((equal a b) t)
+    ((fx< p 0) nil)
+    (t
+     (let ((ins (vec-ref code p)))
+       (cond
+         ((eq (car ins) 'lbl) nil)
+         ((or (equal ins (list 'mov-rr a b)) (equal ins (list 'mov-rr b a))) t)
+         ((or (xa-be-a64-leaf-writes-p ins a) (xa-be-a64-leaf-writes-p ins b)) nil)
+         (t (xa-be-a64-leaf-same-val-p code (fx- p 1) a b)))))))
+
+;; True when no instruction in index range [lo, hi) writes AArch64 GPR r.
+(def xa-be-a64-leaf-no-write-in (code lo hi r)
+  (cond
+    ((fx>= lo hi) t)
+    ((xa-be-a64-leaf-writes-p (vec-ref code lo) r) nil)
+    (t (xa-be-a64-leaf-no-write-in code (fx+ lo 1) hi r))))
+
+;; Reaching straight-line NZCV-defining instruction `(q . ins)` strictly before index p with ZERO intervening labels,
+;; branches, or NZCV writers, or nil.
+(def xa-be-a64-leaf-reach-nzcv-any (code p)
+  (xa-be-a64-leaf-rna-loop code (fx- p 1)))
+(def xa-be-a64-leaf-rna-loop (code q)
+  (if (fx< q 0)
+    nil
+    (let* ((ins (vec-ref code q)) (op (car ins)))
+      (cond
+        ((or (eq op 'lbl) (eq op 'ret) (not (null (xa-be-leaf-mir-br-lbl ins "aarch64")))) nil)
+        ((xa-be-a64-leaf-nzcv-may-write-p ins) (cons q ins))
+        (t (xa-be-a64-leaf-rna-loop code (fx- q 1)))))))
+
+;; True when 4-bit NZCV immediate `nzcv` (N=8, Z=4, C=2, V=1) satisfies AArch64 condition code `cc`.
+(def xa-be-a64-leaf-nzcv-sat-p (nzcv cc)
+  (let ((n (not (fx= (fxand nzcv 8) 0))) (z (not (fx= (fxand nzcv 4) 0)))
+        (c (not (fx= (fxand nzcv 2) 0))) (v (not (fx= (fxand nzcv 1) 0))))
+    (cond
+      ((equal cc "eq") z) ((equal cc "ne") (not z))
+      ((equal cc "le") (or z (not (eq n v)))) ((equal cc "gt") (and (not z) (eq n v)))
+      ((equal cc "lt") (not (eq n v))) ((equal cc "ge") (eq n v))
+      ((equal cc "ls") (or (not c) z)) ((equal cc "hi") (and c (not z)))
+      ((or (equal cc "lo") (equal cc "cc")) (not c))
+      ((or (equal cc "hs") (equal cc "cs")) c)
+      (t nil))))
+
+;; Extract the tested ordinary GPR (x0..x30, never reg 31 SP/XZR) of an AArch64 compare instruction `ti` (or nil).
+(def xa-be-a64-leaf-cmp-reg (ti)
+  (let* ((op (if (pairp ti) (car ti) nil))
+         (r (cond
+              ((xa-be-x64-leaf-in-p op '(cmp-i cmp-i12 cmn-i cmn-i12 ccmp-i)) (nth 1 ti))
+              ((and (eq op 'cmp-r) (equal (nth 2 ti) 31)) (nth 1 ti))
+              ((and (eq op 'cmp-r) (equal (nth 1 ti) 31)) (nth 2 ti))
+              (t nil))))
+    (if (xa-be-a64-leaf-gpr-p r) r nil)))
+
+;; True when reaching NZCV chain ending before `p` under condition `cc` (satisfied when `taken-p`, else falsified)
+;; proves 64-bit `cur != 0` at `p`: handles direct `cmp-i`/`cmn-i`/`cmp-r xzr` (with straight-line copy alias via
+;; `same-val-p`) AND peephole-fused `ccmp-i` chains (`cmp x0, #0; ccmp x1, #0, #4, gt; b.le exit` -> on fallthrough,
+;; `nzcv=4` satisfies `"le"`, proving BOTH `x1 > 0` AND `gt` held on `cmp x0, #0` -> `x0 > 0`).
+(def xa-be-a64-leaf-nz-at-p (code p cc taken-p cur fuel)
+  (if (fx<= fuel 0)
+    nil
+    (let* ((rf (xa-be-a64-leaf-reach-nzcv-any code p))
+           (q (if rf (car rf) -1)) (ti (if rf (cdr rf) nil))
+           (op (if ti (car ti) nil)))
+      (cond
+        ((null ti) nil)
+        ((and (eq op 'ccmp-i) (fx= (xa-list-len ti) 5) (xa-be-a64-leaf-gpr-p (nth 1 ti))
+              (numberp (nth 2 ti)) (fx>= (nth 2 ti) 0) (fx<= (nth 2 ti) 31)
+              (numberp (nth 3 ti)) (fx>= (nth 3 ti) 0) (fx<= (nth 3 ti) 15) (stringp (nth 4 ti)))
+         (let* ((r2 (nth 1 ti)) (imm2 (nth 2 ti)) (nzcv (nth 3 ti)) (cc1 (nth 4 ti))
+                (sat (xa-be-a64-leaf-nzcv-sat-p nzcv cc)))
+           ;; For fallthrough (`taken-p = nil`), `nzcv` must satisfy `cc` (so cc1=false would have branched away);
+           ;; for taken (`taken-p = t`), `nzcv` must falsify `cc` (so cc1=false would have fallen through).
+           ;; Unknown/alias condition codes (`mi`, `pl`, `vs`, `al`, `e`, ...) fail closed.
+           (if (and (xa-be-x64-leaf-in-p cc '("eq" "ne" "le" "gt" "lt" "ge" "ls" "hi" "lo" "cc" "hs" "cs"))
+                    (eq sat (not taken-p)))
+             (or (and (xa-be-a64-leaf-no-write-in code (fx+ q 1) p r2)
+                      (xa-be-a64-leaf-nz-bcond-p (list 'cmp-i r2 imm2) cc taken-p r2)
+                      (xa-be-a64-leaf-same-val-p code (fx- p 1) r2 cur))
+                 (and (xa-be-a64-leaf-no-write-in code (fx+ q 1) p cur)
+                      (xa-be-a64-leaf-nz-at-p code q cc1 t cur (fx- fuel 1))))
+             nil)))
+        (t
+         (let ((tr (xa-be-a64-leaf-cmp-reg ti)))
+           (and tr
+                (xa-be-a64-leaf-no-write-in code (fx+ q 1) p tr)
+                (xa-be-a64-leaf-nz-bcond-p ti cc taken-p tr)
+                (xa-be-a64-leaf-same-val-p code (fx- p 1) tr cur))))))))
+
+;; True when AArch64 `test-ins` feeding `bcond cc` (taken when `taken-p`, else fallthrough) proves 64-bit `cur != 0`:
+;; `cmp-i`/`cmp-i12`/`cmp-r cur xzr`, `cmn-i`/`cmn-i12` (comparing against negative immediate), or `cmp-r xzr cur`.
+(def xa-be-a64-leaf-nz-bcond-p (test-ins cc taken-p cur)
+  (if (null test-ins)
+    nil
+    (let ((ecc (if taken-p cc (xa-be-a64-leaf-inv-cc cc))) (op (car test-ins)))
+      (cond
+        ((or (and (eq op 'cmp-i) (equal (nth 1 test-ins) cur) (numberp (nth 2 test-ins)) (fx>= (nth 2 test-ins) 0) (fx<= (nth 2 test-ins) 4095))
+             (and (eq op 'cmp-i12) (equal (nth 1 test-ins) cur) (numberp (nth 2 test-ins)) (fx>= (nth 2 test-ins) 1) (fx<= (nth 2 test-ins) 4095))
+             (and (eq op 'cmp-r) (equal (nth 1 test-ins) cur) (equal (nth 2 test-ins) 31)))
+         (let ((c (cond ((eq op 'cmp-r) 0) ((eq op 'cmp-i12) (fx* (nth 2 test-ins) 4096)) (t (nth 2 test-ins)))))
+           (cond
+             ((equal ecc "ne") (fx= c 0))
+             ((or (equal ecc "gt") (equal ecc "hi")) (fx>= c 0))
+             ((or (equal ecc "ge") (equal ecc "hs") (equal ecc "cs")) (fx>= c 1))
+             ((equal ecc "lt") (fx= c 0))
+             (t nil))))
+        ((and (xa-be-x64-leaf-in-p op '(cmn-i cmn-i12)) (equal (nth 1 test-ins) cur)
+              (numberp (nth 2 test-ins)) (fx>= (nth 2 test-ins) 1) (fx<= (nth 2 test-ins) 4095))
+         (or (equal ecc "le") (equal ecc "lt")))
+        ((and (eq op 'cmp-r) (equal (nth 1 test-ins) 31) (equal (nth 2 test-ins) cur))
+         (xa-be-x64-leaf-in-p ecc '("ne" "gt" "lt" "lo" "cc")))
+        (t nil)))))
+
 ;; W1/W2 backward walk for the divisor of ONE AArch64 MIR division under that division's own witness w (Section 3.4
 ;; (a)/(d); Sol R2-H1). W1 `('w1 . u)`: every path must reach a materialization whose exact 64-bit word is u (a
 ;; `movz`/`movn` + `movk` chain or an `orr` bitmask with xzr; copy links only), never a zero test. W2: every path must
-;; reach a zero test whose nonzero edge leads to the division (the not-taken edge of `cbz cur` / adjacent
-;; `cmp cur, #0; b.eq`, the taken edge of `cbnz cur` / adjacent `cmp cur, #0; b.ne`), never a constant. Copy links are
-;; `mov-rr` and, ONLY under `('w2 . t)`, at most one `asr #3` = `sbfm cur, s, 3, 63` whose input s carries a MIR
-;; low3-zero proof on every path (`xa-be-a64-leaf-zwalk` from the tagged entry registers zin): `cbz x1, bail;
-;; asr x2, x1, #3; udiv x0, x0, x2` silently divides by zero for an unconstrained x1 = 1..7.
+;; reach a zero or ordered nonzero test whose nonzero edge leads to the division (`cbz`/`cbnz`, `tbz`/`tbnz` bit 63,
+;; or reaching `cmp-i`/`cmn-i`/`cmp-r xzr`/`ccmp-i` chain + `bcond`, with straight-line copy alias), never a constant.
 (def xa-be-a64-leaf-wwalk (code preds p cur sar-p w zin seen fuel)
   (cond
     ((or (fx< p 0) (fx<= fuel 0)) nil)
@@ -505,8 +630,9 @@
             (if (or (has seen l) (fx= p 0) (and (not (has preds l)) (fx< (xa-be-leaf-mir-fall-pred code p "aarch64") 0))) nil
               (xa-be-a64-leaf-wpreds code preds (if (has preds l) (get preds l) nil) (xa-be-leaf-mir-fall-pred code p "aarch64")
                 cur sar-p w zin (put seen l t) (fx- fuel 1)))))
-         ((and (xa-be-leaf-w2-p w) (eq op 'cbz) (equal (nth 1 ins) cur)) t)
-         ((and (xa-be-leaf-w2-p w) (eq op 'bcond) (equal (nth 1 ins) "eq") (fx> p 0) (equal (vec-ref code (fx- p 1)) (list 'cmp-i cur 0))) t)
+         ((and (xa-be-leaf-w2-p w) (eq op 'cbz) (xa-be-a64-leaf-same-val-p code (fx- p 1) (nth 1 ins) cur)) t)
+         ((and (xa-be-leaf-w2-p w) (eq op 'tbz) (equal (nth 2 ins) 63) (xa-be-a64-leaf-same-val-p code (fx- p 1) (nth 1 ins) cur)) t)
+         ((and (xa-be-leaf-w2-p w) (eq op 'bcond) (xa-be-a64-leaf-nz-at-p code p (nth 1 ins) nil cur 8)) t)
          ((and (eq op 'cbnz) (equal (nth 1 ins) cur)) nil)
          ((not (xa-be-a64-leaf-writes-p ins cur)) (xa-be-a64-leaf-wwalk code preds (fx- p 1) cur sar-p w zin seen (fx- fuel 1)))
          ((and (eq op 'mov-rr) (xa-be-a64-leaf-gpr-p (nth 2 ins)))
@@ -518,19 +644,23 @@
          ((xa-be-x64-leaf-in-p op '(movz movn movk orr-bm orr-bm0)) (xa-be-leaf-w1-word-ok-p (xa-be-a64-leaf-imm-word code p cur nil) w))
          (t nil))))))
 
-;; Every predecessor of a label must reach a witness: under W2 a `cbnz cur` or adjacent `cmp cur, #0; b.ne` edge is one;
-;; a `cbz cur` or `b.eq` edge into the label is rejected; other branches (and, under W1, every zero-test edge) and the
-;; fallthrough continue the walk.
+;; Every predecessor of a label must reach a witness: under W2 a `cbnz cur`, `tbnz cur #63`, or reaching nonzero
+;; `bcond` / `ccmp-i` chain edge is one; a `cbz cur` or zero-test `b.eq` edge into the label is rejected; other
+;; branches (and, under W1, every zero-test edge) and the fallthrough continue the walk.
 (def xa-be-a64-leaf-wpreds (code preds js fp cur sar-p w zin seen fuel)
   (cond
     ((null js) (if (fx>= fp 0) (xa-be-a64-leaf-wwalk code preds fp cur sar-p w zin seen fuel) t))
     (t
-     (let* ((j (car js)) (b (vec-ref code j)))
+     (let* ((j (car js)) (b (vec-ref code j))
+            (rf (if (eq (car b) 'bcond) (xa-be-a64-leaf-reach-nzcv-any code j) nil))
+            (ti (if rf (cdr rf) nil)))
        (and (cond
-              ((and (xa-be-leaf-w2-p w) (eq (car b) 'cbnz) (equal (nth 1 b) cur)) t)
-              ((and (xa-be-leaf-w2-p w) (eq (car b) 'bcond) (equal (nth 1 b) "ne") (fx> j 0) (equal (vec-ref code (fx- j 1)) (list 'cmp-i cur 0))) t)
+              ((and (xa-be-leaf-w2-p w) (eq (car b) 'cbnz) (xa-be-a64-leaf-same-val-p code (fx- j 1) (nth 1 b) cur)) t)
+              ((and (xa-be-leaf-w2-p w) (eq (car b) 'tbnz) (equal (nth 2 b) 63) (xa-be-a64-leaf-same-val-p code (fx- j 1) (nth 1 b) cur)) t)
+              ((and (xa-be-leaf-w2-p w) (eq (car b) 'bcond) (xa-be-a64-leaf-nz-at-p code j (nth 1 b) t cur 8)) t)
               ((and (eq (car b) 'cbz) (equal (nth 1 b) cur)) nil)
-              ((and (eq (car b) 'bcond) (equal (nth 1 b) "eq")) nil)
+              ((and (eq (car b) 'bcond) (equal (nth 1 b) "eq")
+                    (or (null ti) (eq (car ti) 'ccmp-i) (equal ti (list 'cmp-i cur 0)) (equal ti (list 'cmp-r cur 31)) (equal ti (list 'cmp-r 31 cur)))) nil)
               (t (xa-be-a64-leaf-wwalk code preds (fx- j 1) cur sar-p w zin seen fuel)))
             (xa-be-a64-leaf-wpreds code preds (cdr js) fp cur sar-p w zin seen fuel))))))
 
@@ -582,6 +712,9 @@
        (or (xa-be-a64-leaf-zwalk code preds q a zin seen h) (xa-be-a64-leaf-zwalk code preds q b zin seen h)))
       ((xa-be-x64-leaf-in-p op '(add-r sub-r orr-r eor-r))
        (and (xa-be-a64-leaf-zwalk code preds q a zin seen h) (xa-be-a64-leaf-zwalk code preds q b zin seen h)))
+      ((eq op 'csel)
+       (and (or (equal a 31) (xa-be-a64-leaf-zwalk code preds q a zin seen h))
+            (or (equal b 31) (xa-be-a64-leaf-zwalk code preds q b zin seen h))))
       ((xa-be-x64-leaf-in-p op '(add-r-lsl sub-r-lsl orr-r-lsl eor-r-lsl))
        (and (numberp (nth 4 ins)) (xa-be-a64-leaf-zwalk code preds q a zin seen h)
             (or (fx>= (nth 4 ins) 3) (xa-be-a64-leaf-zwalk code preds q b zin seen h))))
@@ -912,17 +1045,17 @@
 (def xa-be-a64-leaf-u-compile (lfn flbl c-sym ra-tgt)
   (let ((r (xa-be-a64-leaf-u-compile-plan lfn flbl c-sym ra-tgt nil))) (if (null r) nil (car r))))
 
-;; Clone + independent MIR checks (prefix classification for Tier 2, each division matched by its identity tag to the
-;; validator's per-division witness record in wits, with the tagged entry registers fixr seeding the low3-zero proof):
-;; `#(body tier used-cs spill h stk-desc)` with every division identity tag stripped for encoding, or nil.
+;; Clone + independent MIR checks: division witness proof FIRST (proving zero divide-by-zero), then prefix
+;; classification for Tier 2 (verified non-trapping sdiv/udiv stay replayable in PRE).
+;; Returns `#(body tier used-cs spill h stk-desc div-ok)` with every division identity tag stripped, or nil.
 (def xa-be-a64-leaf-u-clone-checked-ex (ir-h flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p spill-p wits)
   (let* ((ir (if (pairp ir-h) (car ir-h) nil)) (homes (if (pairp ir-h) (cdr ir-h) nil))
-         (r (if (null ir) nil (xa-be-a64-leaf-clone-u-ex ir flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p spill-p homes))))
-    (if (and (not (null r))
+         (r (if (null ir) nil (xa-be-a64-leaf-clone-u-ex ir flbl c-sym fixr ngpr nfpr ret-ty cs-p mem-p spill-p homes)))
+         (div-ok (and (not (null r)) (xa-be-a64-leaf-div-ok-p (vec-ref r 0) wits fixr))))
+    (if (and div-ok
              (or (pairp homes) (fx= (vec-ref r 1) 1)
-                 (xa-be-leaf-prefix-ok-p (xa-air-list-to-vec (vec-ref r 0)) "aarch64" (xa-be-leaf-bail-lbl c-sym)))
-             (xa-be-a64-leaf-div-ok-p (vec-ref r 0) wits fixr))
-      (vec (xa-be-leaf-strip-div-tags (vec-ref r 0) nil) (vec-ref r 1) (vec-ref r 2) (vec-ref r 3) (vec-ref r 4) homes)
+                 (xa-be-leaf-prefix-ok-ex2-p (xa-air-list-to-vec (vec-ref r 0)) "aarch64" (xa-be-leaf-bail-lbl c-sym) nil -256 0 nil t)))
+      (vec (xa-be-leaf-strip-div-tags (vec-ref r 0) nil) (vec-ref r 1) (vec-ref r 2) (vec-ref r 3) (vec-ref r 4) homes t)
       nil)))
 
 ;; Legacy 10-arg wrapper without spills or caller-stack homes.
@@ -945,7 +1078,9 @@
          (cls-list (if ok (xa-be-a64-classify-args ps td 0) nil))
          (has-stk-p (and ok (xa-be-leaf-cls-has-stack-p cls-list)))
          (u (if (and ok (or (not has-stk-p) (fx<= (xa-list-len ps) 10)))
-              (xa-be-leaf-unbox-air-wits-mod (car hit) (if (xa-be-leaf-fn-has-calls-p (car hit)) (xa-be-leaf-idx-fn-map idx) nil) ps rt)
+              (xa-be-leaf-unbox-air-wits-mod-data (car hit)
+                (if (xa-be-leaf-fn-has-calls-p (car hit)) (xa-be-leaf-idx-fn-map idx) nil)
+                ps rt (xa-be-leaf-idx-mod-data idx))
               nil)))
     (if (null u)
       nil
@@ -982,11 +1117,12 @@
          (stk-desc (if has-stk-p (xa-be-leaf-remap-stk-desc-body-ex (vec-ref r 5) delta body0 "aarch64" 16 (if raw-p (xa-be-leaf-bail-lbl c-sym) nil)) nil))
          (flo (fx- 0 (xa-be-leaf-desc-n desc)))
          (fhi (fx- 0 (fx+ cs-bytes (fx* 8 ns))))
+         (div-ok (and (fx> (vec-len r) 6) (vec-ref r 6)))
          (stk-ok (or (not has-stk-p)
                      (and (xa-be-leaf-desc-framed-p desc)
                           (xa-be-leaf-stk-desc-matches-cls-p stk-desc stk-cls tags)
-                          (xa-be-leaf-prefix-ok-ex-p (xa-air-list-to-vec body1) "aarch64"
-                            (if raw-p (xa-be-leaf-bail-lbl c-sym) nil) stk-desc flo fhi nil))))
+                          (xa-be-leaf-prefix-ok-ex2-p (xa-air-list-to-vec body1) "aarch64"
+                            (if raw-p (xa-be-leaf-bail-lbl c-sym) nil) stk-desc flo fhi nil div-ok))))
          (pack (cond ((not raw-p) nil)
                      (has-stk-p (reverse (xa-be-a64-leaf-tag-cls stk-cls tags nil)))
                      (t (reverse (xa-be-a64-leaf-tag-args eps 0 nil)))))

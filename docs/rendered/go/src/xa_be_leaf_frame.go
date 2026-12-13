@@ -2948,19 +2948,28 @@ func xaBeLeafAddrTagP(tags any) any {
 	}
 }
 
-// Clone the compiled body and run the independent MIR checks (prefix classification for Tier 2, division
-// reaching-definition / reaching-flag proof with each division matched by its identity tag to the validator's
-// per-division witness record in wits, the tagged entry registers fixr seeding the low3-zero proof): the clone result
-// `#(body tier cs spill h stk-desc)` with every division identity tag stripped for encoding, or nil.
+// Clone the compiled body and run the independent MIR checks: division reaching-definition / reaching-flag proof FIRST
+// (matching each division by its identity tag to the validator's per-division witness record in wits, proving zero
+// `#DE` on every path), then prefix classification for Tier 2 (verified non-trapping divisions are replayable in PRE).
+// Returns `#(body tier cs spill h stk-desc div-ok)` with every division identity tag stripped for encoding, or nil.
 func xaBeX64LeafUCloneCheckedEx(irH any, flbl any, cSym any, fixr any, win64P any, csP any, memP any, spillP any, wits any) any {
 	ir := func() any { if pairp(irH) { return alHead(irH) }; return nil }()
 	homes := func() any { if pairp(irH) { return alTail(irH) }; return nil }()
 	r := func() any { if (ir == nil) { return nil }; return xaBeX64LeafCloneUEx(ir, flbl, cSym, fixr, win64P, csP, memP, spillP, homes) }()
-	if ((!(r == nil)) &&
+	divOk := alAnd((!(r == nil)), func() any { return xaBeX64LeafDivOkP(alVecRef(r, 0), wits, fixr) })
+	if (alTruthy(divOk) &&
 		(pairp(homes) ||
 			(alVecRef(r, 1) == 1) ||
-			alTruthy(xaBeLeafPrefixOkP(xaAirListToVec(alVecRef(r, 0)), "x86-64", xaBeLeafBailLbl(cSym)))) &&
-		alTruthy(xaBeX64LeafDivOkP(alVecRef(r, 0), wits, fixr))) {
+			alTruthy(xaBeLeafPrefixOkEx2P(
+				xaAirListToVec(alVecRef(r, 0)),
+				"x86-64",
+				xaBeLeafBailLbl(cSym),
+				nil,
+				-4096,
+				0,
+				nil,
+				true,
+			)))) {
 		return []any{
 			xaBeLeafStripDivTags(alVecRef(r, 0), nil),
 			alVecRef(r, 1),
@@ -2968,6 +2977,7 @@ func xaBeX64LeafUCloneCheckedEx(irH any, flbl any, cSym any, fixr any, win64P an
 			alVecRef(r, 3),
 			alVecRef(r, 4),
 			homes,
+			true,
 		}
 	} else {
 		return nil
@@ -3009,11 +3019,12 @@ func xaBeX64LeafUTry(d any, flbl any, idx any, td any) any {
 	hasStkP := alAnd(ok, func() any { return xaBeLeafClsHasStackP(clsList) })
 	u := func() any {
 		if (alTruthy(ok) && ((!alTruthy(hasStkP)) || (xaListLen(params) <= 10))) {
-			return xaBeLeafUnboxAirWitsMod(
+			return xaBeLeafUnboxAirWitsModData(
 				alHead(hit),
 				func() any { if alTruthy(xaBeLeafFnHasCallsP(alHead(hit))) { return xaBeLeafIdxFnMap(idx) }; return nil }(),
 				params,
 				retTy,
+				xaBeLeafIdxModData(idx),
 			)
 		} else {
 			return nil
@@ -3134,6 +3145,7 @@ func xaBeX64LeafUAssemble(cSym any, params any, r any, td any, tags any, stkCls 
 	}()
 	flo := alWrap((0 - alWrap((alWrap((8 * k)) + xaBeLeafDescN(desc)))))
 	fhi := alWrap((0 - alWrap((8 * alWrap((k + ns))))))
+	divOk := alAnd((alLen(r) > 6), func() any { return alVecRef(r, 6) })
 	stkOk := alOr(
 		(!alTruthy(hasStkP)),
 		func() any {
@@ -3143,7 +3155,7 @@ func xaBeX64LeafUAssemble(cSym any, params any, r any, td any, tags any, stkCls 
 					return alAnd(
 						xaBeLeafStkDescMatchesClsP(stkDesc, stkCls, tags),
 						func() any {
-							return xaBeLeafPrefixOkExP(
+							return xaBeLeafPrefixOkEx2P(
 								xaAirListToVec(body1),
 								"x86-64",
 								func() any { if alTruthy(rawP) { return xaBeLeafBailLbl(cSym) }; return nil }(),
@@ -3151,6 +3163,7 @@ func xaBeX64LeafUAssemble(cSym any, params any, r any, td any, tags any, stkCls 
 								flo,
 								fhi,
 								win64P,
+								divOk,
 							)
 						},
 					)

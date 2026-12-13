@@ -205,15 +205,19 @@
        (let* ((self-only (and (pairp args) (equal (car args) "--self-test")))
               (dir (sh/mktemp-dir "leaf-qualify"))
               (dir-w4a3 (sh/mktemp-dir "leaf-qualify-w4a3"))
+              (dir-w4c (sh/mktemp-dir "leaf-qualify-w4c"))
               (src (q-kernels-from-script (q-script-path)))
               (w4a3-src (q-w4a3-src-path))
+              (w4c-src (q-w4c-src-path))
               (st0 (list 0 0))
               (st1a (if self-only st0 (q-matrix st0 comp od dd dir src (q-targets))))
               (st1 (if self-only st1a (q-gate-target-r15 st1a comp od dd dir src)))
               (st1b (if self-only st1 (q-w4a3-matrix st1 comp od dd dir-w4a3 w4a3-src (q-targets))))
-              (st2 (q-self-tests st1b comp od dd dir src)))
+              (st1c (if self-only st1b (q-w4c-matrix st1b comp od dd dir-w4c w4c-src (q-targets))))
+              (st2 (q-self-tests st1c comp od dd dir src)))
          (sh/rm-rf dir)
          (sh/rm-rf dir-w4a3)
+         (sh/rm-rf dir-w4c)
          (print (cat "=== qualify: PASS=" (str (nth 0 st2)) " FAIL=" (str (nth 1 st2)) " ==="))
          (if (fx= (nth 1 st2) 0) 0 1))))))
 
@@ -252,6 +256,40 @@
     (progn
       (print (cat "=== W4A3 " (car ts) " ==="))
       (q-w4a3-matrix-loop (q-gate-target st comp od dd dir src (car ts) (q-w4a3-want (car ts))) comp od dd dir src (cdr ts)))))
+
+;; Resolve Wave 4C fixture path relative to script anchor sp (repository root = dirname(dirname(qdir))).
+(def- q-w4c-from-script (sp) (!fs-ro !exec)
+  (let* ((qdir (sh/abs-path (sh/dirname sp)))
+         (root (sh/dirname (sh/dirname qdir))))
+    (cat root "/tests/multi_target/fixtures/leaf_cabi/pc_w4c.aln")))
+
+;; Resolve Wave 4C fixture path relative to the script's repository root (independent of CWD).
+(def- q-w4c-src-path () (!fs-ro !exec)
+  (let ((ov (sh/getenv "LEAF_W4C_SRC")))
+    (if (and (stringp ov) (fx> (len ov) 0)) ov (q-w4c-from-script (q-script-path)))))
+
+;; Expected tiers of Wave 4C fixture `pc_w4c.aln` across all 8 targets (ELF, Android ELF, COFF, Apple Mach-O x3).
+(def- q-w4c-want (target)
+  (let ((w64 (equal target "x86-64-pc-windows-msvc")))
+    (list (list "w4c_fsm_140" 1) (list "w4c_varint_dec" 1) (list "w4c_pkt_hdr_parse" 1)
+          (list "w4c_hash_chunk4" 1) (list "w4c_bigint_bounds" 1)
+          (list "w4c_add_bail" (if w64 0 2)) (list "w4c_sub_bail" (if w64 0 2))
+          (list "w4c_mul_bail" (if w64 0 2)) (list "w4c_div_bail" (if w64 0 2)) (list "w4c_mod_bail" (if w64 0 2))
+          (list "w4c_div_chain" (if w64 0 2)) (list "w4c_clamped_div" (if w64 0 2))
+          (list "w4c_pos_div_t1" 1) (list "w4c_checked_div_t1" 1) (list "w4c_cold_str_t1" 1)
+          (list "w4c_neg_post_effect_ovf" 0))))
+
+;; Qualify Wave 4C coverage-unlock leaves across all 8 targets (fails closed if fixture missing).
+(def- q-w4c-matrix (st comp od dd dir src ts) (!io !fs !fs-ro !exec)
+  (if (or (not (stringp src)) (not (sh/file-p src)))
+    (q-chk st (cat "W4C fixture missing (fail-closed): " (if (stringp src) src "<nil>")) nil)
+    (q-w4c-matrix-loop st comp od dd dir (sh/abs-path src) ts)))
+(def- q-w4c-matrix-loop (st comp od dd dir src ts) (!io !fs !fs-ro !exec)
+  (if (null ts)
+    st
+    (progn
+      (print (cat "=== W4C " (car ts) " ==="))
+      (q-w4c-matrix-loop (q-gate-target st comp od dd dir src (car ts) (q-w4c-want (car ts))) comp od dd dir src (cdr ts)))))
 
 ;; Parse `name=tier,name=tier` into `((name tier) ...)`.
 (def- q-parse-want (w) (q-parse-want-loop (s/split-char w ",") nil))
@@ -572,14 +610,18 @@
                     (equal (q-script-path-resolve "" abs-sp) abs-sp)
                     (equal (q-script-path-resolve "/ov/dir" abs-sp) "/ov/dir/qualify.aln")
                     (equal (q-script-path-resolve nil nil) "bench/leaf_cabi/qualify.aln"))))
-         (s0b (q-chk s0 "self-test w4a3: both kernels.aln and pc_w4a3.aln anchor from ALIEN_SCRIPT_PATH"
+         (s0b (q-chk s0 "self-test w4a3: kernels.aln, pc_w4a3.aln, and pc_w4c.aln anchor from ALIEN_SCRIPT_PATH"
                 (and (equal (q-kernels-from-script abs-sp) "/repo/bench/leaf_cabi/kernels.aln")
-                     (equal (q-w4a3-from-script abs-sp) "/repo/tests/multi_target/fixtures/leaf_cabi/pc_w4a3.aln"))))
+                     (equal (q-w4a3-from-script abs-sp) "/repo/tests/multi_target/fixtures/leaf_cabi/pc_w4a3.aln")
+                     (equal (q-w4c-from-script abs-sp) "/repo/tests/multi_target/fixtures/leaf_cabi/pc_w4c.aln"))))
          (wp (q-w4a3-src-path))
-         (s1 (q-chk s0b "self-test w4a3: pc_w4a3.aln resolves relative to script root" (and (stringp wp) (sh/file-p wp))))
+         (wc (q-w4c-src-path))
+         (s1 (q-chk s0b "self-test w4a3/w4c: pc_w4a3.aln and pc_w4c.aln resolve relative to script root"
+               (and (stringp wp) (sh/file-p wp) (stringp wc) (sh/file-p wc))))
          (bad (q-w4a3-matrix (list 0 0 'quiet) comp od dd dir (cat dir "/missing_pc_w4a3.aln") (q-targets)))
-         (s2 (q-chk s1 "self-test w4a3: q-w4a3-matrix fails closed on unresolved fixture path (never silently skips)"
-               (and (fx= (nth 0 bad) 0) (fx= (nth 1 bad) 1)))))
+         (badc (q-w4c-matrix (list 0 0 'quiet) comp od dd dir (cat dir "/missing_pc_w4c.aln") (q-targets)))
+         (s2 (q-chk s1 "self-test w4a3/w4c: matrices fail closed on unresolved fixture paths (never silently skip)"
+               (and (fx= (nth 0 bad) 0) (fx= (nth 1 bad) 1) (fx= (nth 0 badc) 0) (fx= (nth 1 badc) 1)))))
     (if (equal (sh/getenv "LEAF_QUALIFY_IN_OOR_TEST") "1")
       s2
       (let* ((bdir (sh/dirname comp))

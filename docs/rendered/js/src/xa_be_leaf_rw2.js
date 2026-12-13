@@ -123,7 +123,11 @@ function xaBeLeafRwTermBlkNs(ref, ns, tm) {
   }
 }
 
-/** True when block bn has no parameters and exactly one incoming reference, from block pb slot k. */
+/**
+ * True when block bn has no parameters and exactly one incoming reference, from block pb slot k (calls `refs-to`,
+ * which avoids an `order` scan for 0 or 1 distinct predecessor block while still scanning that predecessor's
+ * terminator and matching edges, and scans `order` on multi-pred joins).
+ */
 function xaBeLeafRwSingleEntryP(ref, bn, pb, k) {
   const b = xaBeLeafRwBlk(ref, bn);
   const rs = xaBeLeafRwRefsTo(ref, bn);

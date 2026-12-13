@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 80 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 89 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1328,14 +1328,288 @@ func xaBeA64LeafGprP(x any) any {
 	return (numberp(x) && (x >= 0) && (x <= 30))
 }
 
+// Inverse AArch64 condition code ("" for unknown).
+func xaBeA64LeafInvCc(cc any) any {
+	if alEqual(cc, "eq") {
+		return "ne"
+	} else if alEqual(cc, "ne") {
+		return "eq"
+	} else if alEqual(cc, "gt") {
+		return "le"
+	} else if alEqual(cc, "le") {
+		return "gt"
+	} else if alEqual(cc, "ge") {
+		return "lt"
+	} else if alEqual(cc, "lt") {
+		return "ge"
+	} else if alEqual(cc, "hi") {
+		return "ls"
+	} else if alEqual(cc, "ls") {
+		return "hi"
+	} else if alEqual(cc, "hs") {
+		return "lo"
+	} else if alEqual(cc, "lo") {
+		return "hs"
+	} else if alEqual(cc, "cs") {
+		return "cc"
+	} else if alEqual(cc, "cc") {
+		return "cs"
+	} else {
+		return ""
+	}
+}
+
+// True when AArch64 ordinary GPRs a and b (x0..x30, never reg 31 SP/XZR) hold the same value just after index p:
+// equal, or a straight-line `mov-rr a b` / `mov-rr b a` reached with zero intervening labels or writes to either.
+func xaBeA64LeafSameValP(code any, p any, a any, b any) any {
+	if (!(alTruthy(xaBeA64LeafGprP(a)) && alTruthy(xaBeA64LeafGprP(b)))) {
+		return nil
+	} else if alEqual(a, b) {
+		return true
+	} else if (p < 0) {
+		return nil
+	} else {
+		ins := alVecRef(code, p)
+		if alEq(alHead(ins), alSym("lbl")) {
+			return nil
+		} else if (alEqual(ins, []any{alSym("mov-rr"), a, b}) || alEqual(ins, []any{alSym("mov-rr"), b, a})) {
+			return true
+		} else if (alTruthy(xaBeA64LeafWritesP(ins, a)) || alTruthy(xaBeA64LeafWritesP(ins, b))) {
+			return nil
+		} else {
+			return xaBeA64LeafSameValP(code, alWrap((p - 1)), a, b)
+		}
+	}
+}
+
+// True when no instruction in index range [lo, hi) writes AArch64 GPR r.
+func xaBeA64LeafNoWriteIn(code any, lo any, hi any, r any) any {
+	if (lo >= hi) {
+		return true
+	} else if alTruthy(xaBeA64LeafWritesP(alVecRef(code, lo), r)) {
+		return nil
+	} else {
+		return xaBeA64LeafNoWriteIn(code, alWrap((lo + 1)), hi, r)
+	}
+}
+
+// Reaching straight-line NZCV-defining instruction `(q . ins)` strictly before index p with ZERO intervening labels,
+// branches, or NZCV writers, or nil.
+func xaBeA64LeafReachNzcvAny(code any, p any) any {
+	return xaBeA64LeafRnaLoop(code, alWrap((p - 1)))
+}
+
+func xaBeA64LeafRnaLoop(code any, q any) any {
+	if (q < 0) {
+		return nil
+	} else {
+		ins := alVecRef(code, q)
+		op := alHead(ins)
+		if (alEq(op, alSym("lbl")) ||
+			alEq(op, alSym("ret")) ||
+			(!(xaBeLeafMirBrLbl(ins, "aarch64") == nil))) {
+			return nil
+		} else if alTruthy(xaBeA64LeafNzcvMayWriteP(ins)) {
+			return alCons(q, ins)
+		} else {
+			return xaBeA64LeafRnaLoop(code, alWrap((q - 1)))
+		}
+	}
+}
+
+// True when 4-bit NZCV immediate `nzcv` (N=8, Z=4, C=2, V=1) satisfies AArch64 condition code `cc`.
+func xaBeA64LeafNzcvSatP(nzcv any, cc any) any {
+	n := (!((nzcv & 8) == 0))
+	z := (!((nzcv & 4) == 0))
+	c := (!((nzcv & 2) == 0))
+	v := (!((nzcv & 1) == 0))
+	if alEqual(cc, "eq") {
+		return z
+	} else if alEqual(cc, "ne") {
+		return (!alTruthy(z))
+	} else if alEqual(cc, "le") {
+		return alOr(z, func() any { return (!(alEq(n, v))) })
+	} else if alEqual(cc, "gt") {
+		return ((!alTruthy(z)) && alEq(n, v))
+	} else if alEqual(cc, "lt") {
+		return (!(alEq(n, v)))
+	} else if alEqual(cc, "ge") {
+		return alEq(n, v)
+	} else if alEqual(cc, "ls") {
+		return alOr((!alTruthy(c)), func() any { return z })
+	} else if alEqual(cc, "hi") {
+		return alAnd(c, func() any { return (!alTruthy(z)) })
+	} else if (alEqual(cc, "lo") || alEqual(cc, "cc")) {
+		return (!alTruthy(c))
+	} else if (alEqual(cc, "hs") || alEqual(cc, "cs")) {
+		return c
+	} else {
+		return nil
+	}
+}
+
+// Extract the tested ordinary GPR (x0..x30, never reg 31 SP/XZR) of an AArch64 compare instruction `ti` (or nil).
+func xaBeA64LeafCmpReg(ti any) any {
+	op := func() any { if pairp(ti) { return alHead(ti) }; return nil }()
+	r := func() any {
+		if alTruthy(xaBeX64LeafInP(
+			op,
+			[]any{alSym("cmp-i"), alSym("cmp-i12"), alSym("cmn-i"), alSym("cmn-i12"), alSym("ccmp-i")},
+		)) {
+			return nth(1, ti)
+		} else if (alEq(op, alSym("cmp-r")) && alEqual(nth(2, ti), 31)) {
+			return nth(1, ti)
+		} else if (alEq(op, alSym("cmp-r")) && alEqual(nth(1, ti), 31)) {
+			return nth(2, ti)
+		} else {
+			return nil
+		}
+	}()
+	if alTruthy(xaBeA64LeafGprP(r)) {
+		return r
+	} else {
+		return nil
+	}
+}
+
+// True when reaching NZCV chain ending before `p` under condition `cc` (satisfied when `taken-p`, else falsified)
+// proves 64-bit `cur != 0` at `p`: handles direct `cmp-i`/`cmn-i`/`cmp-r xzr` (with straight-line copy alias via
+// `same-val-p`) AND peephole-fused `ccmp-i` chains (`cmp x0, #0; ccmp x1, #0, #4, gt; b.le exit` -> on fallthrough,
+// `nzcv=4` satisfies `"le"`, proving BOTH `x1 > 0` AND `gt` held on `cmp x0, #0` -> `x0 > 0`).
+func xaBeA64LeafNzAtP(code any, p any, cc any, takenP any, cur any, fuel any) any {
+	if (fuel <= 0) {
+		return nil
+	} else {
+		rf := xaBeA64LeafReachNzcvAny(code, p)
+		q := func() any { if alTruthy(rf) { return alHead(rf) }; return -1 }()
+		ti := func() any { if alTruthy(rf) { return alTail(rf) }; return nil }()
+		op := func() any { if alTruthy(ti) { return alHead(ti) }; return nil }()
+		if (ti == nil) {
+			return nil
+		} else if (alEq(op, alSym("ccmp-i")) &&
+			(xaListLen(ti) == 5) &&
+			alTruthy(xaBeA64LeafGprP(nth(1, ti))) &&
+			numberp(nth(2, ti)) &&
+			(nth(2, ti) >= 0) &&
+			(nth(2, ti) <= 31) &&
+			numberp(nth(3, ti)) &&
+			(nth(3, ti) >= 0) &&
+			(nth(3, ti) <= 15) &&
+			stringp(nth(4, ti))) {
+			r2 := nth(1, ti)
+			imm2 := nth(2, ti)
+			nzcv := nth(3, ti)
+			cc1 := nth(4, ti)
+			sat := xaBeA64LeafNzcvSatP(nzcv, cc)
+			if (alTruthy(xaBeX64LeafInP(
+					cc,
+					[]any{"eq", "ne", "le", "gt", "lt", "ge", "ls", "hi", "lo", "cc", "hs", "cs"},
+				)) &&
+				alEq(sat, (!alTruthy(takenP)))) {
+				return alOr(
+					alAnd(
+						xaBeA64LeafNoWriteIn(code, alWrap((q + 1)), p, r2),
+						func() any {
+							return alAnd(
+								xaBeA64LeafNzBcondP([]any{alSym("cmp-i"), r2, imm2}, cc, takenP, r2),
+								func() any {
+									return xaBeA64LeafSameValP(code, alWrap((p - 1)), r2, cur)
+								},
+							)
+						},
+					),
+					func() any {
+						return alAnd(
+							xaBeA64LeafNoWriteIn(code, alWrap((q + 1)), p, cur),
+							func() any {
+								return xaBeA64LeafNzAtP(code, q, cc1, true, cur, alWrap((fuel - 1)))
+							},
+						)
+					},
+				)
+			} else {
+				return nil
+			}
+		} else {
+			tr := xaBeA64LeafCmpReg(ti)
+			return alAnd(
+				tr,
+				func() any {
+					return alAnd(
+						xaBeA64LeafNoWriteIn(code, alWrap((q + 1)), p, tr),
+						func() any {
+							return alAnd(
+								xaBeA64LeafNzBcondP(ti, cc, takenP, tr),
+								func() any {
+									return xaBeA64LeafSameValP(code, alWrap((p - 1)), tr, cur)
+								},
+							)
+						},
+					)
+				},
+			)
+		}
+	}
+}
+
+// True when AArch64 `test-ins` feeding `bcond cc` (taken when `taken-p`, else fallthrough) proves 64-bit `cur != 0`:
+// `cmp-i`/`cmp-i12`/`cmp-r cur xzr`, `cmn-i`/`cmn-i12` (comparing against negative immediate), or `cmp-r xzr cur`.
+func xaBeA64LeafNzBcondP(testIns any, cc any, takenP any, cur any) any {
+	if (testIns == nil) {
+		return nil
+	} else {
+		ecc := func() any { if alTruthy(takenP) { return cc }; return xaBeA64LeafInvCc(cc) }()
+		op := alHead(testIns)
+		if ((alEq(op, alSym("cmp-i")) &&
+				alEqual(nth(1, testIns), cur) &&
+				numberp(nth(2, testIns)) &&
+				(nth(2, testIns) >= 0) &&
+				(nth(2, testIns) <= 4095)) ||
+			(alEq(op, alSym("cmp-i12")) &&
+				alEqual(nth(1, testIns), cur) &&
+				numberp(nth(2, testIns)) &&
+				(nth(2, testIns) >= 1) &&
+				(nth(2, testIns) <= 4095)) ||
+			(alEq(op, alSym("cmp-r")) && alEqual(nth(1, testIns), cur) && alEqual(nth(2, testIns), 31))) {
+			c := func() any {
+				if alEq(op, alSym("cmp-r")) {
+					return 0
+				} else if alEq(op, alSym("cmp-i12")) {
+					return alWrap((nth(2, testIns) * 4096))
+				} else {
+					return nth(2, testIns)
+				}
+			}()
+			if alEqual(ecc, "ne") {
+				return (c == 0)
+			} else if (alEqual(ecc, "gt") || alEqual(ecc, "hi")) {
+				return (c >= 0)
+			} else if (alEqual(ecc, "ge") || alEqual(ecc, "hs") || alEqual(ecc, "cs")) {
+				return (c >= 1)
+			} else if alEqual(ecc, "lt") {
+				return (c == 0)
+			} else {
+				return nil
+			}
+		} else if (alTruthy(xaBeX64LeafInP(op, []any{alSym("cmn-i"), alSym("cmn-i12")})) &&
+			alEqual(nth(1, testIns), cur) &&
+			numberp(nth(2, testIns)) &&
+			(nth(2, testIns) >= 1) &&
+			(nth(2, testIns) <= 4095)) {
+			return (alEqual(ecc, "le") || alEqual(ecc, "lt"))
+		} else if (alEq(op, alSym("cmp-r")) && alEqual(nth(1, testIns), 31) && alEqual(nth(2, testIns), cur)) {
+			return xaBeX64LeafInP(ecc, []any{"ne", "gt", "lt", "lo", "cc"})
+		} else {
+			return nil
+		}
+	}
+}
+
 // W1/W2 backward walk for the divisor of ONE AArch64 MIR division under that division's own witness w (Section 3.4
 // (a)/(d); Sol R2-H1). W1 `('w1 . u)`: every path must reach a materialization whose exact 64-bit word is u (a
 // `movz`/`movn` + `movk` chain or an `orr` bitmask with xzr; copy links only), never a zero test. W2: every path must
-// reach a zero test whose nonzero edge leads to the division (the not-taken edge of `cbz cur` / adjacent
-// `cmp cur, #0; b.eq`, the taken edge of `cbnz cur` / adjacent `cmp cur, #0; b.ne`), never a constant. Copy links are
-// `mov-rr` and, ONLY under `('w2 . t)`, at most one `asr #3` = `sbfm cur, s, 3, 63` whose input s carries a MIR
-// low3-zero proof on every path (`xa-be-a64-leaf-zwalk` from the tagged entry registers zin): `cbz x1, bail;
-// asr x2, x1, #3; udiv x0, x0, x2` silently divides by zero for an unconstrained x1 = 1..7.
+// reach a zero or ordered nonzero test whose nonzero edge leads to the division (`cbz`/`cbnz`, `tbz`/`tbnz` bit 63,
+// or reaching `cmp-i`/`cmn-i`/`cmp-r xzr`/`ccmp-i` chain + `bcond`, with straight-line copy alias), never a constant.
 func xaBeA64LeafWwalk(code any, preds any, p any, cur any, sarP any, w any, zin any, seen any, fuel any) any {
 	if ((p < 0) || (fuel <= 0)) {
 		return nil
@@ -1362,13 +1636,18 @@ func xaBeA64LeafWwalk(code any, preds any, p any, cur any, sarP any, w any, zin 
 					alWrap((fuel - 1)),
 				)
 			}
-		} else if (alTruthy(xaBeLeafW2P(w)) && alEq(op, alSym("cbz")) && alEqual(nth(1, ins), cur)) {
+		} else if (alTruthy(xaBeLeafW2P(w)) &&
+			alEq(op, alSym("cbz")) &&
+			alTruthy(xaBeA64LeafSameValP(code, alWrap((p - 1)), nth(1, ins), cur))) {
+			return true
+		} else if (alTruthy(xaBeLeafW2P(w)) &&
+			alEq(op, alSym("tbz")) &&
+			alEqual(nth(2, ins), 63) &&
+			alTruthy(xaBeA64LeafSameValP(code, alWrap((p - 1)), nth(1, ins), cur))) {
 			return true
 		} else if (alTruthy(xaBeLeafW2P(w)) &&
 			alEq(op, alSym("bcond")) &&
-			alEqual(nth(1, ins), "eq") &&
-			(p > 0) &&
-			alEqual(alVecRef(code, alWrap((p - 1))), []any{alSym("cmp-i"), cur, 0})) {
+			alTruthy(xaBeA64LeafNzAtP(code, p, nth(1, ins), nil, cur, 8))) {
 			return true
 		} else if (alEq(op, alSym("cbnz")) && alEqual(nth(1, ins), cur)) {
 			return nil
@@ -1417,9 +1696,9 @@ func xaBeA64LeafWwalk(code any, preds any, p any, cur any, sarP any, w any, zin 
 	}
 }
 
-// Every predecessor of a label must reach a witness: under W2 a `cbnz cur` or adjacent `cmp cur, #0; b.ne` edge is one;
-// a `cbz cur` or `b.eq` edge into the label is rejected; other branches (and, under W1, every zero-test edge) and the
-// fallthrough continue the walk.
+// Every predecessor of a label must reach a witness: under W2 a `cbnz cur`, `tbnz cur #63`, or reaching nonzero
+// `bcond` / `ccmp-i` chain edge is one; a `cbz cur` or zero-test `b.eq` edge into the label is rejected; other
+// branches (and, under W1, every zero-test edge) and the fallthrough continue the walk.
 func xaBeA64LeafWpreds(code any, preds any, js any, fp any, cur any, sarP any, w any, zin any, seen any, fuel any) any {
 	if (js == nil) {
 		if (fp >= 0) {
@@ -1430,19 +1709,32 @@ func xaBeA64LeafWpreds(code any, preds any, js any, fp any, cur any, sarP any, w
 	} else {
 		j := alHead(js)
 		b := alVecRef(code, j)
+		rf := func() any { if alEq(alHead(b), alSym("bcond")) { return xaBeA64LeafReachNzcvAny(code, j) }; return nil }()
+		ti := func() any { if alTruthy(rf) { return alTail(rf) }; return nil }()
 		return alAnd(
 			func() any {
-				if (alTruthy(xaBeLeafW2P(w)) && alEq(alHead(b), alSym("cbnz")) && alEqual(nth(1, b), cur)) {
+				if (alTruthy(xaBeLeafW2P(w)) &&
+					alEq(alHead(b), alSym("cbnz")) &&
+					alTruthy(xaBeA64LeafSameValP(code, alWrap((j - 1)), nth(1, b), cur))) {
+					return true
+				} else if (alTruthy(xaBeLeafW2P(w)) &&
+					alEq(alHead(b), alSym("tbnz")) &&
+					alEqual(nth(2, b), 63) &&
+					alTruthy(xaBeA64LeafSameValP(code, alWrap((j - 1)), nth(1, b), cur))) {
 					return true
 				} else if (alTruthy(xaBeLeafW2P(w)) &&
 					alEq(alHead(b), alSym("bcond")) &&
-					alEqual(nth(1, b), "ne") &&
-					(j > 0) &&
-					alEqual(alVecRef(code, alWrap((j - 1))), []any{alSym("cmp-i"), cur, 0})) {
+					alTruthy(xaBeA64LeafNzAtP(code, j, nth(1, b), true, cur, 8))) {
 					return true
 				} else if (alEq(alHead(b), alSym("cbz")) && alEqual(nth(1, b), cur)) {
 					return nil
-				} else if (alEq(alHead(b), alSym("bcond")) && alEqual(nth(1, b), "eq")) {
+				} else if (alEq(alHead(b), alSym("bcond")) &&
+					alEqual(nth(1, b), "eq") &&
+					((ti == nil) ||
+						alEq(alHead(ti), alSym("ccmp-i")) ||
+						alEqual(ti, []any{alSym("cmp-i"), cur, 0}) ||
+						alEqual(ti, []any{alSym("cmp-r"), cur, 31}) ||
+						alEqual(ti, []any{alSym("cmp-r"), 31, cur}))) {
 					return nil
 				} else {
 					return xaBeA64LeafWwalk(code, preds, alWrap((j - 1)), cur, sarP, w, zin, seen, fuel)
@@ -1587,6 +1879,13 @@ func xaBeA64LeafZdef(code any, preds any, p any, ins any, op any, r any, zin any
 			xaBeA64LeafZwalk(code, preds, q, a, zin, seen, h),
 			func() any {
 				return xaBeA64LeafZwalk(code, preds, q, b, zin, seen, h)
+			},
+		)
+	} else if alEq(op, alSym("csel")) {
+		return alAnd(
+			alOr(alEqual(a, 31), func() any { return xaBeA64LeafZwalk(code, preds, q, a, zin, seen, h) }),
+			func() any {
+				return alOr(alEqual(b, 31), func() any { return xaBeA64LeafZwalk(code, preds, q, b, zin, seen, h) })
 			},
 		)
 	} else if alTruthy(xaBeX64LeafInP(
@@ -2464,18 +2763,27 @@ func xaBeA64LeafUCompile(lfn any, flbl any, cSym any, raTgt any) any {
 	}
 }
 
-// Clone + independent MIR checks (prefix classification for Tier 2, each division matched by its identity tag to the
-// validator's per-division witness record in wits, with the tagged entry registers fixr seeding the low3-zero proof):
-// `#(body tier used-cs spill h stk-desc)` with every division identity tag stripped for encoding, or nil.
+// Clone + independent MIR checks: division witness proof FIRST (proving zero divide-by-zero), then prefix
+// classification for Tier 2 (verified non-trapping sdiv/udiv stay replayable in PRE).
+// Returns `#(body tier used-cs spill h stk-desc div-ok)` with every division identity tag stripped, or nil.
 func xaBeA64LeafUCloneCheckedEx(irH any, flbl any, cSym any, fixr any, ngpr any, nfpr any, retTy any, csP any, memP any, spillP any, wits any) any {
 	ir := func() any { if pairp(irH) { return alHead(irH) }; return nil }()
 	homes := func() any { if pairp(irH) { return alTail(irH) }; return nil }()
 	r := func() any { if (ir == nil) { return nil }; return xaBeA64LeafCloneUEx(ir, flbl, cSym, fixr, ngpr, nfpr, retTy, csP, memP, spillP, homes) }()
-	if ((!(r == nil)) &&
+	divOk := alAnd((!(r == nil)), func() any { return xaBeA64LeafDivOkP(alVecRef(r, 0), wits, fixr) })
+	if (alTruthy(divOk) &&
 		(pairp(homes) ||
 			(alVecRef(r, 1) == 1) ||
-			alTruthy(xaBeLeafPrefixOkP(xaAirListToVec(alVecRef(r, 0)), "aarch64", xaBeLeafBailLbl(cSym)))) &&
-		alTruthy(xaBeA64LeafDivOkP(alVecRef(r, 0), wits, fixr))) {
+			alTruthy(xaBeLeafPrefixOkEx2P(
+				xaAirListToVec(alVecRef(r, 0)),
+				"aarch64",
+				xaBeLeafBailLbl(cSym),
+				nil,
+				-256,
+				0,
+				nil,
+				true,
+			)))) {
 		return []any{
 			xaBeLeafStripDivTags(alVecRef(r, 0), nil),
 			alVecRef(r, 1),
@@ -2483,6 +2791,7 @@ func xaBeA64LeafUCloneCheckedEx(irH any, flbl any, cSym any, fixr any, ngpr any,
 			alVecRef(r, 3),
 			alVecRef(r, 4),
 			homes,
+			true,
 		}
 	} else {
 		return nil
@@ -2547,11 +2856,12 @@ func xaBeA64LeafUTryTd(d any, flbl any, idx any, td any) any {
 	hasStkP := alAnd(ok, func() any { return xaBeLeafClsHasStackP(clsList) })
 	u := func() any {
 		if (alTruthy(ok) && ((!alTruthy(hasStkP)) || (xaListLen(ps) <= 10))) {
-			return xaBeLeafUnboxAirWitsMod(
+			return xaBeLeafUnboxAirWitsModData(
 				alHead(hit),
 				func() any { if alTruthy(xaBeLeafFnHasCallsP(alHead(hit))) { return xaBeLeafIdxFnMap(idx) }; return nil }(),
 				ps,
 				rt,
+				xaBeLeafIdxModData(idx),
 			)
 		} else {
 			return nil
@@ -2677,6 +2987,7 @@ func xaBeA64LeafUAssemble(cSym any, ps any, r any, tags any, stkCls any) any {
 	}()
 	flo := alWrap((0 - xaBeLeafDescN(desc)))
 	fhi := alWrap((0 - alWrap((csBytes + alWrap((8 * ns))))))
+	divOk := alAnd((alLen(r) > 6), func() any { return alVecRef(r, 6) })
 	stkOk := alOr(
 		(!alTruthy(hasStkP)),
 		func() any {
@@ -2686,7 +2997,7 @@ func xaBeA64LeafUAssemble(cSym any, ps any, r any, tags any, stkCls any) any {
 					return alAnd(
 						xaBeLeafStkDescMatchesClsP(stkDesc, stkCls, tags),
 						func() any {
-							return xaBeLeafPrefixOkExP(
+							return xaBeLeafPrefixOkEx2P(
 								xaAirListToVec(body1),
 								"aarch64",
 								func() any { if alTruthy(rawP) { return xaBeLeafBailLbl(cSym) }; return nil }(),
@@ -2694,6 +3005,7 @@ func xaBeA64LeafUAssemble(cSym any, ps any, r any, tags any, stkCls any) any {
 								flo,
 								fhi,
 								nil,
+								divOk,
 							)
 						},
 					)

@@ -3010,14 +3010,15 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       u_irs
     );
   } else {
-    const auto exp_ir = xa_be_x64_emit_export_c_tramps_td(
+    const auto exp_ir = xa_be_x64_emit_export_c_tramps_td_data(
       exps,
       lib_pfx,
       tgt_desc,
       fn_lbl_map,
       lib_p,
       xa_air_mod_funcs(lmod1),
-      u_irs
+      u_irs,
+      xa_air_mod_data(lmod1)
     );
     const auto cb_ir = xa_be_x64_emit_callback_tramps(
       xa_obj_norm_cbs_for_x64_loop(cbs, nullptr),
@@ -3590,7 +3591,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       u_irs
     );
   } else {
-    const auto exp_idx = al_if((al_truthy(lib_p) && al_is_pair(exps)), [&]() { return xa_be_a64_leaf_index(xa_air_mod_funcs(lmod1), u_irs, AlMap{}); }, [&]() { return nullptr; });
+    const auto exp_idx0 = al_if((al_truthy(lib_p) && al_is_pair(exps)), [&]() { return xa_be_a64_leaf_index(xa_air_mod_funcs(lmod1), u_irs, AlMap{}); }, [&]() { return nullptr; });
+    const auto exp_md = al_if((al_truthy(exp_idx0) && al_is_pair(xa_air_mod_data(lmod1))), [&]() { return xa_be_leaf_mod_data_pack(xa_air_mod_data(lmod1)); }, [&]() { return nullptr; });
+    const auto exp_idx = al_if((al_truthy(exp_idx0) && al_truthy(exp_md)), [&]() { return al_put(exp_idx0, al_sym("xa-leaf-mod-data"), exp_md); }, [&]() { return exp_idx0; });
     const auto exp_ir = xa_obj_a64_emit_tramps_indexed(
       exps,
       lib_pfx,

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 87 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 91 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1439,20 +1439,122 @@ export function xaBeLeafStChain(nb: unknown, ni: unknown): unknown {
   return xaBeLeafStUnify(xaBeLeafStChainSrc(nb, ni), [cons("x", "i64")], "i64");
 }
 
+/**
+ * Wave 4C post-unbox size-cap helpers: `k` data-dependent non-collapsible `br` steps (`2k + 1` live blocks) and
+ * `n` live chained `l.add` instructions (`n + 2` live AIR-L insts in 1 block).
+ */
+export function xaBeLeafStBrchainSrc(k: unknown): unknown {
+  return ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x))" + " (jump b0))" + xaBeLeafStBrchainBlks(0n, k, "") + "))");
+}
+
+export function xaBeLeafStBrchainBlks(i: unknown, k: unknown, acc: unknown): unknown {
+  if ((i >= k)) {
+    return (acc + " (block b" + al_str(i) + " () (ret x))");
+  } else {
+    return xaBeLeafStBrchainBlks(al_wrap((i + 1n)), k, (acc + " (block b" + al_str(i) + " () (= (c" + al_str(i) + " b1) (l.eq w (i " + al_str(al_wrap((al_wrap((i + 1n)) * 8n))) + ")))" + " (br c" + al_str(i) + " t" + al_str(i) + " b" + al_str(al_wrap((i + 1n))) + "))" + " (block t" + al_str(i) + " () (= (r" + al_str(i) + " val) (h.const (i " + al_str(i) + "))) (ret r" + al_str(i) + "))"));
+  }
+}
+
+export function xaBeLeafStLiveinstSrc(n: unknown): unknown {
+  return ("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (a0 i64) (l.val.bits x))" + xaBeLeafStLiveAdds(1n, n, "") + " (= (r val) (l.fix.word a" + al_str(n) + ")) (ret r))))");
+}
+
+export function xaBeLeafStLiveAdds(i: unknown, n: unknown, acc: unknown): unknown {
+  if ((i > n)) {
+    return acc;
+  } else {
+    return xaBeLeafStLiveAdds(al_wrap((i + 1n)), n, (acc + " (= (a" + al_str(i) + " i64) (l.add a" + al_str(al_wrap((i - 1n))) + " (i 8)))"));
+  }
+}
+
 export function xaBeLeafStSizeCases(): unknown {
   const c96 = xaBeLeafStChain(96n, 0n);
   const f97 = xaBeLeafStFn(xaBeLeafStChainSrc(97n, 0n), "");
+  const f513 = xaBeLeafStFn(xaBeLeafStChainSrc(513n, 0n), "");
+  const mdStrMod = tail(xaAirParseStr("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))"));
+  const mdStrFn = head(xaAirModFuncs(mdStrMod));
+  const mdStrMd = xaBeLeafModDataPack(xaAirModData(mdStrMod));
+  const mdLiveMod = tail(xaAirParseStr("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret k))))"));
+  const mdLiveFn = head(xaAirModFuncs(mdLiveMod));
+  const mdLiveMd = xaBeLeafModDataPack(xaAirModData(mdLiveMod));
+  const c512 = xaBeLeafStChain(512n, 0n);
+  const mref = (
+    pairp(c512)
+      ? xaBeLeafUbReplay(
+        xaBeLeafRwOfFn(xaBeLeafStFn(xaBeLeafStChainSrc(512n, 0n), ""), [cons("x", "i64")], "i64"),
+        nth(2n, c512)
+      )
+      : null
+  );
   return [
     ["r2-cap-96-blocks-accepted", pairp(c96), true],
-    ["r2-cap-97-blocks-declines", xaBeLeafStChain(97n, 0n), null],
-    ["r2-cap-640-insts-accepted", pairp(xaBeLeafStChain(2n, 639n)), true],
-    ["r2-cap-641-insts-declines", xaBeLeafStChain(2n, 640n), null],
+    ["w4c-cap-pre-512-blocks-collapses-accepted", pairp(c512), true],
+    [
+      "w4c-cap-pre-512-idx-clean",
+      (
+        mapp(mref) &&
+        (
+          al_bool((xaListLen((mref.get("order") ?? null)) === 1n)) &&
+          al_bool((al_len((mref.get("pc") ?? null)) === 0n))
+        )
+      ),
+      true
+    ],
+    ["w4c-cap-pre-513-blocks-declines", xaBeLeafStChain(513n, 0n), null],
+    ["w4c-cap-pre-2560-insts-dce-accepted", pairp(xaBeLeafStChain(2n, 2559n)), true],
+    ["w4c-cap-pre-2561-insts-declines", xaBeLeafStChain(2n, 2560n), null],
+    [
+      "w4c-cap-post-95-live-blocks-accepted",
+      pairp(xaBeLeafStUnify(xaBeLeafStBrchainSrc(47n), [cons("x", "i64")], "i64")),
+      true
+    ],
+    [
+      "w4c-cap-post-97-live-blocks-declines",
+      xaBeLeafStUnify(xaBeLeafStBrchainSrc(48n), [cons("x", "i64")], "i64"),
+      null
+    ],
+    [
+      "w4c-cap-post-630-live-insts-accepted",
+      pairp(xaBeLeafStUnify(xaBeLeafStLiveinstSrc(630n), [cons("x", "i64")], "i64")),
+      true
+    ],
+    [
+      "w4c-cap-post-641-live-insts-declines",
+      xaBeLeafStUnify(xaBeLeafStLiveinstSrc(641n), [cons("x", "i64")], "i64"),
+      null
+    ],
+    [
+      "w4c-r3-dead-nonbigint-data-accepted",
+      pairp(xaBeLeafUnifyData(mdStrFn, [cons("x", "i64")], "i64", mdStrMd)),
+      true
+    ],
+    [
+      "w4c-r3-live-nonbigint-data-declines",
+      xaBeLeafUnifyData(mdLiveFn, [cons("x", "i64")], "i64", mdLiveMd),
+      null
+    ],
     ["r2-cap-size-ok-97-blocks", xaBeLeafUbSizeOkP(f97), null],
+    ["w4c-cap-pre-size-ok-513-blocks", xaBeLeafUbPreSizeOkP(f513), null],
     [
       "r2-cap-validator-rejects-oversize-fn-pre",
       (
         pairp(c96)
-          ? xaBeLeafUbVerifyFn(f97, nth(1n, c96), [cons("x", "i64")], "i64", nth(2n, c96))
+          ? xaBeLeafUbVerifyFn(f513, nth(1n, c96), [cons("x", "i64")], "i64", nth(2n, c96))
+          : sym("no-clone")
+      ),
+      null
+    ],
+    [
+      "w4c-cap-validator-rejects-oversize-lfn",
+      (
+        pairp(c96)
+          ? xaBeLeafUbVerifyFn(
+            xaBeLeafStFn(xaBeLeafStChainSrc(96n, 0n), ""),
+            f97,
+            [cons("x", "i64")],
+            "i64",
+            nth(2n, c96)
+          )
           : sym("no-clone")
       ),
       null

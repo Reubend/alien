@@ -1942,7 +1942,16 @@ fun xaObjFinishX64(cmod0: Any?, lmod: Any?, topFn: Any?, fnLblMap: Any?, dataMap
     if (libP != null && (xaAirVHasAttrP(xaAirModAttrs(lmod), "freestanding")) != null) {
         return xaObjEmitX64Freestanding(lmod1, cmod0, topFn, exps, exts, cbs, libPfx, tgtDesc, fnLblMap, uIrs)
     } else {
-        val expIr = xaBeX64EmitExportCTrampsTd(exps, libPfx, tgtDesc, fnLblMap, libP, xaAirModFuncs(lmod1), uIrs)
+        val expIr = xaBeX64EmitExportCTrampsTdData(
+            exps,
+            libPfx,
+            tgtDesc,
+            fnLblMap,
+            libP,
+            xaAirModFuncs(lmod1),
+            uIrs,
+            xaAirModData(lmod1)
+        )
         val cbIr = xaBeX64EmitCallbackTramps(xaObjNormCbsForX64Loop(cbs, null), tgtDesc, fnLblMap)
         val saP = xaObjSaAnchorP(libP, exps, cbs)
         val cbEnterIr = if (saP != null) xaObjX64StandaloneCbEnterIr((tcR15P != null || win64P != null)) else null
@@ -2365,7 +2374,9 @@ fun xaObjA64BuildIr(cmod0: Any?, lmod: Any?, topFn: Any?, fnLblMap: Any?, dataMa
     if (libP != null && (xaAirVHasAttrP(xaAirModAttrs(lmod), "freestanding")) != null) {
         return xaObjBuildA64FreestandingIr(lmod1, cmod0, topFn, exps, exts, cbs, libPfx, fnLblMap, uIrs)
     } else {
-        val expIdx = if (libP != null && pairp(exps)) xaBeA64LeafIndex(xaAirModFuncs(lmod1), uIrs, emptyMap()) else null
+        val expIdx0 = if (libP != null && pairp(exps)) xaBeA64LeafIndex(xaAirModFuncs(lmod1), uIrs, emptyMap()) else null
+        val expMd = if (expIdx0 != null && pairp(xaAirModData(lmod1))) xaBeLeafModDataPack(xaAirModData(lmod1)) else null
+        val expIdx = if (expIdx0 != null && expMd != null) (expIdx0 + ("xa-leaf-mod-data" to expMd)) else expIdx0
         val expIr = xaObjA64EmitTrampsIndexed(
             exps,
             libPfx,

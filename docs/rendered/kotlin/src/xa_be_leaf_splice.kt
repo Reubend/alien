@@ -589,7 +589,8 @@ fun xaBeLeafSpReachCounts(blks: Any?, b: Any?, nb: Any?, rblks: Any?, nb0: Any?,
 
 // Exact O(V+E) reachability-aware transitive spliced block and instruction count DP over bottom-up topo (prevents
 // exponential blowup on diamond helper DAGs and ignores unreachable blocks/suffixes): true iff every reachable splice
-// stays within Section 3.7 / 6.3 caps (`<= 96` blocks, `<= 640` insts).
+// stays within the pre-unbox admission caps (`<= 512` blocks, `<= 2560` insts); the tight emitted-clone cap
+// (`<= 96` blocks, `<= 640` insts) is enforced post-unbox after dead cold-block pruning and jump-chain merging.
 fun xaBeLeafSpSizeOkP(topo: Any?, sm: Any?, rm: Any?, bmR: Any?, fm: Any?): Any? {
     return xaBeLeafSpSizeDp(topo, sm, rm, bmR, fm, emptyMap(), emptyMap())
 }
@@ -603,7 +604,7 @@ fun xaBeLeafSpSizeDp(topo: Any?, sm: Any?, rm: Any?, bmR: Any?, fm: Any?, bm: An
         val blks = xaAirFnBlocks(fn)
         val rc = xaBeLeafSpReachCounts(blks, 0L, xaAirVNblks(blks), bmR[nm], 0L, 0L)
         val tot = xaBeLeafSpSumSites(sm[nm], bm, im, rm, rc.first, rc.second)
-        if (tot.first > xaBeLeafUbMaxBlks() || tot.second > xaBeLeafUbMaxInsts()) {
+        if (tot.first > xaBeLeafUbPreMaxBlks() || tot.second > xaBeLeafUbPreMaxInsts()) {
             return null
         } else {
             return xaBeLeafSpSizeDp(
@@ -1074,7 +1075,7 @@ fun xaBeLeafSpVerify(caller: Any?, f: Any?, recs: Any?): Any? {
         xaAirFnEffects(f) == xaAirFnEffects(caller) &&
         xaAirFnCaps(f) == xaAirFnCaps(caller) &&
         xaAirFnAttrs(f) == xaAirFnAttrs(caller) &&
-        xaBeLeafUbSizeOkP(f) != null &&
+        xaBeLeafUbPreSizeOkP(f) != null &&
         !(xaBeLeafFnHasCallsP(f) != null))
     val cfg = if (hdrOk != null) xaBeLeafIvCfg(f) else "fail"
     if (cfg == "fail") {

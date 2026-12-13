@@ -614,7 +614,8 @@ func xaBeLeafSpReachCounts(_ blks: Any?, _ b: Any?, _ nb: Any?, _ rblks: Any?, _
 
 /// Exact O(V+E) reachability-aware transitive spliced block and instruction count DP over bottom-up topo (prevents
 /// exponential blowup on diamond helper DAGs and ignores unreachable blocks/suffixes): true iff every reachable splice
-/// stays within Section 3.7 / 6.3 caps (`<= 96` blocks, `<= 640` insts).
+/// stays within the pre-unbox admission caps (`<= 512` blocks, `<= 2560` insts); the tight emitted-clone cap
+/// (`<= 96` blocks, `<= 640` insts) is enforced post-unbox after dead cold-block pruning and jump-chain merging.
 func xaBeLeafSpSizeOkP(_ topo: Any?, _ sm: Any?, _ rm: Any?, _ bmR: Any?, _ fm: Any?) -> Any? {
     return xaBeLeafSpSizeDp(topo, sm, rm, bmR, fm, [:], [:])
 }
@@ -628,7 +629,7 @@ func xaBeLeafSpSizeDp(_ topo: Any?, _ sm: Any?, _ rm: Any?, _ bmR: Any?, _ fm: A
         let blks = xaAirFnBlocks(fn)
         let rc = xaBeLeafSpReachCounts(blks, 0, xaAirVNblks(blks), bmR[nm], 0, 0)
         let tot = xaBeLeafSpSumSites(sm[nm], bm, im, rm, rc.0, rc.1)
-        if (tot.0 > xaBeLeafUbMaxBlks() || tot.1 > xaBeLeafUbMaxInsts()) {
+        if (tot.0 > xaBeLeafUbPreMaxBlks() || tot.1 > xaBeLeafUbPreMaxInsts()) {
             return nil
         } else {
             return xaBeLeafSpSizeDp(
@@ -1057,7 +1058,7 @@ func xaBeLeafSpVerify(_ caller: Any?, _ f: Any?, _ recs: Any?) -> Any? {
         xaAirFnEffects(f) == xaAirFnEffects(caller) &&
         xaAirFnCaps(f) == xaAirFnCaps(caller) &&
         xaAirFnAttrs(f) == xaAirFnAttrs(caller) &&
-        xaBeLeafUbSizeOkP(f) != nil &&
+        xaBeLeafUbPreSizeOkP(f) != nil &&
         !(xaBeLeafFnHasCallsP(f) != nil))
     let cfg = (hdrOk != nil ? xaBeLeafIvCfg(f) : "fail")
     if cfg == "fail" {

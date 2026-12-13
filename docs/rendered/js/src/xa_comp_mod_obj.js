@@ -1939,7 +1939,16 @@ function xaObjFinishX64(cmod0, lmod, topFn, fnLblMap, dataMap, libP, libPfx, exp
   if ((al_truthy(libP) && al_truthy(xaAirVHasAttrP(xaAirModAttrs(lmod), "freestanding")))) {
     return xaObjEmitX64Freestanding(lmod1, cmod0, topFn, exps, exts, cbs, libPfx, tgtDesc, fnLblMap, uIrs);
   } else {
-    const expIr = xaBeX64EmitExportCTrampsTd(exps, libPfx, tgtDesc, fnLblMap, libP, xaAirModFuncs(lmod1), uIrs);
+    const expIr = xaBeX64EmitExportCTrampsTdData(
+      exps,
+      libPfx,
+      tgtDesc,
+      fnLblMap,
+      libP,
+      xaAirModFuncs(lmod1),
+      uIrs,
+      xaAirModData(lmod1)
+    );
     const cbIr = xaBeX64EmitCallbackTramps(xaObjNormCbsForX64Loop(cbs, null), tgtDesc, fnLblMap);
     const saP = xaObjSaAnchorP(libP, exps, cbs);
     const cbEnterIr = (al_truthy(saP) ? xaObjX64StandaloneCbEnterIr((al_truthy(tcR15P) ? tcR15P : win64P)) : null);
@@ -2337,10 +2346,20 @@ function xaObjA64BuildIr(cmod0, lmod, topFn, fnLblMap, dataMap, libP, libPfx, mi
   if ((al_truthy(libP) && al_truthy(xaAirVHasAttrP(xaAirModAttrs(lmod), "freestanding")))) {
     return xaObjBuildA64FreestandingIr(lmod1, cmod0, topFn, exps, exts, cbs, libPfx, fnLblMap, uIrs);
   } else {
-    const expIdx = (
+    const expIdx0 = (
       (al_truthy(libP) && pairp(exps))
         ? xaBeA64LeafIndex(xaAirModFuncs(lmod1), uIrs, new Map())
         : null
+    );
+    const expMd = (
+      (al_truthy(expIdx0) && pairp(xaAirModData(lmod1)))
+        ? xaBeLeafModDataPack(xaAirModData(lmod1))
+        : null
+    );
+    const expIdx = (
+      (al_truthy(expIdx0) && al_truthy(expMd))
+        ? mapPut(expIdx0, sym("xa-leaf-mod-data"), expMd)
+        : expIdx0
     );
     const expIr = xaObjA64EmitTrampsIndexed(exps, libPfx, tgtDesc, fnLblMap, libP, expIdx, xaBeA64UseLseP(cmod0), null);
     const cbIr = xaBeA64EmitCallbackTrampsLse(cbs, libP, tgtDesc, fnLblMap, xaBeA64UseLseP(cmod0));

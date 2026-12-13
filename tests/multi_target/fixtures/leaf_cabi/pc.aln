@@ -8,8 +8,9 @@
 (export-c "rd_u8" rd-u8 ((p c-ptr)) -> i64 :on-error -9)
 (def wr-i32 ((p int) (v int)) -> int (!ffi) (progn (ffi-write-i32 p 0 v) 1))
 (export-c "wr_i32" wr-i32 ((p c-ptr) (v i64)) -> i64 :on-error -9)
-;; Test #1 negative selection: a data-backed BigInt constant in the prefix declines.
-(def rd-big ((p int)) -> int (!ffi) (if (> p 1152921504606846976) 0 (ffi-read-u8 p 0)))
+;; Test #1 negative selection: a non-foldable data-backed BigInt constant in the prefix declines (Wave 4C R1b folds
+;; direct fixnum-vs-BigInt comparisons; BigInt arithmetic keeps `h.const (data bi_*)` live in the prefix).
+(def rd-big ((p int)) -> int (!ffi) (if (= (+ p 1152921504606846976) 0) 0 (ffi-read-u8 p 0)))
 (export-c "rd_big" rd-big ((p c-ptr)) -> i64 :on-error -9)
 ;; Neon R1 CRITICAL-1 reproducer: `p != (k - 1)` against a computed -1 keeps the NULL word in p's unsigned view, so
 ;; p2_ne_neg1_branch(NULL, 0) traps "FFI: null pointer" and returns -1 on every path (never SIGSEGV).

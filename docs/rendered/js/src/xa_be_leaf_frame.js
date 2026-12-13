@@ -2494,10 +2494,10 @@ function xaBeLeafAddrTagP(tags) {
 }
 
 /**
- * Clone the compiled body and run the independent MIR checks (prefix classification for Tier 2, division
- * reaching-definition / reaching-flag proof with each division matched by its identity tag to the validator's
- * per-division witness record in wits, the tagged entry registers fixr seeding the low3-zero proof): the clone result
- * `#(body tier cs spill h stk-desc)` with every division identity tag stripped for encoding, or nil.
+ * Clone the compiled body and run the independent MIR checks: division reaching-definition / reaching-flag proof FIRST
+ * (matching each division by its identity tag to the validator's per-division witness record in wits, proving zero
+ * `#DE` on every path), then prefix classification for Tier 2 (verified non-trapping divisions are replayable in PRE).
+ * Returns `#(body tier cs spill h stk-desc div-ok)` with every division identity tag stripped for encoding, or nil.
  */
 function xaBeX64LeafUCloneCheckedEx(irH, flbl, cSym, fixr, win64P, csP, memP, spillP, wits) {
   const ir = (pairp(irH) ? head(irH) : null);
@@ -2507,18 +2507,28 @@ function xaBeX64LeafUCloneCheckedEx(irH, flbl, cSym, fixr, win64P, csP, memP, sp
       ? null
       : xaBeX64LeafCloneUEx(ir, flbl, cSym, fixr, win64P, csP, memP, spillP, homes)
   );
-  if (((!(r === null)) &&
+  const divOk = ((!(r === null)) ? xaBeX64LeafDivOkP(al_vec_ref(r, 0n), wits, fixr) : null);
+  if ((al_truthy(divOk) &&
     (pairp(homes) ||
       (al_vec_ref(r, 1n) === 1n) ||
-      al_truthy(xaBeLeafPrefixOkP(xaAirListToVec(al_vec_ref(r, 0n)), "x86-64", xaBeLeafBailLbl(cSym)))) &&
-    al_truthy(xaBeX64LeafDivOkP(al_vec_ref(r, 0n), wits, fixr)))) {
+      al_truthy(xaBeLeafPrefixOkEx2P(
+        xaAirListToVec(al_vec_ref(r, 0n)),
+        "x86-64",
+        xaBeLeafBailLbl(cSym),
+        null,
+        -4096n,
+        0n,
+        null,
+        true
+      ))))) {
     return [
       xaBeLeafStripDivTags(al_vec_ref(r, 0n), null),
       al_vec_ref(r, 1n),
       al_vec_ref(r, 2n),
       al_vec_ref(r, 3n),
       al_vec_ref(r, 4n),
-      homes
+      homes,
+      true
     ];
   } else {
     return null;
@@ -2560,11 +2570,12 @@ function xaBeX64LeafUTry(d, flbl, idx, td) {
   const hasStkP = (al_truthy(ok) ? xaBeLeafClsHasStackP(clsList) : null);
   const u = (
     (al_truthy(ok) && ((!al_truthy(hasStkP)) || (xaListLen(params) <= 10n)))
-      ? xaBeLeafUnboxAirWitsMod(
+      ? xaBeLeafUnboxAirWitsModData(
         head(hit),
         (al_truthy(xaBeLeafFnHasCallsP(head(hit))) ? xaBeLeafIdxFnMap(idx) : null),
         params,
-        retTy
+        retTy,
+        xaBeLeafIdxModData(idx)
       )
       : null
   );
@@ -2637,6 +2648,7 @@ function xaBeX64LeafUAssemble(cSym, params, r, td, tags, stkCls) {
   );
   const flo = al_wrap((0n - al_wrap((al_wrap((8n * k)) + xaBeLeafDescN(desc)))));
   const fhi = al_wrap((0n - al_wrap((8n * al_wrap((k + ns))))));
+  const divOk = ((al_len(r) > 6n) ? al_vec_ref(r, 6n) : null);
   const stkOk = (
     (!al_truthy(hasStkP))
       ? true
@@ -2644,14 +2656,15 @@ function xaBeX64LeafUAssemble(cSym, params, r, td, tags, stkCls) {
         al_truthy(xaBeLeafDescFramedP(desc))
           ? (
             al_truthy(xaBeLeafStkDescMatchesClsP(stkDesc, stkCls, tags))
-              ? xaBeLeafPrefixOkExP(
+              ? xaBeLeafPrefixOkEx2P(
                 xaAirListToVec(body1),
                 "x86-64",
                 (al_truthy(rawP) ? xaBeLeafBailLbl(cSym) : null),
                 stkDesc,
                 flo,
                 fhi,
-                win64P
+                win64P,
+                divOk
               )
               : null
           )

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 190 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 191 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1353,7 +1353,7 @@ func xaBeLeafIvIdom(cfg any, rpo any, pos any) any {
 
 func xaBeLeafIvIdomFix(cfg any, rest any, pos any, idom any, guard any) any {
 	r := xaBeLeafIvIdomPass(cfg, rest, pos, idom, nil)
-	if ((!alTruthy(alTail(r))) || (guard > 256)) {
+	if ((!alTruthy(alTail(r))) || (guard > 1024)) {
 		return alHead(r)
 	} else {
 		return xaBeLeafIvIdomFix(cfg, rest, pos, alHead(r), alWrap((guard + 1)))
@@ -2326,43 +2326,37 @@ func xaBeLeafIvFlipCmp(op any) any {
 	}
 }
 
-// Match operand o as a non-pass-through header parameter `(j xk csh)`, where `csh` is true when o is
-// `(l.shl phi (imm-i 3))` for an `i64` header parameter phi (`-O2` unboxed-IV compare shape).
+// Match operand o as a non-pass-through header parameter `(j xk csh coff)`: direct phi `(j k nil 0)`, `-O2`
+// unboxed-IV scaled form `(l.shl phi (imm-i 3))` `(ju ku t 0)`, or constant-offset `(l.add|l.sub X (imm-i c))`
+// `(ja ka nil c)` / `(ja ka nil -c)` (chunked buffer loops `(<= (+ i k) n)`).
 func xaBeLeafIvHdrPhi(cfg any, ps any, pass any, o any) any {
 	if (pairp(o) && alEq(alHead(o), alSym("var"))) {
 		v := nth(1, o)
 		k := xaBeLeafIvCkey(cfg, v)
 		j := xaBeLeafIvPhiIdx(cfg, ps, k, 0)
 		if (alTruthy(j) && (!(alTruthy(xaBeX64LeafInP(xaAirVParamName(nth(j, ps)), pass))))) {
-			return []any{j, k, nil}
+			return []any{j, k, nil, 0}
 		} else {
 			si := xaBeLeafIvDef(cfg, v)
-			sas := func() any {
-				if (alTruthy(si) &&
-					alEqual(alStr(xaAirInstOp(si)), "l.shl") &&
-					alEqual(xaBeLeafIvTy(cfg, v), "i64")) {
-					return xaAirInstArgs(si)
+			sop := func() any { if alTruthy(si) { return alStr(xaAirInstOp(si)) }; return "" }()
+			sas := func() any { if (alTruthy(si) && alEqual(xaBeLeafIvTy(cfg, v), "i64")) { return xaAirInstArgs(si) }; return nil }()
+			if (alEqual(sop, "l.shl") &&
+				pairp(sas) &&
+				pairp(alTail(sas)) &&
+				pairp(alHead(sas)) &&
+				alEq(alHead(alHead(sas)), alSym("var")) &&
+				alEqual(xaBeLeafIvShcnt(nth(1, sas)), 3)) {
+				ku := xaBeLeafIvCkey(cfg, nth(1, alHead(sas)))
+				ju := xaBeLeafIvPhiIdx(cfg, ps, ku, 0)
+				if (alTruthy(ju) &&
+					alEqual(alStr(xaAirVParamType(nth(ju, ps))), "i64") &&
+					(!(alTruthy(xaBeX64LeafInP(xaAirVParamName(nth(ju, ps)), pass))))) {
+					return []any{ju, ku, true, 0}
 				} else {
 					return nil
 				}
-			}()
-			u := func() any {
-				if (pairp(sas) &&
-					pairp(alTail(sas)) &&
-					pairp(alHead(sas)) &&
-					alEq(alHead(alHead(sas)), alSym("var")) &&
-					alEqual(xaBeLeafIvShcnt(nth(1, sas)), 3)) {
-					return nth(1, alHead(sas))
-				} else {
-					return nil
-				}
-			}()
-			ku := func() any { if alTruthy(u) { return xaBeLeafIvCkey(cfg, u) }; return nil }()
-			ju := func() any { if alTruthy(ku) { return xaBeLeafIvPhiIdx(cfg, ps, ku, 0) }; return nil }()
-			if (alTruthy(ju) &&
-				alEqual(alStr(xaAirVParamType(nth(ju, ps))), "i64") &&
-				(!(alTruthy(xaBeX64LeafInP(xaAirVParamName(nth(ju, ps)), pass))))) {
-				return []any{ju, ku, true}
+			} else if ((alEqual(sop, "l.add") || alEqual(sop, "l.sub")) && pairp(sas) && pairp(alTail(sas))) {
+				return xaBeLeafIvHdrOff(cfg, ps, pass, sop, alHead(sas), nth(1, sas))
 			} else {
 				return nil
 			}
@@ -2372,8 +2366,44 @@ func xaBeLeafIvHdrPhi(cfg any, ps any, pass any, o any) any {
 	}
 }
 
+// Match constant-offset `(l.add|l.sub X (imm-i c))` (either order for `l.add`) against header phi list ps.
+func xaBeLeafIvHdrOff(cfg any, ps any, pass any, op any, a any, b any) any {
+	wb := xaBeLeafIvImmw(b)
+	wa := func() any { if ((wb == nil) && alEqual(op, "l.add")) { return xaBeLeafIvImmw(a) }; return nil }()
+	vo := func() any {
+		if alTruthy(wb) {
+			return a
+		} else if alTruthy(wa) {
+			return b
+		} else {
+			return nil
+		}
+	}()
+	c := func() any {
+		if alTruthy(wb) {
+			if alEqual(op, "l.sub") {
+				return (0 - alHead(wb))
+			} else {
+				return alHead(wb)
+			}
+		} else if alTruthy(wa) {
+			return alHead(wa)
+		} else {
+			return nil
+		}
+	}()
+	k := func() any { if (alTruthy(c) && pairp(vo) && alEq(alHead(vo), alSym("var"))) { return xaBeLeafIvCkey(cfg, nth(1, vo)) }; return nil }()
+	j := func() any { if alTruthy(k) { return xaBeLeafIvPhiIdx(cfg, ps, k, 0) }; return nil }()
+	if (alTruthy(j) && (!(alTruthy(xaBeX64LeafInP(xaAirVParamName(nth(j, ps)), pass))))) {
+		return []any{j, k, nil, c}
+	} else {
+		return nil
+	}
+}
+
 // Rule (f)/(g) shape match of header h: a map of the loop description, or a map with only "backs"/"pass" when the
-// counted-loop rule is unmatched (its parameters then widen). Accepts `(op X B)`, `(op (l.shl X 3) B)`, and symmetric.
+// counted-loop rule is unmatched (its parameters then widen). Accepts `(op X B)`, `(op (l.shl X 3) B)`,
+// `(op (l.add|l.sub X c) B)`, and symmetric forms.
 func xaBeLeafIvMatchLoop(cfg any, idom any, h any, backs any, ents any) any {
 	blk := xaAirVBlkAt(alGet(cfg, "blks"), h)
 	ps := xaAirBlkParams(blk)
@@ -2411,6 +2441,7 @@ func xaBeLeafIvMatchLoop(cfg any, idom any, h any, backs any, ents any) any {
 	j := func() any { if alTruthy(mh) { return nth(0, mh) }; return nil }()
 	xk := func() any { if alTruthy(mh) { return nth(1, mh) }; return nil }()
 	csh := func() any { if alTruthy(mh) { return nth(2, mh) }; return nil }()
+	coff := func() any { if alTruthy(mh) { return nth(3, mh) }; return 0 }()
 	bop := func() any { if alTruthy(ordP) { return func() any { if alTruthy(flip) { return alHead(as) }; return nth(1, as) }() }; return nil }()
 	pn := func() any { if alTruthy(j) { return xaAirVParamName(nth(j, ps)) }; return nil }()
 	valp := alAnd(j, func() any { return alEqual(alStr(xaAirVParamType(nth(j, ps))), "val") })
@@ -2472,6 +2503,8 @@ func xaBeLeafIvMatchLoop(cfg any, idom any, h any, backs any, ents any) any {
 				shl3,
 				"csh",
 				csh,
+				"coff",
+				coff,
 				"valp",
 				valp,
 				"c",
@@ -2612,6 +2645,8 @@ func xaBeLeafIvClosedF(lp any, eh any, bv any) any {
 	steps := alGet(lp, "steps")
 	shl3 := alGet(lp, "shl3")
 	csh := alGet(lp, "csh")
+	coff0 := alGet(lp, "coff")
+	coff := func() any { if numberp(coff0) { return coff0 }; return 0 }()
 	zs := xaBeLeafIvStepsZ8P(steps)
 	zx := alAnd(xaBeLeafIvZ(eh), func() any { return zs })
 	zb := xaBeLeafIvZ(bv)
@@ -2623,6 +2658,8 @@ func xaBeLeafIvClosedF(lp any, eh any, bv any) any {
 		return nil
 	} else if (alTruthy(csh) && (((8 * ilo) < smin) || ((8 * ihi) > smax))) {
 		return nil
+	} else if ((!(coff == 0)) && (((ilo + coff) < smin) || ((ihi + coff) > smax))) {
+		return nil
 	} else if alTruthy(alGet(lp, "inc")) {
 		smx := xaBeLeafIvListMax(steps)
 		bhi := xaBeLeafIvHi(bv)
@@ -2633,14 +2670,15 @@ func xaBeLeafIvClosedF(lp any, eh any, bv any) any {
 					8,
 				)
 			} else if (!(alTruthy(alGet(lp, "strict")))) {
-				return bhi
-			} else if (alTruthy(zx) && alTruthy(zb)) {
-				return (bhi - 8)
+				return (bhi - coff)
+			} else if (alTruthy(zx) && alTruthy(zb) && (alMod(coff, 8) == 0)) {
+				return ((bhi - 8) - coff)
 			} else {
-				return (bhi - 1)
+				return ((bhi - 1) - coff)
 			}
 		}()
 		hhi := xaBeLeafIvMax(ihi, (xmax + smx))
+		coffOk := ((coff == 0) || (((ilo + coff) >= smin) && ((hhi + coff) <= smax)))
 		shOk := func() any {
 			if alTruthy(csh) {
 				return (((8 * ilo) >= smin) && ((8 * hhi) <= smax))
@@ -2652,7 +2690,7 @@ func xaBeLeafIvClosedF(lp any, eh any, bv any) any {
 		}()
 		if (xmax < ilo) {
 			return []any{xaBeLeafIvSv(true, ilo, ihi, zx), alSym("bot"), true, xmax, ilo}
-		} else if (alTruthy(shOk) && ((xmax + smx) <= smax)) {
+		} else if (alTruthy(coffOk) && alTruthy(shOk) && ((xmax + smx) <= smax)) {
 			return []any{xaBeLeafIvSv(true, ilo, hhi, zx), xaBeLeafIvSv(true, ilo, xmax, zx), nil, xmax, ilo}
 		} else {
 			return nil
@@ -2667,14 +2705,15 @@ func xaBeLeafIvClosedF(lp any, eh any, bv any) any {
 					8,
 				)
 			} else if (!(alTruthy(alGet(lp, "strict")))) {
-				return blo
-			} else if (alTruthy(zx) && alTruthy(zb)) {
-				return (blo + 8)
+				return (blo - coff)
+			} else if (alTruthy(zx) && alTruthy(zb) && (alMod(coff, 8) == 0)) {
+				return ((blo + 8) - coff)
 			} else {
-				return (blo + 1)
+				return ((blo + 1) - coff)
 			}
 		}()
 		hlo := xaBeLeafIvMin(ilo, (xmin + smn))
+		coffOk := ((coff == 0) || (((hlo + coff) >= smin) && ((ihi + coff) <= smax)))
 		shOk := func() any {
 			if alTruthy(csh) {
 				return (((8 * hlo) >= smin) && ((8 * ihi) <= smax))
@@ -2686,7 +2725,7 @@ func xaBeLeafIvClosedF(lp any, eh any, bv any) any {
 		}()
 		if (xmin > ihi) {
 			return []any{xaBeLeafIvSv(true, ilo, ihi, zx), alSym("bot"), true, xmin, ihi}
-		} else if (alTruthy(shOk) && ((xmin + smn) >= smin)) {
+		} else if (alTruthy(coffOk) && alTruthy(shOk) && ((xmin + smn) >= smin)) {
 			return []any{xaBeLeafIvSv(true, hlo, ihi, zx), xaBeLeafIvSv(true, xmin, ihi, zx), nil, xmin, ihi}
 		} else {
 			return nil

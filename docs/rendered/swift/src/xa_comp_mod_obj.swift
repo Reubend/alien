@@ -1834,7 +1834,16 @@ func xaObjFinishX64(_ cmod0: Any?, _ lmod: Any?, _ topFn: Any?, _ fnLblMap: Any?
     if (libP != nil && (xaAirVHasAttrP(xaAirModAttrs(lmod), "freestanding")) != nil) {
         return xaObjEmitX64Freestanding(lmod1, cmod0, topFn, exps, exts, cbs, libPfx, tgtDesc, fnLblMap, uIrs)
     } else {
-        let expIr = xaBeX64EmitExportCTrampsTd(exps, libPfx, tgtDesc, fnLblMap, libP, xaAirModFuncs(lmod1), uIrs)
+        let expIr = xaBeX64EmitExportCTrampsTdData(
+            exps,
+            libPfx,
+            tgtDesc,
+            fnLblMap,
+            libP,
+            xaAirModFuncs(lmod1),
+            uIrs,
+            xaAirModData(lmod1)
+        )
         let cbIr = xaBeX64EmitCallbackTramps(xaObjNormCbsForX64Loop(cbs, nil), tgtDesc, fnLblMap)
         let saP = xaObjSaAnchorP(libP, exps, cbs)
         let cbEnterIr = (saP != nil ? xaObjX64StandaloneCbEnterIr((tcR15P != nil || win64P != nil)) : nil)
@@ -2127,7 +2136,7 @@ private func xaObjA64MergeRtRes(_ resVec: Any?, _ idx: Any?, _ n: Any?, _ cmod: 
     if idx >= n {
         return (xaBeA64CmodMergeFinal(cmod, newId, syms, symord, strs, strord, bigs, bigord, quos, data), irsAcc)
     } else {
-        let pl = resVec[idx]
+        let pl = resVec[Int(idx)]
         let cm = nth(1, pl)
         let csymord = xaCmodXcmsymord(cm)
         let cstrord = xaCmodXcmstrord(cm)
@@ -2253,7 +2262,9 @@ func xaObjA64BuildIr(_ cmod0: Any?, _ lmod: Any?, _ topFn: Any?, _ fnLblMap: Any
     if (libP != nil && (xaAirVHasAttrP(xaAirModAttrs(lmod), "freestanding")) != nil) {
         return xaObjBuildA64FreestandingIr(lmod1, cmod0, topFn, exps, exts, cbs, libPfx, fnLblMap, uIrs)
     } else {
-        let expIdx = ((libP != nil && pairp(exps)) ? xaBeA64LeafIndex(xaAirModFuncs(lmod1), uIrs, [:]) : nil)
+        let expIdx0 = ((libP != nil && pairp(exps)) ? xaBeA64LeafIndex(xaAirModFuncs(lmod1), uIrs, [:]) : nil)
+        let expMd = ((expIdx0 != nil && pairp(xaAirModData(lmod1))) ? xaBeLeafModDataPack(xaAirModData(lmod1)) : nil)
+        let expIdx = ((expIdx0 != nil && expMd != nil) ? expIdx0.merging(["xa-leaf-mod-data": expMd]) { _, new in new } : expIdx0)
         let expIr = xaObjA64EmitTrampsIndexed(
             exps,
             libPfx,
@@ -2683,7 +2694,7 @@ private func xaObjCollectLowerRes(_ resVec: Any?, _ i: Int64, _ n: Int64, _ facc
     if i >= n {
         return xaAirOk((reverse(faccRev), reverse(daccRev)))
     } else {
-        let cr = resVec[i]
+        let cr = resVec[Int(i)]
         if xaAirErrP(cr) != nil {
             return cr
         } else {

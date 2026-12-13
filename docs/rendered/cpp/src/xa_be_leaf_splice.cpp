@@ -1138,7 +1138,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 
 /// Exact O(V+E) reachability-aware transitive spliced block and instruction count DP over bottom-up topo (prevents
 /// exponential blowup on diamond helper DAGs and ignores unreachable blocks/suffixes): true iff every reachable splice
-/// stays within Section 3.7 / 6.3 caps (`<= 96` blocks, `<= 640` insts).
+/// stays within the pre-unbox admission caps (`<= 512` blocks, `<= 2560` insts); the tight emitted-clone cap
+/// (`<= 96` blocks, `<= 640` insts) is enforced post-unbox after dead cold-block pruning and jump-chain merging.
 [[nodiscard]] AlVal xa_be_leaf_sp_size_ok_p(auto topo, auto sm, auto rm, auto bm_r, auto fm) {
   return xa_be_leaf_sp_size_dp(topo, sm, rm, bm_r, fm, AlMap{}, AlMap{});
 }
@@ -1159,7 +1160,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       int64_t{0}
     );
     const auto tot = xa_be_leaf_sp_sum_sites(al_get(sm, nm), bm, im, rm, al_head(rc), al_tail(rc));
-    if ((al_head(tot) > xa_be_leaf_ub_max_blks()) || (al_tail(tot) > xa_be_leaf_ub_max_insts())) {
+    if ((al_head(tot) > xa_be_leaf_ub_pre_max_blks()) ||
+      (al_tail(tot) > xa_be_leaf_ub_pre_max_insts())) {
       return nullptr;
     } else {
       return xa_be_leaf_sp_size_dp(
@@ -1675,7 +1677,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                         al_equal(xa_air_fn_attrs(f), xa_air_fn_attrs(caller)),
                         [&]() -> AlVal {
                           return al_and(
-                            xa_be_leaf_ub_size_ok_p(f),
+                            xa_be_leaf_ub_pre_size_ok_p(f),
                             [&]() -> AlVal {
                               return (!al_truthy(xa_be_leaf_fn_has_calls_p(f)));
                             }

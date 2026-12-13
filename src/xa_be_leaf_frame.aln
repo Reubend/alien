@@ -1124,18 +1124,18 @@
     ((member (car tags) '("tagged-56-ptr" "tagged-61-signed" "tagged-60-unsigned" "raw-u64-mod")) t)
     (t (xa-be-leaf-addr-tag-p (cdr tags)))))
 
-;; Clone the compiled body and run the independent MIR checks (prefix classification for Tier 2, division
-;; reaching-definition / reaching-flag proof with each division matched by its identity tag to the validator's
-;; per-division witness record in wits, the tagged entry registers fixr seeding the low3-zero proof): the clone result
-;; `#(body tier cs spill h stk-desc)` with every division identity tag stripped for encoding, or nil.
+;; Clone the compiled body and run the independent MIR checks: division reaching-definition / reaching-flag proof FIRST
+;; (matching each division by its identity tag to the validator's per-division witness record in wits, proving zero
+;; `#DE` on every path), then prefix classification for Tier 2 (verified non-trapping divisions are replayable in PRE).
+;; Returns `#(body tier cs spill h stk-desc div-ok)` with every division identity tag stripped for encoding, or nil.
 (def xa-be-x64-leaf-u-clone-checked-ex (ir-h flbl c-sym fixr win64-p cs-p mem-p spill-p wits)
   (let* ((ir (if (pairp ir-h) (car ir-h) nil)) (homes (if (pairp ir-h) (cdr ir-h) nil))
-         (r (if (null ir) nil (xa-be-x64-leaf-clone-u-ex ir flbl c-sym fixr win64-p cs-p mem-p spill-p homes))))
-    (if (and (not (null r))
+         (r (if (null ir) nil (xa-be-x64-leaf-clone-u-ex ir flbl c-sym fixr win64-p cs-p mem-p spill-p homes)))
+         (div-ok (and (not (null r)) (xa-be-x64-leaf-div-ok-p (vec-ref r 0) wits fixr))))
+    (if (and div-ok
              (or (pairp homes) (fx= (vec-ref r 1) 1)
-                 (xa-be-leaf-prefix-ok-p (xa-air-list-to-vec (vec-ref r 0)) "x86-64" (xa-be-leaf-bail-lbl c-sym)))
-             (xa-be-x64-leaf-div-ok-p (vec-ref r 0) wits fixr))
-      (vec (xa-be-leaf-strip-div-tags (vec-ref r 0) nil) (vec-ref r 1) (vec-ref r 2) (vec-ref r 3) (vec-ref r 4) homes)
+                 (xa-be-leaf-prefix-ok-ex2-p (xa-air-list-to-vec (vec-ref r 0)) "x86-64" (xa-be-leaf-bail-lbl c-sym) nil -4096 0 nil t)))
+      (vec (xa-be-leaf-strip-div-tags (vec-ref r 0) nil) (vec-ref r 1) (vec-ref r 2) (vec-ref r 3) (vec-ref r 4) homes t)
       nil)))
 
 ;; Legacy 9-arg wrapper without caller-stack homes.
@@ -1156,7 +1156,9 @@
          (cls-list (if ok (xa-ffi-classify-args params td0 0) nil))
          (has-stk-p (and ok (xa-be-leaf-cls-has-stack-p cls-list)))
          (u (if (and ok (or (not has-stk-p) (fx<= (xa-list-len params) 10)))
-              (xa-be-leaf-unbox-air-wits-mod (car hit) (if (xa-be-leaf-fn-has-calls-p (car hit)) (xa-be-leaf-idx-fn-map idx) nil) params ret-ty)
+              (xa-be-leaf-unbox-air-wits-mod-data (car hit)
+                (if (xa-be-leaf-fn-has-calls-p (car hit)) (xa-be-leaf-idx-fn-map idx) nil)
+                params ret-ty (xa-be-leaf-idx-mod-data idx))
               nil)))
     (if (null u)
       nil
@@ -1201,11 +1203,12 @@
          (stk-desc (if has-stk-p (xa-be-leaf-remap-stk-desc-body-ex (vec-ref r 5) delta body0 "x86-64" 11 (if raw-p (xa-be-leaf-bail-lbl c-sym) nil)) nil))
          (flo (fx- 0 (fx+ (fx* 8 k) (xa-be-leaf-desc-n desc))))
          (fhi (fx- 0 (fx* 8 (fx+ k ns))))
+         (div-ok (and (fx> (vec-len r) 6) (vec-ref r 6)))
          (stk-ok (or (not has-stk-p)
                      (and (xa-be-leaf-desc-framed-p desc)
                           (xa-be-leaf-stk-desc-matches-cls-p stk-desc stk-cls tags)
-                          (xa-be-leaf-prefix-ok-ex-p (xa-air-list-to-vec body1) "x86-64"
-                            (if raw-p (xa-be-leaf-bail-lbl c-sym) nil) stk-desc flo fhi win64-p))))
+                          (xa-be-leaf-prefix-ok-ex2-p (xa-air-list-to-vec body1) "x86-64"
+                            (if raw-p (xa-be-leaf-bail-lbl c-sym) nil) stk-desc flo fhi win64-p div-ok))))
          (pack (cond ((not raw-p) nil)
                      (has-stk-p (reverse (xa-be-x64-leaf-tag-cls stk-cls tags win64-p nil)))
                      (t (reverse (xa-be-x64-leaf-tag-args-td eps 0 0 0 win64-p nil)))))

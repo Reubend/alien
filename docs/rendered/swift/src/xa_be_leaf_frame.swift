@@ -1134,7 +1134,7 @@ func xaBeLeafPromoFindLoad(_ code: Any?, _ i: Any?, _ disp: Any?, _ tg: Any?, _ 
     if i >= Int64(code.count) {
         return -1
     } else {
-        let ins = code[i]
+        let ins = code[Int(i)]
         let x64P = isa == "x86-64"
         let op = (pairp(ins) ? ins.0 : nil)
         if !pairp(ins) {
@@ -1142,7 +1142,7 @@ func xaBeLeafPromoFindLoad(_ code: Any?, _ i: Any?, _ disp: Any?, _ tg: Any?, _ 
         } else if (i > 0 && op == ((x64P != nil ? 0 : "lbl"))) {
             return -1
         } else if (x64P != nil && tg == "raw-i32" && ins == [135, scratch, 5, disp]) {
-            if ((i + 1) < Int64(code.count) && code[i + 1] == [145, 32, scratch, scratch]) {
+            if ((i + 1) < Int64(code.count) && code[Int(i + 1)] == [145, 32, scratch, scratch]) {
                 return i + 2
             } else {
                 return -1
@@ -1181,7 +1181,7 @@ func xaBeLeafPromoFindLoad(_ code: Any?, _ i: Any?, _ disp: Any?, _ tg: Any?, _ 
 func xaBeLeafPromoSkipConv(_ code: Any?, _ j: Any?, _ isa: Any?, _ fuel: Any?) -> Any? {
     if (j >= Int64(code.count) || fuel <= 0) {
         return j
-    } else if (isa == "x86-64" ? xaBeLeafX64R11ConvP(code[j]) : xaBeLeafA64X16ConvP(code[j])) != nil {
+    } else if (isa == "x86-64" ? xaBeLeafX64R11ConvP(code[Int(j)]) : xaBeLeafA64X16ConvP(code[Int(j)])) != nil {
         return xaBeLeafPromoSkipConv(code, j + 1, isa, fuel - 1)
     } else {
         return j
@@ -1576,7 +1576,7 @@ func xaBeLeafPromoWalk(_ code: Any?, _ wl: Any?, _ isa: Any?, _ scratch: Any?, _
                 return xaBeLeafPromoWalk(code, rest, isa, scratch, lbls, bail, seen, anyRead)
             } else {
                 let seen1 = seen.merging([i: old | bit]) { _, new in new }
-                let ins = code[i]
+                let ins = code[Int(i)]
                 let x64P = isa == "x86-64"
                 let op = (pairp(ins) ? ins.0 : nil)
                 if !pairp(ins) {
@@ -2403,20 +2403,29 @@ func xaBeLeafAddrTagP(_ tags: Any?) -> Any? {
     }
 }
 
-/// Clone the compiled body and run the independent MIR checks (prefix classification for Tier 2, division
-/// reaching-definition / reaching-flag proof with each division matched by its identity tag to the validator's
-/// per-division witness record in wits, the tagged entry registers fixr seeding the low3-zero proof): the clone result
-/// `#(body tier cs spill h stk-desc)` with every division identity tag stripped for encoding, or nil.
+/// Clone the compiled body and run the independent MIR checks: division reaching-definition / reaching-flag proof FIRST
+/// (matching each division by its identity tag to the validator's per-division witness record in wits, proving zero
+/// `#DE` on every path), then prefix classification for Tier 2 (verified non-trapping divisions are replayable in PRE).
+/// Returns `#(body tier cs spill h stk-desc div-ok)` with every division identity tag stripped for encoding, or nil.
 func xaBeX64LeafUCloneCheckedEx(_ irH: Any?, _ flbl: Any?, _ cSym: Any?, _ fixr: Any?, _ win64P: Any?, _ csP: Any?, _ memP: Any?, _ spillP: Any?, _ wits: Any?) -> Any? {
     let ir = (pairp(irH) ? irH.0 : nil)
     let homes = (pairp(irH) ? irH.1 : nil)
     let r = (ir == nil ? nil : xaBeX64LeafCloneUEx(ir, flbl, cSym, fixr, win64P, csP, memP, spillP, homes))
-    if (r != nil &&
+    let divOk = (r != nil && (xaBeX64LeafDivOkP(r[0], wits, fixr)) != nil)
+    if (divOk != nil &&
         (pairp(homes) ||
             r[1] == 1 ||
-            (xaBeLeafPrefixOkP(xaAirListToVec(r[0]), "x86-64", xaBeLeafBailLbl(cSym))) != nil) &&
-        (xaBeX64LeafDivOkP(r[0], wits, fixr)) != nil) {
-        return [xaBeLeafStripDivTags(r[0], nil), r[1], r[2], r[3], r[4], homes]
+            (xaBeLeafPrefixOkEx2P(
+                xaAirListToVec(r[0]),
+                "x86-64",
+                xaBeLeafBailLbl(cSym),
+                nil,
+                -4096,
+                0,
+                nil,
+                true
+            )) != nil)) {
+        return [xaBeLeafStripDivTags(r[0], nil), r[1], r[2], r[3], r[4], homes, true]
     } else {
         return nil
     }
@@ -2449,11 +2458,12 @@ func xaBeX64LeafUTry(_ d: Any?, _ flbl: Any?, _ idx: Any?, _ td: Any?) -> Any? {
     let hasStkP = (ok != nil && xaBeLeafClsHasStackP(clsList) != nil)
     let u = ({
         if (ok != nil && (!(hasStkP != nil) || xaListLen(params) <= 10)) {
-            return xaBeLeafUnboxAirWitsMod(
+            return xaBeLeafUnboxAirWitsModData(
                 hit.0,
                 (xaBeLeafFnHasCallsP(hit.0) != nil ? xaBeLeafIdxFnMap(idx) : nil),
                 params,
-                retTy
+                retTy,
+                xaBeLeafIdxModData(idx)
             )
         } else {
             return nil
@@ -2556,17 +2566,19 @@ func xaBeX64LeafUAssemble(_ cSym: Any?, _ params: Any?, _ r: Any?, _ td: Any?, _
     }())
     let flo = 0 - ((8 * k) + xaBeLeafDescN(desc))
     let fhi = 0 - (8 * (k + ns))
+    let divOk = (Int64(r.count) > 6 && r[6] != nil)
     let stkOk = (!(hasStkP != nil) ||
         (xaBeLeafDescFramedP(desc) != nil &&
             (xaBeLeafStkDescMatchesClsP(stkDesc, stkCls, tags)) != nil &&
-            (xaBeLeafPrefixOkExP(
+            (xaBeLeafPrefixOkEx2P(
                 xaAirListToVec(body1),
                 "x86-64",
                 (rawP != nil ? xaBeLeafBailLbl(cSym) : nil),
                 stkDesc,
                 flo,
                 fhi,
-                win64P
+                win64P,
+                divOk
             )) != nil))
     let pack = ({
         if !(rawP != nil) {
@@ -2631,7 +2643,7 @@ func xaBeLeafPrefixEqP(_ code: Any?, _ i: Any?, _ xs: Any?) -> Any? {
         return true
     } else if i >= Int64(code.count) {
         return nil
-    } else if code[i] == xs.0 {
+    } else if code[Int(i)] == xs.0 {
         return xaBeLeafPrefixEqP(code, i + 1, xs.1)
     } else {
         return nil
@@ -2644,7 +2656,7 @@ func xaBeX64LeafFinalScan(_ code: Any?, _ i: Any?, _ lbls: Any?, _ d: Any?, _ ep
     if i >= Int64(code.count) {
         return true
     } else {
-        let ins = code[i]
+        let ins = code[Int(i)]
         let op = ins.0
         let l = xaBeLeafMirBrLbl(ins, "x86-64")
         return (!(op == 182) &&
@@ -2763,8 +2775,8 @@ func xaObjX64LeafUnwClose(_ fn: Any?, _ ins: Any?, _ ops: Any?, _ pro: Any?, _ r
 
 /// Pushes `(r ...)` of a framed fast body read back from its code (after `push rbp; mov rbp, rsp`, from index i).
 func xaBeX64LeafCodePushes(_ code: Any?, _ i: Any?, _ acc: Any?) -> Any? {
-    if (i < Int64(code.count) && code[i].0 == 18) {
-        return xaBeX64LeafCodePushes(code, i + 1, (nth(1, code[i]), acc))
+    if (i < Int64(code.count) && code[Int(i)].0 == 18) {
+        return xaBeX64LeafCodePushes(code, i + 1, (nth(1, code[Int(i)]), acc))
     } else {
         return acc
     }
@@ -2776,7 +2788,7 @@ func xaBeX64LeafCodeAlloc(_ code: Any?) -> Any? {
 }
 
 func xaBeX64LeafCodeAllocAt(_ code: Any?, _ i: Any?) -> Any? {
-    let ins = (i < Int64(code.count) ? code[i] : nil)
+    let ins = (i < Int64(code.count) ? code[Int(i)] : nil)
     if (pairp(ins) && ins.0 == 12 && nth(1, ins) == 4) {
         return nth(2, ins)
     } else {
@@ -2789,14 +2801,14 @@ func xaBeX64LeafCodeAllocAt(_ code: Any?, _ i: Any?) -> Any? {
 /// `add rsp, alloc` when the prologue allocated.
 func xaBeX64LeafEpiIndepP(_ code: Any?, _ p: Any?, _ rpushes: Any?, _ alloc: Any?) -> Any? {
     return (p >= 0 &&
-        code[p] == [19, 5] &&
+        code[Int(p)] == [19, 5] &&
         (xaBeX64LeafEpiPopsP(code, p - 1, reverse(rpushes), alloc)) != nil)
 }
 
 func xaBeX64LeafEpiPopsP(_ code: Any?, _ p: Any?, _ pushes: Any?, _ alloc: Any?) -> Any? {
     if pushes == nil {
-        return (alloc == 0 || (p >= 0 && code[p] == [11, 4, alloc]))
-    } else if (p >= 0 && code[p] == [19, pushes.0]) {
+        return (alloc == 0 || (p >= 0 && code[Int(p)] == [11, 4, alloc]))
+    } else if (p >= 0 && code[Int(p)] == [19, pushes.0]) {
         return xaBeX64LeafEpiPopsP(code, p - 1, pushes.1, alloc)
     } else {
         return nil

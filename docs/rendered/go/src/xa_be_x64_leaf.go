@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 222 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 223 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1443,17 +1443,16 @@ func xaBeX64EmitExportCTrampsLoop(exps any, libPfx any, td any, fnLblMap any, id
 // Emit the export-c trampolines of an x86-64 relocatable object for target td: on x86-64 Linux --lib objects every
 // qualifying export gets the TC-free leaf entry in front of its general trampoline, and non-Win64 objects share
 // outlined cold TC save/restore and `gs:` restore helpers across exports.
-func xaBeX64EmitExportCTrampsTd(exps any, libPfx any, td any, fnLblMap any, libP any, funcs any, irs any) any {
+func xaBeX64EmitExportCTrampsTdData(exps any, libPfx any, td any, fnLblMap any, libP any, funcs any, irs any, modData any) any {
 	outP := (pairp(exps) && (!((!(td == nil)) && alTruthy(xaTgtWin64AbiP(td)))))
-	return xaBeX64EmitExportCTrampsLoopOpt(
-		exps,
-		libPfx,
-		td,
-		fnLblMap,
-		func() any { if (alTruthy(libP) && alTruthy(xaBeX64LeafTargetP(td))) { return xaBeX64LeafIndex(funcs, irs, map[any]any{}) }; return nil }(),
-		outP,
-		nil,
-	)
+	idx0 := func() any { if (alTruthy(libP) && alTruthy(xaBeX64LeafTargetP(td))) { return xaBeX64LeafIndex(funcs, irs, map[any]any{}) }; return nil }()
+	md := func() any { if (alTruthy(idx0) && pairp(modData)) { return xaBeLeafModDataPack(modData) }; return nil }()
+	idx := func() any { if (alTruthy(idx0) && alTruthy(md)) { return alPut(idx0, alSym("xa-leaf-mod-data"), md) }; return idx0 }()
+	return xaBeX64EmitExportCTrampsLoopOpt(exps, libPfx, td, fnLblMap, idx, outP, nil)
+}
+
+func xaBeX64EmitExportCTrampsTd(exps any, libPfx any, td any, fnLblMap any, libP any, funcs any, irs any) any {
+	return xaBeX64EmitExportCTrampsTdData(exps, libPfx, td, fnLblMap, libP, funcs, irs, nil)
 }
 
 // Run the machine-level leaf clone of the self-test function "f" (clone label .Lleaf_t) with tagged registers fixr.

@@ -1451,6 +1451,124 @@
       (list "w4a3-r4-pos-a64-asm-t2-genuine-forwarded-x16" (and (not (null a-t2-ok)) (eq (vec-ref a-t2-ok 0) 'leaf-clone)) t)
       (list "w4a3-r4-neg-a64-asm-t2-priv-store-after-bail" a-t2-bad nil))))
 
+;; Wave 4C Part A/B unit regressions: loop-header constant offset `(l.le (l.add X k) B)` (wrap/zero-trip/non-8-aligned
+;; negatives), R10m jump-chain merge & chronological effect accounting, R1b constant-BigInt comparison collapse,
+;; ordered W2 division witnesses + `cmov`/`csel` zwalk + AArch64 `ccmp-i` chain + verified non-trapping div in PRE.
+(def xa-be-leaf-stc-w4c-air-cases ()
+  (let* (;; Loop-header constant offset: `(<= (+ i 32) 2048)` starting at 8, step +32 -> body `[8, 2016]`, hdr `[8, 2048]`.
+         (off-ok (xa-be-leaf-st-an
+                   "(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (= (z val) (h.const (i 1))) (jump hd z)) (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (w1 i64) (l.add w (i 32))) (= (c b1) (l.le w1 (i 2048))) (br c body done)) (block body () (= (w2 i64) (l.add w (i 32))) (= (x2 val) (l.fix.word w2)) (jump hd x2)) (block done () (ret x))))"
+                   '(("n" . "tagged-61-signed"))))
+         ;; Non-8-aligned coff=4 with strict `<`: `0 + 4 < 8` IS feasible (`xmax = 8 - 1 - 4 = 3`, rounded to 0, NOT zero-trip!).
+         (off-n8 (xa-be-leaf-st-an
+                   "(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (= (z val) (h.const (i 0))) (jump hd z)) (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (w1 i64) (l.add w (i 4))) (= (c b1) (l.lt w1 (i 8))) (br c body done)) (block body () (= (w2 i64) (l.add w (i 8))) (= (x2 val) (l.fix.word w2)) (jump hd x2)) (block done () (ret x))))"
+                   '(("n" . "tagged-61-signed"))))
+         ;; Wrapping entry `ilo + coff > smax` must stay unmatched (`top_s`, NOT falsely zero-trip!).
+         (off-wrap (xa-be-leaf-st-an
+                     "(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (jump hd (i 9223372036854775800))) (block hd ((x i64)) (= (w1 i64) (l.add x (i 32))) (= (c b1) (l.lt w1 (i 100))) (br c body done)) (block body () (= (x2 i64) (l.add x (i 8))) (jump hd x2)) (block done () (ret n))))"
+                     '(("n" . "tagged-61-signed"))))
+         ;; R1b constant-BigInt comparison collapse (`x >= INT64_MIN` -> true, `x <= INT64_MAX` -> true, `x == 2^64` -> false).
+         (r1b-src (cat "(air-module m (data bi_lo bigint -9223372036854775808) (data bi_hi bigint 9223372036854775807)"
+                       " (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))"
+                       "  (block entry ((x val)) (= (k val) (h.const (data bi_lo))) (= (wx i64) (l.val.bits x)) (= (wk i64) (l.val.bits k))"
+                       "   (= (o i64) (l.or wx wk)) (= (t1 i64) (l.and o (i 7))) (= (c b1) (l.eq t1 (i 0))) (br c f1 c1))"
+                       "  (block f1 () (= (cf b1) (l.ge wx wk)) (br cf ok bad))"
+                       "  (block c1 () (attrs cold) (= (rv val) (call.rt (sym rt_b_ge) x k)) (= (rw i64) (l.val.bits rv)) (= (rc b1) (l.ne rw (i 7))) (br rc ok bad))"
+                       "  (block ok () (= (k2 val) (h.const (data bi_hi))) (= (wk2 i64) (l.val.bits k2)) (= (o2 i64) (l.or wx wk2))"
+                       "   (= (t2 i64) (l.and o2 (i 7))) (= (c2 b1) (l.eq t2 (i 0))) (br c2 f2 c2b))"
+                       "  (block f2 () (= (cf2 b1) (l.gt wx wk2)) (br cf2 bad retok))"
+                       "  (block c2b () (attrs cold) (= (rv2 val) (call.rt (sym rt_b_gt) x k2)) (= (rw2 i64) (l.val.bits rv2)) (= (rc2 b1) (l.ne rw2 (i 7))) (br rc2 bad retok))"
+                       "  (block retok () (ret x))"
+                       "  (block bad () (= (m val) (h.const (i -1))) (ret m))))"))
+         (r1b-mod (cdr (xa-air-parse-str r1b-src)))
+         (r1b-fn (car (xa-air-mod-funcs r1b-mod)))
+         (r1b-md (xa-be-leaf-mod-data-pack (xa-air-mod-data r1b-mod)))
+         (r1b-ok (xa-be-leaf-unify-data r1b-fn '(("x" . "i64")) "i64" r1b-md))
+         ;; Negative R1b: without module data, `h.const (data bi_lo)` declines; and in-range BigInt payload ignored by pack.
+         (r1b-nomd (xa-be-leaf-unify-data r1b-fn '(("x" . "i64")) "i64" nil))
+         (r1b-inrng (xa-be-leaf-mod-data-pack (list (list "bi_fx" "bigint" 42))))
+         ;; R10m negatives: refuses cold target, refuses entry target, refuses already-R6-converted block.
+         (m-cold (xa-be-leaf-rw-of-fn (xa-be-leaf-st-fn "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump c)) (block c () (attrs cold) (ret x))))" "") '(("x" . "i64")) "i64"))
+         (m-conv (put (xa-be-leaf-rw-of-fn (xa-be-leaf-st-fn "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump b)) (block b () (ret x))))" "") '(("x" . "i64")) "i64") "conv" (put (map) "b" t))))
+    (list
+      (list "w4c-iv-hdr-off-body" (xa-be-leaf-st-av off-ok "body" "x") (list 8 2016 t))
+      (list "w4c-iv-hdr-off-hdr" (xa-be-leaf-st-av off-ok "hd" "x") (list 8 2048 t))
+      (list "w4c-iv-hdr-off-non8-not-zerotrip" (xa-be-leaf-iv-reached-p off-n8 (xa-be-leaf-iv-bidx off-n8 "body")) t)
+      (list "w4c-iv-hdr-off-wrap-unmatched"
+        (list (xa-be-leaf-iv-lo (xa-be-leaf-iv-base off-wrap "x"))
+              (xa-be-leaf-iv-reached-p off-wrap (xa-be-leaf-iv-bidx off-wrap "body")))
+        (list (xa-be-leaf-iv-smin) t))
+      (list "w4c-r1b-bigint-bounds-unifies" (and (pairp r1b-ok) (fx= (xa-be-leaf-st-nbail (nth 1 r1b-ok)) 0)) t)
+      (list "w4c-r1b-no-data-declines" r1b-nomd nil)
+      (list "w4c-r1b-inrange-bigint-excluded" (has (xa-be-leaf-md-bigs r1b-inrng) "bi_fx") nil)
+      (list "w4c-r10m-refuses-cold-target" (xa-be-leaf-rw-r10m m-cold "entry") 'fail)
+      (list "w4c-r10m-refuses-post-r6-conv" (xa-be-leaf-rw-r10m m-conv "entry") 'fail)
+      (list "w4c-eff-replay-rejects-double-merge"
+        (xa-be-leaf-ub-effects-ok-p (xa-be-leaf-st-fn "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump b)) (block b () (ret x))))" "")
+          (xa-be-leaf-st-fn "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (ret x))))" "")
+          (list (list 'R10m "entry" "b") (list 'R10m "entry" "b")))
+        nil))))
+
+;; Wave 4C MIR regressions: ordered W2 witnesses on x86-64 & AArch64, `same-val-p` copy aliases, AArch64 `ccmp-i`
+;; chains, `cmov`/`csel` zwalk, and verified non-trapping division in PRE (`div-pre-ok-p = t` vs `nil`).
+(def xa-be-leaf-stc-w4c-mir-cases ()
+  (let ((x-le '((0 ".L0") (28 6 6) (5 "le" ".Lb") (1 1 6) (36 1 3) (1 11 1) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 1))) (21)))
+        (x-alias '((0 ".L0") (1 1 2) (28 2 2) (5 "le" ".Lb") (4 2 0) (1 8 1) (36 8 3) (1 11 8) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 8))) (21)))
+        (x-alias-bad '((0 ".L0") (1 1 2) (28 2 2) (4 1 0) (5 "le" ".Lb") (1 8 1) (36 8 3) (1 11 8) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 8))) (21)))
+        (x-cmov '((0 ".L0") (4 1 800) (28 6 6) (76 "g" 1 6) (28 1 1) (5 "e" ".Lb") (36 1 3) (1 11 1) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 1))) (21)))
+        (x-cmov-bad '((0 ".L0") (4 1 801) (28 6 6) (76 "g" 1 6) (28 1 1) (5 "e" ".Lb") (36 1 3) (1 11 1) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 1))) (21)))
+        (a-ccmp '((lbl ".L0") (cmp-i 0 0) (ccmp-i 1 0 4 "gt") (bcond "le" ".Lb") (sbfm 2 1 3 63) (sdiv 3 0 2 (xa-div "q" (gpr . 0) (gpr . 2))) (ret)))
+        (a-ccmp-first '((lbl ".L0") (cmp-i 0 0) (ccmp-i 1 0 4 "gt") (bcond "le" ".Lb") (sbfm 2 0 3 63) (sdiv 3 1 2 (xa-div "q" (gpr . 1) (gpr . 2))) (ret)))
+        (a-ccmp-pos-ctrl '((lbl ".L0") (cmp-i 0 0) (ccmp-i 1 0 4 "gt") (bcond "le" ".Lb") (sdiv 3 1 0 (xa-div "q" (gpr . 1) (gpr . 0))) (ret)))
+        (a-ccmp-bad '((lbl ".L0") (cmp-i 0 0) (ccmp-i 1 0 0 "gt") (bcond "le" ".Lb") (sbfm 2 1 3 63) (sdiv 3 0 2 (xa-div "q" (gpr . 0) (gpr . 2))) (ret)))
+        ;; Opus-M1: unknown/alias condition codes on taken `ccmp-i` edge MUST fail closed (never treat sat=nil as falsified).
+        (a-ccmp-mi '((lbl ".L0") (cmp-i 0 0) (ccmp-i 1 0 8 "gt") (bcond "mi" ".Lt") (b ".Lb") (lbl ".Lt") (sdiv 3 1 0 (xa-div "q" (gpr . 1) (gpr . 0))) (ret)))
+        (a-ccmp-mi-asr '((lbl ".L0") (cmp-i 0 0) (ccmp-i 1 0 8 "gt") (bcond "mi" ".Lt") (b ".Lb") (lbl ".Lt") (sbfm 2 0 3 63) (sdiv 3 1 2 (xa-div "q" (gpr . 1) (gpr . 2))) (ret)))
+        (a-ccmp-pl '((lbl ".L0") (cmp-i 0 0) (ccmp-i 1 0 0 "gt") (bcond "pl" ".Lt") (b ".Lb") (lbl ".Lt") (sdiv 3 1 0 (xa-div "q" (gpr . 1) (gpr . 0))) (ret)))
+        (a-ccmp-e '((lbl ".L0") (cmp-i 0 0) (ccmp-i 1 0 4 "gt") (bcond "e" ".Lt") (b ".Lb") (lbl ".Lt") (sdiv 3 1 0 (xa-div "q" (gpr . 1) (gpr . 0))) (ret)))
+        (a-ccmp-vs '((lbl ".L0") (cmp-i 0 0) (ccmp-i 1 0 1 "gt") (bcond "vs" ".Lt") (b ".Lb") (lbl ".Lt") (sdiv 3 1 0 (xa-div "q" (gpr . 1) (gpr . 0))) (ret)))
+        (a-ccmp-al '((lbl ".L0") (cmp-i 0 0) (ccmp-i 1 0 0 "gt") (bcond "al" ".Lt") (b ".Lb") (lbl ".Lt") (sdiv 3 1 0 (xa-div "q" (gpr . 1) (gpr . 0))) (ret)))
+        (a-alias '((lbl ".L0") (mov-rr 19 0) (cmp-i 0 0) (bcond "le" ".Lb") (movz 0 5 0) (sbfm 2 19 3 63) (sdiv 3 1 2 (xa-div "q" (gpr . 1) (gpr . 2))) (ret)))
+        (a-csel '((lbl ".L0") (movz 2 800 0) (cmp-i 1 0) (csel 3 2 1 "gt") (cbz 3 ".Lb") (sbfm 4 3 3 63) (sdiv 0 0 4 (xa-div "q" (gpr . 0) (gpr . 4))) (ret)))
+        (a-csel-bad '((lbl ".L0") (movz 2 801 0) (cmp-i 1 0) (csel 3 2 1 "gt") (cbz 3 ".Lb") (sbfm 4 3 3 63) (sdiv 0 0 4 (xa-div "q" (gpr . 0) (gpr . 4))) (ret))))
+    (list
+      (list "w4c-x64-w2-test-jle-accepted" (xa-be-x64-leaf-div-ok-p x-le '(("q" w2 . t)) '(6)) t)
+      (list "w4c-x64-w2-cmp-neg1-jle-rejected"
+        (xa-be-x64-leaf-div-ok-p '((0 ".L0") (10 6 -1) (5 "le" ".Lb") (1 11 6) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 6))) (21)) '(("q" w2)) '(6)) nil)
+      (list "w4c-x64-w2-cmp-0-jl-rejected"
+        (xa-be-x64-leaf-div-ok-p '((0 ".L0") (10 6 0) (5 "l" ".Lb") (1 11 6) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 6))) (21)) '(("q" w2)) '(6)) nil)
+      (list "w4c-x64-w2-sar-jle-rejected"
+        (xa-be-x64-leaf-div-ok-p '((0 ".L0") (36 6 3) (5 "le" ".Lb") (1 11 6) (163 2 2) (65 11 (xa-div "q" (gpr . 0) (gpr . 6))) (21)) '(("q" w2)) '(6)) nil)
+      (list "w4c-x64-w2-copy-alias-accepted" (xa-be-x64-leaf-div-ok-p x-alias '(("q" w2 . t)) '(2)) t)
+      (list "w4c-x64-w2-copy-alias-clobbered-rejected" (xa-be-x64-leaf-div-ok-p x-alias-bad '(("q" w2 . t)) '(2)) nil)
+      (list "w4c-x64-zwalk-cmov-accepted" (xa-be-x64-leaf-div-ok-p x-cmov '(("q" w2 . t)) '(6)) t)
+      (list "w4c-x64-zwalk-cmov-nonz-rejected" (xa-be-x64-leaf-div-ok-p x-cmov-bad '(("q" w2 . t)) '(6)) nil)
+      (list "w4c-a64-w2-ccmp-second-accepted" (xa-be-a64-leaf-div-ok-p a-ccmp '(("q" w2 . t)) '(0 1)) t)
+      (list "w4c-a64-w2-ccmp-first-accepted" (xa-be-a64-leaf-div-ok-p a-ccmp-first '(("q" w2 . t)) '(0 1)) t)
+      (list "w4c-a64-w2-ccmp-gt-ble-pos-control" (xa-be-a64-leaf-div-ok-p a-ccmp-pos-ctrl '(("q" w2)) '(0 1)) t)
+      (list "w4c-a64-w2-ccmp-wrong-nzcv-rejected" (xa-be-a64-leaf-div-ok-p a-ccmp-bad '(("q" w2 . t)) '(0 1)) nil)
+      (list "w4c-a64-w2-ccmp-unknown-mi-rejected" (xa-be-a64-leaf-div-ok-p a-ccmp-mi '(("q" w2)) '(0 1)) nil)
+      (list "w4c-a64-w2-ccmp-unknown-mi-asr-rejected" (xa-be-a64-leaf-div-ok-p a-ccmp-mi-asr '(("q" w2 . t)) '(0 1)) nil)
+      (list "w4c-a64-w2-ccmp-unknown-pl-rejected" (xa-be-a64-leaf-div-ok-p a-ccmp-pl '(("q" w2)) '(0 1)) nil)
+      (list "w4c-a64-w2-ccmp-alias-e-rejected" (xa-be-a64-leaf-div-ok-p a-ccmp-e '(("q" w2)) '(0 1)) nil)
+      (list "w4c-a64-w2-ccmp-unknown-vs-rejected" (xa-be-a64-leaf-div-ok-p a-ccmp-vs '(("q" w2)) '(0 1)) nil)
+      (list "w4c-a64-w2-ccmp-unknown-al-rejected" (xa-be-a64-leaf-div-ok-p a-ccmp-al '(("q" w2)) '(0 1)) nil)
+      (list "w4c-a64-reg31-same-val-rejected" (xa-be-a64-leaf-same-val-p (xa-air-list-to-vec '((lbl ".L0") (mov-rr 0 31))) 1 31 31) nil)
+      (list "w4c-a64-reg31-cmp-reg-rejected" (xa-be-a64-leaf-cmp-reg '(cmp-i 31 0)) nil)
+      (list "w4c-a64-w2-cmp-1-blt-rejected"
+        (xa-be-a64-leaf-div-ok-p '((lbl ".L0") (cmp-i 1 1) (bcond "ge" ".Lb") (udiv 0 0 1 (xa-div "q" (gpr . 0) (gpr . 1))) (ret)) '(("q" w2)) '(1)) nil)
+      (list "w4c-a64-w2-copy-alias-accepted" (xa-be-a64-leaf-div-ok-p a-alias '(("q" w2 . t)) '(0 1)) t)
+      (list "w4c-a64-zwalk-csel-accepted" (xa-be-a64-leaf-div-ok-p a-csel '(("q" w2 . t)) '(1)) t)
+      (list "w4c-a64-zwalk-csel-nonz-rejected" (xa-be-a64-leaf-div-ok-p a-csel-bad '(("q" w2 . t)) '(1)) nil)
+      (list "w4c-x64-pre-div-verified-accepted"
+        (xa-be-leaf-prefix-ok-ex2-p (xa-air-list-to-vec '((0 ".L0") (163 2 2) (65 11) (7 ".Lb"))) "x86-64" ".Lb" nil -4096 0 nil t) t)
+      (list "w4c-x64-pre-div-unverified-rejected"
+        (xa-be-leaf-prefix-ok-ex2-p (xa-air-list-to-vec '((0 ".L0") (163 2 2) (65 11) (7 ".Lb"))) "x86-64" ".Lb" nil -4096 0 nil nil) nil)
+      (list "w4c-a64-pre-sdiv-verified-accepted"
+        (xa-be-leaf-prefix-ok-ex2-p (xa-air-list-to-vec '((lbl ".L0") (sdiv 0 0 1) (b ".Lb"))) "aarch64" ".Lb" nil -256 0 nil t) t)
+      (list "w4c-a64-pre-sdiv-unverified-rejected"
+        (xa-be-leaf-prefix-ok-ex2-p (xa-air-list-to-vec '((lbl ".L0") (sdiv 0 0 1) (b ".Lb"))) "aarch64" ".Lb" nil -256 0 nil nil) nil))))
+
 ;; Part C self-test entry: "OK <n>" or raises.
 (def xa-be-leaf-partc-selftest ()
   (cat "OK " (str (xa-be-leaf-st-loop "xa-be-leaf-partc-selftest"
@@ -1467,5 +1585,7 @@
                                         (xa-append-fast (xa-be-leaf-stc-w4a3-mir-cases)
                                           (xa-append-fast (xa-be-leaf-stc-w4a3-r2-cases)
                                             (xa-append-fast (xa-be-leaf-stc-w4a3-r3-asm-cases)
-                                              (xa-append-fast (xa-be-leaf-stc-w4a3-r3-mir-cases) (xa-be-leaf-stc-w4a3-r4-asm-cases)))))))))))))))
+                                              (xa-append-fast (xa-be-leaf-stc-w4a3-r3-mir-cases)
+                                                (xa-append-fast (xa-be-leaf-stc-w4a3-r4-asm-cases)
+                                                  (xa-append-fast (xa-be-leaf-stc-w4c-air-cases) (xa-be-leaf-stc-w4c-mir-cases)))))))))))))))))
                     0))))

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 222 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 223 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1302,13 +1302,20 @@ export function xaBeX64EmitExportCTrampsLoop(exps: unknown, libPfx: unknown, td:
  * qualifying export gets the TC-free leaf entry in front of its general trampoline, and non-Win64 objects share
  * outlined cold TC save/restore and `gs:` restore helpers across exports.
  */
-export function xaBeX64EmitExportCTrampsTd(exps: unknown, libPfx: unknown, td: unknown, fnLblMap: unknown, libP: unknown, funcs: unknown, irs: unknown): unknown {
+export function xaBeX64EmitExportCTrampsTdData(exps: unknown, libPfx: unknown, td: unknown, fnLblMap: unknown, libP: unknown, funcs: unknown, irs: unknown, modData: unknown): unknown {
   const outP = (pairp(exps) && al_bool((!((!(td === null)) && al_truthy(xaTgtWin64AbiP(td))))));
-  return xaBeX64EmitExportCTrampsLoopOpt(exps, libPfx, td, fnLblMap, (
+  const idx0 = (
     (al_truthy(libP) && al_truthy(xaBeX64LeafTargetP(td)))
       ? xaBeX64LeafIndex(funcs, irs, new Map())
       : null
-  ), outP, null);
+  );
+  const md = ((al_truthy(idx0) && pairp(modData)) ? xaBeLeafModDataPack(modData) : null);
+  const idx = ((al_truthy(idx0) && al_truthy(md)) ? mapPut(idx0, sym("xa-leaf-mod-data"), md) : idx0);
+  return xaBeX64EmitExportCTrampsLoopOpt(exps, libPfx, td, fnLblMap, idx, outP, null);
+}
+
+export function xaBeX64EmitExportCTrampsTd(exps: unknown, libPfx: unknown, td: unknown, fnLblMap: unknown, libP: unknown, funcs: unknown, irs: unknown): unknown {
+  return xaBeX64EmitExportCTrampsTdData(exps, libPfx, td, fnLblMap, libP, funcs, irs, null);
 }
 
 /** Run the machine-level leaf clone of the self-test function "f" (clone label .Lleaf_t) with tagged registers fixr. */

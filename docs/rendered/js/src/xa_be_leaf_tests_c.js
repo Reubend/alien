@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 63 fns, 0 structs | 6 effectful]
+// [Alien pure view (js) | 65 fns, 0 structs | 6 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3214,6 +3214,495 @@ function xaBeLeafStcW4a3R4AsmCases() {
   ];
 }
 
+/**
+ * Wave 4C Part A/B unit regressions: loop-header constant offset `(l.le (l.add X k) B)` (wrap/zero-trip/non-8-aligned
+ * negatives), R10m jump-chain merge & chronological effect accounting, R1b constant-BigInt comparison collapse,
+ * ordered W2 division witnesses + `cmov`/`csel` zwalk + AArch64 `ccmp-i` chain + verified non-trapping div in PRE.
+ */
+function xaBeLeafStcW4cAirCases() {
+  const offOk = xaBeLeafStAn(
+    "(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (= (z val) (h.const (i 1))) (jump hd z)) (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (w1 i64) (l.add w (i 32))) (= (c b1) (l.le w1 (i 2048))) (br c body done)) (block body () (= (w2 i64) (l.add w (i 32))) (= (x2 val) (l.fix.word w2)) (jump hd x2)) (block done () (ret x))))",
+    [cons("n", "tagged-61-signed")]
+  );
+  const offN8 = xaBeLeafStAn(
+    "(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (= (z val) (h.const (i 0))) (jump hd z)) (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (w1 i64) (l.add w (i 4))) (= (c b1) (l.lt w1 (i 8))) (br c body done)) (block body () (= (w2 i64) (l.add w (i 8))) (= (x2 val) (l.fix.word w2)) (jump hd x2)) (block done () (ret x))))",
+    [cons("n", "tagged-61-signed")]
+  );
+  const offWrap = xaBeLeafStAn(
+    "(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (jump hd (i 9223372036854775800))) (block hd ((x i64)) (= (w1 i64) (l.add x (i 32))) (= (c b1) (l.lt w1 (i 100))) (br c body done)) (block body () (= (x2 i64) (l.add x (i 8))) (jump hd x2)) (block done () (ret n))))",
+    [cons("n", "tagged-61-signed")]
+  );
+  const r1bSrc = ("(air-module m (data bi_lo bigint -9223372036854775808) (data bi_hi bigint 9223372036854775807)" + " (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))" + "  (block entry ((x val)) (= (k val) (h.const (data bi_lo))) (= (wx i64) (l.val.bits x)) (= (wk i64) (l.val.bits k))" + "   (= (o i64) (l.or wx wk)) (= (t1 i64) (l.and o (i 7))) (= (c b1) (l.eq t1 (i 0))) (br c f1 c1))" + "  (block f1 () (= (cf b1) (l.ge wx wk)) (br cf ok bad))" + "  (block c1 () (attrs cold) (= (rv val) (call.rt (sym rt_b_ge) x k)) (= (rw i64) (l.val.bits rv)) (= (rc b1) (l.ne rw (i 7))) (br rc ok bad))" + "  (block ok () (= (k2 val) (h.const (data bi_hi))) (= (wk2 i64) (l.val.bits k2)) (= (o2 i64) (l.or wx wk2))" + "   (= (t2 i64) (l.and o2 (i 7))) (= (c2 b1) (l.eq t2 (i 0))) (br c2 f2 c2b))" + "  (block f2 () (= (cf2 b1) (l.gt wx wk2)) (br cf2 bad retok))" + "  (block c2b () (attrs cold) (= (rv2 val) (call.rt (sym rt_b_gt) x k2)) (= (rw2 i64) (l.val.bits rv2)) (= (rc2 b1) (l.ne rw2 (i 7))) (br rc2 bad retok))" + "  (block retok () (ret x))" + "  (block bad () (= (m val) (h.const (i -1))) (ret m))))");
+  const r1bMod = tail(xaAirParseStr(r1bSrc));
+  const r1bFn = head(xaAirModFuncs(r1bMod));
+  const r1bMd = xaBeLeafModDataPack(xaAirModData(r1bMod));
+  const r1bOk = xaBeLeafUnifyData(r1bFn, [cons("x", "i64")], "i64", r1bMd);
+  const r1bNomd = xaBeLeafUnifyData(r1bFn, [cons("x", "i64")], "i64", null);
+  const r1bInrng = xaBeLeafModDataPack([["bi_fx", "bigint", 42n]]);
+  const mCold = xaBeLeafRwOfFn(
+    xaBeLeafStFn(
+      "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump c)) (block c () (attrs cold) (ret x))))",
+      ""
+    ),
+    [cons("x", "i64")],
+    "i64"
+  );
+  const mConv = mapPut(xaBeLeafRwOfFn(
+    xaBeLeafStFn(
+      "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump b)) (block b () (ret x))))",
+      ""
+    ),
+    [cons("x", "i64")],
+    "i64"
+  ), "conv", mapPut(new Map(), "b", true));
+  return [
+    ["w4c-iv-hdr-off-body", xaBeLeafStAv(offOk, "body", "x"), [8n, 2016n, true]],
+    ["w4c-iv-hdr-off-hdr", xaBeLeafStAv(offOk, "hd", "x"), [8n, 2048n, true]],
+    ["w4c-iv-hdr-off-non8-not-zerotrip", xaBeLeafIvReachedP(offN8, xaBeLeafIvBidx(offN8, "body")), true],
+    [
+      "w4c-iv-hdr-off-wrap-unmatched",
+      [
+        xaBeLeafIvLo(xaBeLeafIvBase(offWrap, "x")),
+        xaBeLeafIvReachedP(offWrap, xaBeLeafIvBidx(offWrap, "body"))
+      ],
+      [xaBeLeafIvSmin(), true]
+    ],
+    [
+      "w4c-r1b-bigint-bounds-unifies",
+      (pairp(r1bOk) && al_bool((xaBeLeafStNbail(nth(1n, r1bOk)) === 0n))),
+      true
+    ],
+    ["w4c-r1b-no-data-declines", r1bNomd, null],
+    ["w4c-r1b-inrange-bigint-excluded", al_bool(xaBeLeafMdBigs(r1bInrng).has("bi_fx")), null],
+    ["w4c-r10m-refuses-cold-target", xaBeLeafRwR10m(mCold, "entry"), sym("fail")],
+    ["w4c-r10m-refuses-post-r6-conv", xaBeLeafRwR10m(mConv, "entry"), sym("fail")],
+    [
+      "w4c-eff-replay-rejects-double-merge",
+      xaBeLeafUbEffectsOkP(
+        xaBeLeafStFn(
+          "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump b)) (block b () (ret x))))",
+          ""
+        ),
+        xaBeLeafStFn("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (ret x))))", ""),
+        [[sym("r10m"), "entry", "b"], [sym("r10m"), "entry", "b"]]
+      ),
+      null
+    ]
+  ];
+}
+
+/**
+ * Wave 4C MIR regressions: ordered W2 witnesses on x86-64 & AArch64, `same-val-p` copy aliases, AArch64 `ccmp-i`
+ * chains, `cmov`/`csel` zwalk, and verified non-trapping division in PRE (`div-pre-ok-p = t` vs `nil`).
+ */
+function xaBeLeafStcW4cMirCases() {
+  const xLe = [
+    [0n, ".L0"],
+    [28n, 6n, 6n],
+    [5n, "le", ".Lb"],
+    [1n, 1n, 6n],
+    [36n, 1n, 3n],
+    [1n, 11n, 1n],
+    [163n, 2n, 2n],
+    [65n, 11n, [sym("xa-div"), "q", cons(sym("gpr"), 0n), cons(sym("gpr"), 1n)]],
+    [21n]
+  ];
+  const xAlias = [
+    [0n, ".L0"],
+    [1n, 1n, 2n],
+    [28n, 2n, 2n],
+    [5n, "le", ".Lb"],
+    [4n, 2n, 0n],
+    [1n, 8n, 1n],
+    [36n, 8n, 3n],
+    [1n, 11n, 8n],
+    [163n, 2n, 2n],
+    [65n, 11n, [sym("xa-div"), "q", cons(sym("gpr"), 0n), cons(sym("gpr"), 8n)]],
+    [21n]
+  ];
+  const xAliasBad = [
+    [0n, ".L0"],
+    [1n, 1n, 2n],
+    [28n, 2n, 2n],
+    [4n, 1n, 0n],
+    [5n, "le", ".Lb"],
+    [1n, 8n, 1n],
+    [36n, 8n, 3n],
+    [1n, 11n, 8n],
+    [163n, 2n, 2n],
+    [65n, 11n, [sym("xa-div"), "q", cons(sym("gpr"), 0n), cons(sym("gpr"), 8n)]],
+    [21n]
+  ];
+  const xCmov = [
+    [0n, ".L0"],
+    [4n, 1n, 800n],
+    [28n, 6n, 6n],
+    [76n, "g", 1n, 6n],
+    [28n, 1n, 1n],
+    [5n, "e", ".Lb"],
+    [36n, 1n, 3n],
+    [1n, 11n, 1n],
+    [163n, 2n, 2n],
+    [65n, 11n, [sym("xa-div"), "q", cons(sym("gpr"), 0n), cons(sym("gpr"), 1n)]],
+    [21n]
+  ];
+  const xCmovBad = [
+    [0n, ".L0"],
+    [4n, 1n, 801n],
+    [28n, 6n, 6n],
+    [76n, "g", 1n, 6n],
+    [28n, 1n, 1n],
+    [5n, "e", ".Lb"],
+    [36n, 1n, 3n],
+    [1n, 11n, 1n],
+    [163n, 2n, 2n],
+    [65n, 11n, [sym("xa-div"), "q", cons(sym("gpr"), 0n), cons(sym("gpr"), 1n)]],
+    [21n]
+  ];
+  const aCcmp = [
+    [sym("lbl"), ".L0"],
+    [sym("cmp-i"), 0n, 0n],
+    [sym("ccmp-i"), 1n, 0n, 4n, "gt"],
+    [sym("bcond"), "le", ".Lb"],
+    [sym("sbfm"), 2n, 1n, 3n, 63n],
+    [sym("sdiv"), 3n, 0n, 2n, [sym("xa-div"), "q", cons(sym("gpr"), 0n), cons(sym("gpr"), 2n)]],
+    [sym("ret")]
+  ];
+  const aCcmpFirst = [
+    [sym("lbl"), ".L0"],
+    [sym("cmp-i"), 0n, 0n],
+    [sym("ccmp-i"), 1n, 0n, 4n, "gt"],
+    [sym("bcond"), "le", ".Lb"],
+    [sym("sbfm"), 2n, 0n, 3n, 63n],
+    [sym("sdiv"), 3n, 1n, 2n, [sym("xa-div"), "q", cons(sym("gpr"), 1n), cons(sym("gpr"), 2n)]],
+    [sym("ret")]
+  ];
+  const aCcmpPosCtrl = [
+    [sym("lbl"), ".L0"],
+    [sym("cmp-i"), 0n, 0n],
+    [sym("ccmp-i"), 1n, 0n, 4n, "gt"],
+    [sym("bcond"), "le", ".Lb"],
+    [sym("sdiv"), 3n, 1n, 0n, [sym("xa-div"), "q", cons(sym("gpr"), 1n), cons(sym("gpr"), 0n)]],
+    [sym("ret")]
+  ];
+  const aCcmpBad = [
+    [sym("lbl"), ".L0"],
+    [sym("cmp-i"), 0n, 0n],
+    [sym("ccmp-i"), 1n, 0n, 0n, "gt"],
+    [sym("bcond"), "le", ".Lb"],
+    [sym("sbfm"), 2n, 1n, 3n, 63n],
+    [sym("sdiv"), 3n, 0n, 2n, [sym("xa-div"), "q", cons(sym("gpr"), 0n), cons(sym("gpr"), 2n)]],
+    [sym("ret")]
+  ];
+  const aCcmpMi = [
+    [sym("lbl"), ".L0"],
+    [sym("cmp-i"), 0n, 0n],
+    [sym("ccmp-i"), 1n, 0n, 8n, "gt"],
+    [sym("bcond"), "mi", ".Lt"],
+    [sym("b"), ".Lb"],
+    [sym("lbl"), ".Lt"],
+    [sym("sdiv"), 3n, 1n, 0n, [sym("xa-div"), "q", cons(sym("gpr"), 1n), cons(sym("gpr"), 0n)]],
+    [sym("ret")]
+  ];
+  const aCcmpMiAsr = [
+    [sym("lbl"), ".L0"],
+    [sym("cmp-i"), 0n, 0n],
+    [sym("ccmp-i"), 1n, 0n, 8n, "gt"],
+    [sym("bcond"), "mi", ".Lt"],
+    [sym("b"), ".Lb"],
+    [sym("lbl"), ".Lt"],
+    [sym("sbfm"), 2n, 0n, 3n, 63n],
+    [sym("sdiv"), 3n, 1n, 2n, [sym("xa-div"), "q", cons(sym("gpr"), 1n), cons(sym("gpr"), 2n)]],
+    [sym("ret")]
+  ];
+  const aCcmpPl = [
+    [sym("lbl"), ".L0"],
+    [sym("cmp-i"), 0n, 0n],
+    [sym("ccmp-i"), 1n, 0n, 0n, "gt"],
+    [sym("bcond"), "pl", ".Lt"],
+    [sym("b"), ".Lb"],
+    [sym("lbl"), ".Lt"],
+    [sym("sdiv"), 3n, 1n, 0n, [sym("xa-div"), "q", cons(sym("gpr"), 1n), cons(sym("gpr"), 0n)]],
+    [sym("ret")]
+  ];
+  const aCcmpE = [
+    [sym("lbl"), ".L0"],
+    [sym("cmp-i"), 0n, 0n],
+    [sym("ccmp-i"), 1n, 0n, 4n, "gt"],
+    [sym("bcond"), "e", ".Lt"],
+    [sym("b"), ".Lb"],
+    [sym("lbl"), ".Lt"],
+    [sym("sdiv"), 3n, 1n, 0n, [sym("xa-div"), "q", cons(sym("gpr"), 1n), cons(sym("gpr"), 0n)]],
+    [sym("ret")]
+  ];
+  const aCcmpVs = [
+    [sym("lbl"), ".L0"],
+    [sym("cmp-i"), 0n, 0n],
+    [sym("ccmp-i"), 1n, 0n, 1n, "gt"],
+    [sym("bcond"), "vs", ".Lt"],
+    [sym("b"), ".Lb"],
+    [sym("lbl"), ".Lt"],
+    [sym("sdiv"), 3n, 1n, 0n, [sym("xa-div"), "q", cons(sym("gpr"), 1n), cons(sym("gpr"), 0n)]],
+    [sym("ret")]
+  ];
+  const aCcmpAl = [
+    [sym("lbl"), ".L0"],
+    [sym("cmp-i"), 0n, 0n],
+    [sym("ccmp-i"), 1n, 0n, 0n, "gt"],
+    [sym("bcond"), "al", ".Lt"],
+    [sym("b"), ".Lb"],
+    [sym("lbl"), ".Lt"],
+    [sym("sdiv"), 3n, 1n, 0n, [sym("xa-div"), "q", cons(sym("gpr"), 1n), cons(sym("gpr"), 0n)]],
+    [sym("ret")]
+  ];
+  const aAlias = [
+    [sym("lbl"), ".L0"],
+    [sym("mov-rr"), 19n, 0n],
+    [sym("cmp-i"), 0n, 0n],
+    [sym("bcond"), "le", ".Lb"],
+    [sym("movz"), 0n, 5n, 0n],
+    [sym("sbfm"), 2n, 19n, 3n, 63n],
+    [sym("sdiv"), 3n, 1n, 2n, [sym("xa-div"), "q", cons(sym("gpr"), 1n), cons(sym("gpr"), 2n)]],
+    [sym("ret")]
+  ];
+  const aCsel = [
+    [sym("lbl"), ".L0"],
+    [sym("movz"), 2n, 800n, 0n],
+    [sym("cmp-i"), 1n, 0n],
+    [sym("csel"), 3n, 2n, 1n, "gt"],
+    [sym("cbz"), 3n, ".Lb"],
+    [sym("sbfm"), 4n, 3n, 3n, 63n],
+    [sym("sdiv"), 0n, 0n, 4n, [sym("xa-div"), "q", cons(sym("gpr"), 0n), cons(sym("gpr"), 4n)]],
+    [sym("ret")]
+  ];
+  const aCselBad = [
+    [sym("lbl"), ".L0"],
+    [sym("movz"), 2n, 801n, 0n],
+    [sym("cmp-i"), 1n, 0n],
+    [sym("csel"), 3n, 2n, 1n, "gt"],
+    [sym("cbz"), 3n, ".Lb"],
+    [sym("sbfm"), 4n, 3n, 3n, 63n],
+    [sym("sdiv"), 0n, 0n, 4n, [sym("xa-div"), "q", cons(sym("gpr"), 0n), cons(sym("gpr"), 4n)]],
+    [sym("ret")]
+  ];
+  return [
+    [
+      "w4c-x64-w2-test-jle-accepted",
+      xaBeX64LeafDivOkP(xLe, [cons("q", cons(sym("w2"), true))], [6n]),
+      true
+    ],
+    [
+      "w4c-x64-w2-cmp-neg1-jle-rejected",
+      xaBeX64LeafDivOkP(
+        [
+          [0n, ".L0"],
+          [10n, 6n, -1n],
+          [5n, "le", ".Lb"],
+          [1n, 11n, 6n],
+          [163n, 2n, 2n],
+          [65n, 11n, [sym("xa-div"), "q", cons(sym("gpr"), 0n), cons(sym("gpr"), 6n)]],
+          [21n]
+        ],
+        [["q", sym("w2")]],
+        [6n]
+      ),
+      null
+    ],
+    [
+      "w4c-x64-w2-cmp-0-jl-rejected",
+      xaBeX64LeafDivOkP(
+        [
+          [0n, ".L0"],
+          [10n, 6n, 0n],
+          [5n, "l", ".Lb"],
+          [1n, 11n, 6n],
+          [163n, 2n, 2n],
+          [65n, 11n, [sym("xa-div"), "q", cons(sym("gpr"), 0n), cons(sym("gpr"), 6n)]],
+          [21n]
+        ],
+        [["q", sym("w2")]],
+        [6n]
+      ),
+      null
+    ],
+    [
+      "w4c-x64-w2-sar-jle-rejected",
+      xaBeX64LeafDivOkP(
+        [
+          [0n, ".L0"],
+          [36n, 6n, 3n],
+          [5n, "le", ".Lb"],
+          [1n, 11n, 6n],
+          [163n, 2n, 2n],
+          [65n, 11n, [sym("xa-div"), "q", cons(sym("gpr"), 0n), cons(sym("gpr"), 6n)]],
+          [21n]
+        ],
+        [["q", sym("w2")]],
+        [6n]
+      ),
+      null
+    ],
+    [
+      "w4c-x64-w2-copy-alias-accepted",
+      xaBeX64LeafDivOkP(xAlias, [cons("q", cons(sym("w2"), true))], [2n]),
+      true
+    ],
+    [
+      "w4c-x64-w2-copy-alias-clobbered-rejected",
+      xaBeX64LeafDivOkP(xAliasBad, [cons("q", cons(sym("w2"), true))], [2n]),
+      null
+    ],
+    [
+      "w4c-x64-zwalk-cmov-accepted",
+      xaBeX64LeafDivOkP(xCmov, [cons("q", cons(sym("w2"), true))], [6n]),
+      true
+    ],
+    [
+      "w4c-x64-zwalk-cmov-nonz-rejected",
+      xaBeX64LeafDivOkP(xCmovBad, [cons("q", cons(sym("w2"), true))], [6n]),
+      null
+    ],
+    [
+      "w4c-a64-w2-ccmp-second-accepted",
+      xaBeA64LeafDivOkP(aCcmp, [cons("q", cons(sym("w2"), true))], [0n, 1n]),
+      true
+    ],
+    [
+      "w4c-a64-w2-ccmp-first-accepted",
+      xaBeA64LeafDivOkP(aCcmpFirst, [cons("q", cons(sym("w2"), true))], [0n, 1n]),
+      true
+    ],
+    [
+      "w4c-a64-w2-ccmp-gt-ble-pos-control",
+      xaBeA64LeafDivOkP(aCcmpPosCtrl, [["q", sym("w2")]], [0n, 1n]),
+      true
+    ],
+    [
+      "w4c-a64-w2-ccmp-wrong-nzcv-rejected",
+      xaBeA64LeafDivOkP(aCcmpBad, [cons("q", cons(sym("w2"), true))], [0n, 1n]),
+      null
+    ],
+    [
+      "w4c-a64-w2-ccmp-unknown-mi-rejected",
+      xaBeA64LeafDivOkP(aCcmpMi, [["q", sym("w2")]], [0n, 1n]),
+      null
+    ],
+    [
+      "w4c-a64-w2-ccmp-unknown-mi-asr-rejected",
+      xaBeA64LeafDivOkP(aCcmpMiAsr, [cons("q", cons(sym("w2"), true))], [0n, 1n]),
+      null
+    ],
+    [
+      "w4c-a64-w2-ccmp-unknown-pl-rejected",
+      xaBeA64LeafDivOkP(aCcmpPl, [["q", sym("w2")]], [0n, 1n]),
+      null
+    ],
+    ["w4c-a64-w2-ccmp-alias-e-rejected", xaBeA64LeafDivOkP(aCcmpE, [["q", sym("w2")]], [0n, 1n]), null],
+    [
+      "w4c-a64-w2-ccmp-unknown-vs-rejected",
+      xaBeA64LeafDivOkP(aCcmpVs, [["q", sym("w2")]], [0n, 1n]),
+      null
+    ],
+    [
+      "w4c-a64-w2-ccmp-unknown-al-rejected",
+      xaBeA64LeafDivOkP(aCcmpAl, [["q", sym("w2")]], [0n, 1n]),
+      null
+    ],
+    [
+      "w4c-a64-reg31-same-val-rejected",
+      xaBeA64LeafSameValP(xaAirListToVec([[sym("lbl"), ".L0"], [sym("mov-rr"), 0n, 31n]]), 1n, 31n, 31n),
+      null
+    ],
+    ["w4c-a64-reg31-cmp-reg-rejected", xaBeA64LeafCmpReg([sym("cmp-i"), 31n, 0n]), null],
+    [
+      "w4c-a64-w2-cmp-1-blt-rejected",
+      xaBeA64LeafDivOkP(
+        [
+          [sym("lbl"), ".L0"],
+          [sym("cmp-i"), 1n, 1n],
+          [sym("bcond"), "ge", ".Lb"],
+          [sym("udiv"), 0n, 0n, 1n, [sym("xa-div"), "q", cons(sym("gpr"), 0n), cons(sym("gpr"), 1n)]],
+          [sym("ret")]
+        ],
+        [["q", sym("w2")]],
+        [1n]
+      ),
+      null
+    ],
+    [
+      "w4c-a64-w2-copy-alias-accepted",
+      xaBeA64LeafDivOkP(aAlias, [cons("q", cons(sym("w2"), true))], [0n, 1n]),
+      true
+    ],
+    [
+      "w4c-a64-zwalk-csel-accepted",
+      xaBeA64LeafDivOkP(aCsel, [cons("q", cons(sym("w2"), true))], [1n]),
+      true
+    ],
+    [
+      "w4c-a64-zwalk-csel-nonz-rejected",
+      xaBeA64LeafDivOkP(aCselBad, [cons("q", cons(sym("w2"), true))], [1n]),
+      null
+    ],
+    [
+      "w4c-x64-pre-div-verified-accepted",
+      xaBeLeafPrefixOkEx2P(
+        xaAirListToVec([[0n, ".L0"], [163n, 2n, 2n], [65n, 11n], [7n, ".Lb"]]),
+        "x86-64",
+        ".Lb",
+        null,
+        -4096n,
+        0n,
+        null,
+        true
+      ),
+      true
+    ],
+    [
+      "w4c-x64-pre-div-unverified-rejected",
+      xaBeLeafPrefixOkEx2P(
+        xaAirListToVec([[0n, ".L0"], [163n, 2n, 2n], [65n, 11n], [7n, ".Lb"]]),
+        "x86-64",
+        ".Lb",
+        null,
+        -4096n,
+        0n,
+        null,
+        null
+      ),
+      null
+    ],
+    [
+      "w4c-a64-pre-sdiv-verified-accepted",
+      xaBeLeafPrefixOkEx2P(
+        xaAirListToVec([[sym("lbl"), ".L0"], [sym("sdiv"), 0n, 0n, 1n], [sym("b"), ".Lb"]]),
+        "aarch64",
+        ".Lb",
+        null,
+        -256n,
+        0n,
+        null,
+        true
+      ),
+      true
+    ],
+    [
+      "w4c-a64-pre-sdiv-unverified-rejected",
+      xaBeLeafPrefixOkEx2P(
+        xaAirListToVec([[sym("lbl"), ".L0"], [sym("sdiv"), 0n, 0n, 1n], [sym("b"), ".Lb"]]),
+        "aarch64",
+        ".Lb",
+        null,
+        -256n,
+        0n,
+        null,
+        null
+      ),
+      null
+    ]
+  ];
+}
+
 /** Part C self-test entry: "OK <n>" or raises. */
 function xaBeLeafPartcSelftest() {
   return ("OK " + al_str(xaBeLeafStLoop(
@@ -3244,7 +3733,13 @@ function xaBeLeafPartcSelftest() {
                             xaBeLeafStcW4a3R2Cases(),
                             xaAppendFast(
                               xaBeLeafStcW4a3R3AsmCases(),
-                              xaAppendFast(xaBeLeafStcW4a3R3MirCases(), xaBeLeafStcW4a3R4AsmCases())
+                              xaAppendFast(
+                                xaBeLeafStcW4a3R3MirCases(),
+                                xaAppendFast(
+                                  xaBeLeafStcW4a3R4AsmCases(),
+                                  xaAppendFast(xaBeLeafStcW4cAirCases(), xaBeLeafStcW4cMirCases())
+                                )
+                              )
                             )
                           )
                         )

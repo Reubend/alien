@@ -2253,14 +2253,15 @@ xa_obj_finish_x64(Cmod0, Lmod, TopFn, FnLblMap, DataMap, LibP, LibPfx, Exps, Ext
     case (al_truthy(LibP) andalso al_truthy(xa_air_v_has_attr_p(xa_air_mod_attrs(Lmod), "freestanding"))) of
         true -> xa_obj_emit_x64_freestanding(Lmod1, Cmod0, TopFn, Exps, Exts, Cbs, LibPfx, TgtDesc, FnLblMap, UIrs);
         false ->
-            ExpIr = xa_be_x64_emit_export_c_tramps_td(
+            ExpIr = xa_be_x64_emit_export_c_tramps_td_data(
                 Exps,
                 LibPfx,
                 TgtDesc,
                 FnLblMap,
                 LibP,
                 xa_air_mod_funcs(Lmod1),
-                UIrs
+                UIrs,
+                xa_air_mod_data(Lmod1)
             ),
             CbIr = xa_be_x64_emit_callback_tramps(xa_obj_norm_cbs_for_x64_loop(Cbs, nil), TgtDesc, FnLblMap),
             SaP = xa_obj_sa_anchor_p(LibP, Exps, Cbs),
@@ -2822,9 +2823,17 @@ xa_obj_a64_build_ir(Cmod0, Lmod, TopFn, FnLblMap, DataMap, LibP, LibPfx, Minos, 
     case (al_truthy(LibP) andalso al_truthy(xa_air_v_has_attr_p(xa_air_mod_attrs(Lmod), "freestanding"))) of
         true -> xa_obj_build_a64_freestanding_ir(Lmod1, Cmod0, TopFn, Exps, Exts, Cbs, LibPfx, FnLblMap, UIrs);
         false ->
-            ExpIdx = case (al_truthy(LibP) andalso (is_list(Exps) andalso Exps =/= [])) of
+            ExpIdx0 = case (al_truthy(LibP) andalso (is_list(Exps) andalso Exps =/= [])) of
                 true -> xa_be_a64_leaf_index(xa_air_mod_funcs(Lmod1), UIrs, #{});
                 false -> nil
+            end,
+            ExpMd = case (al_truthy(ExpIdx0) andalso al_pairp(xa_air_mod_data(Lmod1))) of
+                true -> xa_be_leaf_mod_data_pack(xa_air_mod_data(Lmod1));
+                false -> nil
+            end,
+            ExpIdx = case (al_truthy(ExpIdx0) andalso al_truthy(ExpMd)) of
+                true -> al_put(ExpIdx0, 'xa-leaf-mod-data', ExpMd);
+                false -> ExpIdx0
             end,
             ExpIr = xa_obj_a64_emit_tramps_indexed(
                 Exps,

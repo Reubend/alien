@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 88 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 95 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1910,15 +1910,11 @@ function xaBeLeafA64StkAt(code, i, stkDesc, flo, fhi, lbls, bail) {
 
 /**
  * Forward OR fixpoint of `touched` (a NON_PRE instruction executed) AND caller-stack load verification (Section 3.5)
- * over the clone CFG from entry (index 0, synthetic incoming `false`). Rejects:
- *   - any malformed caller-stack descriptor, duplicate register/slot home, illegal rbp/rsp/x29/x30/sp use, or write/RMW to caller stack;
- *   - any caller-stack load outside the entry straight-line prefix (after any NON_PRE op, branch, or non-entry label);
- *   - any missing, duplicate, wrong-home, or wrong-width caller-stack load (exact 1-to-1 bijection with live entries);
- *   - any later caller-stack load unit overwriting a previously loaded GPR home (including promoted `r11`/`x16`);
- *   - any broken `raw-i32` / spilled `raw-f64` / spilled non-f64 unit, live scratch leak, or out-of-bounds private slot;
- *   - any branch to `bail` (when non-nil) reachable with `touched = t`.
+ * over the clone CFG from entry (index 0, synthetic incoming `false`). When `div-pre-ok-p` is `t` (passed ONLY after
+ * `xa-be-x64-leaf-div-ok-p` / `xa-be-a64-leaf-div-ok-p` proved every division in `code` non-trapping and witness-bound),
+ * verified non-trapping `div`/`idiv`/`sdiv`/`udiv` stay replayable in `PRE` (zero memory, zero FP, zero `#DE`).
  */
-function xaBeLeafPrefixOkExP(code, isa, bail, stkDesc, flo, fhi, win64P) {
+function xaBeLeafPrefixOkEx2P(code, isa, bail, stkDesc, flo, fhi, win64P, divPreOkP) {
   if ((!(al_truthy(xaBeLeafStkDescOkP(stkDesc, isa, flo, fhi, win64P))))) {
     return null;
   } else {
@@ -1927,7 +1923,7 @@ function xaBeLeafPrefixOkExP(code, isa, bail, stkDesc, flo, fhi, win64P) {
     const lbls = xaBeLeafMirLabels(code, 0n, lblOp, new Map());
     const tails0 = (al_truthy(x64P) ? xaBeX64LeafLabelTails(xaBeLeafVecSlice(code, 0n), new Map()) : null);
     const tails = ((al_truthy(x64P) && (!(bail === null))) ? mapPut(tails0, bail, [[21n]]) : tails0);
-    const ctx = [code, isa, bail, lbls, stkDesc, flo, fhi, win64P, tails];
+    const ctx = [code, isa, bail, lbls, stkDesc, flo, fhi, win64P, tails, divPreOkP];
     const lbl0P = (
       al_bool((al_len(code) > 0n)) &&
       (pairp(al_vec_ref(code, 0n)) && al_equal(head(al_vec_ref(code, 0n)), lblOp))
@@ -1950,9 +1946,14 @@ function xaBeLeafPrefixOkExP(code, isa, bail, stkDesc, flo, fhi, win64P) {
   }
 }
 
-/** Legacy 3-arg entry for existing callers/selftests (zero caller-stack slots allowed). */
+/** Legacy 7-arg entry (unwitnessed divisions remain NON_PRE). */
+function xaBeLeafPrefixOkExP(code, isa, bail, stkDesc, flo, fhi, win64P) {
+  return xaBeLeafPrefixOkEx2P(code, isa, bail, stkDesc, flo, fhi, win64P, null);
+}
+
+/** Legacy 3-arg entry for existing callers/selftests (zero caller-stack slots allowed, divisions NON_PRE). */
 function xaBeLeafPrefixOkP(code, isa, bail) {
-  return xaBeLeafPrefixOkExP(code, isa, bail, null, -4096n, 0n, null);
+  return xaBeLeafPrefixOkEx2P(code, isa, bail, null, -4096n, 0n, null, null);
 }
 
 /** Worklist over `(index . touched)` block-start states (every queued block after index 0 runs with in-entry-p = nil). */
@@ -2024,6 +2025,7 @@ function xaBeLeafPrefixBlkEx(ctx, i, tin, ieP, loaded, lgprs, wl) {
   const fhi = al_vec_ref(ctx, 6n);
   const win64P = al_vec_ref(ctx, 7n);
   const tails = al_vec_ref(ctx, 8n);
+  const divPreP = al_vec_ref(ctx, 9n);
   if ((i >= al_len(code))) {
     if ((al_truthy(ieP) && (!(al_truthy(xaBeLeafStkAllLoadedP(stkDesc, loaded)))))) {
       return sym("fail");
@@ -2068,7 +2070,22 @@ function xaBeLeafPrefixBlkEx(ctx, i, tin, ieP, loaded, lgprs, wl) {
       } else {
         const preOk = al_or(
           (al_truthy(x64P) ? xaBeX64LeafPreInsExP(ins, flo, fhi) : xaBeA64LeafPreInsExP(ins, flo, fhi)),
-          () => (al_truthy(ieP) ? ((!al_truthy(tin)) ? xaBeLeafEntryFprCopyP(ins, isa, win64P) : null) : null)
+          () => al_or(
+            (
+              al_truthy(divPreP)
+                ? (
+                  pairp(ins)
+                    ? (
+                      al_truthy(x64P)
+                        ? xaBeX64LeafInP(head(ins), [65n, 66n])
+                        : xaBeX64LeafInP(head(ins), [sym("sdiv"), sym("udiv")])
+                    )
+                    : null
+                )
+                : null
+            ),
+            () => (al_truthy(ieP) ? ((!al_truthy(tin)) ? xaBeLeafEntryFprCopyP(ins, isa, win64P) : null) : null)
+          )
         );
         const t1 = (al_truthy(tin) ? tin : al_bool((!al_truthy(preOk))));
         const ie1 = (
@@ -2304,16 +2321,147 @@ function xaBeLeafW1WordOkP(u0, w) {
   );
 }
 
+/** Inverse x86-64 condition code ("" for unknown). */
+function xaBeX64LeafInvCc(cc) {
+  if (al_equal(cc, "e")) {
+    return "ne";
+  } else if (al_equal(cc, "ne")) {
+    return "e";
+  } else if (al_equal(cc, "g")) {
+    return "le";
+  } else if (al_equal(cc, "le")) {
+    return "g";
+  } else if (al_equal(cc, "ge")) {
+    return "l";
+  } else if (al_equal(cc, "l")) {
+    return "ge";
+  } else if (al_equal(cc, "a")) {
+    return "be";
+  } else if (al_equal(cc, "be")) {
+    return "a";
+  } else if (al_equal(cc, "ae")) {
+    return "b";
+  } else if (al_equal(cc, "b")) {
+    return "ae";
+  } else if (al_equal(cc, "s")) {
+    return "ns";
+  } else if (al_equal(cc, "ns")) {
+    return "s";
+  } else {
+    return "";
+  }
+}
+
+/**
+ * Reaching straight-line flag-defining instruction `(q . ins)` strictly before index p with ZERO intervening labels,
+ * branches, or flag-writers (Section 3.4 (d)), or nil.
+ */
+function xaBeX64LeafReachFlagAny(code, p) {
+  return xaBeX64LeafRfaLoop(code, al_wrap((p - 1n)));
+}
+
+function xaBeX64LeafRfaLoop(code, q) {
+  if ((q < 0n)) {
+    return null;
+  } else {
+    const ins = al_vec_ref(code, q);
+    const op = (pairp(ins) ? head(ins) : null);
+    if (((!numberp(op)) || al_equal(op, 0n) || al_truthy(xaBeX64LeafInP(op, [5n, 6n, 7n, 8n, 21n])))) {
+      return null;
+    } else if (al_truthy(xaBeX64LeafFlagsMayWriteP(ins))) {
+      return cons(q, ins);
+    } else {
+      return xaBeX64LeafRfaLoop(code, al_wrap((q - 1n)));
+    }
+  }
+}
+
+/** True when no instruction in index range [lo, hi) writes GPR r. */
+function xaBeX64LeafNoWriteIn(code, lo, hi, r) {
+  if ((lo >= hi)) {
+    return true;
+  } else if (al_truthy(xaBeX64LeafWritesP(al_vec_ref(code, lo), r))) {
+    return null;
+  } else {
+    return xaBeX64LeafNoWriteIn(code, al_wrap((lo + 1n)), hi, r);
+  }
+}
+
+/**
+ * True when branch at index p with condition cc (taken when `taken-p`, else fallthrough) proves 64-bit `cur != 0`
+ * via its reaching flag-defining instruction `(q . ti)`: `ti` tests register `tr`, `tr` is untouched in `(q, p)`,
+ * `ti` + `cc` prove `tr != 0`, AND `same-val-p` proves `tr == cur` at `p - 1` (handling peephole copy-propagation
+ * of `mov cur, tr; test tr, tr; jcc` with zero intervening labels or writes to `cur`/`tr`).
+ */
+function xaBeX64LeafNzAtP(code, p, cc, takenP, cur) {
+  const rf = xaBeX64LeafReachFlagAny(code, p);
+  const q = (al_truthy(rf) ? head(rf) : -1n);
+  const ti = (al_truthy(rf) ? tail(rf) : null);
+  const tr = ((al_truthy(ti) && pairp(tail(ti)) && numberp(nth(1n, ti))) ? nth(1n, ti) : null);
+  return (
+    al_truthy(tr)
+      ? (
+        al_truthy(xaBeX64LeafNoWriteIn(code, al_wrap((q + 1n)), p, tr))
+          ? (
+            al_truthy(xaBeX64LeafNzBranchP(ti, cc, takenP, tr))
+              ? xaBeX64LeafSameValP(code, al_wrap((p - 1n)), tr, cur)
+              : null
+          )
+          : null
+      )
+      : null
+  );
+}
+
+/**
+ * True when `test-ins` immediately feeding branch condition `cc` (taken when `taken-p`, else fallthrough) proves
+ * full-width 64-bit `cur != 0`: ZF-producing zero tests for `ne`, `test r, r` / `cmp r, 0` for `s`, and `test r, r` /
+ * `cmp r, i32` for ordered nonzero bounds (`g` with c>=0, `ge` with c>=1, `l` with c<=0, `le` with c<=-1, `a`, `ae` with c!=0).
+ */
+function xaBeX64LeafNzBranchP(testIns, cc, takenP, cur) {
+  if ((testIns === null)) {
+    return null;
+  } else {
+    const ecc = (al_truthy(takenP) ? cc : xaBeX64LeafInvCc(cc));
+    if (al_equal(ecc, "ne")) {
+      return xaBeX64LeafZeroTestP(testIns, cur);
+    } else if (al_equal(ecc, "s")) {
+      return (al_equal(testIns, [28n, cur, cur]) || al_equal(testIns, [10n, cur, 0n]));
+    } else if (al_truthy(xaBeX64LeafInP(ecc, ["g", "ge", "l", "le", "a", "ae"]))) {
+      const c = (al_equal(testIns, [28n, cur, cur]) ? 0n : ((pairp(testIns) &&
+        al_equal(head(testIns), 10n) &&
+        al_equal(nth(1n, testIns), cur) &&
+        al_truthy(xaBeX64LeafI32P(nth(2n, testIns)))) ? nth(2n, testIns) : null));
+      if ((c === null)) {
+        return null;
+      } else if (al_equal(ecc, "g")) {
+        return al_bool((c >= 0n));
+      } else if (al_equal(ecc, "ge")) {
+        return al_bool((c >= 1n));
+      } else if (al_equal(ecc, "l")) {
+        return al_bool((c <= 0n));
+      } else if (al_equal(ecc, "le")) {
+        return al_bool((c <= -1n));
+      } else if (al_equal(ecc, "a")) {
+        return true;
+      } else if (al_equal(ecc, "ae")) {
+        return al_bool((!(c === 0n)));
+      } else {
+        return null;
+      }
+    } else {
+      return null;
+    }
+  }
+}
+
 /**
  * W1/W2 backward walk for the divisor of ONE MIR division under that division's own witness w (Section 3.4 (a)/(d)):
  * starting just before index p with the divisor value in register cur, EVERY path must reach the proof w names and no
  * other. W1 `('w1 . u)`: only a nonzero immediate materialization whose normalized word is u (copy links only); a zero
- * test never satisfies W1 (Sol R2-H1). W2: only a zero test of the chain register whose nonzero edge leads to the
- * division with zero intervening writes (the not-taken edge of an adjacent `test/cmp; je`, or the taken edge of an
- * adjacent `test/cmp; jne`), never a constant. Copy links are `mov cur, src` and, ONLY under `('w2 . t)`, at most one
- * `sar cur, 3` whose input carries a MIR low3-zero proof on every path (`xa-be-x64-leaf-zwalk` from the tagged entry
- * registers zin): `test r, r; je bail; sar r, 3; div r` divides by zero for an unconstrained r = 1..7 (Neon R1 HIGH-1,
- * Sol R2-H1). A path reaching the clone entry, the synthetic C-call edge, fails; seen guards revisited labels.
+ * test never satisfies W1 (Sol R2-H1). W2: only a zero or ordered nonzero test of the chain register (or a straight-line
+ * copy alias proved equal by `same-val-p`) whose nonzero edge leads to the division, never a constant. Copy links are
+ * `mov cur, src` and, ONLY under `('w2 . t)`, at most one `sar cur, 3` whose input carries a MIR low3-zero proof.
  */
 function xaBeX64LeafWwalk(code, lbls, preds, p, cur, sarP, w, zin, seen, fuel) {
   if (((p < 0n) || (fuel <= 0n))) {
@@ -2331,10 +2479,7 @@ function xaBeX64LeafWwalk(code, lbls, preds, p, cur, sarP, w, zin, seen, fuel) {
         return xaBeX64LeafWpreds(code, lbls, preds, (preds.has(l) ? (preds.get(l) ?? null) : null), xaBeLeafMirFallPred(code, p, "x86-64"), cur, sarP, w, zin, mapPut(seen, l, true), al_wrap((fuel - 1n)));
       }
     } else if (al_truthy(xaBeX64LeafInP(op, [5n, 6n]))) {
-      if ((al_truthy(xaBeLeafW2P(w)) &&
-        al_equal(nth(1n, ins), "e") &&
-        (p > 0n) &&
-        al_truthy(xaBeX64LeafZeroTestP(al_vec_ref(code, al_wrap((p - 1n))), cur)))) {
+      if ((al_truthy(xaBeLeafW2P(w)) && al_truthy(xaBeX64LeafNzAtP(code, p, nth(1n, ins), null, cur)))) {
         return true;
       } else {
         return xaBeX64LeafWwalk(code, lbls, preds, al_wrap((p - 1n)), cur, sarP, w, zin, seen, al_wrap((fuel - 1n)));
@@ -2359,8 +2504,8 @@ function xaBeX64LeafWwalk(code, lbls, preds, p, cur, sarP, w, zin, seen, fuel) {
 
 /**
  * Every predecessor of a label (branches js, plus the fallthrough index fp when >= 0) must reach a witness: under W2 the
- * taken edge of an adjacent zero test of cur and `jne` is one; a `je` edge into the label is rejected; every other edge
- * (and, under W1, every zero-test edge) continues the walk.
+ * taken edge of a reaching nonzero test of cur (or straight-line copy alias) is one; a `je` edge testing `cur == 0` is
+ * rejected; every other edge (and, under W1, every zero-test edge) continues the walk.
  */
 function xaBeX64LeafWpreds(code, lbls, preds, js, fp, cur, sarP, w, zin, seen, fuel) {
   if ((js === null)) {
@@ -2372,16 +2517,18 @@ function xaBeX64LeafWpreds(code, lbls, preds, js, fp, cur, sarP, w, zin, seen, f
   } else {
     const j = head(js);
     const b = al_vec_ref(code, j);
+    const rf = (al_truthy(xaBeX64LeafInP(head(b), [5n, 6n])) ? xaBeX64LeafReachFlagAny(code, j) : null);
+    const ti = (al_truthy(rf) ? tail(rf) : null);
     return (
       al_truthy((
         (al_truthy(xaBeLeafW2P(w)) &&
           al_truthy(xaBeX64LeafInP(head(b), [5n, 6n])) &&
-          al_equal(nth(1n, b), "ne") &&
-          (j > 0n) &&
-          al_truthy(xaBeX64LeafZeroTestP(al_vec_ref(code, al_wrap((j - 1n))), cur)))
+          al_truthy(xaBeX64LeafNzAtP(code, j, nth(1n, b), true, cur)))
           ? true
           : (
-            (!(al_truthy(xaBeX64LeafInP(head(b), [5n, 6n])) && al_equal(nth(1n, b), "e")))
+            (!(al_truthy(xaBeX64LeafInP(head(b), [5n, 6n])) &&
+              al_equal(nth(1n, b), "e") &&
+              ((ti === null) || al_truthy(xaBeX64LeafZeroTestP(ti, cur)))))
               ? xaBeX64LeafWwalk(code, lbls, preds, al_wrap((j - 1n)), cur, sarP, w, zin, seen, fuel)
               : null
           )
@@ -2421,6 +2568,8 @@ function xaBeX64LeafZwalk(code, preds, p, r, zin, seen, fuel) {
       }
     } else if ((!(al_truthy(xaBeX64LeafWritesP(ins, r))))) {
       return xaBeX64LeafZwalk(code, preds, al_wrap((p - 1n)), r, zin, seen, al_wrap((fuel - 1n)));
+    } else if (((op === 76n) && al_equal(nth(2n, ins), r))) {
+      return xaBeX64LeafZdef(code, preds, al_wrap((p - 1n)), ins, op, r, zin, seen, al_wrap((fuel - 1n)), (fuel >> 1n));
     } else if ((!(al_equal(nth(1n, ins), r)))) {
       return null;
     } else {
@@ -2483,6 +2632,12 @@ function xaBeX64LeafZdef(code, preds, q, ins, op, r, zin, seen, f1, h) {
     return (
       al_truthy(xaBeX64LeafZwalk(code, preds, q, r, zin, seen, h))
         ? xaBeX64LeafZwalk(code, preds, q, a, zin, seen, h)
+        : null
+    );
+  } else if ((op === 76n)) {
+    return (
+      al_truthy(xaBeX64LeafZwalk(code, preds, q, r, zin, seen, h))
+        ? xaBeX64LeafZwalk(code, preds, q, nth(3n, ins), zin, seen, h)
         : null
     );
   } else if ((op === 14n)) {

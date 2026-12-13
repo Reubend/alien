@@ -219,7 +219,9 @@ func xaBeLeafRwTermBlkNs(ref any, ns any, tm any) any {
 	}
 }
 
-// True when block bn has no parameters and exactly one incoming reference, from block pb slot k.
+// True when block bn has no parameters and exactly one incoming reference, from block pb slot k (calls `refs-to`,
+// which avoids an `order` scan for 0 or 1 distinct predecessor block while still scanning that predecessor's
+// terminator and matching edges, and scans `order` on multi-pred joins).
 func xaBeLeafRwSingleEntryP(ref any, bn any, pb any, k any) any {
 	b := xaBeLeafRwBlk(ref, bn)
 	rs := xaBeLeafRwRefsTo(ref, bn)

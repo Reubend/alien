@@ -2523,20 +2523,29 @@ fun xaBeLeafAddrTagP(tags: Any?): Any? {
     }
 }
 
-// Clone the compiled body and run the independent MIR checks (prefix classification for Tier 2, division
-// reaching-definition / reaching-flag proof with each division matched by its identity tag to the validator's
-// per-division witness record in wits, the tagged entry registers fixr seeding the low3-zero proof): the clone result
-// `#(body tier cs spill h stk-desc)` with every division identity tag stripped for encoding, or nil.
+// Clone the compiled body and run the independent MIR checks: division reaching-definition / reaching-flag proof FIRST
+// (matching each division by its identity tag to the validator's per-division witness record in wits, proving zero
+// `#DE` on every path), then prefix classification for Tier 2 (verified non-trapping divisions are replayable in PRE).
+// Returns `#(body tier cs spill h stk-desc div-ok)` with every division identity tag stripped for encoding, or nil.
 fun xaBeX64LeafUCloneCheckedEx(irH: Any?, flbl: Any?, cSym: Any?, fixr: Any?, win64P: Any?, csP: Any?, memP: Any?, spillP: Any?, wits: Any?): Any? {
     val ir = if (pairp(irH)) irH.first else null
     val homes = if (pairp(irH)) irH.second else null
     val r = if (ir == null) null else xaBeX64LeafCloneUEx(ir, flbl, cSym, fixr, win64P, csP, memP, spillP, homes)
-    if (r != null &&
+    val divOk = (r != null && (xaBeX64LeafDivOkP(r[0], wits, fixr)) != null)
+    if (divOk != null &&
         (pairp(homes) ||
             r[1] == 1L ||
-            (xaBeLeafPrefixOkP(xaAirListToVec(r[0]), "x86-64", xaBeLeafBailLbl(cSym))) != null) &&
-        (xaBeX64LeafDivOkP(r[0], wits, fixr)) != null) {
-        return listOf(xaBeLeafStripDivTags(r[0], null), r[1], r[2], r[3], r[4], homes)
+            (xaBeLeafPrefixOkEx2P(
+                xaAirListToVec(r[0]),
+                "x86-64",
+                xaBeLeafBailLbl(cSym),
+                null,
+                -4096L,
+                0L,
+                null,
+                true
+            )) != null)) {
+        return listOf(xaBeLeafStripDivTags(r[0], null), r[1], r[2], r[3], r[4], homes, true)
     } else {
         return null
     }
@@ -2569,11 +2578,12 @@ fun xaBeX64LeafUTry(d: Any?, flbl: Any?, idx: Any?, td: Any?): Any? {
     val hasStkP = (ok != null && xaBeLeafClsHasStackP(clsList) != null)
     val u = run {
         if (ok != null && (!(hasStkP != null) || xaListLen(params) <= 10L)) {
-            xaBeLeafUnboxAirWitsMod(
+            xaBeLeafUnboxAirWitsModData(
                 hit.first,
                 if (xaBeLeafFnHasCallsP(hit.first) != null) xaBeLeafIdxFnMap(idx) else null,
                 params,
-                retTy
+                retTy,
+                xaBeLeafIdxModData(idx)
             )
         } else {
             null
@@ -2687,17 +2697,19 @@ fun xaBeX64LeafUAssemble(cSym: Any?, params: Any?, r: Any?, td: Any?, tags: Any?
     }
     val flo = 0L - ((8L * k) + xaBeLeafDescN(desc))
     val fhi = 0L - (8L * (k + ns))
+    val divOk = (r.size > 6L && r[6] != null)
     val stkOk = (!(hasStkP != null) ||
         (xaBeLeafDescFramedP(desc) != null &&
             (xaBeLeafStkDescMatchesClsP(stkDesc, stkCls, tags)) != null &&
-            (xaBeLeafPrefixOkExP(
+            (xaBeLeafPrefixOkEx2P(
                 xaAirListToVec(body1),
                 "x86-64",
                 if (rawP != null) xaBeLeafBailLbl(cSym) else null,
                 stkDesc,
                 flo,
                 fhi,
-                win64P
+                win64P,
+                divOk
             )) != null))
     val pack = run {
         when {

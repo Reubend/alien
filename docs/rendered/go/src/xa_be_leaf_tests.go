@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 87 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 91 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1777,18 +1777,124 @@ func xaBeLeafStChain(nb any, ni any) any {
 	return xaBeLeafStUnify(xaBeLeafStChainSrc(nb, ni), []any{alCons("x", "i64")}, "i64")
 }
 
+// Wave 4C post-unbox size-cap helpers: `k` data-dependent non-collapsible `br` steps (`2k + 1` live blocks) and
+// `n` live chained `l.add` instructions (`n + 2` live AIR-L insts in 1 block).
+func xaBeLeafStBrchainSrc(k any) any {
+	return alCat("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (w i64) (l.val.bits x))", " (jump b0))", xaBeLeafStBrchainBlks(0, k, ""), "))")
+}
+
+func xaBeLeafStBrchainBlks(i any, k any, acc any) any {
+	if (i >= k) {
+		return alCat(acc, " (block b", alStr(i), " () (ret x))")
+	} else {
+		return xaBeLeafStBrchainBlks(
+			alWrap((i + 1)),
+			k,
+			alCat(acc, " (block b", alStr(i), " () (= (c", alStr(i), " b1) (l.eq w (i ", alStr(alWrap((alWrap((i + 1)) * 8))), ")))", " (br c", alStr(i), " t", alStr(i), " b", alStr(alWrap((i + 1))), "))", " (block t", alStr(i), " () (= (r", alStr(i), " val) (h.const (i ", alStr(i), "))) (ret r", alStr(i), "))"),
+		)
+	}
+}
+
+func xaBeLeafStLiveinstSrc(n any) any {
+	return alCat("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (= (a0 i64) (l.val.bits x))", xaBeLeafStLiveAdds(1, n, ""), " (= (r val) (l.fix.word a", alStr(n), ")) (ret r))))")
+}
+
+func xaBeLeafStLiveAdds(i any, n any, acc any) any {
+	if (i > n) {
+		return acc
+	} else {
+		return xaBeLeafStLiveAdds(
+			alWrap((i + 1)),
+			n,
+			alCat(acc, " (= (a", alStr(i), " i64) (l.add a", alStr(alWrap((i - 1))), " (i 8)))"),
+		)
+	}
+}
+
 func xaBeLeafStSizeCases() any {
 	c96 := xaBeLeafStChain(96, 0)
 	f97 := xaBeLeafStFn(xaBeLeafStChainSrc(97, 0), "")
+	f513 := xaBeLeafStFn(xaBeLeafStChainSrc(513, 0), "")
+	mdStrMod := alTail(xaAirParseStr("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret x))))"))
+	mdStrFn := alHead(xaAirModFuncs(mdStrMod))
+	mdStrMd := xaBeLeafModDataPack(xaAirModData(mdStrMod))
+	mdLiveMod := alTail(xaAirParseStr("(air-module m (data s0 bytes \"abc\") (func f ((x val)) -> (val) (block entry ((x val)) (= (k val) (h.const (data s0))) (ret k))))"))
+	mdLiveFn := alHead(xaAirModFuncs(mdLiveMod))
+	mdLiveMd := xaBeLeafModDataPack(xaAirModData(mdLiveMod))
+	c512 := xaBeLeafStChain(512, 0)
+	mref := func() any {
+		if pairp(c512) {
+			return xaBeLeafUbReplay(
+				xaBeLeafRwOfFn(xaBeLeafStFn(xaBeLeafStChainSrc(512, 0), ""), []any{alCons("x", "i64")}, "i64"),
+				nth(2, c512),
+			)
+		} else {
+			return nil
+		}
+	}()
 	return []any{
 		[]any{"r2-cap-96-blocks-accepted", pairp(c96), true},
-		[]any{"r2-cap-97-blocks-declines", xaBeLeafStChain(97, 0), nil},
-		[]any{"r2-cap-640-insts-accepted", pairp(xaBeLeafStChain(2, 639)), true},
-		[]any{"r2-cap-641-insts-declines", xaBeLeafStChain(2, 640), nil},
+		[]any{"w4c-cap-pre-512-blocks-collapses-accepted", pairp(c512), true},
+		[]any{
+			"w4c-cap-pre-512-idx-clean",
+			(mapp(mref) && (xaListLen(alGet(mref, "order")) == 1) && (alLen(alGet(mref, "pc")) == 0)),
+			true,
+		},
+		[]any{"w4c-cap-pre-513-blocks-declines", xaBeLeafStChain(513, 0), nil},
+		[]any{"w4c-cap-pre-2560-insts-dce-accepted", pairp(xaBeLeafStChain(2, 2559)), true},
+		[]any{"w4c-cap-pre-2561-insts-declines", xaBeLeafStChain(2, 2560), nil},
+		[]any{
+			"w4c-cap-post-95-live-blocks-accepted",
+			pairp(xaBeLeafStUnify(xaBeLeafStBrchainSrc(47), []any{alCons("x", "i64")}, "i64")),
+			true,
+		},
+		[]any{
+			"w4c-cap-post-97-live-blocks-declines",
+			xaBeLeafStUnify(xaBeLeafStBrchainSrc(48), []any{alCons("x", "i64")}, "i64"),
+			nil,
+		},
+		[]any{
+			"w4c-cap-post-630-live-insts-accepted",
+			pairp(xaBeLeafStUnify(xaBeLeafStLiveinstSrc(630), []any{alCons("x", "i64")}, "i64")),
+			true,
+		},
+		[]any{
+			"w4c-cap-post-641-live-insts-declines",
+			xaBeLeafStUnify(xaBeLeafStLiveinstSrc(641), []any{alCons("x", "i64")}, "i64"),
+			nil,
+		},
+		[]any{
+			"w4c-r3-dead-nonbigint-data-accepted",
+			pairp(xaBeLeafUnifyData(mdStrFn, []any{alCons("x", "i64")}, "i64", mdStrMd)),
+			true,
+		},
+		[]any{
+			"w4c-r3-live-nonbigint-data-declines",
+			xaBeLeafUnifyData(mdLiveFn, []any{alCons("x", "i64")}, "i64", mdLiveMd),
+			nil,
+		},
 		[]any{"r2-cap-size-ok-97-blocks", xaBeLeafUbSizeOkP(f97), nil},
+		[]any{"w4c-cap-pre-size-ok-513-blocks", xaBeLeafUbPreSizeOkP(f513), nil},
 		[]any{
 			"r2-cap-validator-rejects-oversize-fn-pre",
-			func() any { if pairp(c96) { return xaBeLeafUbVerifyFn(f97, nth(1, c96), []any{alCons("x", "i64")}, "i64", nth(2, c96)) }; return alSym("no-clone") }(),
+			func() any { if pairp(c96) { return xaBeLeafUbVerifyFn(f513, nth(1, c96), []any{alCons("x", "i64")}, "i64", nth(2, c96)) }; return alSym("no-clone") }(),
+			nil,
+		},
+		[]any{
+			"w4c-cap-validator-rejects-oversize-lfn",
+			func() any {
+				if pairp(c96) {
+					return xaBeLeafUbVerifyFn(
+						xaBeLeafStFn(xaBeLeafStChainSrc(96, 0), ""),
+						f97,
+						[]any{alCons("x", "i64")},
+						"i64",
+						nth(2, c96),
+					)
+				} else {
+					return alSym("no-clone")
+				}
+			}(),
 			nil,
 		},
 		[]any{

@@ -3629,23 +3629,33 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Clone the compiled body and run the independent MIR checks (prefix classification for Tier 2, division
-/// reaching-definition / reaching-flag proof with each division matched by its identity tag to the validator's
-/// per-division witness record in wits, the tagged entry registers fixr seeding the low3-zero proof): the clone result
-/// `#(body tier cs spill h stk-desc)` with every division identity tag stripped for encoding, or nil.
+/// Clone the compiled body and run the independent MIR checks: division reaching-definition / reaching-flag proof FIRST
+/// (matching each division by its identity tag to the validator's per-division witness record in wits, proving zero
+/// `#DE` on every path), then prefix classification for Tier 2 (verified non-trapping divisions are replayable in PRE).
+/// Returns `#(body tier cs spill h stk-desc div-ok)` with every division identity tag stripped for encoding, or nil.
 [[nodiscard]] AlVal xa_be_x64_leaf_u_clone_checked_ex(auto ir_h, auto flbl, auto c_sym, auto fixr, auto win64_p, auto cs_p, auto mem_p, auto spill_p, auto wits) {
   const auto ir = al_if(al_is_pair(ir_h), [&]() { return al_head(ir_h); }, [&]() { return nullptr; });
   const auto homes = al_if(al_is_pair(ir_h), [&]() { return al_tail(ir_h); }, [&]() { return nullptr; });
   const auto r = al_if(al_is_null(ir), [&]() { return nullptr; }, [&]() { return xa_be_x64_leaf_clone_u_ex(ir, flbl, c_sym, fixr, win64_p, cs_p, mem_p, spill_p, homes); });
-  if ((!al_is_null(r)) &&
+  const auto div_ok = al_and(
+    (!al_is_null(r)),
+    [&]() -> AlVal {
+      return xa_be_x64_leaf_div_ok_p(al_at_c<0>(r), wits, fixr);
+    }
+  );
+  if (al_truthy(div_ok) &&
     (al_is_pair(homes) ||
       (al_at_c<1>(r) == int64_t{1}) ||
-      al_truthy(xa_be_leaf_prefix_ok_p(
+      al_truthy(xa_be_leaf_prefix_ok_ex2_p(
         xa_air_list_to_vec(al_at_c<0>(r)),
         "x86-64",
-        xa_be_leaf_bail_lbl(c_sym)
-      ))) &&
-    al_truthy(xa_be_x64_leaf_div_ok_p(al_at_c<0>(r), wits, fixr))) {
+        xa_be_leaf_bail_lbl(c_sym),
+        nullptr,
+        int64_t{-4096},
+        int64_t{0},
+        nullptr,
+        true
+      )))) {
     return std::vector<AlVal>{
       xa_be_leaf_strip_div_tags(al_at_c<0>(r), nullptr),
       al_at_c<1>(r),
@@ -3653,6 +3663,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_at_c<3>(r),
       al_at_c<4>(r),
       homes,
+      true,
     };
   } else {
     return nullptr;
@@ -3704,11 +3715,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto has_stk_p = al_and(ok, [&]() -> AlVal { return xa_be_leaf_cls_has_stack_p(cls_list); });
   const auto u = [&]() -> AlVal {
     if (al_truthy(ok) && ((!al_truthy(has_stk_p)) || (xa_list_len(params) <= int64_t{10}))) {
-      return xa_be_leaf_unbox_air_wits_mod(
+      return xa_be_leaf_unbox_air_wits_mod_data(
         al_head(hit),
         al_if(al_truthy(xa_be_leaf_fn_has_calls_p(al_head(hit))), [&]() { return xa_be_leaf_idx_fn_map(idx); }, [&]() { return nullptr; }),
         params,
-        ret_ty
+        ret_ty,
+        xa_be_leaf_idx_mod_data(idx)
       );
     } else {
       return nullptr;
@@ -3836,6 +3848,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }();
   const auto flo = al_fx_sub(int64_t{0}, al_fx_add(al_fx_mul(int64_t{8}, k), xa_be_leaf_desc_n(desc)));
   const auto fhi = al_fx_sub(int64_t{0}, al_fx_mul(int64_t{8}, al_fx_add(k, ns)));
+  const auto div_ok = al_and((al_len(r) > int64_t{6}), [&]() -> AlVal { return al_at_c<6>(r); });
   const auto stk_ok = al_or(
     (!al_truthy(has_stk_p)),
     [&]() -> AlVal {
@@ -3845,14 +3858,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           return al_and(
             xa_be_leaf_stk_desc_matches_cls_p(stk_desc, stk_cls, tags),
             [&]() -> AlVal {
-              return xa_be_leaf_prefix_ok_ex_p(
+              return xa_be_leaf_prefix_ok_ex2_p(
                 xa_air_list_to_vec(body1),
                 "x86-64",
                 al_if(al_truthy(raw_p), [&]() { return xa_be_leaf_bail_lbl(c_sym); }, [&]() { return nullptr; }),
                 stk_desc,
                 flo,
                 fhi,
-                win64_p
+                win64_p,
+                div_ok
               );
             }
           );

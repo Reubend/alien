@@ -258,7 +258,8 @@
 
 ;; Exact O(V+E) reachability-aware transitive spliced block and instruction count DP over bottom-up topo (prevents
 ;; exponential blowup on diamond helper DAGs and ignores unreachable blocks/suffixes): true iff every reachable splice
-;; stays within Section 3.7 / 6.3 caps (`<= 96` blocks, `<= 640` insts).
+;; stays within the pre-unbox admission caps (`<= 512` blocks, `<= 2560` insts); the tight emitted-clone cap
+;; (`<= 96` blocks, `<= 640` insts) is enforced post-unbox after dead cold-block pruning and jump-chain merging.
 (def xa-be-leaf-sp-size-ok-p (topo sm rm bm-r fm)
   (xa-be-leaf-sp-size-dp topo sm rm bm-r fm (map) (map)))
 (def xa-be-leaf-sp-size-dp (topo sm rm bm-r fm bm im)
@@ -267,7 +268,7 @@
     (let* ((nm (car topo)) (fn (get fm nm)) (blks (xa-air-fn-blocks fn))
            (rc (xa-be-leaf-sp-reach-counts blks 0 (xa-air-v-nblks blks) (get bm-r nm) 0 0))
            (tot (xa-be-leaf-sp-sum-sites (get sm nm) bm im rm (car rc) (cdr rc))))
-      (if (or (fx> (car tot) (xa-be-leaf-ub-max-blks)) (fx> (cdr tot) (xa-be-leaf-ub-max-insts)))
+      (if (or (fx> (car tot) (xa-be-leaf-ub-pre-max-blks)) (fx> (cdr tot) (xa-be-leaf-ub-pre-max-insts)))
         nil
         (xa-be-leaf-sp-size-dp (cdr topo) sm rm bm-r fm (put bm nm (car tot)) (put im nm (cdr tot)))))))
 (def xa-be-leaf-sp-sum-sites (ss bm im rm nb ni)
@@ -491,7 +492,7 @@
                       (equal (xa-air-fn-effects f) (xa-air-fn-effects caller))
                       (equal (xa-air-fn-caps f) (xa-air-fn-caps caller))
                       (equal (xa-air-fn-attrs f) (xa-air-fn-attrs caller))
-                      (xa-be-leaf-ub-size-ok-p f)
+                      (xa-be-leaf-ub-pre-size-ok-p f)
                       (not (xa-be-leaf-fn-has-calls-p f))))
          (cfg (if hdr-ok (xa-be-leaf-iv-cfg f) 'fail)))
     (if (eq cfg 'fail)

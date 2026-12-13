@@ -105,7 +105,9 @@ pub fn xa_be_leaf_rw_term_blk_ns(ref_: Val, ns: Val, tm: Val) -> Val {
     }
 }
 
-/// True when block bn has no parameters and exactly one incoming reference, from block pb slot k.
+/// True when block bn has no parameters and exactly one incoming reference, from block pb slot k (calls `refs-to`,
+/// which avoids an `order` scan for 0 or 1 distinct predecessor block while still scanning that predecessor's
+/// terminator and matching edges, and scans `order` on multi-pred joins).
 pub fn xa_be_leaf_rw_single_entry_p(ref_: Val, bn: Val, pb: Val, k: Val) -> Val {
     let b = xa_be_leaf_rw_blk(ref_, bn);
     let rs = xa_be_leaf_rw_refs_to(ref_, bn);

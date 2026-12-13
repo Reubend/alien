@@ -2316,7 +2316,16 @@ func xaObjFinishX64(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, l
 	if (alTruthy(libP) && alTruthy(xaAirVHasAttrP(xaAirModAttrs(lmod), "freestanding"))) {
 		return xaObjEmitX64Freestanding(lmod1, cmod0, topFn, exps, exts, cbs, libPfx, tgtDesc, fnLblMap, uIrs)
 	} else {
-		expIr := xaBeX64EmitExportCTrampsTd(exps, libPfx, tgtDesc, fnLblMap, libP, xaAirModFuncs(lmod1), uIrs)
+		expIr := xaBeX64EmitExportCTrampsTdData(
+			exps,
+			libPfx,
+			tgtDesc,
+			fnLblMap,
+			libP,
+			xaAirModFuncs(lmod1),
+			uIrs,
+			xaAirModData(lmod1),
+		)
 		cbIr := xaBeX64EmitCallbackTramps(xaObjNormCbsForX64Loop(cbs, nil), tgtDesc, fnLblMap)
 		saP := xaObjSaAnchorP(libP, exps, cbs)
 		cbEnterIr := func() any { if alTruthy(saP) { return xaObjX64StandaloneCbEnterIr(alOr(tcR15P, func() any { return win64P })) }; return nil }()
@@ -2796,7 +2805,9 @@ func xaObjA64BuildIr(cmod0 any, lmod any, topFn any, fnLblMap any, dataMap any, 
 	if (alTruthy(libP) && alTruthy(xaAirVHasAttrP(xaAirModAttrs(lmod), "freestanding"))) {
 		return xaObjBuildA64FreestandingIr(lmod1, cmod0, topFn, exps, exts, cbs, libPfx, fnLblMap, uIrs)
 	} else {
-		expIdx := func() any { if (alTruthy(libP) && pairp(exps)) { return xaBeA64LeafIndex(xaAirModFuncs(lmod1), uIrs, map[any]any{}) }; return nil }()
+		expIdx0 := func() any { if (alTruthy(libP) && pairp(exps)) { return xaBeA64LeafIndex(xaAirModFuncs(lmod1), uIrs, map[any]any{}) }; return nil }()
+		expMd := func() any { if (alTruthy(expIdx0) && pairp(xaAirModData(lmod1))) { return xaBeLeafModDataPack(xaAirModData(lmod1)) }; return nil }()
+		expIdx := func() any { if (alTruthy(expIdx0) && alTruthy(expMd)) { return alPut(expIdx0, alSym("xa-leaf-mod-data"), expMd) }; return expIdx0 }()
 		expIr := xaObjA64EmitTrampsIndexed(
 			exps,
 			libPfx,

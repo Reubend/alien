@@ -20,6 +20,7 @@
       ((fx< rnd (get ref "round")) 'fail)
       ((eq rule 'R0) (xa-be-leaf-rw-r0 ref0 a))
       ((eq rule 'R1) (xa-be-leaf-rw-r1 ref0 a))
+      ((eq rule 'R1b) (xa-be-leaf-rw-r1b ref0 a))
       ((eq rule 'R2) (xa-be-leaf-rw-r2 ref0 a))
       ((eq rule 'R2z) (xa-be-leaf-rw-r2z ref0 a))
       ((eq rule 'R3) (xa-be-leaf-rw-r3 ref0 a))
@@ -35,32 +36,38 @@
       ((eq rule 'R9) (xa-be-leaf-rw-r9 ref0 a))
       ((eq rule 'R10) (xa-be-leaf-rw-r10 ref0 a))
       ((eq rule 'R10p) (xa-be-leaf-rw-r10p ref0 a b))
+      ((eq rule 'R10m) (xa-be-leaf-rw-r10m ref0 a))
       ((eq rule 'R11u) (xa-be-leaf-rw-r11-u64 ref0 a))
       ((eq rule 'R11b) (xa-be-leaf-rw-r11-bool ref0 a))
       ((eq rule 'R11bj) (xa-be-leaf-rw-r11-bool-joint ref0))
       ((eq rule 'R11f) (xa-be-leaf-rw-r11-f64 ref0))
       (t 'fail))))
 
-;; Search state `(ref script-rev applied-p)`: try step; on success record it.
+;; Search state `(ref script-rev applied-p budget)`: try step while budget > 0; on success record it.
 (def xa-be-leaf-ub-try (s step)
-  (let ((r (xa-be-leaf-ub-step (nth 0 s) step)))
-    (if (eq r 'fail) s (list r (cons step (nth 1 s)) t))))
+  (let ((rem (nth 3 s)))
+    (if (fx<= rem 0)
+      s
+      (let ((r (xa-be-leaf-ub-step (nth 0 s) step)))
+        (if (eq r 'fail)
+          (list (nth 0 s) (nth 1 s) (nth 2 s) (fx- rem 1))
+          (list r (cons step (nth 1 s)) t (fx- rem 1)))))))
 
-;; Try `(rnd rule x)` for every x of xs.
+;; Try `(rnd rule x)` for every x of xs, stopping early if the global work budget is exhausted.
 (def xa-be-leaf-ub-try-each (s rnd rule xs)
-  (if (null xs) s (xa-be-leaf-ub-try-each (xa-be-leaf-ub-try s (list rnd rule (car xs))) rnd rule (cdr xs))))
+  (if (or (null xs) (fx<= (nth 3 s) 0)) s (xa-be-leaf-ub-try-each (xa-be-leaf-ub-try s (list rnd rule (car xs))) rnd rule (cdr xs))))
 
 ;;; ============================================================================
 ;;; 2. Unboxer Search (Steps 3a-3e) and Step 3f Completion
 ;;; ============================================================================
 
-;; Blocks of ref carrying `cold` with at least two incoming references (Step 3b candidates).
-(def xa-be-leaf-ub-shared-cold (ref ns) (xa-be-leaf-ub-shared-cold-acc ref ns nil))
-(def xa-be-leaf-ub-shared-cold-acc (ref ns acc)
+;; Blocks of ref carrying `cold` with at least two incoming references (Step 3b candidates; O(N) via `pc`).
+(def xa-be-leaf-ub-shared-cold (ref ns) (xa-be-leaf-ub-shared-cold-acc ref ns (xa-be-leaf-rw-pred-counts ref) nil))
+(def xa-be-leaf-ub-shared-cold-acc (ref ns pc acc)
   (cond ((null ns) (reverse acc))
-        ((and (xa-be-leaf-rw-cold-p (xa-be-leaf-rw-blk ref (car ns))) (fx>= (xa-list-len (xa-be-leaf-rw-refs-to ref (car ns))) 2))
-         (xa-be-leaf-ub-shared-cold-acc ref (cdr ns) (cons (car ns) acc)))
-        (t (xa-be-leaf-ub-shared-cold-acc ref (cdr ns) acc))))
+        ((and (has pc (car ns)) (fx>= (get pc (car ns)) 2) (xa-be-leaf-rw-cold-p (xa-be-leaf-rw-blk ref (car ns))))
+         (xa-be-leaf-ub-shared-cold-acc ref (cdr ns) pc (cons (car ns) acc)))
+        (t (xa-be-leaf-ub-shared-cold-acc ref (cdr ns) pc acc))))
 
 ;; Names of blocks of ref ending in `br` / `ret`, and of cold-or-trap blocks.
 (def xa-be-leaf-ub-blks-by-top (ref ns top) (xa-be-leaf-ub-blks-by-top-acc ref ns top nil))
@@ -68,13 +75,98 @@
   (cond ((null ns) (reverse acc))
         ((equal (xa-be-leaf-rw-top (xa-be-leaf-rw-blk ref (car ns))) top) (xa-be-leaf-ub-blks-by-top-acc ref (cdr ns) top (cons (car ns) acc)))
         (t (xa-be-leaf-ub-blks-by-top-acc ref (cdr ns) top acc))))
-(def xa-be-leaf-ub-bail-cands (ref ns) (xa-be-leaf-ub-bail-cands-acc ref ns nil))
-(def xa-be-leaf-ub-bail-cands-acc (ref ns acc)
+(def xa-be-leaf-ub-bail-cands-tch (ref ns tch acc)
   (cond ((null ns) (reverse acc))
         ((let ((b (xa-be-leaf-rw-blk ref (car ns))))
-           (and (not (xa-be-leaf-rw-bail-term-p (xa-be-leaf-rb-term b))) (or (xa-be-leaf-rw-cold-p b) (equal (xa-be-leaf-rw-top b) "trap"))))
-         (xa-be-leaf-ub-bail-cands-acc ref (cdr ns) (cons (car ns) acc)))
-        (t (xa-be-leaf-ub-bail-cands-acc ref (cdr ns) acc))))
+           (and (not (has tch (car ns)))
+                (not (xa-be-leaf-rw-bail-term-p (xa-be-leaf-rb-term b)))
+                (or (xa-be-leaf-rw-cold-p b) (equal (xa-be-leaf-rw-top b) "trap"))
+                (xa-be-leaf-rw-r8-body-ok-p ref b)))
+         (xa-be-leaf-ub-bail-cands-tch ref (cdr ns) tch (cons (car ns) acc)))
+        (t (xa-be-leaf-ub-bail-cands-tch ref (cdr ns) tch acc))))
+;; Iterate R8 bailouts within the current round, refreshing conservative `tch` (reusing cached `an`, zero extra
+;; `iv-analyze` calls) whenever bailing cold blocks remove outgoing edges that un-touch downstream cold blocks;
+;; applies a batch-end cutoff heuristic once `leaf_bail` count reaches `max-blks` (96) (checked after an R8 batch, not a
+;; proof of permanence since later CFG pruning can drop a bailout) or when the applier-attempt budget hits 0.
+(def xa-be-leaf-ub-bail-step (s r)
+  (xa-be-leaf-ub-bail-fix s r 64))
+(def xa-be-leaf-ub-bail-fix (s r fuel)
+  (if (or (fx<= fuel 0) (fx<= (nth 3 s) 0))
+    s
+    (let* ((ref0 (if (get (nth 0 s) "tch-stale") (put (put (nth 0 s) "tch" nil) "tch-stale" nil) (nth 0 s)))
+           (rt (xa-be-leaf-rw-touched-res ref0))
+           (ref1 (car rt)) (tch (cdr rt))
+           (cs (xa-be-leaf-ub-bail-cands-tch ref1 (get ref1 "order") tch nil)))
+      (if (null cs)
+        (list ref1 (nth 1 s) (nth 2 s) (nth 3 s))
+        (let* ((s1 (xa-be-leaf-ub-try-each (list ref1 (nth 1 s) nil (nth 3 s)) r 'R8 cs))
+               (s2 (list (nth 0 s1) (nth 1 s1) (or (nth 2 s) (nth 2 s1)) (nth 3 s1)))
+               (over (fx>= (xa-be-leaf-ub-count-bails (nth 0 s2) (get (nth 0 s2) "order") 0) (xa-be-leaf-ub-max-blks))))
+          (if (or (not (nth 2 s1)) over (not (get (nth 0 s2) "tch-stale")))
+            s2
+            (xa-be-leaf-ub-bail-fix s2 r (fx- fuel 1))))))))
+
+;; O(N) candidate pre-filters for R3, R3w, R5u, R7b, R5f (avoiding full-graph failed applier scans per round).
+(def xa-be-leaf-ub-has-rtsym-p (ref ns syms)
+  (cond ((null ns) nil)
+        ((xa-be-leaf-ub-is-rtsym-p (xa-be-leaf-rb-insts (xa-be-leaf-rw-blk ref (car ns))) syms) t)
+        (t (xa-be-leaf-ub-has-rtsym-p ref (cdr ns) syms))))
+(def xa-be-leaf-ub-is-rtsym-p (is syms)
+  (cond ((null is) nil)
+        ((xa-be-x64-leaf-in-p (xa-be-leaf-rw-rt-sym (car is)) syms) t)
+        (t (xa-be-leaf-ub-is-rtsym-p (cdr is) syms))))
+(def xa-be-leaf-ub-r3-cands (ref)
+  (if (not (xa-be-leaf-ub-has-rtsym-p ref (get ref "order") '("rt_ffi_read_i64" "rt_ffi_read_u64_be")))
+    nil
+    (xa-be-leaf-ub-r3-cands-acc ref (get ref "order") (xa-be-leaf-rw-pred-counts ref) nil)))
+(def xa-be-leaf-ub-r3-cands-acc (ref ns pc acc)
+  (cond ((null ns) (reverse acc))
+        ((and (has pc (car ns)) (fx= (get pc (car ns)) 2)
+              (fx= (xa-list-len (xa-be-leaf-rb-params (xa-be-leaf-rw-blk ref (car ns)))) 1))
+         (xa-be-leaf-ub-r3-cands-acc ref (cdr ns) pc (cons (car ns) acc)))
+        (t (xa-be-leaf-ub-r3-cands-acc ref (cdr ns) pc acc))))
+(def xa-be-leaf-ub-r3w-cands (ref)
+  (if (not (xa-be-leaf-ub-has-rtsym-p ref (get ref "order") '("rt_ffi_write_i64" "rt_ffi_write_u64_be")))
+    nil
+    (xa-be-leaf-ub-r3w-cands-acc ref (get ref "order") (xa-be-leaf-rw-pred-counts ref) nil)))
+(def xa-be-leaf-ub-r3w-cands-acc (ref ns pc acc)
+  (cond ((null ns) (reverse acc))
+        ((and (has pc (car ns)) (or (fx= (get pc (car ns)) 2) (fx= (get pc (car ns)) 3))
+              (fx<= (xa-list-len (xa-be-leaf-rb-params (xa-be-leaf-rw-blk ref (car ns)))) 1))
+         (xa-be-leaf-ub-r3w-cands-acc ref (cdr ns) pc (cons (car ns) acc)))
+        (t (xa-be-leaf-ub-r3w-cands-acc ref (cdr ns) pc acc))))
+(def xa-be-leaf-ub-r5u-cands (ref ns acc)
+  (if (null ns) (reverse acc)
+    (xa-be-leaf-ub-r5u-cands ref (cdr ns) (xa-be-leaf-ub-r5u-is (xa-be-leaf-rb-insts (xa-be-leaf-rw-blk ref (car ns))) acc))))
+(def xa-be-leaf-ub-r5u-is (is acc)
+  (cond ((null is) acc)
+        ((and (equal (xa-be-leaf-rw-rt-sym (car is)) "rt_w1d_u64_to_val") (equal (xa-be-leaf-rw-dty (car is)) "val"))
+         (xa-be-leaf-ub-r5u-is (cdr is) (cons (xa-be-leaf-rw-d0 (car is)) acc)))
+        (t (xa-be-leaf-ub-r5u-is (cdr is) acc))))
+(def xa-be-leaf-ub-has-bool-seed-p (ref)
+  (or (and (mapp (get ref "vb")) (fx> (map-len (get ref "vb")) 0))
+      (xa-be-leaf-ub-has-bconst-ns ref (get ref "order"))))
+(def xa-be-leaf-ub-has-bconst-ns (ref ns)
+  (cond ((null ns) nil)
+        ((xa-be-leaf-ub-has-bconst-is (xa-be-leaf-rb-insts (xa-be-leaf-rw-blk ref (car ns)))) t)
+        (t (xa-be-leaf-ub-has-bconst-ns ref (cdr ns)))))
+(def xa-be-leaf-ub-has-bconst-is (is)
+  (cond ((null is) nil)
+        ((and (equal (xa-be-leaf-rw-op (car is)) "h.const")
+              (or (equal (xa-be-leaf-rw-arg (car is) 0) '(imm-t)) (equal (xa-be-leaf-rw-arg (car is) 0) '(imm-nil)))) t)
+        (t (xa-be-leaf-ub-has-bconst-is (cdr is)))))
+(def xa-be-leaf-ub-has-f64-box-p (ref) (xa-be-leaf-ub-has-fbox-ns ref (get ref "order")))
+(def xa-be-leaf-ub-has-fbox-ns (ref ns)
+  (cond ((null ns) nil)
+        ((xa-be-leaf-ub-has-fbox-is (xa-be-leaf-rb-insts (xa-be-leaf-rw-blk ref (car ns)))) t)
+        (t (xa-be-leaf-ub-has-fbox-ns ref (cdr ns)))))
+(def xa-be-leaf-ub-has-fbox-is (is)
+  (cond ((null is) nil)
+        ((or (equal (xa-be-leaf-rw-rt-sym (car is)) "rt_f64_box")
+             (and (equal (xa-be-leaf-rw-op (car is)) "l.alloc")
+                  (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg (car is) 0) 16)
+                  (xa-be-leaf-rw-imm-p (xa-be-leaf-rw-arg (car is) 1) 4312))) t)
+        (t (xa-be-leaf-ub-has-fbox-is (cdr is)))))
 
 ;; Destinations of every `val` select (R7 candidates) and every division (R9 candidates).
 (def xa-be-leaf-ub-insts-where (ref ns ops ty acc)
@@ -86,24 +178,43 @@
          (xa-be-leaf-ub-iw (cdr is) ops ty (cons (xa-be-leaf-rw-d0 (car is)) acc)))
         (t (xa-be-leaf-ub-iw (cdr is) ops ty acc))))
 
-;; Unused parameters `(blk . j)` of non-entry blocks (R10 all-edge prune candidates), highest index first.
+;; Unused parameters `(blk . j)` of non-entry blocks (R10p all-edge prune candidates), highest index first, via O(1) `uc`.
 (def xa-be-leaf-ub-dead-params (ref ns acc)
+  (xa-be-leaf-ub-dead-params-uc ref ns (xa-be-leaf-rw-use-counts ref) acc))
+(def xa-be-leaf-ub-dead-params-uc (ref ns uc acc)
   (if (null ns) acc
-    (xa-be-leaf-ub-dead-params ref (cdr ns)
-      (xa-be-leaf-ub-dp ref (car ns) (xa-be-leaf-rb-params (xa-be-leaf-rw-blk ref (car ns))) 0 acc))))
-(def xa-be-leaf-ub-dp (ref bn ps j acc)
+    (xa-be-leaf-ub-dead-params-uc ref (cdr ns) uc
+      (xa-be-leaf-ub-dp uc (car ns) (xa-be-leaf-rb-params (xa-be-leaf-rw-blk ref (car ns))) 0 acc))))
+(def xa-be-leaf-ub-dp (uc bn ps j acc)
   (cond ((null ps) acc)
-        ((fx= (xa-be-leaf-rw-nuses ref (car (car ps))) 0) (xa-be-leaf-ub-dp ref bn (cdr ps) (fx+ j 1) (cons (cons bn j) acc)))
-        (t (xa-be-leaf-ub-dp ref bn (cdr ps) (fx+ j 1) acc))))
+        ((not (has uc (car (car ps)))) (xa-be-leaf-ub-dp uc bn (cdr ps) (fx+ j 1) (cons (cons bn j) acc)))
+        (t (xa-be-leaf-ub-dp uc bn (cdr ps) (fx+ j 1) acc))))
 (def xa-be-leaf-ub-try-dps (s rnd dps)
-  (if (null dps) s (xa-be-leaf-ub-try-dps (xa-be-leaf-ub-try s (list rnd 'R10p (car (car dps)) (cdr (car dps)))) rnd (cdr dps))))
+  (if (or (null dps) (fx<= (nth 3 s) 0)) s (xa-be-leaf-ub-try-dps (xa-be-leaf-ub-try s (list rnd 'R10p (car (car dps)) (cdr (car dps)))) rnd (cdr dps))))
 
-;; R10 to a fixpoint over every dead pure instruction.
+;; Collect dead pure instruction destination names in reverse order using the incremental `uc` map.
+(def xa-be-leaf-ub-dead-dsts (ref)
+  (xa-be-leaf-ub-dd-blks ref (get ref "order") (xa-be-leaf-rw-use-counts ref) nil))
+(def xa-be-leaf-ub-dd-blks (ref ns uc acc)
+  (if (null ns) acc (xa-be-leaf-ub-dd-blks ref (cdr ns) uc (xa-be-leaf-ub-dd-is (xa-be-leaf-rb-insts (xa-be-leaf-rw-blk ref (car ns))) uc acc))))
+(def xa-be-leaf-ub-dd-is (is uc acc)
+  (cond
+    ((null is) acc)
+    ((and (xa-be-leaf-rw-pure-p (car is)) (xa-be-leaf-ub-dd-all-zero-p (xa-air-inst-dsts (car is)) uc) (xa-be-leaf-rw-d0 (car is)))
+     (xa-be-leaf-ub-dd-is (cdr is) uc (cons (xa-be-leaf-rw-d0 (car is)) acc)))
+    (t (xa-be-leaf-ub-dd-is (cdr is) uc acc))))
+(def xa-be-leaf-ub-dd-all-zero-p (ds uc)
+  (cond ((null ds) t) ((has uc (xa-air-v-dst-name (car ds))) nil) (t (xa-be-leaf-ub-dd-all-zero-p (cdr ds) uc))))
+
+;; R10 to a fixpoint over every dead pure instruction: index lookups (`defm`/`uc`/`useb`) are O(1), while
+;; `xa-be-leaf-rw-del-def` / `xa-be-leaf-rw-rm-inst` scans and rebuilds the block's instruction-list prefix
+;; (O(I) per deletion, so up to O(I^2) for I dead defs in one block).
 (def xa-be-leaf-ub-dce (s rnd fuel)
-  (let ((s1 (xa-be-leaf-ub-try-each (list (nth 0 s) (nth 1 s) nil) rnd 'R10 (reverse (xa-be-leaf-rw-all-dsts (nth 0 s))))))
-    (if (or (not (nth 2 s1)) (fx<= fuel 0))
-      (list (nth 0 s1) (nth 1 s1) (or (nth 2 s) (nth 2 s1)))
-      (xa-be-leaf-ub-dce (list (nth 0 s1) (nth 1 s1) t) rnd (fx- fuel 1)))))
+  (let* ((ds (if (fx<= (nth 3 s) 0) nil (xa-be-leaf-ub-dead-dsts (nth 0 s))))
+         (s1 (if (null ds) (list (nth 0 s) (nth 1 s) nil (nth 3 s)) (xa-be-leaf-ub-try-each (list (nth 0 s) (nth 1 s) nil (nth 3 s)) rnd 'R10 ds))))
+    (if (or (not (nth 2 s1)) (fx<= fuel 0) (fx<= (nth 3 s1) 0))
+      (list (nth 0 s1) (nth 1 s1) (or (nth 2 s) (nth 2 s1)) (nth 3 s1))
+      (xa-be-leaf-ub-dce (list (nth 0 s1) (nth 1 s1) t (nth 3 s1)) rnd (fx- fuel 1)))))
 
 ;; Phase 0 (Steps 3b, 3a, R11 carriers): split shared cold blocks, try each parameter carrier, the joint `raw-bool`
 ;; and `raw-f64` batches, the I1 sandbox folds (both `br` and loop-versioning `l.zext`), and box-only R5f.
@@ -115,9 +226,9 @@
          (s3 (if (pairp (xa-be-leaf-rw-pending-f64 (nth 0 s2b) (get (nth 0 s2b) "params"))) (xa-be-leaf-ub-try s2b (list 0 'R11f)) s2b))
          (s4 (xa-be-leaf-ub-try-each s3 0 'R2 (xa-be-leaf-ub-blks-by-top (nth 0 s3) (get (nth 0 s3) "order") "br")))
          (s4z (xa-be-leaf-ub-try-each s4 0 'R2z (xa-be-leaf-ub-insts-where (nth 0 s4) (get (nth 0 s4) "order") '("l.zext") "i64" nil))))
-    (xa-be-leaf-ub-try s4z (list 0 'R5f))))
+    (if (xa-be-leaf-ub-has-f64-box-p (nth 0 s4z)) (xa-be-leaf-ub-try s4z (list 0 'R5f)) s4z)))
 (def xa-be-leaf-ub-carriers (s ps)
-  (if (null ps)
+  (if (or (null ps) (fx<= (nth 3 s) 0))
     s
     (let* ((pn (car (car ps))) (tg (get (get (nth 0 s) "tags") pn)))
       (xa-be-leaf-ub-carriers
@@ -126,36 +237,153 @@
               (t s))
         (cdr ps)))))
 
-;; One Step 3e round r: fold proven-constant branches (prune), collapse wide reads and wide writes, return boxes and
-;; fixnum-range u64/i64 boxes, booleans (single select and closed networks), fresh f64 boxes, delete dead code, then
-;; rewrite every cold/trap block strictly inside PRE to `(trap "leaf_bail")`.
+;; Warm the cached analysis of search state s once (so failed `try` steps never discard `an` and re-run `iv-analyze`).
+(def xa-be-leaf-ub-warm (s) (list (car (xa-be-leaf-rw-an (nth 0 s))) (nth 1 s) (nth 2 s) (nth 3 s)))
+
+;; Precompute once per round the set of `br` blocks `tn` that are the SOLE surviving W2 nonzero witness for some
+;; reachable integer division in `ref` AND whose failing edge targets a cold block eligible for R8 bailout: R1 skips
+;; folding `tn` in the search so the 1-cycle zero-test survives for R9 and both MIR verifiers. Cost separates into
+;; `iv-analyze`, W2 index construction (`single-entry-p`/`refs-to` scans `order` on multi-pred joins), and per-division
+;; classification (`alias-src`, `idom` walks in `xa-be-leaf-iv-dom-p`, and cold-arm body checks).
+(def xa-be-leaf-ub-keep-w2-map (ref)
+  (if (not (xa-be-leaf-rw-has-div-p ref))
+    (map)
+    (let* ((ra (xa-be-leaf-rw-an ref)) (ref1 (car ra)) (an (cdr ra)))
+      (if (eq an 'fail)
+        (map)
+        (xa-be-leaf-ub-kw2-blks ref1 an (xa-be-leaf-rw-w2-index ref1 an) (get ref1 "order") (map))))))
+(def xa-be-leaf-ub-kw2-blks (ref an wm ns km)
+  (if (null ns)
+    km
+    (xa-be-leaf-ub-kw2-blks ref an wm (cdr ns)
+      (xa-be-leaf-ub-kw2-is ref an wm (car ns) (xa-be-leaf-rb-insts (xa-be-leaf-rw-blk ref (car ns))) km))))
+(def xa-be-leaf-ub-kw2-is (ref an wm dbn is km)
+  (if (null is)
+    km
+    (let* ((i (car is)) (op (xa-be-leaf-rw-op i))
+           (dv (if (and (xa-be-x64-leaf-in-p op '("l.sdiv" "l.srem" "l.udiv" "l.urem")) (equal (xa-be-leaf-rw-dty i) "i64"))
+                 (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg i 1)) nil))
+           (dv0 (if dv (xa-be-leaf-rw-alias-src ref dv 8) nil))
+           (sole (if dv0 (xa-be-leaf-rw-w2-sole-wm ref an wm dbn dv0) nil))
+           (km1 (if (and sole (not (has km sole)) (xa-be-leaf-ub-kw2-arm-ok-p ref sole)) (put km sole t) km)))
+      (xa-be-leaf-ub-kw2-is ref an wm dbn (cdr is) km1))))
+(def xa-be-leaf-ub-kw2-arm-ok-p (ref bn)
+  (let* ((b (xa-be-leaf-rw-blk ref bn))
+         (ta (if (and b (equal (xa-be-leaf-rw-top b) "br")) (xa-air-term-args (xa-be-leaf-rb-term b)) nil))
+         (ci (if ta (xa-be-leaf-rw-dinst ref (xa-be-leaf-rw-vname (car ta))) nil))
+         (cm (xa-be-leaf-rw-w2-cmp ci))
+         (fsl (if cm (if (fx= (cdr cm) 1) 2 1) nil))
+         (fb (if fsl (xa-be-leaf-rw-blk ref (nth 1 (nth fsl ta))) nil)))
+    (and fb (xa-be-leaf-rw-cold-p fb)
+         (or (xa-be-leaf-rw-bail-term-p (xa-be-leaf-rb-term fb)) (xa-be-leaf-rw-r8-body-ok-p ref fb)))))
+
+;; Filter R1 `br` candidates against precomputed `keep-w2` map `km`.
+(def xa-be-leaf-ub-r1-cands (bs km acc)
+  (cond
+    ((null bs) (reverse acc))
+    ((has km (car bs)) (xa-be-leaf-ub-r1-cands (cdr bs) km acc))
+    (t (xa-be-leaf-ub-r1-cands (cdr bs) km (cons (car bs) acc)))))
+
+;; One Step 3e round r: fold proven-constant branches (prune), fold constant-BigInt comparisons (R1b), collapse wide
+;; reads and wide writes, return boxes and fixnum-range u64/i64 boxes, booleans (single select and closed networks),
+;; fresh f64 boxes, delete dead code, then rewrite every cold/trap block strictly inside PRE to `(trap "leaf_bail")`.
 (def xa-be-leaf-ub-round (s r)
-  (let* ((s0 (list (nth 0 s) (nth 1 s) nil))
-         (s1 (xa-be-leaf-ub-try-each s0 r 'R1 (xa-be-leaf-ub-blks-by-top (nth 0 s0) (get (nth 0 s0) "order") "br")))
-         (s2 (xa-be-leaf-ub-try-each s1 r 'R3 (get (nth 0 s1) "order")))
-         (s2w (xa-be-leaf-ub-try-each s2 r 'R3w (get (nth 0 s2) "order")))
-         (s3 (xa-be-leaf-ub-try-each s2w r 'R5 (xa-be-leaf-ub-blks-by-top (nth 0 s2w) (get (nth 0 s2w) "order") "ret")))
-         (s3u (xa-be-leaf-ub-try-each s3 r 'R5u (xa-be-leaf-ub-insts-where (nth 0 s3) (get (nth 0 s3) "order") '("call.rt") "val" nil)))
+  (let* ((s0 (xa-be-leaf-ub-warm (list (xa-be-leaf-rw-dirty (put (nth 0 s) "round" r)) (nth 1 s) nil (nth 3 s))))
+         (km (xa-be-leaf-ub-keep-w2-map (nth 0 s0)))
+         (s1 (xa-be-leaf-ub-try-each s0 r 'R1
+               (xa-be-leaf-ub-r1-cands (xa-be-leaf-ub-blks-by-top (nth 0 s0) (get (nth 0 s0) "order") "br") km nil)))
+         (s1b (if (fx> (map-len (get (nth 0 s1) "bigs")) 0)
+                (xa-be-leaf-ub-try-each s1 r 'R1b (xa-be-leaf-ub-blks-by-top (nth 0 s1) (get (nth 0 s1) "order") "br"))
+                s1))
+         (s2 (xa-be-leaf-ub-try-each s1b r 'R3 (xa-be-leaf-ub-r3-cands (nth 0 s1b))))
+         (s2w (xa-be-leaf-ub-try-each s2 r 'R3w (xa-be-leaf-ub-r3w-cands (nth 0 s2))))
+         (s3 (if (equal (get (nth 0 s2w) "cret") "u64")
+               (xa-be-leaf-ub-try-each s2w r 'R5 (xa-be-leaf-ub-blks-by-top (nth 0 s2w) (get (nth 0 s2w) "order") "ret"))
+               s2w))
+         (s3u (xa-be-leaf-ub-try-each s3 r 'R5u (xa-be-leaf-ub-r5u-cands (nth 0 s3) (get (nth 0 s3) "order") nil)))
          (s4 (xa-be-leaf-ub-try-each s3u r 'R7 (xa-be-leaf-ub-insts-where (nth 0 s3u) (get (nth 0 s3u) "order") '("l.select") "val" nil)))
-         (s4b (xa-be-leaf-ub-try s4 (list r 'R7b)))
-         (s5 (xa-be-leaf-ub-try s4b (list r 'R5f)))
-         (s6 (xa-be-leaf-ub-dce s5 r 64))
+         (s4b (if (xa-be-leaf-ub-has-bool-seed-p (nth 0 s4)) (xa-be-leaf-ub-try s4 (list r 'R7b)) s4))
+         (s5 (if (xa-be-leaf-ub-has-f64-box-p (nth 0 s4b)) (xa-be-leaf-ub-try s4b (list r 'R5f)) s4b))
+         (s6 (xa-be-leaf-ub-dce s5 r 128))
          (s7 (xa-be-leaf-ub-try-dps s6 r (xa-be-leaf-ub-dead-params (nth 0 s6) (cdr (get (nth 0 s6) "order")) nil)))
-         (s8 (xa-be-leaf-ub-try-each s7 r 'R8 (xa-be-leaf-ub-bail-cands (nth 0 s7) (get (nth 0 s7) "order")))))
+         (s8 (xa-be-leaf-ub-bail-step s7 r)))
     s8))
 
-;; Iterate Step 3e rounds until no block changes (the CFG only shrinks, so at most one round per edge plus slack).
-(def xa-be-leaf-ub-rounds (s r cap)
-  (let ((s1 (xa-be-leaf-ub-round s r)))
-    (if (or (not (nth 2 s1)) (fx>= r cap)) (cons s1 r) (xa-be-leaf-ub-rounds s1 (fx+ r 1) cap))))
+;; Candidate jump blocks whose target has incoming pred-count == 1 (bottom-up over block order).
+(def xa-be-leaf-ub-merge-cands (ref)
+  (xa-be-leaf-ub-mc-loop ref (get ref "order") (xa-be-leaf-rw-pred-counts ref) nil))
+(def xa-be-leaf-ub-mc-loop (ref ns pc acc)
+  (if (null ns)
+    acc
+    (let* ((bn (car ns)) (b (xa-be-leaf-rw-blk ref bn))
+           (ta (if (and (not (xa-be-leaf-rw-cold-p b)) (equal (xa-be-leaf-rw-top b) "jump"))
+                 (xa-air-term-args (xa-be-leaf-rb-term b)) nil))
+           (tgt (if (and (pairp ta) (pairp (car ta)) (eq (car (car ta)) 'blk-ref)) (nth 1 (car ta)) nil))
+           (hit (and tgt (not (equal tgt bn)) (not (equal tgt (car (get ref "order")))) (has pc tgt) (fx= (get pc tgt) 1))))
+      (xa-be-leaf-ub-mc-loop ref (cdr ns) pc (if hit (cons bn acc) acc)))))
+
+;; Collapse single-predecessor straight-line jump chains to a fixpoint (only runs when block count > 96).
+(def xa-be-leaf-ub-merge (s rnd fuel)
+  (let* ((cs (if (fx<= (nth 3 s) 0) nil (xa-be-leaf-ub-merge-cands (nth 0 s))))
+         (s1 (if (null cs) (list (nth 0 s) (nth 1 s) nil (nth 3 s)) (xa-be-leaf-ub-try-each (list (nth 0 s) (nth 1 s) nil (nth 3 s)) rnd 'R10m cs))))
+    (if (or (not (nth 2 s1)) (fx<= fuel 1) (fx<= (nth 3 s1) 0))
+      (list (nth 0 s1) (nth 1 s1) (or (nth 2 s) (nth 2 s1)) (nth 3 s1))
+      (xa-be-leaf-ub-merge (list (nth 0 s1) (nth 1 s1) t (nth 3 s1)) rnd (fx- fuel 1)))))
+
+;; Count `(trap "leaf_bail")` blocks in ref (used for the >= 96 batch-end cutoff heuristic).
+(def xa-be-leaf-ub-count-bails (ref ns acc)
+  (cond ((null ns) acc)
+        ((xa-be-leaf-rw-bail-term-p (xa-be-leaf-rb-term (xa-be-leaf-rw-blk ref (car ns))))
+         (xa-be-leaf-ub-count-bails ref (cdr ns) (fx+ acc 1)))
+        (t (xa-be-leaf-ub-count-bails ref (cdr ns) acc))))
+
+;; O(N) estimate of post-R10m block count: total blocks minus non-cold non-entry non-trap single-pred jump targets.
+(def xa-be-leaf-ub-irred-count (ref)
+  (let ((ns (get ref "order")))
+    (xa-be-leaf-ub-ic-loop ref ns (car ns) (xa-be-leaf-rw-pred-counts ref) (xa-list-len ns))))
+(def xa-be-leaf-ub-ic-loop (ref ns entry pc acc)
+  (if (null ns)
+    acc
+    (let* ((bn (car ns)) (b (xa-be-leaf-rw-blk ref bn))
+           (ta (if (and (not (xa-be-leaf-rw-cold-p b)) (equal (xa-be-leaf-rw-top b) "jump"))
+                 (xa-air-term-args (xa-be-leaf-rb-term b)) nil))
+           (tgt (if (and (pairp ta) (pairp (car ta)) (eq (car (car ta)) 'blk-ref)) (nth 1 (car ta)) nil))
+           (tb (if (and tgt (not (equal tgt bn)) (not (equal tgt entry)) (has pc tgt) (fx= (get pc tgt) 1))
+                 (xa-be-leaf-rw-blk ref tgt) nil))
+           (m-ok (and tb (not (xa-be-leaf-rw-cold-p tb)) (not (equal (xa-be-leaf-rw-top tb) "trap")))))
+      (xa-be-leaf-ub-ic-loop ref (cdr ns) entry pc (if m-ok (fx- acc 1) acc)))))
+
+;; Iterate Step 3e rounds until fixpoint, round cap `cap`, applier-attempt budget exhaustion, >= 96 `leaf_bail`
+;; batch-end cutoff heuristic (not a proof of permanence since later CFG pruning can remove a bailout), or
+;; non-convergence (`r >= 3`, post-merge estimate > `2 * max-blks`, and < 25% reduction of excess above `max-blks`).
+;; Collapses straight-line jump chains via R10m after round 1 when block count > 96. The `1024 + 12 * (blks + insts)`
+;; cap bounds applier attempts, not total work per attempt (R1 and R8 still prune via a CFG walk per successful step).
+(def xa-be-leaf-ub-rounds (s r cap prev-ir)
+  (let* ((s1 (xa-be-leaf-ub-round s r))
+         (s2 (if (and (fx= r 1) (nth 2 s1) (fx> (nth 3 s1) 0)
+                      (fx> (xa-list-len (get (nth 0 s1) "order")) (xa-be-leaf-ub-max-blks)))
+               (xa-be-leaf-ub-merge s1 r 4)
+               s1))
+         (ref2 (nth 0 s2))
+         (cur-ir (xa-be-leaf-ub-irred-count ref2))
+         (maxb (xa-be-leaf-ub-max-blks))
+         (over-bail (fx>= (xa-be-leaf-ub-count-bails ref2 (get ref2 "order") 0) maxb))
+         (stalled (and (fx>= r 3) (fx> cur-ir (fx* 2 maxb))
+                       (fx< (fx* 4 (fx- prev-ir cur-ir)) (fx- prev-ir maxb)))))
+    (cond
+      ((or over-bail stalled) (cons (list ref2 (nth 1 s2) (nth 2 s2) 0) r))
+      ((or (not (nth 2 s2)) (fx>= r cap) (fx<= (nth 3 s2) 0)) (cons s2 r))
+      (t (xa-be-leaf-ub-rounds s2 (fx+ r 1) cap cur-ir)))))
 
 ;; Step 3d tail and Step 3e division work in the final round f: per-`ret` conversions, the uniform return type,
 ;; `u32` stripping / witnessed `nz`, and dead-code removal.
 (def xa-be-leaf-ub-finish (s f)
-  (let* ((s1 (xa-be-leaf-ub-try-each (list (nth 0 s) (nth 1 s) nil) f 'R6 (xa-be-leaf-ub-blks-by-top (nth 0 s) (get (nth 0 s) "order") "ret")))
+  (let* ((s0 (xa-be-leaf-ub-warm (list (xa-be-leaf-rw-dirty (put (nth 0 s) "round" f)) (nth 1 s) nil (nth 3 s))))
+         (s1 (xa-be-leaf-ub-try-each s0 f 'R6 (xa-be-leaf-ub-blks-by-top (nth 0 s0) (get (nth 0 s0) "order") "ret")))
          (s2 (xa-be-leaf-ub-try s1 (list f 'R6final)))
-         (s3 (xa-be-leaf-ub-try-each s2 f 'R9 (xa-be-leaf-ub-insts-where (nth 0 s2) (get (nth 0 s2) "order") '("l.sdiv" "l.srem" "l.udiv" "l.urem") nil nil)))
-         (s4 (xa-be-leaf-ub-dce s3 f 64)))
+         (s2w (xa-be-leaf-ub-warm s2))
+         (s3 (xa-be-leaf-ub-try-each s2w f 'R9 (xa-be-leaf-ub-insts-where (nth 0 s2w) (get (nth 0 s2w) "order") '("l.sdiv" "l.srem" "l.udiv" "l.urem") nil nil)))
+         (s4 (xa-be-leaf-ub-dce s3 f 128)))
     (xa-be-leaf-ub-try-dps s4 f (xa-be-leaf-ub-dead-params (nth 0 s4) (cdr (get (nth 0 s4) "order")) nil))))
 
 ;;; ============================================================================
@@ -349,89 +577,174 @@
     (t (xa-be-leaf-ub-deleted (cdr log) bn acc))))
 (def xa-be-leaf-ub-r8-p (log bn) (cond ((null log) nil) ((and (eq (nth 0 (car log)) 'R8) (equal (nth 1 (car log)) bn)) t) (t (xa-be-leaf-ub-r8-p (cdr log) bn))))
 
-;; Remove from effect list es every `(op . dst)` whose dst (suffixed) was deleted; a destination-less effect (a store)
-;; consumes one logged `(op . nil)` deletion of the same block, in order (a multiset, never a wildcard).
-(def xa-be-leaf-ub-minus-dels (es dels sfx) (xa-be-leaf-ub-minus-dels-acc es dels sfx nil))
-(def xa-be-leaf-ub-minus-dels-acc (es dels sfx acc)
-  (cond ((null es) (reverse acc))
-        ((and (cdr (car es)) (member (cons (car (car es)) (cat (cdr (car es)) sfx)) dels)) (xa-be-leaf-ub-minus-dels-acc (cdr es) dels sfx acc))
-        ((and (null (cdr (car es))) (member (cons (car (car es)) nil) dels))
-         (xa-be-leaf-ub-minus-dels-acc (cdr es) (xa-be-leaf-rw-list-rm dels (cons (car (car es)) nil)) sfx acc))
-        (t (xa-be-leaf-ub-minus-dels-acc (cdr es) dels sfx
-             (cons (cons (car (car es)) (if (cdr (car es)) (cat (cdr (car es)) sfx) nil)) acc)))))
+;; Suffix non-nil destination names of effect list es with sfx (preserving destination-less stores verbatim).
+(def xa-be-leaf-ub-eff-sfx (es sfx acc)
+  (if (null es)
+    (reverse acc)
+    (xa-be-leaf-ub-eff-sfx (cdr es) sfx
+      (cons (cons (car (car es)) (if (cdr (car es)) (cat (cdr (car es)) sfx) nil)) acc))))
 
-;; Complete, ordered effect accounting (Section 3.4 (b)), checked independently of the appliers: for every surviving
-;; clone block, the fn-pre effects of its origin block minus exactly the logged footprint deletions equal the clone
-;; block's effects in the same order (an R8 bailout block keeps none); a deleted, duplicated, or reordered effect
-;; rejects.
+;; Seed expected effect map `bn -> effects(bn)` from fn-pre blocks.
+(def xa-be-leaf-ub-eff-init (bs i n em)
+  (if (fx>= i n)
+    em
+    (let ((b (xa-air-v-blk-at bs i)))
+      (xa-be-leaf-ub-eff-init bs (fx+ i 1) n
+        (put em (xa-air-blk-name b) (xa-be-leaf-ub-effects (xa-air-blk-insts b) 0 (xa-air-v-ninsts (xa-air-blk-insts b)) nil))))))
+
+;; Duplicate origin effect trace into each R0 split copy with its suffix.
+(def xa-be-leaf-ub-eff-r0 (orig copies base em)
+  (if (null copies)
+    em
+    (let* ((c (car copies)) (sfx (sub c (len orig) (len c))))
+      (xa-be-leaf-ub-eff-r0 orig (cdr copies) base (put em c (xa-be-leaf-ub-eff-sfx base sfx nil))))))
+
+;; Replay chronological (oldest-first) log entries onto `(em . r8)` in O((|log| + total_split_copies) * max_blk_eff)
+;; (plus constant work per entry/copy when traces are empty; each `R0` entry fans out across all split copies in that
+;; entry, and the 2560-inst pre-unbox cap bounds input instructions rather than total copied trace volume): tracks exact
+;; ordered effects per block across R0 splits, R8 bailouts, R10m merges, fresh R6 blocks, and 4-tuple deletions;
+;; returns 'fail if any merge or deletion misses a block/effect.
+(def xa-be-leaf-ub-eff-replay (es em r8)
+  (if (null es)
+    (cons em r8)
+    (let* ((e (car es)) (tag (if (pairp e) (nth 0 e) nil)))
+      (cond
+        ((and (eq tag 'R0) (pairp (nth 2 e)))
+         (if (not (has em (nth 1 e))) 'fail
+           (xa-be-leaf-ub-eff-replay (cdr es)
+             (del (xa-be-leaf-ub-eff-r0 (nth 1 e) (nth 2 e) (get em (nth 1 e)) em) (nth 1 e)) r8)))
+        ((or (and (eq tag 'R0) (eq (nth 2 e) 'bail)) (eq tag 'R6ok))
+         (xa-be-leaf-ub-eff-replay (cdr es) (put em (nth 1 e) nil) r8))
+        ((eq tag 'R8)
+         (xa-be-leaf-ub-eff-replay (cdr es) (put em (nth 1 e) nil) (put r8 (nth 1 e) t)))
+        ((eq tag 'R10m)
+         (if (or (not (has em (nth 1 e))) (not (has em (nth 2 e))))
+           'fail
+           (xa-be-leaf-ub-eff-replay (cdr es)
+             (del (put em (nth 1 e) (xa-append-fast (get em (nth 1 e)) (get em (nth 2 e)))) (nth 2 e)) r8)))
+        ((and (pairp e) (fx= (xa-list-len e) 4) (xa-be-leaf-rw-effect-op-p (nth 3 e)))
+         (let ((bn (nth 1 e)) (it (cons (nth 3 e) (nth 2 e))))
+           (if (or (not (has em bn)) (not (member it (get em bn))))
+             'fail
+             (xa-be-leaf-ub-eff-replay (cdr es) (put em bn (xa-be-leaf-rw-list-rm (get em bn) it)) r8))))
+        (t (xa-be-leaf-ub-eff-replay (cdr es) em r8))))))
+
+;; Complete, ordered effect accounting (Section 3.4 (b)), checked independently of the appliers: replays the log
+;; chronologically over `fn-pre`'s per-block effect traces (handling R0 splits, R8 bailouts, R10m merges, and every
+;; logged footprint deletion) and requires every surviving clone block to match its exact ordered effect list.
 (def xa-be-leaf-ub-effects-ok-p (fn-pre lfn log)
-  (let ((pb (xa-be-leaf-ub-blk-index (xa-air-fn-blocks fn-pre) 0 (map))) (lb (xa-air-fn-blocks lfn)))
-    (xa-be-leaf-ub-effects-blks pb lb 0 (xa-air-v-nblks lb) log)))
+  (let* ((pb (xa-air-fn-blocks fn-pre))
+         (em0 (xa-be-leaf-ub-eff-init pb 0 (xa-air-v-nblks pb) (map)))
+         (rep (xa-be-leaf-ub-eff-replay (reverse log) em0 (map)))
+         (lb (xa-air-fn-blocks lfn)))
+    (if (eq rep 'fail)
+      nil
+      (xa-be-leaf-ub-effects-chk (car rep) (cdr rep) lb 0 (xa-air-v-nblks lb)))))
 (def xa-be-leaf-ub-blk-index (bs i m)
   (if (fx>= i (xa-air-v-nblks bs)) m (xa-be-leaf-ub-blk-index bs (fx+ i 1) (put m (xa-air-blk-name (xa-air-v-blk-at bs i)) (xa-air-v-blk-at bs i)))))
-(def xa-be-leaf-ub-effects-blks (pb lb i n log)
+(def xa-be-leaf-ub-effects-chk (em r8 lb i n)
   (if (fx>= i n)
     t
     (let* ((b (xa-air-v-blk-at lb i)) (bn (xa-air-blk-name b))
-           (o (xa-be-leaf-ub-origin log bn))
            (le (xa-be-leaf-ub-effects (xa-air-blk-insts b) 0 (xa-air-v-ninsts (xa-air-blk-insts b)) nil)))
-      (and
-        (cond
-          ((null o) (null le))
-          ((not (has pb (car o))) nil)
-          ((xa-be-leaf-ub-r8-p log bn) (and (null le) (xa-be-leaf-rw-bail-term-p (xa-air-blk-term b))))
-          (t (let* ((p (get pb (car o)))
-                    (pe (xa-be-leaf-ub-effects (xa-air-blk-insts p) 0 (xa-air-v-ninsts (xa-air-blk-insts p)) nil)))
-               (equal (xa-be-leaf-ub-minus-dels pe (xa-be-leaf-ub-deleted log bn nil) (cdr o)) le))))
-        (xa-be-leaf-ub-effects-blks pb lb (fx+ i 1) n log)))))
+      (and (has em bn) (equal (get em bn) le)
+           (or (not (has r8 bn)) (xa-be-leaf-rw-bail-term-p (xa-air-blk-term b)))
+           (xa-be-leaf-ub-effects-chk em r8 lb (fx+ i 1) n)))))
 
-;; True when the log records the removal of fn-pre block bn (pruned unreachable, or deleted by an R3/R4 footprint).
-(def xa-be-leaf-ub-removed-p (log bn)
-  (cond ((null log) nil)
-        ((and (eq (nth 0 (car log)) 'prune) (equal (nth 1 (car log)) bn)) t)
-        ((and (eq (nth 0 (car log)) 'R0) (equal (nth 1 (car log)) bn) (pairp (nth 2 (car log)))) t)
-        (t (xa-be-leaf-ub-removed-p (cdr log) bn))))
+;; Single O(|log|) pass building `(mm rm r0s r8m)` maps for O(N + |log|) exit accounting.
+(def xa-be-leaf-ub-exit-maps (es mm rm r0s r8m)
+  (if (null es)
+    (list mm rm r0s r8m)
+    (let* ((e (car es)) (tag (if (pairp e) (nth 0 e) nil)))
+      (cond
+        ((eq tag 'R10m) (xa-be-leaf-ub-exit-maps (cdr es) (put mm (nth 2 e) (nth 1 e)) rm r0s r8m))
+        ((eq tag 'prune) (xa-be-leaf-ub-exit-maps (cdr es) mm (put rm (nth 1 e) t) r0s r8m))
+        ((and (eq tag 'R0) (pairp (nth 2 e))) (xa-be-leaf-ub-exit-maps (cdr es) mm (put rm (nth 1 e) t) (put r0s (nth 1 e) t) r8m))
+        ((eq tag 'R8) (xa-be-leaf-ub-exit-maps (cdr es) mm rm r0s (put r8m (nth 1 e) t)))
+        (t (xa-be-leaf-ub-exit-maps (cdr es) mm rm r0s r8m))))))
 
-;; Exit accounting (Section 3.4 (b)): every `ret` / `trap` exit block of fn-pre appears in the clone in the same block
-;; (a `ret` stays a `ret`, or becomes the `br` of its R6 range check; a `trap` becomes an R8 `(trap "leaf_bail")`), or
-;; the log proves its block removed; the clone never gains an exit the replay does not explain.
+;; Follow R10m owner chain with path-compression memoization (`(owner . memo1)`), bounded at 512 hops.
+(def xa-be-leaf-ub-owner-memo (mm memo bn)
+  (if (has memo bn) (cons (get memo bn) memo) (xa-be-leaf-ub-owner-walk mm memo bn nil 512)))
+(def xa-be-leaf-ub-owner-walk (mm memo cur trail fuel)
+  (cond
+    ((has memo cur) (cons (get memo cur) (xa-be-leaf-ub-memo-fill memo trail (get memo cur))))
+    ((fx<= fuel 0) (cons cur memo))
+    ((not (has mm cur)) (cons cur (xa-be-leaf-ub-memo-fill memo (cons cur trail) cur)))
+    (t (xa-be-leaf-ub-owner-walk mm memo (get mm cur) (cons cur trail) (fx- fuel 1)))))
+(def xa-be-leaf-ub-memo-fill (memo trail root)
+  (if (null trail) memo (xa-be-leaf-ub-memo-fill (put memo (car trail) root) (cdr trail) root)))
+
+;; Exit accounting (Section 3.4 (b)), O(N + |log|): every `ret` / `trap` exit block of fn-pre appears in the clone
+;; in the same (or R10m-merged owning) block (`ret` stays `ret` or becomes R6 `br`; `trap` becomes R8
+;; `(trap "leaf_bail")`), or the log proves its block removed; non-exit blocks skip owner walks.
 (def xa-be-leaf-ub-exits-ok-p (fn-pre lfn log)
-  (xa-be-leaf-ub-exits-blks (xa-air-fn-blocks fn-pre) 0 (xa-be-leaf-ub-blk-index (xa-air-fn-blocks lfn) 0 (map)) log))
-(def xa-be-leaf-ub-exits-blks (bs i lm log)
+  (let ((ems (xa-be-leaf-ub-exit-maps (reverse log) (map) (map) (map) (map))))
+    (xa-be-leaf-ub-exits-blks (xa-air-fn-blocks fn-pre) 0 (xa-be-leaf-ub-blk-index (xa-air-fn-blocks lfn) 0 (map))
+      (nth 0 ems) (nth 1 ems) (nth 2 ems) (nth 3 ems) (map))))
+(def xa-be-leaf-ub-exits-blks (bs i lm mm rm r0s r8m memo)
   (if (fx>= i (xa-air-v-nblks bs))
     t
-    (let* ((b (xa-air-v-blk-at bs i)) (bn (xa-air-blk-name b)) (op (str (xa-air-term-op (xa-air-blk-term b))))
-           (c (if (has lm bn) (get lm bn) nil)) (cop (if c (str (xa-air-term-op (xa-air-blk-term c))) "")))
-      (and
-        (cond
-          ((not (or (equal op "ret") (equal op "trap"))) t)
-          ((null c) (or (xa-be-leaf-ub-removed-p log bn) (xa-be-leaf-ub-r0-split-p log bn)))
-          ((equal op "ret") (or (equal cop "ret") (equal cop "br")))
-          (t (and (xa-be-leaf-rw-bail-term-p (xa-air-blk-term c)) (or (xa-be-leaf-ub-r8-p log bn) (xa-be-leaf-rw-bail-term-p (xa-air-blk-term b))))))
-        (xa-be-leaf-ub-exits-blks bs (fx+ i 1) lm log)))))
-;; True when bn was split by R0 (its exits live on in the copies, each checked through its own origin).
-(def xa-be-leaf-ub-r0-split-p (log bn)
-  (cond ((null log) nil) ((and (eq (nth 0 (car log)) 'R0) (equal (nth 1 (car log)) bn) (pairp (nth 2 (car log)))) t)
-        (t (xa-be-leaf-ub-r0-split-p (cdr log) bn))))
+    (let* ((b (xa-air-v-blk-at bs i)) (op (str (xa-air-term-op (xa-air-blk-term b)))))
+      (if (not (or (equal op "ret") (equal op "trap")))
+        (xa-be-leaf-ub-exits-blks bs (fx+ i 1) lm mm rm r0s r8m memo)
+        (let* ((bn (xa-air-blk-name b))
+               (om (xa-be-leaf-ub-owner-memo mm memo bn))
+               (ow (car om)) (memo1 (cdr om))
+               (c (if (has lm ow) (get lm ow) nil))
+               (cop (if c (str (xa-air-term-op (xa-air-blk-term c))) "")))
+          (and
+            (cond
+              ((null c) (or (has rm bn) (has rm ow) (has r0s bn)))
+              ((equal op "ret") (or (equal cop "ret") (equal cop "br")))
+              (t (and (xa-be-leaf-rw-bail-term-p (xa-air-blk-term c)) (or (has r8m ow) (xa-be-leaf-rw-bail-term-p (xa-air-blk-term b))))))
+            (xa-be-leaf-ub-exits-blks bs (fx+ i 1) lm mm rm r0s r8m memo1)))))))
 
 ;; Replay script steps from ref, returning the final ref or 'fail at the first step that fails to re-prove.
 (def xa-be-leaf-ub-replay (ref steps)
   (cond ((null steps) ref)
         (t (let ((r (xa-be-leaf-ub-step ref (car steps)))) (if (eq r 'fail) 'fail (xa-be-leaf-ub-replay r (cdr steps)))))))
 
-;; The translation validator: both functions within the Section 6.3 size caps, then replay the untrusted ordered script
-;; from `ref := fn-pre` through the checked appliers, re-derive every final obligation on `ref`, require
-;; `ref == lfn-unpriv` EXACTLY (lfn-unpriv carrying neither `"no-tc"` nor `"noguard"`), the recomputed `used-eff` within
-;; `fn-pre`'s effects (plus `trap | noreturn` with a bailout), and the independent ordered effect accounting. Returns t
-;; or nil.
-(def xa-be-leaf-ub-verify-fn (fn-pre lfn-unpriv cps cret script)
-  (not (null (xa-be-leaf-ub-verify-fn-ref fn-pre lfn-unpriv cps cret script))))
+;; Build packed module static-data descriptor `#(leaf-mod-data v-data-map bigs-map)` from `(xa-air-mod-data lmod)`
+;; for pre-unbox AIR verification and R1b constant-BigInt folding (unprivileged only; malformed data returns nil).
+(def xa-be-leaf-mod-data-pack (mod-data)
+  (if (null mod-data)
+    nil
+    (let ((vr (xa-air-v-build-data-map-opts mod-data (map) nil nil)))
+      (if (not (null (cdr vr)))
+        nil
+        (vec 'leaf-mod-data (car vr) (xa-be-leaf-mod-bigs mod-data (map)))))))
+(def xa-be-leaf-mod-bigs (ds m)
+  (if (null ds)
+    m
+    (let* ((d (car ds)) (lbl (str (nth 0 d))) (kind (str (nth 1 d)))
+           (pl (if (and (pairp (cdr d)) (pairp (cdr (cdr d)))) (nth 2 d) nil)))
+      (xa-be-leaf-mod-bigs (cdr ds)
+        (if (and (equal kind "bigint") (numberp pl) (not (f64p pl)) (not (xa-be-leaf-iv-fix-p pl)))
+          (put m lbl pl) m)))))
+(def xa-be-leaf-md-vdm (md) (if (and (vecp md) (fx= (vec-len md) 3) (eq (vec-ref md 0) 'leaf-mod-data)) (vec-ref md 1) (map)))
+(def xa-be-leaf-md-bigs (md) (if (and (vecp md) (fx= (vec-len md) 3) (eq (vec-ref md 0) 'leaf-mod-data)) (vec-ref md 2) (map)))
 
-;; The translation validator returning its final replay state `ref` (whose re-derived division witnesses the MIR
-;; verifiers consume), or nil.
+;; Extract packed module data from leaf index `idx` (under symbol key `'xa-leaf-mod-data`), or nil.
+(def xa-be-leaf-idx-mod-data (idx)
+  (if (and (mapp idx) (has idx 'xa-leaf-mod-data)) (get idx 'xa-leaf-mod-data) nil))
+
+;; The translation validator: `fn-pre` within the pre-unbox admission caps and `lfn-unpriv` within the tight emitted
+;; clone caps, then replay the untrusted ordered script from `ref := fn-pre` through the checked appliers, re-derive
+;; every final obligation on `ref`, require `ref == lfn-unpriv` EXACTLY (lfn-unpriv carrying neither `"no-tc"` nor
+;; `"noguard"`), the recomputed `used-eff` within `fn-pre`'s effects (plus `trap | noreturn` with a bailout), and the
+;; independent ordered effect accounting. Returns t or nil.
+(def xa-be-leaf-ub-verify-fn (fn-pre lfn-unpriv cps cret script)
+  (not (null (xa-be-leaf-ub-verify-fn-ref-data fn-pre lfn-unpriv cps cret script nil))))
+
+;; Legacy 5-arg replay validator returning final replay state `ref` (without module BigInt map).
 (def xa-be-leaf-ub-verify-fn-ref (fn-pre lfn-unpriv cps cret script)
-  (let ((ref (if (and (xa-be-leaf-ub-size-ok-p fn-pre) (xa-be-leaf-ub-size-ok-p lfn-unpriv))
-               (xa-be-leaf-ub-replay (xa-be-leaf-rw-of-fn fn-pre cps cret) script)
+  (xa-be-leaf-ub-verify-fn-ref-data fn-pre lfn-unpriv cps cret script nil))
+
+;; Translation validator with optional packed module data `mdata`, returning final replay state `ref` or nil.
+(def xa-be-leaf-ub-verify-fn-ref-data (fn-pre lfn-unpriv cps cret script mdata)
+  (let ((ref (if (and (xa-be-leaf-ub-pre-size-ok-p fn-pre) (xa-be-leaf-ub-size-ok-p lfn-unpriv))
+               (xa-be-leaf-ub-replay (xa-be-leaf-rw-of-fn-ex fn-pre cps cret (xa-be-leaf-md-bigs mdata)) script)
                'fail)))
     (if (and (not (eq ref 'fail))
              (not (xa-air-v-has-attr-p (xa-air-fn-attrs lfn-unpriv) "no-tc"))
@@ -471,16 +784,28 @@
 ;;; 5. Public Entry: `xa-be-leaf-unbox-air`
 ;;; ============================================================================
 
-;; Verify an AIR function unprivileged through `xa-air-v-verify-fn-opts2` with the given `allow-leaf-bail-p`.
-(def xa-be-leaf-ub-verify-air-p (f allow-leaf-bail-p)
-  (car (xa-air-v-verify-fn-opts2 f nil (put (map) (xa-air-fn-name f) f) (map) nil allow-leaf-bail-p)))
+;; Verify an AIR function unprivileged through `xa-air-v-verify-fn-opts2` with data-map `dm` and `allow-leaf-bail-p`.
+(def xa-be-leaf-ub-verify-air-dm-p (f dm allow-leaf-bail-p)
+  (car (xa-air-v-verify-fn-opts2 f nil (put (map) (xa-air-fn-name f) f) (if (mapp dm) dm (map)) nil allow-leaf-bail-p)))
 
-;; Section 6.3 per-export clone caps (Sol R1 C4): at most 96 blocks and 640 AIR-L instructions (terminators excluded),
-;; enforced on `fn-pre` at admission and on both `fn-pre` and `lfn-unpriv` by the replay validator.
+;; Verify an AIR function unprivileged against empty data-map (soundness backstop guaranteeing zero `imm-data` survives
+;; in `lfn-unpriv`; cold/dead static data in `fn-pre` pruned by R1/R8 or deleted by R10 is permitted before search).
+(def xa-be-leaf-ub-verify-air-p (f allow-leaf-bail-p)
+  (xa-be-leaf-ub-verify-air-dm-p f (map) allow-leaf-bail-p))
+
+;; Pre-unbox admission caps (paired with O(1) incremental def/use/pred index lookups, O(V + E) worklist touched
+;; propagation after NON_PRE seed classification, indexed W2 witness lookup, and a `1024 + 12 * (blks + insts)`
+;; applier-attempt cap; the cap bounds attempts, not per-attempt work such as R1/R8 CFG pruning) and tight post-unbox
+;; emitted-clone caps (Section 6.3, enforced on `lfn-unpriv` after dead cold-block pruning, DCE, and R10m merging).
+(def xa-be-leaf-ub-pre-max-blks () 512)
+(def xa-be-leaf-ub-pre-max-insts () 2560)
 (def xa-be-leaf-ub-max-blks () 96)
 (def xa-be-leaf-ub-max-insts () 640)
 (def xa-be-leaf-ub-ninsts (bs i n acc)
   (if (fx>= i n) acc (xa-be-leaf-ub-ninsts bs (fx+ i 1) n (fx+ acc (xa-air-v-ninsts (xa-air-blk-insts (xa-air-v-blk-at bs i)))))))
+(def xa-be-leaf-ub-pre-size-ok-p (f)
+  (let* ((bs (xa-air-fn-blocks f)) (nb (xa-air-v-nblks bs)))
+    (and (fx<= nb (xa-be-leaf-ub-pre-max-blks)) (fx<= (xa-be-leaf-ub-ninsts bs 0 nb 0) (xa-be-leaf-ub-pre-max-insts)))))
 (def xa-be-leaf-ub-size-ok-p (f)
   (let* ((bs (xa-air-fn-blocks f)) (nb (xa-air-v-nblks bs)))
     (and (fx<= nb (xa-be-leaf-ub-max-blks)) (fx<= (xa-be-leaf-ub-ninsts bs 0 nb 0) (xa-be-leaf-ub-max-insts)))))
@@ -494,26 +819,38 @@
         ((xa-be-x64-leaf-in-p (xa-be-x64-param-fty (car cps)) '("i64" "int" "u64" "c-ptr" "i32" "u32" "bool" "f64")) (xa-be-leaf-ub-cps-ok-p (cdr cps)))
         (t nil)))
 
-;; Run the unboxer search on fn-pre: `(lfn-unpriv script ref)` or nil.
-(def xa-be-leaf-ub-search (fn-pre cps cret)
-  (let* ((ref0 (xa-be-leaf-rw-of-fn fn-pre cps cret))
-         (s0 (xa-be-leaf-ub-phase0 (list ref0 nil nil)))
-         (rr (xa-be-leaf-ub-rounds s0 1 (fx+ (xa-list-len (get (nth 0 s0) "order")) 8)))
-         (s1 (xa-be-leaf-ub-finish (car rr) (fx+ (cdr rr) 1)))
+;; Run the unboxer search on fn-pre with optional packed module data `mdata`: `(lfn-unpriv script ref)` or nil.
+(def xa-be-leaf-ub-search-data (fn-pre cps cret mdata)
+  (let* ((bs (xa-air-fn-blocks fn-pre)) (nb0 (xa-air-v-nblks bs)) (ni0 (xa-be-leaf-ub-ninsts bs 0 nb0 0))
+         (budget (fx+ 1024 (fx* 12 (fx+ nb0 ni0))))
+         (ref0 (xa-be-leaf-rw-of-fn-ex fn-pre cps cret (xa-be-leaf-md-bigs mdata)))
+         (s0 (xa-be-leaf-ub-phase0 (list ref0 nil nil budget)))
+         (cap (xa-be-leaf-iv-min 64 (fx+ (xa-list-len (get (nth 0 s0) "order")) 8)))
+         (rr (xa-be-leaf-ub-rounds s0 1 cap (xa-be-leaf-ub-irred-count (nth 0 s0))))
+         (sm (if (and (fx> (nth 3 (car rr)) 0) (fx> (xa-list-len (get (nth 0 (car rr)) "order")) (xa-be-leaf-ub-max-blks)))
+               (xa-be-leaf-ub-merge (car rr) (fx+ (cdr rr) 1) 16)
+               (car rr)))
+         (s1 (if (or (fx<= (nth 3 sm) 0) (fx> (xa-list-len (get (nth 0 sm) "order")) (xa-be-leaf-ub-max-blks)))
+               sm
+               (xa-be-leaf-ub-finish sm (fx+ (cdr rr) 2))))
          (ref (nth 0 s1)))
-    (if (xa-be-leaf-ub-final-ok-p ref)
-      (list (xa-be-leaf-ub-mk-unpriv ref) (reverse (nth 1 s1)) ref)
+    (if (and (fx> (nth 3 s1) 0) (fx<= (xa-list-len (get ref "order")) (xa-be-leaf-ub-max-blks)) (xa-be-leaf-ub-final-ok-p ref))
+      (let ((u (xa-be-leaf-ub-mk-unpriv ref)))
+        (if (xa-be-leaf-ub-size-ok-p u) (list u (reverse (nth 1 s1)) ref) nil))
       nil)))
+(def xa-be-leaf-ub-search (fn-pre cps cret) (xa-be-leaf-ub-search-data fn-pre cps cret nil))
 
-;; Unified AIR-L leaf pipeline (Section 3.1 Steps 2-4) for export fn with C parameters cps and C return cret:
+;; Unified AIR-L leaf pipeline (Section 3.1 Steps 2-4) with optional packed module data `mdata`:
 ;; returns `(lfn lfn-unpriv script tags wits)` with `lfn = lfn-unpriv + ("no-tc" "noguard")` and the tags and per-division
 ;; witnesses re-derived by the validator's replay, or nil to decline cleanly.
-(def xa-be-leaf-unify (fn cps cret)
+(def xa-be-leaf-unify-data (fn cps cret mdata)
   (if (or (not (xa-be-leaf-ub-sig-p cps cret)) (not (fx= (xa-list-len (xa-air-fn-params fn)) (xa-list-len cps)))
-          (not (xa-be-leaf-ub-size-ok-p fn)) (not (xa-be-leaf-ub-verify-air-p fn nil)))
+          (not (xa-be-leaf-ub-pre-size-ok-p fn))
+          (not (xa-be-leaf-ub-verify-air-dm-p fn (xa-be-leaf-md-vdm mdata) nil)))
     nil
-    (let* ((sr (xa-be-leaf-ub-search fn cps cret))
-           (vref (if (and sr (xa-be-leaf-ub-verify-air-p (nth 0 sr) t)) (xa-be-leaf-ub-verify-fn-ref fn (nth 0 sr) cps cret (nth 1 sr)) nil)))
+    (let* ((sr (xa-be-leaf-ub-search-data fn cps cret mdata))
+           (vref (if (and sr (xa-be-leaf-ub-verify-air-p (nth 0 sr) t))
+                   (xa-be-leaf-ub-verify-fn-ref-data fn (nth 0 sr) cps cret (nth 1 sr) mdata) nil)))
       (if (null vref)
         nil
         (let* ((u (nth 0 sr))
@@ -523,6 +860,8 @@
           (if (xa-be-leaf-ub-attrs-delta-p lfn u)
             (list lfn u (nth 1 sr) (get vref "tags") (xa-be-leaf-ub-wits u (get vref "nz")))
             nil))))))
+
+(def xa-be-leaf-unify (fn cps cret) (xa-be-leaf-unify-data fn cps cret nil))
 
 ;; `lfn` differs from `lfn-unpriv` in exactly the two function attributes `"no-tc"` and `"noguard"` and nothing else.
 (def xa-be-leaf-ub-attrs-delta-p (lfn u)
@@ -548,16 +887,24 @@
   (let ((r (xa-be-leaf-unify fn params ret-ty)))
     (if (null r) nil (cons (nth 0 r) (xa-be-leaf-ub-tag-list (xa-air-fn-params fn) (nth 3 r))))))
 
-;; Unified AIR-L leaf pipeline with optional Wave 4A-2 helper splicing (Section 3.1 Step 2): when fn contains direct
-;; module-local calls/tailcalls, splices the acyclic helper DAG from fn-map into `fn-pre` first, then runs Step 3-4.
-(def xa-be-leaf-unify-mod (fn fn-map cps cret)
+;; Unified AIR-L leaf pipeline with optional Wave 4A-2 helper splicing (Section 3.1 Step 2) and module static data:
+;; when fn contains direct module-local calls/tailcalls, splices the acyclic helper DAG from fn-map into `fn-pre`
+;; first, then runs Step 3-4.
+(def xa-be-leaf-unify-mod-data (fn fn-map cps cret mdata)
   (let ((fn-pre (xa-be-leaf-splice-helpers fn fn-map)))
-    (if (null fn-pre) nil (xa-be-leaf-unify fn-pre cps cret))))
+    (if (null fn-pre) nil (xa-be-leaf-unify-data fn-pre cps cret mdata))))
+
+(def xa-be-leaf-unify-mod (fn fn-map cps cret)
+  (xa-be-leaf-unify-mod-data fn fn-map cps cret nil))
+
+;; Backend entry of the unified clone drivers with optional helper splicing and module static data: `(lfn tags wits)` or nil.
+(def xa-be-leaf-unbox-air-wits-mod-data (fn fn-map params ret-ty mdata)
+  (let ((r (xa-be-leaf-unify-mod-data fn fn-map params ret-ty mdata)))
+    (if (null r) nil (list (nth 0 r) (xa-be-leaf-ub-tag-list (xa-air-fn-params fn) (nth 3 r)) (nth 4 r)))))
 
 ;; Backend entry of the unified clone drivers with optional helper splicing: `(lfn tags wits)` or nil.
 (def xa-be-leaf-unbox-air-wits-mod (fn fn-map params ret-ty)
-  (let ((r (xa-be-leaf-unify-mod fn fn-map params ret-ty)))
-    (if (null r) nil (list (nth 0 r) (xa-be-leaf-ub-tag-list (xa-air-fn-params fn) (nth 3 r)) (nth 4 r)))))
+  (xa-be-leaf-unbox-air-wits-mod-data fn fn-map params ret-ty nil))
 
 ;; Backend entry of the unified clone drivers: `(lfn tags wits)` (tags in C parameter order, wits the validator's
 ;; per-division witnesses in AIR order for the MIR division check), or nil.

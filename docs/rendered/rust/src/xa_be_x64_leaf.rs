@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 222 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 223 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1179,13 +1179,28 @@ pub fn xa_be_x64_emit_export_c_tramps_loop(exps: Val, lib_pfx: Val, td: Val, fn_
 /// Emit the export-c trampolines of an x86-64 relocatable object for target td: on x86-64 Linux --lib objects every
 /// qualifying export gets the TC-free leaf entry in front of its general trampoline, and non-Win64 objects share
 /// outlined cold TC save/restore and `gs:` restore helpers across exports.
-pub fn xa_be_x64_emit_export_c_tramps_td(exps: Val, lib_pfx: Val, td: Val, fn_lbl_map: Val, lib_p: Val, funcs: Val, irs: Val) -> Val {
+pub fn xa_be_x64_emit_export_c_tramps_td_data(exps: Val, lib_pfx: Val, td: Val, fn_lbl_map: Val, lib_p: Val, funcs: Val, irs: Val, mod_data: Val) -> Val {
     let out_p = (pairp(exps) && (!((!td.is_none()) && al_truthy(&(xa_tgt_win64_abi_p(td))))));
-    xa_be_x64_emit_export_c_tramps_loop_opt(exps, lib_pfx, td, fn_lbl_map, if (al_truthy(&(lib_p)) && al_truthy(&(xa_be_x64_leaf_target_p(td)))) {
+    let idx0 = if (al_truthy(&(lib_p)) && al_truthy(&(xa_be_x64_leaf_target_p(td)))) {
         xa_be_x64_leaf_index(funcs, irs, HashMap::new())
     } else {
         None
-    }, out_p, None)
+    };
+    let md = if (al_truthy(&(idx0)) && pairp(mod_data)) {
+        xa_be_leaf_mod_data_pack(mod_data)
+    } else {
+        None
+    };
+    let idx = if (al_truthy(&(idx0)) && al_truthy(&(md))) {
+        map_put(idx0, sym("xa-leaf-mod-data"), md)
+    } else {
+        idx0
+    };
+    xa_be_x64_emit_export_c_tramps_loop_opt(exps, lib_pfx, td, fn_lbl_map, idx, out_p, None)
+}
+
+pub fn xa_be_x64_emit_export_c_tramps_td(exps: Val, lib_pfx: Val, td: Val, fn_lbl_map: Val, lib_p: Val, funcs: Val, irs: Val) -> Val {
+    xa_be_x64_emit_export_c_tramps_td_data(exps, lib_pfx, td, fn_lbl_map, lib_p, funcs, irs, None)
 }
 
 /// Run the machine-level leaf clone of the self-test function "f" (clone label .Lleaf_t) with tagged registers fixr.

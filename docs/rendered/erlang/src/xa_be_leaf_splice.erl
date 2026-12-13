@@ -598,7 +598,8 @@ xa_be_leaf_sp_reach_counts(Blks, B, Nb, Rblks, Nb0, Ni0) ->
 
 %% Exact O(V+E) reachability-aware transitive spliced block and instruction count DP over bottom-up topo (prevents
 %% exponential blowup on diamond helper DAGs and ignores unreachable blocks/suffixes): true iff every reachable splice
-%% stays within Section 3.7 / 6.3 caps (`<= 96` blocks, `<= 640` insts).
+%% stays within the pre-unbox admission caps (`<= 512` blocks, `<= 2560` insts); the tight emitted-clone cap
+%% (`<= 96` blocks, `<= 640` insts) is enforced post-unbox after dead cold-block pruning and jump-chain merging.
 xa_be_leaf_sp_size_ok_p(Topo, Sm, Rm, BmR, Fm) ->
     xa_be_leaf_sp_size_dp(Topo, Sm, Rm, BmR, Fm, #{}, #{}).
 
@@ -611,7 +612,8 @@ xa_be_leaf_sp_size_dp(Topo, Sm, Rm, BmR, Fm, Bm, Im) ->
             Blks = xa_air_fn_blocks(Fn),
             Rc = xa_be_leaf_sp_reach_counts(Blks, 0, xa_air_v_nblks(Blks), maps:get(Nm, BmR, nil), 0, 0),
             Tot = xa_be_leaf_sp_sum_sites(maps:get(Nm, Sm, nil), Bm, Im, Rm, al_car(Rc), al_cdr(Rc)),
-            case ((al_car(Tot) > xa_be_leaf_ub_max_blks()) orelse (al_cdr(Tot) > xa_be_leaf_ub_max_insts())) of
+            case ((al_car(Tot) > xa_be_leaf_ub_pre_max_blks()) orelse
+                (al_cdr(Tot) > xa_be_leaf_ub_pre_max_insts())) of
                 true -> nil;
                 false ->
                     xa_be_leaf_sp_size_dp(
@@ -1073,7 +1075,7 @@ xa_be_leaf_sp_verify(Caller, F, Recs) ->
                                         true ->
                                             case (xa_air_fn_attrs(F) =:= xa_air_fn_attrs(Caller)) of
                                                 true ->
-                                                    case al_truthy(xa_be_leaf_ub_size_ok_p(F)) of
+                                                    case al_truthy(xa_be_leaf_ub_pre_size_ok_p(F)) of
                                                         true ->
                                                             (not al_truthy(xa_be_leaf_fn_has_calls_p(F)));
                                                         false -> nil

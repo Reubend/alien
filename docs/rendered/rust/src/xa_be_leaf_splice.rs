@@ -456,7 +456,8 @@ pub fn xa_be_leaf_sp_reach_counts(blks: Val, b: Val, nb: Val, rblks: Val, nb0: V
 
 /// Exact O(V+E) reachability-aware transitive spliced block and instruction count DP over bottom-up topo (prevents
 /// exponential blowup on diamond helper DAGs and ignores unreachable blocks/suffixes): true iff every reachable splice
-/// stays within Section 3.7 / 6.3 caps (`<= 96` blocks, `<= 640` insts).
+/// stays within the pre-unbox admission caps (`<= 512` blocks, `<= 2560` insts); the tight emitted-clone cap
+/// (`<= 96` blocks, `<= 640` insts) is enforced post-unbox after dead cold-block pruning and jump-chain merging.
 pub fn xa_be_leaf_sp_size_ok_p(topo: Val, sm: Val, rm: Val, bm_r: Val, fm: Val) -> Val {
     xa_be_leaf_sp_size_dp(topo, sm, rm, bm_r, fm, HashMap::new(), HashMap::new())
 }
@@ -470,7 +471,7 @@ pub fn xa_be_leaf_sp_size_dp(topo: Val, sm: Val, rm: Val, bm_r: Val, fm: Val, bm
         let blks = xa_air_fn_blocks(fn_);
         let rc = xa_be_leaf_sp_reach_counts(blks, 0, xa_air_v_nblks(blks), bm_r.get(nm), 0, 0);
         let tot = xa_be_leaf_sp_sum_sites(sm.get(nm), bm, im, rm, head(rc), tail(rc));
-        if ((head(tot) > xa_be_leaf_ub_max_blks()) || (tail(tot) > xa_be_leaf_ub_max_insts())) {
+        if ((head(tot) > xa_be_leaf_ub_pre_max_blks()) || (tail(tot) > xa_be_leaf_ub_pre_max_insts())) {
             None
         } else {
             xa_be_leaf_sp_size_dp(tail(topo), sm, rm, bm_r, fm, map_put(bm, nm, head(tot)), map_put(im, nm, tail(tot)))
@@ -884,7 +885,7 @@ pub fn xa_be_leaf_sp_verify(caller: Val, f: Val, recs: Val) -> Val {
                 if (xa_air_fn_effects(f) == xa_air_fn_effects(caller)) {
                     if (xa_air_fn_caps(f) == xa_air_fn_caps(caller)) {
                         if (xa_air_fn_attrs(f) == xa_air_fn_attrs(caller)) {
-                            if al_truthy(&(xa_be_leaf_ub_size_ok_p(f))) {
+                            if al_truthy(&(xa_be_leaf_ub_pre_size_ok_p(f))) {
                                 (!al_truthy(&(xa_be_leaf_fn_has_calls_p(f))))
                             } else {
                                 None

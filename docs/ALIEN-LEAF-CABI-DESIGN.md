@@ -1729,7 +1729,7 @@ Ratios below compare against the Section 1.1 spike baselines and are hypotheses 
 - **AIR & binary size budget:**
   - AIR-H / AIR-L opcodes (`src/xa_air.aln`): **`+0` / `+0`** (`+0.00%`; `"leaf_bail"` is accepted only by the threaded verifier flag, not added to `xa-air-trap-valid-p`).
   - Estimated hand-authored compiler LOC delta: `~1,300-1,900` net LOC (`< +1.0%` of baseline `src/xa_air*.aln` + backend LOC, well within `<= +20%`).
-  - Binary size: `+0 B` on non-`--lib` executables; leaf clones capped at `<= 96` blocks / `<= 640` AIR-L insts / `<= 2048` MIR insts per export.
+  - Binary size: `+0 B` on non-`--lib` executables; pre-unbox admission and helper-splice DP accept up to `<= 512` blocks / `<= 2560` AIR-L insts, while emitted leaf clones (`lfn-unpriv`) stay strictly capped post-unbox at `<= 96` blocks / `<= 640` AIR-L insts / `<= 2048` MIR insts per export (Wave 4C).
 
 ## 7. Phased Implementation Wave Plan and Merge-Blocking Gates
 
@@ -1878,6 +1878,47 @@ git diff --stat origin/main...HEAD
   - Native Windows OS CI runner (real Windows kernel `TlsGetValue`/`GetLastError`, native Windows OS hardware PMU cycle admission, and `RtlVirtualUnwind` gating Win64 Tier 2, which remains fail-closed declined).
   - Bare-metal ARM64 Linux, Apple Silicon (`aarch64-apple-darwin` / `ios` / `ios-sim`), and Android ARM64 (`aarch64-linux-android`) hardware runners for native ARM64 hardware PMU cycle admission and Darwin/Bionic live sign-off.
   - A host or VM booted with kernel `nofsgsbase` (`CR4.FSGSBASE = 0`) for hardware `#UD` enforcement of the Test #13f `r15`-only `strace` arm (the Linux host masks `AT_HWCAP2` bit 1 via `getauxval` interposition and pairs it with the fail-closed static `rdgsbase*`/`wrgsbase*` verifier).
+
+### 7.3 Wave 4C: Leaf C-ABI Coverage Unlocks (Landed)
+
+- **Post-unbox block-budget admission & jump-chain merging (`src/xa_be_leaf_unify.aln`, `src/xa_be_leaf_splice.aln`, `src/xa_be_leaf_rw.aln`, `src/xa_be_leaf_rw2.aln`, `src/xa_be_leaf_rw3.aln`):**
+  - Separates pre-unbox admission and helper-splice DP caps (`xa-be-leaf-ub-pre-max-blks = 512`, `xa-be-leaf-ub-pre-max-insts = 2560`) from the emitted post-unbox clone cap (`xa-be-leaf-ub-max-blks = 96`, `xa-be-leaf-ub-max-insts = 640`), enforced on `lfn-unpriv` in both the unboxer and the independent replay validator (`xa-be-leaf-ub-verify-fn`).
+  - Adds rewrite rule `R10m` (non-cold single-predecessor jump-chain merge, guarding against R6-converted `conv` blocks) invoked after round 1 and post-search when block count exceeds `96`.
+  - Upgrades replay effect verification (`xa-be-leaf-ub-eff-replay`, chronological `O((|log| + total_split_copies) * max_blk_eff)` plus constant work on empty traces,
+    accounting for `R0` split-copy fanout; the 2560-inst cap bounds input instructions, not copied trace volume) and exit accounting (`xa-be-leaf-ub-exit-maps`,
+    path-compressed memoized `xa-be-leaf-ub-owner-memo`, `O(N + |log|)` skipping non-exits) over `R0` splits and `R10m` merges.
+  - Maintains incremental `O(1)` lookup indexes (`defm`/`uc`/`useb`/`pc`/`preds`) on `ref`; `R10` (`xa-be-leaf-rw-del-def`/`rm-inst`) still scans and rebuilds the
+    instruction-list prefix (`O(I)` per deletion, up to `O(I^2)` for `I` dead defs in one block), while `R10p` touches only predecessor blocks (scaling with target
+    parameter width plus total inspected predecessor terminator and operand size, including multi-arm switches, not the whole CFG).
+  - Separates `touched` and `keep-w2` costs into `iv-analyze`, W2 candidate index construction (`refs-to` avoids an `order` scan for 0 or 1 distinct predecessor while
+    still inspecting scanned terminators and returned edges, and scans `order` on multi-pred joins), per-division classification (`alias-src`, `idom` chain walks in
+    `xa-be-leaf-iv-dom-p`, and cold-arm checks), and `O(V + E)` worklist reachability propagation from NON_PRE seed blocks.
+  - Caches `tch` as a conservative over-approximation (not exact): an `R10` deleting a dead pure non-PRE `h.const` can leave a stale positive bit that only conservatively declines a later `R8` (never falsely authorizes a bailout) and is cleared on round reset or invalidation.
+  - Pre-filters `R3`/`R3w`/`R5`/`R5u`/`R7b`/`R5f` candidates, caps applier attempts at `1024 + 12 * (blks + insts)` (bounding attempts, not per-attempt work; `R1`/`R8`
+    still prune via a CFG walk per successful step), and applies a batch-end `>= 96` bailout cutoff heuristic (not a proof of permanence, since later CFG pruning can
+    drop a bailout) plus early non-convergence bailout so measured 500-block Tier-0 stress fixtures (arithmetic and string-data) compile in `< 0.5 s` on quiet runs.
+  - Admits `fn-pre` against the full module `data-map` (no early non-BigInt data rejection) while keeping the final empty-`data-map` verification on `lfn-unpriv` as the soundness backstop, so dead `h.const` string/byte data removed by `R10` and cold `(error "...")` or out-of-fixnum string arms pruned by `R1`/`R8` unlock Tier 1 / Tier 2 cleanly.
+- **Tier-2 arithmetic bailout & verified non-trapping divisions in `PRE` (`src/xa_be_leaf_rw3.aln`, `src/xa_be_leaf_unify.aln`, `src/xa_be_leaf_mir.aln`, `src/xa_be_leaf_a64.aln`, `src/xa_be_leaf_frame.aln`):**
+  - Preserves exact BigInt overflow, divide-by-zero, `MIN_FIXNUM / -1`, `INT64_MIN / -1`, and floored negative-modulo semantics for `rt_mul2`, `rt_div2`, `rt_mod2`, `rt_add2`, and `rt_sub2` on x86-64, AArch64, and Win64 (Win64 Tier 2 remains fail-closed to Tier 0).
+  - Reorders clone verification so MIR division proof (`xa-be-x64-leaf-div-ok-p` / `xa-be-a64-leaf-div-ok-p`) runs before `xa-be-leaf-prefix-ok-ex2-p`; only when MIR division verification succeeds are `div`/`idiv`/`sdiv`/`udiv` admitted as pure replayable ops inside `PRE`.
+  - Precomputes `xa-be-leaf-ub-keep-w2-map` once per round (separating `iv-analyze`, W2 indexing via `xa-be-leaf-rw-w2-index`, and per-division `alias-src`/`idom`/cold-arm classification) so `R1` never folds away a witness marked as the sole surviving W2 division witness at round start when its cold arm can be converted to an `R8` bailout.
+- **Bucket B0/B1 false-rejection unlocks (`src/xa_be_leaf_rw.aln`, `src/xa_be_leaf_iv.aln`, `src/xa_be_leaf_mir.aln`, `src/xa_be_leaf_a64.aln`, `src/xa_be_x64_leaf.aln`, `src/xa_comp_mod_obj.aln`):**
+  - **Ordered W2 division witnesses & copy-alias / peephole support:** extends AIR and MIR W2 verification to ordered nonzero compares against signed 32-bit immediates
+    (`x > 0`, `x >= 1`, `x < 0`, `x <= -1` and negated edges), straight-line copy aliases (`same-val-p`, excluding AArch64 reg 31 `SP`/`XZR`), AArch64 `tbz`/`tbnz`
+    bit 63, AArch64 peephole-fused `ccmp-i` chains (strictly allowlisted condition codes, operand bounds, and `eq`-edge rejection), and `cmov`/`csel` (including `xzr=31`) in `zwalk`.
+  - **Constant-BigInt comparison collapse (`R1b`):** plumbs immutable out-of-fixnum-range module BigInt constants (`xa-be-leaf-mod-data-pack`) into the unboxer and replay
+    validator so comparisons between proven 61-bit fixnums and out-of-range BigInt bounds (e.g. `INT64_MIN`, `INT64_MAX`, `2^64`) fold deterministically while `lfn-unpriv`
+    is still verified against an empty `data-map`.
+  - **Loop-header constant-offset IVs (rule (f)):** extends `xa-be-leaf-iv-hdr-phi` / `xa-be-leaf-iv-closed-f` to recognize `(l.add|l.sub X (imm-i c))` in loop-header bounds
+    with wrap-safe overflow guards and raises `xa-be-leaf-iv-idom-fix` from `256` to `1024` for 512-block pre-unbox graphs.
+- **Wave 4C verification (`tests/multi_target/fixtures/leaf_cabi/pc_w4c.aln`, `tests/multi_target/leaf_cabi_w4c.aln`, `bench/leaf_cabi/qualify.aln`, `src/xa_be_leaf_tests*.aln`):**
+  - Unit & adversarial negatives in `xa-be-leaf-selftest-all` (pre/post caps, dead/live non-BigInt static-data acceptance/rejection, `R10m` cold/conv/double-merge negatives,
+    `R1b` data/in-range negatives, loop-header offset wrap/non-8 negatives, x86-64 & AArch64 ordered W2 / unknown-cc `ccmp-i` / reg-31 / `cmov` / `csel` / `PRE` division negatives).
+  - Full 8-target Section 6.3 qualification matrix in `bench/leaf_cabi/qualify.aln` (`q-w4c-matrix`, CWD-independent via `ALIEN_SCRIPT_PATH`), including `w4c_checked_div_t1`
+    (inlined `(error "...")` helper under caller `(> b 0)` guard) and `w4c_cold_str_t1` (cold-arm string comparison below `-2^60`), both pinned at Tier 1 on all 8 targets.
+  - Live parity execution and 500-block Tier-0 `< 1.0 s` compile-time guard in `tests/multi_target/leaf_cabi_test.aln` across Linux x86-64 `gs:`, Linux x86-64 `--lib-tc=r15`,
+    Android x86-64 `tc-r15`, freestanding AArch64 under `qemu-aarch64` (zero TC reads on fast calls + verified bailouts on `add`/`sub`/`mul`/`div`/`mod` overflow/underflow/div0),
+    and Win64 COFF `ms_abi` (`host_w4c_win64.c`: zero `TlsGetValue` calls and `LastError` preservation on all 8 Win64 Tier-1 leaves + bit-exact `add`/`sub`/`mul`/`div`/`mod`/cold-string parity).
 
 ## 8. Review Closure Index
 

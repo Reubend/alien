@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 88 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 138 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -34,6 +34,8 @@ pub fn xa_be_leaf_ub_step(ref_: Val, step: Val) -> Val {
         xa_be_leaf_rw_r0(ref0, a)
     } else if al_eq(rule, sym("r1")) {
         xa_be_leaf_rw_r1(ref0, a)
+    } else if al_eq(rule, sym("r1b")) {
+        xa_be_leaf_rw_r1b(ref0, a)
     } else if al_eq(rule, sym("r2")) {
         xa_be_leaf_rw_r2(ref0, a)
     } else if al_eq(rule, sym("r2z")) {
@@ -64,6 +66,8 @@ pub fn xa_be_leaf_ub_step(ref_: Val, step: Val) -> Val {
         xa_be_leaf_rw_r10(ref0, a)
     } else if al_eq(rule, sym("r10p")) {
         xa_be_leaf_rw_r10p(ref0, a, b)
+    } else if al_eq(rule, sym("r10m")) {
+        xa_be_leaf_rw_r10m(ref0, a)
     } else if al_eq(rule, sym("r11u")) {
         xa_be_leaf_rw_r11_u64(ref0, a)
     } else if al_eq(rule, sym("r11b")) {
@@ -77,38 +81,44 @@ pub fn xa_be_leaf_ub_step(ref_: Val, step: Val) -> Val {
     }
 }
 
-/// Search state `(ref script-rev applied-p)`: try step; on success record it.
+/// Search state `(ref script-rev applied-p budget)`: try step while budget > 0; on success record it.
 pub fn xa_be_leaf_ub_try(s: Val, step: Val) -> Val {
-    let r = xa_be_leaf_ub_step(nth(0, s), step);
-    if al_eq(r, sym("fail")) {
+    let rem = nth(3, s);
+    if (rem <= 0) {
         s
     } else {
-        vec![r, cons(step, nth(1, s)), true]
+        let r = xa_be_leaf_ub_step(nth(0, s), step);
+        if al_eq(r, sym("fail")) {
+            vec![nth(0, s), nth(1, s), nth(2, s), al_wrap((rem - 1))]
+        } else {
+            vec![r, cons(step, nth(1, s)), true, al_wrap((rem - 1))]
+        }
     }
 }
 
-/// Try `(rnd rule x)` for every x of xs.
+/// Try `(rnd rule x)` for every x of xs, stopping early if the global work budget is exhausted.
 pub fn xa_be_leaf_ub_try_each(s: Val, rnd: Val, rule: Val, xs: Val) -> Val {
-    if xs.is_none() {
+    if (xs.is_none() || (nth(3, s) <= 0)) {
         s
     } else {
         xa_be_leaf_ub_try_each(xa_be_leaf_ub_try(s, vec![rnd, rule, head(xs)]), rnd, rule, tail(xs))
     }
 }
 
-/// Blocks of ref carrying `cold` with at least two incoming references (Step 3b candidates).
+/// Blocks of ref carrying `cold` with at least two incoming references (Step 3b candidates; O(N) via `pc`).
 pub fn xa_be_leaf_ub_shared_cold(ref_: Val, ns: Val) -> Val {
-    xa_be_leaf_ub_shared_cold_acc(ref_, ns, None)
+    xa_be_leaf_ub_shared_cold_acc(ref_, ns, xa_be_leaf_rw_pred_counts(ref_), None)
 }
 
-pub fn xa_be_leaf_ub_shared_cold_acc(ref_: Val, ns: Val, acc: Val) -> Val {
+pub fn xa_be_leaf_ub_shared_cold_acc(ref_: Val, ns: Val, pc: Val, acc: Val) -> Val {
     if ns.is_none() {
         reverse(acc)
-    } else if (al_truthy(&(xa_be_leaf_rw_cold_p(xa_be_leaf_rw_blk(ref_, head(ns))))) &&
-        (xa_list_len(xa_be_leaf_rw_refs_to(ref_, head(ns))) >= 2)) {
-        xa_be_leaf_ub_shared_cold_acc(ref_, tail(ns), cons(head(ns), acc))
+    } else if (pc.contains_key(head(ns)) &&
+        (pc.get(head(ns)) >= 2) &&
+        al_truthy(&(xa_be_leaf_rw_cold_p(xa_be_leaf_rw_blk(ref_, head(ns)))))) {
+        xa_be_leaf_ub_shared_cold_acc(ref_, tail(ns), pc, cons(head(ns), acc))
     } else {
-        xa_be_leaf_ub_shared_cold_acc(ref_, tail(ns), acc)
+        xa_be_leaf_ub_shared_cold_acc(ref_, tail(ns), pc, acc)
     }
 }
 
@@ -127,24 +137,203 @@ pub fn xa_be_leaf_ub_blks_by_top_acc(ref_: Val, ns: Val, top: Val, acc: Val) -> 
     }
 }
 
-pub fn xa_be_leaf_ub_bail_cands(ref_: Val, ns: Val) -> Val {
-    xa_be_leaf_ub_bail_cands_acc(ref_, ns, None)
-}
-
-pub fn xa_be_leaf_ub_bail_cands_acc(ref_: Val, ns: Val, acc: Val) -> Val {
+pub fn xa_be_leaf_ub_bail_cands_tch(ref_: Val, ns: Val, tch: Val, acc: Val) -> Val {
     if ns.is_none() {
         reverse(acc)
     } else if al_truthy(&({
         let b = xa_be_leaf_rw_blk(ref_, head(ns));
-        if (!al_truthy(&(xa_be_leaf_rw_bail_term_p(xa_be_leaf_rb_term(b))))) {
-            al_or(xa_be_leaf_rw_cold_p(b), || (xa_be_leaf_rw_top(b) == "trap"))
+        if (!tch.contains_key(head(ns))) {
+            if (!al_truthy(&(xa_be_leaf_rw_bail_term_p(xa_be_leaf_rb_term(b))))) {
+                if al_truthy(&(al_or(xa_be_leaf_rw_cold_p(b), || (xa_be_leaf_rw_top(b) == "trap")))) {
+                    xa_be_leaf_rw_r8_body_ok_p(ref_, b)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
         } else {
             None
         }
     })) {
-        xa_be_leaf_ub_bail_cands_acc(ref_, tail(ns), cons(head(ns), acc))
+        xa_be_leaf_ub_bail_cands_tch(ref_, tail(ns), tch, cons(head(ns), acc))
     } else {
-        xa_be_leaf_ub_bail_cands_acc(ref_, tail(ns), acc)
+        xa_be_leaf_ub_bail_cands_tch(ref_, tail(ns), tch, acc)
+    }
+}
+
+/// Iterate R8 bailouts within the current round, refreshing conservative `tch` (reusing cached `an`, zero extra
+/// `iv-analyze` calls) whenever bailing cold blocks remove outgoing edges that un-touch downstream cold blocks;
+/// applies a batch-end cutoff heuristic once `leaf_bail` count reaches `max-blks` (96) (checked after an R8 batch, not a
+/// proof of permanence since later CFG pruning can drop a bailout) or when the applier-attempt budget hits 0.
+pub fn xa_be_leaf_ub_bail_step(s: Val, r: Val) -> Val {
+    xa_be_leaf_ub_bail_fix(s, r, 64)
+}
+
+pub fn xa_be_leaf_ub_bail_fix(s: Val, r: Val, fuel: Val) -> Val {
+    if ((fuel <= 0) || (nth(3, s) <= 0)) {
+        s
+    } else {
+        let ref0 = if al_truthy(&((nth(0, s)).get("tch-stale"))) {
+            map_put(map_put(nth(0, s), "tch", None), "tch-stale", None)
+        } else {
+            nth(0, s)
+        };
+        let rt = xa_be_leaf_rw_touched_res(ref0);
+        let ref1 = head(rt);
+        let tch = tail(rt);
+        let cs = xa_be_leaf_ub_bail_cands_tch(ref1, ref1.get("order"), tch, None);
+        if cs.is_none() {
+            vec![ref1, nth(1, s), nth(2, s), nth(3, s)]
+        } else {
+            let s1 = xa_be_leaf_ub_try_each(vec![ref1, nth(1, s), None, nth(3, s)], r, sym("r8"), cs);
+            let s2 = vec![nth(0, s1), nth(1, s1), al_or(nth(2, s), || nth(2, s1)), nth(3, s1)];
+            let over = (xa_be_leaf_ub_count_bails(nth(0, s2), (nth(0, s2)).get("order"), 0) >= xa_be_leaf_ub_max_blks());
+            if ((!(al_truthy(&(nth(2, s1))))) ||
+                al_truthy(&(over)) ||
+                (!(al_truthy(&((nth(0, s2)).get("tch-stale")))))) {
+                s2
+            } else {
+                xa_be_leaf_ub_bail_fix(s2, r, al_wrap((fuel - 1)))
+            }
+        }
+    }
+}
+
+/// O(N) candidate pre-filters for R3, R3w, R5u, R7b, R5f (avoiding full-graph failed applier scans per round).
+pub fn xa_be_leaf_ub_has_rtsym_p(ref_: Val, ns: Val, syms: Val) -> Val {
+    if ns.is_none() {
+        None
+    } else if al_truthy(&(xa_be_leaf_ub_is_rtsym_p(xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(ref_, head(ns))), syms))) {
+        true
+    } else {
+        xa_be_leaf_ub_has_rtsym_p(ref_, tail(ns), syms)
+    }
+}
+
+pub fn xa_be_leaf_ub_is_rtsym_p(is: Val, syms: Val) -> Val {
+    if is.is_none() {
+        None
+    } else if al_truthy(&(xa_be_x64_leaf_in_p(xa_be_leaf_rw_rt_sym(head(is)), syms))) {
+        true
+    } else {
+        xa_be_leaf_ub_is_rtsym_p(tail(is), syms)
+    }
+}
+
+pub fn xa_be_leaf_ub_r3_cands(ref_: Val) -> Val {
+    if (!(al_truthy(&(xa_be_leaf_ub_has_rtsym_p(ref_, ref_.get("order"), vec!["rt_ffi_read_i64", "rt_ffi_read_u64_be"]))))) {
+        None
+    } else {
+        xa_be_leaf_ub_r3_cands_acc(ref_, ref_.get("order"), xa_be_leaf_rw_pred_counts(ref_), None)
+    }
+}
+
+pub fn xa_be_leaf_ub_r3_cands_acc(ref_: Val, ns: Val, pc: Val, acc: Val) -> Val {
+    if ns.is_none() {
+        reverse(acc)
+    } else if (pc.contains_key(head(ns)) &&
+        (pc.get(head(ns)) == 2) &&
+        (xa_list_len(xa_be_leaf_rb_params(xa_be_leaf_rw_blk(ref_, head(ns)))) == 1)) {
+        xa_be_leaf_ub_r3_cands_acc(ref_, tail(ns), pc, cons(head(ns), acc))
+    } else {
+        xa_be_leaf_ub_r3_cands_acc(ref_, tail(ns), pc, acc)
+    }
+}
+
+pub fn xa_be_leaf_ub_r3w_cands(ref_: Val) -> Val {
+    if (!(al_truthy(&(xa_be_leaf_ub_has_rtsym_p(ref_, ref_.get("order"), vec!["rt_ffi_write_i64", "rt_ffi_write_u64_be"]))))) {
+        None
+    } else {
+        xa_be_leaf_ub_r3w_cands_acc(ref_, ref_.get("order"), xa_be_leaf_rw_pred_counts(ref_), None)
+    }
+}
+
+pub fn xa_be_leaf_ub_r3w_cands_acc(ref_: Val, ns: Val, pc: Val, acc: Val) -> Val {
+    if ns.is_none() {
+        reverse(acc)
+    } else if (pc.contains_key(head(ns)) &&
+        ((pc.get(head(ns)) == 2) || (pc.get(head(ns)) == 3)) &&
+        (xa_list_len(xa_be_leaf_rb_params(xa_be_leaf_rw_blk(ref_, head(ns)))) <= 1)) {
+        xa_be_leaf_ub_r3w_cands_acc(ref_, tail(ns), pc, cons(head(ns), acc))
+    } else {
+        xa_be_leaf_ub_r3w_cands_acc(ref_, tail(ns), pc, acc)
+    }
+}
+
+pub fn xa_be_leaf_ub_r5u_cands(ref_: Val, ns: Val, acc: Val) -> Val {
+    if ns.is_none() {
+        reverse(acc)
+    } else {
+        xa_be_leaf_ub_r5u_cands(ref_, tail(ns), xa_be_leaf_ub_r5u_is(xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(ref_, head(ns))), acc))
+    }
+}
+
+pub fn xa_be_leaf_ub_r5u_is(is: Val, acc: Val) -> Val {
+    if is.is_none() {
+        acc
+    } else if ((xa_be_leaf_rw_rt_sym(head(is)) == "rt_w1d_u64_to_val") &&
+        (xa_be_leaf_rw_dty(head(is)) == "val")) {
+        xa_be_leaf_ub_r5u_is(tail(is), cons(xa_be_leaf_rw_d0(head(is)), acc))
+    } else {
+        xa_be_leaf_ub_r5u_is(tail(is), acc)
+    }
+}
+
+pub fn xa_be_leaf_ub_has_bool_seed_p(ref_: Val) -> Val {
+    if (mapp(ref_.get("vb")) && (ref_.get("vb").len() > 0)) {
+        true
+    } else {
+        xa_be_leaf_ub_has_bconst_ns(ref_, ref_.get("order"))
+    }
+}
+
+pub fn xa_be_leaf_ub_has_bconst_ns(ref_: Val, ns: Val) -> Val {
+    if ns.is_none() {
+        None
+    } else if al_truthy(&(xa_be_leaf_ub_has_bconst_is(xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(ref_, head(ns)))))) {
+        true
+    } else {
+        xa_be_leaf_ub_has_bconst_ns(ref_, tail(ns))
+    }
+}
+
+pub fn xa_be_leaf_ub_has_bconst_is(is: Val) -> Val {
+    if is.is_none() {
+        None
+    } else if ((xa_be_leaf_rw_op(head(is)) == "h.const") &&
+        ((xa_be_leaf_rw_arg(head(is), 0) == vec![sym("imm-t")]) ||
+            (xa_be_leaf_rw_arg(head(is), 0) == vec![sym("imm-nil")]))) {
+        true
+    } else {
+        xa_be_leaf_ub_has_bconst_is(tail(is))
+    }
+}
+
+pub fn xa_be_leaf_ub_has_f64_box_p(ref_: Val) -> Val {
+    xa_be_leaf_ub_has_fbox_ns(ref_, ref_.get("order"))
+}
+
+pub fn xa_be_leaf_ub_has_fbox_ns(ref_: Val, ns: Val) -> Val {
+    if ns.is_none() {
+        None
+    } else if al_truthy(&(xa_be_leaf_ub_has_fbox_is(xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(ref_, head(ns)))))) {
+        true
+    } else {
+        xa_be_leaf_ub_has_fbox_ns(ref_, tail(ns))
+    }
+}
+
+pub fn xa_be_leaf_ub_has_fbox_is(is: Val) -> Val {
+    if is.is_none() {
+        None
+    } else if ((xa_be_leaf_rw_rt_sym(head(is)) == "rt_f64_box") ||
+        ((xa_be_leaf_rw_op(head(is)) == "l.alloc") &&
+            al_truthy(&(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(head(is), 0), 16))) &&
+            al_truthy(&(xa_be_leaf_rw_imm_p(xa_be_leaf_rw_arg(head(is), 1), 4312))))) {
+        true
+    } else {
+        xa_be_leaf_ub_has_fbox_is(tail(is))
     }
 }
 
@@ -168,40 +357,86 @@ pub fn xa_be_leaf_ub_iw(is: Val, ops: Val, ty: Val, acc: Val) -> Val {
     }
 }
 
-/// Unused parameters `(blk . j)` of non-entry blocks (R10 all-edge prune candidates), highest index first.
+/// Unused parameters `(blk . j)` of non-entry blocks (R10p all-edge prune candidates), highest index first, via O(1) `uc`.
 pub fn xa_be_leaf_ub_dead_params(ref_: Val, ns: Val, acc: Val) -> Val {
+    xa_be_leaf_ub_dead_params_uc(ref_, ns, xa_be_leaf_rw_use_counts(ref_), acc)
+}
+
+pub fn xa_be_leaf_ub_dead_params_uc(ref_: Val, ns: Val, uc: Val, acc: Val) -> Val {
     if ns.is_none() {
         acc
     } else {
-        xa_be_leaf_ub_dead_params(ref_, tail(ns), xa_be_leaf_ub_dp(ref_, head(ns), xa_be_leaf_rb_params(xa_be_leaf_rw_blk(ref_, head(ns))), 0, acc))
+        xa_be_leaf_ub_dead_params_uc(ref_, tail(ns), uc, xa_be_leaf_ub_dp(uc, head(ns), xa_be_leaf_rb_params(xa_be_leaf_rw_blk(ref_, head(ns))), 0, acc))
     }
 }
 
-pub fn xa_be_leaf_ub_dp(ref_: Val, bn: Val, ps: Val, j: Val, acc: Val) -> Val {
+pub fn xa_be_leaf_ub_dp(uc: Val, bn: Val, ps: Val, j: Val, acc: Val) -> Val {
     if ps.is_none() {
         acc
-    } else if (xa_be_leaf_rw_nuses(ref_, head(head(ps))) == 0) {
-        xa_be_leaf_ub_dp(ref_, bn, tail(ps), al_wrap((j + 1)), cons(cons(bn, j), acc))
+    } else if (!uc.contains_key(head(head(ps)))) {
+        xa_be_leaf_ub_dp(uc, bn, tail(ps), al_wrap((j + 1)), cons(cons(bn, j), acc))
     } else {
-        xa_be_leaf_ub_dp(ref_, bn, tail(ps), al_wrap((j + 1)), acc)
+        xa_be_leaf_ub_dp(uc, bn, tail(ps), al_wrap((j + 1)), acc)
     }
 }
 
 pub fn xa_be_leaf_ub_try_dps(s: Val, rnd: Val, dps: Val) -> Val {
-    if dps.is_none() {
+    if (dps.is_none() || (nth(3, s) <= 0)) {
         s
     } else {
         xa_be_leaf_ub_try_dps(xa_be_leaf_ub_try(s, vec![rnd, sym("r10p"), head(head(dps)), tail(head(dps))]), rnd, tail(dps))
     }
 }
 
-/// R10 to a fixpoint over every dead pure instruction.
-pub fn xa_be_leaf_ub_dce(s: Val, rnd: Val, fuel: Val) -> Val {
-    let s1 = xa_be_leaf_ub_try_each(vec![nth(0, s), nth(1, s), None], rnd, sym("r10"), reverse(xa_be_leaf_rw_all_dsts(nth(0, s))));
-    if ((!(al_truthy(&(nth(2, s1))))) || (fuel <= 0)) {
-        vec![nth(0, s1), nth(1, s1), al_or(nth(2, s), || nth(2, s1))]
+/// Collect dead pure instruction destination names in reverse order using the incremental `uc` map.
+pub fn xa_be_leaf_ub_dead_dsts(ref_: Val) -> Val {
+    xa_be_leaf_ub_dd_blks(ref_, ref_.get("order"), xa_be_leaf_rw_use_counts(ref_), None)
+}
+
+pub fn xa_be_leaf_ub_dd_blks(ref_: Val, ns: Val, uc: Val, acc: Val) -> Val {
+    if ns.is_none() {
+        acc
     } else {
-        xa_be_leaf_ub_dce(vec![nth(0, s1), nth(1, s1), true], rnd, al_wrap((fuel - 1)))
+        xa_be_leaf_ub_dd_blks(ref_, tail(ns), uc, xa_be_leaf_ub_dd_is(xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(ref_, head(ns))), uc, acc))
+    }
+}
+
+pub fn xa_be_leaf_ub_dd_is(is: Val, uc: Val, acc: Val) -> Val {
+    if is.is_none() {
+        acc
+    } else if (al_truthy(&(xa_be_leaf_rw_pure_p(head(is)))) &&
+        al_truthy(&(xa_be_leaf_ub_dd_all_zero_p(xa_air_inst_dsts(head(is)), uc))) &&
+        al_truthy(&(xa_be_leaf_rw_d0(head(is))))) {
+        xa_be_leaf_ub_dd_is(tail(is), uc, cons(xa_be_leaf_rw_d0(head(is)), acc))
+    } else {
+        xa_be_leaf_ub_dd_is(tail(is), uc, acc)
+    }
+}
+
+pub fn xa_be_leaf_ub_dd_all_zero_p(ds: Val, uc: Val) -> Val {
+    if ds.is_none() {
+        true
+    } else if uc.contains_key(xa_air_v_dst_name(head(ds))) {
+        None
+    } else {
+        xa_be_leaf_ub_dd_all_zero_p(tail(ds), uc)
+    }
+}
+
+/// R10 to a fixpoint over every dead pure instruction: index lookups (`defm`/`uc`/`useb`) are O(1), while
+/// `xa-be-leaf-rw-del-def` / `xa-be-leaf-rw-rm-inst` scans and rebuilds the block's instruction-list prefix
+/// (O(I) per deletion, so up to O(I^2) for I dead defs in one block).
+pub fn xa_be_leaf_ub_dce(s: Val, rnd: Val, fuel: Val) -> Val {
+    let ds = (if (nth(3, s) <= 0) { None } else { xa_be_leaf_ub_dead_dsts(nth(0, s)) });
+    let s1 = if ds.is_none() {
+        vec![nth(0, s), nth(1, s), None, nth(3, s)]
+    } else {
+        xa_be_leaf_ub_try_each(vec![nth(0, s), nth(1, s), None, nth(3, s)], rnd, sym("r10"), ds)
+    };
+    if ((!(al_truthy(&(nth(2, s1))))) || (fuel <= 0) || (nth(3, s1) <= 0)) {
+        vec![nth(0, s1), nth(1, s1), al_or(nth(2, s), || nth(2, s1)), nth(3, s1)]
+    } else {
+        xa_be_leaf_ub_dce(vec![nth(0, s1), nth(1, s1), true, nth(3, s1)], rnd, al_wrap((fuel - 1)))
     }
 }
 
@@ -223,11 +458,15 @@ pub fn xa_be_leaf_ub_phase0(s: Val) -> Val {
     };
     let s4 = xa_be_leaf_ub_try_each(s3, 0, sym("r2"), xa_be_leaf_ub_blks_by_top(nth(0, s3), (nth(0, s3)).get("order"), "br"));
     let s4z = xa_be_leaf_ub_try_each(s4, 0, sym("r2z"), xa_be_leaf_ub_insts_where(nth(0, s4), (nth(0, s4)).get("order"), vec!["l.zext"], "i64", None));
-    xa_be_leaf_ub_try(s4z, vec![0, sym("r5f")])
+    if al_truthy(&(xa_be_leaf_ub_has_f64_box_p(nth(0, s4z)))) {
+        xa_be_leaf_ub_try(s4z, vec![0, sym("r5f")])
+    } else {
+        s4z
+    }
 }
 
 pub fn xa_be_leaf_ub_carriers(s: Val, ps: Val) -> Val {
-    if ps.is_none() {
+    if (ps.is_none() || (nth(3, s) <= 0)) {
         s
     } else {
         let pn = head(head(ps));
@@ -236,42 +475,280 @@ pub fn xa_be_leaf_ub_carriers(s: Val, ps: Val) -> Val {
     }
 }
 
-/// One Step 3e round r: fold proven-constant branches (prune), collapse wide reads and wide writes, return boxes and
-/// fixnum-range u64/i64 boxes, booleans (single select and closed networks), fresh f64 boxes, delete dead code, then
-/// rewrite every cold/trap block strictly inside PRE to `(trap "leaf_bail")`.
+/// Warm the cached analysis of search state s once (so failed `try` steps never discard `an` and re-run `iv-analyze`).
+pub fn xa_be_leaf_ub_warm(s: Val) -> Val {
+    vec![head(xa_be_leaf_rw_an(nth(0, s))), nth(1, s), nth(2, s), nth(3, s)]
+}
+
+/// Precompute once per round the set of `br` blocks `tn` that are the SOLE surviving W2 nonzero witness for some
+/// reachable integer division in `ref` AND whose failing edge targets a cold block eligible for R8 bailout: R1 skips
+/// folding `tn` in the search so the 1-cycle zero-test survives for R9 and both MIR verifiers. Cost separates into
+/// `iv-analyze`, W2 index construction (`single-entry-p`/`refs-to` scans `order` on multi-pred joins), and per-division
+/// classification (`alias-src`, `idom` walks in `xa-be-leaf-iv-dom-p`, and cold-arm body checks).
+pub fn xa_be_leaf_ub_keep_w2_map(ref_: Val) -> Val {
+    if (!al_truthy(&(xa_be_leaf_rw_has_div_p(ref_)))) {
+        HashMap::new()
+    } else {
+        let ra = xa_be_leaf_rw_an(ref_);
+        let ref1 = head(ra);
+        let an = tail(ra);
+        if al_eq(an, sym("fail")) {
+            HashMap::new()
+        } else {
+            xa_be_leaf_ub_kw2_blks(ref1, an, xa_be_leaf_rw_w2_index(ref1, an), ref1.get("order"), HashMap::new())
+        }
+    }
+}
+
+pub fn xa_be_leaf_ub_kw2_blks(ref_: Val, an: Val, wm: Val, ns: Val, km: Val) -> Val {
+    if ns.is_none() {
+        km
+    } else {
+        xa_be_leaf_ub_kw2_blks(ref_, an, wm, tail(ns), xa_be_leaf_ub_kw2_is(ref_, an, wm, head(ns), xa_be_leaf_rb_insts(xa_be_leaf_rw_blk(ref_, head(ns))), km))
+    }
+}
+
+pub fn xa_be_leaf_ub_kw2_is(ref_: Val, an: Val, wm: Val, dbn: Val, is: Val, km: Val) -> Val {
+    if is.is_none() {
+        km
+    } else {
+        let i = head(is);
+        let op = xa_be_leaf_rw_op(i);
+        let dv = if (al_truthy(&(xa_be_x64_leaf_in_p(op, vec!["l.sdiv", "l.srem", "l.udiv", "l.urem"]))) &&
+                (xa_be_leaf_rw_dty(i) == "i64")) {
+            xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(i, 1))
+        } else {
+            None
+        };
+        let dv0 = (if al_truthy(&(dv)) { xa_be_leaf_rw_alias_src(ref_, dv, 8) } else { None });
+        let sole = (if al_truthy(&(dv0)) { xa_be_leaf_rw_w2_sole_wm(ref_, an, wm, dbn, dv0) } else { None });
+        let km1 = if (al_truthy(&(sole)) &&
+                (!km.contains_key(sole)) &&
+                al_truthy(&(xa_be_leaf_ub_kw2_arm_ok_p(ref_, sole)))) {
+            map_put(km, sole, true)
+        } else {
+            km
+        };
+        xa_be_leaf_ub_kw2_is(ref_, an, wm, dbn, tail(is), km1)
+    }
+}
+
+pub fn xa_be_leaf_ub_kw2_arm_ok_p(ref_: Val, bn: Val) -> Val {
+    let b = xa_be_leaf_rw_blk(ref_, bn);
+    let ta = if (al_truthy(&(b)) && (xa_be_leaf_rw_top(b) == "br")) {
+        xa_air_term_args(xa_be_leaf_rb_term(b))
+    } else {
+        None
+    };
+    let ci = (if al_truthy(&(ta)) { xa_be_leaf_rw_dinst(ref_, xa_be_leaf_rw_vname(head(ta))) } else { None });
+    let cm = xa_be_leaf_rw_w2_cmp(ci);
+    let fsl = (if al_truthy(&(cm)) { (if (tail(cm) == 1) { 2 } else { 1 }) } else { None });
+    let fb = (if al_truthy(&(fsl)) { xa_be_leaf_rw_blk(ref_, nth(1, nth(fsl, ta))) } else { None });
+    if al_truthy(&(fb)) {
+        if al_truthy(&(xa_be_leaf_rw_cold_p(fb))) {
+            al_or(
+                xa_be_leaf_rw_bail_term_p(xa_be_leaf_rb_term(fb)),
+                || xa_be_leaf_rw_r8_body_ok_p(ref_, fb)
+            )
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Filter R1 `br` candidates against precomputed `keep-w2` map `km`.
+pub fn xa_be_leaf_ub_r1_cands(bs: Val, km: Val, acc: Val) -> Val {
+    if bs.is_none() {
+        reverse(acc)
+    } else if km.contains_key(head(bs)) {
+        xa_be_leaf_ub_r1_cands(tail(bs), km, acc)
+    } else {
+        xa_be_leaf_ub_r1_cands(tail(bs), km, cons(head(bs), acc))
+    }
+}
+
+/// One Step 3e round r: fold proven-constant branches (prune), fold constant-BigInt comparisons (R1b), collapse wide
+/// reads and wide writes, return boxes and fixnum-range u64/i64 boxes, booleans (single select and closed networks),
+/// fresh f64 boxes, delete dead code, then rewrite every cold/trap block strictly inside PRE to `(trap "leaf_bail")`.
 pub fn xa_be_leaf_ub_round(s: Val, r: Val) -> Val {
-    let s0 = vec![nth(0, s), nth(1, s), None];
-    let s1 = xa_be_leaf_ub_try_each(s0, r, sym("r1"), xa_be_leaf_ub_blks_by_top(nth(0, s0), (nth(0, s0)).get("order"), "br"));
-    let s2 = xa_be_leaf_ub_try_each(s1, r, sym("r3"), (nth(0, s1)).get("order"));
-    let s2w = xa_be_leaf_ub_try_each(s2, r, sym("r3w"), (nth(0, s2)).get("order"));
-    let s3 = xa_be_leaf_ub_try_each(s2w, r, sym("r5"), xa_be_leaf_ub_blks_by_top(nth(0, s2w), (nth(0, s2w)).get("order"), "ret"));
-    let s3u = xa_be_leaf_ub_try_each(s3, r, sym("r5u"), xa_be_leaf_ub_insts_where(nth(0, s3), (nth(0, s3)).get("order"), vec!["call.rt"], "val", None));
+    let s0 = xa_be_leaf_ub_warm(vec![xa_be_leaf_rw_dirty(map_put(nth(0, s), "round", r)), nth(1, s), None, nth(3, s)]);
+    let km = xa_be_leaf_ub_keep_w2_map(nth(0, s0));
+    let s1 = xa_be_leaf_ub_try_each(s0, r, sym("r1"), xa_be_leaf_ub_r1_cands(xa_be_leaf_ub_blks_by_top(nth(0, s0), (nth(0, s0)).get("order"), "br"), km, None));
+    let s1b = if (((nth(0, s1)).get("bigs")).len() > 0) {
+        xa_be_leaf_ub_try_each(s1, r, sym("r1b"), xa_be_leaf_ub_blks_by_top(nth(0, s1), (nth(0, s1)).get("order"), "br"))
+    } else {
+        s1
+    };
+    let s2 = xa_be_leaf_ub_try_each(s1b, r, sym("r3"), xa_be_leaf_ub_r3_cands(nth(0, s1b)));
+    let s2w = xa_be_leaf_ub_try_each(s2, r, sym("r3w"), xa_be_leaf_ub_r3w_cands(nth(0, s2)));
+    let s3 = if ((nth(0, s2w)).get("cret") == "u64") {
+        xa_be_leaf_ub_try_each(s2w, r, sym("r5"), xa_be_leaf_ub_blks_by_top(nth(0, s2w), (nth(0, s2w)).get("order"), "ret"))
+    } else {
+        s2w
+    };
+    let s3u = xa_be_leaf_ub_try_each(s3, r, sym("r5u"), xa_be_leaf_ub_r5u_cands(nth(0, s3), (nth(0, s3)).get("order"), None));
     let s4 = xa_be_leaf_ub_try_each(s3u, r, sym("r7"), xa_be_leaf_ub_insts_where(nth(0, s3u), (nth(0, s3u)).get("order"), vec!["l.select"], "val", None));
-    let s4b = xa_be_leaf_ub_try(s4, vec![r, sym("r7b")]);
-    let s5 = xa_be_leaf_ub_try(s4b, vec![r, sym("r5f")]);
-    let s6 = xa_be_leaf_ub_dce(s5, r, 64);
+    let s4b = if al_truthy(&(xa_be_leaf_ub_has_bool_seed_p(nth(0, s4)))) {
+        xa_be_leaf_ub_try(s4, vec![r, sym("r7b")])
+    } else {
+        s4
+    };
+    let s5 = if al_truthy(&(xa_be_leaf_ub_has_f64_box_p(nth(0, s4b)))) {
+        xa_be_leaf_ub_try(s4b, vec![r, sym("r5f")])
+    } else {
+        s4b
+    };
+    let s6 = xa_be_leaf_ub_dce(s5, r, 128);
     let s7 = xa_be_leaf_ub_try_dps(s6, r, xa_be_leaf_ub_dead_params(nth(0, s6), tail((nth(0, s6)).get("order")), None));
-    let s8 = xa_be_leaf_ub_try_each(s7, r, sym("r8"), xa_be_leaf_ub_bail_cands(nth(0, s7), (nth(0, s7)).get("order")));
+    let s8 = xa_be_leaf_ub_bail_step(s7, r);
     s8
 }
 
-/// Iterate Step 3e rounds until no block changes (the CFG only shrinks, so at most one round per edge plus slack).
-pub fn xa_be_leaf_ub_rounds(s: Val, r: Val, cap: Val) -> Val {
-    let s1 = xa_be_leaf_ub_round(s, r);
-    if ((!(al_truthy(&(nth(2, s1))))) || (r >= cap)) {
-        cons(s1, r)
+/// Candidate jump blocks whose target has incoming pred-count == 1 (bottom-up over block order).
+pub fn xa_be_leaf_ub_merge_cands(ref_: Val) -> Val {
+    xa_be_leaf_ub_mc_loop(ref_, ref_.get("order"), xa_be_leaf_rw_pred_counts(ref_), None)
+}
+
+pub fn xa_be_leaf_ub_mc_loop(ref_: Val, ns: Val, pc: Val, acc: Val) -> Val {
+    if ns.is_none() {
+        acc
     } else {
-        xa_be_leaf_ub_rounds(s1, al_wrap((r + 1)), cap)
+        let bn = head(ns);
+        let b = xa_be_leaf_rw_blk(ref_, bn);
+        let ta = if ((!al_truthy(&(xa_be_leaf_rw_cold_p(b)))) && (xa_be_leaf_rw_top(b) == "jump")) {
+            xa_air_term_args(xa_be_leaf_rb_term(b))
+        } else {
+            None
+        };
+        let tgt = if (pairp(ta) && pairp(head(ta)) && al_eq(head(head(ta)), sym("blk-ref"))) {
+            nth(1, head(ta))
+        } else {
+            None
+        };
+        let hit = if al_truthy(&(tgt)) {
+            (
+                (!(tgt == bn)) &&
+                ((!(tgt == head(ref_.get("order")))) && (pc.contains_key(tgt) && (pc.get(tgt) == 1)))
+            )
+        } else {
+            None
+        };
+        xa_be_leaf_ub_mc_loop(ref_, tail(ns), pc, (if al_truthy(&(hit)) { cons(bn, acc) } else { acc }))
+    }
+}
+
+/// Collapse single-predecessor straight-line jump chains to a fixpoint (only runs when block count > 96).
+pub fn xa_be_leaf_ub_merge(s: Val, rnd: Val, fuel: Val) -> Val {
+    let cs = (if (nth(3, s) <= 0) { None } else { xa_be_leaf_ub_merge_cands(nth(0, s)) });
+    let s1 = if cs.is_none() {
+        vec![nth(0, s), nth(1, s), None, nth(3, s)]
+    } else {
+        xa_be_leaf_ub_try_each(vec![nth(0, s), nth(1, s), None, nth(3, s)], rnd, sym("r10m"), cs)
+    };
+    if ((!(al_truthy(&(nth(2, s1))))) || (fuel <= 1) || (nth(3, s1) <= 0)) {
+        vec![nth(0, s1), nth(1, s1), al_or(nth(2, s), || nth(2, s1)), nth(3, s1)]
+    } else {
+        xa_be_leaf_ub_merge(vec![nth(0, s1), nth(1, s1), true, nth(3, s1)], rnd, al_wrap((fuel - 1)))
+    }
+}
+
+/// Count `(trap "leaf_bail")` blocks in ref (used for the >= 96 batch-end cutoff heuristic).
+pub fn xa_be_leaf_ub_count_bails(ref_: Val, ns: Val, acc: Val) -> Val {
+    if ns.is_none() {
+        acc
+    } else if al_truthy(&(xa_be_leaf_rw_bail_term_p(xa_be_leaf_rb_term(xa_be_leaf_rw_blk(ref_, head(ns)))))) {
+        xa_be_leaf_ub_count_bails(ref_, tail(ns), al_wrap((acc + 1)))
+    } else {
+        xa_be_leaf_ub_count_bails(ref_, tail(ns), acc)
+    }
+}
+
+/// O(N) estimate of post-R10m block count: total blocks minus non-cold non-entry non-trap single-pred jump targets.
+pub fn xa_be_leaf_ub_irred_count(ref_: Val) -> Val {
+    let ns = ref_.get("order");
+    xa_be_leaf_ub_ic_loop(ref_, ns, head(ns), xa_be_leaf_rw_pred_counts(ref_), xa_list_len(ns))
+}
+
+pub fn xa_be_leaf_ub_ic_loop(ref_: Val, ns: Val, entry: Val, pc: Val, acc: Val) -> Val {
+    if ns.is_none() {
+        acc
+    } else {
+        let bn = head(ns);
+        let b = xa_be_leaf_rw_blk(ref_, bn);
+        let ta = if ((!al_truthy(&(xa_be_leaf_rw_cold_p(b)))) && (xa_be_leaf_rw_top(b) == "jump")) {
+            xa_air_term_args(xa_be_leaf_rb_term(b))
+        } else {
+            None
+        };
+        let tgt = if (pairp(ta) && pairp(head(ta)) && al_eq(head(head(ta)), sym("blk-ref"))) {
+            nth(1, head(ta))
+        } else {
+            None
+        };
+        let tb = if (al_truthy(&(tgt)) &&
+                (!(tgt == bn)) &&
+                (!(tgt == entry)) &&
+                pc.contains_key(tgt) &&
+                (pc.get(tgt) == 1)) {
+            xa_be_leaf_rw_blk(ref_, tgt)
+        } else {
+            None
+        };
+        let m_ok = if al_truthy(&(tb)) {
+            ((!al_truthy(&(xa_be_leaf_rw_cold_p(tb)))) && (!(xa_be_leaf_rw_top(tb) == "trap")))
+        } else {
+            None
+        };
+        xa_be_leaf_ub_ic_loop(ref_, tail(ns), entry, pc, (if al_truthy(&(m_ok)) { al_wrap((acc - 1)) } else { acc }))
+    }
+}
+
+/// Iterate Step 3e rounds until fixpoint, round cap `cap`, applier-attempt budget exhaustion, >= 96 `leaf_bail`
+/// batch-end cutoff heuristic (not a proof of permanence since later CFG pruning can remove a bailout), or
+/// non-convergence (`r >= 3`, post-merge estimate > `2 * max-blks`, and < 25% reduction of excess above `max-blks`).
+/// Collapses straight-line jump chains via R10m after round 1 when block count > 96. The `1024 + 12 * (blks + insts)`
+/// cap bounds applier attempts, not total work per attempt (R1 and R8 still prune via a CFG walk per successful step).
+pub fn xa_be_leaf_ub_rounds(s: Val, r: Val, cap: Val, prev_ir: Val) -> Val {
+    let s1 = xa_be_leaf_ub_round(s, r);
+    let s2 = if ((r == 1) &&
+            al_truthy(&(nth(2, s1))) &&
+            (nth(3, s1) > 0) &&
+            (xa_list_len((nth(0, s1)).get("order")) > xa_be_leaf_ub_max_blks())) {
+        xa_be_leaf_ub_merge(s1, r, 4)
+    } else {
+        s1
+    };
+    let ref2 = nth(0, s2);
+    let cur_ir = xa_be_leaf_ub_irred_count(ref2);
+    let maxb = xa_be_leaf_ub_max_blks();
+    let over_bail = (xa_be_leaf_ub_count_bails(ref2, ref2.get("order"), 0) >= maxb);
+    let stalled = (
+        (r >= 3) &&
+        (
+            (cur_ir > al_wrap((2 * maxb))) &&
+            (al_wrap((4 * al_wrap((prev_ir - cur_ir)))) < al_wrap((prev_ir - maxb)))
+        )
+    );
+    if (al_truthy(&(over_bail)) || al_truthy(&(stalled))) {
+        cons(vec![ref2, nth(1, s2), nth(2, s2), 0], r)
+    } else if ((!(al_truthy(&(nth(2, s2))))) || (r >= cap) || (nth(3, s2) <= 0)) {
+        cons(s2, r)
+    } else {
+        xa_be_leaf_ub_rounds(s2, al_wrap((r + 1)), cap, cur_ir)
     }
 }
 
 /// Step 3d tail and Step 3e division work in the final round f: per-`ret` conversions, the uniform return type,
 /// `u32` stripping / witnessed `nz`, and dead-code removal.
 pub fn xa_be_leaf_ub_finish(s: Val, f: Val) -> Val {
-    let s1 = xa_be_leaf_ub_try_each(vec![nth(0, s), nth(1, s), None], f, sym("r6"), xa_be_leaf_ub_blks_by_top(nth(0, s), (nth(0, s)).get("order"), "ret"));
+    let s0 = xa_be_leaf_ub_warm(vec![xa_be_leaf_rw_dirty(map_put(nth(0, s), "round", f)), nth(1, s), None, nth(3, s)]);
+    let s1 = xa_be_leaf_ub_try_each(s0, f, sym("r6"), xa_be_leaf_ub_blks_by_top(nth(0, s0), (nth(0, s0)).get("order"), "ret"));
     let s2 = xa_be_leaf_ub_try(s1, vec![f, sym("r6final")]);
-    let s3 = xa_be_leaf_ub_try_each(s2, f, sym("r9"), xa_be_leaf_ub_insts_where(nth(0, s2), (nth(0, s2)).get("order"), vec!["l.sdiv", "l.srem", "l.udiv", "l.urem"], None, None));
-    let s4 = xa_be_leaf_ub_dce(s3, f, 64);
+    let s2w = xa_be_leaf_ub_warm(s2);
+    let s3 = xa_be_leaf_ub_try_each(s2w, f, sym("r9"), xa_be_leaf_ub_insts_where(nth(0, s2w), (nth(0, s2w)).get("order"), vec!["l.sdiv", "l.srem", "l.udiv", "l.urem"], None, None));
+    let s4 = xa_be_leaf_ub_dce(s3, f, 128);
     xa_be_leaf_ub_try_dps(s4, f, xa_be_leaf_ub_dead_params(nth(0, s4), tail((nth(0, s4)).get("order")), None))
 }
 
@@ -753,22 +1230,12 @@ pub fn xa_be_leaf_ub_r8_p(log: Val, bn: Val) -> Val {
     }
 }
 
-/// Remove from effect list es every `(op . dst)` whose dst (suffixed) was deleted; a destination-less effect (a store)
-/// consumes one logged `(op . nil)` deletion of the same block, in order (a multiset, never a wildcard).
-pub fn xa_be_leaf_ub_minus_dels(es: Val, dels: Val, sfx: Val) -> Val {
-    xa_be_leaf_ub_minus_dels_acc(es, dels, sfx, None)
-}
-
-pub fn xa_be_leaf_ub_minus_dels_acc(es: Val, dels: Val, sfx: Val, acc: Val) -> Val {
+/// Suffix non-nil destination names of effect list es with sfx (preserving destination-less stores verbatim).
+pub fn xa_be_leaf_ub_eff_sfx(es: Val, sfx: Val, acc: Val) -> Val {
     if es.is_none() {
         reverse(acc)
-    } else if (al_truthy(&(tail(head(es)))) &&
-        al_truthy(&(member(cons(head(head(es)), concat(tail(head(es)), sfx)), dels)))) {
-        xa_be_leaf_ub_minus_dels_acc(tail(es), dels, sfx, acc)
-    } else if (tail(head(es)).is_none() && al_truthy(&(member(cons(head(head(es)), None), dels)))) {
-        xa_be_leaf_ub_minus_dels_acc(tail(es), xa_be_leaf_rw_list_rm(dels, cons(head(head(es)), None)), sfx, acc)
     } else {
-        xa_be_leaf_ub_minus_dels_acc(tail(es), dels, sfx, cons(
+        xa_be_leaf_ub_eff_sfx(tail(es), sfx, cons(
             cons(
                 head(head(es)),
                 (if al_truthy(&(tail(head(es)))) { concat(tail(head(es)), sfx) } else { None })
@@ -778,14 +1245,81 @@ pub fn xa_be_leaf_ub_minus_dels_acc(es: Val, dels: Val, sfx: Val, acc: Val) -> V
     }
 }
 
-/// Complete, ordered effect accounting (Section 3.4 (b)), checked independently of the appliers: for every surviving
-/// clone block, the fn-pre effects of its origin block minus exactly the logged footprint deletions equal the clone
-/// block's effects in the same order (an R8 bailout block keeps none); a deleted, duplicated, or reordered effect
-/// rejects.
+/// Seed expected effect map `bn -> effects(bn)` from fn-pre blocks.
+pub fn xa_be_leaf_ub_eff_init(bs: Val, i: Val, n: Val, em: Val) -> Val {
+    if (i >= n) {
+        em
+    } else {
+        let b = xa_air_v_blk_at(bs, i);
+        xa_be_leaf_ub_eff_init(bs, al_wrap((i + 1)), n, map_put(em, xa_air_blk_name(b), xa_be_leaf_ub_effects(xa_air_blk_insts(b), 0, xa_air_v_ninsts(xa_air_blk_insts(b)), None)))
+    }
+}
+
+/// Duplicate origin effect trace into each R0 split copy with its suffix.
+pub fn xa_be_leaf_ub_eff_r0(orig: Val, copies: Val, base: Val, em: Val) -> Val {
+    if copies.is_none() {
+        em
+    } else {
+        let c = head(copies);
+        let sfx = (&c[orig.len()..c.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */);
+        xa_be_leaf_ub_eff_r0(orig, tail(copies), base, map_put(em, c, xa_be_leaf_ub_eff_sfx(base, sfx, None)))
+    }
+}
+
+/// Replay chronological (oldest-first) log entries onto `(em . r8)` in O((|log| + total_split_copies) * max_blk_eff)
+/// (plus constant work per entry/copy when traces are empty; each `R0` entry fans out across all split copies in that
+/// entry, and the 2560-inst pre-unbox cap bounds input instructions rather than total copied trace volume): tracks exact
+/// ordered effects per block across R0 splits, R8 bailouts, R10m merges, fresh R6 blocks, and 4-tuple deletions;
+/// returns 'fail if any merge or deletion misses a block/effect.
+pub fn xa_be_leaf_ub_eff_replay(es: Val, em: Val, r8: Val) -> Val {
+    if es.is_none() {
+        cons(em, r8)
+    } else {
+        let e = head(es);
+        let tag = (if pairp(e) { nth(0, e) } else { None });
+        if (al_eq(tag, sym("r0")) && pairp(nth(2, e))) {
+            if (!(em.contains_key(nth(1, e)))) {
+                sym("fail")
+            } else {
+                xa_be_leaf_ub_eff_replay(tail(es), map_del(xa_be_leaf_ub_eff_r0(nth(1, e), nth(2, e), em.get(nth(1, e)), em), nth(1, e)), r8)
+            }
+        } else if ((al_eq(tag, sym("r0")) && al_eq(nth(2, e), sym("bail"))) || al_eq(tag, sym("r6ok"))) {
+            xa_be_leaf_ub_eff_replay(tail(es), map_put(em, nth(1, e), None), r8)
+        } else if al_eq(tag, sym("r8")) {
+            xa_be_leaf_ub_eff_replay(tail(es), map_put(em, nth(1, e), None), map_put(r8, nth(1, e), true))
+        } else if al_eq(tag, sym("r10m")) {
+            if ((!(em.contains_key(nth(1, e)))) || (!(em.contains_key(nth(2, e))))) {
+                sym("fail")
+            } else {
+                xa_be_leaf_ub_eff_replay(tail(es), map_del(map_put(em, nth(1, e), xa_append_fast(em.get(nth(1, e)), em.get(nth(2, e)))), nth(2, e)), r8)
+            }
+        } else if (pairp(e) && (xa_list_len(e) == 4) && al_truthy(&(xa_be_leaf_rw_effect_op_p(nth(3, e))))) {
+            let bn = nth(1, e);
+            let it = cons(nth(3, e), nth(2, e));
+            if ((!em.contains_key(bn)) || (!(al_truthy(&(member(it, em.get(bn))))))) {
+                sym("fail")
+            } else {
+                xa_be_leaf_ub_eff_replay(tail(es), map_put(em, bn, xa_be_leaf_rw_list_rm(em.get(bn), it)), r8)
+            }
+        } else {
+            xa_be_leaf_ub_eff_replay(tail(es), em, r8)
+        }
+    }
+}
+
+/// Complete, ordered effect accounting (Section 3.4 (b)), checked independently of the appliers: replays the log
+/// chronologically over `fn-pre`'s per-block effect traces (handling R0 splits, R8 bailouts, R10m merges, and every
+/// logged footprint deletion) and requires every surviving clone block to match its exact ordered effect list.
 pub fn xa_be_leaf_ub_effects_ok_p(fn_pre: Val, lfn: Val, log: Val) -> Val {
-    let pb = xa_be_leaf_ub_blk_index(xa_air_fn_blocks(fn_pre), 0, HashMap::new());
+    let pb = xa_air_fn_blocks(fn_pre);
+    let em0 = xa_be_leaf_ub_eff_init(pb, 0, xa_air_v_nblks(pb), HashMap::new());
+    let rep = xa_be_leaf_ub_eff_replay(reverse(log), em0, HashMap::new());
     let lb = xa_air_fn_blocks(lfn);
-    xa_be_leaf_ub_effects_blks(pb, lb, 0, xa_air_v_nblks(lb), log)
+    if al_eq(rep, sym("fail")) {
+        None
+    } else {
+        xa_be_leaf_ub_effects_chk(head(rep), tail(rep), lb, 0, xa_air_v_nblks(lb))
+    }
 }
 
 pub fn xa_be_leaf_ub_blk_index(bs: Val, i: Val, m: Val) -> Val {
@@ -796,75 +1330,112 @@ pub fn xa_be_leaf_ub_blk_index(bs: Val, i: Val, m: Val) -> Val {
     }
 }
 
-pub fn xa_be_leaf_ub_effects_blks(pb: Val, lb: Val, i: Val, n: Val, log: Val) -> Val {
+pub fn xa_be_leaf_ub_effects_chk(em: Val, r8: Val, lb: Val, i: Val, n: Val) -> Val {
     if (i >= n) {
         true
     } else {
         let b = xa_air_v_blk_at(lb, i);
         let bn = xa_air_blk_name(b);
-        let o = xa_be_leaf_ub_origin(log, bn);
         let le = xa_be_leaf_ub_effects(xa_air_blk_insts(b), 0, xa_air_v_ninsts(xa_air_blk_insts(b)), None);
-        if al_truthy(&((if o.is_none() { le.is_none() } else { (if (!pb.contains_key(head(o))) { None } else { (if al_truthy(&(xa_be_leaf_ub_r8_p(log, bn))) { (if le.is_none() { xa_be_leaf_rw_bail_term_p(xa_air_blk_term(b)) } else { None }) } else { {
-                let p = pb.get(head(o));
-                let pe = xa_be_leaf_ub_effects(xa_air_blk_insts(p), 0, xa_air_v_ninsts(xa_air_blk_insts(p)), None);
-                (xa_be_leaf_ub_minus_dels(pe, xa_be_leaf_ub_deleted(log, bn, None), tail(o)) == le)
-            } }) }) }))) {
-            xa_be_leaf_ub_effects_blks(pb, lb, al_wrap((i + 1)), n, log)
+        if em.contains_key(bn) {
+            if (em.get(bn) == le) {
+                if al_truthy(&((if (!r8.contains_key(bn)) { true } else { xa_be_leaf_rw_bail_term_p(xa_air_blk_term(b)) }))) {
+                    xa_be_leaf_ub_effects_chk(em, r8, lb, al_wrap((i + 1)), n)
+                } else {
+                    None
+                }
+            } else {
+                None
+            }
         } else {
             None
         }
     }
 }
 
-/// True when the log records the removal of fn-pre block bn (pruned unreachable, or deleted by an R3/R4 footprint).
-pub fn xa_be_leaf_ub_removed_p(log: Val, bn: Val) -> Val {
-    if log.is_none() {
-        None
-    } else if (al_eq(nth(0, head(log)), sym("prune")) && (nth(1, head(log)) == bn)) {
-        true
-    } else if (al_eq(nth(0, head(log)), sym("r0")) && (nth(1, head(log)) == bn) && pairp(nth(2, head(log)))) {
-        true
+/// Single O(|log|) pass building `(mm rm r0s r8m)` maps for O(N + |log|) exit accounting.
+pub fn xa_be_leaf_ub_exit_maps(es: Val, mm: Val, rm: Val, r0s: Val, r8m: Val) -> Val {
+    if es.is_none() {
+        vec![mm, rm, r0s, r8m]
     } else {
-        xa_be_leaf_ub_removed_p(tail(log), bn)
+        let e = head(es);
+        let tag = (if pairp(e) { nth(0, e) } else { None });
+        if al_eq(tag, sym("r10m")) {
+            xa_be_leaf_ub_exit_maps(tail(es), map_put(mm, nth(2, e), nth(1, e)), rm, r0s, r8m)
+        } else if al_eq(tag, sym("prune")) {
+            xa_be_leaf_ub_exit_maps(tail(es), mm, map_put(rm, nth(1, e), true), r0s, r8m)
+        } else if (al_eq(tag, sym("r0")) && pairp(nth(2, e))) {
+            xa_be_leaf_ub_exit_maps(tail(es), mm, map_put(rm, nth(1, e), true), map_put(r0s, nth(1, e), true), r8m)
+        } else if al_eq(tag, sym("r8")) {
+            xa_be_leaf_ub_exit_maps(tail(es), mm, rm, r0s, map_put(r8m, nth(1, e), true))
+        } else {
+            xa_be_leaf_ub_exit_maps(tail(es), mm, rm, r0s, r8m)
+        }
     }
 }
 
-/// Exit accounting (Section 3.4 (b)): every `ret` / `trap` exit block of fn-pre appears in the clone in the same block
-/// (a `ret` stays a `ret`, or becomes the `br` of its R6 range check; a `trap` becomes an R8 `(trap "leaf_bail")`), or
-/// the log proves its block removed; the clone never gains an exit the replay does not explain.
-pub fn xa_be_leaf_ub_exits_ok_p(fn_pre: Val, lfn: Val, log: Val) -> Val {
-    xa_be_leaf_ub_exits_blks(xa_air_fn_blocks(fn_pre), 0, xa_be_leaf_ub_blk_index(xa_air_fn_blocks(lfn), 0, HashMap::new()), log)
+/// Follow R10m owner chain with path-compression memoization (`(owner . memo1)`), bounded at 512 hops.
+pub fn xa_be_leaf_ub_owner_memo(mm: Val, memo: Val, bn: Val) -> Val {
+    if memo.contains_key(bn) {
+        cons(memo.get(bn), memo)
+    } else {
+        xa_be_leaf_ub_owner_walk(mm, memo, bn, None, 512)
+    }
 }
 
-pub fn xa_be_leaf_ub_exits_blks(bs: Val, i: Val, lm: Val, log: Val) -> Val {
+pub fn xa_be_leaf_ub_owner_walk(mm: Val, memo: Val, cur: Val, trail: Val, fuel: Val) -> Val {
+    if memo.contains_key(cur) {
+        cons(memo.get(cur), xa_be_leaf_ub_memo_fill(memo, trail, memo.get(cur)))
+    } else if (fuel <= 0) {
+        cons(cur, memo)
+    } else if (!mm.contains_key(cur)) {
+        cons(cur, xa_be_leaf_ub_memo_fill(memo, cons(cur, trail), cur))
+    } else {
+        xa_be_leaf_ub_owner_walk(mm, memo, mm.get(cur), cons(cur, trail), al_wrap((fuel - 1)))
+    }
+}
+
+pub fn xa_be_leaf_ub_memo_fill(memo: Val, trail: Val, root: Val) -> Val {
+    if trail.is_none() {
+        memo
+    } else {
+        xa_be_leaf_ub_memo_fill(map_put(memo, head(trail), root), tail(trail), root)
+    }
+}
+
+/// Exit accounting (Section 3.4 (b)), O(N + |log|): every `ret` / `trap` exit block of fn-pre appears in the clone
+/// in the same (or R10m-merged owning) block (`ret` stays `ret` or becomes R6 `br`; `trap` becomes R8
+/// `(trap "leaf_bail")`), or the log proves its block removed; non-exit blocks skip owner walks.
+pub fn xa_be_leaf_ub_exits_ok_p(fn_pre: Val, lfn: Val, log: Val) -> Val {
+    let ems = xa_be_leaf_ub_exit_maps(reverse(log), HashMap::new(), HashMap::new(), HashMap::new(), HashMap::new());
+    xa_be_leaf_ub_exits_blks(xa_air_fn_blocks(fn_pre), 0, xa_be_leaf_ub_blk_index(xa_air_fn_blocks(lfn), 0, HashMap::new()), nth(0, ems), nth(1, ems), nth(2, ems), nth(3, ems), HashMap::new())
+}
+
+pub fn xa_be_leaf_ub_exits_blks(bs: Val, i: Val, lm: Val, mm: Val, rm: Val, r0s: Val, r8m: Val, memo: Val) -> Val {
     if (i >= xa_air_v_nblks(bs)) {
         true
     } else {
         let b = xa_air_v_blk_at(bs, i);
-        let bn = xa_air_blk_name(b);
         let op = xa_air_term_op(xa_air_blk_term(b)).to_string();
-        let c = (if lm.contains_key(bn) { lm.get(bn) } else { None });
-        let cop = (if al_truthy(&(c)) { xa_air_term_op(xa_air_blk_term(c)).to_string() } else { "" });
-        if al_truthy(&((if (!((op == "ret") || (op == "trap"))) { true } else { (if c.is_none() { al_or(xa_be_leaf_ub_removed_p(log, bn), || xa_be_leaf_ub_r0_split_p(log, bn)) } else { (if (op == "ret") { ((cop == "ret") || (cop == "br")) } else { if al_truthy(&(xa_be_leaf_rw_bail_term_p(xa_air_blk_term(c)))) {
-                al_or(xa_be_leaf_ub_r8_p(log, bn), || xa_be_leaf_rw_bail_term_p(xa_air_blk_term(b)))
+        if (!((op == "ret") || (op == "trap"))) {
+            xa_be_leaf_ub_exits_blks(bs, al_wrap((i + 1)), lm, mm, rm, r0s, r8m, memo)
+        } else {
+            let bn = xa_air_blk_name(b);
+            let om = xa_be_leaf_ub_owner_memo(mm, memo, bn);
+            let ow = head(om);
+            let memo1 = tail(om);
+            let c = (if lm.contains_key(ow) { lm.get(ow) } else { None });
+            let cop = (if al_truthy(&(c)) { xa_air_term_op(xa_air_blk_term(c)).to_string() } else { "" });
+            if al_truthy(&((if c.is_none() { (rm.contains_key(bn) || (rm.contains_key(ow) || r0s.contains_key(bn))) } else { (if (op == "ret") { ((cop == "ret") || (cop == "br")) } else { if al_truthy(&(xa_be_leaf_rw_bail_term_p(xa_air_blk_term(c)))) {
+                    (if r8m.contains_key(ow) { true } else { xa_be_leaf_rw_bail_term_p(xa_air_blk_term(b)) })
+                } else {
+                    None
+                } }) }))) {
+                xa_be_leaf_ub_exits_blks(bs, al_wrap((i + 1)), lm, mm, rm, r0s, r8m, memo1)
             } else {
                 None
-            } }) }) }))) {
-            xa_be_leaf_ub_exits_blks(bs, al_wrap((i + 1)), lm, log)
-        } else {
-            None
+            }
         }
-    }
-}
-
-/// True when bn was split by R0 (its exits live on in the copies, each checked through its own origin).
-pub fn xa_be_leaf_ub_r0_split_p(log: Val, bn: Val) -> Val {
-    if log.is_none() {
-        None
-    } else if (al_eq(nth(0, head(log)), sym("r0")) && (nth(1, head(log)) == bn) && pairp(nth(2, head(log)))) {
-        true
-    } else {
-        xa_be_leaf_ub_r0_split_p(tail(log), bn)
     }
 }
 
@@ -882,21 +1453,81 @@ pub fn xa_be_leaf_ub_replay(ref_: Val, steps: Val) -> Val {
     }
 }
 
-/// The translation validator: both functions within the Section 6.3 size caps, then replay the untrusted ordered script
-/// from `ref := fn-pre` through the checked appliers, re-derive every final obligation on `ref`, require
-/// `ref == lfn-unpriv` EXACTLY (lfn-unpriv carrying neither `"no-tc"` nor `"noguard"`), the recomputed `used-eff` within
-/// `fn-pre`'s effects (plus `trap | noreturn` with a bailout), and the independent ordered effect accounting. Returns t
-/// or nil.
-pub fn xa_be_leaf_ub_verify_fn(fn_pre: Val, lfn_unpriv: Val, cps: Val, cret: Val, script: Val) -> Val {
-    (!((xa_be_leaf_ub_verify_fn_ref(fn_pre, lfn_unpriv, cps, cret, script)).is_none()))
+/// Build packed module static-data descriptor `#(leaf-mod-data v-data-map bigs-map)` from `(xa-air-mod-data lmod)`
+/// for pre-unbox AIR verification and R1b constant-BigInt folding (unprivileged only; malformed data returns nil).
+pub fn xa_be_leaf_mod_data_pack(mod_data: Val) -> Val {
+    if mod_data.is_none() {
+        None
+    } else {
+        let vr = xa_air_v_build_data_map_opts(mod_data, HashMap::new(), None, None);
+        if (!tail(vr).is_none()) {
+            None
+        } else {
+            vec![sym("leaf-mod-data"), head(vr), xa_be_leaf_mod_bigs(mod_data, HashMap::new())]
+        }
+    }
 }
 
-/// The translation validator returning its final replay state `ref` (whose re-derived division witnesses the MIR
-/// verifiers consume), or nil.
+pub fn xa_be_leaf_mod_bigs(ds: Val, m: Val) -> Val {
+    if ds.is_none() {
+        m
+    } else {
+        let d = head(ds);
+        let lbl = (nth(0, d)).to_string();
+        let kind = (nth(1, d)).to_string();
+        let pl = (if (pairp(tail(d)) && pairp(tail(tail(d)))) { nth(2, d) } else { None });
+        xa_be_leaf_mod_bigs(tail(ds), if ((kind == "bigint") && numberp(pl) && (!f64p(pl)) && (!al_truthy(&(xa_be_leaf_iv_fix_p(pl))))) {
+            map_put(m, lbl, pl)
+        } else {
+            m
+        })
+    }
+}
+
+pub fn xa_be_leaf_md_vdm(md: Val) -> Val {
+    if (vecp(md) && (md.len() == 3) && al_eq(md[0], sym("leaf-mod-data"))) {
+        md[1]
+    } else {
+        HashMap::new()
+    }
+}
+
+pub fn xa_be_leaf_md_bigs(md: Val) -> Val {
+    if (vecp(md) && (md.len() == 3) && al_eq(md[0], sym("leaf-mod-data"))) {
+        md[2]
+    } else {
+        HashMap::new()
+    }
+}
+
+/// Extract packed module data from leaf index `idx` (under symbol key `'xa-leaf-mod-data`), or nil.
+pub fn xa_be_leaf_idx_mod_data(idx: Val) -> Val {
+    if (mapp(idx) && idx.contains_key(sym("xa-leaf-mod-data"))) {
+        idx.get(sym("xa-leaf-mod-data"))
+    } else {
+        None
+    }
+}
+
+/// The translation validator: `fn-pre` within the pre-unbox admission caps and `lfn-unpriv` within the tight emitted
+/// clone caps, then replay the untrusted ordered script from `ref := fn-pre` through the checked appliers, re-derive
+/// every final obligation on `ref`, require `ref == lfn-unpriv` EXACTLY (lfn-unpriv carrying neither `"no-tc"` nor
+/// `"noguard"`), the recomputed `used-eff` within `fn-pre`'s effects (plus `trap | noreturn` with a bailout), and the
+/// independent ordered effect accounting. Returns t or nil.
+pub fn xa_be_leaf_ub_verify_fn(fn_pre: Val, lfn_unpriv: Val, cps: Val, cret: Val, script: Val) -> Val {
+    (!((xa_be_leaf_ub_verify_fn_ref_data(fn_pre, lfn_unpriv, cps, cret, script, None)).is_none()))
+}
+
+/// Legacy 5-arg replay validator returning final replay state `ref` (without module BigInt map).
 pub fn xa_be_leaf_ub_verify_fn_ref(fn_pre: Val, lfn_unpriv: Val, cps: Val, cret: Val, script: Val) -> Val {
-    let ref_ = if (al_truthy(&(xa_be_leaf_ub_size_ok_p(fn_pre))) &&
+    xa_be_leaf_ub_verify_fn_ref_data(fn_pre, lfn_unpriv, cps, cret, script, None)
+}
+
+/// Translation validator with optional packed module data `mdata`, returning final replay state `ref` or nil.
+pub fn xa_be_leaf_ub_verify_fn_ref_data(fn_pre: Val, lfn_unpriv: Val, cps: Val, cret: Val, script: Val, mdata: Val) -> Val {
+    let ref_ = if (al_truthy(&(xa_be_leaf_ub_pre_size_ok_p(fn_pre))) &&
             al_truthy(&(xa_be_leaf_ub_size_ok_p(lfn_unpriv)))) {
-        xa_be_leaf_ub_replay(xa_be_leaf_rw_of_fn(fn_pre, cps, cret), script)
+        xa_be_leaf_ub_replay(xa_be_leaf_rw_of_fn_ex(fn_pre, cps, cret, xa_be_leaf_md_bigs(mdata)), script)
     } else {
         sym("fail")
     };
@@ -977,20 +1608,36 @@ pub fn xa_be_leaf_ub_wits_is(is: Val, k: Val, nz: Val, acc: Val) -> Val {
     }
 }
 
-/// Verify an AIR function unprivileged through `xa-air-v-verify-fn-opts2` with the given `allow-leaf-bail-p`.
-pub fn xa_be_leaf_ub_verify_air_p(f: Val, allow_leaf_bail_p: Val) -> Val {
+/// Verify an AIR function unprivileged through `xa-air-v-verify-fn-opts2` with data-map `dm` and `allow-leaf-bail-p`.
+pub fn xa_be_leaf_ub_verify_air_dm_p(f: Val, dm: Val, allow_leaf_bail_p: Val) -> Val {
     head(xa_air_v_verify_fn_opts2(
         f,
         None,
         map_put(HashMap::new(), xa_air_fn_name(f), f),
-        HashMap::new(),
+        (if mapp(dm) { dm } else { HashMap::new() }),
         None,
         allow_leaf_bail_p
     ))
 }
 
-/// Section 6.3 per-export clone caps (Sol R1 C4): at most 96 blocks and 640 AIR-L instructions (terminators excluded),
-/// enforced on `fn-pre` at admission and on both `fn-pre` and `lfn-unpriv` by the replay validator.
+/// Verify an AIR function unprivileged against empty data-map (soundness backstop guaranteeing zero `imm-data` survives
+/// in `lfn-unpriv`; cold/dead static data in `fn-pre` pruned by R1/R8 or deleted by R10 is permitted before search).
+pub fn xa_be_leaf_ub_verify_air_p(f: Val, allow_leaf_bail_p: Val) -> Val {
+    xa_be_leaf_ub_verify_air_dm_p(f, HashMap::new(), allow_leaf_bail_p)
+}
+
+/// Pre-unbox admission caps (paired with O(1) incremental def/use/pred index lookups, O(V + E) worklist touched
+/// propagation after NON_PRE seed classification, indexed W2 witness lookup, and a `1024 + 12 * (blks + insts)`
+/// applier-attempt cap; the cap bounds attempts, not per-attempt work such as R1/R8 CFG pruning) and tight post-unbox
+/// emitted-clone caps (Section 6.3, enforced on `lfn-unpriv` after dead cold-block pruning, DCE, and R10m merging).
+pub fn xa_be_leaf_ub_pre_max_blks() -> Val {
+    512
+}
+
+pub fn xa_be_leaf_ub_pre_max_insts() -> Val {
+    2560
+}
+
 pub fn xa_be_leaf_ub_max_blks() -> Val {
     96
 }
@@ -1005,6 +1652,15 @@ pub fn xa_be_leaf_ub_ninsts(bs: Val, i: Val, n: Val, acc: Val) -> Val {
     } else {
         xa_be_leaf_ub_ninsts(bs, al_wrap((i + 1)), n, al_wrap((acc + xa_air_v_ninsts(xa_air_blk_insts(xa_air_v_blk_at(bs, i))))))
     }
+}
+
+pub fn xa_be_leaf_ub_pre_size_ok_p(f: Val) -> Val {
+    let bs = xa_air_fn_blocks(f);
+    let nb = xa_air_v_nblks(bs);
+    (
+        (nb <= xa_be_leaf_ub_pre_max_blks()) &&
+        (xa_be_leaf_ub_ninsts(bs, 0, nb, 0) <= xa_be_leaf_ub_pre_max_insts())
+    )
 }
 
 pub fn xa_be_leaf_ub_size_ok_p(f: Val) -> Val {
@@ -1038,33 +1694,59 @@ pub fn xa_be_leaf_ub_cps_ok_p(cps: Val) -> Val {
     }
 }
 
-/// Run the unboxer search on fn-pre: `(lfn-unpriv script ref)` or nil.
-pub fn xa_be_leaf_ub_search(fn_pre: Val, cps: Val, cret: Val) -> Val {
-    let ref0 = xa_be_leaf_rw_of_fn(fn_pre, cps, cret);
-    let s0 = xa_be_leaf_ub_phase0(vec![ref0, None, None]);
-    let rr = xa_be_leaf_ub_rounds(s0, 1, al_wrap((xa_list_len((nth(0, s0)).get("order")) + 8)));
-    let s1 = xa_be_leaf_ub_finish(head(rr), al_wrap((tail(rr) + 1)));
+/// Run the unboxer search on fn-pre with optional packed module data `mdata`: `(lfn-unpriv script ref)` or nil.
+pub fn xa_be_leaf_ub_search_data(fn_pre: Val, cps: Val, cret: Val, mdata: Val) -> Val {
+    let bs = xa_air_fn_blocks(fn_pre);
+    let nb0 = xa_air_v_nblks(bs);
+    let ni0 = xa_be_leaf_ub_ninsts(bs, 0, nb0, 0);
+    let budget = al_wrap((1024 + al_wrap((12 * al_wrap((nb0 + ni0))))));
+    let ref0 = xa_be_leaf_rw_of_fn_ex(fn_pre, cps, cret, xa_be_leaf_md_bigs(mdata));
+    let s0 = xa_be_leaf_ub_phase0(vec![ref0, None, None, budget]);
+    let cap = xa_be_leaf_iv_min(64, al_wrap((xa_list_len((nth(0, s0)).get("order")) + 8)));
+    let rr = xa_be_leaf_ub_rounds(s0, 1, cap, xa_be_leaf_ub_irred_count(nth(0, s0)));
+    let sm = if ((nth(3, head(rr)) > 0) &&
+            (xa_list_len((nth(0, head(rr))).get("order")) > xa_be_leaf_ub_max_blks())) {
+        xa_be_leaf_ub_merge(head(rr), al_wrap((tail(rr) + 1)), 16)
+    } else {
+        head(rr)
+    };
+    let s1 = if ((nth(3, sm) <= 0) || (xa_list_len((nth(0, sm)).get("order")) > xa_be_leaf_ub_max_blks())) {
+        sm
+    } else {
+        xa_be_leaf_ub_finish(sm, al_wrap((tail(rr) + 2)))
+    };
     let ref_ = nth(0, s1);
-    if al_truthy(&(xa_be_leaf_ub_final_ok_p(ref_))) {
-        vec![xa_be_leaf_ub_mk_unpriv(ref_), reverse(nth(1, s1)), ref_]
+    if ((nth(3, s1) > 0) &&
+        (xa_list_len(ref_.get("order")) <= xa_be_leaf_ub_max_blks()) &&
+        al_truthy(&(xa_be_leaf_ub_final_ok_p(ref_)))) {
+        let u = xa_be_leaf_ub_mk_unpriv(ref_);
+        if al_truthy(&(xa_be_leaf_ub_size_ok_p(u))) {
+            vec![u, reverse(nth(1, s1)), ref_]
+        } else {
+            None
+        }
     } else {
         None
     }
 }
 
-/// Unified AIR-L leaf pipeline (Section 3.1 Steps 2-4) for export fn with C parameters cps and C return cret:
+pub fn xa_be_leaf_ub_search(fn_pre: Val, cps: Val, cret: Val) -> Val {
+    xa_be_leaf_ub_search_data(fn_pre, cps, cret, None)
+}
+
+/// Unified AIR-L leaf pipeline (Section 3.1 Steps 2-4) with optional packed module data `mdata`:
 /// returns `(lfn lfn-unpriv script tags wits)` with `lfn = lfn-unpriv + ("no-tc" "noguard")` and the tags and per-division
 /// witnesses re-derived by the validator's replay, or nil to decline cleanly.
-pub fn xa_be_leaf_unify(fn_: Val, cps: Val, cret: Val) -> Val {
+pub fn xa_be_leaf_unify_data(fn_: Val, cps: Val, cret: Val, mdata: Val) -> Val {
     if ((!(al_truthy(&(xa_be_leaf_ub_sig_p(cps, cret))))) ||
         (!(xa_list_len(xa_air_fn_params(fn_)) == xa_list_len(cps))) ||
-        (!al_truthy(&(xa_be_leaf_ub_size_ok_p(fn_)))) ||
-        (!(al_truthy(&(xa_be_leaf_ub_verify_air_p(fn_, None)))))) {
+        (!al_truthy(&(xa_be_leaf_ub_pre_size_ok_p(fn_)))) ||
+        (!(al_truthy(&(xa_be_leaf_ub_verify_air_dm_p(fn_, xa_be_leaf_md_vdm(mdata), None)))))) {
         None
     } else {
-        let sr = xa_be_leaf_ub_search(fn_, cps, cret);
+        let sr = xa_be_leaf_ub_search_data(fn_, cps, cret, mdata);
         let vref = if (al_truthy(&(sr)) && al_truthy(&(xa_be_leaf_ub_verify_air_p(nth(0, sr), true)))) {
-            xa_be_leaf_ub_verify_fn_ref(fn_, nth(0, sr), cps, cret, nth(1, sr))
+            xa_be_leaf_ub_verify_fn_ref_data(fn_, nth(0, sr), cps, cret, nth(1, sr), mdata)
         } else {
             None
         };
@@ -1091,6 +1773,10 @@ pub fn xa_be_leaf_unify(fn_: Val, cps: Val, cret: Val) -> Val {
             }
         }
     }
+}
+
+pub fn xa_be_leaf_unify(fn_: Val, cps: Val, cret: Val) -> Val {
+    xa_be_leaf_unify_data(fn_, cps, cret, None)
 }
 
 /// `lfn` differs from `lfn-unpriv` in exactly the two function attributes `"no-tc"` and `"noguard"` and nothing else.
@@ -1154,25 +1840,35 @@ pub fn xa_be_leaf_unbox_air_tags(fn_: Val, params: Val, ret_ty: Val) -> Val {
     }
 }
 
-/// Unified AIR-L leaf pipeline with optional Wave 4A-2 helper splicing (Section 3.1 Step 2): when fn contains direct
-/// module-local calls/tailcalls, splices the acyclic helper DAG from fn-map into `fn-pre` first, then runs Step 3-4.
-pub fn xa_be_leaf_unify_mod(fn_: Val, fn_map: Val, cps: Val, cret: Val) -> Val {
+/// Unified AIR-L leaf pipeline with optional Wave 4A-2 helper splicing (Section 3.1 Step 2) and module static data:
+/// when fn contains direct module-local calls/tailcalls, splices the acyclic helper DAG from fn-map into `fn-pre`
+/// first, then runs Step 3-4.
+pub fn xa_be_leaf_unify_mod_data(fn_: Val, fn_map: Val, cps: Val, cret: Val, mdata: Val) -> Val {
     let fn_pre = xa_be_leaf_splice_helpers(fn_, fn_map);
     if fn_pre.is_none() {
         None
     } else {
-        xa_be_leaf_unify(fn_pre, cps, cret)
+        xa_be_leaf_unify_data(fn_pre, cps, cret, mdata)
     }
 }
 
-/// Backend entry of the unified clone drivers with optional helper splicing: `(lfn tags wits)` or nil.
-pub fn xa_be_leaf_unbox_air_wits_mod(fn_: Val, fn_map: Val, params: Val, ret_ty: Val) -> Val {
-    let r = xa_be_leaf_unify_mod(fn_, fn_map, params, ret_ty);
+pub fn xa_be_leaf_unify_mod(fn_: Val, fn_map: Val, cps: Val, cret: Val) -> Val {
+    xa_be_leaf_unify_mod_data(fn_, fn_map, cps, cret, None)
+}
+
+/// Backend entry of the unified clone drivers with optional helper splicing and module static data: `(lfn tags wits)` or nil.
+pub fn xa_be_leaf_unbox_air_wits_mod_data(fn_: Val, fn_map: Val, params: Val, ret_ty: Val, mdata: Val) -> Val {
+    let r = xa_be_leaf_unify_mod_data(fn_, fn_map, params, ret_ty, mdata);
     if r.is_none() {
         None
     } else {
         vec![nth(0, r), xa_be_leaf_ub_tag_list(xa_air_fn_params(fn_), nth(3, r)), nth(4, r)]
     }
+}
+
+/// Backend entry of the unified clone drivers with optional helper splicing: `(lfn tags wits)` or nil.
+pub fn xa_be_leaf_unbox_air_wits_mod(fn_: Val, fn_map: Val, params: Val, ret_ty: Val) -> Val {
+    xa_be_leaf_unbox_air_wits_mod_data(fn_, fn_map, params, ret_ty, None)
 }
 
 /// Backend entry of the unified clone drivers: `(lfn tags wits)` (tags in C parameter order, wits the validator's

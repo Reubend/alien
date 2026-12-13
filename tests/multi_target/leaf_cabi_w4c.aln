@@ -1,0 +1,159 @@
+;;; tests/multi_target/leaf_cabi_w4c.aln -- Wave 4C (Leaf C-ABI Coverage Unlocks) multi-target verification suite.
+;;; Verifies:
+;;;   1. --verify-ir object builds of pc_w4c.aln across x86-64-linux, x86-64-linux-android, x86-64-linux --lib-tc=r15,
+;;;      aarch64-linux, and x86-64-pc-windows-msvc.
+;;;   2. Live fast-vs-slow parity execution on x86-64-linux (gs:), x86-64-linux --lib-tc=r15, x86-64-linux-android,
+;;;      and freestanding aarch64-linux under qemu-aarch64 (proving zero TC lookups on fast calls, real slow-path
+;;;      bailouts on overflow/div0/MIN_FIXNUM/-1/INT64_MIN/-1, and exact post-trap g_err_active recovery).
+;;;   3. Live Win64 COFF ms_abi execution (proving zero TlsGetValue calls and LastError preservation on all 8 Win64
+;;;      Tier-1 leaves plus exact BigInt/div0/negative-mod semantics on all 16 exports).
+
+(module leaf_cabi_w4c
+  (import sh :as sh)
+  (import str :as s)
+  (export w4c-run)
+
+  (def w4c-chk (st name ok) !io
+    (if ok
+      (progn (print (cat "  [PASS] " name)) (list (fx+ (nth 0 st) 1) (nth 1 st) (nth 2 st)))
+      (progn (print (cat "  [FAIL] " name)) (list (nth 0 st) (fx+ (nth 1 st) 1) (nth 2 st)))))
+
+  (def w4c-skip (st name tool) !io
+    (progn (print (cat "  [SKIP] " name ": " tool " not found"))
+           (list (nth 0 st) (nth 1 st) (fx+ (nth 2 st) 1))))
+
+  (def w4c-run-cmd (argv) (!fs-ro !exec) (sh/exec-timeout 180 nil argv ""))
+  (def w4c-ok-p (r) (fx= (at r 0) 0))
+  (def w4c-out (r) (cat (at r 1) (at r 2)))
+  (def w4c-fix () "tests/multi_target/fixtures/leaf_cabi")
+
+  (def w4c-tool (env names fbs) (!fs-ro !exec)
+    (let ((v (sh/getenv env))) (if (and (stringp v) (sh/file-p v)) v (w4c-tool-scan names fbs))))
+  (def w4c-tool-scan (names fbs) (!fs-ro !exec)
+    (cond
+      ((pairp names) (let ((p (sh/which (car names)))) (if (and (stringp p) (fx> (len p) 0)) p (w4c-tool-scan (cdr names) fbs))))
+      ((pairp fbs) (if (sh/file-p (car fbs)) (car fbs) (w4c-tool-scan nil (cdr fbs))))
+      (t nil)))
+
+  (def w4c-build-res (alien src tgt flags out) (!fs-ro !exec)
+    (w4c-run-cmd (append (list alien "--target" tgt) (append flags (list "--out-obj" out "--file" src)))))
+
+  (def w4c-slow-flags ()
+    '("--globalize-symbol=xa_lf_slow_w4c_fsm_140"
+      "--globalize-symbol=xa_lf_slow_w4c_varint_dec"
+      "--globalize-symbol=xa_lf_slow_w4c_pkt_hdr_parse"
+      "--globalize-symbol=xa_lf_slow_w4c_hash_chunk4"
+      "--globalize-symbol=xa_lf_slow_w4c_bigint_bounds"
+      "--globalize-symbol=xa_lf_slow_w4c_add_bail"
+      "--globalize-symbol=xa_lf_slow_w4c_sub_bail"
+      "--globalize-symbol=xa_lf_slow_w4c_mul_bail"
+      "--globalize-symbol=xa_lf_slow_w4c_div_bail"
+      "--globalize-symbol=xa_lf_slow_w4c_mod_bail"
+      "--globalize-symbol=xa_lf_slow_w4c_div_chain"
+      "--globalize-symbol=xa_lf_slow_w4c_clamped_div"
+      "--globalize-symbol=xa_lf_slow_w4c_pos_div_t1"
+      "--globalize-symbol=xa_lf_slow_w4c_checked_div_t1"
+      "--globalize-symbol=xa_lf_slow_w4c_cold_str_t1"))
+
+  ;; Live x86-64 ELF parity arm (SysV gs:, Linux --lib-tc=r15, or Android tc-r15); preserves exact failing step stderr.
+  (def w4c-live-x64 (st alien oc gcc dir tag tgt extra) (!io !fs-ro !exec)
+    (let* ((src (cat (w4c-fix) "/pc_w4c.aln"))
+           (host (cat (w4c-fix) "/host_w4c.c"))
+           (obj (cat dir "/w4c_" tag ".o"))
+           (gobj (cat dir "/w4c_" tag "_g.o"))
+           (exe (cat dir "/w4c_" tag "_exe"))
+           (br (w4c-build-res alien src tgt
+                 (append '("-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi" "--verify-ir") extra) obj))
+           (gr (if (w4c-ok-p br) (w4c-run-cmd (append (cons oc (w4c-slow-flags)) (list obj gobj))) br))
+           (lr (if (w4c-ok-p gr) (w4c-run-cmd (list gcc "-std=gnu11" "-O2" "-Wall" "-Wextra" "-o" exe host gobj "-lm" "-pthread")) gr))
+           (rx (if (w4c-ok-p lr) (w4c-run-cmd (list exe)) lr))
+           (ok (and (w4c-ok-p lr) (w4c-ok-p rx) (s/contains (at rx 1) "W4C_OK"))))
+      (if (not ok) (print (cat "    w4c-" tag ": rc=" (str (at rx 0)) " " (s/trim (w4c-out rx)))) nil)
+      (w4c-chk st (cat "W4C live " tag ": --verify-ir + >100..269-blk pre-unbox Tier-1, R1b, loop-off, Tier-2 add/sub/mul/div/mod/chain/clamp parity") ok)))
+
+  ;; Live freestanding AArch64 parity arm under qemu-aarch64 (resolves multi-arch llvm-objcopy / aarch64-linux-gnu-objcopy
+  ;; independently so host-only /usr/bin/objcopy is never picked; preserves failing step stderr).
+  (def w4c-live-a64 (st alien dir) (!io !fs-ro !exec)
+    (let* ((oc (w4c-tool "OBJCOPY" '("llvm-objcopy" "aarch64-linux-gnu-objcopy")
+                 '("/opt/llvm/bin/llvm-objcopy" "/usr/bin/llvm-objcopy" "/usr/bin/aarch64-linux-gnu-objcopy")))
+           (clang (w4c-tool "CLANG" '("clang") '("/opt/llvm/bin/clang" "/usr/bin/clang")))
+           (lld (w4c-tool "LLD" '("ld.lld") '("/opt/llvm/bin/ld.lld" "/usr/bin/ld.lld")))
+           (qemu (sh/find-qemu-aarch64)))
+      (if (or (null oc) (null clang) (null lld) (null qemu))
+        (w4c-skip st "W4C live aarch64-linux (qemu-aarch64)" "llvm-objcopy/aarch64-linux-gnu-objcopy, clang, ld.lld or qemu-aarch64")
+        (let* ((src (cat (w4c-fix) "/pc_w4c.aln"))
+               (host (cat (w4c-fix) "/host_w4c.c"))
+               (obj (cat dir "/w4c_a64.o"))
+               (gobj (cat dir "/w4c_a64_g.o"))
+               (ho (cat dir "/w4c_a64_host.o"))
+               (exe (cat dir "/w4c_a64_exe"))
+               (br (w4c-build-res alien src "aarch64-linux"
+                     '("-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi" "--verify-ir") obj))
+               (gr (if (w4c-ok-p br) (w4c-run-cmd (append (cons oc (w4c-slow-flags)) (list obj gobj))) br))
+               (cr (if (w4c-ok-p gr)
+                     (w4c-run-cmd (list clang "--target=aarch64-linux-gnu" "-DFREESTANDING"
+                                    "-ffreestanding" "-fno-stack-protector" "-nostdlib"
+                                    "-O2" "-Wall" "-Wextra" "-c" host "-o" ho))
+                     gr))
+               (lr (if (w4c-ok-p cr) (w4c-run-cmd (list lld "-static" "-e" "_start" "-o" exe ho gobj)) cr))
+               (rx (if (w4c-ok-p lr) (w4c-run-cmd (list qemu exe)) lr))
+               (ok (and (w4c-ok-p lr) (w4c-ok-p rx) (s/contains (at rx 1) "W4C_OK"))))
+          (if (not ok) (print (cat "    w4c-a64: rc=" (str (at rx 0)) " " (s/trim (w4c-out rx)))) nil)
+          (w4c-chk st "W4C live aarch64-linux (qemu-aarch64): --verify-ir, zero TC reads on fast, real bailouts on add/sub/mul/div/mod/ccmp/csel" ok)))))
+
+  ;; Live Win64 COFF ms_abi parity arm.
+  (def w4c-live-win64 (st alien gcc dir) (!io !fs-ro !exec)
+    (let* ((src (cat (w4c-fix) "/pc_w4c.aln"))
+           (host (cat (w4c-fix) "/host_w4c_win64.c"))
+           (obj (cat dir "/w4c_win64.obj"))
+           (exe (cat dir "/w4c_win64_exe"))
+           (br (w4c-build-res alien src "x86-64-pc-windows-msvc"
+                 '("-O2" "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi" "--verify-ir") obj))
+           (cr (if (w4c-ok-p br) (w4c-run-cmd (list gcc "-std=gnu11" "-O2" "-Wall" "-Wextra" "-o" exe host "-lm" "-pthread")) br))
+           (rx (if (w4c-ok-p cr) (w4c-run-cmd (list exe obj)) cr))
+           (ok (and (w4c-ok-p cr) (w4c-ok-p rx) (s/contains (at rx 1) "W4C_WIN64_OK"))))
+      (if (not ok) (print (cat "    w4c-win64: rc=" (str (at rx 0)) " " (s/trim (w4c-out rx)))) nil)
+      (w4c-chk st "W4C live Win64 COFF ms_abi: --verify-ir, 8 Tier-1 leaves zero-TlsGetValue + LastError, bit-exact add/sub/mul/div/mod/str" ok)))
+
+  ;; Build a ~500-block guarded `/`/`mod`/`*`/`+` Tier-0 stress source (27 chained steps) to pin compile time < 1.0 s.
+  (def w4c-stress-body (i n acc)
+    (if (fx> i n)
+      acc
+      (let* ((prev (cat "x" (str (fx- i 1))))
+             (cur (cat "x" (str i)))
+             (k (fxand i 3))
+             (expr (cond
+                     ((fx= k 1) (cat "(if (> b 0) (+ " prev " (/ (+ " prev " " (str i) ") b)) (- " prev " c))"))
+                     ((fx= k 2) (cat "(if (> c 0) (+ " prev " (mod " prev " c)) (+ " prev " b))"))
+                     ((fx= k 3) (cat "(if (< " prev " 100000) (* " prev " (+ b " (str i) ")) (+ " prev " c))"))
+                     (t (cat "(if (= (mod " prev " 7) 0) (+ " prev " (* b c)) (- " prev " " (str i) "))")))))
+        (w4c-stress-body (fx+ i 1) n (cat acc " (" cur " " expr ")" (if (fx= i n) ")" "") "\n")))))
+
+  (def w4c-compile-time-guard (st alien dir) (!io !fs !fs-ro !exec)
+    (let* ((src (cat dir "/w4c_stress_500.aln"))
+           (obj (cat dir "/w4c_stress_500.o"))
+           (code (cat "(def w4c-stress-500 ((a int) (b int) (c int)) -> int\n  (let* ((x0 a)\n"
+                      (w4c-stress-body 1 27 "")
+                      "    x27))\n"
+                      "(export-c \"w4c_stress_500\" w4c-stress-500 ((a i64) (b i64) (c i64)) -> i64 :on-error -77)\n"))
+           (_w (write-file src code))
+           (t0 (sys-time-ns))
+           (br (w4c-build-res alien src "x86-64-linux" '("-O2" "--lib" "--strict-c-abi" "--strict-types") obj))
+           (ms (fx/ (fx- (sys-time-ns) t0) 1000000))
+           (ok (and (w4c-ok-p br) (fx< ms 1000))))
+      (if (not ok) (print (cat "    w4c-stress-500: rc=" (str (at br 0)) " ms=" (str ms) " " (s/trim (w4c-out br)))) nil)
+      (w4c-chk st (cat "W4C compile-time guard: ~500-block guarded / mod * + Tier-0 export compiles in < 1.0 s (" (str ms) " ms)") ok)))
+
+  (def w4c-run (st comp alien dir) (!io !fs !fs-ro !exec)
+    (let* ((oc-x64 (w4c-tool "OBJCOPY" '("llvm-objcopy") '("/opt/llvm/bin/llvm-objcopy" "/usr/bin/llvm-objcopy" "/usr/bin/objcopy")))
+           (gcc (w4c-tool "GCC" '("gcc") '("/usr/bin/gcc"))))
+      (cond
+        ((null oc-x64) (w4c-skip st "W4C live parity hosts" "objcopy"))
+        ((null gcc) (w4c-skip st "W4C live parity hosts" "gcc"))
+        (t
+         (let* ((s1 (w4c-live-x64 st alien oc-x64 gcc dir "linux-gs" "x86-64-linux" nil))
+                (s2 (w4c-live-x64 s1 alien oc-x64 gcc dir "linux-r15" "x86-64-linux" '("--lib-tc=r15")))
+                (s3 (w4c-live-x64 s2 alien oc-x64 gcc dir "android-r15" "x86-64-linux-android" nil))
+                (s4 (w4c-live-a64 s3 alien dir))
+                (s5 (w4c-live-win64 s4 alien gcc dir)))
+           (w4c-compile-time-guard s5 alien dir)))))))

@@ -2911,10 +2911,10 @@ xa_be_leaf_addr_tag_p(Tags) ->
         end
     end.
 
-%% Clone the compiled body and run the independent MIR checks (prefix classification for Tier 2, division
-%% reaching-definition / reaching-flag proof with each division matched by its identity tag to the validator's
-%% per-division witness record in wits, the tagged entry registers fixr seeding the low3-zero proof): the clone result
-%% `#(body tier cs spill h stk-desc)` with every division identity tag stripped for encoding, or nil.
+%% Clone the compiled body and run the independent MIR checks: division reaching-definition / reaching-flag proof FIRST
+%% (matching each division by its identity tag to the validator's per-division witness record in wits, proving zero
+%% `#DE` on every path), then prefix classification for Tier 2 (verified non-trapping divisions are replayable in PRE).
+%% Returns `#(body tier cs spill h stk-desc div-ok)` with every division identity tag stripped for encoding, or nil.
 xa_be_x64_leaf_u_clone_checked_ex(IrH, Flbl, CSym, Fixr, Win64P, CsP, MemP, SpillP, Wits) ->
     Ir = case (is_list(IrH) andalso IrH =/= []) of
         true -> al_car(IrH);
@@ -2928,11 +2928,24 @@ xa_be_x64_leaf_u_clone_checked_ex(IrH, Flbl, CSym, Fixr, Win64P, CsP, MemP, Spil
         true -> nil;
         false -> xa_be_x64_leaf_clone_u_ex(Ir, Flbl, CSym, Fixr, Win64P, CsP, MemP, SpillP, Homes)
     end,
-    case ((not (R =:= nil orelse R =:= [])) andalso
+    DivOk = case (not (R =:= nil orelse R =:= [])) of
+        true ->
+            xa_be_x64_leaf_div_ok_p(al_at(R, 0), Wits, Fixr);
+        false -> nil
+    end,
+    case (al_truthy(DivOk) andalso
         ((is_list(Homes) andalso Homes =/= []) orelse
             (al_at(R, 1) =:= 1) orelse
-            al_truthy(xa_be_leaf_prefix_ok_p(xa_air_list_to_vec(al_at(R, 0)), "x86-64", xa_be_leaf_bail_lbl(CSym)))) andalso
-        al_truthy(xa_be_x64_leaf_div_ok_p(al_at(R, 0), Wits, Fixr))) of
+            al_truthy(xa_be_leaf_prefix_ok_ex2_p(
+                xa_air_list_to_vec(al_at(R, 0)),
+                "x86-64",
+                xa_be_leaf_bail_lbl(CSym),
+                nil,
+                -4096,
+                0,
+                nil,
+                true
+            )))) of
         true ->
             al_vec([
                 xa_be_leaf_strip_div_tags(al_at(R, 0), nil),
@@ -2940,7 +2953,8 @@ xa_be_x64_leaf_u_clone_checked_ex(IrH, Flbl, CSym, Fixr, Win64P, CsP, MemP, Spil
                 al_at(R, 2),
                 al_at(R, 3),
                 al_at(R, 4),
-                Homes
+                Homes,
+                true
             ]);
         false -> nil
     end.
@@ -2985,14 +2999,15 @@ xa_be_x64_leaf_u_try(D, Flbl, Idx, Td) ->
     HasStkP = case al_truthy(Ok) of true -> xa_be_leaf_cls_has_stack_p(ClsList); false -> nil end,
     U = case (al_truthy(Ok) andalso ((not al_truthy(HasStkP)) orelse (xa_list_len(Params) =< 10))) of
         true ->
-            xa_be_leaf_unbox_air_wits_mod(
+            xa_be_leaf_unbox_air_wits_mod_data(
                 al_car(Hit),
                 case al_truthy(xa_be_leaf_fn_has_calls_p(al_car(Hit))) of
                     true -> xa_be_leaf_idx_fn_map(Idx);
                     false -> nil
                 end,
                 Params,
-                RetTy
+                RetTy,
+                xa_be_leaf_idx_mod_data(Idx)
             );
         false -> nil
     end,
@@ -3126,6 +3141,7 @@ xa_be_x64_leaf_u_assemble(CSym, Params, R, Td, Tags, StkCls) ->
     end,
     Flo = al_wrap((0 - al_wrap((al_wrap((8 * K)) + xa_be_leaf_desc_n(Desc))))),
     Fhi = al_wrap((0 - al_wrap((8 * al_wrap((K + Ns)))))),
+    DivOk = case (al_len(R) > 6) of true -> al_at(R, 6); false -> nil end,
     StkOk = case (not al_truthy(HasStkP)) of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
@@ -3133,7 +3149,7 @@ xa_be_x64_leaf_u_assemble(CSym, Params, R, Td, Tags, StkCls) ->
                 true ->
                     case al_truthy(xa_be_leaf_stk_desc_matches_cls_p(StkDesc, StkCls, Tags)) of
                         true ->
-                            xa_be_leaf_prefix_ok_ex_p(
+                            xa_be_leaf_prefix_ok_ex2_p(
                                 xa_air_list_to_vec(Body1),
                                 "x86-64",
                                 case al_truthy(RawP) of
@@ -3143,7 +3159,8 @@ xa_be_x64_leaf_u_assemble(CSym, Params, R, Td, Tags, StkCls) ->
                                 StkDesc,
                                 Flo,
                                 Fhi,
-                                Win64P
+                                Win64P,
+                                DivOk
                             );
                         false -> nil
                     end;

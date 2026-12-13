@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 63 fns, 0 structs | 6 effectful]
+// [Alien pure view (go) | 65 fns, 0 structs | 6 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -167,6 +167,7 @@ func alPut(m any, k, v any) any {
 	}
 	return m
 }
+func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
 
 // `-O2` AIR-L of the spilling four-argument `f64` kernel `f64-wide` (bench/leaf_cabi/frames.aln).
 func xaBeLeafFxF64wide() any {
@@ -4447,6 +4448,588 @@ func xaBeLeafStcW4a3R4AsmCases() any {
 	}
 }
 
+// Wave 4C Part A/B unit regressions: loop-header constant offset `(l.le (l.add X k) B)` (wrap/zero-trip/non-8-aligned
+// negatives), R10m jump-chain merge & chronological effect accounting, R1b constant-BigInt comparison collapse,
+// ordered W2 division witnesses + `cmov`/`csel` zwalk + AArch64 `ccmp-i` chain + verified non-trapping div in PRE.
+func xaBeLeafStcW4cAirCases() any {
+	offOk := xaBeLeafStAn(
+		"(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (= (z val) (h.const (i 1))) (jump hd z)) (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (w1 i64) (l.add w (i 32))) (= (c b1) (l.le w1 (i 2048))) (br c body done)) (block body () (= (w2 i64) (l.add w (i 32))) (= (x2 val) (l.fix.word w2)) (jump hd x2)) (block done () (ret x))))",
+		[]any{alCons("n", "tagged-61-signed")},
+	)
+	offN8 := xaBeLeafStAn(
+		"(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (= (z val) (h.const (i 0))) (jump hd z)) (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (w1 i64) (l.add w (i 4))) (= (c b1) (l.lt w1 (i 8))) (br c body done)) (block body () (= (w2 i64) (l.add w (i 8))) (= (x2 val) (l.fix.word w2)) (jump hd x2)) (block done () (ret x))))",
+		[]any{alCons("n", "tagged-61-signed")},
+	)
+	offWrap := xaBeLeafStAn(
+		"(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (jump hd (i 9223372036854775800))) (block hd ((x i64)) (= (w1 i64) (l.add x (i 32))) (= (c b1) (l.lt w1 (i 100))) (br c body done)) (block body () (= (x2 i64) (l.add x (i 8))) (jump hd x2)) (block done () (ret n))))",
+		[]any{alCons("n", "tagged-61-signed")},
+	)
+	r1bSrc := alCat("(air-module m (data bi_lo bigint -9223372036854775808) (data bi_hi bigint 9223372036854775807)", " (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", "  (block entry ((x val)) (= (k val) (h.const (data bi_lo))) (= (wx i64) (l.val.bits x)) (= (wk i64) (l.val.bits k))", "   (= (o i64) (l.or wx wk)) (= (t1 i64) (l.and o (i 7))) (= (c b1) (l.eq t1 (i 0))) (br c f1 c1))", "  (block f1 () (= (cf b1) (l.ge wx wk)) (br cf ok bad))", "  (block c1 () (attrs cold) (= (rv val) (call.rt (sym rt_b_ge) x k)) (= (rw i64) (l.val.bits rv)) (= (rc b1) (l.ne rw (i 7))) (br rc ok bad))", "  (block ok () (= (k2 val) (h.const (data bi_hi))) (= (wk2 i64) (l.val.bits k2)) (= (o2 i64) (l.or wx wk2))", "   (= (t2 i64) (l.and o2 (i 7))) (= (c2 b1) (l.eq t2 (i 0))) (br c2 f2 c2b))", "  (block f2 () (= (cf2 b1) (l.gt wx wk2)) (br cf2 bad retok))", "  (block c2b () (attrs cold) (= (rv2 val) (call.rt (sym rt_b_gt) x k2)) (= (rw2 i64) (l.val.bits rv2)) (= (rc2 b1) (l.ne rw2 (i 7))) (br rc2 bad retok))", "  (block retok () (ret x))", "  (block bad () (= (m val) (h.const (i -1))) (ret m))))")
+	r1bMod := alTail(xaAirParseStr(r1bSrc))
+	r1bFn := alHead(xaAirModFuncs(r1bMod))
+	r1bMd := xaBeLeafModDataPack(xaAirModData(r1bMod))
+	r1bOk := xaBeLeafUnifyData(r1bFn, []any{alCons("x", "i64")}, "i64", r1bMd)
+	r1bNomd := xaBeLeafUnifyData(r1bFn, []any{alCons("x", "i64")}, "i64", nil)
+	r1bInrng := xaBeLeafModDataPack([]any{[]any{"bi_fx", "bigint", 42}})
+	mCold := xaBeLeafRwOfFn(
+		xaBeLeafStFn(
+			"(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump c)) (block c () (attrs cold) (ret x))))",
+			"",
+		),
+		[]any{alCons("x", "i64")},
+		"i64",
+	)
+	mConv := alPut(xaBeLeafRwOfFn(
+		xaBeLeafStFn(
+			"(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump b)) (block b () (ret x))))",
+			"",
+		),
+		[]any{alCons("x", "i64")},
+		"i64",
+	), "conv", alPut(map[any]any{}, "b", true))
+	return []any{
+		[]any{"w4c-iv-hdr-off-body", xaBeLeafStAv(offOk, "body", "x"), []any{8, 2016, true}},
+		[]any{"w4c-iv-hdr-off-hdr", xaBeLeafStAv(offOk, "hd", "x"), []any{8, 2048, true}},
+		[]any{
+			"w4c-iv-hdr-off-non8-not-zerotrip",
+			xaBeLeafIvReachedP(offN8, xaBeLeafIvBidx(offN8, "body")),
+			true,
+		},
+		[]any{
+			"w4c-iv-hdr-off-wrap-unmatched",
+			[]any{
+				xaBeLeafIvLo(xaBeLeafIvBase(offWrap, "x")),
+				xaBeLeafIvReachedP(offWrap, xaBeLeafIvBidx(offWrap, "body")),
+			},
+			[]any{xaBeLeafIvSmin(), true},
+		},
+		[]any{
+			"w4c-r1b-bigint-bounds-unifies",
+			(pairp(r1bOk) && (xaBeLeafStNbail(nth(1, r1bOk)) == 0)),
+			true,
+		},
+		[]any{"w4c-r1b-no-data-declines", r1bNomd, nil},
+		[]any{"w4c-r1b-inrange-bigint-excluded", alHas(xaBeLeafMdBigs(r1bInrng), "bi_fx"), nil},
+		[]any{"w4c-r10m-refuses-cold-target", xaBeLeafRwR10m(mCold, "entry"), alSym("fail")},
+		[]any{"w4c-r10m-refuses-post-r6-conv", xaBeLeafRwR10m(mConv, "entry"), alSym("fail")},
+		[]any{
+			"w4c-eff-replay-rejects-double-merge",
+			xaBeLeafUbEffectsOkP(
+				xaBeLeafStFn(
+					"(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump b)) (block b () (ret x))))",
+					"",
+				),
+				xaBeLeafStFn("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (ret x))))", ""),
+				[]any{[]any{alSym("r10m"), "entry", "b"}, []any{alSym("r10m"), "entry", "b"}},
+			),
+			nil,
+		},
+	}
+}
+
+// Wave 4C MIR regressions: ordered W2 witnesses on x86-64 & AArch64, `same-val-p` copy aliases, AArch64 `ccmp-i`
+// chains, `cmov`/`csel` zwalk, and verified non-trapping division in PRE (`div-pre-ok-p = t` vs `nil`).
+func xaBeLeafStcW4cMirCases() any {
+	xLe := []any{
+		[]any{0, ".L0"},
+		[]any{28, 6, 6},
+		[]any{5, "le", ".Lb"},
+		[]any{1, 1, 6},
+		[]any{36, 1, 3},
+		[]any{1, 11, 1},
+		[]any{163, 2, 2},
+		[]any{65, 11, []any{alSym("xa-div"), "q", alCons(alSym("gpr"), 0), alCons(alSym("gpr"), 1)}},
+		[]any{21},
+	}
+	xAlias := []any{
+		[]any{0, ".L0"},
+		[]any{1, 1, 2},
+		[]any{28, 2, 2},
+		[]any{5, "le", ".Lb"},
+		[]any{4, 2, 0},
+		[]any{1, 8, 1},
+		[]any{36, 8, 3},
+		[]any{1, 11, 8},
+		[]any{163, 2, 2},
+		[]any{65, 11, []any{alSym("xa-div"), "q", alCons(alSym("gpr"), 0), alCons(alSym("gpr"), 8)}},
+		[]any{21},
+	}
+	xAliasBad := []any{
+		[]any{0, ".L0"},
+		[]any{1, 1, 2},
+		[]any{28, 2, 2},
+		[]any{4, 1, 0},
+		[]any{5, "le", ".Lb"},
+		[]any{1, 8, 1},
+		[]any{36, 8, 3},
+		[]any{1, 11, 8},
+		[]any{163, 2, 2},
+		[]any{65, 11, []any{alSym("xa-div"), "q", alCons(alSym("gpr"), 0), alCons(alSym("gpr"), 8)}},
+		[]any{21},
+	}
+	xCmov := []any{
+		[]any{0, ".L0"},
+		[]any{4, 1, 800},
+		[]any{28, 6, 6},
+		[]any{76, "g", 1, 6},
+		[]any{28, 1, 1},
+		[]any{5, "e", ".Lb"},
+		[]any{36, 1, 3},
+		[]any{1, 11, 1},
+		[]any{163, 2, 2},
+		[]any{65, 11, []any{alSym("xa-div"), "q", alCons(alSym("gpr"), 0), alCons(alSym("gpr"), 1)}},
+		[]any{21},
+	}
+	xCmovBad := []any{
+		[]any{0, ".L0"},
+		[]any{4, 1, 801},
+		[]any{28, 6, 6},
+		[]any{76, "g", 1, 6},
+		[]any{28, 1, 1},
+		[]any{5, "e", ".Lb"},
+		[]any{36, 1, 3},
+		[]any{1, 11, 1},
+		[]any{163, 2, 2},
+		[]any{65, 11, []any{alSym("xa-div"), "q", alCons(alSym("gpr"), 0), alCons(alSym("gpr"), 1)}},
+		[]any{21},
+	}
+	aCcmp := []any{
+		[]any{alSym("lbl"), ".L0"},
+		[]any{alSym("cmp-i"), 0, 0},
+		[]any{alSym("ccmp-i"), 1, 0, 4, "gt"},
+		[]any{alSym("bcond"), "le", ".Lb"},
+		[]any{alSym("sbfm"), 2, 1, 3, 63},
+		[]any{
+			alSym("sdiv"),
+			3,
+			0,
+			2,
+			[]any{alSym("xa-div"), "q", alCons(alSym("gpr"), 0), alCons(alSym("gpr"), 2)},
+		},
+		[]any{alSym("ret")},
+	}
+	aCcmpFirst := []any{
+		[]any{alSym("lbl"), ".L0"},
+		[]any{alSym("cmp-i"), 0, 0},
+		[]any{alSym("ccmp-i"), 1, 0, 4, "gt"},
+		[]any{alSym("bcond"), "le", ".Lb"},
+		[]any{alSym("sbfm"), 2, 0, 3, 63},
+		[]any{
+			alSym("sdiv"),
+			3,
+			1,
+			2,
+			[]any{alSym("xa-div"), "q", alCons(alSym("gpr"), 1), alCons(alSym("gpr"), 2)},
+		},
+		[]any{alSym("ret")},
+	}
+	aCcmpPosCtrl := []any{
+		[]any{alSym("lbl"), ".L0"},
+		[]any{alSym("cmp-i"), 0, 0},
+		[]any{alSym("ccmp-i"), 1, 0, 4, "gt"},
+		[]any{alSym("bcond"), "le", ".Lb"},
+		[]any{
+			alSym("sdiv"),
+			3,
+			1,
+			0,
+			[]any{alSym("xa-div"), "q", alCons(alSym("gpr"), 1), alCons(alSym("gpr"), 0)},
+		},
+		[]any{alSym("ret")},
+	}
+	aCcmpBad := []any{
+		[]any{alSym("lbl"), ".L0"},
+		[]any{alSym("cmp-i"), 0, 0},
+		[]any{alSym("ccmp-i"), 1, 0, 0, "gt"},
+		[]any{alSym("bcond"), "le", ".Lb"},
+		[]any{alSym("sbfm"), 2, 1, 3, 63},
+		[]any{
+			alSym("sdiv"),
+			3,
+			0,
+			2,
+			[]any{alSym("xa-div"), "q", alCons(alSym("gpr"), 0), alCons(alSym("gpr"), 2)},
+		},
+		[]any{alSym("ret")},
+	}
+	aCcmpMi := []any{
+		[]any{alSym("lbl"), ".L0"},
+		[]any{alSym("cmp-i"), 0, 0},
+		[]any{alSym("ccmp-i"), 1, 0, 8, "gt"},
+		[]any{alSym("bcond"), "mi", ".Lt"},
+		[]any{alSym("b"), ".Lb"},
+		[]any{alSym("lbl"), ".Lt"},
+		[]any{
+			alSym("sdiv"),
+			3,
+			1,
+			0,
+			[]any{alSym("xa-div"), "q", alCons(alSym("gpr"), 1), alCons(alSym("gpr"), 0)},
+		},
+		[]any{alSym("ret")},
+	}
+	aCcmpMiAsr := []any{
+		[]any{alSym("lbl"), ".L0"},
+		[]any{alSym("cmp-i"), 0, 0},
+		[]any{alSym("ccmp-i"), 1, 0, 8, "gt"},
+		[]any{alSym("bcond"), "mi", ".Lt"},
+		[]any{alSym("b"), ".Lb"},
+		[]any{alSym("lbl"), ".Lt"},
+		[]any{alSym("sbfm"), 2, 0, 3, 63},
+		[]any{
+			alSym("sdiv"),
+			3,
+			1,
+			2,
+			[]any{alSym("xa-div"), "q", alCons(alSym("gpr"), 1), alCons(alSym("gpr"), 2)},
+		},
+		[]any{alSym("ret")},
+	}
+	aCcmpPl := []any{
+		[]any{alSym("lbl"), ".L0"},
+		[]any{alSym("cmp-i"), 0, 0},
+		[]any{alSym("ccmp-i"), 1, 0, 0, "gt"},
+		[]any{alSym("bcond"), "pl", ".Lt"},
+		[]any{alSym("b"), ".Lb"},
+		[]any{alSym("lbl"), ".Lt"},
+		[]any{
+			alSym("sdiv"),
+			3,
+			1,
+			0,
+			[]any{alSym("xa-div"), "q", alCons(alSym("gpr"), 1), alCons(alSym("gpr"), 0)},
+		},
+		[]any{alSym("ret")},
+	}
+	aCcmpE := []any{
+		[]any{alSym("lbl"), ".L0"},
+		[]any{alSym("cmp-i"), 0, 0},
+		[]any{alSym("ccmp-i"), 1, 0, 4, "gt"},
+		[]any{alSym("bcond"), "e", ".Lt"},
+		[]any{alSym("b"), ".Lb"},
+		[]any{alSym("lbl"), ".Lt"},
+		[]any{
+			alSym("sdiv"),
+			3,
+			1,
+			0,
+			[]any{alSym("xa-div"), "q", alCons(alSym("gpr"), 1), alCons(alSym("gpr"), 0)},
+		},
+		[]any{alSym("ret")},
+	}
+	aCcmpVs := []any{
+		[]any{alSym("lbl"), ".L0"},
+		[]any{alSym("cmp-i"), 0, 0},
+		[]any{alSym("ccmp-i"), 1, 0, 1, "gt"},
+		[]any{alSym("bcond"), "vs", ".Lt"},
+		[]any{alSym("b"), ".Lb"},
+		[]any{alSym("lbl"), ".Lt"},
+		[]any{
+			alSym("sdiv"),
+			3,
+			1,
+			0,
+			[]any{alSym("xa-div"), "q", alCons(alSym("gpr"), 1), alCons(alSym("gpr"), 0)},
+		},
+		[]any{alSym("ret")},
+	}
+	aCcmpAl := []any{
+		[]any{alSym("lbl"), ".L0"},
+		[]any{alSym("cmp-i"), 0, 0},
+		[]any{alSym("ccmp-i"), 1, 0, 0, "gt"},
+		[]any{alSym("bcond"), "al", ".Lt"},
+		[]any{alSym("b"), ".Lb"},
+		[]any{alSym("lbl"), ".Lt"},
+		[]any{
+			alSym("sdiv"),
+			3,
+			1,
+			0,
+			[]any{alSym("xa-div"), "q", alCons(alSym("gpr"), 1), alCons(alSym("gpr"), 0)},
+		},
+		[]any{alSym("ret")},
+	}
+	aAlias := []any{
+		[]any{alSym("lbl"), ".L0"},
+		[]any{alSym("mov-rr"), 19, 0},
+		[]any{alSym("cmp-i"), 0, 0},
+		[]any{alSym("bcond"), "le", ".Lb"},
+		[]any{alSym("movz"), 0, 5, 0},
+		[]any{alSym("sbfm"), 2, 19, 3, 63},
+		[]any{
+			alSym("sdiv"),
+			3,
+			1,
+			2,
+			[]any{alSym("xa-div"), "q", alCons(alSym("gpr"), 1), alCons(alSym("gpr"), 2)},
+		},
+		[]any{alSym("ret")},
+	}
+	aCsel := []any{
+		[]any{alSym("lbl"), ".L0"},
+		[]any{alSym("movz"), 2, 800, 0},
+		[]any{alSym("cmp-i"), 1, 0},
+		[]any{alSym("csel"), 3, 2, 1, "gt"},
+		[]any{alSym("cbz"), 3, ".Lb"},
+		[]any{alSym("sbfm"), 4, 3, 3, 63},
+		[]any{
+			alSym("sdiv"),
+			0,
+			0,
+			4,
+			[]any{alSym("xa-div"), "q", alCons(alSym("gpr"), 0), alCons(alSym("gpr"), 4)},
+		},
+		[]any{alSym("ret")},
+	}
+	aCselBad := []any{
+		[]any{alSym("lbl"), ".L0"},
+		[]any{alSym("movz"), 2, 801, 0},
+		[]any{alSym("cmp-i"), 1, 0},
+		[]any{alSym("csel"), 3, 2, 1, "gt"},
+		[]any{alSym("cbz"), 3, ".Lb"},
+		[]any{alSym("sbfm"), 4, 3, 3, 63},
+		[]any{
+			alSym("sdiv"),
+			0,
+			0,
+			4,
+			[]any{alSym("xa-div"), "q", alCons(alSym("gpr"), 0), alCons(alSym("gpr"), 4)},
+		},
+		[]any{alSym("ret")},
+	}
+	return []any{
+		[]any{
+			"w4c-x64-w2-test-jle-accepted",
+			xaBeX64LeafDivOkP(xLe, []any{alCons("q", alCons(alSym("w2"), true))}, []any{6}),
+			true,
+		},
+		[]any{
+			"w4c-x64-w2-cmp-neg1-jle-rejected",
+			xaBeX64LeafDivOkP(
+				[]any{
+					[]any{0, ".L0"},
+					[]any{10, 6, -1},
+					[]any{5, "le", ".Lb"},
+					[]any{1, 11, 6},
+					[]any{163, 2, 2},
+					[]any{65, 11, []any{alSym("xa-div"), "q", alCons(alSym("gpr"), 0), alCons(alSym("gpr"), 6)}},
+					[]any{21},
+				},
+				[]any{[]any{"q", alSym("w2")}},
+				[]any{6},
+			),
+			nil,
+		},
+		[]any{
+			"w4c-x64-w2-cmp-0-jl-rejected",
+			xaBeX64LeafDivOkP(
+				[]any{
+					[]any{0, ".L0"},
+					[]any{10, 6, 0},
+					[]any{5, "l", ".Lb"},
+					[]any{1, 11, 6},
+					[]any{163, 2, 2},
+					[]any{65, 11, []any{alSym("xa-div"), "q", alCons(alSym("gpr"), 0), alCons(alSym("gpr"), 6)}},
+					[]any{21},
+				},
+				[]any{[]any{"q", alSym("w2")}},
+				[]any{6},
+			),
+			nil,
+		},
+		[]any{
+			"w4c-x64-w2-sar-jle-rejected",
+			xaBeX64LeafDivOkP(
+				[]any{
+					[]any{0, ".L0"},
+					[]any{36, 6, 3},
+					[]any{5, "le", ".Lb"},
+					[]any{1, 11, 6},
+					[]any{163, 2, 2},
+					[]any{65, 11, []any{alSym("xa-div"), "q", alCons(alSym("gpr"), 0), alCons(alSym("gpr"), 6)}},
+					[]any{21},
+				},
+				[]any{[]any{"q", alSym("w2")}},
+				[]any{6},
+			),
+			nil,
+		},
+		[]any{
+			"w4c-x64-w2-copy-alias-accepted",
+			xaBeX64LeafDivOkP(xAlias, []any{alCons("q", alCons(alSym("w2"), true))}, []any{2}),
+			true,
+		},
+		[]any{
+			"w4c-x64-w2-copy-alias-clobbered-rejected",
+			xaBeX64LeafDivOkP(xAliasBad, []any{alCons("q", alCons(alSym("w2"), true))}, []any{2}),
+			nil,
+		},
+		[]any{
+			"w4c-x64-zwalk-cmov-accepted",
+			xaBeX64LeafDivOkP(xCmov, []any{alCons("q", alCons(alSym("w2"), true))}, []any{6}),
+			true,
+		},
+		[]any{
+			"w4c-x64-zwalk-cmov-nonz-rejected",
+			xaBeX64LeafDivOkP(xCmovBad, []any{alCons("q", alCons(alSym("w2"), true))}, []any{6}),
+			nil,
+		},
+		[]any{
+			"w4c-a64-w2-ccmp-second-accepted",
+			xaBeA64LeafDivOkP(aCcmp, []any{alCons("q", alCons(alSym("w2"), true))}, []any{0, 1}),
+			true,
+		},
+		[]any{
+			"w4c-a64-w2-ccmp-first-accepted",
+			xaBeA64LeafDivOkP(aCcmpFirst, []any{alCons("q", alCons(alSym("w2"), true))}, []any{0, 1}),
+			true,
+		},
+		[]any{
+			"w4c-a64-w2-ccmp-gt-ble-pos-control",
+			xaBeA64LeafDivOkP(aCcmpPosCtrl, []any{[]any{"q", alSym("w2")}}, []any{0, 1}),
+			true,
+		},
+		[]any{
+			"w4c-a64-w2-ccmp-wrong-nzcv-rejected",
+			xaBeA64LeafDivOkP(aCcmpBad, []any{alCons("q", alCons(alSym("w2"), true))}, []any{0, 1}),
+			nil,
+		},
+		[]any{
+			"w4c-a64-w2-ccmp-unknown-mi-rejected",
+			xaBeA64LeafDivOkP(aCcmpMi, []any{[]any{"q", alSym("w2")}}, []any{0, 1}),
+			nil,
+		},
+		[]any{
+			"w4c-a64-w2-ccmp-unknown-mi-asr-rejected",
+			xaBeA64LeafDivOkP(aCcmpMiAsr, []any{alCons("q", alCons(alSym("w2"), true))}, []any{0, 1}),
+			nil,
+		},
+		[]any{
+			"w4c-a64-w2-ccmp-unknown-pl-rejected",
+			xaBeA64LeafDivOkP(aCcmpPl, []any{[]any{"q", alSym("w2")}}, []any{0, 1}),
+			nil,
+		},
+		[]any{
+			"w4c-a64-w2-ccmp-alias-e-rejected",
+			xaBeA64LeafDivOkP(aCcmpE, []any{[]any{"q", alSym("w2")}}, []any{0, 1}),
+			nil,
+		},
+		[]any{
+			"w4c-a64-w2-ccmp-unknown-vs-rejected",
+			xaBeA64LeafDivOkP(aCcmpVs, []any{[]any{"q", alSym("w2")}}, []any{0, 1}),
+			nil,
+		},
+		[]any{
+			"w4c-a64-w2-ccmp-unknown-al-rejected",
+			xaBeA64LeafDivOkP(aCcmpAl, []any{[]any{"q", alSym("w2")}}, []any{0, 1}),
+			nil,
+		},
+		[]any{
+			"w4c-a64-reg31-same-val-rejected",
+			xaBeA64LeafSameValP(
+				xaAirListToVec([]any{[]any{alSym("lbl"), ".L0"}, []any{alSym("mov-rr"), 0, 31}}),
+				1,
+				31,
+				31,
+			),
+			nil,
+		},
+		[]any{"w4c-a64-reg31-cmp-reg-rejected", xaBeA64LeafCmpReg([]any{alSym("cmp-i"), 31, 0}), nil},
+		[]any{
+			"w4c-a64-w2-cmp-1-blt-rejected",
+			xaBeA64LeafDivOkP(
+				[]any{
+					[]any{alSym("lbl"), ".L0"},
+					[]any{alSym("cmp-i"), 1, 1},
+					[]any{alSym("bcond"), "ge", ".Lb"},
+					[]any{
+						alSym("udiv"),
+						0,
+						0,
+						1,
+						[]any{alSym("xa-div"), "q", alCons(alSym("gpr"), 0), alCons(alSym("gpr"), 1)},
+					},
+					[]any{alSym("ret")},
+				},
+				[]any{[]any{"q", alSym("w2")}},
+				[]any{1},
+			),
+			nil,
+		},
+		[]any{
+			"w4c-a64-w2-copy-alias-accepted",
+			xaBeA64LeafDivOkP(aAlias, []any{alCons("q", alCons(alSym("w2"), true))}, []any{0, 1}),
+			true,
+		},
+		[]any{
+			"w4c-a64-zwalk-csel-accepted",
+			xaBeA64LeafDivOkP(aCsel, []any{alCons("q", alCons(alSym("w2"), true))}, []any{1}),
+			true,
+		},
+		[]any{
+			"w4c-a64-zwalk-csel-nonz-rejected",
+			xaBeA64LeafDivOkP(aCselBad, []any{alCons("q", alCons(alSym("w2"), true))}, []any{1}),
+			nil,
+		},
+		[]any{
+			"w4c-x64-pre-div-verified-accepted",
+			xaBeLeafPrefixOkEx2P(
+				xaAirListToVec([]any{[]any{0, ".L0"}, []any{163, 2, 2}, []any{65, 11}, []any{7, ".Lb"}}),
+				"x86-64",
+				".Lb",
+				nil,
+				-4096,
+				0,
+				nil,
+				true,
+			),
+			true,
+		},
+		[]any{
+			"w4c-x64-pre-div-unverified-rejected",
+			xaBeLeafPrefixOkEx2P(
+				xaAirListToVec([]any{[]any{0, ".L0"}, []any{163, 2, 2}, []any{65, 11}, []any{7, ".Lb"}}),
+				"x86-64",
+				".Lb",
+				nil,
+				-4096,
+				0,
+				nil,
+				nil,
+			),
+			nil,
+		},
+		[]any{
+			"w4c-a64-pre-sdiv-verified-accepted",
+			xaBeLeafPrefixOkEx2P(
+				xaAirListToVec([]any{[]any{alSym("lbl"), ".L0"}, []any{alSym("sdiv"), 0, 0, 1}, []any{alSym("b"), ".Lb"}}),
+				"aarch64",
+				".Lb",
+				nil,
+				-256,
+				0,
+				nil,
+				true,
+			),
+			true,
+		},
+		[]any{
+			"w4c-a64-pre-sdiv-unverified-rejected",
+			xaBeLeafPrefixOkEx2P(
+				xaAirListToVec([]any{[]any{alSym("lbl"), ".L0"}, []any{alSym("sdiv"), 0, 0, 1}, []any{alSym("b"), ".Lb"}}),
+				"aarch64",
+				".Lb",
+				nil,
+				-256,
+				0,
+				nil,
+				nil,
+			),
+			nil,
+		},
+	}
+}
+
 // Part C self-test entry: "OK <n>" or raises.
 func xaBeLeafPartcSelftest() any {
 	return alCat("OK ", alStr(xaBeLeafStLoop(
@@ -4477,7 +5060,13 @@ func xaBeLeafPartcSelftest() any {
 														xaBeLeafStcW4a3R2Cases(),
 														xaAppendFast(
 															xaBeLeafStcW4a3R3AsmCases(),
-															xaAppendFast(xaBeLeafStcW4a3R3MirCases(), xaBeLeafStcW4a3R4AsmCases()),
+															xaAppendFast(
+																xaBeLeafStcW4a3R3MirCases(),
+																xaAppendFast(
+																	xaBeLeafStcW4a3R4AsmCases(),
+																	xaAppendFast(xaBeLeafStcW4cAirCases(), xaBeLeafStcW4cMirCases()),
+																),
+															),
 														),
 													),
 												),

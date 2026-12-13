@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 88 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 95 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_x64_leaf_flags_may_write_p/1, xa_be_a64_leaf_nzcv_may_write_p/1, xa_be_leaf_mir_labels/4, xa_be_leaf_mir_preds/4, xa_be_leaf_mir_br_lbl/2, xa_be_leaf_mir_term_p/2, xa_be_leaf_mir_pad_p/1, xa_be_leaf_mir_fall_pred/3, xa_be_leaf_priv_slot_p/3, xa_be_x64_leaf_pre_ins_ex_p/3, xa_be_x64_leaf_pre_ins_p/1, xa_be_a64_leaf_pre_ins_ex_p/3, xa_be_a64_leaf_pre_ins_p/1, xa_be_leaf_tag_stk_sz/1, xa_be_leaf_stk_entry/2, xa_be_leaf_stk_gpr_ok_p/2, xa_be_leaf_stk_fpr_ok_p/3, xa_be_leaf_stk_overlap_p/3, xa_be_leaf_stk_all_loaded_p/2, xa_be_leaf_mir_has_br_to_p/4, xa_be_leaf_stk_desc_ok_p/5, xa_be_leaf_stk_desc_loop/10, xa_be_leaf_x64_fp_sp_p/1, xa_be_leaf_x64_touches_fp_sp_p/1, xa_be_leaf_a64_fp_p/1, xa_be_leaf_a64_fp_sp_p/1, xa_be_leaf_a64_touches_fp_sp_p/1, xa_be_leaf_x64_rbp_mem/1, xa_be_leaf_a64_fp_mem/1, xa_be_leaf_vec_slice/2, xa_be_leaf_vec_slice_acc/3, xa_be_a64_leaf_reads_gpr_p/2, xa_be_a64_leaf_pure_def_gpr_p/2, xa_be_a64_leaf_reg_dead_p/5, xa_be_a64_leaf_reg_dead_wl/6, xa_be_leaf_stk_gpr_home_ok_p/4, xa_be_leaf_x64_r11_conv_p/1, xa_be_leaf_x64_mem_store_end/4, xa_be_leaf_x64_mem_store_ok_p/4, xa_be_leaf_x64_mem_unit_end/4, xa_be_leaf_a64_x16_conv_p/1, xa_be_leaf_a64_mem_store_end/4, xa_be_leaf_a64_mem_store_ok_p/4, xa_be_leaf_a64_mem_unit_end/5, xa_be_leaf_any_in_map_p/2, xa_be_leaf_x64_stk_at/7, xa_be_leaf_a64_stk_at/7, xa_be_leaf_prefix_ok_ex_p/7, xa_be_leaf_prefix_ok_p/3, xa_be_leaf_prefix_wl_ex/3, xa_be_leaf_entry_fpr_copy_p/3, xa_be_leaf_prefix_blk_ex/7, xa_be_x64_leaf_writes_p/2, xa_be_x64_leaf_zero_test_p/2, xa_be_leaf_wit_of/2, xa_be_leaf_w2_p/1, xa_be_leaf_sar_ok_p/1, xa_be_leaf_w1_word_ok_p/2, xa_be_x64_leaf_wwalk/10, xa_be_x64_leaf_wpreds/11, xa_be_x64_leaf_zwalk/7, xa_be_x64_leaf_zpreds/8, xa_be_x64_leaf_zdef/10, xa_be_x64_leaf_bind_p/6, xa_be_x64_leaf_bwalk/9, xa_be_x64_leaf_bpreds/10, xa_be_x64_leaf_chain_src/3, xa_be_x64_leaf_copy_into_loc_p/3, xa_be_x64_leaf_slot_written_p/2, xa_be_x64_leaf_loc_written_p/2, xa_be_x64_leaf_div_clobber_p/3, xa_be_x64_leaf_ex_at_p/2, xa_be_x64_leaf_rdx_shadow_p/3, xa_be_x64_leaf_in_shadow_p/2, xa_be_x64_leaf_no_branch_in/3, xa_be_x64_leaf_rdx_zero/2, xa_be_x64_leaf_same_val_p/4, xa_be_x64_leaf_reach_def/3, xa_be_x64_leaf_sdiv_ex/5, xa_be_x64_leaf_guard_pair/4, xa_be_x64_leaf_guard_div_p/3, xa_be_x64_leaf_guard_min/2, xa_be_x64_leaf_min_reach/4, xa_be_x64_leaf_reach_wl/5, xa_be_x64_leaf_succs/3, xa_be_x64_leaf_rdx_kill_p/1, xa_be_x64_leaf_div_ok_p/3, xa_be_x64_leaf_div_scan/7]).
+-export([xa_be_x64_leaf_flags_may_write_p/1, xa_be_a64_leaf_nzcv_may_write_p/1, xa_be_leaf_mir_labels/4, xa_be_leaf_mir_preds/4, xa_be_leaf_mir_br_lbl/2, xa_be_leaf_mir_term_p/2, xa_be_leaf_mir_pad_p/1, xa_be_leaf_mir_fall_pred/3, xa_be_leaf_priv_slot_p/3, xa_be_x64_leaf_pre_ins_ex_p/3, xa_be_x64_leaf_pre_ins_p/1, xa_be_a64_leaf_pre_ins_ex_p/3, xa_be_a64_leaf_pre_ins_p/1, xa_be_leaf_tag_stk_sz/1, xa_be_leaf_stk_entry/2, xa_be_leaf_stk_gpr_ok_p/2, xa_be_leaf_stk_fpr_ok_p/3, xa_be_leaf_stk_overlap_p/3, xa_be_leaf_stk_all_loaded_p/2, xa_be_leaf_mir_has_br_to_p/4, xa_be_leaf_stk_desc_ok_p/5, xa_be_leaf_stk_desc_loop/10, xa_be_leaf_x64_fp_sp_p/1, xa_be_leaf_x64_touches_fp_sp_p/1, xa_be_leaf_a64_fp_p/1, xa_be_leaf_a64_fp_sp_p/1, xa_be_leaf_a64_touches_fp_sp_p/1, xa_be_leaf_x64_rbp_mem/1, xa_be_leaf_a64_fp_mem/1, xa_be_leaf_vec_slice/2, xa_be_leaf_vec_slice_acc/3, xa_be_a64_leaf_reads_gpr_p/2, xa_be_a64_leaf_pure_def_gpr_p/2, xa_be_a64_leaf_reg_dead_p/5, xa_be_a64_leaf_reg_dead_wl/6, xa_be_leaf_stk_gpr_home_ok_p/4, xa_be_leaf_x64_r11_conv_p/1, xa_be_leaf_x64_mem_store_end/4, xa_be_leaf_x64_mem_store_ok_p/4, xa_be_leaf_x64_mem_unit_end/4, xa_be_leaf_a64_x16_conv_p/1, xa_be_leaf_a64_mem_store_end/4, xa_be_leaf_a64_mem_store_ok_p/4, xa_be_leaf_a64_mem_unit_end/5, xa_be_leaf_any_in_map_p/2, xa_be_leaf_x64_stk_at/7, xa_be_leaf_a64_stk_at/7, xa_be_leaf_prefix_ok_ex2_p/8, xa_be_leaf_prefix_ok_ex_p/7, xa_be_leaf_prefix_ok_p/3, xa_be_leaf_prefix_wl_ex/3, xa_be_leaf_entry_fpr_copy_p/3, xa_be_leaf_prefix_blk_ex/7, xa_be_x64_leaf_writes_p/2, xa_be_x64_leaf_zero_test_p/2, xa_be_leaf_wit_of/2, xa_be_leaf_w2_p/1, xa_be_leaf_sar_ok_p/1, xa_be_leaf_w1_word_ok_p/2, xa_be_x64_leaf_inv_cc/1, xa_be_x64_leaf_reach_flag_any/2, xa_be_x64_leaf_rfa_loop/2, xa_be_x64_leaf_no_write_in/4, xa_be_x64_leaf_nz_at_p/5, xa_be_x64_leaf_nz_branch_p/4, xa_be_x64_leaf_wwalk/10, xa_be_x64_leaf_wpreds/11, xa_be_x64_leaf_zwalk/7, xa_be_x64_leaf_zpreds/8, xa_be_x64_leaf_zdef/10, xa_be_x64_leaf_bind_p/6, xa_be_x64_leaf_bwalk/9, xa_be_x64_leaf_bpreds/10, xa_be_x64_leaf_chain_src/3, xa_be_x64_leaf_copy_into_loc_p/3, xa_be_x64_leaf_slot_written_p/2, xa_be_x64_leaf_loc_written_p/2, xa_be_x64_leaf_div_clobber_p/3, xa_be_x64_leaf_ex_at_p/2, xa_be_x64_leaf_rdx_shadow_p/3, xa_be_x64_leaf_in_shadow_p/2, xa_be_x64_leaf_no_branch_in/3, xa_be_x64_leaf_rdx_zero/2, xa_be_x64_leaf_same_val_p/4, xa_be_x64_leaf_reach_def/3, xa_be_x64_leaf_sdiv_ex/5, xa_be_x64_leaf_guard_pair/4, xa_be_x64_leaf_guard_div_p/3, xa_be_x64_leaf_guard_min/2, xa_be_x64_leaf_min_reach/4, xa_be_x64_leaf_reach_wl/5, xa_be_x64_leaf_succs/3, xa_be_x64_leaf_rdx_kill_p/1, xa_be_x64_leaf_div_ok_p/3, xa_be_x64_leaf_div_scan/7]).
 
 %% May x86-64 MIR instruction ins write OR leave undefined any EFLAGS bit? An explicit allowlist of non-writers
 %% answers nil; every other opcode (every shift and rotate with any count form, ALU, compare, test, multiply,
@@ -1941,14 +1941,10 @@ xa_be_leaf_a64_stk_at(Code, I, StkDesc, Flo, Fhi, Lbls, Bail) ->
     end.
 
 %% Forward OR fixpoint of `touched` (a NON_PRE instruction executed) AND caller-stack load verification (Section 3.5)
-%% over the clone CFG from entry (index 0, synthetic incoming `false`). Rejects:
-%%   - any malformed caller-stack descriptor, duplicate register/slot home, illegal rbp/rsp/x29/x30/sp use, or write/RMW to caller stack;
-%%   - any caller-stack load outside the entry straight-line prefix (after any NON_PRE op, branch, or non-entry label);
-%%   - any missing, duplicate, wrong-home, or wrong-width caller-stack load (exact 1-to-1 bijection with live entries);
-%%   - any later caller-stack load unit overwriting a previously loaded GPR home (including promoted `r11`/`x16`);
-%%   - any broken `raw-i32` / spilled `raw-f64` / spilled non-f64 unit, live scratch leak, or out-of-bounds private slot;
-%%   - any branch to `bail` (when non-nil) reachable with `touched = t`.
-xa_be_leaf_prefix_ok_ex_p(Code, Isa, Bail, StkDesc, Flo, Fhi, Win64P) ->
+%% over the clone CFG from entry (index 0, synthetic incoming `false`). When `div-pre-ok-p` is `t` (passed ONLY after
+%% `xa-be-x64-leaf-div-ok-p` / `xa-be-a64-leaf-div-ok-p` proved every division in `code` non-trapping and witness-bound),
+%% verified non-trapping `div`/`idiv`/`sdiv`/`udiv` stay replayable in `PRE` (zero memory, zero FP, zero `#DE`).
+xa_be_leaf_prefix_ok_ex2_p(Code, Isa, Bail, StkDesc, Flo, Fhi, Win64P, DivPreOkP) ->
     case (not al_truthy(xa_be_leaf_stk_desc_ok_p(StkDesc, Isa, Flo, Fhi, Win64P))) of
         true -> nil;
         false ->
@@ -1966,7 +1962,7 @@ xa_be_leaf_prefix_ok_ex_p(Code, Isa, Bail, StkDesc, Flo, Fhi, Win64P) ->
                 true -> al_put(Tails0, Bail, [[21]]);
                 false -> Tails0
             end,
-            Ctx = al_vec([Code, Isa, Bail, Lbls, StkDesc, Flo, Fhi, Win64P, Tails]),
+            Ctx = al_vec([Code, Isa, Bail, Lbls, StkDesc, Flo, Fhi, Win64P, Tails, DivPreOkP]),
             Lbl0P = ((al_len(Code) > 0) andalso al_pairp(al_at(Code, 0)) andalso (al_car(al_at(Code, 0)) =:= LblOp)),
             Loop0P = case al_truthy(Lbl0P) of
                 true ->
@@ -1999,9 +1995,13 @@ xa_be_leaf_prefix_ok_ex_p(Code, Isa, Bail, StkDesc, Flo, Fhi, Win64P) ->
             end
     end.
 
-%% Legacy 3-arg entry for existing callers/selftests (zero caller-stack slots allowed).
+%% Legacy 7-arg entry (unwitnessed divisions remain NON_PRE).
+xa_be_leaf_prefix_ok_ex_p(Code, Isa, Bail, StkDesc, Flo, Fhi, Win64P) ->
+    xa_be_leaf_prefix_ok_ex2_p(Code, Isa, Bail, StkDesc, Flo, Fhi, Win64P, nil).
+
+%% Legacy 3-arg entry for existing callers/selftests (zero caller-stack slots allowed, divisions NON_PRE).
 xa_be_leaf_prefix_ok_p(Code, Isa, Bail) ->
-    xa_be_leaf_prefix_ok_ex_p(Code, Isa, Bail, nil, -4096, 0, nil).
+    xa_be_leaf_prefix_ok_ex2_p(Code, Isa, Bail, nil, -4096, 0, nil, nil).
 
 %% Worklist over `(index . touched)` block-start states (every queued block after index 0 runs with in-entry-p = nil).
 xa_be_leaf_prefix_wl_ex(Ctx, Wl, St) ->
@@ -2068,6 +2068,7 @@ xa_be_leaf_prefix_blk_ex(Ctx, I, Tin, IeP, Loaded, Lgprs, Wl) ->
     Fhi = al_at(Ctx, 6),
     Win64P = al_at(Ctx, 7),
     Tails = al_at(Ctx, 8),
+    DivPreP = al_at(Ctx, 9),
     case (I >= al_len(Code)) of
         true ->
             case (al_truthy(IeP) andalso (not al_truthy(xa_be_leaf_stk_all_loaded_p(StkDesc, Loaded)))) of
@@ -2127,18 +2128,33 @@ xa_be_leaf_prefix_blk_ex(Ctx, I, Tin, IeP, Loaded, Lgprs, Wl) ->
                             end of
                                 AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                                 _ ->
-                                    case al_truthy(IeP) of
+                                    case case al_truthy(DivPreP) of
                                         true ->
-                                            case (not al_truthy(Tin)) of
+                                            case (is_list(Ins) andalso Ins =/= []) of
                                                 true ->
-                                                    xa_be_leaf_entry_fpr_copy_p(Ins, Isa, Win64P);
+                                                    case al_truthy(X64P) of
+                                                        true -> xa_be_x64_leaf_in_p(al_car(Ins), [65, 66]);
+                                                        false -> xa_be_x64_leaf_in_p(al_car(Ins), [sdiv, udiv])
+                                                    end;
                                                 false -> nil
                                             end;
                                         false -> nil
+                                    end of
+                                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                        _ ->
+                                            case al_truthy(IeP) of
+                                                true ->
+                                                    case (not al_truthy(Tin)) of
+                                                        true ->
+                                                            xa_be_leaf_entry_fpr_copy_p(Ins, Isa, Win64P);
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end
                                     end
                             end,
                             T1 = case Tin of
-                                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
                                 _ ->
                                     (not al_truthy(PreOk))
                             end,
@@ -2150,7 +2166,7 @@ xa_be_leaf_prefix_blk_ex(Ctx, I, Tin, IeP, Loaded, Lgprs, Wl) ->
                             ExitingIe = case al_truthy(IeP) of
                                 true ->
                                     case (not al_truthy(Ie1)) of
-                                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                                        AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
                                         _ ->
                                             xa_be_leaf_mir_term_p(Ins, Isa)
                                     end;
@@ -2388,15 +2404,173 @@ xa_be_leaf_w1_word_ok_p(U0, W) ->
         (not (U0 == 0)) andalso
         (U0 == al_cdr(W))).
 
+%% Inverse x86-64 condition code ("" for unknown).
+xa_be_x64_leaf_inv_cc(Cc) ->
+    case (Cc =:= "e") of
+        true -> "ne";
+        false -> case (Cc =:= "ne") of
+            true -> "e";
+            false -> case (Cc =:= "g") of
+                true -> "le";
+                false -> case (Cc =:= "le") of
+                    true -> "g";
+                    false -> case (Cc =:= "ge") of
+                        true -> "l";
+                        false -> case (Cc =:= "l") of
+                            true -> "ge";
+                            false -> case (Cc =:= "a") of
+                                true -> "be";
+                                false -> case (Cc =:= "be") of
+                                    true -> "a";
+                                    false -> case (Cc =:= "ae") of
+                                        true -> "b";
+                                        false -> case (Cc =:= "b") of
+                                            true -> "ae";
+                                            false -> case (Cc =:= "s") of
+                                                true -> "ns";
+                                                false -> case (Cc =:= "ns") of
+                                                    true -> "s";
+                                                    false -> ""
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end.
+
+%% Reaching straight-line flag-defining instruction `(q . ins)` strictly before index p with ZERO intervening labels,
+%% branches, or flag-writers (Section 3.4 (d)), or nil.
+xa_be_x64_leaf_reach_flag_any(Code, P) ->
+    xa_be_x64_leaf_rfa_loop(Code, al_wrap((P - 1))).
+
+xa_be_x64_leaf_rfa_loop(Code, Q) ->
+    case (Q < 0) of
+        true -> nil;
+        false ->
+            Ins = al_at(Code, Q),
+            Op = case (is_list(Ins) andalso Ins =/= []) of
+                true -> al_car(Ins);
+                false -> nil
+            end,
+            case ((not is_number(Op)) orelse
+                (Op =:= 0) orelse
+                al_truthy(xa_be_x64_leaf_in_p(Op, [5, 6, 7, 8, 21]))) of
+                true -> nil;
+                false -> case al_truthy(xa_be_x64_leaf_flags_may_write_p(Ins)) of
+                    true -> al_cons(Q, Ins);
+                    false -> xa_be_x64_leaf_rfa_loop(Code, al_wrap((Q - 1)))
+                end
+            end
+    end.
+
+%% True when no instruction in index range [lo, hi) writes GPR r.
+xa_be_x64_leaf_no_write_in(Code, Lo, Hi, R) ->
+    case (Lo >= Hi) of
+        true -> true;
+        false -> case al_truthy(xa_be_x64_leaf_writes_p(al_at(Code, Lo), R)) of
+            true -> nil;
+            false -> xa_be_x64_leaf_no_write_in(Code, al_wrap((Lo + 1)), Hi, R)
+        end
+    end.
+
+%% True when branch at index p with condition cc (taken when `taken-p`, else fallthrough) proves 64-bit `cur != 0`
+%% via its reaching flag-defining instruction `(q . ti)`: `ti` tests register `tr`, `tr` is untouched in `(q, p)`,
+%% `ti` + `cc` prove `tr != 0`, AND `same-val-p` proves `tr == cur` at `p - 1` (handling peephole copy-propagation
+%% of `mov cur, tr; test tr, tr; jcc` with zero intervening labels or writes to `cur`/`tr`).
+xa_be_x64_leaf_nz_at_p(Code, P, Cc, TakenP, Cur) ->
+    Rf = xa_be_x64_leaf_reach_flag_any(Code, P),
+    Q = case al_truthy(Rf) of
+        true -> al_car(Rf);
+        false -> -1
+    end,
+    Ti = case al_truthy(Rf) of
+        true -> al_cdr(Rf);
+        false -> nil
+    end,
+    Tr = case (al_truthy(Ti) andalso al_pairp(al_cdr(Ti)) andalso is_number(al_nth(1, Ti))) of
+        true -> al_nth(1, Ti);
+        false -> nil
+    end,
+    case al_truthy(Tr) of
+        true ->
+            case al_truthy(xa_be_x64_leaf_no_write_in(Code, al_wrap((Q + 1)), P, Tr)) of
+                true ->
+                    case al_truthy(xa_be_x64_leaf_nz_branch_p(Ti, Cc, TakenP, Tr)) of
+                        true ->
+                            xa_be_x64_leaf_same_val_p(Code, al_wrap((P - 1)), Tr, Cur);
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
+%% True when `test-ins` immediately feeding branch condition `cc` (taken when `taken-p`, else fallthrough) proves
+%% full-width 64-bit `cur != 0`: ZF-producing zero tests for `ne`, `test r, r` / `cmp r, 0` for `s`, and `test r, r` /
+%% `cmp r, i32` for ordered nonzero bounds (`g` with c>=0, `ge` with c>=1, `l` with c<=0, `le` with c<=-1, `a`, `ae` with c!=0).
+xa_be_x64_leaf_nz_branch_p(TestIns, Cc, TakenP, Cur) ->
+    case (TestIns =:= nil orelse TestIns =:= []) of
+        true -> nil;
+        false ->
+            Ecc = case al_truthy(TakenP) of
+                true -> Cc;
+                false -> xa_be_x64_leaf_inv_cc(Cc)
+            end,
+            case (Ecc =:= "ne") of
+                true -> xa_be_x64_leaf_zero_test_p(TestIns, Cur);
+                false -> case (Ecc =:= "s") of
+                    true -> ((TestIns =:= [28, Cur, Cur]) orelse (TestIns =:= [10, Cur, 0]));
+                    false -> case al_truthy(xa_be_x64_leaf_in_p(Ecc, ["g", "ge", "l", "le", "a", "ae"])) of
+                        true -> C = case (TestIns =:= [28, Cur, Cur]) of
+                            true -> 0;
+                            false -> case ((is_list(TestIns) andalso TestIns =/= []) andalso
+                                (al_car(TestIns) =:= 10) andalso
+                                (al_nth(1, TestIns) =:= Cur) andalso
+                                al_truthy(xa_be_x64_leaf_i32_p(al_nth(2, TestIns)))) of
+                                true -> al_nth(2, TestIns);
+                                false -> nil
+                            end
+                        end,
+                        case (C =:= nil orelse C =:= []) of
+                            true -> nil;
+                            false -> case (Ecc =:= "g") of
+                                true -> (C >= 0);
+                                false -> case (Ecc =:= "ge") of
+                                    true -> (C >= 1);
+                                    false -> case (Ecc =:= "l") of
+                                        true -> (C =< 0);
+                                        false -> case (Ecc =:= "le") of
+                                            true -> (C =< -1);
+                                            false -> case (Ecc =:= "a") of
+                                                true -> true;
+                                                false -> case (Ecc =:= "ae") of
+                                                    true -> (not (C =:= 0));
+                                                    false -> nil
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end;
+                        false -> nil
+                    end
+                end
+            end
+    end.
+
 %% W1/W2 backward walk for the divisor of ONE MIR division under that division's own witness w (Section 3.4 (a)/(d)):
 %% starting just before index p with the divisor value in register cur, EVERY path must reach the proof w names and no
 %% other. W1 `('w1 . u)`: only a nonzero immediate materialization whose normalized word is u (copy links only); a zero
-%% test never satisfies W1 (Sol R2-H1). W2: only a zero test of the chain register whose nonzero edge leads to the
-%% division with zero intervening writes (the not-taken edge of an adjacent `test/cmp; je`, or the taken edge of an
-%% adjacent `test/cmp; jne`), never a constant. Copy links are `mov cur, src` and, ONLY under `('w2 . t)`, at most one
-%% `sar cur, 3` whose input carries a MIR low3-zero proof on every path (`xa-be-x64-leaf-zwalk` from the tagged entry
-%% registers zin): `test r, r; je bail; sar r, 3; div r` divides by zero for an unconstrained r = 1..7 (Neon R1 HIGH-1,
-%% Sol R2-H1). A path reaching the clone entry, the synthetic C-call edge, fails; seen guards revisited labels.
+%% test never satisfies W1 (Sol R2-H1). W2: only a zero or ordered nonzero test of the chain register (or a straight-line
+%% copy alias proved equal by `same-val-p`) whose nonzero edge leads to the division, never a constant. Copy links are
+%% `mov cur, src` and, ONLY under `('w2 . t)`, at most one `sar cur, 3` whose input carries a MIR low3-zero proof.
 xa_be_x64_leaf_wwalk(Code, Lbls, Preds, P, Cur, SarP, W, Zin, Seen, Fuel) ->
     case ((P < 0) orelse (Fuel =< 0)) of
         true -> nil;
@@ -2431,9 +2605,7 @@ xa_be_x64_leaf_wwalk(Code, Lbls, Preds, P, Cur, SarP, W, Zin, Seen, Fuel) ->
             end;
             false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [5, 6])) of
                 true -> case (al_truthy(xa_be_leaf_w2_p(W)) andalso
-                    (al_nth(1, Ins) =:= "e") andalso
-                    (P > 0) andalso
-                    al_truthy(xa_be_x64_leaf_zero_test_p(al_at(Code, al_wrap((P - 1))), Cur))) of
+                    al_truthy(xa_be_x64_leaf_nz_at_p(Code, P, al_nth(1, Ins), nil, Cur))) of
                     true -> true;
                     false ->
                         xa_be_x64_leaf_wwalk(
@@ -2508,8 +2680,8 @@ xa_be_x64_leaf_wwalk(Code, Lbls, Preds, P, Cur, SarP, W, Zin, Seen, Fuel) ->
     end.
 
 %% Every predecessor of a label (branches js, plus the fallthrough index fp when >= 0) must reach a witness: under W2 the
-%% taken edge of an adjacent zero test of cur and `jne` is one; a `je` edge into the label is rejected; every other edge
-%% (and, under W1, every zero-test edge) continues the walk.
+%% taken edge of a reaching nonzero test of cur (or straight-line copy alias) is one; a `je` edge testing `cur == 0` is
+%% rejected; every other edge (and, under W1, every zero-test edge) continues the walk.
 xa_be_x64_leaf_wpreds(Code, Lbls, Preds, Js, Fp, Cur, SarP, W, Zin, Seen, Fuel) ->
     case (Js =:= nil orelse Js =:= []) of
         true -> case (Fp >= 0) of
@@ -2518,14 +2690,22 @@ xa_be_x64_leaf_wpreds(Code, Lbls, Preds, Js, Fp, Cur, SarP, W, Zin, Seen, Fuel) 
         end;
         false -> J = al_car(Js),
         B = al_at(Code, J),
+        Rf = case al_truthy(xa_be_x64_leaf_in_p(al_car(B), [5, 6])) of
+            true -> xa_be_x64_leaf_reach_flag_any(Code, J);
+            false -> nil
+        end,
+        Ti = case al_truthy(Rf) of
+            true -> al_cdr(Rf);
+            false -> nil
+        end,
         case al_truthy(case (al_truthy(xa_be_leaf_w2_p(W)) andalso
             al_truthy(xa_be_x64_leaf_in_p(al_car(B), [5, 6])) andalso
-            (al_nth(1, B) =:= "ne") andalso
-            (J > 0) andalso
-            al_truthy(xa_be_x64_leaf_zero_test_p(al_at(Code, al_wrap((J - 1))), Cur))) of
+            al_truthy(xa_be_x64_leaf_nz_at_p(Code, J, al_nth(1, B), true, Cur))) of
             true -> true;
             false ->
-                case (not (al_truthy(xa_be_x64_leaf_in_p(al_car(B), [5, 6])) andalso (al_nth(1, B) =:= "e"))) of
+                case (not (al_truthy(xa_be_x64_leaf_in_p(al_car(B), [5, 6])) andalso
+                    (al_nth(1, B) =:= "e") andalso
+                    ((Ti =:= nil orelse Ti =:= []) orelse al_truthy(xa_be_x64_leaf_zero_test_p(Ti, Cur))))) of
                     true ->
                         xa_be_x64_leaf_wwalk(Code, Lbls, Preds, al_wrap((J - 1)), Cur, SarP, W, Zin, Seen, Fuel);
                     false -> nil
@@ -2579,9 +2759,8 @@ xa_be_x64_leaf_zwalk(Code, Preds, P, R, Zin, Seen, Fuel) ->
             end;
             false -> case (not al_truthy(xa_be_x64_leaf_writes_p(Ins, R))) of
                 true -> xa_be_x64_leaf_zwalk(Code, Preds, al_wrap((P - 1)), R, Zin, Seen, al_wrap((Fuel - 1)));
-                false -> case (not (al_nth(1, Ins) =:= R)) of
-                    true -> nil;
-                    false -> xa_be_x64_leaf_zdef(
+                false -> case ((Op =:= 76) andalso (al_nth(2, Ins) =:= R)) of
+                    true -> xa_be_x64_leaf_zdef(
                         Code,
                         Preds,
                         al_wrap((P - 1)),
@@ -2592,7 +2771,22 @@ xa_be_x64_leaf_zwalk(Code, Preds, P, R, Zin, Seen, Fuel) ->
                         Seen,
                         al_wrap((Fuel - 1)),
                         (Fuel bsr 1)
-                    )
+                    );
+                    false -> case (not (al_nth(1, Ins) =:= R)) of
+                        true -> nil;
+                        false -> xa_be_x64_leaf_zdef(
+                            Code,
+                            Preds,
+                            al_wrap((P - 1)),
+                            Ins,
+                            Op,
+                            R,
+                            Zin,
+                            Seen,
+                            al_wrap((Fuel - 1)),
+                            (Fuel bsr 1)
+                        )
+                    end
                 end
             end
         end
@@ -2667,17 +2861,24 @@ xa_be_x64_leaf_zdef(Code, Preds, Q, Ins, Op, R, Zin, Seen, F1, H) ->
                                                 xa_be_x64_leaf_zwalk(Code, Preds, Q, A, Zin, Seen, H);
                                             false -> nil
                                         end;
-                                        false -> case (Op =:= 14) of
-                                            true -> case is_number(al_nth(3, Ins)) of
+                                        false -> case (Op =:= 76) of
+                                            true -> case al_truthy(xa_be_x64_leaf_zwalk(Code, Preds, Q, R, Zin, Seen, H)) of
                                                 true ->
-                                                    case (al_mod(al_nth(3, Ins), 8) == 0) of
-                                                        true ->
-                                                            xa_be_x64_leaf_zwalk(Code, Preds, Q, A, Zin, Seen, F1);
-                                                        false -> nil
-                                                    end;
+                                                    xa_be_x64_leaf_zwalk(Code, Preds, Q, al_nth(3, Ins), Zin, Seen, H);
                                                 false -> nil
                                             end;
-                                            false -> nil
+                                            false -> case (Op =:= 14) of
+                                                true -> case is_number(al_nth(3, Ins)) of
+                                                    true ->
+                                                        case (al_mod(al_nth(3, Ins), 8) == 0) of
+                                                            true ->
+                                                                xa_be_x64_leaf_zwalk(Code, Preds, Q, A, Zin, Seen, F1);
+                                                            false -> nil
+                                                        end;
+                                                    false -> nil
+                                                end;
+                                                false -> nil
+                                            end
                                         end
                                     end
                                 end

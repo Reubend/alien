@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 80 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 89 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1395,15 +1395,265 @@ function xaBeA64LeafGprP(x) {
   return (numberp(x) && (al_bool((x >= 0n)) && al_bool((x <= 30n))));
 }
 
+/** Inverse AArch64 condition code ("" for unknown). */
+function xaBeA64LeafInvCc(cc) {
+  if (al_equal(cc, "eq")) {
+    return "ne";
+  } else if (al_equal(cc, "ne")) {
+    return "eq";
+  } else if (al_equal(cc, "gt")) {
+    return "le";
+  } else if (al_equal(cc, "le")) {
+    return "gt";
+  } else if (al_equal(cc, "ge")) {
+    return "lt";
+  } else if (al_equal(cc, "lt")) {
+    return "ge";
+  } else if (al_equal(cc, "hi")) {
+    return "ls";
+  } else if (al_equal(cc, "ls")) {
+    return "hi";
+  } else if (al_equal(cc, "hs")) {
+    return "lo";
+  } else if (al_equal(cc, "lo")) {
+    return "hs";
+  } else if (al_equal(cc, "cs")) {
+    return "cc";
+  } else if (al_equal(cc, "cc")) {
+    return "cs";
+  } else {
+    return "";
+  }
+}
+
+/**
+ * True when AArch64 ordinary GPRs a and b (x0..x30, never reg 31 SP/XZR) hold the same value just after index p:
+ * equal, or a straight-line `mov-rr a b` / `mov-rr b a` reached with zero intervening labels or writes to either.
+ */
+function xaBeA64LeafSameValP(code, p, a, b) {
+  if ((!(al_truthy(xaBeA64LeafGprP(a)) && al_truthy(xaBeA64LeafGprP(b))))) {
+    return null;
+  } else if (al_equal(a, b)) {
+    return true;
+  } else if ((p < 0n)) {
+    return null;
+  } else {
+    const ins = al_vec_ref(code, p);
+    if (al_eq(head(ins), sym("lbl"))) {
+      return null;
+    } else if ((al_equal(ins, [sym("mov-rr"), a, b]) || al_equal(ins, [sym("mov-rr"), b, a]))) {
+      return true;
+    } else if ((al_truthy(xaBeA64LeafWritesP(ins, a)) || al_truthy(xaBeA64LeafWritesP(ins, b)))) {
+      return null;
+    } else {
+      return xaBeA64LeafSameValP(code, al_wrap((p - 1n)), a, b);
+    }
+  }
+}
+
+/** True when no instruction in index range [lo, hi) writes AArch64 GPR r. */
+function xaBeA64LeafNoWriteIn(code, lo, hi, r) {
+  if ((lo >= hi)) {
+    return true;
+  } else if (al_truthy(xaBeA64LeafWritesP(al_vec_ref(code, lo), r))) {
+    return null;
+  } else {
+    return xaBeA64LeafNoWriteIn(code, al_wrap((lo + 1n)), hi, r);
+  }
+}
+
+/**
+ * Reaching straight-line NZCV-defining instruction `(q . ins)` strictly before index p with ZERO intervening labels,
+ * branches, or NZCV writers, or nil.
+ */
+function xaBeA64LeafReachNzcvAny(code, p) {
+  return xaBeA64LeafRnaLoop(code, al_wrap((p - 1n)));
+}
+
+function xaBeA64LeafRnaLoop(code, q) {
+  if ((q < 0n)) {
+    return null;
+  } else {
+    const ins = al_vec_ref(code, q);
+    const op = head(ins);
+    if ((al_eq(op, sym("lbl")) ||
+      al_eq(op, sym("ret")) ||
+      (!(xaBeLeafMirBrLbl(ins, "aarch64") === null)))) {
+      return null;
+    } else if (al_truthy(xaBeA64LeafNzcvMayWriteP(ins))) {
+      return cons(q, ins);
+    } else {
+      return xaBeA64LeafRnaLoop(code, al_wrap((q - 1n)));
+    }
+  }
+}
+
+/** True when 4-bit NZCV immediate `nzcv` (N=8, Z=4, C=2, V=1) satisfies AArch64 condition code `cc`. */
+function xaBeA64LeafNzcvSatP(nzcv, cc) {
+  const n = al_bool((!((nzcv & 8n) === 0n)));
+  const z = al_bool((!((nzcv & 4n) === 0n)));
+  const c = al_bool((!((nzcv & 2n) === 0n)));
+  const v = al_bool((!((nzcv & 1n) === 0n)));
+  if (al_equal(cc, "eq")) {
+    return z;
+  } else if (al_equal(cc, "ne")) {
+    return al_bool((!al_truthy(z)));
+  } else if (al_equal(cc, "le")) {
+    return (al_truthy(z) ? z : al_bool((!(al_eq(n, v)))));
+  } else if (al_equal(cc, "gt")) {
+    return (al_bool((!al_truthy(z))) && al_eq(n, v));
+  } else if (al_equal(cc, "lt")) {
+    return al_bool((!(al_eq(n, v))));
+  } else if (al_equal(cc, "ge")) {
+    return al_eq(n, v);
+  } else if (al_equal(cc, "ls")) {
+    return ((!al_truthy(c)) ? true : z);
+  } else if (al_equal(cc, "hi")) {
+    return (al_truthy(c) ? al_bool((!al_truthy(z))) : null);
+  } else if ((al_equal(cc, "lo") || al_equal(cc, "cc"))) {
+    return al_bool((!al_truthy(c)));
+  } else if ((al_equal(cc, "hs") || al_equal(cc, "cs"))) {
+    return c;
+  } else {
+    return null;
+  }
+}
+
+/** Extract the tested ordinary GPR (x0..x30, never reg 31 SP/XZR) of an AArch64 compare instruction `ti` (or nil). */
+function xaBeA64LeafCmpReg(ti) {
+  const op = (pairp(ti) ? head(ti) : null);
+  const r = (al_truthy(xaBeX64LeafInP(op, [sym("cmp-i"), sym("cmp-i12"), sym("cmn-i"), sym("cmn-i12"), sym("ccmp-i")])) ? nth(1n, ti) : ((al_eq(op, sym("cmp-r")) && al_equal(nth(2n, ti), 31n)) ? nth(1n, ti) : ((al_eq(op, sym("cmp-r")) && al_equal(nth(1n, ti), 31n)) ? nth(2n, ti) : null)));
+  if (al_truthy(xaBeA64LeafGprP(r))) {
+    return r;
+  } else {
+    return null;
+  }
+}
+
+/**
+ * True when reaching NZCV chain ending before `p` under condition `cc` (satisfied when `taken-p`, else falsified)
+ * proves 64-bit `cur != 0` at `p`: handles direct `cmp-i`/`cmn-i`/`cmp-r xzr` (with straight-line copy alias via
+ * `same-val-p`) AND peephole-fused `ccmp-i` chains (`cmp x0, #0; ccmp x1, #0, #4, gt; b.le exit` -> on fallthrough,
+ * `nzcv=4` satisfies `"le"`, proving BOTH `x1 > 0` AND `gt` held on `cmp x0, #0` -> `x0 > 0`).
+ */
+function xaBeA64LeafNzAtP(code, p, cc, takenP, cur, fuel) {
+  if ((fuel <= 0n)) {
+    return null;
+  } else {
+    const rf = xaBeA64LeafReachNzcvAny(code, p);
+    const q = (al_truthy(rf) ? head(rf) : -1n);
+    const ti = (al_truthy(rf) ? tail(rf) : null);
+    const op = (al_truthy(ti) ? head(ti) : null);
+    if ((ti === null)) {
+      return null;
+    } else if ((al_eq(op, sym("ccmp-i")) &&
+      (xaListLen(ti) === 5n) &&
+      al_truthy(xaBeA64LeafGprP(nth(1n, ti))) &&
+      numberp(nth(2n, ti)) &&
+      (nth(2n, ti) >= 0n) &&
+      (nth(2n, ti) <= 31n) &&
+      numberp(nth(3n, ti)) &&
+      (nth(3n, ti) >= 0n) &&
+      (nth(3n, ti) <= 15n) &&
+      stringp(nth(4n, ti)))) {
+      const r2 = nth(1n, ti);
+      const imm2 = nth(2n, ti);
+      const nzcv = nth(3n, ti);
+      const cc1 = nth(4n, ti);
+      const sat = xaBeA64LeafNzcvSatP(nzcv, cc);
+      if ((al_truthy(xaBeX64LeafInP(cc, ["eq", "ne", "le", "gt", "lt", "ge", "ls", "hi", "lo", "cc", "hs", "cs"])) &&
+        al_eq(sat, al_bool((!al_truthy(takenP)))))) {
+        return al_or(
+          (
+            al_truthy(xaBeA64LeafNoWriteIn(code, al_wrap((q + 1n)), p, r2))
+              ? (
+                al_truthy(xaBeA64LeafNzBcondP([sym("cmp-i"), r2, imm2], cc, takenP, r2))
+                  ? xaBeA64LeafSameValP(code, al_wrap((p - 1n)), r2, cur)
+                  : null
+              )
+              : null
+          ),
+          () => (
+            al_truthy(xaBeA64LeafNoWriteIn(code, al_wrap((q + 1n)), p, cur))
+              ? xaBeA64LeafNzAtP(code, q, cc1, true, cur, al_wrap((fuel - 1n)))
+              : null
+          )
+        );
+      } else {
+        return null;
+      }
+    } else {
+      const tr = xaBeA64LeafCmpReg(ti);
+      return (
+        al_truthy(tr)
+          ? (
+            al_truthy(xaBeA64LeafNoWriteIn(code, al_wrap((q + 1n)), p, tr))
+              ? (
+                al_truthy(xaBeA64LeafNzBcondP(ti, cc, takenP, tr))
+                  ? xaBeA64LeafSameValP(code, al_wrap((p - 1n)), tr, cur)
+                  : null
+              )
+              : null
+          )
+          : null
+      );
+    }
+  }
+}
+
+/**
+ * True when AArch64 `test-ins` feeding `bcond cc` (taken when `taken-p`, else fallthrough) proves 64-bit `cur != 0`:
+ * `cmp-i`/`cmp-i12`/`cmp-r cur xzr`, `cmn-i`/`cmn-i12` (comparing against negative immediate), or `cmp-r xzr cur`.
+ */
+function xaBeA64LeafNzBcondP(testIns, cc, takenP, cur) {
+  if ((testIns === null)) {
+    return null;
+  } else {
+    const ecc = (al_truthy(takenP) ? cc : xaBeA64LeafInvCc(cc));
+    const op = head(testIns);
+    if (((al_eq(op, sym("cmp-i")) &&
+        al_equal(nth(1n, testIns), cur) &&
+        numberp(nth(2n, testIns)) &&
+        (nth(2n, testIns) >= 0n) &&
+        (nth(2n, testIns) <= 4095n)) ||
+      (al_eq(op, sym("cmp-i12")) &&
+        al_equal(nth(1n, testIns), cur) &&
+        numberp(nth(2n, testIns)) &&
+        (nth(2n, testIns) >= 1n) &&
+        (nth(2n, testIns) <= 4095n)) ||
+      (al_eq(op, sym("cmp-r")) && al_equal(nth(1n, testIns), cur) && al_equal(nth(2n, testIns), 31n)))) {
+      const c = (al_eq(op, sym("cmp-r")) ? 0n : (al_eq(op, sym("cmp-i12")) ? al_wrap((nth(2n, testIns) * 4096n)) : nth(2n, testIns)));
+      if (al_equal(ecc, "ne")) {
+        return al_bool((c === 0n));
+      } else if ((al_equal(ecc, "gt") || al_equal(ecc, "hi"))) {
+        return al_bool((c >= 0n));
+      } else if ((al_equal(ecc, "ge") || al_equal(ecc, "hs") || al_equal(ecc, "cs"))) {
+        return al_bool((c >= 1n));
+      } else if (al_equal(ecc, "lt")) {
+        return al_bool((c === 0n));
+      } else {
+        return null;
+      }
+    } else if ((al_truthy(xaBeX64LeafInP(op, [sym("cmn-i"), sym("cmn-i12")])) &&
+      al_equal(nth(1n, testIns), cur) &&
+      numberp(nth(2n, testIns)) &&
+      (nth(2n, testIns) >= 1n) &&
+      (nth(2n, testIns) <= 4095n))) {
+      return (al_equal(ecc, "le") || al_equal(ecc, "lt"));
+    } else if ((al_eq(op, sym("cmp-r")) && al_equal(nth(1n, testIns), 31n) && al_equal(nth(2n, testIns), cur))) {
+      return xaBeX64LeafInP(ecc, ["ne", "gt", "lt", "lo", "cc"]);
+    } else {
+      return null;
+    }
+  }
+}
+
 /**
  * W1/W2 backward walk for the divisor of ONE AArch64 MIR division under that division's own witness w (Section 3.4
  * (a)/(d); Sol R2-H1). W1 `('w1 . u)`: every path must reach a materialization whose exact 64-bit word is u (a
  * `movz`/`movn` + `movk` chain or an `orr` bitmask with xzr; copy links only), never a zero test. W2: every path must
- * reach a zero test whose nonzero edge leads to the division (the not-taken edge of `cbz cur` / adjacent
- * `cmp cur, #0; b.eq`, the taken edge of `cbnz cur` / adjacent `cmp cur, #0; b.ne`), never a constant. Copy links are
- * `mov-rr` and, ONLY under `('w2 . t)`, at most one `asr #3` = `sbfm cur, s, 3, 63` whose input s carries a MIR
- * low3-zero proof on every path (`xa-be-a64-leaf-zwalk` from the tagged entry registers zin): `cbz x1, bail;
- * asr x2, x1, #3; udiv x0, x0, x2` silently divides by zero for an unconstrained x1 = 1..7.
+ * reach a zero or ordered nonzero test whose nonzero edge leads to the division (`cbz`/`cbnz`, `tbz`/`tbnz` bit 63,
+ * or reaching `cmp-i`/`cmn-i`/`cmp-r xzr`/`ccmp-i` chain + `bcond`, with straight-line copy alias), never a constant.
  */
 function xaBeA64LeafWwalk(code, preds, p, cur, sarP, w, zin, seen, fuel) {
   if (((p < 0n) || (fuel <= 0n))) {
@@ -1420,13 +1670,18 @@ function xaBeA64LeafWwalk(code, preds, p, cur, sarP, w, zin, seen, fuel) {
       } else {
         return xaBeA64LeafWpreds(code, preds, (preds.has(l) ? (preds.get(l) ?? null) : null), xaBeLeafMirFallPred(code, p, "aarch64"), cur, sarP, w, zin, mapPut(seen, l, true), al_wrap((fuel - 1n)));
       }
-    } else if ((al_truthy(xaBeLeafW2P(w)) && al_eq(op, sym("cbz")) && al_equal(nth(1n, ins), cur))) {
+    } else if ((al_truthy(xaBeLeafW2P(w)) &&
+      al_eq(op, sym("cbz")) &&
+      al_truthy(xaBeA64LeafSameValP(code, al_wrap((p - 1n)), nth(1n, ins), cur)))) {
+      return true;
+    } else if ((al_truthy(xaBeLeafW2P(w)) &&
+      al_eq(op, sym("tbz")) &&
+      al_equal(nth(2n, ins), 63n) &&
+      al_truthy(xaBeA64LeafSameValP(code, al_wrap((p - 1n)), nth(1n, ins), cur)))) {
       return true;
     } else if ((al_truthy(xaBeLeafW2P(w)) &&
       al_eq(op, sym("bcond")) &&
-      al_equal(nth(1n, ins), "eq") &&
-      (p > 0n) &&
-      al_equal(al_vec_ref(code, al_wrap((p - 1n))), [sym("cmp-i"), cur, 0n]))) {
+      al_truthy(xaBeA64LeafNzAtP(code, p, nth(1n, ins), null, cur, 8n)))) {
       return true;
     } else if ((al_eq(op, sym("cbnz")) && al_equal(nth(1n, ins), cur))) {
       return null;
@@ -1453,9 +1708,9 @@ function xaBeA64LeafWwalk(code, preds, p, cur, sarP, w, zin, seen, fuel) {
 }
 
 /**
- * Every predecessor of a label must reach a witness: under W2 a `cbnz cur` or adjacent `cmp cur, #0; b.ne` edge is one;
- * a `cbz cur` or `b.eq` edge into the label is rejected; other branches (and, under W1, every zero-test edge) and the
- * fallthrough continue the walk.
+ * Every predecessor of a label must reach a witness: under W2 a `cbnz cur`, `tbnz cur #63`, or reaching nonzero
+ * `bcond` / `ccmp-i` chain edge is one; a `cbz cur` or zero-test `b.eq` edge into the label is rejected; other
+ * branches (and, under W1, every zero-test edge) and the fallthrough continue the walk.
  */
 function xaBeA64LeafWpreds(code, preds, js, fp, cur, sarP, w, zin, seen, fuel) {
   if ((js === null)) {
@@ -1467,12 +1722,23 @@ function xaBeA64LeafWpreds(code, preds, js, fp, cur, sarP, w, zin, seen, fuel) {
   } else {
     const j = head(js);
     const b = al_vec_ref(code, j);
+    const rf = (al_eq(head(b), sym("bcond")) ? xaBeA64LeafReachNzcvAny(code, j) : null);
+    const ti = (al_truthy(rf) ? tail(rf) : null);
     return (
-      al_truthy(((al_truthy(xaBeLeafW2P(w)) && al_eq(head(b), sym("cbnz")) && al_equal(nth(1n, b), cur)) ? true : ((al_truthy(xaBeLeafW2P(w)) &&
+      al_truthy(((al_truthy(xaBeLeafW2P(w)) &&
+        al_eq(head(b), sym("cbnz")) &&
+        al_truthy(xaBeA64LeafSameValP(code, al_wrap((j - 1n)), nth(1n, b), cur))) ? true : ((al_truthy(xaBeLeafW2P(w)) &&
+        al_eq(head(b), sym("tbnz")) &&
+        al_equal(nth(2n, b), 63n) &&
+        al_truthy(xaBeA64LeafSameValP(code, al_wrap((j - 1n)), nth(1n, b), cur))) ? true : ((al_truthy(xaBeLeafW2P(w)) &&
         al_eq(head(b), sym("bcond")) &&
-        al_equal(nth(1n, b), "ne") &&
-        (j > 0n) &&
-        al_equal(al_vec_ref(code, al_wrap((j - 1n))), [sym("cmp-i"), cur, 0n])) ? true : ((al_eq(head(b), sym("cbz")) && al_equal(nth(1n, b), cur)) ? null : ((al_eq(head(b), sym("bcond")) && al_equal(nth(1n, b), "eq")) ? null : xaBeA64LeafWwalk(code, preds, al_wrap((j - 1n)), cur, sarP, w, zin, seen, fuel))))))
+        al_truthy(xaBeA64LeafNzAtP(code, j, nth(1n, b), true, cur, 8n))) ? true : ((al_eq(head(b), sym("cbz")) && al_equal(nth(1n, b), cur)) ? null : ((al_eq(head(b), sym("bcond")) &&
+        al_equal(nth(1n, b), "eq") &&
+        ((ti === null) ||
+          al_eq(head(ti), sym("ccmp-i")) ||
+          al_equal(ti, [sym("cmp-i"), cur, 0n]) ||
+          al_equal(ti, [sym("cmp-r"), cur, 31n]) ||
+          al_equal(ti, [sym("cmp-r"), 31n, cur]))) ? null : xaBeA64LeafWwalk(code, preds, al_wrap((j - 1n)), cur, sarP, w, zin, seen, fuel)))))))
         ? xaBeA64LeafWpreds(code, preds, tail(js), fp, cur, sarP, w, zin, seen, fuel)
         : null
     );
@@ -1584,6 +1850,12 @@ function xaBeA64LeafZdef(code, preds, p, ins, op, r, zin, seen, f1, h) {
     return (
       al_truthy(xaBeA64LeafZwalk(code, preds, q, a, zin, seen, h))
         ? xaBeA64LeafZwalk(code, preds, q, b, zin, seen, h)
+        : null
+    );
+  } else if (al_eq(op, sym("csel"))) {
+    return (
+      al_truthy((al_equal(a, 31n) ? true : xaBeA64LeafZwalk(code, preds, q, a, zin, seen, h)))
+        ? (al_equal(b, 31n) ? true : xaBeA64LeafZwalk(code, preds, q, b, zin, seen, h))
         : null
     );
   } else if (al_truthy(xaBeX64LeafInP(op, [sym("add-r-lsl"), sym("sub-r-lsl"), sym("orr-r-lsl"), sym("eor-r-lsl")]))) {
@@ -2265,9 +2537,9 @@ function xaBeA64LeafUCompile(lfn, flbl, cSym, raTgt) {
 }
 
 /**
- * Clone + independent MIR checks (prefix classification for Tier 2, each division matched by its identity tag to the
- * validator's per-division witness record in wits, with the tagged entry registers fixr seeding the low3-zero proof):
- * `#(body tier used-cs spill h stk-desc)` with every division identity tag stripped for encoding, or nil.
+ * Clone + independent MIR checks: division witness proof FIRST (proving zero divide-by-zero), then prefix
+ * classification for Tier 2 (verified non-trapping sdiv/udiv stay replayable in PRE).
+ * Returns `#(body tier used-cs spill h stk-desc div-ok)` with every division identity tag stripped, or nil.
  */
 function xaBeA64LeafUCloneCheckedEx(irH, flbl, cSym, fixr, ngpr, nfpr, retTy, csP, memP, spillP, wits) {
   const ir = (pairp(irH) ? head(irH) : null);
@@ -2277,18 +2549,28 @@ function xaBeA64LeafUCloneCheckedEx(irH, flbl, cSym, fixr, ngpr, nfpr, retTy, cs
       ? null
       : xaBeA64LeafCloneUEx(ir, flbl, cSym, fixr, ngpr, nfpr, retTy, csP, memP, spillP, homes)
   );
-  if (((!(r === null)) &&
+  const divOk = ((!(r === null)) ? xaBeA64LeafDivOkP(al_vec_ref(r, 0n), wits, fixr) : null);
+  if ((al_truthy(divOk) &&
     (pairp(homes) ||
       (al_vec_ref(r, 1n) === 1n) ||
-      al_truthy(xaBeLeafPrefixOkP(xaAirListToVec(al_vec_ref(r, 0n)), "aarch64", xaBeLeafBailLbl(cSym)))) &&
-    al_truthy(xaBeA64LeafDivOkP(al_vec_ref(r, 0n), wits, fixr)))) {
+      al_truthy(xaBeLeafPrefixOkEx2P(
+        xaAirListToVec(al_vec_ref(r, 0n)),
+        "aarch64",
+        xaBeLeafBailLbl(cSym),
+        null,
+        -256n,
+        0n,
+        null,
+        true
+      ))))) {
     return [
       xaBeLeafStripDivTags(al_vec_ref(r, 0n), null),
       al_vec_ref(r, 1n),
       al_vec_ref(r, 2n),
       al_vec_ref(r, 3n),
       al_vec_ref(r, 4n),
-      homes
+      homes,
+      true
     ];
   } else {
     return null;
@@ -2339,11 +2621,12 @@ function xaBeA64LeafUTryTd(d, flbl, idx, td) {
   const hasStkP = (al_truthy(ok) ? xaBeLeafClsHasStackP(clsList) : null);
   const u = (
     (al_truthy(ok) && ((!al_truthy(hasStkP)) || (xaListLen(ps) <= 10n)))
-      ? xaBeLeafUnboxAirWitsMod(
+      ? xaBeLeafUnboxAirWitsModData(
         head(hit),
         (al_truthy(xaBeLeafFnHasCallsP(head(hit))) ? xaBeLeafIdxFnMap(idx) : null),
         ps,
-        rt
+        rt,
+        xaBeLeafIdxModData(idx)
       )
       : null
   );
@@ -2420,6 +2703,7 @@ function xaBeA64LeafUAssemble(cSym, ps, r, tags, stkCls) {
   );
   const flo = al_wrap((0n - xaBeLeafDescN(desc)));
   const fhi = al_wrap((0n - al_wrap((csBytes + al_wrap((8n * ns))))));
+  const divOk = ((al_len(r) > 6n) ? al_vec_ref(r, 6n) : null);
   const stkOk = (
     (!al_truthy(hasStkP))
       ? true
@@ -2427,14 +2711,15 @@ function xaBeA64LeafUAssemble(cSym, ps, r, tags, stkCls) {
         al_truthy(xaBeLeafDescFramedP(desc))
           ? (
             al_truthy(xaBeLeafStkDescMatchesClsP(stkDesc, stkCls, tags))
-              ? xaBeLeafPrefixOkExP(
+              ? xaBeLeafPrefixOkEx2P(
                 xaAirListToVec(body1),
                 "aarch64",
                 (al_truthy(rawP) ? xaBeLeafBailLbl(cSym) : null),
                 stkDesc,
                 flo,
                 fhi,
-                null
+                null,
+                divOk
               )
               : null
           )

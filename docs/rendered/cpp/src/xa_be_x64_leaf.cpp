@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 222 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 223 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2088,15 +2088,31 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 /// Emit the export-c trampolines of an x86-64 relocatable object for target td: on x86-64 Linux --lib objects every
 /// qualifying export gets the TC-free leaf entry in front of its general trampoline, and non-Win64 objects share
 /// outlined cold TC save/restore and `gs:` restore helpers across exports.
-[[nodiscard]] AlVal xa_be_x64_emit_export_c_tramps_td(auto exps, auto lib_pfx, auto td, auto fn_lbl_map, auto lib_p, auto funcs, auto irs) {
+[[nodiscard]] AlVal xa_be_x64_emit_export_c_tramps_td_data(auto exps, auto lib_pfx, auto td, auto fn_lbl_map, auto lib_p, auto funcs, auto irs, auto mod_data) {
   const auto out_p = (al_is_pair(exps) && (!((!al_is_null(td)) && al_truthy(xa_tgt_win64_abi_p(td)))));
+  const auto idx0 = al_if((al_truthy(lib_p) && al_truthy(xa_be_x64_leaf_target_p(td))), [&]() { return xa_be_x64_leaf_index(funcs, irs, AlMap{}); }, [&]() { return nullptr; });
+  const auto md = al_if((al_truthy(idx0) && al_is_pair(mod_data)), [&]() { return xa_be_leaf_mod_data_pack(mod_data); }, [&]() { return nullptr; });
+  const auto idx = al_if((al_truthy(idx0) && al_truthy(md)), [&]() { return al_put(idx0, al_sym("xa-leaf-mod-data"), md); }, [&]() { return idx0; });
   return xa_be_x64_emit_export_c_tramps_loop_opt(
     exps,
     lib_pfx,
     td,
     fn_lbl_map,
-    al_if((al_truthy(lib_p) && al_truthy(xa_be_x64_leaf_target_p(td))), [&]() { return xa_be_x64_leaf_index(funcs, irs, AlMap{}); }, [&]() { return nullptr; }),
+    idx,
     out_p,
+    nullptr
+  );
+}
+
+[[nodiscard]] AlVal xa_be_x64_emit_export_c_tramps_td(auto exps, auto lib_pfx, auto td, auto fn_lbl_map, auto lib_p, auto funcs, auto irs) {
+  return xa_be_x64_emit_export_c_tramps_td_data(
+    exps,
+    lib_pfx,
+    td,
+    fn_lbl_map,
+    lib_p,
+    funcs,
+    irs,
     nullptr
   );
 }

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 116 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 146 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -131,6 +131,13 @@ func alPut(m any, k, v any) any {
 	return m
 }
 func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
+func alDel(m any, k any) map[any]any {
+	mp, ok := m.(map[any]any)
+	if !ok { panic("map-del: expected map") }
+	out := make(map[any]any, len(mp))
+	for mk, mv := range mp { if mk != k { out[mk] = mv } }
+	return out
+}
 
 // Block record of the replay state: `(name params insts term attrs)` with insts a list.
 func xaBeLeafRbMk(name any, params any, insts any, term any, attrs any) any {
@@ -190,11 +197,13 @@ func xaBeLeafRwBlksOf(blks any, b any, nb any, order any, m any) any {
 	}
 }
 
-// Initial replay state `ref := fn-pre` for C parameters cps (FFI descriptors) and C return type cret.
-func xaBeLeafRwOfFn(fn any, cps any, cret any) any {
+// Initial replay state `ref := fn-pre` for C parameters cps (FFI descriptors), C return type cret, and optional
+// immutable module BigInt map `bigs` (`sym -> exact-int` outside 61-bit fixnum range). Maintains exact incremental
+// indexes (`defm`, `uc`, `useb`, `pc`, `preds`) across all block mutations so def/use/pred lookups stay O(1).
+func xaBeLeafRwOfFnEx(fn any, cps any, cret any, bigs any) any {
 	blks := xaAirFnBlocks(fn)
 	ob := xaBeLeafRwBlksOf(blks, 0, xaAirVNblks(blks), nil, map[any]any{})
-	return xaBeLeafIvPuts(
+	r0 := xaBeLeafIvPuts(
 		map[any]any{},
 		[]any{
 			"name",
@@ -219,6 +228,22 @@ func xaBeLeafRwOfFn(fn any, cps any, cret any) any {
 			map[any]any{},
 			"nz",
 			map[any]any{},
+			"bigs",
+			func() any { if mapp(bigs) { return bigs }; return map[any]any{} }(),
+			"defm",
+			map[any]any{},
+			"uc",
+			map[any]any{},
+			"useb",
+			map[any]any{},
+			"pc",
+			map[any]any{},
+			"preds",
+			map[any]any{},
+			"tch",
+			nil,
+			"tch-stale",
+			nil,
 			"log",
 			nil,
 			"an",
@@ -235,6 +260,145 @@ func xaBeLeafRwOfFn(fn any, cps any, cret any) any {
 			0,
 		},
 	)
+	return xaBeLeafRwIdxInit(r0, alHead(ob))
+}
+
+// Populate incremental def/use/pred indexes across initial block list ns in O(N).
+func xaBeLeafRwIdxInit(ref any, ns any) any {
+	if (ns == nil) {
+		return ref
+	} else {
+		return xaBeLeafRwIdxInit(xaBeLeafRwIdxBlkDelta(ref, xaBeLeafRwBlk(ref, alHead(ns)), 1), alTail(ns))
+	}
+}
+
+// Incremental index helpers: update `uc`/`useb` for one var use, operand lists, instructions, `defm`, and `pc`/`preds`.
+func xaBeLeafRwIdxUop(st any, bn any, nm any, d any) any {
+	uc := alHead(st)
+	ub := alTail(st)
+	c := alWrap((func() any { if alHas(uc, nm) { return alGet(uc, nm) }; return 0 }() + d))
+	uc1 := func() any { if (c > 0) { return alPut(uc, nm, c) }; return alDel(uc, nm) }()
+	bm := func() any { if alHas(ub, nm) { return alGet(ub, nm) }; return map[any]any{} }()
+	bc := alWrap((func() any { if alHas(bm, bn) { return alGet(bm, bn) }; return 0 }() + d))
+	bm1 := func() any { if (bc > 0) { return alPut(bm, bn, bc) }; return alDel(bm, bn) }()
+	ub1 := func() any { if (alLen(bm1) > 0) { return alPut(ub, nm, bm1) }; return alDel(ub, nm) }()
+	return alCons(uc1, ub1)
+}
+
+func xaBeLeafRwIdxOps(st any, bn any, os any, d any) any {
+	if (os == nil) {
+		return st
+	} else if (!pairp(alHead(os))) {
+		return xaBeLeafRwIdxOps(st, bn, alTail(os), d)
+	} else if (alEq(alHead(alHead(os)), alSym("var")) && stringp(nth(1, alHead(os)))) {
+		return xaBeLeafRwIdxOps(xaBeLeafRwIdxUop(st, bn, nth(1, alHead(os)), d), bn, alTail(os), d)
+	} else if alEq(alHead(alHead(os)), alSym("blk-ref")) {
+		return xaBeLeafRwIdxOps(st, bn, xaAppendFast(nth(2, alHead(os)), alTail(os)), d)
+	} else if alEq(alHead(alHead(os)), alSym("sw-arm")) {
+		return xaBeLeafRwIdxOps(st, bn, xaAppendFast(alTail(alTail(alHead(os))), alTail(os)), d)
+	} else {
+		return xaBeLeafRwIdxOps(st, bn, alTail(os), d)
+	}
+}
+
+func xaBeLeafRwIdxInstsU(st any, bn any, is any, d any) any {
+	if (is == nil) {
+		return st
+	} else {
+		return xaBeLeafRwIdxInstsU(xaBeLeafRwIdxOps(st, bn, xaAirInstArgs(alHead(is)), d), bn, alTail(is), d)
+	}
+}
+
+func xaBeLeafRwIdxDefsPs(dm any, bn any, ps any, addP any) any {
+	if (ps == nil) {
+		return dm
+	} else {
+		nm := alHead(alHead(ps))
+		return xaBeLeafRwIdxDefsPs(
+			func() any { if alTruthy(addP) { return alPut(dm, nm, alCons(bn, alSym("param"))) }; return alDel(dm, nm) }(),
+			bn,
+			alTail(ps),
+			addP,
+		)
+	}
+}
+
+func xaBeLeafRwIdxDefsDs(dm any, bn any, ins any, ds any, addP any) any {
+	if (ds == nil) {
+		return dm
+	} else {
+		nm := xaAirVDstName(alHead(ds))
+		return xaBeLeafRwIdxDefsDs(
+			func() any { if alTruthy(addP) { return alPut(dm, nm, alCons(bn, ins)) }; return alDel(dm, nm) }(),
+			bn,
+			ins,
+			alTail(ds),
+			addP,
+		)
+	}
+}
+
+func xaBeLeafRwIdxDefsIs(dm any, bn any, is any, addP any) any {
+	if (is == nil) {
+		return dm
+	} else {
+		return xaBeLeafRwIdxDefsIs(
+			xaBeLeafRwIdxDefsDs(dm, bn, alHead(is), xaAirInstDsts(alHead(is)), addP),
+			bn,
+			alTail(is),
+			addP,
+		)
+	}
+}
+
+func xaBeLeafRwIdxEdges(st any, bn any, rs any, d any) any {
+	if (rs == nil) {
+		return st
+	} else {
+		pc := alHead(st)
+		pr := alTail(st)
+		tgt := nth(1, alHead(rs))
+		c := alWrap((func() any { if alHas(pc, tgt) { return alGet(pc, tgt) }; return 0 }() + d))
+		pc1 := func() any { if (c > 0) { return alPut(pc, tgt, c) }; return alDel(pc, tgt) }()
+		pm := func() any { if alHas(pr, tgt) { return alGet(pr, tgt) }; return map[any]any{} }()
+		ec := alWrap((func() any { if alHas(pm, bn) { return alGet(pm, bn) }; return 0 }() + d))
+		pm1 := func() any { if (ec > 0) { return alPut(pm, bn, ec) }; return alDel(pm, bn) }()
+		pr1 := func() any { if (alLen(pm1) > 0) { return alPut(pr, tgt, pm1) }; return alDel(pr, tgt) }()
+		return xaBeLeafRwIdxEdges(alCons(pc1, pr1), bn, alTail(rs), d)
+	}
+}
+
+func xaBeLeafRwIdxBlkDelta(ref any, b any, d any) any {
+	bn := xaBeLeafRbName(b)
+	addP := (d > 0)
+	dm1 := xaBeLeafRwIdxDefsIs(
+		xaBeLeafRwIdxDefsPs(alGet(ref, "defm"), bn, xaBeLeafRbParams(b), addP),
+		bn,
+		xaBeLeafRbInsts(b),
+		addP,
+	)
+	u0 := alCons(alGet(ref, "uc"), alGet(ref, "useb"))
+	u1 := xaBeLeafRwIdxOps(
+		xaBeLeafRwIdxInstsU(u0, bn, xaBeLeafRbInsts(b), d),
+		bn,
+		xaAirTermArgs(xaBeLeafRbTerm(b)),
+		d,
+	)
+	e1 := xaBeLeafRwIdxEdges(
+		alCons(alGet(ref, "pc"), alGet(ref, "preds")),
+		bn,
+		xaBeLeafIvTermRefs(xaBeLeafRbTerm(b)),
+		d,
+	)
+	return xaBeLeafIvPuts(
+		ref,
+		[]any{"defm", dm1, "uc", alHead(u1), "useb", alTail(u1), "pc", alHead(e1), "preds", alTail(e1)},
+	)
+}
+
+// Legacy 3-arg wrapper without module BigInt map.
+func xaBeLeafRwOfFn(fn any, cps any, cret any) any {
+	return xaBeLeafRwOfFnEx(fn, cps, cret, nil)
 }
 
 // Initial representation tag of every parameter from its C type (Section 3.4); `raw-u64-mod`, `raw-bool`, and
@@ -320,14 +484,92 @@ func xaBeLeafRwBlk(ref any, nm any) any {
 	}
 }
 
-// Replace (or add) block record b.
+// Replace (or add) block record b, incrementally updating `defm`/`uc`/`useb`/`pc`/`preds` on changed parts only.
 func xaBeLeafRwPutBlk(ref any, b any) any {
-	return alPut(ref, "blk", alPut(alGet(ref, "blk"), xaBeLeafRbName(b), b))
+	bn := xaBeLeafRbName(b)
+	old := xaBeLeafRwBlk(ref, bn)
+	if (old == nil) {
+		return alPut(xaBeLeafRwIdxBlkDelta(ref, b, 1), "blk", alPut(alGet(ref, "blk"), bn, b))
+	} else {
+		pChg := (!(alEq(xaBeLeafRbParams(old), xaBeLeafRbParams(b))))
+		iChg := (!(alEq(xaBeLeafRbInsts(old), xaBeLeafRbInsts(b))))
+		tChg := (!(alEq(xaBeLeafRbTerm(old), xaBeLeafRbTerm(b))))
+		dm0 := alGet(ref, "defm")
+		dm1 := func() any { if alTruthy(pChg) { return xaBeLeafRwIdxDefsPs(dm0, bn, xaBeLeafRbParams(old), nil) }; return dm0 }()
+		dm2 := func() any { if alTruthy(iChg) { return xaBeLeafRwIdxDefsIs(dm1, bn, xaBeLeafRbInsts(old), nil) }; return dm1 }()
+		dm3 := func() any { if alTruthy(pChg) { return xaBeLeafRwIdxDefsPs(dm2, bn, xaBeLeafRbParams(b), true) }; return dm2 }()
+		dm4 := func() any { if alTruthy(iChg) { return xaBeLeafRwIdxDefsIs(dm3, bn, xaBeLeafRbInsts(b), true) }; return dm3 }()
+		u0 := alCons(alGet(ref, "uc"), alGet(ref, "useb"))
+		u1 := func() any {
+			if alTruthy(iChg) {
+				return xaBeLeafRwIdxInstsU(
+					xaBeLeafRwIdxInstsU(u0, bn, xaBeLeafRbInsts(old), -1),
+					bn,
+					xaBeLeafRbInsts(b),
+					1,
+				)
+			} else {
+				return u0
+			}
+		}()
+		u2 := func() any {
+			if alTruthy(tChg) {
+				return xaBeLeafRwIdxOps(
+					xaBeLeafRwIdxOps(u1, bn, xaAirTermArgs(xaBeLeafRbTerm(old)), -1),
+					bn,
+					xaAirTermArgs(xaBeLeafRbTerm(b)),
+					1,
+				)
+			} else {
+				return u1
+			}
+		}()
+		e0 := alCons(alGet(ref, "pc"), alGet(ref, "preds"))
+		e1 := func() any {
+			if alTruthy(tChg) {
+				return xaBeLeafRwIdxEdges(
+					xaBeLeafRwIdxEdges(e0, bn, xaBeLeafIvTermRefs(xaBeLeafRbTerm(old)), -1),
+					bn,
+					xaBeLeafIvTermRefs(xaBeLeafRbTerm(b)),
+					1,
+				)
+			} else {
+				return e0
+			}
+		}()
+		return xaBeLeafIvPuts(
+			ref,
+			[]any{
+				"blk",
+				alPut(alGet(ref, "blk"), bn, b),
+				"defm",
+				dm4,
+				"uc",
+				alHead(u2),
+				"useb",
+				alTail(u2),
+				"pc",
+				alHead(e1),
+				"preds",
+				alTail(e1),
+			},
+		)
+	}
 }
 
-// Mark ref dirty (its cached analysis must be recomputed before the next interval proof).
+// Remove block record named bn and subtract its defs/uses/edges from incremental indexes.
+func xaBeLeafRwDelBlk(ref any, bn any) any {
+	old := xaBeLeafRwBlk(ref, bn)
+	if (old == nil) {
+		return ref
+	} else {
+		return alPut(xaBeLeafRwIdxBlkDelta(ref, old, -1), "blk", alDel(alGet(ref, "blk"), bn))
+	}
+}
+
+// Mark ref dirty (its cached analysis and `touched` map must be recomputed before the next interval/PRE proof).
 func xaBeLeafRwDirty(ref any) any {
-	return alPut(alPut(ref, "dirty", true), "an", nil)
+	return xaBeLeafIvPuts(ref, []any{"dirty", true, "an", nil, "tch", nil, "tch-stale", nil})
 }
 
 // Append a deletion/rewrite record to the accounting log.
@@ -390,40 +632,25 @@ func xaBeLeafRwCountOps(os any, nm any, n any) any {
 	}
 }
 
-// Number of reads of SSA name nm anywhere in ref (instructions, terminators, edge arguments).
+// Number of reads of SSA name nm anywhere in ref (O(1) via incremental `uc` index).
 func xaBeLeafRwNuses(ref any, nm any) any {
-	return xaBeLeafRwNusesBlks(ref, alGet(ref, "order"), nm, 0)
-}
-
-func xaBeLeafRwNusesBlks(ref any, names any, nm any, n any) any {
-	if (names == nil) {
-		return n
+	uc := alGet(ref, "uc")
+	if alHas(uc, nm) {
+		return alGet(uc, nm)
 	} else {
-		b := xaBeLeafRwBlk(ref, alHead(names))
-		return xaBeLeafRwNusesBlks(
-			ref,
-			alTail(names),
-			nm,
-			xaBeLeafRwCountOps(
-				xaAirTermArgs(xaBeLeafRbTerm(b)),
-				nm,
-				xaBeLeafRwNusesInsts(xaBeLeafRbInsts(b), nm, n),
-			),
-		)
+		return 0
 	}
 }
 
-func xaBeLeafRwNusesInsts(is any, nm any, n any) any {
-	if (is == nil) {
-		return n
-	} else {
-		return xaBeLeafRwNusesInsts(alTail(is), nm, xaBeLeafRwCountOps(xaAirInstArgs(alHead(is)), nm, n))
-	}
-}
-
-// Use sites of nm: list of `(blkname kind inst)` with kind 'inst (inst record) or 'term (terminator).
+// Use sites of nm: list of `(blkname kind inst)` with kind 'inst or 'term, scanning only blocks in `useb[nm]`.
 func xaBeLeafRwSites(ref any, nm any) any {
-	return xaBeLeafRwSitesBlks(ref, alGet(ref, "order"), nm, nil)
+	ub := alGet(ref, "useb")
+	bm := func() any { if alHas(ub, nm) { return alGet(ub, nm) }; return nil }()
+	if (bm == nil) {
+		return nil
+	} else {
+		return xaBeLeafRwSitesBlks(ref, mapKeys(bm), nm, nil)
+	}
 }
 
 func xaBeLeafRwSitesBlks(ref any, names any, nm any, acc any) any {
@@ -447,34 +674,13 @@ func xaBeLeafRwSitesInsts(bn any, is any, nm any, acc any) any {
 	}
 }
 
-// Defining `(blkname . inst)` of SSA name nm, `(blkname . 'param)` for a block parameter, or nil.
+// Defining `(blkname . inst)` of SSA name nm, `(blkname . 'param)` for a block parameter, or nil (O(1) via `defm`).
 func xaBeLeafRwDef(ref any, nm any) any {
-	return xaBeLeafRwDefBlks(ref, alGet(ref, "order"), nm)
-}
-
-func xaBeLeafRwDefBlks(ref any, names any, nm any) any {
-	if (names == nil) {
-		return nil
+	dm := alGet(ref, "defm")
+	if (alTruthy(nm) && alHas(dm, nm)) {
+		return alGet(dm, nm)
 	} else {
-		b := xaBeLeafRwBlk(ref, alHead(names))
-		i := xaBeLeafRwDefInsts(xaBeLeafRbInsts(b), nm)
-		if (!(i == nil)) {
-			return alCons(alHead(names), i)
-		} else if alTruthy(xaBeX64LeafInP(nm, xaBeX64LeafNames(xaBeLeafRbParams(b), nil))) {
-			return alCons(alHead(names), alSym("param"))
-		} else {
-			return xaBeLeafRwDefBlks(ref, alTail(names), nm)
-		}
-	}
-}
-
-func xaBeLeafRwDefInsts(is any, nm any) any {
-	if (is == nil) {
 		return nil
-	} else if alTruthy(xaBeX64LeafInP(nm, xaBeX64LeafNames(xaAirInstDsts(alHead(is)), nil))) {
-		return alHead(is)
-	} else {
-		return xaBeLeafRwDefInsts(alTail(is), nm)
 	}
 }
 
@@ -594,9 +800,15 @@ func xaBeLeafRwSubstTerm1(tm any, nm any, o any) any {
 	)
 }
 
-// Replace every read of nm in ref by operand o.
+// Replace every read of nm in ref by operand o, visiting only blocks in `useb[nm]`.
 func xaBeLeafRwSubst(ref any, nm any, o any) any {
-	return xaBeLeafRwSubstBlks(ref, alGet(ref, "order"), nm, o)
+	ub := alGet(ref, "useb")
+	bm := func() any { if alHas(ub, nm) { return alGet(ub, nm) }; return nil }()
+	if (bm == nil) {
+		return ref
+	} else {
+		return xaBeLeafRwSubstBlks(ref, mapKeys(bm), nm, o)
+	}
 }
 
 func xaBeLeafRwSubstBlks(ref any, names any, nm any, o any) any {
@@ -630,25 +842,40 @@ func xaBeLeafRwSubstIs(is any, nm any, o any, acc any) any {
 	}
 }
 
-// Delete the instruction defining nm (logged as `(rule blk dst op)`), wherever it is.
+// Delete the instruction defining nm (logged as `(rule blk dst op)`): O(1) index lookup/delta on `defm`/`uc`/`useb`,
+// plus O(I) instruction-list prefix scan and rebuild via `xa-be-leaf-rw-rm-inst` (up to O(I^2) for I dead defs in one block).
 func xaBeLeafRwDelDef(ref any, nm any, rule any) any {
 	d := xaBeLeafRwDef(ref, nm)
 	if ((d == nil) || alEq(alTail(d), alSym("param"))) {
 		return ref
 	} else {
-		b := xaBeLeafRwBlk(ref, alHead(d))
+		bn := alHead(d)
+		ins := alTail(d)
+		b := xaBeLeafRwBlk(ref, bn)
+		nb := xaBeLeafRbMk(
+			bn,
+			xaBeLeafRbParams(b),
+			xaBeLeafRwRmInst(xaBeLeafRbInsts(b), ins, nil),
+			xaBeLeafRbTerm(b),
+			xaBeLeafRbAttrs(b),
+		)
+		dm1 := xaBeLeafRwIdxDefsDs(alGet(ref, "defm"), bn, ins, xaAirInstDsts(ins), nil)
+		u1 := xaBeLeafRwIdxOps(alCons(alGet(ref, "uc"), alGet(ref, "useb")), bn, xaAirInstArgs(ins), -1)
 		return xaBeLeafRwLog(
-			xaBeLeafRwPutBlk(
+			xaBeLeafIvPuts(
 				ref,
-				xaBeLeafRbMk(
-					xaBeLeafRbName(b),
-					xaBeLeafRbParams(b),
-					xaBeLeafRwRmInst(xaBeLeafRbInsts(b), alTail(d), nil),
-					xaBeLeafRbTerm(b),
-					xaBeLeafRbAttrs(b),
-				),
+				[]any{
+					"blk",
+					alPut(alGet(ref, "blk"), bn, nb),
+					"defm",
+					dm1,
+					"uc",
+					alHead(u1),
+					"useb",
+					alTail(u1),
+				},
 			),
-			[]any{rule, alHead(d), nm, xaBeLeafRwOp(alTail(d))},
+			[]any{rule, bn, nm, xaBeLeafRwOp(ins)},
 		)
 	}
 }
@@ -663,24 +890,46 @@ func xaBeLeafRwRmInst(is any, ins any, acc any) any {
 	}
 }
 
-// Replace instruction old (by identity) with new in ref.
+// Replace instruction old (by identity) with new in ref, applying the index delta only when old was found in block bn.
 func xaBeLeafRwReplInst(ref any, bn any, old any, new_2 any) any {
 	b := xaBeLeafRwBlk(ref, bn)
-	return xaBeLeafRwPutBlk(
-		ref,
-		xaBeLeafRbMk(
+	nis := func() any { if alTruthy(b) { return xaBeLeafRwReplIs(xaBeLeafRbInsts(b), old, new_2, nil) }; return nil }()
+	if (nis == nil) {
+		return ref
+	} else {
+		nb := xaBeLeafRbMk(bn, xaBeLeafRbParams(b), nis, xaBeLeafRbTerm(b), xaBeLeafRbAttrs(b))
+		dm1 := xaBeLeafRwIdxDefsDs(
+			xaBeLeafRwIdxDefsDs(alGet(ref, "defm"), bn, old, xaAirInstDsts(old), nil),
 			bn,
-			xaBeLeafRbParams(b),
-			xaBeLeafRwReplIs(xaBeLeafRbInsts(b), old, new_2, nil),
-			xaBeLeafRbTerm(b),
-			xaBeLeafRbAttrs(b),
-		),
-	)
+			new_2,
+			xaAirInstDsts(new_2),
+			true,
+		)
+		u1 := xaBeLeafRwIdxOps(
+			xaBeLeafRwIdxOps(alCons(alGet(ref, "uc"), alGet(ref, "useb")), bn, xaAirInstArgs(old), -1),
+			bn,
+			xaAirInstArgs(new_2),
+			1,
+		)
+		return xaBeLeafIvPuts(
+			ref,
+			[]any{
+				"blk",
+				alPut(alGet(ref, "blk"), bn, nb),
+				"defm",
+				dm1,
+				"uc",
+				alHead(u1),
+				"useb",
+				alTail(u1),
+			},
+		)
+	}
 }
 
 func xaBeLeafRwReplIs(is any, old any, new_2 any, acc any) any {
 	if (is == nil) {
-		return reverse(acc)
+		return nil
 	} else if alEq(alHead(is), old) {
 		return xaAppendFast(reverse(alCons(new_2, acc)), alTail(is))
 	} else {
@@ -691,15 +940,37 @@ func xaBeLeafRwReplIs(is any, old any, new_2 any, acc any) any {
 // Replace instruction old (by identity) with a list of instructions news in block bn of ref.
 func xaBeLeafRwReplInstMany(ref any, bn any, old any, news any) any {
 	b := xaBeLeafRwBlk(ref, bn)
-	return xaBeLeafRwPutBlk(
+	nb := xaBeLeafRbMk(
+		bn,
+		xaBeLeafRbParams(b),
+		xaBeLeafRwReplIsMany(xaBeLeafRbInsts(b), old, news, nil),
+		xaBeLeafRbTerm(b),
+		xaBeLeafRbAttrs(b),
+	)
+	dm1 := xaBeLeafRwIdxDefsIs(
+		xaBeLeafRwIdxDefsDs(alGet(ref, "defm"), bn, old, xaAirInstDsts(old), nil),
+		bn,
+		news,
+		true,
+	)
+	u1 := xaBeLeafRwIdxInstsU(
+		xaBeLeafRwIdxOps(alCons(alGet(ref, "uc"), alGet(ref, "useb")), bn, xaAirInstArgs(old), -1),
+		bn,
+		news,
+		1,
+	)
+	return xaBeLeafIvPuts(
 		ref,
-		xaBeLeafRbMk(
-			bn,
-			xaBeLeafRbParams(b),
-			xaBeLeafRwReplIsMany(xaBeLeafRbInsts(b), old, news, nil),
-			xaBeLeafRbTerm(b),
-			xaBeLeafRbAttrs(b),
-		),
+		[]any{
+			"blk",
+			alPut(alGet(ref, "blk"), bn, nb),
+			"defm",
+			dm1,
+			"uc",
+			alHead(u1),
+			"useb",
+			alTail(u1),
+		},
 	)
 }
 
@@ -722,9 +993,19 @@ func xaBeLeafRwSetTerm(ref any, bn any, tm any) any {
 	)
 }
 
-// Every reference `(pblk slot args)` to block nm from the terminators of ref, in block order.
+// Every reference `(pblk slot args)` to block nm from terminators of ref, in block order: avoids an `order` scan when
+// nm has 0 or 1 distinct predecessor via `preds[nm]` (scanned predecessor terminators and returned edges still cost
+// work), and scans `order` (O(V)) when nm has >= 2 distinct predecessor blocks to preserve block order.
 func xaBeLeafRwRefsTo(ref any, nm any) any {
-	return xaBeLeafRwRefsToBlks(ref, alGet(ref, "order"), nm, nil)
+	pr := alGet(ref, "preds")
+	pm := func() any { if alHas(pr, nm) { return alGet(pr, nm) }; return nil }()
+	if (pm == nil) {
+		return nil
+	} else if (alLen(pm) == 1) {
+		return xaBeLeafRwRefsToBlks(ref, mapKeys(pm), nm, nil)
+	} else {
+		return xaBeLeafRwRefsToIn(ref, alGet(ref, "order"), pm, nm, nil)
+	}
 }
 
 func xaBeLeafRwRefsToBlks(ref any, names any, nm any, acc any) any {
@@ -742,6 +1023,27 @@ func xaBeLeafRwRefsToBlks(ref any, names any, nm any, acc any) any {
 				acc,
 			),
 		)
+	}
+}
+
+func xaBeLeafRwRefsToIn(ref any, names any, pm any, nm any, acc any) any {
+	if (names == nil) {
+		return reverse(acc)
+	} else if alHas(pm, alHead(names)) {
+		return xaBeLeafRwRefsToIn(
+			ref,
+			alTail(names),
+			pm,
+			nm,
+			xaBeLeafRwRefsMatch(
+				alHead(names),
+				xaBeLeafIvTermRefs(xaBeLeafRbTerm(xaBeLeafRwBlk(ref, alHead(names)))),
+				nm,
+				acc,
+			),
+		)
+	} else {
+		return xaBeLeafRwRefsToIn(ref, alTail(names), pm, nm, acc)
 	}
 }
 
@@ -890,13 +1192,37 @@ func xaBeLeafRwRmBlks(ref any, dead any) any {
 	if (dead == nil) {
 		return ref
 	} else {
-		return xaBeLeafRwRmBlks(
-			xaBeLeafRwLog(
-				alPut(alPut(ref, "order", xaBeLeafRwListRm(alGet(ref, "order"), alHead(dead))), "blk", xaBeLeafRwMapRm(alGet(ref, "blk"), alHead(dead))),
-				[]any{alSym("prune"), alHead(dead)},
-			),
-			alTail(dead),
+		dm := xaBeLeafRwSetAdd(map[any]any{}, dead)
+		return xaBeLeafRwRmBlksLog(
+			alPut(xaBeLeafRwDelBlks(ref, dead), "order", xaBeLeafRwOrderKeep(alGet(ref, "order"), dm, nil)),
+			dead,
 		)
+	}
+}
+
+func xaBeLeafRwDelBlks(ref any, dead any) any {
+	if (dead == nil) {
+		return ref
+	} else {
+		return xaBeLeafRwDelBlks(xaBeLeafRwDelBlk(ref, alHead(dead)), alTail(dead))
+	}
+}
+
+func xaBeLeafRwOrderKeep(ord any, dm any, acc any) any {
+	if (ord == nil) {
+		return reverse(acc)
+	} else if alHas(dm, alHead(ord)) {
+		return xaBeLeafRwOrderKeep(alTail(ord), dm, acc)
+	} else {
+		return xaBeLeafRwOrderKeep(alTail(ord), dm, alCons(alHead(ord), acc))
+	}
+}
+
+func xaBeLeafRwRmBlksLog(ref any, dead any) any {
+	if (dead == nil) {
+		return ref
+	} else {
+		return xaBeLeafRwRmBlksLog(xaBeLeafRwLog(ref, []any{alSym("prune"), alHead(dead)}), alTail(dead))
 	}
 }
 
@@ -915,17 +1241,7 @@ func xaBeLeafRwListRmAcc(xs any, x any, acc any) any {
 }
 
 func xaBeLeafRwMapRm(m any, k any) any {
-	return xaBeLeafRwMapRmKs(m, mapKeys(m), k, map[any]any{})
-}
-
-func xaBeLeafRwMapRmKs(m any, ks any, k any, acc any) any {
-	if (ks == nil) {
-		return acc
-	} else if alEqual(alHead(ks), k) {
-		return xaBeLeafRwMapRmKs(m, alTail(ks), k, acc)
-	} else {
-		return xaBeLeafRwMapRmKs(m, alTail(ks), k, alPut(acc, alHead(ks), alGet(m, alHead(ks))))
-	}
+	return alDel(m, k)
 }
 
 // Positive whitelist PRE_OPS (Section 3.5); every other opcode is NON_PRE.
@@ -1009,7 +1325,7 @@ func xaBeLeafRwPreInstP(ins any) any {
 	}
 }
 
-// True when block b contains a NON_PRE instruction.
+// True when block b contains a NON_PRE instruction (context-free opcode check; divisions are NON_PRE here).
 func xaBeLeafRwNonpreBlkP(b any) any {
 	return xaBeLeafRwAnyNonpreP(xaBeLeafRbInsts(b))
 }
@@ -1024,47 +1340,142 @@ func xaBeLeafRwAnyNonpreP(is any) any {
 	}
 }
 
-// `touched-effect[b]` for every block: OR over ALL incoming edges of `touched-effect-out[pred]`, the entry block
-// receiving ONE synthetic `false` edge (the C call); real backedges into entry are ordinary edges. Returns a map
-// name -> t for every touched block.
+// True when block bn contains a NON_PRE instruction under analysis an: a 64-bit integer division (`l.sdiv`/`l.srem`/
+// `l.udiv`/`l.urem`) is replayable in PRE ONLY when it already has a re-derived W1/W2 nonzero divisor witness
+// (every idiv is either guarded or has a proven non-INT64_MIN dividend, and the MIR re-verifies every division `#DE`-free).
+func xaBeLeafRwNonpreBlkAtP(ref any, an any, bn any, b any) any {
+	return xaBeLeafRwAnyNonpreAtP(ref, an, bn, xaBeLeafRbInsts(b))
+}
+
+func xaBeLeafRwAnyNonpreAtP(ref any, an any, bn any, is any) any {
+	if (is == nil) {
+		return nil
+	} else if alTruthy(xaBeLeafRwPreInstP(alHead(is))) {
+		return xaBeLeafRwAnyNonpreAtP(ref, an, bn, alTail(is))
+	} else if ((!(alEq(an, alSym("fail")))) && (!(xaBeLeafRwDivWit(ref, an, bn, alHead(is)) == nil))) {
+		return xaBeLeafRwAnyNonpreAtP(ref, an, bn, alTail(is))
+	} else {
+		return true
+	}
+}
+
+// Indexed variant of `nonpre-blk-at-p` using precomputed W2 witness index `wm` (alias resolution + `idom` walks per div).
+func xaBeLeafRwNonpreBlkWmP(ref any, an any, wm any, bn any, b any) any {
+	return xaBeLeafRwAnyNonpreWmP(ref, an, wm, bn, xaBeLeafRbInsts(b))
+}
+
+func xaBeLeafRwAnyNonpreWmP(ref any, an any, wm any, bn any, is any) any {
+	if (is == nil) {
+		return nil
+	} else if alTruthy(xaBeLeafRwPreInstP(alHead(is))) {
+		return xaBeLeafRwAnyNonpreWmP(ref, an, wm, bn, alTail(is))
+	} else if ((!(alEq(an, alSym("fail")))) && (!(xaBeLeafRwDivWitWm(ref, an, wm, bn, alHead(is)) == nil))) {
+		return xaBeLeafRwAnyNonpreWmP(ref, an, wm, bn, alTail(is))
+	} else {
+		return true
+	}
+}
+
+// True when any instruction of ref is a 64-bit integer division (`l.sdiv`/`l.srem`/`l.udiv`/`l.urem`).
+func xaBeLeafRwHasDivP(ref any) any {
+	return xaBeLeafRwHasDivNs(ref, alGet(ref, "order"))
+}
+
+func xaBeLeafRwHasDivNs(ref any, ns any) any {
+	if (ns == nil) {
+		return nil
+	} else if alTruthy(xaBeLeafRwHasDivIs(xaBeLeafRbInsts(xaBeLeafRwBlk(ref, alHead(ns))))) {
+		return true
+	} else {
+		return xaBeLeafRwHasDivNs(ref, alTail(ns))
+	}
+}
+
+func xaBeLeafRwHasDivIs(is any) any {
+	if (is == nil) {
+		return nil
+	} else if alTruthy(xaBeX64LeafInP(xaBeLeafRwOp(alHead(is)), []any{"l.sdiv", "l.srem", "l.udiv", "l.urem"})) {
+		return true
+	} else {
+		return xaBeLeafRwHasDivIs(alTail(is))
+	}
+}
+
+// Incremental use-count map `ssa-name -> count` across all instructions and terminators of ref (O(1) lookup).
+func xaBeLeafRwUseCounts(ref any) any {
+	return alGet(ref, "uc")
+}
+
+// Incremental incoming CFG reference count map `blk-name -> count` across all terminators of ref (O(1) lookup).
+func xaBeLeafRwPredCounts(ref any) any {
+	return alGet(ref, "pc")
+}
+
+// Conservative cached `touched-effect` map `(ref1 . tm)`: OR over all incoming edges of `touched-effect-out[pred]`,
+// entry receiving one synthetic `false` edge. Cost separates into optional `iv-analyze`, W2 witness index construction
+// (`single-entry-p`/`refs-to` can scan `order` on multi-pred joins), NON_PRE seed classification (`alias-src` + `idom`
+// chain walks per division), and O(V + E) BFS worklist reachability propagation. Cached `tch` is a conservative
+// over-approximation: R10 deleting a dead pure non-PRE `h.const` can leave a stale positive bit that only declines a
+// subsequent R8 (never falsely authorizes a bailout) and is cleared on round reset or invalidation.
+func xaBeLeafRwTouchedRes(ref any) any {
+	if (!(alGet(ref, "tch") == nil)) {
+		return alCons(ref, alGet(ref, "tch"))
+	} else {
+		divP := xaBeLeafRwHasDivP(ref)
+		ra := func() any { if alTruthy(divP) { return xaBeLeafRwAn(ref) }; return alCons(ref, nil) }()
+		ref1 := alHead(ra)
+		an := alTail(ra)
+		wm := func() any { if (alTruthy(divP) && (!(alEq(an, alSym("fail"))))) { return xaBeLeafRwW2Index(ref1, an) }; return nil }()
+		tm := xaBeLeafRwTouchedWl(ref1, an, wm)
+		return alCons(alPut(alPut(ref1, "tch", tm), "tch-stale", nil), tm)
+	}
+}
+
 func xaBeLeafRwTouched(ref any) any {
-	return xaBeLeafRwTouchedFix(
-		ref,
-		map[any]any{},
-		alWrap((alWrap((2 * xaListLen(alGet(ref, "order")))) + 2)),
-	)
+	return alTail(xaBeLeafRwTouchedRes(ref))
 }
 
-func xaBeLeafRwTouchedFix(ref any, tm any, fuel any) any {
-	r := xaBeLeafRwTouchedPass(ref, alGet(ref, "order"), tm, nil)
-	if ((!alTruthy(alTail(r))) || (fuel <= 0)) {
-		return alHead(r)
+func xaBeLeafRwTouchedWl(ref any, an any, wm any) any {
+	seed := xaBeLeafRwTouchedSeed(ref, an, wm, alGet(ref, "order"), map[any]any{}, nil)
+	return xaBeLeafRwTouchedBfs(ref, alTail(seed), alHead(seed))
+}
+
+func xaBeLeafRwTouchedSeed(ref any, an any, wm any, ns any, tm any, wl any) any {
+	if (ns == nil) {
+		return alCons(tm, wl)
 	} else {
-		return xaBeLeafRwTouchedFix(ref, alHead(r), alWrap((fuel - 1)))
+		bn := alHead(ns)
+		b := xaBeLeafRwBlk(ref, bn)
+		np := func() any { if (an == nil) { return xaBeLeafRwNonpreBlkP(b) }; return xaBeLeafRwNonpreBlkWmP(ref, an, wm, bn, b) }()
+		if alTruthy(np) {
+			st := xaBeLeafRwPushSuccs(xaBeLeafIvTermRefs(xaBeLeafRbTerm(b)), tm, wl)
+			return xaBeLeafRwTouchedSeed(ref, an, wm, alTail(ns), alHead(st), alTail(st))
+		} else {
+			return xaBeLeafRwTouchedSeed(ref, an, wm, alTail(ns), tm, wl)
+		}
 	}
 }
 
-func xaBeLeafRwTouchedPass(ref any, names any, tm any, chg any) any {
-	if (names == nil) {
-		return alCons(tm, chg)
-	} else {
-		b := xaBeLeafRwBlk(ref, alHead(names))
-		out := alOr(alHas(tm, alHead(names)), func() any { return xaBeLeafRwNonpreBlkP(b) })
-		tm1 := func() any { if alTruthy(out) { return xaBeLeafRwMarkSuccs(xaBeLeafIvTermRefs(xaBeLeafRbTerm(b)), tm) }; return tm }()
-		return xaBeLeafRwTouchedPass(
-			ref,
-			alTail(names),
-			tm1,
-			alOr(chg, func() any { return (!(alLen(tm1) == alLen(tm))) }),
-		)
-	}
-}
-
-func xaBeLeafRwMarkSuccs(rs any, tm any) any {
-	if (rs == nil) {
+func xaBeLeafRwTouchedBfs(ref any, wl any, tm any) any {
+	if (wl == nil) {
 		return tm
 	} else {
-		return xaBeLeafRwMarkSuccs(alTail(rs), alPut(tm, nth(1, alHead(rs)), true))
+		b := xaBeLeafRwBlk(ref, alHead(wl))
+		st := func() any { if alTruthy(b) { return xaBeLeafRwPushSuccs(xaBeLeafIvTermRefs(xaBeLeafRbTerm(b)), tm, alTail(wl)) }; return alCons(tm, alTail(wl)) }()
+		return xaBeLeafRwTouchedBfs(ref, alTail(st), alHead(st))
+	}
+}
+
+func xaBeLeafRwPushSuccs(rs any, tm any, wl any) any {
+	if (rs == nil) {
+		return alCons(tm, wl)
+	} else {
+		t0 := nth(1, alHead(rs))
+		if alHas(tm, t0) {
+			return xaBeLeafRwPushSuccs(alTail(rs), tm, wl)
+		} else {
+			return xaBeLeafRwPushSuccs(alTail(rs), alPut(tm, t0, true), alCons(t0, wl))
+		}
 	}
 }
 
@@ -1218,7 +1629,7 @@ func xaBeLeafRwR0Copies(ref any, b any, rs any, k any, names any) any {
 		ord := xaBeLeafRwSplice(alGet(ref, "order"), xaBeLeafRbName(b), reverse(names))
 		return xaBeLeafRwDirty(
 			xaBeLeafRwLog(
-				alPut(alPut(ref, "order", ord), "blk", xaBeLeafRwMapRm(alGet(ref, "blk"), xaBeLeafRbName(b))),
+				alPut(xaBeLeafRwDelBlk(ref, xaBeLeafRbName(b)), "order", ord),
 				[]any{alSym("r0"), xaBeLeafRbName(b), reverse(names)},
 			),
 		)
@@ -1259,7 +1670,9 @@ func xaBeLeafRwSpliceAcc(order any, bn any, names any, acc any) any {
 }
 
 // (R1) Fold the `br` of block bn to a `jump` on a b1 proved constant in the post-fixpoint of the CURRENT ref, then
-// remove every block unreachable after the fold (prove before prune: the decision is computed before any removal).
+// prune unreachable blocks via a CFG walk (prove before prune: the decision is computed before any removal).
+// Keeps cached `an` valid within the current round (dead edges pruned) and clears cached `tch` so subsequent R8 sees
+// newly-untouched blocks immediately.
 func xaBeLeafRwR1(ref any, bn any) any {
 	ra := xaBeLeafRwAn(ref)
 	ref1 := alHead(ra)
@@ -1278,7 +1691,256 @@ func xaBeLeafRwR1(ref any, bn any) any {
 			xaAirTermSrc(xaBeLeafRbTerm(b)),
 			xaAirTermAttrs(xaBeLeafRbTerm(b)),
 		)
-		return xaBeLeafRwPrune(xaBeLeafRwLog(xaBeLeafRwSetTerm(ref1, bn, tm), []any{alSym("r1"), bn, d}))
+		return xaBeLeafIvPuts(
+			xaBeLeafRwPrune(xaBeLeafRwLog(xaBeLeafRwSetTerm(ref1, bn, tm), []any{alSym("r1"), bn, d})),
+			[]any{"tch", nil, "tch-stale", nil},
+		)
+	}
+}
+
+// (R1b) Constant-BigInt comparison collapse at block hn: checks structural `H -> (F, C)` + `bigs` match FIRST
+// before computing/reading the post-fixpoint `an` to prove `Z(x) == true`.
+func xaBeLeafRwR1b(ref any, hn any) any {
+	bigs := alGet(ref, "bigs")
+	m := func() any { if (mapp(bigs) && (alLen(bigs) > 0)) { return xaBeLeafRwR1bMatch(ref, bigs, hn) }; return nil }()
+	if (m == nil) {
+		return alSym("fail")
+	} else {
+		ra := xaBeLeafRwAn(ref)
+		ref1 := alHead(ra)
+		an := alTail(ra)
+		xn := nth(3, m)
+		if (alEq(an, alSym("fail")) ||
+			(!(alTruthy(xaBeLeafIvZ(xaBeLeafRwAv(an, hn, []any{alSym("var"), xn})))))) {
+			return alSym("fail")
+		} else {
+			keep := nth(0, m)
+			sw := nth(1, m)
+			sym := nth(2, m)
+			r1 := xaBeLeafRwSetTerm(ref1, hn, xaAirMkTerm("jump", []any{keep}, nil, nil))
+			r2 := xaBeLeafRwPrune(r1)
+			r3 := xaBeLeafRwSweep(r2, sw)
+			return xaBeLeafRwDirty(xaBeLeafRwLog(r3, []any{alSym("r1b"), hn, sym}))
+		}
+	}
+}
+
+// True when every instruction in list is is pure.
+func xaBeLeafRwAllPureP(is any) any {
+	if (is == nil) {
+		return true
+	} else if alTruthy(xaBeLeafRwPureP(alHead(is))) {
+		return xaBeLeafRwAllPureP(alTail(is))
+	} else {
+		return nil
+	}
+}
+
+// Exact boolean result of comparing any 61-bit fixnum `x in [-2^60, 2^60 - 1]` against exact BigInt B outside that range.
+func xaBeLeafRwBigCmpEval(rtsym any, bval any, swapped any) any {
+	bpos := (bval > 1152921504606846975)
+	if alEqual(rtsym, "rt_b_num_eq") {
+		return nil
+	} else if (alEqual(rtsym, "rt_b_lt") || alEqual(rtsym, "rt_b_le")) {
+		if alTruthy(swapped) {
+			return (!alTruthy(bpos))
+		} else {
+			return bpos
+		}
+	} else if (alEqual(rtsym, "rt_b_gt") || alEqual(rtsym, "rt_b_ge")) {
+		if alTruthy(swapped) {
+			return bpos
+		} else {
+			return (!alTruthy(bpos))
+		}
+	} else {
+		return nil
+	}
+}
+
+// Structural match of the R1b constant-BigInt comparison diamond headed by hn: `(keep-bref sweep-names sym xname)` or nil.
+func xaBeLeafRwR1bMatch(ref any, bigs any, hn any) any {
+	hb := xaBeLeafRwBlk(ref, hn)
+	ta := func() any { if (alTruthy(hb) && alEqual(xaBeLeafRwTop(hb), "br")) { return xaAirTermArgs(xaBeLeafRbTerm(hb)) }; return nil }()
+	c := func() any { if alTruthy(ta) { return xaBeLeafRwVname(alHead(ta)) }; return nil }()
+	fn := func() any { if alTruthy(ta) { return nth(1, nth(1, ta)) }; return nil }()
+	cn := func() any { if alTruthy(ta) { return nth(1, nth(2, ta)) }; return nil }()
+	fb := func() any { if alTruthy(fn) { return xaBeLeafRwBlk(ref, fn) }; return nil }()
+	cb := func() any { if alTruthy(cn) { return xaBeLeafRwBlk(ref, cn) }; return nil }()
+	if (!(alTruthy(c) &&
+		alTruthy(fb) &&
+		alTruthy(cb) &&
+		(!(alEqual(fn, cn))) &&
+		(nth(2, nth(1, ta)) == nil) &&
+		(nth(2, nth(2, ta)) == nil) &&
+		alTruthy(xaBeLeafRwColdP(cb)) &&
+		(xaListLen(xaBeLeafRbInsts(cb)) == 3) &&
+		alTruthy(xaBeLeafRwSingleEntryP(ref, fn, hn, 1)) &&
+		alTruthy(xaBeLeafRwSingleEntryP(ref, cn, hn, 2)) &&
+		alTruthy(xaBeLeafRwAllPureP(xaBeLeafRbInsts(fb))) &&
+		alTruthy(xaBeLeafRwLocalDefsP(ref, fb)) &&
+		alTruthy(xaBeLeafRwLocalDefsP(ref, cb)))) {
+		return nil
+	} else {
+		cis := xaBeLeafRbInsts(cb)
+		ctm := xaBeLeafRbTerm(cb)
+		cta := func() any { if alEqual(xaBeLeafRwTop(cb), "br") { return xaAirTermArgs(ctm) }; return nil }()
+		i0 := func() any { if alTruthy(cta) { return nth(0, cis) }; return nil }()
+		i1 := func() any { if alTruthy(i0) { return nth(1, cis) }; return nil }()
+		i2 := func() any { if alTruthy(i0) { return nth(2, cis) }; return nil }()
+		rts := func() any { if alTruthy(i0) { return xaBeLeafRwRtSym(i0) }; return "" }()
+		cOk := alAnd(
+			i0,
+			func() any {
+				return alAnd(
+					xaBeX64LeafInP(rts, []any{"rt_b_lt", "rt_b_le", "rt_b_gt", "rt_b_ge", "rt_b_num_eq"}),
+					func() any {
+						return alAnd(
+							(xaListLen(xaAirInstArgs(i0)) == 3),
+							func() any {
+								return alAnd(
+									alEqual(xaBeLeafRwOp(i1), "l.val.bits"),
+									func() any {
+										return alAnd(
+											xaBeLeafRwVarP(xaBeLeafRwArg(i1, 0), xaBeLeafRwD0(i0)),
+											func() any {
+												return alAnd(
+													alEqual(xaBeLeafRwOp(i2), "l.ne"),
+													func() any {
+														return alAnd(
+															alOr(
+																alAnd(
+																	xaBeLeafRwVarP(xaBeLeafRwArg(i2, 0), xaBeLeafRwD0(i1)),
+																	func() any {
+																		return xaBeLeafRwImmP(xaBeLeafRwArg(i2, 1), 7)
+																	},
+																),
+																func() any {
+																	return alAnd(
+																		xaBeLeafRwVarP(xaBeLeafRwArg(i2, 1), xaBeLeafRwD0(i1)),
+																		func() any {
+																			return xaBeLeafRwImmP(xaBeLeafRwArg(i2, 0), 7)
+																		},
+																	)
+																},
+															),
+															func() any {
+																return xaBeLeafRwVarP(alHead(cta), xaBeLeafRwD0(i2))
+															},
+														)
+													},
+												)
+											},
+										)
+									},
+								)
+							},
+						)
+					},
+				)
+			},
+		)
+		a1 := func() any { if alTruthy(cOk) { return xaBeLeafRwVname(xaBeLeafRwArg(i0, 1)) }; return nil }()
+		a2 := func() any { if alTruthy(cOk) { return xaBeLeafRwVname(xaBeLeafRwArg(i0, 2)) }; return nil }()
+		k1 := func() any { if alTruthy(a1) { return xaBeLeafRwR1bBigSym(ref, bigs, a1) }; return nil }()
+		k2 := func() any { if alTruthy(a2) { return xaBeLeafRwR1bBigSym(ref, bigs, a2) }; return nil }()
+		sw := alAnd(k1, func() any { return (k2 == nil) })
+		kn := func() any {
+			if (alTruthy(k2) && (k1 == nil)) {
+				return a2
+			} else if alTruthy(sw) {
+				return a1
+			} else {
+				return nil
+			}
+		}()
+		sym := func() any {
+			if (alTruthy(k2) && (k1 == nil)) {
+				return k2
+			} else if alTruthy(sw) {
+				return k1
+			} else {
+				return nil
+			}
+		}()
+		xn := func() any {
+			if (alTruthy(k2) && (k1 == nil)) {
+				return a1
+			} else if alTruthy(sw) {
+				return a2
+			} else {
+				return nil
+			}
+		}()
+		swp := func() any { if (alTruthy(kn) && alTruthy(xn) && alEqual(xaBeLeafRwTy(ref, xn), "val")) { return xaBeLeafRwR1bTagChain(ref, c, kn) }; return nil }()
+		if (swp == nil) {
+			return nil
+		} else {
+			return []any{
+				func() any { if alTruthy(xaBeLeafRwBigCmpEval(rts, alGet(bigs, sym), sw)) { return nth(1, cta) }; return nth(2, cta) }(),
+				xaAppendFast(swp, []any{kn}),
+				sym,
+				xn,
+			}
+		}
+	}
+}
+
+// Immutable module BigInt symbol of `(h.const (data sym))` value vn when `bigs[sym]` is outside 61-bit fixnum range.
+func xaBeLeafRwR1bBigSym(ref any, bigs any, vn any) any {
+	hi := xaBeLeafRwDop(ref, vn, "h.const")
+	a0 := func() any { if (alTruthy(hi) && alEqual(xaBeLeafRwDty(hi), "val")) { return xaBeLeafRwArg(hi, 0) }; return nil }()
+	sym := func() any { if (pairp(a0) && alEq(alHead(a0), alSym("imm-data"))) { return alStr(nth(1, a0)) }; return nil }()
+	bv := func() any { if (alTruthy(sym) && alHas(bigs, sym)) { return alGet(bigs, sym) }; return nil }()
+	if (numberp(bv) && (!f64p(bv)) && (!alTruthy(xaBeLeafIvFixP(bv)))) {
+		return sym
+	} else {
+		return nil
+	}
+}
+
+// Verify `c = (l.eq (l.and (l.or _ wk | wk) 7) 0)` where `wk = (l.val.bits kn)`: returns dead chain names or nil.
+func xaBeLeafRwR1bTagChain(ref any, c any, kn any) any {
+	ci := xaBeLeafRwDop(ref, c, "l.eq")
+	tv := func() any {
+		if (ci == nil) {
+			return nil
+		} else if alTruthy(xaBeLeafRwImmP(xaBeLeafRwArg(ci, 1), 0)) {
+			return xaBeLeafRwVname(xaBeLeafRwArg(ci, 0))
+		} else if alTruthy(xaBeLeafRwImmP(xaBeLeafRwArg(ci, 0), 0)) {
+			return xaBeLeafRwVname(xaBeLeafRwArg(ci, 1))
+		} else {
+			return nil
+		}
+	}()
+	ti := xaBeLeafRwDop(ref, tv, "l.and")
+	mv := func() any {
+		if (ti == nil) {
+			return nil
+		} else if alTruthy(xaBeLeafRwImmP(xaBeLeafRwArg(ti, 1), 7)) {
+			return xaBeLeafRwVname(xaBeLeafRwArg(ti, 0))
+		} else if alTruthy(xaBeLeafRwImmP(xaBeLeafRwArg(ti, 0), 7)) {
+			return xaBeLeafRwVname(xaBeLeafRwArg(ti, 1))
+		} else {
+			return nil
+		}
+	}()
+	oi := xaBeLeafRwDop(ref, mv, "l.or")
+	wk := func() any {
+		if (alTruthy(mv) && alTruthy(xaBeLeafRwWordOfP(ref, mv, kn))) {
+			return mv
+		} else if (alTruthy(oi) && alTruthy(xaBeLeafRwWordOfP(ref, xaBeLeafRwVname(xaBeLeafRwArg(oi, 0)), kn))) {
+			return xaBeLeafRwVname(xaBeLeafRwArg(oi, 0))
+		} else if (alTruthy(oi) && alTruthy(xaBeLeafRwWordOfP(ref, xaBeLeafRwVname(xaBeLeafRwArg(oi, 1)), kn))) {
+			return xaBeLeafRwVname(xaBeLeafRwArg(oi, 1))
+		} else {
+			return nil
+		}
+	}()
+	if alTruthy(wk) {
+		return []any{c, tv, mv, wk}
+	} else {
+		return nil
 	}
 }
 
@@ -1451,7 +2113,10 @@ func xaBeLeafRwPureP(ins any) any {
 	return xaBeLeafRwPureOpP(xaBeLeafRwOp(ins))
 }
 
-// (R10) Delete the pure instruction defining nm when none of its destinations has a remaining use.
+// (R10) Delete the pure instruction defining nm when none of its destinations has a remaining use (O(1) `defm`/`uc`
+// lookup plus O(I) instruction-list prefix rebuild via `del-def`). Preserves live values, CFG edges, and dominance
+// (`an` stays valid); cached `tch` stays a conservative over-approximation (deleting a dead pure non-PRE `h.const` can
+// leave a stale positive bit that only declines a subsequent R8 until round reset/invalidation, never falsely allows one).
 func xaBeLeafRwR10(ref any, nm any) any {
 	ins := xaBeLeafRwDinst(ref, nm)
 	if ((ins == nil) ||
@@ -1459,7 +2124,7 @@ func xaBeLeafRwR10(ref any, nm any) any {
 		(!(alTruthy(xaBeLeafRwAllDeadP(ref, xaBeX64LeafNames(xaAirInstDsts(ins), nil)))))) {
 		return alSym("fail")
 	} else {
-		return xaBeLeafRwDirty(xaBeLeafRwDelDef(ref, nm, alSym("r10")))
+		return xaBeLeafRwDelDef(ref, nm, alSym("r10"))
 	}
 }
 
@@ -1473,8 +2138,10 @@ func xaBeLeafRwAllDeadP(ref any, ns any) any {
 	}
 }
 
-// (R10) Prune the unused parameter at index j of non-entry block bn together with the matching argument of EVERY
-// incoming CFG reference (every jump, both br targets, every switch target).
+// (R10p) Prune unused parameter j of non-entry block bn together with the matching argument of EVERY incoming CFG
+// reference, touching only predecessor blocks in `preds[bn]` (work scales with target parameter width plus the total
+// inspected predecessor terminator and operand size, including multi-arm switches, not the whole CFG). Preserves
+// live values, CFG edges, dominance, and conservative `an`/`tch`.
 func xaBeLeafRwR10p(ref any, bn any, j any) any {
 	b := xaBeLeafRwBlk(ref, bn)
 	ps := func() any { if alTruthy(b) { return xaBeLeafRbParams(b) }; return nil }()
@@ -1482,25 +2149,25 @@ func xaBeLeafRwR10p(ref any, bn any, j any) any {
 	if ((pn == nil) || alEqual(bn, alHead(alGet(ref, "order"))) || (!(xaBeLeafRwNuses(ref, pn) == 0))) {
 		return alSym("fail")
 	} else {
-		return xaBeLeafRwDirty(
-			xaBeLeafRwLog(
-				xaBeLeafRwDropArgRefs(
-					xaBeLeafRwPutBlk(
-						ref,
-						xaBeLeafRbMk(
-							bn,
-							xaBeLeafRwDropNth(ps, j),
-							xaBeLeafRbInsts(b),
-							xaBeLeafRbTerm(b),
-							xaBeLeafRbAttrs(b),
-						),
+		pr := alGet(ref, "preds")
+		pns := func() any { if alHas(pr, bn) { return mapKeys(alGet(pr, bn)) }; return nil }()
+		return xaBeLeafRwLog(
+			xaBeLeafRwDropArgRefs(
+				xaBeLeafRwPutBlk(
+					ref,
+					xaBeLeafRbMk(
+						bn,
+						xaBeLeafRwDropNth(ps, j),
+						xaBeLeafRbInsts(b),
+						xaBeLeafRbTerm(b),
+						xaBeLeafRbAttrs(b),
 					),
-					alGet(ref, "order"),
-					bn,
-					j,
 				),
-				[]any{alSym("r10p"), bn, pn},
+				pns,
+				bn,
+				j,
 			),
+			[]any{alSym("r10p"), bn, pn},
 		)
 	}
 }
@@ -1574,6 +2241,85 @@ func xaBeLeafRwDropArgAcc(os any, bn any, j any, acc any) any {
 		)
 	} else {
 		return xaBeLeafRwDropArgAcc(alTail(os), bn, j, alCons(alHead(os), acc))
+	}
+}
+
+// (R10m) Merge non-cold single-predecessor jump successor `tgt` into non-cold block `pn` when `pn` ends in
+// `(jump tgt args)` (all block-arg values are `var`s so R6/R9 operand forms stay intact, `tgt != pn`, `tgt != entry`,
+// `tgt` is non-cold and not a `trap` block, and `tgt`'s sole incoming CFG reference is `pn` slot 0). Eliminates
+// trivial straight-line jump chains left behind by folded fixnum/FFI/sandbox guards before the post-unbox block cap.
+func xaBeLeafRwR10m(ref any, pn any) any {
+	pb := xaBeLeafRwBlk(ref, pn)
+	ta := func() any { if (alTruthy(pb) && (!alTruthy(xaBeLeafRwColdP(pb))) && alEqual(xaBeLeafRwTop(pb), "jump")) { return xaAirTermArgs(xaBeLeafRbTerm(pb)) }; return nil }()
+	bref := func() any { if (pairp(ta) && pairp(alHead(ta)) && alEq(alHead(alHead(ta)), alSym("blk-ref"))) { return alHead(ta) }; return nil }()
+	tgt := func() any { if alTruthy(bref) { return nth(1, bref) }; return nil }()
+	jargs := func() any { if alTruthy(bref) { return nth(2, bref) }; return nil }()
+	tb := func() any { if (alTruthy(tgt) && (!(alEqual(tgt, pn))) && (!(alEqual(tgt, alHead(alGet(ref, "order")))))) { return xaBeLeafRwBlk(ref, tgt) }; return nil }()
+	rs := func() any { if alTruthy(tb) { return xaBeLeafRwRefsTo(ref, tgt) }; return nil }()
+	tps := func() any { if alTruthy(tb) { return xaBeLeafRbParams(tb) }; return nil }()
+	cv := alGet(ref, "conv")
+	if (!(alTruthy(tb) &&
+		(!alTruthy(xaBeLeafRwColdP(tb))) &&
+		(!(alEqual(xaBeLeafRwTop(tb), "trap"))) &&
+		(!(mapp(cv) && (alHas(cv, pn) || alHas(cv, tgt)))) &&
+		pairp(rs) &&
+		(alTail(rs) == nil) &&
+		alEqual(nth(0, alHead(rs)), pn) &&
+		(nth(1, alHead(rs)) == 0) &&
+		(xaListLen(tps) == xaListLen(jargs)) &&
+		alTruthy(xaBeLeafRwAllVarsP(jargs)) &&
+		(!(alTruthy(xaBeLeafRwNamesAnyP(jargs, xaBeX64LeafNames(tps, nil))))))) {
+		return alSym("fail")
+	} else {
+		r1 := xaBeLeafRwR10mSubst(ref, tps, jargs)
+		if alEq(r1, alSym("fail")) {
+			return alSym("fail")
+		} else {
+			pb1 := xaBeLeafRwBlk(r1, pn)
+			tb1 := xaBeLeafRwBlk(r1, tgt)
+			mb := xaBeLeafRbMk(
+				pn,
+				xaBeLeafRbParams(pb1),
+				xaAppendFast(xaBeLeafRbInsts(pb1), xaBeLeafRbInsts(tb1)),
+				xaBeLeafRbTerm(tb1),
+				xaBeLeafRbAttrs(pb1),
+			)
+			r2 := alPut(xaBeLeafRwPutBlk(xaBeLeafRwDelBlk(r1, tgt), mb), "order", xaBeLeafRwListRm(alGet(r1, "order"), tgt))
+			return xaBeLeafRwDirty(xaBeLeafRwLog(r2, []any{alSym("r10m"), pn, tgt}))
+		}
+	}
+}
+
+// True when every operand in os is a `(var nm)`.
+func xaBeLeafRwAllVarsP(os any) any {
+	if (os == nil) {
+		return true
+	} else if alTruthy(xaBeLeafRwVname(alHead(os))) {
+		return xaBeLeafRwAllVarsP(alTail(os))
+	} else {
+		return nil
+	}
+}
+
+// Substitute merged block parameters `tps` with their single-edge `var` arguments `jargs`, propagating `vb`/`rp`.
+func xaBeLeafRwR10mSubst(ref any, tps any, jargs any) any {
+	if (tps == nil) {
+		return ref
+	} else {
+		pnm := alHead(alHead(tps))
+		anm := xaBeLeafRwVname(alHead(jargs))
+		rp := alGet(ref, "rp")
+		vb := func() any { if (alGet(ref, "vb") == nil) { return map[any]any{} }; return alGet(ref, "vb") }()
+		prp := func() any { if (alTruthy(rp) && alHas(rp, pnm)) { return alGet(rp, pnm) }; return nil }()
+		arp := func() any { if (alTruthy(rp) && alHas(rp, anm)) { return alGet(rp, anm) }; return nil }()
+		if (alTruthy(prp) && alTruthy(arp) && (!(alEq(prp, arp)))) {
+			return alSym("fail")
+		} else {
+			r1 := xaBeLeafRwSubst(ref, pnm, alHead(jargs))
+			r2 := func() any { if (alTruthy(prp) && (arp == nil)) { return alPut(r1, "rp", alPut(alGet(r1, "rp"), anm, prp)) }; return r1 }()
+			r3 := func() any { if alHas(vb, pnm) { return alPut(r2, "vb", alPut(vb, anm, true)) }; return r2 }()
+			return xaBeLeafRwR10mSubst(r3, alTail(tps), alTail(jargs))
+		}
 	}
 }
 
@@ -1674,29 +2420,41 @@ func xaBeLeafRwR8SitesInP(ss any, bn any) any {
 }
 
 // (R8) Rewrite the reachable `("cold")` or trap block bn with `touched-effect[bn] == false` (strictly inside PRE)
-// from its entry to the single terminator `(trap "leaf_bail")`, dropping dead boxing; the bailout re-runs the whole
-// call on `xa_lf_slow_<c-sym>` from unchanged inputs (Theorem 2).
+// from its entry to the single terminator `(trap "leaf_bail")`, dropping dead boxing (pruning unreachable blocks via
+// a CFG walk on success). Checks body shape FIRST before computing/reading conservative cached `tch`. Within a round,
+// keeps `an` and over-approximating `tch`, marking `"tch-stale"` when `bn` had outgoing edges so any later `R8` in the
+// same round hitting a positive `tch` entry refreshes `tch` once (reusing cached `an`, zero extra `iv-analyze`).
 func xaBeLeafRwR8(ref any, bn any) any {
 	b := xaBeLeafRwBlk(ref, bn)
-	tch := xaBeLeafRwTouched(ref)
 	if ((b == nil) ||
-		alHas(tch, bn) ||
 		alTruthy(xaBeLeafRwBailTermP(xaBeLeafRbTerm(b))) ||
 		(!(alTruthy(xaBeLeafRwColdP(b)) || alEqual(xaBeLeafRwTop(b), "trap"))) ||
 		(!(alTruthy(xaBeLeafRwR8BodyOkP(ref, b))))) {
 		return alSym("fail")
 	} else {
-		return xaBeLeafRwDirty(
-			xaBeLeafRwPrune(
+		rt0 := xaBeLeafRwTouchedRes(ref)
+		rt := func() any { if (alHas(alTail(rt0), bn) && alTruthy(alGet(alHead(rt0), "tch-stale"))) { return xaBeLeafRwTouchedRes(alPut(alPut(alHead(rt0), "tch", nil), "tch-stale", nil)) }; return rt0 }()
+		ref1 := alHead(rt)
+		tch := alTail(rt)
+		if alHas(tch, bn) {
+			return alSym("fail")
+		} else {
+			hadOut := pairp(xaBeLeafIvTermRefs(xaBeLeafRbTerm(b)))
+			r2 := xaBeLeafRwPrune(
 				xaBeLeafRwLog(
 					xaBeLeafRwPutBlk(
-						ref,
+						ref1,
 						xaBeLeafRbMk(bn, xaBeLeafRbParams(b), nil, xaBeLeafRwBailTerm(), xaBeLeafRbAttrs(b)),
 					),
 					[]any{alSym("r8"), bn},
 				),
-			),
-		)
+			)
+			if alTruthy(hadOut) {
+				return alPut(r2, "tch-stale", true)
+			} else {
+				return r2
+			}
+		}
 	}
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 88 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 95 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -421,6 +421,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_a64_leaf_reg_dead_wl(auto code, auto wl, auto r, auto lbls, auto bail, auto seen);
 [[nodiscard]] AlVal xa_be_leaf_prefix_wl_ex(auto ctx, auto wl, auto st);
 [[nodiscard]] AlVal xa_be_leaf_prefix_blk_ex(auto ctx, auto i, auto tin, auto ie_p, auto loaded, auto lgprs, auto wl);
+[[nodiscard]] AlVal xa_be_x64_leaf_rfa_loop(auto code, auto q);
+[[nodiscard]] AlVal xa_be_x64_leaf_nz_branch_p(auto test_ins, auto cc, auto taken_p, auto cur);
 [[nodiscard]] AlVal xa_be_x64_leaf_wpreds(auto code, auto lbls, auto preds, auto js, auto fp, auto cur, auto sar_p, auto w, auto zin, auto seen, auto fuel);
 [[nodiscard]] AlVal xa_be_x64_leaf_zwalk(auto code, auto preds, auto p, auto r, auto zin, auto seen, auto fuel);
 [[nodiscard]] AlVal xa_be_x64_leaf_zpreds(auto code, auto preds, auto js, auto fp, auto r, auto zin, auto seen, auto fuel);
@@ -435,6 +437,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_x64_leaf_ex_at_p(auto ex, auto p);
 [[nodiscard]] AlVal xa_be_x64_leaf_rdx_shadow_p(auto p, auto loc, auto ex);
 [[nodiscard]] AlVal xa_be_x64_leaf_in_shadow_p(auto ex, auto p);
+[[nodiscard]] AlVal xa_be_x64_leaf_same_val_p(auto code, auto p, auto a, auto b);
 [[nodiscard]] AlVal xa_be_x64_leaf_guard_pair(auto code, auto j1, auto j2, auto rd);
 [[nodiscard]] AlVal xa_be_x64_leaf_guard_div_p(auto code, auto j, auto rd);
 [[nodiscard]] AlVal xa_be_x64_leaf_guard_min(auto code, auto j);
@@ -2648,14 +2651,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Forward OR fixpoint of `touched` (a NON_PRE instruction executed) AND caller-stack load verification (Section 3.5)
-/// over the clone CFG from entry (index 0, synthetic incoming `false`). Rejects:
-///   - any malformed caller-stack descriptor, duplicate register/slot home, illegal rbp/rsp/x29/x30/sp use, or write/RMW to caller stack;
-///   - any caller-stack load outside the entry straight-line prefix (after any NON_PRE op, branch, or non-entry label);
-///   - any missing, duplicate, wrong-home, or wrong-width caller-stack load (exact 1-to-1 bijection with live entries);
-///   - any later caller-stack load unit overwriting a previously loaded GPR home (including promoted `r11`/`x16`);
-///   - any broken `raw-i32` / spilled `raw-f64` / spilled non-f64 unit, live scratch leak, or out-of-bounds private slot;
-///   - any branch to `bail` (when non-nil) reachable with `touched = t`.
-[[nodiscard]] AlVal xa_be_leaf_prefix_ok_ex_p(auto code, auto isa, auto bail, auto stk_desc, auto flo, auto fhi, auto win64_p) {
+/// over the clone CFG from entry (index 0, synthetic incoming `false`). When `div-pre-ok-p` is `t` (passed ONLY after
+/// `xa-be-x64-leaf-div-ok-p` / `xa-be-a64-leaf-div-ok-p` proved every division in `code` non-trapping and witness-bound),
+/// verified non-trapping `div`/`idiv`/`sdiv`/`udiv` stay replayable in `PRE` (zero memory, zero FP, zero `#DE`).
+[[nodiscard]] AlVal xa_be_leaf_prefix_ok_ex2_p(auto code, auto isa, auto bail, auto stk_desc, auto flo, auto fhi, auto win64_p, auto div_pre_ok_p) {
   if (!(al_truthy(xa_be_leaf_stk_desc_ok_p(stk_desc, isa, flo, fhi, win64_p)))) {
     return nullptr;
   } else {
@@ -2664,7 +2663,18 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto lbls = xa_be_leaf_mir_labels(code, int64_t{0}, lbl_op, AlMap{});
     const auto tails0 = al_if(al_truthy(x64_p), [&]() { return xa_be_x64_leaf_label_tails(xa_be_leaf_vec_slice(code, int64_t{0}), AlMap{}); }, [&]() { return nullptr; });
     const auto tails = al_if((al_truthy(x64_p) && (!al_is_null(bail))), [&]() { return al_put(tails0, bail, al_list(al_list(int64_t{21}))); }, [&]() { return tails0; });
-    const auto ctx = std::vector<AlVal>{code, isa, bail, lbls, stk_desc, flo, fhi, win64_p, tails};
+    const auto ctx = std::vector<AlVal>{
+      code,
+      isa,
+      bail,
+      lbls,
+      stk_desc,
+      flo,
+      fhi,
+      win64_p,
+      tails,
+      div_pre_ok_p,
+    };
     const auto lbl0_p = ((al_len(code) > int64_t{0}) &&
       al_is_pair(al_at_c<0>(code)) &&
       al_equal(al_head(al_at_c<0>(code)), lbl_op));
@@ -2702,9 +2712,23 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Legacy 3-arg entry for existing callers/selftests (zero caller-stack slots allowed).
+/// Legacy 7-arg entry (unwitnessed divisions remain NON_PRE).
+[[nodiscard]] AlVal xa_be_leaf_prefix_ok_ex_p(auto code, auto isa, auto bail, auto stk_desc, auto flo, auto fhi, auto win64_p) {
+  return xa_be_leaf_prefix_ok_ex2_p(code, isa, bail, stk_desc, flo, fhi, win64_p, nullptr);
+}
+
+/// Legacy 3-arg entry for existing callers/selftests (zero caller-stack slots allowed, divisions NON_PRE).
 [[nodiscard]] AlVal xa_be_leaf_prefix_ok_p(auto code, auto isa, auto bail) {
-  return xa_be_leaf_prefix_ok_ex_p(code, isa, bail, nullptr, int64_t{-4096}, int64_t{0}, nullptr);
+  return xa_be_leaf_prefix_ok_ex2_p(
+    code,
+    isa,
+    bail,
+    nullptr,
+    int64_t{-4096},
+    int64_t{0},
+    nullptr,
+    nullptr
+  );
 }
 
 /// Worklist over `(index . touched)` block-start states (every queued block after index 0 runs with in-entry-p = nil).
@@ -2787,6 +2811,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto fhi = al_at_c<6>(ctx);
   const auto win64_p = al_at_c<7>(ctx);
   const auto tails = al_at_c<8>(ctx);
+  const auto div_pre_p = al_at_c<9>(ctx);
   if (i >= al_len(code)) {
     if (al_truthy(ie_p) && (!(al_truthy(xa_be_leaf_stk_all_loaded_p(stk_desc, loaded))))) {
       return al_sym("fail");
@@ -2837,13 +2862,28 @@ template <typename C> inline auto al_reverse(const C& xs) {
         const auto pre_ok = al_or(
           al_if(al_truthy(x64_p), [&]() { return xa_be_x64_leaf_pre_ins_ex_p(ins, flo, fhi); }, [&]() { return xa_be_a64_leaf_pre_ins_ex_p(ins, flo, fhi); }),
           [&]() -> AlVal {
-            return al_and(
-              ie_p,
+            return al_or(
+              al_and(
+                div_pre_p,
+                [&]() -> AlVal {
+                  return al_and(
+                    al_is_pair(ins),
+                    [&]() -> AlVal {
+                      return al_if(al_truthy(x64_p), [&]() { return xa_be_x64_leaf_in_p(al_head(ins), sexp(int64_t{65}, int64_t{66})); }, [&]() { return xa_be_x64_leaf_in_p(al_head(ins), sexp(al_sym("sdiv"), al_sym("udiv"))); });
+                    }
+                  );
+                }
+              ),
               [&]() -> AlVal {
                 return al_and(
-                  (!al_truthy(tin)),
+                  ie_p,
                   [&]() -> AlVal {
-                    return xa_be_leaf_entry_fpr_copy_p(ins, isa, win64_p);
+                    return al_and(
+                      (!al_truthy(tin)),
+                      [&]() -> AlVal {
+                        return xa_be_leaf_entry_fpr_copy_p(ins, isa, win64_p);
+                      }
+                    );
                   }
                 );
               }
@@ -3103,15 +3143,157 @@ template <typename C> inline auto al_reverse(const C& xs) {
     (u0 == al_tail(w)));
 }
 
+/// Inverse x86-64 condition code ("" for unknown).
+[[nodiscard]] AlVal xa_be_x64_leaf_inv_cc(auto cc) {
+  if (al_equal(cc, "e")) {
+    return "ne";
+  } else if (al_equal(cc, "ne")) {
+    return "e";
+  } else if (al_equal(cc, "g")) {
+    return "le";
+  } else if (al_equal(cc, "le")) {
+    return "g";
+  } else if (al_equal(cc, "ge")) {
+    return "l";
+  } else if (al_equal(cc, "l")) {
+    return "ge";
+  } else if (al_equal(cc, "a")) {
+    return "be";
+  } else if (al_equal(cc, "be")) {
+    return "a";
+  } else if (al_equal(cc, "ae")) {
+    return "b";
+  } else if (al_equal(cc, "b")) {
+    return "ae";
+  } else if (al_equal(cc, "s")) {
+    return "ns";
+  } else if (al_equal(cc, "ns")) {
+    return "s";
+  } else {
+    return "";
+  }
+}
+
+/// Reaching straight-line flag-defining instruction `(q . ins)` strictly before index p with ZERO intervening labels,
+/// branches, or flag-writers (Section 3.4 (d)), or nil.
+[[nodiscard]] AlVal xa_be_x64_leaf_reach_flag_any(auto code, auto p) {
+  return xa_be_x64_leaf_rfa_loop(code, al_fx_sub(p, int64_t{1}));
+}
+
+[[nodiscard]] AlVal xa_be_x64_leaf_rfa_loop(auto code, auto q) {
+  if (q < int64_t{0}) {
+    return nullptr;
+  } else {
+    const auto ins = al_vec_ref(code, q);
+    const auto op = al_if(al_is_pair(ins), [&]() { return al_head(ins); }, [&]() { return nullptr; });
+    if ((!al_is_int(op)) ||
+      al_equal(op, int64_t{0}) ||
+      al_truthy(xa_be_x64_leaf_in_p(
+        op,
+        sexp(int64_t{5}, int64_t{6}, int64_t{7}, int64_t{8}, int64_t{21})
+      ))) {
+      return nullptr;
+    } else if (al_truthy(xa_be_x64_leaf_flags_may_write_p(ins))) {
+      return al_cons(q, ins);
+    } else {
+      return xa_be_x64_leaf_rfa_loop(code, al_fx_sub(q, int64_t{1}));
+    }
+  }
+}
+
+/// True when no instruction in index range [lo, hi) writes GPR r.
+[[nodiscard]] AlVal xa_be_x64_leaf_no_write_in(auto code, auto lo, auto hi, auto r) {
+  if (lo >= hi) {
+    return true;
+  } else if (al_truthy(xa_be_x64_leaf_writes_p(al_vec_ref(code, lo), r))) {
+    return nullptr;
+  } else {
+    return xa_be_x64_leaf_no_write_in(code, al_fx_add(lo, int64_t{1}), hi, r);
+  }
+}
+
+/// True when branch at index p with condition cc (taken when `taken-p`, else fallthrough) proves 64-bit `cur != 0`
+/// via its reaching flag-defining instruction `(q . ti)`: `ti` tests register `tr`, `tr` is untouched in `(q, p)`,
+/// `ti` + `cc` prove `tr != 0`, AND `same-val-p` proves `tr == cur` at `p - 1` (handling peephole copy-propagation
+/// of `mov cur, tr; test tr, tr; jcc` with zero intervening labels or writes to `cur`/`tr`).
+[[nodiscard]] AlVal xa_be_x64_leaf_nz_at_p(auto code, auto p, auto cc, auto taken_p, auto cur) {
+  const auto rf = xa_be_x64_leaf_reach_flag_any(code, p);
+  const auto q = al_if(al_truthy(rf), [&]() { return al_head(rf); }, [&]() { return int64_t{-1}; });
+  const auto ti = al_if(al_truthy(rf), [&]() { return al_tail(rf); }, [&]() { return nullptr; });
+  const auto tr = al_if((al_truthy(ti) && al_is_pair(al_tail(ti)) && al_is_int(al_nth(int64_t{1}, ti))), [&]() { return al_nth(int64_t{1}, ti); }, [&]() { return nullptr; });
+  return al_and(
+    tr,
+    [&]() -> AlVal {
+      return al_and(
+        xa_be_x64_leaf_no_write_in(code, al_fx_add(q, int64_t{1}), p, tr),
+        [&]() -> AlVal {
+          return al_and(
+            xa_be_x64_leaf_nz_branch_p(ti, cc, taken_p, tr),
+            [&]() -> AlVal {
+              return xa_be_x64_leaf_same_val_p(code, al_fx_sub(p, int64_t{1}), tr, cur);
+            }
+          );
+        }
+      );
+    }
+  );
+}
+
+/// True when `test-ins` immediately feeding branch condition `cc` (taken when `taken-p`, else fallthrough) proves
+/// full-width 64-bit `cur != 0`: ZF-producing zero tests for `ne`, `test r, r` / `cmp r, 0` for `s`, and `test r, r` /
+/// `cmp r, i32` for ordered nonzero bounds (`g` with c>=0, `ge` with c>=1, `l` with c<=0, `le` with c<=-1, `a`, `ae` with c!=0).
+[[nodiscard]] AlVal xa_be_x64_leaf_nz_branch_p(auto test_ins, auto cc, auto taken_p, auto cur) {
+  if (al_is_null(test_ins)) {
+    return nullptr;
+  } else {
+    const auto ecc = al_if(al_truthy(taken_p), [&]() { return cc; }, [&]() { return xa_be_x64_leaf_inv_cc(cc); });
+    if (al_equal(ecc, "ne")) {
+      return xa_be_x64_leaf_zero_test_p(test_ins, cur);
+    } else if (al_equal(ecc, "s")) {
+      return (al_equal(test_ins, al_list(int64_t{28}, cur, cur)) ||
+        al_equal(test_ins, al_list(int64_t{10}, cur, int64_t{0})));
+    } else if (al_truthy(xa_be_x64_leaf_in_p(ecc, sexp("g", "ge", "l", "le", "a", "ae")))) {
+      const auto c = [&]() -> AlVal {
+        if (al_equal(test_ins, al_list(int64_t{28}, cur, cur))) {
+          return int64_t{0};
+        } else if (al_is_pair(test_ins) &&
+          al_equal(al_head(test_ins), int64_t{10}) &&
+          al_equal(al_nth(int64_t{1}, test_ins), cur) &&
+          al_truthy(xa_be_x64_leaf_i32_p(al_nth(int64_t{2}, test_ins)))) {
+          return al_nth(int64_t{2}, test_ins);
+        } else {
+          return nullptr;
+        }
+      }();
+      if (al_is_null(c)) {
+        return nullptr;
+      } else if (al_equal(ecc, "g")) {
+        return (c >= int64_t{0});
+      } else if (al_equal(ecc, "ge")) {
+        return (c >= int64_t{1});
+      } else if (al_equal(ecc, "l")) {
+        return (c <= int64_t{0});
+      } else if (al_equal(ecc, "le")) {
+        return (c <= int64_t{-1});
+      } else if (al_equal(ecc, "a")) {
+        return true;
+      } else if (al_equal(ecc, "ae")) {
+        return (!(c == int64_t{0}));
+      } else {
+        return nullptr;
+      }
+    } else {
+      return nullptr;
+    }
+  }
+}
+
 /// W1/W2 backward walk for the divisor of ONE MIR division under that division's own witness w (Section 3.4 (a)/(d)):
 /// starting just before index p with the divisor value in register cur, EVERY path must reach the proof w names and no
 /// other. W1 `('w1 . u)`: only a nonzero immediate materialization whose normalized word is u (copy links only); a zero
-/// test never satisfies W1 (Sol R2-H1). W2: only a zero test of the chain register whose nonzero edge leads to the
-/// division with zero intervening writes (the not-taken edge of an adjacent `test/cmp; je`, or the taken edge of an
-/// adjacent `test/cmp; jne`), never a constant. Copy links are `mov cur, src` and, ONLY under `('w2 . t)`, at most one
-/// `sar cur, 3` whose input carries a MIR low3-zero proof on every path (`xa-be-x64-leaf-zwalk` from the tagged entry
-/// registers zin): `test r, r; je bail; sar r, 3; div r` divides by zero for an unconstrained r = 1..7 (Neon R1 HIGH-1,
-/// Sol R2-H1). A path reaching the clone entry, the synthetic C-call edge, fails; seen guards revisited labels.
+/// test never satisfies W1 (Sol R2-H1). W2: only a zero or ordered nonzero test of the chain register (or a straight-line
+/// copy alias proved equal by `same-val-p`) whose nonzero edge leads to the division, never a constant. Copy links are
+/// `mov cur, src` and, ONLY under `('w2 . t)`, at most one `sar cur, 3` whose input carries a MIR low3-zero proof.
 [[nodiscard]] AlVal xa_be_x64_leaf_wwalk(auto code, auto lbls, auto preds, auto p, auto cur, auto sar_p, auto w, auto zin, auto seen, auto fuel) {
   if ((p < int64_t{0}) || (fuel <= int64_t{0})) {
     return nullptr;
@@ -3141,9 +3323,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       }
     } else if (al_truthy(xa_be_x64_leaf_in_p(op, sexp(int64_t{5}, int64_t{6})))) {
       if (al_truthy(xa_be_leaf_w2_p(w)) &&
-        al_equal(al_nth(int64_t{1}, ins), "e") &&
-        (p > int64_t{0}) &&
-        al_truthy(xa_be_x64_leaf_zero_test_p(al_vec_ref(code, al_fx_sub(p, int64_t{1})), cur))) {
+        al_truthy(xa_be_x64_leaf_nz_at_p(code, p, al_nth(int64_t{1}, ins), nullptr, cur))) {
         return true;
       } else {
         return xa_be_x64_leaf_wwalk(
@@ -3224,8 +3404,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Every predecessor of a label (branches js, plus the fallthrough index fp when >= 0) must reach a witness: under W2 the
-/// taken edge of an adjacent zero test of cur and `jne` is one; a `je` edge into the label is rejected; every other edge
-/// (and, under W1, every zero-test edge) continues the walk.
+/// taken edge of a reaching nonzero test of cur (or straight-line copy alias) is one; a `je` edge testing `cur == 0` is
+/// rejected; every other edge (and, under W1, every zero-test edge) continues the walk.
 [[nodiscard]] AlVal xa_be_x64_leaf_wpreds(auto code, auto lbls, auto preds, auto js, auto fp, auto cur, auto sar_p, auto w, auto zin, auto seen, auto fuel) {
   if (al_is_null(js)) {
     if (fp >= int64_t{0}) {
@@ -3236,18 +3416,19 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     const auto j = al_head(js);
     const auto b = al_vec_ref(code, j);
+    const auto rf = al_if(al_truthy(xa_be_x64_leaf_in_p(al_head(b), sexp(int64_t{5}, int64_t{6}))), [&]() { return xa_be_x64_leaf_reach_flag_any(code, j); }, [&]() { return nullptr; });
+    const auto ti = al_if(al_truthy(rf), [&]() { return al_tail(rf); }, [&]() { return nullptr; });
     return al_and(
       [&]() -> AlVal {
         if (al_truthy(xa_be_leaf_w2_p(w)) &&
           al_truthy(xa_be_x64_leaf_in_p(al_head(b), sexp(int64_t{5}, int64_t{6}))) &&
-          al_equal(al_nth(int64_t{1}, b), "ne") &&
-          (j > int64_t{0}) &&
-          al_truthy(xa_be_x64_leaf_zero_test_p(al_vec_ref(code, al_fx_sub(j, int64_t{1})), cur))) {
+          al_truthy(xa_be_x64_leaf_nz_at_p(code, j, al_nth(int64_t{1}, b), true, cur))) {
           return true;
         } else {
           return al_and(
             (!(al_truthy(xa_be_x64_leaf_in_p(al_head(b), sexp(int64_t{5}, int64_t{6}))) &&
-              al_equal(al_nth(int64_t{1}, b), "e"))),
+              al_equal(al_nth(int64_t{1}, b), "e") &&
+              (al_is_null(ti) || al_truthy(xa_be_x64_leaf_zero_test_p(ti, cur))))),
             [&]() -> AlVal {
               return xa_be_x64_leaf_wwalk(
                 code,
@@ -3327,6 +3508,19 @@ template <typename C> inline auto al_reverse(const C& xs) {
         zin,
         seen,
         al_fx_sub(fuel, int64_t{1})
+      );
+    } else if ((op == int64_t{76}) && al_equal(al_nth(int64_t{2}, ins), r)) {
+      return xa_be_x64_leaf_zdef(
+        code,
+        preds,
+        al_fx_sub(p, int64_t{1}),
+        ins,
+        op,
+        r,
+        zin,
+        seen,
+        al_fx_sub(fuel, int64_t{1}),
+        al_shr(fuel, int64_t{1})
       );
     } else if (!(al_equal(al_nth(int64_t{1}, ins), r))) {
       return nullptr;
@@ -3426,6 +3620,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
       xa_be_x64_leaf_zwalk(code, preds, q, r, zin, seen, h),
       [&]() -> AlVal {
         return xa_be_x64_leaf_zwalk(code, preds, q, a, zin, seen, h);
+      }
+    );
+  } else if (op == int64_t{76}) {
+    return al_and(
+      xa_be_x64_leaf_zwalk(code, preds, q, r, zin, seen, h),
+      [&]() -> AlVal {
+        return xa_be_x64_leaf_zwalk(code, preds, q, al_nth(int64_t{3}, ins), zin, seen, h);
       }
     );
   } else if (op == int64_t{14}) {

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 222 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 223 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1080,13 +1080,19 @@ def xa_be_x64_emit_export_c_tramps_loop(exps, lib_pfx, td, fn_lbl_map, idx, acc)
 # Emit the export-c trampolines of an x86-64 relocatable object for target td: on x86-64 Linux --lib objects every
 # qualifying export gets the TC-free leaf entry in front of its general trampoline, and non-Win64 objects share
 # outlined cold TC save/restore and `gs:` restore helpers across exports.
-def xa_be_x64_emit_export_c_tramps_td(exps, lib_pfx, td, fn_lbl_map, lib_p, funcs, irs):
+def xa_be_x64_emit_export_c_tramps_td_data(exps, lib_pfx, td, fn_lbl_map, lib_p, funcs, irs, mod_data):
     out_p = (pairp(exps) and al_bool((not ((not (td is None)) and al_truthy(xa_tgt_win64_abi_p(td))))))
-    return xa_be_x64_emit_export_c_tramps_loop_opt(exps, lib_pfx, td, fn_lbl_map, (
+    idx0 = (
         xa_be_x64_leaf_index(funcs, irs, {})
         if (al_truthy(lib_p) and al_truthy(xa_be_x64_leaf_target_p(td)))
         else None
-    ), out_p, None)
+    )
+    md = (xa_be_leaf_mod_data_pack(mod_data) if (al_truthy(idx0) and pairp(mod_data)) else None)
+    idx = (map_put(idx0, sym("xa-leaf-mod-data"), md) if (al_truthy(idx0) and al_truthy(md)) else idx0)
+    return xa_be_x64_emit_export_c_tramps_loop_opt(exps, lib_pfx, td, fn_lbl_map, idx, out_p, None)
+
+def xa_be_x64_emit_export_c_tramps_td(exps, lib_pfx, td, fn_lbl_map, lib_p, funcs, irs):
+    return xa_be_x64_emit_export_c_tramps_td_data(exps, lib_pfx, td, fn_lbl_map, lib_p, funcs, irs, None)
 
 # Run the machine-level leaf clone of the self-test function "f" (clone label .Lleaf_t) with tagged registers fixr.
 def xa_be_x64_leaf_st_clone(ir, fixr, ret_ty):

@@ -585,7 +585,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// True when block bn has no parameters and exactly one incoming reference, from block pb slot k.
+/// True when block bn has no parameters and exactly one incoming reference, from block pb slot k (calls `refs-to`,
+/// which avoids an `order` scan for 0 or 1 distinct predecessor block while still scanning that predecessor's
+/// terminator and matching edges, and scans `order` on multi-pred joins).
 [[nodiscard]] AlVal xa_be_leaf_rw_single_entry_p(auto ref, auto bn, auto pb, auto k) {
   const auto b = xa_be_leaf_rw_blk(ref, bn);
   const auto rs = xa_be_leaf_rw_refs_to(ref, bn);

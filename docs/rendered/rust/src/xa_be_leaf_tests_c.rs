@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 63 fns, 0 structs | 6 effectful]
+// [Alien pure view (rust) | 65 fns, 0 structs | 6 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -3414,6 +3414,504 @@ pub fn xa_be_leaf_stc_w4a3_r4_asm_cases() -> Val {
     ]
 }
 
+/// Wave 4C Part A/B unit regressions: loop-header constant offset `(l.le (l.add X k) B)` (wrap/zero-trip/non-8-aligned
+/// negatives), R10m jump-chain merge & chronological effect accounting, R1b constant-BigInt comparison collapse,
+/// ordered W2 division witnesses + `cmov`/`csel` zwalk + AArch64 `ccmp-i` chain + verified non-trapping div in PRE.
+pub fn xa_be_leaf_stc_w4c_air_cases() -> Val {
+    let off_ok = xa_be_leaf_st_an(
+        "(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (= (z val) (h.const (i 1))) (jump hd z)) (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (w1 i64) (l.add w (i 32))) (= (c b1) (l.le w1 (i 2048))) (br c body done)) (block body () (= (w2 i64) (l.add w (i 32))) (= (x2 val) (l.fix.word w2)) (jump hd x2)) (block done () (ret x))))",
+        vec![cons("n", "tagged-61-signed")]
+    );
+    let off_n8 = xa_be_leaf_st_an(
+        "(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (= (z val) (h.const (i 0))) (jump hd z)) (block hd ((x val)) (= (w i64) (l.val.bits x)) (= (w1 i64) (l.add w (i 4))) (= (c b1) (l.lt w1 (i 8))) (br c body done)) (block body () (= (w2 i64) (l.add w (i 8))) (= (x2 val) (l.fix.word w2)) (jump hd x2)) (block done () (ret x))))",
+        vec![cons("n", "tagged-61-signed")]
+    );
+    let off_wrap = xa_be_leaf_st_an(
+        "(air-module m (func f ((n val)) -> (val) (block entry ((n val)) (jump hd (i 9223372036854775800))) (block hd ((x i64)) (= (w1 i64) (l.add x (i 32))) (= (c b1) (l.lt w1 (i 100))) (br c body done)) (block body () (= (x2 i64) (l.add x (i 8))) (jump hd x2)) (block done () (ret n))))",
+        vec![cons("n", "tagged-61-signed")]
+    );
+    let r1b_src = concat("(air-module m (data bi_lo bigint -9223372036854775808) (data bi_hi bigint 9223372036854775807)", " (func f ((x val)) -> (val) (attrs (effects read write alloc move hp trap div noreturn))", "  (block entry ((x val)) (= (k val) (h.const (data bi_lo))) (= (wx i64) (l.val.bits x)) (= (wk i64) (l.val.bits k))", "   (= (o i64) (l.or wx wk)) (= (t1 i64) (l.and o (i 7))) (= (c b1) (l.eq t1 (i 0))) (br c f1 c1))", "  (block f1 () (= (cf b1) (l.ge wx wk)) (br cf ok bad))", "  (block c1 () (attrs cold) (= (rv val) (call.rt (sym rt_b_ge) x k)) (= (rw i64) (l.val.bits rv)) (= (rc b1) (l.ne rw (i 7))) (br rc ok bad))", "  (block ok () (= (k2 val) (h.const (data bi_hi))) (= (wk2 i64) (l.val.bits k2)) (= (o2 i64) (l.or wx wk2))", "   (= (t2 i64) (l.and o2 (i 7))) (= (c2 b1) (l.eq t2 (i 0))) (br c2 f2 c2b))", "  (block f2 () (= (cf2 b1) (l.gt wx wk2)) (br cf2 bad retok))", "  (block c2b () (attrs cold) (= (rv2 val) (call.rt (sym rt_b_gt) x k2)) (= (rw2 i64) (l.val.bits rv2)) (= (rc2 b1) (l.ne rw2 (i 7))) (br rc2 bad retok))", "  (block retok () (ret x))", "  (block bad () (= (m val) (h.const (i -1))) (ret m))))");
+    let r1b_mod = tail(xa_air_parse_str(r1b_src));
+    let r1b_fn = head(xa_air_mod_funcs(r1b_mod));
+    let r1b_md = xa_be_leaf_mod_data_pack(xa_air_mod_data(r1b_mod));
+    let r1b_ok = xa_be_leaf_unify_data(r1b_fn, vec![cons("x", "i64")], "i64", r1b_md);
+    let r1b_nomd = xa_be_leaf_unify_data(r1b_fn, vec![cons("x", "i64")], "i64", None);
+    let r1b_inrng = xa_be_leaf_mod_data_pack(vec![vec!["bi_fx", "bigint", 42]]);
+    let m_cold = xa_be_leaf_rw_of_fn(
+        xa_be_leaf_st_fn(
+            "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump c)) (block c () (attrs cold) (ret x))))",
+            ""
+        ),
+        vec![cons("x", "i64")],
+        "i64"
+    );
+    let m_conv = map_put(xa_be_leaf_rw_of_fn(
+        xa_be_leaf_st_fn(
+            "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump b)) (block b () (ret x))))",
+            ""
+        ),
+        vec![cons("x", "i64")],
+        "i64"
+    ), "conv", map_put(HashMap::new(), "b", true));
+    vec![
+        vec!["w4c-iv-hdr-off-body", xa_be_leaf_st_av(off_ok, "body", "x"), vec![8, 2016, true]],
+        vec!["w4c-iv-hdr-off-hdr", xa_be_leaf_st_av(off_ok, "hd", "x"), vec![8, 2048, true]],
+        vec![
+            "w4c-iv-hdr-off-non8-not-zerotrip",
+            xa_be_leaf_iv_reached_p(off_n8, xa_be_leaf_iv_bidx(off_n8, "body")),
+            true
+        ],
+        vec![
+            "w4c-iv-hdr-off-wrap-unmatched",
+            vec![
+                xa_be_leaf_iv_lo(xa_be_leaf_iv_base(off_wrap, "x")),
+                xa_be_leaf_iv_reached_p(off_wrap, xa_be_leaf_iv_bidx(off_wrap, "body"))
+            ],
+            vec![xa_be_leaf_iv_smin(), true]
+        ],
+        vec![
+            "w4c-r1b-bigint-bounds-unifies",
+            (pairp(r1b_ok) && (xa_be_leaf_st_nbail(nth(1, r1b_ok)) == 0)),
+            true
+        ],
+        vec!["w4c-r1b-no-data-declines", r1b_nomd, None],
+        vec!["w4c-r1b-inrange-bigint-excluded", xa_be_leaf_md_bigs(r1b_inrng).contains_key("bi_fx"), None],
+        vec!["w4c-r10m-refuses-cold-target", xa_be_leaf_rw_r10m(m_cold, "entry"), sym("fail")],
+        vec!["w4c-r10m-refuses-post-r6-conv", xa_be_leaf_rw_r10m(m_conv, "entry"), sym("fail")],
+        vec![
+            "w4c-eff-replay-rejects-double-merge",
+            xa_be_leaf_ub_effects_ok_p(
+                xa_be_leaf_st_fn(
+                    "(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (jump b)) (block b () (ret x))))",
+                    ""
+                ),
+                xa_be_leaf_st_fn("(air-module m (func f ((x val)) -> (val) (block entry ((x val)) (ret x))))", ""),
+                vec![vec![sym("r10m"), "entry", "b"], vec![sym("r10m"), "entry", "b"]]
+            ),
+            None
+        ]
+    ]
+}
+
+/// Wave 4C MIR regressions: ordered W2 witnesses on x86-64 & AArch64, `same-val-p` copy aliases, AArch64 `ccmp-i`
+/// chains, `cmov`/`csel` zwalk, and verified non-trapping division in PRE (`div-pre-ok-p = t` vs `nil`).
+pub fn xa_be_leaf_stc_w4c_mir_cases() -> Val {
+    let x_le = vec![
+        vec![0, ".L0"],
+        vec![28, 6, 6],
+        vec![5, "le", ".Lb"],
+        vec![1, 1, 6],
+        vec![36, 1, 3],
+        vec![1, 11, 1],
+        vec![163, 2, 2],
+        vec![65, 11, vec![sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 1)]],
+        vec![21]
+    ];
+    let x_alias = vec![
+        vec![0, ".L0"],
+        vec![1, 1, 2],
+        vec![28, 2, 2],
+        vec![5, "le", ".Lb"],
+        vec![4, 2, 0],
+        vec![1, 8, 1],
+        vec![36, 8, 3],
+        vec![1, 11, 8],
+        vec![163, 2, 2],
+        vec![65, 11, vec![sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 8)]],
+        vec![21]
+    ];
+    let x_alias_bad = vec![
+        vec![0, ".L0"],
+        vec![1, 1, 2],
+        vec![28, 2, 2],
+        vec![4, 1, 0],
+        vec![5, "le", ".Lb"],
+        vec![1, 8, 1],
+        vec![36, 8, 3],
+        vec![1, 11, 8],
+        vec![163, 2, 2],
+        vec![65, 11, vec![sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 8)]],
+        vec![21]
+    ];
+    let x_cmov = vec![
+        vec![0, ".L0"],
+        vec![4, 1, 800],
+        vec![28, 6, 6],
+        vec![76, "g", 1, 6],
+        vec![28, 1, 1],
+        vec![5, "e", ".Lb"],
+        vec![36, 1, 3],
+        vec![1, 11, 1],
+        vec![163, 2, 2],
+        vec![65, 11, vec![sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 1)]],
+        vec![21]
+    ];
+    let x_cmov_bad = vec![
+        vec![0, ".L0"],
+        vec![4, 1, 801],
+        vec![28, 6, 6],
+        vec![76, "g", 1, 6],
+        vec![28, 1, 1],
+        vec![5, "e", ".Lb"],
+        vec![36, 1, 3],
+        vec![1, 11, 1],
+        vec![163, 2, 2],
+        vec![65, 11, vec![sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 1)]],
+        vec![21]
+    ];
+    let a_ccmp = vec![
+        vec![sym("lbl"), ".L0"],
+        vec![sym("cmp-i"), 0, 0],
+        vec![sym("ccmp-i"), 1, 0, 4, "gt"],
+        vec![sym("bcond"), "le", ".Lb"],
+        vec![sym("sbfm"), 2, 1, 3, 63],
+        vec![sym("sdiv"), 3, 0, 2, vec![sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 2)]],
+        vec![sym("ret")]
+    ];
+    let a_ccmp_first = vec![
+        vec![sym("lbl"), ".L0"],
+        vec![sym("cmp-i"), 0, 0],
+        vec![sym("ccmp-i"), 1, 0, 4, "gt"],
+        vec![sym("bcond"), "le", ".Lb"],
+        vec![sym("sbfm"), 2, 0, 3, 63],
+        vec![sym("sdiv"), 3, 1, 2, vec![sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 2)]],
+        vec![sym("ret")]
+    ];
+    let a_ccmp_pos_ctrl = vec![
+        vec![sym("lbl"), ".L0"],
+        vec![sym("cmp-i"), 0, 0],
+        vec![sym("ccmp-i"), 1, 0, 4, "gt"],
+        vec![sym("bcond"), "le", ".Lb"],
+        vec![sym("sdiv"), 3, 1, 0, vec![sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 0)]],
+        vec![sym("ret")]
+    ];
+    let a_ccmp_bad = vec![
+        vec![sym("lbl"), ".L0"],
+        vec![sym("cmp-i"), 0, 0],
+        vec![sym("ccmp-i"), 1, 0, 0, "gt"],
+        vec![sym("bcond"), "le", ".Lb"],
+        vec![sym("sbfm"), 2, 1, 3, 63],
+        vec![sym("sdiv"), 3, 0, 2, vec![sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 2)]],
+        vec![sym("ret")]
+    ];
+    let a_ccmp_mi = vec![
+        vec![sym("lbl"), ".L0"],
+        vec![sym("cmp-i"), 0, 0],
+        vec![sym("ccmp-i"), 1, 0, 8, "gt"],
+        vec![sym("bcond"), "mi", ".Lt"],
+        vec![sym("b"), ".Lb"],
+        vec![sym("lbl"), ".Lt"],
+        vec![sym("sdiv"), 3, 1, 0, vec![sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 0)]],
+        vec![sym("ret")]
+    ];
+    let a_ccmp_mi_asr = vec![
+        vec![sym("lbl"), ".L0"],
+        vec![sym("cmp-i"), 0, 0],
+        vec![sym("ccmp-i"), 1, 0, 8, "gt"],
+        vec![sym("bcond"), "mi", ".Lt"],
+        vec![sym("b"), ".Lb"],
+        vec![sym("lbl"), ".Lt"],
+        vec![sym("sbfm"), 2, 0, 3, 63],
+        vec![sym("sdiv"), 3, 1, 2, vec![sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 2)]],
+        vec![sym("ret")]
+    ];
+    let a_ccmp_pl = vec![
+        vec![sym("lbl"), ".L0"],
+        vec![sym("cmp-i"), 0, 0],
+        vec![sym("ccmp-i"), 1, 0, 0, "gt"],
+        vec![sym("bcond"), "pl", ".Lt"],
+        vec![sym("b"), ".Lb"],
+        vec![sym("lbl"), ".Lt"],
+        vec![sym("sdiv"), 3, 1, 0, vec![sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 0)]],
+        vec![sym("ret")]
+    ];
+    let a_ccmp_e = vec![
+        vec![sym("lbl"), ".L0"],
+        vec![sym("cmp-i"), 0, 0],
+        vec![sym("ccmp-i"), 1, 0, 4, "gt"],
+        vec![sym("bcond"), "e", ".Lt"],
+        vec![sym("b"), ".Lb"],
+        vec![sym("lbl"), ".Lt"],
+        vec![sym("sdiv"), 3, 1, 0, vec![sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 0)]],
+        vec![sym("ret")]
+    ];
+    let a_ccmp_vs = vec![
+        vec![sym("lbl"), ".L0"],
+        vec![sym("cmp-i"), 0, 0],
+        vec![sym("ccmp-i"), 1, 0, 1, "gt"],
+        vec![sym("bcond"), "vs", ".Lt"],
+        vec![sym("b"), ".Lb"],
+        vec![sym("lbl"), ".Lt"],
+        vec![sym("sdiv"), 3, 1, 0, vec![sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 0)]],
+        vec![sym("ret")]
+    ];
+    let a_ccmp_al = vec![
+        vec![sym("lbl"), ".L0"],
+        vec![sym("cmp-i"), 0, 0],
+        vec![sym("ccmp-i"), 1, 0, 0, "gt"],
+        vec![sym("bcond"), "al", ".Lt"],
+        vec![sym("b"), ".Lb"],
+        vec![sym("lbl"), ".Lt"],
+        vec![sym("sdiv"), 3, 1, 0, vec![sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 0)]],
+        vec![sym("ret")]
+    ];
+    let a_alias = vec![
+        vec![sym("lbl"), ".L0"],
+        vec![sym("mov-rr"), 19, 0],
+        vec![sym("cmp-i"), 0, 0],
+        vec![sym("bcond"), "le", ".Lb"],
+        vec![sym("movz"), 0, 5, 0],
+        vec![sym("sbfm"), 2, 19, 3, 63],
+        vec![sym("sdiv"), 3, 1, 2, vec![sym("xa-div"), "q", cons(sym("gpr"), 1), cons(sym("gpr"), 2)]],
+        vec![sym("ret")]
+    ];
+    let a_csel = vec![
+        vec![sym("lbl"), ".L0"],
+        vec![sym("movz"), 2, 800, 0],
+        vec![sym("cmp-i"), 1, 0],
+        vec![sym("csel"), 3, 2, 1, "gt"],
+        vec![sym("cbz"), 3, ".Lb"],
+        vec![sym("sbfm"), 4, 3, 3, 63],
+        vec![sym("sdiv"), 0, 0, 4, vec![sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 4)]],
+        vec![sym("ret")]
+    ];
+    let a_csel_bad = vec![
+        vec![sym("lbl"), ".L0"],
+        vec![sym("movz"), 2, 801, 0],
+        vec![sym("cmp-i"), 1, 0],
+        vec![sym("csel"), 3, 2, 1, "gt"],
+        vec![sym("cbz"), 3, ".Lb"],
+        vec![sym("sbfm"), 4, 3, 3, 63],
+        vec![sym("sdiv"), 0, 0, 4, vec![sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 4)]],
+        vec![sym("ret")]
+    ];
+    vec![
+        vec![
+            "w4c-x64-w2-test-jle-accepted",
+            xa_be_x64_leaf_div_ok_p(x_le, vec![cons("q", cons(sym("w2"), true))], vec![6]),
+            true
+        ],
+        vec![
+            "w4c-x64-w2-cmp-neg1-jle-rejected",
+            xa_be_x64_leaf_div_ok_p(
+                vec![
+                    vec![0, ".L0"],
+                    vec![10, 6, -1],
+                    vec![5, "le", ".Lb"],
+                    vec![1, 11, 6],
+                    vec![163, 2, 2],
+                    vec![65, 11, vec![sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 6)]],
+                    vec![21]
+                ],
+                vec![vec!["q", sym("w2")]],
+                vec![6]
+            ),
+            None
+        ],
+        vec![
+            "w4c-x64-w2-cmp-0-jl-rejected",
+            xa_be_x64_leaf_div_ok_p(
+                vec![
+                    vec![0, ".L0"],
+                    vec![10, 6, 0],
+                    vec![5, "l", ".Lb"],
+                    vec![1, 11, 6],
+                    vec![163, 2, 2],
+                    vec![65, 11, vec![sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 6)]],
+                    vec![21]
+                ],
+                vec![vec!["q", sym("w2")]],
+                vec![6]
+            ),
+            None
+        ],
+        vec![
+            "w4c-x64-w2-sar-jle-rejected",
+            xa_be_x64_leaf_div_ok_p(
+                vec![
+                    vec![0, ".L0"],
+                    vec![36, 6, 3],
+                    vec![5, "le", ".Lb"],
+                    vec![1, 11, 6],
+                    vec![163, 2, 2],
+                    vec![65, 11, vec![sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 6)]],
+                    vec![21]
+                ],
+                vec![vec!["q", sym("w2")]],
+                vec![6]
+            ),
+            None
+        ],
+        vec![
+            "w4c-x64-w2-copy-alias-accepted",
+            xa_be_x64_leaf_div_ok_p(x_alias, vec![cons("q", cons(sym("w2"), true))], vec![2]),
+            true
+        ],
+        vec![
+            "w4c-x64-w2-copy-alias-clobbered-rejected",
+            xa_be_x64_leaf_div_ok_p(x_alias_bad, vec![cons("q", cons(sym("w2"), true))], vec![2]),
+            None
+        ],
+        vec![
+            "w4c-x64-zwalk-cmov-accepted",
+            xa_be_x64_leaf_div_ok_p(x_cmov, vec![cons("q", cons(sym("w2"), true))], vec![6]),
+            true
+        ],
+        vec![
+            "w4c-x64-zwalk-cmov-nonz-rejected",
+            xa_be_x64_leaf_div_ok_p(x_cmov_bad, vec![cons("q", cons(sym("w2"), true))], vec![6]),
+            None
+        ],
+        vec![
+            "w4c-a64-w2-ccmp-second-accepted",
+            xa_be_a64_leaf_div_ok_p(a_ccmp, vec![cons("q", cons(sym("w2"), true))], vec![0, 1]),
+            true
+        ],
+        vec![
+            "w4c-a64-w2-ccmp-first-accepted",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_first, vec![cons("q", cons(sym("w2"), true))], vec![0, 1]),
+            true
+        ],
+        vec![
+            "w4c-a64-w2-ccmp-gt-ble-pos-control",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_pos_ctrl, vec![vec!["q", sym("w2")]], vec![0, 1]),
+            true
+        ],
+        vec![
+            "w4c-a64-w2-ccmp-wrong-nzcv-rejected",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_bad, vec![cons("q", cons(sym("w2"), true))], vec![0, 1]),
+            None
+        ],
+        vec![
+            "w4c-a64-w2-ccmp-unknown-mi-rejected",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_mi, vec![vec!["q", sym("w2")]], vec![0, 1]),
+            None
+        ],
+        vec![
+            "w4c-a64-w2-ccmp-unknown-mi-asr-rejected",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_mi_asr, vec![cons("q", cons(sym("w2"), true))], vec![0, 1]),
+            None
+        ],
+        vec![
+            "w4c-a64-w2-ccmp-unknown-pl-rejected",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_pl, vec![vec!["q", sym("w2")]], vec![0, 1]),
+            None
+        ],
+        vec![
+            "w4c-a64-w2-ccmp-alias-e-rejected",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_e, vec![vec!["q", sym("w2")]], vec![0, 1]),
+            None
+        ],
+        vec![
+            "w4c-a64-w2-ccmp-unknown-vs-rejected",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_vs, vec![vec!["q", sym("w2")]], vec![0, 1]),
+            None
+        ],
+        vec![
+            "w4c-a64-w2-ccmp-unknown-al-rejected",
+            xa_be_a64_leaf_div_ok_p(a_ccmp_al, vec![vec!["q", sym("w2")]], vec![0, 1]),
+            None
+        ],
+        vec![
+            "w4c-a64-reg31-same-val-rejected",
+            xa_be_a64_leaf_same_val_p(
+                xa_air_list_to_vec(vec![vec![sym("lbl"), ".L0"], vec![sym("mov-rr"), 0, 31]]),
+                1,
+                31,
+                31
+            ),
+            None
+        ],
+        vec!["w4c-a64-reg31-cmp-reg-rejected", xa_be_a64_leaf_cmp_reg(vec![sym("cmp-i"), 31, 0]), None],
+        vec![
+            "w4c-a64-w2-cmp-1-blt-rejected",
+            xa_be_a64_leaf_div_ok_p(
+                vec![
+                    vec![sym("lbl"), ".L0"],
+                    vec![sym("cmp-i"), 1, 1],
+                    vec![sym("bcond"), "ge", ".Lb"],
+                    vec![sym("udiv"), 0, 0, 1, vec![sym("xa-div"), "q", cons(sym("gpr"), 0), cons(sym("gpr"), 1)]],
+                    vec![sym("ret")]
+                ],
+                vec![vec!["q", sym("w2")]],
+                vec![1]
+            ),
+            None
+        ],
+        vec![
+            "w4c-a64-w2-copy-alias-accepted",
+            xa_be_a64_leaf_div_ok_p(a_alias, vec![cons("q", cons(sym("w2"), true))], vec![0, 1]),
+            true
+        ],
+        vec![
+            "w4c-a64-zwalk-csel-accepted",
+            xa_be_a64_leaf_div_ok_p(a_csel, vec![cons("q", cons(sym("w2"), true))], vec![1]),
+            true
+        ],
+        vec![
+            "w4c-a64-zwalk-csel-nonz-rejected",
+            xa_be_a64_leaf_div_ok_p(a_csel_bad, vec![cons("q", cons(sym("w2"), true))], vec![1]),
+            None
+        ],
+        vec![
+            "w4c-x64-pre-div-verified-accepted",
+            xa_be_leaf_prefix_ok_ex2_p(
+                xa_air_list_to_vec(vec![vec![0, ".L0"], vec![163, 2, 2], vec![65, 11], vec![7, ".Lb"]]),
+                "x86-64",
+                ".Lb",
+                None,
+                -4096,
+                0,
+                None,
+                true
+            ),
+            true
+        ],
+        vec![
+            "w4c-x64-pre-div-unverified-rejected",
+            xa_be_leaf_prefix_ok_ex2_p(
+                xa_air_list_to_vec(vec![vec![0, ".L0"], vec![163, 2, 2], vec![65, 11], vec![7, ".Lb"]]),
+                "x86-64",
+                ".Lb",
+                None,
+                -4096,
+                0,
+                None,
+                None
+            ),
+            None
+        ],
+        vec![
+            "w4c-a64-pre-sdiv-verified-accepted",
+            xa_be_leaf_prefix_ok_ex2_p(
+                xa_air_list_to_vec(vec![vec![sym("lbl"), ".L0"], vec![sym("sdiv"), 0, 0, 1], vec![sym("b"), ".Lb"]]),
+                "aarch64",
+                ".Lb",
+                None,
+                -256,
+                0,
+                None,
+                true
+            ),
+            true
+        ],
+        vec![
+            "w4c-a64-pre-sdiv-unverified-rejected",
+            xa_be_leaf_prefix_ok_ex2_p(
+                xa_air_list_to_vec(vec![vec![sym("lbl"), ".L0"], vec![sym("sdiv"), 0, 0, 1], vec![sym("b"), ".Lb"]]),
+                "aarch64",
+                ".Lb",
+                None,
+                -256,
+                0,
+                None,
+                None
+            ),
+            None
+        ]
+    ]
+}
+
 /// Part C self-test entry: "OK <n>" or raises.
 pub fn xa_be_leaf_partc_selftest() -> Val {
     concat("OK ", (xa_be_leaf_st_loop(
@@ -3444,7 +3942,13 @@ pub fn xa_be_leaf_partc_selftest() -> Val {
                                                         xa_be_leaf_stc_w4a3_r2_cases(),
                                                         xa_append_fast(
                                                             xa_be_leaf_stc_w4a3_r3_asm_cases(),
-                                                            xa_append_fast(xa_be_leaf_stc_w4a3_r3_mir_cases(), xa_be_leaf_stc_w4a3_r4_asm_cases())
+                                                            xa_append_fast(
+                                                                xa_be_leaf_stc_w4a3_r3_mir_cases(),
+                                                                xa_append_fast(
+                                                                    xa_be_leaf_stc_w4a3_r4_asm_cases(),
+                                                                    xa_append_fast(xa_be_leaf_stc_w4c_air_cases(), xa_be_leaf_stc_w4c_mir_cases())
+                                                                )
+                                                            )
                                                         )
                                                     )
                                                 )

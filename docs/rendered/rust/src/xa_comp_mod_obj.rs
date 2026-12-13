@@ -1999,14 +1999,15 @@ pub fn xa_obj_finish_x64(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, da
             u_irs
         )
     } else {
-        let exp_ir = xa_be_x64_emit_export_c_tramps_td(
+        let exp_ir = xa_be_x64_emit_export_c_tramps_td_data(
             exps,
             lib_pfx,
             tgt_desc,
             fn_lbl_map,
             lib_p,
             xa_air_mod_funcs(lmod1),
-            u_irs
+            u_irs,
+            xa_air_mod_data(lmod1)
         );
         let cb_ir = xa_be_x64_emit_callback_tramps(xa_obj_norm_cbs_for_x64_loop(cbs, None), tgt_desc, fn_lbl_map);
         let sa_p = xa_obj_sa_anchor_p(lib_p, exps, cbs);
@@ -2452,10 +2453,20 @@ pub fn xa_obj_a64_build_ir(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, 
         al_truthy(&(xa_air_v_has_attr_p(xa_air_mod_attrs(lmod), "freestanding")))) {
         xa_obj_build_a64_freestanding_ir(lmod1, cmod0, top_fn, exps, exts, cbs, lib_pfx, fn_lbl_map, u_irs)
     } else {
-        let exp_idx = if (al_truthy(&(lib_p)) && pairp(exps)) {
+        let exp_idx0 = if (al_truthy(&(lib_p)) && pairp(exps)) {
             xa_be_a64_leaf_index(xa_air_mod_funcs(lmod1), u_irs, HashMap::new())
         } else {
             None
+        };
+        let exp_md = if (al_truthy(&(exp_idx0)) && pairp(xa_air_mod_data(lmod1))) {
+            xa_be_leaf_mod_data_pack(xa_air_mod_data(lmod1))
+        } else {
+            None
+        };
+        let exp_idx = if (al_truthy(&(exp_idx0)) && al_truthy(&(exp_md))) {
+            map_put(exp_idx0, sym("xa-leaf-mod-data"), exp_md)
+        } else {
+            exp_idx0
         };
         let exp_ir = xa_obj_a64_emit_tramps_indexed(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, exp_idx, xa_be_a64_use_lse_p(cmod0), None);
         let cb_ir = xa_be_a64_emit_callback_tramps_lse(cbs, lib_p, tgt_desc, fn_lbl_map, xa_be_a64_use_lse_p(cmod0));
