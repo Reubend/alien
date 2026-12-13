@@ -538,6 +538,10 @@
          (aosd-spoof2 (s/replace-all aosd-base "AlienFiles" "Al1en0Sapp"))
          ;; Confusable duplicate: replace "AlienPic" (8) -> "A1ienPic", and replace "AlienFiles" (10) -> "A1ienFi1es" vs another? Better: replace "Inspector" (9) -> "AlienPic "? No, replace "AlienFiles" (10) -> "AlienPic  " invalid; build a direct byte splice with "Unlock" (6) + "AlienFiles" dup!
          (aosd-dup (s/replace-all (s/replace-all aosd-base "AlienBrowser" "A1ienFi1es  ") "  " ""))
+         ;; Oversized 16 KiB "rn"-repeated display_name in AOSD1 row must fail closed in linear time (no O(N^2) skeleton DoS).
+         (rn-big (rep-str-loop "rn" 8192 (strbuf-new 16384)))
+         (aosd-dos (cat (sub aosd-base 0 55) (bc/bpk-u16 1) (bc/bpk-u64 14) (bc/bpk-u16 1) "a"
+                        (bc/bpk-u16 (len rn-big)) rn-big (sub aosd-base (fx- (len aosd-base) 117) (len aosd-base))))
          (ok t)
          (ok (chk (and (not (bp/bpk-utf8-ok-p bad-u8)) (not (bp/bpk-utf8-ok-p nul-s)) (bp/bpk-utf8-ok-p "valid-ascii-utf8")
                        (res/err-p (bp/bpk-decode-aosp1-wire aosp-es)) (res/err-p (bp/bpk-decode-aosp1-wire aosp-ck0))
@@ -549,13 +553,18 @@
                        (res/err-p (bp/bpk-decode-aosh1-wire h-no2)) (res/err-p (bp/bpk-decode-aosh1-wire h-d17))
                        (res/err-p (bp/bpk-decode-aosd1-wire aosd-spoof)) (res/err-p (bp/bpk-decode-aosd1-wire aosd-alien))
                        (res/err-p (bp/bpk-decode-aosd1-wire aosd-spoof2)) (res/ok-p (bp/bpk-decode-aosd1-wire aosd-conf))
-                       (res/ok-p (bp/bpk-decode-aosd1-wire aosd-conf2)) (res/err-p (bp/bpk-decode-aosd1-wire aosd-dup)))
-                  "I2d: AOSN1 (127.0.0.1/dom33), AOSH1 (action=0/dom17) & AOSD1 (AlienOS spoof/skeleton) rejected" ok)))
+                       (res/ok-p (bp/bpk-decode-aosd1-wire aosd-conf2)) (res/err-p (bp/bpk-decode-aosd1-wire aosd-dup))
+                       (res/err-p (bp/bpk-decode-aosd1-wire aosd-dos)))
+                  "I2d: AOSN1 (127.0.0.1/dom33), AOSH1 (action=0/dom17) & AOSD1 (AlienOS spoof/skeleton/DoS) rejected" ok)))
     ok))
 
 ;; ---------------------------------------------------------------------------
 ;; 4. I3..I7: Full slot ELF64 verify, X19-M13 cut, PrepSlot, budgets, quarantine, resources
 ;; ---------------------------------------------------------------------------
+
+;; Repeat string s n times into an affine !strbuf in linear time.
+(def- rep-str-loop ((s str) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-str-loop s (fx- n 1) (strbuf-push-str! sb s))))
 
 ;; Helper building a standard T2 KernelPkgMgr with dom=3 ("files") and dom=6 ("pic", SIP-REQUIRED MIR entry).
 (def- mk-std-env () -> (pair (pair pkg/KernelPkgMgr bc/ReleaseManifest) str)

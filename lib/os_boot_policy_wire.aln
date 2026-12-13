@@ -1037,19 +1037,21 @@
                    ((or (in-p c 97 122) (in-p c 48 57)) (strbuf-push-byte! sb c))
                    (t sb))))))
 
-  ;; Rewrite leftmost confusable pair (rn->m, vv->w, cl->d) until none remains.
-  (def- sk-rew ((s str) (i i64) (n i64)) -> str
-    (if (fx>= (fx+ i 1) n) s
-      (let* ((a (byte s i)) (b (byte s (fx+ i 1)))
+  ;; Rewrite confusable pairs (rn->m, vv->w, cl->d) left-to-right in one linear O(N) pass.
+  ;; Because {m, w, d} is disjoint from {r, n, v, c, l}, no rewrite can create a new pair.
+  (def- sk-rew ((s str) (i i64) (n i64) (sb !strbuf)) -> str
+    (if (fx>= i n) (strbuf-to-str sb)
+      (let* ((a (byte s i))
+             (b (if (fx< (fx+ i 1) n) (byte s (fx+ i 1)) 0))
              (r (cond ((and (fx= a 114) (fx= b 110)) 109)
                       ((and (fx= a 118) (fx= b 118)) 119)
                       ((and (fx= a 99) (fx= b 108)) 100) (t 0))))
-        (if (fx= r 0) (sk-rew s (fx+ i 1) n)
-          (let ((s1 (strbuf-to-str (strbuf-push-slice! (strbuf-push-byte! (strbuf-push-slice! (strbuf-new n) s 0 i) r) s (fx+ i 2) n))))
-            (sk-rew s1 0 (len s1)))))))
+        (if (fx= r 0) (sk-rew s (fx+ i 1) n (strbuf-push-byte! sb a))
+          (sk-rew s (fx+ i 2) n (strbuf-push-byte! sb r))))))
 
   ;; Confusable display-name skeleton matching os_ui_profiles/os-ui-prof-skeleton.
-  (def- ui-skel ((s str)) -> str (let ((f (sk-fold s 0 (len s) (strbuf-new (len s))))) (sk-rew f 0 (len f))))
+  (def- ui-skel ((s str)) -> str
+    (let ((f (sk-fold s 0 (len s) (strbuf-new (len s))))) (sk-rew f 0 (len f) (strbuf-new (len f)))))
 
   ;; True when needle occurs in hay.
   (def- has-sub-p ((hay str) (nd str) (i i64)) -> bool
@@ -1107,29 +1109,37 @@
 
   ;; Decode AOSD1 DomRows preserving dom=17 (app-id, mod-cid) & sub-mode and enforcing folded app_id + skeleton uniqueness.
   (def- dec-aosd-rows ((w str) (off i64) (n i64) (cnt i64) (sinks i64) (fb-max i64) (prev i64) (s-surf i64)
-                       (s-bytes i64) (c0 i64) (c2 i64) (c4 i64) (cp i64) (aids (list str)) (sks (list str)) (acc (list UiCertRow)))
-    -> (res/Result (pair (pair (list UiCertRow) i64) i64) str)
+                       (s-bytes i64) (c0 i64) (c2 i64) (c4 i64) (cp i64) (aids (list str)) (sks (list str)) (acc (list UiCertRow))) -> (res/Result (pair (pair (list UiCertRow) i64) i64) str)
     (cond
       ((fx<= cnt 0)
        (if (and (fx= c0 1) (fx= c2 1) (fx= c4 1) (fx= cp 1) (fx<= s-surf 56))
            (res/Ok (cons (cons (reverse acc) s-bytes) off))
          (corrupt "AOSD1 fixed roles, photo-pick owner, or max_surfaces sum invalid")))
       ((fx> (fx+ off 12) n) (corrupt "AOSD1 truncated row header"))
-      (t (let* ((d (rd-u64-in w off 3 63)) (ar (rd-str w (fx+ off 8) n)) (o1 (cdr ar))
-                (dr (if (fx< o1 0) (cons "" -1) (rd-str w o1 n))) (o2 (cdr dr)))
-           (if (or (fx< o2 0) (fx> (fx+ o2 80) n)) (corrupt "AOSD1 truncated row body")
-             (let* ((h (bc/bpk-rd-u8 w o2)) (om (bc/bpk-rd-u8 w (fx+ o2 5))) (ms (bc/bpk-rd-u16 w (fx+ o2 9)))
-                    (mfb (bc/bpk-rd-u32 w (fx+ o2 11))) (subm (bc/bpk-rd-u8 w (fx+ o2 15)))
-                    (fa (ui-fold (car ar) 0 (len (car ar)) (strbuf-new (len (car ar))))) (sk (ui-skel (car dr)))
-                    (row (make-uicertrow d (car ar) (car dr) h (bc/bpk-rd-u8 w (fx+ o2 1)) (bc/bpk-rd-u8 w (fx+ o2 2))
-                                         (bc/bpk-rd-u8 w (fx+ o2 3)) (bc/bpk-rd-u8 w (fx+ o2 4)) om (bc/bpk-rd-u8 w (fx+ o2 6))
-                                         (bc/bpk-rd-u8 w (fx+ o2 7)) (bc/bpk-rd-u8 w (fx+ o2 8)) ms mfb subm
-                                         (sub w (fx+ o2 16) (fx+ o2 48)) (sub w (fx+ o2 48) (fx+ o2 80)))))
-               (if (or (fx<= d prev) (mem-str-p fa aids) (mem-str-p sk sks) (not (ui-row-ok-p row sinks fb-max subm)))
-                   (corrupt "AOSD1 row invalid, unsorted, or app_id/skeleton collision")
-                 (dec-aosd-rows w (fx+ o2 80) n (fx- cnt 1) sinks fb-max d (fx+ s-surf ms) (fx+ s-bytes (ui-row-bytes row))
-                                (if (fx= h 0) (fx+ c0 1) c0) (if (fx= h 2) (fx+ c2 1) c2) (if (fx= h 4) (fx+ c4 1) c4)
-                                (if (fx= (fxand om 1) 1) (fx+ cp 1) cp) (cons fa aids) (cons sk sks) (cons row acc)))))))))
+      (t
+       (let* ((d (rd-u64-in w off 3 63))
+              (ar (rd-str w (fx+ off 8) n))
+              (o1 (cdr ar))
+              (dr (if (fx< o1 0) (cons "" -1) (rd-str w o1 n)))
+              (o2 (cdr dr)))
+         (cond
+           ((or (fx< o2 0) (fx> (fx+ o2 80) n))
+            (corrupt "AOSD1 truncated row body"))
+           ((or (not (in-p (len (car ar)) 1 64)) (not (in-p (len (car dr)) 1 16)))
+            (corrupt "AOSD1 row app_id or display_name length out of bounds"))
+           (t
+            (let* ((h (bc/bpk-rd-u8 w o2)) (om (bc/bpk-rd-u8 w (fx+ o2 5))) (ms (bc/bpk-rd-u16 w (fx+ o2 9)))
+                   (mfb (bc/bpk-rd-u32 w (fx+ o2 11))) (subm (bc/bpk-rd-u8 w (fx+ o2 15)))
+                   (fa (ui-fold (car ar) 0 (len (car ar)) (strbuf-new (len (car ar))))) (sk (ui-skel (car dr)))
+                   (row (make-uicertrow d (car ar) (car dr) h (bc/bpk-rd-u8 w (fx+ o2 1)) (bc/bpk-rd-u8 w (fx+ o2 2))
+                                        (bc/bpk-rd-u8 w (fx+ o2 3)) (bc/bpk-rd-u8 w (fx+ o2 4)) om (bc/bpk-rd-u8 w (fx+ o2 6))
+                                        (bc/bpk-rd-u8 w (fx+ o2 7)) (bc/bpk-rd-u8 w (fx+ o2 8)) ms mfb subm
+                                        (sub w (fx+ o2 16) (fx+ o2 48)) (sub w (fx+ o2 48) (fx+ o2 80)))))
+              (if (or (fx<= d prev) (mem-str-p fa aids) (mem-str-p sk sks) (not (ui-row-ok-p row sinks fb-max subm)))
+                  (corrupt "AOSD1 row invalid, unsorted, or app_id/skeleton collision")
+                (dec-aosd-rows w (fx+ o2 80) n (fx- cnt 1) sinks fb-max d (fx+ s-surf ms) (fx+ s-bytes (ui-row-bytes row))
+                               (if (fx= h 0) (fx+ c0 1) c0) (if (fx= h 2) (fx+ c2 1) c2) (if (fx= h 4) (fx+ c4 1) c4)
+                               (if (fx= (fxand om 1) 1) (fx+ cp 1) cp) (cons fa aids) (cons sk sks) (cons row acc))))))))))
 
   ;; Validate one trust-class 2 or 4 AOSD1 CeilRow including cm/mm bounds & CAMERA/MIC media+sink implications.
   (def- ceil-tr-ok-p ((w str) (o i64) (tc i64) (sinks i64) (fb-max i64)) -> bool

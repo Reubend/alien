@@ -337,7 +337,7 @@
          (f-inst (car installed))
          (hb (raft/raft-append-entries f-inst 1 5 1 nil 5))
          (f-hb (car hb))
-         (mismatch (raft/raft-install-snapshot n0 1 3 2 snap-kv))
+         (mismatch (raft/raft-install-snapshot n0 2 3 2 snap-kv))
          (f-mismatch (car mismatch)))
     (assert-ok "snap-install: matching snapshot retains suffix entries"
       (and (cdr installed)

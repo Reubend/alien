@@ -141,28 +141,20 @@
         ((and (fx= a 99) (fx= b 108)) 100)
         (t 0))))
 
-  ;; Index of the leftmost confusable pair at or after i, or -1.
-  (def- skel-find ((s str) (i i64) (n i64)) -> i64
-    (cond
-      ((fx>= (fx+ i 1) n) -1)
-      ((fx> (skel-pair-at s i) 0) i)
-      (t (skel-find s (fx+ i 1) n))))
-
-  ;; Rewrite the leftmost confusable pair, one per pass, until none is left (each pass shortens s).
-  (def- skel-rewrite ((s str)) -> str
-    (let ((k (skel-find s 0 (len s))))
-      (if (fx< k 0)
-        s
-        (let ((sb (strbuf-new (len s))))
-          (skel-rewrite
-            (strbuf-to-str
-              (strbuf-push-slice!
-                (strbuf-push-byte! (strbuf-push-slice! sb s 0 k) (skel-pair-at s k))
-                s (fx+ k 2) (len s))))))))
+  ;; Rewrite confusable pairs (rn -> m, vv -> w, cl -> d) left-to-right in one linear O(N) pass.
+  ;; Because {m, w, d} is disjoint from {r, n, v, c, l}, no rewrite can create a new pair.
+  (def- skel-rewrite-loop ((s str) (i i64) (n i64) (sb !strbuf)) -> str
+    (if (fx>= i n)
+      (strbuf-to-str sb)
+      (let ((r (if (fx< (fx+ i 1) n) (skel-pair-at s i) 0)))
+        (if (fx> r 0)
+          (skel-rewrite-loop s (fx+ i 2) n (strbuf-push-byte! sb r))
+          (skel-rewrite-loop s (fx+ i 1) n (strbuf-push-byte! sb (byte s i)))))))
 
   ;; The canonical confusable skeleton of a display name (Section 5.2; the rendered name is unchanged).
   (def os-ui-prof-skeleton ((name str)) -> str
-    (skel-rewrite (skel-fold-loop name 0 (len name) (strbuf-new (len name)))))
+    (let ((f (skel-fold-loop name 0 (len name) (strbuf-new (len name)))))
+      (skel-rewrite-loop f 0 (len f) (strbuf-new (len f)))))
 
   ;; True when every byte of s from i on is printable ASCII (0x20..0x7e).
   (def- printable-loop ((s str) (i i64) (n i64)) -> bool

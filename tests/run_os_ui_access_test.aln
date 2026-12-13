@@ -430,8 +430,10 @@
                        (equal (prof/os-ui-prof-skeleton "wv") "wv") (equal (prof/os-ui-prof-skeleton "vw") "vw")
                        (equal (prof/os-ui-prof-skeleton "AlienFiles") "allenflles")
                        (equal (prof/os-ui-prof-skeleton "UI Decoder") "uldecoder")
-                       (equal (prof/os-ui-prof-skeleton "UI CIecoder") "uldecoder"))
-                  "Section 5.2 skeleton vectors" ok))
+                       (equal (prof/os-ui-prof-skeleton "UI CIecoder") "uldecoder")
+                       (equal (prof/os-ui-prof-skeleton "rnvvclrnvvcl") "mwdmwd")
+                       (fx= (len (prof/os-ui-prof-skeleton (rep-str-loop "rnvvcl" 2000 (strbuf-new 12000)))) 6000))
+                  "Section 5.2 skeleton vectors & O(N) linear rewrite on large confusable input" ok))
          (ok (chk (and (not (prof/os-ui-prof-name-allowed-p 6 3 "AlienOS")) (not (prof/os-ui-prof-name-allowed-p 6 3 "AIienOS"))
                        (not (prof/os-ui-prof-name-allowed-p 6 3 "Alien0S")) (not (prof/os-ui-prof-name-allowed-p 6 3 "SYSTEM"))
                        (not (prof/os-ui-prof-name-allowed-p 6 3 "My AlienOS"))
@@ -439,6 +441,10 @@
                        (not (prof/os-ui-prof-name-allowed-p 16 3 "AlienOS Media")) (prof/os-ui-prof-name-allowed-p 6 3 "AlienPic"))
                   "TCB-reserved names refused outside the two enumerated pairs" ok)))
     (and ok (test-profile-negatives p rows cs))))
+
+;; Repeat string s n times into an affine !strbuf in linear time.
+(def- rep-str-loop ((s str) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-str-loop s (fx- n 1) (strbuf-push-str! sb s))))
 
 ;; Replace the row with dom_id d in rows by r.
 (def- swap-row ((rows (list prof/UiDomRow)) (d i64) (r prof/UiDomRow)) -> (list prof/UiDomRow)
