@@ -207,13 +207,137 @@
     (cons (f64* -0.5 (f64+ (f64* x x) (f64* y y)))
           (f64-vec-set (f64-vec-set g 0 (f64- 0.0 x)) 1 (f64- 0.0 y)))))
 
-;; Exercises multi-chunk HMC across the 256-draw arena boundary (O(1) Wasm32 stack and --verify-ir arena exit).
+;; Exercises multi-chunk HMC across the 1024-draw arena boundary, leaps=1 fused branch, and deterministic replay.
 (def- hmc-chunk-ok? () -> bool
-  (let ((opts (mc/mcmc-hmc-options 50 300 0.1 4 t))
+  (let ((opts (mc/mcmc-hmc-options 50 1200 0.1 4 t))
+        (opts1 (mc/mcmc-hmc-options 20 120 0.1 1 nil))
         (lim (p/prob-limits)))
     (match (mc/mcmc-hmc hmc-chunk-target (f64-vec-make 2 0.25) opts 77 0 lim)
-      ((r/Ok ch) (and (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 600) (fx> (mc/mcmcchain-accepted ch) 200)))
-      ((r/Err _) nil))))
+      ((r/Err _) nil)
+      ((r/Ok ch)
+       (match (mc/mcmc-hmc hmc-chunk-target (f64-vec-make 2 0.25) opts 77 0 lim)
+         ((r/Err _) nil)
+         ((r/Ok ch2)
+          (match (mc/mcmc-hmc hmc-chunk-target (f64-vec-make 2 0.25) opts1 91 0 lim)
+            ((r/Err _) nil)
+            ((r/Ok ch1)
+             (and (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 2400)
+                  (fx> (mc/mcmcchain-accepted ch) 900)
+                  (fx= (mc/mcmcchain-accepted ch) (mc/mcmcchain-accepted ch2))
+                  (f64= (f64-vec-ref (mc/mcmcchain-draws ch) 2399) (f64-vec-ref (mc/mcmcchain-draws ch2) 2399))
+                  (fx= (f64-vec-len (mc/mcmcchain-draws ch1)) 240)
+                  (fx> (mc/mcmcchain-accepted ch1) 80))))))))))
+
+;; Builds a 40-node binary Markov chain with tiny transition mass to exercise linear-VE rescaling and fallback parity.
+(def- deep-bin-chain ((i i64) (n i64) (out (!vec b/BnNode))) -> (vec b/BnNode)
+  (if (fx= i n) out
+    (let ((nd (if (fx= i 0)
+                (b/bn-node 2 nil (f64-vec-from-list '(0.99 0.01)))
+                (b/bn-node 2 (list (fx- i 1)) (f64-vec-from-list '(0.001 0.999 0.999 0.001))))))
+      (deep-bin-chain (fx+ i 1) n (put out i nd)))))
+
+;; Exercises binary linear-VE rescaling on deep chains, zero-CPT fallback, and multi-axis mixed observed/free queries.
+(def- bin-ve-edge-ok? () -> bool
+  (let* ((lim (p/prob-limits))
+         (dummy (b/bn-node 2 nil (f64-vec-from-list '(0.5 0.5))))
+         (ns (deep-bin-chain 0 40 (vec-make 40 dummy))))
+    (match (b/bn-build ns lim)
+      ((r/Err _) nil)
+      ((r/Ok g)
+       (let ((ev (i32-vec-set (i32-vec-make 40 -1) 39 1)))
+         (match (b/bn-query g '(0 39) ev)
+           ((r/Err _) nil)
+           ((r/Ok d)
+            (let ((ps (b/bndistribution-probabilities d)))
+              (and (f64= (f64-vec-ref ps 0) 0.0)
+                   (f64= (f64-vec-ref ps 1) 0.0)
+                   (let ((s (f64+ (f64-vec-ref ps 2) (f64-vec-ref ps 3))))
+                     (and (f64> s 0.999999999999) (f64< s 1.000000000001))))))))))))
+
+;; Target that aborts if ever called with a non-finite coordinate (regression for HMC pre-call finiteness guard).
+(def- strict-finite-target ((q f64-vec)) -> (pair f64 f64-vec)
+  (let ((x (f64-vec-ref q 0)))
+    (if (not (f64= (f64- x x) 0.0))
+      (error "target called with non-finite position")
+      (cons (f64* 1e-300 x) (f64-vec-make 1 -1.7e308)))))
+
+;; Verifies post-warmup HMC never invokes user target with Inf/NaN positions when leapfrog overflows mid-trajectory.
+(def- hmc-precall-finite-ok? () -> bool
+  (match (mc/mcmc-hmc strict-finite-target (f64-vec-make 1 0.0) (mc/mcmc-hmc-options 0 10 0.5 3 nil) 11 0 (p/prob-limits))
+    ((r/Err _) nil)
+    ((r/Ok ch) (and (fx= (mc/mcmcchain-accepted ch) 0) (fx= (mc/mcmcchain-divergent ch) 10)))))
+
+;; Verifies binary BN linear-VE falls back to exact log-space on subnormal products (< 1e-250) instead of returning +Inf.
+(def- bin-ve-subnormal-ok? () -> bool
+  (let* ((lim (p/prob-limits))
+         (n0 (b/bn-node 2 nil (f64-vec-from-list '(0.5 0.5))))
+         (n1 (b/bn-node 2 '(0) (f64-vec-from-list '(1.0 1e-162 1.0 2.5e-162))))
+         (n2 (b/bn-node 2 '(0) (f64-vec-from-list '(1.0 1e-161 1.0 1e-161))))
+         (ns (put (put (vec-make 3 n0) 1 n1) 2 n2))
+         (ev (i32-vec-from-list '(-1 1 1))))
+    (match (b/bn-build ns lim)
+      ((r/Err _) nil)
+      ((r/Ok g)
+       (match (b/bn-query g '(0) ev)
+         ((r/Err _) nil)
+         ((r/Ok d)
+          (let* ((ps (b/bndistribution-probabilities d))
+                 (p0 (f64-vec-ref ps 0)) (p1 (f64-vec-ref ps 1))
+                 (lm (b/bndistribution-log-mass d))
+                 (d0 (f64- p0 (f64/ 2.0 7.0))) (d1 (f64- p1 (f64/ 5.0 7.0))))
+            (and (f64= (f64- p0 p0) 0.0) (f64= (f64- p1 p1) 0.0) (f64= (f64- lm lm) 0.0)
+                 (f64> d0 -1e-9) (f64< d0 1e-9) (f64> d1 -1e-9) (f64< d1 1e-9)))))))))
+
+;; Builds X <- [0.5 0.5], H <- [d 1-d], E1 | (H, X) and E2 | X so eliminating H rescales a bucket whose X=0 cell
+;; is the subnormal product d*d; the exact posterior P(X=0 | E1=1, E2=1) is 1/2 by construction.
+(def- underflow-net ((d f64) (q f64)) -> (r/Result b/BnGraph str)
+  (let* ((n0 (b/bn-node 2 nil (f64-vec-from-list '(0.5 0.5))))
+         (n1 (b/bn-node 2 nil (f64-vec-from-list (list d (f64- 1.0 d)))))
+         (n2 (b/bn-node 2 '(1 0) (f64-vec-from-list (list (f64- 1.0 d) d 1.0 0.0 0.5 0.5 1.0 1e-101))))
+         (n3 (b/bn-node 2 '(0) (f64-vec-from-list (list 0.0 1.0 (f64- 1.0 q) q)))))
+    (b/bn-build (put (put (put (vec-make 4 n0) 1 n1) 2 n2) 3 n3) (p/prob-limits))))
+
+;; Checks one underflow posterior against the exact value 1/2 (linear VE must not lose subnormal intermediates).
+(def- underflow-half? ((d f64) (q f64)) -> bool
+  (match (underflow-net d q)
+    ((r/Err _) nil)
+    ((r/Ok g)
+     (match (b/bn-query g '(0) (i32-vec-from-list '(-1 -1 1 1)))
+       ((r/Err _) nil)
+       ((r/Ok x) (let ((e (f64- (f64-vec-ref (b/bndistribution-probabilities x) 0) 0.5)))
+                   (and (f64> e -1e-12) (f64< e 1e-12))))))))
+
+;; Regression: subnormal products inside a rescaled bucket gave P(X=0|e) = 0.0 (d = 1e-163) and 0.622 instead of 0.5.
+(def- bin-ve-underflow-ok? () -> bool
+  (and (underflow-half? 1e-160 1e-219) (underflow-half? 1.7320508075688772e-162 3e-223) (underflow-half? 1e-163 1e-225)))
+
+;; Regression: a static elimination order that costs more work than dynamic min-fill must fall back, not fail;
+;; this query needs 111 work units in HEAD~1 and returned a work-limit Err at 139..146 while succeeding at 111.
+(def- bin-ve-work-monotone-ok? () -> bool
+  (let* ((n0 (b/bn-node 2 nil (f64-vec-from-list '(0.639 0.361))))
+         (n1 (b/bn-node 2 '(0) (f64-vec-from-list '(0.082 0.918 0.582 0.418))))
+         (n2 (b/bn-node 2 '(0) (f64-vec-from-list '(0.293 0.707 0.23 0.77))))
+         (ns (put (put (vec-make 3 n0) 1 n1) 2 n2)))
+    (match (b/bn-build ns (p/make-ProbLimits 33554432 1048576 139))
+      ((r/Err _) nil)
+      ((r/Ok g) (match (b/bn-query g '(1) (i32-vec-make 3 -1)) ((r/Err _) nil) ((r/Ok _) t))))))
+
+;; 64-D standard normal target for the wide-chunk HMC regression.
+(def- wide-target ((q f64-vec)) -> (pair f64 f64-vec)
+  (let ((n (f64-vec-len q))) (cons (f64* -0.5 (sumsq-v q 0 n 0.0)) (neg-v! q 0 n (f64-vec-make n 0.0)))))
+;; Sum of squares helper for wide-target.
+(def- sumsq-v ((x f64-vec) (i i64) (n i64) (acc f64)) -> f64
+  (if (fx= i n) acc (sumsq-v x (fx+ i 1) n (f64+ acc (f64* (f64-vec-ref x i) (f64-vec-ref x i))))))
+;; Negated copy helper for wide-target.
+(def- neg-v! ((x f64-vec) (i i64) (n i64) (out !f64-vec)) -> !f64-vec
+  (if (fx= i n) out (neg-v! x (fx+ i 1) n (f64-vec-set out i (f64- 0.0 (f64-vec-ref x i))))))
+
+;; Regression: a 1024-draw x 64-D in-arena chunk (512 KiB) copied the whole buffer on every store under a 64 KiB
+;; nursery (3.5 s and 34 GB allocated vs 5 ms); run_pkg_test runs this suite under GC64K with a 512 MiB alloc cap.
+(def- hmc-wide-chunk-ok? () -> bool
+  (match (mc/mcmc-hmc wide-target (f64-vec-make 64 0.1) (mc/mcmc-hmc-options 0 1100 0.2 2 nil) 5 0 (p/prob-limits))
+    ((r/Err _) nil)
+    ((r/Ok ch) (and (fx= (f64-vec-len (mc/mcmcchain-draws ch)) 70400) (fx> (mc/mcmcchain-accepted ch) 500)))))
 
 ;; Verifies hmm-baum-welch falls back to log space when small probabilities (< 1e-40) would underflow linear alpha.
 (def- bw-underflow-ok? () -> bool
@@ -242,6 +366,12 @@
       ((not (below-floor?)) "variance floor regression")
       ((not (hmc-chunk-ok?)) "hmc multi-chunk arena regression")
       ((not (bw-underflow-ok?)) "hmm baum-welch linear underflow regression")
+      ((not (hmc-precall-finite-ok?)) "hmc pre-call finiteness regression")
+      ((not (bin-ve-edge-ok?)) "binary VE rescaling regression")
+      ((not (bin-ve-subnormal-ok?)) "binary VE subnormal fallback regression")
+      ((not (bin-ve-underflow-ok?)) "binary VE subnormal-intermediate precision regression")
+      ((not (bin-ve-work-monotone-ok?)) "binary VE static-order work-limit regression")
+      ((not (hmc-wide-chunk-ok?)) "hmc wide-chunk arena regression")
       ((or (fx< (len review) 14) (not (equal (sub review 0 14) "PROB_REVIEW_OK"))) review)
       (t (let ((done (fuzz 0 60000 (rng/rng-from-seed 9037021))))
            (if (fx= done 60000) "PROB_EDGE_OK 60000 invalid trials; 0 raises"

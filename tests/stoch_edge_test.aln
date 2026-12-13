@@ -190,7 +190,23 @@
            (fuzz-loop (fx+ i 1) ns nf-ok f)
            (error (cat "stoch edge bucket 2 failed at trial=" (str i) " sub=" (str sub)))))))))
 
-;; Entrypoint executing all 60,000 bounded hostile/wide-int/absorbing checks under --caps none.
+;; Verifies multi-block OU FPT early-exit parity (1c == 4c across >200 steps, up & down barriers) and partial-block SSA.
+(def- stoch-fastpath-regress? ((lim st/StochLimits)) -> bool
+  (let* ((u1 (ok (st/stoch-ou-first-passage-par 0.0 1.5 0.0 1.0 1.0 t 0.005 450 256 991 1 lim)))
+         (u4 (ok (st/stoch-ou-first-passage-par 0.0 1.5 0.0 1.0 1.0 t 0.005 450 256 991 4 lim)))
+         (d1 (ok (st/stoch-ou-first-passage-par 0.0 1.5 0.0 1.0 -1.0 nil 0.005 450 256 992 1 lim)))
+         (d4 (ok (st/stoch-ou-first-passage-par 0.0 1.5 0.0 1.0 -1.0 nil 0.005 450 256 992 4 lim)))
+         (cas (ok (st/ssa-gene-cascade 9 10.0 1.0 1.0 lim)))
+         (r1 (ok (st/ssa-next-reaction cas (i64-vec-make 9 5) 5.0 31415 lim)))
+         (r2 (ok (st/ssa-next-reaction cas (i64-vec-make 9 5) 5.0 31415 lim))))
+    (and (= (st/fptstats-hit-count u1) (st/fptstats-hit-count u4))
+         (= (f64->bits (st/fptstats-mean-fpt u1)) (f64->bits (st/fptstats-mean-fpt u4)))
+         (= (st/fptstats-hit-count d1) (st/fptstats-hit-count d4))
+         (= (f64->bits (st/fptstats-mean-fpt d1)) (f64->bits (st/fptstats-mean-fpt d4)))
+         (= (st/ssaresult-events r1) (st/ssaresult-events r2))
+         (= (f64->bits (st/ssaresult-final-time r1)) (f64->bits (st/ssaresult-final-time r2))))))
+
+;; Entrypoint executing all 60,000 bounded hostile/wide-int/absorbing checks plus fast-path parity under --caps none.
 (def main () -> str
   (let* ((lim (st/stoch-default-limits))
          (tiny (ok (st/stoch-limits 4 2 4 4 2 2 10)))
@@ -201,4 +217,6 @@
          (rng (ok (st/stoch-rng-seed 42 0)))
          (f (make-fix lim tiny gbm cfg net abs-net rng (f64-vec-make 1 1.0) (i64-vec-make 1 5) (i64-vec-make 1 0)
                       (f64/ 0.0 0.0) (f64/ 1.0 0.0) (f64/ -1.0 0.0))))
-    (fuzz-loop 0 20261206 0 f)))
+    (if (not (stoch-fastpath-regress? lim))
+      (error "stoch fast-path regression failed")
+      (fuzz-loop 0 20261206 0 f))))

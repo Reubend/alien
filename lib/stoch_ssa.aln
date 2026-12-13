@@ -778,160 +778,216 @@
       (let ((v (i64-vec-ref iw (fx+ src dst))))
         (compact-iw! (i64-vec-set iw dst v) src (fx+ dst 1) n))))
 
-  ;; Branchless 4-lane hardware minsd reduction over fw[lo..lo+4).
-  (def- blk-min4 ((fw &f64-vec) (lo i64)) -> f64
-    (let* ((a0 (f64-vec-ref fw lo)) (a1 (f64-vec-ref fw (fx+ lo 1)))
-           (a2 (f64-vec-ref fw (fx+ lo 2))) (a3 (f64-vec-ref fw (fx+ lo 3)))
-           (m01 (if (f64< a1 a0) a1 a0)) (m23 (if (f64< a3 a2) a3 a2)))
-      (if (f64< m23 m01) m23 m01)))
+  ;; Narrows a fixnum-safe u64 result (< 2^60) to i64.
+  (defmacro ssa-u64->fx (v)
+    `(let ((x# ,v)) (if (fixnump x#) x# 0)))
 
-  ;; Finds the smallest index in [lo..lo+4) whose value equals the precomputed minimum mn (exact tie-breaking).
-  (def- blk-idx4 ((fw &f64-vec) (lo i64) (mn f64)) -> i64
-    (cond
-      ((f64= (f64-vec-ref fw lo) mn) lo)
-      ((f64= (f64-vec-ref fw (fx+ lo 1)) mn) (fx+ lo 1))
-      ((f64= (f64-vec-ref fw (fx+ lo 2)) mn) (fx+ lo 2))
-      (t (fx+ lo 3))))
+  ;; Read-only 256-double [1/c_i, ln(c_i)] table for 128 mantissa intervals c_i = 1 + (i + 0.5)/128, packed once at
+  ;; compile time (bit-identical to computing (f64/ 1.0 c) and (m/log c)) so no SSA run rebuilds it.
+  (defmacro ssa-ltab-lit ()
+    `(ssa-pack-words 4607147371332100128 4571136075274193856 4607078088306719250 4577869745348479607 4607009867090156469 4581232450864588149
+                     4606942683458636469 4583432693427966360 4606876513919667714 4585140343995095424 4606811335684653547 4586223921942553813
+                     4606747126642725092 4587299413412078571 4606683865335732851 4588366938204998482 4606621530934337566 4589297316885226609
+                     4606560103215144394 4589823287060206615 4606499562538827658 4590345445823629040 4606439889829196466 4590863848016662724
+                     4606381066553154330 4591378547305288397 4606323074701508550 4591889596213638061 4606265896770587623 4592397046156160417
+                     4606209515744627266 4592900947468661597 4606153915078887814 4593401349438268070 4606099078683467804 4593784960125131118
+                     4606044990907780491 4594031733672198828 4605991636525661819 4594276828474661579 4605939000721080099 4594520267218517971
+                     4605887069074419205 4594762072132994602 4605835827549308622 4595002265002726885 4605785262479975076 4595240867179536518
+                     4605735360559091806 4595477899593821521 4605686108826102781 4595713382765574053 4605637494656000345 4595947336815040491
+                     4605589505748535882 4596179781473037633 4605542130117844128 4596410736090938243 4605495356082462746 4596640219650338585
+                     4605449172255729709 4596868250772420004 4605403567536541914 4597094847727016129 4605358531100459263 4597320028441396700
+                     4605314052391139246 4597543810508778621 4605270121112087782 4597766211196574304 4605226727218712789 4597987247454386999
+                     4605183860910667583 4598191077733519389 4605141512624471866 4598300256240490765 4605099673026398620 4598408777041622859
+                     4605058333005615801 4598516648013703344 4605017483667572244 4598623876892861295 4604977116327617696 4598730471277896435
+                     4604937222504847366 4598836438633510458 4604897793916161821 4598941786293443877 4604858822470533500 4599046521463521669
+                     4604820300263471499 4599150651224610907 4604782219571676685 4599254182535493392 4604744572847879533 4599357122235656212
+                     4604707352715853453 4599459477048003025 4604670551965596681 4599561253581488746 4604634163548676119 4599662458333680227
+                     4604598180573726817 4599763097693245410 4604562596302101053 4599863177942373332 4604527404143661248 4599962705259127283
+                     4604492597652711194 4600061685719733310 4604458170524060323 4600160125300806198 4604424116589215966 4600258029881514959
+                     4604390429812698772 4600355405245689792 4604357104288476668 4600452257083872406 4604324134236512933 4600548590995311520
+                     4604291513999424145 4600644412489905291 4604259238039243946 4600739726990092350 4604227300934288736 4600834539832693080
+                     4604195697376121570 4600928856270702691 4604164422166610686 4601022681475037589 4604133470215079243 4601116020536236522
+                     4604102836535542981 4601208878466117860 4604072516244032667 4601301260199394395 4604042504555998284 4601393170595246942
+                     4604012796783792097 4601484614438857994 4603983388334227786 4601575596442906663 4603954274706212992 4601666121249026040
+                     4603925451488452710 4601756193429224138 4603896914357221066 4601845817487269476 4603868659074199117 4601934997860042372
+                     4603840681484376401 4602023738918852948 4603812977514014054 4602112044970726837 4603785543168667399 4602199920259659524
+                     4603758374531265990 4602287368967840245 4603731467760249173 4602374395216846324 4603704819087755298 4602461003068808796
+                     4603678424817862798 4602547196527550146 4603652281324881390 4602632979539694962 4603626385051691768 4602698587584200586
+                     4603600732508132166 4602741074451915579 4603575320269430266 4602783361850033564 4603550144974678966 4602825451642766606
+                     4603525203325354592 4602867345668314322 4603500492083876171 4602909045739345592 4603476008072204448 4602950553643469181
+                     4603451748170479377 4602991871143693560 4603427709315694853 4603032999978876229 4603403888500409509 4603073941864162830
+                     4603380282771492429 4603114698491416326 4603356889228902695 4603155271529636511 4603333705024501682 4603195662625370115
+                     4603310727360897115 4603235873403111756 4603287953490317866 4603275905465695980 4603265380713518566 4603315760394680628
+                     4603243006378713106 4603355439750721760 4603220827880536140 4603394945073940355 4603198842659031741 4603434277884281005
+                     4603177048198668377 4603473439681862814 4603155442027379427 4603512431947322694 4603134021715628446 4603551256142151274
+                     4603112784875498459 4603589913709021589 4603091729159804548 4603628406072110752 4603070852261229057 4603666734637414783
+                     4603050151911478729 4603704900793056762 4603029625880463140 4603742905909588486 4603009271975493804 4603780751340285788
+                     4602989088040503334 4603818438421437673 4602969071955284096 4603855968472629439 4602949221634745762 4603893342797019914
+                     4602929535028191249 4603930562681612973 4602910010118610490 4603967629397523463 4602890644921991537 4604004544200237684
+                     4602871437486648501 4604041308329868544 4602852385892565856 4604077923011405545 4602833488250758626 4604114389454959686
+                     4602814742702648034 4604150708856003453 4602796147419452155 4604186882395605965 4602777700601591174 4604222911240663441
+                     4602759400478106821 4604258796544125054 4602741245306095612 4604294539445214323 4602723233370155497 4604330141069646115
+                     4602705362981845559 4604365602529839385 4602687632479158400 4604400924925125735))
 
-  ;; Review fix: scans fw[i..hi) in ascending index order for the smallest tau; strict < keeps the smallest index (base kernel).
-  (def- blk-scan-idx ((fw &f64-vec) (i i64) (hi i64) (bt f64) (br i64)) -> i64
-    (if (fx>= i hi) br
-      (let ((v (f64-vec-ref fw i)))
-        (if (f64< v bt) (blk-scan-idx fw (fx+ i 1) hi v i) (blk-scan-idx fw (fx+ i 1) hi bt br)))))
+  ;; Branchless zero-divsd native-u64 ln(u) for u in [2^-53, 1] using 128-entry L1 table (deg-6, max abs err <= 1.6e-16, clamped <= 0.0).
+  (defmacro ssa-log-u01 (u ltab)
+    `(let ((u# ,u))
+       (if (not (f64< u# 1.0)) 0.0
+         (let* ((b# (f64->bits u#))
+                (k# (fx- (ssa-u64->fx (u64-shr b# 52)) 1023))
+                (idx# (fxshl (fxand (ssa-u64->fx (u64-shr b# 45)) 127) 1))
+                (m# (bits->f64 (u64-or (u64-and b# 4503599627370495) 4607182418800017408)))
+                (r# (f64- (f64* m# (bytes-f64-at ,ltab (fxshl idx# 3))) 1.0))
+                (r2# (f64* r# r#))
+                (p# (f64+ r# (f64* r2# (f64+ (f64+ -0.5 (f64* 0.3333333333333333 r#))
+                                             (f64* r2# (f64+ (f64+ -0.25 (f64* 0.2 r#))
+                                                             (f64* r2# -0.16666666666666666)))))))
+                (kf# (f64 k#))
+                (lv# (f64+ (f64* kf# 0.6931471805599453)
+                           (f64+ (f64+ (f64* kf# 2.3190468138462996e-17) (bytes-f64-at ,ltab (fx+ (fxshl idx# 3) 8))) p#))))
+           (if (f64> lv# 0.0) 0.0 lv#)))))
 
-  ;; Review fix: min-index scan over the cnt live lanes at lo (partial blocks use the 1-lane loop, full blocks blk-scan16).
-  (def- blk-scan-n ((fw &f64-vec) (lo i64) (cnt i64)) -> i64
-    (if (fx< cnt 16) (blk-scan-idx fw (fx+ lo 1) (fx+ lo cnt) (f64-vec-ref fw lo) lo) (blk-scan16 fw lo)))
+  ;; Native 4-word u64 Xoshiro256** step on iw[roff..roff+3], writing 53-bit draw into iw[roff+4] (2 params -> PWF).
+  (def- iw-rng64-step! ((iw !i64-vec) (roff i64)) -> !i64-vec
+    (let* ((s0 (u64 (i64-vec-ref iw roff))) (s1 (u64 (i64-vec-ref iw (fx+ roff 1))))
+           (s2 (u64 (i64-vec-ref iw (fx+ roff 2)))) (s3 (u64 (i64-vec-ref iw (fx+ roff 3))))
+           (w (u64* (u64-rotl (u64* s1 5) 7) 9))
+           (u53 (ssa-u64->fx (u64-shr w 11)))
+           (t17 (u64-shl s1 17))
+           (n2 (u64-xor s2 s0)) (n3 (u64-xor s3 s1))
+           ((w0 !i64-vec) (i64-vec-set (i64-vec-set iw roff (u64->i64 (u64-xor s0 n3)))
+                                       (fx+ roff 1) (u64->i64 (u64-xor s1 n2))))
+           ((w1 !i64-vec) (i64-vec-set (i64-vec-set w0 (fx+ roff 2) (u64->i64 (u64-xor n2 t17)))
+                                       (fx+ roff 3) (u64->i64 (u64-rotl n3 45)))))
+      (i64-vec-set w1 (fx+ roff 4) u53)))
 
-  ;; Branchless 16-lane min-index scan via 4-group hardware minsd (0 XMM spills, exact smallest-index tie-breaking);
-  ;; kept out-of-line via the lo < 0 guard so gb-run-blk stays compact, unboxed, and lean in Wasm32.
+  ;; Packs loop-invariant 16-reaction block-min Gibson-Bruck config so gb-run-blk stays at 7 params (zero stack spills).
+  (struct BlkCfg (ns i64) (m i64) (mpad i64) (boff i64) (unit-st bool) (t-end f64) (max-ev i64)
+                 (kind u8-vec) (rate f64-vec) (s1-u8 u8-vec) (soff i64-vec) (ssp-u8 u8-vec) (sdv i64-vec)
+                 (doff i64-vec) (drxn-u8 u8-vec))
+
+  ;; Single-pass 16-lane min-index scan over +Inf-padded fw[lo..lo+16) via 4-group hardware minsd (0 reloads of winning group).
   (def- blk-scan16 ((fw &f64-vec) (lo i64)) -> i64
     (if (fx< lo 0)
       (blk-scan16 fw 0)
-      (let* ((q0 (blk-min4 fw lo))
-             (q1 (blk-min4 fw (fx+ lo 4)))
-             (q2 (blk-min4 fw (fx+ lo 8)))
-             (q3 (blk-min4 fw (fx+ lo 12)))
-             (h0 (if (f64< q1 q0) q1 q0))
-             (h1 (if (f64< q3 q2) q3 q2)))
-        (cond
-          ((f64< h1 h0)
-           (if (f64< q3 q2) (blk-idx4 fw (fx+ lo 12) q3) (blk-idx4 fw (fx+ lo 8) q2)))
-          ((f64< q1 q0) (blk-idx4 fw (fx+ lo 4) q1))
-          (t (blk-idx4 fw lo q0))))))
+      (let* ((a0 (f64-vec-ref fw lo)) (a1 (f64-vec-ref fw (fx+ lo 1)))
+             (a2 (f64-vec-ref fw (fx+ lo 2))) (a3 (f64-vec-ref fw (fx+ lo 3)))
+             (m01 (if (f64< a1 a0) a1 a0)) (i01 (if (f64< a1 a0) (fx+ lo 1) lo))
+             (m23 (if (f64< a3 a2) a3 a2)) (i23 (if (f64< a3 a2) (fx+ lo 3) (fx+ lo 2)))
+             (q0 (if (f64< m23 m01) m23 m01)) (j0 (if (f64< m23 m01) i23 i01))
+             (b0 (f64-vec-ref fw (fx+ lo 4))) (b1 (f64-vec-ref fw (fx+ lo 5)))
+             (b2 (f64-vec-ref fw (fx+ lo 6))) (b3 (f64-vec-ref fw (fx+ lo 7)))
+             (n01 (if (f64< b1 b0) b1 b0)) (k01 (if (f64< b1 b0) (fx+ lo 5) (fx+ lo 4)))
+             (n23 (if (f64< b3 b2) b3 b2)) (k23 (if (f64< b3 b2) (fx+ lo 7) (fx+ lo 6)))
+             (q1 (if (f64< n23 n01) n23 n01)) (j1 (if (f64< n23 n01) k23 k01))
+             (h0 (if (f64< q1 q0) q1 q0)) (u0 (if (f64< q1 q0) j1 j0))
+             (c0 (f64-vec-ref fw (fx+ lo 8))) (c1 (f64-vec-ref fw (fx+ lo 9)))
+             (c2 (f64-vec-ref fw (fx+ lo 10))) (c3 (f64-vec-ref fw (fx+ lo 11)))
+             (p01 (if (f64< c1 c0) c1 c0)) (l01 (if (f64< c1 c0) (fx+ lo 9) (fx+ lo 8)))
+             (p23 (if (f64< c3 c2) c3 c2)) (l23 (if (f64< c3 c2) (fx+ lo 11) (fx+ lo 10)))
+             (q2 (if (f64< p23 p01) p23 p01)) (j2 (if (f64< p23 p01) l23 l01))
+             (d0 (f64-vec-ref fw (fx+ lo 12))) (d1 (f64-vec-ref fw (fx+ lo 13)))
+             (d2 (f64-vec-ref fw (fx+ lo 14))) (d3 (f64-vec-ref fw (fx+ lo 15)))
+             (r01 (if (f64< d1 d0) d1 d0)) (z01 (if (f64< d1 d0) (fx+ lo 13) (fx+ lo 12)))
+             (r23 (if (f64< d3 d2) d3 d2)) (z23 (if (f64< d3 d2) (fx+ lo 15) (fx+ lo 14)))
+             (q3 (if (f64< r23 r01) r23 r01)) (j3 (if (f64< r23 r01) z23 z01))
+             (h1 (if (f64< q3 q2) q3 q2)) (u1 (if (f64< q3 q2) j3 j2)))
+        (if (f64< h1 h0) u1 u0))))
 
-  ;; Initializes 16-reaction block minima into fw[boff..boff+nb) and brxn[0..nb), then enters gb-run-blk.
-  (def- blk-init-loop ((fw !f64-vec) (brxn !u8-vec) (b i64) (nb i64) (m i64) (boff i64)
-                       (net SsaNetwork) (ns i64) (t-end f64) (max-ev i64) (iw !i64-vec)) -> (r/Result SsaResult str)
-    (if (fx>= b nb)
-      (let* ((s1-u8 (pack-u8-idx (ssanetwork-r-s1 net) 0 m (u8-vec-make m 0)))
-             (soff (ssanetwork-stoich-off net))
-             (ssp (ssanetwork-stoich-sp net))
-             (ssp-u8 (pack-u8-idx ssp 0 (i64-vec-len ssp) (u8-vec-make (i64-vec-len ssp) 0)))
-             (drxn (ssanetwork-dep-rxn net))
-             (drxn-u8 (pack-u8-idx drxn 0 (i64-vec-len drxn) (u8-vec-make (i64-vec-len drxn) 0)))
-             ((iw0 !i64-vec) (compact-iw! iw (fxshl m 1) 0 (fx+ ns 9))))
-        (gb-run-blk ns m (gb-unit-stoich? soff 0 m) t-end max-ev
-                    (ssanetwork-kind net) (ssanetwork-rate net) s1-u8
-                    soff ssp-u8 (ssanetwork-stoich-dv net)
-                    (ssanetwork-dep-off net) drxn-u8 brxn iw0 fw 0.0 0 0 0))
-      (let* ((br (blk-scan-n fw (fxshl b 4) (let ((rr (fx- m (fxshl b 4)))) (if (fx< rr 16) rr 16))))
-             (bt (f64-vec-ref fw br)))
-        (blk-init-loop (f64-vec-set fw (fx+ boff b) bt) (u8-vec-set brxn b br) (fx+ b 1) nb m boff net ns t-end max-ev iw))))
+  ;; Initializes 16-reaction block minima into fw[boff..boff+nb) and brxn into iw[ns+5..ns+5+nb), then enters gb-run-blk.
+  (def- blk-init-loop ((fw !f64-vec) (iw !i64-vec) (b i64) (nb i64) (cfg BlkCfg)) -> (r/Result SsaResult str)
+    (let ((ns (blkcfg-ns cfg)) (boff (blkcfg-boff cfg)))
+      (if (fx>= b nb)
+        (gb-run-blk fw iw cfg 0.0 0 0 0)
+        (let* ((br (blk-scan16 fw (fxshl b 4)))
+               (bt (f64-vec-ref fw br)))
+          (blk-init-loop (f64-vec-set fw (fx+ boff b) bt) (i64-vec-set iw (fx+ (fx+ ns 5) b) br) (fx+ b 1) nb cfg)))))
 
-  ;; Self-recursive branchless minsd 16-reaction block-min Gibson-Bruck engine: zero boxing (20 params, unboxed t-cur),
-  ;; zero struct tag checks, branchless blk-scan16 on both global block-min and block refresh, 100% bit-exact parity.
-  (def- gb-run-blk ((ns i64) (m i64) (unit-st bool) (t-end f64) (max-ev i64)
-                    (kind u8-vec) (rate f64-vec) (s1-u8 u8-vec) (soff i64-vec) (ssp-u8 u8-vec) (sdv i64-vec)
-                    (doff i64-vec) (drxn-u8 u8-vec) (brxn !u8-vec) (iw !i64-vec) (fw !f64-vec)
-                    (t-cur f64) (events i64) (d i64) (dend i64)) -> (r/Result SsaResult str)
-    (let* ((mpad (fxand (fx+ m 15) -16)) (boff (fx+ mpad m)))
+  ;; Compact 7-param (fw at param 0 -> PWF + 0 spills) branchless 16-lane block-min Gibson-Bruck SSA engine.
+  ;; iw layout: 0..ns-1=pop, ns..ns+3=native u64 Xoshiro256**, ns+4=u53, ns+5..ns+20=brxn[0..15].
+  ;; fw layout: 0..mpad-1=+Inf-padded tau, mpad..mpad+m-1=prop, boff..boff+15=+Inf-padded bmin (all scans use blk-scan16).
+  (def- gb-run-blk ((fw !f64-vec) (iw !i64-vec) (cfg BlkCfg) (t-cur f64) (events i64) (d i64) (dend i64))
+      -> (r/Result SsaResult str)
+    (let ((ns (blkcfg-ns cfg)) (mpad (blkcfg-mpad cfg)) (boff (blkcfg-boff cfg)) (broff (fx+ (blkcfg-ns cfg) 5)))
       (if (fx< d dend)
-        (let* ((r (u8-vec-ref drxn-u8 d))
+        (let* ((r (u8-vec-ref (blkcfg-drxn-u8 cfg) d))
                (aold (f64-vec-ref fw (fx+ mpad r)))
-               (rt (f64-vec-ref rate r))
-               (anew (if (fx= (u8-vec-ref kind r) 1)
-                       (let ((x1 (i64-vec-ref iw (u8-vec-ref s1-u8 r))))
+               (rt (f64-vec-ref (blkcfg-rate cfg) r))
+               (anew (if (fx= (u8-vec-ref (blkcfg-kind cfg) r) 1)
+                       (let ((x1 (i64-vec-ref iw (u8-vec-ref (blkcfg-s1-u8 cfg) r))))
                          (if (fx<= x1 0) 0.0 (f64* rt (f64 x1))))
                        rt)))
           (if (f64= anew aold)
-            (gb-run-blk ns m unit-st t-end max-ev kind rate s1-u8 soff ssp-u8 sdv doff drxn-u8 brxn iw fw t-cur events (fx+ d 1) dend)
-            (let* ((told (f64-vec-ref fw r)) (b (fxshr r 4)) (bidx (fx+ boff b)) (inf (f64/ 1.0 0.0)))
+            (gb-run-blk fw iw cfg t-cur events (fx+ d 1) dend)
+            (let* ((told (f64-vec-ref fw r)) (b (fxshr r 4)) (bidx (fx+ boff b)) (bri (fx+ broff b)) (inf (f64/ 1.0 0.0)))
               (cond
                 ((not (f64> anew 0.0))
                  (let (((f1 !f64-vec) (f64-vec-set (f64-vec-set fw r inf) (fx+ mpad r) 0.0)))
-                   (if (fx= (u8-vec-ref brxn b) r)
-                     (let* ((nr (blk-scan-n f1 (fxshl b 4) (let ((rr (fx- m (fxshl b 4)))) (if (fx< rr 16) rr 16)))) (nt (f64-vec-ref f1 nr))
-                            ((f2 !f64-vec) (f64-vec-set f1 bidx nt)) ((b2 !u8-vec) (u8-vec-set brxn b nr)))
-                       (gb-run-blk ns m unit-st t-end max-ev kind rate s1-u8 soff ssp-u8 sdv doff drxn-u8 b2 iw f2 t-cur events (fx+ d 1) dend))
-                     (gb-run-blk ns m unit-st t-end max-ev kind rate s1-u8 soff ssp-u8 sdv doff drxn-u8 brxn iw f1 t-cur events (fx+ d 1) dend))))
+                   (if (fx= (i64-vec-ref iw bri) r)
+                     (let* ((nr (blk-scan16 f1 (fxshl b 4))) (nt (f64-vec-ref f1 nr)))
+                       (gb-run-blk (f64-vec-set f1 bidx nt) (i64-vec-set iw bri nr) cfg t-cur events (fx+ d 1) dend))
+                     (gb-run-blk f1 iw cfg t-cur events (fx+ d 1) dend))))
                 ((and (f64> aold 0.0) (f64< told inf))
                  (let* ((rem (f64- told t-cur))
                         (tnew (f64+ t-cur (f64* (f64/ aold anew) (if (f64> rem 0.0) rem 0.0))))
                         (tf (if (f64< tnew inf) tnew inf))
-                        (bt (f64-vec-ref fw bidx)) (br (u8-vec-ref brxn b))
+                        (bt (f64-vec-ref fw bidx)) (br (i64-vec-ref iw bri))
                         ((f1 !f64-vec) (f64-vec-set (f64-vec-set fw r tf) (fx+ mpad r) anew)))
                    (cond
                      ((or (f64< tf bt) (and (f64= tf bt) (fx< r br)))
-                      (let* (((f2 !f64-vec) (f64-vec-set f1 bidx tf)) ((b2 !u8-vec) (u8-vec-set brxn b r)))
-                        (gb-run-blk ns m unit-st t-end max-ev kind rate s1-u8 soff ssp-u8 sdv doff drxn-u8 b2 iw f2 t-cur events (fx+ d 1) dend)))
+                      (gb-run-blk (f64-vec-set f1 bidx tf) (i64-vec-set iw bri r) cfg t-cur events (fx+ d 1) dend))
                      ((fx= r br)
-                      (let* ((nr (blk-scan-n f1 (fxshl b 4) (let ((rr (fx- m (fxshl b 4)))) (if (fx< rr 16) rr 16)))) (nt (f64-vec-ref f1 nr))
-                             ((f2 !f64-vec) (f64-vec-set f1 bidx nt)) ((b2 !u8-vec) (u8-vec-set brxn b nr)))
-                        (gb-run-blk ns m unit-st t-end max-ev kind rate s1-u8 soff ssp-u8 sdv doff drxn-u8 b2 iw f2 t-cur events (fx+ d 1) dend)))
-                     (t (gb-run-blk ns m unit-st t-end max-ev kind rate s1-u8 soff ssp-u8 sdv doff drxn-u8 brxn iw f1 t-cur events (fx+ d 1) dend)))))
+                      (let* ((nr (blk-scan16 f1 (fxshl b 4))) (nt (f64-vec-ref f1 nr)))
+                        (gb-run-blk (f64-vec-set f1 bidx nt) (i64-vec-set iw bri nr) cfg t-cur events (fx+ d 1) dend)))
+                     (t (gb-run-blk f1 iw cfg t-cur events (fx+ d 1) dend)))))
                 (t
-                 (let* (((w0 !i64-vec) (iw-rng-step! iw ns))
-                        (u (f64* (f64 (fx+ (i64-vec-ref w0 (fx+ ns 8)) 1)) 1.1102230246251565e-16))
-                        (tf (f64+ t-cur (f64/ (f64- 0.0 (ssa-log-fast u)) anew)))
-                        (bt (f64-vec-ref fw bidx)) (br (u8-vec-ref brxn b))
+                 (let* (((w0 !i64-vec) (iw-rng64-step! iw ns))
+                        (u (f64* (f64 (fx+ (i64-vec-ref w0 (fx+ ns 4)) 1)) 1.1102230246251565e-16))
+                        (tf (f64+ t-cur (f64/ (f64- 0.0 (ssa-log-u01 u (ssa-ltab-lit))) anew)))
+                        (bt (f64-vec-ref fw bidx)) (br (i64-vec-ref w0 bri))
                         ((f1 !f64-vec) (f64-vec-set (f64-vec-set fw r tf) (fx+ mpad r) anew)))
                    (cond
                      ((or (f64< tf bt) (and (f64= tf bt) (fx< r br)))
-                      (let* (((f2 !f64-vec) (f64-vec-set f1 bidx tf)) ((b2 !u8-vec) (u8-vec-set brxn b r)))
-                        (gb-run-blk ns m unit-st t-end max-ev kind rate s1-u8 soff ssp-u8 sdv doff drxn-u8 b2 w0 f2 t-cur events (fx+ d 1) dend)))
+                      (gb-run-blk (f64-vec-set f1 bidx tf) (i64-vec-set w0 bri r) cfg t-cur events (fx+ d 1) dend))
                      ((fx= r br)
-                      (let* ((nr (blk-scan-n f1 (fxshl b 4) (let ((rr (fx- m (fxshl b 4)))) (if (fx< rr 16) rr 16)))) (nt (f64-vec-ref f1 nr))
-                             ((f2 !f64-vec) (f64-vec-set f1 bidx nt)) ((b2 !u8-vec) (u8-vec-set brxn b nr)))
-                        (gb-run-blk ns m unit-st t-end max-ev kind rate s1-u8 soff ssp-u8 sdv doff drxn-u8 b2 w0 f2 t-cur events (fx+ d 1) dend)))
-                     (t (gb-run-blk ns m unit-st t-end max-ev kind rate s1-u8 soff ssp-u8 sdv doff drxn-u8 brxn w0 f1 t-cur events (fx+ d 1) dend)))))))))
-        (let* ((bwin (fx- (blk-scan-n fw boff (fxshr (fx+ m 15) 4)) boff))
-               (mu (u8-vec-ref brxn bwin))
-               (t-next (f64-vec-ref fw mu)))
+                      (let* ((nr (blk-scan16 f1 (fxshl b 4))) (nt (f64-vec-ref f1 nr)))
+                        (gb-run-blk (f64-vec-set f1 bidx nt) (i64-vec-set w0 bri nr) cfg t-cur events (fx+ d 1) dend)))
+                     (t (gb-run-blk f1 w0 cfg t-cur events (fx+ d 1) dend)))))))))
+        (let* ((bwin (fx- (blk-scan16 fw boff) boff))
+               (bri (fx+ broff bwin))
+               (mu (i64-vec-ref iw bri))
+               (t-next (f64-vec-ref fw mu))
+               (t-end (blkcfg-t-end cfg)))
           (cond
-            ((and (f64le? t-next t-end) (fx< events max-ev))
+            ((and (f64le? t-next t-end) (fx< events (blkcfg-max-ev cfg)))
              (let (((ws !i64-vec)
-                    (if unit-st
-                      (let* ((sp (u8-vec-ref ssp-u8 mu))
-                             (nv (fx+ (i64-vec-ref iw sp) (i64-vec-ref sdv mu))))
+                    (if (blkcfg-unit-st cfg)
+                      (let* ((sp (u8-vec-ref (blkcfg-ssp-u8 cfg) mu))
+                             (nv (fx+ (i64-vec-ref iw sp) (i64-vec-ref (blkcfg-sdv cfg) mu))))
                         (if (or (fx< nv 0) (fx> nv 1000000000000000)) (i64-vec-make 0 0) (i64-vec-set iw sp nv)))
-                      (let ((k0 (i64-vec-ref soff mu)) (k1 (i64-vec-ref soff (fx+ mu 1))))
-                        (gb-stoich-multi-u8! ssp-u8 sdv 0 k0 k1 iw)))))
+                      (let* ((soff (blkcfg-soff cfg)) (k0 (i64-vec-ref soff mu)) (k1 (i64-vec-ref soff (fx+ mu 1))))
+                        (gb-stoich-multi-u8! (blkcfg-ssp-u8 cfg) (blkcfg-sdv cfg) 0 k0 k1 iw)))))
                (if (fx= (i64-vec-len ws) 0)
                  (r/Err "ssa: species population overflow or negative count")
-                 (let* ((rt (f64-vec-ref rate mu))
-                        (anew (if (fx= (u8-vec-ref kind mu) 1)
-                                (let ((x1 (i64-vec-ref ws (u8-vec-ref s1-u8 mu))))
+                 (let* ((rt (f64-vec-ref (blkcfg-rate cfg) mu))
+                        (anew (if (fx= (u8-vec-ref (blkcfg-kind cfg) mu) 1)
+                                (let ((x1 (i64-vec-ref ws (u8-vec-ref (blkcfg-s1-u8 cfg) mu))))
                                   (if (fx<= x1 0) 0.0 (f64* rt (f64 x1))))
                                 rt))
-                        (d0 (i64-vec-ref doff mu)) (d1 (i64-vec-ref doff (fx+ mu 1))))
+                        (doff (blkcfg-doff cfg)) (d0 (i64-vec-ref doff mu)) (d1 (i64-vec-ref doff (fx+ mu 1))))
                    (if (f64> anew 0.0)
-                     (let* (((w0 !i64-vec) (iw-rng-step! ws ns))
-                            (u (f64* (f64 (fx+ (i64-vec-ref w0 (fx+ ns 8)) 1)) 1.1102230246251565e-16))
-                            (tn (f64+ t-next (f64/ (f64- 0.0 (ssa-log-fast u)) anew)))
+                     (let* (((w0 !i64-vec) (iw-rng64-step! ws ns))
+                            (u (f64* (f64 (fx+ (i64-vec-ref w0 (fx+ ns 4)) 1)) 1.1102230246251565e-16))
+                            (tn (f64+ t-next (f64/ (f64- 0.0 (ssa-log-u01 u (ssa-ltab-lit))) anew)))
                             ((f1 !f64-vec) (f64-vec-set (f64-vec-set fw mu tn) (fx+ mpad mu) anew))
-                            (nr (blk-scan-n f1 (fxshl bwin 4) (let ((rr (fx- m (fxshl bwin 4)))) (if (fx< rr 16) rr 16)))) (nt (f64-vec-ref f1 nr))
-                            ((f2 !f64-vec) (f64-vec-set f1 (fx+ boff bwin) nt))
-                            ((b2 !u8-vec) (u8-vec-set brxn bwin nr)))
-                       (gb-run-blk ns m unit-st t-end max-ev kind rate s1-u8 soff ssp-u8 sdv doff drxn-u8 b2 w0 f2 t-next (fx+ events 1) d0 d1))
+                            (nr (blk-scan16 f1 (fxshl bwin 4))) (nt (f64-vec-ref f1 nr)))
+                       (gb-run-blk (f64-vec-set f1 (fx+ boff bwin) nt) (i64-vec-set w0 bri nr) cfg t-next (fx+ events 1) d0 d1))
                      (let* ((inf (f64/ 1.0 0.0))
                             ((f1 !f64-vec) (f64-vec-set (f64-vec-set fw mu inf) (fx+ mpad mu) 0.0))
-                            (nr (blk-scan-n f1 (fxshl bwin 4) (let ((rr (fx- m (fxshl bwin 4)))) (if (fx< rr 16) rr 16)))) (nt (f64-vec-ref f1 nr))
-                            ((f2 !f64-vec) (f64-vec-set f1 (fx+ boff bwin) nt))
-                            ((b2 !u8-vec) (u8-vec-set brxn bwin nr)))
-                       (gb-run-blk ns m unit-st t-end max-ev kind rate s1-u8 soff ssp-u8 sdv doff drxn-u8 b2 ws f2 t-next (fx+ events 1) d0 d1)))))))
+                            (nr (blk-scan16 f1 (fxshl bwin 4))) (nt (f64-vec-ref f1 nr)))
+                       (gb-run-blk (f64-vec-set f1 (fx+ boff bwin) nt) (i64-vec-set ws bri nr) cfg t-next (fx+ events 1) d0 d1)))))))
             ((not (f64= (f64- t-next t-next) 0.0))
-             (gb-finish iw 0 ns t-end events (not (gb-any-active? fw mpad m 0)) nil))
+             (gb-finish iw 0 ns t-end events (not (gb-any-active? fw mpad (blkcfg-m cfg) 0)) nil))
             ((f64> t-next t-end) (gb-finish iw 0 ns t-end events nil nil))
             (t (gb-finish iw 0 ns t-cur events nil t)))))))
 
@@ -947,13 +1003,39 @@
     (if (fx>= i n) dst
       (copy-f64-span src soff doff (fx+ i 1) n (f64-vec-set dst (fx+ doff i) (f64-vec-ref src (fx+ soff i))))))
 
-  ;; Builds padded tau[0..mpad)+prop[mpad..mpad+m)+bmin[boff..boff+16) and enters blk-init-loop.
+  ;; Builds padded tau[0..mpad)+prop[mpad..mpad+m)+bmin[boff..boff+16), compact iw with native u64 RNG + brxn, and BlkCfg.
   (def- gb-launch-u8 ((net SsaNetwork) (ns i64) (m i64) (nb i64) (mpad i64) (t-end f64) (max-ev i64)
                       (iw !i64-vec) (fw !f64-vec)) -> (r/Result SsaResult str)
     (let* ((inf (f64/ 1.0 0.0)) (boff (fx+ mpad m))
            ((fw1 !f64-vec) (copy-f64-span fw 0 0 0 m (f64-vec-make (fx+ boff 16) inf)))
-           ((fw2 !f64-vec) (copy-f64-span fw m mpad 0 m fw1)))
-      (blk-init-loop fw2 (u8-vec-make nb 0) 0 nb m boff net ns t-end max-ev iw)))
+           ((fw2 !f64-vec) (copy-f64-span fw m mpad 0 m fw1))
+           (s1-u8 (pack-u8-idx (ssanetwork-r-s1 net) 0 m (u8-vec-make m 0)))
+           (soff (ssanetwork-stoich-off net))
+           (ssp (ssanetwork-stoich-sp net))
+           (ssp-u8 (pack-u8-idx ssp 0 (i64-vec-len ssp) (u8-vec-make (i64-vec-len ssp) 0)))
+           (drxn (ssanetwork-dep-rxn net))
+           (drxn-u8 (pack-u8-idx drxn 0 (i64-vec-len drxn) (u8-vec-make (i64-vec-len drxn) 0)))
+           (pop-off (fxshl m 1))
+           ((iw1 !i64-vec) (copy-span-i64! (i64-vec-make (fx+ ns 21) 0) iw pop-off 0 ns))
+           ((iw2 !i64-vec) (pack-rng64-from! iw1 iw (fx+ pop-off ns) ns 0))
+           (cfg (make-blkcfg ns m mpad boff (gb-unit-stoich? soff 0 m) t-end max-ev
+                             (ssanetwork-kind net) (ssanetwork-rate net) s1-u8
+                             soff ssp-u8 (ssanetwork-stoich-dv net)
+                             (ssanetwork-dep-off net) drxn-u8)))
+      (blk-init-loop fw2 iw2 0 nb cfg)))
+
+  ;; Copies n entries from src[soff..soff+n) into dst[0..n) borrowing src.
+  (def- copy-span-i64! ((dst !i64-vec) (src &i64-vec) (soff i64) (i i64) (n i64)) -> !i64-vec
+    (if (fx>= i n) dst
+      (copy-span-i64! (i64-vec-set dst i (i64-vec-ref src (fx+ soff i))) src soff (fx+ i 1) n)))
+
+  ;; Packs 8 32-bit RNG limbs from src[soff..soff+7] into 4 native u64 words at dst[doff..doff+3].
+  (def- pack-rng64-from! ((dst !i64-vec) (src &i64-vec) (soff i64) (doff i64) (k i64)) -> !i64-vec
+    (if (fx= k 4) dst
+      (let* ((hi (i64-vec-ref src (fx+ soff (fxshl k 1))))
+             (lo (i64-vec-ref src (fx+ soff (fx+ (fxshl k 1) 1))))
+             (w (u64-or (u64-shl (u64 hi) 32) (u64-and (u64 lo) 4294967295))))
+        (pack-rng64-from! (i64-vec-set dst (fx+ doff k) (u64->i64 w)) src soff doff (fx+ k 1)))))
 
   ;; Cold exit wrapper constructing SsaResult outside gb-run so the hot loop carries zero allocation roots.
   (def- gb-finish ((iw i64-vec) (pop-off i64) (ns i64) (t-final f64) (events i64)

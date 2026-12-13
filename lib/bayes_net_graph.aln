@@ -3,13 +3,17 @@
   (import result :as r)
   (import prob_limits :as p)
   (export BnNode make-BnNode bnnode-cardinality bnnode-parents BnGraph build
-    graph-limit graph-size graph-card graph-parents graph-table evidence? has-node? valid-node? d-separated?)
+    graph-limit graph-size graph-card graph-parents graph-table graph-cpt graph-all-binary? graph-linear-safe?
+    graph-fam-masks graph-sorted-cpts graph-elim-order
+    evidence? has-node? valid-node? d-separated?)
 
   ;; A CPT indexes the child fastest, followed by its parents in supplied order.
   (struct BnNode (cardinality i64) (parents (list i64)) (cpt f64-vec))
 
   ;; Contains only validated nodes, cached cardinalities, and their log tables; the constructor stays private.
-  (struct BnGraph (nodes (vec BnNode)) (cards i32-vec) (children (vec (list i64))) (tables (vec f64-vec)) (limit p/ProbLimits))
+  (struct BnGraph (nodes (vec BnNode)) (cards i32-vec) (children (vec (list i64))) (tables (vec f64-vec))
+    (limit p/ProbLimits) (all-binary bool) (linear-safe bool) (fam-masks i64-vec) (sorted-cpts (vec f64-vec))
+    (elim-order i32-vec))
 
   ;; The same resource policy governs all queries against the validated graph.
   (def graph-limit ((g BnGraph)) -> p/ProbLimits (bngraph-limit g))
@@ -21,6 +25,19 @@
   (def graph-parents ((g BnGraph) (i i64)) -> (list i64) (bnnode-parents (at (bngraph-nodes g) i)))
   ;; Gives the validated CPT in log space, including exact zero probabilities.
   (def graph-table ((g BnGraph) (i i64)) -> f64-vec (at (bngraph-tables g) i))
+  ;; Gives the validated CPT in linear probability space.
+  (def graph-cpt ((g BnGraph) (i i64)) -> f64-vec (bnnode-cpt (at (bngraph-nodes g) i)))
+  ;; True iff every node in the validated DAG has cardinality 2.
+  (def graph-all-binary? ((g BnGraph)) -> bool (bngraph-all-binary g))
+  ;; True iff linear-space elimination cannot leave the normal f64 range: the product of every CPT's smallest
+  ;; positive entry is at least e^-690 (about 2^-995), so no sum of products of CPT entries is ever subnormal.
+  (def graph-linear-safe? ((g BnGraph)) -> bool (bngraph-linear-safe g))
+  ;; Cached bitmask of (child U parents) per node for binary DAGs with n <= 58.
+  (def graph-fam-masks ((g BnGraph)) -> i64-vec (bngraph-fam-masks g))
+  ;; Cached linear-space CPTs reordered into ascending node-ID bit order for binary DAGs with n <= 58.
+  (def graph-sorted-cpts ((g BnGraph)) -> (vec f64-vec) (bngraph-sorted-cpts g))
+  ;; Precomputed min-fill elimination order over the full primal graph for binary DAGs with n <= 58.
+  (def graph-elim-order ((g BnGraph)) -> i32-vec (bngraph-elim-order g))
 
   ;; Checks numeric IDs before vector lookup.
   (def valid-node? ((i i64) (n i64)) -> bool (and (fx>= i 0) (fx< i n)))
@@ -108,8 +125,104 @@
                   (d (degrees! ns 0 n nil (i32-vec-make n 0)))
                   (empty (f64-vec-make 0 0.0)))
              (if (kahn-edges! cs nil (car d) 0 n (copy-deg! (cdr d) 0 n (i32-vec-make n 0)))
-               (r/Ok (make-BnGraph ns (pack-cards! ns 0 n (i32-vec-make n 0)) cs (all-logs! ns 0 n (vec-make n empty)) l))
+               (let* ((ab (and (fx<= n 58) (all-binary? ns 0 n)))
+                      (logs (all-logs! ns 0 n (vec-make n empty)))
+                      (lin (and ab (not (f64< (sum-min-logs logs 0 n 0.0) -690.0))))
+                      (fms (if ab (build-fam-masks! (i64-vec-make n 0) ns 0 n) (i64-vec-make 0 0)))
+                      (scpts (if ab (build-sorted-cpts! (vec-make n empty) ns fms 0 n) (vec-make 0 empty)))
+                      (ord (if ab (build-elim-order fms n) (i32-vec-make 0 0))))
+                 (r/Ok (make-BnGraph ns (pack-cards! ns 0 n (i32-vec-make n 0)) cs logs l ab lin fms scpts ord)))
                (r/Err "bn: directed cycle")))))))
+
+  ;; Adds clique edges of family mask m into bitmask adjacency a in place.
+  (def- g-clique! ((a !i64-vec) (rem i64) (m i64)) -> !i64-vec
+    (if (fx= rem 0) a
+      (let* ((u (i64-ctz rem)) (bit (fxshl 1 u)) (edge (fxand m (fxxor bit -1))))
+        (g-clique! (i64-vec-set a u (fxor (i64-vec-ref a u) edge)) (fxand rem (fx- rem 1)) m))))
+
+  ;; Builds full moralized primal bitmask adjacency from family masks fms[0..n-1].
+  (def- g-primal! ((a !i64-vec) (fms i64-vec) (i i64) (n i64)) -> !i64-vec
+    (if (fx= i n) a
+      (let ((m (i64-vec-ref fms i))) (g-primal! (g-clique! a m m) fms (fx+ i 1) n))))
+
+  ;; Counts fill edges for eliminating a vertex with neighbor mask rem.
+  (def- g-fill-cost ((a &i64-vec) (rem i64) (acc i64)) -> i64
+    (if (fx= rem 0) acc
+      (let* ((u (i64-ctz rem)) (rest (fxand rem (fx- rem 1))))
+        (g-fill-cost a rest (fx+ acc (i64-popcnt (fxand rest (fxxor (i64-vec-ref a u) -1))))))))
+
+  ;; Selects min-fill vertex from remaining bitmask hm (lowest ID breaks ties).
+  (def- g-choose-min ((a &i64-vec) (hm i64) (best i64) (score i64)) -> i64
+    (if (fx= hm 0) best
+      (let* ((v (i64-ctz hm)) (c (g-fill-cost a (i64-vec-ref a v) 0)) (rest (fxand hm (fx- hm 1))))
+        (if (fx< c score) (g-choose-min a rest v c) (g-choose-min a rest best score)))))
+
+  ;; Updates bitmask adjacency after eliminating vertex v.
+  (def- g-elim-v! ((a !i64-vec) (rem i64) (m i64) (vbit i64)) -> !i64-vec
+    (if (fx= rem 0) a
+      (let* ((u (i64-ctz rem)) (ub (fxshl 1 u))
+             (nu (fxand (fxor (i64-vec-ref a u) m) (fxxor (fxor ub vbit) -1))))
+        (g-elim-v! (i64-vec-set a u nu) (fxand rem (fx- rem 1)) m vbit))))
+
+  ;; Computes complete min-fill elimination order of the full moralized graph once at build time.
+  (def- g-order-loop! ((ord !i32-vec) (a !i64-vec) (hm i64) (k i64) (n i64)) -> i32-vec
+    (if (fx= k n) ord
+      (let* ((v (g-choose-min a hm n (fx+ (fx* n n) 1))) (vbit (fxshl 1 v)) (m (i64-vec-ref a v))
+             ((a1 !i64-vec) (i64-vec-set (g-elim-v! a m m vbit) v 0)))
+        (g-order-loop! (i32-vec-set ord k v) a1 (fxxor hm vbit) (fx+ k 1) n))))
+
+  ;; Precomputes min-fill elimination order for binary DAGs (n <= 58).
+  (def- build-elim-order ((fms i64-vec) (n i64)) -> i32-vec
+    (g-order-loop! (i32-vec-make n 0) (g-primal! (i64-vec-make n 0) fms 0 n) (fx- (fxshl 1 n) 1) 0 n))
+
+  ;; Computes bitmask of a node ID list.
+  (def- list-mask ((vs (list i64)) (m i64)) -> i64
+    (if (null vs) m (list-mask (cdr vs) (fxor m (fxshl 1 (car vs))))))
+
+  ;; Precomputes family bitmask (child U parents) for every node in a binary DAG (n <= 58).
+  (def- build-fam-masks! ((out !i64-vec) (ns (vec BnNode)) (i i64) (n i64)) -> i64-vec
+    (if (fx= i n) out
+      (build-fam-masks! (i64-vec-set out i (list-mask (cons i (bnnode-parents (at ns i))) 0)) ns (fx+ i 1) n)))
+
+  ;; Scatters consecutive bits of j into set bit positions of mask.
+  (def- spread-bits ((j i64) (mask i64) (out i64)) -> i64
+    (if (fx= mask 0) out
+      (let ((bit (fxand mask (fx- 0 mask))))
+        (spread-bits (fxshr j 1) (fxxor mask bit) (if (fx= (fxand j 1) 0) out (fxor out bit))))))
+
+  ;; Maps assignment bitmask s to original CPT index along family list (child . parents).
+  (def- cpt-idx-from-mask ((vs (list i64)) (s i64) (b i64) (acc i64)) -> i64
+    (if (null vs) acc
+      (let ((bit (fxshl 1 (car vs))))
+        (cpt-idx-from-mask (cdr vs) s (fxshl b 1) (if (fx= (fxand s bit) 0) acc (fxor acc b))))))
+
+  ;; Reorders one binary CPT into ascending node-ID bit order once at build time so unobserved factors need zero slicing.
+  (def- reorder-cpt! ((out !f64-vec) (cpt f64-vec) (vs (list i64)) (fmask i64) (j i64) (cnt i64)) -> f64-vec
+    (if (fx= j cnt) out
+      (let ((idx (cpt-idx-from-mask vs (spread-bits j fmask 0) 1 0)))
+        (reorder-cpt! (f64-vec-set out j (f64-vec-ref cpt idx)) cpt vs fmask (fx+ j 1) cnt))))
+
+  ;; Precomputes ascending-bit-order linear CPTs for every node in a binary DAG (n <= 58).
+  (def- build-sorted-cpts! ((out (!vec f64-vec)) (ns (vec BnNode)) (fms i64-vec) (i i64) (n i64)) -> (vec f64-vec)
+    (if (fx= i n) out
+      (let* ((nd (at ns i)) (cpt (bnnode-cpt nd)) (cnt (f64-vec-len cpt))
+             (sc (reorder-cpt! (f64-vec-make cnt 0.0) cpt (cons i (bnnode-parents nd)) (i64-vec-ref fms i) 0 cnt)))
+        (build-sorted-cpts! (put out i sc) ns fms (fx+ i 1) n))))
+
+  ;; Smallest finite log entry of one log-domain CPT (log-zero entries are structural zeros and are skipped).
+  (def- min-log ((t f64-vec) (i i64) (n i64) (mn f64)) -> f64
+    (if (fx= i n) mn
+      (let ((x (f64-vec-ref t i)))
+        (min-log t (fx+ i 1) n (if (and (f64= (f64- x x) 0.0) (f64< x mn)) x mn)))))
+
+  ;; Sums every table's smallest finite log entry: a lower bound on the log of any product of CPT entries.
+  (def- sum-min-logs ((ts (vec f64-vec)) (i i64) (n i64) (acc f64)) -> f64
+    (if (fx= i n) acc
+      (let ((t (at ts i))) (sum-min-logs ts (fx+ i 1) n (f64+ acc (min-log t 0 (f64-vec-len t) 0.0))))))
+
+  ;; Checks whether every validated node in the graph is binary (cardinality 2).
+  (def- all-binary? ((ns (vec BnNode)) (i i64) (n i64)) -> bool
+    (or (fx= i n) (and (fx= (bnnode-cardinality (at ns i)) 2) (all-binary? ns (fx+ i 1) n))))
 
   ;; Packs node cardinalities into a flat i32-vec once at build time.
   (def- pack-cards! ((ns (vec BnNode)) (i i64) (n i64) (out !i32-vec)) -> i32-vec

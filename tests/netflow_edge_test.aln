@@ -269,10 +269,45 @@
                        (nm/netflow-verify-assignment-f64 res cost n n nil)))
       ((r/Err _) nil))))
 
+;; Verifies Dinic split-CSR reverse-arc activation (scan_end widening on flow pushback) and min-cut certification.
+(def- test-dinic-rev-pushback () -> bool
+  (let ((lim (nf/netflow-default-limits))
+        ;; Classic reverse-arc pushback diamond: 0->1(1), 0->2(1), 1->2(1), 1->3(1), 2->3(1) plus forced pushback
+        ;; 0->1(10), 1->2(10), 2->3(10), 0->2(10), 1->3(10) and a 6-node pushback gadget 0->1->2->5, 0->3->2, 1->4->5.
+        (u (i32-vec-from-list (list 0 0 1 2 3 1 4)))
+        (v (i32-vec-from-list (list 1 3 2 5 2 4 5)))
+        (c (i64-vec-from-list (list 1 1 1 1 1 1 1))))
+    (match (nf/netflow-dinic 6 u v c 0 5 nil lim)
+      ((r/Ok res) (and (= (nf/maxflowresult-flow res) 2) (nf/netflow-verify-maxflow res 6 u v c 0 5)))
+      ((r/Err _) nil))))
+
+;; Verifies Edmonds' Blossom nested odd-cycle contraction (blossom-inside-blossom intrusive list splicing) + Tutte-Berge cert.
+(def- test-blossom-nested () -> bool
+  (let ((lim (nf/netflow-default-limits))
+        ;; 12-vertex nested odd-cycle graph: two 5-cycles (1..5) and (6..10) bridged at (3-6), stems 0-1 and 8-11.
+        (u (i32-vec-from-list (list 0 1 2 3 4 5 3 6 7 8 9 10 8)))
+        (v (i32-vec-from-list (list 1 2 3 4 5 1 6 7 8 9 10 6 11))))
+    (match (nm/netflow-blossom-matching 12 u v lim)
+      ((r/Ok res) (and (= (nm/blossomresult-size res) 6) (nm/netflow-verify-blossom res 12 u v)))
+      ((r/Err _) nil))))
+
+;; Verifies Hopcroft-Karp multi-phase epoch-stamped dist + early-return-on-free BFS + Konig cover on long alternating chain.
+(def- test-hk-multiphase () -> bool
+  (let ((lim (nf/netflow-default-limits))
+        ;; 10x10 bipartite graph with diagonal + shifted edges forming a length-19 alternating path across phases.
+        (u (i32-vec-from-list (list 0 1 2 3 4 5 6 7 8 9 1 2 3 4 5 6 7 8 9)))
+        (v (i32-vec-from-list (list 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6 7 8))))
+    (match (nm/netflow-bipartite-matching 10 10 u v lim)
+      ((r/Ok res) (and (= (nm/bipartitematchresult-size res) 10) (nm/netflow-verify-bipartite res 10 10 u v)))
+      ((r/Err _) nil))))
+
 ;; Pure entry point: any raise or failed category aborts with diagnostic.
 (def main () -> str
   (cond
     ((not (test-sw-dense)) "FAIL test-sw-dense")
     ((not (test-mc-chain)) "FAIL test-mc-chain")
     ((not (test-jvf-deep)) "FAIL test-jvf-deep")
+    ((not (test-dinic-rev-pushback)) "FAIL test-dinic-rev-pushback")
+    ((not (test-blossom-nested)) "FAIL test-blossom-nested")
+    ((not (test-hk-multiphase)) "FAIL test-hk-multiphase")
     (t (fuzz-loop 0 2463534242 (build-fix)))))
