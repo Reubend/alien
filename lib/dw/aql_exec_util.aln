@@ -25,7 +25,12 @@
     dw-make-part-ids dw-all-additive-kinds-p dw-unwrap-cs-results dw-unwrap-d1h-results
     dw-unwrap-i64v-results dw-check-unique-left-keys-st dw-mp-spine
     dw-subst-1row-expr dw-subst-1row-pred dw-stripe-col-zone-lp dw-vec-try-meta-global-agg
-    dw-topn-f64-scan dw-topn-i64-scan)
+    dw-topn-f64-scan dw-topn-i64-scan
+    VecEvalVal VevTbl VevRows VevNone
+    VecEvalFrame VfFilter VfProject VfHashAgg VfJoinR VfJoinFin VfAsofR VfAsofFin
+    VfSort VfTopN VfLimit VfDistinct VfSetR VfSetFin VfWindow VfWithBody
+    dw-aggs-direct-only-p dw-collect-gcs-lr dw-collect-aggs-lr
+    dw-remap-side-keys dw-remap-join-gcs dw-remap-join-aggs)
 
   (import result :as res)
   (import dw.schema :as s)
@@ -872,4 +877,85 @@
 
   ;; Answer unfiltered global aggregates directly from stripe zone maps when every aggregate is exact.
   (def dw-vec-try-meta-global-agg ((tbl c/DwTable) (aggs (pvec p/DwAggSpec))) -> (? (list (pvec s/DwVal)))
-    (meta-agg-lp tbl aggs 0 (pvec-len aggs) (pvec-empty))))
+    (meta-agg-lp tbl aggs 0 (pvec-len aggs) (pvec-empty)))
+
+  ;; Intermediate value carried by the unified O(1)-stack vectorized/row plan evaluator.
+  (data VecEvalVal
+    (VevTbl (tbl c/DwTable))
+    (VevRows (rows (list (pvec s/DwVal))))
+    (VevNone))
+
+  ;; Explicit continuation frames for O(1)-stack evaluation of arbitrary DwPlan trees under --wasm-no-tail-call.
+  (data VecEvalFrame
+    (VfFilter (pred p/DwPred))
+    (VfProject (es (pvec p/DwExpr)) (nms (pvec str)))
+    (VfHashAgg (inp p/DwPlan) (gcs (pvec i64)) (aggs (pvec p/DwAggSpec)))
+    (VfJoinR (tabs (map str c/DwTable)) (kind p/DwJoinKind) (r p/DwPlan) (lks (pvec i64)) (rks (pvec i64)) (resid (? p/DwPred)))
+    (VfJoinFin (kind p/DwJoinKind) (lval VecEvalVal) (rn i64) (lks (pvec i64)) (rks (pvec i64)) (resid (? p/DwPred)))
+    (VfAsofR (tabs (map str c/DwTable)) (is-left bool) (r p/DwPlan) (leq (pvec i64)) (req (pvec i64))
+             (lts i64) (rts i64) (op p/DwAsofOp) (tol i64) (ac i64) (cc i64) (tie p/DwAsofTie))
+    (VfAsofFin (is-left bool) (lval VecEvalVal) (rn i64) (leq (pvec i64)) (req (pvec i64))
+               (lts i64) (rts i64) (op p/DwAsofOp) (tol i64) (ac i64) (cc i64) (tie p/DwAsofTie))
+    (VfSort (keys (pvec p/DwSortKey)))
+    (VfTopN (keys (pvec p/DwSortKey)) (lim i64) (off i64))
+    (VfLimit (lim i64) (off i64))
+    (VfDistinct)
+    (VfSetR (tabs (map str c/DwTable)) (op p/DwSetOp) (r p/DwPlan))
+    (VfSetFin (op p/DwSetOp) (lrs (list (pvec s/DwVal))))
+    (VfWindow (specs (pvec p/DwWinSpec)))
+    (VfWithBody (tabs (map str c/DwTable)) (nm str) (cns (pvec str)) (body p/DwPlan) (body-rows bool)))
+
+  ;; True iff every DwAggSpec in aggs[i..n) has nil expr (references at most its single direct col).
+  (def dw-aggs-direct-only-p ((aggs (pvec p/DwAggSpec)) (i i64) (n i64)) -> bool
+    (cond
+      ((fx>= i n) t)
+      ((not (null (p/dwaggspec-expr (pvec-ref aggs i)))) nil)
+      (t (dw-aggs-direct-only-p aggs (fx+ i 1) n))))
+
+  ;; Partition group column indices gcs[i..n) into left (< ln) and right (>= ln -> c - ln) needed sets.
+  (def dw-collect-gcs-lr ((gcs (pvec i64)) (ln i64) (i i64) (n i64) (l (pvec i64)) (r (pvec i64)))
+                         -> (pair (pvec i64) (pvec i64))
+    (if (fx>= i n) (cons l r)
+      (let ((c (pvec-ref gcs i)))
+        (if (fx< c ln)
+          (dw-collect-gcs-lr gcs ln (fx+ i 1) n (dw-pvec-add-uniq l c) r)
+          (dw-collect-gcs-lr gcs ln (fx+ i 1) n l (dw-pvec-add-uniq r (fx- c ln)))))))
+
+  ;; Partition direct aggregate column indices aggs[i..n) into left and right needed sets.
+  (def dw-collect-aggs-lr ((aggs (pvec p/DwAggSpec)) (ln i64) (i i64) (n i64) (l (pvec i64)) (r (pvec i64)))
+                          -> (pair (pvec i64) (pvec i64))
+    (if (fx>= i n) (cons l r)
+      (let ((c (p/dwaggspec-col (pvec-ref aggs i))))
+        (cond
+          ((fx< c 0) (dw-collect-aggs-lr aggs ln (fx+ i 1) n l r))
+          ((fx< c ln) (dw-collect-aggs-lr aggs ln (fx+ i 1) n (dw-pvec-add-uniq l c) r))
+          (t (dw-collect-aggs-lr aggs ln (fx+ i 1) n l (dw-pvec-add-uniq r (fx- c ln))))))))
+
+  ;; Remap one joined column index c from [0..ln+rn) into pruned [0..len(lneed)+len(rneed)).
+  (def- remap-join-col ((c i64) (ln i64) (lneed (pvec i64)) (rneed (pvec i64))) -> i64
+    (cond
+      ((fx< c 0) -1)
+      ((fx< c ln) (dw-pvec-find-i64 lneed c 0 (pvec-len lneed)))
+      (t (fx+ (pvec-len lneed) (dw-pvec-find-i64 rneed (fx- c ln) 0 (pvec-len rneed))))))
+
+  ;; Remap a pvec of column indices via one side's needed list.
+  (def dw-remap-side-keys ((ks (pvec i64)) (need (pvec i64)) (i i64) (n i64) (acc (pvec i64))) -> (pvec i64)
+    (if (fx>= i n) acc
+      (dw-remap-side-keys ks need (fx+ i 1) n (pvec-push acc (dw-pvec-find-i64 need (pvec-ref ks i) 0 (pvec-len need))))))
+
+  ;; Remap gcs into pruned join column positions.
+  (def dw-remap-join-gcs ((gcs (pvec i64)) (ln i64) (lneed (pvec i64)) (rneed (pvec i64))
+                          (i i64) (n i64) (acc (pvec i64))) -> (pvec i64)
+    (if (fx>= i n) acc
+      (dw-remap-join-gcs gcs ln lneed rneed (fx+ i 1) n
+                         (pvec-push acc (remap-join-col (pvec-ref gcs i) ln lneed rneed)))))
+
+  ;; Remap direct DwAggSpec column indices into pruned join column positions.
+  (def dw-remap-join-aggs ((aggs (pvec p/DwAggSpec)) (ln i64) (lneed (pvec i64)) (rneed (pvec i64))
+                           (i i64) (n i64) (acc (pvec p/DwAggSpec))) -> (pvec p/DwAggSpec)
+    (if (fx>= i n) acc
+      (let ((a (pvec-ref aggs i)))
+        (dw-remap-join-aggs aggs ln lneed rneed (fx+ i 1) n
+                            (pvec-push acc (p/make-dwaggspec (p/dwaggspec-op a)
+                                                             (remap-join-col (p/dwaggspec-col a) ln lneed rneed)
+                                                             nil (p/dwaggspec-alias a))))))))

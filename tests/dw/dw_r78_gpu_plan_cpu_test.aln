@@ -270,8 +270,15 @@
                                 (check "gpu_multi q6 exec returns Ok"
                                   (match q6 ((res/Ok _) t) (_ nil)) (show q6))))))
                        (_cl (gmu/dw-mgpu-close cl)))
+                  ok))))
+         (f4 (match (gmu/dw-mgpu-open (daemon-bin) "cpu" (pvec-push (pvec-push (pvec-empty) 0) 0) 2)
+               ((res/Err e) (check "gpu_multi open 2 cpu devs" nil (s/dw-err-msg e)))
+               ((res/Ok cl2)
+                (let* ((ov (gmu/dw-mgpu-synth-shards cl2 (s/DW-I61-MAX)))
+                       (ok (check "gpu_multi synth-shards rejects DW-I61-MAX without wraparound" (invalid-arg-p ov) (show ov)))
+                       (_cl (gmu/dw-mgpu-close cl2)))
                   ok)))))
-    (+ f1 f2 f3)))
+    (+ f1 f2 f3 f4)))
 
 (def main () -> i64 (!io !fs !fs-ro !net !exec !try)
   (let* ((gctx (match (ge/dw-gpu-open (daemon-bin) "cpu" 0 4) ((res/Ok c) c) ((res/Err e) (error (s/dw-err-msg e)))))

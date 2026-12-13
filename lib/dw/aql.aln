@@ -1061,24 +1061,95 @@
   (def- dummy-cte-table ((nm str) (cns (pvec str))) -> c/DwTable
     (c/dw-table-from-stripes (s/make-dwschema nm (dummy-cte-cols cns 0 (pvec-len cns) (pvec-empty)) (pvec-empty) 0) (pvec-empty)))
 
-  (def- bind-with-list ((tabs (map str c/DwTable)) (bs (list AqlSexp)) (body AqlSexp)) -> (res/Result DwAqlBound s/DwErr)
-    (if (null bs) (dw-aql-bind-sexp tabs body)
-      (match (car bs)
-        ((SList pair-sx)
-         (if (not (fx= (len pair-sx) 2)) (res/Err (s/DwErrCorrupt "with binding expects (cte-name query)"))
-           (let ((cnm (atom-text (car pair-sx))))
-             (if (null cnm) (res/Err (s/DwErrCorrupt "with CTE name must be identifier"))
-               (match (dw-aql-bind-sexp tabs (car (cdr pair-sx)))
-                 ((res/Err e) (res/Err e))
-                 ((res/Ok cb)
-                  (let* ((cns (dwaqlbound-col-names cb))
-                         (tabs2 (map-put tabs cnm (dummy-cte-table cnm cns))))
-                    (match (bind-with-list tabs2 (cdr bs) body)
-                      ((res/Err e) (res/Err e))
-                      ((res/Ok bb)
-                       (res/Ok (make-dwaqlbound (p/dw-optimize-plan (p/PlanWith cnm cns (dwaqlbound-plan cb) (dwaqlbound-plan bb)))
-                                                (dwaqlbound-col-names bb))))))))))))
-        (_ (res/Err (s/DwErrCorrupt "with binding must be (cte-name query)"))))))
+  ;; Explicit continuation frames for O(1)-stack AQL with/set-op binding under --wasm-no-tail-call.
+  (data AqlBindFrame
+    (BfWithCte (tabs (map str c/DwTable)) (cnm str) (rest (list AqlSexp)) (body AqlSexp))
+    (BfWithWrap (cnm str) (cns (pvec str)) (cte-pl p/DwPlan))
+    (BfSetR (tabs (map str c/DwTable)) (head str) (sop p/DwSetOp) (r-sx AqlSexp))
+    (BfSetFin (head str) (sop p/DwSetOp) (lb DwAqlBound)))
+
+  ;; Validate one `(cte-name query)` binding entry in a `(with (...) body)` list.
+  (def- parse-with-entry ((entry AqlSexp)) -> (res/Result (pair str AqlSexp) s/DwErr)
+    (match entry
+      ((SList pair-sx)
+       (if (not (fx= (len pair-sx) 2))
+         (res/Err (s/DwErrCorrupt "with binding expects (cte-name query)"))
+         (let ((cnm (atom-text (car pair-sx))))
+           (if (null cnm)
+             (res/Err (s/DwErrCorrupt "with CTE name must be identifier"))
+             (res/Ok (cons cnm (car (cdr pair-sx))))))))
+      (_ (res/Err (s/DwErrCorrupt "with binding must be (cte-name query)")))))
+
+  ;; Map a set-op head keyword to its DwSetOp tag.
+  (def- setop-of-head ((head str)) -> p/DwSetOp
+    (cond
+      ((equal head "union-all") (p/SetUnionAll))
+      ((equal head "intersect") (p/SetIntersect))
+      ((equal head "except") (p/SetExcept))
+      (t (p/SetUnion))))
+
+  ;; Strictly self-tail-recursive O(1)-stack binder for `(query ...)`, `(with ...)`, and set-op trees.
+  (def- bind-sexp-lp ((tabs (map str c/DwTable)) (cur (? AqlSexp)) (done (? DwAqlBound))
+                      (frames (list AqlBindFrame))) -> (res/Result DwAqlBound s/DwErr)
+    (if (not (null cur))
+      (match cur
+        ((SList xs)
+         (if (null xs) (res/Err (s/DwErrCorrupt "empty AQL form"))
+           (let ((head (string-downcase (let ((t0 (atom-text (car xs)))) (if (null t0) "" t0))))
+                 (args (cdr xs)))
+             (cond
+               ((equal head "query")
+                (match (bind-query-body tabs args)
+                  ((res/Err e) (res/Err e))
+                  ((res/Ok b) (bind-sexp-lp tabs nil b frames))))
+               ((and (equal head "with") (fx= (len args) 2))
+                (match (car args)
+                  ((SList bs)
+                   (let ((body (car (cdr args))))
+                     (if (null bs)
+                       (bind-sexp-lp tabs body nil frames)
+                       (match (parse-with-entry (car bs))
+                         ((res/Err e) (res/Err e))
+                         ((res/Ok pr)
+                          (bind-sexp-lp tabs (cdr pr) nil
+                                        (cons (BfWithCte tabs (car pr) (cdr bs) body) frames)))))))
+                  (_ (res/Err (s/DwErrCorrupt "with expects (with ((name query) ...) body)")))))
+               ((and (or (equal head "union") (equal head "union-all") (equal head "intersect") (equal head "except"))
+                     (fx= (len args) 2))
+                (bind-sexp-lp tabs (car args) nil
+                              (cons (BfSetR tabs head (setop-of-head head) (car (cdr args))) frames)))
+               (t (res/Err (s/DwErrCorrupt (cat "AQL query must start with query/with/union/intersect/except, got: " head))))))))
+        (_ (res/Err (s/DwErrCorrupt "AQL query must be a list"))))
+      (let ((val (if (null done) (make-dwaqlbound (p/PlanEmpty 0) (pvec-empty)) done)))
+        (if (null frames)
+          (res/Ok (make-dwaqlbound (p/dw-optimize-plan (dwaqlbound-plan val)) (dwaqlbound-col-names val)))
+          (let ((rest (cdr frames)))
+            (match (car frames)
+              ((BfWithCte wtabs cnm more body)
+               (let* ((cns (dwaqlbound-col-names val))
+                      (tabs2 (map-put wtabs cnm (dummy-cte-table cnm cns)))
+                      (frames2 (cons (BfWithWrap cnm cns (dwaqlbound-plan val)) rest)))
+                 (if (null more)
+                   (bind-sexp-lp tabs2 body nil frames2)
+                   (match (parse-with-entry (car more))
+                     ((res/Err e) (res/Err e))
+                     ((res/Ok pr)
+                      (bind-sexp-lp tabs2 (cdr pr) nil
+                                    (cons (BfWithCte tabs2 (car pr) (cdr more) body) frames2)))))))
+              ((BfWithWrap cnm cns cte-pl)
+               (bind-sexp-lp tabs nil
+                             (make-dwaqlbound (p/PlanWith cnm cns cte-pl (dwaqlbound-plan val))
+                                              (dwaqlbound-col-names val))
+                             rest))
+              ((BfSetR stabs head sop r-sx)
+               (bind-sexp-lp stabs r-sx nil (cons (BfSetFin head sop val) rest)))
+              ((BfSetFin head sop lb)
+               (if (not (fx= (pvec-len (dwaqlbound-col-names lb)) (pvec-len (dwaqlbound-col-names val))))
+                 (res/Err (s/DwErrInvalidArg (cat head " branch column count mismatch")))
+                 (bind-sexp-lp tabs nil
+                               (make-dwaqlbound (p/PlanSetOp sop (dwaqlbound-plan lb) (dwaqlbound-plan val))
+                                                (dwaqlbound-col-names lb))
+                               rest)))))))))
 
   ;; Max-row sentinel used when :offset N is specified without :limit.
   (def- AQL-LIMIT-ALL () -> i64 (fx- (fxshl 1 59) 1))
@@ -1157,35 +1228,9 @@
                                          ((res/Ok p4)
                                           (res/Ok (make-dwaqlbound (p/dw-optimize-plan p4) out-nms))))))))))))))))))))))))
 
-  ;; Bind an already-parsed `(query ...)`, `(with ...)`, or `(union|union-all|intersect|except ...)` S-expr to a DwPlan!
+  ;; Bind an already-parsed `(query ...)`, `(with ...)`, or `(union|union-all|intersect|except ...)` S-expr to a DwPlan in O(1) stack.
   (def dw-aql-bind-sexp ((tabs (map str c/DwTable)) (sx AqlSexp)) -> (res/Result DwAqlBound s/DwErr)
-    (match sx
-      ((SList xs)
-       (if (null xs) (res/Err (s/DwErrCorrupt "empty AQL form"))
-         (let ((head (string-downcase (let ((t0 (atom-text (car xs)))) (if (null t0) "" t0))))
-               (args (cdr xs)))
-           (cond
-             ((equal head "query") (bind-query-body tabs args))
-             ((and (equal head "with") (fx= (len args) 2))
-              (match (car args)
-                ((SList bs) (bind-with-list tabs bs (car (cdr args))))
-                (_ (res/Err (s/DwErrCorrupt "with expects (with ((name query) ...) body)")))))
-             ((and (or (equal head "union") (equal head "union-all") (equal head "intersect") (equal head "except"))
-                   (fx= (len args) 2))
-              (match (dw-aql-bind-sexp tabs (car args))
-                ((res/Err e) (res/Err e))
-                ((res/Ok lb)
-                 (match (dw-aql-bind-sexp tabs (car (cdr args)))
-                   ((res/Err e) (res/Err e))
-                   ((res/Ok rb)
-                    (if (not (fx= (pvec-len (dwaqlbound-col-names lb)) (pvec-len (dwaqlbound-col-names rb))))
-                      (res/Err (s/DwErrInvalidArg (cat head " branch column count mismatch")))
-                      (let ((sop (cond ((equal head "union-all") (p/SetUnionAll)) ((equal head "intersect") (p/SetIntersect))
-                                       ((equal head "except") (p/SetExcept)) (t (p/SetUnion)))))
-                        (res/Ok (make-dwaqlbound (p/dw-optimize-plan (p/PlanSetOp sop (dwaqlbound-plan lb) (dwaqlbound-plan rb)))
-                                                 (dwaqlbound-col-names lb))))))))))
-             (t (res/Err (s/DwErrCorrupt (cat "AQL query must start with query/with/union/intersect/except, got: " head))))))))
-      (_ (res/Err (s/DwErrCorrupt "AQL query must be a list")))))
+    (bind-sexp-lp tabs sx nil nil))
 
   ;; Parse + bind + optimize an AlienQL S-expression string into a verified DwPlan.
   (def dw-aql-parse-plan ((tabs (map str c/DwTable)) (aql str)) -> (res/Result DwAqlBound s/DwErr)

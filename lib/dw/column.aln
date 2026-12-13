@@ -62,9 +62,9 @@
   ;; Zone-map flag: IEEE NaN observed.
   (def ZM-FLAG-HAS-NAN () -> i64 64)
 
-  ;; Number of 56-bit fixnum words required to hold n validity bits.
+  ;; Number of 56-bit fixnum words required to hold n validity bits (overflow-safe up to DW-I61-MAX).
   (def dw-valid-words ((n i64)) -> i64
-    (if (fx<= n 0) 0 (fx/ (fx+ n 55) 56)))
+    (if (fx<= n 0) 0 (fx+ (fx/ (fx- n 1) 56) 1)))
 
   ;; Build an n-bit validity bitmap with all bits set (1 = non-null).
   (def dw-valid-make-all ((n i64)) -> i64-vec

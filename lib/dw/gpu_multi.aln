@@ -175,7 +175,7 @@
   (def dw-mgpu-synth-shards ((cl DwMultiGpuCluster) (total-rows i64))
                             -> (res/Result (pvec DwMultiGpuShard) s/DwErr) (!io !fs !net !try)
     (let ((ng (dwmultigpucluster-ngpus cl)))
-      (if (or (fx<= total-rows 0) (fx> (fx/ (fx+ total-rows (fx- ng 1)) ng) 250000000))
+      (if (or (fx<= total-rows 0) (fx<= ng 0) (fx> (fx+ (fx/ (fx- total-rows 1) ng) 1) 250000000))
         (res/Err (s/DwErrInvalidArg "dw-mgpu-synth-shards: per-GPU shard size must be in 1..250000000"))
         (let ((base (fx/ total-rows ng))
               (rem (fxmod total-rows ng)))
