@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 213 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 214 fns, 0 structs | 0 effectful]
 // effects: pmap=3
 package alien
 
@@ -7290,8 +7290,17 @@ func xaAirOptR4UnboxFixParamFns(fns any) any {
 	}
 }
 
+// Run R4 module passes followed by R5/R9/R10 post-mod with `mod-data` escape tracking.
+func xaAirOptR4PostModData(fns any, modData any) any {
+	return xaAirOptR5PostModData(
+		xaAirOptR4UnboxFixParamFns(xaAirOptR4PtwDeadRetFns(xaAirOptR4SpecRecD2Fns(fns))),
+		modData,
+	)
+}
+
+// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
 func xaAirOptR4PostMod(fns any) any {
-	return xaAirOptR5PostMod(xaAirOptR4UnboxFixParamFns(xaAirOptR4PtwDeadRetFns(xaAirOptR4SpecRecD2Fns(fns))))
+	return xaAirOptR4PostModData(fns, nil)
 }
 
 // local

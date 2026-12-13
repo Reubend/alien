@@ -4980,7 +4980,10 @@ xa_air_ptw_post_fns_data(Fns, ModData) ->
     Fns2 = xa_air_ipa_svnm_promote_x64(Fns1b),
     RoFns = xa_air_pwf_ro_fns(Fns2, #{}),
     xa_air_wproof_l_check_pre_ipa(
-        xa_air_opt_r2_post_mod(xa_air_opt_l_inline_straight_mod(xa_air_ptw_post_fns_ro(Fns2, RoFns, nil))),
+        xa_air_opt_r2_post_mod_data(
+            xa_air_opt_l_inline_straight_mod(xa_air_ptw_post_fns_ro(Fns2, RoFns, nil)),
+            ModData
+        ),
         nil
     ).
 

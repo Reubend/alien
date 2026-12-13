@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 226 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 224 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -5633,14 +5633,12 @@ def xa_air_r7m_ref_fns(fns, m):
         blks = xa_air_fn_blocks(head(fns))
         return xa_air_r7m_ref_fns(tail(fns), xa_air_r7m_ref_blks(blks, 0, al_len(blks), m))
 
-# local
 def xa_air_r7m_ptw_wrappers(ks, ptw_m, m):
     if (ks is None):
         return m
     else:
         return xa_air_r7m_ptw_wrappers(tail(ks), ptw_m, map_put(m, ptw_m.get(head(ks)), True))
 
-# local
 def xa_air_r7m_dead_wrappers(fns, wr_m, ref_m, acc):
     if (fns is None):
         return acc
@@ -5686,7 +5684,6 @@ def xa_air_r7m_scan_live_fns(fns, dead_m, cs_m, bad_m):
             r = xa_air_r3lp_scan_c_blks(blks, 0, nb, nm, p0nm, xa_air_fn_valtbl(fn), cs_m, bad_m)
             return xa_air_r7m_scan_live_fns(tail(fns), dead_m, head(r), tail(r))
 
-# local
 def xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, rem: int):
     if (rem <= 0):
         return fns
@@ -5699,23 +5696,6 @@ def xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, rem: int):
             return f1
         else:
             return xa_air_r6m_rounds((head(r2) if al_truthy(tail(r2)) else f1), ptw_m, lp_m, dead_m, al_wrap((rem - 1)))
-
-def xa_air_r7m_dead_ptw_map(fns, ptw_m):
-    if al_num_eq(al_len(ptw_m), 0):
-        return {}
-    else:
-        wr_m = xa_air_r7m_ptw_wrappers(map_keys(ptw_m), ptw_m, {})
-        ref_m = xa_air_r7m_ref_fns(fns, {})
-        return xa_air_r7m_dead_wrappers(fns, wr_m, ref_m, {})
-
-def xa_air_opt_r5_post_mod(fns):
-    ptw_m = xa_air_r3_ptw_twins_map(fns)
-    bad0 = tail(xa_air_r3lp_scan_c_fns(fns, {}, {}))
-    lp_m = xa_air_r3lp_collect(fns, ptw_m, bad0, {}, 6)
-    dead_m = xa_air_r7m_dead_ptw_map(fns, ptw_m)
-    f1 = (fns if al_num_eq(al_len(lp_m), 0) else xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, 4))
-    f2 = xa_air_opt_r9_prop_arg_len_fns(f1, ptw_m, dead_m)
-    return xa_air_opt_r10_post_mod_fns(f2, None)
 
 # True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
 def xa_air_opt_nonuser_trap_p(top, tas):

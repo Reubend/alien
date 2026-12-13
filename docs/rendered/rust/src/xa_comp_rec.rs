@@ -5013,7 +5013,10 @@ pub fn xa_air_ptw_post_fns_data(fns: Val, mod_data: Val) -> Val {
     let fns1b = xa_air_opt_l_inline_ro_loop_fns(fns1);
     let fns2 = xa_air_ipa_svnm_promote_x64(fns1b);
     let ro_fns = xa_air_pwf_ro_fns(fns2, HashMap::new());
-    xa_air_wproof_l_check_pre_ipa(xa_air_opt_r2_post_mod(xa_air_opt_l_inline_straight_mod(xa_air_ptw_post_fns_ro(fns2, ro_fns, None))), None)
+    xa_air_wproof_l_check_pre_ipa(xa_air_opt_r2_post_mod_data(
+        xa_air_opt_l_inline_straight_mod(xa_air_ptw_post_fns_ro(fns2, ro_fns, None)),
+        mod_data
+    ), None)
 }
 
 pub fn xa_air_ptw_post_fns_ro(fns: Val, ro_fns: Val, acc: Val) -> Val {

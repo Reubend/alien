@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 302 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 303 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2693,10 +2693,16 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-[[nodiscard]] AlVal xa_air_opt_r2_post_mod(auto fns) {
+/// Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
+[[nodiscard]] AlVal xa_air_opt_r2_post_mod_data(auto fns, auto mod_data) {
   const auto f1 = xa_air_opt_r3_inl_pwf_fns(fns);
   const auto f2 = xa_air_opt_r3_prop_len_ret_fns(xa_air_opt_r3_ipa_i32_pwf_fns(f1));
-  return xa_air_opt_r4_post_mod(xa_air_opt_r2_post_mod_loop(f2, nullptr));
+  return xa_air_opt_r4_post_mod_data(xa_air_opt_r2_post_mod_loop(f2, nullptr), mod_data);
+}
+
+/// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
+[[nodiscard]] AlVal xa_air_opt_r2_post_mod(auto fns) {
+  return xa_air_opt_r2_post_mod_data(fns, nullptr);
 }
 
 // local

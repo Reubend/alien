@@ -3266,7 +3266,7 @@ fn xa_be_x64_pp_r2_dead_wl(r: i64, xs: Val, wl: Val, seen: Val, lt_m: Val, singl
                 (nth(1, ins) == r) &&
                 (!(nth(2, ins) == r)) &&
                 (!(nth(3, ins) == r))) ||
-            ((op == 19) && (nth(1, ins) == r)) ||
+            ((op == 19) && (nth(1, ins) == r) && (!(r == 4))) ||
             (((op == 27) || (op == 163)) && (nth(1, ins) == r) && (nth(2, ins) == r)) ||
             ((op == 140) && (nth(2, ins) == r) && pairp(tail(xs)) && (head(tail(xs)) == vec![141, r]))) {
             if wl.is_none() {
@@ -3797,7 +3797,7 @@ fn xa_be_x64_pp_hi32_dead_wl(r: i64, xs: Val, wl: Val, seen: Val, lt_m: Val, sin
                 (nth(1, ins) == r) &&
                 (!(nth(2, ins) == r)) &&
                 (!(nth(3, ins) == r))) ||
-            ((op == 19) && (nth(1, ins) == r)) ||
+            ((op == 19) && (nth(1, ins) == r) && (!(r == 4))) ||
             (((op == 27) || (op == 163)) && (nth(1, ins) == r) && (nth(2, ins) == r))) {
             if wl.is_none() {
                 true

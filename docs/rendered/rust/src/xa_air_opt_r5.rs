@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 224 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -6385,8 +6385,7 @@ pub fn xa_air_r7m_ref_fns(fns: Val, m: Val) -> Val {
     }
 }
 
-// local
-fn xa_air_r7m_ptw_wrappers(ks: Val, ptw_m: Val, m: Val) -> Val {
+pub fn xa_air_r7m_ptw_wrappers(ks: Val, ptw_m: Val, m: Val) -> Val {
     if ks.is_none() {
         m
     } else {
@@ -6394,8 +6393,7 @@ fn xa_air_r7m_ptw_wrappers(ks: Val, ptw_m: Val, m: Val) -> Val {
     }
 }
 
-// local
-fn xa_air_r7m_dead_wrappers(fns: Val, wr_m: Val, ref_m: Val, acc: Val) -> Val {
+pub fn xa_air_r7m_dead_wrappers(fns: Val, wr_m: Val, ref_m: Val, acc: Val) -> Val {
     if fns.is_none() {
         acc
     } else {
@@ -6445,8 +6443,7 @@ fn xa_air_r7m_scan_live_fns(fns: Val, dead_m: Val, cs_m: Val, bad_m: Val) -> Val
     }
 }
 
-// local
-fn xa_air_r6m_rounds(fns: Val, ptw_m: Val, lp_m: Val, dead_m: Val, rem: i64) -> Val {
+pub fn xa_air_r6m_rounds(fns: Val, ptw_m: Val, lp_m: Val, dead_m: Val, rem: i64) -> Val {
     if (rem <= 0) {
         fns
     } else {
@@ -6460,26 +6457,6 @@ fn xa_air_r6m_rounds(fns: Val, ptw_m: Val, lp_m: Val, dead_m: Val, rem: i64) -> 
             xa_air_r6m_rounds((if al_truthy(&(tail(r2))) { head(r2) } else { f1 }), ptw_m, lp_m, dead_m, al_wrap((rem - 1)))
         }
     }
-}
-
-pub fn xa_air_r7m_dead_ptw_map(fns: Val, ptw_m: Val) -> Val {
-    if (ptw_m.len() == 0) {
-        HashMap::new()
-    } else {
-        let wr_m = xa_air_r7m_ptw_wrappers(map_keys(ptw_m), ptw_m, HashMap::new());
-        let ref_m = xa_air_r7m_ref_fns(fns, HashMap::new());
-        xa_air_r7m_dead_wrappers(fns, wr_m, ref_m, HashMap::new())
-    }
-}
-
-pub fn xa_air_opt_r5_post_mod(fns: Val) -> Val {
-    let ptw_m = xa_air_r3_ptw_twins_map(fns);
-    let bad0 = tail(xa_air_r3lp_scan_c_fns(fns, HashMap::new(), HashMap::new()));
-    let lp_m = xa_air_r3lp_collect(fns, ptw_m, bad0, HashMap::new(), 6);
-    let dead_m = xa_air_r7m_dead_ptw_map(fns, ptw_m);
-    let f1 = (if (lp_m.len() == 0) { fns } else { xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, 4) });
-    let f2 = xa_air_opt_r9_prop_arg_len_fns(f1, ptw_m, dead_m);
-    xa_air_opt_r10_post_mod_fns(f2, None)
 }
 
 /// True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

@@ -4184,7 +4184,7 @@ private func xaBeX64PpR2DeadWl(_ r: Int64, _ xs: Any?, _ wl: Any?, _ seen: Any?,
                 nth(1, ins) == r &&
                 !(nth(2, ins) == r) &&
                 !(nth(3, ins) == r)) ||
-            (op == 19 && nth(1, ins) == r) ||
+            (op == 19 && nth(1, ins) == r && !(r == 4)) ||
             ((op == 27 || op == 163) && nth(1, ins) == r && nth(2, ins) == r) ||
             (op == 140 && nth(2, ins) == r && pairp(xs.1) && cadr(xs) == [141, r])) {
             if wl == nil {
@@ -4671,7 +4671,7 @@ private func xaBeX64PpHi32DeadWl(_ r: Int64, _ xs: Any?, _ wl: Any?, _ seen: Any
                 nth(1, ins) == r &&
                 !(nth(2, ins) == r) &&
                 !(nth(3, ins) == r)) ||
-            (op == 19 && nth(1, ins) == r) ||
+            (op == 19 && nth(1, ins) == r && !(r == 4)) ||
             ((op == 27 || op == 163) && nth(1, ins) == r && nth(2, ins) == r)) {
             if wl == nil {
                 return true

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 302 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 303 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1960,10 +1960,16 @@ func xaAirOptR2PostFn(fn any) any {
 	}
 }
 
-func xaAirOptR2PostMod(fns any) any {
+// Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
+func xaAirOptR2PostModData(fns any, modData any) any {
 	f1 := xaAirOptR3InlPwfFns(fns)
 	f2 := xaAirOptR3PropLenRetFns(xaAirOptR3IpaI32PwfFns(f1))
-	return xaAirOptR4PostMod(xaAirOptR2PostModLoop(f2, nil))
+	return xaAirOptR4PostModData(xaAirOptR2PostModLoop(f2, nil), modData)
+}
+
+// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
+func xaAirOptR2PostMod(fns any) any {
+	return xaAirOptR2PostModData(fns, nil)
 }
 
 // local

@@ -5922,7 +5922,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         (al_nth(int64_t{1}, ins) == r) &&
         (!(al_nth(int64_t{2}, ins) == r)) &&
         (!(al_nth(int64_t{3}, ins) == r))) ||
-      ((op == int64_t{19}) && (al_nth(int64_t{1}, ins) == r)) ||
+      ((op == int64_t{19}) && (al_nth(int64_t{1}, ins) == r) && (!(r == int64_t{4}))) ||
       (((op == int64_t{27}) || (op == int64_t{163})) &&
         (al_nth(int64_t{1}, ins) == r) &&
         (al_nth(int64_t{2}, ins) == r)) ||
@@ -6667,7 +6667,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         (al_nth(int64_t{1}, ins) == r) &&
         (!(al_nth(int64_t{2}, ins) == r)) &&
         (!(al_nth(int64_t{3}, ins) == r))) ||
-      ((op == int64_t{19}) && (al_nth(int64_t{1}, ins) == r)) ||
+      ((op == int64_t{19}) && (al_nth(int64_t{1}, ins) == r) && (!(r == int64_t{4}))) ||
       (((op == int64_t{27}) || (op == int64_t{163})) &&
         (al_nth(int64_t{1}, ins) == r) &&
         (al_nth(int64_t{2}, ins) == r))) {

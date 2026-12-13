@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 302 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 303 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1423,10 +1423,15 @@ def xa_air_opt_r2_post_fn(fn):
         else:
             return xa_air_opt_l_cse_imm64_fn(xa_air_opt_l_hoist_imm64_fn(f6))
 
-def xa_air_opt_r2_post_mod(fns):
+# Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
+def xa_air_opt_r2_post_mod_data(fns, mod_data):
     f1 = xa_air_opt_r3_inl_pwf_fns(fns)
     f2 = xa_air_opt_r3_prop_len_ret_fns(xa_air_opt_r3_ipa_i32_pwf_fns(f1))
-    return xa_air_opt_r4_post_mod(xa_air_opt_r2_post_mod_loop(f2, None))
+    return xa_air_opt_r4_post_mod_data(xa_air_opt_r2_post_mod_loop(f2, None), mod_data)
+
+# Legacy 1-arg wrapper forwarding `nil` `mod-data`.
+def xa_air_opt_r2_post_mod(fns):
+    return xa_air_opt_r2_post_mod_data(fns, None)
 
 # local
 def xa_air_opt_r2_post_mod_loop(fns, acc):

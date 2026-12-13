@@ -4858,9 +4858,9 @@ private func xaAirM4bOptHmodParSmall(_ hmod: Any?, _ noInlineP: Any?, _ o2P: Any
             return f3
         } else if xaListLen(f3) >= 24 {
             let f3a = xaAirOptR3PropLenRetFns(xaAirOptR3IpaI32PwfFns(xaAirOptR3InlPwfFns(f3)))
-            return xaAirOptR4PostMod(xaAirM4bParMapOrd(f3a, "r2post", nil, kLim))
+            return xaAirOptR4PostModData(xaAirM4bParMapOrd(f3a, "r2post", nil, kLim), modData)
         } else {
-            return xaAirOptR2PostMod(f3)
+            return xaAirOptR2PostModData(f3, modData)
         }
     }())
     let f5 = xaAirM4bWproofPreIpa(f4, nil)

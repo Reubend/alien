@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 213 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 214 fns, 0 structs | 0 effectful]
 # effects: pmap=3
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -5706,8 +5706,16 @@ def xa_air_opt_r4_unbox_fix_param_fns(fns):
     else:
         return xa_air_r4uf_map_fns(fns, uf_m, None)
 
+# Run R4 module passes followed by R5/R9/R10 post-mod with `mod-data` escape tracking.
+def xa_air_opt_r4_post_mod_data(fns, mod_data):
+    return xa_air_opt_r5_post_mod_data(
+        xa_air_opt_r4_unbox_fix_param_fns(xa_air_opt_r4_ptw_dead_ret_fns(xa_air_opt_r4_spec_rec_d2_fns(fns))),
+        mod_data
+    )
+
+# Legacy 1-arg wrapper forwarding `nil` `mod-data`.
 def xa_air_opt_r4_post_mod(fns):
-    return xa_air_opt_r5_post_mod(xa_air_opt_r4_unbox_fix_param_fns(xa_air_opt_r4_ptw_dead_ret_fns(xa_air_opt_r4_spec_rec_d2_fns(fns))))
+    return xa_air_opt_r4_post_mod_data(fns, None)
 
 # local
 def xa_air_r7bm_eval_clause(r: int, m: int, v: int, is_eq):

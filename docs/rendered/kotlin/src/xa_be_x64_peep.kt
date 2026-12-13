@@ -4336,7 +4336,7 @@ private fun xaBeX64PpR2DeadWl(r: Long, xs: Any?, wl: Any?, seen: Any?, ltM: Any?
                         nth(1L, ins) == r &&
                         !(nth(2L, ins) == r) &&
                         !(nth(3L, ins) == r)) ||
-                    (op == 19L && nth(1L, ins) == r) ||
+                    (op == 19L && nth(1L, ins) == r && !(r == 4L)) ||
                     ((op == 27L || op == 163L) && nth(1L, ins) == r && nth(2L, ins) == r) ||
                     (op == 140L && nth(2L, ins) == r && pairp(xs.second) && cadr(xs) == listOf(141L, r))) -> {
                     if (wl == null) {
@@ -4831,26 +4831,30 @@ private fun xaBeX64PpTryLeaSib(ins: Any?, r1: Any?): Any? {
         val base = nth(2L, ins)
         val k = nth(3L, ins)
         val rw0 = xaBeX64PpLeaSibRw(idx, base, k, r1.first)
-        if (rw0 != null) {
-            return Pair(listOf(rw0, ins), r1.second)
-        } else if (run {
-                val c0 = r1.first.first
-                (c0 == 10L || c0 == 22L || c0 == 13L || c0 == 28L)
-            } &&
-            pairp(r1.second) &&
-            run {
-                val b0 = cadr(r1).first
-                (b0 == 5L || b0 == 6L)
-            } &&
-            pairp(cddr(r1))) {
-            val rw2 = xaBeX64PpLeaSibRw(idx, base, k, cddr(r1).first)
-            if (rw2 != null) {
-                return Pair(listOf(rw2, cadr(r1), r1.first, ins), cddr(r1).second)
-            } else {
+        when {
+            rw0 != null -> {
+                return Pair(listOf(rw0, ins), r1.second)
+            }
+            (run {
+                    val c0 = r1.first.first
+                    (c0 == 10L || c0 == 22L || c0 == 13L || c0 == 28L)
+                } &&
+                pairp(r1.second) &&
+                run {
+                    val b0 = cadr(r1).first
+                    (b0 == 5L || b0 == 6L)
+                } &&
+                pairp(cddr(r1))) -> {
+                val rw2 = xaBeX64PpLeaSibRw(idx, base, k, cddr(r1).first)
+                if (rw2 != null) {
+                    return Pair(listOf(rw2, cadr(r1), r1.first, ins), cddr(r1).second)
+                } else {
+                    return null
+                }
+            }
+            else -> {
                 return null
             }
-        } else {
-            return null
         }
     }
 }
@@ -4882,7 +4886,7 @@ private fun xaBeX64PpHi32DeadWl(r: Long, xs: Any?, wl: Any?, seen: Any?, ltM: An
                         nth(1L, ins) == r &&
                         !(nth(2L, ins) == r) &&
                         !(nth(3L, ins) == r)) ||
-                    (op == 19L && nth(1L, ins) == r) ||
+                    (op == 19L && nth(1L, ins) == r && !(r == 4L)) ||
                     ((op == 27L || op == 163L) && nth(1L, ins) == r && nth(2L, ins) == r)) -> {
                     if (wl == null) {
                         return true

@@ -3758,7 +3758,7 @@ function xaBeX64PpR2DeadWl(r: bigint, xs: unknown, wl: unknown, seen: unknown, l
         (nth(1n, ins) === r) &&
         (!(nth(2n, ins) === r)) &&
         (!(nth(3n, ins) === r))) ||
-      ((op === 19n) && (nth(1n, ins) === r)) ||
+      ((op === 19n) && (nth(1n, ins) === r) && (!(r === 4n))) ||
       (((op === 27n) || (op === 163n)) && (nth(1n, ins) === r) && (nth(2n, ins) === r)) ||
       ((op === 140n) &&
         (nth(2n, ins) === r) &&
@@ -4315,7 +4315,7 @@ function xaBeX64PpHi32DeadWl(r: bigint, xs: unknown, wl: unknown, seen: unknown,
         (nth(1n, ins) === r) &&
         (!(nth(2n, ins) === r)) &&
         (!(nth(3n, ins) === r))) ||
-      ((op === 19n) && (nth(1n, ins) === r)) ||
+      ((op === 19n) && (nth(1n, ins) === r) && (!(r === 4n))) ||
       (((op === 27n) || (op === 163n)) && (nth(1n, ins) === r) && (nth(2n, ins) === r)))) {
       if ((wl === null)) {
         return true;

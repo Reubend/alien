@@ -5490,7 +5490,7 @@ fun xaAirPtwPostFnsData(fns: Any?, modData: Any?): Any? {
     val fns2 = xaAirIpaSvnmPromoteX64(fns1b)
     val roFns = xaAirPwfRoFns(fns2, emptyMap())
     return xaAirWproofLCheckPreIpa(
-        xaAirOptR2PostMod(xaAirOptLInlineStraightMod(xaAirPtwPostFnsRo(fns2, roFns, null))),
+        xaAirOptR2PostModData(xaAirOptLInlineStraightMod(xaAirPtwPostFnsRo(fns2, roFns, null)), modData),
         null
     )
 }

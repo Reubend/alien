@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 224 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -9725,7 +9725,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-// local
 [[nodiscard]] AlVal xa_air_r7m_ptw_wrappers(auto ks, auto ptw_m, auto m) {
   if (al_is_null(ks)) {
     return m;
@@ -9734,7 +9733,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-// local
 [[nodiscard]] AlVal xa_air_r7m_dead_wrappers(auto fns, auto wr_m, auto ref_m, auto acc) {
   if (al_is_null(fns)) {
     return acc;
@@ -9803,7 +9801,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-// local
 [[nodiscard]] AlVal xa_air_r6m_rounds(auto fns, auto ptw_m, auto lp_m, auto dead_m, int64_t rem) {
   if (rem <= int64_t{0}) {
     return fns;
@@ -9824,26 +9821,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       );
     }
   }
-}
-
-[[nodiscard]] AlVal xa_air_r7m_dead_ptw_map(auto fns, auto ptw_m) {
-  if (al_len(ptw_m) == int64_t{0}) {
-    return AlMap{};
-  } else {
-    const auto wr_m = xa_air_r7m_ptw_wrappers(al_map_keys(ptw_m), ptw_m, AlMap{});
-    const auto ref_m = xa_air_r7m_ref_fns(fns, AlMap{});
-    return xa_air_r7m_dead_wrappers(fns, wr_m, ref_m, AlMap{});
-  }
-}
-
-[[nodiscard]] AlVal xa_air_opt_r5_post_mod(auto fns) {
-  const auto ptw_m = xa_air_r3_ptw_twins_map(fns);
-  const auto bad0 = al_tail(xa_air_r3lp_scan_c_fns(fns, AlMap{}, AlMap{}));
-  const auto lp_m = xa_air_r3lp_collect(fns, ptw_m, bad0, AlMap{}, int64_t{6});
-  const auto dead_m = xa_air_r7m_dead_ptw_map(fns, ptw_m);
-  const auto f1 = al_if((al_len(lp_m) == int64_t{0}), [&]() { return fns; }, [&]() { return xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, int64_t{4}); });
-  const auto f2 = xa_air_opt_r9_prop_arg_len_fns(f1, ptw_m, dead_m);
-  return xa_air_opt_r10_post_mod_fns(f2, nullptr);
 }
 
 /// True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

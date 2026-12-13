@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 224 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -6193,8 +6193,7 @@ export function xaAirR7mRefFns(fns: unknown, m: unknown): unknown {
   }
 }
 
-// local
-function xaAirR7mPtwWrappers(ks: unknown, ptwM: unknown, m: unknown): unknown {
+export function xaAirR7mPtwWrappers(ks: unknown, ptwM: unknown, m: unknown): unknown {
   if ((ks === null)) {
     return m;
   } else {
@@ -6202,8 +6201,7 @@ function xaAirR7mPtwWrappers(ks: unknown, ptwM: unknown, m: unknown): unknown {
   }
 }
 
-// local
-function xaAirR7mDeadWrappers(fns: unknown, wrM: unknown, refM: unknown, acc: unknown): unknown {
+export function xaAirR7mDeadWrappers(fns: unknown, wrM: unknown, refM: unknown, acc: unknown): unknown {
   if ((fns === null)) {
     return acc;
   } else {
@@ -6253,8 +6251,7 @@ function xaAirR7mScanLiveFns(fns: unknown, deadM: unknown, csM: unknown, badM: u
   }
 }
 
-// local
-function xaAirR6mRounds(fns: unknown, ptwM: unknown, lpM: unknown, deadM: unknown, rem: bigint): unknown {
+export function xaAirR6mRounds(fns: unknown, ptwM: unknown, lpM: unknown, deadM: unknown, rem: bigint): unknown {
   if ((rem <= 0n)) {
     return fns;
   } else {
@@ -6268,26 +6265,6 @@ function xaAirR6mRounds(fns: unknown, ptwM: unknown, lpM: unknown, deadM: unknow
       return xaAirR6mRounds((al_truthy(tail(r2)) ? head(r2) : f1), ptwM, lpM, deadM, al_wrap((rem - 1n)));
     }
   }
-}
-
-export function xaAirR7mDeadPtwMap(fns: unknown, ptwM: unknown): unknown {
-  if ((al_len(ptwM) === 0n)) {
-    return new Map();
-  } else {
-    const wrM = xaAirR7mPtwWrappers(mapKeys(ptwM), ptwM, new Map());
-    const refM = xaAirR7mRefFns(fns, new Map());
-    return xaAirR7mDeadWrappers(fns, wrM, refM, new Map());
-  }
-}
-
-export function xaAirOptR5PostMod(fns: unknown): unknown {
-  const ptwM = xaAirR3PtwTwinsMap(fns);
-  const bad0 = tail(xaAirR3lpScanCFns(fns, new Map(), new Map()));
-  const lpM = xaAirR3lpCollect(fns, ptwM, bad0, new Map(), 6n);
-  const deadM = xaAirR7mDeadPtwMap(fns, ptwM);
-  const f1 = ((al_len(lpM) === 0n) ? fns : xaAirR6mRounds(fns, ptwM, lpM, deadM, 4n));
-  const f2 = xaAirOptR9PropArgLenFns(f1, ptwM, deadM);
-  return xaAirOptR10PostModFns(f2, null);
 }
 
 /** True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site). */

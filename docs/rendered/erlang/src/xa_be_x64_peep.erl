@@ -5092,7 +5092,7 @@ xa_be_x64_pp_r2_dead_wl(R, Xs, Wl, Seen, LtM, SingleRetP, Fuel) ->
                     (al_nth(1, Ins) =:= R) andalso
                     (not (al_nth(2, Ins) =:= R)) andalso
                     (not (al_nth(3, Ins) =:= R))) orelse
-                ((Op =:= 19) andalso (al_nth(1, Ins) =:= R)) orelse
+                ((Op =:= 19) andalso (al_nth(1, Ins) =:= R) andalso (not (R =:= 4))) orelse
                 (((Op =:= 27) orelse (Op =:= 163)) andalso
                     (al_nth(1, Ins) =:= R) andalso
                     (al_nth(2, Ins) =:= R)) orelse
@@ -5640,25 +5640,23 @@ xa_be_x64_pp_try_lea_sib(Ins, R1) ->
             Rw0 = xa_be_x64_pp_lea_sib_rw(Idx, Base, K, al_car(R1)),
             case (not (Rw0 =:= nil orelse Rw0 =:= [])) of
                 true -> al_cons([Rw0, Ins], al_cdr(R1));
-                false ->
-                    case (al_truthy(begin
-                            C0 = al_car(al_car(R1)),
-                            ((C0 =:= 10) orelse (C0 =:= 22) orelse (C0 =:= 13) orelse (C0 =:= 28))
-                        end) andalso
-                        al_pairp(al_cdr(R1)) andalso
-                        al_truthy(begin
-                            B0 = al_car(al_car(al_cdr(R1))),
-                            ((B0 =:= 5) orelse (B0 =:= 6))
-                        end) andalso
-                        al_pairp(al_cdr(al_cdr(R1)))) of
-                        true ->
-                            Rw2 = xa_be_x64_pp_lea_sib_rw(Idx, Base, K, al_car(al_cdr(al_cdr(R1)))),
-                            case (not (Rw2 =:= nil orelse Rw2 =:= [])) of
-                                true -> al_cons([Rw2, al_car(al_cdr(R1)), al_car(R1), Ins], al_cdr(al_cdr(al_cdr(R1))));
-                                false -> nil
-                            end;
+                false -> case (al_truthy(begin
+                        C0 = al_car(al_car(R1)),
+                        ((C0 =:= 10) orelse (C0 =:= 22) orelse (C0 =:= 13) orelse (C0 =:= 28))
+                    end) andalso
+                    al_pairp(al_cdr(R1)) andalso
+                    al_truthy(begin
+                        B0 = al_car(al_car(al_cdr(R1))),
+                        ((B0 =:= 5) orelse (B0 =:= 6))
+                    end) andalso
+                    al_pairp(al_cdr(al_cdr(R1)))) of
+                    true -> Rw2 = xa_be_x64_pp_lea_sib_rw(Idx, Base, K, al_car(al_cdr(al_cdr(R1)))),
+                    case (not (Rw2 =:= nil orelse Rw2 =:= [])) of
+                        true -> al_cons([Rw2, al_car(al_cdr(R1)), al_car(R1), Ins], al_cdr(al_cdr(al_cdr(R1))));
                         false -> nil
-                    end
+                    end;
+                    false -> nil
+                end
             end
     end.
 
@@ -5685,7 +5683,7 @@ xa_be_x64_pp_hi32_dead_wl(R, Xs, Wl, Seen, LtM, SingleRetP, Fuel) ->
                     (al_nth(1, Ins) =:= R) andalso
                     (not (al_nth(2, Ins) =:= R)) andalso
                     (not (al_nth(3, Ins) =:= R))) orelse
-                ((Op =:= 19) andalso (al_nth(1, Ins) =:= R)) orelse
+                ((Op =:= 19) andalso (al_nth(1, Ins) =:= R) andalso (not (R =:= 4))) orelse
                 (((Op =:= 27) orelse (Op =:= 163)) andalso
                     (al_nth(1, Ins) =:= R) andalso
                     (al_nth(2, Ins) =:= R))) of

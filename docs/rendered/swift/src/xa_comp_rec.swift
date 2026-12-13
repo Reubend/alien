@@ -4487,7 +4487,7 @@ func xaAirPtwPostFnsData(_ fns: Any?, _ modData: Any?) -> Any? {
     let fns2 = xaAirIpaSvnmPromoteX64(fns1b)
     let roFns = xaAirPwfRoFns(fns2, [:])
     return xaAirWproofLCheckPreIpa(
-        xaAirOptR2PostMod(xaAirOptLInlineStraightMod(xaAirPtwPostFnsRo(fns2, roFns, nil))),
+        xaAirOptR2PostModData(xaAirOptLInlineStraightMod(xaAirPtwPostFnsRo(fns2, roFns, nil)), modData),
         nil
     )
 }

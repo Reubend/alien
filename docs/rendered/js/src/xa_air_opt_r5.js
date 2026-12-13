@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 224 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -6352,7 +6352,6 @@ function xaAirR7mRefFns(fns, m) {
   }
 }
 
-// local
 function xaAirR7mPtwWrappers(ks, ptwM, m) {
   if ((ks === null)) {
     return m;
@@ -6361,7 +6360,6 @@ function xaAirR7mPtwWrappers(ks, ptwM, m) {
   }
 }
 
-// local
 function xaAirR7mDeadWrappers(fns, wrM, refM, acc) {
   if ((fns === null)) {
     return acc;
@@ -6412,7 +6410,6 @@ function xaAirR7mScanLiveFns(fns, deadM, csM, badM) {
   }
 }
 
-// local
 /** @param {bigint} rem */
 function xaAirR6mRounds(fns, ptwM, lpM, deadM, rem) {
   if ((rem <= 0n)) {
@@ -6428,26 +6425,6 @@ function xaAirR6mRounds(fns, ptwM, lpM, deadM, rem) {
       return xaAirR6mRounds((al_truthy(tail(r2)) ? head(r2) : f1), ptwM, lpM, deadM, al_wrap((rem - 1n)));
     }
   }
-}
-
-function xaAirR7mDeadPtwMap(fns, ptwM) {
-  if ((al_len(ptwM) === 0n)) {
-    return new Map();
-  } else {
-    const wrM = xaAirR7mPtwWrappers(mapKeys(ptwM), ptwM, new Map());
-    const refM = xaAirR7mRefFns(fns, new Map());
-    return xaAirR7mDeadWrappers(fns, wrM, refM, new Map());
-  }
-}
-
-function xaAirOptR5PostMod(fns) {
-  const ptwM = xaAirR3PtwTwinsMap(fns);
-  const bad0 = tail(xaAirR3lpScanCFns(fns, new Map(), new Map()));
-  const lpM = xaAirR3lpCollect(fns, ptwM, bad0, new Map(), 6n);
-  const deadM = xaAirR7mDeadPtwMap(fns, ptwM);
-  const f1 = ((al_len(lpM) === 0n) ? fns : xaAirR6mRounds(fns, ptwM, lpM, deadM, 4n));
-  const f2 = xaAirOptR9PropArgLenFns(f1, ptwM, deadM);
-  return xaAirOptR10PostModFns(f2, null);
 }
 
 /** True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site). */

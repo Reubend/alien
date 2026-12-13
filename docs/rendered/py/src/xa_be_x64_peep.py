@@ -3056,7 +3056,7 @@ def xa_be_x64_pp_r2_dead_wl(r: int, xs, wl, seen, lt_m, single_ret_p, fuel: int)
                 al_num_eq(nth(1, ins), r) and
                 (not al_num_eq(nth(2, ins), r)) and
                 (not al_num_eq(nth(3, ins), r))) or
-            (al_num_eq(op, 19) and al_num_eq(nth(1, ins), r)) or
+            (al_num_eq(op, 19) and al_num_eq(nth(1, ins), r) and (not al_num_eq(r, 4))) or
             ((al_num_eq(op, 27) or al_num_eq(op, 163)) and
                 al_num_eq(nth(1, ins), r) and
                 al_num_eq(nth(2, ins), r)) or
@@ -3556,7 +3556,7 @@ def xa_be_x64_pp_hi32_dead_wl(r: int, xs, wl, seen, lt_m, single_ret_p, fuel: in
                 al_num_eq(nth(1, ins), r) and
                 (not al_num_eq(nth(2, ins), r)) and
                 (not al_num_eq(nth(3, ins), r))) or
-            (al_num_eq(op, 19) and al_num_eq(nth(1, ins), r)) or
+            (al_num_eq(op, 19) and al_num_eq(nth(1, ins), r) and (not al_num_eq(r, 4))) or
             ((al_num_eq(op, 27) or al_num_eq(op, 163)) and
                 al_num_eq(nth(1, ins), r) and
                 al_num_eq(nth(2, ins), r))):

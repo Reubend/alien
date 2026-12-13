@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 213 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 214 fns, 0 structs | 0 effectful]
 % effects: pmap=3
 -module(alien_mod).
--export([xa_air_opt_r4_sink_b0_cmp_fn/1, xa_air_opt_r4_spec_rec_d2_fns/1, xa_air_opt_r4_simp_select_store_fn/1, xa_air_opt_r4_promote_loop_slot_fn/1, xa_air_opt_r4_push_jparam_fn/1, xa_air_opt_r4_rec_mv_leaf_fn/1, xa_air_opt_r4_i32_sar3_fn/1, xa_air_opt_r4_sroa_cons_fn/1, xa_air_opt_r4_split_enum_fn/1, xa_air_opt_r4_ptw_dead_ret_fns/1, xa_air_opt_r4_post_fn/1, xa_air_opt_r4_unbox_fix_param_fns/1, xa_air_opt_r4_post_mod/1, xa_air_opt_r7_fuse_bitmask_or_fn/1, xa_air_r8ua_scan_sars_rpo/4, xa_air_r8ua_scan_off_blks/5, xa_air_r8ua_cnt_uses_blks/7, xa_air_r8ua_mk_syn/6, xa_air_r8ua_ins_syn_blks/5]).
+-export([xa_air_opt_r4_sink_b0_cmp_fn/1, xa_air_opt_r4_spec_rec_d2_fns/1, xa_air_opt_r4_simp_select_store_fn/1, xa_air_opt_r4_promote_loop_slot_fn/1, xa_air_opt_r4_push_jparam_fn/1, xa_air_opt_r4_rec_mv_leaf_fn/1, xa_air_opt_r4_i32_sar3_fn/1, xa_air_opt_r4_sroa_cons_fn/1, xa_air_opt_r4_split_enum_fn/1, xa_air_opt_r4_ptw_dead_ret_fns/1, xa_air_opt_r4_post_fn/1, xa_air_opt_r4_unbox_fix_param_fns/1, xa_air_opt_r4_post_mod_data/2, xa_air_opt_r4_post_mod/1, xa_air_opt_r7_fuse_bitmask_or_fn/1, xa_air_r8ua_scan_sars_rpo/4, xa_air_r8ua_scan_off_blks/5, xa_air_r8ua_cnt_uses_blks/7, xa_air_r8ua_mk_syn/6, xa_air_r8ua_ins_syn_blks/5]).
 
 % local
 % -spec xa_air_r4_no_reg_p(list(), integer(), integer()) -> any().
@@ -7060,8 +7060,16 @@ xa_air_opt_r4_unbox_fix_param_fns(Fns) ->
         false -> xa_air_r4uf_map_fns(Fns, UfM, nil)
     end.
 
+%% Run R4 module passes followed by R5/R9/R10 post-mod with `mod-data` escape tracking.
+xa_air_opt_r4_post_mod_data(Fns, ModData) ->
+    xa_air_opt_r5_post_mod_data(
+        xa_air_opt_r4_unbox_fix_param_fns(xa_air_opt_r4_ptw_dead_ret_fns(xa_air_opt_r4_spec_rec_d2_fns(Fns))),
+        ModData
+    ).
+
+%% Legacy 1-arg wrapper forwarding `nil` `mod-data`.
 xa_air_opt_r4_post_mod(Fns) ->
-    xa_air_opt_r5_post_mod(xa_air_opt_r4_unbox_fix_param_fns(xa_air_opt_r4_ptw_dead_ret_fns(xa_air_opt_r4_spec_rec_d2_fns(Fns)))).
+    xa_air_opt_r4_post_mod_data(Fns, nil).
 
 % local
 % -spec xa_air_r7bm_eval_clause(integer(), integer(), integer(), any()) -> any().

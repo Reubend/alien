@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 302 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 303 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1579,10 +1579,16 @@ export function xaAirOptR2PostFn(fn: unknown): unknown {
   }
 }
 
-export function xaAirOptR2PostMod(fns: unknown): unknown {
+/** Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking. */
+export function xaAirOptR2PostModData(fns: unknown, modData: unknown): unknown {
   const f1 = xaAirOptR3InlPwfFns(fns);
   const f2 = xaAirOptR3PropLenRetFns(xaAirOptR3IpaI32PwfFns(f1));
-  return xaAirOptR4PostMod(xaAirOptR2PostModLoop(f2, null));
+  return xaAirOptR4PostModData(xaAirOptR2PostModLoop(f2, null), modData);
+}
+
+/** Legacy 1-arg wrapper forwarding `nil` `mod-data`. */
+export function xaAirOptR2PostMod(fns: unknown): unknown {
+  return xaAirOptR2PostModData(fns, null);
 }
 
 // local

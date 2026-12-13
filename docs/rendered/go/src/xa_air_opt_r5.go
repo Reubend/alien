@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 226 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 224 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -7814,7 +7814,6 @@ func xaAirR7mRefFns(fns any, m any) any {
 	}
 }
 
-// local
 func xaAirR7mPtwWrappers(ks any, ptwM any, m any) any {
 	if (ks == nil) {
 		return m
@@ -7823,7 +7822,6 @@ func xaAirR7mPtwWrappers(ks any, ptwM any, m any) any {
 	}
 }
 
-// local
 func xaAirR7mDeadWrappers(fns any, wrM any, refM any, acc any) any {
 	if (fns == nil) {
 		return acc
@@ -7878,7 +7876,6 @@ func xaAirR7mScanLiveFns(fns any, deadM any, csM any, badM any) any {
 	}
 }
 
-// local
 func xaAirR6mRounds(fns any, ptwM any, lpM any, deadM any, rem int64) any {
 	if (rem <= 0) {
 		return fns
@@ -7899,26 +7896,6 @@ func xaAirR6mRounds(fns any, ptwM any, lpM any, deadM any, rem int64) any {
 			)
 		}
 	}
-}
-
-func xaAirR7mDeadPtwMap(fns any, ptwM any) any {
-	if (alLen(ptwM) == 0) {
-		return map[any]any{}
-	} else {
-		wrM := xaAirR7mPtwWrappers(mapKeys(ptwM), ptwM, map[any]any{})
-		refM := xaAirR7mRefFns(fns, map[any]any{})
-		return xaAirR7mDeadWrappers(fns, wrM, refM, map[any]any{})
-	}
-}
-
-func xaAirOptR5PostMod(fns any) any {
-	ptwM := xaAirR3PtwTwinsMap(fns)
-	bad0 := alTail(xaAirR3lpScanCFns(fns, map[any]any{}, map[any]any{}))
-	lpM := xaAirR3lpCollect(fns, ptwM, bad0, map[any]any{}, 6)
-	deadM := xaAirR7mDeadPtwMap(fns, ptwM)
-	f1 := func() any { if (alLen(lpM) == 0) { return fns }; return xaAirR6mRounds(fns, ptwM, lpM, deadM, 4) }()
-	f2 := xaAirOptR9PropArgLenFns(f1, ptwM, deadM)
-	return xaAirOptR10PostModFns(f2, nil)
 }
 
 // True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

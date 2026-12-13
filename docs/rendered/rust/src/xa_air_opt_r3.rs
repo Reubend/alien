@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 302 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 303 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1604,10 +1604,16 @@ pub fn xa_air_opt_r2_post_fn(fn_: Val) -> Val {
     }
 }
 
-pub fn xa_air_opt_r2_post_mod(fns: Val) -> Val {
+/// Run R2/R3/R4/R5/R9/R10 post-splice module passes with `mod-data` escape tracking.
+pub fn xa_air_opt_r2_post_mod_data(fns: Val, mod_data: Val) -> Val {
     let f1 = xa_air_opt_r3_inl_pwf_fns(fns);
     let f2 = xa_air_opt_r3_prop_len_ret_fns(xa_air_opt_r3_ipa_i32_pwf_fns(f1));
-    xa_air_opt_r4_post_mod(xa_air_opt_r2_post_mod_loop(f2, None))
+    xa_air_opt_r4_post_mod_data(xa_air_opt_r2_post_mod_loop(f2, None), mod_data)
+}
+
+/// Legacy 1-arg wrapper forwarding `nil` `mod-data`.
+pub fn xa_air_opt_r2_post_mod(fns: Val) -> Val {
+    xa_air_opt_r2_post_mod_data(fns, None)
 }
 
 // local

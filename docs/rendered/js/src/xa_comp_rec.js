@@ -4875,7 +4875,7 @@ function xaAirPtwPostFnsData(fns, modData) {
   const fns1b = xaAirOptLInlineRoLoopFns(fns1);
   const fns2 = xaAirIpaSvnmPromoteX64(fns1b);
   const roFns = xaAirPwfRoFns(fns2, new Map());
-  return xaAirWproofLCheckPreIpa(xaAirOptR2PostMod(xaAirOptLInlineStraightMod(xaAirPtwPostFnsRo(fns2, roFns, null))), null);
+  return xaAirWproofLCheckPreIpa(xaAirOptR2PostModData(xaAirOptLInlineStraightMod(xaAirPtwPostFnsRo(fns2, roFns, null)), modData), null);
 }
 
 function xaAirPtwPostFnsRo(fns, roFns, acc) {
