@@ -914,21 +914,16 @@
                (res/Ok (conn-set-cids c cids2)))))))))
 
   ;; Apply one decoded STREAM frame with stream admission, bounded out-of-order reassembly (S2),
-  ;; highest-offset flow-control accounting, and exact RFC 9000 final-size validation.
-  (def- apply-stream-frame ((c QuicConn) (sid i64) (off i64) (fin bool)
-                            (data str)) -> (res/Result QuicConn str)
-    (let* ((fl (quicconn-flow c))
-           (sm (quicconn-streams c))
-           (stype (fxand sid 3))
-           (existed (has sm sid))
-           (is-server-uni (fx= stype 3))
-           (dlen (len data)))
+  ;; highest-offset flow-control accounting, exact RFC 9000 final-size validation, and O(1) rx chunk accrual.
+  (def- apply-stream-frame-acc ((c QuicConn) (sid i64) (off i64) (fin bool) (data str)
+                                (racc (map i64 (pair i64 (list str)))))
+    -> (res/Result (pair QuicConn (map i64 (pair i64 (list str)))) str)
+    (let* ((fl (quicconn-flow c)) (sm (quicconn-streams c)) (stype (fxand sid 3))
+           (existed (has sm sid)) (is-server-uni (fx= stype 3)) (dlen (len data)))
       (cond
         ((or (fx< sid 0) (fx< off 0)) (res/Err (abi/net-err-proto)))
-        ;; Late retransmitted STREAM frame on a previously opened & reaped client bidi stream: silently ignore.
         ((and (fx= stype 0) (not existed) (fx< sid (fx* (quicflowstate-cum-bidi-opened fl) 4)))
-         (res/Ok c))
-        ;; Reject server-initiated bidi (1), client-initiated uni (2), and never-opened client bidi (0).
+         (res/Ok (cons c racc)))
         ((or (fx= stype 1) (fx= stype 2) (and (fx= stype 0) (not existed)))
          (res/Err (abi/net-err-proto)))
         ((and is-server-uni
@@ -937,9 +932,7 @@
         ((and (not existed) is-server-uni (fx>= (count-live-streams sm (map-keys sm) 0) 15))
          (res/Err (abi/net-err-proto)))
         (t
-         (let ((is-crit (if (and is-server-uni
-                                 (fx< (quicflowstate-crit-uni-cnt fl) (qa/QUIC-MAX-CRIT-UNI-STREAMS)))
-                          1 0)))
+         (let ((is-crit (if (and is-server-uni (fx< (quicflowstate-crit-uni-cnt fl) (qa/QUIC-MAX-CRIT-UNI-STREAMS))) 1 0)))
            (if (and (not existed) is-server-uni
                     (not (qa/os-net-quic-uni-admit-ok is-crit (quicflowstate-crit-uni-cnt fl)
                                                       (quicflowstate-unknown-uni-cnt fl))))
@@ -957,54 +950,61 @@
                         (max-seen (if (fx> end-off prev-hi) end-off prev-hi))
                         (fin-ok
                           (cond
-                            (fin
-                             (qa/os-net-quic-final-size-ok hf-in (quicstreamstate-final-size st0)
-                                                           end-off max-seen))
-                            ((quicstreamstate-has-final st0)
-                             (fx<= end-off (quicstreamstate-final-size st0)))
+                            (fin (qa/os-net-quic-final-size-ok hf-in (quicstreamstate-final-size st0) end-off max-seen))
+                            ((quicstreamstate-has-final st0) (fx<= end-off (quicstreamstate-final-size st0)))
                             (t t))))
                    (cond
                      ((not fin-ok) (res/Err (abi/net-err-proto)))
-                     ((quicstreamstate-reset st0) (res/Ok c))
+                     ((quicstreamstate-reset st0) (res/Ok (cons c racc)))
                      (t
-                      (match (reasm/os-net-quic-reasm-step
-                               prev-recvd prev-hi (quicstreamstate-rx-ooo st0)
-                               off data max-d)
+                      (match (reasm/os-net-quic-reasm-step prev-recvd prev-hi (quicstreamstate-rx-ooo st0) off data max-d)
                         ((res/Err _e) (res/Err (abi/net-err-proto)))
                         ((res/Ok step)
                          (let* ((new-hi (reasm/quicreasmstep-highest-off step))
-                                (delta (fx- new-hi prev-hi))
-                                (new-conn-rx (fx+ (quicflowstate-conn-rx-recvd fl) delta)))
-                           (if (not (qa/os-net-quic-flow-ok (quicflowstate-conn-tx-sent fl)
-                                                            (quicflowstate-peer-max-data fl)
+                                (new-conn-rx (fx+ (quicflowstate-conn-rx-recvd fl) (fx- new-hi prev-hi))))
+                           (if (not (qa/os-net-quic-flow-ok (quicflowstate-conn-tx-sent fl) (quicflowstate-peer-max-data fl)
                                                             new-conn-rx (quicflowstate-local-max-data fl)))
                              (res/Err (abi/net-err-proto))
                              (let* ((fresh (reasm/quicreasmstep-fresh step))
-                                    (nbuf (if (fx= (len fresh) 0)
-                                            (quicstreamstate-rx-buf st0)
-                                            (cat (quicstreamstate-rx-buf st0) fresh)))
                                     (st1 (make-quicstreamstate
-                                           sid (quicstreamstate-tx-sent st0)
-                                           (quicstreamstate-peer-max-data st0)
-                                           (reasm/quicreasmstep-next-off step)
-                                           max-d
+                                           sid (quicstreamstate-tx-sent st0) (quicstreamstate-peer-max-data st0)
+                                           (reasm/quicreasmstep-next-off step) max-d
                                            (or (quicstreamstate-has-final st0) fin)
                                            (if fin end-off (quicstreamstate-final-size st0))
-                                           (quicstreamstate-fin-sent st0)
-                                           (quicstreamstate-reset st0) nbuf
-                                           new-hi (reasm/quicreasmstep-ooo step)
+                                           (quicstreamstate-fin-sent st0) (quicstreamstate-reset st0)
+                                           (quicstreamstate-rx-buf st0) new-hi (reasm/quicreasmstep-ooo step)
                                            (quicstreamstate-bidi-closed st0)))
                                     (ncrit (if (and (not existed) is-server-uni (fx= is-crit 1))
-                                             (fx+ (quicflowstate-crit-uni-cnt fl) 1)
-                                             (quicflowstate-crit-uni-cnt fl)))
+                                             (fx+ (quicflowstate-crit-uni-cnt fl) 1) (quicflowstate-crit-uni-cnt fl)))
                                     (nunk (if (and (not existed) is-server-uni (fx= is-crit 0))
-                                            (fx+ (quicflowstate-unknown-uni-cnt fl) 1)
-                                            (quicflowstate-unknown-uni-cnt fl)))
+                                            (fx+ (quicflowstate-unknown-uni-cnt fl) 1) (quicflowstate-unknown-uni-cnt fl)))
                                     (fl1 (quicflowstate-with-unknown-uni-cnt
                                            (quicflowstate-with-crit-uni-cnt
                                              (quicflowstate-with-conn-rx-recvd fl new-conn-rx) ncrit) nunk))
                                     (cl-pr (maybe-close-bidi fl1 st1)))
-                               (res/Ok (conn-set-flow c (car cl-pr) (put sm sid (cdr cl-pr))))))))))))))))))))
+                               (res/Ok (cons (conn-set-flow c (car cl-pr) (put sm sid (cdr cl-pr)))
+                                             (reasm/os-net-quic-rx-acc-push racc sid fresh)))))))))))))))))))
+
+  ;; Materialize accumulated STREAM rx chunks into each stream's rx-buf in one O(N) pass.
+  (def- flush-rx-acc-loop ((sm (map i64 QuicStreamState)) (ks (list i64))
+                           (racc (map i64 (pair i64 (list str))))) -> (map i64 QuicStreamState)
+    (if (null ks) sm
+      (let ((sid (car ks)))
+        (if (not (has sm sid)) (flush-rx-acc-loop sm (cdr ks) racc)
+          (let* ((st (get sm sid)) (e (get racc sid))
+                 (nb (reasm/os-net-quic-rx-acc-join (quicstreamstate-rx-buf st) (car e) (cdr e))))
+            (flush-rx-acc-loop (put sm sid (quicstreamstate-with-rx-buf st nb)) (cdr ks) racc))))))
+
+  ;; Flush deferred STREAM rx chunks into c (O(1) no-op when racc is empty).
+  (def- flush-rx-acc ((c QuicConn) (racc (map i64 (pair i64 (list str))))) -> QuicConn
+    (if (fx= (len racc) 0) c
+      (conn-set-flow c (quicconn-flow c) (flush-rx-acc-loop (quicconn-streams c) (map-keys racc) racc))))
+
+  ;; Apply one standalone STREAM frame, materializing rx-buf immediately for direct callers.
+  (def- apply-stream-frame ((c QuicConn) (sid i64) (off i64) (fin bool) (data str)) -> (res/Result QuicConn str)
+    (match (apply-stream-frame-acc c sid off fin data (map))
+      ((res/Err e) (res/Err e))
+      ((res/Ok pr) (res/Ok (flush-rx-acc (car pr) (cdr pr))))))
 
   ;; Enforce RFC 9000 Section 12.4 frame-per-space allowlist (Initial/Handshake permit only
   ;; PADDING, PING, ACK, CRYPTO, and transport CONNECTION_CLOSE 0x1c).
@@ -1061,70 +1061,49 @@
   ;; Apply RESET_STREAM enforcing RFC 9000 Section 19.4 stream-type & server-uni admission rules,
   ;; final-size consistency, idempotent reset-stream tracking (S4), and single flow-control charging.
   (def- apply-reset-stream-frame ((c QuicConn) (sid i64) (fsz i64)) -> (res/Result QuicConn str)
-    (let* ((fl (quicconn-flow c))
-           (sm (quicconn-streams c))
-           (stype (fxand sid 3)))
+    (let* ((fl (quicconn-flow c)) (sm (quicconn-streams c)) (stype (fxand sid 3)))
       (cond
-        ((or (fx< sid 0) (fx< fsz 0) (fx> fsz (qa/QUIC-LOCAL-STREAM-MAX-DATA)))
-         (res/Err (abi/net-err-proto)))
-        ((or (fx= stype 1) (fx= stype 2))
+        ((or (fx< sid 0) (fx< fsz 0) (fx> fsz (qa/QUIC-LOCAL-STREAM-MAX-DATA)) (fx= stype 1) (fx= stype 2))
          (res/Err (abi/net-err-proto)))
         ((and (fx= stype 3)
               (fx>= (fxshr sid 2) (fx+ (qa/QUIC-MAX-CRIT-UNI-STREAMS) (qa/QUIC-MAX-UNKNOWN-UNI-STREAMS))))
          (res/Err (abi/net-err-proto)))
         ((not (has sm sid))
          (cond
-           ((and (fx= stype 0) (fx< sid (fx* (quicflowstate-cum-bidi-opened fl) 4)))
-            (res/Ok c))
-           ((or (fx= stype 0) (fx>= (count-live-streams sm (map-keys sm) 0) 15))
-            (res/Err (abi/net-err-proto)))
+           ((and (fx= stype 0) (fx< sid (fx* (quicflowstate-cum-bidi-opened fl) 4))) (res/Ok c))
+           ((or (fx= stype 0) (fx>= (count-live-streams sm (map-keys sm) 0) 15)) (res/Err (abi/net-err-proto)))
            (t
             (let ((is-crit (if (fx< (quicflowstate-crit-uni-cnt fl) (qa/QUIC-MAX-CRIT-UNI-STREAMS)) 1 0)))
-              (if (not (qa/os-net-quic-uni-admit-ok is-crit (quicflowstate-crit-uni-cnt fl)
-                                                    (quicflowstate-unknown-uni-cnt fl)))
+              (if (not (qa/os-net-quic-uni-admit-ok is-crit (quicflowstate-crit-uni-cnt fl) (quicflowstate-unknown-uni-cnt fl)))
                 (res/Err (abi/net-err-proto))
                 (let ((nc-rx (fx+ (quicflowstate-conn-rx-recvd fl) fsz)))
-                  (if (not (qa/os-net-quic-flow-ok (quicflowstate-conn-tx-sent fl)
-                                                   (quicflowstate-peer-max-data fl)
+                  (if (not (qa/os-net-quic-flow-ok (quicflowstate-conn-tx-sent fl) (quicflowstate-peer-max-data fl)
                                                    nc-rx (quicflowstate-local-max-data fl)))
                     (res/Err (abi/net-err-proto))
-                    (let* ((st1 (make-quicstreamstate sid 0 0 fsz (qa/QUIC-LOCAL-STREAM-MAX-DATA)
-                                                      t fsz nil t "" fsz nil nil))
-                           (ncrit (if (fx= is-crit 1) (fx+ (quicflowstate-crit-uni-cnt fl) 1)
-                                    (quicflowstate-crit-uni-cnt fl)))
-                           (nunk (if (fx= is-crit 0) (fx+ (quicflowstate-unknown-uni-cnt fl) 1)
-                                   (quicflowstate-unknown-uni-cnt fl)))
+                    (let* ((st1 (make-quicstreamstate sid 0 0 fsz (qa/QUIC-LOCAL-STREAM-MAX-DATA) t fsz nil t "" fsz nil nil))
+                           (ncrit (if (fx= is-crit 1) (fx+ (quicflowstate-crit-uni-cnt fl) 1) (quicflowstate-crit-uni-cnt fl)))
+                           (nunk (if (fx= is-crit 0) (fx+ (quicflowstate-unknown-uni-cnt fl) 1) (quicflowstate-unknown-uni-cnt fl)))
                            (fl2 (quicflowstate-with-unknown-uni-cnt
-                                  (quicflowstate-with-crit-uni-cnt
-                                    (quicflowstate-with-conn-rx-recvd fl nc-rx) ncrit) nunk)))
+                                  (quicflowstate-with-crit-uni-cnt (quicflowstate-with-conn-rx-recvd fl nc-rx) ncrit) nunk)))
                       (res/Ok (conn-set-flow c fl2 (put sm sid st1)))))))))))
         (t
-         (let* ((st0 (get sm sid))
-                (prev-hi (quicstreamstate-highest-rx-off st0))
+         (let* ((st0 (get sm sid)) (prev-hi (quicstreamstate-highest-rx-off st0))
                 (hf (if (quicstreamstate-has-final st0) 1 0)))
            (if (or (fx> fsz (quicstreamstate-local-max-data st0))
                    (not (qa/os-net-quic-final-size-ok hf (quicstreamstate-final-size st0) fsz prev-hi)))
              (res/Err (abi/net-err-proto))
              (let* ((delta (if (fx> fsz prev-hi) (fx- fsz prev-hi) 0))
                     (nc-rx (fx+ (quicflowstate-conn-rx-recvd fl) delta)))
-               (if (not (qa/os-net-quic-flow-ok (quicflowstate-conn-tx-sent fl)
-                                                (quicflowstate-peer-max-data fl)
+               (if (not (qa/os-net-quic-flow-ok (quicflowstate-conn-tx-sent fl) (quicflowstate-peer-max-data fl)
                                                 nc-rx (quicflowstate-local-max-data fl)))
                  (res/Err (abi/net-err-proto))
                  (let* ((nhi (if (fx> fsz prev-hi) fsz prev-hi))
-                        ;; Preserve <= 8-byte stream-type VLQ prefix on server-uni streams so H3 detects critical close.
                         (kept-rx (if (fx= stype 3)
-                                   (let ((rb (quicstreamstate-rx-buf st0)))
-                                     (if (fx> (len rb) 8) (sub rb 0 8) rb))
-                                   ""))
-                        (st1 (make-quicstreamstate sid (quicstreamstate-tx-sent st0)
-                                                   (quicstreamstate-peer-max-data st0)
-                                                   (quicstreamstate-rx-recvd st0)
-                                                   (quicstreamstate-local-max-data st0) t fsz
-                                                   (quicstreamstate-fin-sent st0) t kept-rx nhi nil
-                                                   (quicstreamstate-bidi-closed st0)))
-                        (fl1 (quicflowstate-with-conn-rx-recvd fl nc-rx))
-                        (cl-pr (maybe-close-bidi fl1 st1)))
+                                   (let ((rb (quicstreamstate-rx-buf st0))) (if (fx> (len rb) 8) (sub rb 0 8) rb)) ""))
+                        (st1 (make-quicstreamstate sid (quicstreamstate-tx-sent st0) (quicstreamstate-peer-max-data st0)
+                                                   (quicstreamstate-rx-recvd st0) (quicstreamstate-local-max-data st0) t fsz
+                                                   (quicstreamstate-fin-sent st0) t kept-rx nhi nil (quicstreamstate-bidi-closed st0)))
+                        (cl-pr (maybe-close-bidi (quicflowstate-with-conn-rx-recvd fl nc-rx) st1)))
                    (res/Ok (conn-set-flow c (car cl-pr) (put sm sid (cdr cl-pr)))))))))))))
 
   ;; Apply CRYPTO frame enforcing offset + cap bounds (RFC 9000 Section 19.6) with bounded sorted
@@ -1230,17 +1209,36 @@
            (res/Err (abi/net-err-proto))
            (res/Ok (quicconn-with-hs-confirmed c t))))))))
 
-  ;; Apply an ordered list of decoded frames to conn in packet space sp-id, stopping immediately
-  ;; once CONNECTION_CLOSE transitions the connection to QUIC-STATE-CLOSED.
+  ;; Apply an ordered list of decoded frames in sp-id with O(N) STREAM rx chunk coalescing,
+  ;; flushing accumulated chunks before RESET_STREAM or CONNECTION_CLOSE and on loop exit.
+  (def- apply-frames-loop-acc ((c QuicConn) (port QuicCryptoPort) (sp-id i64) (fs (list QuicFrame))
+                              (now-ms i64) (racc (map i64 (pair i64 (list str))))) -> (res/Result QuicConn str)
+    (if (or (null fs) (fx= (quicconn-state c) (qa/QUIC-STATE-CLOSED)))
+      (res/Ok (flush-rx-acc c racc))
+      (let ((frm (car fs)))
+        (match frm
+          ((QFrmStream sid off fin data)
+           (if (or (not (qa/os-net-quic-space-ok sp-id)) (not (fx= sp-id (qa/QUIC-SPACE-1RTT))))
+             (res/Err (abi/net-err-proto))
+             (match (apply-stream-frame-acc c sid off fin data racc)
+               ((res/Err e) (res/Err e))
+               ((res/Ok pr) (apply-frames-loop-acc (car pr) port sp-id (cdr fs) now-ms (cdr pr))))))
+          ((QFrmResetStream _sid _ec _fsz)
+           (match (os-net-quic-apply-frame (flush-rx-acc c racc) port sp-id frm now-ms)
+             ((res/Err e) (res/Err e))
+             ((res/Ok c1) (apply-frames-loop-acc c1 port sp-id (cdr fs) now-ms (map)))))
+          (_
+           (match (os-net-quic-apply-frame c port sp-id frm now-ms)
+             ((res/Err e) (res/Err e))
+             ((res/Ok c1)
+              (if (fx= (quicconn-state c1) (qa/QUIC-STATE-CLOSED))
+                (res/Ok (flush-rx-acc c1 racc))
+                (apply-frames-loop-acc c1 port sp-id (cdr fs) now-ms racc)))))))))
+
+  ;; Apply an ordered list of decoded frames to conn in packet space sp-id.
   (def- apply-frames-loop ((c QuicConn) (port QuicCryptoPort) (sp-id i64)
                           (fs (list QuicFrame)) (now-ms i64)) -> (res/Result QuicConn str)
-    (if (or (null fs) (fx= (quicconn-state c) (qa/QUIC-STATE-CLOSED))) (res/Ok c)
-      (match (os-net-quic-apply-frame c port sp-id (car fs) now-ms)
-        ((res/Err e) (res/Err e))
-        ((res/Ok c1)
-         (if (fx= (quicconn-state c1) (qa/QUIC-STATE-CLOSED))
-           (res/Ok c1)
-           (apply-frames-loop c1 port sp-id (cdr fs) now-ms))))))
+    (apply-frames-loop-acc c port sp-id fs now-ms (map)))
 
   ;; Wrap charge-aead-fail result for on-1rtt-rx-inner with pkt-processed = nil.
   (def- aead-fail-unprocessed ((c QuicConn) (port QuicCryptoPort))
