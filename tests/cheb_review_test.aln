@@ -335,9 +335,18 @@
          (ok-ev (match (c/cheb-eval-batch-rd pr prn xs (f64-vec-make 4 0.0) 4) ((r/Err _) nil) ((r/Ok v) (fx= (len v) 4))))
          (t206-cv (f64-vec-set (f64-vec-set (f64-vec-make 207 0.0) 0 (f64- 1.0 1.0e-6)) 206 1.0))
          (t206-rs (ok (o/cheb-roots (ok (c/cheb-new t206-cv -1.0 1.0)) (c/make-cheblimits 4096 256))))
-         (ok-t206 (and (count-is "T_206+1-1e-6" t206-rs 206) (has-root t206-rs 0.6453747854884102 1.0e-9))))
+         (ok-t206 (and (count-is "T_206+1-1e-6" t206-rs 206) (has-root t206-rs 0.6453747854884102 1.0e-9)))
+         ;; Deep BVP solve (n=160) exercising O(1)-stack banded/dense LU and node sampling under Wasm32 --wasm-no-tail-call.
+         (bvp160 (ok (o/cheb-bvp-solve -1.0 1.0 160
+                       (lambda ((_x f64)) -> f64 1.0)
+                       (lambda ((_x f64)) -> f64 0.0)
+                       (lambda ((_x f64)) -> f64 0.0)
+                       (lambda ((x f64)) -> f64 (f64* x x))
+                       (o/Dirichlet 0.0) (o/Dirichlet 1.0) (c/cheb-default-limits))))
+         (bvp160-d (f64- (ok (c/cheb-eval bvp160 0.0)) (f64- 0.5 (f64/ 1.0 12.0))))
+         (ok-bvp160 (f64< (if (f64< bvp160-d 0.0) (f64- 0.0 bvp160-d) bvp160-d) 1.0e-12)))
     (and bad-k12 bad-k4 bad-kbig bad-dbig bad-deg bad-d0 bad-d9 bad-d15 bad-d2k bad-cnan ok-nyq ok-k8
-         bad-out bad-xs bad-neg bad-bigc bad-len bad-alt bad-xnan bad-xinf bad-xbig bad-xdom bad-pnan ok-ev ok-t206)))
+         bad-out bad-xs bad-neg bad-bigc bad-len bad-alt bad-xnan bad-xinf bad-xbig bad-xdom bad-pnan ok-ev ok-t206 ok-bvp160)))
 
 ;; One pure entry point exercises all cases during cross-target verification.
 (def main () -> str

@@ -714,18 +714,6 @@
   (def- residual ((p IvProblem) (sigma f64)) -> f64
     (residual-raw (ivproblem-call p) (ivproblem-a p) (ivproblem-b p) (ivproblem-lnfk p) (ivproblem-rt p) (ivproblem-target p) sigma))
 
-  ;; Brent's method (Numerical Recipes zbrent), step 1: when b and c share a sign, c restarts at the old end a.
-  (def- brent ((p IvProblem) (a f64) (fa f64) (b f64) (fb f64) (c f64) (fc f64) (d f64) (e f64) (n i64)) -> f64
-    (if (or (and (f64> fb 0.0) (f64> fc 0.0)) (and (f64< fb 0.0) (f64< fc 0.0)))
-      (brent-order p a fa b fb a fa (f64- b a) (f64- b a) n)
-      (brent-order p a fa b fb c fc d e n)))
-
-  ;; Step 2: keeps the end with the smaller residual in b (a takes the old b).
-  (def- brent-order ((p IvProblem) (a f64) (fa f64) (b f64) (fb f64) (c f64) (fc f64) (d f64) (e f64) (n i64)) -> f64
-    (if (f64< (fabs-v fc) (fabs-v fb))
-      (brent-iter p b fb c fc b fb d e n)
-      (brent-iter p a fa b fb c fc d e n)))
-
   ;; Inverse quadratic (or secant) proposal as (p . q) with the step p / q, before the sign normalisation.
   (def- brent-pq ((a f64) (fa f64) (b f64) (fb f64) (c f64) (fc f64) (xm f64)) -> (pair f64 f64)
     (let ((s (f64/ fb fa)))
@@ -735,22 +723,29 @@
           (cons (f64* s (f64- (f64* (f64* (f64* 2.0 xm) q) (f64- q r)) (f64* (f64- b a) (f64- r 1.0))))
                 (f64* (f64* (f64- q 1.0) (f64- r 1.0)) (f64- s 1.0)))))))
 
-  ;; Steps 3-6: stops at a 2-ulp bracket (absolute floor 1e-320) or a zero residual, else takes the interpolated step.
-  (def- brent-iter ((p IvProblem) (a f64) (fa f64) (b f64) (fb f64) (c f64) (fc f64) (d f64) (e f64) (n i64)) -> f64
-    (let* ((tol1 (f64+ (f64* 4.440892098500626e-16 (fabs-v b)) 1e-320))
+  ;; Brent's method (Numerical Recipes zbrent), strictly self-tail-recursive (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- brent ((p IvProblem) (a0 f64) (fa0 f64) (b0 f64) (fb0 f64) (c0 f64) (fc0 f64) (d0 f64) (e0 f64) (n i64)) -> f64
+    (let* ((same (or (and (f64> fb0 0.0) (f64> fc0 0.0)) (and (f64< fb0 0.0) (f64< fc0 0.0))))
+           (c1 (if same a0 c0)) (fc1 (if same fa0 fc0))
+           (d1 (if same (f64- b0 a0) d0)) (e1 (if same d1 e0))
+           (swap (f64< (fabs-v fc1) (fabs-v fb0)))
+           (a (if swap b0 a0)) (fa (if swap fb0 fa0))
+           (b (if swap c1 b0)) (fb (if swap fc1 fb0))
+           (c (if swap b0 c1)) (fc (if swap fb0 fc1))
+           (tol1 (f64+ (f64* 4.440892098500626e-16 (fabs-v b)) 1e-320))
            (xm (f64* 0.5 (f64- c b))))
       (if (or (not (f64> (fabs-v xm) tol1)) (f64= fb 0.0) (fx>= n 200)) b
-        (let* ((interp (and (not (f64< (fabs-v e) tol1)) (f64> (fabs-v fa) (fabs-v fb))))
+        (let* ((interp (and (not (f64< (fabs-v e1) tol1)) (f64> (fabs-v fa) (fabs-v fb))))
                (pq (if interp (brent-pq a fa b fb c fc xm) (cons 0.0 1.0)))
                (pcar (car pq)) (pcdr (cdr pq))
                (q0 (if (f64> pcar 0.0) (f64- 0.0 pcdr) pcdr))
                (p0 (fabs-v pcar))
-               (tq (f64* tol1 q0)) (eq0 (f64* e q0))
+               (tq (f64* tol1 q0)) (eq0 (f64* e1 q0))
                (b1 (f64- (f64* (f64* 3.0 xm) q0) (fabs-v tq)))
                (b2 (fabs-v eq0))
                (accept (and interp (f64< (f64* 2.0 p0) (fmin-v b1 b2))))
                (d2 (if accept (f64/ p0 q0) xm))
-               (e2 (if accept d xm))
+               (e2 (if accept d1 xm))
                (bn (f64+ b (if (f64> (fabs-v d2) tol1) d2 (if (f64< xm 0.0) (f64- 0.0 tol1) tol1)))))
           (brent p b fb bn (residual p bn) c fc d2 e2 (fx+ n 1))))))
 
@@ -767,47 +762,28 @@
   (def- brent-from-raw ((call bool) (a f64) (b f64) (lnfk f64) (rt f64) (target f64) (lo f64) (hi f64)) -> f64
     (brent-start (make-ivproblem call a b lnfk rt target) lo hi))
 
-  ;; Cold far-tail Halley step when |d1| >= 1.7678, |d2| >= 1.7678, or sd <= 0, tail-calling back to halley-raw.
-  ;; Returns -sigma when repricing verification is still required by check-iv-signed (positive = already guaranteed).
-  (def- halley-raw-far ((call bool) (n i64) (a f64) (b f64) (lnfk f64) (rt f64) (target f64)
-                        (sigma f64) (lo f64) (hi f64)) -> f64
-    (let* ((sd (f64* sigma rt))
-           (d1 (f64+ (f64/ lnfk sd) (f64* 0.5 sd)))
-           (d2 (f64- d1 sd))
-           (f (f64- (if (f64> sd 0.0) (black-d12 call a b d1 d2) (intrinsic-ab call a b)) target))
-           (vega (f64* (f64* a (bs-norm-pdf d1)) rt))
-           (lo2 (if (f64< f 0.0) (f64+ sigma 0.0) (f64+ lo 0.0)))
-           (hi2 (if (f64> f 0.0) (f64+ sigma 0.0) (f64+ hi 0.0)))
-           (dn (f64/ f vega))
-           (corr (f64- 1.0 (f64* (f64* 0.5 dn) (f64/ (f64* d1 d2) sigma))))
-           (step (if (and (f64> corr 0.5) (f64< corr 2.0)) (f64/ dn corr) dn))
-           (cand (f64- sigma step))
-           (next (if (and (f64> cand lo2) (f64< cand hi2)) cand (f64* 0.5 (f64+ lo2 hi2))))
-           (diff (f64- next sigma)))
-      (cond
-        ((f64= f 0.0) (f64+ sigma 0.0))
-        ((not (f64> (fabs-v diff) (f64* 1e-15 next)))
-         (if (and (fin-v next) (f64> next 0.0)
-                  (not (f64> (fabs-v f) (f64* 1e-11 target)))
-                  (not (f64> (fabs-v (f64* vega diff)) (f64* 1e-11 target))))
-           next (f64- 0.0 next)))
-        ((fx>= n 60) (f64- 0.0 (brent-from-raw call (f64+ a 0.0) (f64+ b 0.0) (f64+ lnfk 0.0) (f64+ rt 0.0) (f64+ target 0.0) lo2 hi2)))
-        (t (halley-raw call (fx+ n 1) a b lnfk rt target next lo2 hi2)))))
+  ;; Cold far-tail price residual and vega when |d1| >= 1.7678, |d2| >= 1.7678, or sd <= 0 (non-recursive).
+  (def- halley-far-fv ((call bool) (a f64) (b f64) (sd f64) (d1 f64) (d2 f64) (rt f64) (target f64)) -> (values f64 f64)
+    (values
+      (f64- (if (f64> sd 0.0) (black-d12 call a b d1 d2) (intrinsic-ab call a b)) target)
+      (f64* (f64* a (bs-norm-pdf d1)) rt)))
 
-  ;; Call-free zero-spill Halley loop fusing near-range black-d12 + norm-pdf in raw xmm0..xmm7 with 1-divsd Halley step.
+  ;; Strictly self-tail Halley loop (O(1) stack on Wasm32 --wasm-no-tail-call) with inline near-range fast path.
   ;; Returns +next when residual & step bound already prove repricing (skipping redundant reprices-fused?), else -next.
   (def- halley-raw ((call bool) (n i64) (a f64) (b f64) (lnfk f64) (rt f64) (target f64)
                     (sigma f64) (lo f64) (hi f64)) -> f64
     (let* ((sd (f64* sigma rt))
            (d1 (f64+ (f64/ lnfk sd) (f64* 0.5 sd)))
            (d2 (f64- d1 sd))
-           (d1s (f64* d1 d1)) (d2s (f64* d2 d2)))
-      (if (not (and (f64> sd 0.0) (f64< d1s 3.125) (f64< d2s 3.125)))
-        (halley-raw-far call n (f64+ a 0.0) (f64+ b 0.0) (f64+ lnfk 0.0) (f64+ rt 0.0) (f64+ target 0.0) (f64+ sigma 0.0) (f64+ lo 0.0) (f64+ hi 0.0))
-        (let* ((tab (bs-tab))
-               (f (f64- (black-near-t tab call a b d1 d2 d1s d2s) target))
-               (vega (f64* (f64* a (norm-pdf-near-t tab d1 d1s)) rt))
-               (lo2 (if (f64< f 0.0) (f64+ sigma 0.0) (f64+ lo 0.0)))
+           (d1s (f64* d1 d1)) (d2s (f64* d2 d2))
+           (near (and (f64> sd 0.0) (f64< d1s 3.125) (f64< d2s 3.125))))
+      (bind (f vega)
+        (if near
+          (let ((tab (bs-tab)))
+            (values (f64- (black-near-t tab call a b d1 d2 d1s d2s) target)
+                    (f64* (f64* a (norm-pdf-near-t tab d1 d1s)) rt)))
+          (halley-far-fv call a b sd d1 d2 rt target))
+        (let* ((lo2 (if (f64< f 0.0) (f64+ sigma 0.0) (f64+ lo 0.0)))
                (hi2 (if (f64> f 0.0) (f64+ sigma 0.0) (f64+ hi 0.0)))
                (dn (f64/ f vega))
                (corr (f64- 1.0 (f64* (f64* 0.5 dn) (f64/ (f64* d1 d2) sigma))))
@@ -818,7 +794,7 @@
           (cond
             ((f64= f 0.0) (f64+ sigma 0.0))
             ((not (f64> (fabs-v diff) (f64* 1e-15 next)))
-             (let ((tol (f64+ (f64* 1e-10 target) (f64* 1e-14 a))))
+             (let ((tol (if near (f64+ (f64* 1e-10 target) (f64* 1e-14 a)) (f64* 1e-11 target))))
                (if (and (fin-v next) (f64> next 0.0)
                         (not (f64> (fabs-v f) tol))
                         (not (f64> (fabs-v (f64* vega diff)) tol)))

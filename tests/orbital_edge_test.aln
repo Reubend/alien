@@ -91,10 +91,23 @@
       (if (fx< checked 0) (cat "ORBITAL_EDGE_FAILED index=" (str i) " seed=" (str next))
         (fuzz (fx+ i 1) next (fx+ ok checked) c)))))
 
+;; Verifies IEEE-754/C99 (+-Inf, +-Inf) quadrant values and NaN propagation in orbit-atan2.
+(def- atan2-inf-checks? () -> bool
+  (let* ((inf (f64/ 1.0 0.0)) (ninf (f64/ -1.0 0.0)) (nan (f64/ 0.0 0.0))
+         (q1 (k/orbit-atan2 inf inf)) (q2 (k/orbit-atan2 inf ninf))
+         (q3 (k/orbit-atan2 ninf inf)) (q4 (k/orbit-atan2 ninf ninf))
+         (qn (k/orbit-atan2 nan inf))
+         (close? (lambda ((x f64) (y f64)) -> bool
+                   (let ((d (f64- x y))) (f64< (if (f64< d 0.0) (f64- 0.0 d) d) 1.0e-15)))))
+    (and (close? q1 0.7853981633974483) (close? q2 2.356194490192345)
+         (close? q3 -0.7853981633974483) (close? q4 -2.356194490192345)
+         (not (f64= qn qn)))))
+
 ;; Both normal and small-heap modes run the identical corpus with no !try escape hatch.
 (def main () -> str
-  (match (p/orbit-body 1.0 0.9 0.001 -0.0002 0.0 0.0 0.0 0.0 0.0)
-    ((r/Err _) "ORBITAL_EDGE_FAILED body")
-    ((r/Ok body) (fuzz 0 78649 0
-                   (make-corpus (fv 1.0 0.0 0.0 0.0 0.8 0.6) (fv 1.0 0.0 0.0) (fv 0.0 1.0 0.0)
-                     (fv 1.0 0.0 0.0 0.0 1.0 0.0 1.5) (fv 1.0) (k/orbit-default-limits) body)))))
+  (if (not (atan2-inf-checks?)) "ORBITAL_EDGE_FAILED atan2-inf"
+    (match (p/orbit-body 1.0 0.9 0.001 -0.0002 0.0 0.0 0.0 0.0 0.0)
+      ((r/Err _) "ORBITAL_EDGE_FAILED body")
+      ((r/Ok body) (fuzz 0 78649 0
+                     (make-corpus (fv 1.0 0.0 0.0 0.0 0.8 0.6) (fv 1.0 0.0 0.0) (fv 0.0 1.0 0.0)
+                       (fv 1.0 0.0 0.0 0.0 1.0 0.0 1.5) (fv 1.0) (k/orbit-default-limits) body))))))

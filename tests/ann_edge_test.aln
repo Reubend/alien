@@ -687,6 +687,17 @@
          (batch-same? g-1c g-4c 0 nq)
          (verify-batch-vs-single dup64 d q64 o-1c k 'l2 0 nq))))
 
+;; Verifies ann-build-slab rejects 61-bit wrapped, negative, oversized, and truncated dimensions with Err (0 raises).
+(def- test-slab-61b-wrap () -> bool
+  (let ((buf (f32-vec-make 4 1.0)))
+    (and (res/err-p (annh/ann-build-slab 0 buf 1073741824 2147483648))
+         (res/err-p (annh/ann-build-slab 0 buf 2 576460752303423488))
+         (res/err-p (annh/ann-build-slab 0 buf -1 4))
+         (res/err-p (annh/ann-build-slab 0 buf 4 0))
+         (res/err-p (annh/ann-build-slab 0 buf 4 33554425))
+         (res/err-p (annh/ann-build-slab 0 buf 2 4))
+         (res/ok-p (annh/ann-build-slab 0 buf 1 4)))))
+
 ;; Executes all crafted wide-int, binary-attack, H2/M3/M5 regression, domain-error, and 60,000 randomized fuzz checks.
 (def main () -> str
   (let* ((lim (ann/default-ann-limits))
@@ -706,5 +717,6 @@
          (_3f (check! (test-proj-partial-beam) "ProjChunk pruning with a partial beam (threads 64/256)"))
          (_3g (check! (test-ann-ln-domain) "ann-ln IEEE-754 edge domains terminate cleanly"))
          (_3h (check! (test-subspace-m3-h2-retry) "MGS subspace n=2048 d=64 32q & H2 two-tier beam retry"))
+         (_3i (check! (test-slab-61b-wrap) "ann-build-slab 61-bit dimension wraparound fail-closed"))
          (_4 (check! (fuzz-loop 60000 20261206 idx pqi ivf data q8 blob lim) "60000 fuzz trials")))
     "ANN_EDGE_OK 60000_FUZZ_TRIALS 0_RAISES ALL_TESTS_PASSED"))
