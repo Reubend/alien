@@ -815,18 +815,20 @@
   ;; Pure xHCI bring-up transducer step (phases: 0 cap reads -> 2 xECP/leg-sup -> 3 halt -> 4 reset -> 5 pagesize -> 6 run).
   (def xhci-init-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep
     (let ((ph (ht/drvstate-phase st)) (w (ht/drvstate-words st)))
-      (match ev
-        ((ht/EvFault c) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_FAULT" c)))
-        ((ht/EvTimeout _) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_TIMEOUT" ph)))
-        ((ht/EvStart)
-         (ht/drv-continue (ht/drvstate-with-phase st 1)
-                          (list (ht/MmioRd 0 (XHCI-REG-CAPLENGTH) 4 1)
-                                (ht/MmioRd 0 (XHCI-REG-HCSPARAMS1) 4 2)
-                                (ht/MmioRd 0 (XHCI-REG-HCSPARAMS2) 4 12)
-                                (ht/MmioRd 0 (XHCI-REG-HCCPARAMS1) 4 3)
-                                (ht/MmioRd 0 (XHCI-REG-RTSOFF) 4 4))))
-        ((ht/EvRead tg lo _) (step-init-read st w tg lo))
-        (_ (ht/drv-finish st (hc/hal-err 3 "ERR_STATE" ph))))))
+      (if (fx< (len w) 23)
+        (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" (len w)))
+        (match ev
+          ((ht/EvFault c) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_FAULT" c)))
+          ((ht/EvTimeout _) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_TIMEOUT" ph)))
+          ((ht/EvStart)
+           (ht/drv-continue (ht/drvstate-with-phase st 1)
+                            (list (ht/MmioRd 0 (XHCI-REG-CAPLENGTH) 4 1)
+                                  (ht/MmioRd 0 (XHCI-REG-HCSPARAMS1) 4 2)
+                                  (ht/MmioRd 0 (XHCI-REG-HCSPARAMS2) 4 12)
+                                  (ht/MmioRd 0 (XHCI-REG-HCCPARAMS1) 4 3)
+                                  (ht/MmioRd 0 (XHCI-REG-RTSOFF) 4 4))))
+          ((ht/EvRead tg lo _) (step-init-read st w tg lo))
+          (_ (ht/drv-finish st (hc/hal-err 3 "ERR_STATE" ph)))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 4. Port reset, speed-dependent EP0 MPS, Control TD & Bounded Descriptors

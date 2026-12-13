@@ -3614,7 +3614,18 @@
           (and (fx= (length (car sens-retx)) 5000)
                (fx= (length (cdr sens-retx)) 5000)))
       (ck "hid-coalesce-rejects-negative-and-61bit-wraparound-intervals"
-          (fx= (length hid-coal) 2)))))
+          (fx= (length hid-coal) 2))
+      (ck "sensor-nvme-xhci-transducers-fail-closed-on-short-drvstate-words"
+          (let* ((r-sens (sens/sensor-synth-step (ht/make-drvstate 4 (vec) "") (ht/EvStart)))
+                 (r-ni (nvme/nvme-init-step (ht/make-drvstate 0 (vec) "") (ht/EvStart)))
+                 (r-ns (nvme/nvme-shutdown-step (ht/make-drvstate 0 (vec 0) "") (ht/EvStart)))
+                 (r-nr (nvme/nvme-reset-step (ht/make-drvstate 0 (vec) "") (ht/EvRead 21 0 0)))
+                 (r-xh (xhci/xhci-init-step (ht/make-drvstate 0 (vec) "") (ht/EvRead 1 0 0))))
+            (and (ht/drvstep-done r-sens) (equal (ht/dev-outcome-token (ht/drvstep-out r-sens)) "ERR_STATE")
+                 (ht/drvstep-done r-ni) (equal (ht/dev-outcome-token (ht/drvstep-out r-ni)) "ERR_STATE")
+                 (ht/drvstep-done r-ns) (equal (ht/dev-outcome-token (ht/drvstep-out r-ns)) "ERR_STATE")
+                 (ht/drvstep-done r-nr) (equal (ht/dev-outcome-token (ht/drvstep-out r-nr)) "ERR_STATE")
+                 (ht/drvstep-done r-xh) (equal (ht/dev-outcome-token (ht/drvstep-out r-xh)) "ERR_STATE")))))))
 
 ;; Self-contained USB/HID/inputd/Sensor test entrypoint (unions cleanly with ahal-6-nvme).
 (def run-usb-sensor-tests () -> (vec i64) !io

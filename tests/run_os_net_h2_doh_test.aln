@@ -1261,12 +1261,44 @@
                   "H2 GOAWAY reclaims closed-stream recv-conn-win and rejects increasing last_stream_id" ok)))
     ok))
 
+;; Verify RFC 9113 section 5.4.1: os-net-h2-feed fails closed once fatal-closed is latched,
+;; queueing zero response bytes while graceful GOAWAY(NO_ERROR) continues draining.
+(def- test-h2-fatal-closed-feed-regression () -> bool !io
+  (let* ((c0 (car (h2/os-net-h2-take-tx (res/ok-val (h2/os-net-h2-client-new 1000 524288)))))
+         (ping (h2/os-net-h2-encode-ping "12345678" nil))
+         (r-pre (h2/os-net-h2-feed c0 ping 1000))
+         (c-dead (car (h2/os-net-h2-take-tx (h2/h2feedresult-conn r-pre))))
+         (r-post (h2/os-net-h2-feed c-dead (cat (h2/os-net-h2-encode-settings nil) ping) 1001))
+         (tk-post (h2/os-net-h2-take-tx (h2/h2feedresult-conn r-post)))
+         (ok (chk (and (not (h2/h2feedresult-ok r-pre))
+                       (not (h2/h2feedresult-ok r-post))
+                       (h2/h2feedresult-goaway-sent r-post)
+                       (fx= (h2/h2feedresult-err-code r-post) (h2/H2-ERR-PROTOCOL-ERROR))
+                       (fx= (len (cdr tk-post)) 0)
+                       (fx= (len (h2/h2conn-rx-buf (car tk-post))) 0))
+                  "H2 feed fails closed after fatal GOAWAY without resurrecting or queueing TX" t))
+         (c-live (car (h2/os-net-h2-take-tx
+                        (h2/h2feedresult-conn
+                          (h2/os-net-h2-feed c0 (h2/os-net-h2-encode-settings nil) 1000)))))
+         (c-f2 (car (h2/os-net-h2-take-tx (h2/os-net-h2-send-goaway c-live (h2/H2-ERR-INTERNAL-ERROR)))))
+         (r-f2 (h2/os-net-h2-feed c-f2 ping 1002))
+         (tk-f2 (h2/os-net-h2-take-tx (h2/h2feedresult-conn r-f2)))
+         (c-grace (car (h2/os-net-h2-take-tx (h2/os-net-h2-send-goaway c-live (h2/H2-ERR-NO-ERROR)))))
+         (r-grace (h2/os-net-h2-feed c-grace ping 1003))
+         (ok (chk (and (not (h2/h2feedresult-ok r-f2))
+                       (fx= (h2/h2feedresult-err-code r-f2) (h2/H2-ERR-INTERNAL-ERROR))
+                       (fx= (len (cdr tk-f2)) 0)
+                       (h2/h2feedresult-ok r-grace))
+                  "H2 local fatal GOAWAY blocks feed while graceful NO_ERROR still drains" ok)))
+    ok))
+
 ;; Entry point for Wave anet-v3-4 HTTP/2 + DoH/DoT + T2-Native-TLS test suite.
 (def xa-cli-main () -> i64 (!io !fs-ro !exec)
   (let* ((ok t)
          (ok (and (test-h2-hpack) ok))
          (ok (and (test-h2-huff12-and-singlepass-regressions) ok))
          (ok (and (test-h2-security-and-wasm-stack-regressions) ok))
+         (ok (and (test-h2-fatal-closed-feed-regression) ok))
          (ok (and (test-h2-state-machine) ok))
          (ok (and (test-alpn-and-wave3-4a-combined) ok))
          (ok (and (test-doh-age-accounting) ok))

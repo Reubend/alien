@@ -357,6 +357,7 @@
     (let ((ph (ht/drvstate-phase st)) (w (ht/drvstate-words st)))
       (cond
         ((fx= ph 99) (ht/drv-finish st (hc/hal-err 1 "ERR_ARG" 0)))
+        ((fx< (len w) 17) (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0)))
         ((fx= ph 0)
          (match ev
            ((ht/EvStart)
@@ -372,34 +373,33 @@
         (t (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" ph))))))
   ;; Shared step helper for planned shutdown (is-shn=t, tag 20) and class reset (is-shn=nil, tag 21).
   (def- cc-csts-step ((st ht/DrvState) (ev ht/DevEvent) (cc-val i64) (rd-tg i64) (is-shn bool)) -> ht/DrvStep
-    (let* ((ph (ht/drvstate-phase st)) (w (ht/drvstate-words st)) (win (at w 0)) (tmo (at w 1)))
-      (cond
-        ((fx= ph 99) (ht/drv-finish st (hc/hal-err 1 "ERR_ARG" 0)))
-        ((fx= ph 0)
-         (match ev
-           ((ht/EvStart)
-            (ht/drv-continue (ht/make-drvstate 1 w "")
-              (list (ht/MmioWr win (NVME-REG-CC) 4 cc-val 0) (ht/Fence (ht/FENCE-WRITE))
-                    (ht/MmioRd win (NVME-REG-CSTS) 4 rd-tg) (ht/WaitEvent (ht/WAIT-POLL) tmo))))
-           (_ (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0)))))
-        ((fx= ph 1)
-         (match ev
-           ((ht/EvRead tg lo _)
-            (cond
-              ((not (fx= tg rd-tg)) (ht/drv-continue st nil))
-              ((and is-shn (nvme-csts-cfs-p lo))
-               (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_FAULT" (hc/CAUSE-DEVICE-FATAL))))
-              ((if is-shn (fx= (nvme-csts-shst lo) 2) (not (nvme-csts-rdy-p lo)))
-               (ht/drv-finish (ht/make-drvstate 2 w "") (hc/hal-ok (ht/DvNone) 0)))
-              (t (ht/drv-continue st (list (ht/MmioRd win (NVME-REG-CSTS) 4 rd-tg))))))
-           ((ht/EvTimeout _) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_TIMEOUT" tmo)))
-           ((ht/EvFault c) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_FAULT" c)))
-           (_ (ht/drv-finish st (hc/hal-err 3 "ERR_STATE" 1)))))
-        (t (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" ph))))))
+    (let ((ph (ht/drvstate-phase st)) (w (ht/drvstate-words st)))
+      (if (fx< (len w) 2) (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0))
+        (let ((win (at w 0)) (tmo (at w 1)))
+          (cond
+            ((fx= ph 99) (ht/drv-finish st (hc/hal-err 1 "ERR_ARG" 0)))
+            ((fx= ph 0)
+             (match ev
+               ((ht/EvStart)
+                (ht/drv-continue (ht/make-drvstate 1 w "")
+                  (list (ht/MmioWr win (NVME-REG-CC) 4 cc-val 0) (ht/Fence (ht/FENCE-WRITE))
+                        (ht/MmioRd win (NVME-REG-CSTS) 4 rd-tg) (ht/WaitEvent (ht/WAIT-POLL) tmo))))
+               (_ (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0)))))
+            ((fx= ph 1)
+             (match ev
+               ((ht/EvRead tg lo _)
+                (cond
+                  ((not (fx= tg rd-tg)) (ht/drv-continue st nil))
+                  ((and is-shn (nvme-csts-cfs-p lo)) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_FAULT" (hc/CAUSE-DEVICE-FATAL))))
+                  ((if is-shn (fx= (nvme-csts-shst lo) 2) (not (nvme-csts-rdy-p lo))) (ht/drv-finish (ht/make-drvstate 2 w "") (hc/hal-ok (ht/DvNone) 0)))
+                  (t (ht/drv-continue st (list (ht/MmioRd win (NVME-REG-CSTS) 4 rd-tg))))))
+               ((ht/EvTimeout _) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_TIMEOUT" tmo)))
+               ((ht/EvFault c) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_FAULT" c)))
+               (_ (ht/drv-finish st (hc/hal-err 3 "ERR_STATE" 1)))))
+            (t (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" ph))))))))
   ;; Start state of planned normal shutdown (CC.SHN = 01b, wait CSTS.SHST == 10b).
   (def nvme-shutdown-begin ((win i64) (timeout-us i64)) -> ht/DrvState
-    (ht/make-drvstate (if (in-range win 0 5) 0 99)
-      (vec win (if (in-range timeout-us 1 (ht/WAIT-US-MAX)) timeout-us 500000)) ""))
+    (ht/make-drvstate (if (in-range win 0 5) 0 99) (vec win (if (in-range timeout-us 1 (ht/WAIT-US-MAX)) timeout-us 500000)) ""))
   ;; Total step function of planned normal shutdown.
   (def nvme-shutdown-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep (cc-csts-step st ev (nvme-cc-shn-normal) 20 t))
   ;; Start state of controller class reset (CC.EN = 0, wait CSTS.RDY == 0).

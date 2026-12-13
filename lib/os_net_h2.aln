@@ -1987,7 +1987,9 @@
                                   nil (h2feedresult-err-code step) (h2feedresult-goaway-sent step))
                (feed-frames-loop (h2feedresult-conn step) buf next-off now-ms))))))))
 
-  ;; Feed received raw bytes into the sans-I/O HTTP/2 client connection state machine.
+  ;; Feed received raw bytes into the sans-I/O HTTP/2 client connection state machine; fail closed once fatal-closed.
   (def os-net-h2-feed ((c H2Conn) (chunk str) (now-ms i64)) -> H2FeedResult
-    (let ((buf (if (fx= (len (h2conn-rx-buf c)) 0) chunk (cat (h2conn-rx-buf c) chunk))))
-      (feed-frames-loop (h2conn-with-rx-buf c "") buf 0 now-ms))))
+    (if (h2conn-fatal-closed c)
+      (make-h2feedresult (h2conn-with-rx-buf c "") nil (h2conn-goaway-err c) t)
+      (let ((buf (if (fx= (len (h2conn-rx-buf c)) 0) chunk (cat (h2conn-rx-buf c) chunk))))
+        (feed-frames-loop (h2conn-with-rx-buf c "") buf 0 now-ms)))))
