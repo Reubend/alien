@@ -23,6 +23,9 @@
 (import dw.aql_exec_ext :as ext)
 (import dw.aql_exec_fast :as fast)
 (import dw.plan :as pl)
+(import dw.aql :as aql)
+(import dw.ref_eval :as re)
+(import dw.aql_exec_vec :as av)
 (import dw.db_bridge :as dwb)
 (import dw.db_cdc_actor :as cdc)
 
@@ -1249,7 +1252,66 @@
          (ok-q4 (fx= (i64-vec-ref (car pr-q4) 0) nch)))
     (chk "dw-wasm32-nan-wrap-regressions" (and ok-mb ok-qd ok-cd ok-ext ok-fast ok-q3 ok-q4))))
 
-;; Run all 13 adversarial regression suites inside a TMPDIR-aware temp warehouse cleaned up on exit.
+;; Build a flat N-CTE `(with ((c1 ...) ... (cN ...)) ...)` AQL string to exercise O(1)-stack binding & execution.
+(def- mk-flat-cte-bindings ((n i64) (i i64) (acc str)) -> str
+  (if (fx> i n) acc
+    (let ((src (if (fx= i 1) "t" (cat "c" (str (fx- i 1))))))
+      (mk-flat-cte-bindings n (fx+ i 1) (cat acc " (c" (str i) " (query :from " src " :select (a)))")))))
+
+;; Build an N-branch `(union-all ...)` AQL query string.
+(def- mk-union-all-aql ((d i64) (acc str)) -> str
+  (if (fx<= d 0) acc
+    (mk-union-all-aql (fx- d 1) (cat "(union-all (query :from t :select (a)) " acc ")"))))
+
+;; Wrap plan p in d nested PlanProject identity nodes.
+(def- mk-deep-proj ((d i64) (p pl/DwPlan)) -> pl/DwPlan
+  (if (fx<= d 0) p
+    (mk-deep-proj (fx- d 1) (pl/PlanProject p (pvec-push (pvec-empty) (pl/ExprCol 0)) (pvec-push (pvec-empty) "a")))))
+
+;; Wrap plan p in d nested PlanFilter nodes.
+(def- mk-deep-filt ((d i64) (p pl/DwPlan)) -> pl/DwPlan
+  (if (fx<= d 0) p
+    (mk-deep-filt (fx- d 1) (pl/PlanFilter p (pl/PredCmp (pl/CmpGe) (pl/ExprCol 0) (pl/ExprLit (s/DwValI64 0)))))))
+
+;; Regression 14: 61-bit fixnum wraparound safety in dw-valid-words / dw-prev-pow2 + O(1)-stack deep plans & AQL.
+(def- test-dw-61bit-and-deep-plan-regressions () -> i64 (!io)
+  (let* ((mx (s/DW-I61-MAX))
+         (ok-vw (and (fx= (c/dw-valid-words 0) 0)
+                     (fx= (c/dw-valid-words -7) 0)
+                     (fx= (c/dw-valid-words 1) 1)
+                     (fx= (c/dw-valid-words 56) 1)
+                     (fx= (c/dw-valid-words 57) 2)
+                     (fx= (c/dw-valid-words (fx- mx 55)) 20587884010836553)
+                     (fx= (c/dw-valid-words (fx- mx 54)) 20587884010836553)
+                     (fx= (c/dw-valid-words mx) 20587884010836554)))
+         (p59 576460752303423488)
+         (ok-p2 (and (fx= (ea/dw-prev-pow2 0) 1)
+                     (fx= (ea/dw-prev-pow2 1) 1)
+                     (fx= (ea/dw-prev-pow2 (fx- p59 1)) 288230376151711744)
+                     (fx= (ea/dw-prev-pow2 p59) p59)
+                     (fx= (ea/dw-prev-pow2 mx) p59)))
+         (sc (s/make-dwschema "t" (pvec-push (pvec-empty) (s/make-dwcoldef "a" (s/DwI64) nil)) (pvec-empty) 0))
+         (ch (c/make-dwchunk 1 (pvec-push (pvec-empty) (c/ChunkI64 (i64-vec-make 1 7) nil))))
+         (st0 (c/dw-stripe-from-chunks (i64-vec-make 0 0) sc (pvec-push (pvec-empty) ch) 0))
+         (tabs (put (map) "t" (c/dw-table-from-stripes sc (pvec-push (pvec-empty) st0))))
+         (cfg (s/dw-default-config))
+         (q-cte (cat "(with (" (mk-flat-cte-bindings 100 1 "") ") (query :from c100 :select (a)))"))
+         (ok-cte (match (aql/dw-aql-query cfg tabs q-cte)
+                   ((res/Ok r) (fx= (len (aql/dwaqlresult-rows r)) 1))
+                   ((res/Err _) nil)))
+         (q-u (mk-union-all-aql 55 "(query :from t :select (a))"))
+         (ok-u (match (aql/dw-aql-query cfg tabs q-u)
+                 ((res/Ok r) (fx= (len (aql/dwaqlresult-rows r)) 56))
+                 ((res/Err _) nil)))
+         (pl-p (mk-deep-proj 200 (pl/PlanScan "t" (pvec-empty) nil)))
+         (pl-f (mk-deep-filt 200 (pl/PlanScan "t" (pvec-empty) nil)))
+         (ok-vp (and (match (av/dw-vec-eval-plan cfg tabs pl-p) ((res/Ok rs) (fx= (len rs) 1)) (_ nil))
+                     (match (re/dw-ref-eval-plan cfg tabs pl-p) ((res/Ok rs) (fx= (len rs) 1)) (_ nil))))
+         (ok-vf (and (match (av/dw-vec-eval-plan cfg tabs pl-f) ((res/Ok rs) (fx= (len rs) 1)) (_ nil))
+                     (match (re/dw-ref-eval-plan cfg tabs pl-f) ((res/Ok rs) (fx= (len rs) 1)) (_ nil)))))
+    (chk "dw-61bit-and-deep-plan-regressions" (and ok-vw ok-p2 ok-cte ok-u ok-vp ok-vf))))
+
+;; Run all 14 adversarial regression suites inside a TMPDIR-aware temp warehouse cleaned up on exit.
 (def main () -> i64 (!io !fs !fs-ro !actors !try !exec)
   (sh/with-temp-dir "alien_dw_r60"
     (lambda ((wdir str)) -> i64
@@ -1266,6 +1328,7 @@
              (p10 (test-r69-topn-large-limit wdir))
              (p11 (test-r71-sparse-hostile-and-dlen wdir))
              (p12 (test-dw-wasm32-nan-wrap-regressions))
-             (tot (fx+ p1 (fx+ p2 (fx+ p3 (fx+ p4 (fx+ p4b (fx+ p5 (fx+ p6 (fx+ p7 (fx+ p8 (fx+ p9 (fx+ p10 (fx+ p11 p12))))))))))))))
-        (print "ALIEN-DW R60 REGRESSION SUITE:" tot "/ 13 PASS")
-        (if (fx= tot 13) 0 1)))))
+             (p13 (test-dw-61bit-and-deep-plan-regressions))
+             (tot (fx+ p1 (fx+ p2 (fx+ p3 (fx+ p4 (fx+ p4b (fx+ p5 (fx+ p6 (fx+ p7 (fx+ p8 (fx+ p9 (fx+ p10 (fx+ p11 (fx+ p12 p13)))))))))))))))
+        (print "ALIEN-DW R60 REGRESSION SUITE:" tot "/ 14 PASS")
+        (if (fx= tot 14) 0 1)))))

@@ -33,10 +33,12 @@
   ;; 1. Nursery Budget Sizing Helpers
   ;; ---------------------------------------------------------------------------
 
-  ;; Largest power of 2 <= n (returns 1 for n <= 1).
+  ;; Largest power of 2 <= n (clamped at 2^59 so 61-bit signed fixnum shift never wraps negative/zero).
   (def- prev-pow2-loop ((n i64) (p2 i64)) -> i64
-    (let ((nxt (fxshl p2 1)))
-      (if (fx> nxt n) p2 (prev-pow2-loop n nxt))))
+    (if (fx>= p2 576460752303423488)
+      p2
+      (let ((nxt (fxshl p2 1)))
+        (if (fx> nxt n) p2 (prev-pow2-loop n nxt)))))
 
   ;; Largest power of two <= n (clamped >= 1).
   (def dw-prev-pow2 ((n i64)) -> i64

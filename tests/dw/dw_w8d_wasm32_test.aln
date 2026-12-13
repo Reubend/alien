@@ -86,6 +86,76 @@
         (progn (print (cat "[PASS] " label ": " out)) 0)
         (progn (print (cat "[FAIL] " label ": rc=" (str rc) " out=" out " err=" err)) 1)))))
 
+;; Inline Wasm32 --wasm-compact --wasm-no-tail-call O(1)-stack & 61-bit fixnum wraparound probe.
+(def- stack-probe-aln-src () -> str
+  (cat
+    "(import result :as res)\n"
+    "(import dw.schema :as s)\n"
+    "(import dw.column :as c)\n"
+    "(import dw.plan :as p)\n"
+    "(import dw.exec_agg :as ea)\n"
+    "(import dw.aql :as aql)\n"
+    "(import dw.ref_eval :as re)\n"
+    "(import dw.aql_exec_vec :as av)\n"
+    "(def- mk-tbl () -> c/DwTable\n"
+    "  (let* ((sc (s/make-dwschema \"t\" (pvec-push (pvec-empty) (s/make-dwcoldef \"a\" (s/DwI64) nil)) (pvec-empty) 0))\n"
+    "         (ch (c/make-dwchunk 1 (pvec-push (pvec-empty) (c/ChunkI64 (i64-vec-make 1 7) nil))))\n"
+    "         (st (c/dw-stripe-from-chunks (i64-vec-make 0 0) sc (pvec-push (pvec-empty) ch) 0)))\n"
+    "    (c/dw-table-from-stripes sc (pvec-push (pvec-empty) st))))\n"
+    "(def- mk-proj ((d i64) (pl p/DwPlan)) -> p/DwPlan\n"
+    "  (if (fx<= d 0) pl (mk-proj (fx- d 1) (p/PlanProject pl (pvec-push (pvec-empty) (p/ExprCol 0)) (pvec-push (pvec-empty) \"a\")))))\n"
+    "(def- mk-filt ((d i64) (pl p/DwPlan)) -> p/DwPlan\n"
+    "  (if (fx<= d 0) pl (mk-filt (fx- d 1) (p/PlanFilter pl (p/PredCmp (p/CmpGe) (p/ExprCol 0) (p/ExprLit (s/DwValI64 0)))))))\n"
+    "(def- mk-ctes ((n i64) (i i64) (acc str)) -> str\n"
+    "  (if (fx> i n) acc\n"
+    "    (let ((src (if (fx= i 1) \"t\" (cat \"c\" (str (fx- i 1))))))\n"
+    "      (mk-ctes n (fx+ i 1) (cat acc \" (c\" (str i) \" (query :from \" src \" :select (a)))\")))))\n"
+    "(def- mk-unions ((d i64) (acc str)) -> str\n"
+    "  (if (fx<= d 0) acc (mk-unions (fx- d 1) (cat \"(union-all (query :from t :select (a)) \" acc \")\"))))\n"
+    "(def probe-o1-and-61bit () -> i64\n"
+    "  (let* ((mx (s/DW-I61-MAX)) (p59 576460752303423488)\n"
+    "         (ok-vw (fx= (c/dw-valid-words mx) 20587884010836554))\n"
+    "         (ok-p2 (and (fx= (ea/dw-prev-pow2 p59) p59) (fx= (ea/dw-prev-pow2 mx) p59)))\n"
+    "         (tabs (put (map) \"t\" (mk-tbl))) (cfg (s/dw-default-config))\n"
+    "         (pp (mk-proj 200 (p/PlanScan \"t\" (pvec-empty) nil)))\n"
+    "         (pf (mk-filt 200 (p/PlanScan \"t\" (pvec-empty) nil)))\n"
+    "         (ok-vp (match (av/dw-vec-eval-plan cfg tabs pp) ((res/Ok rs) (fx= (len rs) 1)) (_ nil)))\n"
+    "         (ok-rp (match (re/dw-ref-eval-plan cfg tabs pp) ((res/Ok rs) (fx= (len rs) 1)) (_ nil)))\n"
+    "         (ok-vf (match (av/dw-vec-eval-plan cfg tabs pf) ((res/Ok rs) (fx= (len rs) 1)) (_ nil)))\n"
+    "         (ok-rf (match (re/dw-ref-eval-plan cfg tabs pf) ((res/Ok rs) (fx= (len rs) 1)) (_ nil)))\n"
+    "         (q-cte (cat \"(with (\" (mk-ctes 120 1 \"\") \") (query :from c120 :select (a)))\"))\n"
+    "         (ok-cte (match (aql/dw-aql-query cfg tabs q-cte) ((res/Ok r) (fx= (len (aql/dwaqlresult-rows r)) 1)) (_ nil)))\n"
+    "         (q-u (mk-unions 55 \"(query :from t :select (a))\"))\n"
+    "         (ok-u (match (aql/dw-aql-query cfg tabs q-u) ((res/Ok r) (fx= (len (aql/dwaqlresult-rows r)) 56)) (_ nil))))\n"
+    "    (if (and ok-vw ok-p2 ok-vp ok-rp ok-vf ok-rf ok-cte ok-u) 1 0)))\n"
+    "(export-c \"probe_o1_and_61bit\" probe-o1-and-61bit () -> i64)\n"))
+
+;; JS runner verifying the --wasm-compact --wasm-no-tail-call O(1)-stack probe exports 1n.
+(def- stack-probe-js-src () -> str
+  (cat
+    "const fs = require('fs');\n"
+    "const bytes = fs.readFileSync(process.argv[2]);\n"
+    "WebAssembly.instantiate(bytes, {}).then(({instance}) => {\n"
+    "  const got = instance.exports.probe_o1_and_61bit();\n"
+    "  if (got !== 1n) { console.error('FAIL o1_stack_probe got=' + got); process.exit(1); }\n"
+    "  console.log('DW_WASM32_VERIFY_OK o1_stack_and_61bit=1');\n"
+    "}).catch(err => { console.error(err); process.exit(1); });\n"))
+
+;; Compile and run the --wasm-compact --wasm-no-tail-call O(1)-stack & 61-bit probe on Node and Bun.
+(def- run-o1-stack-probe ((tdir str) (node-bin str) (bun-bin str)) -> i64 (!exec !fs !io)
+  (let* ((aln-path (cat tdir "/o1_probe.aln"))
+         (wasm-path (cat tdir "/o1_probe.wasm"))
+         (js-path (cat tdir "/o1_probe.js"))
+         (_wa (write-file aln-path (stack-probe-aln-src)))
+         (_wj (write-file js-path (stack-probe-js-src)))
+         (bc (sys-exec (list "./build/alien" "--target" "wasm32" "--wasm-compact" "--wasm-no-tail-call"
+                             "--caps" "none" "--strict-types" "-O2" "--lib-dir" "lib"
+                             "--file" aln-path "--out-obj" wasm-path) "")))
+    (if (not (fx= (at bc 0) 0))
+      (progn (print (cat "[FAIL] wasm32 compact O(1)-stack probe compile failed: " (at bc 1) " " (at bc 2))) 1)
+      (fx+ (run-runtime "node wasm32 compact-no-tc O(1)-stack" node-bin js-path wasm-path)
+           (run-runtime "bun wasm32 compact-no-tc O(1)-stack" bun-bin js-path wasm-path)))))
+
 (def xa-cli-main () -> i64 (!io !fs !exec)
   (let* ((mk (sys-exec (list "mktemp" "-d" "/tmp/alndw_w8d_wasm_XXXXXX") ""))
          (tdir (rtrim (at mk 1))))
@@ -111,7 +181,8 @@
                  (bun-bin (find-tool "bun"))
                  (f-node (run-runtime "node wasm32 E2E" node-bin js-path wasm-path))
                  (f-bun (run-runtime "bun wasm32 E2E" bun-bin js-path wasm-path))
+                 (f-o1 (run-o1-stack-probe tdir node-bin bun-bin))
                  (_rm (sys-exec (list "rm" "-rf" "--" tdir) "")))
-            (if (and (fx> raw-sz 0) (fx> gz-sz 0) (fx= f-node 0) (fx= f-bun 0))
+            (if (and (fx> raw-sz 0) (fx> gz-sz 0) (fx= f-node 0) (fx= f-bun 0) (fx= f-o1 0))
               (progn (print "DW_W8D_WASM32_OK ALL_TESTS_PASSED") 0)
               1)))))))
