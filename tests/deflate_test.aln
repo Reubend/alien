@@ -1361,6 +1361,53 @@
                     (fx< (len c-rp1) 5600)
                     (fx< (len c-rp6) 5600)))))))
 
+;; Builds unique 3-byte tuples over alphabet 0..127 (7 bits/byte so dynamic Huffman beats stored without accidental matches).
+(def- fill-uniq3-buf ((v !u8-vec) (i i64) (end i64) (k i64)) -> !u8-vec
+  (if (fx>= (fx+ i 2) end) v
+    (let* (((v1 !u8-vec) (u8-vec-set v i (fx+ 64 (fxand k 63))))
+           ((v2 !u8-vec) (u8-vec-set v1 (fx+ i 1) (fxand (fxshr k 6) 63))))
+      (fill-uniq3-buf (u8-vec-set v2 (fx+ i 2) (fxand (fxshr k 12) 63)) (fx+ i 3) end (fx+ k 1)))))
+
+;; Regressions for >= 16384 all-lit 3-byte match boundary (no prev[] overlap) and > 192 KiB bounded chunk flush + framing.
+(def- t-chunk-and-overlap-regress ((tl Tally)) -> Tally
+  (let* (((v0 !u8-vec) (u8-vec-make 66000 0))
+         ((v1 !u8-vec) (fill-uniq3-buf v0 49136 66000 1))
+         ((v2 !u8-vec) (u8-vec-set (u8-vec-set (u8-vec-set v1 60507 200) 60508 201) 60509 202))
+         ((v3 !u8-vec) (u8-vec-set (u8-vec-set (u8-vec-set v2 65507 200) 65508 201) 65509 202))
+         ((v4 !u8-vec) (u8-vec-set v3 65510 203))
+         ((v5 !u8-vec) (u8-vec-set (u8-vec-set (u8-vec-set v4 65435 210) 65436 211) 65437 212))
+         ((v6 !u8-vec) (u8-vec-set (u8-vec-set (u8-vec-set v5 65535 210) 65536 211) 65537 212))
+         ((v7 !u8-vec) (u8-vec-set v6 65538 213))
+         (ov (bytes-from-tvec v7 0 66000))
+         (ov-c1 (z/deflate-compress-level ov 1))
+         (ov-c3 (z/deflate-compress-level ov 3))
+         (ov-c4 (z/deflate-compress-level ov 4))
+         (ov-c6 (z/deflate-compress-level ov 6))
+         (big-rnd (sparse-binary-fixture 300000 0 12345 (strbuf-new 300016)))
+         (r0 (z/deflate-compress-level big-rnd 0))
+         (r1 (z/deflate-compress-level big-rnd 1))
+         (r6 (z/deflate-compress-level big-rnd 6))
+         (zr1 (z/zlib-compress-level big-rnd 1))
+         (zf6 (z/zlib-compress-filtered-level big-rnd 6))
+         (gr6 (z/gzip-compress-level big-rnd 6))
+         (br1 (z/deflate-compress-batch (list big-rnd ov) 1 1000000)))
+    (->> tl
+      (check "ns>=16384 all-lit 3-byte match flushes before prev[] overlap (lv 1/3/4/6)"
+             (and (ok-is (z/deflate-decompress-limit ov-c1 100000) ov)
+                  (ok-is (z/deflate-decompress-limit ov-c3 100000) ov)
+                  (ok-is (z/deflate-decompress-limit ov-c4 100000) ov)
+                  (ok-is (z/deflate-decompress-limit ov-c6 100000) ov)))
+      (check "chunked >=192 KiB output round-trips across raw/zlib/zfilt/gzip/batch"
+             (and (ok-is (z/deflate-decompress-limit r0 400000) big-rnd)
+                  (ok-is (z/deflate-decompress-limit r1 400000) big-rnd)
+                  (ok-is (z/deflate-decompress-limit r6 400000) big-rnd)
+                  (ok-is (z/zlib-decompress-limit zr1 400000) big-rnd)
+                  (ok-is (z/zlib-decompress-limit zf6 400000) big-rnd)
+                  (ok-is (z/gzip-decompress-limit gr6 400000) big-rnd)
+                  (match br1
+                    ((res/Ok cs) (and (equal (car cs) r1) (equal (car (cdr cs)) ov-c1)))
+                    ((res/Err _) nil)))))))
+
 ;; Pure suite entry.
 (def main () -> str
   (let ((tl (->> (make-tally nil 0)
@@ -1383,7 +1430,8 @@
               (t-zlib-range)
               (t-o1-stack)
               (t-o1-stack-enc-sparse)
-              (t-batch-and-range-regress))))
+              (t-batch-and-range-regress)
+              (t-chunk-and-overlap-regress))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED " (str (tally-count tl)))
       (cat "FAIL: " (string-join (reverse (tally-fails tl)) "; ")))))

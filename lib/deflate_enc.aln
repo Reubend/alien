@@ -2,8 +2,8 @@
 ;;; Used by lib/deflate.aln. 100% pure (--caps none --strict-types), O(1) Wasm32 stack.
 
 (module deflate_enc
-  (export norm-level deflate-compress deflate-compress-level deflate-compress-chunk-raw
-          deflate-compress-filtered-raw deflate-compress-batch deflate-compress-batch-at-epoch)
+  (export norm-level deflate-compress deflate-compress-level deflate-compress-framed deflate-compress-chunk-raw
+          deflate-compress-filtered-raw deflate-compress-filtered-framed deflate-compress-batch deflate-compress-batch-at-epoch)
 
   (import result :as res)
   (import deflate_huff :as h)
@@ -265,7 +265,7 @@
                 (b (if fast-rej 0 (i32-vec-ref w1 0)))
                 (bd (fxand b 65535)) (bl0 (fxshr b 16))
                 (bl (if (or (fx= bd 0) (and (fx= bl0 3) (fx> bd 4096))) 0 bl0)))
-           (if (and (not hm) allow (fx= pl 0) (fx>= bl 4) (fx>= ns 16384))
+           (if (and (not hm) allow (fx= pl 0) (fx>= bl 3) (fx>= ns 16384))
              (scan-ret w1 i ns 0 0 6 0)
              (let (((w2 !i32-vec) (push-chain-ep w1 po i h old (chain-link-ep i ep key))))
                (cond
@@ -372,7 +372,7 @@
                 (b (if fast-rej 0 (i32-vec-ref w1 0)))
                 (bd (fxand b 65535)) (bl (fxshr b 16))
                 (good-m (and (fx> bd 0) (not (and (fx= bl 3) (fx> bd 4096))))))
-           (if (and (not hm) good-m (fx>= bl 4) (fx>= ns 16384))
+           (if (and (not hm) good-m (fx>= ns 16384))
              (scan-ret w1 i ns 0 0 6 0)
              (let (((w2 !i32-vec) (push-chain-ep w1 po i h old (chain-link-ep i ep key))))
                (if (not good-m)
@@ -432,10 +432,10 @@
         (if gr (enc-tail-greedy s w1 i1 ns1 hm sc) (enc-tail-single s w1 i1 ns1 p1 hm sc))
         w1)))
 
-  ;; Self-tail-recursive outer block loop driving scan-one-block -> huff-plan! -> emit-planned-block! onto sb.
-  ;; Returns updated work (!i32-vec) with final (bb bc) stored in w[13..14]; caller freezes sb or carries it.
+  ;; Self-tail-recursive outer block loop driving scan-one-block -> huff-plan! -> emit-planned-block! onto bounded
+  ;; <= 256 KiB strbuf chunks so large streams never incur multi-MiB doubling copies (0 chunks for <= 192 KiB output).
   (def- enc-blocks-go ((s str) (w !i32-vec) (i i64) (ns0 i64) (st0 i64) (bs i64)
-                       (sb !strbuf) (bb i64) (bc i64) (bcfg BlkCfg)) -> (values str i64 i64)
+                       (sb !strbuf) (chunks (list str)) (bb i64) (bc i64) (bcfg BlkCfg) (suffix str)) -> (values str i64 i64)
     (let* ((n (blkcfg-n bcfg))
            ((w1 !i32-vec) (scan-one-block s w i ns0 st0 bs bcfg))
            (i1 (i32-vec-ref w1 0))
@@ -449,13 +449,15 @@
            (done (and (fx>= i1 n) (not split256)))
            (fin (blkcfg-fin bcfg)))
       (cond
-        ((and done (fx= ns1 0) (not fin)) (values (strbuf-to-str sb) bb bc))
+        ((and done (fx= ns1 0) (not fin)) (values (h/finish-chunks sb chunks suffix) bb bc))
         (split256
          (let* ((be (fx- i1 256)) (ns-f (fx- ns1 256))
                 ((w2 !i32-vec) (h/huff-plan! s w1 ns-f bs be nil nil))
                 ((s1 !strbuf) (h/emit-planned-block! s w2 sb bb bc)))
            (bind (nb nc) (h/block-next-bits s w2 bb bc)
-             (enc-blocks-go s w2 i1 256 (fxshl miss1 26) be s1 nb nc bcfg))))
+             (if (fx>= (strbuf-len s1) 196608)
+               (enc-blocks-go s w2 i1 256 (fxshl miss1 26) be (strbuf-new 262144) (cons (strbuf-to-str s1) chunks) nb nc bcfg suffix)
+               (enc-blocks-go s w2 i1 256 (fxshl miss1 26) be s1 chunks nb nc bcfg suffix)))))
         (t
          (let* ((be
                   (cond
@@ -466,31 +468,33 @@
                 ((w2 !i32-vec) (h/huff-plan! s w1 ns1 bs be all-lits bfin))
                 ((s1 !strbuf) (h/emit-planned-block! s w2 sb bb bc)))
            (if done
-             (bind (nb nc) (h/block-next-bits s w2 bb bc) (values (strbuf-to-str s1) nb nc))
+             (bind (nb nc) (h/block-next-bits s w2 bb bc) (values (h/finish-chunks s1 chunks suffix) nb nc))
              (bind (nb nc) (h/block-next-bits s w2 bb bc)
                (let ((nxt-st (if (fx> (fxshr p1 16) 0)
                                (fxor (fxshr p1 16) (fxor (fxshl (fxand p1 65535) 9) 33554432))
                                0)))
-                 (enc-blocks-go s w2 i1 0 nxt-st be s1 nb nc bcfg)))))))))
+                 (if (fx>= (strbuf-len s1) 196608)
+                   (enc-blocks-go s w2 i1 0 nxt-st be (strbuf-new 262144) (cons (strbuf-to-str s1) chunks) nb nc bcfg suffix)
+                   (enc-blocks-go s w2 i1 0 nxt-st be s1 chunks nb nc bcfg suffix))))))))))
 
   ;; Strictly self-tail-recursive batch compressor (O(1) Wasm32 --wasm-no-tail-call stack).
-  ;; State i < 0 pops the next input from datas; i >= 0 advances blocks of cur-s into sb using reused work !i32-vec.
+  ;; State i < 0 pops the next input from datas; i >= 0 advances blocks of cur-s into bounded <= 256 KiB strbuf chunks.
   (def- batch-go ((datas (list str)) (lv i64) (rem i64) (w !i32-vec) (acc (list str))
                   (cur-s str) (i i64) (ns0 i64) (st0 i64) (bs i64)
-                  (sb !strbuf) (bb i64) (bc i64) (bcfg BlkCfg)) -> (res/Result (list str) str)
+                  (sb !strbuf) (chunks (list str)) (bb i64) (bc i64) (bcfg BlkCfg)) -> (res/Result (list str) str)
     (if (fx< i 0)
       (if (null datas)
         (res/Ok (reverse acc))
         (let* ((s (car datas)) (rest (cdr datas)) (n (len s)))
           (cond
             ((fx= lv 0)
-             (let* ((comp (strbuf-to-str (h/emit-stored! s 0 n (strbuf-new (fx+ n 64)) 0 0 t)))
+             (let* ((comp (strbuf-to-str (h/emit-stored! s 0 n (strbuf-new (h/stored-cap n)) 0 0 t)))
                     (clen (len comp)))
                (if (fx> clen rem) (res/Err "deflate: output exceeds limit")
-                 (batch-go rest lv (fx- rem clen) w (cons comp acc) "" -1 0 0 0 sb 0 0 bcfg))))
+                 (batch-go rest lv (fx- rem clen) w (cons comp acc) "" -1 0 0 0 sb nil 0 0 bcfg))))
             ((fx= n 0)
              (if (fx> 2 rem) (res/Err "deflate: output exceeds limit")
-               (batch-go rest lv (fx- rem 2) w (cons (cat (bytes-byte 3) (bytes-byte 0)) acc) "" -1 0 0 0 sb 0 0 bcfg)))
+               (batch-go rest lv (fx- rem 2) w (cons (cat (bytes-byte 3) (bytes-byte 0)) acc) "" -1 0 0 0 sb nil 0 0 bcfg)))
             (t
              (let* ((greedy (fx< lv 4))
                     (hits (if (or greedy (fx< n 32768)) 1536 (ext/repeat-hits s n)))
@@ -503,15 +507,15 @@
                          ((w0 !i32-vec) (if wrap (i32-vec-make 119296 0) w))
                          (ep (if wrap 0 ep0))
                          (bc1 (make-blkcfg n ep cfg 20992 53760 (head-mask n) greedy (and (fx<= lv 6) (fx>= n 8192)) t)))
-                    (batch-go rest lv rem w0 acc s 0 0 0 0 (strbuf-new sb-cap) 0 0 bc1)))
+                    (batch-go rest lv rem w0 acc s 0 0 0 0 (strbuf-new sb-cap) nil 0 0 bc1)))
                  ((and (fx< hits 96) (fx<= lv 6))
-                  (bind (comp _b _c) (ext/enc-2way-run s cfg (strbuf-new sb-cap) 0 0 t)
+                  (bind (comp _b _c) (ext/enc-2way-run s cfg (strbuf-new sb-cap) 0 0 t "")
                     (if (fx> (len comp) rem) (res/Err "deflate: output exceeds limit")
-                      (batch-go rest lv (fx- rem (len comp)) w (cons comp acc) "" -1 0 0 0 sb 0 0 bcfg))))
+                      (batch-go rest lv (fx- rem (len comp)) w (cons comp acc) "" -1 0 0 0 sb nil 0 0 bcfg))))
                  (t
-                  (bind (comp _b _c) (ext/enc-multi-run s cfg (strbuf-new sb-cap) 0 0 t)
+                  (bind (comp _b _c) (ext/enc-multi-run s cfg (strbuf-new sb-cap) 0 0 t "")
                     (if (fx> (len comp) rem) (res/Err "deflate: output exceeds limit")
-                      (batch-go rest lv (fx- rem (len comp)) w (cons comp acc) "" -1 0 0 0 sb 0 0 bcfg))))))))))
+                      (batch-go rest lv (fx- rem (len comp)) w (cons comp acc) "" -1 0 0 0 sb nil 0 0 bcfg))))))))))
       (let* ((n (blkcfg-n bcfg))
              ((w1 !i32-vec) (scan-one-block cur-s w i ns0 st0 bs bcfg))
              (i1 (i32-vec-ref w1 0)) (ns1 (i32-vec-ref w1 1)) (p1 (i32-vec-ref w1 2))
@@ -525,17 +529,19 @@
                   ((w2 !i32-vec) (h/huff-plan! cur-s w1 ns-f bs be nil nil))
                   ((s1 !strbuf) (h/emit-planned-block! cur-s w2 sb bb bc)))
              (bind (nb nc) (h/block-next-bits cur-s w2 bb bc)
-               (batch-go datas lv rem w2 acc cur-s i1 256 (fxshl miss1 26) be s1 nb nc bcfg))))
+               (if (fx>= (strbuf-len s1) 196608)
+                 (batch-go datas lv rem w2 acc cur-s i1 256 (fxshl miss1 26) be (strbuf-new 262144) (cons (strbuf-to-str s1) chunks) nb nc bcfg)
+                 (batch-go datas lv rem w2 acc cur-s i1 256 (fxshl miss1 26) be s1 chunks nb nc bcfg)))))
           (done
            (let* (((w2 !i32-vec) (h/huff-plan! cur-s w1 ns1 bs n all-lits t))
                   ((s1 !strbuf) (h/emit-planned-block! cur-s w2 sb bb bc))
-                  (comp (strbuf-to-str s1))
+                  (comp (h/finish-chunks s1 chunks ""))
                   (clen (len comp)))
              (if (fx> clen rem)
                (res/Err "deflate: output exceeds limit")
                (let ((next-ep (fx+ (blkcfg-epoch bcfg) (fx+ n 1))))
                  (batch-go datas lv (fx- rem clen) (i32-vec-set w2 4 next-ep) (cons comp acc)
-                           "" -1 0 0 0 (strbuf-new 0) 0 0 bcfg)))))
+                           "" -1 0 0 0 (strbuf-new 0) nil 0 0 bcfg)))))
           (t
            (let* ((be (if (fx> (fxshr p1 16) 0) (fx- i1 1) i1))
                   ((w2 !i32-vec) (h/huff-plan! cur-s w1 ns1 bs be all-lits nil))
@@ -544,27 +550,40 @@
                (let ((nxt-st (if (fx> (fxshr p1 16) 0)
                                (fxor (fxshr p1 16) (fxor (fxshl (fxand p1 65535) 9) 33554432))
                                0)))
-                 (batch-go datas lv rem w2 acc cur-s i1 0 nxt-st be s1 nb nc bcfg)))))))))
+                 (if (fx>= (strbuf-len s1) 196608)
+                   (batch-go datas lv rem w2 acc cur-s i1 0 nxt-st be (strbuf-new 262144) (cons (strbuf-to-str s1) chunks) nb nc bcfg)
+                   (batch-go datas lv rem w2 acc cur-s i1 0 nxt-st be s1 chunks nb nc bcfg))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Public encoder entrypoints
   ;; ---------------------------------------------------------------------------
 
-  ;; Encodes one raw stream starting at bit offset (bb, bc) with final flag fin, returning (values bytes next-bb next-bc).
-  (def- encode-raw-one ((data str) (lv i64) (bb i64) (bc i64) (fin bool)) -> (values str i64 i64)
+  ;; Allocates an initial strbuf of cap bytes and writes prefix into it when non-empty.
+  (def- sb-with-prefix ((cap i64) (prefix str)) -> !strbuf
+    (if (fx= (len prefix) 0)
+      (strbuf-new cap)
+      (strbuf-push-str! (strbuf-new (fx+ cap (len prefix))) prefix)))
+
+  ;; Encodes one raw or framed stream starting at bit offset (bb, bc) with final flag fin, returning (values bytes next-bb next-bc).
+  (def- encode-raw-one ((data str) (lv i64) (bb i64) (bc i64) (fin bool) (prefix str) (suffix str)) -> (values str i64 i64)
     (let* ((n (len data))
            (sb-cap (h/imax 256 (h/imin (fx+ n 64) 65536))))
       (cond
-        ((fx= lv 0) (values (strbuf-to-str (h/emit-stored! data 0 n (strbuf-new (fx+ n 64)) bb bc fin)) 0 0))
+        ((fx= lv 0)
+         (let* (((sb0 !strbuf) (sb-with-prefix (fx+ (h/stored-cap n) (len suffix)) prefix))
+                ((sb1 !strbuf) (h/emit-stored! data 0 n sb0 bb bc fin)))
+           (values (h/finish-chunks sb1 nil suffix) 0 0)))
         ((and (fx= n 0) fin)
          (let* ((b1 (fxor bb (fxshl 3 bc))) (c1 (fx+ bc 10))
                 (nb (fxshr (fx+ c1 7) 3))
-                ((sb !strbuf) (strbuf-new 8)))
-           (values (strbuf-to-str (if (fx<= nb 2) (strbuf-push-u16! sb b1) (strbuf-push-byte! (strbuf-push-u16! sb b1) (fxshr b1 16)))) 0 0)))
+                ((sb0 !strbuf) (sb-with-prefix (fx+ 8 (len suffix)) prefix))
+                ((sb1 !strbuf) (if (fx<= nb 2) (strbuf-push-u16! sb0 b1) (strbuf-push-byte! (strbuf-push-u16! sb0 b1) (fxshr b1 16)))))
+           (values (h/finish-chunks sb1 nil suffix) 0 0)))
         (t
          (let* ((greedy (fx< lv 4))
                 (hits (if (or greedy (fx< n 32768)) 1536 (ext/repeat-hits data n)))
-                (cfg (h/level-cfg lv)))
+                (cfg (h/level-cfg lv))
+                ((sb0 !strbuf) (sb-with-prefix sb-cap prefix)))
            (cond
              ((or greedy (fx>= hits 1536))
               (let* ((sym-cap (h/imin n 16384))
@@ -574,10 +593,10 @@
                      (head-off (fx+ prev-off prev-cap))
                      ((w !i32-vec) (i32-vec-make (fx+ head-off (fx+ mask 1)) 0))
                      (bcfg (make-blkcfg n 0 cfg prev-off head-off mask greedy (and (fx<= lv 6) (fx>= n 8192)) fin)))
-                (enc-blocks-go data w 0 0 0 0 (strbuf-new sb-cap) bb bc bcfg)))
+                (enc-blocks-go data w 0 0 0 0 sb0 nil bb bc bcfg suffix)))
              ((and (fx< hits 96) (fx<= lv 6))
-              (ext/enc-2way-run data cfg (strbuf-new sb-cap) bb bc fin))
-             (t (ext/enc-multi-run data cfg (strbuf-new sb-cap) bb bc fin))))))))
+              (ext/enc-2way-run data cfg sb0 bb bc fin suffix))
+             (t (ext/enc-multi-run data cfg sb0 bb bc fin suffix))))))))
 
   ;; Compresses one chunk carrying 0..7 pending bits between calls, returning (values bytes next-bits next-cnt).
   (def deflate-compress-chunk-raw ((data str) (level i64) (final bool) (pending-bits i64) (pending-cnt i64)) -> (values str i64 i64)
@@ -588,32 +607,40 @@
       (cond
         ((and (fx= n 0) (not final)) (values "" pbits pcnt))
         ((fx= n 0)
-         (bind (bs _b _c) (encode-raw-one "" 1 pbits pcnt t)
+         (bind (bs _b _c) (encode-raw-one "" 1 pbits pcnt t "" "")
            (values bs 0 0)))
         (t
-         (bind (bs rb rc) (encode-raw-one data lv pbits pcnt final)
+         (bind (bs rb rc) (encode-raw-one data lv pbits pcnt final "" "")
            (let* ((cbits (fx+ (fxshl (len bs) 3) rc))
                   (nb (h/imax 1 (fx/ (fx+ n 65534) 65535)))
                   (fpad (fxand (fx- 8 (fxand (fx+ pcnt 3) 7)) 7))
                   (sbits (fx+ pcnt (fx+ (fx+ 3 (fx+ fpad 32)) (fx+ (fx* (fx- nb 1) 40) (fxshl n 3))))))
              (cond
                ((and (not (fx= lv 0)) (fx<= sbits cbits))
-                (values (strbuf-to-str (h/emit-stored! data 0 n (strbuf-new (fx+ n 64)) pbits pcnt final)) 0 0))
+                (values (strbuf-to-str (h/emit-stored! data 0 n (strbuf-new (h/stored-cap n)) pbits pcnt final)) 0 0))
                (final (values bs 0 0))
                (t (values bs rb rc)))))))))
 
+  ;; Compresses data to a raw DEFLATE stream wrapped directly with prefix and suffix (zero extra full-stream copy).
+  (def deflate-compress-framed ((data str) (level i64) (prefix str) (suffix str)) -> str
+    (bind (bs _b _c) (encode-raw-one data (norm-level level) 0 0 t prefix suffix) bs))
+
   ;; Compresses data to a raw DEFLATE stream (RFC 1951) at level 0 (stored) to 9 (best).
   (def deflate-compress-level ((data str) (level i64)) -> str
-    (bind (bs _b _c) (encode-raw-one data (norm-level level) 0 0 t) bs))
+    (deflate-compress-framed data level "" ""))
 
   ;; Compresses data to a raw DEFLATE stream at the default level 6.
   (def deflate-compress ((data str)) -> str
     (deflate-compress-level data 6))
 
+  ;; Compresses filtered residual data (Z_FILTERED, 6-byte hash) wrapped directly with prefix and suffix.
+  (def deflate-compress-filtered-framed ((data str) (level i64) (prefix str) (suffix str)) -> str
+    (let ((lv (norm-level level)))
+      (if (fx= lv 0) (deflate-compress-framed data 0 prefix suffix) (ext/enc-filt-run data lv (head-mask (len data)) prefix suffix))))
+
   ;; Compresses filtered residual data (Z_FILTERED, 6-byte hash) to a raw DEFLATE stream.
   (def deflate-compress-filtered-raw ((data str) (level i64)) -> str
-    (let ((lv (norm-level level)))
-      (if (fx= lv 0) (deflate-compress-level data 0) (ext/enc-filt-run data lv (head-mask (len data))))))
+    (deflate-compress-filtered-framed data level "" ""))
 
   ;; Compresses a list of payloads using one epoch-indexed reusable workspace, starting at explicit initial epoch
   ;; (used by tests to exercise exact 27-bit epoch wraparound). Stops immediately if total bytes exceed budget.
@@ -625,7 +652,7 @@
                            (i32-vec-make 16 0)
                            (i32-vec-set (i32-vec-make 119296 0) 4 ep)))
            (bc0 (make-blkcfg 0 0 0 20992 53760 0 nil nil t)))
-      (batch-go datas lv (h/imax 0 budget) w nil "" -1 0 0 0 (strbuf-new 0) 0 0 bc0)))
+      (batch-go datas lv (h/imax 0 budget) w nil "" -1 0 0 0 (strbuf-new 0) nil 0 0 bc0)))
 
   ;; Compresses a list of payloads using one epoch-indexed reusable workspace (zero dict zero-fill between files),
   ;; failing closed with Err as soon as cumulative compressed bytes exceed budget.
