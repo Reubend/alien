@@ -582,9 +582,12 @@
                   (cst0 (elem-style env nd st key))
                   (cst (if (equal tg "li") (ws/sp cst0 "liidx" li2) cst0)))
              (child-items env (cdr cs) st (if (fx= (ws/sty-disp cst) 2) acc (cons (cons nd cst) acc)) li2)))))))
-  ;; True for items that flow inline (text, inline and unboxed inline-block elements; floats and boxed inline-blocks never).
+  ;; In-flow inline items (`#text`, inline, unboxed inline-block; `fixed`/`absolute` media/links & floats go through `lay-block`).
   (def- inline-item? ((it (pair lh/LegacyNode ws/Sty))) -> bool
-    (and (not (wgt/hitem? it)) (or (equal (lh/legacynode-tag (car it)) "#text") (fx= (ws/sty-disp (cdr it)) 1) (fx= (ws/sty-disp (cdr it)) 5))))
+    (let ((tg (lh/legacynode-tag (car it))) (st (cdr it)) (p (ws/sg (cdr it) "pos" 0)))
+      (or (equal tg "#text")
+          (and (not (and (or (fx= p 2) (fx= p 3)) (ws/tag-in? "|img|svg|canvas|a|" tg)))
+               (not (wgt/hitem? it)) (or (fx= (ws/sty-disp st) 1) (fx= (ws/sty-disp st) 5))))))
   ;; True when an inline run has visible content (not only collapsible whitespace; zero allocation).
   (def- run-visible? ((run (list (pair lh/LegacyNode ws/Sty)))) -> bool
     (cond
@@ -703,7 +706,7 @@
            (tg (lh/legacynode-tag nd)) (hb (ws/sty-has-box st)) (disp (ws/sty-disp st)) (pos (ws/sg st "pos" 0))
            (avail1 (if (and (fx= pos 2) (not (fx= (ws/sg st "left" -9999) -9999)) (not (fx= (ws/sg st "right" -9999) -9999)))
                      (ws/imax 0 (fx- (fx- (env-vw env) (ws/sg st "left" 0)) (ws/sg st "right" 0))) avail))
-           (abs-stf? (and (fx= pos 3) (fx< (ws/sg st "w" -1) 0) (not (and (not (fx= (ws/sg st "left" -9999) -9999)) (not (fx= (ws/sg st "right" -9999) -9999))))))
+           (abs-stf? (and (fx= pos 3) (fx< (ws/sg st "w" -1) 0) (fx= (ws/sg st "wp" 0) 0) (not (ws/tag-in? "|img|svg|canvas|" tg)) (not (and (not (fx= (ws/sg st "left" -9999) -9999)) (not (fx= (ws/sg st "right" -9999) -9999))))))
            (cw (cond (abs-stf? (ws/clampi (fx+ (wp/measure (env-fonts env) (ws/slot-of st) (ws/sty-fs st) (ws/trim (ws/text-of nd))) 8) 24 (ws/imax 24 avail1)))
                      (hb (wgt/content-w st avail1)) (t (ws/imax 0 avail1))))
            (bw (if hb (ws/sg st "bw" 0) 0)) (pl (if hb (ws/sg st "pl" 0) 0))
@@ -1368,11 +1371,11 @@
                              w h q scroll-eff f bs ims cs nc al na fxd self-k b0 (fx+ i 1) b1 clip))))
 
   (def- paint-abs! ((buf !u8-vec) (w i64) (h i64) (q i64) (scroll i64) (f wp/PaintFonts) (bs (vec WebBox)) (ims (vec WebImgBox))
-                    (al (vec w13/AbsLayer)) (cs (vec w12/PaintClip)) (nc i64) (fxd (vec bool)) (k i64) (na i64) (clip r/ClipRect)) -> !u8-vec
+                    (al (vec w13/AbsLayer)) (cs (vec w12/PaintClip)) (nc i64) (fxd (vec bool)) (k i64) (na i64) (clip r/ClipRect) (neg? bool)) -> !u8-vec
     (if (fx>= k na) buf
       (let* ((a (at al k)) (b0 (w13/abslayer-box-start a))
-             ((b1 !u8-vec) (paint-sticky-range! buf w h q scroll f bs ims cs nc al na fxd k b0 b0 (w13/abslayer-box-end a) clip)))
-        (paint-abs! b1 w h q scroll f bs ims al cs nc fxd (fx+ k 1) na clip))))
+             ((b1 !u8-vec) (if (equal (fx< (w13/abslayer-z a) 0) neg?) (paint-sticky-range! buf w h q scroll f bs ims cs nc al na fxd k b0 b0 (w13/abslayer-box-end a) clip) buf)))
+        (paint-abs! b1 w h q scroll f bs ims al cs nc fxd (fx+ k 1) na clip neg?))))
 
   (def- paint-stickies! ((buf !u8-vec) (w i64) (h i64) (q i64) (scroll i64) (ch i64) (f wp/PaintFonts) (bs (vec WebBox))
                          (ims (vec WebImgBox)) (ss (vec WebSticky)) (cs (vec w12/PaintClip)) (nc i64) (fxd (vec bool))
@@ -1412,8 +1415,9 @@
              (f (if has-ttf (warm-fonts fp0 bs ss ns fs nf scroll-y 0 (len bs) q s0 s1) fp0))
              ((b1 !u8-vec) (wp/fill-rect-clip! buf w h 0 0 w h (ws/opaque (webpage-bg-rgba pg)) clip))
              (nc-eff (if (and (fx> nc 0) (w12/clip-scroll-ok? scroll-y)) nc 0))
-             ((b2 !u8-vec) (paint-loop! b1 w h q scroll-y f bs ims ss ns fs nf al na cs nc-eff 0 fxd 0 (len bs) s0 s1 clip))
-             ((b2a !u8-vec) (if (fx= na 0) b2 (paint-abs! b2 w h q scroll-y f bs ims al cs nc fxd 0 na clip)))
+             ((b1a !u8-vec) (if (fx= na 0) b1 (paint-abs! b1 w h q scroll-y f bs ims al cs nc fxd 0 na clip t)))
+             ((b2 !u8-vec) (paint-loop! b1a w h q scroll-y f bs ims ss ns fs nf al na cs nc-eff 0 fxd 0 (len bs) s0 s1 clip))
+             ((b2a !u8-vec) (if (fx= na 0) b2 (paint-abs! b2 w h q scroll-y f bs ims al cs nc fxd 0 na clip nil)))
              ((b2b !u8-vec) (if (fx= nc 0) b2a (wp/paint-scrollbars! b2a w h q scroll-y (fx= (webpage-bg-dark-flag pg) 1) cs 0 nc clip)))
              ((b3 !u8-vec) (if (fx= ns 0) b2b (paint-stickies! b2b w h q scroll-y ch f bs ims ss cs nc fxd 0 ns clip))))
         (if (fx= nf 0) b3 (paint-fixeds! b3 w h q f bs ims fs cs nc fxd 0 nf clip)))))
@@ -1421,29 +1425,18 @@
   (def web-paint-page! ((buf !u8-vec) (w i64) (h i64) (dpr-q4 i64) (scroll-y i64) (pg WebPage) (f0 (? ttf/TtfFont)) (a0 (? ga/GlyphAtlas)) (f1 (? ttf/TtfFont)) (a1 (? ga/GlyphAtlas)) (f2 (? ttf/TtfFont)) (a2 (? ga/GlyphAtlas))) -> !u8-vec
     (web-paint-page-clip! buf w h dpr-q4 scroll-y pg f0 a0 f1 a1 f2 a2 (r/make-cliprect 0 0 w h)))
 
-  ;; Check whether any box carries a shadow/gradient emitter with non-zero blur reach (forces full repaint on scroll).
   (def- boxes-have-fx-reach? ((bs (vec WebBox)) (i i64) (n i64)) -> bool
-    (cond ((fx>= i n) nil)
-          ((or (fx= (webbox-kind (at bs i)) 10) (webbox-shadow (at bs i))) t)
-          (t (boxes-have-fx-reach? bs (fx+ i 1) n))))
-
+    (cond ((fx>= i n) nil) ((or (fx= (webbox-kind (at bs i)) 10) (webbox-shadow (at bs i))) t) (t (boxes-have-fx-reach? bs (fx+ i 1) n))))
   ;; Scroll-accelerated backing paint via `v18-scroll-shift-plan` + `u8-vec-blit-2d`.
   (def web-paint-page-scroll! ((buf !u8-vec) (w i64) (h i64) (dpr-q4 i64) (old-sy i64) (new-sy i64) (same-env bool)
                                (pg WebPage) (f0 (? ttf/TtfFont)) (a0 (? ga/GlyphAtlas)) (f1 (? ttf/TtfFont)) (a1 (? ga/GlyphAtlas))
                                (f2 (? ttf/TtfFont)) (a2 (? ga/GlyphAtlas))) -> !u8-vec
-    (if (or (fx<= w 0) (fx> w 2560) (fx<= h 0) (fx> h 1600) (fx< (len buf) (fxshl (fx* w h) 2)))
-      buf
-      (let* ((bs (webpage-boxes pg))
-             (has-ov (or (fx> (len (webpagedata-fixeds pg)) 0) (fx> (len (webpagedata-stickies pg)) 0)))
-             (reach (if (boxes-have-fx-reach? bs 0 (len bs)) 16 0))
-             (plan (p18/v18-scroll-shift-plan same-env has-ov nil reach old-sy new-sy dpr-q4 h)))
-        (if (not (p18/scrollplanv18-reuse plan))
-          (web-paint-page! buf w h dpr-q4 new-sy pg f0 a0 f1 a1 f2 a2)
-          (let* ((stride (fxshl w 2))
-                 (sy0 (p18/scrollplanv18-src-y0 plan)) (dy0 (p18/scrollplanv18-dst-y0 plan))
-                 (ch (p18/scrollplanv18-copy-h plan))
-                 ((b1 !u8-vec) (if (fx<= dy0 sy0)
-                                 (u8-vec-blit-2d buf (fx* dy0 stride) stride buf (fx* sy0 stride) stride stride ch)
+    (if (or (fx<= w 0) (fx> w 2560) (fx<= h 0) (fx> h 1600) (fx< (len buf) (fxshl (fx* w h) 2))) buf
+      (let* ((bs (webpage-boxes pg)) (has-ov (or (fx> (len (webpagedata-fixeds pg)) 0) (fx> (len (webpagedata-stickies pg)) 0)))
+             (plan (p18/v18-scroll-shift-plan same-env has-ov nil (if (boxes-have-fx-reach? bs 0 (len bs)) 16 0) old-sy new-sy dpr-q4 h)))
+        (if (not (p18/scrollplanv18-reuse plan)) (web-paint-page! buf w h dpr-q4 new-sy pg f0 a0 f1 a1 f2 a2)
+          (let* ((stride (fxshl w 2)) (sy0 (p18/scrollplanv18-src-y0 plan)) (dy0 (p18/scrollplanv18-dst-y0 plan)) (ch (p18/scrollplanv18-copy-h plan))
+                 ((b1 !u8-vec) (if (fx<= dy0 sy0) (u8-vec-blit-2d buf (fx* dy0 stride) stride buf (fx* sy0 stride) stride stride ch)
                                  (p18/v18-shift-rows-down! buf stride sy0 dy0 ch))))
             (web-paint-page-clip! b1 w h dpr-q4 new-sy pg f0 a0 f1 a1 f2 a2
               (r/make-cliprect 0 (p18/scrollplanv18-dirty-y0 plan) w (p18/scrollplanv18-dirty-y1 plan)))))))))
