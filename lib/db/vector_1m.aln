@@ -312,11 +312,13 @@
     (if (fx>= i (len rtr)) acc (sum-abs-loop rtr dim (fx+ i 1) (acc-abs (vec-ref rtr i) dim 0 acc))))
 
   ;; Fill robust L1-MAD SQ2 lo[d] = -1.5 * mad[d] and step[d] = mad[d] (4 optimal levels: -1.5, -0.5, +0.5, +1.5 * mad).
+  ;; Clamps m <= 2.0e38 so -1.5 * m always stays finite in binary32.
   (def- sq2-mad-bounds ((sabs f64-vec) (inv f64) (dim i64) (d i64) (lo !f32-vec) (st !f32-vec))
       -> (pair f32-vec f32-vec)
     (if (fx>= d dim) (cons lo st)
       (let* ((mad (f64* inv (f64-vec-ref sabs d)))
-             (m (if (f64> mad 1.0e-5) mad 1.0e-5)))
+             (m0 (if (and (f64= (f64- mad mad) 0.0) (f64> mad 1.0e-5)) mad 1.0e-5))
+             (m (if (f64> m0 2.0e38) 2.0e38 m0)))
         (sq2-mad-bounds sabs inv dim (fx+ d 1)
           (f32-vec-set lo d (f64* -1.5 m))
           (f32-vec-set st d m)))))
@@ -331,9 +333,27 @@
              (sabs (sum-abs-loop rtr dim 0 (compact-f64-zeros dim))))
         (sq2-mad-bounds sabs (f64/ 1.0 (f64 (len rtr))) dim 0 (f32-vec-make dim 0.0) (f32-vec-make dim 1.0)))))
 
-  ;; Quantize scalar residual x into 2-bit level 0..3 given lo and step.
+  ;; Quantize scalar residual x into 2-bit level 0..3 given lo and step, clamping in f64 before f64->int.
   (def- sq2-lvl ((x f64) (lo f64) (st f64)) -> i64
-    (imax 0 (imin 3 (f64->int (f64+ (f64/ (f64- x lo) st) 0.5)))))
+    (if (or (not (f64= (f64- x x) 0.0)) (not (f64= (f64- lo lo) 0.0))
+            (not (f64= (f64- st st) 0.0)) (not (f64> st 0.0)))
+      0
+      (let ((q (f64+ (f64/ (f64- x lo) st) 0.5)))
+        (cond
+          ((or (not (f64= (f64- q q) 0.0)) (not (f64> q 0.0))) 0)
+          ((not (f64< q 3.0)) 3)
+          (t (f64->int q))))))
+
+  ;; Quantize scalar lane x into 8-bit level 0..255 given lo and step, clamping in f64 before f64->int.
+  (def- sq8-lvl ((x f64) (lo f64) (st f64)) -> i64
+    (if (or (not (f64= (f64- x x) 0.0)) (not (f64= (f64- lo lo) 0.0))
+            (not (f64= (f64- st st) 0.0)) (not (f64> st 0.0)))
+      0
+      (let ((q (f64+ (f64/ (f64- x lo) st) 0.5)))
+        (cond
+          ((or (not (f64= (f64- q q) 0.0)) (not (f64> q 0.0))) 0)
+          ((not (f64< q 255.0)) 255)
+          (t (f64->int q))))))
 
   ;; Write ceil(dim/4) packed 2-bit residual SQ2 bytes (4 dims/byte) of residual r into out at off.
   (def compact-sq2-encode-at ((r f32-vec) (lo f32-vec) (st f32-vec) (dim i64) (nb i64) (j i64) (off i64)
@@ -352,10 +372,7 @@
   (def compact-sq8-encode-slab ((slab f32-vec) (voff i64) (lo f32-vec) (step f32-vec) (dim i64) (d i64) (off i64)
                                 (out !u8-vec)) -> !u8-vec
     (if (fx>= d dim) out
-      (let* ((q0 (f64->int (f64+ (f64/ (f64- (f32-vec-ref slab (fx+ voff d)) (f32-vec-ref lo d))
-                                   (f32-vec-ref step d))
-                             0.5)))
-             (q (imax 0 (imin 255 q0))))
+      (let ((q (sq8-lvl (f32-vec-ref slab (fx+ voff d)) (f32-vec-ref lo d) (f32-vec-ref step d))))
         (compact-sq8-encode-slab slab voff lo step dim (fx+ d 1) off (u8-vec-set out (fx+ off d) q)))))
 
   ;; Write dim SQ8 bytes of v into out at byte offset off.
@@ -445,7 +462,7 @@
                (if (or (not (finite-vec-p cents))
                        (and (fx> mode-c 0)
                             (or (not (finite-vec-p (car sqp)))
-                                (not (nonneg-finite-f32-p (cdr sqp) 0 dim)))))
+                                (not (pos-finite-f32-p (cdr sqp) 0 dim)))))
                  (res/Err (dbt/DbErrRange "compact-build: non-finite trained centroids or quantizer bounds"))
                  (let* ((asg (if (fx= nl 1) (i32-vec-make n 0)
                                (assign-vec-loop (compact-f64-zeros (fx+ nl 16)) cents nl dim rw vs 0 n
@@ -864,12 +881,12 @@
         (res/Err (corrupt "bad header"))
         (decode-body b mc mode-c dim n nl np rr nd))))
 
-  ;; True when every lane of v[i..n) is finite and >= 0.0 (valid SQ step scale).
-  (def- nonneg-finite-f32-p ((v f32-vec) (i i64) (n i64)) -> bool
+  ;; True when every lane of v[i..n) is finite and strictly > 0.0 (valid SQ step scale).
+  (def- pos-finite-f32-p ((v f32-vec) (i i64) (n i64)) -> bool
     (if (fx>= i n)
       t
       (let ((x (f32-vec-ref v i)))
-        (and (f64= (f64- x x) 0.0) (or (f64> x 0.0) (f64= x 0.0)) (nonneg-finite-f32-p v (fx+ i 1) n)))))
+        (and (f64= (f64- x x) 0.0) (f64> x 0.0) (pos-finite-f32-p v (fx+ i 1) n)))))
 
   ;; Decode and validate AV1M v1 payload sections after header checks.
   (def- decode-body ((b str) (mc i64) (mode-c i64) (dim i64) (n i64) (nl i64) (np i64) (rr i64) (nd i64))
@@ -901,7 +918,7 @@
           (cond
             ((not (finite-vec-p cents)) (res/Err (corrupt "non-finite centroid lane")))
             ((and (fx> sq-lo-n 0) (not (finite-vec-p sq-lo))) (res/Err (corrupt "non-finite sq-lo lane")))
-            ((and (fx> sq-st-n 0) (not (nonneg-finite-f32-p sq-st 0 sq-st-n))) (res/Err (corrupt "invalid sq-step lane")))
+            ((and (fx> sq-st-n 0) (not (pos-finite-f32-p sq-st 0 sq-st-n))) (res/Err (corrupt "invalid sq-step lane")))
             ((not (and (fix-lanes-p offs 0) (offs-ok offs 0 nl n))) (res/Err (corrupt "bad list offsets")))
             ((not (fix-lanes-p ids 0)) (res/Err (corrupt "external id outside 61-bit range")))
             ((not (rows-ok drows 0 n)) (res/Err (corrupt "disk row out of range")))

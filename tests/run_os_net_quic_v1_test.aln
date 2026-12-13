@@ -18,6 +18,7 @@
 (import os_net_core :as core)
 (import os_net_core_pipe :as pipe)
 (import os_net_quic_access :as qa)
+(import os_net_quic_reasm :as qreasm)
 (import os_net_quic_v1 :as qv1)
 (import os_net_h3_access :as h3a)
 (import os_net_h3 :as h3)
@@ -1487,6 +1488,21 @@
                   "3-LLM v2+v5: H3 HEAD/204, QUIC Initial>=1200B/SCID, PMTU, ACK cc, h3-open, RESET & STOP_SENDING" ok)))
     ok))
 
+;; Verify QUIC reasm/header helpers guard short inputs and 61-bit payload-length wraparound cleanly.
+(def- test-quic-reasm-bounds-and-wrap ((ok bool)) -> bool !io
+  (let* ((hp-short-hdr (qreasm/os-net-quic-xor-hp-mask "ab" "cd" "12345"))
+         (hp-short-m5 (qreasm/os-net-quic-xor-hp-mask "12345" "cd" "12"))
+         (pad-neg (qreasm/os-net-quic-count-padding "abc" -5 99))
+         (pad-oob (qreasm/os-net-quic-count-padding (qreasm/os-net-quic-make-zeros 2) 0 99))
+         (lh-max (qreasm/os-net-quic-build-long-hdr 0 "12345678" "" "" 1152921504606846975 1))
+         (ok (chk (and (equal hp-short-hdr "")
+                       (equal hp-short-m5 "")
+                       (fx= pad-neg 0)
+                       (fx= pad-oob 2)
+                       (fx= (len lh-max) 24))
+                  "quic-reasm: short xor-hp-mask, count-padding bounds, and 61-bit long-hdr VLQ clamp" ok)))
+    ok))
+
 ;; Main entry point executing all Wave anet-v3-3 QUIC v1 / HTTP/3 test suites.
 (def xa-cli-main () -> i64 (!io !fs-ro !try)
   (let* ((ok t)
@@ -1506,7 +1522,8 @@
          (ok (test-reg-adversarial-hardening ok))
          (ok (test-reg-r419-ooo-fin-trunc ok))
          (ok (test-live-acr-quic-sansio-port ok))
-         (ok (test-3llm-quic-h3-regressions ok)))
+         (ok (test-3llm-quic-h3-regressions ok))
+         (ok (test-quic-reasm-bounds-and-wrap ok)))
     (if ok
       (progn (print "[PASS] run_os_net_quic_v1_test: all Wave anet-v3-3 QUIC v1 & HTTP/3 gates passed") 0)
       1)))

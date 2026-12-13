@@ -2582,6 +2582,27 @@
 (def- print-skips () -> bool !io t)
 
 ;; CLI entry point.
+;; Verify os-shell-grid-cols and os-shell-tile-rect never wrap 61-bit fixnums on extreme screen-w/strip-h/idx inputs.
+(def- test-shell-61bit-wrap-regress () -> bool !io
+  (let* ((fmin -1152921504606846976)
+         (fmax 1152921504606846975)
+         (c-min (shell/os-shell-grid-cols fmin))
+         (c-zero (shell/os-shell-grid-cols 0))
+         (c-192 (shell/os-shell-grid-cols 192))
+         (r-max (shell/os-shell-tile-rect 1000 0 fmax))
+         (r-sh (shell/os-shell-tile-rect 1000 fmax 0))
+         (r-neg (shell/os-shell-tile-rect fmin fmin fmin))
+         (ok t)
+         (ok (chk (fx= c-min 1) "shell-grid-cols-fixmin" ok))
+         (ok (chk (and (fx= c-zero 1) (fx= c-192 1)) "shell-grid-cols-small" ok))
+         (ok (chk (and (fx>= (vec-ref r-max 0) 0) (fx= (vec-ref r-max 1) fmax))
+                  "shell-tile-rect-idx-fixmax-saturates" ok))
+         (ok (chk (and (fx>= (vec-ref r-sh 0) 0) (fx= (vec-ref r-sh 1) fmax))
+                  "shell-tile-rect-strip-fixmax-saturates" ok))
+         (ok (chk (and (fx>= (vec-ref r-neg 0) 0) (fx>= (vec-ref r-neg 1) 0))
+                  "shell-tile-rect-all-fixmin-nonneg" ok)))
+    (if ok (progn (print "[PASS] test-shell-61bit-wrap-regress") t) nil)))
+
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((ok1 (test-disp-font))
          (ok2 (test-mod-mint))
@@ -2612,8 +2633,9 @@
          (ok27 (test-wm-v2-adversarial-regress))
          (ok28 (test-r429-adversarial-regress))
          (ok29 (test-display-ring-o1-stack-regress))
+         (ok30 (test-shell-61bit-wrap-regress))
          (_ (print-skips)))
     (if (and ok1 ok2 ok3 ok4 ok5 ok6 ok7 ok8 ok9 ok10 ok11 ok12 ok13 ok14 ok15
-             ok16 ok17 ok18 ok19 ok20 ok21 ok22 ok23 ok24 ok25 ok26 ok27 ok28 ok29)
-      (progn (print "[PASS] run_os_desktop_test: all 29 DISP, INPUT, WM, WM2, SHELL, LOCK, MOD and JSON-LITE test groups OK") 0)
+             ok16 ok17 ok18 ok19 ok20 ok21 ok22 ok23 ok24 ok25 ok26 ok27 ok28 ok29 ok30)
+      (progn (print "[PASS] run_os_desktop_test: all 30 DISP, INPUT, WM, WM2, SHELL, LOCK, MOD and JSON-LITE test groups OK") 0)
       1)))

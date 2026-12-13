@@ -1316,20 +1316,58 @@
              (next (if (null prev) add (f64+ prev add))))
         (rrf-accum (cdr xs) (fx+ rank 1) w rrf-k (put m doc-id next)))))
 
-  ;; Push all fused (doc_id, score) map entries into a top-k min-heap.
+  ;; Sift down position i of an exact-i64-id RRF min-heap (scores in hs, 61-bit doc IDs in hd).
+  (def- rrf-heap-sift-down ((hs f64-vec) (hd i64-vec) (i i64) (sz i64) (sc f64) (d i64)) -> (values f64-vec i64-vec)
+    (let ((l (fx+ (fxshl i 1) 1)))
+      (if (fx>= l sz)
+        (values (f64-vec-set hs i sc) (i64-vec-set hd i d))
+        (let* ((r (fx+ l 1))
+               (ls (f64-vec-ref hs l))
+               (ch (if (and (fx< r sz) (f64< (f64-vec-ref hs r) ls)) r l))
+               (cs (f64-vec-ref hs ch)))
+          (if (f64< cs sc)
+            (rrf-heap-sift-down (f64-vec-set hs i cs) (i64-vec-set hd i (i64-vec-ref hd ch)) ch sz sc d)
+            (values (f64-vec-set hs i sc) (i64-vec-set hd i d)))))))
+
+  ;; Sift up position i of an exact-i64-id RRF min-heap (scores in hs, 61-bit doc IDs in hd).
+  (def- rrf-heap-sift-up ((hs f64-vec) (hd i64-vec) (i i64) (sc f64) (d i64)) -> (values f64-vec i64-vec)
+    (if (fx<= i 0)
+      (values (f64-vec-set hs 0 sc) (i64-vec-set hd 0 d))
+      (let* ((p (fxshr (fx- i 1) 1))
+             (ps (f64-vec-ref hs p)))
+        (if (f64< sc ps)
+          (rrf-heap-sift-up (f64-vec-set hs i ps) (i64-vec-set hd i (i64-vec-ref hd p)) p sc d)
+          (values (f64-vec-set hs i sc) (i64-vec-set hd i d))))))
+
+  ;; Drain exact-i64-id RRF min-heap of size sz into (doc_id . score) descending by score.
+  (def- rrf-heap-drain ((hs f64-vec) (hd i64-vec) (sz i64) (acc (list (pair i64 f64)))) -> (list (pair i64 f64))
+    (if (fx<= sz 0)
+      acc
+      (let* ((s0 (f64-vec-ref hs 0))
+             (d0 (i64-vec-ref hd 0))
+             (sz1 (fx- sz 1))
+             (acc1 (cons (cons d0 s0) acc)))
+        (if (fx= sz1 0)
+          acc1
+          (bind (hs1 hd1) (rrf-heap-sift-down hs hd 0 sz1 (f64-vec-ref hs sz1) (i64-vec-ref hd sz1))
+            (rrf-heap-drain hs1 hd1 sz1 acc1))))))
+
+  ;; Push all fused (doc_id, score) map entries into a top-k min-heap preserving exact 61-bit doc IDs.
   (def- rrf-topk-loop ((ks (list i64)) (m (map i64 f64))
-                       (h !f64-vec) (sz i64) (k i64)) -> (list (pair i64 f64))
+                       (hs f64-vec) (hd i64-vec) (sz i64) (k i64)) -> (list (pair i64 f64))
     (if (null ks)
-      (heap-drain h sz nil)
+      (rrf-heap-drain hs hd sz nil)
       (let* ((d (car ks))
              (sc (get m d))
              (scf (if (null sc) 0.0 sc)))
         (cond
           ((fx< sz k)
-           (rrf-topk-loop (cdr ks) m (heap-sift-up h sz scf (f64 d)) (fx+ sz 1) k))
-          ((f64> scf (f64-vec-ref h 0))
-           (rrf-topk-loop (cdr ks) m (heap-sift-down h 0 k scf (f64 d)) k k))
-          (t (rrf-topk-loop (cdr ks) m h sz k))))))
+           (bind (hs1 hd1) (rrf-heap-sift-up hs hd sz scf d)
+             (rrf-topk-loop (cdr ks) m hs1 hd1 (fx+ sz 1) k)))
+          ((f64> scf (f64-vec-ref hs 0))
+           (bind (hs1 hd1) (rrf-heap-sift-down hs hd 0 k scf d)
+             (rrf-topk-loop (cdr ks) m hs1 hd1 k k)))
+          (t (rrf-topk-loop (cdr ks) m hs hd sz k))))))
 
   ;; True when RRF parameters are finite with rrf-k > 0 and non-negative weights.
   (def- rrf-params-valid? ((rrf-k f64) (w-vec f64) (w-fts f64)) -> bool
@@ -1346,7 +1384,9 @@
              (m2 (rrf-accum fts-res 1 w-fts rrf-k m1))
              (ks (map-keys m2))
              (kk (imin k (len ks))))
-        (rrf-topk-loop ks m2 (f64-vec-make (fxshl kk 1) 0.0) 0 kk))))
+        (if (fx<= kk 0)
+          nil
+          (rrf-topk-loop ks m2 (f64-vec-make kk 0.0) (i64-vec-make kk 0) 0 kk)))))
 
   ;; Hybrid HNSW Vector + FTS BM25 Reciprocal Rank Fusion search.
   (def fts-hybrid-rrf ((fts FtsIndex) (hnsw vec/HnswIndex) (q-text str) (q-vec f32-vec)

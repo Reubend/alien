@@ -11,6 +11,7 @@
 ;;; Run: build/alien -O2 --strict-types --lib-dir lib --file tests/db/w14_pager_vacuum_test.aln --run main
 
 (import db.pager :as pg)
+(import db.pager_wb :as wb)
 (import db.pager_mmap :as mm)
 (import db.pager_schema :as ps)
 (import db.pager_vacuum :as pv)
@@ -617,6 +618,36 @@
     (and (chk "H2-vacuum-fresh-gen-post-crash-recovers" (and vok r1-ok v4-ok))
          (chk "H2-cross-gen-wal-rejected-with-PG-ERR-WAL" (fx= err-gen (pg/PG-ERR-WAL))))))
 
+;; Fill 252 (key, child) pairs of a synthetic CRC-valid internal page for cyclic-tree fail-closed testing.
+(def- fill-cyclic-entries ((sb !strbuf) (i i64) (n i64) (child i64)) -> str
+  (cond
+    ((fx< i n) (fill-cyclic-entries (strbuf-push-u64! (strbuf-push-u64! sb i) child) (fx+ i 1) n child))
+    ((fx< i 252) (fill-cyclic-entries (strbuf-push-u64! (strbuf-push-u64! sb 0) 0) (fx+ i 1) n child))
+    (t (strbuf-to-str sb))))
+
+;; Build a 3-page cyclic internal-node pager.db (12 KiB) and verify pager-vacuum-stats fails closed in O(1) without OOM/hang.
+(def- cyclic-internal-case ((dir str)) -> bool (!io !fs !fs-ro !try)
+  (let* ((d (cat dir "/cyclic"))
+         (_mk (sys-mkdir d))
+         (dbp (cat d "/pager.db"))
+         (walp (cat d "/pager.wal"))
+         (m0 (wb/meta-page 0 1 1 2 3 5 1))
+         (m1 (wb/meta-page 1 0 0 2 3 1 0))
+         ((sb0 !strbuf) (strbuf-new 4096))
+         ((sb1 !strbuf) (strbuf-push-u64! sb0 (fxor 826757185 (fxshl 1 32))))
+         ((sb2 !strbuf) (strbuf-push-u64! (strbuf-push-u64! (strbuf-push-u64! (strbuf-push-u64!
+                          (strbuf-push-u64! (strbuf-push-u64! (strbuf-push-u64! sb1 2) 1) 100)
+                          (wb/layout-word 100 0)) 2) 0) 0))
+         (p2 (wb/page-seal (fill-cyclic-entries sb2 0 100 2)))
+         (_w1 (bytes-write-file (cat m0 m1 p2) dbp 420))
+         (_w2 (bytes-write-file "" walp 420))
+         ((s0 !i64-vec) (pg/pager-open d 16 0))
+         ((s1 !i64-vec) (pv/pager-vacuum-stats s0))
+         (found (i64-vec-ref s1 (pg/pager-ix-found)))
+         (val (i64-vec-ref s1 (pg/pager-ix-val)))
+         (_cl (pg/pager-close s1)))
+    (chk "cyclic-internal-tree-fails-closed-PV-ERR-READ" (and (fx= found 0) (fx= val (pv/PV-ERR-READ))))))
+
 ;; Every case of the test (the parent process).
 (def- run-all () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((dir (scratch))
@@ -627,7 +658,7 @@
                       (c (and (pager-case dir nil) (pager-case dir t)))
                       (d (inject-case dir))
                       (e (strace-case dir))
-                      (f (gen-mismatch-case dir)))
+                      (f (and (gen-mismatch-case dir) (cyclic-internal-case dir))))
                  (and a b c d e f))))
          (_rm (if (fx> (len dir) 0) (sys-exec (list "rm" "-rf" "--" dir) "") nil)))
     (if ok

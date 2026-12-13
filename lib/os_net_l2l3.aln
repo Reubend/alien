@@ -379,10 +379,12 @@
   (def l2l3-ipv4-valid-p ((ip str)) -> bool
     (fx= (len ip) 4))
 
-  ;; Convert a 4-byte IPv4 address to an unsigned 32-bit big-endian integer.
+  ;; Convert a 4-byte IPv4 address to an unsigned 32-bit big-endian integer (returns 0 if len(ip) != 4).
   (def l2l3-ipv4-to-u32 ((ip str)) -> i64
-    (fxor (fxor (fxshl (byte ip 0) 24) (fxshl (byte ip 1) 16))
-          (fxor (fxshl (byte ip 2) 8) (byte ip 3))))
+    (if (not (fx= (len ip) 4))
+      0
+      (fxor (fxor (fxshl (byte ip 0) 24) (fxshl (byte ip 1) 16))
+            (fxor (fxshl (byte ip 2) 8) (byte ip 3)))))
 
   ;; Convert an unsigned 32-bit big-endian integer to a 4-byte IPv4 address.
   (def l2l3-u32-to-ipv4 ((v i64)) -> str

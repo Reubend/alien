@@ -605,6 +605,25 @@
       (cat "backup_enc 1MiB: seal=" (f64->str seal-ms) "ms (" (f64->str seal-mbps)
            " MB/s) open=" (f64->str open-ms) "ms (" (f64->str open-mbps) " MB/s)"))))
 
+;; Verify corrupt ADBB table schema strings cannot read past tbls-end into wal-tail bytes.
+(def- test-backup-schema-section-boundary () -> bool
+  (let* ((key "0123456789abcdef0123456789abcdef")
+         (salt "bndry-salt-0001!")
+         ;; Synthetic ADBB v1 bundle: 48-byte header + 16-byte tbls + 16-byte wal-tail.
+         ;; Inside tbls (16 bytes): tid=1, ver=1, name_len=10 (crosses 16-byte tbls-end into wal-tail!).
+         (tbl-bad (bytes-concat (list (bytes-u32 1) (bytes-u32 1) (bytes-u32 10) "abcd")))
+         (wal-tail "0123456789abcdef")
+         (pt (bytes-concat (list "ADBB" (bytes-u32 1)
+                                 "0123456789abcdef"
+                                 (bytes-u32 1) (bytes-u32 0)
+                                 (bytes-u32 1) (bytes-u32 0)
+                                 (bytes-u32 1) (bytes-u32 (len wal-tail))
+                                 tbl-bad wal-tail)))
+         (blob (str-ok (benc/backup-enc-seal pt key salt 1 1)))
+         (res (benc/backup-enc-snap-restore blob key 1)))
+    (check (and (r/err-p res) (equal (r/err-err res) "backup_enc: string exceeds section boundary"))
+           "backup-enc-snap-restore rejects schema string crossing tbls-end into wal-tail")))
+
 ;; Run all Wave 14-4 multi-shard HTAP and encrypted backup tests.
 (def main () -> i64 !io
   (let ((_1 (test-4shard-out-of-order))
@@ -617,6 +636,7 @@
         (_8 (test-backup-siv-security-and-tamper))
         (_9 (test-backup-hostile-header-fixnum-guard))
         (_10 (test-backup-snap-and-wal-restore))
+        (_11 (test-backup-schema-section-boundary))
         (tp (bench-backup-throughput)))
     (print (cat "PASS w14_dist_htap_backup_enc_test (" tp ")\n"))
     0))
