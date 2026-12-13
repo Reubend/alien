@@ -525,7 +525,8 @@
   ;; Materializes bs into a standard PbMsg without retaining the source PbTape vector across dec-loop.
   (def- dec-mat ((sc PbSchema) (md PbMsgDef) (bs str) (tn str)) -> PbMsg
     (match (dec-loop (make-deccx sc 100 nil nil) md bs 0 (len bs) 0 500000 (empty-msg tn))
-      ((DecOk m2 _) m2) ((DecErr e) (error (cat "protobuf: internal tape rebuild failed: " e)))))
+      ((DecOk m2 _) m2) ((DecErr e) (error (cat "protobuf: internal tape rebuild failed: " e)))
+      ((DecStep _ _ _) (error "protobuf: internal decode stack"))))
   ;; Materializes a tape-backed PbMsg (root or sub-slice) into standard slots on demand (no-op for ordinary messages).
   (def- ensure-mat ((m PbMsg)) -> PbMsg
     (let ((tsl (msg-tape-seal m)))
@@ -804,8 +805,8 @@
   ;; Decoder context: schema, nesting limit and the unknown-field and group policies.
   (struct DecCx (schema PbSchema) (maxd i64) (reject bool) (groups bool))
 
-  ;; Outcome of decoding into a message: the updated message and remaining field budget, or an error.
-  (data DecR (DecOk (msg PbMsg) (budget i64)) (DecErr (e str)))
+  ;; Outcome of decoding into a message: the updated message and remaining field budget, a map trampoline step, or an error.
+  (data DecR (DecOk (msg PbMsg) (budget i64)) (DecErr (e str)) (DecStep (w DecW) (ks (list DecK)) (budget i64)))
 
   ;; Continuation frames for O(1)-stack protobuf decoding on Wasm32 --wasm-no-tail-call.
   (data DecK
@@ -850,7 +851,7 @@
             ((DKMsg pmd pfd np pend pd pmsg pvok pvd fast)
              (bind ((nvok bool) (nvd i64)) (seal-sub pvok pvd fast m2)
                (dec-msg-loop cx s pmd np pend pd budget (store-val pmd pfd pmsg (PbMsgV m2)) nvok nvd (cdr ks))))
-            ((DKEnt efd np eend ed ek) (dec-run cx s (DWEnt efd np eend ed ek (PbMsgV m2)) (cdr ks) budget))
+            ((DKEnt efd np eend ed ek) (DecStep (DWEnt efd np eend ed ek (PbMsgV m2)) (cdr ks) budget))
             (_ (DecOk m2 budget)))))
       (let* ((tb (byte s p)) (fast (and (fx>= tb 8) (fx< tb 128))))
         (bind ((n i64) (wt i64) (q i64)) (if fast (values (fxshr tb 3) (fxand tb 7) (fx+ p 1)) (rd-tag s p end))
@@ -874,7 +875,7 @@
                       (cond
                         ((fx< b 0) (DecErr (code-msg b)))
                         ((fx> (fx+ depth 1) (deccx-maxd cx)) (DecErr (code-msg -6)))
-                        (t (dec-run cx s (DWEnt fd a b (fx+ depth 1) (kind-default (pbfielddef-key-kind fd)) (map-val-default fd))
+                        (t (DecStep (DWEnt fd a b (fx+ depth 1) (kind-default (pbfielddef-key-kind fd)) (map-val-default fd))
                                     (cons (DKMap md fd b end depth msg) ks) b1)))))
                    ((fx= (pbfielddef-kind fd) 11)
                     (bind ((a i64) (b i64)) (rd-len s q end)
@@ -936,15 +937,18 @@
                (if (fx< q2 0) (values (DWEnt fd p end depth k v) ks budget (code-msg q2))
                  (values (DWEnt fd q2 end depth k v) ks (fx- budget 1) ""))))))))
 
-  ;; Strictly self-tail-recursive map-entry decoder trampoline delegating message bodies to zero-DWMsg dec-msg-loop.
+  ;; Strictly self-tail-recursive map-entry decoder trampoline delegating message bodies to zero-DWMsg dec-msg-loop (O(1) stack).
   (def- dec-run ((cx DecCx) (s str) (w DecW) (ks (list DecK)) (budget i64)) -> DecR
     (match w
-      ((DWMsg md p end depth msg vok vd) (dec-msg-loop cx s md p end depth budget msg vok vd ks))
+      ((DWMsg md p end depth msg vok vd)
+       (match (dec-msg-loop cx s md p end depth budget msg vok vd ks)
+         ((DecStep w2 ks2 b2) (dec-run cx s w2 ks2 b2))
+         (r r)))
       ((DWEnt fd p end depth k v)
        (if (fx>= p end)
          (match (car ks)
            ((DKMap pmd pfd np pend pd pmsg)
-            (dec-msg-loop cx s pmd np pend pd budget (store-entry pfd pmsg k v) nil 0 (cdr ks)))
+            (dec-run cx s (DWMsg pmd np pend pd (store-entry pfd pmsg k v) nil 0) (cdr ks) budget))
            (_ (DecErr "protobuf: internal decode stack")))
          (bind ((w2 DecW) (ks2 (list DecK)) (b2 i64) (err str)) (dec-ent-step cx s fd p end depth budget k v ks)
            (if (fx> (len err) 0) (DecErr err) (dec-run cx s w2 ks2 b2)))))))
@@ -952,7 +956,9 @@
   ;; Record loop entrypoint preserving prior verified-depth when merging into an already-decoded submessage (O(1) stack).
   (def- dec-loop ((cx DecCx) (md PbMsgDef) (s str) (p i64) (end i64) (depth i64) (budget i64) (msg PbMsg)) -> DecR
     (let ((ok0 (or (fx= (pbmsg-seq msg) 0) (eq (pbmsg-vmd msg) md))))
-      (dec-msg-loop cx s md p end depth budget msg ok0 (if ok0 (pbmsg-vdepth msg) 0) nil)))
+      (match (dec-msg-loop cx s md p end depth budget msg ok0 (if ok0 (pbmsg-vdepth msg) 0) nil)
+        ((DecStep w ks b) (dec-run cx s w ks b))
+        (r r))))
 
   ;; Decodes a packed payload of a repeated numeric field, charging one budget unit per element.
   (def- dec-packed-field ((fd PbFieldDef) (s str) (p i64) (end i64) (budget i64) (msg PbMsg))
@@ -1055,11 +1061,11 @@
              ((not (null tp)) (res/Ok (make-pbmsg (pbmsgdef-name md) nil nil nil rc 0 (map) (make-pbtapeseal md tp schema) (pbtape-maxd tp))))
              ((fx= rc -99) (match (dec-loop (make-deccx schema (pbopts-lim-depth o) (pbopts-reject-unk o) (pbopts-groups o)) md s 0
                                             (len s) 0 (pbopts-lim-fields o) (empty-msg (pbmsgdef-name md)))
-                             ((DecOk m _) (res/Ok m)) ((DecErr e) (res/Err e))))
+                             ((DecOk m _) (res/Ok m)) ((DecErr e) (res/Err e)) ((DecStep _ _ _) (perr "internal decode stack"))))
              (t (res/Err (code-msg rc))))))
         (t (match (dec-loop (make-deccx schema (pbopts-lim-depth o) (pbopts-reject-unk o) (pbopts-groups o)) md s 0
                             (len s) 0 (pbopts-lim-fields o) (empty-msg (pbmsgdef-name md)))
-             ((DecOk m _) (res/Ok m)) ((DecErr e) (res/Err e)))))))
+             ((DecOk m _) (res/Ok m)) ((DecErr e) (res/Err e)) ((DecStep _ _ _) (perr "internal decode stack")))))))
   ;; Decodes s as message type tn with default options.
   (def pb-decode-msg ((schema PbSchema) (tn str) (s str)) -> (res/Result PbMsg str) (pb-decode-msg-opts schema tn s (pb-default-opts)))
   ;; Merges the encoded message s into msg (proto3 merge: scalars replaced, messages merged, lists appended).
@@ -1069,7 +1075,7 @@
         ((null md) (perr (cat "unknown message type " (clip (pbmsg-type msg)))))
         ((fx> (len s) (pbopts-lim-bytes o)) (perr "input exceeds max-bytes"))
         (t (match (dec-loop (make-deccx schema (pbopts-lim-depth o) nil nil) md s 0 (len s) 0 (pbopts-lim-fields o) (ensure-mat msg))
-             ((DecOk m _) (res/Ok m)) ((DecErr e) (res/Err e)))))))
+             ((DecOk m _) (res/Ok m)) ((DecErr e) (res/Err e)) ((DecStep _ _ _) (perr "internal decode stack")))))))
 
   ;; True when non-message value v is canonical for kind (range, UTF-8 and constructor checks).
   (def- val-ok? ((kind i64) (v PbVal)) -> bool
@@ -1348,7 +1354,6 @@
 
   ;; Explicit work item for O(1)-stack protobuf binary emission on Wasm32 --wasm-no-tail-call.
   (data EmW
-    (EWMsg (md PbMsgDef) (m PbMsg) (kids (list SzT)))
     (EWFields (md PbMsgDef) (m PbMsg) (nums (list EmitStep)) (kids (list SzT)))
     (EWMsgs (fd PbFieldDef) (xs (list PbVal)) (kids (list SzT)))
     (EWEnts (fd PbFieldDef) (es (list PbEntry)) (kids (list SzT))))
@@ -1375,12 +1380,56 @@
         ((or (null v) (and (fx= lab 0) (default-val? v))) sb)
         (t (put-val kind v (put-tag-fast sb num (kind-wire kind)))))))
 
-  ;; Direct field-list emitter (zero EWFields allocation on scalar fields; only pushes continuation on submsg/map!).
+  ;; Emits all scalar-valued map entries of fd directly into sb (leaf self-tail loop, zero EmW allocation).
+  (def- em-scalar-ents ((fd PbFieldDef) (es (list PbEntry)) (sb !strbuf)) -> !strbuf
+    (if (null es) sb
+      (let* ((e (car es)) (kk (pbfielddef-key-kind fd)) (vk (pbfielddef-kind fd)) (num (pbfielddef-num fd))
+             (k (pbentry-key e)) (v (pbentry-val e))
+             (body (fx+ (fx+ (tag-size 1 (kind-wire kk)) (val-size kk k))
+                        (fx+ (tag-size 2 (kind-wire vk)) (val-size vk v)))))
+        (em-scalar-ents fd (cdr es)
+          (put-val vk v (put-tag-fast (put-val kk k (put-tag-fast (put-v32 (put-tag-fast sb num 2) body) 1 (kind-wire kk))) 2 (kind-wire vk)))))))
+
+  ;; Appends map entry tag, entry length, key field, and field-2 tag for a message-valued entry.
+  (def- em-ent-prefix ((fd PbFieldDef) (k PbVal) (vsz i64) (sb !strbuf)) -> !strbuf
+    (let* ((kk (pbfielddef-key-kind fd))
+           (body (fx+ (fx+ (tag-size 1 (kind-wire kk)) (val-size kk k)) (fx+ (tag-size 2 2) (fx+ (vsize32 vsz) vsz)))))
+      (put-tag-fast (put-val kk k (put-tag-fast (put-v32 (put-tag-fast sb (pbfielddef-num fd) 2) body) 1 (kind-wire kk))) 2 2)))
+
+  ;; Strictly self-tail-recursive protobuf emitter (O(1) stack on Wasm32 --wasm-no-tail-call; zero EWFields on scalars).
   (def- em-fields ((cx EncCx) (md PbMsgDef) (m PbMsg) (nums (list EmitStep)) (kids (list SzT))
                    (stk (list EmW)) (sb !strbuf)) -> !strbuf
     (if (null nums)
       (let (((sb1 !strbuf) (if (null (pbmsg-unknown m)) sb (em-unknown (reverse (pbmsg-unknown m)) sb))))
-        (if (null stk) sb1 (em-work cx (car stk) (cdr stk) sb1)))
+        (if (null stk) sb1
+          (let ((tail (cdr stk)) (clr (if (null (pbmsg-unknown m)) m (empty-msg ""))))
+            (match (car stk)
+              ((EWFields pmd pm pnums pkids) (em-fields cx pmd pm pnums pkids tail sb1))
+              ((EWMsgs fd xs mkids)
+               (if (null xs) (em-fields cx md clr nil nil tail sb1)
+                 (let* ((smd (find-msg (enccx-schema cx) (pbfielddef-type-name fd)))
+                        (tl (cdr xs)) (tree? (enccx-tree cx)) (nk (if tree? (cdr mkids) mkids))
+                        (s1 (if (null tl) tail (cons (EWMsgs fd tl nk) tail)))
+                        ((sb2 !strbuf) (put-tag-fast sb1 (pbfielddef-num fd) 2)))
+                   (match (car xs)
+                     ((PbMsgV sm)
+                      (if (null smd) (em-fields cx md clr nil nil s1 sb2)
+                        (let ((sz (if tree? (size-of (car mkids)) (msg-size sm))) (sk (if tree? (kids-of (car mkids)) nil)))
+                          (em-fields cx smd sm (emit-order (enccx-det cx) sm) sk s1 (put-v32 sb2 sz)))))
+                     (_ (em-fields cx md clr nil nil s1 sb2))))))
+              ((EWEnts fd es ekids)
+               (if (null es) (em-fields cx md clr nil nil tail sb1)
+                 (let* ((e (car es)) (v (pbentry-val e)) (vsz (sub-size cx v ekids))
+                        (smd (find-msg (enccx-schema cx) (pbfielddef-type-name fd)))
+                        (tl (cdr es)) (tree? (enccx-tree cx)) (nk (if tree? (cdr ekids) ekids))
+                        (s1 (if (null tl) tail (cons (EWEnts fd tl nk) tail)))
+                        ((sb2 !strbuf) (em-ent-prefix fd (pbentry-key e) vsz sb1)))
+                   (match v
+                     ((PbMsgV sm)
+                      (if (null smd) (em-fields cx md clr nil nil s1 sb2)
+                        (let ((sk (if tree? (kids-of (car ekids)) nil)))
+                          (em-fields cx smd sm (emit-order (enccx-det cx) sm) sk s1 (put-v32 sb2 vsz)))))
+                     (_ (em-fields cx md clr nil nil s1 sb2))))))))))
       (bind ((num i64) (sl (? PbSlot))) (emit-step m (car nums))
         (let ((fd (field-at md num)) (rest (cdr nums)))
           (if (or (null fd) (null sl))
@@ -1388,13 +1437,19 @@
             (let ((kind (pbfielddef-kind fd)) (lab (pbfielddef-label fd)) (v (pbslot-val sl)))
               (cond
                 ((and (fx= lab 2) (fx= kind 11))
-                 (let* ((nk (drop-kids kids (pbslot-n sl)))
-                        (s1 (if (and (null rest) (null (pbmsg-unknown m))) stk (cons (EWFields md m rest nk) stk))))
-                   (em-work cx (EWMsgs fd (reverse (pbslot-items sl)) kids) s1 sb)))
+                 (let ((xs (reverse (pbslot-items sl))))
+                   (if (null xs) (em-fields cx md m rest kids stk sb)
+                     (let* ((nk (drop-kids kids (pbslot-n sl)))
+                            (s1 (if (and (null rest) (null (pbmsg-unknown m))) stk (cons (EWFields md m rest nk) stk))))
+                       (em-fields cx md (if (null (pbmsg-unknown m)) m (empty-msg "")) nil nil (cons (EWMsgs fd xs kids) s1) sb)))))
                 ((fx= lab 3)
-                 (let* ((nk (if (fx= kind 11) (drop-kids kids (pbmapdata-n (mapdata-of v))) kids))
-                        (s1 (if (and (null rest) (null (pbmsg-unknown m))) stk (cons (EWFields md m rest nk) stk))))
-                   (em-work cx (EWEnts fd (entry-order (enccx-det cx) (mapdata-of v)) kids) s1 sb)))
+                 (let ((es (entry-order (enccx-det cx) (mapdata-of v))))
+                   (cond
+                     ((null es) (em-fields cx md m rest kids stk sb))
+                     ((not (fx= kind 11)) (em-fields cx md m rest kids stk (em-scalar-ents fd es sb)))
+                     (t (let* ((nk (drop-kids kids (pbmapdata-n (mapdata-of v))))
+                               (s1 (if (and (null rest) (null (pbmsg-unknown m))) stk (cons (EWFields md m rest nk) stk))))
+                          (em-fields cx md (if (null (pbmsg-unknown m)) m (empty-msg "")) nil nil (cons (EWEnts fd es kids) s1) sb))))))
                 ((and (fx= kind 11) (not (null v)))
                  (let ((smd (find-msg (enccx-schema cx) (pbfielddef-type-name fd))))
                    (match v
@@ -1411,53 +1466,9 @@
                      (_ (em-fields cx md m rest (drop-kids kids 1) stk sb)))))
                 (t (em-fields cx md m rest kids stk (em-scalar-field fd sl sb))))))))))
 
-  ;; Strictly self-tail-recursive protobuf emitter trampoline (O(1) stack on Wasm32 --wasm-no-tail-call).
-  (def- em-work ((cx EncCx) (w EmW) (stk (list EmW)) (sb !strbuf)) -> !strbuf
-    (match w
-      ((EWMsg md m kids) (em-fields cx md m (emit-order (enccx-det cx) m) kids stk sb))
-      ((EWFields md m nums kids) (em-fields cx md m nums kids stk sb))
-      ((EWMsgs fd xs kids)
-       (if (null xs)
-         (if (null stk) sb (em-work cx (car stk) (cdr stk) sb))
-         (let ((smd (find-msg (enccx-schema cx) (pbfielddef-type-name fd)))
-               (tl (cdr xs)) (nk (if (enccx-tree cx) (cdr kids) kids))
-               ((sb1 !strbuf) (put-tag-fast sb (pbfielddef-num fd) 2)))
-           (match (car xs)
-             ((PbMsgV sm)
-              (if (null smd)
-                (em-work cx (EWMsgs fd tl nk) stk sb1)
-                (let* ((tree? (enccx-tree cx))
-                       (sz (if tree? (size-of (car kids)) (msg-size sm)))
-                       (sk (if tree? (kids-of (car kids)) nil))
-                       (s1 (if (null tl) stk (cons (EWMsgs fd tl nk) stk))))
-                  (em-fields cx smd sm (emit-order (enccx-det cx) sm) sk s1 (put-v32 sb1 sz)))))
-             (_ (em-work cx (EWMsgs fd tl nk) stk sb1))))))
-      ((EWEnts fd es kids)
-       (if (null es)
-         (if (null stk) sb (em-work cx (car stk) (cdr stk) sb))
-         (let* ((e (car es)) (kk (pbfielddef-key-kind fd)) (vk (pbfielddef-kind fd))
-                (k (pbentry-key e)) (v (pbentry-val e)) (num (pbfielddef-num fd))
-                (ksz (fx+ (tag-size 1 (kind-wire kk)) (val-size kk k))))
-           (if (fx= vk 11)
-             (let* ((vsz (sub-size cx v kids))
-                    (body (fx+ ksz (fx+ (tag-size 2 2) (fx+ (vsize32 vsz) vsz))))
-                    (smd (find-msg (enccx-schema cx) (pbfielddef-type-name fd)))
-                    (next (EWEnts fd (cdr es) (if (enccx-tree cx) (cdr kids) kids)))
-                    ((sb1 !strbuf) (put-tag-fast (put-val kk k (put-tag-fast (put-v32 (put-tag-fast sb num 2) body) 1 (kind-wire kk))) 2 2)))
-               (match v
-                 ((PbMsgV sm)
-                  (if (null smd)
-                    (em-work cx next stk sb1)
-                    (let ((sk (if (enccx-tree cx) (kids-of (car kids)) nil)))
-                      (em-work cx (EWMsg smd sm sk) (cons next stk) (put-v32 sb1 vsz)))))
-                 (_ (em-work cx next stk sb1))))
-             (let ((body (fx+ ksz (fx+ (tag-size 2 (kind-wire vk)) (val-size vk v)))))
-               (em-work cx (EWEnts fd (cdr es) kids) stk
-                        (put-val vk v (put-tag-fast (put-val kk k (put-tag-fast (put-v32 (put-tag-fast sb num 2) body) 1 (kind-wire kk))) 2 (kind-wire vk)))))))))))
-
   ;; Emits message m with the size trees of its nested messages in O(1) stack.
   (def- em-msg ((cx EncCx) (md PbMsgDef) (m PbMsg) (kids (list SzT)) (sb !strbuf)) -> !strbuf
-    (em-work cx (EWMsg md m kids) nil sb))
+    (em-fields cx md m (emit-order (enccx-det cx) m) kids nil sb))
 
   ;; kids without its first k trees.
   (def- drop-kids ((kids (list SzT)) (k i64)) -> (list SzT)

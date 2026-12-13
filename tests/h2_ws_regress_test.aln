@@ -957,6 +957,60 @@
       (ck "ws: control valid close 1000 + ASCII UTF-8 reason accepted"
           (funcall close-ok (funcall mk-close 1000 "bye"))))))
 
+;; Fills a deterministic byte pattern in u8-vec v[i..n) for WebSocket u8-vec codec regressions.
+(def- ws-pat-fill ((i i64) (n i64) (st i64) (v !u8-vec)) -> !u8-vec
+  (if (fx>= i n) v
+    (let ((s2 (fxand (fx+ (fx* st 1103515245) 12345) 2147483647)))
+      (ws-pat-fill (fx+ i 1) n s2 (u8-vec-set v i (fxand (fxshr s2 8) 255))))))
+
+;; Checks ws-frame-write-u8 + ws-frame-parse-header-u8 + ws-mask-u8 exact parity against ws-frame-encode for sizes ns.
+(def- ws-u8-sizes-ok ((ns (list i64)) (k i64) (lim ws/WsLimits)) -> bool
+  (if (null ns) t
+    (let* ((n (car ns))
+           (src (ws-pat-fill 0 n (fx+ 31 n) (u8-vec-make n 0)))
+           (sstr (bytes-from-tvec src 0 n))
+           (hl (fx+ 6 (cond ((fx< n 126) 0) ((fx< n 65536) 2) (t 8))))
+           ((dst0 !u8-vec) (u8-vec-make (fx+ hl (fx+ n 12)) 170))
+           (wire (ws/ws-frame-write-u8 dst0 5 t 0 2 src 0 n k))
+           (want (ws/ws-frame-encode t 0 2 sstr (bytes-u32 (fxand k 4294967295))))
+           (got (bytes-from-tvec wire 5 (fx+ hl n))))
+      (bind ((st i64) (p i64) (pn i64) (nxt i64)) (ws/ws-frame-parse-header-u8 wire 5 lim)
+        (let (((plain !u8-vec) (ws/ws-mask-u8 (u8-vec-make n 0) 0 wire p pn (u8-vec-u32-at wire (fx- p 4)))))
+          (and (equal got want) (fx>= st 0) (fx= pn n) (fx= nxt (fx+ 5 (fx+ hl n)))
+               (u8-vec-eq-range plain 0 src 0 n)
+               (fx= (u8-vec-ref wire 4) 170) (fx= (u8-vec-ref wire (fx+ 5 (fx+ hl n))) 170)
+               (ws-u8-sizes-ok (cdr ns) k lim)))))))
+
+;; Regressions for ws-frame-write-u8 61-bit wrap guard, allowed-rsv bit-3 FIN leak, direct !u8-vec SWAR, and h2-parse-span-other header bounds.
+(def- t-ws-u8-hardening ((tl Tally)) -> Tally
+  (let* ((i61max 1152921504606846975)
+         (src (ws-pat-fill 0 16 42 (u8-vec-make 16 0)))
+         ((d0 !u8-vec) (u8-vec-make 4 99))
+         (d1 (ws/ws-frame-write-u8 d0 0 t 0 2 src i61max -5 12345))
+         ((d2 !u8-vec) (u8-vec-make 4 99))
+         (d3 (ws/ws-frame-write-u8 d2 i61max t 0 2 src 0 1 12345))
+         (raw-rsv8 (ws/make-wslimits 1024 1024 16 t nil 8 1024))
+         (f-hi (ws/ws-frame-encode t 0 2 "hi" "ABCD"))
+         (lim (ws/ws-limits-default)))
+    (->> tl
+      (ck "repro: ws-frame-write-u8 guards 61-bit start=I61_MAX end=-5 wrap without OOB"
+          (and (fx= (u8-vec-len d1) 4) (fx= (u8-vec-ref d1 0) 99)
+               (fx= (u8-vec-len d3) 4) (fx= (u8-vec-ref d3 0) 99)))
+      (ck "repro: header-error masks allowed-rsv to 3 bits so make-wslimits rsv=8 accepts FIN=1"
+          (bind ((st i64) (_p i64) (n i64) (_nx i64)) (ws/ws-frame-parse-header f-hi 0 raw-rsv8)
+            (and (fx>= st 0) (fx= n 2))))
+      (ck "repro: h2-parse-span-other rejects negative ty/fl/sid with ConnErr INTERNAL_ERROR"
+          (and (bind ((tag i64) (_s i64) (_p i64) (_l i64) (c i64) (_n i64)) (fr/h2-parse-span-other "12345678" 0 8 6 -1 0 8)
+                 (and (fx= tag -3) (fx= c 2)))
+               (bind ((tag i64) (_s i64) (_p i64) (_l i64) (c i64) (_n i64)) (fr/h2-parse-span-other "12345678" 0 8 -1 0 0 8)
+                 (and (fx= tag -3) (fx= c 2)))
+               (bind ((tag i64) (_s i64) (_p i64) (_l i64) (c i64) (_n i64)) (fr/h2-parse-span-other "12345678" 0 8 6 0 -1 8)
+                 (and (fx= tag -3) (fx= c 2)))))
+      (ck "ws-frame-write-u8 / ws-mask-u8 / ws-frame-parse-header-u8 match ws-frame-encode at boundary lengths and high-bit keys"
+          (and (ws-u8-sizes-ok (list 0 1 7 8 31 32 33 55 56 57 58 125 126 65536) 4294967295 lim)
+               (ws-u8-sizes-ok (list 0 7 32 57 127) 2147483648 lim)
+               (ws-u8-sizes-ok (list 0 7 32 57) 0 lim))))))
+
 ;; Runs every group and returns ALL_TESTS_PASSED with the check count, or raises with the failures.
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil)
@@ -978,7 +1032,8 @@
               (t-wasm32-o1-stack)
               (t-cl-overflow-guard)
               (t-h2-span-and-into)
-              (t-hpack-huff-and-ws-edge))))
+              (t-hpack-huff-and-ws-edge)
+              (t-ws-u8-hardening))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED (" (str (tally-n tl)) " checks)")
       (error (cat "h2_ws_regress_test failed (" (str (len (tally-fails tl))) "/" (str (tally-n tl)) "):\n"

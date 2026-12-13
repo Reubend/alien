@@ -524,25 +524,27 @@
 
   ;; Writes one minimal RFC 6455 masked frame carrying src[start..end) with 32-bit LE key k directly into dst[doff..).
   (def ws-frame-write-u8 ((dst !u8-vec) (doff i64) (fin bool) (rsv i64) (op i64) (src u8-vec) (start i64) (end i64) (k i64)) -> !u8-vec
-    (let* ((n (fx- end start))
-           (hl (fx+ 6 (cond ((fx< n 126) 0) ((fx< n 65536) 2) (t 8)))))
-      (if (or (fx< start 0) (fx< n 0) (fx> end (u8-vec-len src)) (fx< doff 0) (fx> (fx+ hl n) (fx- (u8-vec-len dst) doff)))
-        dst
-        (let* ((b0 (fxor (fxor (if fin 128 0) (fxshl (fxand rsv 7) 4)) (fxand op 15)))
-               (ku (fxand k 4294967295))
-               ((d1 !u8-vec)
-                (cond
-                  ((fx< n 126) (u8-vec-set-u16 dst doff (fxor b0 (fxshl (fxor 128 n) 8))))
-                  ((fx< n 65536)
-                   (u8-vec-set-u32 dst doff (fxor (fxor b0 (fxshl 254 8))
-                                                  (fxor (fxshl (fxshr n 8) 16) (fxshl (fxand n 255) 24)))))
-                  (t (u8-vec-set-u32
-                       (u8-vec-set-u32 (u8-vec-set-u16 dst doff (fxor b0 (fxshl 255 8))) (fx+ doff 2) 0)
-                       (fx+ doff 6)
-                       (fxor (fxor (fxshl (fxand n 255) 24) (fxshl (fxand (fxshr n 8) 255) 16))
-                             (fxor (fxshl (fxand (fxshr n 16) 255) 8) (fxand (fxshr n 24) 255)))))))
-               ((d2 !u8-vec) (u8-vec-set-u32 d1 (fx+ doff (fx- hl 4)) ku)))
-          (ws-mask-u8 d2 (fx+ doff hl) src start n ku)))))
+    (if (or (fx< start 0) (fx< end start) (fx> end (u8-vec-len src)) (fx< doff 0) (fx> doff (u8-vec-len dst)))
+      dst
+      (let* ((n (fx- end start))
+             (hl (fx+ 6 (cond ((fx< n 126) 0) ((fx< n 65536) 2) (t 8)))))
+        (if (fx> (fx+ hl n) (fx- (u8-vec-len dst) doff))
+          dst
+          (let* ((b0 (fxor (fxor (if fin 128 0) (fxshl (fxand rsv 7) 4)) (fxand op 15)))
+                 (ku (fxand k 4294967295))
+                 ((d1 !u8-vec)
+                  (cond
+                    ((fx< n 126) (u8-vec-set-u16 dst doff (fxor b0 (fxshl (fxor 128 n) 8))))
+                    ((fx< n 65536)
+                     (u8-vec-set-u32 dst doff (fxor (fxor b0 (fxshl 254 8))
+                                                    (fxor (fxshl (fxshr n 8) 16) (fxshl (fxand n 255) 24)))))
+                    (t (u8-vec-set-u32
+                         (u8-vec-set-u32 (u8-vec-set-u16 dst doff (fxor b0 (fxshl 255 8))) (fx+ doff 2) 0)
+                         (fx+ doff 6)
+                         (fxor (fxor (fxshl (fxand n 255) 24) (fxshl (fxand (fxshr n 8) 255) 16))
+                               (fxor (fxshl (fxand (fxshr n 16) 255) 8) (fxand (fxshr n 24) 255)))))))
+                 ((d2 !u8-vec) (u8-vec-set-u32 d1 (fx+ doff (fx- hl 4)) ku)))
+            (ws-mask-u8 d2 (fx+ doff hl) src start n ku))))))
 
   ;; Validates the RFC 6455 header at off of u8-vec buf under lim with zero allocations. Returns (values status p n next):
   ;; status >= 0 is packed header (fin<<8 | rsv<<4 | op | masked<<9), payload at buf[p..p+n), next = p+n;
@@ -661,7 +663,7 @@
     (let ((op (fxand b0 15))
           (masked (fx>= b1 128)))
       (cond
-        ((not (fx= (fxand (fxshr b0 4) (fxxor 7 (wslimits-allowed-rsv lim))) 0)) "reserved bits set")
+        ((not (fx= (fxand (fxand (fxshr b0 4) 7) (fxxor 7 (fxand (wslimits-allowed-rsv lim) 7))) 0)) "reserved bits set")
         ((or (and (fx> op 2) (fx< op 8)) (fx> op 10)) (cat "reserved opcode " (str op)))
         ((and (fx>= op 8) (fx< b0 128)) "fragmented control frame")
         ((and (fx>= op 8) (fx> (fxand b1 127) 125)) "control frame payload longer than 125 octets")

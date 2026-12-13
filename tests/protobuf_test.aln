@@ -1437,6 +1437,66 @@ message Outer { message Mid { message In { int32 x = 1; } In in = 1; } Mid mid =
          (ck "trailing msg map + unknown preserves sibling (msg & det)"
              (check-unk-roundtrip sc "Outer" w-map-m 7 1)))))))
 
+;; Builds n repeated submessage wire records (field 1 len=2 { field 1 = 1 }) for O(1)-stack emitter regression.
+(def- rep-sub-wire ((n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-sub-wire (fx- n 1) (strbuf-push-u32! sb 17302026))))
+
+;; Builds n map<int32, int32> wire records (field 1: key=i, val=i) for O(1)-stack map decoder/emitter regression.
+(def- map-int-wire ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb)
+    (let* ((kb (pb/pb-encode-varint (pb/pb-u64-from-i64 i)))
+           (ent (cat (bytes-byte 8) kb (bytes-byte 16) kb)))
+      (map-int-wire (fx+ i 1) n (strbuf-push-str! (strbuf-push-byte! (strbuf-push-byte! sb 10) (len ent)) ent)))))
+
+;; Builds n map<int32, Leaf> wire records (field 1: key=i, val=Leaf{x=1}) for O(1)-stack msg-map regression.
+(def- map-sub-wire ((i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb)
+    (let* ((kb (pb/pb-encode-varint (pb/pb-u64-from-i64 i)))
+           (ent (cat (bytes-byte 8) kb (bytes-byte 18) (bytes-byte 2) (bytes-byte 8) (bytes-byte 1))))
+      (map-sub-wire (fx+ i 1) n (strbuf-push-str! (strbuf-push-byte! (strbuf-push-byte! sb 10) (len ent)) ent)))))
+
+;; Verifies O(1)-stack Wasm32 --wasm-no-tail-call --wasm-compact safety for large repeated submessages and maps.
+(def- t-wasm-o1-stack-maps-rsub ((tl Tally)) -> Tally
+  (match (pb/pb-schema-parse
+           "syntax = \"proto3\";
+            message Leaf { int32 x = 1; }
+            message RepSub { repeated Leaf items = 1; }
+            message MapInt { map<int32, int32> m = 1; }
+            message MapSub { map<int32, Leaf> m = 1; }")
+    ((res/Err _) (ck "wasm-o1-stack map/rsub schema parses" nil tl))
+    ((res/Ok sc)
+     (let ((w-rsub (rep-sub-wire 3000 (strbuf-new 12000)))
+           (w-mint (map-int-wire 0 3000 (strbuf-new 24000)))
+           (w-msub (map-sub-wire 0 1500 (strbuf-new 18000))))
+       (->> tl
+         (ck "3000 repeated submsgs decode+merge+encode stay O(1)-stack on Wasm32 --wasm-no-tail-call"
+             (match (pb/pb-msg-new sc "RepSub")
+               ((res/Ok m0)
+                (match (pb/pb-merge-from-bytes sc m0 w-rsub)
+                  ((res/Ok m)
+                   (and (match (pb/pb-encode-msg sc m) ((res/Ok b) (equal b w-rsub)) (_ nil))
+                        (match (pb/pb-encode-deterministic sc m) ((res/Ok b) (equal b w-rsub)) (_ nil))))
+                  (_ nil)))
+               (_ nil)))
+         (ck "3000 map<int32,int32> entries decode+merge+encode stay O(1)-stack on Wasm32 --wasm-no-tail-call"
+             (match (pb/pb-msg-new sc "MapInt")
+               ((res/Ok m0)
+                (match (pb/pb-merge-from-bytes sc m0 w-mint)
+                  ((res/Ok m)
+                   (and (match (pb/pb-encode-msg sc m) ((res/Ok b) (fx= (len b) (pb/pb-msg-size m))) (_ nil))
+                        (match (pb/pb-encode-deterministic sc m) ((res/Ok b) (fx= (len b) (pb/pb-msg-size m))) (_ nil))))
+                  (_ nil)))
+               (_ nil)))
+         (ck "1500 map<int32,Leaf> entries decode+merge+encode stay O(1)-stack on Wasm32 --wasm-no-tail-call"
+             (match (pb/pb-msg-new sc "MapSub")
+               ((res/Ok m0)
+                (match (pb/pb-merge-from-bytes sc m0 w-msub)
+                  ((res/Ok m)
+                   (and (match (pb/pb-encode-msg sc m) ((res/Ok b) (fx= (len b) (pb/pb-msg-size m))) (_ nil))
+                        (match (pb/pb-encode-deterministic sc m) ((res/Ok b) (fx= (len b) (pb/pb-msg-size m))) (_ nil))))
+                  (_ nil)))
+               (_ nil))))))))
+
 ;; ---------------------------------------------------------------------------
 ;; Entry point
 ;; ---------------------------------------------------------------------------
@@ -1473,7 +1533,8 @@ message Outer { message Mid { message In { int32 x = 1; } In in = 1; } Mid mid =
                        (t-size-walk s all)
                        (t-tape-regressions)
                        (t-wasm-o1-stack)
-                       (t-trailing-unknown))))
+                       (t-trailing-unknown)
+                       (t-wasm-o1-stack-maps-rsub))))
              (if (null (tally-fails tl))
                (cat "ALL_TESTS_PASSED (" (str (tally-n tl)) " checks)")
                (error (cat "protobuf_test failed (" (str (length (tally-fails tl))) "/" (str (tally-n tl)) "):\n"
