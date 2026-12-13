@@ -711,60 +711,71 @@
     (let* ((media (rect-of d (inh-media h) (vec 0.0 0.0 612.0 792.0))) (crop (rect-of d (inh-crop h) media)))
       (make-page idx num node media crop (po/obj-int (resolve-dict d (inh-rot h)) 0) (resolve-dict d (inh-res h)))))
 
-  ;; One pending tree node: the reference (or direct object), its number (-1 when direct), inherited attributes and
-  ;; depth.
-  (struct Work (obj po/Obj) (num i64) (inh Inh) (depth i64))
+  ;; One pending /Kids vector cursor: the array of references (or direct objects), the next index to visit, inherited
+  ;; attributes and depth. Storing the cursor avoids eagerly pushing thousands of Work structs onto the list.
+  (struct Work (xs (vec po/Obj)) (idx i64) (inh Inh) (depth i64))
 
-  ;; Pushes the kids of a node (in order) in front of the work list.
-  (def- push-kids ((kids (vec po/Obj)) (i i64) (h Inh) (depth i64) (rest (list Work))) -> (list Work)
-    (if (fx< i 0) rest
-      (let ((k (at kids i)))
-        (push-kids kids (fx- i 1) h depth
-                   (cons (make-work k (match k ((po/PRef n _) n) (_ -1)) h depth) rest)))))
-
-  ;; Iterative depth-first walk of the page tree (no recursion, so depth is bounded only by the limits); a node
-  ;; reached twice is a cycle and fails the walk.
-  (def- walk ((d Doc) (ws (list Work)) (seen (map i64 bool)) (acc (list Page)) (count i64) (steps i64)) -> (r/Result (list Page) str)
+  ;; Iterative depth-first walk of the page tree (no recursion, so depth is bounded only by the limits); a node or
+  ;; /Kids array reached twice is a cycle and fails the walk (seen maps visited node refs to 1 and /Kids array refs
+  ;; to 2, so repeated /Kids references fail before re-parsing the shared array).
+  (def- walk ((d Doc) (ws (list Work)) (seen (map i64 i64)) (acc (list Page)) (count i64) (steps i64)) -> (r/Result (list Page) str)
     (if (null ws)
       (r/Ok (reverse acc))
       (let* ((w (car ws))
-             (num (work-num w))
-             (lim (doc-limits d)))
-        (cond
-          ((fx> steps (fx+ (fx* 4 (po/limits-max-pages lim)) 1024)) (r/Err "pdf: page tree too large"))
-          ((and (fx>= num 0) (has seen num)) (r/Err "pdf: page tree cycle"))
-          ((fx> (work-depth w) 256) (r/Err "pdf: page tree too deep"))
-          (t
-           (let ((node (resolve-dict d (work-obj w)))
-                 (seen2 (if (fx>= num 0) (put seen num t) seen)))
-             (match node
-               ((po/PErr m) (r/Err m))
-               ((po/PDict _)
-                 (let* ((ty (po/dict-name node "Type" ""))
-                        (kids (dict-res d node "Kids"))
-                        (is-node (or (equal ty "Pages") (and (not (equal ty "Page")) (match kids ((po/PArr _) t) (_ nil)))))
-                        (h (inherit node (work-inh w))))
-                   (cond
-                     (is-node
-                      (let ((kref (match (po/dict-get-or-null node "Kids") ((po/PRef n _) n) (_ -1))))
-                        (cond
-                          ((and (fx>= kref 0) (has seen2 kref)) (r/Err "pdf: page tree cycle"))
-                          (t (match kids
-                               ((po/PArr xs)
-                                (if (fx> (fx+ steps (len xs)) (fx+ (fx* 4 (po/limits-max-pages lim)) 1024)) (r/Err "pdf: page tree too large")
-                                  (walk d (push-kids xs (fx- (len xs) 1) h (fx+ (work-depth w) 1) (cdr ws)) (if (fx>= kref 0) (put seen2 kref t) seen2) acc count
-                                        (fx+ steps (len xs)))))
-                               (_ (walk d (cdr ws) seen2 acc count (fx+ steps 1))))))))
-                     ((fx>= count (po/limits-max-pages lim))
-                      (r/Err "pdf: too many pages"))
-                     (t
-                      (walk d (cdr ws) seen2 (cons (make-leaf d count num node h) acc) (fx+ count 1) (fx+ steps 1))))))
-               (_ (walk d (cdr ws) seen2 acc count (fx+ steps 1))))))))))
+             (xs (work-xs w))
+             (idx (work-idx w)))
+        (if (fx>= idx (len xs))
+          (walk d (cdr ws) seen acc count steps)
+          (let* ((obj (at xs idx))
+                 (num (match obj ((po/PRef n _) n) (_ -1)))
+                 (ws1 (if (fx< (fx+ idx 1) (len xs))
+                        (cons (make-work xs (fx+ idx 1) (work-inh w) (work-depth w)) (cdr ws))
+                        (cdr ws)))
+                 (lim (doc-limits d)))
+            (cond
+              ((fx> steps (fx+ (fx* 4 (po/limits-max-pages lim)) 1024)) (r/Err "pdf: page tree too large"))
+              ((and (fx>= num 0) (has seen num)) (r/Err "pdf: page tree cycle"))
+              ((fx> (work-depth w) 256) (r/Err "pdf: page tree too deep"))
+              (t
+               (let ((node (resolve-dict d obj))
+                     (seen2 (if (fx>= num 0) (put seen num 1) seen)))
+                 (match node
+                   ((po/PErr m) (r/Err m))
+                   ((po/PDict _)
+                     (let* ((ty (po/dict-name node "Type" ""))
+                            (is-pages (equal ty "Pages"))
+                            (is-page (equal ty "Page"))
+                            (kraw (if is-page (po/PNull) (po/dict-get-or-null node "Kids")))
+                            (kref (match kraw ((po/PRef n _) n) (_ -1))))
+                       (if (and (fx>= kref 0) (or (and is-pages (has seen2 kref)) (and (not is-page) (fx= (get-or seen2 kref 0) 2))))
+                         (r/Err "pdf: page tree cycle")
+                         (let* ((kids (if is-page (po/PNull) (resolve d kraw)))
+                                (is-node (or is-pages (and (not is-page) (match kids ((po/PArr _) t) (_ nil)))))
+                                (h (inherit node (work-inh w))))
+                           (cond
+                             (is-node
+                              (cond
+                                ((and (fx>= kref 0) (has seen2 kref)) (r/Err "pdf: page tree cycle"))
+                                (t (match kids
+                                     ((po/PArr kxs)
+                                      (if (fx> (fx+ steps (len kxs)) (fx+ (fx* 4 (po/limits-max-pages lim)) 1024))
+                                        (r/Err "pdf: page tree too large")
+                                        (let ((ws2 (if (fx> (len kxs) 0)
+                                                     (cons (make-work kxs 0 h (fx+ (work-depth w) 1)) ws1)
+                                                     ws1)))
+                                          (walk d ws2 (if (fx>= kref 0) (put seen2 kref 2) seen2) acc count
+                                                (fx+ steps (len kxs))))))
+                                     (_ (walk d ws1 seen2 acc count (fx+ steps 1)))))))
+                             ((fx>= count (po/limits-max-pages lim))
+                              (r/Err "pdf: too many pages"))
+                             (t
+                              (walk d ws1 seen2 (cons (make-leaf d count num node h) acc) (fx+ count 1) (fx+ steps 1))))))))
+                   (_ (walk d ws1 seen2 acc count (fx+ steps 1))))))))))))
 
   ;; All pages in document order.
   (def pages ((d Doc)) -> (r/Result (vec Page) str)
     (let ((root (po/dict-get-or-null (catalog d) "Pages")))
-      (match (walk d (list (make-work root (match root ((po/PRef n _) n) (_ -1)) (make-inh (po/PNull) (po/PNull) (po/PNull) (po/PNull)) 0))
+      (match (walk d (list (make-work (vec root) 0 (make-inh (po/PNull) (po/PNull) (po/PNull) (po/PNull)) 0))
                    (map) nil 0 0)
         ((r/Ok ps) (r/Ok (apply vec ps)))
         ((r/Err e) (r/Err e)))))
