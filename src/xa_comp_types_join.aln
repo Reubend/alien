@@ -8,6 +8,13 @@
     (xa-gtyp-mk-or-in (list d1 d2) subst)
     "__unk__"))
 
+;; True when two `"fn"` types should route through `xa-gtyp-join-fn`: always for matching arities, and under
+;; `--strict-types` for mismatched arities so incompatible joins fail closed instead of erasing to `any`.
+(def- xa-gtyp-join-fn-ok-p (d1 d2 subst)
+  (and (pairp d1) (pairp d2) (equal (car d1) "fn") (equal (car d2) "fn")
+    (or (equal (xa-list-len (nth 1 d1)) (xa-list-len (nth 1 d2)))
+      (xa-gtyp-subst-strict-p subst))))
+
 ;; Explicit-stack gradual join of two types (bounded by 4x `xa-gtyp-size-lim` visited nodes): widens `(any, T)` to `any`,
 ;; preserves explicit `(? T)`, joins `"nil"` via `xa-gtyp-join-nil-with`, joins `"values"`, `"g"`, `"fn"` and same-length
 ;; heterogeneous vector literal slots element-wise, unifies `"uv"`s, rejects two differing nominal effect arguments outright
@@ -118,8 +125,7 @@
             (equal (nth 1 d1) "pair") (equal (xa-list-len (nth 2 d1)) 2)
             (equal (nth 1 d2) "list") (equal (xa-list-len (nth 2 d2)) 1))
        (xa-gtyp-join-eval d1 (list "g" "pair" (list (car (nth 2 d2)) d2)) kstk dyn n1 strict-p))
-      ((and (pairp d1) (pairp d2) (equal (car d1) "fn") (equal (car d2) "fn")
-            (equal (xa-list-len (nth 1 d1)) (xa-list-len (nth 1 d2))))
+      ((xa-gtyp-join-fn-ok-p d1 d2 subst)
        (xa-gtyp-join-fn d1 d2 subst kstk dyn n1 strict-p))
       ((and (stringp d2) (pairp d1) (or (equal (car d1) "g") (equal (car d1) "m")) (xa-gtyp-gradual-compat-p d1 d2))
        (xa-gtyp-join-cont

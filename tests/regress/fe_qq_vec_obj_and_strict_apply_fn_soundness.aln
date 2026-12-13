@@ -1,0 +1,153 @@
+;; regress: modes=o1,o2,gc64k,eval
+;; Cross-target regressions for:
+;; (1) raw `#(...)` vector scanning in `xa-air-hook-mask-walk` for `--out-obj` (x86-64, AArch64, Wasm32 --verify-ir),
+;; (2) `--strict-types` different-arity function joins and heterogeneous lists containing functions,
+;; (3) `--strict-types` `apply` spread checking on heterogeneous lists, unions of lists, nil vars, and wrong-arity pairs/lists.
+
+;; True when `needle` appears anywhere inside `hay`.
+(def- sqs-has ((hay str) (needle str)) -> bool
+  (fx>= (string-find hay needle 0) 0))
+
+;; Create a private temporary directory under `/tmp` for isolated compile probes.
+(def- sqs-mktemp () -> str !exec
+  (let* ((r (sys-exec (list "/bin/mktemp" "-d" "/tmp/alien_sqs_XXXXXX") ""))
+         (out (at r 1))
+         (n (len out)))
+    (if (and (fx> n 0) (fx= (byte out (fx- n 1)) 10)) (sub out 0 (fx- n 1)) out)))
+
+;; Remove a temporary directory recursively after probes complete.
+(def- sqs-rmrf ((d str)) -> bool !exec
+  (fx= (at (sys-exec (list "/bin/rm" "-rf" d) "") 0) 0))
+
+;; Run one `build/alien` invocation and return `(list rc combined-output)`.
+(def- sqs-run-alien ((args (list str))) -> (list any) !exec
+  (let ((r (sys-exec (cons "./build/alien" args) "")))
+    (list (at r 0) (cat (at r 1) (at r 2)))))
+
+;; Write `src` to `path` and verify `--strict-types` rejects it with `needle` in the diagnostic.
+(def- sqs-strict-rej ((dir str) (tag str) (src str) (needle str)) -> bool (!fs !exec)
+  (let* ((sp (cat dir "/" tag ".aln"))
+         (bp (cat dir "/" tag ".bin"))
+         (_w (write-file sp src))
+         (r (sqs-run-alien (list "--file" sp "--strict-types" "-O2" "--bin" bp))))
+    (and (not (fx= (car r) 0)) (sqs-has (cadr r) needle))))
+
+;; Write `src` to `path`, compile with `--strict-types -O2`, execute `main`, and verify `want` in output.
+(def- sqs-strict-ok ((dir str) (tag str) (src str) (want str)) -> bool (!fs !exec)
+  (let* ((sp (cat dir "/" tag ".aln"))
+         (bp (cat dir "/" tag ".bin"))
+         (_w (write-file sp src))
+         (r (sqs-run-alien (list "--file" sp "--strict-types" "-O2" "--bin" bp))))
+    (if (not (fx= (car r) 0))
+      nil
+      (let ((rr (sys-exec (list bp "--call" "main") "")))
+        (and (fx= (at rr 0) 0) (sqs-has (at rr 1) want))))))
+
+;; Compile quasiquoted-vector stdlib hook fixture to ELF, x86-64 `.o`, AArch64 `.o`, and Wasm32 `--verify-ir` `.wasm`.
+(def- sqs-check-qq-vec-obj ((dir str)) -> (list bool) (!fs !exec)
+  (let* ((sp (cat dir "/qqv.aln"))
+         (bx (cat dir "/qqv_x64"))
+         (ox (cat dir "/qqv_x64.o"))
+         (oa (cat dir "/qqv_a64.o"))
+         (ow (cat dir "/qqv.wasm"))
+         (src
+           (cat "(def main ()\n"
+                "  (let ((v1 `#(,@(list 1 2)))\n"
+                "        (v2 `#(,(pvec-empty)))\n"
+                "        (v3 `#(,(map-get-or (map) 'a 7)))\n"
+                "        (v4 `#(,(try-parse-lisp \"(+ 1 2)\"))))\n"
+                "    (list v1 (pvecp (vec-ref v2 0)) (vec-ref v3 0) (vec-ref v4 0))))\n"))
+         (_w (write-file sp src))
+         (rx (sqs-run-alien (list "--file" sp "-O2" "--verify-ir" "--bin" bx)))
+         (rxe (if (fx= (car rx) 0) (sys-exec (list bx "--call" "main") "") (vec 1 "" "")))
+         (rox (sqs-run-alien (list "--file" sp "-O2" "--out-obj" ox)))
+         (roa (sqs-run-alien (list "--file" sp "--target" "aarch64-linux" "-O2" "--out-obj" oa)))
+         (row (sqs-run-alien (list "--file" sp "--target" "wasm32-wasi" "-O2" "--verify-ir" "--out-obj" ow))))
+    (list (and (fx= (car rx) 0) (fx= (at rxe 0) 0) (sqs-has (at rxe 1) "(#(1 2) t 7 #(ok ((+ 1 2))))"))
+          (fx= (car rox) 0)
+          (fx= (car roa) 0)
+          (fx= (car row) 0))))
+
+;; Verify `--strict-types` rejects different-arity fn joins and heterogeneous fn lists while admitting sound controls.
+(def- sqs-check-fn-joins ((dir str)) -> (list bool) (!fs !exec)
+  (list
+    (sqs-strict-rej dir "fn_arity_if"
+      (cat "(def- hide ((x bool)) -> bool (car (list x)))\n"
+           "(def- f1 ((x i64)) -> i64 (fx+ x 1))\n"
+           "(def- f2 ((x i64) (y i64)) -> i64 (fx+ x y))\n"
+           "(def main () -> i64 (let ((g (if (hide nil) f1 f2))) (funcall g 10)))\n")
+      "Strict type error: branches join function types")
+    (sqs-strict-rej dir "fn_arity_xatry"
+      (cat "(def- hide ((x bool)) -> bool (car (list x)))\n"
+           "(def- f0 () -> i64 1)\n"
+           "(def- f1 ((x i64)) -> i64 x)\n"
+           "(def main () -> i64 (!try) (let* ((g (if (hide nil) f0 f1)) (r (xa-try g))) (if (eq (at r 0) 'ok) 1 0)))\n")
+      "Strict type error: branches join function types")
+    (sqs-strict-rej dir "fn_list_arity"
+      (cat "(def- f1 ((x i64)) -> i64 (fx+ x 1))\n"
+           "(def- f2 ((x i64) (y i64)) -> i64 (fx+ x y))\n"
+           "(def main () -> i64 (let ((xs (list f1 f2))) (funcall (cadr xs) 10)))\n")
+      "cannot call non-function")
+    (sqs-strict-rej dir "fn_list_incompat"
+      (cat "(def- f1 ((x i64)) -> i64 (fx+ x 1))\n"
+           "(def- f2 ((x str)) -> i64 (len x))\n"
+           "(def main () -> i64 (let ((xs (list f1 f2))) (funcall (car xs) \"boom\")))\n")
+      "cannot call non-function")
+    (sqs-strict-rej dir "fn_list_mix_ret"
+      (cat "(def- f1 ((x i64)) -> i64 (fx+ x 1))\n"
+           "(def main () -> str (let ((xs (list f1 42))) (car xs)))\n")
+      "expected str, got (or")
+    (sqs-strict-ok dir "fn_join_ok"
+      (cat "(def- hide ((x bool)) -> bool (car (list x)))\n"
+           "(def- f1 ((x i64)) -> i64 (fx+ x 1))\n"
+           "(def- f2 ((x i64)) -> i64 (fx+ x 2))\n"
+           "(def main () -> i64 (let ((g (if (hide t) f1 f2)) (xs (list f1 f2))) (fx+ (funcall g 10) (funcall (cadr xs) 20))))\n")
+      "33")))
+
+;; Verify `--strict-types` rejects unsound `apply` spreads (het lists, unions, nil, wrong-arity pairs/lists) and allows valid controls.
+(def- sqs-check-apply ((dir str)) -> (list bool) (!fs !exec)
+  (list
+    (sqs-strict-rej dir "ap_het_var"
+      "(def- f ((a i64) (b str)) -> i64 (fx+ a (len b)))\n(def main () -> i64 (let ((xs (list \"bad\" 9))) (apply f xs)))\n"
+      "argument to apply expected i64, got (or")
+    (sqs-strict-rej dir "ap_het_pfx"
+      "(def- f ((a i64) (b str) (c i64)) -> i64 (fx+ (fx+ a (len b)) c))\n(def main () -> i64 (let ((xs (list 1 \"bad\"))) (apply f 1 xs)))\n"
+      "argument to apply expected str, got (or")
+    (sqs-strict-rej dir "ap_or_list"
+      (cat "(def- hide ((x bool)) -> bool (car (list x)))\n"
+           "(def- f ((a i64)) -> i64 (fx+ a 1))\n"
+           "(def- run ((xs (or (list i64) (list str)))) -> i64 (apply f xs))\n"
+           "(def main () -> i64 (run (if (hide t) (list \"bad\") (list 1))))\n")
+      "argument to apply expected i64, got (or")
+    (sqs-strict-rej dir "ap_nil_var"
+      "(def- f ((a i64) (b str)) -> i64 (fx+ a (len b)))\n(def main () -> i64 (let ((xs nil)) (apply f xs)))\n"
+      "call to apply expects 2 arguments, got 0")
+    (sqs-strict-rej dir "ap_pair_short"
+      "(def- f ((a i64) (b str)) -> i64 (fx+ a (len b)))\n(def main () -> i64 (let ((xs (cons 1 nil))) (apply f xs)))\n"
+      "call to apply expects 2 arguments, got 1")
+    (sqs-strict-rej dir "ap_pair_long"
+      "(def- f ((a i64) (b str)) -> i64 (fx+ a (len b)))\n(def main () -> i64 (let ((xs (cons \"ok\" (cons 2 nil)))) (apply f 1 xs)))\n"
+      "call to apply expects 2 arguments, got 3")
+    (sqs-strict-rej dir "ap_poly_list_short"
+      "(def- (fst a b) ((x a) (y b)) -> a x)\n(def main () -> i64 (apply fst (list 1)))\n"
+      "call to apply expects 2 arguments, got 1")
+    (sqs-strict-rej dir "ap_poly_pair_short"
+      "(def- (fst a b) ((x a) (y b)) -> a x)\n(def main () -> i64 (apply fst (cons 1 nil)))\n"
+      "call to apply expects 2 arguments, got 1")
+    (sqs-strict-ok dir "ap_ok"
+      (cat "(def- f ((a i64) (b str)) -> i64 (fx+ a (len b)))\n"
+           "(def- g ((a i64) (b i64)) -> i64 (fx+ a b))\n"
+           "(def- (fst a b) ((x a) (y b)) -> a x)\n"
+           "(def main () -> i64\n"
+           "  (let ((ps (cons 10 (cons \"hi\" nil))) (ns (list 3 4)))\n"
+           "    (fx+ (fx+ (apply f ps) (apply g ns)) (apply fst (list 20 \"ok\")))))\n")
+      "39")))
+
+;; Entry point running all three regression groups and cleaning up the temp directory.
+(def main () (!fs !exec)
+  (let* ((dir (sqs-mktemp))
+         (r1 (sqs-check-qq-vec-obj dir))
+         (r2 (sqs-check-fn-joins dir))
+         (r3 (sqs-check-apply dir))
+         (_rm (sqs-rmrf dir)))
+    (list r1 r2 r3)))

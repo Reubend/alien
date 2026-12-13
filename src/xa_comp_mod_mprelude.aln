@@ -1716,11 +1716,12 @@
       ((and (fx>= (len sn) 7) (equal (sub sn 0 7) "xa-std-")) (fxor mask 64))
       (t mask))))
 
-;; Walk expanded forms until all requested hooks are found, caching each symbol's name-only bits in `memo`.
+;; Walk expanded forms (including raw `#(...)` vector literals) until all requested hooks are found, caching each symbol's name-only bits in `memo`.
 (def xa-air-hook-mask-walk (x stk mask want memo)
   (cond
     ((fx= (fxand mask want) want) mask)
     ((pairp x) (xa-air-hook-mask-walk (car x) (cons (cdr x) stk) mask want memo))
+    ((vecp x) (xa-air-hook-mask-walk (xa-qq-vec-to-list x (- (vec-len x) 1) nil) stk mask want memo))
     (t
      (let* ((hit (if (and (symbolp x) (not (null x))) (get memo x) 0))
             (bits (if (null hit) (xa-air-hook-mask-sym (str x) 0) hit)))
@@ -1734,10 +1735,9 @@
     0
     (xa-air-hook-mask-walk forms nil 0 (if no-std-hooks-p 96 117) (map))))
 
-;; Walks forms for a reference to `apply`, the only head whose variadic lowering can emit a runtime
-;; proper-list guard. Raw `#(...)` vectors are searched too: forms built as data (such as `xa-jit-call`
-;; input) reach this pre-check before vector literal normalization, and a quasiquoted vector template
-;; evaluates its unquoted elements.
+;; Walks forms (including raw `#(...)` vectors before normalization) for a reference to `apply`, the only head
+;; whose variadic lowering can emit a runtime proper-list guard; quasiquoted vector templates evaluate unquoted
+;; elements, so raw vectors are searched too.
 (def xa-air-has-apply-loop (stk)
   (if (null stk)
     nil

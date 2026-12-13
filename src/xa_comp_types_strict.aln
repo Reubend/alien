@@ -347,23 +347,29 @@
       ((equal rk "future") (list "g" "future" (list (if strict-p (xa-gtyp-tp-elem tp "#v") nil))))
       (t nil))))
 
-;; Join two same-arity function types `d1`/`d2`: meets parameters contravariantly, joins effects, and continues on returns.
+;; Join two function types `d1`/`d2`: rejects unequal arities under `--strict-types`, meets parameters contravariantly,
+;; joins effects, and continues on returns.
 (def xa-gtyp-join-fn (d1 d2 subst kstk dyn n1 strict-p)
   (let* ((p1 (nth 1 d1))
-         (p2 (nth 1 d2))
-         (je (xa-gtyp-join-eff (xa-gtyp-fn-eff d1) (xa-gtyp-fn-eff d2)))
-         (mp (xa-gtyp-meet-param-list p1 p2 dyn nil)))
-    (cond
-      ((not (null mp))
-       (xa-gtyp-join-eval (nth 2 d1) (nth 2 d2) (cons (list 2 (car mp) je) kstk) (cdr mp) n1 strict-p))
-      ;; No argument suits both functions: the gradual join is the bare `fn`, whose calls check no argument,
-      ;; which `--strict-types` forbids.
-      ((xa-gtyp-subst-strict-p subst)
-       (error
-         (cat "Strict type error: branches join function types "
-           (cat (xa-gtyp-fmt-eval d1 subst nil)
-             (cat " and " (cat (xa-gtyp-fmt-eval d2 subst nil) " whose parameter types admit no common argument"))))))
-      (t (xa-gtyp-join-cont (xa-gtyp-join-keep-neg "fn" d1 d2 subst) kstk dyn n1 strict-p)))))
+         (p2 (nth 1 d2)))
+    (if (not (equal (xa-list-len p1) (xa-list-len p2)))
+      (error
+        (cat "Strict type error: branches join function types "
+          (cat (xa-gtyp-fmt-eval d1 subst nil)
+            (cat " and " (cat (xa-gtyp-fmt-eval d2 subst nil) " with different arities")))))
+      (let* ((je (xa-gtyp-join-eff (xa-gtyp-fn-eff d1) (xa-gtyp-fn-eff d2)))
+             (mp (xa-gtyp-meet-param-list p1 p2 dyn nil)))
+        (cond
+          ((not (null mp))
+           (xa-gtyp-join-eval (nth 2 d1) (nth 2 d2) (cons (list 2 (car mp) je) kstk) (cdr mp) n1 strict-p))
+          ;; No argument suits both functions: the gradual join is the bare `fn`, whose calls check no argument,
+          ;; which `--strict-types` forbids.
+          ((xa-gtyp-subst-strict-p subst)
+           (error
+             (cat "Strict type error: branches join function types "
+               (cat (xa-gtyp-fmt-eval d1 subst nil)
+                 (cat " and " (cat (xa-gtyp-fmt-eval d2 subst nil) " whose parameter types admit no common argument"))))))
+          (t (xa-gtyp-join-cont (xa-gtyp-join-keep-neg "fn" d1 d2 subst) kstk dyn n1 strict-p)))))))
 
 ;; Explicit-stack verifier checking whether a concrete non-generic struct/ADT has only closed, pid-free,
 ;; function-free, future-free, effect-free field types across nested nominals so compiler-generated `<base>-p` can
@@ -1015,10 +1021,77 @@
        (xa-append-fast (reverse acc) (xa-gtyp-repeat-val rem-n (car (nth 2 d)) nil)))
       (t nil))))
 
-;; Reconstructs positional `(arg-types orig-exprs dyn' exact-p)` for `(apply fn prefix... tail)` against callee type
-;; `ft` when `tail` is `nil`, a literal `(list ...)`, a homogeneous `(list T)`, or a `(pair ...)` chain; falls back to
-;; `ft`'s parameter types (`exact-p = nil`) on unknown tail shapes so `xa-gtyp-chk-apply-claims` still binds open vars.
+;; Explicit-worklist extractor yielding `(elem-type . dyn')` for an `apply` spread tail across lists, heterogeneous
+;; lists, proper pair spines, nullable lists, and unions of lists; returns `(nil . dyn')` if any member has unknown elements.
+(def- xa-gtyp-apply-spread-loop (stk state dyn acc n)
+  (cond
+    ((null stk) (if (null acc) (cons nil dyn) (xa-gtyp-close-or-join (reverse acc) state dyn)))
+    ((<= n 0) (cons nil dyn))
+    (t
+     (let ((d (xa-gtyp-deref (car stk) (car dyn)))
+           (rem (cdr stk)))
+       (cond
+         ((equal d "nil") (xa-gtyp-apply-spread-loop rem state dyn acc (- n 1)))
+         ((and (pairp d) (equal (car d) "g") (equal (nth 1 d) "list") (equal (xa-list-len (nth 2 d)) 1))
+          (xa-gtyp-apply-spread-loop rem state dyn (cons (car (nth 2 d)) acc) (- n 1)))
+         ((and (pairp d) (equal (car d) "h") (equal (nth 1 d) "list"))
+          (let ((r (xa-gtyp-hlist-elem (xa-nth-safe 2 d) state dyn)))
+            (if (null (car r))
+              (cons nil (cdr r))
+              (xa-gtyp-apply-spread-loop rem state (cdr r) (cons (car r) acc) (- n 1)))))
+         ((and (pairp d) (equal (car d) "g") (equal (nth 1 d) "pair") (equal (xa-list-len (nth 2 d)) 2))
+          (let ((es (xa-gtyp-pair-elems d state (car dyn))))
+            (if (null (pairp es))
+              (cons nil dyn)
+              (xa-gtyp-apply-spread-loop rem state dyn (xa-rev-prepend es acc) (- n 1)))))
+         ((and (pairp d) (equal (car d) "?") (pairp (cdr d)))
+          (xa-gtyp-apply-spread-loop (cons (nth 1 d) rem) state dyn acc (- n 1)))
+         ((xa-gtyp-or-p d)
+          (xa-gtyp-apply-spread-loop (xa-rev-prepend (nth 1 d) rem) state dyn acc (- n 1)))
+         (t (cons nil dyn)))))))
+
+;; Returns `(list arg-types orig-exprs dyn)` when `rem-vals` has a statically known wrong arity for `want`, else `nil`.
+(def- xa-gtyp-apply-bad-arity (want rem-vals rem-orig env state dyn)
+  (if (null rem-vals)
+    nil
+    (let* ((sv (xa-gtyp-split-last rem-vals nil))
+           (pvals (car sv))
+           (lval (cdr sv))
+           (so (if (pairp rem-orig) (xa-gtyp-split-last rem-orig nil) (cons nil nil)))
+           (porig (car so))
+           (lorig (cdr so))
+           (npre (xa-list-len pvals))
+           (dlval (xa-gtyp-deref lval (car dyn))))
+      (cond
+        ((> npre want) (list pvals porig dyn))
+        ((or (null lorig) (equal dlval "nil")
+             (and (pairp lorig) (equal (car lorig) 'quote) (pairp (cdr lorig)) (null (nth 1 lorig))))
+         (if (equal npre want) nil (list pvals porig dyn)))
+        ((and (pairp lorig) (symbolp (car lorig))
+              (equal (xa-bi-name (str (car lorig))) "list")
+              (xa-gtyp-builtin-head-p (str (car lorig)) env state))
+         (let ((telems (cdr lorig)))
+           (if (equal (+ npre (xa-list-len telems)) want)
+             nil
+             (let ((er (xa-gtyp-eval-exprs telems env state dyn nil)))
+               (list (xa-append-fast pvals (car er)) (xa-append-fast porig telems) (cdr er))))))
+        ((and (pairp dlval) (equal (car dlval) "g") (equal (nth 1 dlval) "pair")
+              (equal (xa-list-len (nth 2 dlval)) 2))
+         (let ((spn (xa-gtyp-pair-spine dlval (car dyn) nil)))
+           (if (and (equal (cdr spn) "nil") (not (equal (+ npre (xa-list-len (car spn))) want)))
+             (list (xa-append-fast pvals (car spn)) nil dyn)
+             nil)))
+        (t nil)))))
+
+;; 6-arg entry point of `xa-gtyp-apply-args-opt` with `spread-p = nil` (for `strict-pid` and `vecn` callers).
 (def xa-gtyp-apply-args (ft rem-vals rem-orig env state dyn)
+  (xa-gtyp-apply-args-opt ft rem-vals rem-orig env state dyn nil))
+
+;; Reconstructs positional `(arg-types orig-exprs dyn' exact-p)` for `(apply fn prefix... tail)` against callee type
+;; `ft` when `tail` is `nil`, a literal `(list ...)`, a typed/heterogeneous/union list (when `spread-p` is set), or a
+;; `(pair ...)` chain; falls back to `ft`'s parameter types (`exact-p = nil`) on unknown tail shapes so
+;; `xa-gtyp-chk-apply-claims` still binds open vars.
+(def xa-gtyp-apply-args-opt (ft rem-vals rem-orig env state dyn spread-p)
   (let ((fps (nth 1 ft)))
     (if (null rem-vals)
       (list fps nil dyn nil)
@@ -1033,7 +1106,7 @@
              (npre (xa-list-len pvals))
              (dlval (xa-gtyp-deref lval (car dyn))))
         (cond
-          ((or (null lorig)
+          ((or (null lorig) (and sp spread-p (equal dlval "nil"))
                (and (pairp lorig) (equal (car lorig) 'quote) (pairp (cdr lorig)) (null (nth 1 lorig))))
            (if (or sp (equal npre want)) (list pvals porig dyn t) (list fps nil dyn nil)))
           ((and (pairp lorig) (symbolp (car lorig))
@@ -1054,9 +1127,31 @@
              (cond
                ((not (null peeled))
                 (list (xa-append-fast pvals peeled) nil dyn t))
+               ((and sp spread-p)
+                (let ((spn (xa-gtyp-pair-spine dlval (car dyn) nil)))
+                  (if (equal (cdr spn) "nil")
+                    (list (xa-append-fast pvals (car spn)) nil dyn t)
+                    (let ((sr (xa-gtyp-apply-spread-loop (list dlval) state dyn nil 64)))
+                      (cond
+                        ((not (null (car sr)))
+                         (list (xa-append-fast pvals (xa-gtyp-repeat-val (- want npre) (car sr) nil)) nil (cdr sr) t))
+                        ((> npre 0)
+                         (list (xa-append-fast pvals (xa-gtyp-drop-n npre fps)) nil (cdr sr) nil))
+                        (t (list fps nil (cdr sr) nil)))))))
                ((and (> npre 0) (<= npre want))
                 (list (xa-append-fast pvals (xa-gtyp-drop-n npre fps)) nil dyn nil))
                (t (list fps nil dyn nil)))))
+          ((and sp spread-p (<= npre want)
+                (or (and (pairp dlval) (equal (car dlval) "h") (equal (nth 1 dlval) "list"))
+                    (xa-gtyp-or-p dlval)
+                    (and (pairp dlval) (equal (car dlval) "?") (pairp (cdr dlval)))))
+           (let ((sr (xa-gtyp-apply-spread-loop (list dlval) state dyn nil 64)))
+             (cond
+               ((not (null (car sr)))
+                (list (xa-append-fast pvals (xa-gtyp-repeat-val (- want npre) (car sr) nil)) nil (cdr sr) t))
+               ((> npre 0)
+                (list (xa-append-fast pvals (xa-gtyp-drop-n npre fps)) nil (cdr sr) nil))
+               (t (list fps nil (cdr sr) nil)))))
           ((and (> npre 0) (<= npre want))
            (list (xa-append-fast pvals (xa-gtyp-drop-n npre fps)) nil dyn nil))
           ((and sp (> npre want))
@@ -1255,7 +1350,7 @@
                   (has-vn
                    (xa-vlu-apply-vn hn ft0 args_orig arg_vals env state dyn))
                   (strict-mono
-                   (let ((ap (xa-gtyp-apply-args ft0 (cdr arg_vals) rem-orig env state dyn)))
+                   (let ((ap (xa-gtyp-apply-args-opt ft0 (cdr arg_vals) rem-orig env state dyn t)))
                      (if (nth 3 ap)
                        (let* ((r0 (xa-gtyp-call-fn-type hn ft0 (nth 0 ap) (nth 1 ap) env state (nth 2 ap)))
                               (dyn1 (xa-gtyp-chk-apply-claims hn (cdr arg_vals) rem-orig (nth 1 ft0) env state (cdr r0))))
@@ -1263,8 +1358,13 @@
                        (let ((dyn1 (xa-gtyp-chk-apply-claims hn (cdr arg_vals) rem-orig (nth 1 ft0) env state (nth 2 ap))))
                          (xa-gtyp-call-fn-type hn ft0 (nth 0 ap) (nth 1 ap) env state dyn1)))))
                   (t
-                   (let ((dyn1 (xa-gtyp-chk-apply-claims hn (cdr arg_vals) rem-orig (nth 1 ft0) env state dyn)))
-                     (xa-gtyp-call-fn-type hn ft0 (nth 1 ft0) nil env state dyn1))))))
+                   (let ((bad (if (and sp (null has-vn) (null is-rest))
+                                (xa-gtyp-apply-bad-arity (xa-list-len (nth 1 ft0)) (cdr arg_vals) rem-orig env state dyn)
+                                nil)))
+                     (if (not (null bad))
+                       (xa-gtyp-call-fn-type hn ft0 (nth 0 bad) (nth 1 bad) env state (nth 2 bad))
+                       (let ((dyn1 (xa-gtyp-chk-apply-claims hn (cdr arg_vals) rem-orig (nth 1 ft0) env state dyn)))
+                         (xa-gtyp-call-fn-type hn ft0 (nth 1 ft0) nil env state dyn1))))))))
          (if (equal hn "spawn") (cons "pid" (cdr r)) r)))
       ((or (null ft0) (equal ft0 "fn") (equal ft0 "__err__") (and (pairp ft0) (equal (car ft0) "uv")))
        (let ((_tl (xa-gtyp-chk-apply-tail hn (cdr arg_vals) state (car dyn))))
