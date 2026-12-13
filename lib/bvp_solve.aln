@@ -379,102 +379,123 @@
   (def- solve-neg-res ((fac abd/AbdFactor) (eval lob/CollocEval) (lim abd/BvpLimits)) -> (r/Result f64-vec str)
     (abd/bvp-abd-solve fac (negate-vec (cert-eval-res eval)) lim))
 
-  ;; Armijo natural-monotonicity backtracking loop trying alpha = 1, 1/2, ..., 1/128.
-  (def- damp-loop ((ctx SolveCtx) (x f64-vec) (y f64-vec) (p f64-vec) (eval lob/CollocEval)
-                   (fac abd/AbdFactor) (dz f64-vec) (cost0 f64) (state-norm f64)
-                   (alpha f64) (try-idx i64) (jac-fresh bool) (reuse-cnt i64)
-                   (iter i64) (m i64) (k i64) (col-tol f64)) -> (r/Result NewtonOut str)
-    (let* ((n (solvectx-n ctx)) (lim (solvectx-limits ctx)) (yn (f64-vec-len y))
-           (bc-tol (solvectx-bc-tol ctx)) (tol (solvectx-tol ctx))
+  ;; Outcome of one Armijo backtracking sweep returned to newton-loop so both loops stay strictly self-tail-recursive.
+  (data DampStep
+    (DampDone (out NewtonOut))
+    (DampReuse (y f64-vec) (p f64-vec) (eval lob/CollocEval) (fac abd/AbdFactor) (dz f64-vec) (reuse i64))
+    (DampFresh (y f64-vec) (p f64-vec) (eval lob/CollocEval)))
+
+  ;; Evaluates whether trial (y-new, p-new, ev-new) with simplified step dz-sim converges or achieves Armijo decrease.
+  (def- damp-check-step ((ctx SolveCtx) (x f64-vec) (y-new f64-vec) (p-new f64-vec) (ev-new lob/CollocEval)
+                         (fac abd/AbdFactor) (dz-sim f64-vec) (cost0 f64) (alpha f64)
+                         (reuse-cnt i64) (iter i64) (m i64) (k i64) (col-tol f64)) -> (r/Option DampStep)
+    (let* ((n (solvectx-n ctx)) (yn (f64-vec-len y-new)) (bc-tol (solvectx-bc-tol ctx)) (tol (solvectx-tol ctx))
+           (cost1 (vec-norm2 dz-sim))
+           (sn-raw (max-f64 (vec-norm2 y-new) (vec-norm2 p-new)))
+           (sn-new (if (abd/bvp-finite? sn-raw) sn-raw
+                     (max-f64 (vec-max-abs y-new 0 yn 0.0) (vec-max-abs p-new 0 k 0.0))))
+           (c1-fin (abd/bvp-finite? cost1))
+           (step-small (and c1-fin (le-f64? cost1 (max-f64 1.0e-30 (f64* tol sn-new)))))
+           (ro-step (and c1-fin (f64= alpha 1.0) (le-f64? cost1 (f64* 1.0e-13 (max-f64 1.0e-30 sn-new)))))
+           (done-ok
+             (if (or step-small ro-step)
+               (let* ((rv (cert-eval-res ev-new)) (fm (cert-eval-fmid ev-new))
+                      (bc-ok (le-f64? (max-bc-err rv (fx* m n) (fx+ (fx* m n) (fx+ n k))) bc-tol)))
+                 (if bc-ok
+                   (let ((ce (max-colloc-err x rv fm 0 m n 0.0)))
+                     (or (and step-small (le-f64? ce col-tol)) (and ro-step (le-f64? ce tol))))
+                   nil))
+               nil))
+           (mono-ok (and c1-fin (f64< cost1 (f64* (f64- 1.0 (f64* 0.1 alpha)) cost0)))))
+      (cond
+        (done-ok (r/Some (DampDone (make-newtonout y-new p-new ev-new t (fx+ iter 1)))))
+        (mono-ok
+         (if (and (f64= alpha 1.0) (le-f64? cost1 (f64* 0.5 cost0)) (fx< reuse-cnt 4))
+           (r/Some (DampReuse y-new p-new ev-new fac dz-sim (fx+ reuse-cnt 1)))
+           (r/Some (DampFresh y-new p-new ev-new))))
+        (t (r/None)))))
+
+  ;; Evaluates one backtracking trial alpha; returns (r/Ok (r/Some step)) on accept, (r/Ok (r/None)) to halve, or Err.
+  (def- damp-try-once ((ctx SolveCtx) (x f64-vec) (y f64-vec) (p f64-vec) (fac abd/AbdFactor) (dz f64-vec)
+                       (cost0 f64) (alpha f64) (try-idx i64) (jac-fresh bool) (reuse-cnt i64)
+                       (iter i64) (m i64) (k i64) (col-tol f64)) -> (r/Result (r/Option DampStep) str)
+    (let* ((lim (solvectx-limits ctx)) (yn (f64-vec-len y))
            (y-new (axpy-slice y dz 0 alpha (f64-vec-make yn 0.0) 0 yn))
            (p-new (axpy-slice p dz yn alpha (f64-vec-make k 0.0) 0 k)))
       (if (or (not (abd/bvp-vec-finite? y-new)) (not (abd/bvp-vec-finite? p-new)))
-        (damp-retry ctx x y p eval fac dz cost0 state-norm alpha try-idx jac-fresh reuse-cnt iter m k col-tol)
+        (r/Ok (r/None))
         (match (eval-res-ctx ctx x y-new p-new)
-          ((r/Err e)
-           (if (and (fx>= try-idx 7) jac-fresh)
-             (r/Err e)
-             (damp-retry ctx x y p eval fac dz cost0 state-norm alpha try-idx jac-fresh reuse-cnt iter m k col-tol)))
+          ((r/Err e) (if (and (fx>= try-idx 7) jac-fresh) (r/Err e) (r/Ok (r/None))))
           ((r/Ok ev-new)
            (match (solve-neg-res fac ev-new lim)
-             ((r/Err _e)
-              (damp-retry ctx x y p eval fac dz cost0 state-norm alpha try-idx jac-fresh reuse-cnt iter m k col-tol))
+             ((r/Err _e) (r/Ok (r/None)))
              ((r/Ok dz-sim)
-              (let* ((cost1 (vec-norm2 dz-sim))
-                     (sn-raw (max-f64 (vec-norm2 y-new) (vec-norm2 p-new)))
-                     (sn-new (if (abd/bvp-finite? sn-raw) sn-raw
-                               (max-f64 (vec-max-abs y-new 0 yn 0.0) (vec-max-abs p-new 0 k 0.0))))
-                     (c1-fin (abd/bvp-finite? cost1))
-                     (step-small (and c1-fin (le-f64? cost1 (max-f64 1.0e-30 (f64* tol sn-new)))))
-                     (ro-step (and c1-fin (f64= alpha 1.0) (le-f64? cost1 (f64* 1.0e-13 (max-f64 1.0e-30 sn-new)))))
-                     (done-ok
-                       (if (or step-small ro-step)
-                         (let* ((rv (cert-eval-res ev-new)) (fm (cert-eval-fmid ev-new))
-                                (bc-ok (le-f64? (max-bc-err rv (fx* m n) (fx+ (fx* m n) (fx+ n k))) bc-tol)))
-                           (if bc-ok
-                             (let ((ce (max-colloc-err x rv fm 0 m n 0.0)))
-                               (or (and step-small (le-f64? ce col-tol)) (and ro-step (le-f64? ce tol))))
-                             nil))
-                         nil))
-                     (mono-ok (and c1-fin (f64< cost1 (f64* (f64- 1.0 (f64* 0.1 alpha)) cost0)))))
-                (cond
-                  (done-ok
-                   (r/Ok (make-newtonout y-new p-new ev-new t (fx+ iter 1))))
-                  (mono-ok
-                   (if (and (f64= alpha 1.0) (le-f64? cost1 (f64* 0.5 cost0)) (fx< reuse-cnt 4))
-                     (newton-loop ctx x y-new p-new ev-new (r/Some fac) (r/Some dz-sim)
-                       nil (fx+ reuse-cnt 1) (fx+ iter 1) m k col-tol)
-                     (newton-loop ctx x y-new p-new ev-new (r/None) (r/None)
-                       nil 0 (fx+ iter 1) m k col-tol)))
-                  (t
-                   (damp-retry ctx x y p eval fac dz cost0 state-norm alpha try-idx jac-fresh reuse-cnt iter m k col-tol)))))))))))
+              (r/Ok (damp-check-step ctx x y-new p-new ev-new fac dz-sim cost0 alpha reuse-cnt iter m k col-tol)))))))))
 
-  ;; Halves damping factor alpha or falls back to Jacobian refresh / stall exit when exhausted.
-  (def- damp-retry ((ctx SolveCtx) (x f64-vec) (y f64-vec) (p f64-vec) (eval lob/CollocEval)
-                    (fac abd/AbdFactor) (dz f64-vec) (cost0 f64) (state-norm f64)
-                    (alpha f64) (try-idx i64) (jac-fresh bool) (reuse-cnt i64)
-                    (iter i64) (m i64) (k i64) (col-tol f64)) -> (r/Result NewtonOut str)
-    (cond
-      ((fx< try-idx 7)
-       (damp-loop ctx x y p eval fac dz cost0 state-norm (f64* 0.5 alpha) (fx+ try-idx 1)
-         jac-fresh reuse-cnt iter m k col-tol))
-      ((not jac-fresh)
-       (newton-loop ctx x y p eval (r/None) (r/None) nil 0 (fx+ iter 1) m k col-tol))
-      (t (r/Ok (make-newtonout y p eval nil (fx+ iter 1))))))
+  ;; Strictly self-tail-recursive Armijo backtracking loop over alpha = 1, 1/2, ..., 1/128 (O(1) Wasm32 stack).
+  (def- damp-loop ((ctx SolveCtx) (x f64-vec) (y f64-vec) (p f64-vec) (eval lob/CollocEval)
+                   (fac abd/AbdFactor) (dz f64-vec) (cost0 f64) (alpha f64) (try-idx i64)
+                   (jac-fresh bool) (reuse-cnt i64) (iter i64) (m i64) (k i64) (col-tol f64))
+      -> (r/Result DampStep str)
+    (match (damp-try-once ctx x y p fac dz cost0 alpha try-idx jac-fresh reuse-cnt iter m k col-tol)
+      ((r/Err e) (r/Err e))
+      ((r/Ok opt)
+       (match opt
+         ((r/Some st) (r/Ok st))
+         ((r/None)
+          (cond
+            ((fx< try-idx 7)
+             (damp-loop ctx x y p eval fac dz cost0 (f64* 0.5 alpha) (fx+ try-idx 1) jac-fresh reuse-cnt iter m k col-tol))
+            ((not jac-fresh) (r/Ok (DampFresh y p eval)))
+            (t (r/Ok (DampDone (make-newtonout y p eval nil (fx+ iter 1)))))))))))
 
-  ;; Runs damped affine-invariant simplified Newton on fixed mesh x, always taking at least 1 step.
+  ;; Strictly self-tail-recursive damped affine-invariant simplified Newton on fixed mesh x (O(1) Wasm32 stack).
   (def- newton-loop ((ctx SolveCtx) (x f64-vec) (y f64-vec) (p f64-vec) (eval lob/CollocEval)
                      (fac-opt (r/Option abd/AbdFactor)) (step-opt (r/Option f64-vec))
                      (jac-fresh bool) (reuse-cnt i64) (iter i64) (m i64) (k i64) (col-tol f64))
       -> (r/Result NewtonOut str)
     (let ((n (solvectx-n ctx)) (lim (solvectx-limits ctx)))
-      (cond
-        ((fx>= iter (solvectx-max-newton ctx))
-         (r/Ok (make-newtonout y p eval nil iter)))
-        (t
-         (match fac-opt
-           ((r/None)
-            (match (build-and-factor ctx x y p eval m k)
-              ((r/Err e) (r/Err e))
-              ((r/Ok fac)
-               (match (solve-neg-res fac eval lim)
-                 ((r/Err e) (r/Err e))
-                 ((r/Ok dz)
-                  (let ((c0 (vec-norm2 dz)) (sn (max-f64 (vec-norm2 y) (vec-norm2 p))))
-                    (if (f64= c0 0.0)
-                      (r/Ok (make-newtonout y p eval
-                              (newton-converged? x eval m n k col-tol (solvectx-bc-tol ctx)) (fx+ iter 1)))
-                      (damp-loop ctx x y p eval fac dz c0 sn 1.0 0 t 0 iter m k col-tol))))))))
-           ((r/Some fac)
-            (match step-opt
-              ((r/None) (newton-loop ctx x y p eval (r/None) (r/None) nil 0 iter m k col-tol))
-              ((r/Some dz)
-               (let ((c0 (vec-norm2 dz)) (sn (max-f64 (vec-norm2 y) (vec-norm2 p))))
-                 (if (f64= c0 0.0)
-                   (if (newton-converged? x eval m n k col-tol (solvectx-bc-tol ctx))
-                     (r/Ok (make-newtonout y p eval t (fx+ iter 1)))
-                     (newton-loop ctx x y p eval (r/None) (r/None) nil 0 iter m k col-tol))
-                   (damp-loop ctx x y p eval fac dz c0 sn 1.0 0 jac-fresh reuse-cnt iter m k col-tol)))))))))))
+      (if (fx>= iter (solvectx-max-newton ctx))
+        (r/Ok (make-newtonout y p eval nil iter))
+        (match fac-opt
+          ((r/None)
+           (match (build-and-factor ctx x y p eval m k)
+             ((r/Err e) (r/Err e))
+             ((r/Ok fac)
+              (match (solve-neg-res fac eval lim)
+                ((r/Err e) (r/Err e))
+                ((r/Ok dz)
+                 (let ((c0 (vec-norm2 dz)))
+                   (if (f64= c0 0.0)
+                     (r/Ok (make-newtonout y p eval
+                             (newton-converged? x eval m n k col-tol (solvectx-bc-tol ctx)) (fx+ iter 1)))
+                     (match (damp-loop ctx x y p eval fac dz c0 1.0 0 t 0 iter m k col-tol)
+                       ((r/Err e) (r/Err e))
+                       ((r/Ok st)
+                        (match st
+                          ((DampDone out) (r/Ok out))
+                          ((DampReuse y1 p1 ev1 f1 d1 rc1)
+                           (newton-loop ctx x y1 p1 ev1 (r/Some f1) (r/Some d1) nil rc1 (fx+ iter 1) m k col-tol))
+                          ((DampFresh y1 p1 ev1)
+                           (newton-loop ctx x y1 p1 ev1 (r/None) (r/None) nil 0 (fx+ iter 1) m k col-tol))))))))))))
+          ((r/Some fac)
+           (match step-opt
+             ((r/None) (newton-loop ctx x y p eval (r/None) (r/None) nil 0 iter m k col-tol))
+             ((r/Some dz)
+              (let ((c0 (vec-norm2 dz)))
+                (if (f64= c0 0.0)
+                  (if (newton-converged? x eval m n k col-tol (solvectx-bc-tol ctx))
+                    (r/Ok (make-newtonout y p eval t (fx+ iter 1)))
+                    (newton-loop ctx x y p eval (r/None) (r/None) nil 0 iter m k col-tol))
+                  (match (damp-loop ctx x y p eval fac dz c0 1.0 0 jac-fresh reuse-cnt iter m k col-tol)
+                    ((r/Err e) (r/Err e))
+                    ((r/Ok st)
+                     (match st
+                       ((DampDone out) (r/Ok out))
+                       ((DampReuse y1 p1 ev1 f1 d1 rc1)
+                        (newton-loop ctx x y1 p1 ev1 (r/Some f1) (r/Some d1) nil rc1 (fx+ iter 1) m k col-tol))
+                       ((DampFresh y1 p1 ev1)
+                        (newton-loop ctx x y1 p1 ev1 (r/None) (r/None) nil 0 (fx+ iter 1) m k col-tol))))))))))))))
 
   ;; Packages a certified BvpSolution after verifying residuals and convergence flags.
   (def- make-checked-solution ((x f64-vec) (y f64-vec) (eval lob/CollocEval) (p f64-vec)
