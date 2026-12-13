@@ -559,6 +559,54 @@
               (v (f64- (f64/ (f64 s1) 2147483648.0) 0.5)))
          (fill-sym-100! (f64-vec-set (f64-vec-set a (fx+ (fx* i n) j) v) (fx+ (fx* j n) i) v) i (fx+ j 1) n s1)))))
 
+;; Builds a 24x24 clustered symmetric matrix with repeated +-1.0 eigenvalues (exercises twisted repair + DSTEIN/TQL2 fallback).
+(def- fill-clustered-24! ((a !f64-vec) (i i64) (j i64) (n i64)) -> f64-vec
+  (cond
+    ((fx>= i n) a)
+    ((fx>= j n) (fill-clustered-24! a (fx+ i 1) (fx+ i 1) n))
+    (t (let* ((d (if (fx= i j) (if (fx< i 12) 1.0 -1.0) 0.0))
+              (u (if (fx= (fxand i 1) 0) 0.25 -0.25)) (v (if (fx= (fxand j 1) 0) 0.25 -0.25))
+              (val (f64+ d (f64* u v))))
+         (fill-clustered-24! (f64-vec-set (f64-vec-set a (fx+ (fx* i n) j) val) (fx+ (fx* j n) i) val) i (fx+ j 1) n)))))
+
+;; Verifies Moreau decomposition A = A_+ - A_-, complementarity <A_+, A_-> ~ 0, and PSDness of both parts.
+(def- check-moreau-psd ((a f64-vec) (n i64) (tol f64) (lim sc/SdpLimits) (tag str)) -> f64
+  (let* ((p (must (sc/sdp-project-psd a n lim)))
+         (pos (sc/sdppsdproj-pos p)) (neg (sc/sdppsdproj-neg p)) (vals (sc/sdppsdproj-values p))
+         (mdiff (max-sum-diff a pos neg 0 (fx* n n) 0.0))
+         (comp (lc/f64-abs (sc/sdp-mat-dot pos neg)))
+         (mpos (must (sc/sdp-min-eig pos n lim)))
+         (mneg (must (sc/sdp-min-eig neg n lim))))
+    (check (f64< mdiff tol) (cat tag " moreau diff"))
+    (check (f64< comp (f64* tol (f64+ 1.0 (sc/sdp-norm-fro a)))) (cat tag " complementarity"))
+    (check (not (f64< mpos (f64- 0.0 tol))) (cat tag " pos psd"))
+    (check (not (f64< mneg (f64- 0.0 tol))) (cat tag " neg psd"))
+    (f64-vec-ref vals (fx- n 1))))
+
+;; Regression suite covering 2-bulge DSTERF, nb=2 DLATRD, AVX2 twisted factorization, WY Householder, and s64 Gram.
+(def- test-direct-psd-regressions ((lim sc/SdpLimits)) -> i64
+  (let* ((a32 (fill-sym-100! (f64-vec-make 1024 0.0) 0 0 32 31))
+         (v32 (check-moreau-psd a32 32 1.0e-11 lim "direct n=32 s16"))
+         (a35 (fill-sym-100! (f64-vec-make 1225 0.0) 0 0 35 37))
+         (v35 (check-moreau-psd a35 35 1.0e-11 lim "direct n=35 mod4=3"))
+         (a48 (fill-sym-100! (f64-vec-make 2304 0.0) 0 0 48 41))
+         (v48 (check-moreau-psd a48 48 1.0e-10 lim "direct n=48 arena-cap"))
+         (a53 (fill-sym-100! (f64-vec-make 2809 0.0) 0 0 53 43))
+         (v53 (check-moreau-psd a53 53 1.0e-10 lim "direct n=53 non-arena"))
+         (ac24 (fill-clustered-24! (f64-vec-make 576 0.0) 0 0 24))
+         (vc24 (check-moreau-psd ac24 24 1.0e-10 lim "clustered n=24 repair"))
+         (a20 (fill-sym-100! (f64-vec-make 400 0.0) 0 0 20 59))
+         (p-lo (must (sc/sdp-project-psd (f64-vec-scale a20 1.0e-55) 20 lim)))
+         (p-hi (must (sc/sdp-project-psd (f64-vec-scale a20 1.0e55) 20 lim)))
+         (m3 (f64-vec-from-list (list 1.0e12 -2.0e6 1.0 -2.0e6 4.0 1.0e-6 1.0 1.0e-6 1.0e-12)))
+         (me3 (must (sc/sdp-min-eig m3 3 lim))))
+    (check (f64< (max-sum-diff (f64-vec-scale a20 1.0e-55) (sc/sdppsdproj-pos p-lo) (sc/sdppsdproj-neg p-lo) 0 400 0.0) 1.0e-65)
+           "chase2 guard 1e-55 fallback")
+    (check (f64< (max-sum-diff (f64-vec-scale a20 1.0e55) (sc/sdppsdproj-pos p-hi) (sc/sdppsdproj-neg p-hi) 0 400 0.0) 1.0e45)
+           "chase2 guard 1e55 fallback")
+    (check (f64< (lc/f64-abs me3) 1.0e-3) "rank1 high-cond tred2 assoc")
+    (fx+ (quant (f64+ v32 (f64+ v35 v48)) 1000.0) (quant (f64+ v53 vc24) 1000.0))))
+
 ;; Runs every exact analytical, duality-certified, and review-regression oracle with deterministic transcript.
 (def main () -> str
   (let* ((lim (sc/sdp-default-limits))
@@ -569,6 +617,7 @@
          (h5 (test-infeas-and-dep-oracles lim))
          (h6 (test-sos-oracle lim))
          (h7 (test-ipm-scale-regressions lim))
-         (h8 (test-admm-and-eig-regressions lim)))
+         (h8 (test-admm-and-eig-regressions lim))
+         (h9 (test-direct-psd-regressions lim)))
     (cat "SDP_ORACLES_OK " (str h1) " " (str h2) " " (str h3) " " (str h4) " "
-      (str h5) " " (str h6) " " (str h7) " " (str h8) " ALL_TESTS_PASSED")))
+      (str h5) " " (str h6) " " (str h7) " " (str h8) " " (str h9) " ALL_TESTS_PASSED")))

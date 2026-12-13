@@ -298,8 +298,11 @@
            (fs1 (match (abd/bvp-abd-factor-solver an2 b2 c0 ga2 gb2 c0 m 2 0 lim) ((r/Err _) t) ((r/Ok _) nil)))
            (fs2 (match (abd/bvp-abd-factor-solver a2 bi2 c0 ga2 gb2 c0 m 2 0 lim) ((r/Err _) t) ((r/Ok _) nil)))
            (fs3 (match (abd/bvp-abd-factor-solver a2 b2 cn2 ga3 gb3 gp1 m 2 1 lim) ((r/Err _) t) ((r/Ok _) nil)))
-           (fs4 (match (abd/bvp-abd-factor-solver zero zero c0 ga2 gb2 c0 m 2 0 lim) ((r/Err _) t) ((r/Ok _) nil))))
-      (and fs1 fs2 fs3 fs4 (fast-edge-loop (fx+ i 1) lim nan inf)))))
+           (fs4 (match (abd/bvp-abd-factor-solver zero zero c0 ga2 gb2 c0 m 2 0 lim) ((r/Err _) t) ((r/Ok _) nil)))
+           (fs5 (match (abd/bvp-abd-factor-solver-sep an2 b2 c0 ga2 gb2 c0 m 2 0 lim) ((r/Err _) t) ((r/Ok _) nil)))
+           (fs6 (match (abd/bvp-abd-factor-solver-sep a2 b2 cn2 ga3 gb3 gp1 m 2 1 lim) ((r/Err _) t) ((r/Ok _) nil)))
+           (fs7 (match (abd/bvp-abd-factor-solver-sep zero zero c0 ga2 gb2 c0 m 2 0 lim) ((r/Err _) t) ((r/Ok _) nil))))
+      (and fs1 fs2 fs3 fs4 fs5 fs6 fs7 (fast-edge-loop (fx+ i 1) lim nan inf)))))
 
 ;; Batch ODE for stiff layer eps*y'' = y - x returning NaN inside refined window (0.105, 0.115).
 (def- laynan-loop ((xs f64-vec) (ys f64-vec) (out !f64-vec) (i i64) (cnt i64)) -> f64-vec
@@ -370,6 +373,256 @@
                   ((r/Ok _) nil)))))))
     (and forge-ok ref-err-ok)))
 
+;; Deterministic LCG filler for separated-ABD parity matrices.
+(def- fill-sep-rand ((v !f64-vec) (i i64) (n i64) (s i64)) -> (pair f64-vec i64)
+  (if (fx>= i n) (cons v s)
+    (let* ((s1 (fxand (fx+ (fx* s 1103515245) 12345) 2147483647))
+           (fv (f64- (f64/ (f64 (fxand s1 65535)) 32768.0) 1.0)))
+      (fill-sep-rand (f64-vec-set v i fv) (fx+ i 1) n s1))))
+
+;; Checks max |u[i] - sgn*v[i]| < tol across [0..n).
+(def- vec-close-sgn? ((u f64-vec) (v f64-vec) (sgn f64) (i i64) (n i64) (tol f64)) -> bool
+  (cond
+    ((fx>= i n) t)
+    ((f64< (abd/bvp-abs (f64- (f64-vec-ref u i) (f64* sgn (f64-vec-ref v i)))) tol)
+     (vec-close-sgn? u v sgn (fx+ i 1) n tol))
+    (t nil)))
+
+;; Checks separated ABD solver parity (both neg=nil and neg=t) against coupled bvp-abd-factor + bvp-abd-solve.
+(def- sep-abd-parity-case? ((a f64-vec) (b f64-vec) (c f64-vec) (ga f64-vec) (gb f64-vec) (gp f64-vec)
+                            (rhs f64-vec) (m i64) (n i64) (k i64) (lim abd/BvpLimits)) -> bool
+  (let ((nv (f64-vec-len rhs)))
+    (match (abd/bvp-abd-factor a b c ga gb gp m n k lim)
+      ((r/Err _) nil)
+      ((r/Ok fac)
+       (match (abd/bvp-abd-solve fac rhs lim)
+         ((r/Err _) nil)
+         ((r/Ok zref)
+          (match (abd/bvp-abd-factor-solver-sep a b c ga gb gp m n k lim)
+            ((r/Err _) nil)
+            ((r/Ok sfn)
+             (match (sfn rhs nil)
+               ((r/Err _) nil)
+               ((r/Ok zp)
+                (match (sfn rhs t)
+                  ((r/Err _) nil)
+                  ((r/Ok zn)
+                   (and (vec-close-sgn? zp zref 1.0 0 nv 1.0e-10)
+                     (vec-close-sgn? zn zref -1.0 0 nv 1.0e-10))))))))))))))
+
+;; Builds a well-conditioned ABD block pair (A = -I + 0.1*R, B = I + 0.1*R) for separated-ABD parity tests.
+(def- fill-diag-blocks ((v !f64-vec) (blk i64) (m i64) (n i64) (diag f64)) -> f64-vec
+  (if (fx>= blk m) v
+    (let* ((base (fx* blk (fx* n n))) (i1 (fx+ base (fx+ n 1)))
+           (d0 (f64+ diag (f64* 0.1 (f64-vec-ref v base)))) (d1 (f64+ diag (f64* 0.1 (f64-vec-ref v i1))))
+           ((v1 !f64-vec) (f64-vec-set (f64-vec-set v base d0) i1 d1))
+           ((v2 !f64-vec) (if (fx= n 3)
+                            (let ((d2 (f64+ diag (f64* 0.1 (f64-vec-ref v1 (fx+ base 8))))))
+                              (f64-vec-set v1 (fx+ base 8) d2))
+                            v1)))
+      (fill-diag-blocks v2 (fx+ blk 1) m n diag))))
+
+;; Verifies separated ABD across permuted BC orders, coupled/periodic fallback, and extreme-scale fallback.
+(def- sep-abd-regression-seals? ((lim abd/BvpLimits)) -> bool
+  (let* ((m 24) (c0 (f64-vec-make 0 0.0))
+         (pa2 (fill-sep-rand (f64-vec-make (fx* m 4) 0.0) 0 (fx* m 4) 101))
+         (pb2 (fill-sep-rand (f64-vec-make (fx* m 4) 0.0) 0 (fx* m 4) (cdr pa2)))
+         (pc2 (fill-sep-rand (f64-vec-make (fx* m 2) 0.0) 0 (fx* m 2) (cdr pb2)))
+         (pr20 (fill-sep-rand (f64-vec-make (fx* (fx+ m 1) 2) 0.0) 0 (fx* (fx+ m 1) 2) (cdr pc2)))
+         (pr21 (fill-sep-rand (f64-vec-make (fx+ (fx* (fx+ m 1) 2) 1) 0.0) 0 (fx+ (fx* (fx+ m 1) 2) 1) (cdr pr20)))
+         (a2 (fill-diag-blocks (f64-vec-scale (car pa2) 0.1) 0 m 2 -1.0))
+         (b2 (fill-diag-blocks (f64-vec-scale (car pb2) 0.1) 0 m 2 1.0))
+         (ga2-lr (f64-vec-from-list (list 1.0 0.2 0.0 0.0))) (gb2-lr (f64-vec-from-list (list 0.0 0.0 0.3 1.0)))
+         (ga2-rl (f64-vec-from-list (list 0.0 0.0 1.0 0.2))) (gb2-rl (f64-vec-from-list (list 0.3 1.0 0.0 0.0)))
+         (ga2-cp (f64-vec-from-list (list 1.0 0.0 0.0 1.0))) (gb2-cp (f64-vec-from-list (list -1.0 0.0 0.0 -1.0)))
+         (ga2-ex (f64-vec-from-list (list 1.0e-80 0.0 0.0 0.0))) (gb2-ex (f64-vec-from-list (list 0.0 0.0 1.0e80 0.0)))
+         (ga21-a (f64-vec-from-list (list 1.0 0.1 0.2 1.0 0.0 0.0))) (gb21-a (f64-vec-from-list (list 0.0 0.0 0.0 0.0 0.4 1.0)))
+         (ga21-b (f64-vec-from-list (list 1.0 0.1 0.0 0.0 0.2 1.0))) (gb21-b (f64-vec-from-list (list 0.0 0.0 0.4 1.0 0.0 0.0)))
+         (ga21-c (f64-vec-from-list (list 0.0 0.0 1.0 0.1 0.2 1.0))) (gb21-c (f64-vec-from-list (list 0.4 1.0 0.0 0.0 0.0 0.0)))
+         (gp21 (f64-vec-from-list (list 0.5 -0.3 0.7)))
+         (pa3 (fill-sep-rand (f64-vec-make (fx* m 9) 0.0) 0 (fx* m 9) (cdr pr21)))
+         (pb3 (fill-sep-rand (f64-vec-make (fx* m 9) 0.0) 0 (fx* m 9) (cdr pa3)))
+         (pr30 (fill-sep-rand (f64-vec-make (fx* (fx+ m 1) 3) 0.0) 0 (fx* (fx+ m 1) 3) (cdr pb3)))
+         (a3 (fill-diag-blocks (f64-vec-scale (car pa3) 0.1) 0 m 3 -1.0))
+         (b3 (fill-diag-blocks (f64-vec-scale (car pb3) 0.1) 0 m 3 1.0))
+         (ga3-rll (f64-vec-from-list (list 0.0 0.0 0.0 1.0 0.1 0.0 0.0 1.0 0.2)))
+         (gb3-rll (f64-vec-from-list (list 0.2 1.0 0.3 0.0 0.0 0.0 0.0 0.0 0.0))))
+    (and (sep-abd-parity-case? a2 b2 c0 ga2-lr gb2-lr c0 (car pr20) m 2 0 lim)
+      (sep-abd-parity-case? a2 b2 c0 ga2-rl gb2-rl c0 (car pr20) m 2 0 lim)
+      (sep-abd-parity-case? a2 b2 c0 ga2-cp gb2-cp c0 (car pr20) m 2 0 lim)
+      (sep-abd-parity-case? a2 b2 c0 ga2-ex gb2-ex c0 (car pr20) m 2 0 lim)
+      (sep-abd-parity-case? a2 b2 (car pc2) ga21-a gb21-a gp21 (car pr21) m 2 1 lim)
+      (sep-abd-parity-case? a2 b2 (car pc2) ga21-b gb21-b gp21 (car pr21) m 2 1 lim)
+      (sep-abd-parity-case? a2 b2 (car pc2) ga21-c gb21-c gp21 (car pr21) m 2 1 lim)
+      (sep-abd-parity-case? a3 b3 c0 ga3-rll gb3-rll c0 (car pr30) m 3 0 lim))))
+
+;; Builds a uniform mesh over [a, b] with nx points for fast-vec regression tests.
+(def- edge-linspace ((a f64) (b f64) (out !f64-vec) (i i64) (nx i64)) -> f64-vec
+  (if (fx>= i nx) out
+    (let ((v (cond ((fx= i 0) a) ((fx= i (fx- nx 1)) b)
+               (t (f64+ a (f64* (f64- b a) (f64/ (f64 i) (f64 (fx- nx 1)))))))))
+      (edge-linspace a b (f64-vec-set out i v) (fx+ i 1) nx))))
+
+;; Checks that every RMS entry is finite and nonnegative (>= 0.0, zero leaked negative sentinels).
+(def- all-rms-nonneg? ((v f64-vec) (i i64) (n i64)) -> bool
+  (if (fx>= i n) t
+    (let ((x (f64-vec-ref v i)))
+      (if (and (abd/bvp-finite? x) (abd/bvp-f64-ge? x 0.0)) (all-rms-nonneg? v (fx+ i 1) n) nil))))
+
+;; Batch stiff boundary-layer ODE y0' = y1, y1' = inv-eps*(y0 - x) for Lipschitz-skip & max_nodes seals.
+(def- stiff-vec-loop ((xs f64-vec) (ys f64-vec) (out !f64-vec) (i i64) (cnt i64) (inv-eps f64)) -> f64-vec
+  (if (fx>= i cnt) out
+    (let ((o (fxshl i 1)))
+      (stiff-vec-loop xs ys
+        (f64-vec-set (f64-vec-set out o (f64-vec-ref ys (fx+ o 1)))
+          (fx+ o 1) (f64* inv-eps (f64- (f64-vec-ref ys o) (f64-vec-ref xs i))))
+        (fx+ i 1) cnt inv-eps))))
+
+;; Batch periodic linear ODE y0' = y1, y1' = y0 - 2*cos(x) (exact solution y0(x) = cos(x) on [0, 2*pi]).
+(def- per-vec-loop ((xs f64-vec) (ys f64-vec) (out !f64-vec) (i i64) (cnt i64)) -> f64-vec
+  (if (fx>= i cnt) out
+    (let* ((o (fxshl i 1)) (xv (f64-vec-ref xs i))
+           (c (let ((x2 (f64* xv xv))) (f64+ 1.0 (f64* x2 (f64+ -0.5 (f64* x2 0.041666666666666664)))))))
+      (per-vec-loop xs ys
+        (f64-vec-set (f64-vec-set out o (f64-vec-ref ys (fx+ o 1)))
+          (fx+ o 1) (f64- (f64-vec-ref ys o) (f64* 2.0 c)))
+        (fx+ i 1) cnt))))
+
+;; Checks exact RMS certification, non-converged max_nodes sentinel seal, and coupled-BC fallback in bvp-solve-vec.
+(def- fast-vec-opt-seals? ((lim abd/BvpLimits)) -> bool
+  (let* ((p0 (f64-vec-make 0 0.0)) (x0 (edge-linspace 0.0 1.0 (f64-vec-make 21 0.0) 0 21)) (y0 (f64-vec-make 42 0.0))
+         (bc-stiff (lambda ((ya f64-vec) (yb f64-vec) (_p f64-vec)) -> f64-vec
+                     (f64-vec-set (f64-vec-set (f64-vec-make 2 0.0) 0 (f64- (f64-vec-ref ya 0) 1.0)) 1 (f64-vec-ref yb 0))))
+         (vf-big (lambda ((xs f64-vec) (ys f64-vec) (_p f64-vec) (c i64)) -> f64-vec
+                   (stiff-vec-loop xs ys (f64-vec-make (fxshl c 1) 0.0) 0 c 2.0e4)))
+         (vf-cap (lambda ((xs f64-vec) (ys f64-vec) (_p f64-vec) (c i64)) -> f64-vec
+                   (stiff-vec-loop xs ys (f64-vec-make (fxshl c 1) 0.0) 0 c 1.0e6)))
+         ;; Case 1: Large converged mesh (m >= 400) exercising Lipschitz RMS skip + exact final certification.
+         (conv-ok
+           (match (bvp/bvp-opts-tol 1.0e-8 4000)
+             ((r/Err _) nil)
+             ((r/Ok oc)
+              (match (bvp/bvp-solve-vec vf-big bc-stiff x0 y0 p0 oc lim)
+                ((r/Err _) nil)
+                ((r/Ok sol)
+                 (match (bvp/bvp-solution-fields sol)
+                   ((r/Err _) nil)
+                   ((r/Ok fs)
+                    (let* ((xm (at fs 0)) (ym (at fs 1)) (rms (at fs 3)) (mres (at fs 4)) (ok (at fs 5)) (m (f64-vec-len rms)))
+                      (match (lob/bvp-colloc-residual-vec vf-big bc-stiff xm ym p0 2 lim)
+                        ((r/Err _) nil)
+                        ((r/Ok ev)
+                         (match (lob/bvp-lobatto-rms-residuals-vec vf-big xm ym p0 ev 2 lim)
+                           ((r/Err _) nil)
+                           ((r/Ok rref)
+                            (and ok (fx>= m 400) (abd/bvp-f64-le? mres 1.0e-8) (all-rms-nonneg? rms 0 m)
+                              (vec-close-sgn? rms rref 1.0 0 m 1.0e-10))))))))))))))
+         ;; Case 2: Non-converged max_nodes stop on m >= 400 must certify every Lipschitz sentinel (>= 0.0, exact RMS).
+         (cap-ok
+           (match (bvp/bvp-opts-tol 1.0e-8 520)
+             ((r/Err _) nil)
+             ((r/Ok om)
+              (match (bvp/bvp-solve-vec vf-cap bc-stiff x0 y0 p0 om lim)
+                ((r/Err _) nil)
+                ((r/Ok sol)
+                 (match (bvp/bvp-solution-fields sol)
+                   ((r/Err _) nil)
+                   ((r/Ok fs)
+                    (let* ((xm (at fs 0)) (ym (at fs 1)) (rms (at fs 3)) (ok (at fs 5)) (m (f64-vec-len rms)))
+                      (match (lob/bvp-colloc-residual-vec vf-cap bc-stiff xm ym p0 2 lim)
+                        ((r/Err _) nil)
+                        ((r/Ok ev)
+                         (match (lob/bvp-lobatto-rms-residuals-vec vf-cap xm ym p0 ev 2 lim)
+                           ((r/Err _) nil)
+                           ((r/Ok rref)
+                            (and (not ok) (all-rms-nonneg? rms 0 m)
+                              (vec-close-sgn? rms rref 1.0 0 m 1.0e-10))))))))))))))
+         ;; Case 3: Coupled/periodic BCs through bvp-solve-vec cleanly fall back from separated ABD to coupled ABD.
+         (cp-ok
+           (match (bvp/bvp-opts-tol 1.0e-7 500)
+             ((r/Err _) nil)
+             ((r/Ok op)
+              (let ((xp (edge-linspace 0.0 1.0 (f64-vec-make 17 0.0) 0 17))
+                    (yp (f64-vec-make 34 -0.0))
+                    (vfp (lambda ((xs f64-vec) (ys f64-vec) (_p f64-vec) (c i64)) -> f64-vec
+                           (per-vec-loop xs ys (f64-vec-make (fxshl c 1) 0.0) 0 c)))
+                    (bcp (lambda ((ya f64-vec) (yb f64-vec) (_p f64-vec)) -> f64-vec
+                           (f64-vec-set (f64-vec-set (f64-vec-make 2 0.0) 0 (f64- (f64-vec-ref ya 0) (f64-vec-ref yb 0)))
+                             1 (f64- (f64-vec-ref ya 1) (f64-vec-ref yb 1))))))
+                (match (bvp/bvp-solve-vec vfp bcp xp yp p0 op lim)
+                  ((r/Err _) nil)
+                  ((r/Ok sol) (match (bvp/bvp-sol-converged sol) ((r/Ok cv) cv) ((r/Err _) nil)))))))))
+    (and conv-ok cap-ok cp-ok)))
+
+;; Vectorized Troesch ODE y'' = mu * sinh(mu * y) across cnt points.
+(def- troesch-vec-loop ((ys f64-vec) (mu f64) (out !f64-vec) (i i64) (cnt i64)) -> f64-vec
+  (if (fx>= i cnt) out
+    (let* ((o (fxshl i 1)) (y0 (f64-vec-ref ys o)) (y1 (f64-vec-ref ys (fx+ o 1)))
+           (ep (m/exp (f64* mu y0))) (em (m/exp (f64- 0.0 (f64* mu y0)))))
+      (troesch-vec-loop ys mu
+        (f64-vec-set (f64-vec-set out o y1) (fx+ o 1) (f64* (f64* 0.5 mu) (f64- ep em))) (fx+ i 1) cnt))))
+
+;; Vectorized strongly nonlinear ODE y'' = exp(10*y) - 1 across cnt points.
+(def- exp10-vec-loop ((ys f64-vec) (out !f64-vec) (i i64) (cnt i64)) -> f64-vec
+  (if (fx>= i cnt) out
+    (let* ((o (fxshl i 1)) (y0 (f64-vec-ref ys o)) (y1 (f64-vec-ref ys (fx+ o 1))))
+      (exp10-vec-loop ys
+        (f64-vec-set (f64-vec-set out o y1) (fx+ o 1) (f64- (m/exp (f64* 10.0 y0)) 1.0)) (fx+ i 1) cnt))))
+
+;; Vectorized linear stiff ODE y'' = 400*(1 + 4*x)*y across cnt points for large-mesh GC64K/Wasm32 heap handoff check.
+(def- stiff6k-vec-loop ((xs f64-vec) (ys f64-vec) (out !f64-vec) (i i64) (cnt i64)) -> f64-vec
+  (if (fx>= i cnt) out
+    (let* ((o (fxshl i 1)) (x (f64-vec-ref xs i)) (y0 (f64-vec-ref ys o)) (y1 (f64-vec-ref ys (fx+ o 1))))
+      (stiff6k-vec-loop xs ys
+        (f64-vec-set (f64-vec-set out o y1) (fx+ o 1) (f64* (f64* 400.0 (f64+ 1.0 (f64* 4.0 x))) y0)) (fx+ i 1) cnt))))
+
+;; Linear initial guess y(x) = x, y'(x) = 1 on mesh x.
+(def- linear-guess ((x f64-vec) (out !f64-vec) (i i64) (nx i64)) -> f64-vec
+  (if (fx>= i nx) out
+    (linear-guess x (f64-vec-set (f64-vec-set out (fxshl i 1) (f64-vec-ref x i)) (fx+ (fxshl i 1) 1) 1.0)
+      (fx+ i 1) nx)))
+
+;; Regression seals for strongly nonlinear exact-Jacobian fallback (Troesch mu=5, exp(10y)-1) and large-mesh heap handoff.
+(def- nonlinear-and-heap-seals? ((lim abd/BvpLimits)) -> bool
+  (let* ((p0 (f64-vec-make 0 0.0))
+         (bc01 (lambda ((ya f64-vec) (yb f64-vec) (_p f64-vec)) -> f64-vec
+                 (f64-vec-set (f64-vec-set (f64-vec-make 2 0.0) 0 (f64-vec-ref ya 0))
+                   1 (f64- (f64-vec-ref yb 0) 1.0))))
+         (ok-tr5
+          (match (bvp/bvp-opts-tol 1.0e-8 4000)
+            ((r/Err _) nil)
+            ((r/Ok op)
+             (let* ((x (edge-linspace 0.0 1.0 (f64-vec-make 11 0.0) 0 11))
+                    (y (linear-guess x (f64-vec-make 22 0.0) 0 11))
+                    (vf (lambda ((_xs f64-vec) (ys f64-vec) (_p f64-vec) (c i64)) -> f64-vec
+                          (troesch-vec-loop ys 5.0 (f64-vec-make (fxshl c 1) 0.0) 0 c))))
+               (match (bvp/bvp-solve-vec vf bc01 x y p0 op lim)
+                 ((r/Err _) nil)
+                 ((r/Ok sol) (match (bvp/bvp-sol-converged sol) ((r/Ok cv) cv) ((r/Err _) nil))))))))
+         (ok-e10
+          (match (bvp/bvp-opts-tol 1.0e-8 4000)
+            ((r/Err _) nil)
+            ((r/Ok op)
+             (let* ((x (edge-linspace 0.0 1.0 (f64-vec-make 11 0.0) 0 11))
+                    (y (linear-guess x (f64-vec-make 22 0.0) 0 11))
+                    (vf (lambda ((_xs f64-vec) (ys f64-vec) (_p f64-vec) (c i64)) -> f64-vec
+                          (exp10-vec-loop ys (f64-vec-make (fxshl c 1) 0.0) 0 c))))
+               (match (bvp/bvp-solve-vec vf bc01 x y p0 op lim)
+                 ((r/Err _) nil)
+                 ((r/Ok sol) (match (bvp/bvp-sol-converged sol) ((r/Ok cv) cv) ((r/Err _) nil))))))))
+         (ok-stiff6k
+          (match (bvp/bvp-opts-tol 1.0e-8 8000)
+            ((r/Err _) nil)
+            ((r/Ok op)
+             (let* ((x (edge-linspace 0.0 1.0 (f64-vec-make 21 0.0) 0 21))
+                    (y (linear-guess x (f64-vec-make 42 0.0) 0 21))
+                    (vf (lambda ((xs f64-vec) (ys f64-vec) (_p f64-vec) (c i64)) -> f64-vec
+                          (stiff6k-vec-loop xs ys (f64-vec-make (fxshl c 1) 0.0) 0 c))))
+               (match (bvp/bvp-solve-vec vf bc01 x y p0 op lim)
+                 ((r/Err _) nil)
+                 ((r/Ok sol) (match (bvp/bvp-sol-converged sol) ((r/Ok cv) cv) ((r/Err _) nil)))))))))
+    (and ok-tr5 ok-e10 ok-stiff6k)))
+
 ;; Verifies fail-closed error handling on fast-path ABD NaN/Inf/singular inputs and MeshSession refine bounds.
 (def- fast-edge-seals? () -> bool
   (let* ((lim (abd/bvp-default-limits)) (nan (f64/ 0.0 0.0)) (inf (f64/ 1.0 0.0))
@@ -394,7 +647,8 @@
                          (r-len (match ((lob/meshsession-refine-fn ms) vf (f64-vec-make 4 0.0) p0 ev (f64-vec-make 2 0.0) 1.0e-6 20)
                                   ((r/Err _) t) ((r/Ok _) nil))))
                      (and r-cap r-len)))))))))
-    (and fs-ok ms-bad ref-bad (session-forge-and-refine-err-seals? lim))))
+    (and fs-ok ms-bad ref-bad (session-forge-and-refine-err-seals? lim)
+      (sep-abd-regression-seals? lim) (fast-vec-opt-seals? lim) (nonlinear-and-heap-seals? lim))))
 
 ;; Entrypoint executing all 51,200 edge trials under --strict-types --caps none.
 (def main () -> str

@@ -384,13 +384,65 @@
          (answer-exact? (e/gopt-de-solve tiny-f6 lo hi 9 10 300 'rand1bin 'lhs 'reflect 0.5 0.5 6 'none 0 0.0 lim) tiny-f6)
          (answer-exact? (c/gopt-cmaes-solve tiny-f6 x0 lo hi 0.3 11 300 0.0 t 'clip 'none 0 lim) tiny-f6))))
 
+;; Verify asymmetric boxes and signed -0.0 bounds exercise build-trial-clip cleanly with deterministic replay.
+(def- cma-box-paths-ok? () -> bool
+  (let* ((lim (g/gopt-default-limits)) (m0 (f64* -1.0 0.0))
+         (lo-a (put (put (f64-vec-make 6 -3.0) 0 -5.0) 3 -1.5))
+         (hi-a (put (put (f64-vec-make 6 4.0) 1 6.0) 4 2.5))
+         (lo-z (put (f64-vec-make 4 0.0) 1 m0)) (hi-z (f64-vec-make 4 3.0))
+         (r1 (c/gopt-cmaes-solve ellipse (f64-vec-make 6 1.2) lo-a hi-a 0.7 23 3000 1.0e-10 t 'clip 'none 0 lim))
+         (r2 (c/gopt-cmaes-solve ellipse (f64-vec-make 6 1.2) lo-a hi-a 0.7 23 3000 1.0e-10 t 'clip 'none 0 lim))
+         (rz (c/gopt-cmaes-solve ellipse (f64-vec-make 4 1.1) lo-z hi-z 0.6 29 3000 1.0e-10 t 'clip 'none 0 lim)))
+    (and (match r1
+           ((r/Err _) nil)
+           ((r/Ok q1)
+            (match r2
+              ((r/Err _) nil)
+              ((r/Ok q2)
+               (and (f64< (at q1 1) 1.0e-8)
+                    (equal (f64->bits (at q1 1)) (f64->bits (at q2 1)))
+                    (equal (at q1 2) (at q2 2)))))))
+         (match rz ((r/Ok q) (and (g/gopt-finite? (at q 1)) (f64< (at q 1) 1.0e-8))) ((r/Err _) nil)))))
+
+;; Tail-recursive sum of squares helper for sphere-iso under --strict-types.
+(def- sphere-iso-loop ((x f64-vec) (i i64) (n i64) (acc f64)) -> f64
+  (if (fx>= i n) acc
+    (let ((v (at x i))) (sphere-iso-loop x (fx+ i 1) n (f64+ acc (f64* v v))))))
+
+;; Isotropic sphere objective with identical repeated eigenvalues to stress EA repulsion and MGS clustering.
+(def- sphere-iso ((x f64-vec)) -> f64 (sphere-iso-loop x 0 (f64-vec-len x) 0.0))
+
+;; Verify odd dimensions (n = 7, 9) and 8D repeated-eigenvalue sphere cover Ziggurat odd-tail, EA, and WY remainders.
+(def- cma-ea-zig-wy-ok? () -> bool
+  (let* ((lim (g/gopt-default-limits))
+         (r7 (c/gopt-cmaes-solve ellipse (f64-vec-make 7 1.6) (f64-vec-make 7 -4.0) (f64-vec-make 7 4.0)
+               0.8 31 5000 1.0e-10 t 'clip 'none 0 lim))
+         (r9 (c/gopt-cmaes-solve ellipse (f64-vec-make 9 1.6) (f64-vec-make 9 -4.0) (f64-vec-make 9 4.0)
+               0.8 37 6000 1.0e-10 t 'clip 'none 0 lim))
+         (r8 (c/gopt-cmaes-solve sphere-iso (f64-vec-make 8 1.5) (f64-vec-make 8 -4.0) (f64-vec-make 8 4.0)
+               0.8 41 4000 1.0e-10 t 'clip 'none 0 lim)))
+    (and (match r7 ((r/Ok q) (and (g/gopt-finite? (at q 1)) (f64< (at q 1) 1.0e-8))) ((r/Err _) nil))
+         (match r9 ((r/Ok q) (and (g/gopt-finite? (at q 1)) (f64< (at q 1) 1.0e-7))) ((r/Err _) nil))
+         (match r8 ((r/Ok q) (and (g/gopt-finite? (at q 1)) (f64< (at q 1) 1.0e-8))) ((r/Err _) nil)))))
+
+;; Verify 64D CMA-ES under tiny step scale runs cleanly in O(1) stack on Wasm32 compact and converges tightly.
+(def- cma-highdim-audit-ok? () -> bool
+  (let* ((lim (g/gopt-default-limits))
+         (r64 (c/gopt-cmaes-solve sphere-iso (f64-vec-make 64 1.0e-40) (f64-vec-make 64 -1.0e-38) (f64-vec-make 64 1.0e-38)
+                1.0e-40 53 320 0.0 t 'clip 'none 0 lim))
+         (r12 (c/gopt-cmaes-solve ellipse (f64-vec-make 12 1.2) (f64-vec-make 12 -4.0) (f64-vec-make 12 4.0)
+                0.7 59 12000 1.0e-12 t 'clip 'none 0 lim)))
+    (and (match r64 ((r/Ok q) (and (g/gopt-finite? (at q 1)) (>= (at q 2) 300))) ((r/Err _) nil))
+         (match r12 ((r/Ok q) (and (g/gopt-finite? (at q 1)) (f64< (at q 1) 1.0e-10))) ((r/Err _) nil)))))
+
 ;; Parameter pins are independent of optimization quality and catch off-by-one default populations.
 (def- params () -> bool
   (and (equal (c/gopt-cmaes-popsize 10) (r/Ok 10)) (equal (c/gopt-cmaes-popsize 20) (r/Ok 12))
        (cma-cap-parity?)
        (cma-small-dim-ok? 1 5) (cma-small-dim-ok? 2 6) (cma-small-dim-ok? 3 7)
        (cma-small-dim-ok? 4 8) (cma-small-dim-ok? 5 9)
-       (cma-extreme-scale-ok?) (direct-u6-signed-zero-ok?) (tiny-band-exact?)
+       (cma-extreme-scale-ok?) (cma-box-paths-ok?) (cma-ea-zig-wy-ok?) (cma-highdim-audit-ok?)
+       (direct-u6-signed-zero-ok?) (tiny-band-exact?)
        (match (c/gopt-cmaes-chi 10)
          ((r/Err _) nil) ((r/Ok q) (f64< (g/gopt-abs (f64- q 3.084327759799864)) 1.0e-14)))))
 
