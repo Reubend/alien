@@ -418,7 +418,7 @@
 
   ;; Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
   (def raft-client-append ((st RaftNodeState) (cmd RaftCommand)) -> RaftNodeState
-    (if (fx>= (raftnodestate-last-index st) 1152921504606846974) st
+    (if (fx>= (raftnodestate-last-index st) 1152921504606846973) st
       (let* ((idx (fx+ (raftnodestate-last-index st) 1))
              (id (raftnodestate-id st))
              (st1 (st-append st (make-raftlogentry (raftnodestate-term st) idx cmd))))
@@ -953,13 +953,14 @@
       (if (and (eq (raftnodestate-role st) 'candidate)
                (raft-majority (count-votes-voters vs (raftnodert-votes rt) 0) (len vs)))
         (let* ((st1 (become-leader-voters st vs))
-               (noop-entry (get (raftnodestate-log st1) (raftnodestate-last-index st1)))
+               (noop-entries (if (fx> (raftnodestate-last-index st1) (raftnodestate-last-index st))
+                               (list (get (raftnodestate-log st1) (raftnodestate-last-index st1))) nil))
                (rt1 (set-st rt
                       (raftnodert-with-st st1)
                       (raftnodert-with-leader-hint (raftnodestate-id st))
                       (raftnodert-with-leader-idle 0)
                       (raftnodert-with-acked (make-map))))
-               (pr (persist-append rt1 (list noop-entry))))
+               (pr (persist-append rt1 noop-entries)))
           (if (not (cdr pr))
             (raftnodert-with-store-seq rt (raftnodert-store-seq (car pr)))
             (let ((rt2 (car pr)))
@@ -1190,6 +1191,7 @@
            (vs (raftnodert-voters rt)))
       (cond
         ((or (fx> (raftnodert-config-index rt) (raftnodestate-commit-index st))
+             (fx>= (raftnodestate-last-index st) 1152921504606846973)
              (fx< nid 0)
              (and (eq tag 'cfg-add) (rs/voters-has vs nid))
              (and (eq tag 'cfg-rem) (or (not (rs/voters-has vs nid)) (fx<= (len vs) 1))))
@@ -1237,6 +1239,9 @@
            (cond
              ((not (raft-read-ready st))
               (send reply-to (RaftReply ref (ResNotReady)))
+              rt)
+             ((fx>= (raftnodestate-last-index st) 1152921504606846973)
+              (send reply-to (RaftReply ref (ResBool nil)))
               rt)
              ((config-cmd-p cmd)
               (handle-config-write rt reply-to ref cmd))

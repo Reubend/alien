@@ -704,6 +704,78 @@
     (check "pool-expire-entries 4096 live entries count" (fx= (len kept) 4096))
     (check "pool-expire-entries preserves head order" (fx= (car (car kept)) 0))))
 
+;; Serve one raw HTTP/1.1 response over TCP and close.
+(def- raw-once-tcp-server ((lfd i64) (raw str)) -> bool !io
+  (let ((fd (net/acr-tcp-accept-opt lfd 5000)))
+    (if (null fd) nil
+      (progn
+        (net/acr-tcp-read-opt fd 4096 2000)
+        (net/acr-tcp-write-opt fd raw 2000)
+        (net/acr-tcp-close fd)
+        t))))
+
+;; Run one raw response against both read-http-response-cap and read-http-response-ex; return (cap-ok . ex-ok).
+(def- probe-raw-http1-both ((method str) (raw str)) -> (pair bool bool) (!io !actors)
+  (let ((lp1 (net/acr-tcp-listen-opt 0))
+        (lp2 (net/acr-tcp-listen-opt 0)))
+    (if (or (null lp1) (null lp2))
+      (cons nil nil)
+      (let* ((lfd1 (car lp1)) (p1 (cdr lp1))
+             (lfd2 (car lp2)) (p2 (cdr lp2))
+             (_s1 (spawn (lambda () (raw-once-tcp-server lfd1 raw)) nil))
+             (_s2 (spawn (lambda () (raw-once-tcp-server lfd2 raw)) nil))
+             (r1 (hc/http-request-impl "127.0.0.1" p1 method "/f" (map) "" 3000))
+             (fd2 (net/acr-tcp-connect-opt "127.0.0.1" p2 3000))
+             (r2 (if (null fd2) nil
+                   (progn
+                     (net/acr-tcp-write-opt fd2 (cat method " /f HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n") 2000)
+                     (let ((rx (hc/read-http-response-ex (hp/DlFd fd2) "" method
+                                 (fx+ (net/acr-monotonic-ns) 3000000000) 65536 65536)))
+                       (net/acr-tcp-close fd2)
+                       (eq (hc/httpreadex-tag rx) 'ok))))))
+        (net/acr-tcp-close lfd1)
+        (net/acr-tcp-close lfd2)
+        (cons (not (null r1)) r2)))))
+
+;; Regression: bodyless responses (304, HEAD, CONNECT 2xx) must still enforce RFC 9110/9112 framing rules
+;; across read-http-response-cap and read-http-response-ex, and http-authority-split must reject bogus IPv6.
+(def- test-bodyless-framing-and-ipv6-auth-regress () -> bool (!io !actors)
+  (let* ((p-304-smug (probe-raw-http1-both "GET"
+                       "HTTP/1.1 304 Not Modified\r\nTransfer-Encoding: chunked\r\nContent-Length: 5\r\n\r\n"))
+         (p-head-badcl (probe-raw-http1-both "HEAD"
+                         "HTTP/1.1 200 OK\r\nContent-Length: bogus\r\n\r\n"))
+         (p-head-badte (probe-raw-http1-both "HEAD"
+                         "HTTP/1.1 200 OK\r\nTransfer-Encoding: bogus\r\n\r\n"))
+         (p-conn-cl (probe-raw-http1-both "CONNECT"
+                      "HTTP/1.1 200 Connection Established\r\nContent-Length: 5\r\n\r\n"))
+         (p-conn-te (probe-raw-http1-both "CONNECT"
+                      "HTTP/1.1 200 Connection Established\r\nTransfer-Encoding: chunked\r\n\r\n"))
+         (p-head-ok (probe-raw-http1-both "HEAD"
+                      "HTTP/1.1 200 OK\r\nContent-Length: 1024\r\n\r\n"))
+         (p-304-ok (probe-raw-http1-both "GET"
+                     "HTTP/1.1 304 Not Modified\r\nContent-Length: 12\r\n\r\n"))
+         (p-conn-ok (probe-raw-http1-both "CONNECT"
+                      "HTTP/1.1 200 Connection Established\r\n\r\n")))
+    (check "304 TE+CL rejected (cap + ex)" (and (not (car p-304-smug)) (not (cdr p-304-smug))))
+    (check "HEAD non-numeric CL rejected (cap + ex)" (and (not (car p-head-badcl)) (not (cdr p-head-badcl))))
+    (check "HEAD unsupported TE rejected (cap + ex)" (and (not (car p-head-badte)) (not (cdr p-head-badte))))
+    (check "CONNECT 200 CL rejected (cap + ex)" (and (not (car p-conn-cl)) (not (cdr p-conn-cl))))
+    (check "CONNECT 200 TE rejected (cap + ex)" (and (not (car p-conn-te)) (not (cdr p-conn-te))))
+    (check "HEAD valid CL accepted (cap + ex)" (and (car p-head-ok) (cdr p-head-ok)))
+    (check "304 valid CL accepted (cap + ex)" (and (car p-304-ok) (cdr p-304-ok)))
+    (check "CONNECT 200 without framing headers accepted (cap + ex)" (and (car p-conn-ok) (cdr p-conn-ok)))
+    (check "http-authority-split rejects non-hex bracketed IPv6"
+      (equal (hc/http-authority-split "[zzzz:gggg]:80") (cons "" 0)))
+    (check "http-authority-split rejects colonless bracketed string"
+      (equal (hc/http-authority-split "[notipv6.zzzz]") (cons "" 0)))
+    (check "http-authority-split rejects double :: IPv6"
+      (equal (hc/http-authority-split "[::1::2]:443") (cons "" 0)))
+    (check "http-authority-split accepts canonical IPv6 + port"
+      (equal (hc/http-authority-split "[::1]:443") (cons "::1" 443)))
+    (check "http-authority-split accepts IPv4-mapped IPv6"
+      (equal (hc/http-authority-split "[::ffff:127.0.0.1]:80") (cons "::ffff:127.0.0.1" 80)))
+    t))
+
 ;; Run malformed Transfer-Encoding response rejection, RFC 9112 Section 6.1 HTTP/1.0 regressions,
 ;; R63 strict client/parser regressions over TCP and TLS, and chunked amplification bounds.
 (def xa-cli-main () -> i64 (!io !fs-ro !actors !dyn)
@@ -719,5 +791,6 @@
   (test-chunked-caps-tls)
   (test-trickle-split-crlf)
   (test-pool-tail-rec-regress)
+  (test-bodyless-framing-and-ipv6-auth-regress)
   (print "PASS t_hunt2b_http_te_token")
   0)
