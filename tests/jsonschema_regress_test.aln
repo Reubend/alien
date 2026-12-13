@@ -815,8 +815,117 @@
         (cv se "enum >8 accepts JBig '-0' for 0" (jp/JBig "-0") t)
         (cv se "enum >8 rejects malformed JBig 'bad'" (jp/JBig "bad") nil)))))
 
+;; SWAR fixed/range pattern matchers, exact dyadic multipleOf, discriminated oneOf/anyOf, and object/array fast paths.
+(def case-swar-and-disc-fast () -> str
+  (let* ((p1 (schema "{'type':'string','pattern':'^[a-z]$'}"))
+         (p2 (schema "{'type':'string','pattern':'^[A-Z]{2}$'}"))
+         (p3 (schema "{'type':'string','pattern':'^[0-9]{3}$'}"))
+         (p5 (schema "{'type':'string','pattern':'^[0-9]{5}$'}"))
+         (p10 (schema "{'type':'string','pattern':'^ord-[0-9]{6}$'}"))
+         (p20 (schema "{'type':'string','pattern':'^20[0-9]{2}-[01][0-9]-[0-3][0-9]T[0-2][0-9]:[0-5][0-9]:[0-5][0-9]Z$'}"))
+         (p24 (schema "{'type':'string','pattern':'^[A-Z]{4}-[0-9]{4}-[a-z]{4}-[0-9]{4}-[A-Z]{4}$'}"))
+         (pr (schema "{'type':'string','pattern':'^[+][0-9]{7,15}$'}"))
+         (m75 (schema "{'type':'number','multipleOf':0.75}"))
+         (m25 (schema "{'type':'number','multipleOf':0.25}"))
+         (disc-one (schema "{'oneOf':[{'type':'object','required':['k','a'],'additionalProperties':false,'properties':{'k':{'const':'x'},'a':{'type':'integer','minimum':1}}},{'type':'object','required':['k'],'additionalProperties':false,'properties':{'k':{'const':'empty'}}}]}"))
+         (disc-dup (schema "{'oneOf':[{'type':'object','required':['k'],'properties':{'k':{'const':'x'}}},{'type':'object','required':['k'],'properties':{'k':{'const':'x'}}}]}"))
+         (disc-any (schema "{'anyOf':[{'required':['k'],'properties':{'k':{'const':'x'}}},{'required':['k'],'properties':{'k':{'const':'y'}}}]}"))
+         (s-arr (schema "{'type':'object','required':['items','tags'],'additionalProperties':false,'properties':{'items':{'type':'array','items':{'type':'object','required':['a','b'],'additionalProperties':false,'properties':{'a':{'type':'integer','minimum':1},'b':{'type':'string','pattern':'^[A-Z]{2}$'},'opt':{'type':'number'}}}},'tags':{'type':'array','items':{'type':'string','minLength':1,'maxLength':1}}}}"))
+         (s-min1 (schema "{'type':'string','minLength':1}"))
+         (s-d0 (match (js/js-compile-opts (pj "{'type':'object','properties':{'a':{'type':'integer'}}}")
+                                          (js/jsopts-with-max-depth (js/default-js-opts) 1))
+                 ((res/Ok s) s) ((res/Err e) (error e))))
+         (hi-b (cat (bytes-byte 128)))
+         (ff-b (cat (bytes-byte 255))))
+    (verdict "swar-and-disc-fast"
+      (->> nil
+        (cv p1 "PFSwar2 w=1 valid" (jp/JStr "m") t)
+        (cv p1 "PFSwar2 w=1 rejects high bit" (jp/JStr hi-b) nil)
+        (cv p2 "PFSwar2 w=2 valid" (jp/JStr "US") t)
+        (cv p2 "PFSwar2 w=2 rejects high bit at end" (jp/JStr (cat "U" ff-b)) nil)
+        (cv p3 "PFSwar2 w=2 overlap valid" (jp/JStr "049") t)
+        (cv p3 "PFSwar2 w=2 overlap rejects out of range" (jp/JStr "04/") nil)
+        (cv p5 "PFSwar2 w=4 overlap valid" (jp/JStr "90210") t)
+        (cv p5 "PFSwar2 w=4 overlap rejects non-ASCII" (jp/JStr (cat "9021" hi-b)) nil)
+        (cv p10 "PFSwar2 w=7 overlap valid" (jp/JStr "ord-012345") t)
+        (cv p10 "PFSwar2 w=7 overlap rejects wrong byte 0" (jp/JStr "Ord-012345") nil)
+        (cv p10 "PFSwar2 w=7 overlap rejects high bit at end" (jp/JStr (cat "ord-01234" ff-b)) nil)
+        (cv p20 "PFSwar3 w=20 valid" (jp/JStr "2026-12-13T09:59:59Z") t)
+        (cv p20 "PFSwar3 w=20 rejects bad middle byte" (jp/JStr "2026-12-13X09:59:59Z") nil)
+        (cv p20 "PFSwar3 w=20 rejects bad last byte" (jp/JStr "2026-12-13T09:59:59Y") nil)
+        (cv p24 "PFSwarN w=24 valid" (jp/JStr "ABCD-1234-abcd-5678-WXYZ") t)
+        (cv p24 "PFSwarN w=24 rejects bad tail" (jp/JStr "ABCD-1234-abcd-5678-WXYa") nil)
+        (cv pr "PRangeRun len=7 valid" (jp/JStr "+1234567") t)
+        (cv pr "PRangeRun len=15 valid" (jp/JStr "+123456789012345") t)
+        (cv pr "PRangeRun len=16 rejected" (jp/JStr "+1234567890123456") nil)
+        (cv pr "PRangeRun rejects non-ASCII in middle" (jp/JStr (cat "+123" hi-b "5678")) nil)
+        (ck (res/ok-p (js/js-compile (pj "{'pattern':'^a{0}$'}"))) "^a{0}$ still compiles via fallback")
+        (ck (res/ok-p (js/js-compile (pj "{'pattern':'^a{101}$'}"))) "^a{101}$ still compiles via fallback")
+        (ck (err? (js/js-compile (pj "{'pattern':'^[z-a]$'}"))) "out-of-order class rejected")
+        (cv m75 "dyadic oddm multipleOf 0.75 accepts 2.25" (pj "2.25") t)
+        (cv m75 "dyadic oddm multipleOf 0.75 accepts int 3" (jp/JInt 3) t)
+        (cv m75 "dyadic oddm multipleOf 0.75 rejects int 2" (jp/JInt 2) nil)
+        (cv m75 "dyadic oddm multipleOf 0.75 rejects 0.5" (pj "0.5") nil)
+        (cv m25 "dyadic multipleOf 0.25 rejects NaN" (jp/JFloat (f64/ 0.0 0.0)) nil)
+        (cv disc-one "tag-14 disc branch 0 valid" (pj "{'k':'x','a':3}") t)
+        (cv disc-one "tag-14 disc 0-rem branch valid" (pj "{'k':'empty'}") t)
+        (cv disc-one "tag-14 disc 0-rem branch rejects extra" (pj "{'k':'empty','z':1}") nil)
+        (cv disc-one "tag-14 disc rejects non-object" (jp/JInt 42) nil)
+        (cv disc-one "tag-14 disc rejects unknown value" (pj "{'k':'other'}") nil)
+        (cv disc-dup "duplicate const oneOf still rejects" (pj "{'k':'x'}") nil)
+        (cv disc-any "anyOf without type:object still accepts non-object" (jp/JInt 42) t)
+        (cv s-arr "fd-arr-obj-loop + fd-arr-str-loop valid UTF-8" (pj "{'items':[{'a':1,'b':'US'},{'a':2,'b':'CA','opt':0.5}],'tags':['é']}") t)
+        (cv s-arr "fd-arr-obj-loop rejects extra prop" (pj "{'items':[{'a':1,'b':'US','z':1}],'tags':['a']}") nil)
+        (cv s-arr "fd-arr-obj-loop rejects non-object item" (pj "{'items':[1],'tags':['a']}") nil)
+        (cv s-min1 "minLength:1 rejects raw continuation byte 0x80" (jp/JStr hi-b) nil)
+        (cv s-d0 "empty object passes at max-depth=1" (pj "{}") t)))))
+
+;; Builds a 32-branch discriminated anyOf schema JSON text for step-parity testing.
+(def- mk-disc-any32 ((i i64) (sb !strbuf)) -> str
+  (if (fx>= i 32)
+    (strbuf-to-str (strbuf-push-str! sb "]}}"))
+    (let* (((s1 !strbuf) (if (fx= i 0) sb (strbuf-push-byte! sb 44)))
+           ((s2 !strbuf) (strbuf-push-str! s1 "{\"type\":\"object\",\"required\":[\"k\",\"a\"],\"properties\":{\"k\":{\"const\":\"v"))
+           ((s3 !strbuf) (strbuf-push-str! (strbuf-push-str! s2 (str i)) "\"},\"a\":{\"type\":\"integer\"}}}")))
+      (mk-disc-any32 (fx+ i 1) s3))))
+
+;; Builds an L-level nested array-of-objects schema (9 properties per object so {} triggers shape bail-out).
+(def- mk-nest-arr-obj ((l i64)) -> jp/JVal
+  (let* ((inner (if (fx<= l 1) (jp/JObj (map "type" (jp/JStr "integer"))) (mk-nest-arr-obj (fx- l 1))))
+         (props (map "a" inner "p1" (jp/JObj (map)) "p2" (jp/JObj (map)) "p3" (jp/JObj (map)) "p4" (jp/JObj (map))
+                     "p5" (jp/JObj (map)) "p6" (jp/JObj (map)) "p7" (jp/JObj (map)) "p8" (jp/JObj (map)))))
+    (jp/JObj (map "type" (jp/JStr "array") "items" (jp/JObj (map "type" (jp/JStr "object") "properties" (jp/JObj props)))))))
+
+;; Builds an L-level nested array instance with {} last at each level and leaf array at the bottom.
+(def- mk-nest-arr-inst ((l i64) (leaf jp/JVal)) -> jp/JVal
+  (if (fx<= l 1)
+    leaf
+    (jp/JArr (vec (jp/JObj (map "a" (mk-nest-arr-inst (fx- l 1) leaf))) (jp/JObj (map))))))
+
+;; Verifies adversarial review fixes: O(1)-pass array-of-objects bail-out resume, discriminated anyOf step parity
+;; between js-valid? and js-validate, and non-quadratic large-schema compilation (bypassing with-arena past 512 nodes).
+(def case-fast-review-fixes () -> str
+  (let* ((any32-txt (mk-disc-any32 0 (strbuf-push-str! (strbuf-new 4096) "{\"type\":\"array\",\"items\":{\"anyOf\":[")))
+         (any32-v (match (jp/jval-parse any32-txt) ((res/Ok v) v) ((res/Err e) (error e))))
+         (any32-s (match (js/js-compile-opts any32-v (js/jsopts-with-max-steps (js/default-js-opts) 20000))
+                    ((res/Ok s) s) ((res/Err e) (error e))))
+         (arr2k (jp/JArr (vec-make 2000 (jp/JObj (map "k" (jp/JStr "v0") "a" (jp/JInt 1))))))
+         (nest-s (match (js/js-compile-opts (mk-nest-arr-obj 8) (js/jsopts-with-max-steps (js/default-js-opts) 50000))
+                   ((res/Ok s) s) ((res/Err e) (error e))))
+         (nest-ok (mk-nest-arr-inst 8 (jp/JArr (vec-make 500 (jp/JObj (map "a" (jp/JInt 1)))))))
+         (nest-lim (mk-nest-arr-inst 8 (jp/JArr (vec-make 20000 (jp/JObj (map "a" (jp/JInt 1)))))))
+         (wide2k (js/js-compile-text (mk-schema-props-r 0 2000 (strbuf-push-str! (strbuf-new 65536) "{\"type\":\"object\",\"properties\":{")))))
+    (verdict "fast-review-fixes"
+      (->> nil
+        (ck (js/js-valid? any32-s arr2k) "discriminated anyOf match-at-0 fits 20k step budget in js-valid?")
+        (ck (res/ok-p (js/js-validate any32-s arr2k)) "discriminated anyOf match-at-0 agrees in js-validate")
+        (ck (js/js-valid? nest-s nest-ok) "8-deep array-of-objects with trailing {} bail-out passes in single pass")
+        (ck (not (js/js-valid? nest-s nest-lim)) "8-deep array-of-objects stops cleanly at max-steps without 2^L blowup")
+        (ck (match wide2k ((res/Ok s) (js/js-valid? s (jp/JObj (map "p0" (jp/JInt 1))))) ((res/Err _) nil))
+            "2000-property schema bypasses bump arena cleanly")))))
+
 ;; Runs every group.
 (def main () -> str
   (progn
-    (case-c1) (case-h1) (case-h2) (case-h3) (case-h4) (case-l1) (case-m1) (case-m2) (case-m3) (case-m4) (case-l2) (case-r306) (case-r361) (case-r391) (case-jmes-depth) (case-wasm-stack) (case-jmes-fusion) (case-jmes-deep-o1-stack) (case-patch-steps) (case-patch-caps-and-wasm-stack) (case-fast-plans) (case-review-r112) (case-hardening-fast-paths) (case-canonical-key-jbig)
+    (case-c1) (case-h1) (case-h2) (case-h3) (case-h4) (case-l1) (case-m1) (case-m2) (case-m3) (case-m4) (case-l2) (case-r306) (case-r361) (case-r391) (case-jmes-depth) (case-wasm-stack) (case-jmes-fusion) (case-jmes-deep-o1-stack) (case-patch-steps) (case-patch-caps-and-wasm-stack) (case-fast-plans) (case-review-r112) (case-hardening-fast-paths) (case-canonical-key-jbig) (case-swar-and-disc-fast) (case-fast-review-fixes)
     "ALL_TESTS_PASSED"))

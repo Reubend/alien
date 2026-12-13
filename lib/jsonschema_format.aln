@@ -10,7 +10,8 @@
 ;;; lookaround, backreferences and Unicode property escapes are rejected (regex has no backtracking).
 
 (module jsonschema_format
-  (export format-known? format-check ecma-to-regex)
+  (export format-known? format-check ecma-to-regex
+          pow10 pow10-mod udec-len ck-cap false-msg mask-names)
   (import result :as res)
   (import regex :as rx)
   (import uri :as uri)
@@ -774,4 +775,52 @@
     (cond
       ((fx< c 2048) 2)
       ((fx< c 65536) 3)
-      (t 4))))
+      (t 4)))
+
+  ;; ---------------------------------------------------------------------------
+  ;; Shared pure integer and message helpers for jsonschema
+  ;; ---------------------------------------------------------------------------
+
+  ;; 10^k mod m by square-and-multiply (m > 0).
+  (def pow10-mod ((k i64) (m int)) -> int
+    (pm-loop k (mod 10 m) (mod 1 m) m))
+
+  ;; Square-and-multiply loop.
+  (def- pm-loop ((k i64) (b int) (acc int) (m int)) -> int
+    (cond
+      ((fx<= k 0) acc)
+      ((fx= (fxand k 1) 1) (pm-loop (fxshr k 1) (mod (* b b) m) (mod (* acc b) m) m))
+      (t (pm-loop (fxshr k 1) (mod (* b b) m) acc m))))
+
+  ;; acc * 10^k.
+  (def pow10 ((k i64) (acc int)) -> int
+    (if (fx<= k 0) acc (pow10 (fx- k 1) (* acc 10))))
+
+  ;; Decimal digit count of a non-negative fixnum (zero allocation).
+  (def udec-len ((u i64)) -> i64
+    (cond
+      ((fx< u 10) 1) ((fx< u 100) 2) ((fx< u 1000) 3) ((fx< u 10000) 4) ((fx< u 100000) 5)
+      ((fx< u 1000000) 6) ((fx< u 10000000) 7) ((fx< u 100000000) 8) ((fx< u 1000000000) 9)
+      (t (fx+ 9 (udec-len (fx/ u 1000000000))))))
+
+  ;; Canonical-key byte budget for a given step budget (matches jpt/json-canonical-key cap).
+  (def ck-cap ((steps i64)) -> i64
+    (fx* (cond ((fx< steps 0) 0) ((fx> steps 1048576) 1048576) (t steps)) 16))
+
+  ;; Message for a false schema by the keyword holding it.
+  (def false-msg ((via str)) -> str
+    (case via
+      (("additionalProperties") "additional property is not allowed")
+      (("unevaluatedProperties") "unevaluated property is not allowed")
+      (("properties" "patternProperties") "property is not allowed")
+      (("items" "prefixItems" "additionalItems") "item is not allowed")
+      (("unevaluatedItems") "unevaluated item is not allowed")
+      (("propertyNames") "property name is not allowed")
+      (("contains") "no item can match a false contains schema")
+      (else "the false schema rejects every value")))
+
+  ;; Type names whose bits are set in mask.
+  (def mask-names ((mask i64) (names (list str)) (bit i64) (acc (list str))) -> (list str)
+    (if (null names)
+      (reverse acc)
+      (mask-names mask (cdr names) (fxshl bit 1) (if (fx> (fxand mask bit) 0) (cons (car names) acc) acc)))))

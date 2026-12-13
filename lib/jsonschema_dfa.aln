@@ -10,7 +10,8 @@
 ;;; agrees with code-point matching. Every other pattern keeps the linear-time regex program.
 
 (module jsonschema_dfa
-  (export Pat PRe PDfa PFixed PClassRun PSeg3 pattern-compile pat-search pat-search-n pat-dfa?)
+  (export Pat PRe PDfa PFixed PClassRun PSeg3 PFSwar2 PFSwar3 PFSwarN PRangeRun
+          pattern-compile pat-search pat-search-n pat-dfa?)
   (import result :as res)
   (import regex :as rx)
   (import jsonschema_format :as fmt)
@@ -21,14 +22,20 @@
   (struct Dfa (start i64) (dead i64) (anch-end bool) (min-len i64) (max-len i64) (trans str) (acc str))
 
   ;; A compiled 3-segment delimited anchored pattern ^C1{lo1,hi1} b1 C2{lo2,hi2} b2 C3{lo3,hi3}$ (b1 not in C1, b2 not in C3).
+  ;; When r3lo >= 0, segment 3 is a single contiguous ASCII range [r3lo, r3lo + r3span] scanned without table lookups.
   (struct Seg3 (b1 i64) (b2 i64) (lo1 i64) (hi1 i64) (lo2 i64) (hi2 i64) (lo3 i64) (hi3 i64)
-    (bad1 str) (bad2 str) (bad3 str))
+    (r3lo i64) (r3span i64) (bad1 str) (bad2 str) (bad3 str))
 
-  ;; A compiled pattern: general regex, byte DFA, fixed-length sequence, prefix + single class run, or 3-segment delimited run.
+  ;; A compiled pattern: general regex, byte DFA, fixed-length sequence, SWAR fixed ranges, single-range run,
+  ;; prefix + general class run, or 3-segment delimited run.
   (data Pat
     (PRe (re rx/Regex))
     (PDfa (d Dfa))
     (PFixed (n i64) (plen i64) (pref str) (ok str))
+    (PFSwar2 (n i64) (w i64) (o1 i64) (l0 i64) (c0 i64) (l1 i64) (c1 i64))
+    (PFSwar3 (n i64) (o2 i64) (l0 i64) (c0 i64) (l1 i64) (c1 i64) (l2 i64) (c2 i64))
+    (PFSwarN (n i64) (los i64-vec) (chis i64-vec))
+    (PRangeRun (plen i64) (pref str) (lo i64) (hi i64) (rlo i64) (rspan i64) (lw i64) (cw i64))
     (PClassRun (plen i64) (pref str) (lo i64) (hi i64) (bad str))
     (PSeg3 (g Seg3)))
 
@@ -41,27 +48,64 @@
   ;; Most non-dead DFA states (state dead = nstates <= 254 occupies the last row).
   (def- max-states () -> i64 254)
 
+  ;; Checks every byte in packed little-endian word w is ASCII in [lo_k, hi_k] using high-bit mask hm.
+  (defmacro swar-ok? (w lo-w chi-w hm)
+    `(let ((sw-w ,w))
+       (fx= (fxand (fxor (fxor sw-w (fx+ sw-w ,chi-w))
+                         (fxxor (fx- (fxor sw-w ,hm) ,lo-w) ,hm))
+                   ,hm)
+            0)))
+
   ;; ---------------------------------------------------------------------------
   ;; Entry points
   ;; ---------------------------------------------------------------------------
 
   ;; Compiles an ECMA-262 pattern, preferring a fast matcher or DFA within budget table bytes: (pattern . bytes).
-  ;; The ECMA-262 translation validates every pattern first, so its size, repetition and class caps still decide
-  ;; which patterns compile and build never scans an oversized pattern; Err only for patterns it rejects.
+  ;; Short provably-valid ASCII patterns build directly without allocating a throwaway NFA; all others go through
+  ;; jsonschema_format's ECMA-262 validator first so every size, repetition and syntax cap stays identical.
   (def pattern-compile ((src str) (budget i64)) -> (res/Result (pair Pat i64) str)
-    (match (fmt/ecma-to-regex src)
-      ((res/Err e) (res/Err e))
-      ((res/Ok re)
-       (let ((r (if (fx> budget 0) (build src budget) nil)))
-         (if (null r) (res/Ok (cons (PRe re) 0)) (res/Ok r))))))
+    (let ((fast (if (and (fx> budget 0) (fx<= (len src) 256)) (build-fast-safe src budget) nil)))
+      (if (not (null fast))
+        (res/Ok fast)
+        (match (fmt/ecma-to-regex src)
+          ((res/Err e) (res/Err e))
+          ((res/Ok re)
+           (let ((r (if (fx> budget 0) (build src budget) nil)))
+             (if (null r) (res/Ok (cons (PRe re) 0)) (res/Ok r))))))))
 
   ;; True when the pattern matches somewhere in s (ECMA-262 search semantics).
   (def pat-search ((p Pat) (s str)) -> bool
     (pat-search-n p s (len s)))
 
-  ;; Like pat-search when the caller already has n = (len s); inlines PClassRun/PFixed checks with precomputed plen.
+  ;; Like pat-search when the caller already has n = (len s); inlines SWAR fixed-range and class-run fast paths.
   (def pat-search-n ((p Pat) (s str) (n i64)) -> bool
     (match p
+      ((PFSwar2 flen w o1 l0 c0 l1 c1)
+       (and (fx= n flen)
+            (cond
+              ((fx= w 7)
+               (and (swar-ok? (bytes-u56-at s 0) l0 c0 36170086419038336)
+                    (or (fx= o1 0) (swar-ok? (bytes-u56-at s o1) l1 c1 36170086419038336))))
+              ((fx= w 4)
+               (and (swar-ok? (bytes-u32-at s 0) l0 c0 2155905152)
+                    (or (fx= o1 0) (swar-ok? (bytes-u32-at s o1) l1 c1 2155905152))))
+              ((fx= w 2)
+               (and (swar-ok? (bytes-u16-at s 0) l0 c0 32896)
+                    (or (fx= o1 0) (swar-ok? (bytes-u16-at s o1) l1 c1 32896))))
+              (t (let ((b (byte s 0))) (and (fx>= b l0) (fx<= b c0)))))))
+      ((PFSwar3 flen o2 l0 c0 l1 c1 l2 c2)
+       (and (fx= n flen)
+            (swar-ok? (bytes-u56-at s 0) l0 c0 36170086419038336)
+            (swar-ok? (bytes-u56-at s 7) l1 c1 36170086419038336)
+            (swar-ok? (bytes-u56-at s o2) l2 c2 36170086419038336)))
+      ((PFSwarN flen los chis)
+       (and (fx= n flen) (run-swar-n s n los chis 0 0 (len los))))
+      ((PRangeRun plen pref lo hi rlo rspan lw cw)
+       (let ((rem (fx- n plen)))
+         (and (fx>= rem lo)
+              (or (fx< hi 0) (fx<= rem hi))
+              (or (fx= plen 0) (string-eq-at s 0 pref))
+              (run-range-swar s plen n rlo rspan lw cw))))
       ((PClassRun plen pref lo hi bad)
        (let ((rem (fx- n plen)))
          (and (fx>= rem lo)
@@ -75,6 +119,39 @@
       ((PSeg3 g) (search-seg3 g s n))
       ((PDfa d) (search-dfa d s n))
       ((PRe re) (rx/regex-match-p re s))))
+
+  ;; Verifies s[0..n) against packed 7-byte SWAR words los[k]/chis[k], overlapping the final word at n-7.
+  (def- run-swar-n ((s str) (n i64) (los i64-vec) (chis i64-vec) (off i64) (k i64) (nw i64)) -> bool
+    (cond
+      ((fx>= (fx+ k 1) nw)
+       (swar-ok? (bytes-u56-at s (fx- n 7)) (i64-vec-ref los k) (i64-vec-ref chis k) 36170086419038336))
+      ((swar-ok? (bytes-u56-at s off) (i64-vec-ref los k) (i64-vec-ref chis k) 36170086419038336)
+       (run-swar-n s n los chis (fx+ off 7) (fx+ k 1) nw))
+      (t nil)))
+
+  ;; Verifies every byte of s[i..n) lies in [rlo, rlo + rspan] via 7-byte SWAR loads when rem >= 7.
+  (def- run-range-swar ((s str) (i i64) (n i64) (rlo i64) (rspan i64) (lw i64) (cw i64)) -> bool
+    (if (fx>= (fx- n i) 7)
+      (run-range-7 s i n lw cw)
+      (run-range-scalar s i n rlo rspan)))
+
+  ;; Scans s[i..n) 7 bytes per step with a final overlapping 7-byte load at n-7.
+  (def- run-range-7 ((s str) (i i64) (n i64) (lw i64) (cw i64)) -> bool
+    (cond
+      ((fx< (fx+ i 7) n)
+       (if (swar-ok? (bytes-u56-at s i) lw cw 36170086419038336)
+         (run-range-7 s (fx+ i 7) n lw cw)
+         nil))
+      (t (swar-ok? (bytes-u56-at s (fx- n 7)) lw cw 36170086419038336))))
+
+  ;; Scalar single-range check for short (< 7 byte) runs.
+  (def- run-range-scalar ((s str) (i i64) (n i64) (rlo i64) (rspan i64)) -> bool
+    (if (fx>= i n)
+      t
+      (let ((d (fx- (byte s i) rlo)))
+        (if (and (fx>= d 0) (fx<= d rspan))
+          (run-range-scalar s (fx+ i 1) n rlo rspan)
+          nil))))
 
   ;; True when the pattern compiled to a fast matcher or DFA (exposed for tests).
   (def pat-dfa? ((p Pat)) -> bool
@@ -118,12 +195,24 @@
       ((fx= (byte bad3 (byte s i)) 0) (scan-back-class bad3 s (fx- i 1) lo))
       (t i)))
 
+  ;; Scans backwards from i down to lo while s[i] is in [rlo, rlo + rspan], returning the first index outside (or lo - 1).
+  (def- scan-back-range ((rlo i64) (rspan i64) (s str) (i i64) (lo i64)) -> i64
+    (if (fx< i lo)
+      (fx- lo 1)
+      (let ((d (fx- (byte s i) rlo)))
+        (if (and (fx>= d 0) (fx<= d rspan))
+          (scan-back-range rlo rspan s (fx- i 1) lo)
+          i))))
+
   ;; Matches ^C1{lo1,hi1} b1 C2{lo2,hi2} b2 C3{lo3,hi3}$ (b1 not in C1, b2 not in C3) via SIMD find + unrolled scans.
   (def- search-seg3 ((g Seg3) (s str) (n i64)) -> bool
     (let ((p1 (bytes-find-byte s 0 (seg3-b1 g))))
       (if (or (fx< p1 (seg3-lo1 g)) (and (fx>= (seg3-hi1 g) 0) (fx> p1 (seg3-hi1 g))))
         nil
-        (let* ((p2 (scan-back-class (seg3-bad3 g) s (fx- n 1) (fx+ p1 1)))
+        (let* ((r3lo (seg3-r3lo g))
+               (p2 (if (fx>= r3lo 0)
+                     (scan-back-range r3lo (seg3-r3span g) s (fx- n 1) (fx+ p1 1))
+                     (scan-back-class (seg3-bad3 g) s (fx- n 1) (fx+ p1 1))))
                (n3 (fx- (fx- n 1) p2))
                (n2 (fx- (fx- p2 p1) 1)))
           (and (fx> p2 p1)
@@ -169,25 +258,49 @@
   ;; Parsing the simple subset
   ;; ---------------------------------------------------------------------------
 
+  ;; True when every item has safe small repetition bounds well within regex_syntax caps (<= 100 per item, <= 128 total).
+  (def- fast-items-safe? ((its (list Item)) (tot i64)) -> bool
+    (cond
+      ((null its) t)
+      (t
+       (let* ((it (car its))
+              (lo (item-lo it))
+              (hi (item-hi it))
+              (est (if (fx< hi 0) (fx+ (if (fx= lo 0) 1 lo) 1) hi)))
+         (if (or (fx< lo 0) (fx> lo 100) (fx> hi 100) (and (fx= lo 0) (fx= hi 0)) (fx> (fx+ tot est) 128))
+           nil
+           (fast-items-safe? (cdr its) (fx+ tot est)))))))
+
+  ;; Builds a fast matcher or DFA directly from parsed items (a0 = ^, a1 = $).
+  (def- build-from-items ((its (list Item)) (a0 bool) (a1 bool) (budget i64)) -> (? (pair Pat i64))
+    (let ((fast (if (and a0 a1) (build-anchored-fast its budget) nil)))
+      (if (not (null fast))
+        fast
+        (let ((ps (expand its nil 0)))
+          (if (null ps)
+            nil
+            (let* ((minl (items-min-len its 0))
+                   (maxl (if (and a0 a1) (items-max-len its 0) -1))
+                   (d (subset ps (not a0) a1 minl maxl budget)))
+              (if (null d) nil (cons (PDfa d) (len (dfa-trans d))))))))))
+
+  ;; Builds a fast matcher for a short provably-valid ASCII pattern without running ecma-to-regex first.
+  (def- build-fast-safe ((src str) (budget i64)) -> (? (pair Pat i64))
+    (let* ((n (len src))
+           (a0 (and (fx> n 0) (fx= (byte src 0) 94)))
+           (a1 (and (fx> n (if a0 1 0)) (fx= (byte src (fx- n 1)) 36) (not (escaped-at? src (fx- n 1)))))
+           (items (parse-items src (if a0 1 0) (if a1 (fx- n 1) n) nil)))
+      (if (or (null items) (not (fast-items-safe? (car items) 0)))
+        nil
+        (build-from-items (car items) a0 a1 budget))))
+
   ;; Builds a fast matcher or DFA for src within budget table bytes, returning (Pat . bytes) or nil when unsupported.
   (def- build ((src str) (budget i64)) -> (? (pair Pat i64))
     (let* ((n (len src))
            (a0 (and (fx> n 0) (fx= (byte src 0) 94)))
            (a1 (and (fx> n (if a0 1 0)) (fx= (byte src (fx- n 1)) 36) (not (escaped-at? src (fx- n 1)))))
            (items (parse-items src (if a0 1 0) (if a1 (fx- n 1) n) nil)))
-      (if (null items)
-        nil
-        (let* ((its (car items))
-               (fast (if (and a0 a1) (build-anchored-fast its budget) nil)))
-          (if (not (null fast))
-            fast
-            (let ((ps (expand its nil 0)))
-              (if (null ps)
-                nil
-                (let* ((minl (items-min-len its 0))
-                       (maxl (if (and a0 a1) (items-max-len its 0) -1))
-                       (d (subset ps (not a0) a1 minl maxl budget)))
-                  (if (null d) nil (cons (PDfa d) (len (dfa-trans d))))))))))))
+      (if (null items) nil (build-from-items (car items) a0 a1 budget))))
 
   ;; Minimum matched byte length across items.
   (def- items-min-len ((its (list Item)) (acc i64)) -> i64
@@ -199,6 +312,84 @@
       ((null its) acc)
       ((fx< (item-hi (car its)) 0) -1)
       (t (items-max-len (cdr its) (fx+ acc (item-hi (car its)))))))
+
+  ;; Returns (lo . hi) if 128-byte membership cls is a single non-empty contiguous ASCII range, else nil.
+  (def- cls-range ((cls str)) -> (? (pair i64 i64))
+    (cls-range-loop cls 0 -1 -1 nil))
+
+  ;; Scans cls[i..128) tracking the first contiguous 1-run [st..en] and rejecting any second run.
+  (def- cls-range-loop ((cls str) (i i64) (st i64) (en i64) (ended bool)) -> (? (pair i64 i64))
+    (cond
+      ((fx>= i 128) (if (fx< st 0) nil (cons st en)))
+      ((fx= (byte cls i) 1)
+       (if ended nil (cls-range-loop cls (fx+ i 1) (if (fx< st 0) i st) i nil)))
+      (t (cls-range-loop cls (fx+ i 1) st en (or ended (fx>= st 0))))))
+
+  ;; Repeats ASCII byte b across all 7 bytes of a 56-bit little-endian fixnum.
+  (def- rep7 ((b i64)) -> i64
+    (fx* b 282578800148737))
+
+  ;; Packs k bytes of los[off..off+k) into a little-endian fixnum.
+  (def- pack-lo ((los str) (off i64) (k i64) (j i64) (acc i64)) -> i64
+    (if (fx>= j k) acc (pack-lo los off k (fx+ j 1) (fxor acc (fxshl (byte los (fx+ off j)) (fx* j 8))))))
+
+  ;; Packs k bytes of (127 - his[off..off+k)) into a little-endian fixnum.
+  (def- pack-chi ((his str) (off i64) (k i64) (j i64) (acc i64)) -> i64
+    (if (fx>= j k) acc (pack-chi his off k (fx+ j 1) (fxor acc (fxshl (fx- 127 (byte his (fx+ off j))) (fx* j 8))))))
+
+  ;; Fills los and his buffers with per-position [lo, hi] bytes for fixed single-range items, returning (los . his) or nil.
+  (def- collect-fixed-ranges ((its (list Item)) (lo-b !strbuf) (hi-b !strbuf)) -> (? (pair str str))
+    (if (null its)
+      (cons (strbuf-to-str lo-b) (strbuf-to-str hi-b))
+      (let* ((it (car its))
+             (lo (item-lo it))
+             (hi (item-hi it))
+             (rg (if (fx= lo hi) (cls-range (item-cls it)) nil)))
+        (if (null rg)
+          nil
+          (collect-fixed-ranges (cdr its) (fill lo-b lo (car rg)) (fill hi-b lo (cdr rg)))))))
+
+  ;; Packs 7-byte SWAR lo/chi words into dst vectors for fixed lengths 22..56 (last word overlaps at n-7).
+  (def- fill-swar-n ((los str) (his str) (n i64) (k i64) (nw i64) (dl !i64-vec) (dc !i64-vec)) -> (pair i64-vec i64-vec)
+    (if (fx>= k nw)
+      (let ((l1 dl) (c1 dc)) (cons l1 c1))
+      (let ((off (if (fx= (fx+ k 1) nw) (fx- n 7) (fx* k 7))))
+        (fill-swar-n los his n (fx+ k 1) nw
+                     (i64-vec-set dl k (pack-lo los off 7 0 0))
+                     (i64-vec-set dc k (pack-chi his off 7 0 0))))))
+
+  ;; Builds a zero-table SWAR matcher (PFSwar2/PFSwar3/PFSwarN) when its is a fixed-length sequence of single ASCII ranges.
+  (def- build-swar-fixed ((its (list Item))) -> (? (pair Pat i64))
+    (let ((flen (fixed-len-of its 0)))
+      (if (fx<= flen 0)
+        nil
+        (let ((rh (collect-fixed-ranges its (strbuf-new flen) (strbuf-new flen))))
+          (if (null rh)
+            nil
+            (let ((los (car rh)) (his (cdr rh)))
+              (cond
+                ((fx= flen 1) (cons (PFSwar2 1 1 0 (byte los 0) (byte his 0) 0 0) 0))
+                ((fx<= flen 3)
+                 (let ((o1 (fx- flen 2)))
+                   (cons (PFSwar2 flen 2 o1 (pack-lo los 0 2 0 0) (pack-chi his 0 2 0 0)
+                                  (pack-lo los o1 2 0 0) (pack-chi his o1 2 0 0)) 0)))
+                ((fx<= flen 6)
+                 (let ((o1 (fx- flen 4)))
+                   (cons (PFSwar2 flen 4 o1 (pack-lo los 0 4 0 0) (pack-chi his 0 4 0 0)
+                                  (pack-lo los o1 4 0 0) (pack-chi his o1 4 0 0)) 0)))
+                ((fx<= flen 14)
+                 (let ((o1 (fx- flen 7)))
+                   (cons (PFSwar2 flen 7 o1 (pack-lo los 0 7 0 0) (pack-chi his 0 7 0 0)
+                                  (pack-lo los o1 7 0 0) (pack-chi his o1 7 0 0)) 0)))
+                ((fx<= flen 21)
+                 (let ((o2 (fx- flen 7)))
+                   (cons (PFSwar3 flen o2 (pack-lo los 0 7 0 0) (pack-chi his 0 7 0 0)
+                                  (pack-lo los 7 7 0 0) (pack-chi his 7 7 0 0)
+                                  (pack-lo los o2 7 0 0) (pack-chi his o2 7 0 0)) 0)))
+                (t
+                 (let* ((nw (fx+ (fx/ (fx- flen 1) 7) 1))
+                        (pv (fill-swar-n los his flen 0 nw (i64-vec-make nw 0) (i64-vec-make nw 0))))
+                   (cons (PFSwarN flen (car pv) (cdr pv)) 0))))))))))
 
   ;; Splits leading fixed single-byte literal items (up to 64 bytes) into a prefix string, returning (pref . rest).
   (def- split-lit-prefix ((its (list Item)) (out !strbuf) (plen i64)) -> (pair str (list Item))
@@ -239,7 +430,7 @@
 
   ;; Attempts to match a 5-item anchored list [C1, Lit(b1), C2, Lit(b2), C3] where b1 not in C1 and b2 not in C3.
   (def- try-seg3 ((its (list Item)) (budget i64)) -> (? (pair Pat i64))
-    (if (or (fx< budget 768) (null its) (null (cdr its)) (null (cddr its))
+    (if (or (fx< budget 512) (null its) (null (cdr its)) (null (cddr its))
             (null (cdr (cddr its))) (null (cddr (cddr its))) (not (null (cdr (cddr (cddr its))))))
       nil
       (let* ((i1 (car its))
@@ -248,35 +439,50 @@
              (s2 (cadr (cddr its)))
              (i3 (car (cddr (cddr its))))
              (b1 (if (and (fx= (item-lo s1) 1) (fx= (item-hi s1) 1)) (single (item-cls s1)) -1))
-             (b2 (if (and (fx= (item-lo s2) 1) (fx= (item-hi s2) 1)) (single (item-cls s2)) -1)))
-        (if (or (fx< b1 0) (fx< b2 0) (fx= (byte (item-cls i1) b1) 1) (fx= (byte (item-cls i3) b2) 1))
+             (b2 (if (and (fx= (item-lo s2) 1) (fx= (item-hi s2) 1)) (single (item-cls s2)) -1))
+             (r3 (cls-range (item-cls i3)))
+             (need (if (null r3) 768 512)))
+        (if (or (fx< budget need) (fx< b1 0) (fx< b2 0) (fx= (byte (item-cls i1) b1) 1) (fx= (byte (item-cls i3) b2) 1))
           nil
           (let ((bad1 (strbuf-to-str (cls-bad-row (item-cls i1) 0 (strbuf-new 256))))
                 (bad2 (strbuf-to-str (cls-bad-row (item-cls i2) 0 (strbuf-new 256))))
-                (bad3 (strbuf-to-str (cls-bad-row (item-cls i3) 0 (strbuf-new 256)))))
+                (bad3 (if (null r3) (strbuf-to-str (cls-bad-row (item-cls i3) 0 (strbuf-new 256))) ""))
+                (r3lo (if (null r3) -1 (car r3)))
+                (r3sp (if (null r3) 0 (fx- (cdr r3) (car r3)))))
             (cons (PSeg3 (make-seg3 b1 b2 (item-lo i1) (item-hi i1) (item-lo i2) (item-hi i2)
-                                    (item-lo i3) (item-hi i3) bad1 bad2 bad3))
-                  768))))))
+                                    (item-lo i3) (item-hi i3) r3lo r3sp bad1 bad2 bad3))
+                  need))))))
 
-  ;; Specializes anchored ^...$ patterns into PClassRun, PFixed, or PSeg3 within budget.
+  ;; Specializes anchored ^...$ patterns into SWAR fixed ranges, PRangeRun, PClassRun, PFixed, or PSeg3 within budget.
   (def- build-anchored-fast ((its (list Item)) (budget i64)) -> (? (pair Pat i64))
-    (let* ((pr (split-lit-prefix its (strbuf-new 16) 0))
-           (pref (car pr))
-           (plen (len pref))
-           (rest (cdr pr)))
-      (cond
-        ((null rest) (cons (PFixed plen plen pref "") 0))
-        ((null (cdr rest))
-         (let ((it (car rest)))
-           (if (fx< budget 256)
-             nil
-             (cons (PClassRun plen pref (item-lo it) (item-hi it) (strbuf-to-str (cls-bad-row (item-cls it) 0 (strbuf-new 256)))) 256))))
-        (t
-         (let ((rem (fixed-len-of rest 0)))
-           (if (and (fx>= rem 0) (fx<= (fx* rem 256) budget))
-             (let ((tbl (build-fixed-tbl rest (strbuf-new (fx* rem 256)))))
-               (cons (PFixed (fx+ plen rem) plen pref tbl) (len tbl)))
-             (try-seg3 its budget)))))))
+    (let ((sw (build-swar-fixed its)))
+      (if (not (null sw))
+        sw
+        (let* ((pr (split-lit-prefix its (strbuf-new 16) 0))
+               (pref (car pr))
+               (plen (len pref))
+               (rest (cdr pr)))
+          (cond
+            ((null rest) (cons (PFixed plen plen pref "") 0))
+            ((null (cdr rest))
+             (let* ((it (car rest))
+                    (rg (cls-range (item-cls it))))
+               (cond
+                 ((not (null rg))
+                  (let ((rlo (car rg)) (rhi (cdr rg)))
+                    (cons (PRangeRun plen pref (item-lo it) (item-hi it) rlo (fx- rhi rlo)
+                                     (rep7 rlo) (rep7 (fx- 127 rhi)))
+                          0)))
+                 ((fx< budget 256) nil)
+                 (t (cons (PClassRun plen pref (item-lo it) (item-hi it)
+                                     (strbuf-to-str (cls-bad-row (item-cls it) 0 (strbuf-new 256))))
+                          256)))))
+            (t
+             (let ((rem (fixed-len-of rest 0)))
+               (if (and (fx>= rem 0) (fx<= (fx* rem 256) budget))
+                 (let ((tbl (build-fixed-tbl rest (strbuf-new (fx* rem 256)))))
+                   (cons (PFixed (fx+ plen rem) plen pref tbl) (len tbl)))
+                 (try-seg3 its budget)))))))))
 
   ;; True when the byte at j is preceded by an odd number of backslashes.
   (def- escaped-at? ((s str) (j i64)) -> bool
