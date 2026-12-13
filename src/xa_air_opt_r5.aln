@@ -2397,7 +2397,7 @@
 (def- xa-air-r6m-rw-blks ((blks vec) (b i64) (nb i64) km acc chg)
   (if (fx>= b nb) (cons (if chg (xa-air-list-to-vec (reverse acc)) blks) chg)
     (let* ((blk (vec-ref blks b))
-           (rp (xa-air-r6m-rw-ps (xa-air-blk-params blk) km nil nil))
+           (rp (if (fx= b 0) (cons (xa-air-blk-params blk) nil) (xa-air-r6m-rw-ps (xa-air-blk-params blk) km nil nil)))
            (ri (xa-air-r6m-rw-is (xa-air-blk-insts blk) 0 (vec-len (xa-air-blk-insts blk)) km nil nil))
            (c1 (or (cdr rp) (cdr ri)))
            (nbk (if c1
