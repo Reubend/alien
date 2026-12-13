@@ -210,7 +210,7 @@
              ((and ack (not (fx= plen 0))) (cons 6 "SETTINGS ACK must have zero length"))
              ((not (fx= (fxmod plen 6) 0)) (cons 6 "SETTINGS length must be a multiple of 6"))
              (t nil))))
-        ;; PUSH_PROMISE (0x5): non-zero stream, 4-byte promised ID (+ 1-byte pad len if PADDED), pad fits payload
+        ;; PUSH_PROMISE (0x5): non-zero stream, 4-byte non-zero promised ID (+ 1-byte pad len if PADDED), pad fits payload
         ((fx= ftype 5)
          (let* ((padded (not (fx= (fxand flags 8) 0)))
                 (hdr (if padded 5 4)))
@@ -219,6 +219,8 @@
              ((fx< plen hdr) (cons 6 "PUSH_PROMISE frame too short"))
              ((and padded (fx> (fx+ hdr (byte payload 0)) plen))
               (cons 1 "PUSH_PROMISE padding exceeds payload"))
+             ((fx= (read-u31-be payload (if padded 1 0)) 0)
+              (cons 1 "PUSH_PROMISE promised stream ID is 0"))
              (t nil))))
         ;; PING (0x6)
         ((fx= ftype 6)

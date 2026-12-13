@@ -121,25 +121,32 @@
       ((TList) "list") ((TLargeList) "large_list") ((TFixedList n) (cat "fixed_size_list[" (str n) "]"))
       ((TStruct) "struct") ((TMap sorted) (if sorted "map[sorted]" "map"))))
 
+  ;; Sums node (nodes? t) or buffer counts iteratively across a field worklist in O(1) Wasm32 stack.
+  (def- walk-counts ((fs (vec Field)) (i i64) (stk (list (pair (vec Field) i64))) (nodes? bool) (acc i64)) -> i64
+    (if (fx= i (len fs))
+      (if (null stk) acc (walk-counts (car (car stk)) (cdr (car stk)) (cdr stk) nodes? acc))
+      (let* ((f (at fs i)) (i1 (fx+ i 1))
+             (stk1 (if (fx< i1 (len fs)) (cons (cons fs i1) stk) stk)))
+        (if (not (null (field-dict f)))
+          (walk-counts fs i1 stk nodes? (fx+ acc (if nodes? 1 2)))
+          (let ((cs (field-children f)) (add (if nodes? 1 (own-buffers (field-type f)))))
+            (if (fx= (len cs) 0)
+              (walk-counts fs i1 stk nodes? (fx+ acc add))
+              (walk-counts cs 0 stk1 nodes? (fx+ acc add))))))))
+
   ;; FieldNodes a field occupies in a record batch (a dictionary-encoded field has one: its indices).
   (def count-nodes ((f Field)) -> i64
-    (if (not (null (field-dict f))) 1 (fx+ 1 (sum-children (field-children f) 0 0 t))))
+    (walk-counts (vec f) 0 nil t 0))
 
   ;; Buffers a field occupies in a record batch.
   (def count-buffers ((f Field)) -> i64
-    (if (not (null (field-dict f))) 2
-      (fx+ (own-buffers (field-type f)) (sum-children (field-children f) 0 0 nil))))
+    (walk-counts (vec f) 0 nil nil 0))
 
   ;; Buffers of the field itself, excluding children.
   (def- own-buffers ((ty DType)) -> i64
     (match ty
       ((TNull) 0) ((TUtf8) 3) ((TLargeUtf8) 3) ((TBinary) 3) ((TLargeBinary) 3)
       ((TList) 2) ((TLargeList) 2) ((TMap _s) 2) ((TFixedList _n) 1) ((TStruct) 1) (_ 2)))
-
-  ;; Sums node (nodes? t) or buffer counts over children.
-  (def- sum-children ((cs (vec Field)) (i i64) (acc i64) (nodes? bool)) -> i64
-    (if (fx= i (len cs)) acc
-      (sum-children cs (fx+ i 1) (fx+ acc (if nodes? (count-nodes (at cs i)) (count-buffers (at cs i)))) nodes?)))
 
   ;; ---------------------------------------------------------------------------
   ;; Decoding
@@ -248,54 +255,75 @@
   ;; Remaining schema budgets: fields to decode and string bytes to copy (names, timezones, metadata).
   (struct Bud (fields i64) (bytes i64))
 
-  ;; A decoded field plus the budgets left after it.
-  (struct Parsed (field Field) (bud Bud))
-
   ;; String bytes a type holds (its timezone).
   (def- type-bytes ((ty DType)) -> i64 (match ty ((TTimestamp _u tz) (if (null tz) 0 (len tz))) (_ 0)))
 
-  ;; Decodes one Field table and its children, charging one field and its string bytes to the budgets and
-  ;; refusing depth past max; shared or cyclic tables are bounded by the budgets and the depth limit.
-  (def- parse-field ((t0 fb/Table) (depth i64) (max i64) (bud Bud)) -> (r/Result Parsed str)
+  ;; Explicit parent frame for O(1)-stack Wasm32 schema field decoding.
+  (struct ParseFrm (name str) (nullable bool) (ty DType) (dict (? DictEnc))
+                   (meta (list (pair str str))) (pv fb/Span) (pi i64) (depth i64) (pacc (list Field)))
+
+  ;; Decodes one Field table header (without descending into children) and returns its frame + child span + budget.
+  (def- parse-field-head ((t0 fb/Table) (depth i64) (max i64) (bud Bud))
+    -> (r/Result (tuple str bool DType (? DictEnc) (list (pair str str)) fb/Span Bud) str)
     (cond ((fx> depth max) (r/Err "arrow: schema nesting exceeds the depth limit"))
           ((fx<= (bud-fields bud) 0) (r/Err "arrow: schema exceeds the field limit"))
           (t (ok-let ((name (fb/get-string-capped t0 0 (bud-bytes bud))) (nullable (fb/get-bool t0 1 nil)) (u (fb/get-union t0 2))
                       (dict (parse-dict-slot t0)) (cv (fb/get-vector t0 5 4)))
                (let ((tt (cdr u)) (b1 (fx- (bud-bytes bud) (if (null name) 0 (len name)))))
                  (if (null tt) (r/Err "arrow: field without a type")
-                   (ok-let ((ty (parse-type (car u) tt b1)) (kv (table-kv t0 6 (fx- b1 (type-bytes ty))))
-                            (kids (parse-children cv 0 (fx+ depth 1) max (make-bud (fx- (bud-fields bud) 1) (kv-bytes kv)) nil)))
-                     (let ((cs (apply vec (car kids))))
-                       (if (not (children-ok? ty cs)) (r/Err (cat "arrow: invalid children for " (type-name ty)))
-                         (r/Ok (make-parsed (make-field (if (null name) "" name) nullable ty dict cs (kv-items kv)) (cdr kids))))))))))))
+                   (ok-let ((ty (parse-type (car u) tt b1)) (kv (table-kv t0 6 (fx- b1 (type-bytes ty)))))
+                     (r/Ok (vec (if (null name) "" name) nullable ty dict (kv-items kv) cv
+                                (make-bud (fx- (bud-fields bud) 1) (kv-bytes kv)))))))))))
 
   ;; Decodes the dictionary slot of a Field.
   (def- parse-dict-slot ((t0 fb/Table)) -> (r/Result (? DictEnc) str)
     (ok-let ((d (fb/get-table t0 4))) (parse-dict d)))
 
-  ;; Decodes a vector of Field tables in order; returns the fields and the remaining budgets.
-  (def- parse-children ((v fb/Span) (i i64) (depth i64) (max i64) (bud Bud) (acc (list Field)))
-    -> (r/Result (pair (list Field) Bud) str)
-    (if (fx= i (fb/span-count v)) (r/Ok (cons (reverse acc) bud))
-      (ok-let ((t0 (fb/vec-table v i)) (p (parse-field t0 depth max bud)))
-        (parse-children v (fx+ i 1) depth max (parsed-bud p) (cons (parsed-field p) acc)))))
+  ;; Strictly self-tail-recursive schema field decoder (O(1) Wasm32 stack under --wasm-no-tail-call).
+  (def- parse-fields-loop ((v fb/Span) (i i64) (depth i64) (max i64) (bud Bud)
+                           (acc (list Field)) (stk (list ParseFrm))) -> (r/Result (pair (list Field) Bud) str)
+    (if (fx= i (fb/span-count v))
+      (let ((done (reverse acc)))
+        (if (null stk)
+          (r/Ok (cons done bud))
+          (let* ((fr (car stk)) (cs (apply vec done)))
+            (if (not (children-ok? (parsefrm-ty fr) cs))
+              (r/Err (cat "arrow: invalid children for " (type-name (parsefrm-ty fr))))
+              (let ((fld (make-field (parsefrm-name fr) (parsefrm-nullable fr) (parsefrm-ty fr)
+                                     (parsefrm-dict fr) cs (parsefrm-meta fr))))
+                (parse-fields-loop (parsefrm-pv fr) (parsefrm-pi fr) (parsefrm-depth fr) max bud
+                                   (cons fld (parsefrm-pacc fr)) (cdr stk)))))))
+      (ok-let ((t0 (fb/vec-table v i)) (hd (parse-field-head t0 depth max bud)))
+        (let* ((nm (at hd 0)) (nu (at hd 1)) (ty (at hd 2)) (di (at hd 3))
+               (mt (at hd 4)) (cv (at hd 5)) (b2 (at hd 6)))
+          (if (fx= (fb/span-count cv) 0)
+            (if (not (children-ok? ty (vec)))
+              (r/Err (cat "arrow: invalid children for " (type-name ty)))
+              (parse-fields-loop v (fx+ i 1) depth max b2 (cons (make-field nm nu ty di (vec) mt) acc) stk))
+            (let ((fr (make-parsefrm nm nu ty di mt v (fx+ i 1) depth acc)))
+              (parse-fields-loop cv 0 (fx+ depth 1) max b2 nil (cons fr stk))))))))
 
-  ;; Collects dictionary ids in schema order, refusing duplicates.
-  (def- dict-ids ((fs (vec Field)) (i i64) (seen (map int bool))) -> (r/Result (map int bool) str)
-    (if (fx= i (len fs)) (r/Ok seen)
-      (let* ((f (at fs i)) (d (field-dict f)))
-        (cond ((and (not (null d)) (has seen (dictenc-id d))) (r/Err "arrow: duplicate dictionary id"))
-              (t (ok-let ((s2 (dict-ids (field-children f) 0 (if (null d) seen (put seen (dictenc-id d) t)))))
-                   (dict-ids fs (fx+ i 1) s2)))))))
+  ;; Collects dictionary ids in schema order iteratively in O(1) Wasm32 stack, refusing duplicates.
+  (def- dict-ids ((fs (vec Field)) (i i64) (seen (map int bool)) (stk (list (pair (vec Field) i64)))) -> (r/Result (map int bool) str)
+    (if (fx= i (len fs))
+      (if (null stk) (r/Ok seen) (dict-ids (car (car stk)) (cdr (car stk)) seen (cdr stk)))
+      (let* ((f (at fs i)) (d (field-dict f)) (i1 (fx+ i 1)))
+        (if (and (not (null d)) (has seen (dictenc-id d)))
+          (r/Err "arrow: duplicate dictionary id")
+          (let ((s1 (if (null d) seen (put seen (dictenc-id d) t)))
+                (cs (field-children f)))
+            (if (fx= (len cs) 0)
+              (dict-ids fs i1 s1 stk)
+              (dict-ids cs 0 s1 (if (fx< i1 (len fs)) (cons (cons fs i1) stk) stk))))))))
 
   ;; Decodes a Schema table: little-endian only, fields under the field and depth limits, copied strings under
   ;; the metadata byte limit, custom metadata.
   (def parse-schema ((t0 fb/Table) (lim Limits)) -> (r/Result Schema str)
     (ok-let ((endian (fb/get-i16 t0 0 0)) (fv (fb/get-vector t0 1 4)) (kv (table-kv t0 2 (limits-metadata lim))))
       (if (not (fx= endian 0)) (r/Err "arrow: big-endian data is not supported")
-        (ok-let ((kids (parse-children fv 0 1 (limits-depth lim) (make-bud (limits-fields lim) (kv-bytes kv)) nil)))
+        (ok-let ((kids (parse-fields-loop fv 0 1 (limits-depth lim) (make-bud (limits-fields lim) (kv-bytes kv)) nil nil)))
           (let ((fs (apply vec (car kids))))
-            (ok-let ((_ids (dict-ids fs 0 (map)))) (r/Ok (make-schema fs (kv-items kv)))))))))
+            (ok-let ((_ids (dict-ids fs 0 (map) nil))) (r/Ok (make-schema fs (kv-items kv)))))))))
 
   ;; A decoded Message: metadata version, header type (1 Schema, 2 DictionaryBatch, 3 RecordBatch), header table,
   ;; body length and custom metadata.
@@ -438,22 +466,33 @@
     (let ((ix (match (dictenc-index d) ((TInt bits signed) (int-fb bits signed)) (_ (int-fb 32 t)))))
       (fb/table-obj (list (fb/i64-slot 0 (dictenc-id d)) (fb/ref-slot 1 ix) (fb/bool-slot 2 (dictenc-ordered d))))))
 
-  ;; A Field table with its children.
-  (def- field-fb ((f Field)) -> fb/Fb
+  ;; Explicit frame for O(1)-stack Wasm32 Field FlatBuffer tree construction.
+  (struct FbFrm (f Field) (pfs (vec Field)) (pi i64) (pacc (list fb/Fb)))
+
+  ;; Builds a Field FlatBuffer table given its already-built child table reference vector.
+  (def- build-field-fb ((f Field) (kids fb/Fb)) -> fb/Fb
     (let ((ty (type-fb (field-type f))) (d (field-dict f)))
       (fb/table-obj (append (list (fb/ref-slot 0 (fb/string-obj (field-name f))) (fb/bool-slot 1 (field-nullable f)))
                             (append (fb/union-slots 2 (car ty) (cdr ty))
                                     (append (if (null d) nil (list (fb/ref-slot 4 (dict-fb d))))
-                                            (cons (fb/ref-slot 5 (fields-fb (field-children f) 0 nil))
-                                                  (meta-slots 6 (field-meta f)))))))))
+                                            (cons (fb/ref-slot 5 kids) (meta-slots 6 (field-meta f)))))))))
 
-  ;; A vector of Field tables.
-  (def- fields-fb ((fs (vec Field)) (i i64) (acc (list fb/Fb))) -> fb/Fb
-    (if (fx= i (len fs)) (fb/refs-obj (reverse acc)) (fields-fb fs (fx+ i 1) (cons (field-fb (at fs i)) acc))))
+  ;; Strictly self-tail-recursive Field vector FlatBuffer builder (O(1) Wasm32 stack).
+  (def- fields-fb-loop ((fs (vec Field)) (i i64) (acc (list fb/Fb)) (stk (list FbFrm))) -> fb/Fb
+    (if (fx= i (len fs))
+      (let ((done (fb/refs-obj (reverse acc))))
+        (if (null stk) done
+          (let ((fr (car stk)))
+            (fields-fb-loop (fbfrm-pfs fr) (fbfrm-pi fr)
+                            (cons (build-field-fb (fbfrm-f fr) done) (fbfrm-pacc fr)) (cdr stk)))))
+      (let* ((f (at fs i)) (cs (field-children f)) (i1 (fx+ i 1)))
+        (if (fx= (len cs) 0)
+          (fields-fb-loop fs i1 (cons (build-field-fb f (fb/refs-obj nil)) acc) stk)
+          (fields-fb-loop cs 0 nil (cons (make-fbfrm f fs i1 acc) stk))))))
 
   ;; A Schema table (little-endian).
   (def schema-fb ((sc Schema)) -> fb/Fb
-    (fb/table-obj (append (list (fb/i16-slot 0 0) (fb/ref-slot 1 (fields-fb (schema-fields sc) 0 nil)))
+    (fb/table-obj (append (list (fb/i16-slot 0 0) (fb/ref-slot 1 (fields-fb-loop (schema-fields sc) 0 nil nil)))
                           (meta-slots 2 (schema-meta sc)))))
 
   ;; A Message table (V5) wrapping a header of the given type.

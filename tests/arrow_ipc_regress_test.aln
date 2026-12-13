@@ -380,6 +380,34 @@
          (r/err-p (rd/block-frame "abcdefgh" (m/make-block 0 8 0) 100 lim))
          (r/err-p (rd/validate-array bad-arr)))))
 
+;; Tail-recursively wraps field acc in d - 1 nested Struct fields.
+(def- nested-struct-field ((d i64) (acc m/Field)) -> m/Field
+  (if (fx<= d 1) acc
+    (nested-struct-field (fx- d 1) (m/make-field "s" nil (m/TStruct) nil (vec acc) nil))))
+
+;; Tail-recursively wraps 1-row array acc in d - 1 nested Struct arrays.
+(def- nested-struct-arr ((d i64) (acc m/Array)) -> (r/Result m/Array str)
+  (if (fx<= d 1) (r/Ok acc)
+    (match (w/struct-array (list acc) 1 nil)
+      ((r/Err e) (r/Err e))
+      ((r/Ok next) (nested-struct-arr (fx- d 1) next)))))
+
+;; Verifies depth-64 nested Struct schema + batch write-stream and read-stream stay O(1) stack on Wasm32.
+(def- deep-struct-stream? () -> bool
+  (let ((sc (m/make-schema (vec (nested-struct-field 64 (m/make-field "leaf" nil (m/TInt 32 t) nil (vec) nil))) nil)))
+    (match (w/int-array (m/TInt 32 t) (list 42) nil)
+      ((r/Err _) nil)
+      ((r/Ok leaf)
+       (match (nested-struct-arr 64 leaf)
+         ((r/Err _) nil)
+         ((r/Ok a64)
+          (match (w/write-stream sc (list (w/batch 1 (list a64))) (w/default-options))
+            ((r/Err _) nil)
+            ((r/Ok wire)
+             (match (a/read-stream wire)
+               ((r/Err _) nil)
+               ((r/Ok tbl) (fx= (len (a/table-batches tbl)) 1)))))))))))
+
 ;; Entry point.
 (def main () -> str (!io !try)
   (let* ((pure (run-all (list (cons "H2a nested dictionary replacement" (lambda () (nested-replacement?)))
@@ -397,7 +425,8 @@
                               (cons "R55 Arrow dict-Null/validity-bounds/schema-body" (lambda () (r55-arrow-read-hardening?)))
                               (cons "R55 Arrow concat/builders/64MiB cap" (lambda () (r55-concat-and-builders?)))
                               (cons "R55 LZ4 encoder offsets and boundaries" (lambda () (r55-lz4-edges?)))
-                              (cons "BigInt i64-vec lanes and frame bounds" (lambda () (vec-bigint-and-frame-bounds?))))
+                              (cons "BigInt i64-vec lanes and frame bounds" (lambda () (vec-bigint-and-frame-bounds?)))
+                              (cons "depth-64 nested Struct stream O(1) stack" (lambda () (deep-struct-stream?))))
                         t))
          (h6 (report "H6 builder raises" (builder-raises?))) (h7 (report "H7 vector shapes" (vector-shapes?)))
          (m2 (report "M2 decimal precision" (decimal-precision?))) (m3 (report "M3 list offsets" (list-offsets?))))

@@ -227,6 +227,33 @@
                           (_ nil)))
            (_ nil)))))
 
+;; Builds a depth-n nested Thrift Compact map wire payload (field 1 map<i32, map<...>>).
+(def- nested-map-wire ((n i64) (acc str)) -> str
+  (if (fx<= n 0)
+    (cat (bs (list 27)) acc (bs (list 0 0)))
+    (nested-map-wire (fx- n 1) (cat acc (bs (list 1 91 0))))))
+
+;; Builds a depth-n nested Thrift Compact list wire payload (field 1 list<list<...i32...>>).
+(def- nested-list-wire ((n i64)) -> str
+  (cat (bs (list 25)) (repeat-byte (bs (list 25)) n "") (bs (list 21 84 0))))
+
+;; Verifies O(1)-stack decoding and re-encoding of max-depth nested maps, lists, and structs on Wasm32.
+(def- wasm-stack-dec? () -> bool
+  (let ((m63 (nested-map-wire 63 ""))
+        (m64 (nested-map-wire 64 ""))
+        (l62 (nested-list-wire 62))
+        (s63 (cat (repeat-byte (bs (list 28)) 63 "") (bs (list 21 84)) (repeat-byte (bs (list 0)) 64 ""))))
+    (and (match (c/decode m63)
+           ((r/Ok v) (match (c/encode v) ((r/Ok w) (equal w m63)) (_ nil)))
+           (_ nil))
+         (r/err-p (c/decode m64))
+         (match (c/decode l62)
+           ((r/Ok v) (match (c/encode v) ((r/Ok w) (equal w l62)) (_ nil)))
+           (_ nil))
+         (match (c/decode s63)
+           ((r/Ok v) (match (c/encode v) ((r/Ok w) (equal w s63)) (_ nil)))
+           (_ nil)))))
+
 ;; Runs every check.
 (def main () -> str
   (cond
@@ -240,4 +267,5 @@
     ((not (rejects?)) "FAIL: malformed input rejection")
     ((not (enc-rejects?)) "FAIL: encoder boundary and limit rejection")
     ((not (wasm-stack-enc?)) "FAIL: Wasm32 O(1)-stack Seq/Assoc encoding")
+    ((not (wasm-stack-dec?)) "FAIL: Wasm32 O(1)-stack deep map/list/struct decoding")
     (t "ALL_TESTS_PASSED")))

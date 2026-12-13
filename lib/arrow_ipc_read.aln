@@ -324,16 +324,28 @@
             ((not (null d)) (check-indices a d))
             (t (check-layout a)))))
 
+  ;; Validates an array vector and all descendants iteratively in O(1) Wasm32 stack.
+  (def- validate-work ((xs (vec m/Array)) (i i64) (depth i64)
+                       (stk (list (tuple (vec m/Array) i64 i64)))) -> (r/Result bool str)
+    (cond
+      ((fx= i (len xs))
+       (if (null stk) (r/Ok t)
+         (let ((top (car stk))) (validate-work (at top 0) (at top 1) (at top 2) (cdr stk)))))
+      ((fx> depth 64) (r/Err "arrow: array nesting exceeds the depth limit"))
+      (t
+       (let ((a (at xs i)) (i1 (fx+ i 1)))
+         (ok-let ((_a (validate-array a)))
+           (let* ((d (m/array-dict a)) (cs (m/array-children a)) (nd (fx+ depth 1))
+                  (s1 (if (fx< i1 (len xs)) (cons (vec xs i1 depth) stk) stk))
+                  (s2 (if (or (null d) (fx= (len (m/dict-chunks d)) 0)) s1
+                        (cons (vec (m/dict-chunks d) 0 nd) s1))))
+             (if (fx> (len cs) 0)
+               (validate-work cs 0 nd s2)
+               (validate-work xs (len xs) depth s2))))))))
+
   ;; Validates an array and all its descendants, including dictionary chunks (for arrays built outside the reader).
   (def validate-tree ((a m/Array) (depth i64)) -> (r/Result bool str)
-    (if (fx> depth 64) (r/Err "arrow: array nesting exceeds the depth limit")
-      (ok-let ((_a (validate-array a)) (_c (validate-all (m/array-children a) 0 (fx+ depth 1))))
-        (let ((d (m/array-dict a)))
-          (if (null d) (r/Ok t) (validate-all (m/dict-chunks d) 0 (fx+ depth 1)))))))
-
-  ;; Validates every array of a vector.
-  (def- validate-all ((xs (vec m/Array)) (i i64) (depth i64)) -> (r/Result bool str)
-    (if (fx= i (len xs)) (r/Ok t) (ok-let ((_x (validate-tree (at xs i) depth))) (validate-all xs (fx+ i 1) depth))))
+    (validate-work (vec a) 0 depth nil))
 
   ;; ---------------------------------------------------------------------------
   ;; Loading
@@ -342,36 +354,19 @@
   ;; Dictionaries read so far, by id.
   (type Dicts (map int m/Dict))
 
+  ;; Explicit parent frame for O(1)-stack Wasm32 recursive field/array loading.
+  (struct LoadFrm (ty m/DType) (n i64) (nulls i64) (v m/Buf) (o m/Buf)
+                  (pfs (vec m/Field)) (pi i64) (pacc (list m/Array)))
+
   ;; Validates a freshly built array and pairs it with the cursor (planning skips validation: no data is read).
   (def- finish-array ((a m/Array) (c Cur)) -> (r/Result (pair m/Array Cur) str)
     (if (cur-planning c) (r/Ok (cons a c)) (ok-let ((_v (validate-array a))) (r/Ok (cons a c)))))
-
-  ;; Loads the arrays of child fields in order.
-  (def- load-children ((b Body) (fs (vec m/Field)) (ds Dicts) (c Cur) (i i64) (acc (list m/Array)))
-    -> (r/Result (pair (vec m/Array) Cur) str)
-    (if (fx= i (len fs)) (r/Ok (cons (apply vec (reverse acc)) c))
-      (ok-let ((x (load-field b (at fs i) ds c))) (load-children b fs ds (cdr x) (fx+ i 1) (cons (car x) acc)))))
 
   ;; Buffer layout class of a type: 0 one data buffer, 1 offsets and data, 2 offsets and a child, 3 children only.
   (def- layout-kind ((ty m/DType)) -> i64
     (match ty
       ((m/TUtf8) 1) ((m/TLargeUtf8) 1) ((m/TBinary) 1) ((m/TLargeBinary) 1)
       ((m/TList) 2) ((m/TLargeList) 2) ((m/TMap _s) 2) ((m/TFixedList _n) 3) ((m/TStruct) 3) (_ 0)))
-
-  ;; Loads the buffers and children of a non-dictionary field after its FieldNode.
-  (def- load-typed ((b Body) (f m/Field) (ds Dicts) (c Cur) (n i64) (nulls i64)) -> (r/Result (pair m/Array Cur) str)
-    (let ((ty (m/field-type f)) (e (m/empty-buf)))
-      (match ty
-        ((m/TNull) (finish-array (m/make-array ty n nulls e e e (vec) nil) c))
-        (_ (ok-let ((v (take-validity b c nulls)))
-             (case (layout-kind ty)
-               ((0) (ok-let ((d (take-buffer b (cdr v)))) (finish-array (m/make-array ty n nulls (car v) (car d) e (vec) nil) (cdr d))))
-               ((1) (ok-let ((o (take-buffer b (cdr v))) (d (take-buffer b (cdr o))))
-                      (finish-array (m/make-array ty n nulls (car v) (car o) (car d) (vec) nil) (cdr d))))
-               ((2) (ok-let ((o (take-buffer b (cdr v))) (k (load-children b (m/field-children f) ds (cdr o) 0 nil)))
-                      (finish-array (m/make-array ty n nulls (car v) (car o) e (car k) nil) (cdr k))))
-               (else (ok-let ((k (load-children b (m/field-children f) ds (cdr v) 0 nil)))
-                       (finish-array (m/make-array ty n nulls (car v) e e (car k) nil) (cdr k))))))))))
 
   ;; Loads the validity and indices of a dictionary-encoded field; its dictionary must already be known.
   (def- load-indices ((b Body) (f m/Field) (de m/DictEnc) (ds Dicts) (c Cur) (n i64) (nulls i64)) -> (r/Result (pair m/Array Cur) str)
@@ -380,15 +375,53 @@
         (ok-let ((v (take-validity b c nulls)) (ix (take-buffer b (cdr v))))
           (finish-array (m/make-array (m/field-type f) n nulls (car v) (car ix) (m/empty-buf) (vec) d) (cdr ix))))))
 
+  ;; Loads a leaf (non-container) non-dictionary field after its FieldNode.
+  (def- load-leaf ((b Body) (ty m/DType) (c Cur) (n i64) (nulls i64)) -> (r/Result (pair m/Array Cur) str)
+    (let ((e (m/empty-buf)))
+      (match ty
+        ((m/TNull) (finish-array (m/make-array ty n nulls e e e (vec) nil) c))
+        (_ (ok-let ((v (take-validity b c nulls)))
+             (if (fx= (layout-kind ty) 0)
+               (ok-let ((d (take-buffer b (cdr v)))) (finish-array (m/make-array ty n nulls (car v) (car d) e (vec) nil) (cdr d)))
+               (ok-let ((o (take-buffer b (cdr v))) (d (take-buffer b (cdr o))))
+                 (finish-array (m/make-array ty n nulls (car v) (car o) (car d) (vec) nil) (cdr d)))))))))
+
+  ;; Strictly self-tail-recursive field/array loader (O(1) Wasm32 stack under --wasm-no-tail-call).
+  (def- load-loop ((b Body) (fs (vec m/Field)) (i i64) (ds Dicts) (c Cur)
+                   (acc (list m/Array)) (stk (list LoadFrm))) -> (r/Result (pair (vec m/Array) Cur) str)
+    (if (fx= i (len fs))
+      (let ((done (apply vec (reverse acc))))
+        (if (null stk) (r/Ok (cons done c))
+          (let* ((fr (car stk))
+                 (a (m/make-array (loadfrm-ty fr) (loadfrm-n fr) (loadfrm-nulls fr)
+                                  (loadfrm-v fr) (loadfrm-o fr) (m/empty-buf) done nil)))
+            (ok-let ((x (finish-array a c)))
+              (load-loop b (loadfrm-pfs fr) (loadfrm-pi fr) ds (cdr x) (cons (car x) (loadfrm-pacc fr)) (cdr stk))))))
+      (let ((h (body-hdr b)) (ni (cur-node c)))
+        (if (fx>= ni (m/rbheader-node-count h)) (r/Err "arrow: missing field node")
+          (let* ((f (at fs i)) (nd (m/node-at h ni)) (n (car nd)) (nulls (cdr nd))
+                 (c1 (skip c 1 0)) (de (m/field-dict f)) (i1 (fx+ i 1)))
+            (cond ((or (fx< n 0) (fx< nulls 0) (fx> nulls n)) (r/Err "arrow: invalid field node"))
+                  ((fx> n (m/limits-rows (body-lim b))) (r/Err "arrow: array exceeds the row limit"))
+                  ((not (null de))
+                   (ok-let ((x (load-indices b f de ds c1 n nulls)))
+                     (load-loop b fs i1 ds (cdr x) (cons (car x) acc) stk)))
+                  (t (let* ((ty (m/field-type f)) (lk (layout-kind ty)))
+                       (if (or (fx= lk 2) (fx= lk 3))
+                         (ok-let ((v (take-validity b c1 nulls)))
+                           (if (fx= lk 2)
+                             (ok-let ((o (take-buffer b (cdr v))))
+                               (load-loop b (m/field-children f) 0 ds (cdr o) nil
+                                          (cons (make-loadfrm ty n nulls (car v) (car o) fs i1 acc) stk)))
+                             (load-loop b (m/field-children f) 0 ds (cdr v) nil
+                                        (cons (make-loadfrm ty n nulls (car v) (m/empty-buf) fs i1 acc) stk))))
+                         (ok-let ((x (load-leaf b ty c1 n nulls)))
+                           (load-loop b fs i1 ds (cdr x) (cons (car x) acc) stk)))))))))))
+
   ;; Loads the array of field f at the cursor: one FieldNode, the field's buffers, then its children.
   (def- load-field ((b Body) (f m/Field) (ds Dicts) (c Cur)) -> (r/Result (pair m/Array Cur) str)
-    (let ((h (body-hdr b)) (i (cur-node c)))
-      (if (fx>= i (m/rbheader-node-count h)) (r/Err "arrow: missing field node")
-        (let* ((nd (m/node-at h i)) (n (car nd)) (nulls (cdr nd)) (c1 (skip c 1 0)) (de (m/field-dict f)))
-          (cond ((or (fx< n 0) (fx< nulls 0) (fx> nulls n)) (r/Err "arrow: invalid field node"))
-                ((fx> n (m/limits-rows (body-lim b))) (r/Err "arrow: array exceeds the row limit"))
-                ((null de) (load-typed b f ds c1 n nulls))
-                (t (load-indices b f de ds c1 n nulls)))))))
+    (ok-let ((res (load-loop b (vec f) 0 ds c nil nil)))
+      (r/Ok (cons (at (car res) 0) (cdr res)))))
 
   ;; Sums nodes and buffers over a schema's fields.
   (def- totals ((fs (vec m/Field)) (i i64) (nodes i64) (bufs i64)) -> (pair i64 i64)
@@ -454,11 +487,21 @@
     (if (fx< (m/rbheader-codec h) 0) (r/Ok nil)
       (ok-let ((got (walk-batch s start size h sc sel (map) lim (start-cur 0 (map) t)))) (r/Ok (reverse (cur-jobs (cdr got)))))))
 
+  ;; Collects dictionary-encoded fields iteratively in O(1) Wasm32 stack.
+  (def- dict-fields-loop ((fs (vec m/Field)) (i i64) (stk (list (pair (vec m/Field) i64)))
+                          (acc (map int m/Field))) -> (map int m/Field)
+    (if (fx= i (len fs))
+      (if (null stk) acc (dict-fields-loop (car (car stk)) (cdr (car stk)) (cdr stk) acc))
+      (let* ((f (at fs i)) (d (field-dict-of f)) (i1 (fx+ i 1))
+             (a1 (if (null d) acc (put acc (m/dictenc-id d) f)))
+             (cs (m/field-children f)))
+        (if (fx= (len cs) 0)
+          (dict-fields-loop fs i1 stk a1)
+          (dict-fields-loop cs 0 (if (fx< i1 (len fs)) (cons (cons fs i1) stk) stk) a1)))))
+
   ;; Collects the dictionary-encoded fields of a schema (at any depth) by dictionary id.
   (def dict-fields ((fs (vec m/Field)) (i i64) (acc (map int m/Field))) -> (map int m/Field)
-    (if (fx= i (len fs)) acc
-      (let* ((f (at fs i)) (d (field-dict-of f)) (a1 (if (null d) acc (put acc (m/dictenc-id d) f))))
-        (dict-fields fs (fx+ i 1) (dict-fields (m/field-children f) 0 a1)))))
+    (dict-fields-loop fs i nil acc))
 
   ;; The dictionary encoding of a field.
   (def- field-dict-of ((f m/Field)) -> (? m/DictEnc) (m/field-dict f))
