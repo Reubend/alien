@@ -681,29 +681,33 @@
   (def- unperm-x ((perm i32-vec) (y f64-vec) (x !f64-vec) (i i64) (n i64)) -> f64-vec
     (if (fx>= i n) x (unperm-x perm y (f64-vec-set x (i32-vec-ref perm i) (f64-vec-ref y i)) (fx+ i 1) n)))
 
-  ;; Checks all strictly-lower row indices in li[p..end) satisfy j < r < n in a single pass.
-  (def- col-below-diag-bounded-p ((li i32-vec) (p i64) (end i64) (j i64) (n i64)) -> bool
+  ;; Checks strictly-lower row indices in li[p..end) satisfy j < r < n; returns 0=invalid, 1=ascending, 2=unsorted/dup.
+  (def- col-below-diag-bounded-p ((li i32-vec) (p i64) (end i64) (j i64) (n i64) (prev i64) (st i64)) -> i64
     (if (fx>= p end)
-      t
+      st
       (let ((r (i32-vec-ref li p)))
         (if (and (fx> r j) (fx< r n))
-          (col-below-diag-bounded-p li (fx+ p 1) end j n)
-          nil))))
+          (col-below-diag-bounded-p li (fx+ p 1) end j n r (if (and (fx= st 1) (fx> r prev)) 1 2))
+          0))))
 
-  ;; Single-pass validation of lower-triangular Cholesky CSC factor: monotonic lp, j < row < n, and finite positive diag.
-  (def- chol-csc-cols-ok ((lp i32-vec) (li i32-vec) (lx f64-vec) (j i64) (n i64) (nnz i64)) -> bool
+  ;; Single-pass validation of lower-triangular Cholesky CSC factor: returns 0=invalid, 1=canonical ascending, 2=unsorted/dup.
+  (def- chol-csc-cols-ok ((lp i32-vec) (li i32-vec) (lx f64-vec) (j i64) (n i64) (nnz i64) (st i64)) -> i64
     (if (fx>= j n)
-      t
+      st
       (let ((p0 (i32-vec-ref lp j))
             (p1 (i32-vec-ref lp (fx+ j 1))))
         (cond
-          ((or (fx< p0 0) (fx<= p1 p0) (fx> p1 nnz)) nil)
-          ((not (fx= (i32-vec-ref li p0) j)) nil)
-          ((let ((dv (f64-vec-ref lx p0))) (or (not (f64> dv 0.0)) (not (finite-m dv)))) nil)
-          ((not (col-below-diag-bounded-p li (fx+ p0 1) p1 j n)) nil)
-          (t (chol-csc-cols-ok lp li lx (fx+ j 1) n nnz))))))
+          ((or (fx< p0 0) (fx<= p1 p0) (fx> p1 nnz)) 0)
+          ((not (fx= (i32-vec-ref li p0) j)) 0)
+          ((let ((dv (f64-vec-ref lx p0)))
+             (or (not (f64> dv 0.0)) (not (finite-m dv)) (not (finite-m (f64/ 1.0 dv)))))
+           0)
+          (t
+           (let ((cst (col-below-diag-bounded-p li (fx+ p0 1) p1 j n j st)))
+             (if (fx= cst 0) 0 (chol-csc-cols-ok lp li lx (fx+ j 1) n nnz cst))))))))
 
   ;; Validates a SparseCholFactor in one pass over L's indices + one AVX2 finiteness pass over L's data.
+  ;; Encodes (2*n + canonical-ascending-bit) in the returned i64 for zero-alloc supernode eligibility dispatch.
   (def- validate-chol-factor ((fac SparseCholFactor)) -> (res/Result i64 str)
     (match (amd/sparse-check-i64-range (sparsecholfactor-n fac) 0 33554431 "sparse_direct: invalid factor dimension")
       ((res/Err e) (res/Err e))
@@ -722,9 +726,11 @@
             (res/Err "sparse_direct: invalid factor CSC structure"))
            ((not (amd/sparse-vec-finite-p lx))
             (res/Err "sparse_direct: factor contains non-finite values"))
-           ((not (chol-csc-cols-ok lp li lx 0 n nnz))
-            (res/Err "sparse_direct: invalid Cholesky diagonal"))
-           (t (res/Ok n)))))))
+           (t
+            (let ((cst (chol-csc-cols-ok lp li lx 0 n nnz 1)))
+              (if (fx= cst 0)
+                (res/Err "sparse_direct: invalid Cholesky diagonal")
+                (res/Ok (fxor (fxshl n 1) (if (fx= cst 1) 1 0)))))))))))
 
   ;; Solves A x = b using an already-validated SparseCholFactor.
   (def- chol-solve-one ((perm i32-vec) (lp i32-vec) (li i32-vec) (lx f64-vec) (b f64-vec) (n i64))
@@ -746,8 +752,8 @@
   (def sparse-chol-solve ((fac SparseCholFactor) (b f64-vec)) -> (res/Result f64-vec str)
     (match (validate-chol-factor fac)
       ((res/Err e) (res/Err e))
-      ((res/Ok n)
-       (let ((lcsc (sparsecholfactor-l fac)))
+      ((res/Ok code)
+       (let ((lcsc (sparsecholfactor-l fac)) (n (fxshr code 1)))
          (chol-solve-one (sparsecholfactor-perm fac) (sp/cscmatrix-indptr lcsc)
                          (sp/cscmatrix-indices lcsc) (sp/cscmatrix-data lcsc) b n)))))
 
@@ -898,13 +904,14 @@
           (block-lcol2-vec li lx (block-axpy-at (block-axpy-at y rows 0 (fx* i0 m) l0 0 m) rows m (fx* i1 m) l1 0 m)
                            rows p0 p1 (fx+ q 1) cnt m)))))
 
-  ;; Forward solve L Y = Y over columns j..n-1 with 4/2-col packed-row supernodal AVX2 updates and singleton fast path.
-  (def- block-lsolve ((lp i32-vec) (li i32-vec) (lx f64-vec) (y !f64-vec) (rows !f64-vec) (j i64) (n i64) (m i64)) -> !f64-vec
+  ;; Forward solve L Y = Y over columns j..n-1 with 4/2-col supernodal AVX2 updates (guarded by canonical ascending canon).
+  (def- block-lsolve ((lp i32-vec) (li i32-vec) (lx f64-vec) (y !f64-vec) (rows !f64-vec)
+                      (j i64) (n i64) (m i64) (canon bool)) -> !f64-vec
     (if (fx>= j n)
       y
       (let* ((p0 (i32-vec-ref lp j))
              (p1 (i32-vec-ref lp (fx+ j 1)))
-             (sn4 (and (fx<= (fx+ j 4) n)
+             (sn4 (and canon (fx<= (fx+ j 4) n)
                        (let ((p2 (i32-vec-ref lp (fx+ j 2))) (p3 (i32-vec-ref lp (fx+ j 3))) (p4 (i32-vec-ref lp (fx+ j 4))))
                          (and (fx= (fx- p1 p0) (fx+ (fx- p2 p1) 1))
                               (fx= (fx- p2 p1) (fx+ (fx- p3 p2) 1))
@@ -959,8 +966,8 @@
                             r3 m (fx+ p1 3) p2 m nz1)
                           r3 m2 (fx+ p2 2) p3 m nz2)
                         r3 m3 (fx+ p3 1) p4 m nz3)))))
-             (block-lsolve lp li lx y4 r3 (fx+ j 4) n m)))
-          ((and (fx<= (fx+ j 2) n)
+             (block-lsolve lp li lx y4 r3 (fx+ j 4) n m canon)))
+          ((and canon (fx<= (fx+ j 2) n)
                 (let ((p2 (i32-vec-ref lp (fx+ j 2))))
                   (and (fx= (fx- p1 p0) (fx+ (fx- p2 p1) 1))
                        (fx>= (fx- p2 p1) 1)
@@ -979,15 +986,15 @@
                      ((fx<= cnt 0) y1)
                      ((and nz0 nz1) (block-lcol2-vec li lx y1 r1 (fx+ p0 2) (fx+ p1 1) 0 cnt m))
                      (t (block-lcol-at li lx (block-lcol-at li lx y1 r1 0 (fx+ p0 2) p1 m nz0) r1 m (fx+ p1 1) p2 m nz1)))))
-             (block-lsolve lp li lx y2 r1 (fx+ j 2) n m)))
+             (block-lsolve lp li lx y2 r1 (fx+ j 2) n m canon)))
           ((fx= (fx+ p0 1) p1)
-           (block-lsolve lp li lx (block-div-row y (fx* j m) (f64-vec-ref lx p0) 0 m) rows (fx+ j 1) n m))
+           (block-lsolve lp li lx (block-div-row y (fx* j m) (f64-vec-ref lx p0) 0 m) rows (fx+ j 1) n m canon))
           (t
            (let* ((s (fx* j m)) (dv (f64-vec-ref lx p0))
                   ((y1 !f64-vec) (block-div-row y s dv 0 m))
                   ((r0 !f64-vec) (block-copy-at y1 s rows 0 0 m))
                   (all-nz (block-slice-all-nz? r0 0 0 m)))
-             (block-lsolve lp li lx (block-lcol-at li lx y1 r0 0 (fx+ p0 1) p1 m all-nz) r0 (fx+ j 1) n m)))))))
+             (block-lsolve lp li lx (block-lcol-at li lx y1 r0 0 (fx+ p0 1) p1 m all-nz) r0 (fx+ j 1) n m canon)))))))
 
   ;; 256-bit AVX2 backward accumulation into disjoint acc: acc[r] -= l * y[d + r].
   (def- block-dot-acc ((acc !f64-vec) (y &f64-vec) (d i64) (l f64) (r i64) (m i64)) -> !f64-vec
@@ -1110,9 +1117,9 @@
 
   ;; Solves m >= 2 validated, finite length-n RHS at once using one packed 4*m row scratch and 256-bit AVX2 loops.
   (def- chol-multi-block ((perm i32-vec) (invp i32-vec) (lp i32-vec) (li i32-vec) (lx f64-vec)
-                          (bs (vec f64-vec)) (m i64) (n i64)) -> (res/Result (vec f64-vec) str)
+                          (bs (vec f64-vec)) (m i64) (n i64) (canon bool)) -> (res/Result (vec f64-vec) str)
     (let* (((y0 !f64-vec) (block-gather-all perm bs (f64-vec-make (fx* n m) 0.0) 0 n m))
-           ((y1 !f64-vec) (block-lsolve lp li lx y0 (f64-vec-make (fx* 4 m) 0.0) 0 n m))
+           ((y1 !f64-vec) (block-lsolve lp li lx y0 (f64-vec-make (fx* 4 m) 0.0) 0 n m canon))
            (yf (block-ltsolve lp li lx y1 (f64-vec-make m 0.0) (fx- n 1) m))
            (dy (f64-vec-dot yf yf)))
       (block-unperm invp yf 0 n m (finite-m dy) nil)))
@@ -1122,13 +1129,14 @@
   (def sparse-chol-solve-multi ((fac SparseCholFactor) (bs (vec f64-vec))) -> (res/Result (vec f64-vec) str)
     (match (validate-chol-factor fac)
       ((res/Err e) (res/Err e))
-      ((res/Ok n)
-       (let* ((lcsc (sparsecholfactor-l fac)) (m (len bs))
+      ((res/Ok code)
+       (let* ((n (fxshr code 1)) (canon (fx= (fxand code 1) 1))
+              (lcsc (sparsecholfactor-l fac)) (m (len bs))
               (perm (sparsecholfactor-perm fac)) (invp (perm-inv-fast perm (i32-vec-make n 0) 0 n))
               (lp (sp/cscmatrix-indptr lcsc))
               (li (sp/cscmatrix-indices lcsc)) (lx (sp/cscmatrix-data lcsc)))
          (if (and (fx> m 1) (fx> n 0) (fx<= (fx* n m) (hard-max-nnz)) (multi-rhs-ok bs 0 m n))
-           (chol-multi-block perm invp lp li lx bs m n)
+           (chol-multi-block perm invp lp li lx bs m n canon)
            (chol-multi-loop perm lp li lx bs 0 m n nil))))))
 
   ;; ---------------------------------------------------------------------------
