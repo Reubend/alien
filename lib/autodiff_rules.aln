@@ -38,8 +38,15 @@
     (if (fx= i n) t
       (and (finite-i (f64-vec-ref v i)) (finite-loop v (fx+ i 1) n))))
 
-  ;; Checks every packed lane before starting a derivative or solver pass.
-  (def ad-finite-vec? ((v f64-vec)) -> bool (finite-loop v 0 (f64-vec-len v)))
+  ;; Checks every packed lane before starting a derivative or solver pass (4-lane inline + AVX2 sum fast path).
+  (def ad-finite-vec? ((v f64-vec)) -> bool
+    (let ((n (f64-vec-len v)))
+      (cond
+        ((fx= n 4)
+         (let ((a (f64-vec-ref v 0)) (b (f64-vec-ref v 1)) (c (f64-vec-ref v 2)) (d (f64-vec-ref v 3)))
+           (f64= (f64+ (f64+ (f64- a a) (f64- b b)) (f64+ (f64- c c) (f64- d d))) 0.0)))
+        ((fx<= n 8) (finite-loop v 0 n))
+        (t (let ((s (f64-vec-sum v))) (if (finite-i s) t (finite-loop v 0 n)))))))
 
   ;; Private unboxed absolute value preserving positive zero.
   (def- abs-i ((x f64)) -> f64 (if (f64> x 0.0) x (f64- 0.0 x)))

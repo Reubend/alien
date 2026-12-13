@@ -281,10 +281,163 @@
          (check (and (= (f64->bits (f64-vec-ref (at fr-e 2) 0)) (f64->bits (f64-vec-ref row-e 3)))
                      (= (f64->bits (f64-vec-ref (at fr-e 3) 0)) (f64->bits (f64-vec-ref row-e 7))))
            "nfilt-pf-run-batch bm-edge-patch! diverged from scalar nfilt-pf-step"))))
+;; Verifies unforgeable seals reject forged 5-slot NfiltState/8-slot NfiltFrame vectors, lazy-L 5D/2D prepared EKF
+;; matches nfilt-ekf-step (both canonical [I_2|0] and general H, exact mirrored covariance, nonfinite A rejection),
+;; and multi-step workspace-reusing nfilt-srukf-run matches stepped nfilt-srukf-step bit-for-bit on 6D/3D.
+(def seal-lazy-ekf-and-srukf-ws-test () -> bool
+  (let* ((l (g/nfilt-default-limits))
+         (x5 (f64-vec-from-list (list 1.0 -0.5 0.25 0.1 -0.2)))
+         (p5 (f64-vec-from-list (list 1.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0
+                                      0.0 0.0 0.0 1.0 0.0 0.0 0.0 0.0 0.0 1.0)))
+         (q5 (f64-vec-from-list (list 0.01 0.0 0.0 0.0 0.0 0.0 0.01 0.0 0.0 0.0 0.0 0.0 0.01 0.0 0.0
+                                      0.0 0.0 0.0 0.01 0.0 0.0 0.0 0.0 0.0 0.01)))
+         (r2 (f64-vec-from-list (list 0.04 0.0 0.0 0.04)))
+         (h-can (f64-vec-from-list (list 1.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0)))
+         (h-gen (f64-vec-from-list (list 1.0 0.5 0.0 0.0 0.0 0.0 1.0 0.25 0.0 0.0)))
+         (y2 (f64-vec-from-list (list 1.1 -0.4)))
+         (s5 (ok (g/nfilt-state x5 p5 l)))
+         ;; Forged NfiltState (NaN mean, non-lower L, indefinite cov, short L, and forged NfiltFrame) must return Err, never raise
+         (nan (f64/ 0.0 0.0))
+         (bad-x2 (f64-vec-from-list (list nan 0.0)))
+         (bad-l2 (f64-vec-from-list (list -1.0 5.0 7.0 0.0)))
+         (indef2 (f64-vec-from-list (list 1.0 2.0 2.0 1.0)))
+         (short-l (f64-vec-make 1 1.0))
+         (forged-st (vec '__struct_nfilt_ukf/nfiltstate x5 nil (f64-vec-make 25 -1.0)))
+         (forged-nan (vec '__struct_nfilt_ukf/nfiltstate bad-x2 bad-l2 nil))
+         (forged-indef (vec '__struct_nfilt_ukf/nfiltstate (f64-vec-make 2 0.0) nil indef2))
+         (forged-short (vec '__struct_nfilt_ukf/nfiltstate (f64-vec-make 2 0.0) short-l nil))
+         (forged-fr (vec '__struct_nfilt_ukf/nfiltframe s5 forged-st p5 nil 0.0 0.0))
+         (forged-fr-nis (vec '__struct_nfilt_ukf/nfiltframe s5 s5 p5 nil 0.0 -1.0))
+         (ok-forged (and (r/err-p (g/nfilt-state-data forged-st l))
+                         (r/err-p (g/nfilt-covariance forged-st l))
+                         (r/err-p (g/nfilt-state-data forged-nan l))
+                         (r/err-p (g/nfilt-covariance forged-indef l))
+                         (r/err-p (g/nfilt-covariance forged-short l))
+                         (r/err-p (g/nfilt-frame-data forged-fr l))
+                         (r/err-p (g/nfilt-frame-data forged-fr-nis l))
+                         (null (mv-let (po _ll) (g/nfilt-frame-post-raw forged-fr 5 (ok (g/nfilt-budget l))) po))
+                         (null (mv-let (po _ll) (g/nfilt-frame-post-raw forged-fr-nis 5 (ok (g/nfilt-budget l))) po))))
+         ;; Rank-1 predicted covariance (df = ones(5x5), Q = 1e-300*I_5) has all positive diag but is NOT SPD -> must fail step 1
+         (q-tiny (f64-vec-from-list (list 1.0e-300 0.0 0.0 0.0 0.0 0.0 1.0e-300 0.0 0.0 0.0
+                                          0.0 0.0 1.0e-300 0.0 0.0 0.0 0.0 0.0 1.0e-300 0.0
+                                          0.0 0.0 0.0 0.0 1.0e-300)))
+         (f-sum5 (lambda ((x f64-vec)) -> f64-vec
+                   (f64-vec-make 5 (f64+ (f64+ (f64+ (f64+ (f64-vec-ref x 0) (f64-vec-ref x 1))
+                                                 (f64-vec-ref x 2)) (f64-vec-ref x 3)) (f64-vec-ref x 4)))))
+         (df-ones (lambda ((_ f64-vec)) -> f64-vec (f64-vec-make 25 1.0)))
+         (hf (lambda ((x f64-vec)) -> f64-vec (f64-vec-from-list (list (f64-vec-ref x 0) (f64-vec-ref x 1)))))
+         (dhc (lambda ((_ f64-vec)) -> f64-vec h-can))
+         (prep-rank1 (ok (g/nfilt-ekf-prepare q-tiny r2 f-sum5 hf df-ones dhc g/nfilt-subtract g/nfilt-subtract l)))
+         (ok-rank1 (r/err-p (funcall prep-rank1 s5 y2)))
+         ;; Prepared 5D/2D EKF (canonical H) matches nfilt-ekf-step and produces exact mirrored covariance
+         (df5 (lambda ((_ f64-vec)) -> f64-vec p5))
+         (prep-c (ok (g/nfilt-ekf-prepare q5 r2 identity-f hf df5 dhc g/nfilt-subtract g/nfilt-subtract l)))
+         (fr-p (ok (funcall prep-c s5 y2)))
+         (fr-s (ok (g/nfilt-ekf-step s5 y2 q5 r2 identity-f hf df5 dhc g/nfilt-subtract g/nfilt-subtract l)))
+         (fd-p (ok (g/nfilt-frame-data fr-p l))) (fd-s (ok (g/nfilt-frame-data fr-s l)))
+         (sd-p (ok (g/nfilt-state-data (at fd-p 1) l))) (sd-s (ok (g/nfilt-state-data (at fd-s 1) l)))
+         (cov-p (ok (g/nfilt-covariance (at fd-p 1) l)))
+         (ok-can (and (r/ok-p (g/nfilt-state (car sd-p) cov-p l))
+                      (f64< (f64- (at fd-p 3) (at fd-s 3)) 1.0e-12)
+                      (f64> (f64- (at fd-p 3) (at fd-s 3)) -1.0e-12)
+                      (f64< (f64- (f64-vec-ref (car sd-p) 0) (f64-vec-ref (car sd-s) 0)) 1.0e-13)
+                      (f64> (f64- (f64-vec-ref (car sd-p) 0) (f64-vec-ref (car sd-s) 0)) -1.0e-13)
+                      (f64< (f64- (f64-vec-ref (at fd-p 2) 0) (f64-vec-ref (at fd-s 2) 0)) 1.0e-13)
+                      (f64> (f64- (f64-vec-ref (at fd-p 2) 0) (f64-vec-ref (at fd-s 2) 0)) -1.0e-13)))
+         ;; General 2x5 H fallback + nonfinite Jacobian df rejection
+         (hfg (lambda ((x f64-vec)) -> f64-vec
+                (f64-vec-from-list (list (f64+ (f64-vec-ref x 0) (f64* 0.5 (f64-vec-ref x 1)))
+                                         (f64+ (f64-vec-ref x 1) (f64* 0.25 (f64-vec-ref x 2)))))))
+         (dhg (lambda ((_ f64-vec)) -> f64-vec h-gen))
+         (prep-g (ok (g/nfilt-ekf-prepare q5 r2 identity-f hfg df5 dhg g/nfilt-subtract g/nfilt-subtract l)))
+         (df-nan (lambda ((_ f64-vec)) -> f64-vec (f64-vec-set p5 12 (f64/ 0.0 0.0))))
+         (prep-bad (ok (g/nfilt-ekf-prepare q5 r2 identity-f hf df-nan dhc g/nfilt-subtract g/nfilt-subtract l)))
+         (ok-gen (and (r/ok-p (funcall prep-g s5 y2)) (r/err-p (funcall prep-bad s5 y2))))
+         ;; 6D/3D nfilt-srukf-run workspace reuse matches stepped nfilt-srukf-step bit-for-bit
+         (x6 (f64-vec-from-list (list 0.2 -0.3 0.5 0.1 -0.4 0.6)))
+         (p6 (f64-vec-from-list (list 1.0 0.0 0.0 0.0 0.0 0.0  0.0 1.0 0.0 0.0 0.0 0.0
+                                      0.0 0.0 1.0 0.0 0.0 0.0  0.0 0.0 0.0 1.0 0.0 0.0
+                                      0.0 0.0 0.0 0.0 1.0 0.0  0.0 0.0 0.0 0.0 0.0 1.0)))
+         (q6 (f64-vec-from-list (list 0.02 0.0 0.0 0.0 0.0 0.0  0.0 0.02 0.0 0.0 0.0 0.0
+                                      0.0 0.0 0.02 0.0 0.0 0.0  0.0 0.0 0.0 0.02 0.0 0.0
+                                      0.0 0.0 0.0 0.0 0.02 0.0  0.0 0.0 0.0 0.0 0.0 0.02)))
+         (r3 (f64-vec-from-list (list 0.05 0.0 0.0 0.0 0.05 0.0 0.0 0.0 0.05)))
+         (h63 (lambda ((x f64-vec)) -> f64-vec
+                (f64-vec-from-list (list (f64-vec-ref x 0) (f64-vec-ref x 1) (f64-vec-ref x 2)))))
+         (s6 (ok (g/nfilt-state x6 p6 l))) (sig (ok (g/nfilt-sigma 0.5 2.0 0.0)))
+         (ys (f64-vec-from-list (list 0.3 -0.2 0.4  0.35 -0.15 0.45  0.4 -0.1 0.5)))
+         (tr (ok (g/nfilt-srukf-run s6 ys 3 q6 r3 identity-f h63 g/nfilt-subtract g/nfilt-subtract sig l)))
+         (u0 (ok (g/nfilt-srukf-step s6 (f64-vec-from-list (list 0.3 -0.2 0.4)) q6 r3 identity-f h63 g/nfilt-subtract g/nfilt-subtract sig l)))
+         (u1 (ok (g/nfilt-srukf-step (at (ok (g/nfilt-frame-data u0 l)) 1)
+                   (f64-vec-from-list (list 0.35 -0.15 0.45)) q6 r3 identity-f h63 g/nfilt-subtract g/nfilt-subtract sig l)))
+         (u2 (ok (g/nfilt-srukf-step (at (ok (g/nfilt-frame-data u1 l)) 1)
+                   (f64-vec-from-list (list 0.4 -0.1 0.5)) q6 r3 identity-f h63 g/nfilt-subtract g/nfilt-subtract sig l)))
+         (sm (ok (g/nfilt-urts-smooth (car tr) g/nfilt-subtract l)))
+         (ok-sr (and (equal (f64->bits (at (ok (g/nfilt-frame-data (at (car tr) 2) l)) 3))
+                            (f64->bits (at (ok (g/nfilt-frame-data u2 l)) 3)))
+                     (fx= (len sm) 3) (r/ok-p (g/nfilt-state-data (at sm 0) l)))))
+    (and (check ok-forged "forged state or frame bypassed structural validation")
+         (check ok-rank1 "prepared 5D/2D EKF accepted rank-1 non-SPD predicted covariance")
+         (check ok-can "prepared 5D/2D canonical EKF diverged from nfilt-ekf-step")
+         (check ok-gen "prepared 5D/2D general H or nonfinite df guard failed")
+         (check ok-sr "workspace-reusing nfilt-srukf-run diverged from stepped nfilt-srukf-step"))))
+;; Symmetric 5x5 v v^T + w w^T (exact mirror by construction).
+(def- outer2 ((v f64-vec) (w f64-vec) (i i64) (j i64) (out !f64-vec)) -> f64-vec
+  (cond ((fx>= i 5) out) ((fx>= j 5) (outer2 v w (fx+ i 1) 0 out))
+        (t (outer2 v w i (fx+ j 1) (f64-vec-set out (fx+ (fx* i 5) j)
+              (f64+ (f64* (f64-vec-ref v i) (f64-vec-ref v j)) (f64* (f64-vec-ref w i) (f64-vec-ref w j))))))))
+;; Dense 5x5 A x for the rank-2 dynamics fixture.
+(def- mv55 ((a f64-vec) (x f64-vec) (i i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= i 5) out
+    (mv55 a x (fx+ i 1) (f64-vec-set out i (dot55 a x (fx* i 5) 0 0.0)))))
+;; Row dot product for mv55.
+(def- dot55 ((a f64-vec) (x f64-vec) (r i64) (k i64) (acc f64)) -> f64
+  (if (fx>= k 5) acc (dot55 a x r (fx+ k 1) (f64+ acc (f64* (f64-vec-ref a (fx+ r k)) (f64-vec-ref x k))))))
+;; One EKF step on A = u u^T + z z^T, P0 = I, Q = 1e-300 I: an Ok frame must be readable by nfilt-frame-data.
+(def- rank2-frame-readable? ((u f64-vec) (z f64-vec) (prepared bool)) -> bool
+  (let* ((l (g/nfilt-default-limits)) (a (outer2 u z 0 0 (f64-vec-make 25 0.0)))
+         (q (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 25 0.0) 0 1.0e-300) 6 1.0e-300) 12 1.0e-300) 18 1.0e-300) 24 1.0e-300))
+         (eye (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 25 0.0) 0 1.0) 6 1.0) 12 1.0) 18 1.0) 24 1.0))
+         (r2 (f64-vec-from-list (list 0.04 0.0 0.0 0.04)))
+         (h (f64-vec-from-list (list 1.0 0.0 0.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0)))
+         (f (lambda ((x f64-vec)) -> f64-vec (mv55 a x 0 (f64-vec-make 5 0.0))))
+         (df (lambda ((_x f64-vec)) -> f64-vec a))
+         (hf (lambda ((x f64-vec)) -> f64-vec (f64-vec-from-list (list (f64-vec-ref x 0) (f64-vec-ref x 1)))))
+         (dh (lambda ((_x f64-vec)) -> f64-vec h))
+         (y (f64-vec-from-list (list 0.1 -0.2)))
+         (s0 (ok (g/nfilt-state (f64-vec-make 5 0.0) eye l)))
+         (fr (if prepared (funcall (ok (g/nfilt-ekf-prepare q r2 f hf df dh g/nfilt-subtract g/nfilt-subtract l)) s0 y)
+               (g/nfilt-ekf-step s0 y q r2 f hf df dh g/nfilt-subtract g/nfilt-subtract l))))
+    (or (r/err-p fr) (r/ok-p (g/nfilt-frame-data (r/ok-val fr) l)))))
+;; Verifies one 5x5 SPD verdict across nfilt-state (chol-5) and covariance-backed readers (spd5?), and that Ok frames
+;; from rank-2 dynamics stay readable on both the prepared 5D/2D and nfilt-ekf-step paths.
+(def spd5-consistency-test () -> bool
+  (let* ((l (g/nfilt-default-limits))
+         (p (outer2 (f64-vec-from-list (list -0.5 0.6 -0.7 0.8 0.0)) (f64-vec-from-list (list -0.2 0.8 0.0 0.4 0.6))
+              0 0 (f64-vec-make 25 0.0)))
+         (s (g/nfilt-state (f64-vec-make 5 0.0) p l))
+         (ok-ctor (or (r/err-p s) (r/ok-p (g/nfilt-state-data (ok s) l))))
+         (ok-prep (rank2-frame-readable? (f64-vec-from-list (list 0.4 0.0 0.5 0.9 -0.9))
+                    (f64-vec-from-list (list 0.0 -0.1 0.3 -0.9 -0.8)) t))
+         (ok-step (rank2-frame-readable? (f64-vec-from-list (list -0.1 0.3 0.8 0.1 0.7))
+                    (f64-vec-from-list (list 0.2 0.2 -0.5 0.7 0.3)) nil)))
+    (and (check ok-ctor "nfilt-state accepted a covariance that its own readers reject")
+         (check ok-prep "prepared 5D/2D EKF returned a frame nfilt-frame-data rejects")
+         (check ok-step "nfilt-ekf-step returned a frame nfilt-frame-data rejects"))))
+;; Forged dual-covariance NfiltState (L=2*I5, cov=I5): L must be sole source of truth (nfilt-covariance yields 4*I5).
+(def- dual-cov-consistent? () -> bool
+  (let* ((l (g/nfilt-default-limits))
+         (x5 (f64-vec-make 5 0.0))
+         (l2 (f64-vec-from-list (list 2.0 0.0 0.0 0.0 0.0  0.0 2.0 0.0 0.0 0.0  0.0 0.0 2.0 0.0 0.0  0.0 0.0 0.0 2.0 0.0  0.0 0.0 0.0 0.0 2.0)))
+         (i5 (f64-vec-from-list (list 1.0 0.0 0.0 0.0 0.0  0.0 1.0 0.0 0.0 0.0  0.0 0.0 1.0 0.0 0.0  0.0 0.0 0.0 1.0 0.0  0.0 0.0 0.0 0.0 1.0)))
+         (forged (vec '__struct_nfilt_ukf/nfiltstate x5 l2 i5)))
+    (match (g/nfilt-covariance forged l)
+      ((r/Ok p) (check (and (f64= (f64-vec-ref p 0) 4.0) (f64= (f64-vec-ref p 24) 4.0)) "dual-cov forged state"))
+      (_ nil))))
 ;; Emits a marker only after all error and positive-control cases succeed.
 (def main () -> str
   (let* ((a (fixture)) (n (fuzz 0 a)) (s (stress a)) (c (sparse-control a)) (o (offset-control a)) (im (imm-recovery a)))
     (if (and s c o im (qr-overflow-test) (zero-ancestor-test) (quantile-endpoint-test)
              (ekf-prepare-and-imm-budget-test) (pf-run-step-parity-test) (srukf-subnormal-and-pf-wasm-stack-test)
-             (pf-batch-fallback-and-bm-edge-test))
+             (pf-batch-fallback-and-bm-edge-test) (seal-lazy-ekf-and-srukf-ws-test) (spd5-consistency-test) (dual-cov-consistent?))
       (cat "NFILT_EDGE_OK trials=" (str n) " raises=0 invalid_ok=0 PF_N=50000 ALL_TESTS_PASSED") "failed")))

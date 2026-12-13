@@ -1,6 +1,7 @@
 ;;; Review regressions: constant powers, irrelevant overflowing adjoints, and one-sided boxes.
 (import autodiff :as ad)
 (import autodiff_rev :as rev)
+(import autodiff_rules :as rules)
 (import ml.math_pure :as math)
 (import nlsq :as lm)
 (import result :as res)
@@ -287,22 +288,70 @@
 (def- init-idmap ((m !i32-vec) (i i64) (n i64)) -> !i32-vec
   (if (fx>= i n) m (init-idmap (i32-vec-set m i i) (fx+ i 1) n)))
 
-;; Runs one randomized DAG on both legacy ad-rev-grad and reusable ad-tbuf and verifies exact gradient parity.
+;; Runs randomized DAG parity trials in a single self-tail loop (O(1) stack on Wasm32 --wasm-no-tail-call).
+(def- tbuf-rand-loop ((meta !i64-vec) (buf !f64-vec) (g f64-vec) (n i64) (cur i64) (end i64)
+                      (cap i64) (s i64) (iter i64) (total i64)) -> bool
+  (cond
+    ((fx< cur 0)
+     (if (fx>= iter total) t
+       (let* ((s1 (lcg-next s)) (nn (fx+ 1 (fxmod s1 5)))
+              (s2 (lcg-next s1)) (ops (fx+ 1 (fxmod s2 8)))
+              (s-ops (lcg-next s2))
+              (x (tbuf-fill-x (f64-vec-make nn 0.0) 0 nn s2))
+              ((m0 !i64-vec) (rev/ad-tbuf-seed-meta meta nn cap))
+              ((b0 !f64-vec) (rev/ad-tbuf-seed-buf buf x cap))
+              (ref (rev/ad-rev-grad
+                     (lambda ((tp rev/Tape) (k i64)) -> rev/Tape
+                       (tp-build-rand tp (init-idmap (i32-vec-make cap 0) 0 k) k (fx+ k ops) s-ops))
+                     x (ad/ad-limits))))
+         (match ref
+           ((res/Err _) nil)
+           ((res/Ok gg) (tbuf-rand-loop m0 b0 gg nn nn (fx+ nn ops) cap s-ops iter total))))))
+    ((fx>= cur end)
+     (let* ((out (fx- end 1))
+            ((b2 !f64-vec) (rev/ad-tbuf-sweep buf meta out cap n)))
+       (if (and (rev/ad-tbuf-ok? b2 cap) (tbuf-grad-close? b2 cap g 0 n))
+         (tbuf-rand-loop meta b2 g 0 -1 0 cap s (fx+ iter 1) total)
+         nil)))
+    (t
+     (let* ((s1 (lcg-next s)) (op (fxmod s1 10))
+            (s2 (lcg-next s1)) (a (fxmod s2 cur))
+            (s3 (lcg-next s2)) (b (fxmod s3 cur)))
+       (cond
+         ((fx= op 0)
+          (tbuf-rand-loop (rev/ad-tbuf-meta-put meta cur a b) (rev/ad-tbuf-val-add buf cur cap a b)
+            g n (fx+ cur 1) end cap s3 iter total))
+         ((fx= op 1)
+          (tbuf-rand-loop (rev/ad-tbuf-meta-put meta cur a b) (rev/ad-tbuf-val-sub buf cur cap a b)
+            g n (fx+ cur 1) end cap s3 iter total))
+         ((fx= op 2)
+          (tbuf-rand-loop (rev/ad-tbuf-meta-put meta cur a b) (rev/ad-tbuf-val-mul buf cur cap a b)
+            g n (fx+ cur 1) end cap s3 iter total))
+         ((fx= op 3)
+          (tbuf-rand-loop (rev/ad-tbuf-meta-put meta cur a cap) (rev/ad-tbuf-val-sq buf cur cap a)
+            g n (fx+ cur 1) end cap s3 iter total))
+         ((fx= op 4)
+          (tbuf-rand-loop (rev/ad-tbuf-meta-put meta cur a cap) (rev/ad-tbuf-val-neg buf cur cap a)
+            g n (fx+ cur 1) end cap s3 iter total))
+         ((fx= op 5)
+          (tbuf-rand-loop (rev/ad-tbuf-meta-put meta cur a cap) (rev/ad-tbuf-val-scale buf cur cap 0.5 a)
+            g n (fx+ cur 1) end cap s3 iter total))
+         ((fx= op 6)
+          (tbuf-rand-loop (rev/ad-tbuf-meta-put meta cur a cap) (rev/ad-tbuf-val-rsub-const buf cur cap 1.25 a)
+            g n (fx+ cur 1) end cap s3 iter total))
+         ((fx= op 7)
+          (tbuf-rand-loop (rev/ad-tbuf-meta-put meta cur a cap) (rev/ad-tbuf-val-sin buf cur cap a)
+            g n (fx+ cur 1) end cap s3 iter total))
+         ((fx= op 8)
+          (tbuf-rand-loop (rev/ad-tbuf-meta-put meta cur a cap) (rev/ad-tbuf-val-cos buf cur cap a)
+            g n (fx+ cur 1) end cap s3 iter total))
+         (t
+          (tbuf-rand-loop (rev/ad-tbuf-meta-put meta cur cap cap) (rev/ad-tbuf-val-const buf cur cap 0.75)
+            g n (fx+ cur 1) end cap s3 iter total)))))))
+
+;; Entrypoint launching randomized DAG parity checks against legacy ad-rev-grad.
 (def- tbuf-rand-step ((buf !f64-vec) (meta !i64-vec) (cap i64) (seed i64) (iter i64) (total i64)) -> bool
-  (if (fx>= iter total) t
-    (let* ((s1 (lcg-next seed)) (n (fx+ 1 (fxmod s1 5)))
-           (s2 (lcg-next s1)) (ops (fx+ 1 (fxmod s2 8)))
-           (s-ops (lcg-next s2))
-           (x (tbuf-fill-x (f64-vec-make n 0.0) 0 n s2))
-           ((m0 !i64-vec) (rev/ad-tbuf-seed-meta meta n cap))
-           ((b0 !f64-vec) (rev/ad-tbuf-seed-buf buf x cap))
-           (ref (rev/ad-rev-grad
-                  (lambda ((tp rev/Tape) (nn i64)) -> rev/Tape
-                    (tp-build-rand tp (init-idmap (i32-vec-make cap 0) 0 nn) nn (fx+ nn ops) s-ops))
-                  x (ad/ad-limits))))
-      (match ref
-        ((res/Err _) nil)
-        ((res/Ok g) (tbuf-build-rand m0 b0 g n n (fx+ n ops) cap s-ops iter total))))))
+  (tbuf-rand-loop meta buf (f64-vec-make 0 0.0) 0 -1 0 cap seed iter total))
 
 ;; Builds the identical random DAG on the legacy immutable ad-tape from seed s.
 (def- tp-build-rand ((tp rev/Tape) (idmap !i32-vec) (cur i64) (end i64) (s i64)) -> rev/Tape
@@ -334,50 +383,6 @@
   (if (fx>= i n) t
     (and (f64< (abs-f (f64- (rev/ad-tbuf-adj buf cap i) (f64-vec-ref g i))) 1e-11)
          (tbuf-grad-close? buf cap g (fx+ i 1) n))))
-
-;; Appends identical random DAG ops to ad-tbuf, sweeps at cur == end, checks gradient parity, and tail-calls next iter.
-(def- tbuf-build-rand ((meta !i64-vec) (buf !f64-vec) (g f64-vec) (n i64) (cur i64) (end i64)
-                       (cap i64) (s i64) (iter i64) (total i64)) -> bool
-  (if (fx>= cur end)
-    (let* ((out (fx- end 1))
-           ((b2 !f64-vec) (rev/ad-tbuf-sweep buf meta out cap n)))
-      (if (and (rev/ad-tbuf-ok? b2 cap) (tbuf-grad-close? b2 cap g 0 n))
-        (tbuf-rand-step b2 meta cap s (fx+ iter 1) total)
-        nil))
-    (let* ((s1 (lcg-next s)) (op (fxmod s1 10))
-           (s2 (lcg-next s1)) (a (fxmod s2 cur))
-           (s3 (lcg-next s2)) (b (fxmod s3 cur)))
-      (cond
-        ((fx= op 0)
-         (tbuf-build-rand (rev/ad-tbuf-meta-put meta cur a b) (rev/ad-tbuf-val-add buf cur cap a b)
-           g n (fx+ cur 1) end cap s3 iter total))
-        ((fx= op 1)
-         (tbuf-build-rand (rev/ad-tbuf-meta-put meta cur a b) (rev/ad-tbuf-val-sub buf cur cap a b)
-           g n (fx+ cur 1) end cap s3 iter total))
-        ((fx= op 2)
-         (tbuf-build-rand (rev/ad-tbuf-meta-put meta cur a b) (rev/ad-tbuf-val-mul buf cur cap a b)
-           g n (fx+ cur 1) end cap s3 iter total))
-        ((fx= op 3)
-         (tbuf-build-rand (rev/ad-tbuf-meta-put meta cur a cap) (rev/ad-tbuf-val-sq buf cur cap a)
-           g n (fx+ cur 1) end cap s3 iter total))
-        ((fx= op 4)
-         (tbuf-build-rand (rev/ad-tbuf-meta-put meta cur a cap) (rev/ad-tbuf-val-neg buf cur cap a)
-           g n (fx+ cur 1) end cap s3 iter total))
-        ((fx= op 5)
-         (tbuf-build-rand (rev/ad-tbuf-meta-put meta cur a cap) (rev/ad-tbuf-val-scale buf cur cap 0.5 a)
-           g n (fx+ cur 1) end cap s3 iter total))
-        ((fx= op 6)
-         (tbuf-build-rand (rev/ad-tbuf-meta-put meta cur a cap) (rev/ad-tbuf-val-rsub-const buf cur cap 1.25 a)
-           g n (fx+ cur 1) end cap s3 iter total))
-        ((fx= op 7)
-         (tbuf-build-rand (rev/ad-tbuf-meta-put meta cur a cap) (rev/ad-tbuf-val-sin buf cur cap a)
-           g n (fx+ cur 1) end cap s3 iter total))
-        ((fx= op 8)
-         (tbuf-build-rand (rev/ad-tbuf-meta-put meta cur a cap) (rev/ad-tbuf-val-cos buf cur cap a)
-           g n (fx+ cur 1) end cap s3 iter total))
-        (t
-         (tbuf-build-rand (rev/ad-tbuf-meta-put meta cur cap cap) (rev/ad-tbuf-val-const buf cur cap 0.75)
-           g n (fx+ cur 1) end cap s3 iter total))))))
 
 ;; Verifies ad-tbuf scalar ops (div, exp, log, sqrt), reuse with fewer inputs, forward-ref rejection, and overflow safety.
 (def- tbuf-check () -> bool
@@ -491,12 +496,94 @@
          (not (rev/ad-tbuf-ok? b3 cap)) (not (rev/ad-tbuf-ok? b4 cap))
          (not (rev/ad-tbuf-ok? b5 cap)) (not (rev/ad-tbuf-ok? b6 cap)))))
 
+;; Verifies carry-forwarded reverse sweep edge cases (prev+prev, prev-prev, input output, constant-leaf overflow,
+;; shrinking dirty_end reuse), ad-finite-vec? AVX2/overflow fallback, and hyper-u-sin zero-tangent -0.0 preservation.
+(def- tbuf-carry-and-fastpath-check () -> bool
+  (let* ((lim (ad/ad-limits)) (cap 8) (x (f64-vec-from-list (list 3.0 5.0)))
+         ;; Case 1: id2 = sq(x0), id3 = id2 + id2 (prev+prev carry), id4 = id3 - id3 (prev-prev carry)
+         ((m0 !i64-vec) (rev/ad-tbuf-seed-meta (rev/ad-tbuf-new-meta cap lim) 2 cap))
+         ((b0 !f64-vec) (rev/ad-tbuf-seed-buf (rev/ad-tbuf-new-buf cap lim) x cap))
+         ((m1 !i64-vec) (rev/ad-tbuf-meta-put m0 2 0 cap))
+         ((b1 !f64-vec) (rev/ad-tbuf-val-sq b0 2 cap 0))
+         ((m2 !i64-vec) (rev/ad-tbuf-meta-put m1 3 2 2))
+         ((b2 !f64-vec) (rev/ad-tbuf-val-add b1 3 cap 2 2))
+         ((b2s !f64-vec) (rev/ad-tbuf-sweep b2 m2 3 cap 2))
+         ;; Derivative of 2*x0^2 at x0=3 is 4*3 = 12, d/dx1 = 0
+         (ok-pp (and (rev/ad-tbuf-ok? b2s cap)
+                     (f64= (rev/ad-tbuf-adj b2s cap 0) 12.0) (f64= (rev/ad-tbuf-adj b2s cap 1) 0.0)))
+         ;; Reuse same buf with shrinking out-id = 1 (< inputs): adj[1] = 1, adj[0] cleared to 0
+         ((b2r !f64-vec) (rev/ad-tbuf-sweep b2s m2 1 cap 2))
+         (ok-in (and (rev/ad-tbuf-ok? b2r cap)
+                     (f64= (rev/ad-tbuf-adj b2r cap 0) 0.0) (f64= (rev/ad-tbuf-adj b2r cap 1) 1.0)))
+         ;; Case 2: prev-prev subtraction with overflow -> Inf - Inf = NaN must fail sweep (not cancel to 0.0)
+         ((m3 !i64-vec) (rev/ad-tbuf-meta-put (rev/ad-tbuf-meta-put (rev/ad-tbuf-meta-put (rev/ad-tbuf-meta-put
+                          (rev/ad-tbuf-seed-meta (rev/ad-tbuf-new-meta cap lim) 2 cap) 2 0 cap) 3 2 2) 4 3 cap) 5 4 cap))
+         ((b3 !f64-vec) (rev/ad-tbuf-val-scale
+                          (rev/ad-tbuf-val-scale
+                            (rev/ad-tbuf-val-sub
+                              (rev/ad-tbuf-val-scale (rev/ad-tbuf-seed-buf (rev/ad-tbuf-new-buf cap lim) (f64-vec-from-list (list 1.0 1.0)) cap)
+                                2 cap 1.0 0) 3 cap 2 2) 4 cap 1.0e200 3) 5 cap 1.0e200 4))
+         ((b3s !f64-vec) (rev/ad-tbuf-sweep b3 m3 5 cap 2))
+         (ok-mm-ovf (not (rev/ad-tbuf-ok? b3s cap)))
+         ;; Case 3: constant leaf (li == cap && ri == cap) hit by nonfinite adjoint must fail sweep
+         ((mc !i64-vec) (rev/ad-tbuf-meta-put (rev/ad-tbuf-meta-put (rev/ad-tbuf-meta-put
+                          (rev/ad-tbuf-seed-meta (rev/ad-tbuf-new-meta cap lim) 2 cap) 2 cap cap) 3 2 cap) 4 3 cap))
+         ((bc !f64-vec) (rev/ad-tbuf-val-scale
+                          (rev/ad-tbuf-val-scale
+                            (rev/ad-tbuf-val-const (rev/ad-tbuf-seed-buf (rev/ad-tbuf-new-buf cap lim) (f64-vec-from-list (list 1.0 1.0)) cap)
+                              2 cap 1.0) 3 cap 1.0e200 2) 4 cap 1.0e200 3))
+         ((bcs !f64-vec) (rev/ad-tbuf-sweep bc mc 4 cap 2))
+         (ok-const-ovf (not (rev/ad-tbuf-ok? bcs cap)))
+         ;; Case 4: ad-finite-vec? across n=4, n=8, n=16 (including sum-overflow finite vector and NaN/Inf)
+         (v16-ovf (f64-vec-make 16 1.0e308))
+         (v16-nan (f64-vec-set (f64-vec-make 16 1.0) 13 (f64/ 0.0 0.0)))
+         (v4-inf (f64-vec-set (f64-vec-make 4 1.0) 2 (f64/ 1.0 0.0)))
+         (ok-fin (and (rules/ad-finite-vec? (f64-vec-make 4 1.0)) (not (rules/ad-finite-vec? v4-inf))
+                      (rules/ad-finite-vec? (f64-vec-make 8 -2.5)) (rules/ad-finite-vec? v16-ovf)
+                      (not (rules/ad-finite-vec? v16-nan))))
+         ;; Case 5: hyper-u-sin zero-tangent fast path preserves -0.0 sign bit and matches math/sin for |x| >= pi/4
+         (nz (f64- 0.0 0.0))
+         (ok-hsin (mv-let (v0 d1 d2 d12) (ad/hyper-u-sin nz 0.0 0.0 0.0)
+                    (mv-let (vb db1 db2 db12) (ad/hyper-u-sin 1.5 0.0 0.0 0.0)
+                      (and (equal (f64->bits v0) (f64->bits nz))
+                           (f64= d1 0.0) (f64= d2 0.0) (f64= d12 0.0)
+                           (f64= db1 0.0) (f64= db2 0.0) (f64= db12 0.0)
+                           (f64< (abs-f (f64- vb (math/sin 1.5))) 1e-15)))))
+         ;; Case 6: mismatched seed-meta n=2 vs sweep inputs=1 leaves no stale topology, and negative raw meta fails closed
+         ((mm0 !i64-vec) (rev/ad-tbuf-meta-put (rev/ad-tbuf-seed-meta (rev/ad-tbuf-new-meta cap lim) 1 cap) 1 0 cap))
+         ((mm1 !i64-vec) (rev/ad-tbuf-meta-put (rev/ad-tbuf-seed-meta mm0 2 cap) 2 1 cap))
+         ((bm0 !f64-vec) (rev/ad-tbuf-val-scale (rev/ad-tbuf-seed-buf (rev/ad-tbuf-new-buf cap lim) x cap) 2 cap 3.0 1))
+         ((bm1 !f64-vec) (rev/ad-tbuf-sweep bm0 mm1 2 cap 1))
+         (ok-stale-meta (and (rev/ad-tbuf-ok? bm1 cap) (f64= (rev/ad-tbuf-adj bm1 cap 0) 0.0)))
+         ((mneg !i64-vec) (i64-vec-set (rev/ad-tbuf-seed-meta (rev/ad-tbuf-new-meta cap lim) 2 cap) 2 -1))
+         ((bneg !f64-vec) (rev/ad-tbuf-sweep (rev/ad-tbuf-val-scale (rev/ad-tbuf-seed-buf (rev/ad-tbuf-new-buf cap lim) x cap) 2 cap 2.0 0) mneg 2 cap 2))
+         (ok-neg-meta (not (rev/ad-tbuf-ok? bneg cap))))
+    (and ok-pp ok-in ok-mm-ovf ok-const-ovf ok-fin ok-hsin ok-stale-meta ok-neg-meta)))
+
+;; Seeds caller-supplied buf with x = (1, 2), records x0 * x1 and checks the exact gradient (2, 1).
+(def- foreign-grad? ((b0 !f64-vec) (cap i64)) -> bool
+  (let* ((lim (ad/ad-limits))
+         ((m0 !i64-vec) (rev/ad-tbuf-meta-put (rev/ad-tbuf-seed-meta (rev/ad-tbuf-new-meta cap lim) 2 cap) 2 0 1))
+         ((b1 !f64-vec) (rev/ad-tbuf-val-mul (rev/ad-tbuf-seed-buf b0 (f64-vec-from-list (list 1.0 2.0)) cap) 2 cap 0 1))
+         ((b2 !f64-vec) (rev/ad-tbuf-sweep b1 m0 2 cap 2)))
+    (and (rev/ad-tbuf-ok? b2 cap) (f64= (rev/ad-tbuf-adj b2 cap 0) 2.0) (f64= (rev/ad-tbuf-adj b2 cap 1) 1.0))))
+
+;; Verifies seed-buf and sweep never raise on, or leak stale adjoints from, caller-allocated buffers (NaN, Inf or huge
+;; dirty_end slot, nonzero fill).
+(def- tbuf-foreign-buffer-check () -> bool
+  (let ((cap 8) (n 34))
+    (and (foreign-grad? (f64-vec-make n 0.25) cap)
+         (foreign-grad? (f64-vec-make n (f64/ 0.0 0.0)) cap)
+         (foreign-grad? (f64-vec-make n 1.0e300) cap)
+         (foreign-grad? (f64-vec-set (f64-vec-make n 0.0) (fx* 4 cap) (f64/ 1.0 0.0)) cap))))
+
 ;; Requires all individual review regressions and their negative controls to pass.
 (def main () -> str
   (let ((r (report)))
     (if (and (equal r "pow=111111111 active-pow=111 leaf=111111111111 active-adj=11 box=1111111 h1=111 m4=1111 m5=1")
-             (sincos-check) (helpers-check) (tbuf-check) (fast-ad-check) (tbuf-nonfinite-check))
+             (sincos-check) (helpers-check) (tbuf-check) (fast-ad-check) (tbuf-nonfinite-check)
+             (tbuf-carry-and-fastpath-check) (tbuf-foreign-buffer-check))
       "AUTODIFF_REVIEW_OK"
       (error (cat r " sc=" (bit (sincos-check)) " hlp=" (bit (helpers-check))
                   " tb=" (bit (tbuf-check)) " fad=" (bit (fast-ad-check))
-                  " tbnf=" (bit (tbuf-nonfinite-check)))))))
+                  " tbnf=" (bit (tbuf-nonfinite-check)) " tbc=" (bit (tbuf-carry-and-fastpath-check)) " tbf=" (bit (tbuf-foreign-buffer-check)))))))
