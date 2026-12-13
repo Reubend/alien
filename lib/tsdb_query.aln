@@ -274,7 +274,7 @@
     (let* ((ts (g/samples-ts sm)) (vs (g/samples-vals sm)) (n (i64-vec-len ts)) (rs (resets-of vs 0 n)))
       (if (and (fixnump start) (fixnump end) (fixnump step) (fixnump (+ end step)) (fixnump q))
         (let ((m (fx+ q 1)))
-          (if (and (not (fx= kind 2)) (fixnump win) (fixnump (- start win))
+          (if (and (not (fx= kind 2)) (fixnump win) (>= win 0) (fixnump (- start win)) (fixnump (- end win))
                    (fx> n 0) (fx<= n 1048575) (fixnump (i64-vec-ref ts 0)) (fixnump (i64-vec-ref ts (fx- n 1)))
                    (fixnump (- (i64-vec-ref ts (fx- n 1)) (- start win)))
                    (fixnump (- end (i64-vec-ref ts 0))))
@@ -418,11 +418,12 @@
         (bucket-loop ts vs j n size c (cons (cons (bucket-start bt) (agg-value vs i j c)) acc)))))
 
   ;; Tumbling-bucket rollup of sm with aggregation code c (agg-code) over buckets of the positive size: one
-  ;; sample per non-empty bucket, at its aligned start.
+  ;; sample per non-empty bucket, at its aligned start (empty when size <= 0).
   (def bucket-agg ((sm g/Samples) (size int) (c i64)) -> g/Samples
-    (let* ((ts (g/samples-ts sm)) (n (i64-vec-len ts))
-           (ps (reverse (bucket-loop ts (g/samples-vals sm) 0 n size c nil))))
-      (pairs-samples ps (length ps))))
+    (if (<= size 0) (no-samples)
+      (let* ((ts (g/samples-ts sm)) (n (i64-vec-len ts))
+             (ps (reverse (bucket-loop ts (g/samples-vals sm) 0 n size c nil))))
+        (pairs-samples ps (length ps)))))
 
   ;; Collects (start . (i . j)) for each non-empty bucket from sample i (reversed).
   (def- bounds-loop ((ts i64-vec) (i i64) (n i64) (size int) (acc (list (pair int (pair i64 i64))))) -> (list (pair int (pair i64 i64)))
@@ -431,9 +432,10 @@
         (bounds-loop ts j n size (cons (cons (bucket-start bt) (cons i j)) acc)))))
 
   ;; The non-empty tumbling buckets of sm as (start . (first-index . end-index)), in time order: computed once
-  ;; and shared by bucket-values for several aggregations.
+  ;; and shared by bucket-values for several aggregations (nil when size <= 0).
   (def bucket-bounds ((sm g/Samples) (size int)) -> (list (pair int (pair i64 i64)))
-    (let ((ts (g/samples-ts sm))) (reverse (bounds-loop ts 0 (i64-vec-len ts) size nil))))
+    (if (<= size 0) nil
+      (let ((ts (g/samples-ts sm))) (reverse (bounds-loop ts 0 (i64-vec-len ts) size nil)))))
 
   ;; Writes aggregation c of each bucket of bs into out from lane k.
   (def- values-loop ((vs f64-vec) (bs (list (pair int (pair i64 i64)))) (c i64) (k i64) (out !f64-vec)) -> f64-vec
@@ -493,7 +495,7 @@
   ;; with zero intermediate lists; works for any timestamp order and falls back cleanly on BigInt timestamps.
   (def bucket-avg-max ((sm g/Samples) (size int)) -> (values i64 i64-vec i64-vec f64-vec f64-vec)
     (let* ((ts (g/samples-ts sm)) (vs (g/samples-vals sm)) (n (i64-vec-len ts)))
-      (if (fx= n 0)
+      (if (or (fx= n 0) (<= size 0))
         (values 0 (i64-vec-make 0 0) (i64-vec-make 0 0) (f64-vec-make 0 0.0) (f64-vec-make 0 0.0))
         (let ((tfirst (i64-vec-ref ts 0)))
           (if (and (fixnump size) (> size 0) (fixnump tfirst))

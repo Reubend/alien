@@ -640,12 +640,46 @@
            ((res/Err e) (res/Err e))
            ((res/Ok exc) (res/Ok (merge-not (all-docs-unit 0 (core/bm25index-num-docs idx) nil) exc nil))))))))
 
+  ;; Pushes QOr child clauses onto the iterative AST limit-checking worklist at depth d.
+  (def- push-or-work ((cs (list Bm25Query)) (d i64) (work (list (pair Bm25Query i64)))) -> (list (pair Bm25Query i64))
+    (if (null cs) work (push-or-work (cdr cs) d (cons (cons (car cs) d) work))))
+
+  ;; Pushes QAnd child clauses onto the worklist, matching eval-and-clauses QNot unwrapping depth.
+  (def- push-and-work ((cs (list Bm25Query)) (d i64) (work (list (pair Bm25Query i64)))) -> (list (pair Bm25Query i64))
+    (if (null cs)
+      work
+      (let ((c (match (car cs) ((QNot inner) inner) (other other))))
+        (push-and-work (cdr cs) d (cons (cons c d) work)))))
+
+  ;; Enforces AST nesting depth <= 32 and total leaf clause count <= max-query-terms in O(1) stack.
+  (def- check-bool-limits ((work (list (pair Bm25Query i64))) (cnt i64) (max-t i64)) -> (res/Result bool str)
+    (if (null work)
+      (res/Ok t)
+      (let* ((it (car work))
+             (q (car it))
+             (d (cdr it))
+             (rest (cdr work)))
+        (if (fx> d 32)
+          (res/Err "bm25: query AST exceeds max nesting depth")
+          (match q
+            ((QAnd cs) (check-bool-limits (push-and-work cs (fx+ d 1) rest) cnt max-t))
+            ((QOr cs) (check-bool-limits (push-or-work cs (fx+ d 1) rest) cnt max-t))
+            ((QNot inner) (check-bool-limits (cons (cons inner (fx+ d 1)) rest) cnt max-t))
+            (_ (let ((n1 (fx+ cnt 1)))
+                 (if (fx> n1 max-t)
+                   (res/Err "bm25: query exceeds max-query-terms limit")
+                   (check-bool-limits rest n1 max-t)))))))))
+
   ;; Evaluates a structured Bm25Query AST and returns top-k hits (score desc, doc-id asc).
   (def bm25-search-bool ((idx Bm25Index) (q Bm25Query) (k i64)
                          (filt (? (fn (i64) bool)))) -> (res/Result (list Bm25Hit) str)
-    (match (eval-query-scored idx q 0)
-      ((res/Err e) (res/Err e))
-      ((res/Ok xs) (res/Ok (rank-scored xs k (core/bm25index-num-docs idx) filt)))))
+    (let ((max-t (lim/searchlimits-max-query-terms (core/bm25config-limits (core/bm25index-cfg idx)))))
+      (match (check-bool-limits (list (cons q 0)) 0 max-t)
+        ((res/Err e) (res/Err e))
+        ((res/Ok _)
+         (match (eval-query-scored idx q 0)
+           ((res/Err e) (res/Err e))
+           ((res/Ok xs) (res/Ok (rank-scored xs k (core/bm25index-num-docs idx) filt))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Recursive-descent query string parser: phrases, prefix*, fuzzy~N, AND/OR/NOT, ()
