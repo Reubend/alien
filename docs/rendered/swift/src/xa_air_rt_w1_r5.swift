@@ -3571,7 +3571,57 @@ private func xaAirRtW1r5JpegEncRowExtRoutine() -> Any? {
                                     "impl",
                                     ["wasm32", ["progn"]],
                                     ["windows", ["progn"]],
-                                    ["aarch64", ["progn"]],
+                                    [
+                                        "aarch64",
+                                        [
+                                            "if",
+                                            [
+                                                "and",
+                                                ["!=", ["and", ["call", "rt_w1f_media_hw_flags"], 4], 0],
+                                                ["or", ["==", "mode", 0], ["==", "mode", 1], ["==", "mode", 11]]
+                                            ],
+                                            [
+                                                "let",
+                                                [
+                                                    ["fbm", "i64", ["or", 15, ["or", ["shl", "mode", 4], ["shl", "stride", 16]]]],
+                                                    ["ry", "i64", 0]
+                                                ],
+                                                [
+                                                    "while",
+                                                    ["<", "ry", "nrows"],
+                                                    [
+                                                        "let",
+                                                        [
+                                                            ["cp", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "dp"], 0]]],
+                                                            ["ce", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "dp"], 24]]]
+                                                        ],
+                                                        ["if", ["or", ["!=", "ce", 0], ["<", ["-", "cap", "cp"], "min_rsv"]], ["break"]]
+                                                    ],
+                                                    ["store", "i32", ["i64->ptr", "dp"], 56, ["trunc", "i32", 0]],
+                                                    [
+                                                        "call-void",
+                                                        "rt_r5_png_unfilter_hw",
+                                                        "fbm",
+                                                        "dp",
+                                                        ["+", "rp", ["*", "ry", "row_step"]],
+                                                        "pp",
+                                                        "nmcu"
+                                                    ],
+                                                    [
+                                                        "if",
+                                                        [
+                                                            "or",
+                                                            ["!=", ["zext", "i64", ["load", "i32", ["i64->ptr", "dp"], 24]], 0],
+                                                            ["<", ["zext", "i64", ["load", "i32", ["i64->ptr", "dp"], 56]], "nmcu"]
+                                                        ],
+                                                        ["break"]
+                                                    ],
+                                                    ["set!", "ry", ["+", "ry", 1]]
+                                                ],
+                                                ["store", "i32", ["i64->ptr", "dp"], 60, ["trunc", "i32", "ry"]]
+                                            ]
+                                        ]
+                                    ],
                                     [
                                         "portable",
                                         [

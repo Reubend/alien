@@ -5396,7 +5396,90 @@ function xaAirRtW1r5JpegEncRowExtRoutine(): unknown {
                   sym("impl"),
                   [sym("wasm32"), [sym("progn")]],
                   [sym("windows"), [sym("progn")]],
-                  [sym("aarch64"), [sym("progn")]],
+                  [
+                    sym("aarch64"),
+                    [
+                      sym("if"),
+                      [
+                        sym("and"),
+                        [sym("!="), [sym("and"), [sym("call"), "rt_w1f_media_hw_flags"], 4n], 0n],
+                        [
+                          sym("or"),
+                          [sym("=="), sym("mode"), 0n],
+                          [sym("=="), sym("mode"), 1n],
+                          [sym("=="), sym("mode"), 11n]
+                        ]
+                      ],
+                      [
+                        sym("let"),
+                        [
+                          [
+                            sym("fbm"),
+                            sym("i64"),
+                            [sym("or"), 15n, [sym("or"), [sym("shl"), sym("mode"), 4n], [sym("shl"), sym("stride"), 16n]]]
+                          ],
+                          [sym("ry"), sym("i64"), 0n]
+                        ],
+                        [
+                          sym("while"),
+                          [sym("<"), sym("ry"), sym("nrows")],
+                          [
+                            sym("let"),
+                            [
+                              [
+                                sym("cp"),
+                                sym("i64"),
+                                [sym("zext"), sym("i64"), [sym("load"), sym("i32"), [sym("i64->ptr"), sym("dp")], 0n]]
+                              ],
+                              [
+                                sym("ce"),
+                                sym("i64"),
+                                [sym("zext"), sym("i64"), [sym("load"), sym("i32"), [sym("i64->ptr"), sym("dp")], 24n]]
+                              ]
+                            ],
+                            [
+                              sym("if"),
+                              [
+                                sym("or"),
+                                [sym("!="), sym("ce"), 0n],
+                                [sym("<"), [sym("-"), sym("cap"), sym("cp")], sym("min_rsv")]
+                              ],
+                              [sym("break")]
+                            ]
+                          ],
+                          [sym("store"), sym("i32"), [sym("i64->ptr"), sym("dp")], 56n, [sym("trunc"), sym("i32"), 0n]],
+                          [
+                            sym("call-void"),
+                            "rt_r5_png_unfilter_hw",
+                            sym("fbm"),
+                            sym("dp"),
+                            [sym("+"), sym("rp"), [sym("*"), sym("ry"), sym("row_step")]],
+                            sym("pp"),
+                            sym("nmcu")
+                          ],
+                          [
+                            sym("if"),
+                            [
+                              sym("or"),
+                              [
+                                sym("!="),
+                                [sym("zext"), sym("i64"), [sym("load"), sym("i32"), [sym("i64->ptr"), sym("dp")], 24n]],
+                                0n
+                              ],
+                              [
+                                sym("<"),
+                                [sym("zext"), sym("i64"), [sym("load"), sym("i32"), [sym("i64->ptr"), sym("dp")], 56n]],
+                                sym("nmcu")
+                              ]
+                            ],
+                            [sym("break")]
+                          ],
+                          [sym("set!"), sym("ry"), [sym("+"), sym("ry"), 1n]]
+                        ],
+                        [sym("store"), sym("i32"), [sym("i64->ptr"), sym("dp")], 60n, [sym("trunc"), sym("i32"), sym("ry")]]
+                      ]
+                    ]
+                  ],
                   [
                     sym("portable"),
                     [

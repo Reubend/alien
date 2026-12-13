@@ -4766,7 +4766,65 @@ private fun xaAirRtW1r5JpegEncRowExtRoutine(): Any? {
                                     "impl",
                                     listOf("wasm32", listOf("progn")),
                                     listOf("windows", listOf("progn")),
-                                    listOf("aarch64", listOf("progn")),
+                                    listOf(
+                                        "aarch64",
+                                        listOf(
+                                            "if",
+                                            listOf(
+                                                "and",
+                                                listOf("!=", listOf("and", listOf("call", "rt_w1f_media_hw_flags"), 4L), 0L),
+                                                listOf("or", listOf("==", "mode", 0L), listOf("==", "mode", 1L), listOf("==", "mode", 11L))
+                                            ),
+                                            listOf(
+                                                "let",
+                                                listOf(
+                                                    listOf(
+                                                        "fbm",
+                                                        "i64",
+                                                        listOf("or", 15L, listOf("or", listOf("shl", "mode", 4L), listOf("shl", "stride", 16L)))
+                                                    ),
+                                                    listOf("ry", "i64", 0L)
+                                                ),
+                                                listOf(
+                                                    "while",
+                                                    listOf("<", "ry", "nrows"),
+                                                    listOf(
+                                                        "let",
+                                                        listOf(
+                                                            listOf("cp", "i64", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "dp"), 0L))),
+                                                            listOf("ce", "i64", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "dp"), 24L)))
+                                                        ),
+                                                        listOf(
+                                                            "if",
+                                                            listOf("or", listOf("!=", "ce", 0L), listOf("<", listOf("-", "cap", "cp"), "min_rsv")),
+                                                            listOf("break")
+                                                        )
+                                                    ),
+                                                    listOf("store", "i32", listOf("i64->ptr", "dp"), 56L, listOf("trunc", "i32", 0L)),
+                                                    listOf(
+                                                        "call-void",
+                                                        "rt_r5_png_unfilter_hw",
+                                                        "fbm",
+                                                        "dp",
+                                                        listOf("+", "rp", listOf("*", "ry", "row_step")),
+                                                        "pp",
+                                                        "nmcu"
+                                                    ),
+                                                    listOf(
+                                                        "if",
+                                                        listOf(
+                                                            "or",
+                                                            listOf("!=", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "dp"), 24L)), 0L),
+                                                            listOf("<", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "dp"), 56L)), "nmcu")
+                                                        ),
+                                                        listOf("break")
+                                                    ),
+                                                    listOf("set!", "ry", listOf("+", "ry", 1L))
+                                                ),
+                                                listOf("store", "i32", listOf("i64->ptr", "dp"), 60L, listOf("trunc", "i32", "ry"))
+                                            )
+                                        )
+                                    ),
                                     listOf(
                                         "portable",
                                         listOf(

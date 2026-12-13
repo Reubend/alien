@@ -7160,7 +7160,126 @@ func xaAirRtW1r5JpegEncRowExtRoutine() any {
 									alSym("impl"),
 									[]any{alSym("wasm32"), []any{alSym("progn")}},
 									[]any{alSym("windows"), []any{alSym("progn")}},
-									[]any{alSym("aarch64"), []any{alSym("progn")}},
+									[]any{
+										alSym("aarch64"),
+										[]any{
+											alSym("if"),
+											[]any{
+												alSym("and"),
+												[]any{alSym("!="), []any{alSym("and"), []any{alSym("call"), "rt_w1f_media_hw_flags"}, 4}, 0},
+												[]any{
+													alSym("or"),
+													[]any{alSym("=="), alSym("mode"), 0},
+													[]any{alSym("=="), alSym("mode"), 1},
+													[]any{alSym("=="), alSym("mode"), 11},
+												},
+											},
+											[]any{
+												alSym("let"),
+												[]any{
+													[]any{
+														alSym("fbm"),
+														alSym("i64"),
+														[]any{
+															alSym("or"),
+															15,
+															[]any{
+																alSym("or"),
+																[]any{alSym("shl"), alSym("mode"), 4},
+																[]any{alSym("shl"), alSym("stride"), 16},
+															},
+														},
+													},
+													[]any{alSym("ry"), alSym("i64"), 0},
+												},
+												[]any{
+													alSym("while"),
+													[]any{alSym("<"), alSym("ry"), alSym("nrows")},
+													[]any{
+														alSym("let"),
+														[]any{
+															[]any{
+																alSym("cp"),
+																alSym("i64"),
+																[]any{
+																	alSym("zext"),
+																	alSym("i64"),
+																	[]any{alSym("load"), alSym("i32"), []any{alSym("i64->ptr"), alSym("dp")}, 0},
+																},
+															},
+															[]any{
+																alSym("ce"),
+																alSym("i64"),
+																[]any{
+																	alSym("zext"),
+																	alSym("i64"),
+																	[]any{alSym("load"), alSym("i32"), []any{alSym("i64->ptr"), alSym("dp")}, 24},
+																},
+															},
+														},
+														[]any{
+															alSym("if"),
+															[]any{
+																alSym("or"),
+																[]any{alSym("!="), alSym("ce"), 0},
+																[]any{alSym("<"), []any{alSym("-"), alSym("cap"), alSym("cp")}, alSym("min_rsv")},
+															},
+															[]any{alSym("break")},
+														},
+													},
+													[]any{
+														alSym("store"),
+														alSym("i32"),
+														[]any{alSym("i64->ptr"), alSym("dp")},
+														56,
+														[]any{alSym("trunc"), alSym("i32"), 0},
+													},
+													[]any{
+														alSym("call-void"),
+														"rt_r5_png_unfilter_hw",
+														alSym("fbm"),
+														alSym("dp"),
+														[]any{alSym("+"), alSym("rp"), []any{alSym("*"), alSym("ry"), alSym("row_step")}},
+														alSym("pp"),
+														alSym("nmcu"),
+													},
+													[]any{
+														alSym("if"),
+														[]any{
+															alSym("or"),
+															[]any{
+																alSym("!="),
+																[]any{
+																	alSym("zext"),
+																	alSym("i64"),
+																	[]any{alSym("load"), alSym("i32"), []any{alSym("i64->ptr"), alSym("dp")}, 24},
+																},
+																0,
+															},
+															[]any{
+																alSym("<"),
+																[]any{
+																	alSym("zext"),
+																	alSym("i64"),
+																	[]any{alSym("load"), alSym("i32"), []any{alSym("i64->ptr"), alSym("dp")}, 56},
+																},
+																alSym("nmcu"),
+															},
+														},
+														[]any{alSym("break")},
+													},
+													[]any{alSym("set!"), alSym("ry"), []any{alSym("+"), alSym("ry"), 1}},
+												},
+												[]any{
+													alSym("store"),
+													alSym("i32"),
+													[]any{alSym("i64->ptr"), alSym("dp")},
+													60,
+													[]any{alSym("trunc"), alSym("i32"), alSym("ry")},
+												},
+											},
+										},
+									},
 									[]any{
 										alSym("portable"),
 										[]any{
