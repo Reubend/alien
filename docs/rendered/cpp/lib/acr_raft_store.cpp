@@ -1302,16 +1302,18 @@ struct StoreHandles;
 }
 
 /// Drop entries in [idx, hi] from log map directly when the span is small relative to |m|.
+/// Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
 // local
 [[nodiscard]] std::unordered_map<int64_t, WalEntry> drop_after_dense(std::unordered_map<int64_t, WalEntry> m, int64_t idx, int64_t hi) {
   if (idx > hi) {
     return m;
   } else {
-    return drop_after_dense(
-      al_if(al_has(m, idx), [&]() { return al_del(m, idx); }, [&]() { return m; }),
-      al_fx_add(idx, int64_t{1}),
-      hi
-    );
+    const auto m1 = al_if(al_has(m, idx), [&]() { return al_del(m, idx); }, [&]() { return m; });
+    if (idx == hi) {
+      return m1;
+    } else {
+      return drop_after_dense(m1, al_fx_add(idx, int64_t{1}), hi);
+    }
   }
 }
 
@@ -1320,7 +1322,7 @@ struct StoreHandles;
 [[nodiscard]] std::unordered_map<int64_t, WalEntry> drop_after(std::unordered_map<int64_t, WalEntry> m, int64_t keep, int64_t hi) {
   if (hi <= keep) {
     return m;
-  } else if (al_fx_sub(hi, keep) <= al_len(m)) {
+  } else if ((keep >= int64_t{0}) && (al_fx_sub(hi, keep) <= al_len(m))) {
     return drop_after_dense(m, al_fx_add(keep, int64_t{1}), hi);
   } else {
     return drop_after_keys(al_map_keys(m), m, keep);
@@ -1700,17 +1702,18 @@ struct StoreHandles;
 }
 
 /// Collect chronological WalEntry list for dense contiguous indices in [idx, hi] without sorting.
+/// Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
 // local
 [[nodiscard]] std::vector<WalEntry> collect_post_snap_dense(std::unordered_map<int64_t, WalEntry> m, int64_t idx, int64_t hi, std::vector<WalEntry> acc) {
   if (idx > hi) {
     return al_reverse(acc);
   } else {
-    return collect_post_snap_dense(
-      m,
-      al_fx_add(idx, int64_t{1}),
-      hi,
-      al_if(al_has(m, idx), [&]() { return al_cons(al_get(m, idx), acc); }, [&]() { return acc; })
-    );
+    const auto acc1 = al_if(al_has(m, idx), [&]() { return al_cons(al_get(m, idx), acc); }, [&]() { return acc; });
+    if (idx == hi) {
+      return al_reverse(acc1);
+    } else {
+      return collect_post_snap_dense(m, al_fx_add(idx, int64_t{1}), hi, acc1);
+    }
   }
 }
 
@@ -1719,7 +1722,7 @@ struct StoreHandles;
 [[nodiscard]] std::vector<WalEntry> collect_post_snap(std::unordered_map<int64_t, WalEntry> m, int64_t snap_idx, int64_t hi) {
   if ((hi <= snap_idx) || (al_len(m) == int64_t{0})) {
     return {};
-  } else if (al_fx_sub(hi, snap_idx) <= al_fx_mul(int64_t{2}, al_len(m))) {
+  } else if ((snap_idx >= int64_t{0}) && (al_fx_sub(hi, snap_idx) <= al_fx_mul(int64_t{2}, al_len(m)))) {
     return collect_post_snap_dense(m, al_fx_add(snap_idx, int64_t{1}), hi, {});
   } else {
     return collect_by_keys(m, sort_i64s(post_snap_keys(al_map_keys(m), snap_idx, {})), {});

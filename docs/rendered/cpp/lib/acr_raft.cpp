@@ -1094,53 +1094,60 @@ struct RaftRouterSt;
   return al_fx_sub(st.last_index, st.snapshot_index);
 }
 
-/// Collect retained entries with indices in [from, to] into a chronological list.
+/// Collect retained entries with indices in [from, to] into a chronological list (wrap-safe).
 // local
 [[nodiscard]] std::vector<RaftLogEntry> log_range(std::unordered_map<int64_t, RaftLogEntry> m, int64_t from, int64_t to, std::vector<RaftLogEntry> acc) {
   if (to < from) {
     return acc;
   } else {
-    const auto entry = al_map_get_or(m, to, nullptr);
-    return log_range(
-      m,
-      from,
-      al_fx_sub(to, int64_t{1}),
-      al_if(al_is_null(entry), [&]() { return acc; }, [&]() { return al_cons(entry, acc); })
-    );
+    const auto e = al_map_get_or(m, to, nullptr);
+    const auto acc1 = al_if(al_is_null(e), [&]() { return acc; }, [&]() { return al_cons(e, acc); });
+    if (to == from) {
+      return acc1;
+    } else {
+      return log_range(m, from, al_fx_sub(to, int64_t{1}), acc1);
+    }
   }
 }
 
 /// Return every retained entry of a replica as a chronological list (tests and inspection).
 [[nodiscard]] std::vector<RaftLogEntry> raft_log_entries(RaftNodeState st) {
-  return log_range(st.log, al_fx_add(st.snapshot_index, int64_t{1}), st.last_index, {});
+  const auto snap = st.snapshot_index;
+  const auto last = st.last_index;
+  if (last <= snap) {
+    return {};
+  } else {
+    return log_range(st.log, al_fx_add(snap, int64_t{1}), last, {});
+  }
 }
 
-/// Copy retained entries in [from, to] into a fresh indexed map (faster than dropping a large prefix).
+/// Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1).
 // local
 [[nodiscard]] std::unordered_map<int64_t, RaftLogEntry> log_copy_range(std::unordered_map<int64_t, RaftLogEntry> src, int64_t from, int64_t to, std::unordered_map<int64_t, RaftLogEntry> acc) {
   if (from > to) {
     return acc;
   } else {
-    return log_copy_range(
-      src,
-      al_fx_add(from, int64_t{1}),
-      to,
-      al_if(al_has(src, from), [&]() { return al_put(acc, from, al_get(src, from)); }, [&]() { return acc; })
-    );
+    const auto acc1 = al_if(al_has(src, from), [&]() { return al_put(acc, from, al_get(src, from)); }, [&]() { return acc; });
+    if (from == to) {
+      return acc1;
+    } else {
+      return log_copy_range(src, al_fx_add(from, int64_t{1}), to, acc1);
+    }
   }
 }
 
-/// Remove every entry with index in [from, to] from the indexed log.
+/// Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1).
 // local
 [[nodiscard]] std::unordered_map<int64_t, RaftLogEntry> log_drop_range(std::unordered_map<int64_t, RaftLogEntry> m, int64_t from, int64_t to) {
   if (from > to) {
     return m;
   } else {
-    return log_drop_range(
-      al_if(al_has(m, from), [&]() { return al_del(m, from); }, [&]() { return m; }),
-      al_fx_add(from, int64_t{1}),
-      to
-    );
+    const auto m1 = al_if(al_has(m, from), [&]() { return al_del(m, from); }, [&]() { return m; });
+    if (from == to) {
+      return m1;
+    } else {
+      return log_drop_range(m1, al_fx_add(from, int64_t{1}), to);
+    }
   }
 }
 
@@ -1337,9 +1344,15 @@ struct RaftRouterSt;
   return al_head(apply_collect(st, false, {}));
 }
 
-/// Evaluate RequestVote without effects, enforcing term, single-vote, and log freshness rules.
+/// Evaluate RequestVote without effects, enforcing term, single-vote, bounds, and log freshness rules.
 [[nodiscard]] std::pair<RaftNodeState, bool> raft_request_vote(RaftNodeState st, int64_t candidate, int64_t term, int64_t last_term, int64_t last_index) {
-  if (term < st.term) {
+  if ((term < st.term) ||
+    (term < int64_t{0}) ||
+    (term >= int64_t{1152921504606846974LL}) ||
+    (candidate < int64_t{0}) ||
+    (last_term < int64_t{0}) ||
+    (last_index < int64_t{0}) ||
+    (last_index >= int64_t{1152921504606846974LL})) {
     return std::pair<RaftNodeState, bool>{st, nullptr};
   } else {
     const auto st1 = step_down_if_higher(st, term);
@@ -1370,18 +1383,22 @@ struct RaftRouterSt;
   }
 }
 
-/// Append a client command at last-index + 1 in the leader's current term (O(log n)).
+/// Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
 [[nodiscard]] RaftNodeState raft_client_append(RaftNodeState st, RaftCommand cmd) {
-  const auto idx = al_fx_add(st.last_index, int64_t{1});
-  const auto id = st.id;
-  const auto st1 = st_append(st, make_raftlogentry(st.term, idx, cmd));
-  return raftnodestate_with_match_index(
-    raftnodestate_with_next_index(
-      st1,
-      al_put(st1.next_index, id, al_fx_add(idx, int64_t{1}))
-    ),
-    al_put(st1.match_index, id, idx)
-  );
+  if (st.last_index >= int64_t{1152921504606846974LL}) {
+    return st;
+  } else {
+    const auto idx = al_fx_add(st.last_index, int64_t{1});
+    const auto id = st.id;
+    const auto st1 = st_append(st, make_raftlogentry(st.term, idx, cmd));
+    return raftnodestate_with_match_index(
+      raftnodestate_with_next_index(
+        st1,
+        al_put(st1.next_index, id, al_fx_add(idx, int64_t{1}))
+      ),
+      al_put(st1.match_index, id, idx)
+    );
+  }
 }
 
 /// Promote a candidate: reset peer progress and append the current-term no-op entry so the
@@ -1400,7 +1417,9 @@ struct RaftRouterSt;
     const auto e = al_head(entries);
     const auto i = e.index;
     const auto et = e.term;
-    if ((!(i == expected_index)) || (et < int64_t{0})) {
+    if ((!(i == expected_index)) ||
+      (et < int64_t{0}) ||
+      (expected_index >= int64_t{1152921504606846974LL})) {
       return std::nullopt;
     } else {
       const auto snap = st.snapshot_index;
@@ -1439,11 +1458,14 @@ struct RaftRouterSt;
 /// Evaluate AppendEntries: term monotonicity, prev-index/prev-term match, conflict-only
 /// truncation, and a monotonic commit-index bounded by the last new entry, then apply.
 [[nodiscard]] std::pair<RaftNodeState, bool> raft_append_entries(RaftNodeState st, int64_t term, int64_t prev_index, int64_t prev_term, std::vector<RaftLogEntry> entries, int64_t leader_commit) {
-  if (term < st.term) {
+  if ((term < st.term) || (term >= int64_t{1152921504606846974LL})) {
     return std::pair<RaftNodeState, bool>{st, nullptr};
   } else {
     const auto st1 = become_follower(step_down_if_higher(st, term));
-    if ((prev_index < int64_t{0}) || (prev_term < int64_t{0}) || (prev_index > st1.last_index)) {
+    if ((prev_index < int64_t{0}) ||
+      (prev_index >= int64_t{1152921504606846974LL}) ||
+      (prev_term < int64_t{0}) ||
+      (prev_index > st1.last_index)) {
       return std::pair<RaftNodeState, bool>{st1, nullptr};
     } else if ((prev_index >= st1.snapshot_index) && (!(raft_term_at(st1, prev_index) == prev_term))) {
       return std::pair<RaftNodeState, bool>{st1, nullptr};
@@ -1487,7 +1509,9 @@ struct RaftRouterSt;
 /// retain the log suffix only when the snapshot's last entry matches the local log.
 [[nodiscard]] std::pair<RaftNodeState, bool> raft_install_snapshot(RaftNodeState st, int64_t term, int64_t last_included_index, int64_t last_included_term, std::unordered_map<std::string, std::string> snap_kv) {
   if ((term < st.term) ||
+    (term >= int64_t{1152921504606846974LL}) ||
     (last_included_index <= int64_t{0}) ||
+    (last_included_index >= int64_t{1152921504606846974LL}) ||
     (last_included_term < int64_t{0})) {
     return std::pair<RaftNodeState, bool>{st, nullptr};
   } else {
@@ -2065,7 +2089,15 @@ struct RaftRouterSt;
   } else {
     const auto old_next = al_map_get_or(st.next_index, peer, al_fx_add(st.last_index, int64_t{1}));
     const auto floor = al_fx_add(al_map_get_or(st.match_index, peer, int64_t{0}), int64_t{1});
-    const auto hinted = al_fx_add(match_idx, int64_t{1});
+    const auto hinted = [&]() -> AlVal {
+      if (match_idx < int64_t{0}) {
+        return int64_t{1};
+      } else if (match_idx >= int64_t{1152921504606846974LL}) {
+        return int64_t{1152921504606846975LL};
+      } else {
+        return al_fx_add(match_idx, int64_t{1});
+      }
+    }();
     const auto dec = al_if((hinted < al_fx_sub(old_next, int64_t{1})), [&]() { return hinted; }, [&]() { return al_fx_sub(old_next, int64_t{1}); });
     const auto next = al_if((dec > floor), [&]() { return dec; }, [&]() { return floor; });
     return raftnodestate_with_next_index(

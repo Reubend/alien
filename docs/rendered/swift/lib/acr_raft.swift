@@ -284,41 +284,57 @@ enum AcrRaft {
         return st.lastIndex - st.snapshotIndex
     }
 
-    /// Collect retained entries with indices in [from, to] into a chronological list.
+    /// Collect retained entries with indices in [from, to] into a chronological list (wrap-safe).
     private static func logRange(_ m: [Int64: RaftLogEntry], _ from: Int64, _ to: Int64, _ acc: [RaftLogEntry]) -> [RaftLogEntry] {
         if to < from {
             return acc
         } else {
-            let entry = m[to, default: nil]
-            return logRange(m, from, to - 1, (entry == nil ? acc : (entry, acc)))
+            let e = m[to, default: nil]
+            let acc1 = (e == nil ? acc : (e, acc))
+            if to == from {
+                return acc1
+            } else {
+                return logRange(m, from, to - 1, acc1)
+            }
         }
     }
 
     /// Return every retained entry of a replica as a chronological list (tests and inspection).
     static func raftLogEntries(_ st: RaftNodeState) -> [RaftLogEntry] {
-        return logRange(st.log, st.snapshotIndex + 1, st.lastIndex, nil)
+        let snap = st.snapshotIndex
+        let last = st.lastIndex
+        if last <= snap {
+            return nil
+        } else {
+            return logRange(st.log, snap + 1, last, nil)
+        }
     }
 
-    /// Copy retained entries in [from, to] into a fresh indexed map (faster than dropping a large prefix).
+    /// Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1).
     private static func logCopyRange(_ src: [Int64: RaftLogEntry], _ from: Int64, _ to: Int64, _ acc: [Int64: RaftLogEntry]) -> [Int64: RaftLogEntry] {
         if from > to {
             return acc
         } else {
-            return logCopyRange(
-                src,
-                from + 1,
-                to,
-                ((src.index(forKey: from) != nil) ? acc.merging([from: src[from]]) { _, new in new } : acc)
-            )
+            let acc1 = ((src.index(forKey: from) != nil) ? acc.merging([from: src[from]]) { _, new in new } : acc)
+            if from == to {
+                return acc1
+            } else {
+                return logCopyRange(src, from + 1, to, acc1)
+            }
         }
     }
 
-    /// Remove every entry with index in [from, to] from the indexed log.
+    /// Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1).
     private static func logDropRange(_ m: [Int64: RaftLogEntry], _ from: Int64, _ to: Int64) -> [Int64: RaftLogEntry] {
         if from > to {
             return m
         } else {
-            return logDropRange(((m.index(forKey: from) != nil) ? m.filter { $0.key != from } : m), from + 1, to)
+            let m1 = ((m.index(forKey: from) != nil) ? m.filter { $0.key != from } : m)
+            if from == to {
+                return m1
+            } else {
+                return logDropRange(m1, from + 1, to)
+            }
         }
     }
 
@@ -454,9 +470,15 @@ enum AcrRaft {
         return (applyCollect(st, nil, nil)).0
     }
 
-    /// Evaluate RequestVote without effects, enforcing term, single-vote, and log freshness rules.
+    /// Evaluate RequestVote without effects, enforcing term, single-vote, bounds, and log freshness rules.
     static func raftRequestVote(_ st: RaftNodeState, _ candidate: Int64, _ term: Int64, _ lastTerm: Int64, _ lastIndex: Int64) -> (RaftNodeState, Bool) {
-        if term < st.term {
+        if (term < st.term ||
+            term < 0 ||
+            term >= 1152921504606846974 ||
+            candidate < 0 ||
+            lastTerm < 0 ||
+            lastIndex < 0 ||
+            lastIndex >= 1152921504606846974) {
             return (st, nil)
         } else {
             let st1 = stepDownIfHigher(st, term)
@@ -482,12 +504,16 @@ enum AcrRaft {
         }
     }
 
-    /// Append a client command at last-index + 1 in the leader's current term (O(log n)).
+    /// Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
     static func raftClientAppend(_ st: RaftNodeState, _ cmd: RaftCommand) -> RaftNodeState {
-        let idx = st.lastIndex + 1
-        let id = st.id
-        let st1 = stAppend(st, RaftLogEntry(term: st.term, index: idx, cmd: cmd))
-        return raftnodestateWithMatchIndex(raftnodestateWithNextIndex(st1, st1.nextIndex.merging([id: idx + 1]) { _, new in new }), st1.matchIndex.merging([id: idx]) { _, new in new })
+        if st.lastIndex >= 1152921504606846974 {
+            return st
+        } else {
+            let idx = st.lastIndex + 1
+            let id = st.id
+            let st1 = stAppend(st, RaftLogEntry(term: st.term, index: idx, cmd: cmd))
+            return raftnodestateWithMatchIndex(raftnodestateWithNextIndex(st1, st1.nextIndex.merging([id: idx + 1]) { _, new in new }), st1.matchIndex.merging([id: idx]) { _, new in new })
+        }
     }
 
     /// Promote a candidate: reset peer progress and append the current-term no-op entry so the
@@ -505,7 +531,7 @@ enum AcrRaft {
             let e = entries.0
             let i = e.index
             let et = e.term
-            if (!(i == expectedIndex) || et < 0) {
+            if (!(i == expectedIndex) || et < 0 || expectedIndex >= 1152921504606846974) {
                 return nil
             } else {
                 let snap = st.snapshotIndex
@@ -539,11 +565,11 @@ enum AcrRaft {
     /// Evaluate AppendEntries: term monotonicity, prev-index/prev-term match, conflict-only
     /// truncation, and a monotonic commit-index bounded by the last new entry, then apply.
     static func raftAppendEntries(_ st: RaftNodeState, _ term: Int64, _ prevIndex: Int64, _ prevTerm: Int64, _ entries: [RaftLogEntry], _ leaderCommit: Int64) -> (RaftNodeState, Bool) {
-        if term < st.term {
+        if (term < st.term || term >= 1152921504606846974) {
             return (st, nil)
         } else {
             let st1 = becomeFollower(stepDownIfHigher(st, term))
-            if (prevIndex < 0 || prevTerm < 0 || prevIndex > st1.lastIndex) {
+            if (prevIndex < 0 || prevIndex >= 1152921504606846974 || prevTerm < 0 || prevIndex > st1.lastIndex) {
                 return (st1, nil)
             } else if (prevIndex >= st1.snapshotIndex && !(raftTermAt(st1, prevIndex) == prevTerm)) {
                 return (st1, nil)
@@ -577,7 +603,11 @@ enum AcrRaft {
     /// Evaluate InstallSnapshot: enforce term monotonicity and bounds, ignore stale snapshots, and
     /// retain the log suffix only when the snapshot's last entry matches the local log.
     static func raftInstallSnapshot(_ st: RaftNodeState, _ term: Int64, _ lastIncludedIndex: Int64, _ lastIncludedTerm: Int64, _ snapKv: [String: String]) -> (RaftNodeState, Bool) {
-        if (term < st.term || lastIncludedIndex <= 0 || lastIncludedTerm < 0) {
+        if (term < st.term ||
+            term >= 1152921504606846974 ||
+            lastIncludedIndex <= 0 ||
+            lastIncludedIndex >= 1152921504606846974 ||
+            lastIncludedTerm < 0) {
             return (st, nil)
         } else {
             let st1 = becomeFollower(stepDownIfHigher(st, term))
@@ -1020,7 +1050,15 @@ enum AcrRaft {
         } else {
             let oldNext = st.nextIndex[peer, default: st.lastIndex + 1]
             let floor = st.matchIndex[peer, default: 0] + 1
-            let hinted = matchIdx + 1
+            let hinted = ({
+                if matchIdx < 0 {
+                    return 1
+                } else if matchIdx >= 1152921504606846974 {
+                    return 1152921504606846975
+                } else {
+                    return matchIdx + 1
+                }
+            }())
             let dec = (hinted < (oldNext - 1) ? hinted : oldNext - 1)
             let next = (dec > floor ? dec : floor)
             return raftnodestateWithNextIndex(st, st.nextIndex.merging([peer: (next > 1 ? next : 1)]) { _, new in new })

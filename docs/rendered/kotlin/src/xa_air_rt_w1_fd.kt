@@ -1671,6 +1671,70 @@ fun xaAirRtW1fMediaHwFlagsRoutine(): Any? {
                 )
             ),
             listOf(
+                "linux-glibc",
+                listOf(
+                    "let*",
+                    listOf(
+                        listOf("p", "ptr", listOf("i64->ptr", listOf("sym-addr", "rt_media_hw_flags"))),
+                        listOf("f", "i64", listOf("load-acq", "i64", "p", 0L))
+                    ),
+                    listOf("if", listOf("!=", "f", 0L), listOf("ret", "f")),
+                    listOf(
+                        "let*",
+                        listOf(
+                            listOf(
+                                "envp",
+                                "i64",
+                                listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_cli_envp")), 0L)
+                            ),
+                            listOf("v", "i64", 1L)
+                        ),
+                        listOf(
+                            "if",
+                            listOf("!=", "envp", 0L),
+                            listOf("set!", "v", listOf("call", "rt_media_hw_probe", "envp")),
+                            listOf(
+                                "let*",
+                                listOf(
+                                    listOf(
+                                        "p_no",
+                                        "i64",
+                                        listOf(
+                                            "call-ext-raw",
+                                            "getenv",
+                                            0L,
+                                            listOf("+", listOf("val->i64", listOf("data", "rt_d_w1f_no_hw_media")), 14L)
+                                        )
+                                    ),
+                                    listOf(
+                                        "dis",
+                                        "i64",
+                                        listOf(
+                                            "if",
+                                            listOf(
+                                                "and",
+                                                listOf("!=", "p_no", 0L),
+                                                listOf("==", listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "p_no"), 0L)), 49L),
+                                                listOf("==", listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "p_no"), 1L)), 0L)
+                                            ),
+                                            1L,
+                                            0L
+                                        )
+                                    )
+                                ),
+                                listOf(
+                                    "if",
+                                    listOf("==", "dis", 0L),
+                                    listOf("set!", "v", listOf("call", "rt_media_hw_probe", 0L))
+                                )
+                            )
+                        ),
+                        listOf("store-rel", "i64", "p", 0L, "v"),
+                        listOf("ret", "v")
+                    )
+                )
+            ),
+            listOf(
                 "portable",
                 listOf(
                     "let*",

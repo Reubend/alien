@@ -670,20 +670,21 @@ drop_after_keys(Ks, M, Keep) ->
     end.
 
 %% Drop entries in [idx, hi] from log map directly when the span is small relative to |m|.
+%% Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
 % local
 % -spec drop_after_dense(#{integer() => walentry()}, integer(), integer()) -> #{integer() => walentry()}.
 drop_after_dense(M, Idx, Hi) ->
     case (Idx > Hi) of
         true -> M;
         false ->
-            drop_after_dense(
-                case maps:is_key(Idx, M) of
-                    true -> maps:remove(Idx, M);
-                    false -> M
-                end,
-                al_wrap((Idx + 1)),
-                Hi
-            )
+            M1 = case maps:is_key(Idx, M) of
+                true -> maps:remove(Idx, M);
+                false -> M
+            end,
+            case (Idx =:= Hi) of
+                true -> M1;
+                false -> drop_after_dense(M1, al_wrap((Idx + 1)), Hi)
+            end
     end.
 
 %% Drop entries with index > keep from m in O(min(hi - keep, |m|)) time.
@@ -692,7 +693,7 @@ drop_after_dense(M, Idx, Hi) ->
 drop_after(M, Keep, Hi) ->
     case (Hi =< Keep) of
         true -> M;
-        false -> case (al_wrap((Hi - Keep)) =< al_len(M)) of
+        false -> case ((Keep >= 0) andalso (al_wrap((Hi - Keep)) =< al_len(M))) of
             true -> drop_after_dense(M, al_wrap((Keep + 1)), Hi);
             false -> drop_after_keys(maps:keys(M), M, Keep)
         end
@@ -1104,21 +1105,21 @@ collect_by_keys(M, Ks, Acc) ->
     end.
 
 %% Collect chronological WalEntry list for dense contiguous indices in [idx, hi] without sorting.
+%% Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
 % local
 % -spec collect_post_snap_dense(#{integer() => walentry()}, integer(), integer(), list(walentry())) -> list(walentry()).
 collect_post_snap_dense(M, Idx, Hi, Acc) ->
     case (Idx > Hi) of
         true -> lists:reverse(Acc);
         false ->
-            collect_post_snap_dense(
-                M,
-                al_wrap((Idx + 1)),
-                Hi,
-                case maps:is_key(Idx, M) of
-                    true -> al_cons(maps:get(Idx, M, nil), Acc);
-                    false -> Acc
-                end
-            )
+            Acc1 = case maps:is_key(Idx, M) of
+                true -> al_cons(maps:get(Idx, M, nil), Acc);
+                false -> Acc
+            end,
+            case (Idx =:= Hi) of
+                true -> lists:reverse(Acc1);
+                false -> collect_post_snap_dense(M, al_wrap((Idx + 1)), Hi, Acc1)
+            end
     end.
 
 %% Collect chronological WalEntry list for indices > snap-idx: O(n) dense fast path, O(|m| log |m|) sparse fallback.
@@ -1127,7 +1128,7 @@ collect_post_snap_dense(M, Idx, Hi, Acc) ->
 collect_post_snap(M, SnapIdx, Hi) ->
     case ((Hi =< SnapIdx) orelse (al_len(M) =:= 0)) of
         true -> nil;
-        false -> case (al_wrap((Hi - SnapIdx)) =< al_wrap((2 * al_len(M)))) of
+        false -> case ((SnapIdx >= 0) andalso (al_wrap((Hi - SnapIdx)) =< al_wrap((2 * al_len(M))))) of
             true -> collect_post_snap_dense(M, al_wrap((SnapIdx + 1)), Hi, nil);
             false -> collect_by_keys(M, sort_i64s(post_snap_keys(maps:keys(M), SnapIdx, nil)), nil)
         end

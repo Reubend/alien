@@ -1682,6 +1682,78 @@ def xa_air_rt_w1f_media_hw_flags_routine():
                 ]
             ],
             [
+                sym("linux-glibc"),
+                [
+                    sym("let*"),
+                    [
+                        [sym("p"), sym("ptr"), [sym("i64->ptr"), [sym("sym-addr"), "rt_media_hw_flags"]]],
+                        [sym("f"), sym("i64"), [sym("load-acq"), sym("i64"), sym("p"), 0]]
+                    ],
+                    [sym("if"), [sym("!="), sym("f"), 0], [sym("ret"), sym("f")]],
+                    [
+                        sym("let*"),
+                        [
+                            [
+                                sym("envp"),
+                                sym("i64"),
+                                [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_cli_envp"]], 0]
+                            ],
+                            [sym("v"), sym("i64"), 1]
+                        ],
+                        [
+                            sym("if"),
+                            [sym("!="), sym("envp"), 0],
+                            [sym("set!"), sym("v"), [sym("call"), "rt_media_hw_probe", sym("envp")]],
+                            [
+                                sym("let*"),
+                                [
+                                    [
+                                        sym("p_no"),
+                                        sym("i64"),
+                                        [
+                                            sym("call-ext-raw"),
+                                            "getenv",
+                                            0,
+                                            [sym("+"), [sym("val->i64"), [sym("data"), "rt_d_w1f_no_hw_media"]], 14]
+                                        ]
+                                    ],
+                                    [
+                                        sym("dis"),
+                                        sym("i64"),
+                                        [
+                                            sym("if"),
+                                            [
+                                                sym("and"),
+                                                [sym("!="), sym("p_no"), 0],
+                                                [
+                                                    sym("=="),
+                                                    [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("p_no")], 0]],
+                                                    49
+                                                ],
+                                                [
+                                                    sym("=="),
+                                                    [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("p_no")], 1]],
+                                                    0
+                                                ]
+                                            ],
+                                            1,
+                                            0
+                                        ]
+                                    ]
+                                ],
+                                [
+                                    sym("if"),
+                                    [sym("=="), sym("dis"), 0],
+                                    [sym("set!"), sym("v"), [sym("call"), "rt_media_hw_probe", 0]]
+                                ]
+                            ]
+                        ],
+                        [sym("store-rel"), sym("i64"), sym("p"), 0, sym("v")],
+                        [sym("ret"), sym("v")]
+                    ]
+                ]
+            ],
+            [
                 sym("portable"),
                 [
                     sym("let*"),

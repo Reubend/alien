@@ -695,13 +695,21 @@ export namespace acr_raft_store {
     }
   }
 
-  /** Drop entries in [idx, hi] from log map directly when the span is small relative to |m|. */
+  /**
+   * Drop entries in [idx, hi] from log map directly when the span is small relative to |m|.
+   * Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
+   */
   // local
   function dropAfterDense(m: ReadonlyMap<bigint, WalEntry>, idx: bigint, hi: bigint): ReadonlyMap<bigint, WalEntry> {
     if ((idx > hi)) {
       return m;
     } else {
-      return dropAfterDense((m.has(idx) ? mapDel(m, idx) : m), al_wrap((idx + 1n)), hi);
+      const m1 = (m.has(idx) ? mapDel(m, idx) : m);
+      if ((idx === hi)) {
+        return m1;
+      } else {
+        return dropAfterDense(m1, al_wrap((idx + 1n)), hi);
+      }
     }
   }
 
@@ -710,7 +718,7 @@ export namespace acr_raft_store {
   function dropAfter(m: ReadonlyMap<bigint, WalEntry>, keep: bigint, hi: bigint): ReadonlyMap<bigint, WalEntry> {
     if ((hi <= keep)) {
       return m;
-    } else if ((al_wrap((hi - keep)) <= al_len(m))) {
+    } else if (((keep >= 0n) && (al_wrap((hi - keep)) <= al_len(m)))) {
       return dropAfterDense(m, al_wrap((keep + 1n)), hi);
     } else {
       return dropAfterKeys(mapKeys(m), m, keep);
@@ -1053,13 +1061,21 @@ export namespace acr_raft_store {
     }
   }
 
-  /** Collect chronological WalEntry list for dense contiguous indices in [idx, hi] without sorting. */
+  /**
+   * Collect chronological WalEntry list for dense contiguous indices in [idx, hi] without sorting.
+   * Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
+   */
   // local
   function collectPostSnapDense(m: ReadonlyMap<bigint, WalEntry>, idx: bigint, hi: bigint, acc: readonly WalEntry[]): readonly WalEntry[] {
     if ((idx > hi)) {
       return reverse(acc);
     } else {
-      return collectPostSnapDense(m, al_wrap((idx + 1n)), hi, (m.has(idx) ? cons((m.get(idx) ?? null), acc) : acc));
+      const acc1 = (m.has(idx) ? cons((m.get(idx) ?? null), acc) : acc);
+      if ((idx === hi)) {
+        return reverse(acc1);
+      } else {
+        return collectPostSnapDense(m, al_wrap((idx + 1n)), hi, acc1);
+      }
     }
   }
 
@@ -1068,7 +1084,7 @@ export namespace acr_raft_store {
   function collectPostSnap(m: ReadonlyMap<bigint, WalEntry>, snapIdx: bigint, hi: bigint): readonly WalEntry[] {
     if (((hi <= snapIdx) || (al_len(m) === 0n))) {
       return null;
-    } else if ((al_wrap((hi - snapIdx)) <= al_wrap((2n * al_len(m))))) {
+    } else if (((snapIdx >= 0n) && (al_wrap((hi - snapIdx)) <= al_wrap((2n * al_len(m)))))) {
       return collectPostSnapDense(m, al_wrap((snapIdx + 1n)), hi, null);
     } else {
       return collectByKeys(m, sortI64s(postSnapKeys(mapKeys(m), snapIdx, null)), null);

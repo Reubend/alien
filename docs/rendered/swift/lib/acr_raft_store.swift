@@ -574,11 +574,17 @@ enum AcrRaftStore {
     }
 
     /// Drop entries in [idx, hi] from log map directly when the span is small relative to |m|.
+    /// Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
     private static func dropAfterDense(_ m: [Int64: WalEntry], _ idx: Int64, _ hi: Int64) -> [Int64: WalEntry] {
         if idx > hi {
             return m
         } else {
-            return dropAfterDense(((m.index(forKey: idx) != nil) ? m.filter { $0.key != idx } : m), idx + 1, hi)
+            let m1 = ((m.index(forKey: idx) != nil) ? m.filter { $0.key != idx } : m)
+            if idx == hi {
+                return m1
+            } else {
+                return dropAfterDense(m1, idx + 1, hi)
+            }
         }
     }
 
@@ -586,7 +592,7 @@ enum AcrRaftStore {
     private static func dropAfter(_ m: [Int64: WalEntry], _ keep: Int64, _ hi: Int64) -> [Int64: WalEntry] {
         if hi <= keep {
             return m
-        } else if (hi - keep) <= Int64(m.count) {
+        } else if (keep >= 0 && (hi - keep) <= Int64(m.count)) {
             return dropAfterDense(m, keep + 1, hi)
         } else {
             return dropAfterKeys(mapKeys(m), m, keep)
@@ -907,11 +913,17 @@ enum AcrRaftStore {
     }
 
     /// Collect chronological WalEntry list for dense contiguous indices in [idx, hi] without sorting.
+    /// Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
     private static func collectPostSnapDense(_ m: [Int64: WalEntry], _ idx: Int64, _ hi: Int64, _ acc: [WalEntry]) -> [WalEntry] {
         if idx > hi {
             return reverse(acc)
         } else {
-            return collectPostSnapDense(m, idx + 1, hi, ((m.index(forKey: idx) != nil) ? (m[idx], acc) : acc))
+            let acc1 = ((m.index(forKey: idx) != nil) ? (m[idx], acc) : acc)
+            if idx == hi {
+                return reverse(acc1)
+            } else {
+                return collectPostSnapDense(m, idx + 1, hi, acc1)
+            }
         }
     }
 
@@ -919,7 +931,7 @@ enum AcrRaftStore {
     private static func collectPostSnap(_ m: [Int64: WalEntry], _ snapIdx: Int64, _ hi: Int64) -> [WalEntry] {
         if (hi <= snapIdx || Int64(m.count) == 0) {
             return nil
-        } else if (hi - snapIdx) <= (2 * Int64(m.count)) {
+        } else if (snapIdx >= 0 && (hi - snapIdx) <= (2 * Int64(m.count))) {
             return collectPostSnapDense(m, snapIdx + 1, hi, nil)
         } else {
             return collectByKeys(m, sortI64s(postSnapKeys(mapKeys(m), snapIdx, nil)), nil)

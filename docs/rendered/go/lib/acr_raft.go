@@ -847,58 +847,60 @@ func raftLogLength(st RaftNodeState) int64 {
 	return alWrap((raftnodestateLastIndex(st) - raftnodestateSnapshotIndex(st)))
 }
 
-// Collect retained entries with indices in [from, to] into a chronological list.
+// Collect retained entries with indices in [from, to] into a chronological list (wrap-safe).
 // local
 func logRange(m map[int64]RaftLogEntry, from int64, to int64, acc []RaftLogEntry) []RaftLogEntry {
 	if (to < from) {
 		return acc
 	} else {
-		entry := alMapGetOr(m, to, nil)
-		return logRange(
-			m,
-			from,
-			alWrap((to - 1)),
-			func() any { if (entry == nil) { return acc }; return alCons(entry, acc) }(),
-		)
+		e := alMapGetOr(m, to, nil)
+		acc1 := func() any { if (e == nil) { return acc }; return alCons(e, acc) }()
+		if (to == from) {
+			return acc1
+		} else {
+			return logRange(m, from, alWrap((to - 1)), acc1)
+		}
 	}
 }
 
 // Return every retained entry of a replica as a chronological list (tests and inspection).
 func raftLogEntries(st RaftNodeState) []RaftLogEntry {
-	return logRange(
-		raftnodestateLog(st),
-		alWrap((raftnodestateSnapshotIndex(st) + 1)),
-		raftnodestateLastIndex(st),
-		nil,
-	)
+	snap := raftnodestateSnapshotIndex(st)
+	last := raftnodestateLastIndex(st)
+	if (last <= snap) {
+		return nil
+	} else {
+		return logRange(raftnodestateLog(st), alWrap((snap + 1)), last, nil)
+	}
 }
 
-// Copy retained entries in [from, to] into a fresh indexed map (faster than dropping a large prefix).
+// Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1).
 // local
 func logCopyRange(src map[int64]RaftLogEntry, from int64, to int64, acc map[int64]RaftLogEntry) map[int64]RaftLogEntry {
 	if (from > to) {
 		return acc
 	} else {
-		return logCopyRange(
-			src,
-			alWrap((from + 1)),
-			to,
-			func() any { if alHas(src, from) { return alPut(acc, from, src[from]) }; return acc }(),
-		)
+		acc1 := func() any { if alHas(src, from) { return alPut(acc, from, src[from]) }; return acc }()
+		if (from == to) {
+			return acc1
+		} else {
+			return logCopyRange(src, alWrap((from + 1)), to, acc1)
+		}
 	}
 }
 
-// Remove every entry with index in [from, to] from the indexed log.
+// Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1).
 // local
 func logDropRange(m map[int64]RaftLogEntry, from int64, to int64) map[int64]RaftLogEntry {
 	if (from > to) {
 		return m
 	} else {
-		return logDropRange(
-			func() any { if alHas(m, from) { return alDel(m, from) }; return m }(),
-			alWrap((from + 1)),
-			to,
-		)
+		m1 := func() any { if alHas(m, from) { return alDel(m, from) }; return m }()
+		if (from == to) {
+			return m1
+		} else {
+			return logDropRange(m1, alWrap((from + 1)), to)
+		}
 	}
 }
 
@@ -1096,9 +1098,15 @@ func raftApplyCommitted(st RaftNodeState) RaftNodeState {
 	return alHead(applyCollect(st, nil, nil))
 }
 
-// Evaluate RequestVote without effects, enforcing term, single-vote, and log freshness rules.
+// Evaluate RequestVote without effects, enforcing term, single-vote, bounds, and log freshness rules.
 func raftRequestVote(st RaftNodeState, candidate int64, term int64, lastTerm int64, lastIndex int64) struct{ Head RaftNodeState; Tail bool } {
-	if (term < raftnodestateTerm(st)) {
+	if ((term < raftnodestateTerm(st)) ||
+		(term < 0) ||
+		(term >= 1152921504606846974) ||
+		(candidate < 0) ||
+		(lastTerm < 0) ||
+		(lastIndex < 0) ||
+		(lastIndex >= 1152921504606846974)) {
 		return struct{ Head RaftNodeState; Tail bool }{Head: st, Tail: nil}
 	} else {
 		st1 := stepDownIfHigher(st, term)
@@ -1129,15 +1137,19 @@ func raftHandleVoteReply(st RaftNodeState, replyTerm int64, granted bool) struct
 	}
 }
 
-// Append a client command at last-index + 1 in the leader's current term (O(log n)).
+// Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
 func raftClientAppend(st RaftNodeState, cmd RaftCommand) RaftNodeState {
-	idx := alWrap((raftnodestateLastIndex(st) + 1))
-	id := raftnodestateId(st)
-	st1 := stAppend(st, makeRaftlogentry(raftnodestateTerm(st), idx, cmd))
-	return raftnodestateWithMatchIndex(
-		raftnodestateWithNextIndex(st1, alPut(raftnodestateNextIndex(st1), id, alWrap((idx + 1)))),
-		alPut(raftnodestateMatchIndex(st1), id, idx),
-	)
+	if (raftnodestateLastIndex(st) >= 1152921504606846974) {
+		return st
+	} else {
+		idx := alWrap((raftnodestateLastIndex(st) + 1))
+		id := raftnodestateId(st)
+		st1 := stAppend(st, makeRaftlogentry(raftnodestateTerm(st), idx, cmd))
+		return raftnodestateWithMatchIndex(
+			raftnodestateWithNextIndex(st1, alPut(raftnodestateNextIndex(st1), id, alWrap((idx + 1)))),
+			alPut(raftnodestateMatchIndex(st1), id, idx),
+		)
+	}
 }
 
 // Promote a candidate: reset peer progress and append the current-term no-op entry so the
@@ -1156,7 +1168,7 @@ func mergeContiguous(st RaftNodeState, entries []RaftLogEntry, expectedIndex int
 		e := alHead(entries)
 		i := raftlogentryIndex(e)
 		et := raftlogentryTerm(e)
-		if ((!(i == expectedIndex)) || (et < 0)) {
+		if ((!(i == expectedIndex)) || (et < 0) || (expectedIndex >= 1152921504606846974)) {
 			return nil
 		} else {
 			snap := raftnodestateSnapshotIndex(st)
@@ -1195,11 +1207,14 @@ func mergeContiguous(st RaftNodeState, entries []RaftLogEntry, expectedIndex int
 // Evaluate AppendEntries: term monotonicity, prev-index/prev-term match, conflict-only
 // truncation, and a monotonic commit-index bounded by the last new entry, then apply.
 func raftAppendEntries(st RaftNodeState, term int64, prevIndex int64, prevTerm int64, entries []RaftLogEntry, leaderCommit int64) struct{ Head RaftNodeState; Tail bool } {
-	if (term < raftnodestateTerm(st)) {
+	if ((term < raftnodestateTerm(st)) || (term >= 1152921504606846974)) {
 		return struct{ Head RaftNodeState; Tail bool }{Head: st, Tail: nil}
 	} else {
 		st1 := becomeFollower(stepDownIfHigher(st, term))
-		if ((prevIndex < 0) || (prevTerm < 0) || (prevIndex > raftnodestateLastIndex(st1))) {
+		if ((prevIndex < 0) ||
+			(prevIndex >= 1152921504606846974) ||
+			(prevTerm < 0) ||
+			(prevIndex > raftnodestateLastIndex(st1))) {
 			return struct{ Head RaftNodeState; Tail bool }{Head: st1, Tail: nil}
 		} else if ((prevIndex >= raftnodestateSnapshotIndex(st1)) && (!(raftTermAt(st1, prevIndex) == prevTerm))) {
 			return struct{ Head RaftNodeState; Tail bool }{Head: st1, Tail: nil}
@@ -1233,7 +1248,11 @@ func raftHandleAppendReply(st RaftNodeState, peer int64, replyTerm int64, succes
 // Evaluate InstallSnapshot: enforce term monotonicity and bounds, ignore stale snapshots, and
 // retain the log suffix only when the snapshot's last entry matches the local log.
 func raftInstallSnapshot(st RaftNodeState, term int64, lastIncludedIndex int64, lastIncludedTerm int64, snapKv map[string]string) struct{ Head RaftNodeState; Tail bool } {
-	if ((term < raftnodestateTerm(st)) || (lastIncludedIndex <= 0) || (lastIncludedTerm < 0)) {
+	if ((term < raftnodestateTerm(st)) ||
+		(term >= 1152921504606846974) ||
+		(lastIncludedIndex <= 0) ||
+		(lastIncludedIndex >= 1152921504606846974) ||
+		(lastIncludedTerm < 0)) {
 		return struct{ Head RaftNodeState; Tail bool }{Head: st, Tail: nil}
 	} else {
 		st1 := becomeFollower(stepDownIfHigher(st, term))
@@ -1823,7 +1842,15 @@ func appendReplyVoters(st RaftNodeState, peer int64, replyTerm int64, success bo
 	} else {
 		oldNext := alMapGetOr(raftnodestateNextIndex(st), peer, alWrap((raftnodestateLastIndex(st) + 1)))
 		floor := alWrap((alMapGetOr(raftnodestateMatchIndex(st), peer, 0) + 1))
-		hinted := alWrap((matchIdx + 1))
+		hinted := func() any {
+			if (matchIdx < 0) {
+				return 1
+			} else if (matchIdx >= 1152921504606846974) {
+				return 1152921504606846975
+			} else {
+				return alWrap((matchIdx + 1))
+			}
+		}()
 		dec := func() any { if (hinted < alWrap((oldNext - 1))) { return hinted }; return alWrap((oldNext - 1)) }()
 		next := func() any { if (dec > floor) { return dec }; return floor }()
 		return raftnodestateWithNextIndex(

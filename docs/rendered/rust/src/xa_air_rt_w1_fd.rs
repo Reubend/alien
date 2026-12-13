@@ -1840,6 +1840,78 @@ pub fn xa_air_rt_w1f_media_hw_flags_routine() -> Val {
                 ]
             ],
             vec![
+                sym("linux-glibc"),
+                vec![
+                    sym("let*"),
+                    vec![
+                        vec![sym("p"), sym("ptr"), vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_media_hw_flags"]]],
+                        vec![sym("f"), sym("i64"), vec![sym("load-acq"), sym("i64"), sym("p"), 0]]
+                    ],
+                    vec![sym("if"), vec![sym("!="), sym("f"), 0], vec![sym("ret"), sym("f")]],
+                    vec![
+                        sym("let*"),
+                        vec![
+                            vec![
+                                sym("envp"),
+                                sym("i64"),
+                                vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("sym-addr"), "rt_cli_envp"]], 0]
+                            ],
+                            vec![sym("v"), sym("i64"), 1]
+                        ],
+                        vec![
+                            sym("if"),
+                            vec![sym("!="), sym("envp"), 0],
+                            vec![sym("set!"), sym("v"), vec![sym("call"), "rt_media_hw_probe", sym("envp")]],
+                            vec![
+                                sym("let*"),
+                                vec![
+                                    vec![
+                                        sym("p_no"),
+                                        sym("i64"),
+                                        vec![
+                                            sym("call-ext-raw"),
+                                            "getenv",
+                                            0,
+                                            vec![sym("+"), vec![sym("val->i64"), vec![sym("data"), "rt_d_w1f_no_hw_media"]], 14]
+                                        ]
+                                    ],
+                                    vec![
+                                        sym("dis"),
+                                        sym("i64"),
+                                        vec![
+                                            sym("if"),
+                                            vec![
+                                                sym("and"),
+                                                vec![sym("!="), sym("p_no"), 0],
+                                                vec![
+                                                    sym("=="),
+                                                    vec![sym("zext"), sym("i64"), vec![sym("load"), sym("i8"), vec![sym("i64->ptr"), sym("p_no")], 0]],
+                                                    49
+                                                ],
+                                                vec![
+                                                    sym("=="),
+                                                    vec![sym("zext"), sym("i64"), vec![sym("load"), sym("i8"), vec![sym("i64->ptr"), sym("p_no")], 1]],
+                                                    0
+                                                ]
+                                            ],
+                                            1,
+                                            0
+                                        ]
+                                    ]
+                                ],
+                                vec![
+                                    sym("if"),
+                                    vec![sym("=="), sym("dis"), 0],
+                                    vec![sym("set!"), sym("v"), vec![sym("call"), "rt_media_hw_probe", 0]]
+                                ]
+                            ]
+                        ],
+                        vec![sym("store-rel"), sym("i64"), sym("p"), 0, sym("v")],
+                        vec![sym("ret"), sym("v")]
+                    ]
+                ]
+            ],
+            vec![
                 sym("portable"),
                 vec![
                     sym("let*"),

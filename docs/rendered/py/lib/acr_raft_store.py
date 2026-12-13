@@ -632,19 +632,24 @@ def acr_raft_store__drop_after_keys(ks: list[int], m: dict[int, AcrRaftStore__Wa
         return acr_raft_store__drop_after_keys(tail(ks), (map_del(m, k) if (k > keep) else m), keep)
 
 # Drop entries in [idx, hi] from log map directly when the span is small relative to |m|.
+# Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
 # local
 def acr_raft_store__drop_after_dense(m: dict[int, AcrRaftStore__WalEntry], idx: int, hi: int) -> dict[int, AcrRaftStore__WalEntry]:
     if (idx > hi):
         return m
     else:
-        return acr_raft_store__drop_after_dense((map_del(m, idx) if (idx in m) else m), al_wrap((idx + 1)), hi)
+        m1 = (map_del(m, idx) if (idx in m) else m)
+        if al_num_eq(idx, hi):
+            return m1
+        else:
+            return acr_raft_store__drop_after_dense(m1, al_wrap((idx + 1)), hi)
 
 # Drop entries with index > keep from m in O(min(hi - keep, |m|)) time.
 # local
 def acr_raft_store__drop_after(m: dict[int, AcrRaftStore__WalEntry], keep: int, hi: int) -> dict[int, AcrRaftStore__WalEntry]:
     if (hi <= keep):
         return m
-    elif (al_wrap((hi - keep)) <= al_len(m)):
+    elif ((keep >= 0) and (al_wrap((hi - keep)) <= al_len(m))):
         return acr_raft_store__drop_after_dense(m, al_wrap((keep + 1)), hi)
     else:
         return acr_raft_store__drop_after_keys(map_keys(m), m, keep)
@@ -953,19 +958,24 @@ def acr_raft_store__collect_by_keys(m: dict[int, AcrRaftStore__WalEntry], ks: li
         return acr_raft_store__collect_by_keys(m, tail(ks), cons(m.get(head(ks)), acc))
 
 # Collect chronological WalEntry list for dense contiguous indices in [idx, hi] without sorting.
+# Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
 # local
 def acr_raft_store__collect_post_snap_dense(m: dict[int, AcrRaftStore__WalEntry], idx: int, hi: int, acc: list[AcrRaftStore__WalEntry]) -> list[AcrRaftStore__WalEntry]:
     if (idx > hi):
         return reverse(acc)
     else:
-        return acr_raft_store__collect_post_snap_dense(m, al_wrap((idx + 1)), hi, (cons(m.get(idx), acc) if (idx in m) else acc))
+        acc1 = (cons(m.get(idx), acc) if (idx in m) else acc)
+        if al_num_eq(idx, hi):
+            return reverse(acc1)
+        else:
+            return acr_raft_store__collect_post_snap_dense(m, al_wrap((idx + 1)), hi, acc1)
 
 # Collect chronological WalEntry list for indices > snap-idx: O(n) dense fast path, O(|m| log |m|) sparse fallback.
 # local
 def acr_raft_store__collect_post_snap(m: dict[int, AcrRaftStore__WalEntry], snap_idx: int, hi: int) -> list[AcrRaftStore__WalEntry]:
     if ((hi <= snap_idx) or al_num_eq(al_len(m), 0)):
         return None
-    elif (al_wrap((hi - snap_idx)) <= al_wrap((2 * al_len(m)))):
+    elif ((snap_idx >= 0) and (al_wrap((hi - snap_idx)) <= al_wrap((2 * al_len(m))))):
         return acr_raft_store__collect_post_snap_dense(m, al_wrap((snap_idx + 1)), hi, None)
     else:
         return acr_raft_store__collect_by_keys(m, acr_raft_store__sort_i64s(acr_raft_store__post_snap_keys(map_keys(m), snap_idx, None)), None)

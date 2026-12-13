@@ -212,6 +212,15 @@
            (t (walk-vp8x s n nxt (fx- left 1) max-frames anmf-cnt cw ch f-iccp f-alpha f-exif f-xmp f-anim
                          seen-iccp seen-exif seen-xmp seen-anim bg loops ikind is0 ie0 as0 ae0 es0 ee0 nil anmfs w1)))))))
 
+  ;; Validates well-formed trailing RIFF metadata chunks (e.g. IART, ICMT) after a simple VP8/VP8L chunk.
+  (def- trailing-riff-ok? ((s str) (pos i64) (n i64) (rem i64)) -> bool
+    (cond
+      ((fx= pos n) t)
+      ((or (fx<= rem 0) (fx> (fx+ pos 8) n)) nil)
+      (t (let* ((csz (c/u32le s (fx+ pos 4)))
+                (nxt (fx+ (fx+ pos 8) (fx+ csz (fxand csz 1)))))
+           (if (fx> nxt n) nil (trailing-riff-ok? s nxt n (fx- rem 1)))))))
+
   ;; Parses the outer RIFF header and validates simple (VP8 / VP8L) or extended (VP8X) layout.
   (def- parse-riff ((s str) (lim c/CodecLimits) (max-frames i64)) -> (res/Result RiffLayout str)
     (let ((n (len s)))
@@ -227,15 +236,15 @@
           (cond
             ((fx> nxt n) (res/Err "webp: RIFF chunk exceeds container"))
             ((string-eq-at s 12 "VP8 ")
-             (if (not (fx= nxt n))
-               (res/Err "webp: trailing data after simple VP8 chunk")
+             (if (not (trailing-riff-ok? s nxt n rem0))
+               (res/Err "webp: truncated trailing RIFF chunk after VP8")
                (match (check-vp8-header s data stop 0 0 lim)
                  ((res/Err e) (res/Err e))
                  ((res/Ok wh)
                   (res/Ok (make-rifflayout 'vp8 (car wh) (cdr wh) nil nil 'vp8 data stop 0 0 0 0 0 0 nil 16 rem0))))))
             ((string-eq-at s 12 "VP8L")
              (cond
-               ((not (fx= nxt n)) (res/Err "webp: trailing data after simple VP8L chunk"))
+               ((not (trailing-riff-ok? s nxt n rem0)) (res/Err "webp: truncated trailing RIFF chunk after VP8L"))
                ((or (fx< sz 5) (not (fx= (byte s 20) 47))) (res/Err "webp: invalid VP8L header"))
                (t (let* ((hd (c/u32le s 21))
                          (w (fx+ 1 (fxand hd 16383)))

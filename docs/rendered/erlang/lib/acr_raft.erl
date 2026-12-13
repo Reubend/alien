@@ -301,68 +301,66 @@ raft_term_at(St, Index) ->
 raft_log_length(St) ->
     al_wrap((raftnodestate_last_index(St) - raftnodestate_snapshot_index(St))).
 
-%% Collect retained entries with indices in [from, to] into a chronological list.
+%% Collect retained entries with indices in [from, to] into a chronological list (wrap-safe).
 % local
 % -spec log_range(#{integer() => raftlogentry()}, integer(), integer(), list(raftlogentry())) -> list(raftlogentry()).
 log_range(M, From, To, Acc) ->
     case (To < From) of
         true -> Acc;
         false ->
-            Entry = al_map_get_or(M, To, nil),
-            log_range(
-                M,
-                From,
-                al_wrap((To - 1)),
-                case (Entry =:= nil orelse Entry =:= []) of
-                    true -> Acc;
-                    false -> al_cons(Entry, Acc)
-                end
-            )
+            E = al_map_get_or(M, To, nil),
+            Acc1 = case (E =:= nil orelse E =:= []) of
+                true -> Acc;
+                false -> al_cons(E, Acc)
+            end,
+            case (To =:= From) of
+                true -> Acc1;
+                false -> log_range(M, From, al_wrap((To - 1)), Acc1)
+            end
     end.
 
 %% Return every retained entry of a replica as a chronological list (tests and inspection).
 % -spec raft_log_entries(raftnodestate()) -> list(raftlogentry()).
 raft_log_entries(St) ->
-    log_range(
-        raftnodestate_log(St),
-        al_wrap((raftnodestate_snapshot_index(St) + 1)),
-        raftnodestate_last_index(St),
-        nil
-    ).
+    Snap = raftnodestate_snapshot_index(St),
+    Last = raftnodestate_last_index(St),
+    case (Last =< Snap) of
+        true -> nil;
+        false -> log_range(raftnodestate_log(St), al_wrap((Snap + 1)), Last, nil)
+    end.
 
-%% Copy retained entries in [from, to] into a fresh indexed map (faster than dropping a large prefix).
+%% Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1).
 % local
 % -spec log_copy_range(#{integer() => raftlogentry()}, integer(), integer(), #{integer() => raftlogentry()}) -> #{integer() => raftlogentry()}.
 log_copy_range(Src, From, To, Acc) ->
     case (From > To) of
         true -> Acc;
         false ->
-            log_copy_range(
-                Src,
-                al_wrap((From + 1)),
-                To,
-                case maps:is_key(From, Src) of
-                    true -> al_put(Acc, From, maps:get(From, Src, nil));
-                    false -> Acc
-                end
-            )
+            Acc1 = case maps:is_key(From, Src) of
+                true -> al_put(Acc, From, maps:get(From, Src, nil));
+                false -> Acc
+            end,
+            case (From =:= To) of
+                true -> Acc1;
+                false -> log_copy_range(Src, al_wrap((From + 1)), To, Acc1)
+            end
     end.
 
-%% Remove every entry with index in [from, to] from the indexed log.
+%% Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1).
 % local
 % -spec log_drop_range(#{integer() => raftlogentry()}, integer(), integer()) -> #{integer() => raftlogentry()}.
 log_drop_range(M, From, To) ->
     case (From > To) of
         true -> M;
         false ->
-            log_drop_range(
-                case maps:is_key(From, M) of
-                    true -> maps:remove(From, M);
-                    false -> M
-                end,
-                al_wrap((From + 1)),
-                To
-            )
+            M1 = case maps:is_key(From, M) of
+                true -> maps:remove(From, M);
+                false -> M
+            end,
+            case (From =:= To) of
+                true -> M1;
+                false -> log_drop_range(M1, al_wrap((From + 1)), To)
+            end
     end.
 
 %% Change the indexed log and its cached tail together, allocating just one state record.
@@ -565,10 +563,16 @@ apply_collect(St, Collect, Results) ->
 raft_apply_committed(St) ->
     al_car(apply_collect(St, nil, nil)).
 
-%% Evaluate RequestVote without effects, enforcing term, single-vote, and log freshness rules.
+%% Evaluate RequestVote without effects, enforcing term, single-vote, bounds, and log freshness rules.
 % -spec raft_request_vote(raftnodestate(), integer(), integer(), integer(), integer()) -> {raftnodestate(), boolean()}.
 raft_request_vote(St, Candidate, Term, LastTerm, LastIndex) ->
-    case (Term < raftnodestate_term(St)) of
+    case ((Term < raftnodestate_term(St)) orelse
+        (Term < 0) orelse
+        (Term >= 1152921504606846974) orelse
+        (Candidate < 0) orelse
+        (LastTerm < 0) orelse
+        (LastIndex < 0) orelse
+        (LastIndex >= 1152921504606846974)) of
         true -> [St];
         false ->
             St1 = step_down_if_higher(St, Term),
@@ -605,16 +609,20 @@ raft_handle_vote_reply(St, ReplyTerm, Granted) ->
 end)
     end.
 
-%% Append a client command at last-index + 1 in the leader's current term (O(log n)).
+%% Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
 % -spec raft_client_append(raftnodestate(), raftcommand()) -> raftnodestate().
 raft_client_append(St, Cmd) ->
-    Idx = al_wrap((raftnodestate_last_index(St) + 1)),
-    Id = raftnodestate_id(St),
-    St1 = st_append(St, make_raftlogentry(raftnodestate_term(St), Idx, Cmd)),
-    raftnodestate_with_match_index(
-        raftnodestate_with_next_index(St1, al_put(raftnodestate_next_index(St1), Id, al_wrap((Idx + 1)))),
-        al_put(raftnodestate_match_index(St1), Id, Idx)
-    ).
+    case (raftnodestate_last_index(St) >= 1152921504606846974) of
+        true -> St;
+        false ->
+            Idx = al_wrap((raftnodestate_last_index(St) + 1)),
+            Id = raftnodestate_id(St),
+            St1 = st_append(St, make_raftlogentry(raftnodestate_term(St), Idx, Cmd)),
+            raftnodestate_with_match_index(
+                raftnodestate_with_next_index(St1, al_put(raftnodestate_next_index(St1), Id, al_wrap((Idx + 1)))),
+                al_put(raftnodestate_match_index(St1), Id, Idx)
+            )
+    end.
 
 %% Promote a candidate: reset peer progress and append the current-term no-op entry so the
 %% new leader commits an entry of its own term (Raft section 8; required by ReadIndex).
@@ -633,7 +641,7 @@ merge_contiguous(St, Entries, ExpectedIndex, RpcTerm) ->
             E = al_car(Entries),
             I = raftlogentry_index(E),
             Et = raftlogentry_term(E),
-            case ((not (I =:= ExpectedIndex)) orelse (Et < 0)) of
+            case ((not (I =:= ExpectedIndex)) orelse (Et < 0) orelse (ExpectedIndex >= 1152921504606846974)) of
                 true -> nil;
                 false ->
                     Snap = raftnodestate_snapshot_index(St),
@@ -676,11 +684,14 @@ merge_contiguous(St, Entries, ExpectedIndex, RpcTerm) ->
 %% truncation, and a monotonic commit-index bounded by the last new entry, then apply.
 % -spec raft_append_entries(raftnodestate(), integer(), integer(), integer(), list(raftlogentry()), integer()) -> {raftnodestate(), boolean()}.
 raft_append_entries(St, Term, PrevIndex, PrevTerm, Entries, LeaderCommit) ->
-    case (Term < raftnodestate_term(St)) of
+    case ((Term < raftnodestate_term(St)) orelse (Term >= 1152921504606846974)) of
         true -> [St];
         false ->
             St1 = become_follower(step_down_if_higher(St, Term)),
-            case ((PrevIndex < 0) orelse (PrevTerm < 0) orelse (PrevIndex > raftnodestate_last_index(St1))) of
+            case ((PrevIndex < 0) orelse
+                (PrevIndex >= 1152921504606846974) orelse
+                (PrevTerm < 0) orelse
+                (PrevIndex > raftnodestate_last_index(St1))) of
                 true -> [St1];
                 false -> case ((PrevIndex >= raftnodestate_snapshot_index(St1)) andalso
                     (not (raft_term_at(St1, PrevIndex) =:= PrevTerm))) of
@@ -727,7 +738,11 @@ raft_handle_append_reply(St, Peer, ReplyTerm, Success, MatchIdx, ClusterSize) ->
 %% retain the log suffix only when the snapshot's last entry matches the local log.
 % -spec raft_install_snapshot(raftnodestate(), integer(), integer(), integer(), #{string() => string()}) -> {raftnodestate(), boolean()}.
 raft_install_snapshot(St, Term, LastIncludedIndex, LastIncludedTerm, SnapKv) ->
-    case ((Term < raftnodestate_term(St)) orelse (LastIncludedIndex =< 0) orelse (LastIncludedTerm < 0)) of
+    case ((Term < raftnodestate_term(St)) orelse
+        (Term >= 1152921504606846974) orelse
+        (LastIncludedIndex =< 0) orelse
+        (LastIncludedIndex >= 1152921504606846974) orelse
+        (LastIncludedTerm < 0)) of
         true -> [St];
         false ->
             St1 = become_follower(step_down_if_higher(St, Term)),
@@ -1287,7 +1302,13 @@ append_reply_voters(St, Peer, ReplyTerm, Success, MatchIdx, Vs) ->
                 end;
                 false -> OldNext = al_map_get_or(raftnodestate_next_index(St), Peer, al_wrap((raftnodestate_last_index(St) + 1))),
                 Floor = al_wrap((al_map_get_or(raftnodestate_match_index(St), Peer, 0) + 1)),
-                Hinted = al_wrap((MatchIdx + 1)),
+                Hinted = case (MatchIdx < 0) of
+                    true -> 1;
+                    false -> case (MatchIdx >= 1152921504606846974) of
+                        true -> 1152921504606846975;
+                        false -> al_wrap((MatchIdx + 1))
+                    end
+                end,
                 Dec = case (Hinted < al_wrap((OldNext - 1))) of
                     true -> Hinted;
                     false -> al_wrap((OldNext - 1))

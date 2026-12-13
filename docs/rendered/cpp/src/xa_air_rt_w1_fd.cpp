@@ -3181,6 +3181,111 @@ template <typename C> inline auto al_reverse(const C& xs) {
         )
       ),
       sexp(
+        al_sym("linux-glibc"),
+        sexp(
+          al_sym("let*"),
+          sexp(
+            sexp(
+              al_sym("p"),
+              al_sym("ptr"),
+              sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_media_hw_flags"))
+            ),
+            sexp(
+              al_sym("f"),
+              al_sym("i64"),
+              sexp(al_sym("load-acq"), al_sym("i64"), al_sym("p"), int64_t{0})
+            )
+          ),
+          sexp(
+            al_sym("if"),
+            sexp(al_sym("!="), al_sym("f"), int64_t{0}),
+            sexp(al_sym("ret"), al_sym("f"))
+          ),
+          sexp(
+            al_sym("let*"),
+            sexp(
+              sexp(
+                al_sym("envp"),
+                al_sym("i64"),
+                sexp(
+                  al_sym("load"),
+                  al_sym("i64"),
+                  sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_cli_envp")),
+                  int64_t{0}
+                )
+              ),
+              sexp(al_sym("v"), al_sym("i64"), int64_t{1})
+            ),
+            sexp(
+              al_sym("if"),
+              sexp(al_sym("!="), al_sym("envp"), int64_t{0}),
+              sexp(
+                al_sym("set!"),
+                al_sym("v"),
+                sexp(al_sym("call"), "rt_media_hw_probe", al_sym("envp"))
+              ),
+              sexp(
+                al_sym("let*"),
+                sexp(
+                  sexp(
+                    al_sym("p_no"),
+                    al_sym("i64"),
+                    sexp(
+                      al_sym("call-ext-raw"),
+                      "getenv",
+                      int64_t{0},
+                      sexp(
+                        al_sym("+"),
+                        sexp(al_sym("val->i64"), sexp(al_sym("data"), "rt_d_w1f_no_hw_media")),
+                        int64_t{14}
+                      )
+                    )
+                  ),
+                  sexp(
+                    al_sym("dis"),
+                    al_sym("i64"),
+                    sexp(
+                      al_sym("if"),
+                      sexp(
+                        al_sym("and"),
+                        sexp(al_sym("!="), al_sym("p_no"), int64_t{0}),
+                        sexp(
+                          al_sym("=="),
+                          sexp(
+                            al_sym("zext"),
+                            al_sym("i64"),
+                            sexp(al_sym("load"), al_sym("i8"), sexp(al_sym("i64->ptr"), al_sym("p_no")), int64_t{0})
+                          ),
+                          int64_t{49}
+                        ),
+                        sexp(
+                          al_sym("=="),
+                          sexp(
+                            al_sym("zext"),
+                            al_sym("i64"),
+                            sexp(al_sym("load"), al_sym("i8"), sexp(al_sym("i64->ptr"), al_sym("p_no")), int64_t{1})
+                          ),
+                          int64_t{0}
+                        )
+                      ),
+                      int64_t{1},
+                      int64_t{0}
+                    )
+                  )
+                ),
+                sexp(
+                  al_sym("if"),
+                  sexp(al_sym("=="), al_sym("dis"), int64_t{0}),
+                  sexp(al_sym("set!"), al_sym("v"), sexp(al_sym("call"), "rt_media_hw_probe", int64_t{0}))
+                )
+              )
+            ),
+            sexp(al_sym("store-rel"), al_sym("i64"), al_sym("p"), int64_t{0}, al_sym("v")),
+            sexp(al_sym("ret"), al_sym("v"))
+          )
+        )
+      ),
+      sexp(
         al_sym("portable"),
         sexp(
           al_sym("let*"),

@@ -351,39 +351,60 @@ pub mod acr_raft {
         al_wrap((raftnodestate_last_index(st) - raftnodestate_snapshot_index(st)))
     }
 
-    /// Collect retained entries with indices in [from, to] into a chronological list.
+    /// Collect retained entries with indices in [from, to] into a chronological list (wrap-safe).
     // local
     fn log_range(m: HashMap<i64, RaftLogEntry>, from: i64, to: i64, acc: Vec<RaftLogEntry>) -> Vec<RaftLogEntry> {
         if (to < from) {
             acc
         } else {
-            let entry = al_map_get_or(m, to, None);
-            log_range(m, from, al_wrap((to - 1)), (if entry.is_none() { acc } else { cons(entry, acc) }))
+            let e = al_map_get_or(m, to, None);
+            let acc1 = (if e.is_none() { acc } else { cons(e, acc) });
+            if (to == from) {
+                acc1
+            } else {
+                log_range(m, from, al_wrap((to - 1)), acc1)
+            }
         }
     }
 
     /// Return every retained entry of a replica as a chronological list (tests and inspection).
     pub fn raft_log_entries(st: RaftNodeState) -> Vec<RaftLogEntry> {
-        log_range(raftnodestate_log(st), al_wrap((raftnodestate_snapshot_index(st) + 1)), raftnodestate_last_index(st), None)
+        let snap = raftnodestate_snapshot_index(st);
+        let last = raftnodestate_last_index(st);
+        if (last <= snap) {
+            None
+        } else {
+            log_range(raftnodestate_log(st), al_wrap((snap + 1)), last, None)
+        }
     }
 
-    /// Copy retained entries in [from, to] into a fresh indexed map (faster than dropping a large prefix).
+    /// Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1).
     // local
     fn log_copy_range(src: HashMap<i64, RaftLogEntry>, from: i64, to: i64, acc: HashMap<i64, RaftLogEntry>) -> HashMap<i64, RaftLogEntry> {
         if (from > to) {
             acc
         } else {
-            log_copy_range(src, al_wrap((from + 1)), to, (if src.contains_key(from) { map_put(acc, from, src.get(from)) } else { acc }))
+            let acc1 = (if src.contains_key(from) { map_put(acc, from, src.get(from)) } else { acc });
+            if (from == to) {
+                acc1
+            } else {
+                log_copy_range(src, al_wrap((from + 1)), to, acc1)
+            }
         }
     }
 
-    /// Remove every entry with index in [from, to] from the indexed log.
+    /// Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1).
     // local
     fn log_drop_range(m: HashMap<i64, RaftLogEntry>, from: i64, to: i64) -> HashMap<i64, RaftLogEntry> {
         if (from > to) {
             m
         } else {
-            log_drop_range((if m.contains_key(from) { map_del(m, from) } else { m }), al_wrap((from + 1)), to)
+            let m1 = (if m.contains_key(from) { map_del(m, from) } else { m });
+            if (from == to) {
+                m1
+            } else {
+                log_drop_range(m1, al_wrap((from + 1)), to)
+            }
         }
     }
 
@@ -566,9 +587,15 @@ pub mod acr_raft {
         head(apply_collect(st, None, None))
     }
 
-    /// Evaluate RequestVote without effects, enforcing term, single-vote, and log freshness rules.
+    /// Evaluate RequestVote without effects, enforcing term, single-vote, bounds, and log freshness rules.
     pub fn raft_request_vote(st: RaftNodeState, candidate: i64, term: i64, last_term: i64, last_index: i64) -> (RaftNodeState, bool) {
-        if (term < raftnodestate_term(st)) {
+        if ((term < raftnodestate_term(st)) ||
+            (term < 0) ||
+            (term >= 1152921504606846974) ||
+            (candidate < 0) ||
+            (last_term < 0) ||
+            (last_index < 0) ||
+            (last_index >= 1152921504606846974)) {
             cons(st, None)
         } else {
             let st1 = step_down_if_higher(st, term);
@@ -601,15 +628,19 @@ pub mod acr_raft {
         }
     }
 
-    /// Append a client command at last-index + 1 in the leader's current term (O(log n)).
+    /// Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
     pub fn raft_client_append(st: RaftNodeState, cmd: RaftCommand) -> RaftNodeState {
-        let idx = al_wrap((raftnodestate_last_index(st) + 1));
-        let id = raftnodestate_id(st);
-        let st1 = st_append(st, make_raftlogentry(raftnodestate_term(st), idx, cmd));
-        raftnodestate_with_match_index(
-            raftnodestate_with_next_index(st1, map_put(raftnodestate_next_index(st1), id, al_wrap((idx + 1)))),
-            map_put(raftnodestate_match_index(st1), id, idx)
-        )
+        if (raftnodestate_last_index(st) >= 1152921504606846974) {
+            st
+        } else {
+            let idx = al_wrap((raftnodestate_last_index(st) + 1));
+            let id = raftnodestate_id(st);
+            let st1 = st_append(st, make_raftlogentry(raftnodestate_term(st), idx, cmd));
+            raftnodestate_with_match_index(
+                raftnodestate_with_next_index(st1, map_put(raftnodestate_next_index(st1), id, al_wrap((idx + 1)))),
+                map_put(raftnodestate_match_index(st1), id, idx)
+            )
+        }
     }
 
     /// Promote a candidate: reset peer progress and append the current-term no-op entry so the
@@ -628,7 +659,7 @@ pub mod acr_raft {
             let e = head(entries);
             let i = raftlogentry_index(e);
             let et = raftlogentry_term(e);
-            if ((!(i == expected_index)) || (et < 0)) {
+            if ((!(i == expected_index)) || (et < 0) || (expected_index >= 1152921504606846974)) {
                 None
             } else {
                 let snap = raftnodestate_snapshot_index(st);
@@ -662,11 +693,14 @@ pub mod acr_raft {
     /// Evaluate AppendEntries: term monotonicity, prev-index/prev-term match, conflict-only
     /// truncation, and a monotonic commit-index bounded by the last new entry, then apply.
     pub fn raft_append_entries(st: RaftNodeState, term: i64, prev_index: i64, prev_term: i64, entries: Vec<RaftLogEntry>, leader_commit: i64) -> (RaftNodeState, bool) {
-        if (term < raftnodestate_term(st)) {
+        if ((term < raftnodestate_term(st)) || (term >= 1152921504606846974)) {
             cons(st, None)
         } else {
             let st1 = become_follower(step_down_if_higher(st, term));
-            if ((prev_index < 0) || (prev_term < 0) || (prev_index > raftnodestate_last_index(st1))) {
+            if ((prev_index < 0) ||
+                (prev_index >= 1152921504606846974) ||
+                (prev_term < 0) ||
+                (prev_index > raftnodestate_last_index(st1))) {
                 cons(st1, None)
             } else if ((prev_index >= raftnodestate_snapshot_index(st1)) &&
                 (!(raft_term_at(st1, prev_index) == prev_term))) {
@@ -708,7 +742,11 @@ pub mod acr_raft {
     /// Evaluate InstallSnapshot: enforce term monotonicity and bounds, ignore stale snapshots, and
     /// retain the log suffix only when the snapshot's last entry matches the local log.
     pub fn raft_install_snapshot(st: RaftNodeState, term: i64, last_included_index: i64, last_included_term: i64, snap_kv: HashMap<String, String>) -> (RaftNodeState, bool) {
-        if ((term < raftnodestate_term(st)) || (last_included_index <= 0) || (last_included_term < 0)) {
+        if ((term < raftnodestate_term(st)) ||
+            (term >= 1152921504606846974) ||
+            (last_included_index <= 0) ||
+            (last_included_index >= 1152921504606846974) ||
+            (last_included_term < 0)) {
             cons(st, None)
         } else {
             let st1 = become_follower(step_down_if_higher(st, term));
@@ -1281,7 +1319,7 @@ pub mod acr_raft {
         } else {
             let old_next = al_map_get_or(raftnodestate_next_index(st), peer, al_wrap((raftnodestate_last_index(st) + 1)));
             let floor = al_wrap((al_map_get_or(raftnodestate_match_index(st), peer, 0) + 1));
-            let hinted = al_wrap((match_idx + 1));
+            let hinted = (if (match_idx < 0) { 1 } else { (if (match_idx >= 1152921504606846974) { 1152921504606846975 } else { al_wrap((match_idx + 1)) }) });
             let dec = (if (hinted < al_wrap((old_next - 1))) { hinted } else { al_wrap((old_next - 1)) });
             let next = (if (dec > floor) { dec } else { floor });
             raftnodestate_with_next_index(

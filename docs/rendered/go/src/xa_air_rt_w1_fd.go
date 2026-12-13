@@ -2373,6 +2373,95 @@ func xaAirRtW1fMediaHwFlagsRoutine() any {
 				},
 			},
 			[]any{
+				alSym("linux-glibc"),
+				[]any{
+					alSym("let*"),
+					[]any{
+						[]any{
+							alSym("p"),
+							alSym("ptr"),
+							[]any{alSym("i64->ptr"), []any{alSym("sym-addr"), "rt_media_hw_flags"}},
+						},
+						[]any{alSym("f"), alSym("i64"), []any{alSym("load-acq"), alSym("i64"), alSym("p"), 0}},
+					},
+					[]any{alSym("if"), []any{alSym("!="), alSym("f"), 0}, []any{alSym("ret"), alSym("f")}},
+					[]any{
+						alSym("let*"),
+						[]any{
+							[]any{
+								alSym("envp"),
+								alSym("i64"),
+								[]any{
+									alSym("load"),
+									alSym("i64"),
+									[]any{alSym("i64->ptr"), []any{alSym("sym-addr"), "rt_cli_envp"}},
+									0,
+								},
+							},
+							[]any{alSym("v"), alSym("i64"), 1},
+						},
+						[]any{
+							alSym("if"),
+							[]any{alSym("!="), alSym("envp"), 0},
+							[]any{alSym("set!"), alSym("v"), []any{alSym("call"), "rt_media_hw_probe", alSym("envp")}},
+							[]any{
+								alSym("let*"),
+								[]any{
+									[]any{
+										alSym("p_no"),
+										alSym("i64"),
+										[]any{
+											alSym("call-ext-raw"),
+											"getenv",
+											0,
+											[]any{alSym("+"), []any{alSym("val->i64"), []any{alSym("data"), "rt_d_w1f_no_hw_media"}}, 14},
+										},
+									},
+									[]any{
+										alSym("dis"),
+										alSym("i64"),
+										[]any{
+											alSym("if"),
+											[]any{
+												alSym("and"),
+												[]any{alSym("!="), alSym("p_no"), 0},
+												[]any{
+													alSym("=="),
+													[]any{
+														alSym("zext"),
+														alSym("i64"),
+														[]any{alSym("load"), alSym("i8"), []any{alSym("i64->ptr"), alSym("p_no")}, 0},
+													},
+													49,
+												},
+												[]any{
+													alSym("=="),
+													[]any{
+														alSym("zext"),
+														alSym("i64"),
+														[]any{alSym("load"), alSym("i8"), []any{alSym("i64->ptr"), alSym("p_no")}, 1},
+													},
+													0,
+												},
+											},
+											1,
+											0,
+										},
+									},
+								},
+								[]any{
+									alSym("if"),
+									[]any{alSym("=="), alSym("dis"), 0},
+									[]any{alSym("set!"), alSym("v"), []any{alSym("call"), "rt_media_hw_probe", 0}},
+								},
+							},
+						},
+						[]any{alSym("store-rel"), alSym("i64"), alSym("p"), 0, alSym("v")},
+						[]any{alSym("ret"), alSym("v")},
+					},
+				},
+			},
+			[]any{
 				alSym("portable"),
 				[]any{
 					alSym("let*"),

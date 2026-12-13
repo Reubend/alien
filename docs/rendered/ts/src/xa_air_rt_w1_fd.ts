@@ -1756,6 +1756,78 @@ export function xaAirRtW1fMediaHwFlagsRoutine(): unknown {
         ]
       ],
       [
+        sym("linux-glibc"),
+        [
+          sym("let*"),
+          [
+            [sym("p"), sym("ptr"), [sym("i64->ptr"), [sym("sym-addr"), "rt_media_hw_flags"]]],
+            [sym("f"), sym("i64"), [sym("load-acq"), sym("i64"), sym("p"), 0n]]
+          ],
+          [sym("if"), [sym("!="), sym("f"), 0n], [sym("ret"), sym("f")]],
+          [
+            sym("let*"),
+            [
+              [
+                sym("envp"),
+                sym("i64"),
+                [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_cli_envp"]], 0n]
+              ],
+              [sym("v"), sym("i64"), 1n]
+            ],
+            [
+              sym("if"),
+              [sym("!="), sym("envp"), 0n],
+              [sym("set!"), sym("v"), [sym("call"), "rt_media_hw_probe", sym("envp")]],
+              [
+                sym("let*"),
+                [
+                  [
+                    sym("p_no"),
+                    sym("i64"),
+                    [
+                      sym("call-ext-raw"),
+                      "getenv",
+                      0n,
+                      [sym("+"), [sym("val->i64"), [sym("data"), "rt_d_w1f_no_hw_media"]], 14n]
+                    ]
+                  ],
+                  [
+                    sym("dis"),
+                    sym("i64"),
+                    [
+                      sym("if"),
+                      [
+                        sym("and"),
+                        [sym("!="), sym("p_no"), 0n],
+                        [
+                          sym("=="),
+                          [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("p_no")], 0n]],
+                          49n
+                        ],
+                        [
+                          sym("=="),
+                          [sym("zext"), sym("i64"), [sym("load"), sym("i8"), [sym("i64->ptr"), sym("p_no")], 1n]],
+                          0n
+                        ]
+                      ],
+                      1n,
+                      0n
+                    ]
+                  ]
+                ],
+                [
+                  sym("if"),
+                  [sym("=="), sym("dis"), 0n],
+                  [sym("set!"), sym("v"), [sym("call"), "rt_media_hw_probe", 0n]]
+                ]
+              ]
+            ],
+            [sym("store-rel"), sym("i64"), sym("p"), 0n, sym("v")],
+            [sym("ret"), sym("v")]
+          ]
+        ]
+      ],
+      [
         sym("portable"),
         [
           sym("let*"),

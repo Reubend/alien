@@ -298,41 +298,57 @@ object AcrRaft {
         return st.lastIndex - st.snapshotIndex
     }
 
-    // Collect retained entries with indices in [from, to] into a chronological list.
+    // Collect retained entries with indices in [from, to] into a chronological list (wrap-safe).
     private fun logRange(m: Map<Long, RaftLogEntry>, from: Long, to: Long, acc: List<RaftLogEntry>): List<RaftLogEntry> {
         if (to < from) {
             return acc
         } else {
-            val entry = m.getOrDefault(to, null)
-            return logRange(m, from, to - 1L, if (entry == null) acc else Pair(entry, acc))
+            val e = m.getOrDefault(to, null)
+            val acc1 = if (e == null) acc else Pair(e, acc)
+            if (to == from) {
+                return acc1
+            } else {
+                return logRange(m, from, to - 1L, acc1)
+            }
         }
     }
 
     // Return every retained entry of a replica as a chronological list (tests and inspection).
     fun raftLogEntries(st: RaftNodeState): List<RaftLogEntry> {
-        return logRange(st.log, st.snapshotIndex + 1L, st.lastIndex, null)
+        val snap = st.snapshotIndex
+        val last = st.lastIndex
+        if (last <= snap) {
+            return null
+        } else {
+            return logRange(st.log, snap + 1L, last, null)
+        }
     }
 
-    // Copy retained entries in [from, to] into a fresh indexed map (faster than dropping a large prefix).
+    // Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1).
     private fun logCopyRange(src: Map<Long, RaftLogEntry>, from: Long, to: Long, acc: Map<Long, RaftLogEntry>): Map<Long, RaftLogEntry> {
         if (from > to) {
             return acc
         } else {
-            return logCopyRange(
-                src,
-                from + 1L,
-                to,
-                if (src.containsKey(from)) (acc + (from to src[from])) else acc
-            )
+            val acc1 = if (src.containsKey(from)) (acc + (from to src[from])) else acc
+            if (from == to) {
+                return acc1
+            } else {
+                return logCopyRange(src, from + 1L, to, acc1)
+            }
         }
     }
 
-    // Remove every entry with index in [from, to] from the indexed log.
+    // Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1).
     private fun logDropRange(m: Map<Long, RaftLogEntry>, from: Long, to: Long): Map<Long, RaftLogEntry> {
         if (from > to) {
             return m
         } else {
-            return logDropRange(if (m.containsKey(from)) (m - from) else m, from + 1L, to)
+            val m1 = if (m.containsKey(from)) (m - from) else m
+            if (from == to) {
+                return m1
+            } else {
+                return logDropRange(m1, from + 1L, to)
+            }
         }
     }
 
@@ -481,9 +497,15 @@ object AcrRaft {
         return (applyCollect(st, null, null)).first
     }
 
-    // Evaluate RequestVote without effects, enforcing term, single-vote, and log freshness rules.
+    // Evaluate RequestVote without effects, enforcing term, single-vote, bounds, and log freshness rules.
     fun raftRequestVote(st: RaftNodeState, candidate: Long, term: Long, lastTerm: Long, lastIndex: Long): Pair<RaftNodeState, Boolean> {
-        if (term < st.term) {
+        if (term < st.term ||
+            term < 0L ||
+            term >= 1152921504606846974L ||
+            candidate < 0L ||
+            lastTerm < 0L ||
+            lastIndex < 0L ||
+            lastIndex >= 1152921504606846974L) {
             return Pair(st, null)
         } else {
             val st1 = stepDownIfHigher(st, term)
@@ -509,12 +531,16 @@ object AcrRaft {
         }
     }
 
-    // Append a client command at last-index + 1 in the leader's current term (O(log n)).
+    // Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
     fun raftClientAppend(st: RaftNodeState, cmd: RaftCommand): RaftNodeState {
-        val idx = st.lastIndex + 1L
-        val id = st.id
-        val st1 = stAppend(st, RaftLogEntry(st.term, idx, cmd))
-        return (st1.copy(nextIndex = (st1.nextIndex + (id to idx + 1L)))).copy(matchIndex = (st1.matchIndex + (id to idx)))
+        if (st.lastIndex >= 1152921504606846974L) {
+            return st
+        } else {
+            val idx = st.lastIndex + 1L
+            val id = st.id
+            val st1 = stAppend(st, RaftLogEntry(st.term, idx, cmd))
+            return (st1.copy(nextIndex = (st1.nextIndex + (id to idx + 1L)))).copy(matchIndex = (st1.matchIndex + (id to idx)))
+        }
     }
 
     // Promote a candidate: reset peer progress and append the current-term no-op entry so the
@@ -532,7 +558,7 @@ object AcrRaft {
             val e = entries.first
             val i = e.index
             val et = e.term
-            if (!(i == expectedIndex) || et < 0L) {
+            if (!(i == expectedIndex) || et < 0L || expectedIndex >= 1152921504606846974L) {
                 return null
             } else {
                 val snap = st.snapshotIndex
@@ -575,12 +601,15 @@ object AcrRaft {
     // Evaluate AppendEntries: term monotonicity, prev-index/prev-term match, conflict-only
     // truncation, and a monotonic commit-index bounded by the last new entry, then apply.
     fun raftAppendEntries(st: RaftNodeState, term: Long, prevIndex: Long, prevTerm: Long, entries: List<RaftLogEntry>, leaderCommit: Long): Pair<RaftNodeState, Boolean> {
-        if (term < st.term) {
+        if (term < st.term || term >= 1152921504606846974L) {
             return Pair(st, null)
         } else {
             val st1 = becomeFollower(stepDownIfHigher(st, term))
             when {
-                (prevIndex < 0L || prevTerm < 0L || prevIndex > st1.lastIndex) -> {
+                (prevIndex < 0L ||
+                    prevIndex >= 1152921504606846974L ||
+                    prevTerm < 0L ||
+                    prevIndex > st1.lastIndex) -> {
                     return Pair(st1, null)
                 }
                 (prevIndex >= st1.snapshotIndex && !(raftTermAt(st1, prevIndex) == prevTerm)) -> {
@@ -617,7 +646,11 @@ object AcrRaft {
     // Evaluate InstallSnapshot: enforce term monotonicity and bounds, ignore stale snapshots, and
     // retain the log suffix only when the snapshot's last entry matches the local log.
     fun raftInstallSnapshot(st: RaftNodeState, term: Long, lastIncludedIndex: Long, lastIncludedTerm: Long, snapKv: Map<String, String>): Pair<RaftNodeState, Boolean> {
-        if (term < st.term || lastIncludedIndex <= 0L || lastIncludedTerm < 0L) {
+        if (term < st.term ||
+            term >= 1152921504606846974L ||
+            lastIncludedIndex <= 0L ||
+            lastIncludedIndex >= 1152921504606846974L ||
+            lastIncludedTerm < 0L) {
             return Pair(st, null)
         } else {
             val st1 = becomeFollower(stepDownIfHigher(st, term))
@@ -1098,7 +1131,19 @@ object AcrRaft {
             else -> {
                 val oldNext = st.nextIndex.getOrDefault(peer, st.lastIndex + 1L)
                 val floor = st.matchIndex.getOrDefault(peer, 0L) + 1L
-                val hinted = matchIdx + 1L
+                val hinted = run {
+                    when {
+                        matchIdx < 0L -> {
+                            1L
+                        }
+                        matchIdx >= 1152921504606846974L -> {
+                            1152921504606846975L
+                        }
+                        else -> {
+                            matchIdx + 1L
+                        }
+                    }
+                }
                 val dec = if (hinted < (oldNext - 1L)) hinted else oldNext - 1L
                 val next = if (dec > floor) dec else floor
                 return st.copy(nextIndex = (st.nextIndex + (peer to if (next > 1L) next else 1L)))

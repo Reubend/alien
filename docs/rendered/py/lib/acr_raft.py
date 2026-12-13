@@ -527,34 +527,51 @@ def acr_raft__raft_term_at(st: AcrRaft__RaftNodeState, index: int) -> int:
 def acr_raft__raft_log_length(st: AcrRaft__RaftNodeState) -> int:
     return al_wrap((acr_raft__raftnodestate_last_index(st) - acr_raft__raftnodestate_snapshot_index(st)))
 
-# Collect retained entries with indices in [from, to] into a chronological list.
+# Collect retained entries with indices in [from, to] into a chronological list (wrap-safe).
 # local
 def acr_raft__log_range(m: dict[int, AcrRaft__RaftLogEntry], from_: int, to: int, acc: list[AcrRaft__RaftLogEntry]) -> list[AcrRaft__RaftLogEntry]:
     if (to < from_):
         return acc
     else:
-        entry = al_map_get_or(m, to, None)
-        return acr_raft__log_range(m, from_, al_wrap((to - 1)), (acc if (entry is None) else cons(entry, acc)))
+        e = al_map_get_or(m, to, None)
+        acc1 = (acc if (e is None) else cons(e, acc))
+        if al_num_eq(to, from_):
+            return acc1
+        else:
+            return acr_raft__log_range(m, from_, al_wrap((to - 1)), acc1)
 
 # Return every retained entry of a replica as a chronological list (tests and inspection).
 def acr_raft__raft_log_entries(st: AcrRaft__RaftNodeState) -> list[AcrRaft__RaftLogEntry]:
-    return acr_raft__log_range(acr_raft__raftnodestate_log(st), al_wrap((acr_raft__raftnodestate_snapshot_index(st) + 1)), acr_raft__raftnodestate_last_index(st), None)
+    snap = acr_raft__raftnodestate_snapshot_index(st)
+    last = acr_raft__raftnodestate_last_index(st)
+    if (last <= snap):
+        return None
+    else:
+        return acr_raft__log_range(acr_raft__raftnodestate_log(st), al_wrap((snap + 1)), last, None)
 
-# Copy retained entries in [from, to] into a fresh indexed map (faster than dropping a large prefix).
+# Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1).
 # local
 def acr_raft__log_copy_range(src: dict[int, AcrRaft__RaftLogEntry], from_: int, to: int, acc: dict[int, AcrRaft__RaftLogEntry]) -> dict[int, AcrRaft__RaftLogEntry]:
     if (from_ > to):
         return acc
     else:
-        return acr_raft__log_copy_range(src, al_wrap((from_ + 1)), to, (map_put(acc, from_, src.get(from_)) if (from_ in src) else acc))
+        acc1 = (map_put(acc, from_, src.get(from_)) if (from_ in src) else acc)
+        if al_num_eq(from_, to):
+            return acc1
+        else:
+            return acr_raft__log_copy_range(src, al_wrap((from_ + 1)), to, acc1)
 
-# Remove every entry with index in [from, to] from the indexed log.
+# Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1).
 # local
 def acr_raft__log_drop_range(m: dict[int, AcrRaft__RaftLogEntry], from_: int, to: int) -> dict[int, AcrRaft__RaftLogEntry]:
     if (from_ > to):
         return m
     else:
-        return acr_raft__log_drop_range((map_del(m, from_) if (from_ in m) else m), al_wrap((from_ + 1)), to)
+        m1 = (map_del(m, from_) if (from_ in m) else m)
+        if al_num_eq(from_, to):
+            return m1
+        else:
+            return acr_raft__log_drop_range(m1, al_wrap((from_ + 1)), to)
 
 # Change the indexed log and its cached tail together, allocating just one state record.
 # local
@@ -718,9 +735,15 @@ def acr_raft__apply_collect(st: AcrRaft__RaftNodeState, collect: bool, results: 
 def acr_raft__raft_apply_committed(st: AcrRaft__RaftNodeState) -> AcrRaft__RaftNodeState:
     return head(acr_raft__apply_collect(st, None, None))
 
-# Evaluate RequestVote without effects, enforcing term, single-vote, and log freshness rules.
+# Evaluate RequestVote without effects, enforcing term, single-vote, bounds, and log freshness rules.
 def acr_raft__raft_request_vote(st: AcrRaft__RaftNodeState, candidate: int, term: int, last_term: int, last_index: int) -> tuple[AcrRaft__RaftNodeState, bool]:
-    if (term < acr_raft__raftnodestate_term(st)):
+    if ((term < acr_raft__raftnodestate_term(st)) or
+        (term < 0) or
+        (term >= 1152921504606846974) or
+        (candidate < 0) or
+        (last_term < 0) or
+        (last_index < 0) or
+        (last_index >= 1152921504606846974)):
         return cons(st, None)
     else:
         st1 = acr_raft__step_down_if_higher(st, term)
@@ -758,18 +781,21 @@ def acr_raft__raft_handle_vote_reply(st: AcrRaft__RaftNodeState, reply_term: int
             )
         )
 
-# Append a client command at last-index + 1 in the leader's current term (O(log n)).
+# Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe).
 def acr_raft__raft_client_append(st: AcrRaft__RaftNodeState, cmd: AcrRaft__RaftCommand) -> AcrRaft__RaftNodeState:
-    idx = al_wrap((acr_raft__raftnodestate_last_index(st) + 1))
-    id = acr_raft__raftnodestate_id(st)
-    st1 = acr_raft__st_append(st, acr_raft__make_raftlogentry(acr_raft__raftnodestate_term(st), idx, cmd))
-    return acr_raft__raftnodestate_with_match_index(
-        acr_raft__raftnodestate_with_next_index(
-            st1,
-            map_put(acr_raft__raftnodestate_next_index(st1), id, al_wrap((idx + 1)))
-        ),
-        map_put(acr_raft__raftnodestate_match_index(st1), id, idx)
-    )
+    if (acr_raft__raftnodestate_last_index(st) >= 1152921504606846974):
+        return st
+    else:
+        idx = al_wrap((acr_raft__raftnodestate_last_index(st) + 1))
+        id = acr_raft__raftnodestate_id(st)
+        st1 = acr_raft__st_append(st, acr_raft__make_raftlogentry(acr_raft__raftnodestate_term(st), idx, cmd))
+        return acr_raft__raftnodestate_with_match_index(
+            acr_raft__raftnodestate_with_next_index(
+                st1,
+                map_put(acr_raft__raftnodestate_next_index(st1), id, al_wrap((idx + 1)))
+            ),
+            map_put(acr_raft__raftnodestate_match_index(st1), id, idx)
+        )
 
 # Promote a candidate: reset peer progress and append the current-term no-op entry so the
 # new leader commits an entry of its own term (Raft section 8; required by ReadIndex).
@@ -786,7 +812,7 @@ def acr_raft__merge_contiguous(st: AcrRaft__RaftNodeState, entries: list[AcrRaft
         e = head(entries)
         i = acr_raft__raftlogentry_index(e)
         et = acr_raft__raftlogentry_term(e)
-        if ((not al_num_eq(i, expected_index)) or (et < 0)):
+        if ((not al_num_eq(i, expected_index)) or (et < 0) or (expected_index >= 1152921504606846974)):
             return None
         else:
             snap = acr_raft__raftnodestate_snapshot_index(st)
@@ -815,11 +841,14 @@ def acr_raft__merge_contiguous(st: AcrRaft__RaftNodeState, entries: list[AcrRaft
 # Evaluate AppendEntries: term monotonicity, prev-index/prev-term match, conflict-only
 # truncation, and a monotonic commit-index bounded by the last new entry, then apply.
 def acr_raft__raft_append_entries(st: AcrRaft__RaftNodeState, term: int, prev_index: int, prev_term: int, entries: list[AcrRaft__RaftLogEntry], leader_commit: int) -> tuple[AcrRaft__RaftNodeState, bool]:
-    if (term < acr_raft__raftnodestate_term(st)):
+    if ((term < acr_raft__raftnodestate_term(st)) or (term >= 1152921504606846974)):
         return cons(st, None)
     else:
         st1 = acr_raft__become_follower(acr_raft__step_down_if_higher(st, term))
-        if ((prev_index < 0) or (prev_term < 0) or (prev_index > acr_raft__raftnodestate_last_index(st1))):
+        if ((prev_index < 0) or
+            (prev_index >= 1152921504606846974) or
+            (prev_term < 0) or
+            (prev_index > acr_raft__raftnodestate_last_index(st1))):
             return cons(st1, None)
         elif ((prev_index >= acr_raft__raftnodestate_snapshot_index(st1)) and
             (not al_num_eq(acr_raft__raft_term_at(st1, prev_index), prev_term))):
@@ -860,7 +889,9 @@ def acr_raft__raft_handle_append_reply(st: AcrRaft__RaftNodeState, peer: int, re
 # retain the log suffix only when the snapshot's last entry matches the local log.
 def acr_raft__raft_install_snapshot(st: AcrRaft__RaftNodeState, term: int, last_included_index: int, last_included_term: int, snap_kv: dict[str, str]) -> tuple[AcrRaft__RaftNodeState, bool]:
     if ((term < acr_raft__raftnodestate_term(st)) or
+        (term >= 1152921504606846974) or
         (last_included_index <= 0) or
+        (last_included_index >= 1152921504606846974) or
         (last_included_term < 0)):
         return cons(st, None)
     else:
@@ -1383,7 +1414,7 @@ def acr_raft__append_reply_voters(st: AcrRaft__RaftNodeState, peer: int, reply_t
     else:
         old_next = al_map_get_or(acr_raft__raftnodestate_next_index(st), peer, al_wrap((acr_raft__raftnodestate_last_index(st) + 1)))
         floor = al_wrap((al_map_get_or(acr_raft__raftnodestate_match_index(st), peer, 0) + 1))
-        hinted = al_wrap((match_idx + 1))
+        hinted = (1 if (match_idx < 0) else (1152921504606846975 if (match_idx >= 1152921504606846974) else al_wrap((match_idx + 1))))
         dec = (hinted if (hinted < al_wrap((old_next - 1))) else al_wrap((old_next - 1)))
         next = (dec if (dec > floor) else floor)
         return acr_raft__raftnodestate_with_next_index(

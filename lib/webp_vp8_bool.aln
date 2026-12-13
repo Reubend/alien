@@ -95,10 +95,11 @@
            (val2 (if neg (fx- val1 bsp) val1)))
       (cons (if neg (fx- 0 mag) mag) (make-booldec src pos1 end val2 (fxshl r1 1) (fx- bits1 1) eof1))))
 
-  ;; Decodes an n-bit magnitude followed by a sign bit, negating when sign == 1.
+  ;; Decodes an n-bit magnitude followed by a standard VP8GetBit(128) sign bit (matches libwebp VP8GetSignedValue).
   (def bool-get-signed ((bd BoolDec) (n i64) (norm u8-vec)) -> (pair i64 BoolDec)
-    (let ((r (get-value-loop bd n 0 norm)))
-      (bool-get-sign (cdr r) (car r))))
+    (let* ((r (get-value-loop bd n 0 norm))
+           (sg (bool-get-flag (cdr r) norm)))
+      (cons (if (fx= (car sg) 0) (car r) (fx- 0 (car r))) (cdr sg))))
 
   ;; ---------------------------------------------------------------------------
   ;; Zero-allocation affine state [pos, end, value, range, bits, eof, out] for hot loops
@@ -195,8 +196,9 @@
   (def bool-st-sign! ((src str) (st !i64-vec) (mag i64)) -> !i64-vec
     (bool-st-step! src st -1 (sign-norm-dummy) mag))
 
-  ;; Decodes an n-bit magnitude followed by a sign bit into st[6].
+  ;; Decodes an n-bit magnitude followed by a standard VP8GetBit(128) sign bit into st[6] (matches libwebp VP8GetSignedValue).
   (def bool-st-signed! ((src str) (st !i64-vec) (n i64) (norm u8-vec)) -> !i64-vec
     (let* (((s1 !i64-vec) (st-value-loop! src st n 0 norm))
-           (mag (i64-vec-ref s1 6)))
-      (bool-st-step! src s1 -1 norm mag))))
+           (mag (i64-vec-ref s1 6))
+           ((s2 !i64-vec) (bool-st-flag! src s1 norm)))
+      (i64-vec-set s2 6 (if (fx= (i64-vec-ref s2 6) 0) mag (fx- 0 mag))))))

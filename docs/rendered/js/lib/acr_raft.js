@@ -431,43 +431,64 @@ function acr_raft__raftLogLength(st) {
   return al_wrap((acr_raft__raftnodestateLastIndex(st) - acr_raft__raftnodestateSnapshotIndex(st)));
 }
 
-/** Collect retained entries with indices in [from, to] into a chronological list. */
+/** Collect retained entries with indices in [from, to] into a chronological list (wrap-safe). */
 // local
 /** @param {ReadonlyMap<bigint, AcrRaft__RaftLogEntry>} m @param {bigint} from @param {bigint} to @param {readonly AcrRaft__RaftLogEntry[]} acc @returns {readonly AcrRaft__RaftLogEntry[]} */
 function acr_raft__logRange(m, from, to, acc) {
   if ((to < from)) {
     return acc;
   } else {
-    const entry = al_map_get_or(m, to, null);
-    return acr_raft__logRange(m, from, al_wrap((to - 1n)), ((entry === null) ? acc : cons(entry, acc)));
+    const e = al_map_get_or(m, to, null);
+    const acc1 = ((e === null) ? acc : cons(e, acc));
+    if ((to === from)) {
+      return acc1;
+    } else {
+      return acr_raft__logRange(m, from, al_wrap((to - 1n)), acc1);
+    }
   }
 }
 
 /** Return every retained entry of a replica as a chronological list (tests and inspection). */
 /** @param {AcrRaft__RaftNodeState} st @returns {readonly AcrRaft__RaftLogEntry[]} */
 function acr_raft__raftLogEntries(st) {
-  return acr_raft__logRange(acr_raft__raftnodestateLog(st), al_wrap((acr_raft__raftnodestateSnapshotIndex(st) + 1n)), acr_raft__raftnodestateLastIndex(st), null);
+  const snap = acr_raft__raftnodestateSnapshotIndex(st);
+  const last = acr_raft__raftnodestateLastIndex(st);
+  if ((last <= snap)) {
+    return null;
+  } else {
+    return acr_raft__logRange(acr_raft__raftnodestateLog(st), al_wrap((snap + 1n)), last, null);
+  }
 }
 
-/** Copy retained entries in [from, to] into a fresh indexed map (faster than dropping a large prefix). */
+/** Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1). */
 // local
 /** @param {ReadonlyMap<bigint, AcrRaft__RaftLogEntry>} src @param {bigint} from @param {bigint} to @param {ReadonlyMap<bigint, AcrRaft__RaftLogEntry>} acc @returns {ReadonlyMap<bigint, AcrRaft__RaftLogEntry>} */
 function acr_raft__logCopyRange(src, from, to, acc) {
   if ((from > to)) {
     return acc;
   } else {
-    return acr_raft__logCopyRange(src, al_wrap((from + 1n)), to, (src.has(from) ? mapPut(acc, from, (src.get(from) ?? null)) : acc));
+    const acc1 = (src.has(from) ? mapPut(acc, from, (src.get(from) ?? null)) : acc);
+    if ((from === to)) {
+      return acc1;
+    } else {
+      return acr_raft__logCopyRange(src, al_wrap((from + 1n)), to, acc1);
+    }
   }
 }
 
-/** Remove every entry with index in [from, to] from the indexed log. */
+/** Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1). */
 // local
 /** @param {ReadonlyMap<bigint, AcrRaft__RaftLogEntry>} m @param {bigint} from @param {bigint} to @returns {ReadonlyMap<bigint, AcrRaft__RaftLogEntry>} */
 function acr_raft__logDropRange(m, from, to) {
   if ((from > to)) {
     return m;
   } else {
-    return acr_raft__logDropRange((m.has(from) ? mapDel(m, from) : m), al_wrap((from + 1n)), to);
+    const m1 = (m.has(from) ? mapDel(m, from) : m);
+    if ((from === to)) {
+      return m1;
+    } else {
+      return acr_raft__logDropRange(m1, al_wrap((from + 1n)), to);
+    }
   }
 }
 
@@ -675,10 +696,16 @@ function acr_raft__raftApplyCommitted(st) {
   return head(acr_raft__applyCollect(st, null, null));
 }
 
-/** Evaluate RequestVote without effects, enforcing term, single-vote, and log freshness rules. */
+/** Evaluate RequestVote without effects, enforcing term, single-vote, bounds, and log freshness rules. */
 /** @param {AcrRaft__RaftNodeState} st @param {bigint} candidate @param {bigint} term @param {bigint} lastTerm @param {bigint} lastIndex @returns {[AcrRaft__RaftNodeState, boolean]} */
 function acr_raft__raftRequestVote(st, candidate, term, lastTerm, lastIndex) {
-  if ((term < acr_raft__raftnodestateTerm(st))) {
+  if (((term < acr_raft__raftnodestateTerm(st)) ||
+    (term < 0n) ||
+    (term >= 1152921504606846974n) ||
+    (candidate < 0n) ||
+    (lastTerm < 0n) ||
+    (lastIndex < 0n) ||
+    (lastIndex >= 1152921504606846974n))) {
     return cons(st, null);
   } else {
     const st1 = acr_raft__stepDownIfHigher(st, term);
@@ -718,19 +745,23 @@ function acr_raft__raftHandleVoteReply(st, replyTerm, granted) {
   }
 }
 
-/** Append a client command at last-index + 1 in the leader's current term (O(log n)). */
+/** Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe). */
 /** @param {AcrRaft__RaftNodeState} st @param {AcrRaft__RaftCommand} cmd @returns {AcrRaft__RaftNodeState} */
 function acr_raft__raftClientAppend(st, cmd) {
-  const idx = al_wrap((acr_raft__raftnodestateLastIndex(st) + 1n));
-  const id = acr_raft__raftnodestateId(st);
-  const st1 = acr_raft__stAppend(st, acr_raft__makeRaftlogentry(acr_raft__raftnodestateTerm(st), idx, cmd));
-  return acr_raft__raftnodestateWithMatchIndex(
-    acr_raft__raftnodestateWithNextIndex(
-      st1,
-      mapPut(acr_raft__raftnodestateNextIndex(st1), id, al_wrap((idx + 1n)))
-    ),
-    mapPut(acr_raft__raftnodestateMatchIndex(st1), id, idx)
-  );
+  if ((acr_raft__raftnodestateLastIndex(st) >= 1152921504606846974n)) {
+    return st;
+  } else {
+    const idx = al_wrap((acr_raft__raftnodestateLastIndex(st) + 1n));
+    const id = acr_raft__raftnodestateId(st);
+    const st1 = acr_raft__stAppend(st, acr_raft__makeRaftlogentry(acr_raft__raftnodestateTerm(st), idx, cmd));
+    return acr_raft__raftnodestateWithMatchIndex(
+      acr_raft__raftnodestateWithNextIndex(
+        st1,
+        mapPut(acr_raft__raftnodestateNextIndex(st1), id, al_wrap((idx + 1n)))
+      ),
+      mapPut(acr_raft__raftnodestateMatchIndex(st1), id, idx)
+    );
+  }
 }
 
 /**
@@ -755,7 +786,7 @@ function acr_raft__mergeContiguous(st, entries, expectedIndex, rpcTerm) {
     const e = head(entries);
     const i = acr_raft__raftlogentryIndex(e);
     const et = acr_raft__raftlogentryTerm(e);
-    if (((!(i === expectedIndex)) || (et < 0n))) {
+    if (((!(i === expectedIndex)) || (et < 0n) || (expectedIndex >= 1152921504606846974n))) {
       return null;
     } else {
       const snap = acr_raft__raftnodestateSnapshotIndex(st);
@@ -792,11 +823,14 @@ function acr_raft__mergeContiguous(st, entries, expectedIndex, rpcTerm) {
  */
 /** @param {AcrRaft__RaftNodeState} st @param {bigint} term @param {bigint} prevIndex @param {bigint} prevTerm @param {readonly AcrRaft__RaftLogEntry[]} entries @param {bigint} leaderCommit @returns {[AcrRaft__RaftNodeState, boolean]} */
 function acr_raft__raftAppendEntries(st, term, prevIndex, prevTerm, entries, leaderCommit) {
-  if ((term < acr_raft__raftnodestateTerm(st))) {
+  if (((term < acr_raft__raftnodestateTerm(st)) || (term >= 1152921504606846974n))) {
     return cons(st, null);
   } else {
     const st1 = acr_raft__becomeFollower(acr_raft__stepDownIfHigher(st, term));
-    if (((prevIndex < 0n) || (prevTerm < 0n) || (prevIndex > acr_raft__raftnodestateLastIndex(st1)))) {
+    if (((prevIndex < 0n) ||
+      (prevIndex >= 1152921504606846974n) ||
+      (prevTerm < 0n) ||
+      (prevIndex > acr_raft__raftnodestateLastIndex(st1)))) {
       return cons(st1, null);
     } else if (((prevIndex >= acr_raft__raftnodestateSnapshotIndex(st1)) &&
       (!(acr_raft__raftTermAt(st1, prevIndex) === prevTerm)))) {
@@ -844,7 +878,9 @@ function acr_raft__raftHandleAppendReply(st, peer, replyTerm, success, matchIdx,
 /** @param {AcrRaft__RaftNodeState} st @param {bigint} term @param {bigint} lastIncludedIndex @param {bigint} lastIncludedTerm @param {ReadonlyMap<string, string>} snapKv @returns {[AcrRaft__RaftNodeState, boolean]} */
 function acr_raft__raftInstallSnapshot(st, term, lastIncludedIndex, lastIncludedTerm, snapKv) {
   if (((term < acr_raft__raftnodestateTerm(st)) ||
+    (term >= 1152921504606846974n) ||
     (lastIncludedIndex <= 0n) ||
+    (lastIncludedIndex >= 1152921504606846974n) ||
     (lastIncludedTerm < 0n))) {
     return cons(st, null);
   } else {
@@ -1440,7 +1476,7 @@ function acr_raft__appendReplyVoters(st, peer, replyTerm, success, matchIdx, vs)
   } else {
     const oldNext = al_map_get_or(acr_raft__raftnodestateNextIndex(st), peer, al_wrap((acr_raft__raftnodestateLastIndex(st) + 1n)));
     const floor = al_wrap((al_map_get_or(acr_raft__raftnodestateMatchIndex(st), peer, 0n) + 1n));
-    const hinted = al_wrap((matchIdx + 1n));
+    const hinted = ((matchIdx < 0n) ? 1n : ((matchIdx >= 1152921504606846974n) ? 1152921504606846975n : al_wrap((matchIdx + 1n))));
     const dec = ((hinted < al_wrap((oldNext - 1n))) ? hinted : al_wrap((oldNext - 1n)));
     const next = ((dec > floor) ? dec : floor);
     return acr_raft__raftnodestateWithNextIndex(

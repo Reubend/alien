@@ -674,12 +674,18 @@ pub mod acr_raft_store {
     }
 
     /// Drop entries in [idx, hi] from log map directly when the span is small relative to |m|.
+    /// Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
     // local
     fn drop_after_dense(m: HashMap<i64, WalEntry>, idx: i64, hi: i64) -> HashMap<i64, WalEntry> {
         if (idx > hi) {
             m
         } else {
-            drop_after_dense((if m.contains_key(idx) { map_del(m, idx) } else { m }), al_wrap((idx + 1)), hi)
+            let m1 = (if m.contains_key(idx) { map_del(m, idx) } else { m });
+            if (idx == hi) {
+                m1
+            } else {
+                drop_after_dense(m1, al_wrap((idx + 1)), hi)
+            }
         }
     }
 
@@ -688,7 +694,7 @@ pub mod acr_raft_store {
     fn drop_after(m: HashMap<i64, WalEntry>, keep: i64, hi: i64) -> HashMap<i64, WalEntry> {
         if (hi <= keep) {
             m
-        } else if (al_wrap((hi - keep)) <= m.len()) {
+        } else if ((keep >= 0) && (al_wrap((hi - keep)) <= m.len())) {
             drop_after_dense(m, al_wrap((keep + 1)), hi)
         } else {
             drop_after_keys(map_keys(m), m, keep)
@@ -1027,12 +1033,18 @@ pub mod acr_raft_store {
     }
 
     /// Collect chronological WalEntry list for dense contiguous indices in [idx, hi] without sorting.
+    /// Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
     // local
     fn collect_post_snap_dense(m: HashMap<i64, WalEntry>, idx: i64, hi: i64, acc: Vec<WalEntry>) -> Vec<WalEntry> {
         if (idx > hi) {
             reverse(acc)
         } else {
-            collect_post_snap_dense(m, al_wrap((idx + 1)), hi, (if m.contains_key(idx) { cons(m.get(idx), acc) } else { acc }))
+            let acc1 = (if m.contains_key(idx) { cons(m.get(idx), acc) } else { acc });
+            if (idx == hi) {
+                reverse(acc1)
+            } else {
+                collect_post_snap_dense(m, al_wrap((idx + 1)), hi, acc1)
+            }
         }
     }
 
@@ -1041,7 +1053,7 @@ pub mod acr_raft_store {
     fn collect_post_snap(m: HashMap<i64, WalEntry>, snap_idx: i64, hi: i64) -> Vec<WalEntry> {
         if ((hi <= snap_idx) || (m.len() == 0)) {
             None
-        } else if (al_wrap((hi - snap_idx)) <= al_wrap((2 * m.len()))) {
+        } else if ((snap_idx >= 0) && (al_wrap((hi - snap_idx)) <= al_wrap((2 * m.len())))) {
             collect_post_snap_dense(m, al_wrap((snap_idx + 1)), hi, None)
         } else {
             collect_by_keys(m, sort_i64s(post_snap_keys(map_keys(m), snap_idx, None)), None)

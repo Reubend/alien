@@ -607,11 +607,17 @@ object AcrRaftStore {
     }
 
     // Drop entries in [idx, hi] from log map directly when the span is small relative to |m|.
+    // Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
     private fun dropAfterDense(m: Map<Long, WalEntry>, idx: Long, hi: Long): Map<Long, WalEntry> {
         if (idx > hi) {
             return m
         } else {
-            return dropAfterDense(if (m.containsKey(idx)) (m - idx) else m, idx + 1L, hi)
+            val m1 = if (m.containsKey(idx)) (m - idx) else m
+            if (idx == hi) {
+                return m1
+            } else {
+                return dropAfterDense(m1, idx + 1L, hi)
+            }
         }
     }
 
@@ -621,7 +627,7 @@ object AcrRaftStore {
             hi <= keep -> {
                 return m
             }
-            (hi - keep) <= m.size -> {
+            (keep >= 0L && (hi - keep) <= m.size) -> {
                 return dropAfterDense(m, keep + 1L, hi)
             }
             else -> {
@@ -992,11 +998,17 @@ object AcrRaftStore {
     }
 
     // Collect chronological WalEntry list for dense contiguous indices in [idx, hi] without sorting.
+    // Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
     private fun collectPostSnapDense(m: Map<Long, WalEntry>, idx: Long, hi: Long, acc: List<WalEntry>): List<WalEntry> {
         if (idx > hi) {
             return reverse(acc)
         } else {
-            return collectPostSnapDense(m, idx + 1L, hi, if (m.containsKey(idx)) Pair(m[idx], acc) else acc)
+            val acc1 = if (m.containsKey(idx)) Pair(m[idx], acc) else acc
+            if (idx == hi) {
+                return reverse(acc1)
+            } else {
+                return collectPostSnapDense(m, idx + 1L, hi, acc1)
+            }
         }
     }
 
@@ -1006,7 +1018,7 @@ object AcrRaftStore {
             (hi <= snapIdx || m.size == 0L) -> {
                 return null
             }
-            (hi - snapIdx) <= (2L * m.size) -> {
+            (snapIdx >= 0L && (hi - snapIdx) <= (2L * m.size)) -> {
                 return collectPostSnapDense(m, snapIdx + 1L, hi, null)
             }
             else -> {

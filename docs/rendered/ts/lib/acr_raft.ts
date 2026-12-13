@@ -354,39 +354,60 @@ export namespace acr_raft {
     return al_wrap((raftnodestateLastIndex(st) - raftnodestateSnapshotIndex(st)));
   }
 
-  /** Collect retained entries with indices in [from, to] into a chronological list. */
+  /** Collect retained entries with indices in [from, to] into a chronological list (wrap-safe). */
   // local
   function logRange(m: ReadonlyMap<bigint, RaftLogEntry>, from: bigint, to: bigint, acc: readonly RaftLogEntry[]): readonly RaftLogEntry[] {
     if ((to < from)) {
       return acc;
     } else {
-      const entry = al_map_get_or(m, to, null);
-      return logRange(m, from, al_wrap((to - 1n)), ((entry === null) ? acc : cons(entry, acc)));
+      const e = al_map_get_or(m, to, null);
+      const acc1 = ((e === null) ? acc : cons(e, acc));
+      if ((to === from)) {
+        return acc1;
+      } else {
+        return logRange(m, from, al_wrap((to - 1n)), acc1);
+      }
     }
   }
 
   /** Return every retained entry of a replica as a chronological list (tests and inspection). */
   export function raftLogEntries(st: RaftNodeState): readonly RaftLogEntry[] {
-    return logRange(raftnodestateLog(st), al_wrap((raftnodestateSnapshotIndex(st) + 1n)), raftnodestateLastIndex(st), null);
+    const snap = raftnodestateSnapshotIndex(st);
+    const last = raftnodestateLastIndex(st);
+    if ((last <= snap)) {
+      return null;
+    } else {
+      return logRange(raftnodestateLog(st), al_wrap((snap + 1n)), last, null);
+    }
   }
 
-  /** Copy retained entries in [from, to] into a fresh indexed map (faster than dropping a large prefix). */
+  /** Copy retained entries in [from, to] into a fresh indexed map (wrap-safe at 2^60 - 1). */
   // local
   function logCopyRange(src: ReadonlyMap<bigint, RaftLogEntry>, from: bigint, to: bigint, acc: ReadonlyMap<bigint, RaftLogEntry>): ReadonlyMap<bigint, RaftLogEntry> {
     if ((from > to)) {
       return acc;
     } else {
-      return logCopyRange(src, al_wrap((from + 1n)), to, (src.has(from) ? mapPut(acc, from, (src.get(from) ?? null)) : acc));
+      const acc1 = (src.has(from) ? mapPut(acc, from, (src.get(from) ?? null)) : acc);
+      if ((from === to)) {
+        return acc1;
+      } else {
+        return logCopyRange(src, al_wrap((from + 1n)), to, acc1);
+      }
     }
   }
 
-  /** Remove every entry with index in [from, to] from the indexed log. */
+  /** Remove every entry with index in [from, to] from the indexed log (wrap-safe at 2^60 - 1). */
   // local
   function logDropRange(m: ReadonlyMap<bigint, RaftLogEntry>, from: bigint, to: bigint): ReadonlyMap<bigint, RaftLogEntry> {
     if ((from > to)) {
       return m;
     } else {
-      return logDropRange((m.has(from) ? mapDel(m, from) : m), al_wrap((from + 1n)), to);
+      const m1 = (m.has(from) ? mapDel(m, from) : m);
+      if ((from === to)) {
+        return m1;
+      } else {
+        return logDropRange(m1, al_wrap((from + 1n)), to);
+      }
     }
   }
 
@@ -577,9 +598,15 @@ export namespace acr_raft {
     return head(applyCollect(st, null, null));
   }
 
-  /** Evaluate RequestVote without effects, enforcing term, single-vote, and log freshness rules. */
+  /** Evaluate RequestVote without effects, enforcing term, single-vote, bounds, and log freshness rules. */
   export function raftRequestVote(st: RaftNodeState, candidate: bigint, term: bigint, lastTerm: bigint, lastIndex: bigint): [RaftNodeState, boolean] {
-    if ((term < raftnodestateTerm(st))) {
+    if (((term < raftnodestateTerm(st)) ||
+      (term < 0n) ||
+      (term >= 1152921504606846974n) ||
+      (candidate < 0n) ||
+      (lastTerm < 0n) ||
+      (lastIndex < 0n) ||
+      (lastIndex >= 1152921504606846974n))) {
       return cons(st, null);
     } else {
       const st1 = stepDownIfHigher(st, term);
@@ -615,15 +642,19 @@ export namespace acr_raft {
     }
   }
 
-  /** Append a client command at last-index + 1 in the leader's current term (O(log n)). */
+  /** Append a client command at last-index + 1 in the leader's current term (O(log n), wrap-safe). */
   export function raftClientAppend(st: RaftNodeState, cmd: RaftCommand): RaftNodeState {
-    const idx = al_wrap((raftnodestateLastIndex(st) + 1n));
-    const id = raftnodestateId(st);
-    const st1 = stAppend(st, makeRaftlogentry(raftnodestateTerm(st), idx, cmd));
-    return raftnodestateWithMatchIndex(
-      raftnodestateWithNextIndex(st1, mapPut(raftnodestateNextIndex(st1), id, al_wrap((idx + 1n)))),
-      mapPut(raftnodestateMatchIndex(st1), id, idx)
-    );
+    if ((raftnodestateLastIndex(st) >= 1152921504606846974n)) {
+      return st;
+    } else {
+      const idx = al_wrap((raftnodestateLastIndex(st) + 1n));
+      const id = raftnodestateId(st);
+      const st1 = stAppend(st, makeRaftlogentry(raftnodestateTerm(st), idx, cmd));
+      return raftnodestateWithMatchIndex(
+        raftnodestateWithNextIndex(st1, mapPut(raftnodestateNextIndex(st1), id, al_wrap((idx + 1n)))),
+        mapPut(raftnodestateMatchIndex(st1), id, idx)
+      );
+    }
   }
 
   /**
@@ -646,7 +677,7 @@ export namespace acr_raft {
       const e = head(entries);
       const i = raftlogentryIndex(e);
       const et = raftlogentryTerm(e);
-      if (((!(i === expectedIndex)) || (et < 0n))) {
+      if (((!(i === expectedIndex)) || (et < 0n) || (expectedIndex >= 1152921504606846974n))) {
         return null;
       } else {
         const snap = raftnodestateSnapshotIndex(st);
@@ -682,11 +713,14 @@ export namespace acr_raft {
    * truncation, and a monotonic commit-index bounded by the last new entry, then apply.
    */
   export function raftAppendEntries(st: RaftNodeState, term: bigint, prevIndex: bigint, prevTerm: bigint, entries: readonly RaftLogEntry[], leaderCommit: bigint): [RaftNodeState, boolean] {
-    if ((term < raftnodestateTerm(st))) {
+    if (((term < raftnodestateTerm(st)) || (term >= 1152921504606846974n))) {
       return cons(st, null);
     } else {
       const st1 = becomeFollower(stepDownIfHigher(st, term));
-      if (((prevIndex < 0n) || (prevTerm < 0n) || (prevIndex > raftnodestateLastIndex(st1)))) {
+      if (((prevIndex < 0n) ||
+        (prevIndex >= 1152921504606846974n) ||
+        (prevTerm < 0n) ||
+        (prevIndex > raftnodestateLastIndex(st1)))) {
         return cons(st1, null);
       } else if (((prevIndex >= raftnodestateSnapshotIndex(st1)) && (!(raftTermAt(st1, prevIndex) === prevTerm)))) {
         return cons(st1, null);
@@ -722,7 +756,11 @@ export namespace acr_raft {
    * retain the log suffix only when the snapshot's last entry matches the local log.
    */
   export function raftInstallSnapshot(st: RaftNodeState, term: bigint, lastIncludedIndex: bigint, lastIncludedTerm: bigint, snapKv: ReadonlyMap<string, string>): [RaftNodeState, boolean] {
-    if (((term < raftnodestateTerm(st)) || (lastIncludedIndex <= 0n) || (lastIncludedTerm < 0n))) {
+    if (((term < raftnodestateTerm(st)) ||
+      (term >= 1152921504606846974n) ||
+      (lastIncludedIndex <= 0n) ||
+      (lastIncludedIndex >= 1152921504606846974n) ||
+      (lastIncludedTerm < 0n))) {
       return cons(st, null);
     } else {
       const st1 = becomeFollower(stepDownIfHigher(st, term));
@@ -1274,7 +1312,7 @@ export namespace acr_raft {
     } else {
       const oldNext = al_map_get_or(raftnodestateNextIndex(st), peer, al_wrap((raftnodestateLastIndex(st) + 1n)));
       const floor = al_wrap((al_map_get_or(raftnodestateMatchIndex(st), peer, 0n) + 1n));
-      const hinted = al_wrap((matchIdx + 1n));
+      const hinted = ((matchIdx < 0n) ? 1n : ((matchIdx >= 1152921504606846974n) ? 1152921504606846975n : al_wrap((matchIdx + 1n))));
       const dec = ((hinted < al_wrap((oldNext - 1n))) ? hinted : al_wrap((oldNext - 1n)));
       const next = ((dec > floor) ? dec : floor);
       return raftnodestateWithNextIndex(st, mapPut(raftnodestateNextIndex(st), peer, ((next > 1n) ? next : 1n)));

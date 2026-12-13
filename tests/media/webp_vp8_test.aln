@@ -508,9 +508,10 @@
                        (sp4 (i64-vec-ref s4 0)))
                   (check (and (fx= (car r1) 5)
                               (fx= (car r2) 0) (fx= (bd/booldec-pos (cdr r2)) 2)
-                              (fx= (car r3) 0) (fx= (car r4) 0) (fx= (bd/booldec-pos (cdr r4)) 2)
+                              ;; bool-get-signed / bool-st-signed! match libwebp VP8GetSignedValue (VP8GetBit(128) -> rng=128, bit=1, pos=1).
+                              (fx= (car r3) 0) (fx= (car r4) 1) (fx= (bd/booldec-pos (cdr r4)) 1)
                               (fx= sv1 5) (fx= sr1 256) (fx= sv2 0) (fx= sp2 2)
-                              (fx= sv4 0) (fx= sp4 2))
+                              (fx= sv4 1) (fx= sp4 1))
                          "VP8GetSigned range==255 0x40 0x00 prob=129 libwebp parity")))))
          ;; Subsequent bit roundtrip after a real leading bit (so range < 255 before sign, matching VP8 streams).
          (enc (be-finish (be-put (be-put (be-put (be-put (be-new) 0 145) 0 128) 1 129) 1 255)))
@@ -1115,6 +1116,37 @@
                                 "VP8 16383x1 working bytes 500000 reject")))))
     (fx+ f-mf (fx+ f-pc (fx+ f-mb f-wb)))))
 
+;; Group 11: Wave 38 libwebp conformance regressions (trailing RIFF metadata chunks, bits<0 row handoff, VP8GetSignedValue).
+(def- test-w38-conformance () -> i64 (!io)
+  (let* ((p0-sk (be-finish (encode-mb-dc16 (encode-p0-hdr 0 0 0 0 0 0 10 0 0 0 0 0 1 128) t 1 128)))
+         (vp8-4x4 (mk-vp8-frame 4 4 p0-sk (bytes-u32 0)))
+         ;; Simple VP8 with trailing IART + odd-length ICMT RIFF metadata chunks (matches libwebp-test-data) + truncated reject!
+         (w-base (riff-webp (riff-chunk "VP8 " vp8-4x4)))
+         (w-trail (riff-webp (cat (riff-chunk "VP8 " vp8-4x4)
+                                  (cat (riff-chunk "IART" "test") (riff-chunk "ICMT" "odd")))))
+         (w-trunc (riff-webp (cat (riff-chunk "VP8 " vp8-4x4) "IART\x10\x00\x00\x00xx")))
+         ;; Simple VP8L with trailing ICMT metadata chunk + truncated reject!
+         (vp8l-2x2 (solid-vp8l-payload 2 2 10 20 30 255))
+         (wl-trail (riff-webp (cat (riff-chunk "VP8L" vp8l-2x2) (riff-chunk "ICMT" "ok"))))
+         (wl-trunc (riff-webp (cat (riff-chunk "VP8L" vp8l-2x2) "ICMT\x08\x00\x00\x00ab")))
+         ;; VP8GetSignedValue (bool-st-signed!) with range==255 & bit==0 MUST normalize range to 128 (not 256!).
+         (norm (tbl/vp8-norm-shift))
+         (z8 (bytes-from-tvec (u8-vec-make 8 0) 0 8))
+         (st-sv (bd/bool-st-signed! z8 (i64-vec-set (i64-vec-set (bd/bool-st-make 0 8) 3 255) 4 0) 0 norm))
+         (f0 (check (fx= (i64-vec-ref st-sv 3) 128) "bool-st-signed! keeps range<=255 (128)"))
+         (f1 (check (match (webp/webp-decode w-base)
+                      ((res/Ok im0)
+                       (match (webp/webp-decode w-trail)
+                         ((res/Ok im1) (equal (img/image-bytes im0) (img/image-bytes im1)))
+                         ((res/Err _) nil)))
+                      ((res/Err _) nil)) "simple VP8 trailing IART+ICMT parity"))
+         (f2 (check (match (webp/webp-decode w-trunc) ((res/Err _) t) ((res/Ok _) nil)) "simple VP8 truncated trailing reject"))
+         (f3 (check (match (webp/webp-decode wl-trail)
+                      ((res/Ok im) (and (fx= (img/image-width im) 2) (fx= (u8-vec-ref (img/image-bytes im) 0) 10)))
+                      ((res/Err _) nil)) "simple VP8L trailing ICMT accept"))
+         (f4 (check (match (webp/webp-decode wl-trunc) ((res/Err _) t) ((res/Ok _) nil)) "simple VP8L truncated trailing reject")))
+    (fx+ f0 (fx+ f1 (fx+ f2 (fx+ f3 f4))))))
+
 ;; Shared test driver for both presubmit (n=2,000) and full (n=100,000) tiers.
 (def- run-suite ((n-mut i64)) -> str (!io)
   (let ((fails (fx+ (test-bool-and-geom)
@@ -1125,7 +1157,8 @@
                                         (fx+ (test-budget-rejections)
                                              (fx+ (test-seg-and-features)
                                                   (fx+ (test-anim-h1-and-512)
-                                                       (fx+ (test-prealloc-and-alph-adj) (test-trackb-hardening))))))))))))
+                                                       (fx+ (test-prealloc-and-alph-adj)
+                                                            (fx+ (test-trackb-hardening) (test-w38-conformance)))))))))))))
     (if (fx= fails 0)
       (cat "MEDIA_WEBP_VP8_OK n=" (str n-mut) " transcript=" (run-mutants n-mut))
       (error (cat "MEDIA_WEBP_VP8_FAIL count=" (str fails))))))

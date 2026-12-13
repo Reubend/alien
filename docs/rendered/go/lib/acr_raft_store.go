@@ -932,16 +932,18 @@ func dropAfterKeys(ks []int64, m map[int64]WalEntry, keep int64) map[int64]WalEn
 }
 
 // Drop entries in [idx, hi] from log map directly when the span is small relative to |m|.
+// Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
 // local
 func dropAfterDense(m map[int64]WalEntry, idx int64, hi int64) map[int64]WalEntry {
 	if (idx > hi) {
 		return m
 	} else {
-		return dropAfterDense(
-			func() any { if alHas(m, idx) { return alDel(m, idx) }; return m }(),
-			alWrap((idx + 1)),
-			hi,
-		)
+		m1 := func() any { if alHas(m, idx) { return alDel(m, idx) }; return m }()
+		if (idx == hi) {
+			return m1
+		} else {
+			return dropAfterDense(m1, alWrap((idx + 1)), hi)
+		}
 	}
 }
 
@@ -950,7 +952,7 @@ func dropAfterDense(m map[int64]WalEntry, idx int64, hi int64) map[int64]WalEntr
 func dropAfter(m map[int64]WalEntry, keep int64, hi int64) map[int64]WalEntry {
 	if (hi <= keep) {
 		return m
-	} else if (alWrap((hi - keep)) <= alLen(m)) {
+	} else if ((keep >= 0) && (alWrap((hi - keep)) <= alLen(m))) {
 		return dropAfterDense(m, alWrap((keep + 1)), hi)
 	} else {
 		return dropAfterKeys(mapKeys(m), m, keep)
@@ -1321,17 +1323,18 @@ func collectByKeys(m map[int64]WalEntry, ks []int64, acc []WalEntry) []WalEntry 
 }
 
 // Collect chronological WalEntry list for dense contiguous indices in [idx, hi] without sorting.
+// Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
 // local
 func collectPostSnapDense(m map[int64]WalEntry, idx int64, hi int64, acc []WalEntry) []WalEntry {
 	if (idx > hi) {
 		return reverse(acc)
 	} else {
-		return collectPostSnapDense(
-			m,
-			alWrap((idx + 1)),
-			hi,
-			func() any { if alHas(m, idx) { return alCons(m[idx], acc) }; return acc }(),
-		)
+		acc1 := func() any { if alHas(m, idx) { return alCons(m[idx], acc) }; return acc }()
+		if (idx == hi) {
+			return reverse(acc1)
+		} else {
+			return collectPostSnapDense(m, alWrap((idx + 1)), hi, acc1)
+		}
 	}
 }
 
@@ -1340,7 +1343,7 @@ func collectPostSnapDense(m map[int64]WalEntry, idx int64, hi int64, acc []WalEn
 func collectPostSnap(m map[int64]WalEntry, snapIdx int64, hi int64) []WalEntry {
 	if ((hi <= snapIdx) || (alLen(m) == 0)) {
 		return nil
-	} else if (alWrap((hi - snapIdx)) <= alWrap((2 * alLen(m)))) {
+	} else if ((snapIdx >= 0) && (alWrap((hi - snapIdx)) <= alWrap((2 * alLen(m))))) {
 		return collectPostSnapDense(m, alWrap((snapIdx + 1)), hi, nil)
 	} else {
 		return collectByKeys(m, sortI64s(postSnapKeys(mapKeys(m), snapIdx, nil)), nil)

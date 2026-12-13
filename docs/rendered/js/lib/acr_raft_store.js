@@ -762,14 +762,22 @@ function acr_raft_store__dropAfterKeys(ks, m, keep) {
   }
 }
 
-/** Drop entries in [idx, hi] from log map directly when the span is small relative to |m|. */
+/**
+ * Drop entries in [idx, hi] from log map directly when the span is small relative to |m|.
+ * Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
+ */
 // local
 /** @param {ReadonlyMap<bigint, AcrRaftStore__WalEntry>} m @param {bigint} idx @param {bigint} hi @returns {ReadonlyMap<bigint, AcrRaftStore__WalEntry>} */
 function acr_raft_store__dropAfterDense(m, idx, hi) {
   if ((idx > hi)) {
     return m;
   } else {
-    return acr_raft_store__dropAfterDense((m.has(idx) ? mapDel(m, idx) : m), al_wrap((idx + 1n)), hi);
+    const m1 = (m.has(idx) ? mapDel(m, idx) : m);
+    if ((idx === hi)) {
+      return m1;
+    } else {
+      return acr_raft_store__dropAfterDense(m1, al_wrap((idx + 1n)), hi);
+    }
   }
 }
 
@@ -779,7 +787,7 @@ function acr_raft_store__dropAfterDense(m, idx, hi) {
 function acr_raft_store__dropAfter(m, keep, hi) {
   if ((hi <= keep)) {
     return m;
-  } else if ((al_wrap((hi - keep)) <= al_len(m))) {
+  } else if (((keep >= 0n) && (al_wrap((hi - keep)) <= al_len(m)))) {
     return acr_raft_store__dropAfterDense(m, al_wrap((keep + 1n)), hi);
   } else {
     return acr_raft_store__dropAfterKeys(mapKeys(m), m, keep);
@@ -1149,14 +1157,22 @@ function acr_raft_store__collectByKeys(m, ks, acc) {
   }
 }
 
-/** Collect chronological WalEntry list for dense contiguous indices in [idx, hi] without sorting. */
+/**
+ * Collect chronological WalEntry list for dense contiguous indices in [idx, hi] without sorting.
+ * Guard idx == hi before incrementing so hi = 2^60 - 1 cannot wrap idx to -2^60.
+ */
 // local
 /** @param {ReadonlyMap<bigint, AcrRaftStore__WalEntry>} m @param {bigint} idx @param {bigint} hi @param {readonly AcrRaftStore__WalEntry[]} acc @returns {readonly AcrRaftStore__WalEntry[]} */
 function acr_raft_store__collectPostSnapDense(m, idx, hi, acc) {
   if ((idx > hi)) {
     return reverse(acc);
   } else {
-    return acr_raft_store__collectPostSnapDense(m, al_wrap((idx + 1n)), hi, (m.has(idx) ? cons((m.get(idx) ?? null), acc) : acc));
+    const acc1 = (m.has(idx) ? cons((m.get(idx) ?? null), acc) : acc);
+    if ((idx === hi)) {
+      return reverse(acc1);
+    } else {
+      return acr_raft_store__collectPostSnapDense(m, al_wrap((idx + 1n)), hi, acc1);
+    }
   }
 }
 
@@ -1166,7 +1182,7 @@ function acr_raft_store__collectPostSnapDense(m, idx, hi, acc) {
 function acr_raft_store__collectPostSnap(m, snapIdx, hi) {
   if (((hi <= snapIdx) || (al_len(m) === 0n))) {
     return null;
-  } else if ((al_wrap((hi - snapIdx)) <= al_wrap((2n * al_len(m))))) {
+  } else if (((snapIdx >= 0n) && (al_wrap((hi - snapIdx)) <= al_wrap((2n * al_len(m)))))) {
     return acr_raft_store__collectPostSnapDense(m, al_wrap((snapIdx + 1n)), hi, null);
   } else {
     return acr_raft_store__collectByKeys(m, acr_raft_store__sortI64s(acr_raft_store__postSnapKeys(mapKeys(m), snapIdx, null)), null);
