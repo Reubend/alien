@@ -2182,6 +2182,7 @@ def xa_air_opt_l_sl_tail_loop_fn(fn, lcands):
     blks = xa_air_fn_blocks(fn)
     nb = al_len(blks)
     if ((not al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "loop-opt"))) or
+        al_truthy(xa_air_ipa_top_init_p(fn)) or
         (not mapp(xa_air_fn_valtbl(fn))) or
         (not mapp(xa_air_fn_blkidx(fn))) or
         (nb > 56) or

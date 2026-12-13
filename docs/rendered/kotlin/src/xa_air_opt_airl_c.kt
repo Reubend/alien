@@ -2595,6 +2595,7 @@ private fun xaAirOptLSlTailLoopFn(fn: Any?, lcands: Any?): Any? {
     val blks = xaAirFnBlocks(fn)
     val nb = blks.size
     if (!((xaAirVHasAttrP(xaAirFnAttrs(fn), "loop-opt")) != null) ||
+        xaAirIpaTopInitP(fn) != null ||
         !mapp(xaAirFnValtbl(fn)) ||
         !mapp(xaAirFnBlkidx(fn)) ||
         nb > 56L ||

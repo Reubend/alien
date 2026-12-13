@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 211 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 213 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -7586,6 +7586,91 @@ func xaAirOptLvFrBcast(scs any, vty any, lp any, fx any, am any, smap any, ms an
 				fx,
 			)
 			return xaAirOptLvFrBcast(alTail(scs), vty, lp, fx, am, alPut(smap, alStr(sc), alHead(vb)), alTail(vb))
+		}
+	}
+}
+
+// Finds the unique non-IV header parameter index modified on the latch edge of `lp`, or -1.
+// local
+func xaAirOptLvBeqSelAidx(hps any, j int64, ivIdx int64, largs any, found int64) int64 {
+	if (hps == nil) {
+		return found
+	} else if ((j == ivIdx) || alEqual(alHead(largs), []any{alSym("var"), nth(0, alHead(hps))})) {
+		return xaAirOptLvBeqSelAidx(alTail(hps), alWrap((j + 1)), ivIdx, alTail(largs), found)
+	} else if (found >= 0) {
+		return -1
+	} else {
+		return xaAirOptLvBeqSelAidx(alTail(hps), alWrap((j + 1)), ivIdx, alTail(largs), j)
+	}
+}
+
+// Recognizes a 2-block if-converted (`l.select`) byte-equal-count loop: returns `#(src tgt tagged-cmp off loff acc-idx acc-val)` or nil.
+func xaAirOptLvMatchBeqSel(lp any, iv any, fx any, tblk any, tterm any) any {
+	hps := xaAirBlkParams(alVecRef(alVecRef(fx, 0), alVecRef(lp, 0)))
+	aidx := func() any {
+		if ((!(tblk == nil)) &&
+			alTruthy(xaAirOptLvPureBlkP(tblk)) &&
+			(!(tterm == nil)) &&
+			alEqual(xaAirOptLicmOpstr(xaAirTermOp(tterm)), "jump") &&
+			alEqual(xaAirOptLvMemCounts(xaAirBlkInsts(tblk), 0, alLen(xaAirBlkInsts(tblk)), 0, 0), alCons(1, 0))) {
+			return xaAirOptLvBeqSelAidx(hps, 0, alVecRef(iv, 0), alVecRef(lp, 6), -1)
+		} else {
+			return -1
+		}
+	}()
+	if (aidx < 0) {
+		return nil
+	} else {
+		hp := nth(aidx, hps)
+		anm := nth(0, hp)
+		aty := nth(1, hp)
+		aval := alEqual(aty, "val")
+		la := nth(aidx, alVecRef(lp, 6))
+		sa := func() any { if alEqual(xaAirOptLoopDefOp(la, fx), "l.select") { return xaAirOptLoopDefArgs(la, fx) }; return nil }()
+		cop := func() any { if (pairp(sa) && (xaListLen(sa) == 3)) { return xaAirOptLoopDefOp(nth(0, sa), fx) }; return "" }()
+		inc := func() any {
+			if (alEqual(cop, "l.eq") && alEqual(nth(2, sa), []any{alSym("var"), anm})) {
+				return nth(1, sa)
+			} else if (alEqual(cop, "l.ne") && alEqual(nth(1, sa), []any{alSym("var"), anm})) {
+				return nth(2, sa)
+			} else {
+				return nil
+			}
+		}()
+		eqa := func() any { if (inc == nil) { return nil }; return xaAirOptLoopDefArgs(nth(0, sa), fx) }()
+		ok2 := (pairp(eqa) && (xaListLen(eqa) == 2))
+		b0 := func() any { if alTruthy(ok2) { return xaAirOptLvByteOp(nth(0, eqa), "u8-vec", 11, lp, iv, fx) }; return nil }()
+		b1 := func() any { if (alTruthy(ok2) && (b0 == nil)) { return xaAirOptLvByteOp(nth(0, eqa), "string", 14, lp, iv, fx) }; return nil }()
+		b2 := func() any { if (alTruthy(ok2) && (b0 == nil) && (b1 == nil)) { return xaAirOptLvByteOp(nth(1, eqa), "u8-vec", 11, lp, iv, fx) }; return nil }()
+		b3 := func() any { if (alTruthy(ok2) && (b0 == nil) && (b1 == nil) && (b2 == nil)) { return xaAirOptLvByteOp(nth(1, eqa), "string", 14, lp, iv, fx) }; return nil }()
+		bt := func() any {
+			if (!(b0 == nil)) {
+				return b0
+			} else if (!(b1 == nil)) {
+				return b1
+			} else if (!(b2 == nil)) {
+				return b2
+			} else {
+				return b3
+			}
+		}()
+		strP := ((!(b1 == nil)) || (!(b3 == nil)))
+		tgt := func() any { if ((!(b0 == nil)) || (!(b1 == nil))) { return nth(1, eqa) }; return nth(0, eqa) }()
+		if ((!(bt == nil)) &&
+			alTruthy(xaAirOptLoopInvI64P(tgt, lp, fx)) &&
+			(alEqual(aty, "i64") || (alTruthy(aval) && alTruthy(xaAirOptLoopFixParamP(anm, lp, fx)))) &&
+			alEqual(xaAirOptLoopPlainStep(inc, anm, aval, fx), func() any { if alTruthy(aval) { return 8 }; return 1 }())) {
+			return []any{
+				alHead(bt),
+				tgt,
+				alTail(bt),
+				func() any { if alTruthy(strP) { return 14 }; return 11 }(),
+				func() any { if alTruthy(strP) { return 6 }; return 3 }(),
+				aidx,
+				aval,
+			}
+		} else {
+			return nil
 		}
 	}
 }

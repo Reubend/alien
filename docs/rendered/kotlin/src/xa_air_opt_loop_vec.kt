@@ -634,79 +634,85 @@ fun xaAirOptLvMatchBeq(lp: Any?, iv: Any?, fx: Any?): Any? {
     val tblk = if (numberp(tbid)) blocks[tbid.toInt()] else null
     val tterm = if (tblk == null) null else xaAirBlkTerm(tblk)
     val targs = if (tterm == null) null else xaAirTermArgs(tterm)
-    if (!(xaListLen(bids) == 4L &&
-        tblk != null &&
-        xaAirOptLvPureBlkP(tblk) != null &&
-        xaAirOptLvMemCounts(xaAirBlkInsts(tblk), 0L, xaAirBlkInsts(tblk).size, 0L, 0L) == Pair(1L, 0L) &&
-        tterm != null &&
-        xaAirOptLicmOpstr(xaAirTermOp(tterm)) == "br" &&
-        xaListLen(targs) == 3L &&
-        xaAirOptLoopDefOp(nth(0L, targs), fx) == "l.eq")) {
-        return null
-    } else {
-        val eqa = xaAirOptLoopDefArgs(nth(0L, targs), fx)
-        val b0 = xaAirOptLvByteOp(nth(0L, eqa), "u8-vec", 11L, lp, iv, fx)
-        val b1 = if (b0 == null) xaAirOptLvByteOp(nth(0L, eqa), "string", 14L, lp, iv, fx) else null
-        val b2 = if (b0 == null && b1 == null) xaAirOptLvByteOp(nth(1L, eqa), "u8-vec", 11L, lp, iv, fx) else null
-        val b3 = if (b0 == null && b1 == null && b2 == null) xaAirOptLvByteOp(nth(1L, eqa), "string", 14L, lp, iv, fx) else null
-        val bt = run {
-            when {
-                b0 != null -> {
-                    b0
-                }
-                b1 != null -> {
-                    b1
-                }
-                b2 != null -> {
-                    b2
-                }
-                else -> {
-                    b3
+    when {
+        (xaListLen(bids) == 2L && numberp(tbid) && tbid == lp[3]) -> {
+            return xaAirOptLvMatchBeqSel(lp, iv, fx, tblk, tterm)
+        }
+        !(xaListLen(bids) == 4L &&
+            tblk != null &&
+            xaAirOptLvPureBlkP(tblk) != null &&
+            xaAirOptLvMemCounts(xaAirBlkInsts(tblk), 0L, xaAirBlkInsts(tblk).size, 0L, 0L) == Pair(1L, 0L) &&
+            tterm != null &&
+            xaAirOptLicmOpstr(xaAirTermOp(tterm)) == "br" &&
+            xaListLen(targs) == 3L &&
+            xaAirOptLoopDefOp(nth(0L, targs), fx) == "l.eq") -> {
+            return null
+        }
+        else -> {
+            val eqa = xaAirOptLoopDefArgs(nth(0L, targs), fx)
+            val b0 = xaAirOptLvByteOp(nth(0L, eqa), "u8-vec", 11L, lp, iv, fx)
+            val b1 = if (b0 == null) xaAirOptLvByteOp(nth(0L, eqa), "string", 14L, lp, iv, fx) else null
+            val b2 = if (b0 == null && b1 == null) xaAirOptLvByteOp(nth(1L, eqa), "u8-vec", 11L, lp, iv, fx) else null
+            val b3 = if (b0 == null && b1 == null && b2 == null) xaAirOptLvByteOp(nth(1L, eqa), "string", 14L, lp, iv, fx) else null
+            val bt = run {
+                when {
+                    b0 != null -> {
+                        b0
+                    }
+                    b1 != null -> {
+                        b1
+                    }
+                    b2 != null -> {
+                        b2
+                    }
+                    else -> {
+                        b3
+                    }
                 }
             }
-        }
-        val strP = (b1 != null || b3 != null)
-        val tgt = if (b0 != null || b1 != null) nth(1L, eqa) else nth(0L, eqa)
-        val inm = nth(1L, nth(1L, targs))
-        val jnm = nth(1L, nth(2L, targs))
-        val jargs = nth(2L, nth(2L, targs))
-        val ibid = blkidx[inm]
-        val jbid = blkidx[jnm]
-        val jblk = if (numberp(jbid)) blocks[jbid.toInt()] else null
-        val jps = if (jblk == null) null else xaAirBlkParams(jblk)
-        val hps = xaAirBlkParams(blocks[lp[0].toInt()])
-        if (!(bt != null &&
-            (xaAirOptLoopInvI64P(tgt, lp, fx)) != null &&
-            numberp(ibid) &&
-            numberp(jbid) &&
-            jbid == lp[3] &&
-            xaListLen(jps) == 1L &&
-            xaAirBlkInsts(jblk).size == 0L &&
-            xaListLen(jargs) == 1L &&
-            xaAirOptLicmVarP(jargs.first) != null)) {
-            return null
-        } else {
-            val anm = nth(1L, jargs.first)
-            val aidx = xaAirOptLoopParamIdx(hps, anm, 0L)
-            val aty = if (aidx >= 0L) nth(1L, nth(aidx, hps)) else null
-            val aval = aty == "val"
-            if (aidx >= 0L &&
-                !(aidx == iv[0]) &&
-                (aty == "i64" || (aval != null && (xaAirOptLoopFixParamP(anm, lp, fx)) != null)) &&
-                nth(aidx, lp[6]) == listOf("var", nth(0L, jps.first)) &&
-                (xaAirOptLvOtherInvP(hps, 0L, iv[0], listOf(aidx), lp, fx)) != null &&
-                (xaAirOptLvBeqIncP(blocks[ibid.toInt()], jnm, anm, aval, fx)) != null) {
-                return listOf(
-                    bt.first,
-                    tgt,
-                    bt.second,
-                    if (strP != null) 14L else 11L,
-                    if (strP != null) 6L else 3L,
-                    aidx,
-                    aval
-                )
-            } else {
+            val strP = (b1 != null || b3 != null)
+            val tgt = if (b0 != null || b1 != null) nth(1L, eqa) else nth(0L, eqa)
+            val inm = nth(1L, nth(1L, targs))
+            val jnm = nth(1L, nth(2L, targs))
+            val jargs = nth(2L, nth(2L, targs))
+            val ibid = blkidx[inm]
+            val jbid = blkidx[jnm]
+            val jblk = if (numberp(jbid)) blocks[jbid.toInt()] else null
+            val jps = if (jblk == null) null else xaAirBlkParams(jblk)
+            val hps = xaAirBlkParams(blocks[lp[0].toInt()])
+            if (!(bt != null &&
+                (xaAirOptLoopInvI64P(tgt, lp, fx)) != null &&
+                numberp(ibid) &&
+                numberp(jbid) &&
+                jbid == lp[3] &&
+                xaListLen(jps) == 1L &&
+                xaAirBlkInsts(jblk).size == 0L &&
+                xaListLen(jargs) == 1L &&
+                xaAirOptLicmVarP(jargs.first) != null)) {
                 return null
+            } else {
+                val anm = nth(1L, jargs.first)
+                val aidx = xaAirOptLoopParamIdx(hps, anm, 0L)
+                val aty = if (aidx >= 0L) nth(1L, nth(aidx, hps)) else null
+                val aval = aty == "val"
+                if (aidx >= 0L &&
+                    !(aidx == iv[0]) &&
+                    (aty == "i64" || (aval != null && (xaAirOptLoopFixParamP(anm, lp, fx)) != null)) &&
+                    nth(aidx, lp[6]) == listOf("var", nth(0L, jps.first)) &&
+                    (xaAirOptLvOtherInvP(hps, 0L, iv[0], listOf(aidx), lp, fx)) != null &&
+                    (xaAirOptLvBeqIncP(blocks[ibid.toInt()], jnm, anm, aval, fx)) != null) {
+                    return listOf(
+                        bt.first,
+                        tgt,
+                        bt.second,
+                        if (strP != null) 14L else 11L,
+                        if (strP != null) 6L else 3L,
+                        aidx,
+                        aval
+                    )
+                } else {
+                    return null
+                }
             }
         }
     }

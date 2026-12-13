@@ -840,7 +840,9 @@ func xaAirOptLvMatchBeq(lp any, iv any, fx any) any {
 	tblk := func() any { if numberp(tbid) { return alVecRef(blocks, tbid) }; return nil }()
 	tterm := func() any { if (tblk == nil) { return nil }; return xaAirBlkTerm(tblk) }()
 	targs := func() any { if (tterm == nil) { return nil }; return xaAirTermArgs(tterm) }()
-	if (!((xaListLen(bids) == 4) &&
+	if ((xaListLen(bids) == 2) && numberp(tbid) && (tbid == alVecRef(lp, 3))) {
+		return xaAirOptLvMatchBeqSel(lp, iv, fx, tblk, tterm)
+	} else if (!((xaListLen(bids) == 4) &&
 		(!(tblk == nil)) &&
 		alTruthy(xaAirOptLvPureBlkP(tblk)) &&
 		alEqual(xaAirOptLvMemCounts(xaAirBlkInsts(tblk), 0, alLen(xaAirBlkInsts(tblk)), 0, 0), alCons(1, 0)) &&

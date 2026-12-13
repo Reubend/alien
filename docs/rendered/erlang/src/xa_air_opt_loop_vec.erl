@@ -619,17 +619,18 @@ xa_air_opt_lv_match_beq(Lp, Iv, Fx) ->
         true -> nil;
         false -> xa_air_term_args(Tterm)
     end,
-    case (not ((xa_list_len(Bids) =:= 4) andalso
-        (not (Tblk =:= nil orelse Tblk =:= [])) andalso
-        al_truthy(xa_air_opt_lv_pure_blk_p(Tblk)) andalso
-        (xa_air_opt_lv_mem_counts(xa_air_blk_insts(Tblk), 0, al_len(xa_air_blk_insts(Tblk)), 0, 0) =:= al_cons(1, 0)) andalso
-        (not (Tterm =:= nil orelse Tterm =:= [])) andalso
-        (xa_air_opt_licm_opstr(xa_air_term_op(Tterm)) =:= "br") andalso
-        (xa_list_len(Targs) =:= 3) andalso
-        (xa_air_opt_loop_def_op(al_nth(0, Targs), Fx) =:= "l.eq"))) of
-        true -> nil;
-        false ->
-            Eqa = xa_air_opt_loop_def_args(al_nth(0, Targs), Fx),
+    case ((xa_list_len(Bids) =:= 2) andalso is_number(Tbid) andalso (Tbid =:= al_at(Lp, 3))) of
+        true -> xa_air_opt_lv_match_beq_sel(Lp, Iv, Fx, Tblk, Tterm);
+        false -> case (not ((xa_list_len(Bids) =:= 4) andalso
+            (not (Tblk =:= nil orelse Tblk =:= [])) andalso
+            al_truthy(xa_air_opt_lv_pure_blk_p(Tblk)) andalso
+            (xa_air_opt_lv_mem_counts(xa_air_blk_insts(Tblk), 0, al_len(xa_air_blk_insts(Tblk)), 0, 0) =:= al_cons(1, 0)) andalso
+            (not (Tterm =:= nil orelse Tterm =:= [])) andalso
+            (xa_air_opt_licm_opstr(xa_air_term_op(Tterm)) =:= "br") andalso
+            (xa_list_len(Targs) =:= 3) andalso
+            (xa_air_opt_loop_def_op(al_nth(0, Targs), Fx) =:= "l.eq"))) of
+            true -> nil;
+            false -> Eqa = xa_air_opt_loop_def_args(al_nth(0, Targs), Fx),
             B0 = xa_air_opt_lv_byte_op(al_nth(0, Eqa), "u8-vec", 11, Lp, Iv, Fx),
             B1 = case (B0 =:= nil orelse B0 =:= []) of
                 true -> xa_air_opt_lv_byte_op(al_nth(0, Eqa), "string", 14, Lp, Iv, Fx);
@@ -718,6 +719,7 @@ xa_air_opt_lv_match_beq(Lp, Iv, Fx) ->
                         false -> nil
                     end
             end
+        end
     end.
 
 %% Emits the 16-wide `v16i8` byte-equal-count loop in front of `lp`: returns `(new-fn . vhdr-name)` or nil.

@@ -2891,6 +2891,7 @@ xa_air_opt_l_sl_tail_loop_fn(Fn, Lcands) ->
     Blks = xa_air_fn_blocks(Fn),
     Nb = al_len(Blks),
     case ((not al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(Fn), "loop-opt"))) orelse
+        al_truthy(xa_air_ipa_top_init_p(Fn)) orelse
         (not is_map(xa_air_fn_valtbl(Fn))) orelse
         (not is_map(xa_air_fn_blkidx(Fn))) orelse
         (Nb > 56) orelse

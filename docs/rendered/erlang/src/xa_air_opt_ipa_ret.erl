@@ -4284,6 +4284,7 @@ xa_air_opt_ll_map_fns(Fns, Cands, Acc) ->
             Attrs = xa_air_fn_attrs(Fn),
             Blocks = xa_air_fn_blocks(Fn),
             Nfn = case (al_truthy(xa_air_opt_licm_tag_p(Attrs, "loop-opt")) andalso
+                (not al_truthy(xa_air_ipa_top_init_p(Fn))) andalso
                 (not al_truthy(xa_air_v_has_attr_p(Attrs, "wproof-body"))) andalso
                 (not al_truthy(xa_air_opt_has_handler_p(Blocks, 0, al_len(Blocks))))) of
                 true -> xa_air_opt_ll_fn_loop(Fn, Cands, 8, 140);

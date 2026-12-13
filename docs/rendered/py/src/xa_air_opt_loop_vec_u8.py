@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 211 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 213 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -5768,4 +5768,85 @@ def xa_air_opt_lv_fr_bcast(scs, vty, lp, fx, am, smap, ms):
         else:
             vb = xa_air_opt_loop_emit(tail(m), "lv_vs", vty, "v.broadcast", [[sym("imm-type"), vty], head(m)], fx)
             return xa_air_opt_lv_fr_bcast(tail(scs), vty, lp, fx, am, map_put(smap, str(sc), head(vb)), tail(vb))
+
+# Finds the unique non-IV header parameter index modified on the latch edge of `lp`, or -1.
+# local
+def xa_air_opt_lv_beq_sel_aidx(hps, j: int, iv_idx: int, largs, found: int) -> int:
+    if (hps is None):
+        return found
+    elif (al_num_eq(j, iv_idx) or al_equal(head(largs), [sym("var"), nth(0, head(hps))])):
+        return xa_air_opt_lv_beq_sel_aidx(tail(hps), al_wrap((j + 1)), iv_idx, tail(largs), found)
+    elif (found >= 0):
+        return -1
+    else:
+        return xa_air_opt_lv_beq_sel_aidx(tail(hps), al_wrap((j + 1)), iv_idx, tail(largs), j)
+
+# Recognizes a 2-block if-converted (`l.select`) byte-equal-count loop: returns `#(src tgt tagged-cmp off loff acc-idx acc-val)` or nil.
+def xa_air_opt_lv_match_beq_sel(lp, iv, fx, tblk, tterm):
+    hps = xa_air_blk_params(al_vec_ref(fx[0], lp[0]))
+    aidx = (
+        xa_air_opt_lv_beq_sel_aidx(hps, 0, iv[0], lp[6], -1)
+        if ((not (tblk is None)) and
+            al_truthy(xa_air_opt_lv_pure_blk_p(tblk)) and
+            (not (tterm is None)) and
+            al_equal(xa_air_opt_licm_opstr(xa_air_term_op(tterm)), "jump") and
+            al_equal(xa_air_opt_lv_mem_counts(xa_air_blk_insts(tblk), 0, al_len(xa_air_blk_insts(tblk)), 0, 0), cons(1, 0)))
+        else -1
+    )
+    if (aidx < 0):
+        return None
+    else:
+        hp = nth(aidx, hps)
+        anm = nth(0, hp)
+        aty = nth(1, hp)
+        aval = al_equal(aty, "val")
+        la = nth(aidx, lp[6])
+        sa = (
+            xa_air_opt_loop_def_args(la, fx)
+            if al_equal(xa_air_opt_loop_def_op(la, fx), "l.select")
+            else None
+        )
+        cop = (
+            xa_air_opt_loop_def_op(nth(0, sa), fx)
+            if (pairp(sa) and al_num_eq(xa_list_len(sa), 3))
+            else ""
+        )
+        inc = (nth(1, sa) if (al_equal(cop, "l.eq") and al_equal(nth(2, sa), [sym("var"), anm])) else (nth(2, sa) if (al_equal(cop, "l.ne") and al_equal(nth(1, sa), [sym("var"), anm])) else None))
+        eqa = (None if (inc is None) else xa_air_opt_loop_def_args(nth(0, sa), fx))
+        ok2 = (pairp(eqa) and al_bool(al_num_eq(xa_list_len(eqa), 2)))
+        b0 = (xa_air_opt_lv_byte_op(nth(0, eqa), "u8-vec", 11, lp, iv, fx) if al_truthy(ok2) else None)
+        b1 = (
+            xa_air_opt_lv_byte_op(nth(0, eqa), "string", 14, lp, iv, fx)
+            if (al_truthy(ok2) and (b0 is None))
+            else None
+        )
+        b2 = (
+            xa_air_opt_lv_byte_op(nth(1, eqa), "u8-vec", 11, lp, iv, fx)
+            if (al_truthy(ok2) and (b0 is None) and (b1 is None))
+            else None
+        )
+        b3 = (
+            xa_air_opt_lv_byte_op(nth(1, eqa), "string", 14, lp, iv, fx)
+            if (al_truthy(ok2) and (b0 is None) and (b1 is None) and (b2 is None))
+            else None
+        )
+        bt = (b0 if (not (b0 is None)) else (b1 if (not (b1 is None)) else (b2 if (not (b2 is None)) else b3)))
+        str_p = (al_bool((not (b1 is None))) or al_bool((not (b3 is None))))
+        tgt = (nth(1, eqa) if ((not (b0 is None)) or (not (b1 is None))) else nth(0, eqa))
+        if ((not (bt is None)) and
+            al_truthy(xa_air_opt_loop_inv_i64_p(tgt, lp, fx)) and
+            (al_equal(aty, "i64") or
+                (al_truthy(aval) and al_truthy(xa_air_opt_loop_fix_param_p(anm, lp, fx)))) and
+            al_equal(xa_air_opt_loop_plain_step(inc, anm, aval, fx), (8 if al_truthy(aval) else 1))):
+            return [
+                head(bt),
+                tgt,
+                tail(bt),
+                (14 if al_truthy(str_p) else 11),
+                (6 if al_truthy(str_p) else 3),
+                aidx,
+                aval
+            ]
+        else:
+            return None
 

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 211 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 213 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -6441,6 +6441,96 @@ pub fn xa_air_opt_lv_fr_bcast(scs: Val, vty: Val, lp: Val, fx: Val, am: Val, sma
                 fx
             );
             xa_air_opt_lv_fr_bcast(tail(scs), vty, lp, fx, am, map_put(smap, sc.to_string(), head(vb)), tail(vb))
+        }
+    }
+}
+
+/// Finds the unique non-IV header parameter index modified on the latch edge of `lp`, or -1.
+// local
+fn xa_air_opt_lv_beq_sel_aidx(hps: Val, j: i64, iv_idx: i64, largs: Val, found: i64) -> i64 {
+    if hps.is_none() {
+        found
+    } else if ((j == iv_idx) || (head(largs) == vec![sym("var"), nth(0, head(hps))])) {
+        xa_air_opt_lv_beq_sel_aidx(tail(hps), al_wrap((j + 1)), iv_idx, tail(largs), found)
+    } else if (found >= 0) {
+        -1
+    } else {
+        xa_air_opt_lv_beq_sel_aidx(tail(hps), al_wrap((j + 1)), iv_idx, tail(largs), j)
+    }
+}
+
+/// Recognizes a 2-block if-converted (`l.select`) byte-equal-count loop: returns `#(src tgt tagged-cmp off loff acc-idx acc-val)` or nil.
+pub fn xa_air_opt_lv_match_beq_sel(lp: Val, iv: Val, fx: Val, tblk: Val, tterm: Val) -> Val {
+    let hps = xa_air_blk_params(al_vec_ref(fx[0], lp[0]));
+    let aidx = if ((!tblk.is_none()) &&
+            al_truthy(&(xa_air_opt_lv_pure_blk_p(tblk))) &&
+            (!tterm.is_none()) &&
+            (xa_air_opt_licm_opstr(xa_air_term_op(tterm)) == "jump") &&
+            (xa_air_opt_lv_mem_counts(xa_air_blk_insts(tblk), 0, xa_air_blk_insts(tblk).len(), 0, 0) == cons(1, 0))) {
+        xa_air_opt_lv_beq_sel_aidx(hps, 0, iv[0], lp[6], -1)
+    } else {
+        -1
+    };
+    if (aidx < 0) {
+        None
+    } else {
+        let hp = nth(aidx, hps);
+        let anm = nth(0, hp);
+        let aty = nth(1, hp);
+        let aval = (aty == "val");
+        let la = nth(aidx, lp[6]);
+        let sa = if (xa_air_opt_loop_def_op(la, fx) == "l.select") {
+            xa_air_opt_loop_def_args(la, fx)
+        } else {
+            None
+        };
+        let cop = if (pairp(sa) && (xa_list_len(sa) == 3)) {
+            xa_air_opt_loop_def_op(nth(0, sa), fx)
+        } else {
+            ""
+        };
+        let inc = (if ((cop == "l.eq") && (nth(2, sa) == vec![sym("var"), anm])) { nth(1, sa) } else { (if ((cop == "l.ne") && (nth(1, sa) == vec![sym("var"), anm])) { nth(2, sa) } else { None }) });
+        let eqa = (if inc.is_none() { None } else { xa_air_opt_loop_def_args(nth(0, sa), fx) });
+        let ok2 = (pairp(eqa) && (xa_list_len(eqa) == 2));
+        let b0 = if al_truthy(&(ok2)) {
+            xa_air_opt_lv_byte_op(nth(0, eqa), "u8-vec", 11, lp, iv, fx)
+        } else {
+            None
+        };
+        let b1 = if (al_truthy(&(ok2)) && b0.is_none()) {
+            xa_air_opt_lv_byte_op(nth(0, eqa), "string", 14, lp, iv, fx)
+        } else {
+            None
+        };
+        let b2 = if (al_truthy(&(ok2)) && b0.is_none() && b1.is_none()) {
+            xa_air_opt_lv_byte_op(nth(1, eqa), "u8-vec", 11, lp, iv, fx)
+        } else {
+            None
+        };
+        let b3 = if (al_truthy(&(ok2)) && b0.is_none() && b1.is_none() && b2.is_none()) {
+            xa_air_opt_lv_byte_op(nth(1, eqa), "string", 14, lp, iv, fx)
+        } else {
+            None
+        };
+        let bt = (if (!b0.is_none()) { b0 } else { (if (!b1.is_none()) { b1 } else { (if (!b2.is_none()) { b2 } else { b3 }) }) });
+        let str_p = ((!b1.is_none()) || (!b3.is_none()));
+        let tgt = (if ((!b0.is_none()) || (!b1.is_none())) { nth(1, eqa) } else { nth(0, eqa) });
+        if ((!bt.is_none()) &&
+            al_truthy(&(xa_air_opt_loop_inv_i64_p(tgt, lp, fx))) &&
+            ((aty == "i64") ||
+                (al_truthy(&(aval)) && al_truthy(&(xa_air_opt_loop_fix_param_p(anm, lp, fx))))) &&
+            (xa_air_opt_loop_plain_step(inc, anm, aval, fx) == (if al_truthy(&(aval)) { 8 } else { 1 }))) {
+            vec![
+                head(bt),
+                tgt,
+                tail(bt),
+                (if al_truthy(&(str_p)) { 14 } else { 11 }),
+                (if al_truthy(&(str_p)) { 6 } else { 3 }),
+                aidx,
+                aval
+            ]
+        } else {
+            None
         }
     }
 }

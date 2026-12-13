@@ -2513,6 +2513,7 @@ function xaAirOptLSlTailLoopFn(fn: unknown, lcands: unknown): unknown {
   const blks = xaAirFnBlocks(fn);
   const nb = al_len(blks);
   if (((!(al_truthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "loop-opt")))) ||
+    al_truthy(xaAirIpaTopInitP(fn)) ||
     (!mapp(xaAirFnValtbl(fn))) ||
     (!mapp(xaAirFnBlkidx(fn))) ||
     (nb > 56n) ||

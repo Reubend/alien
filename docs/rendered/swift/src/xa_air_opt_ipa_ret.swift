@@ -3494,6 +3494,7 @@ func xaAirOptLlMapFns(_ fns: Any?, _ cands: Any?, _ acc: Any?) -> Any? {
         let blocks = xaAirFnBlocks(fn)
         let nfn = ({
             if ((xaAirOptLicmTagP(attrs, "loop-opt")) != nil &&
+                !(xaAirIpaTopInitP(fn) != nil) &&
                 !((xaAirVHasAttrP(attrs, "wproof-body")) != nil) &&
                 !((xaAirOptHasHandlerP(blocks, 0, Int64(blocks.count))) != nil)) {
                 return xaAirOptLlFnLoop(fn, cands, 8, 140)

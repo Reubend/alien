@@ -692,7 +692,9 @@ function xaAirOptLvMatchBeq(lp, iv, fx) {
   const tblk = (numberp(tbid) ? al_vec_ref(blocks, tbid) : null);
   const tterm = ((tblk === null) ? null : xaAirBlkTerm(tblk));
   const targs = ((tterm === null) ? null : xaAirTermArgs(tterm));
-  if ((!((xaListLen(bids) === 4n) &&
+  if (((xaListLen(bids) === 2n) && numberp(tbid) && (tbid === al_vec_ref(lp, 3n)))) {
+    return xaAirOptLvMatchBeqSel(lp, iv, fx, tblk, tterm);
+  } else if ((!((xaListLen(bids) === 4n) &&
     (!(tblk === null)) &&
     al_truthy(xaAirOptLvPureBlkP(tblk)) &&
     al_equal(xaAirOptLvMemCounts(xaAirBlkInsts(tblk), 0n, al_len(xaAirBlkInsts(tblk)), 0n, 0n), cons(1n, 0n)) &&

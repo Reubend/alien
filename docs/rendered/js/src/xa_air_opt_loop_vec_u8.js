@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 211 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 213 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -6376,6 +6376,76 @@ function xaAirOptLvFrBcast(scs, vty, lp, fx, am, smap, ms) {
     } else {
       const vb = xaAirOptLoopEmit(tail(m), "lv_vs", vty, "v.broadcast", [[sym("imm-type"), vty], head(m)], fx);
       return xaAirOptLvFrBcast(tail(scs), vty, lp, fx, am, mapPut(smap, al_str(sc), head(vb)), tail(vb));
+    }
+  }
+}
+
+/** Finds the unique non-IV header parameter index modified on the latch edge of `lp`, or -1. */
+// local
+/** @param {bigint} j @param {bigint} ivIdx @param {bigint} found @returns {bigint} */
+function xaAirOptLvBeqSelAidx(hps, j, ivIdx, largs, found) {
+  if ((hps === null)) {
+    return found;
+  } else if (((j === ivIdx) || al_equal(head(largs), [sym("var"), nth(0n, head(hps))]))) {
+    return xaAirOptLvBeqSelAidx(tail(hps), al_wrap((j + 1n)), ivIdx, tail(largs), found);
+  } else if ((found >= 0n)) {
+    return -1n;
+  } else {
+    return xaAirOptLvBeqSelAidx(tail(hps), al_wrap((j + 1n)), ivIdx, tail(largs), j);
+  }
+}
+
+/** Recognizes a 2-block if-converted (`l.select`) byte-equal-count loop: returns `#(src tgt tagged-cmp off loff acc-idx acc-val)` or nil. */
+function xaAirOptLvMatchBeqSel(lp, iv, fx, tblk, tterm) {
+  const hps = xaAirBlkParams(al_vec_ref(al_vec_ref(fx, 0n), al_vec_ref(lp, 0n)));
+  const aidx = (
+    ((!(tblk === null)) &&
+      al_truthy(xaAirOptLvPureBlkP(tblk)) &&
+      (!(tterm === null)) &&
+      al_equal(xaAirOptLicmOpstr(xaAirTermOp(tterm)), "jump") &&
+      al_equal(xaAirOptLvMemCounts(xaAirBlkInsts(tblk), 0n, al_len(xaAirBlkInsts(tblk)), 0n, 0n), cons(1n, 0n)))
+      ? xaAirOptLvBeqSelAidx(hps, 0n, al_vec_ref(iv, 0n), al_vec_ref(lp, 6n), -1n)
+      : -1n
+  );
+  if ((aidx < 0n)) {
+    return null;
+  } else {
+    const hp = nth(aidx, hps);
+    const anm = nth(0n, hp);
+    const aty = nth(1n, hp);
+    const aval = al_equal(aty, "val");
+    const la = nth(aidx, al_vec_ref(lp, 6n));
+    const sa = (al_equal(xaAirOptLoopDefOp(la, fx), "l.select") ? xaAirOptLoopDefArgs(la, fx) : null);
+    const cop = ((pairp(sa) && (xaListLen(sa) === 3n)) ? xaAirOptLoopDefOp(nth(0n, sa), fx) : "");
+    const inc = ((al_equal(cop, "l.eq") && al_equal(nth(2n, sa), [sym("var"), anm])) ? nth(1n, sa) : ((al_equal(cop, "l.ne") && al_equal(nth(1n, sa), [sym("var"), anm])) ? nth(2n, sa) : null));
+    const eqa = ((inc === null) ? null : xaAirOptLoopDefArgs(nth(0n, sa), fx));
+    const ok2 = (pairp(eqa) && al_bool((xaListLen(eqa) === 2n)));
+    const b0 = (al_truthy(ok2) ? xaAirOptLvByteOp(nth(0n, eqa), "u8-vec", 11n, lp, iv, fx) : null);
+    const b1 = (
+      (al_truthy(ok2) && (b0 === null))
+        ? xaAirOptLvByteOp(nth(0n, eqa), "string", 14n, lp, iv, fx)
+        : null
+    );
+    const b2 = (
+      (al_truthy(ok2) && (b0 === null) && (b1 === null))
+        ? xaAirOptLvByteOp(nth(1n, eqa), "u8-vec", 11n, lp, iv, fx)
+        : null
+    );
+    const b3 = (
+      (al_truthy(ok2) && (b0 === null) && (b1 === null) && (b2 === null))
+        ? xaAirOptLvByteOp(nth(1n, eqa), "string", 14n, lp, iv, fx)
+        : null
+    );
+    const bt = ((!(b0 === null)) ? b0 : ((!(b1 === null)) ? b1 : ((!(b2 === null)) ? b2 : b3)));
+    const strP = (al_bool((!(b1 === null))) || al_bool((!(b3 === null))));
+    const tgt = (((!(b0 === null)) || (!(b1 === null))) ? nth(1n, eqa) : nth(0n, eqa));
+    if (((!(bt === null)) &&
+      al_truthy(xaAirOptLoopInvI64P(tgt, lp, fx)) &&
+      (al_equal(aty, "i64") || (al_truthy(aval) && al_truthy(xaAirOptLoopFixParamP(anm, lp, fx)))) &&
+      al_equal(xaAirOptLoopPlainStep(inc, anm, aval, fx), (al_truthy(aval) ? 8n : 1n)))) {
+      return [head(bt), tgt, tail(bt), (al_truthy(strP) ? 14n : 11n), (al_truthy(strP) ? 6n : 3n), aidx, aval];
+    } else {
+      return null;
     }
   }
 }

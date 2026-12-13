@@ -661,7 +661,9 @@ pub fn xa_air_opt_lv_match_beq(lp: Val, iv: Val, fx: Val) -> Val {
     let tblk = (if numberp(tbid) { al_vec_ref(blocks, tbid) } else { None });
     let tterm = (if tblk.is_none() { None } else { xa_air_blk_term(tblk) });
     let targs = (if tterm.is_none() { None } else { xa_air_term_args(tterm) });
-    if (!((xa_list_len(bids) == 4) &&
+    if ((xa_list_len(bids) == 2) && numberp(tbid) && (tbid == lp[3])) {
+        xa_air_opt_lv_match_beq_sel(lp, iv, fx, tblk, tterm)
+    } else if (!((xa_list_len(bids) == 4) &&
         (!tblk.is_none()) &&
         al_truthy(&(xa_air_opt_lv_pure_blk_p(tblk))) &&
         (xa_air_opt_lv_mem_counts(xa_air_blk_insts(tblk), 0, xa_air_blk_insts(tblk).len(), 0, 0) == cons(1, 0)) &&

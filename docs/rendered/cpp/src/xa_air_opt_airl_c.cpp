@@ -3470,6 +3470,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto blks = xa_air_fn_blocks(fn);
   const auto nb = al_len(blks);
   if ((!(al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "loop-opt")))) ||
+    al_truthy(xa_air_ipa_top_init_p(fn)) ||
     (!al_is_map(xa_air_fn_valtbl(fn))) ||
     (!al_is_map(xa_air_fn_blkidx(fn))) ||
     (nb > int64_t{56}) ||

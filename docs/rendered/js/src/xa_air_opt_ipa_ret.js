@@ -3778,6 +3778,7 @@ function xaAirOptLlMapFns(fns, cands, acc) {
     const blocks = xaAirFnBlocks(fn);
     const nfn = (
       (al_truthy(xaAirOptLicmTagP(attrs, "loop-opt")) &&
+        (!al_truthy(xaAirIpaTopInitP(fn))) &&
         (!(al_truthy(xaAirVHasAttrP(attrs, "wproof-body")))) &&
         (!(al_truthy(xaAirOptHasHandlerP(blocks, 0n, al_len(blocks))))))
         ? xaAirOptLlFnLoop(fn, cands, 8n, 140n)

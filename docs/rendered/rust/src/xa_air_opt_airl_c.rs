@@ -2506,6 +2506,7 @@ fn xa_air_opt_l_sl_tail_loop_fn(fn_: Val, lcands: Val) -> Val {
     let blks = xa_air_fn_blocks(fn_);
     let nb = blks.len();
     if ((!(al_truthy(&(xa_air_v_has_attr_p(xa_air_fn_attrs(fn_), "loop-opt"))))) ||
+        al_truthy(&(xa_air_ipa_top_init_p(fn_))) ||
         (!mapp(xa_air_fn_valtbl(fn_))) ||
         (!mapp(xa_air_fn_blkidx(fn_))) ||
         (nb > 56) ||

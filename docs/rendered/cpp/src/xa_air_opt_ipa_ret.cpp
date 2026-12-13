@@ -5242,6 +5242,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto blocks = xa_air_fn_blocks(fn);
     const auto nfn = [&]() -> AlVal {
       if (al_truthy(xa_air_opt_licm_tag_p(attrs, "loop-opt")) &&
+        (!al_truthy(xa_air_ipa_top_init_p(fn))) &&
         (!(al_truthy(xa_air_v_has_attr_p(attrs, "wproof-body")))) &&
         (!(al_truthy(xa_air_opt_has_handler_p(blocks, int64_t{0}, al_len(blocks)))))) {
         return xa_air_opt_ll_fn_loop(fn, cands, int64_t{8}, int64_t{140});

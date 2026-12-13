@@ -3131,6 +3131,7 @@ def xa_air_opt_ll_map_fns(fns, cands, acc):
         nfn = (
             xa_air_opt_ll_fn_loop(fn, cands, 8, 140)
             if (al_truthy(xa_air_opt_licm_tag_p(attrs, "loop-opt")) and
+                (not al_truthy(xa_air_ipa_top_init_p(fn))) and
                 (not al_truthy(xa_air_v_has_attr_p(attrs, "wproof-body"))) and
                 (not al_truthy(xa_air_opt_has_handler_p(blocks, 0, al_len(blocks)))))
             else fn

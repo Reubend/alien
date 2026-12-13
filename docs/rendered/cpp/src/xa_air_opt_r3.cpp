@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 296 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 301 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -594,6 +594,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] int64_t xa_air_r3ml_scan_blks(std::vector<AlVal> blocks, int64_t b, int64_t nb, auto mode, int64_t acc);
 [[nodiscard]] int64_t xa_air_r3ml_scan_iv(std::vector<AlVal> iv, int64_t i, int64_t n, auto mode, int64_t acc);
 [[nodiscard]] AlVal xa_air_opt_r3_ml_loop_fn(auto fn);
+[[nodiscard]] AlVal xa_air_opt_r3_drop_dup_bce_fn(auto fn);
 
 // local
 [[nodiscard]] AlVal xa_air_r3u_const_fix(auto op, auto def_m, auto vt) {
@@ -2669,7 +2670,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto f1c0 = al_if((al_eq(f1b, f0) && al_eq(f1s, f1b)), [&]() { return f1s; }, [&]() { return xa_air_opt_l_fn_core(f1s); });
     const auto f1d = xa_air_opt_r3_dom_sar3_fn(f1c0);
     const auto f1c = xa_air_opt_r3_win_guard_fn(al_if(al_eq(f1b, f0), [&]() { return f1d; }, [&]() { return xa_air_opt_bw_fn(f1d); }));
-    const auto f2a = xa_air_opt_r3_wrap_cse_fn(xa_air_opt_r3_fold_i32_cmp_fn(xa_air_opt_r2_post_dom_fn(f1c)));
+    const auto f2a = xa_air_opt_r3_drop_dup_bce_fn(xa_air_opt_r3_wrap_cse_fn(xa_air_opt_r3_fold_i32_cmp_fn(xa_air_opt_r2_post_dom_fn(f1c))));
     const auto f2m = xa_air_opt_r3_pred_st_fwd_fn(f2a);
     const auto f2 = xa_air_opt_r3_dead_storex_fn(xa_air_opt_r2_memfwd_fn(xa_air_opt_r2_slp2_fn(f2m)));
     const auto f2u = xa_air_opt_r2_unswitch_leaf_fn(f2);
@@ -13606,6 +13607,219 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       if (al_truthy(did_bce) ||
         (xa_air_r3ml_scan_blks(ob, int64_t{0}, onb, al_sym("ult"), int64_t{0}) < xa_air_r3ml_scan_blks(blocks, int64_t{0}, nb, al_sym("ult"), int64_t{0})) ||
         (xa_air_r3ml_scan_blks(ob, int64_t{0}, onb, al_sym("shl3"), int64_t{0}) <= xa_air_r3ml_scan_blks(blocks, int64_t{0}, nb, al_sym("shl3"), int64_t{0}))) {
+        return out;
+      } else {
+        return fn;
+      }
+    }
+  }
+}
+
+/// Checks `iv[i..n)` for redundant-BCE collapse: `'slow` requires read-only pure non-trapping non-`l.ult` non-SIMD ops; `'fast` forbids `v.*` ops.
+// local
+[[nodiscard]] bool xa_air_r3db_iv_ok_p(std::vector<AlVal> iv, int64_t i, int64_t n, auto mode) {
+  if (i >= n) {
+    return true;
+  } else {
+    const auto ins = al_vec_ref(iv, i);
+    const auto op = al_str(xa_air_inst_op(ins));
+    if ((al_len(op) >= int64_t{2}) && al_equal(al_sub(op, int64_t{0}, int64_t{2}), "v.")) {
+      return false;
+    } else if (al_eq(mode, al_sym("fast"))) {
+      return xa_air_r3db_iv_ok_p(iv, al_fx_add(i, int64_t{1}), n, mode);
+    } else {
+      const auto info = xa_air_op_info(op);
+      if (al_is_null(info) ||
+        al_truthy(xa_air_v_any_call_op_p(op)) ||
+        al_equal(op, "l.ult") ||
+        (!((al_nth(int64_t{4}, info) & int64_t{510}) == int64_t{0})) ||
+        (!((al_nth(int64_t{5}, info) & int64_t{2031}) == int64_t{0}))) {
+        return false;
+      } else {
+        return xa_air_r3db_iv_ok_p(iv, al_fx_add(i, int64_t{1}), n, mode);
+      }
+    }
+  }
+}
+
+/// Pushes target block indices from terminator operand list `as` onto `wl`.
+// local
+[[nodiscard]] AlVal xa_air_r3db_targs(auto as, auto bi, auto wl) {
+  if (al_is_null(as)) {
+    return wl;
+  } else if (al_is_pair(al_head(as)) && al_eq(al_head(al_head(as)), al_sym("blk-ref"))) {
+    const auto ti = al_get(bi, al_nth(int64_t{1}, al_head(as)));
+    return xa_air_r3db_targs(
+      al_tail(as),
+      bi,
+      al_if(al_is_null(ti), [&]() { return wl; }, [&]() { return al_cons(ti, wl); })
+    );
+  } else if (al_is_pair(al_head(as)) && al_eq(al_head(al_head(as)), al_sym("sw-arm"))) {
+    return xa_air_r3db_targs(al_cons(al_nth(int64_t{2}, al_head(as)), al_tail(as)), bi, wl);
+  } else {
+    return xa_air_r3db_targs(al_tail(as), bi, wl);
+  }
+}
+
+/// Verifies every block reachable from `wl` satisfies `mode` (`'slow` forbids traps/calls/side-effects/`l.ult`/SIMD; `'fast` forbids SIMD).
+// local
+[[nodiscard]] bool xa_air_r3db_reach_ok_p(auto wl, auto seen, std::vector<AlVal> blocks, auto bi, auto mode) {
+  if (al_is_null(wl)) {
+    return true;
+  } else if (al_has(seen, al_head(wl))) {
+    return xa_air_r3db_reach_ok_p(al_tail(wl), seen, blocks, bi, mode);
+  } else {
+    const auto b = al_head(wl);
+    const auto blk = al_vec_ref(blocks, b);
+    const auto iv = xa_air_blk_insts(blk);
+    const auto tm = xa_air_blk_term(blk);
+    const auto top = al_if(al_is_null(tm), [&]() { return ""; }, [&]() { return al_str(xa_air_term_op(tm)); });
+    if (!(xa_air_r3db_iv_ok_p(iv, int64_t{0}, al_len(iv), mode))) {
+      return false;
+    } else if (al_equal(top, "jump") || al_equal(top, "br") || al_equal(top, "switch")) {
+      return xa_air_r3db_reach_ok_p(
+        xa_air_r3db_targs(xa_air_term_args(tm), bi, al_tail(wl)),
+        al_put(seen, b, true),
+        blocks,
+        bi,
+        mode
+      );
+    } else if (al_equal(top, "ret") ||
+      al_equal(top, "tailcall") ||
+      al_equal(top, "tailcall.u") ||
+      (al_eq(mode, al_sym("fast")) && (al_equal(top, "trap") || al_equal(top, "unreachable")))) {
+      return xa_air_r3db_reach_ok_p(al_tail(wl), al_put(seen, b, true), blocks, bi, mode);
+    } else {
+      return false;
+    }
+  }
+}
+
+/// Collapses redundant BCE-versioning dispatches whose slow fallback loop is already trap-free and `l.ult`-free.
+// local
+[[nodiscard]] AlVal xa_air_r3db_scan(std::vector<AlVal> blocks, int64_t d, int64_t nb, auto bi, auto acc, auto chg) {
+  if (d >= nb) {
+    return al_cons(al_if(al_truthy(chg), [&]() { return xa_air_list_to_vec(al_reverse(acc)); }, [&]() { return blocks; }), chg);
+  } else {
+    const auto blk = al_vec_ref(blocks, d);
+    const auto tm = xa_air_blk_term(blk);
+    const auto tas = al_if(al_is_null(tm), [&]() { return nullptr; }, [&]() { return xa_air_term_args(tm); });
+    const auto r1 = [&]() -> AlVal {
+      if ((!al_is_null(tm)) &&
+        al_equal(al_str(xa_air_term_op(tm)), "br") &&
+        (xa_list_len(tas) == int64_t{3}) &&
+        al_is_null(xa_air_term_attrs(tm))) {
+        return al_nth(int64_t{1}, tas);
+      } else {
+        return nullptr;
+      }
+    }();
+    const auto r2 = al_if(al_is_null(r1), [&]() { return nullptr; }, [&]() { return al_nth(int64_t{2}, tas); });
+    const auto si = al_if((al_is_pair(r1) && al_eq(al_head(r1), al_sym("blk-ref"))), [&]() { return al_get(bi, al_nth(int64_t{1}, r1)); }, [&]() { return nullptr; });
+    const auto ti = [&]() -> AlVal {
+      if (al_is_pair(r2) &&
+        al_eq(al_head(r2), al_sym("blk-ref")) &&
+        al_is_null(al_nth(int64_t{2}, r2))) {
+        return al_get(bi, al_nth(int64_t{1}, r2));
+      } else {
+        return nullptr;
+      }
+    }();
+    const auto tb = al_if(((!al_is_null(si)) && (!al_is_null(ti)) && (!(ti == d)) && (!(si == d)) && (!(ti == si))), [&]() { return al_vec_ref(blocks, ti); }, [&]() { return nullptr; });
+    const auto ttm = [&]() -> AlVal {
+      if ((!al_is_null(tb)) &&
+        al_is_null(xa_air_blk_params(tb)) &&
+        (!(al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(tb), "lv-wdisp")))) &&
+        xa_air_r3db_iv_ok_p(
+          xa_air_blk_insts(tb),
+          int64_t{0},
+          al_len(xa_air_blk_insts(tb)),
+          al_sym("slow")
+        )) {
+        return xa_air_blk_term(tb);
+      } else {
+        return nullptr;
+      }
+    }();
+    const auto ttas = [&]() -> AlVal {
+      if ((!al_is_null(ttm)) &&
+        al_equal(al_str(xa_air_term_op(ttm)), "br") &&
+        (xa_list_len(xa_air_term_args(ttm)) == int64_t{3}) &&
+        al_is_null(xa_air_term_attrs(ttm))) {
+        return xa_air_term_args(ttm);
+      } else {
+        return nullptr;
+      }
+    }();
+    const auto fr = al_if(al_is_null(ttas), [&]() { return nullptr; }, [&]() { return al_nth(int64_t{1}, ttas); });
+    const auto sr2 = al_if(al_is_null(ttas), [&]() { return nullptr; }, [&]() { return al_nth(int64_t{2}, ttas); });
+    const auto fi = [&]() -> AlVal {
+      if (al_is_pair(fr) &&
+        al_eq(al_head(fr), al_sym("blk-ref")) &&
+        al_is_pair(sr2) &&
+        al_eq(al_head(sr2), al_sym("blk-ref")) &&
+        al_equal(al_nth(int64_t{1}, sr2), al_nth(int64_t{1}, r1)) &&
+        al_equal(al_nth(int64_t{2}, sr2), al_nth(int64_t{2}, r1)) &&
+        al_equal(al_nth(int64_t{2}, fr), al_nth(int64_t{2}, r1))) {
+        return al_get(bi, al_nth(int64_t{1}, fr));
+      } else {
+        return nullptr;
+      }
+    }();
+    const auto fb = al_if(((!al_is_null(fi)) && (!(fi == si)) && (!(fi == ti)) && (!(fi == d))), [&]() { return al_vec_ref(blocks, fi); }, [&]() { return nullptr; });
+    const auto hit = al_and(
+      (!al_is_null(fb)),
+      [&]() -> AlVal {
+        return al_and(
+          xa_air_v_has_attr_p(xa_air_blk_attrs(fb), "lv-bce-fh"),
+          [&]() -> AlVal {
+            return ((!(al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(fb), "lv-wfh")))) &&
+              xa_air_r3db_reach_ok_p(al_list(si), AlMap{}, blocks, bi, al_sym("slow")) &&
+              xa_air_r3db_reach_ok_p(al_list(fi), AlMap{}, blocks, bi, al_sym("fast")));
+          }
+        );
+      }
+    );
+    const auto nbk = [&]() -> AlVal {
+      if (al_truthy(hit)) {
+        return xa_air_mk_blk(
+          d,
+          xa_air_blk_name(blk),
+          xa_air_blk_params(blk),
+          xa_air_blk_insts(blk),
+          xa_air_mk_term("jump", al_list(r1), xa_air_term_src(tm), nullptr),
+          xa_air_blk_attrs(blk)
+        );
+      } else {
+        return blk;
+      }
+    }();
+    return xa_air_r3db_scan(
+      blocks,
+      al_fx_add(d, int64_t{1}),
+      nb,
+      bi,
+      al_cons(nbk, acc),
+      al_or(chg, [&]() -> AlVal { return hit; })
+    );
+  }
+}
+
+/// Public entry: drop duplicate BCE-free loop clones left behind when post-IPA dominator propagation clears the fallback loop.
+[[nodiscard]] AlVal xa_air_opt_r3_drop_dup_bce_fn(auto fn) {
+  const auto blocks = xa_air_fn_blocks(fn);
+  const auto nb = (al_is_vec(blocks) ? al_len(blocks) : int64_t{0});
+  if ((!al_truthy(xa_air_opt_loop_enabled_p(fn))) ||
+    (nb < int64_t{4}) ||
+    al_truthy(xa_air_opt_has_handler_p(blocks, int64_t{0}, nb))) {
+    return fn;
+  } else {
+    const auto r = xa_air_r3db_scan(blocks, int64_t{0}, nb, xa_air_fn_blkidx(fn), nullptr, nullptr);
+    if (!al_truthy(al_tail(r))) {
+      return fn;
+    } else {
+      const auto out = xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, al_head(r)));
+      if (al_truthy(xa_air_opt_loop_fn_ok_p(out))) {
         return out;
       } else {
         return fn;

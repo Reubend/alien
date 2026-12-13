@@ -4256,6 +4256,7 @@ func xaAirOptLlMapFns(fns any, cands any, acc any) any {
 		blocks := xaAirFnBlocks(fn)
 		nfn := func() any {
 			if (alTruthy(xaAirOptLicmTagP(attrs, "loop-opt")) &&
+				(!alTruthy(xaAirIpaTopInitP(fn))) &&
 				(!(alTruthy(xaAirVHasAttrP(attrs, "wproof-body")))) &&
 				(!(alTruthy(xaAirOptHasHandlerP(blocks, 0, alLen(blocks)))))) {
 				return xaAirOptLlFnLoop(fn, cands, 8, 140)

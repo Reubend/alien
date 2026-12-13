@@ -570,7 +570,9 @@ def xa_air_opt_lv_match_beq(lp, iv, fx):
     tblk = (al_vec_ref(blocks, tbid) if numberp(tbid) else None)
     tterm = (None if (tblk is None) else xa_air_blk_term(tblk))
     targs = (None if (tterm is None) else xa_air_term_args(tterm))
-    if (not (al_num_eq(xa_list_len(bids), 4) and
+    if (al_num_eq(xa_list_len(bids), 2) and numberp(tbid) and al_num_eq(tbid, lp[3])):
+        return xa_air_opt_lv_match_beq_sel(lp, iv, fx, tblk, tterm)
+    elif (not (al_num_eq(xa_list_len(bids), 4) and
         (not (tblk is None)) and
         al_truthy(xa_air_opt_lv_pure_blk_p(tblk)) and
         al_equal(xa_air_opt_lv_mem_counts(xa_air_blk_insts(tblk), 0, al_len(xa_air_blk_insts(tblk)), 0, 0), cons(1, 0)) and

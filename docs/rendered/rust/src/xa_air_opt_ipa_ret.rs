@@ -3634,6 +3634,7 @@ pub fn xa_air_opt_ll_map_fns(fns: Val, cands: Val, acc: Val) -> Val {
         let attrs = xa_air_fn_attrs(fn_);
         let blocks = xa_air_fn_blocks(fn_);
         let nfn = if (al_truthy(&(xa_air_opt_licm_tag_p(attrs, "loop-opt"))) &&
+                (!al_truthy(&(xa_air_ipa_top_init_p(fn_)))) &&
                 (!(al_truthy(&(xa_air_v_has_attr_p(attrs, "wproof-body"))))) &&
                 (!(al_truthy(&(xa_air_opt_has_handler_p(blocks, 0, blocks.len())))))) {
             xa_air_opt_ll_fn_loop(fn_, cands, 8, 140)

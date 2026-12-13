@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 211 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 213 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_air_opt_lv_u8_idx_off/4, xa_air_opt_lv_u8_loadx_off/4, xa_air_opt_lv_u8_zext_off/5, xa_air_opt_lv_s8_term/5, xa_air_opt_lv_match_u8_mul/6, xa_air_opt_lv_u8_chk_off/10, xa_air_opt_lv_u8_chk_term/9, xa_air_opt_lv_emit_u8_sdot/5, xa_air_opt_lv_u8_sdot_body/10, xa_air_opt_lv_u8_sdot_exit/5, xa_air_opt_gvn_store_only_p/2, xa_air_opt_gvn_on_barrier/5, xa_air_opt_l_idx_disp_fn/1, xa_air_opt_l_ovf_cse_fn/1, xa_air_opt_l_fabs_fn/1, xa_air_opt_l_ubnd_fuse_fn/1, xa_air_opt_l_lut_bce_fn/1, xa_air_opt_l_o2_pre/1, xa_air_opt_l_o2_post/1, xa_air_opt_h_mv_attach_literals/2, xa_air_opt_h_mv_stamp_fns/1, xa_air_opt_h_mv_map_of/2, xa_air_opt_h_mv_seed_loop/3, xa_air_opt_h_mv_seed_fm/6, xa_word_loop_unroll_factor/6, xa_word_l_bce_sar_fn/1, xa_word_loop_strip_range_params/2, xa_word_loop_post_opt/1, xa_word_loop_post_selftest/0, xa_air_opt_h_inline_build_data_kinds/2, xa_air_opt_h_mv_stamp_fns_dk/2, xa_air_s3_inst_uw/4, xa_air_s3_fits60_p/4, xa_air_s3_try_rw/4, xa_air_opt_sar3_cancel_fn/1, xa_air_opt_lv_mmt_i32_sel/5, xa_air_opt_lv_mmt_i32_dm/5, xa_air_opt_lv_mv_cache_map/3, xa_air_opt_lv_unbox_f64_fn/2, xa_air_opt_lv_fr_sum_invs/7, xa_air_opt_lv_fr_chk_lds/10, xa_air_opt_lv_fr_bcast/7]).
+-export([xa_air_opt_lv_u8_idx_off/4, xa_air_opt_lv_u8_loadx_off/4, xa_air_opt_lv_u8_zext_off/5, xa_air_opt_lv_s8_term/5, xa_air_opt_lv_match_u8_mul/6, xa_air_opt_lv_u8_chk_off/10, xa_air_opt_lv_u8_chk_term/9, xa_air_opt_lv_emit_u8_sdot/5, xa_air_opt_lv_u8_sdot_body/10, xa_air_opt_lv_u8_sdot_exit/5, xa_air_opt_gvn_store_only_p/2, xa_air_opt_gvn_on_barrier/5, xa_air_opt_l_idx_disp_fn/1, xa_air_opt_l_ovf_cse_fn/1, xa_air_opt_l_fabs_fn/1, xa_air_opt_l_ubnd_fuse_fn/1, xa_air_opt_l_lut_bce_fn/1, xa_air_opt_l_o2_pre/1, xa_air_opt_l_o2_post/1, xa_air_opt_h_mv_attach_literals/2, xa_air_opt_h_mv_stamp_fns/1, xa_air_opt_h_mv_map_of/2, xa_air_opt_h_mv_seed_loop/3, xa_air_opt_h_mv_seed_fm/6, xa_word_loop_unroll_factor/6, xa_word_l_bce_sar_fn/1, xa_word_loop_strip_range_params/2, xa_word_loop_post_opt/1, xa_word_loop_post_selftest/0, xa_air_opt_h_inline_build_data_kinds/2, xa_air_opt_h_mv_stamp_fns_dk/2, xa_air_s3_inst_uw/4, xa_air_s3_fits60_p/4, xa_air_s3_try_rw/4, xa_air_opt_sar3_cancel_fn/1, xa_air_opt_lv_mmt_i32_sel/5, xa_air_opt_lv_mmt_i32_dm/5, xa_air_opt_lv_mv_cache_map/3, xa_air_opt_lv_unbox_f64_fn/2, xa_air_opt_lv_fr_sum_invs/7, xa_air_opt_lv_fr_chk_lds/10, xa_air_opt_lv_fr_bcast/7, xa_air_opt_lv_match_beq_sel/5]).
 
 %% Matches an `i8` load index as unit-stride `(cons 'zero nil)` or offset `(cons 'tag off)` / `(cons 'raw off)`.
 xa_air_opt_lv_u8_idx_off(Idx, Lp, Iv, Fx) ->
@@ -7713,6 +7713,122 @@ xa_air_opt_lv_fr_bcast(Scs, Vty, Lp, Fx, Am, Smap, Ms) ->
                         al_put(Smap, al_str(Sc), al_car(Vb)),
                         al_cdr(Vb)
                     )
+            end
+    end.
+
+%% Finds the unique non-IV header parameter index modified on the latch edge of `lp`, or -1.
+% local
+% -spec xa_air_opt_lv_beq_sel_aidx(any(), integer(), integer(), any(), integer()) -> integer().
+xa_air_opt_lv_beq_sel_aidx(Hps, J, IvIdx, Largs, Found) ->
+    case (Hps =:= nil orelse Hps =:= []) of
+        true -> Found;
+        false -> case ((J =:= IvIdx) orelse (al_car(Largs) =:= [var, al_nth(0, al_car(Hps))])) of
+            true -> xa_air_opt_lv_beq_sel_aidx(al_cdr(Hps), al_wrap((J + 1)), IvIdx, al_cdr(Largs), Found);
+            false -> case (Found >= 0) of
+                true -> -1;
+                false -> xa_air_opt_lv_beq_sel_aidx(al_cdr(Hps), al_wrap((J + 1)), IvIdx, al_cdr(Largs), J)
+            end
+        end
+    end.
+
+%% Recognizes a 2-block if-converted (`l.select`) byte-equal-count loop: returns `#(src tgt tagged-cmp off loff acc-idx acc-val)` or nil.
+xa_air_opt_lv_match_beq_sel(Lp, Iv, Fx, Tblk, Tterm) ->
+    Hps = xa_air_blk_params(al_at(al_at(Fx, 0), al_at(Lp, 0))),
+    Aidx = case ((not (Tblk =:= nil orelse Tblk =:= [])) andalso
+        al_truthy(xa_air_opt_lv_pure_blk_p(Tblk)) andalso
+        (not (Tterm =:= nil orelse Tterm =:= [])) andalso
+        (xa_air_opt_licm_opstr(xa_air_term_op(Tterm)) =:= "jump") andalso
+        (xa_air_opt_lv_mem_counts(xa_air_blk_insts(Tblk), 0, al_len(xa_air_blk_insts(Tblk)), 0, 0) =:= al_cons(1, 0))) of
+        true -> xa_air_opt_lv_beq_sel_aidx(Hps, 0, al_at(Iv, 0), al_at(Lp, 6), -1);
+        false -> -1
+    end,
+    case (Aidx < 0) of
+        true -> nil;
+        false ->
+            Hp = al_nth(Aidx, Hps),
+            Anm = al_nth(0, Hp),
+            Aty = al_nth(1, Hp),
+            Aval = (Aty =:= "val"),
+            La = al_nth(Aidx, al_at(Lp, 6)),
+            Sa = case (xa_air_opt_loop_def_op(La, Fx) =:= "l.select") of
+                true -> xa_air_opt_loop_def_args(La, Fx);
+                false -> nil
+            end,
+            Cop = case ((is_list(Sa) andalso Sa =/= []) andalso (xa_list_len(Sa) =:= 3)) of
+                true -> xa_air_opt_loop_def_op(al_nth(0, Sa), Fx);
+                false -> ""
+            end,
+            Inc = case ((Cop =:= "l.eq") andalso (al_nth(2, Sa) =:= [var, Anm])) of
+                true -> al_nth(1, Sa);
+                false -> case ((Cop =:= "l.ne") andalso (al_nth(1, Sa) =:= [var, Anm])) of
+                    true -> al_nth(2, Sa);
+                    false -> nil
+                end
+            end,
+            Eqa = case (Inc =:= nil orelse Inc =:= []) of
+                true -> nil;
+                false -> xa_air_opt_loop_def_args(al_nth(0, Sa), Fx)
+            end,
+            Ok2 = ((is_list(Eqa) andalso Eqa =/= []) andalso (xa_list_len(Eqa) =:= 2)),
+            B0 = case al_truthy(Ok2) of
+                true -> xa_air_opt_lv_byte_op(al_nth(0, Eqa), "u8-vec", 11, Lp, Iv, Fx);
+                false -> nil
+            end,
+            B1 = case (al_truthy(Ok2) andalso (B0 =:= nil orelse B0 =:= [])) of
+                true -> xa_air_opt_lv_byte_op(al_nth(0, Eqa), "string", 14, Lp, Iv, Fx);
+                false -> nil
+            end,
+            B2 = case (al_truthy(Ok2) andalso (B0 =:= nil orelse B0 =:= []) andalso (B1 =:= nil orelse B1 =:= [])) of
+                true -> xa_air_opt_lv_byte_op(al_nth(1, Eqa), "u8-vec", 11, Lp, Iv, Fx);
+                false -> nil
+            end,
+            B3 = case (al_truthy(Ok2) andalso
+                (B0 =:= nil orelse B0 =:= []) andalso
+                (B1 =:= nil orelse B1 =:= []) andalso
+                (B2 =:= nil orelse B2 =:= [])) of
+                true -> xa_air_opt_lv_byte_op(al_nth(1, Eqa), "string", 14, Lp, Iv, Fx);
+                false -> nil
+            end,
+            Bt = case (not (B0 =:= nil orelse B0 =:= [])) of
+                true -> B0;
+                false -> case (not (B1 =:= nil orelse B1 =:= [])) of
+                    true -> B1;
+                    false -> case (not (B2 =:= nil orelse B2 =:= [])) of
+                        true -> B2;
+                        false -> B3
+                    end
+                end
+            end,
+            StrP = ((not (B1 =:= nil orelse B1 =:= [])) orelse (not (B3 =:= nil orelse B3 =:= []))),
+            Tgt = case ((not (B0 =:= nil orelse B0 =:= [])) orelse (not (B1 =:= nil orelse B1 =:= []))) of
+                true -> al_nth(1, Eqa);
+                false -> al_nth(0, Eqa)
+            end,
+            case ((not (Bt =:= nil orelse Bt =:= [])) andalso
+                al_truthy(xa_air_opt_loop_inv_i64_p(Tgt, Lp, Fx)) andalso
+                ((Aty =:= "i64") orelse
+                    (al_truthy(Aval) andalso al_truthy(xa_air_opt_loop_fix_param_p(Anm, Lp, Fx)))) andalso
+                (xa_air_opt_loop_plain_step(Inc, Anm, Aval, Fx) =:= case al_truthy(Aval) of
+                    true -> 8;
+                    false -> 1
+                end)) of
+                true ->
+                    al_vec([
+                        al_car(Bt),
+                        Tgt,
+                        al_cdr(Bt),
+                        case al_truthy(StrP) of
+                            true -> 14;
+                            false -> 11
+                        end,
+                        case al_truthy(StrP) of
+                            true -> 6;
+                            false -> 3
+                        end,
+                        Aidx,
+                        Aval
+                    ]);
+                false -> nil
             end
     end.
 

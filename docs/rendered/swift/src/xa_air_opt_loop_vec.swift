@@ -534,7 +534,9 @@ func xaAirOptLvMatchBeq(_ lp: Any?, _ iv: Any?, _ fx: Any?) -> Any? {
     let tblk = (numberp(tbid) ? blocks[tbid] : nil)
     let tterm = (tblk == nil ? nil : xaAirBlkTerm(tblk))
     let targs = (tterm == nil ? nil : xaAirTermArgs(tterm))
-    if !(xaListLen(bids) == 4 &&
+    if (xaListLen(bids) == 2 && numberp(tbid) && tbid == lp[3]) {
+        return xaAirOptLvMatchBeqSel(lp, iv, fx, tblk, tterm)
+    } else if !(xaListLen(bids) == 4 &&
         tblk != nil &&
         xaAirOptLvPureBlkP(tblk) != nil &&
         xaAirOptLvMemCounts(xaAirBlkInsts(tblk), 0, Int64(xaAirBlkInsts(tblk).count), 0, 0) == (1, 0) &&

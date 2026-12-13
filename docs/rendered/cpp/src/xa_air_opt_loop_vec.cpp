@@ -1402,7 +1402,9 @@ inline std::string al_string_downcase(std::string s) {
   const auto tblk = al_if(al_is_int(tbid), [&]() { return al_vec_ref(blocks, tbid); }, [&]() { return nullptr; });
   const auto tterm = al_if(al_is_null(tblk), [&]() { return nullptr; }, [&]() { return xa_air_blk_term(tblk); });
   const auto targs = al_if(al_is_null(tterm), [&]() { return nullptr; }, [&]() { return xa_air_term_args(tterm); });
-  if (!((xa_list_len(bids) == int64_t{4}) &&
+  if ((xa_list_len(bids) == int64_t{2}) && al_is_int(tbid) && (tbid == al_at_c<3>(lp))) {
+    return xa_air_opt_lv_match_beq_sel(lp, iv, fx, tblk, tterm);
+  } else if (!((xa_list_len(bids) == int64_t{4}) &&
     (!al_is_null(tblk)) &&
     al_truthy(xa_air_opt_lv_pure_blk_p(tblk)) &&
     al_equal(xa_air_opt_lv_mem_counts(

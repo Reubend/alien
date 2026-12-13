@@ -2408,6 +2408,7 @@ private func xaAirOptLSlTailLoopFn(_ fn: Any?, _ lcands: Any?) -> Any? {
     let blks = xaAirFnBlocks(fn)
     let nb = Int64(blks.count)
     if (!((xaAirVHasAttrP(xaAirFnAttrs(fn), "loop-opt")) != nil) ||
+        xaAirIpaTopInitP(fn) != nil ||
         !mapp(xaAirFnValtbl(fn)) ||
         !mapp(xaAirFnBlkidx(fn)) ||
         nb > 56 ||

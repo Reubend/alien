@@ -4019,6 +4019,7 @@ fun xaAirOptLlMapFns(fns: Any?, cands: Any?, acc: Any?): Any? {
         val blocks = xaAirFnBlocks(fn)
         val nfn = run {
             if ((xaAirOptLicmTagP(attrs, "loop-opt")) != null &&
+                !(xaAirIpaTopInitP(fn) != null) &&
                 !((xaAirVHasAttrP(attrs, "wproof-body")) != null) &&
                 !((xaAirOptHasHandlerP(blocks, 0L, blocks.size)) != null)) {
                 xaAirOptLlFnLoop(fn, cands, 8L, 140L)

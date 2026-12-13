@@ -2910,6 +2910,7 @@ func xaAirOptLSlTailLoopFn(fn any, lcands any) any {
 	blks := xaAirFnBlocks(fn)
 	nb := alLen(blks)
 	if ((!(alTruthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "loop-opt")))) ||
+		alTruthy(xaAirIpaTopInitP(fn)) ||
 		(!mapp(xaAirFnValtbl(fn))) ||
 		(!mapp(xaAirFnBlkidx(fn))) ||
 		(nb > 56) ||
