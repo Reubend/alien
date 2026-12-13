@@ -255,26 +255,31 @@
         (t (fx+ (WS-ENV-HDR-LEN) close-payload-len)))))
 
   ;; Split a validated message into <= 64 KiB symmetric 6-byte encoded delivery chunks.
-  (def- chunk-msg-loop ((kind i64) (msg str) (off i64) (total i64) (acc (list str))) -> (list str)
+  (def- chunk-msg-loop ((kind i64) (msg str) (off i64) (total i64) (acc (list str))) -> (res/Result (list str) str)
     (let* ((rem (fx- total off))
            (take (if (fx> rem (WS-MAX-CHUNK-PAYLOAD)) (WS-MAX-CHUNK-PAYLOAD) rem))
            (next-off (fx+ off take))
            (is-fin (fx>= next-off total))
            (part (if (fx= take 0) "" (sub msg off next-off))))
       (match (os-net-ws-encode-envelope kind is-fin part)
-        ((res/Err _e) (reverse acc))
+        ((res/Err e) (res/Err e))
         ((res/Ok env)
          (if is-fin
-           (reverse (cons env acc))
+           (res/Ok (reverse (cons env acc)))
            (chunk-msg-loop kind msg next-off total (cons env acc)))))))
 
-  ;; Chunk a validated message into <= 64 KiB encoded delivery units iff remaining-quota >= encoded cost.
+  ;; Chunk a validated message into <= 64 KiB encoded delivery units iff kind is valid and quota suffices.
   (def os-net-ws-chunk-message ((kind i64) (msg str) (remaining-quota i64))
     -> (res/Result (pair (list str) i64) str)
     (let ((cost (os-net-ws-encoded-msg-cost (len msg))))
-      (if (fx> cost remaining-quota)
-        (res/Err "ERR_LIMIT")
-        (res/Ok (cons (chunk-msg-loop kind msg 0 (len msg) nil) cost)))))
+      (cond
+        ((not (or (fx= kind (WS-ENV-KIND-TEXT)) (fx= kind (WS-ENV-KIND-BIN)) (fx= kind (WS-ENV-KIND-CLOSE))))
+         (res/Err "ERR_ARG"))
+        ((fx> cost remaining-quota) (res/Err "ERR_LIMIT"))
+        (t
+         (match (chunk-msg-loop kind msg 0 (len msg) nil)
+           ((res/Err e) (res/Err e))
+           ((res/Ok chunks) (res/Ok (cons chunks cost))))))))
 
   ;; Build Close delivery event: full 6 + close_payload_len unit iff remaining >= full cost,
   ;; else 0-byte K17 terminal fallback "ws_close_truncated" with zero extra bytes charged (Section 5.2).

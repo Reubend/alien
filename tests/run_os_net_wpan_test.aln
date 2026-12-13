@@ -533,6 +533,15 @@
          (elide-r (wpan/wpan-iphc-decompress (mk-iphc-udp ip-a ip-b t 1234 5678 0 "HI") ext-a ext-b))
          (non-udp (wpan/wpan-iphc-decompress (mk-iphc-inline-nh 58 ip-a ip-b "PINGDATA") ext-a ext-b))
          (udp-ok (wpan/wpan-iphc-decompress (mk-iphc-udp ip-a ip-b nil 1234 5678 4660 "HI") ext-a ext-b))
+         ;; 16-bit IPv6/UDP length boundary: > 65535 must reject ERR_SIZE (never silently wrap mod 65536).
+         (udp-max-ok (wpan/wpan-iphc-decompress
+                       (mk-iphc-udp ip-a ip-b nil 1234 5678 4660 (mk-bytes 65527 65 (strbuf-new 65527))) ext-a ext-b))
+         (udp-wrap-r (wpan/wpan-iphc-decompress
+                       (mk-iphc-udp ip-a ip-b nil 1234 5678 4660 (mk-bytes 65528 65 (strbuf-new 65528))) ext-a ext-b))
+         (raw-max-ok (wpan/wpan-iphc-decompress
+                       (mk-iphc-inline-nh 58 ip-a ip-b (mk-bytes 65535 66 (strbuf-new 65535))) ext-a ext-b))
+         (raw-wrap-r (wpan/wpan-iphc-decompress
+                       (mk-iphc-inline-nh 58 ip-a ip-b (mk-bytes 65536 66 (strbuf-new 65536))) ext-a ext-b))
          (ok t)
          (ok (chk (err-has-p mesh-r "ERR_NET_PROTO") "mesh header rejected" ok))
          (ok (chk (err-has-p cid-r "ERR_NET_PROTO") "stateful CID=1 rejected" ok))
@@ -547,7 +556,14 @@
                        (wpan/wpaniphcresult-is-udp (res/ok-val udp-ok))
                        (not (wpan/wpaniphcresult-udp-csum-elided (res/ok-val udp-ok)))
                        (fx= (len (wpan/wpaniphcresult-decompressed-ipv6 (res/ok-val udp-ok))) 50))
-                  "UDP NHC with inline checksum accepted" ok)))
+                  "UDP NHC with inline checksum accepted" ok))
+         (ok (chk (and (res/ok-p udp-max-ok)
+                       (fx= (len (wpan/wpaniphcresult-decompressed-ipv6 (res/ok-val udp-max-ok))) 65575)
+                       (err-has-p udp-wrap-r "ERR_SIZE")
+                       (res/ok-p raw-max-ok)
+                       (fx= (len (wpan/wpaniphcresult-decompressed-ipv6 (res/ok-val raw-max-ok))) 65575)
+                       (err-has-p raw-wrap-r "ERR_SIZE"))
+                  "IPHC 16-bit IPv6/UDP length rejects > 65535 without wraparound and accepts exact 65535" ok)))
     ok))
 
 ;; Verify FRAG1-first, colliding tags, M2 epoch regression ERR_STALE, M5 unfrag IPHC & src binding.

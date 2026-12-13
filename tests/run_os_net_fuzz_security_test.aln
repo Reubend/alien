@@ -684,17 +684,26 @@
          ;; HTTP/1.1 span parser with 64 Connection: close special headers (exercises flattened cold path).
          (conn-hdrs (build-conn-hdrs 64 (strbuf-push-str! (strbuf-new 1536) "HTTP/1.1 200 OK\r\nContent-Length: 0\r\n")))
          (raw-h1 (cat conn-hdrs "\r\n"))
-         (sp (h1c/os-net-http1-codec-parse-spans! raw-h1 (i64-vec-make 520 0))))
+         (sp (h1c/os-net-http1-codec-parse-spans! raw-h1 (i64-vec-make 520 0)))
+         ;; WS chunk-message must fail closed with ERR_ARG on invalid envelope kind (never Ok(nil, cost)).
+         (ws-k0 (wsc/os-net-ws-chunk-message 0 "hello" 1024))
+         (ws-k99 (wsc/os-net-ws-chunk-message 99 "hello" 1024))
+         (ws-kneg (wsc/os-net-ws-chunk-message -1 "hello" 0))
+         (ws-kok (wsc/os-net-ws-chunk-message (wsc/WS-ENV-KIND-TEXT) "hello" 1024)))
     (chk (and (fx= pto-shl 300000000000000000)
               (fx= pto-var 500000000000000000)
               (fx> (at cc-hi 0) 0) (fx> (at cc-hi 2) 0) (fx> (at cc-hi 3) 0)
               (fx= (at rep-neg 0) 10)
               (fx= ws-m mx) (fx= ws-c mx)
+              (match ws-k0 ((res/Err e) (equal e "ERR_ARG")) (_ nil))
+              (match ws-k99 ((res/Err e) (equal e "ERR_ARG")) (_ nil))
+              (match ws-kneg ((res/Err e) (equal e "ERR_ARG")) (_ nil))
+              (match ws-kok ((res/Ok p) (and (fx= (len (car p)) 1) (fx= (cdr p) 11))) (_ nil))
               disc-wrap
               (fx= cs-oob1 65535) (fx= cs-oob2 65535) (fx= cs-udp-oob 65535)
               (fx= tc-max 1152921504607) (fx= tc-z 0) (fx= tf-z 0)
               (fx= (i64-vec-ref sp 0) 200) (fx= (i64-vec-ref sp 1) 65))
-         "net-61bit-and-stack: QUIC PTO/CC/replay, WS cost, L2/L3 clock/csum, timed div & H1 cold span O(1)-stack"
+         "net-61bit-and-stack: QUIC PTO/CC/replay, WS cost/kind, L2/L3 clock/csum, timed div & H1 cold span O(1)-stack"
          ok)))
 
 ;; Append k "Connection: close\r\n" lines into sb.

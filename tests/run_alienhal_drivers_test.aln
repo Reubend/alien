@@ -3627,6 +3627,79 @@
                  (ht/drvstep-done r-nr) (equal (ht/dev-outcome-token (ht/drvstep-out r-nr)) "ERR_STATE")
                  (ht/drvstep-done r-xh) (equal (ht/dev-outcome-token (ht/drvstep-out r-xh)) "ERR_STATE")))))))
 
+;; Verify AOSCP1 seqlock exhaustion and 52-bit power_epoch/cmd_id boundaries fail closed in os_hal_sensor.
+(def- test-sensor-seqlock-and-epoch-regressions () -> (list (pair str bool))
+  (let* ((max52 4503599627370495)
+         (p-live (sens/make-sensorpermit (sens/AOSCP1-SEQ-MAX) 1 10 1 1 1 1 999999))
+         (bs-live (match (sens/sensor-permit-encode p-live) ((res/Ok b) b) ((res/Err _) "")))
+         (sl-max (sens/make-permitpageslot (sens/AOSCP1-SEQ-MAX) bs-live nil nil))
+         (st-seq (sens/make-sensorkernelstate
+                   1 10 1 1 1 1 1 (sens/PWR-ON) 1 1 t (sens/LED-HARDWIRED) t t 1
+                   1 2 nil 1 0 0 sl-max p-live nil t))
+         ;; Revoke at AOSCP1-SEQ-MAX must retire permit-slot, bump permit-gen, and block capture/delivery.
+         (rev-r (sens/sensor-revoke-permit st-seq))
+         (st-rev (sens/sensorstepres-state rev-r))
+         (sl-rev (sens/sensorkernelstate-permit-slot st-rev))
+         ;; Dead-man switch and expiry check at AOSCP1-SEQ-MAX must also retire permit-slot.
+         (st-dm (sens/sensorstepres-state (sens/sensor-channel-died st-seq 1000)))
+         (st-exp (sens/sensorstepres-state (sens/sensor-check-expiry st-seq 999999)))
+         ;; Power-off-observed at AOSCP1-SEQ-MAX must retire permit-slot (never retain stale active bytes).
+         (off-r (sens/sensor-handle-power-off-observed st-seq 1 1 1 1 (sens/POWER-OFF-DEADMAN) 1000))
+         (st-off (sens/sensorstepres-state off-r))
+         ;; Power-ack ON at AOSCP1-SEQ-MAX must refuse PWR-ON and retire permit-slot; OFF retires slot.
+         (st-pend-on (sens/make-sensorkernelstate
+                       1 10 1 1 1 1 1 (sens/PWR-OFF) 1 1 t (sens/LED-HARDWIRED) t t 1
+                       5 5 t 0 0 0 sl-max p-live nil nil))
+         (ack-on-r (sens/sensor-handle-power-ack st-pend-on 1 1 1 5 1 1 t))
+         (ack-off-r (sens/sensor-handle-power-ack st-seq 1 1 1 2 1 2 nil))
+         ;; 52-bit power-epoch overflow guard in power-off-observed and power-ack.
+         (p-maxep (sens/make-sensorpermit 2 1 10 1 1 max52 1 999999))
+         (sl-ok (match (sens/sensor-permit-publish (sens/sensor-permit-slot-init) p-maxep)
+                  ((res/Ok s) s) ((res/Err _) (sens/sensor-permit-slot-init))))
+         (st-maxep (sens/make-sensorkernelstate
+                     1 10 1 1 1 1 max52 (sens/PWR-ON) 1 1 t (sens/LED-HARDWIRED) t t 1
+                     max52 2 nil 1 0 0 sl-ok p-maxep nil t))
+         (off-ep-r (sens/sensor-handle-power-off-observed st-maxep 1 1 1 max52 (sens/POWER-OFF-FAULT) 1000))
+         (st-off-ep (sens/sensorstepres-state off-ep-r))
+         (ack-ep-r (sens/sensor-handle-power-ack st-maxep 1 1 1 2 max52 (fx+ max52 1) nil))
+         ;; 52-bit last-cmd-id overflow guard in force-autonomous-off (sensor-channel-died).
+         (dm-cmd-r (sens/sensor-channel-died st-maxep 2000))
+         (st-dm-cmd (sens/sensorstepres-state dm-cmd-r)))
+    (list
+      (ck "sensor-revoke-at-seq-max-retires-slot-and-blocks-capture"
+          (and (not (sens/sensorstepres-ok rev-r))
+               (sens/permitpageslot-retired sl-rev)
+               (fx= (len (sens/permitpageslot-bytes sl-rev)) 0)
+               (fx= (sens/sensorkernelstate-permit-gen st-rev) 2)
+               (res/err-p (sens/sensor-permit-read-once sl-rev sl-rev))
+               (res/err-p (sens/sensor-admit-capture st-rev 100))
+               (res/err-p (sens/sensor-deliver-frame st-rev 1 1 100))))
+      (ck "sensor-deadman-expiry-and-off-obs-at-seq-max-retire-slot"
+          (and (sens/permitpageslot-retired (sens/sensorkernelstate-permit-slot st-dm))
+               (sens/permitpageslot-retired (sens/sensorkernelstate-permit-slot st-exp))
+               (sens/sensorstepres-ok off-r)
+               (sens/permitpageslot-retired (sens/sensorkernelstate-permit-slot st-off))
+               (res/err-p (sens/sensor-permit-read-once
+                            (sens/sensorkernelstate-permit-slot st-off)
+                            (sens/sensorkernelstate-permit-slot st-off)))))
+      (ck "sensor-power-ack-at-seq-max-refuses-on-and-retires-off"
+          (and (not (sens/sensorstepres-ok ack-on-r))
+               (fx= (sens/sensorkernelstate-pwr-state (sens/sensorstepres-state ack-on-r)) (sens/PWR-OFF))
+               (sens/permitpageslot-retired (sens/sensorkernelstate-permit-slot (sens/sensorstepres-state ack-on-r)))
+               (sens/sensorstepres-ok ack-off-r)
+               (sens/permitpageslot-retired (sens/sensorkernelstate-permit-slot (sens/sensorstepres-state ack-off-r)))))
+      (ck "sensor-52bit-power-epoch-and-cmd-id-boundaries-fail-closed"
+          (and (not (sens/sensorstepres-ok off-ep-r))
+               (equal (sens/sensorstepres-code off-ep-r) "ERR_LIMIT")
+               (fx= (sens/sensorkernelstate-power-epoch st-off-ep) max52)
+               (fx= (sens/sensorkernelstate-pwr-state st-off-ep) (sens/PWR-OFF))
+               (sens/permitpageslot-retired (sens/sensorkernelstate-permit-slot st-off-ep))
+               (not (sens/sensorstepres-ok ack-ep-r))
+               (not (sens/sensorstepres-ok dm-cmd-r))
+               (equal (sens/sensorstepres-code dm-cmd-r) "ERR_LIMIT")
+               (fx= (sens/sensorkernelstate-last-cmd-id st-dm-cmd) max52)
+               (fx= (sens/sensorkernelstate-pwr-state st-dm-cmd) (sens/PWR-STOPPING)))))))
+
 ;; Self-contained USB/HID/inputd/Sensor test entrypoint (unions cleanly with ahal-6-nvme).
 (def run-usb-sensor-tests () -> (vec i64) !io
   (let* ((s1 (run-section "xhci-bringup" (test-xhci-bringup)))
@@ -3646,14 +3719,17 @@
          (s15 (run-section "drivers-fuzz" (test-drivers-fuzz)))
          (s16 (run-section "r429-nvme-inputd" (test-r429-nvme-inputd-regressions)))
          (s17 (run-section "xhci-ep-nvme-stack" (test-xhci-ep-and-nvme-stack-regressions)))
+         (s18 (run-section "sensor-seqlock-epoch" (test-sensor-seqlock-and-epoch-regressions)))
          (tot (fx+ (fx+ (fx+ (fx+ (at s1 0) (at s2 0)) (fx+ (at s3 0) (at s4 0)))
                         (fx+ (fx+ (at s5 0) (at s6 0)) (fx+ (at s7 0) (at s8 0))))
                    (fx+ (fx+ (fx+ (at s9 0) (at s10 0)) (fx+ (at s11 0) (at s12 0)))
-                        (fx+ (fx+ (at s13 0) (at s14 0)) (fx+ (fx+ (at s15 0) (at s16 0)) (at s17 0))))))
+                        (fx+ (fx+ (at s13 0) (at s14 0))
+                             (fx+ (fx+ (at s15 0) (at s16 0)) (fx+ (at s17 0) (at s18 0)))))))
          (fls (fx+ (fx+ (fx+ (fx+ (at s1 1) (at s2 1)) (fx+ (at s3 1) (at s4 1)))
                         (fx+ (fx+ (at s5 1) (at s6 1)) (fx+ (at s7 1) (at s8 1))))
                    (fx+ (fx+ (fx+ (at s9 1) (at s10 1)) (fx+ (at s11 1) (at s12 1)))
-                        (fx+ (fx+ (at s13 1) (at s14 1)) (fx+ (fx+ (at s15 1) (at s16 1)) (at s17 1)))))))
+                        (fx+ (fx+ (at s13 1) (at s14 1))
+                             (fx+ (fx+ (at s15 1) (at s16 1)) (fx+ (at s17 1) (at s18 1))))))))
     (vec tot fls)))
 
 ;; Run both NVMe/FsBackend/NIC and xHCI/HID/inputd/Sensor driver suites.
