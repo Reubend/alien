@@ -16,9 +16,20 @@
   (append (list alien-bin "--lib-dir" "lib")
           (append flags (list "--file" src "--bin" out-bin))))
 
+;; Extract the `P384_VM_DIGEST=<hex>` token from stdout `out`, or "" when absent.
+(def- extract-p384-digest ((out str)) -> str
+  (let ((k (string-find out "P384_VM_DIGEST=" 0)))
+    (if (fx< k 0)
+      ""
+      (let* ((s (fx+ k 15))
+             (nl (string-find out "\n" s))
+             (e (if (fx< nl 0) (len out) nl)))
+        (sub out s e)))))
+
 ;; Compile one suite for a target and execute the resulting binary (optionally under qemu-aarch64).
+;; Returns `(cons ok stdout)` so callers can cross-check deterministic transcript digests across targets.
 (def- run-one-target ((alien-bin str) (td str) (suite-tag str) (src str)
-                      (tgt-tag str) (flags (list str)) (runner (? str))) -> bool (!io !fs !exec !try)
+                      (tgt-tag str) (flags (list str)) (runner (? str))) -> (pair bool str) (!io !fs !exec !try)
   (let* ((out-bin (sh/path-join td (cat suite-tag "_" tgt-tag)))
          (c-argv (build-compile-argv alien-bin src out-bin flags))
          (c-res (sh/exec-cmd c-argv ""))
@@ -27,7 +38,7 @@
       (progn
         (print-err (cat "[FAIL] parity compile " suite-tag " [" tgt-tag "] rc=" (str c-rc)
                         "\n" (at c-res 2)))
-        nil)
+        (cons nil ""))
       (let* ((r-argv (if (null runner) (list out-bin) (list runner out-bin)))
              (r-res (sh/exec-cmd r-argv ""))
              (r-rc (at r-res 0))
@@ -35,19 +46,34 @@
              (r-err (at r-res 2))
              (ok (and (fx= r-rc 0) (s/contains r-out "[PASS]") (not (s/contains r-out "[FAIL]")))))
         (if ok
-          t
+          (cons t r-out)
           (progn
             (print-err (cat "[FAIL] parity run " suite-tag " [" tgt-tag "] rc=" (str r-rc)
                             "\nstdout: " r-out "\nstderr: " r-err))
-            nil))))))
+            (cons nil r-out)))))))
+
+;; Check that `out` carries the same non-empty P384_VM_DIGEST as `ref-dig` when `suite-tag` is `"crypto_wl"`.
+(def- digest-ok-p ((suite-tag str) (tgt-tag str) (ref-dig str) (out str)) -> bool !io
+  (if (not (equal suite-tag "crypto_wl"))
+    t
+    (let ((d (extract-p384-digest out)))
+      (if (and (fx> (len d) 0) (equal d ref-dig))
+        t
+        (progn
+          (print-err (cat "[FAIL] parity digest mismatch " suite-tag " [" tgt-tag "] got=" d " want=" ref-dig))
+          nil)))))
 
 ;; Run all 4 targets (-O1, -O2, -O2 GC64K, and AArch64 -O2 when qemu-aarch64 is present) for one suite.
 (def- run-suite-matrix ((alien-bin str) (td str) (suite-tag str) (src str) (qemu (? str)))
     -> (vec i64) (!io !fs !exec !try)
-  (let* ((ok-o1 (run-one-target alien-bin td suite-tag src "x64_o1" (list "-O1") nil))
-         (ok-o2 (run-one-target alien-bin td suite-tag src "x64_o2" (list "-O2") nil))
-         (ok-gc (run-one-target alien-bin td suite-tag src "x64_o2_gc64k"
-                                (list "-O2" "--gc-size" "65536") nil))
+  (let* ((r-o1 (run-one-target alien-bin td suite-tag src "x64_o1" (list "-O1") nil))
+         (r-o2 (run-one-target alien-bin td suite-tag src "x64_o2" (list "-O2") nil))
+         (r-gc (run-one-target alien-bin td suite-tag src "x64_o2_gc64k"
+                               (list "-O2" "--gc-size" "65536") nil))
+         (ref-dig (extract-p384-digest (cdr r-o2)))
+         (ok-o1 (and (car r-o1) (digest-ok-p suite-tag "x64_o1" ref-dig (cdr r-o1))))
+         (ok-o2 (and (car r-o2) (digest-ok-p suite-tag "x64_o2" ref-dig (cdr r-o2))))
+         (ok-gc (and (car r-gc) (digest-ok-p suite-tag "x64_o2_gc64k" ref-dig (cdr r-gc))))
          (a64-skip (if (null qemu)
                      (progn
                        (print (cat "[SKIP] " suite-tag " [aarch64_o2]: qemu-aarch64 not found"))
@@ -55,8 +81,9 @@
                      0))
          (ok-a64 (if (null qemu)
                    t
-                   (run-one-target alien-bin td suite-tag src "aarch64_o2"
-                                   (list "--target" "aarch64-linux" "-O2") qemu)))
+                   (let ((r-a64 (run-one-target alien-bin td suite-tag src "aarch64_o2"
+                                                (list "--target" "aarch64-linux" "-O2") qemu)))
+                     (and (car r-a64) (digest-ok-p suite-tag "aarch64_o2" ref-dig (cdr r-a64))))))
          (passed (fx+ (if ok-o1 1 0)
                       (fx+ (if ok-o2 1 0)
                            (fx+ (if ok-gc 1 0) (if (and (fx= a64-skip 0) ok-a64) 1 0)))))

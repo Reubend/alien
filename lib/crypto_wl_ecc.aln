@@ -400,7 +400,7 @@
               (p384-w 'p384-sqr t5 t5 2) (p384-w 'p384-mul dst t5 a)))))
 
   ;; Compile-time complete Renes-Costello-Batina Algorithm 4 addition program for affine inputs (Z1 = Z2 = R).
-  ;; Expects inputs in io0..io3 (152..183); writes affine (ax, ay) to io0..io1 and projective Z3 to io2.
+  ;; Expects inputs in io0..io3 (152..183); writes affine (ax, ay) to io0..io1 and isz flag to lane 168.
   (def- p384-add-prog () -> (list int)
     (append
       (list (vm/ecc-w 0 'ldc 0 0 0 14 0)
@@ -434,7 +434,8 @@
       (p384-pow-prog 68 74 nil 80 86 92 98 104 110)
       (list (p384-w 'p384-mul 56 56 74) (p384-w 'p384-mul 56 56 6)
             (p384-w 'p384-mul 62 62 74) (p384-w 'p384-mul 62 62 6)
-            (p384-w 'p384-unpack 152 56 0) (p384-w 'p384-unpack 160 62 0) (p384-w 'p384-unpack 168 68 0)
+            (p384-w 'p384-unpack 152 56 0) (p384-w 'p384-unpack 160 62 0)
+            (p384-w 'p384-unpack 168 0 0) (p384-w 'p384-isz 168 68 0)
             (p384-w 'p384-unpack 176 0 0) (vm/ecc-w 0 'ldc 56 14 0 24 0))))
 
   ;; Compile-time RFC 9380 Section 6.6.2 Simplified SWU program for P-384 (Z = -12).
@@ -446,7 +447,7 @@
             (p384-w 'p384-sqr 62 56 1) (p384-w 'p384-mul 62 36 62)
             (p384-w 'p384-sqr 68 62 1) (p384-w 'p384-add 68 68 62)
             (p384-w 'p384-add 74 68 12) (p384-w 'p384-mul 74 24 74)
-            (p384-w 'p384-sub 80 0 68) (p384-w 'p384-isz 184 68 0) (p384-w 'p384-cmov 80 36 184)
+            (p384-w 'p384-sub 80 0 68) (p384-w 'p384-isz 146 68 0) (p384-w 'p384-cmov 80 36 146)
             (p384-w 'p384-mul 80 30 80))
       (p384-pow-prog 80 86 nil 92 98 104 110 116 122)
       (list (p384-w 'p384-mul 56 74 86)
@@ -457,8 +458,8 @@
             (p384-w 'p384-add 74 74 80) (p384-w 'p384-add 74 74 24))
       (p384-pow-prog 68 80 t 92 98 104 110 116 122)
       (p384-pow-prog 74 86 t 92 98 104 110 116 122)
-      (list (p384-w 'p384-sqr 92 80 1) (p384-w 'p384-sub 92 92 68) (p384-w 'p384-isz 184 92 0)
-            (p384-w 'p384-cmov 62 56 184) (p384-w 'p384-cmov 86 80 184)
+      (list (p384-w 'p384-sqr 92 80 1) (p384-w 'p384-sub 92 92 68) (p384-w 'p384-isz 146 92 0)
+            (p384-w 'p384-cmov 62 56 146) (p384-w 'p384-cmov 86 80 146)
             (p384-w 'p384-sub 80 0 86)
             (p384-w 'p384-mul 62 62 6) (p384-w 'p384-mul 86 86 6) (p384-w 'p384-mul 80 80 6)
             (p384-w 'p384-unpack 152 62 0) (p384-w 'p384-unpack 160 86 0) (p384-w 'p384-unpack 168 80 0)
@@ -468,11 +469,13 @@
   (def- p384-vm-progs () -> (list (pair sym (list int)))
     (let* ((inv-z (p384-pow-prog 86 92 nil 98 104 110 116 122 128))
            (fin-x (list (p384-w 'p384-sqr 98 92 1) (p384-w 'p384-mul 104 74 98) (p384-w 'p384-mul 104 104 6)
-                        (p384-w 'p384-unpack 152 104 0) (p384-w 'p384-unpack 160 0 0) (p384-w 'p384-unpack 168 86 0)
+                        (p384-w 'p384-unpack 152 104 0) (p384-w 'p384-unpack 160 0 0)
+                        (p384-w 'p384-unpack 168 0 0) (p384-w 'p384-isz 168 86 0)
                         (vm/ecc-w 0 'ldc 56 14 0 24 0)))
            (fin-xy (list (p384-w 'p384-sqr 98 92 1) (p384-w 'p384-mul 104 74 98) (p384-w 'p384-mul 104 104 6)
                          (p384-w 'p384-mul 98 98 92) (p384-w 'p384-mul 110 80 98) (p384-w 'p384-mul 110 110 6)
-                         (p384-w 'p384-unpack 152 104 0) (p384-w 'p384-unpack 160 110 0) (p384-w 'p384-unpack 168 86 0)
+                         (p384-w 'p384-unpack 152 104 0) (p384-w 'p384-unpack 160 110 0)
+                         (p384-w 'p384-unpack 168 0 0) (p384-w 'p384-isz 168 86 0)
                          (vm/ecc-w 0 'ldc 56 14 0 24 0)))
            (ld-kpt (list (vm/ecc-w 0 'ldc 0 0 0 14 0)
                          (p384-w 'p384-pack 56 152 0)
@@ -524,10 +527,13 @@
   ;; Return the static assembled P-384 field VM bytecode and constant string.
   (def- p384-vm-code-str () -> str (p384-vm-code))
 
-  ;; Run P-384 VM program name on st with 52-bit lane sanitization (bit 4096 on hi) for CT fixnum safety.
+  ;; Run P-384 VM program name in place on uniquely owned st (overwriting input scalar lanes and wiping scratch),
+  ;; then sanitize into a fresh 52-bit-bounded i64-vec for CT fixnum safety (zero residual private scalar on heap).
   (defmacro p384-vm-run-san (st name)
-    `(i64-vec-ecc ,st (p384-vm-code-str) ,(vm/ecc-range (p384-vm-progs) name 0)
-                  ,(+ 4096 (vm/ecc-range (p384-vm-progs) name 1))))
+    `(let (((p384-st# !i64-vec)
+            (i64-vec-ecc ,st (p384-vm-code-str) ,(vm/ecc-range (p384-vm-progs) name 0)
+                         ,(vm/ecc-range (p384-vm-progs) name 1))))
+       (i64-vec-ecc p384-st# (p384-vm-code-str) 0 4096)))
 
   ;; Read 48-bit limb i (0..7, little-endian limb order) from 48 big-endian bytes s[off..off+48).
   (def- p384-be48-limb ((s str) (off i64) (i i64)) -> i64
@@ -654,7 +660,7 @@
               (out (p384-vm-run-san st on-curve)))
          (fx= (p384-st-zero-mask out 152) -1)))))
 
-  ;; Constant-time VM core for priv48 * G384: returns 52-bit-sanitized VM output (ax in 152..159, ay in 160..167, Rz in 168..175).
+  ;; Constant-time VM core for priv48 * G384: returns 52-bit-sanitized VM output (ax in 152..159, ay in 160..167, isz in 168).
   (def- p384-base-mul-vm ((priv48 str)) -> i64-vec
     (let (((st !i64-vec) (p384-be48->st! (i64-vec-make 192 0) 152 priv48 0)))
       (p384-vm-run-san st base-mul)))
@@ -678,7 +684,7 @@
     (if (not (p384-scalar-ok-p priv48))
       (res/Err "crypto_wl_ecc: invalid P-384 scalar")
       (let ((out (p384-base-mul-vm priv48)))
-        (if (fx= (p384-st-zero-mask out 168) -1)
+        (if (fx= (at out 168) 1)
           (res/Err "crypto_wl_ecc: P-384 point at infinity")
           (res/Ok (p384-st->sec1 out))))))
 
@@ -693,7 +699,7 @@
               ((st !i64-vec) (p384-be48->st! st 168 q97 1))
               ((st !i64-vec) (p384-be48->st! st 176 q97 49))
               (out (p384-vm-run-san st point-add)))
-         (if (fx= (p384-st-zero-mask out 168) -1)
+         (if (fx= (at out 168) 1)
            (res/Err "crypto_wl_ecc: P-384 point at infinity")
            (res/Ok (p384-st->sec1 out)))))))
 
@@ -704,7 +710,7 @@
       ((not (p384-point-valid-p pt97)) (res/Err "crypto_wl_ecc: invalid P-384 point"))
       (t
        (let ((out (p384-point-mul-vm scalar48 pt97)))
-         (if (fx= (p384-st-zero-mask out 168) -1)
+         (if (fx= (at out 168) 1)
            (res/Err "crypto_wl_ecc: P-384 point at infinity")
            (res/Ok (p384-st->sec1 out)))))))
 
@@ -715,7 +721,7 @@
       ((not (p384-point-valid-p peer-pub97)) (res/Err "crypto_wl_ecc: invalid P-384 point"))
       (t
        (let ((out (p384-ecdh-vm priv48 peer-pub97)))
-         (if (fx= (p384-st-zero-mask out 168) -1)
+         (if (fx= (at out 168) 1)
            (res/Err "crypto_wl_ecc: P-384 point at infinity")
            (res/Ok (p384-st->be48 out 152)))))))
 

@@ -734,7 +734,8 @@
           (set! i (+ i 1)))
         (call-void "rt_w1d_aead_zero_buf" st 336)))
 
-    ;; Constant-time Jacobian addition `P += +-Q` (`add-2007-bl`, 11M + 5S), handling P=O, Q=O, P=-Q, and optional P=Q.
+    ;; Constant-time Jacobian addition `P += +-Q` (`add-2007-bl`, 11M + 5S), handling P=O, Q=O, P=-Q, and optional
+    ;; P=Q doubling fallback (`dbl_fb != 0`; unreachable for valid P-384 scalars < n, reachable only from raw-VM k >= n).
     (routine "rt_w1d_ecc_p384_jadd" ((pp i64) (qp i64) (neg i64) (hw i64) (tp i64) (dbl_fb i64)) -> ()
       (attrs noguard)
       (let* ((st ptr (alloca 912))
@@ -781,6 +782,7 @@
         (call-void "rt_w1d_ecc_p384_sub" rz rz z1z1 hw)
         (call-void "rt_w1d_ecc_p384_sub" rz rz z2z2 hw)
         (call-void "rt_w1d_ecc_p384_mul" rz rz hh hw tp)
+        ;; P=Q doubling fallback for win=0 (dead for valid scalars 1 <= k < n; reachable only via raw VM, e.g. k = n + 26).
         (if (!= dbl_fb 0)
           (let* ((hz i64 (call "rt_w1d_ecc_p384_zero_mask" hh))
                  (rzm i64 (call "rt_w1d_ecc_p384_zero_mask" rr))
@@ -796,7 +798,7 @@
         (call-void "rt_w1d_aead_zero_buf" st 912)))
   ))
 
-;; P-384 constant-time signed 5-bit Booth scalar multiplication and VM ops 17..24 dispatcher.
+;; P-384 constant-time signed 5-bit Booth scalar multiplication, VM ops 17..25 dispatcher, fuel surcharge, and stack scrub.
 (def- xa-air-rt-w1d-p384-mulp-ops ()
   '(
     ;; Constant-time signed 5-bit Booth Jacobian scalar multiplication `dp[0..17] = [kp[0..5]] * (bp[0..5], bp[6..11])`.
@@ -847,7 +849,7 @@
         (memcpy (i64->ptr dp) (i64->ptr acc) 144)
         (call-void "rt_w1d_aead_zero_buf" st 2656)))
 
-    ;; Bounds-checked dispatcher for P-384 `i64-vec-ecc` VM ops 17..24 (`f` bit must be 0); returns 1 on valid op else 0.
+    ;; Bounds-checked dispatcher for P-384 `i64-vec-ecc` VM ops 17..25 (`f` bit must be 0); returns 1 on valid op else 0.
     (routine "rt_w1d_ecc_p384_op" ((w i64) (sb i64) (n i64) (hw i64) (tp i64)) -> (i64)
       (attrs noguard)
       (let* ((op i64 (and w 31))
@@ -889,6 +891,22 @@
           (if (and (u< d n) (u<= (+ a 6) n))
             (progn (store i64 (i64->ptr dp) 0 (and (call "rt_w1d_ecc_p384_zero_mask" ap) 1)) (ret 1)) (ret 0)))
         (ret 0)))
+
+    ;; Extra sandbox fuel surcharge (above base 4) for P-384 VM ops 17..25, calibrated against measured cycles.
+    (routine "rt_w1d_ecc_p384_fuel" ((w i64) (op i64) (c i64)) -> (i64)
+      (attrs noguard)
+      (if (== op 17) (ret 8))
+      (if (== op 18) (ret (* (and (shr w 35) 8191) 10)))
+      (if (and (u>= op 19) (u<= op 22)) (ret 2))
+      (if (== op 23) (ret (* c 6)))
+      (if (== op 24) (ret 81920))
+      (ret 0))
+
+    ;; Scrub dead stack frames below `rt_w1d_ecc_exec` (overwriting `rt_w1d_ecc_run`, P-384/P-256 callees, and spill slots).
+    (routine "rt_w1d_ecc_scrub_stack" () -> ()
+      (attrs noguard noinline)
+      (let ((buf ptr (alloca 7168)))
+        (call-void "rt_w1d_aead_zero_buf" buf 7168)))
   ))
 
 ;; Complete modexp and P-384 ECC VM routine list merged into `xa-air-rt-w1d-routines`.
