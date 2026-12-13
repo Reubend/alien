@@ -707,7 +707,11 @@
       (ck "wasm-stack 4000-utf8 comment" (res/ok-p (toml/toml-parse u8-cmt)))
       (ck "wasm-stack 3000 table headers" (res/ok-p (toml/toml-parse hdrs)))
       (ck "wasm-stack 3001-elem array" (res/ok-p (toml/toml-parse arr)))
-      (ck "wasm-stack 3000-key format" (match (toml/toml-format big-tbl) ((res/Ok s) (fx> (len s) 25000)) ((res/Err _) nil))))))
+      (ck "wasm-stack 3000-key format" (match (toml/toml-format big-tbl) ((res/Ok s) (fx> (len s) 25000)) ((res/Err _) nil)))
+      (ck "aot single-key max-keys=1 ok" (res/ok-p (toml/toml-parse-opts "[[a]]\n" (toml/make-tomlopts 64 1 100000))))
+      (ck "aot single-key max-keys=2 with field ok" (res/ok-p (toml/toml-parse-opts "[[a]]\nx = 1\n" (toml/make-tomlopts 64 2 100000))))
+      (ck "aot single-key max-keys=3 2x aot fails" (res/err-p (toml/toml-parse-opts "[[a]]\nx = 1\n[[a]]\nx = 2\n" (toml/make-tomlopts 64 3 100000))))
+      (ck "aot single-key max-keys=4 2x aot ok" (res/ok-p (toml/toml-parse-opts "[[a]]\nx = 1\n[[a]]\nx = 2\n" (toml/make-tomlopts 64 4 100000)))))))
 
 ;; Runs the complete pure TOML v1.0.0 suite and returns ALL_TESTS_PASSED or raises with failure details.
 (def main () -> str

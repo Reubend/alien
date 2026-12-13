@@ -950,6 +950,8 @@
     (and
       (bind ((nb i64) (st i64-vec) (ct i64-vec) (ba f64-vec) (bm f64-vec)) (q/bucket-avg-max sm 60)
         (and (fx= nb 3) (fx= (length bs) 3)
+             (fx= (i64-vec-len st) nb) (fx= (i64-vec-len ct) nb)
+             (fx= (f64-vec-len ba) nb) (fx= (f64-vec-len bm) nb)
              (= (i64-vec-ref st 0) 0) (= (i64-vec-ref st 1) 60) (= (i64-vec-ref st 2) 240)
              (= (i64-vec-ref ct 0) 2) (= (i64-vec-ref ct 1) 2) (= (i64-vec-ref ct 2) 1)
              (f64= (f64-vec-ref ba 0) (f64-vec-ref av 0))
@@ -957,12 +959,17 @@
              (f64= (f64-vec-ref bm 0) (f64-vec-ref mx 0))
              (f64= (f64-vec-ref bm 1) (f64-vec-ref mx 1))
              (not (f64= (f64-vec-ref bm 2) (f64-vec-ref bm 2)))))
-      (bind ((nb1 i64) (_s1 i64-vec) (ct1 i64-vec) (_a1 f64-vec) (_m1 f64-vec)) (q/bucket-avg-max sm-u1 1)
-        (and (fx= nb1 3) (= (i64-vec-ref ct1 2) 2)))
-      (bind ((nb2 i64) (st2 i64-vec) (ct2 i64-vec) (_a2 f64-vec) (_m2 f64-vec)) (q/bucket-avg-max sm-u2 10)
-        (and (fx= nb2 1) (= (i64-vec-ref st2 0) 100) (= (i64-vec-ref ct2 0) 2)))
-      (bind ((nbz i64) (_sz i64-vec) (_cz i64-vec) (baz f64-vec) (_mz f64-vec)) (q/bucket-avg-max sm-nz 10)
-        (and (fx= nbz 1) (= (g/f64->bits (f64-vec-ref baz 0)) 0))))))
+      (bind ((nb1 i64) (s1 i64-vec) (ct1 i64-vec) (a1 f64-vec) (m1 f64-vec)) (q/bucket-avg-max sm-u1 1)
+        (and (fx= nb1 3) (fx= (i64-vec-len s1) 3) (fx= (i64-vec-len ct1) 3)
+             (fx= (f64-vec-len a1) 3) (fx= (f64-vec-len m1) 3) (= (i64-vec-ref ct1 2) 2)))
+      (bind ((nb2 i64) (st2 i64-vec) (ct2 i64-vec) (a2 f64-vec) (m2 f64-vec)) (q/bucket-avg-max sm-u2 10)
+        (and (fx= nb2 1) (fx= (i64-vec-len st2) 1) (fx= (i64-vec-len ct2) 1)
+             (fx= (f64-vec-len a2) 1) (fx= (f64-vec-len m2) 1)
+             (= (i64-vec-ref st2 0) 100) (= (i64-vec-ref ct2 0) 2)))
+      (bind ((nbz i64) (sz i64-vec) (cz i64-vec) (baz f64-vec) (mz f64-vec)) (q/bucket-avg-max sm-nz 10)
+        (and (fx= nbz 1) (fx= (i64-vec-len sz) 1) (fx= (i64-vec-len cz) 1)
+             (fx= (f64-vec-len baz) 1) (fx= (f64-vec-len mz) 1)
+             (= (g/f64->bits (f64-vec-ref baz 0)) 0))))))
 
 ;; Entry point: "ALL_TESTS_PASSED <codec digest> <model digest>" or the first failure.
 (def main () -> str
