@@ -145,6 +145,8 @@
     (t (xav-map-union a b))))
 
 ;; Least upper bound of two abstract values (nil is bottom = not yet reached).
+;; Joining a heap pointer with the exact tagged nil sentinel (word 7, modeled as "const" at Level A) keeps
+;; its region set plus "const" rather than widening to "unk".
 (def xct-join (a b)
   (cond
     ((null a) b)
@@ -153,7 +155,9 @@
      (let* ((so-a (xct-so a))
             (so-b (xct-so b))
             (so-eq (and (not (null so-a)) (not (null so-b)) (fx= so-a so-b)))
-            (rs (xct-rs-join (xct-rs a) (xct-rs b)))
+            (ra (if (and (xct-exact-nil-p a) (not (null (xct-rs b)))) (put (map) "const" t) (xct-rs a)))
+            (rb (if (and (xct-exact-nil-p b) (not (null (xct-rs a)))) (put (map) "const" t) (xct-rs b)))
+            (rs (xct-rs-join ra rb))
             (rs2 (if (and (not so-eq) (or (not (null so-a)) (not (null so-b)))) (xct-rs-add-unk rs) rs))
             (r (xct-mk (or (xct-s a) (xct-s b)) (fxand (xct-kz a) (xct-kz b)) (fxand (xct-ko a) (xct-ko b))
                        (and (xct-hz a) (xct-hz b)) (and (xct-fx a) (xct-fx b)) rs2 (if so-eq so-a nil))))
@@ -421,6 +425,7 @@
       ((equal id "tcb") (vec t t nil "obj"))
       ((not (null r)) r)
       ((equal id "const") (vec nil nil t "obj"))
+      ((equal id "cstr") (vec nil nil t "str"))
       ((and (xav-str-starts-with-p id "g:")
             (or (xct-const-cell-p (sub id 2 (len id))) (not (get c "unkst"))))
        (vec nil nil t "obj"))
@@ -688,7 +693,7 @@
 (def xct-cell-load-av ((c xai-cfg-map) lbl)
   (bind (s fx) (xct-rg-read-loop c (list (cat "g:" (str lbl))) nil nil t)
     (if (and (null s) (xct-const-cell-p lbl))
-      (if (equal lbl "rt_val_empty_str") (xct-with-ln (xct-ptr-av "const" "str") (put (map) 0 t)) (xct-ptr-av "const" "obj"))
+      (if (equal lbl "rt_val_empty_str") (xct-with-ln (xct-ptr-av "cstr" "str") (put (map) 0 t)) (xct-ptr-av "const" "obj"))
       (xct-mk s 0 0 nil fx (xct-unk-rs) nil))))
 
 ;; True when the value or anything it may point to is secret (fail closed for unattributed pointers).
@@ -859,22 +864,42 @@
     (xct-viol c (cat where ": secret value of unproven type passed to " name " (secret-dependent dispatch or boxing)"))
     c))
 
-;; Apply the CT summary of a reading helper class (len, at, bytes) to args.
+;; True when every region v may point into has a proven O(1) raw-buffer layout (str, i64vec or sbuf).
+(def xct-base-meta-p ((c xai-cfg-map) v) -> bool
+  (and (not (null (xct-rs v)))
+       (xav-list-all-p (lambda ((id str)) -> bool (xct-meta-kind-p (at (xct-rg-get c id) 3)))
+                       (map-keys (xct-rs v)))))
+
+;; True when every region v may point into is proven to be an i64-vec.
+(def xct-base-i64vec-p ((c xai-cfg-map) v) -> bool
+  (and (not (null (xct-rs v)))
+       (xav-list-all-p (lambda ((id str)) -> bool (equal (at (xct-rg-get c id) 3) "i64vec"))
+                       (map-keys (xct-rs v)))))
+
+;; Apply the CT summary of a reading helper class (len, at, bytes) to args. The O(1) len/at summaries apply only
+;; when every base region is proven str, i64vec or sbuf; otherwise polymorphic helpers may walk a list or dispatch
+;; on object headers, so any reachable secret fails closed.
 (def xct-rt-read ((c xai-cfg-map) (kind str) (name str) (args list) (where str))
   (let* ((v (xct-arg args 0))
          (i (xct-arg args 1))
          (c1 (xct-need-pub c v (cat "object pointer passed to " name) where))
          (c2 (if (equal kind "len") c1 (xct-need-pub c1 i (cat "index passed to " name) where)))
          (ids (xct-base-ids v)))
-    (bind (s fx) (if (equal kind "len") (xct-rg-read-meta c2 ids) (xct-rg-read-loop c2 ids nil nil t))
-      (cond
-        ((equal kind "len") (values c2 (xct-with-nn (xct-mk s 7 0 nil nil nil nil))))
-        ((equal kind "bytes") (values c2 (xct-fixnum-av s)))
-        ((and s (not fx))
-         (values (xct-viol c2 (cat where ": " name " on secret content of unproven fixnum range (secret-dependent boxing)"))
-                 (xct-top)))
-        (t
-         (values c2 (if fx (xct-fixnum-av s) (xct-mk s 0 0 nil nil (xct-unk-rs) nil))))))))
+    (if (and (or (equal kind "len") (equal kind "at")) (not (xct-base-meta-p c2 v)))
+      (if (xct-reach-secret-p c2 v)
+        (values (xct-viol c2 (cat where ": " name " on unproven container kind reaching secret data (may walk a list or dispatch on secret header, fail closed)"))
+                (xct-top))
+        (values c2 (if (equal kind "len") (xct-with-nn (xct-mk nil 7 0 nil nil nil nil))
+                       (xct-mk nil 0 0 nil nil (xct-unk-rs) nil))))
+      (bind (s fx) (if (equal kind "len") (xct-rg-read-meta c2 ids) (xct-rg-read-loop c2 ids nil nil t))
+        (cond
+          ((equal kind "len") (values c2 (xct-with-nn (xct-mk s 7 0 nil nil nil nil))))
+          ((equal kind "bytes") (values c2 (xct-fixnum-av s)))
+          ((and s (not fx))
+           (values (xct-viol c2 (cat where ": " name " on secret content of unproven fixnum range (secret-dependent boxing)"))
+                   (xct-top)))
+          (t
+           (values c2 (if fx (xct-fixnum-av s) (xct-mk s 0 0 nil nil (xct-unk-rs) nil)))))))))
 
 ;; Only the fixnum fast path of `rt_val_to_raw_i64` is modeled (an arithmetic shift by 3 keeping taint and provenance);
 ;; an unproven tag may take the BigInt path, which reads through the pointer and is not modeled: fail closed.
@@ -903,8 +928,19 @@
       ((equal kind "vset")
        (let* ((c1 (xct-need-pub (xct-need-pub c a0 (cat "object pointer passed to " name) where) a1
                                 (cat "index passed to " name) where))
-              (c2 (xct-need-fixnum c1 a2 name where)))
-         (values (xct-rg-write-loop c2 (xct-base-ids a0) 16 (xct-store-taint c2 a2) (xct-fixnum-p a2)) a0)))
+              (ids (xct-base-ids a0)))
+         (if (and (equal name "rt_b_put") (not (xct-base-i64vec-p c1 a0)))
+           (let ((c2 (cond
+                       ((xct-store-taint c1 a2)
+                        (xct-viol c1 (cat where ": secret value passed to polymorphic rt_b_put on unproven container kind (may range-trap or dispatch on secret, fail closed)")))
+                       ((xct-reach-secret-p c1 a0)
+                        (xct-viol c1 (cat where ": polymorphic rt_b_put on unproven container reaching secret data (fail closed)")))
+                       (t c1))))
+             (values (xct-rg-write-loop c2 ids nil (xct-store-taint c2 a2) nil) a0))
+           (let ((c2 (xct-need-fixnum c1 a2 name where)))
+             (bind (ms _mfx) (xct-rg-read-meta c2 ids)
+               (let ((c3 (if ms (xct-viol c2 (cat where ": secret vector length passed to " name)) c2)))
+                 (values (xct-rg-write-loop c3 ids 16 (xct-store-taint c3 a2) (xct-fixnum-p a2)) a0)))))))
       ((equal kind "vntt") (xct-rt-ntt c name args site where))
       ((equal kind "vpqmul") (xct-rt-pqmul c name args site where))
       ((equal kind "vecc") (xct-rt-ecc c name args site where))
@@ -990,7 +1026,7 @@
                (xct-sub-lens (xct-ln (xct-arg args 0)) (xct-arg args 1) (xct-arg args 2)))))
     (bind (ms mfx) (xct-rg-read-meta c2 ids)
       (bind (cs cfx) (xct-rg-read-loop c2 ids 16 nil t)
-        (let* ((rs (xav-list-fold (lambda (acc v) (xct-rs-union acc (xct-mem-rs v))) (put (put (map) site t) "const" t) srcs))
+        (let* ((rs (xav-list-fold (lambda (acc v) (xct-rs-union acc (xct-mem-rs v))) (put (put (map) site t) "cstr" t) srcs))
                (c3 (if ms (xct-viol c2 (cat where ": secret string length passed to " name)) c2))
                (c4 (if (and cs (not cat-p) (or (null ln) (has ln 1)))
                      (xct-viol c3 (cat where ": secret string passed to " name " with a possible 1-byte result"
@@ -1964,7 +2000,8 @@
 
 ;; Copy-like and conversion transfers (val.bits, fix.word, refine, addr, bitcast, tag, zext/sext/trunc, unary ops).
 ;; Sub-64-bit l.trunc, narrow l.not, narrow l.bitcast, and non-widening narrow l.zext sign-extend, so fail closed.
-(def xct-eval-unop ((c xai-cfg-map) (op str) (dst str) (args list))
+;; l.fix.word without tag0 lowers to and -8 (clearing low 3 bits without aliasing), and l.tag lowers as p + tg.
+(def xct-eval-unop ((c xai-cfg-map) (op str) (dst str) (args list) cls)
   (if (null args)
     (xct-viol c (cat (xct-where c) ": malformed " op " (no operand)"))
     (let* ((last-p (or (equal op "l.zext") (equal op "l.sext") (equal op "l.trunc") (equal op "l.bitcast")))
@@ -1975,8 +2012,16 @@
            (narrow (fx< dw 64)))
       (cond
         ((null a) c)
-        ((or (equal op "l.val.bits") (equal op "l.fix.word") (equal op "h.refine"))
+        ((or (equal op "l.val.bits") (equal op "h.refine"))
          (xct-def (xct-loc-alias c dst (xct-vn c src-op) (xct-vn-local-p c src-op)) dst a))
+        ((equal op "l.fix.word")
+         (if (or (xct-fixnum-p a) (xav-air-clauses-has-attr-p cls "tag0"))
+           (xct-def (xct-loc-alias c dst (xct-vn c src-op) (xct-vn-local-p c src-op)) dst a)
+           (let* ((pa (xct-po a))
+                  (npo (if (and (numberp pa) (fx>= pa 0)) (fx- pa (fxand pa 7)) nil))
+                  (r (xct-mk (xct-s a) (fxor (xct-kz a) 7) (fxand (xct-ko a) 65528)
+                             (xct-hz a) (xct-fx a) (xct-mem-rs a) nil)))
+             (xct-def c dst (xct-with-po (if (xct-nn a) (xct-with-nn r) r) npo)))))
         ((equal op "l.addr")
          (let* ((pa (xct-po a))
                 (npo (if (and (numberp pa) (fx>= pa 0)) (fx- pa (fxand pa 7)) nil))
@@ -1989,10 +2034,18 @@
              (xct-def c dst (xct-data (list a)))
              (xct-def (xct-loc-alias c dst (xct-vn c src-op) (xct-vn-local-p c src-op)) dst a))))
         ((equal op "l.tag")
-         (let ((tg (fxand (if (null (xct-imm (nth 1 args))) 0 (xct-imm (nth 1 args))) 7)))
-           (xct-def c dst (xct-with-po (xct-mk (xct-s a) (fxor (fxand (xct-kz a) 65528) (fxxor tg 7)) (fxor (fxand (xct-ko a) 65528) tg)
-                                               (xct-hz a) nil (xct-rs a) nil)
-                                       (xct-po-add (xct-po a) tg)))))
+         (let ((tg (if (fx= (xav-list-len args) 2) (xct-imm (nth 1 args)) nil)))
+           (cond
+             ((or (null tg) (fx< tg 1) (fx> tg 6))
+              (xct-def (xct-viol c (cat (xct-where c) ": invalid l.tag immediate (expected tag in 1..6, fail closed)")) dst (xct-top)))
+             ((fx= (fxand (xct-kz a) 7) 7)
+              (xct-def c dst (xct-with-po (xct-mk (xct-s a) (fxor (fxand (xct-kz a) 65528) (fxxor tg 7))
+                                                  (fxor (fxand (xct-ko a) 65528) tg)
+                                                  (xct-hz a) nil (xct-mem-rs a) nil)
+                                          (xct-po-add (xct-po a) tg))))
+             (t
+              (let ((r (xct-addsub a (xct-const tg) nil)))
+                (xct-def c dst (xct-with-rs r (xct-mem-rs r) nil)))))))
         ((equal op "l.zext")
          (let ((sw (xct-ty-width (get-or (get c "tys") (str src-op) "i64"))))
            (xct-def c dst (if (and narrow (fx>= sw dw)) (xct-data (list a)) (xct-zext a sw)))))
@@ -2083,7 +2136,11 @@
 ;; public pointers into constant data.
 (def xct-eval-hconst ((c xai-cfg-map) (dst str) (args list))
   (let ((x (car args)))
-    (xct-def c dst (if (and (pairp x) (equal (xav-air-id (car x)) "i")) (xct-hconst-int (nth 1 x)) (xct-ptr-av "const" "obj")))))
+    (xct-def c dst
+             (cond
+               ((and (pairp x) (equal (xav-air-id (car x)) "i")) (xct-hconst-int (nth 1 x)))
+               ((and (pairp x) (equal (xav-air-id (car x)) "str")) (xct-ptr-av "cstr" "str"))
+               (t (xct-ptr-av "const" "obj"))))))
 
 ;; Abstract value of the h.const integer literal n (the tagged word 8n of a fixnum, else a BigInt pointer).
 (def xct-hconst-int (n)
@@ -2106,7 +2163,7 @@
       ((or (equal op "l.shl") (equal op "l.shr") (equal op "l.sar")) (xct-eval-shift c op dst args))
       ((xct-binop-p op) (if (fx> (xav-list-len dsts) 1) (xct-eval-multi c op dsts args) (xct-eval-binop c op dst args)))
       ((xct-cmp-op-p op) (xct-eval-cmp c op dst args))
-      ((xct-unop-p op) (xct-eval-unop c op dst args))
+      ((xct-unop-p op) (xct-eval-unop c op dst args (nth 3 ins)))
       ((equal op "l.select") (xct-eval-select c dst args))
       ((or (equal op "l.alloc") (equal op "l.alloc.fill")) (xct-eval-alloc c op dst args))
       ((xct-float-op-p op) (xct-eval-float c op dsts args))

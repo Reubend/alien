@@ -157,7 +157,19 @@
     "    (pwf-fill s (fx+ i 1) (put v i (byte s (fxand i 31))))))\n"
     "(def run-pwf-fill ((s str)) -> i64\n"
     "  (let ((v (pwf-fill s 0 (i64-vec-make 256 0))))\n"
-    "    (fx+ (at v 0) (fx+ (fx* (at v 1) 3) (fx+ (fx* (at v 17) 5) (at v 255))))))\n"))
+    "    (fx+ (at v 0) (fx+ (fx* (at v 1) 3) (fx+ (fx* (at v 17) 5) (at v 255))))))\n"
+    "(def- ptw-or6 ((v !i64-vec) (i i64) (n i64) (k i64) (m1 i64) (m2 i64)) -> !i64-vec\n"
+    "  (if (fx>= i n) v\n"
+    "    (let* ((a (fxshl i 4)) (b (fxshl (fxand (fx+ i k) m1) 4)) (c (fxor a b)))\n"
+    "      (ptw-or6 (put v (fxand (fx+ i m2) 63) c) (fx+ i 1) n k m1 m2))))\n"
+    "(def- ptw-or7 ((v !i64-vec) (i i64) (n i64) (k i64) (m1 i64) (m2 i64) (ex i64)) -> !i64-vec\n"
+    "  (if (fx>= i n) (put v 0 ex)\n"
+    "    (let* ((a (fxshl i 4)) (b (fxshl (fxand (fx+ i k) m1) 4)) (c (fxor a b)))\n"
+    "      (ptw-or7 (put v (fxand (fx+ i m2) 63) c) (fx+ i 1) n k m1 m2 ex))))\n"
+    "(def run-ptw-or ((n i64) (k i64) (m1 i64) (m2 i64) (ex i64)) -> i64\n"
+    "  (let* ((v1 (ptw-or6 (i64-vec-make 64 0) 0 n k m1 m2))\n"
+    "         (v2 (ptw-or7 (i64-vec-make 64 0) 0 n k m1 m2 ex)))\n"
+    "    (fx+ (at v1 17) (fx+ (at v2 0) (at v2 17)))))\n"))
 
 ;; Pure corpus (also run on Wasm32 and alien-eval).
 (def- pure-src () -> str
@@ -175,8 +187,9 @@
         "         (h (fx+ (run-sw-case \"abcd\" 1) (run-arena-len \"hello\")))\n"
         "         (u (run-copy-fwd-u32 64 0 8 15))\n"
         "         (v (run-coll-pure \"0123456789abcdefghij0123456789abcdefgh\" 0 100))\n"
-        "         (w (run-pwf-fill \"0123456789abcdefghijklmnopqrstuv\")))\n"
-        "    (cat (str a) (cat \"|\" (cat (str b) (cat \"|\" (cat (str c) (cat \"|\" (cat (str d) (cat \"|\" (cat (str e) (cat \"|\" (cat (str f) (cat \"|\" (cat (str g) (cat \"|\" (cat (str h) (cat \"|\" (cat (str u) (cat \"|\" (cat (str v) (cat \"|\" (str w)))))))))))))))))))))))\n"
+        "         (w (run-pwf-fill \"0123456789abcdefghijklmnopqrstuv\"))\n"
+        "         (x (fx+ (run-ptw-or 64 3 255 1 9) (run-ptw-or 32 5 127 2 11))))\n"
+        "    (cat (str a) (cat \"|\" (cat (str b) (cat \"|\" (cat (str c) (cat \"|\" (cat (str d) (cat \"|\" (cat (str e) (cat \"|\" (cat (str f) (cat \"|\" (cat (str g) (cat \"|\" (cat (str h) (cat \"|\" (cat (str u) (cat \"|\" (cat (str v) (cat \"|\" (cat (str w) (cat \"|\" (str x)))))))))))))))))))))))))\n"
         "(print (run-pure))\n"))))
 
 ;; Full corpus adding trap-preservation checks (negative index, short string < 8, boundary len-7, OOB i32-vec, __pwf name collision, short pwf-fill).
@@ -195,8 +208,9 @@
         "         (h (fx+ (run-sw-case \"abcd\" 1) (run-arena-len \"hello\")))\n"
         "         (u (run-copy-fwd-u32 64 0 8 15))\n"
         "         (v (run-coll-pure \"0123456789abcdefghij0123456789abcdefgh\" 0 100))\n"
-        "         (w (run-pwf-fill \"0123456789abcdefghijklmnopqrstuv\")))\n"
-        "    (cat (str a) (cat \"|\" (cat (str b) (cat \"|\" (cat (str c) (cat \"|\" (cat (str d) (cat \"|\" (cat (str e) (cat \"|\" (cat (str f) (cat \"|\" (cat (str g) (cat \"|\" (cat (str h) (cat \"|\" (cat (str u) (cat \"|\" (cat (str v) (cat \"|\" (str w)))))))))))))))))))))))\n"
+        "         (w (run-pwf-fill \"0123456789abcdefghijklmnopqrstuv\"))\n"
+        "         (x (fx+ (run-ptw-or 64 3 255 1 9) (run-ptw-or 32 5 127 2 11))))\n"
+        "    (cat (str a) (cat \"|\" (cat (str b) (cat \"|\" (cat (str c) (cat \"|\" (cat (str d) (cat \"|\" (cat (str e) (cat \"|\" (cat (str f) (cat \"|\" (cat (str g) (cat \"|\" (cat (str h) (cat \"|\" (cat (str u) (cat \"|\" (cat (str v) (cat \"|\" (cat (str w) (cat \"|\" (str x)))))))))))))))))))))))))\n"
         "(def- try-s ((f (fn () i64))) -> str !try\n"
         "  (let ((r (xa-try f)))\n"
         "    (if (equal (at r 0) 'ok) (str (at r 1)) \"ERR\")))\n"
@@ -246,24 +260,30 @@
                   (ck (and (fx= (at c2 0) 0) (car r2) (equal (cdr r2) out1)) "x86-64 -O2 --verify-ir parity"
                       (cat "o1=" (cat out1 (cat " o2=" (cdr r2)))))))
          (f1 (fx+ f0 (fx+ (ck (and (car rg) (equal (cdr rg) out1)) "x86-64 -O2 GC64K parity" (cdr rg))
-                          (ck (s/ends-with out1 "|-1152921504606846975|110|1|1013|833|ERR|ERR|ERR|ERR|ERR|ERR|ERR|ERR|ERR")
-                              "x86-64 61-bit wraparound, switch/arena, uiv2/r1-sink-br, __pwf collision, pwf-fill & all 9 OOB traps preserved" out1))))
+                          (ck (s/ends-with out1 "|-1152921504606846975|110|1|1013|833|1620|ERR|ERR|ERR|ERR|ERR|ERR|ERR|ERR|ERR")
+                              "x86-64 61-bit wraparound, switch/arena, uiv2/r1-sink-br, __pwf collision, pwf-fill, ptw-or & all 9 OOB traps preserved" out1))))
          (airl (if (fx= (at cl 0) 0) (read-file al) ""))
          (fn-s8 (extract-air-fn airl "scan8-loop"))
          (fn-p16 (extract-air-fn airl "p16-pick"))
          (fn-wk (extract-air-fn airl "p16-walk__pwf"))
          (fn-pf (extract-air-fn airl "pwf-fill__pwf"))
+         (fn-po6 (extract-air-fn airl "ptw-or6__pwf"))
+         (fn-po7 (extract-air-fn airl "ptw-or7__pwf"))
          (pf-det (if (fx= (len fn-pf) 0) "missing (func pwf-fill__pwf ...)"
                    (cat "uiv2=" (cat (if (s/contains fn-pf "uiv2_") "yes" "no")
                                      (cat " lv_q=" (cat (if (s/contains fn-pf "lv_q_") "yes" "no") (cat " " fn-pf)))))))
-         (f2 (fx+ (fx+ (ck (and (fx> (len fn-s8) 0) (not (s/contains fn-s8 "(trap (sym bounds))")) (not (s/contains fn-s8 "l.ult")))
-                           "AIR-L: derived-bound `len(s) - 8` eliminated bytes-u64-at OOB trap in scan8-loop" fn-s8)
-                       (ck (and (s/contains fn-p16 "uiv2_") (s/contains fn-p16 "(i 268402688)"))
-                           "AIR-L: uiv2 unboxed multi-back-edge fixnum loop param in p16-pick" fn-p16))
-                  (fx+ (ck (and (s/contains fn-wk "sv-nomv") (s/contains fn-wk "uiv2_"))
-                           "AIR-L: p16-walk__pwf kept sv-nomv (cold-sink fbip guard) and uiv2 unboxing" fn-wk)
-                       (ck (and (fx> (len fn-pf) 0) (s/contains fn-pf "uiv2_") (not (s/contains fn-pf "lv_q_")))
-                           "AIR-L: counted-IV pwf-fill__pwf ran loop-fn/LSR before uiv2 (uiv2_ present, lv_q_ absent)" pf-det))))
+         (f2 (fx+ (fx+ (fx+ (ck (and (fx> (len fn-s8) 0) (not (s/contains fn-s8 "(trap (sym bounds))")) (not (s/contains fn-s8 "l.ult")))
+                                "AIR-L: derived-bound `len(s) - 8` eliminated bytes-u64-at OOB trap in scan8-loop" fn-s8)
+                            (ck (and (s/contains fn-p16 "uiv2_") (s/contains fn-p16 "(i 268402688)"))
+                                "AIR-L: uiv2 unboxed multi-back-edge fixnum loop param in p16-pick" fn-p16))
+                       (fx+ (ck (and (s/contains fn-wk "sv-nomv") (s/contains fn-wk "uiv2_"))
+                                "AIR-L: p16-walk__pwf kept sv-nomv (cold-sink fbip guard) and uiv2 unboxing" fn-wk)
+                            (ck (and (fx> (len fn-pf) 0) (s/contains fn-pf "uiv2_") (not (s/contains fn-pf "lv_q_")))
+                                "AIR-L: counted-IV pwf-fill__pwf ran loop-fn/LSR before uiv2 (uiv2_ present, lv_q_ absent)" pf-det)))
+                  (fx+ (ck (and (fx> (len fn-po6) 0) (s/contains fn-po6 "lv_q_0") (not (s/contains fn-po6 "_sf_")))
+                           "AIR-L: ptw-or6__pwf twin LSR saw unfactored shifts (lv_q_0 present, _sf_ absent)" fn-po6)
+                       (ck (and (fx> (len fn-po7) 0) (not (s/contains fn-po7 "lv_q_")) (s/contains fn-po7 "_sf_0"))
+                           "AIR-L: ptw-or7__pwf exit-live skipped LSR and factored shifts once post-LSR (_sf_0 present)" fn-po7))))
          (iv1 (if (and (fx= (at cl 0) 0) (sh/exec-p irv)) (sh/exec-cmd (list irv "--air-file" al) "") (vec -1 "" "missing")))
          (ivx (if (sh/exec-p irv) (sh/exec-cmd (list irv "--compiler" comp "--file" full-p) "") (vec -1 "" "missing")))
          (iva (if (sh/exec-p irv) (sh/exec-cmd (list irv "--compiler" comp "--target" "aarch64-linux" "--file" pure-p) "") (vec -1 "" "missing")))

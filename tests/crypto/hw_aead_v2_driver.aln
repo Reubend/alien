@@ -10,6 +10,8 @@
 ;;; `qemu-aarch64 -cpu max` (both dispatch settings, with QEMU op-log evidence that AESE/PMULL ran only when enabled).
 ;;; Every digest set must equal the live OpenSSL libcrypto oracle (python3 ctypes). Missing tools report [SKIP].
 
+(import elf :as elf)
+(import result :as res)
 (import sh :as sh)
 (import str :as s)
 
@@ -167,12 +169,87 @@
   (let ((ci (sh/read-file-or "/proc/cpuinfo" "")))
     (and (s/contains ci " aes") (s/contains ci " pclmulqdq"))))
 
-;; x86-64: build -O2 and -O1; KATs under automatic dispatch, ALIEN_NO_HW_AEAD=1, -O1 and GC64K; HW-path speed check;
-;; then digest sweeps (auto, forced portable, -O1 under GC64K) against the reference set.
+;; Build a raw byte string from an explicit list of byte values `xs`.
+(def- mk-bytes ((xs (list i64)) (sb !strbuf)) -> str
+  (if (null xs) (strbuf-to-str sb) (mk-bytes (cdr xs) (strbuf-push-byte! sb (car xs)))))
+
+;; Find the byte slice of named symbol `sym-name` in parsed ELF64 `ef` (`img` raw file bytes), or "".
+(def- elf-sym-bytes-loop ((img str) (ef elf/ElfFile) (syms (vec elf/ElfSym)) (i i64) (n i64) (sym-name str)) -> str
+  (if (fx>= i n)
+    ""
+    (let ((sym (at syms i)))
+      (if (equal (elf/elfsym-name sym) sym-name)
+        (let* ((off (elf/elf-vaddr-to-offset (elf/elffile-phdrs ef) (elf/elfsym-value sym)))
+               (rsz (elf/elfsym-size sym)))
+          (if (and (fx>= off 0) (> rsz 0) (<= rsz 1048576))
+            (let ((sz (f64->int (f64 rsz))))
+              (if (fx<= (fx+ off sz) (len img)) (sub img off (fx+ off sz)) ""))
+            ""))
+        (elf-sym-bytes-loop img ef syms (fx+ i 1) n sym-name)))))
+
+;; Extract exact machine bytes of symbol `sym-name` from ELF64 image `img`, or "" if missing/malformed.
+(def- elf-sym-bytes ((img str) (sym-name str)) -> str
+  (match (elf/elf-parse img)
+    ((res/Ok ef)
+     (let ((syms (elf/elffile-symtab ef)))
+       (elf-sym-bytes-loop img ef syms 0 (len syms) sym-name)))
+    ((res/Err _) "")))
+
+;; True when slice `bs` contains any 16-byte XMM load encoding (`movdqu`/`movdqa`/`vmovdqu`/`vmovdqa`/`movups`).
+(def- has-16b-load-p ((bs str)) -> bool
+  (or (fx>= (string-find bs (mk-bytes (list 243 15 111) (strbuf-new 3)) 0) 0)
+      (fx>= (string-find bs (mk-bytes (list 102 15 111) (strbuf-new 3)) 0) 0)
+      (fx>= (string-find bs (mk-bytes (list 197 250 111) (strbuf-new 3)) 0) 0)
+      (fx>= (string-find bs (mk-bytes (list 197 249 111) (strbuf-new 3)) 0) 0)
+      (fx>= (string-find bs (mk-bytes (list 15 16) (strbuf-new 2)) 0) 0)))
+
+;; Verify exact 5-byte (`mov (%rsi), %eax; movzbq 4(%rsi), %rdx`) and 12-byte (`movq (%rsi), %xmm0; movd 8(%rsi), %xmm1;
+;; punpcklqdq`) AAD partial-block load widths in machine code `code`, rejecting any 16-byte load on either fast path.
+(def- aad512-widths-ok-p ((code str)) -> bool
+  (let* ((hdr12 (mk-bytes (list 72 131 249 12 116) (strbuf-new 5)))
+         (hdr5 (mk-bytes (list 72 131 249 5 117) (strbuf-new 5)))
+         (ld5 (mk-bytes (list 139 6 72 15 182 86 4) (strbuf-new 7)))
+         (ld12 (mk-bytes (list 243 15 126 6 102 15 110 78 8 102 15 108 193) (strbuf-new 13)))
+         (p (string-find code hdr12 0)))
+    (if (or (fx< p 0) (fx> (fx+ p 12) (len code)) (not (string-eq-at code (fx+ p 6) hdr5)))
+      nil
+      (let* ((d12 (byte code (fx+ p 5)))
+             (dcp (byte code (fx+ p 11)))
+             (s5-lo (fx+ p 12))
+             (s5-hi (fx+ s5-lo dcp))
+             (s12-lo (fx+ (fx+ p 6) d12))
+             (s12-hi (fx+ s12-lo 13)))
+        (if (or (fx< d12 1) (fx>= d12 128) (fx< dcp 7) (fx>= dcp 128)
+                (fx> s5-hi (len code)) (fx> s12-hi (len code)))
+          nil
+          (let ((s5 (sub code s5-lo s5-hi))
+                (s12 (sub code s12-lo s12-hi)))
+            (and (string-eq-at s5 0 ld5)
+                 (not (has-16b-load-p s5))
+                 (equal s12 ld12)
+                 (not (has-16b-load-p s12)))))))))
+
+;; Audit emitted x86-64 AAD 5B/12B partial-block load widths in `rt_aead_aes{128,256}_gcm_hw` (plus negative 16B control).
+(def- x64-aad512-width-audit ((bin-path str) (sc Score)) -> Score (!io !fs-ro !try)
+  (let* ((img (sh/read-file-or bin-path ""))
+         (c128 (elf-sym-bytes img "rt_aead_aes128_gcm_hw"))
+         (c256 (elf-sym-bytes img "rt_aead_aes256_gcm_hw"))
+         (ok128 (aad512-widths-ok-p c128))
+         (ok256 (aad512-widths-ok-p c256))
+         (bad16 (cat (mk-bytes (list 72 131 249 12 116 14 72 131 249 5 117 8 243 15 111 6 144 144 144 144) (strbuf-new 20))
+                     (mk-bytes (list 243 15 111 6 144 144 144 144 144 144 144 144 144) (strbuf-new 13))))
+         (neg-ok (not (aad512-widths-ok-p bad16))))
+    (chk (cat "x86-64 AAD 5B/12B exact operand-width audit (aes128=" (str (len c128)) "B, aes256=" (str (len c256)) "B)")
+      (and ok128 ok256 neg-ok)
+      (cat "ok128=" (if ok128 "t" "nil") " ok256=" (if ok256 "t" "nil") " neg=" (if neg-ok "t" "nil"))
+      sc)))
+
+;; x86-64: build -O2 -g and -O1; KATs under automatic dispatch, ALIEN_NO_HW_AEAD=1, -O1 and GC64K; HW-path speed check;
+;; exact 5/12B AAD operand-width audit; then digest sweeps (auto, forced portable, -O1 under GC64K) against the reference.
 (def- x64-section ((alien str) (wd str) (want-m (map str bool)) (sc Score)) -> Score (!io !fs-ro !exec !try)
   (let* ((o2 (cat wd "/x64-o2"))
          (o1 (cat wd "/x64-o1"))
-         (b2 (build alien (list "-O2") o2))
+         (b2 (build alien (list "-O2" "-g") o2))
          (b1 (build alien (list "-O1") o1)))
     (if (not (and (fx= (at b2 0) 0) (fx= (at b1 0) 0)))
       (chk "x86-64 -O2 and -O1 builds" nil (cat (both b2) (both b1)) sc)
@@ -181,12 +258,13 @@
              (k1 (kat-run "x86-64 -O1 auto" nil o1 nil nil (at ks 0)))
              (kg (kat-run "x86-64 -O2 GC64K" nil o2 (list "--gc-size" "65536") nil (at k1 0)))
              (hw (seal-mbps (at kh 1)))
-             (pt (seal-mbps (at ks 1)))
-             (sc2 (if (x64-hw-p)
-                    (chk (cat "x86-64 AES-NI path active (auto " (str hw) " MB/s vs portable " (str pt) " MB/s)")
-                      (fx>= hw (fx* 20 (fx+ pt 1))) "" (at kg 0))
-                    (skip "x86-64 AES-NI + PCLMULQDQ hardware coverage" "aes/pclmulqdq CPU flags" (at kg 0)))))
-        (->> sc2
+             (pt (seal-mbps (at ks 1))))
+        (->>
+          (if (x64-hw-p)
+            (chk (cat "x86-64 AES-NI path active (auto " (str hw) " MB/s vs portable " (str pt) " MB/s)")
+              (fx>= hw (fx* 20 (fx+ pt 1))) "" (at kg 0))
+            (skip "x86-64 AES-NI + PCLMULQDQ hardware coverage" "aes/pclmulqdq CPU flags" (at kg 0)))
+          (x64-aad512-width-audit o2)
           (digest-run "x86-64 -O2 auto digests" nil o2 nil nil nil want-m)
           (digest-run "x86-64 -O2 ALIEN_NO_HW_AEAD=1 digests" nil o2 nil t nil want-m)
           (narrow-digest-run "x86-64 -O2 ALIEN_NO_HW_AEAD=2 (4-block AES-NI) digests" "2" o2 want-m)
@@ -341,7 +419,6 @@
         (if (fx= (at sc2 1) 0)
           (progn (print (cat "PASS hw_aead_v2_test " summary)) 0)
           (progn (print (cat "FAIL hw_aead_v2_test " summary)) 1))))))
-
 
 ;; Driver entry point: orchestrate every configuration (see the file header).
 (def xa-cli-main () -> i64 (!io !fs !exec !try)

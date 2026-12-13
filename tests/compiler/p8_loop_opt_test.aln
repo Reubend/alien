@@ -527,7 +527,121 @@
     "    (block hdr ((i val (fix)) (acc i64)) (attrs loop-header) (= (ib i64) (l.val.bits i)) (= (nb i64) (l.val.bits n)) (= (c b1) (l.lt ib nb)) (br c body done))\n"
     "    (block body () (= (u i64) (l.sar ib (i 3))) (= (sh i64) (l.shl u (i 4))) (= (r i64) (call (sym ext_fn) sh)) (= (a2 i64) (l.add acc r)) (l.store (type i64) v (i 11) a2)\n"
     "      (= (i2b i64) (l.add ib (i 8))) (= (i2 val) (l.fix.word i2b) (facts fix)) (jump (hdr i2 a2)))\n"
-    "    (block done () (ret acc))))\n"))
+    "    (block done () (ret acc)))\n"))
+
+;; Direct AIR-L fixtures (part 3, unprivileged): backend clobber union (`l.urem` + var `l.shr`/`l.cas`/`rt_w1d_vec_writable`/`l.alloc`)
+;; and CFG live-through liveness (direct exit read, deep post-exit read, exit-edge arg, and post-loop local def control).
+(def- lsr-cost-air-src-c () -> str
+  (cat
+    "  (func lp_urem_shr_4gp ((d i64) (shv i64)) -> (i64) (attrs (effects div) loop-opt)\n"
+    "    (block entry ((d i64) (shv i64)) (jump (hdr (i 0) (i 1))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i (i 1000))) (br c body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (rm i64) (l.urem acc d)) (= (sr i64) (l.shr rm shv))\n"
+    "      (= (t1 i64) (l.add sr sh)) (= (a2 i64) (l.xor acc t1)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_urem_shr_3gp ((d i64)) -> (i64) (attrs (effects div) loop-opt)\n"
+    "    (block entry ((d i64)) (jump (hdr (i 0) (i 1))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i (i 1000))) (br c body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (rm i64) (l.urem acc d)) (= (sr i64) (l.shr rm acc))\n"
+    "      (= (t1 i64) (l.add sr sh)) (= (a2 i64) (l.xor acc t1)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_urem_cas_4gp ((d i64) (p val ((kind i64-vec)))) -> (i64) (attrs (effects read write sync div) loop-opt)\n"
+    "    (block entry ((d i64) (p val ((kind i64-vec)))) (jump (hdr (i 0) (i 1))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i (i 1000))) (br c body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (rm i64) (l.urem acc d))\n"
+    "      (= (ov i64) (l.cas (type i64) p (i 11) (i 0) rm) (ord sc))\n"
+    "      (= (t1 i64) (l.add ov sh)) (= (a2 i64) (l.xor acc t1)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_urem_wr_4gp ((d i64) (v val ((kind i64-vec)))) -> (i64) (attrs (effects read div) loop-opt)\n"
+    "    (block entry ((d i64) (v val ((kind i64-vec)))) (jump (hdr (i 0) (i 1))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i (i 1000))) (br c body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (rm i64) (l.urem acc d))\n"
+    "      (= (vb i64) (l.val.bits v)) (= (ob i64) (l.sub vb (i 5))) (= (ow i64) (call.rt (sym rt_w1d_vec_writable) ob))\n"
+    "      (= (t1 i64) (l.add rm ow)) (= (t2 i64) (l.add t1 sh)) (= (a2 i64) (l.xor acc t2)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_alloc_urem_4gp ((n i64) (d i64)) -> (i64) (attrs (effects read write alloc move hp div) loop-opt)\n"
+    "    (block entry ((n i64) (d i64)) (jump (hdr (i 0) (i 1))))\n"
+    "    (block hdr ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i n)) (br c body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (rm i64) (l.urem acc d)) (= (p ptr) (l.alloc (i 16) (i 0)))\n"
+    "      (= (v val) (l.tag p (i 5))) (= (pi i64) (l.val.bits v)) (= (t1 i64) (l.add rm pi)) (= (t2 i64) (l.add t1 sh))\n"
+    "      (= (a2 i64) (l.xor acc t2)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2)))\n"
+    "    (block done () (ret acc)))\n"
+    "  (func lp_shl_exit_live ((n i64) (ex i64)) -> (i64) (attrs (effects div) loop-opt)\n"
+    "    (block entry ((n i64) (ex i64)) (jump (hdr (i 0) (i 1) (i 2) (i 3) (i 4))))\n"
+    "    (block hdr ((i i64) (a i64) (b i64) (c0 i64) (d i64)) (attrs loop-header) (= (cc b1) (l.lt i n)) (br cc body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (a2 i64) (l.add a sh)) (= (b2 i64) (l.xor b a))\n"
+    "      (= (c2 i64) (l.add c0 b)) (= (d2 i64) (l.add d c0)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2 b2 c2 d2)))\n"
+    "    (block done () (= (r1 i64) (l.add a b)) (= (r2 i64) (l.add c0 d)) (= (r3 i64) (l.add r1 r2)) (= (r4 i64) (l.add r3 ex)) (ret r4)))\n"
+    "  (func lp_shl_exit_deep ((n i64) (ex i64)) -> (i64) (attrs (effects div) loop-opt)\n"
+    "    (block entry ((n i64) (ex i64)) (jump (hdr (i 0) (i 1) (i 2) (i 3) (i 4))))\n"
+    "    (block hdr ((i i64) (a i64) (b i64) (c0 i64) (d i64)) (attrs loop-header) (= (cc b1) (l.lt i n)) (br cc body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (a2 i64) (l.add a sh)) (= (b2 i64) (l.xor b a))\n"
+    "      (= (c2 i64) (l.add c0 b)) (= (d2 i64) (l.add d c0)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2 b2 c2 d2)))\n"
+    "    (block done () (= (r1 i64) (l.add a b)) (= (r2 i64) (l.add c0 d)) (= (r3 i64) (l.add r1 r2)) (jump (done2 r3)))\n"
+    "    (block done2 ((s i64)) (= (r4 i64) (l.add s ex)) (ret r4)))\n"
+    "  (func lp_shl_exit_edge ((n i64) (ex i64)) -> (i64) (attrs (effects div) loop-opt)\n"
+    "    (block entry ((n i64) (ex i64)) (jump (hdr (i 0) (i 1) (i 2) (i 3) (i 4))))\n"
+    "    (block hdr ((i i64) (a i64) (b i64) (c0 i64) (d i64)) (attrs loop-header) (= (cc b1) (l.lt i n)) (br cc body (done ex)))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (a2 i64) (l.add a sh)) (= (b2 i64) (l.xor b a))\n"
+    "      (= (c2 i64) (l.add c0 b)) (= (d2 i64) (l.add d c0)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2 b2 c2 d2)))\n"
+    "    (block done ((p i64)) (= (r1 i64) (l.add a b)) (= (r2 i64) (l.add c0 d)) (= (r3 i64) (l.add r1 r2)) (= (r4 i64) (l.add r3 p)) (ret r4)))\n"
+    "  (func lp_shl_post_def ((n i64)) -> (i64) (attrs (effects div) loop-opt)\n"
+    "    (block entry ((n i64)) (jump (hdr (i 0) (i 1) (i 2) (i 3) (i 4) (i 5))))\n"
+    "    (block hdr ((i i64) (a i64) (b i64) (c0 i64) (d i64) (e i64)) (attrs loop-header) (= (cc b1) (l.lt i (i 1000))) (br cc body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (a2 i64) (l.add a sh)) (= (b2 i64) (l.xor b a))\n"
+    "      (= (c2 i64) (l.add c0 b)) (= (d2 i64) (l.add d c0)) (= (e2 i64) (l.add e d)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2 b2 c2 d2 e2)))\n"
+    "    (block done () (= (tmp i64) (l.add a b)) (= (r2 i64) (l.add c0 d)) (jump (done2 r2)))\n"
+    "    (block done2 ((s i64)) (= (r3 i64) (l.add tmp s)) (= (r4 i64) (l.add r3 e)) (ret r4))))\n"))
+
+;; AIR-L fixture testing PTW cloning + shift-factoring pass order in both the standard and M4b pipelines.
+(def- ptw-sf-order-air-src () -> str
+  (cat
+    "(air-module ptw_sf_order\n"
+    "  (func ptw_or6 ((v val ((kind i64-vec))) (i val (fix)) (n val (fix)) (k val (fix)) (m1 val (fix)) (m2 val (fix))) -> (val)\n"
+    "    (attrs (effects read write alloc move hp trap div) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (i val (fix)) (n val (fix)) (k val (fix)) (m1 val (fix)) (m2 val (fix)))\n"
+    "      (attrs loop-header)\n"
+    "      (= (l_0 i64) (l.val.bits i)) (= (l_1 i64) (l.val.bits n)) (= (c0 b1) (l.ge l_0 l_1)) (br c0 thn_0 els_1))\n"
+    "    (block thn_0 () (ret v))\n"
+    "    (block els_1 ()\n"
+    "      (= (l_3 i64) (l.shl l_0 (i 4))) (= (l_5 i64) (l.val.bits k)) (= (l_6 i64) (l.add l_0 l_5))\n"
+    "      (= (l_8 i64) (l.val.bits m1)) (= (l_9 i64) (l.and l_6 l_8)) (= (l_11 i64) (l.shl l_9 (i 4)))\n"
+    "      (= (l_14 i64) (l.or l_3 l_11)) (= (v7 val) (l.fix.word l_14) (attr tag0 t))\n"
+    "      (= (l_16 i64) (l.val.bits m2)) (= (l_17 i64) (l.add l_0 l_16)) (= (l_19 i64) (l.and l_17 (i 504)))\n"
+    "      (= (v10 val) (l.fix.word l_19) (attr tag0 t))\n"
+    "      (= (l_20 i64) (l.tc.load (type i64) (sym sandbox))) (= (l_21 b1) (l.ne l_20 (i 2))) (br l_21 lb_2 lb_0))\n"
+    "    (block lb_2 () (= (l_22 i64) (l.val.bits v)) (= (l_23 i64) (l.sub l_22 (i 5)))\n"
+    "      (= (l_24 i64) (call.rt (sym rt_w1d_vec_writable) l_23)) (= (l_25 b1) (l.ne l_24 (i 0))) (br l_25 lb_3 lb_0))\n"
+    "    (block lb_3 () (= (l_27 i64) (l.load (type i64) v (i 3))) (= (l_28 i64) (l.shl l_27 (i 3)))\n"
+    "      (= (l_29 b1) (l.ult l_19 l_28)) (br l_29 lb_4 lb_0))\n"
+    "    (block lb_4 () (= (l_31 i64) (l.sar l_14 (i 3))) (l.storex (type i64) v l_19 (i 1) (i 11) l_31) (jump (lb_1 v)))\n"
+    "    (block lb_0 () (attrs cold) (= (l_32 val) (call.rt (sym rt_fbip_i64_vec_set) v v10 v7)) (jump (lb_1 l_32)))\n"
+    "    (block lb_1 ((r11 val)) (= (l_34 i64) (l.add l_0 (i 8))) (= (v13 val) (l.fix.word l_34) (attr tag0 t))\n"
+    "      (jump (entry r11 v13 n k m1 m2))))\n"
+    "  (func ptw_or7 ((v val ((kind i64-vec))) (i val (fix)) (n val (fix)) (k val (fix)) (m1 val (fix)) (m2 val (fix)) (ex val (fix))) -> (val)\n"
+    "    (attrs (effects read write alloc move hp trap div) loop-opt)\n"
+    "    (block entry ((v val ((kind i64-vec))) (i val (fix)) (n val (fix)) (k val (fix)) (m1 val (fix)) (m2 val (fix)) (ex val (fix)))\n"
+    "      (attrs loop-header)\n"
+    "      (= (l_0 i64) (l.val.bits i)) (= (l_1 i64) (l.val.bits n)) (= (c0 b1) (l.ge l_0 l_1)) (br c0 thn_0 els_1))\n"
+    "    (block thn_0 () (= (z val) (h.const (i 0)) (facts fix)) (= (rv val) (call.rt (sym rt_fbip_i64_vec_set) v z ex)) (ret rv))\n"
+    "    (block els_1 ()\n"
+    "      (= (l_3 i64) (l.shl l_0 (i 4))) (= (l_5 i64) (l.val.bits k)) (= (l_6 i64) (l.add l_0 l_5))\n"
+    "      (= (l_8 i64) (l.val.bits m1)) (= (l_9 i64) (l.and l_6 l_8)) (= (l_11 i64) (l.shl l_9 (i 4)))\n"
+    "      (= (l_14 i64) (l.or l_3 l_11)) (= (v7 val) (l.fix.word l_14) (attr tag0 t))\n"
+    "      (= (l_16 i64) (l.val.bits m2)) (= (l_17 i64) (l.add l_0 l_16)) (= (l_19 i64) (l.and l_17 (i 504)))\n"
+    "      (= (v10 val) (l.fix.word l_19) (attr tag0 t))\n"
+    "      (= (l_20 i64) (l.tc.load (type i64) (sym sandbox))) (= (l_21 b1) (l.ne l_20 (i 2))) (br l_21 lb_2 lb_0))\n"
+    "    (block lb_2 () (= (l_22 i64) (l.val.bits v)) (= (l_23 i64) (l.sub l_22 (i 5)))\n"
+    "      (= (l_24 i64) (call.rt (sym rt_w1d_vec_writable) l_23)) (= (l_25 b1) (l.ne l_24 (i 0))) (br l_25 lb_3 lb_0))\n"
+    "    (block lb_3 () (= (l_27 i64) (l.load (type i64) v (i 3))) (= (l_28 i64) (l.shl l_27 (i 3)))\n"
+    "      (= (l_29 b1) (l.ult l_19 l_28)) (br l_29 lb_4 lb_0))\n"
+    "    (block lb_4 () (= (l_31 i64) (l.sar l_14 (i 3))) (l.storex (type i64) v l_19 (i 1) (i 11) l_31) (jump (lb_1 v)))\n"
+    "    (block lb_0 () (attrs cold) (= (l_32 val) (call.rt (sym rt_fbip_i64_vec_set) v v10 v7)) (jump (lb_1 l_32)))\n"
+    "    (block lb_1 ((r11 val)) (= (l_34 i64) (l.add l_0 (i 8))) (= (v13 val) (l.fix.word l_34) (attr tag0 t))\n"
+    "      (jump (entry r11 v13 n k m1 m2 ex))))\n"
+    "  (func non_ptw_or ((x i64) (y i64)) -> (i64) (attrs (effects) loop-opt)\n"
+    "    (block entry ((x i64) (y i64)) (= (a i64) (l.shl x (i 4))) (= (b i64) (l.shl y (i 4)))\n"
+    "      (= (c i64) (l.or a b)) (ret c))))\n"))
 
 ;; Privileged AIR-L fixtures for `l.memset` and `l.sys` caller-clobbering skips (dumped via xa-air-opt-loop-dump).
 (def- lsr-cost-priv-src () -> str
@@ -663,11 +777,53 @@
                 (fx+ (check-pat-range d "lp_shl_tagged_s_call" "lv_q_" 0 0 "tagged ('s K) hot-call shl skipped")
                      (check-inloop-shl d "lp_shl_tagged_s_call" 4 1 1 "tagged ('s K) hot-call keeps shl 4")))))))
 
+;; Unit assertions over the unprivileged LSR cost AIR-L dump `d` (part 3: backend clobber union & CFG live-through).
+(def- check-lsr-unit-c ((d str)) -> i64 !io
+  (fx+
+    (fx+
+      (fx+ (fx+ (check-pat-range d "lp_urem_shr_4gp" "lv_q_" 0 0 "4-gp l.urem+var-l.shr union=3 skips shl")
+                (check-inloop-shl d "lp_urem_shr_4gp" 3 1 -1 "4-gp l.urem+var-l.shr keeps in-loop shl 3"))
+           (fx+ (check-pat-range d "lp_urem_shr_3gp" "lv_q_0" 1 -1 "3-gp l.urem+var-l.shr union=3 admits shl")
+                (check-pat-range d "lp_urem_cas_4gp" "lv_q_0" 1 -1 "4-gp l.urem+l.cas overlap union=2 admits shl")))
+      (fx+ (check-pat-range d "lp_urem_wr_4gp" "lv_q_" 0 0 "4-gp l.urem+rt_w1d_vec_writable union=3 skips shl")
+           (check-pat-range d "lp_alloc_urem_4gp" "lv_q_" 0 0 "4-gp l.alloc+l.urem union=3 skips shl")))
+    (fx+
+      (fx+ (check-pat-range d "lp_shl_exit_live" "lv_q_" 0 0 "6-gp + exit-only arg skips shl")
+           (check-pat-range d "lp_shl_exit_deep" "lv_q_" 0 0 "6-gp + 2-hop post-exit arg skips shl"))
+      (fx+ (check-pat-range d "lp_shl_exit_edge" "lv_q_" 0 0 "6-gp + exit-edge arg skips shl")
+           (check-pat-range d "lp_shl_post_def" "lv_q_0" 1 -1 "6-gp + post-loop local def keeps shl")))))
+
+;; Verifies PTW cloning + shift-factoring pass order in both standard and M4b pipelines via `xa-air-opt-ptw-order-dump`.
+(def- check-ptw-sf-order ((comp str) (work str)) -> i64 (!io !fs !exec)
+  (let* ((in-p (join-path work "ptw_sf_order_in.air"))
+         (_w (write-file in-p (ptw-sf-order-air-src)))
+         (dr (sh/exec-cmd (list comp "--call" "xa-air-opt-ptw-order-dump" "--file-arg" in-p) ""))
+         (raw (s/rstrip-nl (at dr 1)))
+         (res (if (and (fx= (at dr 0) 0) (fx>= (len raw) 2) (fx= (byte raw 0) 40)) (car (parse-lisp raw)) nil)))
+    (if (not (and (pairp res) (fx= (len res) 4)))
+      (report nil "ptw-sf-order: dump failed" (s/trunc (cat (at dr 1) (at dr 2)) 400 "..."))
+      (let ((sp (nth 0 res)) (mp (nth 1 res)) (so (nth 2 res)) (mo (nth 3 res)))
+        (fx+
+          (fx+ (fx+ (report (equal sp mp) "ptw-sf-order: std-pre == m4b-pre" "pre-PTW mismatch")
+                    (report (equal so mo) "ptw-sf-order: std-post == m4b-post" "post-PTW mismatch"))
+               (fx+ (check-pat-range sp "ptw_or6" "_sf_" 0 0 "std-pre ptw_or6 unfactored before PTW")
+                    (check-pat-range mp "ptw_or6" "_sf_" 0 0 "m4b-pre ptw_or6 unfactored before PTW")))
+          (fx+ (fx+ (check-pat-range sp "non_ptw_or" "_sf_" 0 0 "std-pre non_ptw_or unfactored before PTW")
+                    (check-pat-range mp "non_ptw_or" "_sf_" 0 0 "m4b-pre non_ptw_or unfactored before PTW"))
+               (fx+ (fx+ (check-pat-range so "ptw_or6__pwf" "lv_q_0" 1 -1 "std-post ptw_or6__pwf twin LSR emits lv_q_0")
+                         (check-pat-range mo "ptw_or6__pwf" "lv_q_0" 1 -1 "m4b-post ptw_or6__pwf twin LSR emits lv_q_0"))
+                    (fx+ (check-pat-range so "ptw_or6__pwf" "_sf_" 0 0 "std-post ptw_or6__pwf has 0 _sf_")
+                         (fx+ (check-pat-range so "ptw_or7__pwf" "lv_q_" 0 0 "std-post ptw_or7__pwf skips LSR")
+                              (fx+ (check-pat-range so "ptw_or7__pwf" "_sf_0" 1 -1 "std-post ptw_or7__pwf factors post-LSR")
+                                   (fx+ (check-pat-range mo "ptw_or7__pwf" "_sf_0" 1 -1 "m4b-post ptw_or7__pwf factors post-LSR")
+                                        (check-pat-range so "non_ptw_or" "_sf_0" 1 -1 "std-post non_ptw_or factors once post-PTW"))))))))))))
+
 ;; Verifies the LSR cost heuristic on direct AIR-L fixtures (unprivileged + privileged) and live real-source controls.
 ;; Prints [SKIP] when alien-ir-verify is absent and fails closed if the real-source regression fixture is missing.
 (def- check-lsr-cost ((comp str) (alien str) (irv str) (work str)) -> i64 (!io !fs !exec)
   (let* ((out-air (join-path work "lsr_cost_out.air"))
-         (dumped (dump-loop-air comp (join-path work "lsr_cost_in.air") (cat (lsr-cost-air-src-a) (lsr-cost-air-src-b))))
+         (dumped (dump-loop-air comp (join-path work "lsr_cost_in.air")
+                   (cat (lsr-cost-air-src-a) (cat (lsr-cost-air-src-b) (lsr-cost-air-src-c)))))
          (f-unit (if (not (and (stringp dumped) (s/contains dumped "(air-module ")))
                    (report nil "lsr-cost: xa-air-opt-loop-dump" "dump failed")
                    (let* ((_wo (write-file out-air dumped))
@@ -675,7 +831,8 @@
                                 (progn (print (cat "[SKIP] lsr-cost: alien-ir-verify: " (cat irv " not found"))) 0)
                                 (let ((vr (sh/exec-cmd (list irv "--air-file" out-air) "")))
                                   (report (fx= (at vr 0) 0) "lsr-cost: air-file verify" (s/trunc (cat (at vr 1) (at vr 2)) 400 "..."))))))
-                     (fx+ fv (fx+ (check-lsr-unit-a dumped) (check-lsr-unit-b dumped))))))
+                     (fx+ fv (fx+ (check-lsr-unit-a dumped) (fx+ (check-lsr-unit-b dumped) (check-lsr-unit-c dumped)))))))
+         (f-ptw (check-ptw-sf-order comp work))
          (dp (dump-loop-air comp (join-path work "lsr_cost_priv_in.air") (lsr-cost-priv-src)))
          (f-priv (if (not (and (stringp dp) (s/contains dp "(air-module ")))
                    (report nil "lsr-cost: priv dump" "privileged dump failed")
@@ -700,9 +857,11 @@
                                     (check-pat-range air "nocall-shl-loop" "lv_q_" 1 -1 "real nocall-shl-loop keeps shl LSR"))
                                (fx+ (fx+ (check-inloop-shl air "nocall-shl-loop" 4 0 0 "real nocall-shl-loop removes in-loop shl 4")
                                          (check-pat-range air "fp-6acc-shl" "lv_q_" 1 -1 "real fp-6acc-shl keeps shl LSR"))
-                                    (fx+ (check-blk-range air "fbip-shl-loop" "entry" "lv_q_0" 1 -1 "real fbip-shl-loop keeps non-PTW shl LSR")
-                                         (check-pat-range air "tagged-shl-nocall" "lv_q_1" 1 -1 "real tagged-shl-nocall reduces both shifts")))))))))))
-    (fx+ f-unit (fx+ f-priv f-reg))))
+                                    (fx+ (fx+ (check-blk-range air "fbip-shl-loop" "entry" "lv_q_0" 1 -1 "real fbip-shl-loop keeps non-PTW shl LSR")
+                                              (check-pat-range air "tagged-shl-nocall" "lv_q_1" 1 -1 "real tagged-shl-nocall reduces both shifts"))
+                                         (fx+ (check-pat-range air "rem-shr-4gp" "lv_q_" 0 0 "real rem-shr-4gp clob union=3 skips shl")
+                                              (check-pat-range air "exit-live-6gp" "lv_q_" 0 0 "real exit-live-6gp CFG live-through skips shl"))))))))))))
+    (fx+ (fx+ f-unit f-ptw) (fx+ f-priv f-reg))))
 
 ;; Entry point: runs every check and exits non-zero on any failure.
 (def xa-cli-main () -> i64 (!io !fs !exec)

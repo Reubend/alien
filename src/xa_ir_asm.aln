@@ -1038,37 +1038,41 @@
 ;; Format a YMM AVX register index as its Intel/GAS name (ymm0..ymm15).
 (def xa-ymm-name ((r i64)) -> str (cat "ymm" (str r)))
 
-;; Map a condition-code mnemonic string (o/b/e/l/g/...) to its 4-bit x86-64 opcode nibble 0..15.
+;; Map a canonical x86-64 condition-code mnemonic (o/no/b/ae/e/ne/be/a/s/ns/l/ge/le/g) to its 4-bit opcode nibble 0..15; fail closed on any other string.
 (def xa-cc-code ((cc str)) -> i64
   (if (fx= (len cc) 0)
-    15
+    (error "xa-cc-code: empty condition code")
     (case (at cc 0)
       (110
        (cond
          ((equal cc "ne") 5)
          ((equal cc "no") 1)
          ((equal cc "ns") 9)
-         (t 15)))
-      (101 (if (equal cc "e") 4 15))
+         (t (error (cat "xa-cc-code: unknown condition code: " cc)))))
+      (101 (if (equal cc "e") 4 (error (cat "xa-cc-code: unknown condition code: " cc))))
       (108
        (cond
          ((equal cc "l") 12)
          ((equal cc "le") 14)
-         (t 15)))
-      (103 (if (equal cc "ge") 13 15))
+         (t (error (cat "xa-cc-code: unknown condition code: " cc)))))
+      (103
+       (cond
+         ((equal cc "g") 15)
+         ((equal cc "ge") 13)
+         (t (error (cat "xa-cc-code: unknown condition code: " cc)))))
       (97
        (cond
          ((equal cc "a") 7)
          ((equal cc "ae") 3)
-         (t 15)))
+         (t (error (cat "xa-cc-code: unknown condition code: " cc)))))
       (98
        (cond
          ((equal cc "b") 2)
          ((equal cc "be") 6)
-         (t 15)))
-      (111 (if (equal cc "o") 0 15))
-      (115 (if (equal cc "s") 8 15))
-      (else 15))))
+         (t (error (cat "xa-cc-code: unknown condition code: " cc)))))
+      (111 (if (equal cc "o") 0 (error (cat "xa-cc-code: unknown condition code: " cc))))
+      (115 (if (equal cc "s") 8 (error (cat "xa-cc-code: unknown condition code: " cc))))
+      (else (error (cat "xa-cc-code: unknown condition code: " cc))))))
 
 ;; Format the low 8 bits of an integer as a two-character lowercase hex string via table slice.
 (def xa-hex-byte ((b i64)) -> str
