@@ -1485,6 +1485,7 @@
     ((equal pt "slice") (list '__xa_b_slicep vsym))
     ((equal pt "strbuf") (list '__xa_b_strbufp vsym))
     ((equal pt "ext-bytes") (list '__xa_b_ext-bytes-p vsym))
+    ((equal pt "mut-bytes") (list '__xa_b_mut-bytes-p vsym))
     ((equal pt "pid") (list '__xa_b_pidp vsym))
     ((equal pt "future") (list '__xa_b_futurep vsym))
     ((equal pt "i64-vec") (list '__xa_b_i64-vecp vsym))
@@ -1636,7 +1637,7 @@
     ((equal pt "sym") "symbol")
     ((equal pt "fn") "closure")
     ((and (stringp pt)
-       (xa-str-in pt "f64" "pair" "list" "vec" "map" "slice" "ext-bytes" "pid" "future"
+       (xa-str-in pt "f64" "pair" "list" "vec" "map" "slice" "ext-bytes" "mut-bytes" "pid" "future"
          "i64-vec" "f64-vec" "f32-vec" "i32-vec" "u8-vec"))
      pt)
     (t nil)))

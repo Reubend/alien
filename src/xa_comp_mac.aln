@@ -879,6 +879,21 @@
     ((equal name "map-has") (list 2 "rt_b_map_has" "rt_clo_map_has"))
     ((equal name "map-del") (list 2 "rt_b_map_del" "rt_clo_map_del"))
     ((equal name "map-len") (list 1 "rt_b_map_len" "rt_clo_map_len"))
+    ((equal name "mut-bytes-p") (list 1 "rt_mut_bytes_p" "rt_clo_mut_bytes_p"))
+    ((equal name "mut-bytes-len") (list 1 "rt_mut_bytes_len" "rt_clo_mut_bytes_len"))
+    ((equal name "mut-bytes-u8-at") (list 2 "rt_mut_bytes_u8_at" "rt_clo_mut_bytes_u8_at"))
+    ((equal name "mut-bytes-u16-at") (list 2 "rt_mut_bytes_u16_at" "rt_clo_mut_bytes_u16_at"))
+    ((equal name "mut-bytes-u32-at") (list 2 "rt_mut_bytes_u32_at" "rt_clo_mut_bytes_u32_at"))
+    ((equal name "mut-bytes-i64-at") (list 2 "rt_mut_bytes_i64_at" "rt_clo_mut_bytes_i64_at"))
+    ((equal name "mut-bytes-set-u8!") (list 3 "rt_mut_bytes_set_u8" "rt_clo_mut_bytes_set_u8"))
+    ((equal name "mut-bytes-set-u16!") (list 3 "rt_mut_bytes_set_u16" "rt_clo_mut_bytes_set_u16"))
+    ((equal name "mut-bytes-set-u32!") (list 3 "rt_mut_bytes_set_u32" "rt_clo_mut_bytes_set_u32"))
+    ((equal name "mut-bytes-set-i64!") (list 3 "rt_mut_bytes_set_i64" "rt_clo_mut_bytes_set_i64"))
+    ((equal name "mut-bytes-fill!") (list 4 "rt_mut_bytes_fill" "rt_clo_mut_bytes_fill"))
+    ((equal name "mut-bytes-copy-from!") (list 5 "rt_mut_bytes_copy_from" "rt_clo_mut_bytes_copy_from"))
+    ((equal name "mut-bytes-swizzle4!") (list 6 "rt_mut_bytes_swizzle4" "rt_clo_mut_bytes_swizzle4"))
+    ((equal name "mut-bytes-color-conv!") (list 9 "rt_mut_bytes_color_conv" "rt_clo_mut_bytes_color_conv"))
+    ((equal name "mut-bytes-png-unfilter-row!") (list 9 "rt_mut_bytes_png_unfilter" "rt_clo_mut_bytes_png_unfilter"))
     ((equal name "map-keys") (list 1 "rt_b_map_keys" "rt_clo_map_keys"))
     ((equal name "mapp") (list 1 "rt_b_mapp" "rt_clo_mapp"))
     ((equal name "map-from-pairs")
@@ -1387,7 +1402,7 @@
 (def xa-builtin-type-name-p (s)
   (xa-str-in s
     "any" "t" "nil" "_" "i64" "int" "fixnum" "f64" "float" "bool" "boolean"
-    "str" "string" "sym" "symbol" "slice" "strbuf" "ext-bytes" "f64-vec" "i64-vec" "f32-vec"
+    "str" "string" "sym" "symbol" "slice" "strbuf" "ext-bytes" "mut-bytes" "f64-vec" "i64-vec" "f32-vec"
     "i32-vec" "u8-vec" "vec" "vector" "pvec" "map" "pid" "pair" "list" "fn"
     "function" "values" "struct" "data" "type" "module" "import"
     "?" "tuple" "future" "or" "record" "dyn"))
@@ -2295,6 +2310,7 @@
     ((equal s "slice") "slice")
     ((equal s "strbuf") "strbuf")
     ((equal s "ext-bytes") "ext-bytes")
+    ((equal s "mut-bytes") "mut-bytes")
     ((or (equal s "f64-vec")
        (equal s "i64-vec")
        (equal s "f32-vec")
@@ -2511,7 +2527,7 @@
            "map-len" "pvec-len" "slice-len" "f64-vec-len" "i64-vec-len" "f32-vec-len"
            "i32-vec-len" "u8-vec-len" "u8-vec-sum" "strbuf-len" "ffi-alloc-buf" "ffi-secret-alloc"
            "ffi-handle-new" "ffi-handle-poison" "ffi-handle-free" "ffi-handle-valid-p"
-           "ext-bytes-len"
+           "ext-bytes-len" "mut-bytes-len"
            "i64-popcnt" "i64-ctz" "i64-clz")
        1 0))
     ((equal argc 2)
@@ -2519,7 +2535,8 @@
            "fxshl" "fxshr" "char-code-at" "byte" "bytes-skip-ws" "bytes-scan-atom" "bytes-find-html-special"
            "slice-ref" "i32-vec-ref" "u8-vec-ref" "i64-vec-count-distinct-sel" "ffi-ptr-add" "ffi-read-i64" "ffi-read-i64-fx" "ffi-read-i32" "ffi-read-u32" "ffi-read-u32-be" "ffi-read-u8"
            "ffi-zeroize!" "ffi-handle-set" "ffi-handle-put"
-           "ext-bytes-u8-at" "ext-bytes-u16-at" "ext-bytes-u32-at"))
+           "ext-bytes-u8-at" "ext-bytes-u16-at" "ext-bytes-u32-at"
+           "mut-bytes-u8-at" "mut-bytes-u16-at" "mut-bytes-u32-at"))
        1 0))
     ((equal argc 3)
      (if (xa-str-in hname "string-find" "bytes-find-byte" "bytes-crc32c" "u8-vec-find" "ffi-write-bytes"
@@ -2539,7 +2556,7 @@
     ((equal argc 1)
      (if (xa-str-in hname "null" "not" "pairp" "numberp" "integerp" "fixnump" "stringp" "symbolp"
            "vecp" "pvecp" "mapp" "pidp" "slicep" "f64p" "i64-vecp" "f64-vecp" "f32-vecp"
-           "i32-vecp" "u8-vecp" "strbufp" "ext-bytes-p" "functionp" "futurep" "unix-close" "ffi-ptr-null?" "shm-ring-close" "secret-slot-live-p")
+           "i32-vecp" "u8-vecp" "strbufp" "ext-bytes-p" "mut-bytes-p" "functionp" "futurep" "unix-close" "ffi-ptr-null?" "shm-ring-close" "secret-slot-live-p")
        "bool" 0))
     ((equal argc 2)
      (if (xa-str-in hname "eq" "equal" "map-has" "has" "slice-eq" "ext-bytes-eq" "unix-write"
@@ -2573,9 +2590,14 @@
             (cond
               ((not (equal sr 0)) sr)
               ;; A big-endian u64 at or above 2^60 is an exact BigInt, so the load is an `int`, never a fixnum.
-              ((and (equal argc 2) (xa-str-in hname "ffi-read-u64-be" "ext-bytes-i64-at" "ext-bytes-u64-at")) "int")
+              ((and (equal argc 2) (xa-str-in hname "ffi-read-u64-be" "ext-bytes-i64-at" "ext-bytes-u64-at" "mut-bytes-i64-at")) "int")
               ((or (and (equal argc 1) (xa-str-in hname "ext-bytes-from-str" "ffi-ext-bytes-wrap"))
                    (and (equal argc 3) (equal hname "ext-bytes-slice"))) "ext-bytes")
+              ((or (and (equal argc 3) (xa-str-in hname "mut-bytes-set-u8!" "mut-bytes-set-u16!" "mut-bytes-set-u32!" "mut-bytes-set-i64!"))
+                   (and (equal argc 4) (equal hname "mut-bytes-fill!"))
+                   (and (equal argc 5) (equal hname "mut-bytes-copy-from!"))
+                   (and (equal argc 6) (equal hname "mut-bytes-swizzle4!"))
+                   (and (equal argc 9) (xa-str-in hname "mut-bytes-color-conv!" "mut-bytes-png-unfilter-row!"))) "mut-bytes")
               ((or (and (equal argc 1) (xa-str-in hname "strbuf-new" "strbuf-clear!"))
                    (xa-strbuf-update-p hname argc)) "strbuf")
               ((or (and (equal argc 1) (xa-str-in hname "f64" "f64sqrt" "f64-vec-sum" "f32-vec-sum"))

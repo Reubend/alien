@@ -1834,7 +1834,7 @@
                          (totb i64 (shr hdr 8))
                          (sb i64 0)
                          (se i64 0))
-                    (if (and (== sub 64) (== (load i64 (i64->ptr obj) 8) 7))
+                    (if (or (== sub 96) (and (== sub 64) (== (load i64 (i64->ptr obj) 8) 7)))
                       (progn (set! found 1) (break)))
                     (if (== sub 8)
                       (progn (set! sb (+ obj 8)) (set! se (+ obj 24)))

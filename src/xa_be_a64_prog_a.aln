@@ -294,6 +294,7 @@
     (list 'u64 536870912) (list 'u64 0) (list 'zeros 24) (list 'u64 1) (list 'zeros 40)
     (list 'lbl "rt_ext_bytes_reg_ptr") (list 'u64 0)
     (list 'lbl "rt_ext_bytes_state") (list 'u64 0)
+    (list 'lbl "rt_mut_bytes_gen") (list 'u64 0)
     (list 'lbl "rt_listen_port") (list 'u64 0)
     (list 'lbl "rt_tcp_conn_cnt") (list 'u64 0)
     (list 'lbl "rt_remote_pend") (list 'u64 0)

@@ -1331,6 +1331,7 @@
     (xa-air-m4b-data-eb-reg)
     (xa-rt-data-q "rt_ext_bytes_reg_ptr" 0)
     (xa-rt-data-q "rt_ext_bytes_state" 0)
+    (xa-rt-data-q "rt_mut_bytes_gen" 0)
     (xa-rt-data-q "rt_listen_port" 0)
     (xa-rt-data-q "rt_tcp_conn_cnt" 0)
     (xa-rt-data-q "rt_remote_pend" 0)

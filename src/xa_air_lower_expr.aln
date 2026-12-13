@@ -2814,11 +2814,12 @@
 
 ;; Run the call-graph SCC effect summary fixpoint pass with explicit privilege flag (`priv-p`).
 (def xa-air-l-fix-effects-opts (fns priv-p)
-  (let* ((fn-map (xa-air-l-build-fn-map fns (map)))
-         (infos (xa-air-l-collect-local-infos fns fn-map priv-p nil))
+  (let* ((fns0 (if priv-p fns (xa-air-rt-r5-split-fns fns)))
+         (fn-map (xa-air-l-build-fn-map fns0 (map)))
+         (infos (xa-air-l-collect-local-infos fns0 fn-map priv-p nil))
          (maps (xa-air-l-build-leff-adj infos (map) (map)))
          (eff-m (xa-air-l-tarjan-outer infos (car maps) (cdr maps) (map) (map) 0 nil (map) (map))))
-    (xa-air-l-apply-effs fns eff-m nil)))
+    (xa-air-l-apply-effs fns0 eff-m nil)))
 
 ;; Run the call-graph SCC effect summary fixpoint pass (unprivileged default) and attach effect masks to all functions.
 (def xa-air-l-fix-effects (fns)

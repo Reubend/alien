@@ -374,6 +374,7 @@
                     "rt_b_u8_vec_resample_v16" "rt_fbip_u8_vec_resample_v16"
                     "rt_b_u8_vec_png_unfilter_row" "rt_fbip_u8_vec_png_unfilter_row"
                     "rt_b_u8_vec_vp8_lpf" "rt_fbip_u8_vec_vp8_lpf") "u8-vec")
+    ((and (stringp rtn) (or (string-eq-at rtn 0 "rt_b_r5_") (string-eq-at rtn 0 "rt_fbip_r5_"))) "u8-vec")
     ((xa-str-in rtn "rt_b_u8_vec_resample_h" "rt_fbip_u8_vec_resample_h"
                     "rt_b_i32_vec_argon2_fill_block" "rt_fbip_i32_vec_argon2_fill_block"
                     "rt_b_i32_vec_vp8l_xform" "rt_fbip_i32_vec_vp8l_xform"
@@ -424,6 +425,10 @@
                      "rt_ext_bytes_len" "rt_ext_bytes_u8_at" "rt_ext_bytes_u16_at" "rt_ext_bytes_u32_at"
                      "rt_ext_bytes_eq" "rt_ext_bytes_eq_str_at" "rt_ext_bytes_cmp_str_range" "rt_ext_bytes_crc32c"
                      "rt_ext_bytes_f32_dot_at_u" "rt_ext_bytes_f32_l2_at_u"
+                     "rt_mut_bytes_len" "rt_mut_bytes_u8_at" "rt_mut_bytes_u16_at" "rt_mut_bytes_u32_at"
+                     "rt_mut_bytes_set_u8" "rt_mut_bytes_set_u16" "rt_mut_bytes_set_u32" "rt_mut_bytes_set_i64"
+                     "rt_mut_bytes_fill" "rt_mut_bytes_copy_from" "rt_mut_bytes_swizzle4"
+                     "rt_mut_bytes_color_conv" "rt_mut_bytes_png_unfilter"
                      "rt_w1d_val_to_low_u64" "rt_b_u64_add_carry" "rt_b_u64_sub_borrow"
                      "rt_b_u64_eq" "rt_b_u64_lt" "rt_b_u64_le" "rt_b_u64_gt" "rt_b_u64_ge")))
 
@@ -434,7 +439,8 @@
       (xa-word-rt-f64-p rtn) (xa-str-in rtn "rt_b_f64_vec_make" "rt_b_vec_make" "rt_b_bytes_aes128_ecb_block"
                                             "rt_b_bytes_hmac_sha1" "rt_b_bytes_hmac_sha256_mac" "rt_b_secret_slot_aes128_ecb" "rt_b_secret_slot_ct_eq" "rt_b_secret_slot_concat" "rt_b_secret_slot_from_ffi"
                                             "rt_ext_bytes_u8_at" "rt_ext_bytes_u16_at" "rt_ext_bytes_u32_at"
-                                            "rt_ext_bytes_i64_at" "rt_ext_bytes_u64_at" "rt_ext_bytes_eq")
+                                            "rt_ext_bytes_i64_at" "rt_ext_bytes_u64_at" "rt_ext_bytes_eq"
+                                            "rt_mut_bytes_u8_at" "rt_mut_bytes_u16_at" "rt_mut_bytes_u32_at" "rt_mut_bytes_i64_at")
       (equal rtn "rt_keccak4x_hw") (equal rtn "rt_keccak1x_hw") (equal rtn "rt_keccak1x_avx512")
       (xa-word-u64-rt2-p rtn)))
 
@@ -451,6 +457,7 @@
                  "rt_b_bytes_hmac_sha256_init" "rt_b_bytes_sha256_midstate" "rt_sha512_hw_probe" "rt_b_bytes_keccak_f1600_4x"
                  "rt_pqc_hw_probe" "rt_media_hw_probe"
                  "rt_ext_bytes_from_str" "rt_ext_bytes_len" "rt_ffi_ext_bytes_wrap"
+                 "rt_mut_bytes_p" "rt_mut_bytes_len"
                  "rt_b_secret_slot_from_bytes" "rt_b_secret_slot_random" "rt_b_secret_slot_len" "rt_b_secret_slot_live_p" "rt_b_secret_slot_wipe"
                  "rt_w1d_val_to_low_u64" "rt_w1d_u64_to_val" "rt_w1d_i64_to_val")
       (xa-word-u64-rt1-p rtn)))
@@ -469,7 +476,8 @@
              "rt_b_u8_vec_set_u16" "rt_fbip_u8_vec_set_u16"
              "rt_b_u8_vec_set_u32" "rt_fbip_u8_vec_set_u32"
              "rt_b_u8_vec_set_u56" "rt_fbip_u8_vec_set_u56"
-             "rt_ext_bytes_slice" "rt_ext_bytes_to_str" "rt_ext_bytes_eq_str_at"))
+             "rt_ext_bytes_slice" "rt_ext_bytes_to_str" "rt_ext_bytes_eq_str_at"
+             "rt_mut_bytes_set_u8" "rt_mut_bytes_set_u16" "rt_mut_bytes_set_u32" "rt_mut_bytes_set_i64"))
 
 ;; Runtime labels taking exactly five arguments for the backend ABI descriptors: parameterized BLAKE2b, SecretSlot AEAD,
 ;; u8-vec-copy, and R4 5-arg hardware leaves.
@@ -478,7 +486,8 @@
              "rt_b_secret_slot_tls13_seal"
              "rt_b_u8_vec_copy" "rt_fbip_u8_vec_copy" "rt_b_u8_vec_eq_range"
              "rt_keccak1x_absorb_avx512" "rt_r4_swizzle4_hw" "rt_r4_macc_u8_hw"
-             "rt_r5_png_unfilter_hw" "rt_b_i32_vec_jpeg_idct8x8" "rt_fbip_i32_vec_jpeg_idct8x8"))
+             "rt_r5_png_unfilter_hw" "rt_b_i32_vec_jpeg_idct8x8" "rt_fbip_i32_vec_jpeg_idct8x8"
+             "rt_mut_bytes_copy_from"))
 
 ;; Runtime labels taking exactly six arguments for the backend ABI descriptors: R4/R5 6-arg builtins and HW leaves.
 (def xa-word-rt-arity6-p (rtn)
@@ -487,7 +496,7 @@
              "rt_r4_byte_op_hw" "rt_r4_deinterleave_hw" "rt_r4_interleave_hw"
              "rt_r4_resample_h_hw" "rt_r4_resample_v16_hw"
              "rt_r5_fdct8x8_hw" "rt_b_i32_vec_vp8l_xform" "rt_fbip_i32_vec_vp8l_xform"
-             "rt_b_u8_vec_vp8_lpf" "rt_fbip_u8_vec_vp8_lpf"))
+             "rt_b_u8_vec_vp8_lpf" "rt_fbip_u8_vec_vp8_lpf" "rt_mut_bytes_swizzle4"))
 
 ;; Runtime labels taking exactly seven arguments for the backend ABI descriptors: R4/R5 7-arg builtins.
 (def xa-word-rt-arity7-p (rtn)
@@ -521,8 +530,14 @@
              "rt_b_bytes_keccak_xof4x" "rt_b_bytes_sha256_slice" "rt_ntt_avx2"
              "rt_b_i64_vec_pqmul" "rt_fbip_i64_vec_pqmul" "rt_b_i64_vec_ecc" "rt_fbip_i64_vec_ecc"
              "rt_b_crc32_ieee_str" "rt_b_crc32_ieee_u8_vec" "rt_crc32_ieee_hw" "rt_b_adler32_update" "rt_adler32_hw"
-             "rt_b_u8_vec_fill" "rt_fbip_u8_vec_fill"
+             "rt_b_u8_vec_fill" "rt_fbip_u8_vec_fill" "rt_mut_bytes_fill"
              "rt_r5_vp8l_xform_hw" "rt_r5_idct8x8_hw" "rt_r5_vp8_lpf_hw"))
+
+;; Runtime labels taking exactly nine arguments: R5 per-codec entrypoints and `mut-bytes` 9-arg pixel kernels.
+(def xa-word-rt-arity9-p (rtn)
+  (and (stringp rtn)
+       (or (string-eq-at rtn 0 "rt_b_r5_") (string-eq-at rtn 0 "rt_fbip_r5_")
+           (equal rtn "rt_mut_bytes_color_conv") (equal rtn "rt_mut_bytes_png_unfilter"))))
 
 ;; True when both backend kits give runtime label `rtn` the fixed arity `n`.
 (def xa-word-abi-arity-ok-p (rtn n)

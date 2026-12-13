@@ -283,7 +283,7 @@
 ;; carry an untyped `(pid M)` or closure payload, so directional upcasting and same-kind joins stay sound.
 (def xa-gtyp-tp-scalar-ref-p (rk)
   (and (stringp rk)
-    (or (xa-str-in rk "nil" "i64" "int" "num" "f64" "str" "sym" "slice" "strbuf" "ext-bytes"
+    (or (xa-str-in rk "nil" "i64" "int" "num" "f64" "str" "sym" "slice" "strbuf" "ext-bytes" "mut-bytes"
           "i64-vec" "f64-vec" "f32-vec" "i32-vec" "u8-vec")
       (xa-typ-is-struct-p rk))))
 
@@ -350,7 +350,7 @@
          ((or (null t0) (equal t0 "__err__") (equal t0 "__het__")) nil)
          ((stringp t0)
           (cond
-            ((xa-str-in t0 "i64" "int" "num" "f64" "bool" "str" "sym" "slice" "strbuf" "ext-bytes" "nil"
+            ((xa-str-in t0 "i64" "int" "num" "f64" "bool" "str" "sym" "slice" "strbuf" "ext-bytes" "mut-bytes" "nil"
                         "i64-vec" "f64-vec" "f32-vec" "i32-vec" "u8-vec")
              (xa-gtyp-struct-tp-safe-loop rem st0 subst seen (+ n 1)))
             ((xa-typ-is-struct-p t0)
@@ -416,6 +416,7 @@
     ((equal bn "slicep") "slice")
     ((equal bn "strbufp") "strbuf")
     ((equal bn "ext-bytes-p") "ext-bytes")
+    ((equal bn "mut-bytes-p") "mut-bytes")
     ((equal bn "i64-vecp") "i64-vec")
     ((equal bn "f64-vecp") "f64-vec")
     ((equal bn "f32-vecp") "f32-vec")

@@ -382,7 +382,7 @@
     ((xa-str-in nm "vec" "vector" "tuple") (list '__xa_b_vecp v))
     ((equal nm "map") (list '__xa_b_mapp v))
     ((xa-str-in nm "fn" "function") (list '__xa_b_functionp v))
-    ((xa-str-in nm "slice" "strbuf" "ext-bytes" "pid" "future" "pvec" "i64-vec" "f64-vec" "f32-vec" "i32-vec" "u8-vec")
+    ((xa-str-in nm "slice" "strbuf" "ext-bytes" "mut-bytes" "pid" "future" "pvec" "i64-vec" "f64-vec" "f32-vec" "i32-vec" "u8-vec")
      (xa-inline-type-guard-base v nm nil))
     (t nil)))
 
@@ -627,7 +627,7 @@
          (let ((nm (string-downcase (str rt))))
            (if (and (or (null tps) (null (xa-sb-has-p nm tps)))
                     (or (xa-str-in nm "i64" "fixnum" "int" "integer" "num" "number" "f64" "float" "str" "string"
-                          "pair" "vec" "vector" "tuple" "pvec" "map" "fn" "function" "slice" "strbuf" "ext-bytes" "pid" "future"
+                          "pair" "vec" "vector" "tuple" "pvec" "map" "fn" "function" "slice" "strbuf" "ext-bytes" "mut-bytes" "pid" "future"
                           "i64-vec" "f64-vec" "f32-vec" "i32-vec" "u8-vec")
                         (xa-mpat-nom-in-stbl-p nm stbl)))
              (xa-mpat-rawt-nonnil-loop rem stbl tps)

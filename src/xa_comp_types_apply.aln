@@ -1072,13 +1072,34 @@
         nil
         (xa-gtyp-case-has-def-p (cdr cls) (or hasdef (xa-case-is-def-head-p (car cl))))))))
 
+;; Expected argument type for `mut-bytes-*` builtins at `(argc, idx)`, or `0` (any).
+(def xa-typ-mut-bytes-arg-type (hn argc idx)
+  (cond
+    ((not (string-eq-at hn 0 "mut-bytes-")) 0)
+    ((and (equal argc 1) (equal hn "mut-bytes-len")) "mut-bytes")
+    ((and (equal argc 2) (xa-str-in hn "mut-bytes-u8-at" "mut-bytes-u16-at" "mut-bytes-u32-at" "mut-bytes-i64-at"))
+     (if (equal idx 0) "mut-bytes" 1))
+    ((and (equal argc 3) (xa-str-in hn "mut-bytes-set-u8!" "mut-bytes-set-u16!" "mut-bytes-set-u32!"))
+     (if (equal idx 0) "mut-bytes" 1))
+    ((and (equal argc 3) (equal hn "mut-bytes-set-i64!"))
+     (cond ((equal idx 0) "mut-bytes") ((equal idx 1) 1) (t "int")))
+    ((and (equal argc 4) (equal hn "mut-bytes-fill!"))
+     (if (equal idx 0) "mut-bytes" 1))
+    ((and (equal argc 5) (equal hn "mut-bytes-copy-from!"))
+     (cond ((equal idx 0) "mut-bytes") ((equal idx 2) 0) (t 1)))
+    ((and (equal argc 6) (equal hn "mut-bytes-swizzle4!"))
+     (cond ((equal idx 0) "mut-bytes") ((equal idx 2) 0) (t 1)))
+    ((and (equal argc 9) (xa-str-in hn "mut-bytes-color-conv!" "mut-bytes-png-unfilter-row!"))
+     (cond ((equal idx 2) "mut-bytes") ((or (equal idx 4) (equal idx 6)) 0) (t 1)))
+    (t 0)))
+
 ;; Tests whether a resolved generic type never holds `nil` at runtime: scalar, string, symbol, slice, pid, packed
 ;; vector, struct/ADT, function and non-`list` container types; `any`, `bool`, `list`, `(? T)` and variables may.
 (def xa-gtyp-never-nil-p (tp)
   (cond
     ((stringp tp)
      (or (xa-typ-is-struct-p tp) (xa-sym-lit-p tp)
-       (xa-str-in tp "i64" "f64" "str" "sym" "slice" "strbuf" "ext-bytes" "pid" "vec" "pvec" "map" "pair" "fn" "future"
+       (xa-str-in tp "i64" "f64" "str" "sym" "slice" "strbuf" "ext-bytes" "mut-bytes" "pid" "vec" "pvec" "map" "pair" "fn" "future"
          "i64-vec" "f64-vec" "f32-vec" "i32-vec" "u8-vec")))
     ((null (pairp tp)) nil)
     ((equal (car tp) "fn") t)

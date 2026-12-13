@@ -381,6 +381,14 @@
         ("ffi_handle_free" 1 "rt_ffi_handle_free")
         ("ffi_handle_valid_p" 1 "rt_ffi_handle_valid_p") ("ffi_ext_bytes_wrap" 1 "rt_ffi_ext_bytes_wrap")
         ("ext_bytes_p" 1 "rt_ext_bytes_p") ("ext_bytes_from_str" 1 "rt_ext_bytes_from_str") ("ext_bytes_len" 1 "rt_ext_bytes_len")
+        ("mut_bytes_p" 1 "rt_mut_bytes_p") ("mut_bytes_len" 1 "rt_mut_bytes_len")
+        ("mut_bytes_u8_at" 2 "rt_mut_bytes_u8_at") ("mut_bytes_u16_at" 2 "rt_mut_bytes_u16_at")
+        ("mut_bytes_u32_at" 2 "rt_mut_bytes_u32_at") ("mut_bytes_i64_at" 2 "rt_mut_bytes_i64_at")
+        ("mut_bytes_set_u8" 3 "rt_mut_bytes_set_u8") ("mut_bytes_set_u16" 3 "rt_mut_bytes_set_u16")
+        ("mut_bytes_set_u32" 3 "rt_mut_bytes_set_u32") ("mut_bytes_set_i64" 3 "rt_mut_bytes_set_i64")
+        ("mut_bytes_fill" 4 "rt_mut_bytes_fill") ("mut_bytes_copy_from" 5 "rt_mut_bytes_copy_from")
+        ("mut_bytes_swizzle4" 6 "rt_mut_bytes_swizzle4")
+        ("mut_bytes_color_conv" 9 "rt_mut_bytes_color_conv") ("mut_bytes_png_unfilter" 9 "rt_mut_bytes_png_unfilter")
         ("ext_bytes_u8_at" 2 "rt_ext_bytes_u8_at") ("ext_bytes_u16_at" 2 "rt_ext_bytes_u16_at") ("ext_bytes_u32_at" 2 "rt_ext_bytes_u32_at")
         ("ext_bytes_i64_at" 2 "rt_ext_bytes_i64_at") ("ext_bytes_u64_at" 2 "rt_ext_bytes_u64_at") ("ext_bytes_slice" 3 "rt_ext_bytes_slice")
         ("ext_bytes_to_str" 3 "rt_ext_bytes_to_str") ("ext_bytes_crc32c" 4 "rt_ext_bytes_crc32c") ("ext_bytes_eq" 2 "rt_ext_bytes_eq")
@@ -1504,6 +1512,347 @@
                      (xa-air-rt-diet-has-sub-p nm "mmap_read_u8") (equal nm "rt_b_f64_vec_mask_filter")
                      (equal nm "rt_b_i32_vec_mask_range") (equal nm "rt_b_i64_vec_count_distinct_sel")
                      (equal nm "rt_b_i64_vec_hash_sum") (equal nm "rt_b_sys_fd_read_bytes")
-                     (equal nm "rt_ffi_read_bytes"))
+                     (equal nm "rt_ffi_read_bytes")
+                     (string-eq-at nm 0 "rt_b_r5_") (string-eq-at nm 0 "rt_fbip_r5_"))
                (fxor b5 64) b5)))
     (if (xa-air-rt-diet-has-sub-p nm "slice") (fxor b6 128) b6)))
+
+;; ============================================================================
+;; Per-Codec R5 Builtin Specialization (Dead-Code Tree-Shaking for --lib -Os)
+;; ============================================================================
+
+;; True when `rtn` is the multiplexed R5 builtin entrypoint eligible for per-codec specialization.
+(def- xa-air-r5sp-target-p (rtn)
+  (or (equal rtn "rt_b_u8_vec_png_unfilter_row")
+      (equal rtn "rt_fbip_u8_vec_png_unfilter_row")))
+
+;; Quick check whether any instruction or terminator in block `blk` calls the multiplexed R5 entrypoint.
+(def- xa-air-r5sp-blk-has-p (insts i n tm)
+  (if (fx>= i n)
+    (let ((top (xa-air-term-op tm)) (targs (xa-air-term-args tm)))
+      (and (equal (if (stringp top) top (str top)) "tailcall.rt")
+           (pairp targs) (xa-air-r5sp-target-p (xa-air-v-callee-name targs))))
+    (let* ((ins (vec-ref insts i)) (op (xa-air-inst-op ins)) (args (xa-air-inst-args ins)))
+      (if (and (equal (if (stringp op) op (str op)) "call.rt")
+               (pairp args) (xa-air-r5sp-target-p (xa-air-v-callee-name args)))
+        t
+        (xa-air-r5sp-blk-has-p insts (fx+ i 1) n tm)))))
+
+;; Quick check whether any block in `blocks` calls the multiplexed R5 entrypoint.
+(def- xa-air-r5sp-blks-has-p (blocks i nb)
+  (if (fx>= i nb)
+    nil
+    (let ((blk (vec-ref blocks i)))
+      (if (xa-air-r5sp-blk-has-p (xa-air-blk-insts blk) 0 (vec-len (xa-air-blk-insts blk)) (xa-air-blk-term blk))
+        t
+        (xa-air-r5sp-blks-has-p blocks (fx+ i 1) nb)))))
+
+;; Quick module-level check whether any function in `fns` calls the multiplexed R5 entrypoint.
+(def- xa-air-r5sp-mod-has-p (fns)
+  (cond
+    ((null fns) nil)
+    ((xa-air-r5sp-blks-has-p (xa-air-fn-blocks (car fns)) 0 (vec-len (xa-air-fn-blocks (car fns)))) t)
+    (t (xa-air-r5sp-mod-has-p (cdr fns)))))
+
+;; Resolve an AIR-L i64 operand to a constant integer from `imm-i` or `ci64-m`, else nil.
+(def- xa-air-r5sp-i64 (opnd ci64-m)
+  (cond
+    ((not (pairp opnd)) nil)
+    ((eq (car opnd) 'imm-i) (cons t (nth 1 opnd)))
+    ((eq (car opnd) 'var) (get ci64-m (nth 1 opnd)))
+    (t nil)))
+
+;; Resolve an AIR-L val operand to a known constant fixnum `(t . K)` from `cfix-m`, else nil.
+(def- xa-air-r5sp-cfix (opnd cfix-m)
+  (if (and (pairp opnd) (eq (car opnd) 'var)) (get cfix-m (nth 1 opnd)) nil))
+
+;; True when an AIR-L val operand is proven to be a fixnum in `0..6`.
+(def- xa-air-r5sp-in06-p (opnd in06-m)
+  (and (pairp opnd) (eq (car opnd) 'var) (not (null (get in06-m (nth 1 opnd))))))
+
+;; Propagate `ci64-m`, `cfix-m`, and `in06-m` across one block's instructions.
+(def- xa-air-r5sp-scan-insts (insts i n ret06-m ci64 cfix in06 chg)
+  (if (fx>= i n)
+    (list ci64 cfix in06 chg)
+    (let* ((ins (vec-ref insts i))
+           (dsts (xa-air-inst-dsts ins)))
+      (if (or (null dsts) (not (null (cdr dsts))))
+        (xa-air-r5sp-scan-insts insts (fx+ i 1) n ret06-m ci64 cfix in06 chg)
+        (let* ((dn (car (car dsts)))
+               (op0 (xa-air-inst-op ins))
+               (op (if (stringp op0) op0 (str op0)))
+               (args (xa-air-inst-args ins))
+               (r
+                 (cond
+                   ((and (equal op "h.const") (pairp args))
+                    (let ((a0 (nth 0 args)))
+                      (if (and (pairp a0) (eq (car a0) 'imm-i) (xa-air-l-fixnum-fits (nth 1 a0)))
+                        (let* ((k (nth 1 a0))
+                               (c2 (null (get cfix dn)))
+                               (c3 (and (fx>= k 0) (fx<= k 6) (null (get in06 dn)))))
+                          (list ci64 (if c2 (put cfix dn (cons t k)) cfix)
+                                (if c3 (put in06 dn t) in06) (or chg c2 c3)))
+                        (list ci64 cfix in06 chg))))
+                   ((or (equal op "l.const") (equal op "l.mov"))
+                    (let* ((a0 (if (pairp args) (nth 0 args) nil))
+                           (iv (xa-air-r5sp-i64 a0 ci64))
+                           (fv (xa-air-r5sp-cfix a0 cfix))
+                           (i06 (xa-air-r5sp-in06-p a0 in06))
+                           (c1 (and (not (null iv)) (null (get ci64 dn))))
+                           (c2 (and (not (null fv)) (null (get cfix dn))))
+                           (c3 (and i06 (null (get in06 dn)))))
+                      (list (if c1 (put ci64 dn iv) ci64)
+                            (if c2 (put cfix dn fv) cfix)
+                            (if c3 (put in06 dn t) in06)
+                            (or chg c1 c2 c3))))
+                   ((and (equal op "l.shl") (pairp args) (pairp (cdr args)))
+                    (let* ((av (xa-air-r5sp-i64 (nth 0 args) ci64))
+                           (bv (xa-air-r5sp-i64 (nth 1 args) ci64))
+                           (ok (and (not (null av)) (not (null bv)) (= (cdr bv) 3)
+                                    (>= (cdr av) -1000000) (<= (cdr av) 1000000) (null (get ci64 dn)))))
+                      (list (if ok (put ci64 dn (cons t (* (cdr av) 8))) ci64) cfix in06 (or chg ok))))
+                   ((and (equal op "l.fix.word") (pairp args))
+                    (let ((wv (xa-air-r5sp-i64 (nth 0 args) ci64)))
+                      (if (and (not (null wv)) (xa-air-l-fixnum-fits (cdr wv)) (= (fxand (cdr wv) 7) 0))
+                        (let* ((k (fxshr (cdr wv) 3))
+                               (c2 (null (get cfix dn)))
+                               (c3 (and (fx>= k 0) (fx<= k 6) (null (get in06 dn)))))
+                          (list ci64 (if c2 (put cfix dn (cons t k)) cfix)
+                                (if c3 (put in06 dn t) in06) (or chg c2 c3)))
+                        (list ci64 cfix in06 chg))))
+                   ((and (equal op "select") (pairp args) (pairp (cdr args)) (pairp (cdr (cdr args))))
+                    (let* ((a1 (nth 1 args)) (a2 (nth 2 args))
+                           (f1 (xa-air-r5sp-cfix a1 cfix)) (f2 (xa-air-r5sp-cfix a2 cfix))
+                           (c2 (and (not (null f1)) (not (null f2)) (= (cdr f1) (cdr f2)) (null (get cfix dn))))
+                           (c3 (and (xa-air-r5sp-in06-p a1 in06) (xa-air-r5sp-in06-p a2 in06) (null (get in06 dn)))))
+                      (list ci64 (if c2 (put cfix dn f1) cfix) (if c3 (put in06 dn t) in06) (or chg c2 c3))))
+                   ((and (equal op "call") (pairp args))
+                    (let* ((cn (xa-air-v-callee-name args))
+                           (c3 (and (not (null (get ret06-m cn))) (null (get in06 dn)))))
+                      (list ci64 cfix (if c3 (put in06 dn t) in06) (or chg c3))))
+                   (t (list ci64 cfix in06 chg)))))
+          (xa-air-r5sp-scan-insts insts (fx+ i 1) n ret06-m (nth 0 r) (nth 1 r) (nth 2 r) (nth 3 r)))))))
+
+;; Propagate `ci64-m`, `cfix-m`, and `in06-m` across all blocks in `blocks`.
+(def- xa-air-r5sp-scan-blks (blocks i nb ret06-m ci64 cfix in06 chg)
+  (if (fx>= i nb)
+    (list ci64 cfix in06 chg)
+    (let* ((blk (vec-ref blocks i))
+           (insts (xa-air-blk-insts blk))
+           (r (xa-air-r5sp-scan-insts insts 0 (vec-len insts) ret06-m ci64 cfix in06 chg)))
+      (xa-air-r5sp-scan-blks blocks (fx+ i 1) nb ret06-m (nth 0 r) (nth 1 r) (nth 2 r) (nth 3 r)))))
+
+;; Record one `blk-ref`'s edge arguments into `edges-m` keyed by target block name.
+(def- xa-air-r5sp-add-bref (bref edges-m)
+  (if (and (pairp bref) (eq (car bref) 'blk-ref))
+    (let* ((tgt (nth 1 bref)) (eargs (nth 2 bref)))
+      (put edges-m tgt (cons eargs (get edges-m tgt))))
+    edges-m))
+
+;; Collect all `blk-ref` and `sw-arm` edge argument lists from terminator operand list `args`.
+(def- xa-air-r5sp-term-edges (args edges-m)
+  (if (null args)
+    edges-m
+    (let ((op (car args)))
+      (cond
+        ((and (pairp op) (eq (car op) 'blk-ref))
+         (xa-air-r5sp-term-edges (cdr args) (xa-air-r5sp-add-bref op edges-m)))
+        ((and (pairp op) (eq (car op) 'sw-arm))
+         (xa-air-r5sp-term-edges (cdr args) (xa-air-r5sp-add-bref (nth 2 op) edges-m)))
+        (t (xa-air-r5sp-term-edges (cdr args) edges-m))))))
+
+;; Build incoming-edge map `block-name -> list of arg-lists` over all blocks in `blocks`.
+(def- xa-air-r5sp-collect-edges (blocks i nb edges-m)
+  (if (fx>= i nb)
+    edges-m
+    (let ((tm (xa-air-blk-term (vec-ref blocks i))))
+      (xa-air-r5sp-collect-edges blocks (fx+ i 1) nb
+        (xa-air-r5sp-term-edges (xa-air-term-args tm) edges-m)))))
+
+;; Return `(cons all-in06? common-cfix-or-nil)` across every incoming edge at param index `pidx`.
+(def- xa-air-r5sp-edge-join (edges pidx cfix in06 all06 seen-cf cf-ok cf-val)
+  (if (null edges)
+    (cons all06 (if (and seen-cf cf-ok) cf-val nil))
+    (let* ((ea (car edges))
+           (opnd (if (fx< pidx (xa-list-len ea)) (nth pidx ea) nil))
+           (ok06 (and all06 (xa-air-r5sp-in06-p opnd in06)))
+           (fv (if cf-ok (xa-air-r5sp-cfix opnd cfix) nil)))
+      (cond
+        ((null fv) (xa-air-r5sp-edge-join (cdr edges) pidx cfix in06 ok06 seen-cf nil nil))
+        ((not seen-cf) (xa-air-r5sp-edge-join (cdr edges) pidx cfix in06 ok06 t t fv))
+        ((= (cdr fv) (cdr cf-val)) (xa-air-r5sp-edge-join (cdr edges) pidx cfix in06 ok06 t t cf-val))
+        (t (xa-air-r5sp-edge-join (cdr edges) pidx cfix in06 ok06 t nil nil))))))
+
+;; Propagate `cfix` and `in06` into one non-entry, non-handler block's parameters.
+(def- xa-air-r5sp-prop-params (ps pidx edges cfix in06 chg)
+  (if (null ps)
+    (list cfix in06 chg)
+    (let* ((pn (car (car ps)))
+           (jr (xa-air-r5sp-edge-join edges pidx cfix in06 t nil t nil))
+           (c3 (and (car jr) (null (get in06 pn))))
+           (c2 (and (not (null (cdr jr))) (null (get cfix pn)))))
+      (xa-air-r5sp-prop-params (cdr ps) (fx+ pidx 1) edges
+        (if c2 (put cfix pn (cdr jr)) cfix)
+        (if c3 (put in06 pn t) in06)
+        (or chg c2 c3)))))
+
+;; Propagate `cfix` and `in06` into all non-entry block params across `blocks`.
+(def- xa-air-r5sp-prop-blks (blocks i nb edges-m cfix in06 chg)
+  (if (fx>= i nb)
+    (list cfix in06 chg)
+    (let* ((blk (vec-ref blocks i))
+           (ps (xa-air-blk-params blk))
+           (bn (xa-air-blk-name blk))
+           (edges (if (and (pairp ps) (not (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler")))
+                    (get edges-m bn) nil)))
+      (if (null edges)
+        (xa-air-r5sp-prop-blks blocks (fx+ i 1) nb edges-m cfix in06 chg)
+        (let ((r (xa-air-r5sp-prop-params ps 0 edges cfix in06 chg)))
+          (xa-air-r5sp-prop-blks blocks (fx+ i 1) nb edges-m (nth 0 r) (nth 1 r) (nth 2 r)))))))
+
+;; Run bounded fixpoint (up to 4 rounds) computing `(cons cfix-m in06-m)` for function `fn`.
+(def- xa-air-r5sp-fixpt (blocks nb edges-m ret06-m ci64 cfix in06 rem)
+  (let* ((r1 (xa-air-r5sp-scan-blks blocks 0 nb ret06-m ci64 cfix in06 nil))
+         (r2 (xa-air-r5sp-prop-blks blocks 1 nb edges-m (nth 1 r1) (nth 2 r1) (nth 3 r1))))
+    (if (or (fx<= rem 1) (not (nth 2 r2)))
+      (cons (nth 0 r2) (nth 1 r2))
+      (xa-air-r5sp-fixpt blocks nb edges-m ret06-m (nth 0 r1) (nth 0 r2) (nth 1 r2) (fx- rem 1)))))
+
+;; Analyze one function returning `(cons cfix-m in06-m)`.
+(def- xa-air-r5sp-analyze-fn (fn ret06-m)
+  (let* ((blocks (xa-air-fn-blocks fn))
+         (nb (vec-len blocks))
+         (edges-m (xa-air-r5sp-collect-edges blocks 0 nb (map))))
+    (xa-air-r5sp-fixpt blocks nb edges-m ret06-m (map) (map) (map) 4)))
+
+;; True when every return terminator in `blocks` returns a single value in `in06-m` and no `tailcall` exists.
+(def- xa-air-r5sp-rets-in06-p (blocks i nb in06 seen-ret)
+  (if (fx>= i nb)
+    seen-ret
+    (let* ((tm (xa-air-blk-term (vec-ref blocks i)))
+           (top0 (xa-air-term-op tm))
+           (top (if (stringp top0) top0 (str top0)))
+           (targs (xa-air-term-args tm)))
+      (cond
+        ((equal top "ret")
+         (if (and (pairp targs) (null (cdr targs)) (xa-air-r5sp-in06-p (car targs) in06))
+           (xa-air-r5sp-rets-in06-p blocks (fx+ i 1) nb in06 t)
+           nil))
+        ((or (equal top "tailcall") (equal top "tailcall.rt") (equal top "tailcall.clo")) nil)
+        (t (xa-air-r5sp-rets-in06-p blocks (fx+ i 1) nb in06 seen-ret))))))
+
+;; Collect module helper functions whose every return value is a proven fixnum in `0..6` (e.g. `png-r5-flt`).
+(def- xa-air-r5sp-collect-ret06 (fns acc)
+  (if (null fns)
+    acc
+    (let* ((fn (car fns))
+           (blocks (xa-air-fn-blocks fn))
+           (nb (vec-len blocks))
+           (ar (if (fx<= nb 16) (xa-air-r5sp-analyze-fn fn acc) nil)))
+      (xa-air-r5sp-collect-ret06 (cdr fns)
+        (if (and (not (null ar)) (xa-air-r5sp-rets-in06-p blocks 0 nb (cdr ar) nil))
+          (put acc (xa-air-fn-name fn) t)
+          acc)))))
+
+;; Pick specialized R5 codec runtime suffix for call args `(sym flt bpp ...)`, or nil to keep general dispatcher.
+(def- xa-air-r5sp-pick-sfx (args cfix in06)
+  (if (not (and (pairp args) (pairp (cdr args)) (pairp (cdr (cdr args)))))
+    nil
+    (let* ((flt-op (nth 1 args))
+           (bpp-op (nth 2 args))
+           (fv (xa-air-r5sp-cfix flt-op cfix))
+           (bv (xa-air-r5sp-cfix bpp-op cfix)))
+      (cond
+        ((xa-air-r5sp-in06-p flt-op in06) "png_core")
+        ((null fv) nil)
+        (t
+         (let ((k (cdr fv))
+               (has-b (not (null bv)))
+               (b (if (null bv) -1 (cdr bv))))
+           (cond
+             ((and (= k 7) has-b (= b 11)) "pal8_rows")
+             ((and (= k 7) has-b) "media_row")
+             ((= k 7) "media_ext")
+             ((or (= k 8) (= k 12)) "media_row")
+             ((and (= k 10) has-b (= b 11)) "color_strip420")
+             ((and (= k 10) has-b (= b 15)) "vp8_fancy_strip")
+             ((and (= k 11) has-b (= b 11)) "color_strip_rgb420")
+             ((and (or (= k 9) (= k 10) (= k 11)) has-b) "color_row")
+             ((or (= k 9) (= k 10) (= k 11)) "color_ext")
+             ((= k 13) "inflate_ext")
+             ((= k 14) "jpeg_emit_ext")
+             ((= k 15) "jpeg_enc_row_ext")
+             ((= k 16) "jpeg_dec_ext")
+             ((= k 17) "vp8l_dec_ext")
+             ((= k 18) "vp8l_xform_u8_ext")
+             ((= k 19) "jpeg_prog_ext")
+             ((= k 20) "vp8_ext")
+             (t nil))))))))
+
+;; Rewrite matching `call.rt` instructions in one block to per-codec R5 entrypoints.
+(def- xa-air-r5sp-rw-insts (insts i n cfix in06 acc chg)
+  (if (fx>= i n)
+    (cons (if chg (xa-air-list-to-vec (reverse acc)) insts) chg)
+    (let* ((ins (vec-ref insts i))
+           (op0 (xa-air-inst-op ins))
+           (op (if (stringp op0) op0 (str op0)))
+           (args (xa-air-inst-args ins))
+           (cn (if (and (equal op "call.rt") (pairp args)) (xa-air-v-callee-name args) ""))
+           (sfx (if (xa-air-r5sp-target-p cn) (xa-air-r5sp-pick-sfx args cfix in06) nil)))
+      (if (null sfx)
+        (xa-air-r5sp-rw-insts insts (fx+ i 1) n cfix in06 (cons ins acc) chg)
+        (let* ((pfx (if (equal cn "rt_fbip_u8_vec_png_unfilter_row") "rt_fbip_r5_" "rt_b_r5_"))
+               (nargs (cons (list 'imm-sym (cat pfx sfx)) (cdr args)))
+               (nins (xa-air-mk-inst (xa-air-inst-dsts ins) op0 nargs
+                       (xa-air-inst-facts ins) (xa-air-inst-src ins) (xa-air-inst-attrs ins))))
+          (xa-air-r5sp-rw-insts insts (fx+ i 1) n cfix in06 (cons nins acc) t))))))
+
+;; Rewrite matching `call.rt` and `tailcall.rt` sites across all blocks of one function.
+(def- xa-air-r5sp-rw-blks (blocks i nb cfix in06 acc chg)
+  (if (fx>= i nb)
+    (cons (if chg (xa-air-list-to-vec (reverse acc)) blocks) chg)
+    (let* ((blk (vec-ref blocks i))
+           (insts (xa-air-blk-insts blk))
+           (ir (xa-air-r5sp-rw-insts insts 0 (vec-len insts) cfix in06 nil nil))
+           (tm (xa-air-blk-term blk))
+           (top0 (xa-air-term-op tm))
+           (top (if (stringp top0) top0 (str top0)))
+           (targs (xa-air-term-args tm))
+           (cn (if (and (equal top "tailcall.rt") (pairp targs)) (xa-air-v-callee-name targs) ""))
+           (sfx (if (xa-air-r5sp-target-p cn) (xa-air-r5sp-pick-sfx targs cfix in06) nil))
+           (ntm (if (null sfx) tm
+                  (let ((pfx (if (equal cn "rt_fbip_u8_vec_png_unfilter_row") "rt_fbip_r5_" "rt_b_r5_")))
+                    (xa-air-mk-term top0 (cons (list 'imm-sym (cat pfx sfx)) (cdr targs))
+                      (xa-air-term-src tm) (xa-air-term-attrs tm)))))
+           (bchg (or (cdr ir) (not (null sfx))))
+           (nblk (if bchg
+                   (xa-air-mk-blk (xa-air-blk-id blk) (xa-air-blk-name blk) (xa-air-blk-params blk)
+                     (car ir) ntm (xa-air-blk-attrs blk))
+                   blk)))
+      (xa-air-r5sp-rw-blks blocks (fx+ i 1) nb cfix in06 (cons nblk acc) (or chg bchg)))))
+
+;; Rewrite all functions in `fns` that reference the multiplexed R5 entrypoint.
+(def- xa-air-r5sp-rw-fns (fns ret06-m acc)
+  (if (null fns)
+    (reverse acc)
+    (let* ((fn (car fns))
+           (blocks (xa-air-fn-blocks fn))
+           (nb (vec-len blocks)))
+      (if (not (xa-air-r5sp-blks-has-p blocks 0 nb))
+        (xa-air-r5sp-rw-fns (cdr fns) ret06-m (cons fn acc))
+        (let* ((ar (xa-air-r5sp-analyze-fn fn ret06-m))
+               (rr (xa-air-r5sp-rw-blks blocks 0 nb (car ar) (cdr ar) nil nil))
+               (nfn (if (cdr rr)
+                      (xa-air-mk-fn (xa-air-fn-name fn) (xa-air-fn-params fn) (xa-air-fn-rets fn)
+                        (xa-air-fn-effects fn) (xa-air-fn-caps fn) (car rr)
+                        (xa-air-fn-valtbl fn) (xa-air-fn-valord fn)
+                        (xa-air-fn-blkidx fn) (xa-air-fn-attrs fn))
+                      fn)))
+          (xa-air-r5sp-rw-fns (cdr fns) ret06-m (cons nfn acc)))))))
+
+;; Specialize calls to `rt_{b,fbip}_u8_vec_png_unfilter_row` into per-codec `rt_{b,fbip}_r5_*` entrypoints
+;; so single-codec `--lib -Os` builds tree-shake all unrelated cross-codec R5 runtime code automatically.
+(def xa-air-rt-r5-split-fns (fns)
+  (if (not (xa-air-r5sp-mod-has-p fns))
+    fns
+    (xa-air-r5sp-rw-fns fns (xa-air-r5sp-collect-ret06 fns (map)) nil)))

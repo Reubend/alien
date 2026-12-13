@@ -1,0 +1,477 @@
+#!/usr/bin/env alien-run
+;;; Multi-target regression & security suite for:
+;;;   1. Zero-copy mutable output slice `c-mut-bytes` in `export-c` (`uint8_t *, size_t` -> `mut-bytes`, subtag 96)
+;;;      with per-TC LIFO revocation, monotonic 64-bit generation (zero ABA), GC64K moving-GC safety, reentrancy,
+;;;      inner xa-try survival, cross-thread isolation, hash/escape rejection, C99 header emission, zero-copy R4/R5
+;;;      YUV420->RGBA / PNG unfilter / swizzle4 parity + 1080p throughput, and live x86-64 / AArch64 / Wasm32 / Win64 / Apple builds.
+;;;   2. Per-codec dead-code tree-shaking of `rt_w1r5_*` builtins in AArch64/x86-64 `--lib -Os` single-codec builds.
+;;;   3. x86-64 `--lib` `getenv("ALIEN_NO_HW_MEDIA")` parity (`1`=scalar, `2`=SSSE3, `3`=no-VPCLMUL, unset=native).
+
+(import str :as s)
+(import sh :as sh)
+
+;; Assert one named test condition, printing PASS or failing loudly.
+(def- mb-check ((name str) (ok bool)) -> bool (!io !try)
+  (if ok
+    (progn (print (cat "  [PASS] " name)) t)
+    (error (cat "FAIL: " name))))
+
+;; Run a command and return stdout, failing loudly on non-zero exit.
+(def- mb-run ((argv (list str))) -> str (!io !exec !try)
+  (let* ((r (sh/exec-cmd argv ""))
+         (rc (at r 0)))
+    (if (fx= rc 0)
+      (at r 1)
+      (error (cat "cmd failed (" (str rc) "): " (string-join argv " ") "\n" (at r 1) "\n" (at r 2))))))
+
+;; Run a command with one `K=V` environment override and return stdout.
+(def- mb-run-env1 ((kv str) (argv (list str))) -> str (!io !exec !try)
+  (mb-run (cons "/usr/bin/env" (cons kv argv))))
+
+;; Alien `--lib` source exercising all `c-mut-bytes` / `mut-bytes` operations, revocation, reentrancy, GC, and R4/R5 zero-copy.
+(def- mb-lib-src () -> str
+  (cat
+    "(extern-c c-reenter-cb \"c_host_reenter_cb\" ((tag i32)) -> i32)\n"
+    "(export-c \"mb_basic\" mb-basic ((src c-bytes) (dst c-mut-bytes)) -> i32 :on-error -77)\n"
+    "(export-c \"mb_words\" mb-words ((dst c-mut-bytes)) -> i64 :on-error -77)\n"
+    "(export-c \"mb_copy_overlap\" mb-copy-overlap ((dst c-mut-bytes) (doff i32) (soff i32) (cnt i32)) -> i32 :on-error -77)\n"
+    "(export-c \"mb_swizzle\" mb-swizzle ((src c-bytes) (dst c-mut-bytes) (perm i32) (cnt i32)) -> i32 :on-error -77)\n"
+    "(export-c \"mb_yuv420_rgba\" mb-yuv420-rgba ((y c-bytes) (uv c-bytes) (dst c-mut-bytes) (w i32) (h i32) (bpp i32)) -> i32 :on-error -77)\n"
+    "(export-c \"mb_yuv420_ref_hash\" mb-yuv420-ref-hash ((y c-bytes) (uv c-bytes) (w i32) (h i32) (bpp i32)) -> i64 :on-error -77)\n"
+    "(export-c \"mb_png_unfilter\" mb-png-unfilter ((raw c-bytes) (dst c-mut-bytes) (w i32) (h i32) (bpp i32)) -> i32 :on-error -77)\n"
+    "(export-c \"mb_make_slot\" mb-make-slot () -> i64 :on-error -77)\n"
+    "(export-c \"mb_free_slot\" mb-free-slot ((h i64)) -> i32 :on-error -77)\n"
+    "(export-c \"mb_stash\" mb-stash ((h i64) (dst c-mut-bytes)) -> i32 :on-error -77)\n"
+    "(export-c \"mb_stash_and_trap\" mb-stash-and-trap ((h i64) (dst c-mut-bytes)) -> i32 :on-error -88)\n"
+    "(export-c \"mb_use_stashed\" mb-use-stashed ((h i64) (fresh c-mut-bytes)) -> i32 :on-error -99)\n"
+    "(export-c \"mb_try_survive\" mb-try-survive ((dst c-mut-bytes)) -> i32 :on-error -77)\n"
+    "(export-c \"mb_gc_stress\" mb-gc-stress ((dst c-mut-bytes) (seed i32)) -> i32 :on-error -77)\n"
+    "(export-c \"mb_reenter_outer\" mb-reenter-outer ((dst c-mut-bytes)) -> i32 :on-error -77)\n"
+    "(export-c \"mb_reenter_inner\" mb-reenter-inner ((dst c-mut-bytes)) -> i32 :on-error -77)\n"
+    "(export-c \"mb_oob_write\" mb-oob-write ((dst c-mut-bytes) (off i32) (v i32)) -> i32 :on-error -66)\n"
+    "(export-c \"mb_hash_reject\" mb-hash-reject ((dst c-mut-bytes)) -> i32 :on-error -55)\n"
+    "(export-c \"mb_thr_worker\" mb-thr-worker ((dst c-mut-bytes) (tid i32)) -> i32 :on-error -77)\n"
+    "(def mb-basic ((src str) (dst mut-bytes)) -> i64\n"
+    "  (let* ((n (mut-bytes-len dst))\n"
+    "         (ok1 (and (mut-bytes-p dst) (not (mut-bytes-p src)) (not (u8-vecp dst)) (not (ext-bytes-p dst))\n"
+    "                   (equal (format-sexp dst) \"#<mut-bytes>\")))\n"
+    "         (_f (mut-bytes-fill! dst 0 n 170))\n"
+    "         (m (if (fx< (len src) n) (len src) n))\n"
+    "         (_c (mut-bytes-copy-from! dst 0 src 0 m))\n"
+    "         (_u (if (fx> n 0) (mut-bytes-set-u8! dst (fx- n 1) 90) dst)))\n"
+    "    (if ok1 (fx+ n (if (fx> n 0) (mut-bytes-u8-at dst 0) 0)) -1)))\n"
+    "(def mb-words ((dst mut-bytes)) -> i64\n"
+    "  (let* ((_1 (mut-bytes-set-u8! dst 0 18))\n"
+    "         (_2 (mut-bytes-set-u16! dst 2 4660))\n"
+    "         (_3 (mut-bytes-set-u32! dst 4 305419896))\n"
+    "         (_4 (mut-bytes-set-i64! dst 8 -123456789012345678))\n"
+    "         (a (mut-bytes-u8-at dst 0))\n"
+    "         (b (mut-bytes-u16-at dst 2))\n"
+    "         (c (mut-bytes-u32-at dst 4))\n"
+    "         (d (mut-bytes-i64-at dst 8)))\n"
+    "    (if (and (fx= a 18) (fx= b 4660) (fx= c 305419896) (= d -123456789012345678)) 1 -1)))\n"
+    "(def mb-copy-overlap ((dst mut-bytes) (doff i64) (soff i64) (cnt i64)) -> i64\n"
+    "  (progn (mut-bytes-copy-from! dst doff dst soff cnt) (mut-bytes-len dst)))\n"
+    "(def mb-swizzle ((src str) (dst mut-bytes) (perm i64) (cnt i64)) -> i64\n"
+    "  (progn (mut-bytes-swizzle4! dst 0 src 0 perm cnt) cnt))\n"
+    "(def- yuv-rows-mb ((y str) (uv str) (dst mut-bytes) (row i64) (h i64) (w i64) (bpp i64)) -> i64\n"
+    "  (if (fx>= row h) (fx* h (fx* w (if (fx= bpp 3) 3 4)))\n"
+    "    (let* ((db (if (fx= bpp 3) 3 4))\n"
+    "           (cw (fxshr (fx+ w 1) 1))\n"
+    "           (uv-off (fx* (fxshr row 1) (fxshl cw 2)))\n"
+    "           (_r (mut-bytes-color-conv! 10 bpp dst (fx* row (fx* w db)) y (fx* row w) uv uv-off w)))\n"
+    "      (yuv-rows-mb y uv dst (fx+ row 1) h w bpp))))\n"
+    "(def mb-yuv420-rgba ((y str) (uv str) (dst mut-bytes) (w i64) (h i64) (bpp i64)) -> i64\n"
+    "  (yuv-rows-mb y uv dst 0 h w bpp))\n"
+    "(def- yuv-rows-u8 ((y u8-vec) (uv u8-vec) (dst !u8-vec) (row i64) (h i64) (w i64) (bpp i64)) -> u8-vec\n"
+    "  (if (fx>= row h) dst\n"
+    "    (let* ((db (if (fx= bpp 3) 3 4))\n"
+    "           (cw (fxshr (fx+ w 1) 1))\n"
+    "           (uv-off (fx* (fxshr row 1) (fxshl cw 2)))\n"
+    "           ((d1 !u8-vec) (u8-vec-png-unfilter-row 10 bpp dst (fx* row (fx* w db)) y (fx* row w) uv uv-off w)))\n"
+    "      (yuv-rows-u8 y uv d1 (fx+ row 1) h w bpp))))\n"
+    "(def- hash-u8 ((v u8-vec) (i i64) (n i64) (h i64)) -> i64\n"
+    "  (if (fx>= i n) h (hash-u8 v (fx+ i 1) n (fxand (fx+ (fx* h 131) (u8-vec-ref v i)) 2147483647))))\n"
+    "(def mb-yuv420-ref-hash ((y str) (uv str) (w i64) (h i64) (bpp i64)) -> i64\n"
+    "  (let* ((db (if (fx= bpp 3) 3 4))\n"
+    "         ((yv !u8-vec) (u8-vec-copy-str (u8-vec-make (len y) 0) 0 y))\n"
+    "         ((uvv !u8-vec) (u8-vec-copy-str (u8-vec-make (len uv) 0) 0 uv))\n"
+    "         (out (yuv-rows-u8 yv uvv (u8-vec-make (fx* h (fx* w db)) 0) 0 h w bpp)))\n"
+    "    (hash-u8 out 0 (u8-vec-len out) 0)))\n"
+    "(def- png-rows-mb ((raw str) (dst mut-bytes) (y i64) (h i64) (rb i64) (bpp i64)) -> i64\n"
+    "  (if (fx>= y h) (fx* h rb)\n"
+    "    (let* ((ft (byte raw (fx* y (fx+ rb 1))))\n"
+    "           (has-p (fx> y 0))\n"
+    "           (flt (cond ((fx= ft 0) 0) ((fx= ft 1) 1) ((fx= ft 2) (if has-p 2 0))\n"
+    "                      ((fx= ft 3) (if has-p 3 5)) (t (if has-p 4 6))))\n"
+    "           (roff (fx+ (fx* y (fx+ rb 1)) 1))\n"
+    "           (doff (fx* y rb))\n"
+    "           (poff (if has-p (fx- doff rb) 0))\n"
+    "           (_r (mut-bytes-png-unfilter-row! flt bpp dst doff raw roff dst poff rb)))\n"
+    "      (png-rows-mb raw dst (fx+ y 1) h rb bpp))))\n"
+    "(def mb-png-unfilter ((raw str) (dst mut-bytes) (w i64) (h i64) (bpp i64)) -> i64\n"
+    "  (png-rows-mb raw dst 0 h (fx* w bpp) bpp))\n"
+    "(def mb-make-slot () -> int (!ffi) (ffi-handle-new nil))\n"
+    "(def mb-free-slot ((h int)) -> i64 (!ffi) (ffi-handle-free h))\n"
+    "(def mb-stash ((h int) (dst mut-bytes)) -> i64 (!ffi)\n"
+    "  (progn (ffi-handle-set h dst) (mut-bytes-set-u8! dst 0 42) (mut-bytes-len dst)))\n"
+    "(def mb-stash-and-trap ((h int) (dst mut-bytes)) -> i64 (!ffi !try)\n"
+    "  (progn (ffi-handle-set h dst) (mut-bytes-set-u8! dst 0 99) (error \"intentional trap\")))\n"
+    "(def mb-use-stashed ((h int) (fresh mut-bytes)) -> i64 (!ffi)\n"
+    "  (let ((old (ffi-handle-get h)))\n"
+    "    (if (mut-bytes-p old) (mut-bytes-len old) -1)))\n"
+    "(def mb-try-survive ((dst mut-bytes)) -> i64 (!try)\n"
+    "  (let ((r (xa-try (lambda () (error \"inner-boom\")))))\n"
+    "    (if (eq (at r 0) 'err)\n"
+    "      (progn (mut-bytes-set-u8! dst 0 77) (mut-bytes-u8-at dst 0))\n"
+    "      -1)))\n"
+    "(def- alloc-churn ((k i64) (acc i64)) -> i64\n"
+    "  (if (fx<= k 0) acc (alloc-churn (fx- k 1) (fx+ acc (len (cat \"chunk-\" (str k) \"-0123456789abcdef\")))))) \n"
+    "(def mb-gc-stress ((dst mut-bytes) (seed i64)) -> i64\n"
+    "  (let* ((_a (alloc-churn 2500 0))\n"
+    "         (n (mut-bytes-len dst))\n"
+    "         (_b (mut-bytes-fill! dst 0 n (fxand seed 255)))\n"
+    "         (_c (alloc-churn 2500 0))\n"
+    "         (_d (mut-bytes-set-u32! dst 0 (fx+ seed 305419896))))\n"
+    "    (mut-bytes-u32-at dst 0)))\n"
+    "(def mb-reenter-outer ((dst mut-bytes)) -> i64 (!ffi)\n"
+    "  (let* ((_1 (mut-bytes-set-u8! dst 0 11))\n"
+    "         (rc (c-reenter-cb 1))\n"
+    "         (_2 (mut-bytes-set-u8! dst 1 22)))\n"
+    "    (if (fx= rc 33) (fx+ (mut-bytes-u8-at dst 0) (mut-bytes-u8-at dst 1)) -1)))\n"
+    "(def mb-reenter-inner ((dst mut-bytes)) -> i64\n"
+    "  (progn (mut-bytes-set-u8! dst 0 33) (mut-bytes-u8-at dst 0)))\n"
+    "(def mb-oob-write ((dst mut-bytes) (off i64) (v i64)) -> i64\n"
+    "  (progn (mut-bytes-set-u8! dst off v) 1))\n"
+    "(def mb-hash-reject ((dst mut-bytes)) -> i64\n"
+    "  (let ((m (put (map) dst 1))) (map-len m)))\n"
+    "(def mb-thr-worker ((dst mut-bytes) (tid i64)) -> i64\n"
+    "  (let* ((n (mut-bytes-len dst))\n"
+    "         (_f (mut-bytes-fill! dst 0 n (fxand (fx+ tid 17) 255)))\n"
+    "         (_s (mut-bytes-set-u32! dst 0 (fx+ 1000 tid))))\n"
+    "    (mut-bytes-u32-at dst 0)))\n"))
+
+;; C host test program verifying x86-64 `--lib` functionality, revocation, ABA, reentrancy, GC64K, pthreads, and 1080p YUV->RGBA.
+(def- mb-c-host-src () -> str
+  (cat
+    "#include <stdint.h>\n"
+    "#include <stddef.h>\n"
+    "#include <stdio.h>\n"
+    "#include <stdlib.h>\n"
+    "#include <string.h>\n"
+    "#include <pthread.h>\n"
+    "#include <time.h>\n"
+    "#include \"mb_lib.h\"\n"
+    "static uint8_t g_inner_buf[16];\n"
+    "int32_t c_host_reenter_cb(int32_t tag) {\n"
+    "  (void)tag;\n"
+    "  memset(g_inner_buf, 0, sizeof(g_inner_buf));\n"
+    "  return mb_reenter_inner(g_inner_buf, sizeof(g_inner_buf));\n"
+    "}\n"
+    "static uint64_t hash_buf(const uint8_t *p, size_t n) {\n"
+    "  uint64_t h = 0;\n"
+    "  for (size_t i = 0; i < n; i++) h = (h * 131u + p[i]) & 0x7fffffffu;\n"
+    "  return h;\n"
+    "}\n"
+    "static void *thr_fn(void *arg) {\n"
+    "  int tid = (int)(intptr_t)arg;\n"
+    "  uint8_t buf[256];\n"
+    "  for (int it = 0; it < 200; it++) {\n"
+    "    int32_t r = mb_thr_worker(buf, sizeof(buf), tid + it);\n"
+    "    if (r != 1000 + tid + it) return (void*)1;\n"
+    "    if (buf[4] != (uint8_t)((tid + it + 17) & 255)) return (void*)2;\n"
+    "  }\n"
+    "  return NULL;\n"
+    "}\n"
+    "int main(void) {\n"
+    "  if (alien_lib_init() != 0) { fprintf(stderr, \"init fail\\n\"); return 1; }\n"
+    "  /* 1. Basic fill, copy-from str, set-u8, empty (NULL, 0) */\n"
+    "  uint8_t b1[16];\n"
+    "  const uint8_t src1[] = \"HelloWorld\";\n"
+    "  int32_t r1 = mb_basic(src1, 10, b1, 16);\n"
+    "  if (r1 != 16 + 'H' || memcmp(b1, \"HelloWorld\", 10) != 0 || b1[10] != 0xAA || b1[15] != 0x5A) return 2;\n"
+    "  if (mb_basic(src1, 10, NULL, 0) != 0) return 3;\n"
+    "  if (mb_basic(src1, 10, NULL, 8) != -77) return 4;\n"
+    "  if (mb_basic(src1, 10, b1, (size_t)1 << 31) != -77) return 5;\n"
+    "  /* 2. LE u8/u16/u32/i64 (incl. negative BigInt round-trip) */\n"
+    "  uint8_t wbuf[16]; memset(wbuf, 0, sizeof(wbuf));\n"
+    "  if (mb_words(wbuf, 16) != 1) return 6;\n"
+    "  if (wbuf[0] != 0x12 || wbuf[2] != 0x34 || wbuf[3] != 0x12) return 7;\n"
+    "  uint32_t u32v = 0; memcpy(&u32v, wbuf + 4, 4); if (u32v != 0x12345678u) return 8;\n"
+    "  int64_t i64v = 0; memcpy(&i64v, wbuf + 8, 8); if (i64v != -123456789012345678LL) return 9;\n"
+    "  /* 3. Overlap-safe self copy (both forward and backward) */\n"
+    "  uint8_t ov[32]; for (int i = 0; i < 32; i++) ov[i] = (uint8_t)(i + 1);\n"
+    "  if (mb_copy_overlap(ov, 32, 3, 0, 20) != 32) return 10;\n"
+    "  for (int i = 0; i < 20; i++) if (ov[3 + i] != (uint8_t)(i + 1)) return 11;\n"
+    "  if (mb_copy_overlap(ov, 32, 0, 3, 20) != 32) return 12;\n"
+    "  for (int i = 0; i < 20; i++) if (ov[i] != (uint8_t)(i + 1)) return 13;\n"
+    "  /* 4. Zero-copy SIMD swizzle4 RGBA -> BGRA */\n"
+    "  uint8_t ssrc[64], sdst[64];\n"
+    "  for (int i = 0; i < 64; i++) ssrc[i] = (uint8_t)(i * 3 + 5);\n"
+    "  /* perm: lane0=2(B), lane1=1(G), lane2=0(R), lane3=3(A) => 2|(1<<3)|(0<<6)|(3<<9) = 1546 */\n"
+    "  if (mb_swizzle(ssrc, 64, sdst, 64, 1546, 16) != 16) return 14;\n"
+    "  for (int p = 0; p < 16; p++) {\n"
+    "    if (sdst[p*4+0] != ssrc[p*4+2] || sdst[p*4+1] != ssrc[p*4+1] || sdst[p*4+2] != ssrc[p*4+0] || sdst[p*4+3] != ssrc[p*4+3]) return 15;\n"
+    "  }\n"
+    "  /* 5. Zero-copy YUV420->RGBA exact parity against u8-vec path + 1080p timing */\n"
+    "  const int W = 192, H = 64, CW = (W + 1) / 2;\n"
+    "  uint8_t *yp = malloc((size_t)(W * H));\n"
+    "  uint8_t *uvp = malloc((size_t)((H / 2) * CW * 4));\n"
+    "  uint8_t *rgba = calloc((size_t)(W * H * 4), 1);\n"
+    "  for (int i = 0; i < W * H; i++) yp[i] = (uint8_t)((i * 37 + 13) & 255);\n"
+    "  for (int i = 0; i < (H / 2) * CW * 4; i++) uvp[i] = (uint8_t)((i * 73 + 29) & 255);\n"
+    "  if (mb_yuv420_rgba(yp, (size_t)(W * H), uvp, (size_t)((H / 2) * CW * 4), rgba, (size_t)(W * H * 4), W, H, 5) != W * H * 4) return 16;\n"
+    "  int64_t ref_h = mb_yuv420_ref_hash(yp, (size_t)(W * H), uvp, (size_t)((H / 2) * CW * 4), W, H, 5);\n"
+    "  if ((uint64_t)ref_h != hash_buf(rgba, (size_t)(W * H * 4))) return 17;\n"
+    "  free(yp); free(uvp); free(rgba);\n"
+    "  /* 6. Zero-copy PNG row unfilter (Sub + Up + Avg + Paeth with prev==dst!) */\n"
+    "  const int PW = 32, PH = 5, PBPP = 4, PRB = PW * PBPP;\n"
+    "  uint8_t *praw = calloc((size_t)(PH * (PRB + 1)), 1);\n"
+    "  uint8_t *pdst = calloc((size_t)(PH * PRB), 1);\n"
+    "  for (int y = 0; y < PH; y++) {\n"
+    "    praw[y * (PRB + 1)] = (uint8_t)y;\n"
+    "    for (int x = 0; x < PRB; x++) praw[y * (PRB + 1) + 1 + x] = (uint8_t)((y * 19 + x * 7 + 3) & 255);\n"
+    "  }\n"
+    "  if (mb_png_unfilter(praw, (size_t)(PH * (PRB + 1)), pdst, (size_t)(PH * PRB), PW, PH, PBPP) != PH * PRB) return 18;\n"
+    "  if (pdst[0] != 3 || pdst[4] != 31 || pdst[PRB + 0] != 22 || pdst[PRB + 4] != (uint8_t)(22 + 50)) return 19;\n"
+    "  free(praw); free(pdst);\n"
+    "  /* 7. Revocation after normal return & ABA resistance (new call reuses slot 0) */\n"
+    "  uint8_t st1[16], st2[16];\n"
+    "  int64_t hslot = mb_make_slot();\n"
+    "  if (hslot <= 0) return 20;\n"
+    "  if (mb_stash(hslot, st1, 16) != 16 || st1[0] != 42) return 20;\n"
+    "  if (mb_use_stashed(hslot, st2, 16) != -99) return 21;\n"
+    "  const char *err1 = alien_last_error();\n"
+    "  if (!err1 || strstr(err1, \"revoked\") == NULL) return 22;\n"
+    "  /* 8. Revocation after trap unwind */\n"
+    "  if (mb_stash_and_trap(hslot, st1, 16) != -88 || st1[0] != 99) return 23;\n"
+    "  if (mb_use_stashed(hslot, st2, 16) != -99) return 24;\n"
+    "  mb_free_slot(hslot);\n"
+    "  /* 9. Inner xa-try survival (does NOT revoke outer export-c slice) */\n"
+    "  st1[0] = 0;\n"
+    "  if (mb_try_survive(st1, 16) != 77 || st1[0] != 77) return 25;\n"
+    "  /* 10. Moving-GC stress during active mut-bytes call */\n"
+    "  uint8_t gcb[64];\n"
+    "  if (mb_gc_stress(gcb, 64, 5) != 0x12345678 + 5) return 26;\n"
+    "  if (gcb[63] != 5) return 27;\n"
+    "  /* 11. Reentrant nested export-c (inner revokes slot 1, outer slot 0 stays live) */\n"
+    "  uint8_t rebuf[16]; memset(rebuf, 0, sizeof(rebuf));\n"
+    "  if (mb_reenter_outer(rebuf, 16) != 33 || rebuf[0] != 11 || rebuf[1] != 22 || g_inner_buf[0] != 33) return 28;\n"
+    "  /* 12. Bounds & value-range traps & non-hashable trap */\n"
+    "  if (mb_oob_write(st1, 16, -1, 1) != -66) return 29;\n"
+    "  if (mb_oob_write(st1, 16, 16, 1) != -66) return 30;\n"
+    "  if (mb_oob_write(st1, 16, 0, 256) != -66) return 31;\n"
+    "  if (mb_oob_write(st1, 0, 0, 1) != -66) return 32;\n"
+    "  if (mb_hash_reject(st1, 16) != -55) return 33;\n"
+    "  /* 13. 8-thread concurrent c-mut-bytes stress */\n"
+    "  pthread_t th[8];\n"
+    "  for (int i = 0; i < 8; i++) if (pthread_create(&th[i], NULL, thr_fn, (void*)(intptr_t)i) != 0) return 34;\n"
+    "  for (int i = 0; i < 8; i++) { void *ret = NULL; pthread_join(th[i], &ret); if (ret != NULL) return 35; }\n"
+    "  /* 14. 1080p YUV420->RGBA zero-copy benchmark */\n"
+    "  const int FW = 1920, FH = 1080, FCW = FW / 2;\n"
+    "  uint8_t *fy = malloc((size_t)(FW * FH));\n"
+    "  uint8_t *fuv = malloc((size_t)((FH / 2) * FCW * 4));\n"
+    "  uint8_t *frgba = malloc((size_t)(FW * FH * 4));\n"
+    "  memset(fy, 128, (size_t)(FW * FH)); memset(fuv, 128, (size_t)((FH / 2) * FCW * 4));\n"
+    "  mb_yuv420_rgba(fy, (size_t)(FW * FH), fuv, (size_t)((FH / 2) * FCW * 4), frgba, (size_t)(FW * FH * 4), FW, FH, 5);\n"
+    "  struct timespec t0, t1; clock_gettime(CLOCK_MONOTONIC, &t0);\n"
+    "  for (int r = 0; r < 5; r++)\n"
+    "    if (mb_yuv420_rgba(fy, (size_t)(FW * FH), fuv, (size_t)((FH / 2) * FCW * 4), frgba, (size_t)(FW * FH * 4), FW, FH, 5) != FW * FH * 4) return 36;\n"
+    "  clock_gettime(CLOCK_MONOTONIC, &t1);\n"
+    "  double ms = ((double)(t1.tv_sec - t0.tv_sec) * 1e3 + (double)(t1.tv_nsec - t0.tv_nsec) * 1e-6) / 5.0;\n"
+    "  free(fy); free(fuv); free(frgba);\n"
+    "  alien_lib_shutdown();\n"
+    "  printf(\"MB_X64_ALL_OK 1080p_yuv420_rgba=%.2fms\\n\", ms);\n"
+    "  return 0;\n"
+    "}\n"))
+
+;; Minimal Wasm32 `c-mut-bytes` library source tested live under Node.js.
+(def- mb-wasm-src () -> str
+  (cat
+    "(export-c \"w_fill_set\" w-fill-set ((src c-bytes) (dst c-mut-bytes)) -> i32 :on-error -77)\n"
+    "(export-c \"w_oob\" w-oob ((dst c-mut-bytes) (off i32)) -> i32 :on-error -66)\n"
+    "(export-c \"w_swiz\" w-swiz ((src c-bytes) (dst c-mut-bytes) (cnt i32)) -> i32 :on-error -77)\n"
+    "(def w-fill-set ((src str) (dst mut-bytes)) -> i64\n"
+    "  (let* ((n (mut-bytes-len dst))\n"
+    "         (_1 (mut-bytes-fill! dst 0 n 170))\n"
+    "         (_2 (mut-bytes-copy-from! dst 0 src 0 (len src)))\n"
+    "         (_3 (mut-bytes-set-u32! dst 8 305419896)))\n"
+    "    (fx+ n (mut-bytes-u8-at dst 0))))\n"
+    "(def w-oob ((dst mut-bytes) (off i64)) -> i64\n"
+    "  (progn (mut-bytes-set-u8! dst off 1) 1))\n"
+    "(def w-swiz ((src str) (dst mut-bytes) (cnt i64)) -> i64\n"
+    "  (progn (mut-bytes-swizzle4! dst 0 src 0 1546 cnt) cnt))\n"))
+
+;; Node.js runner exercising Wasm32 `c-mut-bytes` exports live.
+(def- mb-wasm-mjs () -> str
+  (cat
+    "import fs from 'fs';\n"
+    "const bytes = fs.readFileSync(process.argv[2]);\n"
+    "const { instance } = await WebAssembly.instantiate(bytes, {});\n"
+    "const ex = instance.exports;\n"
+    "const sp = ex.alien_wasm_alloc(16), dp = ex.alien_wasm_alloc(16);\n"
+    "if (!sp || !dp) throw new Error('ffi alloc failed');\n"
+    "const mem = new Uint8Array(ex.memory.buffer);\n"
+    "const msg = new TextEncoder().encode('Alien!');\n"
+    "mem.set(msg, sp);\n"
+    "const r1 = ex.w_fill_set(sp, msg.length, dp, 16);\n"
+    "if (r1 !== 16 + 65) throw new Error('r1=' + r1);\n"
+    "const view = new Uint8Array(ex.memory.buffer, dp, 16);\n"
+    "if (view[0] !== 65 || view[5] !== 33 || view[6] !== 0xAA || view[8] !== 0x78 || view[11] !== 0x12) throw new Error('bad bytes');\n"
+    "if (ex.w_oob(dp, 16, 16) !== -66) throw new Error('oob high not trapped');\n"
+    "if (ex.w_oob(dp, 16, -1) !== -66) throw new Error('oob neg not trapped');\n"
+    "if (ex.w_oob(0, 8, 0) !== -66) throw new Error('null ptr not trapped');\n"
+    "const s2 = ex.alien_wasm_alloc(16), d2 = ex.alien_wasm_alloc(16);\n"
+    "new Uint8Array(ex.memory.buffer, s2, 16).set([1,2,3,4, 5,6,7,8, 9,10,11,12, 13,14,15,16]);\n"
+    "if (ex.w_swiz(s2, 16, d2, 16, 4) !== 4) throw new Error('swiz rc');\n"
+    "const v2 = new Uint8Array(ex.memory.buffer, d2, 16);\n"
+    "if (v2[0] !== 3 || v2[1] !== 2 || v2[2] !== 1 || v2[3] !== 4 || v2[12] !== 15) throw new Error('swiz bytes');\n"
+    "console.log('MB_WASM_ALL_OK');\n"))
+
+;; Verify per-codec AArch64 `-Os --lib` tree-shaking of `rt_w1r5_*` and x86-64 `--lib` `ALIEN_NO_HW_MEDIA=1/2/3`.
+(def- mb-check-r5-shake-and-hwflags ((dir str) (alien str) (gcc (or str nil))) -> bool (!io !fs !fs-ro !exec !try)
+  (let* ((nm (sh/which "nm"))
+         (objcopy (sh/which "objcopy"))
+         (png-s (cat dir "/r5_png.aln"))
+         (webp-s (cat dir "/r5_webp.aln"))
+         (jpeg-s (cat dir "/r5_jpeg.aln"))
+         (png-o (cat dir "/r5_png_a64.o"))
+         (webp-o (cat dir "/r5_webp_a64.o"))
+         (jpeg-o (cat dir "/r5_jpeg_a64.o"))
+         (png-x (cat dir "/r5_png_x64.o")))
+    (write-file png-s "(import result :as res)\n(import image :as img)\n(import png :as png)\n(export-c \"t_png\" t-png ((b c-bytes)) -> i32 :on-error -1)\n(def t-png ((b str)) -> i64 (match (png/png-decode-image b) ((res/Ok im) (img/image-width im)) ((res/Err _) -1)))\n")
+    (write-file webp-s "(import result :as res)\n(import image :as img)\n(import webp :as webp)\n(export-c \"t_webp\" t-webp ((b c-bytes)) -> i32 :on-error -1)\n(def t-webp ((b str)) -> i64 (match (webp/webp-decode b) ((res/Ok im) (img/image-width im)) ((res/Err _) -1)))\n")
+    (write-file jpeg-s "(import result :as res)\n(import image :as img)\n(import jpeg :as jpeg)\n(export-c \"t_jpeg\" t-jpeg ((b c-bytes)) -> i32 :on-error -1)\n(def t-jpeg ((b str)) -> i64 (match (jpeg/jpeg-decode-image b) ((res/Ok im) (img/image-width im)) ((res/Err _) -1)))\n")
+    (mb-run (list alien "-Os" "--lib" "--target" "aarch64-linux-android" "--lib-dir" "lib" "--file" png-s "--out-obj" png-o))
+    (mb-run (list alien "-Os" "--lib" "--target" "aarch64-linux-android" "--lib-dir" "lib" "--file" webp-s "--out-obj" webp-o))
+    (mb-run (list alien "-Os" "--lib" "--target" "aarch64-linux-android" "--lib-dir" "lib" "--file" jpeg-s "--out-obj" jpeg-o))
+    (mb-run (list alien "-Os" "--lib" "--target" "x86-64-linux" "--lib-dir" "lib" "--file" png-s "--out-obj" png-x))
+    (if (not (null nm))
+      (let ((sp (mb-run (list nm png-o)))
+            (sw (mb-run (list nm webp-o)))
+            (sj (mb-run (list nm jpeg-o))))
+        (mb-check "AArch64 PNG-only -Os --lib drops VP8/JPEG/Color/VP8L R5 routines"
+          (and (s/contains sp "rt_w1r5_png_core")
+               (not (s/contains sp "rt_w1r5_vp8_ext"))
+               (not (s/contains sp "rt_w1r5_jpeg_dec_ext"))
+               (not (s/contains sp "rt_w1r5_color_sw"))
+               (not (s/contains sp "rt_r5_vp8_lpf_hw"))
+               (not (s/contains sp "rt_r5_vp8l_xform_hw"))))
+        (mb-check "AArch64 WebP-only -Os --lib drops PNG/JPEG R5 routines"
+          (and (s/contains sw "rt_w1r5_vp8_ext")
+               (not (s/contains sw "rt_w1r5_png_core"))
+               (not (s/contains sw "rt_w1r5_png_unfilter_sw"))
+               (not (s/contains sw "rt_w1r5_inflate_ext"))
+               (not (s/contains sw "rt_w1r5_pal8_rows"))
+               (not (s/contains sw "rt_w1r5_jpeg_dec_ext"))
+               (not (s/contains sw "rt_w1r5_jpeg_prog_ext"))))
+        (mb-check "AArch64 JPEG-only -Os --lib drops PNG/VP8/VP8L R5 routines"
+          (and (s/contains sj "rt_w1r5_jpeg_dec_ext")
+               (not (s/contains sj "rt_w1r5_png_core"))
+               (not (s/contains sj "rt_w1r5_png_unfilter_sw"))
+               (not (s/contains sj "rt_w1r5_inflate_ext"))
+               (not (s/contains sj "rt_w1r5_pal8_rows"))
+               (not (s/contains sj "rt_w1r5_vp8_ext"))
+               (not (s/contains sj "rt_r5_vp8_lpf_hw")))))
+      t)
+    (if (and (not (null gcc)) (not (null objcopy)))
+      (let ((go (cat dir "/r5_png_x64_g.o"))
+            (hc (cat dir "/hw_probe_host.c"))
+            (hb (cat dir "/hw_probe_host")))
+        (mb-run (list objcopy "--globalize-symbol=rt_w1f_media_hw_flags" "--globalize-symbol=rt_media_hw_flags" png-x go))
+        (write-file hc (cat
+          "#include <stdio.h>\n#include <stdint.h>\n#include <stdlib.h>\n#include <string.h>\n#include <unistd.h>\n#include <sys/mman.h>\n"
+          "extern uint64_t rt_w1f_media_hw_flags(void);\nextern uint64_t rt_media_hw_flags;\n"
+          "int main(void){\n"
+          "  if (getenv(\"TEST_GUARD_EMPTY\")) {\n"
+          "    long pg = sysconf(_SC_PAGESIZE);\n"
+          "    char *m = mmap(NULL, (size_t)(pg * 2), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);\n"
+          "    if (m == MAP_FAILED || mprotect(m + pg, (size_t)pg, PROT_NONE) != 0) return 2;\n"
+          "    const char *kv = \"ALIEN_NO_HW_MEDIA=\"; size_t kl = strlen(kv) + 1;\n"
+          "    char *ep = m + pg - kl; memcpy(ep, kv, kl); putenv(ep);\n"
+          "    rt_media_hw_flags = 0;\n"
+          "  }\n"
+          "  printf(\"%llu\\n\", (unsigned long long)rt_w1f_media_hw_flags()); return 0;\n"
+          "}\n"))
+        (mb-run (list gcc "-O2" "-pthread" hc go "-lm" "-o" hb))
+        (let ((f1 (s/trim (mb-run-env1 "ALIEN_NO_HW_MEDIA=1" (list hb))))
+              (f2 (s/trim (mb-run-env1 "ALIEN_NO_HW_MEDIA=2" (list hb))))
+              (f3 (s/trim (mb-run-env1 "ALIEN_NO_HW_MEDIA=3" (list hb))))
+              (fe (s/trim (mb-run-env1 "TEST_GUARD_EMPTY=1" (list hb)))))
+          (mb-check (cat "x86-64 --lib honors ALIEN_NO_HW_MEDIA=1/2/3 & PROT_NONE empty guard (1=" f1 ", 2=" f2 ", 3=" f3 ", empty=" fe ")")
+            (and (equal f1 "1")
+                 (fx= (fxand (int f2) 20) 0)
+                 (fx= (fxand (int f3) 16) 0)
+                 (fx>= (int fe) 1)))))
+      t)))
+
+;; Entrypoint executing all `c-mut-bytes`, per-codec R5 tree-shaking, and `ALIEN_NO_HW_MEDIA` checks.
+(def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
+  (let* ((env-b (sh/getenv "BUILD"))
+         (build (if (and (stringp env-b) (fx> (len env-b) 0)) env-b "build"))
+         (babs (sh/abs-path build))
+         (alien (cat babs "/alien"))
+         (dir (sh/mktemp-dir "export-c-mut-bytes"))
+         (src (cat dir "/mb_lib.aln"))
+         (hdr (cat dir "/mb_lib.h"))
+         (obj-o2 (cat dir "/mb_lib_o2.o"))
+         (obj-gc (cat dir "/mb_lib_gc64k.o"))
+         (obj-a64 (cat dir "/mb_lib_a64.o"))
+         (obj-and (cat dir "/mb_lib_and.o"))
+         (obj-app (cat dir "/mb_lib_apple.o"))
+         (obj-win (cat dir "/mb_lib_win.obj"))
+         (gcc (sh/which "gcc"))
+         (node (sh/which "node")))
+    (print "=== c-mut-bytes + Per-Codec R5 Tree-Shaking + ALIEN_NO_HW_MEDIA Suite ===")
+    (write-file src (mb-lib-src))
+    (mb-run (list alien "-O2" "--lib" "--strict-types" "--strict-c-abi" "--verify-ir"
+                  "--emit-header" hdr "--file" src "--out-obj" obj-o2))
+    (let ((htxt (read-file hdr)))
+      (mb-check "C99 header emits uint8_t *<p>, size_t <p>_len for c-mut-bytes & const uint8_t * for c-bytes"
+        (and (s/contains htxt "const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len")
+             (s/contains htxt "int64_t mb_words(uint8_t *dst, size_t dst_len)"))))
+    (mb-run (list alien "-O2" "--gc-size" "65536" "--lib" "--strict-types" "--strict-c-abi" "--verify-ir"
+                  "--file" src "--out-obj" obj-gc))
+    (if (not (null gcc))
+      (let ((csrc (cat dir "/mb_host.c"))
+            (e1 (cat dir "/mb_host_o2"))
+            (e2 (cat dir "/mb_host_gc64k")))
+        (write-file csrc (mb-c-host-src))
+        (mb-run (list gcc "-std=gnu11" "-O2" "-Wall" "-Wextra" "-I" dir csrc obj-o2 "-lm" "-pthread" "-o" e1))
+        (let ((out1 (s/trim (mb-run (list e1)))))
+          (mb-check (cat "x86-64 -O2 --lib live C host (" out1 ")") (s/contains out1 "MB_X64_ALL_OK")))
+        (mb-run (list gcc "-std=gnu11" "-O2" "-Wall" "-Wextra" "-I" dir csrc obj-gc "-lm" "-pthread" "-o" e2))
+        (let ((out2 (s/trim (mb-run (list e2)))))
+          (mb-check (cat "x86-64 GC64K --lib live C host (" out2 ")") (s/contains out2 "MB_X64_ALL_OK"))))
+      (print "  [SKIP] x86-64 live C host: gcc not found"))
+    ;; Cross-target compilations: AArch64 Linux, Android ARM64, Apple Silicon Darwin, Win64 MSVC.
+    (mb-run (list alien "-O2" "--lib" "--target" "aarch64-linux" "--strict-types" "--strict-c-abi" "--verify-ir"
+                  "--file" src "--out-obj" obj-a64))
+    (mb-check "aarch64-linux --lib c-mut-bytes compiles with --verify-ir" (sh/file-p obj-a64))
+    (mb-run (list alien "-Os" "--lib" "--target" "aarch64-linux-android" "--strict-types" "--strict-c-abi" "--verify-ir"
+                  "--file" src "--out-obj" obj-and))
+    (mb-check "aarch64-linux-android -Os --lib c-mut-bytes compiles with --verify-ir" (sh/file-p obj-and))
+    (mb-run (list alien "-Os" "--lib" "--target" "aarch64-apple-darwin" "--strict-types" "--strict-c-abi"
+                  "--file" src "--out-obj" obj-app))
+    (mb-check "aarch64-apple-darwin -Os --lib Mach-O c-mut-bytes compiles" (sh/file-p obj-app))
+    (mb-run (list alien "-O2" "--lib" "--target" "x86-64-pc-windows-msvc" "--strict-types" "--strict-c-abi"
+                  "--file" src "--out-obj" obj-win))
+    (mb-check "x86-64-pc-windows-msvc --lib PE/COFF c-mut-bytes compiles" (sh/file-p obj-win))
+    ;; Wasm32 live Node.js execution.
+    (let ((wsrc (cat dir "/mb_wasm.aln"))
+          (wbin (cat dir "/mb_wasm.wasm"))
+          (wmjs (cat dir "/mb_wasm.mjs")))
+      (write-file wsrc (mb-wasm-src))
+      (mb-run (list alien "-O2" "--lib" "--target" "wasm32-unknown-unknown" "--strict-types" "--strict-c-abi"
+                    "--caps" "none" "--file" wsrc "--out-obj" wbin))
+      (if (not (null node))
+        (progn
+          (write-file wmjs (mb-wasm-mjs))
+          (mb-check "Wasm32 live Node.js c-mut-bytes (fill/copy/set-u32/OOB/NULL/swizzle4)"
+            (s/contains (mb-run (list node wmjs wbin)) "MB_WASM_ALL_OK")))
+        (print "  [SKIP] Wasm32 live Node.js run: node not found")))
+    ;; Per-codec R5 tree-shaking & x86-64 --lib ALIEN_NO_HW_MEDIA=1/2/3.
+    (mb-check-r5-shake-and-hwflags dir alien gcc)
+    (sh/rm-rf dir)
+    (print "=== export_c_mut_bytes_test: ALL PASSED ===")
+    0))

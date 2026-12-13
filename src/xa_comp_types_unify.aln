@@ -1506,7 +1506,7 @@
 ;; function type (`"fn"` and `"__het__"` are excluded, and unknown atoms fail closed).
 (def xa-gtyp-eff-opaque-atom-ok-p (s)
   (or (xa-sym-lit-p s)
-    (xa-str-in s "i64" "f64" "f32" "i32" "u8" "bool" "str" "sym" "nil" "slice" "strbuf" "ext-bytes" "pid")
+    (xa-str-in s "i64" "f64" "f32" "i32" "u8" "bool" "str" "sym" "nil" "slice" "strbuf" "ext-bytes" "mut-bytes" "pid")
     (xa-str-in s "i64-vec" "f64-vec" "f32-vec" "i32-vec" "u8-vec")
     (xa-str-in s "vec" "list" "pvec" "map" "pair" "tuple" "future" "__err__")))
 

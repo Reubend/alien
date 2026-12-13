@@ -91,7 +91,7 @@
 (def xa-be-a64-rt-fixed-arity-1 (rt-name)
   (cond ((xa-word-rt-arity2-p rt-name) 2) ((xa-word-rt-arity1-p rt-name) 1) ((xa-word-rt-arity4-p rt-name) 4)
         ((xa-word-rt-arity3-p rt-name) 3) ((xa-word-rt-arity5-p rt-name) 5) ((xa-word-rt-arity6-p rt-name) 6)
-        ((xa-word-rt-arity7-p rt-name) 7) ((xa-word-rt-arity8-p rt-name) 8)
+        ((xa-word-rt-arity7-p rt-name) 7) ((xa-word-rt-arity8-p rt-name) 8) ((xa-word-rt-arity9-p rt-name) 9)
         (t (case (len rt-name)
     (6
      (cond
@@ -305,7 +305,7 @@
        ((equal rt-name "rt_fbip_f64_vec_axpy_u") 2)
        ((equal rt-name "rt_sha256_blocks_shani") 3)
        (t -1)))
-    (23 (if (equal rt-name "rt_b_unix_write_bounded") 3 -1))
+    (23 (cond ((equal rt-name "rt_b_unix_write_bounded") 3) ((equal rt-name "rt_ffi_cmutbytes_to_val") 2) (t -1)))
     (24 (if (equal rt-name "rt_arena_unwind_to_depth") 2 -1))
     (25 (if (equal rt-name "rt_b_bytes_find_non_ascii") 2 -1))
     (27 (if (equal rt-name "rt_b_unix_read_line_bounded") 3 -1))

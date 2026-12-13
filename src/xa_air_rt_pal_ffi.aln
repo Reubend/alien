@@ -220,13 +220,21 @@
             (store i8 (i64->ptr (+ (+ m 16) slen)) 0 (trunc i8 0))
             (ret (+ m 16))))))
 
-    ;; Release one popped FFI cleanup node (nogc): an arena node (size 0) rewinds the TC scratch top to its own start,
-    ;; anything else is a private mapping returned with munmap.
+    ;; Release one popped FFI cleanup node (nogc): sz == 0 rewinds the TC c-str scratch arena, sz == 1 revokes a
+    ;; borrowed c-mut-bytes TC slot (zeroing gen/base/len and restoring mut-bytes-depth), else unmaps a private mapping.
     (routine "rt_ffi_cleanup_free_node" ((node i64) (sz i64)) -> ()
       (attrs noguard)
       (if (== sz 0)
         (let ((tc i64 (tc-load base)))
           (store i64 (i64->ptr (+ tc 70080)) 0 (- node (+ tc 70144)))
+          (ret)))
+      (if (== sz 1)
+        (let ((np ptr (i64->ptr node))
+              (tc i64 (tc-load base)))
+          (store i64 np 16 0)
+          (store i64 np 24 0)
+          (store i64 np 32 0)
+          (store i64 (i64->ptr (+ tc 74224)) 0 (load i64 np 40))
           (ret)))
       (call-void "rt_pal_munmap_raw" node sz))
 

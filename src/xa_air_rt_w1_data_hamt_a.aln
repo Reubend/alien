@@ -395,7 +395,7 @@
                   (set! h (* (xor h eh) 1099511628211))
                   (set! i (+ i 1))))
               (ret h))))
-        (if (== sub 64)
+        (if (or (== sub 64) (== sub 96))
           (progn
             (call-void "rt_fatal_str" (data "rt_d_msg_eb_nothash"))
             (ret 0)))

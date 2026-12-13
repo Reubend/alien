@@ -667,6 +667,7 @@
     ((equal name "i32-vec")        '(184 5 -5 -1 t))
     ((equal name "i64-vec")        '(136 5 -5 -1 t))
     ((equal name "map")            '(168 5 -5 11 nil))
+    ((equal name "mut-bytes")      '(96  5 -5 27 nil))
     (t nil)))
 
 ;; Upper lookup partition (pair..vec) mapping heap header kinds to (kind-num tag min-off max-off var-size-p).

@@ -123,7 +123,7 @@
                              "rt_ffi_val_to_i32" "rt_ffi_val_to_u32"
                              "rt_ffi_box_f64" "rt_ffi_val_to_f64" "rt_ffi_val_to_f32"
                              "rt_ffi_val_to_bool" "rt_ffi_bool_to_val"
-                             "rt_ffi_cstr_to_val" "rt_ffi_cbytes_to_val" "rt_ffi_val_to_cstr_buf"
+                             "rt_ffi_cstr_to_val" "rt_ffi_cbytes_to_val" "rt_ffi_cmutbytes_to_val" "rt_ffi_val_to_cstr_buf"
                              "rt_ffi_cleanup_unwind" "rt_ffi_cleanup_pop_one"
                              "rt_ffi_set_last_err" "rt_ffi_clear_last_err" "rt_ffi_set_last_err_val"))
                       (has-ffi-p (list "rt_ffi_cleanup_unwind"))

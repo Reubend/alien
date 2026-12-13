@@ -335,7 +335,7 @@
     ((null (stringp tp)) nil)
     ((or (xa-typ-is-struct-p tp) (xa-typ-is-tup-p tp) (xa-typ-is-vecn-p tp) (xa-sym-lit-p tp)) t)
     (t
-     (xa-str-in tp "f64" "str" "sym" "slice" "strbuf" "ext-bytes" "pid" "vec" "pvec" "map" "pair" "fn" "future"
+     (xa-str-in tp "f64" "str" "sym" "slice" "strbuf" "ext-bytes" "mut-bytes" "pid" "vec" "pvec" "map" "pair" "fn" "future"
        "i64-vec" "f64-vec" "f32-vec" "i32-vec" "u8-vec"))))
 
 ;; Tests whether every member of a closed-union descriptor never holds `nil` at runtime.
@@ -1220,7 +1220,7 @@
             (and (equal argc 3) (equal idx 0) (xa-str-in hn "map-put" "map-get-or" "get-or"))
             (and (equal argc 3) (equal idx 2) (equal hn "map-fold")))
           "map")
-         (t 0)))
+         (t (xa-typ-mut-bytes-arg-type hn argc idx))))
       (112
        (cond
          ((or (and (equal argc 1) (equal hn "pvec-len"))

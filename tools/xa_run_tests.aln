@@ -1818,6 +1818,7 @@
       (xrt-cmd-job "p7-leaf-export-parity" "" (xrt-aln-script repo "tests/multi_target/p7_leaf_export_parity_test.aln" nil) env wd 180)
       (xrt-cmd-job "leaf-cabi" "" (xrt-aln-script repo "tests/multi_target/leaf_cabi_test.aln" nil) env wd 180)
       (xrt-cmd-job "export-c-zerocopy-cstr" "" (xrt-aln-script repo "tests/multi_target/export_c_zerocopy_cstr_test.aln" nil) env wd 180)
+      (xrt-cmd-job "export-c-mut-bytes" "" (xrt-aln-script repo "tests/multi_target/export_c_mut_bytes_test.aln" nil) env wd 180)
       (xrt-cmd-job "alien-s-freestanding-core" "" (xrt-aln-script repo "tests/multi_target/alien_s_freestanding_core_test.aln" nil) env wd 180)
       (xrt-cmd-job "alien-s-freestanding-e2e" "" (xrt-aln-script repo "tests/multi_target/alien_s_freestanding_e2e_test.aln" nil) env wd 180)
       (xrt-cmd-job "lib-cold-attach-syscall" "" (xrt-aln-script repo "tests/multi_target/lib_cold_attach_syscall_test.aln" nil) env wd 180))))

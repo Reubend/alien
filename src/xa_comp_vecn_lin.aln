@@ -699,6 +699,7 @@
          (equal rtn "rt_b_u8_vec_macc_u8") (equal rtn "rt_fbip_u8_vec_macc_u8")
          (equal rtn "rt_b_u8_vec_resample_v16") (equal rtn "rt_fbip_u8_vec_resample_v16")
          (equal rtn "rt_b_u8_vec_png_unfilter_row") (equal rtn "rt_fbip_u8_vec_png_unfilter_row")
+         (and (stringp rtn) (or (string-eq-at rtn 0 "rt_b_r5_") (string-eq-at rtn 0 "rt_fbip_r5_")))
          (equal rtn "rt_b_u8_vec_vp8_lpf") (equal rtn "rt_fbip_u8_vec_vp8_lpf")) 248)
     ((or (equal rtn "rt_b_vec_set") (equal rtn "rt_fbip_vec_set")) 104)
     (t nil)))

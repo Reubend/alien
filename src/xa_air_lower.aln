@@ -1828,6 +1828,7 @@
     ((equal hn "slicep") "slice")
     ((equal hn "strbufp") "strbuf")
     ((equal hn "ext-bytes-p") "ext-bytes")
+    ((equal hn "mut-bytes-p") "mut-bytes")
     ((equal hn "functionp") "closure")
     ((equal hn "i64-vecp") "i64-vec")
     ((equal hn "f64-vecp") "f64-vec")
@@ -2080,9 +2081,29 @@
     ((equal hn "__xa_str_range_eq")      (list 4 4 "rt_str_range_eq" nil))
     (t (or (xa-air-l-rt-builtin-eb hn) (xa-air-l-w13-fp-builtin hn)))))
 
+;; Returns `(list min-args max-args rt-name cap-or-nil)` for `mut-bytes-*` builtins, else nil.
+(def- xa-air-l-rt-builtin-mb (hn)
+  (cond
+    ((equal hn "mut-bytes-len")              (list 1 1 "rt_mut_bytes_len" nil))
+    ((equal hn "mut-bytes-u8-at")            (list 2 2 "rt_mut_bytes_u8_at" nil))
+    ((equal hn "mut-bytes-u16-at")           (list 2 2 "rt_mut_bytes_u16_at" nil))
+    ((equal hn "mut-bytes-u32-at")           (list 2 2 "rt_mut_bytes_u32_at" nil))
+    ((equal hn "mut-bytes-i64-at")           (list 2 2 "rt_mut_bytes_i64_at" nil))
+    ((equal hn "mut-bytes-set-u8!")          (list 3 3 "rt_mut_bytes_set_u8" nil))
+    ((equal hn "mut-bytes-set-u16!")         (list 3 3 "rt_mut_bytes_set_u16" nil))
+    ((equal hn "mut-bytes-set-u32!")         (list 3 3 "rt_mut_bytes_set_u32" nil))
+    ((equal hn "mut-bytes-set-i64!")         (list 3 3 "rt_mut_bytes_set_i64" nil))
+    ((equal hn "mut-bytes-fill!")            (list 4 4 "rt_mut_bytes_fill" nil))
+    ((equal hn "mut-bytes-copy-from!")       (list 5 5 "rt_mut_bytes_copy_from" nil))
+    ((equal hn "mut-bytes-swizzle4!")        (list 6 6 "rt_mut_bytes_swizzle4" nil))
+    ((equal hn "mut-bytes-color-conv!")      (list 9 9 "rt_mut_bytes_color_conv" nil))
+    ((equal hn "mut-bytes-png-unfilter-row!") (list 9 9 "rt_mut_bytes_png_unfilter" nil))
+    (t nil)))
+
 ;; Returns `(list min-args max-args rt-name cap-or-nil)` for builtins with first byte in `109..114` (`m`..`r`), else nil.
 (def xa-air-l-rt-builtin-mid (hn)
   (cond
+    ((string-eq-at hn 0 "mut-bytes-") (xa-air-l-rt-builtin-mb hn))
     ((equal hn "nth")              (list 2 2  "rt_b_nth" nil))
     ((equal hn "put")              (list 3 3  "rt_b_put" nil))
     ((equal hn "reverse")          (list 1 1  "rt_b_reverse" nil))

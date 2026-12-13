@@ -950,6 +950,7 @@
                  ((or (equal ty "f64") (equal ty "f32")) (put (put m "has-f64" t) "uses-heap" t))
                  ((or (equal ty "i64") (equal ty "u64") (equal ty "int")) (put (put m "has-big" t) "uses-heap" t))
                  ((or (equal ty "c-str") (equal ty "c-bytes")) (put m "uses-heap" t))
+                 ((equal ty "c-mut-bytes") (put (put m "uses-heap" t) "uses-ffi-cleanup" t))
                  (t m))))
       (xa-be-wasm-caps-exp-params (cdr ps) m1))))
 

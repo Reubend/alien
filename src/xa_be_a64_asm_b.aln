@@ -2039,7 +2039,7 @@
                       (11 (equal lbl "rt_mmap_tab"))
                       (14 (equal lbl "rt_mon_fl_lock"))
                       (15 (or (equal lbl "rt_mon_freelist") (equal lbl "rt_msg_slab_cnt")))
-                      (16 (or (equal lbl "rt_msg_slab_head") (equal lbl "rt_msg_slab_lock")))
+                      (16 (or (equal lbl "rt_msg_slab_head") (equal lbl "rt_msg_slab_lock") (equal lbl "rt_mut_bytes_gen")))
                       (17 (or (equal lbl "rt_main_stk_limit") (equal lbl "rt_media_hw_flags")))
                       (19 (equal lbl "rt_multicore_active"))
                       (else nil)))

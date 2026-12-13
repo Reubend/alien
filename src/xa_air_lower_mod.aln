@@ -96,6 +96,7 @@
     ((equal pt "slice") (list '__xa_b_slicep var-sym))
     ((equal pt "strbuf") (list '__xa_b_strbufp var-sym))
     ((equal pt "ext-bytes") (list '__xa_b_ext-bytes-p var-sym))
+    ((equal pt "mut-bytes") (list '__xa_b_mut-bytes-p var-sym))
     ((equal pt "pid") (list '__xa_b_pidp var-sym))
     ((equal pt "future") (list '__xa_b_futurep var-sym))
     ((equal pt "i64-vec") (list '__xa_b_i64-vecp var-sym))
@@ -322,7 +323,7 @@
     "__xa_b_fx<" "__xa_fixp" "__xa_b_numberp" "__xa_b_>=" "__xa_b_<" "__xa_b_<=" "__xa_b_fxand"
     "__xa_b_fxshr" "__xa_b_null" "__xa_b_f64p" "__xa_b_stringp" "__xa_b_symbolp" "__xa_b_pairp"
     "__xa_b_not" "__xa_b_=" "__xa_b_+" "__xa_b_*" "__xa_b_fx-" "__xa_b_fxmod" "__xa_b_fx/"
-    "__xa_b_functionp" "__xa_b_mapp" "__xa_b_slicep" "__xa_b_strbufp" "__xa_b_ext-bytes-p" "__xa_b_pidp" "__xa_b_futurep"
+    "__xa_b_functionp" "__xa_b_mapp" "__xa_b_slicep" "__xa_b_strbufp" "__xa_b_ext-bytes-p" "__xa_b_mut-bytes-p" "__xa_b_pidp" "__xa_b_futurep"
     "__xa_b_i64-vecp" "__xa_b_f64-vecp" "__xa_b_f32-vecp" "__xa_b_i32-vecp" "__xa_b_u8-vecp"
     "__xa_b_len" "__xa_b_map-has" "__xa_b_map-get" "__xa_b_map-len" "__xa_b_fx+"
     "__xa_b_error" "and" "or" "if" "let" "quote"

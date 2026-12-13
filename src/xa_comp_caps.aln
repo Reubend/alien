@@ -508,7 +508,7 @@
 
 ;; Base type names whose values are never callable (numbers, strings, symbols, actor handles, strbuf, packed vectors).
 (def xa-fncap-rawt-scalar-p (s)
-  (or (xa-str-in s "i64" "f64" "f32" "i32" "u8" "bool" "str" "sym" "nil" "slice" "strbuf" "ext-bytes" "pid")
+  (or (xa-str-in s "i64" "f64" "f32" "i32" "u8" "bool" "str" "sym" "nil" "slice" "strbuf" "ext-bytes" "mut-bytes" "pid")
     (xa-str-in s "i64-vec" "f64-vec" "f32-vec" "i32-vec" "u8-vec")))
 
 ;; Collects the effect variables a worklist of raw types passes as NOMINAL effect arguments (the `!e` of

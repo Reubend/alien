@@ -818,11 +818,17 @@
                     (cons (list 'imm-sym "rt_b_vec_ref") (xa-air-l-map-vars vnames nil)) st)))
            (xa-air-l-return (list 'ok (car r)) (nth 1 data) (nth 2 data) kstk (cdr r))))))))
 
-;; True when `rt-name` is a provably non-allocating `ext-bytes` runtime leaf eligible for `(attr nogc t)`.
+;; True when `rt-name` is a provably non-allocating `ext-bytes` or `mut-bytes` runtime leaf eligible for `(attr nogc t)`.
 (def- xa-air-l-ext-bytes-nogc-rt-p (rt-name)
   (or (equal rt-name "rt_ext_bytes_len") (equal rt-name "rt_ext_bytes_u8_at") (equal rt-name "rt_ext_bytes_u16_at")
       (equal rt-name "rt_ext_bytes_u32_at") (equal rt-name "rt_ext_bytes_eq") (equal rt-name "rt_ext_bytes_eq_str_at")
-      (equal rt-name "rt_ext_bytes_cmp_str_range") (equal rt-name "rt_ext_bytes_crc32c")))
+      (equal rt-name "rt_ext_bytes_cmp_str_range") (equal rt-name "rt_ext_bytes_crc32c")
+      (equal rt-name "rt_mut_bytes_len") (equal rt-name "rt_mut_bytes_u8_at") (equal rt-name "rt_mut_bytes_u16_at")
+      (equal rt-name "rt_mut_bytes_u32_at") (equal rt-name "rt_mut_bytes_set_u8") (equal rt-name "rt_mut_bytes_set_u16")
+      (equal rt-name "rt_mut_bytes_set_u32") (equal rt-name "rt_mut_bytes_set_i64")
+      (equal rt-name "rt_mut_bytes_fill") (equal rt-name "rt_mut_bytes_copy_from")
+      (equal rt-name "rt_mut_bytes_swizzle4") (equal rt-name "rt_mut_bytes_color_conv")
+      (equal rt-name "rt_mut_bytes_png_unfilter")))
 
 ;; Runtime call completion for finished call arguments, choosing tail, multi-value, FFI, and plain call emission.
 (def- xa-air-l-finish-args-call-rt (data vnames kstk st)

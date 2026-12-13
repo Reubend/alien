@@ -93,7 +93,7 @@ Each claim belongs to exactly one class:
 
 ### 3.2 Why ordinary Alien code does not run on the audio thread
 
-- **Thread attach:** a `--lib` object attaches a private thread context to each OS thread on that thread's first call ([`docs/MULTI-TARGET.md`](MULTI-TARGET.md#c-abi-lifecycle-functions--dlclose-quiescence-contract)). For an already initialized library, each attach maps a 128 KiB context and a 4 MiB nursery in [`rt_lib_alloc_tc_raw`](../src/xa_air_rt_pal_lib.aln#L299). CoreAudio and AAudio create their audio threads themselves, so the first callback would make those `mmap` calls.
+- **Thread attach:** a `--lib` object attaches a private thread context to each OS thread on that thread's first call ([`docs/MULTI-TARGET.md`](MULTI-TARGET.md#c-abi-lifecycle-functions--dlclose-quiescence-contract)). For an already initialized library, each attach maps a 128 KiB context and a 4 MiB nursery in [`rt_lib_alloc_tc_raw`](../src/xa_air_rt_pal_lib.aln#L302). CoreAudio and AAudio create their audio threads themselves, so the first callback would make those `mmap` calls.
 - **Probe observations** (revision `69b03b567`, x86-64 Linux development host). Method:
   - the kernel below was built with `build/alien --file gain.aln --lib --lib-prefix probe_ -O2 --out-obj gain.o --emit-header gain.h`;
   - a C host (`cc -O2 host.c gain.o -pthread`) initialized the library on the main thread;

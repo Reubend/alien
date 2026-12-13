@@ -528,7 +528,10 @@
         "rt_r4_deinterleave_hw" "rt_r4_interleave_hw" "rt_r4_macc_u8_hw" "rt_r4_resample_h_hw" "rt_r4_resample_v16_hw"
         "rt_b_crc32_ieee_str" "rt_b_crc32_ieee_u8_vec" "rt_b_adler32_update" "rt_b_adler32_combine" "rt_ext_bytes_len"
         "rt_ext_bytes_u8_at" "rt_ext_bytes_u16_at" "rt_ext_bytes_u32_at" "rt_ext_bytes_eq" "rt_ext_bytes_eq_str_at"
-        "rt_ext_bytes_cmp_str_range" "rt_ext_bytes_crc32c" "rt_ffi_find_json_special" "rt_ffi_skip_json_ws" "rt_ffi_span_eq"
+        "rt_ext_bytes_cmp_str_range" "rt_ext_bytes_crc32c" "rt_mut_bytes_len" "rt_mut_bytes_u8_at" "rt_mut_bytes_u16_at"
+        "rt_mut_bytes_u32_at" "rt_mut_bytes_set_u8" "rt_mut_bytes_set_u16" "rt_mut_bytes_set_u32" "rt_mut_bytes_set_i64"
+        "rt_mut_bytes_fill" "rt_mut_bytes_copy_from" "rt_mut_bytes_swizzle4" "rt_mut_bytes_color_conv"
+        "rt_mut_bytes_png_unfilter" "rt_ffi_find_json_special" "rt_ffi_skip_json_ws" "rt_ffi_span_eq"
         "rt_ffi_memeq" "rt_ffi_copy_at" "rt_ffi_memcpy" "rt_ffi_memset" "rt_ffi_read_u8" "rt_ffi_write_u8" "rt_ffi_read_i64_fx"
         "rt_ffi_read_i32" "rt_ffi_read_u32" "rt_ffi_write_i32" "rt_ffi_write_i64" "rt_ffi_write_f64" "rt_ffi_write_f32"
         "rt_ffi_read_u32_be" "rt_ffi_write_u32_be" "rt_ffi_write_u64_be" "rt_ffi_f64_dot_ptr_u" "rt_ffi_scan_copy_json_str"
@@ -1556,6 +1559,8 @@
       (equal tgt "rt_b_bytes_crc32c") (equal tgt "rt_b_string_find") (equal tgt "rt_b_string_index_of")
       (equal tgt "rt_ext_bytes_len") (equal tgt "rt_ext_bytes_u8_at") (equal tgt "rt_ext_bytes_u16_at")
       (equal tgt "rt_ext_bytes_u32_at") (equal tgt "rt_ext_bytes_crc32c") (equal tgt "rt_ext_bytes_cmp_str_range")
+      (equal tgt "rt_mut_bytes_len") (equal tgt "rt_mut_bytes_u8_at") (equal tgt "rt_mut_bytes_u16_at")
+      (equal tgt "rt_mut_bytes_u32_at")
       (equal tgt "rt_b_i64_popcnt") (equal tgt "rt_b_i64_ctz") (equal tgt "rt_b_i64_clz")
       (xav-str-starts-with-p tgt "rt_b_fx_")))
 

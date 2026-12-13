@@ -435,7 +435,7 @@
      t)
     ((not (null (xa-air-l-vn-spec fc))) t)
     (t (xa-air-l-cmod-in-str-list-p fc
-         (list "i64" "int" "integer" "num" "number" "f64" "str" "pair" "fn" "vec" "map" "slice" "strbuf" "ext-bytes" "pid"
+         (list "i64" "int" "integer" "num" "number" "f64" "str" "pair" "fn" "vec" "map" "slice" "strbuf" "ext-bytes" "mut-bytes" "pid"
            "future" "i64-vec" "f64-vec" "f32-vec" "i32-vec" "u8-vec")))))
 
 ;; Exactness conjunct of a closed record: the map holds exactly the required keys plus the present optional ones.
