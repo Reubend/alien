@@ -680,27 +680,6 @@
                                  (r5-fill-i32! tab (fx+ so (fxshr rev 11)) (fxshl 1 (fx- l 11)) lim e)))
                   (r5-fill-lt! lens (fx+ i 1) n n1 tab)))))))))
 
-  ;; Packs 2-literal pairs (l0 + l1 <= 11) in-place descending 2047..0 (i >> l0 <= i guarantees base entry unread).
-  (def- r5-pack-2lit! ((i i64) (tab !i32-vec)) -> !i32-vec
-    (if (fx< i 0)
-      tab
-      (let ((e0 (i32-vec-ref tab i)))
-        (if (and (fx>= e0 16777216) (fx< e0 33554432))
-          (let ((l0 (fxand e0 15)))
-            (if (fx<= l0 10)
-              (let ((e1 (i32-vec-ref tab (fxshr i l0))))
-                (if (and (fx>= e1 16777216) (fx< e1 33554432))
-                  (let ((tot (fx+ l0 (fxand e1 15))))
-                    (if (fx<= tot 11)
-                      (let* ((s0 (fxand (fxshr e0 8) 255))
-                             (s1 (fxand (fxshr e1 8) 255))
-                             (v (fxor 33554432 (fxor (fxshl s1 16) (fxor (fxshl s0 8) tot)))))
-                        (r5-pack-2lit! (fx- i 1) (i32-vec-set tab i v)))
-                      (r5-pack-2lit! (fx- i 1) tab)))
-                  (r5-pack-2lit! (fx- i 1) tab)))
-              (r5-pack-2lit! (fx- i 1) tab)))
-          (r5-pack-2lit! (fx- i 1) tab)))))
-
   ;; Populates 10-bit primary dt [3072..4096) directly from lens[off..off+n) in O(N) time.
   (def- r5-fill-dt! ((lens i64-vec) (off i64) (i i64) (n i64) (next !i64-vec) (tab !i32-vec)) -> !i32-vec
     (if (fx>= i n)
@@ -731,9 +710,9 @@
            ((t0 !i32-vec) (r5-fill-i32! t00 3072 1 4096 0))
            ((t1 !i32-vec) (r5-fill-lt! lens 0 nlen (r5-next-codes cl (i64-vec-make 16 0) 1 0) t0))
            ((t2 !i32-vec) (r5-fill-dt! lens nlen 0 ndist (r5-next-codes cd (i64-vec-make 16 0) 1 0) t1))
-           ((t3 !i32-vec) (if (r5-has-short? cl) (r5-pack-2lit! 2047 t2) t2))
            (emp (u8-vec-make 0 0)))
-      (freeze-u8 (u8-vec-png-unfilter-row 12 0 (u8-vec-make 16384 0) 0 t3 0 emp 0 4096))))
+      ;; Fused native flt=12 bpp=3 copy + descending 2-lit pack (replaces 48 us scalar Alien r5-pack-2lit! loop!).
+      (freeze-u8 (u8-vec-png-unfilter-row 12 (if (r5-has-short? cl) 3 0) (u8-vec-make 16384 0) 0 t2 0 emp 0 4096))))
 
   ;; Convenience wrapper building 16384-byte R5 flt=13 table from code lengths alone.
   (def- r5-build-tab ((lens i64-vec) (nlen i64) (ndist i64)) -> u8-vec

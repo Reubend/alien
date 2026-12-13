@@ -479,12 +479,110 @@ def xa_air_rt_w1r5_media_ext_sw_routine():
                         [sym("=="), sym("flt"), 12],
                         [
                             sym("if"),
-                            [sym("=="), sym("bpp"), 0],
+                            [sym("or"), [sym("=="), sym("bpp"), 0], [sym("=="), sym("bpp"), 3]],
                             [
-                                sym("memcpy"),
-                                [sym("i64->ptr"), sym("dp")],
-                                [sym("i64->ptr"), sym("rp")],
-                                [sym("shl"), sym("rb"), 2]
+                                sym("progn"),
+                                [
+                                    sym("memcpy"),
+                                    [sym("i64->ptr"), sym("dp")],
+                                    [sym("i64->ptr"), sym("rp")],
+                                    [sym("shl"), sym("rb"), 2]
+                                ],
+                                [
+                                    sym("if"),
+                                    [sym("=="), sym("bpp"), 3],
+                                    [
+                                        sym("let"),
+                                        [[sym("j"), sym("i64"), 2047]],
+                                        [
+                                            sym("while"),
+                                            [sym(">="), sym("j"), 0],
+                                            [
+                                                sym("let"),
+                                                [
+                                                    [
+                                                        sym("e0"),
+                                                        sym("i64"),
+                                                        [
+                                                            sym("zext"),
+                                                            sym("i64"),
+                                                            [sym("load"), sym("i32"), [sym("i64->ptr"), sym("dp")], [sym("shl"), sym("j"), 2]]
+                                                        ]
+                                                    ]
+                                                ],
+                                                [
+                                                    sym("if"),
+                                                    [sym("and"), [sym(">="), sym("e0"), 16777216], [sym("<"), sym("e0"), 33554432]],
+                                                    [
+                                                        sym("let"),
+                                                        [[sym("l0"), sym("i64"), [sym("and"), sym("e0"), 15]]],
+                                                        [
+                                                            sym("if"),
+                                                            [sym("<="), sym("l0"), 10],
+                                                            [
+                                                                sym("let"),
+                                                                [
+                                                                    [
+                                                                        sym("e1"),
+                                                                        sym("i64"),
+                                                                        [
+                                                                            sym("zext"),
+                                                                            sym("i64"),
+                                                                            [
+                                                                                sym("load"),
+                                                                                sym("i32"),
+                                                                                [sym("i64->ptr"), sym("dp")],
+                                                                                [sym("shl"), [sym("shr"), sym("j"), sym("l0")], 2]
+                                                                            ]
+                                                                        ]
+                                                                    ]
+                                                                ],
+                                                                [
+                                                                    sym("if"),
+                                                                    [sym("and"), [sym(">="), sym("e1"), 16777216], [sym("<"), sym("e1"), 33554432]],
+                                                                    [
+                                                                        sym("let"),
+                                                                        [[sym("tot"), sym("i64"), [sym("+"), sym("l0"), [sym("and"), sym("e1"), 15]]]],
+                                                                        [
+                                                                            sym("if"),
+                                                                            [sym("<="), sym("tot"), 11],
+                                                                            [
+                                                                                sym("let"),
+                                                                                [
+                                                                                    [
+                                                                                        sym("v"),
+                                                                                        sym("i64"),
+                                                                                        [
+                                                                                            sym("or"),
+                                                                                            33554432,
+                                                                                            [
+                                                                                                sym("or"),
+                                                                                                [sym("shl"), [sym("and"), sym("e1"), 65280], 8],
+                                                                                                [sym("or"), [sym("and"), sym("e0"), 65280], sym("tot")]
+                                                                                            ]
+                                                                                        ]
+                                                                                    ]
+                                                                                ],
+                                                                                [
+                                                                                    sym("store"),
+                                                                                    sym("i32"),
+                                                                                    [sym("i64->ptr"), sym("dp")],
+                                                                                    [sym("shl"), sym("j"), 2],
+                                                                                    [sym("trunc"), sym("i32"), sym("v")]
+                                                                                ]
+                                                                            ]
+                                                                        ]
+                                                                    ]
+                                                                ]
+                                                            ]
+                                                        ]
+                                                    ]
+                                                ]
+                                            ],
+                                            [sym("set!"), sym("j"), [sym("-"), sym("j"), 1]]
+                                        ]
+                                    ]
+                                ]
                             ],
                             [
                                 sym("while"),
@@ -899,7 +997,15 @@ def xa_air_rt_w1r5_media_ext_routine():
                                 ],
                                 [sym("tailcall"), "rt_err_type_val"]
                             ],
-                            [sym("if"), [sym("u>"), sym("bpp"), 2], [sym("tailcall"), "rt_prim_oob_val"]],
+                            [
+                                sym("if"),
+                                [
+                                    sym("or"),
+                                    [sym("u>"), sym("bpp"), 3],
+                                    [sym("and"), [sym("=="), sym("bpp"), 3], [sym("<"), sym("rb"), 2048]]
+                                ],
+                                [sym("tailcall"), "rt_prim_oob_val"]
+                            ],
                             [
                                 sym("if"),
                                 [sym("=="), [sym("and"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("rw")], -5], 248], 248],

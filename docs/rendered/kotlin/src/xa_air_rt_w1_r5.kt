@@ -394,8 +394,97 @@ private fun xaAirRtW1r5MediaExtSwRoutine(): Any? {
                         listOf("==", "flt", 12L),
                         listOf(
                             "if",
-                            listOf("==", "bpp", 0L),
-                            listOf("memcpy", listOf("i64->ptr", "dp"), listOf("i64->ptr", "rp"), listOf("shl", "rb", 2L)),
+                            listOf("or", listOf("==", "bpp", 0L), listOf("==", "bpp", 3L)),
+                            listOf(
+                                "progn",
+                                listOf("memcpy", listOf("i64->ptr", "dp"), listOf("i64->ptr", "rp"), listOf("shl", "rb", 2L)),
+                                listOf(
+                                    "if",
+                                    listOf("==", "bpp", 3L),
+                                    listOf(
+                                        "let",
+                                        listOf(listOf("j", "i64", 2047L)),
+                                        listOf(
+                                            "while",
+                                            listOf(">=", "j", 0L),
+                                            listOf(
+                                                "let",
+                                                listOf(
+                                                    listOf(
+                                                        "e0",
+                                                        "i64",
+                                                        listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "dp"), listOf("shl", "j", 2L)))
+                                                    )
+                                                ),
+                                                listOf(
+                                                    "if",
+                                                    listOf("and", listOf(">=", "e0", 16777216L), listOf("<", "e0", 33554432L)),
+                                                    listOf(
+                                                        "let",
+                                                        listOf(listOf("l0", "i64", listOf("and", "e0", 15L))),
+                                                        listOf(
+                                                            "if",
+                                                            listOf("<=", "l0", 10L),
+                                                            listOf(
+                                                                "let",
+                                                                listOf(
+                                                                    listOf(
+                                                                        "e1",
+                                                                        "i64",
+                                                                        listOf(
+                                                                            "zext",
+                                                                            "i64",
+                                                                            listOf("load", "i32", listOf("i64->ptr", "dp"), listOf("shl", listOf("shr", "j", "l0"), 2L))
+                                                                        )
+                                                                    )
+                                                                ),
+                                                                listOf(
+                                                                    "if",
+                                                                    listOf("and", listOf(">=", "e1", 16777216L), listOf("<", "e1", 33554432L)),
+                                                                    listOf(
+                                                                        "let",
+                                                                        listOf(listOf("tot", "i64", listOf("+", "l0", listOf("and", "e1", 15L)))),
+                                                                        listOf(
+                                                                            "if",
+                                                                            listOf("<=", "tot", 11L),
+                                                                            listOf(
+                                                                                "let",
+                                                                                listOf(
+                                                                                    listOf(
+                                                                                        "v",
+                                                                                        "i64",
+                                                                                        listOf(
+                                                                                            "or",
+                                                                                            33554432L,
+                                                                                            listOf(
+                                                                                                "or",
+                                                                                                listOf("shl", listOf("and", "e1", 65280L), 8L),
+                                                                                                listOf("or", listOf("and", "e0", 65280L), "tot")
+                                                                                            )
+                                                                                        )
+                                                                                    )
+                                                                                ),
+                                                                                listOf(
+                                                                                    "store",
+                                                                                    "i32",
+                                                                                    listOf("i64->ptr", "dp"),
+                                                                                    listOf("shl", "j", 2L),
+                                                                                    listOf("trunc", "i32", "v")
+                                                                                )
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            ),
+                                            listOf("set!", "j", listOf("-", "j", 1L))
+                                        )
+                                    )
+                                )
+                            ),
                             listOf(
                                 "while",
                                 listOf("<", "i", "rb"),
@@ -784,7 +873,15 @@ private fun xaAirRtW1r5MediaExtRoutine(): Any? {
                                 ),
                                 listOf("tailcall", "rt_err_type_val")
                             ),
-                            listOf("if", listOf("u>", "bpp", 2L), listOf("tailcall", "rt_prim_oob_val")),
+                            listOf(
+                                "if",
+                                listOf(
+                                    "or",
+                                    listOf("u>", "bpp", 3L),
+                                    listOf("and", listOf("==", "bpp", 3L), listOf("<", "rb", 2048L))
+                                ),
+                                listOf("tailcall", "rt_prim_oob_val")
+                            ),
                             listOf(
                                 "if",
                                 listOf("==", listOf("and", listOf("load", "i64", listOf("i64->ptr", "rw"), -5L), 248L), 248L),

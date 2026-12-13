@@ -507,12 +507,110 @@ function xaAirRtW1r5MediaExtSwRoutine() {
             [sym("=="), sym("flt"), 12n],
             [
               sym("if"),
-              [sym("=="), sym("bpp"), 0n],
+              [sym("or"), [sym("=="), sym("bpp"), 0n], [sym("=="), sym("bpp"), 3n]],
               [
-                sym("memcpy"),
-                [sym("i64->ptr"), sym("dp")],
-                [sym("i64->ptr"), sym("rp")],
-                [sym("shl"), sym("rb"), 2n]
+                sym("progn"),
+                [
+                  sym("memcpy"),
+                  [sym("i64->ptr"), sym("dp")],
+                  [sym("i64->ptr"), sym("rp")],
+                  [sym("shl"), sym("rb"), 2n]
+                ],
+                [
+                  sym("if"),
+                  [sym("=="), sym("bpp"), 3n],
+                  [
+                    sym("let"),
+                    [[sym("j"), sym("i64"), 2047n]],
+                    [
+                      sym("while"),
+                      [sym(">="), sym("j"), 0n],
+                      [
+                        sym("let"),
+                        [
+                          [
+                            sym("e0"),
+                            sym("i64"),
+                            [
+                              sym("zext"),
+                              sym("i64"),
+                              [sym("load"), sym("i32"), [sym("i64->ptr"), sym("dp")], [sym("shl"), sym("j"), 2n]]
+                            ]
+                          ]
+                        ],
+                        [
+                          sym("if"),
+                          [sym("and"), [sym(">="), sym("e0"), 16777216n], [sym("<"), sym("e0"), 33554432n]],
+                          [
+                            sym("let"),
+                            [[sym("l0"), sym("i64"), [sym("and"), sym("e0"), 15n]]],
+                            [
+                              sym("if"),
+                              [sym("<="), sym("l0"), 10n],
+                              [
+                                sym("let"),
+                                [
+                                  [
+                                    sym("e1"),
+                                    sym("i64"),
+                                    [
+                                      sym("zext"),
+                                      sym("i64"),
+                                      [
+                                        sym("load"),
+                                        sym("i32"),
+                                        [sym("i64->ptr"), sym("dp")],
+                                        [sym("shl"), [sym("shr"), sym("j"), sym("l0")], 2n]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  sym("if"),
+                                  [sym("and"), [sym(">="), sym("e1"), 16777216n], [sym("<"), sym("e1"), 33554432n]],
+                                  [
+                                    sym("let"),
+                                    [[sym("tot"), sym("i64"), [sym("+"), sym("l0"), [sym("and"), sym("e1"), 15n]]]],
+                                    [
+                                      sym("if"),
+                                      [sym("<="), sym("tot"), 11n],
+                                      [
+                                        sym("let"),
+                                        [
+                                          [
+                                            sym("v"),
+                                            sym("i64"),
+                                            [
+                                              sym("or"),
+                                              33554432n,
+                                              [
+                                                sym("or"),
+                                                [sym("shl"), [sym("and"), sym("e1"), 65280n], 8n],
+                                                [sym("or"), [sym("and"), sym("e0"), 65280n], sym("tot")]
+                                              ]
+                                            ]
+                                          ]
+                                        ],
+                                        [
+                                          sym("store"),
+                                          sym("i32"),
+                                          [sym("i64->ptr"), sym("dp")],
+                                          [sym("shl"), sym("j"), 2n],
+                                          [sym("trunc"), sym("i32"), sym("v")]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [sym("set!"), sym("j"), [sym("-"), sym("j"), 1n]]
+                    ]
+                  ]
+                ]
               ],
               [
                 sym("while"),
@@ -937,7 +1035,15 @@ function xaAirRtW1r5MediaExtRoutine() {
                 ],
                 [sym("tailcall"), "rt_err_type_val"]
               ],
-              [sym("if"), [sym("u>"), sym("bpp"), 2n], [sym("tailcall"), "rt_prim_oob_val"]],
+              [
+                sym("if"),
+                [
+                  sym("or"),
+                  [sym("u>"), sym("bpp"), 3n],
+                  [sym("and"), [sym("=="), sym("bpp"), 3n], [sym("<"), sym("rb"), 2048n]]
+                ],
+                [sym("tailcall"), "rt_prim_oob_val"]
+              ],
               [
                 sym("if"),
                 [sym("=="), [sym("and"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("rw")], -5n], 248n], 248n],

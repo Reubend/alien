@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 108 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 109 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
@@ -1074,7 +1074,11 @@ def xa_r5x_png_ext_onto(acc):
         p1,
         label("Lr5p_i32u8"),
         cmp_ri(9, 0),
+        jcc("e", "Lr5p_i32c_go"),
+        cmp_ri(9, 3),
         jcc("ne", "Lr5p_i32u8_swz"),
+        label("Lr5p_i32c_go"),
+        mov_rr(7, 6),
         mov_rr(10, 8),
         and_ri(11, 15),
         cmp_ri(11, 2),
@@ -1101,13 +1105,54 @@ def xa_r5x_png_ext_onto(acc):
         jmp("Lr5p_i32c_sse"),
         label("Lr5p_i32c_s"),
         cmp_ri(10, 0),
-        jcc("e", "Lr5p_i32c_end"),
+        jcc("e", "Lr5p_i32c_p2"),
         mov_rm32(0, 2, 0),
         mov_mr32(6, 0, 0),
         add_ri(2, 4),
         add_ri(6, 4),
         sub_ri(10, 1),
         jmp("Lr5p_i32c_s"),
+        label("Lr5p_i32c_p2"),
+        cmp_ri(9, 3),
+        jcc("ne", "Lr5p_i32c_end"),
+        mov_ri(10, 2047),
+        label("Lr5p_p2_lp"),
+        mov_rr(2, 10),
+        shl_ri(2, 2),
+        add_rr(2, 7),
+        mov_rm32(0, 2, 0),
+        mov_rr(6, 0),
+        sub_ri(6, 16777216),
+        cmp_ri(6, 16777216),
+        jcc("ae", "Lr5p_p2_nx"),
+        mov_rr(1, 0),
+        and_ri(1, 15),
+        cmp_ri(1, 10),
+        jcc("a", "Lr5p_p2_nx"),
+        mov_rr(11, 10),
+        shr_rcl(11),
+        shl_ri(11, 2),
+        add_rr(11, 7),
+        mov_rm32(11, 11, 0),
+        mov_rr(6, 11),
+        sub_ri(6, 16777216),
+        cmp_ri(6, 16777216),
+        jcc("ae", "Lr5p_p2_nx"),
+        mov_rr(6, 11),
+        and_ri(6, 15),
+        add_rr(6, 1),
+        cmp_ri(6, 11),
+        jcc("a", "Lr5p_p2_nx"),
+        and_ri(0, 65280),
+        and_ri(11, 65280),
+        shl_ri(11, 8),
+        or_rr(0, 11),
+        or_rr(0, 6),
+        or_ri(0, 33554432),
+        mov_mr32(2, 0, 0),
+        label("Lr5p_p2_nx"),
+        sub_ri(10, 1),
+        jcc("ge", "Lr5p_p2_lp"),
         label("Lr5p_i32c_end"),
         mov_rr(0, 8),
         jmp(29)
@@ -1475,9 +1520,9 @@ def xa_r5x_inflate_onto(acc):
         shr_ri(2, 13),
         and_ri(2, 511),
         add_rr(2, 11),
-        cmp_ri(2, 1),
-        jcc("b", "Lr5p_inf_done"),
-        cmp_ri(2, 258),
+        mov_rr(6, 2),
+        sub_ri(6, 1),
+        cmp_ri(6, 257),
         jcc("a", "Lr5p_inf_done"),
         mov_rr(10, 0),
         mov_rr(1, 7),
@@ -1487,9 +1532,9 @@ def xa_r5x_inflate_onto(acc):
     )
     a5c = xa_asm(
         xa_r5x_raw(a5b, [65, 139, 180, 183, 0, 48, 0, 0]),
-        cmp_ri(6, 1),
-        jcc("b", "Lr5p_inf_done"),
-        cmp_ri(6, 268435456),
+        mov_rr(11, 6),
+        sub_ri(11, 1),
+        cmp_ri(11, 268435455),
         jcc("ae", "Lr5p_inf_done"),
         mov_rr(1, 6),
         and_ri(1, 15),
@@ -1554,10 +1599,19 @@ def xa_r5x_inflate_onto(acc):
         shl_ri(1, 32),
         or_rr(11, 1),
         label("Lr5p_inf_rle"),
-        mov_mr(7, 0, 11),
-        add_ri(7, 8),
-        sub_ri(2, 8),
-        jcc("g", "Lr5p_inf_rle"),
+        movq_xr(0, 11)
+    )
+    a5e = xa_asm(
+        xa_r5x_raw(a5d, [102, 15, 108, 192]),
+        movdqu_mx(7, 0, 0),
+        cmp_ri(2, 16),
+        jcc("le", "Lr5p_inf_lp"),
+        label("Lr5p_inf_rle16_lp"),
+        add_ri(7, 16),
+        sub_ri(2, 16),
+        movdqu_mx(7, 0, 0),
+        cmp_ri(2, 16),
+        jcc("g", "Lr5p_inf_rle16_lp"),
         jmp("Lr5p_inf_lp"),
         label("Lr5p_inf_cd2"),
         cmp_ri(6, 2),
@@ -1630,7 +1684,7 @@ def xa_r5x_inflate_onto(acc):
         mov_ri(0, 1),
         jmp(29)
     )
-    return a5d
+    return a5e
 
 # Emit 15-diagonal pure-VEX in-register 8x8 i16 Zigzag from xmm0..xmm7 (rows 0..7) -> [rsp+0..127]
 # AND builds the exact 64-bit zigzag nonzero bitmask directly into r5(rbp) IN REGISTERS (ZERO [rsp] readback = ZERO store-forwarding stall!).
@@ -4791,8 +4845,36 @@ def xa_r5x_vp8_lpf_ir():
         ), 1, 0),
         jmp(3)
     )
-    a7 = xa_asm(
-        xa_r5x_lpf_q8(xa_asm(a6, label(22), mov_rm(0, 4, 64), cmp_ri(0, 16), jcc("ne", 23), mov_rr(1, 4), add_ri(1, 104)), 2, 0),
+    a7in = xa_r5x_lpf_vin4(xa_r5x_lpf_vin4(xa_asm(
+        xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse2(xa_asm(
+            xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse2(xa_r5x_sse2(xa_asm(
+                a6,
+                label(22),
+                cmp_ri(10, 0),
+                jcc("ne", 26),
+                movdqa_xx(8, 2),
+                movdqa_xx(9, 2),
+                movdqa_xx(10, 4),
+                movdqa_xx(11, 4)
+            ), 96, 8, 3), 104, 9, 3), 96, 10, 5), 104, 11, 5),
+            movdqa_xx(2, 8),
+            movdqa_xx(3, 8),
+            movdqa_xx(4, 9),
+            movdqa_xx(5, 9)
+        ), 97, 2, 10), 105, 3, 10), 97, 4, 11), 105, 5, 11),
+        mov_rr(1, 6)
+    ), 2), 3)
+    a7mb = xa_asm(
+        xa_r5x_lpf_q8(xa_asm(
+            xa_r5x_lpf_vin4(xa_r5x_lpf_vin4(xa_asm(a7in, mov_rm(0, 4, 64), cmp_ri(0, 16), jcc("ne", 29)), 4), 5),
+            jmp(29),
+            label(26),
+            mov_rm(0, 4, 64),
+            cmp_ri(0, 16),
+            jcc("ne", 23),
+            mov_rr(1, 4),
+            add_ri(1, 104)
+        ), 2, 0),
         mov_ri(0, 2),
         mov_mr(4, 72, 0),
         jmp(25),
@@ -4801,7 +4883,7 @@ def xa_r5x_vp8_lpf_ir():
         mov_mr(4, 72, 0),
         label(25)
     )
-    a8 = xa_r5x_lpf_vstore_rows(xa_asm(xa_r5x_tr8x8_u8(a7), mov_rr(1, 6)), 0)
+    a8 = xa_r5x_lpf_vstore_rows(xa_asm(xa_r5x_tr8x8_u8(a7mb), mov_rr(1, 6)), 0)
     a9 = xa_asm(
         xa_r5x_lpf_q8(xa_asm(
             a8,
@@ -4818,6 +4900,26 @@ def xa_r5x_vp8_lpf_ir():
         jmp(25)
     )
     return reverse(xa_r5x_vp8_lpf_plane_onto(xa_r5x_vp8_p0_row_onto(xa_r5x_vp8_row_recon_onto(xa_r5x_vp8_row_res_onto(xa_r5x_vp8_idct_onto(xa_r5x_vp8_res_onto(xa_asm(a9, label(29), mov_rm(0, 4, 64), add_ri(4, 168), ret()))))))))
+
+# Store 4 inner-edge vertical rows packed in 16B `xmm` (4B each: p1,p0,q0,q1) to [rcx-2] advancing rcx += 4*rdx.
+# local
+def xa_r5x_lpf_vin4(acc, xr):
+    return xa_asm(
+        acc,
+        movq_rx(0, xr),
+        mov_mr32(1, -2, 0),
+        add_rr(1, 2),
+        shr_ri(0, 32),
+        mov_mr32(1, -2, 0),
+        add_rr(1, 2),
+        pshufd_xxi(0, xr, 78),
+        movq_rx(0, 0),
+        mov_mr32(1, -2, 0),
+        add_rr(1, 2),
+        shr_ri(0, 32),
+        mov_mr32(1, -2, 0),
+        add_rr(1, 2)
+    )
 
 # Store 8 transposed V-chunk rows from xmm0..xmm7 to [rcx] in MB mode (6B p2..q2 at -3..+2).
 # local

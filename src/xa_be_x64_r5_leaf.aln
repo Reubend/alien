@@ -639,24 +639,34 @@
                (movzx-rm8 11 2 0) (shl-ri 11 2) (add-rr 11 1) (mov-rm32 0 11 0) (mov-mr32 6 0 0)
                (add-ri 2 1) (add-ri 6 4) (sub-ri 9 1) (jmp "Lr5p_pal8_rgba_t")
                (label "Lr5p_pal8_rgba_end") (mov-rr 0 8) (jmp 29)))
-         ;; flt 12 (i32-vec -> u8-vec): r9=bpp (0=copy, 1=BGRA->RGBA, 2=Green+BGRA->RGBA), r11=mode (2=AVX2), r8=words.
+         ;; flt 12 (i32-vec -> u8-vec): r9=bpp (0=copy, 1=BGRA->RGBA, 2=Green+BGRA->RGBA, 3=copy + 2-lit pack [2047..0]).
          (u0 (xa-asm p1 (label "Lr5p_i32u8")
-               (cmp-ri 9 0) (jcc "ne" "Lr5p_i32u8_swz")
-               ;; bpp == 0: raw copy (AVX2 32B -> SSE 16B -> 4B tail).
-               (mov-rr 10 8) (and-ri 11 15) (cmp-ri 11 2) (jcc "ne" "Lr5p_i32c_sse")
-               (label "Lr5p_i32c_avx")
-               (cmp-ri 10 8) (jcc "b" "Lr5p_i32c_avxd")
-               (vmovdqu-ym 0 2 0) (vmovdqu-my 6 0 0)
-               (add-ri 2 32) (add-ri 6 32) (sub-ri 10 8) (jmp "Lr5p_i32c_avx")
+               (cmp-ri 9 0) (jcc "e" "Lr5p_i32c_go")
+               (cmp-ri 9 3) (jcc "ne" "Lr5p_i32u8_swz")
+               (label "Lr5p_i32c_go")
+               ;; Save original dp in r7 for optional bpp==3 in-place 2-lit pack after AVX2 copy!
+               (mov-rr 7 6) (mov-rr 10 8) (and-ri 11 15) (cmp-ri 11 2) (jcc "ne" "Lr5p_i32c_sse")
+               (label "Lr5p_i32c_avx") (cmp-ri 10 8) (jcc "b" "Lr5p_i32c_avxd")
+               (vmovdqu-ym 0 2 0) (vmovdqu-my 6 0 0) (add-ri 2 32) (add-ri 6 32) (sub-ri 10 8) (jmp "Lr5p_i32c_avx")
                (label "Lr5p_i32c_avxd") (vzeroupper)
-               (label "Lr5p_i32c_sse")
-               (cmp-ri 10 4) (jcc "b" "Lr5p_i32c_s")
-               (movdqu-xm 0 2 0) (movdqu-mx 6 0 0)
-               (add-ri 2 16) (add-ri 6 16) (sub-ri 10 4) (jmp "Lr5p_i32c_sse")
-               (label "Lr5p_i32c_s")
-               (cmp-ri 10 0) (jcc "e" "Lr5p_i32c_end")
-               (mov-rm32 0 2 0) (mov-mr32 6 0 0)
-               (add-ri 2 4) (add-ri 6 4) (sub-ri 10 1) (jmp "Lr5p_i32c_s")
+               (label "Lr5p_i32c_sse") (cmp-ri 10 4) (jcc "b" "Lr5p_i32c_s")
+               (movdqu-xm 0 2 0) (movdqu-mx 6 0 0) (add-ri 2 16) (add-ri 6 16) (sub-ri 10 4) (jmp "Lr5p_i32c_sse")
+               (label "Lr5p_i32c_s") (cmp-ri 10 0) (jcc "e" "Lr5p_i32c_p2")
+               (mov-rm32 0 2 0) (mov-mr32 6 0 0) (add-ri 2 4) (add-ri 6 4) (sub-ri 10 1) (jmp "Lr5p_i32c_s")
+               (label "Lr5p_i32c_p2")
+               (cmp-ri 9 3) (jcc "ne" "Lr5p_i32c_end")
+               ;; In-place descending 2-lit pack over dp[2047..0] (replaces 48 us scalar Alien r5-pack-2lit! with ~1 us native!).
+               (mov-ri 10 2047)
+               (label "Lr5p_p2_lp")
+               (mov-rr 2 10) (shl-ri 2 2) (add-rr 2 7) (mov-rm32 0 2 0)
+               (mov-rr 6 0) (sub-ri 6 16777216) (cmp-ri 6 16777216) (jcc "ae" "Lr5p_p2_nx")
+               (mov-rr 1 0) (and-ri 1 15) (cmp-ri 1 10) (jcc "a" "Lr5p_p2_nx")
+               (mov-rr 11 10) (shr-rcl 11) (shl-ri 11 2) (add-rr 11 7) (mov-rm32 11 11 0)
+               (mov-rr 6 11) (sub-ri 6 16777216) (cmp-ri 6 16777216) (jcc "ae" "Lr5p_p2_nx")
+               (mov-rr 6 11) (and-ri 6 15) (add-rr 6 1) (cmp-ri 6 11) (jcc "a" "Lr5p_p2_nx")
+               (and-ri 0 65280) (and-ri 11 65280) (shl-ri 11 8) (or-rr 0 11) (or-rr 0 6) (or-ri 0 33554432)
+               (mov-mr32 2 0 0)
+               (label "Lr5p_p2_nx") (sub-ri 10 1) (jcc "ge" "Lr5p_p2_lp")
                (label "Lr5p_i32c_end") (mov-rr 0 8) (jmp 29)))
          ;; bpp in {1, 2}: load BGRA->RGBA mask (xmm2) & green-bcast mask (xmm3) on stack scratch.
          (u1 (xa-r5x-ld128 (xa-r5x-ld128 (xa-asm u0 (label "Lr5p_i32u8_swz") (sub-ri 4 32))
@@ -818,14 +828,12 @@
          (a5b (xa-asm (xa-r5x-raw a5a '(15 183 116 116 16))
                 (and-rr 11 6)
                 (shr-ri 2 13) (and-ri 2 511) (add-rr 2 11)
-                (cmp-ri 2 1) (jcc "b" "Lr5p_inf_done")
-                (cmp-ri 2 258) (jcc "a" "Lr5p_inf_done")
+                (mov-rr 6 2) (sub-ri 6 1) (cmp-ri 6 257) (jcc "a" "Lr5p_inf_done")
                 ;; Lookup 10-bit dt at lt + 12288 via 1-op SIB mov 12288(%r15,%rsi,4), %esi!
                 (mov-rr 10 0) (mov-rr 1 7) (shr-rcl 10)
                 (mov-rr 6 10) (and-ri 6 1023)))
          (a5c (xa-asm (xa-r5x-raw a5b '(65 139 180 183 0 48 0 0))
-                (cmp-ri 6 1) (jcc "b" "Lr5p_inf_done")
-                (cmp-ri 6 268435456) (jcc "ae" "Lr5p_inf_done")
+                (mov-rr 11 6) (sub-ri 11 1) (cmp-ri 11 268435455) (jcc "ae" "Lr5p_inf_done")
                 (mov-rr 1 6) (and-ri 1 15) (cmp-ri 1 0) (jcc "e" "Lr5p_inf_done")
                 (mov-rr 11 10) (shr-rcl 11)
                 (mov-rr 10 6) (shr-ri 10 24) (and-ri 10 15)
@@ -855,8 +863,12 @@
                 (mov-rr 1 11) (shl-ri 1 8) (or-rr 11 1)
                 (mov-rr 1 11) (shl-ri 1 16) (or-rr 11 1)
                 (mov-rr 1 11) (shl-ri 1 32) (or-rr 11 1)
-                (label "Lr5p_inf_rle")
-                (mov-mr 7 0 11) (add-ri 7 8) (sub-ri 2 8) (jcc "g" "Lr5p_inf_rle")
+                ;; Unconditional 16B SSE2 RLE store (out has 288B slack -> zero cmp-8 branch mispredict!).
+                (label "Lr5p_inf_rle") (movq-xr 0 11)))
+         (a5e (xa-asm (xa-r5x-raw a5d '(102 15 108 192))
+                (movdqu-mx 7 0 0) (cmp-ri 2 16) (jcc "le" "Lr5p_inf_lp")
+                (label "Lr5p_inf_rle16_lp")
+                (add-ri 7 16) (sub-ri 2 16) (movdqu-mx 7 0 0) (cmp-ri 2 16) (jcc "g" "Lr5p_inf_rle16_lp")
                 (jmp "Lr5p_inf_lp")
                 (label "Lr5p_inf_cd2")
                 (cmp-ri 6 2) (jcc "ne" "Lr5p_inf_cd34")
@@ -888,7 +900,7 @@
                (sub-rr 14 10) (mov-mr 8 8 14)
                (add-ri 4 56) (pop 15) (pop 14) (pop 13) (pop 12) (pop 3) (pop 5)
                (mov-ri 0 1) (jmp 29))))
-    a5d))
+    a5e))
 
 ;; Emit 15-diagonal pure-VEX in-register 8x8 i16 Zigzag from xmm0..xmm7 (rows 0..7) -> [rsp+0..127]
 ;; AND builds the exact 64-bit zigzag nonzero bitmask directly into r5(rbp) IN REGISTERS (ZERO [rsp] readback = ZERO store-forwarding stall!).
@@ -2914,12 +2926,24 @@
                (mov-rm 0 4 64) (cmp-ri 0 16) (jcc "ne" 3) (mov-rr 1 4) (add-ri 1 104)))
          (a6 (xa-asm (xa-r5x-lpf-q8 (xa-asm (xa-r5x-tr8x8-u8 (xa-r5x-lpf-ld8 (xa-asm (xa-r5x-lpf-q8 a5 0 0)
                (mov-rr 1 2) (shl-ri 1 3) (add-rr 1 6) (sub-ri 1 4)) 0)) (mov-rr 1 4) (add-ri 1 104)) 1 0) (jmp 3)))
-         ;; --- Vertical inverse-transpose + store (label 22): 1 iter for V-8, 2 iters for V-16! ---
-         (a7 (xa-asm (xa-r5x-lpf-q8 (xa-asm a6 (label 22) (mov-rm 0 4 64) (cmp-ri 0 16) (jcc "ne" 23) (mov-rr 1 4) (add-ri 1 104)) 2 0)
+         ;; --- Vertical inverse-transpose + store (label 22):
+         ;; Fast 8-op ZERO-SPILL 4-col transpose for inner edges (r10==0, 75% of all V edges!), else full 8x8 MB transpose!
+         (a7in (xa-r5x-lpf-vin4 (xa-r5x-lpf-vin4 (xa-asm
+                 (xa-r5x-sse2 (xa-r5x-sse2 (xa-r5x-sse2 (xa-r5x-sse2
+                   (xa-asm (xa-r5x-sse2 (xa-r5x-sse2 (xa-r5x-sse2 (xa-r5x-sse2
+                     (xa-asm a6 (label 22) (cmp-ri 10 0) (jcc "ne" 26)
+                       (movdqa-xx 8 2) (movdqa-xx 9 2) (movdqa-xx 10 4) (movdqa-xx 11 4))
+                     96 8 3) 104 9 3) 96 10 5) 104 11 5)
+                     (movdqa-xx 2 8) (movdqa-xx 3 8) (movdqa-xx 4 9) (movdqa-xx 5 9))
+                   97 2 10) 105 3 10) 97 4 11) 105 5 11)
+                 (mov-rr 1 6)) 2) 3))
+         (a7mb (xa-asm (xa-r5x-lpf-q8 (xa-asm (xa-r5x-lpf-vin4 (xa-r5x-lpf-vin4
+                 (xa-asm a7in (mov-rm 0 4 64) (cmp-ri 0 16) (jcc "ne" 29)) 4) 5)
+                 (jmp 29) (label 26) (mov-rm 0 4 64) (cmp-ri 0 16) (jcc "ne" 23) (mov-rr 1 4) (add-ri 1 104)) 2 0)
                (mov-ri 0 2) (mov-mr 4 72 0) (jmp 25)
                (label 23) (mov-ri 0 1) (mov-mr 4 72 0)
                (label 25)))
-         (a8 (xa-r5x-lpf-vstore-rows (xa-asm (xa-r5x-tr8x8-u8 a7) (mov-rr 1 6)) 0))
+         (a8 (xa-r5x-lpf-vstore-rows (xa-asm (xa-r5x-tr8x8-u8 a7mb) (mov-rr 1 6)) 0))
          (a9 (xa-asm (xa-r5x-lpf-q8 (xa-asm a8
                (mov-rm 0 4 72) (sub-ri 0 1) (mov-mr 4 72 0) (jcc "e" 29)
                (mov-rr 0 2) (shl-ri 0 3) (add-rr 6 0) (mov-rr 1 4) (add-ri 1 104)) 3 0) (jmp 25))))
@@ -2930,6 +2954,12 @@
                      (xa-r5x-vp8-idct-onto
                        (xa-r5x-vp8-res-onto
                          (xa-asm a9 (label 29) (mov-rm 0 4 64) (add-ri 4 168) (ret)))))))))))
+
+;; Store 4 inner-edge vertical rows packed in 16B `xmm` (4B each: p1,p0,q0,q1) to [rcx-2] advancing rcx += 4*rdx.
+(def- xa-r5x-lpf-vin4 (acc xr)
+  (xa-asm acc
+    (movq-rx 0 xr) (mov-mr32 1 -2 0) (add-rr 1 2) (shr-ri 0 32) (mov-mr32 1 -2 0) (add-rr 1 2)
+    (pshufd-xxi 0 xr 78) (movq-rx 0 0) (mov-mr32 1 -2 0) (add-rr 1 2) (shr-ri 0 32) (mov-mr32 1 -2 0) (add-rr 1 2)))
 
 ;; Store 8 transposed V-chunk rows from xmm0..xmm7 to [rcx] in MB mode (6B p2..q2 at -3..+2).
 (def- xa-r5x-lpf-vstore-mb (acc r)

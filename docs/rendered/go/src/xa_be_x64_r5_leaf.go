@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 108 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 109 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2933,7 +2933,11 @@ func xaR5xPngExtOnto(acc any) any {
 		p1,
 		label("Lr5p_i32u8"),
 		cmpRi(9, 0),
+		jcc("e", "Lr5p_i32c_go"),
+		cmpRi(9, 3),
 		jcc("ne", "Lr5p_i32u8_swz"),
+		label("Lr5p_i32c_go"),
+		movRr(7, 6),
 		movRr(10, 8),
 		andRi(11, 15),
 		cmpRi(11, 2),
@@ -2960,13 +2964,54 @@ func xaR5xPngExtOnto(acc any) any {
 		jmp("Lr5p_i32c_sse"),
 		label("Lr5p_i32c_s"),
 		cmpRi(10, 0),
-		jcc("e", "Lr5p_i32c_end"),
+		jcc("e", "Lr5p_i32c_p2"),
 		movRm32(0, 2, 0),
 		movMr32(6, 0, 0),
 		addRi(2, 4),
 		addRi(6, 4),
 		subRi(10, 1),
 		jmp("Lr5p_i32c_s"),
+		label("Lr5p_i32c_p2"),
+		cmpRi(9, 3),
+		jcc("ne", "Lr5p_i32c_end"),
+		movRi(10, 2047),
+		label("Lr5p_p2_lp"),
+		movRr(2, 10),
+		shlRi(2, 2),
+		addRr(2, 7),
+		movRm32(0, 2, 0),
+		movRr(6, 0),
+		subRi(6, 16777216),
+		cmpRi(6, 16777216),
+		jcc("ae", "Lr5p_p2_nx"),
+		movRr(1, 0),
+		andRi(1, 15),
+		cmpRi(1, 10),
+		jcc("a", "Lr5p_p2_nx"),
+		movRr(11, 10),
+		shrRcl(11),
+		shlRi(11, 2),
+		addRr(11, 7),
+		movRm32(11, 11, 0),
+		movRr(6, 11),
+		subRi(6, 16777216),
+		cmpRi(6, 16777216),
+		jcc("ae", "Lr5p_p2_nx"),
+		movRr(6, 11),
+		andRi(6, 15),
+		addRr(6, 1),
+		cmpRi(6, 11),
+		jcc("a", "Lr5p_p2_nx"),
+		andRi(0, 65280),
+		andRi(11, 65280),
+		shlRi(11, 8),
+		orRr(0, 11),
+		orRr(0, 6),
+		orRi(0, 33554432),
+		movMr32(2, 0, 0),
+		label("Lr5p_p2_nx"),
+		subRi(10, 1),
+		jcc("ge", "Lr5p_p2_lp"),
 		label("Lr5p_i32c_end"),
 		movRr(0, 8),
 		jmp(29),
@@ -3389,9 +3434,9 @@ func xaR5xInflateOnto(acc any) any {
 		shrRi(2, 13),
 		andRi(2, 511),
 		addRr(2, 11),
-		cmpRi(2, 1),
-		jcc("b", "Lr5p_inf_done"),
-		cmpRi(2, 258),
+		movRr(6, 2),
+		subRi(6, 1),
+		cmpRi(6, 257),
 		jcc("a", "Lr5p_inf_done"),
 		movRr(10, 0),
 		movRr(1, 7),
@@ -3401,9 +3446,9 @@ func xaR5xInflateOnto(acc any) any {
 	)
 	a5c := xaAsm(
 		xaR5xRaw(a5b, []any{65, 139, 180, 183, 0, 48, 0, 0}),
-		cmpRi(6, 1),
-		jcc("b", "Lr5p_inf_done"),
-		cmpRi(6, 268435456),
+		movRr(11, 6),
+		subRi(11, 1),
+		cmpRi(11, 268435455),
 		jcc("ae", "Lr5p_inf_done"),
 		movRr(1, 6),
 		andRi(1, 15),
@@ -3468,10 +3513,19 @@ func xaR5xInflateOnto(acc any) any {
 		shlRi(1, 32),
 		orRr(11, 1),
 		label("Lr5p_inf_rle"),
-		movMr(7, 0, 11),
-		addRi(7, 8),
-		subRi(2, 8),
-		jcc("g", "Lr5p_inf_rle"),
+		movqXr(0, 11),
+	)
+	a5e := xaAsm(
+		xaR5xRaw(a5d, []any{102, 15, 108, 192}),
+		movdquMx(7, 0, 0),
+		cmpRi(2, 16),
+		jcc("le", "Lr5p_inf_lp"),
+		label("Lr5p_inf_rle16_lp"),
+		addRi(7, 16),
+		subRi(2, 16),
+		movdquMx(7, 0, 0),
+		cmpRi(2, 16),
+		jcc("g", "Lr5p_inf_rle16_lp"),
 		jmp("Lr5p_inf_lp"),
 		label("Lr5p_inf_cd2"),
 		cmpRi(6, 2),
@@ -3544,7 +3598,7 @@ func xaR5xInflateOnto(acc any) any {
 		movRi(0, 1),
 		jmp(29),
 	)
-	return a5d
+	return a5e
 }
 
 // Emit 15-diagonal pure-VEX in-register 8x8 i16 Zigzag from xmm0..xmm7 (rows 0..7) -> [rsp+0..127]
@@ -11850,9 +11904,83 @@ func xaR5xVp8LpfIr() any {
 		),
 		jmp(3),
 	)
-	a7 := xaAsm(
+	a7in := xaR5xLpfVin4(
+		xaR5xLpfVin4(
+			xaAsm(
+				xaR5xSse2(
+					xaR5xSse2(
+						xaR5xSse2(
+							xaR5xSse2(
+								xaAsm(
+									xaR5xSse2(
+										xaR5xSse2(
+											xaR5xSse2(
+												xaR5xSse2(
+													xaAsm(
+														a6,
+														label(22),
+														cmpRi(10, 0),
+														jcc("ne", 26),
+														movdqaXx(8, 2),
+														movdqaXx(9, 2),
+														movdqaXx(10, 4),
+														movdqaXx(11, 4),
+													),
+													96,
+													8,
+													3,
+												),
+												104,
+												9,
+												3,
+											),
+											96,
+											10,
+											5,
+										),
+										104,
+										11,
+										5,
+									),
+									movdqaXx(2, 8),
+									movdqaXx(3, 8),
+									movdqaXx(4, 9),
+									movdqaXx(5, 9),
+								),
+								97,
+								2,
+								10,
+							),
+							105,
+							3,
+							10,
+						),
+						97,
+						4,
+						11,
+					),
+					105,
+					5,
+					11,
+				),
+				movRr(1, 6),
+			),
+			2,
+		),
+		3,
+	)
+	a7mb := xaAsm(
 		xaR5xLpfQ8(
-			xaAsm(a6, label(22), movRm(0, 4, 64), cmpRi(0, 16), jcc("ne", 23), movRr(1, 4), addRi(1, 104)),
+			xaAsm(
+				xaR5xLpfVin4(xaR5xLpfVin4(xaAsm(a7in, movRm(0, 4, 64), cmpRi(0, 16), jcc("ne", 29)), 4), 5),
+				jmp(29),
+				label(26),
+				movRm(0, 4, 64),
+				cmpRi(0, 16),
+				jcc("ne", 23),
+				movRr(1, 4),
+				addRi(1, 104),
+			),
 			2,
 			0,
 		),
@@ -11864,7 +11992,7 @@ func xaR5xVp8LpfIr() any {
 		movMr(4, 72, 0),
 		label(25),
 	)
-	a8 := xaR5xLpfVstoreRows(xaAsm(xaR5xTr8x8U8(a7), movRr(1, 6)), 0)
+	a8 := xaR5xLpfVstoreRows(xaAsm(xaR5xTr8x8U8(a7mb), movRr(1, 6)), 0)
 	a9 := xaAsm(
 		xaR5xLpfQ8(
 			xaAsm(
@@ -11885,6 +12013,27 @@ func xaR5xVp8LpfIr() any {
 		jmp(25),
 	)
 	return reverse(xaR5xVp8LpfPlaneOnto(xaR5xVp8P0RowOnto(xaR5xVp8RowReconOnto(xaR5xVp8RowResOnto(xaR5xVp8IdctOnto(xaR5xVp8ResOnto(xaAsm(a9, label(29), movRm(0, 4, 64), addRi(4, 168), ret()))))))))
+}
+
+// Store 4 inner-edge vertical rows packed in 16B `xmm` (4B each: p1,p0,q0,q1) to [rcx-2] advancing rcx += 4*rdx.
+// local
+func xaR5xLpfVin4(acc any, xr any) any {
+	return xaAsm(
+		acc,
+		movqRx(0, xr),
+		movMr32(1, -2, 0),
+		addRr(1, 2),
+		shrRi(0, 32),
+		movMr32(1, -2, 0),
+		addRr(1, 2),
+		pshufdXxi(0, xr, 78),
+		movqRx(0, 0),
+		movMr32(1, -2, 0),
+		addRr(1, 2),
+		shrRi(0, 32),
+		movMr32(1, -2, 0),
+		addRr(1, 2),
+	)
 }
 
 // Store 8 transposed V-chunk rows from xmm0..xmm7 to [rcx] in MB mode (6B p2..q2 at -3..+2).

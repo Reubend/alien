@@ -323,8 +323,73 @@ private func xaAirRtW1r5MediaExtSwRoutine() -> Any? {
                         ["==", "flt", 12],
                         [
                             "if",
-                            ["==", "bpp", 0],
-                            ["memcpy", ["i64->ptr", "dp"], ["i64->ptr", "rp"], ["shl", "rb", 2]],
+                            ["or", ["==", "bpp", 0], ["==", "bpp", 3]],
+                            [
+                                "progn",
+                                ["memcpy", ["i64->ptr", "dp"], ["i64->ptr", "rp"], ["shl", "rb", 2]],
+                                [
+                                    "if",
+                                    ["==", "bpp", 3],
+                                    [
+                                        "let",
+                                        [["j", "i64", 2047]],
+                                        [
+                                            "while",
+                                            [">=", "j", 0],
+                                            [
+                                                "let",
+                                                [["e0", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "dp"], ["shl", "j", 2]]]]],
+                                                [
+                                                    "if",
+                                                    ["and", [">=", "e0", 16777216], ["<", "e0", 33554432]],
+                                                    [
+                                                        "let",
+                                                        [["l0", "i64", ["and", "e0", 15]]],
+                                                        [
+                                                            "if",
+                                                            ["<=", "l0", 10],
+                                                            [
+                                                                "let",
+                                                                [
+                                                                    [
+                                                                        "e1",
+                                                                        "i64",
+                                                                        ["zext", "i64", ["load", "i32", ["i64->ptr", "dp"], ["shl", ["shr", "j", "l0"], 2]]]
+                                                                    ]
+                                                                ],
+                                                                [
+                                                                    "if",
+                                                                    ["and", [">=", "e1", 16777216], ["<", "e1", 33554432]],
+                                                                    [
+                                                                        "let",
+                                                                        [["tot", "i64", ["+", "l0", ["and", "e1", 15]]]],
+                                                                        [
+                                                                            "if",
+                                                                            ["<=", "tot", 11],
+                                                                            [
+                                                                                "let",
+                                                                                [
+                                                                                    [
+                                                                                        "v",
+                                                                                        "i64",
+                                                                                        ["or", 33554432, ["or", ["shl", ["and", "e1", 65280], 8], ["or", ["and", "e0", 65280], "tot"]]]
+                                                                                    ]
+                                                                                ],
+                                                                                ["store", "i32", ["i64->ptr", "dp"], ["shl", "j", 2], ["trunc", "i32", "v"]]
+                                                                            ]
+                                                                        ]
+                                                                    ]
+                                                                ]
+                                                            ]
+                                                        ]
+                                                    ]
+                                                ]
+                                            ],
+                                            ["set!", "j", ["-", "j", 1]]
+                                        ]
+                                    ]
+                                ]
+                            ],
                             [
                                 "while",
                                 ["<", "i", "rb"],
@@ -645,7 +710,11 @@ private func xaAirRtW1r5MediaExtRoutine() -> Any? {
                                 ],
                                 ["tailcall", "rt_err_type_val"]
                             ],
-                            ["if", ["u>", "bpp", 2], ["tailcall", "rt_prim_oob_val"]],
+                            [
+                                "if",
+                                ["or", ["u>", "bpp", 3], ["and", ["==", "bpp", 3], ["<", "rb", 2048]]],
+                                ["tailcall", "rt_prim_oob_val"]
+                            ],
                             [
                                 "if",
                                 ["==", ["and", ["load", "i64", ["i64->ptr", "rw"], -5], 248], 248],
