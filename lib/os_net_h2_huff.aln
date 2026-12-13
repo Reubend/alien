@@ -2,16 +2,25 @@
   (export huff-encode huff-decode-range huff-bits
           val-smuggle-and-bits name-check-and-bits
           push-huff-loop! huff-encode-req-fast huff-decode-block-fast
-          has-ctl-smuggle-loop)
+          has-ctl-smuggle-loop pseudo-bad-p)
 
-  ;; True iff s[i..n) contains CR (13), LF (10), or NUL (0).
+  ;; True iff s[i..n) contains any RFC 9110/9113 forbidden control byte (0x00..0x08, 0x0A..0x1F, or DEL 0x7F).
   (def has-ctl-smuggle-loop ((s str) (i i64) (n i64)) -> bool
     (if (fx>= i n)
       nil
       (let ((b (byte s i)))
-        (if (or (fx= b 13) (fx= b 10) (fx= b 0))
+        (if (or (and (fx< b 32) (not (fx= b 9))) (fx= b 127))
           t
           (has-ctl-smuggle-loop s (fx+ i 1) n)))))
+
+  ;; True iff request pseudo-header (:authority or :path) contains SP/HTAB, CTL, DEL/non-ASCII, or '@' when forbid-at.
+  (def pseudo-bad-p ((s str) (i i64) (n i64) (forbid-at bool)) -> bool
+    (if (fx>= i n)
+      nil
+      (let ((b (byte s i)))
+        (if (or (fx<= b 32) (fx>= b 127) (and forbid-at (fx= b 64)))
+          t
+          (pseudo-bad-p s (fx+ i 1) n forbid-at)))))
 
   ;; ---------------------------------------------------------------------------
   ;; 5. RFC 7541 Appendix B Canonical Huffman Decoder (Strict Padding & EOS)
@@ -105,7 +114,7 @@
             (u8-vec-set u3 p0 (fxor 128 hlen))
             (u8-vec-copy-str (u8-vec-set u3 p0 n) (fx+ p0 1) s))))))
 
-  ;; Cold 1-byte checked Huffman encoder into !u8-vec for >8-bit codes; rejects CR/LF/NUL (uv[p0]=255) and stays self-tail-recursive.
+  ;; Cold 1-byte checked Huffman encoder into !u8-vec for >8-bit codes; rejects CTL/DEL (uv[p0]=255) and stays self-tail-recursive.
   (def- u8-huff-val-slow! ((uv !u8-vec) (ppi i64) (s str) (acc i64) (nb i64)) -> !u8-vec
     (let ((p (fxand ppi 65535))
           (p0 (fxand (fxshr ppi 16) 65535))
@@ -119,7 +128,7 @@
         ((fx>= i n) (u8-huff-finish! uv p0 p s acc nb))
         (t
          (let ((b0 (byte s i)))
-           (if (or (fx= b0 0) (fx= b0 10) (fx= b0 13))
+           (if (or (and (fx< b0 32) (not (fx= b0 9))) (fx= b0 127))
              (u8-vec-set uv p0 255)
              (let* ((e0 (at (h2-huff-codes) b0))
                     (bl0 (fxand e0 31))
@@ -377,20 +386,13 @@
                                 (u8-encode-hdrs-inner (cdr hdrs) used2 (fx+ cnt 1)
                                                       (fx+ (fx+ vp0 1) (fxand vtag 127)) u3)))))))))))))))))
 
-  ;; True iff s starts or ends with RFC 9110 OWS (SP 0x20 or HTAB 0x09).
-  (def- fast-ows-edge-p ((s str)) -> bool
-    (let ((n (len s)))
-      (and (fx> n 0)
-           (let ((b0 (byte s 0)) (bn (byte s (fx- n 1))))
-             (or (fx= b0 32) (fx= b0 9) (fx= bn 32) (fx= bn 9))))))
-
   ;; Single-entry closed-world fast HTTP/2 request header-block encoder (""=ERR_ARG, "L"=ERR_LIMIT, "F"=FALLBACK, else >=4B wire).
   (def huff-encode-req-fast ((method str) (authority str) (path str) (headers (list (pair str str)))) -> str
     (let* ((al (len authority))
            (pl (len path))
            (mcode (cond ((equal method "GET") 130) ((equal method "POST") 131) (t 0))))
       (cond
-        ((or (fast-ows-edge-p authority) (fast-ows-edge-p path)) "")
+        ((or (pseudo-bad-p authority 0 al t) (pseudo-bad-p path 0 pl nil)) "")
         ((and (fx> mcode 0) (fx> al 0) (fx< al 127) (fx> pl 0) (fx< pl 127))
          (let* ((base-used (fx+ (fx+ (len method) al) (fx+ pl 162)))
                 ((u0 !u8-vec) (u8-vec-make 512 0))
@@ -412,9 +414,9 @@
                      (u8-encode-hdrs-inner headers base-used 4 (fx+ (fx+ pp0 1) (fxand ptag 127)) u5))))))))
         (t "F"))))
 
-  ;; 256-byte pure ASCII LUT: '!' (33)=CR/LF/NUL, 65..75=lower tchar (bl+60), 80..82=upper tchar (bl+74), 97..121=non-tchar (bl+91).
+  ;; 256-byte pure ASCII LUT: '!' (33)=CTL/DEL (0x00..0x08, 0x0A..0x1F, 0x7F), 65..75=lower tchar (bl+60), 80..82=upper tchar (bl+74), 97..121=non-tchar (bl+91).
   (def- h2-huff-lens-str () -> str
-    "!rwwwwwwws!ww!wwwwwwwwywwwwwwwwwaFeHIBDGeeDGcBBaAAABBBBBBBbcjagehPQQQQQQQQQQQQQQQQQQQQQQRQRhnhJBKABABABBBACCBBBABCBAABCCCCCjGiIwoqooqqqrqrrrrrsrssqrsrrrrpqrqrrsqpoqqrrprqqspqrrppqprqrroqqqrqqruuonqrqtuuuvvustnpuvvuvsppuuwvvvosopqpprqqttssuruvuuvvvvvwvvvvvu")
+    "!!!!!!!!!s!!!!!!!!!!!!!!!!!!!!!!aFeHIBDGeeDGcBBaAAABBBBBBBbcjagehPQQQQQQQQQQQQQQQQQQQQQQRQRhnhJBKABABABBBACCBBBABCBAABCCCCCjGiI!oqooqqqrqrrrrrsrssqrsrrrrpqrqrrsqpoqqrrprqqspqrrppqprqrroqqqrqqruuonqrqtuuuvvustnpuvvuvsppuuwvvvosopqpprqqttssuruvuuvvvvvwvvvvvu")
 
   ;; Decode bit length from a non-smuggle h2-huff-lens-str byte.
   (def- lens-byte-bits ((c i64)) -> i64

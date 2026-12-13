@@ -129,15 +129,21 @@
   (def- forbidden-trailer ((nm str)) -> bool
     (or (equal nm "content-length") (equal nm "host") (equal nm "te")))
 
-  ;; Records a regular field; trailers forbids framing/routing fields (content-length, host, te).
-  (def- scan-regular-field ((sc Scan) (nm str) (v str) (trailers bool)) -> (values str Scan)
+  ;; Records a regular field; trailers forbids framing/routing fields (content-length, host, te), and allow-te
+  ;; restricts RFC 9113 Section 8.2.2's single `te: trailers` exception to HTTP/2 requests.
+  (def- scan-regular-field ((sc Scan) (nm str) (v str) (trailers bool) (allow-te bool)) -> (values str Scan)
     (let ((s2 (if (scan-regular sc) sc (scan-with-regular sc t))))
       (cond
         ((not (h2-field-name-valid nm)) (values (cat "invalid field name " nm) sc))
         ((not (h2-field-value-valid v)) (values (cat "invalid value for field " nm) sc))
         ((connection-specific nm) (values (cat "connection-specific field " nm) sc))
         ((and trailers (forbidden-trailer nm)) (values (cat "forbidden trailer field " nm) sc))
-        ((and (equal nm "te") (not (equal v "trailers"))) (values "te field other than \"trailers\"" sc))
+        ((equal nm "te")
+         (cond
+           ((not allow-te) (values "te field is only allowed in HTTP/2 requests" sc))
+           ((not (equal v "trailers")) (values "te field other than \"trailers\"" sc))
+           ((not (fx= (fxand (scan-mask s2) 64) 0)) (values "duplicate te field" sc))
+           (t (values "" (scan-with-mask s2 (fxor (scan-mask s2) 64))))))
         ((equal nm "content-length")
          (let ((n (digits-value v 0 0)))
            (cond
@@ -154,7 +160,7 @@
         (t (values "" s2)))))
 
   ;; Scans every field in order; allowed is the legal pseudo-header mask, trailers enables trailer field bans.
-  (def- scan-loop ((fs (list hp/HpackField)) (sc Scan) (allowed i64) (trailers bool)) -> (values str Scan)
+  (def- scan-loop ((fs (list hp/HpackField)) (sc Scan) (allowed i64) (trailers bool) (allow-te bool)) -> (values str Scan)
     (if (null fs)
       (values "" sc)
       (let* ((f (car fs))
@@ -162,8 +168,8 @@
         (bind ((err str) (s2 Scan))
               (if (and (fx> (len nm) 0) (fx= (byte nm 0) 58))
                 (scan-pseudo sc nm (hp/hpackfield-value f) allowed)
-                (scan-regular-field sc nm (hp/hpackfield-value f) trailers))
-          (if (equal err "") (scan-loop (cdr fs) s2 allowed trailers) (values err s2))))))
+                (scan-regular-field sc nm (hp/hpackfield-value f) trailers allow-te))
+          (if (equal err "") (scan-loop (cdr fs) s2 allowed trailers allow-te) (values err s2))))))
 
   ;; Fresh scan state.
   (def- scan0 () -> Scan
@@ -259,14 +265,14 @@
   ;; Validates a request header list; returns (values error method content-length) with error "" when valid and
   ;; content-length -1 when absent. protocol enables RFC 8441 :protocol.
   (def h2-validate-request ((fs (list hp/HpackField)) (protocol bool)) -> (values str str i64)
-    (bind ((err str) (sc Scan)) (scan-loop fs (scan0) 31 nil)
+    (bind ((err str) (sc Scan)) (scan-loop fs (scan0) 31 nil t)
       (if (equal err "")
         (values (request-shape sc protocol) (scan-method sc) (scan-clen sc))
         (values err "" -1))))
 
   ;; Validates a response header list; returns (values error status content-length).
   (def h2-validate-response ((fs (list hp/HpackField))) -> (values str i64 i64)
-    (bind ((err str) (sc Scan)) (scan-loop fs (scan0) 32 nil)
+    (bind ((err str) (sc Scan)) (scan-loop fs (scan0) 32 nil nil)
       (let ((st (scan-status sc)))
         (cond
           ((not (equal err "")) (values err 0 -1))
@@ -281,10 +287,10 @@
 
   ;; Validates a trailer section: regular fields only, forbidding framing and routing fields.
   (def h2-validate-trailers ((fs (list hp/HpackField))) -> str
-    (bind ((err str) (_sc Scan)) (scan-loop fs (scan0) 0 t)
+    (bind ((err str) (_sc Scan)) (scan-loop fs (scan0) 0 t nil)
       err))
 
   ;; Validates regular fields only (for hand-built header lists; allows host, content-length and te: trailers).
   (def h2-validate-fields ((fs (list hp/HpackField))) -> str
-    (bind ((err str) (_sc Scan)) (scan-loop fs (scan0) 0 nil)
+    (bind ((err str) (_sc Scan)) (scan-loop fs (scan0) 0 nil t)
       err)))
