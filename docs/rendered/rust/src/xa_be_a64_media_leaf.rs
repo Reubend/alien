@@ -2647,11 +2647,11 @@ pub fn xa_r5a_vp8_lpf_plane_onto(acc: Val) -> Val {
     let __th_57 = cons(vec![sym("ldr-b"), 10, 7, 2], __th_56);
     let __th_58 = cons(vec![sym("ldr-b"), 11, 7, 3], __th_57);
     let __th_59 = cons(vec![sym("add-r-lsl"), 12, 9, 8, 1], __th_58);
-    let __th_60 = cons(vec![sym("ubfm"), 13, 12, 48, 47], __th_59);
+    let __th_60 = cons(vec![sym("ubfm"), 13, 12, 48, 7], __th_59);
     let __th_61 = cons(vec![sym("orr-r-lsl"), 13, 13, 9, 8], __th_60);
     let __th_62 = cons(vec![sym("orr-r"), 13, 13, 10], __th_61);
     let __th_63 = cons(vec![sym("add-i"), 12, 12, 4], __th_62);
-    let __th_64 = cons(vec![sym("ubfm"), 14, 12, 48, 47], __th_63);
+    let __th_64 = cons(vec![sym("ubfm"), 14, 12, 48, 7], __th_63);
     let __th_65 = cons(vec![sym("orr-r-lsl"), 14, 14, 9, 8], __th_64);
     let __th_66 = cons(vec![sym("orr-r"), 14, 14, 10], __th_65);
     let __th_67 = cons(vec![sym("ldr-x"), 15, 31, 16], __th_66);

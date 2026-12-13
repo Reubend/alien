@@ -308998,8 +308998,8 @@ oH U2 ^ !oH0 xA8w
     (cons '(add-r 7 21 7)) (cons '(ldr-b 8 7 0)) (cons '(cbz 8 ".Lr5alp_xnx"))
     (cons '(ldr-b 9 7 1)) (cons '(ldr-b 10 7 2)) (cons '(ldr-b 11 7 3))
     (cons '(add-r-lsl 12 9 8 1))
-    (cons '(ubfm 13 12 48 47)) (cons '(orr-r-lsl 13 13 9 8)) (cons '(orr-r 13 13 10))
-    (cons '(add-i 12 12 4)) (cons '(ubfm 14 12 48 47)) (cons '(orr-r-lsl 14 14 9 8)) (cons '(orr-r 14 14 10))
+    (cons '(ubfm 13 12 48 7)) (cons '(orr-r-lsl 13 13 9 8)) (cons '(orr-r 13 13 10))
+    (cons '(add-i 12 12 4)) (cons '(ubfm 14 12 48 7)) (cons '(orr-r-lsl 14 14 9 8)) (cons '(orr-r 14 14 10))
     ;; Save (p, sk, in_blh, mb_blh) across .Lr5l_sub calls: [sp+112]=p? Wait: use [sp+112] & [sp+120] -> bump frame to 144B!
     ;; Actually [sp+112]=p, [sp+120]=in_blh|(mb_blh<<24)|(sk<<48) (fits 56 bits in ONE 64-bit slot!!).
     (cons '(ldr-x 15 31 16)) (cons '(mul 6 6 22)) (cons '(add-r 15 15 6)) (cons '(str-x 15 31 112))

@@ -3762,11 +3762,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
   [[maybe_unused]] const auto _x_th_57 = al_cons(sexp(al_sym("ldr-b"), int64_t{10}, int64_t{7}, int64_t{2}), _x_th_56);
   [[maybe_unused]] const auto _x_th_58 = al_cons(sexp(al_sym("ldr-b"), int64_t{11}, int64_t{7}, int64_t{3}), _x_th_57);
   [[maybe_unused]] const auto _x_th_59 = al_cons(sexp(al_sym("add-r-lsl"), int64_t{12}, int64_t{9}, int64_t{8}, int64_t{1}), _x_th_58);
-  [[maybe_unused]] const auto _x_th_60 = al_cons(sexp(al_sym("ubfm"), int64_t{13}, int64_t{12}, int64_t{48}, int64_t{47}), _x_th_59);
+  [[maybe_unused]] const auto _x_th_60 = al_cons(sexp(al_sym("ubfm"), int64_t{13}, int64_t{12}, int64_t{48}, int64_t{7}), _x_th_59);
   [[maybe_unused]] const auto _x_th_61 = al_cons(sexp(al_sym("orr-r-lsl"), int64_t{13}, int64_t{13}, int64_t{9}, int64_t{8}), _x_th_60);
   [[maybe_unused]] const auto _x_th_62 = al_cons(sexp(al_sym("orr-r"), int64_t{13}, int64_t{13}, int64_t{10}), _x_th_61);
   [[maybe_unused]] const auto _x_th_63 = al_cons(sexp(al_sym("add-i"), int64_t{12}, int64_t{12}, int64_t{4}), _x_th_62);
-  [[maybe_unused]] const auto _x_th_64 = al_cons(sexp(al_sym("ubfm"), int64_t{14}, int64_t{12}, int64_t{48}, int64_t{47}), _x_th_63);
+  [[maybe_unused]] const auto _x_th_64 = al_cons(sexp(al_sym("ubfm"), int64_t{14}, int64_t{12}, int64_t{48}, int64_t{7}), _x_th_63);
   [[maybe_unused]] const auto _x_th_65 = al_cons(sexp(al_sym("orr-r-lsl"), int64_t{14}, int64_t{14}, int64_t{9}, int64_t{8}), _x_th_64);
   [[maybe_unused]] const auto _x_th_66 = al_cons(sexp(al_sym("orr-r"), int64_t{14}, int64_t{14}, int64_t{10}), _x_th_65);
   [[maybe_unused]] const auto _x_th_67 = al_cons(sexp(al_sym("ldr-x"), int64_t{15}, int64_t{31}, int64_t{16}), _x_th_66);

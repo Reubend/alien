@@ -2693,11 +2693,11 @@ export function xaR5aVp8LpfPlaneOnto(acc: unknown): unknown {
   const __th_57 = cons([sym("ldr-b"), 10n, 7n, 2n], __th_56);
   const __th_58 = cons([sym("ldr-b"), 11n, 7n, 3n], __th_57);
   const __th_59 = cons([sym("add-r-lsl"), 12n, 9n, 8n, 1n], __th_58);
-  const __th_60 = cons([sym("ubfm"), 13n, 12n, 48n, 47n], __th_59);
+  const __th_60 = cons([sym("ubfm"), 13n, 12n, 48n, 7n], __th_59);
   const __th_61 = cons([sym("orr-r-lsl"), 13n, 13n, 9n, 8n], __th_60);
   const __th_62 = cons([sym("orr-r"), 13n, 13n, 10n], __th_61);
   const __th_63 = cons([sym("add-i"), 12n, 12n, 4n], __th_62);
-  const __th_64 = cons([sym("ubfm"), 14n, 12n, 48n, 47n], __th_63);
+  const __th_64 = cons([sym("ubfm"), 14n, 12n, 48n, 7n], __th_63);
   const __th_65 = cons([sym("orr-r-lsl"), 14n, 14n, 9n, 8n], __th_64);
   const __th_66 = cons([sym("orr-r"), 14n, 14n, 10n], __th_65);
   const __th_67 = cons([sym("ldr-x"), 15n, 31n, 16n], __th_66);
