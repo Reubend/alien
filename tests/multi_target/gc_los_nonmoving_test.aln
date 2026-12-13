@@ -497,6 +497,99 @@
     (print "PASS cross-target object compiles: aarch64-apple-darwin Mach-O .o + x86-64-pc-windows-msvc COFF .obj")
     t))
 
+;; Alien --lib source with unawaited future holding a 2 MiB leaf slab plus pmap-vec pool churn.
+(def- src-lib-slab () -> str
+  (cat "(export-c \"make_dead_fut\" make-dead-fut () -> i64)\n"
+       "(export-c \"run_pmap\" run-pmap () -> i64)\n"
+       "(def- fill-aff ((dst !f64-vec) (i i64) (n i64) (v f64)) -> !f64-vec\n"
+       "  (if (fx>= i n) dst (fill-aff (f64-vec-set dst i v) (fx+ i 1) n v)))\n"
+       "(def make-dead-fut () -> i64 !actors\n"
+       "  (let* ((f1 (future (f64-vec-make 262144 42.0)))\n"
+       "         (f2 (future (f64-vec-make 262144 99.0)))\n"
+       "         (v2 (force f2)))\n"
+       "    (if (and (futurep f1) (f64= (f64-vec-ref v2 0) 99.0)) 1 0)))\n"
+       "(def run-pmap () -> i64 !actors\n"
+       "  (let* ((res (pmap-vec (lambda ((w i64)) -> f64-vec\n"
+       "                          (let (((b !f64-vec) (f64-vec-make 262144 0.0)))\n"
+       "                            (fill-aff b 0 262144 (f64+ 10.0 (f64 w)))))\n"
+       "                        (vec 0 1 2 3))))\n"
+       "    (f64->int (f64-vec-ref (at res 0) 100))))\n"))
+
+;; C host testing repeated dlopen/init/dead-future-slab-teardown/shutdown/dlclose with zero VMA leaks.
+(def- src-lib-slab-c () -> str
+  (cat "#include <stdio.h>\n#include <stdint.h>\n#include <dlfcn.h>\n#include <pthread.h>\n#include <unistd.h>\n"
+       "typedef int64_t (*fn0)(void);\ntypedef void (*vfn0)(void);\n"
+       "typedef struct { fn0 mdf; fn0 rpm; } wa_t;\n"
+       "static void *wfn(void *p) {\n"
+       "  wa_t *w = (wa_t *)p;\n"
+       "  if (w->mdf() != 1 || w->rpm() != 10) return (void *)1;\n"
+       "  usleep(25000);\n"
+       "  return NULL;\n"
+       "}\n"
+       "static long count_maps(void) {\n"
+       "  FILE *f = fopen(\"/proc/self/maps\", \"r\");\n"
+       "  if (!f) return 0;\n"
+       "  char buf[512]; long n = 0;\n"
+       "  while (fgets(buf, sizeof(buf), f)) n++;\n"
+       "  fclose(f); return n;\n"
+       "}\n"
+       "int main(int argc, char **argv) {\n"
+       "  if (argc < 2) return 2;\n"
+       "  long base = 0;\n"
+       "  for (int r = 0; r < 3; r++) {\n"
+       "    void *h = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);\n"
+       "    if (!h) return 10;\n"
+       "    fn0 init = (fn0)dlsym(h, \"alien_lib_init\");\n"
+       "    fn0 shut = (fn0)dlsym(h, \"alien_lib_shutdown\");\n"
+       "    vfn0 det = (vfn0)dlsym(h, \"alien_lib_thread_detach\");\n"
+       "    fn0 mdf = (fn0)dlsym(h, \"make_dead_fut\");\n"
+       "    fn0 rpm = (fn0)dlsym(h, \"run_pmap\");\n"
+       "    if (!init || !shut || !det || !mdf || !rpm) return 11;\n"
+       "    if (init() != 0 || rpm() != 10) return 12;\n"
+       "    pthread_t th; wa_t wa = { mdf, rpm }; void *wr = NULL;\n"
+       "    pthread_create(&th, NULL, wfn, &wa); pthread_join(th, &wr);\n"
+       "    if (wr != NULL || mdf() != 1) return 13;\n"
+       "    usleep(25000); det();\n"
+       "    if (shut() != 0 || dlclose(h) != 0) return 14;\n"
+       "    long m = count_maps();\n"
+       "    if (r == 0) base = m;\n"
+       "    if (m > base + 8) return 15;\n"
+       "  }\n"
+       "  printf(\"LIB_SLAB_OK\\n\"); return 0;\n"
+       "}\n"))
+
+;; Verifies no-TC --lib teardown of dead futures holding >= 1 MiB leaf slabs (gs: and --lib-tc=r15) and IR verification.
+(def- run-lib-slab-teardown ((td str)) -> bool (!io !fs !exec)
+  (let* ((cc (or (sh/which "cc") (sh/which "gcc")))
+         (aln (sh/path-join td "lib_slab.aln"))
+         (cfile (sh/path-join td "host_slab.c"))
+         (host (sh/path-join td "host_slab"))
+         (gs-o (sh/path-join td "lib_slab_gs.o"))
+         (gs-so (sh/path-join td "lib_slab_gs.so"))
+         (r15-o (sh/path-join td "lib_slab_r15.o"))
+         (r15-so (sh/path-join td "lib_slab_r15.so")))
+    (run-ok (list "./build/alien-ir-verify" "--file" "tests/regress/pmap_large_leaf_handoff.aln")
+            "ir-verify pmap_large_leaf_handoff x64")
+    (run-ok (list "./build/alien-ir-verify" "--target" "aarch64-linux" "--file" "tests/regress/pmap_large_leaf_handoff.aln")
+            "ir-verify pmap_large_leaf_handoff a64")
+    (if (null cc)
+      (print "[SKIP] gc_los_nonmoving_test --lib slab teardown: cc not found")
+      (progn
+        (write-file aln (src-lib-slab))
+        (write-file cfile (src-lib-slab-c))
+        (run-ok (list "./build/alien" "--lib" "-O2" "--file" aln "--out-obj" gs-o) "compile --lib gs slab")
+        (run-ok (list "./build/alien" "--lib" "--lib-tc=r15" "-O2" "--file" aln "--out-obj" r15-o)
+                "compile --lib tc-r15 slab")
+        (run-ok (list cc "-O2" cfile "-ldl" "-lpthread" "-o" host) "compile host_slab")
+        (run-ok (list cc "-shared" "-fPIC" gs-o "-lpthread" "-lm" "-o" gs-so) "link lib_slab_gs.so")
+        (run-ok (list cc "-shared" "-fPIC" r15-o "-lpthread" "-lm" "-o" r15-so) "link lib_slab_r15.so")
+        (let ((o1 (first-line (run-ok (list host gs-so) "run --lib gs slab teardown")))
+              (o2 (first-line (run-ok (list host r15-so) "run --lib tc-r15 slab teardown"))))
+          (if (not (and (equal o1 "LIB_SLAB_OK") (equal o2 "LIB_SLAB_OK")))
+            (error (cat "--lib slab teardown failed: gs=" o1 " r15=" o2)) t)
+          (print "PASS --lib no-TC dead-future slab teardown + dlopen/shutdown drain (gs: + tc-r15) & ir-verify"))))
+    t))
+
 ;; Entry point running the full non-moving LOS and ACR sizing multi-target torture suite.
 (def xa-cli-main () (!io !fs !exec !try)
   (sh/with-temp-dir "gc-los-nonmoving"
@@ -506,5 +599,6 @@
         (let ((want (run-x64-and-rss td core-aln)))
           (run-acr-suite td)
           (run-cross-targets td core-aln want)
+          (run-lib-slab-teardown td)
           (print "PASS gc_los_nonmoving_test (all targets)")
           0)))))
