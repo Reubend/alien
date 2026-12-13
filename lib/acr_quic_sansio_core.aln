@@ -36,7 +36,7 @@
     qso-seal-1rtt qso-open-1rtt-cur qso-open-1rtt-prev qso-open-1rtt-cand
     qso-ku-commit-rx-and-respond-tx! qso-ku-commit-port-epoch! qso-ku-advance-tx! qso-ku-advance-tx-port!
     qso-hp-mask qso-verify-retry-tag qso-compute-retry-tag
-    qso-tls-step
+    qso-tls-step qso-decode-transport-params
     ;; Cached per-epoch 1-RTT SecretSlot packet-protection keys (zero per-packet HKDF, 100% AES-GCM cache hits)
     Qso1RttKeys qso1rttkeys-tx-epoch qso1rttkeys-rx-epoch qso1rttkeys-wiped
     qso-epoch-keys-open qso-epoch-keys-live-p qso-epoch-seal-1rtt qso-epoch-open-1rtt
@@ -771,7 +771,8 @@
          (tp-int 5 262144) (tp-int 6 262144) (tp-int 7 262144)
          (tp-int 8 100) (tp-int 9 100) (tp-int 14 4) (tp-bytes 15 scid)))
 
-  ;; Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation.
+  ;; Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation. The length check
+  ;; compares against the remaining bytes (dec-vlq returns p <= end) so a 60-bit varint length cannot wrap past `end`.
   (def- decode-tp ((s str) (off i64) (end i64) (acc (map i64 str))) -> (? (map i64 str))
     (if (fx>= off end)
       acc
@@ -780,8 +781,11 @@
           (let ((len-r (dec-vlq s (cdr id-r) end)))
             (if (null len-r) nil
               (let ((p (cdr len-r)) (n (car len-r)))
-                (if (or (fx< n 0) (fx> (fx+ p n) end) (has acc (car id-r))) nil
+                (if (or (fx< n 0) (fx> n (fx- end p)) (has acc (car id-r))) nil
                   (decode-tp s (fx+ p n) end (put acc (car id-r) (sub s p (fx+ p n))))))))))))
+
+  ;; Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes), or nil on truncation or duplicates.
+  (def qso-decode-transport-params ((s str)) -> (? (map i64 str)) (decode-tp s 0 (len s) (map)))
 
   ;; Decode integer transport parameter or default/error (-1).
   (def- tp-get-int ((m (map i64 str)) (id i64) (dflt i64)) -> i64

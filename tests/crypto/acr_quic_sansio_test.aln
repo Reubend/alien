@@ -9,6 +9,7 @@
 ;;; - RFC 9001 Section 6 reordering-safe Key Update: open-1rtt-cand -> QsoCandToken -> ku-commit-rx-and-respond-tx!,
 ;;;   reordered previous-epoch open-1rtt-prev, forged token/wrong-epoch rejection, local ku-advance-tx!
 ;;; - Wrong PIN / wrong SAN / tampered tag / post-scrub fail-closed checks
+;;; - Transport parameter decoding bounds (truncation, duplicates, 60-bit varint lengths near 2^60)
 
 (import result :as r)
 (import crypto :as c)
@@ -391,10 +392,24 @@
     n))
 
 ;; Entrypoint returning ACR_QUIC_SANSIO_TESTS_PASSED on full pass.
+;; Test QUIC transport parameter decoding bounds: a 60-bit varint length near 2^60 must not wrap past the end check.
+(def- test-transport-param-bounds ((n0 i64)) -> i64
+  (let* ((ok-m (qso/qso-decode-transport-params (hx "01026162")))
+         (n1 (ck (and (not (null ok-m)) (equal (get ok-m 1) "ab")) "transport params decode valid entry" n0))
+         (n2 (ck (null (qso/qso-decode-transport-params (hx "01056162"))) "transport params reject truncated value" n1))
+         (n3 (ck (null (qso/qso-decode-transport-params (hx "01cfffffffffffffff6162")))
+                 "transport params reject 2^60-1 length without wraparound" n2))
+         (n4 (ck (null (qso/qso-decode-transport-params (hx "01cffffffffffffff76162")))
+                 "transport params reject length reaching 2^60 at the end check" n3))
+         (n5 (ck (null (qso/qso-decode-transport-params (hx "01cfffffffffffffee6162")))
+                 "transport params reject non-wrapping huge length" n4)))
+    (ck (null (qso/qso-decode-transport-params (hx "01000100"))) "transport params reject duplicate id" n5)))
+
 (def main () -> str
   (let* ((n1 (test-handshake-and-ku 0 1 0))
          (n2 (test-handshake-and-ku 2 0 n1))
          (n3 (test-retry-and-policy n2))
          (n4 (test-os-net-quic-port-e2e n3))
-         (n5 (test-rfc9001-kats-and-epoch-cache n4)))
-    (cat "ACR_QUIC_SANSIO_TESTS_PASSED " (str n5) " checks")))
+         (n5 (test-rfc9001-kats-and-epoch-cache n4))
+         (n6 (test-transport-param-bounds n5)))
+    (cat "ACR_QUIC_SANSIO_TESTS_PASSED " (str n6) " checks")))
