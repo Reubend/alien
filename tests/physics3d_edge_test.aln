@@ -138,10 +138,20 @@
          (w0 (ok (p/p3d-new bs (vec) (q/make-v3 0.0 -9.81 0.0) (c/p3d-default-limits))))
          (w1 (step-n w0 steps)))
     (and (q/finite? (p/p3d-kinetic-energy w1)) (q/finite? (p/p3d-potential-energy w1)))))
+;; Verify q/norm avoids x^2 overflow/underflow at 1e160 and 1e-165 while preserving 0, +Inf, and NaN semantics.
+(def- v3-norm-scale-ok? () -> bool
+  (let* ((n-hi (q/norm (q/make-v3 3.0e160 4.0e160 0.0)))
+         (n-lo (q/norm (q/make-v3 3.0e-165 4.0e-165 0.0)))
+         (n-0 (q/norm (q/make-v3 0.0 0.0 0.0)))
+         (n-inf (q/norm (q/make-v3 (f64/ 1.0 0.0) 0.0 0.0)))
+         (n-nan (q/norm (q/make-v3 (f64/ 0.0 0.0) 1.0 0.0))))
+    (and (f64< (let ((d (f64- n-hi 5.0e160))) (if (f64< d 0.0) (f64- 0.0 d) d)) 1.0e146)
+         (f64< (let ((d (f64- n-lo 5.0e-165))) (if (f64< d 0.0) (f64- 0.0 d) d)) 1.0e-179)
+         (f64= n-0 0.0) (not (q/finite? n-inf)) (f64> n-inf 0.0) (not (f64= n-nan n-nan)))))
 ;; Govern the pure process externally by a wall-time and peak-RSS gate.
 (def main () -> str
   (let* ((z (q/zero)) (b (ok (p/p3d-dynamic (c/Sphere 0.5) z (q/identity) z z 1.0 0.0 0.0)))
          (w (ok (p/p3d-new (vec b) (vec) z (c/p3d-default-limits)))))
-    (if (and (budgets b) (lazy-collider-check) (small-heap-grid-check 1024 32 8) (small-heap-grid-check 197 14 400))
+    (if (and (budgets b) (lazy-collider-check) (v3-norm-scale-ok?) (small-heap-grid-check 1024 32 8) (small-heap-grid-check 197 14 400))
       (cat "P3D_EDGE_OK trials=64000 rejected=58000 valid=" (str (campaign w b 0 53141416 0)) " raises=0 nonfinite=0")
       (error "physics3d budget regression"))))

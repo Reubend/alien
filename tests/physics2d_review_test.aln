@@ -296,6 +296,20 @@
     (require (and (f64> y3 0.40) (f64< y3 0.65)) "v8 neg-zero disk drifted")
     (require (and (f64> yr 0.35) (f64< yr 1.15)) "rotated box fallback drifted")
     t))
+;; Exact-rest-length rods at subnormal-square separations (1e-165, 1e-160) must have zero drift in both sb-cen2 and general passes.
+(def- subnormal-rest-rod-ok () -> bool
+  (let* ((lim (p/default-limits)) (z (xy 0.0 0.0)) (a0 (xy 0.0 10.0))
+         (b0s (p/make-body (g/Circle 0.1) z 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (b1s (p/make-body (g/Circle 0.1) (xy 1.0e-165 10.0) 0.0 z 0.0 1.0 1.0 0.0 0.0))
+         (ws (world! (p/world-step (world! (p/world-new (vec b0s b1s) (vec (p/distance-joint 0 1 a0 z 1.0e-165)) z lim)) 0.01)))
+         (b0g (p/make-body (g/Circle 0.1) z 0.0 z 0.0 1.0 0.0 0.0 0.0))
+         (b1g (p/make-body (g/Circle 0.1) (xy 1.0e-165 10.0) 0.0 z 0.0 1.0 0.0 0.0 0.0))
+         (wg (world! (p/world-step (world! (p/world-new (vec b0g b1g) (vec (p/distance-joint 0 1 a0 z 1.0e-165)) z lim)) 0.01)))
+         (b1m (p/make-body (g/Circle 0.1) (xy 1.0e-160 10.0) 0.0 z 0.0 1.0 1.0 0.0 0.0))
+         (wm (world! (p/world-step (world! (p/world-new (vec b0s b1m) (vec (p/distance-joint 0 1 a0 z 1.0e-160)) z lim)) 0.01))))
+    (and (require (f64= (g/Vec2-x (p/body-position (moving ws))) 1.0e-165) "sb-cen2 subnormal rest rod drifted")
+         (require (f64= (g/Vec2-x (p/body-position (moving wg))) 1.0e-165) "joint-pass subnormal rest rod drifted")
+         (require (f64= (g/Vec2-x (p/body-position (moving wm))) 1.0e-160) "sb-cen2 1e-160 rest rod lost precision"))))
 
 ;; Named entrypoints are also callable separately when replaying against the original branch.
 ;; A static-A rod whose dynamic bob starts on its anchor must not reach the compact v8 solver (which raised
@@ -343,5 +357,6 @@
   (v8-transition-and-neg0-ok)
   (v8-rod-on-anchor-ok)
   (v8-disk-predicate-ok)
+  (subnormal-rest-rod-ok)
   (cat "APEX_60_DRIFT=" (f64->str (m3-apex-60)) " APEX_240_DRIFT=" (f64->str (m3-apex-240))
     " MAX_TUMBLE_LOSS=" (f64->str (m4-tumble)) " PHYSICS2D_REVIEW_OK"))

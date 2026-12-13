@@ -198,6 +198,24 @@
        (slab3d-grid-ok? 33 32 29 6 7 'pec 6 lim)
        (slab3d-grid-ok? 32 32 30 15 8 'periodic 4 lim)))
 
+;; Verify O(1) Wasm32 --wasm-no-tail-call stack for long 2D/3D Maxwell and 2D Acoustic CPML/PEC serial and wavefront runs.
+(def- check-wasm-stack-regress ((lim m2/FdtdLimits)) -> bool
+  (let* ((s3 (ok (m3/maxwell3d-init 6 6 6 1.0 1.0 1.0 0.5 1.0 'pec 'pec 'pec (r/None) lim)))
+         (r3 (ok (m3/maxwell3d-run s3 1500 (vec) 1)))
+         (s2 (ok (m2/maxwell2d-init 16 16 1.0 1.0 0.5 1.0 'cpml 'cpml 4 (r/None) (r/None) lim)))
+         (r2 (ok (m2/maxwell2d-run s2 1500 (vec) 1)))
+         (sw (ok (m2/maxwell2d-init 16 100 1.0 1.0 0.5 1.0 'cpml 'cpml 4 (r/None) (r/None) lim)))
+         (rw (ok (m2/maxwell2d-run sw 200 (vec) 1)))
+         (sa (ok (ac/acoustic2d-init-uniform 16 16 1.0 1.0 0.5 1.0 1.0 'cpml 'cpml 4 lim)))
+         (ra (ok (ac/acoustic2d-run sa 1500 (vec) 1)))
+         (saw (ok (ac/acoustic2d-init-uniform 16 100 1.0 1.0 0.5 1.0 1.0 'cpml 'cpml 4 lim)))
+         (raw (ok (ac/acoustic2d-run saw 200 (vec) 1))))
+    (and (= (m3/maxwell3d-step-count r3) 1500)
+         (= (m2/maxwell2d-step-count r2) 1500)
+         (= (m2/maxwell2d-step-count rw) 200)
+         (= (ac/acoustic2d-step-count ra) 1500)
+         (= (ac/acoustic2d-step-count raw) 200))))
+
 ;; Entry point (compiled with --strict-types --caps none: any unexpected raise terminates with nonzero exit).
 (def main () -> str
   (let* ((lim (m2/fdtd-default-limits))
@@ -205,8 +223,8 @@
          (s3 (ok (m3/maxwell3d-init 5 5 5 1.0 1.0 1.0 0.4 1.0 'pec 'pec 'pec (r/None) lim)))
          (sa (ok (ac/acoustic2d-init-uniform 8 8 1.0 1.0 0.5 1.0 1.0 'cpml 'cpml 2 lim)))
          (wvec (wide-ints)))
-    (if (not (and (check-forgeries s2 s3 sa lim) (check-slab3d-parity lim)))
-      (error "FDTD forgery or 4-slab parity check failed")
+    (if (not (and (check-forgeries s2 s3 sa lim) (check-slab3d-parity lim) (check-wasm-stack-regress lim)))
+      (error "FDTD forgery, 4-slab parity, or Wasm32 stack check failed")
       (let ((n-ok (run-trials 0 20261206 0 s2 s3 sa lim wvec)))
         (cat "FDTD_EDGE_OK trials=56000 finite=" (str n-ok)
           " rejected=" (str (fx- 56000 n-ok)) " raises=0")))))
