@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 117 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 118 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3589,6 +3589,7 @@ def xa_be_x64_hb_find(xs, full_ir, seen_any: int, lt_m, ref_m, ind_m, done_m, no
             return xa_be_x64_hb_find(tail(xs), full_ir, 1, lt_m, ref_m, ind_m, done_m, no_mv_ret_p, unref_ok_p)
 
 # Rewrite side-exit branches in `P` (forward order) where `s` is live at `T`, accumulating cold stubs `(0 T_fix) (1 s d) (7 T)`.
+# Always emit near rel32 `jcc` (`op 5`) for appended stubs so `op 6` (`jcc-s`) never overflows `rel8`.
 # local
 def xa_be_x64_hb_rw_p(ps, d: int, s: int, lbl, k: int, lt_m, no_mv_ret_p, p_acc, stubs_acc):
     if (ps is None):
@@ -3602,7 +3603,7 @@ def xa_be_x64_hb_rw_p(ps, d: int, s: int, lbl, k: int, lt_m, no_mv_ret_p, p_acc,
             if (flbl in lt_m):
                 return None
             else:
-                nins = [op, nth(1, ins), flbl]
+                nins = [5, nth(1, ins), flbl]
                 st = [[7, nth(2, ins)], [1, s, d], [0, flbl]]
                 return xa_be_x64_hb_rw_p(tail(ps), d, s, lbl, al_wrap((k + 1)), lt_m, no_mv_ret_p, cons(nins, p_acc), xa_append_fast(st, stubs_acc))
         else:
@@ -3629,7 +3630,18 @@ def xa_be_x64_hb_drop_n(xs, n: int):
     else:
         return xa_be_x64_hb_drop_n(tail(xs), al_wrap((n - 1)))
 
-# Pass 2: rewrite all `(1 s d); Q; (5|6|7|8 ... lbl)` bounce sites to `Q; (5|6|7|8 ... lbl_in) [sunk (1 s d)]`.
+# Widen short `rel8` branches (`6 -> 5`, `8 -> 7`) so inserted header/alignment/sunk bytes never overflow `rel8`.
+# local
+def xa_be_x64_hb_widen_ins(ins):
+    op = head(ins)
+    if al_num_eq(op, 6):
+        return [5, nth(1, ins), nth(2, ins)]
+    elif al_num_eq(op, 8):
+        return [7, nth(1, ins)]
+    else:
+        return ins
+
+# Pass 2: rewrite all `(1 s d); Q; (5|6|7|8 ... lbl)` bounce sites to `Q; (5|7 ... lbl_in) [sunk (1 s d)]` and widen short branches.
 # local
 def xa_be_x64_hb_rw_bounces(xs, d: int, s: int, lbl, lbl_in, lt_m, no_mv_ret_p, acc):
     if (xs is None):
@@ -3645,7 +3657,7 @@ def xa_be_x64_hb_rw_bounces(xs, d: int, s: int, lbl, lbl_in, lt_m, no_mv_ret_p, 
                 jins = nth(1, bm)
                 rest = nth(2, bm)
                 jop = head(jins)
-                nj = ([jop, nth(1, jins), lbl_in] if (al_num_eq(jop, 5) or al_num_eq(jop, 6)) else [jop, lbl_in])
+                nj = ([5, nth(1, jins), lbl_in] if (al_num_eq(jop, 5) or al_num_eq(jop, 6)) else [7, lbl_in])
                 need_sink = (
                     (al_bool(al_num_eq(jop, 5)) or al_bool(al_num_eq(jop, 6))) and
                     al_bool((not al_truthy(xa_be_x64_pp_r2_dead_sr_p(s, rest, lt_m, no_mv_ret_p, 64))))
@@ -3655,9 +3667,9 @@ def xa_be_x64_hb_rw_bounces(xs, d: int, s: int, lbl, lbl_in, lt_m, no_mv_ret_p, 
                 a3 = (cons([1, s, d], a2) if al_truthy(need_sink) else a2)
                 return xa_be_x64_hb_rw_bounces(rest, d, s, lbl, lbl_in, lt_m, no_mv_ret_p, a3)
         else:
-            return xa_be_x64_hb_rw_bounces(tail(xs), d, s, lbl, lbl_in, lt_m, no_mv_ret_p, cons(ins, acc))
+            return xa_be_x64_hb_rw_bounces(tail(xs), d, s, lbl, lbl_in, lt_m, no_mv_ret_p, cons(xa_be_x64_hb_widen_ins(ins), acc))
 
-# True when `ir` ends in an unconditional terminator (`ret`/`jmp`/`noreturn call`) so appending cold stubs cannot be fallen into.
+# True when `ir` ends in an unconditional terminator (`ret`/`jmp`/`noreturn call`) with no trailing label so appended cold stubs cannot be fallen into.
 # local
 def xa_be_x64_hb_ends_term_p(xs, last_op, last_arg):
     if (xs is None):
@@ -3677,7 +3689,7 @@ def xa_be_x64_hb_ends_term_p(xs, last_op, last_arg):
     else:
         ins = head(xs)
         op = head(ins)
-        if (al_num_eq(op, 0) or al_num_eq(op, 50) or al_num_eq(op, 51) or al_num_eq(op, 191)):
+        if (al_num_eq(op, 50) or al_num_eq(op, 51) or al_num_eq(op, 191)):
             return xa_be_x64_hb_ends_term_p(tail(xs), last_op, last_arg)
         else:
             return xa_be_x64_hb_ends_term_p(tail(xs), op, (nth(1, ins) if pairp(tail(ins)) else None))

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 117 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 118 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -6684,6 +6684,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Rewrite side-exit branches in `P` (forward order) where `s` is live at `T`, accumulating cold stubs `(0 T_fix) (1 s d) (7 T)`.
+/// Always emit near rel32 `jcc` (`op 5`) for appended stubs so `op 6` (`jcc-s`) never overflows `rel8`.
 // local
 [[nodiscard]] AlVal xa_be_x64_hb_rw_p(auto ps, int64_t d, int64_t s, auto lbl, int64_t k, auto lt_m, auto no_mv_ret_p, auto p_acc, auto stubs_acc) {
   if (al_is_null(ps)) {
@@ -6703,7 +6704,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       if (al_has(lt_m, flbl)) {
         return nullptr;
       } else {
-        const auto nins = al_list(op, al_nth(int64_t{1}, ins), flbl);
+        const auto nins = al_list(int64_t{5}, al_nth(int64_t{1}, ins), flbl);
         const auto st = al_list(
           al_list(int64_t{7}, al_nth(int64_t{2}, ins)),
           al_list(int64_t{1}, s, d),
@@ -6766,7 +6767,20 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Pass 2: rewrite all `(1 s d); Q; (5|6|7|8 ... lbl)` bounce sites to `Q; (5|6|7|8 ... lbl_in) [sunk (1 s d)]`.
+/// Widen short `rel8` branches (`6 -> 5`, `8 -> 7`) so inserted header/alignment/sunk bytes never overflow `rel8`.
+// local
+[[nodiscard]] AlVal xa_be_x64_hb_widen_ins(auto ins) {
+  const auto op = al_head(ins);
+  if (op == int64_t{6}) {
+    return al_list(int64_t{5}, al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins));
+  } else if (op == int64_t{8}) {
+    return al_list(int64_t{7}, al_nth(int64_t{1}, ins));
+  } else {
+    return ins;
+  }
+}
+
+/// Pass 2: rewrite all `(1 s d); Q; (5|6|7|8 ... lbl)` bounce sites to `Q; (5|7 ... lbl_in) [sunk (1 s d)]` and widen short branches.
 // local
 [[nodiscard]] AlVal xa_be_x64_hb_rw_bounces(auto xs, int64_t d, int64_t s, auto lbl, auto lbl_in, auto lt_m, auto no_mv_ret_p, auto acc) {
   if (al_is_null(xs)) {
@@ -6793,7 +6807,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
         const auto jins = al_nth(int64_t{1}, bm);
         const auto rest = al_nth(int64_t{2}, bm);
         const auto jop = al_head(jins);
-        const auto nj = al_if(((jop == int64_t{5}) || (jop == int64_t{6})), [&]() { return al_list(jop, al_nth(int64_t{1}, jins), lbl_in); }, [&]() { return al_list(jop, lbl_in); });
+        const auto nj = al_if(((jop == int64_t{5}) || (jop == int64_t{6})), [&]() { return al_list(int64_t{5}, al_nth(int64_t{1}, jins), lbl_in); }, [&]() { return al_list(int64_t{7}, lbl_in); });
         const auto need_sink = (((jop == int64_t{5}) || (jop == int64_t{6})) &&
           (!(al_truthy(xa_be_x64_pp_r2_dead_sr_p(s, rest, lt_m, no_mv_ret_p, int64_t{64})))));
         const auto a1 = xa_append_fast(rev_q, acc);
@@ -6810,13 +6824,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
         lbl_in,
         lt_m,
         no_mv_ret_p,
-        al_cons(ins, acc)
+        al_cons(xa_be_x64_hb_widen_ins(ins), acc)
       );
     }
   }
 }
 
-/// True when `ir` ends in an unconditional terminator (`ret`/`jmp`/`noreturn call`) so appending cold stubs cannot be fallen into.
+/// True when `ir` ends in an unconditional terminator (`ret`/`jmp`/`noreturn call`) with no trailing label so appended cold stubs cannot be fallen into.
 // local
 [[nodiscard]] AlVal xa_be_x64_hb_ends_term_p(auto xs, auto last_op, auto last_arg) {
   if (al_is_null(xs)) {
@@ -6844,7 +6858,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   } else {
     const auto ins = al_head(xs);
     const auto op = al_head(ins);
-    if ((op == int64_t{0}) || (op == int64_t{50}) || (op == int64_t{51}) || (op == int64_t{191})) {
+    if ((op == int64_t{50}) || (op == int64_t{51}) || (op == int64_t{191})) {
       return xa_be_x64_hb_ends_term_p(al_tail(xs), last_op, last_arg);
     } else {
       return xa_be_x64_hb_ends_term_p(

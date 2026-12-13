@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 117 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 118 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3815,6 +3815,7 @@ fn xa_be_x64_hb_find(xs: Val, full_ir: Val, seen_any: i64, lt_m: Val, ref_m: Val
 }
 
 /// Rewrite side-exit branches in `P` (forward order) where `s` is live at `T`, accumulating cold stubs `(0 T_fix) (1 s d) (7 T)`.
+/// Always emit near rel32 `jcc` (`op 5`) for appended stubs so `op 6` (`jcc-s`) never overflows `rel8`.
 // local
 fn xa_be_x64_hb_rw_p(ps: Val, d: i64, s: i64, lbl: Val, k: i64, lt_m: Val, no_mv_ret_p: Val, p_acc: Val, stubs_acc: Val) -> Val {
     if ps.is_none() {
@@ -3828,7 +3829,7 @@ fn xa_be_x64_hb_rw_p(ps: Val, d: i64, s: i64, lbl: Val, k: i64, lt_m: Val, no_mv
             if lt_m.contains_key(flbl) {
                 None
             } else {
-                let nins = vec![op, nth(1, ins), flbl];
+                let nins = vec![5, nth(1, ins), flbl];
                 let st = vec![vec![7, nth(2, ins)], vec![1, s, d], vec![0, flbl]];
                 xa_be_x64_hb_rw_p(tail(ps), d, s, lbl, al_wrap((k + 1)), lt_m, no_mv_ret_p, cons(nins, p_acc), xa_append_fast(st, stubs_acc))
             }
@@ -3864,7 +3865,20 @@ fn xa_be_x64_hb_drop_n(xs: Val, n: i64) -> Val {
     }
 }
 
-/// Pass 2: rewrite all `(1 s d); Q; (5|6|7|8 ... lbl)` bounce sites to `Q; (5|6|7|8 ... lbl_in) [sunk (1 s d)]`.
+/// Widen short `rel8` branches (`6 -> 5`, `8 -> 7`) so inserted header/alignment/sunk bytes never overflow `rel8`.
+// local
+fn xa_be_x64_hb_widen_ins(ins: Val) -> Val {
+    let op = head(ins);
+    if (op == 6) {
+        vec![5, nth(1, ins), nth(2, ins)]
+    } else if (op == 8) {
+        vec![7, nth(1, ins)]
+    } else {
+        ins
+    }
+}
+
+/// Pass 2: rewrite all `(1 s d); Q; (5|6|7|8 ... lbl)` bounce sites to `Q; (5|7 ... lbl_in) [sunk (1 s d)]` and widen short branches.
 // local
 fn xa_be_x64_hb_rw_bounces(xs: Val, d: i64, s: i64, lbl: Val, lbl_in: Val, lt_m: Val, no_mv_ret_p: Val, acc: Val) -> Val {
     if xs.is_none() {
@@ -3880,7 +3894,7 @@ fn xa_be_x64_hb_rw_bounces(xs: Val, d: i64, s: i64, lbl: Val, lbl_in: Val, lt_m:
                 let jins = nth(1, bm);
                 let rest = nth(2, bm);
                 let jop = head(jins);
-                let nj = (if ((jop == 5) || (jop == 6)) { vec![jop, nth(1, jins), lbl_in] } else { vec![jop, lbl_in] });
+                let nj = (if ((jop == 5) || (jop == 6)) { vec![5, nth(1, jins), lbl_in] } else { vec![7, lbl_in] });
                 let need_sink = (
                     ((jop == 5) || (jop == 6)) &&
                     (!(al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(s, rest, lt_m, no_mv_ret_p, 64)))))
@@ -3891,12 +3905,12 @@ fn xa_be_x64_hb_rw_bounces(xs: Val, d: i64, s: i64, lbl: Val, lbl_in: Val, lt_m:
                 xa_be_x64_hb_rw_bounces(rest, d, s, lbl, lbl_in, lt_m, no_mv_ret_p, a3)
             }
         } else {
-            xa_be_x64_hb_rw_bounces(tail(xs), d, s, lbl, lbl_in, lt_m, no_mv_ret_p, cons(ins, acc))
+            xa_be_x64_hb_rw_bounces(tail(xs), d, s, lbl, lbl_in, lt_m, no_mv_ret_p, cons(xa_be_x64_hb_widen_ins(ins), acc))
         }
     }
 }
 
-/// True when `ir` ends in an unconditional terminator (`ret`/`jmp`/`noreturn call`) so appending cold stubs cannot be fallen into.
+/// True when `ir` ends in an unconditional terminator (`ret`/`jmp`/`noreturn call`) with no trailing label so appended cold stubs cannot be fallen into.
 // local
 fn xa_be_x64_hb_ends_term_p(xs: Val, last_op: Val, last_arg: Val) -> Val {
     if xs.is_none() {
@@ -3916,7 +3930,7 @@ fn xa_be_x64_hb_ends_term_p(xs: Val, last_op: Val, last_arg: Val) -> Val {
     } else {
         let ins = head(xs);
         let op = head(ins);
-        if ((op == 0) || (op == 50) || (op == 51) || (op == 191)) {
+        if ((op == 50) || (op == 51) || (op == 191)) {
             xa_be_x64_hb_ends_term_p(tail(xs), last_op, last_arg)
         } else {
             xa_be_x64_hb_ends_term_p(tail(xs), op, (if pairp(tail(ins)) { nth(1, ins) } else { None }))

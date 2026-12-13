@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 117 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 118 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -5374,6 +5374,7 @@ func xaBeX64HbFind(xs any, fullIr any, seenAny int64, ltM any, refM any, indM an
 }
 
 // Rewrite side-exit branches in `P` (forward order) where `s` is live at `T`, accumulating cold stubs `(0 T_fix) (1 s d) (7 T)`.
+// Always emit near rel32 `jcc` (`op 5`) for appended stubs so `op 6` (`jcc-s`) never overflows `rel8`.
 // local
 func xaBeX64HbRwP(ps any, d int64, s int64, lbl any, k int64, ltM any, noMvRetP any, pAcc any, stubsAcc any) any {
 	if (ps == nil) {
@@ -5387,7 +5388,7 @@ func xaBeX64HbRwP(ps any, d int64, s int64, lbl any, k int64, ltM any, noMvRetP 
 			if alHas(ltM, flbl) {
 				return nil
 			} else {
-				nins := []any{op, nth(1, ins), flbl}
+				nins := []any{5, nth(1, ins), flbl}
 				st := []any{[]any{7, nth(2, ins)}, []any{1, s, d}, []any{0, flbl}}
 				return xaBeX64HbRwP(
 					alTail(ps),
@@ -5433,7 +5434,20 @@ func xaBeX64HbDropN(xs any, n int64) any {
 	}
 }
 
-// Pass 2: rewrite all `(1 s d); Q; (5|6|7|8 ... lbl)` bounce sites to `Q; (5|6|7|8 ... lbl_in) [sunk (1 s d)]`.
+// Widen short `rel8` branches (`6 -> 5`, `8 -> 7`) so inserted header/alignment/sunk bytes never overflow `rel8`.
+// local
+func xaBeX64HbWidenIns(ins any) any {
+	op := alHead(ins)
+	if (op == 6) {
+		return []any{5, nth(1, ins), nth(2, ins)}
+	} else if (op == 8) {
+		return []any{7, nth(1, ins)}
+	} else {
+		return ins
+	}
+}
+
+// Pass 2: rewrite all `(1 s d); Q; (5|6|7|8 ... lbl)` bounce sites to `Q; (5|7 ... lbl_in) [sunk (1 s d)]` and widen short branches.
 // local
 func xaBeX64HbRwBounces(xs any, d int64, s int64, lbl any, lblIn any, ltM any, noMvRetP any, acc any) any {
 	if (xs == nil) {
@@ -5449,7 +5463,7 @@ func xaBeX64HbRwBounces(xs any, d int64, s int64, lbl any, lblIn any, ltM any, n
 				jins := nth(1, bm)
 				rest := nth(2, bm)
 				jop := alHead(jins)
-				nj := func() any { if ((jop == 5) || (jop == 6)) { return []any{jop, nth(1, jins), lblIn} }; return []any{jop, lblIn} }()
+				nj := func() any { if ((jop == 5) || (jop == 6)) { return []any{5, nth(1, jins), lblIn} }; return []any{7, lblIn} }()
 				needSink := (((jop == 5) || (jop == 6)) && (!(alTruthy(xaBeX64PpR2DeadSrP(s, rest, ltM, noMvRetP, 64)))))
 				a1 := xaAppendFast(revQ, acc)
 				a2 := alCons(nj, a1)
@@ -5457,12 +5471,21 @@ func xaBeX64HbRwBounces(xs any, d int64, s int64, lbl any, lblIn any, ltM any, n
 				return xaBeX64HbRwBounces(rest, d, s, lbl, lblIn, ltM, noMvRetP, a3)
 			}
 		} else {
-			return xaBeX64HbRwBounces(alTail(xs), d, s, lbl, lblIn, ltM, noMvRetP, alCons(ins, acc))
+			return xaBeX64HbRwBounces(
+				alTail(xs),
+				d,
+				s,
+				lbl,
+				lblIn,
+				ltM,
+				noMvRetP,
+				alCons(xaBeX64HbWidenIns(ins), acc),
+			)
 		}
 	}
 }
 
-// True when `ir` ends in an unconditional terminator (`ret`/`jmp`/`noreturn call`) so appending cold stubs cannot be fallen into.
+// True when `ir` ends in an unconditional terminator (`ret`/`jmp`/`noreturn call`) with no trailing label so appended cold stubs cannot be fallen into.
 // local
 func xaBeX64HbEndsTermP(xs any, lastOp any, lastArg any) any {
 	if (xs == nil) {
@@ -5485,7 +5508,7 @@ func xaBeX64HbEndsTermP(xs any, lastOp any, lastArg any) any {
 	} else {
 		ins := alHead(xs)
 		op := alHead(ins)
-		if ((op == 0) || (op == 50) || (op == 51) || (op == 191)) {
+		if ((op == 50) || (op == 51) || (op == 191)) {
 			return xaBeX64HbEndsTermP(alTail(xs), lastOp, lastArg)
 		} else {
 			return xaBeX64HbEndsTermP(

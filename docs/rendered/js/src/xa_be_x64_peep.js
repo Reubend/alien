@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 117 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 118 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4356,7 +4356,10 @@ function xaBeX64HbFind(xs, fullIr, seenAny, ltM, refM, indM, doneM, noMvRetP, un
   }
 }
 
-/** Rewrite side-exit branches in `P` (forward order) where `s` is live at `T`, accumulating cold stubs `(0 T_fix) (1 s d) (7 T)`. */
+/**
+ * Rewrite side-exit branches in `P` (forward order) where `s` is live at `T`, accumulating cold stubs `(0 T_fix) (1 s d) (7 T)`.
+ * Always emit near rel32 `jcc` (`op 5`) for appended stubs so `op 6` (`jcc-s`) never overflows `rel8`.
+ */
 // local
 /** @param {bigint} d @param {bigint} s @param {bigint} k */
 function xaBeX64HbRwP(ps, d, s, lbl, k, ltM, noMvRetP, pAcc, stubsAcc) {
@@ -4371,7 +4374,7 @@ function xaBeX64HbRwP(ps, d, s, lbl, k, ltM, noMvRetP, pAcc, stubsAcc) {
       if (ltM.has(flbl)) {
         return null;
       } else {
-        const nins = [op, nth(1n, ins), flbl];
+        const nins = [5n, nth(1n, ins), flbl];
         const st = [[7n, nth(2n, ins)], [1n, s, d], [0n, flbl]];
         return xaBeX64HbRwP(tail(ps), d, s, lbl, al_wrap((k + 1n)), ltM, noMvRetP, cons(nins, pAcc), xaAppendFast(st, stubsAcc));
       }
@@ -4409,7 +4412,20 @@ function xaBeX64HbDropN(xs, n) {
   }
 }
 
-/** Pass 2: rewrite all `(1 s d); Q; (5|6|7|8 ... lbl)` bounce sites to `Q; (5|6|7|8 ... lbl_in) [sunk (1 s d)]`. */
+/** Widen short `rel8` branches (`6 -> 5`, `8 -> 7`) so inserted header/alignment/sunk bytes never overflow `rel8`. */
+// local
+function xaBeX64HbWidenIns(ins) {
+  const op = head(ins);
+  if ((op === 6n)) {
+    return [5n, nth(1n, ins), nth(2n, ins)];
+  } else if ((op === 8n)) {
+    return [7n, nth(1n, ins)];
+  } else {
+    return ins;
+  }
+}
+
+/** Pass 2: rewrite all `(1 s d); Q; (5|6|7|8 ... lbl)` bounce sites to `Q; (5|7 ... lbl_in) [sunk (1 s d)]` and widen short branches. */
 // local
 /** @param {bigint} d @param {bigint} s */
 function xaBeX64HbRwBounces(xs, d, s, lbl, lblIn, ltM, noMvRetP, acc) {
@@ -4426,7 +4442,7 @@ function xaBeX64HbRwBounces(xs, d, s, lbl, lblIn, ltM, noMvRetP, acc) {
         const jins = nth(1n, bm);
         const rest = nth(2n, bm);
         const jop = head(jins);
-        const nj = (((jop === 5n) || (jop === 6n)) ? [jop, nth(1n, jins), lblIn] : [jop, lblIn]);
+        const nj = (((jop === 5n) || (jop === 6n)) ? [5n, nth(1n, jins), lblIn] : [7n, lblIn]);
         const needSink = (
           (al_bool((jop === 5n)) || al_bool((jop === 6n))) &&
           al_bool((!(al_truthy(xaBeX64PpR2DeadSrP(s, rest, ltM, noMvRetP, 64n)))))
@@ -4437,12 +4453,12 @@ function xaBeX64HbRwBounces(xs, d, s, lbl, lblIn, ltM, noMvRetP, acc) {
         return xaBeX64HbRwBounces(rest, d, s, lbl, lblIn, ltM, noMvRetP, a3);
       }
     } else {
-      return xaBeX64HbRwBounces(tail(xs), d, s, lbl, lblIn, ltM, noMvRetP, cons(ins, acc));
+      return xaBeX64HbRwBounces(tail(xs), d, s, lbl, lblIn, ltM, noMvRetP, cons(xaBeX64HbWidenIns(ins), acc));
     }
   }
 }
 
-/** True when `ir` ends in an unconditional terminator (`ret`/`jmp`/`noreturn call`) so appending cold stubs cannot be fallen into. */
+/** True when `ir` ends in an unconditional terminator (`ret`/`jmp`/`noreturn call`) with no trailing label so appended cold stubs cannot be fallen into. */
 // local
 function xaBeX64HbEndsTermP(xs, lastOp, lastArg) {
   if ((xs === null)) {
@@ -4458,7 +4474,7 @@ function xaBeX64HbEndsTermP(xs, lastOp, lastArg) {
   } else {
     const ins = head(xs);
     const op = head(ins);
-    if (((op === 0n) || (op === 50n) || (op === 51n) || (op === 191n))) {
+    if (((op === 50n) || (op === 51n) || (op === 191n))) {
       return xaBeX64HbEndsTermP(tail(xs), lastOp, lastArg);
     } else {
       return xaBeX64HbEndsTermP(tail(xs), op, (pairp(tail(ins)) ? nth(1n, ins) : null));
