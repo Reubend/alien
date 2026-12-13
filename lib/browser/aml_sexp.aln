@@ -21,9 +21,6 @@
   ;; Internal parse step result carrying value, next byte offset, and cumulative atom/node count.
   (struct ParseStep (val SxVal) (pos i64) (nodes i64))
 
-  ;; Internal list-loop result.
-  (struct ListStep (xs (list SxVal)) (pos i64) (nodes i64))
-
   ;; Internal string-scan result.
   (struct StrStep (s str) (pos i64))
 
@@ -193,45 +190,58 @@
                (if (car r) (SxInt (cdr r)) (SxAtom (sub s i end)))))
             (t (SxAtom (sub s i end))))))))
 
-  ;; Parse a single S-expression form with strict depth and node-count caps.
+  ;; Explicit continuation frame for O(1)-stack .aml S-expression parsing on Wasm32 --wasm-compact --wasm-no-tail-call.
+  (struct SxFrame (acc (list SxVal)) (depth i64))
+
+  ;; Self-tail-recursive S-expression parser (mode 0=form, 1=list element, 2=deliver val) in O(1) Wasm32 stack.
+  (def- parse-loop ((mode i64) (s str) (i0 i64) (n i64) (depth i64) (max-depth i64) (nodes i64) (max-nodes i64)
+                    (max-str i64) (no-bs? bool) (val SxVal) (stk (list SxFrame))) -> (res/Result ParseStep str)
+    (cond
+      ((fx= mode 0)
+       (let ((i (skip-ws-cmt s i0 n)))
+         (cond
+           ((fx>= i n) (res/Err "ERR_SYNTAX: unexpected EOF"))
+           ((fx> depth max-depth) (res/Err "ERR_LIMIT: S-expression depth exceeds max_depth"))
+           ((fx>= nodes max-nodes) (res/Err "ERR_LIMIT: S-expression token/node count exceeds limit"))
+           (t
+            (let ((b (byte s i)))
+              (cond
+                ((fx= b 41) (res/Err "ERR_SYNTAX: unexpected ')'"))
+                ((fx= b 34)
+                 (match (read-str-fast s (fx+ i 1) n max-str no-bs?)
+                   ((res/Err e) (res/Err e))
+                   ((res/Ok st)
+                    (parse-loop 2 s (strstep-pos st) n depth max-depth (fx+ nodes 1) max-nodes max-str no-bs?
+                      (SxStr (strstep-s st)) stk))))
+                ((fx= b 40)
+                 (let ((d1 (fx+ depth 1)))
+                   (parse-loop 1 s (fx+ i 1) n d1 max-depth (fx+ nodes 1) max-nodes max-str no-bs? val
+                     (cons (make-sxframe nil d1) stk))))
+                (t
+                 (let ((end (scan-atom-end s i n)))
+                   (if (fx> (fx- end i) 128)
+                     (res/Err "ERR_LIMIT: atom exceeds 128 bytes")
+                     (parse-loop 2 s end n depth max-depth (fx+ nodes 1) max-nodes max-str no-bs?
+                       (parse-atom-slice s i end) stk))))))))))
+      ((fx= mode 1)
+       (let ((i (skip-ws-cmt s i0 n)) (fr (car stk)))
+         (cond
+           ((fx>= i n) (res/Err "ERR_SYNTAX: unterminated '('"))
+           ((fx= (byte s i) 41)
+            (parse-loop 2 s (fx+ i 1) n (fx- (sxframe-depth fr) 1) max-depth nodes max-nodes max-str no-bs?
+              (SxList (reverse (sxframe-acc fr))) (cdr stk)))
+           (t
+            (parse-loop 0 s i n (sxframe-depth fr) max-depth nodes max-nodes max-str no-bs? val stk)))))
+      ((null stk) (res/Ok (make-parsestep val i0 nodes)))
+      (t
+       (let ((fr (car stk)))
+         (parse-loop 1 s i0 n (sxframe-depth fr) max-depth nodes max-nodes max-str no-bs? val
+           (cons (make-sxframe (cons val (sxframe-acc fr)) (sxframe-depth fr)) (cdr stk)))))))
+
+  ;; Parse a single S-expression form with strict depth and node-count caps in O(1) Wasm32 stack.
   (def- parse-form ((s str) (i0 i64) (n i64) (depth i64) (max-depth i64) (nodes i64) (max-nodes i64) (max-str i64) (no-bs? bool))
       -> (res/Result ParseStep str)
-    (let ((i (skip-ws-cmt s i0 n)))
-      (cond
-        ((fx>= i n) (res/Err "ERR_SYNTAX: unexpected EOF"))
-        ((fx> depth max-depth) (res/Err "ERR_LIMIT: S-expression depth exceeds max_depth"))
-        ((fx>= nodes max-nodes) (res/Err "ERR_LIMIT: S-expression token/node count exceeds limit"))
-        (t
-         (let ((b (byte s i)))
-           (cond
-             ((fx= b 41) (res/Err "ERR_SYNTAX: unexpected ')'"))
-             ((fx= b 34)
-              (match (read-str-fast s (fx+ i 1) n max-str no-bs?)
-                ((res/Err e) (res/Err e))
-                ((res/Ok st) (res/Ok (make-parsestep (SxStr (strstep-s st)) (strstep-pos st) (fx+ nodes 1))))))
-             ((fx= b 40)
-              (match (parse-list s (fx+ i 1) n (fx+ depth 1) max-depth (fx+ nodes 1) max-nodes max-str no-bs? nil)
-                ((res/Err e) (res/Err e))
-                ((res/Ok ls) (res/Ok (make-parsestep (SxList (liststep-xs ls)) (liststep-pos ls) (liststep-nodes ls))))))
-             (t
-              (let ((end (scan-atom-end s i n)))
-                (if (fx> (fx- end i) 128)
-                  (res/Err "ERR_LIMIT: atom exceeds 128 bytes")
-                  (res/Ok (make-parsestep (parse-atom-slice s i end) end (fx+ nodes 1))))))))))))
-
-  ;; Parse elements of a parenthesized list until ')'.
-  (def- parse-list ((s str) (i0 i64) (n i64) (depth i64) (max-depth i64) (nodes i64) (max-nodes i64) (max-str i64)
-                    (no-bs? bool) (acc (list SxVal))) -> (res/Result ListStep str)
-    (let ((i (skip-ws-cmt s i0 n)))
-      (cond
-        ((fx>= i n) (res/Err "ERR_SYNTAX: unterminated '('"))
-        ((fx= (byte s i) 41) (res/Ok (make-liststep (reverse acc) (fx+ i 1) nodes)))
-        (t
-         (match (parse-form s i n depth max-depth nodes max-nodes max-str no-bs?)
-           ((res/Err e) (res/Err e))
-           ((res/Ok st)
-            (parse-list s (parsestep-pos st) n depth max-depth (parsestep-nodes st) max-nodes max-str
-                        no-bs? (cons (parsestep-val st) acc))))))))
+    (parse-loop 0 s i0 n depth max-depth nodes max-nodes max-str no-bs? (SxAtom "") nil))
 
   ;; Parse a single top-level .aml S-expression with full UTF-8, zero-NUL, zero-trailing-garbage, and budget checks.
   (def sx-parse ((src str) (limits lim/BrowserLimits)) -> (res/Result SxVal str)

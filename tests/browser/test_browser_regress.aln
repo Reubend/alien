@@ -3034,7 +3034,15 @@
          (w2 (wgt/grid-resolve-tracks-ext tr 2 0 (list it) (ws/root-style nil)))
          (wn (wgt/grid-resolve-tracks-ext tr -20 0 (list it) (ws/root-style nil)))
          (p (check (and (fx= (at w2 0) 1) (fx= (at w2 1) 1) (fx= (at wn 0) 1) (fx= (at wn 1) 1))
-                   "grid-occupied-auto-track-narrow-and-negative-cw" p)))
+                   "grid-occupied-auto-track-narrow-and-negative-cw" p))
+         ;; Regression: aml_sexp default max-depth=64 parses depth-64 and rejects depth-65 in O(1) stack on Wasm32 --wasm-compact.
+         (sx64 (cat (rep-str "(" 63 (strbuf-new 64)) "a" (rep-str ")" 63 (strbuf-new 64))))
+         (sx65 (cat (rep-str "(" 64 (strbuf-new 64)) "a" (rep-str ")" 64 (strbuf-new 64))))
+         (p (check (and (res/ok-p (sx/sx-parse sx64 lims))
+                        (match (sx/sx-parse sx65 lims)
+                          ((res/Err e) (equal e "ERR_LIMIT: S-expression depth exceeds max_depth"))
+                          (_ nil)))
+                   "aml-sexp-depth-64-wasm-compact-o1-stack" p)))
     p))
 
 ;; main.
