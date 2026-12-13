@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 34 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 35 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -633,14 +633,20 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Number of `'gp`-class header parameters in `ps` (excludes FP, SIMD, and `b1`).
+/// True when AIR type `ty` occupies a GPR (`'gp` class or materialized `b1`; excludes FP and SIMD).
+// local
+[[nodiscard]] AlVal xa_air_opt_loop_lsr_gp_ty_p(auto ty) {
+  return (al_eq(xa_air_opt_licm_rclass(ty), al_sym("gp")) || al_equal(ty, "b1"));
+}
+
+/// Number of GPR-occupying header parameters in `ps` (includes materialized `b1`; excludes FP and SIMD).
 [[nodiscard]] int64_t xa_air_opt_loop_lsr_hdr_gp(auto ps, int64_t n) {
   if (al_is_null(ps)) {
     return n;
   } else {
     return xa_air_opt_loop_lsr_hdr_gp(
       al_tail(ps),
-      al_if(al_eq(xa_air_opt_licm_rclass(al_nth(int64_t{1}, al_head(ps))), al_sym("gp")), [&]() { return al_fx_add(n, int64_t{1}); }, [&]() { return n; })
+      al_if(al_truthy(xa_air_opt_loop_lsr_gp_ty_p(al_nth(int64_t{1}, al_head(ps)))), [&]() { return al_fx_add(n, int64_t{1}); }, [&]() { return n; })
     );
   }
 }
@@ -950,7 +956,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Counts distinct canonicalized non-rematerializable `'gp` values in `ks` defined outside loop `lp`.
+/// Counts distinct canonicalized non-rematerializable GPR values in `ks` defined outside loop `lp`.
+/// Materialized `b1` values occupy `raw-int` GPRs across the loop (only intra-block flag-resident compares stay in
+/// RFLAGS, and those are defined inside `lp` rather than crossing from outside `lp` into header `h`).
 // local
 [[nodiscard]] int64_t xa_air_opt_loop_lsr_count_gp(auto ks, auto lp, auto fx, auto inv) {
   if (al_is_null(ks)) {
@@ -960,7 +968,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto vt = al_at_c<2>(fx);
     const auto st = [&]() -> AlVal {
       if ((!(al_has(inv, u))) &&
-        al_eq(xa_air_opt_licm_rclass(xa_air_opt_licm_type_of(u, vt)), al_sym("gp"))) {
+        al_truthy(xa_air_opt_loop_lsr_gp_ty_p(xa_air_opt_licm_type_of(u, vt)))) {
         return xa_air_opt_licm_site(u, vt, al_at_c<0>(fx));
       } else {
         return nullptr;

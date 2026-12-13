@@ -591,7 +591,36 @@
     "    (block body () (= (sh i64) (l.shl i (i 3))) (= (a2 i64) (l.add a sh)) (= (b2 i64) (l.xor b a))\n"
     "      (= (c2 i64) (l.add c0 b)) (= (d2 i64) (l.add d c0)) (= (e2 i64) (l.add e d)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2 b2 c2 d2 e2)))\n"
     "    (block done () (= (tmp i64) (l.add a b)) (= (r2 i64) (l.add c0 d)) (jump (done2 r2)))\n"
-    "    (block done2 ((s i64)) (= (r3 i64) (l.add tmp s)) (= (r4 i64) (l.add r3 e)) (ret r4))))\n"))
+    "    (block done2 ((s i64)) (= (r3 i64) (l.add tmp s)) (= (r4 i64) (l.add r3 e)) (ret r4)))\n"
+    "  (func lp_shl_exit_b1 ((n i64) (ex b1)) -> (i64) (attrs (effects div) loop-opt)\n"
+    "    (block entry ((n i64) (ex b1)) (jump (hdr (i 0) (i 1) (i 2) (i 3) (i 4))))\n"
+    "    (block hdr ((i i64) (a i64) (b i64) (c0 i64) (d i64)) (attrs loop-header) (= (cc b1) (l.lt i n)) (br cc body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (a2 i64) (l.add a sh)) (= (b2 i64) (l.xor b a))\n"
+    "      (= (c2 i64) (l.add c0 b)) (= (d2 i64) (l.add d c0)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2 b2 c2 d2)))\n"
+    "    (block done () (= (r1 i64) (l.add a b)) (= (r2 i64) (l.add c0 d)) (= (r3 i64) (l.add r1 r2))\n"
+    "      (= (r4 i64) (l.select ex r3 (i 0))) (ret r4)))\n"
+    "  (func lp_shl_exit_cmp_b1 ((n i64) (m i64)) -> (i64) (attrs (effects div) loop-opt)\n"
+    "    (block entry ((n i64) (m i64)) (= (ex b1) (l.lt m (i 0))) (jump (hdr (i 0) (i 1) (i 2) (i 3) (i 4))))\n"
+    "    (block hdr ((i i64) (a i64) (b i64) (c0 i64) (d i64)) (attrs loop-header) (= (cc b1) (l.lt i n)) (br cc body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (a2 i64) (l.add a sh)) (= (b2 i64) (l.xor b a))\n"
+    "      (= (c2 i64) (l.add c0 b)) (= (d2 i64) (l.add d c0)) (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2 b2 c2 d2)))\n"
+    "    (block done () (= (r1 i64) (l.add a b)) (= (r2 i64) (l.add c0 d)) (= (r3 i64) (l.add r1 r2))\n"
+    "      (= (r4 i64) (l.select ex r3 (i 0))) (ret r4)))\n"
+    "  (func lp_shl_hdr_b1 ((n i64) (f0 b1)) -> (i64) (attrs (effects div) loop-opt)\n"
+    "    (block entry ((n i64) (f0 b1)) (jump (hdr (i 0) (i 1) (i 2) (i 3) (i 4) f0)))\n"
+    "    (block hdr ((i i64) (a i64) (b i64) (c0 i64) (d i64) (fl b1)) (attrs loop-header) (= (cc b1) (l.lt i n)) (br cc body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (a1 i64) (l.select fl sh a)) (= (a2 i64) (l.add a a1))\n"
+    "      (= (b2 i64) (l.xor b a)) (= (c2 i64) (l.add c0 b)) (= (d2 i64) (l.add d c0)) (= (fl2 b1) (l.eq d2 (i 0)))\n"
+    "      (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2 b2 c2 d2 fl2)))\n"
+    "    (block done () (= (r1 i64) (l.add a b)) (= (r2 i64) (l.add c0 d)) (= (r3 i64) (l.add r1 r2))\n"
+    "      (= (r4 i64) (l.select fl r3 (i 0))) (ret r4)))\n"
+    "  (func lp_shl_flag_cmp_ok ((n i64)) -> (i64) (attrs (effects div) loop-opt)\n"
+    "    (block entry ((n i64)) (jump (hdr (i 0) (i 1) (i 2) (i 3) (i 4))))\n"
+    "    (block hdr ((i i64) (a i64) (b i64) (c0 i64) (d i64)) (attrs loop-header) (= (cc b1) (l.lt i n)) (br cc body done))\n"
+    "    (block body () (= (sh i64) (l.shl i (i 3))) (= (z b1) (l.eq a (i 0))) (= (a1 i64) (l.select z sh a))\n"
+    "      (= (a2 i64) (l.add a1 sh)) (= (b2 i64) (l.xor b a)) (= (c2 i64) (l.add c0 b)) (= (d2 i64) (l.add d c0))\n"
+    "      (= (i2 i64) (l.add i (i 1))) (jump (hdr i2 a2 b2 c2 d2)))\n"
+    "    (block done () (= (r1 i64) (l.add a b)) (= (r2 i64) (l.add c0 d)) (= (r3 i64) (l.add r1 r2)) (ret r3))))\n"))
 
 ;; AIR-L fixture testing PTW cloning + shift-factoring pass order in both the standard and M4b pipelines.
 (def- ptw-sf-order-air-src () -> str
@@ -790,8 +819,12 @@
     (fx+
       (fx+ (check-pat-range d "lp_shl_exit_live" "lv_q_" 0 0 "6-gp + exit-only arg skips shl")
            (check-pat-range d "lp_shl_exit_deep" "lv_q_" 0 0 "6-gp + 2-hop post-exit arg skips shl"))
-      (fx+ (check-pat-range d "lp_shl_exit_edge" "lv_q_" 0 0 "6-gp + exit-edge arg skips shl")
-           (check-pat-range d "lp_shl_post_def" "lv_q_0" 1 -1 "6-gp + post-loop local def keeps shl")))))
+      (fx+ (fx+ (check-pat-range d "lp_shl_exit_edge" "lv_q_" 0 0 "6-gp + exit-edge arg skips shl")
+                (check-pat-range d "lp_shl_post_def" "lv_q_0" 1 -1 "6-gp + post-loop local def keeps shl"))
+           (fx+ (fx+ (check-pat-range d "lp_shl_exit_b1" "lv_q_" 0 0 "6-gp + exit-only b1 param skips shl")
+                     (check-pat-range d "lp_shl_exit_cmp_b1" "lv_q_" 0 0 "6-gp + cross-block materialized b1 skips shl"))
+                (fx+ (check-pat-range d "lp_shl_hdr_b1" "lv_q_" 0 0 "5-i64 + b1 hdr param + n skips shl")
+                     (check-pat-range d "lp_shl_flag_cmp_ok" "lv_q_0" 1 -1 "6-gp + flag-resident local compares keeps shl")))))))
 
 ;; Verifies PTW cloning + shift-factoring pass order in both standard and M4b pipelines via `xa-air-opt-ptw-order-dump`.
 (def- check-ptw-sf-order ((comp str) (work str)) -> i64 (!io !fs !exec)

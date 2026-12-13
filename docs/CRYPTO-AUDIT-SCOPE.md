@@ -46,16 +46,16 @@ Runtime evidence below comes from a baseline `VERIFY_CRYPTO_STRICT=1 make verify
   - **Measured value:** **86,781+**, 0 mismatches (41,484 classical + runtime AEAD; 42,452 SHA-3 / ML-KEM / hybrids; 1,080 ML-DSA; **344/344 FIPS 205 SLH-DSA** via `diff_slhdsa_openssl.py`; 96 JWKS/JWS; 485 RFC 9180 HPKE / X-Wing; 840 RFC 8452 AES-256-GCM-SIV)
   - **Source:** [`tests/crypto/diff_*.py`](../tests/crypto/)
 - **HW AEAD v2 OpenSSL sweep:**
-  - **Measured value:** 1,289 lengths in `0..16384`, 6 sweeps (6,773 digest comparisons) across hardware, `ALIEN_NO_HW_AEAD=2` (4-block AES-NI), `ALIEN_NO_HW_AEAD=1` and AArch64, plus the Windows x64 / Apple arm64 leaf-linkage audit; 17/17 checks
+  - **Measured value:** 1,289 lengths in `0..16384`, 6 sweeps (6,773 digest comparisons) across hardware, `ALIEN_NO_HW_AEAD=2` (4-block AES-NI), `ALIEN_NO_HW_AEAD=3` (8-block ymm VAES), `ALIEN_NO_HW_AEAD=1`, and AArch64, plus 5 AES block-mode builtins, dead-stack scrub probe, and the Windows x64 / Apple arm64 leaf-linkage audit; 25/25 checks
   - **Source:** [`tests/crypto/hw_aead_v2_driver.aln`](../tests/crypto/hw_aead_v2_driver.aln)
 - **Live protocol interop & `SecretSlot` zero-residue:**
   - **Measured value:** ML-DSA-44/65/87 X.509 with OpenSSL, TLS 1.3 and QUIC `X25519MLKEM768` with OpenSSL `s_server` / `s_client` on x86-64 and AArch64, **7/7** live OpenSSL 3.5.9 `libssl` memory-BIO TLS 1.3 sans-I/O interop cases (1-RTT, HRR+cookie, PQ hybrid, mTLS Ed25519); live `/proc/self/mem` zero-residue verification for non-moving `SecretSlot` key slabs (`tests/crypto/secret_slot_residue_test.aln`)
   - **Source:** `pqc_x509_ssh_test.aln`, `tls_sansio_openssl_test.aln`, `t63_acr_tls_aes256_mldsa_pq.aln`, `t64_acr_quic_pq_hw_aead.aln`, [`tests/crypto/secret_slot_residue_test.aln`](../tests/crypto/secret_slot_residue_test.aln)
 - **CT-taint verifier:**
-  - **Measured value:** **2,087** checks in `ct_taint_test.aln` (AIR-L Level A + post-RA MIR Level B on **x86-64 and AArch64** at `-O1` and `-O2`, field-sensitive struct taint, cross-label GPR equality tracking, variable-shift taint, Noise rev 34 AESGCM, QUIC sans-I/O, SHA-512/SHA-384, and `secret-slot-aead-{seal,open}-into`/`bytes-aes256-gcm-siv`/`bytes-modexp-ct`/keyed HMAC summaries, **zero pinned findings**) + **20** SLH-DSA CT-taint checks (`slhdsa_ct_taint_test.aln`) + **52** user-facing diagnostic & `;; ct-check:` docblock checks + **53** `crypto_safe` static misuse/CT checks
+  - **Measured value:** **2,411** checks in `ct_taint_test.aln` (AIR-L Level A + post-RA MIR Level B on **x86-64 and AArch64** at `-O1` and `-O2`, field-sensitive struct taint, cross-label GPR equality tracking, variable-shift taint, Noise rev 34 AESGCM, QUIC sans-I/O, SHA-512/SHA-384, and `secret-slot-aead-{seal,open}-into`/`bytes-aes256-gcm-siv`/`bytes-modexp-ct`/keyed HMAC summaries, **zero pinned findings**) + **20** SLH-DSA CT-taint checks (`slhdsa_ct_taint_test.aln`) + **52** user-facing diagnostic & `;; ct-check:` docblock checks + **53** `crypto_safe` static misuse/CT checks
   - **Source:** [`tests/crypto/ct_taint_test.aln`](../tests/crypto/ct_taint_test.aln), [`tests/crypto/slhdsa_ct_taint_test.aln`](../tests/crypto/slhdsa_ct_taint_test.aln), [`user_ct_ergonomics_test.aln`](../tests/crypto/user_ct_ergonomics_test.aln), [`crypto_safe_static_test.aln`](../tests/crypto/crypto_safe_static_test.aln)
 - **Machine-code CT leaf audit:**
-  - **Measured value:** **162** end-to-end leaf checks across all x86-64 (VAES, AVX-512 IFMA/VL ChaCha20/Keccak/SHA-512/GCM-SIV, AVX2, BMI2/ADX ECC, SHA-NI) and AArch64 (AESE/PMULL, NEON, SHA-1/SHA-2/SHA-3) leaves plus **96/96** decoder and taint unit tests
+  - **Measured value:** **174** end-to-end leaf checks across all x86-64 (VAES, AVX-512 IFMA/VL ChaCha20/Keccak/SHA-512/GCM-SIV, AVX2, BMI2/ADX ECC, SHA-NI) and AArch64 (AESE/PMULL, NEON, SHA-1/SHA-2/SHA-3) leaves plus **96/96** decoder and taint unit tests
   - **Source:** [`tests/crypto/ct_leaf_audit_test.aln`](../tests/crypto/ct_leaf_audit_test.aln), `alien-ir-verify --ct-leaf`
 - **Hostile-input CVE fuzzer & repo footgun audit:**
   - **Measured value:** **190** CVE-class parser/verifier checks + **2,800** deterministic fuzz mutations (1,600 asserted + 1,200 crash-only) across `-O1`/`-O2`/GC64K; repo-wide static crypto footgun linter + **34** pure `--caps none --strict-types` crypto modules + `HELLO_WORLD_CRYPTO_SYMS=0` + Web Live import-size budget (`752,168 <= 819,200 B`)
@@ -249,7 +249,7 @@ Line counts are physical lines (`wc -l`), refreshed for v2.0. "CT-taint" means t
   - **Capability:** Tool
   - **Constant-time status / CT-taint:** A false PASS here undermines every CT-taint and `--ct-leaf` row above
   - **Lean 4:** None
-  - **Tests:** 2,087 CT-taint + 20 SLH-DSA + 52 user-ergonomics + 53 `crypto_safe` static checks; 162 leaf-audit checks on both targets and 96 decoder/taint unit regressions
+  - **Tests:** 2,411 CT-taint + 20 SLH-DSA + 52 user-ergonomics + 53 `crypto_safe` static checks; 174 leaf-audit checks on both targets and 96 decoder/taint unit regressions
   - **Known boundaries:** Soundness review requested
 
 ## 4. Lean 4 Proof Inventory: Extraction vs Reference Model
@@ -441,7 +441,7 @@ make
 
 # The full 8-step cryptography gate; strict mode turns every [SKIP] into a failure
 VERIFY_CRYPTO_STRICT=1 make verify-crypto
-# expected: 78 passed, 0 failed, proofs: 28 file(s) / 1380 theorem(s), 0 distinct skip(s), and VERIFY_CRYPTO_OK
+# expected: 98 passed, 0 failed, proofs: 32 file(s) / 1440 theorem(s), 0 distinct skip(s), and VERIFY_CRYPTO_OK
 
 # Lean 4 proofs (run in parallel via sh/run-parallel; VERIFY_JOBS controls concurrency) and drift checks only
 make verify-crypto-lean
@@ -465,7 +465,7 @@ Gate steps (implemented in [`tests/crypto/run_verify_crypto.aln`](../tests/crypt
 - (2) `tests/run_pkg_test.aln crypto` (17 standalone pure-module compiles, functional/Wycheproof/ACVP/P-256/SLH-DSA/SHA/BLAKE2b/SHA-1 suites) and `tests/run_pkg_test.aln cryptoproto` (4 pure-module compiles + 326 Noise/age/Argon2/Bech32 checks incl. all 6 Noise AESGCM OpenSSL-pinned suites + 8,000 hostile inputs across `-O1`/`-O2`/GC64K/AArch64).
 - (3) Hostile-input CVE red-team suite (`adversarial_cve_suite.aln`), bitsliced AES, CSPRNG/`SecretBuf`, HW AEAD v2 (`hw_aead_v2_driver.aln`), AArch64 SIMD parity (`a64_simd_crypto_test.aln`), ML-DSA X.509, live OpenSSL 3.5.9 `libssl` TLS 1.3 sans-I/O interop (`tls_sansio_openssl_test.aln`), multi-threaded `SecretSlot` + `--lib` regression (`secret_slot_mt_lib_test.aln`), WebAssembly crypto parity (`wasm32_crypto_test.aln`), user CT ergonomics (`user_ct_ergonomics_test.aln`), and `crypto_safe` static misuse rejection + GCM-SIV CT audit.
 - (4) `dudect` positive control; (5) 8 required OpenSSL / reference-oracle differential drivers (`diff_aes_gcm_any_iv_openssl.py`, `diff_gcm_siv_openssl.py`, `diff_hpke_xwing.py`, `diff_mldsa_openssl.py`, `diff_openssl_fuzz.py`, `diff_pqc_openssl.py`, `diff_slhdsa_openssl.py`, `diff_webauth_jwks_openssl.py`).
-- (6) CT-taint suite (`2,087` checks + `20` SLH-DSA checks) and machine-code leaf audit (`162` checks + 96 unit tests); (7) post-quantum ACR TLS / QUIC suites on x86-64 and AArch64; (8) repository-wide static crypto footgun audit, 34 pure `--caps none` module checks, and Web Live import-size budget (`752,168 <= 819,200 B`).
+- (6) CT-taint suite (`2,411` checks + `20` SLH-DSA checks) and machine-code leaf audit (`174` checks + 96 unit tests); (7) post-quantum ACR TLS / QUIC suites on x86-64 and AArch64; (8) repository-wide static crypto footgun audit, 34 pure `--caps none` module checks, and Web Live import-size budget (`752,168 <= 819,200 B`).
 
 ### WebAssembly functional parity
 

@@ -1010,7 +1010,7 @@ xa_air_rt_w1d_aes_mode_builtins() ->
                     [
                         'let*',
                         [
-                            [out, val, [call, "rt_str_alloc", dlen]],
+                            [out, val, [call, "rt_str_alloc_any", dlen]],
                             [kp, i64, ['+', ['-', ['val->i64', key], 2], 16]],
                             [ivp, i64, ['+', ['-', ['val->i64', iv], 2], 16]],
                             [dp, i64, ['+', ['-', ['val->i64', data], 2], 16]],

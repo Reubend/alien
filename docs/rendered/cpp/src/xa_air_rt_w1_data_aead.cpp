@@ -12216,43 +12216,89 @@ template <typename C> inline auto al_reverse(const C& xs) {
         al_sym("let"),
         sexp(
           sexp(al_sym("d"), al_sym("ptr"), sexp(al_sym("i64->ptr"), al_sym("dp"))),
-          sexp(al_sym("a"), al_sym("ptr"), sexp(al_sym("i64->ptr"), al_sym("ap"))),
-          sexp(al_sym("i"), al_sym("i64"), int64_t{0})
+          sexp(al_sym("a"), al_sym("ptr"), sexp(al_sym("i64->ptr"), al_sym("ap")))
         ),
         sexp(
-          al_sym("while"),
-          sexp(al_sym("<"), al_sym("i"), al_sym("n")),
+          al_sym("if"),
+          sexp(al_sym("u>"), al_sym("dp"), al_sym("ap")),
           sexp(
-            al_sym("let*"),
+            al_sym("let"),
+            sexp(sexp(al_sym("i"), al_sym("i64"), al_sym("n"))),
             sexp(
-              sexp(al_sym("o"), al_sym("i64"), sexp(al_sym("shl"), al_sym("i"), int64_t{3})),
+              al_sym("while"),
+              sexp(al_sym(">"), al_sym("i"), int64_t{0}),
+              sexp(al_sym("set!"), al_sym("i"), sexp(al_sym("-"), al_sym("i"), int64_t{1})),
               sexp(
-                al_sym("x"),
-                al_sym("i64"),
-                sexp(al_sym("load"), al_sym("i64"), al_sym("d"), al_sym("o"))
-              )
-            ),
-            sexp(
-              al_sym("store"),
-              al_sym("i64"),
-              al_sym("d"),
-              al_sym("o"),
-              sexp(
-                al_sym("xor"),
-                al_sym("x"),
+                al_sym("let*"),
                 sexp(
-                  al_sym("and"),
-                  al_sym("m"),
+                  sexp(al_sym("o"), al_sym("i64"), sexp(al_sym("shl"), al_sym("i"), int64_t{3})),
+                  sexp(
+                    al_sym("x"),
+                    al_sym("i64"),
+                    sexp(al_sym("load"), al_sym("i64"), al_sym("d"), al_sym("o"))
+                  )
+                ),
+                sexp(
+                  al_sym("store"),
+                  al_sym("i64"),
+                  al_sym("d"),
+                  al_sym("o"),
                   sexp(
                     al_sym("xor"),
                     al_sym("x"),
-                    sexp(al_sym("load"), al_sym("i64"), al_sym("a"), al_sym("o"))
+                    sexp(
+                      al_sym("and"),
+                      al_sym("m"),
+                      sexp(
+                        al_sym("xor"),
+                        al_sym("x"),
+                        sexp(al_sym("load"), al_sym("i64"), al_sym("a"), al_sym("o"))
+                      )
+                    )
                   )
                 )
               )
             )
           ),
-          sexp(al_sym("set!"), al_sym("i"), sexp(al_sym("+"), al_sym("i"), int64_t{1}))
+          sexp(
+            al_sym("let"),
+            sexp(sexp(al_sym("i"), al_sym("i64"), int64_t{0})),
+            sexp(
+              al_sym("while"),
+              sexp(al_sym("<"), al_sym("i"), al_sym("n")),
+              sexp(
+                al_sym("let*"),
+                sexp(
+                  sexp(al_sym("o"), al_sym("i64"), sexp(al_sym("shl"), al_sym("i"), int64_t{3})),
+                  sexp(
+                    al_sym("x"),
+                    al_sym("i64"),
+                    sexp(al_sym("load"), al_sym("i64"), al_sym("d"), al_sym("o"))
+                  )
+                ),
+                sexp(
+                  al_sym("store"),
+                  al_sym("i64"),
+                  al_sym("d"),
+                  al_sym("o"),
+                  sexp(
+                    al_sym("xor"),
+                    al_sym("x"),
+                    sexp(
+                      al_sym("and"),
+                      al_sym("m"),
+                      sexp(
+                        al_sym("xor"),
+                        al_sym("x"),
+                        sexp(al_sym("load"), al_sym("i64"), al_sym("a"), al_sym("o"))
+                      )
+                    )
+                  )
+                )
+              ),
+              sexp(al_sym("set!"), al_sym("i"), sexp(al_sym("+"), al_sym("i"), int64_t{1}))
+            )
+          )
         )
       )
     ),

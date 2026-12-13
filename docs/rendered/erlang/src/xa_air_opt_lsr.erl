@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 34 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 35 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_opt_loop_lsr_cold_dom_p/5, xa_air_opt_loop_lsr_csp_scan/6, xa_air_opt_loop_lsr_inst_clob_mask/2, xa_air_opt_loop_lsr_clob/9, xa_air_opt_loop_lsr_hdr_gp/2, xa_air_opt_loop_lsr_canon_var/3, xa_air_opt_loop_lsr_remat_p/1, xa_air_opt_loop_lsr_inv_gp/2, xa_air_opt_ptw_order_dump/1, xa_air_opt_no_sb2_fn/1, xa_air_opt_no_sb2_fns/2, xa_air_opt_no_sb2_mod/1]).
 
@@ -207,7 +207,12 @@ xa_air_opt_loop_lsr_clob(Bids, Fn, Blocks, Csp, Mask, I, Insts, Ni, CspHere) ->
         end
     end.
 
-%% Number of `'gp`-class header parameters in `ps` (excludes FP, SIMD, and `b1`).
+%% True when AIR type `ty` occupies a GPR (`'gp` class or materialized `b1`; excludes FP and SIMD).
+% local
+xa_air_opt_loop_lsr_gp_ty_p(Ty) ->
+    ((xa_air_opt_licm_rclass(Ty) =:= gp) orelse (Ty =:= "b1")).
+
+%% Number of GPR-occupying header parameters in `ps` (includes materialized `b1`; excludes FP and SIMD).
 % -spec xa_air_opt_loop_lsr_hdr_gp(any(), integer()) -> integer().
 xa_air_opt_loop_lsr_hdr_gp(Ps, N) ->
     case (Ps =:= nil orelse Ps =:= []) of
@@ -215,7 +220,7 @@ xa_air_opt_loop_lsr_hdr_gp(Ps, N) ->
         false ->
             xa_air_opt_loop_lsr_hdr_gp(
                 al_cdr(Ps),
-                case (xa_air_opt_licm_rclass(al_nth(1, al_car(Ps))) =:= gp) of
+                case al_truthy(xa_air_opt_loop_lsr_gp_ty_p(al_nth(1, al_car(Ps)))) of
                     true -> al_wrap((N + 1));
                     false -> N
                 end
@@ -476,7 +481,9 @@ xa_air_opt_loop_lsr_live_fix(Rbids, UdM, SuccM, Lin, K, Lim) ->
         end
     end.
 
-%% Counts distinct canonicalized non-rematerializable `'gp` values in `ks` defined outside loop `lp`.
+%% Counts distinct canonicalized non-rematerializable GPR values in `ks` defined outside loop `lp`.
+%% Materialized `b1` values occupy `raw-int` GPRs across the loop (only intra-block flag-resident compares stay in
+%% RFLAGS, and those are defined inside `lp` rather than crossing from outside `lp` into header `h`).
 % local
 % -spec xa_air_opt_loop_lsr_count_gp(any(), any(), any(), any()) -> integer().
 xa_air_opt_loop_lsr_count_gp(Ks, Lp, Fx, Inv) ->
@@ -486,7 +493,7 @@ xa_air_opt_loop_lsr_count_gp(Ks, Lp, Fx, Inv) ->
             U = xa_air_opt_loop_lsr_canon_var(al_car(Ks), Fx, 0),
             Vt = al_at(Fx, 2),
             St = case ((not maps:is_key(U, Inv)) andalso
-                (xa_air_opt_licm_rclass(xa_air_opt_licm_type_of(U, Vt)) =:= gp)) of
+                al_truthy(xa_air_opt_loop_lsr_gp_ty_p(xa_air_opt_licm_type_of(U, Vt)))) of
                 true -> xa_air_opt_licm_site(U, Vt, al_at(Fx, 0));
                 false -> nil
             end,

@@ -1005,7 +1005,7 @@ It pairs freestanding **Layer-0** `Alien-S` with **Layer-1** hardware MMU/IOMMU 
     - **11.22 ns** WPA3 EAPOL-M3 parse+classify (beating C11 `17.02 ns` and Rust `12.92 ns`) and **38.73 ns** canonical `AOSWL1 v2` encode+validate (C11 `38.97 ns`, Rust `54.67 ns`)
     - **33.45 ns** BLE 10-frag (**1.83x** faster than C11 `61.09 ns`, **2.65x** Rust `88.63 ns`) and **221.74 ns** v4 4-slot 40-frag BLE (C11 `299.84 ns`, Rust `241.74 ns`)
     - **133.20 / 135.90 ns** 6LoWPAN 12-frag reassembly (C11 `186.58 / 185.98 ns`, Rust `162.06 / 200.80 ns`) and **85.13 / 86.53 ns** 4x1500 B WWAN NTB16/32 (C11 `107.26 / 103.76 ns`, Rust `99.85 / 101.76 ns`)
-    - **1.52x** faster constant-time `HMAC-SHA-384` (**1.29 us** vs OpenSSL `3.5.9` `1.96 us`, **48/48** x86-64 + AArch64 `--ct-check-all` PASS)
+    - **1.40x** faster constant-time `HMAC-SHA-384` (**1.38 us** vs OpenSSL `3.5.9` `1.93 us`, **48/48** x86-64 + AArch64 `--ct-check-all` PASS)
     - **47.6 KiB** gz9 (`127.5 KiB` raw) zero-import lazy Wasm32 wireless lab
     - **203** public (**294** total) machine-checked Lean 4 wireless proofs
 - **Formally verified & hardened:**

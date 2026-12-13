@@ -7651,31 +7651,65 @@ function xaAirRtW1dEccMoves(): unknown {
         sym("let"),
         [
           [sym("d"), sym("ptr"), [sym("i64->ptr"), sym("dp")]],
-          [sym("a"), sym("ptr"), [sym("i64->ptr"), sym("ap")]],
-          [sym("i"), sym("i64"), 0n]
+          [sym("a"), sym("ptr"), [sym("i64->ptr"), sym("ap")]]
         ],
         [
-          sym("while"),
-          [sym("<"), sym("i"), sym("n")],
+          sym("if"),
+          [sym("u>"), sym("dp"), sym("ap")],
           [
-            sym("let*"),
+            sym("let"),
+            [[sym("i"), sym("i64"), sym("n")]],
             [
-              [sym("o"), sym("i64"), [sym("shl"), sym("i"), 3n]],
-              [sym("x"), sym("i64"), [sym("load"), sym("i64"), sym("d"), sym("o")]]
-            ],
-            [
-              sym("store"),
-              sym("i64"),
-              sym("d"),
-              sym("o"),
+              sym("while"),
+              [sym(">"), sym("i"), 0n],
+              [sym("set!"), sym("i"), [sym("-"), sym("i"), 1n]],
               [
-                sym("xor"),
-                sym("x"),
-                [sym("and"), sym("m"), [sym("xor"), sym("x"), [sym("load"), sym("i64"), sym("a"), sym("o")]]]
+                sym("let*"),
+                [
+                  [sym("o"), sym("i64"), [sym("shl"), sym("i"), 3n]],
+                  [sym("x"), sym("i64"), [sym("load"), sym("i64"), sym("d"), sym("o")]]
+                ],
+                [
+                  sym("store"),
+                  sym("i64"),
+                  sym("d"),
+                  sym("o"),
+                  [
+                    sym("xor"),
+                    sym("x"),
+                    [sym("and"), sym("m"), [sym("xor"), sym("x"), [sym("load"), sym("i64"), sym("a"), sym("o")]]]
+                  ]
+                ]
               ]
             ]
           ],
-          [sym("set!"), sym("i"), [sym("+"), sym("i"), 1n]]
+          [
+            sym("let"),
+            [[sym("i"), sym("i64"), 0n]],
+            [
+              sym("while"),
+              [sym("<"), sym("i"), sym("n")],
+              [
+                sym("let*"),
+                [
+                  [sym("o"), sym("i64"), [sym("shl"), sym("i"), 3n]],
+                  [sym("x"), sym("i64"), [sym("load"), sym("i64"), sym("d"), sym("o")]]
+                ],
+                [
+                  sym("store"),
+                  sym("i64"),
+                  sym("d"),
+                  sym("o"),
+                  [
+                    sym("xor"),
+                    sym("x"),
+                    [sym("and"), sym("m"), [sym("xor"), sym("x"), [sym("load"), sym("i64"), sym("a"), sym("o")]]]
+                  ]
+                ]
+              ],
+              [sym("set!"), sym("i"), [sym("+"), sym("i"), 1n]]
+            ]
+          ]
         ]
       ]
     ],

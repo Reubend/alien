@@ -1440,7 +1440,7 @@ private fun xaAirRtW1dAesModeBuiltins(): Any? {
                     listOf(
                         "let*",
                         listOf(
-                            listOf("out", "val", listOf("call", "rt_str_alloc", "dlen")),
+                            listOf("out", "val", listOf("call", "rt_str_alloc_any", "dlen")),
                             listOf("kp", "i64", listOf("+", listOf("-", listOf("val->i64", "key"), 2L), 16L)),
                             listOf("ivp", "i64", listOf("+", listOf("-", listOf("val->i64", "iv"), 2L), 16L)),
                             listOf("dp", "i64", listOf("+", listOf("-", listOf("val->i64", "data"), 2L), 16L)),

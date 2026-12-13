@@ -19,8 +19,8 @@
   },
   "arch": "x86-64",
   "checksums_matched_openssl": "6/6",
-  "ct_verified_aarch64": "20/20 PASS (-O1 and -O2, Level A AIR-L + Level B post-RA MIR)",
-  "ct_verified_x64": "20/20 PASS (-O1 and -O2, Level A AIR-L + Level B post-RA MIR)",
+  "ct_verified_aarch64": "24/24 PASS (-O1 and -O2, Level A AIR-L + Level B post-RA MIR)",
+  "ct_verified_x64": "24/24 PASS (-O1 and -O2, Level A AIR-L + Level B post-RA MIR)",
   "openssl3_c11_o3": {
     "benchmarks": {
       "aes128_ccm_star_128b_us": 1.59,

@@ -81,9 +81,13 @@
                           csp)))
              (xa-air-opt-loop-lsr-clob (cdr bids) fn blocks csp1 mask 0 is (vec-len is) (and dc csp1))))))
 
-;; Number of `'gp`-class header parameters in `ps` (excludes FP, SIMD, and `b1`).
+;; True when AIR type `ty` occupies a GPR (`'gp` class or materialized `b1`; excludes FP and SIMD).
+(def- xa-air-opt-loop-lsr-gp-ty-p (ty)
+  (or (eq (xa-air-opt-licm-rclass ty) 'gp) (equal ty "b1")))
+
+;; Number of GPR-occupying header parameters in `ps` (includes materialized `b1`; excludes FP and SIMD).
 (def xa-air-opt-loop-lsr-hdr-gp (ps (n i64)) -> i64
-  (if (null ps) n (xa-air-opt-loop-lsr-hdr-gp (cdr ps) (if (eq (xa-air-opt-licm-rclass (nth 1 (car ps))) 'gp) (fx+ n 1) n))))
+  (if (null ps) n (xa-air-opt-loop-lsr-hdr-gp (cdr ps) (if (xa-air-opt-loop-lsr-gp-ty-p (nth 1 (car ps))) (fx+ n 1) n))))
 
 ;; Unwraps free copy/re-tag/refine aliases (`l.val.bits`, `l.fix.word`, `l.copy`, `h.refine`) up to 8 hops.
 (def xa-air-opt-loop-lsr-canon-var (vn fx (d i64))
@@ -194,11 +198,13 @@
           ((fx>= k lim) nil)
           (t (xa-air-opt-loop-lsr-live-fix rbids ud-m succ-m (car r) (fx+ k 1) lim)))))
 
-;; Counts distinct canonicalized non-rematerializable `'gp` values in `ks` defined outside loop `lp`.
+;; Counts distinct canonicalized non-rematerializable GPR values in `ks` defined outside loop `lp`.
+;; Materialized `b1` values occupy `raw-int` GPRs across the loop (only intra-block flag-resident compares stay in
+;; RFLAGS, and those are defined inside `lp` rather than crossing from outside `lp` into header `h`).
 (def- xa-air-opt-loop-lsr-count-gp (ks lp fx inv) -> i64
   (if (null ks) (map-len inv)
     (let* ((u (xa-air-opt-loop-lsr-canon-var (car ks) fx 0)) (vt (vec-ref fx 2))
-           (st (if (and (not (has inv u)) (eq (xa-air-opt-licm-rclass (xa-air-opt-licm-type-of u vt)) 'gp))
+           (st (if (and (not (has inv u)) (xa-air-opt-loop-lsr-gp-ty-p (xa-air-opt-licm-type-of u vt)))
                  (xa-air-opt-licm-site u vt (vec-ref fx 0)) nil))
            (add (and (pairp st) (not (has (vec-ref lp 1) (nth 0 st))) (not (xa-air-opt-loop-lsr-remat-p (nth 1 st))))))
       (xa-air-opt-loop-lsr-count-gp (cdr ks) lp fx (if add (put inv u t) inv)))))

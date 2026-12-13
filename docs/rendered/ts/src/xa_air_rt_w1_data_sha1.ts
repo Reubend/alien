@@ -1618,7 +1618,7 @@ function xaAirRtW1dAesModeBuiltins(): unknown {
           [
             sym("let*"),
             [
-              [sym("out"), sym("val"), [sym("call"), "rt_str_alloc", sym("dlen")]],
+              [sym("out"), sym("val"), [sym("call"), "rt_str_alloc_any", sym("dlen")]],
               [sym("kp"), sym("i64"), [sym("+"), [sym("-"), [sym("val->i64"), sym("key")], 2n], 16n]],
               [sym("ivp"), sym("i64"), [sym("+"), [sym("-"), [sym("val->i64"), sym("iv")], 2n], 16n]],
               [sym("dp"), sym("i64"), [sym("+"), [sym("-"), [sym("val->i64"), sym("data")], 2n], 16n]],

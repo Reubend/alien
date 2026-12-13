@@ -152,12 +152,12 @@
 (def- run-narrow ((argv StrList) (mode str)) -> any !exec
   (sh/exec-env (list (cons "ALIEN_NO_HW_AEAD" mode)) argv ""))
 
-;; Narrow-HW digest sweep: every line of the ALIEN_NO_HW_AEAD=`mode` run must be in the oracle set `want-m`.
-(def- narrow-digest-run ((name str) (mode str) (bin str) (want-m (map str bool)) (sc Score)) -> Score (!io !exec)
+;; Narrow-HW digest sweep: every line of the ALIEN_NO_HW_AEAD=`mode` run must be in the reference set `want-m`.
+(def- narrow-digest-run ((name str) (mode str) (bin str) (want-m (map str bool)) (ref-lbl str) (sc Score)) -> Score (!io !exec)
   (let* ((r (run-narrow (list bin "--call" "digests") mode))
          (got (keep-digests (s/split-lines (at r 1)) nil))
          (expect (len (sweep-loop nil 16384 nil))))
-    (chk (cat name ": " (str expect) " swept lengths in 0..16384 match the OpenSSL oracle")
+    (chk (cat name ": " (str expect) " swept lengths in 0..16384 " ref-lbl)
       (and (fx= (at r 0) 0) (not (s/contains (at r 1) "FAIL")) (fx= (len got) expect) (fx= (count-in got want-m 0) expect))
       (both r)
       sc)))
@@ -176,15 +176,15 @@
            (and (fx= (at r 0) 0) (s/contains (at r 1) "HW_AEAD_V2 PASS")) (both r) sc)
          (at r 1))))
 
-;; Run the digest entry point and require every line to be in the oracle set `want-m` (no FAIL line, none missing).
+;; Run the digest entry point and require every line to be in the reference set `want-m` (no FAIL line, none missing).
 (def- digest-run ((name str) (pre StrList) (bin str) (rt StrList) (sw bool) (quick bool) (want-m (map str bool))
-                    (sc Score)) -> Score (!io !exec)
+                    (ref-lbl str) (sc Score)) -> Score (!io !exec)
   (let* ((args (if quick (list "--call" "digests-quick") (list "--call" "digests")))
          (r (run (append pre (cons bin (append rt args))) sw))
          (got (keep-digests (s/split-lines (at r 1)) nil))
          (expect (len (sweep-loop quick 16384 nil))))
     (chk
-      (cat name ": " (str expect) " swept lengths in 0..16384 match the OpenSSL oracle")
+      (cat name ": " (str expect) " swept lengths in 0..16384 " ref-lbl)
       (and (fx= (at r 0) 0)
         (not (s/contains (at r 1) "FAIL"))
         (fx= (len got) expect)
@@ -372,17 +372,17 @@
       sc)))
 
 ;; Run the `--call aes-modes` digest entry point and require exact match against reference `want-am`.
-(def- aes-modes-run ((name str) (pre StrList) (bin str) (rt StrList) (sw bool) (want-am str) (sc Score)) -> Score (!io !exec)
+(def- aes-modes-run ((name str) (pre StrList) (bin str) (rt StrList) (sw bool) (want-am str) (ref-lbl str) (sc Score)) -> Score (!io !exec)
   (let* ((r (run (append pre (cons bin (append rt (list "--call" "aes-modes")))) sw))
          (got (keep-prefix (s/split-lines (at r 1)) "AESMODES " nil)))
-    (chk (cat name ": 5 AES ECB/CBC-MAC/CTR32BE builtins match the OpenSSL oracle")
+    (chk (cat name ": 5 AES ECB/CBC-MAC/CTR32BE builtins " ref-lbl)
       (and (fx= (at r 0) 0) (fx> (len want-am) 0) (not (null got)) (equal (car got) want-am))
       (cat "want=" want-am " got=" (if (null got) "" (car got)) " " (both r))
       sc)))
 
 ;; x86-64: build -O2 -g and -O1; KATs under automatic dispatch, ALIEN_NO_HW_AEAD=1, -O1 and GC64K; HW-path speed check;
 ;; exact 5/12B AAD operand-width audit; then digest sweeps (auto, forced portable, -O1 under GC64K) against the reference.
-(def- x64-section ((alien str) (wd str) (want-m (map str bool)) (want-am str) (sc Score)) -> Score (!io !fs !exec !try)
+(def- x64-section ((alien str) (wd str) (want-m (map str bool)) (want-am str) (ref-lbl str) (sc Score)) -> Score (!io !fs !exec !try)
   (let* ((o2 (cat wd "/x64-o2"))
          (o1 (cat wd "/x64-o1"))
          (b2 (build alien (list "-O2" "-g") o2))
@@ -402,14 +402,14 @@
             (skip "x86-64 AES-NI + PCLMULQDQ hardware coverage" "aes/pclmulqdq CPU flags" (at kg 0)))
           (x64-aad512-width-audit o2)
           (x64-aes-stack-scrub-audit alien wd)
-          (digest-run "x86-64 -O2 auto digests" nil o2 nil nil nil want-m)
-          (digest-run "x86-64 -O2 ALIEN_NO_HW_AEAD=1 digests" nil o2 nil t nil want-m)
-          (aes-modes-run "x86-64 -O2 auto AES modes" nil o2 nil nil want-am)
-          (aes-modes-run "x86-64 -O2 ALIEN_NO_HW_AEAD=1 AES modes" nil o2 nil t want-am)
-          (narrow-digest-run "x86-64 -O2 ALIEN_NO_HW_AEAD=2 (4-block AES-NI) digests" "2" o2 want-m)
-          (narrow-digest-run "x86-64 -O2 ALIEN_NO_HW_AEAD=3 (8-block ymm VAES) digests" "3" o2 want-m)
-          (digest-run "x86-64 -O1 GC64K digests" nil o1 (list "--gc-size" "65536") nil nil want-m)
-          (aes-modes-run "x86-64 -O1 GC64K AES modes" nil o1 (list "--gc-size" "65536") nil want-am))))))
+          (digest-run "x86-64 -O2 auto digests" nil o2 nil nil nil want-m ref-lbl)
+          (digest-run "x86-64 -O2 ALIEN_NO_HW_AEAD=1 digests" nil o2 nil t nil want-m ref-lbl)
+          (aes-modes-run "x86-64 -O2 auto AES modes" nil o2 nil nil want-am ref-lbl)
+          (aes-modes-run "x86-64 -O2 ALIEN_NO_HW_AEAD=1 AES modes" nil o2 nil t want-am ref-lbl)
+          (narrow-digest-run "x86-64 -O2 ALIEN_NO_HW_AEAD=2 (4-block AES-NI) digests" "2" o2 want-m ref-lbl)
+          (narrow-digest-run "x86-64 -O2 ALIEN_NO_HW_AEAD=3 (8-block ymm VAES) digests" "3" o2 want-m ref-lbl)
+          (digest-run "x86-64 -O1 GC64K digests" nil o1 (list "--gc-size" "65536") nil nil want-m ref-lbl)
+          (aes-modes-run "x86-64 -O1 GC64K AES modes" nil o1 (list "--gc-size" "65536") nil want-am ref-lbl))))))
 
 ;; QEMU op-log evidence: the automatic run calls the AESE, AESD, AESMC and PMULL helpers; the forced portable run calls none.
 (def- a64-attest ((qemu str) (bin str) (wd str) (sc Score)) -> Score (!io !fs !exec !try)
@@ -433,8 +433,8 @@
       sc)))
 
 ;; AArch64 under `qemu-aarch64 -cpu max`: KATs with both dispatch settings, full HW and quick portable digest
-;; sweeps, AES modes OpenSSL parity under both dispatch settings, and dispatch attestation.
-(def- a64-section ((alien str) (wd str) (qemu any) (want-m (map str bool)) (want-am str) (sc Score)) -> Score
+;; sweeps, AES modes parity under both dispatch settings, and dispatch attestation.
+(def- a64-section ((alien str) (wd str) (qemu any) (want-m (map str bool)) (want-am str) (ref-lbl str) (sc Score)) -> Score
   (!io !fs !exec !try)
   (if (null qemu)
     (skip "AArch64 AESE/PMULL and portable AEAD runs" "qemu-aarch64" sc)
@@ -447,10 +447,10 @@
                (ks (kat-run "AArch64 ALIEN_NO_HW_AEAD=1" pre bin nil t (at kh 0)))
                (kg (kat-run "AArch64 GC64K" pre bin (list "--gc-size" "65536") nil (at ks 0))))
           (->> (at kg 0)
-            (digest-run "AArch64 auto digests" pre bin nil nil nil want-m)
-            (digest-run "AArch64 ALIEN_NO_HW_AEAD=1 quick digests" pre bin nil t t want-m)
-            (aes-modes-run "AArch64 auto AES modes" pre bin nil nil want-am)
-            (aes-modes-run "AArch64 ALIEN_NO_HW_AEAD=1 AES modes" pre bin nil t want-am)
+            (digest-run "AArch64 auto digests" pre bin nil nil nil want-m ref-lbl)
+            (digest-run "AArch64 ALIEN_NO_HW_AEAD=1 quick digests" pre bin nil t t want-m ref-lbl)
+            (aes-modes-run "AArch64 auto AES modes" pre bin nil nil want-am ref-lbl)
+            (aes-modes-run "AArch64 ALIEN_NO_HW_AEAD=1 AES modes" pre bin nil t want-am ref-lbl)
             (a64-attest qemu bin wd)))))))
 
 ;; Program touching every hand-written leaf family: SHA-512/384, ChaCha20-Poly1305 and AES-256-GCM.
@@ -504,8 +504,8 @@
       ((sh/exec-p "/usr/bin/python3") "/usr/bin/python3")
       (t nil))))
 
-;; Reference digest lines + AESMODES line: the OpenSSL oracle's when available (#(lines score aes-modes)),
-;; else the native automatic run's own lines (OpenSSL parity reported [SKIP]).
+;; Reference digest lines + AESMODES line: the OpenSSL oracle's when available (#(lines score aes-modes oracle-p)),
+;; else the native automatic run's own lines (oracle-p = nil; OpenSSL parity reported [SKIP]).
 (def- reference ((py any) (alien str) (wd str) (sc Score)) -> any (!io !exec)
   (let* ((orc (if (null py) (vec 127 "" "") (sh/exec-cmd (list py "-c" (oracle-src)) "")))
          (all (if (fx= (at orc 0) 0) (s/split-lines (at orc 1)) nil))
@@ -523,7 +523,8 @@
             (chk (cat "OpenSSL oracle " (if (null ver) "" (sub (car ver) 8 (len (car ver)))) ": " (str want)
                       " reference digests + AESMODES")
               (and (fx= (len lines) want) (fx> (len am) 0)) (both orc) sc)
-            am)))))
+            am
+            t)))))
 
 ;; Self-reference when no oracle exists: digest lines + AESMODES of a native -O2 automatic-dispatch build.
 (def- fallback-reference ((alien str) (wd str) (sc Score)) -> any (!io !exec)
@@ -532,7 +533,7 @@
          (r (if (fx= (at b 0) 0) (run (list bin "--call" "digests") nil) (vec 1 "" "")))
          (ra (if (fx= (at b 0) 0) (run (list bin "--call" "aes-modes") nil) (vec 1 "" "")))
          (ams (keep-prefix (s/split-lines (at ra 1)) "AESMODES " nil)))
-    (vec (keep-digests (s/split-lines (at r 1)) nil) sc (if (null ams) "" (car ams)))))
+    (vec (keep-digests (s/split-lines (at r 1)) nil) sc (if (null ams) "" (car ams)) nil)))
 
 ;; Raw script arguments after an optional leading `--` (runtime flags such as --gc-size may precede it).
 (def- script-args () -> StrList !io
@@ -559,10 +560,11 @@
              (ref (reference (find-python) alien wd (vec 0 0 0)))
              (want-m (line-set (at ref 0) (make-map)))
              (want-am (at ref 2))
+             (ref-lbl (if (at ref 3) "match the OpenSSL oracle" "implementation parity (OpenSSL comparison skipped)"))
              (_x (print "== x86-64"))
-             (sc1 (x64-section alien wd want-m want-am (at ref 1)))
+             (sc1 (x64-section alien wd want-m want-am ref-lbl (at ref 1)))
              (_a (print "== AArch64 (qemu-aarch64 -cpu max)"))
-             (sc2 (a64-section alien wd qemu want-m want-am sc1))
+             (sc2 (a64-section alien wd qemu want-m want-am ref-lbl sc1))
              (_b (print "== Windows x64 / Apple arm64 ABI audit"))
              (sc2 (abi-audit alien wd sc2))
              (_c (sh/rm-rf wd))

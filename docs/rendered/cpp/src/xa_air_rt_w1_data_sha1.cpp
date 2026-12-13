@@ -2952,7 +2952,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
           sexp(
             al_sym("let*"),
             sexp(
-              sexp(al_sym("out"), al_sym("val"), sexp(al_sym("call"), "rt_str_alloc", al_sym("dlen"))),
+              sexp(
+                al_sym("out"),
+                al_sym("val"),
+                sexp(al_sym("call"), "rt_str_alloc_any", al_sym("dlen"))
+              ),
               sexp(
                 al_sym("kp"),
                 al_sym("i64"),
