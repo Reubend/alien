@@ -160,6 +160,7 @@
          (c (fx+ c (expect-err "ares-prob-neg" (codec/decode-predict-response-binary-impl (make-valid-ares 1 2 2 1 1 f-one f-half f-neg f-half)))))
          (c (fx+ c (expect-err "ares-prob-gt1" (codec/decode-predict-response-binary-impl (make-valid-ares 1 2 2 1 1 f-one f-half f-two f-half)))))
          (c (fx+ c (expect-err "unpack-trunc" (codec/unpack-f32-list-checked "123" 0 "w" nil))))
+         (c (fx+ c (expect-err "unpack-61bit-wrap" (codec/unpack-f32-list-checked "" 288230376151711744 "w" nil))))
          (c (fx+ c (expect-err "dense-rows-trunc" (codec/decode-bin-dense-rows "1234" 0 2 2 nil))))
          (c (fx+ c (expect-err "dense-rows-neg-pos" (codec/decode-bin-dense-rows "12345678" -4 1 1 nil))))
          (c (fx+ c (expect-err "sparse-neg-pos" (codec/decode-bin-all-sparse "1234" -1 4 1 0 1 nil nil))))

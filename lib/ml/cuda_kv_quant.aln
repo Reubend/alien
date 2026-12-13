@@ -63,18 +63,30 @@
   ;; Pure VRAM footprint helpers
   ;; ---------------------------------------------------------------------------
 
+  ;; Validates positive KV-pool dimensions and checks that exact byte/element count fits in 61-bit i64.
+  (def- checked-i64 ((who str) (v int)) -> i64
+    (if (and (fixnump v) (fx>= v 0))
+      v
+      (error (cat who ": pool footprint exceeds 61-bit i64 range"))))
+
   ;; Compute total KV-cache pool bytes (K+V u8 data + K+V scales) for quantized storage.
   (def kvq-pool-bytes ((num-blocks i64) (h-kv i64) (block-size i64) (d i64) (scale-dt str)) -> i64
-    (let* ((sc-es (cond
-                    ((equal scale-dt "f16") 2)
-                    ((equal scale-dt "f32") 4)
-                    (t (error (cat "kvq-pool-bytes: scale-dt must be f16 or f32, got " scale-dt)))))
-           (toks (fx* num-blocks (fx* h-kv block-size))))
-      (fx* 2 (fx+ (fx* toks d) (fx* toks sc-es)))))
+    (cond
+      ((or (fx< num-blocks 0) (fx< h-kv 0) (fx< block-size 0) (fx< d 0))
+       (error "kvq-pool-bytes: dimensions must be non-negative"))
+      (t
+       (let* ((sc-es (cond
+                       ((equal scale-dt "f16") 2)
+                       ((equal scale-dt "f32") 4)
+                       (t (error (cat "kvq-pool-bytes: scale-dt must be f16 or f32, got " scale-dt)))))
+              (toks (* num-blocks (* h-kv block-size))))
+         (checked-i64 "kvq-pool-bytes" (* 2 (+ (* toks d) (* toks sc-es))))))))
 
   ;; Compute total KV-cache pool bytes (K+V bf16 data) for unquantized BF16 storage.
   (def kvq-bf16-pool-bytes ((num-blocks i64) (h-kv i64) (block-size i64) (d i64)) -> i64
-    (fx* 2 (fx* num-blocks (fx* h-kv (fx* block-size (fx* d 2))))))
+    (if (or (fx< num-blocks 0) (fx< h-kv 0) (fx< block-size 0) (fx< d 0))
+      (error "kvq-bf16-pool-bytes: dimensions must be non-negative")
+      (checked-i64 "kvq-bf16-pool-bytes" (* 4 (* num-blocks (* h-kv (* block-size d)))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Quantized KV pool allocation / release helpers
@@ -89,25 +101,29 @@
       ((or (fx<= num-blocks 0) (fx<= h-kv 0) (fx<= block-size 0) (and (not (fx= d 64)) (not (fx= d 128))))
        (cons 'err "kvq-alloc-pool!: invalid dimensions (require positive num-blocks/h-kv/block-size and d in {64,128})"))
       (t
-       (let* ((data-n (fx* num-blocks (fx* h-kv (fx* block-size d))))
-              (sc-n (fx* num-blocks (fx* h-kv block-size)))
-              (rk (rpc-i64! sess (cat "ALLOC u8 " (str data-n)))))
-         (if (eq (car rk) 'err)
-           rk
-           (let ((rv (rpc-i64! sess (cat "ALLOC u8 " (str data-n)))))
-             (if (eq (car rv) 'err)
-               (progn (rt/rt-free sess (cdr rk)) rv)
-               (let ((rks (rpc-i64! sess (cat "ALLOC " scale-dt " " (str sc-n)))))
-                 (if (eq (car rks) 'err)
-                   (progn (rt/rt-free sess (cdr rk)) (rt/rt-free sess (cdr rv)) rks)
-                   (let ((rvs (rpc-i64! sess (cat "ALLOC " scale-dt " " (str sc-n)))))
-                     (if (eq (car rvs) 'err)
-                       (progn
-                         (rt/rt-free sess (cdr rk))
-                         (rt/rt-free sess (cdr rv))
-                         (rt/rt-free sess (cdr rks))
-                         rvs)
-                       (cons 'ok (list (cdr rk) (cdr rv) (cdr rks) (cdr rvs))))))))))))))
+       (let ((data-n-ex (* num-blocks (* h-kv (* block-size d))))
+             (sc-n-ex (* num-blocks (* h-kv block-size))))
+         (if (or (not (fixnump data-n-ex)) (not (fixnump sc-n-ex)))
+           (cons 'err "kvq-alloc-pool!: pool element count exceeds 61-bit i64 range")
+           (let* ((data-n (fx* num-blocks (fx* h-kv (fx* block-size d))))
+                  (sc-n (fx* num-blocks (fx* h-kv block-size)))
+                  (rk (rpc-i64! sess (cat "ALLOC u8 " (str data-n)))))
+             (if (eq (car rk) 'err)
+               rk
+               (let ((rv (rpc-i64! sess (cat "ALLOC u8 " (str data-n)))))
+                 (if (eq (car rv) 'err)
+                   (progn (rt/rt-free sess (cdr rk)) rv)
+                   (let ((rks (rpc-i64! sess (cat "ALLOC " scale-dt " " (str sc-n)))))
+                     (if (eq (car rks) 'err)
+                       (progn (rt/rt-free sess (cdr rk)) (rt/rt-free sess (cdr rv)) rks)
+                       (let ((rvs (rpc-i64! sess (cat "ALLOC " scale-dt " " (str sc-n)))))
+                         (if (eq (car rvs) 'err)
+                           (progn
+                             (rt/rt-free sess (cdr rk))
+                             (rt/rt-free sess (cdr rv))
+                             (rt/rt-free sess (cdr rks))
+                             rvs)
+                           (cons 'ok (list (cdr rk) (cdr rv) (cdr rks) (cdr rvs))))))))))))))))
 
   ;; Free all four handles of a pool returned by kvq-alloc-pool!, propagating any free error.
   (def kvq-free-pool! ((sess rt/RtSession) (pool (list i64))) -> (pair sym any) (!io !net !try)

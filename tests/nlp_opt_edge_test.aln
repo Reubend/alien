@@ -290,8 +290,13 @@
                  ((r/Ok opts)
                   (match (ipm/nlp-solve-ipm prob (f64-vec-make n 0.5) opts (c/nlp-default-limits))
                     ((r/Err _) nil)
-                    ((r/Ok res) (f64< (absf (f64- (c/nlp-result-f res) 16.0)) 1.0e-4))))))))))
-    (and ldl-ok ipm-ok)))
+                    ((r/Ok res) (f64< (absf (f64- (c/nlp-result-f res) 16.0)) 1.0e-4)))))))))
+         (kkt-small-ok
+          (let* ((base (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 36 0.0) 0 -1.0e35) 7 -1.0e35) 14 -1.0e35) 21 -1.0e35))
+                 ((kv !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 56 0.0) 24 1.0) 25 1.0) 26 1.0) 27 1.0) 28 1.0) 29 1.0))
+                 (out (la/kkt-small-correct base kv (fxor 4 (fxshl 2 4)) 1.0e-4 1.0e-4)))
+            (and (f64= (f64-vec-ref out 0) 0.0) (f64> (f64-vec-ref out 1) 1.0e35)))))
+    (and ldl-ok ipm-ok kkt-small-ok)))
 
 ;; Builds an n x n diagonal matrix with value val on the diagonal.
 (def- qp-diag ((v !f64-vec) (i i64) (n i64) (val f64)) -> f64-vec

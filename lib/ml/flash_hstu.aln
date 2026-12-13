@@ -60,6 +60,8 @@
     (cond
       ((fx< batch 0) (error "make-uniform-offsets: batch must be non-negative"))
       ((fx< seq-len 0) (error "make-uniform-offsets: seq-len must be non-negative"))
+      ((> (* batch seq-len) 1152921504606846975)
+       (error "make-uniform-offsets: batch * seq-len exceeds 61-bit i64 range"))
       (t (ten/tensor-from-i64-list (list (fx+ batch 1))
                                    (uniform-offsets-loop 0 batch seq-len nil)))))
 
@@ -195,17 +197,28 @@
           (if (fx<= num-heads 0) 1 num-heads)
           (if (fx<= batch-size 0) 1 batch-size)))
 
+  ;; Validates Flash-HSTU tile and head dimensions against 61-bit and i32 SMEM size wraparound.
+  (def- validate-hstu-dims ((br i64) (bc i64) (head-dim i64)) -> i64
+    (cond
+      ((or (fx<= br 0) (fx<= bc 0))
+       (error "kernel-jagged-flash-hstu-f32-cfg: br and bc must be positive"))
+      ((or (fx<= head-dim 0) (fx> head-dim 2147483646))
+       (error "kernel-jagged-flash-hstu-f32-cfg: head-dim must be in 1..2147483646"))
+      (t
+       (let ((d-stride (smem-row-stride head-dim)))
+         (if (or (fx> br (fx/ 2147483647 d-stride)) (fx> bc (fx/ 2147483647 head-dim)))
+           (error "kernel-jagged-flash-hstu-f32-cfg: SMEM tile footprint overflows i32")
+           d-stride)))))
+
   ;; Builds a parameterized Alien-S-GPU kernel AST for tiled jagged causal Flash-HSTU forward (f32).
   ;; Grid: bid-x strides q-tiles (q_tile = bid-x, bid-x + gdim-x, ...), bid-y = head h, bid-z = batch sequence b;
   ;; Block: (br, 1, 1). The grid-stride loop writes every row of every sequence for any grid width, so a
   ;; sequence longer than the max-seq-len used to size the grid is still computed in full (not left unwritten).
   ;; Uses CSR seq_offsets, bank-conflict-free SMEM tiling, and ex2.approx/rcp SiLU with 0 register spills.
   (def kernel-jagged-flash-hstu-f32-cfg ((br i64) (bc i64) (head-dim i64)) -> any
-    (if (or (fx<= br 0) (fx<= bc 0) (fx<= head-dim 0))
-      (error "kernel-jagged-flash-hstu-f32-cfg: br, bc, head-dim must be positive")
-      (let* ((d-stride (smem-row-stride head-dim))
-             (q-smem (fx* br d-stride))
-             (kv-smem (fx* bc head-dim)))
+    (let* ((d-stride (validate-hstu-dims br bc head-dim))
+           (q-smem (fx* br d-stride))
+           (kv-smem (fx* bc head-dim)))
         (list 'def-kernel 'jagged-flash-hstu-f32
           '((q (slice f32 global))
             (k (slice f32 global))
@@ -340,7 +353,7 @@
                        (put! out (+ q-gmem-base (cast i64 d-out))
                              (shared-at so (+ q-smem-base d-out)))
                        (set! d-out (+ d-out 1)))))
-                '(set! q-tile (+ q-tile (gdim-x))))))))))
+                '(set! q-tile (+ q-tile (gdim-x)))))))))
 
   ;; Returns the default verified Alien-S-GPU kernel AST for tiled jagged Flash-HSTU forward (16x16, D=32).
   (def kernel-jagged-flash-hstu-f32 () -> any

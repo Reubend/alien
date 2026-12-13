@@ -17,7 +17,7 @@
   (def unpack-f32-list-checked ((bs str) (i i64) (k str) (acc (list f64))) -> (pair sym any)
     (cond
       ((fx< i 0) (cons 'ok acc))
-      ((fx> (fx* (fx+ i 1) 4) (len bs))
+      ((fx>= i (fxshr (len bs) 2))
        (cons 'err (cat "safetensors: truncated f32 byte buffer for " k)))
       (t
        (let* ((off (fx* i 4))
