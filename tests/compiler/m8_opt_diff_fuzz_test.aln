@@ -852,7 +852,75 @@
     "    (print (cat \"R5AIV:\" (str v1) \":\" (str v2) \":\" (str r1) \":\" (str r2) \":\" (str s1) \":\" (str s2)))\n"
     "    0))\n"))
 
-;; Entry point: verify headroom splits and run all 22 differential -O1/-O2/GC64K + --verify-ir fuzz suites.
+;; Build Suite 23: R6-4M __pwf kind-propagation block-param preservation, fixed-len rounds, and loop-header entry soundness.
+(def- suite-r6m-pwf-params-src () -> str
+  (cat
+    "(module r6m_pwf_params\n"
+    "  (export run-wrap run-neg run-fixed run-lh-entry)\n"
+    "  (def- walk ((m !i32-vec) (i i64) (j i64) (n i64)) -> !i32-vec\n"
+    "    (if (fx>= i n)\n"
+    "      m\n"
+    "      (let* ((a (i32-vec-ref m i))\n"
+    "             (b (i32-vec-ref m j))\n"
+    "             ((m !i32-vec) (put m i (fxand (fx+ a 1) 7)))\n"
+    "             ((m !i32-vec) (put m j (fxand (fx+ b 2) 7))))\n"
+    "        (if (fx= (fxand a 1) 0)\n"
+    "          (walk m (fx+ i 1) j n)\n"
+    "          (walk m (fx+ i 2) (fxand (fx+ j 1) 7) n)))))\n"
+    "  (def- wrap-walk ((m !i32-vec) (i i64) (n i64)) -> !i32-vec\n"
+    "    (let ((u (i32-vec-ref m i)))\n"
+    "      (if (fx= u i)\n"
+    "        (put m i (fxand (fx+ u 1) 7))\n"
+    "        (let ((v (i32-vec-ref m (fx+ u 1))))\n"
+    "          (walk m (fxand v 3) (fxand u 3) n)))))\n"
+    "  (def- bump ((m !i32-vec) (i i64)) -> !i32-vec\n"
+    "    (put m i (fxand (fx+ (i32-vec-ref m i) 1) 7)))\n"
+    "  (def- step ((m !i32-vec) (mode i64) (k i64) (n i64)) -> !i32-vec\n"
+    "    (cond\n"
+    "      ((fx<= k 0) m)\n"
+    "      ((fx= mode 0) (step (wrap-walk m (fxand k 3) n) 1 (fx- k 1) n))\n"
+    "      ((fx= mode 1) (step (wrap-walk m (fxand (fx+ k 1) 3) n) 2 (fx- k 1) n))\n"
+    "      (t (step (bump m (fxand k 3)) 0 (fx- k 1) n))))\n"
+    "  (def- fixed-bump ((m !i32-vec) (i i64)) -> !i32-vec\n"
+    "    (if (fx<= i 0)\n"
+    "      m\n"
+    "      (let* ((v (i32-vec-ref m i))\n"
+    "             ((m !i32-vec) (put m i (fx+ v 3))))\n"
+    "        (fixed-bump m (fx- i 1)))))\n"
+    "  (def- lh-entry-mix (m x (k i64))\n"
+    "    (if (fx<= k 0)\n"
+    "      (if (fixnump x) x (i32-vec-ref x 0))\n"
+    "      (let ((tag (if (fixnump x) x (i32-vec-ref x 0))))\n"
+    "        (lh-entry-mix m (put m 0 (fx+ tag 1)) (fx- k 1)))))\n"
+    "  (def run-wrap ((n i64) (k i64)) -> i64\n"
+    "    (let* (((m !i32-vec) (i32-vec-make n 0))\n"
+    "           ((m !i32-vec) (put (put (put (put m 0 2) 1 3) 2 1) 3 4))\n"
+    "           (done (step m 0 k (fx- n 2))))\n"
+    "      (fx+ (i32-vec-ref done 0) (i32-vec-ref done 1))))\n"
+    "  (def run-neg ((n i64)) -> i64\n"
+    "    (let* (((m !i32-vec) (i32-vec-make n 0))\n"
+    "           ((m !i32-vec) (put (put (put m 0 -3) (fx- n 2) 5) 1 2))\n"
+    "           (done (step m 0 4 (fx- n 2))))\n"
+    "      (fx+ (fx* (i32-vec-ref done 0) 10) (i32-vec-ref done (fx- n 2)))))\n"
+    "  (def run-fixed () -> i64\n"
+    "    (let* (((m !i32-vec) (i32-vec-make 16 1))\n"
+    "           (done (fixed-bump m 4)))\n"
+    "      (fx+ (i32-vec-ref done 1) (i32-vec-ref done 4))))\n"
+    "  (def run-lh-entry () -> i64\n"
+    "    (let* ((a (lh-entry-mix (i32-vec-make 4 7) 42 0))\n"
+    "           (b (lh-entry-mix (i32-vec-make 4 7) 42 2)))\n"
+    "      (fx+ (fx* a 100) b))))\n"
+    "(import r6m_pwf_params :as rp)\n"
+    "(def xa-cli-main () -> i64 !io\n"
+    "  (let ((w1 (rp/run-wrap 16 6))\n"
+    "        (w2 (rp/run-wrap 24 5))\n"
+    "        (ng (rp/run-neg 16))\n"
+    "        (fx (rp/run-fixed))\n"
+    "        (lh (rp/run-lh-entry)))\n"
+    "    (print (cat \"R6MPWF:\" (str w1) \":\" (str w2) \":\" (str ng) \":\" (str fx) \":\" (str lh)))\n"
+    "    0))\n"))
+
+;; Entry point: verify headroom splits and run all 23 differential -O1/-O2/GC64K + --verify-ir fuzz suites.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
   (let ((alien "./build/alien"))
     (if (not (sh/exec-p alien))
@@ -891,8 +959,10 @@
                        "RACTZ:6032:128:24:64:3:3:3" t qemu node))
              (fr5 (run-diff-suite alien tdir "r5_affine_iv_esc" (suite-r5-affine-iv-src)
                     "R5AIV:2:2:1044:2044:141:107" t qemu node))
+             (fr6m (run-diff-suite alien tdir "r6m_pwf_params" (suite-r6m-pwf-params-src)
+                     "R6MPWF:10:8:75:8:4244" t qemu node))
              (fails (fx+ (fx+ (fx+ f0 (fx+ fr2 fpeep)) (fx+ fa (fx+ fb (fx+ fc fd))))
-                         (fx+ (fx+ fe ff) (fx+ fg (fx+ fh (fx+ fi (fx+ fj (fx+ fk (fx+ fw (fx+ fu (fx+ fc2 (fx+ fr (fx+ fs (fx+ fgc (fx+ fedge (fx+ fr3 (fx+ fp20 (fx+ fractz fr5)))))))))))))))))))
+                         (fx+ (fx+ fe ff) (fx+ fg (fx+ fh (fx+ fi (fx+ fj (fx+ fk (fx+ fw (fx+ fu (fx+ fc2 (fx+ fr (fx+ fs (fx+ fgc (fx+ fedge (fx+ fr3 (fx+ fp20 (fx+ fractz (fx+ fr5 fr6m))))))))))))))))))))
         (if (fx= fails 0) (sh/rm-rf tdir) (print (cat "[INFO] kept failing artifacts in " tdir)))
         (print (cat "=== m8_opt_diff_fuzz_test: " (if (fx= fails 0) "PASS" "FAIL")
                     " (" (str fails) " failures) ==="))

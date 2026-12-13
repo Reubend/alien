@@ -1223,13 +1223,29 @@
         (let ((lf (xa-air-r3lp-edge-len vs lmap k nil)))
           (if (null lf) (xa-air-r3lp-prop-ps (cdr ks) pm lmap chg)
             (xa-air-r3lp-prop-ps (cdr ks) pm (put lmap k lf) t)))))))
-(def- xa-air-r3lp-fix (blks (nb i64) lp-m pm ks lmap (rem i64))
+;; Mark every parameter in `ps` as `'bad` in `pm` so intraprocedural CFG-edge propagation never stamps them.
+(def- xa-air-r3lp-mark-ps-bad (ps pm)
+  (if (null ps) pm
+    (xa-air-r3lp-mark-ps-bad (cdr ps) (put pm (xa-air-v-param-name (car ps)) 'bad))))
+;; Exclude block-0 entry parameters (which receive caller arguments) and `handler` parameters from phi fact inference.
+(def- xa-air-r3lp-mask-unsafe-pm ((blks vec) (b i64) (nb i64) pm)
+  (if (fx>= b nb) pm
+    (let* ((blk (vec-ref blks b))
+           (pm1 (if (or (fx= b 0) (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler"))
+                  (xa-air-r3lp-mark-ps-bad (xa-air-blk-params blk) pm)
+                  pm)))
+      (xa-air-r3lp-mask-unsafe-pm blks (fx+ b 1) nb pm1))))
+;; Bounded fixpoint loop propagating `(len-is K)` / `(kind K)` across `lp-m` call sites and non-entry CFG phis.
+(def- xa-air-r3lp-fix-loop (blks (nb i64) lp-m pm ks lmap (rem i64))
   (if (fx<= rem 0) lmap
     (let* ((r1 (xa-air-r3lp-prop-calls blks 0 nb lp-m lmap nil))
            (r2 (xa-air-r3lp-prop-ps ks pm (car r1) (cdr r1))))
-      (if (cdr r2) (xa-air-r3lp-fix blks nb lp-m pm ks (car r2) (fx- rem 1)) (car r2)))))
+      (if (cdr r2) (xa-air-r3lp-fix-loop blks nb lp-m pm ks (car r2) (fx- rem 1)) (car r2)))))
+;; Run bounded intraprocedural fact fixpoint after masking entry and handler parameters in `pm`.
+(def- xa-air-r3lp-fix (blks (nb i64) lp-m pm ks lmap (rem i64))
+  (xa-air-r3lp-fix-loop blks nb lp-m (xa-air-r3lp-mask-unsafe-pm blks 0 nb pm) ks lmap rem))
 (def- xa-air-r3lp-rw-ps (ps lmap acc chg)
-  (if (null ps) (cons (if chg (reverse acc) ps) chg)
+  (if (null ps) (cons (reverse acc) chg)
     (let* ((p (car ps)) (pn (xa-air-v-param-name p)) (lf (get lmap pn)))
       (if (or (null lf) (not (null (xa-air-r3lp-len-fact (xa-air-v-param-facts p)))))
         (xa-air-r3lp-rw-ps (cdr ps) lmap (cons p acc) chg)
@@ -1625,7 +1641,7 @@
                 (list b mnm pidx bnm off (car ds) (xa-air-inst-src ins0))
                 (xa-air-r3pf-scan blks (fx+ b 1) nb pc it vt)))))))))
 (def- xa-air-r3pf-rw-targs (tas mnm (iv vec) (pidx i64) bnm (off i64) vt lsrc (b i64) acc chg extra)
-  (if (null tas) (list (if chg (reverse acc) tas) chg extra)
+  (if (null tas) (list (reverse acc) chg extra)
     (let ((o (car tas)))
       (if (and (eq (xa-air-v-op-tag o) 'blk-ref) (equal (str (xa-air-v-op-arg1 o)) mnm))
         (let ((v (xa-air-r3pf-edge-val iv (nth 2 o) pidx bnm off vt)))
