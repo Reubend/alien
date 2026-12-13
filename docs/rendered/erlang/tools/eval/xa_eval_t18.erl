@@ -400,10 +400,14 @@ xae_t18_compound_type_test(Ty, RawTy, Val, Smap, Tpset) ->
                             true -> nil;
                             false ->
                                 Rec = xae_t15_parse_record(Ty),
-                                {values, Ok, Pcnt} = xae_t18_rectype_fields_test(al_at(Rec, 1), Val, Smap, Tpset, 0),
+                                Bv = case al_truthy(xae_nan_map_p(Val)) of
+                                    true -> xae_nan_map_base(Val);
+                                    false -> Val
+                                end,
+                                {values, Ok, Pcnt} = xae_t18_rectype_fields_test(al_at(Rec, 1), Bv, Smap, Tpset, 0),
                                 case al_truthy(Ok) of
                                     true ->
-                                        ((not al_truthy(al_at(Rec, 0))) orelse (al_len(Val) =:= Pcnt));
+                                        ((not al_truthy(al_at(Rec, 0))) orelse (xae_map_len_val(Val) =:= Pcnt));
                                     false -> nil
                                 end
                         end;
@@ -691,13 +695,13 @@ xae_t18_smv_type_valid_p(RawTy, Tbl, Fntps) ->
         end
     end.
 
-%% Matches parsed record fields left-to-right in Phase 1, deferring absent defaults into `lenv`.
+%% Matches parsed record fields left-to-right in Phase 1 against host map `bv` (total key count `mlen`), deferring absent defaults into `lenv`.
 % local
-% -spec xae_t18_match_rec_fields(any(), any(), any(), any(), integer(), boolean()) -> any().
-xae_t18_match_rec_fields(Fields, Val, Lenv, Genv, Pcnt, Closed) ->
+% -spec xae_t18_match_rec_fields(any(), any(), integer(), any(), any(), integer(), boolean()) -> any().
+xae_t18_match_rec_fields(Fields, Bv, Mlen, Lenv, Genv, Pcnt, Closed) ->
     case (Fields =:= nil orelse Fields =:= []) of
         true ->
-            case (al_truthy(Closed) andalso (not (al_len(Val) =:= Pcnt))) of
+            case (al_truthy(Closed) andalso (not (Mlen =:= Pcnt))) of
                 true -> nil;
                 false -> al_cons(true, Lenv)
             end;
@@ -707,10 +711,10 @@ xae_t18_match_rec_fields(Fields, Val, Lenv, Genv, Pcnt, Closed) ->
             Mode = al_at(F, 2),
             Sub = al_at(F, 3),
             Dflt = al_at(F, 4),
-            Rv = maps:get(Ksym, Val, nil),
+            Rv = maps:get(Ksym, Bv, nil),
             Pres = case al_truthy(Rv) of
                 true -> true;
-                false -> maps:is_key(Ksym, Val)
+                false -> maps:is_key(Ksym, Bv)
             end,
             Np = case al_truthy(Pres) of
                 true -> al_wrap((Pcnt + 1));
@@ -724,7 +728,7 @@ xae_t18_match_rec_fields(Fields, Val, Lenv, Genv, Pcnt, Closed) ->
                             true -> Lenv;
                             false -> al_cons(al_cons(Sub, Rv), Lenv)
                         end,
-                        xae_t18_match_rec_fields(al_cdr(Fields), Val, Nl, Genv, Np, Closed)
+                        xae_t18_match_rec_fields(al_cdr(Fields), Bv, Mlen, Nl, Genv, Np, Closed)
                 end;
                 false -> case (Mode =:= req) of
                     true -> case (not al_truthy(Pres)) of
@@ -733,7 +737,7 @@ xae_t18_match_rec_fields(Fields, Val, Lenv, Genv, Pcnt, Closed) ->
                             R1 = xae_match_pat(Sub, Rv, Lenv, Genv),
                             case (R1 =:= nil orelse R1 =:= []) of
                                 true -> nil;
-                                false -> xae_t18_match_rec_fields(al_cdr(Fields), Val, al_cdr(R1), Genv, Np, Closed)
+                                false -> xae_t18_match_rec_fields(al_cdr(Fields), Bv, Mlen, al_cdr(R1), Genv, Np, Closed)
                             end
                     end;
                     false -> case (Mode =:= opt) of
@@ -748,7 +752,7 @@ xae_t18_match_rec_fields(Fields, Val, Lenv, Genv, Pcnt, Closed) ->
                         ),
                         case (R1_1 =:= nil orelse R1_1 =:= []) of
                             true -> nil;
-                            false -> xae_t18_match_rec_fields(al_cdr(Fields), Val, al_cdr(R1_1), Genv, Np, Closed)
+                            false -> xae_t18_match_rec_fields(al_cdr(Fields), Bv, Mlen, al_cdr(R1_1), Genv, Np, Closed)
                         end;
                         false -> case al_truthy(Pres) of
                             true ->
@@ -756,10 +760,10 @@ xae_t18_match_rec_fields(Fields, Val, Lenv, Genv, Pcnt, Closed) ->
                                     true -> Lenv;
                                     false -> al_cons(al_cons(Sub, Rv), Lenv)
                                 end,
-                                xae_t18_match_rec_fields(al_cdr(Fields), Val, Nl_1, Genv, Np, Closed);
+                                xae_t18_match_rec_fields(al_cdr(Fields), Bv, Mlen, Nl_1, Genv, Np, Closed);
                             false ->
                                 Nl_2 = al_cons([fun xae_t18_dflt_tag/0 | al_cons(Sub, Dflt)], Lenv),
-                                xae_t18_match_rec_fields(al_cdr(Fields), Val, Nl_2, Genv, Np, Closed)
+                                xae_t18_match_rec_fields(al_cdr(Fields), Bv, Mlen, Nl_2, Genv, Np, Closed)
                         end
                     end
                 end
@@ -777,7 +781,12 @@ xae_t18_match_record(Pat, Val, Lenv, Genv) ->
     ),
     case (not al_truthy(xae_mapp(Val))) of
         true -> nil;
-        false -> xae_t18_match_rec_fields(al_at(Rec, 1), Val, Lenv, Genv, 0, al_at(Rec, 0))
+        false ->
+            Bv = case al_truthy(xae_nan_map_p(Val)) of
+                true -> xae_nan_map_base(Val);
+                false -> Val
+            end,
+            xae_t18_match_rec_fields(al_at(Rec, 1), Bv, xae_map_len_val(Val), Lenv, Genv, 0, al_at(Rec, 0))
     end.
 
 %% Phase 1 match handler for `(: p T)`.

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 77 fns, 0 structs | 3 effectful]
+// [Alien pure view (cpp) | 80 fns, 0 structs | 3 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1628,6 +1628,25 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
+/// Push executable bodies of `(case scrut ((d1 ...) body...) (else body...))` without walking datum lists.
+// local
+[[nodiscard]] std::vector<std::vector<AlVal>> xac_wu_push_case(std::vector<std::vector<AlVal>> cls, XacStrset env, std::vector<std::vector<AlVal>> stk) {
+  if (al_list_empty(cls)) {
+    return stk;
+  } else {
+    const auto cl = al_head(cls);
+    if (al_eq(al_at_c<0>(cl), al_sym("list")) && al_is_pair(al_at_c<1>(cl))) {
+      return xac_wu_push_case(
+        al_tail(cls),
+        env,
+        xac_wu_push_nodes(al_tail(al_at_c<1>(cl)), env, int64_t{0}, stk)
+      );
+    } else {
+      return xac_wu_push_case(al_tail(cls), env, stk);
+    }
+  }
+}
+
 /// Dispatch one live (`qq == 0`) spanned `'list` node for unreachable-branch analysis.
 // local
 [[nodiscard]] std::vector<AlVal> xac_wu_step_list(std::vector<AlVal> nd, std::string src, XacStrset env, std::vector<AlVal> info, std::vector<std::vector<AlVal>> rest, std::vector<std::vector<AlVal>> ws) {
@@ -1640,14 +1659,27 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   if (al_equal(h, "quote") ||
     al_equal(h, "type") ||
     al_equal(h, "struct") ||
+    al_equal(h, "defstruct") ||
     al_equal(h, "data") ||
+    al_equal(h, "newtype") ||
     al_equal(h, "import") ||
     al_equal(h, "export") ||
     al_equal(h, "trait") ||
+    al_equal(h, "extern-c") ||
+    al_equal(h, "export-c") ||
     al_has(macs, h)) {
     return std::vector<AlVal>{rest, ws};
   } else if (al_equal(h, "quasiquote")) {
     return std::vector<AlVal>{xac_wu_push_nodes(args, env, int64_t{1}, rest), ws};
+  } else if (al_equal(h, "case") && al_is_pair(args)) {
+    return std::vector<AlVal>{
+      xac_wu_push_case(
+        al_tail(args),
+        env,
+        al_cons(std::vector<AlVal>{al_head(args), env, int64_t{0}}, rest)
+      ),
+      ws,
+    };
   } else if (al_equal(h, "cond")) {
     return xac_wu_check_cond(args, false, src, env, rest, ws);
   } else if (al_equal(h, "match") && al_is_pair(args)) {
@@ -2125,6 +2157,13 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
+/// True when spanned top-level arm pattern `pat` is bare `t` (an ADT match catch-all wildcard in Alien).
+// local
+[[nodiscard]] bool xac_wne_top_t_p(std::vector<AlVal> pat) {
+  return ((al_eq(al_at_c<0>(pat), al_sym("sym")) || al_eq(al_at_c<0>(pat), al_sym("bsym"))) &&
+    al_equal(al_string_downcase(al_at_c<1>(pat)), "t"));
+}
+
 /// Scan match arms `(pat [:when g] body...)` returning `(vec has-catchall refs seen rows-m)`.
 // local
 [[nodiscard]] std::vector<AlVal> xac_wne_scan_arms(std::vector<std::vector<AlVal>> arms, AlMap c2a, bool wild, AlMap refs, AlMap seen, AlMap rows_m) {
@@ -2136,23 +2175,29 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
       return xac_wne_scan_arms(al_tail(arms), c2a, wild, refs, seen, rows_m);
     } else {
       const auto elems = al_at_c<1>(arm);
-      const auto st = xac_wne_scan_pats(
-        std::vector<std::vector<AlVal>>{al_head(elems)},
-        c2a,
-        xac_wne_guarded_p(elems),
-        wild,
-        refs,
-        seen,
-        rows_m
-      );
-      return xac_wne_scan_arms(
-        al_tail(arms),
-        c2a,
-        al_truthy(al_at_c<0>(st)),
-        al_at_c<1>(st),
-        al_at_c<2>(st),
-        al_at_c<3>(st)
-      );
+      const auto guarded = xac_wne_guarded_p(elems);
+      const auto pat0 = al_head(elems);
+      if ((!al_truthy(guarded)) && xac_wne_top_t_p(pat0)) {
+        return std::vector<AlVal>{true, refs, seen, rows_m};
+      } else {
+        const auto st = xac_wne_scan_pats(
+          std::vector<std::vector<AlVal>>{pat0},
+          c2a,
+          al_truthy(guarded),
+          wild,
+          refs,
+          seen,
+          rows_m
+        );
+        return xac_wne_scan_arms(
+          al_tail(arms),
+          c2a,
+          al_truthy(al_at_c<0>(st)),
+          al_at_c<1>(st),
+          al_at_c<2>(st),
+          al_at_c<3>(st)
+        );
+      }
     }
   }
 }
@@ -2584,7 +2629,22 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
   }
 }
 
-/// Walk spanned AST stack checking `(match ...)` forms for non-exhaustive ADT coverage (skipping quoted/macro bodies).
+/// Push executable bodies of `(case scrut ((d1 ...) body...) ...)` onto the non-exhaustive walk stack without datum lists.
+// local
+[[nodiscard]] std::vector<std::vector<AlVal>> xac_wne_push_case(std::vector<std::vector<AlVal>> cls, std::vector<std::vector<AlVal>> stk) {
+  if (al_list_empty(cls)) {
+    return stk;
+  } else {
+    const auto cl = al_head(cls);
+    if (al_eq(al_at_c<0>(cl), al_sym("list")) && al_is_pair(al_at_c<1>(cl))) {
+      return xac_wne_push_case(al_tail(cls), al_append(al_tail(al_at_c<1>(cl)), stk));
+    } else {
+      return xac_wne_push_case(al_tail(cls), stk);
+    }
+  }
+}
+
+/// Walk spanned AST stack checking `(match ...)` forms for non-exhaustive ADT coverage (skipping quoted/decl/case datum bodies).
 // local
 [[nodiscard]] std::vector<std::vector<AlVal>> xac_wne_walk(std::vector<std::vector<AlVal>> stk, AlMap adt_m, AlMap c2a, std::vector<std::vector<AlVal>> ws) {
   if (al_list_empty(stk)) {
@@ -2598,8 +2658,27 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     } else {
       const auto elems = al_at_c<1>(nd);
       const auto h = xac_wu_head(nd);
-      if (al_equal(h, "quote") || al_equal(h, "quasiquote") || al_equal(h, "defmacro")) {
+      if (al_equal(h, "quote") ||
+        al_equal(h, "quasiquote") ||
+        al_equal(h, "defmacro") ||
+        al_equal(h, "type") ||
+        al_equal(h, "struct") ||
+        al_equal(h, "defstruct") ||
+        al_equal(h, "data") ||
+        al_equal(h, "newtype") ||
+        al_equal(h, "trait") ||
+        al_equal(h, "import") ||
+        al_equal(h, "export") ||
+        al_equal(h, "extern-c") ||
+        al_equal(h, "export-c")) {
         return xac_wne_walk(rest, adt_m, c2a, ws);
+      } else if (al_equal(h, "case") && al_is_pair(al_tail(elems))) {
+        return xac_wne_walk(
+          al_cons(al_head(al_tail(elems)), xac_wne_push_case(al_tail(al_tail(elems)), rest)),
+          adt_m,
+          c2a,
+          ws
+        );
       } else {
         const auto ws1 = [&]() -> AlVal {
           if (al_equal(h, "match") && al_is_pair(al_tail(elems)) && al_is_pair(al_tail(al_tail(elems)))) {

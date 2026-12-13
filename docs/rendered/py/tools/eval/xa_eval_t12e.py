@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 107 fns, 0 structs | 5 effectful]
+# [Alien pure view (python) | 108 fns, 0 structs | 6 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1147,6 +1147,24 @@ def xae_t12e_all_map_d(m, ks, kf, vf, genv, d: int):
             else:
                 return xae_t12e_all_map_d(m, tail(ks), kf, vf, ng2, d)
 
+# Tail-recursive `(key . val)` pair refinement loop for wrapped nan-map entries.
+# local
+# !caps: (!io !fs !net !exec !actors !jit !try)
+def xae_t12e_all_pairs_d(ps, kf, vf, genv, d: int):
+    if (not pairp(ps)):
+        return (True, genv)
+    else:
+        p = head(ps)
+        kok, ng1 = ((True, genv) if (kf is None) else xae_apply_tail_d(kf, [head(p)], genv, d))
+        if (not al_truthy(xae_single(kok))):
+            return (None, ng1)
+        else:
+            vok, ng2 = ((True, ng1) if (vf is None) else xae_apply_tail_d(vf, [tail(p)], ng1, d))
+            if (not al_truthy(xae_single(vok))):
+                return (None, ng2)
+            else:
+                return xae_t12e_all_pairs_d(tail(ps), kf, vf, ng2, d)
+
 # Evaluates internal `(__xae_b_ref_all kind container key-fn val-fn)` shadow-proof element checks.
 # !caps: (!io !fs !net !exec !actors !jit !try)
 def xae_t12e_eval_ref_all_d(args, lenv, genv, d: int):
@@ -1159,7 +1177,8 @@ def xae_t12e_eval_ref_all_d(args, lenv, genv, d: int):
         return xae_t12e_all_list_d(ctr, vf, ng, d)
     elif al_eq(kind, sym("vec")):
         if al_truthy(xae_vecp(ctr)):
-            return xae_t12e_all_vec_d(ctr, vf, 0, al_len(ctr), ng, d)
+            u = xae_vec_unwrap(ctr)
+            return xae_t12e_all_vec_d(u, vf, 0, al_len(u), ng, d)
         else:
             return (True, ng)
     elif al_eq(kind, sym("pvec")):
@@ -1168,7 +1187,14 @@ def xae_t12e_eval_ref_all_d(args, lenv, genv, d: int):
         else:
             return (True, ng)
     elif al_eq(kind, sym("map")):
-        if al_truthy(xae_mapp(ctr)):
+        if al_truthy(xae_nan_map_p(ctr)):
+            bm = xae_nan_map_base(ctr)
+            bok, ng1 = xae_t12e_all_map_d(bm, map_keys(bm), kf, vf, ng, d)
+            if al_truthy(bok):
+                return xae_t12e_all_pairs_d(xae_nan_map_entries(ctr), kf, vf, ng1, d)
+            else:
+                return (None, ng1)
+        elif al_truthy(xae_mapp(ctr)):
             return xae_t12e_all_map_d(ctr, map_keys(ctr), kf, vf, ng, d)
         else:
             return (True, ng)

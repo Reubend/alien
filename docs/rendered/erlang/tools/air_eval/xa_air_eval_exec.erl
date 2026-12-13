@@ -198,9 +198,9 @@ xaire_call_rt(Rname, Vals, St) ->
                     end
                 )
             );
-            "rt_i64_to_val" -> xaire_req_arity(
+            AlCase_11 when AlCase_11 =:= "rt_i64_to_val"; AlCase_11 =:= "rt_w1d_i64_to_val" -> xaire_req_arity(
                 1,
-                "rt_i64_to_val",
+                Rname,
                 Vals,
                 begin
                     Iv = xaire_unwrap_int(al_nth(0, Vals)),
@@ -212,12 +212,43 @@ xaire_call_rt(Rname, Vals, St) ->
                         false -> xaire_wrap_arena(Iv, astk)
                     end
                 ]};
-                        false -> xaire_trap("type", "rt_i64_to_val expects i64")
+                        false -> xaire_trap("type", (Rname ++ " expects i64"))
                     end
                 end
             );
-            AlCase_11 when AlCase_11 =:= "rt_w1d_in_nursery"; AlCase_11 =:= "rt_w1d_strbuf_writable"; AlCase_11 =:= "rt_w1d_vec_writable" -> xaire_req_arity(1, Rname, Vals, {values, true, [xaire_mk_i64(0)]});
-            AlCase_12 when AlCase_12 =:= "rt_b_f64_add"; AlCase_12 =:= "rt_b_f64_sub"; AlCase_12 =:= "rt_b_f64_mul"; AlCase_12 =:= "rt_b_f64_div" -> xaire_req_arity(
+            AlCase_12 when AlCase_12 =:= "rt_u64_to_val"; AlCase_12 =:= "rt_w1d_u64_to_val" -> xaire_req_arity(
+                1,
+                Rname,
+                Vals,
+                begin
+                    Iv_1 = xaire_unwrap_int(al_nth(0, Vals)),
+                    case is_number(Iv_1) of
+                        true ->
+                            U = xaire_uwrap(Iv_1, 64),
+                            {values, true, [
+                    case al_truthy(xaire_fixnum_p(U)) of
+                        true -> U;
+                        false -> xaire_wrap_arena(U, astk)
+                    end
+                ]};
+                        false -> xaire_trap("type", (Rname ++ " expects i64"))
+                    end
+                end
+            );
+            "rt_w1d_val_to_low_u64" -> xaire_req_arity(
+                1,
+                "rt_w1d_val_to_low_u64",
+                Vals,
+                xaire_ok_star_(
+                    (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
+                    case (is_number(dv) andalso (not is_float(dv))) of
+                        true -> {values, true, [xaire_mk_i64(xaire_i64_wrap(dv))]};
+                        false -> xaire_trap("type", "Expected integer")
+                    end
+                )
+            );
+            AlCase_13 when AlCase_13 =:= "rt_w1d_in_nursery"; AlCase_13 =:= "rt_w1d_strbuf_writable"; AlCase_13 =:= "rt_w1d_vec_writable" -> xaire_req_arity(1, Rname, Vals, {values, true, [xaire_mk_i64(0)]});
+            AlCase_14 when AlCase_14 =:= "rt_b_f64_add"; AlCase_14 =:= "rt_b_f64_sub"; AlCase_14 =:= "rt_b_f64_mul"; AlCase_14 =:= "rt_b_f64_div" -> xaire_req_arity(
                 2,
                 Rname,
                 Vals,
@@ -234,7 +265,7 @@ xaire_call_rt(Rname, Vals, St) ->
                     end
                 )
             );
-            AlCase_13 when AlCase_13 =:= "rt_b_f64_fma"; AlCase_13 =:= "rt_b_f32_fma"; AlCase_13 =:= "rt_b_f16_bits_to_f32"; AlCase_13 =:= "rt_b_f32_to_f16_bits" -> xaire_call_rt_fpx(Rname, Vals, St);
+            AlCase_15 when AlCase_15 =:= "rt_b_f64_fma"; AlCase_15 =:= "rt_b_f32_fma"; AlCase_15 =:= "rt_b_f16_bits_to_f32"; AlCase_15 =:= "rt_b_f32_to_f16_bits" -> xaire_call_rt_fpx(Rname, Vals, St);
             "rt_b_f64_sqrt" -> xaire_req_arity(
                 1,
                 "rt_b_f64_sqrt",
@@ -244,7 +275,7 @@ xaire_call_rt(Rname, Vals, St) ->
                     {values, true, [xaire_wrap_arena(f64sqrt(fa), astk)]}
                 )
             );
-            AlCase_14 when AlCase_14 =:= "rt_b_f64_lt"; AlCase_14 =:= "rt_b_f64_gt"; AlCase_14 =:= "rt_b_f64_eq" -> xaire_req_arity(
+            AlCase_16 when AlCase_16 =:= "rt_b_f64_lt"; AlCase_16 =:= "rt_b_f64_gt"; AlCase_16 =:= "rt_b_f64_eq" -> xaire_req_arity(
                 2,
                 Rname,
                 Vals,

@@ -3929,6 +3929,21 @@ xao_run_self_test_in(TmpDir) ->
             ),
             (BadVer =:= nil orelse BadVer =:= [])
         end,
+        case al_truthy(xao_st_check_prog(
+            "equal-nontotal-depth-trap-preserved",
+            "(def f (a b) (if (equal a b) 1 1))\n",
+            [[def, f, [a, b], ['if', [equal, a, b], 1, 1]]],
+            Laws
+        )) of
+            true ->
+                xao_st_check_prog(
+                    "eq-still-total-if-same",
+                    "(def f (a b) (if (eq a b) 1 1))\n",
+                    [[def, f, [a, b], 1]],
+                    Laws
+                );
+            false -> nil
+        end,
         xao_st_test_t12(Laws, TmpDir),
         xao_st_test_t15(Laws),
         xao_st_test_t18(Laws),

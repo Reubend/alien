@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 107 fns, 0 structs | 5 effectful]
+// [Alien pure view (go) | 108 fns, 0 structs | 6 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1514,6 +1514,28 @@ func xaeT12eAllMapD(m any, ks any, kf any, vf any, genv any, d int64) (any, any)
 	}
 }
 
+// Tail-recursive `(key . val)` pair refinement loop for wrapped nan-map entries.
+// local
+// !caps: (!io !fs !net !exec !actors !jit !try)
+func xaeT12eAllPairsD(ps any, kf any, vf any, genv any, d int64) (any, any) {
+	if (!pairp(ps)) {
+		return true, genv
+	} else {
+		p := alHead(ps)
+		kok, ng1 := func() any { if (kf == nil) { return alValues(true, genv) }; return xaeApplyTailD(kf, []any{alHead(p)}, genv, d) }()
+		if (!alTruthy(xaeSingle(kok))) {
+			return nil, ng1
+		} else {
+			vok, ng2 := func() any { if (vf == nil) { return alValues(true, ng1) }; return xaeApplyTailD(vf, []any{alTail(p)}, ng1, d) }()
+			if (!alTruthy(xaeSingle(vok))) {
+				return nil, ng2
+			} else {
+				return xaeT12eAllPairsD(alTail(ps), kf, vf, ng2, d)
+			}
+		}
+	}
+}
+
 // Evaluates internal `(__xae_b_ref_all kind container key-fn val-fn)` shadow-proof element checks.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeT12eEvalRefAllD(args any, lenv any, genv any, d int64) any {
@@ -1526,7 +1548,8 @@ func xaeT12eEvalRefAllD(args any, lenv any, genv any, d int64) any {
 		return xaeT12eAllListD(ctr, vf, ng, d)
 	} else if alEq(kind, alSym("vec")) {
 		if alTruthy(xaeVecp(ctr)) {
-			return xaeT12eAllVecD(ctr, vf, 0, alLen(ctr), ng, d)
+			u := xaeVecUnwrap(ctr)
+			return xaeT12eAllVecD(u, vf, 0, alLen(u), ng, d)
 		} else {
 			return alValues(true, ng)
 		}
@@ -1537,7 +1560,15 @@ func xaeT12eEvalRefAllD(args any, lenv any, genv any, d int64) any {
 			return alValues(true, ng)
 		}
 	} else if alEq(kind, alSym("map")) {
-		if alTruthy(xaeMapp(ctr)) {
+		if alTruthy(xaeNanMapP(ctr)) {
+			bm := xaeNanMapBase(ctr)
+			bok, ng1 := xaeT12eAllMapD(bm, mapKeys(bm), kf, vf, ng, d)
+			if alTruthy(bok) {
+				return xaeT12eAllPairsD(xaeNanMapEntries(ctr), kf, vf, ng1, d)
+			} else {
+				return alValues(nil, ng1)
+			}
+		} else if alTruthy(xaeMapp(ctr)) {
 			return xaeT12eAllMapD(ctr, mapKeys(ctr), kf, vf, ng, d)
 		} else {
 			return alValues(true, ng)

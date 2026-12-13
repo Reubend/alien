@@ -217,19 +217,46 @@ fun xaireCallRt(rname: String, vals: XaaeAnyList, st: XaaeState): Any? {
                         )
                     )
                 }
-                "rt_i64_to_val" -> {
+                "rt_i64_to_val", "rt_w1d_i64_to_val" -> {
                     xaireReqArity(
                         1L,
-                        "rt_i64_to_val",
+                        rname,
                         vals,
                         run {
                             val iv = xaireUnwrapInt(nth(0L, vals))
                             if (numberp(iv)) {
                                 Pair(true, listOf(if (xaireFixnumP(iv) != null) iv else xaireWrapArena(iv, astk)))
                             } else {
-                                xaireTrap("type", "rt_i64_to_val expects i64")
+                                xaireTrap("type", rname + " expects i64")
                             }
                         }
+                    )
+                }
+                "rt_u64_to_val", "rt_w1d_u64_to_val" -> {
+                    xaireReqArity(
+                        1L,
+                        rname,
+                        vals,
+                        run {
+                            val iv = xaireUnwrapInt(nth(0L, vals))
+                            if (numberp(iv)) {
+                                val u = xaireUwrap(iv, 64L)
+                                Pair(true, listOf(if (xaireFixnumP(u) != null) u else xaireWrapArena(u, astk)))
+                            } else {
+                                xaireTrap("type", rname + " expects i64")
+                            }
+                        }
+                    )
+                }
+                "rt_w1d_val_to_low_u64" -> {
+                    xaireReqArity(
+                        1L,
+                        "rt_w1d_val_to_low_u64",
+                        vals,
+                        xaireOkStar(
+                            (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
+                            if (numberp(dv) && !f64p(dv)) Pair(true, listOf(xaireMkI64(xaireI64Wrap(dv)))) else xaireTrap("type", "Expected integer")
+                        )
                     )
                 }
                 "rt_w1d_in_nursery", "rt_w1d_strbuf_writable", "rt_w1d_vec_writable" -> {

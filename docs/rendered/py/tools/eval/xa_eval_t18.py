@@ -368,9 +368,10 @@ def xae_t18_compound_type_test(ty, raw_ty, val, smap, tpset) -> bool:
             return None
         else:
             rec = xae_t15_parse_record(ty)
-            ok, pcnt = xae_t18_rectype_fields_test(al_at(rec, 1), val, smap, tpset, 0)
+            bv = (xae_nan_map_base(val) if al_truthy(xae_nan_map_p(val)) else val)
+            ok, pcnt = xae_t18_rectype_fields_test(al_at(rec, 1), bv, smap, tpset, 0)
             return (
-                (al_bool((not al_truthy(al_at(rec, 0)))) or al_bool(al_num_eq(al_len(val), pcnt)))
+                (al_bool((not al_truthy(al_at(rec, 0)))) or al_bool(al_num_eq(xae_map_len_val(val), pcnt)))
                 if al_truthy(ok)
                 else None
             )
@@ -582,11 +583,11 @@ def xae_t18_smv_type_valid_p(raw_ty, tbl, fntps) -> bool:
     else:
         return xae_raise(("Match error: type pattern cannot test " + xae_format_sexp(raw_ty)))
 
-# Matches parsed record fields left-to-right in Phase 1, deferring absent defaults into `lenv`.
+# Matches parsed record fields left-to-right in Phase 1 against host map `bv` (total key count `mlen`), deferring absent defaults into `lenv`.
 # local
-def xae_t18_match_rec_fields(fields, val, lenv, genv, pcnt: int, closed: bool):
+def xae_t18_match_rec_fields(fields, bv, mlen: int, lenv, genv, pcnt: int, closed: bool):
     if (fields is None):
-        if (al_truthy(closed) and (not al_num_eq(al_len(val), pcnt))):
+        if (al_truthy(closed) and (not al_num_eq(mlen, pcnt))):
             return None
         else:
             return cons(True, lenv)
@@ -596,15 +597,15 @@ def xae_t18_match_rec_fields(fields, val, lenv, genv, pcnt: int, closed: bool):
         mode = al_at(f, 2)
         sub = al_at(f, 3)
         dflt = al_at(f, 4)
-        rv = val.get(ksym)
-        pres = (True if al_truthy(rv) else al_bool((ksym in val)))
+        rv = bv.get(ksym)
+        pres = (True if al_truthy(rv) else al_bool((ksym in bv)))
         np = (al_wrap((pcnt + 1)) if al_truthy(pres) else pcnt)
         if al_eq(mode, sym("pun")):
             if (not al_truthy(pres)):
                 return None
             else:
                 nl = (lenv if al_eq(sub, sym("_")) else cons(cons(sub, rv), lenv))
-                return xae_t18_match_rec_fields(tail(fields), val, nl, genv, np, closed)
+                return xae_t18_match_rec_fields(tail(fields), bv, mlen, nl, genv, np, closed)
         elif al_eq(mode, sym("req")):
             if (not al_truthy(pres)):
                 return None
@@ -613,20 +614,20 @@ def xae_t18_match_rec_fields(fields, val, lenv, genv, pcnt: int, closed: bool):
                 if (r1 is None):
                     return None
                 else:
-                    return xae_t18_match_rec_fields(tail(fields), val, tail(r1), genv, np, closed)
+                    return xae_t18_match_rec_fields(tail(fields), bv, mlen, tail(r1), genv, np, closed)
         elif al_eq(mode, sym("opt")):
             r1 = xae_match_pat(sub, (rv if al_truthy(pres) else None), lenv, genv)
             if (r1 is None):
                 return None
             else:
-                return xae_t18_match_rec_fields(tail(fields), val, tail(r1), genv, np, closed)
+                return xae_t18_match_rec_fields(tail(fields), bv, mlen, tail(r1), genv, np, closed)
         else:
             if al_truthy(pres):
                 nl = (lenv if al_eq(sub, sym("_")) else cons(cons(sub, rv), lenv))
-                return xae_t18_match_rec_fields(tail(fields), val, nl, genv, np, closed)
+                return xae_t18_match_rec_fields(tail(fields), bv, mlen, nl, genv, np, closed)
             else:
                 nl = cons(cons(xae_t18_dflt_tag, cons(sub, dflt)), lenv)
-                return xae_t18_match_rec_fields(tail(fields), val, nl, genv, np, closed)
+                return xae_t18_match_rec_fields(tail(fields), bv, mlen, nl, genv, np, closed)
 
 # Phase 1 match handler for `(record fpat ... [&open])`.
 def xae_t18_match_record(pat, val, lenv, genv):
@@ -635,7 +636,8 @@ def xae_t18_match_record(pat, val, lenv, genv):
     if (not al_truthy(xae_mapp(val))):
         return None
     else:
-        return xae_t18_match_rec_fields(al_at(rec, 1), val, lenv, genv, 0, al_at(rec, 0))
+        bv = (xae_nan_map_base(val) if al_truthy(xae_nan_map_p(val)) else val)
+        return xae_t18_match_rec_fields(al_at(rec, 1), bv, xae_map_len_val(val), lenv, genv, 0, al_at(rec, 0))
 
 # Phase 1 match handler for `(: p T)`.
 def xae_t18_match_type(pat, val, lenv, genv):

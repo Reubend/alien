@@ -6344,6 +6344,28 @@ pub fn xao_run_self_test_in(tmp_dir: Val) -> Val {
             print(concat("  [", (if bad_ver.is_none() { "PASS" } else { "FAIL" }), "] thread-last-verify-reject"));
             bad_ver.is_none()
         },
+        if al_truthy(&(xao_st_check_prog(
+                "equal-nontotal-depth-trap-preserved",
+                "(def f (a b) (if (equal a b) 1 1))\n",
+                vec![
+                    vec![
+                        sym("def"),
+                        sym("f"),
+                        vec![sym("a"), sym("b")],
+                        vec![sym("if"), vec![sym("equal"), sym("a"), sym("b")], 1, 1]
+                    ]
+                ],
+                laws
+            ))) {
+            xao_st_check_prog(
+                "eq-still-total-if-same",
+                "(def f (a b) (if (eq a b) 1 1))\n",
+                vec![vec![sym("def"), sym("f"), vec![sym("a"), sym("b")], 1]],
+                laws
+            )
+        } else {
+            None
+        },
         xao_st_test_t12(laws, tmp_dir),
         xao_st_test_t15(laws),
         xao_st_test_t18(laws),

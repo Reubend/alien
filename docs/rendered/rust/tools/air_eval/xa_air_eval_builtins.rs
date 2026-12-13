@@ -712,6 +712,33 @@ fn xaire_builtin_rt_alias(bname: String) -> Option<String> {
         "f32->f16-bits" => {
             "rt_b_f32_to_f16_bits"
         }
+        "u64->i64" => {
+            "rt_b_u64_to_i64"
+        }
+        "u64+" => {
+            "rt_b_u64_add"
+        }
+        "u64-" => {
+            "rt_b_u64_sub"
+        }
+        "u64*" => {
+            "rt_b_u64_mul"
+        }
+        "u64=" => {
+            "rt_b_u64_eq"
+        }
+        "u64<" => {
+            "rt_b_u64_lt"
+        }
+        "u64<=" => {
+            "rt_b_u64_le"
+        }
+        "u64>" => {
+            "rt_b_u64_gt"
+        }
+        "u64>=" => {
+            "rt_b_u64_ge"
+        }
         "reverse" => {
             "rt_b_reverse"
         }

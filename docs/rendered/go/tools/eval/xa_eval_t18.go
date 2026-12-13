@@ -569,8 +569,9 @@ func xaeT18CompoundTypeTest(ty any, rawTy any, val any, smap any, tpset any) boo
 			return nil
 		} else {
 			rec := xaeT15ParseRecord(ty)
-			ok, pcnt := xaeT18RectypeFieldsTest(alAt(rec, 1), val, smap, tpset, 0)
-			return (alTruthy(ok) && ((!(alTruthy(alAt(rec, 0)))) || (alLen(val) == pcnt)))
+			bv := func() any { if alTruthy(xaeNanMapP(val)) { return xaeNanMapBase(val) }; return val }()
+			ok, pcnt := xaeT18RectypeFieldsTest(alAt(rec, 1), bv, smap, tpset, 0)
+			return (alTruthy(ok) && ((!(alTruthy(alAt(rec, 0)))) || (xaeMapLenVal(val) == pcnt)))
 		}
 	} else if (alEqual(hs, "struct") && (n == 1) && symbolp(alHead(args))) {
 		return xaeT18TypeTestP(alHead(args), val, smap, tpset)
@@ -829,11 +830,11 @@ func xaeT18SmvTypeValidP(rawTy any, tbl any, fntps any) bool {
 	}
 }
 
-// Matches parsed record fields left-to-right in Phase 1, deferring absent defaults into `lenv`.
+// Matches parsed record fields left-to-right in Phase 1 against host map `bv` (total key count `mlen`), deferring absent defaults into `lenv`.
 // local
-func xaeT18MatchRecFields(fields any, val any, lenv any, genv any, pcnt int64, closed bool) any {
+func xaeT18MatchRecFields(fields any, bv any, mlen int64, lenv any, genv any, pcnt int64, closed bool) any {
 	if (fields == nil) {
-		if (alTruthy(closed) && (!(alLen(val) == pcnt))) {
+		if (alTruthy(closed) && (!(mlen == pcnt))) {
 			return nil
 		} else {
 			return alCons(true, lenv)
@@ -844,15 +845,15 @@ func xaeT18MatchRecFields(fields any, val any, lenv any, genv any, pcnt int64, c
 		mode := alAt(f, 2)
 		sub := alAt(f, 3)
 		dflt := alAt(f, 4)
-		rv := alGet(val, ksym)
-		pres := func() any { if alTruthy(rv) { return true }; return alHas(val, ksym) }()
+		rv := alGet(bv, ksym)
+		pres := func() any { if alTruthy(rv) { return true }; return alHas(bv, ksym) }()
 		np := func() any { if alTruthy(pres) { return alWrap((pcnt + 1)) }; return pcnt }()
 		if alEq(mode, alSym("pun")) {
 			if (!alTruthy(pres)) {
 				return nil
 			} else {
 				nl := func() any { if alEq(sub, alSym("_")) { return lenv }; return alCons(alCons(sub, rv), lenv) }()
-				return xaeT18MatchRecFields(alTail(fields), val, nl, genv, np, closed)
+				return xaeT18MatchRecFields(alTail(fields), bv, mlen, nl, genv, np, closed)
 			}
 		} else if alEq(mode, alSym("req")) {
 			if (!alTruthy(pres)) {
@@ -862,7 +863,7 @@ func xaeT18MatchRecFields(fields any, val any, lenv any, genv any, pcnt int64, c
 				if (r1 == nil) {
 					return nil
 				} else {
-					return xaeT18MatchRecFields(alTail(fields), val, alTail(r1), genv, np, closed)
+					return xaeT18MatchRecFields(alTail(fields), bv, mlen, alTail(r1), genv, np, closed)
 				}
 			}
 		} else if alEq(mode, alSym("opt")) {
@@ -870,15 +871,15 @@ func xaeT18MatchRecFields(fields any, val any, lenv any, genv any, pcnt int64, c
 			if (r1 == nil) {
 				return nil
 			} else {
-				return xaeT18MatchRecFields(alTail(fields), val, alTail(r1), genv, np, closed)
+				return xaeT18MatchRecFields(alTail(fields), bv, mlen, alTail(r1), genv, np, closed)
 			}
 		} else {
 			if alTruthy(pres) {
 				nl := func() any { if alEq(sub, alSym("_")) { return lenv }; return alCons(alCons(sub, rv), lenv) }()
-				return xaeT18MatchRecFields(alTail(fields), val, nl, genv, np, closed)
+				return xaeT18MatchRecFields(alTail(fields), bv, mlen, nl, genv, np, closed)
 			} else {
 				nl := alCons(alCons(xaeT18DfltTag, alCons(sub, dflt)), lenv)
-				return xaeT18MatchRecFields(alTail(fields), val, nl, genv, np, closed)
+				return xaeT18MatchRecFields(alTail(fields), bv, mlen, nl, genv, np, closed)
 			}
 		}
 	}
@@ -898,7 +899,8 @@ func xaeT18MatchRecord(pat any, val any, lenv any, genv any) any {
 	if (!alTruthy(xaeMapp(val))) {
 		return nil
 	} else {
-		return xaeT18MatchRecFields(alAt(rec, 1), val, lenv, genv, 0, alAt(rec, 0))
+		bv := func() any { if alTruthy(xaeNanMapP(val)) { return xaeNanMapBase(val) }; return val }()
+		return xaeT18MatchRecFields(alAt(rec, 1), bv, xaeMapLenVal(val), lenv, genv, 0, alAt(rec, 0))
 	}
 }
 

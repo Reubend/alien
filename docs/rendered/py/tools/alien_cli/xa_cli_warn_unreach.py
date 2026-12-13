@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 77 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 80 fns, 0 structs | 3 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -796,6 +796,18 @@ def xac_wu_push_letstar(bnds: list[list[Any]], body: list[list[Any]], env: XacSt
         else:
             return xac_wu_push_letstar(tail(bnds), body, env, stk)
 
+# Push executable bodies of `(case scrut ((d1 ...) body...) (else body...))` without walking datum lists.
+# local
+def xac_wu_push_case(cls: list[list[Any]], env: XacStrset, stk: list[list[Any]]) -> list[list[Any]]:
+    if (cls is None):
+        return stk
+    else:
+        cl = head(cls)
+        if (al_eq(al_at(cl, 0), sym("list")) and pairp(al_at(cl, 1))):
+            return xac_wu_push_case(tail(cls), env, xac_wu_push_nodes(tail(al_at(cl, 1)), env, 0, stk))
+        else:
+            return xac_wu_push_case(tail(cls), env, stk)
+
 # Dispatch one live (`qq == 0`) spanned `'list` node for unreachable-branch analysis.
 # local
 def xac_wu_step_list(nd: list[Any], src: str, env: XacStrset, info: list[Any], rest: list[list[Any]], ws: list[list[Any]]) -> list[Any]:
@@ -808,14 +820,20 @@ def xac_wu_step_list(nd: list[Any], src: str, env: XacStrset, info: list[Any], r
     if (al_equal(h, "quote") or
         al_equal(h, "type") or
         al_equal(h, "struct") or
+        al_equal(h, "defstruct") or
         al_equal(h, "data") or
+        al_equal(h, "newtype") or
         al_equal(h, "import") or
         al_equal(h, "export") or
         al_equal(h, "trait") or
+        al_equal(h, "extern-c") or
+        al_equal(h, "export-c") or
         (h in macs)):
         return [rest, ws]
     elif al_equal(h, "quasiquote"):
         return [xac_wu_push_nodes(args, env, 1, rest), ws]
+    elif (al_equal(h, "case") and pairp(args)):
+        return [xac_wu_push_case(tail(args), env, cons([head(args), env, 0], rest)), ws]
     elif al_equal(h, "cond"):
         return xac_wu_check_cond(args, None, src, env, rest, ws)
     elif (al_equal(h, "match") and pairp(args)):
@@ -1142,6 +1160,14 @@ def xac_wne_scan_pats(pats: list[list[Any]], c2a: dict[Any, Any], guarded: bool,
         else:
             return xac_wne_scan_pats(tail(pats), c2a, guarded, wild, refs, seen, rows_m)
 
+# True when spanned top-level arm pattern `pat` is bare `t` (an ADT match catch-all wildcard in Alien).
+# local
+def xac_wne_top_t_p(pat: list[Any]) -> bool:
+    return (
+        (al_eq(al_at(pat, 0), sym("sym")) or al_eq(al_at(pat, 0), sym("bsym"))) and
+        al_equal(string_downcase(al_at(pat, 1)), "t")
+    )
+
 # Scan match arms `(pat [:when g] body...)` returning `(vec has-catchall refs seen rows-m)`.
 # local
 def xac_wne_scan_arms(arms: list[list[Any]], c2a: dict[Any, Any], wild: bool, refs: dict[Any, Any], seen: dict[Any, Any], rows_m: dict[Any, Any]) -> list[Any]:
@@ -1153,8 +1179,13 @@ def xac_wne_scan_arms(arms: list[list[Any]], c2a: dict[Any, Any], wild: bool, re
             return xac_wne_scan_arms(tail(arms), c2a, wild, refs, seen, rows_m)
         else:
             elems = al_at(arm, 1)
-            st = xac_wne_scan_pats([head(elems)], c2a, xac_wne_guarded_p(elems), wild, refs, seen, rows_m)
-            return xac_wne_scan_arms(tail(arms), c2a, al_at(st, 0), al_at(st, 1), al_at(st, 2), al_at(st, 3))
+            guarded = xac_wne_guarded_p(elems)
+            pat0 = head(elems)
+            if ((not al_truthy(guarded)) and al_truthy(xac_wne_top_t_p(pat0))):
+                return [True, refs, seen, rows_m]
+            else:
+                st = xac_wne_scan_pats([pat0], c2a, guarded, wild, refs, seen, rows_m)
+                return xac_wne_scan_arms(tail(arms), c2a, al_at(st, 0), al_at(st, 1), al_at(st, 2), al_at(st, 3))
 
 # Return element at 0-based index `idx` of pattern row `row`, or nil.
 # local
@@ -1468,7 +1499,19 @@ def xac_wne_missing(ctors: list[list[Any]], seen: dict[Any, Any], rows_m: dict[A
         )
         return xac_wne_missing(tail(ctors), seen, rows_m, adt_m, c2a, (acc if al_truthy(cov) else cons(orig, acc)))
 
-# Walk spanned AST stack checking `(match ...)` forms for non-exhaustive ADT coverage (skipping quoted/macro bodies).
+# Push executable bodies of `(case scrut ((d1 ...) body...) ...)` onto the non-exhaustive walk stack without datum lists.
+# local
+def xac_wne_push_case(cls: list[list[Any]], stk: list[list[Any]]) -> list[list[Any]]:
+    if (cls is None):
+        return stk
+    else:
+        cl = head(cls)
+        if (al_eq(al_at(cl, 0), sym("list")) and pairp(al_at(cl, 1))):
+            return xac_wne_push_case(tail(cls), append(tail(al_at(cl, 1)), stk))
+        else:
+            return xac_wne_push_case(tail(cls), stk)
+
+# Walk spanned AST stack checking `(match ...)` forms for non-exhaustive ADT coverage (skipping quoted/decl/case datum bodies).
 # local
 def xac_wne_walk(stk: list[list[Any]], adt_m: dict[Any, Any], c2a: dict[Any, Any], ws: list[list[Any]]) -> list[list[Any]]:
     if (stk is None):
@@ -1482,8 +1525,22 @@ def xac_wne_walk(stk: list[list[Any]], adt_m: dict[Any, Any], c2a: dict[Any, Any
         else:
             elems = al_at(nd, 1)
             h = xac_wu_head(nd)
-            if (al_equal(h, "quote") or al_equal(h, "quasiquote") or al_equal(h, "defmacro")):
+            if (al_equal(h, "quote") or
+                al_equal(h, "quasiquote") or
+                al_equal(h, "defmacro") or
+                al_equal(h, "type") or
+                al_equal(h, "struct") or
+                al_equal(h, "defstruct") or
+                al_equal(h, "data") or
+                al_equal(h, "newtype") or
+                al_equal(h, "trait") or
+                al_equal(h, "import") or
+                al_equal(h, "export") or
+                al_equal(h, "extern-c") or
+                al_equal(h, "export-c")):
                 return xac_wne_walk(rest, adt_m, c2a, ws)
+            elif (al_equal(h, "case") and pairp(tail(elems))):
+                return xac_wne_walk(cons(head(tail(elems)), xac_wne_push_case(tail(tail(elems)), rest)), adt_m, c2a, ws)
             else:
                 ws1 = (
                     (

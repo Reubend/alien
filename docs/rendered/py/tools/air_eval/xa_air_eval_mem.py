@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 188 fns, 0 structs | 4 effectful]
+# [Alien pure view (python) | 189 fns, 0 structs | 4 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2786,6 +2786,71 @@ def xaire_packed_rt_spec(rname: str):
         case "rt_b_adler32_combine":
             return cons(3, adler32_combine)
         case _:
+            return xaire_packed_rt_spec_ext(rname)
+
+# Resolve u64 word-arithmetic, u8-vec blit/copy-str, and sha256-slice runtime entries to host builtins.
+# local
+def xaire_packed_rt_spec_ext(rname: str):
+    match rname:
+        case "rt_b_u8_vec_copy_str" | "rt_fbip_u8_vec_copy_str":
+            return cons(3, u8_vec_copy_str)
+        case "rt_b_u8_vec_copy_str_2d" | "rt_fbip_u8_vec_copy_str_2d":
+            return cons(5, u8_vec_copy_str_2d)
+        case "rt_b_u8_vec_blit_2d" | "rt_fbip_u8_vec_blit_2d":
+            return cons(8, u8_vec_blit_2d)
+        case "rt_b_bytes_sha256_slice":
+            return cons(4, bytes_sha256_slice)
+        case "rt_b_u64":
+            return cons(1, u64)
+        case "rt_b_u64_to_i64":
+            return cons(1, u64_to_i64)
+        case "rt_b_u64_not":
+            return cons(1, u64_not)
+        case "rt_b_u64_bswap":
+            return cons(1, u64_bswap)
+        case "rt_b_u64_add":
+            return cons(2, u64_plus_)
+        case "rt_b_u64_sub":
+            return cons(2, u64_)
+        case "rt_b_u64_mul":
+            return cons(2, u64_star_)
+        case "rt_b_u64_mulhi":
+            return cons(2, u64_mulhi)
+        case "rt_b_u64_div":
+            return cons(2, u64_div)
+        case "rt_b_u64_rem":
+            return cons(2, u64_rem)
+        case "rt_b_u64_add_carry":
+            return cons(2, u64_add_carry)
+        case "rt_b_u64_sub_borrow":
+            return cons(2, u64_sub_borrow)
+        case "rt_b_u64_and":
+            return cons(2, u64_and)
+        case "rt_b_u64_or":
+            return cons(2, u64_or)
+        case "rt_b_u64_xor":
+            return cons(2, u64_xor)
+        case "rt_b_u64_shl":
+            return cons(2, u64_shl)
+        case "rt_b_u64_shr":
+            return cons(2, u64_shr)
+        case "rt_b_u64_sar":
+            return cons(2, u64_sar)
+        case "rt_b_u64_rotl":
+            return cons(2, u64_rotl)
+        case "rt_b_u64_rotr":
+            return cons(2, u64_rotr)
+        case "rt_b_u64_eq":
+            return cons(2, u64_eq_)
+        case "rt_b_u64_lt":
+            return cons(2, u64_lt_)
+        case "rt_b_u64_le":
+            return cons(2, u64_lt__eq_)
+        case "rt_b_u64_gt":
+            return cons(2, u64_gt_)
+        case "rt_b_u64_ge":
+            return cons(2, u64_gt__eq_)
+        case _:
             return None
 
 # Check arena liveness before reifying a tag-1 heap cell or boxed lane from AIR-L memory.
@@ -2901,7 +2966,7 @@ def xaire_packed_apply(rname: str, f, args: XaaeAnyList, astk: XaaeArenaStack, m
         kind = ("bounds" if (al_equal(msg, "Index out of bounds") or
             (stringp(msg) and
                 (al_len(msg) >= 24) and
-                al_equal(al_sub(msg, 0, 24), "Vector size out of range"))) else ("pair" if al_equal(msg, "Expected pair") else "type"))
+                al_equal(al_sub(msg, 0, 24), "Vector size out of range"))) else ("pair" if al_equal(msg, "Expected pair") else ("div0" if al_equal(msg, "Division by zero") else "type")))
         bits_op = (al_equal(rname, "rt_b_f64_to_bits") or al_equal(rname, "rt_b_bits_to_f64"))
         strbuf_op = (
             bits_op

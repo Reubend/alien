@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 107 fns, 0 structs | 5 effectful]
+// [Alien pure view (ts) | 108 fns, 0 structs | 6 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1378,6 +1378,28 @@ function xaeT12eAllMapD(m: unknown, ks: unknown, kf: unknown, vf: unknown, genv:
   }
 }
 
+/** Tail-recursive `(key . val)` pair refinement loop for wrapped nan-map entries. */
+// local
+/** @caps (!io !fs !net !exec !actors !jit !try) */
+function xaeT12eAllPairsD(ps: unknown, kf: unknown, vf: unknown, genv: unknown, d: bigint): unknown {
+  if ((!pairp(ps))) {
+    return [true, genv];
+  } else {
+    const p = head(ps);
+    const [kok, ng1] = ((kf === null) ? [true, genv] : xaeApplyTailD(kf, [head(p)], genv, d));
+    if ((!al_truthy(xaeSingle(kok)))) {
+      return [null, ng1];
+    } else {
+      const [vok, ng2] = ((vf === null) ? [true, ng1] : xaeApplyTailD(vf, [tail(p)], ng1, d));
+      if ((!al_truthy(xaeSingle(vok)))) {
+        return [null, ng2];
+      } else {
+        return xaeT12eAllPairsD(tail(ps), kf, vf, ng2, d);
+      }
+    }
+  }
+}
+
 /** Evaluates internal `(__xae_b_ref_all kind container key-fn val-fn)` shadow-proof element checks. */
 /** @caps (!io !fs !net !exec !actors !jit !try) */
 export function xaeT12eEvalRefAllD(args: unknown, lenv: unknown, genv: unknown, d: bigint): unknown {
@@ -1390,7 +1412,8 @@ export function xaeT12eEvalRefAllD(args: unknown, lenv: unknown, genv: unknown, 
     return xaeT12eAllListD(ctr, vf, ng, d);
   } else if (al_eq(kind, sym("vec"))) {
     if (al_truthy(xaeVecp(ctr))) {
-      return xaeT12eAllVecD(ctr, vf, 0n, al_len(ctr), ng, d);
+      const u = xaeVecUnwrap(ctr);
+      return xaeT12eAllVecD(u, vf, 0n, al_len(u), ng, d);
     } else {
       return [true, ng];
     }
@@ -1401,7 +1424,15 @@ export function xaeT12eEvalRefAllD(args: unknown, lenv: unknown, genv: unknown, 
       return [true, ng];
     }
   } else if (al_eq(kind, sym("map"))) {
-    if (al_truthy(xaeMapp(ctr))) {
+    if (al_truthy(xaeNanMapP(ctr))) {
+      const bm = xaeNanMapBase(ctr);
+      const [bok, ng1] = xaeT12eAllMapD(bm, mapKeys(bm), kf, vf, ng, d);
+      if (al_truthy(bok)) {
+        return xaeT12eAllPairsD(xaeNanMapEntries(ctr), kf, vf, ng1, d);
+      } else {
+        return [null, ng1];
+      }
+    } else if (al_truthy(xaeMapp(ctr))) {
       return xaeT12eAllMapD(ctr, mapKeys(ctr), kf, vf, ng, d);
     } else {
       return [true, ng];

@@ -1119,10 +1119,7 @@ def xao_total_expr_ctx_p(expr, shadow, int_vars, tctx):
             alen = xao_proper_list_len(args)
             if al_truthy(xao_total_pred1_op_p(op)):
                 return (xao_total_expr_list_ctx_p(args, shadow, int_vars, tctx) if al_num_eq(alen, 1) else None)
-            elif (al_eq(op, sym("eq")) or
-                al_eq(op, sym("equal")) or
-                al_eq(op, sym("cons")) or
-                al_eq(op, sym("append"))):
+            elif (al_eq(op, sym("eq")) or al_eq(op, sym("cons")) or al_eq(op, sym("append"))):
                 return (xao_total_expr_list_ctx_p(args, shadow, int_vars, tctx) if al_num_eq(alen, 2) else None)
             elif al_eq(op, sym("reverse")):
                 return (xao_total_expr_list_ctx_p(args, shadow, int_vars, tctx) if al_num_eq(alen, 1) else None)

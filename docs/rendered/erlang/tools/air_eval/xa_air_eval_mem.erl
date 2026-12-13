@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 188 fns, 0 structs | 4 effectful]
+% [Alien pure view (erlang) | 189 fns, 0 structs | 4 effectful]
 -module(alien_mod).
 -export([xaire_hp_init/0, xaire_tc_init/0, xaire_val_to_word64/1, xaire_word64_to_val/1, xaire_fix_word_to_val/1, xaire_word_as_u64/1, xaire_word_as_val/1, xaire_read_byte/2, xaire_write_byte/3, xaire_read_bytes_le_loop/5, xaire_write_bytes_le_loop/5, xaire_mem_load/3, xaire_mem_store/4, xaire_mem_store_safe/5, xaire_check_addr_live/3, xaire_base_addr/3, xaire_memcpy_words_loop/5, xaire_zero_mem_loop/4, xaire_memcpy_words_rev_loop/4, xaire_memcpy_loop/5, xaire_memcpy_rev_loop/4, xaire_memcpy/4, xaire_memset_loop/5, xaire_ok/1, xaire_err/1, xaire_err_p/1, xaire_parse_map_loop/3, xaire_safe_parse_lisp/1, xaire_scalar_type_p/1, xaire_vec_elem_p/1, xaire_parse_type/1, xaire_fact_valid_str_p/1, xaire_parse_fact/1, xaire_parse_len_lin/1, xaire_parse_len_lin_terms/2, xaire_parse_facts_loop/2, xaire_parse_param/1, xaire_parse_params_loop/2, xaire_parse_rets_loop/2, xaire_hex_imm_p/1, xaire_scan_digits/3, xaire_fl_lit_valid_p/1, xaire_parse_f64_str/1, xaire_parse_f_operand/1, xaire_parse_simple_op/1, xaire_parse_blk_ref_args/2, xaire_parse_blk_ref/1, xaire_parse_operand/1, xaire_parse_op_list/2, xaire_op_takes_type0_p/1, xaire_op_takes_sym0_p/1, xaire_type_form_p/1, xaire_parse_type_arg0/1, xaire_parse_sym_arg0/1, xaire_parse_kind_arg0/1, xaire_parse_fact_arg/1, xaire_parse_sw_key/1, xaire_sw_key_tag_list_p/1, xaire_parse_sw_key_group/3, xaire_parse_sw_arm/1, xaire_parse_sw_arms/2, xaire_all_sw_arms_p/1, xaire_grouped_sw_arms_p/1, xaire_default_clause_p/1, xaire_op_tag_hd_p/1, xaire_parse_hcase_flat/2, xaire_parse_hcase_tail/1, xaire_parse_typed0_rest/2, xaire_parse_sym0_rest/2, xaire_parse_op_args/2, xaire_clause_head_p/1, xaire_split_tail_clauses/2, xaire_parse_clauses/4, xaire_parse_dst_spec/1, xaire_parse_dsts_loop/2, xaire_single_typed_dst_p/1, xaire_parse_dsts/1, xaire_parse_inst/1, xaire_split_switch_flat/2, xaire_parse_term/1, xaire_parse_blk_body/2, xaire_parse_block/1, xaire_reg_params_types/2, xaire_reg_dsts_types/4, xaire_reg_insts_types/4, xaire_parse_blocks_loop/4, xaire_parse_func/1, xaire_byte_int_p/1, xaire_byte_list_ok_p/1, xaire_byte_vec_to_list/4, xaire_extract_byte_list/1, xaire_byte_list_to_str_loop/2, xaire_str_to_cbytes_loop/4, xaire_resolve_data_val/2, xaire_parse_mod_items/4, xaire_parse_module/1, xaire_req_int/2, xaire_req_f64/2, xaire_op_val_type/2, xaire_check_params_facts/5, xaire_bind_params_loop/7, xaire_jump_to_blk/4, xaire_drop_catches_for_frame/2, xaire_unwind_arenas_to/3, xaire_str_hash56_loop/4, xaire_str_hash56/1, xaire_boxed_f64_binop/4, xaire_boxed_f64_cmp/3, xaire_rt_fold_base/1, xaire_rt_num_binop/5, xaire_rt_num_cmp/4, xaire_check_str_range/5, xaire_href_totb/2, xaire_href_vec_to_list/5, xaire_rt_unbox_f64/3, xaire_req_fixnum/3, xaire_rt_string_find/2, xaire_clamp_str_idx/2, xaire_rt_nth_loop/4, xaire_rt_reverse_loop/4, xaire_rt_f64_to_int/2, xaire_packed_rt_spec/1, xaire_packed_deref/4, xaire_packed_list/5, xaire_packed_args/5, xaire_packed_apply/5, xaire_call_packed_rt/4, xaire_byte_op/1, xaire_byte_xxh/5, xaire_byte_concat/4, xaire_byte_indexed/7, xaire_call_byte_op/3, xaire_deref_live_href/3, xaire_rt_pair_p/1, xaire_rt_string_eq_at/3, xaire_rt_join_loop/7, xaire_rt_string_join/4, xaire_rt_sequence/5, xaire_rt_type_name/2, xaire_rt_pair_field/4, xaire_rt_accessor/4, xaire_rt_list_search/5, xaire_rt_append_prefix/2, xaire_rt_append_loop/6, xaire_rt_map_op/6, xaire_rt_map_pairs/6, xaire_fmt_fn_sentinel/1, xaire_fmt_raw_tag/1, xaire_href_opaque_sexp/3, xaire_reify_collect_spine/5, xaire_reify_sexp_loop/7, xaire_reify_sexp_val/4, xaire_collect_reified_pair/2, xaire_reify_proper_list_p/1, xaire_format_sexp_loop/2, xaire_format_sexp_reified/1, xaire_fresh_raw_prefix/2, xaire_str_replace_loop/5, xaire_apply_raw_subs/2, xaire_subst_raw_loop/6, xaire_format_program_reified/2, xaire_rt_text_op/6, xaire_rt_fx/3, xaire_rt_fx_name/1]).
 -export_type([xaae_state/0]).
@@ -3260,6 +3260,43 @@ xaire_packed_rt_spec(Rname) ->
         "rt_b_crc32_ieee_u8_vec" -> al_cons(4, 'crc32-ieee-u8-vec');
         "rt_b_adler32_update" -> al_cons(4, 'adler32-update');
         "rt_b_adler32_combine" -> al_cons(3, 'adler32-combine');
+        _ -> xaire_packed_rt_spec_ext(Rname)
+    end.
+
+%% Resolve u64 word-arithmetic, u8-vec blit/copy-str, and sha256-slice runtime entries to host builtins.
+% local
+% -spec xaire_packed_rt_spec_ext(string()) -> any().
+xaire_packed_rt_spec_ext(Rname) ->
+    case Rname of
+        AlCase_1 when AlCase_1 =:= "rt_b_u8_vec_copy_str"; AlCase_1 =:= "rt_fbip_u8_vec_copy_str" -> al_cons(3, 'u8-vec-copy-str');
+        AlCase_2 when AlCase_2 =:= "rt_b_u8_vec_copy_str_2d"; AlCase_2 =:= "rt_fbip_u8_vec_copy_str_2d" -> al_cons(5, 'u8-vec-copy-str-2d');
+        AlCase_3 when AlCase_3 =:= "rt_b_u8_vec_blit_2d"; AlCase_3 =:= "rt_fbip_u8_vec_blit_2d" -> al_cons(8, 'u8-vec-blit-2d');
+        "rt_b_bytes_sha256_slice" -> al_cons(4, 'bytes-sha256-slice');
+        "rt_b_u64" -> al_cons(1, u64);
+        "rt_b_u64_to_i64" -> al_cons(1, 'u64->i64');
+        "rt_b_u64_not" -> al_cons(1, 'u64-not');
+        "rt_b_u64_bswap" -> al_cons(1, 'u64-bswap');
+        "rt_b_u64_add" -> al_cons(2, 'u64+');
+        "rt_b_u64_sub" -> al_cons(2, 'u64-');
+        "rt_b_u64_mul" -> al_cons(2, 'u64*');
+        "rt_b_u64_mulhi" -> al_cons(2, 'u64-mulhi');
+        "rt_b_u64_div" -> al_cons(2, 'u64-div');
+        "rt_b_u64_rem" -> al_cons(2, 'u64-rem');
+        "rt_b_u64_add_carry" -> al_cons(2, 'u64-add-carry');
+        "rt_b_u64_sub_borrow" -> al_cons(2, 'u64-sub-borrow');
+        "rt_b_u64_and" -> al_cons(2, 'u64-and');
+        "rt_b_u64_or" -> al_cons(2, 'u64-or');
+        "rt_b_u64_xor" -> al_cons(2, 'u64-xor');
+        "rt_b_u64_shl" -> al_cons(2, 'u64-shl');
+        "rt_b_u64_shr" -> al_cons(2, 'u64-shr');
+        "rt_b_u64_sar" -> al_cons(2, 'u64-sar');
+        "rt_b_u64_rotl" -> al_cons(2, 'u64-rotl');
+        "rt_b_u64_rotr" -> al_cons(2, 'u64-rotr');
+        "rt_b_u64_eq" -> al_cons(2, 'u64=');
+        "rt_b_u64_lt" -> al_cons(2, 'u64<');
+        "rt_b_u64_le" -> al_cons(2, 'u64<=');
+        "rt_b_u64_gt" -> al_cons(2, 'u64>');
+        "rt_b_u64_ge" -> al_cons(2, 'u64>=');
         _ -> nil
     end.
 
@@ -3376,7 +3413,10 @@ xaire_packed_apply(Rname, F, Args, Astk, Mem) ->
                 true -> "bounds";
                 false -> case (Msg =:= "Expected pair") of
                     true -> "pair";
-                    false -> "type"
+                    false -> case (Msg =:= "Division by zero") of
+                        true -> "div0";
+                        false -> "type"
+                    end
                 end
             end,
             BitsOp = ((Rname =:= "rt_b_f64_to_bits") orelse (Rname =:= "rt_b_bits_to_f64")),

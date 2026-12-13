@@ -790,19 +790,44 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
             }()
           )
         );
-      } else if (al_equal(xar_case_k, "rt_i64_to_val")) {
+      } else if (al_equal(xar_case_k, "rt_i64_to_val") || al_equal(xar_case_k, "rt_w1d_i64_to_val")) {
         return xaire_req_arity(
           int64_t{1},
-          "rt_i64_to_val",
+          rname,
           vals,
           [&]() -> AlVal {
             const auto iv = xaire_unwrap_int(al_nth(int64_t{0}, vals));
             if (al_is_int(iv)) {
               return al_values(true, al_list(al_if(al_truthy(xaire_fixnum_p(iv)), [&]() { return iv; }, [&]() { return xaire_wrap_arena(iv, astk); })));
             } else {
-              return xaire_trap("type", "rt_i64_to_val expects i64");
+              return xaire_trap("type", al_cat(rname, " expects i64"));
             }
           }()
+        );
+      } else if (al_equal(xar_case_k, "rt_u64_to_val") || al_equal(xar_case_k, "rt_w1d_u64_to_val")) {
+        return xaire_req_arity(
+          int64_t{1},
+          rname,
+          vals,
+          [&]() -> AlVal {
+            const auto iv = xaire_unwrap_int(al_nth(int64_t{0}, vals));
+            if (al_is_int(iv)) {
+              const auto u = xaire_uwrap(iv, int64_t{64});
+              return al_values(true, al_list(al_if(al_truthy(xaire_fixnum_p(u)), [&]() { return u; }, [&]() { return xaire_wrap_arena(u, astk); })));
+            } else {
+              return xaire_trap("type", al_cat(rname, " expects i64"));
+            }
+          }()
+        );
+      } else if (al_equal(xar_case_k, "rt_w1d_val_to_low_u64")) {
+        return xaire_req_arity(
+          int64_t{1},
+          "rt_w1d_val_to_low_u64",
+          vals,
+          xaire_ok_star_(
+            (dv(xaire_deref_mem(al_nth(int64_t{0}, vals), dgen, mem)))(),
+            al_if((al_is_int(dv) && (!al_is_f64(dv))), [&]() { return al_values(true, al_list(xaire_mk_i64(xaire_i64_wrap(dv)))); }, [&]() { return xaire_trap("type", "Expected integer"); })
+          )
         );
       } else if (al_equal(xar_case_k, "rt_w1d_in_nursery") || al_equal(xar_case_k, "rt_w1d_strbuf_writable") || al_equal(xar_case_k, "rt_w1d_vec_writable")) {
         return xaire_req_arity(

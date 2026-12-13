@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 77 fns, 0 structs | 3 effectful]
+// [Alien pure view (ts) | 80 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -906,6 +906,21 @@ function xacWuPushLetstar(bnds: readonly (readonly unknown[])[], body: readonly 
   }
 }
 
+/** Push executable bodies of `(case scrut ((d1 ...) body...) (else body...))` without walking datum lists. */
+// local
+function xacWuPushCase(cls: readonly (readonly unknown[])[], env: XacStrset, stk: readonly (readonly unknown[])[]): readonly (readonly unknown[])[] {
+  if ((cls === null)) {
+    return stk;
+  } else {
+    const cl = head(cls);
+    if ((al_eq(al_at(cl, 0n), sym("list")) && pairp(al_at(cl, 1n)))) {
+      return xacWuPushCase(tail(cls), env, xacWuPushNodes(tail(al_at(cl, 1n)), env, 0n, stk));
+    } else {
+      return xacWuPushCase(tail(cls), env, stk);
+    }
+  }
+}
+
 /** Dispatch one live (`qq == 0`) spanned `'list` node for unreachable-branch analysis. */
 // local
 function xacWuStepList(nd: readonly unknown[], src: string, env: XacStrset, info: readonly unknown[], rest: readonly (readonly unknown[])[], ws: readonly (readonly unknown[])[]): readonly unknown[] {
@@ -918,14 +933,20 @@ function xacWuStepList(nd: readonly unknown[], src: string, env: XacStrset, info
   if ((al_equal(h, "quote") ||
     al_equal(h, "type") ||
     al_equal(h, "struct") ||
+    al_equal(h, "defstruct") ||
     al_equal(h, "data") ||
+    al_equal(h, "newtype") ||
     al_equal(h, "import") ||
     al_equal(h, "export") ||
     al_equal(h, "trait") ||
+    al_equal(h, "extern-c") ||
+    al_equal(h, "export-c") ||
     macs.has(h))) {
     return [rest, ws];
   } else if (al_equal(h, "quasiquote")) {
     return [xacWuPushNodes(args, env, 1n, rest), ws];
+  } else if ((al_equal(h, "case") && pairp(args))) {
+    return [xacWuPushCase(tail(args), env, cons([head(args), env, 0n], rest)), ws];
   } else if (al_equal(h, "cond")) {
     return xacWuCheckCond(args, null, src, env, rest, ws);
   } else if ((al_equal(h, "match") && pairp(args))) {
@@ -1298,6 +1319,15 @@ function xacWneScanPats(pats: readonly (readonly unknown[])[], c2a: ReadonlyMap<
   }
 }
 
+/** True when spanned top-level arm pattern `pat` is bare `t` (an ADT match catch-all wildcard in Alien). */
+// local
+function xacWneTopTP(pat: readonly unknown[]): boolean {
+  return (
+    (al_eq(al_at(pat, 0n), sym("sym")) || al_eq(al_at(pat, 0n), sym("bsym"))) &&
+    al_equal(stringDowncase(al_at(pat, 1n)), "t")
+  );
+}
+
 /** Scan match arms `(pat [:when g] body...)` returning `(vec has-catchall refs seen rows-m)`. */
 // local
 function xacWneScanArms(arms: readonly (readonly unknown[])[], c2a: ReadonlyMap<unknown, unknown>, wild: boolean, refs: ReadonlyMap<unknown, unknown>, seen: ReadonlyMap<unknown, unknown>, rowsM: ReadonlyMap<unknown, unknown>): readonly unknown[] {
@@ -1309,8 +1339,14 @@ function xacWneScanArms(arms: readonly (readonly unknown[])[], c2a: ReadonlyMap<
       return xacWneScanArms(tail(arms), c2a, wild, refs, seen, rowsM);
     } else {
       const elems = al_at(arm, 1n);
-      const st = xacWneScanPats([head(elems)], c2a, xacWneGuardedP(elems), wild, refs, seen, rowsM);
-      return xacWneScanArms(tail(arms), c2a, al_at(st, 0n), al_at(st, 1n), al_at(st, 2n), al_at(st, 3n));
+      const guarded = xacWneGuardedP(elems);
+      const pat0 = head(elems);
+      if (((!al_truthy(guarded)) && al_truthy(xacWneTopTP(pat0)))) {
+        return [true, refs, seen, rowsM];
+      } else {
+        const st = xacWneScanPats([pat0], c2a, guarded, wild, refs, seen, rowsM);
+        return xacWneScanArms(tail(arms), c2a, al_at(st, 0n), al_at(st, 1n), al_at(st, 2n), al_at(st, 3n));
+      }
     }
   }
 }
@@ -1681,7 +1717,22 @@ function xacWneMissing(ctors: readonly (readonly unknown[])[], seen: ReadonlyMap
   }
 }
 
-/** Walk spanned AST stack checking `(match ...)` forms for non-exhaustive ADT coverage (skipping quoted/macro bodies). */
+/** Push executable bodies of `(case scrut ((d1 ...) body...) ...)` onto the non-exhaustive walk stack without datum lists. */
+// local
+function xacWnePushCase(cls: readonly (readonly unknown[])[], stk: readonly (readonly unknown[])[]): readonly (readonly unknown[])[] {
+  if ((cls === null)) {
+    return stk;
+  } else {
+    const cl = head(cls);
+    if ((al_eq(al_at(cl, 0n), sym("list")) && pairp(al_at(cl, 1n)))) {
+      return xacWnePushCase(tail(cls), append(tail(al_at(cl, 1n)), stk));
+    } else {
+      return xacWnePushCase(tail(cls), stk);
+    }
+  }
+}
+
+/** Walk spanned AST stack checking `(match ...)` forms for non-exhaustive ADT coverage (skipping quoted/decl/case datum bodies). */
 // local
 function xacWneWalk(stk: readonly (readonly unknown[])[], adtM: ReadonlyMap<unknown, unknown>, c2a: ReadonlyMap<unknown, unknown>, ws: readonly (readonly unknown[])[]): readonly (readonly unknown[])[] {
   if ((stk === null)) {
@@ -1695,8 +1746,22 @@ function xacWneWalk(stk: readonly (readonly unknown[])[], adtM: ReadonlyMap<unkn
     } else {
       const elems = al_at(nd, 1n);
       const h = xacWuHead(nd);
-      if ((al_equal(h, "quote") || al_equal(h, "quasiquote") || al_equal(h, "defmacro"))) {
+      if ((al_equal(h, "quote") ||
+        al_equal(h, "quasiquote") ||
+        al_equal(h, "defmacro") ||
+        al_equal(h, "type") ||
+        al_equal(h, "struct") ||
+        al_equal(h, "defstruct") ||
+        al_equal(h, "data") ||
+        al_equal(h, "newtype") ||
+        al_equal(h, "trait") ||
+        al_equal(h, "import") ||
+        al_equal(h, "export") ||
+        al_equal(h, "extern-c") ||
+        al_equal(h, "export-c"))) {
         return xacWneWalk(rest, adtM, c2a, ws);
+      } else if ((al_equal(h, "case") && pairp(tail(elems)))) {
+        return xacWneWalk(cons(head(tail(elems)), xacWnePushCase(tail(tail(elems)), rest)), adtM, c2a, ws);
       } else {
         const ws1 = (
           (al_equal(h, "match") && pairp(tail(elems)) && pairp(tail(tail(elems))))

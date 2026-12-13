@@ -1071,7 +1071,7 @@ xao_total_expr_ctx_p(Expr, Shadow, IntVars, Tctx) ->
                                         xao_total_expr_list_ctx_p(Args, Shadow, IntVars, Tctx);
                                     false -> nil
                                 end;
-                                false -> case ((Op =:= eq) orelse (Op =:= equal) orelse (Op =:= cons) orelse (Op =:= append)) of
+                                false -> case ((Op =:= eq) orelse (Op =:= cons) orelse (Op =:= append)) of
                                     true -> case (Alen_1 =:= 2) of
                                         true ->
                                             xao_total_expr_list_ctx_p(Args, Shadow, IntVars, Tctx);

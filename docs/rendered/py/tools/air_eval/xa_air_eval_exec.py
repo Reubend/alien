@@ -193,17 +193,44 @@ def xaire_call_rt(rname: str, vals: XaaeAnyList, st: XaaeState):
         )
     ) if al_equal(__xar_k, "rt_val_to_i64") or al_equal(__xar_k, "rt_val_to_raw_i64") else (xaire_req_arity(
         1,
-        "rt_i64_to_val",
+        rname,
         vals,
         (
             lambda iv:
                 (
                     (True, [(iv if al_truthy(xaire_fixnum_p(iv)) else xaire_wrap_arena(iv, astk))])
                     if numberp(iv)
-                    else xaire_trap("type", "rt_i64_to_val expects i64")
+                    else xaire_trap("type", (rname + " expects i64"))
                 )
         )(xaire_unwrap_int(nth(0, vals)))
-    ) if al_equal(__xar_k, "rt_i64_to_val") else (xaire_req_arity(1, rname, vals, (True, [xaire_mk_i64(0)])) if al_equal(__xar_k, "rt_w1d_in_nursery") or al_equal(__xar_k, "rt_w1d_strbuf_writable") or al_equal(__xar_k, "rt_w1d_vec_writable") else (xaire_req_arity(
+    ) if al_equal(__xar_k, "rt_i64_to_val") or al_equal(__xar_k, "rt_w1d_i64_to_val") else (xaire_req_arity(
+        1,
+        rname,
+        vals,
+        (
+            lambda iv:
+                (
+                    (
+                        lambda u:
+                            (True, [(u if al_truthy(xaire_fixnum_p(u)) else xaire_wrap_arena(u, astk))])
+                    )(xaire_uwrap(iv, 64))
+                    if numberp(iv)
+                    else xaire_trap("type", (rname + " expects i64"))
+                )
+        )(xaire_unwrap_int(nth(0, vals)))
+    ) if al_equal(__xar_k, "rt_u64_to_val") or al_equal(__xar_k, "rt_w1d_u64_to_val") else (xaire_req_arity(
+        1,
+        "rt_w1d_val_to_low_u64",
+        vals,
+        xaire_ok_star_(
+            (dv(xaire_deref_mem(nth(0, vals), dgen, mem)))(),
+            (
+                (True, [xaire_mk_i64(xaire_i64_wrap(dv))])
+                if (numberp(dv) and (not f64p(dv)))
+                else xaire_trap("type", "Expected integer")
+            )
+        )
+    ) if al_equal(__xar_k, "rt_w1d_val_to_low_u64") else (xaire_req_arity(1, rname, vals, (True, [xaire_mk_i64(0)])) if al_equal(__xar_k, "rt_w1d_in_nursery") or al_equal(__xar_k, "rt_w1d_strbuf_writable") or al_equal(__xar_k, "rt_w1d_vec_writable") else (xaire_req_arity(
         2,
         rname,
         vals,
@@ -233,7 +260,7 @@ def xaire_call_rt(rname: str, vals: XaaeAnyList, st: XaaeState):
                     (True, [(True if al_truthy(res) else None)])
             )((lambda __xar_k_2: (al_bool((fa < fb)) if al_equal(__xar_k_2, "rt_b_f64_lt") else (al_bool((fa > fb)) if al_equal(__xar_k_2, "rt_b_f64_gt") else al_bool(al_num_eq(fa, fb)))))(rname))
         )
-    ) if al_equal(__xar_k, "rt_b_f64_lt") or al_equal(__xar_k, "rt_b_f64_gt") or al_equal(__xar_k, "rt_b_f64_eq") else xaire_call_rt_num_str(rname, vals, st))))))))))))))))))))))(rname))
+    ) if al_equal(__xar_k, "rt_b_f64_lt") or al_equal(__xar_k, "rt_b_f64_gt") or al_equal(__xar_k, "rt_b_f64_eq") else xaire_call_rt_num_str(rname, vals, st))))))))))))))))))))))))(rname))
 
 # Runtime routines for generic arithmetic/comparison, equality, vectors and string access,
 # falling through to `xaire-call-rt-conv` for unmatched names.

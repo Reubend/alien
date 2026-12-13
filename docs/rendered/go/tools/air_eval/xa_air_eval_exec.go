@@ -418,19 +418,44 @@ func xaireCallRt(rname string, vals XaaeAnyList, st XaaeState) any {
 						}(),
 					),
 				)
-			case "rt_i64_to_val":
+			case "rt_i64_to_val", "rt_w1d_i64_to_val":
 				return xaireReqArity(
 					1,
-					"rt_i64_to_val",
+					rname,
 					vals,
 					func() any {
 						iv := xaireUnwrapInt(nth(0, vals))
 						if numberp(iv) {
 							return alValues(true, []any{func() any { if alTruthy(xaireFixnumP(iv)) { return iv }; return xaireWrapArena(iv, astk) }()})
 						} else {
-							return xaireTrap("type", "rt_i64_to_val expects i64")
+							return xaireTrap("type", alCat(rname, " expects i64"))
 						}
 					}(),
+				)
+			case "rt_u64_to_val", "rt_w1d_u64_to_val":
+				return xaireReqArity(
+					1,
+					rname,
+					vals,
+					func() any {
+						iv := xaireUnwrapInt(nth(0, vals))
+						if numberp(iv) {
+							u := xaireUwrap(iv, 64)
+							return alValues(true, []any{func() any { if alTruthy(xaireFixnumP(u)) { return u }; return xaireWrapArena(u, astk) }()})
+						} else {
+							return xaireTrap("type", alCat(rname, " expects i64"))
+						}
+					}(),
+				)
+			case "rt_w1d_val_to_low_u64":
+				return xaireReqArity(
+					1,
+					"rt_w1d_val_to_low_u64",
+					vals,
+					xaireOkStar(
+						(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+						func() any { if (numberp(dv) && (!f64p(dv))) { return alValues(true, []any{xaireMkI64(xaireI64Wrap(dv))}) }; return xaireTrap("type", "Expected integer") }(),
+					),
 				)
 			case "rt_w1d_in_nursery", "rt_w1d_strbuf_writable", "rt_w1d_vec_writable":
 				return xaireReqArity(1, rname, vals, alValues(true, []any{xaireMkI64(0)}))

@@ -716,6 +716,33 @@ private fun xaireBuiltinRtAlias(bname: String): String? {
         "f32->f16-bits" -> {
             return "rt_b_f32_to_f16_bits"
         }
+        "u64->i64" -> {
+            return "rt_b_u64_to_i64"
+        }
+        "u64+" -> {
+            return "rt_b_u64_add"
+        }
+        "u64-" -> {
+            return "rt_b_u64_sub"
+        }
+        "u64*" -> {
+            return "rt_b_u64_mul"
+        }
+        "u64=" -> {
+            return "rt_b_u64_eq"
+        }
+        "u64<" -> {
+            return "rt_b_u64_lt"
+        }
+        "u64<=" -> {
+            return "rt_b_u64_le"
+        }
+        "u64>" -> {
+            return "rt_b_u64_gt"
+        }
+        "u64>=" -> {
+            return "rt_b_u64_ge"
+        }
         "reverse" -> {
             return "rt_b_reverse"
         }

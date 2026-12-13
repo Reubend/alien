@@ -184,19 +184,44 @@ func xaireCallRt(_ rname: String, _ vals: XaaeAnyList, _ st: XaaeState) -> Any? 
                         }())
                     )
                 )
-            case "rt_i64_to_val":
+            case "rt_i64_to_val", "rt_w1d_i64_to_val":
                 return xaireReqArity(
                     1,
-                    "rt_i64_to_val",
+                    rname,
                     vals,
                     ({
                         let iv = xaireUnwrapInt(nth(0, vals))
                         if numberp(iv) {
                             return (true, [(xaireFixnumP(iv) != nil ? iv : xaireWrapArena(iv, astk))])
                         } else {
-                            return xaireTrap("type", "rt_i64_to_val expects i64")
+                            return xaireTrap("type", rname + " expects i64")
                         }
                     }())
+                )
+            case "rt_u64_to_val", "rt_w1d_u64_to_val":
+                return xaireReqArity(
+                    1,
+                    rname,
+                    vals,
+                    ({
+                        let iv = xaireUnwrapInt(nth(0, vals))
+                        if numberp(iv) {
+                            let u = xaireUwrap(iv, 64)
+                            return (true, [(xaireFixnumP(u) != nil ? u : xaireWrapArena(u, astk))])
+                        } else {
+                            return xaireTrap("type", rname + " expects i64")
+                        }
+                    }())
+                )
+            case "rt_w1d_val_to_low_u64":
+                return xaireReqArity(
+                    1,
+                    "rt_w1d_val_to_low_u64",
+                    vals,
+                    xaireOkStar(
+                        (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+                        ((numberp(dv) && !f64p(dv)) ? (true, [xaireMkI64(xaireI64Wrap(dv))]) : xaireTrap("type", "Expected integer"))
+                    )
                 )
             case "rt_w1d_in_nursery", "rt_w1d_strbuf_writable", "rt_w1d_vec_writable":
                 return xaireReqArity(1, rname, vals, (true, [xaireMkI64(0)]))

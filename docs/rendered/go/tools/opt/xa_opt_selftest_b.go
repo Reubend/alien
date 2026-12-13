@@ -7229,6 +7229,29 @@ func xaoRunSelfTestIn(tmpDir any) any {
 			print(alCat("  [", func() any { if (badVer == nil) { return "PASS" }; return "FAIL" }(), "] thread-last-verify-reject"))
 			return (badVer == nil)
 		}(),
+		alAnd(
+			xaoStCheckProg(
+				"equal-nontotal-depth-trap-preserved",
+				"(def f (a b) (if (equal a b) 1 1))\n",
+				[]any{
+					[]any{
+						alSym("def"),
+						alSym("f"),
+						[]any{alSym("a"), alSym("b")},
+						[]any{alSym("if"), []any{alSym("equal"), alSym("a"), alSym("b")}, 1, 1},
+					},
+				},
+				laws,
+			),
+			func() any {
+				return xaoStCheckProg(
+					"eq-still-total-if-same",
+					"(def f (a b) (if (eq a b) 1 1))\n",
+					[]any{[]any{alSym("def"), alSym("f"), []any{alSym("a"), alSym("b")}, 1}},
+					laws,
+				)
+			},
+		),
 		xaoStTestT12(laws, tmpDir),
 		xaoStTestT15(laws),
 		xaoStTestT18(laws),

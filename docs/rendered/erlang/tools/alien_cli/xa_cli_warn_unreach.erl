@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 77 fns, 0 structs | 3 effectful]
+% [Alien pure view (erlang) | 80 fns, 0 structs | 3 effectful]
 -module(alien_mod).
 -export([xac_warn_analyze_unreachable/1, xac_warn_analyze_non_exhaustive/1, xac_warn_analyze_implicit_any/1]).
 
@@ -1090,6 +1090,20 @@ xac_wu_push_letstar(Bnds, Body, Env, Stk) ->
             end
     end.
 
+%% Push executable bodies of `(case scrut ((d1 ...) body...) (else body...))` without walking datum lists.
+% local
+% -spec xac_wu_push_case(list(list()), xac_strset(), list(list())) -> list(list()).
+xac_wu_push_case(Cls, Env, Stk) ->
+    case (Cls =:= nil orelse Cls =:= []) of
+        true -> Stk;
+        false ->
+            Cl = al_car(Cls),
+            case ((al_at(Cl, 0) =:= list) andalso al_pairp(al_at(Cl, 1))) of
+                true -> xac_wu_push_case(al_cdr(Cls), Env, xac_wu_push_nodes(al_cdr(al_at(Cl, 1)), Env, 0, Stk));
+                false -> xac_wu_push_case(al_cdr(Cls), Env, Stk)
+            end
+    end.
+
 %% Dispatch one live (`qq == 0`) spanned `'list` node for unreachable-branch analysis.
 % local
 % -spec xac_wu_step_list(list(), string(), xac_strset(), list(), list(list()), list(list())) -> list().
@@ -1109,136 +1123,143 @@ xac_wu_step_list(Nd, Src, Env, Info, Rest, Ws) ->
     case ((H =:= "quote") orelse
         (H =:= "type") orelse
         (H =:= "struct") orelse
+        (H =:= "defstruct") orelse
         (H =:= "data") orelse
+        (H =:= "newtype") orelse
         (H =:= "import") orelse
         (H =:= "export") orelse
         (H =:= "trait") orelse
+        (H =:= "extern-c") orelse
+        (H =:= "export-c") orelse
         maps:is_key(H, Macs)) of
         true -> al_vec([Rest, Ws]);
         false -> case (H =:= "quasiquote") of
             true -> al_vec([xac_wu_push_nodes(Args, Env, 1, Rest), Ws]);
-            false -> case (H =:= "cond") of
-                true -> xac_wu_check_cond(Args, nil, Src, Env, Rest, Ws);
-                false -> case ((H =:= "match") andalso (is_list(Args) andalso Args =/= [])) of
-                    true -> xac_wu_check_match(
-                        al_cdr(Args),
-                        nil,
-                        Src,
-                        Env,
-                        Dvars,
-                        Unqual,
-                        al_cons(al_vec([al_car(Args), Env, 0]), Rest),
-                        Ws
-                    );
-                    false -> case (H =:= "if") of
-                        true -> xac_wu_check_if(Args, Src, Env, Rest, Ws);
-                        false -> case ((H =:= "module") andalso (is_list(Args) andalso Args =/= [])) of
-                            true -> al_vec([xac_wu_push_nodes(al_cdr(Args), Env, 0, Rest), Ws]);
-                            false -> case ((H =:= "impl") andalso (is_list(Args) andalso Args =/= [])) of
+            false -> case ((H =:= "case") andalso (is_list(Args) andalso Args =/= [])) of
+                true -> al_vec([xac_wu_push_case(al_cdr(Args), Env, al_cons(al_vec([al_car(Args), Env, 0]), Rest)), Ws]);
+                false -> case (H =:= "cond") of
+                    true -> xac_wu_check_cond(Args, nil, Src, Env, Rest, Ws);
+                    false -> case ((H =:= "match") andalso (is_list(Args) andalso Args =/= [])) of
+                        true -> xac_wu_check_match(
+                            al_cdr(Args),
+                            nil,
+                            Src,
+                            Env,
+                            Dvars,
+                            Unqual,
+                            al_cons(al_vec([al_car(Args), Env, 0]), Rest),
+                            Ws
+                        );
+                        false -> case (H =:= "if") of
+                            true -> xac_wu_check_if(Args, Src, Env, Rest, Ws);
+                            false -> case ((H =:= "module") andalso (is_list(Args) andalso Args =/= [])) of
                                 true -> al_vec([xac_wu_push_nodes(al_cdr(Args), Env, 0, Rest), Ws]);
-                                false -> case (((H =:= "def") orelse
-                                        (H =:= "def-") orelse
-                                        (H =:= "defun") orelse
-                                        (H =:= "defun-local") orelse
-                                        (H =:= "defmacro")) andalso
-                                    (is_list(Args) andalso Args =/= []) andalso
-                                    al_pairp(al_cdr(Args)) andalso
-                                    (al_at(al_nth(1, Args), 0) =:= list)) of
-                                    true -> Env2 = xac_wu_bind_params(al_at(al_nth(1, Args), 1), #{}),
-                                    Body = xac_wu_skip_ret_eff(al_cdr(al_cdr(Args))),
-                                    al_vec([xac_wu_push_nodes(Body, Env2, 0, Rest), Ws]);
-                                    false -> case ((H =:= "lambda") andalso
+                                false -> case ((H =:= "impl") andalso (is_list(Args) andalso Args =/= [])) of
+                                    true -> al_vec([xac_wu_push_nodes(al_cdr(Args), Env, 0, Rest), Ws]);
+                                    false -> case (((H =:= "def") orelse
+                                            (H =:= "def-") orelse
+                                            (H =:= "defun") orelse
+                                            (H =:= "defun-local") orelse
+                                            (H =:= "defmacro")) andalso
                                         (is_list(Args) andalso Args =/= []) andalso
-                                        (al_at(al_car(Args), 0) =:= list)) of
-                                        true -> Env2_1 = xac_wu_bind_params(al_at(al_car(Args), 1), Env),
-                                        Body_1 = xac_wu_skip_ret_eff(al_cdr(Args)),
-                                        al_vec([xac_wu_push_nodes(Body_1, Env2_1, 0, Rest), Ws]);
-                                        false -> case ((H =:= "let") andalso (is_list(Args) andalso Args =/= [])) of
-                                            true -> Named = (((al_at(al_car(Args), 0) =:= sym) orelse (al_at(al_car(Args), 0) =:= bsym)) andalso
-                                                al_pairp(al_cdr(Args)) andalso
-                                                (al_at(al_nth(1, Args), 0) =:= list)),
-                                            BndsNd = case al_truthy(Named) of
-                                                true -> al_nth(1, Args);
-                                                false -> al_car(Args)
-                                            end,
-                                            Body_2 = case al_truthy(Named) of
-                                                true -> al_cdr(al_cdr(Args));
-                                                false -> al_cdr(Args)
-                                            end,
-                                            Benv0 = case al_truthy(Named) of
-                                                true -> al_put(Env, xac_wu_sym_low(al_car(Args)), true);
-                                                false -> Env
-                                            end,
-                                            case (al_at(BndsNd, 0) =:= list) of
-                                                true -> al_vec([xac_wu_push_let(al_at(BndsNd, 1), Body_2, Env, Benv0, Rest), Ws]);
-                                                false -> al_vec([xac_wu_push_nodes(Args, Env, 0, Rest), Ws])
-                                            end;
-                                            false -> case (((H =:= "let*") orelse (H =:= "and-let*")) andalso
-                                                (is_list(Args) andalso Args =/= []) andalso
-                                                (al_at(al_car(Args), 0) =:= list)) of
-                                                true -> al_vec([xac_wu_push_letstar(al_at(al_car(Args), 1), al_cdr(Args), Env, Rest), Ws]);
-                                                false -> case (((H =:= "let-some") orelse (H =:= "let-result")) andalso
+                                        al_pairp(al_cdr(Args)) andalso
+                                        (al_at(al_nth(1, Args), 0) =:= list)) of
+                                        true -> Env2 = xac_wu_bind_params(al_at(al_nth(1, Args), 1), #{}),
+                                        Body = xac_wu_skip_ret_eff(al_cdr(al_cdr(Args))),
+                                        al_vec([xac_wu_push_nodes(Body, Env2, 0, Rest), Ws]);
+                                        false -> case ((H =:= "lambda") andalso
+                                            (is_list(Args) andalso Args =/= []) andalso
+                                            (al_at(al_car(Args), 0) =:= list)) of
+                                            true -> Env2_1 = xac_wu_bind_params(al_at(al_car(Args), 1), Env),
+                                            Body_1 = xac_wu_skip_ret_eff(al_cdr(Args)),
+                                            al_vec([xac_wu_push_nodes(Body_1, Env2_1, 0, Rest), Ws]);
+                                            false -> case ((H =:= "let") andalso (is_list(Args) andalso Args =/= [])) of
+                                                true -> Named = (((al_at(al_car(Args), 0) =:= sym) orelse (al_at(al_car(Args), 0) =:= bsym)) andalso
+                                                    al_pairp(al_cdr(Args)) andalso
+                                                    (al_at(al_nth(1, Args), 0) =:= list)),
+                                                BndsNd = case al_truthy(Named) of
+                                                    true -> al_nth(1, Args);
+                                                    false -> al_car(Args)
+                                                end,
+                                                Body_2 = case al_truthy(Named) of
+                                                    true -> al_cdr(al_cdr(Args));
+                                                    false -> al_cdr(Args)
+                                                end,
+                                                Benv0 = case al_truthy(Named) of
+                                                    true -> al_put(Env, xac_wu_sym_low(al_car(Args)), true);
+                                                    false -> Env
+                                                end,
+                                                case (al_at(BndsNd, 0) =:= list) of
+                                                    true -> al_vec([xac_wu_push_let(al_at(BndsNd, 1), Body_2, Env, Benv0, Rest), Ws]);
+                                                    false -> al_vec([xac_wu_push_nodes(Args, Env, 0, Rest), Ws])
+                                                end;
+                                                false -> case (((H =:= "let*") orelse (H =:= "and-let*")) andalso
                                                     (is_list(Args) andalso Args =/= []) andalso
                                                     (al_at(al_car(Args), 0) =:= list)) of
-                                                    true -> A0 = al_at(al_car(Args), 1),
-                                                    HasCtors = ((is_list(A0) andalso A0 =/= []) andalso
-                                                        (not (al_at(al_car(A0), 0) =:= list)) andalso
-                                                        al_pairp(al_cdr(Args)) andalso
-                                                        (al_at(al_nth(1, Args), 0) =:= list)),
-                                                    Bnds = case al_truthy(HasCtors) of
-                                                        true -> al_at(al_nth(1, Args), 1);
-                                                        false -> A0
-                                                    end,
-                                                    Body_3 = case al_truthy(HasCtors) of
-                                                        true -> al_cdr(al_cdr(Args));
-                                                        false -> al_cdr(Args)
-                                                    end,
-                                                    al_vec([xac_wu_push_letstar(Bnds, Body_3, Env, Rest), Ws]);
-                                                    false -> case (((H =:= "if-some") orelse (H =:= "if-let") orelse (H =:= "when-let")) andalso
+                                                    true -> al_vec([xac_wu_push_letstar(al_at(al_car(Args), 1), al_cdr(Args), Env, Rest), Ws]);
+                                                    false -> case (((H =:= "let-some") orelse (H =:= "let-result")) andalso
                                                         (is_list(Args) andalso Args =/= []) andalso
-                                                        al_pairp(al_cdr(Args)) andalso
-                                                        (al_at(al_car(Args), 0) =:= list) andalso
-                                                        al_pairp(al_at(al_car(Args), 1)) andalso
-                                                        al_pairp(al_cdr(al_at(al_car(Args), 1)))) of
-                                                        true -> Spec = al_at(al_car(Args), 1),
-                                                        Nm = xac_wu_binder_name(al_car(Spec)),
-                                                        Env2_2 = case ((Nm =:= "") orelse (Nm =:= "_")) of
-                                                            true -> Env;
-                                                            false -> al_put(Env, Nm, true)
+                                                        (al_at(al_car(Args), 0) =:= list)) of
+                                                        true -> A0 = al_at(al_car(Args), 1),
+                                                        HasCtors = ((is_list(A0) andalso A0 =/= []) andalso
+                                                            (not (al_at(al_car(A0), 0) =:= list)) andalso
+                                                            al_pairp(al_cdr(Args)) andalso
+                                                            (al_at(al_nth(1, Args), 0) =:= list)),
+                                                        Bnds = case al_truthy(HasCtors) of
+                                                            true -> al_at(al_nth(1, Args), 1);
+                                                            false -> A0
                                                         end,
-                                                        S1 = case al_pairp(al_cdr(al_cdr(Args))) of
-                                                            true -> al_cons(al_vec([al_nth(2, Args), Env, 0]), Rest);
-                                                            false -> Rest
+                                                        Body_3 = case al_truthy(HasCtors) of
+                                                            true -> al_cdr(al_cdr(Args));
+                                                            false -> al_cdr(Args)
                                                         end,
-                                                        al_vec([
-                                                            [al_vec([al_nth(1, Spec), Env, 0]) | al_cons(al_vec([al_nth(1, Args), Env2_2, 0]), S1)],
-                                                            Ws
-                                                        ]);
-                                                        false -> case (((H =:= "dolist") orelse (H =:= "dotimes")) andalso
+                                                        al_vec([xac_wu_push_letstar(Bnds, Body_3, Env, Rest), Ws]);
+                                                        false -> case (((H =:= "if-some") orelse (H =:= "if-let") orelse (H =:= "when-let")) andalso
                                                             (is_list(Args) andalso Args =/= []) andalso
+                                                            al_pairp(al_cdr(Args)) andalso
                                                             (al_at(al_car(Args), 0) =:= list) andalso
                                                             al_pairp(al_at(al_car(Args), 1)) andalso
                                                             al_pairp(al_cdr(al_at(al_car(Args), 1)))) of
-                                                            true -> Spec_1 = al_at(al_car(Args), 1),
-                                                            Nm_1 = xac_wu_binder_name(al_car(Spec_1)),
-                                                            Env2_3 = case ((Nm_1 =:= "") orelse (Nm_1 =:= "_")) of
+                                                            true -> Spec = al_at(al_car(Args), 1),
+                                                            Nm = xac_wu_binder_name(al_car(Spec)),
+                                                            Env2_2 = case ((Nm =:= "") orelse (Nm =:= "_")) of
                                                                 true -> Env;
-                                                                false -> al_put(Env, Nm_1, true)
+                                                                false -> al_put(Env, Nm, true)
+                                                            end,
+                                                            S1 = case al_pairp(al_cdr(al_cdr(Args))) of
+                                                                true -> al_cons(al_vec([al_nth(2, Args), Env, 0]), Rest);
+                                                                false -> Rest
                                                             end,
                                                             al_vec([
-                                                                al_cons(al_vec([al_nth(1, Spec_1), Env, 0]), xac_wu_push_nodes(al_cdr(Args), Env2_3, 0, Rest)),
+                                                                [al_vec([al_nth(1, Spec), Env, 0]) | al_cons(al_vec([al_nth(1, Args), Env2_2, 0]), S1)],
                                                                 Ws
                                                             ]);
-                                                            false -> case (((H =:= "bind") orelse (H =:= "mv-let")) andalso
+                                                            false -> case (((H =:= "dolist") orelse (H =:= "dotimes")) andalso
                                                                 (is_list(Args) andalso Args =/= []) andalso
-                                                                al_pairp(al_cdr(Args)) andalso
-                                                                (al_at(al_car(Args), 0) =:= list)) of
-                                                                true -> Env2_4 = xac_wu_bind_params(al_at(al_car(Args), 1), Env),
+                                                                (al_at(al_car(Args), 0) =:= list) andalso
+                                                                al_pairp(al_at(al_car(Args), 1)) andalso
+                                                                al_pairp(al_cdr(al_at(al_car(Args), 1)))) of
+                                                                true -> Spec_1 = al_at(al_car(Args), 1),
+                                                                Nm_1 = xac_wu_binder_name(al_car(Spec_1)),
+                                                                Env2_3 = case ((Nm_1 =:= "") orelse (Nm_1 =:= "_")) of
+                                                                    true -> Env;
+                                                                    false -> al_put(Env, Nm_1, true)
+                                                                end,
                                                                 al_vec([
-                                                                    al_cons(al_vec([al_nth(1, Args), Env, 0]), xac_wu_push_nodes(al_cdr(al_cdr(Args)), Env2_4, 0, Rest)),
+                                                                    al_cons(al_vec([al_nth(1, Spec_1), Env, 0]), xac_wu_push_nodes(al_cdr(Args), Env2_3, 0, Rest)),
                                                                     Ws
                                                                 ]);
-                                                                false -> al_vec([xac_wu_push_nodes(Elems, Env, 0, Rest), Ws])
+                                                                false -> case (((H =:= "bind") orelse (H =:= "mv-let")) andalso
+                                                                    (is_list(Args) andalso Args =/= []) andalso
+                                                                    al_pairp(al_cdr(Args)) andalso
+                                                                    (al_at(al_car(Args), 0) =:= list)) of
+                                                                    true -> Env2_4 = xac_wu_bind_params(al_at(al_car(Args), 1), Env),
+                                                                    al_vec([
+                                                                        al_cons(al_vec([al_nth(1, Args), Env, 0]), xac_wu_push_nodes(al_cdr(al_cdr(Args)), Env2_4, 0, Rest)),
+                                                                        Ws
+                                                                    ]);
+                                                                    false -> al_vec([xac_wu_push_nodes(Elems, Env, 0, Rest), Ws])
+                                                                end
                                                             end
                                                         end
                                                     end
@@ -1619,6 +1640,13 @@ xac_wne_scan_pats(Pats, C2a, Guarded, Wild, Refs, Seen, RowsM) ->
             end
     end.
 
+%% True when spanned top-level arm pattern `pat` is bare `t` (an ADT match catch-all wildcard in Alien).
+% local
+% -spec xac_wne_top_t_p(list()) -> boolean().
+xac_wne_top_t_p(Pat) ->
+    (((al_at(Pat, 0) =:= sym) orelse (al_at(Pat, 0) =:= bsym)) andalso
+        (string:lowercase(al_at(Pat, 1)) =:= "t")).
+
 %% Scan match arms `(pat [:when g] body...)` returning `(vec has-catchall refs seen rows-m)`.
 % local
 % -spec xac_wne_scan_arms(list(list()), map(), boolean(), map(), map(), map()) -> list().
@@ -1631,8 +1659,14 @@ xac_wne_scan_arms(Arms, C2a, Wild, Refs, Seen, RowsM) ->
                 true -> xac_wne_scan_arms(al_cdr(Arms), C2a, Wild, Refs, Seen, RowsM);
                 false ->
                     Elems = al_at(Arm, 1),
-                    St = xac_wne_scan_pats([al_car(Elems)], C2a, xac_wne_guarded_p(Elems), Wild, Refs, Seen, RowsM),
-                    xac_wne_scan_arms(al_cdr(Arms), C2a, al_at(St, 0), al_at(St, 1), al_at(St, 2), al_at(St, 3))
+                    Guarded = xac_wne_guarded_p(Elems),
+                    Pat0 = al_car(Elems),
+                    case ((not al_truthy(Guarded)) andalso al_truthy(xac_wne_top_t_p(Pat0))) of
+                        true -> al_vec([true, Refs, Seen, RowsM]);
+                        false ->
+                            St = xac_wne_scan_pats([Pat0], C2a, Guarded, Wild, Refs, Seen, RowsM),
+                            xac_wne_scan_arms(al_cdr(Arms), C2a, al_at(St, 0), al_at(St, 1), al_at(St, 2), al_at(St, 3))
+                    end
             end
     end.
 
@@ -2046,7 +2080,21 @@ xac_wne_missing(Ctors, Seen, RowsM, AdtM, C2a, Acc) ->
             )
     end.
 
-%% Walk spanned AST stack checking `(match ...)` forms for non-exhaustive ADT coverage (skipping quoted/macro bodies).
+%% Push executable bodies of `(case scrut ((d1 ...) body...) ...)` onto the non-exhaustive walk stack without datum lists.
+% local
+% -spec xac_wne_push_case(list(list()), list(list())) -> list(list()).
+xac_wne_push_case(Cls, Stk) ->
+    case (Cls =:= nil orelse Cls =:= []) of
+        true -> Stk;
+        false ->
+            Cl = al_car(Cls),
+            case ((al_at(Cl, 0) =:= list) andalso al_pairp(al_at(Cl, 1))) of
+                true -> xac_wne_push_case(al_cdr(Cls), (al_cdr(al_at(Cl, 1)) ++ Stk));
+                false -> xac_wne_push_case(al_cdr(Cls), Stk)
+            end
+    end.
+
+%% Walk spanned AST stack checking `(match ...)` forms for non-exhaustive ADT coverage (skipping quoted/decl/case datum bodies).
 % local
 % -spec xac_wne_walk(list(list()), map(), map(), list(list())) -> list(list()).
 xac_wne_walk(Stk, AdtM, C2a, Ws) ->
@@ -2061,10 +2109,28 @@ xac_wne_walk(Stk, AdtM, C2a, Ws) ->
                 false ->
                     Elems = al_at(Nd, 1),
                     H = xac_wu_head(Nd),
-                    case ((H =:= "quote") orelse (H =:= "quasiquote") orelse (H =:= "defmacro")) of
+                    case ((H =:= "quote") orelse
+                        (H =:= "quasiquote") orelse
+                        (H =:= "defmacro") orelse
+                        (H =:= "type") orelse
+                        (H =:= "struct") orelse
+                        (H =:= "defstruct") orelse
+                        (H =:= "data") orelse
+                        (H =:= "newtype") orelse
+                        (H =:= "trait") orelse
+                        (H =:= "import") orelse
+                        (H =:= "export") orelse
+                        (H =:= "extern-c") orelse
+                        (H =:= "export-c")) of
                         true -> xac_wne_walk(Rest, AdtM, C2a, Ws);
-                        false ->
-                            Ws1 = case ((H =:= "match") andalso al_pairp(al_cdr(Elems)) andalso al_pairp(al_cdr(al_cdr(Elems)))) of
+                        false -> case ((H =:= "case") andalso al_pairp(al_cdr(Elems))) of
+                            true -> xac_wne_walk(
+                                al_cons(al_car(al_cdr(Elems)), xac_wne_push_case(al_cdr(al_cdr(Elems)), Rest)),
+                                AdtM,
+                                C2a,
+                                Ws
+                            );
+                            false -> Ws1 = case ((H =:= "match") andalso al_pairp(al_cdr(Elems)) andalso al_pairp(al_cdr(al_cdr(Elems)))) of
                                 true ->
                                     Sr = xac_wne_scan_arms(al_cdr(al_cdr(Elems)), C2a, nil, #{}, #{}, #{}),
                                     Tlow = case al_truthy(al_at(Sr, 0)) of
@@ -2093,6 +2159,7 @@ xac_wne_walk(Stk, AdtM, C2a, Ws) ->
                                 false -> Ws
                             end,
                             xac_wne_walk((Elems ++ Rest), AdtM, C2a, Ws1)
+                        end
                     end
             end
     end.

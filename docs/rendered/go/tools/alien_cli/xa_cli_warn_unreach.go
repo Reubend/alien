@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 77 fns, 0 structs | 3 effectful]
+// [Alien pure view (go) | 80 fns, 0 structs | 3 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1145,6 +1145,21 @@ func xacWuPushLetstar(bnds [][]any, body [][]any, env XacStrset, stk [][]any) []
 	}
 }
 
+// Push executable bodies of `(case scrut ((d1 ...) body...) (else body...))` without walking datum lists.
+// local
+func xacWuPushCase(cls [][]any, env XacStrset, stk [][]any) [][]any {
+	if (cls == nil) {
+		return stk
+	} else {
+		cl := alHead(cls)
+		if (alEq(alAt(cl, 0), alSym("list")) && pairp(alAt(cl, 1))) {
+			return xacWuPushCase(alTail(cls), env, xacWuPushNodes(alTail(alAt(cl, 1)), env, 0, stk))
+		} else {
+			return xacWuPushCase(alTail(cls), env, stk)
+		}
+	}
+}
+
 // Dispatch one live (`qq == 0`) spanned `'list` node for unreachable-branch analysis.
 // local
 func xacWuStepList(nd []any, src string, env XacStrset, info []any, rest [][]any, ws [][]any) []any {
@@ -1157,14 +1172,20 @@ func xacWuStepList(nd []any, src string, env XacStrset, info []any, rest [][]any
 	if (alEqual(h, "quote") ||
 		alEqual(h, "type") ||
 		alEqual(h, "struct") ||
+		alEqual(h, "defstruct") ||
 		alEqual(h, "data") ||
+		alEqual(h, "newtype") ||
 		alEqual(h, "import") ||
 		alEqual(h, "export") ||
 		alEqual(h, "trait") ||
+		alEqual(h, "extern-c") ||
+		alEqual(h, "export-c") ||
 		alHas(macs, h)) {
 		return []any{rest, ws}
 	} else if alEqual(h, "quasiquote") {
 		return []any{xacWuPushNodes(args, env, 1, rest), ws}
+	} else if (alEqual(h, "case") && pairp(args)) {
+		return []any{xacWuPushCase(alTail(args), env, alCons([]any{alHead(args), env, 0}, rest)), ws}
 	} else if alEqual(h, "cond") {
 		return xacWuCheckCond(args, nil, src, env, rest, ws)
 	} else if (alEqual(h, "match") && pairp(args)) {
@@ -1589,6 +1610,13 @@ func xacWneScanPats(pats [][]any, c2a map[any]any, guarded bool, wild bool, refs
 	}
 }
 
+// True when spanned top-level arm pattern `pat` is bare `t` (an ADT match catch-all wildcard in Alien).
+// local
+func xacWneTopTP(pat []any) bool {
+	return ((alEq(alAt(pat, 0), alSym("sym")) || alEq(alAt(pat, 0), alSym("bsym"))) &&
+		alEqual(stringDowncase(alAt(pat, 1)), "t"))
+}
+
 // Scan match arms `(pat [:when g] body...)` returning `(vec has-catchall refs seen rows-m)`.
 // local
 func xacWneScanArms(arms [][]any, c2a map[any]any, wild bool, refs map[any]any, seen map[any]any, rowsM map[any]any) []any {
@@ -1600,8 +1628,14 @@ func xacWneScanArms(arms [][]any, c2a map[any]any, wild bool, refs map[any]any, 
 			return xacWneScanArms(alTail(arms), c2a, wild, refs, seen, rowsM)
 		} else {
 			elems := alAt(arm, 1)
-			st := xacWneScanPats([]any{alHead(elems)}, c2a, xacWneGuardedP(elems), wild, refs, seen, rowsM)
-			return xacWneScanArms(alTail(arms), c2a, alAt(st, 0), alAt(st, 1), alAt(st, 2), alAt(st, 3))
+			guarded := xacWneGuardedP(elems)
+			pat0 := alHead(elems)
+			if ((!alTruthy(guarded)) && alTruthy(xacWneTopTP(pat0))) {
+				return []any{true, refs, seen, rowsM}
+			} else {
+				st := xacWneScanPats([]any{pat0}, c2a, guarded, wild, refs, seen, rowsM)
+				return xacWneScanArms(alTail(arms), c2a, alAt(st, 0), alAt(st, 1), alAt(st, 2), alAt(st, 3))
+			}
 		}
 	}
 }
@@ -1986,7 +2020,22 @@ func xacWneMissing(ctors [][]any, seen map[any]any, rowsM map[any]any, adtM map[
 	}
 }
 
-// Walk spanned AST stack checking `(match ...)` forms for non-exhaustive ADT coverage (skipping quoted/macro bodies).
+// Push executable bodies of `(case scrut ((d1 ...) body...) ...)` onto the non-exhaustive walk stack without datum lists.
+// local
+func xacWnePushCase(cls [][]any, stk [][]any) [][]any {
+	if (cls == nil) {
+		return stk
+	} else {
+		cl := alHead(cls)
+		if (alEq(alAt(cl, 0), alSym("list")) && pairp(alAt(cl, 1))) {
+			return xacWnePushCase(alTail(cls), append(alTail(alAt(cl, 1)), stk))
+		} else {
+			return xacWnePushCase(alTail(cls), stk)
+		}
+	}
+}
+
+// Walk spanned AST stack checking `(match ...)` forms for non-exhaustive ADT coverage (skipping quoted/decl/case datum bodies).
 // local
 func xacWneWalk(stk [][]any, adtM map[any]any, c2a map[any]any, ws [][]any) [][]any {
 	if (stk == nil) {
@@ -2000,8 +2049,27 @@ func xacWneWalk(stk [][]any, adtM map[any]any, c2a map[any]any, ws [][]any) [][]
 		} else {
 			elems := alAt(nd, 1)
 			h := xacWuHead(nd)
-			if (alEqual(h, "quote") || alEqual(h, "quasiquote") || alEqual(h, "defmacro")) {
+			if (alEqual(h, "quote") ||
+				alEqual(h, "quasiquote") ||
+				alEqual(h, "defmacro") ||
+				alEqual(h, "type") ||
+				alEqual(h, "struct") ||
+				alEqual(h, "defstruct") ||
+				alEqual(h, "data") ||
+				alEqual(h, "newtype") ||
+				alEqual(h, "trait") ||
+				alEqual(h, "import") ||
+				alEqual(h, "export") ||
+				alEqual(h, "extern-c") ||
+				alEqual(h, "export-c")) {
 				return xacWneWalk(rest, adtM, c2a, ws)
+			} else if (alEqual(h, "case") && pairp(alTail(elems))) {
+				return xacWneWalk(
+					alCons(alHead(alTail(elems)), xacWnePushCase(alTail(alTail(elems)), rest)),
+					adtM,
+					c2a,
+					ws,
+				)
 			} else {
 				ws1 := func() any {
 					if (alEqual(h, "match") && pairp(alTail(elems)) && pairp(alTail(alTail(elems)))) {

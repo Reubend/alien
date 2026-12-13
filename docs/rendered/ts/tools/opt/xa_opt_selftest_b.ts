@@ -5777,6 +5777,28 @@ export function xaoRunSelfTestIn(tmpDir: unknown): unknown {
       print(("  [" + ((badVer === null) ? "PASS" : "FAIL") + "] thread-last-verify-reject"));
       return al_bool((badVer === null));
     })(),
+    (
+      al_truthy(xaoStCheckProg(
+        "equal-nontotal-depth-trap-preserved",
+        "(def f (a b) (if (equal a b) 1 1))\n",
+        [
+          [
+            sym("def"),
+            sym("f"),
+            [sym("a"), sym("b")],
+            [sym("if"), [sym("equal"), sym("a"), sym("b")], 1n, 1n]
+          ]
+        ],
+        laws
+      ))
+        ? xaoStCheckProg(
+          "eq-still-total-if-same",
+          "(def f (a b) (if (eq a b) 1 1))\n",
+          [[sym("def"), sym("f"), [sym("a"), sym("b")], 1n]],
+          laws
+        )
+        : null
+    ),
     xaoStTestT12(laws, tmpDir),
     xaoStTestT15(laws),
     xaoStTestT18(laws),

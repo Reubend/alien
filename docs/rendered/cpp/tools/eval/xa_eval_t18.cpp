@@ -893,8 +893,9 @@ inline std::string al_string_downcase(std::string s) {
       return false;
     } else {
       const auto rec = xae_t15_parse_record(ty);
-      const auto [ok, pcnt] = xae_t18_rectype_fields_test(al_at_c<1>(rec), val, smap, tpset, int64_t{0});
-      return (al_truthy(ok) && ((!al_truthy(al_at_c<0>(rec))) || (al_len(val) == pcnt)));
+      const auto bv = al_if(al_truthy(xae_nan_map_p(val)), [&]() { return xae_nan_map_base(val); }, [&]() { return val; });
+      const auto [ok, pcnt] = xae_t18_rectype_fields_test(al_at_c<1>(rec), bv, smap, tpset, int64_t{0});
+      return (al_truthy(ok) && ((!al_truthy(al_at_c<0>(rec))) || (xae_map_len_val(val) == pcnt)));
     }
   } else if (al_equal(hs, "struct") && (n == int64_t{1}) && al_is_sym(al_head(args))) {
     return xae_t18_type_test_p(al_head(args), val, smap, tpset);
@@ -1165,11 +1166,11 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Matches parsed record fields left-to-right in Phase 1, deferring absent defaults into `lenv`.
+/// Matches parsed record fields left-to-right in Phase 1 against host map `bv` (total key count `mlen`), deferring absent defaults into `lenv`.
 // local
-[[nodiscard]] AlVal xae_t18_match_rec_fields(auto fields, auto val, auto lenv, auto genv, int64_t pcnt, bool closed) {
+[[nodiscard]] AlVal xae_t18_match_rec_fields(auto fields, auto bv, int64_t mlen, auto lenv, auto genv, int64_t pcnt, bool closed) {
   if (al_is_null(fields)) {
-    if (closed && (!(al_len(val) == pcnt))) {
+    if (closed && (!(mlen == pcnt))) {
       return nullptr;
     } else {
       return al_cons(true, lenv);
@@ -1180,15 +1181,15 @@ inline std::string al_string_downcase(std::string s) {
     const auto mode = al_at_c<2>(f);
     const auto sub = al_at_c<3>(f);
     const auto dflt = al_at_c<4>(f);
-    const auto rv = al_get(val, ksym);
-    const auto pres = (al_truthy(rv) ? true : al_has(val, ksym));
+    const auto rv = al_get(bv, ksym);
+    const auto pres = (al_truthy(rv) ? true : al_has(bv, ksym));
     const auto np = al_if(al_truthy(pres), [&]() { return al_fx_add(pcnt, int64_t{1}); }, [&]() { return pcnt; });
     if (al_eq(mode, al_sym("pun"))) {
       if (!al_truthy(pres)) {
         return nullptr;
       } else {
         const auto nl = al_if(al_eq(sub, al_sym("_")), [&]() { return lenv; }, [&]() { return al_cons(al_cons(sub, rv), lenv); });
-        return xae_t18_match_rec_fields(al_tail(fields), val, nl, genv, np, closed);
+        return xae_t18_match_rec_fields(al_tail(fields), bv, mlen, nl, genv, np, closed);
       }
     } else if (al_eq(mode, al_sym("req"))) {
       if (!al_truthy(pres)) {
@@ -1198,7 +1199,7 @@ inline std::string al_string_downcase(std::string s) {
         if (al_is_null(r1)) {
           return nullptr;
         } else {
-          return xae_t18_match_rec_fields(al_tail(fields), val, al_tail(r1), genv, np, closed);
+          return xae_t18_match_rec_fields(al_tail(fields), bv, mlen, al_tail(r1), genv, np, closed);
         }
       }
     } else if (al_eq(mode, al_sym("opt"))) {
@@ -1211,15 +1212,15 @@ inline std::string al_string_downcase(std::string s) {
       if (al_is_null(r1)) {
         return nullptr;
       } else {
-        return xae_t18_match_rec_fields(al_tail(fields), val, al_tail(r1), genv, np, closed);
+        return xae_t18_match_rec_fields(al_tail(fields), bv, mlen, al_tail(r1), genv, np, closed);
       }
     } else {
       if (al_truthy(pres)) {
         const auto nl = al_if(al_eq(sub, al_sym("_")), [&]() { return lenv; }, [&]() { return al_cons(al_cons(sub, rv), lenv); });
-        return xae_t18_match_rec_fields(al_tail(fields), val, nl, genv, np, closed);
+        return xae_t18_match_rec_fields(al_tail(fields), bv, mlen, nl, genv, np, closed);
       } else {
         const auto nl = al_cons(al_cons(xae_t18_dflt_tag, al_cons(sub, dflt)), lenv);
-        return xae_t18_match_rec_fields(al_tail(fields), val, nl, genv, np, closed);
+        return xae_t18_match_rec_fields(al_tail(fields), bv, mlen, nl, genv, np, closed);
       }
     }
   }
@@ -1239,9 +1240,11 @@ inline std::string al_string_downcase(std::string s) {
   if (!al_truthy(xae_mapp(val))) {
     return nullptr;
   } else {
+    const auto bv = al_if(al_truthy(xae_nan_map_p(val)), [&]() { return xae_nan_map_base(val); }, [&]() { return val; });
     return xae_t18_match_rec_fields(
       al_at_c<1>(rec),
-      val,
+      bv,
+      xae_map_len_val(val),
       lenv,
       genv,
       int64_t{0},

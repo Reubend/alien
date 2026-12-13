@@ -378,9 +378,10 @@ fn xae_t18_compound_type_test(ty: Val, raw_ty: Val, val: Val, smap: Val, tpset: 
             None
         } else {
             let rec = xae_t15_parse_record(ty);
-            let (ok, pcnt) = xae_t18_rectype_fields_test(al_at(rec, 1), val, smap, tpset, 0);
+            let bv = (if al_truthy(&(xae_nan_map_p(val))) { xae_nan_map_base(val) } else { val });
+            let (ok, pcnt) = xae_t18_rectype_fields_test(al_at(rec, 1), bv, smap, tpset, 0);
             if al_truthy(&(ok)) {
-                ((!(al_truthy(&(al_at(rec, 0))))) || (val.len() == pcnt))
+                ((!(al_truthy(&(al_at(rec, 0))))) || (xae_map_len_val(val) == pcnt))
             } else {
                 None
             }
@@ -626,11 +627,11 @@ pub fn xae_t18_smv_type_valid_p(raw_ty: Val, tbl: Val, fntps: Val) -> bool {
     }
 }
 
-/// Matches parsed record fields left-to-right in Phase 1, deferring absent defaults into `lenv`.
+/// Matches parsed record fields left-to-right in Phase 1 against host map `bv` (total key count `mlen`), deferring absent defaults into `lenv`.
 // local
-fn xae_t18_match_rec_fields(fields: Val, val: Val, lenv: Val, genv: Val, pcnt: i64, closed: bool) -> Val {
+fn xae_t18_match_rec_fields(fields: Val, bv: Val, mlen: i64, lenv: Val, genv: Val, pcnt: i64, closed: bool) -> Val {
     if fields.is_none() {
-        if (al_truthy(&(closed)) && (!(val.len() == pcnt))) {
+        if (al_truthy(&(closed)) && (!(mlen == pcnt))) {
             None
         } else {
             cons(true, lenv)
@@ -641,15 +642,15 @@ fn xae_t18_match_rec_fields(fields: Val, val: Val, lenv: Val, genv: Val, pcnt: i
         let mode = al_at(f, 2);
         let sub = al_at(f, 3);
         let dflt = al_at(f, 4);
-        let rv = val.get(ksym);
-        let pres = (if al_truthy(&(rv)) { true } else { val.contains_key(ksym) });
+        let rv = bv.get(ksym);
+        let pres = (if al_truthy(&(rv)) { true } else { bv.contains_key(ksym) });
         let np = (if al_truthy(&(pres)) { al_wrap((pcnt + 1)) } else { pcnt });
         if al_eq(mode, sym("pun")) {
             if (!al_truthy(&(pres))) {
                 None
             } else {
                 let nl = (if al_eq(sub, sym("_")) { lenv } else { cons(cons(sub, rv), lenv) });
-                xae_t18_match_rec_fields(tail(fields), val, nl, genv, np, closed)
+                xae_t18_match_rec_fields(tail(fields), bv, mlen, nl, genv, np, closed)
             }
         } else if al_eq(mode, sym("req")) {
             if (!al_truthy(&(pres))) {
@@ -659,7 +660,7 @@ fn xae_t18_match_rec_fields(fields: Val, val: Val, lenv: Val, genv: Val, pcnt: i
                 if r1.is_none() {
                     None
                 } else {
-                    xae_t18_match_rec_fields(tail(fields), val, tail(r1), genv, np, closed)
+                    xae_t18_match_rec_fields(tail(fields), bv, mlen, tail(r1), genv, np, closed)
                 }
             }
         } else if al_eq(mode, sym("opt")) {
@@ -667,15 +668,15 @@ fn xae_t18_match_rec_fields(fields: Val, val: Val, lenv: Val, genv: Val, pcnt: i
             if r1.is_none() {
                 None
             } else {
-                xae_t18_match_rec_fields(tail(fields), val, tail(r1), genv, np, closed)
+                xae_t18_match_rec_fields(tail(fields), bv, mlen, tail(r1), genv, np, closed)
             }
         } else {
             if al_truthy(&(pres)) {
                 let nl = (if al_eq(sub, sym("_")) { lenv } else { cons(cons(sub, rv), lenv) });
-                xae_t18_match_rec_fields(tail(fields), val, nl, genv, np, closed)
+                xae_t18_match_rec_fields(tail(fields), bv, mlen, nl, genv, np, closed)
             } else {
                 let nl = cons(cons(xae_t18_dflt_tag, cons(sub, dflt)), lenv);
-                xae_t18_match_rec_fields(tail(fields), val, nl, genv, np, closed)
+                xae_t18_match_rec_fields(tail(fields), bv, mlen, nl, genv, np, closed)
             }
         }
     }
@@ -690,7 +691,8 @@ pub fn xae_t18_match_record(pat: Val, val: Val, lenv: Val, genv: Val) -> Val {
     if (!al_truthy(&(xae_mapp(val)))) {
         None
     } else {
-        xae_t18_match_rec_fields(al_at(rec, 1), val, lenv, genv, 0, al_at(rec, 0))
+        let bv = (if al_truthy(&(xae_nan_map_p(val))) { xae_nan_map_base(val) } else { val });
+        xae_t18_match_rec_fields(al_at(rec, 1), bv, xae_map_len_val(val), lenv, genv, 0, al_at(rec, 0))
     }
 }
 

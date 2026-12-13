@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 188 fns, 0 structs | 4 effectful]
+// [Alien pure view (go) | 189 fns, 0 structs | 4 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3434,6 +3434,74 @@ func xairePackedRtSpec(rname string) any {
 	case "rt_b_adler32_combine":
 		return alCons(3, adler32Combine)
 	default:
+		return xairePackedRtSpecExt(rname)
+	}
+}
+
+// Resolve u64 word-arithmetic, u8-vec blit/copy-str, and sha256-slice runtime entries to host builtins.
+// local
+func xairePackedRtSpecExt(rname string) any {
+	__xar_case_k := rname
+	switch __xar_case_k {
+	case "rt_b_u8_vec_copy_str", "rt_fbip_u8_vec_copy_str":
+		return alCons(3, u8VecCopyStr)
+	case "rt_b_u8_vec_copy_str_2d", "rt_fbip_u8_vec_copy_str_2d":
+		return alCons(5, u8VecCopyStr2d)
+	case "rt_b_u8_vec_blit_2d", "rt_fbip_u8_vec_blit_2d":
+		return alCons(8, u8VecBlit2d)
+	case "rt_b_bytes_sha256_slice":
+		return alCons(4, bytesSha256Slice)
+	case "rt_b_u64":
+		return alCons(1, u64)
+	case "rt_b_u64_to_i64":
+		return alCons(1, u64ToI64)
+	case "rt_b_u64_not":
+		return alCons(1, u64Not)
+	case "rt_b_u64_bswap":
+		return alCons(1, u64Bswap)
+	case "rt_b_u64_add":
+		return alCons(2, u64Plus)
+	case "rt_b_u64_sub":
+		return alCons(2, u64_2)
+	case "rt_b_u64_mul":
+		return alCons(2, u64Star)
+	case "rt_b_u64_mulhi":
+		return alCons(2, u64Mulhi)
+	case "rt_b_u64_div":
+		return alCons(2, u64Div)
+	case "rt_b_u64_rem":
+		return alCons(2, u64Rem)
+	case "rt_b_u64_add_carry":
+		return alCons(2, u64AddCarry)
+	case "rt_b_u64_sub_borrow":
+		return alCons(2, u64SubBorrow)
+	case "rt_b_u64_and":
+		return alCons(2, u64And)
+	case "rt_b_u64_or":
+		return alCons(2, u64Or)
+	case "rt_b_u64_xor":
+		return alCons(2, u64Xor)
+	case "rt_b_u64_shl":
+		return alCons(2, u64Shl)
+	case "rt_b_u64_shr":
+		return alCons(2, u64Shr)
+	case "rt_b_u64_sar":
+		return alCons(2, u64Sar)
+	case "rt_b_u64_rotl":
+		return alCons(2, u64Rotl)
+	case "rt_b_u64_rotr":
+		return alCons(2, u64Rotr)
+	case "rt_b_u64_eq":
+		return alCons(2, u64Eq)
+	case "rt_b_u64_lt":
+		return alCons(2, u64Lt)
+	case "rt_b_u64_le":
+		return alCons(2, u64LtEq)
+	case "rt_b_u64_gt":
+		return alCons(2, u64Gt)
+	case "rt_b_u64_ge":
+		return alCons(2, u64GtEq)
+	default:
 		return nil
 	}
 }
@@ -3562,6 +3630,8 @@ func xairePackedApply(rname string, f any, args XaaeAnyList, astk XaaeArenaStack
 				return "bounds"
 			} else if alEqual(msg, "Expected pair") {
 				return "pair"
+			} else if alEqual(msg, "Division by zero") {
+				return "div0"
 			} else {
 				return "type"
 			}

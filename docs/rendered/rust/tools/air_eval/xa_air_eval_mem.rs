@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 188 fns, 0 structs | 4 effectful]
+// [Alien pure view (rust) | 189 fns, 0 structs | 4 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3232,6 +3232,103 @@ pub fn xaire_packed_rt_spec(rname: String) -> Val {
             cons(3, adler32_combine)
         }
         _ => {
+            xaire_packed_rt_spec_ext(rname)
+        }
+    }
+}
+
+/// Resolve u64 word-arithmetic, u8-vec blit/copy-str, and sha256-slice runtime entries to host builtins.
+// local
+fn xaire_packed_rt_spec_ext(rname: String) -> Val {
+    match rname {
+        "rt_b_u8_vec_copy_str" | "rt_fbip_u8_vec_copy_str" => {
+            cons(3, u8_vec_copy_str)
+        }
+        "rt_b_u8_vec_copy_str_2d" | "rt_fbip_u8_vec_copy_str_2d" => {
+            cons(5, u8_vec_copy_str_2d)
+        }
+        "rt_b_u8_vec_blit_2d" | "rt_fbip_u8_vec_blit_2d" => {
+            cons(8, u8_vec_blit_2d)
+        }
+        "rt_b_bytes_sha256_slice" => {
+            cons(4, bytes_sha256_slice)
+        }
+        "rt_b_u64" => {
+            cons(1, u64)
+        }
+        "rt_b_u64_to_i64" => {
+            cons(1, u64_to_i64)
+        }
+        "rt_b_u64_not" => {
+            cons(1, u64_not)
+        }
+        "rt_b_u64_bswap" => {
+            cons(1, u64_bswap)
+        }
+        "rt_b_u64_add" => {
+            cons(2, u64_plus_)
+        }
+        "rt_b_u64_sub" => {
+            cons(2, u64_)
+        }
+        "rt_b_u64_mul" => {
+            cons(2, u64_star_)
+        }
+        "rt_b_u64_mulhi" => {
+            cons(2, u64_mulhi)
+        }
+        "rt_b_u64_div" => {
+            cons(2, u64_div)
+        }
+        "rt_b_u64_rem" => {
+            cons(2, u64_rem)
+        }
+        "rt_b_u64_add_carry" => {
+            cons(2, u64_add_carry)
+        }
+        "rt_b_u64_sub_borrow" => {
+            cons(2, u64_sub_borrow)
+        }
+        "rt_b_u64_and" => {
+            cons(2, u64_and)
+        }
+        "rt_b_u64_or" => {
+            cons(2, u64_or)
+        }
+        "rt_b_u64_xor" => {
+            cons(2, u64_xor)
+        }
+        "rt_b_u64_shl" => {
+            cons(2, u64_shl)
+        }
+        "rt_b_u64_shr" => {
+            cons(2, u64_shr)
+        }
+        "rt_b_u64_sar" => {
+            cons(2, u64_sar)
+        }
+        "rt_b_u64_rotl" => {
+            cons(2, u64_rotl)
+        }
+        "rt_b_u64_rotr" => {
+            cons(2, u64_rotr)
+        }
+        "rt_b_u64_eq" => {
+            cons(2, u64_eq_)
+        }
+        "rt_b_u64_lt" => {
+            cons(2, u64_lt_)
+        }
+        "rt_b_u64_le" => {
+            cons(2, u64_lt__eq_)
+        }
+        "rt_b_u64_gt" => {
+            cons(2, u64_gt_)
+        }
+        "rt_b_u64_ge" => {
+            cons(2, u64_gt__eq_)
+        }
+        _ => {
             None
         }
     }
@@ -3385,7 +3482,7 @@ pub fn xaire_packed_apply(rname: String, f: Val, args: XaaeAnyList, astk: XaaeAr
         let kind = (if ((msg == "Index out of bounds") ||
             (stringp(msg) &&
                 (msg.len() >= 24) &&
-                ((&msg[0..24] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "Vector size out of range"))) { "bounds" } else { (if (msg == "Expected pair") { "pair" } else { "type" }) });
+                ((&msg[0..24] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "Vector size out of range"))) { "bounds" } else { (if (msg == "Expected pair") { "pair" } else { (if (msg == "Division by zero") { "div0" } else { "type" }) }) });
         let bits_op = ((rname == "rt_b_f64_to_bits") || (rname == "rt_b_bits_to_f64"));
         let strbuf_op = if al_truthy(&(bits_op)) {
             bits_op

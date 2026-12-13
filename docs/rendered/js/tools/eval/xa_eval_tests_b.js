@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 34 fns, 0 structs | 34 effectful]
+// [Alien pure view (js) | 35 fns, 0 structs | 35 effectful]
 // effects: sys-exec=3
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -3194,6 +3194,59 @@ function xaeParityShiftShadowAndU64() {
   );
 }
 
+/** Verifies NaN-wrapped maps in T15/T18 record guards/patterns and T12e refined map/vec contracts (including raw structs). */
+// local
+/** @caps (!io !fs !net !exec !actors !jit !try) @returns {boolean} */
+function xaeParityNanMapAndRawVecGuards() {
+  return (
+    al_truthy(xaeCheckEval(
+      "t15-record-guard-nan-val",
+      "(def f ((r (record (:a f64)))) -> bool (f64p (get r ':a)))\n       (f (map ':a (f64/ 0.0 0.0)))",
+      true
+    ))
+      ? (
+        al_truthy(xaeCheckEval(
+          "t15-record-guard-nan-key-open-and-closed",
+          "(def fopen ((r (record (:a i64) &open))) -> i64 (get r ':a))\n       (def fclosed ((r (record (:a i64)))) -> i64 (get r ':a))\n       (let ((m (map-put (map ':a 42) (f64/ 0.0 0.0) 9)))\n         (list (fopen m) (eq (at (xa-try (lambda () (fclosed m))) 0) 'err)))",
+          [42n, true]
+        ))
+          ? (
+            al_truthy(xaeCheckEval(
+              "t18-record-pat-and-type-pat-nan-val",
+              "(def f1 (x) (match x ((record (:a v)) (f64p v)) (_ nil)))\n       (def f2 (x) (match x ((: r (record (:a f64))) (f64p (get r ':a))) (_ nil)))\n       (let ((m (map ':a (f64/ 0.0 0.0))))\n         (list (f1 m) (f2 m)))",
+              [true, true]
+            ))
+              ? (
+                al_truthy(xaeCheckEval(
+                  "t18-record-pat-nan-key-closed-rejects",
+                  "(def f1 (x) (match x ((record (:a v)) v) ((record (:a v) &open) (fx+ v 1)) (_ -1)))\n       (def f2 (x) (match x ((: r (record (:a i64))) 1) ((: r (record (:a i64) &open)) 2) (_ 0)))\n       (let ((m (map-put (map ':a 10) (f64/ 0.0 0.0) 99)))\n         (list (f1 m) (f2 m)))",
+                  [11n, 2n]
+                ))
+                  ? (
+                    al_truthy(xaeAssertRun(
+                      "t12e-refined-map-nan-val-contract",
+                      "(def f ((m (map str (f64 x (f64= x x))))) -> i64 (map-len m))\n       (let ((r (xa-try (lambda () (f (map \"a\" (f64/ 0.0 0.0)))))))\n         (list (at r 0) (fx>= (string-find (at r 1) \"Contract violation\" 0) 0)))",
+                      [sym("err"), true],
+                      xaeMakeEnvCt()
+                    ))
+                      ? xaeAssertRun(
+                        "t12e-refined-vec-raw-struct-unwrap",
+                        "(struct Pt (x f64) (y f64))\n       (struct IPt (x i64) (y i64))\n       (def id (x) x)\n       (def gf ((v (vec (f64 e (or (symbolp e) (f64> e 0.0)))))) -> i64 (len v))\n       (def gi ((v (vec (i64 e (or (symbolp e) (> e 0)))))) -> i64 (len v))\n       (let ((r1 (xa-try (lambda () (gf (id (make-Pt 1.0 2.0))))))\n             (r2 (xa-try (lambda () (gi (id (make-IPt 1 -2)))))))\n         (list r1 (at r2 0) (fx>= (string-find (at r2 1) \"Contract violation\" 0) 0)))",
+                        [[sym("ok"), 3n], sym("err"), true],
+                        xaeMakeEnvCt()
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      )
+      : null
+  );
+}
+
 /**
  * Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
  * typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
@@ -3205,26 +3258,30 @@ function xaeParityT7Types() {
       ? (
         al_truthy(xaeParityShiftShadowAndU64())
           ? (
-            al_truthy(xaeParityT7TypesNullableTupleFuture())
+            al_truthy(xaeParityNanMapAndRawVecGuards())
               ? (
-                al_truthy(xaeParityT7TypesEffects())
+                al_truthy(xaeParityT7TypesNullableTupleFuture())
                   ? (
-                    al_truthy(xaeParityT7TypesTypedBinders())
+                    al_truthy(xaeParityT7TypesEffects())
                       ? (
-                        al_truthy(xaeParityT7TypesTypedReturnRegressions())
+                        al_truthy(xaeParityT7TypesTypedBinders())
                           ? (
-                            al_truthy(xaeParityT7TypesTypedRepresentationGuards())
+                            al_truthy(xaeParityT7TypesTypedReturnRegressions())
                               ? (
-                                al_truthy(xaeParityT7TypesRawStructs())
+                                al_truthy(xaeParityT7TypesTypedRepresentationGuards())
                                   ? (
-                                    al_truthy(xaeParityT7TypesWave8Eval())
+                                    al_truthy(xaeParityT7TypesRawStructs())
                                       ? (
-                                        al_truthy(xaeParityT7TypesWave8Review())
+                                        al_truthy(xaeParityT7TypesWave8Eval())
                                           ? (
-                                            al_truthy(xaeParityT7TypesUnionsAndPids())
+                                            al_truthy(xaeParityT7TypesWave8Review())
                                               ? (
-                                                al_truthy(xaeParityT7TypesTypedRest())
-                                                  ? (al_truthy(xaeParityT7TypesEffectHeaders()) ? xaeParityT7TypesVectorLengthsAndAliases() : null)
+                                                al_truthy(xaeParityT7TypesUnionsAndPids())
+                                                  ? (
+                                                    al_truthy(xaeParityT7TypesTypedRest())
+                                                      ? (al_truthy(xaeParityT7TypesEffectHeaders()) ? xaeParityT7TypesVectorLengthsAndAliases() : null)
+                                                      : null
+                                                  )
                                                   : null
                                               )
                                               : null

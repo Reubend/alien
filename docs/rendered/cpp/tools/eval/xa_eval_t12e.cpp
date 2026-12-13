@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 107 fns, 0 structs | 5 effectful]
+// [Alien pure view (cpp) | 108 fns, 0 structs | 6 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1936,6 +1936,40 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
+/// Tail-recursive `(key . val)` pair refinement loop for wrapped nan-map entries.
+// local
+// effects: (!io !fs !net !exec !actors !jit !try)
+[[nodiscard]] std::tuple<AlVal, AlVal> xae_t12e_all_pairs_d(auto ps, auto kf, auto vf, auto genv, int64_t d) {
+  if (!al_is_pair(ps)) {
+    return std::make_tuple(true, genv);
+  } else {
+    const auto p = al_head(ps);
+    const auto [kok, ng1] = [&]() -> std::tuple<AlVal, AlVal> {
+      if (al_is_null(kf)) {
+        return std::make_tuple(true, genv);
+      } else {
+        return xae_apply_tail_d(kf, al_list(al_head(p)), genv, d);
+      }
+    }();
+    if (!al_truthy(xae_single(kok))) {
+      return std::make_tuple(nullptr, ng1);
+    } else {
+      const auto [vok, ng2] = [&]() -> std::tuple<AlVal, AlVal> {
+        if (al_is_null(vf)) {
+          return std::make_tuple(true, ng1);
+        } else {
+          return xae_apply_tail_d(vf, al_list(al_tail(p)), ng1, d);
+        }
+      }();
+      if (!al_truthy(xae_single(vok))) {
+        return std::make_tuple(nullptr, ng2);
+      } else {
+        return xae_t12e_all_pairs_d(al_tail(ps), kf, vf, ng2, d);
+      }
+    }
+  }
+}
+
 /// Evaluates internal `(__xae_b_ref_all kind container key-fn val-fn)` shadow-proof element checks.
 // effects: (!io !fs !net !exec !actors !jit !try)
 [[nodiscard]] std::tuple<AlVal, AlVal> xae_t12e_eval_ref_all_d(auto args, auto lenv, auto genv, int64_t d) {
@@ -1948,7 +1982,8 @@ inline std::string al_string_downcase(std::string s) {
     return xae_t12e_all_list_d(ctr, vf, ng, d);
   } else if (al_eq(kind, al_sym("vec"))) {
     if (al_truthy(xae_vecp(ctr))) {
-      return xae_t12e_all_vec_d(ctr, vf, int64_t{0}, al_len(ctr), ng, d);
+      const auto u = xae_vec_unwrap(ctr);
+      return xae_t12e_all_vec_d(u, vf, int64_t{0}, al_len(u), ng, d);
     } else {
       return std::make_tuple(true, ng);
     }
@@ -1959,7 +1994,15 @@ inline std::string al_string_downcase(std::string s) {
       return std::make_tuple(true, ng);
     }
   } else if (al_eq(kind, al_sym("map"))) {
-    if (al_truthy(xae_mapp(ctr))) {
+    if (al_truthy(xae_nan_map_p(ctr))) {
+      const auto bm = xae_nan_map_base(ctr);
+      const auto [bok, ng1] = xae_t12e_all_map_d(bm, al_map_keys(bm), kf, vf, ng, d);
+      if (al_truthy(bok)) {
+        return xae_t12e_all_pairs_d(xae_nan_map_entries(ctr), kf, vf, ng1, d);
+      } else {
+        return std::make_tuple(nullptr, ng1);
+      }
+    } else if (al_truthy(xae_mapp(ctr))) {
       return xae_t12e_all_map_d(ctr, al_map_keys(ctr), kf, vf, ng, d);
     } else {
       return std::make_tuple(true, ng);

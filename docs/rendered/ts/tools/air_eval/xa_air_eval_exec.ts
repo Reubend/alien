@@ -304,19 +304,54 @@ export function xaireCallRt(rname: string, vals: XaaeAnyList, st: XaaeState): un
         );
       }
       case "rt_i64_to_val":
+      case "rt_w1d_i64_to_val":
       {
         return xaireReqArity(
           1n,
-          "rt_i64_to_val",
+          rname,
           vals,
           (() => {
             const iv = xaireUnwrapInt(nth(0n, vals));
             if (numberp(iv)) {
               return [true, [(al_truthy(xaireFixnumP(iv)) ? iv : xaireWrapArena(iv, astk))]];
             } else {
-              return xaireTrap("type", "rt_i64_to_val expects i64");
+              return xaireTrap("type", (rname + " expects i64"));
             }
           })()
+        );
+      }
+      case "rt_u64_to_val":
+      case "rt_w1d_u64_to_val":
+      {
+        return xaireReqArity(
+          1n,
+          rname,
+          vals,
+          (() => {
+            const iv = xaireUnwrapInt(nth(0n, vals));
+            if (numberp(iv)) {
+              const u = xaireUwrap(iv, 64n);
+              return [true, [(al_truthy(xaireFixnumP(u)) ? u : xaireWrapArena(u, astk))]];
+            } else {
+              return xaireTrap("type", (rname + " expects i64"));
+            }
+          })()
+        );
+      }
+      case "rt_w1d_val_to_low_u64":
+      {
+        return xaireReqArity(
+          1n,
+          "rt_w1d_val_to_low_u64",
+          vals,
+          xaireOkStar(
+            (dv(xaireDerefMem(nth(0n, vals), dgen, mem)))(),
+            (
+              (numberp(dv) && (!f64p(dv)))
+                ? [true, [xaireMkI64(xaireI64Wrap(dv))]]
+                : xaireTrap("type", "Expected integer")
+            )
+          )
         );
       }
       case "rt_w1d_in_nursery":

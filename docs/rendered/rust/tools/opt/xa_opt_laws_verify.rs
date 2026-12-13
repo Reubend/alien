@@ -1169,10 +1169,7 @@ pub fn xao_total_expr_ctx_p(expr: Val, shadow: Val, int_vars: Val, tctx: Val) ->
             let alen = xao_proper_list_len(args);
             if al_truthy(&(xao_total_pred1_op_p(op))) {
                 (if (alen == 1) { xao_total_expr_list_ctx_p(args, shadow, int_vars, tctx) } else { None })
-            } else if (al_eq(op, sym("eq")) ||
-                al_eq(op, sym("equal")) ||
-                al_eq(op, sym("cons")) ||
-                al_eq(op, sym("append"))) {
+            } else if (al_eq(op, sym("eq")) || al_eq(op, sym("cons")) || al_eq(op, sym("append"))) {
                 (if (alen == 2) { xao_total_expr_list_ctx_p(args, shadow, int_vars, tctx) } else { None })
             } else if al_eq(op, sym("reverse")) {
                 (if (alen == 1) { xao_total_expr_list_ctx_p(args, shadow, int_vars, tctx) } else { None })

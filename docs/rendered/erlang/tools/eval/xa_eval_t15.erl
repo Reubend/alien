@@ -659,7 +659,7 @@ xae_t15_rec_fields_ok_p(Fields, V, Smap, Nreq, Nopt) ->
     end.
 
 %% Evaluates a `"rec:(record ...)"` runtime guard against `v`: checks `mapp`, required keys, present optional keys,
-%% and exact key count for closed records.
+%% and exact key count for closed records (handling both host maps and wrapped nan-maps).
 % -spec xae_t15_rec_ok_p(string(), any(), any()) -> boolean().
 xae_t15_rec_ok_p(Pt, V, Smap) ->
     case (not al_truthy(xae_mapp(V))) of
@@ -674,10 +674,14 @@ xae_t15_rec_ok_p(Pt, V, Smap) ->
             case (Rec =:= nil orelse Rec =:= []) of
                 true -> nil;
                 false ->
-                    {values, Ok, Nreq, Nopt} = xae_t15_rec_fields_ok_p(al_at(Rec, 1), V, Smap, 0, 0),
+                    Bv = case al_truthy(xae_nan_map_p(V)) of
+                        true -> xae_nan_map_base(V);
+                        false -> V
+                    end,
+                    {values, Ok, Nreq, Nopt} = xae_t15_rec_fields_ok_p(al_at(Rec, 1), Bv, Smap, 0, 0),
                     case al_truthy(Ok) of
                         true ->
-                            ((not al_truthy(al_at(Rec, 0))) orelse (al_len(V) =:= al_wrap((Nreq + Nopt))));
+                            ((not al_truthy(al_at(Rec, 0))) orelse (xae_map_len_val(V) =:= al_wrap((Nreq + Nopt))));
                         false -> nil
                     end
             end

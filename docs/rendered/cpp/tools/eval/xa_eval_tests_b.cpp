@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 34 fns, 0 structs | 34 effectful]
+// [Alien pure view (cpp) | 35 fns, 0 structs | 35 effectful]
 // effects: sys-exec=3
 
 #include <any>
@@ -4315,6 +4315,44 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
     )));
 }
 
+/// Verifies NaN-wrapped maps in T15/T18 record guards/patterns and T12e refined map/vec contracts (including raw structs).
+// local
+// effects: (!io !fs !net !exec !actors !jit !try)
+[[nodiscard]] bool xae_parity_nan_map_and_raw_vec_guards() {
+  return (al_truthy(xae_check_eval(
+      "t15-record-guard-nan-val",
+      "(def f ((r (record (:a f64)))) -> bool (f64p (get r ':a)))\n       (f (map ':a (f64/ 0.0 0.0)))",
+      true
+    )) &&
+    al_truthy(xae_check_eval(
+      "t15-record-guard-nan-key-open-and-closed",
+      "(def fopen ((r (record (:a i64) &open))) -> i64 (get r ':a))\n       (def fclosed ((r (record (:a i64)))) -> i64 (get r ':a))\n       (let ((m (map-put (map ':a 42) (f64/ 0.0 0.0) 9)))\n         (list (fopen m) (eq (at (xa-try (lambda () (fclosed m))) 0) 'err)))",
+      al_list(int64_t{42}, true)
+    )) &&
+    al_truthy(xae_check_eval(
+      "t18-record-pat-and-type-pat-nan-val",
+      "(def f1 (x) (match x ((record (:a v)) (f64p v)) (_ nil)))\n       (def f2 (x) (match x ((: r (record (:a f64))) (f64p (get r ':a))) (_ nil)))\n       (let ((m (map ':a (f64/ 0.0 0.0))))\n         (list (f1 m) (f2 m)))",
+      al_list(true, true)
+    )) &&
+    al_truthy(xae_check_eval(
+      "t18-record-pat-nan-key-closed-rejects",
+      "(def f1 (x) (match x ((record (:a v)) v) ((record (:a v) &open) (fx+ v 1)) (_ -1)))\n       (def f2 (x) (match x ((: r (record (:a i64))) 1) ((: r (record (:a i64) &open)) 2) (_ 0)))\n       (let ((m (map-put (map ':a 10) (f64/ 0.0 0.0) 99)))\n         (list (f1 m) (f2 m)))",
+      al_list(int64_t{11}, int64_t{2})
+    )) &&
+    al_truthy(xae_assert_run(
+      "t12e-refined-map-nan-val-contract",
+      "(def f ((m (map str (f64 x (f64= x x))))) -> i64 (map-len m))\n       (let ((r (xa-try (lambda () (f (map \"a\" (f64/ 0.0 0.0)))))))\n         (list (at r 0) (fx>= (string-find (at r 1) \"Contract violation\" 0) 0)))",
+      al_list(al_sym("err"), true),
+      xae_make_env_ct()
+    )) &&
+    al_truthy(xae_assert_run(
+      "t12e-refined-vec-raw-struct-unwrap",
+      "(struct Pt (x f64) (y f64))\n       (struct IPt (x i64) (y i64))\n       (def id (x) x)\n       (def gf ((v (vec (f64 e (or (symbolp e) (f64> e 0.0)))))) -> i64 (len v))\n       (def gi ((v (vec (i64 e (or (symbolp e) (> e 0)))))) -> i64 (len v))\n       (let ((r1 (xa-try (lambda () (gf (id (make-Pt 1.0 2.0))))))\n             (r2 (xa-try (lambda () (gi (id (make-IPt 1 -2)))))))\n         (list r1 (at r2 0) (fx>= (string-find (at r2 1) \"Contract violation\" 0) 0)))",
+      al_list(std::vector<AlVal>{al_sym("ok"), int64_t{3}}, al_sym("err"), true),
+      xae_make_env_ct()
+    )));
+}
+
 /// Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 /// typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 // effects: (!io !fs !net !exec !actors !jit !try)
@@ -4326,39 +4364,44 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
         xae_parity_shift_shadow_and_u64(),
         [&]() -> AlVal {
           return al_and(
-            xae_parity_t7_types_nullable_tuple_future(),
+            xae_parity_nan_map_and_raw_vec_guards(),
             [&]() -> AlVal {
               return al_and(
-                xae_parity_t7_types_effects(),
+                xae_parity_t7_types_nullable_tuple_future(),
                 [&]() -> AlVal {
                   return al_and(
-                    xae_parity_t7_types_typed_binders(),
+                    xae_parity_t7_types_effects(),
                     [&]() -> AlVal {
                       return al_and(
-                        xae_parity_t7_types_typed_return_regressions(),
+                        xae_parity_t7_types_typed_binders(),
                         [&]() -> AlVal {
                           return al_and(
-                            xae_parity_t7_types_typed_representation_guards(),
+                            xae_parity_t7_types_typed_return_regressions(),
                             [&]() -> AlVal {
                               return al_and(
-                                xae_parity_t7_types_raw_structs(),
+                                xae_parity_t7_types_typed_representation_guards(),
                                 [&]() -> AlVal {
                                   return al_and(
-                                    xae_parity_t7_types_wave8_eval(),
+                                    xae_parity_t7_types_raw_structs(),
                                     [&]() -> AlVal {
                                       return al_and(
-                                        xae_parity_t7_types_wave8_review(),
+                                        xae_parity_t7_types_wave8_eval(),
                                         [&]() -> AlVal {
                                           return al_and(
-                                            xae_parity_t7_types_unions_and_pids(),
+                                            xae_parity_t7_types_wave8_review(),
                                             [&]() -> AlVal {
                                               return al_and(
-                                                xae_parity_t7_types_typed_rest(),
+                                                xae_parity_t7_types_unions_and_pids(),
                                                 [&]() -> AlVal {
                                                   return al_and(
-                                                    xae_parity_t7_types_effect_headers(),
+                                                    xae_parity_t7_types_typed_rest(),
                                                     [&]() -> AlVal {
-                                                      return xae_parity_t7_types_vector_lengths_and_aliases();
+                                                      return al_and(
+                                                        xae_parity_t7_types_effect_headers(),
+                                                        [&]() -> AlVal {
+                                                          return xae_parity_t7_types_vector_lengths_and_aliases();
+                                                        }
+                                                      );
                                                     }
                                                   );
                                                 }

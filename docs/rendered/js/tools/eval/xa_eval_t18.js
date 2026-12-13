@@ -435,10 +435,11 @@ function xaeT18CompoundTypeTest(ty, rawTy, val, smap, tpset) {
       return null;
     } else {
       const rec = xaeT15ParseRecord(ty);
-      const [ok, pcnt] = xaeT18RectypeFieldsTest(al_at(rec, 1n), val, smap, tpset, 0n);
+      const bv = (al_truthy(xaeNanMapP(val)) ? xaeNanMapBase(val) : val);
+      const [ok, pcnt] = xaeT18RectypeFieldsTest(al_at(rec, 1n), bv, smap, tpset, 0n);
       return (
         al_truthy(ok)
-          ? (al_bool((!(al_truthy(al_at(rec, 0n))))) || al_bool((al_len(val) === pcnt)))
+          ? (al_bool((!(al_truthy(al_at(rec, 0n))))) || al_bool((xaeMapLenVal(val) === pcnt)))
           : null
       );
     }
@@ -689,12 +690,12 @@ function xaeT18SmvTypeValidP(rawTy, tbl, fntps) {
   }
 }
 
-/** Matches parsed record fields left-to-right in Phase 1, deferring absent defaults into `lenv`. */
+/** Matches parsed record fields left-to-right in Phase 1 against host map `bv` (total key count `mlen`), deferring absent defaults into `lenv`. */
 // local
-/** @param {bigint} pcnt @param {boolean} closed */
-function xaeT18MatchRecFields(fields, val, lenv, genv, pcnt, closed) {
+/** @param {bigint} mlen @param {bigint} pcnt @param {boolean} closed */
+function xaeT18MatchRecFields(fields, bv, mlen, lenv, genv, pcnt, closed) {
   if ((fields === null)) {
-    if ((al_truthy(closed) && (!(al_len(val) === pcnt)))) {
+    if ((al_truthy(closed) && (!(mlen === pcnt)))) {
       return null;
     } else {
       return cons(true, lenv);
@@ -705,15 +706,15 @@ function xaeT18MatchRecFields(fields, val, lenv, genv, pcnt, closed) {
     const mode = al_at(f, 2n);
     const sub = al_at(f, 3n);
     const dflt = al_at(f, 4n);
-    const rv = (val.get(ksym) ?? null);
-    const pres = (al_truthy(rv) ? true : al_bool(val.has(ksym)));
+    const rv = (bv.get(ksym) ?? null);
+    const pres = (al_truthy(rv) ? true : al_bool(bv.has(ksym)));
     const np = (al_truthy(pres) ? al_wrap((pcnt + 1n)) : pcnt);
     if (al_eq(mode, sym("pun"))) {
       if ((!al_truthy(pres))) {
         return null;
       } else {
         const nl = (al_eq(sub, sym("_")) ? lenv : cons(cons(sub, rv), lenv));
-        return xaeT18MatchRecFields(tail(fields), val, nl, genv, np, closed);
+        return xaeT18MatchRecFields(tail(fields), bv, mlen, nl, genv, np, closed);
       }
     } else if (al_eq(mode, sym("req"))) {
       if ((!al_truthy(pres))) {
@@ -723,7 +724,7 @@ function xaeT18MatchRecFields(fields, val, lenv, genv, pcnt, closed) {
         if ((r1 === null)) {
           return null;
         } else {
-          return xaeT18MatchRecFields(tail(fields), val, tail(r1), genv, np, closed);
+          return xaeT18MatchRecFields(tail(fields), bv, mlen, tail(r1), genv, np, closed);
         }
       }
     } else if (al_eq(mode, sym("opt"))) {
@@ -731,15 +732,15 @@ function xaeT18MatchRecFields(fields, val, lenv, genv, pcnt, closed) {
       if ((r1 === null)) {
         return null;
       } else {
-        return xaeT18MatchRecFields(tail(fields), val, tail(r1), genv, np, closed);
+        return xaeT18MatchRecFields(tail(fields), bv, mlen, tail(r1), genv, np, closed);
       }
     } else {
       if (al_truthy(pres)) {
         const nl = (al_eq(sub, sym("_")) ? lenv : cons(cons(sub, rv), lenv));
-        return xaeT18MatchRecFields(tail(fields), val, nl, genv, np, closed);
+        return xaeT18MatchRecFields(tail(fields), bv, mlen, nl, genv, np, closed);
       } else {
         const nl = cons(cons(xaeT18DfltTag, cons(sub, dflt)), lenv);
-        return xaeT18MatchRecFields(tail(fields), val, nl, genv, np, closed);
+        return xaeT18MatchRecFields(tail(fields), bv, mlen, nl, genv, np, closed);
       }
     }
   }
@@ -754,7 +755,8 @@ function xaeT18MatchRecord(pat, val, lenv, genv) {
   if ((!al_truthy(xaeMapp(val)))) {
     return null;
   } else {
-    return xaeT18MatchRecFields(al_at(rec, 1n), val, lenv, genv, 0n, al_at(rec, 0n));
+    const bv = (al_truthy(xaeNanMapP(val)) ? xaeNanMapBase(val) : val);
+    return xaeT18MatchRecFields(al_at(rec, 1n), bv, xaeMapLenVal(val), lenv, genv, 0n, al_at(rec, 0n));
   }
 }
 

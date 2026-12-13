@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 77 fns, 0 structs | 3 effectful]
+// [Alien pure view (rust) | 80 fns, 0 structs | 3 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -872,6 +872,21 @@ fn xac_wu_push_letstar(bnds: Vec<Vec<Val>>, body: Vec<Vec<Val>>, env: XacStrset,
     }
 }
 
+/// Push executable bodies of `(case scrut ((d1 ...) body...) (else body...))` without walking datum lists.
+// local
+fn xac_wu_push_case(cls: Vec<Vec<Val>>, env: XacStrset, stk: Vec<Vec<Val>>) -> Vec<Vec<Val>> {
+    if cls.is_none() {
+        stk
+    } else {
+        let cl = head(cls);
+        if (al_eq(al_at(cl, 0), sym("list")) && pairp(al_at(cl, 1))) {
+            xac_wu_push_case(tail(cls), env, xac_wu_push_nodes(tail(al_at(cl, 1)), env, 0, stk))
+        } else {
+            xac_wu_push_case(tail(cls), env, stk)
+        }
+    }
+}
+
 /// Dispatch one live (`qq == 0`) spanned `'list` node for unreachable-branch analysis.
 // local
 fn xac_wu_step_list(nd: Vec<Val>, src: String, env: XacStrset, info: Vec<Val>, rest: Vec<Vec<Val>>, ws: Vec<Vec<Val>>) -> Vec<Val> {
@@ -884,14 +899,20 @@ fn xac_wu_step_list(nd: Vec<Val>, src: String, env: XacStrset, info: Vec<Val>, r
     if ((h == "quote") ||
         (h == "type") ||
         (h == "struct") ||
+        (h == "defstruct") ||
         (h == "data") ||
+        (h == "newtype") ||
         (h == "import") ||
         (h == "export") ||
         (h == "trait") ||
+        (h == "extern-c") ||
+        (h == "export-c") ||
         macs.contains_key(h)) {
         vec![rest, ws]
     } else if (h == "quasiquote") {
         vec![xac_wu_push_nodes(args, env, 1, rest), ws]
+    } else if ((h == "case") && pairp(args)) {
+        vec![xac_wu_push_case(tail(args), env, cons(vec![head(args), env, 0], rest)), ws]
     } else if (h == "cond") {
         xac_wu_check_cond(args, None, src, env, rest, ws)
     } else if ((h == "match") && pairp(args)) {
@@ -1258,6 +1279,15 @@ fn xac_wne_scan_pats(pats: Vec<Vec<Val>>, c2a: HashMap<Val, Val>, guarded: bool,
     }
 }
 
+/// True when spanned top-level arm pattern `pat` is bare `t` (an ADT match catch-all wildcard in Alien).
+// local
+fn xac_wne_top_t_p(pat: Vec<Val>) -> bool {
+    (
+        (al_eq(al_at(pat, 0), sym("sym")) || al_eq(al_at(pat, 0), sym("bsym"))) &&
+        (string_downcase(al_at(pat, 1)) == "t")
+    )
+}
+
 /// Scan match arms `(pat [:when g] body...)` returning `(vec has-catchall refs seen rows-m)`.
 // local
 fn xac_wne_scan_arms(arms: Vec<Vec<Val>>, c2a: HashMap<Val, Val>, wild: bool, refs: HashMap<Val, Val>, seen: HashMap<Val, Val>, rows_m: HashMap<Val, Val>) -> Vec<Val> {
@@ -1269,8 +1299,14 @@ fn xac_wne_scan_arms(arms: Vec<Vec<Val>>, c2a: HashMap<Val, Val>, wild: bool, re
             xac_wne_scan_arms(tail(arms), c2a, wild, refs, seen, rows_m)
         } else {
             let elems = al_at(arm, 1);
-            let st = xac_wne_scan_pats(vec![head(elems)], c2a, xac_wne_guarded_p(elems), wild, refs, seen, rows_m);
-            xac_wne_scan_arms(tail(arms), c2a, al_at(st, 0), al_at(st, 1), al_at(st, 2), al_at(st, 3))
+            let guarded = xac_wne_guarded_p(elems);
+            let pat0 = head(elems);
+            if ((!al_truthy(&(guarded))) && al_truthy(&(xac_wne_top_t_p(pat0)))) {
+                vec![true, refs, seen, rows_m]
+            } else {
+                let st = xac_wne_scan_pats(vec![pat0], c2a, guarded, wild, refs, seen, rows_m);
+                xac_wne_scan_arms(tail(arms), c2a, al_at(st, 0), al_at(st, 1), al_at(st, 2), al_at(st, 3))
+            }
         }
     }
 }
@@ -1639,7 +1675,22 @@ fn xac_wne_missing(ctors: Vec<Vec<Val>>, seen: HashMap<Val, Val>, rows_m: HashMa
     }
 }
 
-/// Walk spanned AST stack checking `(match ...)` forms for non-exhaustive ADT coverage (skipping quoted/macro bodies).
+/// Push executable bodies of `(case scrut ((d1 ...) body...) ...)` onto the non-exhaustive walk stack without datum lists.
+// local
+fn xac_wne_push_case(cls: Vec<Vec<Val>>, stk: Vec<Vec<Val>>) -> Vec<Vec<Val>> {
+    if cls.is_none() {
+        stk
+    } else {
+        let cl = head(cls);
+        if (al_eq(al_at(cl, 0), sym("list")) && pairp(al_at(cl, 1))) {
+            xac_wne_push_case(tail(cls), append(tail(al_at(cl, 1)), stk))
+        } else {
+            xac_wne_push_case(tail(cls), stk)
+        }
+    }
+}
+
+/// Walk spanned AST stack checking `(match ...)` forms for non-exhaustive ADT coverage (skipping quoted/decl/case datum bodies).
 // local
 fn xac_wne_walk(stk: Vec<Vec<Val>>, adt_m: HashMap<Val, Val>, c2a: HashMap<Val, Val>, ws: Vec<Vec<Val>>) -> Vec<Vec<Val>> {
     if stk.is_none() {
@@ -1653,8 +1704,22 @@ fn xac_wne_walk(stk: Vec<Vec<Val>>, adt_m: HashMap<Val, Val>, c2a: HashMap<Val, 
         } else {
             let elems = al_at(nd, 1);
             let h = xac_wu_head(nd);
-            if ((h == "quote") || (h == "quasiquote") || (h == "defmacro")) {
+            if ((h == "quote") ||
+                (h == "quasiquote") ||
+                (h == "defmacro") ||
+                (h == "type") ||
+                (h == "struct") ||
+                (h == "defstruct") ||
+                (h == "data") ||
+                (h == "newtype") ||
+                (h == "trait") ||
+                (h == "import") ||
+                (h == "export") ||
+                (h == "extern-c") ||
+                (h == "export-c")) {
                 xac_wne_walk(rest, adt_m, c2a, ws)
+            } else if ((h == "case") && pairp(tail(elems))) {
+                xac_wne_walk(cons(head(tail(elems)), xac_wne_push_case(tail(tail(elems)), rest)), adt_m, c2a, ws)
             } else {
                 let ws1 = if ((h == "match") && pairp(tail(elems)) && pairp(tail(tail(elems)))) {
                     {

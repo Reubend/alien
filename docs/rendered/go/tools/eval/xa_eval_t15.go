@@ -825,7 +825,7 @@ func xaeT15RecFieldsOkP(fields any, v any, smap any, nreq int64, nopt int64) (an
 }
 
 // Evaluates a `"rec:(record ...)"` runtime guard against `v`: checks `mapp`, required keys, present optional keys,
-// and exact key count for closed records.
+// and exact key count for closed records (handling both host maps and wrapped nan-maps).
 func xaeT15RecOkP(pt string, v any, smap any) bool {
 	if (!alTruthy(xaeMapp(v))) {
 		return nil
@@ -835,8 +835,9 @@ func xaeT15RecOkP(pt string, v any, smap any) bool {
 		if (rec == nil) {
 			return nil
 		} else {
-			ok, nreq, nopt := xaeT15RecFieldsOkP(alAt(rec, 1), v, smap, 0, 0)
-			return (alTruthy(ok) && ((!(alTruthy(alAt(rec, 0)))) || (alLen(v) == alWrap((nreq + nopt)))))
+			bv := func() any { if alTruthy(xaeNanMapP(v)) { return xaeNanMapBase(v) }; return v }()
+			ok, nreq, nopt := xaeT15RecFieldsOkP(alAt(rec, 1), bv, smap, 0, 0)
+			return (alTruthy(ok) && ((!(alTruthy(alAt(rec, 0)))) || (xaeMapLenVal(v) == alWrap((nreq + nopt)))))
 		}
 	}
 }

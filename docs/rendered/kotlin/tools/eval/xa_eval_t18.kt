@@ -393,8 +393,9 @@ private fun xaeT18CompoundTypeTest(ty: Any?, rawTy: Any?, `val`: Any?, smap: Any
                 return null
             } else {
                 val rec = xaeT15ParseRecord(ty)
-                val (ok, pcnt) = xaeT18RectypeFieldsTest(rec[1], `val`, smap, tpset, 0L)
-                return (ok != null && (!(rec[0] != null) || `val`.size == pcnt))
+                val bv = if (xaeNanMapP(`val`) != null) xaeNanMapBase(`val`) else `val`
+                val (ok, pcnt) = xaeT18RectypeFieldsTest(rec[1], bv, smap, tpset, 0L)
+                return (ok != null && (!(rec[0] != null) || xaeMapLenVal(`val`) == pcnt))
             }
         }
         (hs == "struct" && n == 1L && symbolp(args.first)) -> {
@@ -670,10 +671,10 @@ fun xaeT18SmvTypeValidP(rawTy: Any?, tbl: Any?, fntps: Any?): Boolean {
     }
 }
 
-// Matches parsed record fields left-to-right in Phase 1, deferring absent defaults into `lenv`.
-private fun xaeT18MatchRecFields(fields: Any?, `val`: Any?, lenv: Any?, genv: Any?, pcnt: Long, closed: Boolean): Any? {
+// Matches parsed record fields left-to-right in Phase 1 against host map `bv` (total key count `mlen`), deferring absent defaults into `lenv`.
+private fun xaeT18MatchRecFields(fields: Any?, bv: Any?, mlen: Long, lenv: Any?, genv: Any?, pcnt: Long, closed: Boolean): Any? {
     if (fields == null) {
-        if (closed && !(`val`.size == pcnt)) {
+        if (closed && !(mlen == pcnt)) {
             return null
         } else {
             return Pair(true, lenv)
@@ -684,8 +685,8 @@ private fun xaeT18MatchRecFields(fields: Any?, `val`: Any?, lenv: Any?, genv: An
         val mode = f[2]
         val sub = f[3]
         val dflt = f[4]
-        val rv = `val`[ksym]
-        val pres = if (rv != null) true else `val`.containsKey(ksym)
+        val rv = bv[ksym]
+        val pres = if (rv != null) true else bv.containsKey(ksym)
         val np = if (pres != null) pcnt + 1L else pcnt
         when {
             mode == "pun" -> {
@@ -693,7 +694,7 @@ private fun xaeT18MatchRecFields(fields: Any?, `val`: Any?, lenv: Any?, genv: An
                     return null
                 } else {
                     val nl = if (sub == "_") lenv else Pair(Pair(sub, rv), lenv)
-                    return xaeT18MatchRecFields(fields.second, `val`, nl, genv, np, closed)
+                    return xaeT18MatchRecFields(fields.second, bv, mlen, nl, genv, np, closed)
                 }
             }
             mode == "req" -> {
@@ -704,7 +705,7 @@ private fun xaeT18MatchRecFields(fields: Any?, `val`: Any?, lenv: Any?, genv: An
                     if (r1 == null) {
                         return null
                     } else {
-                        return xaeT18MatchRecFields(fields.second, `val`, r1.second, genv, np, closed)
+                        return xaeT18MatchRecFields(fields.second, bv, mlen, r1.second, genv, np, closed)
                     }
                 }
             }
@@ -713,16 +714,16 @@ private fun xaeT18MatchRecFields(fields: Any?, `val`: Any?, lenv: Any?, genv: An
                 if (r1 == null) {
                     return null
                 } else {
-                    return xaeT18MatchRecFields(fields.second, `val`, r1.second, genv, np, closed)
+                    return xaeT18MatchRecFields(fields.second, bv, mlen, r1.second, genv, np, closed)
                 }
             }
             else -> {
                 if (pres != null) {
                     val nl = if (sub == "_") lenv else Pair(Pair(sub, rv), lenv)
-                    return xaeT18MatchRecFields(fields.second, `val`, nl, genv, np, closed)
+                    return xaeT18MatchRecFields(fields.second, bv, mlen, nl, genv, np, closed)
                 } else {
                     val nl = Pair(Pair(xaeT18DfltTag, Pair(sub, dflt)), lenv)
-                    return xaeT18MatchRecFields(fields.second, `val`, nl, genv, np, closed)
+                    return xaeT18MatchRecFields(fields.second, bv, mlen, nl, genv, np, closed)
                 }
             }
         }
@@ -736,7 +737,8 @@ fun xaeT18MatchRecord(pat: Any?, `val`: Any?, lenv: Any?, genv: Any?): Any? {
     if (!(xaeMapp(`val`) != null)) {
         return null
     } else {
-        return xaeT18MatchRecFields(rec[1], `val`, lenv, genv, 0L, rec[0])
+        val bv = if (xaeNanMapP(`val`) != null) xaeNanMapBase(`val`) else `val`
+        return xaeT18MatchRecFields(rec[1], bv, xaeMapLenVal(`val`), lenv, genv, 0L, rec[0])
     }
 }
 

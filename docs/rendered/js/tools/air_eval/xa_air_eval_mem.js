@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 188 fns, 0 structs | 4 effectful]
+// [Alien pure view (js) | 189 fns, 0 structs | 4 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3588,6 +3588,137 @@ function xairePackedRtSpec(rname) {
     }
     default:
     {
+      return xairePackedRtSpecExt(rname);
+    }
+  }
+}
+
+/** Resolve u64 word-arithmetic, u8-vec blit/copy-str, and sha256-slice runtime entries to host builtins. */
+// local
+/** @param {string} rname */
+function xairePackedRtSpecExt(rname) {
+  switch (rname) {
+    case "rt_b_u8_vec_copy_str":
+    case "rt_fbip_u8_vec_copy_str":
+    {
+      return cons(3n, u8VecCopyStr);
+    }
+    case "rt_b_u8_vec_copy_str_2d":
+    case "rt_fbip_u8_vec_copy_str_2d":
+    {
+      return cons(5n, u8VecCopyStr2d);
+    }
+    case "rt_b_u8_vec_blit_2d":
+    case "rt_fbip_u8_vec_blit_2d":
+    {
+      return cons(8n, u8VecBlit2d);
+    }
+    case "rt_b_bytes_sha256_slice":
+    {
+      return cons(4n, bytesSha256Slice);
+    }
+    case "rt_b_u64":
+    {
+      return cons(1n, u64);
+    }
+    case "rt_b_u64_to_i64":
+    {
+      return cons(1n, u64ToI64);
+    }
+    case "rt_b_u64_not":
+    {
+      return cons(1n, u64Not);
+    }
+    case "rt_b_u64_bswap":
+    {
+      return cons(1n, u64Bswap);
+    }
+    case "rt_b_u64_add":
+    {
+      return cons(2n, u64Plus);
+    }
+    case "rt_b_u64_sub":
+    {
+      return cons(2n, u64_2);
+    }
+    case "rt_b_u64_mul":
+    {
+      return cons(2n, u64Star);
+    }
+    case "rt_b_u64_mulhi":
+    {
+      return cons(2n, u64Mulhi);
+    }
+    case "rt_b_u64_div":
+    {
+      return cons(2n, u64Div);
+    }
+    case "rt_b_u64_rem":
+    {
+      return cons(2n, u64Rem);
+    }
+    case "rt_b_u64_add_carry":
+    {
+      return cons(2n, u64AddCarry);
+    }
+    case "rt_b_u64_sub_borrow":
+    {
+      return cons(2n, u64SubBorrow);
+    }
+    case "rt_b_u64_and":
+    {
+      return cons(2n, u64And);
+    }
+    case "rt_b_u64_or":
+    {
+      return cons(2n, u64Or);
+    }
+    case "rt_b_u64_xor":
+    {
+      return cons(2n, u64Xor);
+    }
+    case "rt_b_u64_shl":
+    {
+      return cons(2n, u64Shl);
+    }
+    case "rt_b_u64_shr":
+    {
+      return cons(2n, u64Shr);
+    }
+    case "rt_b_u64_sar":
+    {
+      return cons(2n, u64Sar);
+    }
+    case "rt_b_u64_rotl":
+    {
+      return cons(2n, u64Rotl);
+    }
+    case "rt_b_u64_rotr":
+    {
+      return cons(2n, u64Rotr);
+    }
+    case "rt_b_u64_eq":
+    {
+      return cons(2n, u64Eq);
+    }
+    case "rt_b_u64_lt":
+    {
+      return cons(2n, u64Lt);
+    }
+    case "rt_b_u64_le":
+    {
+      return cons(2n, u64LtEq);
+    }
+    case "rt_b_u64_gt":
+    {
+      return cons(2n, u64Gt);
+    }
+    case "rt_b_u64_ge":
+    {
+      return cons(2n, u64GtEq);
+    }
+    default:
+    {
       return null;
     }
   }
@@ -3759,7 +3890,7 @@ function xairePackedApply(rname, f, args, astk, mem) {
     const kind = ((al_equal(msg, "Index out of bounds") ||
       (stringp(msg) &&
         (al_len(msg) >= 24n) &&
-        al_equal(al_sub(msg, 0n, 24n), "Vector size out of range"))) ? "bounds" : (al_equal(msg, "Expected pair") ? "pair" : "type"));
+        al_equal(al_sub(msg, 0n, 24n), "Vector size out of range"))) ? "bounds" : (al_equal(msg, "Expected pair") ? "pair" : (al_equal(msg, "Division by zero") ? "div0" : "type")));
     const bitsOp = (al_equal(rname, "rt_b_f64_to_bits") || al_equal(rname, "rt_b_bits_to_f64"));
     const strbufOp = (
       al_truthy(bitsOp)

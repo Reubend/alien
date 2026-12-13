@@ -617,7 +617,7 @@ private fun xaeT15RecFieldsOkP(fields: Any?, v: Any?, smap: Any?, nreq: Long, no
 }
 
 // Evaluates a `"rec:(record ...)"` runtime guard against `v`: checks `mapp`, required keys, present optional keys,
-// and exact key count for closed records.
+// and exact key count for closed records (handling both host maps and wrapped nan-maps).
 fun xaeT15RecOkP(pt: String, v: Any?, smap: Any?): Boolean {
     if (!(xaeMapp(v) != null)) {
         return null
@@ -627,8 +627,9 @@ fun xaeT15RecOkP(pt: String, v: Any?, smap: Any?): Boolean {
         if (rec == null) {
             return null
         } else {
-            val (ok, nreq, nopt) = xaeT15RecFieldsOkP(rec[1], v, smap, 0L, 0L)
-            return (ok != null && (!(rec[0] != null) || v.size == (nreq + nopt)))
+            val bv = if (xaeNanMapP(v) != null) xaeNanMapBase(v) else v
+            val (ok, nreq, nopt) = xaeT15RecFieldsOkP(rec[1], bv, smap, 0L, 0L)
+            return (ok != null && (!(rec[0] != null) || xaeMapLenVal(v) == (nreq + nopt)))
         }
     }
 }

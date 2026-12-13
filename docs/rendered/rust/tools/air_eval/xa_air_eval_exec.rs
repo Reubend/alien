@@ -212,19 +212,50 @@ pub fn xaire_call_rt(rname: String, vals: XaaeAnyList, st: XaaeState) -> Val {
                     )
                 )
             }
-            "rt_i64_to_val" => {
+            "rt_i64_to_val" | "rt_w1d_i64_to_val" => {
                 xaire_req_arity(
                     1,
-                    "rt_i64_to_val",
+                    rname,
                     vals,
                     {
                         let iv = xaire_unwrap_int(nth(0, vals));
                         if numberp(iv) {
                             (true, vec![(if al_truthy(&(xaire_fixnum_p(iv))) { iv } else { xaire_wrap_arena(iv, astk) })])
                         } else {
-                            xaire_trap("type", "rt_i64_to_val expects i64")
+                            xaire_trap("type", concat(rname, " expects i64"))
                         }
                     }
+                )
+            }
+            "rt_u64_to_val" | "rt_w1d_u64_to_val" => {
+                xaire_req_arity(
+                    1,
+                    rname,
+                    vals,
+                    {
+                        let iv = xaire_unwrap_int(nth(0, vals));
+                        if numberp(iv) {
+                            let u = xaire_uwrap(iv, 64);
+                            (true, vec![(if al_truthy(&(xaire_fixnum_p(u))) { u } else { xaire_wrap_arena(u, astk) })])
+                        } else {
+                            xaire_trap("type", concat(rname, " expects i64"))
+                        }
+                    }
+                )
+            }
+            "rt_w1d_val_to_low_u64" => {
+                xaire_req_arity(
+                    1,
+                    "rt_w1d_val_to_low_u64",
+                    vals,
+                    xaire_ok_star_(
+                        (dv(xaire_deref_mem(nth(0, vals), dgen, mem)))(),
+                        if (numberp(dv) && (!f64p(dv))) {
+                            (true, vec![xaire_mk_i64(xaire_i64_wrap(dv))])
+                        } else {
+                            xaire_trap("type", "Expected integer")
+                        }
+                    )
                 )
             }
             "rt_w1d_in_nursery" | "rt_w1d_strbuf_writable" | "rt_w1d_vec_writable" => {

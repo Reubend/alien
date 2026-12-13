@@ -1205,7 +1205,7 @@ func xaoTotalExprCtxP(_ expr: Any?, _ shadow: Any?, _ intVars: Any?, _ tctx: Any
             let alen = xaoProperListLen(args)
             if xaoTotalPred1OpP(op) != nil {
                 return (alen == 1 && (xaoTotalExprListCtxP(args, shadow, intVars, tctx)) != nil)
-            } else if (op == "eq" || op == "equal" || op == "cons" || op == "append") {
+            } else if (op == "eq" || op == "cons" || op == "append") {
                 return (alen == 2 && (xaoTotalExprListCtxP(args, shadow, intVars, tctx)) != nil)
             } else if op == "reverse" {
                 return (alen == 1 && (xaoTotalExprListCtxP(args, shadow, intVars, tctx)) != nil)

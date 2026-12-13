@@ -1502,10 +1502,7 @@ func xaoTotalExprCtxP(expr any, shadow any, intVars any, tctx any) any {
 			alen := xaoProperListLen(args)
 			if alTruthy(xaoTotalPred1OpP(op)) {
 				return alAnd((alen == 1), func() any { return xaoTotalExprListCtxP(args, shadow, intVars, tctx) })
-			} else if (alEq(op, alSym("eq")) ||
-				alEq(op, alSym("equal")) ||
-				alEq(op, alSym("cons")) ||
-				alEq(op, alSym("append"))) {
+			} else if (alEq(op, alSym("eq")) || alEq(op, alSym("cons")) || alEq(op, alSym("append"))) {
 				return alAnd((alen == 2), func() any { return xaoTotalExprListCtxP(args, shadow, intVars, tctx) })
 			} else if alEq(op, alSym("reverse")) {
 				return alAnd((alen == 1), func() any { return xaoTotalExprListCtxP(args, shadow, intVars, tctx) })

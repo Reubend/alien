@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 30 fns, 0 structs | 26 effectful]
+// [Alien pure view (go) | 31 fns, 0 structs | 27 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1843,6 +1843,48 @@ func xaireTests23Vred(acc XaaeStList) XaaeStList {
 	)
 }
 
+// Runs self-test cases `69a.u64_word_and_conv` to `69d.u8_vec_2d_and_sha256_slice` (4 checks), prepending each result to `acc`.
+// local
+// !caps: (!io !try)
+func xaireTests24WordRt(acc XaaeStList) XaaeStList {
+	m69a := "(air-module m69a\n                  (func xa_main () -> (val val val val val)\n                    (block entry ()\n                      (= c10 (h.const 10))\n                      (= c32 (h.const 32))\n                      (= u10 (call.rt (sym rt_b_u64) c10))\n                      (= u32 (call.rt (sym rt_b_u64) c32))\n                      (= sum (call.rt (sym rt_b_u64_add) u10 u32))\n                      (= cadd (h.clo.new u64+))\n                      (= fsum (call.clo cadd u10 u32))\n                      (= (raw i64) (call.rt (sym rt_w1d_val_to_low_u64) sum))\n                      (= si (call.rt (sym rt_w1d_i64_to_val) raw))\n                      (= (neg1 i64) (l.sub (i 0) (i 1)))\n                      (= su (call.rt (sym rt_w1d_u64_to_val) neg1))\n                      (= lt (call.rt (sym rt_b_u64_lt) u10 su))\n                      (ret sum fsum si su lt)))\n                  (func div0 () -> (val)\n                    (block entry ()\n                      (= a (h.const 10))\n                      (= z (h.const 0))\n                      (= q (call.rt (sym rt_b_u64_div) a z))\n                      (ret q))))"
+	m69b := "(air-module m69b\n                  (func xa_main () -> (val val val val)\n                    (block entry ()\n                      (= n6 (h.const 6))\n                      (= z0 (h.const 0))\n                      (= i0 (h.const 0))\n                      (= i3 (h.const 3))\n                      (= i2 (h.const 2))\n                      (= i4 (h.const 4))\n                      (= i5 (h.const 5))\n                      (= s1 (h.const \"hello\"))\n                      (= s2 (h.const \"abc\"))\n                      (= v0 (call.rt (sym rt_b_u8_vec_make) n6 z0))\n                      (= v1 (call.rt (sym rt_fbip_u8_vec_copy_str) v0 i0 s1))\n                      (= b4 (call.rt (sym rt_b_u8_vec_ref) v1 i4))\n                      (= v2 (call.rt (sym rt_b_u8_vec_copy_str_2d) v0 i0 i3 i2 s2))\n                      (= v3 (call.rt (sym rt_fbip_u8_vec_blit_2d) v0 i0 i3 v2 i0 i3 i3 i2))\n                      (= b5 (call.rt (sym rt_b_u8_vec_ref) v3 i5))\n                      (= h (call.rt (sym rt_b_bytes_sha256_slice) s1 s2 i0 i3))\n                      (= hl (call.rt (sym rt_b_len) h))\n                      (= bad (call.rt (sym rt_b_u8_vec_ref) v2 i2))\n                      (ret b4 b5 hl bad))))"
+	__th_1 := acc
+	__th_2 := xaireStCheck(
+		"69a.u64_word_and_conv",
+		m69a,
+		"xa_main",
+		nil,
+		10000,
+		nil,
+		alSym("done"),
+		"(values 42 42 42 18446744073709551615 t)",
+		__th_1,
+	)
+	__th_3 := xaireStCheck(
+		"69b.u64_div_zero_trap",
+		m69a,
+		"div0",
+		nil,
+		10000,
+		nil,
+		alSym("trap"),
+		"div0",
+		__th_2,
+	)
+	return xaireStCheck(
+		"69c.u8_vec_2d_and_sha256_slice",
+		m69b,
+		"xa_main",
+		nil,
+		10000,
+		nil,
+		alSym("done"),
+		"(values 111 99 32 99)",
+		__th_3,
+	)
+}
+
 // Runs the built-in AIR-H, AIR-L, TCO, arena, catch-ret, IEEE-754/FMA, SIMD, atomic,
 // fact-check, and privileged-op regression suite.
 // !caps: (!io !try)
@@ -1871,7 +1913,8 @@ func xaireRunAllSelfTests() XaaeStList {
 	__th_22 := xaireTests21Html(__th_21)
 	__th_23 := xaireTests22Audit(__th_22)
 	__th_24 := xaireTests23Vred(__th_23)
-	return reverse(__th_24)
+	__th_25 := xaireTests24WordRt(__th_24)
+	return reverse(__th_25)
 }
 
 // Wraps `inner` in `n` nested parenthesis pairs for deep-reification self-test expectations.

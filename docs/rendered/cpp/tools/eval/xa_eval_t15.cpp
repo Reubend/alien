@@ -1252,7 +1252,7 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
 }
 
 /// Evaluates a `"rec:(record ...)"` runtime guard against `v`: checks `mapp`, required keys, present optional keys,
-/// and exact key count for closed records.
+/// and exact key count for closed records (handling both host maps and wrapped nan-maps).
 [[nodiscard]] bool xae_t15_rec_ok_p(std::string pt, auto v, auto smap) {
   if (!al_truthy(xae_mapp(v))) {
     return false;
@@ -1262,8 +1262,10 @@ inline AlVal al_parse_lisp(const std::string&) { return {}; }
     if (al_is_null(rec)) {
       return false;
     } else {
-      const auto [ok, nreq, nopt] = xae_t15_rec_fields_ok_p(al_at_c<1>(rec), v, smap, int64_t{0}, int64_t{0});
-      return (al_truthy(ok) && ((!al_truthy(al_at_c<0>(rec))) || (al_len(v) == al_fx_add(nreq, nopt))));
+      const auto bv = al_if(al_truthy(xae_nan_map_p(v)), [&]() { return xae_nan_map_base(v); }, [&]() { return v; });
+      const auto [ok, nreq, nopt] = xae_t15_rec_fields_ok_p(al_at_c<1>(rec), bv, smap, int64_t{0}, int64_t{0});
+      return (al_truthy(ok) &&
+        ((!al_truthy(al_at_c<0>(rec))) || (xae_map_len_val(v) == al_fx_add(nreq, nopt))));
     }
   }
 }

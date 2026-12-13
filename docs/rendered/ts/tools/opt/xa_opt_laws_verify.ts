@@ -1392,10 +1392,7 @@ export function xaoTotalExprCtxP(expr: unknown, shadow: unknown, intVars: unknow
       const alen = xaoProperListLen(args);
       if (al_truthy(xaoTotalPred1OpP(op))) {
         return ((alen === 1n) ? xaoTotalExprListCtxP(args, shadow, intVars, tctx) : null);
-      } else if ((al_eq(op, sym("eq")) ||
-        al_eq(op, sym("equal")) ||
-        al_eq(op, sym("cons")) ||
-        al_eq(op, sym("append")))) {
+      } else if ((al_eq(op, sym("eq")) || al_eq(op, sym("cons")) || al_eq(op, sym("append")))) {
         return ((alen === 2n) ? xaoTotalExprListCtxP(args, shadow, intVars, tctx) : null);
       } else if (al_eq(op, sym("reverse"))) {
         return ((alen === 1n) ? xaoTotalExprListCtxP(args, shadow, intVars, tctx) : null);

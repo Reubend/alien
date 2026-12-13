@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 107 fns, 0 structs | 5 effectful]
+% [Alien pure view (erlang) | 108 fns, 0 structs | 6 effectful]
 -module(alien_mod).
 -export([xae_t12e_cap_name_p/1, xae_t12e_all_caps_p/1, xae_t12e_cap_names/2, xae_t12e_eff_of/1, xae_t12e_union/2, xae_t12e_eff_disp/1, xae_t12e_join/2, xae_t12e_skey/0, xae_t12e_struct/2, xae_t12e_field_tys/2, xae_t12e_hdr_params/2, xae_t12e_add_struct/2, xae_t12e_collect_structs/2, xae_t12e_sole_eff_param/1, xae_t12e_app_sty/4, xae_t12e_nom_disp/1, xae_t12e_fn_effs/2, xae_t12e_sym_sty/2, xae_t12e_lambda_sty/3, xae_t12e_field_effs/3, xae_t12e_ctor_effs/6, xae_t12e_ctor_sty/4, xae_t12e_noms_join/4, xae_t12e_lit_sty/4, xae_t12e_bi_effs/1, xae_t12e_cap_parts/4, xae_t12e_push_all/3, xae_t12e_shadow/2, xae_t12e_shadow_bnds/2, xae_t12e_push_inits/3, xae_t12e_push_arms/3, xae_t12e_head_effs/4, xae_t12e_scan/3, xae_t12e_top_defs/2, xae_t12e_def_effs/2, xae_t12e_effs_round/4, xae_t12e_effmap/4, xae_t12e_claim_p/4, xae_t12e_claim_app_p/5, xae_t12e_pos_eff_arg_p/4, xae_t12e_param_pol/4, xae_t12e_push_pol/3, xae_t12e_push_nested/7, xae_t12e_occ/5, xae_t12e_struct_claim_p/3, xae_t12e_tpset/2, xae_t12e_fields_claim_p/4, xae_t12e_nom_pure_bad_p/4, xae_t12e_elem_of/4, xae_t12e_src_elem/1, xae_t12e_src_disp/1, xae_t12e_eff_src_bad_p/4, xae_t12e_tgt_disp/4, xae_t12e_under_map/2, xae_t12e_flow_bad/5, xae_t12e_fn_eff/3, xae_t12e_chk_arg/5, xae_t12e_ctor_sigs/4, xae_t12e_pseudo_params/2, xae_t12e_callee_ptes/3, xae_t12e_chk_each/6, xae_t12e_chk_funcall/5, xae_t12e_chk_apply/4, xae_t12e_butlast/2, xae_t12e_validate_lam_preds/4, xae_t12e_split_lam_ret/3, xae_t12e_wrap_lam_body/5, xae_t12e_ctr_parts/2, xae_t12e_ctr_preds_for/5, xae_t12e_eval_ref_all_d/4, xae_t12e_pat_rec_items/2, xae_t12e_fv_push_pat_code/4, xae_t12e_sc_push_pat_code/4, xae_t12e_wr_program/2]).
 
@@ -1460,6 +1460,33 @@ xae_t12e_all_map_d(M, Ks, Kf, Vf, Genv, D) ->
             end
     end.
 
+%% Tail-recursive `(key . val)` pair refinement loop for wrapped nan-map entries.
+% local
+% !caps: (!io !fs !net !exec !actors !jit !try)
+% -spec xae_t12e_all_pairs_d(any(), any(), any(), any(), integer()) -> any().
+xae_t12e_all_pairs_d(Ps, Kf, Vf, Genv, D) ->
+    case (not (is_list(Ps) andalso Ps =/= [])) of
+        true -> {values, true, Genv};
+        false ->
+            P = al_car(Ps),
+            {values, Kok, Ng1} = case (Kf =:= nil orelse Kf =:= []) of
+                true -> {values, true, Genv};
+                false -> xae_apply_tail_d(Kf, [al_car(P)], Genv, D)
+            end,
+            case (not al_truthy(xae_single(Kok))) of
+                true -> {values, nil, Ng1};
+                false ->
+                    {values, Vok, Ng2} = case (Vf =:= nil orelse Vf =:= []) of
+                        true -> {values, true, Ng1};
+                        false -> xae_apply_tail_d(Vf, [al_cdr(P)], Ng1, D)
+                    end,
+                    case (not al_truthy(xae_single(Vok))) of
+                        true -> {values, nil, Ng2};
+                        false -> xae_t12e_all_pairs_d(al_cdr(Ps), Kf, Vf, Ng2, D)
+                    end
+            end
+    end.
+
 %% Evaluates internal `(__xae_b_ref_all kind container key-fn val-fn)` shadow-proof element checks.
 % !caps: (!io !fs !net !exec !actors !jit !try)
 % -spec xae_t12e_eval_ref_all_d(any(), any(), any(), integer()) -> any().
@@ -1473,7 +1500,9 @@ xae_t12e_eval_ref_all_d(Args, Lenv, Genv, D) ->
         true -> xae_t12e_all_list_d(Ctr, Vf, Ng, D);
         false -> case (Kind =:= vec) of
             true -> case al_truthy(xae_vecp(Ctr)) of
-                true -> xae_t12e_all_vec_d(Ctr, Vf, 0, al_len(Ctr), Ng, D);
+                true ->
+                    U = xae_vec_unwrap(Ctr),
+                    xae_t12e_all_vec_d(U, Vf, 0, al_len(U), Ng, D);
                 false -> {values, true, Ng}
             end;
             false -> case (Kind =:= pvec) of
@@ -1482,9 +1511,17 @@ xae_t12e_eval_ref_all_d(Args, Lenv, Genv, D) ->
                     false -> {values, true, Ng}
                 end;
                 false -> case (Kind =:= map) of
-                    true -> case al_truthy(xae_mapp(Ctr)) of
-                        true -> xae_t12e_all_map_d(Ctr, maps:keys(Ctr), Kf, Vf, Ng, D);
-                        false -> {values, true, Ng}
+                    true -> case al_truthy(xae_nan_map_p(Ctr)) of
+                        true -> Bm = xae_nan_map_base(Ctr),
+                        {values, Bok, Ng1} = xae_t12e_all_map_d(Bm, maps:keys(Bm), Kf, Vf, Ng, D),
+                        case al_truthy(Bok) of
+                            true -> xae_t12e_all_pairs_d(xae_nan_map_entries(Ctr), Kf, Vf, Ng1, D);
+                            false -> {values, nil, Ng1}
+                        end;
+                        false -> case al_truthy(xae_mapp(Ctr)) of
+                            true -> xae_t12e_all_map_d(Ctr, maps:keys(Ctr), Kf, Vf, Ng, D);
+                            false -> {values, true, Ng}
+                        end
                     end;
                     false -> {values, true, Ng}
                 end

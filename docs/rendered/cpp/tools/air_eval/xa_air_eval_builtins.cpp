@@ -1191,6 +1191,24 @@ inline AlVal al_write_stdout(const std::string&) { return nullptr; }
     return "rt_b_f16_bits_to_f32";
   } else if (al_equal(xar_case_k, "f32->f16-bits")) {
     return "rt_b_f32_to_f16_bits";
+  } else if (al_equal(xar_case_k, "u64->i64")) {
+    return "rt_b_u64_to_i64";
+  } else if (al_equal(xar_case_k, "u64+")) {
+    return "rt_b_u64_add";
+  } else if (al_equal(xar_case_k, "u64-")) {
+    return "rt_b_u64_sub";
+  } else if (al_equal(xar_case_k, "u64*")) {
+    return "rt_b_u64_mul";
+  } else if (al_equal(xar_case_k, "u64=")) {
+    return "rt_b_u64_eq";
+  } else if (al_equal(xar_case_k, "u64<")) {
+    return "rt_b_u64_lt";
+  } else if (al_equal(xar_case_k, "u64<=")) {
+    return "rt_b_u64_le";
+  } else if (al_equal(xar_case_k, "u64>")) {
+    return "rt_b_u64_gt";
+  } else if (al_equal(xar_case_k, "u64>=")) {
+    return "rt_b_u64_ge";
   } else if (al_equal(xar_case_k, "reverse")) {
     return "rt_b_reverse";
   } else {

@@ -1458,7 +1458,7 @@ fun xaoTotalExprCtxP(expr: Any?, shadow: Any?, intVars: Any?, tctx: Any?): Any? 
                         xaoTotalPred1OpP(op) != null -> {
                             return (alen == 1L && (xaoTotalExprListCtxP(args, shadow, intVars, tctx)) != null)
                         }
-                        (op == "eq" || op == "equal" || op == "cons" || op == "append") -> {
+                        (op == "eq" || op == "cons" || op == "append") -> {
                             return (alen == 2L && (xaoTotalExprListCtxP(args, shadow, intVars, tctx)) != null)
                         }
                         op == "reverse" -> {

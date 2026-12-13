@@ -562,7 +562,7 @@ def xae_t15_rec_fields_ok_p(fields, v, smap, nreq: int, nopt: int):
             return xae_t15_rec_fields_ok_p(tail(fields), v, smap, al_wrap((nreq + 1)), nopt)
 
 # Evaluates a `"rec:(record ...)"` runtime guard against `v`: checks `mapp`, required keys, present optional keys,
-# and exact key count for closed records.
+# and exact key count for closed records (handling both host maps and wrapped nan-maps).
 def xae_t15_rec_ok_p(pt: str, v, smap) -> bool:
     if (not al_truthy(xae_mapp(v))):
         return None
@@ -576,11 +576,12 @@ def xae_t15_rec_ok_p(pt: str, v, smap) -> bool:
         if (rec is None):
             return None
         else:
-            ok, nreq, nopt = xae_t15_rec_fields_ok_p(al_at(rec, 1), v, smap, 0, 0)
+            bv = (xae_nan_map_base(v) if al_truthy(xae_nan_map_p(v)) else v)
+            ok, nreq, nopt = xae_t15_rec_fields_ok_p(al_at(rec, 1), bv, smap, 0, 0)
             return (
                 (
                     al_bool((not al_truthy(al_at(rec, 0)))) or
-                    al_bool(al_num_eq(al_len(v), al_wrap((nreq + nopt))))
+                    al_bool(al_num_eq(xae_map_len_val(v), al_wrap((nreq + nopt))))
                 )
                 if al_truthy(ok)
                 else None

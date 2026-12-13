@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 188 fns, 0 structs | 4 effectful]
+// [Alien pure view (cpp) | 189 fns, 0 structs | 4 effectful]
 
 #include <any>
 #include <cstddef>
@@ -615,6 +615,7 @@ using XaaeState = std::vector<AlVal>;
 
 [[nodiscard]] XaaeParseRes xaire_parse_len_lin(AlVal form);
 [[nodiscard]] AlVal xaire_parse_len_lin_terms(AlVal xs, AlVal acc);
+[[nodiscard]] AlVal xaire_packed_rt_spec_ext(std::string rname);
 [[nodiscard]] std::tuple<AlVal, AlVal> xaire_deref_live_href(AlVal v, XaaeGenSet dgen, XaaeIntMap agen);
 [[nodiscard]] std::string xaire_rt_type_name(AlVal v, XaaeMemMap mem);
 [[nodiscard]] std::tuple<AlVal, AlVal> xaire_rt_map_pairs(auto xs, XaaeAnyMap m, XaaeGenSet dgen, XaaeIntMap agen, XaaeMemMap mem, XaaeArenaStack astk);
@@ -3982,6 +3983,73 @@ template <typename A = AlVal>
   } else if (al_equal(xar_case_k, "rt_b_adler32_combine")) {
     return al_cons(int64_t{3}, adler32_combine);
   } else {
+    return xaire_packed_rt_spec_ext(rname);
+  }
+}
+
+/// Resolve u64 word-arithmetic, u8-vec blit/copy-str, and sha256-slice runtime entries to host builtins.
+// local
+[[nodiscard]] AlVal xaire_packed_rt_spec_ext(std::string rname) {
+  const auto xar_case_k = rname;
+  if (al_equal(xar_case_k, "rt_b_u8_vec_copy_str") || al_equal(xar_case_k, "rt_fbip_u8_vec_copy_str")) {
+    return al_cons(int64_t{3}, u8_vec_copy_str);
+  } else if (al_equal(xar_case_k, "rt_b_u8_vec_copy_str_2d") || al_equal(xar_case_k, "rt_fbip_u8_vec_copy_str_2d")) {
+    return al_cons(int64_t{5}, u8_vec_copy_str_2d);
+  } else if (al_equal(xar_case_k, "rt_b_u8_vec_blit_2d") || al_equal(xar_case_k, "rt_fbip_u8_vec_blit_2d")) {
+    return al_cons(int64_t{8}, u8_vec_blit_2d);
+  } else if (al_equal(xar_case_k, "rt_b_bytes_sha256_slice")) {
+    return al_cons(int64_t{4}, bytes_sha256_slice);
+  } else if (al_equal(xar_case_k, "rt_b_u64")) {
+    return al_cons(int64_t{1}, u64);
+  } else if (al_equal(xar_case_k, "rt_b_u64_to_i64")) {
+    return al_cons(int64_t{1}, u64_to_i64);
+  } else if (al_equal(xar_case_k, "rt_b_u64_not")) {
+    return al_cons(int64_t{1}, u64_not);
+  } else if (al_equal(xar_case_k, "rt_b_u64_bswap")) {
+    return al_cons(int64_t{1}, u64_bswap);
+  } else if (al_equal(xar_case_k, "rt_b_u64_add")) {
+    return al_cons(int64_t{2}, u64_plus_);
+  } else if (al_equal(xar_case_k, "rt_b_u64_sub")) {
+    return al_cons(int64_t{2}, u64_);
+  } else if (al_equal(xar_case_k, "rt_b_u64_mul")) {
+    return al_cons(int64_t{2}, u64_star_);
+  } else if (al_equal(xar_case_k, "rt_b_u64_mulhi")) {
+    return al_cons(int64_t{2}, u64_mulhi);
+  } else if (al_equal(xar_case_k, "rt_b_u64_div")) {
+    return al_cons(int64_t{2}, u64_div);
+  } else if (al_equal(xar_case_k, "rt_b_u64_rem")) {
+    return al_cons(int64_t{2}, u64_rem);
+  } else if (al_equal(xar_case_k, "rt_b_u64_add_carry")) {
+    return al_cons(int64_t{2}, u64_add_carry);
+  } else if (al_equal(xar_case_k, "rt_b_u64_sub_borrow")) {
+    return al_cons(int64_t{2}, u64_sub_borrow);
+  } else if (al_equal(xar_case_k, "rt_b_u64_and")) {
+    return al_cons(int64_t{2}, u64_and);
+  } else if (al_equal(xar_case_k, "rt_b_u64_or")) {
+    return al_cons(int64_t{2}, u64_or);
+  } else if (al_equal(xar_case_k, "rt_b_u64_xor")) {
+    return al_cons(int64_t{2}, u64_xor);
+  } else if (al_equal(xar_case_k, "rt_b_u64_shl")) {
+    return al_cons(int64_t{2}, u64_shl);
+  } else if (al_equal(xar_case_k, "rt_b_u64_shr")) {
+    return al_cons(int64_t{2}, u64_shr);
+  } else if (al_equal(xar_case_k, "rt_b_u64_sar")) {
+    return al_cons(int64_t{2}, u64_sar);
+  } else if (al_equal(xar_case_k, "rt_b_u64_rotl")) {
+    return al_cons(int64_t{2}, u64_rotl);
+  } else if (al_equal(xar_case_k, "rt_b_u64_rotr")) {
+    return al_cons(int64_t{2}, u64_rotr);
+  } else if (al_equal(xar_case_k, "rt_b_u64_eq")) {
+    return al_cons(int64_t{2}, u64_eq_);
+  } else if (al_equal(xar_case_k, "rt_b_u64_lt")) {
+    return al_cons(int64_t{2}, u64_lt_);
+  } else if (al_equal(xar_case_k, "rt_b_u64_le")) {
+    return al_cons(int64_t{2}, u64_lt_x_eq_);
+  } else if (al_equal(xar_case_k, "rt_b_u64_gt")) {
+    return al_cons(int64_t{2}, u64_gt_);
+  } else if (al_equal(xar_case_k, "rt_b_u64_ge")) {
+    return al_cons(int64_t{2}, u64_gt_x_eq_);
+  } else {
     return nullptr;
   }
 }
@@ -4149,6 +4217,8 @@ template <typename A = AlVal>
         return "bounds";
       } else if (al_equal(msg, "Expected pair")) {
         return "pair";
+      } else if (al_equal(msg, "Division by zero")) {
+        return "div0";
       } else {
         return "type";
       }

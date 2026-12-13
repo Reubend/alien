@@ -2136,10 +2136,7 @@ template <typename A = AlVal>
             return xao_total_expr_list_ctx_p(args, shadow, int_vars, tctx);
           }
         );
-      } else if (al_eq(op, al_sym("eq")) ||
-        al_eq(op, al_sym("equal")) ||
-        al_eq(op, al_sym("cons")) ||
-        al_eq(op, al_sym("append"))) {
+      } else if (al_eq(op, al_sym("eq")) || al_eq(op, al_sym("cons")) || al_eq(op, al_sym("append"))) {
         return al_and(
           (alen == int64_t{2}),
           [&]() -> AlVal {

@@ -8196,6 +8196,34 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
       (void)(al_print(al_cat("  [", (al_is_null(bad_ver) ? "PASS" : "FAIL"), "] thread-last-verify-reject")));
       return al_is_null(bad_ver);
     }(),
+    al_and(
+      xao_st_check_prog(
+        "equal-nontotal-depth-trap-preserved",
+        "(def f (a b) (if (equal a b) 1 1))\n",
+        sexp(
+          sexp(
+            al_sym("def"),
+            al_sym("f"),
+            sexp(al_sym("a"), al_sym("b")),
+            sexp(
+              al_sym("if"),
+              sexp(al_sym("equal"), al_sym("a"), al_sym("b")),
+              int64_t{1},
+              int64_t{1}
+            )
+          )
+        ),
+        laws
+      ),
+      [&]() -> AlVal {
+        return xao_st_check_prog(
+          "eq-still-total-if-same",
+          "(def f (a b) (if (eq a b) 1 1))\n",
+          sexp(sexp(al_sym("def"), al_sym("f"), sexp(al_sym("a"), al_sym("b")), int64_t{1})),
+          laws
+        );
+      }
+    ),
     xao_st_test_t12(laws, tmp_dir),
     xao_st_test_t15(laws),
     xao_st_test_t18(laws),

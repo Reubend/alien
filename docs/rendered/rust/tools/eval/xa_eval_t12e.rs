@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 107 fns, 0 structs | 5 effectful]
+// [Alien pure view (rust) | 108 fns, 0 structs | 6 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1330,6 +1330,28 @@ fn xae_t12e_all_map_d(m: Val, ks: Val, kf: Val, vf: Val, genv: Val, d: i64) -> V
     }
 }
 
+/// Tail-recursive `(key . val)` pair refinement loop for wrapped nan-map entries.
+// local
+// !caps: (!io !fs !net !exec !actors !jit !try)
+fn xae_t12e_all_pairs_d(ps: Val, kf: Val, vf: Val, genv: Val, d: i64) -> Val {
+    if (!pairp(ps)) {
+        (true, genv)
+    } else {
+        let p = head(ps);
+        let (kok, ng1) = (if kf.is_none() { (true, genv) } else { xae_apply_tail_d(kf, vec![head(p)], genv, d) });
+        if (!al_truthy(&(xae_single(kok)))) {
+            (None, ng1)
+        } else {
+            let (vok, ng2) = (if vf.is_none() { (true, ng1) } else { xae_apply_tail_d(vf, vec![tail(p)], ng1, d) });
+            if (!al_truthy(&(xae_single(vok)))) {
+                (None, ng2)
+            } else {
+                xae_t12e_all_pairs_d(tail(ps), kf, vf, ng2, d)
+            }
+        }
+    }
+}
+
 /// Evaluates internal `(__xae_b_ref_all kind container key-fn val-fn)` shadow-proof element checks.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 pub fn xae_t12e_eval_ref_all_d(args: Val, lenv: Val, genv: Val, d: i64) -> Val {
@@ -1342,7 +1364,8 @@ pub fn xae_t12e_eval_ref_all_d(args: Val, lenv: Val, genv: Val, d: i64) -> Val {
         xae_t12e_all_list_d(ctr, vf, ng, d)
     } else if al_eq(kind, sym("vec")) {
         if al_truthy(&(xae_vecp(ctr))) {
-            xae_t12e_all_vec_d(ctr, vf, 0, ctr.len(), ng, d)
+            let u = xae_vec_unwrap(ctr);
+            xae_t12e_all_vec_d(u, vf, 0, u.len(), ng, d)
         } else {
             (true, ng)
         }
@@ -1353,7 +1376,15 @@ pub fn xae_t12e_eval_ref_all_d(args: Val, lenv: Val, genv: Val, d: i64) -> Val {
             (true, ng)
         }
     } else if al_eq(kind, sym("map")) {
-        if al_truthy(&(xae_mapp(ctr))) {
+        if al_truthy(&(xae_nan_map_p(ctr))) {
+            let bm = xae_nan_map_base(ctr);
+            let (bok, ng1) = xae_t12e_all_map_d(bm, map_keys(bm), kf, vf, ng, d);
+            if al_truthy(&(bok)) {
+                xae_t12e_all_pairs_d(xae_nan_map_entries(ctr), kf, vf, ng1, d)
+            } else {
+                (None, ng1)
+            }
+        } else if al_truthy(&(xae_mapp(ctr))) {
             xae_t12e_all_map_d(ctr, map_keys(ctr), kf, vf, ng, d)
         } else {
             (true, ng)

@@ -674,7 +674,7 @@ function xaeT15RecFieldsOkP(fields, v, smap, nreq, nopt) {
 
 /**
  * Evaluates a `"rec:(record ...)"` runtime guard against `v`: checks `mapp`, required keys, present optional keys,
- * and exact key count for closed records.
+ * and exact key count for closed records (handling both host maps and wrapped nan-maps).
  */
 /** @param {string} pt @returns {boolean} */
 function xaeT15RecOkP(pt, v, smap) {
@@ -690,10 +690,14 @@ function xaeT15RecOkP(pt, v, smap) {
     if ((rec === null)) {
       return null;
     } else {
-      const [ok, nreq, nopt] = xaeT15RecFieldsOkP(al_at(rec, 1n), v, smap, 0n, 0n);
+      const bv = (al_truthy(xaeNanMapP(v)) ? xaeNanMapBase(v) : v);
+      const [ok, nreq, nopt] = xaeT15RecFieldsOkP(al_at(rec, 1n), bv, smap, 0n, 0n);
       return (
         al_truthy(ok)
-          ? (al_bool((!(al_truthy(al_at(rec, 0n))))) || al_bool((al_len(v) === al_wrap((nreq + nopt)))))
+          ? (
+            al_bool((!(al_truthy(al_at(rec, 0n))))) ||
+            al_bool((xaeMapLenVal(v) === al_wrap((nreq + nopt))))
+          )
           : null
       );
     }
