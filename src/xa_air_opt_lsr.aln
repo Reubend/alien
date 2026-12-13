@@ -284,7 +284,7 @@
         (xa-air-nosb2-rw-insts insts (fx+ i 1) n cmp-m (cons ins acc) chg)
         (let ((nins (xa-air-mk-inst ds "l.eq"
                       (list (list 'imm-i 0) (list 'imm-i (if (eq k 't) 0 1)))
-                      (xa-air-inst-attrs ins) (xa-air-inst-src ins) (xa-air-inst-facts ins))))
+                      (xa-air-inst-facts ins) (xa-air-inst-src ins) (xa-air-inst-attrs ins))))
           (xa-air-nosb2-rw-insts insts (fx+ i 1) n cmp-m (cons nins acc) t))))))
 
 ;; Rewrite `(br c t-tgt f-tgt)` to `(jump f-tgt)` / `(jump t-tgt)` when `c` is in `cmp-m` (strict 3-arg `br` arity check).
