@@ -133,6 +133,27 @@
     ((r/Ok beta) (and (fx= (f64-vec-len beta) 15000) (f64< (f64- (f64-vec-ref beta 0) 1.0) 1.0e-12)))
     ((r/Err _) nil)))
 
+;; Populates alternating-sign scaled innovations for the out-of-range GARCH O(1)-stack regression.
+(def- fill-garch-edge ((v !f64-vec) (i i64) (n i64) (scale f64)) -> f64-vec
+  (if (fx>= i n) v
+    (fill-garch-edge (f64-vec-set v i (f64* scale (if (fx= (fxand i 1) 0) 1.0 -1.0))) (fx+ i 1) n scale)))
+
+;; Populates alternating small/large innovations that repeatedly cross the (1/16, 16) inline variance boundary.
+(def- fill-garch-alt ((v !f64-vec) (i i64) (n i64)) -> f64-vec
+  (if (fx>= i n) v
+    (fill-garch-alt (f64-vec-set v i (if (fx= (fxand i 1) 0) 10.0 0.1)) (fx+ i 1) n)))
+
+;; Verifies one-lag Student-t and Gaussian GARCH edge-advance stays O(1) stack on Wasm32 --wasm-no-tail-call.
+(def- garch-edge-o1-ok? () -> bool
+  (let* ((lim (ok (b/tsa-limits 900 16 900 100)))
+         (ys (fill-garch-edge (f64-vec-make 900 0.0) 0 900 100.0))
+         (ya (fill-garch-alt (f64-vec-make 900 0.0) 0 900))
+         (ms (ok (g/tsa-garch-model 1 0 1 'student (f64-vec-from-list (list 100.0 0.1 0.8 5.0)) lim)))
+         (mn (ok (g/tsa-garch-model 1 0 1 'normal (f64-vec-from-list (list 0.05 0.5 0.1)) lim)))
+         (ok-s (scalar-ok? (g/tsa-garch-loglik ys ms 1000.0 lim)))
+         (ok-n (scalar-ok? (g/tsa-garch-loglik ya mn 1.0 lim))))
+    (and ok-s ok-n)))
+
 ;; The test policy independently constrains cell allocation, dimensions and forecast length.
 (def main () -> str
   (let* ((l (ok (b/tsa-limits 128 12 32 120))) (tiny (ok (b/tsa-limits 8 4 7 10)))
@@ -140,5 +161,7 @@
          (vol (ok (g/tsa-garch-model 1 0 1 'normal (f64-vec-from-list (list 0.1 0.2 0.5)) l)))
          (y (f64-vec-from-list (list 0.2 -0.4 0.7 1.1 -0.2 0.5 0.8 -0.3 -0.9 0.0 0.1 -0.7 0.8 0.2 -0.5 0.3)))
          (var (ok (v/tsa-var-fit y 2 1 l))))
-    (if (not (wide-qr-o1-ok?)) (error "TSA_EDGE_FAILED wide-qr-o1-stack")
-      (trials 0 458912 ar vol var l tiny y))))
+    (cond
+      ((not (wide-qr-o1-ok?)) (error "TSA_EDGE_FAILED wide-qr-o1-stack"))
+      ((not (garch-edge-o1-ok?)) (error "TSA_EDGE_FAILED garch-edge-o1-stack"))
+      (t (trials 0 458912 ar vol var l tiny y)))))

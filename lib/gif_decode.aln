@@ -245,16 +245,27 @@
                 (StepCont p budget (make-control 0 0 -1) (fx+ count 1) loop-count (res/Some after) (res/Some tile) next))
                (t (StepCont p budget (make-control 0 0 -1) (fx+ count 1) loop-count (res/Some after) (res/None) next)))))))))
 
+  ;; Pre-validates decoded LZW palette indices before allocating or cloning the full canvas buffer.
+  (def- raw-indices-ok? ((raw str) (i i64) (n i64) (pn i64) (trans i64)) -> bool
+    (if (fx>= i n)
+      t
+      (let ((ix (byte raw i)))
+        (if (or (fx< ix pn) (fx= ix trans))
+          (raw-indices-ok? raw (fx+ i 1) n pn trans)
+          nil))))
+
   ;; Lazily initializes or clones the working canvas, applies deferred disposal-2 clears in place, and paints.
   (def- (paint-and-accept a) ((h Header) (q i64) (rem-budget i64) (ctl Control) (count i64) (loop-count i64)
                               (base (res/Option u8-vec)) (pending (res/Option Tile)) (raw str) (pal i64-vec)
                               (tile Tile) (interlace bool) (keep i64) (acc a)
                               (fold (fn (a GifFrame) a))) -> (Step a)
     (let* ((stride (fxshl (header-width h) 2)) (bytes (header-bytes h)) (bg (header-background h))
-           (trans (control-trans ctl))
+           (trans (control-trans ctl)) (pn (i64-vec-len pal))
            (full-opaque (and (not interlace) (fx< trans 0) (fx= (tile-width tile) (header-width h))
                              (fx= (tile-height tile) (header-height h)))))
-      (match base
+      (if (and (fx< pn 256) (not (raw-indices-ok? raw 0 (len raw) pn trans)))
+        (StepErr "gif: palette index out of range")
+        (match base
         ((res/None)
          (let (((out !u8-vec) (if full-opaque (u8-vec-make bytes 0) (fresh-bg bytes bg))))
            (match (paint-rows raw out pal trans interlace tile stride)
@@ -278,7 +289,7 @@
                                      (clear-tile (copy-canvas prev bytes) old-tile stride bg 0 0))))
                 (match (paint-rows raw out pal trans interlace tile stride)
                   ((res/Err e) (StepErr e))
-                  ((res/Ok after) (accept-frame h q rem-budget ctl count loop-count base after tile keep acc fold)))))))))))
+                  ((res/Ok after) (accept-frame h q rem-budget ctl count loop-count base after tile keep acc fold))))))))))))
 
   ;; Reads and validates a frame rectangle, optional local palette, and bounded LZW sub-block stream.
   (def- (parse-image a) ((h Header) (p i64) (budget i64) (ctl Control) (count i64) (loop-count i64)

@@ -698,6 +698,20 @@
          (res/err-p (annh/ann-build-slab 0 buf 2 4))
          (res/ok-p (annh/ann-build-slab 0 buf 1 4)))))
 
+;; Fills a deterministic synthetic point cloud for the 1024-centroid IVF-PQ k-means++ O(1)-stack regression.
+(def- fill-kmpp-pts ((v !f32-vec) (i i64) (n i64)) -> f32-vec
+  (if (fx>= i n) v
+    (fill-kmpp-pts (f32-vec-set v i (f64+ (f64 (fxmod i 97)) (f64* 0.01 (f64 i)))) (fx+ i 1) n)))
+
+;; Verifies IVF-PQ k-means++ seeding with nlist=1024 stays O(1) stack on Wasm32 --wasm-no-tail-call.
+(def- test-ivfpq-kmpp-o1-stack () -> bool
+  (let* ((n 1500) (d 4)
+         (pts (fill-kmpp-pts (f32-vec-make (fx* n d) 0.0) 0 (fx* n d)))
+         (cfg (ann/ivfpq-config 1024 2 4 1 1 42)))
+    (match (ann/ivfpq-build pts d cfg)
+      ((res/Ok _) t)
+      ((res/Err _) nil))))
+
 ;; Executes all crafted wide-int, binary-attack, H2/M3/M5 regression, domain-error, and 60,000 randomized fuzz checks.
 (def main () -> str
   (let* ((lim (ann/default-ann-limits))
@@ -718,5 +732,6 @@
          (_3g (check! (test-ann-ln-domain) "ann-ln IEEE-754 edge domains terminate cleanly"))
          (_3h (check! (test-subspace-m3-h2-retry) "MGS subspace n=2048 d=64 32q & H2 two-tier beam retry"))
          (_3i (check! (test-slab-61b-wrap) "ann-build-slab 61-bit dimension wraparound fail-closed"))
+         (_3j (check! (test-ivfpq-kmpp-o1-stack) "ivfpq nlist=1024 k-means++ O(1) Wasm32 stack"))
          (_4 (check! (fuzz-loop 60000 20261206 idx pqi ivf data q8 blob lim) "60000 fuzz trials")))
     "ANN_EDGE_OK 60000_FUZZ_TRIALS 0_RAISES ALL_TESTS_PASSED"))

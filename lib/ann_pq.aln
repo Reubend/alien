@@ -470,33 +470,26 @@
              (best (if (f64< dist old) dist old)))
         (kmpp-upd! pts pick tn d (fx+ i 1) (f64-vec-set d2 i best) (f64+ tot best)))))
 
-  ;; Walks d2[i..tn-1] to pick the k-means++ weighted center while preserving affine ownership of d2.
-  (def- kmpp-pick-and-step ((pts f64-vec) (tn i64) (d i64) (k i64) (c i64) (rng i64)
-                            (i i64) (rem f64) (d2 !f64-vec) (cents !f64-vec)) -> f64-vec
+  ;; Walks borrowed d2[i..tn-1] to pick the k-means++ weighted center index without mutual recursion.
+  (def- kmpp-pick-idx ((d2 &f64-vec) (tn i64) (i i64) (rem f64)) -> i64
     (let ((w (f64-vec-ref d2 i)))
       (if (or (fx>= i (fx- tn 1)) (not (f64> rem w)))
-        (let* (((cents1 !f64-vec) (f64-copy-span! pts (fx* i d) cents (fx* c d) 0 d)))
-          (if (fx>= (fx+ c 1) k)
-            cents1
-            (let* (((d2-1 !f64-vec) (kmpp-upd! pts i tn d 0 d2 0.0)))
-              (kmpp-seed-loop pts tn d k (fx+ c 1) rng d2-1 cents1))))
-        (kmpp-pick-and-step pts tn d k c rng (fx+ i 1) (f64- rem w) d2 cents))))
+        i
+        (kmpp-pick-idx d2 tn (fx+ i 1) (f64- rem w)))))
 
-  ;; Runs deterministic k-means++ seeding to populate k centroids of dim d into cents[0..k*d).
+  ;; Runs deterministic k-means++ seeding in O(1) call stack to populate k centroids of dim d into cents[0..k*d).
   (def- kmpp-seed-loop ((pts f64-vec) (tn i64) (d i64) (k i64) (c i64) (rng i64)
                         (d2 !f64-vec) (cents !f64-vec)) -> f64-vec
     (if (fx>= c k)
       cents
       (let* ((tot (f64-vec-ref d2 tn))
-             (st (h/ann-rng-unit rng)))
-        (if (f64> tot 0.0)
-          (kmpp-pick-and-step pts tn d k c (car st) 0 (f64* (cdr st) tot) d2 cents)
-          (let* ((pick (fxmod c tn))
-                 ((cents1 !f64-vec) (f64-copy-span! pts (fx* pick d) cents (fx* c d) 0 d)))
-            (if (fx>= (fx+ c 1) k)
-              cents1
-              (let* (((d2-1 !f64-vec) (kmpp-upd! pts pick tn d 0 d2 0.0)))
-                (kmpp-seed-loop pts tn d k (fx+ c 1) (car st) d2-1 cents1))))))))
+             (st (h/ann-rng-unit rng))
+             (pick (if (f64> tot 0.0) (kmpp-pick-idx d2 tn 0 (f64* (cdr st) tot)) (fxmod c tn)))
+             ((cents1 !f64-vec) (f64-copy-span! pts (fx* pick d) cents (fx* c d) 0 d)))
+        (if (fx>= (fx+ c 1) k)
+          cents1
+          (let* (((d2-1 !f64-vec) (kmpp-upd! pts pick tn d 0 d2 0.0)))
+            (kmpp-seed-loop pts tn d k (fx+ c 1) (car st) d2-1 cents1))))))
 
   ;; Seeds k centroids from tn points of dim d using deterministic k-means++ initialization.
   (def- kmpp-init ((pts f64-vec) (tn i64) (d i64) (k i64) (seed i64)) -> f64-vec

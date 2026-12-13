@@ -514,6 +514,17 @@
                (equal (w2/cwtcomplex-re cs) (w2/cwtcomplex-re cp))
                (equal (w2/cwtcomplex-im cs) (w2/cwtcomplex-im cp)))))))))
 
+;; Verifies wavelet-next-pow2 saturates cleanly at 2^59 without 61-bit shift wraparound infinite loops.
+(def- check-next-pow2-wrap () -> bool
+  (let ((p59 576460752303423488)
+        (max61 1152921504606846975))
+    (and (fx= (wf/wavelet-next-pow2 0) 1)
+         (fx= (wf/wavelet-next-pow2 1) 1)
+         (fx= (wf/wavelet-next-pow2 5) 8)
+         (fx= (wf/wavelet-next-pow2 p59) p59)
+         (fx= (wf/wavelet-next-pow2 (fx+ p59 1)) p59)
+         (fx= (wf/wavelet-next-pow2 max61) p59))))
+
 ;; Full hostile + wide-int + 56,000-trial fuzz entry point (--strict-types --caps none).
 (def main () -> str
   (assert! (check-wide-ints) "wide ints")
@@ -524,6 +535,7 @@
   (assert! (check-cwt-r4-stack-safe) "cwt r4 stack safe")
   (assert! (check-cwt-peak-and-mad-overflow) "cwt peak and mad overflow")
   (assert! (check-cwt-4s-nyquist-tr2) "cwt 4s nyquist and tr2")
+  (assert! (check-next-pow2-wrap) "next-pow2 61-bit saturation")
   (let ((n (fuzz-loop 0 56000 20261206 (i64-vec-make 1 0))))
     (cat "WAVELET_EDGE_OK trials=" (cat (str n) " raises=0"))))
 
@@ -537,5 +549,6 @@
   (assert! (check-cwt-r4-stack-safe) "cwt r4 stack safe")
   (assert! (check-cwt-peak-and-mad-overflow) "cwt peak and mad overflow")
   (assert! (check-cwt-4s-nyquist-tr2) "cwt 4s nyquist and tr2")
+  (assert! (check-next-pow2-wrap) "next-pow2 61-bit saturation")
   (let ((n (fuzz-loop 0 2000 20261206 (i64-vec-make 1 0))))
     (cat "WAVELET_EDGE_OK trials=" (cat (str n) " raises=0"))))

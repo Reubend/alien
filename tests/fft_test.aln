@@ -443,7 +443,13 @@
            (p (fc/fft2-flat-pass re2 im2 (car tw2) (cdr tw2) 2 131072 32)))
       (assert-true (and (f64= (f64-vec-ref (car p) 0) 2.0) (f64= (f64-vec-ref (car p) 1) 0.0)
                         (f64= (f64-vec-ref (car p) 262142) 2.0) (f64= (f64-vec-ref (car p) 262143) 0.0))
-        "fft2-flat-pass 4096 tiles O(1) stack"))))
+        "fft2-flat-pass 4096 tiles O(1) stack"))
+    ;; 61-bit shift wraparound regression: next-pow2 saturates at 2^59 rather than wrapping negative.
+    (let ((p59 576460752303423488)
+          (max61 1152921504606846975))
+      (assert-true (fx= (fp/next-pow2 p59) p59) "next-pow2(2^59) == 2^59")
+      (assert-true (fx= (fp/next-pow2 (fx+ p59 1)) p59) "next-pow2(2^59+1) saturates at 2^59")
+      (assert-true (fx= (fp/next-pow2 max61) p59) "next-pow2(2^60-1) saturates at 2^59"))))
 
 ;; Runs all fft tests and returns ALL_TESTS_PASSED on success.
 (def main () -> str

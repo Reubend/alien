@@ -7,6 +7,7 @@
 (import webp_huffman :as wh)
 (import webp_pixels :as wp)
 (import webp_lossless :as webp)
+(import webp :as wpfull)
 (import webp_encode_huff :as weh)
 (import bmp :as bmp)
 (import bmp_rle :as rle)
@@ -693,6 +694,65 @@
          (p6 (img/image-equal? im (ok (webp/webp-lossless-decode (ok (webp/webp-lossless-encode-with-opts im (webp/webp-encode-opts 6 nil t 0 0) lim)))))))
     (and p1 p2 p3 p4 p5 p6)))
 
+;; Appends a 24-bit little-endian integer into sb.
+(def- push-u24le! ((sb !strbuf) (v i64)) -> !strbuf
+  (strbuf-push-byte! (strbuf-push-u16! sb (fxand v 65535)) (fxand (fxshr v 16) 255)))
+
+;; Builds a 68-byte hostile animated WebP (2048x2048 VP8X + ANIM + empty ANMF) that must fail with zero canvas alloc.
+(def- make-hostile-anim-webp-bomb () -> str
+  (let* (((sb !strbuf) (strbuf-new 80))
+         ((sb !strbuf) (strbuf-push-u32! (strbuf-push-str! sb "RIFF") 60))
+         ((sb !strbuf) (strbuf-push-str! sb "WEBP"))
+         ((sb !strbuf) (strbuf-push-u32! (strbuf-push-str! sb "VP8X") 10))
+         ((sb !strbuf) (push-u24le! (push-u24le! (strbuf-push-u32! sb 2) 2047) 2047))
+         ((sb !strbuf) (strbuf-push-u16! (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-str! sb "ANIM") 6) 0) 0))
+         ((sb !strbuf) (strbuf-push-u32! (strbuf-push-str! sb "ANMF") 16))
+         ((sb !strbuf) (push-u24le! (push-u24le! (push-u24le! (push-u24le! (push-u24le! sb 0) 0) 0) 0) 0)))
+    (strbuf-to-str (strbuf-push-byte! sb 0))))
+
+;; Builds a 46-byte hostile VP8 file (2048x2048 keyframe + 16 B zero p0) that must fail before allocating frame buffers.
+(def- make-hostile-vp8-bomb () -> str
+  (let* (((sb !strbuf) (strbuf-new 64))
+         ((sb !strbuf) (strbuf-push-u32! (strbuf-push-str! sb "RIFF") 38))
+         ((sb !strbuf) (strbuf-push-str! sb "WEBP"))
+         ((sb !strbuf) (strbuf-push-u32! (strbuf-push-str! sb "VP8 ") 26))
+         ((sb !strbuf) (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb 16) 2) 0))
+         ((sb !strbuf) (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb 157) 1) 42))
+         ((sb !strbuf) (strbuf-push-u16! (strbuf-push-u16! sb 2048) 2048)))
+    (strbuf-to-str (strbuf-push-u64! (strbuf-push-u64! sb 0) 0))))
+
+;; Builds a 35-byte hostile GIF (2048x2048 + 2-color GCT + 1x1 bad palette index 3) that must fail before canvas alloc.
+(def- make-hostile-gif-bomb () -> str
+  (let* (((sb !strbuf) (strbuf-new 48))
+         ((sb !strbuf) (strbuf-push-u16! (strbuf-push-u16! (strbuf-push-str! sb "GIF89a") 2048) 2048))
+         ((sb !strbuf) (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb 128) 0) 0))
+         ((sb !strbuf) (strbuf-push-u16! (strbuf-push-u32! sb 0) 0))
+         ((sb !strbuf) (strbuf-push-u16! (strbuf-push-u16! (strbuf-push-byte! sb 44) 0) 0))
+         ((sb !strbuf) (strbuf-push-byte! (strbuf-push-u16! (strbuf-push-u16! sb 1) 1) 0))
+         ((sb !strbuf) (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-byte! sb 2) 2) 92) 1)))
+    (strbuf-to-str (strbuf-push-byte! (strbuf-push-byte! sb 0) 59))))
+
+;; Repeats tiny hostile WebP-anim, VP8, and GIF allocation-bomb inputs k times so any 16+ MiB leak blows test budgets.
+(def- run-media-alloc-bombs ((wa str) (vp str) (gf str) (alim wpfull/WebpAnimLimits) (k i64)) -> bool
+  (cond
+    ((fx<= k 0) t)
+    ((and (err? (wpfull/webp-decode wa))
+          (err? (wpfull/webp-decode-anim wa alim))
+          (err? (wpfull/webp-decode-anim-fold wa alim 0 (lambda ((acc i64) (_fr wpfull/WebpFrame)) acc)))
+          (err? (wpfull/webp-decode vp))
+          (err? (wpfull/webp-decode-yuv vp (c/codec-default-limits)))
+          (err? (gif/gif-decode gf)))
+     (run-media-alloc-bombs wa vp gf alim (fx- k 1)))
+    (t nil)))
+
+;; Regression: tiny hostile animated WebP (68 B), VP8 (46 B), and GIF (35 B) headers must fail before canvas alloc.
+(def- crafted-media-alloc-bombs () -> bool
+  (let ((wa (make-hostile-anim-webp-bomb))
+        (vp (make-hostile-vp8-bomb))
+        (gf (make-hostile-gif-bomb))
+        (alim (wpfull/webp-anim-default-limits)))
+    (run-media-alloc-bombs wa vp gf alim 8)))
+
 ;; Runs 15,000 inputs per format (60,000 total) after checking all explicit malformed cases.
 (def main () -> str
   (let* ((im (seed-image)) (lim (limits))
@@ -716,6 +776,7 @@
       ((not (crafted-vp8l-enc-o1-stack)) "FAIL: crafted VP8L encoder O(1)-stack presets 1..6 case")
       ((not (crafted-bmp-gif-o1-stack)) "FAIL: crafted BMP RLE / GIF extension O(1)-stack case")
       ((not (crafted-bmp-rle-wrap)) "FAIL: crafted BMP RLE 61-bit wraparound case")
+      ((not (crafted-media-alloc-bombs)) "FAIL: crafted media pre-alloc bomb cases")
       ((not (crafted-bmp-pnm bmp24)) "FAIL: crafted BMP/PNM hostile cases")
       (t (let* ((a (fuzz 0 (vec gif-a gif-d) lim 811 0 15000 0))
                 (b (fuzz 1 (vec wp-pal wp-sg) lim 947 0 15000 0))
