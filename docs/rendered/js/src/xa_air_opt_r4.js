@@ -5588,7 +5588,7 @@ function xaAirOptR4PostFn(fn) {
     const f4 = xaAirOptR4PromoteLoopSlotFn(f3);
     const f5 = xaAirOptR4I32Sar3Fn(f4);
     const f6 = xaAirOptR4SroaConsFn(f5);
-    return f6;
+    return xaAirOptR5PostFn(f6);
   }
 }
 
@@ -6224,6 +6224,6 @@ function xaAirOptR4UnboxFixParamFns(fns) {
 }
 
 function xaAirOptR4PostMod(fns) {
-  return xaAirOptR4UnboxFixParamFns(xaAirOptR4PtwDeadRetFns(xaAirOptR4SpecRecD2Fns(fns)));
+  return xaAirOptR5PostMod(xaAirOptR4UnboxFixParamFns(xaAirOptR4PtwDeadRetFns(xaAirOptR4SpecRecD2Fns(fns))));
 }
 

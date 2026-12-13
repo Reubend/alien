@@ -6270,7 +6270,7 @@ xa_air_opt_r4_post_fn(Fn) ->
             F4 = xa_air_opt_r4_promote_loop_slot_fn(F3),
             F5 = xa_air_opt_r4_i32_sar3_fn(F4),
             F6 = xa_air_opt_r4_sroa_cons_fn(F5),
-            F6
+            xa_air_opt_r5_post_fn(F6)
     end.
 
 % local
@@ -7053,7 +7053,7 @@ xa_air_opt_r4_unbox_fix_param_fns(Fns) ->
     end.
 
 xa_air_opt_r4_post_mod(Fns) ->
-    xa_air_opt_r4_unbox_fix_param_fns(xa_air_opt_r4_ptw_dead_ret_fns(xa_air_opt_r4_spec_rec_d2_fns(Fns))).
+    xa_air_opt_r5_post_mod(xa_air_opt_r4_unbox_fix_param_fns(xa_air_opt_r4_ptw_dead_ret_fns(xa_air_opt_r4_spec_rec_d2_fns(Fns)))).
 
 %% Alien semantics helpers
 

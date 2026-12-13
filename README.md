@@ -151,7 +151,7 @@ Green actors, gradual-to-strict types, machine-checked proofs, and 9-language re
   - **29x** smaller than Rust (`10.84 MB`), second only to dynamic C (`65 KB`)
 - **Machine-Checked Safety & Self-Hosting:**
   - **0** static hazards (vs **146** Rust, **968** C11) via `--verify-native` and automatic proofs ([bugs caught](docs/verification-and-security.md#empirical-proof-real-bugs-caught-by-verification)).
-  - **238-module** compiler (**218** core + **20** ACR) targeting **[10 platforms](docs/MULTI-TARGET.md#1-supported-targets--default-static-invariant)** at a [Stage-2 == Stage-3 fixed point](docs/language-intro.md#quickstart) (compiles itself twice into byte-identical binaries).
+  - **239-module** compiler (**219** core + **20** ACR) targeting **[10 platforms](docs/MULTI-TARGET.md#1-supported-targets--default-static-invariant)** at a [Stage-2 == Stage-3 fixed point](docs/language-intro.md#quickstart) (compiles itself twice into byte-identical binaries).
 - **Built-in Cryptography:**
   - Zero-dependency post-quantum stack (NIST FIPS 203 ML-KEM, FIPS 204 ML-DSA, FIPS 205 SLH-DSA, TLS 1.3, and non-moving `SecretSlot` key slabs) verified across **27** machine-checked Lean 4 proof files ([Cryptography](docs/CRYPTOGRAPHY.md)).
   - Faster than OpenSSL 3.5.9 on 15/16 workloads (**1.06x-3.51x**) and Go 1.27.3 on 14/15 (**1.18x-4.59x**) across PQC, ECC, AEAD, and hashes, at SHA-NI hardware-floor parity on SHA-256 ([benchmarks](bench/crypto/README.md)).
@@ -1228,13 +1228,13 @@ make check        # Full gate: test + examples + formal proof verification
 - **[Multi-Target & C-ABI](docs/MULTI-TARGET.md):** All 10 native & Wasm targets (`ELF64`, `Mach-O 64`, `COFF64`, `.wasm`/WASI), FFI v2, C99 headers, XCFrameworks, and AARs.
 - **[Benchmarks & Charts](docs/benchmarks.md):** Auto-updated 7-language, 6-language concurrency, Alien-ML, stack, verification, token, and binary-footprint benchmarks.
 - **[Debug Info (`-g`)](docs/DEBUG-INFO.md):** DWARF 4 line tables, statement lines, CFI unwind tables, formal parameters, and `.symtab` for `gdb`/`perf`.
-- **[Compiler Internals](docs/internals.md):** 238-module compiler (`218` core + `20` ACR), [AIR Spec](docs/AIR.md), `-O1`/`-O2` passes, adaptive GC, Alien-S runtime, and known issues.
+- **[Compiler Internals](docs/internals.md):** 239-module compiler (`219` core + `20` ACR), [AIR Spec](docs/AIR.md), `-O1`/`-O2` passes, adaptive GC, Alien-S runtime, and known issues.
 
 ---
 
 ## Repository Layout
 
-- [`src/`](src/): 238 Stage-0 compiler sources (`218` core + `20` ACR `xa_acr_*.aln`) + assembled [`xa_compiler_all.aln`](src/xa_compiler_all.aln).
+- [`src/`](src/): 239 Stage-0 compiler sources (`219` core + `20` ACR `xa_acr_*.aln`) + assembled [`xa_compiler_all.aln`](src/xa_compiler_all.aln).
   - Frontend, AIR, Alien-S runtime/PAL, object writers, x86-64/AArch64/`wasm32` backends, and stdlib.
 - [`tools/`](tools/): 16 self-hosted native tools (`alien`, `alien-link`, `alien-opt`, `alien-lean`, `alien-verify`, `alien-fmt`, `alien-ir-verify`, `alien-render`).
   - Plus `alien-eval`, `alien-air-eval`, `alien-fuzz`, `alien-test`, `alien-run`, `alien-runner`, `alien-mvc`, `alien-pkg`.

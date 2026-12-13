@@ -5107,7 +5107,7 @@ def xa_air_opt_r4_post_fn(fn):
         f4 = xa_air_opt_r4_promote_loop_slot_fn(f3)
         f5 = xa_air_opt_r4_i32_sar3_fn(f4)
         f6 = xa_air_opt_r4_sroa_cons_fn(f5)
-        return f6
+        return xa_air_opt_r5_post_fn(f6)
 
 # local
 def xa_air_r4uf_param_safe_fix_p(p):
@@ -5699,5 +5699,5 @@ def xa_air_opt_r4_unbox_fix_param_fns(fns):
         return xa_air_r4uf_map_fns(fns, uf_m, None)
 
 def xa_air_opt_r4_post_mod(fns):
-    return xa_air_opt_r4_unbox_fix_param_fns(xa_air_opt_r4_ptw_dead_ret_fns(xa_air_opt_r4_spec_rec_d2_fns(fns)))
+    return xa_air_opt_r5_post_mod(xa_air_opt_r4_unbox_fix_param_fns(xa_air_opt_r4_ptw_dead_ret_fns(xa_air_opt_r4_spec_rec_d2_fns(fns))))
 

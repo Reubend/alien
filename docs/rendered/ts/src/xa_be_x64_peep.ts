@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 97 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 98 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3372,7 +3372,7 @@ export function xaBeX64PpTryR2Ex(ins: unknown, r1: unknown, ltM: unknown, refM: 
     (nth(2n, head(r1)) === nth(1n, ins)) &&
     al_truthy(xaBeX64PpXmmHiDeadM(al_wrap((1n << (nth(1n, ins) & 63n))), tail(r1), 32n)))) {
     return cons([[90n, nth(1n, ins), nth(2n, ins)]], tail(r1));
-  } else if (((op === 97n) &&
+  } else if ((((op === 97n) || (op === 95n)) &&
     (!(nth(1n, ins) === 15n)) &&
     pairp(r1) &&
     (head(head(r1)) === 152n) &&
@@ -3388,24 +3388,39 @@ export function xaBeX64PpTryR2Ex(ins: unknown, r1: unknown, ltM: unknown, refM: 
     (nth(2n, head(tail(tail(r1)))) === 15n) &&
     al_truthy((() => {
       const xo = head(head(tail(tail(r1))));
-      return (
-        al_bool((xo === 86n)) ||
-        (
-          al_bool((xo === 87n)) ||
+      if ((op === 97n)) {
+        return (
+          al_bool((xo === 86n)) ||
           (
-            al_bool((xo === 88n)) ||
+            al_bool((xo === 87n)) ||
             (
-              al_bool((xo === 89n)) ||
+              al_bool((xo === 88n)) ||
               (
-                al_bool((xo === 99n)) ||
-                (al_bool((xo === 100n)) || (al_bool((xo === 194n)) || al_bool((xo === 208n))))
+                al_bool((xo === 89n)) ||
+                (
+                  al_bool((xo === 99n)) ||
+                  (al_bool((xo === 100n)) || (al_bool((xo === 194n)) || al_bool((xo === 208n))))
+                )
               )
             )
           )
-        )
-      );
+        );
+      } else {
+        return (
+          al_bool((xo === 86n)) ||
+          (al_bool((xo === 87n)) || (al_bool((xo === 88n)) || al_bool((xo === 89n))))
+        );
+      }
     })()))) {
-    return cons([[97n, 15n, nth(2n, ins), nth(3n, ins)]], tail(r1));
+    return cons([[op, 15n, nth(2n, ins), nth(3n, ins)]], tail(r1));
+  } else if (((op === 152n) &&
+    (nth(1n, ins) === 15n) &&
+    (!(nth(2n, ins) === 15n)) &&
+    pairp(r1) &&
+    al_equal(head(r1), [101n, 15n, 15n]) &&
+    (!(xaBeX64PpDropDupX15(nth(2n, ins), tail(r1), 6n, null) === null)))) {
+    const m = xaBeX64PpDropDupX15(nth(2n, ins), tail(r1), 6n, null);
+    return cons(xaAppendFast(head(m), [[101n, 15n, 15n], ins]), tail(m));
   } else if (((op === 152n) &&
     (!(nth(1n, ins) === 15n)) &&
     (!(nth(2n, ins) === 15n)) &&
@@ -3427,6 +3442,11 @@ export function xaBeX64PpTryR2Ex(ins: unknown, r1: unknown, ltM: unknown, refM: 
     (nth(1n, head(tail(tail(tail(r1))))) === nth(1n, ins)) &&
     (nth(2n, head(tail(tail(tail(r1))))) === 15n))) {
     return cons([[101n, 15n, 15n], [152n, 15n, nth(2n, ins)]], tail(tail(r1)));
+  } else if (((op === 145n) &&
+    (nth(1n, ins) === 32n) &&
+    pairp(r1) &&
+    al_equal(head(r1), [145n, 32n, nth(2n, ins), nth(2n, ins)]))) {
+    return cons([ins], tail(r1));
   } else if (((op === 135n) &&
     pairp(r1) &&
     al_equal(head(r1), [145n, 32n, nth(1n, ins), nth(1n, ins)]) &&
@@ -3714,6 +3734,46 @@ function xaBeX64PpR2DeadP(r: bigint, xs: unknown, ltM: unknown, fuel: bigint): u
 // local
 function xaBeX64PpR2DeadSrP(r: bigint, xs: unknown, ltM: unknown, singleRetP: unknown, fuel: bigint): unknown {
   return xaBeX64PpR2DeadWl(r, xs, null, new Map(), ltM, singleRetP, al_wrap((fuel * 3n)));
+}
+
+/** Scan up to `fuel` non-clobbering XMM ops after `(152 15 s) (101 15 15)` for a redundant `(152 15 s)` with `xmm15` hi-dead. */
+// local
+function xaBeX64PpDropDupX15(s: bigint, xs: unknown, fuel: bigint, mid: unknown): unknown {
+  if (((xs === null) || (fuel <= 0n))) {
+    return null;
+  } else {
+    const ins = head(xs);
+    const op = head(ins);
+    if (((op === 152n) &&
+      (nth(1n, ins) === 15n) &&
+      (nth(2n, ins) === s) &&
+      al_truthy(xaBeX64PpXmmHiDeadM(32768n, tail(xs), 16n)))) {
+      return cons(mid, tail(xs));
+    } else if ((((op === 95n) || (op === 97n)) && (!(nth(1n, ins) === 15n)) && (!(nth(1n, ins) === s)))) {
+      return xaBeX64PpDropDupX15(s, tail(xs), al_wrap((fuel - 1n)), cons(ins, mid));
+    } else if ((((op === 86n) ||
+        (op === 87n) ||
+        (op === 88n) ||
+        (op === 89n) ||
+        (op === 90n) ||
+        (op === 94n) ||
+        (op === 99n) ||
+        (op === 100n) ||
+        (op === 101n) ||
+        (op === 102n) ||
+        (op === 152n) ||
+        (op === 194n) ||
+        (op === 208n) ||
+        (op === 209n)) &&
+      (!(nth(1n, ins) === 15n)) &&
+      (!(nth(1n, ins) === s)))) {
+      return xaBeX64PpDropDupX15(s, tail(xs), al_wrap((fuel - 1n)), cons(ins, mid));
+    } else if (((op === 96n) || (op === 98n))) {
+      return xaBeX64PpDropDupX15(s, tail(xs), al_wrap((fuel - 1n)), cons(ins, mid));
+    } else {
+      return null;
+    }
+  }
 }
 
 /**

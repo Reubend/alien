@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 97 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 98 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2653,7 +2653,7 @@ def xa_be_x64_pp_try_r2_ex(ins, r1, lt_m, ref_m, no_mv_ret_p):
         al_num_eq(nth(2, head(r1)), nth(1, ins)) and
         al_truthy(xa_be_x64_pp_xmm_hi_dead_m(al_wrap((1 << (nth(1, ins) & 63))), tail(r1), 32))):
         return cons([[90, nth(1, ins), nth(2, ins)]], tail(r1))
-    elif (al_num_eq(op, 97) and
+    elif ((al_num_eq(op, 97) or al_num_eq(op, 95)) and
         (not al_num_eq(nth(1, ins), 15)) and
         pairp(r1) and
         al_num_eq(head(head(r1)), 152) and
@@ -2670,23 +2670,38 @@ def xa_be_x64_pp_try_r2_ex(ins, r1, lt_m, ref_m, no_mv_ret_p):
         al_truthy((
             lambda xo:
                 (
-                    al_bool(al_num_eq(xo, 86)) or
                     (
-                        al_bool(al_num_eq(xo, 87)) or
+                        al_bool(al_num_eq(xo, 86)) or
                         (
-                            al_bool(al_num_eq(xo, 88)) or
+                            al_bool(al_num_eq(xo, 87)) or
                             (
-                                al_bool(al_num_eq(xo, 89)) or
+                                al_bool(al_num_eq(xo, 88)) or
                                 (
-                                    al_bool(al_num_eq(xo, 99)) or
-                                    (al_bool(al_num_eq(xo, 100)) or (al_bool(al_num_eq(xo, 194)) or al_bool(al_num_eq(xo, 208))))
+                                    al_bool(al_num_eq(xo, 89)) or
+                                    (
+                                        al_bool(al_num_eq(xo, 99)) or
+                                        (al_bool(al_num_eq(xo, 100)) or (al_bool(al_num_eq(xo, 194)) or al_bool(al_num_eq(xo, 208))))
+                                    )
                                 )
                             )
                         )
                     )
+                    if al_num_eq(op, 97)
+                    else (
+                        al_bool(al_num_eq(xo, 86)) or
+                        (al_bool(al_num_eq(xo, 87)) or (al_bool(al_num_eq(xo, 88)) or al_bool(al_num_eq(xo, 89))))
+                    )
                 )
         )(head(head(tail(tail(r1))))))):
-        return cons([[97, 15, nth(2, ins), nth(3, ins)]], tail(r1))
+        return cons([[op, 15, nth(2, ins), nth(3, ins)]], tail(r1))
+    elif (al_num_eq(op, 152) and
+        al_num_eq(nth(1, ins), 15) and
+        (not al_num_eq(nth(2, ins), 15)) and
+        pairp(r1) and
+        al_equal(head(r1), [101, 15, 15]) and
+        (not (xa_be_x64_pp_drop_dup_x15(nth(2, ins), tail(r1), 6, None) is None))):
+        m = xa_be_x64_pp_drop_dup_x15(nth(2, ins), tail(r1), 6, None)
+        return cons(xa_append_fast(head(m), [[101, 15, 15], ins]), tail(m))
     elif (al_num_eq(op, 152) and
         (not al_num_eq(nth(1, ins), 15)) and
         (not al_num_eq(nth(2, ins), 15)) and
@@ -2708,6 +2723,11 @@ def xa_be_x64_pp_try_r2_ex(ins, r1, lt_m, ref_m, no_mv_ret_p):
         al_num_eq(nth(1, head(tail(tail(tail(r1))))), nth(1, ins)) and
         al_num_eq(nth(2, head(tail(tail(tail(r1))))), 15)):
         return cons([[101, 15, 15], [152, 15, nth(2, ins)]], tail(tail(r1)))
+    elif (al_num_eq(op, 145) and
+        al_num_eq(nth(1, ins), 32) and
+        pairp(r1) and
+        al_equal(head(r1), [145, 32, nth(2, ins), nth(2, ins)])):
+        return cons([ins], tail(r1))
     elif (al_num_eq(op, 135) and
         pairp(r1) and
         al_equal(head(r1), [145, 32, nth(1, ins), nth(1, ins)]) and
@@ -2989,6 +3009,45 @@ def xa_be_x64_pp_r2_dead_p(r: int, xs, lt_m, fuel: int):
 # local
 def xa_be_x64_pp_r2_dead_sr_p(r: int, xs, lt_m, single_ret_p, fuel: int):
     return xa_be_x64_pp_r2_dead_wl(r, xs, None, {}, lt_m, single_ret_p, al_wrap((fuel * 3)))
+
+# Scan up to `fuel` non-clobbering XMM ops after `(152 15 s) (101 15 15)` for a redundant `(152 15 s)` with `xmm15` hi-dead.
+# local
+def xa_be_x64_pp_drop_dup_x15(s: int, xs, fuel: int, mid):
+    if ((xs is None) or (fuel <= 0)):
+        return None
+    else:
+        ins = head(xs)
+        op = head(ins)
+        if (al_num_eq(op, 152) and
+            al_num_eq(nth(1, ins), 15) and
+            al_num_eq(nth(2, ins), s) and
+            al_truthy(xa_be_x64_pp_xmm_hi_dead_m(32768, tail(xs), 16))):
+            return cons(mid, tail(xs))
+        elif ((al_num_eq(op, 95) or al_num_eq(op, 97)) and
+            (not al_num_eq(nth(1, ins), 15)) and
+            (not al_num_eq(nth(1, ins), s))):
+            return xa_be_x64_pp_drop_dup_x15(s, tail(xs), al_wrap((fuel - 1)), cons(ins, mid))
+        elif ((al_num_eq(op, 86) or
+                al_num_eq(op, 87) or
+                al_num_eq(op, 88) or
+                al_num_eq(op, 89) or
+                al_num_eq(op, 90) or
+                al_num_eq(op, 94) or
+                al_num_eq(op, 99) or
+                al_num_eq(op, 100) or
+                al_num_eq(op, 101) or
+                al_num_eq(op, 102) or
+                al_num_eq(op, 152) or
+                al_num_eq(op, 194) or
+                al_num_eq(op, 208) or
+                al_num_eq(op, 209)) and
+            (not al_num_eq(nth(1, ins), 15)) and
+            (not al_num_eq(nth(1, ins), s))):
+            return xa_be_x64_pp_drop_dup_x15(s, tail(xs), al_wrap((fuel - 1)), cons(ins, mid))
+        elif (al_num_eq(op, 96) or al_num_eq(op, 98)):
+            return xa_be_x64_pp_drop_dup_x15(s, tail(xs), al_wrap((fuel - 1)), cons(ins, mid))
+        else:
+            return None
 
 # Exact 16-bit bitmask straight-line XMM upper-lane dead check (tracks every `(152 d s)` copy into bitmask `mk`;
 # succeeds ONLY when every bit in `mk` is fully overwritten before any packed/upper-lane read!).

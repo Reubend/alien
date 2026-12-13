@@ -6109,7 +6109,7 @@ xa_air_m4b_opt_hmod_par_small(Hmod, NoInlineP, O2P, Chk) ->
         true -> F3;
         false -> case (xa_list_len(F3) >= 24) of
             true -> F3a = xa_air_opt_r3_prop_len_ret_fns(xa_air_opt_r3_ipa_i32_pwf_fns(xa_air_opt_r3_inl_pwf_fns(F3))),
-            xa_air_m4b_par_map_ord(F3a, r2post, nil, KLim);
+            xa_air_opt_r4_post_mod(xa_air_m4b_par_map_ord(F3a, r2post, nil, KLim));
             false -> xa_air_opt_r2_post_mod(F3)
         end
     end,

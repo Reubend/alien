@@ -4858,7 +4858,7 @@ private func xaAirM4bOptHmodParSmall(_ hmod: Any?, _ noInlineP: Any?, _ o2P: Any
             return f3
         } else if xaListLen(f3) >= 24 {
             let f3a = xaAirOptR3PropLenRetFns(xaAirOptR3IpaI32PwfFns(xaAirOptR3InlPwfFns(f3)))
-            return xaAirM4bParMapOrd(f3a, "r2post", nil, kLim)
+            return xaAirOptR4PostMod(xaAirM4bParMapOrd(f3a, "r2post", nil, kLim))
         } else {
             return xaAirOptR2PostMod(f3)
         }

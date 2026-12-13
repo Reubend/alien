@@ -6482,7 +6482,7 @@ func xaAirOptR4PostFn(fn any) any {
 		f4 := xaAirOptR4PromoteLoopSlotFn(f3)
 		f5 := xaAirOptR4I32Sar3Fn(f4)
 		f6 := xaAirOptR4SroaConsFn(f5)
-		return f6
+		return xaAirOptR5PostFn(f6)
 	}
 }
 
@@ -7243,6 +7243,6 @@ func xaAirOptR4UnboxFixParamFns(fns any) any {
 }
 
 func xaAirOptR4PostMod(fns any) any {
-	return xaAirOptR4UnboxFixParamFns(xaAirOptR4PtwDeadRetFns(xaAirOptR4SpecRecD2Fns(fns)))
+	return xaAirOptR5PostMod(xaAirOptR4UnboxFixParamFns(xaAirOptR4PtwDeadRetFns(xaAirOptR4SpecRecD2Fns(fns))))
 }
 

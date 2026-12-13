@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 97 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 98 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4492,7 +4492,7 @@ func xaBeX64PpTryR2Ex(ins any, r1 any, ltM any, refM any, noMvRetP any) any {
 		(nth(2, alHead(r1)) == nth(1, ins)) &&
 		alTruthy(xaBeX64PpXmmHiDeadM(alWrap(alShl(1, nth(1, ins))), alTail(r1), 32))) {
 		return alCons([]any{[]any{90, nth(1, ins), nth(2, ins)}}, alTail(r1))
-	} else if ((op == 97) &&
+	} else if (((op == 97) || (op == 95)) &&
 		(!(nth(1, ins) == 15)) &&
 		pairp(r1) &&
 		(alHead(alHead(r1)) == 152) &&
@@ -4508,16 +4508,28 @@ func xaBeX64PpTryR2Ex(ins any, r1 any, ltM any, refM any, noMvRetP any) any {
 		(nth(2, alHead(alTail(alTail(r1)))) == 15) &&
 		alTruthy(func() any {
 			xo := alHead(alHead(alTail(alTail(r1))))
-			return ((xo == 86) ||
-				(xo == 87) ||
-				(xo == 88) ||
-				(xo == 89) ||
-				(xo == 99) ||
-				(xo == 100) ||
-				(xo == 194) ||
-				(xo == 208))
+			if (op == 97) {
+				return ((xo == 86) ||
+					(xo == 87) ||
+					(xo == 88) ||
+					(xo == 89) ||
+					(xo == 99) ||
+					(xo == 100) ||
+					(xo == 194) ||
+					(xo == 208))
+			} else {
+				return ((xo == 86) || (xo == 87) || (xo == 88) || (xo == 89))
+			}
 		}())) {
-		return alCons([]any{[]any{97, 15, nth(2, ins), nth(3, ins)}}, alTail(r1))
+		return alCons([]any{[]any{op, 15, nth(2, ins), nth(3, ins)}}, alTail(r1))
+	} else if ((op == 152) &&
+		(nth(1, ins) == 15) &&
+		(!(nth(2, ins) == 15)) &&
+		pairp(r1) &&
+		alEqual(alHead(r1), []any{101, 15, 15}) &&
+		(!(xaBeX64PpDropDupX15(nth(2, ins), alTail(r1), 6, nil) == nil))) {
+		m := xaBeX64PpDropDupX15(nth(2, ins), alTail(r1), 6, nil)
+		return alCons(xaAppendFast(alHead(m), []any{[]any{101, 15, 15}, ins}), alTail(m))
 	} else if ((op == 152) &&
 		(!(nth(1, ins) == 15)) &&
 		(!(nth(2, ins) == 15)) &&
@@ -4539,6 +4551,11 @@ func xaBeX64PpTryR2Ex(ins any, r1 any, ltM any, refM any, noMvRetP any) any {
 		(nth(1, alHead(alTail(alTail(alTail(r1))))) == nth(1, ins)) &&
 		(nth(2, alHead(alTail(alTail(alTail(r1))))) == 15)) {
 		return alCons([]any{[]any{101, 15, 15}, []any{152, 15, nth(2, ins)}}, alTail(alTail(r1)))
+	} else if ((op == 145) &&
+		(nth(1, ins) == 32) &&
+		pairp(r1) &&
+		alEqual(alHead(r1), []any{145, 32, nth(2, ins), nth(2, ins)})) {
+		return alCons([]any{ins}, alTail(r1))
 	} else if ((op == 135) &&
 		pairp(r1) &&
 		alEqual(alHead(r1), []any{145, 32, nth(1, ins), nth(1, ins)}) &&
@@ -4835,6 +4852,46 @@ func xaBeX64PpR2DeadP(r int64, xs any, ltM any, fuel int64) any {
 // local
 func xaBeX64PpR2DeadSrP(r int64, xs any, ltM any, singleRetP any, fuel int64) any {
 	return xaBeX64PpR2DeadWl(r, xs, nil, map[any]any{}, ltM, singleRetP, alWrap((fuel * 3)))
+}
+
+// Scan up to `fuel` non-clobbering XMM ops after `(152 15 s) (101 15 15)` for a redundant `(152 15 s)` with `xmm15` hi-dead.
+// local
+func xaBeX64PpDropDupX15(s int64, xs any, fuel int64, mid any) any {
+	if ((xs == nil) || (fuel <= 0)) {
+		return nil
+	} else {
+		ins := alHead(xs)
+		op := alHead(ins)
+		if ((op == 152) &&
+			(nth(1, ins) == 15) &&
+			(nth(2, ins) == s) &&
+			alTruthy(xaBeX64PpXmmHiDeadM(32768, alTail(xs), 16))) {
+			return alCons(mid, alTail(xs))
+		} else if (((op == 95) || (op == 97)) && (!(nth(1, ins) == 15)) && (!(nth(1, ins) == s))) {
+			return xaBeX64PpDropDupX15(s, alTail(xs), alWrap((fuel - 1)), alCons(ins, mid))
+		} else if (((op == 86) ||
+				(op == 87) ||
+				(op == 88) ||
+				(op == 89) ||
+				(op == 90) ||
+				(op == 94) ||
+				(op == 99) ||
+				(op == 100) ||
+				(op == 101) ||
+				(op == 102) ||
+				(op == 152) ||
+				(op == 194) ||
+				(op == 208) ||
+				(op == 209)) &&
+			(!(nth(1, ins) == 15)) &&
+			(!(nth(1, ins) == s))) {
+			return xaBeX64PpDropDupX15(s, alTail(xs), alWrap((fuel - 1)), alCons(ins, mid))
+		} else if ((op == 96) || (op == 98)) {
+			return xaBeX64PpDropDupX15(s, alTail(xs), alWrap((fuel - 1)), alCons(ins, mid))
+		} else {
+			return nil
+		}
+	}
 }
 
 // Exact 16-bit bitmask straight-line XMM upper-lane dead check (tracks every `(152 d s)` copy into bitmask `mk`;

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 97 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 98 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -471,6 +471,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 [[nodiscard]] AlVal xa_be_x64_peep_arm_14(auto ins, auto r1, auto ref_m, auto safe_slot_min, auto has_jtbl_p, auto copy_m, auto and_m, auto slot_m, auto const_m, auto last_flags, auto back_m, auto edge_cm, auto acc);
 [[nodiscard]] AlVal xa_be_x64_pp_r2_flags_dead_p(auto xs, int64_t fuel);
 [[nodiscard]] AlVal xa_be_x64_pp_r2_dead_p(int64_t r, auto xs, auto lt_m, int64_t fuel);
+[[nodiscard]] AlVal xa_be_x64_pp_drop_dup_x15(int64_t s, auto xs, int64_t fuel, auto mid);
 [[nodiscard]] AlVal xa_be_x64_pp_xmm_hi_dead_m(int64_t mk, auto xs, int64_t fuel);
 [[nodiscard]] AlVal xa_be_x64_pp_try_setcc_cmov(auto cc, int64_t c, auto xs, auto lt_m, auto no_mv_ret_p);
 [[nodiscard]] AlVal xa_be_x64_pp_scm_loop(auto cc, int64_t c, auto xs, int64_t k, auto mid, auto lt_m, auto no_mv_ret_p);
@@ -5517,7 +5518,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       int64_t{32}
     ))) {
     return al_cons(al_list(al_list(int64_t{90}, al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins))), al_tail(r1));
-  } else if ((op == int64_t{97}) &&
+  } else if (((op == int64_t{97}) || (op == int64_t{95})) &&
     (!(al_nth(int64_t{1}, ins) == int64_t{15})) &&
     al_is_pair(r1) &&
     (al_head(al_head(r1)) == int64_t{152}) &&
@@ -5533,16 +5534,28 @@ template <typename C> inline auto al_reverse(const C& xs) {
     (al_nth(int64_t{2}, al_head(al_tail(al_tail(r1)))) == int64_t{15}) &&
     al_truthy([&]() -> AlVal {
       const auto xo = al_head(al_head(al_tail(al_tail(r1))));
-      return ((xo == int64_t{86}) ||
-        (xo == int64_t{87}) ||
-        (xo == int64_t{88}) ||
-        (xo == int64_t{89}) ||
-        (xo == int64_t{99}) ||
-        (xo == int64_t{100}) ||
-        (xo == int64_t{194}) ||
-        (xo == int64_t{208}));
+      if (op == int64_t{97}) {
+        return ((xo == int64_t{86}) ||
+          (xo == int64_t{87}) ||
+          (xo == int64_t{88}) ||
+          (xo == int64_t{89}) ||
+          (xo == int64_t{99}) ||
+          (xo == int64_t{100}) ||
+          (xo == int64_t{194}) ||
+          (xo == int64_t{208}));
+      } else {
+        return ((xo == int64_t{86}) || (xo == int64_t{87}) || (xo == int64_t{88}) || (xo == int64_t{89}));
+      }
     }())) {
-    return al_cons(al_list(al_list(int64_t{97}, int64_t{15}, al_nth(int64_t{2}, ins), al_nth(int64_t{3}, ins))), al_tail(r1));
+    return al_cons(al_list(al_list(op, int64_t{15}, al_nth(int64_t{2}, ins), al_nth(int64_t{3}, ins))), al_tail(r1));
+  } else if ((op == int64_t{152}) &&
+    (al_nth(int64_t{1}, ins) == int64_t{15}) &&
+    (!(al_nth(int64_t{2}, ins) == int64_t{15})) &&
+    al_is_pair(r1) &&
+    al_equal(al_head(r1), sexp(int64_t{101}, int64_t{15}, int64_t{15})) &&
+    (!(al_is_null(xa_be_x64_pp_drop_dup_x15(al_nth(int64_t{2}, ins), al_tail(r1), int64_t{6}, nullptr))))) {
+    const auto m = xa_be_x64_pp_drop_dup_x15(al_nth(int64_t{2}, ins), al_tail(r1), int64_t{6}, nullptr);
+    return al_cons(xa_append_fast(al_head(m), al_list(sexp(int64_t{101}, int64_t{15}, int64_t{15}), ins)), al_tail(m));
   } else if ((op == int64_t{152}) &&
     (!(al_nth(int64_t{1}, ins) == int64_t{15})) &&
     (!(al_nth(int64_t{2}, ins) == int64_t{15})) &&
@@ -5567,6 +5580,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
       sexp(int64_t{101}, int64_t{15}, int64_t{15}),
       al_list(int64_t{152}, int64_t{15}, al_nth(int64_t{2}, ins))
     ), al_tail(al_tail(r1)));
+  } else if ((op == int64_t{145}) &&
+    (al_nth(int64_t{1}, ins) == int64_t{32}) &&
+    al_is_pair(r1) &&
+    al_equal(al_head(r1), al_list(int64_t{145}, int64_t{32}, al_nth(int64_t{2}, ins), al_nth(int64_t{2}, ins)))) {
+    return al_cons(al_list(ins), al_tail(r1));
   } else if ((op == int64_t{135}) &&
     al_is_pair(r1) &&
     al_equal(al_head(r1), al_list(int64_t{145}, int64_t{32}, al_nth(int64_t{1}, ins), al_nth(int64_t{1}, ins))) &&
@@ -5982,6 +6000,63 @@ template <typename C> inline auto al_reverse(const C& xs) {
     single_ret_p,
     al_fx_mul(fuel, int64_t{3})
   );
+}
+
+/// Scan up to `fuel` non-clobbering XMM ops after `(152 15 s) (101 15 15)` for a redundant `(152 15 s)` with `xmm15` hi-dead.
+// local
+[[nodiscard]] AlVal xa_be_x64_pp_drop_dup_x15(int64_t s, auto xs, int64_t fuel, auto mid) {
+  if (al_is_null(xs) || (fuel <= int64_t{0})) {
+    return nullptr;
+  } else {
+    const auto ins = al_head(xs);
+    const auto op = al_head(ins);
+    if ((op == int64_t{152}) &&
+      (al_nth(int64_t{1}, ins) == int64_t{15}) &&
+      (al_nth(int64_t{2}, ins) == s) &&
+      al_truthy(xa_be_x64_pp_xmm_hi_dead_m(int64_t{32768}, al_tail(xs), int64_t{16}))) {
+      return al_cons(mid, al_tail(xs));
+    } else if (((op == int64_t{95}) || (op == int64_t{97})) &&
+      (!(al_nth(int64_t{1}, ins) == int64_t{15})) &&
+      (!(al_nth(int64_t{1}, ins) == s))) {
+      return xa_be_x64_pp_drop_dup_x15(
+        s,
+        al_tail(xs),
+        al_fx_sub(fuel, int64_t{1}),
+        al_cons(ins, mid)
+      );
+    } else if (((op == int64_t{86}) ||
+        (op == int64_t{87}) ||
+        (op == int64_t{88}) ||
+        (op == int64_t{89}) ||
+        (op == int64_t{90}) ||
+        (op == int64_t{94}) ||
+        (op == int64_t{99}) ||
+        (op == int64_t{100}) ||
+        (op == int64_t{101}) ||
+        (op == int64_t{102}) ||
+        (op == int64_t{152}) ||
+        (op == int64_t{194}) ||
+        (op == int64_t{208}) ||
+        (op == int64_t{209})) &&
+      (!(al_nth(int64_t{1}, ins) == int64_t{15})) &&
+      (!(al_nth(int64_t{1}, ins) == s))) {
+      return xa_be_x64_pp_drop_dup_x15(
+        s,
+        al_tail(xs),
+        al_fx_sub(fuel, int64_t{1}),
+        al_cons(ins, mid)
+      );
+    } else if ((op == int64_t{96}) || (op == int64_t{98})) {
+      return xa_be_x64_pp_drop_dup_x15(
+        s,
+        al_tail(xs),
+        al_fx_sub(fuel, int64_t{1}),
+        al_cons(ins, mid)
+      );
+    } else {
+      return nullptr;
+    }
+  }
 }
 
 /// Exact 16-bit bitmask straight-line XMM upper-lane dead check (tracks every `(152 d s)` copy into bitmask `mk`;

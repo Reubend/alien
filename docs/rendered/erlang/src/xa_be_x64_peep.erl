@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 97 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 98 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_be_x64_peep_al_get/2, xa_be_x64_peep_al_has_copy_p/2, xa_be_x64_peep_al_del_copy_loop/4, xa_be_x64_peep_al_del_copy/3, xa_be_x64_peep_al_has_and_p/2, xa_be_x64_peep_al_del_and_loop/3, xa_be_x64_peep_al_del_and/3, xa_be_x64_peep_al_has_slot_reg_p/2, xa_be_x64_peep_al_del_slot_reg_loop/3, xa_be_x64_peep_al_del_slot_reg/3, xa_be_x64_peep_al_has_slot_off_p/2, xa_be_x64_peep_al_del_slot_off_loop/3, xa_be_x64_peep_al_del_slot_off/3, xa_be_x64_peep_al_del_slot_overlap/4, xa_be_x64_peep_skip_unref_lbls/2, xa_be_x64_peep_local_lbl_p/1, xa_be_x64_peep_label_info_r2/7, xa_be_x64_peep_def_lbl_span/4, xa_be_x64_peep_label_info_ex/5, xa_be_x64_peep_label_info/3, xa_be_x64_peep_copy_root/3, xa_be_x64_peep_subst_ins/2, xa_be_x64_peep_base_flags_on_def/2, xa_be_x64_peep_flags_on_def/2, xa_be_x64_peep_const_set/3, xa_be_x64_peep_static_jcc/3, xa_be_x64_peep_branch_consts/3, xa_be_x64_peep_trim_dead_cmp/3, xa_be_x64_peep_skip_dead_to_lbl/1, xa_be_x64_peep_flag_sink_p/1, xa_be_x64_peep_flag_transp_p/1, xa_be_x64_peep_flags_dead_next_p/3, xa_be_x64_peep_leading_lbl_p/2, xa_be_x64_peep_overwrites_gpr_p/2, xa_be_x64_peep_trim_acc_lbl/2, xa_be_x64_peep_single_gpr_def_p/1, xa_be_x64_peep_logic_op_p/1, xa_be_x64_peep_addsub_op_p/1, xa_be_x64_peep_fold_lea_load/2, xa_be_x64_peep_fold_lea_copy/2, xa_be_x64_peep_al_isect/3, xa_be_x64_peep_copy_isect/3, xa_be_x64_peep_cfg_bm/1, xa_be_x64_peep_record_edge_ex/6, xa_be_x64_peep_record_edge/4, xa_be_x64_peep_al_has_const_p/2, xa_be_x64_peep_al_del_const_loop/3, xa_be_x64_peep_al_del_const/3, xa_be_x64_peep_rt_sv_p/1, xa_be_x64_peep_fold_leasib_load/2, xa_be_x64_peep_run_ex/12, xa_be_x64_peep_run_ex_tail/14, xa_be_x64_fold_trunc_imm/2, xa_be_x64_peep_arm_145/13, xa_be_x64_peep_arm_189/13, xa_be_x64_peep_run_ex_tail_b/14, xa_be_x64_peep_arm_0/13, xa_be_x64_peep_arm_1/13, xa_be_x64_peep_arm_2/13, xa_be_x64_peep_arm_5/13, xa_be_x64_peep_arm_14/13, xa_be_x64_pp_try_r2_ex/5, xa_be_x64_pp_try_r2/4, xa_be_x64_pp_r2_loop_ex/6, xa_be_x64_pp_r2_loop/4, xa_be_x64_pp_r2_pass_ex3/3, xa_be_x64_pp_r2_pass_ex/2, xa_be_x64_pp_r2_pass/1]).
 
@@ -4724,7 +4724,7 @@ xa_be_x64_pp_try_r2_ex(Ins, R1, LtM, RefM, NoMvRetP) ->
                 (al_nth(2, al_car(R1)) =:= al_nth(1, Ins)) andalso
                 al_truthy(xa_be_x64_pp_xmm_hi_dead_m(al_wrap((1 bsl (al_nth(1, Ins) band 63))), al_cdr(R1), 32))) of
                 true -> al_cons([[90, al_nth(1, Ins), al_nth(2, Ins)]], al_cdr(R1));
-                false -> case ((Op =:= 97) andalso
+                false -> case (((Op =:= 97) orelse (Op =:= 95)) andalso
                     (not (al_nth(1, Ins) =:= 15)) andalso
                     (is_list(R1) andalso R1 =/= []) andalso
                     (al_car(al_car(R1)) =:= 152) andalso
@@ -4740,93 +4740,112 @@ xa_be_x64_pp_try_r2_ex(Ins, R1, LtM, RefM, NoMvRetP) ->
                     (al_nth(2, al_car(al_cdr(al_cdr(R1)))) =:= 15) andalso
                     al_truthy(begin
                         Xo = al_car(al_car(al_cdr(al_cdr(R1)))),
-                        ((Xo =:= 86) orelse
-                            (Xo =:= 87) orelse
-                            (Xo =:= 88) orelse
-                            (Xo =:= 89) orelse
-                            (Xo =:= 99) orelse
-                            (Xo =:= 100) orelse
-                            (Xo =:= 194) orelse
-                            (Xo =:= 208))
+                        case (Op =:= 97) of
+                            true ->
+                                ((Xo =:= 86) orelse
+                                    (Xo =:= 87) orelse
+                                    (Xo =:= 88) orelse
+                                    (Xo =:= 89) orelse
+                                    (Xo =:= 99) orelse
+                                    (Xo =:= 100) orelse
+                                    (Xo =:= 194) orelse
+                                    (Xo =:= 208));
+                            false -> ((Xo =:= 86) orelse (Xo =:= 87) orelse (Xo =:= 88) orelse (Xo =:= 89))
+                        end
                     end)) of
-                    true -> al_cons([[97, 15, al_nth(2, Ins), al_nth(3, Ins)]], al_cdr(R1));
+                    true -> al_cons([[Op, 15, al_nth(2, Ins), al_nth(3, Ins)]], al_cdr(R1));
                     false -> case ((Op =:= 152) andalso
-                        (not (al_nth(1, Ins) =:= 15)) andalso
+                        (al_nth(1, Ins) =:= 15) andalso
                         (not (al_nth(2, Ins) =:= 15)) andalso
                         (is_list(R1) andalso R1 =/= []) andalso
-                        (al_car(al_car(R1)) =:= 101) andalso
-                        (al_nth(1, al_car(R1)) =:= al_nth(1, Ins)) andalso
-                        (al_nth(2, al_car(R1)) =:= al_nth(1, Ins)) andalso
-                        al_pairp(al_cdr(R1)) andalso
-                        (al_car(al_car(al_cdr(R1))) =:= 152) andalso
-                        (al_nth(1, al_car(al_cdr(R1))) =:= 15) andalso
-                        (al_nth(2, al_car(al_cdr(R1))) =:= al_nth(1, Ins)) andalso
-                        al_pairp(al_cdr(al_cdr(R1))) andalso
-                        (al_car(al_car(al_cdr(al_cdr(R1)))) =:= 152) andalso
-                        (al_nth(1, al_car(al_cdr(al_cdr(R1)))) =:= al_nth(1, Ins)) andalso
-                        (not (al_nth(2, al_car(al_cdr(al_cdr(R1)))) =:= 15)) andalso
-                        (not (al_nth(2, al_car(al_cdr(al_cdr(R1)))) =:= al_nth(1, Ins))) andalso
-                        al_pairp(al_cdr(al_cdr(al_cdr(R1)))) andalso
-                        (al_car(al_car(al_cdr(al_cdr(al_cdr(R1))))) =:= 100) andalso
-                        (al_nth(1, al_car(al_cdr(al_cdr(al_cdr(R1))))) =:= al_nth(1, Ins)) andalso
-                        (al_nth(2, al_car(al_cdr(al_cdr(al_cdr(R1))))) =:= 15)) of
-                        true -> al_cons([[101, 15, 15], [152, 15, al_nth(2, Ins)]], al_cdr(al_cdr(R1)));
-                        false -> case ((Op =:= 135) andalso
+                        (al_car(R1) =:= [101, 15, 15]) andalso
+                        (not al_null(xa_be_x64_pp_drop_dup_x15(al_nth(2, Ins), al_cdr(R1), 6, nil)))) of
+                        true -> M = xa_be_x64_pp_drop_dup_x15(al_nth(2, Ins), al_cdr(R1), 6, nil),
+                        al_cons(xa_append_fast(al_car(M), [[101, 15, 15], Ins]), al_cdr(M));
+                        false -> case ((Op =:= 152) andalso
+                            (not (al_nth(1, Ins) =:= 15)) andalso
+                            (not (al_nth(2, Ins) =:= 15)) andalso
                             (is_list(R1) andalso R1 =/= []) andalso
-                            (al_car(R1) =:= [145, 32, al_nth(1, Ins), al_nth(1, Ins)]) andalso
-                            al_pairp(al_cdr(R1))) of
-                            true -> xa_be_x64_pp_try_drop_sext32(Ins, al_cdr(R1), LtM, NoMvRetP);
-                            false -> case ((Op =:= 1) andalso
-                                (not (al_nth(1, Ins) =:= al_nth(2, Ins))) andalso
+                            (al_car(al_car(R1)) =:= 101) andalso
+                            (al_nth(1, al_car(R1)) =:= al_nth(1, Ins)) andalso
+                            (al_nth(2, al_car(R1)) =:= al_nth(1, Ins)) andalso
+                            al_pairp(al_cdr(R1)) andalso
+                            (al_car(al_car(al_cdr(R1))) =:= 152) andalso
+                            (al_nth(1, al_car(al_cdr(R1))) =:= 15) andalso
+                            (al_nth(2, al_car(al_cdr(R1))) =:= al_nth(1, Ins)) andalso
+                            al_pairp(al_cdr(al_cdr(R1))) andalso
+                            (al_car(al_car(al_cdr(al_cdr(R1)))) =:= 152) andalso
+                            (al_nth(1, al_car(al_cdr(al_cdr(R1)))) =:= al_nth(1, Ins)) andalso
+                            (not (al_nth(2, al_car(al_cdr(al_cdr(R1)))) =:= 15)) andalso
+                            (not (al_nth(2, al_car(al_cdr(al_cdr(R1)))) =:= al_nth(1, Ins))) andalso
+                            al_pairp(al_cdr(al_cdr(al_cdr(R1)))) andalso
+                            (al_car(al_car(al_cdr(al_cdr(al_cdr(R1))))) =:= 100) andalso
+                            (al_nth(1, al_car(al_cdr(al_cdr(al_cdr(R1))))) =:= al_nth(1, Ins)) andalso
+                            (al_nth(2, al_car(al_cdr(al_cdr(al_cdr(R1))))) =:= 15)) of
+                            true -> al_cons([[101, 15, 15], [152, 15, al_nth(2, Ins)]], al_cdr(al_cdr(R1)));
+                            false -> case ((Op =:= 145) andalso
+                                (al_nth(1, Ins) =:= 32) andalso
                                 (is_list(R1) andalso R1 =/= []) andalso
-                                (al_car(R1) =:= [61, al_nth(1, Ins)]) andalso
-                                al_pairp(al_cdr(R1)) andalso
-                                (al_car(al_cdr(R1)) =:= [28, al_nth(2, Ins), al_nth(2, Ins)]) andalso
-                                al_pairp(al_cdr(al_cdr(R1))) andalso
-                                (al_car(al_car(al_cdr(al_cdr(R1)))) =:= 140) andalso
-                                ((al_nth(1, al_car(al_cdr(al_cdr(R1)))) =:= "s") orelse
-                                    (al_nth(1, al_car(al_cdr(al_cdr(R1)))) =:= "l")) andalso
-                                al_truthy(begin
-                                    Neg = al_nth(1, Ins),
-                                    X = al_nth(2, Ins),
-                                    C = al_nth(2, al_car(al_cdr(al_cdr(R1)))),
-                                    R4 = al_cdr(al_cdr(al_cdr(R1))),
-                                    case (not (C =:= X)) of
-                                        true ->
-                                            case (not (C =:= Neg)) of
+                                (al_car(R1) =:= [145, 32, al_nth(2, Ins), al_nth(2, Ins)])) of
+                                true -> al_cons([Ins], al_cdr(R1));
+                                false -> case ((Op =:= 135) andalso
+                                    (is_list(R1) andalso R1 =/= []) andalso
+                                    (al_car(R1) =:= [145, 32, al_nth(1, Ins), al_nth(1, Ins)]) andalso
+                                    al_pairp(al_cdr(R1))) of
+                                    true -> xa_be_x64_pp_try_drop_sext32(Ins, al_cdr(R1), LtM, NoMvRetP);
+                                    false -> case ((Op =:= 1) andalso
+                                        (not (al_nth(1, Ins) =:= al_nth(2, Ins))) andalso
+                                        (is_list(R1) andalso R1 =/= []) andalso
+                                        (al_car(R1) =:= [61, al_nth(1, Ins)]) andalso
+                                        al_pairp(al_cdr(R1)) andalso
+                                        (al_car(al_cdr(R1)) =:= [28, al_nth(2, Ins), al_nth(2, Ins)]) andalso
+                                        al_pairp(al_cdr(al_cdr(R1))) andalso
+                                        (al_car(al_car(al_cdr(al_cdr(R1)))) =:= 140) andalso
+                                        ((al_nth(1, al_car(al_cdr(al_cdr(R1)))) =:= "s") orelse
+                                            (al_nth(1, al_car(al_cdr(al_cdr(R1)))) =:= "l")) andalso
+                                        al_truthy(begin
+                                            Neg = al_nth(1, Ins),
+                                            X = al_nth(2, Ins),
+                                            C = al_nth(2, al_car(al_cdr(al_cdr(R1)))),
+                                            R4 = al_cdr(al_cdr(al_cdr(R1))),
+                                            case (not (C =:= X)) of
                                                 true ->
-                                                    case (is_list(R4) andalso R4 =/= []) of
+                                                    case (not (C =:= Neg)) of
                                                         true ->
-                                                            case (al_car(R4) =:= [141, C]) of
+                                                            case (is_list(R4) andalso R4 =/= []) of
                                                                 true ->
-                                                                    case al_pairp(al_cdr(R4)) of
+                                                                    case (al_car(R4) =:= [141, C]) of
                                                                         true ->
-                                                                            case (al_car(al_cdr(R4)) =:= [28, C, C]) of
+                                                                            case al_pairp(al_cdr(R4)) of
                                                                                 true ->
-                                                                                    case al_pairp(al_cdr(al_cdr(R4))) of
+                                                                                    case (al_car(al_cdr(R4)) =:= [28, C, C]) of
                                                                                         true ->
-                                                                                            case (al_car(al_car(al_cdr(al_cdr(R4)))) =:= 1) of
+                                                                                            case al_pairp(al_cdr(al_cdr(R4))) of
                                                                                                 true ->
-                                                                                                    case (al_nth(2, al_car(al_cdr(al_cdr(R4)))) =:= X) of
+                                                                                                    case (al_car(al_car(al_cdr(al_cdr(R4)))) =:= 1) of
                                                                                                         true ->
-                                                                                                            begin
-                                                                                                                Dst = al_nth(1, al_car(al_cdr(al_cdr(R4)))),
-                                                                                                                R7 = al_cdr(al_cdr(al_cdr(R4))),
-                                                                                                                case (not (Dst =:= X)) of
-                                                                                                                    true ->
-                                                                                                                        case (not (Dst =:= Neg)) of
+                                                                                                            case (al_nth(2, al_car(al_cdr(al_cdr(R4)))) =:= X) of
+                                                                                                                true ->
+                                                                                                                    begin
+                                                                                                                        Dst = al_nth(1, al_car(al_cdr(al_cdr(R4)))),
+                                                                                                                        R7 = al_cdr(al_cdr(al_cdr(R4))),
+                                                                                                                        case (not (Dst =:= X)) of
                                                                                                                             true ->
-                                                                                                                                case (not (Dst =:= C)) of
+                                                                                                                                case (not (Dst =:= Neg)) of
                                                                                                                                     true ->
-                                                                                                                                        case (is_list(R7) andalso R7 =/= []) of
+                                                                                                                                        case (not (Dst =:= C)) of
                                                                                                                                             true ->
-                                                                                                                                                case (al_car(R7) =:= [76, "ne", Dst, Neg]) of
+                                                                                                                                                case (is_list(R7) andalso R7 =/= []) of
                                                                                                                                                     true ->
-                                                                                                                                                        case al_truthy(xa_be_x64_pp_r2_flags_dead_p(al_cdr(R7), 16)) of
+                                                                                                                                                        case (al_car(R7) =:= [76, "ne", Dst, Neg]) of
                                                                                                                                                             true ->
-                                                                                                                                                                case al_truthy(xa_be_x64_pp_r2_dead_p(C, al_cdr(R7), LtM, 40)) of
+                                                                                                                                                                case al_truthy(xa_be_x64_pp_r2_flags_dead_p(al_cdr(R7), 16)) of
                                                                                                                                                                     true ->
-                                                                                                                                                                        xa_be_x64_pp_r2_dead_p(Neg, al_cdr(R7), LtM, 40);
+                                                                                                                                                                        case al_truthy(xa_be_x64_pp_r2_dead_p(C, al_cdr(R7), LtM, 40)) of
+                                                                                                                                                                            true ->
+                                                                                                                                                                                xa_be_x64_pp_r2_dead_p(Neg, al_cdr(R7), LtM, 40);
+                                                                                                                                                                            false -> nil
+                                                                                                                                                                        end;
                                                                                                                                                                     false -> nil
                                                                                                                                                                 end;
                                                                                                                                                             false -> nil
@@ -4838,9 +4857,9 @@ xa_be_x64_pp_try_r2_ex(Ins, R1, LtM, RefM, NoMvRetP) ->
                                                                                                                                     false -> nil
                                                                                                                                 end;
                                                                                                                             false -> nil
-                                                                                                                        end;
-                                                                                                                    false -> nil
-                                                                                                                end
+                                                                                                                        end
+                                                                                                                    end;
+                                                                                                                false -> nil
                                                                                                             end;
                                                                                                         false -> nil
                                                                                                     end;
@@ -4857,23 +4876,23 @@ xa_be_x64_pp_try_r2_ex(Ins, R1, LtM, RefM, NoMvRetP) ->
                                                         false -> nil
                                                     end;
                                                 false -> nil
-                                            end;
-                                        false -> nil
+                                            end
+                                        end)) of
+                                        true -> X_1 = al_nth(2, Ins),
+                                        R4_1 = al_cdr(al_cdr(al_cdr(R1))),
+                                        Dst_1 = al_nth(1, al_car(al_cdr(al_cdr(R4_1)))),
+                                        R8 = al_cdr(al_cdr(al_cdr(al_cdr(R4_1)))),
+                                        al_cons([[76, "s", Dst_1, X_1], [61, Dst_1], [1, Dst_1, X_1]], R8);
+                                        false -> case ((Op =:= 140) andalso
+                                            al_truthy(xa_be_x64_invertible_cc_p(al_nth(1, Ins))) andalso
+                                            (is_list(R1) andalso R1 =/= []) andalso
+                                            (al_car(R1) =:= [141, al_nth(2, Ins)]) andalso
+                                            al_pairp(al_cdr(R1)) andalso
+                                            (al_car(al_cdr(R1)) =:= [28, al_nth(2, Ins), al_nth(2, Ins)])) of
+                                            true -> xa_be_x64_pp_try_setcc_cmov(al_nth(1, Ins), al_nth(2, Ins), al_cdr(al_cdr(R1)), LtM, NoMvRetP);
+                                            false -> nil
+                                        end
                                     end
-                                end)) of
-                                true -> X_1 = al_nth(2, Ins),
-                                R4_1 = al_cdr(al_cdr(al_cdr(R1))),
-                                Dst_1 = al_nth(1, al_car(al_cdr(al_cdr(R4_1)))),
-                                R8 = al_cdr(al_cdr(al_cdr(al_cdr(R4_1)))),
-                                al_cons([[76, "s", Dst_1, X_1], [61, Dst_1], [1, Dst_1, X_1]], R8);
-                                false -> case ((Op =:= 140) andalso
-                                    al_truthy(xa_be_x64_invertible_cc_p(al_nth(1, Ins))) andalso
-                                    (is_list(R1) andalso R1 =/= []) andalso
-                                    (al_car(R1) =:= [141, al_nth(2, Ins)]) andalso
-                                    al_pairp(al_cdr(R1)) andalso
-                                    (al_car(al_cdr(R1)) =:= [28, al_nth(2, Ins), al_nth(2, Ins)])) of
-                                    true -> xa_be_x64_pp_try_setcc_cmov(al_nth(1, Ins), al_nth(2, Ins), al_cdr(al_cdr(R1)), LtM, NoMvRetP);
-                                    false -> nil
                                 end
                             end
                         end
@@ -5064,6 +5083,50 @@ xa_be_x64_pp_r2_dead_p(R, Xs, LtM, Fuel) ->
 % -spec xa_be_x64_pp_r2_dead_sr_p(integer(), any(), any(), any(), integer()) -> any().
 xa_be_x64_pp_r2_dead_sr_p(R, Xs, LtM, SingleRetP, Fuel) ->
     xa_be_x64_pp_r2_dead_wl(R, Xs, nil, #{}, LtM, SingleRetP, al_wrap((Fuel * 3))).
+
+%% Scan up to `fuel` non-clobbering XMM ops after `(152 15 s) (101 15 15)` for a redundant `(152 15 s)` with `xmm15` hi-dead.
+% local
+% -spec xa_be_x64_pp_drop_dup_x15(integer(), any(), integer(), any()) -> any().
+xa_be_x64_pp_drop_dup_x15(S, Xs, Fuel, Mid) ->
+    case ((Xs =:= nil orelse Xs =:= []) orelse (Fuel =< 0)) of
+        true -> nil;
+        false ->
+            Ins = al_car(Xs),
+            Op = al_car(Ins),
+            case ((Op =:= 152) andalso
+                (al_nth(1, Ins) =:= 15) andalso
+                (al_nth(2, Ins) =:= S) andalso
+                al_truthy(xa_be_x64_pp_xmm_hi_dead_m(32768, al_cdr(Xs), 16))) of
+                true -> al_cons(Mid, al_cdr(Xs));
+                false -> case (((Op =:= 95) orelse (Op =:= 97)) andalso
+                    (not (al_nth(1, Ins) =:= 15)) andalso
+                    (not (al_nth(1, Ins) =:= S))) of
+                    true -> xa_be_x64_pp_drop_dup_x15(S, al_cdr(Xs), al_wrap((Fuel - 1)), al_cons(Ins, Mid));
+                    false -> case (((Op =:= 86) orelse
+                            (Op =:= 87) orelse
+                            (Op =:= 88) orelse
+                            (Op =:= 89) orelse
+                            (Op =:= 90) orelse
+                            (Op =:= 94) orelse
+                            (Op =:= 99) orelse
+                            (Op =:= 100) orelse
+                            (Op =:= 101) orelse
+                            (Op =:= 102) orelse
+                            (Op =:= 152) orelse
+                            (Op =:= 194) orelse
+                            (Op =:= 208) orelse
+                            (Op =:= 209)) andalso
+                        (not (al_nth(1, Ins) =:= 15)) andalso
+                        (not (al_nth(1, Ins) =:= S))) of
+                        true -> xa_be_x64_pp_drop_dup_x15(S, al_cdr(Xs), al_wrap((Fuel - 1)), al_cons(Ins, Mid));
+                        false -> case ((Op =:= 96) orelse (Op =:= 98)) of
+                            true -> xa_be_x64_pp_drop_dup_x15(S, al_cdr(Xs), al_wrap((Fuel - 1)), al_cons(Ins, Mid));
+                            false -> nil
+                        end
+                    end
+                end
+            end
+    end.
 
 %% Exact 16-bit bitmask straight-line XMM upper-lane dead check (tracks every `(152 d s)` copy into bitmask `mk`;
 %% succeeds ONLY when every bit in `mk` is fully overwritten before any packed/upper-lane read!).

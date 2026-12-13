@@ -5309,7 +5309,7 @@ fn xa_air_m4b_opt_hmod_par_small(hmod: Val, no_inline_p: Val, o2_p: Val, chk: Va
     let f3 = xa_air_opt_l_inline_straight_mod(f2p);
     let f4 = (if (!al_truthy(&(o2_p))) { f3 } else { (if (xa_list_len(f3) >= 24) { {
         let f3a = xa_air_opt_r3_prop_len_ret_fns(xa_air_opt_r3_ipa_i32_pwf_fns(xa_air_opt_r3_inl_pwf_fns(f3)));
-        xa_air_m4b_par_map_ord(f3a, sym("r2post"), None, k_lim)
+        xa_air_opt_r4_post_mod(xa_air_m4b_par_map_ord(f3a, sym("r2post"), None, k_lim))
     } } else { xa_air_opt_r2_post_mod(f3) }) });
     let f5 = xa_air_m4b_wproof_pre_ipa(f4, None);
     let priv_p = xa_air_v_has_attr_p(xa_air_mod_attrs(hmod1), "privileged");

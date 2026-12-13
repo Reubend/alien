@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 97 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 98 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -2900,7 +2900,7 @@ pub fn xa_be_x64_pp_try_r2_ex(ins: Val, r1: Val, lt_m: Val, ref_m: Val, no_mv_re
         (nth(2, head(r1)) == nth(1, ins)) &&
         al_truthy(&(xa_be_x64_pp_xmm_hi_dead_m(al_wrap((1 << (nth(1, ins) & 63))), tail(r1), 32)))) {
         cons(vec![vec![90, nth(1, ins), nth(2, ins)]], tail(r1))
-    } else if ((op == 97) &&
+    } else if (((op == 97) || (op == 95)) &&
         (!(nth(1, ins) == 15)) &&
         pairp(r1) &&
         (head(head(r1)) == 152) &&
@@ -2916,15 +2916,27 @@ pub fn xa_be_x64_pp_try_r2_ex(ins: Val, r1: Val, lt_m: Val, ref_m: Val, no_mv_re
         (nth(2, head(tail(tail(r1)))) == 15) &&
         al_truthy(&({
             let xo = head(head(tail(tail(r1))));
-            (
-                (xo == 86) ||
+            if (op == 97) {
                 (
-                    (xo == 87) ||
-                    ((xo == 88) || ((xo == 89) || ((xo == 99) || ((xo == 100) || ((xo == 194) || (xo == 208))))))
+                    (xo == 86) ||
+                    (
+                        (xo == 87) ||
+                        ((xo == 88) || ((xo == 89) || ((xo == 99) || ((xo == 100) || ((xo == 194) || (xo == 208))))))
+                    )
                 )
-            )
+            } else {
+                ((xo == 86) || ((xo == 87) || ((xo == 88) || (xo == 89))))
+            }
         }))) {
-        cons(vec![vec![97, 15, nth(2, ins), nth(3, ins)]], tail(r1))
+        cons(vec![vec![op, 15, nth(2, ins), nth(3, ins)]], tail(r1))
+    } else if ((op == 152) &&
+        (nth(1, ins) == 15) &&
+        (!(nth(2, ins) == 15)) &&
+        pairp(r1) &&
+        (head(r1) == vec![101, 15, 15]) &&
+        (!((xa_be_x64_pp_drop_dup_x15(nth(2, ins), tail(r1), 6, None)).is_none()))) {
+        let m = xa_be_x64_pp_drop_dup_x15(nth(2, ins), tail(r1), 6, None);
+        cons(xa_append_fast(head(m), vec![vec![101, 15, 15], ins]), tail(m))
     } else if ((op == 152) &&
         (!(nth(1, ins) == 15)) &&
         (!(nth(2, ins) == 15)) &&
@@ -2946,6 +2958,11 @@ pub fn xa_be_x64_pp_try_r2_ex(ins: Val, r1: Val, lt_m: Val, ref_m: Val, no_mv_re
         (nth(1, head(tail(tail(tail(r1))))) == nth(1, ins)) &&
         (nth(2, head(tail(tail(tail(r1))))) == 15)) {
         cons(vec![vec![101, 15, 15], vec![152, 15, nth(2, ins)]], tail(tail(r1)))
+    } else if ((op == 145) &&
+        (nth(1, ins) == 32) &&
+        pairp(r1) &&
+        (head(r1) == vec![145, 32, nth(2, ins), nth(2, ins)])) {
+        cons(vec![ins], tail(r1))
     } else if ((op == 135) &&
         pairp(r1) &&
         (head(r1) == vec![145, 32, nth(1, ins), nth(1, ins)]) &&
@@ -3219,6 +3236,46 @@ fn xa_be_x64_pp_r2_dead_p(r: i64, xs: Val, lt_m: Val, fuel: i64) -> Val {
 // local
 fn xa_be_x64_pp_r2_dead_sr_p(r: i64, xs: Val, lt_m: Val, single_ret_p: Val, fuel: i64) -> Val {
     xa_be_x64_pp_r2_dead_wl(r, xs, None, HashMap::new(), lt_m, single_ret_p, al_wrap((fuel * 3)))
+}
+
+/// Scan up to `fuel` non-clobbering XMM ops after `(152 15 s) (101 15 15)` for a redundant `(152 15 s)` with `xmm15` hi-dead.
+// local
+fn xa_be_x64_pp_drop_dup_x15(s: i64, xs: Val, fuel: i64, mid: Val) -> Val {
+    if (xs.is_none() || (fuel <= 0)) {
+        None
+    } else {
+        let ins = head(xs);
+        let op = head(ins);
+        if ((op == 152) &&
+            (nth(1, ins) == 15) &&
+            (nth(2, ins) == s) &&
+            al_truthy(&(xa_be_x64_pp_xmm_hi_dead_m(32768, tail(xs), 16)))) {
+            cons(mid, tail(xs))
+        } else if (((op == 95) || (op == 97)) && (!(nth(1, ins) == 15)) && (!(nth(1, ins) == s))) {
+            xa_be_x64_pp_drop_dup_x15(s, tail(xs), al_wrap((fuel - 1)), cons(ins, mid))
+        } else if (((op == 86) ||
+                (op == 87) ||
+                (op == 88) ||
+                (op == 89) ||
+                (op == 90) ||
+                (op == 94) ||
+                (op == 99) ||
+                (op == 100) ||
+                (op == 101) ||
+                (op == 102) ||
+                (op == 152) ||
+                (op == 194) ||
+                (op == 208) ||
+                (op == 209)) &&
+            (!(nth(1, ins) == 15)) &&
+            (!(nth(1, ins) == s))) {
+            xa_be_x64_pp_drop_dup_x15(s, tail(xs), al_wrap((fuel - 1)), cons(ins, mid))
+        } else if ((op == 96) || (op == 98)) {
+            xa_be_x64_pp_drop_dup_x15(s, tail(xs), al_wrap((fuel - 1)), cons(ins, mid))
+        } else {
+            None
+        }
+    }
 }
 
 /// Exact 16-bit bitmask straight-line XMM upper-lane dead check (tracks every `(152 d s)` copy into bitmask `mk`;

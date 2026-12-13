@@ -5476,7 +5476,7 @@ export function xaAirOptR4PostFn(fn: unknown): unknown {
     const f4 = xaAirOptR4PromoteLoopSlotFn(f3);
     const f5 = xaAirOptR4I32Sar3Fn(f4);
     const f6 = xaAirOptR4SroaConsFn(f5);
-    return f6;
+    return xaAirOptR5PostFn(f6);
   }
 }
 
@@ -6097,6 +6097,6 @@ export function xaAirOptR4UnboxFixParamFns(fns: unknown): unknown {
 }
 
 export function xaAirOptR4PostMod(fns: unknown): unknown {
-  return xaAirOptR4UnboxFixParamFns(xaAirOptR4PtwDeadRetFns(xaAirOptR4SpecRecD2Fns(fns)));
+  return xaAirOptR5PostMod(xaAirOptR4UnboxFixParamFns(xaAirOptR4PtwDeadRetFns(xaAirOptR4SpecRecD2Fns(fns))));
 }
 
