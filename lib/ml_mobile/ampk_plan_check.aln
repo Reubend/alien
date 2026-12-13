@@ -203,11 +203,13 @@
 
   ;; Structural PLAN and MEMPLAN checks (predicates 1 and 2).
   (def check-plan ((p str) (ts str) (pl str) (mp str)) -> ac/Verdict
-    (let* ((count (ad/u32 p 12)) (kind (ad/meta32 p 0)))
-      (if (or (not (ad/has-kind p 4 count)) (not (ad/has-kind p 5 count)) (fx< (len ts) 16) (fx> (ad/meta32 p 16) 1024)
-              (not (fx= (len ts) (ad/kind-size p 2 count))) (not (fx= (len ts) (fx+ 16 (fx+ (fx* 64 (ad/u32 ts 0)) (fx* 16 (ad/u32 ts 4)))))))
-        (ac/make-verdict 1 0 0)
-        (check-plan-parts p ts pl mp count kind))))
+    (if (fx< (len p) (ad/prefix-bytes))
+      (ac/make-verdict 1 0 0)
+      (let* ((count (ad/u32 p 12)) (kind (ad/meta32 p 0)))
+        (if (or (fx> count 16) (not (ad/has-kind p 4 count)) (not (ad/has-kind p 5 count)) (fx< (len ts) 16) (fx> (ad/meta32 p 16) 1024)
+                (not (fx= (len ts) (ad/kind-size p 2 count))) (not (fx= (len ts) (fx+ 16 (fx+ (fx* 64 (ad/u32 ts 0)) (fx* 16 (ad/u32 ts 4)))))))
+          (ac/make-verdict 1 0 0)
+          (check-plan-parts p ts pl mp count kind)))))
 
   ;; Full PLAN and MEMPLAN checks (predicates 1 to 7 and Section 7.3 step 6 canonical/tight layout).
   (def check-plan-full ((p str) (ts str) (pl str) (mp str)) -> ac/Verdict

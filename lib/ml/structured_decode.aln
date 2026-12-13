@@ -837,7 +837,7 @@
            ((equal ty "boolean") (cons 'ok "(true|false)"))
            ((equal ty "integer")
             (let ((mn (get sc "minimum")))
-              (cons 'ok (cond ((not (numberp mn)) "-?(0|[1-9][0-9]{0,9})")
+              (cons 'ok (cond ((not (or (numberp mn) (and (f64p mn) (f64= (f64- mn mn) 0.0)))) "-?(0|[1-9][0-9]{0,9})")
                               ((not (f64< (f64 mn) 100.0)) "[1-9][0-9]{2,9}")
                               ((not (f64< (f64 mn) 10.0)) "[1-9][0-9]{1,9}")
                               ((not (f64< (f64 mn) 1.0)) "[1-9][0-9]{0,9}")
@@ -845,7 +845,7 @@
                               (t "-?(0|[1-9][0-9]{0,9})")))))
            ((equal ty "number")
             (let ((mn (get sc "minimum")))
-              (cons 'ok (if (and (numberp mn) (not (f64< (f64 mn) 0.0)))
+              (cons 'ok (if (and (or (numberp mn) (and (f64p mn) (f64= (f64- mn mn) 0.0))) (not (f64< (f64 mn) 0.0)))
                           "(0|[1-9][0-9]{0,9})(\\.[0-9]{1,4})?"
                           "-?(0|[1-9][0-9]{0,9})(\\.[0-9]{1,4})?"))))
            ((equal ty "string") (string-schema->re sc))
@@ -1215,8 +1215,8 @@
                          (if (and (fx>= lo 56320) (fx<= lo 57343))
                            (let ((full (fx+ 65536 (fx+ (fxshl (fx- cp 55296) 10) (fx- lo 56320)))))
                              (scan-jstr txt (fx+ i 12) n (cons (utf8-cp full) acc)))
-                           (scan-jstr txt (fx+ i 6) n (cons (utf8-cp cp) acc)))))
-                      (t (scan-jstr txt (fx+ i 6) n (cons (utf8-cp cp) acc))))))
+                           (scan-jstr txt (fx+ i 6) n (cons (utf8-cp 65533) acc)))))
+                      (t (scan-jstr txt (fx+ i 6) n (cons (utf8-cp (if (and (fx>= cp 55296) (fx<= cp 57343)) 65533 cp)) acc))))))
                  ((fx= nx 98) (scan-jstr txt (fx+ i 2) n (cons (bytes-byte 8) acc)))
                  ((fx= nx 102) (scan-jstr txt (fx+ i 2) n (cons (bytes-byte 12) acc)))
                  ((fx= nx 110) (scan-jstr txt (fx+ i 2) n (cons "\n" acc)))
@@ -1259,20 +1259,20 @@
         (jint txt (fx+ i 1) n nxt t))
       (list (if any-d acc -1) i)))
 
-  ;; Scans `"vocab": { ... }` pairs into raw-map (id -> raw-bytes) and max-id (-1 on invalid/overflowing token id).
+  ;; Scans `"vocab": { ... }` pairs into raw-map (id -> raw-bytes) and max-id (-1 on malformed vocab or invalid token id).
   (def- scan-hf-vocab ((txt str) (i i64) (n i64) (u2b any) (rmap any) (mx i64)) -> (list any)
     (let ((p (jskip txt i n)))
       (cond
-        ((or (fx>= p n) (fx= (byte txt p) 125)) (list rmap mx))
+        ((fx>= p n) (list rmap -1))
+        ((fx= (byte txt p) 125) (list rmap mx))
         ((fx= (byte txt p) 44) (scan-hf-vocab txt (fx+ p 1) n u2b rmap mx))
-        ((not (fx= (byte txt p) 34)) (list rmap mx))
+        ((not (fx= (byte txt p) 34)) (list rmap -1))
         (t
-         (let* ((sr (scan-jstr txt (fx+ p 1) n nil))
-                (raw (bpe->raw-go (nth 0 sr) 0 (len (nth 0 sr)) u2b nil))
-                (p1 (jskip txt (nth 1 sr) n)) (p2 (jskip txt (fx+ p1 1) n))
-                (ir (jint txt p2 n 0 nil)) (id (nth 0 ir)))
-           (if (fx< id 0) (list rmap -1)
-             (scan-hf-vocab txt (nth 1 ir) n u2b (put rmap id raw) (imax mx id))))))))
+         (let* ((sr (scan-jstr txt (fx+ p 1) n nil)) (raw (bpe->raw-go (nth 0 sr) 0 (len (nth 0 sr)) u2b nil))
+                (p1 (jskip txt (nth 1 sr) n))
+                (ir (if (and (fx< p1 n) (fx= (byte txt p1) 58)) (jint txt (jskip txt (fx+ p1 1) n) n 0 nil) (list -1 p1)))
+                (id (nth 0 ir)))
+           (if (fx< id 0) (list rmap -1) (scan-hf-vocab txt (nth 1 ir) n u2b (put rmap id raw) (imax mx id))))))))
 
   ;; Scans `"added_tokens": [ ... ]` to find max special id (-1 on invalid id) and EOS ids.
   (def- scan-added-tokens ((txt str) (i i64) (mx i64) (eos (list i64))) -> (list any)
@@ -1607,20 +1607,20 @@
     (if (null indices)
       (error "sd-pack-indices: expected at least one index")
       (let* ((first (car indices)) (v (get first 'v)) (words (get first 'words))
-             (info (pack-offsets indices 0 nil))
-             (tot (nth 0 info)) (offs (nth 1 info))
-             ((bm0 !i64-vec) (i64-vec-make (fx* tot words) 0))
-             (bm (pack-copy-bm indices offs words bm0))
-             ((ns0 !i32-vec) (i32-vec-make (fx* tot v) -1))
-             (ns (pack-copy-ns indices offs v ns0))
-             (jumps (pack-copy-jumps indices offs (map))))
-        (map 'num-states tot 'v v 'words words 'bitmask bm 'next ns
-             'jumps jumps 'offsets offs
-             'done-states (pack-done-states indices offs nil)))))
+             (info (pack-offsets indices v words 0 nil)) (tot (nth 0 info)) (offs (nth 1 info))
+             ((bm0 !i64-vec) (i64-vec-make (fx* tot words) 0)) (bm (pack-copy-bm indices offs words bm0))
+             ((ns0 !i32-vec) (i32-vec-make (fx* tot v) -1)) (ns (pack-copy-ns indices offs v ns0)))
+        (map 'num-states tot 'v v 'words words 'bitmask bm 'next ns 'jumps (pack-copy-jumps indices offs (map))
+             'offsets offs 'done-states (pack-done-states indices offs nil)))))
 
-  ;; Computes total state count and per-schema base state offsets.
-  (def- pack-offsets ((idxs (list any)) (cur i64) (acc (list i64))) -> (list any)
-    (if (null idxs) (list cur (reverse acc)) (pack-offsets (cdr idxs) (fx+ cur (get (car idxs) 'num-states)) (cons cur acc))))
+  ;; Validates shared vocab geometry (v, words) and computes total state count and per-schema base state offsets.
+  (def- pack-offsets ((idxs (list any)) (v i64) (words i64) (cur i64) (acc (list i64))) -> (list any)
+    (if (null idxs) (list cur (reverse acc))
+      (let* ((idx (car idxs)) (ms (get idx 'num-states)))
+        (if (or (not (fx= (get idx 'v) v)) (not (fx= (get idx 'words) words)) (fx< ms 0)
+                (fx< (i64-vec-len (get idx 'bitmask)) (fx* ms words)) (fx< (i32-vec-len (get idx 'next)) (fx* ms v)))
+          (error "sd-pack-indices: mismatched vocab geometry across indices")
+          (pack-offsets (cdr idxs) v words (fx+ cur ms) (cons cur acc))))))
 
   ;; Computes per-schema shifted DONE state ids.
   (def- pack-done-states ((idxs (list any)) (offs (list i64)) (acc (list i64))) -> (list i64)

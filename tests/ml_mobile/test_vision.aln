@@ -171,7 +171,9 @@
           (cons "rank scan cap" (cons (st-raw (cat "{" (cat (tj "x" "F32" (cat "[" (cat (rep-str "1," 9) "x]")) 0 4) "}")) 4) "safetensors tensor rank > 8: x"))
           (cons "rank 100000" (cons (st-raw (cat "{" (cat (tj "x" "F32" (cat "[" (cat (rep-str "1," 99999) "1]")) 0 4) "}")) 4) "safetensors tensor rank > 8: x"))
           (cons "3 offsets" (cons (st-raw "{\"x\":{\"dtype\":\"F32\",\"shape\":[1],\"data_offsets\":[0,4,x]}}" 4) "data_offsets must hold 2 integers: x"))
-          (cons "1 offset" (cons (st-raw "{\"x\":{\"dtype\":\"F32\",\"shape\":[1],\"data_offsets\":[0]}}" 4) "data_offsets must hold 2 integers: x")))))
+          (cons "1 offset" (cons (st-raw "{\"x\":{\"dtype\":\"F32\",\"shape\":[1],\"data_offsets\":[0]}}" 4) "data_offsets must hold 2 integers: x"))
+          (cons "overflow shape zero last" (cons (st-raw (cat "{" (cat (tj "x" "F32" "[1000000000,1000000000,0]" 0 0) "}")) 0) "does not match dtype and shape for tensor: x"))
+          (cons "overflow shape zero first" (cons (st-raw (cat "{" (cat (tj "x" "F32" "[0,1000000000,1000000000]" 0 0) "}")) 0) "does not match dtype and shape for tensor: x")))))
 
 ;; n copies of s concatenated.
 (def- rep-str ((s0 str) (n i64)) -> str (bytes-concat (rep-strs s0 n nil)))
