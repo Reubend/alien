@@ -326,6 +326,7 @@
           ((equal k "raw-f64-struct") 20)
           ((equal k "raw-i64-struct") 21)
           ((equal k "ext-bytes") 22)
+          ((equal k "mut-bytes") 23)
           (t nil))))))
 
 ;; Lower `tailcall.clo`: inline tag-4/arity check + true tail `br x16` (or `rt_tail_guard`) for matching closures,

@@ -1896,7 +1896,7 @@
            (equal k "list") (equal k "vec") (equal k "map") (equal k "closure") (equal k "slice") (equal k "pid")
            (equal k "i64-vec") (equal k "f64-vec") (equal k "f32-vec") (equal k "i32-vec") (equal k "u8-vec")
            (equal k "number") (equal k "bigint") (equal k "future") (equal k "raw-f64-struct")
-           (equal k "raw-i64-struct"))))
+           (equal k "raw-i64-struct") (equal k "ext-bytes") (equal k "mut-bytes"))))
 
 ;; The value of the first `(attr KEY V)` clause as `(found-p . V)`, with V nil when the key is absent.
 (def xav-air-clause-attr (cls (key str)) -> (pair bool any)

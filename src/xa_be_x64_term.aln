@@ -318,7 +318,7 @@
       (xa-be-x64-emit-epilogue fr)
       (xa-be-x64-emit (list 21)))))
 
-;; Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..21), or nil.
+;; Map an AIR tailcall `(attr ret-guard <kind>)` attribute to its x86-64 `rt_tail_guard` descriptor code (0..23), or nil.
 (def xa-be-x64-retguard-code (attrs)
   (let ((a (xa-air-v-get-attr attrs "ret-guard")))
     (if (null a)
@@ -328,7 +328,7 @@
         ("pair" 5) ("list" 6) ("vec" 7) ("map" 8) (("closure" "clo" "fn") 9)
         ("slice" 10) ("pid" 11) ("i64-vec" 12) ("f64-vec" 13) ("f32-vec" 14)
         ("i32-vec" 15) ("u8-vec" 16) ("number" 17) ("bigint" 18) ("future" 19)
-        ("raw-f64-struct" 20) ("raw-i64-struct" 21) ("ext-bytes" 22) (else nil)))))
+        ("raw-f64-struct" 20) ("raw-i64-struct" 21) ("ext-bytes" 22) ("mut-bytes" 23) (else nil)))))
 
 ;; Lower tailcall.clo: inline tag-4/arity check + true tail jump (or rt_tail_guard) for matching closures,
 ;; falling back to GC-staged rt_call_clo + MV-forwarding or ret-guard epilogue for variadic or mismatched calls.

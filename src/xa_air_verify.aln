@@ -2210,7 +2210,8 @@
            (equal k "map") (equal k "closure") (equal k "slice") (equal k "strbuf") (equal k "pid")
            (equal k "i64-vec") (equal k "f64-vec") (equal k "f32-vec") (equal k "i32-vec")
            (equal k "u8-vec") (equal k "number") (equal k "bigint") (equal k "future")
-           (equal k "raw-f64-struct") (equal k "raw-i64-struct"))))
+           (equal k "raw-f64-struct") (equal k "raw-i64-struct")
+           (equal k "ext-bytes") (equal k "mut-bytes"))))
 
 ;; Verifies that a `tailcall.rt` target with `(attr ret-guard ...)` returns tagged `val` results.
 (def xa-air-v-rt-returns-val-p (cname fn-map)
