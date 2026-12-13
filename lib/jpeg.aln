@@ -558,7 +558,7 @@
       ((fx= (i64-vec-ref sc-idx j) ci) t)
       (t (comp-in-scan? sc-idx ns ci (fx+ j 1)))))
 
-  ;; Validated SOS scan header and context returned by parse-sos-header (zero mutual recursion with marker-loop).
+  ;; Validated SOS scan header and context returned by handle-sos (zero mutual recursion with marker-loop).
   (struct SosParsed (st JpegSt) (rem-work i64) (ctx jscan/ScanCtx) (ss i64) (ah i64) (ci0 i64))
 
   ;; Outcome of a baseline multi-component scan returned by run-base-multi (zero mutual recursion with marker-loop).
@@ -692,7 +692,7 @@
                      (fx+ acc (fx* (i64-vec-ref (jpegst-comp-h st) ci) (i64-vec-ref (jpegst-comp-v st) ci)))))))
 
   ;; Parses SOS header, validates P13 jpeg-scan-spec-ok + progressive state (M7) and latches DQT (L2), returning SosParsed.
-  (def- parse-sos-header ((data str) (n i64) (off i64) (end i64) (st JpegSt) (rem-work i64)) -> (res/Result SosParsed str)
+  (def- handle-sos ((data str) (n i64) (off i64) (end i64) (st JpegSt) (rem-work i64)) -> (res/Result SosParsed str)
     (cond
       ((not (jpegst-has-sof st)) (res/Err "jpeg: SOS before SOF frame header"))
       ((fx< (fx- end off) 6) (res/Err "jpeg: truncated SOS header"))
@@ -874,7 +874,7 @@
                          (res/Err "jpeg: invalid DRI segment length")
                          (marker-loop data n end 0 (jpegst-with-dri st0 (be16 data off)) lim prog-only rw1 c0 c1 c2 c3)))
                       ((fx= mk 218)
-                       (match (parse-sos-header data n off end st0 rw1)
+                       (match (handle-sos data n off end st0 rw1)
                          ((res/Err e) (res/Err e))
                          ((res/Ok sp)
                           (let* ((st-p (sosparsed-st sp)) (rw2 (sosparsed-rem-work sp)) (ctx (sosparsed-ctx sp))
