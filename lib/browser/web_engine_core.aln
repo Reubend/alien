@@ -565,23 +565,25 @@
           (cons (linestate-acc fl) (linestate-y fl))))))
   ;; --- Block formatting: flow, blocks, flex rows, grids, tables and list markers ---
 
-  ;; Renderable children as (node . style): elements get their computed style (script overrides applied, display
-  ;; none and non-visual elements dropped, list items numbered), text nodes share the parent style.
+  ;; O(1)-stack tail-recursive child flattener (drops `display:none`, hoists `display:contents` up to depth 16).
+  (def- child-items-go ((env Env) (cs (list lh/LegacyNode)) (st ws/Sty) (stk (list (pair (list lh/LegacyNode) ws/Sty)))
+                        (dep i64) (acc (list (pair lh/LegacyNode ws/Sty))) (li i64)) -> (list (pair lh/LegacyNode ws/Sty))
+    (cond
+      ((null cs) (if (null stk) (reverse acc) (child-items-go env (car (car stk)) (cdr (car stk)) (cdr stk) (fx- dep 1) acc li)))
+      ((equal (lh/legacynode-tag (car cs)) "#text") (child-items-go env (cdr cs) st stk dep (cons (cons (car cs) st) acc) li))
+      ((ws/skip-tag? (lh/legacynode-tag (car cs))) (child-items-go env (cdr cs) st stk dep acc li))
+      (t
+       (let* ((nd0 (car cs)) (tg (lh/legacynode-tag nd0)) (key (key-of env nd0)) (nd (override-node env nd0 key))
+              (li2 (if (equal tg "li") (fx+ li 1) li)) (cst0 (elem-style env nd st key))
+              (cst (if (equal tg "li") (ws/sp cst0 "liidx" li2) cst0)) (d (ws/sty-disp cst)))
+         (cond
+           ((fx= d 2) (child-items-go env (cdr cs) st stk dep acc li2))
+           ((and (fx= d 8) (fx< dep 16) (not (ws/tag-in? "|img|svg|canvas|button|input|textarea|select|progress|meter|hr|br|" tg)))
+            (child-items-go env (wrap-pseudo-kids env nd) cst (cons (cons (cdr cs) st) stk) (fx+ dep 1) acc li2))
+           (t (child-items-go env (cdr cs) st stk dep (cons (cons nd cst) acc) li2)))))))
   (def- child-items ((env Env) (cs (list lh/LegacyNode)) (st ws/Sty) (acc (list (pair lh/LegacyNode ws/Sty))) (li i64))
       -> (list (pair lh/LegacyNode ws/Sty))
-    (if (null cs)
-      (reverse acc)
-      (let* ((nd0 (car cs)) (tg (lh/legacynode-tag nd0)))
-        (cond
-          ((equal tg "#text") (child-items env (cdr cs) st (cons (cons nd0 st) acc) li))
-          ((ws/skip-tag? tg) (child-items env (cdr cs) st acc li))
-          (t
-           (let* ((key (key-of env nd0))
-                  (nd (override-node env nd0 key))
-                  (li2 (if (equal tg "li") (fx+ li 1) li))
-                  (cst0 (elem-style env nd st key))
-                  (cst (if (equal tg "li") (ws/sp cst0 "liidx" li2) cst0)))
-             (child-items env (cdr cs) st (if (fx= (ws/sty-disp cst) 2) acc (cons (cons nd cst) acc)) li2)))))))
+    (child-items-go env cs st nil 0 acc li))
   ;; In-flow inline items (`#text`, inline, unboxed inline-block; `fixed`/`absolute` media/links & floats go through `lay-block`).
   (def- inline-item? ((it (pair lh/LegacyNode ws/Sty))) -> bool
     (let ((tg (lh/legacynode-tag (car it))) (st (cdr it)) (p (ws/sg (cdr it) "pos" 0)))

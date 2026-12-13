@@ -309,7 +309,7 @@
     (cond
       ((equal v "none") 2) ((equal v "inline") 1) ((or (equal v "flex") (equal v "inline-flex")) 3)
       ((or (equal v "grid") (equal v "inline-grid")) 4) ((equal v "inline-block") 5) ((equal v "list-item") 6)
-      ((or (equal v "table") (equal v "inline-table")) 7) ((or (equal v "contents") (equal v "flow-root")) 0)
+      ((or (equal v "table") (equal v "inline-table")) 7) ((equal v "contents") 8) ((equal v "flow-root") 0)
       ((equal v "block") 0) ((equal v "table-row") 3) ((equal v "table-column") 2)
       ((and (fx> (len v) 6) (equal (sub v 0 6) "table-")) (if (tag-in? "|cell|row-group|header-group|footer-group|caption|column-group|" (sub v 6 (len v))) 0 -1))
       ((fx>= (bytes-find-byte v 0 32) 0) (display2-code v))
