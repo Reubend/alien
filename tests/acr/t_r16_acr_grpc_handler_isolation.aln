@@ -9,6 +9,7 @@
 (import acr_h2 :as h2)
 (import acr_tls :as tls)
 (import acr_grpc :as grpc)
+(import acr_grpc_codec :as gc)
 (import acr_supervisor :as sup)
 
 ;; Abort with a focused test label.
@@ -292,6 +293,33 @@
   (print "  rfc9113 header bypasses & CVE-2019-9512/9515/CVE-2023-44487 H2 floods: PASS")
   t)
 
+;; Verify acr_grpc_codec strip-data, strip-headers, and header-frames fail closed without OOB panics or 0-byte loops.
+(def- probe-codec-bounds () -> bool !io
+  (let* ((d-empty (gc/strip-data 8 ""))
+         (d-over (gc/strip-data 8 (cat (bytes-byte 10) "abc")))
+         (d-ok (gc/strip-data 8 (cat (bytes-byte 1) "abc")))
+         (h-empty (gc/strip-headers 8 ""))
+         (h-short-prio (gc/strip-headers 32 "abc"))
+         (h-over-pad (gc/strip-headers 40 (cat (bytes-byte 5) "12345")))
+         (h-ok (gc/strip-headers 40 (cat (bytes-byte 1) "12345XYZp")))
+         (f-zero (gc/header-frames 1 "abc" 0 0 t t nil))
+         (f-neg (gc/header-frames 1 "abc" 0 -5 t t nil))
+         (f-neg-off (gc/header-frames 1 "abc" -10 2 t t nil))
+         (f-past-off (gc/header-frames 1 "abc" 99 2 t t nil)))
+    (check "strip-data empty padded" (equal d-empty ""))
+    (check "strip-data over-padded" (equal d-over ""))
+    (check "strip-data valid padded" (equal d-ok "ab"))
+    (check "strip-headers empty padded" (equal h-empty ""))
+    (check "strip-headers truncated priority" (equal h-short-prio ""))
+    (check "strip-headers over-padded" (equal h-over-pad ""))
+    (check "strip-headers valid padded+priority" (equal h-ok "XYZ"))
+    (check "header-frames max-frame=0 terminates" (fx= (len f-zero) 12))
+    (check "header-frames max-frame=-5 terminates" (fx= (len f-neg) 12))
+    (check "header-frames negative offset clamped" (fx= (len f-neg-off) 21))
+    (check "header-frames past-end offset empty frame" (fx= (len f-past-off) 9))
+    (print "  acr_grpc_codec strip-data/strip-headers/header-frames bounds: PASS")
+    t))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !actors !try)
   (let* ((id (tls/acr-tls-self-signed-cert))
          (pin (need "certificate key" (tls/acr-tls-cert-pubkey (car id))))
@@ -301,6 +329,7 @@
          (ts (need "dispatch TLS server"
                (grpc/grpc-server-start-dispatch-tls-opts 0 iso-dispatch (iso-paths) (car id) (cdr id) (map)
                  (grpc/grpc-default-server-opts)))))
+    (probe-codec-bounds)
     (probe "routes h2c" (need "routes connect" (grpc/grpc-connect "127.0.0.1" (grpc/grpc-server-port rs))) nil)
     (probe-rfc-and-floods (grpc/grpc-server-port rs))
     (probe "dispatch h2c" (need "dispatch connect" (grpc/grpc-connect "127.0.0.1" (grpc/grpc-server-port ds))) t)

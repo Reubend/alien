@@ -466,17 +466,36 @@
   (def- extra-statuses-ok-p ((codes (list i64))) -> bool
     (or (null codes) (let ((c (car codes))) (and (fx>= c 300) (fx<= c 599) (extra-statuses-ok-p (cdr codes))))))
 
-  ;; Insert HTTP status code c into a strictly ascending list, dropping duplicates.
-  (def- insert-code-sorted ((c i64) (xs (list i64))) -> (list i64)
+  ;; Merge two strictly ascending code lists into reversed acc, dropping duplicates (strictly tail-recursive).
+  (def- merge-codes-rev ((a (list i64)) (b (list i64)) (acc (list i64))) -> (list i64)
     (cond
-      ((null xs) (list c))
-      ((fx< c (car xs)) (cons c xs))
-      ((fx= c (car xs)) xs)
-      (t (cons (car xs) (insert-code-sorted c (cdr xs))))))
+      ((null a) (if (null b) (reverse acc) (merge-codes-rev nil (cdr b) (cons (car b) acc))))
+      ((null b) (merge-codes-rev (cdr a) nil (cons (car a) acc)))
+      ((fx< (car a) (car b)) (merge-codes-rev (cdr a) b (cons (car a) acc)))
+      ((fx> (car a) (car b)) (merge-codes-rev a (cdr b) (cons (car b) acc)))
+      (t (merge-codes-rev (cdr a) (cdr b) (cons (car a) acc)))))
 
-  ;; Sort and deduplicate a list of HTTP status codes in ascending numeric order.
-  (def- sort-dedup-codes ((xs (list i64)) (acc (list i64))) -> (list i64)
-    (if (null xs) acc (sort-dedup-codes (cdr xs) (insert-code-sorted (car xs) acc))))
+  ;; Convert raw codes into singleton ascending runs (strictly tail-recursive).
+  (def- code-runs-init ((xs (list i64)) (acc (list (list i64)))) -> (list (list i64))
+    (if (null xs) acc (code-runs-init (cdr xs) (cons (list (car xs)) acc))))
+
+  ;; Merge adjacent pairs of ascending runs in one pass (strictly tail-recursive).
+  (def- merge-code-pairs ((runs (list (list i64))) (acc (list (list i64)))) -> (list (list i64))
+    (cond
+      ((null runs) acc)
+      ((null (cdr runs)) (cons (car runs) acc))
+      (t (merge-code-pairs (cdr (cdr runs)) (cons (merge-codes-rev (car runs) (car (cdr runs)) nil) acc)))))
+
+  ;; Reduce ascending runs bottom-up until at most one sorted deduplicated list remains (O(1) Wasm32 stack).
+  (def- sort-code-runs ((runs (list (list i64)))) -> (list i64)
+    (cond
+      ((null runs) nil)
+      ((null (cdr runs)) (car runs))
+      (t (sort-code-runs (merge-code-pairs runs nil)))))
+
+  ;; Sort and deduplicate a list of HTTP status codes in ascending numeric order in O(N log N) time and O(1) stack.
+  (def- sort-dedup-codes ((xs (list i64)) (_acc (list i64))) -> (list i64)
+    (sort-code-runs (code-runs-init xs nil)))
 
   ;; Reject invalid, orphaned or duplicate metadata before any emitter can use it.
   (def- opts-error ((ms (list OaOpMeta)) (methods (map str str)) (known (map str bool)) (seen (map str bool))) -> (? str)

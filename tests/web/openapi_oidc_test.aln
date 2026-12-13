@@ -1210,6 +1210,28 @@
       (chk "jwks-cfg-empty-nonce-json" (err-p (oidc/oidc-verify-id-token-jwks-json (es1 (good-claims)) (multi-jwks) all
                                                 (oidc/make-oidcverifycfg (iss) (cid) "" n 30 nil 3600)))))))
 
+;; Build a descending + duplicated list of n status codes to stress O(1)-stack Wasm32 sorting/deduplication.
+(def- mk-err-codes ((n i64) (acc (list i64))) -> (list i64)
+  (if (fx<= n 0)
+    acc
+    (let ((c (fx+ 400 (fxmod n 2500))))
+      (mk-err-codes (fx- n 1) (cons c acc)))))
+
+;; Verify sort-dedup-codes runs in O(1) stack and O(N log N) time on large descending/duplicate code lists.
+(def- test-openapi-error-sort-stack () -> bool
+  (let* ((sp (oa/openapi-add-route (oa/openapi-spec-new "SortApi" "1.0.0" "")
+               (oa/make-openapiroute "GET" "/items" "listItems" "" "" nil nil nil nil nil)))
+         (opts (oa/make-oaemitopts (mk-err-codes 4000 nil) nil nil nil nil nil))
+         (js (oa/openapi-spec-json-opts sp opts))
+         (p400 (string-find js "\"400\":{" 0))
+         (p500 (string-find js "\"500\":{" 0))
+         (p2899 (string-find js "\"2899\":{" 0))
+         (p400-dup (if (fx>= p400 0) (string-find js "\"400\":{" (fx+ p400 6)) -1)))
+    (and
+      (chk "openapi-sort-4000-valid-json" (car (json/parse-unique js)))
+      (chk "openapi-sort-4000-ascending" (and (fx>= p400 0) (fx> p500 p400) (fx> p2899 p500)))
+      (chk "openapi-sort-4000-deduped" (fx< p400-dup 0)))))
+
 ;; Run every group; any failure raises with its label.
 (def main () -> i64
   (if (and (test-discovery) (test-discovery-loopback) (test-client-cfg) (test-auth-url) (test-auth-url-query)
@@ -1217,6 +1239,6 @@
            (test-id-token-hook) (test-jwks-positive) (test-jwks-keys-algs) (test-jwks-malformed) (test-jwks-claims)
            (test-openapi-json) (test-openapi-escape) (test-openapi-ts) (test-openapi-aln)
            (test-openapi-html) (test-openapi-validate) (test-review-oidc) (test-review-openapi-paths)
-           (test-review-openapi-utf8) (test-review-openapi-names))
+           (test-review-openapi-utf8) (test-review-openapi-names) (test-openapi-error-sort-stack))
     0
     1))
