@@ -1354,21 +1354,37 @@
          ;;  u22a: `(120 0 7 1 11)` -> `(43 7 2 0 11)` -> `(4 0 0)` -> `(21)`: MUST narrow `120` to `42`!
          ;;  u22b: `(120 0 7 1 11)` -> `(10 0 -1)` -> `(5 "e" ".L1")`: MUST NOT narrow (`imm = -1 < 0`)!
          ;;  u22c: `(120 0 7 1 11)` -> `(10 0 3)` -> `(5 "l" ".L1")`: MUST NOT narrow (`cc = "l"`, signed compare)!
+         ;;  u22d: `(120 4 7 1 11)` -> `(19 4)` (`pop rsp`): MUST NOT narrow (`pop rsp` reads `rsp`)!
          (u22a (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass" "--args"
                                   "(((120 0 7 1 11) (43 7 2 0 11) (4 0 0) (21)))") ""))
          (u22b (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass" "--args"
                                   "(((120 0 7 1 11) (10 0 -1) (5 \"e\" \".L1\") (4 0 0) (21) (0 \".L1\") (4 0 1) (21)))") ""))
          (u22c (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass" "--args"
                                   "(((120 0 7 1 11) (10 0 3) (5 \"l\" \".L1\") (4 0 0) (21) (0 \".L1\") (4 0 1) (21)))") ""))
+         (u22d (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass" "--args"
+                                  "(((120 4 7 1 11) (19 4) (21)))") ""))
+         ;; R10-1 `--verify-ir` regression: `png_zlib` triggers R10-1 `len-is` propagation on `hb-left`/`hb-maxlen`
+         ;; (must emit string `("len-is" 16)`, never symbol `('len-is 16)`!).
+         (f-r1 (cat work "/awfy_r10_lenis.aln")) (f-r1b (cat work "/awfy_r10_lenis_o2"))
+         (src-r1 (cat "(import png_zlib)\n"
+                      "(def main () -> i64 !io\n"
+                      "  (let ((r (png_zlib/png-zlib-check-selftest)))\n"
+                      "    (print (str r)) 0))\n"
+                      "(def xa-cli-main () -> i64 !io (main))\n"))
+         (_ (write-file f-r1 src-r1))
+         (cr1 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--lib-dir" "lib" "--file" f-r1 "--out-elf" f-r1b) ""))
+         (xr1 (if (fx= (at cr1 0) 0) (sh/exec-cmd (list f-r1b) "") cr1))
          (ok (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at x1 0) 0) (fx= (at x2 0) 0)
                   (equal (at x1 1) (at x2 1))
                   (fx= (at ct1 0) 0) (not (fx= (at xt1 0) 0))
                   (fx= (at u22a 0) 0) (s/contains (at u22a 1) "(42 0 7 1 11)")
                   (fx= (at u22b 0) 0) (s/contains (at u22b 1) "(120 0 7 1 11)")
-                  (fx= (at u22c 0) 0) (s/contains (at u22c 1) "(120 0 7 1 11)"))))
+                  (fx= (at u22c 0) 0) (s/contains (at u22c 1) "(120 0 7 1 11)")
+                  (fx= (at u22d 0) 0) (s/contains (at u22d 1) "(120 4 7 1 11)")
+                  (fx= (at cr1 0) 0) (fx= (at xr1 0) 0))))
     (if ok
-      (progn (print (cat "[PASS] AWFY R10 soundness: unbox-fix-mparam+fold-ge0-k0+thread-hot-ult+sink-edge-alu+rule22-movl+oob-trap (" (s/trim (at x2 1)) ")")) 0)
-      (progn (print-err (cat "[FAIL] AWFY R10 soundness: r1=" (str (at r1 0)) " e1=" (at r1 2) " r2=" (str (at r2 0)) " x1=" (at x1 1) " x2=" (at x2 1) " xt1=" (str (at xt1 0)) " u22a=" (at u22a 1) " u22b=" (at u22b 1) " u22c=" (at u22c 1))) 1))))
+      (progn (print (cat "[PASS] AWFY R10 soundness: unbox-fix-mparam+fold-ge0-k0+thread-hot-ult+sink-edge-alu+rule22-movl+len-is-verify+oob-trap (" (s/trim (at x2 1)) ")")) 0)
+      (progn (print-err (cat "[FAIL] AWFY R10 soundness: r1=" (str (at r1 0)) " e1=" (at r1 2) " r2=" (str (at r2 0)) " x1=" (at x1 1) " x2=" (at x2 1) " xt1=" (str (at xt1 0)) " u22a=" (at u22a 1) " u22b=" (at u22b 1) " u22c=" (at u22c 1) " u22d=" (at u22d 1) " cr1=" (str (at cr1 0)) " er1=" (at cr1 2))) 1))))
 
 ;; AWFY R11 soundness suite: R11-1 (tagged-shift comparison untagging with INT32 & INT61 extremes),
 ;; R11-2 (multi-pred <=36 loop-latch tail duplication), and R11-3 (proven-i32 `sext(trunc i32 x) -> x`
