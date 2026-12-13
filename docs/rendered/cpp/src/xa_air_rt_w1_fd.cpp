@@ -15426,7 +15426,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// Zero-copy 16-row VP8 fancy YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`).
+/// Zero-copy 16-row VP8 fancy/nearest YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`, bit 18 = no_fancy).
 // local
 [[nodiscard]] AlVal xa_air_rt_w1f_mb_vp8_fancy_routine() {
   return sexp(
@@ -15466,6 +15466,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
           al_sym("htop"),
           al_sym("i64"),
           sexp(al_sym("and"), sexp(al_sym("shr"), al_sym("roff"), int64_t{17}), int64_t{1})
+        ),
+        sexp(
+          al_sym("nf"),
+          al_sym("i64"),
+          sexp(al_sym("and"), sexp(al_sym("shr"), al_sym("roff"), int64_t{18}), int64_t{1})
         ),
         sexp(al_sym("yst"), al_sym("i64"), sexp(al_sym("shr"), al_sym("roff"), int64_t{24})),
         sexp(al_sym("uvst"), al_sym("i64"), al_sym("poff"))
@@ -15619,26 +15624,31 @@ template <typename C> inline auto al_reverse(const C& xs) {
                   al_sym("i64"),
                   sexp(
                     al_sym("if"),
-                    sexp(al_sym("=="), sexp(al_sym("and"), al_sym("r"), int64_t{1}), int64_t{0}),
+                    sexp(al_sym("!="), al_sym("nf"), int64_t{0}),
+                    int64_t{3},
                     sexp(
                       al_sym("if"),
+                      sexp(al_sym("=="), sexp(al_sym("and"), al_sym("r"), int64_t{1}), int64_t{0}),
                       sexp(
-                        al_sym("or"),
-                        sexp(al_sym(">"), al_sym("r"), int64_t{0}),
-                        sexp(al_sym("!="), al_sym("htop"), int64_t{0})
+                        al_sym("if"),
+                        sexp(
+                          al_sym("or"),
+                          sexp(al_sym(">"), al_sym("r"), int64_t{0}),
+                          sexp(al_sym("!="), al_sym("htop"), int64_t{0})
+                        ),
+                        int64_t{2},
+                        int64_t{0}
                       ),
-                      int64_t{2},
-                      int64_t{0}
-                    ),
-                    sexp(
-                      al_sym("if"),
                       sexp(
-                        al_sym("or"),
-                        sexp(al_sym("<"), sexp(al_sym("+"), al_sym("r"), int64_t{1}), al_sym("rend")),
-                        sexp(al_sym("!="), al_sym("hnext"), int64_t{0})
-                      ),
-                      int64_t{1},
-                      int64_t{0}
+                        al_sym("if"),
+                        sexp(
+                          al_sym("or"),
+                          sexp(al_sym("<"), sexp(al_sym("+"), al_sym("r"), int64_t{1}), al_sym("rend")),
+                          sexp(al_sym("!="), al_sym("hnext"), int64_t{0})
+                        ),
+                        int64_t{1},
+                        int64_t{0}
+                      )
                     )
                   )
                 ),
@@ -15792,7 +15802,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
                     al_sym("v1p"),
                     al_sym("rb"),
                     int64_t{0},
-                    int64_t{2}
+                    int64_t{2},
+                    al_sym("nf")
                   ),
                   sexp(
                     al_sym("if"),
@@ -15808,7 +15819,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
                       al_sym("v1p"),
                       al_sym("rb"),
                       sexp(al_sym("+"), al_sym("d2"), int64_t{2}),
-                      al_sym("rb")
+                      al_sym("rb"),
+                      al_sym("nf")
                     )
                   )
                 ),
@@ -15823,7 +15835,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
                   al_sym("v1p"),
                   al_sym("rb"),
                   int64_t{0},
-                  al_sym("rb")
+                  al_sym("rb"),
+                  al_sym("nf")
                 )
               )
             ),
@@ -17684,7 +17697,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
                                   al_sym("v1p"),
                                   al_sym("w"),
                                   int64_t{0},
-                                  int64_t{2}
+                                  int64_t{2},
+                                  int64_t{0}
                                 ),
                                 sexp(
                                   al_sym("if"),
@@ -17700,7 +17714,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
                                     al_sym("v1p"),
                                     al_sym("w"),
                                     sexp(al_sym("+"), al_sym("d2"), int64_t{2}),
-                                    al_sym("w")
+                                    al_sym("w"),
+                                    int64_t{0}
                                   )
                                 )
                               ),
@@ -17753,7 +17768,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
                               al_sym("v1p"),
                               al_sym("w"),
                               int64_t{0},
-                              al_sym("w")
+                              al_sym("w"),
+                              int64_t{0}
                             ),
                             sexp(
                               al_sym("call-void"),

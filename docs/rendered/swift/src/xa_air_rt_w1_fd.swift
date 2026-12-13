@@ -6757,7 +6757,7 @@ private func xaAirRtW1fMbSwizzle4Routine() -> Any? {
     ]
 }
 
-/// Zero-copy 16-row VP8 fancy YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`).
+/// Zero-copy 16-row VP8 fancy/nearest YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`, bit 18 = no_fancy).
 private func xaAirRtW1fMbVp8FancyRoutine() -> Any? {
     return [
         "routine",
@@ -6785,6 +6785,7 @@ private func xaAirRtW1fMbVp8FancyRoutine() -> Any? {
                 ["rend", "i64", ["and", ["shr", "roff", 8], 255]],
                 ["hnext", "i64", ["and", ["shr", "roff", 16], 1]],
                 ["htop", "i64", ["and", ["shr", "roff", 17], 1]],
+                ["nf", "i64", ["and", ["shr", "roff", 18], 1]],
                 ["yst", "i64", ["shr", "roff", 24]],
                 ["uvst", "i64", "poff"]
             ],
@@ -6869,9 +6870,14 @@ private func xaAirRtW1fMbVp8FancyRoutine() -> Any? {
                                     "i64",
                                     [
                                         "if",
-                                        ["==", ["and", "r", 1], 0],
-                                        ["if", ["or", [">", "r", 0], ["!=", "htop", 0]], 2, 0],
-                                        ["if", ["or", ["<", ["+", "r", 1], "rend"], ["!=", "hnext", 0]], 1, 0]
+                                        ["!=", "nf", 0],
+                                        3,
+                                        [
+                                            "if",
+                                            ["==", ["and", "r", 1], 0],
+                                            ["if", ["or", [">", "r", 0], ["!=", "htop", 0]], 2, 0],
+                                            ["if", ["or", ["<", ["+", "r", 1], "rend"], ["!=", "hnext", 0]], 1, 0]
+                                        ]
                                     ]
                                 ],
                                 [
@@ -6952,7 +6958,8 @@ private func xaAirRtW1fMbVp8FancyRoutine() -> Any? {
                                         "v1p",
                                         "rb",
                                         0,
-                                        2
+                                        2,
+                                        "nf"
                                     ],
                                     [
                                         "if",
@@ -6968,7 +6975,8 @@ private func xaAirRtW1fMbVp8FancyRoutine() -> Any? {
                                             "v1p",
                                             "rb",
                                             ["+", "d2", 2],
-                                            "rb"
+                                            "rb",
+                                            "nf"
                                         ]
                                     ]
                                 ],
@@ -6983,7 +6991,8 @@ private func xaAirRtW1fMbVp8FancyRoutine() -> Any? {
                                     "v1p",
                                     "rb",
                                     0,
-                                    "rb"
+                                    "rb",
+                                    "nf"
                                 ]
                             ]
                         ],
@@ -8009,7 +8018,20 @@ private func xaAirRtW1fMbYuv420Routine() -> Any? {
                                                             ["==", "mode", 0],
                                                             [
                                                                 "progn",
-                                                                ["call-void", "rt_w1r5_vp8_fancy_dir_sw", "dp_r", "yp_r", "u0p", "u1p", "v0p", "v1p", "w", 0, 2],
+                                                                [
+                                                                    "call-void",
+                                                                    "rt_w1r5_vp8_fancy_dir_sw",
+                                                                    "dp_r",
+                                                                    "yp_r",
+                                                                    "u0p",
+                                                                    "u1p",
+                                                                    "v0p",
+                                                                    "v1p",
+                                                                    "w",
+                                                                    0,
+                                                                    2,
+                                                                    0
+                                                                ],
                                                                 [
                                                                     "if",
                                                                     ["<", ["+", "d2", 2], "w"],
@@ -8024,7 +8046,8 @@ private func xaAirRtW1fMbYuv420Routine() -> Any? {
                                                                         "v1p",
                                                                         "w",
                                                                         ["+", "d2", 2],
-                                                                        "w"
+                                                                        "w",
+                                                                        0
                                                                     ]
                                                                 ]
                                                             ],
@@ -8065,7 +8088,8 @@ private func xaAirRtW1fMbYuv420Routine() -> Any? {
                                                             "v1p",
                                                             "w",
                                                             0,
-                                                            "w"
+                                                            "w",
+                                                            0
                                                         ],
                                                         [
                                                             "call-void",

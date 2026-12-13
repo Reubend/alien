@@ -9139,7 +9139,7 @@ def xa_air_rt_w1f_mb_swizzle4_routine():
         ]
     ]
 
-# Zero-copy 16-row VP8 fancy YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`).
+# Zero-copy 16-row VP8 fancy/nearest YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`, bit 18 = no_fancy).
 # local
 def xa_air_rt_w1f_mb_vp8_fancy_routine():
     return [
@@ -9168,6 +9168,7 @@ def xa_air_rt_w1f_mb_vp8_fancy_routine():
                 [sym("rend"), sym("i64"), [sym("and"), [sym("shr"), sym("roff"), 8], 255]],
                 [sym("hnext"), sym("i64"), [sym("and"), [sym("shr"), sym("roff"), 16], 1]],
                 [sym("htop"), sym("i64"), [sym("and"), [sym("shr"), sym("roff"), 17], 1]],
+                [sym("nf"), sym("i64"), [sym("and"), [sym("shr"), sym("roff"), 18], 1]],
                 [sym("yst"), sym("i64"), [sym("shr"), sym("roff"), 24]],
                 [sym("uvst"), sym("i64"), sym("poff")]
             ],
@@ -9276,13 +9277,18 @@ def xa_air_rt_w1f_mb_vp8_fancy_routine():
                                     sym("i64"),
                                     [
                                         sym("if"),
-                                        [sym("=="), [sym("and"), sym("r"), 1], 0],
-                                        [sym("if"), [sym("or"), [sym(">"), sym("r"), 0], [sym("!="), sym("htop"), 0]], 2, 0],
+                                        [sym("!="), sym("nf"), 0],
+                                        3,
                                         [
                                             sym("if"),
-                                            [sym("or"), [sym("<"), [sym("+"), sym("r"), 1], sym("rend")], [sym("!="), sym("hnext"), 0]],
-                                            1,
-                                            0
+                                            [sym("=="), [sym("and"), sym("r"), 1], 0],
+                                            [sym("if"), [sym("or"), [sym(">"), sym("r"), 0], [sym("!="), sym("htop"), 0]], 2, 0],
+                                            [
+                                                sym("if"),
+                                                [sym("or"), [sym("<"), [sym("+"), sym("r"), 1], sym("rend")], [sym("!="), sym("hnext"), 0]],
+                                                1,
+                                                0
+                                            ]
                                         ]
                                     ]
                                 ],
@@ -9391,7 +9397,8 @@ def xa_air_rt_w1f_mb_vp8_fancy_routine():
                                         sym("v1p"),
                                         sym("rb"),
                                         0,
-                                        2
+                                        2,
+                                        sym("nf")
                                     ],
                                     [
                                         sym("if"),
@@ -9407,7 +9414,8 @@ def xa_air_rt_w1f_mb_vp8_fancy_routine():
                                             sym("v1p"),
                                             sym("rb"),
                                             [sym("+"), sym("d2"), 2],
-                                            sym("rb")
+                                            sym("rb"),
+                                            sym("nf")
                                         ]
                                     ]
                                 ],
@@ -9422,7 +9430,8 @@ def xa_air_rt_w1f_mb_vp8_fancy_routine():
                                     sym("v1p"),
                                     sym("rb"),
                                     0,
-                                    sym("rb")
+                                    sym("rb"),
+                                    sym("nf")
                                 ]
                             ]
                         ],
@@ -10739,7 +10748,8 @@ def xa_air_rt_w1f_mb_yuv420_routine():
                                                                     sym("v1p"),
                                                                     sym("w"),
                                                                     0,
-                                                                    2
+                                                                    2,
+                                                                    0
                                                                 ],
                                                                 [
                                                                     sym("if"),
@@ -10755,7 +10765,8 @@ def xa_air_rt_w1f_mb_yuv420_routine():
                                                                         sym("v1p"),
                                                                         sym("w"),
                                                                         [sym("+"), sym("d2"), 2],
-                                                                        sym("w")
+                                                                        sym("w"),
+                                                                        0
                                                                     ]
                                                                 ]
                                                             ],
@@ -10808,7 +10819,8 @@ def xa_air_rt_w1f_mb_yuv420_routine():
                                                             sym("v1p"),
                                                             sym("w"),
                                                             0,
-                                                            sym("w")
+                                                            sym("w"),
+                                                            0
                                                         ],
                                                         [
                                                             sym("call-void"),

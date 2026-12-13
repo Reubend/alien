@@ -3023,6 +3023,9 @@ private fun xaAirR5spPickSfx(args: Any?, cfix: Any?, in06: Any?): Any? {
                     k == 7L -> {
                         return "media_ext"
                     }
+                    (k == 12L && hasB != null && b == 4L) -> {
+                        return "alpha_splice"
+                    }
                     (k == 8L || k == 12L) -> {
                         return "media_row"
                     }

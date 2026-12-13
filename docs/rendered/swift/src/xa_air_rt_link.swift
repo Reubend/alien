@@ -2744,6 +2744,8 @@ private func xaAirR5spPickSfx(_ args: Any?, _ cfix: Any?, _ in06: Any?) -> Any? 
                 return "media_row"
             } else if k == 7 {
                 return "media_ext"
+            } else if (k == 12 && hasB != nil && b == 4) {
+                return "alpha_splice"
             } else if (k == 8 || k == 12) {
                 return "media_row"
             } else if (k == 10 && hasB != nil && b == 11) {

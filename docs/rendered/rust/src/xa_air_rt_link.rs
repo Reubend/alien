@@ -2906,6 +2906,8 @@ fn xa_air_r5sp_pick_sfx(args: Val, cfix: Val, in06: Val) -> Val {
                 "media_row"
             } else if (k == 7) {
                 "media_ext"
+            } else if ((k == 12) && al_truthy(&(has_b)) && (b == 4)) {
+                "alpha_splice"
             } else if ((k == 8) || (k == 12)) {
                 "media_row"
             } else if ((k == 10) && al_truthy(&(has_b)) && (b == 11)) {

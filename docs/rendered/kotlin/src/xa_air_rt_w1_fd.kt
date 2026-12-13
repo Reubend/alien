@@ -8432,7 +8432,7 @@ private fun xaAirRtW1fMbSwizzle4Routine(): Any? {
     )
 }
 
-// Zero-copy 16-row VP8 fancy YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`).
+// Zero-copy 16-row VP8 fancy/nearest YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`, bit 18 = no_fancy).
 private fun xaAirRtW1fMbVp8FancyRoutine(): Any? {
     return listOf(
         "routine",
@@ -8460,6 +8460,7 @@ private fun xaAirRtW1fMbVp8FancyRoutine(): Any? {
                 listOf("rend", "i64", listOf("and", listOf("shr", "roff", 8L), 255L)),
                 listOf("hnext", "i64", listOf("and", listOf("shr", "roff", 16L), 1L)),
                 listOf("htop", "i64", listOf("and", listOf("shr", "roff", 17L), 1L)),
+                listOf("nf", "i64", listOf("and", listOf("shr", "roff", 18L), 1L)),
                 listOf("yst", "i64", listOf("shr", "roff", 24L)),
                 listOf("uvst", "i64", "poff")
             ),
@@ -8560,13 +8561,18 @@ private fun xaAirRtW1fMbVp8FancyRoutine(): Any? {
                                     "i64",
                                     listOf(
                                         "if",
-                                        listOf("==", listOf("and", "r", 1L), 0L),
-                                        listOf("if", listOf("or", listOf(">", "r", 0L), listOf("!=", "htop", 0L)), 2L, 0L),
+                                        listOf("!=", "nf", 0L),
+                                        3L,
                                         listOf(
                                             "if",
-                                            listOf("or", listOf("<", listOf("+", "r", 1L), "rend"), listOf("!=", "hnext", 0L)),
-                                            1L,
-                                            0L
+                                            listOf("==", listOf("and", "r", 1L), 0L),
+                                            listOf("if", listOf("or", listOf(">", "r", 0L), listOf("!=", "htop", 0L)), 2L, 0L),
+                                            listOf(
+                                                "if",
+                                                listOf("or", listOf("<", listOf("+", "r", 1L), "rend"), listOf("!=", "hnext", 0L)),
+                                                1L,
+                                                0L
+                                            )
                                         )
                                     )
                                 ),
@@ -8662,7 +8668,8 @@ private fun xaAirRtW1fMbVp8FancyRoutine(): Any? {
                                         "v1p",
                                         "rb",
                                         0L,
-                                        2L
+                                        2L,
+                                        "nf"
                                     ),
                                     listOf(
                                         "if",
@@ -8678,7 +8685,8 @@ private fun xaAirRtW1fMbVp8FancyRoutine(): Any? {
                                             "v1p",
                                             "rb",
                                             listOf("+", "d2", 2L),
-                                            "rb"
+                                            "rb",
+                                            "nf"
                                         )
                                     )
                                 ),
@@ -8693,7 +8701,8 @@ private fun xaAirRtW1fMbVp8FancyRoutine(): Any? {
                                     "v1p",
                                     "rb",
                                     0L,
-                                    "rb"
+                                    "rb",
+                                    "nf"
                                 )
                             )
                         ),
@@ -9912,7 +9921,8 @@ private fun xaAirRtW1fMbYuv420Routine(): Any? {
                                                                     "v1p",
                                                                     "w",
                                                                     0L,
-                                                                    2L
+                                                                    2L,
+                                                                    0L
                                                                 ),
                                                                 listOf(
                                                                     "if",
@@ -9928,7 +9938,8 @@ private fun xaAirRtW1fMbYuv420Routine(): Any? {
                                                                         "v1p",
                                                                         "w",
                                                                         listOf("+", "d2", 2L),
-                                                                        "w"
+                                                                        "w",
+                                                                        0L
                                                                     )
                                                                 )
                                                             ),
@@ -9981,7 +9992,8 @@ private fun xaAirRtW1fMbYuv420Routine(): Any? {
                                                             "v1p",
                                                             "w",
                                                             0L,
-                                                            "w"
+                                                            "w",
+                                                            0L
                                                         ),
                                                         listOf(
                                                             "call-void",

@@ -9495,7 +9495,7 @@ function xaAirRtW1fMbSwizzle4Routine() {
   ];
 }
 
-/** Zero-copy 16-row VP8 fancy YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`). */
+/** Zero-copy 16-row VP8 fancy/nearest YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`, bit 18 = no_fancy). */
 // local
 function xaAirRtW1fMbVp8FancyRoutine() {
   return [
@@ -9524,6 +9524,7 @@ function xaAirRtW1fMbVp8FancyRoutine() {
         [sym("rend"), sym("i64"), [sym("and"), [sym("shr"), sym("roff"), 8n], 255n]],
         [sym("hnext"), sym("i64"), [sym("and"), [sym("shr"), sym("roff"), 16n], 1n]],
         [sym("htop"), sym("i64"), [sym("and"), [sym("shr"), sym("roff"), 17n], 1n]],
+        [sym("nf"), sym("i64"), [sym("and"), [sym("shr"), sym("roff"), 18n], 1n]],
         [sym("yst"), sym("i64"), [sym("shr"), sym("roff"), 24n]],
         [sym("uvst"), sym("i64"), sym("poff")]
       ],
@@ -9636,13 +9637,18 @@ function xaAirRtW1fMbVp8FancyRoutine() {
                   sym("i64"),
                   [
                     sym("if"),
-                    [sym("=="), [sym("and"), sym("r"), 1n], 0n],
-                    [sym("if"), [sym("or"), [sym(">"), sym("r"), 0n], [sym("!="), sym("htop"), 0n]], 2n, 0n],
+                    [sym("!="), sym("nf"), 0n],
+                    3n,
                     [
                       sym("if"),
-                      [sym("or"), [sym("<"), [sym("+"), sym("r"), 1n], sym("rend")], [sym("!="), sym("hnext"), 0n]],
-                      1n,
-                      0n
+                      [sym("=="), [sym("and"), sym("r"), 1n], 0n],
+                      [sym("if"), [sym("or"), [sym(">"), sym("r"), 0n], [sym("!="), sym("htop"), 0n]], 2n, 0n],
+                      [
+                        sym("if"),
+                        [sym("or"), [sym("<"), [sym("+"), sym("r"), 1n], sym("rend")], [sym("!="), sym("hnext"), 0n]],
+                        1n,
+                        0n
+                      ]
                     ]
                   ]
                 ],
@@ -9751,7 +9757,8 @@ function xaAirRtW1fMbVp8FancyRoutine() {
                     sym("v1p"),
                     sym("rb"),
                     0n,
-                    2n
+                    2n,
+                    sym("nf")
                   ],
                   [
                     sym("if"),
@@ -9767,7 +9774,8 @@ function xaAirRtW1fMbVp8FancyRoutine() {
                       sym("v1p"),
                       sym("rb"),
                       [sym("+"), sym("d2"), 2n],
-                      sym("rb")
+                      sym("rb"),
+                      sym("nf")
                     ]
                   ]
                 ],
@@ -9782,7 +9790,8 @@ function xaAirRtW1fMbVp8FancyRoutine() {
                   sym("v1p"),
                   sym("rb"),
                   0n,
-                  sym("rb")
+                  sym("rb"),
+                  sym("nf")
                 ]
               ]
             ],
@@ -11114,7 +11123,8 @@ function xaAirRtW1fMbYuv420Routine() {
                                   sym("v1p"),
                                   sym("w"),
                                   0n,
-                                  2n
+                                  2n,
+                                  0n
                                 ],
                                 [
                                   sym("if"),
@@ -11130,7 +11140,8 @@ function xaAirRtW1fMbYuv420Routine() {
                                     sym("v1p"),
                                     sym("w"),
                                     [sym("+"), sym("d2"), 2n],
-                                    sym("w")
+                                    sym("w"),
+                                    0n
                                   ]
                                 ]
                               ],
@@ -11183,7 +11194,8 @@ function xaAirRtW1fMbYuv420Routine() {
                               sym("v1p"),
                               sym("w"),
                               0n,
-                              sym("w")
+                              sym("w"),
+                              0n
                             ],
                             [
                               sym("call-void"),

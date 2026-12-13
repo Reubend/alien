@@ -10218,7 +10218,7 @@ fn xa_air_rt_w1f_mb_swizzle4_routine() -> Val {
     ]
 }
 
-/// Zero-copy 16-row VP8 fancy YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`).
+/// Zero-copy 16-row VP8 fancy/nearest YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`, bit 18 = no_fancy).
 // local
 fn xa_air_rt_w1f_mb_vp8_fancy_routine() -> Val {
     vec![
@@ -10247,6 +10247,7 @@ fn xa_air_rt_w1f_mb_vp8_fancy_routine() -> Val {
                 vec![sym("rend"), sym("i64"), vec![sym("and"), vec![sym("shr"), sym("roff"), 8], 255]],
                 vec![sym("hnext"), sym("i64"), vec![sym("and"), vec![sym("shr"), sym("roff"), 16], 1]],
                 vec![sym("htop"), sym("i64"), vec![sym("and"), vec![sym("shr"), sym("roff"), 17], 1]],
+                vec![sym("nf"), sym("i64"), vec![sym("and"), vec![sym("shr"), sym("roff"), 18], 1]],
                 vec![sym("yst"), sym("i64"), vec![sym("shr"), sym("roff"), 24]],
                 vec![sym("uvst"), sym("i64"), sym("poff")]
             ],
@@ -10363,17 +10364,22 @@ fn xa_air_rt_w1f_mb_vp8_fancy_routine() -> Val {
                                     sym("i64"),
                                     vec![
                                         sym("if"),
-                                        vec![sym("=="), vec![sym("and"), sym("r"), 1], 0],
-                                        vec![sym("if"), vec![sym("or"), vec![sym(">"), sym("r"), 0], vec![sym("!="), sym("htop"), 0]], 2, 0],
+                                        vec![sym("!="), sym("nf"), 0],
+                                        3,
                                         vec![
                                             sym("if"),
+                                            vec![sym("=="), vec![sym("and"), sym("r"), 1], 0],
+                                            vec![sym("if"), vec![sym("or"), vec![sym(">"), sym("r"), 0], vec![sym("!="), sym("htop"), 0]], 2, 0],
                                             vec![
-                                                sym("or"),
-                                                vec![sym("<"), vec![sym("+"), sym("r"), 1], sym("rend")],
-                                                vec![sym("!="), sym("hnext"), 0]
-                                            ],
-                                            1,
-                                            0
+                                                sym("if"),
+                                                vec![
+                                                    sym("or"),
+                                                    vec![sym("<"), vec![sym("+"), sym("r"), 1], sym("rend")],
+                                                    vec![sym("!="), sym("hnext"), 0]
+                                                ],
+                                                1,
+                                                0
+                                            ]
                                         ]
                                     ]
                                 ],
@@ -10503,7 +10509,8 @@ fn xa_air_rt_w1f_mb_vp8_fancy_routine() -> Val {
                                         sym("v1p"),
                                         sym("rb"),
                                         0,
-                                        2
+                                        2,
+                                        sym("nf")
                                     ],
                                     vec![
                                         sym("if"),
@@ -10519,7 +10526,8 @@ fn xa_air_rt_w1f_mb_vp8_fancy_routine() -> Val {
                                             sym("v1p"),
                                             sym("rb"),
                                             vec![sym("+"), sym("d2"), 2],
-                                            sym("rb")
+                                            sym("rb"),
+                                            sym("nf")
                                         ]
                                     ]
                                 ],
@@ -10534,7 +10542,8 @@ fn xa_air_rt_w1f_mb_vp8_fancy_routine() -> Val {
                                     sym("v1p"),
                                     sym("rb"),
                                     0,
-                                    sym("rb")
+                                    sym("rb"),
+                                    sym("nf")
                                 ]
                             ]
                         ],
@@ -11972,7 +11981,8 @@ fn xa_air_rt_w1f_mb_yuv420_routine() -> Val {
                                                                     sym("v1p"),
                                                                     sym("w"),
                                                                     0,
-                                                                    2
+                                                                    2,
+                                                                    0
                                                                 ],
                                                                 vec![
                                                                     sym("if"),
@@ -11988,7 +11998,8 @@ fn xa_air_rt_w1f_mb_yuv420_routine() -> Val {
                                                                         sym("v1p"),
                                                                         sym("w"),
                                                                         vec![sym("+"), sym("d2"), 2],
-                                                                        sym("w")
+                                                                        sym("w"),
+                                                                        0
                                                                     ]
                                                                 ]
                                                             ],
@@ -12041,7 +12052,8 @@ fn xa_air_rt_w1f_mb_yuv420_routine() -> Val {
                                                             sym("v1p"),
                                                             sym("w"),
                                                             0,
-                                                            sym("w")
+                                                            sym("w"),
+                                                            0
                                                         ],
                                                         vec![
                                                             sym("call-void"),

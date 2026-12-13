@@ -12612,7 +12612,7 @@ func xaAirRtW1fMbSwizzle4Routine() any {
 	}
 }
 
-// Zero-copy 16-row VP8 fancy YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`).
+// Zero-copy 16-row VP8 fancy/nearest YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`, bit 18 = no_fancy).
 // local
 func xaAirRtW1fMbVp8FancyRoutine() any {
 	return []any{
@@ -12653,6 +12653,7 @@ func xaAirRtW1fMbVp8FancyRoutine() any {
 					alSym("i64"),
 					[]any{alSym("and"), []any{alSym("shr"), alSym("roff"), 17}, 1},
 				},
+				[]any{alSym("nf"), alSym("i64"), []any{alSym("and"), []any{alSym("shr"), alSym("roff"), 18}, 1}},
 				[]any{alSym("yst"), alSym("i64"), []any{alSym("shr"), alSym("roff"), 24}},
 				[]any{alSym("uvst"), alSym("i64"), alSym("poff")},
 			},
@@ -12789,22 +12790,27 @@ func xaAirRtW1fMbVp8FancyRoutine() any {
 									alSym("i64"),
 									[]any{
 										alSym("if"),
-										[]any{alSym("=="), []any{alSym("and"), alSym("r"), 1}, 0},
+										[]any{alSym("!="), alSym("nf"), 0},
+										3,
 										[]any{
 											alSym("if"),
-											[]any{alSym("or"), []any{alSym(">"), alSym("r"), 0}, []any{alSym("!="), alSym("htop"), 0}},
-											2,
-											0,
-										},
-										[]any{
-											alSym("if"),
+											[]any{alSym("=="), []any{alSym("and"), alSym("r"), 1}, 0},
 											[]any{
-												alSym("or"),
-												[]any{alSym("<"), []any{alSym("+"), alSym("r"), 1}, alSym("rend")},
-												[]any{alSym("!="), alSym("hnext"), 0},
+												alSym("if"),
+												[]any{alSym("or"), []any{alSym(">"), alSym("r"), 0}, []any{alSym("!="), alSym("htop"), 0}},
+												2,
+												0,
 											},
-											1,
-											0,
+											[]any{
+												alSym("if"),
+												[]any{
+													alSym("or"),
+													[]any{alSym("<"), []any{alSym("+"), alSym("r"), 1}, alSym("rend")},
+													[]any{alSym("!="), alSym("hnext"), 0},
+												},
+												1,
+												0,
+											},
 										},
 									},
 								},
@@ -12959,6 +12965,7 @@ func xaAirRtW1fMbVp8FancyRoutine() any {
 										alSym("rb"),
 										0,
 										2,
+										alSym("nf"),
 									},
 									[]any{
 										alSym("if"),
@@ -12975,6 +12982,7 @@ func xaAirRtW1fMbVp8FancyRoutine() any {
 											alSym("rb"),
 											[]any{alSym("+"), alSym("d2"), 2},
 											alSym("rb"),
+											alSym("nf"),
 										},
 									},
 								},
@@ -12990,6 +12998,7 @@ func xaAirRtW1fMbVp8FancyRoutine() any {
 									alSym("rb"),
 									0,
 									alSym("rb"),
+									alSym("nf"),
 								},
 							},
 						},
@@ -14685,6 +14694,7 @@ func xaAirRtW1fMbYuv420Routine() any {
 																	alSym("w"),
 																	0,
 																	2,
+																	0,
 																},
 																[]any{
 																	alSym("if"),
@@ -14701,6 +14711,7 @@ func xaAirRtW1fMbYuv420Routine() any {
 																		alSym("w"),
 																		[]any{alSym("+"), alSym("d2"), 2},
 																		alSym("w"),
+																		0,
 																	},
 																},
 															},
@@ -14754,6 +14765,7 @@ func xaAirRtW1fMbYuv420Routine() any {
 															alSym("w"),
 															0,
 															alSym("w"),
+															0,
 														},
 														[]any{
 															alSym("call-void"),

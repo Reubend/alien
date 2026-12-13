@@ -5711,7 +5711,7 @@ xa_air_rt_w1f_mb_swizzle4_routine() ->
         ]
     ].
 
-%% Zero-copy 16-row VP8 fancy YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`).
+%% Zero-copy 16-row VP8 fancy/nearest YUV420->RGBA8 strip into `mut-bytes` (`flt=10, bpp=15`, bit 18 = no_fancy).
 % local
 xa_air_rt_w1f_mb_vp8_fancy_routine() ->
     [
@@ -5740,6 +5740,7 @@ xa_air_rt_w1f_mb_vp8_fancy_routine() ->
                 [rend, i64, ['and', [shr, roff, 8], 255]],
                 [hnext, i64, ['and', [shr, roff, 16], 1]],
                 [htop, i64, ['and', [shr, roff, 17], 1]],
+                [nf, i64, ['and', [shr, roff, 18], 1]],
                 [yst, i64, [shr, roff, 24]],
                 [uvst, i64, poff]
             ],
@@ -5808,9 +5809,14 @@ xa_air_rt_w1f_mb_vp8_fancy_routine() ->
                                     i64,
                                     [
                                         'if',
-                                        ['==', ['and', r, 1], 0],
-                                        ['if', ['or', ['>', r, 0], ['!=', htop, 0]], 2, 0],
-                                        ['if', ['or', ['<', ['+', r, 1], rend], ['!=', hnext, 0]], 1, 0]
+                                        ['!=', nf, 0],
+                                        3,
+                                        [
+                                            'if',
+                                            ['==', ['and', r, 1], 0],
+                                            ['if', ['or', ['>', r, 0], ['!=', htop, 0]], 2, 0],
+                                            ['if', ['or', ['<', ['+', r, 1], rend], ['!=', hnext, 0]], 1, 0]
+                                        ]
                                     ]
                                 ],
                                 [
@@ -5859,14 +5865,14 @@ xa_air_rt_w1f_mb_vp8_fancy_routine() ->
                                 [
                                     'let',
                                     [[d2, i64, ['if', ['>', ['+', done, 2], rb], ['-', rb, 2], done]]],
-                                    ['call-void', "rt_w1r5_vp8_fancy_dir_sw", dp_r, yp_r, u0p, u1p, v0p, v1p, rb, 0, 2],
+                                    ['call-void', "rt_w1r5_vp8_fancy_dir_sw", dp_r, yp_r, u0p, u1p, v0p, v1p, rb, 0, 2, nf],
                                     [
                                         'if',
                                         ['<', ['+', d2, 2], rb],
-                                        ['call-void', "rt_w1r5_vp8_fancy_dir_sw", dp_r, yp_r, u0p, u1p, v0p, v1p, rb, ['+', d2, 2], rb]
+                                        ['call-void', "rt_w1r5_vp8_fancy_dir_sw", dp_r, yp_r, u0p, u1p, v0p, v1p, rb, ['+', d2, 2], rb, nf]
                                     ]
                                 ],
-                                ['call-void', "rt_w1r5_vp8_fancy_dir_sw", dp_r, yp_r, u0p, u1p, v0p, v1p, rb, 0, rb]
+                                ['call-void', "rt_w1r5_vp8_fancy_dir_sw", dp_r, yp_r, u0p, u1p, v0p, v1p, rb, 0, rb, nf]
                             ]
                         ],
                         ['set!', r, ['+', r, 1]]
@@ -6762,11 +6768,11 @@ xa_air_rt_w1f_mb_yuv420_routine() ->
                                                             ['==', mode, 0],
                                                             [
                                                                 progn,
-                                                                ['call-void', "rt_w1r5_vp8_fancy_dir_sw", dp_r, yp_r, u0p, u1p, v0p, v1p, w, 0, 2],
+                                                                ['call-void', "rt_w1r5_vp8_fancy_dir_sw", dp_r, yp_r, u0p, u1p, v0p, v1p, w, 0, 2, 0],
                                                                 [
                                                                     'if',
                                                                     ['<', ['+', d2, 2], w],
-                                                                    ['call-void', "rt_w1r5_vp8_fancy_dir_sw", dp_r, yp_r, u0p, u1p, v0p, v1p, w, ['+', d2, 2], w]
+                                                                    ['call-void', "rt_w1r5_vp8_fancy_dir_sw", dp_r, yp_r, u0p, u1p, v0p, v1p, w, ['+', d2, 2], w, 0]
                                                                 ]
                                                             ],
                                                             [
@@ -6783,7 +6789,7 @@ xa_air_rt_w1f_mb_yuv420_routine() ->
                                                     [
                                                         'if',
                                                         ['==', mode, 0],
-                                                        ['call-void', "rt_w1r5_vp8_fancy_dir_sw", dp_r, yp_r, u0p, u1p, v0p, v1p, w, 0, w],
+                                                        ['call-void', "rt_w1r5_vp8_fancy_dir_sw", dp_r, yp_r, u0p, u1p, v0p, v1p, w, 0, w, 0],
                                                         ['call-void', "rt_w1r5_color420_dir_sw", dp_r, yp_r, u0p, u1p, v0p, v1p, w, 0, w]
                                                     ]
                                                 ]
