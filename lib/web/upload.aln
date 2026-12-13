@@ -473,10 +473,10 @@
         (preamble-step st (delim-tail buf dlen n) "initial")
         (let* ((delim (cat "\r\n" dash))
                (idx (string-find buf delim 0))
-               (lim (fx+ (multipartcfg-max-header-bytes (multipartstream-cfg st)) (len delim))))
+               (max-h (multipartcfg-max-header-bytes (multipartstream-cfg st))))
           (cond
             ((fx>= idx 0) (preamble-step st (delim-tail buf (fx+ idx (len delim)) n) "preamble"))
-            ((fx> n lim) (err-400 "multipart: preamble exceeds header limit without boundary"))
+            ((fx> (fx- n (len delim)) max-h) (err-400 "multipart: preamble exceeds header limit without boundary"))
             (t (res/Ok (cons nil st))))))))
 
   ;; Advance StateHeaders (1) until \r\n\r\n, validating part headers, max-parts, and content-type allowlist.
@@ -595,17 +595,18 @@
   ;; Feed an arbitrary byte chunk into an active MultipartStream, failing closed on limit or syntax violations.
   (def multipart-stream-feed ((st MultipartStream) (chunk str)) -> (res/Result MultipartStream MultipartErr)
     (let* ((cfg (multipartstream-cfg st))
-           (new-total (fx+ (multipartstream-total-bytes st) (len chunk))))
+           (cur-total (multipartstream-total-bytes st))
+           (clen (len chunk)))
       (cond
-        ((fx> new-total (multipartcfg-max-total-bytes cfg))
+        ((fx> clen (fx- (multipartcfg-max-total-bytes cfg) cur-total))
          (err-413 "multipart: total payload exceeds max-total-bytes"))
         ((fx= (multipartstream-state st) 3)
          (res/Ok (make-multipartstream cfg (multipartstream-boundary st) 3
-                   "" new-total (multipartstream-part-count st)
+                   "" (fx+ cur-total clen) (multipartstream-part-count st)
                    "" "" "" nil 0 (multipartstream-parts st))))
         (t
          (let ((st1 (make-multipartstream cfg (multipartstream-boundary st) (multipartstream-state st)
-                      (cat (multipartstream-buf st) chunk) new-total (multipartstream-part-count st)
+                      (cat (multipartstream-buf st) chunk) (fx+ cur-total clen) (multipartstream-part-count st)
                       (multipartstream-cur-name st) (multipartstream-cur-filename st)
                       (multipartstream-cur-ct st) (multipartstream-cur-chunks st)
                       (multipartstream-cur-bytes st) (multipartstream-parts st))))

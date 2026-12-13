@@ -940,6 +940,12 @@
       (chk "rp-empty-and-tiny-rejected" (and (err-p (packed->post "" 0)) (err-p (packed->post "ab" 0))
                                              (err-p (rpk/rowpack-read-row "" 0)) (err-p (rpk/rowpack-read-rows "ab" 0))))
       (chk "rp-negative-offset-rejected" (and (err-p (packed->post s -4)) (err-p (rpk/rowpack-read-row s -4))))
+      (chk "rp-61-bit-offset-wrap-rejected"
+        (let ((mx 1152921504606846975) (mn -1152921504606846976))
+          (and (not (rpk/rowpack-i64-ok s mx)) (not (rpk/rowpack-i64-ok s (fx- mx 7))) (not (rpk/rowpack-i64-ok s mn))
+               (fx= (rpk/rowpack-row-next s mx) -1) (fx= (rpk/rowpack-row-next s (fx- mx 15)) -1) (fx= (rpk/rowpack-row-next s mn) -1)
+               (err-p (rpk/rowpack-read-rows s mx)) (err-p (rpk/rowpack-read-rows s (fx- mx 3))) (err-p (rpk/rowpack-read-rows s mn))
+               (err-p (rpk/rowpack-read-row s mx)) (not (equal (rpk/rowpack-row-check s mx "1") "")))))
       (chk "rp-truncated-header-rejected" (err-p (packed->post (sub s 0 10) 0)))
       (chk "rp-truncated-col-offsets-rejected" (err-p (packed->post (sub s 0 30) 0)))
       (chk "rp-truncated-payload-rejected" (and (err-p (packed->post (sub s 0 60) 0)) (err-p (packed->post (sub s 0 97) 0))))

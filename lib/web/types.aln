@@ -777,9 +777,11 @@
   (def resp-early-hints ((hs (list (pair str str)))) -> (list str)
     (early-hints-loop hs nil))
 
-  ;; Pair each hint with the reserved field name, preserving order.
-  (def- hint-pairs ((hints (list EarlyHint))) -> (list (pair str str))
-    (if (null hints) nil (cons (cons (EARLY-HINT-FIELD) (earlyhint-link (car hints))) (hint-pairs (cdr hints)))))
+  ;; Pair each hint with the reserved field name, preserving order (tail-recursive for O(1) Wasm32 stack).
+  (def- hint-pairs-loop ((hints (list EarlyHint)) (acc (list (pair str str)))) -> (list (pair str str))
+    (if (null hints)
+      (reverse acc)
+      (hint-pairs-loop (cdr hints) (cons (cons (EARLY-HINT-FIELD) (earlyhint-link (car hints))) acc))))
 
   ;; Opt a response into RFC 8297 103 Early Hints: H1 (HTTP/1.1 only) and H2 send the hints before the final
   ;; response; HTTP/1.0, 304, 4xx and 5xx never get them, and H3 drops them.
@@ -787,7 +789,7 @@
     (if (null hints)
       resp
       (make-webresp (webresp-status resp)
-        (append (hint-pairs hints) (webresp-headers resp))
+        (append (hint-pairs-loop hints nil) (webresp-headers resp))
         (webresp-trailers resp)
         (webresp-body resp)
         (webresp-raw-html-unsafe resp)))))

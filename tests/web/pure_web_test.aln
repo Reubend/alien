@@ -708,6 +708,23 @@
                 (wh/html-url-has-bad-byte-p "abc" 0 99)
                 (not (wh/html-url-has-bad-byte-p "abc" 0 3)))))))
 
+;; Build n validated EarlyHint entries in deterministic order ("</h0.css>" .. "</h(n-1).css>").
+(def- mk-early-hints-loop ((i i64) (n i64) (acc (list wt/EarlyHint))) -> (list wt/EarlyHint)
+  (if (fx>= i n)
+    (reverse acc)
+    (match (wt/early-hint-link (cat "</h" (str i) ".css>; rel=preload; as=style"))
+      ((res/Ok h) (mk-early-hints-loop (fx+ i 1) n (cons h acc)))
+      ((res/Err _) (reverse acc)))))
+
+;; Verify resp-with-early-hints preserves exact hint order in O(1) stack on Wasm32 --wasm-compact --wasm-no-tail-call.
+(def- test-early-hints-o1-stack () -> bool
+  (let* ((hs (mk-early-hints-loop 0 2000 nil))
+         (r (wt/resp-with-early-hints (wt/resp-text 200 "ok") hs))
+         (eh (wt/resp-early-hints (wt/webresp-headers r))))
+    (and (chk "early-hints-2000-count" (fx= (len eh) 2000))
+         (chk "early-hints-2000-first-order" (equal (car eh) "</h0.css>; rel=preload; as=style"))
+         (chk "early-hints-2000-last-order" (equal (car (reverse eh)) "</h1999.css>; rel=preload; as=style")))))
+
 ;; Run pure web primitives and immutable batch transaction regressions.
 (def main () -> i64
   (if (and (test-batch-overwrites nil)
@@ -721,6 +738,7 @@
            (test-html-fast-escape-urls)
            (test-html-dx-embed-stack)
            (test-html-depth-128-o1-stack)
+           (test-early-hints-o1-stack)
            (test-middleware)
            (test-rpc-and-alnr))
     42

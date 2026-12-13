@@ -84,7 +84,7 @@
   ;; True iff the 8-byte integer at o lies inside s and its top byte keeps it within the 61-bit fixnum range
   ;; [-2^60, 2^60 - 1], so bytes-i64-at returns an i64 instead of a BigInt that traps at an i64 boundary.
   (def rowpack-i64-ok ((s str) (o i64)) -> bool
-    (and (fx>= o 0) (fx<= (fx+ o 8) (len s))
+    (and (fx>= o 0) (fx<= o (len s)) (fx>= (fx- (len s) o) 8)
          (let ((b7 (byte s (fx+ o 7)))) (or (fx<= b7 15) (fx>= b7 240)))))
 
   ;; Primary key of the row at p.
@@ -99,10 +99,11 @@
   ;; End offset of the row at p when its header is sound (header and offset table inside s, a fixnum pk and
   ;; p + 16 + 4n <= end <= len(s), so walking rows always advances), else -1.
   (def rowpack-row-next ((s str) (p i64)) -> i64
-    (if (or (fx< p 0) (fx> (fx+ p 16) (len s))) -1
-      (let ((b7 (byte s (fx+ p 7))) (e (bytes-u32-at s (fx+ p 12))))
-        (if (and (or (fx<= b7 15) (fx>= b7 240)) (fx<= (fx+ (fx+ p 16) (fx* 4 (bytes-u32-at s (fx+ p 8)))) e) (fx<= e (len s)))
-          e -1))))
+    (let ((n (len s)))
+      (if (or (fx< p 0) (fx> p n) (fx< (fx- n p) 16)) -1
+        (let ((b7 (byte s (fx+ p 7))) (e (bytes-u32-at s (fx+ p 12))))
+          (if (and (or (fx<= b7 15) (fx>= b7 240)) (fx<= (fx+ (fx+ p 16) (fx* 4 (bytes-u32-at s (fx+ p 8)))) e) (fx<= e n))
+            e -1)))))
 
   ;; Absolute offset of column i of the row at p.
   (def- col-off ((s str) (p i64) (i i64)) -> i64 (bytes-u32-at s (fx+ p (fx+ 16 (fx* 4 i)))))
@@ -194,8 +195,9 @@
 
   ;; Decode the u32-counted row list at p: its rows in order and the offset just past it, or Err on malformed bytes.
   (def rowpack-read-rows ((s str) (p i64)) -> (res/Result (pair (list dbt/DbRow) i64) str)
-    (if (or (fx< p 0) (fx> (fx+ p 4) (len s))) (res/Err "rowpack: truncated row count")
-      (read-rows-loop s (fx+ p 4) (bytes-u32-at s p) nil)))
+    (let ((n (len s)))
+      (if (or (fx< p 0) (fx> p n) (fx< (fx- n p) 4)) (res/Err "rowpack: truncated row count")
+        (read-rows-loop s (fx+ p 4) (bytes-u32-at s p) nil))))
 
   ;; Decode k consecutive rows starting at p, prepending to acc (reversed at the end); each row strictly advances p.
   (def- read-rows-loop ((s str) (p i64) (k i64) (acc (list dbt/DbRow))) -> (res/Result (pair (list dbt/DbRow) i64) str)
