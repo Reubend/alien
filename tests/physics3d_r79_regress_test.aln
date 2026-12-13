@@ -127,6 +127,23 @@
          (cx (q/v3-x (c/collider-center (p/body-collider (must (p/p3d-body-at w1 1)))))))
     (check (f64= cx -0.12818078543260203) "tilted-plane position pass drifted from HEAD~1 bits")))
 
+;; Verifies compact 40-lane contact rows + 13-lane group frames, fused vel+pos PGS, and edge-edge SAT unnormalized filtering.
+(def- test-compact-contact-and-edge-sat () -> bool
+  (let* ((lim (c/p3d-default-limits)) (z (q/zero)) (id (q/identity))
+         (qx (must (q/axis-angle (q/make-v3 1.0 0.0 0.0) 0.7853981633974483)))
+         (qz (must (q/axis-angle (q/make-v3 0.0 0.0 1.0) 0.7853981633974483)))
+         (fl (must (p/p3d-static (c/Plane) z id 0.2 0.6)))
+         (ea (must (p/p3d-static (c/Box (q/make-v3 0.5 0.5 1.5)) (q/make-v3 0.0 0.8 0.0) qz 0.2 0.5)))
+         (eb (must (p/p3d-dynamic (c/Box (q/make-v3 1.5 0.5 0.5)) (q/make-v3 0.0 2.15 0.0) qx z z 1.0 0.2 0.5)))
+         (w0 (must (p/p3d-new (vec fl ea eb) (vec) (q/make-v3 0.0 -9.81 0.0) lim)))
+         (wf (step-n w0 (f64/ 1.0 120.0) 10 30))
+         (pb (c/collider-center (p/body-collider (must (p/p3d-body-at wf 2)))))
+         (sep-b (must (p/p3d-dynamic (c/Box (q/make-v3 0.5 0.5 0.5)) (q/make-v3 0.0 2.5 0.0) qx z z 1.0 0.2 0.5)))
+         (ws (must (p/p3d-step (must (p/p3d-new (vec ea sep-b) (vec) z lim)) (f64/ 1.0 120.0) 8)))
+         (vs (p/body-velocity (must (p/p3d-body-at ws 1)))))
+    (and (check (and (f64> (q/v3-y pb) 1.75) (f64< (q/v3-y pb) 2.35)) "edge-edge crossed boxes support y")
+         (check (f64= (q/norm2 vs) 0.0) "separated tilted boxes stay motionless"))))
+
 ;; Executes all R79 physics3d regression checks across native modes and AArch64.
 (def main () -> str
   (test-unit-or-extreme)
@@ -136,4 +153,5 @@
   (test-isotropic-tensor-and-sap)
   (test-flat-broadphase-sat-manifold)
   (test-pos-pass-parity-bits)
+  (test-compact-contact-and-edge-sat)
   "PHYSICS3D_R79_REGRESS_OK")

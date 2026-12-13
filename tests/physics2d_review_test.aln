@@ -270,7 +270,61 @@
     (require (and (f64= (g/Vec2-x vj) -0.02342948717948718) (f64= (g/Vec2-y vj) -0.004685897435897436))
       "sb rod anchor cache drifted from HEAD~1 bits")))
 
+;; Verifies compact 8-lane steady-state contact transitions (cold -> warm -> new contact count -> rotated fallback)
+;; and negative-zero (-0.0) velocity/angle handling plus pin/rod joint-cache parity.
+(def- v8-transition-and-neg0-ok () -> bool
+  (let* ((z (xy 0.0 0.0)) (nz (xy -0.0 -0.0)) (lim (p/default-limits)) (dt (f64/ 1.0 60.0))
+         (fl (p/make-body (g/Box 20.0 0.5) (xy 0.0 -0.5) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (d1 (p/make-body (g/Circle 0.5) (xy -2.0 0.49) 0.0 z 0.0 1.0 0.5 0.0 0.0))
+         (d2 (p/make-body (g/Circle 0.5) (xy 2.0 0.60) 0.0 z 0.0 1.0 0.5 0.0 0.0))
+         (d3 (p/make-body (g/Circle 0.5) (xy 5.0 0.49) -0.0 nz -0.0 2.0 0.5 0.0 0.0))
+         (pin-a (p/make-body (g/Circle 0.1) (xy -6.0 3.0) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (pin-b (p/make-body (g/Circle 0.2) (xy -5.8 2.9) 0.0 z 0.0 2.0 0.5 0.0 0.0))
+         (w0 (world! (p/world-new (vec fl d1 d2 d3 pin-a pin-b)
+                       (vec (p/revolute-joint 4 5 z z) (p/distance-joint 4 1 (xy 4.0 -2.0) z 0.6))
+                       (xy 0.0 -9.81) lim)))
+         (wf (step-n w0 dt 0 25))
+         (bs (p/world-bodies wf))
+         (y1 (g/Vec2-y (p/body-position (pvec-ref bs 1))))
+         (y2 (g/Vec2-y (p/body-position (pvec-ref bs 2))))
+         (y3 (g/Vec2-y (p/body-position (pvec-ref bs 3))))
+         (rbox (p/make-body (g/Box 0.5 0.5) (xy 0.0 1.2) 1.5707963267948966 z 0.3 1.0 0.5 0.0 0.0))
+         (wr (step-n (world! (p/world-new (vec fl rbox) (vec) (xy 0.0 -9.81) lim)) dt 0 20))
+         (yr (g/Vec2-y (p/body-position (pvec-ref (p/world-bodies wr) 1)))))
+    (require (and (f64> y1 0.40) (f64< y1 0.65)) "v8 disk 1 drifted across contact-count change")
+    (require (and (f64> y2 0.40) (f64< y2 0.65)) "v8 disk 2 drifted after landing")
+    (require (and (f64> y3 0.40) (f64< y3 0.65)) "v8 neg-zero disk drifted")
+    (require (and (f64> yr 0.35) (f64< yr 1.15)) "rotated box fallback drifted")
+    t))
+
 ;; Named entrypoints are also callable separately when replaying against the original branch.
+;; A static-A rod whose dynamic bob starts on its anchor must not reach the compact v8 solver (which raised
+;; Index out of bounds); the step completes like the generic path and the rod settles at its rest length.
+(def- v8-rod-on-anchor-ok () -> bool
+  (let* ((z (xy 0.0 0.0))
+         (fl (p/make-body (g/Box 20.0 0.5) (xy 0.0 -0.5) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (c (p/make-body (g/Circle 0.5) (xy 5.0 0.5) 0.0 (xy 0.0 -1.0) 0.0 1.0 2.0 0.0 0.0))
+         (anchor (p/make-body (g/Box 0.2 0.2) (xy 0.0 10.0) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (bob (p/make-body (g/Circle 0.25) (xy 0.0 5.0) 0.0 z 0.0 1.0 2.0 0.0 0.0))
+         (w (step-n (world! (p/world-new (vec fl c anchor bob) (vec (p/distance-joint 2 3 (xy 0.0 -5.0) z 1.0))
+                              (xy 0.0 -10.0) (p/default-limits)))
+              (f64/ 1.0 60.0) 0 8))
+         (y (g/Vec2-y (p/body-position (pvec-ref (p/world-bodies w) 3)))))
+    (require (and (f64> y 3.999999) (f64< y 4.000001)) "v8 rod-on-anchor bob left its rest length")))
+
+;; The warm v8 disk-disk separation test must round like narrow-fast ((0 - d) + ra) + rb: a falling disk that
+;; is one ulp past ra + rb is still a contact, so it is deflected on the step it touches.
+(def- v8-disk-predicate-ok () -> bool
+  (let* ((z (xy 0.0 0.0))
+         (fl (p/make-body (g/Box 50.0 0.5) (xy 0.0 -0.5) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (rest (p/make-body (g/Circle 0.5) (xy 30.0 0.5) 0.0 z 0.0 1.0 2.0 0.0 0.0))
+         (a (p/make-body (g/Circle 0.054559731181227866) (xy 0.0 5.0) 0.0 z 0.0 0.0 0.0 0.0 0.0))
+         (b (p/make-body (g/Circle 0.6602720551806383) (xy -0.2579535585117122 6.5) 0.0 z 0.0 1.0 2.0 0.0 0.0))
+         (w (step-n (world! (p/world-new (vec fl rest a b) (vec) (xy 0.0 -10.0) (p/default-limits)))
+              (f64/ 1.0 60.0) 0 25))
+         (vx (g/Vec2-x (p/body-velocity (pvec-ref (p/world-bodies w) 3)))))
+    (require (f64< vx -1.0) "v8 warm disk-disk predicate dropped a touching contact")))
+
 (def main () -> str
   (h1-face)
   (h1-wall)
@@ -286,5 +340,8 @@
   (w4e-m1-touch-rounding)
   (unrot-sb-pos-skip-ok)
   (sb-rod-parity-bits)
+  (v8-transition-and-neg0-ok)
+  (v8-rod-on-anchor-ok)
+  (v8-disk-predicate-ok)
   (cat "APEX_60_DRIFT=" (f64->str (m3-apex-60)) " APEX_240_DRIFT=" (f64->str (m3-apex-240))
     " MAX_TUMBLE_LOSS=" (f64->str (m4-tumble)) " PHYSICS2D_REVIEW_OK"))
