@@ -839,10 +839,10 @@
 ;; Regressions for 12-bit 2-symbol Huffman decoder, single-pass !u8-vec encoder bounds/fallbacks, and AVX2 str/strbuf copies.
 (def- test-h2-huff12-and-singlepass-regressions () -> bool !io
   (let* ((dt0 (h2/os-net-h2-hpack-dyn-new 4096))
-         ;; 1. Adversarial 30-bit symbol value (triggers u8-huff-val-slow! -> u8-huff-val-checked! -> early raw fallback)
+         ;; 1. Adversarial 19-bit backslash value (triggers u8-huff-val-slow! early raw fallback with valid RFC 9110 bytes)
          ;;    plus rare tchar names, uppercase names, >126B value, >512B header block, and forbidden uppercase names.
-         (v-30bit (cat (repeat-byte 1 20 (strbuf-new 20)) (repeat-byte 97 80 (strbuf-new 80))))
-         (v-smug (cat (repeat-byte 1 20 (strbuf-new 20)) "abc\ndef"))
+         (v-30bit (cat (repeat-byte 92 20 (strbuf-new 20)) (repeat-byte 97 80 (strbuf-new 80))))
+         (v-smug (cat (repeat-byte 92 20 (strbuf-new 20)) "abc\ndef"))
          (v-big130 (repeat-byte 120 130 (strbuf-new 130)))
          (hdrs-edge (list (cons "x-30bit" v-30bit)
                           (cons "X-Upper-Name" "MixEd,Val;q=0.8")
@@ -1292,11 +1292,46 @@
                   "H2 local fatal GOAWAY blocks feed while graceful NO_ERROR still drains" ok)))
     ok))
 
+;; Regressions for RFC 9113 8.2.1/8.3.1 request CTL/DEL/pseudo smuggling and RFC 9110 6.5.1 trailer framing bans.
+(def- test-h2-ctl-pseudo-and-trailer-regressions () -> bool !io
+  (let* ((ok t)
+         ;; Fast-path (GET) and fallback (PUT) request encoding must reject C0 controls (0x01..0x08, 0x0B..0x1F) and DEL (0x7F).
+         (ok (chk (and (res/err-p (h2/os-net-h2-hpack-encode-request "GET" "a.test" "/" (list (cons "x-a" (cat "v" (bytes-byte 1) "w")))))
+                       (res/err-p (h2/os-net-h2-hpack-encode-request "GET" "a.test" "/" (list (cons "x-a" (cat "v" (bytes-byte 127) "w")))))
+                       (res/err-p (h2/os-net-h2-hpack-encode-request "PUT" "a.test" "/" (list (cons "x-a" (cat "v" (bytes-byte 7) "w")))))
+                       (res/err-p (h2/os-net-h2-hpack-encode-request "PUT" "a.test" "/" (list (cons "x-a" (cat "v" (bytes-byte 127) "w")))))
+                       (res/err-p (h2/os-net-h2-hpack-encode-request "GET" "a.test" (cat "/a" (bytes-byte 11) "b") nil))
+                       ;; Embedded SP/HTAB in :path/:authority and userinfo '@' in :authority must fail closed on both paths.
+                       (res/err-p (h2/os-net-h2-hpack-encode-request "GET" "a.test" "/a HTTP/1.1" nil))
+                       (res/err-p (h2/os-net-h2-hpack-encode-request "PUT" "a.test" "/a\tb" nil))
+                       (res/err-p (h2/os-net-h2-hpack-encode-request "GET" "a.test b.test" "/" nil))
+                       (res/err-p (h2/os-net-h2-hpack-encode-request "GET" "user@a.test" "/" nil))
+                       (res/err-p (h2/os-net-h2-hpack-encode-request "PUT" "user@a.test" "/" nil)))
+                  "HPACK request encoder rejects C0 CTL/DEL, SP/HTAB in :path/:authority, and userinfo @ in :authority" ok))
+         ;; Response trailers must reject RFC 9110 6.5.1 framing/routing fields (content-length and host).
+         (c0 (res/ok-val (h2/os-net-h2-client-new 1000 1048576)))
+         (op1 (res/ok-val (h2/os-net-h2-open-request c0 "GET" "a.test" "/" nil "" 65536)))
+         (c1 (car (h2/os-net-h2-take-tx (car op1))))
+         (sid1 (cdr op1))
+         (srv-set (h2/os-net-h2-encode-settings nil))
+         (resp-hdr (h2/os-net-h2-encode-headers sid1 (bytes-byte 136) nil t))
+         (tr-cl (h2/os-net-h2-encode-headers sid1 (cat (bytes-byte 0) (bytes-byte 14) "content-length" (bytes-byte 1) "0") t t))
+         (tr-host (h2/os-net-h2-encode-headers sid1 (cat (bytes-byte 0) (bytes-byte 4) "host" (bytes-byte 6) "a.test") t t))
+         (fr-cl (h2/os-net-h2-feed c1 (cat srv-set resp-hdr tr-cl) 1010))
+         (fr-host (h2/os-net-h2-feed c1 (cat srv-set resp-hdr tr-host) 1010))
+         (ok (chk (and (not (h2/h2feedresult-ok fr-cl))
+                       (fx= (h2/h2feedresult-err-code fr-cl) (h2/H2-ERR-PROTOCOL-ERROR))
+                       (not (h2/h2feedresult-ok fr-host))
+                       (fx= (h2/h2feedresult-err-code fr-host) (h2/H2-ERR-PROTOCOL-ERROR)))
+                  "H2 response trailers reject content-length and host with PROTOCOL_ERROR (RFC 9110 6.5.1)" ok)))
+    ok))
+
 ;; Entry point for Wave anet-v3-4 HTTP/2 + DoH/DoT + T2-Native-TLS test suite.
 (def xa-cli-main () -> i64 (!io !fs-ro !exec)
   (let* ((ok t)
          (ok (and (test-h2-hpack) ok))
          (ok (and (test-h2-huff12-and-singlepass-regressions) ok))
+         (ok (and (test-h2-ctl-pseudo-and-trailer-regressions) ok))
          (ok (and (test-h2-security-and-wasm-stack-regressions) ok))
          (ok (and (test-h2-fatal-closed-feed-regression) ok))
          (ok (and (test-h2-state-machine) ok))

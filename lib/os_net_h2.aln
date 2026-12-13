@@ -789,16 +789,10 @@
     (let* ((ml (len method)) (al (len authority)) (pl (len path))
            (is-get (equal method "GET"))
            (is-post (and (not is-get) (equal method "POST")))
-           (abits (if (fx= al 0) -1 (huff/val-smuggle-and-bits authority 0 al 0)))
-           (pbits (if (fx= pl 0) -1 (huff/val-smuggle-and-bits path 0 pl 0)))
-           (aows (and (fx> al 0)
-                      (let ((b0 (byte authority 0)) (bn (byte authority (fx- al 1))))
-                        (or (fx= b0 32) (fx= b0 9) (fx= bn 32) (fx= bn 9)))))
-           (pows (and (fx> pl 0)
-                      (let ((b0 (byte path 0)) (bn (byte path (fx- pl 1))))
-                        (or (fx= b0 32) (fx= b0 9) (fx= bn 32) (fx= bn 9))))))
+           (abits (if (or (fx= al 0) (huff/pseudo-bad-p authority 0 al t)) -1 (huff/val-smuggle-and-bits authority 0 al 0)))
+           (pbits (if (or (fx= pl 0) (huff/pseudo-bad-p path 0 pl nil)) -1 (huff/val-smuggle-and-bits path 0 pl 0))))
       (cond
-        ((or (fx= ml 0) (fx< abits 0) (fx< pbits 0) aows pows
+        ((or (fx= ml 0) (fx< abits 0) (fx< pbits 0)
              (and (not is-get) (not is-post)
                   (or (not (url/os-net-http-token-p method)) (has-ctl-smuggle-loop method 0 ml))))
          (res/Err "ERR_ARG"))
@@ -1447,7 +1441,8 @@
            (res/Err (H2-ERR-PROTOCOL-ERROR)))
           (t (validate-resp-headers (cdr hdrs) status t exp-cl cl-item (cons h acc)))))))
 
-  ;; Validate decoded response trailers: forbid pseudo-headers, uppercase, non-token, edge-OWS/CTL/DEL, and connection headers.
+  ;; Validate decoded response trailers: forbid pseudo-headers, uppercase, non-token, edge-OWS/CTL/DEL,
+  ;; connection headers, and RFC 9110 Section 6.5.1 framing/routing headers (content-length, host).
   (def- validate-trailer-headers ((hdrs (list (pair str str)))) -> (res/Result bool i64)
     (if (null hdrs)
       (res/Ok t)
@@ -1458,7 +1453,9 @@
                 (not (url/os-net-http-token-p nm))
                 (has-ctl-smuggle-loop nm 0 (len nm))
                 (not (url/os-net-http-field-value-p val))
-                (h2-forbidden-resp-hdr-p nm))
+                (h2-forbidden-resp-hdr-p nm)
+                (equal nm "content-length")
+                (equal nm "host"))
           (res/Err (H2-ERR-PROTOCOL-ERROR))
           (validate-trailer-headers (cdr hdrs))))))
 

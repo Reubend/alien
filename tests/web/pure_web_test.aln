@@ -395,9 +395,14 @@
          ;; Exceeding previously granted C->S credit during DRAINING_EARLY must fail!
          (st-over (alnr/alnr-stream-on-client-frame st2 4 0 80))
          (st3 (match (alnr/alnr-stream-on-client-frame st2 5 1 0) ((res/Ok s) s) ((res/Err _) (error "st3"))))
-         ;; Negative body-len credit inflation, CANCEL on CLOSED, STREAM_END without FIN, negative HTTP rec offset, RESP_OK credit cap
+         ;; Negative body-len credit inflation, CANCEL on CLOSED, STREAM_END without FIN, invalid server/client flags, negative HTTP rec offset, RESP_OK credit cap
          (st-neg (alnr/alnr-stream-on-client-frame st2 4 0 -10))
          (st-end-nofin (alnr/alnr-stream-on-client-frame st2 5 0 0))
+         (st-cli-badfl (alnr/alnr-stream-on-client-frame st2 4 2 4))
+         (st-srv-end-nofin (alnr/alnr-stream-on-server-frame st0 5 0 0))
+         (st-srv-can-fl (alnr/alnr-stream-on-server-frame st0 6 1 0))
+         (st-srv-err-fl (alnr/alnr-stream-on-server-frame st0 3 3 0))
+         (st-srv-badfl (alnr/alnr-stream-on-server-frame st0 4 2 4))
          (st-cancel-closed (alnr/alnr-stream-on-client-frame st3 6 0 0))
          (rec-neg-off (alnr/alnr-decode-http-stream-rec (alnr/alnr-encode-http-stream-rec 4 "hi") -1 1024))
          (ro-huge-cred (alnr/alnr-decode-resp-ok (cat (bytes-u32 999999) (bytes-u32 4096) (bytes-byte 0) (bytes-byte 0) (bytes-u32 0))))
@@ -460,6 +465,11 @@
          (chk "alnr-draining-early-closed" (match (alnr/streamtrack-state st3) ((alnr/StClosed) t) (_ nil)))
          (chk "alnr-neg-body-len-reject" (match st-neg ((res/Err _) t) (_ nil)))
          (chk "alnr-stream-end-nofin-reject" (match st-end-nofin ((res/Err _) t) (_ nil)))
+         (chk "alnr-cli-data-bad-flags-reject" (match st-cli-badfl ((res/Err _) t) (_ nil)))
+         (chk "alnr-srv-stream-end-nofin-reject" (match st-srv-end-nofin ((res/Err _) t) (_ nil)))
+         (chk "alnr-srv-cancel-nonzero-flags-reject" (match st-srv-can-fl ((res/Err _) t) (_ nil)))
+         (chk "alnr-srv-resp-err-bad-flags-reject" (match st-srv-err-fl ((res/Err _) t) (_ nil)))
+         (chk "alnr-srv-data-bad-flags-reject" (match st-srv-badfl ((res/Err _) t) (_ nil)))
          (chk "alnr-cancel-closed-reject" (match st-cancel-closed ((res/Err _) t) (_ nil)))
          (chk "alnr-http-rec-neg-off-reject" (match rec-neg-off ((res/Err _) t) (_ nil)))
          (chk "alnr-resp-ok-credit-cap-reject" (match ro-huge-cred ((res/Err _) t) (_ nil)))

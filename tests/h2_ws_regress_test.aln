@@ -646,7 +646,15 @@
         (not (resp-ok (list (cons ":status" "204") (cons "content-length" "5")))))
     (ck "repro: 100 response with content-length rejected"
         (not (resp-ok (list (cons ":status" "100") (cons "content-length" "0")))))
-    (ck "control: 204 response without content-length accepted" (resp-ok (list (cons ":status" "204"))))))
+    (ck "control: 204 response without content-length accepted" (resp-ok (list (cons ":status" "204"))))
+    (ck "repro: response with te: trailers rejected (RFC 9113 8.2.2)"
+        (not (resp-ok (list (cons ":status" "200") (cons "te" "trailers")))))
+    (ck "repro: request with duplicate te: trailers rejected"
+        (not (req-ok (list (cons ":method" "GET") (cons ":scheme" "https") (cons ":path" "/")
+                           (cons ":authority" "example.com") (cons "te" "trailers") (cons "te" "trailers")) nil)))
+    (ck "control: request with single te: trailers accepted"
+        (req-ok (list (cons ":method" "GET") (cons ":scheme" "https") (cons ":path" "/")
+                      (cons ":authority" "example.com") (cons "te" "trailers")) nil))))
 
 ;; Builds a list of n distinct HPACK literal/indexed fields for O(1) Wasm32 stack testing.
 (def- mk-many-fields ((i i64) (n i64) (acc (list hp/HpackField))) -> (list hp/HpackField)

@@ -1139,11 +1139,13 @@
             ((fx< cm 0) (cons v item))
             (t (h3-check-cl-val s (fx+ cm 1) n v item)))))))
 
-  ;; True iff trailer header list contains any pseudo-header or forbidden response-only header ("te").
+  ;; True iff trailer header list contains any pseudo-header or RFC 9110 Section 6.5.1 forbidden trailer (content-length, host, te).
   (def- bad-trailer-hdr-p ((hs (list (pair str str)))) -> bool
     (cond
       ((null hs) nil)
-      ((or (pseudo-hdr-p (car (car hs))) (equal (car (car hs)) "te")) t)
+      ((let ((k (car (car hs))))
+         (or (pseudo-hdr-p k) (equal k "te") (equal k "content-length") (equal k "host")))
+       t)
       (t (bad-trailer-hdr-p (cdr hs)))))
 
   ;; Validate response header section: single leading :status (100..599, excluding 101), no "te",

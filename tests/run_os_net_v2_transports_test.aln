@@ -1069,6 +1069,10 @@
          (h-s1 (match (h3/os-net-h3-admit-stream h-all 1024) ((res/Ok p) (car p)) ((res/Err _) h-all)))
          (h-ret-w (h3/os-net-h3-retire-worker h-s1 0))
          (hdr-103 (match (h3/os-net-h3-qpack-encode-static (list (cons ":status" "103"))) ((res/Ok b) b) ((res/Err _) "")))
+         (hdr-200-t (match (h3/os-net-h3-qpack-encode-static (list (cons ":status" "200"))) ((res/Ok b) b) ((res/Err _) "")))
+         (trl-cl (match (h3/os-net-h3-qpack-encode-static (list (cons "content-length" "0"))) ((res/Ok b) b) ((res/Err _) "")))
+         (trl-host (match (h3/os-net-h3-qpack-encode-static (list (cons "host" "a.test"))) ((res/Ok b) b) ((res/Err _) "")))
+         (h-s200 (match (h3/os-net-h3-on-req-frame h-s1 0 (h3/H3FrmHeaders hdr-200-t)) ((res/Ok s) s) ((res/Err _) h-s1)))
          (int-8 (feed-interims h-s1 0 hdr-103 8))
          (int-9 (match int-8 ((res/Ok s) (h3/os-net-h3-on-req-frame s 0 (h3/H3FrmHeaders hdr-103))) ((res/Err e) (res/Err e))))
          ;; (7) DNS validate-outcome rejects unsupported qtypes (e.g., TXT=16)
@@ -1086,6 +1090,9 @@
         (ck "H3-SET-62B-VAL: known SETTINGS key with 62-bit value >= 2^60 saturates positive" set-62b-ok)
         (ck "H3-RETIRED-FRAME: retired H3-PHASE-DONE stream rejects unknown frames ERR_STATE"
             (err-eq-p (h3/os-net-h3-on-req-frame h-ret-w 0 (h3/H3FrmUnknownSkipped 33 0)) "ERR_STATE"))
+        (ck "H3-TRAILER-FRAMING: HTTP/3 response trailers forbid content-length and host (RFC 9110 6.5.1)"
+            (and (err-eq-p (h3/os-net-h3-on-req-frame h-s200 0 (h3/H3FrmHeaders trl-cl)) "ERR_NET_PROTO")
+                 (err-eq-p (h3/os-net-h3-on-req-frame h-s200 0 (h3/H3FrmHeaders trl-host)) "ERR_NET_PROTO")))
         (ck "H3-INTERIM-CAP: 8 interim 1xx accepted, 9th rejected ERR_NET_PROTO"
             (and (res/ok-p int-8) (err-eq-p int-9 "ERR_NET_PROTO")))
         (ck "H3-NEG-STORAGE: negative storage-bytes rejected ERR_ARG"
@@ -1139,6 +1146,15 @@
             (res/ok-p (ws/os-net-ws-verify-101-upgrade r-multi-conn ws-key)))
         (ck "WS-101-STATUS-CTL: bare LF in 101 status reason phrase rejected ERR_NET_PROTO"
             (err-eq-p (wsc/os-net-ws-parse-101-response r-lf-status) "ERR_NET_PROTO"))
+        (ck "WS-101-FRAMING-HDR: Content-Length and Transfer-Encoding on 101 response rejected ERR_NET_PROTO"
+            (and (err-eq-p (wsc/os-net-ws-parse-101-response
+                             (cat "HTTP/1.1 101 Switching\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                                  "Content-Length: 5\r\nSec-WebSocket-Accept: " want-acc "\r\n\r\nHELLO"))
+                           "ERR_NET_PROTO")
+                 (err-eq-p (wsc/os-net-ws-parse-101-response
+                             (cat "HTTP/1.1 101 Switching\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                                  "Transfer-Encoding: chunked\r\nSec-WebSocket-Accept: " want-acc "\r\n\r\n"))
+                           "ERR_NET_PROTO")))
         (ck "WS-101-HEAD-CAP: oversized > 16 KiB 101 response head rejected ERR_SIZE"
             (err-eq-p (wsc/os-net-ws-parse-101-response r-huge-head) "ERR_SIZE"))
         (ck "WS-PONG-KEYUPDATE: try-pong runs owed TLS KeyUpdate before TX" pong-ku-ok)
