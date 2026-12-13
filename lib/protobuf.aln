@@ -43,12 +43,9 @@
   (import protobuf_grammar :as pg)
   (import protobuf_grammar :only (parse-raw build-schema PbMsgDef pbmsgdef-name pbmsgdef-fields pbmsgdef-names
           pbmsgdef-order pbmsgdef-oneofs pbmsgdef-index PbEnumDef pbenumdef-values pbenumdef-names
-          pbschema-msgs pbschema-enums))
+          pbschema-msgs pbschema-enums pbschema-fast))
 
-  ;; ---------------------------------------------------------------------------
-  ;; Data model
-  ;; ---------------------------------------------------------------------------
-
+  ;; --- Data model ---
   ;; Exact unsigned 64-bit value as two 32-bit halves (hi = bits 63..32, lo = bits 31..0), stored unboxed.
   (struct PbU64 (hi i64) (lo i64))
 
@@ -86,15 +83,17 @@
   ;; Set field: insertion stamp, value (nil if repeated), repeated elements (newest first) and count, encoded size.
   (struct PbSlot (seq i64) (val (? PbVal)) (items (list PbVal)) (n i64) (c i64))
 
-  ;; Dynamic message: type, set fields by number, field numbers by insertion stamp, unknown records (newest first),
-  ;; exact encoded size (saturating at 2^56), next insertion stamp, each oneof group's active member, and a
-  ;; module-private verified schema seal (vmd, vdepth) set only on clean decodes and cleared on any mutation.
-  (struct PbMsg (type str) (slots (SlotTable PbSlot)) (order FieldOrder) (unknown (list PbField)) (size i64)
-    (seq i64) (active (map i64 i64)) (vmd (? PbMsgDef)) (vdepth i64))
-
   ;; Re-exported schema types and field accessors (defined in protobuf_grammar).
   (type PbFieldDef pg/PbFieldDef)
   (type PbSchema pg/PbSchema)
+  ;; Sealed tape state attached only to unmaterialized tape-backed messages (zero extra words on materialized PbMsg).
+  (struct PbTapeSeal (md PbMsgDef) (tape PbTape) (schema PbSchema))
+  ;; Schema seal slot on PbMsg: either a verified PbMsgDef (materialized) or a PbTapeSeal (lazy tape).
+  (type PbSeal (or PbMsgDef PbTapeSeal))
+  ;; Dynamic message: type, slots, insertion order, unknowns, exact size, seq, active oneofs, schema/tape seal, depth.
+  (struct PbMsg (type str) (slots (SlotTable PbSlot)) (order FieldOrder) (unknown (list PbField)) (size i64)
+    (seq i64) (active (map i64 i64)) (vmd (? PbSeal)) (vdepth i64))
+
   ;; Type predicate for PbFieldDef.
   (def (pbfielddef-p a) ((x a)) -> bool (pg/pbfielddef-p x))
   ;; Field name of a PbFieldDef.
@@ -115,13 +114,10 @@
   (def pbfielddef-oneof ((f PbFieldDef)) -> i64 (pg/pbfielddef-oneof f))
   ;; Type predicate for PbSchema.
   (def (pbschema-p a) ((x a)) -> bool (pg/pbschema-p x))
-
   ;; Limits and policies; built only through pb-default-opts and the clamping pbopts-with-* setters.
   (struct PbOpts (lim-bytes i64) (lim-depth i64) (lim-fields i64) (reject-unk bool) (groups bool))
 
-  ;; ---------------------------------------------------------------------------
-  ;; Limits and options
-  ;; ---------------------------------------------------------------------------
+  ;; --- Limits and options ---
   ;; Largest valid field number (2^29 - 1).
   (def pb-max-field-number () -> i64 536870911)
   ;; Hard ceiling of max-bytes and of every encoder output: the 64 MiB runtime string limit.
@@ -153,9 +149,7 @@
   ;; Sets the group policy: any non-nil value skips group wire types.
   (def (pbopts-with-skip-groups a) ((o PbOpts) (v a)) -> PbOpts (pbopts-with-groups o (not (null v))))
 
-  ;; ---------------------------------------------------------------------------
-  ;; 64-bit values and ZigZag
-  ;; ---------------------------------------------------------------------------
+  ;; --- 64-bit values and ZigZag ---
   ;; Builds a PbU64 from the low 32 bits of two exact integers of any size (anything else counts as 0).
   (def (pb-u64 a b) ((hi a) (lo b)) -> PbU64 (make-pbu64 (lo32-of hi) (lo32-of lo)))
   ;; Two's complement 64-bit bits of a fixnum (negative values sign-extend).
@@ -198,36 +192,28 @@
     (let* ((hi (pbu64-hi v)) (lo (pbu64-lo v)) (m (if (fx= (fxand lo 1) 1) 4294967295 0)))
       (make-pbu64 (fxxor (fxshr hi 1) m) (fxxor (fxor (fxshr lo 1) (fxshl (fxand hi 1) 31)) m))))
 
-  ;; ---------------------------------------------------------------------------
-  ;; Wire and IEEE-754 adapters; raw wire records
-  ;; ---------------------------------------------------------------------------
-
+  ;; --- Wire and IEEE-754 adapters; raw wire records ---
   ;; Zero-allocation type cast after explicit runtime tag/shape checks.
   (def- (pb-cast a b) ((x a)) -> b
     (let ((y (if (eq 0 1) 0 x))) y))
-
   ;; Varint length of a 64-bit value (1..10).
   (def pb-varint-size ((v PbU64)) -> i64
     (vsize64 (pbu64-hi v) (pbu64-lo v)))
-
   ;; Canonical varint bytes of a 64-bit value.
   (def pb-encode-varint ((v PbU64)) -> str
     (strbuf-to-str (put-v64 (strbuf-new 10) (pbu64-hi v) (pbu64-lo v))))
-
   ;; Decodes the varint at pos (any value; a non-integer or out-of-range offset is an Err) into (value . next-pos).
   (def (pb-decode-varint a) ((s str) (pos a)) -> (res/Result (pair PbU64 i64) str)
     (if (or (not (numberp pos)) (< (int pos) 0) (> (int pos) (len s)))
       (res/Err "protobuf: offset out of range")
       (bind ((hi i64) (lo i64) (q i64)) (rd-varint s (int pos) (len s))
         (if (fx< q 0) (res/Err (code-msg q)) (res/Ok (cons (make-pbu64 hi lo) q))))))
-
   ;; Encodes a tag for a field number in 1..536870911 and a wire type in {0, 1, 2, 5} (any other value is an Err).
   (def (pb-encode-tag a b) ((num a) (wt b)) -> (res/Result str str)
     (cond
       ((or (not (numberp num)) (< (int num) 1) (> (int num) 536870911)) (res/Err "protobuf: field number out of range"))
       ((or (not (numberp wt)) (not (member (int wt) (list 0 1 2 5)))) (res/Err "protobuf: invalid wire type"))
       (t (res/Ok (strbuf-to-str (put-v32 (strbuf-new 5) (fxor (fxshl (int num) 3) (int wt))))))))
-
   ;; Validated raw record: a field number in 1..536870911 (any value accepted, BigInts included) and a wire value
   ;; whose fixed32 payload lies in [0, 2^32 - 1].
   (def (pb-field a) ((num a) (w PbWire)) -> (res/Result PbField str)
@@ -235,7 +221,6 @@
       ((or (not (numberp num)) (< (int num) 1) (> (int num) 536870911)) (res/Err "protobuf: field number out of range"))
       ((fx< (wire-size w) 0) (res/Err "protobuf: fixed32 value out of range"))
       (t (res/Ok (make-pbfield (int num) w)))))
-
   ;; Wire type number of a raw value (0, 1, 2 or 5).
   (def pb-wire-type ((w PbWire)) -> i64
     (match w
@@ -243,7 +228,6 @@
       ((WFixed64 _) 1)
       ((WLen _) 2)
       ((WFixed32 _) 5)))
-
   ;; Reads a value of wire type wt (0, 1, 2 or 5) at p: (values wire next), next < 0 on error.
   (def- rd-wire ((s str) (p i64) (end i64) (wt i64)) -> (values PbWire i64)
     (case wt
@@ -257,29 +241,23 @@
            (values (WFixed32 (bytes-u32-at s p)) (fx+ p 4))))
       (else (bind ((a i64) (q i64)) (rd-len s p end)
               (if (fx< q 0) (values (WFixed32 0) q) (values (WLen (sub s a q)) q))))))
-
   ;; True when s is valid RFC 3629 UTF-8.
   (def pb-valid-utf8? ((s str)) -> bool
     (utf8-ok? s 0 (len s)))
-
   ;; IEEE-754 binary64 bits of x; every NaN becomes the canonical quiet NaN.
   (def pb-f64-bits ((x f64)) -> PbU64
     (bind ((hi i64) (lo i64)) (f64-limbs x) (make-pbu64 hi lo)))
-
   ;; Exact f64 of IEEE-754 binary64 bits (NaN payloads collapse to the native quiet NaN).
   (def pb-f64-from-bits ((u PbU64)) -> f64 (limbs-f64 (pbu64-hi u) (pbu64-lo u)))
-
   ;; Exact f64 of the IEEE-754 binary32 bits in the low 32 bits of any exact integer (non-integers give 0.0).
   (def (pb-f32-from-bits a) ((b a)) -> f64
     (f32-of-bits (lo32-of b)))
-
   ;; IEEE-754 binary32 bits of x rounded to nearest-even; NaN becomes the canonical quiet NaN 0x7fc00000.
   (def pb-f32-bits ((x f64)) -> i64
     (if (not (f64= x x))
       2143289344
       (let ((u (pb-f64-bits x)))
         (f64bits->f32bits (pbu64-hi u) (pbu64-lo u)))))
-
   ;; Decodes one raw tag (n, wt) at payload offset q, returning (values acc next-p next-budget) with next-p < 0 on error.
   (def- raw-tag-one ((s str) (n i64) (wt i64) (q i64) (end i64) (budget i64) (groups bool)
                      (maxd i64) (acc (list PbField))) -> (values (list PbField) i64 i64)
@@ -309,7 +287,6 @@
               (values acc q)
               (bind ((acc2 (list PbField)) (q2 i64) (b2 i64)) (raw-tag-one s n wt q end budget groups maxd acc)
                 (if (fx< q2 0) (values acc2 q2) (raw-loop s q2 end b2 groups maxd acc2)))))))))
-
   ;; Parses a message into its raw records under opts (max-bytes, max-fields, group policy).
   (def pb-parse-fields-opts ((s str) (o PbOpts)) -> (res/Result (list PbField) str)
     (if (fx> (len s) (pbopts-lim-bytes o))
@@ -317,11 +294,9 @@
       (bind ((fs (list PbField)) (code i64))
           (raw-loop s 0 (len s) (pbopts-lim-fields o) (pbopts-groups o) (pbopts-lim-depth o) nil)
         (if (fx< code 0) (res/Err (code-msg code)) (res/Ok (reverse fs))))))
-
   ;; Parses a message into its raw records with default options.
   (def pb-parse-fields ((s str)) -> (res/Result (list PbField) str)
     (pb-parse-fields-opts s (pb-default-opts)))
-
   ;; Encoded size of one raw value without its tag, or -2 for a fixed32 outside [0, 2^32 - 1].
   (def- wire-size ((w PbWire)) -> i64
     (match w
@@ -329,7 +304,6 @@
       ((WFixed64 _) 8)
       ((WLen b) (fx+ (vsize32 (len b)) (len b)))
       ((WFixed32 v) (if (or (fx< v 0) (fx> v 4294967295)) -2 4))))
-
   ;; Exact encoded size of raw records, -1 for a bad field number, -2 for a bad fixed32 value, stopping past cap.
   (def- raw-size ((fs (list PbField)) (acc i64) (cap i64)) -> i64
     (cond
@@ -340,7 +314,6 @@
              ((or (fx< n 1) (fx> n 536870911)) -1)
              ((fx< ws 0) ws)
              (t (raw-size (cdr fs) (fx+ acc (fx+ (vsize32 (fxshl n 3)) ws)) cap)))))))
-
   ;; Appends one raw value of wire type matching w.
   (def- put-wire ((sb !strbuf) (w PbWire)) -> !strbuf
     (match w
@@ -348,13 +321,11 @@
       ((WFixed64 u) (strbuf-push-u32! (strbuf-push-u32! sb (pbu64-lo u)) (pbu64-hi u)))
       ((WLen b) (put-len-fast sb b))
       ((WFixed32 v) (strbuf-push-u32! sb v))))
-
   ;; Appends raw records (tag then value) in order.
   (def- raw-emit ((fs (list PbField)) (sb !strbuf)) -> !strbuf
     (if (null fs) sb
       (let* ((f (car fs)) (w (pbfield-wire f)))
         (raw-emit (cdr fs) (put-wire (put-v32 sb (fxor (fxshl (pbfield-num f) 3) (pb-wire-type w))) w)))))
-
   ;; Raw records of a proper list of PbField values (at most 2^28), or None for any other item or tail.
   (def- (as-fields a) ((xs a) (acc (list PbField)) (n i64)) -> (res/Option (list PbField))
     (cond
@@ -362,7 +333,6 @@
       ((or (not (pairp xs)) (fx>= n 268435456)) (res/None))
       (t (let* (((p (pair a a)) (pb-cast xs)) (x (car p)))
            (if (pbfield-p x) (as-fields (cdr p) (cons (pb-cast x) acc) (fx+ n 1)) (res/None))))))
-
   ;; Encodes a proper list of raw records after checking field numbers, fixed32 ranges and the exact 64 MiB cap.
   (def (pb-encode-fields a) ((xs a)) -> (res/Result str str)
     (match (as-fields xs nil 0)
@@ -375,10 +345,7 @@
            ((fx> n 67108864) (perr "output exceeds 64 MiB"))
            (t (res/Ok (strbuf-to-str (raw-emit fs (strbuf-new n))))))))))
 
-  ;; ---------------------------------------------------------------------------
-  ;; Packed repeated payloads (direct unboxed codecs, zero PbVal boxing)
-  ;; ---------------------------------------------------------------------------
-
+  ;; --- Packed repeated payloads (direct unboxed codecs, zero PbVal boxing) ---
   ;; Pass 1 for pb-pack-*: validates every element and tail (up to 2^28 items), returning exact byte size, -1 bad item, -2 > 64 MiB.
   ;; Modes: 0 varint(PbU64), 1 sint64(PbU64), 2 fixed64(PbU64), 3 sint32, 4 fixed32, 5 float, 6 double.
   (def- (pack-check a) ((xs a) (mode i64) (acc i64) (cnt i64)) -> i64
@@ -399,7 +366,6 @@
                       (5 (if (or (f64p x) (numberp x)) 4 -1))
                       (else (if (or (f64p x) (numberp x)) 8 -1)))))
            (if (fx< sz 0) -1 (pack-check (cdr p) mode (if (fx> acc 67108864) acc (fx+ acc sz)) (fx+ cnt 1)))))))
-
   ;; Pass 2 for pb-pack-*: emits validated elements directly into an exact-sized !strbuf without intermediate PbVal lists.
   (def- (pack-emit a) ((xs a) (mode i64) (sb !strbuf)) -> !strbuf
     (if (null xs) sb
@@ -413,7 +379,6 @@
             (4 (strbuf-push-u32! sb (fxand (pb-cast x) 4294967295)))
             (5 (strbuf-push-u32! sb (pb-f32-bits (any-f64 x))))
             (else (let ((u (pb-f64-bits (any-f64 x)))) (strbuf-push-u32! (strbuf-push-u32! sb (pbu64-lo u)) (pbu64-hi u)))))))))
-
   ;; Validates, sizes, and packs xs under mode in two zero-box passes.
   (def- (pack-direct a) ((xs a) (mode i64) (err-msg str)) -> (res/Result str str)
     (let ((n (pack-check xs mode 0 0)))
@@ -421,7 +386,6 @@
         ((fx= n -1) (perr err-msg))
         ((fx< n 0) (perr "packed payload exceeds 64 MiB"))
         (t (res/Ok (strbuf-to-str (pack-emit xs mode (strbuf-new n))))))))
-
   ;; Packs a proper list of 64-bit values (PbU64) as varints (int64, uint64, and the bits of int32/enum/bool).
   (def (pb-pack-varints a) ((xs a)) -> (res/Result str str) (pack-direct xs 0 "expected a proper list of PbU64 values"))
   ;; Packs a proper list of exact integers in the int32 range with ZigZag32 (sint32).
@@ -508,14 +472,10 @@
   (def pb-unpack-double ((s str)) -> (res/Result (list f64) str)
     (if (fx> (fx/ (len s) 8) 500000) (res/Err (code-msg -7)) (unpack-dbl-loop s 0 (len s) nil)))
 
-  ;; ---------------------------------------------------------------------------
-  ;; Field kinds (descriptor.proto TYPE_* numbers)
-  ;; ---------------------------------------------------------------------------
-
+  ;; --- Field kinds (descriptor.proto TYPE_* numbers) ---
   ;; Proto type name of a kind number ("message" and "enum" for 11 and 14, "unknown" for anything else).
   (def (pb-kind-name a) ((k a)) -> str
     (if (and (numberp k) (> (int k) 0) (< (int k) 19)) (kind-name (int k)) "unknown"))
-
   ;; Decodes one non-message value of kind at p (wire type already checked): (values value next), next < 0 on error.
   (def- dec-scalar ((kind i64) (s str) (p i64) (end i64)) -> (values PbVal i64)
     (case kind
@@ -543,7 +503,6 @@
                      (fx+ p 1))
              (bind ((hi i64) (lo i64) (q i64)) (rd-varint s p end)
                (if (fx< q 0) (values (PbBool nil) q) (values (varint-val kind hi lo) q)))))))))
-
   ;; Value of an integer kind from a decoded varint (32-bit kinds truncate like the reference parser).
   (def- varint-val ((kind i64) (hi i64) (lo i64)) -> PbVal
     (case kind
@@ -554,12 +513,28 @@
       (18 (PbLong (pb-zigzag64-decode (make-pbu64 hi lo))))
       (else (PbLong (make-pbu64 hi lo)))))
 
-  ;; ---------------------------------------------------------------------------
-  ;; Dynamic messages and map contents
-  ;; ---------------------------------------------------------------------------
-
+  ;; --- Dynamic messages and map contents ---
   ;; Message of the given type with no fields (its maps and list allocate nothing).
   (def- empty-msg ((tn str)) -> PbMsg (make-pbmsg tn nil nil nil 0 0 (map) nil 0))
+  ;; Returns the lazy PbTapeSeal of m if m is tape-backed, else nil.
+  (def- msg-tape-seal ((m PbMsg)) -> (? PbTapeSeal)
+    (let ((s (pbmsg-vmd m))) (if (pbtapeseal-p s) (pb-cast s) nil)))
+  ;; Returns the lazy PbTape of m if m is tape-backed, else nil.
+  (def- msg-tape ((m PbMsg)) -> (? PbTape)
+    (let ((tsl (msg-tape-seal m))) (if (null tsl) nil (pbtapeseal-tape tsl))))
+  ;; Materializes bs into a standard PbMsg without retaining the source PbTape vector across dec-loop.
+  (def- dec-mat ((sc PbSchema) (md PbMsgDef) (bs str) (tn str)) -> PbMsg
+    (match (dec-loop (make-deccx sc 100 nil nil) md bs 0 (len bs) 0 500000 (empty-msg tn))
+      ((DecOk m2 _) m2) ((DecErr e) (error (cat "protobuf: internal tape rebuild failed: " e)))))
+  ;; Materializes a tape-backed PbMsg (root or sub-slice) into standard slots on demand (no-op for ordinary messages).
+  (def- ensure-mat ((m PbMsg)) -> PbMsg
+    (let ((tsl (msg-tape-seal m)))
+      (if (null tsl) m
+        (let* ((tp (pbtapeseal-tape tsl)) (sc (pbtapeseal-schema tsl)) (md (pbtapeseal-md tsl))
+               (ts (pbtape-tstart tp))
+               (bs (if (fx= ts 7) (pbtape-src tp)
+                     (strbuf-to-str (pb-tape-emit (pbtape-src tp) (pbtape-tv tp) ts (pbtape-tlen tp) (strbuf-new (pbmsg-size m)))))))
+          (dec-mat sc md bs (pbmsg-type m))))))
   ;; Exact encoded size of message m (O(1): maintained by every update; 2^56 means at least 2^56 bytes).
   (def- msg-size ((m PbMsg)) -> i64 (pbmsg-size m))
   ;; Resolves small field numbers from their schema-time dense prefix.
@@ -584,7 +559,6 @@
     (if (null us) acc (resum-unknown (cdr us) (sat+ acc (unknown-c (car us))))))
   ;; Encoded size of one unknown record.
   (def- unknown-c ((f PbField)) -> i64 (fx+ (tag-size (pbfield-num f) 0) (wire-size (pbfield-wire f))))
-
   ;; Stores a new slot with its insertion stamp, or replaces the old slot in one immutable update (clears vmd seal).
   (def- msg-store ((m PbMsg) (num i64) (v (? PbVal)) (items (list PbVal)) (n i64) (c i64)) -> PbMsg
     (let* ((old (slot-of m num)) (prior (pbmsg-size m))
@@ -597,11 +571,9 @@
          (let ((m2 (pbmsg-with-vmd (pbmsg-with-slots m slots) nil))) (pbmsg-with-size m2 (resum m2))))
         (t (make-pbmsg (pbmsg-type m) slots (pbmsg-order m) (pbmsg-unknown m)
                        (sat+ (fx- prior (pbslot-c old)) c) seq (pbmsg-active m) nil 0)))))
-
   ;; Sets singular or map field num to v whose encoded size is c.
   (def- msg-put ((m PbMsg) (num i64) (v PbVal) (c i64)) -> PbMsg
     (msg-store m num v nil 0 c))
-
   ;; Removes field num in O(log n); setting it again appends it at the end of the insertion order (clears vmd seal).
   (def- msg-del ((m PbMsg) (num i64)) -> PbMsg
     (let ((old (slot-of m num)))
@@ -612,7 +584,6 @@
           (pbmsg-with-size m2 (if (fx>= (pbmsg-size m) 72057594037927936)
                                 (resum m2)
                                 (fx- (pbmsg-size m) (pbslot-c old))))))))
-
   ;; Field numbers of m in insertion order.
   (def- live-nums ((m PbMsg)) -> (list i64)
     (order-list (pbmsg-order m)))
@@ -829,10 +800,7 @@
   (def- find-msg ((schema PbSchema) (tn str)) -> (? PbMsgDef)
     (map-get (pbschema-msgs schema) (if (and (fx> (len tn) 0) (fx= (byte tn 0) 46)) (sub tn 1 (len tn)) tn)))
 
-  ;; ---------------------------------------------------------------------------
-  ;; Schema-guided decoding
-  ;; ---------------------------------------------------------------------------
-
+  ;; --- Schema-guided decoding ---
   ;; Decoder context: schema, nesting limit and the unknown-field and group policies.
   (struct DecCx (schema PbSchema) (maxd i64) (reject bool) (groups bool))
 
@@ -1081,25 +1049,27 @@
       (cond
         ((null md) (perr (cat "unknown message type " (clip tn))))
         ((fx> (len s) (pbopts-lim-bytes o)) (perr "input exceeds max-bytes"))
+        ((fx>= (len s) 256)
+         (bind ((tp (? PbTape)) (rc i64)) (pb-tape-decode (pbschema-fast schema) (pbmsgdef-name md) s (pbopts-lim-depth o) (pbopts-lim-fields o))
+           (cond
+             ((not (null tp)) (res/Ok (make-pbmsg (pbmsgdef-name md) nil nil nil rc 0 (map) (make-pbtapeseal md tp schema) (pbtape-maxd tp))))
+             ((fx= rc -99) (match (dec-loop (make-deccx schema (pbopts-lim-depth o) (pbopts-reject-unk o) (pbopts-groups o)) md s 0
+                                            (len s) 0 (pbopts-lim-fields o) (empty-msg (pbmsgdef-name md)))
+                             ((DecOk m _) (res/Ok m)) ((DecErr e) (res/Err e))))
+             (t (res/Err (code-msg rc))))))
         (t (match (dec-loop (make-deccx schema (pbopts-lim-depth o) (pbopts-reject-unk o) (pbopts-groups o)) md s 0
                             (len s) 0 (pbopts-lim-fields o) (empty-msg (pbmsgdef-name md)))
-             ((DecOk m _) (res/Ok m))
-             ((DecErr e) (res/Err e)))))))
-
+             ((DecOk m _) (res/Ok m)) ((DecErr e) (res/Err e)))))))
   ;; Decodes s as message type tn with default options.
-  (def pb-decode-msg ((schema PbSchema) (tn str) (s str)) -> (res/Result PbMsg str)
-    (pb-decode-msg-opts schema tn s (pb-default-opts)))
-
+  (def pb-decode-msg ((schema PbSchema) (tn str) (s str)) -> (res/Result PbMsg str) (pb-decode-msg-opts schema tn s (pb-default-opts)))
   ;; Merges the encoded message s into msg (proto3 merge: scalars replaced, messages merged, lists appended).
   (def pb-merge-from-bytes ((schema PbSchema) (msg PbMsg) (s str)) -> (res/Result PbMsg str)
-    (let ((md (find-msg schema (pbmsg-type msg)))
-          (o (pb-default-opts)))
+    (let ((md (find-msg schema (pbmsg-type msg))) (o (pb-default-opts)))
       (cond
         ((null md) (perr (cat "unknown message type " (clip (pbmsg-type msg)))))
         ((fx> (len s) (pbopts-lim-bytes o)) (perr "input exceeds max-bytes"))
-        (t (match (dec-loop (make-deccx schema (pbopts-lim-depth o) nil nil) md s 0 (len s) 0 (pbopts-lim-fields o) msg)
-             ((DecOk m _) (res/Ok m))
-             ((DecErr e) (res/Err e)))))))
+        (t (match (dec-loop (make-deccx schema (pbopts-lim-depth o) nil nil) md s 0 (len s) 0 (pbopts-lim-fields o) (ensure-mat msg))
+             ((DecOk m _) (res/Ok m)) ((DecErr e) (res/Err e)))))))
 
   ;; True when non-message value v is canonical for kind (range, UTF-8 and constructor checks).
   (def- val-ok? ((kind i64) (v PbVal)) -> bool
@@ -1158,10 +1128,7 @@
       ((9 12) (match v ((PbStr x) (put-len-fast sb x)) ((PbBytes x) (put-len-fast sb x)) (_ sb)))
       (else sb)))
 
-  ;; ---------------------------------------------------------------------------
-  ;; Encoding: an exact size pass (with a size tree only when cached sizes differ), one allocation and an emit pass
-  ;; ---------------------------------------------------------------------------
-
+  ;; --- Encoding: an exact size pass (with a size tree only when cached sizes differ), one allocation and an emit pass ---
   ;; Encoder context: schema, deterministic flag, depth limit, byte cap and whether sizing keeps a size tree.
   (struct EncCx (schema PbSchema) (det bool) (maxd i64) (cap i64) (tree bool))
 
@@ -1533,19 +1500,20 @@
   ;; Encodes msg (deterministic: fields by number, map entries by key; both omit implicit defaults). The cached size
   ;; rejects oversized messages (DAG bombs included) in O(1); nested sizes come from the cache unless one differs.
   (def- encode-with ((schema PbSchema) (msg PbMsg) (det bool) (o PbOpts)) -> (res/Result str str)
-    (let ((md (find-msg schema (pbmsg-type msg)))
-          (cx (make-enccx schema det (pbopts-lim-depth o) (pbopts-lim-bytes o) nil)))
+    (let ((md (find-msg schema (pbmsg-type msg))) (tp (msg-tape msg)))
       (cond
         ((null md) (perr (cat "unknown message type " (clip (pbmsg-type msg)))))
         ((fx> (msg-size msg) (pbopts-lim-bytes o)) (perr "encoded size exceeds max-bytes"))
-        (t (match (sz-msg cx md msg 0)
-             ((SzErr e) (if (equal e "")
-                          (let ((tcx (enccx-with-tree cx t)))
-                            (match (sz-msg tcx md msg 0)
-                              ((SzErr e2) (res/Err e2))
-                              ((SzOk tr) (emit-sized tcx md msg tr o))))
-                          (res/Err e)))
-             ((SzOk tr) (emit-sized cx md msg tr o)))))))
+        ((and (not (null tp)) (equal (pbmsg-type msg) (pbmsgdef-name md))
+              (plan-same? (pbtape-plan tp) (pbschema-fast schema)) (fx<= (pbtape-maxd tp) (pbopts-lim-depth o)))
+         (res/Ok (strbuf-to-str (pb-tape-emit (pbtape-src tp) (pbtape-tv tp) (pbtape-tstart tp) (pbtape-tlen tp) (strbuf-new (msg-size msg))))))
+        (t (let ((m (ensure-mat msg)) (cx (make-enccx schema det (pbopts-lim-depth o) (pbopts-lim-bytes o) nil)))
+             (match (sz-msg cx md m 0)
+               ((SzErr e) (if (equal e "")
+                            (let ((tcx (enccx-with-tree cx t)))
+                              (match (sz-msg tcx md m 0) ((SzErr e2) (res/Err e2)) ((SzOk tr) (emit-sized tcx md m tr o))))
+                            (res/Err e)))
+               ((SzOk tr) (emit-sized cx md m tr o))))))))
 
   ;; Emits msg into one buffer of its exact size (the size pass result tr) after the max-bytes check.
   (def- emit-sized ((cx EncCx) (md PbMsgDef) (msg PbMsg) (tr SzT) (o PbOpts)) -> (res/Result str str)
@@ -1568,9 +1536,7 @@
   ;; Exact encoded size of msg in O(1) (the same for both encoders; 72057594037927936 means at least that many bytes).
   (def pb-msg-size ((m PbMsg)) -> i64 (msg-size m))
 
-  ;; ---------------------------------------------------------------------------
-  ;; Message construction and access
-  ;; ---------------------------------------------------------------------------
+  ;; --- Message construction and access ---
   ;; Empty message of type tn (Err for a type the schema does not define).
   (def pb-msg-new ((schema PbSchema) (tn str)) -> (res/Result PbMsg str)
     (let ((md (find-msg schema tn)))
@@ -1578,7 +1544,7 @@
   ;; Full type name of a message.
   (def pb-msg-type ((m PbMsg)) -> str (pbmsg-type m))
   ;; Set fields as (number . value) pairs in insertion order (repeated fields as fresh PbList values).
-  (def pb-msg-fields ((m PbMsg)) -> (list (pair i64 PbVal)) (field-pairs m (live-nums m) nil))
+  (def pb-msg-fields ((m PbMsg)) -> (list (pair i64 PbVal)) (let ((m1 (ensure-mat m))) (field-pairs m1 (live-nums m1) nil)))
   ;; (number . value) pairs of the fields nums, in order.
   (def- field-pairs ((m PbMsg) (nums (list i64)) (acc (list (pair i64 PbVal)))) -> (list (pair i64 PbVal))
     (if (null nums) (reverse acc)
@@ -1614,31 +1580,71 @@
       ((fx= (pbfielddef-kind fd) 11) (PbMsgV (empty-msg (pbfielddef-type-name fd))))
       (t (kind-default (pbfielddef-kind fd)))))
 
-  ;; Field value, or its proto3 default when unset.
+  ;; Builds a pvec of PbInt directly from packed uint32 tape slice tv[i..end).
+  (def- tape-pack-pvec ((tv i64-vec) (i i64) (end i64) (acc (pvec PbVal))) -> (pvec PbVal)
+    (if (fx>= i end) acc (tape-pack-pvec tv (fx+ i 1) end (pvec-push acc (PbInt (i64-vec-ref tv i))))))
+  ;; Wraps one PMSG tape slice at idx as a zero-copy sub-tape PbMsg without copying or re-parsing bytes.
+  (def- tape-sub-msg ((sc PbSchema) (tp PbTape) (sub-md PbMsgDef) (sub-mid i64) (idx i64)) -> PbMsg
+    (let* ((tv (pbtape-tv tp)) (w0 (i64-vec-ref tv idx)) (w1 (i64-vec-ref tv (fx+ idx 1)))
+           (bsz (fxand (fxshr w0 4) 134217727)) (nxt (fxand w1 67108863)) (smd (fxshr w1 26)))
+      (make-pbmsg (pbmsgdef-name sub-md) nil nil nil bsz 0 (map)
+                  (make-pbtapeseal sub-md (make-pbtape (pbtape-src tp) tv (fx+ idx 2) nxt (pbtape-plan tp) sub-mid smd) sc) smd)))
+  ;; Collects consecutive repeated PMSG tape entries for field num into a pvec of zero-copy sub-tape PbMsgVs.
+  (def- tape-rep-msgs ((sc PbSchema) (tp PbTape) (sub-md PbMsgDef) (sub-mid i64) (num i64) (idx i64) (end i64) (acc (pvec PbVal))) -> (pvec PbVal)
+    (if (fx>= idx end) acc
+      (let* ((tv (pbtape-tv tp)) (w0 (i64-vec-ref tv idx)))
+        (if (and (fx= (fxand w0 15) 0) (fx= (fxshr w0 34) num))
+          (let ((nxt (fxand (i64-vec-ref tv (fx+ idx 1)) 67108863)))
+            (tape-rep-msgs sc tp sub-md sub-mid num nxt end (pvec-push acc (PbMsgV (tape-sub-msg sc tp sub-md sub-mid idx)))))
+          acc))))
+  ;; Reads one field directly from a PbTape at index idx (scalars, packed uint32, and singular/repeated submessages).
+  (def- tape-field-val ((sc PbSchema) (tp PbTape) (fd PbFieldDef) (idx i64)) -> (? PbVal)
+    (let* ((tv (pbtape-tv tp)) (w (i64-vec-ref tv idx)) (tk (fxand w 15)) (kind (pbfielddef-kind fd)) (lab (pbfielddef-label fd)))
+      (cond
+        ((fx= tk 0)
+         (let* ((smd (find-msg sc (pbfielddef-type-name fd))) (smid (if (null smd) -1 (map-get-or (pbfastplan-by-name (pbtape-plan tp)) (pbmsgdef-name smd) -1))))
+           (cond ((or (null smd) (fx< smid 0)) nil)
+                 ((fx= lab 2) (PbList (tape-rep-msgs sc tp smd smid (pbfielddef-num fd) idx (pbtape-tlen tp) (pvec-empty))))
+                 (t (PbMsgV (tape-sub-msg sc tp smd smid idx))))))
+        ((fx= tk 9) (if (and (fx= lab 2) (fx= kind 13)) (PbList (tape-pack-pvec tv (fx+ idx 2) (fx+ (fx+ idx 2) (i64-vec-ref tv (fx+ idx 1))) (pvec-empty))) nil))
+        ((fx= lab 2) nil)
+        ((fx= tk 1) (let ((v (fxand (fxshr w 4) 4294967295))) (case kind (8 (PbBool (not (fx= v 0)))) ((3 4) (PbLong (make-pbu64 0 v))) (else (PbInt v)))))
+        ((fx= tk 2) (let ((sv (i64-vec-ref tv (fx+ idx 1)))) (if (fx= kind 17) (PbInt sv) (PbLong (u64-of sv)))))
+        ((fx= tk 3) (let ((u (i64-vec-ref tv (fx+ idx 1)))) (PbLong (make-pbu64 (fxshr u 32) (fxand u 4294967295)))))
+        ((fx= tk 4) (let ((hi (i64-vec-ref tv (fx+ idx 1))) (lo (i64-vec-ref tv (fx+ idx 2)))) (if (or (fx= kind 5) (fx= kind 14)) (PbInt (s32 lo)) (PbLong (make-pbu64 hi lo)))))
+        ((fx= tk 5) (let ((v (fxand (fxshr w 4) 4294967295))) (case kind (2 (PbFloat v)) (15 (PbInt (s32 v))) (else (PbInt v)))))
+        ((fx= tk 6) (let ((u (make-pbu64 (fxand (fxshr w 4) 4294967295) (i64-vec-ref tv (fx+ idx 1))))) (if (fx= kind 1) (PbDouble u) (PbLong u))))
+        ((fx= tk 7) (let* ((n (fxand (fxshr w 11) 16777215)) (off (fxshr w 35)) (s (sub (pbtape-src tp) off (fx+ off n)))) (if (fx= kind 9) (PbStr s) (PbBytes s))))
+        ((fx= tk 8) (let* ((n (fxand (fxshr w 4) 134217727)) (off (i64-vec-ref tv (fx+ idx 1))) (s (sub (pbtape-src tp) off (fx+ off n)))) (if (fx= kind 9) (PbStr s) (PbBytes s))))
+        (t nil))))
+  ;; Field value, or its proto3 default when unset (O(top-level fields) directly on PbTape).
   (def pb-get ((schema PbSchema) (m PbMsg) (name str)) -> (res/Result PbVal str)
     (match (lookup-field schema m name)
-      ((res/Ok mf) (let ((sl (slot-of m (pbfielddef-num (cdr mf)))))
-                     (res/Ok (if (null sl) (field-default (cdr mf)) (slot-public sl)))))
+      ((res/Ok mf)
+       (let ((fd (cdr mf)) (tp (msg-tape m)))
+         (if (and (not (null tp)) (fx<= (pbfielddef-label fd) 2) (plan-same? (pbtape-plan tp) (pbschema-fast schema)))
+           (let ((idx (pb-tape-find-field (pbtape-tv tp) (pbtape-tstart tp) (pbtape-tlen tp) (pbfielddef-num fd))))
+             (cond
+               ((fx= idx -1) (res/Ok (field-default fd)))
+               ((fx>= idx 0) (let ((sv (tape-field-val schema tp fd idx)))
+                               (if (not (null sv)) (res/Ok sv)
+                                 (let ((sl (slot-of (ensure-mat m) (pbfielddef-num fd)))) (res/Ok (if (null sl) (field-default fd) (slot-public sl)))))))
+               (t (let ((sl (slot-of (ensure-mat m) (pbfielddef-num fd)))) (res/Ok (if (null sl) (field-default fd) (slot-public sl)))))))
+           (let ((sl (slot-of (ensure-mat m) (pbfielddef-num fd)))) (res/Ok (if (null sl) (field-default fd) (slot-public sl)))))))
       ((res/Err e) (res/Err e))))
-
-  ;; Presence: explicit fields when set, elements when there are any, other stored values when not the default (a
-  ;; value stored under another schema's shape counts, so pb-has agrees with pb-get).
+  ;; Presence: explicit fields when set, elements when there are any, other stored values when not the default.
   (def pb-has ((schema PbSchema) (m PbMsg) (name str)) -> bool
     (let ((fd (find-field schema m name)))
-      (if (null fd)
-        nil
-        (let ((sl (slot-of m (pbfielddef-num fd))))
-          (cond
-            ((null sl) nil)
-            ((fx= (pbfielddef-label fd) 1) t)
-            (t (let ((v (pbslot-val sl))) (if (null v) (fx> (pbslot-n sl) 0) (not (default-val? v))))))))))
-
+      (if (null fd) nil
+        (let ((tp (msg-tape m)))
+          (if (and (not (null tp)) (fx<= (pbfielddef-label fd) 2) (plan-same? (pbtape-plan tp) (pbschema-fast schema)))
+            (fx>= (pb-tape-find-field (pbtape-tv tp) (pbtape-tstart tp) (pbtape-tlen tp) (pbfielddef-num fd)) 0)
+            (let ((sl (slot-of (ensure-mat m) (pbfielddef-num fd))))
+              (cond ((null sl) nil) ((fx= (pbfielddef-label fd) 1) t) (t (let ((v (pbslot-val sl))) (if (null v) (fx> (pbslot-n sl) 0) (not (default-val? v))))))))))))
   ;; Canonical form of a value for kind (message type tn), or nil: 64-bit kinds accept PbInt, string and bytes interconvert.
   (def- norm-val ((kind i64) (tn str) (v PbVal)) -> (? PbVal)
     (cond
-      ((fx= kind 11) (match v
-                       ((PbMsgV m) (if (equal (pbmsg-type m) tn) v nil))
-                       (_ nil)))
+      ((fx= kind 11) (match v ((PbMsgV m) (if (equal (pbmsg-type m) tn) (PbMsgV (ensure-mat m)) nil)) (_ nil)))
       ((kind64? kind) (match v
                         ((PbLong _) v)
                         ((PbInt n) (if (and (fx< n 0) (or (fx= kind 4) (fx= kind 6))) nil (PbLong (u64-of n))))
@@ -1690,58 +1696,40 @@
   ;; Sets a field (a whole PbList for repeated and PbMapV for map fields), clearing other members of its oneof.
   (def pb-set ((schema PbSchema) (m PbMsg) (name str) (v PbVal)) -> (res/Result PbMsg str)
     (match (lookup-field schema m name)
-      ((res/Ok mf) (let* ((fd (cdr mf))
-                          (nv (norm-field fd v)))
-                     (if (null nv)
-                       (res/Err (bad-val (car mf) fd))
-                       (let* ((num (pbfielddef-num fd))
-                              (m1 (if (fx< (pbfielddef-oneof fd) 0) m (oneof-switch m (pbfielddef-oneof fd) num))))
+      ((res/Ok mf) (let* ((fd (cdr mf)) (nv (norm-field fd v)))
+                     (if (null nv) (res/Err (bad-val (car mf) fd))
+                       (let* ((num (pbfielddef-num fd)) (m0 (ensure-mat m))
+                              (m1 (if (fx< (pbfielddef-oneof fd) 0) m0 (oneof-switch m0 (pbfielddef-oneof fd) num))))
                          (res/Ok (if (fx= (pbfielddef-label fd) 2)
-                                   (let* ((pv (items-of nv))
-                                          (n (pvec-len pv))
-                                          (items (pvec-rev pv 0 n nil)))
+                                   (let* ((pv (items-of nv)) (n (pvec-len pv)) (items (pvec-rev pv 0 n nil)))
                                      (msg-store m1 num nil items n (list-c fd n (elems-c-k fd items n 0))))
                                    (msg-put m1 num nv (field-c fd nv))))))))
       ((res/Err e) (res/Err e))))
-
   ;; Clears a field.
   (def pb-clear ((schema PbSchema) (m PbMsg) (name str)) -> (res/Result PbMsg str)
-    (match (lookup-field schema m name)
-      ((res/Ok mf) (res/Ok (msg-del m (pbfielddef-num (cdr mf)))))
-      ((res/Err e) (res/Err e))))
-
+    (match (lookup-field schema m name) ((res/Ok mf) (res/Ok (msg-del (ensure-mat m) (pbfielddef-num (cdr mf))))) ((res/Err e) (res/Err e))))
   ;; Appends one element to a repeated field.
   (def pb-add ((schema PbSchema) (m PbMsg) (name str) (v PbVal)) -> (res/Result PbMsg str)
     (match (lookup-field schema m name)
-      ((res/Ok mf) (let* ((fd (cdr mf))
-                          (nv (norm-val (pbfielddef-kind fd) (pbfielddef-type-name fd) v)))
-                     (cond
-                       ((not (fx= (pbfielddef-label fd) 2)) (perr (cat "field " (clip name) " is not repeated")))
-                       ((null nv) (res/Err (bad-val (car mf) fd)))
-                       (t (res/Ok (store-val (car mf) fd m nv))))))
+      ((res/Ok mf) (let* ((fd (cdr mf)) (nv (norm-val (pbfielddef-kind fd) (pbfielddef-type-name fd) v)))
+                     (cond ((not (fx= (pbfielddef-label fd) 2)) (perr (cat "field " (clip name) " is not repeated")))
+                           ((null nv) (res/Err (bad-val (car mf) fd)))
+                           (t (res/Ok (store-val (car mf) fd (ensure-mat m) nv))))))
       ((res/Err e) (res/Err e))))
-
   ;; Inserts or replaces one entry of a map field.
   (def pb-map-put ((schema PbSchema) (m PbMsg) (name str) (k PbVal) (v PbVal)) -> (res/Result PbMsg str)
     (match (lookup-field schema m name)
-      ((res/Ok mf) (let* ((fd (cdr mf))
-                          (nk (norm-val (pbfielddef-key-kind fd) "" k))
-                          (nv (norm-val (pbfielddef-kind fd) (pbfielddef-type-name fd) v)))
-                     (cond
-                       ((not (fx= (pbfielddef-label fd) 3)) (perr (cat "field " (clip name) " is not a map")))
-                       ((or (null nk) (null nv)) (res/Err (bad-val (car mf) fd)))
-                       (t (res/Ok (store-entry fd m nk nv))))))
+      ((res/Ok mf) (let* ((fd (cdr mf)) (nk (norm-val (pbfielddef-key-kind fd) "" k)) (nv (norm-val (pbfielddef-kind fd) (pbfielddef-type-name fd) v)))
+                     (cond ((not (fx= (pbfielddef-label fd) 3)) (perr (cat "field " (clip name) " is not a map")))
+                           ((or (null nk) (null nv)) (res/Err (bad-val (car mf) fd)))
+                           (t (res/Ok (store-entry fd (ensure-mat m) nk nv))))))
       ((res/Err e) (res/Err e))))
-
   ;; Value stored under key k in a map field, or None (allocates no error text).
   (def pb-map-get ((schema PbSchema) (m PbMsg) (name str) (k PbVal)) -> (res/Option PbVal)
     (let ((fd (find-field schema m name)))
-      (if (or (null fd) (not (fx= (pbfielddef-label fd) 3)))
-        (res/None)
-        (let ((nk (norm-val (pbfielddef-key-kind fd) "" k))
-              (d (mapdata-of (slot-val m (pbfielddef-num fd)))))
-          (if (null nk)
-            (res/None)
+      (if (or (null fd) (not (fx= (pbfielddef-label fd) 3))) (res/None)
+        (let ((nk (norm-val (pbfielddef-key-kind fd) "" k)) (d (mapdata-of (slot-val (ensure-mat m) (pbfielddef-num fd)))))
+          (if (null nk) (res/None)
             (let ((i (map-get (pbmapdata-index d) (sort-key (pbfielddef-key-kind fd) nk))))
               (if (null i) (res/None) (res/Some (pbentry-val (entry-nth d i))))))))))
 
@@ -1795,10 +1783,7 @@
       ((PbDouble u) (pb-f64-from-bits u))
       (_ 0.0)))
 
-  ;; ---------------------------------------------------------------------------
-  ;; Text format
-  ;; ---------------------------------------------------------------------------
-
+  ;; --- Text format ---
   ;; Text of binary64 bits: shortest round-trip decimal, "inf", "-inf" or "nan".
   (def- double-text ((u PbU64)) -> str (double-text-limbs (pbu64-hi u) (pbu64-lo u)))
 
@@ -1950,17 +1935,15 @@
   ;; Text format of msg under opts (max-bytes caps the output, max-depth the nesting), written into one growing buffer;
   ;; a message whose binary size passes 4 x max-bytes fails at once (its text is always longer than binary size / 3.2).
   (def pb-to-text-opts ((schema PbSchema) (msg PbMsg) (o PbOpts)) -> (res/Result str str)
-    (let ((md (find-msg schema (pbmsg-type msg)))
-          (cx (make-txcx schema (pbopts-lim-depth o) (pbopts-lim-bytes o))))
+    (let ((md (find-msg schema (pbmsg-type msg))) (cx (make-txcx schema (pbopts-lim-depth o) (pbopts-lim-bytes o))))
       (cond
         ((null md) (perr (cat "unknown message type " (clip (pbmsg-type msg)))))
         ((fx> (msg-size msg) (fx* 4 (pbopts-lim-bytes o))) (perr "text output exceeds max-bytes"))
-        (t (let ((out (strbuf-to-str (tx-msg cx md msg "" 0 (strbuf-new 256)))))
+        (t (let* ((m (ensure-mat msg)) (out (strbuf-to-str (tx-msg cx md m "" 0 (strbuf-new 256)))))
              (if (fx= (len out) 1)
                (case (byte out 0)
-                 (1 (res/Err "protobuf: text output exceeds max-bytes"))
-                 (2 (res/Err (code-msg -6)))
-                 (else (res/Err (tx-sem-msg cx md msg (slots-keys (pbmsg-slots msg)) 0))))
+                 (1 (res/Err "protobuf: text output exceeds max-bytes")) (2 (res/Err (code-msg -6)))
+                 (else (res/Err (tx-sem-msg cx md m (slots-keys (pbmsg-slots m)) 0))))
                (res/Ok out)))))))
 
   ;; Protobuf text format of msg: fields by number, sorted map entries, unknown records last, 2-space indent.

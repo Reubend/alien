@@ -1,0 +1,571 @@
+;;; Shared wire helpers and compact preorder tape codec engine for MessagePack v5.
+(module msgpack_tape
+  (import result :as res)
+  (import json_scan :as scan)
+  (export MpTapeRes make-mptaperes mptaperes-tv mptaperes-tlen mptaperes-size mptaperes-items mptaperes-depth
+          mptaperes-flags
+          MpTapeCfg make-mptapecfg
+          signed int-tag int-width time-width len-head fixext cap-at
+          valid-utf8-span? valid-utf8-str?
+          cmp cmp2 cmp-bytes-at cmp-bytes-rest cmp-bytes
+          emit-len emit-int-bounded emit-str-checked emit-time emit-ext
+          decode-error tape-root-kind mp-tape-root-kind mp-tape-emit-top mp-tape-decode-raw)
+
+  ;; Decoded preorder tape summary returned by mp-tape-decode-raw before wrapping in MTape.
+  (struct MpTapeRes (tv i64-vec) (tlen i64) (size i64) (items i64) (depth i64) (flags i64))
+
+  ;; Decoder limits and policies passed into mp-tape-decode-raw.
+  (struct MpTapeCfg (bcap i64) (dcap i64) (icap i64) (utf8 bool) (unique bool))
+
+  ;; Byte-swaps a 32-bit word inline for big-endian wire stores.
+  (defmacro swap32 (x)
+    `(let ((__sw ,x))
+       (fxor (fxor (fxand (fxshr __sw 24) 255) (fxand (fxshr __sw 8) 65280))
+             (fxor (fxand (fxshl __sw 8) 16711680) (fxand (fxshl __sw 24) 4278190080)))))
+
+  ;; Appends the low 16 bits in network byte order with one inline builder store.
+  (defmacro put16 (sb x)
+    `(let ((__p16 ,x)) (strbuf-push-u16! ,sb (fxor (fxshl (fxand __p16 255) 8) (fxand (fxshr __p16 8) 255)))))
+
+  ;; Appends the low 32 bits in network byte order with one inline builder store.
+  (defmacro put32 (sb x) `(strbuf-push-u32! ,sb (swap32 ,x)))
+
+  ;; Inline SWAR UTF-8 validator for 0..8 byte spans; delegates longer spans to valid-utf8-span?.
+  (defmacro span-utf8? (s p n)
+    `(let ((__us ,s) (__up ,p) (__un ,n))
+       (cond
+         ((fx= __un 0) t)
+         ((fx<= __un 8)
+          (or (cond
+                ((fx>= __un 4) (fx= (fxand (fxor (bytes-u32-at __us __up) (bytes-u32-at __us (fx- (fx+ __up __un) 4))) 2155905152) 0))
+                ((fx= __un 2) (fx= (fxand (bytes-u16-at __us __up) 32896) 0))
+                ((fx= __un 3) (fx= (fxand (fxor (bytes-u16-at __us __up) (byte __us (fx+ __up 2))) 32896) 0))
+                (t (fx< (byte __us __up) 128)))
+              (fx= (scan/scan-utf8 __us __up (fx+ __up __un)) (fx+ __up __un))))
+         (t (valid-utf8-span? __us __up __un)))))
+
+  ;; Pushes a validated 1..8 byte fixstr inline using word stores; caller checked n in [1..8] and UTF-8/budget.
+  (defmacro push-fixstr8 (sb s n)
+    `(let ((__ps ,s) (__pn ,n))
+       (case __pn
+         (1 (strbuf-push-u16! ,sb (fxor 161 (fxshl (byte __ps 0) 8))))
+         (2 (strbuf-push-u16! (strbuf-push-byte! ,sb 162) (bytes-u16-at __ps 0)))
+         (3 (strbuf-push-u32! ,sb (fxor 163 (fxor (fxshl (bytes-u16-at __ps 0) 8) (fxshl (byte __ps 2) 24)))))
+         (4 (strbuf-push-u32! (strbuf-push-byte! ,sb 164) (bytes-u32-at __ps 0)))
+         (5 (strbuf-push-byte! (strbuf-push-u32! (strbuf-push-byte! ,sb 165) (bytes-u32-at __ps 0)) (byte __ps 4)))
+         (6 (strbuf-push-u16! (strbuf-push-u32! (strbuf-push-byte! ,sb 166) (bytes-u32-at __ps 0)) (bytes-u16-at __ps 4)))
+         (7 (strbuf-push-byte! (strbuf-push-u16! (strbuf-push-u32! (strbuf-push-byte! ,sb 167) (bytes-u32-at __ps 0)) (bytes-u16-at __ps 4)) (byte __ps 6)))
+         (else (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-byte! ,sb 168) (bytes-u32-at __ps 0)) (bytes-u32-at __ps 4))))))
+
+  ;; Sign-extends the high limb of a two's-complement word of the given width.
+  (def signed ((x i64) (mid i64)) -> i64 (if (fx< x mid) x (fx- x (fx+ mid mid))))
+
+  ;; Validates RFC 3629 UTF-8 over s[p..p+n) for spans longer than 8 bytes (using 4x u32 SWAR for 9..16 bytes).
+  (def valid-utf8-span? ((s str) (p i64) (n i64)) -> bool
+    (if (fx<= n 16)
+      (or (fx= (fxand (fxor (fxor (bytes-u32-at s p) (bytes-u32-at s (fx+ p 4)))
+                            (fxor (bytes-u32-at s (fx- (fx+ p n) 8)) (bytes-u32-at s (fx- (fx+ p n) 4)))) 2155905152) 0)
+          (fx= (scan/scan-utf8 s p (fx+ p n)) (fx+ p n)))
+      (scan/valid-utf8-range-p s p (fx+ p n))))
+
+  ;; Validates RFC 3629 UTF-8 across a whole string, using inline SWAR for short strings and SIMD for longer ones.
+  (def valid-utf8-str? ((s str)) -> bool
+    (let ((n (string-length s))) (if (fx<= n 16) (span-utf8? s 0 n) (scan/valid-utf8-p s))))
+
+  ;; Selects the smallest integer format; positive values use the unsigned family.
+  (def int-tag ((h i64) (l i64)) -> i64
+    (cond
+      ((fx= h 0) (cond ((fx< l 128) l) ((fx< l 256) 204) ((fx< l 65536) 205) (t 206)))
+      ((fx>= h 0) 207)
+      ((fx= h -1) (cond ((fx>= l 4294967264) (fxand l 255)) ((fx>= l 4294967168) 208) ((fx>= l 4294934528) 209) ((fx>= l 2147483648) 210) (t 211)))
+      (t 211)))
+
+  ;; Identifies the number of payload bytes after a minimal integer tag.
+  (def int-width ((tag i64)) -> i64
+    (cond ((or (fx= tag 204) (fx= tag 208)) 1) ((or (fx= tag 205) (fx= tag 209)) 2) ((or (fx= tag 206) (fx= tag 210)) 4) ((or (fx= tag 207) (fx= tag 211)) 8) (t 0)))
+
+  ;; Selects the shortest permitted timestamp payload.
+  (def time-width ((h i64) (ns i64)) -> i64 (cond ((and (fx= h 0) (fx= ns 0)) 4) ((and (fx>= h 0) (fx< h 4)) 8) (t 12)))
+
+  ;; Returns the size of a length field and its tag (excluding an extension type byte).
+  (def len-head ((n i64) (fixed i64) (has8 bool)) -> i64 (cond ((fx< n fixed) 1) ((and has8 (fx< n 256)) 2) ((fx< n 65536) 3) (t 5)))
+
+  ;; Selects the single-byte extension tag for the five fixed payload sizes, or 0.
+  (def fixext ((n i64)) -> i64 (cond ((fx= n 1) 212) ((fx= n 2) 213) ((fx= n 4) 214) ((fx= n 8) 215) ((fx= n 16) 216) (t 0)))
+
+  ;; Caps a nonnegative count at one past a hard limit so DAGs cannot overflow.
+  (def cap-at ((x i64) (cap i64)) -> i64 (if (fx< x cap) x cap))
+
+  ;; Orders signed or unsigned limbs without subtraction overflow.
+  (def cmp ((a i64) (b i64)) -> i64 (cond ((fx< a b) -1) ((fx> a b) 1) (t 0)))
+
+  ;; Orders two fixed-width tuples lexicographically.
+  (def cmp2 ((a i64) (b i64) (c i64) (d i64)) -> i64 (if (fx= a c) (cmp b d) (cmp a c)))
+
+  ;; Compares unequal payloads wordwise, then handles the final short suffix.
+  (def cmp-bytes-at ((a str) (b str) (i i64) (n i64)) -> i64
+    (cond
+      ((fx>= i n) (cmp (string-length a) (string-length b)))
+      ((fx<= (fx+ i 4) n) (let ((x (bytes-u32be-at a i)) (y (bytes-u32be-at b i))) (if (fx= x y) (cmp-bytes-at a b (fx+ i 4) n) (cmp x y))))
+      (t (let ((x (byte a i)) (y (byte b i))) (if (fx= x y) (cmp-bytes-at a b (fx+ i 1) n) (cmp x y))))))
+
+  ;; Finishes byte comparison after callers confirmed byte 0 matched on non-empty strings.
+  (def cmp-bytes-rest ((a str) (b str) (la i64) (lb i64)) -> i64
+    (let ((n (if (fx< la lb) la lb)))
+      (cond
+        ((fx= n 1) (cmp la lb))
+        ((fx< n 4) (cmp-bytes-at a b 1 n))
+        ((and (fx>= n 16) (fx= la lb) (equal a b)) 0)
+        (t
+         (let ((x (bytes-u32be-at a 0))
+               (y (bytes-u32be-at b 0)))
+           (cond
+             ((fx= x y) (cmp-bytes-at a b 4 n))
+             ((fx< x y) -1)
+             (t 1)))))))
+
+  ;; Compares two byte strings lexicographically with an inline first-byte and 32-bit word fast path.
+  (def cmp-bytes ((a str) (b str)) -> i64
+    (let ((la (string-length a)) (lb (string-length b)))
+      (cond ((fx= la 0) (if (fx= lb 0) 0 -1)) ((fx= lb 0) 1)
+            (t (let ((a0 (byte a 0)) (b0 (byte b 0))) (if (not (fx= a0 b0)) (if (fx< a0 b0) -1 1) (cmp-bytes-rest a b la lb)))))))
+
+  ;; Emits a length prefix from the format family's fixed and variable-width tags.
+  (def emit-len ((n i64) (fixed i64) (base i64) (tag8 i64) (tag16 i64) (tag32 i64) (sb !strbuf)) -> !strbuf
+    (cond ((fx< n fixed) (strbuf-push-byte! sb (fx+ base n)))
+          ((and (fx> tag8 0) (fx< n 256)) (strbuf-push-u16! sb (fxor tag8 (fxshl n 8))))
+          ((fx< n 65536) (put16 (strbuf-push-byte! sb tag16) n))
+          (t (put32 (strbuf-push-byte! sb tag32) n))))
+
+  ;; Emits a minimal integer in one dispatch using caller-tracked l0 and single-store 16/32-bit writes.
+  (def emit-int-bounded ((h i64) (l i64) (l0 i64) (bend i64) (sb !strbuf)) -> !strbuf
+    (cond
+      ((fx= h 0)
+       (cond ((fx< l 128) (if (fx>= l0 bend) (strbuf-clear! sb) (strbuf-push-byte! sb l)))
+             ((fx< l 256) (if (fx> (fx+ l0 2) bend) (strbuf-clear! sb) (strbuf-push-u16! sb (fxor 204 (fxshl l 8)))))
+             ((fx< l 65536) (if (fx> (fx+ l0 3) bend) (strbuf-clear! sb) (put16 (strbuf-push-byte! sb 205) l)))
+             (t (if (fx> (fx+ l0 5) bend) (strbuf-clear! sb) (put32 (strbuf-push-byte! sb 206) l)))))
+      ((fx= h -1)
+       (cond ((fx>= l 4294967264) (if (fx>= l0 bend) (strbuf-clear! sb) (strbuf-push-byte! sb (fxand l 255))))
+             ((fx>= l 4294967168) (if (fx> (fx+ l0 2) bend) (strbuf-clear! sb) (strbuf-push-u16! sb (fxor 208 (fxshl (fxand l 255) 8)))))
+             ((fx>= l 4294934528) (if (fx> (fx+ l0 3) bend) (strbuf-clear! sb) (put16 (strbuf-push-byte! sb 209) l)))
+             ((fx>= l 2147483648) (if (fx> (fx+ l0 5) bend) (strbuf-clear! sb) (put32 (strbuf-push-byte! sb 210) l)))
+             (t (if (fx> (fx+ l0 9) bend) (strbuf-clear! sb) (put32 (put32 (strbuf-push-byte! sb 211) h) l)))))
+      (t (if (fx> (fx+ l0 9) bend) (strbuf-clear! sb) (put32 (put32 (strbuf-push-byte! sb (if (fx>= h 0) 207 211)) h) l)))))
+
+  ;; Emits a UTF-8 checked string using caller-tracked l0 and inline word stores for lengths <= 8.
+  (def emit-str-checked ((s str) (utf8 bool) (l0 i64) (bend i64) (sb !strbuf)) -> !strbuf
+    (let ((n (string-length s)))
+      (cond
+        ((fx= n 0) (if (fx>= l0 bend) (strbuf-clear! sb) (strbuf-push-byte! sb 160)))
+        ((fx<= n 8) (if (or (fx> (fx+ (fx+ l0 1) n) bend) (and utf8 (not (span-utf8? s 0 n)))) (strbuf-clear! sb) (push-fixstr8 sb s n)))
+        (t (let ((cost (fx+ n (len-head n 32 t))))
+             (if (or (fx> (fx+ l0 cost) bend) (and utf8 (not (valid-utf8-str? s)))) (strbuf-clear! sb)
+               (strbuf-push-str! (emit-len n 32 160 217 218 219 sb) s)))))))
+
+  ;; Emits one of the three compact Timestamp layouts, including the reserved extension type byte.
+  (def emit-time ((h i64) (l i64) (ns i64) (sb !strbuf)) -> !strbuf
+    (case (time-width h ns)
+      (4 (put32 (put16 sb 55039) l))
+      (8 (put32 (put32 (put16 sb 55295) (fxor (fxshl ns 2) h)) l))
+      (else (put32 (put32 (put32 (strbuf-push-byte! (put16 sb 50956) 255) ns) h) l))))
+
+  ;; Emits an extension header, signed type byte, and payload.
+  (def emit-ext ((code i64) (s str) (sb !strbuf)) -> !strbuf
+    (let* ((n (string-length s)) (f (fixext n))
+           ((o1 !strbuf) (if (fx= f 0) (emit-len n 0 0 199 200 201 sb) (strbuf-push-byte! sb f))))
+      (strbuf-push-str! (strbuf-push-byte! o1 (fxand code 255)) s)))
+
+  ;; Negative offsets are error codes, never usable as positions.
+  (def decode-error ((p i64)) -> str
+    (cond ((fx= p -2) "msgpack: max-items exceeded") ((fx= p -3) "msgpack: max-depth exceeded")
+          ((fx= p -4) "msgpack: max-bytes exceeded") ((fx= p -5) "msgpack: invalid UTF-8")
+          ((fx= p -6) "msgpack: invalid Timestamp extension") ((fx= p -7) "msgpack: duplicate map key")
+          ((fx= p -8) "msgpack: reserved format byte 0xc1") (t "msgpack: truncated input")))
+
+  ;; Maps a tape root tag nibble (0..13) to its public MessagePack kind symbol.
+  (def tape-root-kind ((tag i64)) -> sym
+    (case tag
+      (0 'null) (1 'false) (2 'true) ((3 4 5) 'int) ((6 7) 'float) (8 'str) (9 'bin) (10 'array) (11 'map) (12 'ext) (13 'timestamp) (else 'invalid)))
+
+  ;; O(1) root kind and immediate structural sanity check on an MTape (rejects forged truncated roots and negative offsets).
+  (def mp-tape-root-kind ((src str) (tv i64-vec) (tlen i64) (sz i64) (kc i64) (dc i64)) -> sym
+    (if (or (fx<= tlen 0) (fx> tlen (i64-vec-len tv)) (fx<= sz 0) (fx> sz 67108865) (fx<= kc 0) (fx> kc 200001) (fx< dc 0) (fx> dc 129))
+      'invalid
+      (let* ((w (i64-vec-ref tv 0)) (k (fxand w 15)) (slen (string-length src)))
+        (case k
+          (0 (if (and (fx= w 0) (fx= tlen 1) (fx= kc 1) (fx= sz 1)) 'null 'invalid))
+          (1 (if (and (fx= w 1) (fx= tlen 1) (fx= kc 1) (fx= sz 1)) 'false 'invalid))
+          (2 (if (and (fx= w 2) (fx= tlen 1) (fx= kc 1) (fx= sz 1)) 'true 'invalid))
+          ((3 4) (if (and (fx>= (fxshr w 4) 0) (fx= tlen 1) (fx= kc 1)) 'int 'invalid))
+          (5 (if (and (fx= tlen 3) (fx= kc 1)) 'int 'invalid))
+          (6 (if (and (fx= tlen 1) (fx= kc 1) (fx= sz 5)) 'float 'invalid))
+          (7 (if (and (fx= tlen 2) (fx= kc 1) (fx= sz 9)) 'float 'invalid))
+          ((8 9) (let* ((n (fxand (fxshr w 4) 268435455)) (off (fxshr w 32)))
+                   (if (and (fx>= off 0) (fx<= (fx+ off n) slen) (fx= tlen 1) (fx= kc 1)) (if (fx= k 8) 'str 'bin) 'invalid)))
+          (10 (let ((c (fxshr w 4)))
+                (if (and (fx>= c 0) (fx<= c 200000) (fx<= c (fx- tlen 1)) (fx>= kc (fx+ c 1))
+                         (or (fx> c 0) (and (fx= tlen 1) (fx= kc 1) (fx= sz 1)))) 'array 'invalid)))
+          (11 (let ((c (fxshr w 4)))
+                (if (and (fx>= c 0) (fx<= c 100000) (fx<= (fx+ c c) (fx- tlen 1)) (fx>= kc (fx+ (fx+ c c) 1))
+                         (or (fx> c 0) (and (fx= tlen 1) (fx= kc 1) (fx= sz 1)))) 'map 'invalid)))
+          (12 (if (and (fx= tlen 2) (fx= kc 1))
+                (let* ((code (signed (fxand (fxshr w 4) 255) 128)) (n (fxshr w 12)) (off (i64-vec-ref tv 1)))
+                  (if (and (not (fx= code -1)) (fx>= n 0) (fx>= off 0) (fx<= (fx+ off n) slen)) 'ext 'invalid))
+                'invalid))
+          (13 (if (and (fx= tlen 3) (fx= kc 1))
+                (let ((ns (fxshr w 4))) (if (and (fx>= ns 0) (fx<= ns 999999999)) 'timestamp 'invalid))
+                'invalid))
+          (else 'invalid)))))
+
+  ;; Copies src[i..n) into a fresh unique !i64-vec when growing the decode tape.
+  (def- copy-i64 ((src i64-vec) (dst !i64-vec) (i i64) (n i64)) -> !i64-vec
+    (if (fx>= i n) dst (copy-i64 src (i64-vec-set dst i (i64-vec-ref src i)) (fx+ i 1) n)))
+
+  ;; Compares two byte spans s[a..a+la) and s[b..b+lb) lexicographically via 32-bit big-endian words.
+  (def- cmp-span-at ((s str) (a i64) (b i64) (i i64) (n i64) (la i64) (lb i64)) -> i64
+    (cond
+      ((fx>= i n) (cmp la lb))
+      ((fx<= (fx+ i 4) n)
+       (let ((x (bytes-u32be-at s (fx+ a i))) (y (bytes-u32be-at s (fx+ b i))))
+         (if (fx= x y) (cmp-span-at s a b (fx+ i 4) n la lb) (cmp x y))))
+      (t (let ((x (byte s (fx+ a i))) (y (byte s (fx+ b i))))
+           (if (fx= x y) (cmp-span-at s a b (fx+ i 1) n la lb) (cmp x y))))))
+
+  ;; Compares two borrowed spans in s lexicographically.
+  (def- cmp-span ((s str) (a i64) (la i64) (b i64) (lb i64)) -> i64
+    (cmp-span-at s a b 0 (if (fx< la lb) la lb) la lb))
+
+  ;; Pops closed container frames from stk and stores final (sp, curd) into stk[0..1] (O(1) Wasm32 stack).
+  (def- tape-pop-closed ((stk !i64-vec) (sp i64) (curd i64)) -> !i64-vec
+    (if (fx<= sp 6) (put (put stk 0 6) 1 0)
+      (let* ((base (fx- sp 3)) (ctrl (i64-vec-ref stk base)) (st (fxand ctrl 3)))
+        (if (or (fx= st 1) (fx= st 2))
+          (put (put (put stk base (fxor (fxand ctrl -4) 3)) 0 sp) 1 curd)
+          (let ((rem1 (fx- (fxshr ctrl 2) 1)))
+            (if (fx> rem1 0)
+              (put (put (put stk base (fxor (fxshl rem1 2) (if (fx= st 3) 2 0))) 0 sp) 1 curd)
+              (tape-pop-closed stk base (fx- curd 1))))))))
+
+  ;; Non-recursive helper emitting one cold multi-word tape node (64-bit int, ext, timestamp), clearing sb on invalid bounds.
+  (def- mp-emit-cold-one ((src str) (slen i64) (tv i64-vec) (i i64) (tlen i64) (k i64) (w i64) (l0 i64) (bend i64) (sb !strbuf)) -> !strbuf
+    (cond
+      ((fx= k 5)
+       (if (fx>= (fx+ i 2) tlen) (strbuf-clear! sb)
+         (let ((h (i64-vec-ref tv (fx+ i 1))) (l (i64-vec-ref tv (fx+ i 2))))
+           (if (and (fx>= h -2147483648) (fx<= h 4294967295) (fx>= l 0) (fx<= l 4294967295))
+             (emit-int-bounded h l l0 bend sb) (strbuf-clear! sb)))))
+      ((fx= k 12)
+       (if (fx>= (fx+ i 1) tlen) (strbuf-clear! sb)
+         (let* ((code (signed (fxand (fxshr w 4) 255) 128)) (n (fxshr w 12)) (off (i64-vec-ref tv (fx+ i 1)))
+                (end (fx+ off n)) (f (fixext n)) (cost (fx+ n (if (fx= f 0) (fx+ 1 (len-head n 0 t)) 2))))
+           (if (or (fx= code -1) (fx< n 0) (fx< off 0) (fx> end slen) (fx> (fx+ l0 cost) bend)) (strbuf-clear! sb)
+             (let (((o1 !strbuf) (if (fx= f 0) (emit-len n 0 0 199 200 201 sb) (strbuf-push-byte! sb f))))
+               (strbuf-push-slice! (strbuf-push-byte! o1 (fxand code 255)) src off end))))))
+      ((fx= k 13)
+       (if (fx>= (fx+ i 2) tlen) (strbuf-clear! sb)
+         (let ((ns (fxshr w 4)) (h (i64-vec-ref tv (fx+ i 1))) (l (i64-vec-ref tv (fx+ i 2))))
+           (if (and (fx>= ns 0) (fx<= ns 999999999) (fx>= h -2147483648) (fx<= h 2147483647) (fx>= l 0) (fx<= l 4294967295))
+             (let* ((tw (time-width h ns)) (cost (fx+ tw (if (fx= tw 12) 3 2))))
+               (if (fx> (fx+ l0 cost) bend) (strbuf-clear! sb) (emit-time h l ns sb)))
+             (strbuf-clear! sb)))))
+      (t (strbuf-clear! sb))))
+
+  ;; Compact macro advancing the tape emitter stack after one item without duplicating pop code across arms.
+  (defmacro mp-emit-done (src slen tv ni tlen nl bend flags dcap krem1 sp curd stk sb1)
+    `(let* (((__stk1 !i64-vec) (tape-pop-closed ,stk ,sp ,curd))
+            (__sp1 (i64-vec-ref __stk1 0)) (__cd1 (i64-vec-ref __stk1 1)))
+       (if (fx<= __sp1 6)
+         (if (and (fx= ,ni ,tlen) (fx= ,krem1 0) (fx= ,nl ,bend)) ,sb1 (strbuf-clear! ,sb1))
+         (mp-tape-emit ,src ,slen ,tv ,ni ,tlen ,nl ,bend ,flags ,dcap ,krem1 __sp1 __cd1 __stk1 ,sb1))))
+
+  ;; Direct self-tail-recursive validating preorder tape emitter (O(1) Wasm32 stack; verifies structure, bounds, UTF-8, and keys).
+  (def- mp-tape-emit ((src str) (slen i64) (tv i64-vec) (i i64) (tlen i64) (l0 i64) (bend i64) (flags i64)
+                      (dcap i64) (krem i64) (sp i64) (curd i64) (stk !i64-vec) (sb !strbuf)) -> !strbuf
+    (if (or (fx>= i tlen) (fx<= krem 0)) (strbuf-clear! sb)
+      (let* ((w (i64-vec-ref tv i)) (k (fxand w 15)) (k1 (fx- krem 1)))
+        (if (and (fx> sp 6) (not (fx= (fxand flags 6) 0)) (fx= (fxand (i64-vec-ref stk (fx- sp 3)) 3) 2))
+          (if (not (fx= k 8)) (strbuf-clear! sb)
+            (let* ((n (fxand (fxshr w 4) 268435455)) (off (fxshr w 32)) (end (fx+ off n))
+                   (base (fx- sp 3)) (ctrl (i64-vec-ref stk base))
+                   (po (i64-vec-ref stk (fx+ base 1))) (pl (i64-vec-ref stk (fx+ base 2))))
+              (cond
+                ((or (fx< off 0) (fx> end slen)) (strbuf-clear! sb))
+                ((and (not (fx= (fxand flags 1) 0)) (fx> n 0)
+                      (not (or (and (fx= n 2) (fx= (fxand (bytes-u16-at src off) 32896) 0)) (span-utf8? src off n)))) (strbuf-clear! sb))
+                ((and (fx>= po 0) (not (if (and (fx= pl 2) (fx= n 2)) (fx< (bytes-u16be-at src po) (bytes-u16be-at src off)) (fx< (cmp-span src po pl off n) 0))))
+                 (strbuf-clear! sb))
+                (t (let (((stk1 !i64-vec) (put (put (put stk base (fxor (fxand ctrl -4) 3)) (fx+ base 1) off) (fx+ base 2) n)))
+                     (cond
+                       ((fx= n 2) (if (fx> (fx+ l0 3) bend) (strbuf-clear! sb)
+                                    (mp-tape-emit src slen tv (fx+ i 1) tlen (fx+ l0 3) bend flags dcap k1 sp curd stk1 (strbuf-push-u16! (strbuf-push-byte! sb 162) (bytes-u16-at src off)))))
+                       ((fx< n 32) (if (fx> (fx+ l0 (fx+ n 1)) bend) (strbuf-clear! sb)
+                                     (mp-tape-emit src slen tv (fx+ i 1) tlen (fx+ l0 (fx+ n 1)) bend flags dcap k1 sp curd stk1
+                                                   (if (fx= n 0) (strbuf-push-byte! sb 160) (strbuf-push-slice! (strbuf-push-byte! sb (fx+ 160 n)) src off end)))))
+                       ((fx< n 256) (if (fx> (fx+ l0 (fx+ n 2)) bend) (strbuf-clear! sb)
+                                      (mp-tape-emit src slen tv (fx+ i 1) tlen (fx+ l0 (fx+ n 2)) bend flags dcap k1 sp curd stk1
+                                                    (strbuf-push-slice! (strbuf-push-u16! sb (fxor 217 (fxshl n 8))) src off end))))
+                       (t (let ((cost (fx+ n (len-head n 32 t))))
+                            (if (fx> (fx+ l0 cost) bend) (strbuf-clear! sb)
+                              (mp-tape-emit src slen tv (fx+ i 1) tlen (fx+ l0 cost) bend flags dcap k1 sp curd stk1 (strbuf-push-slice! (emit-len n 32 160 217 218 219 sb) src off end)))))))))))
+          (case k
+            (8 (let* ((n (fxand (fxshr w 4) 268435455)) (off (fxshr w 32)) (end (fx+ off n)))
+                 (cond
+                   ((or (fx< off 0) (fx> end slen)) (strbuf-clear! sb))
+                   ((and (not (fx= (fxand flags 1) 0)) (fx> n 0) (not (span-utf8? src off n))) (strbuf-clear! sb))
+                   ((fx< n 32) (if (fx> (fx+ l0 (fx+ n 1)) bend) (strbuf-clear! sb)
+                                 (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 (fx+ n 1)) bend flags dcap k1 sp curd stk
+                                               (if (fx= n 0) (strbuf-push-byte! sb 160) (strbuf-push-slice! (strbuf-push-byte! sb (fx+ 160 n)) src off end)))))
+                   ((fx< n 256) (if (fx> (fx+ l0 (fx+ n 2)) bend) (strbuf-clear! sb)
+                                  (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 (fx+ n 2)) bend flags dcap k1 sp curd stk
+                                                (strbuf-push-slice! (strbuf-push-u16! sb (fxor 217 (fxshl n 8))) src off end))))
+                   (t (let ((cost (fx+ n (len-head n 32 t))))
+                        (if (fx> (fx+ l0 cost) bend) (strbuf-clear! sb)
+                          (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 cost) bend flags dcap k1 sp curd stk (strbuf-push-slice! (emit-len n 32 160 217 218 219 sb) src off end))))))))
+            (9 (let* ((n (fxand (fxshr w 4) 268435455)) (off (fxshr w 32)) (end (fx+ off n)) (cost (fx+ n (len-head n 0 t))))
+                 (if (or (fx< off 0) (fx> end slen) (fx> (fx+ l0 cost) bend)) (strbuf-clear! sb)
+                   (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 cost) bend flags dcap k1 sp curd stk
+                                 (strbuf-push-slice! (if (fx< n 256) (strbuf-push-u16! sb (fxor 196 (fxshl n 8))) (emit-len n 0 0 196 197 198 sb)) src off end)))))
+            (3 (let ((v (fxshr w 4)))
+                 (cond
+                   ((fx< v 0) (strbuf-clear! sb))
+                   ((fx< v 128) (if (fx>= l0 bend) (strbuf-clear! sb) (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 1) bend flags dcap k1 sp curd stk (strbuf-push-byte! sb v))))
+                   ((fx< v 256) (if (fx> (fx+ l0 2) bend) (strbuf-clear! sb) (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 2) bend flags dcap k1 sp curd stk (strbuf-push-u16! sb (fxor 204 (fxshl v 8))))))
+                   ((fx< v 65536) (if (fx> (fx+ l0 3) bend) (strbuf-clear! sb) (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 3) bend flags dcap k1 sp curd stk (put16 (strbuf-push-byte! sb 205) v))))
+                   ((fx< v 4294967296) (if (fx> (fx+ l0 5) bend) (strbuf-clear! sb) (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 5) bend flags dcap k1 sp curd stk (put32 (strbuf-push-byte! sb 206) v))))
+                   (t (if (fx> (fx+ l0 9) bend) (strbuf-clear! sb) (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 9) bend flags dcap k1 sp curd stk (put32 (put32 (strbuf-push-byte! sb 207) (fxshr v 32)) (fxand v 4294967295))))))))
+            (4 (let ((m (fxshr w 4)))
+                 (cond
+                   ((fx< m 0) (strbuf-clear! sb))
+                   ((fx< m 32) (if (fx>= l0 bend) (strbuf-clear! sb) (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 1) bend flags dcap k1 sp curd stk (strbuf-push-byte! sb (fx- 255 m)))))
+                   ((fx< m 128) (if (fx> (fx+ l0 2) bend) (strbuf-clear! sb) (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 2) bend flags dcap k1 sp curd stk (strbuf-push-u16! sb (fxor 208 (fxshl (fx- 255 m) 8))))))
+                   ((fx< m 32768) (if (fx> (fx+ l0 3) bend) (strbuf-clear! sb) (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 3) bend flags dcap k1 sp curd stk (put16 (strbuf-push-byte! sb 209) (fx- 65535 m)))))
+                   ((fx< m 2147483648) (if (fx> (fx+ l0 5) bend) (strbuf-clear! sb) (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 5) bend flags dcap k1 sp curd stk (put32 (strbuf-push-byte! sb 210) (fx- 4294967295 m)))))
+                   (t (if (fx> (fx+ l0 9) bend) (strbuf-clear! sb) (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 9) bend flags dcap k1 sp curd stk (put32 (put32 (strbuf-push-byte! sb 211) (fx- 4294967295 (fxshr m 32))) (fx- 4294967295 (fxand m 4294967295)))))))))
+            ((10 11)
+             (let* ((c (fxshr w 4)) (is-map (fx= k 11)) (hd (if (fx< c 16) 1 (len-head c 16 nil))))
+               (cond
+                 ((or (fx< c 0) (fx> c 200000) (fx>= curd dcap) (fx> (fx+ l0 hd) bend)) (strbuf-clear! sb))
+                 ((fx= c 0) (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 1) bend flags dcap k1 sp curd stk (strbuf-push-byte! sb (if is-map 128 144))))
+                 (t (let (((sb1 !strbuf) (cond ((and is-map (fx< c 16)) (strbuf-push-byte! sb (fx+ 128 c))) (is-map (emit-len c 16 128 0 222 223 sb))
+                                               ((fx< c 16) (strbuf-push-byte! sb (fx+ 144 c))) (t (emit-len c 16 144 0 220 221 sb))))
+                          ((stk1 !i64-vec) (put (put (put stk sp (fxor (fxshl c 2) (if is-map 2 0))) (fx+ sp 1) -1) (fx+ sp 2) 0)))
+                      (mp-tape-emit src slen tv (fx+ i 1) tlen (fx+ l0 hd) bend flags dcap k1 (fx+ sp 3) (fx+ curd 1) stk1 sb1))))))
+            (7 (if (or (fx>= (fx+ i 1) tlen) (fx> (fx+ l0 9) bend)) (strbuf-clear! sb)
+                 (let ((h (fxshr w 4)) (l (i64-vec-ref tv (fx+ i 1))))
+                   (if (and (fx>= h 0) (fx<= h 4294967295) (fx>= l 0) (fx<= l 4294967295))
+                     (mp-emit-done src slen tv (fx+ i 2) tlen (fx+ l0 9) bend flags dcap k1 sp curd stk (put32 (put32 (strbuf-push-byte! sb 203) h) l)) (strbuf-clear! sb)))))
+            (2 (if (or (not (fx= w 2)) (fx>= l0 bend)) (strbuf-clear! sb) (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 1) bend flags dcap k1 sp curd stk (strbuf-push-byte! sb 195))))
+            (1 (if (or (not (fx= w 1)) (fx>= l0 bend)) (strbuf-clear! sb) (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 1) bend flags dcap k1 sp curd stk (strbuf-push-byte! sb 194))))
+            (0 (if (or (not (fx= w 0)) (fx>= l0 bend)) (strbuf-clear! sb) (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 1) bend flags dcap k1 sp curd stk (strbuf-push-byte! sb 192))))
+            (6 (let ((v (fxshr w 4)))
+                 (if (or (fx< v 0) (fx> v 4294967295) (fx> (fx+ l0 5) bend)) (strbuf-clear! sb)
+                   (mp-emit-done src slen tv (fx+ i 1) tlen (fx+ l0 5) bend flags dcap k1 sp curd stk (put32 (strbuf-push-byte! sb 202) v)))))
+            (else (let* (((sb1 !strbuf) (mp-emit-cold-one src slen tv i tlen k w l0 bend sb)) (l1 (strbuf-len sb1)))
+                    (if (fx= l1 0) sb1 (mp-emit-done src slen tv (fx+ i (if (fx= k 12) 2 3)) tlen l1 bend flags dcap k1 sp curd stk sb1)))))))))
+
+  ;; Entry wrapper allocating the fixed control stack for mp-tape-emit.
+  (def mp-tape-emit-top ((src str) (tv i64-vec) (tlen i64) (l0 i64) (bend i64) (flags i64) (dcap i64) (kc i64) (sb !strbuf)) -> !strbuf
+    (mp-tape-emit src (string-length src) tv 0 tlen l0 bend flags dcap kc 6 0 (i64-vec-make (fx+ (fx* (fx+ dcap 2) 3) 8) 0) sb))
+
+  ;; Decodes an ext/timestamp payload into stk[0..5] scratch slots for the tape decoder.
+  (def- tape-ext-cold ((s str) (limit i64) (bcap i64) (p i64) (n i64) (stk !i64-vec)) -> !i64-vec
+    (let ((start (fx+ p 1)) (end (fx+ (fx+ p 1) n)))
+      (if (fx> end limit) (put stk 0 (if (fx> n bcap) -4 -1))
+        (let ((code (signed (byte s p) 128)))
+          (if (fx= code -1)
+            (cond
+              ((fx= n 4) (put (put (put (put (put (put stk 0 end) 1 3) 2 6) 3 13) 4 0) 5 (bytes-u32be-at s start)))
+              ((or (fx= n 8) (fx= n 12))
+               (let* ((head (bytes-u32be-at s start)) (short (fx= n 8)) (ns (if short (fxshr head 2) head)))
+                 (if (fx> ns 999999999) (put stk 0 -6)
+                   (let* ((h (if short (fxand head 3) (signed (bytes-u32be-at s (fx+ start 4)) 2147483648)))
+                          (l (bytes-u32be-at s (fx+ start (fx- n 4)))) (tw (time-width h ns)))
+                     (put (put (put (put (put (put stk 0 end) 1 3) 2 (fx+ tw (if (fx= tw 12) 3 2))) 3 (fxor 13 (fxshl ns 4))) 4 h) 5 l)))))
+              (t (put stk 0 -6)))
+            (let ((sz (fx+ n (if (fx= (fixext n) 0) (fx+ 1 (len-head n 0 t)) 2))))
+              (put (put (put (put (put stk 0 end) 1 2) 2 sz) 3 (fxor 12 (fxor (fxshl (fxand code 255) 4) (fxshl n 12)))) 4 start)))))))
+
+  ;; Decodes cold non-hot tags (ext, timestamp, 64-bit ints, bin8/32, str16/32, array/map16/32, f32) into stk[0..5].
+  (def- tape-tag-cold ((s str) (limit i64) (cfg MpTapeCfg) (p i64) (tag i64) (stk !i64-vec)) -> !i64-vec
+    (let ((bcap (mptapecfg-bcap cfg)) (utf8 (mptapecfg-utf8 cfg)))
+      (case tag
+        (193 (put stk 0 -8))
+        (196 (if (fx>= p limit) (put stk 0 -1)
+               (let* ((n (byte s p)) (st (fx+ p 1)) (end (fx+ st n)))
+                 (if (fx> end limit) (put stk 0 (if (fx> n bcap) -4 -1))
+                   (put (put (put (put stk 0 end) 1 1) 2 (fx+ n 2)) 3 (fxor 9 (fxor (fxshl n 4) (fxshl st 32))))))))
+        (198 (if (fx> (fx+ p 4) limit) (put stk 0 -1)
+               (let* ((n (bytes-u32be-at s p)) (st (fx+ p 4)) (end (fx+ st n)))
+                 (if (fx> end limit) (put stk 0 (if (fx> n bcap) -4 -1))
+                   (put (put (put (put stk 0 end) 1 1) 2 (fx+ n (len-head n 0 t))) 3 (fxor 9 (fxor (fxshl n 4) (fxshl st 32))))))))
+        (199 (if (fx>= p limit) (put stk 0 -1) (tape-ext-cold s limit bcap (fx+ p 1) (byte s p) stk)))
+        (200 (if (fx> (fx+ p 2) limit) (put stk 0 -1) (tape-ext-cold s limit bcap (fx+ p 2) (bytes-u16be-at s p) stk)))
+        (201 (if (fx> (fx+ p 4) limit) (put stk 0 -1) (tape-ext-cold s limit bcap (fx+ p 4) (bytes-u32be-at s p) stk)))
+        (202 (if (fx> (fx+ p 4) limit) (put stk 0 -1) (put (put (put (put stk 0 (fx+ p 4)) 1 1) 2 5) 3 (fxor 6 (fxshl (bytes-u32be-at s p) 4)))))
+        (207 (if (fx> (fx+ p 8) limit) (put stk 0 -1)
+               (let ((h (bytes-u32be-at s p)) (l (bytes-u32be-at s (fx+ p 4))))
+                 (put (put (put (put (put (put stk 0 (fx+ p 8)) 1 3) 2 (fx+ 1 (int-width (int-tag h l)))) 3 5) 4 h) 5 l))))
+        (211 (if (fx> (fx+ p 8) limit) (put stk 0 -1)
+               (let ((h (signed (bytes-u32be-at s p) 2147483648)) (l (bytes-u32be-at s (fx+ p 4))))
+                 (put (put (put (put (put (put stk 0 (fx+ p 8)) 1 3) 2 (fx+ 1 (int-width (int-tag h l)))) 3 5) 4 h) 5 l))))
+        ((212 213 214 215 216) (tape-ext-cold s limit bcap p (fxshl 1 (fx- tag 212)) stk))
+        (218 (if (fx> (fx+ p 2) limit) (put stk 0 -1)
+               (let* ((n (bytes-u16be-at s p)) (st (fx+ p 2)) (end (fx+ st n)))
+                 (cond ((fx> end limit) (put stk 0 (if (fx> n bcap) -4 -1)))
+                       ((and utf8 (not (span-utf8? s st n))) (put stk 0 -5))
+                       (t (put (put (put (put stk 0 end) 1 1) 2 (fx+ n (len-head n 32 t))) 3 (fxor 8 (fxor (fxshl n 4) (fxshl st 32)))))))))
+        (219 (if (fx> (fx+ p 4) limit) (put stk 0 -1)
+               (let* ((n (bytes-u32be-at s p)) (st (fx+ p 4)) (end (fx+ st n)))
+                 (cond ((fx> end limit) (put stk 0 (if (fx> n bcap) -4 -1)))
+                       ((and utf8 (not (span-utf8? s st n))) (put stk 0 -5))
+                       (t (put (put (put (put stk 0 end) 1 1) 2 (fx+ n (len-head n 32 t))) 3 (fxor 8 (fxor (fxshl n 4) (fxshl st 32)))))))))
+        (220 (if (fx> (fx+ p 2) limit) (put stk 0 -1) (let ((n (bytes-u16be-at s p))) (put (put (put (put (put stk 0 (fx+ p 2)) 1 4) 2 (len-head n 16 nil)) 3 n) 4 0))))
+        (221 (if (fx> (fx+ p 4) limit) (put stk 0 -1) (let ((n (bytes-u32be-at s p))) (put (put (put (put (put stk 0 (fx+ p 4)) 1 4) 2 (len-head n 16 nil)) 3 n) 4 0))))
+        (222 (if (fx> (fx+ p 2) limit) (put stk 0 -1) (let ((n (bytes-u16be-at s p))) (put (put (put (put (put stk 0 (fx+ p 2)) 1 4) 2 (len-head n 16 nil)) 3 n) 4 1))))
+        (else (if (fx> (fx+ p 4) limit) (put stk 0 -1) (let ((n (bytes-u32be-at s p))) (put (put (put (put (put stk 0 (fx+ p 4)) 1 4) 2 (len-head n 16 nil)) 3 n) 4 1)))))))
+
+  ;; Compact macro advancing the tape decoder control stack via tape-pop-closed without duplicating pop code across arms.
+  (defmacro tape-done-item (s limit cfg p1 ti1 cap left1 sz1 sp curd maxd fl tv1 stk)
+    `(let* (((__stk1 !i64-vec) (tape-pop-closed ,stk ,sp ,curd))
+            (__sp1 (i64-vec-ref __stk1 0)) (__cd1 (i64-vec-ref __stk1 1)))
+       (if (fx<= __sp1 6)
+         (if (not (fx= ,p1 ,limit)) (res/Err "msgpack: trailing bytes")
+           (res/Ok (make-mptaperes ,tv1 ,ti1 ,sz1 (fx- (mptapecfg-icap ,cfg) ,left1) ,maxd ,fl)))
+         (mp-tape-loop ,s ,limit ,cfg ,p1 ,ti1 ,cap ,left1 ,sz1 __sp1 __cd1 ,maxd ,fl ,tv1 __stk1))))
+
+  ;; Opens a container (array or map) in the tape decoder, checking budgets and pushing a control frame when n > 0.
+  (defmacro tape-open-cont (s limit cfg p1 n is-map hsz ti cap left1 sz sp curd maxd fl tv stk)
+    `(let ((__slots (if ,is-map (fx+ ,n ,n) ,n)))
+       (cond
+         ((fx> __slots ,left1) (res/Err (decode-error -2)))
+         ((fx>= ,curd (mptapecfg-dcap ,cfg)) (res/Err (decode-error -3)))
+         ((fx> __slots (fx- ,limit ,p1)) (res/Err (decode-error -1)))
+         (t (let* ((__d1 (fx+ ,curd 1)) (__md (if (fx> __d1 ,maxd) __d1 ,maxd))
+                   ((__tv1 !i64-vec) (put ,tv ,ti (fxor (if ,is-map 11 10) (fxshl ,n 4)))))
+              (if (fx= ,n 0)
+                (tape-done-item ,s ,limit ,cfg ,p1 (fx+ ,ti 1) ,cap ,left1 (fx+ ,sz ,hsz) ,sp ,curd __md ,fl __tv1 ,stk)
+                (let (((__stk1 !i64-vec) (put (put (put ,stk ,sp (fxor (fxshl ,n 2) (if ,is-map 2 0))) (fx+ ,sp 1) -1) (fx+ ,sp 2) (if (and ,is-map (fx= ,n 2)) 1073741824 0))))
+                  (mp-tape-loop ,s ,limit ,cfg ,p1 (fx+ ,ti 1) ,cap ,left1 (fx+ ,sz ,hsz) (fx+ ,sp 3) __d1 __md ,fl __tv1 __stk1))))))))
+
+  ;; Flat O(1)-stack MessagePack preorder tape decoder (direct self-tail-recursive; returns Err "" to bail to read-one-safe).
+  (def- mp-tape-loop ((s str) (limit i64) (cfg MpTapeCfg) (p i64) (ti i64) (cap i64) (left i64) (sz i64)
+                      (sp i64) (curd i64) (maxd i64) (fl i64) (tv !i64-vec) (stk !i64-vec)) -> (res/Result MpTapeRes str)
+    (cond
+      ((fx> (fx+ ti 4) cap)
+       (let* ((ncap (fxshl cap 1)) ((tv2 !i64-vec) (copy-i64 tv (i64-vec-make ncap 0) 0 ti)))
+         (mp-tape-loop s limit cfg p ti ncap left sz sp curd maxd fl tv2 stk)))
+      ((fx>= p limit) (res/Err (decode-error -1)))
+      ((fx<= left 0) (res/Err (decode-error -2)))
+      ((and (fx> sp 6) (fx= (fxand (i64-vec-ref stk (fx- sp 3)) 3) 2))
+       (let ((tag (byte s p))
+             (base (fx- sp 3))
+             (ctrl (i64-vec-ref stk (fx- sp 3))))
+         (cond
+           ((and (fx>= tag 160) (fx< tag 192))
+            (let* ((kn (fxand tag 31)) (ks (fx+ p 1)) (ke (fx+ ks kn)))
+              (cond
+                ((fx> ke limit) (res/Err (decode-error (if (fx> kn (mptapecfg-bcap cfg)) -4 -1))))
+                ((and (fx> kn 0) (mptapecfg-utf8 cfg) (not (span-utf8? s ks kn))) (res/Err (decode-error -5)))
+                (t (let* ((po (i64-vec-ref stk (fx+ base 1))) (pl0 (i64-vec-ref stk (fx+ base 2)))
+                          (two? (not (fx= (fxand pl0 1073741824) 0))) (pl (fxand pl0 1073741823))
+                          (ord (cond ((fx= po -1) -1) ((fx< po 0) 1)
+                                     ((and (fx> pl 0) (fx> kn 0))
+                                      (let ((a0 (byte s po)) (b0 (byte s ks)))
+                                        (cond ((fx< a0 b0) -1) ((fx> a0 b0) 1) (t (cmp-span s po pl ks kn)))))
+                                     (t (cmp-span s po pl ks kn)))))
+                     (cond
+                       ((fx= ord 0) (if (mptapecfg-unique cfg) (res/Err "")
+                                      (mp-tape-loop s limit cfg ke (fx+ ti 1) cap (fx- left 1) (fx+ sz (fx+ kn 1)) sp curd maxd (fxand fl 3)
+                                                    (put tv ti (fxor 8 (fxor (fxshl kn 4) (fxshl ks 32))))
+                                                    (put (put stk base (fxor ctrl 1)) (fx+ base 1) -2))))
+                       ((fx> ord 0) (if (and (mptapecfg-unique cfg) (not two?)) (res/Err "")
+                                      (mp-tape-loop s limit cfg ke (fx+ ti 1) cap (fx- left 1) (fx+ sz (fx+ kn 1)) sp curd maxd (fxand fl 3)
+                                                    (put tv ti (fxor 8 (fxor (fxshl kn 4) (fxshl ks 32))))
+                                                    (put (put stk base (fxor ctrl 1)) (fx+ base 1) -2))))
+                       (t (mp-tape-loop s limit cfg ke (fx+ ti 1) cap (fx- left 1) (fx+ sz (fx+ kn 1)) sp curd maxd fl
+                                        (put tv ti (fxor 8 (fxor (fxshl kn 4) (fxshl ks 32))))
+                                        (put (put (put stk base (fxor ctrl 1)) (fx+ base 1) ks) (fx+ base 2) (fxor kn (if (and two? (fx= po -1)) 1073741824 0)))))))))))
+           ((mptapecfg-unique cfg) (res/Err ""))
+           (t
+            (mp-tape-loop s limit cfg p ti cap left sz sp curd maxd (fxand fl 3) tv (put (put stk base (fxor (fxand ctrl -4) 1)) (fx+ base 1) -2))))))
+      (t (let ((tag (byte s p)) (q (fx+ p 1)) (k1 (fx- left 1)))
+           (cond
+             ((fx< tag 128) (tape-done-item s limit cfg q (fx+ ti 1) cap k1 (fx+ sz 1) sp curd maxd fl (put tv ti (fxor 3 (fxshl tag 4))) stk))
+             ((fx>= tag 224) (tape-done-item s limit cfg q (fx+ ti 1) cap k1 (fx+ sz 1) sp curd maxd fl (put tv ti (fxor 4 (fxshl (fx- 255 tag) 4))) stk))
+             ((fx< tag 160) (tape-open-cont s limit cfg q (fxand tag 15) (fx< tag 144) 1 ti cap k1 sz sp curd maxd fl tv stk))
+             ((fx< tag 192)
+              (let* ((n (fxand tag 31)) (end (fx+ q n)))
+                (cond ((fx> end limit) (res/Err (decode-error (if (fx> n (mptapecfg-bcap cfg)) -4 -1))))
+                      ((and (fx> n 0) (mptapecfg-utf8 cfg) (not (span-utf8? s q n))) (res/Err (decode-error -5)))
+                      (t (tape-done-item s limit cfg end (fx+ ti 1) cap k1 (fx+ sz (fx+ n 1)) sp curd maxd fl (put tv ti (fxor 8 (fxor (fxshl n 4) (fxshl q 32)))) stk)))))
+             ((fx= tag 192) (tape-done-item s limit cfg q (fx+ ti 1) cap k1 (fx+ sz 1) sp curd maxd fl (put tv ti 0) stk))
+             ((fx= tag 194) (tape-done-item s limit cfg q (fx+ ti 1) cap k1 (fx+ sz 1) sp curd maxd fl (put tv ti 1) stk))
+             ((fx= tag 195) (tape-done-item s limit cfg q (fx+ ti 1) cap k1 (fx+ sz 1) sp curd maxd fl (put tv ti 2) stk))
+             ((fx= tag 197)
+              (if (fx> (fx+ q 2) limit) (res/Err (decode-error -1))
+                (let* ((n (bytes-u16be-at s q)) (st (fx+ q 2)) (end (fx+ st n)))
+                  (if (fx> end limit) (res/Err (decode-error (if (fx> n (mptapecfg-bcap cfg)) -4 -1)))
+                    (tape-done-item s limit cfg end (fx+ ti 1) cap k1 (fx+ sz (fx+ n (len-head n 0 t))) sp curd maxd fl
+                                    (put tv ti (fxor 9 (fxor (fxshl n 4) (fxshl st 32)))) stk)))))
+             ((fx= tag 203)
+              (if (fx> (fx+ q 8) limit) (res/Err (decode-error -1))
+                (tape-done-item s limit cfg (fx+ q 8) (fx+ ti 2) cap k1 (fx+ sz 9) sp curd maxd fl
+                                (put (put tv ti (fxor 7 (fxshl (bytes-u32be-at s q) 4))) (fx+ ti 1) (bytes-u32be-at s (fx+ q 4))) stk)))
+             ((fx= tag 204)
+              (if (fx>= q limit) (res/Err (decode-error -1))
+                (let ((b (byte s q)))
+                  (tape-done-item s limit cfg (fx+ q 1) (fx+ ti 1) cap k1 (fx+ sz (if (fx< b 128) 1 2)) sp curd maxd fl (put tv ti (fxor 3 (fxshl b 4))) stk))))
+             ((fx= tag 205)
+              (if (fx> (fx+ q 2) limit) (res/Err (decode-error -1))
+                (let ((b (bytes-u16be-at s q)))
+                  (tape-done-item s limit cfg (fx+ q 2) (fx+ ti 1) cap k1 (fx+ sz (cond ((fx< b 128) 1) ((fx< b 256) 2) (t 3))) sp curd maxd fl (put tv ti (fxor 3 (fxshl b 4))) stk))))
+             ((fx= tag 206)
+              (if (fx> (fx+ q 4) limit) (res/Err (decode-error -1))
+                (let ((b (bytes-u32be-at s q)))
+                  (tape-done-item s limit cfg (fx+ q 4) (fx+ ti 1) cap k1 (fx+ sz (fx+ 1 (int-width (int-tag 0 b)))) sp curd maxd fl (put tv ti (fxor 3 (fxshl b 4))) stk))))
+             ((fx= tag 208)
+              (if (fx>= q limit) (res/Err (decode-error -1))
+                (let ((v (signed (byte s q) 128)))
+                  (if (fx>= v 0)
+                    (tape-done-item s limit cfg (fx+ q 1) (fx+ ti 1) cap k1 (fx+ sz 1) sp curd maxd fl (put tv ti (fxor 3 (fxshl v 4))) stk)
+                    (let ((m (fx- -1 v)))
+                      (tape-done-item s limit cfg (fx+ q 1) (fx+ ti 1) cap k1 (fx+ sz (if (fx< m 32) 1 2)) sp curd maxd fl (put tv ti (fxor 4 (fxshl m 4))) stk))))))
+             ((fx= tag 209)
+              (if (fx> (fx+ q 2) limit) (res/Err (decode-error -1))
+                (let ((v (signed (bytes-u16be-at s q) 32768)))
+                  (if (fx>= v 0)
+                    (tape-done-item s limit cfg (fx+ q 2) (fx+ ti 1) cap k1 (fx+ sz (cond ((fx< v 128) 1) ((fx< v 256) 2) (t 3))) sp curd maxd fl (put tv ti (fxor 3 (fxshl v 4))) stk)
+                    (let ((m (fx- -1 v)))
+                      (tape-done-item s limit cfg (fx+ q 2) (fx+ ti 1) cap k1 (fx+ sz (cond ((fx< m 32) 1) ((fx< m 128) 2) (t 3))) sp curd maxd fl (put tv ti (fxor 4 (fxshl m 4))) stk))))))
+             ((fx= tag 210)
+              (if (fx> (fx+ q 4) limit) (res/Err (decode-error -1))
+                (let ((v (signed (bytes-u32be-at s q) 2147483648)))
+                  (if (fx>= v 0)
+                    (tape-done-item s limit cfg (fx+ q 4) (fx+ ti 1) cap k1 (fx+ sz (fx+ 1 (int-width (int-tag 0 v)))) sp curd maxd fl (put tv ti (fxor 3 (fxshl v 4))) stk)
+                    (let ((m (fx- -1 v)))
+                      (tape-done-item s limit cfg (fx+ q 4) (fx+ ti 1) cap k1 (fx+ sz (cond ((fx< m 32) 1) ((fx< m 128) 2) ((fx< m 32768) 3) (t 5))) sp curd maxd fl (put tv ti (fxor 4 (fxshl m 4))) stk))))))
+             ((fx= tag 217)
+              (if (fx>= q limit) (res/Err (decode-error -1))
+                (let* ((n (byte s q)) (st (fx+ q 1)) (end (fx+ st n)))
+                  (cond ((fx> end limit) (res/Err (decode-error (if (fx> n (mptapecfg-bcap cfg)) -4 -1))))
+                        ((and (fx> n 0) (mptapecfg-utf8 cfg) (not (span-utf8? s st n))) (res/Err (decode-error -5)))
+                        (t (tape-done-item s limit cfg end (fx+ ti 1) cap k1 (fx+ sz (fx+ n (len-head n 32 t))) sp curd maxd fl
+                                           (put tv ti (fxor 8 (fxor (fxshl n 4) (fxshl st 32)))) stk))))))
+             (t (let* (((stk1 !i64-vec) (tape-tag-cold s limit cfg q tag stk)) (np (i64-vec-ref stk1 0)))
+                  (if (fx< np 0) (res/Err (decode-error np))
+                    (let ((mode (i64-vec-ref stk1 1)) (dsz (i64-vec-ref stk1 2)) (w0 (i64-vec-ref stk1 3))
+                          (w1 (i64-vec-ref stk1 4)) (w2 (i64-vec-ref stk1 5)))
+                      (case mode
+                        (1 (tape-done-item s limit cfg np (fx+ ti 1) cap k1 (fx+ sz dsz) sp curd maxd fl (put tv ti w0) stk1))
+                        (2 (tape-done-item s limit cfg np (fx+ ti 2) cap k1 (fx+ sz dsz) sp curd maxd fl (put (put tv ti w0) (fx+ ti 1) w1) stk1))
+                        (3 (tape-done-item s limit cfg np (fx+ ti 3) cap k1 (fx+ sz dsz) sp curd maxd fl (put (put (put tv ti w0) (fx+ ti 1) w1) (fx+ ti 2) w2) stk1))
+                        (else (tape-open-cont s limit cfg np w0 (fx= w1 1) dsz ti cap k1 sz sp curd maxd fl tv stk1))))))))))))
+
+  ;; Decodes a container payload >= 256 bytes into a compact unboxed preorder tape; returns Err "" on unsorted map bail.
+  (def mp-tape-decode-raw ((s str) (n i64) (cfg MpTapeCfg)) -> (res/Result MpTapeRes str)
+    (let* ((est (fxshr n 5)) (cap (cond ((fx< est 64) 64) ((fx> est 262144) 262144) (t est)))
+           (fl0 (fxor (if (mptapecfg-utf8 cfg) 1 0) (fxor (if (mptapecfg-unique cfg) 2 0) 4)))
+           ((tv !i64-vec) (i64-vec-make cap 0))
+           ((stk !i64-vec) (i64-vec-make (fx+ (fx* (fx+ (mptapecfg-dcap cfg) 2) 3) 8) 0)))
+      (mp-tape-loop s n cfg 0 0 cap (mptapecfg-icap cfg) 0 6 0 0 fl0 tv stk))))

@@ -11,10 +11,10 @@
           pbfielddef-packed pbfielddef-type-name pbfielddef-key-kind pbfielddef-oneof
           PbMsgDef make-pbmsgdef pbmsgdef-p pbmsgdef-name pbmsgdef-fields pbmsgdef-names pbmsgdef-order
           pbmsgdef-oneofs pbmsgdef-index
-          PbSchema make-pbschema pbschema-p pbschema-msgs pbschema-enums build-schema)
+          PbSchema make-pbschema pbschema-p pbschema-msgs pbschema-enums pbschema-fast build-schema)
   (import result :as res)
-  (import protobuf_wire :only (clip perr scalar-kind packable?))
-  (import protobuf_fast :only (dense-fields))
+  (import protobuf_wire :only (clip perr scalar-kind packable? kind-wire))
+  (import protobuf_fast :only (dense-fields PbFastPlan make-pbfastplan pack-field-meta))
 
   ;; Lexical token: kind 0 identifier, 1 number, 2 string, 3 punctuation, 4 end of input; its text (a string's
   ;; contents) and its byte offset.
@@ -710,8 +710,8 @@
   (struct PbMsgDef (name str) (fields (map i64 PbFieldDef)) (names (map str i64)) (order (list i64))
     (oneofs (map i64 (list i64))) (index (vec (? PbFieldDef))))
 
-  ;; Resolved schema: message and enum definitions keyed by full name (package-qualified, no leading dot).
-  (struct PbSchema (msgs (map str PbMsgDef)) (enums (map str PbEnumDef)))
+  ;; Resolved schema: message and enum definitions keyed by full name, plus dense tape dispatch plan.
+  (struct PbSchema (msgs (map str PbMsgDef)) (enums (map str PbEnumDef)) (fast PbFastPlan))
 
   ;; Resolution returns a definition and its accumulated name lookup work, or a schema error.
   (data (Resolved a) (ResolvedOk (val a) (work i64)) (ResolvedErr (e str)))
@@ -787,6 +787,33 @@
         ((ResolvedOk md w) (build-msgs names (cdr ms) (map-put acc (pbmsgdef-name md) md) w))
         ((ResolvedErr e) (res/Err e)))))
 
+  ;; Assigns dense message IDs 0..M-1 to every message name in the schema.
+  (def- assign-mids ((ks (list str)) (i i64) (acc (map str i64))) -> (map str i64)
+    (if (null ks) acc (assign-mids (cdr ks) (fx+ i 1) (put acc (car ks) i))))
+
+  ;; Fills one dense field-metadata i64-vec for message md using preassigned submessage IDs.
+  (def- fill-fmeta ((idx (vec (? PbFieldDef))) (i i64) (n i64) (mids (map str i64)) (dst !i64-vec)) -> i64-vec
+    (if (fx>= i n) (let ((done dst)) done)
+      (let ((fd (vec-ref idx i)))
+        (if (null fd) (fill-fmeta idx (fx+ i 1) n mids dst)
+          (let* ((k (pbfielddef-kind fd)) (tn (pbfielddef-type-name fd))
+                 (tn0 (if (and (fx> (len tn) 0) (fx= (byte tn 0) 46)) (sub tn 1 (len tn)) tn))
+                 (smid (if (fx= k 11) (map-get-or mids tn0 -1) -1)))
+            (fill-fmeta idx (fx+ i 1) n mids
+                        (put dst i (pack-field-meta k (pbfielddef-label fd) (kind-wire k) (pbfielddef-packed fd) (pbfielddef-oneof fd) smid))))))))
+
+  ;; Builds the per-message fmeta table vector for PbFastPlan.
+  (def- build-fmeta-vec ((ks (list str)) (msgs (map str PbMsgDef)) (mids (map str i64)) (i i64) (dst (!vec i64-vec))) -> (vec i64-vec)
+    (if (null ks) (let ((done dst)) done)
+      (let* ((md (get msgs (car ks))) (idx (pbmsgdef-index md)) (n (len idx))
+             (fv (fill-fmeta idx 0 n mids (i64-vec-make n 0))))
+        (build-fmeta-vec (cdr ks) msgs mids (fx+ i 1) (put dst i fv)))))
+
+  ;; Builds schema-time dense dispatch tables for the fast Protobuf tape decoder.
+  (def- build-fast-plan ((msgs (map str PbMsgDef))) -> PbFastPlan
+    (let* ((ks (map-keys msgs)) (n (length ks)) (mids (assign-mids ks 0 (map))))
+      (make-pbfastplan mids (if (fx= n 0) #() (build-fmeta-vec ks msgs mids 0 (vec-make n (i64-vec-make 0 0)))))))
+
   ;; Resolves parsed declarations into a schema.
   (def build-schema ((st PState)) -> (res/Result PbSchema str)
     (match (reg-msgs (pstate-msgs st) (add-pkg-prefixes (map) (pstate-pkg st) 0))
@@ -797,4 +824,4 @@
                                  ((res/Err e) (res/Err e))
                                  ((res/Ok msgs) (match (build-enums (pstate-enums st) (map))
                                                   ((res/Err e) (res/Err e))
-                                                  ((res/Ok enums) (res/Ok (make-pbschema msgs enums))))))))))))
+                                                  ((res/Ok enums) (res/Ok (make-pbschema msgs enums (build-fast-plan msgs)))))))))))))

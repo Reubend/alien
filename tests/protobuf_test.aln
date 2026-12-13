@@ -1261,6 +1261,90 @@ message Outer { message Mid { message In { int32 x = 1; } In in = 1; } Mid mid =
 (def- flat-pb-records ((n i64) (sb !strbuf)) -> str
   (if (fx<= n 0) (strbuf-to-str sb) (flat-pb-records (fx- n 1) (strbuf-push-u16! sb 264))))
 
+;; Builds a canonical >= 256-byte Protobuf Event covering 64-bit ints, zigzag, floats, overlong packed varints, UTF-8, and nesting.
+(def- tape-pb-wire () -> str
+  (let* ((blob (rep "A" 260))
+         (hdr (cat (unhex "0a09") "telemetry" (unhex "1001")))
+         (pack (unhex "0180008001ffff07"))
+         (ev (cat (unhex "0807")
+                  (unhex "10ffffffffffffffff0f")
+                  (unhex "1d78563412")
+                  (unhex "210102030405060708")
+                  (unhex "290000000000000080")
+                  (unhex "3208") pack
+                  (unhex "3a0a") "/v2/東京"
+                  (unhex "428402") blob
+                  (unhex "4a") (bytes-byte (len hdr)) hdr
+                  (unhex "50ffffffffffffffffff01")
+                  (unhex "59000000000000f87f")))
+         (ev-canon (cat (unhex "080710ffffffffffffffff0f1d78563412210102030405060708290000000000000080320701008001ffff073a0a")
+                        "/v2/東京" (unhex "428402") blob (unhex "4a") (bytes-byte (len hdr)) hdr
+                        (unhex "50ffffffffffffffffff0159000000000000f87f"))))
+    (cat (unhex "0a") (pb/pb-encode-varint (pb/pb-u64 0 (len ev))) ev
+         (unhex "0a") (pb/pb-encode-varint (pb/pb-u64 0 (len ev-canon))) ev-canon)))
+
+;; Wraps a >= 256-byte leaf in n nested length-delimited field-1 messages for depth boundary checks.
+(def- tape-pb-nest ((w str) (n i64)) -> str
+  (if (fx<= n 0) w
+    (tape-pb-nest (cat (unhex "0a") (pb/pb-encode-varint (pb/pb-u64 0 (len w))) w) (fx- n 1))))
+
+;; Targeted regression suite exercising the >= 256-byte Protobuf tape path, boundaries, hostile streams, and cross-schema parity.
+(def- t-tape-regressions ((tl Tally)) -> Tally
+  (let* ((src "syntax = \"proto3\"; message H { string src = 1; bool ok = 2; } message E { uint32 id = 1; sint64 z = 2; fixed32 f32 = 3; fixed64 f64 = 4; double neg0 = 5; repeated uint32 pk = 6; string route = 7; bytes blob = 8; H hdr = 9; uint64 umax = 10; double nan = 11; } message B { repeated E ev = 1; }")
+         (src-unp "syntax = \"proto3\"; message H { string src = 1; bool ok = 2; } message E { uint32 id = 1; sint64 z = 2; fixed32 f32 = 3; fixed64 f64 = 4; double neg0 = 5; repeated uint32 pk = 6 [packed = false]; string route = 7; bytes blob = 8; H hdr = 9; uint64 umax = 10; double nan = 11; } message B { repeated E ev = 1; }")
+         (sc1 (match (pb/pb-schema-parse src) ((res/Ok x) x) ((res/Err e) (error e))))
+         (sc2 (match (pb/pb-schema-parse src) ((res/Ok x) x) ((res/Err e) (error e))))
+         (sc-unp (match (pb/pb-schema-parse src-unp) ((res/Ok x) x) ((res/Err e) (error e))))
+         (sc-nest (match (pb/pb-schema-parse "syntax = \"proto3\"; message N { N child = 1; bytes pad = 2; }") ((res/Ok x) x) ((res/Err e) (error e))))
+         (w (tape-pb-wire))
+         (pad-leaf (cat (unhex "128002") (rep "x" 256)))
+         (n100 (tape-pb-nest pad-leaf 100))
+         (n101 (tape-pb-nest pad-leaf 101))
+         (bad-utf8 (cat (unhex "0a87023a02c080428002") (rep "a" 256)))
+         (bad-ovf (cat (unhex "0a8f0208ffffffffffffffffff02428002") (rep "a" 256)))
+         (bad-trunc (sub w 0 (fx- (len w) 3)))
+         (sc-pk1 (match (pb/pb-schema-parse "syntax = \"proto3\"; message P { repeated uint32 pk = 1; bytes blob = 2; }") ((res/Ok x) x) ((res/Err e) (error e))))
+         (unp1-w (cat (unhex "0807128402") (rep "b" 260)))
+         (pk1-canon (cat (unhex "0a0107128402") (rep "b" 260))))
+    (->> tl
+      (ck "tape >=256B packed field with 1 unpacked element re-emits canonically packed"
+          (match (pb/pb-decode-msg sc-pk1 "P" unp1-w)
+            ((res/Ok m)
+             (and (fx= (pb/pb-msg-size m) (len pk1-canon))
+                  (match (pb/pb-encode-deterministic sc-pk1 m) ((res/Ok out) (equal out pk1-canon)) (_ nil))
+                  (match (pb/pb-decode-msg sc-pk1 "P" pk1-canon) ((res/Ok m2) (pb/pb-msg-equal? sc-pk1 m m2)) (_ nil))))
+            (_ nil)))
+      (ck "tape >=256B decode/encode roundtrip + identical separate schema + cross-schema unpacked"
+          (match (pb/pb-decode-msg sc1 "B" w)
+            ((res/Ok m)
+             (and (match (pb/pb-encode-deterministic sc1 m)
+                    ((res/Ok out1)
+                     (and (fx= (len out1) (pb/pb-msg-size m))
+                          (match (pb/pb-encode-deterministic sc2 m) ((res/Ok out2) (equal out1 out2)) (_ nil))
+                          (match (pb/pb-encode-msg sc1 m) ((res/Ok out3) (equal out1 out3)) (_ nil))
+                          (match (pb/pb-encode-deterministic sc-unp m) ((res/Ok out4) (not (equal out1 out4))) (_ nil))))
+                    (_ nil))
+                  (pb/pb-has sc1 m "ev")
+                  (fx= (length (pb/pb-msg-fields m)) 1)
+                  (null (pb/pb-msg-unknown m))
+                  (match (pb/pb-get sc1 m "ev") ((res/Ok (pb/PbList xs)) (fx= (pvec-len xs) 2)) (_ nil))
+                  (match (pb/pb-to-text sc1 m) ((res/Ok txt) (fx> (len txt) 500)) (_ nil))
+                  (match (pb/pb-clear sc1 m "ev") ((res/Ok m2) (fx= (pb/pb-msg-size m2) 0)) (_ nil))))
+            (_ nil)))
+      (ck "tape >=256B rejects truncated stream" (err? (pb/pb-decode-msg sc1 "B" bad-trunc)))
+      (ck "tape >=256B reports a malformed tag before an exhausted max-fields budget"
+          (match (pb/pb-decode-msg-opts sc-nest "N" (cat pad-leaf (unhex "0f")) (pb/pbopts-with-max-fields (pb/pb-default-opts) 1))
+            ((res/Err e) (equal e "protobuf: invalid wire type")) (_ nil)))
+      (ck "tape >=256B rejects overflowing 10th-byte varint" (err? (pb/pb-decode-msg sc1 "B" bad-ovf)))
+      (ck "tape >=256B rejects invalid UTF-8 string" (err? (pb/pb-decode-msg sc1 "B" bad-utf8)))
+      (ck "tape >=256B enforces max-fields budget"
+          (err? (pb/pb-decode-msg-opts sc1 "B" w (pb/pbopts-with-max-fields (pb/pb-default-opts) 5))))
+      (ck "tape >=256B depth-100 O(1)-stack roundtrip and depth-101 rejection"
+          (and (match (pb/pb-decode-msg sc-nest "N" n100)
+                 ((res/Ok m) (match (pb/pb-encode-deterministic sc-nest m) ((res/Ok out) (equal out n100)) (_ nil)))
+                 (_ nil))
+               (err? (pb/pb-decode-msg sc-nest "N" n101)))))))
+
 ;; Builds a d-deep nested protobuf message wire payload for field 1 (submessage) around field 2 = 7.
 (def- nest-pb-wire ((d i64) (cur str)) -> str
   (if (fx<= d 0)
@@ -1387,6 +1471,7 @@ message Outer { message Mid { message In { int32 x = 1; } In in = 1; } Mid mid =
                        (t-text s)
                        (t-review s all leaf)
                        (t-size-walk s all)
+                       (t-tape-regressions)
                        (t-wasm-o1-stack)
                        (t-trailing-unknown))))
              (if (null (tally-fails tl))
