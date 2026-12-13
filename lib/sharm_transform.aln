@@ -235,11 +235,11 @@
     (let ((sc (if (fx= m 0) 1.0 1.4142135623730951)) (d (fx+ (fx* (fx* 2 m) n) j)))
       (f64-vec-set (f64-vec-set out d (f64* sc c)) (fx+ d n) (f64* sc s))))
 
-  ;; Streams all orders m=0..mc-1 for two mirrored north nodes (a, c) into amp, reusing one 1 KB rbuf across all pairs.
-  (def- synth-pair-orders ((amp !f64-vec) (rbuf !f64-vec) (tb RecTab) (nodes f64-vec) (ab f64-vec) (n i64) (mc i64) (tt i64)
+  ;; Streams all orders m=0..mc-1 for two mirrored north nodes (a, c) into amp, returning updated amp (O(1) stack).
+  (def- synth-pair-orders ((amp !f64-vec) (rbuf !f64-vec) (tb RecTab) (ab f64-vec) (n i64) (mc i64) (tt i64)
                            (m i64) (a i64) (c i64) (x f64) (s f64) (dx f64) (p f64)
-                           (y f64) (u f64) (dy f64) (r f64)) -> f64-vec
-    (if (fx>= m mc) (synth-nodes amp rbuf tb nodes ab n mc tt (fx+ a 2))
+                           (y f64) (u f64) (dy f64) (r f64)) -> !f64-vec
+    (if (fx>= m mc) amp
       (let* ((o0 (order-offset n m)) (oo (fx- o0 m)) (nh (rectab-nh tb))
              (b (fx- (fx- n 1) a)) (d (fx- (fx- n 1) c)) (k1 (branch x m)) (k2 (branch y m)) (base (fxshl n 1))
              ((rb1 !f64-vec)
@@ -260,13 +260,13 @@
              ((amp2 !f64-vec) (amp-put (amp-put amp1 n c m (f64-vec-ref rb3 base) (f64-vec-ref rb3 (fx+ base 1)))
                                 n d m (f64-vec-ref rb3 (fx+ base 2)) (f64-vec-ref rb3 (fx+ base 3))))
              (hm (f64-vec-ref nh (fx+ n m))))
-        (synth-pair-orders amp2 rb3 tb nodes ab n mc tt (fx+ m 1) a c
+        (synth-pair-orders amp2 rb3 tb ab n mc tt (fx+ m 1) a c
           x s dx (f64* (f64* (f64* -1.0 s) p) hm) y u dy (f64* (f64* (f64* -1.0 u) r) hm)))))
 
-  ;; Streams all orders m=0..mc-1 for one north node j (mirror jj >= 0 or equator jj = -1) into amp, reusing rbuf.
-  (def- synth-one-orders ((amp !f64-vec) (rbuf !f64-vec) (tb RecTab) (nodes f64-vec) (ab f64-vec) (n i64) (mc i64) (tt i64)
-                          (m i64) (j i64) (jj i64) (x f64) (s f64) (dx f64) (p f64)) -> f64-vec
-    (if (fx>= m mc) (if (fx< jj 0) amp (synth-nodes amp rbuf tb nodes ab n mc tt (fx+ j 1)))
+  ;; Streams all orders m=0..mc-1 for one north node j (mirror jj >= 0 or equator jj = -1) into amp, returning amp (O(1) stack).
+  (def- synth-one-orders ((amp !f64-vec) (rbuf !f64-vec) (tb RecTab) (ab f64-vec) (n i64) (mc i64) (tt i64)
+                          (m i64) (j i64) (jj i64) (x f64) (s f64) (dx f64) (p f64)) -> !f64-vec
+    (if (fx>= m mc) amp
       (let* ((o0 (order-offset n m)) (oo (fx- o0 m)) (nh (rectab-nh tb)) (base (fxshl n 1))
              ((rb1 !f64-vec) (fill-row1 rbuf tb 0 n m oo x dx p))
              ((rb2 !f64-vec) (if (fx< jj 0) (synth-dot-eq rb1 ab oo tt m n 0.0 0.0)
@@ -274,29 +274,33 @@
              ((amp1 !f64-vec) (amp-put amp n j m (f64-vec-ref rb2 base) (f64-vec-ref rb2 (fx+ base 1))))
              ((amp2 !f64-vec) (if (fx< jj 0) amp1
                                 (amp-put amp1 n jj m (f64-vec-ref rb2 (fx+ base 2)) (f64-vec-ref rb2 (fx+ base 3))))))
-        (synth-one-orders amp2 rb2 tb nodes ab n mc tt (fx+ m 1) j jj x s dx
+        (synth-one-orders amp2 rb2 tb ab n mc tt (fx+ m 1) j jj x s dx
           (f64* (f64* (f64* -1.0 s) p) (f64-vec-ref nh (fx+ n m)))))))
 
-  ;; Walks north-hemisphere nodes two at a time, streaming directly into amp while reusing ONE rbuf across all pairs.
-  (def- synth-nodes ((amp !f64-vec) (rbuf !f64-vec) (tb RecTab) (nodes f64-vec) (ab f64-vec)
+  ;; Walks north-hemisphere nodes two at a time, strictly self-tail-recursive (O(1) Wasm32 stack).
+  (def- synth-nodes ((amp !f64-vec) (tb RecTab) (nodes f64-vec) (ab f64-vec)
                      (n i64) (mc i64) (tt i64) (j i64)) -> f64-vec
     (let ((jj (fx- (fx- n 1) j)))
       (cond ((fx> j jj) amp)
             ((fx= j jj)
              (let* ((x (f64-vec-ref nodes (fx* 3 j))) (s (f64-vec-ref nodes (fx+ (fx* 3 j) 1))) (a (fabs x))
                     (dx (f64/ (f64* -1.0 (f64* s s)) (f64+ 1.0 a))))
-               (synth-one-orders amp rbuf tb nodes ab n mc tt 0 j -1 a s dx 0.28209479177387814)))
+               (synth-one-orders amp (f64-vec-make (fx+ (fxshl n 1) 4) 0.0) tb ab n mc tt 0 j -1 a s dx 0.28209479177387814)))
             ((fx< (fx+ j 1) (fx- jj 1))
              (let* ((x (f64-vec-ref nodes (fx* 3 j))) (s (f64-vec-ref nodes (fx+ (fx* 3 j) 1)))
                     (y (f64-vec-ref nodes (fx* 3 (fx+ j 1)))) (u (f64-vec-ref nodes (fx+ (fx* 3 (fx+ j 1)) 1)))
                     (dx (f64/ (f64* -1.0 (f64* s s)) (f64+ 1.0 x)))
-                    (dy (f64/ (f64* -1.0 (f64* u u)) (f64+ 1.0 y))))
-               (synth-pair-orders amp rbuf tb nodes ab n mc tt 0 j (fx+ j 1)
-                 x s dx 0.28209479177387814 y u dy 0.28209479177387814)))
+                    (dy (f64/ (f64* -1.0 (f64* u u)) (f64+ 1.0 y)))
+                    ((amp1 !f64-vec)
+                     (synth-pair-orders amp (f64-vec-make (fx+ (fxshl n 1) 4) 0.0) tb ab n mc tt 0 j (fx+ j 1)
+                       x s dx 0.28209479177387814 y u dy 0.28209479177387814)))
+               (synth-nodes amp1 tb nodes ab n mc tt (fx+ j 2))))
             (t (let* ((x (f64-vec-ref nodes (fx* 3 j))) (s (f64-vec-ref nodes (fx+ (fx* 3 j) 1)))
-                      (dx (f64/ (f64* -1.0 (f64* s s)) (f64+ 1.0 x))))
-                 (synth-one-orders amp rbuf tb nodes ab n mc tt 0 j jj
-                   x s dx 0.28209479177387814))))))
+                      (dx (f64/ (f64* -1.0 (f64* s s)) (f64+ 1.0 x)))
+                      ((amp1 !f64-vec)
+                       (synth-one-orders amp (f64-vec-make (fx+ (fxshl n 1) 4) 0.0) tb ab n mc tt 0 j jj
+                         x s dx 0.28209479177387814)))
+                 (synth-nodes amp1 tb nodes ab n mc tt (fx+ j 1)))))))
 
   ;; Adds four consecutive orders to out[o+k] in exact left-to-right order (6 GPRs + 2-wide SSE2 SIMD via SLP).
   (def- synth-lane4 ((out !f64-vec) (o i64) (tr f64-vec) (base i64) (k i64) (p i64)
@@ -361,7 +365,7 @@
                 (let* ((tb (make-rec-tab n)) (tr (make-trig n p)) (mc (order-count n p))
                        (tt (fx/ (fx* n (fx+ n 1)) 2))
                        (ab (pack-a-one a n mc 0 0 0 tt (f64-vec-make (fxshl tt 1) 0.0)))
-                       (amp (synth-nodes (f64-vec-make (fx* 2 (fx* n n)) 0.0) (f64-vec-make (fx+ (fxshl n 1) 4) 0.0)
+                       (amp (synth-nodes (f64-vec-make (fx* 2 (fx* n n)) 0.0)
                               tb nodes ab n mc tt 0)))
                   (finite-result (synth-rows tr amp n p 0 (f64-vec-make (fx* n p) 0.0))))))))
          (r/Err "sharm: invalid transform degrees, grid, coefficients or budget")))))
@@ -370,57 +374,52 @@
   ;; Zero-1.12MB-lat L1-resident spherical analysis (0-box Fourier + 17 KB per-order buffer).
   ;; ---------------------------------------------------------------------------
 
-  ;; Eight Fourier sums of one latitude (cos/sin interleaved by order), writing results into acc[0..7] with 0 boxing.
-  (def- fourier4 ((v f64-vec) (tr f64-vec) (b i64) (base i64) (p i64) (k i64) (acc !f64-vec)
-                   (a0 f64) (b0 f64) (a1 f64) (b1 f64) (a2 f64) (b2 f64) (a3 f64) (b3 f64)) -> !f64-vec
-    (if (fx>= k p)
-      (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
-        (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set acc 0 a0) 1 b0) 2 a1) 3 b1) 4 a2) 5 b2) 6 a3) 7 b3)
-      (let* ((x (f64-vec-ref v (fx+ b k))) (q0 (fx+ base k)) (q1 (fx+ q0 p)) (q2 (fx+ q1 p)) (q3 (fx+ q2 p))
-             (q4 (fx+ q3 p)) (q5 (fx+ q4 p)) (q6 (fx+ q5 p)) (q7 (fx+ q6 p)))
-        (fourier4 v tr b base p (fx+ k 1) acc
-          (f64+ a0 (f64* x (f64-vec-ref tr q0))) (f64+ b0 (f64* x (f64-vec-ref tr q1)))
-          (f64+ a1 (f64* x (f64-vec-ref tr q2))) (f64+ b1 (f64* x (f64-vec-ref tr q3)))
-          (f64+ a2 (f64* x (f64-vec-ref tr q4))) (f64+ b2 (f64* x (f64-vec-ref tr q5)))
-          (f64+ a3 (f64* x (f64-vec-ref tr q6))) (f64+ b3 (f64* x (f64-vec-ref tr q7)))))))
-
-  ;; Two Fourier sums of one latitude and order, writing results into acc[0..1] with 0 boxing.
-  (def- fourier1 ((v f64-vec) (tr f64-vec) (b i64) (base i64) (p i64) (k i64) (acc !f64-vec)
-                   (a f64) (s f64)) -> !f64-vec
-    (if (fx>= k p) (f64-vec-set (f64-vec-set acc 0 a) 1 s)
-      (let ((x (f64-vec-ref v (fx+ b k))) (q0 (fx+ base k)))
-        (fourier1 v tr b base p (fx+ k 1) acc
-          (f64+ a (f64* x (f64-vec-ref tr q0))) (f64+ s (f64* x (f64-vec-ref tr (fx+ q0 p))))))))
-
   ;; Stores order m's weighted sums (sqrt 2 for m > 0) in the order-major frequency table (re, then im lanes).
   (def- fourier-put ((out !f64-vec) (n i64) (j i64) (m i64) (w f64) (c f64) (s f64)) -> !f64-vec
     (let ((w0 (if (fx= m 0) w (f64* w 1.4142135623730951))) (d (fx+ (fx* m n) j)))
       (f64-vec-set (f64-vec-set out d (f64* c w0)) (fx+ (fx* n n) d) (f64* s w0))))
 
-  ;; Projects one latitude onto orders m..mc-1, four orders per pass, reusing ONE 8-lane acc across all latitudes.
-  (def- fourier-row ((tr f64-vec) (nodes f64-vec) (v f64-vec) (n i64) (p i64) (j i64) (m i64) (mc i64) (w f64)
-                     (acc !f64-vec) (out !f64-vec)) -> f64-vec
-    (let ((b (fx* j p)) (base (fx* (fxshl m 1) p)))
-      (cond ((fx>= m mc) (fourier-pass tr nodes v n p mc (fx+ j 1) acc out))
-            ((fx<= (fx+ m 4) mc)
-             (let* (((ac1 !f64-vec) (fourier4 v tr b base p 0 acc 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0))
-                    ((o1 !f64-vec) (fourier-put (fourier-put (fourier-put (fourier-put out n j m w
-                                     (f64-vec-ref ac1 0) (f64-vec-ref ac1 1))
-                                     n j (fx+ m 1) w (f64-vec-ref ac1 2) (f64-vec-ref ac1 3))
-                                     n j (fx+ m 2) w (f64-vec-ref ac1 4) (f64-vec-ref ac1 5))
-                                     n j (fx+ m 3) w (f64-vec-ref ac1 6) (f64-vec-ref ac1 7))))
-               (fourier-row tr nodes v n p j (fx+ m 4) mc w ac1 o1)))
-            (t (let* (((ac1 !f64-vec) (fourier1 v tr b base p 0 acc 0.0 0.0))
-                      ((o1 !f64-vec) (fourier-put out n j m w (f64-vec-ref ac1 0) (f64-vec-ref ac1 1))))
-                 (fourier-row tr nodes v n p j (fx+ m 1) mc w ac1 o1))))))
+  ;; Eight Fourier sums of one latitude (cos/sin interleaved by order), writing weighted outputs directly into out.
+  (def- fourier4 ((v f64-vec) (tr f64-vec) (b i64) (base i64) (p i64) (k i64) (out !f64-vec)
+                   (n i64) (j i64) (m i64) (w f64)
+                   (a0 f64) (b0 f64) (a1 f64) (b1 f64) (a2 f64) (b2 f64) (a3 f64) (b3 f64)) -> !f64-vec
+    (if (fx>= k p)
+      (fourier-put (fourier-put (fourier-put (fourier-put out n j m w a0 b0)
+        n j (fx+ m 1) w a1 b1) n j (fx+ m 2) w a2 b2) n j (fx+ m 3) w a3 b3)
+      (let* ((x (f64-vec-ref v (fx+ b k))) (q0 (fx+ base k)) (q1 (fx+ q0 p)) (q2 (fx+ q1 p)) (q3 (fx+ q2 p))
+             (q4 (fx+ q3 p)) (q5 (fx+ q4 p)) (q6 (fx+ q5 p)) (q7 (fx+ q6 p)))
+        (fourier4 v tr b base p (fx+ k 1) out n j m w
+          (f64+ a0 (f64* x (f64-vec-ref tr q0))) (f64+ b0 (f64* x (f64-vec-ref tr q1)))
+          (f64+ a1 (f64* x (f64-vec-ref tr q2))) (f64+ b1 (f64* x (f64-vec-ref tr q3)))
+          (f64+ a2 (f64* x (f64-vec-ref tr q4))) (f64+ b2 (f64* x (f64-vec-ref tr q5)))
+          (f64+ a3 (f64* x (f64-vec-ref tr q6))) (f64+ b3 (f64* x (f64-vec-ref tr q7)))))))
 
-  ;; The weighted positive-order Fourier projections of every latitude (reuses ONE 8-lane acc buffer).
+  ;; Two Fourier sums of one latitude and order, writing weighted outputs directly into out.
+  (def- fourier1 ((v f64-vec) (tr f64-vec) (b i64) (base i64) (p i64) (k i64) (out !f64-vec)
+                   (n i64) (j i64) (m i64) (w f64) (a f64) (s f64)) -> !f64-vec
+    (if (fx>= k p) (fourier-put out n j m w a s)
+      (let ((x (f64-vec-ref v (fx+ b k))) (q0 (fx+ base k)))
+        (fourier1 v tr b base p (fx+ k 1) out n j m w
+          (f64+ a (f64* x (f64-vec-ref tr q0))) (f64+ s (f64* x (f64-vec-ref tr (fx+ q0 p))))))))
+
+  ;; Projects one latitude onto orders m..mc-1, four orders per pass, returning updated out (O(1) Wasm32 stack).
+  (def- fourier-row ((tr f64-vec) (v f64-vec) (n i64) (p i64) (j i64) (m i64) (mc i64) (w f64)
+                     (out !f64-vec)) -> !f64-vec
+    (let ((b (fx* j p)) (base (fx* (fxshl m 1) p)))
+      (cond ((fx>= m mc) out)
+            ((fx<= (fx+ m 4) mc)
+             (fourier-row tr v n p j (fx+ m 4) mc w
+               (fourier4 v tr b base p 0 out n j m w 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)))
+            (t (fourier-row tr v n p j (fx+ m 1) mc w
+                 (fourier1 v tr b base p 0 out n j m w 0.0 0.0))))))
+
+  ;; The weighted positive-order Fourier projections of every latitude (strictly self-tail, O(1) Wasm32 stack).
   (def- fourier-pass ((tr f64-vec) (nodes f64-vec) (v f64-vec) (n i64) (p i64) (mc i64) (j i64)
-                      (acc !f64-vec) (out !f64-vec)) -> f64-vec
+                      (out !f64-vec)) -> f64-vec
     (if (fx>= j n) out
-      (fourier-row tr nodes v n p j 0 mc
-        (f64* (f64/ 6.283185307179586 (f64 p)) (f64-vec-ref nodes (fx+ (fx* j 3) 2)))
-        acc out)))
+      (let* ((w (f64* (f64/ 6.283185307179586 (f64 p)) (f64-vec-ref nodes (fx+ (fx* j 3) 2))))
+             ((o1 !f64-vec) (fourier-row tr v n p j 0 mc w out)))
+        (fourier-pass tr nodes v n p mc (fx+ j 1) o1))))
 
   ;; Standard recurrence filling one order's north column into L1 buffer latm[p0 + k*h] (single-IV #505 BCE).
   (def- col-std-latm ((latm !f64-vec) (de f64-vec) (nh f64-vec) (h i64) (p0 i64) (oo i64) (n i64) (k i64)
@@ -523,70 +522,66 @@
                  ((l0 !f64-vec) (f64-vec-set latm (fx+ pdo j) (f64* (f64* (f64* -1.0 s) p) hm))))
             (fill-latm-order (fill-latm1 l0 tb h n m oo j x dx p) tb nodes h n m oo (fx+ j 1)))))))
 
-  ;; Continues two adjacent degree rows across south latitudes j=h..n-1, writing (a,b,c,e) into latm[tail..tail+3] (0 boxing).
-  (def- analyze-dot2-s ((latm !f64-vec) (fq f64-vec) (r0 i64) (r1 i64) (f i64) (z i64) (j i64) (n i64)
-                        (tail i64) (s0 f64) (s1 f64) (a f64) (b f64) (c f64) (e f64)) -> !f64-vec
-    (if (fx>= j n)
-      (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set latm tail a) (fx+ tail 1) b) (fx+ tail 2) c) (fx+ tail 3) e)
-      (let* ((jj (fx- (fx- n 1) j))
-             (u (f64* s0 (f64-vec-ref latm (fx+ r0 jj)))) (v (f64* s1 (f64-vec-ref latm (fx+ r1 jj))))
-             (fr (f64-vec-ref fq (fx+ f j))) (fi (f64-vec-ref fq (fx+ z j))))
-        (analyze-dot2-s latm fq r0 r1 f z (fx+ j 1) n tail s0 s1
-          (f64+ a (f64* u fr)) (f64+ b (f64* u fi)) (f64+ c (f64* v fr)) (f64+ e (f64* v fi))))))
-
-  ;; Integrates two adjacent degree rows of latm across north latitudes 0..h-1, then tail-calls analyze-dot2-s (0 boxing).
-  (def- analyze-dot2-n ((latm !f64-vec) (fq f64-vec) (r0 i64) (r1 i64) (f i64) (z i64) (j i64) (h i64)
-                        (n i64) (tail i64) (s0 f64) (s1 f64) (a f64) (b f64) (c f64) (e f64)) -> !f64-vec
-    (if (fx>= j h) (analyze-dot2-s latm fq r0 r1 f z h n tail s0 s1 a b c e)
-      (let ((u (f64-vec-ref latm (fx+ r0 j))) (v (f64-vec-ref latm (fx+ r1 j)))
-            (fr (f64-vec-ref fq (fx+ f j))) (fi (f64-vec-ref fq (fx+ z j))))
-        (analyze-dot2-n latm fq r0 r1 f z (fx+ j 1) h n tail s0 s1
-          (f64+ a (f64* u fr)) (f64+ b (f64* u fi)) (f64+ c (f64* v fr)) (f64+ e (f64* v fi))))))
-
-  ;; Continues one degree row across south latitudes j=h..n-1, writing (a,b) into latm[tail..tail+1] (0 boxing).
-  (def- analyze-dot1-s ((latm !f64-vec) (fq f64-vec) (r0 i64) (f i64) (z i64) (j i64) (n i64)
-                        (tail i64) (s0 f64) (a f64) (b f64)) -> !f64-vec
-    (if (fx>= j n) (f64-vec-set (f64-vec-set latm tail a) (fx+ tail 1) b)
-      (let ((u (f64* s0 (f64-vec-ref latm (fx+ r0 (fx- (fx- n 1) j))))))
-        (analyze-dot1-s latm fq r0 f z (fx+ j 1) n tail s0
-          (f64+ a (f64* u (f64-vec-ref fq (fx+ f j)))) (f64+ b (f64* u (f64-vec-ref fq (fx+ z j))))))))
-
-  ;; Integrates one degree row of latm across north latitudes 0..h-1, then tail-calls analyze-dot1-s (0 boxing).
-  (def- analyze-dot1-n ((latm !f64-vec) (fq f64-vec) (r0 i64) (f i64) (z i64) (j i64) (h i64)
-                        (n i64) (tail i64) (s0 f64) (a f64) (b f64)) -> !f64-vec
-    (if (fx>= j h) (analyze-dot1-s latm fq r0 f z h n tail s0 a b)
-      (let ((u (f64-vec-ref latm (fx+ r0 j))))
-        (analyze-dot1-n latm fq r0 f z (fx+ j 1) h n tail s0
-          (f64+ a (f64* u (f64-vec-ref fq (fx+ f j)))) (f64+ b (f64* u (f64-vec-ref fq (fx+ z j))))))))
-
   ;; Writes one coefficient pair in the public l*l+l+m layout.
   (def- put-lm ((out !f64-vec) (l i64) (m i64) (c f64) (s f64)) -> !f64-vec
     (let (((v !f64-vec) (f64-vec-set out (coeff l m) c))) (if (fx= m 0) v (f64-vec-set v (coeff l (fx- 0 m)) s))))
 
-  ;; Integrates all degrees l=m..n-1 for one order m from L1-resident latm into out, tail-calling analyze-orders.
-  (def- analyze-order-m ((latm !f64-vec) (tb RecTab) (nodes f64-vec) (fq f64-vec)
-                         (h i64) (n i64) (m i64) (o0 i64) (l i64) (row i64) (f i64) (z i64)
-                         (out !f64-vec)) -> f64-vec
-    (let ((tail (fx* (fx+ n 1) h)))
-      (cond ((fx>= l n) (analyze-orders latm tb nodes fq h n (fx+ m 1) (fx+ o0 (fx- n m)) out))
-            ((fx= (fx+ l 1) n)
-             (let* ((s0 (if (fx= (fxand (fx+ l m) 1) 1) -1.0 1.0))
-                    ((lm1 !f64-vec) (analyze-dot1-n latm fq row f z 0 h n tail s0 0.0 0.0))
-                    ((o1 !f64-vec) (put-lm out l m (f64-vec-ref lm1 tail) (f64-vec-ref lm1 (fx+ tail 1)))))
-               (analyze-orders lm1 tb nodes fq h n (fx+ m 1) (fx+ o0 (fx- n m)) o1)))
-            (t (let* ((s0 (if (fx= (fxand (fx+ l m) 1) 1) -1.0 1.0)) (s1 (f64* -1.0 s0))
-                      ((lm1 !f64-vec) (analyze-dot2-n latm fq row (fx+ row h) f z 0 h n tail s0 s1 0.0 0.0 0.0 0.0))
-                      ((o1 !f64-vec) (put-lm (put-lm out l m (f64-vec-ref lm1 tail) (f64-vec-ref lm1 (fx+ tail 1)))
-                                       (fx+ l 1) m (f64-vec-ref lm1 (fx+ tail 2)) (f64-vec-ref lm1 (fx+ tail 3)))))
-                 (analyze-order-m lm1 tb nodes fq h n m o0 (fx+ l 2) (fx+ row (fxshl h 1)) f z o1))))))
+  ;; Continues two adjacent degree rows across south latitudes j=h..n-1, storing directly into out (borrows latm, 0 boxing).
+  (def- analyze-dot2-s ((latm &f64-vec) (fq f64-vec) (r0 i64) (r1 i64) (f i64) (z i64) (j i64) (n i64)
+                        (out !f64-vec) (l i64) (m i64) (s0 f64) (s1 f64) (a f64) (b f64) (c f64) (e f64)) -> !f64-vec
+    (if (fx>= j n)
+      (put-lm (put-lm out l m a b) (fx+ l 1) m c e)
+      (let* ((jj (fx- (fx- n 1) j))
+             (u (f64* s0 (f64-vec-ref latm (fx+ r0 jj)))) (v (f64* s1 (f64-vec-ref latm (fx+ r1 jj))))
+             (fr (f64-vec-ref fq (fx+ f j))) (fi (f64-vec-ref fq (fx+ z j))))
+        (analyze-dot2-s latm fq r0 r1 f z (fx+ j 1) n out l m s0 s1
+          (f64+ a (f64* u fr)) (f64+ b (f64* u fi)) (f64+ c (f64* v fr)) (f64+ e (f64* v fi))))))
 
-  ;; Streams order by order through one 17 KB L1 latm buffer (pdiag in [n*h..(n+1)*h), 4-lane return tail at (n+1)*h).
+  ;; Integrates two adjacent degree rows of latm across north latitudes 0..h-1, then tail-calls analyze-dot2-s (borrows latm).
+  (def- analyze-dot2-n ((latm &f64-vec) (fq f64-vec) (r0 i64) (r1 i64) (f i64) (z i64) (j i64) (h i64)
+                        (n i64) (out !f64-vec) (l i64) (m i64) (s0 f64) (s1 f64) (a f64) (b f64) (c f64) (e f64)) -> !f64-vec
+    (if (fx>= j h) (analyze-dot2-s latm fq r0 r1 f z h n out l m s0 s1 a b c e)
+      (let ((u (f64-vec-ref latm (fx+ r0 j))) (v (f64-vec-ref latm (fx+ r1 j)))
+            (fr (f64-vec-ref fq (fx+ f j))) (fi (f64-vec-ref fq (fx+ z j))))
+        (analyze-dot2-n latm fq r0 r1 f z (fx+ j 1) h n out l m s0 s1
+          (f64+ a (f64* u fr)) (f64+ b (f64* u fi)) (f64+ c (f64* v fr)) (f64+ e (f64* v fi))))))
+
+  ;; Continues one degree row across south latitudes j=h..n-1, storing directly into out (borrows latm, 0 boxing).
+  (def- analyze-dot1-s ((latm &f64-vec) (fq f64-vec) (r0 i64) (f i64) (z i64) (j i64) (n i64)
+                        (out !f64-vec) (l i64) (m i64) (s0 f64) (a f64) (b f64)) -> !f64-vec
+    (if (fx>= j n) (put-lm out l m a b)
+      (let ((u (f64* s0 (f64-vec-ref latm (fx+ r0 (fx- (fx- n 1) j))))))
+        (analyze-dot1-s latm fq r0 f z (fx+ j 1) n out l m s0
+          (f64+ a (f64* u (f64-vec-ref fq (fx+ f j)))) (f64+ b (f64* u (f64-vec-ref fq (fx+ z j))))))))
+
+  ;; Integrates one degree row of latm across north latitudes 0..h-1, then tail-calls analyze-dot1-s (borrows latm).
+  (def- analyze-dot1-n ((latm &f64-vec) (fq f64-vec) (r0 i64) (f i64) (z i64) (j i64) (h i64)
+                        (n i64) (out !f64-vec) (l i64) (m i64) (s0 f64) (a f64) (b f64)) -> !f64-vec
+    (if (fx>= j h) (analyze-dot1-s latm fq r0 f z h n out l m s0 a b)
+      (let ((u (f64-vec-ref latm (fx+ r0 j))))
+        (analyze-dot1-n latm fq r0 f z (fx+ j 1) h n out l m s0
+          (f64+ a (f64* u (f64-vec-ref fq (fx+ f j)))) (f64+ b (f64* u (f64-vec-ref fq (fx+ z j))))))))
+
+  ;; Integrates all degrees l=m..n-1 for one order m from borrowed L1-resident latm into out, returning out (O(1) stack).
+  (def- analyze-order-m ((latm &f64-vec) (fq f64-vec)
+                         (h i64) (n i64) (m i64) (l i64) (row i64) (f i64) (z i64)
+                         (out !f64-vec)) -> !f64-vec
+    (cond ((fx>= l n) out)
+          ((fx= (fx+ l 1) n)
+           (let ((s0 (if (fx= (fxand (fx+ l m) 1) 1) -1.0 1.0)))
+             (analyze-dot1-n latm fq row f z 0 h n out l m s0 0.0 0.0)))
+          (t (let* ((s0 (if (fx= (fxand (fx+ l m) 1) 1) -1.0 1.0)) (s1 (f64* -1.0 s0))
+                    ((o1 !f64-vec) (analyze-dot2-n latm fq row (fx+ row h) f z 0 h n out l m s0 s1 0.0 0.0 0.0 0.0)))
+               (analyze-order-m latm fq h n m (fx+ l 2) (fx+ row (fxshl h 1)) f z o1)))))
+
+  ;; Streams order by order through one 17 KB L1 latm buffer (strictly self-tail-recursive, O(1) Wasm32 stack).
   (def- analyze-orders ((latm !f64-vec) (tb RecTab) (nodes f64-vec) (fq f64-vec)
                         (h i64) (n i64) (m i64) (o0 i64) (out !f64-vec)) -> f64-vec
     (if (fx>= m n) out
       (let* (((lm1 !f64-vec) (fill-latm-order latm tb nodes h n m (fx- o0 m) 0))
-             (f (fx* m n)) (z (fx+ (fx* n n) f)))
-        (analyze-order-m lm1 tb nodes fq h n m o0 m 0 f z out))))
+             (f (fx* m n)) (z (fx+ (fx* n n) f))
+             ((o1 !f64-vec) (analyze-order-m lm1 fq h n m m 0 f z out)))
+        (analyze-orders lm1 tb nodes fq h n (fx+ m 1) (fx+ o0 (fx- n m)) o1))))
 
   ;; Analyzes real samples in latitude-major order, with longitude j at 2*pi*j/p.
   (def (sharm-analyze a) ((l int) (p int) (samples f64-vec) (lim a)) -> (r/Result f64-vec str)
@@ -602,9 +597,9 @@
               (if (not (nodes-ok? nodes 0 n)) (r/Err "sharm: invalid latitude")
                 (let* ((tb (make-rec-tab n)) (tr (make-trig n p)) (mc (order-count n p))
                        (h (fxshr (fx+ n 1) 1))
-                       (freq (fourier-pass tr nodes samples n p mc 0 (f64-vec-make 8 0.0)
+                       (freq (fourier-pass tr nodes samples n p mc 0
                                (f64-vec-make (fx* 2 (fx* n n)) 0.0)))
-                       ((latm !f64-vec) (init-pdiag (f64-vec-make (fx+ (fx* (fx+ n 1) h) 4) 0.0) (fx* n h) 0 h)))
+                       ((latm !f64-vec) (init-pdiag (f64-vec-make (fx* (fx+ n 1) h) 0.0) (fx* n h) 0 h)))
                   (finite-result
                     (analyze-orders latm tb nodes freq h n 0 0 (f64-vec-make (fx* n n) 0.0))))))))
          (r/Err "sharm: invalid transform degrees, grid, samples or budget")))))

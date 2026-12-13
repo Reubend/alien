@@ -92,18 +92,36 @@
            ((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 5 0.0) 0 r0) 1 r1) 2 r2)))
       (f64-vec-set (f64-vec-set o0 3 r3) 4 r4)))
 
-  ;; Computes A*B in prevalidated rectangular workspaces (unit-stride fast paths for cols == 1 and 5x5*5x1).
-  (def mm ((a f64-vec) (b f64-vec) (rows i64) (inner i64) (cols i64)) -> f64-vec
+  ;; Overflow-free non-negative product returning -1 when negative or exceeding the packed vector cap (33,554,432).
+  (def- checked-mul ((a i64) (b i64)) -> i64
     (cond
-      ((and (fx= cols 1) (fx= rows 5) (fx= inner 5)) (mv-5 a b))
-      ((fx= cols 1) (mv-loop a b inner 0 0 rows (f64-vec-make rows 0.0)))
-      (t (let ((total (fx* rows cols)))
-           (mm-loop a b inner cols 0 0 0 total (f64-vec-make total 0.0))))))
+      ((or (fx< a 0) (fx< b 0)) -1)
+      ((or (fx= a 0) (fx= b 0)) 0)
+      ((fx> a (fx/ 33554432 b)) -1)
+      (t (fx* a b))))
 
-  ;; Computes A*B^T, with B stored in its original row-major shape.
+  ;; Computes A*B in validated rectangular workspaces (guards 61-bit wraparound; unit-stride fast paths for cols == 1 and 5x5*5x1).
+  (def mm ((a f64-vec) (b f64-vec) (rows i64) (inner i64) (cols i64)) -> f64-vec
+    (let ((ab (checked-mul rows inner))
+          (bc (checked-mul inner cols))
+          (total (checked-mul rows cols)))
+      (cond
+        ((or (fx<= total 0) (fx< ab 0) (fx< bc 0)
+             (not (fx= (f64-vec-len a) ab)) (not (fx= (f64-vec-len b) bc)))
+         (f64-vec-make 0 0.0))
+        ((and (fx= cols 1) (fx= rows 5) (fx= inner 5)) (mv-5 a b))
+        ((fx= cols 1) (mv-loop a b inner 0 0 rows (f64-vec-make rows 0.0)))
+        (t (mm-loop a b inner cols 0 0 0 total (f64-vec-make total 0.0))))))
+
+  ;; Computes A*B^T, with B stored in its original row-major shape (guards 61-bit wraparound).
   (def mt ((a f64-vec) (b f64-vec) (rows i64) (inner i64) (cols i64)) -> f64-vec
-    (let ((total (fx* rows cols)))
-      (mt-loop a b inner cols 0 0 0 0 total (f64-vec-make total 0.0))))
+    (let ((ab (checked-mul rows inner))
+          (bc (checked-mul cols inner))
+          (total (checked-mul rows cols)))
+      (if (or (fx<= total 0) (fx< ab 0) (fx< bc 0)
+              (not (fx= (f64-vec-len a) ab)) (not (fx= (f64-vec-len b) bc)))
+        (f64-vec-make 0 0.0)
+        (mt-loop a b inner cols 0 0 0 0 total (f64-vec-make total 0.0)))))
 
   ;; Adds two equal-length vectors in a canonical loop for -O2 bounds-check elision.
   (def- add-loop ((a f64-vec) (b f64-vec) (i i64) (n i64) (out !f64-vec)) -> f64-vec
@@ -136,10 +154,12 @@
     (if (fx>= i nn) out
       (eye-diag-loop a (fx+ i step) step nn (f64-vec-set out i (f64- 1.0 (f64-vec-ref a i))))))
 
-  ;; Forms the square correction operator for the covariance congruence.
+  ;; Forms the square correction operator for the covariance congruence (guards 61-bit n*n wraparound).
   (def eye-minus ((a f64-vec) (n i64)) -> f64-vec
-    (let ((nn (fx* n n)))
-      (eye-diag-loop a 0 (fx+ n 1) nn (eye-neg-loop a 0 nn (f64-vec-make nn 0.0)))))
+    (let ((nn (checked-mul n n)))
+      (if (or (fx<= nn 0) (not (fx= (f64-vec-len a) nn)))
+        (f64-vec-make 0 0.0)
+        (eye-diag-loop a 0 (fx+ n 1) nn (eye-neg-loop a 0 nn (f64-vec-make nn 0.0))))))
 
   ;; Mirrors each averaged off-diagonal exactly, without overflow from x+y.
   (def- sym-loop ((a f64-vec) (n i64) (i i64) (ir i64) (j i64) (jr i64) (out !f64-vec)) -> f64-vec
@@ -154,8 +174,12 @@
               (v (if (f64= x y) x (f64+ (f64* 0.5 x) (f64* 0.5 y)))))
          (sym-loop a n i ir (fx+ j 1) (fx+ jr n) (f64-vec-set (f64-vec-set out k v) l v))))))
 
-  ;; Eliminates the antisymmetric part due to floating-point arithmetic.
-  (def symmetrize ((a f64-vec) (n i64)) -> f64-vec (sym-loop a n 0 0 0 0 (f64-vec-make (fx* n n) 0.0)))
+  ;; Eliminates the antisymmetric part due to floating-point arithmetic (guards 61-bit n*n wraparound).
+  (def symmetrize ((a f64-vec) (n i64)) -> f64-vec
+    (let ((nn (checked-mul n n)))
+      (if (or (fx<= nn 0) (not (fx= (f64-vec-len a) nn)))
+        (f64-vec-make 0 0.0)
+        (sym-loop a n 0 0 0 0 (f64-vec-make nn 0.0)))))
 
   ;; Checks actual covariance symmetry, not just its factorized triangle.
   (def- symmetric-loop ((a f64-vec) (n i64) (i i64) (ir i64) (j i64) (jr i64)) -> bool
@@ -202,9 +226,12 @@
         ((fx= i j) (factor a n strict (fx+ i 1) (fx+ ir n) 0 0 (f64-vec-set l (fx+ ir j) v)))
         (t (factor a n strict i ir (fx+ j 1) (fx+ jr n) (f64-vec-set l (fx+ ir j) v))))))
 
-  ;; Factors a validated symmetric, positive-order matrix, using length zero as a numerical failure sentinel.
+  ;; Factors a validated symmetric, positive-order matrix, using length zero as a failure sentinel (guards 61-bit n*n wraparound).
   (def chol ((a f64-vec) (n i64) (strict bool)) -> f64-vec
-    (factor a n strict 0 0 0 0 (f64-vec-make (fx* n n) 0.0)))
+    (let ((nn (checked-mul n n)))
+      (if (or (fx<= nn 0) (not (fx= (f64-vec-len a) nn)))
+        (f64-vec-make 0 0.0)
+        (factor a n strict 0 0 0 0 (f64-vec-make nn 0.0)))))
 
   ;; Checks the sentinel before any triangular solve reads the factor.
   (def chol-ok? ((l f64-vec)) -> bool (fx> (f64-vec-len l) 0))
@@ -243,10 +270,14 @@
              ((o2 !f64-vec) (solve-bwd l n r last last-r last last-r o1)))
         (solve-rows b l n (fx+ r n) total last last-r o2))))
 
-  ;; Right-solves X S=B with the supplied strictly positive Cholesky factor of S.
+  ;; Right-solves X S=B with the supplied strictly positive Cholesky factor of S (guards 61-bit n*n wraparound).
   (def right-solve ((b f64-vec) (l f64-vec) (n i64)) -> f64-vec
-    (let* ((total (f64-vec-len b)) (last (fx- n 1)) (last-r (fx* last n)))
-      (solve-rows b l n 0 total last last-r (f64-vec-make total 0.0))))
+    (let ((nn (checked-mul n n))
+          (total (f64-vec-len b)))
+      (if (or (fx<= nn 0) (not (fx= (f64-vec-len l) nn)) (fx= total 0) (not (fx= (fxmod total n) 0)))
+        (f64-vec-make 0 0.0)
+        (let* ((last (fx- n 1)) (last-r (fx* last n)))
+          (solve-rows b l n 0 total last last-r (f64-vec-make total 0.0))))))
 
   ;; Adds one log diagonal at a time instead of forming a potentially overflowing determinant.
   (def- logs ((l f64-vec) (step i64) (i i64) (lim i64) (acc f64)) -> f64

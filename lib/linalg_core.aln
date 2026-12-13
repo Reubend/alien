@@ -38,16 +38,21 @@
       ((f64= x 0.0) 0.0)
       (t x)))
 
-  ;; Overflow- and underflow-safe sqrt(a^2 + b^2) for finite f64 inputs.
+  ;; Overflow- and underflow-safe sqrt(a^2 + b^2) honoring IEEE-754 infinities (+Inf even with NaN) and NaN.
   (def f64-hypot ((a f64) (b f64)) -> f64
-    (let* ((aa (f64-abs a))
-           (bb (f64-abs b))
-           (hi (if (f64> aa bb) aa bb))
-           (lo (if (f64> aa bb) bb aa)))
-      (if (f64= hi 0.0)
-        0.0
-        (let ((r (f64/ lo hi)))
-          (f64* hi (f64sqrt (f64+ 1.0 (f64* r r))))))))
+    (let ((aa (f64-abs a))
+          (bb (f64-abs b))
+          (inf (f64/ 1.0 0.0)))
+      (cond
+        ((or (f64= aa inf) (f64= bb inf)) inf)
+        ((or (not (f64= aa aa)) (not (f64= bb bb))) (f64/ 0.0 0.0))
+        (t
+         (let ((hi (if (f64> aa bb) aa bb))
+               (lo (if (f64> aa bb) bb aa)))
+           (if (f64= hi 0.0)
+             0.0
+             (let ((r (f64/ lo hi)))
+               (f64* hi (f64sqrt (f64+ 1.0 (f64* r r)))))))))))
 
   ;; Returns |mag| with the sign of sgn (+ for sgn >= 0.0, - for sgn < 0.0).
   (def f64-copysign ((mag f64) (sgn f64)) -> f64
@@ -322,10 +327,12 @@
               (c1 (if (fx< (fx+ c0 32) n) (fx+ c0 32) n)))
          (transpose-blocked src (transpose-tile src dst m n r0 r1 c0 c1) m n r0 (fx+ c0 32))))))
 
-  ;; Returns a cache-blocked flat transpose of an m x n row-major buffer (n x m) without re-validating.
+  ;; Returns a cache-blocked flat transpose of an m x n row-major buffer (n x m); guards 61-bit m*n wraparound.
   (def transpose-flat ((src f64-vec) (m i64) (n i64)) -> f64-vec
-    (let ((tot (fx* m n)))
-      (if (fx= tot 0) (f64-vec-make 0 0.0) (transpose-blocked src (f64-vec-make tot 0.0) m n 0 0))))
+    (let ((tot (checked-mul-max m n (mat-max-elems))))
+      (if (or (fx<= tot 0) (not (fx= (f64-vec-len src) tot)))
+        (f64-vec-make 0 0.0)
+        (transpose-blocked src (f64-vec-make tot 0.0) m n 0 0))))
 
   ;; Returns the transpose A^T of an m x n matrix using 32 x 32 cache tiling.
   (def mat-transpose ((a Matrix)) -> (res/Result Matrix str)
@@ -478,15 +485,24 @@
         (vec)
         (pack-rows-loop (matrix-data a) (vec-make m (empty-f64v)) 0 m n))))
 
-  ;; Converts an m x n Matrix into n contiguous column f64-vecs via blocked transpose.
+  ;; Verifies every vector in vs[i..count) has exact length want before flat unpacking.
+  (def- vecs-len-ok? ((vs (vec f64-vec)) (i i64) (count i64) (want i64)) -> bool
+    (cond
+      ((fx>= i count) t)
+      ((not (fx= (f64-vec-len (vec-ref vs i)) want)) nil)
+      (t (vecs-len-ok? vs (fx+ i 1) count want))))
+
+  ;; Converts an m x n Matrix into n contiguous column f64-vecs via blocked transpose (guards 61-bit m*n wraparound).
   (def mat-to-cols ((a Matrix)) -> (vec f64-vec)
-    (let ((m (matrix-rows a))
-          (n (matrix-cols a)))
+    (let* ((m (matrix-rows a))
+           (n (matrix-cols a))
+           (tot (checked-mul-max m n (mat-max-elems))))
       (cond
+        ((or (fx< m 0) (fx< n 0) (fx< tot 0) (not (fx= (f64-vec-len (matrix-data a)) tot))) (vec))
         ((fx= n 0) (vec))
         ((fx= m 0) (vec-make n (empty-f64v)))
         (t
-         (let ((tr (transpose-blocked (matrix-data a) (f64-vec-make (fx* m n) 0.0) m n 0 0)))
+         (let ((tr (transpose-blocked (matrix-data a) (f64-vec-make tot 0.0) m n 0 0)))
            (pack-rows-loop tr (vec-make n (empty-f64v)) 0 n m))))))
 
   ;; Copies m row vectors of length n into flat m x n dst.
@@ -495,20 +511,26 @@
       dst
       (unpack-rows-loop rows (copy-f64-into (vec-ref rows r) 0 dst (fx* r n) 0 n) (fx+ r 1) m n)))
 
-  ;; Builds an m x n Matrix from m row f64-vecs of length n.
+  ;; Builds an m x n Matrix from m row f64-vecs of length n (guards 61-bit m*n wraparound and row lengths).
   (def rows-to-mat ((rows (vec f64-vec)) (m i64) (n i64)) -> Matrix
-    (if (or (fx= m 0) (fx= n 0))
-      (make-matrix m n (f64-vec-make 0 0.0))
-      (make-matrix m n (unpack-rows-loop rows (f64-vec-make (fx* m n) 0.0) 0 m n))))
+    (let ((tot (checked-mul-max m n (mat-max-elems))))
+      (cond
+        ((or (fx< m 0) (fx< n 0) (fx< tot 0)) (make-matrix 0 0 (f64-vec-make 0 0.0)))
+        ((fx= tot 0) (make-matrix m n (f64-vec-make 0 0.0)))
+        ((or (not (fx= (len rows) m)) (not (vecs-len-ok? rows 0 m n))) (make-matrix 0 0 (f64-vec-make 0 0.0)))
+        (t (make-matrix m n (unpack-rows-loop rows (f64-vec-make tot 0.0) 0 m n))))))
 
-  ;; Builds an m x n Matrix from n column f64-vecs of length m via blocked transpose.
+  ;; Builds an m x n Matrix from n column f64-vecs of length m via blocked transpose (guards 61-bit m*n wraparound).
   (def cols-to-mat ((cols (vec f64-vec)) (m i64) (n i64)) -> Matrix
-    (if (or (fx= m 0) (fx= n 0))
-      (make-matrix m n (f64-vec-make 0 0.0))
-      (let* ((tot (fx* n m))
-             (flat-tr (unpack-rows-loop cols (f64-vec-make tot 0.0) 0 n m))
-             (flat (transpose-blocked flat-tr (f64-vec-make tot 0.0) n m 0 0)))
-        (make-matrix m n flat))))
+    (let ((tot (checked-mul-max n m (mat-max-elems))))
+      (cond
+        ((or (fx< m 0) (fx< n 0) (fx< tot 0)) (make-matrix 0 0 (f64-vec-make 0 0.0)))
+        ((fx= tot 0) (make-matrix m n (f64-vec-make 0 0.0)))
+        ((or (not (fx= (len cols) n)) (not (vecs-len-ok? cols 0 n m))) (make-matrix 0 0 (f64-vec-make 0 0.0)))
+        (t
+         (let* ((flat-tr (unpack-rows-loop cols (f64-vec-make tot 0.0) 0 n m))
+                (flat (transpose-blocked flat-tr (f64-vec-make tot 0.0) n m 0 0)))
+           (make-matrix m n flat))))))
 
   ;; Single-IV #505-BCE auto-vectorized row dot product directly over flat row-major A[off..off+n) and x[0..n).
   (def- mv-row-dot ((ad f64-vec) (x f64-vec) (off i64) (j i64) (n i64) (acc f64)) -> f64

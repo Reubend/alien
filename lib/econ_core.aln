@@ -155,13 +155,13 @@
   (def- gather-col ((x f64-vec) (k i64) (p i64) (i i64) (n i64) (out !f64-vec)) -> f64-vec
     (if (fx>= i n) out (gather-col x k (fx+ p k) (fx+ i 1) n (f64-vec-set out i (f64-vec-ref x p)))))
 
-  ;; Gather columns j..j+3 in one pass over the rows (their lanes share each row's cache line), then continue with
-  ;; the next group of columns; p is the row-major index of lane (i, j).
-  (def- gather4 ((x f64-vec) (j i64) (k i64) (p i64) (i i64) (n i64)
-                 (c0 !f64-vec) (c1 !f64-vec) (c2 !f64-vec) (c3 !f64-vec) (acc (list f64-vec))) -> (vec f64-vec)
+  ;; Gather columns j..j+3 in one pass over the rows (their lanes share each row's cache line), returning
+  ;; the updated reversed column list so split-cols stays strictly self-tail-recursive (O(1) Wasm32 stack).
+  (def- gather4 ((x f64-vec) (k i64) (p i64) (i i64) (n i64)
+                 (c0 !f64-vec) (c1 !f64-vec) (c2 !f64-vec) (c3 !f64-vec) (acc (list f64-vec))) -> (list f64-vec)
     (if (fx>= i n)
-      (split-cols x (fx+ j 4) k n (cons c3 (cons c2 (cons c1 (cons c0 acc)))))
-      (gather4 x j k (fx+ p k) (fx+ i 1) n
+      (cons c3 (cons c2 (cons c1 (cons c0 acc))))
+      (gather4 x k (fx+ p k) (fx+ i 1) n
         (f64-vec-set c0 i (f64-vec-ref x p)) (f64-vec-set c1 i (f64-vec-ref x (fx+ p 1)))
         (f64-vec-set c2 i (f64-vec-ref x (fx+ p 2))) (f64-vec-set c3 i (f64-vec-ref x (fx+ p 3))) acc)))
 
@@ -169,7 +169,8 @@
   (def- split-cols ((x f64-vec) (j i64) (k i64) (n i64) (acc (list f64-vec))) -> (vec f64-vec)
     (cond
       ((fx<= (fx+ j 4) k)
-       (gather4 x j k j 0 n (f64-vec-make n 0.0) (f64-vec-make n 0.0) (f64-vec-make n 0.0) (f64-vec-make n 0.0) acc))
+       (split-cols x (fx+ j 4) k n
+         (gather4 x k j 0 n (f64-vec-make n 0.0) (f64-vec-make n 0.0) (f64-vec-make n 0.0) (f64-vec-make n 0.0) acc)))
       ((fx< j k) (split-cols x (fx+ j 1) k n (cons (gather-col x k j 0 n (f64-vec-make n 0.0)) acc)))
       (t (apply vec (reverse acc)))))
 

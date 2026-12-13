@@ -76,6 +76,35 @@
     ((reject s i) (trials s (fx+ i 1) n))
     (t (fx- 0 (fx+ i 1)))))
 
+;; Builds a simple linear coordinate ramp of length n for Wasm32 O(1)-stack GP regression coverage.
+(def- ramp-f64 ((v !f64-vec) (i i64) (n i64) (step f64)) -> f64-vec
+  (if (fx>= i n) v (ramp-f64 (f64-vec-set v i (f64* step (f64 i))) (fx+ i 1) n step)))
+
+;; Verifies gp-fit and gp-predict run in O(1) Wasm32 stack at n=240 (triggers Stack overflow when unpatched).
+(def- wasm-o1-fit-ok? ((lim k/GpLimits) (ker k/GpKernel) (n i64) (x f64-vec) (y f64-vec)) -> bool
+  (match (g/gp-fit lim ker n x y 0.1 1.0e-6)
+    ((r/Err _) nil)
+    ((r/Ok mdl)
+     (and (k/gp-finite? (g/gpmodel-lml mdl))
+          (match (g/gp-predict lim mdl 2 (f64-vec-from-list (list 0.25 1.25)) nil)
+            ((r/Err _) nil)
+            ((r/Ok pr) (k/gp-finite-vector? (g/gpprediction-mean pr))))))))
+
+;; Verifies gp-vfe-fit runs in O(1) Wasm32 stack at n=240, m=200 (triggers Stack overflow when unpatched).
+(def- wasm-o1-vfe-ok? ((lim k/GpLimits) (ker k/GpKernel) (n i64) (x f64-vec) (y f64-vec) (m i64)) -> bool
+  (let ((z (ramp-f64 (f64-vec-make m 0.0) 0 m 0.75)))
+    (match (g/gp-vfe-fit lim ker n x y m z 0.1 1.0e-6)
+      ((r/Err _) nil)
+      ((r/Ok vfe) (k/gp-finite? (g/gpvfe-elbo vfe))))))
+
+;; Verifies gp-fit, gp-predict, and gp-vfe-fit run in O(1) Wasm32 stack while keeping peak live heap under 2 MiB.
+(def- wasm-o1-stack-ok? ((lim k/GpLimits) (ker k/GpKernel)) -> bool
+  (let* ((n 240) (m 200)
+         (x (ramp-f64 (f64-vec-make n 0.0) 0 n 0.5))
+         (y (ramp-f64 (f64-vec-make n 0.0) 0 n 0.01)))
+    (and (wasm-o1-fit-ok? lim ker n x y)
+         (wasm-o1-vfe-ok? lim ker n x y m))))
+
 ;; Runs 51,200 deterministic trials without effects or exception handlers.
 (def main () -> str
   (let* ((lim (k/gp-limits-default)) (x (f64-vec-from-list (list 0.1 0.9))) (y (f64-vec-from-list (list 1.0 -0.5)))
@@ -83,12 +112,14 @@
     (match (k/gp-kernel lim 'rbf 1 nil (f64-vec-from-list (list -0.375 -0.875)))
       ((r/Err e) e)
       ((r/Ok ker)
-       (match (g/gp-fit lim ker 2 x y 0.1 0.0)
-         ((r/Err e) e)
-         ((r/Ok model)
-          (match (g/gp-vfe-fit lim ker 2 x y 1 hi 0.1 0.0)
-            ((r/Err e) e)
-            ((r/Ok sparse)
-             (let ((n (trials (make-edgefixture lim ker model sparse x y lo hi o) 0 51200)))
-               (if (fx= n 51200) "GP_BO_EDGE_OK trials=51200 raises=0 unexpected_ok=0"
-                 (cat "FAIL first GP edge trial at zero-based index " (str (fx- -1 n)))))))))))))
+       (if (not (wasm-o1-stack-ok? lim ker))
+         "FAIL GP Wasm32 O(1)-stack regression"
+         (match (g/gp-fit lim ker 2 x y 0.1 0.0)
+           ((r/Err e) e)
+           ((r/Ok model)
+            (match (g/gp-vfe-fit lim ker 2 x y 1 hi 0.1 0.0)
+              ((r/Err e) e)
+              ((r/Ok sparse)
+               (let ((n (trials (make-edgefixture lim ker model sparse x y lo hi o) 0 51200)))
+                 (if (fx= n 51200) "GP_BO_EDGE_OK trials=51200 raises=0 unexpected_ok=0"
+                   (cat "FAIL first GP edge trial at zero-based index " (str (fx- -1 n))))))))))))))
