@@ -87,16 +87,24 @@
   (def- u32-rgba ((c i64)) -> i64
     (fxand c 4294967295))
 
-  ;; Check VNode tree depth <= max-depth before laying out or allocating commands.
-  (def- tree-depth-ok-p ((vn ui/VNode) (depth i64) (max-d i64)) -> bool
-    (if (fx> depth max-d)
-      nil
-      (kids-depth-ok-p (ui/vnode-children vn) (fx+ depth 1) max-d)))
+  ;; Explicit-stack VNode tree depth check <= max-d (O(1) stack on Wasm32).
+  (def- tree-depth-ok-loop ((xs (list ui/VNode)) (depth i64)
+                            (stk (list (pair i64 (list ui/VNode)))) (max-d i64)) -> bool
+    (cond
+      ((null xs)
+       (if (null stk) t (tree-depth-ok-loop (cdr (car stk)) (car (car stk)) (cdr stk) max-d)))
+      ((fx> depth max-d) nil)
+      (t
+       (let ((kids (ui/vnode-children (car xs)))
+             (rest (cdr xs)))
+         (if (null kids)
+           (tree-depth-ok-loop rest depth stk max-d)
+           (tree-depth-ok-loop kids (fx+ depth 1)
+                               (if (null rest) stk (cons (cons depth rest) stk)) max-d))))))
 
-  (def- kids-depth-ok-p ((ks (list ui/VNode)) (depth i64) (max-d i64)) -> bool
-    (if (null ks)
-      t
-      (and (tree-depth-ok-p (car ks) depth max-d) (kids-depth-ok-p (cdr ks) depth max-d))))
+  ;; Check VNode tree depth <= max-depth before laying out or allocating commands (O(1) stack).
+  (def- tree-depth-ok-p ((vn ui/VNode) (depth i64) (max-d i64)) -> bool
+    (tree-depth-ok-loop (list vn) depth nil max-d))
 
   ;; Pick primary interactive event binding for a VNode (TAP > DOUBLE_TAP > TOGGLE > TEXT_CHANGE > SCROLL).
   (def- find-bind-kind ((bs (list ui/EventBind)) (want i64)) -> (? ui/EventBind)
@@ -190,40 +198,56 @@
                (c4 (cons (paint/DHitRegion rc nid (paint/HIT-ACTION) hidx) c3)))
           (make-emitacc c4 (cons hb (emitacc-hits acc)) (fx+ nid 1) (fx+ hidx 1))))))
 
-  ;; Emit LayoutNode subtree honoring ScrollView / LazyList offsets and balanced PushClip/PopClip.
-  (def- emit-layout-node ((ln mlay/LayoutNode) (ox i64) (oy i64) (acc EmitAcc)) -> EmitAcc
-    (let* ((vn (mlay/layoutnode-vnode ln))
-           (kind (ui/vnode-kind vn))
-           (rc (mk-rect ox oy (mlay/layoutnode-frame ln)))
-           (clip? (or (not (fx= (prop-i32 vn (p/AM-PROP-CLIP) 0) 0))
-                      (fx= kind (p/AM-VIEW-SCROLL-VIEW))
-                      (fx= kind (p/AM-VIEW-LAZY-LIST))))
-           (a1 (emit-node-self ln rc acc))
-           (a2 (if clip?
-                 (make-emitacc (cons (paint/DPushClip rc) (emitacc-cmds a1))
-                   (emitacc-hits a1) (emitacc-next-nid a1) (emitacc-next-hit a1))
-                 a1))
-           (child-ox (blay/rectq4-x rc))
-           (scroll-dy
-             (match (mlay/layoutnode-list-window ln)
-               ((res/Some lw)
-                (fx- (mlay/listwindowinfo-window-origin-y-q4 lw)
-                     (mlay/listwindowinfo-restore-scroll-y-q4 lw)))
-               ((res/None)
-                (match (mlay/layoutnode-scroll-info ln)
-                  ((res/Some si) (fx- 0 (mlay/scrollviewinfo-restore-scroll-y-q4 si)))
-                  ((res/None) 0)))))
-           (child-oy (vs/sec-q4-clamp (fx+ (blay/rectq4-y rc) scroll-dy)))
-           (a3 (emit-layout-kids (mlay/layoutnode-children ln) child-ox child-oy a2)))
-      (if clip?
-        (make-emitacc (cons (paint/DPopClip) (emitacc-cmds a3))
-          (emitacc-hits a3) (emitacc-next-nid a3) (emitacc-next-hit a3))
-        a3)))
+  ;; Explicit worklist item for O(1)-stack LayoutNode emission with balanced PushClip/PopClip.
+  (data EmitTask
+    (EmitNodes (xs (list mlay/LayoutNode)) (ox i64) (oy i64))
+    (EmitPopClip))
 
-  (def- emit-layout-kids ((ks (list mlay/LayoutNode)) (ox i64) (oy i64) (acc EmitAcc)) -> EmitAcc
-    (if (null ks)
+  ;; Explicit-stack preorder LayoutNode emitter preserving ScrollView/LazyList offsets and clips (O(1) stack).
+  (def- emit-layout-loop ((work (list EmitTask)) (acc EmitAcc)) -> EmitAcc
+    (if (null work)
       acc
-      (emit-layout-kids (cdr ks) ox oy (emit-layout-node (car ks) ox oy acc))))
+      (match (car work)
+        ((EmitPopClip)
+         (emit-layout-loop (cdr work)
+           (make-emitacc (cons (paint/DPopClip) (emitacc-cmds acc))
+             (emitacc-hits acc) (emitacc-next-nid acc) (emitacc-next-hit acc))))
+        ((EmitNodes xs ox oy)
+         (if (null xs)
+           (emit-layout-loop (cdr work) acc)
+           (let* ((ln (car xs))
+                  (rest (cdr xs))
+                  (vn (mlay/layoutnode-vnode ln))
+                  (kind (ui/vnode-kind vn))
+                  (rc (mk-rect ox oy (mlay/layoutnode-frame ln)))
+                  (clip? (or (not (fx= (prop-i32 vn (p/AM-PROP-CLIP) 0) 0))
+                             (fx= kind (p/AM-VIEW-SCROLL-VIEW))
+                             (fx= kind (p/AM-VIEW-LAZY-LIST))))
+                  (a1 (emit-node-self ln rc acc))
+                  (a2 (if clip?
+                        (make-emitacc (cons (paint/DPushClip rc) (emitacc-cmds a1))
+                          (emitacc-hits a1) (emitacc-next-nid a1) (emitacc-next-hit a1))
+                        a1))
+                  (child-ox (blay/rectq4-x rc))
+                  (scroll-dy
+                    (match (mlay/layoutnode-list-window ln)
+                      ((res/Some lw)
+                       (fx- (mlay/listwindowinfo-window-origin-y-q4 lw)
+                            (mlay/listwindowinfo-restore-scroll-y-q4 lw)))
+                      ((res/None)
+                       (match (mlay/layoutnode-scroll-info ln)
+                         ((res/Some si) (fx- 0 (mlay/scrollviewinfo-restore-scroll-y-q4 si)))
+                         ((res/None) 0)))))
+                  (child-oy (vs/sec-q4-clamp (fx+ (blay/rectq4-y rc) scroll-dy)))
+                  (kids (mlay/layoutnode-children ln))
+                  (w1 (if (null rest) (cdr work) (cons (EmitNodes rest ox oy) (cdr work))))
+                  (w2 (if clip? (cons (EmitPopClip) w1) w1))
+                  (w3 (if (null kids) w2 (cons (EmitNodes kids child-ox child-oy) w2))))
+             (emit-layout-loop w3 a2)))))))
+
+  ;; Emit LayoutNode subtree honoring ScrollView / LazyList offsets and balanced PushClip/PopClip (O(1) stack).
+  (def- emit-layout-node ((ln mlay/LayoutNode) (ox i64) (oy i64) (acc EmitAcc)) -> EmitAcc
+    (emit-layout-loop (list (EmitNodes (list ln) ox oy)) acc))
 
   ;; ---------------------------------------------------------------------------
   ;; 3. Content-Sensitive SHA-256 Fingerprint & Frame Construction

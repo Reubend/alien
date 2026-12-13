@@ -374,59 +374,62 @@
     (if (null as) sb
       (render-attrs! tag (cdr as) (render-attr! tag (car as) sb))))
 
-  ;; Emit only escaped text children inside RCDATA elements (<title>, <textarea>), bounded by depth.
-  (def- render-rcdata-kids! ((kids (list HtmlNode)) (depth i64) (sb !strbuf)) -> !strbuf
-    (if (null kids) sb
-      (match (car kids)
-        ((HText t0) (render-rcdata-kids! (cdr kids) depth (strbuf-push-html-text! sb t0)))
-        ((HFrag ks) (render-rcdata-kids! (cdr kids) depth (if (fx<= depth 1) sb (render-rcdata-kids! ks (fx- depth 1) sb))))
-        (_ (render-rcdata-kids! (cdr kids) depth sb)))))
+  ;; Explicit-stack RCDATA text emitter for <title>/<textarea>, bounded by depth (O(1) stack).
+  (def- render-rcdata-loop ((ks (list HtmlNode)) (depth i64) (stk (list (pair (list HtmlNode) i64))) (sb !strbuf)) -> !strbuf
+    (if (null ks)
+      (if (null stk) sb (render-rcdata-loop (car (car stk)) (cdr (car stk)) (cdr stk) sb))
+      (let ((rest (cdr ks)))
+        (match (car ks)
+          ((HText t0) (render-rcdata-loop rest depth stk (strbuf-push-html-text! sb t0)))
+          ((HFrag inner)
+           (if (or (fx<= depth 1) (null inner)) (render-rcdata-loop rest depth stk sb)
+             (render-rcdata-loop inner (fx- depth 1) (if (null rest) stk (cons (cons rest depth) stk)) sb)))
+          (_ (render-rcdata-loop rest depth stk sb))))))
 
-  ;; Render a list of child HtmlNodes under depth bound into !strbuf.
-  (def- render-kids! ((kids (list HtmlNode)) (mf ScriptManifest) (nonce str) (depth i64) (sb !strbuf)) -> !strbuf
-    (if (or (null kids) (fx<= depth 0))
-      sb
-      (render-kids! (cdr kids) mf nonce depth (render-node! (car kids) mf nonce depth sb))))
+  ;; Worklist item for O(1)-stack HtmlNode rendering.
+  (data RenderTask (RtKids (ks (list HtmlNode)) (d i64)) (RtClose (tag sym)))
 
-  ;; Render one closed HtmlNode into !strbuf enforcing every tag, void, RCDATA, JSON, and manifest rule.
-  (def- render-node! ((node HtmlNode) (mf ScriptManifest) (nonce str) (depth i64) (sb !strbuf)) -> !strbuf
-    (if (fx<= depth 0)
-      sb
-      (match node
-        ((HText s) (strbuf-push-html-text! sb s))
-        ((HFrag ks) (render-kids! ks mf nonce (fx- depth 1) sb))
-        ((HElem tag attrs kids)
-         (if (not (html-tag-allowed-p tag))
-           sb
-           (let (((sb4 !strbuf) (strbuf-push-byte! (render-attrs! tag attrs (strbuf-push-str! sb (tag-open-lit tag)))
-                                  62)))
-             (cond
-               ((html-void-tag-p tag) sb4)
-               ((html-rcdata-tag-p tag) (strbuf-push-str! (render-rcdata-kids! kids depth sb4) (tag-close-lit tag)))
-               (t (strbuf-push-str! (render-kids! kids mf nonce (fx- depth 1) sb4) (tag-close-lit tag)))))))
-        ((HJsonScript id js)
-         (if (not (valid-json-script-id-p id))
-           sb
-           (match (html-escape-json-script js)
-             ((res/Err _) sb)
-             ((res/Ok safe-js)
-              (let* (((sb1 !strbuf) (strbuf-push-str! sb "<script type=\"application/json\" id=\""))
-                     ((sb2 !strbuf) (strbuf-push-str! sb1 id))
-                     ((sb3 !strbuf) (strbuf-push-str! sb2 "\">"))
-                     ((sb4 !strbuf) (strbuf-push-str! sb3 safe-js)))
-                (strbuf-push-str! sb4 "</script>"))))))
-        ((HScriptBootstrap aid)
-         (let ((src (get (scriptmanifest-entries mf) aid)))
-           (if (and (not (null src))
-                    (local-single-slash-p src)
-                    (not (url-has-bad-byte-p src 0 (len src)))
-                    (html-nonce-valid-p nonce))
-             (let* (((sb1 !strbuf) (strbuf-push-str! sb "<script src=\""))
-                    ((sb2 !strbuf) (strbuf-push-html-attr! sb1 src))
-                    ((sb3 !strbuf) (strbuf-push-str! sb2 "\" nonce=\""))
-                    ((sb4 !strbuf) (strbuf-push-str! sb3 nonce)))
-               (strbuf-push-str! sb4 "\" defer></script>"))
-             sb))))))
+  ;; Explicit-stack HtmlNode serializer enforcing every tag, void, RCDATA, JSON, and manifest rule (O(1) stack).
+  (def- render-loop ((work (list RenderTask)) (mf ScriptManifest) (nonce str) (sb !strbuf)) -> !strbuf
+    (if (null work) sb
+      (match (car work)
+        ((RtClose tag) (render-loop (cdr work) mf nonce (strbuf-push-str! sb (tag-close-lit tag))))
+        ((RtKids ks depth)
+         (if (or (null ks) (fx<= depth 0)) (render-loop (cdr work) mf nonce sb)
+           (let* ((rest (cdr ks)) (w1 (if (null rest) (cdr work) (cons (RtKids rest depth) (cdr work)))))
+             (match (car ks)
+               ((HText s) (render-loop w1 mf nonce (strbuf-push-html-text! sb s)))
+               ((HFrag inner)
+                (render-loop (if (or (null inner) (fx<= depth 1)) w1 (cons (RtKids inner (fx- depth 1)) w1)) mf nonce sb))
+               ((HElem tag attrs kids)
+                (if (not (html-tag-allowed-p tag)) (render-loop w1 mf nonce sb)
+                  (let (((sb4 !strbuf) (strbuf-push-byte! (render-attrs! tag attrs (strbuf-push-str! sb (tag-open-lit tag))) 62)))
+                    (cond
+                      ((html-void-tag-p tag) (render-loop w1 mf nonce sb4))
+                      ((html-rcdata-tag-p tag)
+                       (render-loop w1 mf nonce (strbuf-push-str! (render-rcdata-loop kids depth nil sb4) (tag-close-lit tag))))
+                      (t (let ((w2 (cons (RtClose tag) w1)))
+                           (render-loop (if (or (null kids) (fx<= depth 1)) w2 (cons (RtKids kids (fx- depth 1)) w2))
+                             mf nonce sb4)))))))
+               ((HJsonScript id js)
+                (if (not (valid-json-script-id-p id)) (render-loop w1 mf nonce sb)
+                  (match (html-escape-json-script js)
+                    ((res/Err _) (render-loop w1 mf nonce sb))
+                    ((res/Ok safe-js)
+                     (let* (((sb1 !strbuf) (strbuf-push-str! (strbuf-push-str! sb "<script type=\"application/json\" id=\"") id))
+                            ((sb2 !strbuf) (strbuf-push-str! (strbuf-push-str! sb1 "\">") safe-js)))
+                       (render-loop w1 mf nonce (strbuf-push-str! sb2 "</script>")))))))
+               ((HScriptBootstrap aid)
+                (let ((src (get (scriptmanifest-entries mf) aid)))
+                  (if (and (not (null src)) (local-single-slash-p src)
+                           (not (url-has-bad-byte-p src 0 (len src))) (html-nonce-valid-p nonce))
+                    (let* (((sb1 !strbuf) (strbuf-push-html-attr! (strbuf-push-str! sb "<script src=\"") src))
+                           ((sb2 !strbuf) (strbuf-push-str! (strbuf-push-str! sb1 "\" nonce=\"") nonce)))
+                      (render-loop w1 mf nonce (strbuf-push-str! sb2 "\" defer></script>")))
+                    (render-loop w1 mf nonce sb)))))))))))
+
+  ;; Render one closed HtmlNode into !strbuf enforcing every tag, void, RCDATA, JSON, and manifest rule (O(1) stack).
+  (def- render-node! ((node HtmlNode) (mf ScriptManifest) (nonce str) (depth i64) (sb !strbuf)) -> !strbuf (render-loop (list (RtKids (list node) depth)) mf nonce sb))
 
   ;; Render node with explicit script manifest and CSP nonce into a single UTF-8 HTML string (max depth 128).
   (def html-render-with ((node HtmlNode) (mf ScriptManifest) (nonce str)) -> str
@@ -464,47 +467,49 @@
   (def- json-script-ok-p ((id str) (js str)) -> bool
     (and (valid-json-script-id-p id) (car (json/json-parse js))))
 
-  ;; Packed metadata of a child list, mirroring render-kids! exactly (same depth budget and cut-off).
-  (def- meta-kids ((kids (list HtmlNode)) (mf ScriptManifest) (nonce str) (depth i64) (lvl i64) (acc i64)) -> i64
-    (if (or (null kids) (fx<= depth 0))
-      acc
-      (meta-kids (cdr kids) mf nonce depth lvl (meta-node (car kids) mf nonce depth lvl acc))))
+  ;; Explicit-stack metadata walk mirroring render-node! (O(1) stack on Wasm32).
+  (def- meta-loop ((ks (list HtmlNode)) (depth i64) (lvl i64) (stk (list (tuple (list HtmlNode) i64 i64)))
+                   (mf ScriptManifest) (nonce str) (acc i64)) -> i64
+    (if (or (null ks) (fx<= depth 0))
+      (if (null stk) acc (let ((f (car stk))) (meta-loop (at f 0) (at f 1) (at f 2) (cdr stk) mf nonce acc)))
+      (let ((rest (cdr ks)))
+        (match (car ks)
+          ((HText _) (meta-loop rest depth lvl stk mf nonce acc))
+          ((HFrag inner)
+           (if (or (null inner) (fx<= depth 1)) (meta-loop rest depth lvl stk mf nonce acc)
+             (meta-loop inner (fx- depth 1) lvl (if (null rest) stk (cons (vec rest depth lvl) stk)) mf nonce acc)))
+          ((HElem tag _ kids)
+           (cond ((not (html-tag-allowed-p tag)) (meta-loop rest depth lvl stk mf nonce acc))
+                 ((or (html-void-tag-p tag) (html-rcdata-tag-p tag) (null kids) (fx<= depth 1))
+                  (meta-loop rest depth lvl stk mf nonce (mbits-elem acc tag (fx+ lvl 1))))
+                 (t (meta-loop kids (fx- depth 1) (fx+ lvl 1) (if (null rest) stk (cons (vec rest depth lvl) stk))
+                      mf nonce (mbits-elem acc tag (fx+ lvl 1))))))
+          ((HJsonScript id js)
+           (meta-loop rest depth lvl stk mf nonce (if (json-script-ok-p id js) (fxor (mbits-elem acc 'script (fx+ lvl 1)) 2048) acc)))
+          ((HScriptBootstrap aid)
+           (meta-loop rest depth lvl stk mf nonce (if (bootstrap-ok-p mf aid nonce) (mbits-elem acc 'script (fx+ lvl 1)) acc)))))))
 
-  ;; Packed metadata of one node, mirroring render-node!: only elements and scripts actually emitted count.
-  (def- meta-node ((node HtmlNode) (mf ScriptManifest) (nonce str) (depth i64) (lvl i64) (acc i64)) -> i64
-    (if (fx<= depth 0)
-      acc
-      (match node
-        ((HText _) acc)
-        ((HFrag ks) (meta-kids ks mf nonce (fx- depth 1) lvl acc))
-        ((HElem tag _ kids)
-         (cond
-           ((not (html-tag-allowed-p tag)) acc)
-           ((or (html-void-tag-p tag) (html-rcdata-tag-p tag)) (mbits-elem acc tag (fx+ lvl 1)))
-           (t (meta-kids kids mf nonce (fx- depth 1) (fx+ lvl 1) (mbits-elem acc tag (fx+ lvl 1))))))
-        ((HJsonScript id js)
-         (if (json-script-ok-p id js) (fxor (mbits-elem acc 'script (fx+ lvl 1)) 2048) acc))
-        ((HScriptBootstrap aid)
-         (if (bootstrap-ok-p mf aid nonce) (mbits-elem acc 'script (fx+ lvl 1)) acc)))))
+  ;; Packed metadata of one node, mirroring render-node! (O(1) stack).
+  (def- meta-node ((node HtmlNode) (mf ScriptManifest) (nonce str) (depth i64) (lvl i64) (acc i64)) -> i64 (meta-loop (list node) depth lvl nil mf nonce acc))
 
-  ;; Emitted JSON script ids of a child list (newest first), mirroring render-kids!.
-  (def- ids-kids ((kids (list HtmlNode)) (depth i64) (acc (list str))) -> (list str)
-    (if (or (null kids) (fx<= depth 0))
-      acc
-      (ids-kids (cdr kids) depth (ids-node (car kids) depth acc))))
+  ;; Explicit-stack JSON script id walk mirroring render-node! (O(1) stack on Wasm32).
+  (def- ids-loop ((ks (list HtmlNode)) (depth i64) (stk (list (pair (list HtmlNode) i64))) (acc (list str))) -> (list str)
+    (if (or (null ks) (fx<= depth 0))
+      (if (null stk) acc (ids-loop (car (car stk)) (cdr (car stk)) (cdr stk) acc))
+      (let ((rest (cdr ks)))
+        (match (car ks)
+          ((HFrag inner)
+           (if (or (null inner) (fx<= depth 1)) (ids-loop rest depth stk acc)
+             (ids-loop inner (fx- depth 1) (if (null rest) stk (cons (cons rest depth) stk)) acc)))
+          ((HElem tag _ kids)
+           (if (and (html-tag-allowed-p tag) (not (html-void-tag-p tag)) (not (html-rcdata-tag-p tag)) (not (null kids)) (fx> depth 1))
+             (ids-loop kids (fx- depth 1) (if (null rest) stk (cons (cons rest depth) stk)) acc)
+             (ids-loop rest depth stk acc)))
+          ((HJsonScript id js) (ids-loop rest depth stk (if (json-script-ok-p id js) (cons id acc) acc)))
+          (_ (ids-loop rest depth stk acc))))))
 
-  ;; Emitted JSON script ids of one node (run only when meta-node saw a JSON script).
-  (def- ids-node ((node HtmlNode) (depth i64) (acc (list str))) -> (list str)
-    (if (fx<= depth 0)
-      acc
-      (match node
-        ((HFrag ks) (ids-kids ks (fx- depth 1) acc))
-        ((HElem tag _ kids)
-         (if (and (html-tag-allowed-p tag) (not (html-void-tag-p tag)) (not (html-rcdata-tag-p tag)))
-           (ids-kids kids (fx- depth 1) acc)
-           acc))
-        ((HJsonScript id js) (if (json-script-ok-p id js) (cons id acc) acc))
-        (_ acc))))
+  ;; Emitted JSON script ids of one node (run only when meta-node saw a JSON script, O(1) stack).
+  (def- ids-node ((node HtmlNode) (depth i64) (acc (list str))) -> (list str) (ids-loop (list node) depth nil acc))
 
   ;; True iff some id occurs twice in xs.
   (def- ids-dup-p ((xs (list str))) -> bool

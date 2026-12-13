@@ -669,6 +669,19 @@
     (and (chk "router-2500-seg-o1-stack-and-backtrack" r-ok)
          (chk "http-cond-range-resolve-neg-and-rev-rejected" rng-ok))))
 
+;; Build a depth-d nested HtmlNode with an HJsonScript leaf to exercise render-node!, meta-node, and ids-node.
+(def- mk-deep-html-json ((d i64)) -> wh/HtmlNode
+  (if (fx<= d 1)
+    (wh/HJsonScript "aw-deep" "{\"a\":1}")
+    (wh/HElem 'div nil (list (mk-deep-html-json (fx- d 1))))))
+
+;; Verify O(1)-stack HtmlNode rendering and metadata/id walks at the 128-level depth cap (Wasm32 safe).
+(def- test-html-depth-128-o1-stack () -> bool
+  (let* ((doc (wh/html-render-safe (mk-deep-html-json 128)))
+         (bs (wh/safehtml-bytes doc)))
+    (chk "html-render-safe-depth-128-o1-stack"
+      (and (fx= (len bs) 1458) (fx>= (string-find bs "aw-deep" 0) 0)))))
+
 ;; Run pure web primitives and immutable batch transaction regressions.
 (def main () -> i64
   (if (and (test-batch-overwrites nil)
@@ -681,6 +694,7 @@
            (test-html-xss)
            (test-html-fast-escape-urls)
            (test-html-dx-embed-stack)
+           (test-html-depth-128-o1-stack)
            (test-middleware)
            (test-rpc-and-alnr))
     42
