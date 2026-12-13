@@ -755,7 +755,10 @@ static bool rt_dma_sync_chan(RtState *st, RtDmaChan *c) {
     if (st && st->is_cuda && st->cu.loaded && !st->poisoned) {
         CUstream ss[6] = { c->s_ag_up, c->s_ag_dn, c->s_rs_up, c->s_rs_dn, c->s_cp_up, c->s_cp_dn };
         for (int i = 0; i < 6; ++i) {
-            if (ss[i] && st->cu.cuStreamSynchronize(ss[i]) != CUDA_SUCCESS) ok = false;
+            if (ss[i] && st->cu.cuStreamSynchronize && st->cu.cuStreamSynchronize(ss[i]) != CUDA_SUCCESS) {
+                st->poisoned = true;
+                ok = false;
+            }
         }
     }
     return ok;

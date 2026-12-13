@@ -419,7 +419,7 @@ static bool rt_streams_wait_comm(RtState *st, bool teardown) {
         const RtDistGroup *pg = &g_dist_groups[i];
         if (!pg->active || rt_dist_group_foreign(i)) continue; /* another in-process context's group */
         if (pg->nccl_comm_stream) has_pg_comm = true;
-        if (!pg->is_nccl || !pg->nccl_comm) continue;
+        if (!pg->is_nccl || (!pg->nccl_comm && !pg->aborted)) continue;
         has_nccl = true;
         if (pg->timeout_ms > timeout) timeout = pg->timeout_ms;
     }
@@ -758,6 +758,16 @@ static void rt_streams_release_dev(RtState *st, CUdeviceptr p) {
         if (q == RT_CUDA_ERROR_NOT_READY) busy = true;
         else if (q != CUDA_SUCCESS) { st->poisoned = true; return; }
     }
+    if (!busy && ss) {
+        rt_nccl_p2p_resolve(st);
+        for (int i = 0; i < RT_MAX_DIST_GROUPS; ++i) {
+            if (!ss->lanes[i].stream || ss->lanes[i].stream == ss->comm_stream) continue;
+            CUresult q = g_nccl_p2p.cuStreamQuery ? g_nccl_p2p.cuStreamQuery(ss->lanes[i].stream)
+                                                  : st->cu.cuStreamSynchronize(ss->lanes[i].stream);
+            if (q == RT_CUDA_ERROR_NOT_READY) { busy = true; break; }
+            if (q != CUDA_SUCCESS) { st->poisoned = true; return; }
+        }
+    }
     if (!busy && g_nccl_comm_stream_active > 0) {
         rt_nccl_p2p_resolve(st);
         for (int i = 0; i < RT_MAX_DIST_GROUPS; ++i) {
@@ -816,7 +826,10 @@ static void rt_cuda_streams_shutdown(RtState *st) {
         /* Drain comm stream and user streams */
         for (int i = 0; i < RT_MAX_DIST_GROUPS; ++i) {
             if (ss->lanes[i].stream && ss->lanes[i].stream != ss->comm_stream) {
-                if (!st->poisoned && st->cu.cuStreamSynchronize) (void)st->cu.cuStreamSynchronize(ss->lanes[i].stream);
+                if (!st->poisoned && st->cu.cuStreamSynchronize &&
+                    st->cu.cuStreamSynchronize(ss->lanes[i].stream) != CUDA_SUCCESS) {
+                    st->poisoned = true;
+                }
                 if (st->cu.cuStreamDestroy_v2) (void)st->cu.cuStreamDestroy_v2(ss->lanes[i].stream);
             }
             ss->lanes[i].stream = NULL;
@@ -2581,12 +2594,43 @@ static bool rt_streams_lane_allreduce_range(RtState *st, int pg_id, CUdeviceptr 
     if (!rt_streams_ensure_lane(st, ss, pg_id, errcode, errbuf, errsz)) return false;
     CUstream lane_s = ss->lanes[pg_id].stream;
     if (join_compute) {
-        if (!ss->range_pre_ev && st->cu.cuEventCreate) {
-            (void)st->cu.cuEventCreate(&ss->range_pre_ev, 2u);
+        if (!ss->cuStreamWaitEvent || !st->cu.cuEventRecord ||
+            ((!ss->range_pre_ev || !ss->range_post_ev) && !st->cu.cuEventCreate)) {
+            if (errcode) strcpy(errcode, "ERR_CUDA_OP");
+            if (errbuf && errsz > 0) {
+                snprintf(errbuf, errsz, "PT_AR_RANGE compute join unavailable: missing CUDA event/wait symbol");
+            }
+            return false;
         }
-        if (ss->range_pre_ev && st->cu.cuEventRecord && ss->cuStreamWaitEvent) {
-            (void)st->cu.cuEventRecord(ss->range_pre_ev, st->cu.stream);
-            (void)ss->cuStreamWaitEvent(lane_s, ss->range_pre_ev, 0);
+        if (!ss->range_pre_ev) {
+            CUresult er = st->cu.cuEventCreate(&ss->range_pre_ev, 2u);
+            if (er != CUDA_SUCCESS || !ss->range_pre_ev) {
+                ss->range_pre_ev = NULL;
+                if (errcode) strcpy(errcode, "ERR_CUDA_OP");
+                if (errbuf && errsz > 0) snprintf(errbuf, errsz, "cuEventCreate(range_pre_ev) failed: %d", (int)er);
+                return false;
+            }
+        }
+        if (!ss->range_post_ev) {
+            CUresult er = st->cu.cuEventCreate(&ss->range_post_ev, 2u);
+            if (er != CUDA_SUCCESS || !ss->range_post_ev) {
+                ss->range_post_ev = NULL;
+                if (errcode) strcpy(errcode, "ERR_CUDA_OP");
+                if (errbuf && errsz > 0) snprintf(errbuf, errsz, "cuEventCreate(range_post_ev) failed: %d", (int)er);
+                return false;
+            }
+        }
+        CUresult er = st->cu.cuEventRecord(ss->range_pre_ev, st->cu.stream);
+        if (er != CUDA_SUCCESS) {
+            if (errcode) strcpy(errcode, "ERR_CUDA_OP");
+            if (errbuf && errsz > 0) snprintf(errbuf, errsz, "cuEventRecord(range_pre_ev) failed: %d", (int)er);
+            return false;
+        }
+        er = ss->cuStreamWaitEvent(lane_s, ss->range_pre_ev, 0);
+        if (er != CUDA_SUCCESS) {
+            if (errcode) strcpy(errcode, "ERR_CUDA_OP");
+            if (errbuf && errsz > 0) snprintf(errbuf, errsz, "cuStreamWaitEvent(lane, range_pre_ev) failed: %d", (int)er);
+            return false;
         }
     }
     if (wait_eid > 0 && !rt_streams_wait_event_on(st, ss, lane_s, wait_eid, errcode, errbuf, errsz)) return false;
@@ -2603,12 +2647,17 @@ static bool rt_streams_lane_allreduce_range(RtState *st, int pg_id, CUdeviceptr 
         }
     }
     if (join_compute) {
-        if (!ss->range_post_ev && st->cu.cuEventCreate) {
-            (void)st->cu.cuEventCreate(&ss->range_post_ev, 2u);
+        CUresult er = st->cu.cuEventRecord(ss->range_post_ev, lane_s);
+        if (er != CUDA_SUCCESS) {
+            if (errcode) strcpy(errcode, "ERR_CUDA_OP");
+            if (errbuf && errsz > 0) snprintf(errbuf, errsz, "cuEventRecord(range_post_ev) failed: %d", (int)er);
+            return false;
         }
-        if (ss->range_post_ev && st->cu.cuEventRecord && ss->cuStreamWaitEvent) {
-            (void)st->cu.cuEventRecord(ss->range_post_ev, lane_s);
-            (void)ss->cuStreamWaitEvent(st->cu.stream, ss->range_post_ev, 0);
+        er = ss->cuStreamWaitEvent(st->cu.stream, ss->range_post_ev, 0);
+        if (er != CUDA_SUCCESS) {
+            if (errcode) strcpy(errcode, "ERR_CUDA_OP");
+            if (errbuf && errsz > 0) snprintf(errbuf, errsz, "cuStreamWaitEvent(compute, range_post_ev) failed: %d", (int)er);
+            return false;
         }
     }
     return rt_streams_record_done_on_lane(st, ss, pg_id, done_eid, errcode, errbuf, errsz);
