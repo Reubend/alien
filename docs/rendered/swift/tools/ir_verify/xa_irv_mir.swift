@@ -964,7 +964,9 @@ private func xavAmirCheckInstLabels<V>(_ ins: [Any], _ fnName: String, _ idx: In
         } else if (alen == 3 && stringp(xavI2(ins))) {
             let tgt = xavI2(ins)
             if (stringEqAt(tgt, 0, "rt_")) != nil {
-                if !((strictP ? xavAmirRtStrictUnprivP(tgt) : xavAmirRtCallableP(tgt)) != nil) {
+                if tgt == "rt_x64_wr_slow" {
+                    return fnName + "@" + String(idx) + ": forbidden conditional branch to call-only runtime leaf: " + tgt
+                } else if !((strictP ? xavAmirRtStrictUnprivP(tgt) : xavAmirRtCallableP(tgt)) != nil) {
                     return fnName + "@" + String(idx) + ": forbidden conditional branch to non-user-callable runtime routine: " + tgt
                 } else {
                     return xavCheckInstBounds(ins, fnName, idx, localLbls, fnEntries)
@@ -985,6 +987,8 @@ private func xavAmirCheckInstLabels<V>(_ ins: [Any], _ fnName: String, _ idx: In
                     return fnName + "@" + String(idx) + ": forbidden branch/call to internal runtime unwind trampoline: " + tgt
                 } else if xavAmirRtDataLblP(tgt) {
                     return fnName + "@" + String(idx) + ": forbidden branch/call to a runtime data label: " + tgt
+                } else if (!(op == 9) && tgt == "rt_x64_wr_slow") {
+                    return fnName + "@" + String(idx) + ": forbidden tail jump to call-only runtime leaf: " + tgt
                 } else if !(xavAmirRtCallableFastP(tgt) != nil) {
                     return fnName + "@" + String(idx) + ": forbidden branch/call to non-user-callable runtime routine: " + tgt
                 } else if (strictP && !(xavAmirRtStrictUnprivFastP(tgt) != nil)) {
@@ -4623,6 +4627,8 @@ func xavAmirThrowEdge(_ ins: [Any], _ st: XaiAmirSt, _ nst: XaiAmirSt, _ tailP: 
             let s = ({
                 if tailP {
                     return nst
+                } else if tgt == "rt_x64_wr_slow" {
+                    return nil
                 } else if (trap != nil || op == 9 || op == 59) {
                     return xavAmirStCfiOf(
                         xavAmirMkSt(

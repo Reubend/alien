@@ -1748,12 +1748,12 @@ function xavAmirCallPostSt(ins, prevIns, st, fnName, tgt, isGcCall, rtTbls, l2b,
       ? inMirNhr
       : (al_bool((al_len(fpm) > 0n)) && al_bool((!((al_map_get_or(fpm, 39n, 0n) & 5n) === 0n))))
   );
-  const nam = (al_truthy(isGcCall) ? (al_truthy(isAllocCall) ? 4097n : 4096n) : (al_truthy(r12NhrP) ? (am1 & 49160n) : ((am1 & 53256n) | 4096n)));
-  const nb1 = (al_truthy(isGcCall) ? 0n : (b1 & 53256n));
   const wcall = (gset | gclr);
   const keep = ((wcall ^ 65535n) & 65535n);
+  const nam = (al_truthy(isGcCall) ? (al_truthy(isAllocCall) ? 4097n : 4096n) : (al_truthy(isWrs) ? (am1 & keep) : (al_truthy(r12NhrP) ? (am1 & 49160n) : ((am1 & 53256n) | 4096n))));
+  const nb1 = (al_truthy(isGcCall) ? 0n : (al_truthy(isWrs) ? (b1 & keep) : (b1 & 53256n)));
   const nauxFx = (() => {
-    const csFx = ((aux1 >> 16n) & 49160n);
+    const csFx = ((aux1 >> 16n) & (al_truthy(isWrs) ? keep : 49160n));
     if ((al_truthy(xavRtFxRetP(tgt)) ||
       (al_truthy(writesRax) &&
         (!al_truthy(isF64abiTgt)) &&
@@ -1774,8 +1774,8 @@ function xavAmirCallPostSt(ins, prevIns, st, fnName, tgt, isGcCall, rtTbls, l2b,
     al_truthy(xavFpmBareP(fpm))
       ? fpm
       : xavAmirLlblClr(
-        xavFpmCatchChanged(xavFpmDelMask(fpm, wcall)),
-        (al_equal(tgt, "rt_tail_guard_chk") ? 0n : gclr)
+        (al_truthy(isWrs) ? xavFpmDelMask(fpm, wcall) : xavFpmCatchChanged(xavFpmDelMask(fpm, wcall))),
+        (al_truthy(isWrs) ? wcall : (al_equal(tgt, "rt_tail_guard_chk") ? 0n : gclr))
       )
   );
   const nfpm = xavAmirHpStepCall(tgt, fpm, nfpm0);
@@ -1975,12 +1975,13 @@ function xavAmirStepCall(ins, prevIns, st, fnName, idx, metaNgc, rtTbls, l2b, co
 // local
 /** @param {bigint} cd @param {bigint} gset @param {bigint} gclr @returns {bigint} */
 function xavAmirCallDeadCd(cd, tgt, gset, gclr) {
+  const wrs = al_equal(tgt, "rt_x64_wr_slow");
   const wcall = (gset | gclr);
   const c0 = xavCdDead(cd);
   const cprev = (c0 & ((gclr ^ 65535n) & 65535n));
-  const c1 = (al_truthy(xavMvUserCallP(tgt)) ? (cprev | gset) : cprev);
+  const c1 = ((al_truthy(xavMvUserCallP(tgt)) || al_truthy(wrs)) ? (cprev | gset) : cprev);
   const mv0 = xavCdMv(cd);
-  const mv1 = (((mv0 & 7n) >= 2n) ? (mv0 | 8n) : 0n);
+  const mv1 = (al_truthy(wrs) ? mv0 : (((mv0 & 7n) >= 2n) ? (mv0 | 8n) : 0n));
   const a0 = xavCdAdr(cd);
   const a1 = (a0 & ((wcall ^ 65535n) & 65535n));
   const p0 = xavCdPtr60(cd);
@@ -2096,6 +2097,8 @@ function xavAmirStepCtl(ins, prevIns, prevVk, prevAux, prevNfx, st, fnName, idx,
     const jmpTerr = xavAmirTrapJmpErr(op, tgt, st, framed, fpm, rtTbls, fnName, idx);
     if ((!(al_equal(jmpTerr, "")))) {
       return [null, st, jmpTerr];
+    } else if (al_equal(tgt, "rt_x64_wr_slow")) {
+      return [null, st, (fnName + "@" + al_str(idx) + ": forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow")];
     } else if (((al_len(fpm) > 0n) && al_truthy(xavAmirLlblRegP(fpm, xavAmirTrampTargetReg(tgt))))) {
       return [null, st, (fnName + "@" + al_str(idx) + ": forbidden indirect transfer through " + tgt + " to local code label in " + xavRegName(xavAmirTrampTargetReg(tgt)))];
     } else if (l2b.has(xavLblKey(tgt))) {
@@ -4589,6 +4592,8 @@ function xavFxretExecBlk(i, e, imap, fxm, fxset, deps) {
       const tgt = xavI1(ins);
       if (al_truthy(xavTrapLabelP(tgt))) {
         return [true, 0n, deps];
+      } else if (al_equal(tgt, "rt_x64_wr_slow")) {
+        return xavFxretExecBlk(al_wrap((i + 1n)), e, imap, (fxm & 62463n), fxset, deps);
       } else if (al_truthy(xavRtFxRetP(tgt))) {
         return xavFxretExecBlk(al_wrap((i + 1n)), e, imap, ((fxm & 49160n) | 1n), fxset, deps);
       } else if ((stringp(tgt) &&

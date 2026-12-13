@@ -1966,6 +1966,8 @@ private func xavAmirCallPostSt(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _
     let vk1 = ((isUserCall != nil && !(ipraCallP != nil) && !(tgt == "rt_b_funcall")) ? xavVkSet(xavVkSet(xavVkSet(vk1a, 2, 1), 1, 1), 8, 1) : vk1a)
     let inMirNhr = xavRtInNhrP(rtTbls, fnName)
     let r12NhrP = (inMirNhr != nil || (Int64(fpm.count) > 0 && !((fpm[39, default: 0] & 5) == 0)))
+    let wcall = gset | gclr
+    let keep = (wcall ^ 65535) & 65535
     let nam = ({
         if isGcCall {
             if isAllocCall != nil {
@@ -1973,17 +1975,25 @@ private func xavAmirCallPostSt(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _
             } else {
                 return 4096
             }
+        } else if isWrs != nil {
+            return am1 & keep
         } else if r12NhrP != nil {
             return am1 & 49160
         } else {
             return (am1 & 53256) | 4096
         }
     }())
-    let nb1 = (isGcCall ? 0 : b1 & 53256)
-    let wcall = gset | gclr
-    let keep = (wcall ^ 65535) & 65535
+    let nb1 = ({
+        if isGcCall {
+            return 0
+        } else if isWrs != nil {
+            return b1 & keep
+        } else {
+            return b1 & 53256
+        }
+    }())
     let nauxFx = ({
-        let csFx = (aux1 >> 16) & 49160
+        let csFx = (aux1 >> 16) & ((isWrs != nil ? keep : 49160))
         if (xavRtFxRetP(tgt) != nil ||
             (writesRax != nil &&
                 !(isF64abiTgt != nil) &&
@@ -2005,8 +2015,16 @@ private func xavAmirCallPostSt(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _
             return fpm
         } else {
             return xavAmirLlblClr(
-                xavFpmCatchChanged(xavFpmDelMask(fpm, wcall)),
-                (tgt == "rt_tail_guard_chk" ? 0 : gclr)
+                (isWrs != nil ? xavFpmDelMask(fpm, wcall) : xavFpmCatchChanged(xavFpmDelMask(fpm, wcall))),
+                ({
+                    if isWrs != nil {
+                        return wcall
+                    } else if tgt == "rt_tail_guard_chk" {
+                        return 0
+                    } else {
+                        return gclr
+                    }
+                }())
             )
         }
     }())
@@ -2214,12 +2232,21 @@ private func xavAmirStepCall(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _ f
 /// the call turns bad; `cd.adr` clears clobbered GPRs, `cd.ptr60` clears clobbered GPRs (and `rax` when overwritten)
 /// and sets bit 0 when `tgt` returns a non-fixnum pointer, and sticky bit 20 / bits 53..55 (`k57..59`) are preserved.
 private func xavAmirCallDeadCd(_ cd: Int64, _ tgt: Any?, _ gset: Int64, _ gclr: Int64) -> Int64 {
+    let wrs = tgt == "rt_x64_wr_slow"
     let wcall = gset | gclr
     let c0 = xavCdDead(cd)
     let cprev = c0 & ((gclr ^ 65535) & 65535)
-    let c1 = (xavMvUserCallP(tgt) != nil ? cprev | gset : cprev)
+    let c1 = ((xavMvUserCallP(tgt) != nil || wrs != nil) ? cprev | gset : cprev)
     let mv0 = xavCdMv(cd)
-    let mv1 = ((mv0 & 7) >= 2 ? mv0 | 8 : 0)
+    let mv1 = ({
+        if wrs != nil {
+            return mv0
+        } else if (mv0 & 7) >= 2 {
+            return mv0 | 8
+        } else {
+            return 0
+        }
+    }())
     let a0 = xavCdAdr(cd)
     let a1 = a0 & ((wcall ^ 65535) & 65535)
     let p0 = xavCdPtr60(cd)
@@ -2345,6 +2372,8 @@ private func xavAmirStepCtl(_ ins: [Any], _ prevIns: Any?, _ prevVk: Int64, _ pr
         let jmpTerr = xavAmirTrapJmpErr(op, tgt, st, framed, fpm, rtTbls, fnName, idx)
         if !(jmpTerr == "") {
             return (nil, st, jmpTerr)
+        } else if tgt == "rt_x64_wr_slow" {
+            return (nil, st, fnName + "@" + String(idx) + ": forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow")
         } else if (Int64(fpm.count) > 0 && (xavAmirLlblRegP(fpm, xavAmirTrampTargetReg(tgt))) != nil) {
             return (nil, st, fnName + "@" + String(idx) + ": forbidden indirect transfer through " + tgt + " to local code label in " + xavRegName(xavAmirTrampTargetReg(tgt)))
         } else if (l2b.index(forKey: xavLblKey(tgt)) != nil) {
@@ -4775,6 +4804,8 @@ private func xavFxretExecBlk(_ i: Int64, _ e: Int64, _ imap: XaiInstVec, _ fxm: 
             let tgt = xavI1(ins)
             if xavTrapLabelP(tgt) != nil {
                 return (true, 0, deps)
+            } else if tgt == "rt_x64_wr_slow" {
+                return xavFxretExecBlk(i + 1, e, imap, fxm & 62463, fxset, deps)
             } else if xavRtFxRetP(tgt) != nil {
                 return xavFxretExecBlk(i + 1, e, imap, (fxm & 49160) | 1, fxset, deps)
             } else if (stringp(tgt) &&

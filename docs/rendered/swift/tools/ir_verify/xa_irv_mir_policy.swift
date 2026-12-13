@@ -3405,7 +3405,8 @@ func xavAmirCfiWords(_ ins: [Any], _ prevIns: Any?, _ st: XaiAmirSt, _ sw: Int64
     let op = ins.0
     if (op == 9 || op == 59) {
         let (a, b) = xavAmirCfiCall(ins, st)
-        let m0 = xavCfmCallDropG(st[16], xavFlagPm(st[2], 1), st[1])
+        let wrs = (op == 9 && xavI1(ins) == "rt_x64_wr_slow")
+        let m0 = (wrs != nil ? st[16] : xavCfmCallDropG(st[16], xavFlagPm(st[2], 1), st[1]))
         let m1 = ({
             if (op == 9 && stringp(xavI1(ins)) && xavAmirVecScratchSize(xavI1(ins)) > 0) {
                 let be = xavFpBaseEa(7, st[0], xavFlagPm(st[2], 1), st[10])

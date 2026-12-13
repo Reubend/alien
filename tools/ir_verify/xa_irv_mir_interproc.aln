@@ -284,8 +284,9 @@
            ((and (stringp rtgt) (not (string-eq-at rtgt 0 "rt_"))) (values 2049 0 rtgt))
            (t (values (fxor 3073 (xav-amir-clo-arity-mask imap (fx- idx 1) 11)) 0 nil)))))
       ((and (stringp tgt) (string-eq-at tgt 0 "rt_"))
-       (values (xav-amir-rt-use-mask tgt)
+       (values (if (and (not call-p) (equal tgt "rt_x64_wr_slow")) (fxor 1024 263) (xav-amir-rt-use-mask tgt))
                (cond ((not call-p) 0)
+                     ((equal tgt "rt_x64_wr_slow") 1024)
                      ((or (equal tgt "rt_b_funcall") (equal tgt "rt_b_apply") (equal tgt "rt_call_clo")) 263)
                      (t 1))
                nil))
@@ -607,6 +608,7 @@
       ((not (and (stringp tgt) (string-eq-at tgt 0 "rt_"))) (values nil seen fuel))
       ((equal tgt "rt_unwind_return") (values nil seen fuel))
       ((not (fx= (fxand (xav-amir-rt-use-mask tgt) rb) 0)) (values nil seen fuel))
+      ((and (fx= op 7) (equal tgt "rt_x64_wr_slow")) (values nil seen fuel))
       ((fx= op 7) (values t seen fuel))
       (t (xav-amir-tsv-dead-p imap n lmap rb rret (fx+ i 1) seen (fx- fuel 1))))))
 
@@ -1336,6 +1338,8 @@
                 ((string-eq-at tgt 0 "rt_") (xav-amir-rt-use-mask tgt))
                 (t (fxand (get-or masks tgt 3015) 3015)))))
     (cond
+      ((equal tgt "rt_x64_wr_slow")
+       (if (not (null (xav-env-off s 10))) (values s (xav-env-unbounded)) (values (xav-env-kill s 3072) ext)))
       ((and (fx= (car ins) 59) (not (null (xav-env-off s (xav-i1 ins))))) (values s (xav-env-unbounded)))
       ((fx= (fxand (at s 0) use) 0) (values (xav-env-kill s 4039) ext))
       (t (values (xav-env-unk-mask (xav-env-kill s 4039) 263 0) ext)))))
@@ -1392,6 +1396,7 @@
   (let ((op (car ins)))
     (cond
       ((or (fx= op 9) (fx= op 59)) (xav-env-x-call ins s ext masks imap i))
+      ((and (or (fx= op 7) (fx= op 8)) (equal (xav-i1 ins) "rt_x64_wr_slow")) (values s (xav-env-unbounded)))
       ((fx= op 53) (if (fx= (fxand (at s 0) 1989) 0) (values (xav-env-kill s 2051) ext) (values s (xav-env-unbounded))))
       (t
        (bind (rm wm _xr xw) (xav-amir-rw-masks ins)

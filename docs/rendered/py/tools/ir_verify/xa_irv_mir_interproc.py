@@ -539,7 +539,11 @@ def xav_amir_xfer_arg_use(imap: XaiInstVec, ins: list[Any], idx: int, is_jtbl: b
         else:
             return ((3073 | xav_amir_clo_arity_mask(imap, al_wrap((idx - 1)), 11)), 0, None)
     elif (stringp(tgt) and al_truthy(string_eq_at(tgt, 0, "rt_"))):
-        return (xav_amir_rt_use_mask(tgt), (0 if (not al_truthy(call_p)) else (263 if (al_equal(tgt, "rt_b_funcall") or al_equal(tgt, "rt_b_apply") or al_equal(tgt, "rt_call_clo")) else 1)), None)
+        return ((
+            (1024 | 263)
+            if ((not al_truthy(call_p)) and al_equal(tgt, "rt_x64_wr_slow"))
+            else xav_amir_rt_use_mask(tgt)
+        ), (0 if (not al_truthy(call_p)) else (1024 if al_equal(tgt, "rt_x64_wr_slow") else (263 if (al_equal(tgt, "rt_b_funcall") or al_equal(tgt, "rt_b_apply") or al_equal(tgt, "rt_call_clo")) else 1))), None)
     elif stringp(tgt):
         return (0, (263 if al_truthy(call_p) else 0), tgt)
     else:
@@ -1105,6 +1109,8 @@ def xav_amir_tsv_dead_xfer(imap: XaiInstVec, n: int, lmap: XaiStrIntMap, rb: int
     elif al_equal(tgt, "rt_unwind_return"):
         return (None, seen, fuel)
     elif (not al_num_eq((xav_amir_rt_use_mask(tgt) & rb), 0)):
+        return (None, seen, fuel)
+    elif (al_num_eq(op, 7) and al_equal(tgt, "rt_x64_wr_slow")):
         return (None, seen, fuel)
     elif al_num_eq(op, 7):
         return (True, seen, fuel)
@@ -2142,7 +2148,12 @@ def xav_env_x_call(ins: list[Any], s: list[Any], ext: int, masks: XaiStrIntMap, 
         if al_truthy(fixnump(xav_i1(ins)))
         else 966
     ) if (not stringp(tgt)) else (xav_amir_rt_use_mask(tgt) if al_truthy(string_eq_at(tgt, 0, "rt_")) else (al_map_get_or(masks, tgt, 3015) & 3015)))
-    if (al_num_eq(head(ins), 59) and (not (xav_env_off(s, xav_i1(ins)) is None))):
+    if al_equal(tgt, "rt_x64_wr_slow"):
+        if (not (xav_env_off(s, 10) is None)):
+            return (s, xav_env_unbounded())
+        else:
+            return (xav_env_kill(s, 3072), ext)
+    elif (al_num_eq(head(ins), 59) and (not (xav_env_off(s, xav_i1(ins)) is None))):
         return (s, xav_env_unbounded())
     elif al_num_eq((al_at(s, 0) & use), 0):
         return (xav_env_kill(s, 4039), ext)
@@ -2218,6 +2229,8 @@ def xav_env_x_step(ins: list[Any], s: list[Any], ext: int, masks: XaiStrIntMap, 
     op = head(ins)
     if (al_num_eq(op, 9) or al_num_eq(op, 59)):
         return xav_env_x_call(ins, s, ext, masks, imap, i)
+    elif ((al_num_eq(op, 7) or al_num_eq(op, 8)) and al_equal(xav_i1(ins), "rt_x64_wr_slow")):
+        return (s, xav_env_unbounded())
     elif al_num_eq(op, 53):
         if al_num_eq((al_at(s, 0) & 1989), 0):
             return (xav_env_kill(s, 2051), ext)

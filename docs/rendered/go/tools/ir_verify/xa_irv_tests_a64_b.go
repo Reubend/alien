@@ -5392,6 +5392,24 @@ func xavA64NegVscrCases() []any {
 			),
 			"forbidden adr-lbl of runtime data or internal label: rt_fma_soft_v2f64",
 		},
+		[]any{
+			"a64-neg-x64-wr-slow",
+			true,
+			xavA64W6Framed(
+				"xfn_a64wrs1",
+				[]any{[]any{alSym("bl"), "rt_x64_wr_slow"}, []any{alSym("movz"), 0, 7, 0}},
+			),
+			"x86-64-only helper on AArch64: rt_x64_wr_slow",
+		},
+		[]any{
+			"a64-neg-x64-wr-slow-adr-lbl",
+			true,
+			xavA64W6Framed(
+				"xfn_a64wrs2",
+				[]any{[]any{alSym("adr-lbl"), 10, "rt_x64_wr_slow"}, []any{alSym("movz"), 0, 7, 0}},
+			),
+			"forbidden adr-lbl of runtime data or internal label: rt_x64_wr_slow",
+		},
 	}
 }
 

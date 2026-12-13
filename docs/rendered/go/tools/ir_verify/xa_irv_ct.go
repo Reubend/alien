@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 224 fns, 0 structs | 3 effectful]
+// [Alien pure view (go) | 227 fns, 0 structs | 3 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -3197,15 +3197,109 @@ func xcbRtExtraArgP(name string) bool {
 		alEqual(kind, "sslot-open-into"))
 }
 
+// Check that every `gs:` TLS word read by `rt_x64_wr_slow` (gs:[65488/65496/320/40/56]) is public.
+// local
+func xcbWrSlowTcCheck(c XaiCfgMap, st any, offs []any, where string, sec bool) (any, any) {
+	if (offs == nil) {
+		return c, sec
+	} else {
+		c1, v := xcbTcLoadW(c, st, alHead(offs), 8, nil, where)
+		s := (!(xctS(v) == nil))
+		c2 := func() any {
+			if alTruthy(s) {
+				return xctViol(
+					c1,
+					alCat(where, ": secret thread-context word gs:[", alStr(alHead(offs)), "] read by rt_x64_wr_slow"),
+				)
+			} else {
+				return c1
+			}
+		}()
+		return xcbWrSlowTcCheck(c2, st, alTail(offs), where, alOr(sec, func() any { return s }))
+	}
+}
+
+// True when dereferencing `[r10+0]` (and when bit 2 of the header is set, `[r10-8]` refcount and `[r10+([r10]>>8)]`
+// freeze-memo word) on region `id` at object offset 0 may observe secret data or a forged header. Only three cases
+// pass: (1) a field-tracked region whose `fld[0]` is public with bit 2 provably 0 (so `-8` and `+(hdr>>8)` are
+// never reached), (2) an unmodified runtime metadata container (`str`/`i64vec`/`sbuf` with clean `dhdr` and public
+// metadata: nursery objects keep header bit 2 clear and exit before `[r10-8]`, while LOS/xf-leaf slabs store public
+// runtime-owned metadata at `-8` and `+(hdr>>8)`), or (3) immutable `.rodata` `"const"`. All other regions (including
+// `"unk"`, `"tcb"`, dirty-header containers, and unverified `"obj"`/`"hp@..."`) fail closed.
+// local
+func xcbWrSlowIdSec(c XaiCfgMap, id string) bool {
+	fv := xctFldLoad(c, []any{id}, 0, 8)
+	if (!(fv == nil)) {
+		return (!((!alTruthy(xctS(fv))) && (!((xctKz(fv) & 4) == 0))))
+	} else if alEqual(id, "const") {
+		return nil
+	} else {
+		r := xctRgGet(c, id)
+		dm := alGet(c, "dhdr")
+		if (alTruthy(xctMetaKindP(alAt(r, 3))) &&
+			(!(alTruthy(alGet(c, "unkwr")))) &&
+			(!(alTruthy(alGet(c, "unkdhdr")))) &&
+			(!((!(dm == nil)) && alHas(dm, id)))) {
+			return (!(alAt(r, 0) == nil))
+		} else {
+			return true
+		}
+	}
+}
+
+// Model the shared x86-64 out-of-line slow half `rt_x64_wr_slow(r10=obj) -> r10=0|1` of `rt_w1d_vec_writable`:
+// requires public attributed `r10` at object offset 0, public TLS words gs:[65488/65496/320/40/56], and a verified
+// public header (failing closed on unattributed `r10`, payload offsets, dirty headers, or unproven bit-2 slab reads at
+// `[r10-8]` and `[r10+([r10]>>8)]`), writing `r10` to public `{0, 1}` and clobbering only `r11` and `RFLAGS`.
+// Relies on the runtime header bit-2 gate (unmodified nursery headers keep bit 2 clear and never reach `[r10-8]`) and
+// on the Level B heap-metadata-integrity boundary: object headers, slab refcounts, and freeze-memo words are written
+// only by the runtime, and bounds-checked stores cannot reach them (the same assumption as Level A / AArch64 `meta0`).
+// local
+func xcbRtWrSlow(c XaiCfgMap, st any, idx int64) (any, any) {
+	where := xcbWhere(c, idx)
+	obj := xcbReg(st, 10)
+	c1 := xctNeedPub(c, obj, "object pointer in r10 passed to rt_x64_wr_slow", where)
+	c2 := func() any { if (xctSo(obj) == nil) { return c1 }; return xctViol(c1, alCat(where, ": stack address in r10 passed to rt_x64_wr_slow (fail closed)")) }()
+	c3, tcSec := xcbWrSlowTcCheck(c2, st, []any{65488, 65496, 320, 40, 56}, where, nil)
+	hdrSec := alOr(
+		(!(alEqual(xctPo(obj), 0))),
+		func() any {
+			return xavListAnyP(
+				func(id string) bool {
+					return xcbWrSlowIdSec(c3, id)
+				},
+				xctBaseIds(obj),
+			)
+		},
+	)
+	c4 := func() any {
+		if alTruthy(hdrSec) {
+			return xctViol(
+				c3,
+				alCat(where, ": secret or unverified object header/slab read in r10 passed to rt_x64_wr_slow"),
+			)
+		} else {
+			return c3
+		}
+	}()
+	sec := alOr((!(xctS(obj) == nil)), func() any { return alOr(tcSec, func() any { return hdrSec }) })
+	r10Out := xctMk(sec, 65534, 0, true, true, nil, nil)
+	r11Out := xctMk(sec, 0, 0, nil, nil, xctMemRs(obj), nil)
+	st1 := xcbSet(xcbSet(st, 10, r10Out), 11, r11Out)
+	return c4, xcbSetFlags(st1, sec, nil)
+}
+
 // Apply an audited runtime helper call: (values c st-after-or-nil). Unaudited helpers always fail closed at
 // Level B (no blind whitelist), whatever the apparent register taint.
 func xcbRtCall(c XaiCfgMap, st any, name string, idx int64) any {
-	where := xcbWhere(c, idx)
-	c0 := xcbRtSelfCheck(c, st, name, idx)
-	wrsP := alEqual(name, "rt_x64_wr_slow")
-	baseArgs := func() any { if alTruthy(wrsP) { return []any{xcbReg(st, 10)} }; return xcbArgAvs(st) }()
-	site := alCat(alGet(c, "fn"), "@", alStr(idx))
-	c1, args := func() any {
+	if alEqual(name, "rt_x64_wr_slow") {
+		return xcbRtWrSlow(c, st, idx)
+	} else {
+		where := xcbWhere(c, idx)
+		c0 := xcbRtSelfCheck(c, st, name, idx)
+		baseArgs := xcbArgAvs(st)
+		site := alCat(alGet(c, "fn"), "@", alStr(idx))
+		c1, args := func() any {
 	if alTruthy(xcbRtExtraArgP(name)) {
 		ce, a6 := xcbTcPathLoad(c0, st, 512, where)
 		return alValues(ce, append(baseArgs, []any{a6}))
@@ -3213,38 +3307,20 @@ func xcbRtCall(c XaiCfgMap, st any, name string, idx int64) any {
 		return alValues(c0, baseArgs)
 	}
 }()
-	c2, r, handled := xctRtApply(c1, name, args, site, where)
-	if (!alTruthy(handled)) {
-		return alValues(xctViol(c2, alCat(where, ": call to unaudited runtime helper ", name, " (fail closed)")), nil)
-	} else if (r == nil) {
-		return alValues(c2, nil)
-	} else {
-		gset0, _, xset, _ := xavCallClobberMasks(name, alGet(c, "rt"), map[any]any{})
-		kind := xctRtKind(name)
-		gset := func() any { if (alEqual(kind, "unbox") || alEqual(kind, "box")) { return (gset0 | 4038) }; return gset0 }()
-		st2 := xcbClobber(
-			xcbClobber(
-				func() any { if alTruthy(wrsP) { return st }; return xcbDropTcWords(st) }(),
-				gset,
-				0,
-				0,
-			),
-			xset,
-			16,
-			0,
-		)
-		c3, st3 := xcbRtUnkWrite(c2, st2, name, args, where)
-		c4, st4, r4 := xcbRtConsume(c3, st3, name, args, r, site, where)
-		return alValues(c4, xcbDropSv(
-			xcbKillBelowSp(
-				xcbSetFlags(
-					xcbSet(st4, func() any { if alTruthy(wrsP) { return 10 }; return 0 }(), r4),
-					true,
-					nil,
-				),
-				xcbSp(st4),
-			),
-		))
+		c2, r, handled := xctRtApply(c1, name, args, site, where)
+		if (!alTruthy(handled)) {
+			return alValues(xctViol(c2, alCat(where, ": call to unaudited runtime helper ", name, " (fail closed)")), nil)
+		} else if (r == nil) {
+			return alValues(c2, nil)
+		} else {
+			gset0, _, xset, _ := xavCallClobberMasks(name, alGet(c, "rt"), map[any]any{})
+			kind := xctRtKind(name)
+			gset := func() any { if (alEqual(kind, "unbox") || alEqual(kind, "box")) { return (gset0 | 4038) }; return gset0 }()
+			st2 := xcbClobber(xcbClobber(xcbDropTcWords(st), gset, 0, 0), xset, 16, 0)
+			c3, st3 := xcbRtUnkWrite(c2, st2, name, args, where)
+			c4, st4, r4 := xcbRtConsume(c3, st3, name, args, r, site, where)
+			return alValues(c4, xcbDropSv(xcbKillBelowSp(xcbSetFlags(xcbSet(st4, 0, r4), true, nil), xcbSp(st4))))
+		}
 	}
 }
 
@@ -3688,7 +3764,12 @@ func xcbTail(c XaiCfgMap, st any, tgt string, idx int64) any {
 	sp := xctSo(spv)
 	mfnP := alHas(alGet(c, "mfns"), tgt)
 	abortP := xcbRtAbortTgtP(c, tgt)
-	if ((sp == nil) || alTruthy(xctS(spv))) {
+	if alEqual(tgt, "rt_x64_wr_slow") {
+		return xctViol(
+			c,
+			alCat(xcbWhere(c, idx), ": forbidden tail jump to call-only runtime leaf rt_x64_wr_slow (fail closed)"),
+		)
+	} else if ((sp == nil) || alTruthy(xctS(spv))) {
 		return xctViol(
 			c,
 			alCat(xcbWhere(c, idx), ": tail transfer with untracked or secret stack pointer (fail closed)"),

@@ -1260,7 +1260,9 @@ func xavAmirCheckInstLabels[V any](ins []any, fnName string, idx int64, localLbl
 		} else if ((alen == 3) && stringp(xavI2(ins))) {
 			tgt := xavI2(ins)
 			if alTruthy(stringEqAt(tgt, 0, "rt_")) {
-				if (!(alTruthy(func() any { if alTruthy(strictP) { return xavAmirRtStrictUnprivP(tgt) }; return xavAmirRtCallableP(tgt) }()))) {
+				if alEqual(tgt, "rt_x64_wr_slow") {
+					return alCat(fnName, "@", alStr(idx), ": forbidden conditional branch to call-only runtime leaf: ", tgt)
+				} else if (!(alTruthy(func() any { if alTruthy(strictP) { return xavAmirRtStrictUnprivP(tgt) }; return xavAmirRtCallableP(tgt) }()))) {
 					return alCat(fnName, "@", alStr(idx), ": forbidden conditional branch to non-user-callable runtime routine: ", tgt)
 				} else {
 					return xavCheckInstBounds(ins, fnName, idx, localLbls, fnEntries)
@@ -1281,6 +1283,8 @@ func xavAmirCheckInstLabels[V any](ins []any, fnName string, idx int64, localLbl
 					return alCat(fnName, "@", alStr(idx), ": forbidden branch/call to internal runtime unwind trampoline: ", tgt)
 				} else if alTruthy(xavAmirRtDataLblP(tgt)) {
 					return alCat(fnName, "@", alStr(idx), ": forbidden branch/call to a runtime data label: ", tgt)
+				} else if ((!(op == 9)) && alEqual(tgt, "rt_x64_wr_slow")) {
+					return alCat(fnName, "@", alStr(idx), ": forbidden tail jump to call-only runtime leaf: ", tgt)
 				} else if (!alTruthy(xavAmirRtCallableFastP(tgt))) {
 					return alCat(fnName, "@", alStr(idx), ": forbidden branch/call to non-user-callable runtime routine: ", tgt)
 				} else if (alTruthy(strictP) && (!alTruthy(xavAmirRtStrictUnprivFastP(tgt)))) {
@@ -5193,6 +5197,8 @@ func xavAmirThrowEdge(ins []any, st XaiAmirSt, nst XaiAmirSt, tailP bool, l2b Xa
 			s := func() any {
 				if alTruthy(tailP) {
 					return nst
+				} else if alEqual(tgt, "rt_x64_wr_slow") {
+					return nil
 				} else if (alTruthy(trap) || (op == 9) || (op == 59)) {
 					return xavAmirStCfiOf(
 						xavAmirMkSt(

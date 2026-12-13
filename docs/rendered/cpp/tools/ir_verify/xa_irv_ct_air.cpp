@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 251 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 253 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1772,6 +1772,22 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
   );
 }
 
+/// True when a heap store at object-relative offset objrel is not provably at offset >= 8 (so it may overwrite [obj-8] or [obj+0]).
+[[nodiscard]] bool xct_hdr_touch_p(auto objrel) {
+  return (!((al_is_int(objrel) && (objrel >= int64_t{8})) ||
+    (al_is_pair(objrel) && (al_head(objrel) >= int64_t{8}))));
+}
+
+/// Mark region id as having had a store that may touch bytes < 8 (refcount or header word), flagging a store change.
+[[nodiscard]] XaiCfgMap xct_mark_dhdr(XaiCfgMap c, std::string id) {
+  const auto dm = al_get(c, "dhdr");
+  if ((!al_is_null(dm)) && al_has(dm, id)) {
+    return c;
+  } else {
+    return al_put(al_put(c, "dhdr", al_put(al_if(al_is_null(dm), [&]() { return AlMap{}; }, [&]() { return dm; }), id, true)), "sver", al_fx_add(al_map_get_or(c, "sver", int64_t{0}), int64_t{1}));
+  }
+}
+
 /// Region-wide weak join of a store into every region of ids (field slots untouched). A store into an inline-bump
 /// object ("hp@...") also joins into the shared "hp" region, so reads through the heap pointer itself stay sound;
 /// a store through the heap pointer itself ("hp") may reach any bump object, so it kills and joins into every one.
@@ -1793,7 +1809,8 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
     }();
     const auto c2 = [&]() -> AlVal {
       if (al_equal(id, "unk")) {
-        const auto cu = xct_rg_write_all(c1, al_map_keys(al_get(c1, "store")), s, fx);
+        const auto cu0 = xct_rg_write_all(c1, al_map_keys(al_get(c1, "store")), s, fx);
+        const auto cu = al_if(al_truthy(al_get(cu0, "unkdhdr")), [&]() { return cu0; }, [&]() { return al_put(al_put(cu0, "unkdhdr", true), "sver", al_fx_add(al_map_get_or(cu0, "sver", int64_t{0}), int64_t{1})); });
         if (al_truthy(s) && (!(al_truthy(al_get(cu, "unkst"))))) {
           return al_put(al_put(cu, "unkst", true), "sver", al_fx_add(al_map_get_or(cu, "sver", int64_t{0}), int64_t{1}));
         } else {
@@ -1807,7 +1824,8 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
         return xct_rg_put(c1, id, s, s, fx, al_at_c<3>(r));
       }
     }();
-    return xct_rg_join_loop(c2, al_tail(ids), objrel, s, fx);
+    const auto c3 = al_if(((!(al_equal(id, "unk"))) && xct_hdr_touch_p(objrel)), [&]() { return xct_mark_dhdr(c2, id); }, [&]() { return c2; });
+    return xct_rg_join_loop(c3, al_tail(ids), objrel, s, fx);
   }
 }
 
@@ -2381,8 +2399,7 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
   } else if (al_equal(name, "rt_w1d_vec_writable") ||
     al_equal(name, "rt_w1d_strbuf_writable") ||
     al_equal(name, "rt_w1d_in_nursery") ||
-    al_equal(name, "rt_w1d_hash_seed") ||
-    al_equal(name, "rt_x64_wr_slow")) {
+    al_equal(name, "rt_w1d_hash_seed")) {
     return "meta0";
   } else if (al_equal(name, "rt_b_fxmulhi")) {
     return "mulhi";
@@ -3983,8 +4000,9 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
   const auto c_9 = al_put(c_8, "inprog", AlMap{});
   const auto c_10 = al_put(c_9, "nctx", AlMap{});
   const auto c_11 = al_put(c_10, "mchg", nullptr);
-  const auto c_12 = al_put(c_11, "fld", AlMap{});
-  return al_put(c_12, "declass", xav_build_set_loop(declass, AlMap{}));
+  const auto c_12 = al_put(c_11, "dhdr", AlMap{});
+  const auto c_13 = al_put(c_12, "fld", AlMap{});
+  return al_put(c_13, "declass", xav_build_set_loop(declass, AlMap{}));
 }
 
 /// True when fname is named by a --ct-declassify entry (exact or module-suffix match).

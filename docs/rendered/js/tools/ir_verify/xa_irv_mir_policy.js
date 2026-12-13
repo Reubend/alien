@@ -4326,7 +4326,12 @@ function xavAmirCfiWords(ins, prevIns, st, sw, fxp, nvk, l2b, codeLbls) {
   const op = head(ins);
   if (((op === 9n) || (op === 59n))) {
     const [a, b] = xavAmirCfiCall(ins, st);
-    const m0 = xavCfmCallDropG(al_at(st, 16n), xavFlagPm(al_at(st, 2n), 1n), al_at(st, 1n));
+    const wrs = (al_bool((op === 9n)) && al_equal(xavI1(ins), "rt_x64_wr_slow"));
+    const m0 = (
+      al_truthy(wrs)
+        ? al_at(st, 16n)
+        : xavCfmCallDropG(al_at(st, 16n), xavFlagPm(al_at(st, 2n), 1n), al_at(st, 1n))
+    );
     const m1 = (
       ((op === 9n) && stringp(xavI1(ins)) && (xavAmirVecScratchSize(xavI1(ins)) > 0n))
         ? (() => {

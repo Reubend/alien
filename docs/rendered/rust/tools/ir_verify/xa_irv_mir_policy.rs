@@ -3947,7 +3947,12 @@ pub fn xav_amir_cfi_words(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, sw: i64, 
     let op = head(ins);
     if ((op == 9) || (op == 59)) {
         let (a, b) = xav_amir_cfi_call(ins, st);
-        let m0 = xav_cfm_call_drop_g(al_at(st, 16), xav_flag_pm(al_at(st, 2), 1), al_at(st, 1));
+        let wrs = ((op == 9) && (xav_i1(ins) == "rt_x64_wr_slow"));
+        let m0 = if al_truthy(&(wrs)) {
+            al_at(st, 16)
+        } else {
+            xav_cfm_call_drop_g(al_at(st, 16), xav_flag_pm(al_at(st, 2), 1), al_at(st, 1))
+        };
         let m1 = if ((op == 9) && stringp(xav_i1(ins)) && (xav_amir_vec_scratch_size(xav_i1(ins)) > 0)) {
             {
                 let be = xav_fp_base_ea(7, al_at(st, 0), xav_flag_pm(al_at(st, 2), 1), al_at(st, 10));

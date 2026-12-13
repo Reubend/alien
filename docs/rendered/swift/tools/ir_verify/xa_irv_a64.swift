@@ -690,6 +690,8 @@ func xavA64TargetPolicyErr(_ tgt: Any?, _ fnEntries: XaiStrSet, _ strictP: Bool,
     } else if (xavStrStartsWithP(tgt, "rt_")) != nil {
         if xavAmirVecScratchSize(tgt) > 0 {
             return fnName + "@" + String(idx) + ": x86-64-only scratch helper on AArch64: " + tgt
+        } else if tgt == "rt_x64_wr_slow" {
+            return fnName + "@" + String(idx) + ": x86-64-only helper on AArch64: " + tgt
         } else if !(xavAmirRtCallableP(tgt) != nil) {
             return fnName + "@" + String(idx) + ": non-user-callable runtime routine: " + tgt
         } else if (strictP && !(xavAmirRtStrictUnprivP(tgt) != nil)) {
@@ -728,7 +730,7 @@ private func xavA64AdrPolicyErr(_ lbl: Any?, _ fnEntries: XaiStrSet, _ localLbls
         return fnName + "@" + String(idx) + ": forbidden adr-lbl of runtime or trampoline label: " + lbl
     } else if ((xavStrStartsWithP(lbl, "rt_")) != nil &&
         !xavA64CloLblP(lbl) &&
-        (!(xavAmirRtCallableP(lbl) != nil) || xavAmirVecScratchSize(lbl) > 0)) {
+        (!(xavAmirRtCallableP(lbl) != nil) || xavAmirVecScratchSize(lbl) > 0 || lbl == "rt_x64_wr_slow")) {
         return fnName + "@" + String(idx) + ": forbidden adr-lbl of runtime data or internal label: " + lbl
     } else if (strictP && !(xavAmirCloStrictUnprivP(lbl) != nil)) {
         return fnName + "@" + String(idx) + ": forbidden adr-lbl of effectful builtin closure under --strict-unpriv: " + lbl

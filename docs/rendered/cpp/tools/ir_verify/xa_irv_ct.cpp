@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 224 fns, 0 structs | 3 effectful]
+// [Alien pure view (cpp) | 227 fns, 0 structs | 3 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4210,57 +4210,169 @@ inline std::string al_read_file(const std::string&) { return {}; }
     al_equal(kind, "sslot-open-into"));
 }
 
+/// Check that every `gs:` TLS word read by `rt_x64_wr_slow` (gs:[65488/65496/320/40/56]) is public.
+// local
+[[nodiscard]] std::tuple<AlVal, AlVal> xcb_wr_slow_tc_check(XaiCfgMap c, auto st, std::vector<AlVal> offs, std::string where, bool sec) {
+  if (al_list_empty(offs)) {
+    return std::make_tuple(c, sec);
+  } else {
+    const auto [c1, v] = xcb_tc_load_w(c, st, al_head(offs), int64_t{8}, false, where);
+    const auto s = (!al_is_null(xct_s(v)));
+    const auto c2 = [&]() -> AlVal {
+      if (al_truthy(s)) {
+        return xct_viol(
+          c1,
+          al_cat(where, ": secret thread-context word gs:[", al_str(al_head(offs)), "] read by rt_x64_wr_slow")
+        );
+      } else {
+        return c1;
+      }
+    }();
+    return xcb_wr_slow_tc_check(c2, st, al_tail(offs), where, (sec || al_truthy(s)));
+  }
+}
+
+/// True when dereferencing `[r10+0]` (and when bit 2 of the header is set, `[r10-8]` refcount and `[r10+([r10]>>8)]`
+/// freeze-memo word) on region `id` at object offset 0 may observe secret data or a forged header. Only three cases
+/// pass: (1) a field-tracked region whose `fld[0]` is public with bit 2 provably 0 (so `-8` and `+(hdr>>8)` are
+/// never reached), (2) an unmodified runtime metadata container (`str`/`i64vec`/`sbuf` with clean `dhdr` and public
+/// metadata: nursery objects keep header bit 2 clear and exit before `[r10-8]`, while LOS/xf-leaf slabs store public
+/// runtime-owned metadata at `-8` and `+(hdr>>8)`), or (3) immutable `.rodata` `"const"`. All other regions (including
+/// `"unk"`, `"tcb"`, dirty-header containers, and unverified `"obj"`/`"hp@..."`) fail closed.
+// local
+[[nodiscard]] bool xcb_wr_slow_id_sec(XaiCfgMap c, std::string id) {
+  const auto fv = xct_fld_load(c, al_list(id), int64_t{0}, int64_t{8});
+  if (!al_is_null(fv)) {
+    return (!((!al_truthy(xct_s(fv))) && (!((xct_kz(fv) & int64_t{4}) == int64_t{0}))));
+  } else if (al_equal(id, "const")) {
+    return false;
+  } else {
+    const auto r = xct_rg_get(c, id);
+    const auto dm = al_get(c, "dhdr");
+    if (al_truthy(xct_meta_kind_p(al_at_c<3>(r))) &&
+      (!(al_truthy(al_get(c, "unkwr")))) &&
+      (!(al_truthy(al_get(c, "unkdhdr")))) &&
+      (!((!al_is_null(dm)) && al_has(dm, id)))) {
+      return (!al_is_null(al_at_c<0>(r)));
+    } else {
+      return true;
+    }
+  }
+}
+
+/// Model the shared x86-64 out-of-line slow half `rt_x64_wr_slow(r10=obj) -> r10=0|1` of `rt_w1d_vec_writable`:
+/// requires public attributed `r10` at object offset 0, public TLS words gs:[65488/65496/320/40/56], and a verified
+/// public header (failing closed on unattributed `r10`, payload offsets, dirty headers, or unproven bit-2 slab reads at
+/// `[r10-8]` and `[r10+([r10]>>8)]`), writing `r10` to public `{0, 1}` and clobbering only `r11` and `RFLAGS`.
+/// Relies on the runtime header bit-2 gate (unmodified nursery headers keep bit 2 clear and never reach `[r10-8]`) and
+/// on the Level B heap-metadata-integrity boundary: object headers, slab refcounts, and freeze-memo words are written
+/// only by the runtime, and bounds-checked stores cannot reach them (the same assumption as Level A / AArch64 `meta0`).
+// local
+[[nodiscard]] std::tuple<AlVal, AlVal> xcb_rt_wr_slow(XaiCfgMap c, auto st, int64_t idx) {
+  const auto where = xcb_where(c, idx);
+  const auto obj = xcb_reg(st, int64_t{10});
+  const auto c1 = xct_need_pub(c, obj, "object pointer in r10 passed to rt_x64_wr_slow", where);
+  const auto c2 = [&]() -> AlVal {
+    if (al_is_null(xct_so(obj))) {
+      return c1;
+    } else {
+      return xct_viol(
+        c1,
+        al_cat(where, ": stack address in r10 passed to rt_x64_wr_slow (fail closed)")
+      );
+    }
+  }();
+  const auto [c3, tc_sec] = xcb_wr_slow_tc_check(
+    c2,
+    st,
+    std::vector<AlVal>{
+      int64_t{65488},
+      int64_t{65496},
+      int64_t{320},
+      int64_t{40},
+      int64_t{56},
+    },
+    where,
+    false
+  );
+  const auto hdr_sec = al_or(
+    (!(al_equal(xct_po(obj), int64_t{0}))),
+    [&]() -> AlVal {
+      return xav_list_any_p(
+        [=](std::string id) -> bool {
+          return xcb_wr_slow_id_sec(c3, id);
+        },
+        xct_base_ids(obj)
+      );
+    }
+  );
+  const auto c4 = [&]() -> AlVal {
+    if (al_truthy(hdr_sec)) {
+      return xct_viol(
+        c3,
+        al_cat(where, ": secret or unverified object header/slab read in r10 passed to rt_x64_wr_slow")
+      );
+    } else {
+      return c3;
+    }
+  }();
+  const auto sec = al_or(
+    (!al_is_null(xct_s(obj))),
+    [&]() -> AlVal {
+      return al_or(tc_sec, [&]() -> AlVal { return hdr_sec; });
+    }
+  );
+  const auto r10_out = xct_mk(sec, int64_t{65534}, int64_t{0}, true, true, nullptr, nullptr);
+  const auto r11_out = xct_mk(sec, int64_t{0}, int64_t{0}, nullptr, nullptr, xct_mem_rs(obj), nullptr);
+  const auto st1 = xcb_set(xcb_set(st, int64_t{10}, r10_out), int64_t{11}, r11_out);
+  return std::make_tuple(c4, xcb_set_flags(st1, sec, nullptr));
+}
+
 /// Apply an audited runtime helper call: (values c st-after-or-nil). Unaudited helpers always fail closed at
 /// Level B (no blind whitelist), whatever the apparent register taint.
 [[nodiscard]] std::tuple<AlVal, AlVal> xcb_rt_call(XaiCfgMap c, auto st, std::string name, int64_t idx) {
-  const auto where = xcb_where(c, idx);
-  const auto c0 = xcb_rt_self_check(c, st, name, idx);
-  const auto wrs_p = al_equal(name, "rt_x64_wr_slow");
-  const auto base_args = al_if(al_truthy(wrs_p), [&]() { return al_list(xcb_reg(st, int64_t{10})); }, [&]() { return xcb_arg_avs(st); });
-  const auto site = al_cat(al_get(c, "fn"), "@", al_str(idx));
-  const auto [c1, args] = [&]() -> std::tuple<AlVal, AlVal> {
-    if (xcb_rt_extra_arg_p(name)) {
-      const auto [ce, a6] = xcb_tc_path_load(c0, st, int64_t{512}, where);
-      return std::make_tuple(ce, al_append(base_args, al_list(a6)));
-    } else {
-      return std::make_tuple(c0, base_args);
-    }
-  }();
-  const auto [c2, r, handled] = xct_rt_apply(c1, name, args, site, where);
-  if (!al_truthy(handled)) {
-    return std::make_tuple(xct_viol(
-      c2,
-      al_cat(where, ": call to unaudited runtime helper ", name, " (fail closed)")
-    ), nullptr);
-  } else if (al_is_null(r)) {
-    return std::make_tuple(c2, nullptr);
+  if (al_equal(name, "rt_x64_wr_slow")) {
+    return xcb_rt_wr_slow(c, st, idx);
   } else {
-    const auto [gset0, gclr, xset, xclr] = xav_call_clobber_masks(name, al_get(c, "rt"), AlMap{});
-    const auto kind = xct_rt_kind(name);
-    const auto gset = al_if((al_equal(kind, "unbox") || al_equal(kind, "box")), [&]() { return (gset0 | int64_t{4038}); }, [&]() { return gset0; });
-    const auto st2 = xcb_clobber(
-      xcb_clobber(
-        al_if(al_truthy(wrs_p), [&]() { return st; }, [&]() { return xcb_drop_tc_words(st); }),
-        gset,
-        int64_t{0},
+    const auto where = xcb_where(c, idx);
+    const auto c0 = xcb_rt_self_check(c, st, name, idx);
+    const auto base_args = xcb_arg_avs(st);
+    const auto site = al_cat(al_get(c, "fn"), "@", al_str(idx));
+    const auto [c1, args] = [&]() -> std::tuple<AlVal, AlVal> {
+      if (xcb_rt_extra_arg_p(name)) {
+        const auto [ce, a6] = xcb_tc_path_load(c0, st, int64_t{512}, where);
+        return std::make_tuple(ce, al_append(base_args, al_list(a6)));
+      } else {
+        return std::make_tuple(c0, base_args);
+      }
+    }();
+    const auto [c2, r, handled] = xct_rt_apply(c1, name, args, site, where);
+    if (!al_truthy(handled)) {
+      return std::make_tuple(xct_viol(
+        c2,
+        al_cat(where, ": call to unaudited runtime helper ", name, " (fail closed)")
+      ), nullptr);
+    } else if (al_is_null(r)) {
+      return std::make_tuple(c2, nullptr);
+    } else {
+      const auto [gset0, gclr, xset, xclr] = xav_call_clobber_masks(name, al_get(c, "rt"), AlMap{});
+      const auto kind = xct_rt_kind(name);
+      const auto gset = al_if((al_equal(kind, "unbox") || al_equal(kind, "box")), [&]() { return (gset0 | int64_t{4038}); }, [&]() { return gset0; });
+      const auto st2 = xcb_clobber(
+        xcb_clobber(xcb_drop_tc_words(st), gset, int64_t{0}, int64_t{0}),
+        xset,
+        int64_t{16},
         int64_t{0}
-      ),
-      xset,
-      int64_t{16},
-      int64_t{0}
-    );
-    const auto [c3, st3] = xcb_rt_unk_write(c2, st2, name, args, where);
-    const auto [c4, st4, r4] = xcb_rt_consume(c3, st3, name, args, r, site, where);
-    return std::make_tuple(c4, xcb_drop_sv(
-      xcb_kill_below_sp(
-        xcb_set_flags(
-          xcb_set(st4, (al_truthy(wrs_p) ? int64_t{10} : int64_t{0}), r4),
-          true,
-          nullptr
-        ),
-        xcb_sp(st4)
-      )
-    ));
+      );
+      const auto [c3, st3] = xcb_rt_unk_write(c2, st2, name, args, where);
+      const auto [c4, st4, r4] = xcb_rt_consume(c3, st3, name, args, r, site, where);
+      return std::make_tuple(c4, xcb_drop_sv(
+        xcb_kill_below_sp(
+          xcb_set_flags(xcb_set(st4, int64_t{0}, r4), true, nullptr),
+          xcb_sp(st4)
+        )
+      ));
+    }
   }
 }
 
@@ -4739,7 +4851,12 @@ inline std::string al_read_file(const std::string&) { return {}; }
   const auto sp = xct_so(spv);
   const auto mfn_p = al_has(al_get(c, "mfns"), tgt);
   const auto abort_p = xcb_rt_abort_tgt_p(c, tgt);
-  if (al_is_null(sp) || al_truthy(xct_s(spv))) {
+  if (al_equal(tgt, "rt_x64_wr_slow")) {
+    return xct_viol(
+      c,
+      al_cat(xcb_where(c, idx), ": forbidden tail jump to call-only runtime leaf rt_x64_wr_slow (fail closed)")
+    );
+  } else if (al_is_null(sp) || al_truthy(xct_s(spv))) {
     return xct_viol(
       c,
       al_cat(xcb_where(c, idx), ": tail transfer with untracked or secret stack pointer (fail closed)")

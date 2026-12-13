@@ -4472,6 +4472,235 @@ private fun xavPolNegBsxFpxCases(): List<Any?> {
                 )
             ),
             "xfn_fpx_n11@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"
+        ),
+        listOf(
+            "wrslow-neg-raw-r10-gc-slot",
+            true,
+            xavPolDump(
+                "xfn_wrs_n1",
+                1L,
+                listOf(
+                    listOf(0L, "xfn_wrs_n1"),
+                    listOf(18L, 5L),
+                    listOf(1L, 5L, 4L),
+                    listOf(20L, 1L),
+                    listOf(12L, 4L, 8L),
+                    listOf(4L, 10L, 4096L),
+                    listOf(9L, "rt_x64_wr_slow"),
+                    listOf(3L, 5L, -16L, 10L),
+                    listOf(4L, 7L, 7L),
+                    listOf(4L, 6L, 7L),
+                    listOf(9L, "rt_b_cons"),
+                    listOf(1L, 4L, 5L),
+                    listOf(19L, 5L),
+                    listOf(21L)
+                )
+            ),
+            "xfn_wrs_n1@10: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"
+        ),
+        listOf(
+            "wrslow-neg-dead-r11-deref",
+            true,
+            xavPolDump(
+                "xfn_wrs_n2",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_wrs_n2"),
+                    listOf(4L, 10L, 4096L),
+                    listOf(9L, "rt_x64_wr_slow"),
+                    listOf(2L, 0L, 11L, 0L),
+                    listOf(4L, 0L, 7L),
+                    listOf(21L)
+                )
+            ),
+            "xfn_wrs_n2@3: memory access through call-clobbered register r11"
+        ),
+        listOf(
+            "wrslow-neg-tc-ptr-in-r10",
+            true,
+            xavPolDump(
+                "xfn_wrs_n3",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_wrs_n3"),
+                    listOf(70L, 10L, 0L),
+                    listOf(9L, "rt_x64_wr_slow"),
+                    listOf(4L, 0L, 7L),
+                    listOf(21L)
+                )
+            ),
+            "xfn_wrs_n3@2: thread-context pointer passed in r10 to rt_x64_wr_slow"
+        ),
+        listOf(
+            "wrslow-neg-frame-ptr-in-r10",
+            true,
+            xavPolDump(
+                "xfn_wrs_n4",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_wrs_n4"),
+                    listOf(1L, 10L, 4L),
+                    listOf(9L, "rt_x64_wr_slow"),
+                    listOf(4L, 0L, 7L),
+                    listOf(21L)
+                )
+            ),
+            "xfn_wrs_n4@2: frame pointer passed in r10 to rt_x64_wr_slow"
+        ),
+        listOf(
+            "wrslow-neg-forbid-lea-rip",
+            true,
+            xavPolDump(
+                "xfn_wrs_n5",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_wrs_n5"),
+                    listOf(15L, 0L, "rt_x64_wr_slow"),
+                    listOf(4L, 0L, 7L),
+                    listOf(21L)
+                )
+            ),
+            "xfn_wrs_n5@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"
+        ),
+        listOf(
+            "wrslow-neg-forbid-jmp",
+            true,
+            xavPolDump(
+                "xfn_wrs_n6",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_wrs_n6"),
+                    listOf(4L, 0L, 7L),
+                    listOf(4L, 10L, 4096L),
+                    listOf(7L, "rt_x64_wr_slow")
+                )
+            ),
+            "xfn_wrs_n6@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+        ),
+        listOf(
+            "wrslow-neg-forbid-jmp-short",
+            true,
+            xavPolDump(
+                "xfn_wrs_n7",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_wrs_n7"),
+                    listOf(4L, 0L, 7L),
+                    listOf(4L, 10L, 4096L),
+                    listOf(8L, "rt_x64_wr_slow")
+                )
+            ),
+            "xfn_wrs_n7@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+        ),
+        listOf(
+            "wrslow-neg-forbid-jcc",
+            true,
+            xavPolDump(
+                "xfn_wrs_n8",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_wrs_n8"),
+                    listOf(28L, 7L, 7L),
+                    listOf(5L, "e", "rt_x64_wr_slow"),
+                    listOf(4L, 0L, 7L),
+                    listOf(21L)
+                )
+            ),
+            "xfn_wrs_n8@2: forbidden conditional branch to call-only runtime leaf: rt_x64_wr_slow"
+        ),
+        listOf(
+            "wrslow-neg-forbid-quad-lbl",
+            true,
+            xavPolDump(
+                "xfn_wrs_n9",
+                0L,
+                listOf(listOf(0L, "xfn_wrs_n9"), listOf(4L, 0L, 7L), listOf(21L), listOf(47L, "rt_x64_wr_slow"))
+            ),
+            "xfn_wrs_n9@3: quad-label data word names a non-entry code label or forbidden runtime label: rt_x64_wr_slow"
+        ),
+        listOf(
+            "wrslow-neg-tail-tc-escape",
+            true,
+            xavPolFnsDump(
+                listOf(
+                    listOf(
+                        "xfn_wrs_tc_cal",
+                        1L,
+                        80L,
+                        true,
+                        listOf(
+                            listOf(0L, "xfn_wrs_tc_cal"),
+                            listOf(18L, 5L),
+                            listOf(1L, 5L, 4L),
+                            listOf(20L, 1L),
+                            listOf(12L, 4L, 8L),
+                            listOf(4L, 0L, 7L),
+                            listOf(3L, 5L, -16L, 0L),
+                            listOf(9L, "xfn_wrs_tc_lau"),
+                            listOf(4L, 1L, 0L),
+                            listOf(3L, 0L, 320L, 1L),
+                            listOf(1L, 4L, 5L),
+                            listOf(19L, 5L),
+                            listOf(4L, 0L, 7L),
+                            listOf(21L)
+                        )
+                    ),
+                    listOf(
+                        "xfn_wrs_tc_lau",
+                        0L,
+                        80L,
+                        true,
+                        listOf(
+                            listOf(0L, "xfn_wrs_tc_lau"),
+                            listOf(70L, 0L, 0L),
+                            listOf(4L, 10L, 4096L),
+                            listOf(7L, "rt_x64_wr_slow")
+                        )
+                    )
+                )
+            ),
+            "xfn_wrs_tc_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+        ),
+        listOf(
+            "wrslow-neg-tail-fp-launder",
+            true,
+            xavPolFnsDump(
+                listOf(
+                    listOf(
+                        "xfn_wrs_fp_cal",
+                        1L,
+                        80L,
+                        true,
+                        listOf(
+                            listOf(0L, "xfn_wrs_fp_cal"),
+                            listOf(18L, 5L),
+                            listOf(1L, 5L, 4L),
+                            listOf(20L, 1L),
+                            listOf(12L, 4L, 8L),
+                            listOf(9L, "xfn_wrs_fp_lau"),
+                            listOf(4L, 1L, 7L),
+                            listOf(3L, 0L, -64L, 1L),
+                            listOf(1L, 4L, 5L),
+                            listOf(19L, 5L),
+                            listOf(4L, 0L, 7L),
+                            listOf(21L)
+                        )
+                    ),
+                    listOf(
+                        "xfn_wrs_fp_lau",
+                        0L,
+                        80L,
+                        true,
+                        listOf(
+                            listOf(0L, "xfn_wrs_fp_lau"),
+                            listOf(1L, 0L, 4L),
+                            listOf(4L, 10L, 4096L),
+                            listOf(7L, "rt_x64_wr_slow")
+                        )
+                    )
+                )
+            ),
+            "xfn_wrs_fp_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
         )
     )
 }
@@ -4622,6 +4851,49 @@ private fun xavPolPosBsxFpxCases(): List<Any?> {
                     listOf(262L, 0L, 1L, 9L),
                     listOf(0L, 9105L),
                     listOf(4L, 0L, 7L),
+                    listOf(21L)
+                )
+            )
+        ),
+        listOf(
+            "wrslow-pos-frameless-preserves-rax",
+            true,
+            xavPolDump(
+                "xfn_wrs_p1",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_wrs_p1"),
+                    listOf(1L, 0L, 7L),
+                    listOf(4L, 10L, 4096L),
+                    listOf(9L, "rt_x64_wr_slow"),
+                    listOf(28L, 10L, 10L),
+                    listOf(5L, "e", 9210L),
+                    listOf(0L, 9210L),
+                    listOf(21L)
+                )
+            )
+        ),
+        listOf(
+            "wrslow-pos-framed-preserves-gc-tagged",
+            true,
+            xavPolDump(
+                "xfn_wrs_p2",
+                1L,
+                listOf(
+                    listOf(0L, "xfn_wrs_p2"),
+                    listOf(18L, 5L),
+                    listOf(1L, 5L, 4L),
+                    listOf(20L, 1L),
+                    listOf(12L, 4L, 8L),
+                    listOf(4L, 0L, 7L),
+                    listOf(4L, 10L, 4096L),
+                    listOf(9L, "rt_x64_wr_slow"),
+                    listOf(3L, 5L, -16L, 0L),
+                    listOf(4L, 7L, 7L),
+                    listOf(4L, 6L, 7L),
+                    listOf(9L, "rt_b_cons"),
+                    listOf(1L, 4L, 5L),
+                    listOf(19L, 5L),
                     listOf(21L)
                 )
             )

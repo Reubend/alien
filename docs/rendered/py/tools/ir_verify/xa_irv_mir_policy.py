@@ -3451,7 +3451,12 @@ def xav_amir_cfi_words(ins: list[Any], prev_ins, st: XaiAmirSt, sw: int, fxp: in
     op = head(ins)
     if (al_num_eq(op, 9) or al_num_eq(op, 59)):
         a, b = xav_amir_cfi_call(ins, st)
-        m0 = xav_cfm_call_drop_g(al_at(st, 16), xav_flag_pm(al_at(st, 2), 1), al_at(st, 1))
+        wrs = (al_bool(al_num_eq(op, 9)) and al_equal(xav_i1(ins), "rt_x64_wr_slow"))
+        m0 = (
+            al_at(st, 16)
+            if al_truthy(wrs)
+            else xav_cfm_call_drop_g(al_at(st, 16), xav_flag_pm(al_at(st, 2), 1), al_at(st, 1))
+        )
         m1 = (
             (
                 lambda be:

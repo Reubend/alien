@@ -1879,7 +1879,9 @@ template <typename V>
         } else if ((alen == int64_t{3}) && al_is_str(xav_i2(ins))) {
           const auto tgt = xav_i2(ins);
           if (al_string_eq_at(tgt, int64_t{0}, "rt_")) {
-            if (!(al_truthy(al_if(strict_p, [&]() { return xav_amir_rt_strict_unpriv_p(tgt); }, [&]() { return xav_amir_rt_callable_p(tgt); })))) {
+            if (al_equal(tgt, "rt_x64_wr_slow")) {
+              return al_cat(fn_name, "@", al_str(idx), ": forbidden conditional branch to call-only runtime leaf: ", tgt);
+            } else if (!(al_truthy(al_if(strict_p, [&]() { return xav_amir_rt_strict_unpriv_p(tgt); }, [&]() { return xav_amir_rt_callable_p(tgt); })))) {
               return al_cat(fn_name, "@", al_str(idx), ": forbidden conditional branch to non-user-callable runtime routine: ", tgt);
             } else {
               return xav_check_inst_bounds(ins, fn_name, idx, local_lbls, fn_entries);
@@ -1904,6 +1906,8 @@ template <typename V>
               return al_cat(fn_name, "@", al_str(idx), ": forbidden branch/call to internal runtime unwind trampoline: ", tgt);
             } else if (xav_amir_rt_data_lbl_p(tgt)) {
               return al_cat(fn_name, "@", al_str(idx), ": forbidden branch/call to a runtime data label: ", tgt);
+            } else if ((!(op == int64_t{9})) && al_equal(tgt, "rt_x64_wr_slow")) {
+              return al_cat(fn_name, "@", al_str(idx), ": forbidden tail jump to call-only runtime leaf: ", tgt);
             } else if (!al_truthy(xav_amir_rt_callable_fast_p(tgt))) {
               return al_cat(fn_name, "@", al_str(idx), ": forbidden branch/call to non-user-callable runtime routine: ", tgt);
             } else if (strict_p && (!al_truthy(xav_amir_rt_strict_unpriv_fast_p(tgt)))) {
@@ -6530,6 +6534,8 @@ template <typename V = AlVal>
       const auto s = [&]() -> AlVal {
         if (tail_p) {
           return nst;
+        } else if (al_equal(tgt, "rt_x64_wr_slow")) {
+          return nullptr;
         } else if (al_truthy(trap) || (op == int64_t{9}) || (op == int64_t{59})) {
           return xav_amir_st_cfi_of(
             xav_amir_mk_st(

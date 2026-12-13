@@ -3797,7 +3797,8 @@ func xavAmirCfiWords(ins []any, prevIns any, st XaiAmirSt, sw int64, fxp int64, 
 	op := alHead(ins)
 	if ((op == 9) || (op == 59)) {
 		a, b := xavAmirCfiCall(ins, st)
-		m0 := xavCfmCallDropG(alAt(st, 16), xavFlagPm(alAt(st, 2), 1), alAt(st, 1))
+		wrs := ((op == 9) && alEqual(xavI1(ins), "rt_x64_wr_slow"))
+		m0 := func() any { if alTruthy(wrs) { return alAt(st, 16) }; return xavCfmCallDropG(alAt(st, 16), xavFlagPm(alAt(st, 2), 1), alAt(st, 1)) }()
 		m1 := func() any {
 			if ((op == 9) && stringp(xavI1(ins)) && (xavAmirVecScratchSize(xavI1(ins)) > 0)) {
 				be := xavFpBaseEa(7, alAt(st, 0), xavFlagPm(alAt(st, 2), 1), alAt(st, 10))

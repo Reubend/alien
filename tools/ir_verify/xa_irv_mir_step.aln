@@ -998,13 +998,14 @@
                     vk1a))
              (in-mir-nhr (xav-rt-in-nhr-p rt-tbls fn-name))
              (r12-nhr-p (or in-mir-nhr (and (fx> (map-len fpm) 0) (not (fx= (fxand (get-or fpm 39 0) 5) 0)))))
-             (nam (cond (is-gc-call (if is-alloc-call 4097 4096))
-                        (r12-nhr-p (fxand am1 49160))
-                        (t (fxor (fxand am1 53256) 4096))))
-             (nb1 (if is-gc-call 0 (fxand b1 53256)))
              (wcall (fxor gset gclr))
              (keep (fxand (fxxor wcall 65535) 65535))
-             (naux-fx (let ((cs-fx (fxand (fxshr aux1 16) 49160)))
+             (nam (cond (is-gc-call (if is-alloc-call 4097 4096))
+                        (is-wrs (fxand am1 keep))
+                        (r12-nhr-p (fxand am1 49160))
+                        (t (fxor (fxand am1 53256) 4096))))
+             (nb1 (cond (is-gc-call 0) (is-wrs (fxand b1 keep)) (t (fxand b1 53256))))
+             (naux-fx (let ((cs-fx (fxand (fxshr aux1 16) (if is-wrs keep 49160))))
                         (if (or (xav-rt-fx-ret-p tgt)
                                 (and writes-rax (not is-f64abi-tgt) (stringp tgt)
                                      (let ((fxm (xav-rt-tbl rt-tbls 22 nil)))
@@ -1017,8 +1018,8 @@
              (nfpm0 (if (xav-fpm-bare-p fpm)
                       fpm
                       (xav-amir-llbl-clr
-                        (xav-fpm-catch-changed (xav-fpm-del-mask fpm wcall))
-                        (if (equal tgt "rt_tail_guard_chk") 0 gclr))))
+                        (if is-wrs (xav-fpm-del-mask fpm wcall) (xav-fpm-catch-changed (xav-fpm-del-mask fpm wcall)))
+                        (cond (is-wrs wcall) ((equal tgt "rt_tail_guard_chk") 0) (t gclr)))))
              (nfpm (xav-amir-hp-step-call tgt fpm nfpm0))
              (ncd (xav-amir-call-dead-cd (at st 13) tgt gset gclr))
              (nfl-call (let ((fc (xav-flag-clr f4 31232)))
@@ -1163,12 +1164,13 @@
 ;; the call turns bad; `cd.adr` clears clobbered GPRs, `cd.ptr60` clears clobbered GPRs (and `rax` when overwritten)
 ;; and sets bit 0 when `tgt` returns a non-fixnum pointer, and sticky bit 20 / bits 53..55 (`k57..59`) are preserved.
 (def- xav-amir-call-dead-cd ((cd i64) tgt (gset i64) (gclr i64)) -> i64
-  (let* ((wcall (fxor gset gclr))
+  (let* ((wrs (equal tgt "rt_x64_wr_slow"))
+         (wcall (fxor gset gclr))
          (c0 (xav-cd-dead cd))
          (cprev (fxand c0 (fxand (fxxor gclr 65535) 65535)))
-         (c1 (if (xav-mv-user-call-p tgt) (fxor cprev gset) cprev))
+         (c1 (if (or (xav-mv-user-call-p tgt) wrs) (fxor cprev gset) cprev))
          (mv0 (xav-cd-mv cd))
-         (mv1 (if (fx>= (fxand mv0 7) 2) (fxor mv0 8) 0))
+         (mv1 (cond (wrs mv0) ((fx>= (fxand mv0 7) 2) (fxor mv0 8)) (t 0)))
          (a0 (xav-cd-adr cd))
          (a1 (fxand a0 (fxand (fxxor wcall 65535) 65535)))
          (p0 (xav-cd-ptr60 cd))
@@ -1265,6 +1267,8 @@
               (jmp-terr (xav-amir-trap-jmp-err op tgt st framed fpm rt-tbls fn-name idx)))
          (cond
            ((not (equal jmp-terr "")) (values nil st jmp-terr))
+           ((equal tgt "rt_x64_wr_slow")
+            (values nil st (cat fn-name "@" (str idx) ": forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow")))
            ((and (fx> (map-len fpm) 0) (xav-amir-llbl-reg-p fpm (xav-amir-tramp-target-reg tgt)))
             (values nil st (cat fn-name "@" (str idx) ": forbidden indirect transfer through " tgt
                                 " to local code label in "
@@ -2689,6 +2693,7 @@
          (let ((tgt (xav-i1 ins)))
            (cond
              ((xav-trap-label-p tgt) (values t 0 deps))
+             ((equal tgt "rt_x64_wr_slow") (xav-fxret-exec-blk (fx+ i 1) e imap (fxand fxm 62463) fxset deps))
              ((xav-rt-fx-ret-p tgt) (xav-fxret-exec-blk (fx+ i 1) e imap (fxor (fxand fxm 49160) 1) fxset deps))
              ((and (stringp tgt) (not (xav-str-ends-with-p tgt "$f64")) (not (xav-str-starts-with-p tgt "rt_"))
                    (has fxset (xav-norm-callee-fn tgt)))

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 224 fns, 0 structs | 3 effectful]
+% [Alien pure view (erlang) | 227 fns, 0 structs | 3 effectful]
 -module(alien_mod).
 -export([xcb_reg/2, xcb_yh_key/1, xcb_yh/2, xcb_ymm/2, xcb_set_yh/3, xcb_set_ymm/4, xcb_vzeroupper/2, xcb_fn_has_jtbl_p/2, xcb_jtbl_span/2, xcb_jtbl_load_lbl/4, xcb_mark_jtb/3, xcb_mark_jtt/3, xcb_jtb_of/2, xcb_jtt_of/2, xcb_set/3, xcb_set_vn/4, xcb_vn/2, xcb_set_sh3/3, xcb_flags/1, xcb_set_flags/3, xcb_set_flags_x/4, xcb_set_flags_xk/5, xcb_flags_k/1, xcb_small_k/1, xcb_ub_refine/4, xcb_sp/1, xcb_cur_sp/2, xcb_active_slot_p/2, xcb_slot/3, xcb_set_slot/4, xcb_set_slot_vn/5, xcb_kill_below_sp/2, xcb_sp_norm/3, xcb_drop_sv/1, xcb_set_sp/2, xcb_join_map/2, xcb_keyset/1, xcb_join/3, xcb_ser_map/1, xcb_ser/1, xcb_where/2, xcb_cc_ok_p/1, xcb_cc/1, xcb_decide/2, xcb_decide_vals/3, xcb_cmp_src/3, xcb_logic_src/1, xcb_arith_src/1, xcb_addr_check/5, xcb_loaded_av/5, xcb_narrow/3, xcb_tc_load_w/6, xcb_tc_self_av/3, xcb_mem_op_err/4, xcb_load/8, xcb_load_sc/9, xcb_access_base/2, xcb_span/2, xcb_span_loop/3, xcb_stack_load/5, xcb_raw_regions_p/2, xcb_idx_nn_p/2, xcb_scaled_idx_nn_p/3, xcb_store/8, xcb_store_sc/9, xcb_store_vn/9, xcb_store_vn_sc/10, xcb_unk_store/3, xcb_sticky/3, xcb_taint_slots/3, xcb_stack_store/5, xcb_stack_store_vn/6, xcb_idx_disp/1, xcb_fresh/1, xcb_so_imm/3, xcb_alu/3, xcb_step_alu/4, xcb_imm_add/2, xcb_off_vn/4, xcb_sgn_refine/3, xcb_vn_map/4, xcb_step_shift_k/4, xcb_step_shift_cl/4, xcb_step_cmp/4, xcb_step_flag_use/4, xcb_step_mov/4, xcb_hp_copy/5, xcb_hp_fresh_norm/5, xcb_movzx8/2, xcb_step_unary/4, xcb_step_rot/4, xcb_step_mem/4, xcb_step_rmw/4, xcb_xmm_load_w/1, xcb_xmm_load_vex256_p/1, xcb_xmm_store_w/1, xcb_ld_x/4, xcb_ld_gpr/9, xcb_ld_gpr_sc/10, xcb_ld_xmm_sc/11, xcb_st/8, xcb_st_sc/9, xcb_st_gpr/8, xcb_st_gpr_sc/9, xcb_st_xmm/8, xcb_st_xmm_sc/9, xcb_st_reg/6, xcb_step_stack/4, xcb_tc_key/1, xcb_tc_path_store/3, xcb_tc_gs_store/4, xct_tc_self_overlap_p/2, xcb_tc_store_check/5, xcb_tc_store_path/4, xcb_tc_path_load/4, xct_tc_widen/1, xcb_seed_tc_args/4, xct_top_like_p/1, xcb_drop_tc/1, xcb_drop_tc_words/1, xcb_step_global/4, xcb_simd_op_err/2, xcb_simd_vex128_p/2, xcb_simd_vex256_p/2, xcb_simd_read/3, xcb_simd_write/5, xcb_step_simd/4, xcb_simd_float_p/1, xcb_fma_p/1, xcb_simd_three_p/1, xcb_simd_op_p/1, xcb_arg_avs/1, xcb_clobber/4, xcb_rt_extra_arg_p/1, xcb_rt_call/4, xcb_rt_self_check/4, xcb_rt_write_av/2, xcb_rt_unk_write/5, xcb_rt_consume/7, xcb_dangle/2, xcb_dangle_fld/2, xcb_dangle_map/2, xcb_sbfree0/0, xcb_sbfree_ids/1, xcb_sbfree_add/2, xcb_fx_add/2, xcb_fx_sub/2, xcb_rebase/3, xcb_user_call/6, xcb_after_call/2, xcb_add_exit/2, xcb_local_tgt_p/2, xcb_rt_target_p/2, xcb_rt_abort_tgt_p/2, xcb_step_call/4, xcb_tail/4, xcb_pure_tail_p/3, xcb_step_jcc/4, xcb_uub_refine/5, xcb_edge_states/4, xcb_bnd/1, xcb_fall_facts/4, xcb_jcc_out/8, xcb_jtbl_resolve/2, xcb_jtbl_idxs/1, xcb_jtbl_idxs_for/2, xcb_step_jmp/4, xcb_step_rsp/4, xcb_step/4, xcb_loc_eq/4, xcb_loc_eq_loop/7, xcb_eq_rep/2, xcb_eq_inter/3, xcb_eq_inter_loop/6, xcb_ser_eq/1, xcb_propagate/3, xcb_walk/4, xcb_entry_vns/5, xcb_lbl_p/1, xcb_work_loop/2, xcb_check_pass/1, xcb_index_labels/3, xcb_frame_keys/0, xcb_run_fn/4, xcb_widen_map/1, xcb_call_key/3, xcb_call_fn/4, xcb_coord_selftest_ok_p/0, xcb_rounds/4, xcb_fp_param_p/1, xcb_bind_typed_args/5, xcb_mixed_overflow_p/4, xcb_entry_state/2, xcb_entry_yh_loop/2, xcb_bind_arg_regs/3, xcb_index_mir/5, xcb_admit_mir_labels/2, xcb_check_mir/8, xcb_nreg/1, xcb_gpr_params_p/1, xcb_seed_extra_args/4, xcb_arch_ctx/2, xcb_digits/3, xcb_raw_kinds/1, xcb_raw_kinds_loop/2, xcb_read_dump/1, xcb_split_dump/1, xcb_check_form/6, xcb_check_form_pre/8, xcb_opt_of/1, xcb_secret_desc/2, xcb_kind_note/2, xcb_level_missing/3, xcb_viol_lines/1, xcb_has_any/2, xcb_viol_class/1, xcb_run_dump/6, xcb_run_file/7]).
 
@@ -3290,69 +3290,134 @@ xcb_rt_extra_arg_p(Name) ->
         (Kind =:= "sslot-seal-into") orelse
         (Kind =:= "sslot-open-into")).
 
+%% Check that every `gs:` TLS word read by `rt_x64_wr_slow` (gs:[65488/65496/320/40/56]) is public.
+% local
+% -spec xcb_wr_slow_tc_check(xai_cfg_map(), any(), list(), string(), boolean()) -> any().
+xcb_wr_slow_tc_check(C, St, Offs, Where, Sec) ->
+    case (Offs =:= nil orelse Offs =:= []) of
+        true -> {values, C, Sec};
+        false ->
+            {values, C1, V} = xcb_tc_load_w(C, St, al_car(Offs), 8, nil, Where),
+            S = (not al_null(xct_s(V))),
+            C2 = case al_truthy(S) of
+                true ->
+                    xct_viol(
+                        C1,
+                        (Where ++ ": secret thread-context word gs:[" ++ al_str(al_car(Offs)) ++ "] read by rt_x64_wr_slow")
+                    );
+                false -> C1
+            end,
+            xcb_wr_slow_tc_check(
+                C2,
+                St,
+                al_cdr(Offs),
+                Where,
+                case Sec of AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1; _ -> S end
+            )
+    end.
+
+%% True when dereferencing `[r10+0]` (and when bit 2 of the header is set, `[r10-8]` refcount and `[r10+([r10]>>8)]`
+%% freeze-memo word) on region `id` at object offset 0 may observe secret data or a forged header. Only three cases
+%% pass: (1) a field-tracked region whose `fld[0]` is public with bit 2 provably 0 (so `-8` and `+(hdr>>8)` are
+%% never reached), (2) an unmodified runtime metadata container (`str`/`i64vec`/`sbuf` with clean `dhdr` and public
+%% metadata: nursery objects keep header bit 2 clear and exit before `[r10-8]`, while LOS/xf-leaf slabs store public
+%% runtime-owned metadata at `-8` and `+(hdr>>8)`), or (3) immutable `.rodata` `"const"`. All other regions (including
+%% `"unk"`, `"tcb"`, dirty-header containers, and unverified `"obj"`/`"hp@..."`) fail closed.
+% local
+% -spec xcb_wr_slow_id_sec(xai_cfg_map(), string()) -> boolean().
+xcb_wr_slow_id_sec(C, Id) ->
+    Fv = xct_fld_load(C, [Id], 0, 8),
+    case (not (Fv =:= nil orelse Fv =:= [])) of
+        true -> (not ((not al_truthy(xct_s(Fv))) andalso (not ((xct_kz(Fv) band 4) =:= 0))));
+        false -> case (Id =:= "const") of
+            true -> nil;
+            false -> R = xct_rg_get(C, Id),
+            Dm = maps:get("dhdr", C, nil),
+            case (al_truthy(xct_meta_kind_p(al_at(R, 3))) andalso
+                (not al_truthy(maps:get("unkwr", C, nil))) andalso
+                (not al_truthy(maps:get("unkdhdr", C, nil))) andalso
+                (not ((not (Dm =:= nil orelse Dm =:= [])) andalso maps:is_key(Id, Dm)))) of
+                true -> (not al_null(al_at(R, 0)));
+                false -> true
+            end
+        end
+    end.
+
+%% Model the shared x86-64 out-of-line slow half `rt_x64_wr_slow(r10=obj) -> r10=0|1` of `rt_w1d_vec_writable`:
+%% requires public attributed `r10` at object offset 0, public TLS words gs:[65488/65496/320/40/56], and a verified
+%% public header (failing closed on unattributed `r10`, payload offsets, dirty headers, or unproven bit-2 slab reads at
+%% `[r10-8]` and `[r10+([r10]>>8)]`), writing `r10` to public `{0, 1}` and clobbering only `r11` and `RFLAGS`.
+%% Relies on the runtime header bit-2 gate (unmodified nursery headers keep bit 2 clear and never reach `[r10-8]`) and
+%% on the Level B heap-metadata-integrity boundary: object headers, slab refcounts, and freeze-memo words are written
+%% only by the runtime, and bounds-checked stores cannot reach them (the same assumption as Level A / AArch64 `meta0`).
+% local
+% -spec xcb_rt_wr_slow(xai_cfg_map(), any(), integer()) -> any().
+xcb_rt_wr_slow(C, St, Idx) ->
+    Where = xcb_where(C, Idx),
+    Obj = xcb_reg(St, 10),
+    C1 = xct_need_pub(C, Obj, "object pointer in r10 passed to rt_x64_wr_slow", Where),
+    C2 = case al_null(xct_so(Obj)) of
+        true -> C1;
+        false -> xct_viol(C1, (Where ++ ": stack address in r10 passed to rt_x64_wr_slow (fail closed)"))
+    end,
+    {values, C3, TcSec} = xcb_wr_slow_tc_check(C2, St, [65488, 65496, 320, 40, 56], Where, nil),
+    HdrSec = case (not (xct_po(Obj) =:= 0)) of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            xav_list_any_p(fun(Id) -> xcb_wr_slow_id_sec(C3, Id) end, xct_base_ids(Obj))
+    end,
+    C4 = case al_truthy(HdrSec) of
+        true ->
+            xct_viol(
+                C3,
+                (Where ++ ": secret or unverified object header/slab read in r10 passed to rt_x64_wr_slow")
+            );
+        false -> C3
+    end,
+    Sec = case (not al_null(xct_s(Obj))) of
+        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+        _ ->
+            case TcSec of AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3; _ -> HdrSec end
+    end,
+    R10Out = xct_mk(Sec, 65534, 0, true, true, nil, nil),
+    R11Out = xct_mk(Sec, 0, 0, nil, nil, xct_mem_rs(Obj), nil),
+    St1 = xcb_set(xcb_set(St, 10, R10Out), 11, R11Out),
+    {values, C4, xcb_set_flags(St1, Sec, nil)}.
+
 %% Apply an audited runtime helper call: (values c st-after-or-nil). Unaudited helpers always fail closed at
 %% Level B (no blind whitelist), whatever the apparent register taint.
 % -spec xcb_rt_call(xai_cfg_map(), any(), string(), integer()) -> any().
 xcb_rt_call(C, St, Name, Idx) ->
-    Where = xcb_where(C, Idx),
-    C0 = xcb_rt_self_check(C, St, Name, Idx),
-    WrsP = (Name =:= "rt_x64_wr_slow"),
-    BaseArgs = case al_truthy(WrsP) of
-        true -> [xcb_reg(St, 10)];
-        false -> xcb_arg_avs(St)
-    end,
-    Site = (maps:get("fn", C, nil) ++ "@" ++ al_str(Idx)),
-    {values, C1, Args} = case al_truthy(xcb_rt_extra_arg_p(Name)) of
-        true ->
-            {values, Ce, A6} = xcb_tc_path_load(C0, St, 512, Where),
-            {values, Ce, (BaseArgs ++ [A6])};
-        false -> {values, C0, BaseArgs}
-    end,
-    {values, C2, R, Handled} = xct_rt_apply(C1, Name, Args, Site, Where),
-    case (not al_truthy(Handled)) of
-        true -> {values, xct_viol(C2, (Where ++ ": call to unaudited runtime helper " ++ Name ++ " (fail closed)")), nil};
-        false -> case (R =:= nil orelse R =:= []) of
-            true -> {values, C2, nil};
-            false -> {values, Gset0, Gclr, Xset, Xclr} = xav_call_clobber_masks(Name, maps:get("rt", C, nil), #{}),
-            Kind = xct_rt_kind(Name),
-            Gset = case ((Kind =:= "unbox") orelse (Kind =:= "box")) of
-                true -> (Gset0 bor 4038);
-                false -> Gset0
+    case (Name =:= "rt_x64_wr_slow") of
+        true -> xcb_rt_wr_slow(C, St, Idx);
+        false ->
+            Where = xcb_where(C, Idx),
+            C0 = xcb_rt_self_check(C, St, Name, Idx),
+            BaseArgs = xcb_arg_avs(St),
+            Site = (maps:get("fn", C, nil) ++ "@" ++ al_str(Idx)),
+            {values, C1, Args} = case al_truthy(xcb_rt_extra_arg_p(Name)) of
+                true ->
+                    {values, Ce, A6} = xcb_tc_path_load(C0, St, 512, Where),
+                    {values, Ce, (BaseArgs ++ [A6])};
+                false -> {values, C0, BaseArgs}
             end,
-            St2 = xcb_clobber(
-                xcb_clobber(
-                    case al_truthy(WrsP) of
-                        true -> St;
-                        false -> xcb_drop_tc_words(St)
+            {values, C2, R, Handled} = xct_rt_apply(C1, Name, Args, Site, Where),
+            case (not al_truthy(Handled)) of
+                true -> {values, xct_viol(C2, (Where ++ ": call to unaudited runtime helper " ++ Name ++ " (fail closed)")), nil};
+                false -> case (R =:= nil orelse R =:= []) of
+                    true -> {values, C2, nil};
+                    false -> {values, Gset0, Gclr, Xset, Xclr} = xav_call_clobber_masks(Name, maps:get("rt", C, nil), #{}),
+                    Kind = xct_rt_kind(Name),
+                    Gset = case ((Kind =:= "unbox") orelse (Kind =:= "box")) of
+                        true -> (Gset0 bor 4038);
+                        false -> Gset0
                     end,
-                    Gset,
-                    0,
-                    0
-                ),
-                Xset,
-                16,
-                0
-            ),
-            {values, C3, St3} = xcb_rt_unk_write(C2, St2, Name, Args, Where),
-            {values, C4, St4, R4} = xcb_rt_consume(C3, St3, Name, Args, R, Site, Where),
-            {values, C4, xcb_drop_sv(
-    xcb_kill_below_sp(
-        xcb_set_flags(
-            xcb_set(
-                St4,
-                case al_truthy(WrsP) of
-                    true -> 10;
-                    false -> 0
-                end,
-                R4
-            ),
-            true,
-            nil
-        ),
-        xcb_sp(St4)
-    )
-)}
-        end
+                    St2 = xcb_clobber(xcb_clobber(xcb_drop_tc_words(St), Gset, 0, 0), Xset, 16, 0),
+                    {values, C3, St3} = xcb_rt_unk_write(C2, St2, Name, Args, Where),
+                    {values, C4, St4, R4} = xcb_rt_consume(C3, St3, Name, Args, R, Site, Where),
+                    {values, C4, xcb_drop_sv(xcb_kill_below_sp(xcb_set_flags(xcb_set(St4, 0, R4), true, nil), xcb_sp(St4)))}
+                end
+            end
     end.
 
 %% x86-64 runtime helpers read the TCB address back from the self-pointer word gs:[0] for every indexed thread-context
@@ -3770,25 +3835,31 @@ xcb_tail(C, St, Tgt, Idx) ->
     Sp = xct_so(Spv),
     MfnP = maps:is_key(Tgt, maps:get("mfns", C, nil)),
     AbortP = xcb_rt_abort_tgt_p(C, Tgt),
-    case ((Sp =:= nil orelse Sp =:= []) orelse al_truthy(xct_s(Spv))) of
+    case (Tgt =:= "rt_x64_wr_slow") of
         true -> xct_viol(
             C,
-            (xcb_where(C, Idx) ++ ": tail transfer with untracked or secret stack pointer (fail closed)")
+            (xcb_where(C, Idx) ++ ": forbidden tail jump to call-only runtime leaf rt_x64_wr_slow (fail closed)")
         );
-        false -> case (Sp > 0) of
+        false -> case ((Sp =:= nil orelse Sp =:= []) orelse al_truthy(xct_s(Spv))) of
             true -> xct_viol(
                 C,
-                (xcb_where(C, Idx) ++ ": tail transfer with stack pointer above entry frame (fail closed)")
+                (xcb_where(C, Idx) ++ ": tail transfer with untracked or secret stack pointer (fail closed)")
             );
-            false -> case ((not al_truthy(AbortP)) andalso (not (Sp =:= 0))) of
-                true -> xct_viol(C, (xcb_where(C, Idx) ++ ": tail transfer with unbalanced stack pointer (fail closed)"));
-                false -> case al_truthy(MfnP) of
-                    true -> {values, C2, Ex} = xcb_user_call(C, St, Tgt, Sp, true, Idx),
-                    xcb_add_exit(C2, Ex);
-                    false -> case al_truthy(xcb_rt_target_p(C, Tgt)) of
-                        true -> {values, C2_1, St2} = xcb_rt_call(C, St, Tgt, Idx),
-                        xcb_add_exit(C2_1, St2);
-                        false -> xct_viol(C, (xcb_where(C, Idx) ++ ": jump to unknown target " ++ al_str(Tgt) ++ " (fail closed)"))
+            false -> case (Sp > 0) of
+                true -> xct_viol(
+                    C,
+                    (xcb_where(C, Idx) ++ ": tail transfer with stack pointer above entry frame (fail closed)")
+                );
+                false -> case ((not al_truthy(AbortP)) andalso (not (Sp =:= 0))) of
+                    true -> xct_viol(C, (xcb_where(C, Idx) ++ ": tail transfer with unbalanced stack pointer (fail closed)"));
+                    false -> case al_truthy(MfnP) of
+                        true -> {values, C2, Ex} = xcb_user_call(C, St, Tgt, Sp, true, Idx),
+                        xcb_add_exit(C2, Ex);
+                        false -> case al_truthy(xcb_rt_target_p(C, Tgt)) of
+                            true -> {values, C2_1, St2} = xcb_rt_call(C, St, Tgt, Idx),
+                            xcb_add_exit(C2_1, St2);
+                            false -> xct_viol(C, (xcb_where(C, Idx) ++ ": jump to unknown target " ++ al_str(Tgt) ++ " (fail closed)"))
+                        end
                     end
                 end
             end

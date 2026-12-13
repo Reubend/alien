@@ -1404,6 +1404,8 @@ function xavA64TargetPolicyErr(tgt, fnEntries, strictP, fnName, idx) {
   } else if (al_truthy(xavStrStartsWithP(tgt, "rt_"))) {
     if ((xavAmirVecScratchSize(tgt) > 0n)) {
       return (fnName + "@" + al_str(idx) + ": x86-64-only scratch helper on AArch64: " + tgt);
+    } else if (al_equal(tgt, "rt_x64_wr_slow")) {
+      return (fnName + "@" + al_str(idx) + ": x86-64-only helper on AArch64: " + tgt);
     } else if ((!al_truthy(xavAmirRtCallableP(tgt)))) {
       return (fnName + "@" + al_str(idx) + ": non-user-callable runtime routine: " + tgt);
     } else if ((al_truthy(strictP) && (!al_truthy(xavAmirRtStrictUnprivP(tgt))))) {
@@ -1446,7 +1448,9 @@ function xavA64AdrPolicyErr(lbl, fnEntries, localLbls, strictP, fnName, idx) {
     return (fnName + "@" + al_str(idx) + ": forbidden adr-lbl of runtime or trampoline label: " + lbl);
   } else if ((al_truthy(xavStrStartsWithP(lbl, "rt_")) &&
     (!al_truthy(xavA64CloLblP(lbl))) &&
-    ((!al_truthy(xavAmirRtCallableP(lbl))) || (xavAmirVecScratchSize(lbl) > 0n)))) {
+    ((!al_truthy(xavAmirRtCallableP(lbl))) ||
+      (xavAmirVecScratchSize(lbl) > 0n) ||
+      al_equal(lbl, "rt_x64_wr_slow")))) {
     return (fnName + "@" + al_str(idx) + ": forbidden adr-lbl of runtime data or internal label: " + lbl);
   } else if ((al_truthy(strictP) && (!al_truthy(xavAmirCloStrictUnprivP(lbl))))) {
     return (fnName + "@" + al_str(idx) + ": forbidden adr-lbl of effectful builtin closure under --strict-unpriv: " + lbl);

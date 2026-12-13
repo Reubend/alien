@@ -3877,6 +3877,177 @@ private func xavPolNegBsxFpxCases() -> [Any] {
                 ]
             ),
             "xfn_fpx_n11@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"
+        ],
+        [
+            "wrslow-neg-raw-r10-gc-slot",
+            true,
+            xavPolDump(
+                "xfn_wrs_n1",
+                1,
+                [
+                    [0, "xfn_wrs_n1"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 1],
+                    [12, 4, 8],
+                    [4, 10, 4096],
+                    [9, "rt_x64_wr_slow"],
+                    [3, 5, -16, 10],
+                    [4, 7, 7],
+                    [4, 6, 7],
+                    [9, "rt_b_cons"],
+                    [1, 4, 5],
+                    [19, 5],
+                    [21]
+                ]
+            ),
+            "xfn_wrs_n1@10: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"
+        ],
+        [
+            "wrslow-neg-dead-r11-deref",
+            true,
+            xavPolDump(
+                "xfn_wrs_n2",
+                0,
+                [[0, "xfn_wrs_n2"], [4, 10, 4096], [9, "rt_x64_wr_slow"], [2, 0, 11, 0], [4, 0, 7], [21]]
+            ),
+            "xfn_wrs_n2@3: memory access through call-clobbered register r11"
+        ],
+        [
+            "wrslow-neg-tc-ptr-in-r10",
+            true,
+            xavPolDump(
+                "xfn_wrs_n3",
+                0,
+                [[0, "xfn_wrs_n3"], [70, 10, 0], [9, "rt_x64_wr_slow"], [4, 0, 7], [21]]
+            ),
+            "xfn_wrs_n3@2: thread-context pointer passed in r10 to rt_x64_wr_slow"
+        ],
+        [
+            "wrslow-neg-frame-ptr-in-r10",
+            true,
+            xavPolDump(
+                "xfn_wrs_n4",
+                0,
+                [[0, "xfn_wrs_n4"], [1, 10, 4], [9, "rt_x64_wr_slow"], [4, 0, 7], [21]]
+            ),
+            "xfn_wrs_n4@2: frame pointer passed in r10 to rt_x64_wr_slow"
+        ],
+        [
+            "wrslow-neg-forbid-lea-rip",
+            true,
+            xavPolDump("xfn_wrs_n5", 0, [[0, "xfn_wrs_n5"], [15, 0, "rt_x64_wr_slow"], [4, 0, 7], [21]]),
+            "xfn_wrs_n5@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"
+        ],
+        [
+            "wrslow-neg-forbid-jmp",
+            true,
+            xavPolDump(
+                "xfn_wrs_n6",
+                0,
+                [[0, "xfn_wrs_n6"], [4, 0, 7], [4, 10, 4096], [7, "rt_x64_wr_slow"]]
+            ),
+            "xfn_wrs_n6@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+        ],
+        [
+            "wrslow-neg-forbid-jmp-short",
+            true,
+            xavPolDump(
+                "xfn_wrs_n7",
+                0,
+                [[0, "xfn_wrs_n7"], [4, 0, 7], [4, 10, 4096], [8, "rt_x64_wr_slow"]]
+            ),
+            "xfn_wrs_n7@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+        ],
+        [
+            "wrslow-neg-forbid-jcc",
+            true,
+            xavPolDump(
+                "xfn_wrs_n8",
+                0,
+                [[0, "xfn_wrs_n8"], [28, 7, 7], [5, "e", "rt_x64_wr_slow"], [4, 0, 7], [21]]
+            ),
+            "xfn_wrs_n8@2: forbidden conditional branch to call-only runtime leaf: rt_x64_wr_slow"
+        ],
+        [
+            "wrslow-neg-forbid-quad-lbl",
+            true,
+            xavPolDump("xfn_wrs_n9", 0, [[0, "xfn_wrs_n9"], [4, 0, 7], [21], [47, "rt_x64_wr_slow"]]),
+            "xfn_wrs_n9@3: quad-label data word names a non-entry code label or forbidden runtime label: rt_x64_wr_slow"
+        ],
+        [
+            "wrslow-neg-tail-tc-escape",
+            true,
+            xavPolFnsDump(
+                [
+                    [
+                        "xfn_wrs_tc_cal",
+                        1,
+                        80,
+                        true,
+                        [
+                            [0, "xfn_wrs_tc_cal"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 1],
+                            [12, 4, 8],
+                            [4, 0, 7],
+                            [3, 5, -16, 0],
+                            [9, "xfn_wrs_tc_lau"],
+                            [4, 1, 0],
+                            [3, 0, 320, 1],
+                            [1, 4, 5],
+                            [19, 5],
+                            [4, 0, 7],
+                            [21]
+                        ]
+                    ],
+                    [
+                        "xfn_wrs_tc_lau",
+                        0,
+                        80,
+                        true,
+                        [[0, "xfn_wrs_tc_lau"], [70, 0, 0], [4, 10, 4096], [7, "rt_x64_wr_slow"]]
+                    ]
+                ]
+            ),
+            "xfn_wrs_tc_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+        ],
+        [
+            "wrslow-neg-tail-fp-launder",
+            true,
+            xavPolFnsDump(
+                [
+                    [
+                        "xfn_wrs_fp_cal",
+                        1,
+                        80,
+                        true,
+                        [
+                            [0, "xfn_wrs_fp_cal"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 1],
+                            [12, 4, 8],
+                            [9, "xfn_wrs_fp_lau"],
+                            [4, 1, 7],
+                            [3, 0, -64, 1],
+                            [1, 4, 5],
+                            [19, 5],
+                            [4, 0, 7],
+                            [21]
+                        ]
+                    ],
+                    [
+                        "xfn_wrs_fp_lau",
+                        0,
+                        80,
+                        true,
+                        [[0, "xfn_wrs_fp_lau"], [1, 0, 4], [4, 10, 4096], [7, "rt_x64_wr_slow"]]
+                    ]
+                ]
+            ),
+            "xfn_wrs_fp_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
         ]
     ]
 }
@@ -4021,6 +4192,49 @@ private func xavPolPosBsxFpxCases() -> [Any] {
                     [262, 0, 1, 9],
                     [0, 9105],
                     [4, 0, 7],
+                    [21]
+                ]
+            )
+        ],
+        [
+            "wrslow-pos-frameless-preserves-rax",
+            true,
+            xavPolDump(
+                "xfn_wrs_p1",
+                0,
+                [
+                    [0, "xfn_wrs_p1"],
+                    [1, 0, 7],
+                    [4, 10, 4096],
+                    [9, "rt_x64_wr_slow"],
+                    [28, 10, 10],
+                    [5, "e", 9210],
+                    [0, 9210],
+                    [21]
+                ]
+            )
+        ],
+        [
+            "wrslow-pos-framed-preserves-gc-tagged",
+            true,
+            xavPolDump(
+                "xfn_wrs_p2",
+                1,
+                [
+                    [0, "xfn_wrs_p2"],
+                    [18, 5],
+                    [1, 5, 4],
+                    [20, 1],
+                    [12, 4, 8],
+                    [4, 0, 7],
+                    [4, 10, 4096],
+                    [9, "rt_x64_wr_slow"],
+                    [3, 5, -16, 0],
+                    [4, 7, 7],
+                    [4, 6, 7],
+                    [9, "rt_b_cons"],
+                    [1, 4, 5],
+                    [19, 5],
                     [21]
                 ]
             )

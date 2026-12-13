@@ -2035,6 +2035,8 @@ private fun xavAmirCallPostSt(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, fnN
     val vk1 = if (isUserCall != null && !(ipraCallP != null) && !(tgt == "rt_b_funcall")) xavVkSet(xavVkSet(xavVkSet(vk1a, 2L, 1L), 1L, 1L), 8L, 1L) else vk1a
     val inMirNhr = xavRtInNhrP(rtTbls, fnName)
     val r12NhrP = (inMirNhr != null || (fpm.size > 0L && !((fpm.getOrDefault(39L, 0L) and 5L) == 0L)))
+    val wcall = gset or gclr
+    val keep = (wcall xor 65535L) and 65535L
     val nam = run {
         when {
             isGcCall -> {
@@ -2044,6 +2046,9 @@ private fun xavAmirCallPostSt(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, fnN
                     4096L
                 }
             }
+            isWrs != null -> {
+                am1 and keep
+            }
             r12NhrP != null -> {
                 am1 and 49160L
             }
@@ -2052,11 +2057,21 @@ private fun xavAmirCallPostSt(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, fnN
             }
         }
     }
-    val nb1 = if (isGcCall) 0L else b1 and 53256L
-    val wcall = gset or gclr
-    val keep = (wcall xor 65535L) and 65535L
+    val nb1 = run {
+        when {
+            isGcCall -> {
+                0L
+            }
+            isWrs != null -> {
+                b1 and keep
+            }
+            else -> {
+                b1 and 53256L
+            }
+        }
+    }
     val nauxFx = run {
-        val csFx = (aux1 shr 16L) and 49160L
+        val csFx = (aux1 shr 16L) and (if (isWrs != null) keep else 49160L)
         if (xavRtFxRetP(tgt) != null ||
             (writesRax != null &&
                 !(isF64abiTgt != null) &&
@@ -2078,8 +2093,20 @@ private fun xavAmirCallPostSt(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, fnN
             fpm
         } else {
             xavAmirLlblClr(
-                xavFpmCatchChanged(xavFpmDelMask(fpm, wcall)),
-                if (tgt == "rt_tail_guard_chk") 0L else gclr
+                if (isWrs != null) xavFpmDelMask(fpm, wcall) else xavFpmCatchChanged(xavFpmDelMask(fpm, wcall)),
+                run {
+                    when {
+                        isWrs != null -> {
+                            wcall
+                        }
+                        tgt == "rt_tail_guard_chk" -> {
+                            0L
+                        }
+                        else -> {
+                            gclr
+                        }
+                    }
+                }
             )
         }
     }
@@ -2316,12 +2343,25 @@ private fun xavAmirStepCall(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, fnNam
 // the call turns bad; `cd.adr` clears clobbered GPRs, `cd.ptr60` clears clobbered GPRs (and `rax` when overwritten)
 // and sets bit 0 when `tgt` returns a non-fixnum pointer, and sticky bit 20 / bits 53..55 (`k57..59`) are preserved.
 private fun xavAmirCallDeadCd(cd: Long, tgt: Any?, gset: Long, gclr: Long): Long {
+    val wrs = tgt == "rt_x64_wr_slow"
     val wcall = gset or gclr
     val c0 = xavCdDead(cd)
     val cprev = c0 and ((gclr xor 65535L) and 65535L)
-    val c1 = if (xavMvUserCallP(tgt) != null) cprev or gset else cprev
+    val c1 = if (xavMvUserCallP(tgt) != null || wrs != null) cprev or gset else cprev
     val mv0 = xavCdMv(cd)
-    val mv1 = if ((mv0 and 7L) >= 2L) mv0 or 8L else 0L
+    val mv1 = run {
+        when {
+            wrs != null -> {
+                mv0
+            }
+            (mv0 and 7L) >= 2L -> {
+                mv0 or 8L
+            }
+            else -> {
+                0L
+            }
+        }
+    }
     val a0 = xavCdAdr(cd)
     val a1 = a0 and ((wcall xor 65535L) and 65535L)
     val p0 = xavCdPtr60(cd)
@@ -2453,6 +2493,9 @@ private fun xavAmirStepCtl(ins: List<Any?>, prevIns: Any?, prevVk: Long, prevAux
             when {
                 !(jmpTerr == "") -> {
                     return Triple(null, st, jmpTerr)
+                }
+                tgt == "rt_x64_wr_slow" -> {
+                    return Triple(null, st, fnName + "@" + idx.toString() + ": forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow")
                 }
                 (fpm.size > 0L && (xavAmirLlblRegP(fpm, xavAmirTrampTargetReg(tgt))) != null) -> {
                     return Triple(null, st, fnName + "@" + idx.toString() + ": forbidden indirect transfer through " + tgt + " to local code label in " + xavRegName(xavAmirTrampTargetReg(tgt)))
@@ -5145,6 +5188,9 @@ private fun xavFxretExecBlk(i: Long, e: Long, imap: XaiInstVec, fxm: Long, fxset
                 when {
                     xavTrapLabelP(tgt) != null -> {
                         return Triple(true, 0L, deps)
+                    }
+                    tgt == "rt_x64_wr_slow" -> {
+                        return xavFxretExecBlk(i + 1L, e, imap, fxm and 62463L, fxset, deps)
                     }
                     xavRtFxRetP(tgt) != null -> {
                         return xavFxretExecBlk(i + 1L, e, imap, (fxm and 49160L) or 1L, fxset, deps)

@@ -5112,6 +5112,240 @@ template <typename C> inline auto al_reverse(const C& xs) {
       ),
       "xfn_fpx_n11@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"
     ),
+    al_list(
+      "wrslow-neg-raw-r10-gc-slot",
+      true,
+      xav_pol_dump(
+        "xfn_wrs_n1",
+        int64_t{1},
+        sexp(
+          sexp(int64_t{0}, "xfn_wrs_n1"),
+          sexp(int64_t{18}, int64_t{5}),
+          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+          sexp(int64_t{20}, int64_t{1}),
+          sexp(int64_t{12}, int64_t{4}, int64_t{8}),
+          sexp(int64_t{4}, int64_t{10}, int64_t{4096}),
+          sexp(int64_t{9}, "rt_x64_wr_slow"),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{10}),
+          sexp(int64_t{4}, int64_t{7}, int64_t{7}),
+          sexp(int64_t{4}, int64_t{6}, int64_t{7}),
+          sexp(int64_t{9}, "rt_b_cons"),
+          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+          sexp(int64_t{19}, int64_t{5}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_wrs_n1@10: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"
+    ),
+    al_list(
+      "wrslow-neg-dead-r11-deref",
+      true,
+      xav_pol_dump(
+        "xfn_wrs_n2",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_wrs_n2"),
+          sexp(int64_t{4}, int64_t{10}, int64_t{4096}),
+          sexp(int64_t{9}, "rt_x64_wr_slow"),
+          sexp(int64_t{2}, int64_t{0}, int64_t{11}, int64_t{0}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_wrs_n2@3: memory access through call-clobbered register r11"
+    ),
+    al_list(
+      "wrslow-neg-tc-ptr-in-r10",
+      true,
+      xav_pol_dump(
+        "xfn_wrs_n3",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_wrs_n3"),
+          sexp(int64_t{70}, int64_t{10}, int64_t{0}),
+          sexp(int64_t{9}, "rt_x64_wr_slow"),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_wrs_n3@2: thread-context pointer passed in r10 to rt_x64_wr_slow"
+    ),
+    al_list(
+      "wrslow-neg-frame-ptr-in-r10",
+      true,
+      xav_pol_dump(
+        "xfn_wrs_n4",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_wrs_n4"),
+          sexp(int64_t{1}, int64_t{10}, int64_t{4}),
+          sexp(int64_t{9}, "rt_x64_wr_slow"),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_wrs_n4@2: frame pointer passed in r10 to rt_x64_wr_slow"
+    ),
+    al_list(
+      "wrslow-neg-forbid-lea-rip",
+      true,
+      xav_pol_dump(
+        "xfn_wrs_n5",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_wrs_n5"),
+          sexp(int64_t{15}, int64_t{0}, "rt_x64_wr_slow"),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_wrs_n5@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"
+    ),
+    al_list(
+      "wrslow-neg-forbid-jmp",
+      true,
+      xav_pol_dump(
+        "xfn_wrs_n6",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_wrs_n6"),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{4}, int64_t{10}, int64_t{4096}),
+          sexp(int64_t{7}, "rt_x64_wr_slow")
+        )
+      ),
+      "xfn_wrs_n6@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+    ),
+    al_list(
+      "wrslow-neg-forbid-jmp-short",
+      true,
+      xav_pol_dump(
+        "xfn_wrs_n7",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_wrs_n7"),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{4}, int64_t{10}, int64_t{4096}),
+          sexp(int64_t{8}, "rt_x64_wr_slow")
+        )
+      ),
+      "xfn_wrs_n7@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+    ),
+    al_list(
+      "wrslow-neg-forbid-jcc",
+      true,
+      xav_pol_dump(
+        "xfn_wrs_n8",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_wrs_n8"),
+          sexp(int64_t{28}, int64_t{7}, int64_t{7}),
+          sexp(int64_t{5}, "e", "rt_x64_wr_slow"),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{21})
+        )
+      ),
+      "xfn_wrs_n8@2: forbidden conditional branch to call-only runtime leaf: rt_x64_wr_slow"
+    ),
+    al_list(
+      "wrslow-neg-forbid-quad-lbl",
+      true,
+      xav_pol_dump(
+        "xfn_wrs_n9",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_wrs_n9"),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{21}),
+          sexp(int64_t{47}, "rt_x64_wr_slow")
+        )
+      ),
+      "xfn_wrs_n9@3: quad-label data word names a non-entry code label or forbidden runtime label: rt_x64_wr_slow"
+    ),
+    al_list(
+      "wrslow-neg-tail-tc-escape",
+      true,
+      xav_pol_fns_dump(
+        al_list(
+          al_list(
+            "xfn_wrs_tc_cal",
+            int64_t{1},
+            int64_t{80},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_wrs_tc_cal"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{1}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{8}),
+              sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{0}),
+              sexp(int64_t{9}, "xfn_wrs_tc_lau"),
+              sexp(int64_t{4}, int64_t{1}, int64_t{0}),
+              sexp(int64_t{3}, int64_t{0}, int64_t{320}, int64_t{1}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{21})
+            )
+          ),
+          al_list(
+            "xfn_wrs_tc_lau",
+            int64_t{0},
+            int64_t{80},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_wrs_tc_lau"),
+              sexp(int64_t{70}, int64_t{0}, int64_t{0}),
+              sexp(int64_t{4}, int64_t{10}, int64_t{4096}),
+              sexp(int64_t{7}, "rt_x64_wr_slow")
+            )
+          )
+        )
+      ),
+      "xfn_wrs_tc_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+    ),
+    al_list(
+      "wrslow-neg-tail-fp-launder",
+      true,
+      xav_pol_fns_dump(
+        al_list(
+          al_list(
+            "xfn_wrs_fp_cal",
+            int64_t{1},
+            int64_t{80},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_wrs_fp_cal"),
+              sexp(int64_t{18}, int64_t{5}),
+              sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+              sexp(int64_t{20}, int64_t{1}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{8}),
+              sexp(int64_t{9}, "xfn_wrs_fp_lau"),
+              sexp(int64_t{4}, int64_t{1}, int64_t{7}),
+              sexp(int64_t{3}, int64_t{0}, int64_t{-64}, int64_t{1}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{21})
+            )
+          ),
+          al_list(
+            "xfn_wrs_fp_lau",
+            int64_t{0},
+            int64_t{80},
+            true,
+            sexp(
+              sexp(int64_t{0}, "xfn_wrs_fp_lau"),
+              sexp(int64_t{1}, int64_t{0}, int64_t{4}),
+              sexp(int64_t{4}, int64_t{10}, int64_t{4096}),
+              sexp(int64_t{7}, "rt_x64_wr_slow")
+            )
+          )
+        )
+      ),
+      "xfn_wrs_fp_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+    ),
   };
 }
 
@@ -5266,6 +5500,49 @@ template <typename C> inline auto al_reverse(const C& xs) {
           sexp(int64_t{262}, int64_t{0}, int64_t{1}, int64_t{9}),
           sexp(int64_t{0}, int64_t{9105}),
           sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{21})
+        )
+      )
+    ),
+    al_list(
+      "wrslow-pos-frameless-preserves-rax",
+      true,
+      xav_pol_dump(
+        "xfn_wrs_p1",
+        int64_t{0},
+        sexp(
+          sexp(int64_t{0}, "xfn_wrs_p1"),
+          sexp(int64_t{1}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{4}, int64_t{10}, int64_t{4096}),
+          sexp(int64_t{9}, "rt_x64_wr_slow"),
+          sexp(int64_t{28}, int64_t{10}, int64_t{10}),
+          sexp(int64_t{5}, "e", int64_t{9210}),
+          sexp(int64_t{0}, int64_t{9210}),
+          sexp(int64_t{21})
+        )
+      )
+    ),
+    al_list(
+      "wrslow-pos-framed-preserves-gc-tagged",
+      true,
+      xav_pol_dump(
+        "xfn_wrs_p2",
+        int64_t{1},
+        sexp(
+          sexp(int64_t{0}, "xfn_wrs_p2"),
+          sexp(int64_t{18}, int64_t{5}),
+          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+          sexp(int64_t{20}, int64_t{1}),
+          sexp(int64_t{12}, int64_t{4}, int64_t{8}),
+          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+          sexp(int64_t{4}, int64_t{10}, int64_t{4096}),
+          sexp(int64_t{9}, "rt_x64_wr_slow"),
+          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{0}),
+          sexp(int64_t{4}, int64_t{7}, int64_t{7}),
+          sexp(int64_t{4}, int64_t{6}, int64_t{7}),
+          sexp(int64_t{9}, "rt_b_cons"),
+          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+          sexp(int64_t{19}, int64_t{5}),
           sexp(int64_t{21})
         )
       )

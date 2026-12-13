@@ -1270,9 +1270,11 @@
            (if (not (equal e0 "")) e0 (xav-amir-check-arg-reg 11 fpm dm tgt -1 -1 -1 fn-name idx)))))
       ((equal tgt "rt_x64_wr_slow")
        (let ((pe (if clean "" (xav-amir-check-arg-reg 10 fpm dm tgt -1 -1 -1 fn-name idx))))
-         (if (not (equal pe "")) pe
-           (if (fx= (xav-vk-get (at st 5) 10) 0)
-             (cat fn-name "@" (str idx) ": uninitialized r10 passed to rt_x64_wr_slow") ""))))
+         (cond
+           ((not (equal pe "")) pe)
+           ((fx= (xav-vk-get (at st 5) 10) 0)
+            (cat fn-name "@" (str idx) ": uninitialized r10 passed to rt_x64_wr_slow"))
+           (t ""))))
       ((equal tgt "rt_call_clo_vec")
        (if clean "" (xav-amir-check-clo-regs fpm dm tgt -1 fn-name idx)))
       (t
@@ -1884,7 +1886,8 @@
   (let ((op (car ins)))
     (if (or (fx= op 9) (fx= op 59))
       (bind (a b) (xav-amir-cfi-call ins st)
-        (let* ((m0 (xav-cfm-call-drop-g (at st 16) (xav-flag-pm (at st 2) 1) (at st 1)))
+        (let* ((wrs (and (fx= op 9) (equal (xav-i1 ins) "rt_x64_wr_slow")))
+               (m0 (if wrs (at st 16) (xav-cfm-call-drop-g (at st 16) (xav-flag-pm (at st 2) 1) (at st 1))))
                (m1 (if (and (fx= op 9) (stringp (xav-i1 ins)) (fx> (xav-amir-vec-scratch-size (xav-i1 ins)) 0))
                      (let ((be (xav-fp-base-ea 7 (at st 0) (xav-flag-pm (at st 2) 1) (at st 10))))
                        (if (numberp be) (xav-cfm-store m0 be 16 -1) 'all))

@@ -5805,6 +5805,30 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       ),
       "forbidden adr-lbl of runtime data or internal label: rt_fma_soft_v2f64"
     ),
+    al_list(
+      "a64-neg-x64-wr-slow",
+      true,
+      xav_a64_w6_framed(
+        "xfn_a64wrs1",
+        sexp(
+          sexp(al_sym("bl"), "rt_x64_wr_slow"),
+          sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0})
+        )
+      ),
+      "x86-64-only helper on AArch64: rt_x64_wr_slow"
+    ),
+    al_list(
+      "a64-neg-x64-wr-slow-adr-lbl",
+      true,
+      xav_a64_w6_framed(
+        "xfn_a64wrs2",
+        sexp(
+          sexp(al_sym("adr-lbl"), int64_t{10}, "rt_x64_wr_slow"),
+          sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0})
+        )
+      ),
+      "forbidden adr-lbl of runtime data or internal label: rt_x64_wr_slow"
+    ),
   };
 }
 

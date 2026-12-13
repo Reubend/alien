@@ -1269,6 +1269,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
   } else if (al_truthy(xav_str_starts_with_p(tgt, "rt_"))) {
     if (xav_amir_vec_scratch_size(tgt) > int64_t{0}) {
       return al_cat(fn_name, "@", al_str(idx), ": x86-64-only scratch helper on AArch64: ", tgt);
+    } else if (al_equal(tgt, "rt_x64_wr_slow")) {
+      return al_cat(fn_name, "@", al_str(idx), ": x86-64-only helper on AArch64: ", tgt);
     } else if (!al_truthy(xav_amir_rt_callable_p(tgt))) {
       return al_cat(fn_name, "@", al_str(idx), ": non-user-callable runtime routine: ", tgt);
     } else if (strict_p && (!al_truthy(xav_amir_rt_strict_unpriv_p(tgt)))) {
@@ -1308,7 +1310,9 @@ inline std::string al_read_file(const std::string&) { return {}; }
     return al_cat(fn_name, "@", al_str(idx), ": forbidden adr-lbl of runtime or trampoline label: ", lbl);
   } else if (al_truthy(xav_str_starts_with_p(lbl, "rt_")) &&
     (!xav_a64_clo_lbl_p(lbl)) &&
-    ((!al_truthy(xav_amir_rt_callable_p(lbl))) || (xav_amir_vec_scratch_size(lbl) > int64_t{0}))) {
+    ((!al_truthy(xav_amir_rt_callable_p(lbl))) ||
+      (xav_amir_vec_scratch_size(lbl) > int64_t{0}) ||
+      al_equal(lbl, "rt_x64_wr_slow"))) {
     return al_cat(fn_name, "@", al_str(idx), ": forbidden adr-lbl of runtime data or internal label: ", lbl);
   } else if (strict_p && (!al_truthy(xav_amir_clo_strict_unpriv_p(lbl)))) {
     return al_cat(fn_name, "@", al_str(idx), ": forbidden adr-lbl of effectful builtin closure under --strict-unpriv: ", lbl);

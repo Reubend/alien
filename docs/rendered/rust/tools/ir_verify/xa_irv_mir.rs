@@ -1349,7 +1349,9 @@ fn xav_amir_check_inst_labels<V>(ins: Vec<Val>, fn_name: String, idx: i64, local
             } else if ((alen == 3) && stringp(xav_i2(ins))) {
                 let tgt = xav_i2(ins);
                 if al_truthy(&(string_eq_at(tgt, 0, "rt_"))) {
-                    if (!(al_truthy(&(if al_truthy(&(strict_p)) {
+                    if (tgt == "rt_x64_wr_slow") {
+                        concat(fn_name, "@", idx.to_string(), ": forbidden conditional branch to call-only runtime leaf: ", tgt)
+                    } else if (!(al_truthy(&(if al_truthy(&(strict_p)) {
                         xav_amir_rt_strict_unpriv_p(tgt)
                     } else {
                         xav_amir_rt_callable_p(tgt)
@@ -1375,6 +1377,8 @@ fn xav_amir_check_inst_labels<V>(ins: Vec<Val>, fn_name: String, idx: i64, local
                         concat(fn_name, "@", idx.to_string(), ": forbidden branch/call to internal runtime unwind trampoline: ", tgt)
                     } else if al_truthy(&(xav_amir_rt_data_lbl_p(tgt))) {
                         concat(fn_name, "@", idx.to_string(), ": forbidden branch/call to a runtime data label: ", tgt)
+                    } else if ((!(op == 9)) && (tgt == "rt_x64_wr_slow")) {
+                        concat(fn_name, "@", idx.to_string(), ": forbidden tail jump to call-only runtime leaf: ", tgt)
                     } else if (!al_truthy(&(xav_amir_rt_callable_fast_p(tgt)))) {
                         concat(fn_name, "@", idx.to_string(), ": forbidden branch/call to non-user-callable runtime routine: ", tgt)
                     } else if (al_truthy(&(strict_p)) && (!al_truthy(&(xav_amir_rt_strict_unpriv_fast_p(tgt))))) {
@@ -5442,10 +5446,10 @@ pub fn xav_amir_throw_edge(ins: Vec<Val>, st: XaiAmirSt, nst: XaiAmirSt, tail_p:
             let op = head(ins);
             let tgt = (if ((op == 9) || (op == 7) || (op == 8)) { xav_i1(ins) } else { (if ((op == 5) || (op == 6)) { xav_i2(ins) } else { None }) });
             let trap = (if (!tgt.is_none()) { xav_trap_label_p(tgt) } else { None });
-            let s = (if al_truthy(&(tail_p)) { nst } else { (if (al_truthy(&(trap)) || (op == 9) || (op == 59)) { xav_amir_st_cfi_of(
+            let s = (if al_truthy(&(tail_p)) { nst } else { (if (tgt == "rt_x64_wr_slow") { None } else { (if (al_truthy(&(trap)) || (op == 9) || (op == 59)) { xav_amir_st_cfi_of(
                 xav_amir_mk_st(al_at(nst, 0), al_at(nst, 1), al_at(nst, 2), al_at(nst, 3), al_at(nst, 4), al_at(nst, 5), al_at(nst, 6), al_at(nst, 7), al_at(nst, 8), al_at(nst, 9), xav_fpm_call_clobber(fpm_st, 4039, 0), al_at(nst, 11), al_at(nst, 12), al_at(nst, 13)),
                 nst
-            ) } else { None }) });
+            ) } else { None }) }) });
             let top = head(cs);
             let s_ns = (if s.is_none() { 0 } else { al_at(s, 1) });
             let s_fl = (if s.is_none() { 0 } else { al_at(s, 2) });

@@ -635,7 +635,11 @@ function xavAmirXferArgUse(imap: XaiInstVec, ins: readonly unknown[], idx: bigin
       return [(3073n | xavAmirCloArityMask(imap, al_wrap((idx - 1n)), 11n)), 0n, null];
     }
   } else if ((stringp(tgt) && al_truthy(stringEqAt(tgt, 0n, "rt_")))) {
-    return [xavAmirRtUseMask(tgt), ((!al_truthy(callP)) ? 0n : ((al_equal(tgt, "rt_b_funcall") || al_equal(tgt, "rt_b_apply") || al_equal(tgt, "rt_call_clo")) ? 263n : 1n)), null];
+    return [(
+      ((!al_truthy(callP)) && al_equal(tgt, "rt_x64_wr_slow"))
+        ? (1024n | 263n)
+        : xavAmirRtUseMask(tgt)
+    ), ((!al_truthy(callP)) ? 0n : (al_equal(tgt, "rt_x64_wr_slow") ? 1024n : ((al_equal(tgt, "rt_b_funcall") || al_equal(tgt, "rt_b_apply") || al_equal(tgt, "rt_call_clo")) ? 263n : 1n))), null];
   } else if (stringp(tgt)) {
     return [0n, (al_truthy(callP) ? 263n : 0n), tgt];
   } else {
@@ -1296,6 +1300,8 @@ function xavAmirTsvDeadXfer(imap: XaiInstVec, n: bigint, lmap: XaiStrIntMap, rb:
   } else if (al_equal(tgt, "rt_unwind_return")) {
     return [null, seen, fuel];
   } else if ((!((xavAmirRtUseMask(tgt) & rb) === 0n))) {
+    return [null, seen, fuel];
+  } else if (((op === 7n) && al_equal(tgt, "rt_x64_wr_slow"))) {
     return [null, seen, fuel];
   } else if ((op === 7n)) {
     return [true, seen, fuel];
@@ -2591,7 +2597,13 @@ function xavEnvXCall(ins: readonly unknown[], s: readonly unknown[], ext: bigint
       ? xavAmirCloArityMask(imap, al_wrap((i - 1n)), xavI1(ins))
       : 966n
   ) : (al_truthy(stringEqAt(tgt, 0n, "rt_")) ? xavAmirRtUseMask(tgt) : (al_map_get_or(masks, tgt, 3015n) & 3015n)));
-  if (((head(ins) === 59n) && (!(xavEnvOff(s, xavI1(ins)) === null)))) {
+  if (al_equal(tgt, "rt_x64_wr_slow")) {
+    if ((!(xavEnvOff(s, 10n) === null))) {
+      return [s, xavEnvUnbounded()];
+    } else {
+      return [xavEnvKill(s, 3072n), ext];
+    }
+  } else if (((head(ins) === 59n) && (!(xavEnvOff(s, xavI1(ins)) === null)))) {
     return [s, xavEnvUnbounded()];
   } else if (((al_at(s, 0n) & use) === 0n)) {
     return [xavEnvKill(s, 4039n), ext];
@@ -2704,6 +2716,8 @@ function xavEnvXStep(ins: readonly unknown[], s: readonly unknown[], ext: bigint
   const op = head(ins);
   if (((op === 9n) || (op === 59n))) {
     return xavEnvXCall(ins, s, ext, masks, imap, i);
+  } else if ((((op === 7n) || (op === 8n)) && al_equal(xavI1(ins), "rt_x64_wr_slow"))) {
+    return [s, xavEnvUnbounded()];
   } else if ((op === 53n)) {
     if (((al_at(s, 0n) & 1989n) === 0n)) {
       return [xavEnvKill(s, 2051n), ext];

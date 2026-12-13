@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 251 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 253 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -1044,6 +1044,21 @@ export function xctRgWriteLoop(c: XaiCfgMap, ids: XaiStrList, objrel: unknown, s
   ), ids, objrel, s, fx);
 }
 
+/** True when a heap store at object-relative offset objrel is not provably at offset >= 8 (so it may overwrite [obj-8] or [obj+0]). */
+export function xctHdrTouchP(objrel: unknown): boolean {
+  return al_bool((!((numberp(objrel) && (objrel >= 8n)) || (pairp(objrel) && (head(objrel) >= 8n)))));
+}
+
+/** Mark region id as having had a store that may touch bytes < 8 (refcount or header word), flagging a store change. */
+export function xctMarkDhdr(c: XaiCfgMap, id: string): XaiCfgMap {
+  const dm = (c.get("dhdr") ?? null);
+  if (((!(dm === null)) && dm.has(id))) {
+    return c;
+  } else {
+    return mapPut(mapPut(c, "dhdr", mapPut(((dm === null) ? new Map() : dm), id, true)), "sver", al_wrap((al_map_get_or(c, "sver", 0n) + 1n)));
+  }
+}
+
 /**
  * Region-wide weak join of a store into every region of ids (field slots untouched). A store into an inline-bump
  * object ("hp@...") also joins into the shared "hp" region, so reads through the heap pointer itself stay sound;
@@ -1058,14 +1073,20 @@ export function xctRgJoinLoop(c: XaiCfgMap, ids: XaiStrList, objrel: unknown, s:
     const k = xctCls(al_at(r, 3n), objrel);
     const c1 = (al_truthy(xavStrStartsWithP(id, "hp@")) ? xctRgPut(c, "hp", s, s, fx, "obj") : (al_equal(id, "hp") ? xctHpJoinAll(c, s, fx) : c));
     const c2 = (al_equal(id, "unk") ? (() => {
-      const cu = xctRgWriteAll(c1, mapKeys((c1.get("store") ?? null)), s, fx);
+      const cu0 = xctRgWriteAll(c1, mapKeys((c1.get("store") ?? null)), s, fx);
+      const cu = (
+        al_truthy((cu0.get("unkdhdr") ?? null))
+          ? cu0
+          : mapPut(mapPut(cu0, "unkdhdr", true), "sver", al_wrap((al_map_get_or(cu0, "sver", 0n) + 1n)))
+      );
       if ((al_truthy(s) && (!(al_truthy((cu.get("unkst") ?? null)))))) {
         return mapPut(mapPut(cu, "unkst", true), "sver", al_wrap((al_map_get_or(cu, "sver", 0n) + 1n)));
       } else {
         return cu;
       }
     })() : ((k === 0n) ? xctRgPut(c1, id, s, null, true, al_at(r, 3n)) : ((k === 1n) ? xctRgPut(c1, id, null, s, fx, al_at(r, 3n)) : xctRgPut(c1, id, s, s, fx, al_at(r, 3n)))));
-    return xctRgJoinLoop(c2, tail(ids), objrel, s, fx);
+    const c3 = (((!(al_equal(id, "unk"))) && al_truthy(xctHdrTouchP(objrel))) ? xctMarkDhdr(c2, id) : c2);
+    return xctRgJoinLoop(c3, tail(ids), objrel, s, fx);
   }
 }
 
@@ -1821,8 +1842,7 @@ export function xctRtKind(name: string): unknown {
   } else if ((al_equal(name, "rt_w1d_vec_writable") ||
     al_equal(name, "rt_w1d_strbuf_writable") ||
     al_equal(name, "rt_w1d_in_nursery") ||
-    al_equal(name, "rt_w1d_hash_seed") ||
-    al_equal(name, "rt_x64_wr_slow"))) {
+    al_equal(name, "rt_w1d_hash_seed"))) {
     return "meta0";
   } else if (al_equal(name, "rt_b_fxmulhi")) {
     return "mulhi";
@@ -2968,8 +2988,9 @@ export function xctNewCtx(declass: readonly unknown[]): XaiCfgMap {
   const c_9 = mapPut(c_8, "inprog", new Map());
   const c_10 = mapPut(c_9, "nctx", new Map());
   const c_11 = mapPut(c_10, "mchg", null);
-  const c_12 = mapPut(c_11, "fld", new Map());
-  return mapPut(c_12, "declass", xavBuildSetLoop(declass, new Map()));
+  const c_12 = mapPut(c_11, "dhdr", new Map());
+  const c_13 = mapPut(c_12, "fld", new Map());
+  return mapPut(c_13, "declass", xavBuildSetLoop(declass, new Map()));
 }
 
 /** True when fname is named by a --ct-declassify entry (exact or module-suffix match). */

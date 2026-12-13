@@ -4054,6 +4054,184 @@ function xavPolNegBsxFpxCases(): readonly unknown[] {
         ]
       ),
       "xfn_fpx_n11@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"
+    ],
+    [
+      "wrslow-neg-raw-r10-gc-slot",
+      true,
+      xavPolDump(
+        "xfn_wrs_n1",
+        1n,
+        [
+          [0n, "xfn_wrs_n1"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 1n],
+          [12n, 4n, 8n],
+          [4n, 10n, 4096n],
+          [9n, "rt_x64_wr_slow"],
+          [3n, 5n, -16n, 10n],
+          [4n, 7n, 7n],
+          [4n, 6n, 7n],
+          [9n, "rt_b_cons"],
+          [1n, 4n, 5n],
+          [19n, 5n],
+          [21n]
+        ]
+      ),
+      "xfn_wrs_n1@10: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"
+    ],
+    [
+      "wrslow-neg-dead-r11-deref",
+      true,
+      xavPolDump(
+        "xfn_wrs_n2",
+        0n,
+        [
+          [0n, "xfn_wrs_n2"],
+          [4n, 10n, 4096n],
+          [9n, "rt_x64_wr_slow"],
+          [2n, 0n, 11n, 0n],
+          [4n, 0n, 7n],
+          [21n]
+        ]
+      ),
+      "xfn_wrs_n2@3: memory access through call-clobbered register r11"
+    ],
+    [
+      "wrslow-neg-tc-ptr-in-r10",
+      true,
+      xavPolDump(
+        "xfn_wrs_n3",
+        0n,
+        [[0n, "xfn_wrs_n3"], [70n, 10n, 0n], [9n, "rt_x64_wr_slow"], [4n, 0n, 7n], [21n]]
+      ),
+      "xfn_wrs_n3@2: thread-context pointer passed in r10 to rt_x64_wr_slow"
+    ],
+    [
+      "wrslow-neg-frame-ptr-in-r10",
+      true,
+      xavPolDump(
+        "xfn_wrs_n4",
+        0n,
+        [[0n, "xfn_wrs_n4"], [1n, 10n, 4n], [9n, "rt_x64_wr_slow"], [4n, 0n, 7n], [21n]]
+      ),
+      "xfn_wrs_n4@2: frame pointer passed in r10 to rt_x64_wr_slow"
+    ],
+    [
+      "wrslow-neg-forbid-lea-rip",
+      true,
+      xavPolDump("xfn_wrs_n5", 0n, [[0n, "xfn_wrs_n5"], [15n, 0n, "rt_x64_wr_slow"], [4n, 0n, 7n], [21n]]),
+      "xfn_wrs_n5@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"
+    ],
+    [
+      "wrslow-neg-forbid-jmp",
+      true,
+      xavPolDump(
+        "xfn_wrs_n6",
+        0n,
+        [[0n, "xfn_wrs_n6"], [4n, 0n, 7n], [4n, 10n, 4096n], [7n, "rt_x64_wr_slow"]]
+      ),
+      "xfn_wrs_n6@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+    ],
+    [
+      "wrslow-neg-forbid-jmp-short",
+      true,
+      xavPolDump(
+        "xfn_wrs_n7",
+        0n,
+        [[0n, "xfn_wrs_n7"], [4n, 0n, 7n], [4n, 10n, 4096n], [8n, "rt_x64_wr_slow"]]
+      ),
+      "xfn_wrs_n7@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+    ],
+    [
+      "wrslow-neg-forbid-jcc",
+      true,
+      xavPolDump(
+        "xfn_wrs_n8",
+        0n,
+        [[0n, "xfn_wrs_n8"], [28n, 7n, 7n], [5n, "e", "rt_x64_wr_slow"], [4n, 0n, 7n], [21n]]
+      ),
+      "xfn_wrs_n8@2: forbidden conditional branch to call-only runtime leaf: rt_x64_wr_slow"
+    ],
+    [
+      "wrslow-neg-forbid-quad-lbl",
+      true,
+      xavPolDump("xfn_wrs_n9", 0n, [[0n, "xfn_wrs_n9"], [4n, 0n, 7n], [21n], [47n, "rt_x64_wr_slow"]]),
+      "xfn_wrs_n9@3: quad-label data word names a non-entry code label or forbidden runtime label: rt_x64_wr_slow"
+    ],
+    [
+      "wrslow-neg-tail-tc-escape",
+      true,
+      xavPolFnsDump(
+        [
+          [
+            "xfn_wrs_tc_cal",
+            1n,
+            80n,
+            true,
+            [
+              [0n, "xfn_wrs_tc_cal"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 1n],
+              [12n, 4n, 8n],
+              [4n, 0n, 7n],
+              [3n, 5n, -16n, 0n],
+              [9n, "xfn_wrs_tc_lau"],
+              [4n, 1n, 0n],
+              [3n, 0n, 320n, 1n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [4n, 0n, 7n],
+              [21n]
+            ]
+          ],
+          [
+            "xfn_wrs_tc_lau",
+            0n,
+            80n,
+            true,
+            [[0n, "xfn_wrs_tc_lau"], [70n, 0n, 0n], [4n, 10n, 4096n], [7n, "rt_x64_wr_slow"]]
+          ]
+        ]
+      ),
+      "xfn_wrs_tc_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+    ],
+    [
+      "wrslow-neg-tail-fp-launder",
+      true,
+      xavPolFnsDump(
+        [
+          [
+            "xfn_wrs_fp_cal",
+            1n,
+            80n,
+            true,
+            [
+              [0n, "xfn_wrs_fp_cal"],
+              [18n, 5n],
+              [1n, 5n, 4n],
+              [20n, 1n],
+              [12n, 4n, 8n],
+              [9n, "xfn_wrs_fp_lau"],
+              [4n, 1n, 7n],
+              [3n, 0n, -64n, 1n],
+              [1n, 4n, 5n],
+              [19n, 5n],
+              [4n, 0n, 7n],
+              [21n]
+            ]
+          ],
+          [
+            "xfn_wrs_fp_lau",
+            0n,
+            80n,
+            true,
+            [[0n, "xfn_wrs_fp_lau"], [1n, 0n, 4n], [4n, 10n, 4096n], [7n, "rt_x64_wr_slow"]]
+          ]
+        ]
+      ),
+      "xfn_wrs_fp_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
     ]
   ];
 }
@@ -4199,6 +4377,49 @@ function xavPolPosBsxFpxCases(): readonly unknown[] {
           [262n, 0n, 1n, 9n],
           [0n, 9105n],
           [4n, 0n, 7n],
+          [21n]
+        ]
+      )
+    ],
+    [
+      "wrslow-pos-frameless-preserves-rax",
+      true,
+      xavPolDump(
+        "xfn_wrs_p1",
+        0n,
+        [
+          [0n, "xfn_wrs_p1"],
+          [1n, 0n, 7n],
+          [4n, 10n, 4096n],
+          [9n, "rt_x64_wr_slow"],
+          [28n, 10n, 10n],
+          [5n, "e", 9210n],
+          [0n, 9210n],
+          [21n]
+        ]
+      )
+    ],
+    [
+      "wrslow-pos-framed-preserves-gc-tagged",
+      true,
+      xavPolDump(
+        "xfn_wrs_p2",
+        1n,
+        [
+          [0n, "xfn_wrs_p2"],
+          [18n, 5n],
+          [1n, 5n, 4n],
+          [20n, 1n],
+          [12n, 4n, 8n],
+          [4n, 0n, 7n],
+          [4n, 10n, 4096n],
+          [9n, "rt_x64_wr_slow"],
+          [3n, 5n, -16n, 0n],
+          [4n, 7n, 7n],
+          [4n, 6n, 7n],
+          [9n, "rt_b_cons"],
+          [1n, 4n, 5n],
+          [19n, 5n],
           [21n]
         ]
       )

@@ -1110,10 +1110,16 @@ private fun <V> xavAmirCheckInstLabels(ins: List<Any?>, fnName: String, idx: Lon
                     val tgt = xavI2(ins)
                     when {
                         (stringEqAt(tgt, 0L, "rt_")) != null -> {
-                            if (!((if (strictP) xavAmirRtStrictUnprivP(tgt) else xavAmirRtCallableP(tgt)) != null)) {
-                                return fnName + "@" + idx.toString() + ": forbidden conditional branch to non-user-callable runtime routine: " + tgt
-                            } else {
-                                return xavCheckInstBounds(ins, fnName, idx, localLbls, fnEntries)
+                            when {
+                                tgt == "rt_x64_wr_slow" -> {
+                                    return fnName + "@" + idx.toString() + ": forbidden conditional branch to call-only runtime leaf: " + tgt
+                                }
+                                !((if (strictP) xavAmirRtStrictUnprivP(tgt) else xavAmirRtCallableP(tgt)) != null) -> {
+                                    return fnName + "@" + idx.toString() + ": forbidden conditional branch to non-user-callable runtime routine: " + tgt
+                                }
+                                else -> {
+                                    return xavCheckInstBounds(ins, fnName, idx, localLbls, fnEntries)
+                                }
                             }
                         }
                         (strictP && (xavAmirStrictCrossUnitLblP(tgt, fnEntries)) != null) -> {
@@ -1140,6 +1146,9 @@ private fun <V> xavAmirCheckInstLabels(ins: List<Any?>, fnName: String, idx: Lon
                             }
                             xavAmirRtDataLblP(tgt) -> {
                                 return fnName + "@" + idx.toString() + ": forbidden branch/call to a runtime data label: " + tgt
+                            }
+                            (!(op == 9L) && tgt == "rt_x64_wr_slow") -> {
+                                return fnName + "@" + idx.toString() + ": forbidden tail jump to call-only runtime leaf: " + tgt
                             }
                             !(xavAmirRtCallableFastP(tgt) != null) -> {
                                 return fnName + "@" + idx.toString() + ": forbidden branch/call to non-user-callable runtime routine: " + tgt
@@ -5249,6 +5258,9 @@ fun xavAmirThrowEdge(ins: List<Any?>, st: XaiAmirSt, nst: XaiAmirSt, tailP: Bool
                 when {
                     tailP -> {
                         nst
+                    }
+                    tgt == "rt_x64_wr_slow" -> {
+                        null
                     }
                     (trap != null || op == 9L || op == 59L) -> {
                         xavAmirStCfiOf(

@@ -2683,11 +2683,10 @@ xav_amir_call_prov_err(Op, Tgt, St, RtTbls, FnName, Idx) ->
                                                         end,
                                                         case (not (Pe_1 =:= "")) of
                                                             true -> Pe_1;
-                                                            false ->
-                                                                case (xav_vk_get(al_at(St, 5), 10) =:= 0) of
-                                                                    true -> (FnName ++ "@" ++ al_str(Idx) ++ ": uninitialized r10 passed to rt_x64_wr_slow");
-                                                                    false -> ""
-                                                                end
+                                                            false -> case (xav_vk_get(al_at(St, 5), 10) =:= 0) of
+                                                                true -> (FnName ++ "@" ++ al_str(Idx) ++ ": uninitialized r10 passed to rt_x64_wr_slow");
+                                                                false -> ""
+                                                            end
                                                         end;
                                                         false -> case (Tgt =:= "rt_call_clo_vec") of
                                                             true -> case al_truthy(Clean) of
@@ -3872,7 +3871,11 @@ xav_amir_cfi_words(Ins, PrevIns, St, Sw, Fxp, Nvk, L2b, CodeLbls) ->
     case ((Op =:= 9) orelse (Op =:= 59)) of
         true ->
             {values, A, B} = xav_amir_cfi_call(Ins, St),
-            M0 = xav_cfm_call_drop_g(al_at(St, 16), xav_flag_pm(al_at(St, 2), 1), al_at(St, 1)),
+            Wrs = ((Op =:= 9) andalso (xav_i1(Ins) =:= "rt_x64_wr_slow")),
+            M0 = case al_truthy(Wrs) of
+                true -> al_at(St, 16);
+                false -> xav_cfm_call_drop_g(al_at(St, 16), xav_flag_pm(al_at(St, 2), 1), al_at(St, 1))
+            end,
             M1 = case ((Op =:= 9) andalso is_list(xav_i1(Ins)) andalso (xav_amir_vec_scratch_size(xav_i1(Ins)) > 0)) of
                 true ->
                     Be = xav_fp_base_ea(7, al_at(St, 0), xav_flag_pm(al_at(St, 2), 1), al_at(St, 10)),

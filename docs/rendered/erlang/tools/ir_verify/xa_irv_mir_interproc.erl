@@ -610,11 +610,17 @@ end, nil};
                 end
             end;
             false -> case (is_list(Tgt) andalso al_truthy(string_eq_at(Tgt, 0, "rt_"))) of
-                true -> {values, xav_amir_rt_use_mask(Tgt), case (not al_truthy(CallP)) of
+                true -> {values, case ((not al_truthy(CallP)) andalso (Tgt =:= "rt_x64_wr_slow")) of
+    true -> (1024 bor 263);
+    false -> xav_amir_rt_use_mask(Tgt)
+end, case (not al_truthy(CallP)) of
     true -> 0;
-    false -> case ((Tgt =:= "rt_b_funcall") orelse (Tgt =:= "rt_b_apply") orelse (Tgt =:= "rt_call_clo")) of
-        true -> 263;
-        false -> 1
+    false -> case (Tgt =:= "rt_x64_wr_slow") of
+        true -> 1024;
+        false -> case ((Tgt =:= "rt_b_funcall") orelse (Tgt =:= "rt_b_apply") orelse (Tgt =:= "rt_call_clo")) of
+            true -> 263;
+            false -> 1
+        end
     end
 end, nil};
                 false -> case is_list(Tgt) of
@@ -1305,9 +1311,12 @@ xav_amir_tsv_dead_xfer(Imap, N, Lmap, Rb, Rret, I, Ins, Op, Seen, Fuel) ->
                     true -> {values, nil, Seen, Fuel};
                     false -> case (not ((xav_amir_rt_use_mask(Tgt) band Rb) =:= 0)) of
                         true -> {values, nil, Seen, Fuel};
-                        false -> case (Op =:= 7) of
-                            true -> {values, true, Seen, Fuel};
-                            false -> xav_amir_tsv_dead_p(Imap, N, Lmap, Rb, Rret, al_wrap((I + 1)), Seen, al_wrap((Fuel - 1)))
+                        false -> case ((Op =:= 7) andalso (Tgt =:= "rt_x64_wr_slow")) of
+                            true -> {values, nil, Seen, Fuel};
+                            false -> case (Op =:= 7) of
+                                true -> {values, true, Seen, Fuel};
+                                false -> xav_amir_tsv_dead_p(Imap, N, Lmap, Rb, Rret, al_wrap((I + 1)), Seen, al_wrap((Fuel - 1)))
+                            end
                         end
                     end
                 end
@@ -3007,11 +3016,17 @@ xav_env_x_call(Ins, S, Ext, Masks, Imap, I) ->
             false -> (al_map_get_or(Masks, Tgt, 3015) band 3015)
         end
     end,
-    case ((al_car(Ins) =:= 59) andalso (not al_null(xav_env_off(S, xav_i1(Ins))))) of
-        true -> {values, S, xav_env_unbounded()};
-        false -> case ((al_at(S, 0) band Use) =:= 0) of
-            true -> {values, xav_env_kill(S, 4039), Ext};
-            false -> {values, xav_env_unk_mask(xav_env_kill(S, 4039), 263, 0), Ext}
+    case (Tgt =:= "rt_x64_wr_slow") of
+        true -> case (not al_null(xav_env_off(S, 10))) of
+            true -> {values, S, xav_env_unbounded()};
+            false -> {values, xav_env_kill(S, 3072), Ext}
+        end;
+        false -> case ((al_car(Ins) =:= 59) andalso (not al_null(xav_env_off(S, xav_i1(Ins))))) of
+            true -> {values, S, xav_env_unbounded()};
+            false -> case ((al_at(S, 0) band Use) =:= 0) of
+                true -> {values, xav_env_kill(S, 4039), Ext};
+                false -> {values, xav_env_unk_mask(xav_env_kill(S, 4039), 263, 0), Ext}
+            end
         end
     end.
 
@@ -3118,15 +3133,18 @@ xav_env_x_step(Ins, S, Ext, Masks, Imap, I) ->
     Op = al_car(Ins),
     case ((Op =:= 9) orelse (Op =:= 59)) of
         true -> xav_env_x_call(Ins, S, Ext, Masks, Imap, I);
-        false -> case (Op =:= 53) of
-            true -> case ((al_at(S, 0) band 1989) =:= 0) of
-                true -> {values, xav_env_kill(S, 2051), Ext};
-                false -> {values, S, xav_env_unbounded()}
-            end;
-            false -> {values, Rm, Wm, _Xr, Xw} = xav_amir_rw_masks(Ins),
-            case ((al_at(S, 0) band Rm) =:= 0) of
-                true -> {values, xav_env_kill(S, Wm), Ext};
-                false -> xav_env_x_read(Ins, Op, S, Ext, Rm, Wm, Xw)
+        false -> case (((Op =:= 7) orelse (Op =:= 8)) andalso (xav_i1(Ins) =:= "rt_x64_wr_slow")) of
+            true -> {values, S, xav_env_unbounded()};
+            false -> case (Op =:= 53) of
+                true -> case ((al_at(S, 0) band 1989) =:= 0) of
+                    true -> {values, xav_env_kill(S, 2051), Ext};
+                    false -> {values, S, xav_env_unbounded()}
+                end;
+                false -> {values, Rm, Wm, _Xr, Xw} = xav_amir_rw_masks(Ins),
+                case ((al_at(S, 0) band Rm) =:= 0) of
+                    true -> {values, xav_env_kill(S, Wm), Ext};
+                    false -> xav_env_x_read(Ins, Op, S, Ext, Rm, Wm, Xw)
+                end
             end
         end
     end.

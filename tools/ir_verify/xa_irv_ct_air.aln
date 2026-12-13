@@ -560,6 +560,17 @@
   (xct-rg-join-loop (xav-list-fold (lambda ((acc xai-cfg-map) (id str)) -> xai-cfg-map (xct-fld-kill acc id)) c ids)
                     ids objrel s fx))
 
+;; True when a heap store at object-relative offset objrel is not provably at offset >= 8 (so it may overwrite [obj-8] or [obj+0]).
+(def xct-hdr-touch-p (objrel) -> bool
+  (not (or (and (numberp objrel) (fx>= objrel 8)) (and (pairp objrel) (fx>= (car objrel) 8)))))
+
+;; Mark region id as having had a store that may touch bytes < 8 (refcount or header word), flagging a store change.
+(def xct-mark-dhdr ((c xai-cfg-map) (id str)) -> xai-cfg-map
+  (let ((dm (get c "dhdr")))
+    (if (and (not (null dm)) (has dm id))
+      c
+      (put (put c "dhdr" (put (if (null dm) (map) dm) id t)) "sver" (fx+ (get-or c "sver" 0) 1)))))
+
 ;; Region-wide weak join of a store into every region of ids (field slots untouched). A store into an inline-bump
 ;; object ("hp@...") also joins into the shared "hp" region, so reads through the heap pointer itself stay sound;
 ;; a store through the heap pointer itself ("hp") may reach any bump object, so it kills and joins into every one.
@@ -574,14 +585,18 @@
                      (t c)))
            (c2 (cond
                  ((equal id "unk")
-                  (let ((cu (xct-rg-write-all c1 (map-keys (get c1 "store")) s fx)))
+                  (let* ((cu0 (xct-rg-write-all c1 (map-keys (get c1 "store")) s fx))
+                         (cu (if (get cu0 "unkdhdr")
+                               cu0
+                               (put (put cu0 "unkdhdr" t) "sver" (fx+ (get-or cu0 "sver" 0) 1)))))
                     (if (and s (not (get cu "unkst")))
                       (put (put cu "unkst" t) "sver" (fx+ (get-or cu "sver" 0) 1))
                       cu)))
                  ((fx= k 0) (xct-rg-put c1 id s nil t (at r 3)))
                  ((fx= k 1) (xct-rg-put c1 id nil s fx (at r 3)))
-                 (t (xct-rg-put c1 id s s fx (at r 3))))))
-      (xct-rg-join-loop c2 (cdr ids) objrel s fx))))
+                 (t (xct-rg-put c1 id s s fx (at r 3)))))
+           (c3 (if (and (not (equal id "unk")) (xct-hdr-touch-p objrel)) (xct-mark-dhdr c2 id) c2)))
+      (xct-rg-join-loop c3 (cdr ids) objrel s fx))))
 
 ;; Join a store through the heap pointer into every inline bump object region, dropping their field slots.
 (def xct-hp-join-all ((c xai-cfg-map) s fx) -> xai-cfg-map
@@ -877,7 +892,7 @@
     ((or (equal name "rt_str_append2") (equal name "rt_b_substring")) "strcopy")
     ((equal name "rt_b_bytes_patch_u32") "patch32")
     ((or (equal name "rt_w1d_vec_writable") (equal name "rt_w1d_strbuf_writable")
-         (equal name "rt_w1d_in_nursery") (equal name "rt_w1d_hash_seed") (equal name "rt_x64_wr_slow")) "meta0")
+         (equal name "rt_w1d_in_nursery") (equal name "rt_w1d_hash_seed")) "meta0")
     ((equal name "rt_b_fxmulhi") "mulhi")
     ((equal name "rt_val_to_raw_i64") "unbox")
     ((equal name "rt_i64_to_val") "box")
@@ -1664,6 +1679,7 @@
          (c (put c "inprog" (map)))
          (c (put c "nctx" (map)))
          (c (put c "mchg" nil))
+         (c (put c "dhdr" (map)))
          (c (put c "fld" (map))))
     (put c "declass" (xav-build-set-loop declass (map)))))
 

@@ -2385,6 +2385,8 @@ func xavAmirCallPostSt(ins []any, prevIns any, st XaiAmirSt, fnName string, tgt 
 			return ((alLen(fpm) > 0) && (!((alMapGetOr(fpm, 39, 0) & 5) == 0)))
 		},
 	)
+	wcall := (gset | gclr)
+	keep := ((wcall ^ 65535) & 65535)
 	nam := func() any {
 		if alTruthy(isGcCall) {
 			if alTruthy(isAllocCall) {
@@ -2392,17 +2394,25 @@ func xavAmirCallPostSt(ins []any, prevIns any, st XaiAmirSt, fnName string, tgt 
 			} else {
 				return 4096
 			}
+		} else if alTruthy(isWrs) {
+			return (am1 & keep)
 		} else if alTruthy(r12NhrP) {
 			return (am1 & 49160)
 		} else {
 			return ((am1 & 53256) | 4096)
 		}
 	}()
-	nb1 := func() any { if alTruthy(isGcCall) { return 0 }; return (b1 & 53256) }()
-	wcall := (gset | gclr)
-	keep := ((wcall ^ 65535) & 65535)
+	nb1 := func() any {
+		if alTruthy(isGcCall) {
+			return 0
+		} else if alTruthy(isWrs) {
+			return (b1 & keep)
+		} else {
+			return (b1 & 53256)
+		}
+	}()
 	nauxFx := func() any {
-		csFx := (alShr(aux1, 16) & 49160)
+		csFx := (alShr(aux1, 16) & func() any { if alTruthy(isWrs) { return keep }; return 49160 }())
 		if (alTruthy(xavRtFxRetP(tgt)) ||
 			(alTruthy(writesRax) &&
 				(!alTruthy(isF64abiTgt)) &&
@@ -2424,8 +2434,16 @@ func xavAmirCallPostSt(ins []any, prevIns any, st XaiAmirSt, fnName string, tgt 
 			return fpm
 		} else {
 			return xavAmirLlblClr(
-				xavFpmCatchChanged(xavFpmDelMask(fpm, wcall)),
-				func() any { if alEqual(tgt, "rt_tail_guard_chk") { return 0 }; return gclr }(),
+				func() any { if alTruthy(isWrs) { return xavFpmDelMask(fpm, wcall) }; return xavFpmCatchChanged(xavFpmDelMask(fpm, wcall)) }(),
+				func() any {
+					if alTruthy(isWrs) {
+						return wcall
+					} else if alEqual(tgt, "rt_tail_guard_chk") {
+						return 0
+					} else {
+						return gclr
+					}
+				}(),
 			)
 		}
 	}()
@@ -2649,12 +2667,21 @@ func xavAmirStepCall(ins []any, prevIns any, st XaiAmirSt, fnName string, idx in
 // and sets bit 0 when `tgt` returns a non-fixnum pointer, and sticky bit 20 / bits 53..55 (`k57..59`) are preserved.
 // local
 func xavAmirCallDeadCd(cd int64, tgt any, gset int64, gclr int64) int64 {
+	wrs := alEqual(tgt, "rt_x64_wr_slow")
 	wcall := (gset | gclr)
 	c0 := xavCdDead(cd)
 	cprev := (c0 & ((gclr ^ 65535) & 65535))
-	c1 := func() any { if alTruthy(xavMvUserCallP(tgt)) { return (cprev | gset) }; return cprev }()
+	c1 := func() any { if (alTruthy(xavMvUserCallP(tgt)) || alTruthy(wrs)) { return (cprev | gset) }; return cprev }()
 	mv0 := xavCdMv(cd)
-	mv1 := func() any { if ((mv0 & 7) >= 2) { return (mv0 | 8) }; return 0 }()
+	mv1 := func() any {
+		if alTruthy(wrs) {
+			return mv0
+		} else if ((mv0 & 7) >= 2) {
+			return (mv0 | 8)
+		} else {
+			return 0
+		}
+	}()
 	a0 := xavCdAdr(cd)
 	a1 := (a0 & ((wcall ^ 65535) & 65535))
 	p0 := xavCdPtr60(cd)
@@ -2783,6 +2810,8 @@ func xavAmirStepCtl(ins []any, prevIns any, prevVk int64, prevAux int64, prevNfx
 		jmpTerr := xavAmirTrapJmpErr(op, tgt, st, framed, fpm, rtTbls, fnName, idx)
 		if (!(alEqual(jmpTerr, ""))) {
 			return alValues(nil, st, jmpTerr)
+		} else if alEqual(tgt, "rt_x64_wr_slow") {
+			return alValues(nil, st, alCat(fnName, "@", alStr(idx), ": forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"))
 		} else if ((alLen(fpm) > 0) && alTruthy(xavAmirLlblRegP(fpm, xavAmirTrampTargetReg(tgt)))) {
 			return alValues(nil, st, alCat(fnName, "@", alStr(idx), ": forbidden indirect transfer through ", tgt, " to local code label in ", xavRegName(xavAmirTrampTargetReg(tgt))))
 		} else if alHas(l2b, xavLblKey(tgt)) {
@@ -5422,6 +5451,8 @@ func xavFxretExecBlk(i int64, e int64, imap XaiInstVec, fxm int64, fxset XaiStrS
 			tgt := xavI1(ins)
 			if alTruthy(xavTrapLabelP(tgt)) {
 				return true, 0, deps
+			} else if alEqual(tgt, "rt_x64_wr_slow") {
+				return xavFxretExecBlk(alWrap((i + 1)), e, imap, (fxm & 62463), fxset, deps)
 			} else if alTruthy(xavRtFxRetP(tgt)) {
 				return xavFxretExecBlk(alWrap((i + 1)), e, imap, ((fxm & 49160) | 1), fxset, deps)
 			} else if (stringp(tgt) &&

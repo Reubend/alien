@@ -3013,12 +3013,16 @@ fun xavAmirCallProvErr(op: Long, tgt: Any?, st: XaiAmirSt, rtTbls: Any?, fnName:
         }
         tgt == "rt_x64_wr_slow" -> {
             val pe = if (clean != null) "" else xavAmirCheckArgReg(10L, fpm, dm, tgt, -1L, -1L, -1L, fnName, idx)
-            if (!(pe == "")) {
-                return pe
-            } else if (xavVkGet(st[5], 10L) == 0L) {
-                return fnName + "@" + idx.toString() + ": uninitialized r10 passed to rt_x64_wr_slow"
-            } else {
-                return ""
+            when {
+                !(pe == "") -> {
+                    return pe
+                }
+                xavVkGet(st[5], 10L) == 0L -> {
+                    return fnName + "@" + idx.toString() + ": uninitialized r10 passed to rt_x64_wr_slow"
+                }
+                else -> {
+                    return ""
+                }
             }
         }
         tgt == "rt_call_clo_vec" -> {
@@ -4174,7 +4178,8 @@ fun xavAmirCfiWords(ins: List<Any?>, prevIns: Any?, st: XaiAmirSt, sw: Long, fxp
     val op = ins.first
     if (op == 9L || op == 59L) {
         val (a, b) = xavAmirCfiCall(ins, st)
-        val m0 = xavCfmCallDropG(st[16], xavFlagPm(st[2], 1L), st[1])
+        val wrs = (op == 9L && xavI1(ins) == "rt_x64_wr_slow")
+        val m0 = if (wrs != null) st[16] else xavCfmCallDropG(st[16], xavFlagPm(st[2], 1L), st[1])
         val m1 = run {
             if (op == 9L && stringp(xavI1(ins)) && xavAmirVecScratchSize(xavI1(ins)) > 0L) {
                 val be = xavFpBaseEa(7L, st[0], xavFlagPm(st[2], 1L), st[10])

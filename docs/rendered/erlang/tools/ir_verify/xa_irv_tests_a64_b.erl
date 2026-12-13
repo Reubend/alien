@@ -4440,6 +4440,18 @@ xav_a64_neg_vscr_cases() ->
             true,
             xav_a64_w6_framed("xfn_a64vscr5", [['adr-lbl', 10, "rt_fma_soft_v2f64"], [movz, 0, 7, 0]]),
             "forbidden adr-lbl of runtime data or internal label: rt_fma_soft_v2f64"
+        ],
+        [
+            "a64-neg-x64-wr-slow",
+            true,
+            xav_a64_w6_framed("xfn_a64wrs1", [[bl, "rt_x64_wr_slow"], [movz, 0, 7, 0]]),
+            "x86-64-only helper on AArch64: rt_x64_wr_slow"
+        ],
+        [
+            "a64-neg-x64-wr-slow-adr-lbl",
+            true,
+            xav_a64_w6_framed("xfn_a64wrs2", [['adr-lbl', 10, "rt_x64_wr_slow"], [movz, 0, 7, 0]]),
+            "forbidden adr-lbl of runtime data or internal label: rt_x64_wr_slow"
         ]
     ].
 

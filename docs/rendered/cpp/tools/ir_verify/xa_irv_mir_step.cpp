@@ -2988,6 +2988,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
         (!((al_map_get_or(fpm, int64_t{39}, int64_t{0}) & int64_t{5}) == int64_t{0})));
     }
   );
+  const auto wcall = (gset | gclr);
+  const auto keep = ((wcall ^ int64_t{65535}) & int64_t{65535});
   const auto nam = [&]() -> AlVal {
     if (is_gc_call) {
       if (al_truthy(is_alloc_call)) {
@@ -2995,17 +2997,25 @@ inline std::string al_read_file(const std::string&) { return {}; }
       } else {
         return int64_t{4096};
       }
+    } else if (al_truthy(is_wrs)) {
+      return (am1 & keep);
     } else if (al_truthy(r12_nhr_p)) {
       return (am1 & int64_t{49160});
     } else {
       return ((am1 & int64_t{53256}) | int64_t{4096});
     }
   }();
-  const auto nb1 = al_if(is_gc_call, [&]() { return int64_t{0}; }, [&]() { return (b1 & int64_t{53256}); });
-  const auto wcall = (gset | gclr);
-  const auto keep = ((wcall ^ int64_t{65535}) & int64_t{65535});
+  const auto nb1 = [&]() -> AlVal {
+    if (is_gc_call) {
+      return int64_t{0};
+    } else if (al_truthy(is_wrs)) {
+      return (b1 & keep);
+    } else {
+      return (b1 & int64_t{53256});
+    }
+  }();
   const auto naux_fx = [&]() -> AlVal {
-    const auto cs_fx = (al_shr(aux1, int64_t{16}) & int64_t{49160});
+    const auto cs_fx = (al_shr(aux1, int64_t{16}) & al_if(al_truthy(is_wrs), [&]() { return keep; }, [&]() { return int64_t{49160}; }));
     if (al_truthy(xav_rt_fx_ret_p(tgt)) ||
       (al_truthy(writes_rax) &&
         (!al_truthy(is_f64abi_tgt)) &&
@@ -3027,8 +3037,16 @@ inline std::string al_read_file(const std::string&) { return {}; }
       return fpm;
     } else {
       return xav_amir_llbl_clr(
-        xav_fpm_catch_changed(xav_fpm_del_mask(fpm, wcall)),
-        al_if(al_equal(tgt, "rt_tail_guard_chk"), [&]() { return int64_t{0}; }, [&]() { return gclr; })
+        al_if(al_truthy(is_wrs), [&]() { return xav_fpm_del_mask(fpm, wcall); }, [&]() { return xav_fpm_catch_changed(xav_fpm_del_mask(fpm, wcall)); }),
+        [&]() -> AlVal {
+          if (al_truthy(is_wrs)) {
+            return wcall;
+          } else if (al_equal(tgt, "rt_tail_guard_chk")) {
+            return int64_t{0};
+          } else {
+            return gclr;
+          }
+        }()
       );
     }
   }();
@@ -3293,12 +3311,21 @@ inline std::string al_read_file(const std::string&) { return {}; }
 /// and sets bit 0 when `tgt` returns a non-fixnum pointer, and sticky bit 20 / bits 53..55 (`k57..59`) are preserved.
 // local
 [[nodiscard]] int64_t xav_amir_call_dead_cd(int64_t cd, auto tgt, int64_t gset, int64_t gclr) {
+  const auto wrs = al_equal(tgt, "rt_x64_wr_slow");
   const auto wcall = (gset | gclr);
   const auto c0 = xav_cd_dead(cd);
   const auto cprev = (c0 & ((gclr ^ int64_t{65535}) & int64_t{65535}));
-  const auto c1 = al_if(al_truthy(xav_mv_user_call_p(tgt)), [&]() { return (cprev | gset); }, [&]() { return cprev; });
+  const auto c1 = al_if((al_truthy(xav_mv_user_call_p(tgt)) || al_truthy(wrs)), [&]() { return (cprev | gset); }, [&]() { return cprev; });
   const auto mv0 = xav_cd_mv(cd);
-  const auto mv1 = al_if(((mv0 & int64_t{7}) >= int64_t{2}), [&]() { return (mv0 | int64_t{8}); }, [&]() { return int64_t{0}; });
+  const auto mv1 = [&]() -> AlVal {
+    if (al_truthy(wrs)) {
+      return mv0;
+    } else if ((mv0 & int64_t{7}) >= int64_t{2}) {
+      return (mv0 | int64_t{8});
+    } else {
+      return int64_t{0};
+    }
+  }();
   const auto a0 = xav_cd_adr(cd);
   const auto a1 = (a0 & ((wcall ^ int64_t{65535}) & int64_t{65535}));
   const auto p0 = xav_cd_ptr60(cd);
@@ -3445,6 +3472,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
     const auto jmp_terr = xav_amir_trap_jmp_err(op, tgt, st, al_truthy(framed), fpm, rt_tbls, fn_name, idx);
     if (!(al_equal(jmp_terr, ""))) {
       return std::make_tuple(nullptr, st, jmp_terr);
+    } else if (al_equal(tgt, "rt_x64_wr_slow")) {
+      return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"));
     } else if ((al_len(fpm) > int64_t{0}) &&
       al_truthy(xav_amir_llbl_reg_p(fpm, xav_amir_tramp_target_reg(tgt)))) {
       return std::make_tuple(nullptr, st, al_cat(fn_name, "@", al_str(idx), ": forbidden indirect transfer through ", tgt, " to local code label in ", xav_reg_name(xav_amir_tramp_target_reg(tgt))));
@@ -6410,6 +6439,15 @@ inline std::string al_read_file(const std::string&) { return {}; }
       const auto tgt = xav_i1(ins);
       if (al_truthy(xav_trap_label_p(tgt))) {
         return std::make_tuple(true, int64_t{0}, deps);
+      } else if (al_equal(tgt, "rt_x64_wr_slow")) {
+        return xav_fxret_exec_blk(
+          al_fx_add(i, int64_t{1}),
+          e,
+          imap,
+          (fxm & int64_t{62463}),
+          fxset,
+          deps
+        );
       } else if (al_truthy(xav_rt_fx_ret_p(tgt))) {
         return xav_fxret_exec_blk(
           al_fx_add(i, int64_t{1}),

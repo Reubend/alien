@@ -1166,12 +1166,15 @@ xav_amir_check_inst_labels(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, Str
             false -> case ((Alen =:= 3) andalso is_list(xav_i2(Ins))) of
                 true -> Tgt = xav_i2(Ins),
                 case al_truthy(string_eq_at(Tgt, 0, "rt_")) of
-                    true -> case (not al_truthy(case al_truthy(StrictP) of
-                        true -> xav_amir_rt_strict_unpriv_p(Tgt);
-                        false -> xav_amir_rt_callable_p(Tgt)
-                    end)) of
-                        true -> (FnName ++ "@" ++ al_str(Idx) ++ ": forbidden conditional branch to non-user-callable runtime routine: " ++ Tgt);
-                        false -> xav_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries)
+                    true -> case (Tgt =:= "rt_x64_wr_slow") of
+                        true -> (FnName ++ "@" ++ al_str(Idx) ++ ": forbidden conditional branch to call-only runtime leaf: " ++ Tgt);
+                        false -> case (not al_truthy(case al_truthy(StrictP) of
+                            true -> xav_amir_rt_strict_unpriv_p(Tgt);
+                            false -> xav_amir_rt_callable_p(Tgt)
+                        end)) of
+                            true -> (FnName ++ "@" ++ al_str(Idx) ++ ": forbidden conditional branch to non-user-callable runtime routine: " ++ Tgt);
+                            false -> xav_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries)
+                        end
                     end;
                     false -> case (al_truthy(StrictP) andalso al_truthy(xav_amir_strict_cross_unit_lbl_p(Tgt, FnEntries))) of
                         true -> (FnName ++ "@" ++ al_str(Idx) ++ ": forbidden cross-unit conditional branch under --strict-unpriv: " ++ Tgt);
@@ -1189,11 +1192,14 @@ xav_amir_check_inst_labels(Ins, FnName, Idx, LocalLbls, FnEntries, CodeLbls, Str
                         true -> (FnName ++ "@" ++ al_str(Idx) ++ ": forbidden branch/call to internal runtime unwind trampoline: " ++ Tgt_1);
                         false -> case al_truthy(xav_amir_rt_data_lbl_p(Tgt_1)) of
                             true -> (FnName ++ "@" ++ al_str(Idx) ++ ": forbidden branch/call to a runtime data label: " ++ Tgt_1);
-                            false -> case (not al_truthy(xav_amir_rt_callable_fast_p(Tgt_1))) of
-                                true -> (FnName ++ "@" ++ al_str(Idx) ++ ": forbidden branch/call to non-user-callable runtime routine: " ++ Tgt_1);
-                                false -> case (al_truthy(StrictP) andalso (not al_truthy(xav_amir_rt_strict_unpriv_fast_p(Tgt_1)))) of
-                                    true -> (FnName ++ "@" ++ al_str(Idx) ++ ": forbidden effectful runtime routine under --strict-unpriv: " ++ Tgt_1);
-                                    false -> xav_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries)
+                            false -> case ((not (Op =:= 9)) andalso (Tgt_1 =:= "rt_x64_wr_slow")) of
+                                true -> (FnName ++ "@" ++ al_str(Idx) ++ ": forbidden tail jump to call-only runtime leaf: " ++ Tgt_1);
+                                false -> case (not al_truthy(xav_amir_rt_callable_fast_p(Tgt_1))) of
+                                    true -> (FnName ++ "@" ++ al_str(Idx) ++ ": forbidden branch/call to non-user-callable runtime routine: " ++ Tgt_1);
+                                    false -> case (al_truthy(StrictP) andalso (not al_truthy(xav_amir_rt_strict_unpriv_fast_p(Tgt_1)))) of
+                                        true -> (FnName ++ "@" ++ al_str(Idx) ++ ": forbidden effectful runtime routine under --strict-unpriv: " ++ Tgt_1);
+                                        false -> xav_check_inst_bounds(Ins, FnName, Idx, LocalLbls, FnEntries)
+                                    end
                                 end
                             end
                         end
@@ -5529,27 +5535,30 @@ xav_amir_throw_edge(Ins, St, Nst, TailP, L2b, FnName, Idx, Edges) ->
                     Trap = case (not (Tgt =:= nil orelse Tgt =:= [])) of true -> xav_trap_label_p(Tgt); false -> nil end,
                     S = case al_truthy(TailP) of
                         true -> Nst;
-                        false -> case (al_truthy(Trap) orelse (Op =:= 9) orelse (Op =:= 59)) of
-                            true -> xav_amir_st_cfi_of(
-                                xav_amir_mk_st(
-                                    al_at(Nst, 0),
-                                    al_at(Nst, 1),
-                                    al_at(Nst, 2),
-                                    al_at(Nst, 3),
-                                    al_at(Nst, 4),
-                                    al_at(Nst, 5),
-                                    al_at(Nst, 6),
-                                    al_at(Nst, 7),
-                                    al_at(Nst, 8),
-                                    al_at(Nst, 9),
-                                    xav_fpm_call_clobber(FpmSt, 4039, 0),
-                                    al_at(Nst, 11),
-                                    al_at(Nst, 12),
-                                    al_at(Nst, 13)
-                                ),
-                                Nst
-                            );
-                            false -> nil
+                        false -> case (Tgt =:= "rt_x64_wr_slow") of
+                            true -> nil;
+                            false -> case (al_truthy(Trap) orelse (Op =:= 9) orelse (Op =:= 59)) of
+                                true -> xav_amir_st_cfi_of(
+                                    xav_amir_mk_st(
+                                        al_at(Nst, 0),
+                                        al_at(Nst, 1),
+                                        al_at(Nst, 2),
+                                        al_at(Nst, 3),
+                                        al_at(Nst, 4),
+                                        al_at(Nst, 5),
+                                        al_at(Nst, 6),
+                                        al_at(Nst, 7),
+                                        al_at(Nst, 8),
+                                        al_at(Nst, 9),
+                                        xav_fpm_call_clobber(FpmSt, 4039, 0),
+                                        al_at(Nst, 11),
+                                        al_at(Nst, 12),
+                                        al_at(Nst, 13)
+                                    ),
+                                    Nst
+                                );
+                                false -> nil
+                            end
                         end
                     end,
                     Top = al_car(Cs),

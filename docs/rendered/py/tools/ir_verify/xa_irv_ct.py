@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 224 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 227 fns, 0 structs | 3 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2478,32 +2478,114 @@ def xcb_rt_extra_arg_p(name: str) -> bool:
         (al_equal(kind, "sslot-seal-into") or al_equal(kind, "sslot-open-into"))
     )
 
+# Check that every `gs:` TLS word read by `rt_x64_wr_slow` (gs:[65488/65496/320/40/56]) is public.
+# local
+def xcb_wr_slow_tc_check(c: XaiCfgMap, st, offs: list[Any], where: str, sec: bool):
+    if (offs is None):
+        return (c, sec)
+    else:
+        c1, v = xcb_tc_load_w(c, st, head(offs), 8, None, where)
+        s = al_bool((not (xct_s(v) is None)))
+        c2 = (
+            xct_viol(
+                c1,
+                (where + ": secret thread-context word gs:[" + str(head(offs)) + "] read by rt_x64_wr_slow")
+            )
+            if al_truthy(s)
+            else c1
+        )
+        return xcb_wr_slow_tc_check(c2, st, tail(offs), where, (sec if al_truthy(sec) else s))
+
+# True when dereferencing `[r10+0]` (and when bit 2 of the header is set, `[r10-8]` refcount and `[r10+([r10]>>8)]`
+# freeze-memo word) on region `id` at object offset 0 may observe secret data or a forged header. Only three cases
+# pass: (1) a field-tracked region whose `fld[0]` is public with bit 2 provably 0 (so `-8` and `+(hdr>>8)` are
+# never reached), (2) an unmodified runtime metadata container (`str`/`i64vec`/`sbuf` with clean `dhdr` and public
+# metadata: nursery objects keep header bit 2 clear and exit before `[r10-8]`, while LOS/xf-leaf slabs store public
+# runtime-owned metadata at `-8` and `+(hdr>>8)`), or (3) immutable `.rodata` `"const"`. All other regions (including
+# `"unk"`, `"tcb"`, dirty-header containers, and unverified `"obj"`/`"hp@..."`) fail closed.
+# local
+def xcb_wr_slow_id_sec(c: XaiCfgMap, id: str) -> bool:
+    fv = xct_fld_load(c, [id], 0, 8)
+    if (not (fv is None)):
+        return al_bool((not ((not al_truthy(xct_s(fv))) and (not al_num_eq((xct_kz(fv) & 4), 0)))))
+    elif al_equal(id, "const"):
+        return None
+    else:
+        r = xct_rg_get(c, id)
+        dm = c.get("dhdr")
+        if (al_truthy(xct_meta_kind_p(al_at(r, 3))) and
+            (not al_truthy(c.get("unkwr"))) and
+            (not al_truthy(c.get("unkdhdr"))) and
+            (not ((not (dm is None)) and (id in dm)))):
+            return al_bool((not (al_at(r, 0) is None)))
+        else:
+            return True
+
+# Model the shared x86-64 out-of-line slow half `rt_x64_wr_slow(r10=obj) -> r10=0|1` of `rt_w1d_vec_writable`:
+# requires public attributed `r10` at object offset 0, public TLS words gs:[65488/65496/320/40/56], and a verified
+# public header (failing closed on unattributed `r10`, payload offsets, dirty headers, or unproven bit-2 slab reads at
+# `[r10-8]` and `[r10+([r10]>>8)]`), writing `r10` to public `{0, 1}` and clobbering only `r11` and `RFLAGS`.
+# Relies on the runtime header bit-2 gate (unmodified nursery headers keep bit 2 clear and never reach `[r10-8]`) and
+# on the Level B heap-metadata-integrity boundary: object headers, slab refcounts, and freeze-memo words are written
+# only by the runtime, and bounds-checked stores cannot reach them (the same assumption as Level A / AArch64 `meta0`).
+# local
+def xcb_rt_wr_slow(c: XaiCfgMap, st, idx: int):
+    where = xcb_where(c, idx)
+    obj = xcb_reg(st, 10)
+    c1 = xct_need_pub(c, obj, "object pointer in r10 passed to rt_x64_wr_slow", where)
+    c2 = (
+        c1
+        if (xct_so(obj) is None)
+        else xct_viol(c1, (where + ": stack address in r10 passed to rt_x64_wr_slow (fail closed)"))
+    )
+    c3, tc_sec = xcb_wr_slow_tc_check(c2, st, [65488, 65496, 320, 40, 56], where, None)
+    hdr_sec = (
+        True
+        if (not al_equal(xct_po(obj), 0))
+        else xav_list_any_p((lambda id: xcb_wr_slow_id_sec(c3, id)), xct_base_ids(obj))
+    )
+    c4 = (
+        xct_viol(
+            c3,
+            (where + ": secret or unverified object header/slab read in r10 passed to rt_x64_wr_slow")
+        )
+        if al_truthy(hdr_sec)
+        else c3
+    )
+    sec = (True if (not (xct_s(obj) is None)) else (tc_sec if al_truthy(tc_sec) else hdr_sec))
+    r10_out = xct_mk(sec, 65534, 0, True, True, None, None)
+    r11_out = xct_mk(sec, 0, 0, None, None, xct_mem_rs(obj), None)
+    st1 = xcb_set(xcb_set(st, 10, r10_out), 11, r11_out)
+    return (c4, xcb_set_flags(st1, sec, None))
+
 # Apply an audited runtime helper call: (values c st-after-or-nil). Unaudited helpers always fail closed at
 # Level B (no blind whitelist), whatever the apparent register taint.
 def xcb_rt_call(c: XaiCfgMap, st, name: str, idx: int):
-    where = xcb_where(c, idx)
-    c0 = xcb_rt_self_check(c, st, name, idx)
-    wrs_p = al_equal(name, "rt_x64_wr_slow")
-    base_args = ([xcb_reg(st, 10)] if al_truthy(wrs_p) else xcb_arg_avs(st))
-    site = (c.get("fn") + "@" + str(idx))
-    c1, args = (
+    if al_equal(name, "rt_x64_wr_slow"):
+        return xcb_rt_wr_slow(c, st, idx)
+    else:
+        where = xcb_where(c, idx)
+        c0 = xcb_rt_self_check(c, st, name, idx)
+        base_args = xcb_arg_avs(st)
+        site = (c.get("fn") + "@" + str(idx))
+        c1, args = (
     (lambda ce, a6: (ce, append(base_args, [a6])))(*(xcb_tc_path_load(c0, st, 512, where)))
     if al_truthy(xcb_rt_extra_arg_p(name))
     else (c0, base_args)
 )
-    c2, r, handled = xct_rt_apply(c1, name, args, site, where)
-    if (not al_truthy(handled)):
-        return (xct_viol(c2, (where + ": call to unaudited runtime helper " + name + " (fail closed)")), None)
-    elif (r is None):
-        return (c2, None)
-    else:
-        gset0, gclr, xset, xclr = xav_call_clobber_masks(name, c.get("rt"), {})
-        kind = xct_rt_kind(name)
-        gset = ((gset0 | 4038) if (al_equal(kind, "unbox") or al_equal(kind, "box")) else gset0)
-        st2 = xcb_clobber(xcb_clobber((st if al_truthy(wrs_p) else xcb_drop_tc_words(st)), gset, 0, 0), xset, 16, 0)
-        c3, st3 = xcb_rt_unk_write(c2, st2, name, args, where)
-        c4, st4, r4 = xcb_rt_consume(c3, st3, name, args, r, site, where)
-        return (c4, xcb_drop_sv(xcb_kill_below_sp(xcb_set_flags(xcb_set(st4, (10 if al_truthy(wrs_p) else 0), r4), True, None), xcb_sp(st4))))
+        c2, r, handled = xct_rt_apply(c1, name, args, site, where)
+        if (not al_truthy(handled)):
+            return (xct_viol(c2, (where + ": call to unaudited runtime helper " + name + " (fail closed)")), None)
+        elif (r is None):
+            return (c2, None)
+        else:
+            gset0, gclr, xset, xclr = xav_call_clobber_masks(name, c.get("rt"), {})
+            kind = xct_rt_kind(name)
+            gset = ((gset0 | 4038) if (al_equal(kind, "unbox") or al_equal(kind, "box")) else gset0)
+            st2 = xcb_clobber(xcb_clobber(xcb_drop_tc_words(st), gset, 0, 0), xset, 16, 0)
+            c3, st3 = xcb_rt_unk_write(c2, st2, name, args, where)
+            c4, st4, r4 = xcb_rt_consume(c3, st3, name, args, r, site, where)
+            return (c4, xcb_drop_sv(xcb_kill_below_sp(xcb_set_flags(xcb_set(st4, 0, r4), True, None), xcb_sp(st4))))
 
 # x86-64 runtime helpers read the TCB address back from the self-pointer word gs:[0] for every indexed thread-context
 # access (GC root scans included), so a helper called after a store that may have overwritten that word ("tcself"
@@ -2843,7 +2925,12 @@ def xcb_tail(c: XaiCfgMap, st, tgt: str, idx: int):
     sp = xct_so(spv)
     mfn_p = al_bool((tgt in c.get("mfns")))
     abort_p = xcb_rt_abort_tgt_p(c, tgt)
-    if ((sp is None) or al_truthy(xct_s(spv))):
+    if al_equal(tgt, "rt_x64_wr_slow"):
+        return xct_viol(
+            c,
+            (xcb_where(c, idx) + ": forbidden tail jump to call-only runtime leaf rt_x64_wr_slow (fail closed)")
+        )
+    elif ((sp is None) or al_truthy(xct_s(spv))):
         return xct_viol(
             c,
             (xcb_where(c, idx) + ": tail transfer with untracked or secret stack pointer (fail closed)")

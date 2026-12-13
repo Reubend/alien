@@ -1617,10 +1617,10 @@ def xav_amir_call_post_st(ins: list[Any], prev_ins, st: XaiAmirSt, fn_name: str,
         if al_truthy(in_mir_nhr)
         else (al_bool((al_len(fpm) > 0)) and al_bool((not al_num_eq((al_map_get_or(fpm, 39, 0) & 5), 0))))
     )
-    nam = ((4097 if al_truthy(is_alloc_call) else 4096) if al_truthy(is_gc_call) else ((am1 & 49160) if al_truthy(r12_nhr_p) else ((am1 & 53256) | 4096)))
-    nb1 = (0 if al_truthy(is_gc_call) else (b1 & 53256))
     wcall = (gset | gclr)
     keep = ((wcall ^ 65535) & 65535)
+    nam = ((4097 if al_truthy(is_alloc_call) else 4096) if al_truthy(is_gc_call) else ((am1 & keep) if al_truthy(is_wrs) else ((am1 & 49160) if al_truthy(r12_nhr_p) else ((am1 & 53256) | 4096))))
+    nb1 = (0 if al_truthy(is_gc_call) else ((b1 & keep) if al_truthy(is_wrs) else (b1 & 53256)))
     naux_fx = (
         lambda cs_fx:
             (
@@ -1635,7 +1635,7 @@ def xav_amir_call_post_st(ins: list[Any], prev_ins, st: XaiAmirSt, fn_name: str,
                         )(xav_rt_tbl(rt_tbls, 22, None)))))
                 else cs_fx
             )
-    )(((aux1 >> 16) & 49160))
+    )(((aux1 >> 16) & (keep if al_truthy(is_wrs) else 49160)))
     naux = xav_amir_pack_aux(0, naux_fx, 0)
     nnfx0 = (nfx & keep)
     nnfx = (xav_nfx_put(nnfx0, 0, xav_rt_nonfx_ret_p(tgt)) if al_truthy(writes_rax) else nnfx0)
@@ -1643,8 +1643,12 @@ def xav_amir_call_post_st(ins: list[Any], prev_ins, st: XaiAmirSt, fn_name: str,
         fpm
         if al_truthy(xav_fpm_bare_p(fpm))
         else xav_amir_llbl_clr(
-            xav_fpm_catch_changed(xav_fpm_del_mask(fpm, wcall)),
-            (0 if al_equal(tgt, "rt_tail_guard_chk") else gclr)
+            (
+                xav_fpm_del_mask(fpm, wcall)
+                if al_truthy(is_wrs)
+                else xav_fpm_catch_changed(xav_fpm_del_mask(fpm, wcall))
+            ),
+            (wcall if al_truthy(is_wrs) else (0 if al_equal(tgt, "rt_tail_guard_chk") else gclr))
         )
     )
     nfpm = xav_amir_hp_step_call(tgt, fpm, nfpm0)
@@ -1822,12 +1826,13 @@ def xav_amir_step_call(ins: list[Any], prev_ins, st: XaiAmirSt, fn_name: str, id
 # and sets bit 0 when `tgt` returns a non-fixnum pointer, and sticky bit 20 / bits 53..55 (`k57..59`) are preserved.
 # local
 def xav_amir_call_dead_cd(cd: int, tgt, gset: int, gclr: int) -> int:
+    wrs = al_equal(tgt, "rt_x64_wr_slow")
     wcall = (gset | gclr)
     c0 = xav_cd_dead(cd)
     cprev = (c0 & ((gclr ^ 65535) & 65535))
-    c1 = ((cprev | gset) if al_truthy(xav_mv_user_call_p(tgt)) else cprev)
+    c1 = ((cprev | gset) if (al_truthy(xav_mv_user_call_p(tgt)) or al_truthy(wrs)) else cprev)
     mv0 = xav_cd_mv(cd)
-    mv1 = ((mv0 | 8) if ((mv0 & 7) >= 2) else 0)
+    mv1 = (mv0 if al_truthy(wrs) else ((mv0 | 8) if ((mv0 & 7) >= 2) else 0))
     a0 = xav_cd_adr(cd)
     a1 = (a0 & ((wcall ^ 65535) & 65535))
     p0 = xav_cd_ptr60(cd)
@@ -1931,6 +1936,8 @@ def xav_amir_step_ctl(ins: list[Any], prev_ins, prev_vk: int, prev_aux: int, pre
         jmp_terr = xav_amir_trap_jmp_err(op, tgt, st, framed, fpm, rt_tbls, fn_name, idx)
         if (not al_equal(jmp_terr, "")):
             return (None, st, jmp_terr)
+        elif al_equal(tgt, "rt_x64_wr_slow"):
+            return (None, st, (fn_name + "@" + str(idx) + ": forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"))
         elif ((al_len(fpm) > 0) and al_truthy(xav_amir_llbl_reg_p(fpm, xav_amir_tramp_target_reg(tgt)))):
             return (None, st, (fn_name + "@" + str(idx) + ": forbidden indirect transfer through " + tgt + " to local code label in " + xav_reg_name(xav_amir_tramp_target_reg(tgt))))
         elif (xav_lbl_key(tgt) in l2b):
@@ -4089,6 +4096,8 @@ def xav_fxret_exec_blk(i: int, e: int, imap: XaiInstVec, fxm: int, fxset: XaiStr
             tgt = xav_i1(ins)
             if al_truthy(xav_trap_label_p(tgt)):
                 return (True, 0, deps)
+            elif al_equal(tgt, "rt_x64_wr_slow"):
+                return xav_fxret_exec_blk(al_wrap((i + 1)), e, imap, (fxm & 62463), fxset, deps)
             elif al_truthy(xav_rt_fx_ret_p(tgt)):
                 return xav_fxret_exec_blk(al_wrap((i + 1)), e, imap, ((fxm & 49160) | 1), fxset, deps)
             elif (stringp(tgt) and

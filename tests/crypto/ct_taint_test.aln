@@ -3081,7 +3081,10 @@
             "secret buffer metadata or length passed to rt_fbip_strbuf_push_str")
       (list "r1c-air-sec-push-str-ok"
             "(air-module m (func f ((k i64)) -> (val) (block entry ((k i64)) (= (sb val) (call.rt (sym rt_b_strbuf_new) (i 64))) (= (p ptr) (l.alloc (i 24) (i 6152))) (l.store (type i64) p (i 0) (i 0)) (l.store (type i64) p (i 8) (i 8)) (l.store (type i64) p (i 16) k) (= (s val) (l.tag p (i 2))) (= (r val) (call.rt (sym rt_fbip_strbuf_push_str) sb s)) (ret r))))"
-            ""))))
+            "")
+      (list "r1c-air-wrslow-unaudited"
+            "(air-module m (func f ((k i64)) -> (i64) (block entry ((k i64)) (= (r i64) (call.rt (sym rt_x64_wr_slow) k)) (ret r))))"
+            "call to non-CT-summarized function rt_x64_wr_slow with secret input"))))
 
 ;; R1 certification: AIR fail-closed negatives (ill-typed dump, privileged l.ptr.add + l.tag, out-of-range l.tag immediates).
 (def- r1c-air-fc-cases () -> (list (list str))
@@ -3112,6 +3115,101 @@
               (cli-chk (and (not (fx= (cdr re) 0)) (str-has (car re) "empty condition code")) "r1c-xa-cc-code-reject-empty"))))
     (cons f 4)))
 
+;; Positive and secret-dependent negative Level B CT fixtures for shared x86-64 leaf `rt_x64_wr_slow(r10=obj)->r10=0|1`.
+(def- wr-slow-mir-cases () -> (list (list str))
+  (let ((ivec-pre "(1 3 7) (4 7 32) (4 6 0) (9 \"rt_b_i64_vec_make\") ")
+        (pub-ivec "(4 7 32) (4 6 0) (9 \"rt_b_i64_vec_make\") (14 10 0 -5) "))
+    (list
+      ;; Positive controls: public attributed r10 returns public 0|1, preserves rax/slots, and overwrites pre-call secret r11/RFLAGS.
+      (list "wrslow-pub-r10-ok"
+            (mir-dump (cat "(1 3 7) " pub-ivec "(4 0 0) (9 \"rt_x64_wr_slow\") (28 10 10) (5 \"e\" 1) (0 1) (28 0 0) (5 \"ne\" 2) (21) (0 2) (10 3 0) (5 \"e\" 3) (0 3) (21)"))
+            "")
+      (list "wrslow-pub-r10-overwrites-sec-r11-flags-ok"
+            (mir-dump (cat "(1 3 7) " pub-ivec "(1 11 3) (10 3 0) (9 \"rt_x64_wr_slow\") (5 \"e\" 1) (0 1) (28 11 11) (5 \"e\" 2) (0 2) (4 0 0) (21)"))
+            "")
+      ;; Positive: secret content element in an i64-vec with unmodified runtime header; only public runtime metadata is read.
+      (list "wrslow-pub-ivec-hdr-ok"
+            (mir-dump (cat ivec-pre "(3 0 11 3) (14 10 0 -5) (9 \"rt_x64_wr_slow\") (28 10 10) (5 \"e\" 1) (0 1) (21)"))
+            "")
+      (list "wrslow-pub-bump-bit2-zero-ok"
+            (mir-dump "(1 3 7) (1 10 12) (11 12 32) (4 1 6296) (3 10 0 1) (3 10 16 3) (9 \"rt_x64_wr_slow\") (28 10 10) (5 \"e\" 1) (0 1) (4 0 0) (21)")
+            "")
+      (list "wrslow-pub-r10-preserves-slot-ok"
+            (mir-dump (cat "(18 5) (1 5 4) (12 4 16) (1 3 7) " pub-ivec "(4 0 0) (3 5 -8 0) (9 \"rt_x64_wr_slow\") (2 0 5 -8) (28 0 0) (5 \"ne\" 2) (1 4 5) (19 5) (21) (0 2) (10 3 0) (5 \"e\" 3) (0 3) (1 4 5) (19 5) (21)"))
+            "")
+      ;; Negative: secret-derived r10 and secret bit-2-zero bump header (pass under -nosec).
+      (list "wrslow-sec-r10"
+            (mir-dump (cat "(1 3 7) " pub-ivec "(28 3 3) (76 \"e\" 10 10) (9 \"rt_x64_wr_slow\") (21)"))
+            "secret object pointer in r10 passed to rt_x64_wr_slow")
+      (list "wrslow-sec-bump-hdr"
+            (mir-dump "(1 3 7) (4 1 6296) (26 3 1) (1 10 12) (11 12 32) (3 10 0 3) (9 \"rt_x64_wr_slow\") (21)")
+            "secret or unverified object header/slab read in r10 passed to rt_x64_wr_slow")
+      ;; Negative: r11 and RFLAGS clobbers expose reachable secret branches & r11 keeps r10 region provenance (pass under -nosec).
+      (list "wrslow-clobber-r11-reaches-sec"
+            (mir-dump (cat "(1 3 7) " pub-ivec "(4 11 0) (9 \"rt_x64_wr_slow\") (28 11 11) (5 \"ne\" 1) (21) (0 1) (10 3 0) (5 \"e\" 2) (0 2) (21)"))
+            "jcc e on secret RFLAGS")
+      (list "wrslow-clobber-r11-deref-sec"
+            (mir-dump (cat ivec-pre "(3 0 11 3) (14 10 0 -5) (9 \"rt_x64_wr_slow\") (2 0 11 16) (28 0 0) (5 \"e\" 1) (0 1) (21)"))
+            "jcc e on secret RFLAGS")
+      (list "wrslow-clobber-flags-reaches-sec"
+            (mir-dump (cat "(1 3 7) " pub-ivec "(22 0 0) (9 \"rt_x64_wr_slow\") (5 \"ne\" 1) (21) (0 1) (10 3 0) (5 \"e\" 2) (0 2) (21)"))
+            "jcc e on secret RFLAGS")
+      ;; Negative: every TLS word read by rt_x64_wr_slow (gs:[65488/65496/320/40/56]) rejects secret taint.
+      (list "wrslow-sec-tls-gs65488"
+            (mir-dump (cat "(1 3 7) " pub-ivec "(71 65488 3) (9 \"rt_x64_wr_slow\") (21)"))
+            "secret thread-context word gs:[65488] read by rt_x64_wr_slow")
+      (list "wrslow-sec-tls-gs65496"
+            (mir-dump (cat "(1 3 7) " pub-ivec "(71 65496 3) (9 \"rt_x64_wr_slow\") (21)"))
+            "secret thread-context word gs:[65496] read by rt_x64_wr_slow")
+      (list "wrslow-sec-tls-gs320"
+            (mir-dump (cat "(1 3 7) " pub-ivec "(71 320 3) (9 \"rt_x64_wr_slow\") (21)"))
+            "secret thread-context word gs:[320] read by rt_x64_wr_slow")
+      (list "wrslow-sec-tls-gs40"
+            (mir-dump (cat "(1 3 7) " pub-ivec "(71 40 3) (9 \"rt_x64_wr_slow\") (21)"))
+            "secret thread-context word gs:[40] read by rt_x64_wr_slow")
+      (list "wrslow-sec-tls-gs56"
+            (mir-dump (cat "(1 3 7) " pub-ivec "(71 56 3) (9 \"rt_x64_wr_slow\") (21)"))
+            "secret thread-context word gs:[56] read by rt_x64_wr_slow")
+      ;; Negative: preserved GPRs, XMM registers, and stack slots retain secret taint across rt_x64_wr_slow (pass under -nosec).
+      (list "wrslow-preserves-sec-rax"
+            (mir-dump (cat "(1 3 7) " pub-ivec "(1 0 3) (9 \"rt_x64_wr_slow\") (10 0 0) (5 \"e\" 1) (0 1) (21)"))
+            "jcc e on secret RFLAGS")
+      (list "wrslow-preserves-sec-xmm"
+            (mir-dump (cat "(1 3 7) " pub-ivec "(79 0 3) (9 \"rt_x64_wr_slow\") (80 0 0) (10 0 0) (5 \"e\" 1) (0 1) (21)"))
+            "jcc e on secret RFLAGS")
+      (list "wrslow-preserves-sec-slot"
+            (mir-dump (cat "(18 5) (1 5 4) (12 4 16) (1 3 7) " pub-ivec "(3 5 -8 3) (9 \"rt_x64_wr_slow\") (2 0 5 -8) (10 0 0) (5 \"e\" 1) (0 1) (1 4 5) (19 5) (21)"))
+            "jcc e on secret RFLAGS"))))
+
+;; Fail-closed CT fixtures for `rt_x64_wr_slow`: stack/unattributed r10, non-zero offset, forged/dirty headers, tail jump, AArch64.
+(def- wr-slow-fc-cases () -> (list (list str))
+  (let ((ivec-pre "(1 3 7) (4 7 32) (4 6 0) (9 \"rt_b_i64_vec_make\") "))
+    (list
+      (list "wrslow-stack-ptr-r10-fc"
+            (mir-dump "(1 10 4) (9 \"rt_x64_wr_slow\") (21)")
+            "stack address in r10 passed to rt_x64_wr_slow")
+      (list "wrslow-unattr-r10-fc"
+            (mir-dump "(4 10 4112) (9 \"rt_x64_wr_slow\") (21)")
+            "secret or unverified object header/slab read in r10 passed to rt_x64_wr_slow")
+      (list "wrslow-po8-fc"
+            (mir-dump (cat ivec-pre "(3 0 11 3) (14 10 0 3) (9 \"rt_x64_wr_slow\") (21)"))
+            "secret or unverified object header/slab read in r10 passed to rt_x64_wr_slow")
+      (list "wrslow-payload-ptr-fc"
+            (mir-dump (cat ivec-pre "(3 0 11 3) (14 10 0 11) (9 \"rt_x64_wr_slow\") (21)"))
+            "secret or unverified object header/slab read in r10 passed to rt_x64_wr_slow")
+      (list "wrslow-dirty-ivec-hdr-fc"
+            (mir-dump (cat ivec-pre "(4 1 4100) (3 0 -5 1) (3 0 11 3) (14 10 0 -5) (9 \"rt_x64_wr_slow\") (21)"))
+            "secret or unverified object header/slab read in r10 passed to rt_x64_wr_slow")
+      (list "wrslow-bump-bit2-hdr-fc"
+            (mir-dump "(1 3 7) (1 10 12) (11 12 32) (4 1 4100) (3 10 0 1) (3 10 16 3) (9 \"rt_x64_wr_slow\") (21)")
+            "secret or unverified object header/slab read in r10 passed to rt_x64_wr_slow")
+      (list "wrslow-tail-jmp-fc"
+            (mir-dump "(4 10 4096) (7 \"rt_x64_wr_slow\")")
+            "forbidden tail jump to call-only runtime leaf rt_x64_wr_slow")
+      (list "wrslow-a64-unaudited-fc"
+            (a64-dump "(bl \"rt_x64_wr_slow\") (ret)")
+            "call to unaudited runtime helper rt_x64_wr_slow"))))
+
 ;; Run all R1 certification follow-up groups (plain .aln, YMM upper lanes, GPR 16..31, cc aliases, op 60, l.fix.word, l.tag, LOWs).
 (def- check-ct-r1-cert ((ivf str) (comp str) (dir str)) -> (pair (list str) i64) (!fs !exec)
   (let ((ymm (r1c-ymm-cases))
@@ -3119,6 +3217,8 @@
         (mpos (r1c-mir-pos-cases))
         (ac (r1c-air-cases))
         (afc (r1c-air-fc-cases))
+        (wrs (wr-slow-mir-cases))
+        (wrs-fc (wr-slow-fc-cases))
         (a64-al-sec (list (list "r1c-a64-align32-secret-branch"
                                 "(xa-air-a64-mir-dump \"a64\" nil nil ((\"xfn_t\" 0 0 nil ((align32) (lbl \"xfn_t\") (cbz 0 1) (lbl 1) (ret)) nil)))\n"
                                 "cbz on secret register x0")
@@ -3143,6 +3243,10 @@
             (check-synth ivf dir (no-sec-cases ac) "f:" "raw" nil 0)
             (check-synth ivf dir afc "f:0" "raw" nil 0)
             (check-synth ivf dir (tag-fc-cases afc "-nosec-fc") "f:" "raw" nil 0)
+            (check-synth ivf dir wrs "xfn_t:0" "raw" nil 0)
+            (check-synth ivf dir (no-sec-cases wrs) "xfn_t:" "raw" nil 0)
+            (check-synth ivf dir wrs-fc "xfn_t:0" "raw" nil 0)
+            (check-synth ivf dir (tag-fc-cases wrs-fc "-nosec-fc") "xfn_t:" "raw" nil 0)
             (check-r1c-cc-code comp))
       nil 0)))
 

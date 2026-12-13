@@ -1231,7 +1231,9 @@ def xav_amir_check_inst_labels[V](ins: list[Any], fn_name: str, idx: int, local_
         elif (al_num_eq(alen, 3) and stringp(xav_i2(ins))):
             tgt = xav_i2(ins)
             if al_truthy(string_eq_at(tgt, 0, "rt_")):
-                if (not al_truthy((xav_amir_rt_strict_unpriv_p(tgt) if al_truthy(strict_p) else xav_amir_rt_callable_p(tgt)))):
+                if al_equal(tgt, "rt_x64_wr_slow"):
+                    return (fn_name + "@" + str(idx) + ": forbidden conditional branch to call-only runtime leaf: " + tgt)
+                elif (not al_truthy((xav_amir_rt_strict_unpriv_p(tgt) if al_truthy(strict_p) else xav_amir_rt_callable_p(tgt)))):
                     return (fn_name + "@" + str(idx) + ": forbidden conditional branch to non-user-callable runtime routine: " + tgt)
                 else:
                     return xav_check_inst_bounds(ins, fn_name, idx, local_lbls, fn_entries)
@@ -1249,6 +1251,8 @@ def xav_amir_check_inst_labels[V](ins: list[Any], fn_name: str, idx: int, local_
                     return (fn_name + "@" + str(idx) + ": forbidden branch/call to internal runtime unwind trampoline: " + tgt)
                 elif al_truthy(xav_amir_rt_data_lbl_p(tgt)):
                     return (fn_name + "@" + str(idx) + ": forbidden branch/call to a runtime data label: " + tgt)
+                elif ((not al_num_eq(op, 9)) and al_equal(tgt, "rt_x64_wr_slow")):
+                    return (fn_name + "@" + str(idx) + ": forbidden tail jump to call-only runtime leaf: " + tgt)
                 elif (not al_truthy(xav_amir_rt_callable_fast_p(tgt))):
                     return (fn_name + "@" + str(idx) + ": forbidden branch/call to non-user-callable runtime routine: " + tgt)
                 elif (al_truthy(strict_p) and (not al_truthy(xav_amir_rt_strict_unpriv_fast_p(tgt)))):
@@ -4874,10 +4878,10 @@ def xav_amir_throw_edge(ins: list[Any], st: XaiAmirSt, nst: XaiAmirSt, tail_p: b
             op = head(ins)
             tgt = (xav_i1(ins) if (al_num_eq(op, 9) or al_num_eq(op, 7) or al_num_eq(op, 8)) else (xav_i2(ins) if (al_num_eq(op, 5) or al_num_eq(op, 6)) else None))
             trap = (xav_trap_label_p(tgt) if (not (tgt is None)) else None)
-            s = (nst if al_truthy(tail_p) else (xav_amir_st_cfi_of(
+            s = (nst if al_truthy(tail_p) else (None if al_equal(tgt, "rt_x64_wr_slow") else (xav_amir_st_cfi_of(
                 xav_amir_mk_st(al_at(nst, 0), al_at(nst, 1), al_at(nst, 2), al_at(nst, 3), al_at(nst, 4), al_at(nst, 5), al_at(nst, 6), al_at(nst, 7), al_at(nst, 8), al_at(nst, 9), xav_fpm_call_clobber(fpm_st, 4039, 0), al_at(nst, 11), al_at(nst, 12), al_at(nst, 13)),
                 nst
-            ) if (al_truthy(trap) or al_num_eq(op, 9) or al_num_eq(op, 59)) else None))
+            ) if (al_truthy(trap) or al_num_eq(op, 9) or al_num_eq(op, 59)) else None)))
             top = head(cs)
             s_ns = (0 if (s is None) else al_at(s, 1))
             s_fl = (0 if (s is None) else al_at(s, 2))

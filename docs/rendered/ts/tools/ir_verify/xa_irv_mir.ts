@@ -1641,7 +1641,9 @@ function xavAmirCheckInstLabels<V>(ins: readonly unknown[], fnName: string, idx:
       } else if (((alen === 3n) && stringp(xavI2(ins)))) {
         const tgt = xavI2(ins);
         if (al_truthy(stringEqAt(tgt, 0n, "rt_"))) {
-          if ((!(al_truthy((al_truthy(strictP) ? xavAmirRtStrictUnprivP(tgt) : xavAmirRtCallableP(tgt)))))) {
+          if (al_equal(tgt, "rt_x64_wr_slow")) {
+            return (fnName + "@" + al_str(idx) + ": forbidden conditional branch to call-only runtime leaf: " + tgt);
+          } else if ((!(al_truthy((al_truthy(strictP) ? xavAmirRtStrictUnprivP(tgt) : xavAmirRtCallableP(tgt)))))) {
             return (fnName + "@" + al_str(idx) + ": forbidden conditional branch to non-user-callable runtime routine: " + tgt);
           } else {
             return xavCheckInstBounds(ins, fnName, idx, localLbls, fnEntries);
@@ -1666,6 +1668,8 @@ function xavAmirCheckInstLabels<V>(ins: readonly unknown[], fnName: string, idx:
             return (fnName + "@" + al_str(idx) + ": forbidden branch/call to internal runtime unwind trampoline: " + tgt);
           } else if (al_truthy(xavAmirRtDataLblP(tgt))) {
             return (fnName + "@" + al_str(idx) + ": forbidden branch/call to a runtime data label: " + tgt);
+          } else if (((!(op === 9n)) && al_equal(tgt, "rt_x64_wr_slow"))) {
+            return (fnName + "@" + al_str(idx) + ": forbidden tail jump to call-only runtime leaf: " + tgt);
           } else if ((!al_truthy(xavAmirRtCallableFastP(tgt)))) {
             return (fnName + "@" + al_str(idx) + ": forbidden branch/call to non-user-callable runtime routine: " + tgt);
           } else if ((al_truthy(strictP) && (!al_truthy(xavAmirRtStrictUnprivFastP(tgt))))) {
@@ -6227,10 +6231,10 @@ export function xavAmirThrowEdge(ins: readonly unknown[], st: XaiAmirSt, nst: Xa
       const op = head(ins);
       const tgt = (((op === 9n) || (op === 7n) || (op === 8n)) ? xavI1(ins) : (((op === 5n) || (op === 6n)) ? xavI2(ins) : null));
       const trap = ((!(tgt === null)) ? xavTrapLabelP(tgt) : null);
-      const s = (al_truthy(tailP) ? nst : ((al_truthy(trap) || (op === 9n) || (op === 59n)) ? xavAmirStCfiOf(
+      const s = (al_truthy(tailP) ? nst : (al_equal(tgt, "rt_x64_wr_slow") ? null : ((al_truthy(trap) || (op === 9n) || (op === 59n)) ? xavAmirStCfiOf(
         xavAmirMkSt(al_at(nst, 0n), al_at(nst, 1n), al_at(nst, 2n), al_at(nst, 3n), al_at(nst, 4n), al_at(nst, 5n), al_at(nst, 6n), al_at(nst, 7n), al_at(nst, 8n), al_at(nst, 9n), xavFpmCallClobber(fpmSt, 4039n, 0n), al_at(nst, 11n), al_at(nst, 12n), al_at(nst, 13n)),
         nst
-      ) : null));
+      ) : null)));
       const top = head(cs);
       const sNs = ((s === null) ? 0n : al_at(s, 1n));
       const sFl = ((s === null) ? 0n : al_at(s, 2n));

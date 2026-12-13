@@ -4946,11 +4946,18 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto op = al_head(ins);
   if ((op == int64_t{9}) || (op == int64_t{59})) {
     const auto [a, b] = xav_amir_cfi_call(ins, st);
-    const auto m0 = xav_cfm_call_drop_g(
-      al_at_c<16>(st),
-      al_truthy(xav_flag_pm(al_at_c<2>(st), int64_t{1})),
-      al_at_c<1>(st)
-    );
+    const auto wrs = ((op == int64_t{9}) && al_equal(xav_i1(ins), "rt_x64_wr_slow"));
+    const auto m0 = [&]() -> AlVal {
+      if (al_truthy(wrs)) {
+        return al_at_c<16>(st);
+      } else {
+        return xav_cfm_call_drop_g(
+          al_at_c<16>(st),
+          al_truthy(xav_flag_pm(al_at_c<2>(st), int64_t{1})),
+          al_at_c<1>(st)
+        );
+      }
+    }();
     const auto m1 = [&]() -> AlVal {
       if ((op == int64_t{9}) &&
         al_is_str(xav_i1(ins)) &&

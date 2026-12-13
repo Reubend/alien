@@ -2436,24 +2436,33 @@ end, 0, 0};
         _ ->
             ((al_len(Fpm) > 0) andalso (not ((al_map_get_or(Fpm, 39, 0) band 5) =:= 0)))
     end,
+    Wcall = (Gset bor Gclr),
+    Keep = ((Wcall bxor 65535) band 65535),
     Nam = case al_truthy(IsGcCall) of
         true -> case al_truthy(IsAllocCall) of
             true -> 4097;
             false -> 4096
         end;
-        false -> case al_truthy(R12NhrP) of
-            true -> (Am1 band 49160);
-            false -> ((Am1 band 53256) bor 4096)
+        false -> case al_truthy(IsWrs) of
+            true -> (Am1 band Keep);
+            false -> case al_truthy(R12NhrP) of
+                true -> (Am1 band 49160);
+                false -> ((Am1 band 53256) bor 4096)
+            end
         end
     end,
     Nb1 = case al_truthy(IsGcCall) of
         true -> 0;
-        false -> (B1 band 53256)
+        false -> case al_truthy(IsWrs) of
+            true -> (B1 band Keep);
+            false -> (B1 band 53256)
+        end
     end,
-    Wcall = (Gset bor Gclr),
-    Keep = ((Wcall bxor 65535) band 65535),
     NauxFx = begin
-        CsFx = ((Aux1 bsr 16) band 49160),
+        CsFx = ((Aux1 bsr 16) band case al_truthy(IsWrs) of
+    true -> Keep;
+    false -> 49160
+end),
         case (al_truthy(xav_rt_fx_ret_p(Tgt)) orelse
             (al_truthy(WritesRax) andalso
                 (not al_truthy(IsF64abiTgt)) andalso
@@ -2476,10 +2485,16 @@ end, 0, 0};
         true -> Fpm;
         false ->
             xav_amir_llbl_clr(
-                xav_fpm_catch_changed(xav_fpm_del_mask(Fpm, Wcall)),
-                case (Tgt =:= "rt_tail_guard_chk") of
-                    true -> 0;
-                    false -> Gclr
+                case al_truthy(IsWrs) of
+                    true -> xav_fpm_del_mask(Fpm, Wcall);
+                    false -> xav_fpm_catch_changed(xav_fpm_del_mask(Fpm, Wcall))
+                end,
+                case al_truthy(IsWrs) of
+                    true -> Wcall;
+                    false -> case (Tgt =:= "rt_tail_guard_chk") of
+                        true -> 0;
+                        false -> Gclr
+                    end
                 end
             )
     end,
@@ -2772,17 +2787,21 @@ end)};
 % local
 % -spec xav_amir_call_dead_cd(integer(), any(), integer(), integer()) -> integer().
 xav_amir_call_dead_cd(Cd, Tgt, Gset, Gclr) ->
+    Wrs = (Tgt =:= "rt_x64_wr_slow"),
     Wcall = (Gset bor Gclr),
     C0 = xav_cd_dead(Cd),
     Cprev = (C0 band ((Gclr bxor 65535) band 65535)),
-    C1 = case al_truthy(xav_mv_user_call_p(Tgt)) of
+    C1 = case (al_truthy(xav_mv_user_call_p(Tgt)) orelse al_truthy(Wrs)) of
         true -> (Cprev bor Gset);
         false -> Cprev
     end,
     Mv0 = xav_cd_mv(Cd),
-    Mv1 = case ((Mv0 band 7) >= 2) of
-        true -> (Mv0 bor 8);
-        false -> 0
+    Mv1 = case al_truthy(Wrs) of
+        true -> Mv0;
+        false -> case ((Mv0 band 7) >= 2) of
+            true -> (Mv0 bor 8);
+            false -> 0
+        end
     end,
     A0 = xav_cd_adr(Cd),
     A1 = (A0 band ((Wcall bxor 65535) band 65535)),
@@ -2934,10 +2953,12 @@ end)};
                         JmpTerr = xav_amir_trap_jmp_err(Op, Tgt, St, Framed, Fpm, RtTbls, FnName, Idx),
                         case (not (JmpTerr =:= "")) of
                             true -> {values, nil, St, JmpTerr};
-                            false -> case ((al_len(Fpm) > 0) andalso al_truthy(xav_amir_llbl_reg_p(Fpm, xav_amir_tramp_target_reg(Tgt)))) of
-                                true -> {values, nil, St, (FnName ++ "@" ++ al_str(Idx) ++ ": forbidden indirect transfer through " ++ Tgt ++ " to local code label in " ++ xav_reg_name(xav_amir_tramp_target_reg(Tgt)))};
-                                false -> case maps:is_key(xav_lbl_key(Tgt), L2b) of
-                                    true -> {values, true, xav_amir_mk_stf(
+                            false -> case (Tgt =:= "rt_x64_wr_slow") of
+                                true -> {values, nil, St, (FnName ++ "@" ++ al_str(Idx) ++ ": forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow")};
+                                false -> case ((al_len(Fpm) > 0) andalso al_truthy(xav_amir_llbl_reg_p(Fpm, xav_amir_tramp_target_reg(Tgt)))) of
+                                    true -> {values, nil, St, (FnName ++ "@" ++ al_str(Idx) ++ ": forbidden indirect transfer through " ++ Tgt ++ " to local code label in " ++ xav_reg_name(xav_amir_tramp_target_reg(Tgt)))};
+                                    false -> case maps:is_key(xav_lbl_key(Tgt), L2b) of
+                                        true -> {values, true, xav_amir_mk_stf(
     Ins,
     PrevIns,
     St,
@@ -2959,11 +2980,11 @@ end)};
     Um,
     Cd1
 ), nil};
-                                    false -> case al_truthy(xav_trap_label_p(Tgt)) of
-                                        true -> case (not (xav_amir_call_prov_err(Op, Tgt, St, RtTbls, FnName, Idx) =:= "")) of
-                                            true -> {values, nil, St, xav_amir_call_prov_err(Op, Tgt, St, RtTbls, FnName, Idx)};
-                                            false ->
-                                                {values, true, xav_amir_mk_stf(
+                                        false -> case al_truthy(xav_trap_label_p(Tgt)) of
+                                            true -> case (not (xav_amir_call_prov_err(Op, Tgt, St, RtTbls, FnName, Idx) =:= "")) of
+                                                true -> {values, nil, St, xav_amir_call_prov_err(Op, Tgt, St, RtTbls, FnName, Idx)};
+                                                false ->
+                                                    {values, true, xav_amir_mk_stf(
     Ins,
     PrevIns,
     St,
@@ -2985,18 +3006,18 @@ end)};
     Um,
     Cd1
 ), nil}
-                                        end;
-                                        false -> case (not (Rsp =:= 0)) of
-                                            true -> {values, nil, St, (FnName ++ "@" ++ al_str(Idx) ++ ": R3 violation: tail jmp to " ++ al_str(Tgt) ++ " with rsp=" ++ al_str(Rsp))};
-                                            false -> case (al_truthy(Framed) orelse al_truthy(RbpSaved)) of
-                                                true -> {values, nil, St, (FnName ++ "@" ++ al_str(Idx) ++ ": R3 violation: tail jmp to " ++ al_str(Tgt) ++ " with unpopped frame")};
-                                                false -> case al_truthy(xav_amir_cs_unrestored_p(F4, Fpm1, Soffs1)) of
-                                                    true -> {values, nil, St, (FnName ++ "@" ++ al_str(Idx) ++ ": R3 violation: tail jmp to " ++ al_str(Tgt) ++ " with dirty callee-saved reg")};
-                                                    false -> case ((al_len(Fpm) > 0) andalso al_pairp(al_map_get_or(Fpm, 35, nil))) of
-                                                        true -> {values, nil, St, (FnName ++ "@" ++ al_str(Idx) ++ ": R3 violation: tail jmp to " ++ al_str(Tgt) ++ " with a catch record still installed")};
-                                                        false -> case (not (xav_amir_call_prov_err(Op, Tgt, St, RtTbls, FnName, Idx) =:= "")) of
-                                                            true -> {values, nil, St, xav_amir_call_prov_err(Op, Tgt, St, RtTbls, FnName, Idx)};
-                                                            false -> {values, true, xav_amir_mk_stf(
+                                            end;
+                                            false -> case (not (Rsp =:= 0)) of
+                                                true -> {values, nil, St, (FnName ++ "@" ++ al_str(Idx) ++ ": R3 violation: tail jmp to " ++ al_str(Tgt) ++ " with rsp=" ++ al_str(Rsp))};
+                                                false -> case (al_truthy(Framed) orelse al_truthy(RbpSaved)) of
+                                                    true -> {values, nil, St, (FnName ++ "@" ++ al_str(Idx) ++ ": R3 violation: tail jmp to " ++ al_str(Tgt) ++ " with unpopped frame")};
+                                                    false -> case al_truthy(xav_amir_cs_unrestored_p(F4, Fpm1, Soffs1)) of
+                                                        true -> {values, nil, St, (FnName ++ "@" ++ al_str(Idx) ++ ": R3 violation: tail jmp to " ++ al_str(Tgt) ++ " with dirty callee-saved reg")};
+                                                        false -> case ((al_len(Fpm) > 0) andalso al_pairp(al_map_get_or(Fpm, 35, nil))) of
+                                                            true -> {values, nil, St, (FnName ++ "@" ++ al_str(Idx) ++ ": R3 violation: tail jmp to " ++ al_str(Tgt) ++ " with a catch record still installed")};
+                                                            false -> case (not (xav_amir_call_prov_err(Op, Tgt, St, RtTbls, FnName, Idx) =:= "")) of
+                                                                true -> {values, nil, St, xav_amir_call_prov_err(Op, Tgt, St, RtTbls, FnName, Idx)};
+                                                                false -> {values, true, xav_amir_mk_stf(
     Ins,
     PrevIns,
     St,
@@ -3018,6 +3039,7 @@ end)};
     Um,
     Cd1
 ), nil}
+                                                            end
                                                         end
                                                     end
                                                 end
@@ -5851,15 +5873,18 @@ xav_fxret_exec_blk(I, E, Imap, Fxm, Fxset, Deps) ->
                 true -> Tgt = xav_i1(Ins),
                 case al_truthy(xav_trap_label_p(Tgt)) of
                     true -> {values, true, 0, Deps};
-                    false -> case al_truthy(xav_rt_fx_ret_p(Tgt)) of
-                        true -> xav_fxret_exec_blk(al_wrap((I + 1)), E, Imap, ((Fxm band 49160) bor 1), Fxset, Deps);
-                        false -> case (is_list(Tgt) andalso
-                            (not al_truthy(xav_str_ends_with_p(Tgt, "$f64"))) andalso
-                            (not al_truthy(xav_str_starts_with_p(Tgt, "rt_"))) andalso
-                            maps:is_key(xav_norm_callee_fn(Tgt), Fxset)) of
-                            true -> Nt = xav_norm_callee_fn(Tgt),
-                            xav_fxret_exec_blk(al_wrap((I + 1)), E, Imap, ((Fxm band 49160) bor 1), Fxset, al_cons(Nt, Deps));
-                            false -> xav_fxret_exec_blk(al_wrap((I + 1)), E, Imap, (Fxm band 49160), Fxset, Deps)
+                    false -> case (Tgt =:= "rt_x64_wr_slow") of
+                        true -> xav_fxret_exec_blk(al_wrap((I + 1)), E, Imap, (Fxm band 62463), Fxset, Deps);
+                        false -> case al_truthy(xav_rt_fx_ret_p(Tgt)) of
+                            true -> xav_fxret_exec_blk(al_wrap((I + 1)), E, Imap, ((Fxm band 49160) bor 1), Fxset, Deps);
+                            false -> case (is_list(Tgt) andalso
+                                (not al_truthy(xav_str_ends_with_p(Tgt, "$f64"))) andalso
+                                (not al_truthy(xav_str_starts_with_p(Tgt, "rt_"))) andalso
+                                maps:is_key(xav_norm_callee_fn(Tgt), Fxset)) of
+                                true -> Nt = xav_norm_callee_fn(Tgt),
+                                xav_fxret_exec_blk(al_wrap((I + 1)), E, Imap, ((Fxm band 49160) bor 1), Fxset, al_cons(Nt, Deps));
+                                false -> xav_fxret_exec_blk(al_wrap((I + 1)), E, Imap, (Fxm band 49160), Fxset, Deps)
+                            end
                         end
                     end
                 end;

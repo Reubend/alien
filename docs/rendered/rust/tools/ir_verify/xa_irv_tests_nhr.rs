@@ -4224,6 +4224,192 @@ fn xav_pol_neg_bsx_fpx_cases() -> Vec<Val> {
                 ]
             ),
             "xfn_fpx_n11@4: numeric SIMD opcode 225 requires proven rt_has_f16c guard or byte-grounded CPU feature evidence"
+        ],
+        vec![
+            "wrslow-neg-raw-r10-gc-slot",
+            true,
+            xav_pol_dump(
+                "xfn_wrs_n1",
+                1,
+                vec![
+                    vec![0, "xfn_wrs_n1"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 1],
+                    vec![12, 4, 8],
+                    vec![4, 10, 4096],
+                    vec![9, "rt_x64_wr_slow"],
+                    vec![3, 5, -16, 10],
+                    vec![4, 7, 7],
+                    vec![4, 6, 7],
+                    vec![9, "rt_b_cons"],
+                    vec![1, 4, 5],
+                    vec![19, 5],
+                    vec![21]
+                ]
+            ),
+            "xfn_wrs_n1@10: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"
+        ],
+        vec![
+            "wrslow-neg-dead-r11-deref",
+            true,
+            xav_pol_dump(
+                "xfn_wrs_n2",
+                0,
+                vec![
+                    vec![0, "xfn_wrs_n2"],
+                    vec![4, 10, 4096],
+                    vec![9, "rt_x64_wr_slow"],
+                    vec![2, 0, 11, 0],
+                    vec![4, 0, 7],
+                    vec![21]
+                ]
+            ),
+            "xfn_wrs_n2@3: memory access through call-clobbered register r11"
+        ],
+        vec![
+            "wrslow-neg-tc-ptr-in-r10",
+            true,
+            xav_pol_dump(
+                "xfn_wrs_n3",
+                0,
+                vec![vec![0, "xfn_wrs_n3"], vec![70, 10, 0], vec![9, "rt_x64_wr_slow"], vec![4, 0, 7], vec![21]]
+            ),
+            "xfn_wrs_n3@2: thread-context pointer passed in r10 to rt_x64_wr_slow"
+        ],
+        vec![
+            "wrslow-neg-frame-ptr-in-r10",
+            true,
+            xav_pol_dump(
+                "xfn_wrs_n4",
+                0,
+                vec![vec![0, "xfn_wrs_n4"], vec![1, 10, 4], vec![9, "rt_x64_wr_slow"], vec![4, 0, 7], vec![21]]
+            ),
+            "xfn_wrs_n4@2: frame pointer passed in r10 to rt_x64_wr_slow"
+        ],
+        vec![
+            "wrslow-neg-forbid-lea-rip",
+            true,
+            xav_pol_dump(
+                "xfn_wrs_n5",
+                0,
+                vec![vec![0, "xfn_wrs_n5"], vec![15, 0, "rt_x64_wr_slow"], vec![4, 0, 7], vec![21]]
+            ),
+            "xfn_wrs_n5@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"
+        ],
+        vec![
+            "wrslow-neg-forbid-jmp",
+            true,
+            xav_pol_dump(
+                "xfn_wrs_n6",
+                0,
+                vec![vec![0, "xfn_wrs_n6"], vec![4, 0, 7], vec![4, 10, 4096], vec![7, "rt_x64_wr_slow"]]
+            ),
+            "xfn_wrs_n6@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+        ],
+        vec![
+            "wrslow-neg-forbid-jmp-short",
+            true,
+            xav_pol_dump(
+                "xfn_wrs_n7",
+                0,
+                vec![vec![0, "xfn_wrs_n7"], vec![4, 0, 7], vec![4, 10, 4096], vec![8, "rt_x64_wr_slow"]]
+            ),
+            "xfn_wrs_n7@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+        ],
+        vec![
+            "wrslow-neg-forbid-jcc",
+            true,
+            xav_pol_dump(
+                "xfn_wrs_n8",
+                0,
+                vec![vec![0, "xfn_wrs_n8"], vec![28, 7, 7], vec![5, "e", "rt_x64_wr_slow"], vec![4, 0, 7], vec![21]]
+            ),
+            "xfn_wrs_n8@2: forbidden conditional branch to call-only runtime leaf: rt_x64_wr_slow"
+        ],
+        vec![
+            "wrslow-neg-forbid-quad-lbl",
+            true,
+            xav_pol_dump(
+                "xfn_wrs_n9",
+                0,
+                vec![vec![0, "xfn_wrs_n9"], vec![4, 0, 7], vec![21], vec![47, "rt_x64_wr_slow"]]
+            ),
+            "xfn_wrs_n9@3: quad-label data word names a non-entry code label or forbidden runtime label: rt_x64_wr_slow"
+        ],
+        vec![
+            "wrslow-neg-tail-tc-escape",
+            true,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_wrs_tc_cal",
+                        1,
+                        80,
+                        true,
+                        vec![
+                            vec![0, "xfn_wrs_tc_cal"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 1],
+                            vec![12, 4, 8],
+                            vec![4, 0, 7],
+                            vec![3, 5, -16, 0],
+                            vec![9, "xfn_wrs_tc_lau"],
+                            vec![4, 1, 0],
+                            vec![3, 0, 320, 1],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![4, 0, 7],
+                            vec![21]
+                        ]
+                    ],
+                    vec![
+                        "xfn_wrs_tc_lau",
+                        0,
+                        80,
+                        true,
+                        vec![vec![0, "xfn_wrs_tc_lau"], vec![70, 0, 0], vec![4, 10, 4096], vec![7, "rt_x64_wr_slow"]]
+                    ]
+                ]
+            ),
+            "xfn_wrs_tc_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
+        ],
+        vec![
+            "wrslow-neg-tail-fp-launder",
+            true,
+            xav_pol_fns_dump(
+                vec![
+                    vec![
+                        "xfn_wrs_fp_cal",
+                        1,
+                        80,
+                        true,
+                        vec![
+                            vec![0, "xfn_wrs_fp_cal"],
+                            vec![18, 5],
+                            vec![1, 5, 4],
+                            vec![20, 1],
+                            vec![12, 4, 8],
+                            vec![9, "xfn_wrs_fp_lau"],
+                            vec![4, 1, 7],
+                            vec![3, 0, -64, 1],
+                            vec![1, 4, 5],
+                            vec![19, 5],
+                            vec![4, 0, 7],
+                            vec![21]
+                        ]
+                    ],
+                    vec![
+                        "xfn_wrs_fp_lau",
+                        0,
+                        80,
+                        true,
+                        vec![vec![0, "xfn_wrs_fp_lau"], vec![1, 0, 4], vec![4, 10, 4096], vec![7, "rt_x64_wr_slow"]]
+                    ]
+                ]
+            ),
+            "xfn_wrs_fp_lau@3: forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"
         ]
     ]
 }
@@ -4369,6 +4555,49 @@ fn xav_pol_pos_bsx_fpx_cases() -> Vec<Val> {
                     vec![262, 0, 1, 9],
                     vec![0, 9105],
                     vec![4, 0, 7],
+                    vec![21]
+                ]
+            )
+        ],
+        vec![
+            "wrslow-pos-frameless-preserves-rax",
+            true,
+            xav_pol_dump(
+                "xfn_wrs_p1",
+                0,
+                vec![
+                    vec![0, "xfn_wrs_p1"],
+                    vec![1, 0, 7],
+                    vec![4, 10, 4096],
+                    vec![9, "rt_x64_wr_slow"],
+                    vec![28, 10, 10],
+                    vec![5, "e", 9210],
+                    vec![0, 9210],
+                    vec![21]
+                ]
+            )
+        ],
+        vec![
+            "wrslow-pos-framed-preserves-gc-tagged",
+            true,
+            xav_pol_dump(
+                "xfn_wrs_p2",
+                1,
+                vec![
+                    vec![0, "xfn_wrs_p2"],
+                    vec![18, 5],
+                    vec![1, 5, 4],
+                    vec![20, 1],
+                    vec![12, 4, 8],
+                    vec![4, 0, 7],
+                    vec![4, 10, 4096],
+                    vec![9, "rt_x64_wr_slow"],
+                    vec![3, 5, -16, 0],
+                    vec![4, 7, 7],
+                    vec![4, 6, 7],
+                    vec![9, "rt_b_cons"],
+                    vec![1, 4, 5],
+                    vec![19, 5],
                     vec![21]
                 ]
             )

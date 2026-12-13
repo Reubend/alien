@@ -1810,12 +1810,12 @@ fn xav_amir_call_post_st(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, fn_name: S
     } else {
         ((fpm.len() > 0) && (!((al_map_get_or(fpm, 39, 0) & 5) == 0)))
     };
-    let nam = (if al_truthy(&(is_gc_call)) { (if al_truthy(&(is_alloc_call)) { 4097 } else { 4096 }) } else { (if al_truthy(&(r12_nhr_p)) { (am1 & 49160) } else { ((am1 & 53256) | 4096) }) });
-    let nb1 = (if al_truthy(&(is_gc_call)) { 0 } else { (b1 & 53256) });
     let wcall = (gset | gclr);
     let keep = ((wcall ^ 65535) & 65535);
+    let nam = (if al_truthy(&(is_gc_call)) { (if al_truthy(&(is_alloc_call)) { 4097 } else { 4096 }) } else { (if al_truthy(&(is_wrs)) { (am1 & keep) } else { (if al_truthy(&(r12_nhr_p)) { (am1 & 49160) } else { ((am1 & 53256) | 4096) }) }) });
+    let nb1 = (if al_truthy(&(is_gc_call)) { 0 } else { (if al_truthy(&(is_wrs)) { (b1 & keep) } else { (b1 & 53256) }) });
     let naux_fx = {
-        let cs_fx = ((aux1 >> 16) & 49160);
+        let cs_fx = ((aux1 >> 16) & (if al_truthy(&(is_wrs)) { keep } else { 49160 }));
         if (al_truthy(&(xav_rt_fx_ret_p(tgt))) ||
             (al_truthy(&(writes_rax)) &&
                 (!al_truthy(&(is_f64abi_tgt))) &&
@@ -1836,8 +1836,12 @@ fn xav_amir_call_post_st(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, fn_name: S
         fpm
     } else {
         xav_amir_llbl_clr(
-            xav_fpm_catch_changed(xav_fpm_del_mask(fpm, wcall)),
-            (if (tgt == "rt_tail_guard_chk") { 0 } else { gclr })
+            if al_truthy(&(is_wrs)) {
+                xav_fpm_del_mask(fpm, wcall)
+            } else {
+                xav_fpm_catch_changed(xav_fpm_del_mask(fpm, wcall))
+            },
+            (if al_truthy(&(is_wrs)) { wcall } else { (if (tgt == "rt_tail_guard_chk") { 0 } else { gclr }) })
         )
     };
     let nfpm = xav_amir_hp_step_call(tgt, fpm, nfpm0);
@@ -2023,12 +2027,17 @@ fn xav_amir_step_call(ins: Vec<Val>, prev_ins: Val, st: XaiAmirSt, fn_name: Stri
 /// and sets bit 0 when `tgt` returns a non-fixnum pointer, and sticky bit 20 / bits 53..55 (`k57..59`) are preserved.
 // local
 fn xav_amir_call_dead_cd(cd: i64, tgt: Val, gset: i64, gclr: i64) -> i64 {
+    let wrs = (tgt == "rt_x64_wr_slow");
     let wcall = (gset | gclr);
     let c0 = xav_cd_dead(cd);
     let cprev = (c0 & ((gclr ^ 65535) & 65535));
-    let c1 = (if al_truthy(&(xav_mv_user_call_p(tgt))) { (cprev | gset) } else { cprev });
+    let c1 = if (al_truthy(&(xav_mv_user_call_p(tgt))) || al_truthy(&(wrs))) {
+        (cprev | gset)
+    } else {
+        cprev
+    };
     let mv0 = xav_cd_mv(cd);
-    let mv1 = (if ((mv0 & 7) >= 2) { (mv0 | 8) } else { 0 });
+    let mv1 = (if al_truthy(&(wrs)) { mv0 } else { (if ((mv0 & 7) >= 2) { (mv0 | 8) } else { 0 }) });
     let a0 = xav_cd_adr(cd);
     let a1 = (a0 & ((wcall ^ 65535) & 65535));
     let p0 = xav_cd_ptr60(cd);
@@ -2139,6 +2148,8 @@ fn xav_amir_step_ctl(ins: Vec<Val>, prev_ins: Val, prev_vk: i64, prev_aux: i64, 
         let jmp_terr = xav_amir_trap_jmp_err(op, tgt, st, framed, fpm, rt_tbls, fn_name, idx);
         if (!(jmp_terr == "")) {
             (None, st, jmp_terr)
+        } else if (tgt == "rt_x64_wr_slow") {
+            (None, st, concat(fn_name, "@", idx.to_string(), ": forbidden tail jump to call-only runtime leaf: rt_x64_wr_slow"))
         } else if ((fpm.len() > 0) && al_truthy(&(xav_amir_llbl_reg_p(fpm, xav_amir_tramp_target_reg(tgt))))) {
             (None, st, concat(fn_name, "@", idx.to_string(), ": forbidden indirect transfer through ", tgt, " to local code label in ", xav_reg_name(xav_amir_tramp_target_reg(tgt))))
         } else if l2b.contains_key(xav_lbl_key(tgt)) {
@@ -4508,6 +4519,8 @@ fn xav_fxret_exec_blk(i: i64, e: i64, imap: XaiInstVec, fxm: i64, fxset: XaiStrS
             let tgt = xav_i1(ins);
             if al_truthy(&(xav_trap_label_p(tgt))) {
                 (true, 0, deps)
+            } else if (tgt == "rt_x64_wr_slow") {
+                xav_fxret_exec_blk(al_wrap((i + 1)), e, imap, (fxm & 62463), fxset, deps)
             } else if al_truthy(&(xav_rt_fx_ret_p(tgt))) {
                 xav_fxret_exec_blk(al_wrap((i + 1)), e, imap, ((fxm & 49160) | 1), fxset, deps)
             } else if (stringp(tgt) &&
