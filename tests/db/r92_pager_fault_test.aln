@@ -31,6 +31,8 @@
 ;;;    WAL or a fall back to the older meta slot; a failed or short read of an interrupted first open is PG-ERR-IO.
 
 (import db.pager :as pg)
+(import db.pager_wb :as pwb)
+(import db.pager_mmap :as pmm)
 (import sh :as sh)
 
 ;; Prints a labelled failure; returns ok-p so checks chain with `and`.
@@ -748,6 +750,61 @@
          (r92-chk "wal-staging-cap: adjacent merge scratch untouched" mscr-ok)
          (r92-chk "wal-staging-cap: frame table header untouched" fm-ok))))
 
+;; Rewrites leaf pid's right-sibling pointer word (byte offset 48) in db and re-seals the page CRC.
+(def- forge-page-right ((db str) (pid i64) (right-pid i64)) -> i64 (!fs !fs-ro)
+  (let* ((fd (fd-open db 2 0))
+         (off (fx* pid 4096))
+         (raw (if (fx>= fd 0) (fd-pread fd 4096 off) ""))
+         (rc (if (fx= (len raw) 4096)
+               (let* ((p1 (bytes-patch-u32 raw 48 (fxand right-pid 4294967295)))
+                      (p2 (bytes-patch-u32 p1 52 (fxshr right-pid 32))))
+                 (fd-pwrite fd (pwb/page-seal p2) off))
+               -1))
+         (_c (if (fx>= fd 0) (fd-close fd) 0)))
+    rc))
+
+;; Deletes keys k..hi-1 from st without committing between deletes.
+(def- del-range ((st !i64-vec) (k i64) (hi i64)) -> !i64-vec (!fs !fs-ro !try)
+  (if (fx>= k hi) st (del-range (pg/pager-del st k) (fx+ k 1) hi)))
+
+;; Opens dir, runs pager-scan-range (or pager-mmap-scan when mmap? is t) over [0, 1000], and returns its error code.
+(def- scan-err-code ((dir str) (mmap? bool)) -> i64 (!fs !fs-ro !try)
+  (let* (((s0 !i64-vec) (pg/pager-open dir 16 0))
+         ((s1 !i64-vec) (if mmap? (pmm/pager-mmap-scan s0 0 1000 500) (pg/pager-scan-range s0 0 1000 500)))
+         (err (i64-vec-ref s1 (pg/pager-ix-err)))
+         (_cl (pg/pager-crash-close s1)))
+    err))
+
+;; Case 14: a corrupt CRC-valid leaf right-sibling pointing to an internal page, past npages, or back to an empty leaf
+;; (self-cycle) must fail closed with PG-ERR-CORRUPT in both pager-scan-range and pager-mmap-scan without hanging.
+(def- scan-corrupt-right-sibling ((root str)) -> bool (!io !fs !fs-ro !try)
+  (let* ((d1 (cat root "/rsib_int"))
+         ((s0 !i64-vec) (pg/pager-open d1 16 0))
+         ((s1 !i64-vec) (pg/pager-checkpoint (r92-put s0 0 260)))
+         (rpid (i64-vec-ref s1 (pg/pager-ix-root)))
+         (np (i64-vec-ref s1 (pg/pager-ix-npages)))
+         (e1 (pg/pager-close s1))
+         (w1 (forge-page-right (cat d1 "/pager.db") 2 rpid))
+         (sc1 (scan-err-code d1 nil))
+         (mm1 (scan-err-code d1 t))
+         (w2 (forge-page-right (cat d1 "/pager.db") 2 (fx+ np 5)))
+         (sc2 (scan-err-code d1 nil))
+         (mm2 (scan-err-code d1 t))
+         (d2 (cat root "/rsib_cyc"))
+         ((c0 !i64-vec) (pg/pager-open d2 16 0))
+         ((c1 !i64-vec) (pg/pager-checkpoint (del-range (r92-put c0 0 50) 0 50)))
+         (e2 (pg/pager-close c1))
+         (w3 (forge-page-right (cat d2 "/pager.db") 2 2))
+         (sc3 (scan-err-code d2 nil))
+         (mm3 (scan-err-code d2 t)))
+    (and (r92-chk "rsib: setup" (and (fx= e1 0) (fx= e2 0) (fx= w1 4096) (fx= w2 4096) (fx= w3 4096)))
+         (r92-chk (cat "rsib->internal scan-range: want PG-ERR-CORRUPT, got " (str sc1)) (fx= sc1 (pg/PG-ERR-CORRUPT)))
+         (r92-chk (cat "rsib->internal mmap-scan: want PG-ERR-CORRUPT, got " (str mm1)) (fx= mm1 (pg/PG-ERR-CORRUPT)))
+         (r92-chk (cat "rsib->oob scan-range: want PG-ERR-CORRUPT, got " (str sc2)) (fx= sc2 (pg/PG-ERR-CORRUPT)))
+         (r92-chk (cat "rsib->oob mmap-scan: want PG-ERR-CORRUPT, got " (str mm2)) (fx= mm2 (pg/PG-ERR-CORRUPT)))
+         (r92-chk (cat "rsib->cycle scan-range: want PG-ERR-CORRUPT, got " (str sc3)) (fx= sc3 (pg/PG-ERR-CORRUPT)))
+         (r92-chk (cat "rsib->cycle mmap-scan: want PG-ERR-CORRUPT, got " (str mm3)) (fx= mm3 (pg/PG-ERR-CORRUPT))))))
+
 ;; Runs every case in a private scratch directory (or a case 4, 10, 11 or 12 child) and returns the process exit code.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !try !exec)
   (let ((args (cdr (sys-argv))))
@@ -771,8 +828,9 @@
                             (c9 (r94-unformatted-lsn root))
                             (c12 (r96-huge-np root))
                             (c13 (wal-staging-cap-on-error root))
+                            (c14 (scan-corrupt-right-sibling root))
                             (c4 (r92-strace root)))
-                       (and c1 c2 c3 c4 c5 c6 c7 c8 c9 c12 c13))))))
+                       (and c1 c2 c3 c4 c5 c6 c7 c8 c9 c12 c13 c14))))))
          (if ok
            (progn (print (cat "[PASS] r92_pager_fault_test: read errors fence, interrupted format, meta rot, strace "
                               "faults, BigInt words, flush stop, statx and short reads, dual-meta fallback repair"))

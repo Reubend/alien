@@ -408,6 +408,41 @@
                ((r/Err _) nil)
                ((r/Ok tbl) (fx= (len (a/table-batches tbl)) 1)))))))))))
 
+;; Tail-recursively wraps array acc in d nested 1-element List arrays.
+(def- nested-list-arr ((d i64) (acc m/Array)) -> m/Array
+  (if (fx<= d 0) acc
+    (let ((offs (m/make-buf (cat (bytes-u32 0) (bytes-u32 (m/array-length acc))) 0 8)))
+      (nested-list-arr (fx- d 1) (m/make-array (m/TList) 1 0 (m/empty-buf) offs (m/empty-buf) (vec acc) nil)))))
+
+;; Verifies validate-array and read-stream-limited reject n near 2^60 - 1 without 61-bit bitmap byte-count wrap.
+(def- bitmap-length-overflow? () -> bool
+  (let* ((n60 1152921504606846975)
+         (e (m/empty-buf))
+         (bad-bool (m/make-array (m/TBool) n60 0 e e e (vec) nil))
+         (bad-i32 (m/make-array (m/TInt 32 t) n60 1 e e e (vec) nil))
+         (bad-struct (m/make-array (m/TStruct) n60 1 e e e (vec) nil))
+         (bf (list (fld "b" (m/TBool) nil)))
+         (rb (rb-frame n60 (list (cons n60 0)) (list (cons 0 0) (cons 0 0)) -1 ""))
+         (lim (a/make-limits 100 100 64 n60 1048576 1048576)))
+    (and (r/err-p (rd/validate-array bad-bool))
+         (match (rd/validate-array bad-i32)
+           ((r/Err msg) (equal msg "arrow: validity bitmap too short"))
+           (_ nil))
+         (r/err-p (rd/validate-array bad-struct))
+         (r/err-p (a/read-stream-limited (stream bf (list rb)) lim)))))
+
+;; Verifies concat-chunks handles depth-62 nested List/Struct arrays in O(1) Wasm32 stack and refuses depth 65.
+(def- deep-concat-o1-stack? () -> bool
+  (match (w/int-array (m/TInt 32 t) (list 7) nil)
+    ((r/Err _) nil)
+    ((r/Ok leaf)
+     (let* ((l62 (nested-list-arr 62 leaf))
+            (l65 (nested-list-arr 65 leaf)))
+       (and (match (cc/concat-chunks (vec l62 l62))
+              ((r/Ok out) (fx= (m/array-length out) 2))
+              (_ nil))
+            (r/err-p (cc/concat-chunks (vec l65 l65))))))))
+
 ;; Entry point.
 (def main () -> str (!io !try)
   (let* ((pure (run-all (list (cons "H2a nested dictionary replacement" (lambda () (nested-replacement?)))
@@ -426,7 +461,9 @@
                               (cons "R55 Arrow concat/builders/64MiB cap" (lambda () (r55-concat-and-builders?)))
                               (cons "R55 LZ4 encoder offsets and boundaries" (lambda () (r55-lz4-edges?)))
                               (cons "BigInt i64-vec lanes and frame bounds" (lambda () (vec-bigint-and-frame-bounds?)))
-                              (cons "depth-64 nested Struct stream O(1) stack" (lambda () (deep-struct-stream?))))
+                              (cons "depth-64 nested Struct stream O(1) stack" (lambda () (deep-struct-stream?)))
+                              (cons "61-bit bitmap byte-count overflow" (lambda () (bitmap-length-overflow?)))
+                              (cons "depth-62 nested List concat O(1) stack" (lambda () (deep-concat-o1-stack?))))
                         t))
          (h6 (report "H6 builder raises" (builder-raises?))) (h7 (report "H7 vector shapes" (vector-shapes?)))
          (m2 (report "M2 decimal precision" (decimal-precision?))) (m3 (report "M3 list offsets" (list-offsets?))))

@@ -1460,18 +1460,21 @@
               (scan-run (wr (wr st o k) (fx+ o 1) v) (fx+ e 2) end hi limit (fx+ cnt 1) (fx+ sum v))))
            (t (scan-run st (fx+ e 2) end hi limit (fx+ cnt 1) (fx+ sum v))))))))
 
-  ;; Self-tail-recursive leaf-chain range scan (O(1) Wasm32 call stack under --wasm-no-tail-call).
-  (def- scan-leaf ((st !i64-vec) (f i64) (i i64) (hi i64) (limit i64) (cnt i64) (sum i64)) -> !i64-vec (!fs !fs-ro !try)
+  ;; Self-tail-recursive leaf-chain range scan with leaf-type and cycle checks (O(1) Wasm32 stack).
+  (def- scan-leaf ((st !i64-vec) (f i64) (i i64) (hi i64) (limit i64) (cnt i64) (sum i64) (hops i64)) -> !i64-vec (!fs !fs-ro !try)
     (let* ((b (fb st f)) (eb (ebase st b)) (end (fx+ eb (fx* (rd st (fx+ b (px n))) 2)))
            ((s1 !i64-vec) (scan-run st (fx+ eb (fx* i 2)) end hi limit cnt sum)))
       (if (fx= (rd s1 (hx r1)) 1) s1
-        (let ((rp (rd s1 (fx+ (fb s1 f) (px right))))
-              (c1 (rd s1 (hx scann))) (sm1 (rd s1 (hx r0))))
-          (if (fx= rp 0) s1
-            (let* (((s2 !i64-vec) (fetch s1 rp -1)) (g (rd s2 (hx r2))))
-              (if (fx< g 0) s2
-                (let ((gb (fb s2 g)))
-                  (scan-leaf (gp/gap-close s2 gb) g 0 hi limit c1 sm1)))))))))
+        (let ((rp (rd s1 (fx+ (fb s1 f) (px right)))) (c1 (rd s1 (hx scann))) (sm1 (rd s1 (hx r0))))
+          (cond
+            ((fx= rp 0) s1)
+            ((or (fx<= hops 0) (fx< rp 2) (fx>= rp (rd s1 (hx npages)))) (set-err s1 (PG-ERR-CORRUPT)))
+            (t
+             (let* (((s2 !i64-vec) (fetch s1 rp -1)) (g (rd s2 (hx r2))))
+               (if (fx< g 0) s2
+                 (let ((gb (fb s2 g)))
+                   (if (not (fx= (ptype s2 gb) 2)) (set-err s2 (PG-ERR-CORRUPT))
+                     (scan-leaf (gp/gap-close s2 gb) g 0 hi limit c1 sm1 (fx- hops 1))))))))))))
 
   ;; Range scan over lo <= key <= hi returning at most limit rows: the row count goes to the scan-n register, the sum
   ;; of their values to r0 and the first pager-scan-max (key, value) pairs to the scan buffer.
@@ -1486,8 +1489,8 @@
           s1
           (let* ((b (fb s1 f))
                  ((s1c !i64-vec) (gp/gap-close s1 b)) (n (rd s1c (fx+ b (px n)))) (eb (ebase s1c b))
-                 ((s2 !i64-vec) (gp/lb-find s1c eb n lo)) (i (rd s2 (hx r2))))
-            (scan-leaf s2 f i hi limit 0 0))))))
+                 ((s2 !i64-vec) (gp/lb-find s1c eb n lo)) (i (rd s2 (hx r2))) (np (rd s2 (hx npages))))
+            (scan-leaf s2 f i hi limit 0 0 np))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 10. Commit, checkpoint and meta pages

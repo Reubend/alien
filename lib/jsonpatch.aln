@@ -1332,7 +1332,10 @@
                    ((jp/JNull) (ck-run rest (strbuf-push-byte! out 110) (fx+ used 1) cap))
                    ((jp/JBool b) (ck-run rest (strbuf-push-byte! out (if b 116 102)) (fx+ used 1) cap))
                    ((jp/JInt n) (ck-run (cons (CkLit (str n)) rest) (strbuf-push-byte! out 105) (fx+ used 1) cap))
-                   ((jp/JBig d) (ck-run (cons (CkLit d) rest) (strbuf-push-byte! out 105) (fx+ used 1) cap))
+                   ((jp/JBig d)
+                    (if (big-ok? d)
+                      (ck-run (cons (CkLit (if (equal d "-0") "0" d)) rest) (strbuf-push-byte! out 105) (fx+ used 1) cap)
+                      nil))
                    ((jp/JFloat x)
                     (cond
                       ((not (f64= x x)) nil)

@@ -798,8 +798,25 @@
         (ck (err? (jpt/json-patch-apply-opts big-arr p-rep po5))
             "fast jsonpatch rejects oversized array edit when max-steps is 5")))))
 
+;; json-canonical-key normalizes JBig "-0" to "i0" and rejects malformed JBig text, preserving uniqueItems and enum parity.
+(def case-canonical-key-jbig () -> str
+  (let* ((su (schema "{'uniqueItems': true}"))
+         (se (schema "{'enum': [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]}"))
+         (dup9 (jp/JArr (vec (jp/JInt 1) (jp/JInt 2) (jp/JInt 3) (jp/JInt 4) (jp/JInt 5) (jp/JInt 6) (jp/JInt 7)
+                             (jp/JInt 0) (jp/JBig "-0")))))
+    (verdict "canonical-key-jbig"
+      (->> nil
+        (ck (equal (jpt/json-canonical-key (jp/JBig "-0") 1000) "i0") "JBig '-0' canonical key equals 'i0'")
+        (ck (equal (jpt/json-canonical-key (jp/JBig "0") 1000) "i0") "JBig '0' canonical key equals 'i0'")
+        (ck (null (jpt/json-canonical-key (jp/JBig "bad") 1000)) "malformed JBig 'bad' yields nil canonical key")
+        (ck (null (jpt/json-canonical-key (jp/JBig "01") 1000)) "non-canonical JBig '01' yields nil canonical key")
+        (ck (null (jpt/json-canonical-key (jp/JBig "-") 1000)) "malformed JBig '-' yields nil canonical key")
+        (cv su "uniqueItems >8 rejects [1..7, 0, JBig '-0']" dup9 nil)
+        (cv se "enum >8 accepts JBig '-0' for 0" (jp/JBig "-0") t)
+        (cv se "enum >8 rejects malformed JBig 'bad'" (jp/JBig "bad") nil)))))
+
 ;; Runs every group.
 (def main () -> str
   (progn
-    (case-c1) (case-h1) (case-h2) (case-h3) (case-h4) (case-l1) (case-m1) (case-m2) (case-m3) (case-m4) (case-l2) (case-r306) (case-r361) (case-r391) (case-jmes-depth) (case-wasm-stack) (case-jmes-fusion) (case-jmes-deep-o1-stack) (case-patch-steps) (case-patch-caps-and-wasm-stack) (case-fast-plans) (case-review-r112) (case-hardening-fast-paths)
+    (case-c1) (case-h1) (case-h2) (case-h3) (case-h4) (case-l1) (case-m1) (case-m2) (case-m3) (case-m4) (case-l2) (case-r306) (case-r361) (case-r391) (case-jmes-depth) (case-wasm-stack) (case-jmes-fusion) (case-jmes-deep-o1-stack) (case-patch-steps) (case-patch-caps-and-wasm-stack) (case-fast-plans) (case-review-r112) (case-hardening-fast-paths) (case-canonical-key-jbig)
     "ALL_TESTS_PASSED"))
