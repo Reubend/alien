@@ -787,6 +787,19 @@
     (str e)
     (cat (xar-kt-wrap-recv (xar-kt-render-expr e env stbl)) ".toInt()")))
 
+;; Render a typed-vector or generic `vec-make` call as an idiomatic Kotlin array/list constructor.
+(def- xar-kt-render-vec-make ((hn str) cnt fill env stbl) -> str
+  (let ((nstr (xar-kt-render-idx-expr cnt env stbl)))
+    (cond
+      ((equal hn "i64-vec-make") (cat "LongArray(" nstr ") { " (xar-kt-render-expr fill env stbl) " }"))
+      ((equal hn "f64-vec-make") (cat "DoubleArray(" nstr ") { " (xar-kt-render-expr fill env stbl) " }"))
+      ((equal hn "i32-vec-make") (cat "IntArray(" nstr ") { " (xar-kt-render-idx-expr fill env stbl) " }"))
+      ((equal hn "f32-vec-make")
+       (cat "FloatArray(" nstr ") { " (xar-kt-wrap-recv (xar-kt-render-expr fill env stbl)) ".toFloat() }"))
+      ((equal hn "u8-vec-make")
+       (cat "ByteArray(" nstr ") { " (xar-kt-wrap-recv (xar-kt-render-expr fill env stbl)) ".toByte() }"))
+      (t (cat "List(" nstr ") { " (xar-kt-render-expr fill env stbl) " }")))))
+
 ;; Render a quasiquoted list into a Kotlin `listOf(...)` or `Pair` chain while threading quasiquote depth.
 (def- xar-kt-render-qq-list (xs env stbl (depth i64) acc) -> str
   (cond
@@ -854,6 +867,10 @@
      (xar-fmt-delim-packed "listOf(" ")" (xar-kt-render-expr-list args env stbl nil) "    " nil 96))
     ((and (equal hn "make-map") (fx= n 0)) "emptyMap()")
     ((equal hn "map") (xar-kt-render-map-expr args env stbl))
+    ((and (or (equal hn "vec-make") (equal hn "i64-vec-make") (equal hn "f64-vec-make")
+              (equal hn "i32-vec-make") (equal hn "f32-vec-make") (equal hn "u8-vec-make"))
+          (fx= n 2))
+     (xar-kt-render-vec-make hn (car args) (cadr args) env stbl))
     ((and (or (equal hn "vec-ref") (equal hn "at") (equal hn "i64-vec-ref") (equal hn "f64-vec-ref")
               (equal hn "i32-vec-ref") (equal hn "f32-vec-ref") (equal hn "u8-vec-ref"))
           (fx= n 2))

@@ -17,6 +17,9 @@ browser.verify_sec
 db.types
 db_mobile.log
 deflate
+deflate_enc
+deflate_enc_ext
+deflate_huff
 json
 json_scan
 os_access

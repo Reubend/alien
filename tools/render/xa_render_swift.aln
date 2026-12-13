@@ -899,6 +899,27 @@
            (entry (if (or (equal ty "Any") (equal ty "Any?")) nm (cat nm ": " ty))))
       (xar-sw-fmt-closure-params (cdr pnames) (cdr ptypes) (cons entry acc)))))
 
+;; Render a Swift array index expression as `Int` (bare integer literal or `Int(expr)`).
+(def- xar-sw-render-idx-expr (e env stbl) -> str
+  (if (numberp e)
+    (str e)
+    (cat "Int(" (xar-sw-render-expr e env stbl) ")")))
+
+;; Render a typed-vector or generic `vec-make` call as an idiomatic Swift repeating array initializer.
+(def- xar-sw-render-vec-make ((hn str) cnt fill env stbl) -> str
+  (let ((nstr (xar-sw-render-idx-expr cnt env stbl))
+        (fstr (xar-sw-render-expr fill env stbl)))
+    (cond
+      ((equal hn "i64-vec-make") (cat "[Int64](repeating: " fstr ", count: " nstr ")"))
+      ((equal hn "f64-vec-make") (cat "[Double](repeating: " fstr ", count: " nstr ")"))
+      ((equal hn "i32-vec-make")
+       (cat "[Int32](repeating: " (if (numberp fill) fstr (cat "Int32(" fstr ")")) ", count: " nstr ")"))
+      ((equal hn "f32-vec-make")
+       (cat "[Float](repeating: " (if (f64p fill) fstr (cat "Float(" fstr ")")) ", count: " nstr ")"))
+      ((equal hn "u8-vec-make")
+       (cat "[UInt8](repeating: " (if (numberp fill) fstr (cat "UInt8(" fstr ")")) ", count: " nstr ")"))
+      (t (cat "Array(repeating: " fstr ", count: " nstr ")")))))
+
 ;; Render Swift collection, string, and conversion builtin expressions, returning nil if unhandled.
 (def- xar-sw-render-std-builtin ((hn str) args (n i64) env stbl)
   (cond
@@ -932,10 +953,14 @@
      (xar-fmt-delim "[" "]" (xar-sw-render-expr-list args env stbl nil) "    " nil 96))
     ((and (equal hn "make-map") (fx= n 0)) "[:]")
     ((equal hn "map") (xar-sw-render-map-expr args env stbl))
+    ((and (or (equal hn "vec-make") (equal hn "i64-vec-make") (equal hn "f64-vec-make")
+              (equal hn "i32-vec-make") (equal hn "f32-vec-make") (equal hn "u8-vec-make"))
+          (fx= n 2))
+     (xar-sw-render-vec-make hn (car args) (cadr args) env stbl))
     ((and (or (equal hn "vec-ref") (equal hn "at") (equal hn "i64-vec-ref") (equal hn "f64-vec-ref")
               (equal hn "i32-vec-ref") (equal hn "f32-vec-ref") (equal hn "u8-vec-ref"))
           (fx= n 2))
-     (cat (xar-sw-wrap-recv (xar-sw-render-expr (car args) env stbl)) "[" (xar-sw-render-expr (cadr args) env stbl) "]"))
+     (cat (xar-sw-wrap-recv (xar-sw-render-expr (car args) env stbl)) "[" (xar-sw-render-idx-expr (cadr args) env stbl) "]"))
     ((and (or (equal hn "map-get") (equal hn "get")) (fx= n 2))
      (or (xar-t15-sw-record-get (car args) (cadr args) env stbl)
          (cat (xar-sw-wrap-recv (xar-sw-render-expr (car args) env stbl)) "[" (xar-sw-render-expr (cadr args) env stbl) "]")))

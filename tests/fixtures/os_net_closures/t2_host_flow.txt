@@ -28,6 +28,7 @@ crypto_secret
 crypto_sha3
 datetime
 dns
+dns_fast
 http1
 http1_lex
 json_scan
