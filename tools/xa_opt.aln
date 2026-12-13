@@ -133,6 +133,58 @@
                (cat flag " path is not a regular file: " out-path))
               (t nil)))))))))
 
+;; Lexically normalize path `p` by collapsing repeated `/` and `.` segments for non-existent path alias detection.
+(def- xao-norm-path-loop ((p str) (i i64) (n i64) (seg-start i64) (acc (list str))) -> (list str)
+  (cond
+    ((fx> i n) (reverse acc))
+    ((and (fx< i n) (not (fx= (at p i) 47)))
+     (xao-norm-path-loop p (fx+ i 1) n seg-start acc))
+    (t
+     (let ((seg (sub p seg-start i)))
+       (xao-norm-path-loop p (fx+ i 1) n (fx+ i 1)
+         (if (or (fx= (len seg) 0) (equal seg ".")) acc (cons seg acc)))))))
+
+;; Return a canonically formatted lexical path for comparing two output paths before either exists.
+(def- xao-norm-path ((p str)) -> str
+  (let* ((abs-p (and (fx> (len p) 0) (fx= (at p 0) 47)))
+         (segs (xao-norm-path-loop p 0 (len p) 0 nil))
+         (joined (string-join segs "/")))
+    (cond
+      (abs-p (cat "/" joined))
+      ((fx= (len joined) 0) ".")
+      (t joined))))
+
+;; Return true when two paths alias each other (lexically after normalization, or same existing inode via `-ef`).
+(def- xao-same-file-p ((a str) (b str)) -> bool (!fs-ro !exec !try)
+  (if (equal (xao-norm-path a) (xao-norm-path b))
+    t
+    (let* ((ra (xa-try (lambda () (sys-stat a))))
+           (rb (xa-try (lambda () (sys-stat b))))
+           (sa (if (and (vecp ra) (eq (at ra 0) 'ok)) (at ra 1) nil))
+           (sb (if (and (vecp rb) (eq (at rb 0) 'ok)) (at rb 1) nil)))
+      (cond
+        ((or (null sa) (null sb)) nil)
+        ((or (not (equal (nth 0 sa) (nth 0 sb)))
+             (not (equal (nth 1 sa) (nth 1 sb)))
+             (not (fx= (nth 2 sa) (nth 2 sb))))
+         nil)
+        (t (fx= (car (sys-exec (list "/bin/sh" "-c" "[ \"$1\" -ef \"$2\" ]" "_" a b) "")) 0))))))
+
+;; Refuse output paths that alias the input file, the custom laws file, or each other.
+(def- xao-validate-out-aliases (out-path lean-proof-path in-path laws-path) (!fs-ro !exec !try)
+  (cond
+    ((and (not (null out-path)) (not (null in-path)) (xao-same-file-p out-path in-path))
+     (cat "refusing to overwrite input file: " out-path))
+    ((and (not (null lean-proof-path)) (not (null in-path)) (xao-same-file-p lean-proof-path in-path))
+     (cat "refusing to overwrite input file: " lean-proof-path))
+    ((and (not (null out-path)) (not (null laws-path)) (xao-same-file-p out-path laws-path))
+     (cat "refusing to overwrite laws file: " out-path))
+    ((and (not (null lean-proof-path)) (not (null laws-path)) (xao-same-file-p lean-proof-path laws-path))
+     (cat "refusing to overwrite laws file: " lean-proof-path))
+    ((and (not (null out-path)) (not (null lean-proof-path)) (xao-same-file-p out-path lean-proof-path))
+     (cat "--out and --emit-lean-proof must not refer to the same file: " out-path))
+    (t nil)))
+
 ;; Safely write `text` to `out-path` under `xa-try`, returning nil on success or an error message string.
 (def- xao-safe-write-file ((out-path str) (text str)) (!fs !try)
   (let ((wr (xa-try (lambda () (write-file out-path text)))))
@@ -141,7 +193,7 @@
       (cat "cannot write output file: " out-path))))
 
 ;; Driver for --file mode: load laws, parse program, run guarded optimization, emit Lean cert, write output and stats.
-(def xao-run-optimize-file ((opts xao-opts-map)) -> i64 (!io !fs !try)
+(def xao-run-optimize-file ((opts xao-opts-map)) -> i64 (!io !fs !exec !try)
   (let* ((in-path (get opts "file"))
          (laws-path (get opts "laws"))
          (lean-proof-path (get opts "emit-lean-proof"))
@@ -149,7 +201,8 @@
          (lib-dirs (reverse (get opts "lib-dirs")))
          (lib-err (xao-validate-lib-dirs lib-dirs))
          (out-err (or (xao-validate-out-path "--out" out-path)
-                      (xao-validate-out-path "--emit-lean-proof" lean-proof-path))))
+                      (xao-validate-out-path "--emit-lean-proof" lean-proof-path)
+                      (xao-validate-out-aliases out-path lean-proof-path in-path laws-path))))
     (cond
       ((null in-path)
        (xao-err "missing --file <in.aln> (or pass --self-test / --list-builtin-laws / --help)"))
