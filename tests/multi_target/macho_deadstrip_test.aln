@@ -195,6 +195,9 @@
              (cpu (md-u32 bs 4))
              (ftype (md-u32 bs 12))
              (flags (md-u32 bs 24))
+             (seg-sz (md-u32 bs 36))
+             (symtab-off (fx+ (fx+ 32 seg-sz) 24))
+             (symtab-cmd (md-u32 bs symtab-off))
              (text-sz (md-u64 bs 144))
              (text-foff (md-u32 bs 152))
              (text-reloff (md-u32 bs 160))
@@ -203,13 +206,14 @@
              (data-reloff (md-u32 bs 240))
              (data-nrel (md-u32 bs 244))
              (bss-addr (md-u64 bs 296))
-             (sym-off (md-u32 bs 376))
-             (nsyms (md-u32 bs 380)))
+             (sym-off (md-u32 bs (fx+ symtab-off 8)))
+             (nsyms (md-u32 bs (fx+ symtab-off 12))))
         (cond
           ((not (fx= magic 4277009103)) (list nil "bad MH_MAGIC_64" ""))
           ((not (fx= cpu 16777228)) (list nil "bad CPU_TYPE_ARM64" ""))
           ((not (fx= ftype 1)) (list nil "bad MH_OBJECT" ""))
           ((not (fx= flags 8192)) (list nil (cat "flags != 0x2000 (got " (str flags) ")") ""))
+          ((not (fx= symtab-cmd 2)) (list nil (cat "expected LC_SYMTAB (2) at " (str symtab-off)) ""))
           (t
            (let ((sr (md-audit-syms-loop bs sym-off 0 nsyms data-addr bss-addr
                        (map) (map) (map) nil (list 0 0 0 0))))

@@ -2573,18 +2573,35 @@
     ((xa-air-h2l-vs-dom-below-p (car ps) b d idom 100000) (xa-air-h2l-vs-fwd-edge-p (cdr ps) d b idom seen-d))
     (t nil)))
 
+;; Seed `(ml . plain)` at block 0 from certified `wproof-body` twin `shape` facts (`tag5` + `sub:104`, and `w:3:i:K` count),
+;; so folding plain-struct guards never causes H2L to re-emit subtag or bounds traps in the guard-free twin.
+(def- xa-air-h2l-vs-twin-seed (efs ps ml plain)
+  (if (null efs)
+    (cons ml plain)
+    (let* ((ef (car efs))
+           (idx (if (pairp ef) (car ef) -1))
+           (cn (if (pairp ef) (cdr ef) nil))
+           (p (if (and (numberp idx) (fx>= idx 0) (fx< idx (xa-list-len ps))) (nth idx ps) nil))
+           (pn (if (null p) nil (xa-air-v-param-name p)))
+           (as (if (and (stringp pn) (xa-air-wproof-shape-p cn)) (cdr (cdr cn)) nil))
+           (is-p104 (and (pairp as) (xa-air-wproof-atom-mem-p "tag5" as) (xa-air-wproof-atom-mem-p "sub:104" as)))
+           (k (if is-p104 (xa-air-wproof-vec-count as) nil)))
+      (xa-air-h2l-vs-twin-seed (cdr efs) ps
+        (if (null k) ml (xa-air-h2l-vs-set-exact pn "vec" k (xa-air-h2l-vs-raise pn k ml)))
+        (if is-p104 (xa-sb-put pn t plain) plain)))))
+
 ;; Walk the reachable blocks in reverse postorder, starting each from the facts at the end of its immediate dominator
-;; plus its single-predecessor edge facts and its loop-header induction facts (the entry block starts empty). Returns
-;; `(acc obligations ends)`.
-(def xa-air-h2l-vs-walk (rpo blocks idom preds-m subst valtbl data-map cse-ok ends acc deny obl)
+;; plus its single-predecessor edge facts and its loop-header induction facts (entry seeds any certified twin shape).
+;; Returns `(acc obligations ends)`.
+(def xa-air-h2l-vs-walk (rpo blocks idom preds-m subst valtbl data-map cse-ok ends acc deny obl tw-seed)
   (if (null rpo)
     (list acc obl ends)
     (let* ((b (car rpo))
            (d (if (fx= b 0) nil (xa-sb-get-val b idom)))
            (base (if (null d) nil (xa-sb-get-val d ends)))
            (avail0 (if (null base) (map) (nth 0 base)))
-           (ml0 (if (null base) (map) (nth 1 base)))
-           (plain0 (if (null base) (map) (nth 2 base)))
+           (ml0 (cond ((not (null base)) (nth 1 base)) ((and (fx= b 0) (not (null tw-seed))) (car tw-seed)) (t (map))))
+           (plain0 (cond ((not (null base)) (nth 2 base)) ((and (fx= b 0) (not (null tw-seed))) (cdr tw-seed)) (t (map))))
            (ps (if (null base) nil (xa-sb-get-val b preds-m)))
            (single-p (and (pairp ps) (xa-air-h2l-vs-fwd-edge-p ps d b idom nil)))
            (ml1 (if single-p (xa-air-h2l-vs-edge-fact d b blocks subst valtbl (vec-ref acc 2) ml0) ml0))
@@ -2595,19 +2612,19 @@
            (r (xa-air-h2l-vs-insts insts 0 (vec-len insts) subst valtbl blocks data-map cse-ok avail0 (car ir) plain1 (map)
                 acc)))
       (xa-air-h2l-vs-walk (cdr rpo) blocks idom preds-m subst valtbl data-map cse-ok (xa-sb-put b (car r) ends) (cdr r)
-        deny (cdr ir)))))
+        deny (cdr ir) tw-seed))))
 
 ;; Walk until every loop-header induction assumption is discharged: a round whose obligations fail reruns with the
 ;; failing parameters denied, and after 8 rounds induction is switched off altogether. Returns the walk's `acc`.
-(def xa-air-h2l-vs-fix-walk (rpo blocks idom preds-m subst valtbl data-map cse-ok deny round)
+(def xa-air-h2l-vs-fix-walk (rpo blocks idom preds-m subst valtbl data-map cse-ok deny round tw-seed)
   (let* ((w (xa-air-h2l-vs-walk rpo blocks idom preds-m subst valtbl data-map cse-ok (map)
-              (vec (map) (map) (map) (map) (map) (map) (map)) deny nil))
+              (vec (map) (map) (map) (map) (map) (map) (map)) deny nil tw-seed))
          (bad (if (null (nth 1 w)) (map) (xa-air-h2l-bce-obl-fail (nth 1 w) subst valtbl blocks (nth 2 w) (map)))))
     (cond
       ((fx= (map-len bad) 0) (car w))
-      ((fx>= round 8) (xa-air-h2l-vs-fix-walk rpo blocks idom preds-m subst valtbl data-map cse-ok t round))
+      ((fx>= round 8) (xa-air-h2l-vs-fix-walk rpo blocks idom preds-m subst valtbl data-map cse-ok t round tw-seed))
       (t (xa-air-h2l-vs-fix-walk rpo blocks idom preds-m subst valtbl data-map cse-ok
-           (xa-air-h2l-bce-deny-add (map-keys bad) deny) (fx+ round 1))))))
+           (xa-air-h2l-bce-deny-add (map-keys bad) deny) (fx+ round 1) tw-seed)))))
 
 ;; Vector shape facts of a region-free AIR-H function: `(cse . vs)` where `cse` maps each skipped read's result to the
 ;; reused one (merged into the substitution map) and `vs` is the 9-slot H->L state vector
@@ -2619,7 +2636,12 @@
            (cr (xa-air-opt-blks-pri blocks (xa-air-fn-blkidx fn)))
            (preds-m (nth 0 cr))
            (idom (nth 2 cr))
-           (acc (xa-air-h2l-vs-fix-walk (nth 1 cr) blocks idom preds-m subst valtbl data-map (eq cls 'ok) (map) 0))
+           (tw-efs (xa-air-wproof-twin-facts fn))
+           (tw-seed (if (null tw-efs) nil (xa-air-h2l-vs-twin-seed tw-efs (xa-air-fn-params fn) (map) (map))))
+           (vsubst (if (null tw-seed) subst
+                     (xa-air-wproof-param-alias blocks 1 (vec-len blocks)
+                       (xa-air-wproof-l-edges blocks 0 (vec-len blocks) (map)) subst)))
+           (acc (xa-air-h2l-vs-fix-walk (nth 1 cr) blocks idom preds-m vsubst valtbl data-map (eq cls 'ok) (map) 0 tw-seed))
            (cse (vec-ref acc 0)))
       (cons cse (vec cse (vec-ref acc 1) (map) (map) idom (vec-ref acc 3) (map) (map) (vec-ref acc 4)
                   (vec-ref acc 5) (vec-ref acc 6))))))
