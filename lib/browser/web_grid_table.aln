@@ -779,7 +779,7 @@
            (or (not (fx= (ws/sg st "bg" 0) 0)) (fx> (ws/sg st "bw" 0) 0) (fx> (ws/sg st "bl" 0) 0) (fx> (ws/sg st "br" 0) 0)
                (fx> (fx+ (ws/sg st "pl" 0) (ws/sg st "pr" 0)) 0)
                (fx>= (ws/sg st "w" -1) 0) (fx> (ws/sg st "wp" 0) 0) (has-complex-child? kids)
-               (and (ws/tag-in? "|li|div|" tg) (has-elem-child? kids))))))
+               (and (ws/tag-in? "|li|div|ul|ol|nav|section|article|" tg) (has-elem-child? kids))))))
 
   ;; True for an in-flow `inline-block` element eligible to join a horizontal run (never text, widgets or media).
   (def- ib-elem? ((it (pair lh/LegacyNode ws/Sty))) -> bool
