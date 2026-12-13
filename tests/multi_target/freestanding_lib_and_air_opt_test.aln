@@ -976,6 +976,55 @@
       (progn (print (cat "[PASS] AWFY R5 soundness: cast-addr+untag-affine+i32-range+stride-bce+unbox-lh/iv+cold-sink+traps, pp-r2 15-95/15c/18b (" (s/trim (at x2 1)) ")")) 0)
       (progn (print-err (cat "[FAIL] AWFY R5 soundness: x1=" (at x1 1) " x2=" (at x2 1) " hi=" (str (at xhi 0)) " lo=" (str (at xlo 0)) " sb=" (str (at xsb 0)) " u15a=" (at u15a 1) " u15c=" (at u15c1 1) "/" (at u15c2 1) " u18b=" (at u18b 1))) 1))))
 
+;; Verify R4-4B preserves non-tail continuations when a multi-value base case tail-calls a closure (`tailcall.clo`),
+;; and R4-2 `xa-air-r4sd-store-p` fails closed across `call.clo` and `l.memset`.
+(def- run-awfy-r4-redteam-tests ((work str)) -> i64 (!io !fs !fs-ro !exec)
+  (let* ((f-aln (cat work "/r4_rt.aln"))
+         (f-o1 (cat work "/r4_rt_o1"))
+         (f-o2 (cat work "/r4_rt_o2"))
+         (src (cat
+                "(def- mv-clo ((n i64) (cb (fn (i64 i64) (values i64 i64))) (x i64) (y i64)) -> (values i64 i64)\n"
+                "  (if (fx= n 1)\n"
+                "    (cb x y)\n"
+                "    (bind (a b) (mv-clo (fx- n 1) cb x y)\n"
+                "      (values (fx+ a n) (fx* b 2)))))\n"
+                "(def- pair-cb ((x i64) (y i64)) -> (values i64 i64)\n"
+                "  (values (fx+ x y) (fx- x y)))\n"
+                "(bind (a1 b1) (mv-clo 1 pair-cb 10 3)\n"
+                "  (bind (a2 b2) (mv-clo 2 pair-cb 10 3)\n"
+                "    (bind (a3 b3) (mv-clo 3 pair-cb 10 3)\n"
+                "      (bind (a4 b4) (mv-clo 4 pair-cb 10 3)\n"
+                "        (print (cat (str a1) \":\" (str b1) \",\" (str a2) \":\" (str b2) \",\"\n"
+                "                    (str a3) \":\" (str b3) \",\" (str a4) \":\" (str b4)))))))\n"))
+         (_ (write-file f-aln src))
+         (r1 (sh/exec-cmd (list "build/alien" "-O1" "--file" f-aln "--out-elf" f-o1) ""))
+         (r2 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--file" f-aln "--out-elf" f-o2) ""))
+         (x1 (if (fx= (at r1 0) 0) (sh/exec-cmd (list f-o1) "") r1))
+         (x2 (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2) "") r2))
+         (xg (if (fx= (at r2 0) 0) (sh/exec-cmd (list f-o2 "--gc-size" "65536") "") r2))
+         (fn-clo (cat "((air-fn \"f_r42\" ((\"v\" \"val\" ((\"len-is\" 8) (\"kind\" \"i32-vec\"))) (\"idx\" \"i64\" nil) (\"cb\" \"val\" nil)) (\"val\") 3 0 "
+                      "#(#(air-blk 0 \"entry\" ((\"v\" \"val\" ((\"len-is\" 8) (\"kind\" \"i32-vec\"))) (\"idx\" \"i64\" nil) (\"cb\" \"val\" nil)) "
+                      "#(#(air-inst ((\"x\" \"i32\")) \"l.loadx\" ((imm-type \"i32\") (var \"v\") (var \"idx\") (imm-i 4) (imm-i 11)) nil nil nil) "
+                      "#(air-inst ((\"r\" \"val\")) \"call.clo\" ((var \"cb\") (var \"v\")) nil nil nil) "
+                      "#(air-inst nil \"l.storex\" ((imm-type \"i32\") (var \"v\") (var \"idx\") (imm-i 4) (imm-i 11) (var \"x\")) nil nil nil)) "
+                      "#(air-term \"ret\" ((var \"r\")) nil nil) nil)) nil nil nil (\"loop-opt\")))"))
+         (fn-ms (cat "((air-fn \"f_r42_ms\" ((\"v\" \"val\" ((\"len-is\" 8) (\"kind\" \"i32-vec\"))) (\"idx\" \"i64\" nil) (\"p\" \"ptr\" nil)) (\"val\") 3 0 "
+                     "#(#(air-blk 0 \"entry\" ((\"v\" \"val\" ((\"len-is\" 8) (\"kind\" \"i32-vec\"))) (\"idx\" \"i64\" nil) (\"p\" \"ptr\" nil)) "
+                     "#(#(air-inst ((\"x\" \"i32\")) \"l.loadx\" ((imm-type \"i32\") (var \"v\") (var \"idx\") (imm-i 4) (imm-i 11)) nil nil nil) "
+                     "#(air-inst nil \"l.memset\" ((var \"p\") (imm-i 0) (imm-i 32)) nil nil nil) "
+                     "#(air-inst nil \"l.storex\" ((imm-type \"i32\") (var \"v\") (var \"idx\") (imm-i 4) (imm-i 11) (var \"x\")) nil nil nil)) "
+                     "#(air-term \"ret\" ((var \"v\")) nil nil) nil)) nil nil nil (\"loop-opt\")))"))
+         (uc (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r4-simp-select-store-fn" "--args" fn-clo) ""))
+         (um (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-air-opt-r4-simp-select-store-fn" "--args" fn-ms) ""))
+         (want "13:7,15:14,18:28,22:56")
+         (ok (and (fx= (at r1 0) 0) (fx= (at r2 0) 0) (fx= (at x1 0) 0) (fx= (at x2 0) 0) (fx= (at xg 0) 0)
+                  (equal (s/trim (at x1 1)) want) (equal (s/trim (at x2 1)) want) (equal (s/trim (at xg 1)) want)
+                  (fx= (at uc 0) 0) (fx>= (string-find (at uc 1) "\"l.storex\"" 0) 0)
+                  (fx= (at um 0) 0) (fx>= (string-find (at um 1) "\"l.storex\"" 0) 0))))
+    (if ok
+      (progn (print (cat "[PASS] AWFY R4 red-team regressions: tailcall.clo mv-leaf & call.clo/l.memset storex barriers (" want ")")) 0)
+      (progn (print-err (cat "[FAIL] AWFY R4 red-team regressions: x1=" (at x1 1) " x2=" (at x2 1) " xg=" (at xg 1) " uc=" (at uc 1) " um=" (at um 1))) 1))))
+
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((work (sh/mktemp-dir "alien-fs-c3-"))
          (x1 (check-fs-obj "x86-64-linux" "dsp_signal" "examples/wasm_embedded/dsp_signal.aln" (cat work "/dsp_signal_x64.o") 1500))
@@ -998,7 +1047,8 @@
          (raw5 (run-awfy-r3-soundness-tests work))
          (raw6 (run-awfy-r4-soundness-tests work))
          (raw7 (run-awfy-r5-soundness-tests work))
+         (raw8 (run-awfy-r4-redteam-tests work))
          (_ (sh/rm-rf work)))
-    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 raw7))))))))) 0)
+    (if (fx= (fx+ (fx+ (fx+ x1 x2) (fx+ x3 x4)) (fx+ (fx+ (fx+ a1 a2) (fx+ a3 a4)) (fx+ (fx+ rx ra) (fx+ (fx+ rn rc4) (fx+ (fx+ raw rru) (fx+ (fx+ raw2 raw3) (fx+ raw4 (fx+ raw5 (fx+ raw6 (fx+ raw7 raw8)))))))))) 0)
       (progn (print "[OK] freestanding_lib_and_air_opt_test: ALL PASSED") 0)
       1)))
