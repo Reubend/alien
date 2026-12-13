@@ -426,10 +426,24 @@
       (if (and (fx> best 0) (xa-dw-digits name (fx+ best 7))) (substring name 0 best) name)
       (xa-dw-strip-lam name (fx+ d 1) d))))
 
+;; Strip IPA fixnum/PTW twin suffixes (`__fx`, `__fx_<digits>`, `__pwf`) from `name`, leaving other names unchanged.
+(def xa-dw-strip-twin (name)
+  (let* ((n (string-length name))
+         (fx (string-find name "__fx" 0)))
+    (cond
+      ((and (fx> fx 0)
+            (or (fx= (fx+ fx 4) n)
+                (and (fx< (fx+ fx 5) n) (fx= (char-code-at name (fx+ fx 4)) 95)
+                     (xa-dw-digits name (fx+ fx 5)))))
+       (substring name 0 fx))
+      ((and (fx> n 5) (string-eq-at name (fx- n 5) "__pwf"))
+       (substring name 0 (fx- n 5)))
+      (t name))))
+
 ;; Source owner of a user name for line lookup: a lifted lambda's owner (`xa-dw-strip-lam`), then for a trait
-;; specialization (`<fn>__xat_<type>`, `<fn>__xat__chk`) its generic function; a `.lambda` inside a real name stays.
+;; specialization (`<fn>__xat_<type>`, `<fn>__xat__chk`) or IPA twin (`__fx`, `__pwf`) its base function.
 (def xa-dw-line-key (name)
-  (let* ((base (xa-dw-strip-lam name 0 -1))
+  (let* ((base (xa-dw-strip-twin (xa-dw-strip-lam name 0 -1)))
          (x (string-find base "__xat_" 0)))
     (if (fx> x 0) (substring base 0 x) base)))
 

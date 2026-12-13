@@ -2498,7 +2498,7 @@
                  (blks2 (if (fx= (map-len ret-subst) 0)
                           blks1
                           (xa-air-opt-apply-subst-blks blks1 0 (vec-len blks1) ret-subst nil))))
-            (xa-air-opt-rebuild-fn fn blks2)))))))
+            (xa-air-opt-rebuild-fn (if (fx= (map-len ret-subst) 0) fn (xa-dws-h-subst-locals fn ret-subst)) blks2)))))))
 
 ;; Applies AIR-H inlining to every function in a module's function list, preserving list identity when unchanged.
 (def xa-air-opt-h-inline-fns-loop (fns orig cand-map fn-fix-m acc chg)

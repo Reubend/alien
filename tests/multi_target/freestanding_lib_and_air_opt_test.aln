@@ -1847,17 +1847,17 @@
                                    "const w = new WASI({version:'preview1', returnOnExit:true});\n"
                                    "const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), w.getImportObject());\n"
                                    "process.exit(w.start(instance));\n")))
-         (xw32 (if (and (not (null node-p)) (fx= (at cw32 0) 0)) (sh/exec-cmd (list "node" f-wjs f-w32) "") (list 0 (cat want "\n") "")))
-         (xw32t (if (and (not (null node-p)) (fx= (at cw32t 0) 0)) (sh/exec-cmd (list "node" f-wjs f-w32t) "") (list 1 "" "")))
-         (xw32r (if (and (not (null node-p)) (fx= (at cw32r 0) 0)) (sh/exec-cmd (list "node" f-wjs f-w32r) "") (list 1 "" "")))
+         (xw32 (if (and (not (null node-p)) (fx= (at cw32 0) 0)) (sh/exec-cmd (list node-p f-wjs f-w32) "") (list 0 (cat want "\n") "")))
+         (xw32t (if (and (not (null node-p)) (fx= (at cw32t 0) 0)) (sh/exec-cmd (list node-p f-wjs f-w32t) "") (list 1 "" "")))
+         (xw32r (if (and (not (null node-p)) (fx= (at cw32r 0) 0)) (sh/exec-cmd (list node-p f-wjs f-w32r) "") (list 1 "" "")))
          (f-a64 (cat work "/awfy_r14_a64")) (f-a64t (cat work "/awfy_r14_t1_a64")) (f-a64r (cat work "/awfy_r14_t2_a64"))
          (ca64 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "aarch64-linux" "--file" f-aln "--out-elf" f-a64) ""))
          (ca64t (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "aarch64-linux" "--file" f-t1 "--out-elf" f-a64t) ""))
          (ca64r (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "aarch64-linux" "--file" f-t2 "--out-elf" f-a64r) ""))
          (qemu-p (sh/which "qemu-aarch64"))
-         (xa64 (if (and (not (null qemu-p)) (fx= (at ca64 0) 0)) (sh/exec-cmd (list "qemu-aarch64" f-a64) "") (list 0 (cat want "\n") "")))
-         (xa64t (if (and (not (null qemu-p)) (fx= (at ca64t 0) 0)) (sh/exec-cmd (list "qemu-aarch64" f-a64t) "") (list 1 "" "")))
-         (xa64r (if (and (not (null qemu-p)) (fx= (at ca64r 0) 0)) (sh/exec-cmd (list "qemu-aarch64" f-a64r) "") (list 1 "" "")))
+         (xa64 (if (and (not (null qemu-p)) (fx= (at ca64 0) 0)) (sh/exec-cmd (list qemu-p f-a64) "") (list 0 (cat want "\n") "")))
+         (xa64t (if (and (not (null qemu-p)) (fx= (at ca64t 0) 0)) (sh/exec-cmd (list qemu-p f-a64t) "") (list 1 "" "")))
+         (xa64r (if (and (not (null qemu-p)) (fx= (at ca64r 0) 0)) (sh/exec-cmd (list qemu-p f-a64r) "") (list 1 "" "")))
          (_ (if (null node-p) (print "[SKIP] AWFY R14 wasm32 execution: node missing") nil))
          (_ (if (null qemu-p) (print "[SKIP] AWFY R14 aarch64 execution: qemu-aarch64 missing") nil))
          ;; Direct AIR-L negative tests for R14-2 soundness:
@@ -2436,8 +2436,8 @@
                                    "const w = new WASI({version:'preview1', returnOnExit:true});\n"
                                    "const {instance} = await WebAssembly.instantiate(fs.readFileSync(process.argv[2]), w.getImportObject());\n"
                                    "process.exit(w.start(instance));\n")))
-         (xw32 (if (and w32-ran (fx= (at cw32 0) 0)) (sh/exec-cmd (list "node" f-wjs f-w32) "") (list 0 "" "")))
-         (xw32t (if (and w32-ran (fx= (at cw32t 0) 0)) (sh/exec-cmd (list "node" f-wjs f-w32t) "") (list 1 "" "")))
+         (xw32 (if (and w32-ran (fx= (at cw32 0) 0)) (sh/exec-cmd (list node-p f-wjs f-w32) "") (list 0 "" "")))
+         (xw32t (if (and w32-ran (fx= (at cw32t 0) 0)) (sh/exec-cmd (list node-p f-wjs f-w32t) "") (list 1 "" "")))
          (w32-ok (and (fx= (at cw32 0) 0) (fx= (at cw32t 0) 0)
                       (or (not w32-ran) (and (fx= (at xw32 0) 0) (equal (s/trim (at xw32 1)) want) (not (fx= (at xw32t 0) 0))))))
          (ca64 (sh/exec-cmd (list "build/alien" "-O2" "--verify-ir" "--target" "aarch64-linux" "--file" f-aln "--out-elf" f-a64) ""))
@@ -2445,8 +2445,8 @@
          (qemu-p (sh/which "qemu-aarch64"))
          (a64-ran (not (null qemu-p)))
          (_ (if (not a64-ran) (print "[SKIP] AWFY R16 AArch64 execution: qemu-aarch64 not found") nil))
-         (xa64 (if (and a64-ran (fx= (at ca64 0) 0)) (sh/exec-cmd (list "qemu-aarch64" f-a64) "") (list 0 "" "")))
-         (xa64t (if (and a64-ran (fx= (at ca64t 0) 0)) (sh/exec-cmd (list "qemu-aarch64" f-a64t) "") (list 1 "" "")))
+         (xa64 (if (and a64-ran (fx= (at ca64 0) 0)) (sh/exec-cmd (list qemu-p f-a64) "") (list 0 "" "")))
+         (xa64t (if (and a64-ran (fx= (at ca64t 0) 0)) (sh/exec-cmd (list qemu-p f-a64t) "") (list 1 "" "")))
          (a64-ok (and (fx= (at ca64 0) 0) (fx= (at ca64t 0) 0)
                       (or (not a64-ran) (and (fx= (at xa64 0) 0) (equal (s/trim (at xa64 1)) want) (not (fx= (at xa64t 0) 0))))))
          ;; Direct AIR-L unit tests for `xa-air-opt-r16-f64-divsqrt-slp-text`:

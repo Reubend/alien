@@ -598,8 +598,8 @@
         (or (eq op 'b) (eq op 'b-far) (eq op 'br) (eq op 'ret) (eq op 'brk) (eq op 'udf))
         (and (numberp op) (or (fx= op 7) (fx= op 8) (fx= op 21) (fx= op 60) (fx= op 115)))))))
 
-;; Scan one AIR-L block's instructions for `f64` boxing (`l.store f64` + `l.tag 5`) and `i64` fixnum tagging
-;; (`l.shl 3` + `l.fix.word`), recording `boxed-var -> (unboxed-var . type)` in `ubm`.
+;; Scan one AIR-L block's instructions for `f64` boxing (`l.store f64` + `l.tag 5`), `i64` fixnum tagging
+;; (`l.shl 3` + `l.fix.word`), and tagged-fixnum `l.fix.word` aliases, recording `boxed-var -> (var ty primary-p)` in `ubm`.
 (def xa-dws-unbox-scan-insts (insts i n f64p shl3 ubm)
   (if (fx>= i n)
     (vec f64p shl3 ubm)
@@ -620,18 +620,20 @@
               (eq (xa-air-v-op-tag (nth 1 args)) 'imm-i) (fx= (xa-air-v-op-arg1 (nth 1 args)) 5)
               (has f64p (xa-air-v-op-arg1 (nth 0 args))))
          (xa-dws-unbox-scan-insts insts (fx+ i 1) n f64p shl3
-           (put ubm d0 (cons (get f64p (xa-air-v-op-arg1 (nth 0 args))) "f64"))))
+           (put ubm d0 (list (get f64p (xa-air-v-op-arg1 (nth 0 args))) "f64" t))))
         ((and (equal op "l.shl") (stringp d0) (fx= (xa-list-len args) 2)
               (eq (xa-air-v-op-tag (nth 0 args)) 'var)
               (eq (xa-air-v-op-tag (nth 1 args)) 'imm-i) (fx= (xa-air-v-op-arg1 (nth 1 args)) 3))
          (xa-dws-unbox-scan-insts insts (fx+ i 1) n f64p (put shl3 d0 (xa-air-v-op-arg1 (nth 0 args))) ubm))
-        ((and (equal op "l.fix.word") (stringp d0) (pairp args) (eq (xa-air-v-op-tag (car args)) 'var)
-              (has shl3 (xa-air-v-op-arg1 (car args))))
-         (xa-dws-unbox-scan-insts insts (fx+ i 1) n f64p shl3
-           (put ubm d0 (cons (get shl3 (xa-air-v-op-arg1 (car args))) "i64"))))
+        ((and (equal op "l.fix.word") (stringp d0) (pairp args) (eq (xa-air-v-op-tag (car args)) 'var))
+         (let ((srcv (xa-air-v-op-arg1 (car args))))
+           (xa-dws-unbox-scan-insts insts (fx+ i 1) n f64p shl3
+             (if (has shl3 srcv)
+               (put ubm d0 (list (get shl3 srcv) "i64" t))
+               (put ubm d0 (list srcv "val" nil))))))
         (t (xa-dws-unbox-scan-insts insts (fx+ i 1) n f64p shl3 ubm))))))
 
-;; Scan all blocks of AIR-L function `fn` to recover unboxed `f64`/`i64` SSA variables for boxed `val` locals.
+;; Scan all blocks of AIR-L function `fn` to recover unboxed `f64`/`i64` and tagged-fixnum SSA vars for boxed `val` locals.
 (def xa-dws-unbox-scan-blks (blocks b nb f64p shl3 ubm)
   (if (fx>= b nb)
     ubm
@@ -639,10 +641,90 @@
            (r (xa-dws-unbox-scan-insts insts 0 (xa-air-v-ninsts insts) f64p shl3 ubm)))
       (xa-dws-unbox-scan-blks blocks (fx+ b 1) nb (at r 0) (at r 1) (at r 2)))))
 
-;; Build `boxed-vname -> (unboxed-vname . ty)` map for an AIR-L function.
+;; Build `boxed-vname -> (unboxed-vname ty primary-p)` map for an AIR-L function.
 (def xa-dws-unbox-scan (air-l-fn)
   (let ((blocks (xa-air-fn-blocks air-l-fn)))
     (xa-dws-unbox-scan-blks blocks 0 (xa-air-v-nblks blocks) (map) (map) (map))))
+
+;; Remap `"dbg-locals"` entries with pre-DCE `ubm` so dead `l.tag`/`l.fix.word` boxing never drops `-g` local bindings.
+(def xa-dws-airl-remap-locs (locs ubm acc chg)
+  (if (null locs)
+    (cons (reverse acc) chg)
+    (let* ((it (car locs))
+           (v (at it 2))
+           (hit (get ubm v)))
+      (if (and (pairp hit) (stringp (car hit)) (not (equal (car hit) v)))
+        (let* ((u (car hit))
+               (uty (cadr hit))
+               (pri (nth 2 hit))
+               (nit
+                 (cond
+                   (pri (vec (at it 0) (at it 1) u uty v (at it 3)))
+                   ((fx> (vec-len it) 4) it)
+                   (t (vec (at it 0) (at it 1) v (at it 3) u uty)))))
+          (xa-dws-airl-remap-locs (cdr locs) ubm (cons nit acc) (or chg (not (eq nit it)))))
+        (xa-dws-airl-remap-locs (cdr locs) ubm (cons it acc) chg)))))
+
+;; Follow `ret-subst` (`vname -> (var next)`) up to `lim` hops to find the surviving SSA variable name.
+(def xa-dws-h-subst-one (v ret-subst lim)
+  (if (or (fx<= lim 0) (not (stringp v)))
+    v
+    (let ((hit (get ret-subst v)))
+      (if (and (pairp hit) (eq (car hit) 'var) (stringp (cadr hit)) (not (equal (cadr hit) v)))
+        (xa-dws-h-subst-one (cadr hit) ret-subst (fx- lim 1))
+        v))))
+
+;; Remap `"dbg-locals"` SSA names through AIR-H inliner `ret-subst`: `(new-locs . chg-p)`.
+(def xa-dws-h-subst-locs (locs ret-subst acc chg)
+  (if (null locs)
+    (cons (reverse acc) chg)
+    (let* ((it (car locs))
+           (v (at it 2))
+           (nv (xa-dws-h-subst-one v ret-subst 8)))
+      (if (equal nv v)
+        (xa-dws-h-subst-locs (cdr locs) ret-subst (cons it acc) chg)
+        (xa-dws-h-subst-locs (cdr locs) ret-subst (cons (vec (at it 0) (at it 1) nv (at it 3)) acc) t)))))
+
+;; Preserve `-g` `"dbg-locals"` bindings across AIR-H single-block inlining `ret-subst` (O(1) no-op without `-g`).
+(def xa-dws-h-subst-locals (fn ret-subst)
+  (let* ((attrs (xa-air-fn-attrs fn))
+         (dl (if (or (null attrs) (not (mapp ret-subst)) (fx= (map-len ret-subst) 0))
+               nil
+               (xa-air-v-get-attr attrs "dbg-locals"))))
+    (if (or (null dl) (not (pairp (cdr dl))))
+      fn
+      (let ((r (xa-dws-h-subst-locs (cdr dl) ret-subst nil nil)))
+        (if (not (cdr r))
+          fn
+          (xa-air-mk-fn (xa-air-fn-name fn) (xa-air-fn-params fn) (xa-air-fn-rets fn)
+            (xa-air-fn-effects fn) (xa-air-fn-caps fn) (xa-air-fn-blocks fn)
+            (xa-air-fn-valtbl fn) (xa-air-fn-valord fn) (xa-air-fn-blkidx fn)
+            (xa-dws-airl-set-locs attrs (car r) nil)))))))
+
+;; Replace the `"dbg-locals"` attribute in `attrs` with `nlocs`.
+(def xa-dws-airl-set-locs (attrs nlocs acc)
+  (if (null attrs)
+    (reverse acc)
+    (let ((a (car attrs)))
+      (if (and (pairp a) (equal (car a) "dbg-locals"))
+        (xa-dws-airl-set-locs (cdr attrs) nlocs (cons (list "dbg-locals" nlocs) acc))
+        (xa-dws-airl-set-locs (cdr attrs) nlocs (cons a acc))))))
+
+;; Preserve `-g` `"dbg-locals"` bindings across AIR-L DCE by recording unboxed `f64`/`i64` and tagged-fixnum aliases
+;; before dead `l.tag`/`l.fix.word` instructions are removed; O(1) no-op when `-g` is off.
+(def xa-dws-airl-unbox-locals (fn)
+  (let* ((attrs (xa-air-fn-attrs fn))
+         (dl (if (null attrs) nil (xa-air-v-get-attr attrs "dbg-locals"))))
+    (if (or (null dl) (not (pairp (cdr dl))))
+      fn
+      (let* ((ubm (xa-dws-unbox-scan fn))
+             (r (if (fx= (map-len ubm) 0) (cons nil nil) (xa-dws-airl-remap-locs (cdr dl) ubm nil nil))))
+        (if (not (cdr r))
+          fn
+          (xa-air-mk-fn (xa-air-fn-name fn) (xa-air-fn-params fn) (xa-air-fn-rets fn)
+            (xa-air-fn-effects fn) (xa-air-fn-caps fn) (xa-air-fn-blocks fn)
+            (xa-air-fn-valtbl fn) (xa-air-fn-valord fn) (xa-air-fn-blkidx fn)
+            (xa-dws-airl-set-locs attrs (car r) nil)))))))
 
 ;; True when AIR type string `ty` is a supported DWARF base type (`val`, `i64`, `f64`, `b1`).
 (def xa-dws-dwarf-type (ty)
@@ -674,6 +756,18 @@
       xloc
       nil)))
 
+;; Pick primary and fallback `(var . ty)` pair for one `"dbg-locals"` item using `ubm` and any pre-DCE slot 4/5 fallback.
+(def xa-dws-local-cands (it v0 vty0 ubm)
+  (let* ((uh (if (mapp ubm) (get ubm v0) nil))
+         (pri-u (and (pairp uh) (nth 2 uh) (not (equal (car uh) v0))))
+         (fb-u (and (pairp uh) (not (nth 2 uh)) (not (equal (car uh) v0))))
+         (has-s4 (and (fx> (vec-len it) 5) (stringp (at it 4)) (not (equal (at it 4) v0)))))
+    (cond
+      (pri-u (list (car uh) (cadr uh) v0 vty0))
+      (fb-u (list v0 vty0 (car uh) (cadr uh)))
+      (has-s4 (list v0 vty0 (at it 4) (xa-dws-dwarf-type (at it 5))))
+      (t (list v0 vty0 nil nil)))))
+
 ;; Resolve a function's recorded `"dbg-locals"` against RA `loc-map`, `vmap`, and frame `fr`.
 ;; Returns `(resolved-list . vname->idxs-map)` where each resolved entry is `#(idx nm file line vty xloc ssa-var fb)`.
 (def xa-dws-resolve-locals (locs loc-map vmap fr valtbl ubm a64 skip-cs-p skip-raw-p idx acc vm)
@@ -687,25 +781,27 @@
            (v0 (at it 2))
            (vty00 (if (mapp valtbl) (xa-air-v-val-type v0 valtbl) (at it 3)))
            (vty0 (xa-dws-dwarf-type (if (stringp vty00) vty00 (at it 3))))
-           (xloc0 (xa-dws-resolve-one-xloc v0 vty0 loc-map vmap fr a64 skip-cs-p skip-raw-p))
-           (uh (if (mapp ubm) (get ubm v0) nil))
-           (xloc-u (if (and (pairp uh) (not (equal (car uh) v0)))
-                     (xa-dws-resolve-one-xloc (car uh) (cdr uh) loc-map vmap fr a64 skip-cs-p skip-raw-p)
-                     nil)))
+           (cs (xa-dws-local-cands it v0 vty0 ubm))
+           (vp (nth 0 cs))
+           (tp (nth 1 cs))
+           (vf (nth 2 cs))
+           (tf (nth 3 cs))
+           (xp (xa-dws-resolve-one-xloc vp tp loc-map vmap fr a64 skip-cs-p skip-raw-p))
+           (xf (if (stringp vf) (xa-dws-resolve-one-xloc vf tf loc-map vmap fr a64 skip-cs-p skip-raw-p) nil)))
       (cond
-        ((not (null xloc-u))
-         (let* ((has-fb (not (null xloc0)))
+        ((not (null xp))
+         (let* ((has-fb (not (null xf)))
                 (fb-idx (fx+ idx 1))
-                (fb (if has-fb (vec fb-idx nm fi ln vty0 xloc0 v0 nil) nil))
-                (rec (vec idx nm fi ln (cdr uh) xloc-u (car uh) fb))
-                (vm1 (put vm (car uh) (cons idx (get vm (car uh)))))
-                (vm2 (if has-fb (put vm1 v0 (cons fb-idx (get vm1 v0))) vm1)))
+                (fb (if has-fb (vec fb-idx nm fi ln tf xf vf nil) nil))
+                (rec (vec idx nm fi ln tp xp vp fb))
+                (vm1 (put vm vp (cons idx (get vm vp))))
+                (vm2 (if has-fb (put vm1 vf (cons fb-idx (get vm1 vf))) vm1)))
            (xa-dws-resolve-locals (cdr locs) loc-map vmap fr valtbl ubm a64 skip-cs-p skip-raw-p
              (if has-fb (fx+ idx 2) (fx+ idx 1)) (cons rec acc) vm2)))
-        ((not (null xloc0))
-         (let ((rec (vec idx nm fi ln vty0 xloc0 v0 nil)))
+        ((not (null xf))
+         (let ((rec (vec idx nm fi ln tf xf vf nil)))
            (xa-dws-resolve-locals (cdr locs) loc-map vmap fr valtbl ubm a64 skip-cs-p skip-raw-p
-             (fx+ idx 1) (cons rec acc) (put vm v0 (cons idx (get vm v0))))))
+             (fx+ idx 1) (cons rec acc) (put vm vf (cons idx (get vm vf))))))
         (t
          (xa-dws-resolve-locals (cdr locs) loc-map vmap fr valtbl ubm a64 skip-cs-p skip-raw-p idx acc vm))))))
 
@@ -716,20 +812,198 @@
     (let ((v (car dnames)))
       (xa-dws-mark-defs (cdr dnames) vm seq (if (has vm v) (put last-def v seq) last-def)))))
 
-;; Match every instruction in `xs` against `dm`, producing `(matched-list . last-def-map)` in program order.
-(def xa-dws-match-ir (xs dm vm a64 seq acc last-def)
+;; Match every instruction in `xs` against `dm`, producing `(list matched-list last-def-map rem-dm)` in program order.
+(def xa-dws-match-ir-ex (xs dm vm a64 seq acc last-def)
   (if (null xs)
-    (cons (reverse acc) last-def)
+    (list (reverse acc) last-def dm)
     (let ((ins (car xs)))
       (if (if a64 (xa-dws-a64-non-ins-p ins) (or (not (pairp ins)) (eq (car ins) 0)))
-        (xa-dws-match-ir (cdr xs) dm vm a64 (fx+ seq 1) (cons (cons ins nil) acc) last-def)
+        (xa-dws-match-ir-ex (cdr xs) dm vm a64 (fx+ seq 1) (cons (cons ins nil) acc) last-def)
         (let* ((hit (xa-dws-take-eq (get dm ins) ins nil))
                (info (if (null hit) nil (car hit)))
                (dm1 (if (null hit) dm (put dm ins (cdr hit))))
                (ld1 (if (and (pairp info) (pairp (cdr info)) (not (null vm)) (not (xa-dws-nofall-ir-p ins a64)))
                       (xa-dws-mark-defs (cdr info) vm seq last-def)
                       last-def)))
-          (xa-dws-match-ir (cdr xs) dm1 vm a64 (fx+ seq 1) (cons (cons ins info) acc) ld1))))))
+          (xa-dws-match-ir-ex (cdr xs) dm1 vm a64 (fx+ seq 1) (cons (cons ins info) acc) ld1))))))
+
+;; Match every instruction in `xs` against `dm`, producing `(matched-list . last-def-map)` in program order.
+(def xa-dws-match-ir (xs dm vm a64 seq acc last-def)
+  (let ((r (xa-dws-match-ir-ex xs dm vm a64 seq acc last-def)))
+    (cons (nth 0 r) (nth 1 r))))
+
+;; Return destination register key `(kind . reg)` (`'gpr` or `'fpr`) of an AArch64 IR instruction, or nil.
+(def xa-dws-a64-dst-reg (ins)
+  (if (or (not (pairp ins)) (not (pairp (cdr ins))) (not (numberp (nth 1 ins))))
+    nil
+    (let ((op (car ins))
+          (rd (nth 1 ins)))
+      (cond
+        ((or (eq op 'ldur-d) (eq op 'ldr-d) (eq op 'ldr-d-rx) (eq op 'ldr-d-sx)
+             (eq op 'fmov-dd) (eq op 'fmov-dx) (eq op 'fadd-d) (eq op 'fsub-d) (eq op 'fmul-d) (eq op 'fdiv-d)
+             (eq op 'fsqrt-d) (eq op 'fneg-d) (eq op 'fabs-d) (eq op 'fmadd-d) (eq op 'fmsub-d)
+             (eq op 'scvtf-dx) (eq op 'fcsel-d) (eq op 'fcvt-ds))
+         (cons 'fpr rd))
+        ((or (eq op 'add-r) (eq op 'sub-r) (eq op 'and-r) (eq op 'orr-r) (eq op 'eor-r)
+             (eq op 'add-i) (eq op 'sub-i) (eq op 'mov-rr) (eq op 'movz) (eq op 'movn)
+             (eq op 'mul) (eq op 'madd) (eq op 'msub) (eq op 'ubfm) (eq op 'sbfm)
+             (eq op 'ldur-x) (eq op 'ldr-x) (eq op 'ldursw) (eq op 'ldrsw-rx) (eq op 'ldr-rx)
+             (eq op 'add-r-lsl) (eq op 'add-r-lsr) (eq op 'add-r-asr)
+             (eq op 'sub-r-lsl) (eq op 'sub-r-lsr) (eq op 'sub-r-asr)
+             (eq op 'and-r-lsl) (eq op 'and-r-lsr) (eq op 'and-r-asr)
+             (eq op 'orr-r-lsl) (eq op 'orr-r-lsr) (eq op 'orr-r-asr)
+             (eq op 'eor-r-lsl) (eq op 'eor-r-lsr) (eq op 'eor-r-asr))
+         (cons 'gpr rd))
+        (t nil)))))
+
+;; Return destination location key `(kind . loc)` (`'mem`, `'gpr`, or `'xmm`) of an x86-64 IR instruction, or nil.
+(def xa-dws-x64-dst-loc (ins)
+  (if (or (not (pairp ins)) (not (numberp (car ins))) (not (pairp (cdr ins))))
+    nil
+    (let ((op (car ins))
+          (a1 (nth 1 ins)))
+      (cond
+        ((and (or (fx= op 3) (fx= op 96) (fx= op 115) (fx= op 136) (fx= op 142))
+              (numberp a1) (fx= a1 5) (pairp (cddr ins)) (numberp (nth 2 ins)))
+         (cons 'mem (nth 2 ins)))
+        ((and (fx= op 76) (pairp (cddr ins)) (numberp (nth 2 ins)))
+         (cons 'gpr (nth 2 ins)))
+        ((not (numberp a1)) nil)
+        ((or (fx= op 79) (fx= op 86) (fx= op 87) (fx= op 88) (fx= op 89) (fx= op 90)
+             (fx= op 92) (fx= op 94) (fx= op 95) (fx= op 114) (fx= op 116) (fx= op 117)
+             (fx= op 118) (fx= op 119) (fx= op 152) (fx= op 161) (fx= op 168)
+             (fx= op 184) (fx= op 185) (fx= op 215))
+         (cons 'xmm a1))
+        ((or (fx= op 1) (fx= op 2) (fx= op 4) (fx= op 11) (fx= op 12) (fx= op 14) (fx= op 15) (fx= op 16)
+             (fx= op 23) (fx= op 24) (fx= op 25) (fx= op 26) (fx= op 27) (fx= op 31) (fx= op 32) (fx= op 33)
+             (fx= op 34) (fx= op 35) (fx= op 36) (fx= op 37) (fx= op 38) (fx= op 56) (fx= op 61) (fx= op 62)
+             (fx= op 77) (fx= op 80) (fx= op 93) (fx= op 120) (fx= op 135) (fx= op 141) (fx= op 145) (fx= op 148))
+         (cons 'gpr a1))
+        (t nil)))))
+
+;; Return target-appropriate destination location key for `ins` (`a64` selects AArch64 vs x86-64).
+(def xa-dws-dst-key (ins a64)
+  (if a64 (xa-dws-a64-dst-reg ins) (xa-dws-x64-dst-loc ins)))
+
+;; Build `vname -> xloc` map from resolved local records `rlocs` (including slot-7 fallbacks) so fused-def recovery
+;; only matches instructions writing a variable's actual resolved home (`(mem . off)` / `(gpr . r)` / `(fpr|xmm . r)`).
+(def xa-dws-vloc-map (rlocs m)
+  (if (null rlocs)
+    m
+    (let* ((rec (car rlocs))
+           (m1 (put m (at rec 6) (at rec 5)))
+           (fb (if (fx> (vec-len rec) 7) (at rec 7) nil))
+           (m2 (if (vecp fb) (put m1 (at fb 6) (at fb 5)) m1)))
+      (xa-dws-vloc-map (cdr rlocs) m2))))
+
+;; Collect missing `(src . vname)` pairs from `dnames` (in `vm`, absent from `last-def`, matching `rk`) onto `acc`.
+(def xa-dws-a64-miss-dnames (dnames src vm last-def vloc-m rk acc)
+  (if (null dnames)
+    acc
+    (let ((v (car dnames)))
+      (xa-dws-a64-miss-dnames (cdr dnames) src vm last-def vloc-m rk
+        (if (and (has vm v) (not (has last-def v))
+                 (or (null vloc-m) (equal (get vloc-m v) rk)))
+          (cons (cons src v) acc)
+          acc)))))
+
+;; Collect missing `(src . vname)` entries from remaining unmatched `dm` bucket `es` onto `acc`.
+(def xa-dws-a64-rem-bucket (es vm last-def vloc-m rk acc)
+  (if (null es)
+    acc
+    (let* ((info (cdr (car es)))
+           (src (if (pairp info) (car info) nil))
+           (ms (if (and (pairp info) (pairp (cdr info)))
+                 (xa-dws-a64-miss-dnames (cdr info) src vm last-def vloc-m rk nil)
+                 nil)))
+      (xa-dws-a64-rem-bucket (cdr es) vm last-def vloc-m rk (append ms acc)))))
+
+;; Index remaining unmatched defining instructions in `rem-dm` by destination key `(kind . loc)`.
+(def xa-dws-a64-rem-by-reg (ks rem-dm vm last-def vloc-m a64 m)
+  (if (null ks)
+    m
+    (let* ((ins (car ks))
+           (es (get rem-dm ins))
+           (rk (if (pairp es) (xa-dws-dst-key ins a64) nil)))
+      (if (not (null rk))
+        (let ((ms (xa-dws-a64-rem-bucket es vm last-def vloc-m rk nil)))
+          (xa-dws-a64-rem-by-reg (cdr ks) rem-dm vm last-def vloc-m a64
+            (if (null ms) m (put m rk (append ms (get m rk))))))
+        (xa-dws-a64-rem-by-reg (cdr ks) rem-dm vm last-def vloc-m a64 m)))))
+
+;; Collect variable names from `(src . vname)` list `ms` whose `src` falls in same file and `[lo-ln, hi-ln]` inclusive.
+(def xa-dws-a64-pick-in-span (ms cur-src next-src acc)
+  (if (or (null ms) (null cur-src) (null next-src))
+    acc
+    (let* ((it (car ms))
+           (s (car it))
+           (cf (xa-dws-src-file cur-src))
+           (nf (xa-dws-src-file next-src))
+           (cl (xa-dws-src-line cur-src))
+           (nl (xa-dws-src-line next-src))
+           (ok (and (not (null s)) (fx= cf nf) (fx= (xa-dws-src-file s) cf)
+                    (fx<= cl nl) (fx>= (xa-dws-src-line s) cl) (fx<= (xa-dws-src-line s) nl))))
+      (xa-dws-a64-pick-in-span (cdr ms) cur-src next-src (if ok (cons (cdr it) acc) acc)))))
+
+;; Pick a unique matching variable from `(src . vname)` candidates `ms` using surrounding source locations `cur-src`
+;; and `next-src`, preferring an exact file+line match, else a unique candidate within `[cur-line, next-line]`.
+(def xa-dws-a64-pick-miss (ms cur-src next-src)
+  (cond
+    ((null ms) nil)
+    ((null (cdr ms)) (cdr (car ms)))
+    (t
+     (let ((h1 (xa-dws-a64-pick-by-src ms cur-src nil)))
+       (if (and (pairp h1) (null (cdr h1)))
+         (car h1)
+         (let ((h2 (xa-dws-a64-pick-by-src ms next-src nil)))
+           (if (and (pairp h2) (null (cdr h2)))
+             (car h2)
+             (let ((h3 (xa-dws-a64-pick-in-span ms cur-src next-src nil)))
+               (if (and (pairp h3) (null (cdr h3))) (car h3) nil)))))))))
+
+;; Collect variable names from `(src . vname)` list `ms` whose `src` matches `want` (same file and line).
+(def xa-dws-a64-pick-by-src (ms want acc)
+  (if (or (null ms) (null want))
+    acc
+    (let* ((it (car ms))
+           (s (car it))
+           (ok (and (not (null s))
+                    (fx= (xa-dws-src-file s) (xa-dws-src-file want))
+                    (fx= (xa-dws-src-line s) (xa-dws-src-line want)))))
+      (xa-dws-a64-pick-by-src (cdr ms) want (if ok (cons (cdr it) acc) acc)))))
+
+;; Nearest non-nil statement `src` within the next `k` matched pairs.
+(def xa-dws-a64-next-src (pairs k)
+  (cond
+    ((or (null pairs) (fx<= k 0)) nil)
+    ((and (pairp (cdr (car pairs))) (not (null (car (cdr (car pairs)))))) (car (cdr (car pairs))))
+    (t (xa-dws-a64-next-src (cdr pairs) (fx- k 1)))))
+
+;; Walk matched `(ins . info)` pairs to recover `last-def` entries for peephole-rewritten/fused defining ops.
+(def xa-dws-a64-fused-walk (pairs by-reg cur-src seq a64 last-def)
+  (if (null pairs)
+    last-def
+    (let* ((p (car pairs))
+           (ins (car p))
+           (info (cdr p))
+           (cur1 (if (and (pairp info) (not (null (car info)))) (car info) cur-src))
+           (rk (if (null info) (xa-dws-dst-key ins a64) nil))
+           (ms (if (null rk) nil (get by-reg rk)))
+           (v (if (null ms) nil (xa-dws-a64-pick-miss ms cur1 (xa-dws-a64-next-src (cdr pairs) 4))))
+           (ld1 (if (stringp v) (put last-def v seq) last-def)))
+      (xa-dws-a64-fused-walk (cdr pairs) by-reg cur1 (fx+ seq 1) a64 ld1))))
+
+;; Recover `last-def` positions for locals whose defining instruction was copy-forwarded or fused by peephole.
+(def xa-dws-recover-fused (pairs rem-dm vm last-def rlocs a64)
+  (if (or (null vm) (not (mapp rem-dm)) (fx= (map-len rem-dm) 0))
+    last-def
+    (let* ((vloc-m (if (null rlocs) nil (xa-dws-vloc-map rlocs (map))))
+           (by-reg (xa-dws-a64-rem-by-reg (map-keys rem-dm) rem-dm vm last-def vloc-m a64 (map))))
+      (if (fx= (map-len by-reg) 0) last-def (xa-dws-a64-fused-walk pairs by-reg nil 0 a64 last-def)))))
+
+;; Recover `last-def` positions for AArch64 locals whose defining instruction was copy-forwarded or fused by peephole.
+(def xa-dws-a64-recover-fused (pairs rem-dm vm last-def)
+  (xa-dws-recover-fused pairs rem-dm vm last-def nil t))
 
 ;; Build `seq -> (list of var-idxs)` map from `last-def` (`vname -> seq`) and `vm` (`vname -> idxs`).
 (def xa-dws-seq-vars (vnames vm last-def m)
@@ -798,10 +1072,11 @@
                    (xa-dws-resolve-locals (cdr lattr) loc-map vmap fr (xa-air-fn-valtbl air-l-fn) ubm nil skip-cs-p skip-raw-p 0 nil (map))))
              (rlocs (car lr))
              (vm (cdr lr))
-             (mr (xa-dws-match-ir (cdr ir) dm vm nil 0 nil (map)))
-             (sv-m (if (null vm) nil (xa-dws-seq-vars (map-keys vm) vm (cdr mr) (map))))
+             (mr (xa-dws-match-ir-ex (cdr ir) dm vm nil 0 nil (map)))
+             (ld (xa-dws-recover-fused (nth 0 mr) (nth 2 mr) vm (nth 1 mr) rlocs nil))
+             (sv-m (if (null vm) nil (xa-dws-seq-vars (map-keys vm) vm ld (map))))
              (inl0 (if (fx> (vec-len d) 3) (at d 3) (vec 1 (map) (map))))
-             (er (xa-dws-emit-labels (car mr) fl nil 0 0 sv-m inl0 nil nil nil))
+             (er (xa-dws-emit-labels (nth 0 mr) fl nil 0 0 sv-m inl0 nil nil nil))
              (flm0 (if (fx> (vec-len d) 4) (at d 4) (map)))
              (flm1 (if (null rlocs) flm0 (put flm0 fl rlocs)))
              (cmod1 (xa-cmod-upd cmod :dbg (vec (at d 0) (at d 1) nil (cdr er) flm1))))
@@ -821,10 +1096,11 @@
                    (xa-dws-resolve-locals (cdr lattr) loc-map vmap fr (xa-air-fn-valtbl air-l-fn) ubm t skip-cs-p skip-raw-p 0 nil (map))))
              (rlocs (car lr))
              (vm (cdr lr))
-             (mr (xa-dws-match-ir (cdr ir) dm vm t 0 nil (map)))
-             (sv-m (if (null vm) nil (xa-dws-seq-vars (map-keys vm) vm (cdr mr) (map))))
+             (mr (xa-dws-match-ir-ex (cdr ir) dm vm t 0 nil (map)))
+             (ld (xa-dws-recover-fused (nth 0 mr) (nth 2 mr) vm (nth 1 mr) rlocs t))
+             (sv-m (if (null vm) nil (xa-dws-seq-vars (map-keys vm) vm ld (map))))
              (inl0 (if (fx> (vec-len d) 3) (at d 3) (vec 1 (map) (map))))
-             (er (xa-dws-emit-labels (car mr) fl nil 0 0 sv-m inl0 t nil nil))
+             (er (xa-dws-emit-labels (nth 0 mr) fl nil 0 0 sv-m inl0 t nil nil))
              (flm0 (if (fx> (vec-len d) 4) (at d 4) (map)))
              (flm1 (if (null rlocs) flm0 (put flm0 fl rlocs)))
              (cmod1 (xa-cmod-upd cmod :dbg (vec (at d 0) (at d 1) nil (cdr er) flm1))))
@@ -849,13 +1125,27 @@
     (xa-dws-ir-marked-p (cdr insts))
     (and (pairp insts) (pairp (cdr insts)) (xa-dws-dbg-label-p (cadr insts)))))
 
+;; True when the first non-`xdbg_*` item in `xs` is label `(0 lbl)`.
+(def xa-dws-next-is-lbl-p (xs lbl)
+  (cond
+    ((null xs) nil)
+    ((xa-dws-dbg-label-p (car xs)) (xa-dws-next-is-lbl-p (cdr xs) lbl))
+    (t (and (pairp (car xs)) (eq (car (car xs)) 0) (pairp (cdr (car xs))) (equal (cadr (car xs)) lbl)))))
+
+;; True when `ins` is a fallthrough jump `(7|8 L)` targeting the immediately following label `(0 L)`,
+;; which `xa-peephole` / `xa-peephole-o2` elides so `-g` labels must anchor to the post-label instruction instead.
+(def xa-dws-fall-jmp-p (ins rest)
+  (and (pairp ins) (or (eq (car ins) 7) (eq (car ins) 8))
+       (pairp (cdr ins)) (xa-dws-next-is-lbl-p rest (cadr ins))))
+
 ;; Remove the statement labels of `xs`: `(stripped . anchors)`, anchors mapping instruction content to the
 ;; `(object . labels)` entries (program order) of the instructions they preceded.
 (def xa-dws-split (xs pend acc m)
   (cond
     ((null xs) (cons (reverse acc) m))
     ((xa-dws-dbg-label-p (car xs)) (xa-dws-split (cdr xs) (cons (car xs) pend) acc m))
-    ((or (null pend) (not (pairp (car xs))) (eq (car (car xs)) 0)) (xa-dws-split (cdr xs) pend (cons (car xs) acc) m))
+    ((or (null pend) (not (pairp (car xs))) (eq (car (car xs)) 0) (xa-dws-fall-jmp-p (car xs) (cdr xs)))
+     (xa-dws-split (cdr xs) pend (cons (car xs) acc) m))
     (t
      (let ((ins (car xs)))
        (xa-dws-split (cdr xs) nil (cons ins acc) (put m ins (append (get m ins) (list (cons ins (reverse pend))))))))))

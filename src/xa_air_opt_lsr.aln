@@ -242,7 +242,7 @@
              (mp (xa-air-opt-r4-m4b-pre-loop fns0 nil))
              (so (xa-air-ptw-post-fns-data (xa-air-ptw-mod-pass-safe sp md) md))
              (m0 (xa-air-ipa-svnm-promote-x64 (xa-air-opt-l-inline-ro-loop-fns (xa-air-ipa-len-range-l-mod (xa-air-ptw-mod-pass-safe mp md) md))))
-             (mo (xa-air-opt-r2-post-mod (xa-air-opt-l-inline-straight-mod (xa-air-opt-r4-m4b-post-loop m0 (xa-air-pwf-ro-fns m0 (map)) nil)))))
+             (mo (xa-air-opt-r2-post-mod-data (xa-air-opt-l-inline-straight-mod (xa-air-opt-r4-m4b-post-loop m0 (xa-air-pwf-ro-fns m0 (map)) nil)) md)))
         (list (xa-air-print-mod (xa-air-mk-mod nm md sp at))
               (xa-air-print-mod (xa-air-mk-mod nm md mp at))
               (xa-air-print-mod (xa-air-mk-mod nm md so at))
@@ -335,3 +335,102 @@
 (def xa-air-opt-no-sb2-mod (lmod)
   (xa-air-mk-mod (xa-air-mod-name lmod) (xa-air-mod-data lmod)
     (xa-air-opt-no-sb2-fns (xa-air-mod-funcs lmod) nil) (xa-air-mod-attrs lmod)))
+
+;; True when any block in `blks[b..nb)` carries the `"loop-header"` attribute (shared R3/R5 fast guard).
+(def xa-air-r5-has-lh-p ((blks vec) (b i64) (nb i64)) -> bool
+  (cond
+    ((fx>= b nb) nil)
+    ((xa-air-v-has-attr-p (xa-air-blk-attrs (vec-ref blks b)) "loop-header") t)
+    (t (xa-air-r5-has-lh-p blks (fx+ b 1) nb))))
+
+;; Allocation-free tail-recursive check whether operand list `ops` references SSA variable `pnm`.
+(def xa-air-r5ub-ops-has-var (ops pnm) -> bool
+  (if (null ops) nil
+    (let* ((a (car ops)) (tg (xa-air-v-op-tag a)))
+      (cond
+        ((and (eq tg 'var) (equal (xa-air-v-op-arg1 a) pnm)) t)
+        ((eq tg 'blk-ref) (xa-air-r5ub-ops-has-var (xa-append-fast (xa-air-v-op-arg2 a) (cdr ops)) pnm))
+        ((eq tg 'sw-arm) (xa-air-r5ub-ops-has-var (cons (nth 2 a) (cdr ops)) pnm))
+        (t (xa-air-r5ub-ops-has-var (cdr ops) pnm))))))
+
+;; True when `iv[i..n)` contains an `(l.load (type i64) _ (i 3))` vector-length load.
+(def- xa-air-r5-iv-has-lenload-p ((iv vec) (i i64) (n i64)) -> bool
+  (if (fx>= i n) nil
+    (let* ((ins (vec-ref iv i)) (as (xa-air-inst-args ins)))
+      (if (and (equal (str (xa-air-inst-op ins)) "l.load") (fx= (xa-list-len as) 3)
+               (eq (xa-air-v-op-tag (nth 0 as)) 'imm-type) (equal (str (xa-air-v-op-arg1 (nth 0 as))) "i64")
+               (eq (xa-air-v-op-tag (nth 2 as)) 'imm-i) (equal (xa-air-v-op-arg1 (nth 2 as)) 3))
+        t
+        (xa-air-r5-iv-has-lenload-p iv (fx+ i 1) n)))))
+
+;; True when any block in `blks[b..nb)` contains an `(l.load (type i64) _ (i 3))` vector-length load.
+(def xa-air-r5-has-lenload-p ((blks vec) (b i64) (nb i64)) -> bool
+  (if (fx>= b nb) nil
+    (let ((iv (xa-air-blk-insts (vec-ref blks b))))
+      (if (xa-air-r5-iv-has-lenload-p iv 0 (vec-len iv)) t
+        (xa-air-r5-has-lenload-p blks (fx+ b 1) nb)))))
+
+;; Single-pass opcode bitmask scan for `xa-air-opt-r5-post-fn` fast-path guards (zero map allocations).
+;; Bits: 1=loop-header, 2=l.load i64 3, 4=l.sar, 8=l.shl, 16=l.ult, 32=l.ge -2^31, 64=trunc/sext/loadx/storex, 128=cold.
+(def- xa-air-r5-scan-iv ((iv vec) (i i64) (n i64) (fl i64)) -> i64
+  (if (or (fx>= i n) (fx= (fxand fl 126) 126)) fl
+    (let* ((ins (vec-ref iv i)) (op (str (xa-air-inst-op ins))) (as (xa-air-inst-args ins))
+           (f1 (cond
+                 ((equal op "l.sar") (fxor fl 4))
+                 ((equal op "l.shl") (fxor fl 8))
+                 ((equal op "l.ult") (fxor fl 16))
+                 ((or (equal op "l.trunc") (equal op "l.sext") (equal op "l.loadx") (equal op "l.storex")) (fxor fl 64))
+                 ((and (equal op "l.load") (fx= (xa-list-len as) 3)
+                       (eq (xa-air-v-op-tag (nth 0 as)) 'imm-type) (equal (str (xa-air-v-op-arg1 (nth 0 as))) "i64")
+                       (eq (xa-air-v-op-tag (nth 2 as)) 'imm-i) (equal (xa-air-v-op-arg1 (nth 2 as)) 3))
+                  (fxor fl 2))
+                 ((and (equal op "l.ge") (fx= (xa-list-len as) 2)
+                       (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i) (equal (xa-air-v-op-arg1 (nth 1 as)) -2147483648))
+                  (fxor fl 32))
+                 (t fl))))
+      (xa-air-r5-scan-iv iv (fx+ i 1) n f1))))
+
+;; Accumulate `xa-air-r5-scan-iv` bits plus `"loop-header"` (1) and `"cold"` (128) across `blks[b..nb)`.
+(def xa-air-r5-scan-flags ((blks vec) (b i64) (nb i64) (fl i64)) -> i64
+  (if (or (fx>= b nb) (fx= fl 255)) fl
+    (let* ((blk (vec-ref blks b)) (at (xa-air-blk-attrs blk)) (iv (xa-air-blk-insts blk))
+           (f1 (if (xa-air-v-has-attr-p at "loop-header") (fxor fl 1) fl))
+           (f2 (if (xa-air-v-has-attr-p at "cold") (fxor f1 128) f1)))
+      (xa-air-r5-scan-flags blks (fx+ b 1) nb (xa-air-r5-scan-iv iv 0 (vec-len iv) f2)))))
+
+;; Checks `iv[i..n)` for redundant-BCE collapse: `'slow` requires read-only pure non-trapping non-`l.ult` non-SIMD ops; `'fast` forbids `v.*` ops.
+(def- xa-air-r3db-iv-ok-p ((iv vec) (i i64) (n i64) mode) -> bool
+  (if (fx>= i n) t (let* ((ins (vec-ref iv i)) (op (str (xa-air-inst-op ins))))
+    (cond ((and (fx>= (len op) 2) (equal (substring op 0 2) "v.")) nil) ((eq mode 'fast) (xa-air-r3db-iv-ok-p iv (fx+ i 1) n mode))
+          (t (let ((info (xa-air-op-info op))) (if (or (null info) (xa-air-v-any-call-op-p op) (equal op "l.ult") (not (fx= (fxand (nth 4 info) 510) 0)) (not (fx= (fxand (nth 5 info) 2031) 0))) nil (xa-air-r3db-iv-ok-p iv (fx+ i 1) n mode))))))))
+;; Pushes target block indices from terminator operand list `as` onto `wl`.
+(def- xa-air-r3db-targs (as bi wl)
+  (cond ((null as) wl) ((and (pairp (car as)) (eq (car (car as)) 'blk-ref)) (let ((ti (get bi (nth 1 (car as))))) (xa-air-r3db-targs (cdr as) bi (if (null ti) wl (cons ti wl)))))
+        ((and (pairp (car as)) (eq (car (car as)) 'sw-arm)) (xa-air-r3db-targs (cons (nth 2 (car as)) (cdr as)) bi wl)) (t (xa-air-r3db-targs (cdr as) bi wl))))
+;; Verifies every block reachable from `wl` satisfies `mode` (`'slow` forbids traps/calls/side-effects/`l.ult`/SIMD; `'fast` forbids SIMD).
+(def- xa-air-r3db-reach-ok-p (wl seen (blocks vec) bi mode) -> bool
+  (cond ((null wl) t) ((has seen (car wl)) (xa-air-r3db-reach-ok-p (cdr wl) seen blocks bi mode))
+        (t (let* ((b (car wl)) (blk (vec-ref blocks b)) (iv (xa-air-blk-insts blk)) (tm (xa-air-blk-term blk)) (top (if (null tm) "" (str (xa-air-term-op tm)))))
+             (cond ((not (xa-air-r3db-iv-ok-p iv 0 (vec-len iv) mode)) nil)
+                   ((or (equal top "jump") (equal top "br") (equal top "switch")) (xa-air-r3db-reach-ok-p (xa-air-r3db-targs (xa-air-term-args tm) bi (cdr wl)) (put seen b t) blocks bi mode))
+                   ((or (equal top "ret") (equal top "tailcall") (equal top "tailcall.u") (and (eq mode 'fast) (or (equal top "trap") (equal top "unreachable")))) (xa-air-r3db-reach-ok-p (cdr wl) (put seen b t) blocks bi mode)) (t nil))))))
+;; Collapses redundant BCE-versioning dispatches whose slow fallback loop is already trap-free and `l.ult`-free.
+(def- xa-air-r3db-scan ((blocks vec) (d i64) (nb i64) bi acc chg)
+  (if (fx>= d nb) (cons (if chg (xa-air-list-to-vec (reverse acc)) blocks) chg)
+    (let* ((blk (vec-ref blocks d)) (tm (xa-air-blk-term blk)) (tas (if (null tm) nil (xa-air-term-args tm)))
+           (r1 (if (and (not (null tm)) (equal (str (xa-air-term-op tm)) "br") (fx= (xa-list-len tas) 3) (null (xa-air-term-attrs tm))) (nth 1 tas) nil))
+           (r2 (if (null r1) nil (nth 2 tas))) (si (if (and (pairp r1) (eq (car r1) 'blk-ref)) (get bi (nth 1 r1)) nil)) (ti (if (and (pairp r2) (eq (car r2) 'blk-ref) (null (nth 2 r2))) (get bi (nth 1 r2)) nil))
+           (tb (if (and (not (null si)) (not (null ti)) (not (fx= ti d)) (not (fx= si d)) (not (fx= ti si))) (vec-ref blocks ti) nil))
+           (ttm (if (and (not (null tb)) (null (xa-air-blk-params tb)) (not (xa-air-v-has-attr-p (xa-air-blk-attrs tb) "lv-wdisp")) (xa-air-r3db-iv-ok-p (xa-air-blk-insts tb) 0 (vec-len (xa-air-blk-insts tb)) 'slow)) (xa-air-blk-term tb) nil))
+           (ttas (if (and (not (null ttm)) (equal (str (xa-air-term-op ttm)) "br") (fx= (xa-list-len (xa-air-term-args ttm)) 3) (null (xa-air-term-attrs ttm))) (xa-air-term-args ttm) nil))
+           (fr (if (null ttas) nil (nth 1 ttas))) (sr2 (if (null ttas) nil (nth 2 ttas)))
+           (fi (if (and (pairp fr) (eq (car fr) 'blk-ref) (pairp sr2) (eq (car sr2) 'blk-ref) (equal (nth 1 sr2) (nth 1 r1)) (equal (nth 2 sr2) (nth 2 r1)) (equal (nth 2 fr) (nth 2 r1))) (get bi (nth 1 fr)) nil))
+           (fb (if (and (not (null fi)) (not (fx= fi si)) (not (fx= fi ti)) (not (fx= fi d))) (vec-ref blocks fi) nil))
+           (hit (and (not (null fb)) (xa-air-v-has-attr-p (xa-air-blk-attrs fb) "lv-bce-fh") (not (xa-air-v-has-attr-p (xa-air-blk-attrs fb) "lv-wfh")) (xa-air-r3db-reach-ok-p (list si) (map) blocks bi 'slow) (xa-air-r3db-reach-ok-p (list fi) (map) blocks bi 'fast)))
+           (nbk (if hit (xa-air-mk-blk d (xa-air-blk-name blk) (xa-air-blk-params blk) (xa-air-blk-insts blk) (xa-air-mk-term "jump" (list r1) (xa-air-term-src tm) nil) (xa-air-blk-attrs blk)) blk)))
+      (xa-air-r3db-scan blocks (fx+ d 1) nb bi (cons nbk acc) (or chg hit)))))
+;; Public entry: drop duplicate BCE-free loop clones left behind when post-IPA dominator propagation clears the fallback loop.
+(def xa-air-opt-r3-drop-dup-bce-fn (fn)
+  (let* ((blocks (xa-air-fn-blocks fn)) (nb (if (vecp blocks) (vec-len blocks) 0)))
+    (if (or (not (xa-air-opt-loop-enabled-p fn)) (fx< nb 4) (xa-air-opt-has-handler-p blocks 0 nb)) fn
+      (let ((r (xa-air-r3db-scan blocks 0 nb (xa-air-fn-blkidx fn) nil nil))) (if (not (cdr r)) fn (let ((out (xa-air-opt-l-fn-core (xa-air-opt-rebuild-fn fn (car r))))) (if (xa-air-opt-loop-fn-ok-p out) out fn)))))))

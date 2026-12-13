@@ -57,7 +57,7 @@
     "  (if (fx< i n)\n"
     "    (hp (fx+ i 1) n a b c d e (fx+ acc (fx+ (fx* a i) (fx+ (fx* b 3) (fx+ (fx* c d) (fx* e 7))))))\n"
     "    acc))\n"
-    "(print (sumsq 0 2000000 3 4 0))\n"
+    "(print (fx+ (sumsq 0 2000000 3 4 0) (sumsq 0 0 10 20 0)))\n"
     "(print (outer 0 300 700 5 0))\n"
     "(print (divloop 0 100000 0 0))\n"
     "(print (divloop 0 100000 7 0))\n"
@@ -90,18 +90,33 @@
       (let ((j (string-find air "\n  (func " (fx+ i 1))))
         (sub air i (if (fx< j 0) (len air) j))))))
 
-;; Checks the emitted AIR-L: sumsq's entry loop has a licm_pre preheader holding the hoisted `(fx+ a b)` arithmetic.
+;; Extracts the text of block `name` inside function text `ft`, or "".
+(def- blk-text ((ft str) (name str)) -> str
+  (let ((i (string-find ft (cat "(block " name) 0)))
+    (if (fx< i 0)
+      ""
+      (let ((j (string-find ft "\n    (block " (fx+ i 1))))
+        (sub ft i (if (fx< j 0) (len ft) j))))))
+
+;; Checks the emitted AIR-L: sumsq's entry loop gets a licm_pre preheader, `(l.sar` is hoisted into a preheader block
+;; (`licm_pre*` or `entry_lvd*`) and never appears inside any loop body block (`entry`, `thn_0`, `entry_lu*`).
 (def- check-ir ((alien str) (src str) (work str)) -> i64 (!io !fs !exec)
   (let* ((out (join-path work "corpus.airl"))
          (r (sh/exec-cmd (list alien "-O2" "--emit-air-l" "--file" src "--out" out) "")))
     (if (not (fx= (at r 0) 0))
       (report nil "emit-air-l" (cat (at r 1) (at r 2)))
       (let* ((ft (func-text (read-file out) "sumsq"))
-             (pre (string-find ft "(block licm_pre" 0))
-             (ent (string-find ft "(block entry" 0))
-             (sar (string-find ft "(l.sar" 0)))
-        (report (and (fx>= pre 0) (fx> ent pre) (fx> sar pre) (fx< sar ent))
-                "ir: sumsq invariant (a+b)>>3 hoisted into licm_pre" (s/trunc ft 600 "..."))))))
+             (pre (blk-text ft "licm_pre"))
+             (lvd (blk-text ft "entry_lvd0"))
+             (ent (blk-text ft "entry "))
+             (thn (blk-text ft "thn_0"))
+             (lu0 (blk-text ft "entry_lu0"))
+             (in-pre (or (fx>= (string-find pre "(l.sar" 0) 0) (fx>= (string-find lvd "(l.sar" 0) 0)))
+             (in-loop (or (fx>= (string-find ent "(l.sar" 0) 0)
+                          (fx>= (string-find thn "(l.sar" 0) 0)
+                          (fx>= (string-find lu0 "(l.sar" 0) 0))))
+        (report (and (fx> (len pre) 0) (fx> (len ent) 0) in-pre (not in-loop))
+                "ir: sumsq invariant (a+b)>>3 hoisted into preheader" (s/trunc ft 600 "..."))))))
 
 ;; Compiles the corpus for one mode and returns its stdout lines, or a string error.
 (def- run-mode ((comp str) (backend str) (o2 bool) (gc bool) (qemu (? str)) (src str) (work str)) (!fs !exec)

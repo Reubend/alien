@@ -55,6 +55,10 @@
     "(def- feq-br ((a f64) (b f64)) -> i64 (if (f64= a b) 1 0))\n"
     "(def- fne-br ((a f64) (b f64)) -> i64 (if (not (f64= a b)) 1 0))\n"
     "(def- fne-inv ((a f64) (b f64)) -> i64 (if (f64= a b) 0 1))\n"
+    "(def- br-sink ((x i64)) -> i64 (if (fx> x 1000000) (br-sink (fx- x 1)) x))\n"
+    "(def- feq-side-br ((a f64) (b f64)) -> i64 (if (f64= a b) (br-sink 1) (br-sink 0)))\n"
+    "(def- fne-side-br ((a f64) (b f64)) -> i64 (if (not (f64= a b)) (br-sink 1) (br-sink 0)))\n"
+    "(def- fne-side-inv ((a f64) (b f64)) -> i64 (if (f64= a b) (br-sink 0) (br-sink 1)))\n"
     "(def- feq-val ((a f64) (b f64)) -> bool (f64= a b))\n"
     "(def- fne-val ((a f64) (b f64)) -> bool (not (f64= a b)))\n"
     "(def- num-eq-f64 ((a f64) (b f64)) -> i64 (if (= a b) 1 0))\n"
@@ -114,6 +118,7 @@
     "         (r16 (b2i (= (f64->bits nz) 9223372036854775808)))\n"
     "         (r17 (b2i (= (f64->bits nan2) 9221120237041090561)))\n"
     "         (r18 (fcmp-scan 4096 0 17.0 0))\n"
+    "         (sb (fx+ (feq-side-br pz nz) (fx+ (fne-side-br nan1 nan1) (fne-side-inv nan2 0.0))))\n"
     "         (s1 (int (f64* (sqrt-loop 100 0 0.0) 1000.0)))\n"
     "         (s2 (int (f64* (sqrt-pair 4.0) 1000.0)))\n"
     "         (cp (int (f64* (f64+ (const-pool-a 1.0) (const-pool-b 2.0)) 100.0)))\n"
@@ -121,7 +126,7 @@
     "    (cat (str r0) \",\" (str r1) \",\" (str r2) \",\" (str r3) \",\" (str r4) \",\" (str r5) \",\"\n"
     "         (str r6) \",\" (str r7) \",\" (str r8) \",\" (str r9) \",\" (str r10) \",\" (str r11) \",\"\n"
     "         (str r12) \",\" (str r13) \",\" (str r14) \",\" (str r15) \",\" (str r16) \",\" (str r17) \",\"\n"
-    "         (str r18) \",\" (str s1) \",\" (str s2) \",\" (str cp) \",\" (str sm))))\n"
+    "         (str r18) \",\" (str sb) \",\" (str s1) \",\" (str s2) \",\" (str cp) \",\" (str sm))))\n"
     "(let ((args (reverse (sys-argv))))\n"
     "  (if (and (fx>= (len args) 2) (equal (nth 1 args) \"--\") (equal (nth 0 args) \"bench\"))\n"
     "    (print (str (int (sqrt-loop 2000000 0 0.0))))\n"
@@ -330,7 +335,7 @@
          ;; r0..r18: pz==nz=1, pz!=nz=0, nan==nan=0, nan!=nan=1, qnan==qnan=0, qnan!=0=1, +inf==+inf=1, +inf==-inf=0,
          ;; -inf==1/-0=1, sub1==sub1=1, sub1==sub2=0, sub1==0=0, mat(nan==nan)=0, mat(nan!=nan)=1, mat(pz==nz)=1,
          ;; num-eq(nan,nan)=0, bits(-0.0)==0x8000..=1, bits(qnan)==0x7ff8..01=1, fcmp-scan(4096, 17.0)=4.
-         (want-pfx "1,0,0,1,0,1,1,0,1,1,0,0,0,1,1,0,1,1,4,")
+         (want-pfx "1,0,0,1,0,1,1,0,1,1,0,0,0,1,1,0,1,1,4,3,")
          (f2 (fx+ f1 (report (and (fx= (at r1 0) 0) (string-eq-at o1 0 want-pfx))
                        "x86-64 -O1 IEEE-754 + -0.0 + NaN payload + SIMD" o1)))
          (f3 (fx+ f2 (report (and (fx= (at r2 0) 0) (equal o1 o2))
