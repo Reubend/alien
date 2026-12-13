@@ -3,6 +3,7 @@
 (import hmm_lattice :as hl)
 (import bayes_net :as b)
 (import mcmc :as mc)
+(import mcmc_sampler :as ms)
 (import prob_limits :as p)
 (import prop :as rng)
 (import ml.math_pure :as m)
@@ -466,6 +467,20 @@
          (match (hl/dense-bw-estep 1 (i32-vec-make 1 -1) em a pi 1 1) ((r/None) t) ((r/Some _) nil))
          (match (hl/dense-bw-estep 1 (i32-vec-make 1 0) em a pi 1 1) ((r/Some _) t) ((r/None) nil)))))
 
+;; Ensures HMC rejects dim == 33554432 as Err instead of raising Vector size out of range on the (n+1) scratch buffer.
+(def- hmc-max-dim-guard? () -> bool
+  (let* ((x0 (f64-vec-make 0 0.0))
+         (o (mc/mcmc-hmc-options 0 1 0.1 1 nil))
+         (l (p/prob-limits))
+         (t0 (lambda ((q f64-vec)) -> (pair f64 f64-vec) (cons 0.0 q))))
+    (and (not (ms/hmc-dim-ok? 0))
+         (ms/hmc-dim-ok? 1)
+         (ms/hmc-dim-ok? 33554431)
+         (not (ms/hmc-dim-ok? 33554432))
+         (not (ms/hmc-dim-ok? 33554433))
+         (r/err-p (mc/mcmc-hmc t0 x0 o 7 0 l))
+         (r/err-p (mc/mcmc-hmc-serial t0 (vec x0) o 7 l)))))
+
 ;; Exposes a short local gate while the full oracle suite also checks long sequences and sampling.
 (def main () -> str
   (let ((h (hmm-corpus 0 "ok")))
@@ -475,6 +490,7 @@
           (let* ((f (fit-oracle)) (long (long-hmm)) (mc (hmc-oracle)))
             (cond ((not (discrete-fit?)) "categorical EM oracle failed")
               ((not (dense-bw-obs-guard?)) "dense-bw-estep obs-id bounds guard failed")
+              ((not (hmc-max-dim-guard?)) "hmc max-dim 33554432 guard failed")
               ((not (equal "ok" (sub f 0 2))) f) ((not (equal "ok" (sub long 0 2))) long)
               ((not (equal "ok" (sub mc 0 2))) mc)
               (t (cat "HMM=50 BN=34 HMC=4x3000 " (sub mc 259 (len mc)) " SHA256="
