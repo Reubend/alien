@@ -53,110 +53,181 @@
   (def f64-nan-p ((x f64)) -> bool
     (not (f64= x x)))
 
-  ;; Returns t iff x is +inf or -inf.
+  ;; Returns t iff x is +inf or -inf: |x| beyond DBL_MAX via two literal compares (NaN is false).
   (def f64-inf-p ((x f64)) -> bool
-    (or (f64= x (f64-inf)) (f64= x (f64-ninf))))
+    (or (f64> x 1.7976931348623157e308) (f64< x -1.7976931348623157e308)))
 
-  ;; Returns t iff x is neither NaN nor infinite.
+  ;; Returns t iff x is neither NaN nor infinite (single subsd + ucomisd, zero branches).
   (def f64-finite-p ((x f64)) -> bool
-    (and (f64= x x) (not (f64-inf-p x))))
+    (f64= (f64- x x) 0.0))
 
   ;; Returns t iff x is negative zero (-0.0).
   (def f64-neg-zero-p ((x f64)) -> bool
     (and (f64= x 0.0) (f64< (f64/ 1.0 x) 0.0)))
 
   ;; Returns 1 if x is negative (including -0.0 and -inf), else 0 (including NaN).
+  ;; Branchless cmov on all non-zero values (including NaN and inf).
   (def f64-signbit ((x f64)) -> i64
     (cond
-      ((f64-nan-p x) 0)
+      ((f64= x 0.0) (if (f64< (f64/ 1.0 x) 0.0) 1 0))
       ((f64< x 0.0) 1)
-      ((f64-neg-zero-p x) 1)
       (t 0)))
 
   ;; Negates x while preserving IEEE sign behavior for +0.0, -0.0, inf, and NaN.
   (def f64-neg ((x f64)) -> f64
     (f64* -1.0 x))
 
-  ;; Returns absolute value of x, mapping -0.0 to +0.0 and preserving NaN.
+  ;; Returns absolute value of x, mapping -0.0 to +0.0 and preserving exact NaN bits.
+  ;; Uses branchless maxsd(x+0.0, 0.0-x) for all non-NaN values (zero sign mispredictions).
   (def f64-abs ((x f64)) -> f64
-    (cond
-      ((f64-nan-p x) x)
-      ((f64= x 0.0) 0.0)
-      ((f64< x 0.0) (f64-neg x))
-      (t x)))
+    (if (f64= x x)
+      (let ((nx (f64- 0.0 x))
+            (px (f64+ x 0.0)))
+        (if (f64> px nx) px nx))
+      x))
 
-  ;; Returns t iff a <= b (false if either operand is NaN).
+  ;; Returns t iff a <= b (false if either operand is NaN; branchless minsd + ucomisd).
   (def f64-le ((a f64) (b f64)) -> bool
-    (or (f64< a b) (f64= a b)))
+    (f64= (if (f64< a b) a b) a))
 
-  ;; Returns t iff a >= b (false if either operand is NaN).
+  ;; Returns t iff a >= b (false if either operand is NaN; branchless maxsd + ucomisd).
   (def f64-ge ((a f64) (b f64)) -> bool
-    (or (f64> a b) (f64= a b)))
+    (f64= (if (f64> a b) a b) a))
 
   ;; Returns t iff a != b (true if either operand is NaN).
   (def f64-ne ((a f64) (b f64)) -> bool
     (not (f64= a b)))
 
-  ;; Returns mag with the sign bit of sgn applied.
+  ;; Returns mag with the sign bit of sgn applied (branchless on non-NaN mag and non-zero sgn).
   (def f64-copysign ((mag f64) (sgn f64)) -> f64
-    (let ((a (f64-abs mag)))
-      (if (fx= (f64-signbit sgn) 1)
-        (f64-neg a)
-        a)))
+    (cond
+      ((f64= mag mag)
+       (let* ((nm (f64- 0.0 mag))
+              (pm (f64+ mag 0.0))
+              (a (if (f64> pm nm) pm nm))
+              (ns (f64- 0.0 sgn))
+              (ps (f64+ sgn 0.0))
+              (as (if (f64> ps ns) ps ns)))
+         (cond
+           ((f64> as 0.0) (f64* (f64 (if (f64< sgn 0.0) -1 1)) a))
+           ((and (f64= sgn 0.0) (f64< (f64/ 1.0 sgn) 0.0)) (f64* -1.0 a))
+           (t a))))
+      ((or (f64< sgn 0.0) (and (f64= sgn 0.0) (f64< (f64/ 1.0 sgn) 0.0)))
+       (f64* -1.0 mag))
+      (t mag)))
 
-  ;; Returns minimum of a and b, propagating NaN and ordering -0.0 < +0.0.
+  ;; Returns minimum of a and b, propagating NaN (a before b) and ordering -0.0 < +0.0.
+  ;; Uses branchless minsd whenever a != 0.0 and neither operand is NaN.
   (def f64-min-nan ((a f64) (b f64)) -> f64
     (cond
-      ((f64-nan-p a) a)
-      ((f64-nan-p b) b)
-      ((f64< a b) a)
-      ((f64> a b) b)
-      ((f64-neg-zero-p a) a)
-      (t b)))
-
-  ;; Returns maximum of a and b, propagating NaN and ordering -0.0 < +0.0.
-  (def f64-max-nan ((a f64) (b f64)) -> f64
-    (cond
-      ((f64-nan-p a) a)
-      ((f64-nan-p b) b)
-      ((f64> a b) a)
-      ((f64< a b) b)
-      ((f64-neg-zero-p a) b)
+      ((and (f64= a a) (f64= b b))
+       (let* ((na (f64- 0.0 a))
+              (pa (f64+ a 0.0))
+              (aa (if (f64> pa na) pa na)))
+         (cond
+           ((f64> aa 0.0)
+            (let ((a0 (f64* a 1.0))
+                  (b0 (f64* b 1.0)))
+              (if (f64< a0 b0) a0 b0)))
+           ((f64< a b) a)
+           ((f64> a b) b)
+           ((f64< (f64/ 1.0 a) 0.0) a)
+           (t b))))
+      ((f64= a a) b)
       (t a)))
 
+  ;; Returns maximum of a and b, propagating NaN (a before b) and ordering -0.0 < +0.0.
+  ;; Uses branchless maxsd whenever a != 0.0 and neither operand is NaN.
+  (def f64-max-nan ((a f64) (b f64)) -> f64
+    (cond
+      ((and (f64= a a) (f64= b b))
+       (let* ((na (f64- 0.0 a))
+              (pa (f64+ a 0.0))
+              (aa (if (f64> pa na) pa na)))
+         (cond
+           ((f64> aa 0.0)
+            (let ((a0 (f64* a 1.0))
+                  (b0 (f64* b 1.0)))
+              (if (f64> a0 b0) a0 b0)))
+           ((f64> a b) a)
+           ((f64< a b) b)
+           ((f64< (f64/ 1.0 a) 0.0) b)
+           (t a))))
+      ((f64= a a) b)
+      (t a)))
+
+  ;; Cold fallback for f64-floor when |x| >= 2^51, infinite, or NaN (preserves exact NaN bits).
+  (def- f64-floor-hi ((x f64)) -> f64
+    (if (and (f64< x 4503599627370496.0) (f64> x -4503599627370496.0))
+      (let* ((m (if (f64< x 0.0) -4503599627370496.0 4503599627370496.0))
+             (r (f64- (f64+ x m) m)))
+        (if (f64> r x) (f64- r 1.0) r))
+      x))
+
+  ;; Cold fallback for f64-ceil when |x| >= 2^51, infinite, or NaN (preserves exact NaN bits).
+  (def- f64-ceil-hi ((x f64)) -> f64
+    (if (and (f64< x 4503599627370496.0) (f64> x -4503599627370496.0))
+      (let* ((m (if (f64< x 0.0) -4503599627370496.0 4503599627370496.0))
+             (r (f64- (f64+ x m) m)))
+        (if (f64< r x) (f64+ r 1.0) r))
+      x))
+
   ;; Truncates x toward zero safely for all f64 values including |x| >= 2^52 and -0.0.
+  ;; Uses branchless +-2^52 rounding with exact -0.0 and NaN payload preservation.
   (def f64-trunc ((x f64)) -> f64
-    (cond
-      ((or (not (f64-finite-p x)) (f64-ge (f64-abs x) 4503599627370496.0)) x)
-      ((f64= x 0.0) x)
-      (t
-        (let ((tv (f64 (f64->int x))))
-          (if (and (f64= tv 0.0) (f64< x 0.0))
-            (f64-neg-zero)
-            tv)))))
+    (let* ((z (f64+ 0.0 0.0))
+           (one (f64+ 1.0 0.0))
+           (m (f64+ 4503599627370496.0 0.0))
+           (big (f64+ 1.0e308 0.0))
+           (nx (f64- z x))
+           (px (f64+ x z))
+           (ax (if (f64> px nx) px nx)))
+      (if (f64< ax m)
+        (let* ((r (f64- (f64+ ax m) m))
+               (d (f64- r ax))
+               (s (if (f64> d z) d z))
+               (a (f64* (f64* s big) big))
+               (adj (if (f64< a one) a one))
+               (mag (f64- r adj))
+               (sm (f64* (f64 (if (f64< x z) -1 1)) mag)))
+          (f64- (f64* z x) (f64- z sm)))
+        x)))
 
-  ;; Returns largest integral f64 <= x safely for all f64 values including |x| >= 2^52.
+  ;; Returns largest integral f64 <= x safely for all f64 values including |x| >= 2^52 and -0.0.
+  ;; Uses branchless pure-XMM 1.5*2^52 rounding for |x| < 2^51 (x*x < 2^102) with zero GPR crossings.
   (def f64-floor ((x f64)) -> f64
-    (cond
-      ((or (not (f64-finite-p x)) (f64-ge (f64-abs x) 4503599627370496.0)) x)
-      ((f64= x 0.0) x)
-      (t
-        (let ((tv (f64 (f64->int x))))
-          (if (f64> tv x)
-            (f64- tv 1.0)
-            tv)))))
+    (let ((z (f64+ 0.0 0.0))
+          (one (f64+ 1.0 0.0))
+          (m (f64+ 6755399441055744.0 0.0))
+          (big (f64+ 1.0e308 0.0))
+          (lim (f64+ 5070602400912917605986812821504.0 0.0)))
+      (if (f64< (f64* x x) lim)
+        (let* ((r (f64- (f64+ x m) m))
+               (d (f64- r x))
+               (s (if (f64> d z) d z))
+               (a (f64* (f64* s big) big))
+               (adj (if (f64< a one) a one))
+               (res (f64- r adj)))
+          (if (f64< res x) res x))
+        (f64-floor-hi x))))
 
-  ;; Returns smallest integral f64 >= x safely for all f64 values including |x| >= 2^52.
+  ;; Returns smallest integral f64 >= x safely for all f64 values including |x| >= 2^52 and -0.0.
+  ;; Uses branchless pure-XMM 1.5*2^52 rounding for |x| < 2^51 (x*x < 2^102) with zero GPR crossings.
   (def f64-ceil ((x f64)) -> f64
-    (cond
-      ((or (not (f64-finite-p x)) (f64-ge (f64-abs x) 4503599627370496.0)) x)
-      ((f64= x 0.0) x)
-      (t
-        (let ((tv (f64 (f64->int x))))
-          (cond
-            ((f64< tv x) (f64+ tv 1.0))
-            ((and (f64= tv 0.0) (f64< x 0.0)) (f64-neg-zero))
-            (t tv))))))
+    (let ((z (f64+ 0.0 0.0))
+          (one (f64+ 1.0 0.0))
+          (m (f64+ 6755399441055744.0 0.0))
+          (big (f64+ 1.0e308 0.0))
+          (lim (f64+ 5070602400912917605986812821504.0 0.0)))
+      (if (f64< (f64* x x) lim)
+        (let* ((r (f64- (f64+ x m) m))
+               (d (f64- x r))
+               (s (if (f64> d z) d z))
+               (a (f64* (f64* s big) big))
+               (adj (if (f64< a one) a one))
+               (res (f64+ r adj)))
+          (f64- (f64* z x) (f64- z res)))
+        (f64-ceil-hi x))))
 
   ;; Rounds x to IEEE binary32 precision via a 1-element f32-vec.
   (def f32-round ((x f64)) -> f64
