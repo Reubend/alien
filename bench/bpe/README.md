@@ -18,3 +18,9 @@ Use eight distinct physical cores available to this process (the first is also t
 Before timing, the runner checks SHA-256 of the concatenated little-endian u32 outputs at both affinities against every other arm. It also hashes the raw decoded bytes from exactly 1,000,000 IDs. It prints nine rounds and decimal MB/s medians. Arms rotate; only one process group runs at a time. Times are measured inside each process after the inputs and model have loaded and exclude verification/output I/O. Eight-core times include delivering results to the caller. Decode repeats the first document's ID sequence, slices it at 1,000,000 IDs, and measures raw bytes produced (not UTF-8 repair). Training measures the native incremental trainer on the first 1 MiB of the fixture and checks that it reaches 4,096 vocabulary entries. The comparison APIs do not expose the same deterministic trainer, so this is a native-only training measurement.
 
 The runner prints start/end `uptime` and the CPU masks. Do not use measurements from a shared, saturated host to claim a speed ranking.
+
+## Latest Verified Results (`results.json`, CPUs 48-55, GCC 15.2.1, Go 1.27.3, Node v24.19.0, Python 3.14.10, Clang 21.1.0 C ASan+UBSan Clean)
+
+- **Encode 1-core (`#1` overall):** Alien **`55.27 MB/s`** (**2.59x** faster than C `21.30 MB/s`, **5.92x** Python `9.33 MB/s`, **9.85x** Node `5.61 MB/s`, **12.7x** Go `4.34 MB/s`).
+- **Encode 8-core (`#1` overall):** Alien **`264.09 MB/s`** (**2.64x** faster than C `100.22 MB/s`, **8.08x** Python `32.68 MB/s`, **11.3x** Node `23.42 MB/s`, **24.5x** Go `10.80 MB/s`).
+- **Decode 1-core (`Active WIP` vs C):** Alien **`387.77 MB/s`** (**2.58x** faster than Python `150.41 MB/s`, **3.02x** Go `128.54 MB/s`, **4.45x** Node `87.20 MB/s`; trails C `467.05 MB/s`).

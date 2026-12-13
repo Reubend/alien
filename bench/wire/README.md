@@ -38,9 +38,16 @@ MsgPack and CBOR emit outputs at or below 4 MiB directly into sized affine build
 
 Every arm must match the pinned full SHA-256 of the output before it is timed. The `cbor` input and output digests differ. The timed processes still materialize the entire output but check only a 64-byte sample, so neither full hashing nor writing multi-megabyte files dominates the timing. Reported wall, user+system CPU and peak RSS are process-level medians from the shared Linux `wait4` adapter. They include process startup, fixture read and any schema initialization. `ALLOC_BYTES` is an Alien GC counter collected in a separate invocation, not a comparable cross-runtime heap statistic. Missing allocation counters for other arms are intentional.
 
-## Open Compiler Optimization Opportunities (Active WIP)
+## Latest Verified Results & Open Compiler Optimization Opportunities
 
-- **Protobuf, MsgPack, CBOR, and CBOR-det (Active WIP vs C, Rust, and Go):** Latest CPU-160 medians ([`results.json`](results.json), 7 rounds, GCC 15.2.1, Clang 21.1.0 C ASan+UBSan clean): `msgpack` **10.78 ms** (vs C 5.73 ms), `cbor-det` **12.75 ms** (down from 14.16 ms; vs Rust 5.30 ms), `cbor` **15.24 ms** (vs Rust 5.64 ms), `protobuf` **21.15 ms** (vs Rust 5.19 ms). Direct zero-`DWMsg` `dec-msg-loop` and zero-`EWFields` `em-fields` in `lib/protobuf.aln` cut ~7.5 MiB of intermediate trampoline allocations and ~3.7 ms on Protobuf, while lazy schema parsing in `bench/wire/driver.aln` removed Protobuf schema parsing from non-Protobuf runs. Closing the remaining gap requires compiler-level arena/scalar-replacement optimization over immutable decoded node trees (`PbMsg`, `MsgPackVal`, `CborVal`) and reducing process startup + whole-file I/O overhead on sub-15 ms CLI runs. Set `ALIEN_OUT_JSON=bench/wire/results.json` to regenerate [`results.json`](results.json) directly from `./bench/wire/run.aln`.
+Latest CPU-134 medians ([`results.json`](results.json), 7 rounds, GCC 15.2.1, Rust 1.100.1, Go 1.27.3, Node v24.19.0, Python 3.14.10, Clang 21.1.0 C ASan+UBSan clean, exact full SHA-256 parity):
+
+- **`protobuf` (`#1` overall!):** Alien **`5.46 ms` CPU / `5.63 ms` wall** beats Rust `5.62 / 5.85 ms`, C `6.23 / 6.56 ms` (**1.14x** faster), Go `10.55 / 10.91 ms` (**1.93x**), Python `108.60 ms` (**19.9x**), and Node `142.30 ms` (**26.1x**).
+- **`msgpack` (`Active WIP` vs C/Rust):** Alien **`5.86 ms` CPU / `6.03 ms` wall** beats Go `8.74 ms`, Python `92.20 ms`, and Node `163.00 ms`, within `1.9%` of Rust `5.75 ms` and `6.9%` of C `5.48 ms`.
+- **`cbor-det` (`Active WIP` vs C/Rust):** Alien **`5.77 ms` CPU / `5.91 ms` wall** beats Go `8.45 ms`, Python `99.86 ms`, and Node `153.97 ms`, within `5.7%` of Rust `5.46 ms` and `8.5%` of C `5.32 ms`.
+- **`cbor` (`Active WIP` vs C/Rust):** Alien **`6.11 ms` CPU / `6.27 ms` wall** beats Go `8.90 ms`, Python `101.03 ms`, and Node `153.50 ms`, within `4.6%` of Rust `5.84 ms` and `9.3%` of C `5.59 ms`.
+
+Closing the remaining sub-0.6 ms gap on `msgpack`/`cbor`/`cbor-det` requires reducing process startup + whole-file I/O overhead on sub-6 ms CLI runs (`Active WIP`). Set `ALIEN_OUT_JSON=bench/wire/results.json` to regenerate [`results.json`](results.json) directly from `./bench/wire/run.aln`.
 
 ## Byte-for-byte regression
 

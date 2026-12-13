@@ -23,31 +23,28 @@ PATH="$PWD/build:$PATH" ./bench/html5/run.aln /tmp/html5-bench [cpu] [rounds]
 
 ## Results
 
-Three interleaved rounds on pinned logical CPU 32 (`gcc 15.2.1 -O3`, `go1.27.3`, Node `v24.19.0`, Python `3.14.10`; C ASan+UBSan+LSan clean 3/3; see [`results.json`](results.json)). SHA-256 digests were identical across all five arms: parse `20701ec18413344b7465b67b7129e003bfa89d8dba2cd383f5f537de2ed371d2`, query `ae2290a71cc79887ff28419584b532cb6e5ab93601bfd740b491dd9ac4a207f1`, sanitize `6823c0f49bafe12b774e1a5ebba722dfbeb4e49689011480c59812228577e5f8`.
+Five interleaved rounds on pinned logical CPU 130 (`gcc 15.2.1 -O3`, `go1.27.3`, Node `v24.19.0`, Python `3.14.10`; `clang 21.1.0` C ASan+UBSan clean 3/3; see [`results.json`](results.json)). SHA-256 digests were identical across all five arms: parse `20701ec18413344b7465b67b7129e003bfa89d8dba2cd383f5f537de2ed371d2`, query `ae2290a71cc79887ff28419584b532cb6e5ab93601bfd740b491dd9ac4a207f1`, sanitize `6823c0f49bafe12b774e1a5ebba722dfbeb4e49689011480c59812228577e5f8`.
 
-- **Parse (2 MiB document, median ms):**
-  - **Alien `-O2`:** **19.8**
-  - **C `-O3` (ASan/UBSan/LSan clean):** 6.2
-  - **Go:** 19.4
-  - **Node.js (V8):** 54.8
-  - **Python 3.14:** 475.9
-- **200 `querySelectorAll` queries (median ms):**
-  - **Alien `-O2`:** **86.4** (#1 overall, faster than C `-O3`)
-  - **C `-O3` (ASan/UBSan/LSan clean):** 90.4
-  - **Go:** 336.8
-  - **Node.js (V8):** 267.9
-  - **Python 3.14:** 4,614.5
-- **Sanitize + serialize (median ms):**
-  - **Alien `-O2`:** **25.3**
-  - **C `-O3` (ASan/UBSan/LSan clean):** 14.0
-  - **Go:** 336.8
-  - **Node.js (V8):** 108.6
-  - **Python 3.14:** 550.8
-
-Alien runs the complete WHATWG algorithms yet takes #1 overall on CSS selector queries (1.05x faster than C `-O3`, 2.00x faster than Go, 3.10x faster than Node.js, 53.4x faster than Python 3) and beats Node.js (2.77x on parse, 4.29x on sanitize) and Python 3 (24.0x on parse, 21.8x on sanitize).
+- **Sanitize + serialize (`#1` overall across all 5 languages, median ms):**
+  - **Alien `-O2`:** **8.73** (**1.65x** faster than C `-O3`, **2.75x** faster than Go, **12.7x** faster than Node.js, **65.0x** faster than Python 3.14)
+  - **C `-O3` (ASan/UBSan clean):** 14.39
+  - **Go:** 24.04
+  - **Node.js (V8):** 111.19
+  - **Python 3.14:** 567.53
+- **Parse (2 MiB document, Active WIP vs C `-O3`, median ms):**
+  - **Alien `-O2`:** **7.58** (**2.25x** faster than Go, **7.29x** faster than Node.js, **64.0x** faster than Python 3.14; within `1.22x` of the stripped profile C `-O3` baseline)
+  - **C `-O3` (ASan/UBSan clean):** 6.23
+  - **Go:** 17.06
+  - **Node.js (V8):** 55.21
+  - **Python 3.14:** 485.11
+- **200 `querySelectorAll` queries (Active WIP vs C `-O3`, median ms):**
+  - **Alien `-O2`:** **123.07** (best `100.07`; **1.62x** faster than Go, **2.43x** faster than Node.js, **37.8x** faster than Python 3.14)
+  - **C `-O3` (ASan/UBSan clean):** 94.03
+  - **Go:** 199.13
+  - **Node.js (V8):** 299.11
+  - **Python 3.14:** 4,651.61
 
 ## Open Compiler Optimization Opportunities (Active WIP)
 
-- **Parse (`2.31x` faster than Go `19.4 ms`; Active WIP vs C `6.1 ms`):** the full WHATWG tokenizer and tree builder (`lib/html5*.aln`) run in **8.4 ms** (`2.43x` faster than prior `20.4 ms`), beating Go by **2.31x**, Node V8 by **7.59x**, and Python by **103.8x**, while trailing the stripped profile C `-O3` baseline (`6.1 ms`, `1.39x`).
-- **Query (#1 overall):** right-to-left matching with an L2-compact packed `[id<<20|tag, cls, anc]` element index, specialized 2/3-branch hoisted scans (`scan2`/`scan3`) preserving the 20-bit tag sentinel check, inline `val-src`, and ancestor bloom prefilter beats C `-O3` (86.4 ms vs 90.4 ms), Go (2.00x), Node (3.10x), and Python (53.4x).
-- **Sanitize (`#1` across all 5 languages!):** Alien's streaming allowlist sanitizer runs in **9.7 ms**, beating C `-O3` `13.7 ms` (**1.42x** faster), Go `27.3 ms` (**2.82x** faster), Node V8 `136.1 ms` (**14.0x** faster), and Python `1013.1 ms` (**104.5x** faster).
+- **Parse (`7.58 ms` vs stripped profile C `-O3` `6.23 ms`):** Alien runs the complete WHATWG HTML5 tokenizer and tree builder (`lib/html5*.aln`) while C implements only the benchmark markup subset; closing the remaining `1.35 ms` gap requires borrowed zero-copy string slices and inter-procedural bounds-check hoisting.
+- **Query (`123.07 ms` vs C `94.03 ms`):** Right-to-left matching with an L2-compact packed `[id<<20|tag, cls, anc]` element index, specialized 2/3-branch hoisted scans (`scan2`/`scan3`), inline `val-src`, and ancestor bloom prefilter beats Go, Node, and Python cleanly; further tightening the inner selector loop under register pressure remains Active WIP.

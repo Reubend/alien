@@ -16,16 +16,15 @@ export PATH="$PWD/build:$PATH"
 
 Optional overrides: `ALIEN_CC` / `ALIEN_GCC`, `ALIEN_SANITIZER_CC`, `ALIEN_PYTHON_BIN`, `ALIEN_OUT_JSON`.
 
-## Latest Verified Results (`bench/search/results.json`, CPU 80 / 80-87)
+## Latest Verified Results (`bench/search/results.json`, CPU 144 / 144-151, 5 Rounds, GCC 15.2.1, Rust 1.100.1, Go 1.27.3, Python 3.14.10, Clang 21.1.0 C ASan+UBSan+LSan Clean)
 
-- **`bm25` query (1k queries):** Alien `-O2` **49.69 ms / 20,124 QPS (#1: 1.28x faster than Rust 63.65 ms, 1.82x faster than Go 90.23 ms, 55.4x faster than Python 2755.1 ms, 92.8x faster than C SQLite3 FTS5 4609.6 ms)**.
-- **`bm25` build (50k docs):** Alien `-O2` **180.01 ms** vs Rust 110.87 ms, Go 119.74 ms, C SQLite3 FTS5 304.32 ms, Python 502.77 ms.
+- **`bm25` query (1k queries, `#1` overall!):** Alien `-O2` **`31.74 ms` / `31,508 QPS`** (**2.02x** faster than Rust `63.97 ms`, **2.83x** faster than Go `89.69 ms`, **86.4x** faster than Python `2,740.8 ms`, **142.9x** faster than C SQLite3 FTS5 `4,534.7 ms`).
+- **`bm25` build (50k docs, `#1` overall!):** Alien `-O2` **`91.71 ms`** (even while storing full token positions for exact phrase queries; beats Go `115.73 ms` by **1.26x**, Rust `132.28 ms` by **1.44x**, C SQLite3 FTS5 `305.57 ms` by **3.33x**, and Python `502.75 ms` by **5.48x**).
 - **`hnsw` query (1k queries, Recall@10 = 0.9792):**
-  - Alien `-O2` 8-core `pmap-vec`: **21.59 ms / 46,314 QPS (#1 overall: 3.82x faster than Rust 82.39 ms, 6.82x faster than C 147.26 ms, 18.0x faster than NumPy 8-core 387.71 ms)**.
-  - Alien `-O2` 1-core: **117.94 ms / 8,479 QPS** (beats C 147.26 ms, Go 149.22 ms, and NumPy 1-core 411.19 ms; trails Rust 82.39 ms).
-- **`hnsw` build (20k x 128d):** Alien `-O2` **4072.38 ms** (beats C 6888.37 ms by 1.69x and Go 7571.49 ms by 1.86x; trails Rust 3189.90 ms).
+  - Alien `-O2` 8-core `pmap-vec`: **`21.48 ms` / `46,560 QPS`** (`#1` overall: **4.09x** faster than Rust `87.76 ms`, **6.82x** faster than C `146.45 ms`, **18.1x** faster than NumPy 8-core `389.33 ms`).
+  - Alien `-O2` 1-core (`Active WIP` vs Rust): **`122.78 ms` / `8,144 QPS`** (beats C `146.45 ms`, Go `150.20 ms`, and NumPy 1-core `409.81 ms`; trails Rust `87.76 ms`).
+- **`hnsw` build (20k x 128d, `Active WIP` vs Rust):** Alien `-O2` **`4,050.83 ms`** (beats C `6,932.35 ms` by **1.71x** and Go `7,719.74 ms` by **1.91x**; trails Rust `3,351.14 ms`).
 
 ## Open Compiler Optimization Opportunities (Active WIP)
 
-- **`bm25` build (180.01 ms vs Rust 110.87 ms / Go 119.74 ms):** Term-dictionary hashing and posting-list allocation pay GC write-barrier and map-lookup overhead relative to Rust/Go's unboxed mutable hash maps. Zero-copy token interning and open-addressed typed hash maps are Active WIP.
-- **`hnsw` 1-core build & query (vs Rust -O3):** AVX2/FMA SIMD distance-kernel auto-vectorization and unboxed min-heap priority queues in `lib/hnsw*.aln` are Active WIP.
+- **`hnsw` 1-core build & query (vs Rust `-O3`):** `bm25` now leads all 5 languages on both build and query; AVX2/FMA SIMD distance-kernel auto-vectorization and unboxed min-heap priority queues in `lib/hnsw*.aln` remain Active WIP.

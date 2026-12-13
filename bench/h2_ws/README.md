@@ -16,11 +16,11 @@ The runner checks the C comparator under ASan and UBSan on every workload, verif
 
 ## Current Results and Open Compiler Optimization Opportunities (Active WIP)
 
-Latest CPU-160 GCC 15.2.1 medians ([`results.json`](results.json), 7 interleaved rounds, `clang 21.1.0` C ASan+UBSan pass, exact SHA-256 parity across all 6 languages):
+Latest CPU-129 GCC 15.2.1 medians ([`results.json`](results.json), 7 interleaved rounds, Python 3.14.10, `clang 21.1.0` C ASan+UBSan pass, exact SHA-256 parity across all 6 languages):
 
-- **`ws`:** Alien **44.89 ms codec (`#1` overall)** (down from 99.16 ms, `2.21x` speedup; beats Rust 48.69 ms, C `-O3 -march=native` 51.27 ms, Go 63.82 ms, Node 77.86 ms, Python 431.83 ms). Direct contiguous `!u8-vec` framing and unmasking (`ws-frame-write-u8`, `ws-frame-parse-header-u8`, `ws-mask-u8` 8x56-byte SWAR in `lib/websocket.aln`) plus AVX2 `u8-vec-eq-range` verification eliminated 128 MiB of intermediate `strbuf-to-str` copies.
-- **`h2frames` (Active WIP vs C/Rust):** Alien **5.65 ms codec / 13.88 ms wall** (beats Rust 14.09 ms wall and Go 6.65 / 15.43 ms; within 0.10 ms of C 13.78 ms wall and 1.06x of C 5.32 ms codec / Rust 5.42 ms codec). Call-free leaf `with-h2-frame-leaf` (`lib/http2_frame.aln`), single-slot `pend[k]` flow-control state (`recv[k] = 65535 - pend[k]`), and 2-store `u56` HEADERS / 4-store PING emission match C instruction counts (`30.2M vs 29.5M`) with fewer total branches (`5.38M vs 5.65M`).
-- **`hpack` (Active WIP vs C/Rust/Go):** Alien **114.65 ms** (down from 119.49 ms; beats Node 361.37 ms, Python 1,499.27 ms; within 1.8% of Go 112.62 ms; trails C 66.76 ms, Rust 77.22 ms).
+- **`ws`:** Alien **45.20 ms codec (`#1` overall)** (down from 99.16 ms, `2.19x` speedup; beats Rust 49.71 ms, C `-O3 -march=native` 51.11 ms, Go 64.12 ms, Node 79.25 ms, Python 438.78 ms). Direct contiguous `!u8-vec` framing and unmasking (`ws-frame-write-u8`, `ws-frame-parse-header-u8`, `ws-mask-u8` 8x56-byte SWAR in `lib/websocket.aln`) plus AVX2 `u8-vec-eq-range` verification eliminated 128 MiB of intermediate `strbuf-to-str` copies.
+- **`h2frames` (Active WIP vs C/Rust):** Alien **6.13 ms codec / 15.74 ms wall** (beats Rust 16.29 ms wall and Go 7.24 / 17.44 ms; within 0.06 ms of C 15.68 ms wall and 1.05x of C 5.82 ms / Rust 5.83 ms codec). Call-free leaf `with-h2-frame-leaf` (`lib/http2_frame.aln`), single-slot `pend[k]` flow-control state (`recv[k] = 65535 - pend[k]`), and 2-store `u56` HEADERS / 4-store PING emission match C instruction counts (`30.2M vs 29.5M`) with fewer total branches (`5.38M vs 5.65M`).
+- **`hpack` (Active WIP vs C/Rust):** Alien **94.14 ms** (down from 119.49 ms; beats Go 114.83 ms by `1.22x`, Node 365.24 ms, Python 1,526.8 ms; trails C 66.98 ms, Rust 78.80 ms).
 
 Open compiler optimization opportunities on trailing rows:
 
