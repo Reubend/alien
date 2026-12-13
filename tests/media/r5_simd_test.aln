@@ -1372,12 +1372,16 @@
            (raw-v (make-rand-u8 (fx* 16 yst) (fx+ 600 w)))
            (prv-v (make-rand-u8 (fx* 20 cw) (fx+ 700 w)))
            (rv (fxor 0 (fxor (fxshl 16 8) (fxor 65536 (fxor 131072 (fxshl yst 24))))))
-           (ov (u8-vec-png-unfilter-row 10 15 (u8-vec-make (fx+ 128 (fx* 16 (fxshl w 2))) 165) 64 raw-v rv prv-v cw w)))
+           (rvn (fxor rv 262144))
+           (ov (u8-vec-png-unfilter-row 10 15 (u8-vec-make (fx+ 128 (fx* 16 (fxshl w 2))) 165) 64 raw-v rv prv-v cw w))
+           (ovn (u8-vec-png-unfilter-row 10 15 (u8-vec-make (fx+ 128 (fx* 16 (fxshl w 2))) 165) 64 raw-v rvn prv-v cw w)))
       (chk-canary oj 0 64 165 "w39c j420 head")
       (chk-canary oj (fx+ 64 (fx* 16 (fx* w 3))) (u8-vec-len oj) 165 "w39c j420 tail")
       (chk-canary ov 0 64 165 "w39c vp8f head")
       (chk-canary ov (fx+ 64 (fx* 16 (fxshl w 2))) (u8-vec-len ov) 165 "w39c vp8f tail")
-      (test-w39c-strips (cdr ws) (strbuf-push-str! sb (sha256 (cat (u8->str oj) (u8->str ov))))))))
+      (chk-canary ovn 0 64 165 "w39c vp8n head")
+      (chk-canary ovn (fx+ 64 (fx* 16 (fxshl w 2))) (u8-vec-len ovn) 165 "w39c vp8n tail")
+      (test-w39c-strips (cdr ws) (strbuf-push-str! sb (sha256 (cat (u8->str oj) (cat (u8->str ov) (u8->str ovn)))))))))
 
 ;; Writes a 64-bit little-endian integer into affine u8-vec v at byte offset o.
 (def- put-i64-le! ((v !u8-vec) (o i64) (x i64)) -> !u8-vec
@@ -1418,14 +1422,20 @@
          (pm-bad (u8-vec-png-unfilter-row 7 11 (u8-vec-make 281 165) 64 (u8-vec-set r3 36 1) 0 pt-rgb 3 17))
          (pm-oob (u8-vec-png-unfilter-row 7 11 (u8-vec-make 281 165) 64 (u8-vec-set r3 53 240) 0 pt-rgb 3 17))
          (p2 (u8-vec-png-unfilter-row 12 3 (u8-vec-make 16512 165) 64 (mk-w39-2lit 0 (i32-vec-make 4096 0)) 0 (u8-vec-make 0 0) 0 4096))
-         (st (test-w39c-strips '(1 19 20 21 35 36 37 49) (strbuf-new 256))))
+         ;; Pal8 mixed-8px high-byte LUT mask regression: non-negative LUT[0]=0x01000000 must not bleed into pixel 1.
+         ((pt-hi !u8-vec) (u8-vec-set-u32 (u8-vec-set-u32 (u8-vec-make 1024 0) 0 16777216) 4 3351056))
+         ((rw-hi !u8-vec) (u8-vec-set (u8-vec-set (u8-vec-set (u8-vec-set (u8-vec-make 8 0) 1 1) 3 1) 5 1) 7 1))
+         (pm-hi (u8-vec-png-unfilter-row 7 3 (u8-vec-make 24 165) 0 rw-hi 0 pt-hi 0 8))
+         (st (test-w39c-strips '(1 18 19 20 21 30 32 34 35 36 37 38 40 42 46 48 49 62 1080) (strbuf-new 256))))
     (chk-w44-p4-oob '(10 11 127 128 254 255) (u8->str (run-w44-p4-m0 9)) (u8->str (run-w44-p4-m5 9)))
+    (chk (and (fx= (u8-vec-ref pm-hi 0) 0) (fx= (u8-vec-ref pm-hi 3) 16) (fx= (u8-vec-ref pm-hi 4) 34) (fx= (u8-vec-ref pm-hi 5) 51))
+         "pal8 mixed-8px high-byte LUT mask")
     (chk-canary pm 0 64 165 "w39a pal8-rows head")
     (chk-canary pm 217 281 165 "w39a pal8-rows tail")
     (chk (and (fx= (u8-vec-len pm-bad) 0) (fx= (u8-vec-len pm-oob) 0)) "w39a pal8-rows reject bad/oob")
     (chk-canary p2 0 64 165 "w39a 2lit head")
     (chk-canary p2 16448 16512 165 "w39a 2lit tail")
-    (sha256 (cat (u8->str pm) (u8->str p2) st))))
+    (sha256 (cat (u8->str pm) (cat (u8->str pm-hi) (cat (u8->str p2) st))))))
 
 ;; Entry point: runs all R5 suites + Wave 18 extended ops + Wave 39/40 NEON regressions + GC clone stress and returns hex digest.
 (def main () -> str (!io !try)

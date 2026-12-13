@@ -2356,12 +2356,19 @@
             (set! idx (+ idx 1))))
         (ret -1)))
     ;; Compute the per-region MAP_NORESERVE virtual reservation size for the 2-region old-gen ring.
-    ;; Honors ALIEN_OLD_VA_CAP if set; otherwise bases scaling on rt_semi_size (0 falls back to 32 MiB):
-    ;; keeps the full 1 GiB ring for default large semi-spaces (>= 32 MiB, including AArch64's 4 MiB _start nursery)
-    ;; and scales smaller semi-spaces via clamp(semi * 16, 4 MiB, 1 GiB) so --gc-size 65536 keeps VmPeak bounded.
+    ;; Returns 0 under a finite RLIMIT_AS or RLIMIT_DATA (the 2x 1 GiB ring requires unlimited VA; finite caps still
+    ;; allow the much smaller 4x nursery reservation in rt_w1s_map_nursery). Honors ALIEN_OLD_VA_CAP if set; otherwise
+    ;; bases scaling on rt_semi_size (0 falls back to 32 MiB): keeps the full 1 GiB ring for default large semi-spaces
+    ;; (>= 32 MiB, including AArch64's 4 MiB _start nursery) and scales smaller semi-spaces via clamp(semi * 16, 4 MiB, 1 GiB).
     (routine "rt_w1s_ring_cap" () -> (i64)
       (attrs noguard)
       (if (> (call "rt_w1s_max_heap_cap") 0) (ret 0))
+      (let* ((rl ptr (alloca 16))
+             (as_inf i64 (if (== (sys prlimit64 0 9 0 (ptr->i64 rl)) 0)
+                           (if (== (load i64 rl 0) -1) 1 0) 0))
+             (da_inf i64 (if (and (!= as_inf 0) (== (sys prlimit64 0 2 0 (ptr->i64 rl)) 0))
+                           (if (== (load i64 rl 0) -1) 1 0) 0)))
+        (if (== da_inf 0) (ret 0)))
       (let ((ev i64 (call "rt_w1s_env_old_va_cap")))
         (if (>= ev 0) (ret ev)))
       (let ((semi i64 (load-acq i64 (i64->ptr (sym-addr "rt_semi_size")) 0)))

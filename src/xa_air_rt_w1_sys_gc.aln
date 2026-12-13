@@ -400,24 +400,31 @@
       (attrs noguard)
       (tailcall "rt_w1s_thp_hint" base sz (if (and (u>= sz 16777216) (!= (tc-load non-main) 0)) 0 2097152)))
     ;; Map the main-thread nursery of sz bytes (from rt_w1s_init_heap, before any allocation); returns its base or a
-    ;; negative errno. It is placed at the base of a 4*sz MAP_NORESERVE reservation
-    ;; recorded in rt_nur_rsv_base/end unless RLIMIT_AS (9) or RLIMIT_DATA (2, which counts private mappings) is finite,
-    ;; the process is a --sandbox-worker (its RLIMIT_AS is capped right after startup), or that mapping fails (e.g.
-    ;; strict overcommit); then it maps just the nursery, with no growth.
+    ;; negative errno. It is placed at the base of a 4*sz MAP_NORESERVE reservation recorded in rt_nur_rsv_base/end
+    ;; when RLIMIT_AS (9) and RLIMIT_DATA (2) are unlimited or at least 16*rsz (e.g. >= 2 GiB for a 128 MiB reservation;
+    ;; tight caps and --sandbox-worker keep just the nursery, with no growth).
     (routine "rt_w1s_map_nursery" ((sz i64)) -> (i64)
       (attrs noguard)
       (if (and (> sz 0) (u<= sz 1073741824)
                (== (load i64 (i64->ptr (sym-addr "rt_opt_sbworker")) 0) 0))
-        (if (and (!= (call "rt_w1s_rlim_inf" 9) 0) (!= (call "rt_w1s_rlim_inf" 2) 0))
-          (let* ((rsz i64 (shl sz 2))
-                 (m i64 (sys mmap 0 rsz 3 16418 -1 0)))
-            (if (> m 0)
-              (progn
-                ;; The first 2 MiB stay on small pages, so tiny programs fault in no more than they touch.
-                (call-void "rt_w1s_thp_hint" m rsz 2097152)
-                (store i64 (i64->ptr (sym-addr "rt_nur_rsv_base")) 0 m)
-                (store i64 (i64->ptr (sym-addr "rt_nur_rsv_end")) 0 (+ m rsz))
-                (ret m))))))
+        (let* ((rsz i64 (shl sz 2))
+               (need i64 (shl rsz 4))
+               (rl ptr (alloca 16))
+               (as_ok i64 (if (== (sys prlimit64 0 9 0 (ptr->i64 rl)) 0)
+                            (if (u>= (load i64 rl 0) need) 1 0)
+                            0))
+               (da_ok i64 (if (and (!= as_ok 0) (== (sys prlimit64 0 2 0 (ptr->i64 rl)) 0))
+                            (if (u>= (load i64 rl 0) need) 1 0)
+                            0)))
+          (if (!= da_ok 0)
+            (let ((m i64 (sys mmap 0 rsz 3 16418 -1 0)))
+              (if (> m 0)
+                (progn
+                  ;; The first 2 MiB stay on small pages, so tiny programs fault in no more than they touch.
+                  (call-void "rt_w1s_thp_hint" m rsz 2097152)
+                  (store i64 (i64->ptr (sym-addr "rt_nur_rsv_base")) 0 m)
+                  (store i64 (i64->ptr (sym-addr "rt_nur_rsv_end")) 0 (+ m rsz))
+                  (ret m)))))))
       (ret (sys mmap 0 sz 3 34 -1 0)))
     ;; Main-thread heap setup for _start (before the stack limit is set and before any allocation or interning): seeds
     ;; rt_hash_seed from getrandom (with non-zero deterministic fallback), maps the 16384-bucket symbol table plus its
@@ -1871,11 +1878,11 @@
     ;; Young-space end after a minor collection of [ns, ne) that promoted surv bytes. A soft main nursery (the base of
     ;; the with-arena reservation, outside a sandbox, below nursery-size) grows from what the collection cost: work =
     ;; surv + stack bytes / 8 (a deep stack is rescanned by every collection). work >= 1/6 of the young space jumps to
-    ;; nursery-size (a program building long-lived data, such as a compile, stops paying early collections at once);
-    ;; work >= 1/16 doubles it once the old generation holds at least that much (sustained promotion, not a one-off
-    ;; spike); less keeps it. A first segment that rt_w2s_nursery_soft_init cut short at the huge-page boundary grows
-    ;; (keeping or doubling) only to the soft size, with 4 KiB pages past that boundary, so a small program never
-    ;; faults a 2 MiB page there. It never shrinks. Other young spaces keep rt_w1s_nursery_soft_end.
+    ;; nursery-size once old-gen occupancy (gc-bytes-live) reaches cur, and otherwise doubles cur (so short bursty jobs
+    ;; do not fault a whole 32 MiB nursery on their first minor GC); work >= 1/16 doubles cur once gc-bytes-live >= cur;
+    ;; less keeps it. A first segment that rt_w2s_nursery_soft_init cut short at the huge-page boundary grows (keeping
+    ;; or doubling) only to the soft size, with 4 KiB pages past that boundary, so a small program never faults a 2 MiB
+    ;; page there. It never shrinks. Other young spaces keep rt_w1s_nursery_soft_end.
     (routine "rt_w1s_nursery_next_end" ((ns i64) (ne i64) (surv i64)) -> (i64)
       (attrs noguard)
       (let* ((rb i64 (load-acq i64 (i64->ptr (sym-addr "rt_nur_rsv_base")) 0))
@@ -1888,7 +1895,7 @@
                (s0 i64 (if (u< nsz 1048576) nsz 1048576))
                (work i64 (+ surv (if (u> top fp) (shr (- top fp) 3) 0)))
                (nxt i64 (if (u>= (* work 6) cur)
-                          nsz
+                          (if (u>= (tc-load gc-bytes-live) cur) nsz (shl cur 1))
                           (if (and (u>= (shl work 4) cur) (u>= (tc-load gc-bytes-live) cur)) (shl cur 1) cur))))
           (if (u> nxt nsz)
             (set! nxt nsz))
