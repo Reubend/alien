@@ -193,7 +193,29 @@
           (chk "r65-dag-sum-text-formula-ref" (xlsx/xlsx-cell-val-equal? (evaluated wb "D2") (xt/XNum 5.0)))
           (chk "r65-dag-count-refs" (xlsx/xlsx-cell-val-equal? (evaluated wb "D3") (xt/XNum 1.0))))))))
 
+;; MIN and MAX must not overflow on finite extreme f64 inputs whose sum would exceed f64 max.
+(def- test-minmax-extreme ((fails (list str))) -> (list str)
+  (let* ((cells (vec (xw/xlsx-num-cell 1 1 1e308) (xw/xlsx-num-cell 2 1 1e308)
+                     (xw/xlsx-num-cell 1 2 -1e308) (xw/xlsx-num-cell 2 2 -1e308)
+                     (xw/xlsx-num-cell 1 3 1e308)))
+         (wb0 (match (xw/xlsx-make-workbook (list (xw/xlsx-make-sheet "S" cells nil)))
+                ((r/Ok w) w)
+                ((r/Err _) nil))))
+    (if (null wb0)
+      (cons "minmax-extreme-workbook" fails)
+      (->> fails
+        (chk "minmax-scalar-pos" (f= wb0 "MIN(1e308,1e308)" (xt/XNum 1e308)))
+        (chk "max-scalar-pos" (f= wb0 "MAX(1e308,1e308)" (xt/XNum 1e308)))
+        (chk "minmax-scalar-neg" (f= wb0 "MIN(-1e308,-1e308)" (xt/XNum -1e308)))
+        (chk "max-scalar-neg" (f= wb0 "MAX(-1e308,-1e308)" (xt/XNum -1e308)))
+        (chk "minmax-col-range" (f= wb0 "MIN(A1:A2)" (xt/XNum 1e308)))
+        (chk "max-col-range" (f= wb0 "MAX(A1:A2)" (xt/XNum 1e308)))
+        (chk "minmax-row-range" (f= wb0 "MIN(A1:C1)" (xt/XNum -1e308)))
+        (chk "max-row-range" (f= wb0 "MAX(A1:C1)" (xt/XNum 1e308)))
+        (chk "sum-extreme-still-num" (f= wb0 "SUM(1e308,1e308)" (xt/XErr "#NUM!")))
+        (chk "sum-col-extreme-still-num" (f= wb0 "SUM(A1:A2)" (xt/XErr "#NUM!")))))))
+
 ;; Runs every group and returns ALL_TESTS_PASSED or the failed check names.
 (def main () -> str
-  (let ((fails (test-agg (test-alias (test-shared nil)))))
+  (let ((fails (test-minmax-extreme (test-agg (test-alias (test-shared nil))))))
     (if (null fails) "XLSX_R65_OK ALL_TESTS_PASSED" (cat "FAIL: " (string-join (reverse fails) " ")))))
