@@ -201,21 +201,34 @@
       ((= (listrtstate-list-id (car ls)) lid) (car ls))
       (t (get-list-rt (cdr ls) lid))))
 
-  ;; Upsert ListRtState by list-id.
-  (def- put-list-rt ((ls (list ListRtState)) (st ListRtState)) -> (list ListRtState)
-    (cond
-      ((null ls) (list st))
-      ((= (listrtstate-list-id (car ls)) (listrtstate-list-id st))
-       (cons st (cdr ls)))
-      (t (cons (car ls) (put-list-rt (cdr ls) st)))))
+  ;; Prepend reversed prefix rev onto tail in O(1) stack.
+  (def- (rev-append a) ((rev (list a)) (tail (list a))) -> (list a)
+    (if (null rev) tail (rev-append (cdr rev) (cons (car rev) tail))))
 
-  ;; Upsert ScrollViewState by key.
-  (def- put-scroll-sv ((ss (list lay/ScrollViewState)) (st lay/ScrollViewState)) -> (list lay/ScrollViewState)
+  ;; Tail-recursive helper behind put-list-rt (O(1) stack on Wasm32).
+  (def- put-list-rt-loop ((ls (list ListRtState)) (st ListRtState) (rev (list ListRtState))) -> (list ListRtState)
     (cond
-      ((null ss) (list st))
+      ((null ls) (rev-append rev (list st)))
+      ((= (listrtstate-list-id (car ls)) (listrtstate-list-id st))
+       (rev-append rev (cons st (cdr ls))))
+      (t (put-list-rt-loop (cdr ls) st (cons (car ls) rev)))))
+
+  ;; Upsert ListRtState by list-id (O(1) stack).
+  (def- put-list-rt ((ls (list ListRtState)) (st ListRtState)) -> (list ListRtState)
+    (put-list-rt-loop ls st nil))
+
+  ;; Tail-recursive helper behind put-scroll-sv (O(1) stack on Wasm32).
+  (def- put-scroll-sv-loop ((ss (list lay/ScrollViewState)) (st lay/ScrollViewState)
+                            (rev (list lay/ScrollViewState))) -> (list lay/ScrollViewState)
+    (cond
+      ((null ss) (rev-append rev (list st)))
       ((= (lay/scrollviewstate-key (car ss)) (lay/scrollviewstate-key st))
-       (cons st (cdr ss)))
-      (t (cons (car ss) (put-scroll-sv (cdr ss) st)))))
+       (rev-append rev (cons st (cdr ss))))
+      (t (put-scroll-sv-loop (cdr ss) st (cons (car ss) rev)))))
+
+  ;; Upsert ScrollViewState by key (O(1) stack).
+  (def- put-scroll-sv ((ss (list lay/ScrollViewState)) (st lay/ScrollViewState)) -> (list lay/ScrollViewState)
+    (put-scroll-sv-loop ss st nil))
 
   ;; Look up committed ScrollViewState by key.
   (def- get-scroll-sv ((ss (list lay/ScrollViewState)) (k i64)) -> lay/ScrollViewState
@@ -356,12 +369,17 @@
       ((= (car (car revs)) nid) (cdr (car revs)))
       (t (get-staged-host-rev (cdr revs) nid fallback))))
 
-  ;; Upsert (nid . rev) in staged host-rev assoc list.
-  (def- put-staged-host-rev ((revs (list (pair i64 i64))) (nid i64) (rev i64)) -> (list (pair i64 i64))
+  ;; Tail-recursive helper behind put-staged-host-rev (O(1) stack on Wasm32).
+  (def- put-staged-host-rev-loop ((revs (list (pair i64 i64))) (nid i64) (rev i64)
+                                  (acc (list (pair i64 i64)))) -> (list (pair i64 i64))
     (cond
-      ((null revs) (list (cons nid rev)))
-      ((= (car (car revs)) nid) (cons (cons nid rev) (cdr revs)))
-      (t (cons (car revs) (put-staged-host-rev (cdr revs) nid rev)))))
+      ((null revs) (rev-append acc (list (cons nid rev))))
+      ((= (car (car revs)) nid) (rev-append acc (cons (cons nid rev) (cdr revs))))
+      (t (put-staged-host-rev-loop (cdr revs) nid rev (cons (car revs) acc)))))
+
+  ;; Upsert (nid . rev) in staged host-rev assoc list (O(1) stack).
+  (def- put-staged-host-rev ((revs (list (pair i64 i64))) (nid i64) (rev i64)) -> (list (pair i64 i64))
+    (put-staged-host-rev-loop revs nid rev nil))
 
   ;; Remove async pair (kind . id) from the pending-async list: Some(rest) when
   ;; it was pending, None when it was never issued or already consumed, so

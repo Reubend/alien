@@ -496,14 +496,20 @@
       ((fx> (byte a i) (byte b i)) nil)
       (t (str-lt a b (fx+ i 1) na nb))))
 
-  ;; Insert string s into sorted list xs in ascending lexicographic order.
-  (def- str-insert ((s str) (xs (list str))) -> (list str)
-    (cond ((null xs) (list s)) ((str-lt s (car xs) 0 (len s) (len (car xs))) (cons s xs))
-          (t (cons (car xs) (str-insert s (cdr xs))))))
+  ;; Prepend reversed prefix rev onto tail in O(1) stack.
+  (def- rev-append-strs ((rev (list str)) (tail (list str))) -> (list str)
+    (if (null rev) tail (rev-append-strs (cdr rev) (cons (car rev) tail))))
+
+  ;; Insert string s into sorted list xs in ascending lexicographic order (O(1) stack).
+  (def- str-insert-loop ((s str) (xs (list str)) (rev (list str))) -> (list str)
+    (cond
+      ((null xs) (rev-append-strs rev (list s)))
+      ((str-lt s (car xs) 0 (len s) (len (car xs))) (rev-append-strs rev (cons s xs)))
+      (t (str-insert-loop s (cdr xs) (cons (car xs) rev)))))
 
   ;; Sort string list xs in ascending lexicographic order.
   (def- str-sort ((xs (list str)) (acc (list str))) -> (list str)
-    (if (null xs) acc (str-sort (cdr xs) (str-insert (car xs) acc))))
+    (if (null xs) acc (str-sort (cdr xs) (str-insert-loop (car xs) acc nil))))
 
   ;; Percent-encode one path parameter key or value (falling back to a disjoint %00-prefixed hex encoding on Err).
   (def- enc-param ((s str)) -> str

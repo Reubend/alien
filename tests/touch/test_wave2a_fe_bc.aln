@@ -838,19 +838,47 @@
                            (match rpipe ((res/Ok (cons (sx/SList (cons (sx/SBool t) (cons (sx/SBool nil) (cons (sx/SSym "nil") nil)))) nil)) t) (_ nil)))
                          (check "fe-sexpr-parse-lisp-parity" (check-one-reader-parity p-src)))))))))))
 
-;; Regressions: flat ->> chains, variadic +/str-cat/list, and huge cond clauses fail closed without stack overflow.
+;; Wrap inner string with d layers of pre and suf in O(1) stack.
+(def- wrap-nested ((d i64) (pre str) (suf str) (acc str)) -> str
+  (if (fx<= d 0) acc (wrap-nested (fx- d 1) pre suf (cat pre acc suf))))
+
+;; Regressions: flat ->> chains, variadic +/str-cat/list, huge cond clauses, and depth-115 O(1)-stack compile/emit.
 (def- test-fe-depth-hardening () -> i64 !io
   (let* ((tail "\n(def update (s e) s)\n(def view (s) (v-text 1 (default-style) \"hi\"))\n")
          (src-thr (cat "(def init () (->> 0" (rep-str " (+ 1)" 200 "") "))" tail))
          (src-add (cat "(def init () (+" (rep-str " 1" 200 "") "))" tail))
          (src-cat (cat "(def init () (str-cat" (rep-str " \"a\"" 200 "") "))" tail))
          (src-lst (cat "(def init () (list" (rep-str " 1" 200 "") "))" tail))
-         (src-cnd (cat "(def init () (cond" (rep-str " ((= 1 2) 0)" 200 "") " (t 1)))" tail)))
+         (src-cnd (cat "(def init () (cond" (rep-str " ((= 1 2) 0)" 200 "") " (t 1)))" tail))
+         (src-d115-add (cat "(struct State (v i64))\n(def- bump ((x i64)) -> i64 " (wrap-nested 115 "(+ 1 " ")" "x")
+                            ")\n(def init () -> State (make-State 0))\n(def update ((s State) (ev Event)) -> State (make-State (bump (State-v s))))\n"
+                            "(def view ((s State)) -> VNode (v-text 1 (default-style) \"ok\"))"))
+         (src-d115-if (cat "(struct State (v i64))\n(def- bump ((x i64)) -> i64 " (wrap-nested 115 "(if t " " 0)" "x")
+                           ")\n(def init () -> State (make-State 0))\n(def update ((s State) (ev Event)) -> State (make-State (bump (State-v s))))\n"
+                           "(def view ((s State)) -> VNode (v-text 1 (default-style) \"ok\"))"))
+         (src-ty100 (cat "(struct State (v i64))\n(def- idt ((x " (wrap-nested 100 "(list " ")" "i64") ")) -> i64 0)\n"
+                         "(def init () -> State (make-State 0))\n(def update ((s State) (ev Event)) -> State s)\n"
+                         "(def view ((s State)) -> VNode (v-text 1 (default-style) \"ok\"))"))
+         (r-d115-add (fe/fe-compile src-d115-add))
+         (r-d115-if (fe/fe-compile src-d115-if))
+         (r-ty100 (fe/fe-compile src-ty100)))
     (+ (check "fe-thread-last-200-rejected" (fe/fe-err? (fe/fe-compile src-thr)))
        (+ (check "bc-variadic-plus-200-rejected" (bc/bc-err? (bc/bc-compile-src src-add)))
           (+ (check "bc-variadic-strcat-200-rejected" (bc/bc-err? (bc/bc-compile-src src-cat)))
              (+ (check "bc-variadic-list-200-rejected" (bc/bc-err? (bc/bc-compile-src src-lst)))
-                (check "bc-cond-200-rejected" (bc/bc-err? (bc/bc-compile-src src-cnd)))))))))
+                (+ (check "bc-cond-200-rejected" (bc/bc-err? (bc/bc-compile-src src-cnd)))
+                   (+ (check "fe-emit-bc-depth-115-add-o1-stack"
+                        (match r-d115-add
+                          ((fe/FeOk m) (and (fx> (len (fem/fe-emit-native-alien m)) 100) (bc/bc-err? (bc/bc-compile-src src-d115-add))))
+                          ((fe/FeErr _ _) nil)))
+                      (+ (check "fe-emit-bc-depth-115-if-o1-stack"
+                           (match r-d115-if
+                             ((fe/FeOk m)
+                              (let ((em (fem/fe-emit-native-alien m)))
+                                (and (fx> (len em) 100) (fe/fe-ok? (fe/fe-compile em)) (bc/bc-ok? (bc/bc-compile-src src-d115-if)))))
+                             ((fe/FeErr _ _) nil)))
+                         (check "fe-parse-type-depth-100-o1-stack"
+                           (match r-ty100 ((fe/FeOk m) (fx> (len (fem/fe-emit-native-alien m)) 100)) ((fe/FeErr _ _) nil))))))))))))
 
 ;; Keep generated AMBC and temporary driver files in the caller's scratch directory.
 (def xa-cli-main () -> i64 (!io !fs !exec)

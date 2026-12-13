@@ -620,12 +620,12 @@
             (if (fx= kind 6)
               (res/Ok (make-streamtrack (streamtrack-id st) (StClosed)
                         (streamtrack-c2s-items st) (streamtrack-c2s-bytes st) 0 0))
-              (let* ((charge-s2c (or (fx= kind 4) (fx= kind 2)))
-                     (si1 (if charge-s2c (fx- si 1) si))
-                     (sb1 (if charge-s2c (fx- sb body-len) sb)))
-                (if (or (fx< si1 0) (fx< sb1 0))
+              (let ((charge-s2c (or (fx= kind 4) (fx= kind 2))))
+                (if (and charge-s2c (or (fx< si 1) (fx< sb body-len)))
                   (res/Err "alnr: S->C credit window exhausted")
-                  (let ((nxt (cond
+                  (let ((si1 (if charge-s2c (fx- si 1) si))
+                        (sb1 (if charge-s2c (fx- sb body-len) sb))
+                        (nxt (cond
                                ((not fin) cur)
                                (t (match cur ((StHalfClosedRemote) (StClosed)) (_ (StDrainingEarly)))))))
                     (res/Ok (make-streamtrack (streamtrack-id st) nxt
@@ -643,7 +643,8 @@
         (for-s2c
          (let ((ci (streamtrack-s2c-items st))
                (cb (streamtrack-s2c-bytes st)))
-           (if (or (fx> add-items (fx- (max-item-credits) ci))
+           (if (or (fx< ci 0) (fx< cb 0) (fx> ci (max-item-credits)) (fx> cb (max-byte-window))
+                   (fx> add-items (fx- (max-item-credits) ci))
                    (fx> add-bytes (fx- (max-byte-window) cb)))
              (res/Err "alnr: S->C credit overflow")
              (res/Ok (make-streamtrack (streamtrack-id st) ph
@@ -651,7 +652,8 @@
         (t
          (let ((ci (streamtrack-c2s-items st))
                (cb (streamtrack-c2s-bytes st)))
-           (if (or (fx> add-items (fx- (max-item-credits) ci))
+           (if (or (fx< ci 0) (fx< cb 0) (fx> ci (max-item-credits)) (fx> cb (max-byte-window))
+                   (fx> add-items (fx- (max-item-credits) ci))
                    (fx> add-bytes (fx- (max-byte-window) cb)))
              (res/Err "alnr: C->S credit overflow")
              (res/Ok (make-streamtrack (streamtrack-id st) ph
@@ -665,17 +667,21 @@
   (def abv-budget-new ((s str)) -> DecodeBudget
     (make-decodebudget 0 (len s) 64 100000 33554432))
 
-  ;; Charge nodes and bytes against DecodeBudget before allocating.
-  (def- budget-charge ((b DecodeBudget) (need-bytes i64) (nodes i64) (alloc i64)) -> (res/Result DecodeBudget str)
+  ;; True iff DecodeBudget slice [off..end) lies within s and holds at least need bytes (no 61-bit wrap).
+  (def- budget-span-ok-p ((s str) (off i64) (end i64) (need i64)) -> bool
+    (and (fx>= need 0) (fx>= off 0) (fx<= off end) (fx<= end (len s)) (fx<= need (fx- end off))))
+
+  ;; Charge nodes and bytes against DecodeBudget before allocating, checking slice bounds against s.
+  (def- budget-charge ((s str) (b DecodeBudget) (need-bytes i64) (nodes i64) (alloc i64)) -> (res/Result DecodeBudget str)
     (let ((off (decodebudget-off b))
           (end (decodebudget-end b))
-          (rn (fx- (decodebudget-rem-nodes b) nodes))
-          (ra (fx- (decodebudget-rem-alloc b) alloc)))
+          (rn0 (decodebudget-rem-nodes b))
+          (ra0 (decodebudget-rem-alloc b)))
       (cond
-        ((or (fx< need-bytes 0) (fx> need-bytes (fx- end off))) (res/Err "abv1: unexpected EOF"))
-        ((fx< rn 0) (res/Err "abv1: max_total_nodes budget exceeded"))
-        ((fx< ra 0) (res/Err "abv1: max_alloc_bytes budget exceeded"))
-        (t (res/Ok (make-decodebudget (fx+ off need-bytes) end (decodebudget-depth b) rn ra))))))
+        ((not (budget-span-ok-p s off end need-bytes)) (res/Err "abv1: unexpected EOF"))
+        ((or (fx< nodes 0) (fx< rn0 nodes)) (res/Err "abv1: max_total_nodes budget exceeded"))
+        ((or (fx< alloc 0) (fx< ra0 alloc)) (res/Err "abv1: max_alloc_bytes budget exceeded"))
+        (t (res/Ok (make-decodebudget (fx+ off need-bytes) end (decodebudget-depth b) (fx- rn0 nodes) (fx- ra0 alloc)))))))
 
   ;; Encode primitive boolean, UTF-8 string, raw bytes, ADT constructor tag, and packed i64-vec.
   (def abv-enc-bool! ((sb !strbuf) (v bool)) -> !strbuf (strbuf-push-byte! sb (if v 1 0)))
@@ -706,57 +712,59 @@
   (def abv-dec-u16 ((s str) (b DecodeBudget)) -> (res/Result (pair i64 DecodeBudget) str)
     (let ((off (decodebudget-off b))
           (end (decodebudget-end b))
-          (rn (fx- (decodebudget-rem-nodes b) 1))
-          (ra (fx- (decodebudget-rem-alloc b) 8)))
+          (rn0 (decodebudget-rem-nodes b))
+          (ra0 (decodebudget-rem-alloc b)))
       (cond
-        ((fx> 2 (fx- end off)) (res/Err "abv1: unexpected EOF"))
-        ((fx< rn 0) (res/Err "abv1: max_total_nodes budget exceeded"))
-        ((fx< ra 0) (res/Err "abv1: max_alloc_bytes budget exceeded"))
-        (t (res/Ok (cons (bytes-u16-at s off) (make-decodebudget (fx+ off 2) end (decodebudget-depth b) rn ra)))))))
+        ((not (budget-span-ok-p s off end 2)) (res/Err "abv1: unexpected EOF"))
+        ((fx< rn0 1) (res/Err "abv1: max_total_nodes budget exceeded"))
+        ((fx< ra0 8) (res/Err "abv1: max_alloc_bytes budget exceeded"))
+        (t (res/Ok (cons (bytes-u16-at s off)
+                         (make-decodebudget (fx+ off 2) end (decodebudget-depth b) (fx- rn0 1) (fx- ra0 8))))))))
 
   (def abv-dec-u32 ((s str) (b DecodeBudget)) -> (res/Result (pair i64 DecodeBudget) str)
     (let ((off (decodebudget-off b))
           (end (decodebudget-end b))
-          (rn (fx- (decodebudget-rem-nodes b) 1))
-          (ra (fx- (decodebudget-rem-alloc b) 8)))
+          (rn0 (decodebudget-rem-nodes b))
+          (ra0 (decodebudget-rem-alloc b)))
       (cond
-        ((fx> 4 (fx- end off)) (res/Err "abv1: unexpected EOF"))
-        ((fx< rn 0) (res/Err "abv1: max_total_nodes budget exceeded"))
-        ((fx< ra 0) (res/Err "abv1: max_alloc_bytes budget exceeded"))
-        (t (res/Ok (cons (bytes-u32-at s off) (make-decodebudget (fx+ off 4) end (decodebudget-depth b) rn ra)))))))
+        ((not (budget-span-ok-p s off end 4)) (res/Err "abv1: unexpected EOF"))
+        ((fx< rn0 1) (res/Err "abv1: max_total_nodes budget exceeded"))
+        ((fx< ra0 8) (res/Err "abv1: max_alloc_bytes budget exceeded"))
+        (t (res/Ok (cons (bytes-u32-at s off)
+                         (make-decodebudget (fx+ off 4) end (decodebudget-depth b) (fx- rn0 1) (fx- ra0 8))))))))
 
   (def abv-dec-u60 ((s str) (b DecodeBudget)) -> (res/Result (pair i64 DecodeBudget) str)
     (let ((off (decodebudget-off b))
           (end (decodebudget-end b))
-          (rn (fx- (decodebudget-rem-nodes b) 1))
-          (ra (fx- (decodebudget-rem-alloc b) 8)))
+          (rn0 (decodebudget-rem-nodes b))
+          (ra0 (decodebudget-rem-alloc b)))
       (cond
-        ((fx> 8 (fx- end off)) (res/Err "abv1: unexpected EOF"))
-        ((fx< rn 0) (res/Err "abv1: max_total_nodes budget exceeded"))
-        ((fx< ra 0) (res/Err "abv1: max_alloc_bytes budget exceeded"))
+        ((not (budget-span-ok-p s off end 8)) (res/Err "abv1: unexpected EOF"))
+        ((fx< rn0 1) (res/Err "abv1: max_total_nodes budget exceeded"))
+        ((fx< ra0 8) (res/Err "abv1: max_alloc_bytes budget exceeded"))
         (t
          (let ((v (bytes-u64-at s off)))
            (if (fixnump v)
-             (res/Ok (cons v (make-decodebudget (fx+ off 8) end (decodebudget-depth b) rn ra)))
+             (res/Ok (cons v (make-decodebudget (fx+ off 8) end (decodebudget-depth b) (fx- rn0 1) (fx- ra0 8))))
              (res/Err "abv1: u60 top 4 bits must be 0")))))))
 
   (def abv-dec-i61 ((s str) (b DecodeBudget)) -> (res/Result (pair i64 DecodeBudget) str)
     (let ((off (decodebudget-off b))
           (end (decodebudget-end b))
-          (rn (fx- (decodebudget-rem-nodes b) 1))
-          (ra (fx- (decodebudget-rem-alloc b) 8)))
+          (rn0 (decodebudget-rem-nodes b))
+          (ra0 (decodebudget-rem-alloc b)))
       (cond
-        ((fx> 8 (fx- end off)) (res/Err "abv1: unexpected EOF"))
-        ((fx< rn 0) (res/Err "abv1: max_total_nodes budget exceeded"))
-        ((fx< ra 0) (res/Err "abv1: max_alloc_bytes budget exceeded"))
+        ((not (budget-span-ok-p s off end 8)) (res/Err "abv1: unexpected EOF"))
+        ((fx< rn0 1) (res/Err "abv1: max_total_nodes budget exceeded"))
+        ((fx< ra0 8) (res/Err "abv1: max_alloc_bytes budget exceeded"))
         (t
          (let ((v (bytes-i64-at s off)))
            (if (fixnump v)
-             (res/Ok (cons v (make-decodebudget (fx+ off 8) end (decodebudget-depth b) rn ra)))
+             (res/Ok (cons v (make-decodebudget (fx+ off 8) end (decodebudget-depth b) (fx- rn0 1) (fx- ra0 8))))
              (res/Err "abv1: i61 bits 60..63 mismatch (outside 61-bit fixnum)")))))))
 
   (def abv-dec-bool ((s str) (b DecodeBudget)) -> (res/Result (pair bool DecodeBudget) str)
-    (match (budget-charge b 1 1 8)
+    (match (budget-charge s b 1 1 8)
       ((res/Err e) (res/Err e))
       ((res/Ok b1)
        (let ((v (byte s (decodebudget-off b))))
@@ -772,7 +780,7 @@
              (b1 (cdr lp)))
          (if (or (fx< n 0) (fx> n max-bytes))
            (res/Err "abv1: byte string exceeds max_bytes")
-           (match (budget-charge b1 n 1 (fx+ n 16))
+           (match (budget-charge s b1 n 1 (fx+ n 16))
              ((res/Err e) (res/Err e))
              ((res/Ok b2) (res/Ok (cons (sub s (decodebudget-off b1) (decodebudget-off b2)) b2)))))))))
 
@@ -813,7 +821,7 @@
          (cond
            ((or (fx< cnt 0) (fx> cnt max-items)) (res/Err "abv1: i64-vec count exceeds max_items"))
            (t
-            (match (budget-charge b1 need cnt (fx+ need 32))
+            (match (budget-charge s b1 need cnt (fx+ need 32))
               ((res/Err e) (res/Err e))
               ((res/Ok b2)
                (match (dec-i64-vec-loop s (decodebudget-off b1) 0 cnt (i64-vec-make cnt 0))
@@ -828,10 +836,12 @@
 
   ;; Incrementally ratio-bounded deflate decompression: eff_limit = min(max_frame, compressed_len * 20).
   (def abv-decompress-bounded ((compressed str) (max-frame i64)) -> (res/Result str str)
-    (let* ((clen (len compressed))
-           (ratio-cap (if (fx> clen 838860) max-frame (fx* clen 20)))
-           (eff-limit (if (fx< ratio-cap max-frame) ratio-cap max-frame)))
-      (deflate/deflate-decompress-limit compressed eff-limit)))
+    (if (fx< max-frame 0)
+      (res/Err "abv1: max_frame must be non-negative")
+      (let* ((clen (len compressed))
+             (ratio-cap (if (fx> clen 838860) max-frame (fx* clen 20)))
+             (eff-limit (if (fx< ratio-cap max-frame) ratio-cap max-frame)))
+        (deflate/deflate-decompress-limit compressed eff-limit))))
 
   ;; ---------------------------------------------------------------------------
   ;; 6. OpenAPI 3.1 JSON Generator for ServiceMeta

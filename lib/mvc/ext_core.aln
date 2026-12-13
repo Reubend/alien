@@ -373,16 +373,16 @@
   (def mvc-key-id-p ((s str)) -> bool
     (and (fx> (len s) 0) (fx<= (len s) 64) (key-id-bytes-p s 0)))
 
-  ;; Parse canonical nonnegative decimal integer up to max, or -1 on error.
+  ;; Parse canonical nonnegative decimal integer up to max (max >= 0), or -1 on error (no 61-bit wrap).
   (def- decimal-loop ((s str) (i i64) (v i64) (max i64)) -> i64
     (if (fx= i (len s)) v
       (let ((d (fx- (byte s i) 48)))
-        (if (or (fx< d 0) (fx> d 9) (fx> v (fx/ max 10)) (fx> (fx+ (fx* v 10) d) max)) -1
+        (if (or (fx< d 0) (fx> d 9) (fx< max d) (fx> v (fx/ (fx- max d) 10))) -1
           (decimal-loop s (fx+ i 1) (fx+ (fx* v 10) d) max)))))
 
   ;; Parse strict nonnegative decimal string <= max (no leading zeros except "0"), or -1.
   (def mvc-decimal ((s str) (max i64)) -> i64
-    (if (or (equal s "") (and (fx> (len s) 1) (fx= (byte s 0) 48))) -1 (decimal-loop s 0 0 max)))
+    (if (or (fx< max 0) (equal s "") (and (fx> (len s) 1) (fx= (byte s 0) 48))) -1 (decimal-loop s 0 0 max)))
 
   ;; Scan NUL-delimited /proc/self/environ bytes for exact prefix "NAME=".
   (def mvc-environ-value ((env str) (prefix str) (i i64)) -> str

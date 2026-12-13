@@ -385,7 +385,13 @@
          ;; Success on half-open closes circuit and resets failures.
          (recov (proxy/upstream-record-success f2-probing))
          ;; Failure during half-open immediately re-opens circuit.
-         (retrip (proxy/upstream-record-failure f2-probing 2 5000 6050)))
+         (retrip (proxy/upstream-record-failure f2-probing 2 5000 6050))
+         ;; 61-bit timestamp + cooldown saturates at i61-max instead of wrapping negative and wedging open forever.
+         (sat-f (proxy/upstream-record-failure t0 1 10000 1152921504606846970))
+         ;; Weighted least-conns uses exact product so large conns*weight never wraps 61-bit negative.
+         (pv-big (pvec-push (pvec-push (pvec-empty) (proxy/make-upstreamtarget "127.0.0.1" 9001 1 t 1000000000 0 0))
+                            (proxy/make-upstreamtarget "127.0.0.1" 9002 2000000000 t 10 0 0)))
+         (lc-big (proxy/proxy-select-target pv-big (proxy/LbLeastConns) 0 1000)))
     (chk "rr-0" (equal (car r0) 0))
     (chk "rr-1" (equal (car r1) 1))
     (chk "rr-2" (equal (car r2) 2))
@@ -402,7 +408,10 @@
                                     (fx= (proxy/upstreamtarget-open-until-ms recov) 0)))
     (chk "cb-half-open-fail-reopens" (and (not (proxy/upstreamtarget-healthy retrip))
                                           (fx= (proxy/upstreamtarget-open-until-ms retrip) 11050)))
-    14))
+    (chk "cb-open-until-saturates-i61max" (and (fx= (proxy/upstreamtarget-open-until-ms sat-f) 1152921504606846975)
+                                               (proxy/upstream-target-available-p sat-f 1152921504606846975)))
+    (chk "lc-weighted-no-i61-mul-wrap" (equal (car lc-big) 1))
+    16))
 
 ;; Verify Alt-Svc formatting, bounds, and non-clobbering behavior when caller explicitly sets Alt-Svc.
 (def- test-alt-svc-pure () -> i64

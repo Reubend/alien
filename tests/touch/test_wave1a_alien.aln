@@ -8,6 +8,7 @@
 (import touch.codec :as cod)
 (import touch.layout :as lay)
 (import touch.reconcile :as rec)
+(import touch.reconcile_wire :as rw)
 (import touch.reconcile_dryrun :as dr)
 (import touch.app :as app)
 (import result :as res)
@@ -1515,6 +1516,14 @@
                                              "depth-255 scroll fast path O(1)-stack")))))))))
       0)))
 
+;; Verify ht-pow2 terminates cleanly on non-positive cap and huge min-cap > 2^59 without 61-bit shift wrap.
+(def- test-ht-pow2-bounds () -> i64
+  (progn
+    (assert-eq (rw/ht-pow2 0 10) 16 "ht-pow2 cap=0 recovers to 16")
+    (assert-eq (rw/ht-pow2 -4 5) 8 "ht-pow2 cap<0 recovers to 8")
+    (assert-eq (rw/ht-pow2 4 1152921504606846975) 576460752303423488 "ht-pow2 clamps at 2^59 without infinite loop")
+    0))
+
 ;; Execute all Wave 1A Alien test suites.
 (def main () -> i64 !io
   (progn
@@ -1533,6 +1542,7 @@
     (test-r1-scroll-view-fast-path)
     (test-r1-hardening-regressions)
     (test-hardening-div0-dryrun-o1-stack)
+    (test-ht-pow2-bounds)
     (print "[PASS] Wave 1A AlienTouch engine: I_MOB, Flexbox, LIS (154 perms), LazyList, Codecs, AppRuntime, default-style auto-inherit, R15, W23C DAG, W28 & R1 fast-scroll regressions")
     0))
 

@@ -846,10 +846,15 @@
              (fx>= now-ms (upstreamtarget-open-until-ms tgt))
              (fx= (upstreamtarget-conns tgt) 0))))
 
-  ;; Increment in-flight connection counter on target.
+  ;; Saturating positive 61-bit addition for monotonic millisecond deadlines and counters.
+  (def- sat-add-i61 ((a i64) (b i64)) -> i64
+    (let ((mx 1152921504606846975))
+      (cond ((fx<= b 0) a) ((fx> a (fx- mx b)) mx) (t (fx+ a b)))))
+
+  ;; Increment in-flight connection counter on target (saturating below 61-bit overflow).
   (def upstream-acquire-conn ((tgt UpstreamTarget)) -> UpstreamTarget
     (make-upstreamtarget (upstreamtarget-host tgt) (upstreamtarget-port tgt) (upstreamtarget-weight tgt)
-      (upstreamtarget-healthy tgt) (fx+ (upstreamtarget-conns tgt) 1)
+      (upstreamtarget-healthy tgt) (sat-add-i61 (upstreamtarget-conns tgt) 1)
       (upstreamtarget-failures tgt) (upstreamtarget-open-until-ms tgt)))
 
   ;; Neutrally release one in-flight connection slot without altering healthy/failures/cooldown state.
@@ -871,10 +876,11 @@
            (conns (if (fx< c1 0) 0 c1))
            (th (if (fx< threshold 1) 1 threshold))
            (cd (if (fx< cooldown-ms 1) 1 cooldown-ms))
-           (f1 (fx+ (upstreamtarget-failures tgt) 1))
-           (trip (or (fx>= f1 th) (not (upstreamtarget-healthy tgt)))))
+           (f1 (sat-add-i61 (upstreamtarget-failures tgt) 1))
+           (trip (or (fx>= f1 th) (not (upstreamtarget-healthy tgt))))
+           (until (if (fx< now-ms 0) cd (sat-add-i61 now-ms cd))))
       (make-upstreamtarget (upstreamtarget-host tgt) (upstreamtarget-port tgt) (upstreamtarget-weight tgt)
-        (not trip) conns f1 (if trip (fx+ now-ms cd) (upstreamtarget-open-until-ms tgt)))))
+        (not trip) conns f1 (if trip until (upstreamtarget-open-until-ms tgt)))))
 
   ;; Scan targets round-robin starting at start, returning first available index or nil.
   (def- select-rr-loop ((ts (pvec UpstreamTarget)) (n i64) (start i64) (step i64) (now-ms i64)) -> (? i64)
@@ -885,11 +891,11 @@
           idx
           (select-rr-loop ts n start (fx+ step 1) now-ms)))))
 
-  ;; True iff candidate target a has strictly lower weighted connection load than current best b.
+  ;; True iff candidate target a has strictly lower weighted connection load than current best b (exact, no 61-bit wrap).
   (def- lower-load-p ((a UpstreamTarget) (b UpstreamTarget)) -> bool
     (let ((wa (if (fx< (upstreamtarget-weight a) 1) 1 (upstreamtarget-weight a)))
           (wb (if (fx< (upstreamtarget-weight b) 1) 1 (upstreamtarget-weight b))))
-      (fx< (fx* (upstreamtarget-conns a) wb) (fx* (upstreamtarget-conns b) wa))))
+      (< (* (upstreamtarget-conns a) wb) (* (upstreamtarget-conns b) wa))))
 
   ;; Scan all targets starting at start, picking the available target with lowest weighted active connections.
   (def- select-lc-loop ((ts (pvec UpstreamTarget)) (n i64) (start i64) (step i64) (now-ms i64) (best (? i64)))
