@@ -335,6 +335,28 @@
          (mv-exact? h-short x1 y-hi n) (mv-exact? h-fixnum x1 y-hi n)
          (mv-exact? h-arity x1 y-hi n) (err? (h/bem-hmatrix-matvec h-badblk x1)))))
 
+;; Rejects a forged BemHMatrix with a NaN block lane even on an empty (0-RHS) batched matvec.
+(def- (empty-batch-nan-reject a b) ((lim p/BemLimits)) -> bool
+  (let* ((n 4) (pts (line 0 n (f64-vec-make (fx* 2 n) 0.0)))
+         (k (lambda ((i i64) (j i64)) -> f64 (if (fx= i j) 2.0 0.25))))
+    (match (h/bem-hmatrix-build pts 2 k 4 4 1.0 1e-8 lim)
+      ((r/Err _e) nil)
+      ((r/Ok hm)
+       (let* (((orig (vec a)) (as-dyn hm))
+              ((rs (vec a)) (as-dyn (at orig 6)))
+              ((blks (list (vec a))) (as-dyn (at orig 3)))
+              ((blk0 (vec a)) (car blks))
+              (bad-data (f64-vec-set (f64-vec-make 16 1.0) 7 (f64/ 0.0 0.0)))
+              (bad-blk (vec (at blk0 0) (at blk0 1) (at blk0 2) (at blk0 3) (at blk0 4) (at blk0 5)
+                            (as-dyn bad-data) (at blk0 7) (at blk0 8)))
+              (bad-blks (cons bad-blk (cdr blks)))
+              (bad-seal (vec (at rs 0) (at rs 1) (at rs 2) (as-dyn (vec bad-data)) (at rs 4)))
+              (forged (as-dyn (vec (at orig 0) (at orig 1) (at orig 2) (as-dyn bad-blks)
+                                   (at orig 4) (at orig 5) (as-dyn bad-seal)))))
+         (and (err? (h/bem-hmatrix-words forged))
+              (err? (h/bem-hmatrix-matvec forged (f64-vec-make n 1.0)))
+              (err? (h/bem-hmatrix-matvec-batch forged (f64-vec-make 0 0.0)))))))))
+
 ;; Verifies tight-budget words enforcement (non-repacked vs repacked bit-exact parity) and HSeal relay-forgery rejection.
 (def- seal-budget-and-relay () -> bool
   (let* ((n 64) (pts (line 0 n (f64-vec-make (fx* 2 n) 0.0))) (x1 (test-vec 0 n 13 (f64-vec-make n 0.0)))
@@ -359,7 +381,8 @@
                    (match (h/bem-hmatrix-matvec a-tight x1)
                      ((r/Err _e) nil)
                      ((r/Ok y-tight)
-                      (and (vec-bits-eq? y-hi y-tight 0 n) (relay-check a-hi x1 y-hi n))))))))))))))))
+                      (and (vec-bits-eq? y-hi y-tight 0 n) (relay-check a-hi x1 y-hi n)
+                           (empty-batch-nan-reject lim-hi))))))))))))))))
 
 ;; Encodes all outcomes so the parent revision can demonstrate each original failure in one run.
 (def- status ((which str) (pass bool)) -> str (cat which (if pass "=ok" "=FAIL")))

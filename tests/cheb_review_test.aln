@@ -305,8 +305,19 @@
          (bad-dbig (match (c/cheb-rfft-angular cv big 8) ((r/Err _) t) ((r/Ok _) nil)))
          (bad-deg (match (c/cheb-rfft-angular cv 6 8) ((r/Err _) t) ((r/Ok _) nil)))
          (bad-d0 (match (c/cheb-rfft-angular cv 0 8) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-d9 (match (c/cheb-rfft-angular (f64-vec-make 20 1.0) 9 8) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-d15 (match (c/cheb-rfft-angular (f64-vec-make 20 1.0) 15 8) ((r/Err _) t) ((r/Ok _) nil)))
          (bad-d2k (match (c/cheb-rfft-angular (f64-vec-make 20 0.0) 16 8) ((r/Err _) t) ((r/Ok _) nil)))
          (bad-cnan (match (c/cheb-rfft-angular (f64-vec-from-list (list nan 0.5 0.25 0.125)) 3 8) ((r/Err _) t) ((r/Ok _) nil)))
+         (cv-nyq (f64-vec-from-list (list 0.5 0.25 0.125 0.0 0.0 0.0 0.0 0.0 0.5)))
+         (ok-nyq (match (c/cheb-rfft-angular cv-nyq 8 8)
+                   ((r/Err _) nil)
+                   ((r/Ok rw)
+                    (and (near "rfft-angular nyq F(0)" (f64-vec-ref (car rw) 0) 1.375 1.0e-13)
+                         (near "rfft-angular nyq F(pi/8)" (f64-vec-ref (car rw) 2)
+                               (f64+ 0.5 (f64+ (f64* 0.25 (m/cos (f64/ 3.141592653589793 8.0)))
+                                               (f64- (f64* 0.125 (m/cos (f64/ 3.141592653589793 4.0))) 0.5)))
+                               1.0e-13)))))
          (ok-k8 (match (c/cheb-rfft-angular cv 5 8)
                   ((r/Err _) nil)
                   ((r/Ok rw) (near "rfft-angular F(0)" (f64-vec-ref (car rw) 0) 1.875 1.0e-13))))
@@ -325,7 +336,7 @@
          (t206-cv (f64-vec-set (f64-vec-set (f64-vec-make 207 0.0) 0 (f64- 1.0 1.0e-6)) 206 1.0))
          (t206-rs (ok (o/cheb-roots (ok (c/cheb-new t206-cv -1.0 1.0)) (c/make-cheblimits 4096 256))))
          (ok-t206 (and (count-is "T_206+1-1e-6" t206-rs 206) (has-root t206-rs 0.6453747854884102 1.0e-9))))
-    (and bad-k12 bad-k4 bad-kbig bad-dbig bad-deg bad-d0 bad-d2k bad-cnan ok-k8
+    (and bad-k12 bad-k4 bad-kbig bad-dbig bad-deg bad-d0 bad-d9 bad-d15 bad-d2k bad-cnan ok-nyq ok-k8
          bad-out bad-xs bad-neg bad-bigc bad-len bad-alt bad-xnan bad-xinf bad-xbig bad-xdom bad-pnan ok-ev ok-t206)))
 
 ;; One pure entry point exercises all cases during cross-target verification.

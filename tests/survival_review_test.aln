@@ -461,11 +461,49 @@
                        (r/Ok t) (r/Err "all-censored n=80 not rejected"))))
       (r/Ok t))))
 
+;; Builds 100-row design where late blocks have constant x0=1e8, eta=-1000 and early block has x0 in {-1,+1}, eta=0.
+(def- fill-cancel-x ((x !f64-vec) (i i64) (sz i64)) -> f64-vec
+  (cond
+    ((fx>= i sz) x)
+    ((fx= i 0) (fill-cancel-x (f64-vec-set (f64-vec-set x 0 -1.0) 1 0.0) (fx+ i 1) sz))
+    ((fx= i 1) (fill-cancel-x (f64-vec-set (f64-vec-set x 2 1.0) 3 0.0) (fx+ i 1) sz))
+    (t (fill-cancel-x (f64-vec-set (f64-vec-set x (fx* 2 i) 1.0e8) (fx+ (fx* 2 i) 1) -1000.0) (fx+ i 1) sz))))
+
+;; Builds 100-row timestamps pairing early t=1.0 rows with later distinct times for variance-cancellation check.
+(def- fill-cancel-t ((ts !f64-vec) (i i64) (sz i64)) -> f64-vec
+  (if (fx>= i sz) ts
+    (fill-cancel-t (f64-vec-set ts i (if (fx< i 2) 1.0 (f64 (fx+ i 10)))) (fx+ i 1) sz)))
+
+;; Fills ascending times 1..sz for censor-neginf regression.
+(def- fill-asc-t ((ts !f64-vec) (i i64) (sz i64)) -> f64-vec
+  (if (fx>= i sz) ts (fill-asc-t (f64-vec-set ts i (f64 (fx+ i 1))) (fx+ i 1) sz)))
+
+;; Verifies censored z=-Inf never poisons ll with 0*-Inf=NaN and across-block variance cancellation falls back cleanly.
+(def- col-censor-and-cancel () -> (r/Result bool str)
+  (let* ((lim (c/surv-default-limits))
+         (ts1 (fill-asc-t (f64-vec-make 70 0.0) 0 70))
+         (e1 (i64-vec-set (i64-vec-make 70 1) 10 0))
+         (x1 (f64-vec-set (f64-vec-make 70 1.0) 10 -1.0))
+         (b1 (f64-vec-from-list '(1.0e308)))
+         (ts2 (fill-cancel-t (f64-vec-make 100 0.0) 0 100))
+         (e2 (i64-vec-set (i64-vec-make 100 1) 1 0))
+         (x2 (fill-cancel-x (f64-vec-make 200 0.0) 0 100))
+         (b2 (f64-vec-from-list '(0.0 1.0))))
+    (let-result ((c1e (named (cx/surv-cox-evaluate ts1 e1 x1 b1 'efron 0.0 lim) "censor neginf efron"))
+                 (c1b (named (cx/surv-cox-evaluate ts1 e1 x1 b1 'breslow 0.0 lim) "censor neginf breslow"))
+                 (_0 (same-lanes c1e c1b 0 1.0e-12 "censor neginf efron vs breslow"))
+                 (c2e (named (cx/surv-cox-evaluate ts2 e2 x2 b2 'efron 0.0 lim) "cancel efron"))
+                 (c2b (named (cx/surv-cox-evaluate ts2 e2 x2 b2 'breslow 0.0 lim) "cancel breslow"))
+                 (_1 (close (f64-vec-ref c2e 3) 1.0 1.0e-12 "cancel efron H00"))
+                 (_2 (close (f64-vec-ref c2b 3) 1.0 1.0e-12 "cancel breslow H00")))
+      (r/Ok t))))
+
 ;; Runs the columnar Cox dimension sweep, extreme-eta shift check, and heavy-tie / pre-censor / fit regressions.
 (def- col-cox-case () -> (r/Result (list int) str)
   (let-result ((_0 (col-dims '(1 2 3 4 5 8 12 17)))
                (_1 (col-extreme-eta))
-               (_2 (col-edge-suite)))
+               (_2 (col-edge-suite))
+               (_3 (col-censor-and-cancel)))
     (r/Ok (list 1))))
 
 ;; Folds the scale sections into H3_PASS with their exact transcript words, or the first failure of each section.

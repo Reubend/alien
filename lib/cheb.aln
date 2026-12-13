@@ -668,20 +668,23 @@
             p2 (f64- er tr)) (fx+ p2 1) (f64* degf (f64- ti ei)))
           (fx+ k 1) m half-m degf))))
 
-  ;; Packs even c_n and odd (n/deg)*c_n into length-2k real buffer so one FFT yields F and F' simultaneously.
+  ;; Packs even c_n and odd (n/deg)*c_n into length-2k real buffer (preserving Nyquist bin n=k) so one FFT yields F and F'.
   (def- pack-angular ((c f64-vec) (deg i64) (inv-d f64) (l i64) (n i64) (out !f64-vec)) -> f64-vec
     (if (fx> n deg) out
-      (let* ((cn (f64-vec-ref c n)) (ev (f64* 0.5 cn)) (od (f64* ev (f64* (f64 n) inv-d))))
-        (pack-angular c deg inv-d l (fx+ n 1)
-          (f64-vec-set (f64-vec-set out n (f64+ ev od)) (fx- l n) (f64- ev od))))))
+      (let ((cn (f64-vec-ref c n)))
+        (if (fx= (fxshl n 1) l)
+          (pack-angular c deg inv-d l (fx+ n 1) (f64-vec-set out n cn))
+          (let* ((ev (f64* 0.5 cn)) (od (f64* ev (f64* (f64 n) inv-d))))
+            (pack-angular c deg inv-d l (fx+ n 1)
+              (f64-vec-set (f64-vec-set out n (f64+ ev od)) (fx- l n) (f64- ev od))))))))
 
-  ;; Evaluates F(t_j) and F'(t_j) on t_j = j*pi/k for power-of-two k in [8, 65536], fail-closed on invalid/nonfinite input.
+  ;; Evaluates F(t_j) and F'(t_j) on t_j = j*pi/k for power-of-two k in [8, 65536] and 1 <= deg <= k, fail-closed on invalid input.
   (def cheb-rfft-angular ((c f64-vec) (deg int) (k int)) -> (res/Result (pair f64-vec f64-vec) str)
     (if (not (and (fixnump deg) (fixnump k)))
       (res/Err "cheb: invalid angular FFT inputs")
       (let ((d (fx+ deg 0)) (kk (fx+ k 0)))
         (if (not (and (fx>= kk 8) (fx<= kk 65536) (fx= (fxand kk (fx- kk 1)) 0)
-                      (fx>= d 1) (fx< d (len c)) (fx< d (fxshl kk 1)) (all-finite-n? c 0 (fx+ d 1))))
+                      (fx>= d 1) (fx< d (len c)) (fx<= d kk) (all-finite-n? c 0 (fx+ d 1))))
           (res/Err "cheb: invalid angular FFT inputs")
           (let* ((lbuf (fxshl kk 1)) (degf (f64 d))
                  (x (pack-angular c d (f64/ 1.0 degf) lbuf 1 (f64-vec-set (f64-vec-make lbuf 0.0) 0 (f64-vec-ref c 0))))

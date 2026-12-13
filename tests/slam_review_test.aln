@@ -602,7 +602,63 @@
                         ((r/Err _) t) ((r/Ok _) nil))
                       (match (s/ukf-step-batch o st mp ukf-id-batch q0 ukf6-proj2-batch z2 r2 -1 -7)
                         ((r/Err _) t) ((r/Ok _) nil)))))
-    (and ok-6x2 ok-ang ok-m3 ok-ill ok-hi ok-kap ok-huge ok-rej (ukf-m1-chol6-regression o))))
+    (and ok-6x2 ok-ang ok-m3 ok-ill ok-hi ok-kap ok-huge ok-rej
+         (ukf-m1-chol6-regression o) (ukf-scale-and-spd2-regressions o))))
+
+;; Batch observation helper for extreme-scale correlated 6x2 UKF posterior regression.
+(def- corr-obs-loop ((pts f64-vec) (rows i64) (k i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= k rows) out
+    (let ((x0 (f64-vec-ref pts (fx* k 6))))
+      (corr-obs-loop pts rows (fx+ k 1)
+        (f64-vec-set (f64-vec-set out (fx* k 2) (f64* 1.0e-305 x0))
+                     (fx+ (fx* k 2) 1) (f64* 9.99e-306 x0))))))
+
+;; Batch wrapper for extreme-scale correlated 6x2 UKF posterior regression.
+(def- corr-obs-batch ((pts f64-vec) (rows i64) (_d i64)) -> f64-vec
+  (corr-obs-loop pts rows 0 (f64-vec-make (fx* rows 2) 0.0)))
+
+;; Batch motion helper with large-kappa finite covariance spread (verifies ukf-cov6-lower avoids premature wo overflow).
+(def- large-kappa-motion-loop ((pts f64-vec) (rows i64) (k i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= k rows) out
+    (let ((b (fx* k 6)) (v (if (fx= k 0) 0.0 3.0e153)))
+      (large-kappa-motion-loop pts rows (fx+ k 1)
+        (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out
+          b v) (fx+ b 1) 0.0) (fx+ b 2) 0.0) (fx+ b 3) 0.0) (fx+ b 4) 0.0) (fx+ b 5) 0.0)))))
+
+;; Batch wrapper for large-kappa UKF prediction regression.
+(def- large-kappa-motion-batch ((pts f64-vec) (rows i64) (_d i64)) -> f64-vec
+  (large-kappa-motion-loop pts rows 0 (f64-vec-make (fx* rows 6) 0.0)))
+
+;; Regressions for 6x2 U_c*U_c^T extreme-scale posterior, large-kappa cov6 overflow, and 2x2 Cholesky spd-2? boundary.
+(def- ukf-scale-and-spd2-regressions ((o s/SlamLimits)) -> bool
+  (let* ((mp (s/make-merweparams 0.5 2.0 0.0))
+         (x0 (f64-vec-make 6 0.0))
+         (p-ext (make-tridiag-6 2.0e307 0.0 0 (f64-vec-make 36 0.0)))
+         (q-ext (make-tridiag-6 2.0e297 0.0 0 (f64-vec-make 36 0.0)))
+         (r-corr (f64-vec-from-list (list 1.0e-302 9.99999e-303 9.99999e-303 1.0e-302)))
+         (z0 (f64-vec-make 2 0.0))
+         (ok-cert (match (s/ukf-step-batch o (s/make-ukfstate x0 p-ext) mp ukf-id-batch q-ext corr-obs-batch z0 r-corr -1 -1)
+                    ((r/Err _) nil)
+                    ((r/Ok res)
+                     (and (all-finite? (s/ukfstate-cov (s/ukfupdate-state res)) 0)
+                          (match (s/ukf-predict-batch o (s/ukfupdate-state res) mp ukf-id-batch q-ext -1)
+                            ((r/Ok _) t) ((r/Err _) nil))))))
+         (mp-kap (s/make-merweparams 1.0 1.0e150 1.0e150))
+         (p1 (make-tridiag-6 1.0 0.0 0 (f64-vec-make 36 0.0)))
+         (r1 (f64-vec-from-list '(1.0 0.0 0.0 1.0)))
+         (zobs (lambda ((_pts f64-vec) (rows i64) (_d i64)) -> f64-vec (f64-vec-make (fx* rows 2) 0.0)))
+         (ok-wo (match (s/ukf-step-batch o (s/make-ukfstate x0 p1) mp-kap large-kappa-motion-batch p1 zobs z0 r1 -1 -1)
+                  ((r/Ok res) (all-finite? (s/ukfstate-cov (s/ukfupdate-state res)) 0))
+                  ((r/Err _) nil)))
+         (a01 (bits->f64 (- (f64->bits 21.0) 1)))
+         (r-bnd (f64-vec-from-list (list 21.0 a01 a01 21.0)))
+         (ok-spd2 (and (match (s/ukf-step-batch o (s/make-ukfstate x0 p1) mp ukf-id-batch p1 zobs z0 r-bnd -1 -1)
+                         ((r/Err msg) (equal msg "slam: invalid UKF step inputs, noise or limits"))
+                         ((r/Ok _) nil))
+                       (match (s/ukf-predict o (s/make-ukfstate (f64-vec-make 2 0.0) r1) mp
+                                (lambda ((v f64-vec)) -> f64-vec v) r-bnd -1)
+                         ((r/Err _) t) ((r/Ok _) nil)))))
+    (and ok-cert ok-wo ok-spd2)))
 
 ;; Decodes a list of exact IEEE-754 u64 bit patterns into an f64-vec.
 (def- f64-from-bits-list ((xs (list int)) (out (list f64))) -> f64-vec
