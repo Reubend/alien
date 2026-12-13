@@ -592,7 +592,7 @@
                ((or (has-sub? v "-1") (has-sub? v "1 / -1")) (sp st "span" 99))
                (t st)))
         ((equal p "flex") (flex-short st (words-go v 0 (len v) nil) fs vw))
-        ((equal p "flex-grow") (sp st "grow" (imax 0 (fx/ (milli v) 1000))))
+        ((equal p "flex-grow") (sp st "grow" (clampi (milli v) 0 1000000)))
         ((equal p "flex-shrink") (sp st "fsh" (if (fx> (milli v) 0) 1 0)))
         ((equal p "flex-basis") (set-fb st v fs vw))
         ((equal p "float") (sp st "flt" (cond ((equal v "left") 1) ((equal v "right") 2) (t 0))))
@@ -617,13 +617,14 @@
   ;; True when a CSS token ends in a digit or `.` (a unitless number such as a flex grow/shrink factor).
   (def- num? ((tk str)) -> bool
     (let ((c (byte tk (fx- (len tk) 1)))) (or (fx= c 46) (and (fx>= c 48) (fx<= c 57)))))
-  ;; `flex: none | auto | G [S] [B] | B` into grow, fsh (shrink 0/1) and fb/fbp basis.
+  ;; `flex: none | initial | auto | G [S] [B] | B` into grow (milli), fsh (shrink 0/1) and fb/fbp basis (CSS Flexbox §7.1.1).
   (def- flex-short ((st Sty) (ws (list str)) (fs i64) (vw i64)) -> Sty
     (let* ((g (if (null ws) "0" (car ws))) (r (if (null ws) nil (cdr ws))) (s (if (null r) "1" (car r)))
-           (b (cond ((null r) "auto") ((not (null (cdr r))) (car (cdr r))) ((num? s) "auto") (t s)))
-           (gn (num? g)) (none (equal g "none"))
-           (s1 (sp st "grow" (cond (none 0) (gn (imax 0 (fx/ (milli g) 1000))) (t 1)))))
-      (set-fb (sp s1 "fsh" (if (or none (and gn (num? s) (fx= (milli s) 0))) 0 1)) (cond (none "auto") (gn b) (t g)) fs vw)))
+           (gn (num? g)) (none (equal g "none")) (init (equal g "initial"))
+           (gv (cond ((or none init) 0) (gn (clampi (milli g) 0 1000000)) (t 1000)))
+           (b (cond ((and (not (null r)) (not (null (cdr r)))) (car (cdr r))) ((or (null r) (num? s)) (if (fx> gv 0) "0%" "auto")) (t s)))
+           (s1 (sp st "grow" gv)))
+      (set-fb (sp s1 "fsh" (if (or none (and gn (num? s) (fx= (milli s) 0))) 0 1)) (cond ((or none init) "auto") (gn b) (t g)) fs vw)))
   ;; flex-basis: `N%` sets fbp (1..100) with fb -1; a length sets fb px with fbp 0; auto/content give fb -1.
   (def- set-fb ((st Sty) (b str) (fs i64) (vw i64)) -> Sty
     (let* ((n (len b)) (pc (if (and (fx> n 1) (fx= (byte b (fx- n 1)) 37)) (fx/ (milli (sub b 0 (fx- n 1))) 1000) -1))

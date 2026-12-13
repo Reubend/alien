@@ -799,7 +799,7 @@
       -> (list (pair lh/LegacyNode ws/Sty))
     (if (or (null ls) (null rs))
       (append ls rs)
-      (append ls (cons (cons (lh/make-legacynode "#anon" (map) "" nil -1) (ws/sp (ws/inherit st) "grow" 1)) rs))))
+      (append ls (cons (cons (lh/make-legacynode "#anon" (map) "" nil -1) (ws/sp (ws/inherit st) "grow" 1000)) rs))))
 
   ;; Gather consecutive run members (skipping whitespace text, stopping at non-members and `clear`ed items).
   (def- hrun-go ((xs (list (pair lh/LegacyNode ws/Sty))) (it (pair lh/LegacyNode ws/Sty)) (st ws/Sty)
@@ -888,10 +888,10 @@
   ;; image `width` attribute, else -1.
   (def explicit-w ((st ws/Sty) (nd lh/LegacyNode) (cap i64) (padh i64)) -> i64
     (let ((w (ws/sg st "w" -1)) (wp (ws/sg st "wp" 0)) (fb (ws/sg st "fb" -1)) (fbp (ws/sg st "fbp" 0)))
-      (cond ((fx>= w 0) w)
-            ((fx> wp 0) (ws/imax 0 (fx- (fx/ (fx* cap wp) 100) padh)))
-            ((fx>= fb 0) fb)
+      (cond ((fx>= fb 0) fb)
             ((fx> fbp 0) (ws/imax 0 (fx- (fx/ (fx* cap fbp) 100) padh)))
+            ((fx>= w 0) w)
+            ((fx> wp 0) (ws/imax 0 (fx- (fx/ (fx* cap wp) 100) padh)))
             ((fx> (len (ws/text-of-cap nd 8)) 0) -1)
             (t (let ((m (media-scan (list nd) "|img|video|canvas|" 0))) (if (fx>= m 0) (ws/imin m cap) -1))))))
 
