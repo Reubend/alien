@@ -2005,6 +2005,30 @@
       (progn (print "[PASS] R6/R10 it-name & fact-refs soundness: r9um-hcase+r9td-hcase+r9td-lenof+r9um-lenof+r10tu-lenof") 0)
       (progn (print-err (cat "[FAIL] R6/R10 it-name & fact-refs soundness: o1=" o1 " o2=" o2 " o3=" o3 " o4=" o4 " o5=" o5)) 1))))
 
+;; Regression checks for R15-C short-branch (`op 6`/`op 8`) widening and trailing-label terminator safety.
+(def- run-awfy-r15c-widen-term-tests () -> bool (!io !fs-ro !exec)
+  (let* ((pad (cat "(11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) "
+                   "(11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) "
+                   "(11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) "
+                   "(11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) "
+                   "(11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1) (11 10 1)"))
+         ;; u15j: short `op 6` side-exit redirected to appended cold stub past >160B tail -> widens to `op 5` and encodes cleanly!
+         (ir-j (cat "((0 \"fn\") (1 0 7) (0 10) (10 6 114) (6 \"ae\" 20) (1 7 0) (120 0 7 6 55) (1 0 7) "
+                    "(10 6 -8) (6 \"ne\" 10) (21) (0 20) (120 7 0 2 11) " pad " (21))"))
+         (u15j (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex4" "--args" (cat "(" ir-j " t t t)")) ""))
+         (e15j (if (fx= (at u15j 0) 0)
+                 (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-xao-enc-text" "--args" (cat "(" (s/trim (at u15j 1)) ")")) "")
+                 (list 1 "" "")))
+         ;; u15k: pre-existing short `op 6`/`op 8` outside `P`/bounce spanning `(0 10)` -> widens to `op 5`/`op 7`!
+         (u15k (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex4" "--args"
+                                  "(((0 \"fn\") (6 \"e\" 30) (1 0 7) (0 10) (10 6 114) (5 \"ae\" 20) (1 7 0) (120 0 7 6 55) (1 0 7) (10 6 -8) (5 \"ne\" 10) (21) (0 20) (9 \"rt_prim_oob\") (0 30) (8 20)) t t t)") ""))
+         ;; u15l: trailing label `(0 99)` after `(21)` when a cold stub is needed -> MUST NOT append stub behind `(0 99)`!
+         (u15l (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex4" "--args"
+                                  "(((0 \"fn\") (1 0 7) (0 10) (10 6 114) (5 \"ae\" 20) (1 7 0) (120 0 7 6 55) (1 0 7) (10 6 -8) (5 \"ne\" 10) (21) (0 20) (120 7 0 2 11) (21) (0 99)) t t t)") "")))
+    (and (fx= (at u15j 0) 0) (s/contains (at u15j 1) "(5 \"ae\" \".L10_r15hbf0\")") (fx= (at e15j 0) 0)
+         (fx= (at u15k 0) 0) (s/contains (at u15k 1) "(5 \"e\" 30)") (s/contains (at u15k 1) "(7 20)")
+         (fx= (at u15l 0) 0) (not (s/contains (at u15l 1) "_r15hb")))))
+
 ;; AWFY R15 soundness & adversarial negative suite:
 ;;  (1) R15-A (direct `sext32 + nonneg` scale-guard without `_r13sg_c` cold bridge in `src/xa_air_opt_r6.aln`):
 ;;      - live execution & OOB-trap parity across x86-64 (`-O1 == -O2 --verify-ir`), Wasm32 (`node:wasi`), and AArch64 (`qemu-aarch64`)
@@ -2066,8 +2090,8 @@
                                    "process.exit(w.start(instance));\n")))
          (w32-ok (and (fx= (at cw32 0) 0) (fx= (at cw32t 0) 0)
                       (if w32-ran
-                        (let ((xw32 (sh/exec-cmd (list "node" f-wjs f-w32) ""))
-                              (xw32t (sh/exec-cmd (list "node" f-wjs f-w32t) "")))
+                        (let ((xw32 (sh/exec-cmd (list node-p f-wjs f-w32) ""))
+                              (xw32t (sh/exec-cmd (list node-p f-wjs f-w32t) "")))
                           (and (fx= (at xw32 0) 0) (equal (s/trim (at xw32 1)) want) (not (fx= (at xw32t 0) 0))))
                         t)))
          (f-a64 (cat work "/awfy_r15_a64")) (f-a64t (cat work "/awfy_r15_t1_a64"))
@@ -2078,8 +2102,8 @@
          (_ (if (not a64-ran) (print "[SKIP] AWFY R15 AArch64 execution: qemu-aarch64 not found") nil))
          (a64-ok (and (fx= (at ca64 0) 0) (fx= (at ca64t 0) 0)
                       (if a64-ran
-                        (let ((xa64 (sh/exec-cmd (list "qemu-aarch64" f-a64) ""))
-                              (xa64t (sh/exec-cmd (list "qemu-aarch64" f-a64t) "")))
+                        (let ((xa64 (sh/exec-cmd (list qemu-p f-a64) ""))
+                              (xa64t (sh/exec-cmd (list qemu-p f-a64t) "")))
                           (and (fx= (at xa64 0) 0) (equal (s/trim (at xa64 1)) want) (not (fx= (at xa64t 0) 0))))
                         t)))
          ;; Direct AIR-L unit tests for R15-A:
@@ -2106,7 +2130,7 @@
          ;; Direct MIR unit tests for R15-C (`xa-be-x64-pp-r2-pass-ex4`): exact full-MIR oracle + 7 negative boundary cases!
          (u15a (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex4" "--args"
                                   "(((0 \"fn\") (1 0 7) (0 10) (10 6 114) (6 \"ae\" 20) (0 11) (1 7 0) (1 15 6) (120 0 7 15 55) (1 0 7) (10 6 -8) (6 \"ne\" 10) (21) (0 20) (120 7 0 2 11) (21)) t nil t)") ""))
-         (want-u15a "((0 \"fn\") (1 0 7) (0 10) (1 7 0) (51) (0 \".L10_r15hb\") (10 6 114) (6 \"ae\" \".L10_r15hbf0\") (0 11) (1 15 6) (42 0 7 15 55) (10 6 -8) (6 \"ne\" \".L10_r15hb\") (1 0 7) (21) (0 20) (42 7 0 2 11) (21) (0 \".L10_r15hbf0\") (1 0 7) (7 20))")
+         (want-u15a "((0 \"fn\") (1 0 7) (0 10) (1 7 0) (51) (0 \".L10_r15hb\") (10 6 114) (5 \"ae\" \".L10_r15hbf0\") (0 11) (1 15 6) (42 0 7 15 55) (10 6 -8) (5 \"ne\" \".L10_r15hb\") (1 0 7) (21) (0 20) (42 7 0 2 11) (21) (0 \".L10_r15hbf0\") (1 0 7) (7 20))")
          (u15b (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex4" "--args"
                                   "(((0 \"fn\") (1 0 7) (0 10) (10 6 114) (6 \"ae\" 20) (1 7 0) (120 0 7 6 55) (1 0 7) (10 6 -8) (6 \"ne\" 10) (21) (0 20) (1 0 7) (21)) t t t)") ""))
          (u15c (sh/exec-cmd (list "build/alien-compiler" "--call" "xa-be-x64-pp-r2-pass-ex4" "--args"
@@ -2141,10 +2165,11 @@
                   (fx= (at u15f 0) 0) (not (s/contains (at u15f 1) "_r15hb"))
                   (fx= (at u15g 0) 0) (not (s/contains (at u15g 1) "_r15hb"))
                   (fx= (at u15h 0) 0) (not (s/contains (at u15h 1) "_r15hb"))
-                  (fx= (at u15i 0) 0) (not (s/contains (at u15i 1) "_r15hb"))))
+                  (fx= (at u15i 0) 0) (not (s/contains (at u15i 1) "_r15hb"))
+                  (run-awfy-r15c-widen-term-tests)))
          (tgt-tag (cat "+x64" (if w32-ran "+w32-exec" "+w32-build-only") (if a64-ran "+a64-exec" "+a64-build-only"))))
     (if ok
-      (progn (print (cat "[PASS] AWFY R15 soundness: r13sg-direct(4x-air)+hdr-bounce(9x-mir)" tgt-tag " (" (s/trim (at x2 1)) ")")) 0)
+      (progn (print (cat "[PASS] AWFY R15 soundness: r13sg-direct(4x-air)+hdr-bounce(12x-mir)" tgt-tag " (" (s/trim (at x2 1)) ")")) 0)
       (progn (print-err (cat "[FAIL] AWFY R15 soundness: r2=" (str (at r2 0)) " x2=" (at x2 1) " usg4=" (at usg4 1) " u15a=" (at u15a 1) " u15i=" (at u15i 1))) 1))))
 
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
