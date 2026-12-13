@@ -1706,6 +1706,12 @@
          (if (fx= nop 10)
            (cons (list (list 10 s (nth 2 nx))) (cdr r1))
            (cons (list (list 22 (if (fx= (nth 1 nx) d) s (nth 1 nx)) (if (fx= (nth 2 nx) d) s (nth 2 nx)))) (cdr r1)))))
+      ;; (22) Narrow `(120 d base idx [disp])` (`movsxd r64, dword [b+i*4+D]`, 5B) -> `(42 d base idx [disp])`
+      ;;      (`mov r32, dword [b+i*4+D]`, 4B, 1-uop zero-extending load) when every reachable use of `d` before
+      ;;      overwrite/death is strictly upper-32-bit-invariant (32-bit store, `and` by `[0, 2^31-1]`, or `je`/`jne`
+      ;;      after `test d,d` / `cmp d, [0, 2^31-1]` with post-jcc flags dead on both edges!).
+      ((and (fx= op 120) (xa-be-x64-pp-hi32-dead-wl (nth 1 ins) r1 nil (map) lt-m no-mv-ret-p 128))
+       (cons (list (list 42 (nth 1 ins) (nth 2 ins) (nth 3 ins) (xa-idx-disp ins))) r1))
       ((and (fx= op 140) (xa-be-x64-invertible-cc-p (nth 1 ins))
             (pairp r1) (equal (car r1) (list 141 (nth 2 ins)))
             (pairp (cdr r1)) (equal (cadr r1) (list 28 (nth 2 ins) (nth 2 ins))))
@@ -1740,8 +1746,10 @@
          ((or (and (fx= op 2) (fx= (nth 1 ins) r) (not (fx= (nth 2 ins) r)))
               (and (fx= op 4) (fx= (nth 1 ins) r))
               (and (fx= op 1) (fx= (nth 1 ins) r) (not (fx= (nth 2 ins) r)))
+              (and (fx= op 14) (fx= (nth 1 ins) r) (not (fx= (nth 2 ins) r)))
               (and (fx= op 135) (fx= (nth 1 ins) r) (not (fx= (nth 2 ins) r)))
-              (and (fx= op 120) (fx= (nth 1 ins) r) (not (fx= (nth 2 ins) r)) (not (fx= (nth 3 ins) r)))
+              (and (or (fx= op 40) (fx= op 42) (fx= op 44) (fx= op 120) (fx= op 148))
+                   (fx= (nth 1 ins) r) (not (fx= (nth 2 ins) r)) (not (fx= (nth 3 ins) r)))
               (and (fx= op 19) (fx= (nth 1 ins) r))
               (and (or (fx= op 27) (fx= op 163)) (fx= (nth 1 ins) r) (fx= (nth 2 ins) r))
               (and (fx= op 140) (fx= (nth 2 ins) r) (pairp (cdr xs)) (equal (cadr xs) (list 141 r))))
@@ -2000,4 +2008,88 @@
             (if (not (null rw2))
               (cons (list rw2 (cadr r1) (car r1) ins) (cdr (cddr r1))) nil))
           nil)))))
+
+;; Rule (22) worklist proof: returns `t` iff register `r` has ZERO reachable uses sensitive to bits 63..32
+;; (i.e. `zext32(v)` is 100% observationally indistinguishable from `sext32(v)` on every reachable path).
+(def- xa-be-x64-pp-hi32-dead-wl ((r i64) xs wl seen lt-m single-ret-p (fuel i64))
+  (cond
+    ((fx<= fuel 0) nil)
+    ((null xs) (if (null wl) t (xa-be-x64-pp-hi32-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p fuel)))
+    (t
+     (let* ((ins (car xs)) (op (car ins)))
+       (cond
+         ;; Full overwrite of `r` without reading `r` -> `r` dies on this path!
+         ((or (and (fx= op 2) (fx= (nth 1 ins) r) (not (fx= (nth 2 ins) r)))
+              (and (fx= op 4) (fx= (nth 1 ins) r))
+              (and (fx= op 1) (fx= (nth 1 ins) r) (not (fx= (nth 2 ins) r)))
+              (and (fx= op 14) (fx= (nth 1 ins) r) (not (fx= (nth 2 ins) r)))
+              (and (fx= op 135) (fx= (nth 1 ins) r) (not (fx= (nth 2 ins) r)))
+              (and (or (fx= op 40) (fx= op 42) (fx= op 44) (fx= op 120) (fx= op 148))
+                   (fx= (nth 1 ins) r) (not (fx= (nth 2 ins) r)) (not (fx= (nth 3 ins) r)))
+              (and (fx= op 19) (fx= (nth 1 ins) r))
+              (and (or (fx= op 27) (fx= op 163)) (fx= (nth 1 ins) r) (fx= (nth 2 ins) r)))
+          (if (null wl) t (xa-be-x64-pp-hi32-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1))))
+         ;; `and r, mask` (`0 <= mask <= 2^31-1`) zeroes bits 63..31 -> identical 64-bit value AND RFLAGS!
+         ((and (fx= op 31) (fx= (nth 1 ins) r) (fx>= (nth 2 ins) 0) (fx<= (nth 2 ins) 2147483647))
+          (if (null wl) t (xa-be-x64-pp-hi32-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1))))
+         ;; `mov c, r` (`c != r`) immediately followed by `and c, mask` (`0 <= mask <= 2^31-1`) -> `c` gets identical 64-bit value & RFLAGS!
+         ((and (fx= op 1) (fx= (nth 2 ins) r) (not (fx= (nth 1 ins) r)) (pairp (cdr xs))
+               (let ((nx (cadr xs)))
+                 (and (fx= (car nx) 31) (fx= (nth 1 nx) (nth 1 ins))
+                      (fx>= (nth 2 nx) 0) (fx<= (nth 2 nx) 2147483647))))
+          (xa-be-x64-pp-hi32-dead-wl r (cddr xs) wl seen lt-m single-ret-p (fx- fuel 1)))
+         ;; 32-bit stores `(43 base idx r [D])` (`base != r && idx != r`) or `(136 base off r)` (`base != r`) read ONLY `r32`!
+         ((or (and (fx= op 43) (fx= (nth 3 ins) r) (not (fx= (nth 1 ins) r)) (not (fx= (nth 2 ins) r)))
+              (and (fx= op 136) (fx= (nth 3 ins) r) (not (fx= (nth 1 ins) r))))
+          (xa-be-x64-pp-hi32-dead-wl r (cdr xs) wl seen lt-m single-ret-p (fx- fuel 1)))
+         ;; `cmp r, imm` (`0 <= imm <= 2^31-1`) or `test r, r` + `je`/`jne tgt`: ZF is bit-identical for zext32 vs sext32;
+         ;; require non-ZF flags dead on BOTH taken & fallthrough edges!
+         ((and (or (and (fx= op 10) (fx= (nth 1 ins) r) (fx>= (nth 2 ins) 0) (fx<= (nth 2 ins) 2147483647))
+                   (equal ins (list 28 r r)))
+               (pairp (cdr xs))
+               (let ((jc (cadr xs)))
+                 (and (or (fx= (car jc) 5) (fx= (car jc) 6))
+                      (or (equal (nth 1 jc) "e") (equal (nth 1 jc) "ne"))
+                      (fx< (xa-list-len wl) 10)
+                      (let ((tl (get lt-m (nth 2 jc))))
+                        (and (not (null tl))
+                             (xa-be-x64-pp-r2-flags-dead-p (cddr xs) 16)
+                             (xa-be-x64-pp-r2-flags-dead-p tl 16))))))
+          (let* ((lbl (nth 2 (cadr xs))) (t1 (get lt-m lbl)))
+            (if (has seen lbl)
+              (xa-be-x64-pp-hi32-dead-wl r (cddr xs) wl seen lt-m single-ret-p (fx- fuel 1))
+              (xa-be-x64-pp-hi32-dead-wl r (cddr xs) (cons t1 wl) (put seen lbl t) lt-m single-ret-p (fx- fuel 1)))))
+         ;; Noreturn runtime error call/tail-jmp: dead for non-SysV-arg regs.
+         ((and (or (fx= op 7) (fx= op 9)) (xa-be-x64-noreturn-rt-p (nth 1 ins)))
+          (cond
+            ((or (fx= r 1) (fx= r 2) (fx= r 6) (fx= r 7) (fx= r 8) (fx= r 9)) nil)
+            ((null wl) t)
+            (t (xa-be-x64-pp-hi32-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1)))))
+         ((or (fx= op 7) (fx= op 8))
+          (let ((lbl (nth 1 ins)))
+            (if (has seen lbl)
+              (if (null wl) t (xa-be-x64-pp-hi32-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1)))
+              (let ((t1 (get lt-m lbl)))
+                (if (null t1) nil (xa-be-x64-pp-hi32-dead-wl r t1 wl (put seen lbl t) lt-m single-ret-p (fx- fuel 1)))))))
+         ((fx= op 0)
+          (let ((lbl (nth 1 ins)))
+            (if (has seen lbl)
+              (if (null wl) t (xa-be-x64-pp-hi32-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1)))
+              (xa-be-x64-pp-hi32-dead-wl r (cdr xs) wl (put seen lbl t) lt-m single-ret-p (fx- fuel 1)))))
+         ((or (fx= op 50) (fx= op 51) (fx= op 191))
+          (xa-be-x64-pp-hi32-dead-wl r (cdr xs) wl seen lt-m single-ret-p (fx- fuel 1)))
+         ((fx= op 21)
+          (if (or (fx= r 6) (fx= r 7) (fx= r 9) (fx= r 10) (fx= r 11)
+                  (and single-ret-p (or (fx= r 1) (fx= r 8))))
+            (if (null wl) t (xa-be-x64-pp-hi32-dead-wl r (car wl) (cdr wl) seen lt-m single-ret-p (fx- fuel 1))) nil))
+         ((and (or (fx= op 5) (fx= op 6)) (fx< (xa-list-len wl) 10))
+          (let ((lbl (nth 2 ins)))
+            (if (has seen lbl)
+              (xa-be-x64-pp-hi32-dead-wl r (cdr xs) wl seen lt-m single-ret-p (fx- fuel 1))
+              (let ((t1 (get lt-m lbl)))
+                (if (null t1) nil (xa-be-x64-pp-hi32-dead-wl r (cdr xs) (cons t1 wl) (put seen lbl t) lt-m single-ret-p (fx- fuel 1)))))))
+         ((or (fx= op 5) (fx= op 6) (fx= op 9)) nil)
+         (t (let ((m (xa-be-x64-ccw-ins-gpr-mask ins)))
+              (if (and (fx>= m 0) (fx= (fxand m (fxshl 1 r)) 0))
+                (xa-be-x64-pp-hi32-dead-wl r (cdr xs) wl seen lt-m single-ret-p (fx- fuel 1)) nil))))))))
 

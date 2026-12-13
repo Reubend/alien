@@ -2263,17 +2263,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_eq(xa_air_v_op_tag(al_nth(int64_t{0}, as)), al_sym("var")) &&
       al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, as)), al_sym("imm-i")) &&
       al_equal(xa_air_v_op_arg1(al_nth(int64_t{1}, as)), int64_t{0}) &&
-      al_has(add1, xa_air_v_op_arg1(al_nth(int64_t{0}, as))) &&
-      al_truthy(xa_air_r5ua_dom_nonneg_p(
-        b,
-        blocks,
-        idom,
-        pc,
-        it,
-        ult_d,
-        al_get(add1, xa_air_v_op_arg1(al_nth(int64_t{0}, as))),
-        int64_t{24}
-      ))) {
+      al_truthy([&]() -> AlVal {
+        const auto a0 = xa_air_v_op_arg1(al_nth(int64_t{0}, as));
+        const auto bd = al_if(al_has(add1, a0), [&]() { return al_get(add1, a0); }, [&]() { return a0; });
+        return xa_air_r5ua_dom_nonneg_p(b, blocks, idom, pc, it, ult_d, bd, int64_t{24});
+      }())) {
       const auto ni = xa_air_mk_inst(
         xa_air_inst_dsts(ins),
         "l.eq",
@@ -9842,7 +9836,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto lp_m = xa_air_r3lp_collect(fns, ptw_m, bad0, AlMap{}, int64_t{6});
   const auto dead_m = xa_air_r7m_dead_ptw_map(fns, ptw_m);
   const auto f1 = al_if((al_len(lp_m) == int64_t{0}), [&]() { return fns; }, [&]() { return xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, int64_t{4}); });
-  return xa_air_opt_r9_prop_arg_len_fns(f1, ptw_m, dead_m);
+  const auto f2 = xa_air_opt_r9_prop_arg_len_fns(f1, ptw_m, dead_m);
+  return xa_air_opt_r10_post_mod_fns(f2, nullptr);
 }
 
 /// True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

@@ -1163,8 +1163,13 @@ def xa_air_r5ua_fold_ge0_iv(iv: list[Any], i: int, n: int, b: int, blocks: list[
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) and
             al_equal(xa_air_v_op_arg1(nth(1, as_)), 0) and
-            (xa_air_v_op_arg1(nth(0, as_)) in add1) and
-            al_truthy(xa_air_r5ua_dom_nonneg_p(b, blocks, idom, pc, it, ult_d, add1.get(xa_air_v_op_arg1(nth(0, as_))), 24))):
+            al_truthy((
+                lambda a0:
+                    (
+                        lambda bd:
+                            xa_air_r5ua_dom_nonneg_p(b, blocks, idom, pc, it, ult_d, bd, 24)
+                    )((add1.get(a0) if (a0 in add1) else a0))
+            )(xa_air_v_op_arg1(nth(0, as_))))):
             ni = xa_air_mk_inst(
                 xa_air_inst_dsts(ins),
                 "l.eq",
@@ -5705,7 +5710,8 @@ def xa_air_opt_r5_post_mod(fns):
     lp_m = xa_air_r3lp_collect(fns, ptw_m, bad0, {}, 6)
     dead_m = xa_air_r7m_dead_ptw_map(fns, ptw_m)
     f1 = (fns if al_num_eq(al_len(lp_m), 0) else xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, 4))
-    return xa_air_opt_r9_prop_arg_len_fns(f1, ptw_m, dead_m)
+    f2 = xa_air_opt_r9_prop_arg_len_fns(f1, ptw_m, dead_m)
+    return xa_air_opt_r10_post_mod_fns(f2, None)
 
 # True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
 def xa_air_opt_nonuser_trap_p(top, tas):

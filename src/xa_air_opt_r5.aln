@@ -608,8 +608,9 @@
       (if (and (not (null d)) (null (xa-air-inst-facts ins)) (equal op "l.ge") (fx= (xa-list-len as) 2)
                (eq (xa-air-v-op-tag (nth 0 as)) 'var) (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i)
                (equal (xa-air-v-op-arg1 (nth 1 as)) 0)
-               (has add1 (xa-air-v-op-arg1 (nth 0 as)))
-               (xa-air-r5ua-dom-nonneg-p b blocks idom pc it ult-d (get add1 (xa-air-v-op-arg1 (nth 0 as))) 24))
+               (let* ((a0 (xa-air-v-op-arg1 (nth 0 as)))
+                      (bd (if (has add1 a0) (get add1 a0) a0)))
+                 (xa-air-r5ua-dom-nonneg-p b blocks idom pc it ult-d bd 24)))
         (let ((ni (xa-air-mk-inst (xa-air-inst-dsts ins) "l.eq" (list (list 'imm-i 0) (list 'imm-i 0))
                     nil (xa-air-inst-src ins) (xa-air-inst-attrs ins))))
           (xa-air-r5ua-fold-ge0-iv iv (fx+ i 1) n b blocks idom pc it ult-d add1 (cons ni acc) t))
@@ -2949,8 +2950,9 @@
          (bad0 (cdr (xa-air-r3lp-scan-c-fns fns (map) (map))))
          (lp-m (xa-air-r3lp-collect fns ptw-m bad0 (map) 6))
          (dead-m (xa-air-r7m-dead-ptw-map fns ptw-m))
-         (f1 (if (fx= (map-len lp-m) 0) fns (xa-air-r6m-rounds fns ptw-m lp-m dead-m 4))))
-    (xa-air-opt-r9-prop-arg-len-fns f1 ptw-m dead-m)))
+         (f1 (if (fx= (map-len lp-m) 0) fns (xa-air-r6m-rounds fns ptw-m lp-m dead-m 4)))
+         (f2 (xa-air-opt-r9-prop-arg-len-fns f1 ptw-m dead-m)))
+    (xa-air-opt-r10-post-mod-fns f2 nil)))
 
 ;; True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
 (def xa-air-opt-nonuser-trap-p (top tas)

@@ -1377,8 +1377,11 @@ private func xaAirR5uaFoldGe0Iv(_ iv: [Any], _ i: Int64, _ n: Int64, _ b: Int64,
             xaAirVOpTag(nth(0, `as`)) == "var" &&
             xaAirVOpTag(nth(1, `as`)) == "imm-i" &&
             xaAirVOpArg1(nth(1, `as`)) == 0 &&
-            (add1.index(forKey: xaAirVOpArg1(nth(0, `as`))) != nil) &&
-            (xaAirR5uaDomNonnegP(b, blocks, idom, pc, it, ultD, add1[xaAirVOpArg1(nth(0, `as`))], 24)) != nil) {
+            ({
+                let a0 = xaAirVOpArg1(nth(0, `as`))
+                let bd = ((add1.index(forKey: a0) != nil) ? add1[a0] : a0)
+                return xaAirR5uaDomNonnegP(b, blocks, idom, pc, it, ultD, bd, 24)
+            }()) != nil) {
             let ni = xaAirMkInst(
                 xaAirInstDsts(ins),
                 "l.eq",
@@ -6371,7 +6374,8 @@ func xaAirOptR5PostMod(_ fns: Any?) -> Any? {
     let lpM = xaAirR3lpCollect(fns, ptwM, bad0, [:], 6)
     let deadM = xaAirR7mDeadPtwMap(fns, ptwM)
     let f1 = (Int64(lpM.count) == 0 ? fns : xaAirR6mRounds(fns, ptwM, lpM, deadM, 4))
-    return xaAirOptR9PropArgLenFns(f1, ptwM, deadM)
+    let f2 = xaAirOptR9PropArgLenFns(f1, ptwM, deadM)
+    return xaAirOptR10PostModFns(f2, nil)
 }
 
 /// True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

@@ -1300,8 +1300,11 @@ fn xa_air_r5ua_fold_ge0_iv(iv: Vec<Val>, i: i64, n: i64, b: i64, blocks: Vec<Val
             al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) &&
             al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) &&
             (xa_air_v_op_arg1(nth(1, as_)) == 0) &&
-            add1.contains_key(xa_air_v_op_arg1(nth(0, as_))) &&
-            al_truthy(&(xa_air_r5ua_dom_nonneg_p(b, blocks, idom, pc, it, ult_d, add1.get(xa_air_v_op_arg1(nth(0, as_))), 24)))) {
+            al_truthy(&({
+                let a0 = xa_air_v_op_arg1(nth(0, as_));
+                let bd = (if add1.contains_key(a0) { add1.get(a0) } else { a0 });
+                xa_air_r5ua_dom_nonneg_p(b, blocks, idom, pc, it, ult_d, bd, 24)
+            }))) {
             let ni = xa_air_mk_inst(
                 xa_air_inst_dsts(ins),
                 "l.eq",
@@ -6471,7 +6474,8 @@ pub fn xa_air_opt_r5_post_mod(fns: Val) -> Val {
     let lp_m = xa_air_r3lp_collect(fns, ptw_m, bad0, HashMap::new(), 6);
     let dead_m = xa_air_r7m_dead_ptw_map(fns, ptw_m);
     let f1 = (if (lp_m.len() == 0) { fns } else { xa_air_r6m_rounds(fns, ptw_m, lp_m, dead_m, 4) });
-    xa_air_opt_r9_prop_arg_len_fns(f1, ptw_m, dead_m)
+    let f2 = xa_air_opt_r9_prop_arg_len_fns(f1, ptw_m, dead_m);
+    xa_air_opt_r10_post_mod_fns(f2, None)
 }
 
 /// True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

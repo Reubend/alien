@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 60 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 91 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1812,18 +1812,10 @@ func xaAirR9alScanFns(fns any, deadM any, accM any) any {
 	}
 }
 
-// Eligible private callee: either `__pwf` twin in `pwf-m` or carries `private` attr, NOT escaped, param 0 has
-// typed-vec `kind` fact and no existing `len-is` fact, and `b0` has 0 incoming CFG edges (`pc[0] <= 2`) or param 0
-// is unchanged across every backedge to `b0`.
-// local
-func xaAirR9alPwfSet(ks any, ptwM any, m any) any {
-	if (ks == nil) {
-		return m
-	} else {
-		return xaAirR9alPwfSet(alTail(ks), ptwM, alPut(m, alGet(ptwM, alHead(ks)), true))
-	}
-}
-
+// Eligible callee: `__pwf` twin in `ptw-m` (`xa-air-r3-ptw-twins-map` maps `<base>__pwf -> t` ONLY for
+// verifier-backed `mod-local`/`closed-world` non-`entry` non-`ffi-export` twins) OR `private`/`mod-local`/`closed-world`
+// non-`entry` non-`ffi-export`, NOT escaped, param 0 has typed-vec `kind` fact and no existing `len-is` fact, and `b0`
+// has 0 incoming CFG edges (`pc[0] <= 2`) or param 0 is unchanged across every backedge to `b0`.
 // local
 func xaAirR9alApplyFn(fn any, lv int64) any {
 	blks := xaAirFnBlocks(fn)
@@ -1886,9 +1878,34 @@ func xaAirR9alApplyFn(fn any, lv int64) any {
 }
 
 // local
-func xaAirR9alMapFns(fns any, pwfM any, escM any, lenM any, acc any) any {
+func xaAirR9alVisOkP(at any, pwfM any, nm string) any {
+	return alAnd(
+		(!(alTruthy(xaAirVHasAttrP(at, "entry")))),
+		func() any {
+			return alAnd(
+				(!(alTruthy(xaAirVHasAttrP(at, "ffi-export")))),
+				func() any {
+					return alOr(
+						alHas(pwfM, nm),
+						func() any {
+							return alOr(
+								xaAirVHasAttrP(at, "private"),
+								func() any {
+									return alOr(xaAirVHasAttrP(at, "mod-local"), func() any { return xaAirVHasAttrP(at, "closed-world") })
+								},
+							)
+						},
+					)
+				},
+			)
+		},
+	)
+}
+
+// local
+func xaAirR9alMapFns(fns any, pwfM any, escM any, lenM any, acc any, chg any) any {
 	if (fns == nil) {
-		return reverse(acc)
+		return alCons(func() any { if alTruthy(chg) { return reverse(acc) }; return fns }(), chg)
 	} else {
 		fn := alHead(fns)
 		nm := alStr(xaAirFnName(fn))
@@ -1910,7 +1927,7 @@ func xaAirR9alMapFns(fns any, pwfM any, escM any, lenM any, acc any) any {
 											xaAirOptLoopEnabledP(fn),
 											func() any {
 												return alAnd(
-													alOr(alHas(pwfM, nm), func() any { return xaAirVHasAttrP(xaAirFnAttrs(fn), "private") }),
+													xaAirR9alVisOkP(xaAirFnAttrs(fn), pwfM, nm),
 													func() any {
 														return alAnd(
 															pairp(ps),
@@ -1938,32 +1955,980 @@ func xaAirR9alMapFns(fns any, pwfM any, escM any, lenM any, acc any) any {
 				)
 			},
 		)
+		nfn := func() any { if alTruthy(ok) { return xaAirR9alApplyFn(fn, lv) }; return fn }()
 		return xaAirR9alMapFns(
 			alTail(fns),
 			pwfM,
 			escM,
 			lenM,
-			alCons(func() any { if alTruthy(ok) { return xaAirR9alApplyFn(fn, lv) }; return fn }(), acc),
+			alCons(nfn, acc),
+			alOr(chg, func() any { return (!(alEq(nfn, fn))) }),
 		)
+	}
+}
+
+// local
+func xaAirR9alRounds(fns any, pwfM any, escM any, deadM any, rem int64) any {
+	if (rem <= 0) {
+		return fns
+	} else {
+		lenM := xaAirR9alScanFns(fns, deadM, map[any]any{})
+		if (alLen(lenM) == 0) {
+			return fns
+		} else {
+			r := xaAirR9alMapFns(fns, pwfM, escM, lenM, nil, nil)
+			if (!alTruthy(alTail(r))) {
+				return fns
+			} else {
+				return xaAirR9alRounds(alHead(r), pwfM, escM, deadM, alWrap((rem - 1)))
+			}
+		}
+	}
+}
+
+// local
+func xaAirR9alDeadPriv(fns any, pwfM any, refM any, deadM any) any {
+	if (fns == nil) {
+		return deadM
+	} else {
+		fn := alHead(fns)
+		nm := alStr(xaAirFnName(fn))
+		d1 := func() any {
+			if ((!(alHas(deadM, nm))) &&
+				(!(alHas(refM, nm))) &&
+				(!(alEqual(nm, "main"))) &&
+				alTruthy(xaAirR9alVisOkP(xaAirFnAttrs(fn), pwfM, nm))) {
+				return alPut(deadM, nm, true)
+			} else {
+				return deadM
+			}
+		}()
+		return xaAirR9alDeadPriv(alTail(fns), pwfM, refM, d1)
 	}
 }
 
 func xaAirOptR9PropArgLenFns(fns any, ptwM any, deadM any) any {
 	escM := xaAirR9alEscFns(fns, map[any]any{})
-	lenM := xaAirR9alScanFns(fns, deadM, map[any]any{})
-	pwfM := xaAirR9alPwfSet(mapKeys(ptwM), ptwM, map[any]any{})
-	if (alLen(lenM) == 0) {
-		return fns
+	dead2 := xaAirR9alDeadPriv(fns, ptwM, xaAirR7mRefFns(fns, map[any]any{}), deadM)
+	return xaAirR9alRounds(fns, ptwM, escM, dead2, 4)
+}
+
+// Map `v -> u` for every `v = (l.fix.word x)` (`tag0`) where `x = (l.shl u 3)` and `u` has `sw-m[u] <= 36`.
+// local
+func xaAirR10fmScanShlIv(iv []any, i int64, n int64, swM any, sm any) any {
+	if (i >= n) {
+		return sm
 	} else {
-		return xaAirR9alMapFns(fns, pwfM, escM, lenM, nil)
+		ins := alVecRef(iv, i)
+		d := xaAirR4OneDst(ins)
+		as := xaAirInstArgs(ins)
+		if ((!(d == nil)) &&
+			alEqual(alStr(xaAirInstOp(ins)), "l.shl") &&
+			(xaListLen(as) == 2) &&
+			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+			alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
+			alEqual(xaAirVOpArg1(nth(1, as)), 3)) {
+			u := xaAirVOpArg1(nth(0, as))
+			wu := alGet(swM, u)
+			return xaAirR10fmScanShlIv(
+				iv,
+				alWrap((i + 1)),
+				n,
+				swM,
+				func() any { if ((!(wu == nil)) && (wu > 0) && (wu <= 36)) { return alPut(sm, d, u) }; return sm }(),
+			)
+		} else {
+			return xaAirR10fmScanShlIv(iv, alWrap((i + 1)), n, swM, sm)
+		}
+	}
+}
+
+// local
+func xaAirR10fmScanShlBlks(blks []any, b int64, nb int64, swM any, sm any) any {
+	if (b >= nb) {
+		return sm
+	} else {
+		iv := xaAirBlkInsts(alVecRef(blks, b))
+		return xaAirR10fmScanShlBlks(
+			blks,
+			alWrap((b + 1)),
+			nb,
+			swM,
+			xaAirR10fmScanShlIv(iv, 0, alLen(iv), swM, sm),
+		)
+	}
+}
+
+// local
+func xaAirR10fmScanFwIv(iv []any, i int64, n int64, shlM any, fm any) any {
+	if (i >= n) {
+		return fm
+	} else {
+		ins := alVecRef(iv, i)
+		d := xaAirR4OneDst(ins)
+		as := xaAirInstArgs(ins)
+		if ((!(d == nil)) &&
+			alEqual(alStr(xaAirInstOp(ins)), "l.fix.word") &&
+			(xaListLen(as) == 1) &&
+			alEq(xaAirVOpTag(alHead(as)), alSym("var")) &&
+			alTruthy(xaAirVHasAttrP(xaAirInstAttrs(ins), "tag0")) &&
+			alHas(shlM, xaAirVOpArg1(alHead(as)))) {
+			return xaAirR10fmScanFwIv(
+				iv,
+				alWrap((i + 1)),
+				n,
+				shlM,
+				alPut(fm, d, alGet(shlM, xaAirVOpArg1(alHead(as)))),
+			)
+		} else {
+			return xaAirR10fmScanFwIv(iv, alWrap((i + 1)), n, shlM, fm)
+		}
+	}
+}
+
+// local
+func xaAirR10fmScanFwBlks(blks []any, b int64, nb int64, shlM any, fm any) any {
+	if (b >= nb) {
+		return fm
+	} else {
+		iv := xaAirBlkInsts(alVecRef(blks, b))
+		return xaAirR10fmScanFwBlks(
+			blks,
+			alWrap((b + 1)),
+			nb,
+			shlM,
+			xaAirR10fmScanFwIv(iv, 0, alLen(iv), shlM, fm),
+		)
+	}
+}
+
+// local
+func xaAirR10fmCheckRef(ref any, mnm string, pidx int64, fwM any, cnt int64) any {
+	if (!(alEq(xaAirVOpTag(ref), alSym("blk-ref")) && alEqual(alStr(xaAirVOpArg1(ref)), mnm))) {
+		return cnt
+	} else {
+		as := xaAirVOpArg2(ref)
+		if (pidx >= xaListLen(as)) {
+			return -1
+		} else {
+			a := nth(pidx, as)
+			if (alEq(xaAirVOpTag(a), alSym("var")) && alHas(fwM, xaAirVOpArg1(a))) {
+				return alWrap((cnt + 1))
+			} else {
+				return -1
+			}
+		}
+	}
+}
+
+// local
+func xaAirR10fmCheckEdges(blks []any, b int64, nb int64, mb int64, mnm string, pidx int64, fwM any, cnt int64) any {
+	if (cnt < 0) {
+		return -1
+	} else if (b >= nb) {
+		return cnt
+	} else {
+		tm := xaAirBlkTerm(alVecRef(blks, b))
+		if (tm == nil) {
+			return xaAirR10fmCheckEdges(blks, alWrap((b + 1)), nb, mb, mnm, pidx, fwM, cnt)
+		} else {
+			top := alStr(xaAirTermOp(tm))
+			tas := xaAirTermArgs(tm)
+			if (alEqual(top, "jump") && (xaListLen(tas) == 1)) {
+				r0 := nth(0, tas)
+				hits := (alEq(xaAirVOpTag(r0), alSym("blk-ref")) && alEqual(alStr(xaAirVOpArg1(r0)), mnm))
+				if (alTruthy(hits) && (b == mb)) {
+					return -1
+				} else {
+					return xaAirR10fmCheckEdges(
+						blks,
+						alWrap((b + 1)),
+						nb,
+						mb,
+						mnm,
+						pidx,
+						fwM,
+						xaAirR10fmCheckRef(r0, mnm, pidx, fwM, cnt),
+					)
+				}
+			} else if (alEqual(top, "br") && (xaListLen(tas) == 3)) {
+				r1 := nth(1, tas)
+				r2 := nth(2, tas)
+				h1 := (alEq(xaAirVOpTag(r1), alSym("blk-ref")) && alEqual(alStr(xaAirVOpArg1(r1)), mnm))
+				h2 := (alEq(xaAirVOpTag(r2), alSym("blk-ref")) && alEqual(alStr(xaAirVOpArg1(r2)), mnm))
+				if ((alTruthy(h1) || alTruthy(h2)) && (b == mb)) {
+					return -1
+				} else {
+					c1 := xaAirR10fmCheckRef(r1, mnm, pidx, fwM, cnt)
+					c2 := func() any { if (c1 < 0) { return -1 }; return xaAirR10fmCheckRef(r2, mnm, pidx, fwM, c1) }()
+					return xaAirR10fmCheckEdges(blks, alWrap((b + 1)), nb, mb, mnm, pidx, fwM, c2)
+				}
+			} else {
+				if alTruthy(xaAirR9umRefsBlkP(tas, mnm)) {
+					return -1
+				} else {
+					return xaAirR10fmCheckEdges(blks, alWrap((b + 1)), nb, mb, mnm, pidx, fwM, cnt)
+				}
+			}
+		}
+	}
+}
+
+// Check whether `pnm` has at least one facts-clean `(l.val.bits pnm)` use, and whether any OTHER use exists!
+// Returns `(cons has-vb has-other)`.
+// local
+func xaAirR10fmUsesIv(fn any, blks []any, iv []any, i int64, n int64, pnm string, hvb any, hot any) any {
+	if (i >= n) {
+		return alCons(hvb, hot)
+	} else {
+		ins := alVecRef(iv, i)
+		op := alStr(xaAirInstOp(ins))
+		as := xaAirInstArgs(ins)
+		d := xaAirR4OneDst(ins)
+		if ((!(d == nil)) &&
+			alEqual(op, "l.val.bits") &&
+			(xaListLen(as) == 1) &&
+			alEq(xaAirVOpTag(alHead(as)), alSym("var")) &&
+			alEqual(xaAirVOpArg1(alHead(as)), pnm) &&
+			(xaAirInstFacts(ins) == nil) &&
+			alTruthy(xaAirR2uFactsCleanP(fn, blks, alPut(map[any]any{}, d, true)))) {
+			return xaAirR10fmUsesIv(fn, blks, iv, alWrap((i + 1)), n, pnm, true, hot)
+		} else {
+			u := alHas(xaAirR4CollectVarsOps(as, map[any]any{}), pnm)
+			return xaAirR10fmUsesIv(fn, blks, iv, alWrap((i + 1)), n, pnm, hvb, alOr(hot, func() any { return u }))
+		}
+	}
+}
+
+// local
+func xaAirR10fmUsesBlks(fn any, blks []any, b int64, nb int64, pnm string, hvb any, hot any) any {
+	if (b >= nb) {
+		return alCons(hvb, hot)
+	} else {
+		blk := alVecRef(blks, b)
+		iv := xaAirBlkInsts(blk)
+		tm := xaAirBlkTerm(blk)
+		r := xaAirR10fmUsesIv(fn, blks, iv, 0, alLen(iv), pnm, hvb, hot)
+		tu := func() any { if (tm == nil) { return nil }; return alHas(xaAirR4CollectVarsOps(xaAirTermArgs(tm), map[any]any{}), pnm) }()
+		return xaAirR10fmUsesBlks(
+			fn,
+			blks,
+			alWrap((b + 1)),
+			nb,
+			pnm,
+			alHead(r),
+			alOr(alTail(r), func() any { return tu }),
+		)
+	}
+}
+
+// local
+func xaAirR10fmFindPs(fn any, blks []any, nb int64, mb int64, mnm string, ps any, pidx int64, fwM any) any {
+	if (ps == nil) {
+		return nil
+	} else {
+		p := alHead(ps)
+		pnm := xaAirVParamName(p)
+		if (alEqual(alStr(xaAirVParamType(p)), "val") &&
+			(xaAirVParamFacts(p) == nil) &&
+			alTruthy(xaAirR2uFactsCleanP(fn, blks, alPut(map[any]any{}, pnm, true))) &&
+			(xaAirR10fmCheckEdges(blks, 0, nb, mb, mnm, pidx, fwM, 0) >= 2)) {
+			ur := xaAirR10fmUsesBlks(fn, blks, 0, nb, pnm, nil, nil)
+			if alTruthy(alHead(ur)) {
+				return []any{mb, mnm, pidx, pnm, alTail(ur)}
+			} else {
+				return xaAirR10fmFindPs(fn, blks, nb, mb, mnm, alTail(ps), alWrap((pidx + 1)), fwM)
+			}
+		} else {
+			return xaAirR10fmFindPs(fn, blks, nb, mb, mnm, alTail(ps), alWrap((pidx + 1)), fwM)
+		}
+	}
+}
+
+// local
+func xaAirR10fmFind(fn any, blks []any, b int64, nb int64, pc any, it any, fwM any) any {
+	if (b >= nb) {
+		return nil
+	} else {
+		blk := alVecRef(blks, b)
+		bnm := alStr(xaAirBlkName(blk))
+		at := xaAirBlkAttrs(blk)
+		ps := xaAirBlkParams(blk)
+		k := func() any {
+			c := alGet(pc, b)
+			if (c == nil) {
+				return 0
+			} else {
+				return c
+			}
+		}()
+		if ((ps == nil) ||
+			(k < 2) ||
+			alTruthy(xaAirVHasAttrP(at, "loop-header")) ||
+			alTruthy(xaAirVHasAttrP(at, "handler")) ||
+			alHas(it, bnm)) {
+			return xaAirR10fmFind(fn, blks, alWrap((b + 1)), nb, pc, it, fwM)
+		} else {
+			hit := xaAirR10fmFindPs(fn, blks, nb, b, bnm, ps, 0, fwM)
+			if (!(hit == nil)) {
+				return hit
+			} else {
+				return xaAirR10fmFind(fn, blks, alWrap((b + 1)), nb, pc, it, fwM)
+			}
+		}
+	}
+}
+
+// local
+func xaAirR10fmRwRef(ref any, mnm string, pidx int64, fwM any) any {
+	if (!(alEq(xaAirVOpTag(ref), alSym("blk-ref")) && alEqual(alStr(xaAirVOpArg1(ref)), mnm))) {
+		return ref
+	} else {
+		as := xaAirVOpArg2(ref)
+		v := xaAirVOpArg1(nth(pidx, as))
+		return []any{
+			alSym("blk-ref"),
+			xaAirVOpArg1(ref),
+			xaAirR9umSetNth(as, pidx, []any{alSym("var"), alGet(fwM, v)}, 0, nil),
+		}
+	}
+}
+
+// local
+func xaAirR10fmRwVbIv(fn any, blks []any, iv []any, i int64, n int64, pnm string, psh string, subM any, acc any) any {
+	if (i >= n) {
+		return alCons(xaAirListToVec(reverse(acc)), subM)
+	} else {
+		ins := alVecRef(iv, i)
+		op := alStr(xaAirInstOp(ins))
+		as := xaAirInstArgs(ins)
+		d := xaAirR4OneDst(ins)
+		if ((!(d == nil)) &&
+			alEqual(op, "l.val.bits") &&
+			(xaListLen(as) == 1) &&
+			alEq(xaAirVOpTag(alHead(as)), alSym("var")) &&
+			alEqual(xaAirVOpArg1(alHead(as)), pnm) &&
+			(xaAirInstFacts(ins) == nil) &&
+			alTruthy(xaAirR2uFactsCleanP(fn, blks, alPut(map[any]any{}, d, true)))) {
+			return xaAirR10fmRwVbIv(
+				fn,
+				blks,
+				iv,
+				alWrap((i + 1)),
+				n,
+				pnm,
+				psh,
+				alPut(subM, d, []any{alSym("var"), psh}),
+				acc,
+			)
+		} else {
+			return xaAirR10fmRwVbIv(fn, blks, iv, alWrap((i + 1)), n, pnm, psh, subM, alCons(ins, acc))
+		}
+	}
+}
+
+// local
+func xaAirR10fmRwBlks(fn any, blks []any, b int64, nb int64, mb int64, mnm string, pidx int64, pnm string, pu string, psh string, needFw any, fwM any, subM any, acc any) any {
+	if (b >= nb) {
+		return alCons(xaAirListToVec(reverse(acc)), subM)
+	} else {
+		blk := alVecRef(blks, b)
+		iv0 := xaAirBlkInsts(blk)
+		vr := xaAirR10fmRwVbIv(fn, blks, iv0, 0, alLen(iv0), pnm, psh, subM, nil)
+		iv1 := alHead(vr)
+		sub1 := alTail(vr)
+		nps := func() any { if (b == mb) { return xaAirR9umSetNth(xaAirBlkParams(blk), pidx, []any{pu, "i64"}, 0, nil) }; return xaAirBlkParams(blk) }()
+		iv2 := func() any {
+			if (!(b == mb)) {
+				return iv1
+			} else {
+				shI := xaAirMkInst(
+					[]any{[]any{psh, "i64"}},
+					"l.shl",
+					[]any{[]any{alSym("var"), pu}, []any{alSym("imm-i"), 3}},
+					nil,
+					nil,
+					nil,
+				)
+				hdr := func() any {
+					if alTruthy(needFw) {
+						return []any{
+							shI,
+							xaAirMkInst(
+								[]any{[]any{pnm, "val"}},
+								"l.fix.word",
+								[]any{[]any{alSym("var"), psh}},
+								nil,
+								nil,
+								[]any{[]any{alSym("tag0"), true}},
+							),
+						}
+					} else {
+						return []any{shI}
+					}
+				}()
+				return xaAirListToVec(xaAppendFast(hdr, reverse(xaAirOptGvnPrefix(iv1, 0, alLen(iv1), nil))))
+			}
+		}()
+		tm0 := xaAirBlkTerm(blk)
+		tm1 := func() any {
+			if (tm0 == nil) {
+				return nil
+			} else {
+				top := alStr(xaAirTermOp(tm0))
+				tas := xaAirTermArgs(tm0)
+				if (alEqual(top, "jump") && (xaListLen(tas) == 1)) {
+					return xaAirMkTerm(
+						top,
+						[]any{xaAirR10fmRwRef(nth(0, tas), mnm, pidx, fwM)},
+						xaAirTermSrc(tm0),
+						xaAirTermAttrs(tm0),
+					)
+				} else if (alEqual(top, "br") && (xaListLen(tas) == 3)) {
+					return xaAirMkTerm(
+						top,
+						[]any{
+							nth(0, tas),
+							xaAirR10fmRwRef(nth(1, tas), mnm, pidx, fwM),
+							xaAirR10fmRwRef(nth(2, tas), mnm, pidx, fwM),
+						},
+						xaAirTermSrc(tm0),
+						xaAirTermAttrs(tm0),
+					)
+				} else {
+					return tm0
+				}
+			}
+		}()
+		return xaAirR10fmRwBlks(
+			fn,
+			blks,
+			alWrap((b + 1)),
+			nb,
+			mb,
+			mnm,
+			pidx,
+			pnm,
+			pu,
+			psh,
+			needFw,
+			fwM,
+			sub1,
+			alCons(xaAirMkBlk(b, xaAirBlkName(blk), nps, iv2, tm1, xaAirBlkAttrs(blk)), acc),
+		)
+	}
+}
+
+// local
+func xaAirR10fmRounds(fn any, rem int64, chg any) any {
+	if (rem <= 0) {
+		return alCons(fn, chg)
+	} else {
+		blks := xaAirFnBlocks(fn)
+		nb := alLen(blks)
+		if ((nb < 3) || (!(alTruthy(xaAirR4NoRegP(blks, 0, nb))))) {
+			return alCons(fn, chg)
+		} else {
+			bi := xaAirFnBlkidx(fn)
+			vt := xaAirFnValtbl(fn)
+			pri := xaAirOptBlksPri(blks, bi)
+			rpo := nth(1, pri)
+			if (!(xaListLen(rpo) == nb)) {
+				return alCons(fn, chg)
+			} else {
+				pc := xaAirOptLDpPredCounts(blks, 0, nb, bi, map[any]any{})
+				it := xaAirDbpInstTgtsBlks(blks, 0, nb, map[any]any{})
+				swM := nth(
+					0,
+					xaAirR5uaScanRpo(rpo, blks, vt, map[any]any{}, map[any]any{}, map[any]any{}, map[any]any{}),
+				)
+				shlM := xaAirR10fmScanShlBlks(blks, 0, nb, swM, map[any]any{})
+				fwM := func() any { if (alLen(shlM) == 0) { return map[any]any{} }; return xaAirR10fmScanFwBlks(blks, 0, nb, shlM, map[any]any{}) }()
+				hit := func() any { if (alLen(fwM) == 0) { return nil }; return xaAirR10fmFind(fn, blks, 1, nb, pc, it, fwM) }()
+				if (hit == nil) {
+					return alCons(fn, chg)
+				} else {
+					pu := xaAirOptLoopFreshBlk("_r10fm_u_", "", 0, vt, map[any]any{})
+					psh := xaAirOptLoopFreshBlk("_r10fm_s_", "", 0, vt, alPut(map[any]any{}, pu, true))
+					rr := xaAirR10fmRwBlks(
+						fn,
+						blks,
+						0,
+						nb,
+						nth(0, hit),
+						nth(1, hit),
+						nth(2, hit),
+						nth(3, hit),
+						pu,
+						psh,
+						nth(4, hit),
+						fwM,
+						map[any]any{},
+						nil,
+					)
+					b1 := alHead(rr)
+					subM := alTail(rr)
+					b2 := func() any { if (alLen(subM) == 0) { return b1 }; return xaAirR5SubBlks(b1, 0, nb, subM, nil) }()
+					f1 := xaAirOptLCfgDce(xaAirOptLFnCore(xaAirOptRebuildFn(fn, b2)))
+					return xaAirR10fmRounds(f1, alWrap((rem - 1)), true)
+				}
+			}
+		}
+	}
+}
+
+func xaAirOptR10UnboxFixMparamFn(fn any) any {
+	if (!alTruthy(xaAirOptLoopEnabledP(fn))) {
+		return fn
+	} else {
+		r := xaAirR10fmRounds(fn, 8, nil)
+		if (!alTruthy(alTail(r))) {
+			return fn
+		} else {
+			return xaAirOptLCfgDce(xaAirOptR5CastAddrFn(xaAirOptR4I32Sar3Fn(xaAirOptR5UntagAffineFn(alHead(r)))))
+		}
+	}
+}
+
+// local
+func xaAirR10tuUltIv(iv []any, i int64, n int64, m any) any {
+	if (i >= n) {
+		return m
+	} else {
+		ins := alVecRef(iv, i)
+		d := xaAirR4OneDst(ins)
+		as := xaAirInstArgs(ins)
+		return xaAirR10tuUltIv(
+			iv,
+			alWrap((i + 1)),
+			n,
+			func() any { if ((!(d == nil)) && alEqual(alStr(xaAirInstOp(ins)), "l.ult") && (xaListLen(as) == 2)) { return alPut(m, d, as) }; return m }(),
+		)
+	}
+}
+
+// local
+func xaAirR10tuUltBlks(blks []any, b int64, nb int64, m any) any {
+	if (b >= nb) {
+		return m
+	} else {
+		iv := xaAirBlkInsts(alVecRef(blks, b))
+		return xaAirR10tuUltBlks(blks, alWrap((b + 1)), nb, xaAirR10tuUltIv(iv, 0, alLen(iv), m))
+	}
+}
+
+// If block `ti` has `0` params, `pc[ti] == 1`, not handler/inst-tgt, and contains ONLY `c2 = (l.ult a0 a1)`
+// (`uc[c2] == 1`, exact same `(a0, a1)` as `ult-as`) followed by `(br c2 refT refF)`, return `refT` else `nil`.
+// local
+func xaAirR10tuMatchRecheck(blks []any, ti int64, pc any, it any, ucM any, ultAs any) any {
+	if ((ti <= 0) || (!(alEqual(alGet(pc, ti), 1)))) {
+		return nil
+	} else {
+		blk := alVecRef(blks, ti)
+		bnm := alStr(xaAirBlkName(blk))
+		at := xaAirBlkAttrs(blk)
+		iv := xaAirBlkInsts(blk)
+		tm := xaAirBlkTerm(blk)
+		if (pairp(xaAirBlkParams(blk)) ||
+			(!(alLen(iv) == 1)) ||
+			(tm == nil) ||
+			alTruthy(xaAirVHasAttrP(at, "handler")) ||
+			alHas(it, bnm) ||
+			(!(alEqual(alStr(xaAirTermOp(tm)), "br"))) ||
+			(!(xaListLen(xaAirTermArgs(tm)) == 3))) {
+			return nil
+		} else {
+			ins := alVecRef(iv, 0)
+			d := xaAirR4OneDst(ins)
+			tas := xaAirTermArgs(tm)
+			if ((!(d == nil)) &&
+				alEqual(alGet(ucM, d), 1) &&
+				alEqual(alStr(xaAirInstOp(ins)), "l.ult") &&
+				alEqual(xaAirInstArgs(ins), ultAs) &&
+				alEq(xaAirVOpTag(nth(0, tas)), alSym("var")) &&
+				alEqual(xaAirVOpArg1(nth(0, tas)), d) &&
+				alEq(xaAirVOpTag(nth(1, tas)), alSym("blk-ref")) &&
+				(xaAirVOpArg2(nth(1, tas)) == nil)) {
+				return nth(1, tas)
+			} else {
+				return nil
+			}
+		}
+	}
+}
+
+// local
+func xaAirR10tuFind(blks []any, b int64, nb int64, bi any, pc any, it any, extM any, defM any, ucM any) any {
+	if (b >= nb) {
+		return nil
+	} else {
+		blk := alVecRef(blks, b)
+		at := xaAirBlkAttrs(blk)
+		tm := xaAirBlkTerm(blk)
+		if ((tm == nil) ||
+			alTruthy(xaAirVHasAttrP(at, "cold")) ||
+			alTruthy(xaAirVHasAttrP(at, "pwf-cold")) ||
+			(!(alEqual(alStr(xaAirTermOp(tm)), "br"))) ||
+			(!(xaListLen(xaAirTermArgs(tm)) == 3))) {
+			return xaAirR10tuFind(blks, alWrap((b + 1)), nb, bi, pc, it, extM, defM, ucM)
+		} else {
+			tas := xaAirTermArgs(tm)
+			c0 := nth(0, tas)
+			rh := nth(1, tas)
+			rs := nth(2, tas)
+			uas := func() any { if alEq(xaAirVOpTag(c0), alSym("var")) { return alGet(defM, xaAirVOpArg1(c0)) }; return nil }()
+			hi := func() any {
+				if ((!(uas == nil)) &&
+					alEq(xaAirVOpTag(rh), alSym("blk-ref")) &&
+					(xaAirVOpArg2(rh) == nil) &&
+					((!(alEq(xaAirVOpTag(rs), alSym("blk-ref")))) ||
+						(!(alEqual(alStr(xaAirVOpArg1(rh)), alStr(xaAirVOpArg1(rs))))))) {
+					return alGet(bi, alStr(xaAirVOpArg1(rh)))
+				} else {
+					return nil
+				}
+			}()
+			if ((hi == nil) || (hi <= 0) || (hi == b) || (!(alEqual(alGet(pc, hi), 1)))) {
+				return xaAirR10tuFind(blks, alWrap((b + 1)), nb, bi, pc, it, extM, defM, ucM)
+			} else {
+				hblk := alVecRef(blks, hi)
+				hat := xaAirBlkAttrs(hblk)
+				htm := xaAirBlkTerm(hblk)
+				hnm := alStr(xaAirBlkName(hblk))
+				mref := func() any {
+					if ((!(htm == nil)) &&
+						(!(alTruthy(xaAirVHasAttrP(hat, "cold")))) &&
+						(!(alTruthy(xaAirVHasAttrP(hat, "handler")))) &&
+						(!(alHas(it, hnm))) &&
+						alEqual(alStr(xaAirTermOp(htm)), "jump") &&
+						(xaListLen(xaAirTermArgs(htm)) == 1) &&
+						alEq(xaAirVOpTag(alHead(xaAirTermArgs(htm))), alSym("blk-ref"))) {
+						return alHead(xaAirTermArgs(htm))
+					} else {
+						return nil
+					}
+				}()
+				mi := func() any { if (mref == nil) { return nil }; return alGet(bi, alStr(xaAirVOpArg1(mref))) }()
+				if ((mi == nil) || (mi <= 0) || (mi == hi) || (mi == b) || alHas(extM, mi)) {
+					return xaAirR10tuFind(blks, alWrap((b + 1)), nb, bi, pc, it, extM, defM, ucM)
+				} else {
+					mblk := alVecRef(blks, mi)
+					mat := xaAirBlkAttrs(mblk)
+					miv := xaAirBlkInsts(mblk)
+					mni := alLen(miv)
+					mtm := xaAirBlkTerm(mblk)
+					mnm := alStr(xaAirBlkName(mblk))
+					mpv := func() any {
+						c := alGet(pc, mi)
+						if (c == nil) {
+							return 0
+						} else {
+							return c
+						}
+					}()
+					if ((mpv < 2) ||
+						(mni > 3) ||
+						(mtm == nil) ||
+						alHas(it, mnm) ||
+						alTruthy(xaAirVHasAttrP(mat, "cold")) ||
+						alTruthy(xaAirVHasAttrP(mat, "handler")) ||
+						alTruthy(xaAirVHasAttrP(mat, "loop-header")) ||
+						alTruthy(xaAirVHasAttrP(mat, "lv-avx2")) ||
+						alTruthy(xaAirVHasAttrP(mat, "lv-wdisp")) ||
+						alTruthy(xaAirVHasAttrP(mat, "lv-wfh")) ||
+						(!(xaListLen(xaAirBlkParams(mblk)) == xaListLen(xaAirVOpArg2(mref)))) ||
+						(!(alTruthy(xaAirR9tdInstsOkP(miv, 0, mni)))) ||
+						(!(alEqual(alStr(xaAirTermOp(mtm)), "br"))) ||
+						(!(xaListLen(xaAirTermArgs(mtm)) == 3))) {
+						return xaAirR10tuFind(blks, alWrap((b + 1)), nb, bi, pc, it, extM, defM, ucM)
+					} else {
+						mtas := xaAirTermArgs(mtm)
+						rt := nth(1, mtas)
+						rf := nth(2, mtas)
+						ti := func() any { if (alEq(xaAirVOpTag(rt), alSym("blk-ref")) && (xaAirVOpArg2(rt) == nil)) { return alGet(bi, alStr(xaAirVOpArg1(rt))) }; return -1 }()
+						fi := func() any { if (alEq(xaAirVOpTag(rf), alSym("blk-ref")) && (xaAirVOpArg2(rf) == nil)) { return alGet(bi, alStr(xaAirVOpArg1(rf))) }; return -1 }()
+						t2 := func() any { if (ti > 0) { return xaAirR10tuMatchRecheck(blks, ti, pc, it, ucM, uas) }; return nil }()
+						f2 := func() any { if ((t2 == nil) && (fi > 0)) { return xaAirR10tuMatchRecheck(blks, fi, pc, it, ucM, uas) }; return nil }()
+						if (!(t2 == nil)) {
+							return []any{hi, mi, xaAirVOpArg2(mref), true, t2}
+						} else if (!(f2 == nil)) {
+							return []any{hi, mi, xaAirVOpArg2(mref), nil, f2}
+						} else {
+							return xaAirR10tuFind(blks, alWrap((b + 1)), nb, bi, pc, it, extM, defM, ucM)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// local
+func xaAirR10tuRounds(fn any, rem int64) any {
+	if (rem <= 0) {
+		return fn
+	} else {
+		blks := xaAirFnBlocks(fn)
+		nb := alLen(blks)
+		if ((nb < 4) || (!(alTruthy(xaAirR4NoRegP(blks, 0, nb))))) {
+			return fn
+		} else {
+			bi := xaAirFnBlkidx(fn)
+			vt := xaAirFnValtbl(fn)
+			pc := xaAirOptLDpPredCounts(blks, 0, nb, bi, map[any]any{})
+			it := xaAirDbpInstTgtsBlks(blks, 0, nb, map[any]any{})
+			dbM := xaAirR5caDefBlks(blks, 0, nb, map[any]any{})
+			extM := xaAirR9tdExtBlks(blks, 0, nb, dbM, map[any]any{})
+			defM := xaAirR10tuUltBlks(blks, 0, nb, map[any]any{})
+			ucM := xaAirR5UcBlks(blks, 0, nb, map[any]any{})
+			hit := xaAirR10tuFind(blks, 0, nb, bi, pc, it, extM, defM, ucM)
+			if (hit == nil) {
+				return fn
+			} else {
+				hi := nth(0, hit)
+				mi := nth(1, hit)
+				margs := nth(2, hit)
+				isT := nth(3, hit)
+				nref := nth(4, hit)
+				hblk := alVecRef(blks, hi)
+				mblk := alVecRef(blks, mi)
+				hiv := xaAirBlkInsts(hblk)
+				miv := xaAirBlkInsts(mblk)
+				mtm := xaAirBlkTerm(mblk)
+				sub0 := xaAirR9tdBindPs(xaAirBlkParams(mblk), margs, map[any]any{})
+				cl := xaAirR9tdCloneIv(
+					miv,
+					0,
+					alLen(miv),
+					alCat("_r10tu_", alStr(hi), "_"),
+					sub0,
+					vt,
+					map[any]any{},
+					nil,
+				)
+				sub1 := nth(1, cl)
+				mtas := xaAirOptSubstOps(xaAirTermArgs(mtm), sub1, nil)
+				nref1 := alHead(xaAirOptSubstOps([]any{nref}, sub1, nil))
+				ntas := func() any { if alTruthy(isT) { return []any{nth(0, mtas), nref1, nth(2, mtas)} }; return []any{nth(0, mtas), nth(1, mtas), nref1} }()
+				ntm := xaAirMkTerm("br", ntas, xaAirTermSrc(mtm), xaAirTermAttrs(mtm))
+				niv := xaAirListToVec(xaAppendFast(reverse(xaAirOptGvnPrefix(hiv, 0, alLen(hiv), nil)), nth(0, cl)))
+				nhblk := xaAirMkBlk(hi, xaAirBlkName(hblk), xaAirBlkParams(hblk), niv, ntm, xaAirBlkAttrs(hblk))
+				b1 := xaAirR2ApplyEdits(blks, 0, nb, alPut(map[any]any{}, hi, nhblk), nil)
+				f1 := xaAirOptLCfgDce(xaAirOptRebuildFn(fn, b1))
+				return xaAirR10tuRounds(f1, alWrap((rem - 1)))
+			}
+		}
+	}
+}
+
+func xaAirOptR10ThreadHotUltFn(fn any) any {
+	if (!alTruthy(xaAirOptLoopEnabledP(fn))) {
+		return fn
+	} else {
+		return xaAirR10tuRounds(fn, 6)
+	}
+}
+
+// local
+func xaAirR10seFindInst(iv []any, i int64, n int64, ucM any, condNm any, tVs any, fVs any) any {
+	if (i >= n) {
+		return nil
+	} else {
+		ins := alVecRef(iv, i)
+		op := alStr(xaAirInstOp(ins))
+		d := xaAirR4OneDst(ins)
+		if ((!(d == nil)) &&
+			(xaAirInstFacts(ins) == nil) &&
+			alEqual(alGet(ucM, d), 1) &&
+			(alEqual(op, "l.shl") || alEqual(op, "l.add") || alEqual(op, "l.sub")) &&
+			alEqual(alStr(xaAirVDstType(alHead(xaAirInstDsts(ins)))), "i64") &&
+			(!(alEqual(d, condNm)))) {
+			inT := alHas(tVs, d)
+			inF := alHas(fVs, d)
+			if (alTruthy(inT) && (!alTruthy(inF))) {
+				return []any{i, d, true}
+			} else if (alTruthy(inF) && (!alTruthy(inT))) {
+				return []any{i, d, nil}
+			} else {
+				return xaAirR10seFindInst(iv, alWrap((i + 1)), n, ucM, condNm, tVs, fVs)
+			}
+		} else {
+			return xaAirR10seFindInst(iv, alWrap((i + 1)), n, ucM, condNm, tVs, fVs)
+		}
+	}
+}
+
+// True when block `b` has at least one non-cold predecessor (so we never split cold-only blocks into hot code!).
+// local
+func xaAirR10seHasHotPredP(blks []any, p int64, nb int64, bnm string) any {
+	if (p >= nb) {
+		return nil
+	} else {
+		blk := alVecRef(blks, p)
+		at := xaAirBlkAttrs(blk)
+		tm := xaAirBlkTerm(blk)
+		if ((!(tm == nil)) &&
+			(!(alTruthy(xaAirVHasAttrP(at, "cold")))) &&
+			(!(alTruthy(xaAirVHasAttrP(at, "pwf-cold")))) &&
+			alTruthy(xaAirR9umRefsBlkP(xaAirTermArgs(tm), bnm))) {
+			return true
+		} else {
+			return xaAirR10seHasHotPredP(blks, alWrap((p + 1)), nb, bnm)
+		}
+	}
+}
+
+// local
+func xaAirR10seFind(blks []any, b int64, nb int64, bi any, ucM any) any {
+	if (b >= nb) {
+		return nil
+	} else {
+		blk := alVecRef(blks, b)
+		at := xaAirBlkAttrs(blk)
+		tm := xaAirBlkTerm(blk)
+		bnm := alStr(xaAirBlkName(blk))
+		if ((tm == nil) ||
+			alTruthy(xaAirVHasAttrP(at, "cold")) ||
+			alTruthy(xaAirVHasAttrP(at, "pwf-cold")) ||
+			((b > 0) && (!(alTruthy(xaAirR10seHasHotPredP(blks, 0, nb, bnm))))) ||
+			(!(alEqual(alStr(xaAirTermOp(tm)), "br"))) ||
+			(!(xaListLen(xaAirTermArgs(tm)) == 3))) {
+			return xaAirR10seFind(blks, alWrap((b + 1)), nb, bi, ucM)
+		} else {
+			tas := xaAirTermArgs(tm)
+			c0 := nth(0, tas)
+			rt := nth(1, tas)
+			rf := nth(2, tas)
+			if ((!(alEq(xaAirVOpTag(rt), alSym("blk-ref")))) ||
+				(!(alEq(xaAirVOpTag(rf), alSym("blk-ref")))) ||
+				alEqual(alStr(xaAirVOpArg1(rt)), alStr(xaAirVOpArg1(rf)))) {
+				return xaAirR10seFind(blks, alWrap((b + 1)), nb, bi, ucM)
+			} else {
+				cnm := func() any { if alEq(xaAirVOpTag(c0), alSym("var")) { return xaAirVOpArg1(c0) }; return "" }()
+				tvs := xaAirR4CollectVarsOps(xaAirVOpArg2(rt), map[any]any{})
+				fvs := xaAirR4CollectVarsOps(xaAirVOpArg2(rf), map[any]any{})
+				iv := xaAirBlkInsts(blk)
+				ih := xaAirR10seFindInst(iv, 0, alLen(iv), ucM, cnm, tvs, fvs)
+				if (ih == nil) {
+					return xaAirR10seFind(blks, alWrap((b + 1)), nb, bi, ucM)
+				} else {
+					isT := nth(2, ih)
+					tgtNm := alStr(xaAirVOpArg1(func() any { if alTruthy(isT) { return rt }; return rf }()))
+					ti := alGet(bi, tgtNm)
+					if ((!(ti == nil)) && alTruthy(xaAirVHasAttrP(xaAirBlkAttrs(alVecRef(blks, ti)), "loop-header"))) {
+						return []any{b, nth(0, ih), isT}
+					} else {
+						return xaAirR10seFind(blks, alWrap((b + 1)), nb, bi, ucM)
+					}
+				}
+			}
+		}
+	}
+}
+
+// local
+func xaAirR10seInsAfter(blks []any, i int64, nb int64, at int64, nb1 any, nb2 any, acc any) any {
+	if (i >= nb) {
+		return xaAirListToVec(reverse(acc))
+	} else if (i == at) {
+		return xaAirR10seInsAfter(blks, alWrap((i + 1)), nb, at, nb1, nb2, alCons(nb2, alCons(nb1, acc)))
+	} else {
+		return xaAirR10seInsAfter(blks, alWrap((i + 1)), nb, at, nb1, nb2, alCons(alVecRef(blks, i), acc))
+	}
+}
+
+// local
+func xaAirR10seDropI(iv []any, i int64, n int64, di int64, acc any) any {
+	if (i >= n) {
+		return xaAirListToVec(reverse(acc))
+	} else {
+		return xaAirR10seDropI(
+			iv,
+			alWrap((i + 1)),
+			n,
+			di,
+			func() any { if (i == di) { return acc }; return alCons(alVecRef(iv, i), acc) }(),
+		)
+	}
+}
+
+// local
+func xaAirR10seRounds(fn any, rem int64) any {
+	if (rem <= 0) {
+		return fn
+	} else {
+		blks := xaAirFnBlocks(fn)
+		nb := alLen(blks)
+		if ((nb < 2) || (!(alTruthy(xaAirR4NoRegP(blks, 0, nb))))) {
+			return fn
+		} else {
+			bi := xaAirFnBlkidx(fn)
+			ucM := xaAirR5UcBlks(blks, 0, nb, map[any]any{})
+			hit := xaAirR10seFind(blks, 0, nb, bi, ucM)
+			if (hit == nil) {
+				return fn
+			} else {
+				b := nth(0, hit)
+				di := nth(1, hit)
+				isT := nth(2, hit)
+				blk := alVecRef(blks, b)
+				iv := xaAirBlkInsts(blk)
+				tm := xaAirBlkTerm(blk)
+				tas := xaAirTermArgs(tm)
+				sins := alVecRef(iv, di)
+				enm := xaAirOptLoopFreshBlk("_r10se_", alStr(b), 0, bi, map[any]any{})
+				eref := []any{alSym("blk-ref"), enm, nil}
+				tref := func() any { if alTruthy(isT) { return nth(1, tas) }; return nth(2, tas) }()
+				ntas := func() any { if alTruthy(isT) { return []any{nth(0, tas), eref, nth(2, tas)} }; return []any{nth(0, tas), nth(1, tas), eref} }()
+				nb1 := xaAirMkBlk(
+					b,
+					xaAirBlkName(blk),
+					xaAirBlkParams(blk),
+					xaAirR10seDropI(iv, 0, alLen(iv), di, nil),
+					xaAirMkTerm("br", ntas, xaAirTermSrc(tm), xaAirTermAttrs(tm)),
+					xaAirBlkAttrs(blk),
+				)
+				nb2 := xaAirMkBlk(
+					-1,
+					enm,
+					nil,
+					xaAirListToVec([]any{sins}),
+					xaAirMkTerm("jump", []any{tref}, xaAirTermSrc(tm), nil),
+					nil,
+				)
+				b1 := xaAirR10seInsAfter(blks, 0, nb, b, nb1, nb2, nil)
+				return xaAirR10seRounds(xaAirOptRebuildFn(fn, b1), alWrap((rem - 1)))
+			}
+		}
+	}
+}
+
+func xaAirOptR10SinkEdgeAluFn(fn any) any {
+	if (!alTruthy(xaAirOptLoopEnabledP(fn))) {
+		return fn
+	} else {
+		return xaAirR10seRounds(fn, 4)
 	}
 }
 
 func xaAirOptR6PostFn(fn any) any {
-	f1 := xaAirOptR9UntagMparamFn(fn)
-	f2 := xaAirOptR9TailDupFn(f1)
-	f3 := xaAirOptR9LoadxFastFn(f2)
-	return f3
+	f1 := xaAirOptR10UnboxFixMparamFn(fn)
+	f2 := xaAirOptR9UntagMparamFn(f1)
+	f3 := xaAirOptR9TailDupFn(f2)
+	f4 := xaAirOptR9LoadxFastFn(f3)
+	return f4
+}
+
+// Post-module-IPA final CFG cleanup (`R10-B2` hot `l.ult` threading + `R10-B1` loop-backedge ALU sinking):
+// runs strictly AFTER `xa-air-r6m-rounds` so length-preservation proofs on single-pred store guards stay intact!
+func xaAirOptR10PostModFns(fns any, acc any) any {
+	if (fns == nil) {
+		return reverse(acc)
+	} else {
+		fn := alHead(fns)
+		f1 := xaAirOptR10SinkEdgeAluFn(xaAirOptR10ThreadHotUltFn(fn))
+		return xaAirOptR10PostModFns(alTail(fns), alCons(f1, acc))
+	}
 }
 
 // Post-`r4-unbox-fix-param` cleanup: re-run `untag-affine` + `i32-sar3` + `win-guard` on unboxed functions!

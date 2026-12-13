@@ -1740,8 +1740,11 @@ func xaAirR5uaFoldGe0Iv(iv []any, i int64, n int64, b int64, blocks []any, idom 
 			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
 			alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
 			alEqual(xaAirVOpArg1(nth(1, as)), 0) &&
-			alHas(add1, xaAirVOpArg1(nth(0, as))) &&
-			alTruthy(xaAirR5uaDomNonnegP(b, blocks, idom, pc, it, ultD, alGet(add1, xaAirVOpArg1(nth(0, as))), 24))) {
+			alTruthy(func() any {
+				a0 := xaAirVOpArg1(nth(0, as))
+				bd := func() any { if alHas(add1, a0) { return alGet(add1, a0) }; return a0 }()
+				return xaAirR5uaDomNonnegP(b, blocks, idom, pc, it, ultD, bd, 24)
+			}())) {
 			ni := xaAirMkInst(
 				xaAirInstDsts(ins),
 				"l.eq",
@@ -7895,7 +7898,8 @@ func xaAirOptR5PostMod(fns any) any {
 	lpM := xaAirR3lpCollect(fns, ptwM, bad0, map[any]any{}, 6)
 	deadM := xaAirR7mDeadPtwMap(fns, ptwM)
 	f1 := func() any { if (alLen(lpM) == 0) { return fns }; return xaAirR6mRounds(fns, ptwM, lpM, deadM, 4) }()
-	return xaAirOptR9PropArgLenFns(f1, ptwM, deadM)
+	f2 := xaAirOptR9PropArgLenFns(f1, ptwM, deadM)
+	return xaAirOptR10PostModFns(f2, nil)
 }
 
 // True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

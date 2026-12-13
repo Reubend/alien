@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 101 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 102 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -3131,6 +3131,9 @@ pub fn xa_be_x64_pp_try_r2_ex(ins: Val, r1: Val, lt_m: Val, ref_m: Val, no_mv_re
                 tail(r1)
             )
         }
+    } else if ((op == 120) &&
+        al_truthy(&(xa_be_x64_pp_hi32_dead_wl(nth(1, ins), r1, None, HashMap::new(), lt_m, no_mv_ret_p, 128)))) {
+        cons(vec![vec![42, nth(1, ins), nth(2, ins), nth(3, ins), xa_idx_disp(ins)]], r1)
     } else if ((op == 140) &&
         al_truthy(&(xa_be_x64_invertible_cc_p(nth(1, ins)))) &&
         pairp(r1) &&
@@ -3213,8 +3216,12 @@ fn xa_be_x64_pp_r2_dead_wl(r: i64, xs: Val, wl: Val, seen: Val, lt_m: Val, singl
         if (((op == 2) && (nth(1, ins) == r) && (!(nth(2, ins) == r))) ||
             ((op == 4) && (nth(1, ins) == r)) ||
             ((op == 1) && (nth(1, ins) == r) && (!(nth(2, ins) == r))) ||
+            ((op == 14) && (nth(1, ins) == r) && (!(nth(2, ins) == r))) ||
             ((op == 135) && (nth(1, ins) == r) && (!(nth(2, ins) == r))) ||
-            ((op == 120) && (nth(1, ins) == r) && (!(nth(2, ins) == r)) && (!(nth(3, ins) == r))) ||
+            (((op == 40) || (op == 42) || (op == 44) || (op == 120) || (op == 148)) &&
+                (nth(1, ins) == r) &&
+                (!(nth(2, ins) == r)) &&
+                (!(nth(3, ins) == r))) ||
             ((op == 19) && (nth(1, ins) == r)) ||
             (((op == 27) || (op == 163)) && (nth(1, ins) == r) && (nth(2, ins) == r)) ||
             ((op == 140) && (nth(2, ins) == r) && pairp(tail(xs)) && (head(tail(xs)) == vec![141, r]))) {
@@ -3708,6 +3715,172 @@ fn xa_be_x64_pp_try_lea_sib(ins: Val, r1: Val) -> Val {
             }
         } else {
             None
+        }
+    }
+}
+
+/// Rule (22) worklist proof: returns `t` iff register `r` has ZERO reachable uses sensitive to bits 63..32
+/// (i.e. `zext32(v)` is 100% observationally indistinguishable from `sext32(v)` on every reachable path).
+// local
+fn xa_be_x64_pp_hi32_dead_wl(r: i64, xs: Val, wl: Val, seen: Val, lt_m: Val, single_ret_p: Val, fuel: i64) -> Val {
+    if (fuel <= 0) {
+        None
+    } else if xs.is_none() {
+        if wl.is_none() {
+            true
+        } else {
+            xa_be_x64_pp_hi32_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, fuel)
+        }
+    } else {
+        let ins = head(xs);
+        let op = head(ins);
+        if (((op == 2) && (nth(1, ins) == r) && (!(nth(2, ins) == r))) ||
+            ((op == 4) && (nth(1, ins) == r)) ||
+            ((op == 1) && (nth(1, ins) == r) && (!(nth(2, ins) == r))) ||
+            ((op == 14) && (nth(1, ins) == r) && (!(nth(2, ins) == r))) ||
+            ((op == 135) && (nth(1, ins) == r) && (!(nth(2, ins) == r))) ||
+            (((op == 40) || (op == 42) || (op == 44) || (op == 120) || (op == 148)) &&
+                (nth(1, ins) == r) &&
+                (!(nth(2, ins) == r)) &&
+                (!(nth(3, ins) == r))) ||
+            ((op == 19) && (nth(1, ins) == r)) ||
+            (((op == 27) || (op == 163)) && (nth(1, ins) == r) && (nth(2, ins) == r))) {
+            if wl.is_none() {
+                true
+            } else {
+                xa_be_x64_pp_hi32_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+            }
+        } else if ((op == 31) && (nth(1, ins) == r) && (nth(2, ins) >= 0) && (nth(2, ins) <= 2147483647)) {
+            if wl.is_none() {
+                true
+            } else {
+                xa_be_x64_pp_hi32_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+            }
+        } else if ((op == 1) &&
+            (nth(2, ins) == r) &&
+            (!(nth(1, ins) == r)) &&
+            pairp(tail(xs)) &&
+            al_truthy(&({
+                let nx = head(tail(xs));
+                (
+                    (head(nx) == 31) &&
+                    ((nth(1, nx) == nth(1, ins)) && ((nth(2, nx) >= 0) && (nth(2, nx) <= 2147483647)))
+                )
+            }))) {
+            xa_be_x64_pp_hi32_dead_wl(r, tail(tail(xs)), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+        } else if (((op == 43) && (nth(3, ins) == r) && (!(nth(1, ins) == r)) && (!(nth(2, ins) == r))) ||
+            ((op == 136) && (nth(3, ins) == r) && (!(nth(1, ins) == r)))) {
+            xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+        } else if ((((op == 10) && (nth(1, ins) == r) && (nth(2, ins) >= 0) && (nth(2, ins) <= 2147483647)) ||
+                (ins == vec![28, r, r])) &&
+            pairp(tail(xs)) &&
+            al_truthy(&({
+                let jc = head(tail(xs));
+                if ((head(jc) == 5) || (head(jc) == 6)) {
+                    if ((nth(1, jc) == "e") || (nth(1, jc) == "ne")) {
+                        if (xa_list_len(wl) < 10) {
+                            {
+                                let tl = lt_m.get(nth(2, jc));
+                                if (!tl.is_none()) {
+                                    if al_truthy(&(xa_be_x64_pp_r2_flags_dead_p(tail(tail(xs)), 16))) {
+                                        xa_be_x64_pp_r2_flags_dead_p(tl, 16)
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                }
+                            }
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                }
+            }))) {
+            let lbl = nth(2, head(tail(xs)));
+            let t1 = lt_m.get(lbl);
+            if seen.contains_key(lbl) {
+                xa_be_x64_pp_hi32_dead_wl(r, tail(tail(xs)), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+            } else {
+                xa_be_x64_pp_hi32_dead_wl(r, tail(tail(xs)), cons(t1, wl), map_put(seen, lbl, true), lt_m, single_ret_p, al_wrap((fuel - 1)))
+            }
+        } else if (((op == 7) || (op == 9)) && al_truthy(&(xa_be_x64_noreturn_rt_p(nth(1, ins))))) {
+            if ((r == 1) || (r == 2) || (r == 6) || (r == 7) || (r == 8) || (r == 9)) {
+                None
+            } else if wl.is_none() {
+                true
+            } else {
+                xa_be_x64_pp_hi32_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+            }
+        } else if ((op == 7) || (op == 8)) {
+            let lbl = nth(1, ins);
+            if seen.contains_key(lbl) {
+                if wl.is_none() {
+                    true
+                } else {
+                    xa_be_x64_pp_hi32_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+                }
+            } else {
+                let t1 = lt_m.get(lbl);
+                if t1.is_none() {
+                    None
+                } else {
+                    xa_be_x64_pp_hi32_dead_wl(r, t1, wl, map_put(seen, lbl, true), lt_m, single_ret_p, al_wrap((fuel - 1)))
+                }
+            }
+        } else if (op == 0) {
+            let lbl = nth(1, ins);
+            if seen.contains_key(lbl) {
+                if wl.is_none() {
+                    true
+                } else {
+                    xa_be_x64_pp_hi32_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+                }
+            } else {
+                xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, map_put(seen, lbl, true), lt_m, single_ret_p, al_wrap((fuel - 1)))
+            }
+        } else if ((op == 50) || (op == 51) || (op == 191)) {
+            xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+        } else if (op == 21) {
+            if ((r == 6) ||
+                (r == 7) ||
+                (r == 9) ||
+                (r == 10) ||
+                (r == 11) ||
+                (al_truthy(&(single_ret_p)) && ((r == 1) || (r == 8)))) {
+                if wl.is_none() {
+                    true
+                } else {
+                    xa_be_x64_pp_hi32_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+                }
+            } else {
+                None
+            }
+        } else if (((op == 5) || (op == 6)) && (xa_list_len(wl) < 10)) {
+            let lbl = nth(2, ins);
+            if seen.contains_key(lbl) {
+                xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+            } else {
+                let t1 = lt_m.get(lbl);
+                if t1.is_none() {
+                    None
+                } else {
+                    xa_be_x64_pp_hi32_dead_wl(r, tail(xs), cons(t1, wl), map_put(seen, lbl, true), lt_m, single_ret_p, al_wrap((fuel - 1)))
+                }
+            }
+        } else if ((op == 5) || (op == 6) || (op == 9)) {
+            None
+        } else {
+            let m = xa_be_x64_ccw_ins_gpr_mask(ins);
+            if ((m >= 0) && ((m & al_wrap((1 << (r & 63)))) == 0)) {
+                xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+            } else {
+                None
+            }
         }
     }
 }

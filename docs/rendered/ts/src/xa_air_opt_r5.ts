@@ -1306,8 +1306,11 @@ function xaAirR5uaFoldGe0Iv(iv: readonly unknown[], i: bigint, n: bigint, b: big
       al_eq(xaAirVOpTag(nth(0n, as)), sym("var")) &&
       al_eq(xaAirVOpTag(nth(1n, as)), sym("imm-i")) &&
       al_equal(xaAirVOpArg1(nth(1n, as)), 0n) &&
-      add1.has(xaAirVOpArg1(nth(0n, as))) &&
-      al_truthy(xaAirR5uaDomNonnegP(b, blocks, idom, pc, it, ultD, (add1.get(xaAirVOpArg1(nth(0n, as))) ?? null), 24n)))) {
+      al_truthy((() => {
+        const a0 = xaAirVOpArg1(nth(0n, as));
+        const bd = (add1.has(a0) ? (add1.get(a0) ?? null) : a0);
+        return xaAirR5uaDomNonnegP(b, blocks, idom, pc, it, ultD, bd, 24n);
+      })()))) {
       const ni = xaAirMkInst(
         xaAirInstDsts(ins),
         "l.eq",
@@ -6272,7 +6275,8 @@ export function xaAirOptR5PostMod(fns: unknown): unknown {
   const lpM = xaAirR3lpCollect(fns, ptwM, bad0, new Map(), 6n);
   const deadM = xaAirR7mDeadPtwMap(fns, ptwM);
   const f1 = ((al_len(lpM) === 0n) ? fns : xaAirR6mRounds(fns, ptwM, lpM, deadM, 4n));
-  return xaAirOptR9PropArgLenFns(f1, ptwM, deadM);
+  const f2 = xaAirOptR9PropArgLenFns(f1, ptwM, deadM);
+  return xaAirOptR10PostModFns(f2, null);
 }
 
 /** True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site). */

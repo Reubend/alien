@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 101 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 102 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2905,6 +2905,9 @@ def xa_be_x64_pp_try_r2_ex(ins, r1, lt_m, ref_m, no_mv_ret_p):
                 ],
                 tail(r1)
             )
+    elif (al_num_eq(op, 120) and
+        al_truthy(xa_be_x64_pp_hi32_dead_wl(nth(1, ins), r1, None, {}, lt_m, no_mv_ret_p, 128))):
+        return cons([[42, nth(1, ins), nth(2, ins), nth(3, ins), xa_idx_disp(ins)]], r1)
     elif (al_num_eq(op, 140) and
         al_truthy(xa_be_x64_invertible_cc_p(nth(1, ins))) and
         pairp(r1) and
@@ -2990,8 +2993,13 @@ def xa_be_x64_pp_r2_dead_wl(r: int, xs, wl, seen, lt_m, single_ret_p, fuel: int)
         if ((al_num_eq(op, 2) and al_num_eq(nth(1, ins), r) and (not al_num_eq(nth(2, ins), r))) or
             (al_num_eq(op, 4) and al_num_eq(nth(1, ins), r)) or
             (al_num_eq(op, 1) and al_num_eq(nth(1, ins), r) and (not al_num_eq(nth(2, ins), r))) or
+            (al_num_eq(op, 14) and al_num_eq(nth(1, ins), r) and (not al_num_eq(nth(2, ins), r))) or
             (al_num_eq(op, 135) and al_num_eq(nth(1, ins), r) and (not al_num_eq(nth(2, ins), r))) or
-            (al_num_eq(op, 120) and
+            ((al_num_eq(op, 40) or
+                    al_num_eq(op, 42) or
+                    al_num_eq(op, 44) or
+                    al_num_eq(op, 120) or
+                    al_num_eq(op, 148)) and
                 al_num_eq(nth(1, ins), r) and
                 (not al_num_eq(nth(2, ins), r)) and
                 (not al_num_eq(nth(3, ins), r))) or
@@ -3457,4 +3465,175 @@ def xa_be_x64_pp_try_lea_sib(ins, r1):
                 return None
         else:
             return None
+
+# Rule (22) worklist proof: returns `t` iff register `r` has ZERO reachable uses sensitive to bits 63..32
+# (i.e. `zext32(v)` is 100% observationally indistinguishable from `sext32(v)` on every reachable path).
+# local
+def xa_be_x64_pp_hi32_dead_wl(r: int, xs, wl, seen, lt_m, single_ret_p, fuel: int):
+    if (fuel <= 0):
+        return None
+    elif (xs is None):
+        if (wl is None):
+            return True
+        else:
+            return xa_be_x64_pp_hi32_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, fuel)
+    else:
+        ins = head(xs)
+        op = head(ins)
+        if ((al_num_eq(op, 2) and al_num_eq(nth(1, ins), r) and (not al_num_eq(nth(2, ins), r))) or
+            (al_num_eq(op, 4) and al_num_eq(nth(1, ins), r)) or
+            (al_num_eq(op, 1) and al_num_eq(nth(1, ins), r) and (not al_num_eq(nth(2, ins), r))) or
+            (al_num_eq(op, 14) and al_num_eq(nth(1, ins), r) and (not al_num_eq(nth(2, ins), r))) or
+            (al_num_eq(op, 135) and al_num_eq(nth(1, ins), r) and (not al_num_eq(nth(2, ins), r))) or
+            ((al_num_eq(op, 40) or
+                    al_num_eq(op, 42) or
+                    al_num_eq(op, 44) or
+                    al_num_eq(op, 120) or
+                    al_num_eq(op, 148)) and
+                al_num_eq(nth(1, ins), r) and
+                (not al_num_eq(nth(2, ins), r)) and
+                (not al_num_eq(nth(3, ins), r))) or
+            (al_num_eq(op, 19) and al_num_eq(nth(1, ins), r)) or
+            ((al_num_eq(op, 27) or al_num_eq(op, 163)) and
+                al_num_eq(nth(1, ins), r) and
+                al_num_eq(nth(2, ins), r))):
+            if (wl is None):
+                return True
+            else:
+                return xa_be_x64_pp_hi32_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+        elif (al_num_eq(op, 31) and
+            al_num_eq(nth(1, ins), r) and
+            (nth(2, ins) >= 0) and
+            (nth(2, ins) <= 2147483647)):
+            if (wl is None):
+                return True
+            else:
+                return xa_be_x64_pp_hi32_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+        elif (al_num_eq(op, 1) and
+            al_num_eq(nth(2, ins), r) and
+            (not al_num_eq(nth(1, ins), r)) and
+            pairp(tail(xs)) and
+            al_truthy((
+                lambda nx:
+                    (
+                        al_bool(al_num_eq(head(nx), 31)) and
+                        (
+                            al_bool(al_num_eq(nth(1, nx), nth(1, ins))) and
+                            (al_bool((nth(2, nx) >= 0)) and al_bool((nth(2, nx) <= 2147483647)))
+                        )
+                    )
+            )(head(tail(xs))))):
+            return xa_be_x64_pp_hi32_dead_wl(r, tail(tail(xs)), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+        elif ((al_num_eq(op, 43) and
+                al_num_eq(nth(3, ins), r) and
+                (not al_num_eq(nth(1, ins), r)) and
+                (not al_num_eq(nth(2, ins), r))) or
+            (al_num_eq(op, 136) and al_num_eq(nth(3, ins), r) and (not al_num_eq(nth(1, ins), r)))):
+            return xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+        elif (((al_num_eq(op, 10) and
+                    al_num_eq(nth(1, ins), r) and
+                    (nth(2, ins) >= 0) and
+                    (nth(2, ins) <= 2147483647)) or
+                al_equal(ins, [28, r, r])) and
+            pairp(tail(xs)) and
+            al_truthy((
+                lambda jc:
+                    (
+                        (
+                            (
+                                (
+                                    lambda tl:
+                                        (
+                                            (
+                                                xa_be_x64_pp_r2_flags_dead_p(tl, 16)
+                                                if al_truthy(xa_be_x64_pp_r2_flags_dead_p(tail(tail(xs)), 16))
+                                                else None
+                                            )
+                                            if (not (tl is None))
+                                            else None
+                                        )
+                                )(lt_m.get(nth(2, jc)))
+                                if (xa_list_len(wl) < 10)
+                                else None
+                            )
+                            if (al_equal(nth(1, jc), "e") or al_equal(nth(1, jc), "ne"))
+                            else None
+                        )
+                        if (al_num_eq(head(jc), 5) or al_num_eq(head(jc), 6))
+                        else None
+                    )
+            )(head(tail(xs))))):
+            lbl = nth(2, head(tail(xs)))
+            t1 = lt_m.get(lbl)
+            if (lbl in seen):
+                return xa_be_x64_pp_hi32_dead_wl(r, tail(tail(xs)), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+            else:
+                return xa_be_x64_pp_hi32_dead_wl(r, tail(tail(xs)), cons(t1, wl), map_put(seen, lbl, True), lt_m, single_ret_p, al_wrap((fuel - 1)))
+        elif ((al_num_eq(op, 7) or al_num_eq(op, 9)) and al_truthy(xa_be_x64_noreturn_rt_p(nth(1, ins)))):
+            if (al_num_eq(r, 1) or
+                al_num_eq(r, 2) or
+                al_num_eq(r, 6) or
+                al_num_eq(r, 7) or
+                al_num_eq(r, 8) or
+                al_num_eq(r, 9)):
+                return None
+            elif (wl is None):
+                return True
+            else:
+                return xa_be_x64_pp_hi32_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+        elif (al_num_eq(op, 7) or al_num_eq(op, 8)):
+            lbl = nth(1, ins)
+            if (lbl in seen):
+                if (wl is None):
+                    return True
+                else:
+                    return xa_be_x64_pp_hi32_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+            else:
+                t1 = lt_m.get(lbl)
+                if (t1 is None):
+                    return None
+                else:
+                    return xa_be_x64_pp_hi32_dead_wl(r, t1, wl, map_put(seen, lbl, True), lt_m, single_ret_p, al_wrap((fuel - 1)))
+        elif al_num_eq(op, 0):
+            lbl = nth(1, ins)
+            if (lbl in seen):
+                if (wl is None):
+                    return True
+                else:
+                    return xa_be_x64_pp_hi32_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+            else:
+                return xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, map_put(seen, lbl, True), lt_m, single_ret_p, al_wrap((fuel - 1)))
+        elif (al_num_eq(op, 50) or al_num_eq(op, 51) or al_num_eq(op, 191)):
+            return xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+        elif al_num_eq(op, 21):
+            if (al_num_eq(r, 6) or
+                al_num_eq(r, 7) or
+                al_num_eq(r, 9) or
+                al_num_eq(r, 10) or
+                al_num_eq(r, 11) or
+                (al_truthy(single_ret_p) and (al_num_eq(r, 1) or al_num_eq(r, 8)))):
+                if (wl is None):
+                    return True
+                else:
+                    return xa_be_x64_pp_hi32_dead_wl(r, head(wl), tail(wl), seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+            else:
+                return None
+        elif ((al_num_eq(op, 5) or al_num_eq(op, 6)) and (xa_list_len(wl) < 10)):
+            lbl = nth(2, ins)
+            if (lbl in seen):
+                return xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+            else:
+                t1 = lt_m.get(lbl)
+                if (t1 is None):
+                    return None
+                else:
+                    return xa_be_x64_pp_hi32_dead_wl(r, tail(xs), cons(t1, wl), map_put(seen, lbl, True), lt_m, single_ret_p, al_wrap((fuel - 1)))
+        elif (al_num_eq(op, 5) or al_num_eq(op, 6) or al_num_eq(op, 9)):
+            return None
+        else:
+            m = xa_be_x64_ccw_ins_gpr_mask(ins)
+            if ((m >= 0) and al_num_eq((m & al_wrap((1 << (r & 63)))), 0)):
+                return xa_be_x64_pp_hi32_dead_wl(r, tail(xs), wl, seen, lt_m, single_ret_p, al_wrap((fuel - 1)))
+            else:
+                return None
 

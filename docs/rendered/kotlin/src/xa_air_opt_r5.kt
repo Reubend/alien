@@ -1494,8 +1494,11 @@ private fun xaAirR5uaFoldGe0Iv(iv: List<Any?>, i: Long, n: Long, b: Long, blocks
             xaAirVOpTag(nth(0L, `as`)) == "var" &&
             xaAirVOpTag(nth(1L, `as`)) == "imm-i" &&
             xaAirVOpArg1(nth(1L, `as`)) == 0L &&
-            add1.containsKey(xaAirVOpArg1(nth(0L, `as`))) &&
-            (xaAirR5uaDomNonnegP(b, blocks, idom, pc, it, ultD, add1[xaAirVOpArg1(nth(0L, `as`))], 24L)) != null) {
+            (run {
+                val a0 = xaAirVOpArg1(nth(0L, `as`))
+                val bd = if (add1.containsKey(a0)) add1[a0] else a0
+                xaAirR5uaDomNonnegP(b, blocks, idom, pc, it, ultD, bd, 24L)
+            }) != null) {
             val ni = xaAirMkInst(
                 xaAirInstDsts(ins),
                 "l.eq",
@@ -6946,7 +6949,8 @@ fun xaAirOptR5PostMod(fns: Any?): Any? {
     val lpM = xaAirR3lpCollect(fns, ptwM, bad0, emptyMap(), 6L)
     val deadM = xaAirR7mDeadPtwMap(fns, ptwM)
     val f1 = if (lpM.size == 0L) fns else xaAirR6mRounds(fns, ptwM, lpM, deadM, 4L)
-    return xaAirOptR9PropArgLenFns(f1, ptwM, deadM)
+    val f2 = xaAirOptR9PropArgLenFns(f1, ptwM, deadM)
+    return xaAirOptR10PostModFns(f2, null)
 }
 
 // True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).

@@ -1577,17 +1577,14 @@ end, Chg);
                 (xa_air_v_op_tag(al_nth(0, As)) =:= var) andalso
                 (xa_air_v_op_tag(al_nth(1, As)) =:= 'imm-i') andalso
                 (xa_air_v_op_arg1(al_nth(1, As)) =:= 0) andalso
-                maps:is_key(xa_air_v_op_arg1(al_nth(0, As)), Add1) andalso
-                al_truthy(xa_air_r5ua_dom_nonneg_p(
-                    B,
-                    Blocks,
-                    Idom,
-                    Pc,
-                    It,
-                    UltD,
-                    maps:get(xa_air_v_op_arg1(al_nth(0, As)), Add1, nil),
-                    24
-                ))) of
+                al_truthy(begin
+                    A0 = xa_air_v_op_arg1(al_nth(0, As)),
+                    Bd = case maps:is_key(A0, Add1) of
+                        true -> maps:get(A0, Add1, nil);
+                        false -> A0
+                    end,
+                    xa_air_r5ua_dom_nonneg_p(B, Blocks, Idom, Pc, It, UltD, Bd, 24)
+                end)) of
                 true ->
                     Ni = xa_air_mk_inst(
                         xa_air_inst_dsts(Ins),
@@ -7798,7 +7795,8 @@ xa_air_opt_r5_post_mod(Fns) ->
         true -> Fns;
         false -> xa_air_r6m_rounds(Fns, PtwM, LpM, DeadM, 4)
     end,
-    xa_air_opt_r9_prop_arg_len_fns(F1, PtwM, DeadM).
+    F2 = xa_air_opt_r9_prop_arg_len_fns(F1, PtwM, DeadM),
+    xa_air_opt_r10_post_mod_fns(F2, nil).
 
 %% True when terminator `(top tas)` is a non-user trap (runtime guard, not an explicit `(error ...)` backtrace site).
 xa_air_opt_nonuser_trap_p(Top, Tas) ->

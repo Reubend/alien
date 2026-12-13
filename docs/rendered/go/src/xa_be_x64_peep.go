@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 101 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 102 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4732,6 +4732,9 @@ func xaBeX64PpTryR2Ex(ins any, r1 any, ltM any, refM any, noMvRetP any) any {
 				},
 			}, alTail(r1))
 		}
+	} else if ((op == 120) &&
+		alTruthy(xaBeX64PpHi32DeadWl(nth(1, ins), r1, nil, map[any]any{}, ltM, noMvRetP, 128))) {
+		return alCons([]any{[]any{42, nth(1, ins), nth(2, ins), nth(3, ins), xaIdxDisp(ins)}}, r1)
 	} else if ((op == 140) &&
 		alTruthy(xaBeX64InvertibleCcP(nth(1, ins))) &&
 		pairp(r1) &&
@@ -4801,8 +4804,12 @@ func xaBeX64PpR2DeadWl(r int64, xs any, wl any, seen any, ltM any, singleRetP an
 		if (((op == 2) && (nth(1, ins) == r) && (!(nth(2, ins) == r))) ||
 			((op == 4) && (nth(1, ins) == r)) ||
 			((op == 1) && (nth(1, ins) == r) && (!(nth(2, ins) == r))) ||
+			((op == 14) && (nth(1, ins) == r) && (!(nth(2, ins) == r))) ||
 			((op == 135) && (nth(1, ins) == r) && (!(nth(2, ins) == r))) ||
-			((op == 120) && (nth(1, ins) == r) && (!(nth(2, ins) == r)) && (!(nth(3, ins) == r))) ||
+			(((op == 40) || (op == 42) || (op == 44) || (op == 120) || (op == 148)) &&
+				(nth(1, ins) == r) &&
+				(!(nth(2, ins) == r)) &&
+				(!(nth(3, ins) == r))) ||
 			((op == 19) && (nth(1, ins) == r)) ||
 			(((op == 27) || (op == 163)) && (nth(1, ins) == r) && (nth(2, ins) == r)) ||
 			((op == 140) &&
@@ -5341,6 +5348,201 @@ func xaBeX64PpTryLeaSib(ins any, r1 any) any {
 			}
 		} else {
 			return nil
+		}
+	}
+}
+
+// Rule (22) worklist proof: returns `t` iff register `r` has ZERO reachable uses sensitive to bits 63..32
+// (i.e. `zext32(v)` is 100% observationally indistinguishable from `sext32(v)` on every reachable path).
+// local
+func xaBeX64PpHi32DeadWl(r int64, xs any, wl any, seen any, ltM any, singleRetP any, fuel int64) any {
+	if (fuel <= 0) {
+		return nil
+	} else if (xs == nil) {
+		if (wl == nil) {
+			return true
+		} else {
+			return xaBeX64PpHi32DeadWl(r, alHead(wl), alTail(wl), seen, ltM, singleRetP, fuel)
+		}
+	} else {
+		ins := alHead(xs)
+		op := alHead(ins)
+		if (((op == 2) && (nth(1, ins) == r) && (!(nth(2, ins) == r))) ||
+			((op == 4) && (nth(1, ins) == r)) ||
+			((op == 1) && (nth(1, ins) == r) && (!(nth(2, ins) == r))) ||
+			((op == 14) && (nth(1, ins) == r) && (!(nth(2, ins) == r))) ||
+			((op == 135) && (nth(1, ins) == r) && (!(nth(2, ins) == r))) ||
+			(((op == 40) || (op == 42) || (op == 44) || (op == 120) || (op == 148)) &&
+				(nth(1, ins) == r) &&
+				(!(nth(2, ins) == r)) &&
+				(!(nth(3, ins) == r))) ||
+			((op == 19) && (nth(1, ins) == r)) ||
+			(((op == 27) || (op == 163)) && (nth(1, ins) == r) && (nth(2, ins) == r))) {
+			if (wl == nil) {
+				return true
+			} else {
+				return xaBeX64PpHi32DeadWl(r, alHead(wl), alTail(wl), seen, ltM, singleRetP, alWrap((fuel - 1)))
+			}
+		} else if ((op == 31) && (nth(1, ins) == r) && (nth(2, ins) >= 0) && (nth(2, ins) <= 2147483647)) {
+			if (wl == nil) {
+				return true
+			} else {
+				return xaBeX64PpHi32DeadWl(r, alHead(wl), alTail(wl), seen, ltM, singleRetP, alWrap((fuel - 1)))
+			}
+		} else if ((op == 1) &&
+			(nth(2, ins) == r) &&
+			(!(nth(1, ins) == r)) &&
+			pairp(alTail(xs)) &&
+			alTruthy(func() any {
+				nx := alHead(alTail(xs))
+				return ((alHead(nx) == 31) &&
+					(nth(1, nx) == nth(1, ins)) &&
+					(nth(2, nx) >= 0) &&
+					(nth(2, nx) <= 2147483647))
+			}())) {
+			return xaBeX64PpHi32DeadWl(r, alTail(alTail(xs)), wl, seen, ltM, singleRetP, alWrap((fuel - 1)))
+		} else if (((op == 43) && (nth(3, ins) == r) && (!(nth(1, ins) == r)) && (!(nth(2, ins) == r))) ||
+			((op == 136) && (nth(3, ins) == r) && (!(nth(1, ins) == r)))) {
+			return xaBeX64PpHi32DeadWl(r, alTail(xs), wl, seen, ltM, singleRetP, alWrap((fuel - 1)))
+		} else if ((((op == 10) && (nth(1, ins) == r) && (nth(2, ins) >= 0) && (nth(2, ins) <= 2147483647)) ||
+				alEqual(ins, []any{28, r, r})) &&
+			pairp(alTail(xs)) &&
+			alTruthy(func() any {
+				jc := alHead(alTail(xs))
+				return alAnd(
+					((alHead(jc) == 5) || (alHead(jc) == 6)),
+					func() any {
+						return alAnd(
+							(alEqual(nth(1, jc), "e") || alEqual(nth(1, jc), "ne")),
+							func() any {
+								return alAnd(
+									(xaListLen(wl) < 10),
+									func() any {
+										return func() any {
+											tl := alGet(ltM, nth(2, jc))
+											return alAnd(
+												(!(tl == nil)),
+												func() any {
+													return alAnd(
+														xaBeX64PpR2FlagsDeadP(alTail(alTail(xs)), 16),
+														func() any {
+															return xaBeX64PpR2FlagsDeadP(tl, 16)
+														},
+													)
+												},
+											)
+										}()
+									},
+								)
+							},
+						)
+					},
+				)
+			}())) {
+			lbl := nth(2, alHead(alTail(xs)))
+			t1 := alGet(ltM, lbl)
+			if alHas(seen, lbl) {
+				return xaBeX64PpHi32DeadWl(r, alTail(alTail(xs)), wl, seen, ltM, singleRetP, alWrap((fuel - 1)))
+			} else {
+				return xaBeX64PpHi32DeadWl(
+					r,
+					alTail(alTail(xs)),
+					alCons(t1, wl),
+					alPut(seen, lbl, true),
+					ltM,
+					singleRetP,
+					alWrap((fuel - 1)),
+				)
+			}
+		} else if (((op == 7) || (op == 9)) && alTruthy(xaBeX64NoreturnRtP(nth(1, ins)))) {
+			if ((r == 1) || (r == 2) || (r == 6) || (r == 7) || (r == 8) || (r == 9)) {
+				return nil
+			} else if (wl == nil) {
+				return true
+			} else {
+				return xaBeX64PpHi32DeadWl(r, alHead(wl), alTail(wl), seen, ltM, singleRetP, alWrap((fuel - 1)))
+			}
+		} else if ((op == 7) || (op == 8)) {
+			lbl := nth(1, ins)
+			if alHas(seen, lbl) {
+				if (wl == nil) {
+					return true
+				} else {
+					return xaBeX64PpHi32DeadWl(r, alHead(wl), alTail(wl), seen, ltM, singleRetP, alWrap((fuel - 1)))
+				}
+			} else {
+				t1 := alGet(ltM, lbl)
+				if (t1 == nil) {
+					return nil
+				} else {
+					return xaBeX64PpHi32DeadWl(r, t1, wl, alPut(seen, lbl, true), ltM, singleRetP, alWrap((fuel - 1)))
+				}
+			}
+		} else if (op == 0) {
+			lbl := nth(1, ins)
+			if alHas(seen, lbl) {
+				if (wl == nil) {
+					return true
+				} else {
+					return xaBeX64PpHi32DeadWl(r, alHead(wl), alTail(wl), seen, ltM, singleRetP, alWrap((fuel - 1)))
+				}
+			} else {
+				return xaBeX64PpHi32DeadWl(
+					r,
+					alTail(xs),
+					wl,
+					alPut(seen, lbl, true),
+					ltM,
+					singleRetP,
+					alWrap((fuel - 1)),
+				)
+			}
+		} else if ((op == 50) || (op == 51) || (op == 191)) {
+			return xaBeX64PpHi32DeadWl(r, alTail(xs), wl, seen, ltM, singleRetP, alWrap((fuel - 1)))
+		} else if (op == 21) {
+			if ((r == 6) ||
+				(r == 7) ||
+				(r == 9) ||
+				(r == 10) ||
+				(r == 11) ||
+				(alTruthy(singleRetP) && ((r == 1) || (r == 8)))) {
+				if (wl == nil) {
+					return true
+				} else {
+					return xaBeX64PpHi32DeadWl(r, alHead(wl), alTail(wl), seen, ltM, singleRetP, alWrap((fuel - 1)))
+				}
+			} else {
+				return nil
+			}
+		} else if (((op == 5) || (op == 6)) && (xaListLen(wl) < 10)) {
+			lbl := nth(2, ins)
+			if alHas(seen, lbl) {
+				return xaBeX64PpHi32DeadWl(r, alTail(xs), wl, seen, ltM, singleRetP, alWrap((fuel - 1)))
+			} else {
+				t1 := alGet(ltM, lbl)
+				if (t1 == nil) {
+					return nil
+				} else {
+					return xaBeX64PpHi32DeadWl(
+						r,
+						alTail(xs),
+						alCons(t1, wl),
+						alPut(seen, lbl, true),
+						ltM,
+						singleRetP,
+						alWrap((fuel - 1)),
+					)
+				}
+			}
+		} else if ((op == 5) || (op == 6) || (op == 9)) {
+			return nil
+		} else {
+			m := xaBeX64CcwInsGprMask(ins)
+			if ((m >= 0) && ((m & alWrap(alShl(1, r))) == 0)) {
+				return xaBeX64PpHi32DeadWl(r, alTail(xs), wl, seen, ltM, singleRetP, alWrap((fuel - 1)))
+			} else {
+				return nil
+			}
 		}
 	}
 }
