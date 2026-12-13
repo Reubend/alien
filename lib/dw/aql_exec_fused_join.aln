@@ -165,36 +165,38 @@
     (and (fx>= ci 0) (fx< ci (s/dw-schema-col-count sc))
          (match (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) ci)) (s/DwF64 t) (_ nil))))
 
-  ;; Compile a total integer-column DwPred into DwRowPred (nil if unsupported).
-  (def dw-fj-compile-pred ((sc s/DwSchema) (pr p/DwPred)) -> (? DwRowPred)
-    (match pr
-      ((p/PredTrue) (RpTrue))
-      ((p/PredFalse) (RpFalse))
-      ((p/PredAnd l r)
-       (let ((a (dw-fj-compile-pred sc l)) (b (dw-fj-compile-pred sc r)))
-         (if (or (null a) (null b)) nil (RpAnd a b))))
-      ((p/PredOr l r)
-       (let ((a (dw-fj-compile-pred sc l)) (b (dw-fj-compile-pred sc r)))
-         (if (or (null a) (null b)) nil (RpOr a b))))
-      ((p/PredNot x)
-       (let ((a (dw-fj-compile-pred sc x))) (if (null a) nil (RpNot a))))
-      ((p/PredBetween (p/ExprCol ci) lo hi)
-       (let ((lv (expr-int-lit lo)) (hv (expr-int-lit hi)))
-         (if (and (int-col-p sc ci) (not (null lv)) (not (null hv))) (RpBetween ci lv hv) nil)))
-      ((p/PredCmp op l r)
-       (let ((oc (cmp-op-code op)))
-         (match l
-           ((p/ExprCol c0)
-            (if (not (int-col-p sc c0)) nil
-              (match r
-                ((p/ExprCol c1) (if (int-col-p sc c1) (RpCmpColCol oc c0 c1) nil))
-                (_ (let ((v (expr-int-lit r))) (if (null v) nil (RpCmpColLit oc c0 v)))))))
-           (_ (match r
-                ((p/ExprCol c1)
-                 (let ((v (expr-int-lit l)))
-                   (if (and (int-col-p sc c1) (not (null v))) (RpCmpColLit (cmp-op-flip oc) c1 v) nil)))
-                (_ nil))))))
-      (_ nil)))
+  ;; Compile a total integer-column DwPred into DwRowPred bounded to depth <= 24 (nil falls back to O(1)-stack scan).
+  (def- fj-compile-pred-at ((sc s/DwSchema) (pr p/DwPred) (depth i64)) -> (? DwRowPred)
+    (if (fx> depth 24) nil
+      (match pr
+        ((p/PredTrue) (RpTrue)) ((p/PredFalse) (RpFalse))
+        ((p/PredAnd l r)
+         (let ((a (fj-compile-pred-at sc l (fx+ depth 1))) (b (fj-compile-pred-at sc r (fx+ depth 1))))
+           (if (or (null a) (null b)) nil (RpAnd a b))))
+        ((p/PredOr l r)
+         (let ((a (fj-compile-pred-at sc l (fx+ depth 1))) (b (fj-compile-pred-at sc r (fx+ depth 1))))
+           (if (or (null a) (null b)) nil (RpOr a b))))
+        ((p/PredNot x) (let ((a (fj-compile-pred-at sc x (fx+ depth 1)))) (if (null a) nil (RpNot a))))
+        ((p/PredBetween (p/ExprCol ci) lo hi)
+         (let ((lv (expr-int-lit lo)) (hv (expr-int-lit hi)))
+           (if (and (int-col-p sc ci) (not (null lv)) (not (null hv))) (RpBetween ci lv hv) nil)))
+        ((p/PredCmp op l r)
+         (let ((oc (cmp-op-code op)))
+           (match l
+             ((p/ExprCol c0)
+              (if (not (int-col-p sc c0)) nil
+                (match r
+                  ((p/ExprCol c1) (if (int-col-p sc c1) (RpCmpColCol oc c0 c1) nil))
+                  (_ (let ((v (expr-int-lit r))) (if (null v) nil (RpCmpColLit oc c0 v)))))))
+             (_ (match r
+                  ((p/ExprCol c1)
+                   (let ((v (expr-int-lit l)))
+                     (if (and (int-col-p sc c1) (not (null v))) (RpCmpColLit (cmp-op-flip oc) c1 v) nil)))
+                  (_ nil))))))
+        (_ nil))))
+
+  ;; Compile a total integer-column DwPred into DwRowPred (nil if unsupported or deeper than 24 levels).
+  (def dw-fj-compile-pred ((sc s/DwSchema) (pr p/DwPred)) -> (? DwRowPred) (fj-compile-pred-at sc pr 0))
 
   (def- match-m1m ((sc s/DwSchema) (e p/DwExpr)) -> (? (pair i64 i64))
     (match e
@@ -1107,7 +1109,7 @@
     (au/dw-hash-i64-slot (fxxor a (fx* b 2654435761)) mask))
 
   (def- next-pow2 ((n i64) (p i64)) -> i64
-    (if (fx>= p n) p (next-pow2 n (fxshl p 1))))
+    (if (or (fx>= p n) (fx>= p 576460752303423488)) p (next-pow2 n (fxshl p 1))))
 
   (def- build-2k-lp ((c0 c/DwColChunk) (c1 c/DwColChunk) (r i64) (nr i64) (mask i64)
                      (fcols (pvec c/DwColChunk)) (sc s/DwSchema)

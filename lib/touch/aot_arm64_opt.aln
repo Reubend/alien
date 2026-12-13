@@ -7,7 +7,7 @@
   (import touch.fe :as fe)
   (import touch.proto_ids :as p)
   (import result :as res)
-  (export fold-expr expr-has-self-tail? expr-has-call? pow2-shift
+  (export fold-expr expr-has-self-tail? expr-has-call? expr-max-depth pow2-shift
           LitKey LKInt LKNil LKBool lit-key-eq? expr-lit-key lit-cache-lookup
           all-const-amvals? encode-kvec-bytes
           align16 param-reg-mask save-area-bytes runtime-struct-tag i59-op-id
@@ -111,111 +111,207 @@
          (_ (fe/MEBinOp op l r))))
       (_ (fe/MEBinOp op l r))))
 
-  (def- fold-list ((es (list fe/MirExpr))) -> (list fe/MirExpr)
-    (if (null es) nil (cons (fold-expr (car es)) (fold-list (cdr es)))))
+  ;; Explicit continuation frame for O(1)-stack ARM64 constant folding.
+  (data A64FoldK
+    (AfLet (nm str) (rest (list fe/MirBind)) (body fe/MirExpr) (acc (list fe/MirBind)))
+    (AfLetBody (bs (list fe/MirBind)))
+    (AfIfC (yes fe/MirExpr) (no fe/MirExpr))
+    (AfIfY (c fe/MirExpr) (no fe/MirExpr))
+    (AfIfN (c fe/MirExpr) (yes fe/MirExpr))
+    (AfCaseSc (arms (list fe/MirCaseArm)) (def-e fe/MirExpr))
+    (AfCaseArm (sc fe/MirExpr) (keys (list i64)) (rest (list fe/MirCaseArm))
+               (acc (list fe/MirCaseArm)) (def-e fe/MirExpr))
+    (AfCaseDef (sc fe/MirExpr) (arms (list fe/MirCaseArm)))
+    (AfMatchSc (arms (list fe/MirMatchArm)))
+    (AfMatchArm (sc fe/MirExpr) (arm fe/MirMatchArm) (rest (list fe/MirMatchArm)) (acc (list fe/MirMatchArm)))
+    (AfNot)
+    (AfBinL (op str) (r fe/MirExpr))
+    (AfBinR (op str) (l fe/MirExpr))
+    (AfSGet (fi i64) (ti i64))
+    (AfSPred (tid i64) (cid i64))
+    (AfList (tag i64) (op str) (a i64) (b i64) (t1 bool) (t2 bool)
+            (rest (list fe/MirExpr)) (acc (list fe/MirExpr))))
 
-  (def- fold-binds ((bs (list fe/MirBind))) -> (list fe/MirBind)
-    (if (null bs)
-      nil
-      (let ((b (car bs)))
-        (cons (fe/make-mirbind (fe/mirbind-name b) (fold-expr (fe/mirbind-val b)))
-              (fold-binds (cdr bs))))))
+  ;; Finish folding a list-shaped MirExpr (tag: 0=And,1=Or,2=Progn,3=StrOp,4=Prim,5=MkStruct,6=Call,7=MkVNode).
+  (def- finish-a64-list ((tag i64) (op str) (a i64) (b i64) (t1 bool) (t2 bool) (es (list fe/MirExpr))) -> fe/MirExpr
+    (case tag
+      ((0) (fe/MEAnd es))
+      ((1) (fe/MEOr es))
+      ((2) (fe/MEProgn es))
+      ((3) (fe/MEStrOp op es))
+      ((4) (fe/MEPrim op es))
+      ((5) (fe/MEMkStruct a b es))
+      ((6) (fe/MECall op a es t1 t2))
+      (else (fe/MEMkVNode a (nth 0 es) (nth 1 es) (nth 2 es) (nth 3 es) (nth 4 es) (nth 5 es)))))
 
-  (def- fold-case-arms ((arms (list fe/MirCaseArm))) -> (list fe/MirCaseArm)
-    (if (null arms)
-      nil
-      (let ((a (car arms)))
-        (cons (fe/make-mircasearm (fe/mircasearm-keys a) (fold-expr (fe/mircasearm-body a)))
-              (fold-case-arms (cdr arms))))))
+  ;; Return-step helper for a64-fold-run: advance one A64FoldK frame with folded value v.
+  (def- a64-fold-ret ((v fe/MirExpr) (k A64FoldK) (ks (list A64FoldK))) -> (values bool fe/MirExpr (list A64FoldK))
+    (match k
+      ((AfLet nm rest body acc)
+       (let ((acc1 (cons (fe/make-mirbind nm v) acc)))
+         (if (null rest)
+           (values t body (cons (AfLetBody (reverse acc1)) ks))
+           (let ((b0 (car rest)))
+             (values t (fe/mirbind-val b0) (cons (AfLet (fe/mirbind-name b0) (cdr rest) body acc1) ks))))))
+      ((AfLetBody bs) (values nil (fe/MELet bs v) ks))
+      ((AfIfC yes no)
+       (cond
+         ((expr-is-truthy-const? v) (values t yes ks))
+         ((expr-is-falsy-const? v) (values t no ks))
+         (t (values t yes (cons (AfIfY v no) ks)))))
+      ((AfIfY c no) (values t no (cons (AfIfN c v) ks)))
+      ((AfIfN c yes) (values nil (fe/MEIf c yes v) ks))
+      ((AfCaseSc arms def-e)
+       (if (null arms)
+         (values t def-e (cons (AfCaseDef v nil) ks))
+         (let ((a0 (car arms)))
+           (values t (fe/mircasearm-body a0) (cons (AfCaseArm v (fe/mircasearm-keys a0) (cdr arms) nil def-e) ks)))))
+      ((AfCaseArm sc keys rest acc def-e)
+       (let ((acc1 (cons (fe/make-mircasearm keys v) acc)))
+         (if (null rest)
+           (values t def-e (cons (AfCaseDef sc (reverse acc1)) ks))
+           (let ((a0 (car rest)))
+             (values t (fe/mircasearm-body a0) (cons (AfCaseArm sc (fe/mircasearm-keys a0) (cdr rest) acc1 def-e) ks))))))
+      ((AfCaseDef sc arms) (values nil (fe/MECase sc arms v) ks))
+      ((AfMatchSc arms)
+       (if (null arms)
+         (values nil (fe/MEMatch v nil) ks)
+         (let ((a0 (car arms)))
+           (values t (fe/mirmatcharm-body a0) (cons (AfMatchArm v a0 (cdr arms) nil) ks)))))
+      ((AfMatchArm sc a rest acc)
+       (let* ((na (fe/make-mirmatcharm (fe/mirmatcharm-ctor-name a) (fe/mirmatcharm-type-idx a)
+                                       (fe/mirmatcharm-ctor-id a) (fe/mirmatcharm-bind-vars a) v))
+              (acc1 (cons na acc)))
+         (if (null rest)
+           (values nil (fe/MEMatch sc (reverse acc1)) ks)
+           (let ((a0 (car rest)))
+             (values t (fe/mirmatcharm-body a0) (cons (AfMatchArm sc a0 (cdr rest) acc1) ks))))))
+      ((AfNot)
+       (values nil (cond
+                     ((expr-is-falsy-const? v) (fe/MEBool t))
+                     ((expr-is-truthy-const? v) (fe/MEBool nil))
+                     (t (fe/MENot v)))
+               ks))
+      ((AfBinL op r) (values t r (cons (AfBinR op v) ks)))
+      ((AfBinR op l) (values nil (fold-binop op l v) ks))
+      ((AfSGet fi ti) (values nil (fe/MEStructGet v fi ti) ks))
+      ((AfSPred tid cid) (values nil (fe/MEStructPred v tid cid) ks))
+      ((AfList tag op a b t1 t2 rest acc)
+       (let ((acc1 (cons v acc)))
+         (if (null rest)
+           (values nil (finish-a64-list tag op a b t1 t2 (reverse acc1)) ks)
+           (values t (car rest) (cons (AfList tag op a b t1 t2 (cdr rest) acc1) ks)))))))
 
-  (def- fold-match-arms ((arms (list fe/MirMatchArm))) -> (list fe/MirMatchArm)
-    (if (null arms)
-      nil
-      (let ((a (car arms)))
-        (cons (fe/make-mirmatcharm (fe/mirmatcharm-ctor-name a)
-                                   (fe/mirmatcharm-type-idx a)
-                                   (fe/mirmatcharm-ctor-id a)
-                                   (fe/mirmatcharm-bind-vars a)
-                                   (fold-expr (fe/mirmatcharm-body a)))
-              (fold-match-arms (cdr arms))))))
-
-  (def fold-expr ((e fe/MirExpr)) -> fe/MirExpr
+  ;; Eval-step helper for a64-fold-run: dispatch one MirExpr onto explicit A64FoldK stack.
+  (def- a64-fold-eval ((e fe/MirExpr) (ks (list A64FoldK))) -> (values bool fe/MirExpr (list A64FoldK))
     (match e
-      ((fe/MELet bs body) (fe/MELet (fold-binds bs) (fold-expr body)))
-      ((fe/MEIf c t-e e-e)
-       (let ((fc (fold-expr c)))
-         (cond
-           ((expr-is-truthy-const? fc) (fold-expr t-e))
-           ((expr-is-falsy-const? fc) (fold-expr e-e))
-           (t (fe/MEIf fc (fold-expr t-e) (fold-expr e-e))))))
-      ((fe/MECase sc arms def-e)
-       (fe/MECase (fold-expr sc) (fold-case-arms arms) (fold-expr def-e)))
-      ((fe/MEMatch sc arms)
-       (fe/MEMatch (fold-expr sc) (fold-match-arms arms)))
-      ((fe/MEAnd es) (fe/MEAnd (fold-list es)))
-      ((fe/MEOr es) (fe/MEOr (fold-list es)))
-      ((fe/MENot a)
-       (let ((fa (fold-expr a)))
-         (cond
-           ((expr-is-falsy-const? fa) (fe/MEBool t))
-           ((expr-is-truthy-const? fa) (fe/MEBool nil))
-           (t (fe/MENot fa)))))
-      ((fe/MEProgn es) (fe/MEProgn (fold-list es)))
-      ((fe/MEBinOp op l r) (fold-binop op (fold-expr l) (fold-expr r)))
-      ((fe/MEStrOp op args) (fe/MEStrOp op (fold-list args)))
-      ((fe/MEPrim op args) (fe/MEPrim op (fold-list args)))
-      ((fe/MEMkStruct tid cid args) (fe/MEMkStruct tid cid (fold-list args)))
-      ((fe/MEStructGet obj fi ty) (fe/MEStructGet (fold-expr obj) fi ty))
-      ((fe/MEStructPred obj tid cid) (fe/MEStructPred (fold-expr obj) tid cid))
+      ((fe/MELet bs body)
+       (if (null bs)
+         (values t body (cons (AfLetBody nil) ks))
+         (let ((b0 (car bs)))
+           (values t (fe/mirbind-val b0) (cons (AfLet (fe/mirbind-name b0) (cdr bs) body nil) ks)))))
+      ((fe/MEIf c t-e e-e) (values t c (cons (AfIfC t-e e-e) ks)))
+      ((fe/MECase sc arms def-e) (values t sc (cons (AfCaseSc arms def-e) ks)))
+      ((fe/MEMatch sc arms) (values t sc (cons (AfMatchSc arms) ks)))
+      ((fe/MEAnd es)
+       (if (null es) (values nil (fe/MEAnd nil) ks)
+         (values t (car es) (cons (AfList 0 "" 0 0 nil nil (cdr es) nil) ks))))
+      ((fe/MEOr es)
+       (if (null es) (values nil (fe/MEOr nil) ks)
+         (values t (car es) (cons (AfList 1 "" 0 0 nil nil (cdr es) nil) ks))))
+      ((fe/MENot a) (values t a (cons (AfNot) ks)))
+      ((fe/MEProgn es)
+       (if (null es) (values nil (fe/MEProgn nil) ks)
+         (values t (car es) (cons (AfList 2 "" 0 0 nil nil (cdr es) nil) ks))))
+      ((fe/MEBinOp op l r) (values t l (cons (AfBinL op r) ks)))
+      ((fe/MEStrOp op args)
+       (if (null args) (values nil (fe/MEStrOp op nil) ks)
+         (values t (car args) (cons (AfList 3 op 0 0 nil nil (cdr args) nil) ks))))
+      ((fe/MEPrim op args)
+       (if (null args) (values nil (fe/MEPrim op nil) ks)
+         (values t (car args) (cons (AfList 4 op 0 0 nil nil (cdr args) nil) ks))))
+      ((fe/MEMkStruct tid cid args)
+       (if (null args) (values nil (fe/MEMkStruct tid cid nil) ks)
+         (values t (car args) (cons (AfList 5 "" tid cid nil nil (cdr args) nil) ks))))
+      ((fe/MEStructGet obj fi ty) (values t obj (cons (AfSGet fi ty) ks)))
+      ((fe/MEStructPred obj tid cid) (values t obj (cons (AfSPred tid cid) ks)))
       ((fe/MEMkVNode k key pr bd ch sy ex)
-       (fe/MEMkVNode k (fold-expr key) (fold-expr pr) (fold-expr bd)
-                     (fold-expr ch) (fold-expr sy) (fold-expr ex)))
-      ((fe/MECall nm fi args it ist) (fe/MECall nm fi (fold-list args) it ist))
-      (_ e)))
+       (values t key (cons (AfList 7 "" k 0 nil nil (list pr bd ch sy ex) nil) ks)))
+      ((fe/MECall nm fi args it ist)
+       (if (null args) (values nil (fe/MECall nm fi nil it ist) ks)
+         (values t (car args) (cons (AfList 6 nm fi 0 it ist (cdr args) nil) ks))))
+      (_ (values nil e ks))))
 
-  ;; Walk the eligible subset with a shared AST budget. Reject calls (including
-  ;; self-tail calls), and leave branch tables/matches and vnodes out of line.
+  ;; Strictly self-tail-recursive ARM64 constant-folding trampoline (O(1) stack on Wasm32 --wasm-no-tail-call).
+  (def- a64-fold-run ((eval-p bool) (e fe/MirExpr) (ks (list A64FoldK))) -> fe/MirExpr
+    (cond
+      (eval-p
+       (bind ((ep bool) (e1 fe/MirExpr) (ks1 (list A64FoldK))) (a64-fold-eval e ks)
+         (a64-fold-run ep e1 ks1)))
+      ((null ks) e)
+      (t
+       (bind ((ep bool) (e1 fe/MirExpr) (ks1 (list A64FoldK))) (a64-fold-ret e (car ks) (cdr ks))
+         (a64-fold-run ep e1 ks1)))))
+
+  ;; Constant-fold a MIR expression in O(1) call stack.
+  (def fold-expr ((e fe/MirExpr)) -> fe/MirExpr
+    (a64-fold-run t e nil))
+
+  ;; Prepend elements of xs onto work in reverse order (O(1) stack helper).
+  (def- push-exprs ((xs (list fe/MirExpr)) (work (list fe/MirExpr))) -> (list fe/MirExpr)
+    (if (null xs) work (push-exprs (cdr xs) (cons (car xs) work))))
+
+  ;; Prepend MirBind initializer expressions onto work, deducting one budget unit per binding.
+  (def- push-binds-budget ((bs (list fe/MirBind)) (work (list fe/MirExpr)) (budget i64)) -> (pair (list fe/MirExpr) i64)
+    (if (or (< budget 0) (null bs))
+      (cons work budget)
+      (push-binds-budget (cdr bs) (cons (fe/mirbind-val (car bs)) work) (- budget 1))))
+
+  ;; Strictly self-tail-recursive leaf AST budget walk (O(1) stack). Rejects calls, matches, cases, and vnodes.
+  (def- leaf-budget-work ((work (list fe/MirExpr)) (budget i64)) -> i64
+    (cond
+      ((< budget 0) -1)
+      ((null work) budget)
+      ((<= budget 0) -1)
+      (t
+       (let ((left (- budget 1)) (rest (cdr work)))
+         (match (car work)
+           ((fe/MENil) (leaf-budget-work rest left))
+           ((fe/MEBool _) (leaf-budget-work rest left))
+           ((fe/MEInt _) (leaf-budget-work rest left))
+           ((fe/MEVar _) (leaf-budget-work rest left))
+           ((fe/METrap _) (leaf-budget-work rest left))
+           ((fe/MELet bs b)
+            (let ((pb (push-binds-budget bs (cons b rest) left)))
+              (leaf-budget-work (car pb) (cdr pb))))
+           ((fe/MEIf c a b) (leaf-budget-work (cons c (cons a (cons b rest))) left))
+           ((fe/MEAnd es) (leaf-budget-work (push-exprs es rest) left))
+           ((fe/MEOr es) (leaf-budget-work (push-exprs es rest) left))
+           ((fe/MENot a) (leaf-budget-work (cons a rest) left))
+           ((fe/MEProgn es) (leaf-budget-work (push-exprs es rest) left))
+           ((fe/MEBinOp _ a b) (leaf-budget-work (cons a (cons b rest)) left))
+           ((fe/MEStrOp _ es) (leaf-budget-work (push-exprs es rest) left))
+           ((fe/MEPrim _ es) (leaf-budget-work (push-exprs es rest) left))
+           ((fe/MEMkStruct _ _ es) (leaf-budget-work (push-exprs es rest) left))
+           ((fe/MEStructGet a _ _) (leaf-budget-work (cons a rest) left))
+           ((fe/MEStructPred a _ _) (leaf-budget-work (cons a rest) left))
+           (_ -1))))))
+
+  ;; Walk the eligible subset with a shared AST budget in O(1) stack.
   (def- leaf-budget ((e fe/MirExpr) (budget i64)) -> i64
-    (if (<= budget 0)
-      -1
-      (let ((left (- budget 1)))
-        (match e
-          ((fe/MENil) left)
-          ((fe/MEBool _) left)
-          ((fe/MEInt _) left)
-          ((fe/MEVar _) left)
-          ((fe/METrap _) left)
-          ((fe/MELet bs b) (leaf-budget b (leaf-bind-budget bs left)))
-          ((fe/MEIf c a b) (leaf-list-budget (list c a b) left))
-          ((fe/MEAnd es) (leaf-list-budget es left))
-          ((fe/MEOr es) (leaf-list-budget es left))
-          ((fe/MENot a) (leaf-budget a left))
-          ((fe/MEProgn es) (leaf-list-budget es left))
-          ((fe/MEBinOp _ a b) (leaf-budget b (leaf-budget a left)))
-          ((fe/MEStrOp _ es) (leaf-list-budget es left))
-          ((fe/MEPrim _ es) (leaf-list-budget es left))
-          ((fe/MEMkStruct _ _ es) (leaf-list-budget es left))
-          ((fe/MEStructGet a _ _) (leaf-budget a left))
-          ((fe/MEStructPred a _ _) (leaf-budget a left))
-          (_ -1)))))
-
-  ;; Exhaustion in any child rejects the whole leaf, without visiting the rest.
-  (def- leaf-list-budget ((es (list fe/MirExpr)) (left i64)) -> i64
-    (if (or (< left 0) (null es)) left
-      (leaf-list-budget (cdr es) (leaf-budget (car es) left))))
-
-  ;; Count sequential binding nodes as well as their initializers.
-  (def- leaf-bind-budget ((bs (list fe/MirBind)) (left i64)) -> i64
-    (if (or (< left 0) (null bs)) left
-      (leaf-bind-budget (cdr bs) (leaf-budget (fe/mirbind-val (car bs)) (- left 1)))))
+    (leaf-budget-work (list e) budget))
 
   ;; An ABI entry must remain a regular call target, even inside the module.
   (def- entry-index? ((idx i64) (entries (list i64))) -> bool
     (and (not (null entries)) (or (= idx (car entries)) (entry-index? idx (cdr entries)))))
 
+  ;; Tail-recursive projection of function bodies, binding values, or branch bodies.
+  (def- (map-lst-loop a) ((f (fn (a) fe/MirExpr)) (xs (list a)) (acc (list fe/MirExpr))) -> (list fe/MirExpr)
+    (if (null xs) (reverse acc) (map-lst-loop f (cdr xs) (cons (funcall f (car xs)) acc))))
+
   ;; Project function bodies, binding values or branch bodies for the call-site walk.
   (def- (map-lst a) ((f (fn (a) fe/MirExpr)) (xs (list a))) -> (list fe/MirExpr)
-    (if (null xs) nil (cons (funcall f (car xs)) (map-lst f (cdr xs)))))
+    (map-lst-loop f xs nil))
 
   ;; Enumerate immediate children, including calls buried inside branches and arguments.
   (def- expr-children ((e fe/MirExpr)) -> (list fe/MirExpr)
@@ -238,15 +334,15 @@
       ((fe/MECall _ _ es _ _) es)
       (_ nil)))
 
-  ;; Count static call sites, not runtime executions. Leave widely shared
-  ;; helpers out of line to avoid duplicating their bodies throughout the module.
-  (def- count-calls ((es (list fe/MirExpr)) (counts (map i64 i64))) -> (map i64 i64)
-    (if (null es) counts
-      (let* ((e (car es))
+  ;; Count static call sites iteratively in O(1) stack.
+  (def- count-calls ((work (list fe/MirExpr)) (counts (map i64 i64))) -> (map i64 i64)
+    (if (null work)
+      counts
+      (let* ((e (car work))
              (next (match e
                      ((fe/MECall _ idx _ _ _) (put counts idx (+ 1 (get-or counts idx 0))))
                      (_ counts))))
-        (count-calls (cdr es) (count-calls (expr-children e) next)))))
+        (count-calls (push-exprs (expr-children e) (cdr work)) next))))
 
   ;; Index bounded, non-entry leaves for lexical lowering at up to two call sites.
   (def- select-leaves ((fns (list fe/MirFn)) (entries (list i64)) (counts (map i64 i64))
@@ -257,7 +353,8 @@
              (idx (fe/mirfn-fn-idx f)))
         (select-leaves (cdr fns) entries counts
           (if (and (<= (get-or counts idx 0) 2) (not (entry-index? idx entries))
-                   (<= (len (fe/mirfn-params f)) 5) (>= (leaf-budget (fe/mirfn-body f) 32) 0))
+                   (<= (len (fe/mirfn-params f)) 5) (>= (leaf-budget (fe/mirfn-body f) 32) 0)
+                   (<= (expr-max-depth (fe/mirfn-body f)) 6))
             (put acc idx f)
             acc)))))
 
@@ -277,81 +374,89 @@
   ;; Call & self-tail-call analysis (enables leaf zero-write depth check)
   ;; ---------------------------------------------------------------------------
 
-  ;; True iff e emits any real BL function call (non-tail or non-self calls).
-  (def expr-has-call? ((e fe/MirExpr)) -> bool
-    (expr-has-call-at? e t))
+  ;; Push (expr . flag) pairs for every expr in es onto work.
+  (def- push-tagged ((es (list fe/MirExpr)) (flag bool) (work (list (pair fe/MirExpr bool)))) -> (list (pair fe/MirExpr bool))
+    (if (null es) work (push-tagged (cdr es) flag (cons (cons (car es) flag) work))))
 
-  ;; Position-aware call check mirroring lower-call's (and is-self-tail in-tail) rule.
-  (def- expr-has-call-at? ((e fe/MirExpr) (in-tail bool)) -> bool
-    (match e
-      ((fe/MECall _ _ args _ ist) (or (not (and ist in-tail)) (exprs-have-call? args)))
-      ((fe/MELet bs body) (or (binds-have-call? bs) (expr-has-call-at? body in-tail)))
-      ((fe/MEIf c t-e e-e)
-       (or (expr-has-call-at? c nil)
-           (expr-has-call-at? t-e in-tail)
-           (expr-has-call-at? e-e in-tail)))
-      ((fe/MECase sc arms def-e)
-       (or (expr-has-call-at? sc nil)
-           (expr-has-call-at? def-e in-tail)
-           (carms-have-call? arms in-tail)))
-      ((fe/MEMatch sc arms)
-       (or (expr-has-call-at? sc nil) (marms-have-call? arms in-tail)))
-      ((fe/MEAnd es) (exprs-have-call? es))
-      ((fe/MEOr es) (exprs-have-call? es))
-      ((fe/MENot a) (expr-has-call-at? a nil))
-      ((fe/MEProgn es) (progn-has-call? es in-tail))
-      ((fe/MEBinOp _ l r) (or (expr-has-call-at? l nil) (expr-has-call-at? r nil)))
-      ((fe/MEStrOp _ es) (exprs-have-call? es))
-      ((fe/MEPrim _ es) (exprs-have-call? es))
-      ((fe/MEMkStruct _ _ es) (exprs-have-call? es))
-      ((fe/MEStructGet o _ _) (expr-has-call-at? o nil))
-      ((fe/MEStructPred o _ _) (expr-has-call-at? o nil))
-      ((fe/MEMkVNode _ k p b ch sty ex) (exprs-have-call? (list k p b ch sty ex)))
-      (_ nil)))
-
-  (def- exprs-have-call? ((es (list fe/MirExpr))) -> bool
-    (cond ((null es) nil) ((expr-has-call-at? (car es) nil) t) (t (exprs-have-call? (cdr es)))))
-
-  (def- binds-have-call? ((bs (list fe/MirBind))) -> bool
-    (cond ((null bs) nil) ((expr-has-call-at? (fe/mirbind-val (car bs)) nil) t) (t (binds-have-call? (cdr bs)))))
-
-  (def- carms-have-call? ((arms (list fe/MirCaseArm)) (in-tail bool)) -> bool
-    (cond ((null arms) nil) ((expr-has-call-at? (fe/mircasearm-body (car arms)) in-tail) t) (t (carms-have-call? (cdr arms) in-tail))))
-
-  (def- marms-have-call? ((arms (list fe/MirMatchArm)) (in-tail bool)) -> bool
-    (cond ((null arms) nil) ((expr-has-call-at? (fe/mirmatcharm-body (car arms)) in-tail) t) (t (marms-have-call? (cdr arms) in-tail))))
-
-  (def- progn-has-call? ((es (list fe/MirExpr)) (in-tail bool)) -> bool
+  ;; Push progn elements with nil for non-final elements and in-tail for the final element.
+  (def- push-progn-tagged ((es (list fe/MirExpr)) (in-tail bool) (work (list (pair fe/MirExpr bool)))) -> (list (pair fe/MirExpr bool))
     (cond
-      ((null es) nil)
-      ((null (cdr es)) (expr-has-call-at? (car es) in-tail))
-      ((expr-has-call-at? (car es) nil) t)
-      (t (progn-has-call? (cdr es) in-tail))))
+      ((null es) work)
+      ((null (cdr es)) (cons (cons (car es) in-tail) work))
+      (t (push-progn-tagged (cdr es) in-tail (cons (cons (car es) nil) work)))))
 
+  ;; Strictly self-tail-recursive position-aware call check (O(1) stack on Wasm32).
+  (def- has-call-work ((work (list (pair fe/MirExpr bool)))) -> bool
+    (if (null work)
+      nil
+      (let* ((it (car work)) (e (car it)) (in-tail (cdr it)) (rest (cdr work)))
+        (match e
+          ((fe/MECall _ _ args _ ist)
+           (if (not (and ist in-tail)) t (has-call-work (push-tagged args nil rest))))
+          ((fe/MELet bs body)
+           (has-call-work (push-tagged (map-lst fe/mirbind-val bs) nil (cons (cons body in-tail) rest))))
+          ((fe/MEIf c t-e e-e)
+           (has-call-work (cons (cons c nil) (cons (cons t-e in-tail) (cons (cons e-e in-tail) rest)))))
+          ((fe/MECase sc arms def-e)
+           (has-call-work (cons (cons sc nil) (cons (cons def-e in-tail) (push-tagged (map-lst fe/mircasearm-body arms) in-tail rest)))))
+          ((fe/MEMatch sc arms)
+           (has-call-work (cons (cons sc nil) (push-tagged (map-lst fe/mirmatcharm-body arms) in-tail rest))))
+          ((fe/MEAnd es) (has-call-work (push-tagged es nil rest)))
+          ((fe/MEOr es) (has-call-work (push-tagged es nil rest)))
+          ((fe/MENot a) (has-call-work (cons (cons a nil) rest)))
+          ((fe/MEProgn es) (has-call-work (push-progn-tagged es in-tail rest)))
+          ((fe/MEBinOp _ l r) (has-call-work (cons (cons l nil) (cons (cons r nil) rest))))
+          ((fe/MEStrOp _ es) (has-call-work (push-tagged es nil rest)))
+          ((fe/MEPrim _ es) (has-call-work (push-tagged es nil rest)))
+          ((fe/MEMkStruct _ _ es) (has-call-work (push-tagged es nil rest)))
+          ((fe/MEStructGet o _ _) (has-call-work (cons (cons o nil) rest)))
+          ((fe/MEStructPred o _ _) (has-call-work (cons (cons o nil) rest)))
+          ((fe/MEMkVNode _ k p b ch sty ex) (has-call-work (push-tagged (list k p b ch sty ex) nil rest)))
+          (_ (has-call-work rest))))))
+
+  ;; True iff e emits any real BL function call (non-tail or non-self calls), in O(1) stack.
+  (def expr-has-call? ((e fe/MirExpr)) -> bool
+    (has-call-work (list (cons e t))))
+
+  ;; Return the last element of a non-empty list, or nil when empty.
+  (def- last-expr ((es (list fe/MirExpr))) -> (? fe/MirExpr)
+    (cond ((null es) nil) ((null (cdr es)) (car es)) (t (last-expr (cdr es)))))
+
+  ;; Strictly self-tail-recursive check for any self-tail MECall in tail position (O(1) stack).
+  (def- self-tail-work ((work (list fe/MirExpr))) -> bool
+    (if (null work)
+      nil
+      (let ((rest (cdr work)))
+        (match (car work)
+          ((fe/MELet _ body) (self-tail-work (cons body rest)))
+          ((fe/MEIf _ t-e e-e) (self-tail-work (cons t-e (cons e-e rest))))
+          ((fe/MECase _ arms def-e) (self-tail-work (cons def-e (push-exprs (map-lst fe/mircasearm-body arms) rest))))
+          ((fe/MEMatch _ arms) (self-tail-work (push-exprs (map-lst fe/mirmatcharm-body arms) rest)))
+          ((fe/MEProgn es)
+           (let ((lst (last-expr es)))
+             (self-tail-work (if (null lst) rest (cons lst rest)))))
+          ((fe/MECall _ _ _ _ ist) (if ist t (self-tail-work rest)))
+          (_ (self-tail-work rest))))))
+
+  ;; Prepend exprs paired with depth d onto work (O(1) stack helper).
+  (def- push-d-es ((es (list fe/MirExpr)) (d i64) (w (list (pair fe/MirExpr i64)))) -> (list (pair fe/MirExpr i64))
+    (if (null es) w (push-d-es (cdr es) d (cons (cons (car es) d) w))))
+
+  ;; Strictly self-tail-recursive maximum MIR expression nesting depth walk (O(1) stack).
+  (def- a64-depth-work ((work (list (pair fe/MirExpr i64))) (best i64)) -> i64
+    (if (null work)
+      best
+      (let* ((it (car work)) (e (car it)) (d (cdr it)) (rest (cdr work))
+             (b1 (if (> d best) d best)) (cs (expr-children e)))
+        (a64-depth-work (if (null cs) rest (push-d-es cs (+ d 1) rest)) b1))))
+
+  ;; Compute maximum MIR expression nesting depth in O(1) call stack.
+  (def expr-max-depth ((e fe/MirExpr)) -> i64
+    (a64-depth-work (list (cons e 0)) 0))
+
+  ;; True iff e contains any self-tail call in tail position, in O(1) stack.
   (def expr-has-self-tail? ((e fe/MirExpr)) -> bool
-    (match e
-      ((fe/MELet _ body) (expr-has-self-tail? body))
-      ((fe/MEIf _ t-e e-e) (or (expr-has-self-tail? t-e) (expr-has-self-tail? e-e)))
-      ((fe/MECase _ arms def-e) (or (expr-has-self-tail? def-e) (case-arms-tail? arms)))
-      ((fe/MEMatch _ arms) (match-arms-tail? arms))
-      ((fe/MEProgn es) (progn-tail? es))
-      ((fe/MECall _ _ _ _ ist) ist)
-      (_ nil)))
-
-  (def- case-arms-tail? ((arms (list fe/MirCaseArm))) -> bool
-    (cond ((null arms) nil)
-          ((expr-has-self-tail? (fe/mircasearm-body (car arms))) t)
-          (t (case-arms-tail? (cdr arms)))))
-
-  (def- match-arms-tail? ((arms (list fe/MirMatchArm))) -> bool
-    (cond ((null arms) nil)
-          ((expr-has-self-tail? (fe/mirmatcharm-body (car arms))) t)
-          (t (match-arms-tail? (cdr arms)))))
-
-  (def- progn-tail? ((es (list fe/MirExpr))) -> bool
-    (cond ((null es) nil)
-          ((null (cdr es)) (expr-has-self-tail? (car es)))
-          (t (progn-tail? (cdr es)))))
+    (self-tail-work (list e)))
 
   ;; True iff every expression in es is an in-range compile-time scalar literal
   ;; (MENil / MEBool / MEInt in I_MOB range) suitable for a .rodata AmVal[] table.

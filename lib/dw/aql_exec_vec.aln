@@ -361,7 +361,7 @@
     (dir-head i32-vec))
 
   (def- next-pow2-ge ((target i64) (p2 i64)) -> i64
-    (if (fx>= p2 target) p2 (next-pow2-ge target (fxshl p2 1))))
+    (if (or (fx>= p2 target) (fx>= p2 576460752303423488)) p2 (next-pow2-ge target (fxshl p2 1))))
 
   ;; Collect all DwChunks of a DwTable into a flat pvec.
   (def- collect-all-chunks-st ((sts (pvec c/DwStripe)) (si i64) (ns i64) (acc (pvec c/DwChunk))) -> (pvec c/DwChunk)

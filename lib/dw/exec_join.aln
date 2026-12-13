@@ -26,7 +26,7 @@
 
   ;; Compute smallest power-of-two table size >= 2 * n (minimum 64).
   (def- next-pow2-loop ((target i64) (p2 i64)) -> i64
-    (if (fx>= p2 target) p2 (next-pow2-loop target (fxshl p2 1))))
+    (if (or (fx>= p2 target) (fx>= p2 576460752303423488)) p2 (next-pow2-loop target (fxshl p2 1))))
 
   ;; Smallest power of 2 >= target (at least 64).
   (def- ht-size-for ((n i64)) -> i64

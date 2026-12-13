@@ -850,7 +850,7 @@
 
   ;; Smallest power of 2 >= 2 * n (minimum 64).
   (def- pq4-pow2 ((target i64) (cur i64)) -> i64
-    (if (fx>= cur target) cur (pq4-pow2 target (fxshl cur 1))))
+    (if (or (fx>= cur target) (fx>= cur 576460752303423488)) cur (pq4-pow2 target (fxshl cur 1))))
 
   ;; Self-tail-recursive users build row step honoring ALL 3 validity bitmaps (uses bounded p3-probe-slot)!
   (def- pq4-build-row ((seed i64) (chs (pvec c/DwChunk)) (ci i64) (nc i64)

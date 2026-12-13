@@ -879,6 +879,28 @@
       (progn (print "[PASS] aot_arm64_opt preserves string literal materialization in if/not") 0)
       (progn (print "[FAIL] aot_arm64_opt dropped string literal condition") 1))))
 
+;; Build depth-d nested `(if (= s 0) ... 1)` Touch expression source.
+(def- mk-deep-if-a64 ((d i64) (acc str)) -> str
+  (if (fx<= d 0) acc (mk-deep-if-a64 (fx- d 1) (cat "(if (= s 0) " acc " 1)"))))
+
+;; Verify O(1)-stack ARM64 opt passes on depth-110 MIR and fail-closed AM-ERR-INVALID depth guard in aot_arm64.
+(def- check-o1-stack-opt-and-guard () -> i64 (!io)
+  (let ((src (cat "(def init () 0)\n(def update ((s i64) (ev Event)) " (mk-deep-if-a64 110 "s")
+                  ")\n(def view ((s i64)) (v-text 1 (default-style) \"ok\"))\n")))
+    (match (fe/fe-compile src)
+      ((fe/FeErr _ m) (progn (print (cat "[FAIL] o1-stack arm64 fe-compile: " m)) 1))
+      ((fe/FeOk m)
+       (let* ((uf (car (cdr (fe/mirmod-fns m))))
+              (folded (ao/fold-expr (fe/mirfn-body uf)))
+              (d (ao/expr-max-depth folded))
+              (hc (ao/expr-has-call? folded))
+              (st (ao/expr-has-self-tail? folded))
+              (r (aa/aot-arm64-emit-obj m "o1" (aa/TgtAndroidArm64) (aa/AM-ARM64-PROFILE-LEGACY-V1))))
+         (if (and (>= d 110) (not hc) (not st)
+                  (match r ((aa/AotArm64Err c _) (= c (p/AM-ERR-INVALID))) (_ nil)))
+           (progn (print "[PASS] o1-stack ARM64 opt + fail-closed depth guard verified") 0)
+           (progn (print "[FAIL] o1-stack ARM64 opt or depth guard mismatch") 1)))))))
+
 ;; Top-level test driver: emit for every (target, profile) combination.
 (def- run-all () -> i64 (!io !fs-ro)
   (let* ((f1 (check-one "ios-legacy" (aa/TgtIosArm64)
@@ -924,9 +946,10 @@
                 (aa/TgtIosSimArm64) 2 544))
          (f28 (check-surface-profile "android-ui-v1 companion @128"
                 (aa/TgtAndroidArm64) 2 128))
-         (f29 (check-r2-ios-sim-and-ui-v1)))
+         (f29 (check-r2-ios-sim-and-ui-v1))
+         (f30 (check-o1-stack-opt-and-guard)))
     (sum-fails (list f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21
-                     f22 f23 f24 f25 f26 f27 f28 f29))))
+                     f22 f23 f24 f25 f26 f27 f28 f29 f30))))
 
 ;; Entry point: discard SCRATCH_DIR arg if supplied; exit 0 on all-pass.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro)
