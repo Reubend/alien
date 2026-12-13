@@ -19,7 +19,7 @@ Compiled to `wasm32-web` with **0 Wasm imports** (universal `--wasm-strip --wasm
 - Lazy On-Demand JS worker (`alien_browser_js.wasm`): **`998.1 KiB` raw / `357.4 KiB` gz9**; Lazy On-Demand Media & Tools (`alien_browser_media.wasm`): **`1.68 MiB` raw / `617.1 KiB` gz9**; Unified Full (`alien_browser.wasm`, 53 C-ABI exports): **`3.15 MiB` raw / `1.15 MiB` gz9**.
 - **Real URL loading & forgiving HTML5/CSS4/JS-DOM engine (`browser.web_engine`):** Enter real `https://` URLs (`example.com`, `info.cern.ch`, `lite.cnn.com`, `text.npr.org`, `en.wikipedia.org/wiki/...`) or `aml://home`, with `sec_url` SSRF auditing, sleek top loading progress indicator, clickable links with hover preview, smooth wheel/touch scroll, and graceful ignore of unknown tags/CSS/ES2024 syntax.
 - **Crisp Retina HiDPI TrueType typography:** Pure-Alien `lib/ttf.aln` + `browser.glyph_atlas` rendering SIL OFL 1.1 subsetted `sans.ttf`, `bold.ttf`, and `mono.ttf` (`51 KiB` gz total) at exact `devicePixelRatio` physical pixels (`8.3 ms` 1600x1000 scroll repaint).
-- **Live Markup (`</>`) & DevTools (`⚙`) drawers:** Edit HTML, CSS, JS, or AML live with immediate keystroke rerendering, plus read-only DevTools security/DOM inspection (**850** public / **871** total Lean 4.36.0 `0 sorry` proofs, **1,669/1,669** security assertions, **25.0M** fuzz trials, **180** offline corpus pages covering authored fixtures and real-world layouts).
+- **Live Markup (`</>`) & DevTools (`⚙`) drawers:** Edit HTML, CSS, JS, or AML live with immediate keystroke rerendering, plus read-only DevTools security/DOM inspection (**850** public / **871** total Lean 4.36.0 `0 sorry` proofs, **1,683/1,683** security assertions, **25.0M** fuzz trials, **180** offline corpus pages covering authored fixtures and real-world layouts, **83/83** Gate 25 WPT/html5lib/Acid2/layout-snapshot checks).
 
 ```sh
 # 1. Lean 4-Tier Split Live Web + 64 MiB ImgDec Sandbox + Lazy JS + Lazy Media (recommended for web/mobile cold start; 0 Wasm imports each)
@@ -74,7 +74,7 @@ build/alien --lib-dir lib -O2 --file examples/alien_browser/browser_cli.aln --bi
 - `examples/alien_browser/os_app_browser.aln` & `examples/alien_browser/os_shell_browser_demo.aln` -- Tier-1 AlienOS pure browser app
 - `examples/alien_browser/touch_browser_demo.aln` -- Bidirectional `AML <-> AlienTouch` UI bridge + 2D CSS Grid lowering
 
-Run all **24 unified verification gates**:
+Run all **25 unified verification gates**:
 
 ```sh
 ./build/alien-run --lib-dir lib tests/browser/run_browser_tests.aln

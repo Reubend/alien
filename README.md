@@ -1143,8 +1143,8 @@ It runs across **AlienOS**, native CLI/desktop hosts, **AlienTouch** shared UI, 
   - Zero-import in-tab Wasm32 sandbox (`CAP_WASM`) and native zero-WebView iOS/Android app (`14.1 KiB` gz9 ARM64 Mach-O, **20%** smaller than Clang `-O2`)
 - **Formally verified, fuzz-hardened & live zero-import Wasm32 browser:**
   - **850** public (**871** total) machine-checked Lean 4.36.0 security proofs with zero unproven gaps ([security proofs](lib/browser/verify_sec_theorems.lean))
-  - **25.0M** differential fuzz trials across a **180-page** corpus (**24/24** unified gates)
-  - **1,669** adversarial security assertions
+  - **25.0M** differential fuzz trials across a **180-page** corpus plus **83** WPT/html5lib/Acid2/layout-snapshot checks (**25/25** unified gates)
+  - **1,683** adversarial security assertions
   - **308.7 KiB** gz9 (`851.9 KiB` raw, **0** polymorphic runtime fns) cold boot for the [Live Retina Wasm32 Browser](https://alienlang.github.io/alien/browser/) (**73.7%** smaller than Full)
   - **268.9 KiB** gz9 dedicated 64 MiB image-decode sandbox
   - **100.9 KiB** gz9 Ultra-Slim Core profile ([demos](examples/alien_browser/README.md))

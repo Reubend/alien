@@ -245,10 +245,11 @@
     "lean_extracted_theorems": 90,
     "lean_audited_theorems": 760,
     "lean_total_theorems": 871,
-    "security_assertions": 1669,
+    "security_assertions": 1683,
     "fuzz_trials": 25000000,
     "corpus_pages": 180,
-    "verification_gates": 24
+    "wpt_reftest_gate25_checks": 83,
+    "verification_gates": 25
   },
   "mobile_touch_w21c_bytes": {
     "ambc_raw": 11659,

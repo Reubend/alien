@@ -168,9 +168,10 @@ build/alien --acr --lib-dir lib -O2 --file examples/alien_browser/mvc_browser_de
 
 ## Verification & Quality Gates
 
-Run the complete **24-gate** AlienBrowser verification suite:
+Run the complete **25-gate** AlienBrowser verification suite:
 - **850** public / **871** total Lean 4.36.0 `0 sorry` proofs (`81` extracted from `verify_sec.aln`, `9` from `verify_sec_v18.aln`, and `760` public / `781` total in `verify_sec_theorems.lean` pinned by Gate 24 zero-drift SHA-256 manifest & `9/9` production caller checks).
-- **1,669/1,669** adversarial security assertions across `test_browser_security.aln` (`1,335`) and `test_browser_security_v18.aln` (`334`) under `-O2`, `-O1 --check-contracts`, and live physical Android 17 `arm64-v8a`.
+- **1,683/1,683** adversarial security assertions across `test_browser_security.aln` (`1,349`) and `test_browser_security_v18.aln` (`334`) under `-O2`, `-O1 --check-contracts`, and live physical Android 17 `arm64-v8a`.
+- **Gate 25 industry-standard spec conformance & monotonic layout ratchet (`test_browser_wpt_reftests.aln`, `83/83`):** `42` official WPT CSS reftests across all `14` core CSS suites (`800x600` RGBA, `0`-pixel diff and `>= 100` non-white pixels), `24` official `html5lib-tests` tokenizer/entity/quirks conformance vectors, official W3C/WaSP Acid2 layout torture test, and `16` Ladybird/Blink-style serialized layout-tree box-dump snapshots and universal CSS spec invariants under `-O2` and `-O1 --check-contracts`.
 - **25,000,000**-trial hostile + differential fuzzing, **180-page** offline corpus, **4-tier zero-import Wasm32 profiles** (`308.7 KiB` cold gz with `0` polymorphic runtime fns + `0/42` banned cold modules + `64 MiB` `268.9 KiB` `alien_browser_imgdec.wasm` sandbox), live CSS/BiDi/ES6/WS-SSE/WebAuthn/Desktop V2 suites, native Apple Silicon (`72/72` cold & `72/72` warm vs WebKit) and Android (`0.37-0.93 ms` 720p on Galaxy S23) checks, and `--acr` live pinned TLS 1.3 + HTTP/1.1 + HTTP/2 + HTTP/3 QUIC + WS `AMLP1` E2E:
 
 ```bash
