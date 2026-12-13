@@ -451,9 +451,47 @@
                (fx+ (check-trap-eng "node" node js tw1 tw2) (check-trap-eng "bun" bun js tw1 tw2))
                (ck nil "compile wasm32 trap fixtures" (cat (vec-ref tc1 2) (vec-ref tc2 2)))))
          (f8 (check-vlh-nested work node))
-         (tot (fx+ (fx+ (fx+ f0 f1) (fx+ f2 f3)) (fx+ (fx+ f4 f5) (fx+ (fx+ f6 f7) f8)))))
+         (f9 (check-unrolled-w256 alien js node bun work))
+         (tot (fx+ (fx+ (fx+ f0 f1) (fx+ f2 f3)) (fx+ (fx+ f4 f5) (fx+ (fx+ f6 f7) (fx+ f8 f9))))))
     (print (if (fx= tot 0) "wasm32_simd_2x128_test: PASS" (cat "wasm32_simd_2x128_test: FAIL (" (str tot) " check(s))")))
     (if (fx= tot 0) 0 1)))
+
+;; Verify unrolled dual-width lv-avx2 loops compile with --verify-ir and run bit-identically on wasm32 -O2.
+(def- check-unrolled-w256 ((alien str) (js str) (node str) (bun str) (work str)) -> i64 (!io !exec !fs !fs-ro)
+  (let* ((src (jpath work "unrolled_w256_w.aln"))
+         (_ (write-file src (cat
+           "(def- fill-i32-8 ((v !i32-vec) (base i64) (i i64)) -> !i32-vec\n"
+           "  (if (fx>= i 8) v (fill-i32-8 (i32-vec-set v (fx+ base i) 1000000) base (fx+ i 1))))\n"
+           "(def- fill-i64-14 ((m !i64-vec) (i i64) (j i64) (x i64)) -> !i64-vec\n"
+           "  (if (fx>= i j) m (fill-i64-14 (i64-vec-set m i x) (fx+ i 1) j x)))\n"
+           "(def- scale-f64-32 ((h !f64-vec) (k i64) (g f64)) -> !f64-vec\n"
+           "  (if (fx>= k 32) h (scale-f64-32 (f64-vec-set h k (f64* (f64-vec-ref h k) g)) (fx+ k 1) g)))\n"
+           "(def- si32 ((v i32-vec) (i i64) (n i64) (a i64)) -> i64 (if (fx>= i n) a (si32 v (fx+ i 1) n (fx+ a (i32-vec-ref v i)))))\n"
+           "(def- si64 ((v i64-vec) (i i64) (n i64) (a i64)) -> i64 (if (fx>= i n) a (si64 v (fx+ i 1) n (fx+ a (i64-vec-ref v i)))))\n"
+           "(def- sf64 ((v f64-vec) (i i64) (n i64) (a f64)) -> f64 (if (fx>= i n) a (sf64 v (fx+ i 1) n (f64+ a (f64-vec-ref v i)))))\n"
+           "(let* (((a !i32-vec) (fill-i32-8 (i32-vec-make 32 7) 16 0))\n"
+           "       ((b !i64-vec) (fill-i64-14 (i64-vec-make 64 3) 50 64 -1))\n"
+           "       ((d !f64-vec) (scale-f64-32 (f64-vec-make 32 1.5) 0 2.0)))\n"
+           "  (print (list (si32 a 0 32 0) (si64 b 0 64 0) (f64->bits (sf64 d 0 32 0.0)))))\n")))
+         (rx (build-run alien src (jpath work "uw_x1") (list "-O1" "--out-elf") nil))
+         (want (cdr rx))
+         (w1 (jpath work "uw_w2.wasm"))
+         (w2 (jpath work "uw_wns.wasm"))
+         (c1 (sh/exec-cmd (list alien "--file" src "--target" "wasm32-wasi" "--wasm-no-tail-call" "-O2" "--verify-ir" "--out-obj" w1) ""))
+         (c2 (sh/exec-cmd (list alien "--file" src "--target" "wasm32-wasi" "--wasm-no-tail-call" "--wasm-no-simd" "-O2" "--verify-ir" "--out-obj" w2) ""))
+         (f0 (ck (and (car rx) (fx= (vec-ref c1 0) 0) (fx= (vec-ref c2 0) 0))
+               "unrolled w256 wasm32-wasi -O2 --verify-ir (simd + no-simd) compile" (cat (vec-ref c1 2) (vec-ref c2 2))))
+         (f1 (if (fx= (len node) 0)
+               (progn (print "[SKIP] unrolled w256 wasm32 node run: node not found") 0)
+               (let ((r1 (sh/exec-cmd (list node js "wasi" w1) ""))
+                     (r2 (sh/exec-cmd (list node js "wasi" w2) "")))
+                 (fx+ (ck (and (fx= (vec-ref r1 0) 0) (equal (s/trim (vec-ref r1 1)) want)) "node unrolled w256 wasm32 -O2 == x86-64 -O1" (cat (vec-ref r1 1) (vec-ref r1 2)))
+                      (ck (and (fx= (vec-ref r2 0) 0) (equal (s/trim (vec-ref r2 1)) want)) "node unrolled w256 wasm32 --wasm-no-simd == x86-64 -O1" (cat (vec-ref r2 1) (vec-ref r2 2)))))))
+         (f2 (if (fx= (len bun) 0)
+               (progn (print "[SKIP] unrolled w256 wasm32 bun run: bun not found") 0)
+               (let ((r1 (sh/exec-cmd (list bun js "wasi" w1) "")))
+                 (ck (and (fx= (vec-ref r1 0) 0) (equal (s/trim (vec-ref r1 1)) want)) "bun unrolled w256 wasm32 -O2 == x86-64 -O1" (cat (vec-ref r1 1) (vec-ref r1 2)))))))
+    (fx+ f0 (fx+ f1 f2))))
 
 ;; Verify VLH nested-loop shared end-block closing & OOB guard parity via raw-AIR fixture.
 (def- check-vlh-nested ((work str) (node str)) -> i64 (!io !exec !fs !fs-ro)
