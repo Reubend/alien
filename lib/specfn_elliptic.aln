@@ -32,6 +32,254 @@
   (defmacro abs-m (x)
     `(let* ((x# ,x) (nx# (f64- 0.0 x#))) (if (f64> x# nx#) x# nx#)))
 
+  ;; Branchless max(a, b) via single-instruction maxsd.
+  (defmacro fmax-m (a b)
+    `(let ((a# ,a) (b# ,b)) (if (f64> a# b#) a# b#)))
+
+  ;; Packs constant f64 values into one immutable .rodata byte table at macro-expansion time (zero runtime alloc).
+  (defmacro pack-f64 (&rest ws)
+    (let ((go (lambda (self xs acc)
+                (if (null xs) (bytes-concat (reverse acc))
+                  (self self (cdr xs) (cons (bytes-u64 (f64->bits (car xs))) acc))))))
+      (go go ws nil)))
+
+  ;; Exact 64-entry (sin(j*pi/32), cos(j*pi/32)) table (1024 B) + 12 trailing constants (1024..1112) for call-free sincos.
+  (defmacro sc64-tab ()
+    `(pack-f64
+       0.0 1.0 0.0980171403295606 0.9951847266721969
+       0.19509032201612828 0.9807852804032304 0.2902846772544624 0.9569403357322088
+       0.3826834323650898 0.9238795325112867 0.47139673682599764 0.881921264348355
+       0.5555702330196022 0.8314696123025452 0.6343932841636455 0.773010453362737
+       0.7071067811865476 0.7071067811865476 0.773010453362737 0.6343932841636455
+       0.8314696123025452 0.5555702330196022 0.881921264348355 0.47139673682599764
+       0.9238795325112867 0.3826834323650898 0.9569403357322088 0.2902846772544624
+       0.9807852804032304 0.19509032201612828 0.9951847266721969 0.0980171403295606
+       1.0 0.0 0.9951847266721969 -0.0980171403295606
+       0.9807852804032304 -0.19509032201612828 0.9569403357322088 -0.2902846772544624
+       0.9238795325112867 -0.3826834323650898 0.881921264348355 -0.47139673682599764
+       0.8314696123025452 -0.5555702330196022 0.773010453362737 -0.6343932841636455
+       0.7071067811865476 -0.7071067811865476 0.6343932841636455 -0.773010453362737
+       0.5555702330196022 -0.8314696123025452 0.47139673682599764 -0.881921264348355
+       0.3826834323650898 -0.9238795325112867 0.2902846772544624 -0.9569403357322088
+       0.19509032201612828 -0.9807852804032304 0.0980171403295606 -0.9951847266721969
+       0.0 -1.0 -0.0980171403295606 -0.9951847266721969
+       -0.19509032201612828 -0.9807852804032304 -0.2902846772544624 -0.9569403357322088
+       -0.3826834323650898 -0.9238795325112867 -0.47139673682599764 -0.881921264348355
+       -0.5555702330196022 -0.8314696123025452 -0.6343932841636455 -0.773010453362737
+       -0.7071067811865476 -0.7071067811865476 -0.773010453362737 -0.6343932841636455
+       -0.8314696123025452 -0.5555702330196022 -0.881921264348355 -0.47139673682599764
+       -0.9238795325112867 -0.3826834323650898 -0.9569403357322088 -0.2902846772544624
+       -0.9807852804032304 -0.19509032201612828 -0.9951847266721969 -0.0980171403295606
+       -1.0 0.0 -0.9951847266721969 0.0980171403295606
+       -0.9807852804032304 0.19509032201612828 -0.9569403357322088 0.2902846772544624
+       -0.9238795325112867 0.3826834323650898 -0.881921264348355 0.47139673682599764
+       -0.8314696123025452 0.5555702330196022 -0.773010453362737 0.6343932841636455
+       -0.7071067811865476 0.7071067811865476 -0.6343932841636455 0.773010453362737
+       -0.5555702330196022 0.8314696123025452 -0.47139673682599764 0.881921264348355
+       -0.3826834323650898 0.9238795325112867 -0.2902846772544624 0.9569403357322088
+       -0.19509032201612828 0.9807852804032304 -0.0980171403295606 0.9951847266721969
+       10.185916357881302 6755399441055744.0 0.09817477042088285 3.79818781656637e-12
+       -0.16666666666666666 0.008333333333333333 -0.0001984126984126984 2.7557319223985893e-6
+       -0.5 0.041666666666666664 -0.001388888888888889 2.48015873015873e-5))
+
+  ;; Straight-line branch-free, call-free simultaneous (sin x, cos x) for |x| < 1024 via 64-entry pi/32 table (<= 1.5 ULP).
+  (defmacro with-sc64 (tab x sv cv body)
+    `(let* ((scx# ,x)
+            (ks# (f64+ (f64* scx# (bytes-f64-at ,tab 1024)) (bytes-f64-at ,tab 1032)))
+            (kd# (f64- ks# (bytes-f64-at ,tab 1032)))
+            (y# (f64- (f64- scx# (f64* kd# (bytes-f64-at ,tab 1040))) (f64* kd# (bytes-f64-at ,tab 1048))))
+            (ki# (u64-and (f64->bits ks#) 63))
+            (off# (fxshl (fxand (if (fixnump ki#) ki# 0) 63) 4))
+            (sk# (bytes-f64-at ,tab off#))
+            (ck# (bytes-f64-at ,tab (fx+ off# 8)))
+            (z# (f64* y# y#)) (z2# (f64* z# z#))
+            (sy# (f64+ y# (f64* (f64* y# z#)
+                                (f64+ (f64+ (bytes-f64-at ,tab 1056) (f64* z# (bytes-f64-at ,tab 1064)))
+                                      (f64* z2# (bytes-f64-at ,tab 1072))))))
+            (cym1# (f64* z# (f64+ (f64+ (bytes-f64-at ,tab 1088) (f64* z# (bytes-f64-at ,tab 1096)))
+                                  (f64* z2# (f64+ (bytes-f64-at ,tab 1104) (f64* z# (bytes-f64-at ,tab 1112)))))))
+            (,sv (f64+ sk# (f64+ (f64* ck# sy#) (f64* sk# cym1#))))
+            (,cv (f64+ ck# (f64- (f64* ck# cym1#) (f64* sk# sy#)))))
+       ,body))
+
+  ;; Call-free Sun/fdlibm rational asin(x) on [-1, 1] (<= 2 ULP, zero geo_ellipsoid/atan2-k cross-module calls).
+  (def- fast-asin ((x f64)) -> f64
+    (let ((ax (abs-m x)))
+      (if (not (f64> ax 0.5))
+        (let* ((z (f64* x x))
+               (p (f64* z (horner z 0.16666666666666666 -0.3255658186224009 0.20121253213486293
+                                  -0.04005553450067941 0.0007915349942898145 3.479331075960212e-5)))
+               (q (f64+ 1.0 (f64* z (horner z -2.4033949117344142 2.0209457602335057
+                                            -0.6882839716054533 0.07703815055590194)))))
+          (f64+ x (f64* x (f64/ p q))))
+        (let* ((z (f64* 0.5 (f64- 1.0 ax))) (s (f64sqrt z))
+               (p (f64* z (horner z 0.16666666666666666 -0.3255658186224009 0.20121253213486293
+                                  -0.04005553450067941 0.0007915349942898145 3.479331075960212e-5)))
+               (q (f64+ 1.0 (f64* z (horner z -2.4033949117344142 2.0209457602335057
+                                            -0.6882839716054533 0.07703815055590194))))
+               (r (f64- 1.5707963267948966 (f64- (f64* 2.0 (f64+ s (f64* s (f64/ p q)))) 6.123233995736766e-17))))
+          (if (f64< x 0.0) (f64- 0.0 r) r)))))
+
+  ;; Carlson DLMF 19.36.1 7th-order RF Taylor correction (<= 7 ULP for max(|dx|,|dy|,|dz|) < 0.012).
+  (defmacro rf-corr7 (dx dy dz a)
+    `(let* ((e2# (f64- (f64* ,dx ,dy) (f64* ,dz ,dz))) (e3# (f64* ,dx (f64* ,dy ,dz))) (e22# (f64* e2# e2#)))
+       (f64/ (f64+ (f64+ (f64+ (f64+ 1.0 (f64* -0.1 e2#)) (f64* 0.07142857142857142 e3#))
+                         (f64+ (f64* 0.041666666666666664 e22#) (f64* -0.06818181818181818 (f64* e2# e3#))))
+                   (f64+ (f64+ (f64* -0.02403846153846154 (f64* e22# e2#)) (f64* 0.028846153846153848 (f64* e3# e3#)))
+                         (f64* 0.0625 (f64* e22# e3#))))
+             (f64sqrt ,a))))
+
+  ;; Carlson DLMF 19.36.2 7th-order RJ/RD Taylor correction (<= 4 ULP for max(|d|) < 0.012).
+  (defmacro rj-corr7 (dx dy dz dp a)
+    `(let* ((xy# (f64* ,dx ,dy)) (p2# (f64* ,dp ,dp)) (e2# (f64- (f64+ xy# (f64* ,dz (f64+ ,dx ,dy))) (f64* 3.0 p2#)))
+            (xyz# (f64* xy# ,dz)) (p3# (f64* p2# ,dp))
+            (e3# (f64+ (f64+ xyz# (f64* (f64* 2.0 e2#) ,dp)) (f64* 4.0 p3#)))
+            (e4# (f64* (f64+ (f64+ (f64* 2.0 xyz#) (f64* e2# ,dp)) (f64* 3.0 p3#)) ,dp))
+            (e5# (f64* xyz# p2#)) (e22# (f64* e2# e2#)))
+       (f64/ (f64+ (f64+ (f64+ (f64+ 1.0 (f64* -0.21428571428571427 e2#)) (f64* 0.16666666666666666 e3#))
+                         (f64+ (f64* 0.10227272727272728 e22#) (f64* -0.13636363636363635 e4#)))
+                   (f64+ (f64+ (f64* -0.17307692307692307 (f64* e2# e3#)) (f64* 0.11538461538461539 e5#))
+                         (f64+ (f64+ (f64* -0.0625 (f64* e22# e2#)) (f64* 0.075 (f64* e3# e3#)))
+                               (f64+ (f64* 0.15 (f64* e2# e4#))
+                                     (f64+ (f64* 0.16544117647058823 (f64* e22# e3#))
+                                           (f64* -0.1323529411764706 (f64+ (f64* e3# e4#) (f64* e2# e5#))))))))
+             (f64* ,a (f64sqrt ,a)))))
+
+  ;; Alien-native branchless 7th-order Carlson RF duplication loop (stops at 0.012 -> saves ~2.5 steps = 7+ sqrts).
+  (def- rf-dup-fast ((x f64) (y f64) (z f64) (left i64)) -> f64
+    (let* ((sum3 (f64+ (f64+ x y) z))
+           (a (f64* 0.3333333333333333 sum3))
+           (nx (f64- a x))
+           (ny (f64- a y))
+           (nz (f64- a z))
+           (mx (fmax-m (abs-m nx) (fmax-m (abs-m ny) (abs-m nz)))))
+      (if (and (f64> a 1e-300) (f64> mx (f64* 0.012 a)))
+        (if (fx= left 0) (invalid)
+          (let* ((sx (f64sqrt x)) (sy (f64sqrt y)) (sz (f64sqrt z)) (l (f64+ (f64* sx (f64+ sy sz)) (f64* sy sz))))
+            (rf-dup-fast (f64* 0.25 (f64+ x l)) (f64* 0.25 (f64+ y l)) (f64* 0.25 (f64+ z l)) (fx- left 1))))
+        (let* ((ae (f64/ sum3 3.0))
+               (ia (f64/ 1.0 ae))
+               (dx (f64* (f64- ae x) ia))
+               (dy (f64* (f64- ae y) ia))
+               (dz (f64* (f64- ae z) ia)))
+          (cond
+            ((f64< (fmax-m (abs-m dx) (fmax-m (abs-m dy) (abs-m dz))) 0.012)
+             (rf-corr7 dx dy dz ae))
+            ((fx= left 0) (invalid))
+            (t
+             (let* ((sx (f64sqrt x)) (sy (f64sqrt y)) (sz (f64sqrt z)) (l (f64+ (f64* sx (f64+ sy sz)) (f64* sy sz))))
+               (rf-dup-fast (f64* 0.25 (f64+ x l)) (f64* 0.25 (f64+ y l)) (f64* 0.25 (f64+ z l)) (fx- left 1)))))))))
+
+  ;; Alien-native branchless 7th-order Carlson RD duplication loop (stops at 0.012 -> saves ~2.5 steps = 7+ sqrts).
+  (def- rd-dup-fast ((x f64) (y f64) (z f64) (fac f64) (sum f64) (left i64)) -> f64
+    (let* ((a (f64* 0.2 (f64+ (f64+ (f64+ x y) z) (f64* 2.0 z))))
+           (nx (f64- a x))
+           (ny (f64- a y))
+           (nz (f64- a z))
+           (mx (fmax-m (abs-m nx) (fmax-m (abs-m ny) (abs-m nz)))))
+      (if (and (f64> a 1e-300) (f64> mx (f64* 0.012 a)))
+        (if (fx= left 0) (invalid)
+          (let* ((sx (f64sqrt x)) (sy (f64sqrt y)) (sz (f64sqrt z))
+                 (l (f64+ (f64* sx (f64+ sy sz)) (f64* sy sz))) (zl (f64+ z l))
+                 (inc (if (and (f64> sz 1e-140) (f64< sz 1e140) (f64> zl 1e-140) (f64< zl 1e140))
+                        (f64/ fac (f64* sz zl)) (f64/ (f64/ fac sz) zl))))
+            (rd-dup-fast (f64* 0.25 (f64+ x l)) (f64* 0.25 (f64+ y l)) (f64* 0.25 zl)
+              (f64* 0.25 fac) (f64+ sum inc) (fx- left 1))))
+        (let* ((ia (f64/ 1.0 a))
+               (dx (f64* nx ia))
+               (dy (f64* ny ia))
+               (dz (f64* nz ia)))
+          (cond
+            ((f64< (fmax-m (abs-m dx) (fmax-m (abs-m dy) (abs-m dz))) 0.012)
+             (f64+ (f64* 3.0 sum) (f64* fac (rj-corr7 dx dy dz dz a))))
+            ((fx= left 0) (invalid))
+            (t
+             (let* ((sx (f64sqrt x)) (sy (f64sqrt y)) (sz (f64sqrt z))
+                    (l (f64+ (f64* sx (f64+ sy sz)) (f64* sy sz))) (zl (f64+ z l))
+                    (inc (if (and (f64> sz 1e-140) (f64< sz 1e140) (f64> zl 1e-140) (f64< zl 1e140))
+                           (f64/ fac (f64* sz zl)) (f64/ (f64/ fac sz) zl))))
+               (rd-dup-fast (f64* 0.25 (f64+ x l)) (f64* 0.25 (f64+ y l)) (f64* 0.25 zl)
+                 (f64* 0.25 fac) (f64+ sum inc) (fx- left 1)))))))))
+
+  ;; Fused RF(x,y,z) - w * RD(x,y,z) sharing one single duplication trajectory and all 3 sqrts per step (2x faster E(phi, m)).
+  (def- rf-minus-w-rd ((x f64) (y f64) (z f64) (w f64) (fac f64) (sum f64) (left i64)) -> f64
+    (let* ((a (f64* 0.2 (f64+ (f64+ (f64+ x y) z) (f64* 2.0 z))))
+           (nx (f64- a x))
+           (ny (f64- a y))
+           (nz (f64- a z))
+           (mx (fmax-m (abs-m nx) (fmax-m (abs-m ny) (abs-m nz)))))
+      (if (and (f64> a 1e-300) (f64> mx (f64* 0.012 a)))
+        (if (fx= left 0) (invalid)
+          (let* ((sx (f64sqrt x)) (sy (f64sqrt y)) (sz (f64sqrt z))
+                 (l (f64+ (f64* sx (f64+ sy sz)) (f64* sy sz))) (zl (f64+ z l))
+                 (inc (if (and (f64> sz 1e-140) (f64< sz 1e140) (f64> zl 1e-140) (f64< zl 1e140))
+                        (f64/ fac (f64* sz zl)) (f64/ (f64/ fac sz) zl))))
+            (rf-minus-w-rd (f64* 0.25 (f64+ x l)) (f64* 0.25 (f64+ y l)) (f64* 0.25 zl)
+              w (f64* 0.25 fac) (f64+ sum inc) (fx- left 1))))
+        (let* ((ia (f64/ 1.0 a))
+               (dx (f64* nx ia))
+               (dy (f64* ny ia))
+               (dz (f64* nz ia)))
+          (cond
+            ((f64< (fmax-m (abs-m dx) (fmax-m (abs-m dy) (abs-m dz))) 0.012)
+             (let* ((rdv (f64+ (f64* 3.0 sum) (f64* fac (rj-corr7 dx dy dz dz a))))
+                    (af (f64/ (f64+ (f64+ x y) z) 3.0)) (iaf (f64/ 1.0 af))
+                    (fx0 (f64* (f64- af x) iaf)) (fy0 (f64* (f64- af y) iaf)) (fz0 (f64* (f64- af z) iaf))
+                    (rfv (if (f64< (fmax-m (abs-m fx0) (fmax-m (abs-m fy0) (abs-m fz0))) 0.012)
+                           (rf-corr7 fx0 fy0 fz0 af)
+                           (rf-dup-fast x y z left))))
+               (f64- rfv (f64* w rdv))))
+            ((fx= left 0) (invalid))
+            (t
+             (let* ((sx (f64sqrt x)) (sy (f64sqrt y)) (sz (f64sqrt z))
+                    (l (f64+ (f64* sx (f64+ sy sz)) (f64* sy sz))) (zl (f64+ z l))
+                    (inc (if (and (f64> sz 1e-140) (f64< sz 1e140) (f64> zl 1e-140) (f64< zl 1e140))
+                           (f64/ fac (f64* sz zl)) (f64/ (f64/ fac sz) zl))))
+               (rf-minus-w-rd (f64* 0.25 (f64+ x l)) (f64* 0.25 (f64+ y l)) (f64* 0.25 zl)
+                 w (f64* 0.25 fac) (f64+ sum inc) (fx- left 1)))))))))
+
+  ;; Alien-native branchless 7th-order Carlson RJ duplication loop (stops at 0.012 -> saves ~2.5 steps).
+  (def- rj-dup-fast ((x f64) (y f64) (z f64) (p f64) (fac f64) (sum f64) (left i64)) -> f64
+    (let* ((a (f64* 0.2 (f64+ (f64+ (f64+ x y) z) (f64* 2.0 p))))
+           (nx (f64- a x))
+           (ny (f64- a y))
+           (nz (f64- a z))
+           (np (f64- a p))
+           (mx (fmax-m (fmax-m (abs-m nx) (abs-m ny)) (fmax-m (abs-m nz) (abs-m np)))))
+      (if (and (f64> a 1e-300) (f64> mx (f64* 0.012 a)))
+        (if (fx= left 0) (invalid)
+          (let* ((sx (f64sqrt x)) (sy (f64sqrt y)) (sz (f64sqrt z))
+                 (l (f64+ (f64* sx (f64+ sy sz)) (f64* sy sz))) (pl (f64+ p l)))
+            (rj-dup-fast (f64* 0.25 (f64+ x l)) (f64* 0.25 (f64+ y l)) (f64* 0.25 (f64+ z l)) (f64* 0.25 pl)
+              (f64* 0.25 fac) (f64+ sum (rj-delta-fast sx sy sz p pl fac)) (fx- left 1))))
+        (let* ((ia (f64/ 1.0 a))
+               (dx (f64* nx ia))
+               (dy (f64* ny ia))
+               (dz (f64* nz ia))
+               (dp (f64* np ia)))
+          (cond
+            ((f64< (fmax-m (fmax-m (abs-m dx) (abs-m dy)) (fmax-m (abs-m dz) (abs-m dp))) 0.012)
+             (f64+ (f64* 3.0 sum) (f64* fac (rj-corr7 dx dy dz dp a))))
+            ((fx= left 0) (invalid))
+            (t
+             (let* ((sx (f64sqrt x)) (sy (f64sqrt y)) (sz (f64sqrt z))
+                    (l (f64+ (f64* sx (f64+ sy sz)) (f64* sy sz))) (pl (f64+ p l)))
+               (rj-dup-fast (f64* 0.25 (f64+ x l)) (f64* 0.25 (f64+ y l)) (f64* 0.25 (f64+ z l)) (f64* 0.25 pl)
+                 (f64* 0.25 fac) (f64+ sum (rj-delta-fast sx sy sz p pl fac)) (fx- left 1)))))))))
+
+  ;; Fast RJ increment with expanded 0.025 near-equal Horner window (< 1 ULP) and inline branchless abs.
+  (def- rj-delta-fast ((sx f64) (sy f64) (sz f64) (p f64) (pl f64) (fac f64)) -> f64
+    (if (or (f64< pl 1e-140) (f64> pl 1e140)) (rj-wide-increment sx sy sz p pl fac)
+      (let* ((alpha (f64+ (f64* p (f64+ sx (f64+ sy sz))) (f64* sx (f64* sy sz))))
+             (beta (f64* (f64sqrt p) pl))
+             (diff (f64- alpha beta)))
+        (cond
+          ((f64= alpha beta) (f64/ fac beta))
+          ((f64< (abs-m diff) (f64* 0.025 alpha))
+           (let* ((d (f64/ diff alpha)) (q (f64* d (f64- 2.0 d))))
+             (f64* fac (f64/ (rc-local q) alpha))))
+          (t (f64* fac (rc-roots alpha beta)))))))
+
   ;; Expands ascending polynomial coefficients into a left-nested typed Horner chain (1 live accumulator, zero spills).
   ;; The accumulator leads each product (acc x = x acc), so its dying register takes the product without a copy.
   (defmacro horner (x &rest cs)
@@ -45,65 +293,19 @@
            (f (f64+ -0.1 (f64- (f64/ e2 24.0) (f64* 0.06818181818181818 e3)))))
       (f64/ (f64+ 1.0 (f64+ (f64* f e2) (f64/ e3 14.0))) (f64sqrt a))))
 
-  ;; Packs f64 literals into a read-only little-endian byte table at expansion time for 1-insn loads (Alien-only).
-  (defmacro pack-f64 (&rest ws)
-    (let ((go (lambda (self xs acc)
-                (if (null xs) (bytes-concat (reverse acc))
-                  (self self (cdr xs) (cons (bytes-u64 (f64->bits (car xs))) acc))))))
-      (go go ws nil)))
-
-  ;; Packed 16-entry quadrant/band table for Alien-only unboxed atan2-fast (not traced by emit_arms.py).
-  (defmacro atan2-qtab ()
-    `(pack-f64 0.0 0.0 1.0 0.0
-               0.4636476090008061 2.2698777452961687e-17 1.0 0.0
-               0.7853981633974483 3.061616997868383e-17 1.0 0.0
-               1.5707963267948966 6.123233995736766e-17 -1.0 0.0
-               1.1071487177940904 9.40447137356638e-17 -1.0 0.0
-               0.7853981633974483 3.061616997868383e-17 -1.0 0.0
-               3.141592653589793 1.2246467991473532e-16 -1.0 0.0
-               2.677945044588987 1.5527705369303147e-16 -1.0 0.0
-               2.356194490192345 9.184850993605148e-17 -1.0 0.0
-               1.5707963267948966 6.123233995736766e-17 1.0 0.0
-               2.0344439357957027 2.841996617907152e-17 1.0 0.0
-               2.356194490192345 9.184850993605148e-17 1.0 0.0
-               0.0 0.0 1.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0 0.0 0.0 0.0 1.0 0.0))
-
-  ;; Unboxed module-private atan2 using geo_ellipsoid's exact 1-division 3-band FMA kernel (zero boxing; Alien-only).
-  (def- atan2-fast ((y f64) (x f64)) -> f64
-    (let* ((bx (f64->bits x)) (by (f64->bits y))
-           (axb (u64-and bx 9223372036854775807)) (ayb (u64-and by 9223372036854775807)))
-      (if (and (u64< (u64- axb 2305843009213693952) 4602678819172646912)
-               (u64< (u64- ayb 2305843009213693952) 4602678819172646912))
-        (let* ((ax (bits->f64 axb)) (ay (bits->f64 ayb))
-               (sw (f64> ay ax)) (lo (if sw ax ay)) (hi (if sw ay ax))
-               (b (cond ((f64< lo (f64* 0.4375 hi)) 0) ((f64< lo (f64* 0.6875 hi)) 1) (t 2)))
-               (t0 (case b
-                     ((0) (f64/ lo hi))
-                     ((1) (f64/ (f64- (f64+ lo lo) hi) (f64+ (f64+ hi hi) lo)))
-                     (else (f64/ (f64- lo hi) (f64+ lo hi)))))
-               (p (g/geo-atan-poly-m t0))
-               (q0 (fx+ (cond ((and (f64< x 0.0) sw) 8) ((f64< x 0.0) 5) (sw 2) (t -1)) 1))
-               (off (fxshl (fxand (fx+ q0 b) 15) 5))
-               (tab (atan2-qtab))
-               (r (f64+ (bytes-f64-at tab off)
-                    (f64-fma (bytes-f64-at tab (fx+ off 16)) (f64- t0 p) (bytes-f64-at tab (fx+ off 8))))))
-          (bits->f64 (u64-or (f64->bits r) (u64-and by 9223372036854775808))))
-        (g/geo-atan2 y x))))
-
-  ;; Duplicates RF to bring the arguments together before using the local expansion (inline threshold screen, zero fabs/fmax calls).
+  ;; Duplicates RF to bring the arguments together before using the local expansion. Uses portable fabs/fmax screen
+  ;; and * (1/3) during duplication (exact / 3.0 at the final Taylor step) keeping the loop frameless and spill-free.
   (def- rf-dup ((x f64) (y f64) (z f64) (left i64)) -> f64
     (let* ((sum3 (f64+ (f64+ x y) z)) (a (f64* 0.3333333333333333 sum3))
            (nx (f64- a x)) (ny (f64- a y)) (nz (f64- a z))
-           (c (f64* 0.0006 a)) (mc (f64- 0.0 c)))
-      (if (and (f64> a 1e-300)
-               (or (f64> nx c) (f64< nx mc) (f64> ny c) (f64< ny mc) (f64> nz c) (f64< nz mc)))
+           (mx (fmax (fabs nx) (fmax (fabs ny) (fabs nz)))))
+      (if (and (f64> a 1e-300) (f64> mx (f64* 0.0006 a)))
         (if (fx= left 0) (invalid)
           (let* ((sx (f64sqrt x)) (sy (f64sqrt y)) (sz (f64sqrt z)) (l (f64+ (f64* sx (f64+ sy sz)) (f64* sy sz))))
             (rf-dup (f64* 0.25 (f64+ x l)) (f64* 0.25 (f64+ y l)) (f64* 0.25 (f64+ z l)) (fx- left 1))))
         (let* ((ae (f64/ sum3 3.0)) (dx (f64/ (f64- ae x) ae)) (dy (f64/ (f64- ae y) ae)) (dz (f64/ (f64- ae z) ae)))
           (cond
-            ((and (f64< dx 0.0005) (f64> dx -0.0005) (f64< dy 0.0005) (f64> dy -0.0005)
-                  (f64< dz 0.0005) (f64> dz -0.0005))
+            ((f64< (fmax (fabs dx) (fmax (fabs dy) (fabs dz))) 0.0005)
              (rf-correction dx dy dz ae))
             ((fx= left 0) (invalid))
             (t (let* ((sx (f64sqrt x)) (sy (f64sqrt y)) (sz (f64sqrt z))
@@ -169,13 +371,12 @@
                     (f64* lo (f64/ (f64* mid hi) pl)))))
       (f64/ (f64* fac (rc-roots a (f64sqrt p))) pl)))
 
-  ;; Dedicated 6-parameter frameless Carlson RD duplication loop (inline threshold screen, zero fabs/fmax calls).
+  ;; Dedicated 6-parameter frameless Carlson RD duplication loop (portable fabs/fmax screen, single divsd in normal range).
   (def- rd-dup ((x f64) (y f64) (z f64) (fac f64) (sum f64) (left i64)) -> f64
     (let* ((a (f64* 0.2 (f64+ (f64+ (f64+ x y) z) (f64* 2.0 z))))
            (nx (f64- a x)) (ny (f64- a y)) (nz (f64- a z))
-           (c (f64* 0.0006 a)) (mc (f64- 0.0 c)))
-      (if (and (f64> a 1e-300)
-               (or (f64> nx c) (f64< nx mc) (f64> ny c) (f64< ny mc) (f64> nz c) (f64< nz mc)))
+           (mx (fmax (fabs nx) (fmax (fabs ny) (fabs nz)))))
+      (if (and (f64> a 1e-300) (f64> mx (f64* 0.0006 a)))
         (if (fx= left 0) (invalid)
           (let* ((sx (f64sqrt x)) (sy (f64sqrt y)) (sz (f64sqrt z))
                  (l (f64+ (f64* sx (f64+ sy sz)) (f64* sy sz))) (zl (f64+ z l))
@@ -185,8 +386,7 @@
               (f64* 0.25 fac) (f64+ sum inc) (fx- left 1))))
         (let ((dx (f64/ nx a)) (dy (f64/ ny a)) (dz (f64/ nz a)))
           (cond
-            ((and (f64< dx 0.0005) (f64> dx -0.0005) (f64< dy 0.0005) (f64> dy -0.0005)
-                  (f64< dz 0.0005) (f64> dz -0.0005))
+            ((f64< (fmax (fabs dx) (fmax (fabs dy) (fabs dz))) 0.0005)
              (rj-final dx dy dz dz a fac sum))
             ((fx= left 0) (invalid))
             (t (let* ((sx (f64sqrt x)) (sy (f64sqrt y)) (sz (f64sqrt z))
@@ -283,21 +483,17 @@
       ((or (f64< hi 1e-2) (f64> hi 1e2)) (scale2 1.0 (binary-exp hi)))
       (t 1.0)))
 
-  ;; Computes RF with degree -1/2 homogeneity, skipping scale-for on normal inputs in [0.01, 100].
+  ;; Computes RF with degree -1/2 homogeneity, skipping unit divisions and sqrt(1.0) when scale = 1.
   (def- rf ((x f64) (y f64) (z f64)) -> f64
-    (if (and (f64> x 0.01) (f64< x 100.0) (f64> y 0.01) (f64< y 100.0) (f64> z 0.01) (f64< z 100.0))
-      (rf-dup x y z 64)
-      (let ((s (scale-for (min-positive x (min-positive y z)) (fmax x (fmax y z)))))
-        (if (f64= s 1.0) (rf-dup x y z 64)
-          (f64/ (rf-dup (f64/ x s) (f64/ y s) (f64/ z s) 64) (f64sqrt s))))))
+    (let ((s (scale-for (min-positive x (min-positive y z)) (fmax x (fmax y z)))))
+      (if (f64= s 1.0) (rf-dup x y z 64)
+        (f64/ (rf-dup (f64/ x s) (f64/ y s) (f64/ z s) 64) (f64sqrt s)))))
 
   ;; Computes RD with degree -3/2 homogeneity using the frameless rd-dup kernel.
   (def- rd ((x f64) (y f64) (z f64)) -> f64
-    (if (and (f64> x 0.01) (f64< x 100.0) (f64> y 0.01) (f64< y 100.0) (f64> z 0.01) (f64< z 100.0))
-      (rd-dup x y z 1.0 0.0 576)
-      (let ((s (scale-for (min-positive x (min-positive y z)) (fmax x (fmax y z)))))
-        (if (f64= s 1.0) (rd-dup x y z 1.0 0.0 576)
-          (f64/ (f64/ (rd-dup (f64/ x s) (f64/ y s) (f64/ z s) 1.0 0.0 576) (f64sqrt s)) s)))))
+    (let ((s (scale-for (min-positive x (min-positive y z)) (fmax x (fmax y z)))))
+      (if (f64= s 1.0) (rd-dup x y z 1.0 0.0 576)
+        (f64/ (f64/ (rd-dup (f64/ x s) (f64/ y s) (f64/ z s) 1.0 0.0 576) (f64sqrt s)) s))))
 
   ;; Computes the exact low word of a rounded product (Dekker split).
   (def- product-tail ((a f64) (b f64) (p f64)) -> f64
@@ -389,31 +585,66 @@
             (let ((u (f64/ x s)) (v (f64/ y s)) (w (f64/ z s)) (q (f64/ p s)))
               (f64/ (f64/ (if (f64> q 0.0) (rj-dup u v w q 1.0 0.0 576) (rj-pv u v w q)) (f64sqrt s)) s)))))))
 
+  ;; Alien-native RF entrypoint bypassing scale-for when inputs are already in [0.01, 100] (0 pow2-exp calls on hot path).
+  (def- rf-fast ((x f64) (y f64) (z f64)) -> f64
+    (let ((hi (fmax-m x (fmax-m y z))))
+      (if (and (f64> hi 0.01) (f64< hi 100.0)
+               (or (f64= x 0.0) (f64> x 1e-100)) (or (f64= y 0.0) (f64> y 1e-100)) (or (f64= z 0.0) (f64> z 1e-100)))
+        (rf-dup-fast x y z 64)
+        (let ((s (scale-for (min-positive x (min-positive y z)) hi)))
+          (if (f64= s 1.0) (rf-dup-fast x y z 64)
+            (f64/ (rf-dup-fast (f64/ x s) (f64/ y s) (f64/ z s) 64) (f64sqrt s)))))))
+
+  ;; Alien-native RD entrypoint bypassing scale-for when inputs are already in [0.01, 100].
+  (def- rd-fast ((x f64) (y f64) (z f64)) -> f64
+    (let ((hi (fmax-m x (fmax-m y z))))
+      (if (and (f64> hi 0.01) (f64< hi 100.0)
+               (or (f64= x 0.0) (f64> x 1e-100)) (or (f64= y 0.0) (f64> y 1e-100)) (f64> z 1e-100))
+        (rd-dup-fast x y z 1.0 0.0 576)
+        (let ((s (scale-for (min-positive x (min-positive y z)) hi)))
+          (if (f64= s 1.0) (rd-dup-fast x y z 1.0 0.0 576)
+            (f64/ (f64/ (rd-dup-fast (f64/ x s) (f64/ y s) (f64/ z s) 1.0 0.0 576) (f64sqrt s)) s))))))
+
+  ;; Alien-native RJ entrypoint bypassing scale-for on normal positive inputs and using 7th-order rj-dup-fast.
+  (def- rj-fast ((x f64) (y f64) (z f64) (p f64)) -> f64
+    (let ((hi (fmax-m x (fmax-m y z))))
+      (if (f64< hi (f64* p 1e-34))
+        (f64/ (f64* 3.0 (rf-fast x y z)) p)
+        (let* ((ap (abs-m p)) (mhi (fmax-m ap hi)))
+          (if (and (f64> p 0.0) (f64> mhi 0.01) (f64< mhi 100.0) (f64> ap 1e-100)
+                   (or (f64= x 0.0) (f64> x 1e-100)) (or (f64= y 0.0) (f64> y 1e-100)) (or (f64= z 0.0) (f64> z 1e-100)))
+            (rj-dup-fast x y z p 1.0 0.0 576)
+            (let ((s (scale-for (min-positive ap (min-positive x (min-positive y z))) mhi)))
+              (if (f64= s 1.0)
+                (if (f64> p 0.0) (rj-dup-fast x y z p 1.0 0.0 576) (rj-pv x y z p))
+                (let ((u (f64/ x s)) (v (f64/ y s)) (w (f64/ z s)) (q (f64/ p s)))
+                  (f64/ (f64/ (if (f64> q 0.0) (rj-dup-fast u v w q 1.0 0.0 576) (rj-pv u v w q)) (f64sqrt s)) s)))))))))
+
   ;; Returns unboxed real RF (or NaN on domain/non-finite error) with zero heap allocation.
   (def specfn-carlson-rf-f64 ((x f64) (y f64) (z f64)) -> f64
-    (if (xyz? x y z) (let ((v (rf x y z))) (if (finite? v) v (invalid))) (invalid)))
+    (if (xyz? x y z) (let ((v (rf-fast x y z))) (if (finite? v) v (invalid))) (invalid)))
 
   ;; Returns unboxed real RD (or NaN on domain/non-finite error) with zero heap allocation.
   (def specfn-carlson-rd-f64 ((x f64) (y f64) (z f64)) -> f64
-    (if (and (xyz? x y z) (f64> z 0.0)) (let ((v (rd x y z))) (if (finite? v) v (invalid))) (invalid)))
+    (if (and (xyz? x y z) (f64> z 0.0)) (let ((v (rd-fast x y z))) (if (finite? v) v (invalid))) (invalid)))
 
   ;; Returns unboxed real RJ (or NaN on domain/non-finite error) with zero heap allocation.
   (def specfn-carlson-rj-f64 ((x f64) (y f64) (z f64) (p f64)) -> f64
     (if (and (xyz? x y z) (finite? p) (not (f64= p 0.0)))
-      (let ((v (rj x y z p))) (if (finite? v) v (invalid))) (invalid)))
+      (let ((v (rj-fast x y z p))) (if (finite? v) v (invalid))) (invalid)))
 
-  ;; Returns real RF; at most one input can be zero.
+  ;; Returns real RF; at most one input can be zero (shares rf-fast for bit-exact parity with specfn-carlson-rf-f64).
   (def specfn-carlson-rf ((x f64) (y f64) (z f64)) -> (r/Result f64 str)
-    (if (xyz? x y z) (finite-result (rf x y z)) (r/Err "RF: expected nonnegative arguments, at most one zero")))
+    (if (xyz? x y z) (finite-result (rf-fast x y z)) (r/Err "RF: expected nonnegative arguments, at most one zero")))
 
-  ;; Returns real RD; its third argument must be strictly positive.
+  ;; Returns real RD; its third argument must be strictly positive (shares rd-fast for bit-exact parity).
   (def specfn-carlson-rd ((x f64) (y f64) (z f64)) -> (r/Result f64 str)
-    (if (and (xyz? x y z) (f64> z 0.0)) (finite-result (rd x y z)) (r/Err "RD: invalid arguments")))
+    (if (and (xyz? x y z) (f64> z 0.0)) (finite-result (rd-fast x y z)) (r/Err "RD: invalid arguments")))
 
-  ;; Returns real RJ, using the Cauchy principal value for negative p.
+  ;; Returns real RJ, using the Cauchy principal value for negative p (shares rj-fast for bit-exact parity).
   (def specfn-carlson-rj ((x f64) (y f64) (z f64) (p f64)) -> (r/Result f64 str)
     (if (and (xyz? x y z) (finite? p) (not (f64= p 0.0)))
-      (finite-result (rj x y z p)) (r/Err "RJ: invalid arguments or pole")))
+      (finite-result (rj-fast x y z p)) (r/Err "RJ: invalid arguments or pole")))
 
   ;; Returns real RC, including the Cauchy principal value for negative y.
   (def specfn-carlson-rc ((x f64) (y f64)) -> (r/Result f64 str)
@@ -507,26 +738,70 @@
                               (cond ((fx= kind 0) (ellipk p)) ((fx= kind 1) (ellipe p)) (t (ellippi p h))))))))
       (if (f64< phi 0.0) (f64* -1.0 v) v)))
 
-  ;; Evaluates unboxed incomplete first-kind integral (or NaN on error) with zero heap allocation.
+  ;; Alien-native incomplete Legendre F/E using inline sc64 trig, 7th-order RF, and fused RF - w*RD for E (preserves -0.0).
+  (def- legendre-fast ((phi f64) (p f64) (kind i64)) -> f64
+    (if (f64= phi 0.0) phi
+      (let ((a (abs-m phi)))
+        (if (not (f64< a 1000.0))
+          (legendre-inc phi p 0.0 kind)
+          (let ((tab (sc64-tab)))
+            (with-sc64 tab a s0 c0
+              (let* ((near-axis (or (f64< (abs-m c0) 1e-6) (f64< (abs-m s0) 1e-6)))
+                     (s (if near-axis (m/sin a) s0)) (c (if near-axis (m/cos a) c0))
+                     (t0 (if (not (f64> a 1.5707963267948966)) 0.0 (floor-nonneg (f64+ 0.5 (f64* a 0.3183098861837907)))))
+                     (e0 (or (f64= t0 0.0) (f64= t0 (f64* 2.0 (floor-nonneg (f64* 0.5 t0))))))
+                     (sg0 (if e0 1.0 -1.0))
+                     (sr0 (f64* sg0 s)) (cr0 (f64* sg0 c))
+                     (flip (and (f64< cr0 0.0) (f64< t0 4503599627370496.0)))
+                     (turns (if flip (f64+ t0 (if (f64< sr0 0.0) -1.0 1.0)) t0))
+                     (sr (if flip (f64- 0.0 sr0) sr0))
+                     (cr (if flip (f64- 0.0 cr0) cr0))
+                     (local
+                       (cond
+                         ((and (fx= kind 1) (f64= p 1.0)) sr)
+                         ((and (f64= p 1.0) (not (f64= turns 0.0))) (invalid))
+                         (t (let* ((s2 (f64* sr sr)) (c2 (f64* cr cr))
+                                   (y (if (f64> p 0.0) (f64+ c2 (f64* (f64- 1.0 p) s2)) (f64- 1.0 (f64* p s2)))))
+                              (cond
+                                ((fx= kind 0) (f64* sr (rf-dup-fast c2 y 1.0 64)))
+                                ((and (f64< p 0.0) (f64> y 1e18))
+                                 (f64* sr (f64/ (f64* (abs-m sr) (f64sqrt (f64- 0.0 p))) (f64+ 1.0 (abs-m cr)))))
+                                ((and (f64> y 0.01) (f64< y 100.0))
+                                 (f64* sr (rf-minus-w-rd c2 y 1.0 (f64* (f64* 0.3333333333333333 p) s2) 1.0 0.0 576)))
+                                (t (f64* sr (f64- (rf-fast c2 y 1.0)
+                                                  (f64* (f64* (f64/ p 3.0) s2) (rd-fast c2 y 1.0))))))))))
+                     (v (if (f64= turns 0.0) local
+                          (f64+ local (f64* (f64* 2.0 turns)
+                                        (if (fx= kind 0) (rf-fast 0.0 (f64- 1.0 p) 1.0)
+                                          (cond
+                                            ((f64= p 1.0) 1.0)
+                                            ((f64< p -1e19) (f64sqrt (f64- 1.0 p)))
+                                            ((and (f64> p -99.0) (f64< p 0.99))
+                                             (rf-minus-w-rd 0.0 (f64- 1.0 p) 1.0 (f64* 0.3333333333333333 p) 1.0 0.0 576))
+                                            (t (f64- (rf-fast 0.0 (f64- 1.0 p) 1.0)
+                                                     (f64* (f64/ p 3.0) (rd-fast 0.0 (f64- 1.0 p) 1.0)))))))))))
+                (if (f64< phi 0.0) (f64- 0.0 v) v))))))))
+
+  ;; Evaluates unboxed incomplete first-kind integral (or NaN on error) using legendre-fast.
   (def specfn-ellipkinc-f64 ((phi f64) (p f64)) -> f64
     (if (and (finite? phi) (param? p))
-      (let ((v (if (f64= p 0.0) phi (legendre-inc phi p 0.0 0)))) (if (finite? v) v (invalid)))
+      (let ((v (if (f64= p 0.0) phi (legendre-fast phi p 0)))) (if (finite? v) v (invalid)))
       (invalid)))
 
-  ;; Evaluates unboxed incomplete second-kind integral (or NaN on error) with zero heap allocation.
+  ;; Evaluates unboxed incomplete second-kind integral (or NaN on error) using fused legendre-fast.
   (def specfn-ellipeinc-f64 ((phi f64) (p f64)) -> f64
     (if (and (finite? phi) (param? p))
-      (let ((v (if (f64= p 0.0) phi (legendre-inc phi p 0.0 1)))) (if (finite? v) v (invalid)))
+      (let ((v (if (f64= p 0.0) phi (legendre-fast phi p 1)))) (if (finite? v) v (invalid)))
       (invalid)))
 
-  ;; Evaluates the incomplete first-kind integral using a periodic reduction.
+  ;; Evaluates the incomplete first-kind integral sharing legendre-fast for bit-exact parity.
   (def specfn-ellipkinc ((phi f64) (p f64)) -> (r/Result f64 str)
-    (if (and (finite? phi) (param? p)) (finite-result (if (f64= p 0.0) phi (legendre-inc phi p 0.0 0)))
+    (if (and (finite? phi) (param? p)) (finite-result (if (f64= p 0.0) phi (legendre-fast phi p 0)))
       (r/Err "ellipkinc: invalid amplitude or parameter")))
 
-  ;; Evaluates the incomplete second-kind integral using a periodic reduction.
+  ;; Evaluates the incomplete second-kind integral sharing legendre-fast for bit-exact parity.
   (def specfn-ellipeinc ((phi f64) (p f64)) -> (r/Result f64 str)
-    (if (and (finite? phi) (param? p)) (finite-result (if (f64= p 0.0) phi (legendre-inc phi p 0.0 1)))
+    (if (and (finite? phi) (param? p)) (finite-result (if (f64= p 0.0) phi (legendre-fast phi p 1)))
       (r/Err "ellipeinc: invalid amplitude or parameter")))
 
   ;; Evaluates incomplete Pi(n; phi, m), taking a real principal value across simple poles.
@@ -596,63 +871,84 @@
       ((f64< (m/cos ph) 0.0) -1.0)
       (t 1.0)))
 
-  ;; Zero-boxing in-place Landen AGM unwind writing (sin(phi), cos(phi), phi) directly into out[0..2] (out at param 0, single 1/aa).
+  ;; Non-duplicating single Landen unwind step writing into a 4-lane out buffer (zero macro blowup, zero atan2-k).
+  (def- landen-unwind-1! ((out !f64-vec) (a f64) (b f64) (aa f64) (c f64)) -> !f64-vec
+    (let* ((s (f64-vec-ref out 0)) (co (f64-vec-ref out 1)) (phi (f64-vec-ref out 2))
+           (iaa (f64/ 1.0 aa)) (k (f64* c iaa)) (h (f64* (f64* a iaa) (f64* b iaa)))
+           (ks (f64* k s)) (kc (f64* k co)) (cv (f64sqrt (f64+ h (f64* kc kc))))
+           (aks (abs-m ks))
+           (da (cond
+                 ((f64< aks 1e-4) (f64+ ks (f64* (f64* ks (f64* ks ks)) 0.16666666666666666)))
+                 ((f64< aks 0.85) (fast-asin ks))
+                 (t (g/geo-atan2 ks cv))))
+           (ph (f64* 0.5 (f64+ phi da)))
+           (cos2 (f64- (f64* co cv) (f64* ks s)))
+           (sin2 (f64* s (if (f64< kc 0.0) (f64/ h (f64- cv kc)) (f64+ cv kc)))))
+      (if (f64< cos2 0.0)
+        (let ((sv (f64* (phase-sin-sign ph) (f64sqrt (f64* 0.5 (f64- 1.0 cos2))))))
+          (f64-vec-set (f64-vec-set (f64-vec-set out 0 sv) 1 (f64/ sin2 (f64* 2.0 sv))) 2 ph))
+        (let ((cv1 (f64* (phase-cos-sign ph) (f64sqrt (f64* 0.5 (f64+ 1.0 cos2))))))
+          (f64-vec-set (f64-vec-set (f64-vec-set out 0 (f64/ sin2 (f64* 2.0 cv1))) 1 cv1) 2 ph)))))
+
+  ;; Zero-boxing in-place Landen AGM unwind using call-free sc64 sincos + fast-asin (zero atan2-k/m/sin/m/cos calls).
   (def- jacobi-phase-into ((out !f64-vec) (u f64) (a f64) (b f64) (pow2 f64) (left i64)) -> !f64-vec
     (let* ((aa (f64* 0.5 (f64+ a b))) (c (f64* 0.5 (f64- a b))))
       (if (or (fx= left 0) (f64< (abs-m c) (f64* 1e-16 aa)))
         (let ((phi (f64* (f64* pow2 u) aa)))
-          (f64-vec-set (f64-vec-set (f64-vec-set out 0 (m/sin phi)) 1 (m/cos phi)) 2 phi))
-        (let* (((o1 !f64-vec) (jacobi-phase-into out u aa (f64sqrt (f64* a b)) (f64* 2.0 pow2) (fx- left 1)))
-               (s (f64-vec-ref o1 0)) (co (f64-vec-ref o1 1)) (phi (f64-vec-ref o1 2))
-               (iaa (f64/ 1.0 aa)) (k (f64* c iaa)) (h (f64* (f64* a iaa) (f64* b iaa)))
-               (ks (f64* k s)) (kc (f64* k co)) (cv (f64sqrt (f64+ h (f64* kc kc))))
-               (ph (f64* 0.5 (f64+ phi (atan2-fast ks cv))))
-               (cos2 (f64- (f64* co cv) (f64* ks s)))
-               (sin2 (f64* s (if (f64< kc 0.0) (f64/ h (f64- cv kc)) (f64+ cv kc)))))
-          (if (f64< cos2 0.0)
-            (let ((sv (f64* (phase-sin-sign ph) (f64sqrt (f64* 0.5 (f64- 1.0 cos2))))))
-              (f64-vec-set (f64-vec-set (f64-vec-set o1 0 sv) 1 (f64/ sin2 (f64* 2.0 sv))) 2 ph))
-            (let ((cv1 (f64* (phase-cos-sign ph) (f64sqrt (f64* 0.5 (f64+ 1.0 cos2))))))
-              (f64-vec-set (f64-vec-set (f64-vec-set o1 0 (f64/ sin2 (f64* 2.0 cv1))) 1 cv1) 2 ph)))))))
+          (if (f64< (abs-m phi) 1000.0)
+            (let ((tab (sc64-tab)))
+              (with-sc64 tab phi sv cv (f64-vec-set (f64-vec-set (f64-vec-set out 0 sv) 1 cv) 2 phi)))
+            (f64-vec-set (f64-vec-set (f64-vec-set out 0 (m/sin phi)) 1 (m/cos phi)) 2 phi)))
+        (let (((o1 !f64-vec) (jacobi-phase-into out u aa (f64sqrt (f64* a b)) (f64* 2.0 pow2) (fx- left 1))))
+          (landen-unwind-1! o1 a b aa c)))))
 
-  ;; Writes [sn, cn, dn, am] in place into a 4-lane buffer without boxing intermediate f64 values.
+  ;; Writes [sn, cn, dn, am] in place into a 4-lane buffer without boxing u or losing -0.0.
   (def- jacobi-kernel-into ((u f64) (p f64) (out !f64-vec)) -> !f64-vec
-    (cond
-      ((f64= p 0.0) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out 0 (m/sin u)) 1 (m/cos u)) 2 1.0) 3 u))
-      ((f64= p 1.0)
-       (let* ((e (m/exp (f64* -1.0 (fabs u)))) (d (f64/ (f64* 2.0 e) (f64+ 1.0 (f64* e e)))) (s (m/tanh u)))
-         (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out 0 s) 1 d) 2 d) 3 (g/geo-atan2 s d))))
-      (t (let* ((d0 (f64sqrt (f64- 1.0 p))) (neg (f64< p 0.0)) (b (if neg (f64/ 1.0 d0) d0))
-                (arg (if neg (f64* u d0) u))
-                ((o1 !f64-vec) (jacobi-phase-into out arg 1.0 b 1.0 32))
-                (s (f64-vec-ref o1 0)) (c (f64-vec-ref o1 1)) (phi (f64-vec-ref o1 2))
-                (sb (f64* b s)) (d (f64sqrt (f64+ (f64* c c) (f64* sb sb)))))
-           (if neg
-             (f64-vec-set
+    (let ((u0 (f64* 1.0 u)))
+      (cond
+        ((f64= u0 0.0) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out 0 u0) 1 1.0) 2 1.0) 3 u0))
+        ((f64= p 0.0)
+         (if (f64< (abs-m u0) 1000.0)
+           (let ((tab (sc64-tab)))
+             (with-sc64 tab u0 sv cv (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out 0 sv) 1 cv) 2 1.0) 3 u0)))
+           (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out 0 (m/sin u0)) 1 (m/cos u0)) 2 1.0) 3 u0)))
+        ((f64= p 1.0)
+         (let* ((e (m/exp (f64- 0.0 (abs-m u0)))) (d (f64/ (f64* 2.0 e) (f64+ 1.0 (f64* e e)))) (s (m/tanh u0)))
+           (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out 0 s) 1 d) 2 d) 3 (g/geo-atan2 s d))))
+        (t (let* ((d0 (f64sqrt (f64- 1.0 p))) (neg (f64< p 0.0)) (b (if neg (f64/ 1.0 d0) d0))
+                  (arg (if neg (f64* u0 d0) u0))
+                  ((o1 !f64-vec) (jacobi-phase-into out arg 1.0 b 1.0 32))
+                  (s (f64-vec-ref o1 0)) (c (f64-vec-ref o1 1)) (phi (f64-vec-ref o1 2))
+                  (sb (f64* b s)) (d (f64sqrt (f64+ (f64* c c) (f64* sb sb)))))
+             (if neg
                (f64-vec-set
-                 (f64-vec-set (f64-vec-set o1 0 (f64/ sb d)) 1 (f64/ c d)) 2 (f64/ 1.0 d))
-               3 (f64+ phi (g/geo-atan2 (f64* (f64- b 1.0) (f64* s c)) (f64+ (f64* c c) (f64* b (f64* s s))))))
-             (f64-vec-set (f64-vec-set o1 2 d) 3 phi))))))
+                 (f64-vec-set
+                   (f64-vec-set (f64-vec-set o1 0 (f64/ sb d)) 1 (f64/ c d)) 2 (f64/ 1.0 d))
+                 3 (f64+ phi (g/geo-atan2 (f64* (f64- b 1.0) (f64* s c)) (f64+ (f64* c c) (f64* b (f64* s s))))))
+               (f64-vec-set (f64-vec-set o1 2 d) 3 phi)))))))
 
   ;; Writes NaN into lanes i..end-1 of out so error returns never leave stale values behind.
   (def- nan-fill ((out !f64-vec) (i i64) (end i64) (nan f64)) -> !f64-vec
     (if (fx>= i end) out (nan-fill (f64-vec-set out i nan) (fx+ i 1) end nan)))
 
-  ;; Writes [sn, cn, dn, phi] into caller-owned out[0..3] (len >= 4) with zero heap allocations; fills out with NaN on error.
+  ;; Writes [sn, cn, dn, phi] into caller-owned out[0..3] (len >= 4) with zero heap allocations and no hot-path 0/0 div.
   (def specfn-ellipj-into ((u f64) (p f64) (out !f64-vec)) -> !f64-vec
-    (let ((n (f64-vec-len out)) (nan (invalid)))
+    (let ((n (f64-vec-len out)))
       (if (not (and (fx>= n 4) (finite? u) (param? p)))
-        (nan-fill out 0 (if (fx< n 4) n 4) nan)
+        (nan-fill out 0 (if (fx< n 4) n 4) (invalid))
         (let* (((o1 !f64-vec) (jacobi-kernel-into u p out))
                (ok (and (finite? (f64-vec-ref o1 0)) (finite? (f64-vec-ref o1 1))
                         (finite? (f64-vec-ref o1 2)) (finite? (f64-vec-ref o1 3)))))
           (if ok o1
-            (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set o1 0 nan) 1 nan) 2 nan) 3 nan))))))
+            (let ((nan (invalid)))
+              (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set o1 0 nan) 1 nan) 2 nan) 3 nan)))))))
 
-  ;; Evaluates Jacobi functions and their continuous amplitude, including negative parameters.
+  ;; Evaluates Jacobi functions sharing jacobi-kernel-into for bit-exact parity with specfn-ellipj-into.
   (def specfn-ellipj ((u f64) (p f64)) -> (r/Result f64-vec str)
-    (if (not (and (finite? u) (param? p))) (r/Err "ellipj: invalid argument or parameter")
+    (if (and (finite? u) (param? p))
       (let ((out (jacobi-kernel-into u p (f64-vec-make 4 0.0))))
         (if (and (finite? (f64-vec-ref out 0)) (finite? (f64-vec-ref out 1))
                  (finite? (f64-vec-ref out 2)) (finite? (f64-vec-ref out 3)))
-          (r/Ok out) (r/Err "ellipj: unrepresentable phase"))))))
+          (r/Ok out)
+          (r/Err "ellipj: unrepresentable phase")))
+      (r/Err "ellipj: invalid argument or parameter"))))

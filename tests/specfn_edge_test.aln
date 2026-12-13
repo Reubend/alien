@@ -170,12 +170,86 @@
          (check-jy-bitwise-one -13.25 1346.91)
          (check-jy-bitwise-one 15.3 12.5))))
 
+;; Checks |a - b| <= tol for special-function regime-boundary accuracy regressions.
+(def- close-err? ((a f64) (b f64) (tol f64)) -> bool
+  (let ((d (f64- a b))) (and (f64= (f64- d d) 0.0) (f64< (if (f64< d 0.0) (f64- 0.0 d) d) tol))))
+
+;; Verifies Bessel Wronskian, elliptic identities, Lambert W residual, and Hurwitz zeta shift across regime boundaries.
+(def- check-regime-boundaries () -> bool
+  (let* ((b1 (b/specfn-jy-into 3.25 39.99 (f64-vec-make 2 0.0)))
+         (b2 (b/specfn-jy-into 4.25 39.99 (f64-vec-make 2 0.0)))
+         (w39 (f64- (f64* (f64-vec-ref b1 0) (f64-vec-ref b2 1)) (f64* (f64-vec-ref b2 0) (f64-vec-ref b1 1))))
+         (b3 (b/specfn-jy-into 3.25 70.01 (f64-vec-make 2 0.0)))
+         (b4 (b/specfn-jy-into 4.25 70.01 (f64-vec-make 2 0.0)))
+         (w70 (f64- (f64* (f64-vec-ref b3 0) (f64-vec-ref b4 1)) (f64* (f64-vec-ref b4 0) (f64-vec-ref b3 1))))
+         (k39 (b/specfn-kv-f64 5.5 39.99)) (k40 (b/specfn-kv-f64 5.5 40.01))
+         (k70 (b/specfn-kv-f64 5.5 70.01))
+         ;; Fused E(phi, m) == sin(phi)*(RF - (m/3)*sin^2*RD) and Jacobi sn^2+cn^2=1, dn^2+m*sn^2=1.
+         (e1 (e/specfn-ellipeinc-f64 1.1 0.73))
+         (s1 (f64-vec-ref (e/specfn-ellipj-into 1.1 0.0 (f64-vec-make 4 0.0)) 0))
+         (c1 (f64-vec-ref (e/specfn-ellipj-into 1.1 0.0 (f64-vec-make 4 0.0)) 1))
+         (y1 (f64- 1.0 (f64* 0.73 (f64* s1 s1))))
+         (e1-ref (f64* s1 (f64- (e/specfn-carlson-rf-f64 (f64* c1 c1) y1 1.0)
+                                (f64* (f64* (f64/ 0.73 3.0) (f64* s1 s1)) (e/specfn-carlson-rd-f64 (f64* c1 c1) y1 1.0)))))
+         (ej (e/specfn-ellipj-into 2.35 0.97 (f64-vec-make 4 0.0)))
+         (sn (f64-vec-ref ej 0)) (cn (f64-vec-ref ej 1)) (dn (f64-vec-ref ej 2))
+         (ejn (e/specfn-ellipj-into 1.7 -2.5 (f64-vec-make 4 0.0)))
+         (snn (f64-vec-ref ejn 0)) (cnn (f64-vec-ref ejn 1)) (dnn (f64-vec-ref ejn 2))
+         ;; Lambert W0/W-1 across Pade/Corless seed boundaries (-0.22, -0.05, 0.5, 2.0) and Hurwitz zeta shift.
+         (w0a (o/specfn-lambert-w0-f64 -0.22)) (w0b (o/specfn-lambert-w0-f64 -0.05))
+         (w0c (o/specfn-lambert-w0-f64 0.5)) (w0d (o/specfn-lambert-w0-f64 2.5))
+         (wm1a (o/specfn-lambert-wm1-f64 -0.22)) (wm1b (o/specfn-lambert-wm1-f64 -0.001))
+         (za (o/specfn-zeta-f64 3.5 0.5)) (zb (o/specfn-zeta-f64 3.5 1.5))
+         (zc (o/specfn-zeta-f64 2.5 8.0)) (zd (o/specfn-zeta-f64 2.5 9.0))
+         ;; Adversarial audit regressions: high-s zeta, near-1 ellipj amplitude, near-branch W0, and signed -0.0 preservation.
+         (z5k (o/specfn-zeta-f64 5000.0 1.01))
+         (z50k (o/specfn-zeta-f64 50000.0 1.01))
+         (ej1 (e/specfn-ellipj-into 10.0 0.9999999999999999 (f64-vec-make 4 0.0)))
+         (w0bp (o/specfn-lambert-w0-f64 -0.36534207428656856))
+         (nz-k (e/specfn-ellipkinc-f64 -0.0 0.5))
+         (nz-e (e/specfn-ellipeinc-f64 -0.0 0.5))
+         (nz-j (e/specfn-ellipj-into -0.0 0.5 (f64-vec-make 4 0.0)))
+         (nz-bits (f64->bits -0.0)))
+    (and (close-err? w39 (f64/ -0.6366197723675814 39.99) 1.0e-14)
+         (close-err? w70 (f64/ -0.6366197723675814 70.01) 1.0e-14)
+         (f64> k39 k40) (f64> k40 k70) (f64> k70 0.0)
+         (close-err? e1 e1-ref 1.0e-14)
+         (close-err? (f64+ (f64* sn sn) (f64* cn cn)) 1.0 1.0e-14)
+         (close-err? (f64+ (f64* dn dn) (f64* 0.97 (f64* sn sn))) 1.0 1.0e-14)
+         (close-err? (f64+ (f64* snn snn) (f64* cnn cnn)) 1.0 1.0e-14)
+         (close-err? (f64- (f64* dnn dnn) (f64* 2.5 (f64* snn snn))) 1.0 1.0e-14)
+         (close-err? w0a -0.2956924930138397 1.0e-14)
+         (close-err? w0b -0.05270598355154635 1.0e-14)
+         (close-err? w0c 0.35173371124919584 1.0e-14)
+         (close-err? w0d 0.9585863567287028 1.0e-14)
+         (close-err? wm1a -2.382117552812042 1.0e-14)
+         (close-err? wm1b -9.11800647040274 1.0e-13)
+         (close-err? w0bp -0.8869146505100869 1.0e-15)
+         (close-err? (f64-vec-ref ej1 3) 1.5707055269357397 1.0e-14)
+         (close-err? (f64/ z5k 2.4724703190860643e-22) 1.0 1.0e-14)
+         (close-err? (f64/ z50k 8.537109814486344e-217) 1.0 1.0e-14)
+         (u64= (f64->bits nz-k) nz-bits)
+         (u64= (f64->bits nz-e) nz-bits)
+         (u64= (f64->bits (f64-vec-ref nz-j 0)) nz-bits)
+         (u64= (f64->bits (f64-vec-ref nz-j 3)) nz-bits)
+         ;; Hurwitz shift identity: zeta(s, a) - zeta(s, a+1) = a^(-s) (at a=0.5, s=3.5: 0.5^(-3.5) = 8*sqrt(2)).
+         (close-err? (f64- za zb) (f64* 8.0 (f64sqrt 2.0)) 1.0e-12)
+         ;; At a=8.0, s=2.5: 8^(-2.5) = 1 / (64*sqrt(8)).
+         (close-err? (f64- zc zd) (f64/ 1.0 (f64* 64.0 (f64sqrt 8.0))) 1.0e-14))))
+
+;; Pins the tiny-x recurrence overflow guard: an unchecked 2-step update overflowed to Inf and the rescale arm spun forever.
+(def- check-overflow-recurrence () -> bool
+  (let ((jy (b/specfn-jy-into 5.0 1.0e-120 (f64-vec-make 2 0.0))) (kf (b/specfn-kv-f64 2.5 1.0e-140)))
+    (and (not (f64= (f64-vec-ref jy 0) (f64-vec-ref jy 0))) (not (f64= kf kf))
+         (r/err-p (b/specfn-kv 100.0 1.0e-90)) (r/err-p (b/specfn-kve 5.5 1.0e-150))
+         (r/err-p (b/specfn-jy -3.5 1.0e-140)) (r/ok-p (b/specfn-kv 2.0 1.0e-150)))))
+
 ;; Deliberately keeps the allocations tiny, checking the guarded caps separately from allocation.
 (def main () -> str
   (let* ((v (f64-vec-make 5 0.5)) (lim (match (b/specfn-limits 8) ((r/Ok p) p) ((r/Err msg) (error msg))))
          (tiny (match (b/specfn-limits 4) ((r/Ok p) p) ((r/Err msg) (error msg))))
          (count (trials 0 32761 v lim tiny)))
-    (if (and (fx= count 57600) (check-unboxed 0 9137) (check-rj-extreme)
+    (if (and (fx= count 57600) (check-unboxed 0 9137) (check-rj-extreme) (check-regime-boundaries) (check-overflow-recurrence)
              (r/ok-p (b/specfn-limits 33554432)) (r/err-p (b/specfn-limits 0)))
       "SPECFN_EDGE_OK trials=57600 ok=7200 err=50400 raises=0"
       (error "special-function policy endpoints"))))

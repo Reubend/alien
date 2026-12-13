@@ -143,6 +143,65 @@
                      (t (bad-shape? j (wide (fxshr s 14)) f)))))
       (if ok (trials (fx+ i 1) s f) (cat "GNSS_EDGE_FAIL case=" (str j) " index=" (str i))))))
 
+;; Verifies Kepler regime boundaries (e=0, 0.049, 0.051, 0.25) and ESKF 9-state small/large rotation steps stay finite & consistent.
+(def- fast-path-regressions? ((c ep/GnssClock) (f ins/GnssEskf) (fix f64-vec) (l ep/GnssLimits)) -> bool
+  (let* ((e0 (match (ep/gnss-orbit 5150.0 0.0 0.0 0.1 0.0 0.0 1.0 -8.0e-9 0.9 0.0 0.0 0.0 0.0 0.0 0.0 0.0)
+               ((r/Ok o) (r/ok-p (ep/gnss-sat-ecef o c 1234.5))) ((r/Err _) nil)))
+         (e1 (match (ep/gnss-orbit 5150.0 0.049 0.0 0.1 0.0 0.0 1.0 -8.0e-9 0.9 0.0 0.0 0.0 0.0 0.0 0.0 0.0)
+               ((r/Ok o) (ep/gnss-sat-ecef o c 1234.5)) ((r/Err _) (r/Err "bad"))))
+         (e2 (match (ep/gnss-orbit 5150.0 0.051 0.0 0.1 0.0 0.0 1.0 -8.0e-9 0.9 0.0 0.0 0.0 0.0 0.0 0.0 0.0)
+               ((r/Ok o) (ep/gnss-sat-ecef o c 1234.5)) ((r/Err _) (r/Err "bad"))))
+         (e3 (match (ep/gnss-orbit 5150.0 0.25 0.0 0.1 0.0 0.0 1.0 -8.0e-9 0.9 0.0 0.0 0.0 0.0 0.0 0.0 0.0)
+               ((r/Ok o) (r/ok-p (ep/gnss-sat-ecef o c 1234.5))) ((r/Err _) nil)))
+         (cont-ok (match e1
+                    ((r/Err _) nil)
+                    ((r/Ok p1)
+                     (match e2
+                       ((r/Err _) nil)
+                       ((r/Ok p2)
+                        (let ((dx (f64- (f64-vec-ref p1 0) (f64-vec-ref p2 0))))
+                          (and (f64= (f64- dx dx) 0.0) (f64< (if (f64< dx 0.0) (f64- 0.0 dx) dx) 1.0e6))))))))
+         ;; Exercise forged GnssOrbit vectors (must return Err with 0 raises) and Kepler e=0.049999999 Halley accuracy (< 1e-15).
+         (forged1 (r/err-p (ep/gnss-sat-ecef (car (parse-lisp "#(__struct_gnss_ephem/gnssorbit 1.0 2.0 3.0)")) c 10.0)))
+         (forged2 (match (ep/gnss-orbit 5150.0 0.015 0.0 0.1 0.0 0.0 1.0 -8.0e-9 0.9 0.0 0.0 0.0 0.0 0.0 0.0 0.0)
+                    ((r/Err _) nil)
+                    ((r/Ok o)
+                     (and (r/err-p (ep/gnss-sat-ecef (vec '__struct_gnss_ephem/gnssorbit (at o 2) (at o 1) (at o 3)) c 10.0))
+                          (r/err-p (ep/gnss-sat-ecef
+                            (vec '__struct_gnss_ephem/gnssorbit
+                                 (car (parse-lisp "#(__struct_gnss_ephem/orbita 1.0 2.0 3.0 4.0 5.0 6.0)"))
+                                 (at o 2) (at o 3))
+                            c 10.0))))))
+         (kep-ok (match (ep/gnss-kepler 0.049999999 -1.7876845371430774)
+                   ((r/Err _) nil)
+                   ((r/Ok ev)
+                    (let ((d (f64- ev -1.8359373144439048)))
+                      (f64< (if (f64< d 0.0) (f64- 0.0 d) d) 1.0e-15)))))
+         ;; Exercise both t2 < 1e-4 fast path and t2 >= 1e-4 mechanize9-sc-slow! rotation branch.
+         (q (fv 0.01 1.0e-4 0.0 0.0))
+         (small-rot (r/ok-p (ins/gnss-eskf-step f (fv 0.0 0.0 -9.7803253359 0.02 -0.01 0.03) 0.01 0.0 0.0 q fix l)))
+         (large-rot (r/ok-p (ins/gnss-eskf-step f (fv 0.0 0.0 -9.7803253359 0.5 -0.4 0.3) 0.1 0.0 0.0 q fix l))))
+    (and e0 e3 cont-ok forged1 forged2 kep-ok small-rot large-rot (r/ok-p (ep/gnss-limits 64 1024)))))
+
+;; Launders a value through the reader's untyped vector slot so gradual callers can reach the runtime put.
+(def- (launder a b) ((x a)) -> b (let ((i 1)) (at (vec 0 x) i)))
+
+;; Functionally replaces raw-f64 struct slot k, exactly as an untyped caller can at run time.
+(def- (forge a b) ((x a) (k i64) (v f64)) -> b (launder (put (launder x) k v)))
+
+;; Pins use-time validation of put-forged shards/clocks and the 9-state nominal fallback on the 20-lane track scratch.
+(def- review-regressions? ((o ep/GnssOrbit) (c ep/GnssClock) (l ep/GnssLimits)) -> bool
+  (let* ((bad-e (vec '__struct_gnss_ephem/gnssorbit (forge (at o 1) 2 5.0) (at o 2) (at o 3)))
+         (bad-inc (vec '__struct_gnss_ephem/gnssorbit (at o 1) (forge (at o 2) 3 1.0e30) (at o 3)))
+         (bad-clock (forge c 2 1.0e30))
+         (s (f64-vec-set (f64-vec-set (f64-vec-make 16 0.0) 0 1.0e6) 6 1.0))
+         (q (fv 1.0e-6 1.0e-8 0.0 0.0)) (imu (fv 0.01 0.0 0.0 -9.7803253359 0.0 0.0 0.0)))
+    (and (r/err-p (ep/gnss-sat-ecef bad-e c 10.0)) (r/err-p (ep/gnss-sat-ecef bad-inc c 10.0))
+         (r/err-p (ep/gnss-sat-ecef o bad-clock 10.0)) (r/ok-p (ep/gnss-sat-ecef o c 10.0))
+         (match (ins/gnss-eskf-init 9 s (identity-matrix 9 0 (f64-vec-make 81 0.0)) l)
+           ((r/Err _) nil)
+           ((r/Ok f) (r/ok-p (ins/gnss-eskf-track f imu 0.0 0.0 q nil l)))))))
+
 ;; Builds a known-good 9-state filter and passes it into the boundary campaign.
 (def- ins-fixture ((o ep/GnssOrbit) (c ep/GnssClock)) -> str
   (let* ((l (ep/gnss-default-limits)) (s (f64-vec-set (f64-vec-make 16 0.0) 6 1.0))
@@ -151,7 +210,10 @@
            (f64-vec-make 42 0.0) 6 1.0) 13 1.0) 20 1.0) 27 1.0) 34 1.0) 41 1.0)))
     (match (ins/gnss-eskf-init 9 s p0 l)
       ((r/Err why) why)
-      ((r/Ok f) (trials 0 991 (make-fixture o c l f s p0 (fv 0.0 0.0 -9.7803253359 7.292115e-5 0.0 0.0) fix))))))
+      ((r/Ok f)
+       (if (and (fast-path-regressions? c f fix l) (review-regressions? o c l))
+         (trials 0 991 (make-fixture o c l f s p0 (fv 0.0 0.0 -9.7803253359 7.292115e-5 0.0 0.0) fix))
+         "GNSS_EDGE_FAIL fast-path regressions")))))
 
 ;; Keeps valid raw broadcast records available to distinguish record-kind failures.
 (def main () -> str

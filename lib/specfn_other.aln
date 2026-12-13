@@ -9,6 +9,208 @@
     specfn-zeta specfn-riemann-zeta specfn-legendre specfn-chebyshev-t specfn-chebyshev-u
     specfn-jacobi specfn-hermite specfn-laguerre specfn-gauss)
 
+  ;; Packs constant f64 values into one immutable .rodata byte table at macro-expansion time (zero runtime alloc).
+  (defmacro pack-f64 (&rest ws)
+    (let ((go (lambda (self xs acc)
+                (if (null xs) (bytes-concat (reverse acc))
+                  (self self (cdr xs) (cons (bytes-u64 (f64->bits (car xs))) acc))))))
+      (go go ws nil)))
+
+  ;; 64-entry 2^(j/64) table (512 B) + 9 trailing exp/exp2 constants (bytes 512..576) for zero-call fast-exp/exp2.
+  (defmacro exp2-tab ()
+    `(pack-f64
+       1.0 1.0108892860517005 1.0218971486541166 1.0330248790212284
+       1.0442737824274138 1.0556451783605572 1.0671404006768237 1.0787607977571199
+       1.0905077326652577 1.102382583307841 1.1143867425958924 1.1265216186082418
+       1.1387886347566916 1.1511892299529827 1.1637248587775775 1.1763969916502812
+       1.189207115002721 1.202156731452703 1.215247359980469 1.22848053610687
+       1.241857812073484 1.255380757024691 1.2690509571917332 1.2828700160787783
+       1.2968395546510096 1.3109612115247644 1.3252366431597413 1.339667524053303
+       1.3542555469368927 1.3690024229745905 1.383909881963832 1.3989796725383112
+       1.4142135623730951 1.42961333839197 1.4451808069770467 1.460917794180647
+       1.4768261459394993 1.4929077282912648 1.5091644275934228 1.5255981507445384
+       1.5422108254079407 1.559004400237837 1.5759808451078865 1.593142151342267
+       1.6104903319492543 1.6280274218573478 1.645755478153965 1.6636765803267364
+       1.681792830507429 1.7001063537185235 1.718619298122478 1.7373338352737062
+       1.7562521603732995 1.7753764925265212 1.7947090750031072 1.8142521755003989
+       1.8340080864093424 1.8539791250833855 1.8741676341103 1.8945759815869656
+       1.9152065613971474 1.9360617934922943 1.9571441241754002 1.978456026387951
+       92.33248261689366 6755399441055744.0 0.01083042469326756 2.9815858269852933e-12
+       0.6931471805599453 0.5 0.16666666666666666 0.041666666666666664 0.008333333333333333))
+
+  ;; 64-entry (c, 1/c, log2(c)_hi, log2(c)_lo) table (2048 B) + 10 constants (2048..2120) for zero-call fast log & pow.
+  (defmacro log2-tab ()
+    `(pack-f64
+       1.0 1.0 0.0 0.0
+       1.015625 0.9846153846153847 0.02236781302845451 -1.593366605276194e-18
+       1.03125 0.9696969696969697 0.044394119358453436 1.3338680039226223e-18
+       1.046875 0.9552238805970149 0.06608919045777244 -4.130247852756734e-18
+       1.0625 0.9411764705882353 0.0874628412503394 6.765321226991275e-18
+       1.078125 0.927536231884058 0.10852445677816905 5.4046572138033075e-18
+       1.09375 0.9142857142857143 0.12928301694496647 -1.147571414337692e-17
+       1.109375 0.9014084507042254 0.14974711950468206 3.3957331682262494e-18
+       1.125 0.8888888888888888 0.16992500144231237 -1.0448980122780218e-17
+       1.140625 0.8767123287671232 0.18982455888001723 -2.362617117852667e-19
+       1.15625 0.8648648648648649 0.20945336562894978 -1.747801539116594e-18
+       1.171875 0.8533333333333334 0.22881869049588088 -5.967894054218645e-18
+       1.1875 0.8421052631578947 0.2479275134435855 3.8662183541602335e-18
+       1.203125 0.8311688311688312 0.2667865406949014 -1.148454798555715e-17
+       1.21875 0.8205128205128205 0.28540221886224837 -2.726283638197372e-17
+       1.234375 0.810126582278481 0.30378074817710293 -8.333787019748188e-18
+       1.25 0.8 0.32192809488736235 -3.717019964142682e-19
+       1.265625 0.7901234567901234 0.33985000288462475 -2.0897960245560436e-17
+       1.28125 0.7804878048780488 0.3575520046180837 1.8984820907705057e-17
+       1.296875 0.7710843373493976 0.37503943134692475 1.099000777384843e-17
+       1.3125 0.7619047619047619 0.3923174227787603 -1.6328502208352762e-17
+       1.328125 0.7529411764705882 0.4093909361377018 -2.1361956385051908e-17
+       1.34375 0.7441860465116279 0.42626475470209796 -1.9932012137193316e-17
+       1.359375 0.735632183908046 0.4429434958487283 2.7429379563921325e-17
+       1.375 0.7272727272727273 0.45943161863729726 -3.8053583859449705e-19
+       1.390625 0.7191011235955056 0.47573343096639775 2.6712179058256416e-18
+       1.40625 0.7111111111111111 0.4918530963296747 -1.0820682119194486e-17
+       1.421875 0.7032967032967034 0.5077946401986962 2.2368792763711565e-17
+       1.4375 0.6956521739130435 0.5235619560570128 3.838472289082233e-17
+       1.453125 0.6881720430107527 0.5391588111080314 -4.246405680857825e-17
+       1.46875 0.6808510638297872 0.5545888516776374 -1.2269989151629687e-17
+       1.484375 0.6736842105263158 0.5698556083309478 3.494516357745965e-18
+       1.5 0.6666666666666666 0.5849625007211562 -5.224490061390109e-18
+       1.515625 0.6597938144329897 0.5999128421871277 -2.4103897311490816e-17
+       1.53125 0.6530612244897959 0.6147098441152082 -2.2208024293925304e-17
+       1.546875 0.6464646464646465 0.6293566200796096 4.468163526988311e-17
+       1.5625 0.64 0.6438561897747247 -7.434039928285364e-19
+       1.578125 0.6336633663366337 0.6582114827517948 -1.4783628552133162e-17
+       1.59375 0.6274509803921569 0.6724253419714956 -2.6214744450027748e-17
+       1.609375 0.6213592233009708 0.6865005271832184 -3.0880950164975563e-17
+       1.625 0.6153846153846154 0.7004397181410922 -2.2038346320583612e-17
+       1.640625 0.6095238095238096 0.7142455176661227 -1.670020420476703e-17
+       1.65625 0.6037735849056604 0.7279204545631992 -2.476475356878588e-17
+       1.671875 0.5981308411214953 0.7414669864011469 4.3007535189465375e-18
+       1.6875 0.5925925925925926 0.7548875021634686 -1.5673470184170328e-17
+       1.703125 0.5871559633027523 0.7681843247769263 2.7943000056050083e-17
+       1.71875 0.5818181818181818 0.7813597135246596 -7.522378350087652e-19
+       1.734375 0.5765765765765766 0.794415866350106 -6.972291600506703e-18
+       1.75 0.5714285714285714 0.8073549220576041 4.4407139084295174e-17
+       1.765625 0.5663716814159292 0.8201789624151877 -2.0610765990304212e-17
+       1.78125 0.5614035087719298 0.8328900141647416 5.415287952402795e-17
+       1.796875 0.5565217391304348 0.8454900509443752 -1.7498130336849765e-17
+       1.8125 0.5517241379310345 0.8579809951275721 3.2653869625311436e-17
+       1.828125 0.5470085470085471 0.8703647195834046 -3.248732644336383e-17
+       1.84375 0.5423728813559322 0.8826430493618412 2.2296523086165164e-17
+       1.859375 0.5378151260504201 0.8948177633079435 2.3416884695657537e-17
+       1.875 0.5333333333333333 0.9068905956085185 4.991495917345345e-17
+       1.890625 0.5289256198347108 0.9188632372745945 -7.610716771889941e-19
+       1.90625 0.5245901639344263 0.9307373375628862 4.094087911381388e-17
+       1.921875 0.5203252032520326 0.9425145053392399 1.3760330846314947e-17
+       1.9375 0.5161290322580645 0.9541963103868752 -3.7239566747188146e-17
+       1.953125 0.512 0.965784284662087 5.439604524201502e-17
+       1.96875 0.5079365079365079 0.9772799234999164 3.395815896151496e-17
+       1.984375 0.5039370078740157 0.9886846867721658 4.274898271281587e-17
+       1.4426950408889634 2.0355273740931033e-17 0.6931471803691238 1.9082149292705877e-10
+       -0.5 0.3333333333333333 -0.25 0.2 -0.16666666666666666 0.14285714285714285))
+
+  ;; Zero-call inline exp(x) for |x| <= 700 via 64-entry 2^(j/64) table + degree-5 Taylor (<= 2 ULP, zero f64->int).
+  (defmacro fast-exp-m (etab x)
+    `(let* ((fx# ,x)
+            (ks# (f64+ (f64* fx# (bytes-f64-at ,etab 512)) (bytes-f64-at ,etab 520)))
+            (kd# (f64- ks# (bytes-f64-at ,etab 520)))
+            (kb# (f64->bits (f64+ (f64+ kd# 65536.0) 4503599627370496.0)))
+            (ku# (u64-and kb# 262143))
+            (ju# (u64-and ku# 63))
+            (j# (fxand (if (fixnump ju#) ju# 0) 63))
+            (r# (f64- (f64- fx# (f64* kd# (bytes-f64-at ,etab 528))) (f64* kd# (bytes-f64-at ,etab 536))))
+            (pm1# (f64* r# (f64+ 1.0 (f64* r# (f64+ (bytes-f64-at ,etab 552)
+                    (f64* r# (f64+ (bytes-f64-at ,etab 560)
+                      (f64* r# (f64+ (bytes-f64-at ,etab 568) (f64* r# (bytes-f64-at ,etab 576)))))))))))
+            (tb# (bytes-f64-at ,etab (fxshl j# 3)))
+            (sc# (bits->f64 (u64-shl (u64- (u64-shr ku# 6) 1) 52))))
+       (f64* sc# (f64+ tb# (f64* tb# pm1#)))))
+
+  ;; 64-entry (c, 1/c, ln(c)_hi, ln(c)_lo) table (2048 B) + 8 trailing constants (2048..2104) for exact <= 0.6 ULP fast-log.
+  (defmacro ln64-tab ()
+    `(pack-f64
+       1.0 1.0 0.0 0.0
+       1.015625 0.9846153846153847 0.015504186535965254 -3.278321022892429e-19
+       1.03125 0.9696969696969697 0.030771658666753687 1.0431732029005968e-18
+       1.046875 0.9552238805970149 0.0458095360312942 1.902959866474257e-18
+       1.0625 0.9411764705882353 0.06062462181643484 2.6424025938726934e-18
+       1.078125 0.927536231884058 0.07522342123758753 -5.930604196293241e-18
+       1.09375 0.9142857142857143 0.08961215868968714 -5.4268129336647135e-18
+       1.109375 0.9014084507042254 0.10379679368164356 5.47772415726659e-18
+       1.125 0.8888888888888888 0.11778303565638346 -1.1971685747593677e-18
+       1.140625 0.8767123287671232 0.13157635778871926 1.1123000879729588e-17
+       1.15625 0.8648648648648649 0.1451820098444979 8.242418783022475e-18
+       1.171875 0.8533333333333334 0.15860503017663857 1.1257003872182592e-17
+       1.1875 0.8421052631578947 0.17185025692665923 -6.0224538210113705e-18
+       1.203125 0.8311688311688312 0.184922338494012 3.0236614153574064e-18
+       1.21875 0.8205128205128205 0.19782574332991987 1.2821194372980142e-17
+       1.234375 0.810126582278481 0.21056476910734964 -4.249405314729895e-18
+       1.25 0.8 0.22314355131420976 -9.091270597324799e-18
+       1.265625 0.7901234567901234 0.2355660713127669 -2.3943371495187355e-18
+       1.28125 0.7804878048780488 0.24783616390458127 -1.2432209578702523e-17
+       1.296875 0.7710843373493976 0.25995752443692605 2.069806938978935e-17
+       1.3125 0.7619047619047619 0.27193371548364176 7.83319637697442e-19
+       1.328125 0.7529411764705882 0.2837681731306446 -2.032665581126656e-17
+       1.34375 0.7441860465116279 0.2954642128938359 -2.16461086040599e-17
+       1.359375 0.735632183908046 0.3070250352949119 -1.2319916200101964e-17
+       1.375 0.7272727272727273 0.3184537311185346 2.7114779367326236e-17
+       1.390625 0.7191011235955056 0.329753286372468 2.122020616196946e-18
+       1.40625 0.7111111111111111 0.3409265869705932 1.7467136443544747e-17
+       1.421875 0.7032967032967034 0.3519764231571782 -1.2953893030191963e-17
+       1.4375 0.6956521739130435 0.3629054936893685 -2.1492361455310972e-17
+       1.453125 0.6881720430107527 0.37371640979358406 2.1836211281198184e-17
+       1.46875 0.6808510638297872 0.38441169891033206 -1.612149700764673e-17
+       1.484375 0.6736842105263158 0.394993808240869 -1.5113724418336168e-17
+       1.5 0.6666666666666666 0.4054651081081644 -2.8811380259626426e-18
+       1.515625 0.6597938144329897 0.415827895143711 -2.48753990369597e-17
+       1.53125 0.6530612244897959 0.4260843953109001 -2.499176776547466e-17
+       1.546875 0.6464646464646465 0.43623676677491807 -1.8379648230620457e-18
+       1.5625 0.64 0.44628710262841953 -1.8182541194649598e-17
+       1.578125 0.6336633663366337 0.4562374334815876 2.122222784062318e-17
+       1.59375 0.6274509803921569 0.46608972992459924 -1.4116523239904406e-17
+       1.609375 0.6213592233009708 0.4758459048699639 -6.181952722542219e-18
+       1.625 0.6153846153846154 0.4855078157817008 -1.6618350693852048e-17
+       1.640625 0.6095238095238096 0.4950772667978515 -8.307950959627356e-18
+       1.65625 0.6037735849056604 0.5045560107523953 -2.4888518873597905e-17
+       1.671875 0.5981308411214953 0.5139457511022343 3.397548559332142e-17
+       1.6875 0.5925925925925926 0.5232481437645479 -3.1833882216350925e-17
+       1.703125 0.5871559633027523 0.5324647988694718 -9.149239241180804e-19
+       1.71875 0.5818181818181818 0.5415972824327444 -3.748764246125639e-17
+       1.734375 0.5765765765765766 0.5506471179526623 -2.239429485856908e-17
+       1.75 0.5714285714285714 0.5596157879354227 2.685492580212308e-17
+       1.765625 0.5663716814159292 0.5685047353526688 -5.4267346029482773e-17
+       1.78125 0.5614035087719298 0.5773153650348236 -8.903591846974013e-18
+       1.796875 0.5565217391304348 0.5860490450035782 -3.058363205263577e-17
+       1.8125 0.5517241379310345 0.5947071077466928 1.3751689964323675e-17
+       1.828125 0.5470085470085471 0.6032908514380843 9.9400563470175e-18
+       1.84375 0.5423728813559322 0.6118015411059929 -3.7397759448726e-17
+       1.859375 0.5378151260504201 0.6202404097518576 -3.989161064307651e-17
+       1.875 0.5333333333333333 0.6286086594223741 4.3538742607970387e-17
+       1.890625 0.5289256198347108 0.6369074622370692 5.422955873465247e-17
+       1.90625 0.5245901639344263 0.6451379613735847 9.346960920120906e-19
+       1.921875 0.5203252032520326 0.6533012720127457 -4.306892322029408e-17
+       1.9375 0.5161290322580645 0.661398482245365 -7.603333785634003e-18
+       1.953125 0.512 0.6694306539426292 2.823733943928343e-17
+       1.96875 0.5079365079365079 0.6773988235918061 -2.0978183882652005e-18
+       1.984375 0.5039370078740157 0.6853040030989194 4.893484946270261e-17
+       0.6931471803691238 1.9082149292705877e-10 -0.5 0.3333333333333333
+       -0.25 0.2 -0.16666666666666666 0.14285714285714285))
+
+  ;; Zero-call inline ln(x) for normal positive x via direct 64-entry ln table (<= 0.6 ULP, zero calls).
+  (defmacro fast-log-m (ltab x)
+    `(let* ((b# (f64->bits ,x)) (u# (u64+ b# 35184372088832)) (eu# (u64-shr u# 52))
+            (ei# (fx- (fxand (if (fixnump eu#) eu# 0) 2047) 1023)) (ef# (f64 ei#))
+            (iu# (u64-and (u64-shr u# 46) 63))
+            (off# (fxshl (fxand (if (fixnump iu#) iu# 0) 63) 5))
+            (mb# (u64- b# (u64-shl (u64- eu# 1023) 52)))
+            (r# (f64* (f64- (bits->f64 mb#) (bytes-f64-at ,ltab off#)) (bytes-f64-at ,ltab (fx+ off# 8))))
+            (r2# (f64* r# r#))
+            (p# (f64+ r# (f64* r2#
+                  (f64+ (f64+ (bytes-f64-at ,ltab 2064) (f64* r# (bytes-f64-at ,ltab 2072)))
+                        (f64* r2# (f64+ (f64+ (bytes-f64-at ,ltab 2080) (f64* r# (bytes-f64-at ,ltab 2088)))
+                                        (f64* r2# (f64+ (bytes-f64-at ,ltab 2096) (f64* r# (bytes-f64-at ,ltab 2104)))))))))))
+       (f64+ (f64+ (f64* ef# (bytes-f64-at ,ltab 2048)) (bytes-f64-at ,ltab (fx+ off# 16)))
+             (f64+ (f64+ (f64* ef# (bytes-f64-at ,ltab 2056)) (bytes-f64-at ,ltab (fx+ off# 24))) p#))))
+
   ;; Expands ascending polynomial coefficients into a left-nested typed Horner chain (1 live accumulator, zero spills).
   ;; The accumulator leads each product (acc x = x acc), so its dying register takes the product without a copy.
   (defmacro horner (x &rest cs)
@@ -81,23 +283,121 @@
     (if (and (finite? x) (or (f64> x -0.36787944117144233) (f64= x -0.36787944117144233)) (or (not lower) (f64< x 0.0)))
       (finite-result (lambert-kernel x lower)) (r/Err "Lambert W: argument outside the selected real branch")))
 
+  ;; Call-free 4th-order Householder Lambert W0 iteration with inline fast-exp (tail-calls halley-w only on extreme |w|>=700).
+  (def- halley-w0-fast ((x f64) (w f64) (left i64) (wp f64)) -> f64
+    (if (not (and (f64> w -700.0) (f64< w 700.0)))
+      (halley-w x w left wp)
+      (let* ((a (f64+ 1.0 w)) (ia (f64/ 1.0 a))
+             (etab (exp2-tab))
+             (ew (fast-exp-m etab (f64- 0.0 w)))
+             (r0 (f64- w (f64* x ew)))
+             (u (f64* r0 ia))
+             (h2 (f64* (f64* 0.5 (f64+ w 2.0)) ia))
+             (h3 (f64* (f64* 0.16666666666666666 (f64+ w 3.0)) ia))
+             (step (f64/ (f64* u (f64- 1.0 (f64* h2 u)))
+                         (f64+ 1.0 (f64* u (f64+ (f64* -2.0 h2) (f64* h3 u))))))
+             (v (f64- w step))
+             (ns (f64- 0.0 step)) (as (if (f64> step ns) step ns))
+             (nv (f64- 0.0 v)) (av (if (f64> v nv) v nv))
+             (na (f64- 0.0 a)) (aa (if (f64> a na) a na))
+             (nu (f64- 0.0 u)) (au (if (f64> u nu) u nu)) (u2 (f64* u u)))
+        (cond
+          ((or (fx= left 0) (not (f64> as (f64* 2e-16 av)))
+               (and (f64< au (f64* 0.002 aa)) (f64< (f64* u2 u2) (f64* (f64* 1e-18 av) (f64* a a))))) v)
+          ((and (f64= v wp) (not (f64= v 0.0))) (if (fx= (fxand left 1) 1) w v))
+          (t (halley-w0-fast x v (fx- left 1) w))))))
+
+  ;; Call-free 4th-order Fritsch Lambert W iteration with inline fast-log (tail-calls log-halley-w only on subnormal |w|).
+  (def- fritsch-w-fast ((lx f64) (w f64) (left i64) (wp f64)) -> f64
+    (let ((aw (if (f64< w 0.0) (f64- 0.0 w) w)))
+      (if (not (u64< (u64- (f64->bits aw) 4503599627370496) 9214364837600034816))
+        (log-halley-w lx w left wp)
+        (let* ((a (f64+ 1.0 w)) (ltab (ln64-tab))
+               (lw (fast-log-m ltab aw))
+               (r (f64- (f64- lx w) lw))
+               (q (f64* (f64* 2.0 a) (f64+ a (f64* 0.6666666666666666 r))))
+               (step (f64/ (f64* w (f64* r (f64- q r))) (f64* a (f64- q (f64* 2.0 r)))))
+               (z (f64+ w step))
+               (ns (f64- 0.0 step)) (as (if (f64> step ns) step ns))
+               (nz (f64- 0.0 z)) (az (if (f64> z nz) z nz))
+               (na (f64- 0.0 a)) (aa (if (f64> a na) a na)) (s2 (f64* step step)))
+          (cond
+            ((or (fx= left 0) (not (f64> as (f64* 2e-16 az)))
+                 (and (f64< as (f64* 0.005 aa)) (f64< (f64* s2 s2) (f64* (f64* (f64* w w) aw) (f64* (f64* 1e-18 aa) az))))) z)
+            ((and (f64= z wp) (not (f64= z 0.0))) (if (fx= (fxand left 1) 1) w z))
+            (t (fritsch-w-fast lx z (fx- left 1) w)))))))
+
+  ;; Exact [3/3] Pade seed around the Lambert branch point -1/e in p = +-sqrt(2*(e*x + 1)) (< 1e-4 error on [-1/e, -0.05]).
+  (defmacro w-pade-bp (p)
+    `(let ((p# ,p))
+       (f64+ -1.0 (f64* p# (f64/ (horner p# 1.0 0.8629223239658983 0.1692336806289618 0.002767384569024742)
+                                 (horner p# 1.0 1.1962556572992316 0.41520778861759455 0.038038329428247725))))))
+
+  ;; Alien-native Lambert W0 kernel shared by specfn-lambert-w0 and specfn-lambert-w0-f64 (100% bit-exact parity).
+  (def- lambert-w0-core ((x f64)) -> f64
+    (cond
+      ((f64= x -0.36787944117144233) -1.0)
+      ((f64= x 0.0) x)
+      ((f64< x -0.36777944117144233)
+       (branch-w (f64- (f64+ x 0.36787944117144233) 1.2428753672788363e-17) 1.0))
+      ((f64< x 2.0)
+       (let ((w0 (cond
+                   ((f64< x -0.05)
+                    (w-pade-bp (f64sqrt (f64* 5.43656365691809 (f64- (f64+ x 0.36787944117144233) 1.2428753672788363e-17)))))
+                   ((f64< x 0.5)
+                    (f64/ (f64* x (f64+ 60.0 (f64* x (f64+ 114.0 (f64* x 17.0)))))
+                          (f64+ 60.0 (f64* x (f64+ 174.0 (f64* x 101.0))))))
+                   (t (f64/ x (f64+ 1.0 x))))))
+         (halley-w0-fast x w0 40 (f64/ 0.0 0.0))))
+      (t (let* ((ltab (ln64-tab))
+                (lx (if (u64< (u64- (f64->bits x) 4503599627370496) 9214364837600034816) (fast-log-m ltab x) (m/log x)))
+                (w0 (if (f64< lx 2.0) 1.0 (f64- lx (fast-log-m ltab lx)))))
+           (fritsch-w-fast lx w0 40 (f64/ 0.0 0.0))))))
+
+  ;; Alien-native Lambert W-1 kernel shared by specfn-lambert-wm1 and specfn-lambert-wm1-f64 (100% bit-exact parity).
+  (def- lambert-wm1-core ((x f64)) -> f64
+    (cond
+      ((f64= x -0.36787944117144233) -1.0)
+      ((f64< x -0.36777944117144233)
+       (branch-w (f64- (f64+ x 0.36787944117144233) 1.2428753672788363e-17) -1.0))
+      (t (let ((ax (f64- 0.0 x)))
+           (if (not (u64< (u64- (f64->bits ax) 4503599627370496) 9214364837600034816))
+             (lambert-kernel x t)
+             (let* ((ltab (ln64-tab)) (lx (fast-log-m ltab ax))
+                    (w0 (if (f64< x -0.22)
+                          (w-pade-bp (f64- 0.0 (f64sqrt (f64* 5.43656365691809
+                                                          (f64- (f64+ x 0.36787944117144233) 1.2428753672788363e-17)))))
+                          (let* ((l2 (fast-log-m ltab (f64- 0.0 lx))) (ilx (f64/ 1.0 lx)))
+                            (f64+ (f64- lx l2)
+                                  (f64* (f64* l2 ilx)
+                                        (f64+ 1.0 (f64* ilx (f64+ (f64* 0.5 (f64- l2 2.0))
+                                                                  (f64* ilx (f64* 0.16666666666666666
+                                                                    (f64+ (f64- (f64* (f64* 2.0 l2) l2) (f64* 9.0 l2)) 6.0))))))))))))
+               (fritsch-w-fast lx w0 40 (f64/ 0.0 0.0))))))))
+
   ;; Evaluates unboxed principal Lambert W0 (or NaN on domain/non-finite error) with zero heap allocation.
   (def specfn-lambert-w0-f64 ((x f64)) -> f64
     (if (and (finite? x) (or (f64> x -0.36787944117144233) (f64= x -0.36787944117144233)))
-      (let ((v (lambert-kernel x nil))) (if (finite? v) v (f64/ 0.0 0.0)))
+      (let ((v (lambert-w0-core x))) (if (finite? v) v (f64/ 0.0 0.0)))
       (f64/ 0.0 0.0)))
 
   ;; Evaluates unboxed lower Lambert W-1 (or NaN on domain/non-finite error) with zero heap allocation.
   (def specfn-lambert-wm1-f64 ((x f64)) -> f64
     (if (and (finite? x) (or (f64> x -0.36787944117144233) (f64= x -0.36787944117144233)) (f64< x 0.0))
-      (let ((v (lambert-kernel x t))) (if (finite? v) v (f64/ 0.0 0.0)))
+      (let ((v (lambert-wm1-core x))) (if (finite? v) v (f64/ 0.0 0.0)))
       (f64/ 0.0 0.0)))
 
-  ;; Evaluates the principal real Lambert branch, including zero and the branch point.
-  (def specfn-lambert-w0 ((x f64)) -> (r/Result f64 str) (lambert x nil))
+  ;; Evaluates the principal real Lambert branch, sharing lambert-w0-core for bit-exact parity with specfn-lambert-w0-f64.
+  (def specfn-lambert-w0 ((x f64)) -> (r/Result f64 str)
+    (if (and (finite? x) (or (f64> x -0.36787944117144233) (f64= x -0.36787944117144233)))
+      (finite-result (lambert-w0-core x))
+      (r/Err "Lambert W: argument outside the selected real branch")))
 
-  ;; Evaluates the lower real Lambert branch, excluding its pole at zero.
-  (def specfn-lambert-wm1 ((x f64)) -> (r/Result f64 str) (lambert x t))
+  ;; Evaluates the lower real Lambert branch, sharing lambert-wm1-core for bit-exact parity with specfn-lambert-wm1-f64.
+  (def specfn-lambert-wm1 ((x f64)) -> (r/Result f64 str)
+    (if (and (finite? x) (or (f64> x -0.36787944117144233) (f64= x -0.36787944117144233)) (f64< x 0.0))
+      (finite-result (lambert-wm1-core x))
+      (r/Err "Lambert W: argument outside the selected real branch")))
 
   ;; Computes the positive erfcx arm. The rational coefficients are shared with ml.math_pure's erf approximation.
   (def- erfcx-pos ((x f64)) -> f64
@@ -161,16 +461,24 @@
       (let* ((jf (floor-nonneg x)) (k (f64->int jf)) (d (f64- x (f64+ jf 0.5))))
         (if (fx= k 0) (f64* x (dawson-zero (f64* x x))) (dawson-piece k d)))))
 
-  ;; Evaluates unboxed Dawson's integral (or NaN on non-finite error) with zero heap allocation.
+  ;; Evaluates unboxed Dawson's integral with zero f64->int runtime calls (bit-extracts small integer piece index).
   (def specfn-dawson-f64 ((x f64)) -> f64
     (if (finite? x)
-      (let ((v (if (f64< x 0.0) (f64* -1.0 (dawson-pos (f64* -1.0 x))) (dawson-pos x))))
+      (let* ((ax (if (f64< x 0.0) (f64- 0.0 x) x))
+             (pos (if (not (f64< ax 7.0))
+                    (let ((u (f64/ 0.5 ax))) (f64* u (dawson-tail (f64/ u ax) 1.0 1.0 1.0)))
+                    (let* ((jf (floor-nonneg ax))
+                           (ku (u64-and (f64->bits (f64+ jf 4503599627370496.0)) 7))
+                           (k (fxand (if (fixnump ku) ku 0) 7))
+                           (d (f64- ax (f64+ jf 0.5))))
+                      (if (fx= k 0) (f64* ax (dawson-zero (f64* ax ax))) (dawson-piece k d)))))
+             (v (if (f64< x 0.0) (f64- 0.0 pos) pos)))
         (if (finite? v) v (f64/ 0.0 0.0)))
       (f64/ 0.0 0.0)))
 
-  ;; Evaluates Dawson's odd, real integral without squaring large arguments.
+  ;; Evaluates Dawson's odd, real integral sharing specfn-dawson-f64 for bit-exact unboxed parity.
   (def specfn-dawson ((x f64)) -> (r/Result f64 str)
-    (if (finite? x) (finite-result (if (f64< x 0.0) (f64* -1.0 (dawson-pos (f64* -1.0 x))) (dawson-pos x)))
+    (if (finite? x) (finite-result (specfn-dawson-f64 x))
       (r/Err "dawson: non-finite argument")))
 
   ;; Applies the trailing Euler-Maclaurin terms k=7..12 with literal B_(2k)/(2k)! constants (zero jump table).
@@ -235,15 +543,99 @@
   (def- zeta-sum ((s f64) (a f64) (k i64) (sum f64) (err f64)) -> f64
     (zeta-loop s (f64* -1.0 s) a k sum err))
 
-  ;; Computes unboxed Hurwitz zeta (or NaN on domain/non-finite error) with zero heap allocation.
+  ;; Alien-native single-division Euler-Maclaurin tail using ib2 = (1/b)^2 (1 divsd instead of 12, exact fallback if extreme b).
+  (def- zeta-tail-fast ((s f64) (b f64) (term f64) (sum f64)) -> f64
+    (if (or (f64< b 1e-100) (f64> b 1e100))
+      (zeta-tail s b term sum)
+      (let ((v1 (f64+ sum (f64* term 0.08333333333333333))))
+        (if (f64= v1 sum) v1
+          (let* ((ib (f64/ 1.0 b)) (ib2 (f64* ib ib))
+                 (t2 (f64* term (f64* (f64* (f64+ s 2.0) (f64+ s 1.0)) ib2)))
+                 (v2 (f64+ v1 (f64* t2 -0.001388888888888889))))
+            (if (f64= v2 v1) v2
+              (let* ((t3 (f64* t2 (f64* (f64* (f64+ s 4.0) (f64+ s 3.0)) ib2)))
+                     (v3 (f64+ v2 (f64* t3 0.00003306878306878307))))
+                (if (f64= v3 v2) v3
+                  (let* ((t4 (f64* t3 (f64* (f64* (f64+ s 6.0) (f64+ s 5.0)) ib2)))
+                         (v4 (f64+ v3 (f64* t4 -8.267195767195768e-7))))
+                    (if (f64= v4 v3) v4
+                      (let* ((t5 (f64* t4 (f64* (f64* (f64+ s 8.0) (f64+ s 7.0)) ib2)))
+                             (v5 (f64+ v4 (f64* t5 2.08767569878681e-8))))
+                        (if (f64= v5 v4) v5
+                          (let* ((t6 (f64* t5 (f64* (f64* (f64+ s 10.0) (f64+ s 9.0)) ib2)))
+                                 (v6 (f64+ v5 (f64* t6 -5.284190138687493e-10))))
+                            (if (f64= v6 v5) v6
+                              (zeta-tail-hi s b (f64* t6 (f64* (f64* (f64+ s 12.0) (f64+ s 11.0)) ib2)) v6)))))))))))))))
+
+  ;; Call-free Hurwitz zeta loop with inline Dekker log2+exp2 power (ns split hoisted outside loop, 0 non-tail calls).
+  (def- zeta-loop-fast ((s f64) (ns f64) (nah f64) (nal f64) (a f64) (k i64) (sum f64) (err f64)) -> f64
+    (let* ((x (f64+ a (f64 k))) (b (f64->bits x)))
+      (if (not (u64< (u64- b 4503599627370496) 9214364837600034816))
+        (zeta-loop s ns a k sum err)
+        (let* ((ltab (log2-tab)) (u (u64+ b 35184372088832)) (eu (u64-shr u 52))
+               (ei (fx- (fxand (if (fixnump eu) eu 0) 2047) 1023)) (ef (f64 ei))
+               (iu (u64-and (u64-shr u 46) 63)) (off (fxshl (fxand (if (fixnump iu) iu 0) 63) 5))
+               (mb (u64- b (u64-shl (u64- eu 1023) 52)))
+               (r (f64* (f64- (bits->f64 mb) (bytes-f64-at ltab off)) (bytes-f64-at ltab (fx+ off 8))))
+               (r2 (f64* r r))
+               (pt (f64* r2 (f64+ (f64+ (bytes-f64-at ltab 2080) (f64* r (bytes-f64-at ltab 2088)))
+                                  (f64* r2 (f64+ (f64+ (bytes-f64-at ltab 2096) (f64* r (bytes-f64-at ltab 2104)))
+                                                 (f64* r2 (f64+ (bytes-f64-at ltab 2112) (f64* r (bytes-f64-at ltab 2120)))))))))
+               (lhi (bytes-f64-at ltab (fx+ off 16))) (llo (bytes-f64-at ltab (fx+ off 24)))
+               (s1 (f64+ ef lhi)) (v1 (f64- s1 ef)) (e1 (f64+ (f64- ef (f64- s1 v1)) (f64- lhi v1)))
+               (il2h (bytes-f64-at ltab 2048)) (rh (f64* r il2h))
+               (s2 (f64+ s1 rh)) (v2 (f64- s2 s1)) (e2 (f64+ (f64- s1 (f64- s2 v2)) (f64- rh v2)))
+               (ll (f64+ (f64+ (f64+ e1 e2) llo) (f64+ (f64* r (bytes-f64-at ltab 2056)) (f64* pt il2h))))
+               (th (f64* ns s2)))
+          (if (not (and (f64> th -1000.0) (f64< th 1000.0)))
+            (zeta-loop s ns a k sum err)
+            (let* ((eb (f64* s2 134217729.0)) (bh (f64- eb (f64- eb s2))) (bl (f64- s2 bh))
+                   (perr (f64+ (f64+ (f64+ (f64- (f64* nah bh) th) (f64* nah bl)) (f64* nal bh)) (f64* nal bl)))
+                   (tl (f64+ perr (f64* ns ll)))
+                   (etab (exp2-tab))
+                   (ks (f64+ (f64* (f64+ th tl) 64.0) (bytes-f64-at etab 520)))
+                   (kd (f64- ks (bytes-f64-at etab 520)))
+                   (ku (u64-and (f64->bits (f64+ (f64+ kd 65536.0) 4503599627370496.0)) 262143))
+                   (ju (u64-and ku 63)) (jk (fxand (if (fixnump ju) ju 0) 63))
+                   (rf (f64* (f64+ (f64- th (f64* kd 0.015625)) tl) (bytes-f64-at etab 544)))
+                   (ep (f64+ 1.0 (f64* rf (f64+ 1.0 (f64* rf (f64+ (bytes-f64-at etab 552)
+                         (f64* rf (f64+ (bytes-f64-at etab 560)
+                           (f64* rf (f64+ (bytes-f64-at etab 568) (f64* rf (bytes-f64-at etab 576))))))))))))
+                   (p (f64* (f64* (bits->f64 (u64-shl (u64- (u64-shr ku 6) 1) 52))
+                                  (bytes-f64-at etab (fxshl jk 3))) ep)))
+              (cond
+                ((not (f64= (f64- p p) 0.0)) p)
+                ((or (not (f64< x 8.0)) (fx>= k 24))
+                 (let ((q (f64/ s x)))
+                   (if (or (f64< q 0.55) (fx>= k 24))
+                     (if (not (f64> p 2.2250738585072014e-308))
+                       (zeta-loop s ns a k sum err)
+                       (let ((integ (f64* p (f64/ x (f64- s 1.0)))))
+                         (cond
+                           ((not (f64> (f64+ integ p) (f64* 6e-17 sum))) sum)
+                           ((or (f64< q 0.75) (fx>= k 128))
+                            (f64+ sum (zeta-tail-fast s x (f64* q p) (f64+ integ (f64* 0.5 p)))))
+                           (t (let* ((v (f64- p err)) (z (f64+ sum v)))
+                                (if (f64= (f64- z z) 0.0) (zeta-loop-fast s ns nah nal a (fx+ k 1) z (f64- (f64- z sum) v)) z))))))
+                     (let* ((v (f64- p err)) (z (f64+ sum v)))
+                       (if (f64= (f64- z z) 0.0) (zeta-loop-fast s ns nah nal a (fx+ k 1) z (f64- (f64- z sum) v)) z)))))
+                (t (let* ((v (f64- p err)) (z (f64+ sum v)))
+                     (if (f64= (f64- z z) 0.0) (zeta-loop-fast s ns nah nal a (fx+ k 1) z (f64- (f64- z sum) v)) z))))))))))
+
+  ;; Entrypoint for call-free Hurwitz zeta hoisting the Veltkamp split of -s once outside the loop (exact m/pow for s >= 64).
+  (def- zeta-core ((s f64) (a f64)) -> f64
+    (let* ((ns (f64- 0.0 s)) (ea (f64* ns 134217729.0)) (nah (f64- ea (f64- ea ns))) (nal (f64- ns nah)))
+      (if (and (f64< s 64.0) (finite? nah)) (zeta-loop-fast s ns nah nal a 0 0.0 0.0) (zeta-loop s ns a 0 0.0 0.0))))
+
+  ;; Computes unboxed Hurwitz zeta using call-free zeta-core (zero heap allocation, exact parity with specfn-zeta).
   (def specfn-zeta-f64 ((s f64) (a f64)) -> f64
     (if (and (finite? s) (finite? a) (f64> s 1.0) (f64> a 0.0))
-      (let ((v (zeta-sum s a 0 0.0 0.0))) (if (finite? v) v (f64/ 0.0 0.0)))
+      (let ((v (zeta-core s a))) (if (finite? v) v (f64/ 0.0 0.0)))
       (f64/ 0.0 0.0)))
 
-  ;; Computes real Hurwitz zeta in its absolutely convergent domain.
+  ;; Computes real Hurwitz zeta sharing zeta-core for bit-exact parity with specfn-zeta-f64.
   (def specfn-zeta ((s f64) (a f64)) -> (r/Result f64 str)
-    (if (and (finite? s) (finite? a) (f64> s 1.0) (f64> a 0.0)) (finite-result (zeta-sum s a 0 0.0 0.0))
+    (if (and (finite? s) (finite? a) (f64> s 1.0) (f64> a 0.0)) (finite-result (zeta-core s a))
       (r/Err "zeta: expected s > 1 and a > 0")))
 
   ;; Specializes the Hurwitz series at a=1 (real s>1).

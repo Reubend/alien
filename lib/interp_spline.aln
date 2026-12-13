@@ -490,109 +490,129 @@
   (defmacro horner3 (a0 a1 a2 a3 s)
     `(let ((s# ,s)) (f64+ (f64* (f64+ (f64* (f64+ (f64* ,a0 s#) ,a1) s#) ,a2) s#) ,a3)))
 
-  ;; Pure 6-GPR zero-TLS-spill value-only batch loop for aperiodic cubic splines with 4-way same-interval and next-interval unroll.
-  ;; Packs ext flag into sign of j-enc? No: splits ext=t / ext=nil via 2-line macro so hot loop uses 6 GPRs (x c xs out i j) + 6 XMMs.
-  (defmacro def-eval-cubic-values (fn-name ext-flag)
-    `(def- ,fn-name ((x f64-vec) (c f64-vec) (xs f64-vec) (out !f64-vec) (i i64) (j i64)
-                     (lo f64) (hi f64) (a0 f64) (a1 f64) (a2 f64) (a3 f64)) -> !f64-vec
-       (let ((nxs (f64-vec-len xs)))
-         (if (fx>= i nxs) out
-           (let ((v0 (f64-vec-ref xs i)))
-             (cond
-               ((and (not (f64< v0 lo)) (f64< v0 hi))
-                (if (fx<= (fx+ i 4) nxs)
-                  (let ((v3 (f64-vec-ref xs (fx+ i 3))))
-                    (if (and (f64< v3 hi) (not (f64< v3 lo)))
-                      (let ((v1 (f64-vec-ref xs (fx+ i 1))) (v2 (f64-vec-ref xs (fx+ i 2))))
-                        (if (and (not (f64< v1 lo)) (f64< v1 hi) (not (f64< v2 lo)) (f64< v2 hi))
-                          (let ((r0 (horner3 a0 a1 a2 a3 (f64- v0 lo))) (r1 (horner3 a0 a1 a2 a3 (f64- v1 lo)))
-                                (r2 (horner3 a0 a1 a2 a3 (f64- v2 lo))) (r3 (horner3 a0 a1 a2 a3 (f64- v3 lo))))
-                            (,fn-name x c xs
-                              (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out i r0) (fx+ i 1) r1) (fx+ i 2) r2) (fx+ i 3) r3)
-                              (fx+ i 4) j lo hi a0 a1 a2 a3))
-                          (,fn-name x c xs (f64-vec-set out i (horner3 a0 a1 a2 a3 (f64- v0 lo)))
-                                    (fx+ i 1) j lo hi a0 a1 a2 a3)))
-                      (,fn-name x c xs (f64-vec-set out i (horner3 a0 a1 a2 a3 (f64- v0 lo)))
-                                (fx+ i 1) j lo hi a0 a1 a2 a3)))
-                  (,fn-name x c xs (f64-vec-set out i (horner3 a0 a1 a2 a3 (f64- v0 lo)))
-                            (fx+ i 1) j lo hi a0 a1 a2 a3)))
-               ((and (not (f64< v0 hi)) (fx< (fx+ j 2) (f64-vec-len x)) (f64< v0 (f64-vec-ref x (fx+ j 2))))
-                (let* ((j1 (fx+ j 1)) (k (fxshl j1 2)) (nhi (f64-vec-ref x (fx+ j 2)))
-                       (b0 (f64-vec-ref c k)) (b1 (f64-vec-ref c (fx+ k 1)))
-                       (b2 (f64-vec-ref c (fx+ k 2))) (b3 (f64-vec-ref c (fx+ k 3))))
-                  (if (fx<= (fx+ i 4) nxs)
-                    (let ((v3 (f64-vec-ref xs (fx+ i 3))))
-                      (if (and (f64< v3 nhi) (not (f64< v3 hi)))
-                        (let ((v1 (f64-vec-ref xs (fx+ i 1))) (v2 (f64-vec-ref xs (fx+ i 2))))
-                          (if (and (not (f64< v1 hi)) (f64< v1 nhi) (not (f64< v2 hi)) (f64< v2 nhi))
-                            (let ((r0 (horner3 b0 b1 b2 b3 (f64- v0 hi))) (r1 (horner3 b0 b1 b2 b3 (f64- v1 hi)))
-                                  (r2 (horner3 b0 b1 b2 b3 (f64- v2 hi))) (r3 (horner3 b0 b1 b2 b3 (f64- v3 hi))))
-                              (,fn-name x c xs
-                                (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out i r0) (fx+ i 1) r1) (fx+ i 2) r2) (fx+ i 3) r3)
-                                (fx+ i 4) j1 hi nhi b0 b1 b2 b3))
-                            (,fn-name x c xs (f64-vec-set out i (horner3 b0 b1 b2 b3 (f64- v0 hi)))
-                                      (fx+ i 1) j1 hi nhi b0 b1 b2 b3)))
-                        (,fn-name x c xs (f64-vec-set out i (horner3 b0 b1 b2 b3 (f64- v0 hi)))
-                                  (fx+ i 1) j1 hi nhi b0 b1 b2 b3)))
-                    (,fn-name x c xs (f64-vec-set out i (horner3 b0 b1 b2 b3 (f64- v0 hi)))
-                              (fx+ i 1) j1 hi nhi b0 b1 b2 b3))))
-               (t
-                (let ((nj (spline-find x v0 j ,ext-flag)))
-                  (if (fx< nj 0)
-                    (,fn-name x c xs (f64-vec-set out i (f64/ 0.0 0.0)) (fx+ i 1) j lo hi a0 a1 a2 a3)
-                    (let* ((k (fxshl nj 2)) (nlo (f64-vec-ref x nj)) (nhi (f64-vec-ref x (fx+ nj 1)))
-                           (b0 (f64-vec-ref c k)) (b1 (f64-vec-ref c (fx+ k 1)))
-                           (b2 (f64-vec-ref c (fx+ k 2))) (b3 (f64-vec-ref c (fx+ k 3))))
-                      (,fn-name x c xs (f64-vec-set out i (horner3 b0 b1 b2 b3 (f64- v0 nlo)))
-                                (fx+ i 1) nj nlo nhi b0 b1 b2 b3)))))))))))
+  ;; Scans forward (4-way unrolled) to find the exclusive end index of the contiguous run of queries in [lo, hi).
+  (def- run-end ((xs &f64-vec) (i i64) (nxs i64) (lo f64) (hi f64)) -> i64
+    (cond
+      ((fx<= (fx+ i 4) nxs)
+       (let ((v0 (f64-vec-ref xs i)) (v1 (f64-vec-ref xs (fx+ i 1)))
+             (v2 (f64-vec-ref xs (fx+ i 2))) (v3 (f64-vec-ref xs (fx+ i 3))))
+         (if (and (not (f64< v0 lo)) (f64< v0 hi) (not (f64< v1 lo)) (f64< v1 hi)
+                  (not (f64< v2 lo)) (f64< v2 hi) (not (f64< v3 lo)) (f64< v3 hi))
+           (run-end xs (fx+ i 4) nxs lo hi)
+           (run-end-1 xs i nxs lo hi))))
+      (t (run-end-1 xs i nxs lo hi))))
 
-  ;; Extrapolating 6-GPR zero-TLS-spill cubic batch evaluator.
-  (def-eval-cubic-values eval-cubic-values-ext t)
-
-  ;; Non-extrapolating 6-GPR zero-TLS-spill cubic batch evaluator.
-  (def-eval-cubic-values eval-cubic-values-noext nil)
-
-  ;; Pure self-tail-recursive value-only batch loop for aperiodic PCHIP splines (O(1) Wasm32 stack).
-  (def- eval-pchip-values ((x f64-vec) (c f64-vec) (y f64-vec) (ext bool) (xs f64-vec) (out !f64-vec) (i i64) (j i64)
-                           (has-seg bool) (lo f64) (hi f64) (a0 f64) (a1 f64) (a2 f64) (a3 f64)) -> !f64-vec
-    (if (fx= i (f64-vec-len xs)) out
+  ;; Scalar tail for run-end.
+  (def- run-end-1 ((xs &f64-vec) (i i64) (nxs i64) (lo f64) (hi f64)) -> i64
+    (if (fx>= i nxs) i
       (let ((v (f64-vec-ref xs i)))
+        (if (and (not (f64< v lo)) (f64< v hi)) (run-end-1 xs (fx+ i 1) nxs lo hi) i))))
+
+  ;; Branch-free single-store counted cubic evaluator over [i, end): auto-vectorizes to 256-bit AVX2 at -O2
+  ;; while remaining bit-identical across -O1, -O2, AArch64, and Wasm32.
+  (def- cubic-fill! ((xs &f64-vec) (out !f64-vec) (i i64) (end i64)
+                     (lo f64) (a0 f64) (a1 f64) (a2 f64) (a3 f64)) -> !f64-vec
+    (if (fx>= i end) out
+      (let ((s (f64- (f64-vec-ref xs i) lo)))
+        (cubic-fill! xs (f64-vec-set out i (f64+ (f64* (f64+ (f64* (f64+ (f64* a0 s) a1) s) a2) s) a3))
+                     (fx+ i 1) end lo a0 a1 a2 a3))))
+
+  ;; Branch-minimal PCHIP interval clamp matching pchip-clip bit-for-bit (strict interior fast path catches NaN/+Inf).
+  (defmacro pchip-clamp (v lo ya ymin ymax r)
+    `(let ((v# ,v) (r# ,r))
+       (if (and (f64< ,ymin r#) (f64< r# ,ymax) (not (f64= v# ,lo)))
+         r#
+         (cond ((not (finite-p r#)) r#) ((f64= v# ,lo) ,ya) ((f64< r# ,ymin) ,ymin) ((f64> r# ,ymax) ,ymax) (t r#)))))
+
+  ;; Zero-call 4-way unrolled PCHIP fill over verified in-interval run [i, end) (zero lo/hi checks, zero y loads).
+  (def- pchip-fill! ((xs &f64-vec) (out !f64-vec) (i i64) (end i64)
+                     (lo f64) (a0 f64) (a1 f64) (a2 f64) (a3 f64)
+                     (ya f64) (ymin f64) (ymax f64)) -> !f64-vec
+    (cond
+      ((fx<= (fx+ i 4) end)
+       (let* ((v0 (f64-vec-ref xs i)) (v1 (f64-vec-ref xs (fx+ i 1)))
+              (v2 (f64-vec-ref xs (fx+ i 2))) (v3 (f64-vec-ref xs (fx+ i 3)))
+              (w0 (pchip-clamp v0 lo ya ymin ymax (horner3 a0 a1 a2 a3 (f64- v0 lo))))
+              (w1 (pchip-clamp v1 lo ya ymin ymax (horner3 a0 a1 a2 a3 (f64- v1 lo))))
+              (w2 (pchip-clamp v2 lo ya ymin ymax (horner3 a0 a1 a2 a3 (f64- v2 lo))))
+              (w3 (pchip-clamp v3 lo ya ymin ymax (horner3 a0 a1 a2 a3 (f64- v3 lo)))))
+         (pchip-fill! xs
+           (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out i w0) (fx+ i 1) w1) (fx+ i 2) w2) (fx+ i 3) w3)
+           (fx+ i 4) end lo a0 a1 a2 a3 ya ymin ymax)))
+      ((fx>= i end) out)
+      (t (let ((v0 (f64-vec-ref xs i)))
+           (pchip-fill! xs (f64-vec-set out i (pchip-clamp v0 lo ya ymin ymax (horner3 a0 a1 a2 a3 (f64- v0 lo))))
+                        (fx+ i 1) end lo a0 a1 a2 a3 ya ymin ymax)))))
+
+  ;; Pure self-tail-recursive outer interval driver for aperiodic cubic splines delegating runs to AVX2 cubic-fill!.
+  (def- eval-cubic-values ((x f64-vec) (c f64-vec) (ext bool) (xs f64-vec) (out !f64-vec)
+                           (i i64) (nxs i64) (nx i64) (j i64) (lo f64) (hi f64)
+                           (a0 f64) (a1 f64) (a2 f64) (a3 f64)) -> !f64-vec
+    (if (fx>= i nxs) out
+      (let ((v0 (f64-vec-ref xs i)))
         (cond
-          ((and has-seg (not (f64< v lo)) (f64< v hi))
-           (let* ((r (horner3 a0 a1 a2 a3 (f64- v lo)))
-                  (ya (f64-vec-ref y j)) (yb (f64-vec-ref y (fx+ j 1))) (up (f64< ya yb))
-                  (ymin (if up ya yb)) (ymax (if up yb ya))
-                  (w (cond ((not (finite-p r)) r) ((f64= v lo) ya) ((f64= v hi) yb) ((f64< r ymin) ymin)
-                           ((f64> r ymax) ymax) (t r))))
-             (eval-pchip-values x c y ext xs (f64-vec-set out i w) (fx+ i 1) j t lo hi a0 a1 a2 a3)))
-          ((and has-seg (not (f64< v hi)) (fx< (fx+ j 2) (f64-vec-len x)) (f64< v (f64-vec-ref x (fx+ j 2))))
-           (let* ((j1 (fx+ j 1)) (k (fxshl j1 2)))
-             (eval-pchip-values x c y ext xs (f64-vec-set out i (pchip-clip x c y j1 v hi)) (fx+ i 1) j1
-                                t hi (f64-vec-ref x (fx+ j 2))
-                                (f64-vec-ref c k) (f64-vec-ref c (fx+ k 1)) (f64-vec-ref c (fx+ k 2)) (f64-vec-ref c (fx+ k 3)))))
+          ((and (not (f64< v0 lo)) (f64< v0 hi))
+           (let ((end (run-end xs (fx+ i 1) nxs lo hi)))
+             (eval-cubic-values x c ext xs (cubic-fill! xs out i end lo a0 a1 a2 a3)
+                                end nxs nx j lo hi a0 a1 a2 a3)))
+          ((and (not (f64< v0 hi)) (fx< (fx+ j 2) nx) (f64< v0 (f64-vec-ref x (fx+ j 2))))
+           (let* ((j1 (fx+ j 1)) (k (fxshl j1 2)) (nhi (f64-vec-ref x (fx+ j 2)))
+                  (b0 (f64-vec-ref c k)) (b1 (f64-vec-ref c (fx+ k 1)))
+                  (b2 (f64-vec-ref c (fx+ k 2))) (b3 (f64-vec-ref c (fx+ k 3)))
+                  (end (run-end xs (fx+ i 1) nxs hi nhi)))
+             (eval-cubic-values x c ext xs (cubic-fill! xs out i end hi b0 b1 b2 b3)
+                                end nxs nx j1 hi nhi b0 b1 b2 b3)))
           (t
-           (let ((nj (spline-find x v j ext)))
+           (let ((nj (spline-find x v0 j ext)))
              (if (fx< nj 0)
-               (eval-pchip-values x c y ext xs (f64-vec-set out i (f64/ 0.0 0.0)) (fx+ i 1) j nil 0.0 0.0 0.0 0.0 0.0 0.0)
-               (let* ((k (fxshl nj 2)) (nlo (f64-vec-ref x nj)) (nhi (f64-vec-ref x (fx+ nj 1))))
-                 (eval-pchip-values x c y ext xs (f64-vec-set out i (pchip-clip x c y nj v nlo)) (fx+ i 1) nj
-                                    t nlo nhi
-                                    (f64-vec-ref c k) (f64-vec-ref c (fx+ k 1)) (f64-vec-ref c (fx+ k 2)) (f64-vec-ref c (fx+ k 3)))))))))))
+               (eval-cubic-values x c ext xs (f64-vec-set out i (f64/ 0.0 0.0)) (fx+ i 1) nxs nx j lo hi a0 a1 a2 a3)
+               (let* ((k (fxshl nj 2)) (nlo (f64-vec-ref x nj)) (nhi (f64-vec-ref x (fx+ nj 1)))
+                      (b0 (f64-vec-ref c k)) (b1 (f64-vec-ref c (fx+ k 1)))
+                      (b2 (f64-vec-ref c (fx+ k 2))) (b3 (f64-vec-ref c (fx+ k 3))))
+                 (eval-cubic-values x c ext xs (f64-vec-set out i (horner3 b0 b1 b2 b3 (f64- v0 nlo)))
+                                    (fx+ i 1) nxs nx nj nlo nhi b0 b1 b2 b3)))))))))
+
+  ;; Pure self-tail-recursive outer interval driver for aperiodic PCHIP splines delegating runs to 4-way pchip-fill!.
+  (def- eval-pchip-values ((x f64-vec) (c f64-vec) (y f64-vec) (ext bool) (xs f64-vec) (out !f64-vec)
+                           (i i64) (nxs i64) (nx i64) (j i64) (lo f64) (hi f64)
+                           (a0 f64) (a1 f64) (a2 f64) (a3 f64) (ya f64) (ymin f64) (ymax f64)) -> !f64-vec
+    (if (fx>= i nxs) out
+      (let ((v0 (f64-vec-ref xs i)))
+        (cond
+          ((and (not (f64< v0 lo)) (f64< v0 hi))
+           (let ((end (run-end xs (fx+ i 1) nxs lo hi)))
+             (eval-pchip-values x c y ext xs (pchip-fill! xs out i end lo a0 a1 a2 a3 ya ymin ymax)
+                                end nxs nx j lo hi a0 a1 a2 a3 ya ymin ymax)))
+          ((and (not (f64< v0 hi)) (fx< (fx+ j 2) nx) (f64< v0 (f64-vec-ref x (fx+ j 2))))
+           (let* ((j1 (fx+ j 1)) (k (fxshl j1 2)) (nhi (f64-vec-ref x (fx+ j 2)))
+                  (b0 (f64-vec-ref c k)) (b1 (f64-vec-ref c (fx+ k 1)))
+                  (b2 (f64-vec-ref c (fx+ k 2))) (b3 (f64-vec-ref c (fx+ k 3)))
+                  (nya (f64-vec-ref y j1)) (nyb (f64-vec-ref y (fx+ j1 1)))
+                  (nup (f64< nya nyb)) (nmin (if nup nya nyb)) (nmax (if nup nyb nya))
+                  (end (run-end xs (fx+ i 1) nxs hi nhi)))
+             (eval-pchip-values x c y ext xs (pchip-fill! xs out i end hi b0 b1 b2 b3 nya nmin nmax)
+                                end nxs nx j1 hi nhi b0 b1 b2 b3 nya nmin nmax)))
+          (t
+           (let ((nj (spline-find x v0 j ext)))
+             (if (fx< nj 0)
+               (eval-pchip-values x c y ext xs (f64-vec-set out i (f64/ 0.0 0.0)) (fx+ i 1) nxs nx j lo hi a0 a1 a2 a3 ya ymin ymax)
+               (let* ((k (fxshl nj 2)) (nlo (f64-vec-ref x nj)) (nhi (f64-vec-ref x (fx+ nj 1)))
+                      (b0 (f64-vec-ref c k)) (b1 (f64-vec-ref c (fx+ k 1)))
+                      (b2 (f64-vec-ref c (fx+ k 2))) (b3 (f64-vec-ref c (fx+ k 3)))
+                      (nya (f64-vec-ref y nj)) (nyb (f64-vec-ref y (fx+ nj 1)))
+                      (nup (f64< nya nyb)) (nmin (if nup nya nyb)) (nmax (if nup nyb nya)))
+                 (eval-pchip-values x c y ext xs (f64-vec-set out i (pchip-clip x c y nj v0 nlo))
+                                    (fx+ i 1) nxs nx nj nlo nhi b0 b1 b2 b3 nya nmin nmax)))))))))
 
   ;; Chooses the value-only loop for aperiodic splines; derivatives and periodic wrapping use eval-loop.
   (def- eval-batch ((x f64-vec) (c f64-vec) (y f64-vec) (mode sym) (xs f64-vec) (out !f64-vec) (order i64)) -> !f64-vec
     (if (and (fx= order 0) (not (eq mode 'periodic)))
-      (cond
-        ((eq mode 'pchip)
-         (eval-pchip-values x c y (extrapolates? mode) xs out 0 0 nil 0.0 0.0 0.0 0.0 0.0 0.0))
-        ((extrapolates? mode)
-         (eval-cubic-values-ext x c xs out 0 0
-                                (f64-vec-ref x 0) (f64-vec-ref x 1)
-                                (f64-vec-ref c 0) (f64-vec-ref c 1) (f64-vec-ref c 2) (f64-vec-ref c 3)))
-        (t
-         (eval-cubic-values-noext x c xs out 0 0
-                                  (f64-vec-ref x 0) (f64-vec-ref x 1)
-                                  (f64-vec-ref c 0) (f64-vec-ref c 1) (f64-vec-ref c 2) (f64-vec-ref c 3))))
+      (let* ((nxs (f64-vec-len xs)) (nx (f64-vec-len x)) (lo (f64-vec-ref x 0)) (hi (f64-vec-ref x 1))
+             (a0 (f64-vec-ref c 0)) (a1 (f64-vec-ref c 1)) (a2 (f64-vec-ref c 2)) (a3 (f64-vec-ref c 3)))
+        (if (eq mode 'pchip)
+          (let* ((ya (f64-vec-ref y 0)) (yb (f64-vec-ref y 1)) (up (f64< ya yb)))
+            (eval-pchip-values x c y (extrapolates? mode) xs out 0 nxs nx 0 lo hi a0 a1 a2 a3 ya (if up ya yb) (if up yb ya)))
+          (eval-cubic-values x c (extrapolates? mode) xs out 0 nxs nx 0 lo hi a0 a1 a2 a3)))
       (eval-loop x c y mode xs out 0 order 0)))
 
   ;; Validates the spline once for a contiguous batch and rejects a nonfinite result atomically.
@@ -832,39 +852,47 @@
            (sl (slopes y dx (f64-vec-make m 0.0) 0 m)))
       (node-slopes-with x y dx sl lk lv rk rv)))
 
-  ;; Zero-TLS-spill 6-GPR + 7-XMM Thomas forward sweep over (x, y) for rows [1..nm1-1]:
-  ;; stores boundary constants in dg[n..n+3] and exact diagonals d_i in dg[0..nm1-1] with exact IEEE division,
-  ;; preserving power-of-two scale equivariance before transitioning straight to back-substitution.
-  (def- cubic-solve-direct! ((x &f64-vec) (y &f64-vec) (dg !f64-vec) (rhs !f64-vec) (i i64) (nm1 i64)
-                             (sup-prev f64) (xi f64) (yi f64) (h0 f64) (s0 f64) (dp f64) (rp f64)) -> f64-vec
+  ;; Direct dx/sl-free Thomas forward sweep over (x, y) without loop-invariant right-end params (zero register spills),
+  ;; transitioning directly into the fused back-substitution + Hermite coefficient writer.
+  (def- cubic-fwd-direct! ((x &f64-vec) (y &f64-vec) (dg !f64-vec) (rhs !f64-vec) (i i64) (nm1 i64)
+                           (sup-prev f64) (xi f64) (yi f64) (h0 f64) (s0 f64) (dp f64) (rp f64)
+                           (c !f64-vec) (sup0 f64) (rr0 f64) (rr1 f64) (rr2 f64)) -> f64-vec
     (if (fx>= i nm1)
-      (let* ((n (fx+ nm1 1))
-             (rr0 (f64-vec-ref dg (fx+ n 1)))
-             (rr1 (f64-vec-ref dg (fx+ n 2))) (rr2 (f64-vec-ref dg (fx+ n 3)))
-             (w (f64/ rr1 dp)) (dn (f64- rr0 (f64* w sup-prev))) (rn (f64- rr2 (f64* w rp))) (vn (f64/ rn dn)))
-        (cubic-bwd-direct! x dg (f64-vec-set rhs nm1 vn) (fx- nm1 1) (f64-vec-ref x (fx- nm1 1)) vn))
+      (let* ((w (f64/ rr1 dp)) (dn (f64- rr0 (f64* w sup-prev))) (rn (f64- rr2 (f64* w rp))) (vn (f64/ rn dn)))
+        (if (not (finite-p vn))
+          (f64-vec-make 0 0.0)
+          (cubic-bwd-coefs! x y dg rhs c (fx- nm1 1) sup0 (f64-vec-ref x nm1) (f64-vec-ref y nm1)
+                            (f64-vec-ref x (fx- nm1 1)) vn)))
       (let* ((i1 (fx+ i 1)) (xn (f64-vec-ref x i1)) (h1 (f64- xn xi)))
         (if (not (and (finite-p h1) (f64> h1 0.0)))
-          (f64-vec-make 0 0.0)
+          (f64-vec-make 1 0.0)
           (let* ((yn (f64-vec-ref y i1))
                  (s1 (f64/ (f64- yn yi) h1))
                  (w (f64/ h1 dp))
                  (d1 (f64- (f64* 2.0 (f64+ h0 h1)) (f64* w sup-prev)))
                  (ri (f64* 3.0 (f64+ (f64* h1 s0) (f64* h0 s1))))
                  (r1 (f64- ri (f64* w rp))))
-            (cubic-solve-direct! x y (f64-vec-set dg i d1) (f64-vec-set rhs i r1) i1 nm1
-                                 h0 xn yn h1 s1 d1 r1))))))
+            (cubic-fwd-direct! x y (f64-vec-set dg i d1) (f64-vec-set rhs i r1) i1 nm1
+                               h0 xn yn h1 s1 d1 r1 c sup0 rr0 rr1 rr2))))))
 
-  ;; Thomas back substitution reading x[i-1] and exact diagonal dg[i] directly (4 GPR + 2 XMM, exact IEEE division).
-  (def- cubic-bwd-direct! ((x &f64-vec) (dg &f64-vec) (rhs !f64-vec) (i i64) (xi f64) (nx f64)) -> !f64-vec
-    (if (fx<= i 0)
-      (if (fx= i 0)
-        (let ((sup0 (f64-vec-ref dg (f64-vec-len rhs))))
-          (f64-vec-set rhs 0 (f64/ (f64- (f64-vec-ref rhs 0) (f64* sup0 nx)) (f64-vec-ref dg 0))))
-        rhs)
-      (let* ((xp (f64-vec-ref x (fx- i 1)))
-             (v (f64/ (f64- (f64-vec-ref rhs i) (f64* (f64- xi xp) nx)) (f64-vec-ref dg i))))
-        (cubic-bwd-direct! x dg (f64-vec-set rhs i v) (fx- i 1) xp v))))
+  ;; Fused Thomas back-substitution + scipy PPoly Hermite coefficient writer: eliminates the 3rd pass and rhs writes,
+  ;; preserving exact IEEE division and power-of-two scale invariance bit for bit.
+  (def- cubic-bwd-coefs! ((x &f64-vec) (y &f64-vec) (dg &f64-vec) (rhs &f64-vec) (c !f64-vec)
+                          (i i64) (sup0 f64) (xn f64) (yn f64) (xi f64) (dn f64)) -> !f64-vec
+    (let* ((xp (if (fx> i 0) (f64-vec-ref x (fx- i 1)) 0.0))
+           (sup (if (fx> i 0) (f64- xi xp) sup0))
+           (di (f64/ (f64- (f64-vec-ref rhs i) (f64* sup dn)) (f64-vec-ref dg i)))
+           (yi (f64-vec-ref y i))
+           (h (f64- xn xi))
+           (s (f64/ (f64- yn yi) h))
+           (tt (f64/ (f64- (f64+ di dn) (f64* 2.0 s)) h))
+           (k (fxshl i 2))
+           ((c1 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set c
+                            k (f64/ tt h))
+                            (fx+ k 1) (f64- (f64/ (f64- s di) h) tt))
+                            (fx+ k 2) di)
+                            (fx+ k 3) yi)))
+      (if (fx= i 0) c1 (cubic-bwd-coefs! x y dg rhs c1 (fx- i 1) sup0 xi yi xp di))))
 
   ;; Direct boundary row coefficients (diag sup/sub rhs) for left end without dx/sl temp vectors (n >= 4).
   (def- left-row-direct ((kind i64) (v f64) (x &f64-vec) (y &f64-vec) (h0 f64) (h1 f64) (s0 f64) (s1 f64))
@@ -889,7 +917,7 @@
            (values hp d (f64+ (f64* (f64* (f64/ hl d) hl) sp)
                               (f64* (f64* (f64/ (f64+ (f64* 2.0 d) hl) d) hp) sl)))))))
 
-  ;; Fast direct cubic spline build for ordinary-scale splines with n >= 4 (allocates only idg, rhs and c).
+  ;; Fast 2-pass direct cubic spline build for ordinary-scale splines with n >= 4 (allocates only dg, rhs and c).
   (def- cubic-spline-direct ((x f64-vec) (y f64-vec) (n i64) (lk i64) (lv f64) (rk i64) (rv f64) (ey i64))
       -> (res/Result Spline1D str)
     (let* ((yn (scaled y ey))
@@ -903,24 +931,22 @@
           (res/Err "interp: knots must be strictly increasing")
           (res/Err "interp: knots and values must be finite"))
         (let* ((y0 (f64-vec-ref yn 0)) (y1 (f64-vec-ref yn 1)) (y2 (f64-vec-ref yn 2))
-               (s0 (f64/ (f64- y1 y0) h0)) (s1 (f64/ (f64- y2 y1) h1)))
+               (s0 (f64/ (f64- y1 y0) h0)) (s1 (f64/ (f64- y2 y1) h1)) (m (fx- n 1)))
           (mv-let (d0 sup0 r0) (left-row-direct lk (bc-frame lk lv 0 ey) x yn h0 h1 s0 s1)
             (mv-let (rr0 rr1 rr2) (right-row-direct rk (bc-frame rk rv 0 ey) x yn n hp hl)
-              (let* (((dg0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
-                                        (f64-vec-make (fx+ n 4) 0.0) 0 d0) n sup0) (fx+ n 1) rr0) (fx+ n 2) rr1) (fx+ n 3) rr2))
-                     (d (cubic-solve-direct! x yn dg0 (f64-vec-set (f64-vec-make n 0.0) 0 r0)
-                                             1 (fx- n 1) sup0 x1 y1 h0 s0 d0 r0)))
+              (let ((c (cubic-fwd-direct! x yn (f64-vec-set (f64-vec-make n 0.0) 0 d0)
+                                          (f64-vec-set (f64-vec-make n 0.0) 0 r0)
+                                          1 m sup0 x1 y1 h0 s0 d0 r0
+                                          (f64-vec-make (fxshl m 2) 0.0) sup0 rr0 rr1 rr2)))
                 (cond
-                  ((not (fx= (f64-vec-len d) n))
+                  ((fx= (f64-vec-len c) 1)
                    (if (vec-finite? x)
                      (res/Err "interp: knots must be strictly increasing")
                      (res/Err "interp: knots and values must be finite")))
-                  ((not (vec-finite? d)) (res/Err "interp: spline slope system overflow or singular"))
-                  (t (let* ((m (fx- n 1))
-                            (c (hermite-coefs-direct x yn d (f64-vec-make (fxshl m 2) 0.0) 0 m x0 y0 (f64-vec-ref d 0))))
-                       (if (vec-finite? c)
-                         (res/Ok (build-sealed-spline x c 'extrapolate (make-interplimits 33554432) yn 0 ey))
-                         (res/Err "interp: spline coefficients overflow"))))))))))))
+                  ((fx= (f64-vec-len c) 0) (res/Err "interp: spline slope system overflow or singular"))
+                  ((vec-finite? c)
+                   (res/Ok (build-sealed-spline x c 'extrapolate (make-interplimits 33554432) yn 0 ey)))
+                  (t (res/Err "interp: spline coefficients overflow"))))))))))
 
   ;; Builds a cubic spline with boundary kinds lk/rk (0 not-a-knot, 1 first derivative, 2 second derivative)
   ;; and boundary values lv/rv; uses the 3-pass direct builder for n >= 4 ordinary-scale knots.
@@ -1001,24 +1027,83 @@
                     (f64/ 1.0 (f64/ (f64+ (f64/ w1 m0) (f64/ w2 m1)) (f64+ w1 w2)))))))
         (pchip-interior dx sl (f64-vec-set d k v) (fx+ k 1) n))))
 
-  ;; Builds the monotone PCHIP interpolant (scipy PchipInterpolator; two knots give the line).
+  ;; Single-pass PCHIP builder for ordinary-scale n >= 4: checks strict knot increase inline, computes interior
+  ;; harmonic slopes and writes PPoly coefficients in one pass with zero dx, sl, or d temporary allocations.
+  (def- pchip-direct-loop! ((x &f64-vec) (y &f64-vec) (c !f64-vec) (i i64) (end i64)
+                            (xk1 f64) (yk f64) (yk1 f64) (h0 f64) (m0 f64) (dk f64) (hprev f64) (mprev f64)) -> f64-vec
+    (if (fx>= i end)
+      (let* ((dn (pchip-edge h0 hprev m0 mprev))
+             (tt (f64/ (f64- (f64+ dk dn) (f64* 2.0 m0)) h0))
+             (k (fxshl i 2)))
+        (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set c
+          k (f64/ tt h0)) (fx+ k 1) (f64- (f64/ (f64- m0 dk) h0) tt)) (fx+ k 2) dk) (fx+ k 3) yk))
+      (let* ((i2 (fx+ i 2)) (xk2 (f64-vec-ref x i2)) (h1 (f64- xk2 xk1)))
+        (if (not (and (finite-p h1) (f64> h1 0.0)))
+          (f64-vec-make 1 0.0)
+          (let* ((yk2 (f64-vec-ref y i2))
+                 (m1 (f64/ (f64- yk2 yk1) h1))
+                 (dk1 (if (or (and (f64> m0 0.0) (f64> m1 0.0)) (and (f64< m0 0.0) (f64< m1 0.0)))
+                        (let ((w1 (f64+ (f64* 2.0 h1) h0)) (w2 (f64+ h1 (f64* 2.0 h0))))
+                          (f64/ 1.0 (f64/ (f64+ (f64/ w1 m0) (f64/ w2 m1)) (f64+ w1 w2))))
+                        0.0))
+                 (tt (f64/ (f64- (f64+ dk dk1) (f64* 2.0 m0)) h0))
+                 (k (fxshl i 2)))
+            (pchip-direct-loop! x y
+              (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set c
+                k (f64/ tt h0)) (fx+ k 1) (f64- (f64/ (f64- m0 dk) h0) tt)) (fx+ k 2) dk) (fx+ k 3) yk)
+              (fx+ i 1) end xk2 yk1 yk2 h1 m1 dk1 h0 m0))))))
+
+  ;; Fast single-pass PCHIP build for ordinary-scale splines with n >= 4 (allocates only the output c vector).
+  (def- pchip-direct ((x f64-vec) (y f64-vec) (n i64) (ey i64)) -> (res/Result Spline1D str)
+    (let* ((yn (scaled y ey))
+           (x0 (f64-vec-ref x 0)) (x1 (f64-vec-ref x 1)) (x2 (f64-vec-ref x 2))
+           (h0 (f64- x1 x0)) (h1 (f64- x2 x1)))
+      (if (not (and (finite-p h0) (f64> h0 0.0) (finite-p h1) (f64> h1 0.0)))
+        (if (vec-finite? x)
+          (res/Err "interp: knots must be strictly increasing")
+          (res/Err "interp: knots and values must be finite"))
+        (let* ((y0 (f64-vec-ref yn 0)) (y1 (f64-vec-ref yn 1)) (y2 (f64-vec-ref yn 2))
+               (m0 (f64/ (f64- y1 y0) h0)) (m1 (f64/ (f64- y2 y1) h1))
+               (d0 (pchip-edge h0 h1 m0 m1)) (m (fx- n 1))
+               (c (pchip-direct-loop! x yn (f64-vec-make (fxshl m 2) 0.0) 0 (fx- m 1) x1 y0 y1 h0 m0 d0 h0 m0)))
+          (cond
+            ((fx= (f64-vec-len c) 1)
+             (if (vec-finite? x)
+               (res/Err "interp: knots must be strictly increasing")
+               (res/Err "interp: knots and values must be finite")))
+            ((vec-finite? c)
+             (res/Ok (build-sealed-spline x c 'pchip (make-interplimits 33554432) yn 0 ey)))
+            (t (res/Err "interp: pchip derivative overflow")))))))
+
+  ;; Builds the monotone PCHIP interpolant (scipy PchipInterpolator; uses 1-pass pchip-direct for ordinary-scale n >= 4).
   (def pchip ((x f64-vec) (y f64-vec)) -> (res/Result Spline1D str)
-    (match (check-xy x y 2)
-      ((res/Err e) (res/Err e))
-      ((res/Ok fr)
-       (let* ((n (f64-vec-len x)) (m (fx- n 1))
-              (dx (widths (at fr 0) (at fr 1) (f64-vec-make m 0.0) 0 m))
-              (sl (slopes (at fr 1) dx (f64-vec-make m 0.0) 0 m)))
-         (if (fx= n 2)
-           (from-derivs-with fr (f64-vec-make 2 (f64-vec-ref sl 0)) dx sl 'pchip)
-           (let* ((d0 (pchip-interior dx sl (f64-vec-make n 0.0) 1 n))
-                  (d1 (f64-vec-set d0 0 (pchip-edge (f64-vec-ref dx 0) (f64-vec-ref dx 1) (f64-vec-ref sl 0) (f64-vec-ref sl 1))))
-                  (d2 (f64-vec-set d1 (fx- n 1)
-                        (pchip-edge (f64-vec-ref dx (fx- m 1)) (f64-vec-ref dx (fx- m 2)) (f64-vec-ref sl (fx- m 1))
-                                    (f64-vec-ref sl (fx- m 2))))))
-             (if (vec-finite? d2)
-               (from-derivs-with fr d2 dx sl 'pchip)
-               (res/Err "interp: pchip derivative overflow"))))))))
+    (let ((n (f64-vec-len x)))
+      (cond
+        ((fx< n 2) (res/Err "interp: at least 2 knots are required"))
+        ((fx> n (interp-max-knots)) (res/Err "interp: knot count exceeds limit"))
+        ((not (fx= (f64-vec-len y) n)) (res/Err "interp: x and y lengths differ"))
+        (t (let* ((ey (value-frame y)) (x0 (f64-vec-ref x 0)) (xn1 (f64-vec-ref x (fx- n 1))))
+             (cond
+               ((or (fx= ey 1) (not (and (finite-p x0) (finite-p xn1))))
+                (res/Err "interp: knots and values must be finite"))
+               ((and (fx>= n 4) (fx= (norm-exp (maxf-abs x0 xn1) 0) 0))
+                (pchip-direct x y n ey))
+               (t (match (check-xy x y 2)
+                    ((res/Err e) (res/Err e))
+                    ((res/Ok fr)
+                     (let* ((m (fx- n 1))
+                            (dx (widths (at fr 0) (at fr 1) (f64-vec-make m 0.0) 0 m))
+                            (sl (slopes (at fr 1) dx (f64-vec-make m 0.0) 0 m)))
+                       (if (fx= n 2)
+                         (from-derivs-with fr (f64-vec-make 2 (f64-vec-ref sl 0)) dx sl 'pchip)
+                         (let* ((d0 (pchip-interior dx sl (f64-vec-make n 0.0) 1 n))
+                                (d1 (f64-vec-set d0 0 (pchip-edge (f64-vec-ref dx 0) (f64-vec-ref dx 1) (f64-vec-ref sl 0) (f64-vec-ref sl 1))))
+                                (d2 (f64-vec-set d1 (fx- n 1)
+                                      (pchip-edge (f64-vec-ref dx (fx- m 1)) (f64-vec-ref dx (fx- m 2)) (f64-vec-ref sl (fx- m 1))
+                                                  (f64-vec-ref sl (fx- m 2))))))
+                           (if (vec-finite? d2)
+                             (from-derivs-with fr d2 dx sl 'pchip)
+                             (res/Err "interp: pchip derivative overflow"))))))))))))))
 
   ;; Extended Akima slope array m (n + 3 lanes): secants in lanes 2..n, two linear extrapolations at each end.
   (def- akima-ext ((sl f64-vec) (n i64)) -> f64-vec
