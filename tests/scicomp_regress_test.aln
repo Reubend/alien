@@ -626,6 +626,54 @@
          (spline-batch-eq sp4 qs (is/spline-eval-vec sp4 qs) 0)
          (spline-batch-eq ak5 qs (is/spline-eval-vec ak5 qs) 0))))
 
+;; Verifies csr-from-coo rejects 64-bit coordinates outside the 61-bit fixnum range as clean Err without trapping.
+(def reg-sparse-coo-wide-i64 () -> bool
+  (let* ((hi 4611686018427387904)
+         (lo (- 0 4611686018427387904))
+         (z (i64-vec-from-list '(0)))
+         (v (f64-vec-from-list '(1.0))))
+    (and (res/err-p (sp/csr-from-coo 2 2 (i64-vec-from-list (list hi)) z v))
+         (res/err-p (sp/csr-from-coo 2 2 (i64-vec-from-list (list lo)) z v))
+         (res/err-p (sp/csr-from-coo 2 2 z (i64-vec-from-list (list hi)) v))
+         (res/err-p (sp/csr-from-coo 2 2 z (i64-vec-from-list (list lo)) v)))))
+
+;; Verifies csr-spmm rejects non-finite entries in either operand even when the other matrix skips those rows.
+(def reg-sparse-spmm-untouched-nan () -> bool
+  (let* ((nan (f64/ 0.0 0.0))
+         (a1 (sp/make-csrmatrix 1 2 (i32-vec-from-list '(0 1)) (i32-vec-from-list '(0)) (f64-vec-from-list '(1.0))))
+         (b-nan (sp/make-csrmatrix 2 1 (i32-vec-from-list '(0 1 2)) (i32-vec-from-list '(0 0)) (f64-vec-from-list (list 1.0 nan))))
+         (a-inf (sp/make-csrmatrix 1 2 (i32-vec-from-list '(0 1)) (i32-vec-from-list '(0)) (f64-vec-from-list (list (inf)))))
+         (b-zero (sp/make-csrmatrix 2 1 (i32-vec-from-list '(0 0 0)) (i32-vec-make 0 0) (f64-vec-make 0 0.0))))
+    (and (res/err-p (sp/csr-spmm a1 b-nan))
+         (res/err-p (sp/csr-spmm a-inf b-zero)))))
+
+;; Verifies RODAS3 finite-difference Jacobians flip perturbation sign downward near +DBL_MAX instead of passing +Inf.
+(def reg-ode-rodas-dblmax () -> bool
+  (let* ((dmax 1.7976931348623157e308)
+         (nan (f64/ 0.0 0.0))
+         (mk-rhs (lambda ((n i64)) -> (fn (f64 f64-vec) f64-vec)
+                   (lambda ((tt f64) (y f64-vec)) -> f64-vec
+                     (if (and (f64= (f64- tt tt) 0.0) (all-finite y 0))
+                       (f64-vec-make n 0.0)
+                       (f64-vec-make n nan)))))
+         (opts (ode/ode-opts 1.0e-6 1.0e-9))
+         (r1 (ode/ode-rosenbrock (mk-rhs 1) 0.0 1.0 (f64-vec-from-list (list dmax)) (f64-vec-from-list '(1.0)) opts))
+         (r2 (ode/ode-rosenbrock (mk-rhs 2) 0.0 1.0 (f64-vec-from-list (list dmax 1.0)) (f64-vec-from-list '(1.0)) opts))
+         (r3 (ode/ode-rosenbrock (mk-rhs 3) 0.0 1.0 (f64-vec-from-list (list dmax 1.0 2.0)) (f64-vec-from-list '(1.0)) opts))
+         (r5 (ode/ode-rosenbrock (mk-rhs 5) 0.0 1.0 (f64-vec-from-list (list dmax 1.0 2.0 3.0 4.0)) (f64-vec-from-list '(1.0)) opts))
+         (t1 (f64- dmax 1.0e300))
+         (opt-t (ode/ode-opts-full 1.0e-6 1.0e-9 100 (inf) 1.0e298 0.0))
+         (rt2 (ode/ode-rosenbrock (mk-rhs 2) dmax t1 (f64-vec-from-list '(1.0 2.0)) (f64-vec-from-list (list t1)) opt-t))
+         (rt3 (ode/ode-rosenbrock (mk-rhs 3) dmax t1 (f64-vec-from-list '(1.0 2.0 3.0)) (f64-vec-from-list (list t1)) opt-t))
+         (rt5 (ode/ode-rosenbrock (mk-rhs 5) dmax t1 (f64-vec-from-list '(1.0 2.0 3.0 4.0 5.0)) (f64-vec-from-list (list t1)) opt-t)))
+    (and (fx= (ode-status r1) 0) (ode-finite r1)
+         (fx= (ode-status r2) 0) (ode-finite r2)
+         (fx= (ode-status r3) 0) (ode-finite r3)
+         (fx= (ode-status r5) 0) (ode-finite r5)
+         (fx= (ode-status rt2) 0) (ode-finite rt2)
+         (fx= (ode-status rt3) 0) (ode-finite rt3)
+         (fx= (ode-status rt5) 0) (ode-finite rt5))))
+
 (def- tally ((name str) (ok bool) (acc (list str))) -> (list str)
   (if ok acc (cons name acc)))
 
@@ -664,5 +712,8 @@
                     (tally "ode-spec-mixed-scale" (reg-ode-spec-mixed-scale))
                     (tally "ode-spec-extreme-h" (reg-ode-spec-extreme-h))
                     (tally "ode-spec-stage1-inv10" (reg-ode-spec-stage1-inv10))
-                    (tally "spline-batch-direct" (reg-spline-batch-direct)))))
-    (if (null fails) "SCICOMP_REGRESS_OK checks=33 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))
+                    (tally "spline-batch-direct" (reg-spline-batch-direct))
+                    (tally "sparse-coo-wide-i64" (reg-sparse-coo-wide-i64))
+                    (tally "sparse-spmm-untouched-nan" (reg-sparse-spmm-untouched-nan))
+                    (tally "ode-rodas-dblmax" (reg-ode-rodas-dblmax)))))
+    (if (null fails) "SCICOMP_REGRESS_OK checks=36 ALL_TESTS_PASSED" (cat "SCICOMP_REGRESS_FAIL " (str (reverse fails))))))

@@ -1766,19 +1766,32 @@
           (f64-vec-scale c2 (f64/ 1.0 nrm))
           (find-ortho-basis u-cols cnt (fx+ eb 1) m)))))
 
-  ;; Normalizes positive-singular-value U columns and completes zero-singular-value columns via MGS into affine u-cols.
+  ;; Normalizes a tiny nonzero singular column against u-cols[0..j-1] via two-pass MGS, falling back to basis completion.
+  (def- svd-small-u-col ((wj f64-vec) (sj f64) (u-cols (&vec f64-vec)) (j i64) (m i64)) -> f64-vec
+    (let* (((u0 !f64-vec) (if (f64> sj 1.0e-300)
+                            (f64-vec-scale wj (f64/ 1.0 sj))
+                            (flat-div! (f64-vec-scale wj 1.0) 0 0 m sj)))
+           ((c1 !f64-vec) (mgs-project u0 u-cols 0 j))
+           ((c2 !f64-vec) (mgs-project c1 u-cols 0 j))
+           (nrm (f64sqrt (f64-vec-dot c2 c2))))
+      (if (and (lc/f64-finite-p nrm) (f64> nrm 1.0e-7))
+        (f64-vec-scale c2 (f64/ 1.0 nrm))
+        (find-ortho-basis u-cols j 0 m))))
+
+  ;; Normalizes positive-singular-value U columns (reorthogonalizing tiny nonzero ones via MGS) and completes zero columns.
   (def- svd-build-u-cols ((w-cols (&vec f64-vec)) (s &f64-vec) (u-cols (!vec f64-vec))
                           (j i64) (m i64) (n i64) (s-tol f64)) -> (vec f64-vec)
     (if (fx>= j n)
       u-cols
-      (let ((sj (f64-vec-ref s j)))
-        (if (f64> sj s-tol)
-          (let ((uj (if (f64> sj 1.0e-300)
+      (let* ((sj (f64-vec-ref s j))
+             (uj (cond
+                   ((f64> sj s-tol)
+                    (if (f64> sj 1.0e-300)
                       (f64-vec-scale (vec-ref w-cols j) (f64/ 1.0 sj))
-                      (vec-div-fresh (vec-ref w-cols j) sj))))
-            (svd-build-u-cols w-cols s (vec-set u-cols j uj) (fx+ j 1) m n s-tol))
-          (let ((uj (find-ortho-basis u-cols j 0 m)))
-            (svd-build-u-cols w-cols s (vec-set u-cols j uj) (fx+ j 1) m n s-tol))))))
+                      (vec-div-fresh (vec-ref w-cols j) sj)))
+                   ((f64> sj 0.0) (svd-small-u-col (vec-ref w-cols j) sj u-cols j m))
+                   (t (find-ortho-basis u-cols j 0 m)))))
+        (svd-build-u-cols w-cols s (vec-set u-cols j uj) (fx+ j 1) m n s-tol))))
 
   ;; Runs affine AVX2 one-sided Jacobi SVD on validated matrix a with m >= n >= 1.
   (def- svd-tall-core ((a lc/Matrix)) -> SvdResult
