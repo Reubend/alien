@@ -1441,7 +1441,8 @@
       (label "Lr5vf_whnz")
       (mov-rm 0 4 128) (mov-rm 1 4 136) (or-rr 0 1)
       (mov-rm 1 4 144) (or-rr 0 1) (mov-rm 1 4 152) (or-rr 0 1)
-      (mov-rm 2 4 312) (mov-rr 6 2) (or-ri 6 2) (cmp-ri 0 0) (cmovcc "ne" 2 6) (mov-mr 4 312 2))))
+      (mov-rm 2 4 312) (mov-rr 6 2) (or-ri 6 2) (cmp-ri 0 0) (cmovcc "ne" 2 6) (mov-mr 4 312 2)
+      (jmp "Lr5vf_ystart"))))
 
 ;; Emit Y/U/V per-MB fused recon+token-decode loop body for Lr5v_vp8_res (32B L1D-hot coeffs at [rsp+160..191]).
 ;; Uses saved r3=[rsp+192], v8tab=[rsp+200], base_flags=[rsp+208], y_st=[rsp+216], lf_cur=[rsp+904], uv_st=y_st>>1.
@@ -1473,8 +1474,10 @@
     (mov-rm 6 4 288)
     (mov-rr 1 6) (and-ri 1 15) (add-rr 1 4) (mov-mr8 1 1728 11)
     (shr-ri 6 4) (add-rr 6 4) (mov-mr8 6 1744 11)
-    ;; 100% branchless has_nz: any decoded token (r11==11, since dq>=4) sets bit 1 of [rsp+312]; WHT y2_dc checked once in Lr5vf_whnz!
-    (mov-rm 2 4 312) (mov-rr 6 2) (or-ri 6 2) (cmp-ri 11 0) (cmovcc "ne" 2 6) (mov-mr 4 312 2)
+    ;; 100% branchless libwebp-exact has_nz: if r11!=0, eob>1 sets bit1; eob==1 (first_k==0) tests int16 cptr[0]!=0 (handles 65536 wrap!).
+    (mov-rm 6 4 80) (movzx-rm16 6 6 0) (mov-rr 2 8) (sub-ri 2 1)
+    (cmp-ri 8 1) (cmovcc "e" 2 6) (cmp-ri 11 0) (cmovcc "e" 2 11)
+    (mov-rm 6 4 312) (mov-rr 1 6) (or-ri 1 2) (cmp-ri 2 0) (cmovcc "ne" 6 1) (mov-mr 4 312 6)
     (add-ri 0 1) (mov-mr 4 56 0) (jmp "Lr5vf_blp")))
 
 ;; Phase B of Lr5v_vp8_res: register-promoted (r12=cptr, r13=dst, r14=bidx) Y/U/V pred + IDCT on 768B L1D-hot coeffs!
@@ -1653,7 +1656,7 @@
     a3))
 
 ;; Emit exact RFC 6386 VP8 4x4 IDCT add for one block at r10=cptr (s16[16]), r7=dst_ptr, r15=stride, r8=eob.
-;; Frameless fast paths: unrolled 16B SSE2 DC-only (0 loop/branches) + 2-row packed full SSE2 add (1 packuswb!).
+;; Clobbers rax,rbx,rcx,rdx,rsi,r9,r11,xmm0..11 (preserves r12..r14 & xmm12..15 on all paths incl. Lr5vi_fulla).
 (def- xa-r5v-idct-one-onto (acc)
   (let* ((a0 (xa-asm acc
                (label "Lr5vi_sub")
@@ -2315,9 +2318,7 @@
                 (movzx-rm8 0 2 -1) (movq-xr 2 0) (mov-rr 3 7)
                 (movzx-rm8 0 3 -1) (add-rr 3 15) (movzx-rm8 1 3 -1) (shl-ri 1 16) (or-rr 0 1) (movq-xr 0 0)
                 (add-rr 3 15) (movzx-rm8 6 3 -1) (add-rr 3 15) (movzx-rm8 1 3 -1) (shl-ri 1 16) (or-rr 6 1) (movq-xr 3 6)))
-         ;; pshuflw 2,2,0; punpcklqdq 2,2; punpcklqdq 1,1 -> xmm1=[T0..3|T0..3]; psubw 1,2 -> xmm1=[T-A|T-A];
-         ;; pshuflw 0,0,0x50 (L0,L0,L1,L1 -> wait: punpcklwd 0,0 + pshufd 0,0,0x50 -> [L0x4|L1x4]!);
-         ;; Let's use punpcklwd 0,0 (66 0F 61 C0) + punpcklwd 3,3 (66 0F 61 DB) + pshuflw 0,0,0x50 (L0,L0,L0,L0 -> wait: 0 is [L0,L1,0,0] -> punpcklwd 0,0=[L0,L0,L1,L1], punpckldq 0,0=[L0,L0,L0,L0,L1,L1,L1,L1]!)
+         ;; Broadcast A->xmm2, duplicate T->xmm1=[T-A|T-A], splat [L0x4|L1x4]->xmm0 & [L2x4|L3x4]->xmm3 via punpcklwd+punpckldq.
          (a0t2 (xa-asm (xa-r4x-raw a0t '(242 15 112 210 0 102 15 108 210 102 15 108 201 102 15 249 202
                                          102 15 97 192 102 15 98 192 102 15 97 219 102 15 98 219
                                          102 15 237 193 102 15 237 217 102 15 103 195))

@@ -5492,7 +5492,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     or_ri(int64_t{6}, int64_t{2}),
     cmp_ri(int64_t{0}, int64_t{0}),
     cmovcc("ne", int64_t{2}, int64_t{6}),
-    mov_mr(int64_t{4}, int64_t{312}, int64_t{2})
+    mov_mr(int64_t{4}, int64_t{312}, int64_t{2}),
+    jmp("Lr5vf_ystart")
   );
 }
 
@@ -5571,12 +5572,20 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     shr_ri(int64_t{6}, int64_t{4}),
     add_rr(int64_t{6}, int64_t{4}),
     mov_mr8(int64_t{6}, int64_t{1744}, int64_t{11}),
-    mov_rm(int64_t{2}, int64_t{4}, int64_t{312}),
-    mov_rr(int64_t{6}, int64_t{2}),
-    or_ri(int64_t{6}, int64_t{2}),
+    mov_rm(int64_t{6}, int64_t{4}, int64_t{80}),
+    movzx_rm16(int64_t{6}, int64_t{6}, int64_t{0}),
+    mov_rr(int64_t{2}, int64_t{8}),
+    sub_ri(int64_t{2}, int64_t{1}),
+    cmp_ri(int64_t{8}, int64_t{1}),
+    cmovcc("e", int64_t{2}, int64_t{6}),
     cmp_ri(int64_t{11}, int64_t{0}),
-    cmovcc("ne", int64_t{2}, int64_t{6}),
-    mov_mr(int64_t{4}, int64_t{312}, int64_t{2}),
+    cmovcc("e", int64_t{2}, int64_t{11}),
+    mov_rm(int64_t{6}, int64_t{4}, int64_t{312}),
+    mov_rr(int64_t{1}, int64_t{6}),
+    or_ri(int64_t{1}, int64_t{2}),
+    cmp_ri(int64_t{2}, int64_t{0}),
+    cmovcc("ne", int64_t{6}, int64_t{1}),
+    mov_mr(int64_t{4}, int64_t{312}, int64_t{6}),
     add_ri(int64_t{0}, int64_t{1}),
     mov_mr(int64_t{4}, int64_t{56}, int64_t{0}),
     jmp("Lr5vf_blp")
@@ -6158,7 +6167,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 }
 
 /// Emit exact RFC 6386 VP8 4x4 IDCT add for one block at r10=cptr (s16[16]), r7=dst_ptr, r15=stride, r8=eob.
-/// Frameless fast paths: unrolled 16B SSE2 DC-only (0 loop/branches) + 2-row packed full SSE2 add (1 packuswb!).
+/// Clobbers rax,rbx,rcx,rdx,rsi,r9,r11,xmm0..11 (preserves r12..r14 & xmm12..15 on all paths incl. Lr5vi_fulla).
 // local
 [[nodiscard]] AlVal xa_r5v_idct_one_onto(auto acc) {
   const auto a0 = xa_asm(acc, label("Lr5vi_sub"), mov_rr(int64_t{11}, int64_t{10}));

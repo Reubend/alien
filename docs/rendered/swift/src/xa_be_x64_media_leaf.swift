@@ -3502,7 +3502,8 @@ private func xaR5fWhtOnto(_ acc: Any?) -> Any? {
         orRi(6, 2),
         cmpRi(0, 0),
         cmovcc("ne", 2, 6),
-        movMr(4, 312, 2)
+        movMr(4, 312, 2),
+        jmp("Lr5vf_ystart")
     )
 }
 
@@ -3580,12 +3581,20 @@ private func xaR5fMbBodyOnto(_ acc: Any?) -> Any? {
         shrRi(6, 4),
         addRr(6, 4),
         movMr8(6, 1744, 11),
-        movRm(2, 4, 312),
-        movRr(6, 2),
-        orRi(6, 2),
+        movRm(6, 4, 80),
+        movzxRm16(6, 6, 0),
+        movRr(2, 8),
+        subRi(2, 1),
+        cmpRi(8, 1),
+        cmovcc("e", 2, 6),
         cmpRi(11, 0),
-        cmovcc("ne", 2, 6),
-        movMr(4, 312, 2),
+        cmovcc("e", 2, 11),
+        movRm(6, 4, 312),
+        movRr(1, 6),
+        orRi(1, 2),
+        cmpRi(2, 0),
+        cmovcc("ne", 6, 1),
+        movMr(4, 312, 6),
         addRi(0, 1),
         movMr(4, 56, 0),
         jmp("Lr5vf_blp")
@@ -4147,7 +4156,7 @@ func xaR5xVp8ResOnto(_ acc: Any?) -> Any? {
 }
 
 /// Emit exact RFC 6386 VP8 4x4 IDCT add for one block at r10=cptr (s16[16]), r7=dst_ptr, r15=stride, r8=eob.
-/// Frameless fast paths: unrolled 16B SSE2 DC-only (0 loop/branches) + 2-row packed full SSE2 add (1 packuswb!).
+/// Clobbers rax,rbx,rcx,rdx,rsi,r9,r11,xmm0..11 (preserves r12..r14 & xmm12..15 on all paths incl. Lr5vi_fulla).
 private func xaR5vIdctOneOnto(_ acc: Any?) -> Any? {
     let a0 = xaAsm(acc, label("Lr5vi_sub"), movRr(11, 10))
     let a1 = xaAsm(

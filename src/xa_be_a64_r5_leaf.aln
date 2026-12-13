@@ -560,7 +560,10 @@
                (cons '(ldr-x 7 31 624)) (cons '(add-i 11 31 592)) (cons '(add-r-lsl 11 11 7 3))
                (cons '(ldr-x 2 11 0)) (cons '(add-r 0 0 2)) (cons '(str-x 0 11 0))
                (cons '(ldr-x 15 31 648)) (cons '(ldr-h 2 15 2)) (cons '(sbfm 2 2 0 15))
-               (cons '(mul 0 0 2)) (cons '(str-x 0 31 672)) (cons '(str-w 0 31 256))
+               ;; Guard -1024 <= dc * q <= 1023 (matching rt_r5_idct8x8_hw, AC guard below, & x86-64 Lr5j_dc_have -> rolls back to 64-bit SW IDCT!).
+               (cons '(mul 0 0 2))
+               (cons '(add-i 11 0 1024)) (cons '(cmp-i 11 2047)) (cons '(bcond "hi" ".Lr5a_jd_rb"))
+               (cons '(str-x 0 31 672)) (cons '(str-w 0 31 256))
                ;; AC loop: x16=k (1..63), x15=qzz_ptr, x10=fast_ac_ptr (fast_dc_ptr + 4096).
                (cons '(movz 16 1 0)) (cons '(ldr-x 10 31 656)) (cons '(add-i12 10 10 1))
                (cons '(lbl ".Lr5a_jda_lp"))

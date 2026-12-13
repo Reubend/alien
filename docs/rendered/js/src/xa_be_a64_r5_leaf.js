@@ -1118,14 +1118,17 @@ function xaR5aJdecHuff(acc) {
     const __th_23 = cons([sym("ldr-h"), 2n, 15n, 2n], __th_22);
     const __th_24 = cons([sym("sbfm"), 2n, 2n, 0n, 15n], __th_23);
     const __th_25 = cons([sym("mul"), 0n, 0n, 2n], __th_24);
-    const __th_26 = cons([sym("str-x"), 0n, 31n, 672n], __th_25);
-    const __th_27 = cons([sym("str-w"), 0n, 31n, 256n], __th_26);
-    const __th_28 = cons([sym("movz"), 16n, 1n, 0n], __th_27);
-    const __th_29 = cons([sym("ldr-x"), 10n, 31n, 656n], __th_28);
-    const __th_30 = cons([sym("add-i12"), 10n, 10n, 1n], __th_29);
-    const __th_31 = cons([sym("lbl"), ".Lr5a_jda_lp"], __th_30);
-    const __th_32 = cons([sym("cmp-i"), 16n, 64n], __th_31);
-    return cons([sym("bcond"), "hs", ".Lr5a_jda_end"], __th_32);
+    const __th_26 = cons([sym("add-i"), 11n, 0n, 1024n], __th_25);
+    const __th_27 = cons([sym("cmp-i"), 11n, 2047n], __th_26);
+    const __th_28 = cons([sym("bcond"), "hi", ".Lr5a_jd_rb"], __th_27);
+    const __th_29 = cons([sym("str-x"), 0n, 31n, 672n], __th_28);
+    const __th_30 = cons([sym("str-w"), 0n, 31n, 256n], __th_29);
+    const __th_31 = cons([sym("movz"), 16n, 1n, 0n], __th_30);
+    const __th_32 = cons([sym("ldr-x"), 10n, 31n, 656n], __th_31);
+    const __th_33 = cons([sym("add-i12"), 10n, 10n, 1n], __th_32);
+    const __th_34 = cons([sym("lbl"), ".Lr5a_jda_lp"], __th_33);
+    const __th_35 = cons([sym("cmp-i"), 16n, 64n], __th_34);
+    return cons([sym("bcond"), "hs", ".Lr5a_jda_end"], __th_35);
   })();
   const a5 = xaR5aJdecRefill(".Lr5a_ja1", a4);
   const a6 = (() => {

@@ -1551,14 +1551,17 @@ template <typename C> inline auto al_reverse(const C& xs) {
     [[maybe_unused]] const auto _x_th_23 = al_cons(sexp(al_sym("ldr-h"), int64_t{2}, int64_t{15}, int64_t{2}), _x_th_22);
     [[maybe_unused]] const auto _x_th_24 = al_cons(sexp(al_sym("sbfm"), int64_t{2}, int64_t{2}, int64_t{0}, int64_t{15}), _x_th_23);
     [[maybe_unused]] const auto _x_th_25 = al_cons(sexp(al_sym("mul"), int64_t{0}, int64_t{0}, int64_t{2}), _x_th_24);
-    [[maybe_unused]] const auto _x_th_26 = al_cons(sexp(al_sym("str-x"), int64_t{0}, int64_t{31}, int64_t{672}), _x_th_25);
-    [[maybe_unused]] const auto _x_th_27 = al_cons(sexp(al_sym("str-w"), int64_t{0}, int64_t{31}, int64_t{256}), _x_th_26);
-    [[maybe_unused]] const auto _x_th_28 = al_cons(sexp(al_sym("movz"), int64_t{16}, int64_t{1}, int64_t{0}), _x_th_27);
-    [[maybe_unused]] const auto _x_th_29 = al_cons(sexp(al_sym("ldr-x"), int64_t{10}, int64_t{31}, int64_t{656}), _x_th_28);
-    [[maybe_unused]] const auto _x_th_30 = al_cons(sexp(al_sym("add-i12"), int64_t{10}, int64_t{10}, int64_t{1}), _x_th_29);
-    [[maybe_unused]] const auto _x_th_31 = al_cons(sexp(al_sym("lbl"), ".Lr5a_jda_lp"), _x_th_30);
-    [[maybe_unused]] const auto _x_th_32 = al_cons(sexp(al_sym("cmp-i"), int64_t{16}, int64_t{64}), _x_th_31);
-    return al_cons(sexp(al_sym("bcond"), "hs", ".Lr5a_jda_end"), _x_th_32);
+    [[maybe_unused]] const auto _x_th_26 = al_cons(sexp(al_sym("add-i"), int64_t{11}, int64_t{0}, int64_t{1024}), _x_th_25);
+    [[maybe_unused]] const auto _x_th_27 = al_cons(sexp(al_sym("cmp-i"), int64_t{11}, int64_t{2047}), _x_th_26);
+    [[maybe_unused]] const auto _x_th_28 = al_cons(sexp(al_sym("bcond"), "hi", ".Lr5a_jd_rb"), _x_th_27);
+    [[maybe_unused]] const auto _x_th_29 = al_cons(sexp(al_sym("str-x"), int64_t{0}, int64_t{31}, int64_t{672}), _x_th_28);
+    [[maybe_unused]] const auto _x_th_30 = al_cons(sexp(al_sym("str-w"), int64_t{0}, int64_t{31}, int64_t{256}), _x_th_29);
+    [[maybe_unused]] const auto _x_th_31 = al_cons(sexp(al_sym("movz"), int64_t{16}, int64_t{1}, int64_t{0}), _x_th_30);
+    [[maybe_unused]] const auto _x_th_32 = al_cons(sexp(al_sym("ldr-x"), int64_t{10}, int64_t{31}, int64_t{656}), _x_th_31);
+    [[maybe_unused]] const auto _x_th_33 = al_cons(sexp(al_sym("add-i12"), int64_t{10}, int64_t{10}, int64_t{1}), _x_th_32);
+    [[maybe_unused]] const auto _x_th_34 = al_cons(sexp(al_sym("lbl"), ".Lr5a_jda_lp"), _x_th_33);
+    [[maybe_unused]] const auto _x_th_35 = al_cons(sexp(al_sym("cmp-i"), int64_t{16}, int64_t{64}), _x_th_34);
+    return al_cons(sexp(al_sym("bcond"), "hs", ".Lr5a_jda_end"), _x_th_35);
   }();
   const auto a5 = xa_r5a_jdec_refill(".Lr5a_ja1", a4);
   const auto a6 = [&]() -> AlVal {

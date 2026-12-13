@@ -3653,7 +3653,8 @@ xa_r5f_wht_onto(Acc) ->
         or_ri(6, 2),
         cmp_ri(0, 0),
         cmovcc("ne", 2, 6),
-        mov_mr(4, 312, 2)
+        mov_mr(4, 312, 2),
+        jmp("Lr5vf_ystart")
     ).
 
 %% Emit Y/U/V per-MB fused recon+token-decode loop body for Lr5v_vp8_res (32B L1D-hot coeffs at [rsp+160..191]).
@@ -3731,12 +3732,20 @@ xa_r5f_mb_body_onto(Acc) ->
         shr_ri(6, 4),
         add_rr(6, 4),
         mov_mr8(6, 1744, 11),
-        mov_rm(2, 4, 312),
-        mov_rr(6, 2),
-        or_ri(6, 2),
+        mov_rm(6, 4, 80),
+        movzx_rm16(6, 6, 0),
+        mov_rr(2, 8),
+        sub_ri(2, 1),
+        cmp_ri(8, 1),
+        cmovcc("e", 2, 6),
         cmp_ri(11, 0),
-        cmovcc("ne", 2, 6),
-        mov_mr(4, 312, 2),
+        cmovcc("e", 2, 11),
+        mov_rm(6, 4, 312),
+        mov_rr(1, 6),
+        or_ri(1, 2),
+        cmp_ri(2, 0),
+        cmovcc("ne", 6, 1),
+        mov_mr(4, 312, 6),
         add_ri(0, 1),
         mov_mr(4, 56, 0),
         jmp("Lr5vf_blp")
@@ -4296,7 +4305,7 @@ xa_r5x_vp8_res_onto(Acc) ->
     A3.
 
 %% Emit exact RFC 6386 VP8 4x4 IDCT add for one block at r10=cptr (s16[16]), r7=dst_ptr, r15=stride, r8=eob.
-%% Frameless fast paths: unrolled 16B SSE2 DC-only (0 loop/branches) + 2-row packed full SSE2 add (1 packuswb!).
+%% Clobbers rax,rbx,rcx,rdx,rsi,r9,r11,xmm0..11 (preserves r12..r14 & xmm12..15 on all paths incl. Lr5vi_fulla).
 % local
 xa_r5v_idct_one_onto(Acc) ->
     A0 = xa_asm(Acc, label("Lr5vi_sub"), mov_rr(11, 10)),

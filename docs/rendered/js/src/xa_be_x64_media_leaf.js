@@ -3173,7 +3173,8 @@ function xaR5fWhtOnto(acc) {
     orRi(6n, 2n),
     cmpRi(0n, 0n),
     cmovcc("ne", 2n, 6n),
-    movMr(4n, 312n, 2n)
+    movMr(4n, 312n, 2n),
+    jmp("Lr5vf_ystart")
   );
 }
 
@@ -3254,12 +3255,20 @@ function xaR5fMbBodyOnto(acc) {
     shrRi(6n, 4n),
     addRr(6n, 4n),
     movMr8(6n, 1744n, 11n),
-    movRm(2n, 4n, 312n),
-    movRr(6n, 2n),
-    orRi(6n, 2n),
+    movRm(6n, 4n, 80n),
+    movzxRm16(6n, 6n, 0n),
+    movRr(2n, 8n),
+    subRi(2n, 1n),
+    cmpRi(8n, 1n),
+    cmovcc("e", 2n, 6n),
     cmpRi(11n, 0n),
-    cmovcc("ne", 2n, 6n),
-    movMr(4n, 312n, 2n),
+    cmovcc("e", 2n, 11n),
+    movRm(6n, 4n, 312n),
+    movRr(1n, 6n),
+    orRi(1n, 2n),
+    cmpRi(2n, 0n),
+    cmovcc("ne", 6n, 1n),
+    movMr(4n, 312n, 6n),
     addRi(0n, 1n),
     movMr(4n, 56n, 0n),
     jmp("Lr5vf_blp")
@@ -3822,7 +3831,7 @@ function xaR5xVp8ResOnto(acc) {
 
 /**
  * Emit exact RFC 6386 VP8 4x4 IDCT add for one block at r10=cptr (s16[16]), r7=dst_ptr, r15=stride, r8=eob.
- * Frameless fast paths: unrolled 16B SSE2 DC-only (0 loop/branches) + 2-row packed full SSE2 add (1 packuswb!).
+ * Clobbers rax,rbx,rcx,rdx,rsi,r9,r11,xmm0..11 (preserves r12..r14 & xmm12..15 on all paths incl. Lr5vi_fulla).
  */
 // local
 function xaR5vIdctOneOnto(acc) {

@@ -1073,14 +1073,17 @@ fn xa_r5a_jdec_huff(acc: Val) -> Val {
         let __th_23 = cons(vec![sym("ldr-h"), 2, 15, 2], __th_22);
         let __th_24 = cons(vec![sym("sbfm"), 2, 2, 0, 15], __th_23);
         let __th_25 = cons(vec![sym("mul"), 0, 0, 2], __th_24);
-        let __th_26 = cons(vec![sym("str-x"), 0, 31, 672], __th_25);
-        let __th_27 = cons(vec![sym("str-w"), 0, 31, 256], __th_26);
-        let __th_28 = cons(vec![sym("movz"), 16, 1, 0], __th_27);
-        let __th_29 = cons(vec![sym("ldr-x"), 10, 31, 656], __th_28);
-        let __th_30 = cons(vec![sym("add-i12"), 10, 10, 1], __th_29);
-        let __th_31 = cons(vec![sym("lbl"), ".Lr5a_jda_lp"], __th_30);
-        let __th_32 = cons(vec![sym("cmp-i"), 16, 64], __th_31);
-        cons(vec![sym("bcond"), "hs", ".Lr5a_jda_end"], __th_32)
+        let __th_26 = cons(vec![sym("add-i"), 11, 0, 1024], __th_25);
+        let __th_27 = cons(vec![sym("cmp-i"), 11, 2047], __th_26);
+        let __th_28 = cons(vec![sym("bcond"), "hi", ".Lr5a_jd_rb"], __th_27);
+        let __th_29 = cons(vec![sym("str-x"), 0, 31, 672], __th_28);
+        let __th_30 = cons(vec![sym("str-w"), 0, 31, 256], __th_29);
+        let __th_31 = cons(vec![sym("movz"), 16, 1, 0], __th_30);
+        let __th_32 = cons(vec![sym("ldr-x"), 10, 31, 656], __th_31);
+        let __th_33 = cons(vec![sym("add-i12"), 10, 10, 1], __th_32);
+        let __th_34 = cons(vec![sym("lbl"), ".Lr5a_jda_lp"], __th_33);
+        let __th_35 = cons(vec![sym("cmp-i"), 16, 64], __th_34);
+        cons(vec![sym("bcond"), "hs", ".Lr5a_jda_end"], __th_35)
     };
     let a5 = xa_r5a_jdec_refill(".Lr5a_ja1", a4);
     let a6 = {

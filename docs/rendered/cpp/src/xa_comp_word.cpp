@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 183 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 185 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -4685,8 +4685,24 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True when at least one `val` parameter of block 0 satisfies `xa-word-u64-peel-param-ok`.
-[[nodiscard]] AlVal xa_word_u64_peel_any_param(auto ps, auto j, auto edges, auto valtbl, auto blocks, auto dkmap) {
+/// True when parameter `j` (`pnm`) of `b1` needs entry-iteration peeling because `entry-args[j]` from a preheader
+/// block 0 is neither a canonical `u64` constant nor a canonical `u64` producer (otherwise Pass B already unboxes it).
+// local
+[[nodiscard]] AlVal xa_word_u64_peel_entry_needs_p(auto entry_args, auto j, auto valtbl, auto blocks, auto dkmap) {
+  if (al_is_null(entry_args)) {
+    return true;
+  } else {
+    const auto a = al_if((j < xa_list_len(entry_args)), [&]() { return al_nth(j, entry_args); }, [&]() { return nullptr; });
+    const auto tg = xa_air_v_op_tag(a);
+    return ((!al_is_null(a)) &&
+      al_is_null(xa_word_u64_const_canon(a, valtbl, blocks, dkmap)) &&
+      (!(al_eq(tg, al_sym("var")) &&
+        al_truthy(xa_word_u64_peel_prod_p(xa_air_v_op_arg1(a), valtbl, blocks)))));
+  }
+}
+
+/// True when at least one `val` parameter of the loop header satisfies `xa-word-u64-peel-param-ok` and needs peeling.
+[[nodiscard]] AlVal xa_word_u64_peel_any_param(auto ps, auto j, auto edges, auto entry_args, auto valtbl, auto blocks, auto dkmap) {
   if (al_is_null(ps)) {
     return nullptr;
   } else {
@@ -4700,13 +4716,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         blocks,
         dkmap,
         nullptr
-      ))) {
+      )) &&
+      al_truthy(xa_word_u64_peel_entry_needs_p(entry_args, j, valtbl, blocks, dkmap))) {
       return true;
     } else {
       return xa_word_u64_peel_any_param(
         al_tail(ps),
         al_fx_add(j, int64_t{1}),
         edges,
+        entry_args,
         valtbl,
         blocks,
         dkmap
@@ -4991,7 +5009,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Rewrite blocks `0..nb-1` for iteration 0 (redirecting `e-name` edges to cloned loop header), returning raw block list.
+/// Rewrite blocks `b..nb-1` for iteration 0 (redirecting `e-name` edges to cloned loop header), returning raw block list.
 [[nodiscard]] AlVal xa_word_u64_peel_orig(auto blocks, auto b, auto nb, auto bmap, auto e_name, auto acc) {
   if (b >= nb) {
     return al_reverse(acc);
@@ -5010,7 +5028,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         );
       }
     }();
-    const auto ats = al_if((b == int64_t{0}), [&]() { return xa_word_u64_drop_lh(xa_air_blk_attrs(blk), nullptr); }, [&]() { return xa_air_blk_attrs(blk); });
+    const auto ats = al_if(al_equal(xa_air_blk_name(blk), e_name), [&]() { return xa_word_u64_drop_lh(xa_air_blk_attrs(blk), nullptr); }, [&]() { return xa_air_blk_attrs(blk); });
     return xa_word_u64_peel_orig(
       blocks,
       al_fx_add(b, int64_t{1}),
@@ -5033,7 +5051,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Clone blocks `0..nb-1` into the raw-u64 hot loop body `nb..2*nb-1`.
+/// Clone blocks `b..nb-1` into the raw-u64 hot loop body.
 [[nodiscard]] AlVal xa_word_u64_peel_clone(auto blocks, auto b, auto nb, auto bmap, auto vmap, auto acc) {
   if (b >= nb) {
     return al_reverse(acc);
@@ -5073,56 +5091,123 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Peel 1 entry iteration of a small (`<= 16` blocks) `block 0` self-tail-recursive loop that carries at least one
-/// canonical `u64` accumulator, turning `block 0` into a 1-time validation preheader and cloned block `nb` into a
-/// non-entry `loop-header` whose `u64` parameters unbox completely into raw `i64` GPRs.
+/// Extract `(b1-name . entry-args)` when block 0 is a straight-line preheader unconditionally jumping to block 1.
+// local
+[[nodiscard]] AlVal xa_word_u64_peel_pre0_args(auto blocks, auto nb) {
+  if (nb < int64_t{2}) {
+    return nullptr;
+  } else {
+    const auto b0 = al_at_c<0>(blocks);
+    const auto tm0 = xa_air_blk_term(b0);
+    const auto ta = [&]() -> AlVal {
+      if ((!al_is_null(tm0)) &&
+        al_equal(al_str(xa_air_term_op(tm0)), "jump") &&
+        al_is_null(xa_air_term_attrs(tm0))) {
+        return xa_air_term_args(tm0);
+      } else {
+        return nullptr;
+      }
+    }();
+    if (al_is_pair(ta) &&
+      al_is_null(al_tail(ta)) &&
+      al_eq(xa_air_v_op_tag(al_head(ta)), al_sym("blk-ref")) &&
+      al_equal(xa_air_v_op_arg1(al_head(ta)), xa_air_blk_name(al_at_c<1>(blocks))) &&
+      al_is_pair(xa_air_v_op_arg2(al_head(ta))) &&
+      (xa_list_len(xa_air_v_op_arg2(al_head(ta))) == xa_list_len(xa_air_blk_params(al_at_c<1>(blocks))))) {
+      return xa_air_v_op_arg2(al_head(ta));
+    } else {
+      return nullptr;
+    }
+  }
+}
+
+/// Peel 1 entry iteration of a small (`<= 16` loop blocks) self-tail-recursive loop at block 0 (or at block 1 behind a
+/// straight-line entry preheader such as `ptwc_pre0`) carrying at least one canonical `u64` accumulator, turning the
+/// first iteration into a 1-time validation preheader and the cloned header into a non-entry `loop-header` whose `u64`
+/// parameters unbox completely into raw `i64` GPRs.
 [[nodiscard]] AlVal xa_word_u64_peel_entry(auto fn, auto dkmap) {
   const auto blocks = xa_air_fn_blocks(fn);
   const auto nb = (al_is_vec(blocks) ? al_len(blocks) : int64_t{0});
   if ((nb < int64_t{1}) ||
-    (nb > int64_t{16}) ||
+    (nb > int64_t{17}) ||
     (!(al_truthy(xa_word_u64_has_call_blks(blocks, int64_t{0}, nb)))) ||
     (!(al_truthy(xa_word_u64_peel_clean_blks(blocks, int64_t{0}, nb))))) {
     return fn;
   } else {
     const auto b0 = al_at_c<0>(blocks);
-    const auto e_name = xa_air_blk_name(b0);
-    const auto ps0 = xa_air_blk_params(b0);
-    const auto edges = xa_word_u64_peel_edges(blocks, int64_t{0}, nb, e_name, nullptr);
-    if (al_is_null(ps0) ||
-      al_is_null(edges) ||
-      (!(al_truthy(xa_word_u64_peel_any_param(ps0, int64_t{0}, edges, xa_air_fn_valtbl(fn), blocks, dkmap))))) {
+    const auto e0_edges = xa_word_u64_peel_edges(blocks, int64_t{0}, nb, xa_air_blk_name(b0), nullptr);
+    const auto entry_args = al_if(al_is_null(e0_edges), [&]() { return xa_word_u64_peel_pre0_args(blocks, nb); }, [&]() { return nullptr; });
+    const auto use_b1 = (!al_is_null(entry_args));
+    const auto hbid = (al_truthy(use_b1) ? int64_t{1} : int64_t{0});
+    if (al_fx_sub(nb, hbid) > int64_t{16}) {
       return fn;
     } else {
-      const auto sfx = xa_word_u64_peel_sfx(int64_t{0}, xa_air_fn_valtbl(fn), xa_air_fn_blkidx(fn));
-      const auto maps = xa_word_u64_peel_maps(blocks, int64_t{0}, nb, sfx, AlMap{}, AlMap{});
-      const auto raw = xa_append_fast(
-        xa_word_u64_peel_orig(blocks, int64_t{0}, nb, al_head(maps), e_name, nullptr),
-        xa_word_u64_peel_clone(blocks, int64_t{0}, nb, al_head(maps), al_tail(maps), nullptr)
-      );
-      const auto bi = xa_air_l_build_blks_loop(
-        raw,
-        int64_t{0},
-        nullptr,
-        nullptr,
-        nullptr,
-        AlMap{},
-        nullptr,
-        int64_t{0},
-        AlMap{}
-      );
-      return xa_air_mk_fn(
-        xa_air_fn_name(fn),
-        xa_air_fn_params(fn),
-        xa_air_fn_rets(fn),
-        xa_air_fn_effects(fn),
-        xa_air_fn_caps(fn),
-        xa_air_list_to_vec(al_nth(int64_t{0}, bi)),
-        al_nth(int64_t{1}, bi),
-        al_nth(int64_t{2}, bi),
-        al_nth(int64_t{3}, bi),
-        xa_air_fn_attrs(fn)
-      );
+      const auto hb = al_vec_ref(blocks, hbid);
+      const auto e_name = xa_air_blk_name(hb);
+      const auto ps0 = xa_air_blk_params(hb);
+      const auto edges = al_if(al_truthy(use_b1), [&]() { return xa_word_u64_peel_edges(blocks, int64_t{1}, nb, e_name, nullptr); }, [&]() { return e0_edges; });
+      if (al_is_null(ps0) ||
+        al_is_null(edges) ||
+        (!(al_truthy(xa_word_u64_peel_any_param(
+          ps0,
+          int64_t{0},
+          edges,
+          entry_args,
+          xa_air_fn_valtbl(fn),
+          blocks,
+          dkmap
+        ))))) {
+        return fn;
+      } else {
+        const auto sfx = xa_word_u64_peel_sfx(int64_t{0}, xa_air_fn_valtbl(fn), xa_air_fn_blkidx(fn));
+        const auto maps = xa_word_u64_peel_maps(blocks, hbid, nb, sfx, AlMap{}, AlMap{});
+        const auto orig0 = xa_word_u64_peel_orig(blocks, hbid, nb, al_head(maps), e_name, nullptr);
+        const auto orig = [&]() -> AlVal {
+          if (al_truthy(use_b1)) {
+            return al_cons(al_list(
+              xa_air_blk_name(b0),
+              xa_air_blk_params(b0),
+              xa_word_u64_vec_to_list(
+                xa_air_blk_insts(b0),
+                int64_t{0},
+                al_len(xa_air_blk_insts(b0)),
+                nullptr
+              ),
+              xa_air_blk_term(b0),
+              xa_air_blk_attrs(b0)
+            ), orig0);
+          } else {
+            return orig0;
+          }
+        }();
+        const auto raw = xa_append_fast(
+          orig,
+          xa_word_u64_peel_clone(blocks, hbid, nb, al_head(maps), al_tail(maps), nullptr)
+        );
+        const auto bi = xa_air_l_build_blks_loop(
+          raw,
+          int64_t{0},
+          nullptr,
+          nullptr,
+          nullptr,
+          AlMap{},
+          nullptr,
+          int64_t{0},
+          AlMap{}
+        );
+        return xa_air_mk_fn(
+          xa_air_fn_name(fn),
+          xa_air_fn_params(fn),
+          xa_air_fn_rets(fn),
+          xa_air_fn_effects(fn),
+          xa_air_fn_caps(fn),
+          xa_air_list_to_vec(al_nth(int64_t{0}, bi)),
+          al_nth(int64_t{1}, bi),
+          al_nth(int64_t{2}, bi),
+          al_nth(int64_t{3}, bi),
+          xa_air_fn_attrs(fn)
+        );
+      }
     }
   }
 }

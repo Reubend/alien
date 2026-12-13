@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 183 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 185 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -3188,17 +3188,39 @@ export function xaWordU64PeelParamOk(edges: unknown, j: unknown, pnm: unknown, v
   }
 }
 
-/** True when at least one `val` parameter of block 0 satisfies `xa-word-u64-peel-param-ok`. */
-export function xaWordU64PeelAnyParam(ps: unknown, j: unknown, edges: unknown, valtbl: unknown, blocks: unknown, dkmap: unknown): unknown {
+/**
+ * True when parameter `j` (`pnm`) of `b1` needs entry-iteration peeling because `entry-args[j]` from a preheader
+ * block 0 is neither a canonical `u64` constant nor a canonical `u64` producer (otherwise Pass B already unboxes it).
+ */
+// local
+function xaWordU64PeelEntryNeedsP(entryArgs: unknown, j: unknown, valtbl: unknown, blocks: unknown, dkmap: unknown): unknown {
+  if ((entryArgs === null)) {
+    return true;
+  } else {
+    const a = ((j < xaListLen(entryArgs)) ? nth(j, entryArgs) : null);
+    const tg = xaAirVOpTag(a);
+    return (
+      al_bool((!(a === null))) &&
+      (
+        al_bool((xaWordU64ConstCanon(a, valtbl, blocks, dkmap) === null)) &&
+        al_bool((!(al_eq(tg, sym("var")) && al_truthy(xaWordU64PeelProdP(xaAirVOpArg1(a), valtbl, blocks)))))
+      )
+    );
+  }
+}
+
+/** True when at least one `val` parameter of the loop header satisfies `xa-word-u64-peel-param-ok` and needs peeling. */
+export function xaWordU64PeelAnyParam(ps: unknown, j: unknown, edges: unknown, entryArgs: unknown, valtbl: unknown, blocks: unknown, dkmap: unknown): unknown {
   if ((ps === null)) {
     return null;
   } else {
     const p = head(ps);
     if ((al_equal(al_str(nth(1n, p)), "val") &&
-      al_truthy(xaWordU64PeelParamOk(edges, j, nth(0n, p), valtbl, blocks, dkmap, null)))) {
+      al_truthy(xaWordU64PeelParamOk(edges, j, nth(0n, p), valtbl, blocks, dkmap, null)) &&
+      al_truthy(xaWordU64PeelEntryNeedsP(entryArgs, j, valtbl, blocks, dkmap)))) {
       return true;
     } else {
-      return xaWordU64PeelAnyParam(tail(ps), al_wrap((j + 1n)), edges, valtbl, blocks, dkmap);
+      return xaWordU64PeelAnyParam(tail(ps), al_wrap((j + 1n)), edges, entryArgs, valtbl, blocks, dkmap);
     }
   }
 }
@@ -3397,7 +3419,7 @@ export function xaWordU64DropLh(attrs: unknown, acc: unknown): unknown {
   }
 }
 
-/** Rewrite blocks `0..nb-1` for iteration 0 (redirecting `e-name` edges to cloned loop header), returning raw block list. */
+/** Rewrite blocks `b..nb-1` for iteration 0 (redirecting `e-name` edges to cloned loop header), returning raw block list. */
 export function xaWordU64PeelOrig(blocks: unknown, b: unknown, nb: unknown, bmap: unknown, eName: unknown, acc: unknown): unknown {
   if ((b >= nb)) {
     return reverse(acc);
@@ -3414,7 +3436,11 @@ export function xaWordU64PeelOrig(blocks: unknown, b: unknown, nb: unknown, bmap
           xaAirTermAttrs(tm)
         )
     );
-    const ats = ((b === 0n) ? xaWordU64DropLh(xaAirBlkAttrs(blk), null) : xaAirBlkAttrs(blk));
+    const ats = (
+      al_equal(xaAirBlkName(blk), eName)
+        ? xaWordU64DropLh(xaAirBlkAttrs(blk), null)
+        : xaAirBlkAttrs(blk)
+    );
     return xaWordU64PeelOrig(blocks, al_wrap((b + 1n)), nb, bmap, eName, cons(
       [
         xaAirBlkName(blk),
@@ -3428,7 +3454,7 @@ export function xaWordU64PeelOrig(blocks: unknown, b: unknown, nb: unknown, bmap
   }
 }
 
-/** Clone blocks `0..nb-1` into the raw-u64 hot loop body `nb..2*nb-1`. */
+/** Clone blocks `b..nb-1` into the raw-u64 hot loop body. */
 export function xaWordU64PeelClone(blocks: unknown, b: unknown, nb: unknown, bmap: unknown, vmap: unknown, acc: unknown): unknown {
   if ((b >= nb)) {
     return reverse(acc);
@@ -3452,48 +3478,98 @@ export function xaWordU64PeelClone(blocks: unknown, b: unknown, nb: unknown, bma
   }
 }
 
+/** Extract `(b1-name . entry-args)` when block 0 is a straight-line preheader unconditionally jumping to block 1. */
+// local
+function xaWordU64PeelPre0Args(blocks: unknown, nb: unknown): unknown {
+  if ((nb < 2n)) {
+    return null;
+  } else {
+    const b0 = al_vec_ref(blocks, 0n);
+    const tm0 = xaAirBlkTerm(b0);
+    const ta = (
+      ((!(tm0 === null)) &&
+        al_equal(al_str(xaAirTermOp(tm0)), "jump") &&
+        (xaAirTermAttrs(tm0) === null))
+        ? xaAirTermArgs(tm0)
+        : null
+    );
+    if ((pairp(ta) &&
+      (tail(ta) === null) &&
+      al_eq(xaAirVOpTag(head(ta)), sym("blk-ref")) &&
+      al_equal(xaAirVOpArg1(head(ta)), xaAirBlkName(al_vec_ref(blocks, 1n))) &&
+      pairp(xaAirVOpArg2(head(ta))) &&
+      (xaListLen(xaAirVOpArg2(head(ta))) === xaListLen(xaAirBlkParams(al_vec_ref(blocks, 1n)))))) {
+      return xaAirVOpArg2(head(ta));
+    } else {
+      return null;
+    }
+  }
+}
+
 /**
- * Peel 1 entry iteration of a small (`<= 16` blocks) `block 0` self-tail-recursive loop that carries at least one
- * canonical `u64` accumulator, turning `block 0` into a 1-time validation preheader and cloned block `nb` into a
- * non-entry `loop-header` whose `u64` parameters unbox completely into raw `i64` GPRs.
+ * Peel 1 entry iteration of a small (`<= 16` loop blocks) self-tail-recursive loop at block 0 (or at block 1 behind a
+ * straight-line entry preheader such as `ptwc_pre0`) carrying at least one canonical `u64` accumulator, turning the
+ * first iteration into a 1-time validation preheader and the cloned header into a non-entry `loop-header` whose `u64`
+ * parameters unbox completely into raw `i64` GPRs.
  */
 export function xaWordU64PeelEntry(fn: unknown, dkmap: unknown): unknown {
   const blocks = xaAirFnBlocks(fn);
   const nb = (vecp(blocks) ? al_len(blocks) : 0n);
   if (((nb < 1n) ||
-    (nb > 16n) ||
+    (nb > 17n) ||
     (!(al_truthy(xaWordU64HasCallBlks(blocks, 0n, nb)))) ||
     (!(al_truthy(xaWordU64PeelCleanBlks(blocks, 0n, nb)))))) {
     return fn;
   } else {
     const b0 = al_vec_ref(blocks, 0n);
-    const eName = xaAirBlkName(b0);
-    const ps0 = xaAirBlkParams(b0);
-    const edges = xaWordU64PeelEdges(blocks, 0n, nb, eName, null);
-    if (((ps0 === null) ||
-      (edges === null) ||
-      (!(al_truthy(xaWordU64PeelAnyParam(ps0, 0n, edges, xaAirFnValtbl(fn), blocks, dkmap)))))) {
+    const e0Edges = xaWordU64PeelEdges(blocks, 0n, nb, xaAirBlkName(b0), null);
+    const entryArgs = ((e0Edges === null) ? xaWordU64PeelPre0Args(blocks, nb) : null);
+    const useB1 = al_bool((!(entryArgs === null)));
+    const hbid = (al_truthy(useB1) ? 1n : 0n);
+    if ((al_wrap((nb - hbid)) > 16n)) {
       return fn;
     } else {
-      const sfx = xaWordU64PeelSfx(0n, xaAirFnValtbl(fn), xaAirFnBlkidx(fn));
-      const maps = xaWordU64PeelMaps(blocks, 0n, nb, sfx, new Map(), new Map());
-      const raw = xaAppendFast(
-        xaWordU64PeelOrig(blocks, 0n, nb, head(maps), eName, null),
-        xaWordU64PeelClone(blocks, 0n, nb, head(maps), tail(maps), null)
-      );
-      const bi = xaAirLBuildBlksLoop(raw, 0n, null, null, null, new Map(), null, 0n, new Map());
-      return xaAirMkFn(
-        xaAirFnName(fn),
-        xaAirFnParams(fn),
-        xaAirFnRets(fn),
-        xaAirFnEffects(fn),
-        xaAirFnCaps(fn),
-        xaAirListToVec(nth(0n, bi)),
-        nth(1n, bi),
-        nth(2n, bi),
-        nth(3n, bi),
-        xaAirFnAttrs(fn)
-      );
+      const hb = al_vec_ref(blocks, hbid);
+      const eName = xaAirBlkName(hb);
+      const ps0 = xaAirBlkParams(hb);
+      const edges = (al_truthy(useB1) ? xaWordU64PeelEdges(blocks, 1n, nb, eName, null) : e0Edges);
+      if (((ps0 === null) ||
+        (edges === null) ||
+        (!(al_truthy(xaWordU64PeelAnyParam(ps0, 0n, edges, entryArgs, xaAirFnValtbl(fn), blocks, dkmap)))))) {
+        return fn;
+      } else {
+        const sfx = xaWordU64PeelSfx(0n, xaAirFnValtbl(fn), xaAirFnBlkidx(fn));
+        const maps = xaWordU64PeelMaps(blocks, hbid, nb, sfx, new Map(), new Map());
+        const orig0 = xaWordU64PeelOrig(blocks, hbid, nb, head(maps), eName, null);
+        const orig = (
+          al_truthy(useB1)
+            ? cons(
+              [
+                xaAirBlkName(b0),
+                xaAirBlkParams(b0),
+                xaWordU64VecToList(xaAirBlkInsts(b0), 0n, al_len(xaAirBlkInsts(b0)), null),
+                xaAirBlkTerm(b0),
+                xaAirBlkAttrs(b0)
+              ],
+              orig0
+            )
+            : orig0
+        );
+        const raw = xaAppendFast(orig, xaWordU64PeelClone(blocks, hbid, nb, head(maps), tail(maps), null));
+        const bi = xaAirLBuildBlksLoop(raw, 0n, null, null, null, new Map(), null, 0n, new Map());
+        return xaAirMkFn(
+          xaAirFnName(fn),
+          xaAirFnParams(fn),
+          xaAirFnRets(fn),
+          xaAirFnEffects(fn),
+          xaAirFnCaps(fn),
+          xaAirListToVec(nth(0n, bi)),
+          nth(1n, bi),
+          nth(2n, bi),
+          nth(3n, bi),
+          xaAirFnAttrs(fn)
+        );
+      }
     }
   }
 }

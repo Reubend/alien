@@ -1810,11 +1810,15 @@
     (cons '(ubfm 1 6 0 3)) (cons '(add-i 7 31 216)) (cons '(ldr-rb 9 7 1 0))
     (cons '(ubfm 1 6 4 7)) (cons '(add-i 7 31 232)) (cons '(ldr-rb 7 7 1 0)) (cons '(add-r 9 9 7))
     (cons '(ldr-x 8 31 112)) (cons '(b ".Lr5a_vf_dec"))
-    ;; Finish Y/U/V block (bidx=x0, eob=x8):
+    ;; Finish Y/U/V block (bidx=x0, eob=x8): libwebp-exact has_nz (if eob==1 && first_k==0, check s16 cptr[0]!=0 for 65536 wrap!).
     (cons '(lbl ".Lr5a_vf_fyuv"))
     (cons '(add-i 6 31 192)) (cons '(str-rb 8 6 0 0))
     (cons '(ldr-x 7 31 112)) (cons '(movz 11 0 0)) (cons '(cmp-r 8 7)) (cons '(bcond "le" ".Lr5a_vf_fn0"))
-    (cons '(movz 11 11 0)) (cons '(ldr-x 2 31 104)) (cons '(movz 6 2 0)) (cons '(orr-r 2 2 6)) (cons '(str-x 2 31 104))
+    (cons '(movz 11 11 0))
+    (cons '(cmp-i 8 1)) (cons '(bcond "gt" ".Lr5a_vf_fshz"))
+    (cons '(ldr-x 6 31 120)) (cons '(ldr-h 6 6 0)) (cons '(cbz 6 ".Lr5a_vf_fn0"))
+    (cons '(lbl ".Lr5a_vf_fshz"))
+    (cons '(ldr-x 2 31 104)) (cons '(movz 6 2 0)) (cons '(orr-r 2 2 6)) (cons '(str-x 2 31 104))
     (cons '(lbl ".Lr5a_vf_fn0"))
     (cons '(ldr-x 6 31 152))
     (cons '(ubfm 1 6 0 3)) (cons '(add-i 7 31 216)) (cons '(str-rb 11 7 1 0))

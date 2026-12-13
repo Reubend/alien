@@ -3739,7 +3739,8 @@ private fun xaR5fWhtOnto(acc: Any?): Any? {
         orRi(6L, 2L),
         cmpRi(0L, 0L),
         cmovcc("ne", 2L, 6L),
-        movMr(4L, 312L, 2L)
+        movMr(4L, 312L, 2L),
+        jmp("Lr5vf_ystart")
     )
 }
 
@@ -3817,12 +3818,20 @@ private fun xaR5fMbBodyOnto(acc: Any?): Any? {
         shrRi(6L, 4L),
         addRr(6L, 4L),
         movMr8(6L, 1744L, 11L),
-        movRm(2L, 4L, 312L),
-        movRr(6L, 2L),
-        orRi(6L, 2L),
+        movRm(6L, 4L, 80L),
+        movzxRm16(6L, 6L, 0L),
+        movRr(2L, 8L),
+        subRi(2L, 1L),
+        cmpRi(8L, 1L),
+        cmovcc("e", 2L, 6L),
         cmpRi(11L, 0L),
-        cmovcc("ne", 2L, 6L),
-        movMr(4L, 312L, 2L),
+        cmovcc("e", 2L, 11L),
+        movRm(6L, 4L, 312L),
+        movRr(1L, 6L),
+        orRi(1L, 2L),
+        cmpRi(2L, 0L),
+        cmovcc("ne", 6L, 1L),
+        movMr(4L, 312L, 6L),
         addRi(0L, 1L),
         movMr(4L, 56L, 0L),
         jmp("Lr5vf_blp")
@@ -4384,7 +4393,7 @@ fun xaR5xVp8ResOnto(acc: Any?): Any? {
 }
 
 // Emit exact RFC 6386 VP8 4x4 IDCT add for one block at r10=cptr (s16[16]), r7=dst_ptr, r15=stride, r8=eob.
-// Frameless fast paths: unrolled 16B SSE2 DC-only (0 loop/branches) + 2-row packed full SSE2 add (1 packuswb!).
+// Clobbers rax,rbx,rcx,rdx,rsi,r9,r11,xmm0..11 (preserves r12..r14 & xmm12..15 on all paths incl. Lr5vi_fulla).
 private fun xaR5vIdctOneOnto(acc: Any?): Any? {
     val a0 = xaAsm(acc, label("Lr5vi_sub"), movRr(11L, 10L))
     val a1 = xaAsm(
