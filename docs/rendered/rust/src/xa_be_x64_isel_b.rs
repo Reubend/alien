@@ -98,7 +98,7 @@ fn xa_be_x64_args_hit_blk_p(args: Val, tgt_name: Val, bjoin_m: Val) -> Val {
     } else {
         let a = head(args);
         let tg = (if (pairp(a) || vecp(a)) { xa_air_v_op_tag(a) } else { None });
-        let br0 = (if al_eq(tg, sym("blk-ref")) { a } else { (if (al_eq(tg, sym("case")) &&
+        let br0 = (if al_eq(tg, sym("blk-ref")) { a } else { (if (al_eq(tg, sym("sw-arm")) &&
             (pairp(xa_air_v_op_arg2(a)) || vecp(xa_air_v_op_arg2(a))) &&
             al_eq(xa_air_v_op_tag(xa_air_v_op_arg2(a)), sym("blk-ref"))) { xa_air_v_op_arg2(a) } else { None }) });
         let br1 = if (br0.is_none() || bjoin_m.is_none()) {
@@ -136,12 +136,14 @@ fn xa_be_x64_loop_max_end(blks: Val, idx: Val, nblks: Val, tgt_name: Val, t_pos:
     }
 }
 
-/// Return true when any GC safepoint position in `sps` falls within `[lo, hi]`.
+/// Return true when any GC safepoint position in `sps` falls within `[lo, hi)`.
 // local
 fn xa_be_x64_has_sp_in_range_p(sps: Val, lo: Val, hi: Val) -> Val {
     if (!pairp(sps)) {
         None
-    } else if ((head(sps) >= lo) && (head(sps) <= hi)) {
+    } else if (head(sps) >= hi) {
+        None
+    } else if (head(sps) >= lo) {
         true
     } else {
         xa_be_x64_has_sp_in_range_p(tail(sps), lo, hi)
@@ -170,12 +172,15 @@ fn xa_be_x64_written_gc_in_loop(ivs: Val, lo: Val, hi: Val, loc_map: Val, wr_m: 
 }
 
 /// Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
-/// ONLY when the loop body `[t-pos, loop-end]` contains a GC safepoint AND writes to that GC slot (zero impact on pure numeric loops).
+/// ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to that GC slot.
 pub fn xa_be_x64_backedge_scrub_locs(bref: Val, air_fn: Val, ctx: Val) -> Val {
     let fr = al_at(ctx, 4);
+    let ra_res = al_at(ctx, 5);
     let n_gc = xa_be_x64_fr_n_gc_ra(fr);
     let k_roots = xa_list_len(xa_be_x64_fr_saved_roots(fr));
-    if ((!al_truthy(&(xa_be_x64_fr_counted_p(fr)))) || (n_gc <= k_roots)) {
+    if ((!al_truthy(&(xa_be_x64_fr_counted_p(fr)))) ||
+        (n_gc <= k_roots) ||
+        al_eq(xa_air_ra_res_mode(ra_res), sym("fast"))) {
         None
     } else {
         let tgt_name = xa_air_v_op_arg1(bref);
@@ -186,7 +191,7 @@ pub fn xa_be_x64_backedge_scrub_locs(bref: Val, air_fn: Val, ctx: Val) -> Val {
         if (!(pairp(battrs) && al_truthy(&(xa_air_v_has_attr_p(battrs, "loop-header"))))) {
             None
         } else {
-            let ivinfo = xa_air_ra_res_ivinfo(al_at(ctx, 5));
+            let ivinfo = xa_air_ra_res_ivinfo(ra_res);
             let blk_spans = (if ivinfo.is_none() { None } else { xa_air_ra_ivinfo_blk_spans(ivinfo) });
             let sp = (if blk_spans.is_none() { None } else { blk_spans.get(dst_bid) });
             if sp.is_none() {
@@ -195,7 +200,8 @@ pub fn xa_be_x64_backedge_scrub_locs(bref: Val, air_fn: Val, ctx: Val) -> Val {
                 let t_pos = head(sp);
                 let bjoin_m = (if (ctx.len() > 9) { al_at(ctx, 9) } else { None });
                 let loop_end = xa_be_x64_loop_max_end(blks, 0, xa_air_v_nblks(blks), tgt_name, t_pos, blk_spans, bjoin_m, tail(sp));
-                if (!(al_truthy(&(xa_be_x64_has_sp_in_range_p(xa_air_ra_ivinfo_safepoints(ivinfo), t_pos, loop_end))))) {
+                if (!(al_truthy(&(xa_be_x64_has_sp_in_range_p(xa_air_ra_ivinfo_safepoints(ivinfo), t_pos, loop_end))) ||
+                    al_truthy(&(xa_be_x64_has_sp_in_range_p(xa_air_ra_ivinfo_csps(ivinfo), t_pos, loop_end))))) {
                     None
                 } else {
                     let ivs = xa_air_ra_ivinfo_ivs(ivinfo);

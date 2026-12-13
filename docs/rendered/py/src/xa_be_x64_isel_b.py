@@ -101,7 +101,7 @@ def xa_be_x64_args_hit_blk_p(args, tgt_name, bjoin_m):
     else:
         a = head(args)
         tg = (xa_air_v_op_tag(a) if (pairp(a) or vecp(a)) else None)
-        br0 = (a if al_eq(tg, sym("blk-ref")) else (xa_air_v_op_arg2(a) if (al_eq(tg, sym("case")) and
+        br0 = (a if al_eq(tg, sym("blk-ref")) else (xa_air_v_op_arg2(a) if (al_eq(tg, sym("sw-arm")) and
             (pairp(xa_air_v_op_arg2(a)) or vecp(xa_air_v_op_arg2(a))) and
             al_eq(xa_air_v_op_tag(xa_air_v_op_arg2(a)), sym("blk-ref"))) else None))
         br1 = (br0 if ((br0 is None) or (bjoin_m is None)) else xa_be_x64_resolve_bref(br0, bjoin_m, 6))
@@ -130,12 +130,14 @@ def xa_be_x64_loop_max_end(blks, idx, nblks, tgt_name, t_pos, blk_spans, bjoin_m
         )
         return xa_be_x64_loop_max_end(blks, al_wrap((idx + 1)), nblks, tgt_name, t_pos, blk_spans, bjoin_m, best1)
 
-# Return true when any GC safepoint position in `sps` falls within `[lo, hi]`.
+# Return true when any GC safepoint position in `sps` falls within `[lo, hi)`.
 # local
 def xa_be_x64_has_sp_in_range_p(sps, lo, hi):
     if (not pairp(sps)):
         return None
-    elif ((head(sps) >= lo) and (head(sps) <= hi)):
+    elif (head(sps) >= hi):
+        return None
+    elif (head(sps) >= lo):
         return True
     else:
         return xa_be_x64_has_sp_in_range_p(tail(sps), lo, hi)
@@ -158,12 +160,15 @@ def xa_be_x64_written_gc_in_loop(ivs, lo, hi, loc_map, wr_m):
             return xa_be_x64_written_gc_in_loop(tail(ivs), lo, hi, loc_map, wr_m)
 
 # Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
-# ONLY when the loop body `[t-pos, loop-end]` contains a GC safepoint AND writes to that GC slot (zero impact on pure numeric loops).
+# ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to that GC slot.
 def xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx):
     fr = al_at(ctx, 4)
+    ra_res = al_at(ctx, 5)
     n_gc = xa_be_x64_fr_n_gc_ra(fr)
     k_roots = xa_list_len(xa_be_x64_fr_saved_roots(fr))
-    if ((not al_truthy(xa_be_x64_fr_counted_p(fr))) or (n_gc <= k_roots)):
+    if ((not al_truthy(xa_be_x64_fr_counted_p(fr))) or
+        (n_gc <= k_roots) or
+        al_eq(xa_air_ra_res_mode(ra_res), sym("fast"))):
         return None
     else:
         tgt_name = xa_air_v_op_arg1(bref)
@@ -174,7 +179,7 @@ def xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx):
         if (not (pairp(battrs) and al_truthy(xa_air_v_has_attr_p(battrs, "loop-header")))):
             return None
         else:
-            ivinfo = xa_air_ra_res_ivinfo(al_at(ctx, 5))
+            ivinfo = xa_air_ra_res_ivinfo(ra_res)
             blk_spans = (None if (ivinfo is None) else xa_air_ra_ivinfo_blk_spans(ivinfo))
             sp = (None if (blk_spans is None) else blk_spans.get(dst_bid))
             if (sp is None):
@@ -183,7 +188,8 @@ def xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx):
                 t_pos = head(sp)
                 bjoin_m = (al_at(ctx, 9) if (al_len(ctx) > 9) else None)
                 loop_end = xa_be_x64_loop_max_end(blks, 0, xa_air_v_nblks(blks), tgt_name, t_pos, blk_spans, bjoin_m, tail(sp))
-                if (not al_truthy(xa_be_x64_has_sp_in_range_p(xa_air_ra_ivinfo_safepoints(ivinfo), t_pos, loop_end))):
+                if (not (al_truthy(xa_be_x64_has_sp_in_range_p(xa_air_ra_ivinfo_safepoints(ivinfo), t_pos, loop_end)) or
+                    al_truthy(xa_be_x64_has_sp_in_range_p(xa_air_ra_ivinfo_csps(ivinfo), t_pos, loop_end)))):
                     return None
                 else:
                     ivs = xa_air_ra_ivinfo_ivs(ivinfo)

@@ -1343,7 +1343,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     const auto has_ec = al_or(
       xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(bref)),
       [&]() -> AlVal {
-        return al_is_pair(movs);
+        return (al_is_pair(movs) || al_is_pair(xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx)));
       }
     );
     const auto st_cmp = [&]() -> AlVal {
@@ -1574,7 +1574,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       const auto has_ec = al_or(
         xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(bref)),
         [&]() -> AlVal {
-          return al_is_pair(movs);
+          return (al_is_pair(movs) || al_is_pair(xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx)));
         }
       );
       if ((!al_truthy(has_ec)) && (!al_is_null(jbl))) {

@@ -557,7 +557,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto br0 = [&]() -> AlVal {
       if (al_eq(tg, al_sym("blk-ref"))) {
         return a;
-      } else if (al_eq(tg, al_sym("case")) &&
+      } else if (al_eq(tg, al_sym("sw-arm")) &&
         (al_is_pair(xa_air_v_op_arg2(a)) || al_is_vec(xa_air_v_op_arg2(a))) &&
         al_eq(xa_air_v_op_tag(xa_air_v_op_arg2(a)), al_sym("blk-ref"))) {
         return xa_air_v_op_arg2(a);
@@ -607,12 +607,14 @@ inline std::string al_string_downcase(std::string s) {
   }
 }
 
-/// Return true when any GC safepoint position in `sps` falls within `[lo, hi]`.
+/// Return true when any GC safepoint position in `sps` falls within `[lo, hi)`.
 // local
 [[nodiscard]] AlVal xa_be_x64_has_sp_in_range_p(auto sps, auto lo, auto hi) {
   if (!al_is_pair(sps)) {
     return nullptr;
-  } else if ((al_head(sps) >= lo) && (al_head(sps) <= hi)) {
+  } else if (al_head(sps) >= hi) {
+    return nullptr;
+  } else if (al_head(sps) >= lo) {
     return true;
   } else {
     return xa_be_x64_has_sp_in_range_p(al_tail(sps), lo, hi);
@@ -647,12 +649,15 @@ inline std::string al_string_downcase(std::string s) {
 }
 
 /// Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
-/// ONLY when the loop body `[t-pos, loop-end]` contains a GC safepoint AND writes to that GC slot (zero impact on pure numeric loops).
+/// ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to that GC slot.
 [[nodiscard]] AlVal xa_be_x64_backedge_scrub_locs(auto bref, auto air_fn, auto ctx) {
   const auto fr = al_at_c<4>(ctx);
+  const auto ra_res = al_at_c<5>(ctx);
   const auto n_gc = xa_be_x64_fr_n_gc_ra(fr);
   const auto k_roots = xa_list_len(xa_be_x64_fr_saved_roots(fr));
-  if ((!al_truthy(xa_be_x64_fr_counted_p(fr))) || (n_gc <= k_roots)) {
+  if ((!al_truthy(xa_be_x64_fr_counted_p(fr))) ||
+    (n_gc <= k_roots) ||
+    al_eq(xa_air_ra_res_mode(ra_res), al_sym("fast"))) {
     return nullptr;
   } else {
     const auto tgt_name = xa_air_v_op_arg1(bref);
@@ -663,7 +668,7 @@ inline std::string al_string_downcase(std::string s) {
     if (!(al_is_pair(battrs) && al_truthy(xa_air_v_has_attr_p(battrs, "loop-header")))) {
       return nullptr;
     } else {
-      const auto ivinfo = xa_air_ra_res_ivinfo(al_at_c<5>(ctx));
+      const auto ivinfo = xa_air_ra_res_ivinfo(ra_res);
       const auto blk_spans = al_if(al_is_null(ivinfo), [&]() { return nullptr; }, [&]() { return xa_air_ra_ivinfo_blk_spans(ivinfo); });
       const auto sp = al_if(al_is_null(blk_spans), [&]() { return nullptr; }, [&]() { return al_get(blk_spans, dst_bid); });
       if (al_is_null(sp)) {
@@ -681,7 +686,8 @@ inline std::string al_string_downcase(std::string s) {
           bjoin_m,
           al_tail(sp)
         );
-        if (!(al_truthy(xa_be_x64_has_sp_in_range_p(xa_air_ra_ivinfo_safepoints(ivinfo), t_pos, loop_end)))) {
+        if (!(al_truthy(xa_be_x64_has_sp_in_range_p(xa_air_ra_ivinfo_safepoints(ivinfo), t_pos, loop_end)) ||
+          al_truthy(xa_be_x64_has_sp_in_range_p(xa_air_ra_ivinfo_csps(ivinfo), t_pos, loop_end)))) {
           return nullptr;
         } else {
           const auto ivs = xa_air_ra_ivinfo_ivs(ivinfo);

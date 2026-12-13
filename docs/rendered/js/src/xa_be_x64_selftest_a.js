@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 58 fns, 0 structs | 2 effectful]
+// [Alien pure view (js) | 60 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2022,6 +2022,66 @@ function xaBeX64GuardSelftest(cmod0) {
   }
 }
 
+/** Count post-prologue nil-scrub stores `(142 5 off 7)` (`off < -8`) appearing after the first local label. */
+// local
+function xaBeX64CountBodyNilScrubs(xs, seenLbl, acc) {
+  if ((xs === null)) {
+    return acc;
+  } else {
+    const ins = head(xs);
+    const op = head(ins);
+    const sl = (al_truthy(seenLbl) ? seenLbl : ((op === 0n) ? xaBeX64PeepLocalLblP(nth(1n, ins)) : null));
+    const hit = (
+      al_truthy(sl)
+        ? (
+          al_bool((op === 142n)) &&
+          (
+            al_bool((nth(1n, ins) === 5n)) &&
+            (al_bool((nth(2n, ins) < -8n)) && al_equal(nth(3n, ins), 7n))
+          )
+        )
+        : null
+    );
+    return xaBeX64CountBodyNilScrubs(tail(xs), sl, (al_truthy(hit) ? al_wrap((acc + 1n)) : acc));
+  }
+}
+
+/**
+ * Verify loop-header dead GC-slot scrubbing declines fast RA (no backward liveness) and safepoint-free loops,
+ * while still scrubbing dead assigned GC slots on allocating loops. Raises on failure.
+ */
+function xaBeX64BackedgeScrubSelftest() {
+  const src = "(air-module bs_scrub\n              (func f_pure_lp ((x val) (n i64)) -> (val)\n                (attrs (effects read write alloc move hp trap div) (caps))\n                (block entry ((x val) (n i64))\n                  (= (a val) (call.rt (sym rt_b_cons) x x))\n                  (= (b val) (call.rt (sym rt_b_cons) a x))\n                  (= (c val) (call.rt (sym rt_b_cons) b a))\n                  (= (d val) (call.rt (sym rt_b_cons) c b))\n                  (= (e val) (call.rt (sym rt_b_cons) d c))\n                  (= (f1 val) (call.rt (sym rt_b_cons) e a))\n                  (= (f2 val) (call.rt (sym rt_b_cons) f1 b))\n                  (= (f3 val) (call.rt (sym rt_b_cons) f2 c))\n                  (= (f4 val) (call.rt (sym rt_b_cons) f3 d))\n                  (jump (lh (i 0) (i 0))))\n                (block lh ((i i64) (acc i64)) (attrs loop-header)\n                  (= (c0 b1) (l.ge i n))\n                  (br c0 exit body))\n                (block body ()\n                  (= (ni i64) (l.add i (i 1)))\n                  (= (na i64) (l.xor acc ni))\n                  (jump (lh ni na)))\n                (block exit ()\n                  (= (r val) (call.rt (sym rt_b_cons) x x))\n                  (ret r)))\n              (func f_fast_edge ((x val) (n i64)) -> (val)\n                (attrs (effects read write alloc move hp trap div) (caps))\n                (block entry ((x val) (n i64))\n                  (= (k val) (call.rt (sym rt_b_cons) x x))\n                  (jump (lh (i 0) x)))\n                (block lh ((i i64) (acc val)) (attrs loop-header)\n                  (= (c b1) (l.ge i n))\n                  (br c exit body))\n                (block body ()\n                  (= (u val) (call.rt (sym rt_b_cons) acc acc))\n                  (= (ni i64) (l.add i (i 1)))\n                  (= (eq2 b1) (l.eq i (i 2)))\n                  (br eq2 (lh ni k) (lh ni u)))\n                (block exit ()\n                  (ret acc)))\n              (func f_alloc_lp ((x val) (n i64)) -> (val)\n                (attrs (effects read write alloc move hp trap div) (caps))\n                (block entry ((x val) (n i64))\n                  (jump (lh (i 0) x)))\n                (block lh ((i i64) (acc val)) (attrs loop-header)\n                  (= (c b1) (l.ge i n))\n                  (br c exit body))\n                (block body ()\n                  (= (t1 val) (call.rt (sym rt_b_cons) acc acc))\n                  (= (t2 val) (call.rt (sym rt_b_cons) t1 acc))\n                  (= (t3 val) (call.rt (sym rt_b_cons) t2 acc))\n                  (= (t4 val) (call.rt (sym rt_b_cons) t3 acc))\n                  (= (t5 val) (call.rt (sym rt_b_cons) t4 acc))\n                  (= (t6 val) (call.rt (sym rt_b_cons) t5 t1))\n                  (= (t7 val) (call.rt (sym rt_b_cons) t6 t2))\n                  (= (t8 val) (call.rt (sym rt_b_cons) t7 t3))\n                  (= (t9 val) (call.rt (sym rt_b_cons) t8 t4))\n                  (= (ni i64) (l.add i (i 1)))\n                  (jump (lh ni t9)))\n                (block exit ()\n                  (ret acc))))";
+  const pr = xaAirParseStr(src);
+  const rFull = (
+    al_truthy(head(pr))
+      ? xaBeX64CompileMod(tail(pr), new Map(), xaCmodNew(), null)
+      : xaAirErr("bs parse")
+  );
+  const rFast = (
+    al_truthy(head(pr))
+      ? xaBeX64CompileMod(tail(pr), new Map(), xaCmodNew(), true)
+      : xaAirErr("bs parse")
+  );
+  const irsFull = (al_truthy(xaAirErrP(rFull)) ? null : nth(0n, tail(rFull)));
+  const irsFast = (al_truthy(xaAirErrP(rFast)) ? null : nth(0n, tail(rFast)));
+  if ((pairp(irsFull) &&
+    pairp(irsFast) &&
+    (xaBeX64CountBodyNilScrubs(nth(0n, irsFull), null, 0n) === 0n) &&
+    (xaBeX64CountBodyNilScrubs(nth(1n, irsFast), null, 0n) === 0n) &&
+    (xaBeX64CountBodyNilScrubs(nth(2n, irsFull), null, 0n) > 0n))) {
+    return true;
+  } else {
+    throw new Error(("x64 selftest: backedge scrub: " + al_str([
+  (al_truthy(xaAirErrP(rFull)) ? rFull : sym("ok")),
+  (al_truthy(xaAirErrP(rFast)) ? rFast : sym("ok")),
+  (pairp(irsFull) ? xaBeX64CountBodyNilScrubs(nth(0n, irsFull), null, 0n) : -1n),
+  (pairp(irsFast) ? xaBeX64CountBodyNilScrubs(nth(1n, irsFast), null, 0n) : -1n),
+  (pairp(irsFull) ? xaBeX64CountBodyNilScrubs(nth(2n, irsFull), null, 0n) : -1n)
+])));
+  }
+}
+
 /**
  * Comprehensive built-in self-test covering runtime ABIs, full/fast RA codegen, SIMD/FP/atomics,
  * arenas/catches, privileged ops, SIB addressing, branch fusion, jump tables, and frameless retry.
@@ -2029,6 +2089,7 @@ function xaBeX64GuardSelftest(cmod0) {
  */
 function xaBeX64Selftest() {
   const _jtblMaskCheck = xaBeX64JtblMaskSelftest();
+  const _bsScrubCheck = xaBeX64BackedgeScrubSelftest();
   const _peepSextCheck = xaBeX64PeepSextSelftest();
   const _peepCtzCheck = xaBeX64PeepCtzSelftest();
   const _rotateCheck = xaBeX64RotateSelftest();

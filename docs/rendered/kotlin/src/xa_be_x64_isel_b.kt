@@ -93,7 +93,7 @@ private fun xaBeX64ArgsHitBlkP(args: Any?, tgtName: Any?, bjoinM: Any?): Any? {
                 tg == "blk-ref" -> {
                     a
                 }
-                (tg == "case" &&
+                (tg == "sw-arm" &&
                     (pairp(xaAirVOpArg2(a)) || vecp(xaAirVOpArg2(a))) &&
                     xaAirVOpTag(xaAirVOpArg2(a)) == "blk-ref") -> {
                     xaAirVOpArg2(a)
@@ -135,13 +135,16 @@ private fun xaBeX64LoopMaxEnd(blks: Any?, idx: Any?, nblks: Any?, tgtName: Any?,
     }
 }
 
-// Return true when any GC safepoint position in `sps` falls within `[lo, hi]`.
+// Return true when any GC safepoint position in `sps` falls within `[lo, hi)`.
 private fun xaBeX64HasSpInRangeP(sps: Any?, lo: Any?, hi: Any?): Any? {
     when {
         !pairp(sps) -> {
             return null
         }
-        (sps.first >= lo && sps.first <= hi) -> {
+        sps.first >= hi -> {
+            return null
+        }
+        sps.first >= lo -> {
             return true
         }
         else -> {
@@ -171,12 +174,13 @@ private fun xaBeX64WrittenGcInLoop(ivs: Any?, lo: Any?, hi: Any?, locMap: Any?, 
 }
 
 // Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
-// ONLY when the loop body `[t-pos, loop-end]` contains a GC safepoint AND writes to that GC slot (zero impact on pure numeric loops).
+// ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to that GC slot.
 fun xaBeX64BackedgeScrubLocs(bref: Any?, airFn: Any?, ctx: Any?): Any? {
     val fr = ctx[4]
+    val raRes = ctx[5]
     val nGc = xaBeX64FrNGcRa(fr)
     val kRoots = xaListLen(xaBeX64FrSavedRoots(fr))
-    if (!(xaBeX64FrCountedP(fr) != null) || nGc <= kRoots) {
+    if (!(xaBeX64FrCountedP(fr) != null) || nGc <= kRoots || xaAirRaResMode(raRes) == "fast") {
         return null
     } else {
         val tgtName = xaAirVOpArg1(bref)
@@ -187,7 +191,7 @@ fun xaBeX64BackedgeScrubLocs(bref: Any?, airFn: Any?, ctx: Any?): Any? {
         if (!(pairp(battrs) && (xaAirVHasAttrP(battrs, "loop-header")) != null)) {
             return null
         } else {
-            val ivinfo = xaAirRaResIvinfo(ctx[5])
+            val ivinfo = xaAirRaResIvinfo(raRes)
             val blkSpans = if (ivinfo == null) null else xaAirRaIvinfoBlkSpans(ivinfo)
             val sp = if (blkSpans == null) null else blkSpans[dstBid]
             if (sp == null) {
@@ -196,7 +200,8 @@ fun xaBeX64BackedgeScrubLocs(bref: Any?, airFn: Any?, ctx: Any?): Any? {
                 val tPos = sp.first
                 val bjoinM = if (ctx.size > 9L) ctx[9] else null
                 val loopEnd = xaBeX64LoopMaxEnd(blks, 0L, xaAirVNblks(blks), tgtName, tPos, blkSpans, bjoinM, sp.second)
-                if (!((xaBeX64HasSpInRangeP(xaAirRaIvinfoSafepoints(ivinfo), tPos, loopEnd)) != null)) {
+                if (!((xaBeX64HasSpInRangeP(xaAirRaIvinfoSafepoints(ivinfo), tPos, loopEnd)) != null ||
+                    (xaBeX64HasSpInRangeP(xaAirRaIvinfoCsps(ivinfo), tPos, loopEnd)) != null)) {
                     return null
                 } else {
                     val ivs = xaAirRaIvinfoIvs(ivinfo)

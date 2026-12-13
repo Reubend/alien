@@ -720,7 +720,10 @@ export function xaBeX64EmitSwitchArms(srcBid: unknown, opScrut: unknown, scrutVa
         : -1n
     );
     const movs = xaBeX64BrefEdgeMovs(bref, airFn, ctx);
-    const hasEc = al_or(xaBeX64EdgeHasConstP(xaAirVOpArg2(bref)), () => pairp(movs));
+    const hasEc = al_or(
+      xaBeX64EdgeHasConstP(xaAirVOpArg2(bref)),
+      () => (pairp(movs) || pairp(xaBeX64BackedgeScrubLocs(bref, airFn, ctx)))
+    );
     const stCmp = (((sg >= 0n) &&
       numberp(key) &&
       al_truthy((() => {
@@ -874,7 +877,10 @@ export function xaBeX64JtblPrepArms(srcBid: unknown, arms: unknown, kmap: unknow
           : null
       );
       const movs = xaBeX64BrefEdgeMovs(bref, airFn, ctx);
-      const hasEc = al_or(xaBeX64EdgeHasConstP(xaAirVOpArg2(bref)), () => pairp(movs));
+      const hasEc = al_or(
+        xaBeX64EdgeHasConstP(xaAirVOpArg2(bref)),
+        () => (pairp(movs) || pairp(xaBeX64BackedgeScrubLocs(bref, airFn, ctx)))
+      );
       if (((!al_truthy(hasEc)) && (!(jbl === null)))) {
         return xaBeX64JtblPrepArms(srcBid, tail(arms), mapPut(kmap, key, jbl), tramps, airFn, ctx, st);
       } else {

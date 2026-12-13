@@ -88,7 +88,7 @@ private func xaBeX64ArgsHitBlkP(_ args: Any?, _ tgtName: Any?, _ bjoinM: Any?) -
         let br0 = ({
             if tg == "blk-ref" {
                 return a
-            } else if (tg == "case" &&
+            } else if (tg == "sw-arm" &&
                 (pairp(xaAirVOpArg2(a)) || vecp(xaAirVOpArg2(a))) &&
                 xaAirVOpTag(xaAirVOpArg2(a)) == "blk-ref") {
                 return xaAirVOpArg2(a)
@@ -128,11 +128,13 @@ private func xaBeX64LoopMaxEnd(_ blks: Any?, _ idx: Any?, _ nblks: Any?, _ tgtNa
     }
 }
 
-/// Return true when any GC safepoint position in `sps` falls within `[lo, hi]`.
+/// Return true when any GC safepoint position in `sps` falls within `[lo, hi)`.
 private func xaBeX64HasSpInRangeP(_ sps: Any?, _ lo: Any?, _ hi: Any?) -> Any? {
     if !pairp(sps) {
         return nil
-    } else if (sps.0 >= lo && sps.0 <= hi) {
+    } else if sps.0 >= hi {
+        return nil
+    } else if sps.0 >= lo {
         return true
     } else {
         return xaBeX64HasSpInRangeP(sps.1, lo, hi)
@@ -166,12 +168,13 @@ private func xaBeX64WrittenGcInLoop(_ ivs: Any?, _ lo: Any?, _ hi: Any?, _ locMa
 }
 
 /// Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
-/// ONLY when the loop body `[t-pos, loop-end]` contains a GC safepoint AND writes to that GC slot (zero impact on pure numeric loops).
+/// ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to that GC slot.
 func xaBeX64BackedgeScrubLocs(_ bref: Any?, _ airFn: Any?, _ ctx: Any?) -> Any? {
     let fr = ctx[4]
+    let raRes = ctx[5]
     let nGc = xaBeX64FrNGcRa(fr)
     let kRoots = xaListLen(xaBeX64FrSavedRoots(fr))
-    if (!(xaBeX64FrCountedP(fr) != nil) || nGc <= kRoots) {
+    if (!(xaBeX64FrCountedP(fr) != nil) || nGc <= kRoots || xaAirRaResMode(raRes) == "fast") {
         return nil
     } else {
         let tgtName = xaAirVOpArg1(bref)
@@ -182,7 +185,7 @@ func xaBeX64BackedgeScrubLocs(_ bref: Any?, _ airFn: Any?, _ ctx: Any?) -> Any? 
         if !(pairp(battrs) && (xaAirVHasAttrP(battrs, "loop-header")) != nil) {
             return nil
         } else {
-            let ivinfo = xaAirRaResIvinfo(ctx[5])
+            let ivinfo = xaAirRaResIvinfo(raRes)
             let blkSpans = (ivinfo == nil ? nil : xaAirRaIvinfoBlkSpans(ivinfo))
             let sp = (blkSpans == nil ? nil : blkSpans[dstBid])
             if sp == nil {
@@ -191,7 +194,8 @@ func xaBeX64BackedgeScrubLocs(_ bref: Any?, _ airFn: Any?, _ ctx: Any?) -> Any? 
                 let tPos = sp.0
                 let bjoinM = (Int64(ctx.count) > 9 ? ctx[9] : nil)
                 let loopEnd = xaBeX64LoopMaxEnd(blks, 0, xaAirVNblks(blks), tgtName, tPos, blkSpans, bjoinM, sp.1)
-                if !((xaBeX64HasSpInRangeP(xaAirRaIvinfoSafepoints(ivinfo), tPos, loopEnd)) != nil) {
+                if !((xaBeX64HasSpInRangeP(xaAirRaIvinfoSafepoints(ivinfo), tPos, loopEnd)) != nil ||
+                    (xaBeX64HasSpInRangeP(xaAirRaIvinfoCsps(ivinfo), tPos, loopEnd)) != nil) {
                     return nil
                 } else {
                     let ivs = xaAirRaIvinfoIvs(ivinfo)

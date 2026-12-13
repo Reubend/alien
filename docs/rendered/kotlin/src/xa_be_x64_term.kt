@@ -755,7 +755,9 @@ fun xaBeX64EmitSwitchArms(srcBid: Any?, opScrut: Any?, scrutValP: Any?, arms: An
         }
         val sg = if (xaAirVOpTag(opScrut) == "var") xaBeX64OpGprId(xaBeX64VregLoc(xaAirVOpArg1(opScrut), locMap, vmap, fr)) else -1L
         val movs = xaBeX64BrefEdgeMovs(bref, airFn, ctx)
-        val hasEc = (xaBeX64EdgeHasConstP(xaAirVOpArg2(bref)) != null || pairp(movs))
+        val hasEc = (xaBeX64EdgeHasConstP(xaAirVOpArg2(bref)) != null ||
+            pairp(movs) ||
+            pairp(xaBeX64BackedgeScrubLocs(bref, airFn, ctx)))
         val stCmp = run {
             when {
                 (sg >= 0L &&
@@ -932,7 +934,9 @@ fun xaBeX64JtblPrepArms(srcBid: Any?, arms: Any?, kmap: Any?, tramps: Any?, airF
             val dstLbl = xaBeX64BlockLabel(ctx[6], dstBid)
             val jbl = if (ctx.size > 12L && ctx[12] != null) ctx[12][dstBid] else null
             val movs = xaBeX64BrefEdgeMovs(bref, airFn, ctx)
-            val hasEc = (xaBeX64EdgeHasConstP(xaAirVOpArg2(bref)) != null || pairp(movs))
+            val hasEc = (xaBeX64EdgeHasConstP(xaAirVOpArg2(bref)) != null ||
+                pairp(movs) ||
+                pairp(xaBeX64BackedgeScrubLocs(bref, airFn, ctx)))
             if (!(hasEc != null) && jbl != null) {
                 return xaBeX64JtblPrepArms(srcBid, arms.second, (kmap + (key to jbl)), tramps, airFn, ctx, st)
             } else {

@@ -883,7 +883,12 @@ func xaBeX64EmitSwitchArms(srcBid any, opScrut any, scrutValP any, arms any, def
 		}()
 		sg := func() any { if alEq(xaAirVOpTag(opScrut), alSym("var")) { return xaBeX64OpGprId(xaBeX64VregLoc(xaAirVOpArg1(opScrut), locMap, vmap, fr)) }; return -1 }()
 		movs := xaBeX64BrefEdgeMovs(bref, airFn, ctx)
-		hasEc := alOr(xaBeX64EdgeHasConstP(xaAirVOpArg2(bref)), func() any { return pairp(movs) })
+		hasEc := alOr(
+			xaBeX64EdgeHasConstP(xaAirVOpArg2(bref)),
+			func() any {
+				return (pairp(movs) || pairp(xaBeX64BackedgeScrubLocs(bref, airFn, ctx)))
+			},
+		)
 		stCmp := func() any {
 			if ((sg >= 0) &&
 				numberp(key) &&
@@ -1064,7 +1069,12 @@ func xaBeX64JtblPrepArms(srcBid any, arms any, kmap any, tramps any, airFn any, 
 			dstLbl := xaBeX64BlockLabel(alAt(ctx, 6), dstBid)
 			jbl := func() any { if ((alLen(ctx) > 12) && (!(alAt(ctx, 12) == nil))) { return alGet(alAt(ctx, 12), dstBid) }; return nil }()
 			movs := xaBeX64BrefEdgeMovs(bref, airFn, ctx)
-			hasEc := alOr(xaBeX64EdgeHasConstP(xaAirVOpArg2(bref)), func() any { return pairp(movs) })
+			hasEc := alOr(
+				xaBeX64EdgeHasConstP(xaAirVOpArg2(bref)),
+				func() any {
+					return (pairp(movs) || pairp(xaBeX64BackedgeScrubLocs(bref, airFn, ctx)))
+				},
+			)
 			if ((!alTruthy(hasEc)) && (!(jbl == nil))) {
 				return xaBeX64JtblPrepArms(srcBid, alTail(arms), alPut(kmap, key, jbl), tramps, airFn, ctx, st)
 			} else {

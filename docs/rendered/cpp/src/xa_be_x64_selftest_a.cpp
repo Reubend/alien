@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 58 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 60 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2678,11 +2678,74 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
+/// Count post-prologue nil-scrub stores `(142 5 off 7)` (`off < -8`) appearing after the first local label.
+// local
+[[nodiscard]] AlVal xa_be_x64_count_body_nil_scrubs(auto xs, auto seen_lbl, auto acc) {
+  if (al_is_null(xs)) {
+    return acc;
+  } else {
+    const auto ins = al_head(xs);
+    const auto op = al_head(ins);
+    const auto sl = al_or(
+      seen_lbl,
+      [&]() -> AlVal {
+        return al_and(
+          (op == int64_t{0}),
+          [&]() -> AlVal {
+            return xa_be_x64_peep_local_lbl_p(al_nth(int64_t{1}, ins));
+          }
+        );
+      }
+    );
+    const auto hit = al_and(
+      sl,
+      [&]() -> AlVal {
+        return ((op == int64_t{142}) &&
+          (al_nth(int64_t{1}, ins) == int64_t{5}) &&
+          (al_nth(int64_t{2}, ins) < int64_t{-8}) &&
+          al_equal(al_nth(int64_t{3}, ins), int64_t{7}));
+      }
+    );
+    return xa_be_x64_count_body_nil_scrubs(
+      al_tail(xs),
+      sl,
+      al_if(al_truthy(hit), [&]() { return al_fx_add(acc, int64_t{1}); }, [&]() { return acc; })
+    );
+  }
+}
+
+/// Verify loop-header dead GC-slot scrubbing declines fast RA (no backward liveness) and safepoint-free loops,
+/// while still scrubbing dead assigned GC slots on allocating loops. Raises on failure.
+[[nodiscard]] AlVal xa_be_x64_backedge_scrub_selftest() {
+  const auto src = "(air-module bs_scrub\n              (func f_pure_lp ((x val) (n i64)) -> (val)\n                (attrs (effects read write alloc move hp trap div) (caps))\n                (block entry ((x val) (n i64))\n                  (= (a val) (call.rt (sym rt_b_cons) x x))\n                  (= (b val) (call.rt (sym rt_b_cons) a x))\n                  (= (c val) (call.rt (sym rt_b_cons) b a))\n                  (= (d val) (call.rt (sym rt_b_cons) c b))\n                  (= (e val) (call.rt (sym rt_b_cons) d c))\n                  (= (f1 val) (call.rt (sym rt_b_cons) e a))\n                  (= (f2 val) (call.rt (sym rt_b_cons) f1 b))\n                  (= (f3 val) (call.rt (sym rt_b_cons) f2 c))\n                  (= (f4 val) (call.rt (sym rt_b_cons) f3 d))\n                  (jump (lh (i 0) (i 0))))\n                (block lh ((i i64) (acc i64)) (attrs loop-header)\n                  (= (c0 b1) (l.ge i n))\n                  (br c0 exit body))\n                (block body ()\n                  (= (ni i64) (l.add i (i 1)))\n                  (= (na i64) (l.xor acc ni))\n                  (jump (lh ni na)))\n                (block exit ()\n                  (= (r val) (call.rt (sym rt_b_cons) x x))\n                  (ret r)))\n              (func f_fast_edge ((x val) (n i64)) -> (val)\n                (attrs (effects read write alloc move hp trap div) (caps))\n                (block entry ((x val) (n i64))\n                  (= (k val) (call.rt (sym rt_b_cons) x x))\n                  (jump (lh (i 0) x)))\n                (block lh ((i i64) (acc val)) (attrs loop-header)\n                  (= (c b1) (l.ge i n))\n                  (br c exit body))\n                (block body ()\n                  (= (u val) (call.rt (sym rt_b_cons) acc acc))\n                  (= (ni i64) (l.add i (i 1)))\n                  (= (eq2 b1) (l.eq i (i 2)))\n                  (br eq2 (lh ni k) (lh ni u)))\n                (block exit ()\n                  (ret acc)))\n              (func f_alloc_lp ((x val) (n i64)) -> (val)\n                (attrs (effects read write alloc move hp trap div) (caps))\n                (block entry ((x val) (n i64))\n                  (jump (lh (i 0) x)))\n                (block lh ((i i64) (acc val)) (attrs loop-header)\n                  (= (c b1) (l.ge i n))\n                  (br c exit body))\n                (block body ()\n                  (= (t1 val) (call.rt (sym rt_b_cons) acc acc))\n                  (= (t2 val) (call.rt (sym rt_b_cons) t1 acc))\n                  (= (t3 val) (call.rt (sym rt_b_cons) t2 acc))\n                  (= (t4 val) (call.rt (sym rt_b_cons) t3 acc))\n                  (= (t5 val) (call.rt (sym rt_b_cons) t4 acc))\n                  (= (t6 val) (call.rt (sym rt_b_cons) t5 t1))\n                  (= (t7 val) (call.rt (sym rt_b_cons) t6 t2))\n                  (= (t8 val) (call.rt (sym rt_b_cons) t7 t3))\n                  (= (t9 val) (call.rt (sym rt_b_cons) t8 t4))\n                  (= (ni i64) (l.add i (i 1)))\n                  (jump (lh ni t9)))\n                (block exit ()\n                  (ret acc))))";
+  const auto pr = xa_air_parse_str(src);
+  const auto r_full = al_if(al_truthy(al_head(pr)), [&]() { return xa_be_x64_compile_mod(al_tail(pr), AlMap{}, xa_cmod_new(), nullptr); }, [&]() { return xa_air_err("bs parse"); });
+  const auto r_fast = al_if(al_truthy(al_head(pr)), [&]() { return xa_be_x64_compile_mod(al_tail(pr), AlMap{}, xa_cmod_new(), true); }, [&]() { return xa_air_err("bs parse"); });
+  const auto irs_full = al_if(al_truthy(xa_air_err_p(r_full)), [&]() { return nullptr; }, [&]() { return al_nth(int64_t{0}, al_tail(r_full)); });
+  const auto irs_fast = al_if(al_truthy(xa_air_err_p(r_fast)), [&]() { return nullptr; }, [&]() { return al_nth(int64_t{0}, al_tail(r_fast)); });
+  if (al_is_pair(irs_full) &&
+    al_is_pair(irs_fast) &&
+    (xa_be_x64_count_body_nil_scrubs(al_nth(int64_t{0}, irs_full), nullptr, int64_t{0}) == int64_t{0}) &&
+    (xa_be_x64_count_body_nil_scrubs(al_nth(int64_t{1}, irs_fast), nullptr, int64_t{0}) == int64_t{0}) &&
+    (xa_be_x64_count_body_nil_scrubs(al_nth(int64_t{2}, irs_full), nullptr, int64_t{0}) > int64_t{0})) {
+    return true;
+  } else {
+    throw std::runtime_error(al_str(al_cat("x64 selftest: backedge scrub: ", al_str(al_list(
+  al_if(al_truthy(xa_air_err_p(r_full)), [&]() { return r_full; }, [&]() { return al_sym("ok"); }),
+  al_if(al_truthy(xa_air_err_p(r_fast)), [&]() { return r_fast; }, [&]() { return al_sym("ok"); }),
+  al_if(al_is_pair(irs_full), [&]() { return xa_be_x64_count_body_nil_scrubs(al_nth(int64_t{0}, irs_full), nullptr, int64_t{0}); }, [&]() { return int64_t{-1}; }),
+  al_if(al_is_pair(irs_fast), [&]() { return xa_be_x64_count_body_nil_scrubs(al_nth(int64_t{1}, irs_fast), nullptr, int64_t{0}); }, [&]() { return int64_t{-1}; }),
+  al_if(al_is_pair(irs_full), [&]() { return xa_be_x64_count_body_nil_scrubs(al_nth(int64_t{2}, irs_full), nullptr, int64_t{0}); }, [&]() { return int64_t{-1}; })
+)))));
+  }
+}
+
 /// Comprehensive built-in self-test covering runtime ABIs, full/fast RA codegen, SIMD/FP/atomics,
 /// arenas/catches, privileged ops, SIB addressing, branch fusion, jump tables, and frameless retry.
 /// Main entry point of x86-64 backend selftest: parses an AIR-L test module and cascades check batches.
 [[nodiscard]] AlVal xa_be_x64_selftest() {
   [[maybe_unused]] const auto _jtbl_mask_check = xa_be_x64_jtbl_mask_selftest();
+  [[maybe_unused]] const auto _bs_scrub_check = xa_be_x64_backedge_scrub_selftest();
   [[maybe_unused]] const auto _peep_sext_check = xa_be_x64_peep_sext_selftest();
   [[maybe_unused]] const auto _peep_ctz_check = xa_be_x64_peep_ctz_selftest();
   [[maybe_unused]] const auto _rotate_check = xa_be_x64_rotate_selftest();

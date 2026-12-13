@@ -93,7 +93,7 @@ xa_be_x64_args_hit_blk_p(Args, TgtName, BjoinM) ->
             end,
             Br0 = case (Tg =:= 'blk-ref') of
                 true -> A;
-                false -> case ((Tg =:= 'case') andalso
+                false -> case ((Tg =:= 'sw-arm') andalso
                     (al_pairp(xa_air_v_op_arg2(A)) orelse al_vecp(xa_air_v_op_arg2(A))) andalso
                     (xa_air_v_op_tag(xa_air_v_op_arg2(A)) =:= 'blk-ref')) of
                     true -> xa_air_v_op_arg2(A);
@@ -130,14 +130,17 @@ xa_be_x64_loop_max_end(Blks, Idx, Nblks, TgtName, TPos, BlkSpans, BjoinM, Best) 
             xa_be_x64_loop_max_end(Blks, al_wrap((Idx + 1)), Nblks, TgtName, TPos, BlkSpans, BjoinM, Best1)
     end.
 
-%% Return true when any GC safepoint position in `sps` falls within `[lo, hi]`.
+%% Return true when any GC safepoint position in `sps` falls within `[lo, hi)`.
 % local
 xa_be_x64_has_sp_in_range_p(Sps, Lo, Hi) ->
     case (not (is_list(Sps) andalso Sps =/= [])) of
         true -> nil;
-        false -> case ((al_car(Sps) >= Lo) andalso (al_car(Sps) =< Hi)) of
-            true -> true;
-            false -> xa_be_x64_has_sp_in_range_p(al_cdr(Sps), Lo, Hi)
+        false -> case (al_car(Sps) >= Hi) of
+            true -> nil;
+            false -> case (al_car(Sps) >= Lo) of
+                true -> true;
+                false -> xa_be_x64_has_sp_in_range_p(al_cdr(Sps), Lo, Hi)
+            end
         end
     end.
 
@@ -161,12 +164,15 @@ xa_be_x64_written_gc_in_loop(Ivs, Lo, Hi, LocMap, WrM) ->
     end.
 
 %% Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
-%% ONLY when the loop body `[t-pos, loop-end]` contains a GC safepoint AND writes to that GC slot (zero impact on pure numeric loops).
+%% ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to that GC slot.
 xa_be_x64_backedge_scrub_locs(Bref, AirFn, Ctx) ->
     Fr = al_at(Ctx, 4),
+    RaRes = al_at(Ctx, 5),
     NGc = xa_be_x64_fr_n_gc_ra(Fr),
     KRoots = xa_list_len(xa_be_x64_fr_saved_roots(Fr)),
-    case ((not al_truthy(xa_be_x64_fr_counted_p(Fr))) orelse (NGc =< KRoots)) of
+    case ((not al_truthy(xa_be_x64_fr_counted_p(Fr))) orelse
+        (NGc =< KRoots) orelse
+        (xa_air_ra_res_mode(RaRes) =:= fast)) of
         true -> nil;
         false ->
             TgtName = xa_air_v_op_arg1(Bref),
@@ -178,7 +184,7 @@ xa_be_x64_backedge_scrub_locs(Bref, AirFn, Ctx) ->
                 al_truthy(xa_air_v_has_attr_p(Battrs, "loop-header")))) of
                 true -> nil;
                 false ->
-                    Ivinfo = xa_air_ra_res_ivinfo(al_at(Ctx, 5)),
+                    Ivinfo = xa_air_ra_res_ivinfo(RaRes),
                     BlkSpans = case (Ivinfo =:= nil orelse Ivinfo =:= []) of
                         true -> nil;
                         false -> xa_air_ra_ivinfo_blk_spans(Ivinfo)
@@ -196,7 +202,8 @@ xa_be_x64_backedge_scrub_locs(Bref, AirFn, Ctx) ->
                                 false -> nil
                             end,
                             LoopEnd = xa_be_x64_loop_max_end(Blks, 0, xa_air_v_nblks(Blks), TgtName, TPos, BlkSpans, BjoinM, al_cdr(Sp)),
-                            case (not al_truthy(xa_be_x64_has_sp_in_range_p(xa_air_ra_ivinfo_safepoints(Ivinfo), TPos, LoopEnd))) of
+                            case (not (al_truthy(xa_be_x64_has_sp_in_range_p(xa_air_ra_ivinfo_safepoints(Ivinfo), TPos, LoopEnd)) orelse
+                                al_truthy(xa_be_x64_has_sp_in_range_p(xa_air_ra_ivinfo_csps(Ivinfo), TPos, LoopEnd)))) of
                                 true -> nil;
                                 false ->
                                     Ivs = xa_air_ra_ivinfo_ivs(Ivinfo),

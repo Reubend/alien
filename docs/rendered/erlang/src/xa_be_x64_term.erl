@@ -746,7 +746,8 @@ xa_be_x64_emit_switch_arms(SrcBid, OpScrut, ScrutValP, Arms, DefBref, NextBid, A
             HasEc = case xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(Bref)) of
                 AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                 _ ->
-                    (is_list(Movs) andalso Movs =/= [])
+                    ((is_list(Movs) andalso Movs =/= []) orelse
+                        al_pairp(xa_be_x64_backedge_scrub_locs(Bref, AirFn, Ctx)))
             end,
             StCmp = case ((Sg >= 0) andalso
                 is_number(Key) andalso
@@ -942,7 +943,8 @@ xa_be_x64_jtbl_prep_arms(SrcBid, Arms, Kmap, Tramps, AirFn, Ctx, St) ->
                     HasEc = case xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(Bref)) of
                         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                         _ ->
-                            (is_list(Movs) andalso Movs =/= [])
+                            ((is_list(Movs) andalso Movs =/= []) orelse
+                                al_pairp(xa_be_x64_backedge_scrub_locs(Bref, AirFn, Ctx)))
                     end,
                     case ((not al_truthy(HasEc)) andalso (not (Jbl =:= nil orelse Jbl =:= []))) of
                         true -> xa_be_x64_jtbl_prep_arms(SrcBid, al_cdr(Arms), al_put(Kmap, Key, Jbl), Tramps, AirFn, Ctx, St);

@@ -668,7 +668,10 @@ pub fn xa_be_x64_emit_switch_arms(src_bid: Val, op_scrut: Val, scrut_val_p: Val,
             -1
         };
         let movs = xa_be_x64_bref_edge_movs(bref, air_fn, ctx);
-        let has_ec = al_or(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(bref)), || pairp(movs));
+        let has_ec = al_or(
+            xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(bref)),
+            || (pairp(movs) || pairp(xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx)))
+        );
         let st_cmp = (if ((sg >= 0) &&
             numberp(key) &&
             al_truthy(&({
@@ -823,7 +826,10 @@ pub fn xa_be_x64_jtbl_prep_arms(src_bid: Val, arms: Val, kmap: Val, tramps: Val,
                 None
             };
             let movs = xa_be_x64_bref_edge_movs(bref, air_fn, ctx);
-            let has_ec = al_or(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(bref)), || pairp(movs));
+            let has_ec = al_or(
+                xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(bref)),
+                || (pairp(movs) || pairp(xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx)))
+            );
             if ((!al_truthy(&(has_ec))) && (!jbl.is_none())) {
                 xa_be_x64_jtbl_prep_arms(src_bid, tail(arms), map_put(kmap, key, jbl), tramps, air_fn, ctx, st)
             } else {

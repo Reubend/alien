@@ -655,7 +655,9 @@ func xaBeX64EmitSwitchArms(_ srcBid: Any?, _ opScrut: Any?, _ scrutValP: Any?, _
         }())
         let sg = (xaAirVOpTag(opScrut) == "var" ? xaBeX64OpGprId(xaBeX64VregLoc(xaAirVOpArg1(opScrut), locMap, vmap, fr)) : -1)
         let movs = xaBeX64BrefEdgeMovs(bref, airFn, ctx)
-        let hasEc = (xaBeX64EdgeHasConstP(xaAirVOpArg2(bref)) != nil || pairp(movs))
+        let hasEc = (xaBeX64EdgeHasConstP(xaAirVOpArg2(bref)) != nil ||
+            pairp(movs) ||
+            pairp(xaBeX64BackedgeScrubLocs(bref, airFn, ctx)))
         let stCmp = ({
             if (sg >= 0 &&
                 numberp(key) &&
@@ -817,7 +819,9 @@ func xaBeX64JtblPrepArms(_ srcBid: Any?, _ arms: Any?, _ kmap: Any?, _ tramps: A
             let dstLbl = xaBeX64BlockLabel(ctx[6], dstBid)
             let jbl = ((Int64(ctx.count) > 12 && ctx[12] != nil) ? ctx[12][dstBid] : nil)
             let movs = xaBeX64BrefEdgeMovs(bref, airFn, ctx)
-            let hasEc = (xaBeX64EdgeHasConstP(xaAirVOpArg2(bref)) != nil || pairp(movs))
+            let hasEc = (xaBeX64EdgeHasConstP(xaAirVOpArg2(bref)) != nil ||
+                pairp(movs) ||
+                pairp(xaBeX64BackedgeScrubLocs(bref, airFn, ctx)))
             if (!(hasEc != nil) && jbl != nil) {
                 return xaBeX64JtblPrepArms(
                     srcBid,

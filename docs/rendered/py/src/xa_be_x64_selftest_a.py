@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 58 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 60 fns, 0 structs | 2 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1948,11 +1948,70 @@ def xa_be_x64_guard_selftest(cmod0):
             head(ok_big)
         ]
 
+# Count post-prologue nil-scrub stores `(142 5 off 7)` (`off < -8`) appearing after the first local label.
+# local
+def xa_be_x64_count_body_nil_scrubs(xs, seen_lbl, acc):
+    if (xs is None):
+        return acc
+    else:
+        ins = head(xs)
+        op = head(ins)
+        sl = (
+            seen_lbl
+            if al_truthy(seen_lbl)
+            else (xa_be_x64_peep_local_lbl_p(nth(1, ins)) if al_num_eq(op, 0) else None)
+        )
+        hit = (
+            (
+                al_bool(al_num_eq(op, 142)) and
+                (
+                    al_bool(al_num_eq(nth(1, ins), 5)) and
+                    (al_bool((nth(2, ins) < -8)) and al_equal(nth(3, ins), 7))
+                )
+            )
+            if al_truthy(sl)
+            else None
+        )
+        return xa_be_x64_count_body_nil_scrubs(tail(xs), sl, (al_wrap((acc + 1)) if al_truthy(hit) else acc))
+
+# Verify loop-header dead GC-slot scrubbing declines fast RA (no backward liveness) and safepoint-free loops,
+# while still scrubbing dead assigned GC slots on allocating loops. Raises on failure.
+def xa_be_x64_backedge_scrub_selftest():
+    src = "(air-module bs_scrub\n              (func f_pure_lp ((x val) (n i64)) -> (val)\n                (attrs (effects read write alloc move hp trap div) (caps))\n                (block entry ((x val) (n i64))\n                  (= (a val) (call.rt (sym rt_b_cons) x x))\n                  (= (b val) (call.rt (sym rt_b_cons) a x))\n                  (= (c val) (call.rt (sym rt_b_cons) b a))\n                  (= (d val) (call.rt (sym rt_b_cons) c b))\n                  (= (e val) (call.rt (sym rt_b_cons) d c))\n                  (= (f1 val) (call.rt (sym rt_b_cons) e a))\n                  (= (f2 val) (call.rt (sym rt_b_cons) f1 b))\n                  (= (f3 val) (call.rt (sym rt_b_cons) f2 c))\n                  (= (f4 val) (call.rt (sym rt_b_cons) f3 d))\n                  (jump (lh (i 0) (i 0))))\n                (block lh ((i i64) (acc i64)) (attrs loop-header)\n                  (= (c0 b1) (l.ge i n))\n                  (br c0 exit body))\n                (block body ()\n                  (= (ni i64) (l.add i (i 1)))\n                  (= (na i64) (l.xor acc ni))\n                  (jump (lh ni na)))\n                (block exit ()\n                  (= (r val) (call.rt (sym rt_b_cons) x x))\n                  (ret r)))\n              (func f_fast_edge ((x val) (n i64)) -> (val)\n                (attrs (effects read write alloc move hp trap div) (caps))\n                (block entry ((x val) (n i64))\n                  (= (k val) (call.rt (sym rt_b_cons) x x))\n                  (jump (lh (i 0) x)))\n                (block lh ((i i64) (acc val)) (attrs loop-header)\n                  (= (c b1) (l.ge i n))\n                  (br c exit body))\n                (block body ()\n                  (= (u val) (call.rt (sym rt_b_cons) acc acc))\n                  (= (ni i64) (l.add i (i 1)))\n                  (= (eq2 b1) (l.eq i (i 2)))\n                  (br eq2 (lh ni k) (lh ni u)))\n                (block exit ()\n                  (ret acc)))\n              (func f_alloc_lp ((x val) (n i64)) -> (val)\n                (attrs (effects read write alloc move hp trap div) (caps))\n                (block entry ((x val) (n i64))\n                  (jump (lh (i 0) x)))\n                (block lh ((i i64) (acc val)) (attrs loop-header)\n                  (= (c b1) (l.ge i n))\n                  (br c exit body))\n                (block body ()\n                  (= (t1 val) (call.rt (sym rt_b_cons) acc acc))\n                  (= (t2 val) (call.rt (sym rt_b_cons) t1 acc))\n                  (= (t3 val) (call.rt (sym rt_b_cons) t2 acc))\n                  (= (t4 val) (call.rt (sym rt_b_cons) t3 acc))\n                  (= (t5 val) (call.rt (sym rt_b_cons) t4 acc))\n                  (= (t6 val) (call.rt (sym rt_b_cons) t5 t1))\n                  (= (t7 val) (call.rt (sym rt_b_cons) t6 t2))\n                  (= (t8 val) (call.rt (sym rt_b_cons) t7 t3))\n                  (= (t9 val) (call.rt (sym rt_b_cons) t8 t4))\n                  (= (ni i64) (l.add i (i 1)))\n                  (jump (lh ni t9)))\n                (block exit ()\n                  (ret acc))))"
+    pr = xa_air_parse_str(src)
+    r_full = (
+        xa_be_x64_compile_mod(tail(pr), {}, xa_cmod_new(), None)
+        if al_truthy(head(pr))
+        else xa_air_err("bs parse")
+    )
+    r_fast = (
+        xa_be_x64_compile_mod(tail(pr), {}, xa_cmod_new(), True)
+        if al_truthy(head(pr))
+        else xa_air_err("bs parse")
+    )
+    irs_full = (None if al_truthy(xa_air_err_p(r_full)) else nth(0, tail(r_full)))
+    irs_fast = (None if al_truthy(xa_air_err_p(r_fast)) else nth(0, tail(r_fast)))
+    if (pairp(irs_full) and
+        pairp(irs_fast) and
+        al_num_eq(xa_be_x64_count_body_nil_scrubs(nth(0, irs_full), None, 0), 0) and
+        al_num_eq(xa_be_x64_count_body_nil_scrubs(nth(1, irs_fast), None, 0), 0) and
+        (xa_be_x64_count_body_nil_scrubs(nth(2, irs_full), None, 0) > 0)):
+        return True
+    else:
+        raise RuntimeError(("x64 selftest: backedge scrub: " + str([
+    (r_full if al_truthy(xa_air_err_p(r_full)) else sym("ok")),
+    (r_fast if al_truthy(xa_air_err_p(r_fast)) else sym("ok")),
+    (xa_be_x64_count_body_nil_scrubs(nth(0, irs_full), None, 0) if pairp(irs_full) else -1),
+    (xa_be_x64_count_body_nil_scrubs(nth(1, irs_fast), None, 0) if pairp(irs_fast) else -1),
+    (xa_be_x64_count_body_nil_scrubs(nth(2, irs_full), None, 0) if pairp(irs_full) else -1)
+])))
+
 # Comprehensive built-in self-test covering runtime ABIs, full/fast RA codegen, SIMD/FP/atomics,
 # arenas/catches, privileged ops, SIB addressing, branch fusion, jump tables, and frameless retry.
 # Main entry point of x86-64 backend selftest: parses an AIR-L test module and cascades check batches.
 def xa_be_x64_selftest():
     _jtbl_mask_check = xa_be_x64_jtbl_mask_selftest()
+    _bs_scrub_check = xa_be_x64_backedge_scrub_selftest()
     _peep_sext_check = xa_be_x64_peep_sext_selftest()
     _peep_ctz_check = xa_be_x64_peep_ctz_selftest()
     _rotate_check = xa_be_x64_rotate_selftest()

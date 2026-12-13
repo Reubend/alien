@@ -131,7 +131,7 @@ function xaBeX64ArgsHitBlkP(args, tgtName, bjoinM) {
   } else {
     const a = head(args);
     const tg = ((pairp(a) || vecp(a)) ? xaAirVOpTag(a) : null);
-    const br0 = (al_eq(tg, sym("blk-ref")) ? a : ((al_eq(tg, sym("case")) &&
+    const br0 = (al_eq(tg, sym("blk-ref")) ? a : ((al_eq(tg, sym("sw-arm")) &&
       (pairp(xaAirVOpArg2(a)) || vecp(xaAirVOpArg2(a))) &&
       al_eq(xaAirVOpTag(xaAirVOpArg2(a)), sym("blk-ref"))) ? xaAirVOpArg2(a) : null));
     const br1 = (((br0 === null) || (bjoinM === null)) ? br0 : xaBeX64ResolveBref(br0, bjoinM, 6n));
@@ -165,12 +165,14 @@ function xaBeX64LoopMaxEnd(blks, idx, nblks, tgtName, tPos, blkSpans, bjoinM, be
   }
 }
 
-/** Return true when any GC safepoint position in `sps` falls within `[lo, hi]`. */
+/** Return true when any GC safepoint position in `sps` falls within `[lo, hi)`. */
 // local
 function xaBeX64HasSpInRangeP(sps, lo, hi) {
   if ((!pairp(sps))) {
     return null;
-  } else if (((head(sps) >= lo) && (head(sps) <= hi))) {
+  } else if ((head(sps) >= hi)) {
+    return null;
+  } else if ((head(sps) >= lo)) {
     return true;
   } else {
     return xaBeX64HasSpInRangeP(tail(sps), lo, hi);
@@ -200,13 +202,16 @@ function xaBeX64WrittenGcInLoop(ivs, lo, hi, locMap, wrM) {
 
 /**
  * Return dead `(gc-slot k)` locations (excluding callee-saved root slots) to scrub on an edge into a `"loop-header"` block,
- * ONLY when the loop body `[t-pos, loop-end]` contains a GC safepoint AND writes to that GC slot (zero impact on pure numeric loops).
+ * ONLY when full RA ran (`mode != 'fast`) and `[t-pos, loop-end)` has a GC safepoint and writes to that GC slot.
  */
 function xaBeX64BackedgeScrubLocs(bref, airFn, ctx) {
   const fr = al_at(ctx, 4n);
+  const raRes = al_at(ctx, 5n);
   const nGc = xaBeX64FrNGcRa(fr);
   const kRoots = xaListLen(xaBeX64FrSavedRoots(fr));
-  if (((!al_truthy(xaBeX64FrCountedP(fr))) || (nGc <= kRoots))) {
+  if (((!al_truthy(xaBeX64FrCountedP(fr))) ||
+    (nGc <= kRoots) ||
+    al_eq(xaAirRaResMode(raRes), sym("fast")))) {
     return null;
   } else {
     const tgtName = xaAirVOpArg1(bref);
@@ -217,7 +222,7 @@ function xaBeX64BackedgeScrubLocs(bref, airFn, ctx) {
     if ((!(pairp(battrs) && al_truthy(xaAirVHasAttrP(battrs, "loop-header"))))) {
       return null;
     } else {
-      const ivinfo = xaAirRaResIvinfo(al_at(ctx, 5n));
+      const ivinfo = xaAirRaResIvinfo(raRes);
       const blkSpans = ((ivinfo === null) ? null : xaAirRaIvinfoBlkSpans(ivinfo));
       const sp = ((blkSpans === null) ? null : (blkSpans.get(dstBid) ?? null));
       if ((sp === null)) {
@@ -226,7 +231,8 @@ function xaBeX64BackedgeScrubLocs(bref, airFn, ctx) {
         const tPos = head(sp);
         const bjoinM = ((al_len(ctx) > 9n) ? al_at(ctx, 9n) : null);
         const loopEnd = xaBeX64LoopMaxEnd(blks, 0n, xaAirVNblks(blks), tgtName, tPos, blkSpans, bjoinM, tail(sp));
-        if ((!(al_truthy(xaBeX64HasSpInRangeP(xaAirRaIvinfoSafepoints(ivinfo), tPos, loopEnd))))) {
+        if ((!(al_truthy(xaBeX64HasSpInRangeP(xaAirRaIvinfoSafepoints(ivinfo), tPos, loopEnd)) ||
+          al_truthy(xaBeX64HasSpInRangeP(xaAirRaIvinfoCsps(ivinfo), tPos, loopEnd))))) {
           return null;
         } else {
           const ivs = xaAirRaIvinfoIvs(ivinfo);

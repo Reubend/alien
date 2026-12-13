@@ -647,7 +647,10 @@ def xa_be_x64_emit_switch_arms(src_bid, op_scrut, scrut_val_p, arms, def_bref, n
             else -1
         )
         movs = xa_be_x64_bref_edge_movs(bref, air_fn, ctx)
-        has_ec = al_or(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(bref)), lambda: pairp(movs))
+        has_ec = al_or(
+            xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(bref)),
+            lambda: (pairp(movs) or pairp(xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx)))
+        )
         st_cmp = ((
             lambda kval:
                 xa_be_x64_emit([10, sg, kval], st)
@@ -797,7 +800,10 @@ def xa_be_x64_jtbl_prep_arms(src_bid, arms, kmap, tramps, air_fn, ctx, st):
                 else None
             )
             movs = xa_be_x64_bref_edge_movs(bref, air_fn, ctx)
-            has_ec = al_or(xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(bref)), lambda: pairp(movs))
+            has_ec = al_or(
+                xa_be_x64_edge_has_const_p(xa_air_v_op_arg2(bref)),
+                lambda: (pairp(movs) or pairp(xa_be_x64_backedge_scrub_locs(bref, air_fn, ctx)))
+            )
             if ((not al_truthy(has_ec)) and (not (jbl is None))):
                 return xa_be_x64_jtbl_prep_arms(src_bid, tail(arms), map_put(kmap, key, jbl), tramps, air_fn, ctx, st)
             else:
