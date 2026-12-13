@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 13 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 14 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_rt_w1d_sha1_data/0, xa_air_rt_w1d_aes_blk_stubs/1, xa_air_rt_w1d_sha1_routines/0]).
 
@@ -446,236 +446,292 @@ xa_air_rt_w1d_hmac_sha1_routines() ->
         ]
     ].
 
-%% Portable constant-time AES-128/256 inverse block cipher, AES-128 CBC-MAC, and AES-128 CTR32BE routines.
+%% Generated routine `rt_w1d_aes_dec_planes(rkp, nr, pl)`: constant-time 4-block bitsliced AES decryption in place.
 % local
-xa_air_rt_w1d_aes_blk_sw() ->
+xa_air_rt_w1d_aes_dec_planes_routine() ->
     [
+        routine,
+        "rt_w1d_aes_dec_planes",
+        [[rkp, ptr], [nr, i64], [pl, ptr]],
+        '->',
+        nil,
+        [attrs, noguard],
         [
-            routine,
-            "rt_w1d_aes_inv_aff",
-            [[x, i64]],
-            '->',
-            [i64],
-            [attrs, noguard],
+            'let*',
             [
-                'let*',
-                [
-                    [r1, i64, [call, "rt_w1d_aes_byte_rot", x, 1, -72340172838076674]],
-                    [r3, i64, [call, "rt_w1d_aes_byte_rot", x, 3, -506381209866536712]],
-                    [r6, i64, [call, "rt_w1d_aes_byte_rot", x, 6, -4557430888798830400]]
-                ],
-                [ret, ['xor', ['xor', r1, r3], ['xor', r6, 361700864190383365]]]
-            ]
-        ],
-        [
-            routine,
-            "rt_w1d_aes_inv_sub_bytes",
-            [[x, i64]],
-            '->',
-            [i64],
-            [attrs, noguard],
+                [top, i64, [shl, nr, 6]],
+                [p0, i64, ['xor', [load, i64, pl, 0], [load, i64, rkp, top]]],
+                [p1, i64, ['xor', [load, i64, pl, 8], [load, i64, rkp, ['+', top, 8]]]],
+                [p2, i64, ['xor', [load, i64, pl, 16], [load, i64, rkp, ['+', top, 16]]]],
+                [p3, i64, ['xor', [load, i64, pl, 24], [load, i64, rkp, ['+', top, 24]]]],
+                [p4, i64, ['xor', [load, i64, pl, 32], [load, i64, rkp, ['+', top, 32]]]],
+                [p5, i64, ['xor', [load, i64, pl, 40], [load, i64, rkp, ['+', top, 40]]]],
+                [p6, i64, ['xor', [load, i64, pl, 48], [load, i64, rkp, ['+', top, 48]]]],
+                [p7, i64, ['xor', [load, i64, pl, 56], [load, i64, rkp, ['+', top, 56]]]],
+                [r, i64, ['-', nr, 1]]
+            ],
             [
-                'let*',
-                [[a, i64, [call, "rt_w1d_aes_inv_aff", x]], [s, i64, [call, "rt_w1d_aes_sub_bytes", a]]],
-                [ret, [call, "rt_w1d_aes_inv_aff", s]]
-            ]
-        ],
-        [
-            routine,
-            "rt_w1d_aes_dec_sw",
-            [[rk, ptr], [nr, i64], [inp, i64], [outp, i64]],
-            '->',
-            nil,
-            [attrs, noguard],
-            [
-                'let*',
+                while,
+                ['>=', r, 0],
                 [
-                    [st, ptr, [alloca, 32]],
-                    [ip, ptr, ['i64->ptr', inp]],
-                    [op, ptr, ['i64->ptr', outp]],
-                    [top, i64, ['*', nr, 16]]
-                ],
-                [store, i64, st, 0, ['xor', [load, i64, ip, 0], [load, i64, rk, top]]],
-                [store, i64, st, 8, ['xor', [load, i64, ip, 8], [load, i64, rk, ['+', top, 8]]]],
-                [
-                    'let',
-                    [[r, i64, ['-', nr, 1]]],
+                    'let*',
                     [
-                        while,
-                        ['>=', r, 0],
+                        [ro, i64, [shl, r, 6]],
+                        [q0, i64, xa_air_rt_w1d_aes_isr(p0)],
+                        [q1, i64, xa_air_rt_w1d_aes_isr(p1)],
+                        [q2, i64, xa_air_rt_w1d_aes_isr(p2)],
+                        [q3, i64, xa_air_rt_w1d_aes_isr(p3)],
+                        [q4, i64, xa_air_rt_w1d_aes_isr(p4)],
+                        [q5, i64, xa_air_rt_w1d_aes_isr(p5)],
+                        [q6, i64, xa_air_rt_w1d_aes_isr(p6)],
+                        [q7, i64, xa_air_rt_w1d_aes_isr(p7)],
+                        [a0, i64, ['xor', ['xor', q7, q5], ['xor', q2, -1]]],
+                        [a1, i64, ['xor', ['xor', q0, q6], q3]],
+                        [a2, i64, ['xor', ['xor', q1, q7], ['xor', q4, -1]]],
+                        [a3, i64, ['xor', ['xor', q2, q0], q5]],
+                        [a4, i64, ['xor', ['xor', q3, q1], q6]],
+                        [a5, i64, ['xor', ['xor', q4, q2], q7]],
+                        [a6, i64, ['xor', ['xor', q5, q3], q0]],
+                        [a7, i64, ['xor', ['xor', q6, q4], q1]]
+                    ],
+                    xa_air_rt_w1d_aes_bp_sbox(
+                        -1,
+                        [a0, a1, a2, a3, a4, a5, a6, a7],
+                        [s0, s1, s2, s3, s4, s5, s6, s7],
                         [
-                            'let',
-                            [[ro, i64, ['*', r, 16]]],
-                            [store, i8, st, 16, [load, i8, st, 0]],
-                            [store, i8, st, 17, [load, i8, st, 13]],
-                            [store, i8, st, 18, [load, i8, st, 10]],
-                            [store, i8, st, 19, [load, i8, st, 7]],
-                            [store, i8, st, 20, [load, i8, st, 4]],
-                            [store, i8, st, 21, [load, i8, st, 1]],
-                            [store, i8, st, 22, [load, i8, st, 14]],
-                            [store, i8, st, 23, [load, i8, st, 11]],
-                            [store, i8, st, 24, [load, i8, st, 8]],
-                            [store, i8, st, 25, [load, i8, st, 5]],
-                            [store, i8, st, 26, [load, i8, st, 2]],
-                            [store, i8, st, 27, [load, i8, st, 15]],
-                            [store, i8, st, 28, [load, i8, st, 12]],
-                            [store, i8, st, 29, [load, i8, st, 9]],
-                            [store, i8, st, 30, [load, i8, st, 6]],
-                            [store, i8, st, 31, [load, i8, st, 3]],
+                            'let*',
                             [
-                                store,
-                                i64,
-                                st,
-                                16,
-                                ['xor', [call, "rt_w1d_aes_inv_sub_bytes", [load, i64, st, 16]], [load, i64, rk, ro]]
-                            ],
-                            [
-                                store,
-                                i64,
-                                st,
-                                24,
-                                ['xor', [call, "rt_w1d_aes_inv_sub_bytes", [load, i64, st, 24]], [load, i64, rk, ['+', ro, 8]]]
+                                [c0, i64, ['xor', ['xor', ['xor', s7, s5], ['xor', s2, -1]], [load, i64, rkp, ro]]],
+                                [c1, i64, ['xor', ['xor', ['xor', s0, s6], s3], [load, i64, rkp, ['+', ro, 8]]]],
+                                [c2, i64, ['xor', ['xor', ['xor', s1, s7], ['xor', s4, -1]], [load, i64, rkp, ['+', ro, 16]]]],
+                                [c3, i64, ['xor', ['xor', ['xor', s2, s0], s5], [load, i64, rkp, ['+', ro, 24]]]],
+                                [c4, i64, ['xor', ['xor', ['xor', s3, s1], s6], [load, i64, rkp, ['+', ro, 32]]]],
+                                [c5, i64, ['xor', ['xor', ['xor', s4, s2], s7], [load, i64, rkp, ['+', ro, 40]]]],
+                                [c6, i64, ['xor', ['xor', ['xor', s5, s3], s0], [load, i64, rkp, ['+', ro, 48]]]],
+                                [c7, i64, ['xor', ['xor', ['xor', s6, s4], s1], [load, i64, rkp, ['+', ro, 56]]]]
                             ],
                             [
                                 'if',
                                 ['>', r, 0],
                                 [
-                                    'let',
-                                    [[c, i64, 0]],
+                                    'let*',
                                     [
-                                        while,
-                                        ['<', c, 16],
-                                        [
-                                            'let*',
-                                            [
-                                                [a0, i64, [zext, i64, [load, i8, st, ['+', 16, c]]]],
-                                                [a1, i64, [zext, i64, [load, i8, st, ['+', 17, c]]]],
-                                                [a2, i64, [zext, i64, [load, i8, st, ['+', 18, c]]]],
-                                                [a3, i64, [zext, i64, [load, i8, st, ['+', 19, c]]]],
-                                                [u, i64, [call, "rt_w1d_aes_xtime", [call, "rt_w1d_aes_xtime", ['xor', a0, a2]]]],
-                                                [v, i64, [call, "rt_w1d_aes_xtime", [call, "rt_w1d_aes_xtime", ['xor', a1, a3]]]],
-                                                [b0, i64, ['xor', a0, u]],
-                                                [b1, i64, ['xor', a1, v]],
-                                                [b2, i64, ['xor', a2, u]],
-                                                [b3, i64, ['xor', a3, v]],
-                                                [t0, i64, ['xor', ['xor', b0, b1], ['xor', b2, b3]]],
-                                                [x0, i64, [call, "rt_w1d_aes_xtime", ['xor', b0, b1]]],
-                                                [x1, i64, [call, "rt_w1d_aes_xtime", ['xor', b1, b2]]],
-                                                [x2, i64, [call, "rt_w1d_aes_xtime", ['xor', b2, b3]]],
-                                                [x3, i64, [call, "rt_w1d_aes_xtime", ['xor', b3, b0]]]
-                                            ],
-                                            [store, i8, st, c, [trunc, i8, ['xor', b0, ['xor', t0, x0]]]],
-                                            [store, i8, st, ['+', c, 1], [trunc, i8, ['xor', b1, ['xor', t0, x1]]]],
-                                            [store, i8, st, ['+', c, 2], [trunc, i8, ['xor', b2, ['xor', t0, x2]]]],
-                                            [store, i8, st, ['+', c, 3], [trunc, i8, ['xor', b3, ['xor', t0, x3]]]]
-                                        ],
-                                        ['set!', c, ['+', c, 4]]
-                                    ]
+                                        [d0, i64, ['xor', c0, xa_air_rt_w1d_aes_rr2(c0)]],
+                                        [d1, i64, ['xor', c1, xa_air_rt_w1d_aes_rr2(c1)]],
+                                        [d2, i64, ['xor', c2, xa_air_rt_w1d_aes_rr2(c2)]],
+                                        [d3, i64, ['xor', c3, xa_air_rt_w1d_aes_rr2(c3)]],
+                                        [d4, i64, ['xor', c4, xa_air_rt_w1d_aes_rr2(c4)]],
+                                        [d5, i64, ['xor', c5, xa_air_rt_w1d_aes_rr2(c5)]],
+                                        [d6, i64, ['xor', c6, xa_air_rt_w1d_aes_rr2(c6)]],
+                                        [d7, i64, ['xor', c7, xa_air_rt_w1d_aes_rr2(c7)]],
+                                        [b0, i64, ['xor', c0, d6]],
+                                        [b1, i64, ['xor', c1, ['xor', d7, d6]]],
+                                        [b2, i64, ['xor', c2, ['xor', d0, d7]]],
+                                        [b3, i64, ['xor', c3, ['xor', d1, d6]]],
+                                        [b4, i64, ['xor', c4, ['xor', ['xor', d2, d7], d6]]],
+                                        [b5, i64, ['xor', c5, ['xor', d3, d7]]],
+                                        [b6, i64, ['xor', c6, d4]],
+                                        [b7, i64, ['xor', c7, d5]],
+                                        [v0, i64, xa_air_rt_w1d_aes_rr1(b0)],
+                                        [v1, i64, xa_air_rt_w1d_aes_rr1(b1)],
+                                        [v2, i64, xa_air_rt_w1d_aes_rr1(b2)],
+                                        [v3, i64, xa_air_rt_w1d_aes_rr1(b3)],
+                                        [v4, i64, xa_air_rt_w1d_aes_rr1(b4)],
+                                        [v5, i64, xa_air_rt_w1d_aes_rr1(b5)],
+                                        [v6, i64, xa_air_rt_w1d_aes_rr1(b6)],
+                                        [v7, i64, xa_air_rt_w1d_aes_rr1(b7)],
+                                        [t0, i64, ['xor', b0, v0]],
+                                        [t1, i64, ['xor', b1, v1]],
+                                        [t2, i64, ['xor', b2, v2]],
+                                        [t3, i64, ['xor', b3, v3]],
+                                        [t4, i64, ['xor', b4, v4]],
+                                        [t5, i64, ['xor', b5, v5]],
+                                        [t6, i64, ['xor', b6, v6]],
+                                        [t7, i64, ['xor', b7, v7]]
+                                    ],
+                                    ['set!', p0, ['xor', ['xor', t7, v0], xa_air_rt_w1d_aes_rr2(t0)]],
+                                    ['set!', p1, ['xor', ['xor', ['xor', t0, t7], v1], xa_air_rt_w1d_aes_rr2(t1)]],
+                                    ['set!', p2, ['xor', ['xor', t1, v2], xa_air_rt_w1d_aes_rr2(t2)]],
+                                    ['set!', p3, ['xor', ['xor', ['xor', t2, t7], v3], xa_air_rt_w1d_aes_rr2(t3)]],
+                                    ['set!', p4, ['xor', ['xor', ['xor', t3, t7], v4], xa_air_rt_w1d_aes_rr2(t4)]],
+                                    ['set!', p5, ['xor', ['xor', t4, v5], xa_air_rt_w1d_aes_rr2(t5)]],
+                                    ['set!', p6, ['xor', ['xor', t5, v6], xa_air_rt_w1d_aes_rr2(t6)]],
+                                    ['set!', p7, ['xor', ['xor', t6, v7], xa_air_rt_w1d_aes_rr2(t7)]]
                                 ],
-                                [progn, [store, i64, op, 0, [load, i64, st, 16]], [store, i64, op, 8, [load, i64, st, 24]]]
+                                [
+                                    progn,
+                                    ['set!', p0, c0],
+                                    ['set!', p1, c1],
+                                    ['set!', p2, c2],
+                                    ['set!', p3, c3],
+                                    ['set!', p4, c4],
+                                    ['set!', p5, c5],
+                                    ['set!', p6, c6],
+                                    ['set!', p7, c7]
+                                ]
                             ]
-                        ],
-                        ['set!', r, ['-', r, 1]]
-                    ]
-                ],
-                ['call-void', "rt_w1d_aead_zero_buf", st, 32]
-            ]
-        ],
-        [
-            routine,
-            "rt_w1d_aes_ecb_op",
-            [[key, val], [blk, val], [klen, i64], [isdec, i64]],
-            '->',
-            [val],
-            [
-                'let',
-                [[wk, i64, ['val->i64', key]], [wb, i64, ['val->i64', blk]]],
-                [
-                    'if',
-                    ['or', ['!=', ['and', wk, 7], 2], ['!=', ['and', wb, 7], 2]],
-                    [progn, ['call-void', "rt_err_not_str"], [ret, [nil]]]
-                ],
-                [
-                    'if',
-                    ['!=', [load, i64, ['i64->ptr', ['-', wk, 2]], 8], klen],
-                    [progn, ['call-void', "rt_fatal_str", [data, "rt_d_aead_bad_key"]], [ret, [nil]]]
-                ],
-                [
-                    'if',
-                    ['!=', [load, i64, ['i64->ptr', ['-', wb, 2]], 8], 16],
-                    [progn, ['call-void', "rt_fatal_str", [data, "rt_d_aead_bad_blk"]], [ret, [nil]]]
-                ],
-                ['if', ['==', ['tc-load', sandbox], 2], ['call-void', "rt_w1d_sb_charge", 1]],
-                [
-                    'let*',
-                    [
-                        [out, val, [call, "rt_str_alloc", 16]],
-                        [kp, i64, ['+', ['-', ['val->i64', key], 2], 16]],
-                        [bp, i64, ['+', ['-', ['val->i64', blk], 2], 16]],
-                        [op, i64, ['+', ['-', ['val->i64', out], 2], 16]],
-                        [nr, i64, ['if', ['==', klen, 32], 14, 10]],
-                        [fl, i64, [call, "rt_w1d_aead_hw_flags"]]
-                    ],
-                    [
-                        'if',
-                        ['!=', ['and', fl, 2], 0],
-                        [
-                            'let',
-                            [[ctx, ptr, [alloca, 40]]],
-                            [store, i64, ctx, 0, kp],
-                            [store, i64, ctx, 8, bp],
-                            [store, i64, ctx, 16, op],
-                            [store, i64, ctx, 24, nr],
-                            [store, i64, ctx, 32, isdec],
-                            [call, "rt_aead_aes_ecb_hw", ['ptr->i64', ctx]]
-                        ],
-                        [
-                            'let',
-                            [[rk, ptr, [alloca, 240]]],
-                            [
-                                'if',
-                                ['==', nr, 14],
-                                ['call-void', "rt_w1d_aes256_expand_sw", kp, rk],
-                                ['call-void', "rt_w1d_aes128_expand_sw", kp, rk]
-                            ],
-                            [
-                                'if',
-                                ['!=', isdec, 0],
-                                ['call-void', "rt_w1d_aes_dec_sw", rk, nr, bp, op],
-                                ['call-void', "rt_w1d_aes_enc_sw", rk, nr, bp, op]
-                            ],
-                            ['call-void', "rt_w1d_aead_zero_buf", rk, 240]
                         ]
-                    ],
-                    [ret, out]
+                    ),
+                    ['set!', r, ['-', r, 1]]
                 ]
-            ]
-        ],
-        [
-            routine,
-            "rt_b_bytes_aes256_ecb_block",
-            [[key, val], [blk, val]],
-            '->',
-            [val],
-            [tailcall, "rt_w1d_aes_ecb_op", key, blk, 32, 0]
-        ],
-        [
-            routine,
-            "rt_b_bytes_aes128_ecb_decrypt_block",
-            [[key, val], [blk, val]],
-            '->',
-            [val],
-            [tailcall, "rt_w1d_aes_ecb_op", key, blk, 16, 1]
-        ],
-        [
-            routine,
-            "rt_b_bytes_aes256_ecb_decrypt_block",
-            [[key, val], [blk, val]],
-            '->',
-            [val],
-            [tailcall, "rt_w1d_aes_ecb_op", key, blk, 32, 1]
+            ],
+            [store, i64, pl, 0, p0],
+            [store, i64, pl, 8, p1],
+            [store, i64, pl, 16, p2],
+            [store, i64, pl, 24, p3],
+            [store, i64, pl, 32, p4],
+            [store, i64, pl, 40, p5],
+            [store, i64, pl, 48, p6],
+            [store, i64, pl, 56, p7]
         ]
     ].
+
+%% Portable constant-time bitsliced AES-128/256 inverse block cipher and ECB builtins.
+% local
+xa_air_rt_w1d_aes_blk_sw() ->
+    al_cons(xa_air_rt_w1d_aes_dec_planes_routine(), [
+    [
+        routine,
+        "rt_w1d_aes_dec_sw",
+        [[rk, ptr], [nr, i64], [inp, i64], [outp, i64]],
+        '->',
+        nil,
+        [attrs, noguard],
+        [
+            'let',
+            [[rkp, ptr, [alloca, 960]], [pl, ptr, [alloca, 64]]],
+            ['call-void', "rt_w1d_aes_pack_rk", rk, nr, rkp],
+            ['call-void', "rt_w1d_aes_pack1", inp, pl, 0],
+            ['call-void', "rt_w1d_aes_dec_planes", rkp, nr, pl],
+            ['call-void', "rt_w1d_aes_unpack1", pl, 0, outp],
+            ['call-void', "rt_w1d_aead_zero_buf", pl, 64],
+            ['call-void', "rt_w1d_aead_zero_buf", rkp, 960],
+            ['call-void', "rt_w1d_aes_scrub_stack"]
+        ]
+    ],
+    [
+        routine,
+        "rt_w1d_aes_ecb_op",
+        [[key, val], [blk, val], [klen, i64], [isdec, i64]],
+        '->',
+        [val],
+        [
+            'let',
+            [[wk, i64, ['val->i64', key]], [wb, i64, ['val->i64', blk]]],
+            [
+                'if',
+                ['or', ['!=', ['and', wk, 7], 2], ['!=', ['and', wb, 7], 2]],
+                [progn, ['call-void', "rt_err_not_str"], [ret, [nil]]]
+            ],
+            [
+                'if',
+                ['!=', [load, i64, ['i64->ptr', ['-', wk, 2]], 8], klen],
+                [
+                    progn,
+                    [
+                        'if',
+                        ['==', isdec, 0],
+                        ['call-void', "rt_fatal_str", [data, "rt_d_aes256_ecb_bad_key"]],
+                        [
+                            'if',
+                            ['==', klen, 32],
+                            ['call-void', "rt_fatal_str", [data, "rt_d_aes256_dec_bad_key"]],
+                            ['call-void', "rt_fatal_str", [data, "rt_d_aes128_dec_bad_key"]]
+                        ]
+                    ],
+                    [ret, [nil]]
+                ]
+            ],
+            [
+                'if',
+                ['!=', [load, i64, ['i64->ptr', ['-', wb, 2]], 8], 16],
+                [
+                    progn,
+                    [
+                        'if',
+                        ['==', isdec, 0],
+                        ['call-void', "rt_fatal_str", [data, "rt_d_aes256_ecb_bad_blk"]],
+                        [
+                            'if',
+                            ['==', klen, 32],
+                            ['call-void', "rt_fatal_str", [data, "rt_d_aes256_dec_bad_blk"]],
+                            ['call-void', "rt_fatal_str", [data, "rt_d_aes128_dec_bad_blk"]]
+                        ]
+                    ],
+                    [ret, [nil]]
+                ]
+            ],
+            ['if', ['==', ['tc-load', sandbox], 2], ['call-void', "rt_w1d_sb_charge", 1]],
+            [
+                'let*',
+                [
+                    [out, val, [call, "rt_str_alloc", 16]],
+                    [kp, i64, ['+', ['-', ['val->i64', key], 2], 16]],
+                    [bp, i64, ['+', ['-', ['val->i64', blk], 2], 16]],
+                    [op, i64, ['+', ['-', ['val->i64', out], 2], 16]],
+                    [nr, i64, ['if', ['==', klen, 32], 14, 10]],
+                    [fl, i64, [call, "rt_w1d_aead_hw_flags"]]
+                ],
+                [
+                    'if',
+                    ['!=', ['and', fl, 2], 0],
+                    [
+                        'let',
+                        [[ctx, ptr, [alloca, 40]]],
+                        [store, i64, ctx, 0, kp],
+                        [store, i64, ctx, 8, bp],
+                        [store, i64, ctx, 16, op],
+                        [store, i64, ctx, 24, nr],
+                        [store, i64, ctx, 32, isdec],
+                        [call, "rt_aead_aes_ecb_hw", ['ptr->i64', ctx]]
+                    ],
+                    [
+                        'let',
+                        [[rk, ptr, [alloca, 240]]],
+                        [
+                            'if',
+                            ['==', nr, 14],
+                            ['call-void', "rt_w1d_aes256_expand_sw", kp, rk],
+                            ['call-void', "rt_w1d_aes128_expand_sw", kp, rk]
+                        ],
+                        [
+                            'if',
+                            ['!=', isdec, 0],
+                            ['call-void', "rt_w1d_aes_dec_sw", rk, nr, bp, op],
+                            ['call-void', "rt_w1d_aes_enc_sw", rk, nr, bp, op]
+                        ],
+                        ['call-void', "rt_w1d_aead_zero_buf", rk, 240]
+                    ]
+                ],
+                [ret, out]
+            ]
+        ]
+    ],
+    [
+        routine,
+        "rt_b_bytes_aes256_ecb_block",
+        [[key, val], [blk, val]],
+        '->',
+        [val],
+        [tailcall, "rt_w1d_aes_ecb_op", key, blk, 32, 0]
+    ],
+    [
+        routine,
+        "rt_b_bytes_aes128_ecb_decrypt_block",
+        [[key, val], [blk, val]],
+        '->',
+        [val],
+        [tailcall, "rt_w1d_aes_ecb_op", key, blk, 16, 1]
+    ],
+    [
+        routine,
+        "rt_b_bytes_aes256_ecb_decrypt_block",
+        [[key, val], [blk, val]],
+        '->',
+        [val],
+        [tailcall, "rt_w1d_aes_ecb_op", key, blk, 32, 1]
+    ]
+]).
 
 %% AES-128 CBC-MAC and AES-128 CTR32BE runtime builtins (`bytes-aes128-cbc-mac`, `bytes-aes128-ctr32be`).
 % local
@@ -698,7 +754,7 @@ xa_air_rt_w1d_aes_mode_builtins() ->
                 [
                     'if',
                     ['!=', [load, i64, ['i64->ptr', ['-', wk, 2]], 8], 16],
-                    [progn, ['call-void', "rt_fatal_str", [data, "rt_d_aead_bad_key"]], [ret, [nil]]]
+                    [progn, ['call-void', "rt_fatal_str", [data, "rt_d_aes128_cbc_bad_key"]], [ret, [nil]]]
                 ],
                 [
                     'let',
@@ -708,8 +764,13 @@ xa_air_rt_w1d_aes_mode_builtins() ->
                     ],
                     [
                         'if',
-                        ['or', ['!=', ilen, 16], ['!=', ['and', blen, 15], 0]],
-                        [progn, ['call-void', "rt_fatal_str", [data, "rt_d_aead_bad_blk"]], [ret, [nil]]]
+                        ['!=', ilen, 16],
+                        [progn, ['call-void', "rt_fatal_str", [data, "rt_d_aes128_cbc_bad_iv"]], [ret, [nil]]]
+                    ],
+                    [
+                        'if',
+                        ['!=', ['and', blen, 15], 0],
+                        [progn, ['call-void', "rt_fatal_str", [data, "rt_d_aes128_cbc_bad_blks"]], [ret, [nil]]]
                     ],
                     [
                         'let',
@@ -747,8 +808,15 @@ xa_air_rt_w1d_aes_mode_builtins() ->
                                         ['>', nblks, 0],
                                         [
                                             'let',
-                                            [[rk, ptr, [alloca, 176]], [tmp, ptr, [alloca, 16]], [pos, i64, 0]],
+                                            [
+                                                [rk, ptr, [alloca, 176]],
+                                                [rkp, ptr, [alloca, 704]],
+                                                [pl, ptr, [alloca, 64]],
+                                                [tmp, ptr, [alloca, 16]],
+                                                [pos, i64, 0]
+                                            ],
                                             ['call-void', "rt_w1d_aes128_expand_sw", kp, rk],
+                                            ['call-void', "rt_w1d_aes_pack_rk", rk, 10, rkp],
                                             [
                                                 while,
                                                 ['<', pos, blen],
@@ -757,12 +825,17 @@ xa_air_rt_w1d_aes_mode_builtins() ->
                                                     [[cur, ptr, ['i64->ptr', ['+', bp, pos]]]],
                                                     [store, i64, tmp, 0, ['xor', [load, i64, optr, 0], [load, i64, cur, 0]]],
                                                     [store, i64, tmp, 8, ['xor', [load, i64, optr, 8], [load, i64, cur, 8]]],
-                                                    ['call-void', "rt_w1d_aes_enc_sw", rk, 10, ['ptr->i64', tmp], op]
+                                                    ['call-void', "rt_w1d_aes_pack1", ['ptr->i64', tmp], pl, 0],
+                                                    ['call-void', "rt_w1d_aes_enc_planes", rkp, 10, pl],
+                                                    ['call-void', "rt_w1d_aes_unpack1", pl, 0, op]
                                                 ],
                                                 ['set!', pos, ['+', pos, 16]]
                                             ],
                                             ['call-void', "rt_w1d_aead_zero_buf", tmp, 16],
-                                            ['call-void', "rt_w1d_aead_zero_buf", rk, 176]
+                                            ['call-void', "rt_w1d_aead_zero_buf", pl, 64],
+                                            ['call-void', "rt_w1d_aead_zero_buf", rkp, 704],
+                                            ['call-void', "rt_w1d_aead_zero_buf", rk, 176],
+                                            ['call-void', "rt_w1d_aes_scrub_stack"]
                                         ]
                                     ]
                                 ]
@@ -790,12 +863,12 @@ xa_air_rt_w1d_aes_mode_builtins() ->
                 [
                     'if',
                     ['!=', [load, i64, ['i64->ptr', ['-', wk, 2]], 8], 16],
-                    [progn, ['call-void', "rt_fatal_str", [data, "rt_d_aead_bad_key"]], [ret, [nil]]]
+                    [progn, ['call-void', "rt_fatal_str", [data, "rt_d_aes128_ctr_bad_key"]], [ret, [nil]]]
                 ],
                 [
                     'if',
                     ['!=', [load, i64, ['i64->ptr', ['-', wi, 2]], 8], 16],
-                    [progn, ['call-void', "rt_fatal_str", [data, "rt_d_aead_bad_blk"]], [ret, [nil]]]
+                    [progn, ['call-void', "rt_fatal_str", [data, "rt_d_aes128_ctr_bad_iv"]], [ret, [nil]]]
                 ],
                 [
                     'let',
@@ -827,63 +900,94 @@ xa_air_rt_w1d_aes_mode_builtins() ->
                             ],
                             [
                                 'let',
-                                [[rk, ptr, [alloca, 176]], [ctr, ptr, [alloca, 16]], [ks, ptr, [alloca, 16]], [pos, i64, 0]],
+                                [
+                                    [rk, ptr, [alloca, 176]],
+                                    [rkp, ptr, [alloca, 704]],
+                                    [pl, ptr, [alloca, 64]],
+                                    [ctr, ptr, [alloca, 16]],
+                                    [ks, ptr, [alloca, 64]],
+                                    [pos, i64, 0]
+                                ],
                                 ['call-void', "rt_w1d_aes128_expand_sw", kp, rk],
+                                ['call-void', "rt_w1d_aes_pack_rk", rk, 10, rkp],
                                 [memcpy, ctr, ['i64->ptr', ivp], 16],
                                 [
                                     while,
                                     ['<', pos, dlen],
-                                    ['call-void', "rt_w1d_aes_enc_sw", rk, 10, ['ptr->i64', ctr], ['ptr->i64', ks]],
                                     [
-                                        'let',
-                                        [['rem', i64, ['-', dlen, pos]], [j, i64, 0]],
+                                        'let*',
                                         [
-                                            'if',
-                                            ['>=', 'rem', 16],
+                                            ['rem', i64, ['-', dlen, pos]],
+                                            [nb0, i64, [shr, ['+', 'rem', 15], 4]],
+                                            [nb, i64, ['if', ['>', nb0, 4], 4, nb0]],
+                                            [l, i64, 0]
+                                        ],
+                                        [
+                                            while,
+                                            ['<', l, nb],
+                                            ['call-void', "rt_w1d_aes_pack1", ['ptr->i64', ctr], pl, [shl, l, 4]],
                                             [
-                                                'let',
-                                                [[sp, ptr, ['i64->ptr', ['+', dp, pos]]], [tp, ptr, ['i64->ptr', ['+', op, pos]]]],
-                                                [store, i64, tp, 0, ['xor', [load, i64, sp, 0], [load, i64, ks, 0]]],
-                                                [store, i64, tp, 8, ['xor', [load, i64, sp, 8], [load, i64, ks, 8]]],
-                                                ['set!', pos, ['+', pos, 16]]
+                                                store,
+                                                i32,
+                                                ctr,
+                                                12,
+                                                [bswap32, [trunc, i32, ['+', [zext, i64, [bswap32, [load, i32, ctr, 12]]], 1]]]
+                                            ],
+                                            ['set!', l, ['+', l, 1]]
+                                        ],
+                                        ['call-void', "rt_w1d_aes_enc_planes", rkp, 10, pl],
+                                        ['set!', l, 0],
+                                        [
+                                            while,
+                                            ['<', l, nb],
+                                            ['call-void', "rt_w1d_aes_unpack1", pl, [shl, l, 4], ['+', ['ptr->i64', ks], [shl, l, 4]]],
+                                            ['set!', l, ['+', l, 1]]
+                                        ],
+                                        [
+                                            'let',
+                                            [[chunk, i64, ['if', ['>=', 'rem', 64], 64, 'rem']], [j, i64, 0]],
+                                            [
+                                                while,
+                                                ['<=', ['+', j, 8], chunk],
+                                                [
+                                                    store,
+                                                    i64,
+                                                    ['i64->ptr', ['+', op, ['+', pos, j]]],
+                                                    0,
+                                                    ['xor', [load, i64, ['i64->ptr', ['+', dp, ['+', pos, j]]], 0], [load, i64, ks, j]]
+                                                ],
+                                                ['set!', j, ['+', j, 8]]
                                             ],
                                             [
-                                                progn,
+                                                while,
+                                                ['<', j, chunk],
                                                 [
-                                                    while,
-                                                    ['<', j, 'rem'],
+                                                    store,
+                                                    i8,
+                                                    ['i64->ptr', ['+', op, ['+', pos, j]]],
+                                                    0,
                                                     [
-                                                        store,
+                                                        trunc,
                                                         i8,
-                                                        ['i64->ptr', ['+', op, ['+', pos, j]]],
-                                                        0,
                                                         [
-                                                            trunc,
-                                                            i8,
-                                                            [
-                                                                'xor',
-                                                                [zext, i64, [load, i8, ['i64->ptr', ['+', dp, ['+', pos, j]]], 0]],
-                                                                [zext, i64, [load, i8, ks, j]]
-                                                            ]
+                                                            'xor',
+                                                            [zext, i64, [load, i8, ['i64->ptr', ['+', dp, ['+', pos, j]]], 0]],
+                                                            [zext, i64, [load, i8, ks, j]]
                                                         ]
-                                                    ],
-                                                    ['set!', j, ['+', j, 1]]
+                                                    ]
                                                 ],
-                                                ['set!', pos, dlen]
-                                            ]
+                                                ['set!', j, ['+', j, 1]]
+                                            ],
+                                            ['set!', pos, ['+', pos, chunk]]
                                         ]
-                                    ],
-                                    [
-                                        store,
-                                        i32,
-                                        ctr,
-                                        12,
-                                        [bswap32, [trunc, i32, ['+', [zext, i64, [bswap32, [load, i32, ctr, 12]]], 1]]]
                                     ]
                                 ],
                                 ['call-void', "rt_w1d_aead_zero_buf", ctr, 16],
-                                ['call-void', "rt_w1d_aead_zero_buf", ks, 16],
-                                ['call-void', "rt_w1d_aead_zero_buf", rk, 176]
+                                ['call-void', "rt_w1d_aead_zero_buf", ks, 64],
+                                ['call-void', "rt_w1d_aead_zero_buf", pl, 64],
+                                ['call-void', "rt_w1d_aead_zero_buf", rkp, 704],
+                                ['call-void', "rt_w1d_aead_zero_buf", rk, 176],
+                                ['call-void', "rt_w1d_aes_scrub_stack"]
                             ]
                         ],
                         [ret, out]

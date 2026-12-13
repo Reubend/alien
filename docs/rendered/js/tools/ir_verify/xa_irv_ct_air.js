@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 246 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 250 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -73,6 +73,7 @@ function xctMk(s, kz, ko, hz, fx, rs, so) {
     null,
     null,
     null,
+    null,
     null
   ];
 }
@@ -144,6 +145,30 @@ function xctSm(v) {
 /** Known signed lower bound of a non-negative fixnum scalar (Level B `xcb-sgn-refine`), or nil. */
 function xctLb(v) {
   return al_at(v, 11n);
+}
+
+/** Proven exclusive unsigned upper bound u > 0 (0 <=u v < u, Level B `xcb-uub-refine`), or nil. */
+function xctUub(v) {
+  return al_at(v, 12n);
+}
+
+/** Effective exclusive unsigned upper bound u > 0 (0 <=u v < u) from slot 12 and known bits (hz + kz), or nil. */
+function xctUubOf(v) {
+  const u0 = xctUub(v);
+  const kb = (al_truthy(xctHz(v)) ? al_wrap(((xctKz(v) ^ 65535n) + 1n)) : null);
+  if ((numberp(u0) && numberp(kb))) {
+    if ((u0 < kb)) {
+      return u0;
+    } else {
+      return kb;
+    }
+  } else if (numberp(u0)) {
+    return u0;
+  } else if (numberp(kb)) {
+    return kb;
+  } else {
+    return null;
+  }
 }
 
 /** Copy v with length set ln. */
@@ -345,11 +370,13 @@ function xctJoin(a, b) {
     const rs = xctRsJoin(ra, rb);
     const rs2 = (((!al_truthy(soEq)) && ((!(soA === null)) || (!(soB === null)))) ? xctRsAddUnk(rs) : rs);
     const r = xctMk(al_or(xctS(a), () => xctS(b)), (xctKz(a) & xctKz(b)), (xctKo(a) & xctKo(b)), (al_truthy(xctHz(a)) ? xctHz(b) : null), (al_truthy(xctFx(a)) ? xctFx(b) : null), rs2, (al_truthy(soEq) ? soA : null));
-    return mapPut(mapPut(xctWithLn(xctWithPo(((al_truthy(xctNn(a)) && al_truthy(xctNn(b))) ? xctWithNn(r) : r), xctPoJoin(xctPo(a), xctPo(b))), xctLnJoin(xctLn(a), xctLn(b))), 10n, (al_truthy(xctSm(a)) ? xctSm(b) : null)), 11n, (
+    const ua = xctUubOf(a);
+    const ub = xctUubOf(b);
+    return mapPut(mapPut(mapPut(xctWithLn(xctWithPo(((al_truthy(xctNn(a)) && al_truthy(xctNn(b))) ? xctWithNn(r) : r), xctPoJoin(xctPo(a), xctPo(b))), xctLnJoin(xctLn(a), xctLn(b))), 10n, (al_truthy(xctSm(a)) ? xctSm(b) : null)), 11n, (
       (numberp(xctLb(a)) && numberp(xctLb(b)))
         ? ((xctLb(a) < xctLb(b)) ? xctLb(a) : xctLb(b))
         : null
-    ));
+    )), 12n, ((numberp(ua) && numberp(ub)) ? ((ua > ub) ? ua : ub) : null));
   }
 }
 
@@ -453,7 +480,7 @@ function xctSer(v) {
   if ((v === null)) {
     return "_";
   } else {
-    return ((al_truthy(xctS(v)) ? "S" : "P") + al_str(xctKz(v)) + "/" + al_str(xctKo(v)) + (al_truthy(xctHz(v)) ? "h" : "") + (al_truthy(xctFx(v)) ? "f" : "") + xctRsSer(xctRs(v)) + ((xctSo(v) === null) ? "" : ("@" + al_str(xctSo(v)))) + (al_truthy(xctNn(v)) ? "n" : "") + ((xctPo(v) === null) ? "" : ("p" + al_str(xctPo(v)))) + ((xctLn(v) === null) ? "" : ("l" + al_str(mapKeys(xctLn(v))))) + (al_truthy(xctSm(v)) ? "q" : "") + ((xctLb(v) === null) ? "" : ("b" + al_str(xctLb(v)))));
+    return ((al_truthy(xctS(v)) ? "S" : "P") + al_str(xctKz(v)) + "/" + al_str(xctKo(v)) + (al_truthy(xctHz(v)) ? "h" : "") + (al_truthy(xctFx(v)) ? "f" : "") + xctRsSer(xctRs(v)) + ((xctSo(v) === null) ? "" : ("@" + al_str(xctSo(v)))) + (al_truthy(xctNn(v)) ? "n" : "") + ((xctPo(v) === null) ? "" : ("p" + al_str(xctPo(v)))) + ((xctLn(v) === null) ? "" : ("l" + al_str(mapKeys(xctLn(v))))) + (al_truthy(xctSm(v)) ? "q" : "") + ((xctLb(v) === null) ? "" : ("b" + al_str(xctLb(v)))) + ((xctUub(v) === null) ? "" : ("u" + al_str(xctUub(v)))));
   }
 }
 
@@ -1003,6 +1030,27 @@ function xctRgReadLoop(c, ids, objrel, s, fx) {
 /** @param {XaiCfgMap} c @param {XaiStrList} ids */
 function xctRgReadMeta(c, ids) {
   return xctRgReadWord(c, ids, 8n, 8n);
+}
+
+/** Read the header word (object offset 0) through regions ids: (values s fx). */
+/** @param {XaiCfgMap} c @param {XaiStrList} ids */
+function xctRgReadHdr(c, ids) {
+  return xctRgReadWord(c, ids, 0n, 8n);
+}
+
+/** True when any metadata word (header at 0, length at 8, and for sbufs capacity at 16) of regions ids is secret. */
+/** @param {XaiCfgMap} c @param {XaiStrList} ids @param {boolean} sbufP @returns {boolean} */
+function xctRgMetaSecP(c, ids, sbufP) {
+  const [hs, _hf] = xctRgReadHdr(c, ids);
+  const [ms, _mf] = xctRgReadMeta(c, ids);
+  if ((al_truthy(hs) || al_truthy(ms))) {
+    return true;
+  } else if (al_truthy(sbufP)) {
+    const [cs, _cf] = xctRgReadWord(c, ids, 16n, 8n);
+    return cs;
+  } else {
+    return null;
+  }
 }
 
 /**
@@ -1920,7 +1968,9 @@ function xctBaseI64vecP(c, v) {
 /**
  * Apply the CT summary of a reading helper class (len, at, bytes) to args. The O(1) len/at summaries apply only
  * when every base region is proven str, i64vec or sbuf; otherwise polymorphic helpers may walk a list or dispatch
- * on object headers, so any reachable secret fails closed.
+ * on object headers, so any reachable secret fails closed. Runtime readers branch on header/length words (and
+ * compute negative-index addresses from length), so bytes/at require public header and length metadata, and len
+ * helpers that dispatch on the header word require a public header word.
  */
 /** @param {XaiCfgMap} c @param {string} kind @param {string} name @param {readonly unknown[]} args @param {string} where */
 function xctRtRead(c, kind, name, args, where) {
@@ -1942,13 +1992,35 @@ function xctRtRead(c, kind, name, args, where) {
   } else {
     const [s, fx] = (al_equal(kind, "len") ? xctRgReadMeta(c2, ids) : xctRgReadLoop(c2, ids, null, null, true));
     if (al_equal(kind, "len")) {
-      return [c2, xctWithNn(xctMk(s, 7n, 0n, null, null, null, null))];
+      const hdrDisp = (
+        al_bool((!(al_equal(name, "rt_b_string_length")))) &&
+        al_bool((!((al_equal(name, "rt_b_len") || al_equal(name, "rt_b_length")) && (xctLow3(v) === 2n))))
+      );
+      const [hs, _hf] = (al_truthy(hdrDisp) ? xctRgReadHdr(c2, ids) : [null, true]);
+      const c3 = (
+        al_truthy(hs)
+          ? xctViol(c2, (where + ": secret container header passed to " + name + " (header-dependent dispatch)"))
+          : c2
+      );
+      return [c3, xctWithNn(xctMk(s, 7n, 0n, null, null, null, null))];
     } else if (al_equal(kind, "bytes")) {
-      return [c2, xctFixnumAv(s)];
-    } else if ((al_truthy(s) && (!al_truthy(fx)))) {
-      return [xctViol(c2, (where + ": " + name + " on secret content of unproven fixnum range (secret-dependent boxing)")), xctTop()];
+      const c3 = (
+        al_truthy(xctRgMetaSecP(c2, ids, null))
+          ? xctViol(c2, (where + ": secret container length or metadata passed to " + name + " (length-dependent bounds check or negative-index address)"))
+          : c2
+      );
+      return [c3, xctFixnumAv(s)];
     } else {
-      return [c2, (al_truthy(fx) ? xctFixnumAv(s) : xctMk(s, 0n, 0n, null, null, xctUnkRs(), null))];
+      const c3 = (
+        al_truthy(xctRgMetaSecP(c2, ids, null))
+          ? xctViol(c2, (where + ": secret container length or metadata passed to " + name + " (header dispatch, length-dependent bounds check or negative-index address)"))
+          : c2
+      );
+      if ((al_truthy(s) && (!al_truthy(fx)))) {
+        return [xctViol(c3, (where + ": " + name + " on secret content of unproven fixnum range (secret-dependent boxing)")), xctTop()];
+      } else {
+        return [c3, (al_truthy(fx) ? xctFixnumAv(s) : xctMk(s, 0n, 0n, null, null, xctUnkRs(), null))];
+      }
     }
   }
 }
@@ -1993,8 +2065,11 @@ function xctRtWrite(c, kind, name, args, site, where) {
       return [xctRgWriteLoop(c2, ids, null, xctStoreTaint(c2, a2), null), a0];
     } else {
       const c2 = xctNeedFixnum(c1, a2, name, where);
-      const [ms, _mfx] = xctRgReadMeta(c2, ids);
-      const c3 = (al_truthy(ms) ? xctViol(c2, (where + ": secret vector length passed to " + name)) : c2);
+      const c3 = (
+        al_truthy(xctRgMetaSecP(c2, ids, null))
+          ? xctViol(c2, (where + ": secret vector length or metadata passed to " + name))
+          : c2
+      );
       return [xctRgWriteLoop(c3, ids, 16n, xctStoreTaint(c3, a2), xctFixnumP(a2)), a0];
     }
   } else if (al_equal(kind, "vntt")) {
@@ -2051,7 +2126,13 @@ function xctRtWrite(c, kind, name, args, site, where) {
     return [xctFldInit(xctRgPut(xctNeedPub(c, a0, ("allocation length passed to " + name), where), site, null, null, null, "obj"), site, new Map()), xctWithPo(xctPtrAv(site, "obj"), 0n)];
   } else if (al_equal(kind, "sbpush")) {
     const c1 = xctNeedFixnum(xctNeedPub(c, a0, ("buffer pointer passed to " + name), where), a1, name, where);
-    return [xctRgWriteLoop(c1, xctBaseIds(a0), 24n, xctS(a1), null), a0];
+    const ids = xctBaseIds(a0);
+    const c2 = (
+      al_truthy(xctRgMetaSecP(c1, ids, true))
+        ? xctViol(c1, (where + ": secret buffer metadata or length passed to " + name))
+        : c1
+    );
+    return [xctRgWriteLoop(c2, ids, 24n, xctS(a1), null), a0];
   } else {
     return xctRtSbstr(c, name, a0, site, where);
   }
@@ -2070,8 +2151,8 @@ function xctRtSbstr(c, name, a0, site, where) {
   const c1 = xctNeedPub(c, a0, ("buffer pointer passed to " + name), where);
   const ids = xctBaseIds(a0);
   const fb = al_equal(name, "rt_fbip_strbuf_to_str");
-  const [ms, mfx] = xctRgReadMeta(c1, ids);
   const [cs, cfx] = xctRgReadLoop(c1, ids, 24n, null, true);
+  const ms = xctRgMetaSecP(c1, ids, true);
   const c2 = (
     al_truthy(ms)
       ? xctViol(c1, (where + ": secret buffer length passed to " + name + " (length-dependent copy)"))
@@ -2117,8 +2198,8 @@ function xctRtStrcopy(c, name, args, site, where) {
       ? xctLnSums(xctLn(xctArg(args, 0n)), xctLn(xctArg(args, 1n)))
       : xctSubLens(xctLn(xctArg(args, 0n)), xctArg(args, 1n), xctArg(args, 2n))
   );
-  const [ms, mfx] = xctRgReadMeta(c2, ids);
   const [cs, cfx] = xctRgReadLoop(c2, ids, 16n, null, true);
+  const ms = xctRgMetaSecP(c2, ids, null);
   const rs = xavListFold(
     ((acc, v) => {
       return xctRsUnion(acc, xctMemRs(v));
@@ -2128,7 +2209,7 @@ function xctRtStrcopy(c, name, args, site, where) {
   );
   const c3 = (al_truthy(ms) ? xctViol(c2, (where + ": secret string length passed to " + name)) : c2);
   const c4 = (
-    (al_truthy(cs) && (!al_truthy(catP)) && ((ln === null) || ln.has(1n)))
+    (al_truthy(cs) && (!al_truthy(catP)) && ((ln === null) || (al_len(ln) === 0n) || ln.has(1n)))
       ? xctViol(c3, (where + ": secret string passed to " + name + " with a possible 1-byte result" + " (interned by a secret-indexed rt_d_byte_strs lookup)"))
       : c3
   );

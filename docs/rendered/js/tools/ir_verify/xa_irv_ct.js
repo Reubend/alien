@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 221 fns, 0 structs | 3 effectful]
+// [Alien pure view (js) | 224 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -116,6 +116,43 @@ function xcbFnHasJtblP(c, lbl) {
       )
       : null
   );
+}
+
+/** Number of target slots in the function's jump table tlbl (0 when absent or empty). */
+/** @param {XaiCfgMap} c @param {string} tlbl @returns {bigint} */
+function xcbJtblSpan(c, tlbl) {
+  return xavListFold(
+    ((acc, jt) => {
+      if ((pairp(jt) && al_equal(head(jt), tlbl))) {
+        return al_wrap((acc + xavListLen(tail(jt))));
+      } else {
+        return acc;
+      }
+    }),
+    0n,
+    (c.get("jtbls") ?? null)
+  );
+}
+
+/** Jump-table label when [b + ix*8] loads an audited in-range (0 <=u ix < span) entry from a public jtb base, else nil. */
+/** @param {XaiCfgMap} c @param {bigint} b @param {bigint} ix */
+function xcbJtblLoadLbl(c, st, b, ix) {
+  const tl = xcbJtbOf(st, b);
+  const span = ((tl === null) ? 0n : xcbJtblSpan(c, tl));
+  const bv = xcbReg(st, b);
+  const ixv = xcbReg(st, ix);
+  const uub = xctUubOf(ixv);
+  if (((!(tl === null)) &&
+    (span > 0n) &&
+    (!al_truthy(xctS(bv))) &&
+    (!al_truthy(xctS(ixv))) &&
+    al_truthy(xctScalarP(ixv)) &&
+    (!(uub === null)) &&
+    (uub <= span))) {
+    return tl;
+  } else {
+    return null;
+  }
 }
 
 /** Record in block-local loc that register r's current VN holds the base address of jump table lbl. */
@@ -2048,7 +2085,7 @@ function xcbLdGpr(c, st, idx, dst, b, ix, disp, w, signedP) {
 
 /**
  * Scaled GPR load helper: writes the loaded value from [b + ix*sc + disp] into GPR dst (0..15).
- * Marks jump-table target provenance when loading an 8-byte entry with disp 0 from an audited xjtbl base.
+ * Marks jump-table target provenance when loading an 8-byte in-range entry with disp 0 from an audited xjtbl base.
  */
 /** @param {XaiCfgMap} c @param {bigint} idx @param {bigint} sc @param {bigint} w @param {boolean} signedP */
 function xcbLdGprSc(c, st, idx, dst, b, ix, sc, disp, w, signedP) {
@@ -2063,19 +2100,7 @@ function xcbLdGprSc(c, st, idx, dst, b, ix, sc, disp, w, signedP) {
         al_equal(disp, 0n) &&
         al_truthy(xavRegOkP(b)) &&
         al_truthy(xavRegOkP(ix)))
-        ? (() => {
-          const tl = xcbJtbOf(st, b);
-          const bv = xcbReg(st, b);
-          const ixv = xcbReg(st, ix);
-          if (((!(tl === null)) &&
-            (!al_truthy(xctS(bv))) &&
-            (!al_truthy(xctS(ixv))) &&
-            al_truthy(xctScalarP(ixv)))) {
-            return tl;
-          } else {
-            return null;
-          }
-        })()
+        ? xcbJtblLoadLbl(c, st, b, ix)
         : null
     );
     const [c2, av] = xcbLoadSc(c, st, b, ix, sc, disp, w, signedP, idx);
@@ -3559,8 +3584,31 @@ function xcbStepJcc(c, st, ins, idx) {
 }
 
 /**
- * (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity facts on the
- * edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) on the edge where x < K or x <= K holds.
+ * Tighten exclusive unsigned upper bound (slot 12) on registers/slots holding the compared VN when an unsigned
+ * compare edge proves 0 <=u x < u (u <= 65536).
+ */
+/** @param {string} cc @param {boolean} takenP */
+function xcbUubRefine(st, sp, fl, cc, takenP) {
+  const x = al_at(fl, 2n);
+  const k = xcbFlagsK(fl);
+  const u = ((al_truthy(al_at(fl, 0n)) || (!pairp(x)) || (k === null)) ? null : (((!al_truthy(takenP)) && al_equal(cc, "ae")) ? k : (((!al_truthy(takenP)) && al_equal(cc, "a")) ? al_wrap((k + 1n)) : ((al_truthy(takenP) && al_equal(cc, "b")) ? k : ((al_truthy(takenP) && al_equal(cc, "be")) ? al_wrap((k + 1n)) : null)))));
+  if (((u === null) || (u <= 0n))) {
+    return st;
+  } else {
+    return xcbVnMap(st, sp, head(x), ((v) => {
+      if (((!al_truthy(xctS(v))) && al_truthy(xctScalarP(v)))) {
+        const old = xctUub(v);
+        return mapPut(xctWithNn(v), 12n, ((numberp(old) && (old < u)) ? old : u));
+      } else {
+        return v;
+      }
+    }));
+  }
+}
+
+/**
+ * (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity and upper-bound
+ * facts on the edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) where x < K or x <= K holds.
  */
 /** @param {string} cc */
 function xcbEdgeStates(st, sp, cc, fl) {
@@ -3569,8 +3617,8 @@ function xcbEdgeStates(st, sp, cc, fl) {
     (pairp(al_at(fl, 2n)) && al_equal(tail(al_at(fl, 2n)), "sgn"))
   );
   return cons(
-    xcbUbRefine(xcbFallFacts(((al_truthy(sg) && al_equal(cc, "s")) ? xcbSgnRefine(st, sp, head(al_at(fl, 2n))) : st), sp, (al_equal(cc, "ae") || al_equal(cc, "a")), fl), sp, fl, (al_equal(cc, "ge") || al_equal(cc, "g"))),
-    xcbUbRefine(xcbFallFacts(((al_truthy(sg) && al_equal(cc, "ns")) ? xcbSgnRefine(st, sp, head(al_at(fl, 2n))) : st), sp, (al_equal(cc, "b") || al_equal(cc, "be")), fl), sp, fl, (al_equal(cc, "l") || al_equal(cc, "le")))
+    xcbUubRefine(xcbUbRefine(xcbFallFacts(((al_truthy(sg) && al_equal(cc, "s")) ? xcbSgnRefine(st, sp, head(al_at(fl, 2n))) : st), sp, (al_equal(cc, "ae") || al_equal(cc, "a")), fl), sp, fl, (al_equal(cc, "ge") || al_equal(cc, "g"))), sp, fl, cc, null),
+    xcbUubRefine(xcbUbRefine(xcbFallFacts(((al_truthy(sg) && al_equal(cc, "ns")) ? xcbSgnRefine(st, sp, head(al_at(fl, 2n))) : st), sp, (al_equal(cc, "b") || al_equal(cc, "be")), fl), sp, fl, (al_equal(cc, "l") || al_equal(cc, "le"))), sp, fl, cc, true)
   );
 }
 
@@ -3737,7 +3785,9 @@ function xcbStepJmp(c, st, ins, idx) {
     } else {
       const tlbl = xcbJttOf(st, nth(1n, ins));
       const js = (
-        ((tlbl === null) || (c.get("store") ?? null).has(("g:" + tlbl)))
+        ((tlbl === null) ||
+          al_truthy((c.get("unkwr") ?? null)) ||
+          (c.get("store") ?? null).has(("g:" + tlbl)))
           ? null
           : xcbJtblIdxsFor(c, tlbl)
       );

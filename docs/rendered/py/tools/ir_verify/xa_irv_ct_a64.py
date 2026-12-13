@@ -1072,17 +1072,7 @@ def xca_step_mem(c: XaiCfgMap, st, ins, idx: int):
         load_p = xav_str_starts_with_p(s, "ld")
         if al_truthy(load_p):
             jtlbl = (
-                (
-                    lambda tl, bv, ixv:
-                        (
-                            tl
-                            if ((not (tl is None)) and
-                                (not al_truthy(xct_s(bv))) and
-                                (not al_truthy(xct_s(ixv))) and
-                                al_truthy(xct_scalar_p(ixv)))
-                            else None
-                        )
-                )(xcb_jtb_of(st, b), xcb_reg(st, b), xcb_reg(st, ix))
+                xcb_jtbl_load_lbl(c, st, b, ix)
                 if (al_eq(op, sym("ldr-rx")) and al_num_eq(sc, 8) and (ix >= 0) and (not al_num_eq(rt, 31)))
                 else None
             )
@@ -1727,7 +1717,11 @@ def xca_step_jmp(c: XaiCfgMap, st, ins, idx: int):
             return (xct_viol(c, (xcb_where(c, idx) + ": indirect blr (unaudited control transfer, fail closed)")), st, 3, None)
         else:
             tlbl = xcb_jtt_of(st, nth(1, ins))
-            js = (None if ((tlbl is None) or (("g:" + tlbl) in c.get("store"))) else xcb_jtbl_idxs_for(c, tlbl))
+            js = (
+                None
+                if ((tlbl is None) or al_truthy(c.get("unkwr")) or (("g:" + tlbl) in c.get("store")))
+                else xcb_jtbl_idxs_for(c, tlbl)
+            )
             if (al_eq(js, sym("bad")) or (js is None)):
                 return (xct_viol(c, (xcb_where(c, idx) + ": indirect br without audited jump table (fail closed)")), st, 3, None)
             else:

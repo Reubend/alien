@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 246 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 250 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -616,6 +616,7 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
     nullptr,
     nullptr,
     nullptr,
+    nullptr,
   };
 }
 
@@ -682,6 +683,30 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
 /// Known signed lower bound of a non-negative fixnum scalar (Level B `xcb-sgn-refine`), or nil.
 [[nodiscard]] AlVal xct_lb(auto v) {
   return al_at_c<11>(v);
+}
+
+/// Proven exclusive unsigned upper bound u > 0 (0 <=u v < u, Level B `xcb-uub-refine`), or nil.
+[[nodiscard]] AlVal xct_uub(auto v) {
+  return al_at_c<12>(v);
+}
+
+/// Effective exclusive unsigned upper bound u > 0 (0 <=u v < u) from slot 12 and known bits (hz + kz), or nil.
+[[nodiscard]] AlVal xct_uub_of(auto v) {
+  const auto u0 = xct_uub(v);
+  const auto kb = al_if(al_truthy(xct_hz(v)), [&]() { return al_fx_add((xct_kz(v) ^ int64_t{65535}), int64_t{1}); }, [&]() { return nullptr; });
+  if (al_is_int(u0) && al_is_int(kb)) {
+    if (u0 < kb) {
+      return u0;
+    } else {
+      return kb;
+    }
+  } else if (al_is_int(u0)) {
+    return u0;
+  } else if (al_is_int(kb)) {
+    return kb;
+  } else {
+    return nullptr;
+  }
 }
 
 /// Copy v with length set ln.
@@ -879,7 +904,9 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
       rs2,
       al_if(al_truthy(so_eq), [&]() { return so_a; }, [&]() { return nullptr; })
     );
-    return al_put(al_put(xct_with_ln(
+    const auto ua = xct_uub_of(a);
+    const auto ub = xct_uub_of(b);
+    return al_put(al_put(al_put(xct_with_ln(
       xct_with_po(
         al_if((al_truthy(xct_nn(a)) && al_truthy(xct_nn(b))), [&]() { return xct_with_nn(r); }, [&]() { return r; }),
         xct_po_join(xct_po(a), xct_po(b))
@@ -891,6 +918,16 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
           return xct_lb(a);
         } else {
           return xct_lb(b);
+        }
+      } else {
+        return nullptr;
+      }
+    }()), int64_t{12}, [&]() -> AlVal {
+      if (al_is_int(ua) && al_is_int(ub)) {
+        if (ua > ub) {
+          return ua;
+        } else {
+          return ub;
         }
       } else {
         return nullptr;
@@ -998,7 +1035,7 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
   if (al_is_null(v)) {
     return "_";
   } else {
-    return al_cat((al_truthy(xct_s(v)) ? "S" : "P"), al_str(xct_kz(v)), "/", al_str(xct_ko(v)), (al_truthy(xct_hz(v)) ? "h" : ""), (al_truthy(xct_fx(v)) ? "f" : ""), xct_rs_ser(xct_rs(v)), al_if(al_is_null(xct_so(v)), [&]() { return ""; }, [&]() { return al_cat("@", al_str(xct_so(v))); }), (al_truthy(xct_nn(v)) ? "n" : ""), al_if(al_is_null(xct_po(v)), [&]() { return ""; }, [&]() { return al_cat("p", al_str(xct_po(v))); }), al_if(al_is_null(xct_ln(v)), [&]() { return ""; }, [&]() { return al_cat("l", al_str(al_map_keys(xct_ln(v)))); }), (al_truthy(xct_sm(v)) ? "q" : ""), al_if(al_is_null(xct_lb(v)), [&]() { return ""; }, [&]() { return al_cat("b", al_str(xct_lb(v))); }));
+    return al_cat((al_truthy(xct_s(v)) ? "S" : "P"), al_str(xct_kz(v)), "/", al_str(xct_ko(v)), (al_truthy(xct_hz(v)) ? "h" : ""), (al_truthy(xct_fx(v)) ? "f" : ""), xct_rs_ser(xct_rs(v)), al_if(al_is_null(xct_so(v)), [&]() { return ""; }, [&]() { return al_cat("@", al_str(xct_so(v))); }), (al_truthy(xct_nn(v)) ? "n" : ""), al_if(al_is_null(xct_po(v)), [&]() { return ""; }, [&]() { return al_cat("p", al_str(xct_po(v))); }), al_if(al_is_null(xct_ln(v)), [&]() { return ""; }, [&]() { return al_cat("l", al_str(al_map_keys(xct_ln(v)))); }), (al_truthy(xct_sm(v)) ? "q" : ""), al_if(al_is_null(xct_lb(v)), [&]() { return ""; }, [&]() { return al_cat("b", al_str(xct_lb(v))); }), al_if(al_is_null(xct_uub(v)), [&]() { return ""; }, [&]() { return al_cat("u", al_str(xct_uub(v))); }));
   }
 }
 
@@ -1674,6 +1711,25 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
 /// region tracks it (an inline-allocated string or vector keeps its public length there), else the region-wide bits.
 [[nodiscard]] AlVal xct_rg_read_meta(XaiCfgMap c, XaiStrList ids) {
   return xct_rg_read_word(c, ids, int64_t{8}, int64_t{8});
+}
+
+/// Read the header word (object offset 0) through regions ids: (values s fx).
+[[nodiscard]] AlVal xct_rg_read_hdr(XaiCfgMap c, XaiStrList ids) {
+  return xct_rg_read_word(c, ids, int64_t{0}, int64_t{8});
+}
+
+/// True when any metadata word (header at 0, length at 8, and for sbufs capacity at 16) of regions ids is secret.
+[[nodiscard]] bool xct_rg_meta_sec_p(XaiCfgMap c, XaiStrList ids, bool sbuf_p) {
+  const auto [hs, _hf] = xct_rg_read_hdr(c, ids);
+  const auto [ms, _mf] = xct_rg_read_meta(c, ids);
+  if (al_truthy(hs) || al_truthy(ms)) {
+    return true;
+  } else if (sbuf_p) {
+    const auto [cs, _cf] = xct_rg_read_word(c, ids, int64_t{16}, int64_t{8});
+    return al_truthy(cs);
+  } else {
+    return false;
+  }
 }
 
 /// Taint and range flag of a w-byte read at objrel through regions ids: (values s fx), per region from its exact field
@@ -2390,7 +2446,9 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
 
 /// Apply the CT summary of a reading helper class (len, at, bytes) to args. The O(1) len/at summaries apply only
 /// when every base region is proven str, i64vec or sbuf; otherwise polymorphic helpers may walk a list or dispatch
-/// on object headers, so any reachable secret fails closed.
+/// on object headers, so any reachable secret fails closed. Runtime readers branch on header/length words (and
+/// compute negative-index addresses from length), so bytes/at require public header and length metadata, and len
+/// helpers that dispatch on the header word require a public header word.
 [[nodiscard]] std::tuple<AlVal, AlVal> xct_rt_read(XaiCfgMap c, std::string kind, std::string name, std::vector<AlVal> args, std::string where) {
   const auto v = xct_arg(args, int64_t{0});
   const auto i = xct_arg(args, int64_t{1});
@@ -2415,16 +2473,58 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
       }
     }();
     if (al_equal(kind, "len")) {
-      return std::make_tuple(c2, xct_with_nn(xct_mk(s, int64_t{7}, int64_t{0}, nullptr, nullptr, nullptr, nullptr)));
+      const auto hdr_disp = ((!(al_equal(name, "rt_b_string_length"))) &&
+        (!((al_equal(name, "rt_b_len") || al_equal(name, "rt_b_length")) &&
+          (xct_low3(v) == int64_t{2}))));
+      const auto [hs, _hf] = [&]() -> std::tuple<AlVal, AlVal> {
+        if (al_truthy(hdr_disp)) {
+          return xct_rg_read_hdr(c2, ids);
+        } else {
+          return std::make_tuple(nullptr, true);
+        }
+      }();
+      const auto c3 = [&]() -> AlVal {
+        if (al_truthy(hs)) {
+          return xct_viol(
+            c2,
+            al_cat(where, ": secret container header passed to ", name, " (header-dependent dispatch)")
+          );
+        } else {
+          return c2;
+        }
+      }();
+      return std::make_tuple(c3, xct_with_nn(xct_mk(s, int64_t{7}, int64_t{0}, nullptr, nullptr, nullptr, nullptr)));
     } else if (al_equal(kind, "bytes")) {
-      return std::make_tuple(c2, xct_fixnum_av(s));
-    } else if (al_truthy(s) && (!al_truthy(fx))) {
-      return std::make_tuple(xct_viol(
-        c2,
-        al_cat(where, ": ", name, " on secret content of unproven fixnum range (secret-dependent boxing)")
-      ), xct_top());
+      const auto c3 = [&]() -> AlVal {
+        if (xct_rg_meta_sec_p(c2, ids, false)) {
+          return xct_viol(
+            c2,
+            al_cat(where, ": secret container length or metadata passed to ", name, " (length-dependent bounds check or negative-index address)")
+          );
+        } else {
+          return c2;
+        }
+      }();
+      return std::make_tuple(c3, xct_fixnum_av(s));
     } else {
-      return std::make_tuple(c2, al_if(al_truthy(fx), [&]() { return xct_fixnum_av(s); }, [&]() { return xct_mk(s, int64_t{0}, int64_t{0}, nullptr, nullptr, xct_unk_rs(), nullptr); }));
+      const auto c3 = [&]() -> AlVal {
+        if (xct_rg_meta_sec_p(c2, ids, false)) {
+          return xct_viol(
+            c2,
+            al_cat(where, ": secret container length or metadata passed to ", name, " (header dispatch, length-dependent bounds check or negative-index address)")
+          );
+        } else {
+          return c2;
+        }
+      }();
+      if (al_truthy(s) && (!al_truthy(fx))) {
+        return std::make_tuple(xct_viol(
+          c3,
+          al_cat(where, ": ", name, " on secret content of unproven fixnum range (secret-dependent boxing)")
+        ), xct_top());
+      } else {
+        return std::make_tuple(c3, al_if(al_truthy(fx), [&]() { return xct_fixnum_av(s); }, [&]() { return xct_mk(s, int64_t{0}, int64_t{0}, nullptr, nullptr, xct_unk_rs(), nullptr); }));
+      }
     }
   }
 }
@@ -2491,8 +2591,7 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
       return std::make_tuple(xct_rg_write_loop(c2, ids, nullptr, xct_store_taint(c2, a2), nullptr), a0);
     } else {
       const auto c2 = xct_need_fixnum(c1, a2, name, where);
-      const auto [ms, _mfx] = xct_rg_read_meta(c2, ids);
-      const auto c3 = al_if(al_truthy(ms), [&]() { return xct_viol(c2, al_cat(where, ": secret vector length passed to ", name)); }, [&]() { return c2; });
+      const auto c3 = al_if(xct_rg_meta_sec_p(c2, ids, false), [&]() { return xct_viol(c2, al_cat(where, ": secret vector length or metadata passed to ", name)); }, [&]() { return c2; });
       return std::make_tuple(xct_rg_write_loop(c3, ids, int64_t{16}, xct_store_taint(c3, a2), xct_fixnum_p(a2)), a0);
     }
   } else if (al_equal(kind, "vntt")) {
@@ -2594,7 +2693,9 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
       name,
       where
     );
-    return std::make_tuple(xct_rg_write_loop(c1, xct_base_ids(a0), int64_t{24}, xct_s(a1), nullptr), a0);
+    const auto ids = xct_base_ids(a0);
+    const auto c2 = al_if(xct_rg_meta_sec_p(c1, ids, true), [&]() { return xct_viol(c1, al_cat(where, ": secret buffer metadata or length passed to ", name)); }, [&]() { return c1; });
+    return std::make_tuple(xct_rg_write_loop(c2, ids, int64_t{24}, xct_s(a1), nullptr), a0);
   } else {
     return xct_rt_sbstr(c, name, a0, site, where);
   }
@@ -2610,8 +2711,8 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
   const auto c1 = xct_need_pub(c, a0, al_cat("buffer pointer passed to ", name), where);
   const auto ids = xct_base_ids(a0);
   const auto fb = al_equal(name, "rt_fbip_strbuf_to_str");
-  const auto [ms, mfx] = xct_rg_read_meta(c1, ids);
   const auto [cs, cfx] = xct_rg_read_loop(c1, ids, int64_t{24}, nullptr, true);
+  const auto ms = xct_rg_meta_sec_p(c1, ids, true);
   const auto c2 = [&]() -> AlVal {
     if (al_truthy(ms)) {
       return xct_viol(
@@ -2684,8 +2785,8 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
       );
     }
   }();
-  const auto [ms, mfx] = xct_rg_read_meta(c2, ids);
   const auto [cs, cfx] = xct_rg_read_loop(c2, ids, int64_t{16}, nullptr, true);
+  const auto ms = xct_rg_meta_sec_p(c2, ids, false);
   const auto rs = xav_list_fold(
     [=](auto acc, auto v) -> AlVal {
       return xct_rs_union(acc, xct_mem_rs(v));
@@ -2695,7 +2796,9 @@ using XctAmap = std::unordered_map<AlVal, AlVal>;
   );
   const auto c3 = al_if(al_truthy(ms), [&]() { return xct_viol(c2, al_cat(where, ": secret string length passed to ", name)); }, [&]() { return c2; });
   const auto c4 = [&]() -> AlVal {
-    if (al_truthy(cs) && (!al_truthy(cat_p)) && (al_is_null(ln) || al_has(ln, int64_t{1}))) {
+    if (al_truthy(cs) &&
+      (!al_truthy(cat_p)) &&
+      (al_is_null(ln) || (al_len(ln) == int64_t{0}) || al_has(ln, int64_t{1}))) {
       return xct_viol(
         c3,
         al_cat(where, ": secret string passed to ", name, " with a possible 1-byte result", " (interned by a secret-indexed rt_d_byte_strs lookup)")

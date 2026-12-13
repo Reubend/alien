@@ -1439,20 +1439,7 @@ fun xcaStepMem(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
         }
         val loadP = xavStrStartsWithP(s, "ld")
         if (loadP != null) {
-            val jtlbl = run {
-                if (op == "ldr-rx" && sc == 8L && ix >= 0L && !(rt == 31L)) {
-                    val tl = xcbJtbOf(st, b)
-                    val bv = xcbReg(st, b)
-                    val ixv = xcbReg(st, ix)
-                    if (tl != null && !(xctS(bv) != null) && !(xctS(ixv) != null) && xctScalarP(ixv) != null) {
-                        tl
-                    } else {
-                        null
-                    }
-                } else {
-                    null
-                }
-            }
+            val jtlbl = if (op == "ldr-rx" && sc == 8L && ix >= 0L && !(rt == 31L)) xcbJtblLoadLbl(c, st, b, ix) else null
             val (c2, st2, ctl, tgt) = xcaLd(c, st, idx, xcaRtKey(rt, vecP), b, ix, sc, disp, w, nth(1L, sh), xcbFresh(idx))
             return listOf(c2, if (jtlbl == null) st2 else xcbMarkJtt(st2, rt, jtlbl), ctl, tgt)
         } else {
@@ -2367,7 +2354,7 @@ fun xcaStepJmp(c: XaiCfgMap, st: Any?, ins: Any?, idx: Long): Any? {
                 }
                 else -> {
                     val tlbl = xcbJttOf(st, nth(1L, ins))
-                    val js = if (tlbl == null || c["store"].containsKey("g:" + tlbl)) null else xcbJtblIdxsFor(c, tlbl)
+                    val js = if (tlbl == null || c["unkwr"] != null || c["store"].containsKey("g:" + tlbl)) null else xcbJtblIdxsFor(c, tlbl)
                     if (js == "bad" || js == null) {
                         return listOf(
                             xctViol(c, xcbWhere(c, idx) + ": indirect br without audited jump table (fail closed)"),

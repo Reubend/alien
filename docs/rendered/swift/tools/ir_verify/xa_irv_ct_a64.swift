@@ -1130,20 +1130,7 @@ func xcaStepMem(_ c: XaiCfgMap, _ st: Any?, _ ins: Any?, _ idx: Int64) -> Any? {
         }())
         let loadP = xavStrStartsWithP(s, "ld")
         if loadP != nil {
-            let jtlbl = ({
-                if (op == "ldr-rx" && sc == 8 && ix >= 0 && !(rt == 31)) {
-                    let tl = xcbJtbOf(st, b)
-                    let bv = xcbReg(st, b)
-                    let ixv = xcbReg(st, ix)
-                    if (tl != nil && !(xctS(bv) != nil) && !(xctS(ixv) != nil) && xctScalarP(ixv) != nil) {
-                        return tl
-                    } else {
-                        return nil
-                    }
-                } else {
-                    return nil
-                }
-            }())
+            let jtlbl = ((op == "ldr-rx" && sc == 8 && ix >= 0 && !(rt == 31)) ? xcbJtblLoadLbl(c, st, b, ix) : nil)
             let (c2, st2, ctl, tgt) = xcaLd(c, st, idx, xcaRtKey(rt, vecP), b, ix, sc, disp, w, nth(1, sh), xcbFresh(idx))
             return (c2, (jtlbl == nil ? st2 : xcbMarkJtt(st2, rt, jtlbl)), ctl, tgt)
         } else {
@@ -1783,7 +1770,7 @@ func xcaStepJmp(_ c: XaiCfgMap, _ st: Any?, _ ins: Any?, _ idx: Int64) -> Any? {
             return (xctViol(c, xcbWhere(c, idx) + ": indirect blr (unaudited control transfer, fail closed)"), st, 3, nil)
         } else {
             let tlbl = xcbJttOf(st, nth(1, ins))
-            let js = ((tlbl == nil || (c["store"].index(forKey: "g:" + tlbl) != nil)) ? nil : xcbJtblIdxsFor(c, tlbl))
+            let js = ((tlbl == nil || c["unkwr"] != nil || (c["store"].index(forKey: "g:" + tlbl) != nil)) ? nil : xcbJtblIdxsFor(c, tlbl))
             if (js == "bad" || js == nil) {
                 return (xctViol(c, xcbWhere(c, idx) + ": indirect br without audited jump table (fail closed)"), st, 3, nil)
             } else {

@@ -108,6 +108,14 @@
     (->> tl
       (ck "FIPS 197 C.1 AES-128 ECB block" (hx "69c4e0d86a7b0430d8cdb78070b4c55a")
         (bytes-aes128-ecb-block (hx "000102030405060708090a0b0c0d0e0f") (hx "00112233445566778899aabbccddeeff")))
+      (ck "FIPS 197 C.1 AES-128 ECB decrypt" (hx "00112233445566778899aabbccddeeff")
+        (bytes-aes128-ecb-decrypt-block (hx "000102030405060708090a0b0c0d0e0f") (hx "69c4e0d86a7b0430d8cdb78070b4c55a")))
+      (ck "FIPS 197 C.3 AES-256 ECB block" (hx "8ea2b7ca516745bfeafc49904b496089")
+        (bytes-aes256-ecb-block (hx "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+          (hx "00112233445566778899aabbccddeeff")))
+      (ck "FIPS 197 C.3 AES-256 ECB decrypt" (hx "00112233445566778899aabbccddeeff")
+        (bytes-aes256-ecb-decrypt-block (hx "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")
+          (hx "8ea2b7ca516745bfeafc49904b496089")))
       (ck "SP 800-38A F.1.1 AES-128 ECB block" (hx "3ad77bb40d7a3660a89ecaf32466ef97")
         (bytes-aes128-ecb-block (hx "2b7e151628aed2a6abf7158809cf4f3c") (hx "6bc1bee22e409f96e93d7e117393172a")))
       (ck "TC1 AES-128 empty" (hx "58e2fccefa7e3061367f1d57a4e7455a")
@@ -216,7 +224,18 @@
       (raises "AES-256 open 13-byte nonce" (try-text (lambda () (bytes-aes256-gcm-open k32 (pat 13 2) "" (pat 20 0))))
         "nonce length")
       (raises "AES-128 seal 16-byte nonce" (try-text (lambda () (bytes-aes128-gcm-seal k16 (pat 16 2) "" "x")))
-        "nonce length"))))
+        "nonce length")
+      (raises "AES-256-ECB bad key" (try-text (lambda () (bytes-aes256-ecb-block k16 k16))) "AES-256-ECB: key")
+      (raises "AES-256-ECB bad blk" (try-text (lambda () (bytes-aes256-ecb-block k32 "x"))) "AES-256-ECB: block")
+      (raises "AES-128-ECB-dec bad key" (try-text (lambda () (bytes-aes128-ecb-decrypt-block k32 k16))) "AES-128-ECB-decrypt: key")
+      (raises "AES-128-ECB-dec bad blk" (try-text (lambda () (bytes-aes128-ecb-decrypt-block k16 "x"))) "AES-128-ECB-decrypt: block")
+      (raises "AES-256-ECB-dec bad key" (try-text (lambda () (bytes-aes256-ecb-decrypt-block k16 k16))) "AES-256-ECB-decrypt: key")
+      (raises "AES-256-ECB-dec bad blk" (try-text (lambda () (bytes-aes256-ecb-decrypt-block k32 "x"))) "AES-256-ECB-decrypt: block")
+      (raises "AES-128-CBC-MAC bad key" (try-text (lambda () (bytes-aes128-cbc-mac k32 k16 k16))) "AES-128-CBC-MAC: key")
+      (raises "AES-128-CBC-MAC bad iv" (try-text (lambda () (bytes-aes128-cbc-mac k16 "x" k16))) "AES-128-CBC-MAC: iv")
+      (raises "AES-128-CBC-MAC bad blks" (try-text (lambda () (bytes-aes128-cbc-mac k16 k16 (pat 17 0)))) "AES-128-CBC-MAC: blocks")
+      (raises "AES-128-CTR32BE bad key" (try-text (lambda () (bytes-aes128-ctr32be k32 k16 "x"))) "AES-128-CTR32BE: key")
+      (raises "AES-128-CTR32BE bad iv" (try-text (lambda () (bytes-aes128-ctr32be k16 "x" "x"))) "AES-128-CTR32BE: iv"))))
 
 ;; ---------------------------------------------------------------------------
 ;; 3. Swept-length digests (OpenSSL parity) and throughput
@@ -370,11 +389,56 @@
     ((equal (car a) "--call") (car (cdr a)))
     (t (call-target (cdr a)))))
 
-;; alien-run and binary entry: `--call digests|digests-quick` prints digest lines; otherwise run main, print its
-;; PASS marker and exit 0 (a failing check raises, exiting non-zero).
+;; Accumulate AES-256/128 ECB encrypt/decrypt outputs over 8 seeds into sb.
+(def- aes-ecb-loop ((i i64) (sb !strbuf)) -> !strbuf
+  (if (fx>= i 8)
+    sb
+    (let* ((k16 (pat 16 (fx+ 31 i)))
+           (k32 (pat 32 (fx+ 53 i)))
+           (b (pat 16 (fx+ 71 i)))
+           (e256 (bytes-aes256-ecb-block k32 b))
+           (d128 (bytes-aes128-ecb-decrypt-block k16 b))
+           (d256 (bytes-aes256-ecb-decrypt-block k32 b))
+           ((sb !strbuf) (strbuf-push-str! sb e256))
+           ((sb !strbuf) (strbuf-push-str! sb d128)))
+      (aes-ecb-loop (fx+ i 1) (strbuf-push-str! sb d256)))))
+
+;; Accumulate AES-128-CBC-MAC outputs over block counts in ns into sb.
+(def- aes-cbc-loop ((ns (list i64)) (sb !strbuf)) -> !strbuf
+  (if (null ns)
+    sb
+    (let* ((nb (car ns))
+           (k16 (pat 16 (fx+ 97 nb)))
+           (iv (pat 16 (fx+ 113 nb)))
+           (blks (pat (fxshl nb 4) (fx+ 131 nb))))
+      (aes-cbc-loop (cdr ns) (strbuf-push-str! sb (bytes-aes128-cbc-mac k16 iv blks))))))
+
+;; Accumulate AES-128-CTR32BE outputs (normal IV + 0xFFFFFFFE wrap IV) over byte lengths in ns into sb.
+(def- aes-ctr-loop ((ns (list i64)) (sb !strbuf)) -> !strbuf
+  (if (null ns)
+    sb
+    (let* ((n (car ns))
+           (k16 (pat 16 (fx+ 149 n)))
+           (iv0 (pat 16 (fx+ 163 n)))
+           (ivw (cat (pat 12 (fx+ 173 n)) (hx "fffffffe")))
+           (pt (pat n (fx+ 191 n)))
+           ((sb !strbuf) (strbuf-push-str! sb (bytes-aes128-ctr32be k16 iv0 pt))))
+      (aes-ctr-loop (cdr ns) (strbuf-push-str! sb (bytes-aes128-ctr32be k16 ivw pt))))))
+
+;; Driver entry: print `AESMODES <sha256>` covering all five new AES builtins (mirrored by OpenSSL oracle).
+(def aes-modes () -> i64 !io
+  (let* (((sb !strbuf) (aes-ecb-loop 0 (strbuf-new 4096)))
+         ((sb !strbuf) (aes-cbc-loop (list 0 1 2 3 4 5 16) sb))
+         ((sb !strbuf) (aes-ctr-loop (list 0 1 5 15 16 17 31 32 48 63 64 65 80 128 257) sb)))
+    (print (cat "AESMODES " (c/hex-encode (sha256 (strbuf-to-str sb)))))
+    0))
+
+;; alien-run and binary entry: `--call digests|digests-quick|aes-modes` prints digest lines; otherwise run main,
+;; print its PASS marker and exit 0 (a failing check raises, exiting non-zero).
 (def xa-cli-main () -> i64 (!io !try)
   (let ((fn (call-target (sys-argv))))
     (cond
       ((equal fn "digests") (digests))
       ((equal fn "digests-quick") (digests-quick))
+      ((equal fn "aes-modes") (aes-modes))
       (t (progn (print (main)) 0)))))

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 221 fns, 0 structs | 3 effectful]
+// [Alien pure view (rust) | 224 fns, 0 structs | 3 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -76,6 +76,41 @@ pub fn xcb_fn_has_jtbl_p(c: XaiCfgMap, lbl: Val) -> bool {
             }),
             c.get("jtbls")
         )
+    } else {
+        None
+    }
+}
+
+/// Number of target slots in the function's jump table tlbl (0 when absent or empty).
+pub fn xcb_jtbl_span(c: XaiCfgMap, tlbl: String) -> i64 {
+    xav_list_fold(
+        (|acc: i64, jt| -> i64 {
+            if (pairp(jt) && (head(jt) == tlbl)) {
+                al_wrap((acc + xav_list_len(tail(jt))))
+            } else {
+                acc
+            }
+        }),
+        0,
+        c.get("jtbls")
+    )
+}
+
+/// Jump-table label when [b + ix*8] loads an audited in-range (0 <=u ix < span) entry from a public jtb base, else nil.
+pub fn xcb_jtbl_load_lbl(c: XaiCfgMap, st: Val, b: i64, ix: i64) -> Val {
+    let tl = xcb_jtb_of(st, b);
+    let span = (if tl.is_none() { 0 } else { xcb_jtbl_span(c, tl) });
+    let bv = xcb_reg(st, b);
+    let ixv = xcb_reg(st, ix);
+    let uub = xct_uub_of(ixv);
+    if ((!tl.is_none()) &&
+        (span > 0) &&
+        (!al_truthy(&(xct_s(bv)))) &&
+        (!al_truthy(&(xct_s(ixv)))) &&
+        al_truthy(&(xct_scalar_p(ixv))) &&
+        (!uub.is_none()) &&
+        (uub <= span)) {
+        tl
     } else {
         None
     }
@@ -1926,7 +1961,7 @@ pub fn xcb_ld_gpr(c: XaiCfgMap, st: Val, idx: i64, dst: Val, b: Val, ix: Val, di
 }
 
 /// Scaled GPR load helper: writes the loaded value from [b + ix*sc + disp] into GPR dst (0..15).
-/// Marks jump-table target provenance when loading an 8-byte entry with disp 0 from an audited xjtbl base.
+/// Marks jump-table target provenance when loading an 8-byte in-range entry with disp 0 from an audited xjtbl base.
 pub fn xcb_ld_gpr_sc(c: XaiCfgMap, st: Val, idx: i64, dst: Val, b: Val, ix: Val, sc: i64, disp: Val, w: i64, signed_p: bool) -> Val {
     if (!al_truthy(&(xav_reg_ok_p(dst)))) {
         (xct_viol(c, concat(xcb_where(c, idx), ": invalid destination GPR register in load (fail closed)")), st, 3, None)
@@ -1938,19 +1973,7 @@ pub fn xcb_ld_gpr_sc(c: XaiCfgMap, st: Val, idx: i64, dst: Val, b: Val, ix: Val,
                 (disp == 0) &&
                 al_truthy(&(xav_reg_ok_p(b))) &&
                 al_truthy(&(xav_reg_ok_p(ix)))) {
-            {
-                let tl = xcb_jtb_of(st, b);
-                let bv = xcb_reg(st, b);
-                let ixv = xcb_reg(st, ix);
-                if ((!tl.is_none()) &&
-                    (!al_truthy(&(xct_s(bv)))) &&
-                    (!al_truthy(&(xct_s(ixv)))) &&
-                    al_truthy(&(xct_scalar_p(ixv)))) {
-                    tl
-                } else {
-                    None
-                }
-            }
+            xcb_jtbl_load_lbl(c, st, b, ix)
         } else {
             None
         };
@@ -3336,21 +3359,41 @@ pub fn xcb_step_jcc(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     }
 }
 
-/// (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity facts on the
-/// edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) on the edge where x < K or x <= K holds.
+/// Tighten exclusive unsigned upper bound (slot 12) on registers/slots holding the compared VN when an unsigned
+/// compare edge proves 0 <=u x < u (u <= 65536).
+pub fn xcb_uub_refine(st: Val, sp: Val, fl: Val, cc: String, taken_p: bool) -> Val {
+    let x = al_at(fl, 2);
+    let k = xcb_flags_k(fl);
+    let u = (if (al_truthy(&(al_at(fl, 0))) || (!pairp(x)) || k.is_none()) { None } else { (if ((!al_truthy(&(taken_p))) && (cc == "ae")) { k } else { (if ((!al_truthy(&(taken_p))) && (cc == "a")) { al_wrap((k + 1)) } else { (if (al_truthy(&(taken_p)) && (cc == "b")) { k } else { (if (al_truthy(&(taken_p)) && (cc == "be")) { al_wrap((k + 1)) } else { None }) }) }) }) });
+    if (u.is_none() || (u <= 0)) {
+        st
+    } else {
+        xcb_vn_map(st, sp, head(x), (|v| {
+            if ((!al_truthy(&(xct_s(v)))) && al_truthy(&(xct_scalar_p(v)))) {
+                let old = xct_uub(v);
+                map_put(xct_with_nn(v), 12, (if (numberp(old) && (old < u)) { old } else { u }))
+            } else {
+                v
+            }
+        }))
+    }
+}
+
+/// (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity and upper-bound
+/// facts on the edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) where x < K or x <= K holds.
 pub fn xcb_edge_states(st: Val, sp: Val, cc: String, fl: Val) -> Val {
     let sg = ((!(al_truthy(&(al_at(fl, 0))))) && (pairp(al_at(fl, 2)) && (tail(al_at(fl, 2)) == "sgn")));
     cons(
-        xcb_ub_refine(xcb_fall_facts(if (al_truthy(&(sg)) && (cc == "s")) {
+        xcb_uub_refine(xcb_ub_refine(xcb_fall_facts(if (al_truthy(&(sg)) && (cc == "s")) {
             xcb_sgn_refine(st, sp, head(al_at(fl, 2)))
         } else {
             st
-        }, sp, ((cc == "ae") || (cc == "a")), fl), sp, fl, ((cc == "ge") || (cc == "g"))),
-        xcb_ub_refine(xcb_fall_facts(if (al_truthy(&(sg)) && (cc == "ns")) {
+        }, sp, ((cc == "ae") || (cc == "a")), fl), sp, fl, ((cc == "ge") || (cc == "g"))), sp, fl, cc, None),
+        xcb_uub_refine(xcb_ub_refine(xcb_fall_facts(if (al_truthy(&(sg)) && (cc == "ns")) {
             xcb_sgn_refine(st, sp, head(al_at(fl, 2)))
         } else {
             st
-        }, sp, ((cc == "b") || (cc == "be")), fl), sp, fl, ((cc == "l") || (cc == "le")))
+        }, sp, ((cc == "b") || (cc == "be")), fl), sp, fl, ((cc == "l") || (cc == "le"))), sp, fl, cc, true)
     )
 }
 
@@ -3502,7 +3545,9 @@ pub fn xcb_step_jmp(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
             (xct_viol(c, concat(xcb_where(c, idx), ": indirect jmp on secret target register")), st, 3, None)
         } else {
             let tlbl = xcb_jtt_of(st, nth(1, ins));
-            let js = if (tlbl.is_none() || c.get("store").contains_key(concat("g:", tlbl))) {
+            let js = if (tlbl.is_none() ||
+                    al_truthy(&(c.get("unkwr"))) ||
+                    c.get("store").contains_key(concat("g:", tlbl))) {
                 None
             } else {
                 xcb_jtbl_idxs_for(c, tlbl)

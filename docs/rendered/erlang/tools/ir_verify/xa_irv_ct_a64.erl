@@ -1556,17 +1556,7 @@ xca_step_mem(C, St, Ins, Idx) ->
             case al_truthy(LoadP) of
                 true ->
                     Jtlbl = case ((Op =:= 'ldr-rx') andalso (Sc =:= 8) andalso (Ix >= 0) andalso (not (Rt =:= 31))) of
-                        true ->
-                            Tl = xcb_jtb_of(St, B),
-                            Bv = xcb_reg(St, B),
-                            Ixv = xcb_reg(St, Ix),
-                            case ((not (Tl =:= nil orelse Tl =:= [])) andalso
-                                (not al_truthy(xct_s(Bv))) andalso
-                                (not al_truthy(xct_s(Ixv))) andalso
-                                al_truthy(xct_scalar_p(Ixv))) of
-                                true -> Tl;
-                                false -> nil
-                            end;
+                        true -> xcb_jtbl_load_lbl(C, St, B, Ix);
                         false -> nil
                     end,
                     {values, C2, St2, Ctl, Tgt} = xca_ld(C, St, Idx, xca_rt_key(Rt, VecP), B, Ix, Sc, Disp, W, al_nth(1, Sh), xcb_fresh(Idx)),
@@ -2397,6 +2387,7 @@ xca_step_jmp(C, St, Ins, Idx) ->
                                 true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": indirect blr (unaudited control transfer, fail closed)")), St, 3, nil};
                                 false -> Tlbl = xcb_jtt_of(St, al_nth(1, Ins)),
                                 Js = case ((Tlbl =:= nil orelse Tlbl =:= []) orelse
+                                    al_truthy(maps:get("unkwr", C, nil)) orelse
                                     maps:is_key(("g:" ++ Tlbl), maps:get("store", C, nil))) of
                                     true -> nil;
                                     false -> xcb_jtbl_idxs_for(C, Tlbl)

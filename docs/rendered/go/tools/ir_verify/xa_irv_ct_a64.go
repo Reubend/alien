@@ -1453,20 +1453,7 @@ func xcaStepMem(c XaiCfgMap, st any, ins any, idx int64) (any, any, any, any) {
 		}()
 		loadP := xavStrStartsWithP(s, "ld")
 		if alTruthy(loadP) {
-			jtlbl := func() any {
-				if (alEq(op, alSym("ldr-rx")) && (sc == 8) && (ix >= 0) && (!(rt == 31))) {
-					tl := xcbJtbOf(st, b)
-					bv := xcbReg(st, b)
-					ixv := xcbReg(st, ix)
-					if ((!(tl == nil)) && (!alTruthy(xctS(bv))) && (!alTruthy(xctS(ixv))) && alTruthy(xctScalarP(ixv))) {
-						return tl
-					} else {
-						return nil
-					}
-				} else {
-					return nil
-				}
-			}()
+			jtlbl := func() any { if (alEq(op, alSym("ldr-rx")) && (sc == 8) && (ix >= 0) && (!(rt == 31))) { return xcbJtblLoadLbl(c, st, b, ix) }; return nil }()
 			c2, st2, ctl, tgt := xcaLd(c, st, idx, xcaRtKey(rt, vecP), b, ix, sc, disp, w, nth(1, sh), xcbFresh(idx))
 			return c2, func() any { if (jtlbl == nil) { return st2 }; return xcbMarkJtt(st2, rt, jtlbl) }(), ctl, tgt
 		} else {
@@ -2322,7 +2309,7 @@ func xcaStepJmp(c XaiCfgMap, st any, ins any, idx int64) any {
 			return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": indirect blr (unaudited control transfer, fail closed)")), st, 3, nil)
 		} else {
 			tlbl := xcbJttOf(st, nth(1, ins))
-			js := func() any { if ((tlbl == nil) || alHas(alGet(c, "store"), alCat("g:", tlbl))) { return nil }; return xcbJtblIdxsFor(c, tlbl) }()
+			js := func() any { if ((tlbl == nil) || alTruthy(alGet(c, "unkwr")) || alHas(alGet(c, "store"), alCat("g:", tlbl))) { return nil }; return xcbJtblIdxsFor(c, tlbl) }()
 			if (alEq(js, alSym("bad")) || (js == nil)) {
 				return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": indirect br without audited jump table (fail closed)")), st, 3, nil)
 			} else {

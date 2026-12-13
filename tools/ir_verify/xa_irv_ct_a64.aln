@@ -676,10 +676,7 @@
              (load-p (xav-str-starts-with-p s "ld")))
         (if load-p
           (let ((jtlbl (if (and (eq op 'ldr-rx) (fx= sc 8) (fx>= ix 0) (not (fx= rt 31)))
-                         (let ((tl (xcb-jtb-of st b))
-                               (bv (xcb-reg st b))
-                               (ixv (xcb-reg st ix)))
-                           (if (and (not (null tl)) (not (xct-s bv)) (not (xct-s ixv)) (xct-scalar-p ixv)) tl nil))
+                         (xcb-jtbl-load-lbl c st b ix)
                          nil)))
             (bind (c2 st2 ctl tgt) (xca-ld c st idx (xca-rt-key rt vec-p) b ix sc disp w (nth 1 sh) (xcb-fresh idx))
               (values c2 (if (null jtlbl) st2 (xcb-mark-jtt st2 rt jtlbl)) ctl tgt)))
@@ -1064,7 +1061,7 @@
           (values (xct-viol c (cat (xcb-where c idx) ": indirect blr (unaudited control transfer, fail closed)")) st 3 nil))
          (t
           (let* ((tlbl (xcb-jtt-of st (nth 1 ins)))
-                 (js (if (or (null tlbl) (has (get c "store") (cat "g:" tlbl))) nil (xcb-jtbl-idxs-for c tlbl))))
+                 (js (if (or (null tlbl) (get c "unkwr") (has (get c "store") (cat "g:" tlbl))) nil (xcb-jtbl-idxs-for c tlbl))))
             (if (or (eq js 'bad) (null js))
               (values (xct-viol c (cat (xcb-where c idx) ": indirect br without audited jump table (fail closed)")) st 3 nil)
               (values (xav-list-fold (lambda ((acc xai-cfg-map) (j i64)) -> xai-cfg-map (xcb-propagate acc j st)) c js) st 3 nil))))))

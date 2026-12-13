@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 246 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 250 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -232,6 +232,7 @@ func xctMk(s any, kz int64, ko int64, hz any, fx any, rs any, so any) any {
 		nil,
 		nil,
 		nil,
+		nil,
 	}
 }
 
@@ -298,6 +299,30 @@ func xctSm(v any) any {
 // Known signed lower bound of a non-negative fixnum scalar (Level B `xcb-sgn-refine`), or nil.
 func xctLb(v any) any {
 	return alAt(v, 11)
+}
+
+// Proven exclusive unsigned upper bound u > 0 (0 <=u v < u, Level B `xcb-uub-refine`), or nil.
+func xctUub(v any) any {
+	return alAt(v, 12)
+}
+
+// Effective exclusive unsigned upper bound u > 0 (0 <=u v < u) from slot 12 and known bits (hz + kz), or nil.
+func xctUubOf(v any) any {
+	u0 := xctUub(v)
+	kb := func() any { if alTruthy(xctHz(v)) { return alWrap(((xctKz(v) ^ 65535) + 1)) }; return nil }()
+	if (numberp(u0) && numberp(kb)) {
+		if (u0 < kb) {
+			return u0
+		} else {
+			return kb
+		}
+	} else if numberp(u0) {
+		return u0
+	} else if numberp(kb) {
+		return kb
+	} else {
+		return nil
+	}
 }
 
 // Copy v with length set ln.
@@ -487,13 +512,15 @@ func xctJoin(a any, b any) any {
 			rs2,
 			func() any { if alTruthy(soEq) { return soA }; return nil }(),
 		)
-		return alPut(alPut(xctWithLn(
+		ua := xctUubOf(a)
+		ub := xctUubOf(b)
+		return alPut(alPut(alPut(xctWithLn(
 			xctWithPo(
 				func() any { if (alTruthy(xctNn(a)) && alTruthy(xctNn(b))) { return xctWithNn(r) }; return r }(),
 				xctPoJoin(xctPo(a), xctPo(b)),
 			),
 			xctLnJoin(xctLn(a), xctLn(b)),
-		), 10, alAnd(xctSm(a), func() any { return xctSm(b) })), 11, func() any { if (numberp(xctLb(a)) && numberp(xctLb(b))) { return func() any { if (xctLb(a) < xctLb(b)) { return xctLb(a) }; return xctLb(b) }() }; return nil }())
+		), 10, alAnd(xctSm(a), func() any { return xctSm(b) })), 11, func() any { if (numberp(xctLb(a)) && numberp(xctLb(b))) { return func() any { if (xctLb(a) < xctLb(b)) { return xctLb(a) }; return xctLb(b) }() }; return nil }()), 12, func() any { if (numberp(ua) && numberp(ub)) { return func() any { if (ua > ub) { return ua }; return ub }() }; return nil }())
 	}
 }
 
@@ -585,7 +612,7 @@ func xctSer(v any) string {
 	if (v == nil) {
 		return "_"
 	} else {
-		return alCat(func() any { if alTruthy(xctS(v)) { return "S" }; return "P" }(), alStr(xctKz(v)), "/", alStr(xctKo(v)), func() any { if alTruthy(xctHz(v)) { return "h" }; return "" }(), func() any { if alTruthy(xctFx(v)) { return "f" }; return "" }(), xctRsSer(xctRs(v)), func() any { if (xctSo(v) == nil) { return "" }; return alCat("@", alStr(xctSo(v))) }(), func() any { if alTruthy(xctNn(v)) { return "n" }; return "" }(), func() any { if (xctPo(v) == nil) { return "" }; return alCat("p", alStr(xctPo(v))) }(), func() any { if (xctLn(v) == nil) { return "" }; return alCat("l", alStr(mapKeys(xctLn(v)))) }(), func() any { if alTruthy(xctSm(v)) { return "q" }; return "" }(), func() any { if (xctLb(v) == nil) { return "" }; return alCat("b", alStr(xctLb(v))) }())
+		return alCat(func() any { if alTruthy(xctS(v)) { return "S" }; return "P" }(), alStr(xctKz(v)), "/", alStr(xctKo(v)), func() any { if alTruthy(xctHz(v)) { return "h" }; return "" }(), func() any { if alTruthy(xctFx(v)) { return "f" }; return "" }(), xctRsSer(xctRs(v)), func() any { if (xctSo(v) == nil) { return "" }; return alCat("@", alStr(xctSo(v))) }(), func() any { if alTruthy(xctNn(v)) { return "n" }; return "" }(), func() any { if (xctPo(v) == nil) { return "" }; return alCat("p", alStr(xctPo(v))) }(), func() any { if (xctLn(v) == nil) { return "" }; return alCat("l", alStr(mapKeys(xctLn(v)))) }(), func() any { if alTruthy(xctSm(v)) { return "q" }; return "" }(), func() any { if (xctLb(v) == nil) { return "" }; return alCat("b", alStr(xctLb(v))) }(), func() any { if (xctUub(v) == nil) { return "" }; return alCat("u", alStr(xctUub(v))) }())
 	}
 }
 
@@ -1203,6 +1230,25 @@ func xctRgReadLoop(c XaiCfgMap, ids XaiStrList, objrel any, s any, fx any) (any,
 // region tracks it (an inline-allocated string or vector keeps its public length there), else the region-wide bits.
 func xctRgReadMeta(c XaiCfgMap, ids XaiStrList) any {
 	return xctRgReadWord(c, ids, 8, 8)
+}
+
+// Read the header word (object offset 0) through regions ids: (values s fx).
+func xctRgReadHdr(c XaiCfgMap, ids XaiStrList) any {
+	return xctRgReadWord(c, ids, 0, 8)
+}
+
+// True when any metadata word (header at 0, length at 8, and for sbufs capacity at 16) of regions ids is secret.
+func xctRgMetaSecP(c XaiCfgMap, ids XaiStrList, sbufP bool) bool {
+	hs, _ := xctRgReadHdr(c, ids)
+	ms, _ := xctRgReadMeta(c, ids)
+	if (alTruthy(hs) || alTruthy(ms)) {
+		return true
+	} else if alTruthy(sbufP) {
+		cs, _ := xctRgReadWord(c, ids, 16, 8)
+		return cs
+	} else {
+		return nil
+	}
 }
 
 // Taint and range flag of a w-byte read at objrel through regions ids: (values s fx), per region from its exact field
@@ -1870,7 +1916,9 @@ func xctBaseI64vecP(c XaiCfgMap, v any) bool {
 
 // Apply the CT summary of a reading helper class (len, at, bytes) to args. The O(1) len/at summaries apply only
 // when every base region is proven str, i64vec or sbuf; otherwise polymorphic helpers may walk a list or dispatch
-// on object headers, so any reachable secret fails closed.
+// on object headers, so any reachable secret fails closed. Runtime readers branch on header/length words (and
+// compute negative-index addresses from length), so bytes/at require public header and length metadata, and len
+// helpers that dispatch on the header word require a public header word.
 func xctRtRead(c XaiCfgMap, kind string, name string, args []any, where string) (any, any) {
 	v := xctArg(args, 0)
 	i := xctArg(args, 1)
@@ -1889,16 +1937,51 @@ func xctRtRead(c XaiCfgMap, kind string, name string, args []any, where string) 
 	} else {
 		s, fx := func() any { if alEqual(kind, "len") { return xctRgReadMeta(c2, ids) }; return xctRgReadLoop(c2, ids, nil, nil, true) }()
 		if alEqual(kind, "len") {
-			return c2, xctWithNn(xctMk(s, 7, 0, nil, nil, nil, nil))
+			hdrDisp := ((!(alEqual(name, "rt_b_string_length"))) &&
+				(!((alEqual(name, "rt_b_len") || alEqual(name, "rt_b_length")) && (xctLow3(v) == 2))))
+			hs, _ := func() any { if alTruthy(hdrDisp) { return xctRgReadHdr(c2, ids) }; return alValues(nil, true) }()
+			c3 := func() any {
+				if alTruthy(hs) {
+					return xctViol(
+						c2,
+						alCat(where, ": secret container header passed to ", name, " (header-dependent dispatch)"),
+					)
+				} else {
+					return c2
+				}
+			}()
+			return c3, xctWithNn(xctMk(s, 7, 0, nil, nil, nil, nil))
 		} else if alEqual(kind, "bytes") {
-			return c2, xctFixnumAv(s)
-		} else if (alTruthy(s) && (!alTruthy(fx))) {
-			return xctViol(
-				c2,
-				alCat(where, ": ", name, " on secret content of unproven fixnum range (secret-dependent boxing)"),
-			), xctTop()
+			c3 := func() any {
+				if alTruthy(xctRgMetaSecP(c2, ids, nil)) {
+					return xctViol(
+						c2,
+						alCat(where, ": secret container length or metadata passed to ", name, " (length-dependent bounds check or negative-index address)"),
+					)
+				} else {
+					return c2
+				}
+			}()
+			return c3, xctFixnumAv(s)
 		} else {
-			return c2, func() any { if alTruthy(fx) { return xctFixnumAv(s) }; return xctMk(s, 0, 0, nil, nil, xctUnkRs(), nil) }()
+			c3 := func() any {
+				if alTruthy(xctRgMetaSecP(c2, ids, nil)) {
+					return xctViol(
+						c2,
+						alCat(where, ": secret container length or metadata passed to ", name, " (header dispatch, length-dependent bounds check or negative-index address)"),
+					)
+				} else {
+					return c2
+				}
+			}()
+			if (alTruthy(s) && (!alTruthy(fx))) {
+				return xctViol(
+					c3,
+					alCat(where, ": ", name, " on secret content of unproven fixnum range (secret-dependent boxing)"),
+				), xctTop()
+			} else {
+				return c3, func() any { if alTruthy(fx) { return xctFixnumAv(s) }; return xctMk(s, 0, 0, nil, nil, xctUnkRs(), nil) }()
+			}
 		}
 	}
 }
@@ -1965,8 +2048,7 @@ func xctRtWrite(c XaiCfgMap, kind string, name string, args []any, site string, 
 			return alValues(xctRgWriteLoop(c2, ids, nil, xctStoreTaint(c2, a2), nil), a0)
 		} else {
 			c2 := xctNeedFixnum(c1, a2, name, where)
-			ms, _ := xctRgReadMeta(c2, ids)
-			c3 := func() any { if alTruthy(ms) { return xctViol(c2, alCat(where, ": secret vector length passed to ", name)) }; return c2 }()
+			c3 := func() any { if alTruthy(xctRgMetaSecP(c2, ids, nil)) { return xctViol(c2, alCat(where, ": secret vector length or metadata passed to ", name)) }; return c2 }()
 			return alValues(xctRgWriteLoop(c3, ids, 16, xctStoreTaint(c3, a2), xctFixnumP(a2)), a0)
 		}
 	} else if alEqual(kind, "vntt") {
@@ -2068,7 +2150,9 @@ func xctRtWrite(c XaiCfgMap, kind string, name string, args []any, site string, 
 			name,
 			where,
 		)
-		return alValues(xctRgWriteLoop(c1, xctBaseIds(a0), 24, xctS(a1), nil), a0)
+		ids := xctBaseIds(a0)
+		c2 := func() any { if alTruthy(xctRgMetaSecP(c1, ids, true)) { return xctViol(c1, alCat(where, ": secret buffer metadata or length passed to ", name)) }; return c1 }()
+		return alValues(xctRgWriteLoop(c2, ids, 24, xctS(a1), nil), a0)
 	} else {
 		return xctRtSbstr(c, name, a0, site, where)
 	}
@@ -2084,8 +2168,8 @@ func xctRtSbstr(c XaiCfgMap, name string, a0 any, site string, where string) (an
 	c1 := xctNeedPub(c, a0, alCat("buffer pointer passed to ", name), where)
 	ids := xctBaseIds(a0)
 	fb := alEqual(name, "rt_fbip_strbuf_to_str")
-	ms, _ := xctRgReadMeta(c1, ids)
 	cs, _ := xctRgReadLoop(c1, ids, 24, nil, true)
+	ms := xctRgMetaSecP(c1, ids, true)
 	c2 := func() any { if alTruthy(ms) { return xctViol(c1, alCat(where, ": secret buffer length passed to ", name, " (length-dependent copy)")) }; return c1 }()
 	c3 := func() any { if alTruthy(fb) { return xctRgWriteLoop(xctRgWriteLoop(c2, ids, 8, ms, true), ids, 24, cs, nil) }; return c2 }()
 	sv := xctPtrAv(site, "str")
@@ -2127,8 +2211,8 @@ func xctRtStrcopy(c XaiCfgMap, name string, args []any, site string, where strin
 		srcs,
 	)
 	ln := func() any { if alTruthy(catP) { return xctLnSums(xctLn(xctArg(args, 0)), xctLn(xctArg(args, 1))) }; return xctSubLens(xctLn(xctArg(args, 0)), xctArg(args, 1), xctArg(args, 2)) }()
-	ms, _ := xctRgReadMeta(c2, ids)
 	cs, _ := xctRgReadLoop(c2, ids, 16, nil, true)
+	ms := xctRgMetaSecP(c2, ids, nil)
 	rs := xavListFold(
 		func(acc any, v any) any {
 			return xctRsUnion(acc, xctMemRs(v))
@@ -2138,7 +2222,7 @@ func xctRtStrcopy(c XaiCfgMap, name string, args []any, site string, where strin
 	)
 	c3 := func() any { if alTruthy(ms) { return xctViol(c2, alCat(where, ": secret string length passed to ", name)) }; return c2 }()
 	c4 := func() any {
-		if (alTruthy(cs) && (!alTruthy(catP)) && ((ln == nil) || alHas(ln, 1))) {
+		if (alTruthy(cs) && (!alTruthy(catP)) && ((ln == nil) || (alLen(ln) == 0) || alHas(ln, 1))) {
 			return xctViol(
 				c3,
 				alCat(where, ": secret string passed to ", name, " with a possible 1-byte result", " (interned by a secret-indexed rt_d_byte_strs lookup)"),

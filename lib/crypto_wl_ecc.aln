@@ -182,8 +182,20 @@
   (def- wl-vm-j2p () -> (list int)
     (list (w1 'mul 0 0 8) (w1 'sqr 36 8 1) (w1 'mul 8 36 8)))
 
-  ;; Assemble all P-256 wireless VM programs: qchk, vmulx (ECDH) + vmuly (full mul), padd, sswu1/2/3, red48.
-  ;; Data blocks: consts = (R, R^2, b*R, 1) at slot 0..3; sswuc = (-3*R, -10*R, 2^192*R) at slot 4..6.
+  ;; Wipe P-256 VM scratch, Q-table, constants, scalar sign (208), and scalar limbs (219..223) via zero block 7.
+  (def- wl-vm-wipe () -> (list int)
+    (list (vm/ecc-w 1 'ldc 0 7 0 16 0) (vm/ecc-w 1 'ldc 64 7 0 16 0)
+          (vm/ecc-w 1 'ldc 128 7 0 16 0) (vm/ecc-w 1 'ldc 192 7 0 4 0)
+          (vm/ecc-w 1 'ldc 205 7 0 1 0) (vm/ecc-w 1 'ldc 219 7 0 1 0) (vm/ecc-w 1 'ldc 220 7 0 1 0)))
+
+  ;; Wipe P-256 SSWU scratch lanes 0..193 and 219..223 while preserving unpacked 52-bit lanes 194..218.
+  (def- wl-vm-wipe-sswu () -> (list int)
+    (list (vm/ecc-w 1 'ldc 0 7 0 16 0) (vm/ecc-w 1 'ldc 64 7 0 16 0)
+          (vm/ecc-w 1 'ldc 128 7 0 16 0) (vm/ecc-w 1 'ldc 190 7 0 1 0)
+          (vm/ecc-w 1 'ldc 219 7 0 1 0) (vm/ecc-w 1 'ldc 220 7 0 1 0)))
+
+  ;; Assemble all P-256 wireless VM programs: qchk, vmulx (ECDH) + vmuly (full mul) + vwipe, padd, sswu1/2, red48.
+  ;; Data blocks: consts = (R, R^2, b*R, 1) at slot 0..3; sswuc = (-3*R, -10*R, 2^192*R) at 4..6; zeros at 7..22.
   (def- wl-p256-vm-progs () -> (list (pair sym (list int)))
     (list
       (cons 'qchk (list (vm/ecc-w 1 'ldc 84 0 0 4 0) (w1 'pack 100 209 0) (w1 'pack 104 214 0)
@@ -201,6 +213,7 @@
           (list (w1 'mul 36 0 40) (w1 'mul 36 36 96) (w1 'unpack 209 36 0))))
       (cons 'vmuly
         (list (w1 'cneg 4 4 208) (w1 'mul 36 4 40) (w1 'mul 36 36 96) (w1 'unpack 214 36 0)))
+      (cons 'vwipe (wl-vm-wipe))
       (cons 'padd
         (append
           (list (vm/ecc-w 1 'ldc 84 0 0 4 0)
@@ -211,21 +224,25 @@
           (wl-vm-inv 8 40)
           (list (w1 'mul 36 0 40) (w1 'mul 36 36 96) (w1 'unpack 209 36 0)
                 (w1 'mul 36 4 40) (w1 'mul 36 36 96) (w1 'unpack 214 36 0))))
-      ;; SSWU stage 1: load consts (84..99) + sswuc (100..107: a=-3R, z=-10R), compute tv1(112), tv2(116),
-      ;; tv3(120), ntv2(124), and unpack tv2 to 209..213 for zero check.
+      ;; SSWU stage 1: compute tv1(112), tv2(116), tv3(120), ntv2(124), unpack all four to 52-bit lanes 194..213, wipe scratch.
       (cons 'sswu1
-        (list (vm/ecc-w 1 'ldc 84 0 0 4 0) (vm/ecc-w 1 'ldc 100 4 0 2 0)
-              (w1 'pack 108 209 0) (w1 'mul 108 108 88)
-              (w1 'sqr 36 108 1) (w1 'mul 112 104 36)
-              (w1 'sqr 36 112 1) (w1 'add 116 36 112)
-              (w1 'add 36 116 84) (w1 'mul 120 92 36)
-              (w1 'sub 124 128 116)
-              (w1 'unpack 209 116 0)))
-      ;; SSWU stage 2: select den0(132) from ntv2(124) / z(104) via lane 219, compute x1(136), gx1(140),
-      ;; x2(144), gx2(148), y1(152), y2(156), and unpack (y1^2 - gx1) to 209..213.
+        (append
+          (list (vm/ecc-w 1 'ldc 84 0 0 4 0) (vm/ecc-w 1 'ldc 100 4 0 2 0)
+                (w1 'pack 108 209 0) (w1 'mul 108 108 88)
+                (w1 'sqr 36 108 1) (w1 'mul 112 104 36)
+                (w1 'sqr 36 112 1) (w1 'add 116 36 112)
+                (w1 'add 36 116 84) (w1 'mul 120 92 36)
+                (w1 'sub 124 128 116)
+                (w1 'unpack 194 112 0) (w1 'unpack 199 120 0)
+                (w1 'unpack 204 124 0) (w1 'unpack 209 116 0))
+          (wl-vm-wipe-sswu)))
+      ;; SSWU stage 2: repack tv1/tv3/ntv2, select den0 via lane 219, compute x1/y1/x2/y2 + (y1^2-gx1), unpack standard
+      ;; limbs to 194..218, and wipe scratch so the caller finishes selection on 52-bit-sanitized lanes.
       (cons 'sswu2
         (append
-          (list (w1 'copy 132 124 0) (w1 'cmov 132 104 219)
+          (list (vm/ecc-w 1 'ldc 84 0 0 4 0) (vm/ecc-w 1 'ldc 100 4 0 2 0)
+                (w1 'pack 112 194 0) (w1 'pack 120 199 0) (w1 'pack 124 204 0)
+                (w1 'copy 132 124 0) (w1 'cmov 132 104 219)
                 (w1 'mul 160 100 132))
           (wl-vm-inv 160 164)
           (list (w1 'mul 136 120 164)
@@ -236,36 +253,39 @@
                 (w1 'add 36 36 40) (w1 'add 148 36 92))
           (wl-vm-sqrt 140 152)
           (wl-vm-sqrt 148 156)
-          (list (w1 'sqr 36 152 1) (w1 'sub 36 36 140) (w1 'unpack 209 36 0))))
-      ;; SSWU stage 3: select (xm, ym) from (x2, y2) / (x1, y1) via lane 219, convert from Montgomery, unpack to 209..218.
-      (cons 'sswu3
-        (list (w1 'copy 0 144 0) (w1 'cmov 0 136 219)
-              (w1 'copy 4 156 0) (w1 'cmov 4 152 219)
-              (w1 'mul 36 0 96) (w1 'unpack 209 36 0)
-              (w1 'mul 40 4 96) (w1 'unpack 214 40 0)))
-      ;; Reduce 48-byte big-endian (hi24 at 209..213, lo24 at 214..218) mod P via hi * 2^192 + lo in Montgomery form.
+          (list (w1 'sqr 36 152 1) (w1 'sub 36 36 140) (w1 'unpack 209 36 0)
+                (w1 'mul 36 136 96) (w1 'unpack 194 36 0)
+                (w1 'mul 36 152 96) (w1 'unpack 199 36 0)
+                (w1 'mul 36 144 96) (w1 'unpack 204 36 0)
+                (w1 'mul 36 156 96) (w1 'unpack 214 36 0))
+          (wl-vm-wipe-sswu)))
+      ;; Reduce 48-byte big-endian (hi24 at 209..213, lo24 at 214..218) mod P via hi * 2^192 + lo, then wipe scratch.
       (cons 'red48
-        (list (vm/ecc-w 1 'ldc 84 0 0 4 0) (vm/ecc-w 1 'ldc 100 6 0 1 0)
-              (w1 'pack 36 209 0) (w1 'pack 40 214 0)
-              (w1 'mul 36 36 88) (w1 'mul 40 40 88)
-              (w1 'mul 36 36 100) (w1 'add 36 36 40)
-              (w1 'mul 36 36 96) (w1 'unpack 209 36 0)))))
+        (append
+          (list (vm/ecc-w 1 'ldc 84 0 0 4 0) (vm/ecc-w 1 'ldc 100 6 0 1 0)
+                (w1 'pack 36 209 0) (w1 'pack 40 214 0)
+                (w1 'mul 36 36 88) (w1 'mul 40 40 88)
+                (w1 'mul 36 36 100) (w1 'add 36 36 40)
+                (w1 'mul 36 36 96) (w1 'unpack 209 36 0))
+          (wl-vm-wipe)))))
 
-  ;; Compile-time assembled P-256 wireless VM bytecode and Montgomery constants.
+  ;; Compile-time assembled P-256 wireless VM bytecode, Montgomery constants, and 16-slot zero wipe block.
   (defmacro wl-p256-vm-code ()
     (let* ((p 115792089210356248762697446949407573530086143415290314195533631308867097853951)
            (b 41058363725152142129326129780047268409114441015993725554835256314039467401291)
            (r1 (mod 115792089237316195423570985008687907853269984665640564039457584007913129639936 p))
            (r2 (mod (* r1 r1) p))
            (sh192 (mod (* 6277101735386680763835789423207666416102355444464034512896 r1) p))
+           (zeros '(0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0))
            (blocks (list (cons 'consts (list r1 r2 (mod (* b r1) p) 1))
-                         (cons 'sswuc (list (mod (* (- p 3) r1) p) (mod (* (- p 10) r1) p) sh192)))))
+                         (cons 'sswuc (list (mod (* (- p 3) r1) p) (mod (* (- p 10) r1) p) sh192))
+                         (cons 'zeros zeros))))
       (vm/ecc-assemble (wl-p256-vm-progs) blocks)))
 
   ;; Static P-256 wireless VM program and constants string.
   (def- wl-p256-vm-code-str () -> str (wl-p256-vm-code))
 
-  ;; Run named P-256 wireless VM program on st with 52-bit output lane sanitization.
+  ;; Run named P-256 wireless VM program on st with 52-bit output lane sanitization (copying, for public inputs).
   (defmacro wl-vm-run-san (st name)
     `(i64-vec-ecc ,st (wl-p256-vm-code-str)
                   ,(vm/ecc-range (wl-p256-vm-progs) name 0)
@@ -277,11 +297,22 @@
                   ,(vm/ecc-range (wl-p256-vm-progs) name 0)
                   ,(vm/ecc-range (wl-p256-vm-progs) name 1)))
 
-  ;; Run vmulx + vmuly together in one sanitized VM call for full p256-point-mul.
+  ;; Sanitize an already-wiped P-256 VM state st into a fresh 52-bit-bounded i64-vec.
+  (defmacro wl-vm-san (st)
+    `(i64-vec-ecc ,st (wl-p256-vm-code-str) 0 4096))
+
+  ;; Run named P-256 VM program in place on st (wiping secrets in st), then sanitize into a fresh 52-bit vector.
+  (defmacro wl-vm-run-san-ip (st name)
+    `(let (((p256-st# !i64-vec) (wl-vm-run ,st ,name)))
+       (wl-vm-san p256-st#)))
+
+  ;; Run vmulx + vmuly + vwipe in place on st (wiping scalar/table/scratch), then sanitize into a fresh 52-bit vector.
   (defmacro wl-vm-run-vmul-xy (st)
-    `(i64-vec-ecc ,st (wl-p256-vm-code-str)
-                  ,(vm/ecc-range (wl-p256-vm-progs) 'vmulx 0)
-                  ,(+ 4096 (vm/ecc-range (wl-p256-vm-progs) 'vmuly 1))))
+    `(let (((p256-st# !i64-vec)
+            (i64-vec-ecc ,st (wl-p256-vm-code-str)
+                         ,(vm/ecc-range (wl-p256-vm-progs) 'vmulx 0)
+                         ,(vm/ecc-range (wl-p256-vm-progs) 'vwipe 1))))
+       (wl-vm-san p256-st#)))
 
   ;; Compute N - k for a canonical 5-limb P-256 scalar 1 <= k < N (branch-free).
   (def- p256-sn-neg ((a0 i64) (a1 i64) (a2 i64) (a3 i64) (a4 i64)) -> (values i64 i64 i64 i64 i64)
@@ -316,11 +347,15 @@
                    (ct-sel em a3 n3) (ct-sel em a4 n4))))))
 
   ;; Run constant-time variable-base P-256 scalar multiplication returning 32-byte big-endian X (ECDH core).
+  ;; Wipes scalar, Q-table, and scratch lanes in place before sanitizing output lanes.
   (def- p256-vm-mul-x ((st !i64-vec) (scalar32 str)) -> str
-    (let ((out (wl-vm-run-san (p256-vm-load-scalar st scalar32) vmulx)))
+    (let* (((st !i64-vec) (wl-vm-run (p256-vm-load-scalar st scalar32) vmulx))
+           ((st !i64-vec) (wl-vm-run st vwipe))
+           (out (wl-vm-san st)))
       (p256-limbs-be32 (at out 209) (at out 210) (at out 211) (at out 212) (at out 213))))
 
   ;; Run constant-time variable-base P-256 scalar multiplication returning 65-byte uncompressed SEC1 (point-mul core).
+  ;; Wipes scalar, Q-table, and scratch lanes in place before sanitizing output lanes.
   (def- p256-vm-mul-xy ((st !i64-vec) (scalar32 str)) -> str
     (p256-vm-sec1 (wl-vm-run-vmul-xy (p256-vm-load-scalar st scalar32))))
 
@@ -380,18 +415,28 @@
               (ct-sel zm (fxand r3 m) 0) (ct-sel zm r4 0))))
 
   ;; Constant-time RFC 9380 Section 6.6.2 Simplified SWU map on P-256 (Z = -10) executed on the `i64-vec-ecc` VM.
+  ;; Every lane read in Alien code comes from a 52-bit-sanitized VM result (zero tag/overflow branches on secrets).
   (def- p256-sswu-limbs ((ur0 i64) (ur1 i64) (ur2 i64) (ur3 i64) (ur4 i64)) -> str
     (let* (((st !i64-vec) (vm-put5 (i64-vec-make 224 0) 209 ur0 ur1 ur2 ur3 ur4))
-           ((st !i64-vec) (wl-vm-run st sswu1))
-           (zbit (fxand (p256-zero-mask (at st 209) (at st 210) (at st 211) (at st 212) (at st 213)) 1))
-           ((st !i64-vec) (wl-vm-run (put st 219 zbit) sswu2))
-           (sqbit (fxand (p256-zero-mask (at st 209) (at st 210) (at st 211) (at st 212) (at st 213)) 1))
-           (out (wl-vm-run-san (put st 219 sqbit) sswu3))
-           (y0 (at out 214)) (y1 (at out 215)) (y2 (at out 216)) (y3 (at out 217)) (y4 (at out 218))
+           (out1 (wl-vm-run-san-ip st sswu1))
+           (zbit (fxand (p256-zero-mask (at out1 209) (at out1 210) (at out1 211) (at out1 212) (at out1 213)) 1))
+           ((st2 !i64-vec)
+            (vm-put5 (vm-put5 (vm-put5 (put (i64-vec-make 224 0) 219 zbit)
+                                       194 (at out1 194) (at out1 195) (at out1 196) (at out1 197) (at out1 198))
+                              199 (at out1 199) (at out1 200) (at out1 201) (at out1 202) (at out1 203))
+                     204 (at out1 204) (at out1 205) (at out1 206) (at out1 207) (at out1 208)))
+           (out2 (wl-vm-run-san-ip st2 sswu2))
+           (sq (p256-zero-mask (at out2 209) (at out2 210) (at out2 211) (at out2 212) (at out2 213)))
+           (x0 (ct-sel sq (at out2 204) (at out2 194))) (x1 (ct-sel sq (at out2 205) (at out2 195)))
+           (x2 (ct-sel sq (at out2 206) (at out2 196))) (x3 (ct-sel sq (at out2 207) (at out2 197)))
+           (x4 (ct-sel sq (at out2 208) (at out2 198)))
+           (y0 (ct-sel sq (at out2 214) (at out2 199))) (y1 (ct-sel sq (at out2 215) (at out2 200)))
+           (y2 (ct-sel sq (at out2 216) (at out2 201))) (y3 (ct-sel sq (at out2 217) (at out2 202)))
+           (y4 (ct-sel sq (at out2 218) (at out2 203)))
            (flip (fx- 0 (fxxor (fxand ur0 1) (fxand y0 1)))))
       (bind ((n0 i64) (n1 i64) (n2 i64) (n3 i64) (n4 i64)) (p256-std-neg y0 y1 y2 y3 y4)
         (let* (((sb !strbuf) (strbuf-push-byte! (strbuf-new 65) 4))
-               ((sb !strbuf) (p256-push-be32! sb (at out 209) (at out 210) (at out 211) (at out 212) (at out 213))))
+               ((sb !strbuf) (p256-push-be32! sb x0 x1 x2 x3 x4)))
           (strbuf-to-str (p256-push-be32! sb (ct-sel flip y0 n0) (ct-sel flip y1 n1) (ct-sel flip y2 n2)
                                           (ct-sel flip y3 n3) (ct-sel flip y4 n4)))))))
 
@@ -404,15 +449,25 @@
           (res/Err "crypto_wl_ecc: P-256 SSWU input >= p")
           (res/Ok (p256-sswu-limbs u0 u1 u2 u3 u4))))))
 
-  ;; Reduce 48 big-endian bytes modulo p256 into a 32-byte canonical field element on the VM (zero BigInt).
+  ;; Decode 24 big-endian bytes s[off..off+24) directly into five raw radix-2^52 limbs (limb 4 is 0).
+  (def- p256-be24-limbs ((s str) (off i64)) -> (values i64 i64 i64 i64 i64)
+    (let* ((w2 (bytes-u32be-at s off)) (w3 (bytes-u32be-at s (fx+ off 4)))
+           (w4 (bytes-u32be-at s (fx+ off 8))) (w5 (bytes-u32be-at s (fx+ off 12)))
+           (w6 (bytes-u32be-at s (fx+ off 16))) (w7 (bytes-u32be-at s (fx+ off 20)))
+           (m 4503599627370495))
+      (values (fxand (fxor w7 (fxshl (fxand w6 1048575) 32)) m)
+              (fxand (fxor (fxshr w6 20) (fxor (fxshl w5 12) (fxshl (fxand w4 255) 44))) m)
+              (fxand (fxor (fxshr w4 8) (fxshl (fxand w3 268435455) 24)) m)
+              (fxand (fxor (fxshr w3 28) (fxshl w2 4)) m)
+              0)))
+
+  ;; Reduce 48 big-endian bytes modulo p256 into a 32-byte canonical field element on the VM (zero BigInt, zero sub).
   (def- p256-reduce-be48 ((b48 str)) -> str
-    (let ((hi32 (cat (zero-bytes 8) (sub b48 0 24)))
-          (lo32 (cat (zero-bytes 8) (sub b48 24 48))))
-      (bind ((h0 i64) (h1 i64) (h2 i64) (h3 i64) (h4 i64)) (p256-be32-limbs hi32 0)
-        (bind ((l0 i64) (l1 i64) (l2 i64) (l3 i64) (l4 i64)) (p256-be32-limbs lo32 0)
-          (let* (((st !i64-vec) (vm-put5 (vm-put5 (i64-vec-make 224 0) 209 h0 h1 h2 h3 h4) 214 l0 l1 l2 l3 l4))
-                 (out (wl-vm-run-san st red48)))
-            (p256-limbs-be32 (at out 209) (at out 210) (at out 211) (at out 212) (at out 213)))))))
+    (bind ((h0 i64) (h1 i64) (h2 i64) (h3 i64) (h4 i64)) (p256-be24-limbs b48 0)
+      (bind ((l0 i64) (l1 i64) (l2 i64) (l3 i64) (l4 i64)) (p256-be24-limbs b48 24)
+        (let* (((st !i64-vec) (vm-put5 (vm-put5 (i64-vec-make 224 0) 209 h0 h1 h2 h3 h4) 214 l0 l1 l2 l3 l4))
+               (out (wl-vm-run-san-ip st red48)))
+          (p256-limbs-be32 (at out 209) (at out 210) (at out 211) (at out 212) (at out 213))))))
 
   ;; Derive the IEEE 802.11-2020 Section 12.4.4.2.2 Group 19 (P-256) SAE-H2E Password Element PT.
   (def sae-h2e-derive-pt-p256 ((password str) (ssid str) (identifier str)) -> (res/Result str str)

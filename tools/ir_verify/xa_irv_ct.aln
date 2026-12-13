@@ -41,6 +41,24 @@
   (and (stringp lbl)
        (xav-list-any-p (lambda (jt) -> bool (and (pairp jt) (equal (car jt) lbl))) (get c "jtbls"))))
 
+;; Number of target slots in the function's jump table tlbl (0 when absent or empty).
+(def xcb-jtbl-span ((c xai-cfg-map) (tlbl str)) -> i64
+  (xav-list-fold (lambda ((acc i64) jt) -> i64
+                   (if (and (pairp jt) (equal (car jt) tlbl)) (fx+ acc (xav-list-len (cdr jt))) acc))
+                 0 (get c "jtbls")))
+
+;; Jump-table label when [b + ix*8] loads an audited in-range (0 <=u ix < span) entry from a public jtb base, else nil.
+(def xcb-jtbl-load-lbl ((c xai-cfg-map) st (b i64) (ix i64))
+  (let* ((tl (xcb-jtb-of st b))
+         (span (if (null tl) 0 (xcb-jtbl-span c tl)))
+         (bv (xcb-reg st b))
+         (ixv (xcb-reg st ix))
+         (uub (xct-uub-of ixv)))
+    (if (and (not (null tl)) (fx> span 0)
+             (not (xct-s bv)) (not (xct-s ixv)) (xct-scalar-p ixv)
+             (not (null uub)) (fx<= uub span))
+      tl nil)))
+
 ;; Record in block-local loc that register r's current VN holds the base address of jump table lbl.
 (def xcb-mark-jtb (st (r i64) (lbl str))
   (let ((vn (xcb-vn st r)))
@@ -1109,15 +1127,12 @@
   (xcb-ld-gpr-sc c st idx dst b ix 1 disp w signed-p))
 
 ;; Scaled GPR load helper: writes the loaded value from [b + ix*sc + disp] into GPR dst (0..15).
-;; Marks jump-table target provenance when loading an 8-byte entry with disp 0 from an audited xjtbl base.
+;; Marks jump-table target provenance when loading an 8-byte in-range entry with disp 0 from an audited xjtbl base.
 (def xcb-ld-gpr-sc ((c xai-cfg-map) st (idx i64) dst b ix (sc i64) disp (w i64) (signed-p bool))
   (if (not (xav-reg-ok-p dst))
     (values (xct-viol c (cat (xcb-where c idx) ": invalid destination GPR register in load (fail closed)")) st 3 nil)
     (let ((jtlbl (if (and (fx= sc 8) (fx= w 8) (not signed-p) (fx>= ix 0) (equal disp 0) (xav-reg-ok-p b) (xav-reg-ok-p ix))
-                   (let ((tl (xcb-jtb-of st b))
-                         (bv (xcb-reg st b))
-                         (ixv (xcb-reg st ix)))
-                     (if (and (not (null tl)) (not (xct-s bv)) (not (xct-s ixv)) (xct-scalar-p ixv)) tl nil))
+                   (xcb-jtbl-load-lbl c st b ix)
                    nil)))
       (bind (c2 av) (xcb-load-sc c st b ix sc disp w signed-p idx)
         (let ((st1 (xcb-set-vn st dst av (xcb-fresh idx))))
@@ -1785,16 +1800,41 @@
                  c)))
       (xcb-jcc-out c c1 (xcb-edge-states st (xcb-sp st) cc fl) ins idx dec tgt local))))
 
-;; (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity facts on the
-;; edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) on the edge where x < K or x <= K holds.
+;; Tighten exclusive unsigned upper bound (slot 12) on registers/slots holding the compared VN when an unsigned
+;; compare edge proves 0 <=u x < u (u <= 65536).
+(def xcb-uub-refine (st sp fl (cc str) (taken-p bool))
+  (let* ((x (at fl 2))
+         (k (xcb-flags-k fl))
+         (u (cond
+              ((or (at fl 0) (not (pairp x)) (null k)) nil)
+              ((and (not taken-p) (equal cc "ae")) k)
+              ((and (not taken-p) (equal cc "a")) (fx+ k 1))
+              ((and taken-p (equal cc "b")) k)
+              ((and taken-p (equal cc "be")) (fx+ k 1))
+              (t nil))))
+    (if (or (null u) (fx<= u 0))
+      st
+      (xcb-vn-map st sp (car x)
+                  (lambda (v)
+                    (if (and (not (xct-s v)) (xct-scalar-p v))
+                      (let ((old (xct-uub v)))
+                        (put (xct-with-nn v) 12 (if (and (numberp old) (fx< old u)) old u)))
+                      v))))))
+
+;; (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity and upper-bound
+;; facts on the edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) where x < K or x <= K holds.
 (def xcb-edge-states (st sp (cc str) fl)
   (let ((sg (and (not (at fl 0)) (pairp (at fl 2)) (equal (cdr (at fl 2)) "sgn"))))
-    (cons (xcb-ub-refine (xcb-fall-facts (if (and sg (equal cc "s")) (xcb-sgn-refine st sp (car (at fl 2))) st)
-                                         sp (or (equal cc "ae") (equal cc "a")) fl)
-                         sp fl (or (equal cc "ge") (equal cc "g")))
-          (xcb-ub-refine (xcb-fall-facts (if (and sg (equal cc "ns")) (xcb-sgn-refine st sp (car (at fl 2))) st)
-                                         sp (or (equal cc "b") (equal cc "be")) fl)
-                         sp fl (or (equal cc "l") (equal cc "le"))))))
+    (cons (xcb-uub-refine
+            (xcb-ub-refine (xcb-fall-facts (if (and sg (equal cc "s")) (xcb-sgn-refine st sp (car (at fl 2))) st)
+                                           sp (or (equal cc "ae") (equal cc "a")) fl)
+                           sp fl (or (equal cc "ge") (equal cc "g")))
+            sp fl cc nil)
+          (xcb-uub-refine
+            (xcb-ub-refine (xcb-fall-facts (if (and sg (equal cc "ns")) (xcb-sgn-refine st sp (car (at fl 2))) st)
+                                           sp (or (equal cc "b") (equal cc "be")) fl)
+                           sp fl (or (equal cc "l") (equal cc "le")))
+            sp fl cc t))))
 
 ;; Compare right-operand bound recorded in the flags: 2 for a public non-negative fixnum scalar, t for a public
 ;; non-negative scalar, else nil.
@@ -1884,7 +1924,7 @@
           (values (xct-viol c (cat (xcb-where c idx) ": indirect jmp on secret target register")) st 3 nil))
          (t
           (let* ((tlbl (xcb-jtt-of st (nth 1 ins)))
-                 (js (if (or (null tlbl) (has (get c "store") (cat "g:" tlbl))) nil (xcb-jtbl-idxs-for c tlbl))))
+                 (js (if (or (null tlbl) (get c "unkwr") (has (get c "store") (cat "g:" tlbl))) nil (xcb-jtbl-idxs-for c tlbl))))
             (if (or (eq js 'bad) (null js))
               (values (xct-viol c (cat (xcb-where c idx) ": indirect jmp without audited jump table (fail closed)")) st 3 nil)
               (values (xav-list-fold (lambda ((acc xai-cfg-map) (j i64)) -> xai-cfg-map (xcb-propagate acc j st)) c js) st 3 nil))))))

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 221 fns, 0 structs | 3 effectful]
+// [Alien pure view (go) | 224 fns, 0 structs | 3 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -261,6 +261,41 @@ func xcbFnHasJtblP(c XaiCfgMap, lbl any) bool {
 			},
 			alGet(c, "jtbls"),
 		)))
+}
+
+// Number of target slots in the function's jump table tlbl (0 when absent or empty).
+func xcbJtblSpan(c XaiCfgMap, tlbl string) int64 {
+	return xavListFold(
+		func(acc int64, jt any) int64 {
+			if (pairp(jt) && alEqual(alHead(jt), tlbl)) {
+				return alWrap((acc + xavListLen(alTail(jt))))
+			} else {
+				return acc
+			}
+		},
+		0,
+		alGet(c, "jtbls"),
+	)
+}
+
+// Jump-table label when [b + ix*8] loads an audited in-range (0 <=u ix < span) entry from a public jtb base, else nil.
+func xcbJtblLoadLbl(c XaiCfgMap, st any, b int64, ix int64) any {
+	tl := xcbJtbOf(st, b)
+	span := func() any { if (tl == nil) { return 0 }; return xcbJtblSpan(c, tl) }()
+	bv := xcbReg(st, b)
+	ixv := xcbReg(st, ix)
+	uub := xctUubOf(ixv)
+	if ((!(tl == nil)) &&
+		(span > 0) &&
+		(!alTruthy(xctS(bv))) &&
+		(!alTruthy(xctS(ixv))) &&
+		alTruthy(xctScalarP(ixv)) &&
+		(!(uub == nil)) &&
+		(uub <= span)) {
+		return tl
+	} else {
+		return nil
+	}
 }
 
 // Record in block-local loc that register r's current VN holds the base address of jump table lbl.
@@ -2317,7 +2352,7 @@ func xcbLdGpr(c XaiCfgMap, st any, idx int64, dst any, b any, ix any, disp any, 
 }
 
 // Scaled GPR load helper: writes the loaded value from [b + ix*sc + disp] into GPR dst (0..15).
-// Marks jump-table target provenance when loading an 8-byte entry with disp 0 from an audited xjtbl base.
+// Marks jump-table target provenance when loading an 8-byte in-range entry with disp 0 from an audited xjtbl base.
 func xcbLdGprSc(c XaiCfgMap, st any, idx int64, dst any, b any, ix any, sc int64, disp any, w int64, signedP bool) (any, any, any, any) {
 	if (!alTruthy(xavRegOkP(dst))) {
 		return xctViol(c, alCat(xcbWhere(c, idx), ": invalid destination GPR register in load (fail closed)")), st, 3, nil
@@ -2330,14 +2365,7 @@ func xcbLdGprSc(c XaiCfgMap, st any, idx int64, dst any, b any, ix any, sc int64
 				alEqual(disp, 0) &&
 				alTruthy(xavRegOkP(b)) &&
 				alTruthy(xavRegOkP(ix))) {
-				tl := xcbJtbOf(st, b)
-				bv := xcbReg(st, b)
-				ixv := xcbReg(st, ix)
-				if ((!(tl == nil)) && (!alTruthy(xctS(bv))) && (!alTruthy(xctS(ixv))) && alTruthy(xctScalarP(ixv))) {
-					return tl
-				} else {
-					return nil
-				}
+				return xcbJtblLoadLbl(c, st, b, ix)
 			} else {
 				return nil
 			}
@@ -3732,30 +3760,81 @@ func xcbStepJcc(c XaiCfgMap, st any, ins any, idx int64) (any, any, any, any) {
 	}
 }
 
-// (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity facts on the
-// edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) on the edge where x < K or x <= K holds.
+// Tighten exclusive unsigned upper bound (slot 12) on registers/slots holding the compared VN when an unsigned
+// compare edge proves 0 <=u x < u (u <= 65536).
+func xcbUubRefine(st any, sp any, fl any, cc string, takenP bool) any {
+	x := alAt(fl, 2)
+	k := xcbFlagsK(fl)
+	u := func() any {
+		if (alTruthy(alAt(fl, 0)) || (!pairp(x)) || (k == nil)) {
+			return nil
+		} else if ((!alTruthy(takenP)) && alEqual(cc, "ae")) {
+			return k
+		} else if ((!alTruthy(takenP)) && alEqual(cc, "a")) {
+			return alWrap((k + 1))
+		} else if (alTruthy(takenP) && alEqual(cc, "b")) {
+			return k
+		} else if (alTruthy(takenP) && alEqual(cc, "be")) {
+			return alWrap((k + 1))
+		} else {
+			return nil
+		}
+	}()
+	if ((u == nil) || (u <= 0)) {
+		return st
+	} else {
+		return xcbVnMap(
+			st,
+			sp,
+			alHead(x),
+			func(v any) any {
+				if ((!alTruthy(xctS(v))) && alTruthy(xctScalarP(v))) {
+					old := xctUub(v)
+					return alPut(xctWithNn(v), 12, func() any { if (numberp(old) && (old < u)) { return old }; return u }())
+				} else {
+					return v
+				}
+			},
+		)
+	}
+}
+
+// (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity and upper-bound
+// facts on the edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) where x < K or x <= K holds.
 func xcbEdgeStates(st any, sp any, cc string, fl any) any {
 	sg := ((!(alTruthy(alAt(fl, 0)))) && pairp(alAt(fl, 2)) && alEqual(alTail(alAt(fl, 2)), "sgn"))
-	return alCons(xcbUbRefine(
-		xcbFallFacts(
-			func() any { if (alTruthy(sg) && alEqual(cc, "s")) { return xcbSgnRefine(st, sp, alHead(alAt(fl, 2))) }; return st }(),
+	return alCons(xcbUubRefine(
+		xcbUbRefine(
+			xcbFallFacts(
+				func() any { if (alTruthy(sg) && alEqual(cc, "s")) { return xcbSgnRefine(st, sp, alHead(alAt(fl, 2))) }; return st }(),
+				sp,
+				(alEqual(cc, "ae") || alEqual(cc, "a")),
+				fl,
+			),
 			sp,
-			(alEqual(cc, "ae") || alEqual(cc, "a")),
 			fl,
+			(alEqual(cc, "ge") || alEqual(cc, "g")),
 		),
 		sp,
 		fl,
-		(alEqual(cc, "ge") || alEqual(cc, "g")),
-	), xcbUbRefine(
-		xcbFallFacts(
-			func() any { if (alTruthy(sg) && alEqual(cc, "ns")) { return xcbSgnRefine(st, sp, alHead(alAt(fl, 2))) }; return st }(),
+		cc,
+		nil,
+	), xcbUubRefine(
+		xcbUbRefine(
+			xcbFallFacts(
+				func() any { if (alTruthy(sg) && alEqual(cc, "ns")) { return xcbSgnRefine(st, sp, alHead(alAt(fl, 2))) }; return st }(),
+				sp,
+				(alEqual(cc, "b") || alEqual(cc, "be")),
+				fl,
+			),
 			sp,
-			(alEqual(cc, "b") || alEqual(cc, "be")),
 			fl,
+			(alEqual(cc, "l") || alEqual(cc, "le")),
 		),
 		sp,
 		fl,
-		(alEqual(cc, "l") || alEqual(cc, "le")),
+		cc,
+		true,
 	))
 }
 
@@ -3918,7 +3997,7 @@ func xcbStepJmp(c XaiCfgMap, st any, ins any, idx int64) any {
 			return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": indirect jmp on secret target register")), st, 3, nil)
 		} else {
 			tlbl := xcbJttOf(st, nth(1, ins))
-			js := func() any { if ((tlbl == nil) || alHas(alGet(c, "store"), alCat("g:", tlbl))) { return nil }; return xcbJtblIdxsFor(c, tlbl) }()
+			js := func() any { if ((tlbl == nil) || alTruthy(alGet(c, "unkwr")) || alHas(alGet(c, "store"), alCat("g:", tlbl))) { return nil }; return xcbJtblIdxsFor(c, tlbl) }()
 			if (alEq(js, alSym("bad")) || (js == nil)) {
 				return alValues(xctViol(c, alCat(xcbWhere(c, idx), ": indirect jmp without audited jump table (fail closed)")), st, 3, nil)
 			} else {

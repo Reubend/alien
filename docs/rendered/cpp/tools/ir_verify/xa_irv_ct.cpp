@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 221 fns, 0 structs | 3 effectful]
+// [Alien pure view (cpp) | 224 fns, 0 structs | 3 effectful]
 
 #include <any>
 #include <cstddef>
@@ -523,6 +523,7 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
 inline AlVal al_parse_lisp(const std::string&) { return {}; }
 inline std::string al_read_file(const std::string&) { return {}; }
 
+[[nodiscard]] AlVal xcb_jtb_of(auto st, int64_t r);
 [[nodiscard]] AlVal xcb_set(auto st, int64_t r, auto av);
 [[nodiscard]] AlVal xcb_vn(auto st, int64_t r);
 [[nodiscard]] XctAmap xcb_keyset(XctAmap m);
@@ -674,6 +675,41 @@ inline std::string al_read_file(const std::string&) { return {}; }
       },
       al_get(c, "jtbls")
     )));
+}
+
+/// Number of target slots in the function's jump table tlbl (0 when absent or empty).
+[[nodiscard]] int64_t xcb_jtbl_span(XaiCfgMap c, std::string tlbl) {
+  return xav_list_fold(
+    [=](int64_t acc, auto jt) -> int64_t {
+      if (al_is_pair(jt) && al_equal(al_head(jt), tlbl)) {
+        return al_fx_add(acc, xav_list_len(al_tail(jt)));
+      } else {
+        return acc;
+      }
+    },
+    int64_t{0},
+    al_get(c, "jtbls")
+  );
+}
+
+/// Jump-table label when [b + ix*8] loads an audited in-range (0 <=u ix < span) entry from a public jtb base, else nil.
+[[nodiscard]] AlVal xcb_jtbl_load_lbl(XaiCfgMap c, auto st, int64_t b, int64_t ix) {
+  const auto tl = xcb_jtb_of(st, b);
+  const auto span = al_if(al_is_null(tl), [&]() { return int64_t{0}; }, [&]() { return xcb_jtbl_span(c, tl); });
+  const auto bv = xcb_reg(st, b);
+  const auto ixv = xcb_reg(st, ix);
+  const auto uub = xct_uub_of(ixv);
+  if ((!al_is_null(tl)) &&
+    (span > int64_t{0}) &&
+    (!al_truthy(xct_s(bv))) &&
+    (!al_truthy(xct_s(ixv))) &&
+    al_truthy(xct_scalar_p(ixv)) &&
+    (!al_is_null(uub)) &&
+    (uub <= span)) {
+    return tl;
+  } else {
+    return nullptr;
+  }
 }
 
 /// Record in block-local loc that register r's current VN holds the base address of jump table lbl.
@@ -3157,7 +3193,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
 }
 
 /// Scaled GPR load helper: writes the loaded value from [b + ix*sc + disp] into GPR dst (0..15).
-/// Marks jump-table target provenance when loading an 8-byte entry with disp 0 from an audited xjtbl base.
+/// Marks jump-table target provenance when loading an 8-byte in-range entry with disp 0 from an audited xjtbl base.
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xcb_ld_gpr_sc(XaiCfgMap c, auto st, int64_t idx, auto dst, auto b, auto ix, int64_t sc, auto disp, int64_t w, bool signed_p) {
   if (!al_truthy(xav_reg_ok_p(dst))) {
     return std::make_tuple(xct_viol(
@@ -3173,17 +3209,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
         al_equal(disp, int64_t{0}) &&
         al_truthy(xav_reg_ok_p(b)) &&
         al_truthy(xav_reg_ok_p(ix))) {
-        const auto tl = xcb_jtb_of(st, al_narrow<int64_t>(b));
-        const auto bv = xcb_reg(st, al_narrow<int64_t>(b));
-        const auto ixv = xcb_reg(st, al_narrow<int64_t>(ix));
-        if ((!al_is_null(tl)) &&
-          (!al_truthy(xct_s(bv))) &&
-          (!al_truthy(xct_s(ixv))) &&
-          al_truthy(xct_scalar_p(ixv))) {
-          return tl;
-        } else {
-          return nullptr;
-        }
+        return xcb_jtbl_load_lbl(c, st, al_narrow<int64_t>(b), al_narrow<int64_t>(ix));
       } else {
         return nullptr;
       }
@@ -4810,32 +4836,83 @@ inline std::string al_read_file(const std::string&) { return {}; }
   }
 }
 
-/// (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity facts on the
-/// edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) on the edge where x < K or x <= K holds.
+/// Tighten exclusive unsigned upper bound (slot 12) on registers/slots holding the compared VN when an unsigned
+/// compare edge proves 0 <=u x < u (u <= 65536).
+[[nodiscard]] AlVal xcb_uub_refine(auto st, auto sp, auto fl, std::string cc, bool taken_p) {
+  const auto x = al_at_c<2>(fl);
+  const auto k = xcb_flags_k(fl);
+  const auto u = [&]() -> AlVal {
+    if (al_truthy(al_at_c<0>(fl)) || (!al_is_pair(x)) || al_is_null(k)) {
+      return nullptr;
+    } else if ((!taken_p) && al_equal(cc, "ae")) {
+      return k;
+    } else if ((!taken_p) && al_equal(cc, "a")) {
+      return al_fx_add(k, int64_t{1});
+    } else if (taken_p && al_equal(cc, "b")) {
+      return k;
+    } else if (taken_p && al_equal(cc, "be")) {
+      return al_fx_add(k, int64_t{1});
+    } else {
+      return nullptr;
+    }
+  }();
+  if (al_is_null(u) || (u <= int64_t{0})) {
+    return st;
+  } else {
+    return xcb_vn_map(
+      st,
+      sp,
+      al_head(x),
+      [=](auto v) -> AlVal {
+        if ((!al_truthy(xct_s(v))) && al_truthy(xct_scalar_p(v))) {
+          const auto old = xct_uub(v);
+          return al_put(xct_with_nn(v), int64_t{12}, al_if((al_is_int(old) && (old < u)), [&]() { return old; }, [&]() { return u; }));
+        } else {
+          return v;
+        }
+      }
+    );
+  }
+}
+
+/// (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity and upper-bound
+/// facts on the edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) where x < K or x <= K holds.
 [[nodiscard]] AlVal xcb_edge_states(auto st, auto sp, std::string cc, auto fl) {
   const auto sg = ((!al_truthy(al_at_c<0>(fl))) &&
     al_is_pair(al_at_c<2>(fl)) &&
     al_equal(al_tail(al_at_c<2>(fl)), "sgn"));
-  return al_cons(xcb_ub_refine(
-    xcb_fall_facts(
-      al_if((al_truthy(sg) && al_equal(cc, "s")), [&]() { return xcb_sgn_refine(st, sp, al_head(al_at_c<2>(fl))); }, [&]() { return st; }),
+  return al_cons(xcb_uub_refine(
+    xcb_ub_refine(
+      xcb_fall_facts(
+        al_if((al_truthy(sg) && al_equal(cc, "s")), [&]() { return xcb_sgn_refine(st, sp, al_head(al_at_c<2>(fl))); }, [&]() { return st; }),
+        sp,
+        (al_equal(cc, "ae") || al_equal(cc, "a")),
+        fl
+      ),
       sp,
-      (al_equal(cc, "ae") || al_equal(cc, "a")),
-      fl
+      fl,
+      (al_equal(cc, "ge") || al_equal(cc, "g"))
     ),
     sp,
     fl,
-    (al_equal(cc, "ge") || al_equal(cc, "g"))
-  ), xcb_ub_refine(
-    xcb_fall_facts(
-      al_if((al_truthy(sg) && al_equal(cc, "ns")), [&]() { return xcb_sgn_refine(st, sp, al_head(al_at_c<2>(fl))); }, [&]() { return st; }),
+    cc,
+    false
+  ), xcb_uub_refine(
+    xcb_ub_refine(
+      xcb_fall_facts(
+        al_if((al_truthy(sg) && al_equal(cc, "ns")), [&]() { return xcb_sgn_refine(st, sp, al_head(al_at_c<2>(fl))); }, [&]() { return st; }),
+        sp,
+        (al_equal(cc, "b") || al_equal(cc, "be")),
+        fl
+      ),
       sp,
-      (al_equal(cc, "b") || al_equal(cc, "be")),
-      fl
+      fl,
+      (al_equal(cc, "l") || al_equal(cc, "le"))
     ),
     sp,
     fl,
-    (al_equal(cc, "l") || al_equal(cc, "le"))
+    cc,
+    true
   ));
 }
 
@@ -5017,7 +5094,15 @@ inline std::string al_read_file(const std::string&) { return {}; }
       return std::make_tuple(xct_viol(c, al_cat(xcb_where(c, idx), ": indirect jmp on secret target register")), st, int64_t{3}, nullptr);
     } else {
       const auto tlbl = xcb_jtt_of(st, al_nth(int64_t{1}, ins));
-      const auto js = al_if((al_is_null(tlbl) || al_has(al_get(c, "store"), al_cat("g:", tlbl))), [&]() { return nullptr; }, [&]() { return xcb_jtbl_idxs_for(c, tlbl); });
+      const auto js = [&]() -> AlVal {
+        if (al_is_null(tlbl) ||
+          al_truthy(al_get(c, "unkwr")) ||
+          al_has(al_get(c, "store"), al_cat("g:", tlbl))) {
+          return nullptr;
+        } else {
+          return xcb_jtbl_idxs_for(c, tlbl);
+        }
+      }();
       if (al_eq(js, al_sym("bad")) || al_is_null(js)) {
         return std::make_tuple(xct_viol(
           c,

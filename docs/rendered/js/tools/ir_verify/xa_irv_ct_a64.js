@@ -1244,19 +1244,7 @@ function xcaStepMem(c, st, ins, idx) {
     if (al_truthy(loadP)) {
       const jtlbl = (
         (al_eq(op, sym("ldr-rx")) && (sc === 8n) && (ix >= 0n) && (!(rt === 31n)))
-          ? (() => {
-            const tl = xcbJtbOf(st, b);
-            const bv = xcbReg(st, b);
-            const ixv = xcbReg(st, ix);
-            if (((!(tl === null)) &&
-              (!al_truthy(xctS(bv))) &&
-              (!al_truthy(xctS(ixv))) &&
-              al_truthy(xctScalarP(ixv)))) {
-              return tl;
-            } else {
-              return null;
-            }
-          })()
+          ? xcbJtblLoadLbl(c, st, b, ix)
           : null
       );
       const [c2, st2, ctl, tgt] = xcaLd(c, st, idx, xcaRtKey(rt, vecP), b, ix, sc, disp, w, nth(1n, sh), xcbFresh(idx));
@@ -2336,7 +2324,9 @@ function xcaStepJmp(c, st, ins, idx) {
     } else {
       const tlbl = xcbJttOf(st, nth(1n, ins));
       const js = (
-        ((tlbl === null) || (c.get("store") ?? null).has(("g:" + tlbl)))
+        ((tlbl === null) ||
+          al_truthy((c.get("unkwr") ?? null)) ||
+          (c.get("store") ?? null).has(("g:" + tlbl)))
           ? null
           : xcbJtblIdxsFor(c, tlbl)
       );

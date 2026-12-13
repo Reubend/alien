@@ -1140,19 +1140,7 @@ pub fn xca_step_mem(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
         let load_p = xav_str_starts_with_p(s, "ld");
         if al_truthy(&(load_p)) {
             let jtlbl = if (al_eq(op, sym("ldr-rx")) && (sc == 8) && (ix >= 0) && (!(rt == 31))) {
-                {
-                    let tl = xcb_jtb_of(st, b);
-                    let bv = xcb_reg(st, b);
-                    let ixv = xcb_reg(st, ix);
-                    if ((!tl.is_none()) &&
-                        (!al_truthy(&(xct_s(bv)))) &&
-                        (!al_truthy(&(xct_s(ixv)))) &&
-                        al_truthy(&(xct_scalar_p(ixv)))) {
-                        tl
-                    } else {
-                        None
-                    }
-                }
+                xcb_jtbl_load_lbl(c, st, b, ix)
             } else {
                 None
             };
@@ -1941,7 +1929,9 @@ pub fn xca_step_jmp(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
             (xct_viol(c, concat(xcb_where(c, idx), ": indirect blr (unaudited control transfer, fail closed)")), st, 3, None)
         } else {
             let tlbl = xcb_jtt_of(st, nth(1, ins));
-            let js = if (tlbl.is_none() || c.get("store").contains_key(concat("g:", tlbl))) {
+            let js = if (tlbl.is_none() ||
+                    al_truthy(&(c.get("unkwr"))) ||
+                    c.get("store").contains_key(concat("g:", tlbl))) {
                 None
             } else {
                 xcb_jtbl_idxs_for(c, tlbl)

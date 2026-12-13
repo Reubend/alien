@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 221 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 224 fns, 0 structs | 3 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -85,6 +85,32 @@ def xcb_fn_has_jtbl_p(c: XaiCfgMap, lbl) -> bool:
         if stringp(lbl)
         else None
     )
+
+# Number of target slots in the function's jump table tlbl (0 when absent or empty).
+def xcb_jtbl_span(c: XaiCfgMap, tlbl: str) -> int:
+    return xav_list_fold(
+        (lambda acc, jt: (al_wrap((acc + xav_list_len(tail(jt)))) if (pairp(jt) and al_equal(head(jt), tlbl)) else acc)),
+        0,
+        c.get("jtbls")
+    )
+
+# Jump-table label when [b + ix*8] loads an audited in-range (0 <=u ix < span) entry from a public jtb base, else nil.
+def xcb_jtbl_load_lbl(c: XaiCfgMap, st, b: int, ix: int):
+    tl = xcb_jtb_of(st, b)
+    span = (0 if (tl is None) else xcb_jtbl_span(c, tl))
+    bv = xcb_reg(st, b)
+    ixv = xcb_reg(st, ix)
+    uub = xct_uub_of(ixv)
+    if ((not (tl is None)) and
+        (span > 0) and
+        (not al_truthy(xct_s(bv))) and
+        (not al_truthy(xct_s(ixv))) and
+        al_truthy(xct_scalar_p(ixv)) and
+        (not (uub is None)) and
+        (uub <= span)):
+        return tl
+    else:
+        return None
 
 # Record in block-local loc that register r's current VN holds the base address of jump table lbl.
 def xcb_mark_jtb(st, r: int, lbl: str):
@@ -1685,23 +1711,13 @@ def xcb_ld_gpr(c: XaiCfgMap, st, idx: int, dst, b, ix, disp, w: int, signed_p: b
     return xcb_ld_gpr_sc(c, st, idx, dst, b, ix, 1, disp, w, signed_p)
 
 # Scaled GPR load helper: writes the loaded value from [b + ix*sc + disp] into GPR dst (0..15).
-# Marks jump-table target provenance when loading an 8-byte entry with disp 0 from an audited xjtbl base.
+# Marks jump-table target provenance when loading an 8-byte in-range entry with disp 0 from an audited xjtbl base.
 def xcb_ld_gpr_sc(c: XaiCfgMap, st, idx: int, dst, b, ix, sc: int, disp, w: int, signed_p: bool):
     if (not al_truthy(xav_reg_ok_p(dst))):
         return (xct_viol(c, (xcb_where(c, idx) + ": invalid destination GPR register in load (fail closed)")), st, 3, None)
     else:
         jtlbl = (
-            (
-                lambda tl, bv, ixv:
-                    (
-                        tl
-                        if ((not (tl is None)) and
-                            (not al_truthy(xct_s(bv))) and
-                            (not al_truthy(xct_s(ixv))) and
-                            al_truthy(xct_scalar_p(ixv)))
-                        else None
-                    )
-            )(xcb_jtb_of(st, b), xcb_reg(st, b), xcb_reg(st, ix))
+            xcb_jtbl_load_lbl(c, st, b, ix)
             if (al_num_eq(sc, 8) and
                 al_num_eq(w, 8) and
                 (not al_truthy(signed_p)) and
@@ -2907,16 +2923,34 @@ def xcb_step_jcc(c: XaiCfgMap, st, ins, idx: int):
         )
         return xcb_jcc_out(c, c1, xcb_edge_states(st, xcb_sp(st), cc, fl), ins, idx, dec, tgt, local)
 
-# (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity facts on the
-# edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) on the edge where x < K or x <= K holds.
+# Tighten exclusive unsigned upper bound (slot 12) on registers/slots holding the compared VN when an unsigned
+# compare edge proves 0 <=u x < u (u <= 65536).
+def xcb_uub_refine(st, sp, fl, cc: str, taken_p: bool):
+    x = al_at(fl, 2)
+    k = xcb_flags_k(fl)
+    u = (None if (al_truthy(al_at(fl, 0)) or (not pairp(x)) or (k is None)) else (k if ((not al_truthy(taken_p)) and al_equal(cc, "ae")) else (al_wrap((k + 1)) if ((not al_truthy(taken_p)) and al_equal(cc, "a")) else (k if (al_truthy(taken_p) and al_equal(cc, "b")) else (al_wrap((k + 1)) if (al_truthy(taken_p) and al_equal(cc, "be")) else None)))))
+    if ((u is None) or (u <= 0)):
+        return st
+    else:
+        return xcb_vn_map(st, sp, head(x), (lambda v: (
+            (
+                lambda old:
+                    map_put(xct_with_nn(v), 12, (old if (numberp(old) and (old < u)) else u))
+            )(xct_uub(v))
+            if ((not al_truthy(xct_s(v))) and al_truthy(xct_scalar_p(v)))
+            else v
+        )))
+
+# (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity and upper-bound
+# facts on the edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) where x < K or x <= K holds.
 def xcb_edge_states(st, sp, cc: str, fl):
     sg = (
         al_bool((not al_truthy(al_at(fl, 0)))) and
         (pairp(al_at(fl, 2)) and al_equal(tail(al_at(fl, 2)), "sgn"))
     )
     return cons(
-        xcb_ub_refine(xcb_fall_facts((xcb_sgn_refine(st, sp, head(al_at(fl, 2))) if (al_truthy(sg) and al_equal(cc, "s")) else st), sp, (al_equal(cc, "ae") or al_equal(cc, "a")), fl), sp, fl, (al_equal(cc, "ge") or al_equal(cc, "g"))),
-        xcb_ub_refine(xcb_fall_facts((xcb_sgn_refine(st, sp, head(al_at(fl, 2))) if (al_truthy(sg) and al_equal(cc, "ns")) else st), sp, (al_equal(cc, "b") or al_equal(cc, "be")), fl), sp, fl, (al_equal(cc, "l") or al_equal(cc, "le")))
+        xcb_uub_refine(xcb_ub_refine(xcb_fall_facts((xcb_sgn_refine(st, sp, head(al_at(fl, 2))) if (al_truthy(sg) and al_equal(cc, "s")) else st), sp, (al_equal(cc, "ae") or al_equal(cc, "a")), fl), sp, fl, (al_equal(cc, "ge") or al_equal(cc, "g"))), sp, fl, cc, None),
+        xcb_uub_refine(xcb_ub_refine(xcb_fall_facts((xcb_sgn_refine(st, sp, head(al_at(fl, 2))) if (al_truthy(sg) and al_equal(cc, "ns")) else st), sp, (al_equal(cc, "b") or al_equal(cc, "be")), fl), sp, fl, (al_equal(cc, "l") or al_equal(cc, "le"))), sp, fl, cc, True)
     )
 
 # Compare right-operand bound recorded in the flags: 2 for a public non-negative fixnum scalar, t for a public
@@ -3040,7 +3074,11 @@ def xcb_step_jmp(c: XaiCfgMap, st, ins, idx: int):
             return (xct_viol(c, (xcb_where(c, idx) + ": indirect jmp on secret target register")), st, 3, None)
         else:
             tlbl = xcb_jtt_of(st, nth(1, ins))
-            js = (None if ((tlbl is None) or (("g:" + tlbl) in c.get("store"))) else xcb_jtbl_idxs_for(c, tlbl))
+            js = (
+                None
+                if ((tlbl is None) or al_truthy(c.get("unkwr")) or (("g:" + tlbl) in c.get("store")))
+                else xcb_jtbl_idxs_for(c, tlbl)
+            )
             if (al_eq(js, sym("bad")) or (js is None)):
                 return (xct_viol(c, (xcb_where(c, idx) + ": indirect jmp without audited jump table (fail closed)")), st, 3, None)
             else:

@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 221 fns, 0 structs | 3 effectful]
+% [Alien pure view (erlang) | 224 fns, 0 structs | 3 effectful]
 -module(alien_mod).
--export([xcb_reg/2, xcb_yh_key/1, xcb_yh/2, xcb_ymm/2, xcb_set_yh/3, xcb_set_ymm/4, xcb_vzeroupper/2, xcb_fn_has_jtbl_p/2, xcb_mark_jtb/3, xcb_mark_jtt/3, xcb_jtb_of/2, xcb_jtt_of/2, xcb_set/3, xcb_set_vn/4, xcb_vn/2, xcb_set_sh3/3, xcb_flags/1, xcb_set_flags/3, xcb_set_flags_x/4, xcb_set_flags_xk/5, xcb_flags_k/1, xcb_small_k/1, xcb_ub_refine/4, xcb_sp/1, xcb_cur_sp/2, xcb_active_slot_p/2, xcb_slot/3, xcb_set_slot/4, xcb_set_slot_vn/5, xcb_kill_below_sp/2, xcb_sp_norm/3, xcb_drop_sv/1, xcb_set_sp/2, xcb_join_map/2, xcb_keyset/1, xcb_join/3, xcb_ser_map/1, xcb_ser/1, xcb_where/2, xcb_cc_ok_p/1, xcb_cc/1, xcb_decide/2, xcb_decide_vals/3, xcb_cmp_src/3, xcb_logic_src/1, xcb_arith_src/1, xcb_addr_check/5, xcb_loaded_av/5, xcb_narrow/3, xcb_tc_load_w/6, xcb_tc_self_av/3, xcb_mem_op_err/4, xcb_load/8, xcb_load_sc/9, xcb_access_base/2, xcb_span/2, xcb_span_loop/3, xcb_stack_load/5, xcb_raw_regions_p/2, xcb_idx_nn_p/2, xcb_scaled_idx_nn_p/3, xcb_store/8, xcb_store_sc/9, xcb_store_vn/9, xcb_store_vn_sc/10, xcb_unk_store/3, xcb_sticky/3, xcb_taint_slots/3, xcb_stack_store/5, xcb_stack_store_vn/6, xcb_idx_disp/1, xcb_fresh/1, xcb_so_imm/3, xcb_alu/3, xcb_step_alu/4, xcb_imm_add/2, xcb_off_vn/4, xcb_sgn_refine/3, xcb_vn_map/4, xcb_step_shift_k/4, xcb_step_shift_cl/4, xcb_step_cmp/4, xcb_step_flag_use/4, xcb_step_mov/4, xcb_hp_copy/5, xcb_hp_fresh_norm/5, xcb_movzx8/2, xcb_step_unary/4, xcb_step_rot/4, xcb_step_mem/4, xcb_step_rmw/4, xcb_xmm_load_w/1, xcb_xmm_load_vex256_p/1, xcb_xmm_store_w/1, xcb_ld_x/4, xcb_ld_gpr/9, xcb_ld_gpr_sc/10, xcb_ld_xmm_sc/11, xcb_st/8, xcb_st_sc/9, xcb_st_gpr/8, xcb_st_gpr_sc/9, xcb_st_xmm/8, xcb_st_xmm_sc/9, xcb_st_reg/6, xcb_step_stack/4, xcb_tc_key/1, xcb_tc_path_store/3, xcb_tc_gs_store/4, xct_tc_self_overlap_p/2, xcb_tc_store_check/5, xcb_tc_store_path/4, xcb_tc_path_load/4, xct_tc_widen/1, xcb_seed_tc_args/4, xct_top_like_p/1, xcb_drop_tc/1, xcb_drop_tc_words/1, xcb_step_global/4, xcb_simd_op_err/2, xcb_simd_vex128_p/2, xcb_simd_vex256_p/2, xcb_simd_read/3, xcb_simd_write/5, xcb_step_simd/4, xcb_simd_float_p/1, xcb_fma_p/1, xcb_simd_three_p/1, xcb_simd_op_p/1, xcb_arg_avs/1, xcb_clobber/4, xcb_rt_extra_arg_p/1, xcb_rt_call/4, xcb_rt_self_check/4, xcb_rt_write_av/2, xcb_rt_unk_write/5, xcb_rt_consume/7, xcb_dangle/2, xcb_dangle_fld/2, xcb_dangle_map/2, xcb_sbfree0/0, xcb_sbfree_ids/1, xcb_sbfree_add/2, xcb_fx_add/2, xcb_fx_sub/2, xcb_rebase/3, xcb_user_call/6, xcb_after_call/2, xcb_add_exit/2, xcb_local_tgt_p/2, xcb_rt_target_p/2, xcb_rt_abort_tgt_p/2, xcb_step_call/4, xcb_tail/4, xcb_pure_tail_p/3, xcb_step_jcc/4, xcb_edge_states/4, xcb_bnd/1, xcb_fall_facts/4, xcb_jcc_out/8, xcb_jtbl_resolve/2, xcb_jtbl_idxs/1, xcb_jtbl_idxs_for/2, xcb_step_jmp/4, xcb_step_rsp/4, xcb_step/4, xcb_loc_eq/4, xcb_loc_eq_loop/7, xcb_eq_rep/2, xcb_eq_inter/3, xcb_eq_inter_loop/6, xcb_ser_eq/1, xcb_propagate/3, xcb_walk/4, xcb_entry_vns/5, xcb_lbl_p/1, xcb_work_loop/2, xcb_check_pass/1, xcb_index_labels/3, xcb_frame_keys/0, xcb_run_fn/4, xcb_widen_map/1, xcb_call_key/3, xcb_call_fn/4, xcb_coord_selftest_ok_p/0, xcb_rounds/4, xcb_fp_param_p/1, xcb_bind_typed_args/5, xcb_mixed_overflow_p/4, xcb_entry_state/2, xcb_entry_yh_loop/2, xcb_bind_arg_regs/3, xcb_index_mir/5, xcb_admit_mir_labels/2, xcb_check_mir/8, xcb_nreg/1, xcb_gpr_params_p/1, xcb_seed_extra_args/4, xcb_arch_ctx/2, xcb_digits/3, xcb_raw_kinds/1, xcb_raw_kinds_loop/2, xcb_read_dump/1, xcb_split_dump/1, xcb_check_form/6, xcb_check_form_pre/8, xcb_opt_of/1, xcb_secret_desc/2, xcb_kind_note/2, xcb_level_missing/3, xcb_viol_lines/1, xcb_has_any/2, xcb_viol_class/1, xcb_run_dump/6, xcb_run_file/7]).
+-export([xcb_reg/2, xcb_yh_key/1, xcb_yh/2, xcb_ymm/2, xcb_set_yh/3, xcb_set_ymm/4, xcb_vzeroupper/2, xcb_fn_has_jtbl_p/2, xcb_jtbl_span/2, xcb_jtbl_load_lbl/4, xcb_mark_jtb/3, xcb_mark_jtt/3, xcb_jtb_of/2, xcb_jtt_of/2, xcb_set/3, xcb_set_vn/4, xcb_vn/2, xcb_set_sh3/3, xcb_flags/1, xcb_set_flags/3, xcb_set_flags_x/4, xcb_set_flags_xk/5, xcb_flags_k/1, xcb_small_k/1, xcb_ub_refine/4, xcb_sp/1, xcb_cur_sp/2, xcb_active_slot_p/2, xcb_slot/3, xcb_set_slot/4, xcb_set_slot_vn/5, xcb_kill_below_sp/2, xcb_sp_norm/3, xcb_drop_sv/1, xcb_set_sp/2, xcb_join_map/2, xcb_keyset/1, xcb_join/3, xcb_ser_map/1, xcb_ser/1, xcb_where/2, xcb_cc_ok_p/1, xcb_cc/1, xcb_decide/2, xcb_decide_vals/3, xcb_cmp_src/3, xcb_logic_src/1, xcb_arith_src/1, xcb_addr_check/5, xcb_loaded_av/5, xcb_narrow/3, xcb_tc_load_w/6, xcb_tc_self_av/3, xcb_mem_op_err/4, xcb_load/8, xcb_load_sc/9, xcb_access_base/2, xcb_span/2, xcb_span_loop/3, xcb_stack_load/5, xcb_raw_regions_p/2, xcb_idx_nn_p/2, xcb_scaled_idx_nn_p/3, xcb_store/8, xcb_store_sc/9, xcb_store_vn/9, xcb_store_vn_sc/10, xcb_unk_store/3, xcb_sticky/3, xcb_taint_slots/3, xcb_stack_store/5, xcb_stack_store_vn/6, xcb_idx_disp/1, xcb_fresh/1, xcb_so_imm/3, xcb_alu/3, xcb_step_alu/4, xcb_imm_add/2, xcb_off_vn/4, xcb_sgn_refine/3, xcb_vn_map/4, xcb_step_shift_k/4, xcb_step_shift_cl/4, xcb_step_cmp/4, xcb_step_flag_use/4, xcb_step_mov/4, xcb_hp_copy/5, xcb_hp_fresh_norm/5, xcb_movzx8/2, xcb_step_unary/4, xcb_step_rot/4, xcb_step_mem/4, xcb_step_rmw/4, xcb_xmm_load_w/1, xcb_xmm_load_vex256_p/1, xcb_xmm_store_w/1, xcb_ld_x/4, xcb_ld_gpr/9, xcb_ld_gpr_sc/10, xcb_ld_xmm_sc/11, xcb_st/8, xcb_st_sc/9, xcb_st_gpr/8, xcb_st_gpr_sc/9, xcb_st_xmm/8, xcb_st_xmm_sc/9, xcb_st_reg/6, xcb_step_stack/4, xcb_tc_key/1, xcb_tc_path_store/3, xcb_tc_gs_store/4, xct_tc_self_overlap_p/2, xcb_tc_store_check/5, xcb_tc_store_path/4, xcb_tc_path_load/4, xct_tc_widen/1, xcb_seed_tc_args/4, xct_top_like_p/1, xcb_drop_tc/1, xcb_drop_tc_words/1, xcb_step_global/4, xcb_simd_op_err/2, xcb_simd_vex128_p/2, xcb_simd_vex256_p/2, xcb_simd_read/3, xcb_simd_write/5, xcb_step_simd/4, xcb_simd_float_p/1, xcb_fma_p/1, xcb_simd_three_p/1, xcb_simd_op_p/1, xcb_arg_avs/1, xcb_clobber/4, xcb_rt_extra_arg_p/1, xcb_rt_call/4, xcb_rt_self_check/4, xcb_rt_write_av/2, xcb_rt_unk_write/5, xcb_rt_consume/7, xcb_dangle/2, xcb_dangle_fld/2, xcb_dangle_map/2, xcb_sbfree0/0, xcb_sbfree_ids/1, xcb_sbfree_add/2, xcb_fx_add/2, xcb_fx_sub/2, xcb_rebase/3, xcb_user_call/6, xcb_after_call/2, xcb_add_exit/2, xcb_local_tgt_p/2, xcb_rt_target_p/2, xcb_rt_abort_tgt_p/2, xcb_step_call/4, xcb_tail/4, xcb_pure_tail_p/3, xcb_step_jcc/4, xcb_uub_refine/5, xcb_edge_states/4, xcb_bnd/1, xcb_fall_facts/4, xcb_jcc_out/8, xcb_jtbl_resolve/2, xcb_jtbl_idxs/1, xcb_jtbl_idxs_for/2, xcb_step_jmp/4, xcb_step_rsp/4, xcb_step/4, xcb_loc_eq/4, xcb_loc_eq_loop/7, xcb_eq_rep/2, xcb_eq_inter/3, xcb_eq_inter_loop/6, xcb_ser_eq/1, xcb_propagate/3, xcb_walk/4, xcb_entry_vns/5, xcb_lbl_p/1, xcb_work_loop/2, xcb_check_pass/1, xcb_index_labels/3, xcb_frame_keys/0, xcb_run_fn/4, xcb_widen_map/1, xcb_call_key/3, xcb_call_fn/4, xcb_coord_selftest_ok_p/0, xcb_rounds/4, xcb_fp_param_p/1, xcb_bind_typed_args/5, xcb_mixed_overflow_p/4, xcb_entry_state/2, xcb_entry_yh_loop/2, xcb_bind_arg_regs/3, xcb_index_mir/5, xcb_admit_mir_labels/2, xcb_check_mir/8, xcb_nreg/1, xcb_gpr_params_p/1, xcb_seed_extra_args/4, xcb_arch_ctx/2, xcb_digits/3, xcb_raw_kinds/1, xcb_raw_kinds_loop/2, xcb_read_dump/1, xcb_split_dump/1, xcb_check_form/6, xcb_check_form_pre/8, xcb_opt_of/1, xcb_secret_desc/2, xcb_kind_note/2, xcb_level_missing/3, xcb_viol_lines/1, xcb_has_any/2, xcb_viol_class/1, xcb_run_dump/6, xcb_run_file/7]).
 
 %% Register accessor (an absent register is fail-closed top).
 % -spec xcb_reg(any(), integer()) -> any().
@@ -57,6 +57,40 @@ xcb_fn_has_jtbl_p(C, Lbl) ->
                 fun(Jt) -> ((is_list(Jt) andalso Jt =/= []) andalso (al_car(Jt) =:= Lbl)) end,
                 maps:get("jtbls", C, nil)
             );
+        false -> nil
+    end.
+
+%% Number of target slots in the function's jump table tlbl (0 when absent or empty).
+% -spec xcb_jtbl_span(xai_cfg_map(), string()) -> integer().
+xcb_jtbl_span(C, Tlbl) ->
+    xav_list_fold(
+        fun(Acc, Jt) -> case ((is_list(Jt) andalso Jt =/= []) andalso (al_car(Jt) =:= Tlbl)) of
+                true -> al_wrap((Acc + xav_list_len(al_cdr(Jt))));
+                false -> Acc
+            end end,
+        0,
+        maps:get("jtbls", C, nil)
+    ).
+
+%% Jump-table label when [b + ix*8] loads an audited in-range (0 <=u ix < span) entry from a public jtb base, else nil.
+% -spec xcb_jtbl_load_lbl(xai_cfg_map(), any(), integer(), integer()) -> any().
+xcb_jtbl_load_lbl(C, St, B, Ix) ->
+    Tl = xcb_jtb_of(St, B),
+    Span = case (Tl =:= nil orelse Tl =:= []) of
+        true -> 0;
+        false -> xcb_jtbl_span(C, Tl)
+    end,
+    Bv = xcb_reg(St, B),
+    Ixv = xcb_reg(St, Ix),
+    Uub = xct_uub_of(Ixv),
+    case ((not (Tl =:= nil orelse Tl =:= [])) andalso
+        (Span > 0) andalso
+        (not al_truthy(xct_s(Bv))) andalso
+        (not al_truthy(xct_s(Ixv))) andalso
+        al_truthy(xct_scalar_p(Ixv)) andalso
+        (not (Uub =:= nil orelse Uub =:= [])) andalso
+        (Uub =< Span)) of
+        true -> Tl;
         false -> nil
     end.
 
@@ -2330,7 +2364,7 @@ xcb_ld_gpr(C, St, Idx, Dst, B, Ix, Disp, W, SignedP) ->
     xcb_ld_gpr_sc(C, St, Idx, Dst, B, Ix, 1, Disp, W, SignedP).
 
 %% Scaled GPR load helper: writes the loaded value from [b + ix*sc + disp] into GPR dst (0..15).
-%% Marks jump-table target provenance when loading an 8-byte entry with disp 0 from an audited xjtbl base.
+%% Marks jump-table target provenance when loading an 8-byte in-range entry with disp 0 from an audited xjtbl base.
 % -spec xcb_ld_gpr_sc(xai_cfg_map(), any(), integer(), any(), any(), any(), integer(), any(), integer(), boolean()) -> any().
 xcb_ld_gpr_sc(C, St, Idx, Dst, B, Ix, Sc, Disp, W, SignedP) ->
     case (not al_truthy(xav_reg_ok_p(Dst))) of
@@ -2343,17 +2377,7 @@ xcb_ld_gpr_sc(C, St, Idx, Dst, B, Ix, Sc, Disp, W, SignedP) ->
                 (Disp =:= 0) andalso
                 al_truthy(xav_reg_ok_p(B)) andalso
                 al_truthy(xav_reg_ok_p(Ix))) of
-                true ->
-                    Tl = xcb_jtb_of(St, B),
-                    Bv = xcb_reg(St, B),
-                    Ixv = xcb_reg(St, Ix),
-                    case ((not (Tl =:= nil orelse Tl =:= [])) andalso
-                        (not al_truthy(xct_s(Bv))) andalso
-                        (not al_truthy(xct_s(Ixv))) andalso
-                        al_truthy(xct_scalar_p(Ixv))) of
-                        true -> Tl;
-                        false -> nil
-                    end;
+                true -> xcb_jtbl_load_lbl(C, St, B, Ix);
                 false -> nil
             end,
             {values, C2, Av} = xcb_load_sc(C, St, B, Ix, Sc, Disp, W, SignedP, Idx),
@@ -3802,39 +3826,94 @@ xcb_step_jcc(C, St, Ins, Idx) ->
             xcb_jcc_out(C, C1, xcb_edge_states(St, xcb_sp(St), Cc, Fl), Ins, Idx, Dec, Tgt, Local)
     end.
 
-%% (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity facts on the
-%% edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) on the edge where x < K or x <= K holds.
+%% Tighten exclusive unsigned upper bound (slot 12) on registers/slots holding the compared VN when an unsigned
+%% compare edge proves 0 <=u x < u (u <= 65536).
+% -spec xcb_uub_refine(any(), any(), any(), string(), boolean()) -> any().
+xcb_uub_refine(St, Sp, Fl, Cc, TakenP) ->
+    X = al_at(Fl, 2),
+    K = xcb_flags_k(Fl),
+    U = case (al_truthy(al_at(Fl, 0)) orelse
+        (not (is_list(X) andalso X =/= [])) orelse
+        (K =:= nil orelse K =:= [])) of
+        true -> nil;
+        false -> case ((not al_truthy(TakenP)) andalso (Cc =:= "ae")) of
+            true -> K;
+            false -> case ((not al_truthy(TakenP)) andalso (Cc =:= "a")) of
+                true -> al_wrap((K + 1));
+                false -> case (al_truthy(TakenP) andalso (Cc =:= "b")) of
+                    true -> K;
+                    false -> case (al_truthy(TakenP) andalso (Cc =:= "be")) of
+                        true -> al_wrap((K + 1));
+                        false -> nil
+                    end
+                end
+            end
+        end
+    end,
+    case ((U =:= nil orelse U =:= []) orelse (U =< 0)) of
+        true -> St;
+        false ->
+            xcb_vn_map(
+                St,
+                Sp,
+                al_car(X),
+                fun(V) -> case ((not al_truthy(xct_s(V))) andalso al_truthy(xct_scalar_p(V))) of
+                        true ->
+                            Old = xct_uub(V),
+                            al_put(xct_with_nn(V), 12, case (is_number(Old) andalso (Old < U)) of
+                    true -> Old;
+                    false -> U
+                end);
+                        false -> V
+                    end end
+            )
+    end.
+
+%% (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity and upper-bound
+%% facts on the edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) where x < K or x <= K holds.
 % -spec xcb_edge_states(any(), any(), string(), any()) -> any().
 xcb_edge_states(St, Sp, Cc, Fl) ->
     Sg = ((not al_truthy(al_at(Fl, 0))) andalso
         al_pairp(al_at(Fl, 2)) andalso
         (al_cdr(al_at(Fl, 2)) =:= "sgn")),
-    al_cons(xcb_ub_refine(
-    xcb_fall_facts(
-        case (al_truthy(Sg) andalso (Cc =:= "s")) of
-            true -> xcb_sgn_refine(St, Sp, al_car(al_at(Fl, 2)));
-            false -> St
-        end,
+    al_cons(xcb_uub_refine(
+    xcb_ub_refine(
+        xcb_fall_facts(
+            case (al_truthy(Sg) andalso (Cc =:= "s")) of
+                true -> xcb_sgn_refine(St, Sp, al_car(al_at(Fl, 2)));
+                false -> St
+            end,
+            Sp,
+            ((Cc =:= "ae") orelse (Cc =:= "a")),
+            Fl
+        ),
         Sp,
-        ((Cc =:= "ae") orelse (Cc =:= "a")),
-        Fl
+        Fl,
+        ((Cc =:= "ge") orelse (Cc =:= "g"))
     ),
     Sp,
     Fl,
-    ((Cc =:= "ge") orelse (Cc =:= "g"))
-), xcb_ub_refine(
-    xcb_fall_facts(
-        case (al_truthy(Sg) andalso (Cc =:= "ns")) of
-            true -> xcb_sgn_refine(St, Sp, al_car(al_at(Fl, 2)));
-            false -> St
-        end,
+    Cc,
+    nil
+), xcb_uub_refine(
+    xcb_ub_refine(
+        xcb_fall_facts(
+            case (al_truthy(Sg) andalso (Cc =:= "ns")) of
+                true -> xcb_sgn_refine(St, Sp, al_car(al_at(Fl, 2)));
+                false -> St
+            end,
+            Sp,
+            ((Cc =:= "b") orelse (Cc =:= "be")),
+            Fl
+        ),
         Sp,
-        ((Cc =:= "b") orelse (Cc =:= "be")),
-        Fl
+        Fl,
+        ((Cc =:= "l") orelse (Cc =:= "le"))
     ),
     Sp,
     Fl,
-    ((Cc =:= "l") orelse (Cc =:= "le"))
+    Cc,
+    true
 )).
 
 %% Compare right-operand bound recorded in the flags: 2 for a public non-negative fixnum scalar, t for a public
@@ -3996,6 +4075,7 @@ xcb_step_jmp(C, St, Ins, Idx) ->
                             true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": indirect jmp on secret target register")), St, 3, nil};
                             false -> Tlbl = xcb_jtt_of(St, al_nth(1, Ins)),
                             Js = case ((Tlbl =:= nil orelse Tlbl =:= []) orelse
+                                al_truthy(maps:get("unkwr", C, nil)) orelse
                                 maps:is_key(("g:" ++ Tlbl), maps:get("store", C, nil))) of
                                 true -> nil;
                                 false -> xcb_jtbl_idxs_for(C, Tlbl)

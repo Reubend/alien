@@ -56,6 +56,11 @@
     (let ((n (fx- end start)))
       (if (fx<= n 0) "" (strbuf-to-str (ct-push-slice! (strbuf-new n) s start end)))))
 
+  ;; Extract s[start..end) via strbuf-push-slice! (data-independent copy, never interns via rt_d_byte_strs).
+  (def- ct-slice-fast ((s str) (start i64) (end i64)) -> str
+    (let ((n (fx- end start)))
+      (if (fx<= n 0) "" (strbuf-to-str (strbuf-push-slice! (strbuf-new n) s start end)))))
+
   ;; XOR equal-length byte strings a and b from index i up to n into sb.
   (def- xor-bytes-loop ((a str) (b str) (i i64) (n i64) (sb !strbuf)) -> str
     (if (fx>= i n)
@@ -398,11 +403,12 @@
         ((fx= tag-len 0)
          (res/Ok (bytes-aes128-ctr32be key16 (ccm-counter-block nonce l-val 1) pt)))
         (t
-         (let* ((ks-ct (bytes-aes128-ctr32be key16 (ccm-counter-block nonce l-val 0) (cat (zero16) pt)))
+         (let* ((s0 (bytes-aes128-ecb-block key16 (ccm-counter-block nonce l-val 0)))
                 (t-mac (ccm-cbc-mac16 key16 nonce l-val aad pt tag-len))
-                (u-tag (xor-bytes-n t-mac ks-ct tag-len))
-                (ct (sub ks-ct 16 (len ks-ct))))
-           (res/Ok (cat ct u-tag)))))))
+                (u-tag (xor-bytes-n t-mac s0 tag-len)))
+           (if (fx= (len pt) 0)
+             (res/Ok u-tag)
+             (res/Ok (cat (bytes-aes128-ctr32be key16 (ccm-counter-block nonce l-val 1) pt) u-tag))))))))
 
   ;; Decrypt and verify ciphertext with RFC 3610 / IEEE 802.15.4 AES-128-CCM* (zero plaintext on tag error).
   ;; Validates tag-len before subtracting from len(ct); tag-len = 0 is encryption-only with no integrity check.
@@ -421,12 +427,14 @@
              ((fx= tag-len 0)
               (res/Ok (bytes-aes128-ctr32be key16 (ccm-counter-block nonce l-val 1) ct)))
              (t
-              (let* ((ks-pt (bytes-aes128-ctr32be key16 (ccm-counter-block nonce l-val 0)
-                                                  (cat (zero16) (sub ct 0 pt-len))))
-                     (pt (sub ks-pt 16 (len ks-pt)))
+              (let* ((s0 (bytes-aes128-ecb-block key16 (ccm-counter-block nonce l-val 0)))
+                     (ct-body (ct-slice-fast ct 0 pt-len))
+                     (pt (if (fx= pt-len 0)
+                           ""
+                           (bytes-aes128-ctr32be key16 (ccm-counter-block nonce l-val 1) ct-body)))
                      (t-mac (ccm-cbc-mac16 key16 nonce l-val aad pt tag-len))
-                     (expected-u (xor-bytes-n t-mac ks-pt tag-len))
-                     (got-u (sub ct pt-len (len ct))))
+                     (expected-u (xor-bytes-n t-mac s0 tag-len))
+                     (got-u (ct-slice-fast ct pt-len (len ct))))
                 (if (cr/ct-eq expected-u got-u)
                   (res/Ok pt)
                   (res/Err "crypto_wl: ccm* authentication failed"))))))))))
@@ -592,7 +600,7 @@
       ((fx< length 0) (res/Err "crypto_wl: hkdf-sha384 length must be non-negative"))
       ((fx> length 12240) (res/Err "crypto_wl: hkdf-sha384 length exceeds 255 * 48"))
       ((fx= length 0) (res/Ok ""))
-      (t (res/Ok (sub (hkdf-sha384-loop prk48 info (fx/ (fx+ length 47) 48) 1 "" nil) 0 length)))))
+      (t (res/Ok (ct-slice-fast (hkdf-sha384-loop prk48 info (fx/ (fx+ length 47) 48) 1 "" nil) 0 length)))))
 
   ;; Perform combined RFC 5869 HKDF-Extract and HKDF-Expand with SHA-384.
   (def hkdf-sha384 ((salt str) (ikm str) (info str) (length i64)) -> (res/Result str str)
@@ -614,19 +622,19 @@
        (let* ((out-bytes (fxshr out-bits 3))
               (iters (fx/ (fx+ out-bytes 31) 32))
               (body (cat label ctx (u16-le out-bits))))
-         (res/Ok (sub (kdf256-loop key body iters 1 nil) 0 out-bytes))))))
+         (res/Ok (ct-slice-fast (kdf256-loop key body iters 1 nil) 0 out-bytes))))))
 
   ;; Derive IEEE 802.11 SAE KCK[32] and PMK[32] via KDF-SHA-256-512.
   (def ieee80211-kdf-sha256-512 ((keyseed str) (label str) (ctx str)) -> (res/Result (pair str str) str)
     (match (ieee80211-kdf-sha256 keyseed label ctx 512)
       ((res/Err e) (res/Err e))
-      ((res/Ok raw) (res/Ok (cons (sub raw 0 32) (sub raw 32 64))))))
+      ((res/Ok raw) (res/Ok (cons (ct-slice-fast raw 0 32) (ct-slice-fast raw 32 64))))))
 
   ;; Derive IEEE 802.11 PTK tuple (KCK[16], KEK[16], TK[16]) via KDF-SHA-256-384.
   (def ieee80211-kdf-sha256-384 ((pmk str) (label str) (ctx str)) -> (res/Result (list str) str)
     (match (ieee80211-kdf-sha256 pmk label ctx 384)
       ((res/Err e) (res/Err e))
-      ((res/Ok raw) (res/Ok (list (sub raw 0 16) (sub raw 16 32) (sub raw 32 48))))))
+      ((res/Ok raw) (res/Ok (list (ct-slice-fast raw 0 16) (ct-slice-fast raw 16 32) (ct-slice-fast raw 32 48))))))
 
   ;; Generate IEEE 802.11-2020 12.7.1.7.2 KDF-SHA-384 blocks i..iters.
   (def- kdf384-loop ((key str) (body str) (iters i64) (i i64) (acc (list str))) -> str
@@ -644,28 +652,29 @@
        (let* ((out-bytes (fxshr out-bits 3))
               (iters (fx/ (fx+ out-bytes 47) 48))
               (body (cat label ctx (u16-le out-bits))))
-         (res/Ok (sub (kdf384-loop key body iters 1 nil) 0 out-bytes))))))
+         (res/Ok (ct-slice-fast (kdf384-loop key body iters 1 nil) 0 out-bytes))))))
 
   ;; Derive IEEE 802.11 SAE-H2E/Suite-B KCK[48] and PMK[48] via KDF-SHA-384-768.
   (def ieee80211-kdf-sha384-768 ((keyseed str) (label str) (ctx str)) -> (res/Result (pair str str) str)
     (match (ieee80211-kdf-sha384 keyseed label ctx 768)
       ((res/Err e) (res/Err e))
-      ((res/Ok raw) (res/Ok (cons (sub raw 0 48) (sub raw 48 96))))))
+      ((res/Ok raw) (res/Ok (cons (ct-slice-fast raw 0 48) (ct-slice-fast raw 48 96))))))
 
   ;; Derive IEEE 802.11 GCMP-256 PTK tuple (KCK[24], KEK[32], TK[32]) via KDF-SHA-384-704.
   (def ieee80211-kdf-sha384-704 ((pmk str) (label str) (ctx str)) -> (res/Result (list str) str)
     (match (ieee80211-kdf-sha384 pmk label ctx 704)
       ((res/Err e) (res/Err e))
-      ((res/Ok raw) (res/Ok (list (sub raw 0 24) (sub raw 24 56) (sub raw 56 88))))))
+      ((res/Ok raw) (res/Ok (list (ct-slice-fast raw 0 24) (ct-slice-fast raw 24 56) (ct-slice-fast raw 56 88))))))
 
   ;; Derive a deterministic 6-byte locally-administered unicast MAC for an SSID from a boot secret.
   (def wl-boot-mac-derive ((boot-mac-secret str) (ssid str)) -> (res/Result str str)
     (if (fx= (len boot-mac-secret) 0)
       (res/Err "crypto_wl: wl-boot-mac-derive requires a non-empty boot-mac-secret")
       (let* ((digest (cr/hmac-sha256 boot-mac-secret (cat "alienos-wl-mac-v1:" ssid)))
-             (b0 (fxor (fxand (byte digest 0) 252) 2)))
-        (res/Ok (cat (bytes-byte b0) (sub digest 1 6))))))
+             (b0 (fxor (fxand (byte digest 0) 252) 2))
+             ((sb !strbuf) (strbuf-push-byte! (strbuf-new 6) b0)))
+        (res/Ok (strbuf-to-str (ct-push-slice! sb digest 1 6))))))
 
   ;; Return a 16-byte domain-separated SHA-256 fingerprint for high-entropy session keys only (not PSKs/passwords).
   (def wl-key-fingerprint ((key str)) -> str
-    (sub (cr/sha256 (cat "alienos-wl-kfp-v1:" key)) 0 16)))
+    (ct-slice-fast (cr/sha256 (cat "alienos-wl-kfp-v1:" key)) 0 16)))

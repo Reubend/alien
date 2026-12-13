@@ -2969,6 +2969,72 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       ),
       sexp(
         al_sym("data"),
+        "rt_d_aes256_ecb_bad_key",
+        "string",
+        "AES-256-ECB: key must be 32 bytes\n"
+      ),
+      sexp(
+        al_sym("data"),
+        "rt_d_aes256_ecb_bad_blk",
+        "string",
+        "AES-256-ECB: block must be 16 bytes\n"
+      ),
+      sexp(
+        al_sym("data"),
+        "rt_d_aes128_dec_bad_key",
+        "string",
+        "AES-128-ECB-decrypt: key must be 16 bytes\n"
+      ),
+      sexp(
+        al_sym("data"),
+        "rt_d_aes128_dec_bad_blk",
+        "string",
+        "AES-128-ECB-decrypt: block must be 16 bytes\n"
+      ),
+      sexp(
+        al_sym("data"),
+        "rt_d_aes256_dec_bad_key",
+        "string",
+        "AES-256-ECB-decrypt: key must be 32 bytes\n"
+      ),
+      sexp(
+        al_sym("data"),
+        "rt_d_aes256_dec_bad_blk",
+        "string",
+        "AES-256-ECB-decrypt: block must be 16 bytes\n"
+      ),
+      sexp(
+        al_sym("data"),
+        "rt_d_aes128_cbc_bad_key",
+        "string",
+        "AES-128-CBC-MAC: key must be 16 bytes\n"
+      ),
+      sexp(
+        al_sym("data"),
+        "rt_d_aes128_cbc_bad_iv",
+        "string",
+        "AES-128-CBC-MAC: iv must be 16 bytes\n"
+      ),
+      sexp(
+        al_sym("data"),
+        "rt_d_aes128_cbc_bad_blks",
+        "string",
+        "AES-128-CBC-MAC: blocks length must be a multiple of 16 bytes\n"
+      ),
+      sexp(
+        al_sym("data"),
+        "rt_d_aes128_ctr_bad_key",
+        "string",
+        "AES-128-CTR32BE: key must be 16 bytes\n"
+      ),
+      sexp(
+        al_sym("data"),
+        "rt_d_aes128_ctr_bad_iv",
+        "string",
+        "AES-128-CTR32BE: iv must be 16 bytes\n"
+      ),
+      sexp(
+        al_sym("data"),
         "rt_d_aead_too_long",
         "string",
         "AEAD: plaintext exceeds the per-nonce length limit\n"

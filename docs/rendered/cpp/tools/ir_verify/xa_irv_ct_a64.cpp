@@ -1880,17 +1880,7 @@ template <typename M> inline auto al_map_keys(const M& m) {
           (sc == int64_t{8}) &&
           (ix >= int64_t{0}) &&
           (!(rt == int64_t{31}))) {
-          const auto tl = xcb_jtb_of(st, b);
-          const auto bv = xcb_reg(st, b);
-          const auto ixv = xcb_reg(st, ix);
-          if ((!al_is_null(tl)) &&
-            (!al_truthy(xct_s(bv))) &&
-            (!al_truthy(xct_s(ixv))) &&
-            al_truthy(xct_scalar_p(ixv))) {
-            return tl;
-          } else {
-            return nullptr;
-          }
+          return xcb_jtbl_load_lbl(c, st, b, ix);
         } else {
           return nullptr;
         }
@@ -2784,7 +2774,15 @@ template <typename M> inline auto al_map_keys(const M& m) {
       ), st, int64_t{3}, nullptr);
     } else {
       const auto tlbl = xcb_jtt_of(st, al_nth(int64_t{1}, ins));
-      const auto js = al_if((al_is_null(tlbl) || al_has(al_get(c, "store"), al_cat("g:", tlbl))), [&]() { return nullptr; }, [&]() { return xcb_jtbl_idxs_for(c, tlbl); });
+      const auto js = [&]() -> AlVal {
+        if (al_is_null(tlbl) ||
+          al_truthy(al_get(c, "unkwr")) ||
+          al_has(al_get(c, "store"), al_cat("g:", tlbl))) {
+          return nullptr;
+        } else {
+          return xcb_jtbl_idxs_for(c, tlbl);
+        }
+      }();
       if (al_eq(js, al_sym("bad")) || al_is_null(js)) {
         return std::make_tuple(xct_viol(
           c,
