@@ -523,6 +523,8 @@
                            (res/Err "media: .cube working bytes exceed limit"))
                           ((fx> wc (mf/pipelinelimits-max-work plim))
                            (res/Err "media: .cube work exceeds limit"))
+                          ((fx< (fx- slen next) (fx- (fx* 6 n3) 1))
+                           (res/Err "media: .cube entry count mismatch"))
                           (t (parse-cube-loop s next slen plim sz n3 0 (i32-vec-make (fx* 3 n3) 0))))))))))
               ((fx= n 0) (res/Err "media: .cube data appeared before LUT_3D_SIZE"))
               ((fx>= got tot) (res/Err "media: .cube has too many data entries"))

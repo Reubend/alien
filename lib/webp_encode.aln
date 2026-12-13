@@ -234,50 +234,64 @@
         ((fx< c 0) (fx- 0 (fxand (fx+ (fx- 0 c) 1) -2)))
         (t (let ((q (fxand (fx+ c 1) -2))) (if (fx> q 126) 126 q))))))
 
+  ;; Single-loop accumulator for 5 second-order moments over tile [x0..x1) x [y0..y1) into stats[0..4] (O(1) stack).
+  (def- cc-stats-loop! ((sg i32-vec) (w i64) (x0 i64) (x1 i64) (y i64) (y1 i64) (i i64) (end i64)
+                        (sgg i64) (sgr i64) (sgb i64) (srr i64) (srb i64) (st !i64-vec)) -> !i64-vec
+    (cond
+      ((fx>= i end)
+       (let ((ny (fx+ y 1)))
+         (if (fx>= ny y1)
+           (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set st 0 sgg) 1 sgr) 2 sgb) 3 srr) 4 srb)
+           (let ((row (fx* ny w)))
+             (cc-stats-loop! sg w x0 x1 ny y1 (fx+ row x0) (fx+ row x1) sgg sgr sgb srr srb st)))))
+      (t
+       (let* ((v (i32-vec-ref sg i))
+              (g (s8-inl (fxand (fxshr v 8) 255)))
+              (r (s8-inl (fxand (fxshr v 16) 255)))
+              (b (s8-inl (fxand v 255))))
+         (if (or (fx> g 40) (fx< g -40) (fx> r 40) (fx< r -40) (fx> b 40) (fx< b -40))
+           (cc-stats-loop! sg w x0 x1 y y1 (fx+ i 1) end sgg sgr sgb srr srb st)
+           (cc-stats-loop! sg w x0 x1 y y1 (fx+ i 1) end
+                           (fx+ sgg (fx* g g)) (fx+ sgr (fx* g r)) (fx+ sgb (fx* g b))
+                           (fx+ srr (fx* r r)) (fx+ srb (fx* r b)) st))))))
+
   ;; Accumulates 5 second-order moments (sgg, sgr, sgb, srr, srb) over tile [x0..x1) x [y0..y1) into stats[0..4].
   (def- cc-stats-tile! ((sg i32-vec) (w i64) (x0 i64) (x1 i64) (y i64) (y1 i64)
                         (sgg i64) (sgr i64) (sgb i64) (srr i64) (srb i64) (st !i64-vec)) -> !i64-vec
     (if (fx>= y y1)
       (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-set st 0 sgg) 1 sgr) 2 sgb) 3 srr) 4 srb)
-      (cc-stats-row! sg w x0 x1 y y1 (fx+ (fx* y w) x0) (fx+ (fx* y w) x1) sgg sgr sgb srr srb st)))
+      (let ((row (fx* y w)))
+        (cc-stats-loop! sg w x0 x1 y y1 (fx+ row x0) (fx+ row x1) sgg sgr sgb srr srb st))))
 
-  ;; Row inner loop for cc-stats-tile! (winsorized to |c| <= 40 so sharp edges do not skew OLS multipliers).
-  (def- cc-stats-row! ((sg i32-vec) (w i64) (x0 i64) (x1 i64) (y i64) (y1 i64) (i i64) (end i64)
-                       (sgg i64) (sgr i64) (sgb i64) (srr i64) (srb i64) (st !i64-vec)) -> !i64-vec
-    (if (fx>= i end)
-      (cc-stats-tile! sg w x0 x1 (fx+ y 1) y1 sgg sgr sgb srr srb st)
-      (let* ((v (i32-vec-ref sg i))
-             (g (s8-inl (fxand (fxshr v 8) 255)))
-             (r (s8-inl (fxand (fxshr v 16) 255)))
-             (b (s8-inl (fxand v 255))))
-        (if (or (fx> g 40) (fx< g -40) (fx> r 40) (fx< r -40) (fx> b 40) (fx< b -40))
-          (cc-stats-row! sg w x0 x1 y y1 (fx+ i 1) end sgg sgr sgb srr srb st)
-          (cc-stats-row! sg w x0 x1 y y1 (fx+ i 1) end
-                         (fx+ sgg (fx* g g)) (fx+ sgr (fx* g r)) (fx+ sgb (fx* g b))
-                         (fx+ srr (fx* r r)) (fx+ srb (fx* r b)) st)))))
+  ;; Single-loop Q4 bit-cost reduction scorer for forward Cross-Color across tile [x0..x1) x [y0..y1) (O(1) stack).
+  (def- cc-tile-gain-loop ((sg i32-vec) (w i64) (x0 i64) (x1 i64) (y i64) (y1 i64) (i i64) (end i64)
+                           (g2r i64) (g2b i64) (r2b i64) (clut str) (acc i64)) -> i64
+    (cond
+      ((fx>= i end)
+       (let ((ny (fx+ y 1)))
+         (if (fx>= ny y1)
+           acc
+           (let ((row (fx* ny w)))
+             (cc-tile-gain-loop sg w x0 x1 ny y1 (fx+ row x0) (fx+ row x1) g2r g2b r2b clut acc)))))
+      (t
+       (let* ((v (i32-vec-ref sg i))
+              (g0 (fxand (fxshr v 8) 255))
+              (r0 (fxand (fxshr v 16) 255))
+              (b0 (fxand v 255))
+              (gs (s8-inl g0))
+              (rs (s8-inl r0))
+              (r1 (fxand (fx- r0 (fxshr (fx* g2r gs) 5)) 255))
+              (b1 (fxand (fx- b0 (fx+ (fxshr (fx* g2b gs) 5) (fxshr (fx* r2b rs) 5))) 255))
+              (d (fx- (fx+ (byte clut r0) (byte clut b0)) (fx+ (byte clut r1) (byte clut b1)))))
+         (cc-tile-gain-loop sg w x0 x1 y y1 (fx+ i 1) end g2r g2b r2b clut (fx+ acc d))))))
 
   ;; Computes Q4 bit-cost reduction (old_cost - new_cost) of applying (g2r, g2b, r2b) across tile [x0..x1) x [y0..y1).
   (def- cc-tile-gain ((sg i32-vec) (w i64) (x0 i64) (x1 i64) (y i64) (y1 i64)
                       (g2r i64) (g2b i64) (r2b i64) (clut str) (acc i64)) -> i64
     (if (fx>= y y1)
       acc
-      (cc-tile-gain-row sg w x0 x1 y y1 (fx+ (fx* y w) x0) (fx+ (fx* y w) x1) g2r g2b r2b clut acc)))
-
-  ;; Row inner loop for cc-tile-gain.
-  (def- cc-tile-gain-row ((sg i32-vec) (w i64) (x0 i64) (x1 i64) (y i64) (y1 i64) (i i64) (end i64)
-                          (g2r i64) (g2b i64) (r2b i64) (clut str) (acc i64)) -> i64
-    (if (fx>= i end)
-      (cc-tile-gain sg w x0 x1 (fx+ y 1) y1 g2r g2b r2b clut acc)
-      (let* ((v (i32-vec-ref sg i))
-             (g0 (fxand (fxshr v 8) 255))
-             (r0 (fxand (fxshr v 16) 255))
-             (b0 (fxand v 255))
-             (gs (s8-inl g0))
-             (rs (s8-inl r0))
-             (r1 (fxand (fx- r0 (fxshr (fx* g2r gs) 5)) 255))
-             (b1 (fxand (fx- b0 (fx+ (fxshr (fx* g2b gs) 5) (fxshr (fx* r2b rs) 5))) 255))
-             (d (fx- (fx+ (byte clut r0) (byte clut b0)) (fx+ (byte clut r1) (byte clut b1)))))
-        (cc-tile-gain-row sg w x0 x1 y y1 (fx+ i 1) end g2r g2b r2b clut (fx+ acc d)))))
+      (let ((row (fx* y w)))
+        (cc-tile-gain-loop sg w x0 x1 y y1 (fx+ row x0) (fx+ row x1) g2r g2b r2b clut acc))))
 
   ;; Computes closed-form OLS cross-color multipliers (g2r, g2b, r2b) from tile moments in st[0..4], storing at st[5..7].
   (def- cc-solve-ols! ((st !i64-vec)) -> !i64-vec
@@ -385,6 +399,39 @@
       (else (mix-half (avg-argb l top) tl))))
 
 
+  ;; Single-loop 7-mode SAD scorer for preset 1 ({0, 1, 2, 7, 11, 12, 13}) with O(1) Wasm32 stack.
+  (def- pred-sad7-loop ((src i32-vec) (w i64) (x0 i64) (x1 i64) (y i64) (y1 i64) (ystep i64) (i i64) (end i64)
+                        (s0 i64) (s1 i64) (s2 i64) (s7 i64) (s11 i64) (s12 i64) (s13 i64)) -> i64
+    (cond
+      ((fx>= i end)
+       (let ((ny (fx+ y ystep)))
+         (if (fx>= ny y1)
+           (let* ((b1 (if (fx< s1 s0) 1 0)) (c1 (if (fx< s1 s0) s1 s0))
+                  (b2 (if (fx< s2 c1) 2 b1)) (c2 (if (fx< s2 c1) s2 c1))
+                  (b3 (if (fx< s7 c2) 7 b2)) (c3 (if (fx< s7 c2) s7 c2))
+                  (b4 (if (fx< s11 c3) 11 b3)) (c4 (if (fx< s11 c3) s11 c3))
+                  (b5 (if (fx< s12 c4) 12 b4)) (c5 (if (fx< s12 c4) s12 c4)))
+             (if (fx< s13 c5) 13 b5))
+           (let ((row (fx* ny w)))
+             (pred-sad7-loop src w x0 x1 ny y1 ystep (fx+ row x0) (fx+ row x1) s0 s1 s2 s7 s11 s12 s13)))))
+      (t
+       (let* ((px (i32-vec-ref src i))
+              (l (i32-vec-ref src (fx- i 1)))
+              (top (i32-vec-ref src (fx- i w)))
+              (tl (i32-vec-ref src (fx- (fx- i w) 1)))
+              (alt (avg-argb l top))
+              (d1 (res-sad4 px l))
+              (d2 (res-sad4 px top))
+              (d11 (if (fx< (sad-argb top tl) (sad-argb l tl)) d1 d2)))
+         (pred-sad7-loop src w x0 x1 y y1 ystep (fx+ i 1) end
+                         (fx+ s0 (res-sad4 px -16777216))
+                         (fx+ s1 d1)
+                         (fx+ s2 d2)
+                         (fx+ s7 (res-sad4 px alt))
+                         (fx+ s11 d11)
+                         (fx+ s12 (res-sad4 px (mix-full l top tl)))
+                         (fx+ s13 (res-sad4 px (mix-half alt tl))))))))
+
   ;; Single-pass 7-mode SAD scorer for preset 1 ({0, 1, 2, 7, 11, 12, 13}), returning winning mode.
   (def- pred-sad7-tile ((src i32-vec) (w i64) (x0 i64) (x1 i64) (y i64) (y1 i64) (ystep i64)
                         (s0 i64) (s1 i64) (s2 i64) (s7 i64) (s11 i64) (s12 i64) (s13 i64)) -> i64
@@ -395,45 +442,31 @@
              (b4 (if (fx< s11 c3) 11 b3)) (c4 (if (fx< s11 c3) s11 c3))
              (b5 (if (fx< s12 c4) 12 b4)) (c5 (if (fx< s12 c4) s12 c4)))
         (if (fx< s13 c5) 13 b5))
-      (pred-sad7-row src w x0 x1 y y1 ystep (fx+ (fx* y w) x0) (fx+ (fx* y w) x1) s0 s1 s2 s7 s11 s12 s13)))
+      (let ((row (fx* y w)))
+        (pred-sad7-loop src w x0 x1 y y1 ystep (fx+ row x0) (fx+ row x1) s0 s1 s2 s7 s11 s12 s13))))
 
-  ;; Row inner loop for single-pass 7-mode SAD scorer (reuses d1/d2 for mode 11).
-  (def- pred-sad7-row ((src i32-vec) (w i64) (x0 i64) (x1 i64) (y i64) (y1 i64) (ystep i64) (i i64) (end i64)
-                       (s0 i64) (s1 i64) (s2 i64) (s7 i64) (s11 i64) (s12 i64) (s13 i64)) -> i64
-    (if (fx>= i end)
-      (pred-sad7-tile src w x0 x1 (fx+ y ystep) y1 ystep s0 s1 s2 s7 s11 s12 s13)
-      (let* ((px (i32-vec-ref src i))
-             (l (i32-vec-ref src (fx- i 1)))
-             (top (i32-vec-ref src (fx- i w)))
-             (tl (i32-vec-ref src (fx- (fx- i w) 1)))
-             (alt (avg-argb l top))
-             (d1 (res-sad4 px l))
-             (d2 (res-sad4 px top))
-             (d11 (if (fx< (sad-argb top tl) (sad-argb l tl)) d1 d2)))
-        (pred-sad7-row src w x0 x1 y y1 ystep (fx+ i 1) end
-                       (fx+ s0 (res-sad4 px -16777216))
-                       (fx+ s1 d1)
-                       (fx+ s2 d2)
-                       (fx+ s7 (res-sad4 px alt))
-                       (fx+ s11 d11)
-                       (fx+ s12 (res-sad4 px (mix-full l top tl)))
-                       (fx+ s13 (res-sad4 px (mix-half alt tl)))))))
+  ;; Single-loop single-mode SAD scorer over interior tile pixels [x0..x1) x [y0..y1) with O(1) Wasm32 stack.
+  (def- pred-sad1-loop ((src i32-vec) (w i64) (x0 i64) (x1 i64) (y i64) (y1 i64) (i i64) (end i64)
+                        (m i64) (acc i64)) -> i64
+    (cond
+      ((fx>= i end)
+       (let ((ny (fx+ y 1)))
+         (if (fx>= ny y1)
+           acc
+           (let ((row (fx* ny w)))
+             (pred-sad1-loop src w x0 x1 ny y1 (fx+ row x0) (fx+ row x1) m acc)))))
+      (t
+       (let* ((px (i32-vec-ref src i))
+              (pr (eval-pred m (i32-vec-ref src (fx- i 1)) (i32-vec-ref src (fx- i w))
+                             (i32-vec-ref src (fx- (fx- i w) 1)) (i32-vec-ref src (fx+ (fx- i w) 1)))))
+         (pred-sad1-loop src w x0 x1 y y1 (fx+ i 1) end m (fx+ acc (res-sad4 px pr)))))))
 
   ;; Scores one predictor mode m in 0..13 by SAD over interior tile pixels [x0..x1) x [y0..y1) (preset 2).
   (def- pred-sad1-tile ((src i32-vec) (w i64) (x0 i64) (x1 i64) (y i64) (y1 i64) (m i64) (acc i64)) -> i64
     (if (fx>= y y1)
       acc
-      (pred-sad1-row src w x0 x1 y y1 (fx+ (fx* y w) x0) (fx+ (fx* y w) x1) m acc)))
-
-  ;; Row inner loop for single-mode SAD scorer.
-  (def- pred-sad1-row ((src i32-vec) (w i64) (x0 i64) (x1 i64) (y i64) (y1 i64) (i i64) (end i64)
-                       (m i64) (acc i64)) -> i64
-    (if (fx>= i end)
-      (pred-sad1-tile src w x0 x1 (fx+ y 1) y1 m acc)
-      (let* ((px (i32-vec-ref src i))
-             (pr (eval-pred m (i32-vec-ref src (fx- i 1)) (i32-vec-ref src (fx- i w))
-                            (i32-vec-ref src (fx- (fx- i w) 1)) (i32-vec-ref src (fx+ (fx- i w) 1)))))
-        (pred-sad1-row src w x0 x1 y y1 (fx+ i 1) end m (fx+ acc (res-sad4 px pr))))))
+      (let ((row (fx* y w)))
+        (pred-sad1-loop src w x0 x1 y y1 (fx+ row x0) (fx+ row x1) m acc))))
 
   ;; Selects best of all 14 modes by SAD (preset 2, ties prefer lower mode index).
   (def- pred-best-sad14 ((src i32-vec) (w i64) (x0 i64) (x1 i64) (y0 i64) (y1 i64)
@@ -444,6 +477,39 @@
         (if (fx< c bc)
           (pred-best-sad14 src w x0 x1 y0 y1 (fx+ m 1) m c)
           (pred-best-sad14 src w x0 x1 y0 y1 (fx+ m 1) bm bc)))))
+
+  ;; Single-loop 7-mode log2-LUT scorer for primary modes {0, 1, 2, 7, 11, 12, 13} (O(1) Wasm32 stack).
+  (def- pred-lut7a-loop ((src i32-vec) (w i64) (x0 i64) (x1 i64) (y i64) (y1 i64) (i i64) (end i64) (clut str)
+                         (s0 i64) (s1 i64) (s2 i64) (s7 i64) (s11 i64) (s12 i64) (s13 i64)) -> i64
+    (cond
+      ((fx>= i end)
+       (let ((ny (fx+ y 1)))
+         (if (fx>= ny y1)
+           (let* ((c0 (fx- s0 (fxshr s0 3)))
+                  (b1 (if (fx< s1 c0) 1 0)) (c1 (if (fx< s1 c0) s1 c0))
+                  (b2 (if (fx< s2 c1) 2 b1)) (c2 (if (fx< s2 c1) s2 c1))
+                  (b3 (if (fx< s7 c2) 7 b2)) (c3 (if (fx< s7 c2) s7 c2))
+                  (b4 (if (fx< s11 c3) 11 b3)) (c4 (if (fx< s11 c3) s11 c3))
+                  (b5 (if (fx< s12 c4) 12 b4)) (c5 (if (fx< s12 c4) s12 c4))
+                  (b6 (if (fx< s13 c5) 13 b5)) (c6 (if (fx< s13 c5) s13 c5)))
+             (fxor (fxshl b6 40) c6))
+           (let ((row (fx* ny w)))
+             (pred-lut7a-loop src w x0 x1 ny y1 (fx+ row x0) (fx+ row x1) clut s0 s1 s2 s7 s11 s12 s13)))))
+      (t
+       (let* ((px (i32-vec-ref src i))
+              (l (i32-vec-ref src (fx- i 1)))
+              (top (i32-vec-ref src (fx- i w)))
+              (tl (i32-vec-ref src (fx- (fx- i w) 1)))
+              (alt (avg-argb l top))
+              (p11 (if (fx< (sad-argb top tl) (sad-argb l tl)) l top)))
+         (pred-lut7a-loop src w x0 x1 y y1 (fx+ i 1) end clut
+                          (fx+ s0 (res-lut4 px -16777216 clut))
+                          (fx+ s1 (res-lut4 px l clut))
+                          (fx+ s2 (res-lut4 px top clut))
+                          (fx+ s7 (res-lut4 px alt clut))
+                          (fx+ s11 (res-lut4 px p11 clut))
+                          (fx+ s12 (res-lut4 px (mix-full l top tl) clut))
+                          (fx+ s13 (res-lut4 px (mix-half alt tl) clut)))))))
 
   ;; Single-pass 7-mode zero-centered log2-LUT scorer for primary modes {0, 1, 2, 7, 11, 12, 13}.
   ;; Discounts mode 0 by 12.5% (zero neighbor-variance amplification on uncorrelated low-amplitude noise).
@@ -459,27 +525,48 @@
              (b5 (if (fx< s12 c4) 12 b4)) (c5 (if (fx< s12 c4) s12 c4))
              (b6 (if (fx< s13 c5) 13 b5)) (c6 (if (fx< s13 c5) s13 c5)))
         (fxor (fxshl b6 40) c6))
-      (pred-lut7a-row src w x0 x1 y y1 (fx+ (fx* y w) x0) (fx+ (fx* y w) x1) clut s0 s1 s2 s7 s11 s12 s13)))
+      (let ((row (fx* y w)))
+        (pred-lut7a-loop src w x0 x1 y y1 (fx+ row x0) (fx+ row x1) clut s0 s1 s2 s7 s11 s12 s13))))
 
-  ;; Row inner loop for pred-lut7a-tile.
-  (def- pred-lut7a-row ((src i32-vec) (w i64) (x0 i64) (x1 i64) (y i64) (y1 i64) (i i64) (end i64) (clut str)
-                        (s0 i64) (s1 i64) (s2 i64) (s7 i64) (s11 i64) (s12 i64) (s13 i64)) -> i64
-    (if (fx>= i end)
-      (pred-lut7a-tile src w x0 x1 (fx+ y 1) y1 clut s0 s1 s2 s7 s11 s12 s13)
-      (let* ((px (i32-vec-ref src i))
-             (l (i32-vec-ref src (fx- i 1)))
-             (top (i32-vec-ref src (fx- i w)))
-             (tl (i32-vec-ref src (fx- (fx- i w) 1)))
-             (alt (avg-argb l top))
-             (p11 (if (fx< (sad-argb top tl) (sad-argb l tl)) l top)))
-        (pred-lut7a-row src w x0 x1 y y1 (fx+ i 1) end clut
-                        (fx+ s0 (res-lut4 px -16777216 clut))
-                        (fx+ s1 (res-lut4 px l clut))
-                        (fx+ s2 (res-lut4 px top clut))
-                        (fx+ s7 (res-lut4 px alt clut))
-                        (fx+ s11 (res-lut4 px p11 clut))
-                        (fx+ s12 (res-lut4 px (mix-full l top tl) clut))
-                        (fx+ s13 (res-lut4 px (mix-half alt tl) clut))))))
+  ;; Single-loop 7-mode log2-LUT scorer for secondary modes {3, 4, 5, 6, 8, 9, 10} (O(1) Wasm32 stack).
+  (def- pred-lut7b-loop ((src i32-vec) (w i64) (x0 i64) (x1 i64) (y i64) (y1 i64) (i i64) (end i64) (clut str)
+                         (bm0 i64) (bc0 i64)
+                         (s3 i64) (s4 i64) (s5 i64) (s6 i64) (s8 i64) (s9 i64) (s10 i64)) -> i64
+    (cond
+      ((fx>= i end)
+       (let ((ny (fx+ y 1)))
+         (if (fx>= ny y1)
+           (let* ((b1 (if (or (fx< s3 bc0) (and (fx= s3 bc0) (fx< 3 bm0))) 3 bm0))
+                  (c1 (if (fx< s3 bc0) s3 bc0))
+                  (b2 (if (or (fx< s4 c1) (and (fx= s4 c1) (fx< 4 b1))) 4 b1))
+                  (c2 (if (fx< s4 c1) s4 c1))
+                  (b3 (if (or (fx< s5 c2) (and (fx= s5 c2) (fx< 5 b2))) 5 b2))
+                  (c3 (if (fx< s5 c2) s5 c2))
+                  (b4 (if (or (fx< s6 c3) (and (fx= s6 c3) (fx< 6 b3))) 6 b3))
+                  (c4 (if (fx< s6 c3) s6 c3))
+                  (b5 (if (or (fx< s8 c4) (and (fx= s8 c4) (fx< 8 b4))) 8 b4))
+                  (c5 (if (fx< s8 c4) s8 c4))
+                  (b6 (if (or (fx< s9 c5) (and (fx= s9 c5) (fx< 9 b5))) 9 b5))
+                  (c6 (if (fx< s9 c5) s9 c5)))
+             (if (or (fx< s10 c6) (and (fx= s10 c6) (fx< 10 b6))) 10 b6))
+           (let ((row (fx* ny w)))
+             (pred-lut7b-loop src w x0 x1 ny y1 (fx+ row x0) (fx+ row x1) clut bm0 bc0 s3 s4 s5 s6 s8 s9 s10)))))
+      (t
+       (let* ((px (i32-vec-ref src i))
+              (l (i32-vec-ref src (fx- i 1)))
+              (top (i32-vec-ref src (fx- i w)))
+              (tl (i32-vec-ref src (fx- (fx- i w) 1)))
+              (tr (i32-vec-ref src (fx+ (fx- i w) 1)))
+              (p6 (avg-argb l tl))
+              (p9 (avg-argb top tr)))
+         (pred-lut7b-loop src w x0 x1 y y1 (fx+ i 1) end clut bm0 bc0
+                          (fx+ s3 (res-lut4 px tr clut))
+                          (fx+ s4 (res-lut4 px tl clut))
+                          (fx+ s5 (res-lut4 px (avg-argb (avg-argb l tr) top) clut))
+                          (fx+ s6 (res-lut4 px p6 clut))
+                          (fx+ s8 (res-lut4 px (avg-argb tl top) clut))
+                          (fx+ s9 (res-lut4 px p9 clut))
+                          (fx+ s10 (res-lut4 px (avg-argb p6 p9) clut)))))))
 
   ;; Single-pass 7-mode zero-centered log2-LUT scorer for secondary modes {3, 4, 5, 6, 8, 9, 10}.
   ;; Returns winning mode index (combining with primary best bm0/bc0).
@@ -500,29 +587,8 @@
              (b6 (if (or (fx< s9 c5) (and (fx= s9 c5) (fx< 9 b5))) 9 b5))
              (c6 (if (fx< s9 c5) s9 c5)))
         (if (or (fx< s10 c6) (and (fx= s10 c6) (fx< 10 b6))) 10 b6))
-      (pred-lut7b-row src w x0 x1 y y1 (fx+ (fx* y w) x0) (fx+ (fx* y w) x1) clut bm0 bc0 s3 s4 s5 s6 s8 s9 s10)))
-
-  ;; Row inner loop for pred-lut7b-tile.
-  (def- pred-lut7b-row ((src i32-vec) (w i64) (x0 i64) (x1 i64) (y i64) (y1 i64) (i i64) (end i64) (clut str)
-                        (bm0 i64) (bc0 i64)
-                        (s3 i64) (s4 i64) (s5 i64) (s6 i64) (s8 i64) (s9 i64) (s10 i64)) -> i64
-    (if (fx>= i end)
-      (pred-lut7b-tile src w x0 x1 (fx+ y 1) y1 clut bm0 bc0 s3 s4 s5 s6 s8 s9 s10)
-      (let* ((px (i32-vec-ref src i))
-             (l (i32-vec-ref src (fx- i 1)))
-             (top (i32-vec-ref src (fx- i w)))
-             (tl (i32-vec-ref src (fx- (fx- i w) 1)))
-             (tr (i32-vec-ref src (fx+ (fx- i w) 1)))
-             (p6 (avg-argb l tl))
-             (p9 (avg-argb top tr)))
-        (pred-lut7b-row src w x0 x1 y y1 (fx+ i 1) end clut bm0 bc0
-                        (fx+ s3 (res-lut4 px tr clut))
-                        (fx+ s4 (res-lut4 px tl clut))
-                        (fx+ s5 (res-lut4 px (avg-argb (avg-argb l tr) top) clut))
-                        (fx+ s6 (res-lut4 px p6 clut))
-                        (fx+ s8 (res-lut4 px (avg-argb tl top) clut))
-                        (fx+ s9 (res-lut4 px p9 clut))
-                        (fx+ s10 (res-lut4 px (avg-argb p6 p9) clut))))))
+      (let ((row (fx* y w)))
+        (pred-lut7b-loop src w x0 x1 y y1 (fx+ row x0) (fx+ row x1) clut bm0 bc0 s3 s4 s5 s6 s8 s9 s10))))
 
   ;; Selects best of all 14 predictor modes using zero-centered post-SG log2-LUT cost in 2 allocation-free passes.
   (def- pred-best-lut14 ((src i32-vec) (w i64) (x0 i64) (x1 i64) (y0 i64) (y1 i64) (clut str)) -> i64

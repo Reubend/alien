@@ -6,7 +6,7 @@
           vp8hdr-n-parts vp8hdr-part-starts vp8hdr-part-ends Vp8Tables
           vp8-parse-frame-hdr vp8-copy-i64! vp8-init-parts-flat! vp8-parse-intra-row-step!
           vp8-load-part-st! vp8-store-part-st! vp8-parse-mb-res! vp8-clear-mb-coeffs!
-          vp8-recon-mb-y! vp8-recon-mb-uv! vp8-store-lf-meta!
+          vp8-recon-mb-y! vp8-recon-mb-uv! vp8-store-lf-meta! vp8-p0-min-ok?
           vp8-decode-yuv-limits vp8-decode-rgba-stream vp8-decode-rgba-stream-opts)
   (import result :as res)
   (import media_geom :as mg)
@@ -1739,6 +1739,11 @@
                 ((y5 !u8-vec) (u8-vec-copy y4 v-off y4 (fx+ v-off (fxshl uv-st 3)) (fxshl uv-st 4))))
            (decode-mbs-stream3! s p0st parts1 mbst hdr t0 v8tab -1 (fx+ my 1) mb-h row-base fancy y5 puv1 us1 lfp1 rg1))))))
 
+  ;; True iff remaining Partition 0 bytes can mathematically code mbs keyframe macroblocks (RFC 6386 >= 1.65 bits/MB).
+  (def vp8-p0-min-ok? ((p0-raw i64-vec) (mbs i64)) -> bool
+    (let ((rem (fx- (i64-vec-ref p0-raw 1) (i64-vec-ref p0-raw 0))))
+      (fx>= (fx* 6 (fx+ rem 4)) mbs)))
+
   ;; Exact RFC 6386 138 KiB L2-hot 3-slot streaming VP8 -> opaque RGBA8 decoder (fancy=t or nearest=nil).
   (def vp8-decode-rgba-stream-opts ((s str) (start i64) (end i64)
                                     (max-w i64) (max-h i64) (max-px i64) (max-bytes i64)
@@ -1767,27 +1772,31 @@
                         ((res/Err _) (res/Err ""))
                         ((res/Ok ph)
                          (let ((hdr (car ph)))
-                           (if (vp8hdr-lf-simple hdr)
-                             (res/Err "")
-                             (let* ((row-base (fx+ 11 (fxshl mb-w 2)))
-                                    ((p0-init !i64-vec) (copy-i64! (cdr ph) 0 (i64-vec-make (fx+ row-base (fx* mb-w 20)) 0) 0 0 7))
-                                    ((parts !i64-vec) (vp8-init-parts-flat! (vp8hdr-part-starts hdr) (vp8hdr-part-ends hdr)
-                                                                            0 (vp8hdr-n-parts hdr)
-                                                                            (i64-vec-make (fx* (vp8hdr-n-parts hdr) 7) 0)))
-                                    (y-st (fxshl mb-w 4)) (uv-st (fxshl mb-w 3))
-                                    (st-off (fx* 72 y-st))
-                                    (lf-off (fx+ (fx+ st-off 96) (fxand (fx+ (fxshl mb-w 1) 7) -8)))
-                                    ((yuv0 !u8-vec) (init-lf-lut! (u8-vec-make (fx+ lf-off (fxshl mb-w 2)) 0) st-off hdr 0))
-                                    ((v8-init !u8-vec) (build-v8-r5-tab hdr t0 p0-init)))
-                               (match (decode-mbs-stream3! s p0-init parts (i64-vec-make 466 0) hdr t0
-                                                           v8-init -1 0 mb-h row-base fancy
-                                                           yuv0
-                                                           (u8-vec-make (fxshl uv-st 1) 0)
-                                                           (u8-vec-make (fx* 20 uv-st) 0)
-                                                           (u8-vec-make (fxshl mb-w 2) 0)
-                                                           (u8-vec-make (fxshl (fx* w h) 2) 0))
-                                 ((res/Err e) (res/Err e))
-                                 ((res/Ok rg) (res/Ok (cons rg (cons w h))))))))))))))))))))
+                           (cond
+                             ((not (vp8-p0-min-ok? (cdr ph) mbs))
+                              (res/Err "webp: premature end of VP8 partition 0"))
+                             ((vp8hdr-lf-simple hdr)
+                              (res/Err ""))
+                             (t
+                              (let* ((row-base (fx+ 11 (fxshl mb-w 2)))
+                                     ((p0-init !i64-vec) (copy-i64! (cdr ph) 0 (i64-vec-make (fx+ row-base (fx* mb-w 20)) 0) 0 0 7))
+                                     ((parts !i64-vec) (vp8-init-parts-flat! (vp8hdr-part-starts hdr) (vp8hdr-part-ends hdr)
+                                                                             0 (vp8hdr-n-parts hdr)
+                                                                             (i64-vec-make (fx* (vp8hdr-n-parts hdr) 7) 0)))
+                                     (y-st (fxshl mb-w 4)) (uv-st (fxshl mb-w 3))
+                                     (st-off (fx* 72 y-st))
+                                     (lf-off (fx+ (fx+ st-off 96) (fxand (fx+ (fxshl mb-w 1) 7) -8)))
+                                     ((yuv0 !u8-vec) (init-lf-lut! (u8-vec-make (fx+ lf-off (fxshl mb-w 2)) 0) st-off hdr 0))
+                                     ((v8-init !u8-vec) (build-v8-r5-tab hdr t0 p0-init)))
+                                (match (decode-mbs-stream3! s p0-init parts (i64-vec-make 466 0) hdr t0
+                                                            v8-init -1 0 mb-h row-base fancy
+                                                            yuv0
+                                                            (u8-vec-make (fxshl uv-st 1) 0)
+                                                            (u8-vec-make (fx* 20 uv-st) 0)
+                                                            (u8-vec-make (fxshl mb-w 2) 0)
+                                                            (u8-vec-make (fxshl (fx* w h) 2) 0))
+                                  ((res/Err e) (res/Err e))
+                                  ((res/Ok rg) (res/Ok (cons rg (cons w h)))))))))))))))))))))
 
   ;; Exact RFC 6386 138 KiB L2-hot 3-slot streaming VP8 -> opaque RGBA8 decoder (fancy upsampling).
   (def vp8-decode-rgba-stream ((s str) (start i64) (end i64)
@@ -1832,20 +1841,22 @@
                        (match (parse-p0-header s start (fx+ (fx+ start 10) p0-len) end w h mb-w mb-h (vp8tables-norm t0))
                          ((res/Err e) (res/Err e))
                          ((res/Ok ph)
-                           (let* ((hdr (car ph))
-                                  (row-base (fx+ 11 (fxshl mb-w 2)))
-                                  (p0-sz (fx+ row-base (fx* mb-w 20)))
-                                  ((p0-init !i64-vec) (copy-i64! (cdr ph) 0 (i64-vec-make p0-sz 0) 0 0 7))
-                                  ((parts !i64-vec) (vp8-init-parts-flat! (vp8hdr-part-starts hdr) (vp8hdr-part-ends hdr)
-                                                                          0 (vp8hdr-n-parts hdr)
-                                                                          (i64-vec-make (fx* (vp8hdr-n-parts hdr) 7) 0)))
-                                  (y-sz (fxshl mbs 8))
-                                  (uv-sz (fxshl mbs 6))
-                                  (lf-sz (if (fx> (vp8hdr-lf-level hdr) 0) (fxshl mbs 2) 0))
-                                  (rr-sz (fx+ (fxand (fx+ 71 (fxshl mb-w 1)) -8)
-                                              (if (fx<= mb-w 1024) (fx* mb-w 896) 0)))
-                                  ((v8-init !u8-vec) (build-v8-r5-tab hdr t0 p0-init)))
-                             (decode-mbs-full! s p0-init parts (i64-vec-make 466 0) hdr t0
-                                               v8-init (u8-vec-make rr-sz 0) 0 -1 0 mb-h row-base
-                                               (u8-vec-make y-sz 0) (u8-vec-make uv-sz 0) (u8-vec-make uv-sz 0)
-                                               (u8-vec-make lf-sz 0)))))))))))))))))
+                          (if (not (vp8-p0-min-ok? (cdr ph) mbs))
+                            (res/Err "webp: premature end of VP8 partition 0")
+                            (let* ((hdr (car ph))
+                                   (row-base (fx+ 11 (fxshl mb-w 2)))
+                                   (p0-sz (fx+ row-base (fx* mb-w 20)))
+                                   ((p0-init !i64-vec) (copy-i64! (cdr ph) 0 (i64-vec-make p0-sz 0) 0 0 7))
+                                   ((parts !i64-vec) (vp8-init-parts-flat! (vp8hdr-part-starts hdr) (vp8hdr-part-ends hdr)
+                                                                           0 (vp8hdr-n-parts hdr)
+                                                                           (i64-vec-make (fx* (vp8hdr-n-parts hdr) 7) 0)))
+                                   (y-sz (fxshl mbs 8))
+                                   (uv-sz (fxshl mbs 6))
+                                   (lf-sz (if (fx> (vp8hdr-lf-level hdr) 0) (fxshl mbs 2) 0))
+                                   (rr-sz (fx+ (fxand (fx+ 71 (fxshl mb-w 1)) -8)
+                                               (if (fx<= mb-w 1024) (fx* mb-w 896) 0)))
+                                   ((v8-init !u8-vec) (build-v8-r5-tab hdr t0 p0-init)))
+                              (decode-mbs-full! s p0-init parts (i64-vec-make 466 0) hdr t0
+                                                v8-init (u8-vec-make rr-sz 0) 0 -1 0 mb-h row-base
+                                                (u8-vec-make y-sz 0) (u8-vec-make uv-sz 0) (u8-vec-make uv-sz 0)
+                                                (u8-vec-make lf-sz 0))))))))))))))))))

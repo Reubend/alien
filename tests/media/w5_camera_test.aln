@@ -622,7 +622,9 @@
                        (is-err? (mlut/lut-parse-cube bad-dot1 pl))
                        (is-err? (mlut/lut-parse-cube bad-dot2 pl))
                        (err-eq? (mlut/lut-parse-cube cube-txt (mf/pipeline-limits 1048576 100))
-                                "media: work limit exceeded during admission"))
+                                "media: work limit exceeded during admission")
+                       (err-eq? (mlut/lut-parse-cube "LUT_3D_SIZE 65\n" pl)
+                                "media: .cube entry count mismatch"))
                   "cube-domain-grammar-and-work-reject" e1)))
     e2))
 
