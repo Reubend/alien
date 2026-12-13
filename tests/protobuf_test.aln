@@ -6,6 +6,7 @@
 ;;; depth/field/byte caps, BigInt-safe option clamping, the schema parser and the text format.
 
 (import protobuf :as pb)
+(import protobuf_fast :as pbf)
 (import result :as res)
 
 ;; ---------------------------------------------------------------------------
@@ -1497,6 +1498,27 @@ message Outer { message Mid { message In { int32 x = 1; } In in = 1; } Mid mid =
                   (_ nil)))
                (_ nil))))))))
 
+;; Regression: pack-field-meta clamps sub-mid >= 65535 to the 65535 bail sentinel so large schemas never wrap to mid 0.
+(def- t-pack-submid-bounds ((tl Tally)) -> Tally
+  (let* ((m-neg (pbf/pack-field-meta 11 1 2 nil -1 -1))
+         (m-ok (pbf/pack-field-meta 11 1 2 nil -1 65534))
+         (m-lim (pbf/pack-field-meta 11 1 2 nil -1 65535))
+         (m-wrap (pbf/pack-field-meta 11 1 2 nil -1 65536))
+         (m-big (pbf/pack-field-meta 11 1 2 nil -1 131072))
+         (fm-a0 (let (((v !i64-vec) (i64-vec-set (i64-vec-make 2 0) 1 (pbf/pack-field-meta 18 0 0 nil -1 -1)))) v))
+         (fm-root (let (((v !i64-vec) (i64-vec-set (i64-vec-make 2 0) 1 m-wrap))) v))
+         (plan (pbf/make-pbfastplan (map "A0" 0 "Root" 1) (vec fm-a0 fm-root)))
+         (wire (unhex "0a02082a")))
+    (bind ((tp (? pbf/PbTape)) (rc i64)) (pbf/pb-tape-decode plan "Root" wire 100 1000)
+      (->> tl
+        (ck "pack-field-meta keeps sub-mid 65534 exact" (fx= (fxand (fxshr m-ok 12) 65535) 65534))
+        (ck "pack-field-meta encodes -1 as 65535 bail sentinel" (fx= (fxand (fxshr m-neg 12) 65535) 65535))
+        (ck "pack-field-meta encodes 65535 as 65535 bail sentinel" (fx= (fxand (fxshr m-lim 12) 65535) 65535))
+        (ck "pack-field-meta clamps 65536 to 65535 instead of wrapping to mid 0" (fx= (fxand (fxshr m-wrap 12) 65535) 65535))
+        (ck "pack-field-meta clamps 131072 to 65535 instead of wrapping to mid 0" (fx= (fxand (fxshr m-big 12) 65535) 65535))
+        (ck "pb-tape-decode bails with -99 on sub-mid >= 65535 instead of misdispatching to mid 0"
+            (and (null tp) (fx= rc -99)))))))
+
 ;; ---------------------------------------------------------------------------
 ;; Entry point
 ;; ---------------------------------------------------------------------------
@@ -1534,7 +1556,8 @@ message Outer { message Mid { message In { int32 x = 1; } In in = 1; } Mid mid =
                        (t-tape-regressions)
                        (t-wasm-o1-stack)
                        (t-trailing-unknown)
-                       (t-wasm-o1-stack-maps-rsub))))
+                       (t-wasm-o1-stack-maps-rsub)
+                       (t-pack-submid-bounds))))
              (if (null (tally-fails tl))
                (cat "ALL_TESTS_PASSED (" (str (tally-n tl)) " checks)")
                (error (cat "protobuf_test failed (" (str (length (tally-fails tl))) "/" (str (tally-n tl)) "):\n"

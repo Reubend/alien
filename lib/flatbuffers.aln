@@ -185,10 +185,12 @@
 
   ;; A union stored as a type byte in slot id and its value table in slot id + 1: (type . table), table nil for NONE.
   (def get-union ((t0 Table) (id i64)) -> (r/Result (pair i64 (? Table)) str)
-    (ok-let ((ty (get-u8 t0 id 0)) (v (get-table t0 (fx+ id 1))))
-      (cond ((and (fx= ty 0) (not (null v))) (r/Err "fb: union value without a type"))
-            ((and (fx> ty 0) (null v)) (r/Err "fb: union type without a value"))
-            (t (r/Ok (cons ty v))))))
+    (if (or (fx< id 0) (fx>= id (slot-count t0)))
+      (r/Ok (cons 0 nil))
+      (ok-let ((ty (get-u8 t0 id 0)) (v (get-table t0 (fx+ id 1))))
+        (cond ((and (fx= ty 0) (not (null v))) (r/Err "fb: union value without a type"))
+              ((and (fx> ty 0) (null v)) (r/Err "fb: union type without a value"))
+              (t (r/Ok (cons ty v)))))))
 
   ;; Position of element i (callers keep 0 <= i < count).
   (def vec-at ((v Span) (i i64)) -> i64 (fx+ (span-pos v) (fx* i (span-width v))))
@@ -275,8 +277,8 @@
   ;; A vector of references.
   (def refs-obj ((items (list Fb))) -> Fb (FbRefs items))
 
-  ;; Serialized output so far, front to back, and its size; positions are measured from the end of the buffer.
-  (struct Out (chunks (list str)) (size i64) (err str))
+  ;; Serialized output so far, front to back, its size, its byte cap, and first error; positions count from the end.
+  (struct Out (chunks (list str)) (size i64) (cap i64) (err str))
 
   ;; Appends n zero bytes directly into sb.
   (def- push-zeros! ((sb !strbuf) (n i64)) -> !strbuf
@@ -297,7 +299,11 @@
          (fx= (fxmod (len bytes) width) 0) (fx= (fx/ (len bytes) width) count)))
 
   ;; Records the first builder error.
-  (def- fail ((o Out) (msg str)) -> Out (if (equal (out-err o) "") (make-out (out-chunks o) (out-size o) msg) o))
+  (def- fail ((o Out) (msg str)) -> Out (if (equal (out-err o) "") (make-out (out-chunks o) (out-size o) (out-cap o) msg) o))
+
+  ;; Records a buffer-cap error matching whether finish-limit tightened cap below the 64 MiB runtime ceiling.
+  (def- fail-cap ((o Out)) -> Out
+    (fail o (if (fx< (out-cap o) 67108864) "fb: buffer exceeds the size limit" "fb: buffer exceeds the 64 MiB string limit")))
 
   ;; Appends uoffset words for placed targets directly into sb.
   (def- push-ref-words! ((ps (list i64)) (at-pos i64) (sb !strbuf)) -> !strbuf
@@ -312,12 +318,12 @@
                 (raw (fx+ slen 5))
                 (pad (pad-for (out-size o) raw 4))
                 (tot (fx+ raw pad)))
-           (if (fx> tot (fx- 67108864 (out-size o)))
-             (cons (fail o "fb: buffer exceeds the 64 MiB string limit") (out-size o))
+           (if (fx> tot (fx- (out-cap o) (out-size o)))
+             (cons (fail-cap o) (out-size o))
              (let* (((sb0 !strbuf) (strbuf-push-byte! (strbuf-push-str! (strbuf-push-u32! (strbuf-new tot) slen) s) 0))
                     (chunk (strbuf-to-str (push-zeros! sb0 pad)))
                     (nsz (fx+ (out-size o) tot)))
-               (cons (make-out (cons chunk (out-chunks o)) nsz "") nsz)))))))
+               (cons (make-out (cons chunk (out-chunks o)) nsz (out-cap o) "") nsz)))))))
 
   ;; Places a raw scalar/struct vector with its 4-byte count prefix and element alignment.
   (def- place-vec ((o Out) (width i64) (align i64) (count i64) (bytes str)) -> (pair Out i64)
@@ -329,16 +335,16 @@
                 (balign (if (fx< align 4) 4 align))
                 (pad (pad-for (out-size o) blen balign))
                 (tot (fx+ (fx+ 4 blen) pad)))
-           (if (fx> tot (fx- 67108864 (out-size o)))
-             (cons (fail o "fb: buffer exceeds the 64 MiB string limit") (out-size o))
+           (if (fx> tot (fx- (out-cap o) (out-size o)))
+             (cons (fail-cap o) (out-size o))
              (let ((nsz (fx+ (out-size o) tot)))
                (if (fx<= blen 4096)
                  (let* (((sb0 !strbuf) (strbuf-push-str! (strbuf-push-u32! (strbuf-new tot) count) bytes))
                         (chunk (strbuf-to-str (push-zeros! sb0 pad))))
-                   (cons (make-out (cons chunk (out-chunks o)) nsz "") nsz))
+                   (cons (make-out (cons chunk (out-chunks o)) nsz (out-cap o) "") nsz))
                  (let* ((cs0 (if (fx= pad 0) (out-chunks o) (cons (strbuf-to-str (push-zeros! (strbuf-new pad) pad)) (out-chunks o))))
                         (cs1 (cons (bytes-u32 count) (cons bytes cs0))))
-                   (cons (make-out cs1 nsz "") nsz)))))))))
+                   (cons (make-out cs1 nsz (out-cap o) "") nsz)))))))))
 
   ;; Explicit builder worklist frame pushed only when descending into a reference vector item or table Ref target.
   (data PlaceFrame
@@ -355,44 +361,47 @@
     (PWRet (pos i64)))
 
   ;; Places one object in true O(1) call stack using explicit worklist stk (self-tail-recursive on Wasm32).
+  ;; Short-circuits immediately once an error is recorded so oversized or invalid shared DAGs never hang.
   (def- place-loop ((o Out) (w PlaceWork) (stk (list PlaceFrame))) -> (pair Out i64)
-    (match w
-      ((PWGo x)
-       (match x
-         ((FbString s) (let ((p (place-string o s))) (place-loop (car p) (PWRet (cdr p)) stk)))
-         ((FbVec width align count bytes) (let ((p (place-vec o width align count bytes))) (place-loop (car p) (PWRet (cdr p)) stk)))
-         ((FbRefs items) (place-loop o (PWRefs (reverse items) nil) stk))
-         ((FbTable slots) (place-loop o (PWBucket slots nil nil nil nil nil nil -1) stk))))
-      ((PWRefs xs acc)
-       (if (null xs)
-         (let ((p (place-refs (cons o acc)))) (place-loop (car p) (PWRet (cdr p)) stk))
-         (place-loop o (PWGo (car xs)) (cons (KRefs (cdr xs) acc) stk))))
-      ((PWBucket ss a8 a4 a2 a1 ba bi mx)
-       (if (null ss)
-         (let ((p (finish-table o a8 a4 a2 a1 ba bi mx))) (place-loop (car p) (PWRet (cdr p)) stk))
-         (match (car ss)
-           ((Ref id x)
-            (let ((bad (or bi (fx< id 0) (fx>= id 1024)))
-                  (nmx (if (fx> id mx) id mx)))
-              (place-loop o (PWGo x) (cons (KTable id (cdr ss) a8 a4 a2 a1 ba bad nmx) stk))))
-           ((Inline id al b)
-            (let* ((ps (make-placedslot id b -1))
-                   (bad (or bi (fx< id 0) (fx>= id 1024)))
-                   (nmx (if (fx> id mx) id mx))
-                   (n8 (if (fx= al 8) (cons ps a8) a8))
-                   (n4 (if (fx= al 4) (cons ps a4) a4))
-                   (n2 (if (fx= al 2) (cons ps a2) a2))
-                   (n1 (if (fx= al 1) (cons ps a1) a1))
-                   (nba (or ba (not (align-ok? al)))))
-              (place-loop o (PWBucket (cdr ss) n8 n4 n2 n1 nba bad nmx) stk))))))
-      ((PWRet pos)
-       (if (null stk)
-         (cons o pos)
-         (let ((tail (cdr stk)))
-           (match (car stk)
-             ((KRefs rest acc) (place-loop o (PWRefs rest (cons pos acc)) tail))
-             ((KTable id rest a8 a4 a2 a1 ba bi mx)
-              (place-loop o (PWBucket rest a8 (cons (make-placedslot id "" pos) a4) a2 a1 ba bi mx) tail))))))))
+    (if (not (equal (out-err o) ""))
+      (cons o (out-size o))
+      (match w
+        ((PWGo x)
+         (match x
+           ((FbString s) (let ((p (place-string o s))) (place-loop (car p) (PWRet (cdr p)) stk)))
+           ((FbVec width align count bytes) (let ((p (place-vec o width align count bytes))) (place-loop (car p) (PWRet (cdr p)) stk)))
+           ((FbRefs items) (place-loop o (PWRefs (reverse items) nil) stk))
+           ((FbTable slots) (place-loop o (PWBucket slots nil nil nil nil nil nil -1) stk))))
+        ((PWRefs xs acc)
+         (if (null xs)
+           (let ((p (place-refs (cons o acc)))) (place-loop (car p) (PWRet (cdr p)) stk))
+           (place-loop o (PWGo (car xs)) (cons (KRefs (cdr xs) acc) stk))))
+        ((PWBucket ss a8 a4 a2 a1 ba bi mx)
+         (if (null ss)
+           (let ((p (finish-table o a8 a4 a2 a1 ba bi mx))) (place-loop (car p) (PWRet (cdr p)) stk))
+           (match (car ss)
+             ((Ref id x)
+              (let ((bad (or bi (fx< id 0) (fx>= id 1024)))
+                    (nmx (if (fx> id mx) id mx)))
+                (place-loop o (PWGo x) (cons (KTable id (cdr ss) a8 a4 a2 a1 ba bad nmx) stk))))
+             ((Inline id al b)
+              (let* ((ps (make-placedslot id b -1))
+                     (bad (or bi (fx< id 0) (fx>= id 1024)))
+                     (nmx (if (fx> id mx) id mx))
+                     (n8 (if (fx= al 8) (cons ps a8) a8))
+                     (n4 (if (fx= al 4) (cons ps a4) a4))
+                     (n2 (if (fx= al 2) (cons ps a2) a2))
+                     (n1 (if (fx= al 1) (cons ps a1) a1))
+                     (nba (or ba (not (align-ok? al)))))
+                (place-loop o (PWBucket (cdr ss) n8 n4 n2 n1 nba bad nmx) stk))))))
+        ((PWRet pos)
+         (if (null stk)
+           (cons o pos)
+           (let ((tail (cdr stk)))
+             (match (car stk)
+               ((KRefs rest acc) (place-loop o (PWRefs rest (cons pos acc)) tail))
+               ((KTable id rest a8 a4 a2 a1 ba bi mx)
+                (place-loop o (PWBucket rest a8 (cons (make-placedslot id "" pos) a4) a2 a1 ba bi mx) tail)))))))))
 
   ;; Places one object; returns the output and the object's position measured from the end.
   (def- place ((o Out) (x Fb)) -> (pair Out i64) (place-loop o (PWGo x) nil))
@@ -406,13 +415,13 @@
         (t (let* ((body-len (fxshl n 2))
                   (pad (pad-for (out-size o) body-len 4))
                   (tot (fx+ (fx+ 4 body-len) pad)))
-             (if (fx> tot (fx- 67108864 (out-size o)))
-               (cons (fail o "fb: buffer exceeds the 64 MiB string limit") (out-size o))
+             (if (fx> tot (fx- (out-cap o) (out-size o)))
+               (cons (fail-cap o) (out-size o))
                (let* ((base (fx+ (out-size o) (fx+ pad body-len)))
                       ((sb0 !strbuf) (push-ref-words! ps base (strbuf-push-u32! (strbuf-new tot) n)))
                       (chunk (strbuf-to-str (push-zeros! sb0 pad)))
                       (nsz (fx+ (out-size o) tot)))
-                 (cons (make-out (cons chunk (out-chunks o)) nsz "") nsz))))))))
+                 (cons (make-out (cons chunk (out-chunks o)) nsz (out-cap o) "") nsz))))))))
 
   ;; One slot paired with its placed target position (-1 for inline).
   (struct PlacedSlot (id i64) (bytes str) (target i64))
@@ -467,14 +476,14 @@
       (let* ((vtlen (fx+ 4 (fxshl n 1)))
              (pad (pad-for (out-size o) tlen talign))
              (tot (fx+ (fx+ vtlen tlen) pad)))
-        (if (fx> tot (fx- 67108864 (out-size o)))
-          (cons (fail o "fb: buffer exceeds the 64 MiB string limit") (out-size o))
+        (if (fx> tot (fx- (out-cap o) (out-size o)))
+          (cons (fail-cap o) (out-size o))
           (let* ((tpos (fx+ (out-size o) (fx+ pad tlen)))
                  ((sb0 !strbuf) (strbuf-push-u16! (strbuf-push-u16! (strbuf-new tot) vtlen) tlen))
                  ((sb1 !strbuf) (strbuf-push-u32! (push-vt! vtoff 0 n sb0) vtlen))
                  ((sb2 !strbuf) (push-fields! (reverse ls) 4 tpos sb1))
                  (chunk (strbuf-to-str (push-zeros! sb2 pad))))
-            (cons (make-out (cons chunk (out-chunks o)) (fx+ (out-size o) tot) "") tpos))))))
+            (cons (make-out (cons chunk (out-chunks o)) (fx+ (out-size o) tot) (out-cap o) "") tpos))))))
 
   ;; Validates bucketed slots and lays out the table inline data and vtable.
   (def- finish-table ((o Out) (a8 (list PlacedSlot)) (a4 (list PlacedSlot)) (a2 (list PlacedSlot))
@@ -496,8 +505,11 @@
   (def finish-limit ((root-obj Fb) (limit i64)) -> (r/Result str str)
     (match root-obj
       ((FbTable _)
-       (let* ((p (place (make-out nil 0 "") root-obj)) (o (car p)) (pad (pad-for (out-size o) 4 8))
-              (total (fx+ (out-size o) (fx+ pad 4))) (cap (if (fx< limit 67108864) limit 67108864)))
+       (let* ((cap (if (fx< limit 67108864) limit 67108864))
+              (p (place (make-out nil 0 (if (fx< cap 0) 0 cap) "") root-obj))
+              (o (car p))
+              (pad (pad-for (out-size o) 4 8))
+              (total (fx+ (out-size o) (fx+ pad 4))))
          (cond ((not (equal (out-err o) "")) (r/Err (out-err o)))
                ((fx> total cap) (r/Err "fb: buffer exceeds the size limit"))
                (t (let (((sb0 !strbuf) (push-zeros! (strbuf-push-u32! (strbuf-new total) (fx- total (cdr p))) pad)))
