@@ -726,7 +726,7 @@
         (xaf-collect-top-pass1 (cdr items) bmap mmods mexports)))))
 
 ;; Second-pass scan resolving `(import ...)` forms to propagate module macro visibility and external-import flags.
-(def xaf-collect-imports-pass2 (items mmods bmap)
+(def- xaf-collect-imports-pass2-in (items mmods bmap (in-mod bool))
   (if (null items)
     bmap
     (let ((nd (xaf-item-node (car items))))
@@ -737,9 +737,9 @@
             ((and (equal hn "import") (pairp (cdr xs)))
              (let ((modn (xaf-sym-low (xaf-item-node (cadr xs)))))
                (cond
-                 ((null modn) (xaf-collect-imports-pass2 (cdr items) mmods bmap))
+                 ((null modn) (xaf-collect-imports-pass2-in (cdr items) mmods bmap in-mod))
                  ((not (has mmods modn))
-                  (xaf-collect-imports-pass2 (cdr items) mmods (put bmap '__xaf_ext_imp__ t)))
+                  (xaf-collect-imports-pass2-in (cdr items) mmods (put bmap '__xaf_ext_imp__ t) in-mod))
                  (t
                   (let* ((mmacs (get-or mmods modn nil))
                          (rest (cddr xs))
@@ -750,12 +750,16 @@
                                 (let ((al (xaf-sym-low (xaf-item-node (cadr rest)))))
                                   (if (null al) bmap (xaf-add-mac-names al mmacs bmap))))
                                (t (xaf-add-mac-names nil mmacs bmap)))))
-                    (xaf-collect-imports-pass2 (cdr items) mmods b2))))))
-            ((and (equal hn "module") (pairp (cdr xs)) (pairp (cddr xs)))
-             (xaf-collect-imports-pass2 (cdr items) mmods
-               (xaf-collect-imports-pass2 (cddr xs) mmods bmap)))
-            (t (xaf-collect-imports-pass2 (cdr items) mmods bmap))))
-        (xaf-collect-imports-pass2 (cdr items) mmods bmap)))))
+                    (xaf-collect-imports-pass2-in (cdr items) mmods b2 in-mod))))))
+            ((and (not in-mod) (equal hn "module") (pairp (cdr xs)) (pairp (cddr xs)))
+             (xaf-collect-imports-pass2-in (cdr items) mmods
+               (xaf-collect-imports-pass2-in (cddr xs) mmods bmap t) nil))
+            (t (xaf-collect-imports-pass2-in (cdr items) mmods bmap in-mod))))
+        (xaf-collect-imports-pass2-in (cdr items) mmods bmap in-mod)))))
+
+;; Second-pass scan resolving top-level and direct module `(import ...)` forms without unbounded nested-module recursion.
+(def xaf-collect-imports-pass2 (items mmods bmap)
+  (xaf-collect-imports-pass2-in items mmods bmap nil))
 
 ;; Collect direct `(type ...)` alias definitions and nominal `struct`/`data` declarations in one scope.
 (def xaf-collect-scope-types (items owner acc)
@@ -1838,9 +1842,41 @@
                                                     (xaf-mk-item nil th-nd ""))
                                               nil)))))))))))))))))))
 
-;; Transform A: Flatten nested (let ...) / (let* ...) into a single (let* ...)
-;; Preserves every comment in exact source order!
-(def xaf-flatten-let-loop (cur-nd acc-bnds acc-trail any-merged bound)
+;; Push CST item child nodes at `depth` onto the explicit depth-check worklist.
+(def- xaf-depth-push-items ((items (list vec)) (depth i64) (stk (list pair))) -> (list pair)
+  (if (null items)
+    stk
+    (xaf-depth-push-items (cdr items) depth (cons (cons (xaf-item-node (car items)) depth) stk))))
+
+;; Explicit-stack O(1)-call-stack check returning true when any CST list, vec, dot, or quote nests deeper than `limit`.
+(def- xaf-depth-gt-loop ((stk (list pair)) (limit i64)) -> bool
+  (if (null stk)
+    nil
+    (let* ((fr (car stk))
+           (nd (car fr))
+           (d (cdr fr))
+           (rem (cdr stk))
+           (k (at nd 0)))
+      (cond
+        ((fx> d limit) t)
+        ((or (eq k 'list) (eq k 'vec))
+         (xaf-depth-gt-loop (xaf-depth-push-items (at nd 1) (fx+ d 1) rem) limit))
+        ((eq k 'dot)
+         (xaf-depth-gt-loop
+           (cons (cons (xaf-item-node (at nd 2)) (fx+ d 1))
+                 (xaf-depth-push-items (at nd 1) (fx+ d 1) rem))
+           limit))
+        ((eq k 'quote)
+         (xaf-depth-gt-loop (cons (cons (xaf-item-node (at nd 2)) (fx+ d 1)) rem) limit))
+        (t (xaf-depth-gt-loop rem limit))))))
+
+;; Return true when CST node `nd` exceeds safe recursive transform depth `limit` without using call-stack frames.
+(def xaf-node-depth-gt-p ((nd vec) (limit i64)) -> bool
+  (xaf-depth-gt-loop (list (cons nd 0)) limit))
+
+;; Transform A: Flatten nested (let ...) / (let* ...) into a single (let* ...) in O(N) time.
+;; Accumulates merged bindings in reverse (`racc-bnds`) and preserves every comment in exact source order.
+(def xaf-flatten-let-loop (cur-nd racc-bnds acc-trail any-merged bound)
   (let* ((items (at cur-nd 1))
          (body (cddr items)))
     (if (and (null any-merged)
@@ -1867,7 +1903,7 @@
                      (bitems2 (if (and (pairp bitems) (not (null pre-bnds)))
                                 (cons (xaf-prepend-triv-to-item pre-bnds (car bitems)) (cdr bitems))
                                 bitems))
-                     (nacc (xaf-append acc-bnds bitems2))
+                     (nacc (xaf-rev-append bitems2 racc-bnds))
                      (after-bnds0 (xaf-append (if (null bitems) pre-bnds nil)
                                               (xaf-strip-blank-triv (at bnds-nd 2) nil)))
                      (after-bnds (if (fx> (len (xaf-item-eol bnds-it)) 0)
@@ -1901,7 +1937,7 @@
                                        (cons (xaf-prepend-triv-to-item after-bnds (car body)) (cdr body)))))
                           (values t (xaf-mk-list-node
                                       (cons (xaf-mk-sym-item "let*")
-                                            (cons (xaf-mk-item nil (xaf-mk-list-node nacc nil) "") body2))
+                                            (cons (xaf-mk-item nil (xaf-mk-list-node (reverse nacc) nil) "") body2))
                                       ntrail))))
                        (t (values nil cur-nd)))))
                   (any-merged
@@ -1910,7 +1946,7 @@
                                   (cons (xaf-prepend-triv-to-item after-bnds (car body)) (cdr body)))))
                      (values t (xaf-mk-list-node
                                  (cons (xaf-mk-sym-item "let*")
-                                       (cons (xaf-mk-item nil (xaf-mk-list-node nacc nil) "") body2))
+                                       (cons (xaf-mk-item nil (xaf-mk-list-node (reverse nacc) nil) "") body2))
                                  ntrail))))
                   (t (values nil cur-nd)))))))))))
 

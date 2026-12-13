@@ -2888,6 +2888,48 @@
         "(def f () -> i64\n  (let* ((x 1)\n         (y 2)\n         ((a (i64 p (= p x))) 1))\n    (+ a x y)))\n"
         all))))
 
+;; Verify `xaf-format-source` succeeds, rewrites when `want-chg`, contains `needle`, and is fixed-point idempotent.
+(def- xaf-st-check-idem ((src str) (flags vec) (want-chg bool) (needle str)) -> bool
+  (bind (ok1 chg1 out1) (xaf-format-source src flags)
+    (if (or (null ok1) (not (eq (not (null chg1)) want-chg))
+            (and (fx> (len needle) 0) (fx< (string-find out1 needle 0) 0)))
+      nil
+      (bind (ok2 chg2 out2) (xaf-format-source out1 flags)
+        (and (not (null ok2)) (null chg2) (equal out2 out1))))))
+
+;; Regression: bounded single-line emit prevents O(3^d)/O(2^d) hangs, O(N) let flattening, and O(1)-stack deep-nesting guard.
+(def- xaf-st-hostile-nesting-and-linear-emit () (!io)
+  (let* ((all (vec t t t t nil nil))
+         (fold (vec t t t t t nil))
+         (inner "(let ((a 1)) (let ((b 2)) (+ a b)))")
+         (s-call (cat "(def f () " (xaf-st-repeat 40 "(id " nil) inner (xaf-st-repeat 40 ")" nil) ")\n"))
+         (s-cond (cat "(def f (x) " (xaf-st-repeat 30 "(cond (x " nil) inner (xaf-st-repeat 30 ") (t 0))" nil) ")\n"))
+         (s-thr (cat "(def f () " (xaf-st-repeat 30 "(->> " nil) inner (xaf-st-repeat 30 " g)" nil) ")\n"))
+         (s-mv (cat "(def f () " (xaf-st-repeat 30 "(bind (v) " nil) inner (xaf-st-repeat 30 " v)" nil) ")\n"))
+         (s-wh (cat "(def f () " (xaf-st-repeat 30 "(when " nil) inner (xaf-st-repeat 30 " 1 2)" nil) ")\n"))
+         (s-ifc (cat "(def f () " (xaf-st-repeat 30 "(if\n ; c\n " nil) inner (xaf-st-repeat 30 " 1 2)" nil) ")\n"))
+         (s-im (cat "(def f (x) " (xaf-st-repeat 30 "(if-match (Some v) " nil) inner (xaf-st-repeat 30 " v 0)" nil) ")\n"))
+         (ok-lin (and (xaf-st-check-idem s-call all t "(let*")
+                      (xaf-st-check-idem s-cond all t "(let*")
+                      (xaf-st-check-idem s-thr all t "(let*")
+                      (xaf-st-check-idem s-mv all t "(let*")
+                      (xaf-st-check-idem s-wh all t "(let*")
+                      (xaf-st-check-idem s-ifc all t "(let*")
+                      (xaf-st-check-idem s-im all t "(let*")))
+         (s-let (cat "(def f () " (xaf-st-repeat 1500 "(let ((a 1)) " nil) "a" (xaf-st-repeat 1500 ")" nil) ")\n"))
+         (ok-let (xaf-st-check-idem s-let all t "(let* ((a 1)"))
+         (s-dcall (cat "(def f () " (xaf-st-repeat 45000 "(id " nil) "1" (xaf-st-repeat 45000 ")" nil) ")\n"))
+         (s-dif (cat "(def f (x) " (xaf-st-repeat 45000 "(if x 1 " nil) "0" (xaf-st-repeat 45000 ")" nil) ")\n"))
+         (s-dmod (cat (xaf-st-repeat 45000 "(module m " nil) "(def f () 1)" (xaf-st-repeat 45000 ")" nil) "\n"))
+         (ok-deep (and (xaf-st-check-idem s-dcall all nil "")
+                       (xaf-st-check-idem s-dcall fold nil "")
+                       (xaf-st-check-idem s-dif all nil "")
+                       (xaf-st-check-idem s-dmod fold nil ""))))
+    (print (cat (if ok-lin "  [PASS] " "  [FAIL] ") "emit-linear-no-exponential-blowup"))
+    (print (cat (if ok-let "  [PASS] " "  [FAIL] ") "flatten-let-linear-1500-deep"))
+    (print (cat (if ok-deep "  [PASS] " "  [FAIL] ") "deep-nesting-45k-no-stack-overflow"))
+    (and ok-lin ok-let ok-deep)))
+
 ;; Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery.
 (def xaf-run-self-test () (!io !fs !exec !try)
   (let ((ok
@@ -2899,6 +2941,7 @@
            (xaf-st-splice-literals)
            (xaf-st-io-errors)
            (xaf-st-macro-thread-and-refinement)
+           (xaf-st-hostile-nesting-and-linear-emit)
            (xaf-st-atomic-guards)
            (xaf-st-shebang-eof-stdout)
            (xaf-st-cli-discovery-modes)
@@ -2919,5 +2962,5 @@
            (xaf-run-wave-t21-self-tests)
            (xaf-run-wave-t21a-self-tests))))
     (if ok
-      (progn (print "[PASS] alien-fmt self-test: 308/308 cases passed") 0)
+      (progn (print "[PASS] alien-fmt self-test: 311/311 cases passed") 0)
       (progn (print "[FAIL] alien-fmt self-test failed") (error "alien-fmt self-test failed")))))
