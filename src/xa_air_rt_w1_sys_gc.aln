@@ -1187,7 +1187,7 @@
                   (progn
                     (storex i64 (i64->ptr ep) w 8 0 (and marked -2))
                     (set! w (+ w 1)))
-                  (call-void "rt_w1s_slab_drop_tc" marked)))
+                  (call-void "rt_w1s_slab_drop_tc" tc marked)))
               (set! i (+ i 1)))
             (if (== w 0)
               (let ((tbytes i64 (call "rt_w1s_sbin_bytes" (load i64 (i64->ptr tab) 0))))
@@ -1279,19 +1279,18 @@
               (ret (if (or (<= m 0) (u> m -4096)) 0 m))))
           (if (== op 1) (sys-void munmap a b))
           (ret 0))))
-    ;; Decrement refcnt on an sbin/LOS slab in active-TC context; on 0, return eligible leaf slabs (256 KiB..16 MiB+16 KiB)
-    ;; to rt_slab_pool outside capped heaps, sandboxes, small nurseries (GC64K), and ACR actors, else unmap directly.
-    (routine "rt_w1s_slab_drop_tc" ((m i64)) -> ()
-      (attrs noguard)
+    ;; Decrement refcnt on an sbin/LOS slab given explicit tc (0 = no TC); on 0, return eligible leaf slabs
+    ;; (256 KiB..16 MiB+16 KiB) to rt_slab_pool outside capped heaps, sandboxes, small nurseries (GC64K), and ACR actors.
+    (routine "rt_w1s_slab_drop_tc" ((tc i64) (m i64)) -> ()
+      (attrs noguard no-tc)
       (if (== (xadd i64 (i64->ptr m) 8 -1) 1)
-        (let* ((bytes i64 (load i64 (i64->ptr m) 0))
-               (tc i64 (tc-load base))
-               (sb i64 (tc-load sandbox)))
-          (if (and (u>= bytes 262144) (u<= bytes 16793600)
-                   (!= (and (load i64 (i64->ptr m) 16) 4) 0) (!= tc 0) (u>= (- sb 1) 2)
+        (let ((bytes i64 (load i64 (i64->ptr m) 0)))
+          (if (and (!= tc 0) (u>= bytes 262144) (u<= bytes 16793600)
+                   (!= (and (load i64 (i64->ptr m) 16) 4) 0)
+                   (u>= (- (load i64 (i64->ptr (+ tc 320)) 0) 1) 2)
                    (== (load i64 (i64->ptr (+ tc 122888)) 0) 0)
-                   (u>= (tc-load nursery-size) 1048576)
-                   (== (call "rt_w1s_max_heap_cap") 0))
+                   (u>= (load i64 (i64->ptr (+ tc 32)) 0) 1048576)
+                   (== (call "rt_w1s_max_heap_cap_tc" tc) 0))
             (let ((_d i64 (call "rt_w1s_slab_pool_op" 1 m bytes))) (set! bytes bytes))
             (impl
               (apple (call-void "rt_pal_munmap_raw" m bytes))
@@ -1647,7 +1646,7 @@
                       (let* ((r i64 (loadx i64 (i64->ptr rp) i 8 0))
                              (k i64 (and r 7)))
                         (if (or (== k 1) (== k 3))
-                          (call-void "rt_w2p_sbin_drop" (- r k))
+                          (call-void "rt_w1s_los_drop" (- r k))
                           (if (== k 2) (call-void "rt_w1s_fut_release_blk" (- r 2) tab))))
                       (set! i (+ i 1)))))
                 (impl
@@ -1966,7 +1965,7 @@
     ;; Return the compile-time baked old-gen heap cap (0 = disabled; low 32 bits store cap >> 12 in 16..1048576).
     ;; Non-zero, non-0xFFFF 16-bit lanes in 0x0A534D48_55550001 guarantee movabs on x64 and 4-insn movz+movk on A64.
     (routine "rt_w1s_baked_max_heap" ((probe i64)) -> (i64)
-      (attrs noguard)
+      (attrs noguard no-tc)
       (let* ((m i64 (if (== probe 1) 744023336510881794 744023336510881793))
              (raw i64 (and m 4294967295)))
         (if (u> raw 1048576) (ret 0))
@@ -1975,7 +1974,7 @@
     ;; Parse ALIEN_MAX_HEAP=<bytes> from rt_cli_envp: returns -1 if unset/invalid, 0 to explicitly disable,
     ;; or a page-aligned byte cap clamped to [65536, 4294967296].
     (routine "rt_w1s_env_max_heap" () -> (i64)
-      (attrs noguard)
+      (attrs noguard no-tc)
       (let ((envp i64 (load i64 (i64->ptr (sym-addr "rt_cli_envp")) 0))
             (idx i64 0))
         (if (== envp 0) (ret -1))
@@ -2017,16 +2016,20 @@
             (set! idx (+ idx 1))))
         (ret -1)))
 
-    ;; Return cached hard old-gen heap byte cap (0 = unlimited), stored per-TC at free slot TC+70128.
+    ;; Return cached hard old-gen heap byte cap (0 = unlimited) for explicit tc, stored at free slot TC+70128.
+    (routine "rt_w1s_max_heap_cap_tc" ((tc i64)) -> (i64)
+      (attrs noguard no-tc)
+      (if (== tc 0) (ret 0))
+      (let ((cached i64 (load i64 (i64->ptr (+ tc 70128)) 0)))
+        (if (< cached 0) (ret 0))
+        (if (> cached 0) (ret cached))
+        (let* ((ev i64 (call "rt_w1s_env_max_heap"))
+               (cap i64 (if (>= ev 0) ev (call "rt_w1s_baked_max_heap" tc))))
+          (store i64 (i64->ptr (+ tc 70128)) 0 (if (> cap 0) cap -1))
+          (ret cap))))
+
+    ;; Return cached hard old-gen heap byte cap (0 = unlimited) for the active TC.
     (routine "rt_w1s_max_heap_cap" () -> (i64)
       (attrs noguard)
-      (let ((tc i64 (tc-load base)))
-        (if (== tc 0) (ret 0))
-        (let ((cached i64 (load i64 (i64->ptr (+ tc 70128)) 0)))
-          (if (< cached 0) (ret 0))
-          (if (> cached 0) (ret cached))
-          (let* ((ev i64 (call "rt_w1s_env_max_heap"))
-                 (cap i64 (if (>= ev 0) ev (call "rt_w1s_baked_max_heap" tc))))
-            (store i64 (i64->ptr (+ tc 70128)) 0 (if (> cap 0) cap -1))
-            (ret cap)))))
+      (tailcall "rt_w1s_max_heap_cap_tc" (tc-load base)))
    ))

@@ -171,7 +171,7 @@
     ((xav-trap-label-p lbl) t)
     ((xav-amir-internal-unwind-p lbl) t)
     ((not (stringp lbl)) nil)
-    ((or (equal lbl "rt_tail_guard") (equal lbl "rt_tail_guard_chk")) t)
+    ((or (equal lbl "rt_tail_guard") (equal lbl "rt_tail_guard_chk") (equal lbl "rt_x64_wr_slow")) t)
     ((xav-amir-rt-tramp-code-lbl-p lbl) t)
     ((fx>= (xav-amir-tramp-target-reg lbl) 0) t)
     ((and (xav-str-starts-with-p lbl ".") (not (has local-lbls (xav-lbl-key lbl)))) t)
@@ -1176,6 +1176,7 @@
        (not (equal tgt "rt_rem_slot"))
        (not (equal tgt "rt_w1d_in_nursery"))
        (not (equal tgt "rt_w1d_vec_writable"))
+       (not (equal tgt "rt_x64_wr_slow"))
        (not (equal tgt "rt_w1d_hash_seed"))
        (not (string-eq-at tgt 0 "rt_arena_"))))
 

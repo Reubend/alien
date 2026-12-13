@@ -1515,7 +1515,8 @@
 (def xcb-rt-call ((c xai-cfg-map) st (name str) (idx i64))
   (let* ((where (xcb-where c idx))
          (c0 (xcb-rt-self-check c st name idx))
-         (base-args (xcb-arg-avs st))
+         (wrs-p (equal name "rt_x64_wr_slow"))
+         (base-args (if wrs-p (list (xcb-reg st 10)) (xcb-arg-avs st)))
          (site (cat (get c "fn") "@" (str idx))))
     (bind (c1 args) (if (xcb-rt-extra-arg-p name)
                       (bind (ce a6) (xcb-tc-path-load c0 st 512 where) (values ce (append base-args (list a6))))
@@ -1528,10 +1529,10 @@
            (bind (gset0 gclr xset xclr) (xav-call-clobber-masks name (get c "rt") (map))
              (let* ((kind (xct-rt-kind name))
                     (gset (if (or (equal kind "unbox") (equal kind "box")) (fxor gset0 4038) gset0))
-                    (st2 (xcb-clobber (xcb-clobber (xcb-drop-tc-words st) gset 0 0) xset 16 0)))
+                    (st2 (xcb-clobber (xcb-clobber (if wrs-p st (xcb-drop-tc-words st)) gset 0 0) xset 16 0)))
                (bind (c3 st3) (xcb-rt-unk-write c2 st2 name args where)
                  (bind (c4 st4 r4) (xcb-rt-consume c3 st3 name args r site where)
-                   (values c4 (xcb-drop-sv (xcb-kill-below-sp (xcb-set-flags (xcb-set st4 0 r4) t nil) (xcb-sp st4))))))))))))))
+                   (values c4 (xcb-drop-sv (xcb-kill-below-sp (xcb-set-flags (xcb-set st4 (if wrs-p 10 0) r4) t nil) (xcb-sp st4))))))))))))))
 
 ;; x86-64 runtime helpers read the TCB address back from the self-pointer word gs:[0] for every indexed thread-context
 ;; access (GC root scans included), so a helper called after a store that may have overwritten that word ("tcself"

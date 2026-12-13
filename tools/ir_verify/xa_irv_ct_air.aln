@@ -877,7 +877,7 @@
     ((or (equal name "rt_str_append2") (equal name "rt_b_substring")) "strcopy")
     ((equal name "rt_b_bytes_patch_u32") "patch32")
     ((or (equal name "rt_w1d_vec_writable") (equal name "rt_w1d_strbuf_writable")
-         (equal name "rt_w1d_in_nursery") (equal name "rt_w1d_hash_seed")) "meta0")
+         (equal name "rt_w1d_in_nursery") (equal name "rt_w1d_hash_seed") (equal name "rt_x64_wr_slow")) "meta0")
     ((equal name "rt_b_fxmulhi") "mulhi")
     ((equal name "rt_val_to_raw_i64") "unbox")
     ((equal name "rt_i64_to_val") "box")
@@ -1380,8 +1380,12 @@
 ;; alg, handle, lengths and src-len must all be public; secret SecretSlot key + src/aad/nonce content taint dst bytes
 ;; (with `open-into` returning a declassified `u8-vec | nil` verdict while keeping plaintext bytes secret-tainted).
 (def xct-rt-sslot-aead-into ((c xai-cfg-map) (opn bool) (name str) (args list) (site str) (where str))
-  (let* ((a0 (xct-arg args 0)) (a1 (xct-arg args 1)) (a2 (xct-arg args 2))
-         (a3 (xct-arg args 3)) (a4 (xct-arg args 4)) (a5 (xct-arg args 5))
+  (let* ((a0 (xct-arg args 0))
+         (a1 (xct-arg args 1))
+         (a2 (xct-arg args 2))
+         (a3 (xct-arg args 3))
+         (a4 (xct-arg args 4))
+         (a5 (xct-arg args 5))
          (a6 (if (fx< (len args) 7) (xct-top) (xct-arg args 6)))
          (c1 (xct-need-pub (xct-need-pub (xct-need-pub c a0 (cat "dst pointer passed to " name) where)
                                          a1 (cat "alg passed to " name) where)
@@ -1392,16 +1396,16 @@
                            a6 (cat "src-len passed to " name) where))
          (dids (xct-base-ids a0))
          (ids (append dids (append (xct-base-ids a3) (append (xct-base-ids a4) (xct-base-ids a5)))))
-         (fb (xav-str-starts-with-p name "rt_fbip_")))
-    (let* ((ms (xct-rg-meta-sec-p c2 ids nil))
-           (c3 (if ms (xct-viol c2 (cat where ": secret length or metadata passed to " name)) c2))
-           (c4 (if fb (xct-rg-write-loop c3 dids 16 t nil) c3))
-           (c5 (xct-rg-put c4 site nil t nil "obj"))
-           (rs (if fb (xct-rs-union (put (map) site t) (xct-mem-rs a0)) (put (map) site t)))
-           (ret (if opn
-                  (xct-with-po (xct-mk nil 0 0 nil nil rs nil) 5)
-                  (xct-with-rs (xct-ptr-av site "obj") rs nil))))
-      (values c5 ret))))
+         (fb (xav-str-starts-with-p name "rt_fbip_"))
+         (ms (xct-rg-meta-sec-p c2 ids nil))
+         (c3 (if ms (xct-viol c2 (cat where ": secret length or metadata passed to " name)) c2))
+         (c4 (if fb (xct-rg-write-loop c3 dids 16 t nil) c3))
+         (c5 (xct-rg-put c4 site nil t nil "obj"))
+         (rs (if fb (xct-rs-union (put (map) site t) (xct-mem-rs a0)) (put (map) site t)))
+         (ret (if opn
+                (xct-with-po (xct-mk nil 0 0 nil nil rs nil) 5)
+                (xct-with-rs (xct-ptr-av site "obj") rs nil))))
+    (values c5 ret)))
 
 ;; CT summary of `secret-slot-tls13-{seal,open}`: suite, handle, seq, ict (for seal), and body/rec pointer & length
 ;; must be public; SecretSlot traffic key taints output bytes (`open` returns a declassified `str | nil` verdict).
