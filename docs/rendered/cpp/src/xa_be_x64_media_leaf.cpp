@@ -9619,7 +9619,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   const auto a5 = xa_asm(
     xa_r5v_bit_rm1_j0(a4, l("cbone"), l("pzc")),
     mov_ri(int64_t{9}, int64_t{22}),
-    movzx_rm8(int64_t{0}, int64_t{7}, int64_t{3}),
     jmp(l("cbgea")),
     label(l("cbz")),
     add_ri(int64_t{8}, int64_t{1}),
@@ -9633,8 +9632,9 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     jmp(l("rfo")),
     label(l("cbgea"))
   );
+  const auto a5r = xa_asm(refill(a5, l("rfg")), movzx_rm8(int64_t{0}, int64_t{7}, int64_t{3}));
   const auto a6 = xa_asm(
-    xa_r5v_bit_rm1_j0(a5, l("cbtfa"), l("pda")),
+    xa_r5v_bit_rm1_j0(a5r, l("cbtfa"), l("pda")),
     jmp(l("cbgeb")),
     label(l("cbtfa")),
     movzx_rm8(int64_t{0}, int64_t{7}, int64_t{4})
@@ -9670,7 +9670,6 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   );
   const auto a11 = xa_asm(
     xa_r5v_bit_rm1_j0(a10, l("cbfs"), l("pde")),
-    mov_ri(int64_t{0}, int64_t{165}),
     jmp(l("cbst")),
     label(l("cbfs")),
     mov_ri(int64_t{0}, int64_t{159})
@@ -9684,8 +9683,9 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     jmp(l("cbsign")),
     label(l("cbst"))
   );
+  const auto a12r = xa_asm(refill(a12, l("rfh")), mov_ri(int64_t{0}, int64_t{165}));
   const auto a13 = xa_asm(
-    xa_r5v_bool_val_rm1(a12),
+    xa_r5v_bool_val_rm1(a12r),
     mov_rr(int64_t{11}, int64_t{2}),
     shl_ri(int64_t{11}, int64_t{1}),
     add_ri(int64_t{11}, int64_t{7}),
@@ -9991,11 +9991,11 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     label("Lr5vp_skz"),
     xor_rr(int64_t{2}, int64_t{2}),
     label("Lr5vp_skd"),
-    mov_mr8(int64_t{5}, int64_t{1}, int64_t{2}),
-    mov_ri(int64_t{0}, int64_t{145})
+    mov_mr8(int64_t{5}, int64_t{1}, int64_t{2})
   );
+  const auto a6r = xa_asm(refill(a6, "Lr5vp_rfy"), mov_ri(int64_t{0}, int64_t{145}));
   const auto a7 = xa_asm(
-    xa_r5v_bit_rm1_j0(a6, "Lr5vp_i4", "Lr5vp_pym"),
+    xa_r5v_bit_rm1_j0(a6r, "Lr5vp_i4", "Lr5vp_pym"),
     xor_rr(int64_t{0}, int64_t{0}),
     mov_mr8(int64_t{5}, int64_t{2}, int64_t{0}),
     mov_ri(int64_t{0}, int64_t{156})

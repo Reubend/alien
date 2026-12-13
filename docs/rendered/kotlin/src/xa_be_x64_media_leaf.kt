@@ -7208,7 +7208,6 @@ private fun xaR5vDecBlkParam(acc: Any?, pfx: Any?, fusedP: Any?): Any? {
     val a5 = xaAsm(
         xaR5vBitRm1J0(a4, l("cbone"), l("pzc")),
         movRi(9L, 22L),
-        movzxRm8(0L, 7L, 3L),
         jmp(l("cbgea")),
         label(l("cbz")),
         addRi(8L, 1L),
@@ -7222,8 +7221,9 @@ private fun xaR5vDecBlkParam(acc: Any?, pfx: Any?, fusedP: Any?): Any? {
         jmp(l("rfo")),
         label(l("cbgea"))
     )
+    val a5r = xaAsm(refill(a5, l("rfg")), movzxRm8(0L, 7L, 3L))
     val a6 = xaAsm(
-        xaR5vBitRm1J0(a5, l("cbtfa"), l("pda")),
+        xaR5vBitRm1J0(a5r, l("cbtfa"), l("pda")),
         jmp(l("cbgeb")),
         label(l("cbtfa")),
         movzxRm8(0L, 7L, 4L)
@@ -7255,7 +7255,6 @@ private fun xaR5vDecBlkParam(acc: Any?, pfx: Any?, fusedP: Any?): Any? {
     )
     val a11 = xaAsm(
         xaR5vBitRm1J0(a10, l("cbfs"), l("pde")),
-        movRi(0L, 165L),
         jmp(l("cbst")),
         label(l("cbfs")),
         movRi(0L, 159L)
@@ -7269,7 +7268,8 @@ private fun xaR5vDecBlkParam(acc: Any?, pfx: Any?, fusedP: Any?): Any? {
         jmp(l("cbsign")),
         label(l("cbst"))
     )
-    val a13 = xaAsm(xaR5vBoolValRm1(a12), movRr(11L, 2L), shlRi(11L, 1L), addRi(11L, 7L), movRi(0L, 145L))
+    val a12r = xaAsm(refill(a12, l("rfh")), movRi(0L, 165L))
+    val a13 = xaAsm(xaR5vBoolValRm1(a12r), movRr(11L, 2L), shlRi(11L, 1L), addRi(11L, 7L), movRi(0L, 145L))
     val a14 = xaAsm(
         xaR5vBoolValRm1(a13),
         addRr(11L, 2L),
@@ -7541,11 +7541,11 @@ fun xaR5xVp8P0RowOnto(acc: Any?): Any? {
         label("Lr5vp_skz"),
         xorRr(2L, 2L),
         label("Lr5vp_skd"),
-        movMr8(5L, 1L, 2L),
-        movRi(0L, 145L)
+        movMr8(5L, 1L, 2L)
     )
+    val a6r = xaAsm(refill(a6, "Lr5vp_rfy"), movRi(0L, 145L))
     val a7 = xaAsm(
-        xaR5vBitRm1J0(a6, "Lr5vp_i4", "Lr5vp_pym"),
+        xaR5vBitRm1J0(a6r, "Lr5vp_i4", "Lr5vp_pym"),
         xorRr(0L, 0L),
         movMr8(5L, 2L, 0L),
         movRi(0L, 156L)

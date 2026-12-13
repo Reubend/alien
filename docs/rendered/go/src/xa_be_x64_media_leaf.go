@@ -7340,7 +7340,6 @@ func xaR5vDecBlkParam(acc any, pfx any, fusedP any) any {
 	a5 := xaAsm(
 		xaR5vBitRm1J0(a4, l("cbone"), l("pzc")),
 		movRi(9, 22),
-		movzxRm8(0, 7, 3),
 		jmp(l("cbgea")),
 		label(l("cbz")),
 		addRi(8, 1),
@@ -7354,8 +7353,9 @@ func xaR5vDecBlkParam(acc any, pfx any, fusedP any) any {
 		jmp(l("rfo")),
 		label(l("cbgea")),
 	)
+	a5r := xaAsm(refill(a5, l("rfg")), movzxRm8(0, 7, 3))
 	a6 := xaAsm(
-		xaR5vBitRm1J0(a5, l("cbtfa"), l("pda")),
+		xaR5vBitRm1J0(a5r, l("cbtfa"), l("pda")),
 		jmp(l("cbgeb")),
 		label(l("cbtfa")),
 		movzxRm8(0, 7, 4),
@@ -7385,13 +7385,7 @@ func xaR5vDecBlkParam(acc any, pfx any, fusedP any) any {
 		label(l("cbfx")),
 		movzxRm8(0, 7, 7),
 	)
-	a11 := xaAsm(
-		xaR5vBitRm1J0(a10, l("cbfs"), l("pde")),
-		movRi(0, 165),
-		jmp(l("cbst")),
-		label(l("cbfs")),
-		movRi(0, 159),
-	)
+	a11 := xaAsm(xaR5vBitRm1J0(a10, l("cbfs"), l("pde")), jmp(l("cbst")), label(l("cbfs")), movRi(0, 159))
 	a12 := xaAsm(
 		xaR5vBitRm1J0(a11, l("cbfv"), l("pdf")),
 		movRi(11, 6),
@@ -7401,7 +7395,8 @@ func xaR5vDecBlkParam(acc any, pfx any, fusedP any) any {
 		jmp(l("cbsign")),
 		label(l("cbst")),
 	)
-	a13 := xaAsm(xaR5vBoolValRm1(a12), movRr(11, 2), shlRi(11, 1), addRi(11, 7), movRi(0, 145))
+	a12r := xaAsm(refill(a12, l("rfh")), movRi(0, 165))
+	a13 := xaAsm(xaR5vBoolValRm1(a12r), movRr(11, 2), shlRi(11, 1), addRi(11, 7), movRi(0, 145))
 	a14 := xaAsm(
 		xaR5vBoolValRm1(a13),
 		addRr(11, 2),
@@ -7674,9 +7669,9 @@ func xaR5xVp8P0RowOnto(acc any) any {
 		xorRr(2, 2),
 		label("Lr5vp_skd"),
 		movMr8(5, 1, 2),
-		movRi(0, 145),
 	)
-	a7 := xaAsm(xaR5vBitRm1J0(a6, "Lr5vp_i4", "Lr5vp_pym"), xorRr(0, 0), movMr8(5, 2, 0), movRi(0, 156))
+	a6r := xaAsm(refill(a6, "Lr5vp_rfy"), movRi(0, 145))
+	a7 := xaAsm(xaR5vBitRm1J0(a6r, "Lr5vp_i4", "Lr5vp_pym"), xorRr(0, 0), movMr8(5, 2, 0), movRi(0, 156))
 	a8 := xaAsm(
 		xaR5vBitRm1J0(a7, "Lr5vp_yma", "Lr5vp_pya"),
 		movRi(0, 128),

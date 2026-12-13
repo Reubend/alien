@@ -6859,7 +6859,6 @@ function xaR5vDecBlkParam(acc: unknown, pfx: unknown, fusedP: unknown): unknown 
   const a5 = xaAsm(
     xaR5vBitRm1J0(a4, l("cbone"), l("pzc")),
     movRi(9n, 22n),
-    movzxRm8(0n, 7n, 3n),
     jmp(l("cbgea")),
     label(l("cbz")),
     addRi(8n, 1n),
@@ -6873,8 +6872,9 @@ function xaR5vDecBlkParam(acc: unknown, pfx: unknown, fusedP: unknown): unknown 
     jmp(l("rfo")),
     label(l("cbgea"))
   );
+  const a5r = xaAsm(refill(a5, l("rfg")), movzxRm8(0n, 7n, 3n));
   const a6 = xaAsm(
-    xaR5vBitRm1J0(a5, l("cbtfa"), l("pda")),
+    xaR5vBitRm1J0(a5r, l("cbtfa"), l("pda")),
     jmp(l("cbgeb")),
     label(l("cbtfa")),
     movzxRm8(0n, 7n, 4n)
@@ -6904,13 +6904,7 @@ function xaR5vDecBlkParam(acc: unknown, pfx: unknown, fusedP: unknown): unknown 
     label(l("cbfx")),
     movzxRm8(0n, 7n, 7n)
   );
-  const a11 = xaAsm(
-    xaR5vBitRm1J0(a10, l("cbfs"), l("pde")),
-    movRi(0n, 165n),
-    jmp(l("cbst")),
-    label(l("cbfs")),
-    movRi(0n, 159n)
-  );
+  const a11 = xaAsm(xaR5vBitRm1J0(a10, l("cbfs"), l("pde")), jmp(l("cbst")), label(l("cbfs")), movRi(0n, 159n));
   const a12 = xaAsm(
     xaR5vBitRm1J0(a11, l("cbfv"), l("pdf")),
     movRi(11n, 6n),
@@ -6920,7 +6914,8 @@ function xaR5vDecBlkParam(acc: unknown, pfx: unknown, fusedP: unknown): unknown 
     jmp(l("cbsign")),
     label(l("cbst"))
   );
-  const a13 = xaAsm(xaR5vBoolValRm1(a12), movRr(11n, 2n), shlRi(11n, 1n), addRi(11n, 7n), movRi(0n, 145n));
+  const a12r = xaAsm(refill(a12, l("rfh")), movRi(0n, 165n));
+  const a13 = xaAsm(xaR5vBoolValRm1(a12r), movRr(11n, 2n), shlRi(11n, 1n), addRi(11n, 7n), movRi(0n, 145n));
   const a14 = xaAsm(
     xaR5vBoolValRm1(a13),
     addRr(11n, 2n),
@@ -7191,11 +7186,11 @@ export function xaR5xVp8P0RowOnto(acc: unknown): unknown {
     label("Lr5vp_skz"),
     xorRr(2n, 2n),
     label("Lr5vp_skd"),
-    movMr8(5n, 1n, 2n),
-    movRi(0n, 145n)
+    movMr8(5n, 1n, 2n)
   );
+  const a6r = xaAsm(refill(a6, "Lr5vp_rfy"), movRi(0n, 145n));
   const a7 = xaAsm(
-    xaR5vBitRm1J0(a6, "Lr5vp_i4", "Lr5vp_pym"),
+    xaR5vBitRm1J0(a6r, "Lr5vp_i4", "Lr5vp_pym"),
     xorRr(0n, 0n),
     movMr8(5n, 2n, 0n),
     movRi(0n, 156n)

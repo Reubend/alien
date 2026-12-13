@@ -7303,7 +7303,6 @@ xa_r5v_dec_blk_param(Acc, Pfx, FusedP) ->
     A5 = xa_asm(
         xa_r5v_bit_rm1_j0(A4, L("cbone"), L("pzc")),
         mov_ri(9, 22),
-        movzx_rm8(0, 7, 3),
         jmp(L("cbgea")),
         label(L("cbz")),
         add_ri(8, 1),
@@ -7317,8 +7316,9 @@ xa_r5v_dec_blk_param(Acc, Pfx, FusedP) ->
         jmp(L("rfo")),
         label(L("cbgea"))
     ),
+    A5r = xa_asm(Refill(A5, L("rfg")), movzx_rm8(0, 7, 3)),
     A6 = xa_asm(
-        xa_r5v_bit_rm1_j0(A5, L("cbtfa"), L("pda")),
+        xa_r5v_bit_rm1_j0(A5r, L("cbtfa"), L("pda")),
         jmp(L("cbgeb")),
         label(L("cbtfa")),
         movzx_rm8(0, 7, 4)
@@ -7350,7 +7350,6 @@ xa_r5v_dec_blk_param(Acc, Pfx, FusedP) ->
     ),
     A11 = xa_asm(
         xa_r5v_bit_rm1_j0(A10, L("cbfs"), L("pde")),
-        mov_ri(0, 165),
         jmp(L("cbst")),
         label(L("cbfs")),
         mov_ri(0, 159)
@@ -7364,7 +7363,8 @@ xa_r5v_dec_blk_param(Acc, Pfx, FusedP) ->
         jmp(L("cbsign")),
         label(L("cbst"))
     ),
-    A13 = xa_asm(xa_r5v_bool_val_rm1(A12), mov_rr(11, 2), shl_ri(11, 1), add_ri(11, 7), mov_ri(0, 145)),
+    A12r = xa_asm(Refill(A12, L("rfh")), mov_ri(0, 165)),
+    A13 = xa_asm(xa_r5v_bool_val_rm1(A12r), mov_rr(11, 2), shl_ri(11, 1), add_ri(11, 7), mov_ri(0, 145)),
     A14 = xa_asm(
         xa_r5v_bool_val_rm1(A13),
         add_rr(11, 2),
@@ -7631,11 +7631,11 @@ xa_r5x_vp8_p0_row_onto(Acc) ->
         label("Lr5vp_skz"),
         xor_rr(2, 2),
         label("Lr5vp_skd"),
-        mov_mr8(5, 1, 2),
-        mov_ri(0, 145)
+        mov_mr8(5, 1, 2)
     ),
+    A6r = xa_asm(Refill(A6, "Lr5vp_rfy"), mov_ri(0, 145)),
     A7 = xa_asm(
-        xa_r5v_bit_rm1_j0(A6, "Lr5vp_i4", "Lr5vp_pym"),
+        xa_r5v_bit_rm1_j0(A6r, "Lr5vp_i4", "Lr5vp_pym"),
         xor_rr(0, 0),
         mov_mr8(5, 2, 0),
         mov_ri(0, 156)
