@@ -838,18 +838,19 @@
              (writer-notify (writer-drop-stream (writer-write ws (acr-h2-frame-rst-stream sid 3)) sid) sid 1)
              (drain-pending-all (h2wstate-with-swins ws (put swins sid nw)))))))))
 
-  ;; Apply peer SETTINGS to the writer, failing closed with GOAWAY(FLOW_CONTROL_ERROR) when the
-  ;; INITIAL_WINDOW_SIZE delta pushes any open stream window above 2^31 - 1.
-  (def- writer-peer-settings ((ws H2WState) (mf i64) (iw i64) (ht i64)) -> H2WState (!io !actors)
-    (if (h2wstate-closed ws)
-      ws
-      (let* ((delta (fx- iw (h2wstate-peer-init-win ws)))
-             (sw0 (h2wstate-swins ws))
-             (sw1 (if (fx= delta 0) sw0 (adjust-stream-wins sw0 (map-keys sw0) delta)))
-             (ws1 (make-h2wstate (h2wstate-tr ws) (acr-h2-hpack-set-proto-max (h2wstate-hpack ws) ht)
-                    (h2wstate-conn-win ws) iw mf sw1 (h2wstate-pending ws) nil
+  ;; Apply peer SETTINGS to the writer, failing closed with GOAWAY(FLOW_CONTROL_ERROR) when any
+  ;; INITIAL_WINDOW_SIZE entry (including intermediate duplicates) pushes a stream window above 2^31 - 1.
+  (def- writer-peer-settings ((ws H2WState) (mf i64) (iw i64) (ht i64) (min-ht i64) (peak-iw i64)) -> H2WState (!io !actors)
+    (if (h2wstate-closed ws) ws
+      (let* ((old-iw (h2wstate-peer-init-win ws)) (sw0 (h2wstate-swins ws)) (ks (map-keys sw0))
+             (peak-ovf (and (fx> peak-iw iw) (fx> peak-iw old-iw)
+                            (stream-wins-overflow-p (adjust-stream-wins sw0 ks (fx- peak-iw old-iw)) ks)))
+             (delta (fx- iw old-iw))
+             (sw1 (if (fx= delta 0) sw0 (adjust-stream-wins sw0 ks delta)))
+             (hp1 (acr-h2-hpack-set-proto-max (acr-h2-hpack-set-proto-max (h2wstate-hpack ws) min-ht) ht))
+             (ws1 (make-h2wstate (h2wstate-tr ws) hp1 (h2wstate-conn-win ws) iw mf sw1 (h2wstate-pending ws) nil
                     (h2wstate-srv-owner ws) (h2wstate-cli-owner ws) (h2wstate-out ws) nil)))
-        (if (stream-wins-overflow-p sw1 (map-keys sw1))
+        (if (or peak-ovf (stream-wins-overflow-p sw1 ks))
           (writer-close (writer-write ws1 (acr-h2-frame-goaway 0 3 "initial window size overflow")) 5000)
           (drain-pending-all ws1)))))
 
@@ -884,8 +885,8 @@
            (h2-writer-loop (writer-send-resp ws sid st headers body)))))
       ((H2WWindowUpdate sid inc)
        (h2-writer-loop (writer-window-update ws sid inc)))
-      ((H2WPeerSettings new-max-frame new-init-win new-hdr-tbl)
-       (h2-writer-loop (writer-peer-settings ws new-max-frame new-init-win new-hdr-tbl)))
+      ((H2WPeerSettings new-max-frame new-init-win new-hdr-tbl min-ht peak-iw)
+       (h2-writer-loop (writer-peer-settings ws new-max-frame new-init-win new-hdr-tbl min-ht peak-iw)))
       ((H2WCancelStream sid) (h2-writer-loop (writer-drop-stream ws sid)))
       ((H2WCancelAndReset sid err-code)
        (h2-writer-loop (writer-drop-stream (writer-write ws (acr-h2-frame-rst-stream sid err-code)) sid)))
@@ -1625,16 +1626,17 @@
 
   ;; Handle a non-ACK SETTINGS frame from the server, including SETTINGS_MAX_CONCURRENT_STREAMS.
   (def- cli-on-settings ((cs H2CliState) (payload str)) -> (? H2CliState) !actors
-    (let ((sv (hp/parse-settings-loop payload 0 (len payload)
-                (hp/make-h2settingsvals t 0 (h2clistate-peer-hdr-tbl cs) (h2clistate-peer-init-win cs)
-                  (h2clistate-peer-max-frame cs) (h2clistate-peer-max-streams cs)))))
+    (let* ((ht0 (h2clistate-peer-hdr-tbl cs)) (iw0 (h2clistate-peer-init-win cs))
+           (sv (hp/parse-settings-for-role payload 0 (len payload)
+                 (hp/make-h2settingsvals t 0 ht0 iw0 (h2clistate-peer-max-frame cs)
+                   (h2clistate-peer-max-streams cs) ht0 iw0) t)))
       (if (not (hp/h2settingsvals-ok sv))
         (cli-fatal cs (hp/h2settingsvals-err-code sv) "invalid peer SETTINGS")
         (when-some (acked (cli-ctl-reserve cs))
           (let ((writer (h2clistate-writer acked)))
             ;; RFC 9113 Section 6.5: apply the settings before acknowledging them (see srv-on-settings).
             (send writer (H2WPeerSettings (hp/h2settingsvals-max-frame sv) (hp/h2settingsvals-init-win sv)
-                           (hp/h2settingsvals-hdr-tbl sv)))
+                           (hp/h2settingsvals-hdr-tbl sv) (hp/h2settingsvals-min-hdr-tbl sv) (hp/h2settingsvals-peak-init-win sv)))
             (cli-ctl-emit acked (acr-h2-frame-settings-ack))
             (cli-dispatch
               (h2clistate-with-got-settings

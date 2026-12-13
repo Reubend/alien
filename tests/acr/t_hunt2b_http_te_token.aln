@@ -686,6 +686,24 @@
             (check "trickle split-CRLF chunked body preserved" (equal (get resp ':body) "hello"))))
         t))))
 
+;; Build an HttpPoolIdle map with n origins (1 entry each) for O(1)-stack tail-recursion verification.
+(def- build-idle-map ((i i64) (n i64) (acc hc/HttpPoolIdle)) -> hc/HttpPoolIdle
+  (if (fx>= i n) acc (build-idle-map (fx+ i 1) n (put acc (cat "o" (str i)) (list (cons i 999999))))))
+
+;; Build n unexpired (fd . expiry) entries for pool-expire-entries order & stack verification.
+(def- build-live-entries ((i i64) (n i64) (acc (list (pair i64 i64)))) -> (list (pair i64 i64))
+  (if (fx>= i n) (reverse acc) (build-live-entries (fx+ i 1) n (cons (cons i 999999) acc))))
+
+;; Regression: pool-idle-count and pool-expire-entries are O(1)-stack tail-recursive on deep pools.
+(def- test-pool-tail-rec-regress () -> bool !io
+  (let* ((m (build-idle-map 0 4096 (map)))
+         (cnt (hc/pool-idle-count m (map-keys m)))
+         (es (build-live-entries 0 4096 nil))
+         (kept (hc/pool-expire-entries es 100 nil)))
+    (check "pool-idle-count 4096 origins exact" (fx= cnt 4096))
+    (check "pool-expire-entries 4096 live entries count" (fx= (len kept) 4096))
+    (check "pool-expire-entries preserves head order" (fx= (car (car kept)) 0))))
+
 ;; Run malformed Transfer-Encoding response rejection, RFC 9112 Section 6.1 HTTP/1.0 regressions,
 ;; R63 strict client/parser regressions over TCP and TLS, and chunked amplification bounds.
 (def xa-cli-main () -> i64 (!io !fs-ro !actors !dyn)
@@ -700,5 +718,6 @@
   (test-chunked-amplification-caps)
   (test-chunked-caps-tls)
   (test-trickle-split-crlf)
+  (test-pool-tail-rec-regress)
   (print "PASS t_hunt2b_http_te_token")
   0)

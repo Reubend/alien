@@ -10,10 +10,11 @@
     H2Frame make-h2frame h2frame-ftype h2frame-flags h2frame-stream-id h2frame-payload HpIntOk HpIntErr
     HpackCtx HpDecOk HpDecErr H2SettingsVals make-h2settingsvals h2settingsvals-ok h2settingsvals-err-code
     h2settingsvals-hdr-tbl h2settingsvals-init-win h2settingsvals-max-frame h2settingsvals-max-streams
+    h2settingsvals-min-hdr-tbl h2settingsvals-peak-init-win
     acr-h2-preface read-u24-be read-u32-be read-u31-be parse-dec fx-min fx-max acr-h2-encode-frame
     validate-h2-frame acr-h2-frame-settings acr-h2-frame-settings-ack acr-h2-frame-ping acr-h2-frame-goaway
     acr-h2-frame-rst-stream acr-h2-frame-window-update strip-data-padding strip-headers-envelope
-    parse-settings-loop acr-h2-hpack-int-encode hpack-int-decode acr-h2-huffman-encode acr-h2-huffman-decode
+    parse-settings-loop parse-settings-for-role acr-h2-hpack-int-encode hpack-int-decode acr-h2-huffman-encode acr-h2-huffman-decode
     acr-h2-hpack-new acr-h2-hpack-set-max-size acr-h2-hpack-set-proto-max acr-h2-hpack-encode
     acr-h2-max-header-list hpack-decode-block acr-h2-default-max-body acr-h2-max-conn-buffer
     acr-h2-max-pending-ctl acr-h2-max-ctl-frames acr-h2-reader-window hpackctx-entries hpackctx-size
@@ -55,14 +56,17 @@
     (HpDecOk (headers (list (pair str str))) (ctx HpackCtx))
     (HpDecErr (detail str)))
 
-  ;; Parsed SETTINGS frame values threaded across updates.
+  ;; Parsed SETTINGS frame values threaded across updates, tracking minimum HEADER_TABLE_SIZE and
+  ;; peak INITIAL_WINDOW_SIZE across duplicate entries in one frame (RFC 9113 Section 6.5.3).
   (struct H2SettingsVals
     (ok bool)
     (err-code i64)
     (hdr-tbl i64)
     (init-win i64)
     (max-frame i64)
-    (max-streams i64))
+    (max-streams i64)
+    (min-hdr-tbl i64)
+    (peak-init-win i64))
 
   ;; Precomputed RFC 7541 Appendix B Huffman encode/decode tables.
   (struct H2HuffTable
@@ -189,12 +193,16 @@
          (cond
            ((fx= sid 0) (cons 1 "HEADERS frame on stream 0"))
            ((not (validate-padded-payload 1 flags payload)) (cons 1 "HEADERS pad/priority exceeds payload"))
+           ((and (not (fx= (fxand flags 32) 0))
+                 (fx= (read-u31-be payload (if (not (fx= (fxand flags 8) 0)) 1 0)) sid))
+            (cons 1 "HEADERS stream cannot depend on itself"))
            (t nil)))
         ;; PRIORITY (0x2)
         ((fx= ftype 2)
          (cond
            ((fx= sid 0) (cons 1 "PRIORITY frame on stream 0"))
            ((not (fx= plen 5)) (cons 6 "PRIORITY frame length must be 5"))
+           ((fx= (read-u31-be payload 0) sid) (cons 1 "PRIORITY stream cannot depend on itself"))
            (t nil)))
         ;; RST_STREAM (0x3)
         ((fx= ftype 3)
@@ -288,60 +296,70 @@
   (def acr-h2-frame-window-update ((sid i64) (inc i64)) -> str
     (acr-h2-encode-frame 8 0 sid (u32-be (fxand inc 2147483647))))
 
-  ;; Strip optional PADDED bytes from a DATA frame payload, returning "" safely if empty or truncated.
+  ;; Strip optional PADDED bytes from a DATA frame payload, failing closed to "" on malformed bounds.
   (def strip-data-padding ((flags i64) (payload str)) -> str
     (if (fx= (fxand flags 8) 0)
       payload
       (let ((plen (len payload)))
-        (if (fx= plen 0)
+        (if (fx< plen 1)
           ""
           (let ((end (fx- plen (byte payload 0))))
-            (if (fx< end 1) "" (sub payload 1 end)))))))
+            (if (fx<= end 1) "" (sub payload 1 end)))))))
 
-  ;; Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, returning "" safely if truncated.
+  ;; Strip optional PADDED and PRIORITY fields from a HEADERS frame payload, failing closed to "" on bad bounds.
   (def strip-headers-envelope ((flags i64) (payload str)) -> str
-    (let* ((is-padded (not (fx= (fxand flags 8) 0)))
+    (let* ((plen (len payload))
+           (is-padded (not (fx= (fxand flags 8) 0)))
            (is-prio (not (fx= (fxand flags 32) 0)))
-           (plen (len payload)))
-      (if (and is-padded (fx= plen 0))
+           (start (fx+ (if is-padded 1 0) (if is-prio 5 0))))
+      (if (fx< plen start)
         ""
-        (let* ((pad-len (if is-padded (byte payload 0) 0))
-               (start (fx+ (if is-padded 1 0) (if is-prio 5 0)))
-               (end (fx- plen pad-len)))
-          (if (fx< end start) "" (sub payload start end))))))
+        (let ((end (fx- plen (if is-padded (byte payload 0) 0))))
+          (if (fx<= end start) "" (sub payload start end))))))
 
-  ;; Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
-  (def parse-settings-loop ((payload str) (off i64) (plen i64) (st H2SettingsVals)) -> H2SettingsVals
+  ;; Parse and validate a SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2 and 6.5.3).
+  ;; When from-server is t, SETTINGS_ENABLE_PUSH must be 0 per Section 6.5.2.
+  (def parse-settings-for-role ((payload str) (off i64) (plen i64) (st H2SettingsVals) (from-server bool)) -> H2SettingsVals
     (if (fx>= off plen)
       st
       (let ((id (read-u16-be payload off))
             (val (read-u32-be payload (fx+ off 2)))
             (next (fx+ off 6)))
         (cond
-          ;; SETTINGS_HEADER_TABLE_SIZE (0x1)
+          ;; SETTINGS_HEADER_TABLE_SIZE (0x1): track intermediate minimum for RFC 7541 Section 4.2 eviction.
           ((fx= id 1)
-           (parse-settings-loop payload next plen (h2settingsvals-with-hdr-tbl st val)))
-          ;; SETTINGS_ENABLE_PUSH (0x2): must be 0 or 1
+           (parse-settings-for-role payload next plen
+             (h2settingsvals-with-min-hdr-tbl (h2settingsvals-with-hdr-tbl st val)
+               (fx-min (h2settingsvals-min-hdr-tbl st) val))
+             from-server))
+          ;; SETTINGS_ENABLE_PUSH (0x2): must be 0 from a server, or 0/1 from a client.
           ((fx= id 2)
-           (if (or (fx= val 0) (fx= val 1))
-             (parse-settings-loop payload next plen st)
-             (make-h2settingsvals nil 1 0 0 0 0)))
+           (if (or (fx= val 0) (and (not from-server) (fx= val 1)))
+             (parse-settings-for-role payload next plen st from-server)
+             (make-h2settingsvals nil 1 0 0 0 0 0 0)))
           ;; SETTINGS_MAX_CONCURRENT_STREAMS (0x3)
           ((fx= id 3)
-           (parse-settings-loop payload next plen (h2settingsvals-with-max-streams st val)))
-          ;; SETTINGS_INITIAL_WINDOW_SIZE (0x4): max 2^31 - 1
+           (parse-settings-for-role payload next plen (h2settingsvals-with-max-streams st val) from-server))
+          ;; SETTINGS_INITIAL_WINDOW_SIZE (0x4): max 2^31 - 1; track peak for in-order overflow detection.
           ((fx= id 4)
            (if (fx> val 2147483647)
-             (make-h2settingsvals nil 3 0 0 0 0)
-             (parse-settings-loop payload next plen (h2settingsvals-with-init-win st val))))
+             (make-h2settingsvals nil 3 0 0 0 0 0 0)
+             (parse-settings-for-role payload next plen
+               (h2settingsvals-with-peak-init-win (h2settingsvals-with-init-win st val)
+                 (fx-max (h2settingsvals-peak-init-win st) val))
+               from-server)))
           ;; SETTINGS_MAX_FRAME_SIZE (0x5): must be in [16384, 16777215]
           ((fx= id 5)
            (if (or (fx< val 16384) (fx> val 16777215))
-             (make-h2settingsvals nil 1 0 0 0 0)
-             (parse-settings-loop payload next plen (h2settingsvals-with-max-frame st val))))
+             (make-h2settingsvals nil 1 0 0 0 0 0 0)
+             (parse-settings-for-role payload next plen (h2settingsvals-with-max-frame st val) from-server)))
           ;; Unknown or informational settings are ignored per RFC 9113 Section 6.5.2.
           (t
-           (parse-settings-loop payload next plen st))))))
+           (parse-settings-for-role payload next plen st from-server))))))
+
+  ;; Parse and validate a client SETTINGS payload into H2SettingsVals (RFC 9113 Section 6.5.2).
+  (def parse-settings-loop ((payload str) (off i64) (plen i64) (st H2SettingsVals)) -> H2SettingsVals
+    (parse-settings-for-role payload off plen st nil))
 
   ;; ---------------------------------------------------------------------------
   ;; 4. RFC 7541 HPACK Integer Representation (Section 5.1)
