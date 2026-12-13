@@ -511,7 +511,7 @@
   ;; Searches pat[start..end) without allocating a slice; empty patterns count all n+1 byte boundaries.
   (def- search-slice ((idx FmIndex) (pat str) (start i64) (end i64)) -> i64
     (let* ((bwt (fmindex-bwt idx)) (n (len bwt)) (m (fx- end start)))
-      (cond ((or (fx< start 0) (fx< m 0) (fx> end (len pat)) (fx> m n)) 0)
+      (cond ((or (fx< start 0) (fx> start end) (fx> end (len pat)) (fx> m n)) 0)
             ((fx= m 0) (fxshl (fx+ n 1) 26))
             (t (let* ((occ (fmindex-rank idx)) (bs (occ-bs occ)) (p (fmindex-primary idx))
                       (i (fx- end 1)) (s5 (fmindex-seeds5 idx)) (seeds (fmindex-seeds idx)))
@@ -529,7 +529,7 @@
   ;; Uses enriched 5-mer seed (inline 6-byte singleton prev + 16-bit prev_mask) to decide most queries in 1 load.
   (def fm-count-slice ((idx FmIndex) (pat str) (start i64) (end i64)) -> i64
     (let ((m (fx- end start)) (s5 (fmindex-seeds5 idx)))
-      (if (and (fx= m 8) (fx> (len s5) 0) (fx>= start 0) (fx<= end (len pat)))
+      (if (and (fx= m 8) (fx> (len s5) 0) (fx>= start 0) (fx<= start end) (fx<= end (len pat)))
         (let* ((occ (fmindex-rank idx)) (c8 (occ-codes8 occ)) (w (occ-width occ))
                (w0 (bytes-u32-at pat start)) (w1 (bytes-u32-at pat (fx+ start 4)))
                (c0 (u8-vec-ref c8 (fxand w0 255)))

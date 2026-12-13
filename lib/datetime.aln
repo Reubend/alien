@@ -671,8 +671,10 @@
 
   ;; Public slow-path validator for fractional seconds (1..9 digits) when nanoseconds value is not needed.
   (def datetime-valid-frac-span? ((s str) (start i64) (end i64)) -> bool
-    (let ((w (fx- end start)))
-      (and (fx> w 0) (fx<= w 9) (valid-digits-loop s start end))))
+    (if (and (fx>= start 0) (fx<= start end) (fx<= end (len s)))
+      (let ((w (fx- end start)))
+        (and (fx> w 0) (fx<= w 9) (valid-digits-loop s start end)))
+      nil))
 
   ;; Inline zero-alloc RFC 3339 span parser using XOR-based 56-bit SWAR (reuses decoded digits, zero boxed bools).
   (defmacro datetime-parse-span-packed-m (s start end)

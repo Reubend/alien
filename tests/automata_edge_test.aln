@@ -339,10 +339,26 @@
     (and (check (fx= (fm/fm-count f1 q) (sa/sa-count (ok (sa/sa-build t)) q)) "FM 70 KB bit-sliced build O(1) stack")
          (check (fm-roundtrip-loop f1 f2 t 0 9876543) "FM 70 KB encode/decode 1000-query parity"))))
 
+;; Verifies 61-bit signed fixnum wraparound and out-of-bounds span guards on fm-count-slice (general and seeds5).
+(def- fm-slice-wrap () -> bool
+  (let* ((mx 1152921504606846975)
+         (mn -1152921504606846976)
+         (w8 (fx+ mn 7))
+         (f (ok (fm/fm-build "banana")))
+         (s5 (mk-lcg16 0 262200 1337 (strbuf-new 262200)))
+         (f5 (ok (fm/fm-build s5))))
+    (and (check (fx= (fm/fm-count-slice f "banana" mx mn) 0) "fm-count-slice 61-bit wrap m=1")
+         (check (fx= (fm/fm-count-slice f "banana" mx w8) 0) "fm-count-slice 61-bit wrap m=8")
+         (check (fx= (fm/fm-count-slice f "banana" -1 2) 0) "fm-count-slice negative start")
+         (check (fx= (fm/fm-count-slice f "banana" 4 2) 0) "fm-count-slice inverted span")
+         (check (fx= (fm/fm-count-slice f "banana" 0 7) 0) "fm-count-slice end past len")
+         (check (fx= (fm/fm-count-slice f5 "abcdefgh" mx w8) 0) "fm-count-slice seeds5 61-bit wrap m=8")
+         (check (fx= (fm/fm-count-slice f5 "abcdefgh" mx mn) 0) "fm-count-slice seeds5 61-bit wrap m=1"))))
+
 ;; The marker is emitted only after the entire suite terminates without a raise.
 (def main () -> str
   (if (and (caps) (sparse) (empties) (invalid-wire) (oversized) (radix-bounds) (fst-reach-edges) (ac-wasm-stack)
-           (sa-fm-regress) (fm-wasm-stack)
+           (sa-fm-regress) (fm-wasm-stack) (fm-slice-wrap)
            (cross-cutoff "abcdefghijklmnopqrstuvwxyz")
            (cross-cutoff "abcdefghijklmnopqrstuvwxyz0123456789")
            (cross-cutoff "abcdefghijklmnopqrstuvwxyz0")
