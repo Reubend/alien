@@ -608,7 +608,7 @@
     (if (fx>= k n-act) (cons ll w)
       (let* ((bk (i32-vec-ref bin k))
              (z (f64- (f64-vec-ref eta k) (f64-vec-ref shifts (fxshr bk 1))))
-             (ll1 (f64+ ll (f64* (f64 (fxand bk 1)) z))))
+             (ll1 (if (fx= (fxand bk 1) 0) ll (f64+ ll z))))
         (fill-col-w eta bin shifts (fx+ k 1) n-act ll1 (f64-vec-set w k (m/exp z))))))
 
   ;; Call-free leaf Efron fraction loop over k..de - 1; pauses if product nears 1e-100 so caller flushes log without underflow.
@@ -775,12 +775,17 @@
              (put m1s i (scan-m1 cd scales inv0 0 nb 0.0 (f64-vec-make nb 0.0))))))))
 
   ;; Fills lower-triangular row i of the Efron negative Hessian via AVX2 Gram and rank-2 mean dot products.
+  ;; Sets row[i+2] = 1.0 if the diagonal suffers severe across-block variance cancellation (hp - hm <= 1e-4 * hp).
   (def- hess-row-ef ((cols (vec f64-vec)) (r1s (vec f64-vec)) (d1s (vec f64-vec))
                      (xwi f64-vec) (ui f64-vec) (vi f64-vec) (j i64) (i i64) (row !f64-vec)) -> !f64-vec
     (if (fx> j i) row
       (let* ((hp (f64-vec-dot xwi (at cols j)))
-             (hm (f64+ (f64-vec-dot ui (at r1s j)) (f64-vec-dot vi (at d1s j)))))
-        (hess-row-ef cols r1s d1s xwi ui vi (fx+ j 1) i (f64-vec-set row j (f64- hp hm))))))
+             (hm (f64+ (f64-vec-dot ui (at r1s j)) (f64-vec-dot vi (at d1s j))))
+             (d (f64- hp hm))
+             ((r1 !f64-vec) (f64-vec-set row j d))
+             ((r2 !f64-vec) (if (and (fx= j i) (f64> hp 0.0) (not (f64> d (f64* 1.0e-4 hp))))
+                              (f64-vec-set r1 (fx+ i 2) 1.0) r1)))
+        (hess-row-ef cols r1s d1s xwi ui vi (fx+ j 1) i r2))))
 
   ;; Computes Efron row i and score lane i inside with-arena so temporary xwi, ui, and vi vectors rewind in O(1).
   (def- compute-row-ef ((dat CoxColData) (bc BlockCoeffs) (bigw f64-vec)
@@ -793,15 +798,21 @@
              (vi (f64-vec-add (f64-vec-mul b1n r1i) (f64-vec-mul b2n d1i)))
              (gsub (f64+ (f64-vec-dot (blockcoeffs-a0n bc) r1i) (f64-vec-dot (blockcoeffs-a1n bc) d1i)))
              (xwi (f64-vec-mul bigw (at cols i)))
-             ((row !f64-vec) (hess-row-ef cols r1s d1s xwi ui vi 0 i (f64-vec-make (fx+ i 2) 0.0))))
+             ((row !f64-vec) (hess-row-ef cols r1s d1s xwi ui vi 0 i (f64-vec-make (fx+ i 3) 0.0))))
         (f64-vec-set row (fx+ i 1) (f64- (f64-vec-ref (coxcoldata-obs dat) i) gsub)))))
 
   ;; Fills lower-triangular row i of the Breslow/untied negative Hessian via AVX2 Gram and rank-1 mean dot products.
+  ;; Sets row[i+2] = 1.0 if the diagonal suffers severe across-block variance cancellation (hp - hm <= 1e-4 * hp).
   (def- hess-row-br ((cols (vec f64-vec)) (m1s (vec f64-vec))
                      (xwi f64-vec) (ui f64-vec) (j i64) (i i64) (row !f64-vec)) -> !f64-vec
     (if (fx> j i) row
-      (hess-row-br cols m1s xwi ui (fx+ j 1) i
-        (f64-vec-set row j (f64- (f64-vec-dot xwi (at cols j)) (f64-vec-dot ui (at m1s j)))))))
+      (let* ((hp (f64-vec-dot xwi (at cols j)))
+             (hm (f64-vec-dot ui (at m1s j)))
+             (d (f64- hp hm))
+             ((r1 !f64-vec) (f64-vec-set row j d))
+             ((r2 !f64-vec) (if (and (fx= j i) (f64> hp 0.0) (not (f64> d (f64* 1.0e-4 hp))))
+                              (f64-vec-set r1 (fx+ i 2) 1.0) r1)))
+        (hess-row-br cols m1s xwi ui (fx+ j 1) i r2))))
 
   ;; Computes Breslow/untied row i and score lane i inside with-arena so temporary xwi and ui vectors rewind in O(1).
   (def- compute-row-br ((dat CoxColData) (wblk f64-vec) (bigw f64-vec) (m1s (vec f64-vec)) (i i64)) -> f64-vec
@@ -811,30 +822,32 @@
              (ui (f64-vec-mul wblk mi))
              (gsub (f64-vec-dot wblk mi))
              (xwi (f64-vec-mul bigw (at cols i)))
-             ((row !f64-vec) (hess-row-br cols m1s xwi ui 0 i (f64-vec-make (fx+ i 2) 0.0))))
+             ((row !f64-vec) (hess-row-br cols m1s xwi ui 0 i (f64-vec-make (fx+ i 3) 0.0))))
         (f64-vec-set row (fx+ i 1) (f64- (f64-vec-ref (coxcoldata-obs dat) i) gsub)))))
 
   ;; Copies row[0..i] into out[base..base + i].
   (def- copy-hess-row ((row f64-vec) (base i64) (j i64) (i i64) (out !f64-vec)) -> !f64-vec
     (if (fx> j i) out (copy-hess-row row base (fx+ j 1) i (f64-vec-set out (fx+ base j) (f64-vec-ref row j)))))
 
-  ;; Populates all p Efron score lanes and lower-triangular Hessian rows into out.
+  ;; Populates all p Efron score lanes and lower-triangular Hessian rows into out, returning empty sentinel on cancellation.
   (def- fill-hess-ef ((dat CoxColData) (bc BlockCoeffs) (bigw f64-vec)
                       (r1s (vec f64-vec)) (d1s (vec f64-vec)) (i i64) (p i64) (out !f64-vec)) -> !f64-vec
     (if (fx>= i p) out
-      (let* ((row (compute-row-ef dat bc bigw r1s d1s i))
-             ((o1 !f64-vec) (f64-vec-set out (fx+ i 1) (f64-vec-ref row (fx+ i 1))))
-             ((o2 !f64-vec) (copy-hess-row row (fx+ (fx+ p 1) (fx* i p)) 0 i o1)))
-        (fill-hess-ef dat bc bigw r1s d1s (fx+ i 1) p o2))))
+      (let ((row (compute-row-ef dat bc bigw r1s d1s i)))
+        (if (f64> (f64-vec-ref row (fx+ i 2)) 0.0) (f64-vec-make 0 0.0)
+          (let* (((o1 !f64-vec) (f64-vec-set out (fx+ i 1) (f64-vec-ref row (fx+ i 1))))
+                 ((o2 !f64-vec) (copy-hess-row row (fx+ (fx+ p 1) (fx* i p)) 0 i o1)))
+            (fill-hess-ef dat bc bigw r1s d1s (fx+ i 1) p o2))))))
 
-  ;; Populates all p Breslow/untied score lanes and lower-triangular Hessian rows into out.
+  ;; Populates all p Breslow/untied score lanes and lower-triangular Hessian rows into out, returning empty sentinel on cancellation.
   (def- fill-hess-br ((dat CoxColData) (wblk f64-vec) (bigw f64-vec)
                       (m1s (vec f64-vec)) (i i64) (p i64) (out !f64-vec)) -> !f64-vec
     (if (fx>= i p) out
-      (let* ((row (compute-row-br dat wblk bigw m1s i))
-             ((o1 !f64-vec) (f64-vec-set out (fx+ i 1) (f64-vec-ref row (fx+ i 1))))
-             ((o2 !f64-vec) (copy-hess-row row (fx+ (fx+ p 1) (fx* i p)) 0 i o1)))
-        (fill-hess-br dat wblk bigw m1s (fx+ i 1) p o2))))
+      (let ((row (compute-row-br dat wblk bigw m1s i)))
+        (if (f64> (f64-vec-ref row (fx+ i 2)) 0.0) (f64-vec-make 0 0.0)
+          (let* (((o1 !f64-vec) (f64-vec-set out (fx+ i 1) (f64-vec-ref row (fx+ i 1))))
+                 ((o2 !f64-vec) (copy-hess-row row (fx+ (fx+ p 1) (fx* i p)) 0 i o1)))
+            (fill-hess-br dat wblk bigw m1s (fx+ i 1) p o2))))))
 
   ;; Evaluates tied Efron objective, score, and negative Hessian using algebraic block factorization and AVX2 Gram dots.
   (def- eval-cox-ef-body ((dat CoxColData) (beta f64-vec) (ridge f64) (scales f64-vec)
@@ -852,7 +865,7 @@
                   (vec-make p (f64-vec-make 0 0.0)) (vec-make p (f64-vec-make 0 0.0))))
            ((o0 !f64-vec) (f64-vec-set (f64-vec-make lanes 0.0) 0 (blockcoeffs-ll bc)))
            ((o1 !f64-vec) (fill-hess-ef dat bc bigw (car rds) (cdr rds) 0 p o0)))
-      (c/symmetric-info (penalize o1 beta ridge 0 p) p)))
+      (if (fx= (f64-vec-len o1) 0) o1 (c/symmetric-info (penalize o1 beta ridge 0 p) p))))
 
   ;; Evaluates Breslow (or untied Efron) objective, score, and negative Hessian using single-mean AVX2 Gram dots.
   (def- eval-cox-br-body ((dat CoxColData) (beta f64-vec) (ridge f64) (scales f64-vec)
@@ -868,7 +881,7 @@
            (m1s (build-m1 w (coxcoldata-cols dat) bin scales inv0 n-act nb 0 p (vec-make p (f64-vec-make 0 0.0))))
            ((o0 !f64-vec) (f64-vec-set (f64-vec-make lanes 0.0) 0 ll))
            ((o1 !f64-vec) (fill-hess-br dat wblk bigw m1s 0 p o0)))
-      (c/symmetric-info (penalize o1 beta ridge 0 p) p)))
+      (if (fx= (f64-vec-len o1) 0) o1 (c/symmetric-info (penalize o1 beta ridge 0 p) p))))
 
   ;; Columnar AVX2 evaluator for Cox partial likelihood, score, and negative Hessian (both Breslow and Efron).
   (def- eval-cox-cols ((dat CoxColData) (beta f64-vec) (ties sym) (ridge f64)) -> f64-vec
@@ -896,7 +909,9 @@
                    (let ((nb (count-ev-blocks ts e o 0 sz 0)))
                      (and (fx<= (fxshl nb 1) cap) (fx<= (fxshl nb 1) 1048576)))))
         (let ((cdat (make-col-data ts e x o p)))
-          (lambda ((b f64-vec)) -> f64-vec (eval-cox-cols cdat b ties ridge)))
+          (lambda ((b f64-vec)) -> f64-vec
+            (let ((v (eval-cox-cols cdat b ties ridge)))
+              (if (fx> (f64-vec-len v) 0) v (eval-cox (sweep-data ts e x o p) b ties ridge cap)))))
         (let ((dat (sweep-data ts e x o p)))
           (lambda ((b f64-vec)) -> f64-vec (eval-cox dat b ties ridge cap))))))
 
