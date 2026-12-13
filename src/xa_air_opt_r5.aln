@@ -1463,16 +1463,18 @@
 
 ;; Verify EVERY edge into `H` is either: (a) a backedge (dominated by `H`) passing a var in `inc-m` (with `uc == 1`),
 ;; OR (b) the single non-backedge preheader `pre` passing a `var` `init-vb` (proven ranged-fix `l.val.bits`)!
-(def- xa-air-r5ai-check-edges ((blks vec) (b i64) (nb i64) (hbid i64) hnm (k i64) idom inc-m uc-m pre-acc)
-  (if (fx>= b nb) pre-acc
+;; Also collects `be-incs` (the exact subset of `inc-m` consumed by backedges) so callers verify EVERY `(l.add iv 8)`
+;; in `inc-m` is exclusively a backedge increment and never escapes to an early exit or side computation!
+(def- xa-air-r5ai-check-edges ((blks vec) (b i64) (nb i64) (hbid i64) hnm (k i64) idom inc-m uc-m pre-acc be-incs)
+  (if (fx>= b nb) (cons pre-acc be-incs)
     (let ((tm (xa-air-blk-term (vec-ref blks b))))
-      (if (null tm) (xa-air-r5ai-check-edges blks (fx+ b 1) nb hbid hnm k idom inc-m uc-m pre-acc)
-        (let ((r (xa-air-r5ai-ce-ops (xa-air-term-args tm) b hbid hnm k idom nb inc-m uc-m pre-acc)))
-          (if (eq r 'bad) 'bad (xa-air-r5ai-check-edges blks (fx+ b 1) nb hbid hnm k idom inc-m uc-m r)))))))
+      (if (null tm) (xa-air-r5ai-check-edges blks (fx+ b 1) nb hbid hnm k idom inc-m uc-m pre-acc be-incs)
+        (let ((r (xa-air-r5ai-ce-ops (xa-air-term-args tm) b hbid hnm k idom nb inc-m uc-m pre-acc be-incs)))
+          (if (eq r 'bad) 'bad (xa-air-r5ai-check-edges blks (fx+ b 1) nb hbid hnm k idom inc-m uc-m (car r) (cdr r))))))))
 
-(def- xa-air-r5ai-ce-ops (ops (b i64) (hbid i64) hnm (k i64) idom (nb i64) inc-m uc-m pre-acc)
+(def- xa-air-r5ai-ce-ops (ops (b i64) (hbid i64) hnm (k i64) idom (nb i64) inc-m uc-m pre-acc be-incs)
   (if (null ops)
-    pre-acc
+    (cons pre-acc be-incs)
     (let* ((a (car ops))
            (tg (xa-air-v-op-tag a)))
       (cond
@@ -1485,7 +1487,7 @@
                (cond
                  ((xa-air-r1-dom-p hbid b idom nb)
                   (if (and (eq otg 'var) (has inc-m (xa-air-v-op-arg1 op)) (equal (get uc-m (xa-air-v-op-arg1 op)) 1))
-                    (xa-air-r5ai-ce-ops (cdr ops) b hbid hnm k idom nb inc-m uc-m pre-acc) 'bad))
+                    (xa-air-r5ai-ce-ops (cdr ops) b hbid hnm k idom nb inc-m uc-m pre-acc (put be-incs (xa-air-v-op-arg1 op) t)) 'bad))
                  ((or (not (null pre-acc))
                       (not (or (eq otg 'var)
                                (and (eq otg 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 op))
@@ -1493,9 +1495,9 @@
                                     (fx= (fxand (xa-air-v-op-arg1 op) 7) 0)))))
                   'bad)
                  (t
-                  (xa-air-r5ai-ce-ops (cdr ops) b hbid hnm k idom nb inc-m uc-m (cons b op))))))))
+                  (xa-air-r5ai-ce-ops (cdr ops) b hbid hnm k idom nb inc-m uc-m (cons b op) be-incs)))))))
         ((eq tg 'sw-arm) 'bad)
-        (t (xa-air-r5ai-ce-ops (cdr ops) b hbid hnm k idom nb inc-m uc-m pre-acc))))))
+        (t (xa-air-r5ai-ce-ops (cdr ops) b hbid hnm k idom nb inc-m uc-m pre-acc be-incs))))))
 
 ;; Map `vb -> t` for every `vb = (l.val.bits p)` where `p` is a ranged-fix `[-2^31, 2^31-1]` param (in `i32f-m`)!
 ;; Collect `i64` vars proven to be multiples of 8 (`low3 == 0`) strictly within `[-2^48, 2^48]` (so `base + lim`
@@ -1692,8 +1694,9 @@
                (sars (if (null lim-vb) (map) (xa-air-r5ai-scan-sars blks 0 nb add-m uc-m (map))))
                (r-ok (and (not (null lim-vb)) (has rfv-m base-vb) (has rfv-m lim-vb)))
                (f-ok (and (not (null lim-vb)) (has fixv-m base-vb) (has fixv-m lim-vb)))
-               (pre (if (and (not (null lim-vb)) (fx= (map-len sars) (map-len add-m)) (or r-ok f-ok))
-                      (xa-air-r5ai-check-edges blks 0 nb b bnm k idom inc-m uc-m nil) 'bad)))
+               (cer (if (and (not (null lim-vb)) (fx= (map-len sars) (map-len add-m)) (or r-ok f-ok))
+                      (xa-air-r5ai-check-edges blks 0 nb b bnm k idom inc-m uc-m nil (map)) 'bad))
+               (pre (if (or (eq cer 'bad) (not (fx= (map-len (cdr cer)) (map-len inc-m)))) 'bad (car cer))))
           (if (and (not (null pre)) (not (eq pre 'bad))
                    (let ((iop (cdr pre)))
                      (or (and r-ok (or (eq (xa-air-v-op-tag iop) 'imm-i) (has rfv-m (xa-air-v-op-arg1 iop))))
