@@ -415,7 +415,7 @@ fn xav_amir_forbid_lrip_p<V>(lbl: Val, local_lbls: HashMap<String, V>) -> bool {
         true
     } else if (!stringp(lbl)) {
         None
-    } else if ((lbl == "rt_tail_guard") || (lbl == "rt_tail_guard_chk") || (lbl == "rt_x64_wr_slow")) {
+    } else if ((lbl == "rt_tail_guard") || (lbl == "rt_tail_guard_chk")) {
         true
     } else if al_truthy(&(xav_amir_rt_tramp_code_lbl_p(lbl))) {
         true
@@ -983,12 +983,12 @@ pub fn xav_amir_check_inst_bounds<V>(ins: Val, fn_name: String, idx: i64, local_
         let alen = xav_list_len(ins);
         if ((!numberp(op)) ||
             (op < 0) ||
-            (op > 261) ||
+            (op > 262) ||
             (op == 146) ||
             (op == 147) ||
             (op == 149) ||
             (op == 182)) {
-            concat(fn_name, "@", idx.to_string(), ": MIR opcode out of range 0..261: ", op.to_string())
+            concat(fn_name, "@", idx.to_string(), ": MIR opcode out of range 0..262: ", op.to_string())
         } else {
             match op {
                 0 | 5 | 6 | 7 | 8 | 9 | 15 | 16 | 17 | 47 | 180 => {
@@ -1200,7 +1200,7 @@ pub fn xav_amir_check_inst_bounds<V>(ins: Val, fn_name: String, idx: i64, local_
                         concat(fn_name, "@", idx.to_string(), ": invalid SSE/SHA-NI reg-reg operand in op ", op.to_string())
                     }
                 }
-                155 | 157 | 239 | 253 | 254 | 255 => {
+                155 | 157 | 239 | 253 | 254 | 255 | 262 => {
                     if ((alen == 4) &&
                         al_truthy(&(xav_reg_ok_p(xav_i1(ins)))) &&
                         al_truthy(&(xav_reg_ok_p(xav_i2(ins)))) &&
@@ -1573,7 +1573,7 @@ fn xav_fpx_keep_flags_p(op: i64) -> bool {
 // local
 fn xav_fpx_keep_sm_p(op: i64) -> bool {
     match op {
-        0 | 1 | 2 | 4 | 5 | 6 | 7 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 76 | 79 | 80 | 82 | 83 | 85 | 86 | 87 | 88 | 89 | 90 | 91 | 92 | 93 | 94 | 95 | 97 | 140 | 141 | 163 | 215 | 216 | 217 | 218 | 219 | 220 | 221 | 222 | 223 | 224 | 225 | 226 => {
+        0 | 1 | 2 | 4 | 5 | 6 | 7 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 32 | 33 | 34 | 35 | 36 | 76 | 79 | 80 | 82 | 83 | 85 | 86 | 87 | 88 | 89 | 90 | 91 | 92 | 93 | 94 | 95 | 97 | 140 | 141 | 163 | 215 | 216 | 217 | 218 | 219 | 220 | 221 | 222 | 223 | 224 | 225 | 226 | 262 => {
             true
         }
         _ => {
@@ -2297,10 +2297,7 @@ pub fn xav_amir_rt_nhr_safe_p(tgt: String, strict_noalloc: XaiStrSet) -> bool {
                         (!(tgt == "rt_w1d_in_nursery")) &&
                         (
                             (!(tgt == "rt_w1d_vec_writable")) &&
-                            (
-                                (!(tgt == "rt_x64_wr_slow")) &&
-                                ((!(tgt == "rt_w1d_hash_seed")) && (!(al_truthy(&(string_eq_at(tgt, 0, "rt_arena_"))))))
-                            )
+                            ((!(tgt == "rt_w1d_hash_seed")) && (!(al_truthy(&(string_eq_at(tgt, 0, "rt_arena_"))))))
                         )
                     )
                 )
@@ -2674,7 +2671,7 @@ fn xav_amir_nhr_scan_insts(insts: Vec<Val>, idx: i64, blk_start: i64, imap: Val,
         };
         if ((!numberp(op)) ||
             (op < 0) ||
-            (op > 261) ||
+            (op > 262) ||
             (op == 146) ||
             (op == 147) ||
             (op == 149) ||

@@ -168,7 +168,7 @@
         "alCons" "alHead" "alListHeadOr" "alTail" "alIsPair" "alIsVec" "alList"
         "alGet" "alMapGetOr" "alMapFold" "alPut" "alHas" "alDel" "alNarrow" "alSliceHeadOpt" "alApply" "alAssert"
         "alBigInt" "alNaN" "alInf" "alNegZero" "alCatchReturn" "alReturnVal"
-        "alF64Fma" "alF32Fma" "alF16Widen" "alF16Narrow"
+        "alF64Fma" "alF32Fma" "alF64Floor" "alF64Ceil" "alF64Trunc" "alF16Widen" "alF16Narrow"
         "alFuture" "alForce" "alRecv" "alRecvTimeout"
         "alQuasiquote" "alUnquote" "alUnquoteSplice" "alValues"))
 

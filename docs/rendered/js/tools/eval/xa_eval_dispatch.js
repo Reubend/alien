@@ -78,6 +78,18 @@ function xaeDispatchPureTail(bname, argVals, genv) {
     {
       return xaeBF64sqrt(argVals, genv);
     }
+    case sym("f64-floor"):
+    {
+      return xaeBF64Floor(argVals, genv);
+    }
+    case sym("f64-ceil"):
+    {
+      return xaeBF64Ceil(argVals, genv);
+    }
+    case sym("f64-trunc"):
+    {
+      return xaeBF64Trunc(argVals, genv);
+    }
     case sym("f64-fma"):
     {
       return xaeBF64Fma(argVals, genv);
@@ -1343,6 +1355,9 @@ function xaeDispatchBuiltinGo(bname, argVals, genv) {
     case sym("string-to-number"):
     case sym("f64->str"):
     case sym("f64sqrt"):
+    case sym("f64-floor"):
+    case sym("f64-ceil"):
+    case sym("f64-trunc"):
     case sym("f64-fma"):
     case sym("f32-fma"):
     case sym("f16-bits->f32"):
@@ -1752,6 +1767,9 @@ function xaeMakeEnvEx(isChild) {
     sym("f64*"),
     sym("f64/"),
     sym("f64sqrt"),
+    sym("f64-floor"),
+    sym("f64-ceil"),
+    sym("f64-trunc"),
     sym("f64<"),
     sym("f64>"),
     sym("f64="),

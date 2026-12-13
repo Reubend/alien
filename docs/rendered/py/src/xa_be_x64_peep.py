@@ -2821,18 +2821,36 @@ def xa_be_x64_pp_try_r2_ex2(ins, r1, lt_m, ref_m, st32_m, no_mv_ret_p):
         return cons([[5, xa_be_x64_invert_cc(nth(1, ins)), nth(1, head(r1s))]], tail(r1s))
     elif (al_num_eq(op, 94) and
         pairp(r1) and
-        al_num_eq(head(head(r1)), 90) and
+        (al_num_eq(head(head(r1)), 90) or al_num_eq(head(head(r1)), 262)) and
         al_num_eq(nth(1, head(r1)), nth(1, ins)) and
         al_num_eq(nth(2, head(r1)), nth(1, ins))):
-        return cons([[90, nth(1, ins), nth(2, ins)]], tail(r1))
+        return cons(
+            [
+                (
+                    [262, nth(1, ins), nth(2, ins), nth(3, head(r1))]
+                    if al_num_eq(head(head(r1)), 262)
+                    else [90, nth(1, ins), nth(2, ins)]
+                )
+            ],
+            tail(r1)
+        )
     elif (al_num_eq(op, 152) and
         (not al_num_eq(nth(1, ins), nth(2, ins))) and
         pairp(r1) and
-        al_num_eq(head(head(r1)), 90) and
+        (al_num_eq(head(head(r1)), 90) or al_num_eq(head(head(r1)), 262)) and
         al_num_eq(nth(1, head(r1)), nth(1, ins)) and
         al_num_eq(nth(2, head(r1)), nth(1, ins)) and
         al_truthy(xa_be_x64_pp_xmm_hi_dead_m(al_wrap((1 << (nth(1, ins) & 63))), tail(r1), 32))):
-        return cons([[90, nth(1, ins), nth(2, ins)]], tail(r1))
+        return cons(
+            [
+                (
+                    [262, nth(1, ins), nth(2, ins), nth(3, head(r1))]
+                    if al_num_eq(head(head(r1)), 262)
+                    else [90, nth(1, ins), nth(2, ins)]
+                )
+            ],
+            tail(r1)
+        )
     elif ((al_num_eq(op, 97) or al_num_eq(op, 95)) and
         (not al_num_eq(nth(1, ins), 15)) and
         (not (al_num_eq(nth(2, ins), 5) and numberp(nth(3, ins)) and (nth(3, ins) >= 16))) and
@@ -3448,7 +3466,8 @@ def xa_be_x64_pp_drop_dup_x15(s: int, xs, fuel: int, mid):
                 al_num_eq(op, 152) or
                 al_num_eq(op, 194) or
                 al_num_eq(op, 208) or
-                al_num_eq(op, 209)) and
+                al_num_eq(op, 209) or
+                al_num_eq(op, 262)) and
             (not al_num_eq(nth(1, ins), 15)) and
             (not al_num_eq(nth(1, ins), s))):
             return xa_be_x64_pp_drop_dup_x15(s, tail(xs), al_wrap((fuel - 1)), cons(ins, mid))
@@ -3483,7 +3502,8 @@ def xa_be_x64_pp_xmm_hi_dead_m(mk: int, xs, fuel: int):
             al_num_eq(op, 89) or
             al_num_eq(op, 90) or
             al_num_eq(op, 94) or
-            al_num_eq(op, 96)):
+            al_num_eq(op, 96) or
+            al_num_eq(op, 262)):
             return xa_be_x64_pp_xmm_hi_dead_m(mk, tail(xs), al_wrap((fuel - 1)))
         elif al_num_eq(op, 101):
             db = al_wrap((1 << (nth(1, ins) & 63)))

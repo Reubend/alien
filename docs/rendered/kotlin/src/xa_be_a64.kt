@@ -1559,6 +1559,15 @@ private fun xaBeA64InstWordG2(pcVaddr: Any?, lbls: Any?, op: Any?, a1: Any?, a2:
         "fsqrt-d" -> {
             return xaBeA64Dproc2Word(509722624L, a1, a2, 0L)
         }
+        "frintm-d" -> {
+            return xaBeA64Dproc2Word(509952000L, a1, a2, 0L)
+        }
+        "frintp-d" -> {
+            return xaBeA64Dproc2Word(509919232L, a1, a2, 0L)
+        }
+        "frintz-d" -> {
+            return xaBeA64Dproc2Word(509984768L, a1, a2, 0L)
+        }
         "fmadd-d" -> {
             return xaBeA64Dproc3Word(524288000L, a1, a2, a3, a4)
         }

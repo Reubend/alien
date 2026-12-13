@@ -2954,6 +2954,9 @@ function xaBeA64PeepRunR6G6(cfg, safeSlotMin, fpdEnv, copyM, andM, extM, kt, cmp
     case sym("fmul-d"):
     case sym("fdiv-d"):
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmadd-d"):
     case sym("fmsub-d"):
     case sym("fcsel-d"):
@@ -3520,6 +3523,9 @@ function xaBeA64PeepRunR6G7(cfg, safeSlotMin, fpdEnv, copyM, andM, extM, kt, cmp
     case sym("fmul-d"):
     case sym("fdiv-d"):
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmadd-d"):
     case sym("fmsub-d"):
     case sym("fmov-dd"):
@@ -4228,6 +4234,9 @@ function xaBeA64PeepLiveUd(ins, blUse, trapLive, callUseM) {
     case sym("fmul-d"):
     case sym("fdiv-d"):
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmadd-d"):
     case sym("fmsub-d"):
     case sym("fcmp-d"):

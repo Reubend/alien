@@ -14,6 +14,19 @@
       ("al_f64_fma" (cat "def al_f64_fma(a, b, c):\n"
         "    from math import fma  # Python 3.13+; no unfused fallback.\n"
         "    return fma(a, b, c)\n"))
+      ("al_f64_floor" (cat "def al_f64_floor(x):\n"
+        "    import math\n"
+        "    return x if (not math.isfinite(x) or x == 0.0) else float(math.floor(x))\n"))
+      ("al_f64_ceil" (cat "def al_f64_ceil(x):\n"
+        "    import math\n"
+        "    if not math.isfinite(x) or x == 0.0: return x\n"
+        "    r = float(math.ceil(x))\n"
+        "    return -0.0 if (r == 0.0 and x < 0.0) else r\n"))
+      ("al_f64_trunc" (cat "def al_f64_trunc(x):\n"
+        "    import math\n"
+        "    if not math.isfinite(x) or x == 0.0: return x\n"
+        "    r = float(math.trunc(x))\n"
+        "    return -0.0 if (r == 0.0 and x < 0.0) else r\n"))
       ("al_f32_fma" (cat "def al_f32_fma(a, b, c):\n"
         "    import math, struct\n"
         "    a, b, c = al_round_f32(a), al_round_f32(b), al_round_f32(c)\n"
@@ -43,6 +56,9 @@
 (def- xar-rust-fpx-prelude ((used map)) -> str
   (xar-pjtr-m-prelude used
     ("al_f64_fma" "fn al_f64_fma(a: f64, b: f64, c: f64) -> f64 { f64::mul_add(a, b, c) }\n")
+    ("al_f64_floor" "fn al_f64_floor(x: f64) -> f64 { f64::floor(x) }\n")
+    ("al_f64_ceil" "fn al_f64_ceil(x: f64) -> f64 { f64::ceil(x) }\n")
+    ("al_f64_trunc" "fn al_f64_trunc(x: f64) -> f64 { f64::trunc(x) }\n")
     ("al_f32_fma" (cat "fn al_f32_fma(a: f64, b: f64, c: f64) -> f64 {\n"
       "    f32::mul_add(a as f32, b as f32, c as f32) as f64\n}\n"))
     ("al_f16_widen" (cat "fn al_f16_widen(h: i64) -> f64 {\n"
@@ -104,6 +120,9 @@
       (xar-pjtr-m-prelude used
         ("al_f64_fma" (cat "function al_f64_fma(a" num ", b" num ", c" num ")" num " {\n"
           "  return al_soft_fma(a, b, c, 53, -1074);\n}\n"))
+        ("al_f64_floor" (cat "function al_f64_floor(x" num ")" num " { return Math.floor(x); }\n"))
+        ("al_f64_ceil" (cat "function al_f64_ceil(x" num ")" num " { return Math.ceil(x); }\n"))
+        ("al_f64_trunc" (cat "function al_f64_trunc(x" num ")" num " { return Math.trunc(x); }\n"))
         ("al_f32_fma" (cat "function al_f32_fma(a" num ", b" num ", c" num ")" num " {\n"
           "  return Math.fround(al_soft_fma(Math.fround(a), Math.fround(b), Math.fround(c), 24, -149));\n}\n"))
         ("al_f16_widen" (cat "function al_f16_widen(h" big ")" num " {\n"

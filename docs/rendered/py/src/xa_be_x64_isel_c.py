@@ -987,6 +987,19 @@ def xa_be_x64_lower_inst_op_lf(ins, ipos, air_fn, ctx, st, opstr, c0, c2, args, 
             return xa_be_x64_emit_xmm_tmp_rest(fr, tx, 5, tmp0, s5)
         else:
             return s5
+    elif (al_equal(opstr, "l.ffloor") or al_equal(opstr, "l.fceil") or al_equal(opstr, "l.ftrunc")):
+        imm = (9 if al_equal(opstr, "l.ffloor") else (10 if al_equal(opstr, "l.fceil") else 11))
+        dx = xa_be_x64_op_xmm_id(d0_xloc)
+        tx = (dx if (dx >= 0) else xa_be_x64_pick_xmm_temp(fr, None))
+        tmp0 = xa_be_x64_fr_tmp0(fr)
+        s0 = (xa_be_x64_emit_xmm_tmp_save(fr, 5, tmp0, tx, st) if (dx < 0) else st)
+        s1 = xa_be_x64_load_op_xmm_typed(head(args), "f64", tx, loc_map, vmap, fr, data_map, s0)
+        s2 = xa_be_x64_emit([262, tx, tx, imm], s1)
+        s3 = xa_be_x64_store_xmm(d0_xloc, tx, fr, s2)
+        if (dx < 0):
+            return xa_be_x64_emit_xmm_tmp_rest(fr, tx, 5, tmp0, s3)
+        else:
+            return s3
     elif (al_equal(opstr, "l.fma") or al_equal(opstr, "l.fmsub")):
         return xa_be_x64_lower_fma_op(ins, opstr, ctx, st)
     elif (al_equal(opstr, "l.f16.widen") or al_equal(opstr, "l.f16.narrow")):

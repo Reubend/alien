@@ -2947,6 +2947,9 @@ private func xaAirM4bF64RtFreshP(_ op: Any?, _ args: Any?) -> Any? {
                 rtn == "rt_b_f64_mul" ||
                 rtn == "rt_b_f64_div" ||
                 rtn == "rt_b_f64_sqrt" ||
+                rtn == "rt_b_f64_floor" ||
+                rtn == "rt_b_f64_ceil" ||
+                rtn == "rt_b_f64_trunc" ||
                 rtn == "rt_b_f64_vec_ref" ||
                 rtn == "rt_b_f32_vec_ref")
         }()))
@@ -2975,6 +2978,9 @@ private func xaAirM4bF64RtSafeUseP(_ op: Any?, _ args: Any?, _ allowUnboxP: Any?
                     rtn == "rt_b_f64_mul" ||
                     rtn == "rt_b_f64_div" ||
                     rtn == "rt_b_f64_sqrt" ||
+                    rtn == "rt_b_f64_floor" ||
+                    rtn == "rt_b_f64_ceil" ||
+                    rtn == "rt_b_f64_trunc" ||
                     rtn == "rt_b_f64_lt" ||
                     rtn == "rt_b_f64_gt" ||
                     rtn == "rt_b_f64_eq" ||
@@ -4158,6 +4164,9 @@ private func xaAirM4bO1TrapfreeInstsP(_ insts: Any?, _ i: Any?, _ n: Any?, _ vt:
                     rtn == "rt_b_f64_mul" ||
                     rtn == "rt_b_f64_div" ||
                     rtn == "rt_b_f64_sqrt" ||
+                    rtn == "rt_b_f64_floor" ||
+                    rtn == "rt_b_f64_ceil" ||
+                    rtn == "rt_b_f64_trunc" ||
                     rtn == "rt_b_f64_lt" ||
                     rtn == "rt_b_f64_gt" ||
                     rtn == "rt_b_f64_eq" ||
@@ -4795,6 +4804,10 @@ private func xaAirM4bLOpMaskInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ m: I
                 op == "l.fadd" ||
                 op == "l.fmul" ||
                 op == "l.fdiv" ||
+                op == "l.fsqrt" ||
+                op == "l.ffloor" ||
+                op == "l.fceil" ||
+                op == "l.ftrunc" ||
                 op == "h.f64.box" ||
                 op == "h.f64.unbox") {
                 return 32

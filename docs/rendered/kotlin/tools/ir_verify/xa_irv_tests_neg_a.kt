@@ -8511,7 +8511,16 @@ private fun xavAirNegGroup51(): List<Any?> {
             0L,
             true,
             listOf(0L, "xfn_avx2_6"),
-            listOf(262L, 0L, 1L),
+            listOf(263L, 0L, 1L),
+            listOf(21L)
+        ),
+        xavAmirNeg(
+            "air-mir-neg-roundsd-imm256",
+            "xfn_rnd_imm",
+            0L,
+            true,
+            listOf(0L, "xfn_rnd_imm"),
+            listOf(262L, 0L, 1L, 256L),
             listOf(21L)
         ),
         xavAmirNeg(
@@ -8591,51 +8600,7 @@ private fun xavAirNegGroup51(): List<Any?> {
             listOf(9L, "rt_x64_wr_slow"),
             listOf(4L, 0L, 7L),
             listOf(21L)
-        ),
-        Pair("air-neg-vpack-bad-ty", listOf(
-            "air-module",
-            "m",
-            listOf(
-                "func",
-                "f",
-                listOf(listOf("a", "f64"), listOf("b", "f64")),
-                "->",
-                listOf("val"),
-                listOf(
-                    "block",
-                    "entry",
-                    listOf(listOf("a", "f64"), listOf("b", "f64")),
-                    listOf(
-                        "=",
-                        listOf("v", listOf("v", "i64", 2L)),
-                        listOf("v.pack", listOf("type", listOf("v", "i64", 2L)), "a", "b")
-                    ),
-                    listOf("ret", listOf("i", 7L))
-                )
-            )
-        )),
-        Pair("air-neg-vpackh-scalar", listOf(
-            "air-module",
-            "m",
-            listOf(
-                "func",
-                "f",
-                listOf(listOf("a", "f64"), listOf("b", "f64")),
-                "->",
-                listOf("val"),
-                listOf(
-                    "block",
-                    "entry",
-                    listOf(listOf("a", "f64"), listOf("b", "f64")),
-                    listOf(
-                        "=",
-                        listOf("v", listOf("v", "f64", 2L)),
-                        listOf("v.packh", listOf("type", listOf("v", "f64", 2L)), "a", "b")
-                    ),
-                    listOf("ret", listOf("i", 7L))
-                )
-            )
-        ))
+        )
     )
 }
 

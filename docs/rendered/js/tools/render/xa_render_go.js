@@ -397,6 +397,9 @@ function xarGoHelperNames() {
     "alReturnVal",
     "alF64Fma",
     "alF32Fma",
+    "alF64Floor",
+    "alF64Ceil",
+    "alF64Trunc",
     "alF16Widen",
     "alF16Narrow",
     "alFuture",
@@ -1567,15 +1570,15 @@ function xarGoRenderCond(expr, env, stbl) {
 /** Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise. */
 function xarGoRenderAndor(hn, args, env, stbl) {
   const n = xarProperListLen(args);
-  if ((!pairp(args))) {
+  if ((n === 0n)) {
     if (al_equal(hn, "and")) {
       return "true";
     } else {
       return "nil";
     }
-  } else if (((n === 1n) || (!pairp(tail(args))))) {
+  } else if ((n === 1n)) {
     return xarGoRenderExpr(head(args), env, stbl);
-  } else if (((n >= 2n) && al_truthy(xarAllStaticBoolP(args, env)))) {
+  } else if (al_truthy(xarAllStaticBoolP(args, env))) {
     const vals = xarGoRenderExprList(args, env, stbl, null);
     return xarFmtBinChain(vals, (al_equal(hn, "and") ? "&&" : "||"), "\t", 96n);
   } else {
@@ -2226,7 +2229,7 @@ xarCgeMTwin(def_2(
   xarLPatOr,
   pats(scrut, env, stbl, acc),
   (
-    (!pairp(pats))
+    (pats === null)
       ? ((acc === null) ? "false" : ("(" + stringJoin(reverse(acc), " || ") + ")"))
       : xarLPatOr(tail(pats), scrut, env, stbl, cons(xarLPatCond(head(pats), scrut, env, stbl), acc))
   )
@@ -2234,7 +2237,7 @@ xarCgeMTwin(def_2(
 
 /** Compile a fixed-length `(list ...)` match pattern into nested Go `alIsPair`/`alHead`/`alTail` checks ending in `== nil`. */
 function xarGoPatList(pats, scrut, env, stbl) {
-  if ((!pairp(pats))) {
+  if ((pats === null)) {
     return ("(" + scrut + " == nil)");
   } else {
     const c0 = xarGoPatCond(head(pats), ("alHead(" + scrut + ")"), env, stbl);
@@ -2250,7 +2253,7 @@ function xarGoPatList(pats, scrut, env, stbl) {
 
 /** Compile a `(vec ...)` match pattern into a Go `alIsVec` + length check conjoined with indexed element predicates. */
 function xarGoPatVec(pats, idx, n, scrut, env, stbl, acc) {
-  if ((!pairp(pats))) {
+  if ((pats === null)) {
     const hdr = ("alIsVec(" + scrut + ") && (alLen(" + scrut + ") == " + al_str(n) + ")");
     return ("(" + stringJoin(cons(hdr, reverse(acc)), " && ") + ")");
   } else {
@@ -2297,7 +2300,7 @@ xarCgeMTwin(def_2(
  * when the scrutinee already has the concrete struct type and type assertions otherwise.
  */
 function xarGoPatStructFields(sname, direct, wrapAny, fields, args, scrut, env, stbl, acc) {
-  if (((!pairp(fields)) || (!pairp(args)))) {
+  if (((fields === null) || (args === null))) {
     return reverse(acc);
   } else {
     const f = xarGoFieldName(al_str(head(fields)), xarGoStblKw(stbl));
@@ -2427,7 +2430,7 @@ xarCgeMTwin(def_2(
   xarLPatCollectListBinds,
   pats(access, env, stbl, acc),
   (
-    (!pairp(pats))
+    (pats === null)
       ? acc
       : xarLPatCollectListBinds(
         tail(pats),
@@ -2441,7 +2444,7 @@ xarCgeMTwin(def_2(
 
 /** Collect pattern variable bindings from a `(vec ...)` pattern using indexed `alAt(scrut, i)` accessors. */
 function xarGoPatCollectVecBinds(pats, idx, access, env, stbl, acc) {
-  if ((!pairp(pats))) {
+  if ((pats === null)) {
     return acc;
   } else {
     return xarGoPatCollectVecBinds(tail(pats), al_wrap((idx + 1n)), access, env, stbl, xarGoPatCollectBinds(head(pats), ("alAt(" + access + ", " + al_str(idx) + ")"), env, stbl, acc));
@@ -2450,7 +2453,7 @@ function xarGoPatCollectVecBinds(pats, idx, access, env, stbl, acc) {
 
 /** Collect pattern variable bindings from struct or ADT pattern fields via Go field selectors. */
 function xarGoPatCollectStructBinds(sname, direct, wrapAny, fields, args, access, env, stbl, acc) {
-  if (((!pairp(fields)) || (!pairp(args)))) {
+  if (((fields === null) || (args === null))) {
     return acc;
   } else {
     const f = xarGoFieldName(al_str(head(fields)), xarGoStblKw(stbl));
@@ -2504,7 +2507,7 @@ function xarGoPatCollectBinds(pat, access, env, stbl, acc) {
 
 /** Collect struct sub-field predicates directly from a bound typed variable SV instead of repeating type assertions. */
 function xarGoPatStructFieldsDirect(fields, args, sv, env, stbl, acc) {
-  if (((!pairp(fields)) || (!pairp(args)))) {
+  if (((fields === null) || (args === null))) {
     return reverse(acc);
   } else {
     const f = xarGoFieldName(al_str(head(fields)), xarGoStblKw(stbl));
@@ -2515,7 +2518,7 @@ function xarGoPatStructFieldsDirect(fields, args, sv, env, stbl, acc) {
 
 /** Collect pattern variable bindings directly from a bound typed variable SV instead of repeating type assertions. */
 function xarGoPatCollectStructBindsDirect(fields, args, sv, env, stbl, acc) {
-  if (((!pairp(fields)) || (!pairp(args)))) {
+  if (((fields === null) || (args === null))) {
     return acc;
   } else {
     const f = xarGoFieldName(al_str(head(fields)), xarGoStblKw(stbl));
@@ -2658,7 +2661,7 @@ function xarGoRenderRetMatchOrGuarded(scrut, alts, guard, body, rem, mode, lvl, 
  * checks, concrete 1-variant direct struct access, and `(or ...)` binding expansion.
  */
 function xarGoRenderRetMatchClauses(scrut, clauses, mode, lvl, env, stbl, isAdt, multiRet, acc) {
-  if ((!pairp(clauses))) {
+  if ((clauses === null)) {
     return bytesConcat(reverse(cons(xarGoEmitNilFallback(mode, lvl, multiRet), acc)));
   } else {
     const cl = head(clauses);
@@ -2795,7 +2798,7 @@ function xarGoRenderMatchOrGuarded(scrut, alts, guard, body, rem, mode, lvl, env
 function xarGoRenderMatchClauses(scrut, clauses, mode, lvl, env, stbl, first, isAdt, multiRet, acc) {
   if ((al_truthy(first) && (acc === null) && (!(al_equal(mode, "void"))))) {
     return xarGoRenderRetMatchClauses(scrut, clauses, mode, lvl, env, stbl, isAdt, multiRet, null);
-  } else if ((!pairp(clauses))) {
+  } else if ((clauses === null)) {
     if ((!(al_equal(mode, "void")))) {
       const pad = xarGoIndent(lvl);
       const retNil = (

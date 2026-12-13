@@ -1155,6 +1155,9 @@ private fun xarCppFpxPrelude(used: Map<Any?, Any?>): String {
     return xarCgeMPrelude(
         used,
         "al_f64_fma"("inline double al_f64_fma(double a, double b, double c) { return std::fma(a, b, c); }\n"),
+        "al_f64_floor"("inline double al_f64_floor(double x) { return std::floor(x); }\n"),
+        "al_f64_ceil"("inline double al_f64_ceil(double x) { return std::ceil(x); }\n"),
+        "al_f64_trunc"("inline double al_f64_trunc(double x) { return std::trunc(x); }\n"),
         "al_f32_fma"(
             "inline double al_f32_fma(double a, double b, double c) {\n",
             "  return std::fma(static_cast<float>(a), static_cast<float>(b), static_cast<float>(c));\n}\n"
@@ -1325,6 +1328,7 @@ fun xarCppRenderIncludes(prelude: Any?, body: Any?): Any? {
         (xarStrContainsP(prelude, "std::sqrt")) != null ||
         (xarStrContainsP(prelude, "std::floor")) != null ||
         (xarStrContainsP(prelude, "std::ceil")) != null ||
+        (xarStrContainsP(prelude, "std::trunc")) != null ||
         (xarStrContainsP(prelude, "std::round")) != null ||
         (xarStrContainsP(prelude, "std::fabs")) != null)
     val needCstddef = ((xarCppHasInEither(prelude, body, "std::size_t")) != null ||

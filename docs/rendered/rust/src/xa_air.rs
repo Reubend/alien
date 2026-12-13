@@ -1891,7 +1891,7 @@ pub fn xa_air_op_info_l_fl(op: Val) -> Val {
         vec!["l", "op", 2, 2, 0, 0]
     } else if (op == "l.fdiv") {
         vec!["l", "op", 2, 2, 0, 0]
-    } else if (op == "l.fsqrt") {
+    } else if ((op == "l.fsqrt") || (op == "l.ffloor") || (op == "l.fceil") || (op == "l.ftrunc")) {
         vec!["l", "op", 1, 1, 0, 0]
     } else if (op == "l.fma") {
         vec!["l", "op", 3, 3, 0, 0]

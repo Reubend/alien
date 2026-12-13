@@ -1130,6 +1130,12 @@ export function xaBuiltinInfoF64(name: unknown): unknown {
     return [2n, "rt_b_f64_div", "rt_clo_f64_div"];
   } else if (al_equal(name, "f64sqrt")) {
     return [1n, "rt_b_f64_sqrt", "rt_clo_f64_sqrt"];
+  } else if (al_equal(name, "f64-floor")) {
+    return [1n, "rt_b_f64_floor", "rt_clo_f64_floor"];
+  } else if (al_equal(name, "f64-ceil")) {
+    return [1n, "rt_b_f64_ceil", "rt_clo_f64_ceil"];
+  } else if (al_equal(name, "f64-trunc")) {
+    return [1n, "rt_b_f64_trunc", "rt_clo_f64_trunc"];
   } else if (al_equal(name, "f64-fma")) {
     return [3n, "rt_b_f64_fma", "rt_clo_f64_fma"];
   } else if (al_equal(name, "f64<")) {
@@ -4211,7 +4217,7 @@ export function xaTypBuiltinRet(hname: unknown, argc: unknown): unknown {
         al_truthy(xaStrbufUpdateP(hname, argc)))) {
         return "strbuf";
       } else if (((al_equal(argc, 1n) &&
-          al_truthy(xaStrIn(hname, "f64", "f64sqrt", "f64-vec-sum", "f32-vec-sum"))) ||
+          al_truthy(xaStrIn(hname, "f64", "f64sqrt", "f64-floor", "f64-ceil", "f64-trunc", "f64-vec-sum", "f32-vec-sum"))) ||
         (al_equal(argc, 2n) &&
           al_truthy(xaStrIn(hname, "f64+", "f64-", "f64*", "f64/", "f64-vec-ref", "f64-vec-dot", "f32-vec-ref", "f32-vec-dot", "ffi-read-f64", "ffi-read-f32"))) ||
         (al_equal(argc, 3n) && al_truthy(xaStrIn(hname, "ffi-f64-dot-ptr", "f64-vec-dot-sel"))) ||

@@ -2470,6 +2470,21 @@ func xaBeWasmEmitUnary(ins any, op any, fx any, mc any, acc any) any {
 				), alTail(r))
 			}(),
 		),
+		("l.ffloor"("l.fceil", "l.ftrunc"))(
+			func() any {
+				r := xaBeWasmOp(src, 124, nil, fx, mc, acc)
+				wop := func() any {
+					if alEqual(op, "l.fceil") {
+						return 155
+					} else if alEqual(op, "l.ffloor") {
+						return 156
+					} else {
+						return 157
+					}
+				}()
+				return alCons(xaBeWasmSet(dn, 124, fx, alCons(wop, alHead(r))), alTail(r))
+			}(),
+		),
 		"l.cvt.i64.f64"(
 			func() any {
 				sinfo := xaBeWasmFnInfo("__wasm_f64_to_i64", mc)
@@ -2694,6 +2709,9 @@ func xaBeWasmLowerInst(ins any, bi any, ii any, fx any, mc any, acc any) any {
 			"l.popcnt",
 			"l.bswap",
 			"l.fsqrt",
+			"l.ffloor",
+			"l.fceil",
+			"l.ftrunc",
 			"l.cvt.i64.f64",
 			"l.cvt.f64.i64",
 			"l.cvt.f32.f64",

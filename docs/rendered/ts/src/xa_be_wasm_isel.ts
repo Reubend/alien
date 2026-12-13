@@ -2258,6 +2258,13 @@ export function xaBeWasmEmitUnary(ins: unknown, op: unknown, fx: unknown, mc: un
         );
       })()
     ),
+    ("l.ffloor"("l.fceil", "l.ftrunc"))(
+      (() => {
+        const r = xaBeWasmOp(src, 124n, null, fx, mc, acc);
+        const wop = (al_equal(op, "l.fceil") ? 155n : (al_equal(op, "l.ffloor") ? 156n : 157n));
+        return cons(xaBeWasmSet(dn, 124n, fx, cons(wop, head(r))), tail(r));
+      })()
+    ),
     "l.cvt.i64.f64"(
       (() => {
         const sinfo = xaBeWasmFnInfo("__wasm_f64_to_i64", mc);
@@ -2474,6 +2481,9 @@ export function xaBeWasmLowerInst(ins: unknown, bi: unknown, ii: unknown, fx: un
       "l.popcnt",
       "l.bswap",
       "l.fsqrt",
+      "l.ffloor",
+      "l.fceil",
+      "l.ftrunc",
       "l.cvt.i64.f64",
       "l.cvt.f64.i64",
       "l.cvt.f32.f64",

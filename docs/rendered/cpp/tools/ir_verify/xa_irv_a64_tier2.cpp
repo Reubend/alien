@@ -3197,10 +3197,25 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             } else {
               return nullptr;
             }
-          } else if (al_equal(op, "l.fsqrt") && (n >= int64_t{2})) {
+          } else if ((al_equal(op, "l.fsqrt") ||
+              al_equal(op, "l.ffloor") ||
+              al_equal(op, "l.fceil") ||
+              al_equal(op, "l.ftrunc")) &&
+            (n >= int64_t{2})) {
             const auto ta = xav_t2_air_op_tok(al_nth(int64_t{1}, rhs), acc);
+            const auto tag = [&]() -> AlVal {
+              if (al_equal(op, "l.fsqrt")) {
+                return "(fsqrt ";
+              } else if (al_equal(op, "l.ffloor")) {
+                return "(ffloor ";
+              } else if (al_equal(op, "l.fceil")) {
+                return "(fceil ";
+              } else {
+                return "(ftrunc ";
+              }
+            }();
             if (al_is_str(ta)) {
-              return al_cat("(fsqrt ", ta, ")");
+              return al_cat(tag, ta, ")");
             } else {
               return nullptr;
             }
@@ -3773,14 +3788,30 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         }
       }();
       return al_put(tmap, dk, al_if((al_is_str(ta) && al_is_str(tb)), [&]() { return xav_t2_bin_tok(bop, ta, tb); }, [&]() { return al_cat("inst:", al_str(idx)); }));
-    } else if (al_equal(op, int64_t{90}) &&
+    } else if ((al_equal(op, int64_t{90}) ||
+        (al_equal(op, int64_t{262}) &&
+          (xav_list_len(ins) >= int64_t{4}) &&
+          al_truthy(fixnump(al_nth(int64_t{3}, ins))) &&
+          (al_nth(int64_t{3}, ins) >= int64_t{9}) &&
+          (al_nth(int64_t{3}, ins) <= int64_t{11}))) &&
       (xav_list_len(ins) >= int64_t{3}) &&
       al_truthy(fixnump(al_nth(int64_t{1}, ins))) &&
       al_truthy(fixnump(al_nth(int64_t{2}, ins)))) {
       const auto dk = al_cat("f:", al_str(al_nth(int64_t{1}, ins)));
       const auto sk = al_cat("f:", al_str(al_nth(int64_t{2}, ins)));
       const auto ta = al_if(al_has(tmap, sk), [&]() { return al_get(tmap, sk); }, [&]() { return nullptr; });
-      return al_put(tmap, dk, al_if(al_is_str(ta), [&]() { return al_cat("(fsqrt ", ta, ")"); }, [&]() { return al_cat("inst:", al_str(idx)); }));
+      const auto tag = [&]() -> AlVal {
+        if (al_equal(op, int64_t{90})) {
+          return "(fsqrt ";
+        } else if (al_nth(int64_t{3}, ins) == int64_t{9}) {
+          return "(ffloor ";
+        } else if (al_nth(int64_t{3}, ins) == int64_t{10}) {
+          return "(fceil ";
+        } else {
+          return "(ftrunc ";
+        }
+      }();
+      return al_put(tmap, dk, al_if(al_is_str(ta), [&]() { return al_cat(tag, ta, ")"); }, [&]() { return al_cat("inst:", al_str(idx)); }));
     } else if ((al_equal(op, int64_t{92}) || al_equal(op, int64_t{116})) &&
       (xav_list_len(ins) >= int64_t{3}) &&
       al_truthy(fixnump(al_nth(int64_t{1}, ins))) &&
@@ -4246,6 +4277,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return al_put(tmap, dk, al_if((al_is_str(ta) && al_is_str(tb)), [&]() { return xav_t2_bin_tok(bop, ta, tb); }, [&]() { return al_cat("inst:", al_str(idx)); }));
     } else if ((al_eq(op, al_sym("fneg-d")) ||
         al_eq(op, al_sym("fsqrt-d")) ||
+        al_eq(op, al_sym("frintm-d")) ||
+        al_eq(op, al_sym("frintp-d")) ||
+        al_eq(op, al_sym("frintz-d")) ||
         al_eq(op, al_sym("fcvt-ds")) ||
         al_eq(op, al_sym("scvtf-dx"))) &&
       (xav_list_len(ins) >= int64_t{3}) &&
@@ -4267,6 +4301,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           return "(fneg ";
         } else if (al_eq(op, al_sym("fsqrt-d"))) {
           return "(fsqrt ";
+        } else if (al_eq(op, al_sym("frintm-d"))) {
+          return "(ffloor ";
+        } else if (al_eq(op, al_sym("frintp-d"))) {
+          return "(fceil ";
+        } else if (al_eq(op, al_sym("frintz-d"))) {
+          return "(ftrunc ";
         } else if (al_eq(op, al_sym("scvtf-dx"))) {
           return "(i2f ";
         } else {

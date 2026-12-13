@@ -479,7 +479,7 @@ fun xaAirH2lIsF64ConsumerOpP(op: Any?, args: Any?, dsts: Any?, attrs: Any?, valt
                 (xaAirH2lF64vScSite(cname, args, nth(0L, dsts.first), valtbl)) != null -> {
                     return (xaAirH2lF64vScSite(cname, args, nth(0L, dsts.first), valtbl)).first
                 }
-                (cname == "rt_b_f64_sqrt" &&
+                (xaAirH2lF64UnLop(cname) != null &&
                     xaListLen(args) == 2L &&
                     xaAirVOpType(nth(1L, args), valtbl) == "val") -> {
                     return "sqrt"
@@ -566,7 +566,7 @@ fun xaAirH2lIsF64BoxCandP(op: Any?, args: Any?, origArgs: Any?, dsts: Any?, attr
                             ((xaAirH2lOpIsKindP(nth(2L, origArgs), kmap, "f64")) != null ||
                                 (xaAirH2lOpIsKindP(nth(2L, args), kmap, "f64")) != null))
                     }
-                    (cname == "rt_b_f64_sqrt" &&
+                    (xaAirH2lF64UnLop(cname) != null &&
                         xaListLen(args) == 2L &&
                         xaAirVOpType(nth(1L, args), valtbl) == "val") -> {
                         return ((xaAirH2lOpIsKindP(nth(1L, origArgs), kmap, "f64")) != null ||

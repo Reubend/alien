@@ -429,7 +429,7 @@ def xa_air_h2l_is_f64_consumer_op_p(op, args, dsts, attrs, valtbl):
             return None
         elif (not (xa_air_h2l_f64v_sc_site(cname, args, nth(0, head(dsts)), valtbl) is None)):
             return head(xa_air_h2l_f64v_sc_site(cname, args, nth(0, head(dsts)), valtbl))
-        elif (al_equal(cname, "rt_b_f64_sqrt") and
+        elif ((not (xa_air_h2l_f64_un_lop(cname) is None)) and
             al_num_eq(xa_list_len(args), 2) and
             al_equal(xa_air_v_op_type(nth(1, args), valtbl), "val")):
             return sym("sqrt")
@@ -504,7 +504,7 @@ def xa_air_h2l_is_f64_box_cand_p(op, args, orig_args, dsts, attrs, valtbl, block
                     ))
                     else None
                 )
-            elif (al_equal(cname, "rt_b_f64_sqrt") and
+            elif ((not (xa_air_h2l_f64_un_lop(cname) is None)) and
                 al_num_eq(xa_list_len(args), 2) and
                 al_equal(xa_air_v_op_type(nth(1, args), valtbl), "val")):
                 return al_or(

@@ -2512,7 +2512,10 @@ template <typename A = AlVal, typename B = AlVal>
     return sexp("l", "op", int64_t{2}, int64_t{2}, int64_t{0}, int64_t{0});
   } else if (al_equal(op, "l.fdiv")) {
     return sexp("l", "op", int64_t{2}, int64_t{2}, int64_t{0}, int64_t{0});
-  } else if (al_equal(op, "l.fsqrt")) {
+  } else if (al_equal(op, "l.fsqrt") ||
+    al_equal(op, "l.ffloor") ||
+    al_equal(op, "l.fceil") ||
+    al_equal(op, "l.ftrunc")) {
     return sexp("l", "op", int64_t{1}, int64_t{1}, int64_t{0}, int64_t{0});
   } else if (al_equal(op, "l.fma")) {
     return sexp("l", "op", int64_t{3}, int64_t{3}, int64_t{0}, int64_t{0});

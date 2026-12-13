@@ -2419,10 +2419,15 @@ function xavT2AirTokBody(forms, acc, ccnt, f64v, hclean) {
           } else {
             return null;
           }
-        })() : ((al_equal(op, "l.fsqrt") && (n >= 2n)) ? (() => {
+        })() : (((al_equal(op, "l.fsqrt") ||
+            al_equal(op, "l.ffloor") ||
+            al_equal(op, "l.fceil") ||
+            al_equal(op, "l.ftrunc")) &&
+          (n >= 2n)) ? (() => {
           const ta = xavT2AirOpTok(nth(1n, rhs), acc);
+          const tag = (al_equal(op, "l.fsqrt") ? "(fsqrt " : (al_equal(op, "l.ffloor") ? "(ffloor " : (al_equal(op, "l.fceil") ? "(fceil " : "(ftrunc ")));
           if (stringp(ta)) {
-            return ("(fsqrt " + ta + ")");
+            return (tag + ta + ")");
           } else {
             return null;
           }
@@ -2923,14 +2928,20 @@ function xavT2StepTokX64(ins, idx, rmap, proSp, lblToAir, tmap) {
       const tb = (tmap.has(sk) ? (tmap.get(sk) ?? null) : null);
       const bop = ((op === 86n) ? "fadd" : ((op === 87n) ? "fsub" : ((op === 88n) ? "fmul" : ((op === 89n) ? "fdiv" : ((op === 184n) ? "fmin" : "fmax")))));
       return mapPut(tmap, dk, ((stringp(ta) && stringp(tb)) ? xavT2BinTok(bop, ta, tb) : ("inst:" + al_str(idx))));
-    } else if ((al_equal(op, 90n) &&
+    } else if (((al_equal(op, 90n) ||
+        (al_equal(op, 262n) &&
+          (xavListLen(ins) >= 4n) &&
+          al_truthy(fixnump(nth(3n, ins))) &&
+          (nth(3n, ins) >= 9n) &&
+          (nth(3n, ins) <= 11n))) &&
       (xavListLen(ins) >= 3n) &&
       al_truthy(fixnump(nth(1n, ins))) &&
       al_truthy(fixnump(nth(2n, ins))))) {
       const dk = ("f:" + al_str(nth(1n, ins)));
       const sk = ("f:" + al_str(nth(2n, ins)));
       const ta = (tmap.has(sk) ? (tmap.get(sk) ?? null) : null);
-      return mapPut(tmap, dk, (stringp(ta) ? ("(fsqrt " + ta + ")") : ("inst:" + al_str(idx))));
+      const tag = (al_equal(op, 90n) ? "(fsqrt " : ((nth(3n, ins) === 9n) ? "(ffloor " : ((nth(3n, ins) === 10n) ? "(fceil " : "(ftrunc ")));
+      return mapPut(tmap, dk, (stringp(ta) ? (tag + ta + ")") : ("inst:" + al_str(idx))));
     } else if (((al_equal(op, 92n) || al_equal(op, 116n)) &&
       (xavListLen(ins) >= 3n) &&
       al_truthy(fixnump(nth(1n, ins))) &&
@@ -3476,6 +3487,9 @@ function xavT2StepTokA64(ins, idx, rmap, proSp, lblToAir, tmap) {
       return mapPut(tmap, dk, ((stringp(ta) && stringp(tb)) ? xavT2BinTok(bop, ta, tb) : ("inst:" + al_str(idx))));
     } else if (((al_eq(op, sym("fneg-d")) ||
         al_eq(op, sym("fsqrt-d")) ||
+        al_eq(op, sym("frintm-d")) ||
+        al_eq(op, sym("frintp-d")) ||
+        al_eq(op, sym("frintz-d")) ||
         al_eq(op, sym("fcvt-ds")) ||
         al_eq(op, sym("scvtf-dx"))) &&
       (xavListLen(ins) >= 3n) &&
@@ -3484,7 +3498,7 @@ function xavT2StepTokA64(ins, idx, rmap, proSp, lblToAir, tmap) {
       const dk = ("f:" + al_str(nth(1n, ins)));
       const sk = ((al_eq(op, sym("scvtf-dx")) ? "g:" : "f:") + al_str(nth(2n, ins)));
       const ta = ((al_eq(op, sym("scvtf-dx")) && (nth(2n, ins) === 31n)) ? "imm:0" : (tmap.has(sk) ? (tmap.get(sk) ?? null) : null));
-      const tag = (al_eq(op, sym("fneg-d")) ? "(fneg " : (al_eq(op, sym("fsqrt-d")) ? "(fsqrt " : (al_eq(op, sym("scvtf-dx")) ? "(i2f " : "(f32tof64 ")));
+      const tag = (al_eq(op, sym("fneg-d")) ? "(fneg " : (al_eq(op, sym("fsqrt-d")) ? "(fsqrt " : (al_eq(op, sym("frintm-d")) ? "(ffloor " : (al_eq(op, sym("frintp-d")) ? "(fceil " : (al_eq(op, sym("frintz-d")) ? "(ftrunc " : (al_eq(op, sym("scvtf-dx")) ? "(i2f " : "(f32tof64 "))))));
       return mapPut(tmap, dk, (stringp(ta) ? (tag + ta + ")") : ("inst:" + al_str(idx))));
     } else if (((al_eq(op, sym("sub-i")) || al_eq(op, sym("add-i")) || al_eq(op, sym("add-i12"))) &&
       (xavListLen(ins) >= 4n) &&

@@ -330,7 +330,7 @@
 (def xar-helper-names ()
   (list "al_truthy" "al_bool" "al_num_eq" "al_or" "al_eq" "al_equal" "al_at" "al_vec_ref"
         "al_map_get_or" "al_map_fold" "al_vec_get_or" "al_list_head_or"
-        "al_f64_fma" "al_f32_fma" "al_f16_widen" "al_f16_narrow" "al_soft_fma" "al_round_f32"
+        "al_f64_fma" "al_f32_fma" "al_f64_floor" "al_f64_ceil" "al_f64_trunc" "al_f16_widen" "al_f16_narrow" "al_soft_fma" "al_round_f32"
         "al_div" "al_mod" "al_wrap" "al_len" "al_sub" "al_bytes" "al_int" "al_idx" "al_str" "sym" "raise_err"))
 
 ;; Scan rendered output for `<helper>(` occurrences to emit only the prelude helpers actually

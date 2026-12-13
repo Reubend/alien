@@ -1297,6 +1297,9 @@ template <typename Tk = AlVal, typename Tv = AlVal>
           al_equal(rt_name, "rt_b_f64_to_int") ||
           al_equal(rt_name, "rt_b_f64_to_str") ||
           al_equal(rt_name, "rt_b_f64_sqrt") ||
+          al_equal(rt_name, "rt_b_f64_floor") ||
+          al_equal(rt_name, "rt_b_f64_ceil") ||
+          al_equal(rt_name, "rt_b_f64_trunc") ||
           al_equal(rt_name, "rt_b_format_sexp") ||
           al_equal(rt_name, "rt_b_format_program") ||
           al_equal(rt_name, "rt_b_force") ||
@@ -2695,6 +2698,9 @@ template <typename Tk = AlVal, typename Tv = AlVal>
     al_equal(op, "l.fma") ||
     al_equal(op, "l.fmsub") ||
     al_equal(op, "l.fsqrt") ||
+    al_equal(op, "l.ffloor") ||
+    al_equal(op, "l.fceil") ||
+    al_equal(op, "l.ftrunc") ||
     al_equal(op, "l.fadd") ||
     al_equal(op, "l.fsub") ||
     al_equal(op, "l.fmul") ||

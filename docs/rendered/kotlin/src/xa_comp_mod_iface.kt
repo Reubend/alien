@@ -3776,7 +3776,7 @@ fun xaLeanInstChecks(ins: Any?, va: Any?, tbl: Any?, acc: Any?): Any? {
         108L, 109L, 110L, 113L, 123L, 124L, 125L, 129L, 130L, 131L, 161L, 162L, 212L, 213L -> {
             return xaLeanPushVex(op, nth(1L, ins), nth(2L, ins), nth(3L, ins), acc)
         }
-        112L, 155L, 157L -> {
+        112L, 155L, 157L, 262L -> {
             return xaLeanPushVeximm(op, nth(1L, ins), nth(2L, ins), nth(3L, ins), acc)
         }
         164L, 214L -> {

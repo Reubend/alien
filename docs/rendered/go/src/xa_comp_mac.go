@@ -1285,6 +1285,12 @@ func xaBuiltinInfoF64(name any) any {
 		return []any{2, "rt_b_f64_div", "rt_clo_f64_div"}
 	} else if alEqual(name, "f64sqrt") {
 		return []any{1, "rt_b_f64_sqrt", "rt_clo_f64_sqrt"}
+	} else if alEqual(name, "f64-floor") {
+		return []any{1, "rt_b_f64_floor", "rt_clo_f64_floor"}
+	} else if alEqual(name, "f64-ceil") {
+		return []any{1, "rt_b_f64_ceil", "rt_clo_f64_ceil"}
+	} else if alEqual(name, "f64-trunc") {
+		return []any{1, "rt_b_f64_trunc", "rt_clo_f64_trunc"}
 	} else if alEqual(name, "f64-fma") {
 		return []any{3, "rt_b_f64_fma", "rt_clo_f64_fma"}
 	} else if alEqual(name, "f64<") {
@@ -4668,7 +4674,17 @@ func xaTypBuiltinRet(hname any, argc any) any {
 			} else if ((alEqual(argc, 1) && alTruthy(xaStrIn(hname, "strbuf-new", "strbuf-clear!"))) ||
 				alTruthy(xaStrbufUpdateP(hname, argc))) {
 				return "strbuf"
-			} else if ((alEqual(argc, 1) && alTruthy(xaStrIn(hname, "f64", "f64sqrt", "f64-vec-sum", "f32-vec-sum"))) ||
+			} else if ((alEqual(argc, 1) &&
+					alTruthy(xaStrIn(
+						hname,
+						"f64",
+						"f64sqrt",
+						"f64-floor",
+						"f64-ceil",
+						"f64-trunc",
+						"f64-vec-sum",
+						"f32-vec-sum",
+					))) ||
 				(alEqual(argc, 2) &&
 					alTruthy(xaStrIn(
 						hname,

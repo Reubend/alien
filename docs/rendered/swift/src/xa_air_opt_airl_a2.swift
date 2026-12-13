@@ -930,6 +930,9 @@ func xaAirOptLSbposSafeOpP(_ op: Any?) -> Any? {
                 op == "l.fmax" ||
                 op == "l.fcmp" ||
                 op == "l.fsqrt" ||
+                op == "l.ffloor" ||
+                op == "l.fceil" ||
+                op == "l.ftrunc" ||
                 op == "l.fma" ||
                 op == "l.fmsub")
         } else if c2 == 103 {

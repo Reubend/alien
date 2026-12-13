@@ -1340,6 +1340,9 @@ func xarCppFpxPrelude(used map[any]any) string {
 	return xarCgeMPrelude(
 		used,
 		"al_f64_fma"("inline double al_f64_fma(double a, double b, double c) { return std::fma(a, b, c); }\n"),
+		"al_f64_floor"("inline double al_f64_floor(double x) { return std::floor(x); }\n"),
+		"al_f64_ceil"("inline double al_f64_ceil(double x) { return std::ceil(x); }\n"),
+		"al_f64_trunc"("inline double al_f64_trunc(double x) { return std::trunc(x); }\n"),
 		"al_f32_fma"(
 			"inline double al_f32_fma(double a, double b, double c) {\n",
 			"  return std::fma(static_cast<float>(a), static_cast<float>(b), static_cast<float>(c));\n}\n",
@@ -1521,9 +1524,14 @@ func xarCppRenderIncludes(prelude any, body any) any {
 										xarStrContainsP(prelude, "std::ceil"),
 										func() any {
 											return alOr(
-												xarStrContainsP(prelude, "std::round"),
+												xarStrContainsP(prelude, "std::trunc"),
 												func() any {
-													return xarStrContainsP(prelude, "std::fabs")
+													return alOr(
+														xarStrContainsP(prelude, "std::round"),
+														func() any {
+															return xarStrContainsP(prelude, "std::fabs")
+														},
+													)
 												},
 											)
 										},

@@ -125,6 +125,21 @@ private func xaBeWasmPushUnary(_ ins: Any?, _ op: Any?, _ fx: Any?, _ mc: Any?, 
                 return [((f32p != nil ? 145 : 159), r.0), r.1, (f32p != nil ? 125 : 124)]
             }())
         ),
+        ("l.ffloor"("l.fceil", "l.ftrunc"))(
+            ({
+                let r = xaBeWasmOp(src, 124, nil, fx, mc, acc)
+                let wop = ({
+                    if op == "l.fceil" {
+                        return 155
+                    } else if op == "l.ffloor" {
+                        return 156
+                    } else {
+                        return 157
+                    }
+                }())
+                return [(wop, r.0), r.1, 124]
+            }())
+        ),
         "l.cvt.f64.i64"(
             ({
                 let f32p = dt == "f32"

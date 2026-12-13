@@ -87,6 +87,19 @@ def al_round_f32(x):
 def al_f64_fma(a, b, c):
     from math import fma  # Python 3.13+; no unfused fallback.
     return fma(a, b, c)
+def al_f64_floor(x):
+    import math
+    return x if (not math.isfinite(x) or x == 0.0) else float(math.floor(x))
+def al_f64_ceil(x):
+    import math
+    if not math.isfinite(x) or x == 0.0: return x
+    r = float(math.ceil(x))
+    return -0.0 if (r == 0.0 and x < 0.0) else r
+def al_f64_trunc(x):
+    import math
+    if not math.isfinite(x) or x == 0.0: return x
+    r = float(math.trunc(x))
+    return -0.0 if (r == 0.0 and x < 0.0) else r
 def al_f32_fma(a, b, c):
     import math, struct
     a, b, c = al_round_f32(a), al_round_f32(b), al_round_f32(c)
@@ -1263,6 +1276,9 @@ def xar_cpp_fpx_prelude(used: dict[Any, Any]) -> str:
     return xar_cge_m_prelude(
         used,
         "al_f64_fma"("inline double al_f64_fma(double a, double b, double c) { return std::fma(a, b, c); }\n"),
+        "al_f64_floor"("inline double al_f64_floor(double x) { return std::floor(x); }\n"),
+        "al_f64_ceil"("inline double al_f64_ceil(double x) { return std::ceil(x); }\n"),
+        "al_f64_trunc"("inline double al_f64_trunc(double x) { return std::trunc(x); }\n"),
         "al_f32_fma"(
             "inline double al_f32_fma(double a, double b, double c) {\n",
             "  return std::fma(static_cast<float>(a), static_cast<float>(b), static_cast<float>(c));\n}\n"
@@ -1587,8 +1603,11 @@ def xar_cpp_render_includes(prelude, body):
                     lambda: al_or(
                         xar_str_contains_p(prelude, "std::ceil"),
                         lambda: al_or(
-                            xar_str_contains_p(prelude, "std::round"),
-                            lambda: xar_str_contains_p(prelude, "std::fabs")
+                            xar_str_contains_p(prelude, "std::trunc"),
+                            lambda: al_or(
+                                xar_str_contains_p(prelude, "std::round"),
+                                lambda: xar_str_contains_p(prelude, "std::fabs")
+                            )
                         )
                     )
                 )

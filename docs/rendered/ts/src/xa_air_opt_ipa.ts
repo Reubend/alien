@@ -1404,8 +1404,17 @@ export function xaAirSroaBxRtP(rtn: unknown): unknown {
                 (
                   al_equal(rtn, "rt_b_f64_sqrt") ||
                   (
-                    al_equal(rtn, "rt_b_f64_to_bits") ||
-                    (al_equal(rtn, "rt_b_f64_to_int") || al_equal(rtn, "rt_b_f64_to_str"))
+                    al_equal(rtn, "rt_b_f64_floor") ||
+                    (
+                      al_equal(rtn, "rt_b_f64_ceil") ||
+                      (
+                        al_equal(rtn, "rt_b_f64_trunc") ||
+                        (
+                          al_equal(rtn, "rt_b_f64_to_bits") ||
+                          (al_equal(rtn, "rt_b_f64_to_int") || al_equal(rtn, "rt_b_f64_to_str"))
+                        )
+                      )
+                    )
                   )
                 )
               )
@@ -4273,7 +4282,8 @@ function xaBeX64OvfSlotSafeP(op: unknown, ins: unknown): unknown {
     ((op >= 198n) && (op <= 206n)) ||
     (op === 208n) ||
     (op === 209n) ||
-    ((op >= 212n) && (op <= 226n)))) {
+    ((op >= 212n) && (op <= 226n)) ||
+    (op === 262n))) {
     return true;
   } else if (((op === 79n) || (op === 81n) || (op === 92n) || (op === 95n) || (op === 97n) || (op === 114n))) {
     return al_bool((!(nth(2n, ins) === 5n)));
@@ -4460,7 +4470,8 @@ function xaBeX64TcOvfBadRbpOpP(op: unknown, ins: unknown): unknown {
     (op === 209n) ||
     ((op >= 212n) && (op <= 226n)) ||
     (op === 243n) ||
-    (op === 244n)) ? true : (((op === 18n) ||
+    (op === 244n) ||
+    (op === 262n)) ? true : (((op === 18n) ||
     (op === 19n) ||
     (op === 57n) ||
     (op === 58n) ||

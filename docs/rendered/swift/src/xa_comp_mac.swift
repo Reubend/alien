@@ -1100,6 +1100,12 @@ func xaBuiltinInfoF64(_ name: Any?) -> Any? {
         return [2, "rt_b_f64_div", "rt_clo_f64_div"]
     } else if name == "f64sqrt" {
         return [1, "rt_b_f64_sqrt", "rt_clo_f64_sqrt"]
+    } else if name == "f64-floor" {
+        return [1, "rt_b_f64_floor", "rt_clo_f64_floor"]
+    } else if name == "f64-ceil" {
+        return [1, "rt_b_f64_ceil", "rt_clo_f64_ceil"]
+    } else if name == "f64-trunc" {
+        return [1, "rt_b_f64_trunc", "rt_clo_f64_trunc"]
     } else if name == "f64-fma" {
         return [3, "rt_b_f64_fma", "rt_clo_f64_fma"]
     } else if name == "f64<" {
@@ -4360,7 +4366,17 @@ func xaTypBuiltinRet(_ hname: Any?, _ argc: Any?) -> Any? {
             } else if ((argc == 1 && (xaStrIn(hname, "strbuf-new", "strbuf-clear!")) != nil) ||
                 (xaStrbufUpdateP(hname, argc)) != nil) {
                 return "strbuf"
-            } else if ((argc == 1 && (xaStrIn(hname, "f64", "f64sqrt", "f64-vec-sum", "f32-vec-sum")) != nil) ||
+            } else if ((argc == 1 &&
+                    (xaStrIn(
+                        hname,
+                        "f64",
+                        "f64sqrt",
+                        "f64-floor",
+                        "f64-ceil",
+                        "f64-trunc",
+                        "f64-vec-sum",
+                        "f32-vec-sum"
+                    )) != nil) ||
                 (argc == 2 &&
                     (xaStrIn(
                         hname,

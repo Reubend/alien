@@ -1238,6 +1238,12 @@ private func xaBeA64InstWordG2(_ pcVaddr: Any?, _ lbls: Any?, _ op: Any?, _ a1: 
         return xaBeA64Dproc2Word(509614080, a1, a2, a3)
     case "fsqrt-d":
         return xaBeA64Dproc2Word(509722624, a1, a2, 0)
+    case "frintm-d":
+        return xaBeA64Dproc2Word(509952000, a1, a2, 0)
+    case "frintp-d":
+        return xaBeA64Dproc2Word(509919232, a1, a2, 0)
+    case "frintz-d":
+        return xaBeA64Dproc2Word(509984768, a1, a2, 0)
     case "fmadd-d":
         return xaBeA64Dproc3Word(524288000, a1, a2, a3, a4)
     case "fcmp-d":

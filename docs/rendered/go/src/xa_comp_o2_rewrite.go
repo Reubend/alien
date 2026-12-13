@@ -2753,7 +2753,12 @@ func xaO2F64abiAllF64Loop(stk any, kenv any, tenv any, ftypes any, stypes any, f
 						fn,
 						curset,
 					)
-				} else if ((alEqual(argc, 1) && (alEqual(hn, "f64") || alEqual(hn, "f64sqrt"))) ||
+				} else if ((alEqual(argc, 1) &&
+						(alEqual(hn, "f64") ||
+							alEqual(hn, "f64sqrt") ||
+							alEqual(hn, "f64-floor") ||
+							alEqual(hn, "f64-ceil") ||
+							alEqual(hn, "f64-trunc"))) ||
 					(alEqual(argc, 2) &&
 						(alEqual(hn, "f64+") || alEqual(hn, "f64-") || alEqual(hn, "f64*") || alEqual(hn, "f64/"))) ||
 					(alEqual(argc, 2) &&
@@ -3110,7 +3115,11 @@ func xaO2F64abiPushCallArgs(args any, ptypes any, kenv any, tenv any, stk any, f
 // `f64sqrt`/`f64`/`f64[+-*/]`/polymorphic arith/`__xa_raw_f64_ref`/`f64-vec-ref`/`at` on `f64-vec`. Returns
 // `(_ . nstk)` to continue, or nil to fail.
 func xaO2F64abiStepCallF64(hn any, args any, argc any, rem any, kenv any, tenv any, ftypes any, stypes any, funs any, fn any, curset any) any {
-	if (alEqual(argc, 1) && alEqual(hn, "f64sqrt")) {
+	if (alEqual(argc, 1) &&
+		(alEqual(hn, "f64sqrt") ||
+			alEqual(hn, "f64-floor") ||
+			alEqual(hn, "f64-ceil") ||
+			alEqual(hn, "f64-trunc"))) {
 		return alCons(alSym("ok"), alCons([]any{alHead(args), alSym("f64"), nil, kenv, tenv}, rem))
 	} else if (alEqual(argc, 1) && alEqual(hn, "f64")) {
 		if alTruthy(xaO2F64abiIsF64ExprP(alHead(args), kenv, tenv, ftypes, stypes, funs, fn, curset)) {

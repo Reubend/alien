@@ -2520,6 +2520,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       al_equal(bn, "f64*") ||
       al_equal(bn, "f64/") ||
       al_equal(bn, "f64sqrt") ||
+      al_equal(bn, "f64-floor") ||
+      al_equal(bn, "f64-ceil") ||
+      al_equal(bn, "f64-trunc") ||
       al_equal(bn, "f64-vec-ref") ||
       al_equal(bn, "f32-vec-ref") ||
       al_equal(bn, "f64-vec-dot") ||

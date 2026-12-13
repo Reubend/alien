@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 98 fns, 8 structs | 0 effectful]
+% [Alien pure view (erlang) | 99 fns, 8 structs | 0 effectful]
 -module(acr_quic_sansio_core).
--export([qso_suite_gcm128/0, qso_aead_limit_gcm/0, qso_space_initial/0, qso_space_handshake/0, qso_space_1rtt/0, qso_epoch_keys_open/1, qso_epoch_keys_live_p/1, qso_epoch_seal_1rtt/4, qso_epoch_open_1rtt/4, qso_epoch_seal_1rtt_into/6, qso_epoch_open_1rtt_into/6, qso_epoch_open_1rtt_into_bang/6, qso_epoch_hp_mask/3, qso_epoch_hp_mask_bang/3, qso_epoch_keys_wipe_bang/1, qso_init_ctx/5, qso_rekey_initial_bang/2, qso_discard_hs_keys_bang/1, qso_ku_retire_prev_bang/1, qso_scrub_keys_bang/1, qso_slots_live_p/1, qso_compute_retry_tag/2, qso_verify_retry_tag/2, qso_seal_initial/4, qso_open_initial/4, qso_seal_hs/4, qso_open_hs/4, qso_seal_1rtt/4, qso_open_1rtt_cur/4, qso_open_1rtt_prev/4, qso_open_1rtt_cand/4, qso_ku_commit_rx_and_respond_tx_bang/2, qso_ku_commit_port_epoch_bang/8, qso_ku_advance_tx_port_bang/1, qso_ku_advance_tx_bang/1, qso_hp_mask/3, qso_tls_step/5, qso_build_server_flight/7, qso_srv_seal_1rtt/4, qso_srv_open_1rtt/4, qso_srv_ku_advance_bang/3]).
+-export([qso_suite_gcm128/0, qso_aead_limit_gcm/0, qso_space_initial/0, qso_space_handshake/0, qso_space_1rtt/0, qso_epoch_keys_open/1, qso_epoch_keys_live_p/1, qso_epoch_seal_1rtt/4, qso_epoch_open_1rtt/4, qso_epoch_seal_1rtt_into/6, qso_epoch_open_1rtt_into/6, qso_epoch_open_1rtt_into_bang/6, qso_epoch_hp_mask/3, qso_epoch_hp_mask_bang/3, qso_epoch_keys_wipe_bang/1, qso_init_ctx/5, qso_rekey_initial_bang/2, qso_discard_hs_keys_bang/1, qso_ku_retire_prev_bang/1, qso_scrub_keys_bang/1, qso_slots_live_p/1, qso_compute_retry_tag/2, qso_verify_retry_tag/2, qso_seal_initial/4, qso_open_initial/4, qso_seal_hs/4, qso_open_hs/4, qso_seal_1rtt/4, qso_open_1rtt_cur/4, qso_open_1rtt_prev/4, qso_open_1rtt_cand/4, qso_ku_commit_rx_and_respond_tx_bang/2, qso_ku_commit_port_epoch_bang/8, qso_ku_advance_tx_port_bang/1, qso_ku_advance_tx_bang/1, qso_hp_mask/3, qso_decode_transport_params/1, qso_tls_step/5, qso_build_server_flight/7, qso_srv_seal_1rtt/4, qso_srv_open_1rtt/4, qso_srv_ku_advance_bang/3]).
 
 %% Per-connection TLS policy passed into qso-tls-step.
 -record(qsopolicy, {sni, pins, kex_policy}).
@@ -1507,7 +1507,8 @@ tp_int(Id, V) ->
 build_client_tp(Scid) ->
     (tp_int(1, 30000) ++ tp_int(3, 1452) ++ tp_int(4, 1048576) ++ tp_int(5, 262144) ++ tp_int(6, 262144) ++ tp_int(7, 262144) ++ tp_int(8, 100) ++ tp_int(9, 100) ++ tp_int(14, 4) ++ tp_bytes(15, Scid)).
 
-%% Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation.
+%% Decode QUIC transport parameters into (map id -> raw bytes), rejecting duplicates and truncation. The length check
+%% compares against the remaining bytes (dec-vlq returns p <= end) so a 60-bit varint length cannot wrap past `end`.
 % local
 % -spec decode_tp(string(), integer(), integer(), #{integer() => string()}) -> #{integer() => string()} | nil.
 decode_tp(S, Off, End, Acc) ->
@@ -1524,13 +1525,18 @@ decode_tp(S, Off, End, Acc) ->
                         false ->
                             P = al_cdr(LenR),
                             N = al_car(LenR),
-                            case ((N < 0) orelse (al_wrap((P + N)) > End) orelse maps:is_key(al_car(IdR), Acc)) of
+                            case ((N < 0) orelse (N > al_wrap((End - P))) orelse maps:is_key(al_car(IdR), Acc)) of
                                 true -> nil;
                                 false -> decode_tp(S, al_wrap((P + N)), End, al_put(Acc, al_car(IdR), al_sub(S, P, al_wrap((P + N)))))
                             end
                     end
             end
     end.
+
+%% Decode a raw QUIC transport_parameters extension body into (map id -> raw bytes), or nil on truncation or duplicates.
+% -spec qso_decode_transport_params(string()) -> #{integer() => string()} | nil.
+qso_decode_transport_params(S) ->
+    decode_tp(S, 0, al_len(S), #{}).
 
 %% Decode integer transport parameter or default/error (-1).
 % local

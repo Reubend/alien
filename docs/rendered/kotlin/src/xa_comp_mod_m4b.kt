@@ -3128,6 +3128,9 @@ private fun xaAirM4bF64RtFreshP(op: Any?, args: Any?): Any? {
                 rtn == "rt_b_f64_mul" ||
                 rtn == "rt_b_f64_div" ||
                 rtn == "rt_b_f64_sqrt" ||
+                rtn == "rt_b_f64_floor" ||
+                rtn == "rt_b_f64_ceil" ||
+                rtn == "rt_b_f64_trunc" ||
                 rtn == "rt_b_f64_vec_ref" ||
                 rtn == "rt_b_f32_vec_ref")
         })
@@ -3156,6 +3159,9 @@ private fun xaAirM4bF64RtSafeUseP(op: Any?, args: Any?, allowUnboxP: Any?): Any?
                     rtn == "rt_b_f64_mul" ||
                     rtn == "rt_b_f64_div" ||
                     rtn == "rt_b_f64_sqrt" ||
+                    rtn == "rt_b_f64_floor" ||
+                    rtn == "rt_b_f64_ceil" ||
+                    rtn == "rt_b_f64_trunc" ||
                     rtn == "rt_b_f64_lt" ||
                     rtn == "rt_b_f64_gt" ||
                     rtn == "rt_b_f64_eq" ||
@@ -4409,6 +4415,9 @@ private fun xaAirM4bO1TrapfreeInstsP(insts: Any?, i: Any?, n: Any?, vt: Any?): A
                         rtn == "rt_b_f64_mul" ||
                         rtn == "rt_b_f64_div" ||
                         rtn == "rt_b_f64_sqrt" ||
+                        rtn == "rt_b_f64_floor" ||
+                        rtn == "rt_b_f64_ceil" ||
+                        rtn == "rt_b_f64_trunc" ||
                         rtn == "rt_b_f64_lt" ||
                         rtn == "rt_b_f64_gt" ||
                         rtn == "rt_b_f64_eq" ||
@@ -5120,6 +5129,10 @@ private fun xaAirM4bLOpMaskInsts(insts: List<Any?>, i: Long, n: Long, m: Long): 
                     op == "l.fadd" ||
                     op == "l.fmul" ||
                     op == "l.fdiv" ||
+                    op == "l.fsqrt" ||
+                    op == "l.ffloor" ||
+                    op == "l.fceil" ||
+                    op == "l.ftrunc" ||
                     op == "h.f64.box" ||
                     op == "h.f64.unbox") -> {
                     32L

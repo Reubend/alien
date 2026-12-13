@@ -1527,6 +1527,9 @@ fun xavAirOpRows(): List<Any?> {
         listOf("l.fmul", 2L, 2L, null),
         listOf("l.fdiv", 2L, 2L, null),
         listOf("l.fsqrt", 1L, 1L, null),
+        listOf("l.ffloor", 1L, 1L, null),
+        listOf("l.fceil", 1L, 1L, null),
+        listOf("l.ftrunc", 1L, 1L, null),
         listOf("l.fma", 3L, 3L, null),
         listOf("l.fmsub", 3L, 3L, null),
         listOf("l.fmin", 2L, 2L, null),
@@ -1865,6 +1868,9 @@ fun xavAirBuiltinCloNames(): XaiStrList {
         "f64>",
         "f64p",
         "f64sqrt",
+        "f64-floor",
+        "f64-ceil",
+        "f64-trunc",
         "fd-close",
         "fd-fallocate",
         "fd-fallocate-keep-size",
@@ -3173,7 +3179,7 @@ fun xavAirLMiscTypingErr(dsts: XaiStrPairList, op: String, args: Any?, valTy: Xa
             return ((xavAirDst1Err(dsts, "float", op)) != null ||
                 (xavAirOpndsInErr(args, d0, valTy, op, 0L)) != null)
         }
-        (op == "l.fmin" || op == "l.fmax") -> {
+        (op == "l.fmin" || op == "l.fmax" || op == "l.ffloor" || op == "l.fceil" || op == "l.ftrunc") -> {
             return ((xavAirDst1Err(dsts, "f64", op)) != null ||
                 (xavAirOpndsInErr(args, "f64", valTy, op, 0L)) != null)
         }
@@ -3482,26 +3488,30 @@ fun xavAirVTypingErr(dsts: XaiStrPairList, op: String, args: Any?, valTy: XaiStr
         (op == "v.pack" || op == "v.packh") -> {
             val t0 = xavAirOpndTy(xavAirNthOpnd(rem, 0L), valTy)
             val t1 = xavAirOpndTy(xavAirNthOpnd(rem, 1L), valTy)
-            when {
-                !(stringp(mty) && (mty == "vec:f64:2" || (op == "v.pack" && mty == "vec:f64:4"))) -> {
-                    return op + " needs a leading (type (vec f64 2|4))"
-                }
-                !(pairp(dsts) && dsts.second == null && d0 == mty) -> {
-                    return op + " needs one destination matching its (type T)"
-                }
-                (op == "v.packh" || mty == "vec:f64:4") -> {
-                    if (t0 == "vec:f64:2" && t1 == "vec:f64:2") {
-                        return null
-                    } else {
-                        return op + " requires two (vec f64 2) operands"
+            val dOk = (pairp(dsts) &&
+                dsts.second == null &&
+                stringp(mty) &&
+                d0 == mty &&
+                (d0 == "vec:f64:2" || (op == "v.pack" && d0 == "vec:f64:4")))
+            val lOk = run {
+                when {
+                    (op == "v.packh" || d0 == "vec:f64:4") -> {
+                        (t0 == "vec:f64:2" && t1 == "vec:f64:2")
                     }
+                    else -> {
+                        ((t0 == "f64" && t1 == "f64") || (t0 == "vec:f64:2" && t1 == "vec:f64:2"))
+                    }
+                }
+            }
+            when {
+                !(dOk != null) -> {
+                    return op + " must produce (vec f64 2|4) matching leading (type T)"
+                }
+                !(lOk != null) -> {
+                    return op + " operand type mismatch"
                 }
                 else -> {
-                    if ((t0 == "f64" && t1 == "f64") || (t0 == "vec:f64:2" && t1 == "vec:f64:2")) {
-                        return null
-                    } else {
-                        return "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"
-                    }
+                    return null
                 }
             }
         }

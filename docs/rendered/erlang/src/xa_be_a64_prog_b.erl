@@ -3630,7 +3630,7 @@ xa_be_a64_leaf_mins(Ins, Defs) ->
             false -> fail
         end;
         AlCase_18 when AlCase_18 =:= 'fadd-d'; AlCase_18 =:= 'fsub-d'; AlCase_18 =:= 'fmul-d'; AlCase_18 =:= 'fdiv-d' -> xa_be_a64_leaf_ftransfer(Ins, Defs, 4, nil, [2, 3], nil, fpr, nil, 0);
-        AlCase_19 when AlCase_19 =:= 'fsqrt-d'; AlCase_19 =:= 'fmov-dd' -> xa_be_a64_leaf_ftransfer(Ins, Defs, 3, nil, [2], nil, fpr, nil, 0);
+        AlCase_19 when AlCase_19 =:= 'fsqrt-d'; AlCase_19 =:= 'frintm-d'; AlCase_19 =:= 'frintp-d'; AlCase_19 =:= 'frintz-d'; AlCase_19 =:= 'fmov-dd' -> xa_be_a64_leaf_ftransfer(Ins, Defs, 3, nil, [2], nil, fpr, nil, 0);
         AlCase_20 when AlCase_20 =:= 'fmadd-d'; AlCase_20 =:= 'fmsub-d' -> xa_be_a64_leaf_ftransfer(Ins, Defs, 5, nil, [2, 3, 4], nil, fpr, nil, 0);
         AlCase_21 when AlCase_21 =:= 'fmov-dx'; AlCase_21 =:= 'scvtf-dx' -> xa_be_a64_leaf_ftransfer(Ins, Defs, 3, [2], nil, true, fpr, nil, 0);
         'fmov-xd' -> xa_be_a64_leaf_ftransfer(Ins, Defs, 3, nil, [2], nil, gpr, nil, 0);

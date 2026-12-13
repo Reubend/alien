@@ -5453,28 +5453,37 @@ function xaAirR2vRoPureP(op) {
           (
             al_equal(op, "l.fsqrt") ||
             (
-              al_equal(op, "l.add") ||
+              al_equal(op, "l.ffloor") ||
               (
-                al_equal(op, "l.sub") ||
+                al_equal(op, "l.fceil") ||
                 (
-                  al_equal(op, "l.mul") ||
+                  al_equal(op, "l.ftrunc") ||
                   (
-                    al_equal(op, "l.bitcast") ||
+                    al_equal(op, "l.add") ||
                     (
-                      al_equal(op, "l.val.bits") ||
+                      al_equal(op, "l.sub") ||
                       (
-                        al_equal(op, "l.fix.word") ||
+                        al_equal(op, "l.mul") ||
                         (
-                          al_equal(op, "h.const") ||
+                          al_equal(op, "l.bitcast") ||
                           (
-                            al_equal(op, "v.add") ||
+                            al_equal(op, "l.val.bits") ||
                             (
-                              al_equal(op, "v.sub") ||
+                              al_equal(op, "l.fix.word") ||
                               (
-                                al_equal(op, "v.mul") ||
+                                al_equal(op, "h.const") ||
                                 (
-                                  al_equal(op, "v.broadcast") ||
-                                  (al_equal(op, "v.pack") || (al_equal(op, "v.packh") || al_equal(op, "v.extract")))
+                                  al_equal(op, "v.add") ||
+                                  (
+                                    al_equal(op, "v.sub") ||
+                                    (
+                                      al_equal(op, "v.mul") ||
+                                      (
+                                        al_equal(op, "v.broadcast") ||
+                                        (al_equal(op, "v.pack") || (al_equal(op, "v.packh") || al_equal(op, "v.extract")))
+                                      )
+                                    )
+                                  )
                                 )
                               )
                             )

@@ -1698,6 +1698,9 @@ func xaAirSroaBxRtP(rtn any) any {
 		alEqual(rtn, "rt_b_f64_gt") ||
 		alEqual(rtn, "rt_b_f64_eq") ||
 		alEqual(rtn, "rt_b_f64_sqrt") ||
+		alEqual(rtn, "rt_b_f64_floor") ||
+		alEqual(rtn, "rt_b_f64_ceil") ||
+		alEqual(rtn, "rt_b_f64_trunc") ||
 		alEqual(rtn, "rt_b_f64_to_bits") ||
 		alEqual(rtn, "rt_b_f64_to_int") ||
 		alEqual(rtn, "rt_b_f64_to_str"))
@@ -4759,7 +4762,8 @@ func xaBeX64OvfSlotSafeP(op any, ins any) any {
 		((op >= 198) && (op <= 206)) ||
 		(op == 208) ||
 		(op == 209) ||
-		((op >= 212) && (op <= 226))) {
+		((op >= 212) && (op <= 226)) ||
+		(op == 262)) {
 		return true
 	} else if ((op == 79) || (op == 81) || (op == 92) || (op == 95) || (op == 97) || (op == 114)) {
 		return (!(nth(2, ins) == 5))
@@ -4948,7 +4952,8 @@ func xaBeX64TcOvfBadRbpOpP(op any, ins any) any {
 			(op == 209) ||
 			((op >= 212) && (op <= 226)) ||
 			(op == 243) ||
-			(op == 244)) {
+			(op == 244) ||
+			(op == 262)) {
 			return true
 		} else if ((op == 18) ||
 			(op == 19) ||

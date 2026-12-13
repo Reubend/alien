@@ -513,7 +513,7 @@ export function xaAirH2lIsF64ConsumerOpP(op: unknown, args: unknown, dsts: unkno
       return null;
     } else if ((!(xaAirH2lF64vScSite(cname, args, nth(0n, head(dsts)), valtbl) === null))) {
       return head(xaAirH2lF64vScSite(cname, args, nth(0n, head(dsts)), valtbl));
-    } else if ((al_equal(cname, "rt_b_f64_sqrt") &&
+    } else if (((!(xaAirH2lF64UnLop(cname) === null)) &&
       (xaListLen(args) === 2n) &&
       al_equal(xaAirVOpType(nth(1n, args), valtbl), "val"))) {
       return sym("sqrt");
@@ -592,7 +592,7 @@ export function xaAirH2lIsF64BoxCandP(op: unknown, args: unknown, origArgs: unkn
             )
             : null
         );
-      } else if ((al_equal(cname, "rt_b_f64_sqrt") &&
+      } else if (((!(xaAirH2lF64UnLop(cname) === null)) &&
         (xaListLen(args) === 2n) &&
         al_equal(xaAirVOpType(nth(1n, args), valtbl), "val"))) {
         return al_or(

@@ -2002,6 +2002,9 @@ func xaAirH2lInstKind(op any, args any, facts any, kindMap any, dataMap any) any
 			alEqual(rtn, "rt_b_f64_fma") ||
 			alEqual(rtn, "rt_b_f32_fma") ||
 			alEqual(rtn, "rt_b_f64_sqrt") ||
+			alEqual(rtn, "rt_b_f64_floor") ||
+			alEqual(rtn, "rt_b_f64_ceil") ||
+			alEqual(rtn, "rt_b_f64_trunc") ||
 			alEqual(rtn, "rt_b_f64") ||
 			alEqual(rtn, "rt_b_f64_i64")) {
 			return "f64"

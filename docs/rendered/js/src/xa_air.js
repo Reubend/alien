@@ -1985,7 +1985,10 @@ function xaAirOpInfoLFl(op) {
     return ["l", "op", 2n, 2n, 0n, 0n];
   } else if (al_equal(op, "l.fdiv")) {
     return ["l", "op", 2n, 2n, 0n, 0n];
-  } else if (al_equal(op, "l.fsqrt")) {
+  } else if ((al_equal(op, "l.fsqrt") ||
+    al_equal(op, "l.ffloor") ||
+    al_equal(op, "l.fceil") ||
+    al_equal(op, "l.ftrunc"))) {
     return ["l", "op", 1n, 1n, 0n, 0n];
   } else if (al_equal(op, "l.fma")) {
     return ["l", "op", 3n, 3n, 0n, 0n];

@@ -888,6 +888,7 @@
 (def xa-air-l-dual-fresh-op-p (bn)
   (and (stringp bn)
        (or (equal bn "f64+") (equal bn "f64-") (equal bn "f64*") (equal bn "f64/") (equal bn "f64sqrt")
+           (equal bn "f64-floor") (equal bn "f64-ceil") (equal bn "f64-trunc")
            (equal bn "f64-vec-ref") (equal bn "f32-vec-ref") (equal bn "f64-vec-dot") (equal bn "f32-vec-dot")
            (equal bn "f32-vec-dot-at") (equal bn "f64-vec-sum") (equal bn "f32-vec-sum")
            (equal bn "ext-bytes-f32-dot-at") (equal bn "ext-bytes-f32-l2-at")

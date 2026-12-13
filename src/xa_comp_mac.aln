@@ -703,6 +703,9 @@
     ((equal name "f64*") (list 2 "rt_b_f64_mul" "rt_clo_f64_mul"))
     ((equal name "f64/") (list 2 "rt_b_f64_div" "rt_clo_f64_div"))
     ((equal name "f64sqrt") (list 1 "rt_b_f64_sqrt" "rt_clo_f64_sqrt"))
+    ((equal name "f64-floor") (list 1 "rt_b_f64_floor" "rt_clo_f64_floor"))
+    ((equal name "f64-ceil") (list 1 "rt_b_f64_ceil" "rt_clo_f64_ceil"))
+    ((equal name "f64-trunc") (list 1 "rt_b_f64_trunc" "rt_clo_f64_trunc"))
     ((equal name "f64-fma") (list 3 "rt_b_f64_fma" "rt_clo_f64_fma"))
     ((equal name "f64<") (list 2 "rt_b_f64_lt" "rt_clo_f64_lt"))
     ((equal name "f64>") (list 2 "rt_b_f64_gt" "rt_clo_f64_gt"))
@@ -2601,7 +2604,7 @@
                    (and (equal argc 9) (xa-str-in hname "mut-bytes-color-conv!" "mut-bytes-png-unfilter-row!" "mut-bytes-yuv420-to-rgba!"))) "mut-bytes")
               ((or (and (equal argc 1) (xa-str-in hname "strbuf-new" "strbuf-clear!"))
                    (xa-strbuf-update-p hname argc)) "strbuf")
-              ((or (and (equal argc 1) (xa-str-in hname "f64" "f64sqrt" "f64-vec-sum" "f32-vec-sum"))
+              ((or (and (equal argc 1) (xa-str-in hname "f64" "f64sqrt" "f64-floor" "f64-ceil" "f64-trunc" "f64-vec-sum" "f32-vec-sum"))
                    (and (equal argc 2)
                         (xa-str-in hname "f64+" "f64-" "f64*" "f64/"
                           "f64-vec-ref" "f64-vec-dot" "f32-vec-ref" "f32-vec-dot" "ffi-read-f64" "ffi-read-f32"))

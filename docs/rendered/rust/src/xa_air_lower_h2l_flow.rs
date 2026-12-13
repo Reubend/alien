@@ -468,7 +468,7 @@ pub fn xa_air_h2l_is_f64_consumer_op_p(op: Val, args: Val, dsts: Val, attrs: Val
             None
         } else if (!((xa_air_h2l_f64v_sc_site(cname, args, nth(0, head(dsts)), valtbl)).is_none())) {
             head(xa_air_h2l_f64v_sc_site(cname, args, nth(0, head(dsts)), valtbl))
-        } else if ((cname == "rt_b_f64_sqrt") &&
+        } else if ((!xa_air_h2l_f64_un_lop(cname).is_none()) &&
             (xa_list_len(args) == 2) &&
             (xa_air_v_op_type(nth(1, args), valtbl) == "val")) {
             sym("sqrt")
@@ -545,7 +545,7 @@ pub fn xa_air_h2l_is_f64_box_cand_p(op: Val, args: Val, orig_args: Val, dsts: Va
                 } else {
                     None
                 }
-            } else if ((cname == "rt_b_f64_sqrt") &&
+            } else if ((!xa_air_h2l_f64_un_lop(cname).is_none()) &&
                 (xa_list_len(args) == 2) &&
                 (xa_air_v_op_type(nth(1, args), valtbl) == "val")) {
                 al_or(

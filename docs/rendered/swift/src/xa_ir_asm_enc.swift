@@ -287,7 +287,7 @@ func xaInstSize(_ ins: Any?, _ pos: Any?) -> Any? {
         } else {
             return 5
         }
-    case 157:
+    case 157, 262:
         if (nth(1, ins) >= 8 || nth(2, ins) >= 8) {
             return 7
         } else {
@@ -991,6 +991,8 @@ private func xaEncInstRawHigh(_ ins: Any?, _ vaddr: Any?, _ lbls: Any?, _ acc: A
         return xaEncPfx0f38XxRaw(102, 0, nth(1, ins), nth(2, ins), acc)
     case 157:
         return xaEncPfx0f3aXxiRaw(102, 15, nth(1, ins), nth(2, ins), nth(3, ins), acc)
+    case 262:
+        return xaEncPfx0f3aXxiRaw(102, 11, nth(1, ins), nth(2, ins), nth(3, ins), acc)
     case 239:
         return xaEnc0f3aXxiRaw(204, nth(1, ins), nth(2, ins), nth(3, ins), acc)
     case 243:

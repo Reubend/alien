@@ -1128,6 +1128,9 @@ private func xavAmirRtArityBLo(_ nm: String, _ c5: Int64) -> Int64 {
             nm == "rt_b_f64_to_int" ||
             nm == "rt_b_f64_to_str" ||
             nm == "rt_b_f64_sqrt" ||
+            nm == "rt_b_f64_floor" ||
+            nm == "rt_b_f64_ceil" ||
+            nm == "rt_b_f64_trunc" ||
             nm == "rt_b_format_sexp" ||
             nm == "rt_b_format_program" ||
             nm == "rt_b_force" ||

@@ -1971,6 +1971,12 @@ template <typename A = AlVal>
     return xa_be_a64_dproc2_word(int64_t{509614080}, a1, a2, a3);
   } else if (al_equal(xar_case_k, al_sym("fsqrt-d"))) {
     return xa_be_a64_dproc2_word(int64_t{509722624}, a1, a2, int64_t{0});
+  } else if (al_equal(xar_case_k, al_sym("frintm-d"))) {
+    return xa_be_a64_dproc2_word(int64_t{509952000}, a1, a2, int64_t{0});
+  } else if (al_equal(xar_case_k, al_sym("frintp-d"))) {
+    return xa_be_a64_dproc2_word(int64_t{509919232}, a1, a2, int64_t{0});
+  } else if (al_equal(xar_case_k, al_sym("frintz-d"))) {
+    return xa_be_a64_dproc2_word(int64_t{509984768}, a1, a2, int64_t{0});
   } else if (al_equal(xar_case_k, al_sym("fmadd-d"))) {
     return xa_be_a64_dproc3_word(int64_t{524288000}, a1, a2, a3, a4);
   } else if (al_equal(xar_case_k, al_sym("fcmp-d"))) {

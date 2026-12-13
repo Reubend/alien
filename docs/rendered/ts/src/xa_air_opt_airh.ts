@@ -351,6 +351,9 @@ export function xaAirOptHRtProvenFact(rtn: unknown): unknown {
     al_equal(rtn, "rt_b_f64_mul") ||
     al_equal(rtn, "rt_b_f64_div") ||
     al_equal(rtn, "rt_b_f64_sqrt") ||
+    al_equal(rtn, "rt_b_f64_floor") ||
+    al_equal(rtn, "rt_b_f64_ceil") ||
+    al_equal(rtn, "rt_b_f64_trunc") ||
     al_equal(rtn, "rt_f64_box") ||
     al_equal(rtn, "rt_b_f64_vec_ref") ||
     al_equal(xaWordRtKind(rtn), "f64") ||
@@ -3946,7 +3949,7 @@ export function xaAirOptHInlineFn(fn: unknown, candMap: unknown, fnFixM: unknown
           ? blks1
           : xaAirOptApplySubstBlks(blks1, 0n, al_len(blks1), retSubst, null)
       );
-      return xaAirOptRebuildFn(((al_len(retSubst) === 0n) ? fn : xaDwsHSubstLocals(fn, retSubst)), blks2);
+      return xaAirOptRebuildFn(fn, blks2);
     }
   }
 }

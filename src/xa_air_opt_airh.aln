@@ -197,6 +197,7 @@
     ((not (null (xa-air-rt-simd-fact rtn))) (xa-air-rt-simd-fact rtn))
     ((or (equal rtn "rt_b_f64") (equal rtn "rt_b_f64_i64") (equal rtn "rt_b_f64_add") (equal rtn "rt_b_f64_sub")
          (equal rtn "rt_b_f64_mul") (equal rtn "rt_b_f64_div") (equal rtn "rt_b_f64_sqrt")
+         (equal rtn "rt_b_f64_floor") (equal rtn "rt_b_f64_ceil") (equal rtn "rt_b_f64_trunc")
          (equal rtn "rt_f64_box") (equal rtn "rt_b_f64_vec_ref") (equal (xa-word-rt-kind rtn) "f64") (equal rtn "rt_b_f32_vec_ref") (equal rtn "rt_b_f32_vec_sum")
          (equal rtn "rt_b_f32_vec_dot") (equal rtn "rt_b_f64_vec_sum")
          (equal rtn "rt_b_f64_vec_dot") (equal rtn "rt_ffi_read_f64") (equal rtn "rt_ffi_read_f32") (equal rtn "rt_ffi_f64_dot_ptr"))

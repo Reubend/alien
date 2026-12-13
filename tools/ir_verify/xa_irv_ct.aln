@@ -1382,7 +1382,7 @@
                      (and (fx= al 5) (xav-reg-ok-p r2) (xav-reg-ok-p r3)
                           (fixnump (nth 4 ins)) (or (fx= (nth 4 ins) 0) (fx= (nth 4 ins) 1))))
                     ((or (fx= op 112) (fx= op 155) (fx= op 157) (fx= op 221) (fx= op 223) (fx= op 239)
-                         (fx= op 253) (fx= op 254) (fx= op 255))
+                         (fx= op 253) (fx= op 254) (fx= op 255) (fx= op 262))
                      (and (fx= al 4) (xav-reg-ok-p r2) (fixnump r3) (fx>= r3 0) (fx<= r3 255)))
                     ((or (fx= op 110) (fx= op 125))
                      (and (or (fx= al 4) (and (fx= al 5) (equal (nth 4 ins) 0))) (xav-reg-ok-p r2) (xav-reg-ok-p r3)))
@@ -1472,7 +1472,7 @@
   (xav-list-any-p (lambda ((x i64)) -> bool (fx= x op))
                   (list 86 87 88 89 90 91 92 93 99 100 108 109 110 116 117 118 119 123 124 125 161 162 167 169 170 175 176
                         194 198 200 201 202 203 208 209 212 213 214 215 216 223 225 226
-                        184 185)))
+                        184 185 262)))
 
 ;; Fused multiply-add forms, which also read their destination.
 (def xcb-fma-p ((op i64)) -> bool

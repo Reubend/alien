@@ -17,6 +17,9 @@ fn al_vec_ref<T: Clone>(v: impl AsRef<[T]>, i: i64) -> T { let s = v.as_ref(); l
 fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (b < 0)) { q - 1 } else { q } } // floored
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
+fn al_f64_floor(x: f64) -> f64 { f64::floor(x) }
+fn al_f64_ceil(x: f64) -> f64 { f64::ceil(x) }
+fn al_f64_trunc(x: f64) -> f64 { f64::trunc(x) }
 
 /// Binds the arena stack, dead/arena generation sets and memory captured from `st` for the
 /// `xaire-call-rt*` runtime-routine groups (expects `st` in scope).
@@ -293,14 +296,32 @@ pub fn xaire_call_rt(rname: String, vals: XaaeAnyList, st: XaaeState) -> Val {
             "rt_b_f64_fma" | "rt_b_f32_fma" | "rt_b_f16_bits_to_f32" | "rt_b_f32_to_f16_bits" => {
                 xaire_call_rt_fpx(rname, vals, st)
             }
-            "rt_b_f64_sqrt" => {
+            "rt_b_f64_sqrt" | "rt_b_f64_floor" | "rt_b_f64_ceil" | "rt_b_f64_trunc" => {
                 xaire_req_arity(
                     1,
-                    "rt_b_f64_sqrt",
+                    rname,
                     vals,
                     xaire_ok_star_(
                         (fa(xaire_rt_unbox_f64(nth(0, vals), dgen, mem)))(),
-                        (true, vec![xaire_wrap_arena(f64sqrt(fa), astk)])
+                        {
+                            let r = {
+                                match rname {
+                                    "rt_b_f64_sqrt" => {
+                                        f64sqrt(fa)
+                                    }
+                                    "rt_b_f64_floor" => {
+                                        al_f64_floor(fa)
+                                    }
+                                    "rt_b_f64_ceil" => {
+                                        al_f64_ceil(fa)
+                                    }
+                                    _ => {
+                                        al_f64_trunc(fa)
+                                    }
+                                }
+                            };
+                            (true, vec![xaire_wrap_arena(r, astk)])
+                        }
                     )
                 )
             }
@@ -1583,6 +1604,32 @@ pub fn xaire_eval_l_float(op: String, args: XaaeAnyList, d0ty: Val) -> Val {
                     {
                         let r = f64sqrt(a);
                         (true, xaire_mk_f64((if al_truthy(&(is_f32)) { xaire_round_f32(r) } else { r })))
+                    }
+                )
+            )
+        }
+        "l.ffloor" | "l.fceil" | "l.ftrunc" => {
+            xaire_req_min_arity(
+                1,
+                op,
+                args,
+                xaire_ok_star_(
+                    (a(xaire_req_f64(nth(0, args), op)))(),
+                    {
+                        let r = {
+                            match op {
+                                "l.ffloor" => {
+                                    al_f64_floor(a)
+                                }
+                                "l.fceil" => {
+                                    al_f64_ceil(a)
+                                }
+                                _ => {
+                                    al_f64_trunc(a)
+                                }
+                            }
+                        };
+                        (true, xaire_mk_f64(r))
                     }
                 )
             )

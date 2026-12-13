@@ -3891,6 +3891,15 @@ fun xaAirLRtBuiltinLo(hn: Any?): Any? {
         hn == "f64sqrt" -> {
             return listOf(1L, 1L, "rt_b_f64_sqrt", null)
         }
+        hn == "f64-floor" -> {
+            return listOf(1L, 1L, "rt_b_f64_floor", null)
+        }
+        hn == "f64-ceil" -> {
+            return listOf(1L, 1L, "rt_b_f64_ceil", null)
+        }
+        hn == "f64-trunc" -> {
+            return listOf(1L, 1L, "rt_b_f64_trunc", null)
+        }
         hn == "f64<" -> {
             return listOf(2L, 2L, "rt_b_f64_lt", null)
         }

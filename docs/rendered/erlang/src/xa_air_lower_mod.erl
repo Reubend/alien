@@ -4386,6 +4386,9 @@ xa_air_l_rcc_f64_op_class(Hn, FnSigs) ->
                 (Hn =:= "f64=")) of
                 true -> 2;
                 false -> case ((Hn =:= "f64sqrt") orelse
+                    (Hn =:= "f64-floor") orelse
+                    (Hn =:= "f64-ceil") orelse
+                    (Hn =:= "f64-trunc") orelse
                     (Hn =:= "f64->str") orelse
                     (Hn =:= "f64->int") orelse
                     (Hn =:= "int") orelse
@@ -4419,6 +4422,9 @@ xa_air_l_rcc_known_f64_p(E, Fpar, FnSigs) ->
                             (Hn =:= "f64*") orelse
                             (Hn =:= "f64/") orelse
                             (Hn =:= "f64sqrt") orelse
+                            (Hn =:= "f64-floor") orelse
+                            (Hn =:= "f64-ceil") orelse
+                            (Hn =:= "f64-trunc") orelse
                             (Hn =:= "f64") orelse
                             (Hn =:= "f64-vec-ref") orelse
                             (Hn =:= "f32-vec-ref") orelse

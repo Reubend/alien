@@ -3150,6 +3150,9 @@ xae_mod_rw_param_spec(P, Lex, Env) ->
 al_toplevel() ->
     xae_def_b('xae-b-f64-fma', "f64-fma", fun xae_fma64/3, ['f64num-f64', 'f64num-f64', 'f64num-f64']),
     xae_def_b('xae-b-f32-fma', "f32-fma", fun xae_fma32/3, ['f64num-f64', 'f64num-f64', 'f64num-f64']),
+    xae_def_b('xae-b-f64-floor', "f64-floor", 'f64-floor', [f64num]),
+    xae_def_b('xae-b-f64-ceil', "f64-ceil", 'f64-ceil', [f64num]),
+    xae_def_b('xae-b-f64-trunc', "f64-trunc", 'f64-trunc', [f64num]),
     xae_def_b('xae-b-f16-widen', "f16-bits->f32", 'f16-bits->f32', [int]),
     xae_def_b('xae-b-f16-narrow', "f32->f16-bits", 'f32->f16-bits', ['f64num-f64']),
     xae_def_b('xae-b-cons', "cons", cons, [any, any]),

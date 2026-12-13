@@ -4961,18 +4961,28 @@ xa_be_x64_pp_try_r2_ex2(Ins, R1, LtM, RefM, St32M, NoMvRetP) ->
         al_cons([[5, xa_be_x64_invert_cc(al_nth(1, Ins)), al_nth(1, al_car(R1s_1))]], al_cdr(R1s_1));
         false -> case ((Op =:= 94) andalso
             (is_list(R1) andalso R1 =/= []) andalso
-            (al_car(al_car(R1)) =:= 90) andalso
+            ((al_car(al_car(R1)) =:= 90) orelse (al_car(al_car(R1)) =:= 262)) andalso
             (al_nth(1, al_car(R1)) =:= al_nth(1, Ins)) andalso
             (al_nth(2, al_car(R1)) =:= al_nth(1, Ins))) of
-            true -> al_cons([[90, al_nth(1, Ins), al_nth(2, Ins)]], al_cdr(R1));
+            true -> al_cons([
+    case (al_car(al_car(R1)) =:= 262) of
+        true -> [262, al_nth(1, Ins), al_nth(2, Ins), al_nth(3, al_car(R1))];
+        false -> [90, al_nth(1, Ins), al_nth(2, Ins)]
+    end
+], al_cdr(R1));
             false -> case ((Op =:= 152) andalso
                 (not (al_nth(1, Ins) =:= al_nth(2, Ins))) andalso
                 (is_list(R1) andalso R1 =/= []) andalso
-                (al_car(al_car(R1)) =:= 90) andalso
+                ((al_car(al_car(R1)) =:= 90) orelse (al_car(al_car(R1)) =:= 262)) andalso
                 (al_nth(1, al_car(R1)) =:= al_nth(1, Ins)) andalso
                 (al_nth(2, al_car(R1)) =:= al_nth(1, Ins)) andalso
                 al_truthy(xa_be_x64_pp_xmm_hi_dead_m(al_wrap((1 bsl (al_nth(1, Ins) band 63))), al_cdr(R1), 32))) of
-                true -> al_cons([[90, al_nth(1, Ins), al_nth(2, Ins)]], al_cdr(R1));
+                true -> al_cons([
+    case (al_car(al_car(R1)) =:= 262) of
+        true -> [262, al_nth(1, Ins), al_nth(2, Ins), al_nth(3, al_car(R1))];
+        false -> [90, al_nth(1, Ins), al_nth(2, Ins)]
+    end
+], al_cdr(R1));
                 false -> case (((Op =:= 97) orelse (Op =:= 95)) andalso
                     (not (al_nth(1, Ins) =:= 15)) andalso
                     (not ((al_nth(2, Ins) =:= 5) andalso is_number(al_nth(3, Ins)) andalso (al_nth(3, Ins) >= 16))) andalso
@@ -5544,7 +5554,8 @@ xa_be_x64_pp_drop_dup_x15(S, Xs, Fuel, Mid) ->
                             (Op =:= 152) orelse
                             (Op =:= 194) orelse
                             (Op =:= 208) orelse
-                            (Op =:= 209)) andalso
+                            (Op =:= 209) orelse
+                            (Op =:= 262)) andalso
                         (not (al_nth(1, Ins) =:= 15)) andalso
                         (not (al_nth(1, Ins) =:= S))) of
                         true -> xa_be_x64_pp_drop_dup_x15(S, al_cdr(Xs), al_wrap((Fuel - 1)), al_cons(Ins, Mid));
@@ -5590,7 +5601,8 @@ xa_be_x64_pp_xmm_hi_dead_m(Mk, Xs, Fuel) ->
                         (Op =:= 89) orelse
                         (Op =:= 90) orelse
                         (Op =:= 94) orelse
-                        (Op =:= 96)) of
+                        (Op =:= 96) orelse
+                        (Op =:= 262)) of
                         true -> xa_be_x64_pp_xmm_hi_dead_m(Mk, al_cdr(Xs), al_wrap((Fuel - 1)));
                         false -> case (Op =:= 101) of
                             true -> Db_1 = al_wrap((1 bsl (al_nth(1, Ins) band 63))),

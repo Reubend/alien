@@ -920,7 +920,7 @@
     ("l.bswap" 1 1 nil) ("l.cas" 5 5 nil) ("l.clz" 1 1 nil) ("l.ctz" 1 1 nil) ("l.cycles" 0 0 nil)
     ("l.clo.self" 0 0 nil) ("l.cpu.has" 1 1 nil) ("l.cvt.i64.f64" 1 1 nil) ("l.cvt.f64.i64" 1 1 nil) ("l.cvt.f32.f64" 1 1 nil)
     ("l.cvt.f64.f32" 1 1 nil) ("l.eq" 2 2 nil) ("l.fadd" 2 2 nil) ("l.fsub" 2 2 nil) ("l.fmul" 2 2 nil)
-    ("l.fdiv" 2 2 nil) ("l.fsqrt" 1 1 nil) ("l.fma" 3 3 nil) ("l.fmsub" 3 3 nil) ("l.fmin" 2 2 nil) ("l.fmax" 2 2 nil)
+    ("l.fdiv" 2 2 nil) ("l.fsqrt" 1 1 nil) ("l.ffloor" 1 1 nil) ("l.fceil" 1 1 nil) ("l.ftrunc" 1 1 nil) ("l.fma" 3 3 nil) ("l.fmsub" 3 3 nil) ("l.fmin" 2 2 nil) ("l.fmax" 2 2 nil)
     ("l.fcmp" 2 3 nil) ("l.fence" 0 1 nil)
     ("l.fp.get" 0 0 t) ("l.fix.word" 1 1 nil) ("l.ge" 2 2 nil) ("l.gt" 2 2 nil) ("l.hp.get" 0 0 t)
     ("l.hp.set" 1 1 t) ("l.hl.get" 0 0 t) ("l.hl.set" 1 1 t) ("l.i64.to.ptr" 1 1 t) ("l.icache.flush" 2 2 t) ("l.isa" 0 4 t)
@@ -1000,7 +1000,7 @@
     "f32-vec-from-list" "f32-vec-len" "f32-vec-make" "f32-vec-ref" "f32-vec-scale" "f32-vec-set" "f32-vec-sum"
     "f32-vecp" "f64" "f64*" "f64+" "f64-" "f64->bits" "f64->int" "f64->str" "f64-fma" "f64-vec-add" "f64-vec-axpy" "f64-vec-dot"
     "f64-vec-from-list" "f64-vec-len" "f64-vec-make" "f64-vec-mul" "f64-vec-ref" "f64-vec-scale" "f64-vec-set" "f64-vec-sum"
-    "f64-vecp" "f64/" "f64<" "f64=" "f64>" "f64p" "f64sqrt" "fd-close" "fd-fallocate" "fd-fallocate-keep-size" "fd-fdatasync" "fd-flock" "fd-fsync-dir"
+    "f64-vecp" "f64/" "f64<" "f64=" "f64>" "f64p" "f64sqrt" "f64-floor" "f64-ceil" "f64-trunc" "fd-close" "fd-fallocate" "fd-fallocate-keep-size" "fd-fdatasync" "fd-flock" "fd-fsync-dir"
     "fd-ftruncate" "fd-mmap-len" "fd-mmap-read-f64-vec" "fd-mmap-read-i64" "fd-mmap-read-i64-vec" "fd-mmap-read-u8"
     "fd-mmap-ro" "fd-munmap" "fd-open" "fd-pread" "fd-pread-u8" "fd-pwrite" "fd-pwrite-u8" "fd-pwrite-u8-slice" "fd-size" "fd-write-append"
     "ffi-alloc-buf" "ffi-copy-at" "ffi-f64-dot-norm-ptr" "ffi-f64-dot-ptr" "ffi-find-json-special" "ffi-free-buf" "ffi-handle-free" "ffi-handle-get" "ffi-handle-new" "ffi-handle-poison" "ffi-handle-put" "ffi-handle-set" "ffi-handle-take" "ffi-handle-valid-p" "ext-bytes-cmp-str-range" "ext-bytes-crc32c" "ext-bytes-eq" "ext-bytes-eq-str-at" "ext-bytes-f32-beam-search" "ext-bytes-f32-certify-slab" "ext-bytes-f32-dot-at" "ext-bytes-f32-dot-batch" "ext-bytes-f32-l2-at" "ext-bytes-from-str" "ext-bytes-i64-at" "ext-bytes-len" "ext-bytes-p" "ext-bytes-slice" "ext-bytes-to-str" "ext-bytes-u16-at" "ext-bytes-u32-at" "ext-bytes-u64-at" "ext-bytes-u8-at" "ffi-ext-bytes-wrap" "mut-bytes-color-conv!" "mut-bytes-copy-from!" "mut-bytes-fill!" "mut-bytes-i64-at" "mut-bytes-len" "mut-bytes-p" "mut-bytes-png-unfilter-row!" "mut-bytes-set-i64!" "mut-bytes-set-u16!" "mut-bytes-set-u32!" "mut-bytes-set-u8!" "mut-bytes-swizzle4!" "mut-bytes-u16-at" "mut-bytes-u32-at" "mut-bytes-u8-at" "mut-bytes-yuv420-to-rgba!"
@@ -1488,7 +1488,8 @@
       ((or (equal op "l.fadd") (equal op "l.fsub") (equal op "l.fmul") (equal op "l.fdiv") (equal op "l.fsqrt")
            (equal op "l.fma") (equal op "l.fmsub"))
        (or (xav-air-dst1-err dsts "float" op) (xav-air-opnds-in-err args d0 val-ty op 0)))
-      ((or (equal op "l.fmin") (equal op "l.fmax"))
+      ((or (equal op "l.fmin") (equal op "l.fmax")
+           (equal op "l.ffloor") (equal op "l.fceil") (equal op "l.ftrunc"))
        (or (xav-air-dst1-err dsts "f64" op) (xav-air-opnds-in-err args "f64" val-ty op 0)))
       ((equal op "l.cvt.i64.f64") (or (xav-air-dst1-err dsts "i64" op) (xav-air-opnds-in-err args "f64" val-ty op 0)))
       ((equal op "l.cvt.f64.i64") (or (xav-air-dst1-err dsts "f64" op) (xav-air-opnds-in-err args "i64" val-ty op 0)))

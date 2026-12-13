@@ -2236,7 +2236,8 @@ function xaFfiCstrFlagsDeadP(xs, live, tails, seen) {
       141n,
       145n,
       148n,
-      163n
+      163n,
+      262n
     ]
   ))) {
     return xaFfiCstrFlagsDeadP(tail(xs), xaBeX64LeafMinus(live, xaBeX64LeafFlagsDef(head(xs)), null), tails, seen);
@@ -2278,7 +2279,8 @@ function xaFfiCstrReadsRegP(ins, r) {
       184n,
       185n,
       191n,
-      195n
+      195n,
+      262n
     ]
   ))) {
     return null;
@@ -2334,7 +2336,8 @@ function xaFfiCstrWritesRegP(ins, r) {
       184n,
       185n,
       191n,
-      195n
+      195n,
+      262n
     ]
   ))) {
     return null;

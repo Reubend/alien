@@ -4730,18 +4730,18 @@ func xaBeX64PpTryR2Ex2(ins any, r1 any, ltM any, refM any, st32M any, noMvRetP a
 		return alCons([]any{[]any{5, xaBeX64InvertCc(nth(1, ins)), nth(1, alHead(r1s))}}, alTail(r1s))
 	} else if ((op == 94) &&
 		pairp(r1) &&
-		(alHead(alHead(r1)) == 90) &&
+		((alHead(alHead(r1)) == 90) || (alHead(alHead(r1)) == 262)) &&
 		(nth(1, alHead(r1)) == nth(1, ins)) &&
 		(nth(2, alHead(r1)) == nth(1, ins))) {
-		return alCons([]any{[]any{90, nth(1, ins), nth(2, ins)}}, alTail(r1))
+		return alCons([]any{func() any { if (alHead(alHead(r1)) == 262) { return []any{262, nth(1, ins), nth(2, ins), nth(3, alHead(r1))} }; return []any{90, nth(1, ins), nth(2, ins)} }()}, alTail(r1))
 	} else if ((op == 152) &&
 		(!(nth(1, ins) == nth(2, ins))) &&
 		pairp(r1) &&
-		(alHead(alHead(r1)) == 90) &&
+		((alHead(alHead(r1)) == 90) || (alHead(alHead(r1)) == 262)) &&
 		(nth(1, alHead(r1)) == nth(1, ins)) &&
 		(nth(2, alHead(r1)) == nth(1, ins)) &&
 		alTruthy(xaBeX64PpXmmHiDeadM(alWrap(alShl(1, nth(1, ins))), alTail(r1), 32))) {
-		return alCons([]any{[]any{90, nth(1, ins), nth(2, ins)}}, alTail(r1))
+		return alCons([]any{func() any { if (alHead(alHead(r1)) == 262) { return []any{262, nth(1, ins), nth(2, ins), nth(3, alHead(r1))} }; return []any{90, nth(1, ins), nth(2, ins)} }()}, alTail(r1))
 	} else if (((op == 97) || (op == 95)) &&
 		(!(nth(1, ins) == 15)) &&
 		(!((nth(2, ins) == 5) && numberp(nth(3, ins)) && (nth(3, ins) >= 16))) &&
@@ -5290,7 +5290,8 @@ func xaBeX64PpDropDupX15(s int64, xs any, fuel int64, mid any) any {
 				(op == 152) ||
 				(op == 194) ||
 				(op == 208) ||
-				(op == 209)) &&
+				(op == 209) ||
+				(op == 262)) &&
 			(!(nth(1, ins) == 15)) &&
 			(!(nth(1, ins) == s))) {
 			return xaBeX64PpDropDupX15(s, alTail(xs), alWrap((fuel - 1)), alCons(ins, mid))
@@ -5326,7 +5327,14 @@ func xaBeX64PpXmmHiDeadM(mk int64, xs any, fuel int64) any {
 			sb := alWrap(alShl(1, s))
 			mk1 := func() any { if (!((mk & sb) == 0)) { return (mk | db) }; return (mk & (65535 ^ db)) }()
 			return xaBeX64PpXmmHiDeadM(mk1, alTail(xs), alWrap((fuel - 1)))
-		} else if ((op == 86) || (op == 87) || (op == 88) || (op == 89) || (op == 90) || (op == 94) || (op == 96)) {
+		} else if ((op == 86) ||
+			(op == 87) ||
+			(op == 88) ||
+			(op == 89) ||
+			(op == 90) ||
+			(op == 94) ||
+			(op == 96) ||
+			(op == 262)) {
 			return xaBeX64PpXmmHiDeadM(mk, alTail(xs), alWrap((fuel - 1)))
 		} else if (op == 101) {
 			db := alWrap(alShl(1, nth(1, ins)))

@@ -4716,6 +4716,12 @@ using XaAirLEffMap = std::unordered_map<std::string, int64_t>;
     return al_list(int64_t{2}, int64_t{2}, "rt_b_f64_div", nullptr);
   } else if (al_equal(hn, "f64sqrt")) {
     return al_list(int64_t{1}, int64_t{1}, "rt_b_f64_sqrt", nullptr);
+  } else if (al_equal(hn, "f64-floor")) {
+    return al_list(int64_t{1}, int64_t{1}, "rt_b_f64_floor", nullptr);
+  } else if (al_equal(hn, "f64-ceil")) {
+    return al_list(int64_t{1}, int64_t{1}, "rt_b_f64_ceil", nullptr);
+  } else if (al_equal(hn, "f64-trunc")) {
+    return al_list(int64_t{1}, int64_t{1}, "rt_b_f64_trunc", nullptr);
   } else if (al_equal(hn, "f64<")) {
     return al_list(int64_t{2}, int64_t{2}, "rt_b_f64_lt", nullptr);
   } else if (al_equal(hn, "f64>")) {

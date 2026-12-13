@@ -251,14 +251,28 @@ func xaireCallRt(_ rname: String, _ vals: XaaeAnyList, _ st: XaaeState) -> Any? 
                 )
             case "rt_b_f64_fma", "rt_b_f32_fma", "rt_b_f16_bits_to_f32", "rt_b_f32_to_f16_bits":
                 return xaireCallRtFpx(rname, vals, st)
-            case "rt_b_f64_sqrt":
+            case "rt_b_f64_sqrt", "rt_b_f64_floor", "rt_b_f64_ceil", "rt_b_f64_trunc":
                 return xaireReqArity(
                     1,
-                    "rt_b_f64_sqrt",
+                    rname,
                     vals,
                     xaireOkStar(
                         (fa(xaireRtUnboxF64(nth(0, vals), dgen, mem)))(),
-                        (true, [xaireWrapArena(f64sqrt(fa), astk)])
+                        ({
+                            let r = ({
+                                switch rname {
+                                case "rt_b_f64_sqrt":
+                                    return f64sqrt(fa)
+                                case "rt_b_f64_floor":
+                                    return f64Floor(fa)
+                                case "rt_b_f64_ceil":
+                                    return f64Ceil(fa)
+                                default:
+                                    return f64Trunc(fa)
+                                }
+                            }())
+                            return (true, [xaireWrapArena(r, astk)])
+                        }())
                     )
                 )
             case "rt_b_f64_lt", "rt_b_f64_gt", "rt_b_f64_eq":
@@ -1479,6 +1493,28 @@ func xaireEvalLFloat(_ op: String, _ args: XaaeAnyList, _ d0ty: Any) -> Any? {
                 ({
                     let r = f64sqrt(a)
                     return (true, xaireMkF64((isF32 != nil ? xaireRoundF32(r) : r)))
+                }())
+            )
+        )
+    case "l.ffloor", "l.fceil", "l.ftrunc":
+        return xaireReqMinArity(
+            1,
+            op,
+            args,
+            xaireOkStar(
+                (a(xaireReqF64(nth(0, args), op)))(),
+                ({
+                    let r = ({
+                        switch op {
+                        case "l.ffloor":
+                            return f64Floor(a)
+                        case "l.fceil":
+                            return f64Ceil(a)
+                        default:
+                            return f64Trunc(a)
+                        }
+                    }())
+                    return (true, xaireMkF64(r))
                 }())
             )
         )

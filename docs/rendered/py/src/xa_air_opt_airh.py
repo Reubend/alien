@@ -275,6 +275,9 @@ def xa_air_opt_h_rt_proven_fact(rtn):
         al_equal(rtn, "rt_b_f64_mul") or
         al_equal(rtn, "rt_b_f64_div") or
         al_equal(rtn, "rt_b_f64_sqrt") or
+        al_equal(rtn, "rt_b_f64_floor") or
+        al_equal(rtn, "rt_b_f64_ceil") or
+        al_equal(rtn, "rt_b_f64_trunc") or
         al_equal(rtn, "rt_f64_box") or
         al_equal(rtn, "rt_b_f64_vec_ref") or
         al_equal(xa_word_rt_kind(rtn), "f64") or
@@ -3597,10 +3600,7 @@ def xa_air_opt_h_inline_fn(fn, cand_map, fn_fix_m):
                 if al_num_eq(al_len(ret_subst), 0)
                 else xa_air_opt_apply_subst_blks(blks1, 0, al_len(blks1), ret_subst, None)
             )
-            return xa_air_opt_rebuild_fn(
-                (fn if al_num_eq(al_len(ret_subst), 0) else xa_dws_h_subst_locals(fn, ret_subst)),
-                blks2
-            )
+            return xa_air_opt_rebuild_fn(fn, blks2)
 
 # Applies AIR-H inlining to every function in a module's function list, preserving list identity when unchanged.
 def xa_air_opt_h_inline_fns_loop(fns, orig, cand_map, fn_fix_m, acc, chg):

@@ -6100,6 +6100,9 @@ fun xaAirR2vRoPureP(op: Any?): Any? {
         op == "l.fmul" ||
         op == "l.fdiv" ||
         op == "l.fsqrt" ||
+        op == "l.ffloor" ||
+        op == "l.fceil" ||
+        op == "l.ftrunc" ||
         op == "l.add" ||
         op == "l.sub" ||
         op == "l.mul" ||

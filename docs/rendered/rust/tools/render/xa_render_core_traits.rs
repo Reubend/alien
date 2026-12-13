@@ -468,6 +468,9 @@ pub fn xar_infer_arg_ty(arg: Val, stbl: Val) -> Val {
             (hn == "f64-sqrt") ||
             (hn == "f64") ||
             (hn == "f64-fma") ||
+            (hn == "f64-floor") ||
+            (hn == "f64-ceil") ||
+            (hn == "f64-trunc") ||
             (hn == "f32-fma") ||
             (hn == "f16-bits->f32")) {
             sym("f64")
@@ -518,6 +521,15 @@ pub fn xar_fpx_helper(hn: String, n: i64, lang: String) -> String {
             "f32-fma" => {
                 "alF32Fma"
             }
+            "f64-floor" => {
+                "alF64Floor"
+            }
+            "f64-ceil" => {
+                "alF64Ceil"
+            }
+            "f64-trunc" => {
+                "alF64Trunc"
+            }
             "f16-bits->f32" => {
                 "alF16Widen"
             }
@@ -533,6 +545,15 @@ pub fn xar_fpx_helper(hn: String, n: i64, lang: String) -> String {
             "f32-fma" => {
                 "al_f32_fma"
             }
+            "f64-floor" => {
+                "al_f64_floor"
+            }
+            "f64-ceil" => {
+                "al_f64_ceil"
+            }
+            "f64-trunc" => {
+                "al_f64_trunc"
+            }
             "f16-bits->f32" => {
                 "al_f16_widen"
             }
@@ -547,7 +568,10 @@ pub fn xar_fpx_helper(hn: String, n: i64, lang: String) -> String {
 pub fn xar_fpx_builtin_p(hn: String) -> bool {
     al_or(
         xar_str_eq2(hn, "f64-fma", "f32-fma"),
-        || xar_str_eq2(hn, "f16-bits->f32", "f32->f16-bits")
+        || al_or(
+            xar_str_eq2(hn, "f16-bits->f32", "f32->f16-bits"),
+            || al_or(xar_str_eq2(hn, "f64-floor", "f64-ceil"), || (hn == "f64-trunc"))
+        )
     )
 }
 

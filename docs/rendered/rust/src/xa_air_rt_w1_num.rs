@@ -3274,6 +3274,45 @@ fn xa_air_rt_w1n_flt_part_1() -> Val {
         ],
         vec![
             sym("routine"),
+            "rt_b_f64_floor",
+            vec![vec![sym("a"), sym("val")]],
+            sym("->"),
+            vec![sym("val")],
+            vec![sym("attrs"), sym("noguard")],
+            vec![
+                sym("let"),
+                vec![vec![sym("fa"), sym("f64"), vec![sym("call"), "rt_f64_unbox", sym("a")]]],
+                vec![sym("tailcall"), "rt_f64_box", vec![sym("ffloor"), sym("fa")]]
+            ]
+        ],
+        vec![
+            sym("routine"),
+            "rt_b_f64_ceil",
+            vec![vec![sym("a"), sym("val")]],
+            sym("->"),
+            vec![sym("val")],
+            vec![sym("attrs"), sym("noguard")],
+            vec![
+                sym("let"),
+                vec![vec![sym("fa"), sym("f64"), vec![sym("call"), "rt_f64_unbox", sym("a")]]],
+                vec![sym("tailcall"), "rt_f64_box", vec![sym("fceil"), sym("fa")]]
+            ]
+        ],
+        vec![
+            sym("routine"),
+            "rt_b_f64_trunc",
+            vec![vec![sym("a"), sym("val")]],
+            sym("->"),
+            vec![sym("val")],
+            vec![sym("attrs"), sym("noguard")],
+            vec![
+                sym("let"),
+                vec![vec![sym("fa"), sym("f64"), vec![sym("call"), "rt_f64_unbox", sym("a")]]],
+                vec![sym("tailcall"), "rt_f64_box", vec![sym("ftrunc"), sym("fa")]]
+            ]
+        ],
+        vec![
+            sym("routine"),
             "rt_b_f64_to_int",
             vec![vec![sym("x"), sym("val")]],
             sym("->"),

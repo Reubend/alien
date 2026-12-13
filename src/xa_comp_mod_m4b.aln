@@ -1759,7 +1759,7 @@
   (and (equal op "call.rt") (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-sym)
        (let ((rtn (str (xa-air-v-op-arg1 (car args)))))
          (or (equal rtn "rt_b_f64_add") (equal rtn "rt_b_f64_sub") (equal rtn "rt_b_f64_mul")
-             (equal rtn "rt_b_f64_div") (equal rtn "rt_b_f64_sqrt")
+             (equal rtn "rt_b_f64_div") (equal rtn "rt_b_f64_sqrt") (equal rtn "rt_b_f64_floor") (equal rtn "rt_b_f64_ceil") (equal rtn "rt_b_f64_trunc")
              (equal rtn "rt_b_f64_vec_ref") (equal rtn "rt_b_f32_vec_ref")))))
 
 ;; True when `call.rt` callee `rtn` is guaranteed to return a boxed `f64` value (may alias its input, e.g. `rt_b_f64`).
@@ -1775,7 +1775,7 @@
       (and (equal op "call.rt") (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-sym)
            (let ((rtn (str (xa-air-v-op-arg1 (car args)))))
              (or (equal rtn "rt_b_f64_add") (equal rtn "rt_b_f64_sub") (equal rtn "rt_b_f64_mul")
-                 (equal rtn "rt_b_f64_div") (equal rtn "rt_b_f64_sqrt")
+                 (equal rtn "rt_b_f64_div") (equal rtn "rt_b_f64_sqrt") (equal rtn "rt_b_f64_floor") (equal rtn "rt_b_f64_ceil") (equal rtn "rt_b_f64_trunc")
                  (equal rtn "rt_b_f64_lt") (equal rtn "rt_b_f64_gt") (equal rtn "rt_b_f64_eq")
                  (equal rtn "rt_b_f64_to_int") (equal rtn "rt_b_f64_vec_set") (equal rtn "rt_b_f32_vec_set"))))))
 
@@ -2447,7 +2447,7 @@
                  ((and (equal op "call.rt") (pairp args) (eq (xa-air-v-op-tag (car args)) 'imm-sym))
                   (let ((rtn (str (xa-air-v-op-arg1 (car args)))))
                     (or (equal rtn "rt_b_f64_add") (equal rtn "rt_b_f64_sub") (equal rtn "rt_b_f64_mul")
-                        (equal rtn "rt_b_f64_div") (equal rtn "rt_b_f64_sqrt")
+                        (equal rtn "rt_b_f64_div") (equal rtn "rt_b_f64_sqrt") (equal rtn "rt_b_f64_floor") (equal rtn "rt_b_f64_ceil") (equal rtn "rt_b_f64_trunc")
                         (equal rtn "rt_b_f64_lt") (equal rtn "rt_b_f64_gt") (equal rtn "rt_b_f64_eq")
                         (equal rtn "rt_b_null") (equal rtn "rt_b_eq"))))
                  (t nil))))
@@ -2828,7 +2828,7 @@
                   ((or (equal op "l.sdiv") (equal op "l.udiv")) 64)
                   ((or (equal op "l.fcmp") (equal op "l.fmin") (equal op "l.fmax") (equal op "l.fsub")
                        (equal op "l.fneg") (equal op "l.fabs") (equal op "l.fadd") (equal op "l.fmul")
-                       (equal op "l.fdiv") (equal op "h.f64.box") (equal op "h.f64.unbox")) 32)
+                       (equal op "l.fdiv") (equal op "l.fsqrt") (equal op "l.ffloor") (equal op "l.fceil") (equal op "l.ftrunc") (equal op "h.f64.box") (equal op "h.f64.unbox")) 32)
                   (t 0))))
       (xa-air-m4b-l-op-mask-insts insts (fx+ i 1) n (fxor m bit)))))
 

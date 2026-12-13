@@ -3205,6 +3205,9 @@ def xa_air_l_rcc_f64_op_class(hn, fn_sigs):
         al_equal(hn, "f64=")):
         return 2
     elif (al_equal(hn, "f64sqrt") or
+        al_equal(hn, "f64-floor") or
+        al_equal(hn, "f64-ceil") or
+        al_equal(hn, "f64-trunc") or
         al_equal(hn, "f64->str") or
         al_equal(hn, "f64->int") or
         al_equal(hn, "int") or
@@ -3245,24 +3248,33 @@ def xa_air_l_rcc_known_f64_p(e, fpar, fn_sigs):
                                     (
                                         al_equal(hn, "f64sqrt") or
                                         (
-                                            al_equal(hn, "f64") or
+                                            al_equal(hn, "f64-floor") or
                                             (
-                                                al_equal(hn, "f64-vec-ref") or
+                                                al_equal(hn, "f64-ceil") or
                                                 (
-                                                    al_equal(hn, "f32-vec-ref") or
+                                                    al_equal(hn, "f64-trunc") or
                                                     (
-                                                        al_equal(hn, "f64-vec-dot") or
+                                                        al_equal(hn, "f64") or
                                                         (
-                                                            al_equal(hn, "ffi-read-f64") or
+                                                            al_equal(hn, "f64-vec-ref") or
                                                             (
-                                                                al_equal(hn, "ffi-read-f32") or
+                                                                al_equal(hn, "f32-vec-ref") or
                                                                 (
-                                                                    al_equal(hn, "ffi-f64-dot-ptr") or
+                                                                    al_equal(hn, "f64-vec-dot") or
                                                                     (
-                                                                        al_equal(hn, "f32-vec-dot") or
+                                                                        al_equal(hn, "ffi-read-f64") or
                                                                         (
-                                                                            al_equal(hn, "f32-vec-dot-at") or
-                                                                            (al_equal(hn, "ext-bytes-f32-dot-at") or al_equal(hn, "ext-bytes-f32-l2-at"))
+                                                                            al_equal(hn, "ffi-read-f32") or
+                                                                            (
+                                                                                al_equal(hn, "ffi-f64-dot-ptr") or
+                                                                                (
+                                                                                    al_equal(hn, "f32-vec-dot") or
+                                                                                    (
+                                                                                        al_equal(hn, "f32-vec-dot-at") or
+                                                                                        (al_equal(hn, "ext-bytes-f32-dot-at") or al_equal(hn, "ext-bytes-f32-l2-at"))
+                                                                                    )
+                                                                                )
+                                                                            )
                                                                         )
                                                                     )
                                                                 )

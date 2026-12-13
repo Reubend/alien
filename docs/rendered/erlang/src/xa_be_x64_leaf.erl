@@ -562,7 +562,7 @@ xa_be_x64_leaf_mins_ok_p_opts(Ins, Lm, Win64P) ->
                                                                 xa_be_x64_leaf_xmm_ok_p(al_nth(2, Ins), Win64P);
                                                             false -> nil
                                                         end;
-                                                        false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195])) of
+                                                        false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 262])) of
                                                             true -> case al_truthy(xa_be_x64_leaf_xmm_ok_p(al_nth(1, Ins), Win64P)) of
                                                                 true ->
                                                                     xa_be_x64_leaf_xmm_ok_p(al_nth(2, Ins), Win64P);
@@ -750,7 +750,8 @@ xa_be_x64_leaf_flags_dead_p(Xs, Live, Tails, Seen) ->
                                     141,
                                     145,
                                     148,
-                                    163
+                                    163,
+                                    262
                                 ]
                             )) of
                                 true -> xa_be_x64_leaf_flags_dead_p(
@@ -807,7 +808,8 @@ xa_be_x64_leaf_reads_reg_p(Ins, R) ->
                     184,
                     185,
                     191,
-                    195
+                    195,
+                    262
                 ]
             )) of
                 true -> nil;

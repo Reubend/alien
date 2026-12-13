@@ -329,6 +329,9 @@ xar_cpp_fpx_prelude(Used) ->
     xar_cge_m_prelude(
         Used,
         ("al_f64_fma")("inline double al_f64_fma(double a, double b, double c) { return std::fma(a, b, c); }\n"),
+        ("al_f64_floor")("inline double al_f64_floor(double x) { return std::floor(x); }\n"),
+        ("al_f64_ceil")("inline double al_f64_ceil(double x) { return std::ceil(x); }\n"),
+        ("al_f64_trunc")("inline double al_f64_trunc(double x) { return std::trunc(x); }\n"),
         ("al_f32_fma")("inline double al_f32_fma(double a, double b, double c) {\n", "  return std::fma(static_cast<float>(a), static_cast<float>(b), static_cast<float>(c));\n}\n"),
         ("al_f16_widen")("inline double al_f16_widen(int64_t h) {\n", "  uint64_t sign = (static_cast<uint64_t>(h) & 0x8000) << 48;\n", "  uint64_t frac = h & 1023;\n", "  unsigned exp = (h >> 10) & 31;\n", "  if (exp == 0) return (sign ? -1.0 : 1.0) * (static_cast<double>(frac) * 0x1p-24);\n", "  if (exp == 31 && frac != 0) frac |= 512; // Quiet, preserving sign and payload.\n", "  return std::bit_cast<double>(sign | (uint64_t(exp == 31 ? 2047 : exp + 1008) << 52) | (frac << 42));\n}\n"),
         ("al_f16_narrow")("inline int64_t al_f16_narrow(double x) {\n", "  uint32_t bits = std::bit_cast<uint32_t>(static_cast<float>(x));\n", "  uint32_t sign = (bits >> 16) & 0x8000, exp = (bits >> 23) & 255, frac = bits & 0x7fffff;\n", "  if (exp == 255 && frac != 0) return 0x7e00;\n", "  if (exp >= 143) return sign | 0x7c00;\n", "  if (exp < 102) return sign;\n", "  unsigned shift = exp >= 113 ? 13 : 126 - exp;\n", "  uint32_t mant = exp >= 113 ? frac : frac | 0x800000;\n", "  uint32_t base = exp >= 113 ? (exp - 112) << 10 : 0;\n", "  // Add half minus one, plus the retained bit for ties-to-even.\n", "  uint32_t rounded = (mant + ((1u << (shift - 1)) - 1) + ((mant >> shift) & 1)) >> shift;\n", "  return sign | (base + rounded);\n}\n")
@@ -524,10 +527,14 @@ xar_cpp_render_includes(Prelude, Body) ->
                                     case xar_str_contains_p(Prelude, "std::ceil") of
                                         AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
                                         _ ->
-                                            case xar_str_contains_p(Prelude, "std::round") of
+                                            case xar_str_contains_p(Prelude, "std::trunc") of
                                                 AlOr_6 when AlOr_6 =/= nil, AlOr_6 =/= false -> AlOr_6;
                                                 _ ->
-                                                    xar_str_contains_p(Prelude, "std::fabs")
+                                                    case xar_str_contains_p(Prelude, "std::round") of
+                                                        AlOr_7 when AlOr_7 =/= nil, AlOr_7 =/= false -> AlOr_7;
+                                                        _ ->
+                                                            xar_str_contains_p(Prelude, "std::fabs")
+                                                    end
                                             end
                                     end
                             end
@@ -535,19 +542,19 @@ xar_cpp_render_includes(Prelude, Body) ->
             end
     end,
     NeedCstddef = case xar_cpp_has_in_either(Prelude, Body, "std::size_t") of
-        AlOr_7 when AlOr_7 =/= nil, AlOr_7 =/= false -> AlOr_7;
+        AlOr_8 when AlOr_8 =/= nil, AlOr_8 =/= false -> AlOr_8;
         _ ->
             xar_cpp_has_in_either(Prelude, Body, "std::nullptr_t")
     end,
     NeedLimits = xar_cpp_has_in_either(Prelude, Body, "std::numeric_limits"),
     NeedStdexcept = case xar_cpp_has_in_either(Prelude, Body, "std::runtime_error") of
-        AlOr_8 when AlOr_8 =/= nil, AlOr_8 =/= false -> AlOr_8;
+        AlOr_9 when AlOr_9 =/= nil, AlOr_9 =/= false -> AlOr_9;
         _ ->
             case xar_str_contains_p(Prelude, "std::out_of_range") of
-                AlOr_9 when AlOr_9 =/= nil, AlOr_9 =/= false -> AlOr_9;
+                AlOr_10 when AlOr_10 =/= nil, AlOr_10 =/= false -> AlOr_10;
                 _ ->
                     case xar_str_contains_p(Prelude, "std::overflow_error") of
-                        AlOr_10 when AlOr_10 =/= nil, AlOr_10 =/= false -> AlOr_10;
+                        AlOr_11 when AlOr_11 =/= nil, AlOr_11 =/= false -> AlOr_11;
                         _ ->
                             xar_str_contains_p(Prelude, "std::domain_error")
                     end
@@ -555,24 +562,24 @@ xar_cpp_render_includes(Prelude, Body) ->
     end,
     NeedSv = xar_str_contains_p(Prelude, "std::string_view"),
     NeedTuple = case xar_cpp_has_in_either(Prelude, Body, "std::tuple") of
-        AlOr_11 when AlOr_11 =/= nil, AlOr_11 =/= false -> AlOr_11;
+        AlOr_12 when AlOr_12 =/= nil, AlOr_12 =/= false -> AlOr_12;
         _ ->
             xar_str_contains_p(Body, "std::make_tuple")
     end,
     NeedTt = case xar_str_contains_p(Prelude, "std::is_") of
-        AlOr_12 when AlOr_12 =/= nil, AlOr_12 =/= false -> AlOr_12;
+        AlOr_13 when AlOr_13 =/= nil, AlOr_13 =/= false -> AlOr_13;
         _ ->
             case xar_str_contains_p(Prelude, "std::decay_t") of
-                AlOr_13 when AlOr_13 =/= nil, AlOr_13 =/= false -> AlOr_13;
+                AlOr_14 when AlOr_14 =/= nil, AlOr_14 =/= false -> AlOr_14;
                 _ ->
                     case xar_str_contains_p(Prelude, "std::enable_if_t") of
-                        AlOr_14 when AlOr_14 =/= nil, AlOr_14 =/= false -> AlOr_14;
+                        AlOr_15 when AlOr_15 =/= nil, AlOr_15 =/= false -> AlOr_15;
                         _ ->
                             case xar_str_contains_p(Prelude, "std::conditional_t") of
-                                AlOr_15 when AlOr_15 =/= nil, AlOr_15 =/= false -> AlOr_15;
+                                AlOr_16 when AlOr_16 =/= nil, AlOr_16 =/= false -> AlOr_16;
                                 _ ->
                                     case xar_str_contains_p(Body, "std::type_identity_t") of
-                                        AlOr_16 when AlOr_16 =/= nil, AlOr_16 =/= false -> AlOr_16;
+                                        AlOr_17 when AlOr_17 =/= nil, AlOr_17 =/= false -> AlOr_17;
                                         _ ->
                                             xar_str_contains_p(Body, "std::decay_t")
                                     end
@@ -581,7 +588,7 @@ xar_cpp_render_includes(Prelude, Body) ->
             end
     end,
     NeedConcepts = case xar_cpp_has_in_either(Prelude, Body, "std::convertible_to") of
-        AlOr_17 when AlOr_17 =/= nil, AlOr_17 =/= false -> AlOr_17;
+        AlOr_18 when AlOr_18 =/= nil, AlOr_18 =/= false -> AlOr_18;
         _ ->
             xar_cpp_has_in_either(Prelude, Body, "std::same_as")
     end,

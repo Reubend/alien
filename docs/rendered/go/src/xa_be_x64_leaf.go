@@ -695,7 +695,7 @@ func xaBeX64LeafMinsOkPOpts(ins any, lm any, win64P any) any {
 				return xaBeX64LeafXmmOkP(nth(2, ins), win64P)
 			},
 		)
-	} else if alTruthy(xaBeX64LeafInP(op, []any{83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195})) {
+	} else if alTruthy(xaBeX64LeafInP(op, []any{83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 262})) {
 		return alAnd(
 			xaBeX64LeafXmmOkP(nth(1, ins), win64P),
 			func() any {
@@ -878,6 +878,7 @@ func xaBeX64LeafFlagsDeadP(xs any, live any, tails any, seen any) any {
 			145,
 			148,
 			163,
+			262,
 		},
 	)) {
 		return xaBeX64LeafFlagsDeadP(
@@ -928,6 +929,7 @@ func xaBeX64LeafReadsRegP(ins any, r any) any {
 			185,
 			191,
 			195,
+			262,
 		},
 	)) {
 		return nil

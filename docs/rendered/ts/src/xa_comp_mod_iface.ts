@@ -3782,6 +3782,7 @@ export function xaLeanInstChecks(ins: unknown, va: unknown, tbl: unknown, acc: u
     case 112n:
     case 155n:
     case 157n:
+    case 262n:
     {
       return xaLeanPushVeximm(op, nth(1n, ins), nth(2n, ins), nth(3n, ins), acc);
     }

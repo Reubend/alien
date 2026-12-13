@@ -474,6 +474,9 @@ fun xarInferArgTy(arg: Any?, stbl: Any?): Any? {
                     hn == "f64-sqrt" ||
                     hn == "f64" ||
                     hn == "f64-fma" ||
+                    hn == "f64-floor" ||
+                    hn == "f64-ceil" ||
+                    hn == "f64-trunc" ||
                     hn == "f32-fma" ||
                     hn == "f16-bits->f32") -> {
                     return "f64"
@@ -529,6 +532,15 @@ fun xarFpxHelper(hn: String, n: Long, lang: String): String {
                 "f32-fma" -> {
                     return "alF32Fma"
                 }
+                "f64-floor" -> {
+                    return "alF64Floor"
+                }
+                "f64-ceil" -> {
+                    return "alF64Ceil"
+                }
+                "f64-trunc" -> {
+                    return "alF64Trunc"
+                }
                 "f16-bits->f32" -> {
                     return "alF16Widen"
                 }
@@ -545,6 +557,15 @@ fun xarFpxHelper(hn: String, n: Long, lang: String): String {
                 "f32-fma" -> {
                     return "al_f32_fma"
                 }
+                "f64-floor" -> {
+                    return "al_f64_floor"
+                }
+                "f64-ceil" -> {
+                    return "al_f64_ceil"
+                }
+                "f64-trunc" -> {
+                    return "al_f64_trunc"
+                }
                 "f16-bits->f32" -> {
                     return "al_f16_widen"
                 }
@@ -559,7 +580,9 @@ fun xarFpxHelper(hn: String, n: Long, lang: String): String {
 // Keep the exact builtin dispatch separate from ordinary target name mangling.
 fun xarFpxBuiltinP(hn: String): Boolean {
     return ((xarStrEq2(hn, "f64-fma", "f32-fma")) != null ||
-        (xarStrEq2(hn, "f16-bits->f32", "f32->f16-bits")) != null)
+        (xarStrEq2(hn, "f16-bits->f32", "f32->f16-bits")) != null ||
+        (xarStrEq2(hn, "f64-floor", "f64-ceil")) != null ||
+        hn == "f64-trunc")
 }
 
 // Update `__cur_var_tys` for parallel `let`/`par-let` bindings so local aliases propagate type

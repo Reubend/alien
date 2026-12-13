@@ -2959,6 +2959,45 @@ function xaAirRtW1nFltPart1() {
     ],
     [
       sym("routine"),
+      "rt_b_f64_floor",
+      [[sym("a"), sym("val")]],
+      sym("->"),
+      [sym("val")],
+      [sym("attrs"), sym("noguard")],
+      [
+        sym("let"),
+        [[sym("fa"), sym("f64"), [sym("call"), "rt_f64_unbox", sym("a")]]],
+        [sym("tailcall"), "rt_f64_box", [sym("ffloor"), sym("fa")]]
+      ]
+    ],
+    [
+      sym("routine"),
+      "rt_b_f64_ceil",
+      [[sym("a"), sym("val")]],
+      sym("->"),
+      [sym("val")],
+      [sym("attrs"), sym("noguard")],
+      [
+        sym("let"),
+        [[sym("fa"), sym("f64"), [sym("call"), "rt_f64_unbox", sym("a")]]],
+        [sym("tailcall"), "rt_f64_box", [sym("fceil"), sym("fa")]]
+      ]
+    ],
+    [
+      sym("routine"),
+      "rt_b_f64_trunc",
+      [[sym("a"), sym("val")]],
+      sym("->"),
+      [sym("val")],
+      [sym("attrs"), sym("noguard")],
+      [
+        sym("let"),
+        [[sym("fa"), sym("f64"), [sym("call"), "rt_f64_unbox", sym("a")]]],
+        [sym("tailcall"), "rt_f64_box", [sym("ftrunc"), sym("fa")]]
+      ]
+    ],
+    [
+      sym("routine"),
       "rt_b_f64_to_int",
       [[sym("x"), sym("val")]],
       sym("->"),

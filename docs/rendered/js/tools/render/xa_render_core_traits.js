@@ -538,6 +538,9 @@ function xarInferArgTy(arg, stbl) {
       al_equal(hn, "f64-sqrt") ||
       al_equal(hn, "f64") ||
       al_equal(hn, "f64-fma") ||
+      al_equal(hn, "f64-floor") ||
+      al_equal(hn, "f64-ceil") ||
+      al_equal(hn, "f64-trunc") ||
       al_equal(hn, "f32-fma") ||
       al_equal(hn, "f16-bits->f32"))) {
       return sym("f64");
@@ -591,6 +594,18 @@ function xarFpxHelper(hn, n, lang) {
       {
         return "alF32Fma";
       }
+      case "f64-floor":
+      {
+        return "alF64Floor";
+      }
+      case "f64-ceil":
+      {
+        return "alF64Ceil";
+      }
+      case "f64-trunc":
+      {
+        return "alF64Trunc";
+      }
       case "f16-bits->f32":
       {
         return "alF16Widen";
@@ -610,6 +625,18 @@ function xarFpxHelper(hn, n, lang) {
       {
         return "al_f32_fma";
       }
+      case "f64-floor":
+      {
+        return "al_f64_floor";
+      }
+      case "f64-ceil":
+      {
+        return "al_f64_ceil";
+      }
+      case "f64-trunc":
+      {
+        return "al_f64_trunc";
+      }
       case "f16-bits->f32":
       {
         return "al_f16_widen";
@@ -627,7 +654,10 @@ function xarFpxHelper(hn, n, lang) {
 function xarFpxBuiltinP(hn) {
   return al_or(
     xarStrEq2(hn, "f64-fma", "f32-fma"),
-    () => xarStrEq2(hn, "f16-bits->f32", "f32->f16-bits")
+    () => al_or(
+      xarStrEq2(hn, "f16-bits->f32", "f32->f16-bits"),
+      () => al_or(xarStrEq2(hn, "f64-floor", "f64-ceil"), () => al_equal(hn, "f64-trunc"))
+    )
   );
 }
 

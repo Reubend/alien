@@ -5776,14 +5776,27 @@ template <typename C> inline auto al_reverse(const C& xs) {
     ), al_tail(r1s));
   } else if ((op == int64_t{94}) &&
     al_is_pair(r1) &&
-    (al_head(al_head(r1)) == int64_t{90}) &&
+    ((al_head(al_head(r1)) == int64_t{90}) || (al_head(al_head(r1)) == int64_t{262})) &&
     (al_nth(int64_t{1}, al_head(r1)) == al_nth(int64_t{1}, ins)) &&
     (al_nth(int64_t{2}, al_head(r1)) == al_nth(int64_t{1}, ins))) {
-    return al_cons(al_list(al_list(int64_t{90}, al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins))), al_tail(r1));
+    return al_cons(al_list(
+      [&]() -> AlVal {
+        if (al_head(al_head(r1)) == int64_t{262}) {
+          return al_list(
+            int64_t{262},
+            al_nth(int64_t{1}, ins),
+            al_nth(int64_t{2}, ins),
+            al_nth(int64_t{3}, al_head(r1))
+          );
+        } else {
+          return al_list(int64_t{90}, al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins));
+        }
+      }()
+    ), al_tail(r1));
   } else if ((op == int64_t{152}) &&
     (!(al_nth(int64_t{1}, ins) == al_nth(int64_t{2}, ins))) &&
     al_is_pair(r1) &&
-    (al_head(al_head(r1)) == int64_t{90}) &&
+    ((al_head(al_head(r1)) == int64_t{90}) || (al_head(al_head(r1)) == int64_t{262})) &&
     (al_nth(int64_t{1}, al_head(r1)) == al_nth(int64_t{1}, ins)) &&
     (al_nth(int64_t{2}, al_head(r1)) == al_nth(int64_t{1}, ins)) &&
     al_truthy(xa_be_x64_pp_xmm_hi_dead_m(
@@ -5791,7 +5804,20 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_tail(r1),
       int64_t{32}
     ))) {
-    return al_cons(al_list(al_list(int64_t{90}, al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins))), al_tail(r1));
+    return al_cons(al_list(
+      [&]() -> AlVal {
+        if (al_head(al_head(r1)) == int64_t{262}) {
+          return al_list(
+            int64_t{262},
+            al_nth(int64_t{1}, ins),
+            al_nth(int64_t{2}, ins),
+            al_nth(int64_t{3}, al_head(r1))
+          );
+        } else {
+          return al_list(int64_t{90}, al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins));
+        }
+      }()
+    ), al_tail(r1));
   } else if (((op == int64_t{97}) || (op == int64_t{95})) &&
     (!(al_nth(int64_t{1}, ins) == int64_t{15})) &&
     (!((al_nth(int64_t{2}, ins) == int64_t{5}) &&
@@ -6496,7 +6522,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
         (op == int64_t{152}) ||
         (op == int64_t{194}) ||
         (op == int64_t{208}) ||
-        (op == int64_t{209})) &&
+        (op == int64_t{209}) ||
+        (op == int64_t{262})) &&
       (!(al_nth(int64_t{1}, ins) == int64_t{15})) &&
       (!(al_nth(int64_t{1}, ins) == s))) {
       return xa_be_x64_pp_drop_dup_x15(
@@ -6548,7 +6575,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       (op == int64_t{89}) ||
       (op == int64_t{90}) ||
       (op == int64_t{94}) ||
-      (op == int64_t{96})) {
+      (op == int64_t{96}) ||
+      (op == int64_t{262})) {
       return xa_be_x64_pp_xmm_hi_dead_m(mk, al_tail(xs), al_fx_sub(fuel, int64_t{1}));
     } else if (op == int64_t{101}) {
       const auto db = al_shl(int64_t{1}, al_nth(int64_t{1}, ins));

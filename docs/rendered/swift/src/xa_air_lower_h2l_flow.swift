@@ -429,7 +429,7 @@ func xaAirH2lIsF64ConsumerOpP(_ op: Any?, _ args: Any?, _ dsts: Any?, _ attrs: A
             return nil
         } else if (xaAirH2lF64vScSite(cname, args, nth(0, dsts.0), valtbl)) != nil {
             return (xaAirH2lF64vScSite(cname, args, nth(0, dsts.0), valtbl)).0
-        } else if (cname == "rt_b_f64_sqrt" &&
+        } else if (xaAirH2lF64UnLop(cname) != nil &&
             xaListLen(args) == 2 &&
             xaAirVOpType(nth(1, args), valtbl) == "val") {
             return "sqrt"
@@ -499,7 +499,7 @@ func xaAirH2lIsF64BoxCandP(_ op: Any?, _ args: Any?, _ origArgs: Any?, _ dsts: A
                         (xaAirH2lOpIsKindP(nth(1, args), kmap, "f64")) != nil) &&
                     ((xaAirH2lOpIsKindP(nth(2, origArgs), kmap, "f64")) != nil ||
                         (xaAirH2lOpIsKindP(nth(2, args), kmap, "f64")) != nil))
-            } else if (cname == "rt_b_f64_sqrt" &&
+            } else if (xaAirH2lF64UnLop(cname) != nil &&
                 xaListLen(args) == 2 &&
                 xaAirVOpType(nth(1, args), valtbl) == "val") {
                 return ((xaAirH2lOpIsKindP(nth(1, origArgs), kmap, "f64")) != nil ||

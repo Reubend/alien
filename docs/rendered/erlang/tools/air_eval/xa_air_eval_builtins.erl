@@ -500,6 +500,9 @@ xaire_builtin_rt_alias(Bname) ->
         "f64>" -> "rt_b_f64_gt";
         "f64=" -> "rt_b_f64_eq";
         "f64sqrt" -> "rt_b_f64_sqrt";
+        "f64-floor" -> "rt_b_f64_floor";
+        "f64-ceil" -> "rt_b_f64_ceil";
+        "f64-trunc" -> "rt_b_f64_trunc";
         "f64-fma" -> "rt_b_f64_fma";
         "f32-fma" -> "rt_b_f32_fma";
         "f16-bits->f32" -> "rt_b_f16_bits_to_f32";
@@ -3096,7 +3099,7 @@ xaire_exec_l_conv(Inst, St) ->
                             end
                     end
             end;
-            AlCase_1 when AlCase_1 =:= 'l.fadd'; AlCase_1 =:= 'l.fsub'; AlCase_1 =:= 'l.fmul'; AlCase_1 =:= 'l.fdiv'; AlCase_1 =:= 'l.fsqrt'; AlCase_1 =:= 'l.fma'; AlCase_1 =:= 'l.fmsub'; AlCase_1 =:= 'l.fmin'; AlCase_1 =:= 'l.fmax'; AlCase_1 =:= 'l.cvt.i64.f64'; AlCase_1 =:= 'l.cvt.f64.i64'; AlCase_1 =:= 'l.cvt.f32.f64'; AlCase_1 =:= 'l.cvt.f64.f32'; AlCase_1 =:= 'l.f16.widen'; AlCase_1 =:= 'l.f16.narrow' -> D0ty = case (is_list(dsts) andalso dsts =/= []) of
+            AlCase_1 when AlCase_1 =:= 'l.fadd'; AlCase_1 =:= 'l.fsub'; AlCase_1 =:= 'l.fmul'; AlCase_1 =:= 'l.fdiv'; AlCase_1 =:= 'l.fsqrt'; AlCase_1 =:= 'l.ffloor'; AlCase_1 =:= 'l.fceil'; AlCase_1 =:= 'l.ftrunc'; AlCase_1 =:= 'l.fma'; AlCase_1 =:= 'l.fmsub'; AlCase_1 =:= 'l.fmin'; AlCase_1 =:= 'l.fmax'; AlCase_1 =:= 'l.cvt.i64.f64'; AlCase_1 =:= 'l.cvt.f64.i64'; AlCase_1 =:= 'l.cvt.f32.f64'; AlCase_1 =:= 'l.cvt.f64.f32'; AlCase_1 =:= 'l.f16.widen'; AlCase_1 =:= 'l.f16.narrow' -> D0ty = case (is_list(dsts) andalso dsts =/= []) of
                 true -> al_nth(1, al_car(dsts));
                 false -> "f64"
             end,
@@ -3488,7 +3491,7 @@ xaire_exec_inst(Inst, St) ->
         AlCase_6 when AlCase_6 =:= 'h.catch.enter'; AlCase_6 =:= 'h.catch.exit'; AlCase_6 =:= 'h.arena.enter'; AlCase_6 =:= 'h.arena.exit'; AlCase_6 =:= 'h.fuel' -> xaire_exec_h_region(Inst, St);
         AlCase_7 when AlCase_7 =:= 'h.case'; AlCase_7 =:= call; AlCase_7 =:= 'call.u'; AlCase_7 =:= 'call.clo'; AlCase_7 =:= 'call.ext'; AlCase_7 =:= 'call.ext.raw'; AlCase_7 =:= 'call.rt'; AlCase_7 =:= 'h.mv.call' -> xaire_exec_h_calls(Inst, St);
         AlCase_8 when AlCase_8 =:= 'l.add'; AlCase_8 =:= 'l.sub'; AlCase_8 =:= 'l.mul'; AlCase_8 =:= 'l.and'; AlCase_8 =:= 'l.or'; AlCase_8 =:= 'l.xor'; AlCase_8 =:= 'l.shl'; AlCase_8 =:= 'l.shr'; AlCase_8 =:= 'l.sar'; AlCase_8 =:= 'l.sdiv'; AlCase_8 =:= 'l.udiv'; AlCase_8 =:= 'l.srem'; AlCase_8 =:= 'l.urem'; AlCase_8 =:= 'l.mulh'; AlCase_8 =:= 'l.umulh'; AlCase_8 =:= 'l.rotr32'; AlCase_8 =:= 'l.add.ovf'; AlCase_8 =:= 'l.sub.ovf'; AlCase_8 =:= 'l.mul.ovf'; AlCase_8 =:= 'l.add.c'; AlCase_8 =:= 'l.sub.c'; AlCase_8 =:= 'l.not'; AlCase_8 =:= 'l.neg'; AlCase_8 =:= 'l.popcnt'; AlCase_8 =:= 'l.clz'; AlCase_8 =:= 'l.ctz'; AlCase_8 =:= 'l.bswap'; AlCase_8 =:= 'l.eq'; AlCase_8 =:= 'l.ne'; AlCase_8 =:= 'l.lt'; AlCase_8 =:= 'l.le'; AlCase_8 =:= 'l.gt'; AlCase_8 =:= 'l.ge'; AlCase_8 =:= 'l.ult'; AlCase_8 =:= 'l.ule'; AlCase_8 =:= 'l.ugt'; AlCase_8 =:= 'l.uge'; AlCase_8 =:= 'l.select'; AlCase_8 =:= 'l.zext'; AlCase_8 =:= 'l.sext'; AlCase_8 =:= 'l.trunc' -> xaire_exec_l_int(Inst, St);
-        AlCase_9 when AlCase_9 =:= 'l.bitcast'; AlCase_9 =:= 'l.val.bits'; AlCase_9 =:= 'l.fix.word'; AlCase_9 =:= 'l.fadd'; AlCase_9 =:= 'l.fsub'; AlCase_9 =:= 'l.fmul'; AlCase_9 =:= 'l.fdiv'; AlCase_9 =:= 'l.fsqrt'; AlCase_9 =:= 'l.fma'; AlCase_9 =:= 'l.fmsub'; AlCase_9 =:= 'l.fmin'; AlCase_9 =:= 'l.fmax'; AlCase_9 =:= 'l.cvt.i64.f64'; AlCase_9 =:= 'l.cvt.f64.i64'; AlCase_9 =:= 'l.cvt.f32.f64'; AlCase_9 =:= 'l.cvt.f64.f32'; AlCase_9 =:= 'l.f16.widen'; AlCase_9 =:= 'l.f16.narrow' -> xaire_exec_l_conv(Inst, St);
+        AlCase_9 when AlCase_9 =:= 'l.bitcast'; AlCase_9 =:= 'l.val.bits'; AlCase_9 =:= 'l.fix.word'; AlCase_9 =:= 'l.fadd'; AlCase_9 =:= 'l.fsub'; AlCase_9 =:= 'l.fmul'; AlCase_9 =:= 'l.fdiv'; AlCase_9 =:= 'l.fsqrt'; AlCase_9 =:= 'l.ffloor'; AlCase_9 =:= 'l.fceil'; AlCase_9 =:= 'l.ftrunc'; AlCase_9 =:= 'l.fma'; AlCase_9 =:= 'l.fmsub'; AlCase_9 =:= 'l.fmin'; AlCase_9 =:= 'l.fmax'; AlCase_9 =:= 'l.cvt.i64.f64'; AlCase_9 =:= 'l.cvt.f64.i64'; AlCase_9 =:= 'l.cvt.f32.f64'; AlCase_9 =:= 'l.cvt.f64.f32'; AlCase_9 =:= 'l.f16.widen'; AlCase_9 =:= 'l.f16.narrow' -> xaire_exec_l_conv(Inst, St);
         AlCase_10 when AlCase_10 =:= 'l.fcmp'; AlCase_10 =:= 'l.cycles'; AlCase_10 =:= 'l.clo.self'; AlCase_10 =:= 'l.cpu.has'; AlCase_10 =:= 'l.ptr.to.i64'; AlCase_10 =:= 'l.i64.to.ptr'; AlCase_10 =:= 'l.ptr.add'; AlCase_10 =:= 'l.val.from.i64' -> xaire_exec_l_word(Inst, St);
         AlCase_11 when AlCase_11 =:= 'l.hp.get'; AlCase_11 =:= 'l.hp.set'; AlCase_11 =:= 'l.hl.get'; AlCase_11 =:= 'l.hl.set'; AlCase_11 =:= 'l.fp.get'; AlCase_11 =:= 'l.sym.addr'; AlCase_11 =:= 'l.alloca'; AlCase_11 =:= 'l.icache.flush'; AlCase_11 =:= 'l.fence'; AlCase_11 =:= 'l.spin-hint'; AlCase_11 =:= 'l.sys' -> xaire_exec_l_rt(Inst, St);
         AlCase_12 when AlCase_12 =:= 'l.alloc'; AlCase_12 =:= 'l.alloc.fill'; AlCase_12 =:= 'l.tag'; AlCase_12 =:= 'l.addr'; AlCase_12 =:= 'l.load'; AlCase_12 =:= 'l.load.imm'; AlCase_12 =:= 'l.load.vol'; AlCase_12 =:= 'l.store'; AlCase_12 =:= 'l.store.vol'; AlCase_12 =:= 'l.loadx'; AlCase_12 =:= 'l.storex'; AlCase_12 =:= 'l.store.wb'; AlCase_12 =:= 'l.memcpy'; AlCase_12 =:= 'l.memset'; AlCase_12 =:= 'l.tc.load'; AlCase_12 =:= 'l.tc.store'; AlCase_12 =:= 'l.load.acq'; AlCase_12 =:= 'l.load.sc'; AlCase_12 =:= 'l.store.rel'; AlCase_12 =:= 'l.store.sc'; AlCase_12 =:= 'l.cas'; AlCase_12 =:= 'l.xchg'; AlCase_12 =:= 'l.xadd' -> xaire_eval_l_mem(Inst, St);

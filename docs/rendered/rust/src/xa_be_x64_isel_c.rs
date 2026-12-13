@@ -986,6 +986,20 @@ pub fn xa_be_x64_lower_inst_op_lf(ins: Val, ipos: Val, air_fn: Val, ctx: Val, st
         } else {
             s5
         }
+    } else if ((opstr == "l.ffloor") || (opstr == "l.fceil") || (opstr == "l.ftrunc")) {
+        let imm = (if (opstr == "l.ffloor") { 9 } else { (if (opstr == "l.fceil") { 10 } else { 11 }) });
+        let dx = xa_be_x64_op_xmm_id(d0_xloc);
+        let tx = (if (dx >= 0) { dx } else { xa_be_x64_pick_xmm_temp(fr, None) });
+        let tmp0 = xa_be_x64_fr_tmp0(fr);
+        let s0 = (if (dx < 0) { xa_be_x64_emit_xmm_tmp_save(fr, 5, tmp0, tx, st) } else { st });
+        let s1 = xa_be_x64_load_op_xmm_typed(head(args), "f64", tx, loc_map, vmap, fr, data_map, s0);
+        let s2 = xa_be_x64_emit(vec![262, tx, tx, imm], s1);
+        let s3 = xa_be_x64_store_xmm(d0_xloc, tx, fr, s2);
+        if (dx < 0) {
+            xa_be_x64_emit_xmm_tmp_rest(fr, tx, 5, tmp0, s3)
+        } else {
+            s3
+        }
     } else if ((opstr == "l.fma") || (opstr == "l.fmsub")) {
         xa_be_x64_lower_fma_op(ins, opstr, ctx, st)
     } else if ((opstr == "l.f16.widen") || (opstr == "l.f16.narrow")) {

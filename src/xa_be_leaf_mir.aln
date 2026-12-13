@@ -227,7 +227,7 @@
     (cond
       ((not (numberp op)) t)
       ((xa-be-x64-leaf-in-p op '(9 18 19 20 59 182)) t)
-      ((xa-be-x64-leaf-in-p op '(0 5 6 7 8 21 51 52 83 86 87 88 89 90 91 94 116 117 152 168 184 185 191 195)) nil)
+      ((xa-be-x64-leaf-in-p op '(0 5 6 7 8 21 51 52 83 86 87 88 89 90 91 94 116 117 152 168 184 185 191 195 262)) nil)
       ((xa-be-x64-leaf-in-p op '(4 10 11 12 13 16 31 32 33 34 35 36 57 58 61 62 63 64 65 66 67 80 96 115 137 138 141 142 183 207))
        (xa-be-leaf-x64-fp-sp-p (nth 1 ins)))
       ((xa-be-x64-leaf-in-p op '(79 92 95 114 140)) (xa-be-leaf-x64-fp-sp-p (nth 2 ins)))
@@ -253,7 +253,7 @@
     (cond
       ((not (symbolp op)) t)
       ((xa-be-x64-leaf-in-p op '(bl blr)) t)
-      ((xa-be-x64-leaf-in-p op '(lbl nop ret b bcond fadd-d fsub-d fmul-d fdiv-d fsqrt-d fmov-dd fcvt-ds fcvt-sd fmadd-d fmsub-d fcmp-d fcsel-d)) nil)
+      ((xa-be-x64-leaf-in-p op '(lbl nop ret b bcond fadd-d fsub-d fmul-d fdiv-d fsqrt-d frintm-d frintp-d frintz-d fmov-dd fcvt-ds fcvt-sd fmadd-d fmsub-d fcmp-d fcsel-d)) nil)
       ((xa-be-x64-leaf-in-p op '(cbz cbnz tbz tbnz cmp-i cmn-i cmp-i12 cmn-i12 tst-bm tst-bm0 movz movn movk cset adr-ldr-x fmov-xd))
        (xa-be-leaf-a64-fp-sp-p (nth 1 ins)))
       ((eq op 'ccmp-i) (xa-be-leaf-a64-fp-p (nth 1 ins)))
@@ -331,7 +331,7 @@
   (let ((op (if (pairp ins) (car ins) nil)))
     (cond
       ((not (symbolp op)) t)
-      ((xa-be-x64-leaf-in-p op '(lbl nop b bcond fadd-d fsub-d fmul-d fdiv-d fsqrt-d fmov-dd fcvt-ds fcvt-sd fmadd-d fmsub-d fcmp-d fcsel-d
+      ((xa-be-x64-leaf-in-p op '(lbl nop b bcond fadd-d fsub-d fmul-d fdiv-d fsqrt-d frintm-d frintp-d frintz-d fmov-dd fcvt-ds fcvt-sd fmadd-d fmsub-d fcmp-d fcsel-d
                                  movz movn cset adr-ldr-x fmov-xd)) nil)
       ((eq op 'ret) (or (and (fx>= r 0) (fx<= r 7)) (and (fx>= r 19) (fx<= r 30))))
       ((xa-be-x64-leaf-in-p op '(movk cbz cbnz tbz tbnz cmp-i cmn-i cmp-i12 cmn-i12 tst-bm tst-bm0 ccmp-i)) (equal (nth 1 ins) r))
@@ -698,7 +698,7 @@
       ((xa-be-x64-leaf-in-p op '(63 64 65 66)) (or (fx= r 0) (fx= r 2)))
       ((fx= op 52) (fx= r 2))
       ((xa-be-x64-leaf-in-p op '(76 140 145)) (equal (nth 2 ins) r))
-      ((xa-be-x64-leaf-in-p op '(83 86 87 88 89 90 94 95 114 116 117 152 168 184 185 195 196 197 79 92)) nil)
+      ((xa-be-x64-leaf-in-p op '(83 86 87 88 89 90 94 95 114 116 117 152 168 184 185 195 196 197 79 92 262)) nil)
       ((xa-be-x64-leaf-in-p op '(1 2 4 11 12 14 16 23 24 25 26 27 29 30 31 32 33 34 35 36 37 38 40 42 44 56 57 58 61 62 67 69 77 78
                                   80 120 135 137 138 139 141 143 148 163 183 187 189 207 245 246 247))
        (equal (nth 1 ins) r))

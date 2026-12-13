@@ -1046,6 +1046,20 @@ export function xaBeX64LowerInstOpLf(ins: unknown, ipos: unknown, airFn: unknown
     } else {
       return s5;
     }
+  } else if ((al_equal(opstr, "l.ffloor") || al_equal(opstr, "l.fceil") || al_equal(opstr, "l.ftrunc"))) {
+    const imm = (al_equal(opstr, "l.ffloor") ? 9n : (al_equal(opstr, "l.fceil") ? 10n : 11n));
+    const dx = xaBeX64OpXmmId(d0Xloc);
+    const tx = ((dx >= 0n) ? dx : xaBeX64PickXmmTemp(fr, null));
+    const tmp0 = xaBeX64FrTmp0(fr);
+    const s0 = ((dx < 0n) ? xaBeX64EmitXmmTmpSave(fr, 5n, tmp0, tx, st) : st);
+    const s1 = xaBeX64LoadOpXmmTyped(head(args), "f64", tx, locMap, vmap, fr, dataMap, s0);
+    const s2 = xaBeX64Emit([262n, tx, tx, imm], s1);
+    const s3 = xaBeX64StoreXmm(d0Xloc, tx, fr, s2);
+    if ((dx < 0n)) {
+      return xaBeX64EmitXmmTmpRest(fr, tx, 5n, tmp0, s3);
+    } else {
+      return s3;
+    }
   } else if ((al_equal(opstr, "l.fma") || al_equal(opstr, "l.fmsub"))) {
     return xaBeX64LowerFmaOp(ins, opstr, ctx, st);
   } else if ((al_equal(opstr, "l.f16.widen") || al_equal(opstr, "l.f16.narrow"))) {

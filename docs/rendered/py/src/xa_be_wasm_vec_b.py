@@ -154,6 +154,15 @@ def xa_be_wasm_push_unary(ins, op, fx, mc, acc):
                     )(xa_be_wasm_op(src, (125 if al_truthy(f32p) else 124), None, fx, mc, acc))
             )(al_equal(dt, "f32"))
         ),
+        ("l.ffloor"("l.fceil", "l.ftrunc"))(
+            (
+                lambda r:
+                    (
+                        lambda wop:
+                            [cons(wop, head(r)), tail(r), 124]
+                    )((155 if al_equal(op, "l.fceil") else (156 if al_equal(op, "l.ffloor") else 157)))
+            )(xa_be_wasm_op(src, 124, None, fx, mc, acc))
+        ),
         "l.cvt.f64.i64"(
             (
                 lambda f32p:

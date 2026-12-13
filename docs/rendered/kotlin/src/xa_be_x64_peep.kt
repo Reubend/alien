@@ -4276,19 +4276,19 @@ fun xaBeX64PpTryR2Ex2(ins: Any?, r1: Any?, ltM: Any?, refM: Any?, st32M: Any?, n
         }
         (op == 94L &&
             pairp(r1) &&
-            r1.first.first == 90L &&
+            (r1.first.first == 90L || r1.first.first == 262L) &&
             nth(1L, r1.first) == nth(1L, ins) &&
             nth(2L, r1.first) == nth(1L, ins)) -> {
-            return Pair(listOf(listOf(90L, nth(1L, ins), nth(2L, ins))), r1.second)
+            return Pair(listOf(if (r1.first.first == 262L) listOf(262L, nth(1L, ins), nth(2L, ins), nth(3L, r1.first)) else listOf(90L, nth(1L, ins), nth(2L, ins))), r1.second)
         }
         (op == 152L &&
             !(nth(1L, ins) == nth(2L, ins)) &&
             pairp(r1) &&
-            r1.first.first == 90L &&
+            (r1.first.first == 90L || r1.first.first == 262L) &&
             nth(1L, r1.first) == nth(1L, ins) &&
             nth(2L, r1.first) == nth(1L, ins) &&
             (xaBeX64PpXmmHiDeadM(1L shl nth(1L, ins), r1.second, 32L)) != null) -> {
-            return Pair(listOf(listOf(90L, nth(1L, ins), nth(2L, ins))), r1.second)
+            return Pair(listOf(if (r1.first.first == 262L) listOf(262L, nth(1L, ins), nth(2L, ins), nth(3L, r1.first)) else listOf(90L, nth(1L, ins), nth(2L, ins))), r1.second)
         }
         ((op == 97L || op == 95L) &&
             !(nth(1L, ins) == 15L) &&
@@ -4764,7 +4764,8 @@ private fun xaBeX64PpDropDupX15(s: Long, xs: Any?, fuel: Long, mid: Any?): Any? 
                     op == 152L ||
                     op == 194L ||
                     op == 208L ||
-                    op == 209L) &&
+                    op == 209L ||
+                    op == 262L) &&
                 !(nth(1L, ins) == 15L) &&
                 !(nth(1L, ins) == s)) -> {
                 return xaBeX64PpDropDupX15(s, xs.second, fuel - 1L, Pair(ins, mid))
@@ -4804,7 +4805,14 @@ private fun xaBeX64PpXmmHiDeadM(mk: Long, xs: Any?, fuel: Long): Any? {
                     val mk1 = if (!((mk and sb) == 0L)) mk or db else mk and (65535L xor db)
                     return xaBeX64PpXmmHiDeadM(mk1, xs.second, fuel - 1L)
                 }
-                (op == 86L || op == 87L || op == 88L || op == 89L || op == 90L || op == 94L || op == 96L) -> {
+                (op == 86L ||
+                    op == 87L ||
+                    op == 88L ||
+                    op == 89L ||
+                    op == 90L ||
+                    op == 94L ||
+                    op == 96L ||
+                    op == 262L) -> {
                     return xaBeX64PpXmmHiDeadM(mk, xs.second, fuel - 1L)
                 }
                 op == 101L -> {

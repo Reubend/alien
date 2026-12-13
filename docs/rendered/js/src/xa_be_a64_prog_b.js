@@ -3319,6 +3319,9 @@ function xaBeA64LeafMins(ins, defs) {
       return xaBeA64LeafFtransfer(ins, defs, 4n, null, [2n, 3n], null, sym("fpr"), null, 0n);
     }
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmov-dd"):
     {
       return xaBeA64LeafFtransfer(ins, defs, 3n, null, [2n], null, sym("fpr"), null, 0n);

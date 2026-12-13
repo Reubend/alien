@@ -793,15 +793,15 @@ All packed SIMD vectors support `len`, `at`, and `put` (with guarded [`rt_fbip_*
 
 **Scalar `f64` (`12`)**:
 
-- **[`f64`](../src/xa_air_rt_w1_num.aln#L963):**
+- **[`f64`](../src/xa_air_rt_w1_num.aln#L978):**
   - **Signature:** `(f64 x)`
   - **Cap:** `pure`
-  - **Description:** Convert integer, `f64`, or decimal string (`"1.5"`, `"inf"`, `"-inf"`, `"nan"`) to `f64`. Correctly rounded nearest ties-to-even via the native fast path / Eisel-Lemire / exact BigInt fallback ([`rt_f64_parse_exact`](../src/xa_air_rt_w1_num.aln#L1531)).
-- **[`f64->int`](../src/xa_air_rt_w1_num.aln#L932):**
+  - **Description:** Convert integer, `f64`, or decimal string (`"1.5"`, `"inf"`, `"-inf"`, `"nan"`) to `f64`. Correctly rounded nearest ties-to-even via the native fast path / Eisel-Lemire / exact BigInt fallback ([`rt_f64_parse_exact`](../src/xa_air_rt_w1_num.aln#L1546)).
+- **[`f64->int`](../src/xa_air_rt_w1_num.aln#L947):**
   - **Signature:** `(f64->int x)`
   - **Cap:** `pure`
   - **Description:** Convert `f64` to exact integer (truncation toward zero).
-- **[`f64->str`](../src/xa_air_rt_w1_num.aln#L1261):**
+- **[`f64->str`](../src/xa_air_rt_w1_num.aln#L1276):**
   - **Signature:** `(f64->str x)`
   - **Cap:** `pure`
   - **Description:** Shortest round-trippable decimal via native allocation-free Ryu ([`rt_ryu`](../src/xa_air_rt_w1_num.aln#L334)).
@@ -828,7 +828,19 @@ All packed SIMD vectors support `len`, `at`, and `put` (with guarded [`rt_fbip_*
 - **[`f64sqrt`](../src/xa_air_rt_w1_num.aln#L927):**
   - **Signature:** `(f64sqrt x)`
   - **Cap:** `pure`
-  - **Description:** IEEE-754 square root (`sqrtsd`).
+  - **Description:** IEEE-754 square root (`sqrtsd` on x86-64, `fsqrt` on AArch64, `f64.sqrt` on Wasm32).
+- **[`f64-floor`](../src/xa_air_rt_w1_num.aln#L932):**
+  - **Signature:** `(f64-floor x)`
+  - **Cap:** `pure`
+  - **Description:** IEEE-754 round toward negative infinity (`roundsd` imm `0x09` on x86-64, `frintm` on AArch64, `f64.floor` on Wasm32). Preserves `-0.0`, infinities, and integer values; quiets signaling NaNs per IEEE-754.
+- **[`f64-ceil`](../src/xa_air_rt_w1_num.aln#L937):**
+  - **Signature:** `(f64-ceil x)`
+  - **Cap:** `pure`
+  - **Description:** IEEE-754 round toward positive infinity (`roundsd` imm `0x0A` on x86-64, `frintp` on AArch64, `f64.ceil` on Wasm32). Preserves `-0.0`, infinities, and integer values; quiets signaling NaNs per IEEE-754.
+- **[`f64-trunc`](../src/xa_air_rt_w1_num.aln#L942):**
+  - **Signature:** `(f64-trunc x)`
+  - **Cap:** `pure`
+  - **Description:** IEEE-754 round toward zero (`roundsd` imm `0x0B` on x86-64, `frintz` on AArch64, `f64.trunc` on Wasm32). Preserves `-0.0`, infinities, and integer values; quiets signaling NaNs per IEEE-754.
 
 Explicit fused arithmetic and half-precision conversions are pure (`--caps none`) and can be used as first-class functions:
 
@@ -837,15 +849,15 @@ Explicit fused arithmetic and half-precision conversions are pure (`--caps none`
 - `(f16-bits->f32 h)` decodes the low 16 bits of a signed 64-bit integer. It preserves signed zeros, subnormals, and NaN signs and payloads, quieting signaling NaNs.
 - `(f32->f16-bits x)` rounds `x` to binary32 and then to binary16, returning an integer in `0..65535`. Overflow yields infinity and all NaNs map to `0x7e00`.
 
-- **[`f64<`](../src/xa_air_lower.aln#L1960):**
+- **[`f64<`](../src/xa_air_lower.aln#L1963):**
   - **Signature:** `(f64< a b)`
   - **Cap:** `pure`
   - **Description:** IEEE-754 less-than (`nil` if either operand is `NaN`).
-- **[`f64>`](../src/xa_air_lower.aln#L1961):**
+- **[`f64>`](../src/xa_air_lower.aln#L1964):**
   - **Signature:** `(f64> a b)`
   - **Cap:** `pure`
   - **Description:** IEEE-754 greater-than (`nil` if either operand is `NaN`).
-- **[`f64=`](../src/xa_air_lower.aln#L1962):**
+- **[`f64=`](../src/xa_air_lower.aln#L1965):**
   - **Signature:** `(f64= a b)`
   - **Cap:** `pure`
   - **Description:** IEEE-754 equality (`0.0 = -0.0` is `t`; `NaN = NaN` is `nil`).
@@ -904,11 +916,11 @@ Explicit fused arithmetic and half-precision conversions are pure (`--caps none`
 
 ### Zero-Copy FFI SIMD Linear Algebra (`!ffi`, `2`)
 
-- **[`ffi-f64-dot-ptr`](../src/xa_air_lower.aln#L2022):**
+- **[`ffi-f64-dot-ptr`](../src/xa_air_lower.aln#L2025):**
   - **Signature:** `(ffi-f64-dot-ptr a-ptr b-ptr n)`
   - **Cap:** `!ffi`
   - **Description:** Zero-copy 4-accumulator AVX2+FMA3 (x86-64, SSE2 fallback) / NEON (AArch64) dot product of two raw `double*` buffers (`0 <= n <= 268435456`; `n == 0` returns `0.0` without dereferencing; traps on NULL, meaning literal `0`, when `n > 0`).
-- **[`ffi-f64-dot-norm-ptr`](../src/xa_air_lower.aln#L2023):**
+- **[`ffi-f64-dot-norm-ptr`](../src/xa_air_lower.aln#L2026):**
   - **Signature:** `(ffi-f64-dot-norm-ptr a-ptr b-ptr n)`
   - **Cap:** `!ffi`
   - **Description:** Single-pass 4-accumulator AVX2+FMA3 (x86-64, SSE2 fallback) / NEON (AArch64) fused `dot(a, b)` and `norm2(b)` over two raw `double*` buffers returning `(values dot norm2)` (`0 <= n <= 268435456`; `n == 0` returns `(values 0.0 0.0)` without dereferencing; traps on NULL, meaning literal `0`, when `n > 0`).
@@ -939,35 +951,35 @@ Immutable, read-only 48-byte byte-view descriptors (heap kind `64`) backed eithe
 
 Per-thread, GC-rooted opaque handle table (62 slots per thread context, 48-bit process-unique atomic generations) for `--lib` C-ABI and `wasm32` libraries. Fail closed in Tier-1 sandboxes, parallel pool workers, and ACR green actors; `alien_lib_thread_detach` returns busy (`-1`) while live or busy handles remain on the thread; any trapping `export-c` call automatically poisons busy handles on unwind (native `rt_ffi_set_last_err_val`, `wasm32` `rt_wasm_reset_state`, and `wasm32` EH catch blocks) without touching idle sibling handles.
 
-- **[`ffi-handle-new`](../src/xa_air_lower.aln#L1987):**
+- **[`ffi-handle-new`](../src/xa_air_lower.aln#L1990):**
   - **Signature:** `(ffi-handle-new val)`
   - **Cap:** `!ffi`
   - **Description:** Allocate a per-thread GC-rooted handle storing `val` (marking active `with-arena` frames dirty) and return its positive 56-bit generation-tagged token (`0` when all 62 slots are occupied).
-- **[`ffi-handle-get`](../src/xa_air_lower.aln#L1988):**
+- **[`ffi-handle-get`](../src/xa_air_lower.aln#L1991):**
   - **Signature:** `(ffi-handle-get h)`
   - **Cap:** `!ffi`
   - **Description:** Return the value stored in live-idle handle `h`, or `nil` if `h` is invalid, stale, freed, busy, or poisoned.
-- **[`ffi-handle-set`](../src/xa_air_lower.aln#L1989):**
+- **[`ffi-handle-set`](../src/xa_air_lower.aln#L1992):**
   - **Signature:** `(ffi-handle-set h val)`
   - **Cap:** `!ffi`
   - **Description:** Replace the value stored in live-idle handle `h` (marking active arenas dirty); returns `1` on success or `0` otherwise.
-- **[`ffi-handle-take`](../src/xa_air_lower.aln#L1990):**
+- **[`ffi-handle-take`](../src/xa_air_lower.aln#L1993):**
   - **Signature:** `(ffi-handle-take h)`
   - **Cap:** `!ffi`
   - **Description:** Transition live-idle handle `h` to busy (`valid-p == 2`), keeping its value GC-rooted and rejecting reentrant `take`/`get`/`set`/`free` calls; returns the stored value, or `nil` if not live-idle.
-- **[`ffi-handle-put`](../src/xa_air_lower.aln#L1991):**
+- **[`ffi-handle-put`](../src/xa_air_lower.aln#L1994):**
   - **Signature:** `(ffi-handle-put h val)`
   - **Cap:** `!ffi`
   - **Description:** Commit `val` into busy handle `h` (marking active arenas dirty) and transition it back to idle (`valid-p == 1`); returns `1` on success or `0` if not busy/matching.
-- **[`ffi-handle-poison`](../src/xa_air_lower.aln#L1992):**
+- **[`ffi-handle-poison`](../src/xa_air_lower.aln#L1995):**
   - **Signature:** `(ffi-handle-poison h)`
   - **Cap:** `!ffi`
   - **Description:** Poison occupied handle `h`, dropping its GC root and clearing busy/live bits while preserving its generation until freed; returns `1` on success or `0` otherwise.
-- **[`ffi-handle-free`](../src/xa_air_lower.aln#L1993):**
+- **[`ffi-handle-free`](../src/xa_air_lower.aln#L1996):**
   - **Signature:** `(ffi-handle-free h)`
   - **Cap:** `!ffi`
   - **Description:** Free a non-busy occupied handle `h` (live-idle or poisoned); returns `1` on success or `0` if invalid, stale, or busy.
-- **[`ffi-handle-valid-p`](../src/xa_air_lower.aln#L1994):**
+- **[`ffi-handle-valid-p`](../src/xa_air_lower.aln#L1997):**
   - **Signature:** `(ffi-handle-valid-p h)`
   - **Cap:** `!ffi`
   - **Description:** Return `1` when `h` is live-idle, `2` when live-busy, `-1` when poisoned, or `0` when invalid, stale, freed, or owned by another thread.
@@ -985,11 +997,11 @@ Per-thread, GC-rooted opaque handle table (62 slots per thread context, 48-bit p
 - **Errors:** `f64->bits` raises `expected an f64 value, got <type>` on non-floats; `bits->f64` raises `Expected integer` on non-integers and `bits->f64 expects an integer from 0 to 18446744073709551615` outside `[0, 2^64 - 1]`.
 - **Inline codegen & proof status:** `-O1`/`-O2` lower both inline (x86-64 `movq`, AArch64 `fmov`), calling runtime only to box BigInts `>= 2^60` and feeding `bits->f64` unboxed to float ops ([`bench/f64_bits_bench.aln`](../bench/f64_bits_bench.aln)). `alien-lean` and `alien-verify` currently reject both.
 
-- **[`f64->bits`](../src/xa_air_rt_w1_num.aln#L2008):**
+- **[`f64->bits`](../src/xa_air_rt_w1_num.aln#L2023):**
   - **Signature:** `(f64->bits x)`
   - **Cap:** `pure`
   - **Description:** The unsigned IEEE-754 bit pattern of the `f64` `x`, in `[0, 2^64)`.
-- **[`bits->f64`](../src/xa_air_rt_w1_num.aln#L2021):**
+- **[`bits->f64`](../src/xa_air_rt_w1_num.aln#L2036):**
   - **Signature:** `(bits->f64 u)`
   - **Cap:** `pure`
   - **Description:** The `f64` whose IEEE-754 bit pattern is the exact integer `u`, `0 <= u <= 2^64 - 1`.

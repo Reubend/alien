@@ -2266,22 +2266,31 @@ def xa_air_v_typing_cmp_op_p(opstr) -> bool:
                                                                     (
                                                                         al_equal(opstr, "l.fsqrt") or
                                                                         (
-                                                                            al_equal(opstr, "l.fma") or
+                                                                            al_equal(opstr, "l.ffloor") or
                                                                             (
-                                                                                al_equal(opstr, "l.fmsub") or
+                                                                                al_equal(opstr, "l.fceil") or
                                                                                 (
-                                                                                    al_equal(opstr, "l.fmin") or
+                                                                                    al_equal(opstr, "l.ftrunc") or
                                                                                     (
-                                                                                        al_equal(opstr, "l.fmax") or
+                                                                                        al_equal(opstr, "l.fma") or
                                                                                         (
-                                                                                            al_equal(opstr, "l.cvt.i64.f64") or
+                                                                                            al_equal(opstr, "l.fmsub") or
                                                                                             (
-                                                                                                al_equal(opstr, "l.cvt.f64.i64") or
+                                                                                                al_equal(opstr, "l.fmin") or
                                                                                                 (
-                                                                                                    al_equal(opstr, "l.cvt.f32.f64") or
+                                                                                                    al_equal(opstr, "l.fmax") or
                                                                                                     (
-                                                                                                        al_equal(opstr, "l.cvt.f64.f32") or
-                                                                                                        (al_equal(opstr, "l.cas") or (al_equal(opstr, "l.xchg") or al_equal(opstr, "l.xadd")))
+                                                                                                        al_equal(opstr, "l.cvt.i64.f64") or
+                                                                                                        (
+                                                                                                            al_equal(opstr, "l.cvt.f64.i64") or
+                                                                                                            (
+                                                                                                                al_equal(opstr, "l.cvt.f32.f64") or
+                                                                                                                (
+                                                                                                                    al_equal(opstr, "l.cvt.f64.f32") or
+                                                                                                                    (al_equal(opstr, "l.cas") or (al_equal(opstr, "l.xchg") or al_equal(opstr, "l.xadd")))
+                                                                                                                )
+                                                                                                            )
+                                                                                                        )
                                                                                                     )
                                                                                                 )
                                                                                             )
@@ -2369,7 +2378,11 @@ def xa_air_v_check_inst_typing_cmp(inst, valtbl, blocks, data_map, fn_map, priv_
             else xa_air_v_push_err(errs, fn_name, blk_name, src, (opstr + " must produce 1 float dst"))
         )
         return xa_air_v_check_all_args_type(args, d0ty, valtbl, fn_name, blk_name, src, opstr, e1)
-    elif (al_equal(opstr, "l.fmin") or al_equal(opstr, "l.fmax")):
+    elif (al_equal(opstr, "l.fmin") or
+        al_equal(opstr, "l.fmax") or
+        al_equal(opstr, "l.ffloor") or
+        al_equal(opstr, "l.fceil") or
+        al_equal(opstr, "l.ftrunc")):
         e1 = (
             errs
             if (al_num_eq(ndsts, 1) and al_truthy(xa_air_v_type_is_p(d0ty, "f64")))

@@ -2371,6 +2371,9 @@ func xaAirVTypingCmpOpP(opstr any) bool {
 		alEqual(opstr, "l.fmul") ||
 		alEqual(opstr, "l.fdiv") ||
 		alEqual(opstr, "l.fsqrt") ||
+		alEqual(opstr, "l.ffloor") ||
+		alEqual(opstr, "l.fceil") ||
+		alEqual(opstr, "l.ftrunc") ||
 		alEqual(opstr, "l.fma") ||
 		alEqual(opstr, "l.fmsub") ||
 		alEqual(opstr, "l.fmin") ||
@@ -2430,7 +2433,11 @@ func xaAirVCheckInstTypingCmp(inst any, valtbl any, blocks any, dataMap any, fnM
 		alEqual(opstr, "l.fmsub")) {
 		e1 := func() any { if ((ndsts == 1) && alTruthy(xaAirVFloatTypeP(d0ty))) { return errs }; return xaAirVPushErr(errs, fnName, blkName, src, alCat(opstr, " must produce 1 float dst")) }()
 		return xaAirVCheckAllArgsType(args, d0ty, valtbl, fnName, blkName, src, opstr, e1)
-	} else if (alEqual(opstr, "l.fmin") || alEqual(opstr, "l.fmax")) {
+	} else if (alEqual(opstr, "l.fmin") ||
+		alEqual(opstr, "l.fmax") ||
+		alEqual(opstr, "l.ffloor") ||
+		alEqual(opstr, "l.fceil") ||
+		alEqual(opstr, "l.ftrunc")) {
 		e1 := func() any { if ((ndsts == 1) && alTruthy(xaAirVTypeIsP(d0ty, "f64"))) { return errs }; return xaAirVPushErr(errs, fnName, blkName, src, alCat(opstr, " must produce 1 f64 dst")) }()
 		return xaAirVCheckAllArgsType(args, "f64", valtbl, fnName, blkName, src, opstr, e1)
 	} else if alEqual(opstr, "l.cvt.i64.f64") {

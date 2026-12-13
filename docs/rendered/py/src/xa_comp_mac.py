@@ -988,6 +988,12 @@ def xa_builtin_info_f64(name):
         return [2, "rt_b_f64_div", "rt_clo_f64_div"]
     elif al_equal(name, "f64sqrt"):
         return [1, "rt_b_f64_sqrt", "rt_clo_f64_sqrt"]
+    elif al_equal(name, "f64-floor"):
+        return [1, "rt_b_f64_floor", "rt_clo_f64_floor"]
+    elif al_equal(name, "f64-ceil"):
+        return [1, "rt_b_f64_ceil", "rt_clo_f64_ceil"]
+    elif al_equal(name, "f64-trunc"):
+        return [1, "rt_b_f64_trunc", "rt_clo_f64_trunc"]
     elif al_equal(name, "f64-fma"):
         return [3, "rt_b_f64_fma", "rt_clo_f64_fma"]
     elif al_equal(name, "f64<"):
@@ -3609,7 +3615,7 @@ def xa_typ_builtin_ret(hname, argc):
                 al_truthy(xa_strbuf_update_p(hname, argc))):
                 return "strbuf"
             elif ((al_equal(argc, 1) and
-                    al_truthy(xa_str_in(hname, "f64", "f64sqrt", "f64-vec-sum", "f32-vec-sum"))) or
+                    al_truthy(xa_str_in(hname, "f64", "f64sqrt", "f64-floor", "f64-ceil", "f64-trunc", "f64-vec-sum", "f32-vec-sum"))) or
                 (al_equal(argc, 2) and
                     al_truthy(xa_str_in(hname, "f64+", "f64-", "f64*", "f64/", "f64-vec-ref", "f64-vec-dot", "f32-vec-ref", "f32-vec-dot", "ffi-read-f64", "ffi-read-f32"))) or
                 (al_equal(argc, 3) and al_truthy(xa_str_in(hname, "ffi-f64-dot-ptr", "f64-vec-dot-sel"))) or

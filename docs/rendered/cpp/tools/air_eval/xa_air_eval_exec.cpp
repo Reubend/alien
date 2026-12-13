@@ -1,6 +1,7 @@
 // [Alien pure view (cpp) | 88 fns, 0 structs | 5 effectful]
 
 #include <any>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -574,6 +575,9 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     std::string out; for (const auto& s : xs) out += al_str(s); return out;
   } else { (void)xs; return {}; }
 }
+inline double al_f64_floor(double x) { return std::floor(x); }
+inline double al_f64_ceil(double x) { return std::ceil(x); }
+inline double al_f64_trunc(double x) { return std::trunc(x); }
 
 [[nodiscard]] AlVal xaire_call_rt_num_str(std::string rname, XaaeAnyList vals, XaaeState st);
 [[nodiscard]] AlVal xaire_call_rt_conv(std::string rname, XaaeAnyList vals, XaaeState st);
@@ -862,14 +866,28 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
         );
       } else if (al_equal(xar_case_k, "rt_b_f64_fma") || al_equal(xar_case_k, "rt_b_f32_fma") || al_equal(xar_case_k, "rt_b_f16_bits_to_f32") || al_equal(xar_case_k, "rt_b_f32_to_f16_bits")) {
         return xaire_call_rt_fpx(rname, vals, st);
-      } else if (al_equal(xar_case_k, "rt_b_f64_sqrt")) {
+      } else if (al_equal(xar_case_k, "rt_b_f64_sqrt") || al_equal(xar_case_k, "rt_b_f64_floor") || al_equal(xar_case_k, "rt_b_f64_ceil") || al_equal(xar_case_k, "rt_b_f64_trunc")) {
         return xaire_req_arity(
           int64_t{1},
-          "rt_b_f64_sqrt",
+          rname,
           vals,
           xaire_ok_star_(
             (fa(xaire_rt_unbox_f64(al_nth(int64_t{0}, vals), dgen, mem)))(),
-            al_values(true, al_list(xaire_wrap_arena(f64sqrt(fa), astk)))
+            [&]() -> AlVal {
+              const auto r = [&]() -> AlVal {
+                const auto xar_case_k_2 = rname;
+                if (al_equal(xar_case_k_2, "rt_b_f64_sqrt")) {
+                  return f64sqrt(fa);
+                } else if (al_equal(xar_case_k_2, "rt_b_f64_floor")) {
+                  return al_f64_floor(fa);
+                } else if (al_equal(xar_case_k_2, "rt_b_f64_ceil")) {
+                  return al_f64_ceil(fa);
+                } else {
+                  return al_f64_trunc(fa);
+                }
+              }();
+              return al_values(true, al_list(xaire_wrap_arena(r, astk)));
+            }()
           )
         );
       } else if (al_equal(xar_case_k, "rt_b_f64_lt") || al_equal(xar_case_k, "rt_b_f64_gt") || al_equal(xar_case_k, "rt_b_f64_eq")) {
@@ -2246,6 +2264,28 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
         [&]() -> AlVal {
           const auto r = f64sqrt(a);
           return al_values(true, xaire_mk_f64(al_if(al_truthy(is_f32), [&]() { return xaire_round_f32(r); }, [&]() { return r; })));
+        }()
+      )
+    );
+  } else if (al_equal(xar_case_k, "l.ffloor") || al_equal(xar_case_k, "l.fceil") || al_equal(xar_case_k, "l.ftrunc")) {
+    return xaire_req_min_arity(
+      int64_t{1},
+      op,
+      args,
+      xaire_ok_star_(
+        (a(xaire_req_f64(al_nth(int64_t{0}, args), op)))(),
+        [&]() -> AlVal {
+          const auto r = [&]() -> AlVal {
+            const auto xar_case_k_2 = op;
+            if (al_equal(xar_case_k_2, "l.ffloor")) {
+              return al_f64_floor(a);
+            } else if (al_equal(xar_case_k_2, "l.fceil")) {
+              return al_f64_ceil(a);
+            } else {
+              return al_f64_trunc(a);
+            }
+          }();
+          return al_values(true, xaire_mk_f64(r));
         }()
       )
     );

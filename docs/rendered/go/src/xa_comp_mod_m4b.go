@@ -3493,6 +3493,9 @@ func xaAirM4bF64RtFreshP(op any, args any) any {
 									alEqual(rtn, "rt_b_f64_mul") ||
 									alEqual(rtn, "rt_b_f64_div") ||
 									alEqual(rtn, "rt_b_f64_sqrt") ||
+									alEqual(rtn, "rt_b_f64_floor") ||
+									alEqual(rtn, "rt_b_f64_ceil") ||
+									alEqual(rtn, "rt_b_f64_trunc") ||
 									alEqual(rtn, "rt_b_f64_vec_ref") ||
 									alEqual(rtn, "rt_b_f32_vec_ref"))
 							}()
@@ -3541,6 +3544,9 @@ func xaAirM4bF64RtSafeUseP(op any, args any, allowUnboxP any) any {
 											alEqual(rtn, "rt_b_f64_mul") ||
 											alEqual(rtn, "rt_b_f64_div") ||
 											alEqual(rtn, "rt_b_f64_sqrt") ||
+											alEqual(rtn, "rt_b_f64_floor") ||
+											alEqual(rtn, "rt_b_f64_ceil") ||
+											alEqual(rtn, "rt_b_f64_trunc") ||
 											alEqual(rtn, "rt_b_f64_lt") ||
 											alEqual(rtn, "rt_b_f64_gt") ||
 											alEqual(rtn, "rt_b_f64_eq") ||
@@ -4918,6 +4924,9 @@ func xaAirM4bO1TrapfreeInstsP(insts any, i any, n any, vt any) any {
 					alEqual(rtn, "rt_b_f64_mul") ||
 					alEqual(rtn, "rt_b_f64_div") ||
 					alEqual(rtn, "rt_b_f64_sqrt") ||
+					alEqual(rtn, "rt_b_f64_floor") ||
+					alEqual(rtn, "rt_b_f64_ceil") ||
+					alEqual(rtn, "rt_b_f64_trunc") ||
 					alEqual(rtn, "rt_b_f64_lt") ||
 					alEqual(rtn, "rt_b_f64_gt") ||
 					alEqual(rtn, "rt_b_f64_eq") ||
@@ -5698,6 +5707,10 @@ func xaAirM4bLOpMaskInsts(insts []any, i int64, n int64, m int64) int64 {
 				alEqual(op, "l.fadd") ||
 				alEqual(op, "l.fmul") ||
 				alEqual(op, "l.fdiv") ||
+				alEqual(op, "l.fsqrt") ||
+				alEqual(op, "l.ffloor") ||
+				alEqual(op, "l.fceil") ||
+				alEqual(op, "l.ftrunc") ||
 				alEqual(op, "h.f64.box") ||
 				alEqual(op, "h.f64.unbox")) {
 				return 32

@@ -1161,7 +1161,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{168},
       int64_t{184},
       int64_t{185},
-      int64_t{195}
+      int64_t{195},
+      int64_t{262}
     )
   ))) {
     return al_and(
@@ -1378,7 +1379,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{141},
       int64_t{145},
       int64_t{148},
-      int64_t{163}
+      int64_t{163},
+      int64_t{262}
     )
   ))) {
     return xa_be_x64_leaf_flags_dead_p(
@@ -1428,7 +1430,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       int64_t{184},
       int64_t{185},
       int64_t{191},
-      int64_t{195}
+      int64_t{195},
+      int64_t{262}
     )
   ))) {
     return nullptr;

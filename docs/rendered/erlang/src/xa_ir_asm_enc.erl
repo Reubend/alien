@@ -211,7 +211,7 @@ end + xa_mem_tail_len(al_nth(1, Ins), al_nth(2, Ins))));
             true -> 6;
             false -> 5
         end;
-        157 -> case ((al_nth(1, Ins) >= 8) orelse (al_nth(2, Ins) >= 8)) of
+        AlCase_34 when AlCase_34 =:= 157; AlCase_34 =:= 262 -> case ((al_nth(1, Ins) >= 8) orelse (al_nth(2, Ins) >= 8)) of
             true -> 7;
             false -> 6
         end;
@@ -223,7 +223,7 @@ end + xa_mem_tail_len(al_nth(1, Ins), al_nth(2, Ins))));
             true -> 3;
             false -> 2
         end;
-        AlCase_34 when AlCase_34 =:= 1; AlCase_34 =:= 22; AlCase_34 =:= 23; AlCase_34 =:= 24; AlCase_34 =:= 25; AlCase_34 =:= 26; AlCase_34 =:= 27; AlCase_34 =:= 28; AlCase_34 =:= 29; AlCase_34 =:= 30; AlCase_34 =:= 55; AlCase_34 =:= 56; AlCase_34 =:= 57; AlCase_34 =:= 58; AlCase_34 =:= 61; AlCase_34 =:= 62; AlCase_34 =:= 63; AlCase_34 =:= 64; AlCase_34 =:= 65; AlCase_34 =:= 66; AlCase_34 =:= 67; AlCase_34 =:= 182; AlCase_34 =:= 244 -> 3;
+        AlCase_35 when AlCase_35 =:= 1; AlCase_35 =:= 22; AlCase_35 =:= 23; AlCase_35 =:= 24; AlCase_35 =:= 25; AlCase_35 =:= 26; AlCase_35 =:= 27; AlCase_35 =:= 28; AlCase_35 =:= 29; AlCase_35 =:= 30; AlCase_35 =:= 55; AlCase_35 =:= 56; AlCase_35 =:= 57; AlCase_35 =:= 58; AlCase_35 =:= 61; AlCase_35 =:= 62; AlCase_35 =:= 63; AlCase_35 =:= 64; AlCase_35 =:= 65; AlCase_35 =:= 66; AlCase_35 =:= 67; AlCase_35 =:= 182; AlCase_35 =:= 244 -> 3;
         _ -> xa_x64_mir_unknown_err(al_car(Ins))
     end.
 
@@ -745,6 +745,7 @@ xa_enc_inst_raw_high(Ins, Vaddr, Lbls, Acc) ->
         155 -> xa_enc_xxi_raw(102, 112, al_nth(1, Ins), al_nth(2, Ins), al_nth(3, Ins), Acc);
         156 -> xa_enc_pfx_0f38_xx_raw(102, 0, al_nth(1, Ins), al_nth(2, Ins), Acc);
         157 -> xa_enc_pfx_0f3a_xxi_raw(102, 15, al_nth(1, Ins), al_nth(2, Ins), al_nth(3, Ins), Acc);
+        262 -> xa_enc_pfx_0f3a_xxi_raw(102, 11, al_nth(1, Ins), al_nth(2, Ins), al_nth(3, Ins), Acc);
         239 -> xa_enc_0f3a_xxi_raw(204, al_nth(1, Ins), al_nth(2, Ins), al_nth(3, Ins), Acc);
         243 -> al_cons(xa_pk2(243, 170), Acc);
         244 -> al_cons(xa_pk3(243, 72, 171), Acc);

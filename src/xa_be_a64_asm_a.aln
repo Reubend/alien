@@ -726,7 +726,7 @@
         nop yield clrex dmb-ish dmb-osh dmb-ishld dmb-oshld dsb-ish dsb-ishst dsb-sy isb
         mrs-cntvct mrs-tpidr mrs-ctr-el0 mrs-sysreg
         fmov-xd fmov-xs fcvtzs-xd v-umov-b v-umov-h v-umov-s v-umov-d v-smov-b v-smov-h v-smov-s
-        fadd-d fsub-d fmul-d fdiv-d fsqrt-d fmadd-d fmsub-d fcmp-d fcsel-d fmov-dd fmov-di
+        fadd-d fsub-d fmul-d fdiv-d fsqrt-d frintm-d frintp-d frintz-d fmadd-d fmsub-d fcmp-d fcsel-d fmov-dd fmov-di
         fadd-s fsub-s fmul-s fdiv-s fsqrt-s fmadd-s fmsub-s fcmp-s fmov-ss fcvt-ds fcvt-sd fcvt-sh fcvt-hs
         v-mov v-movi0 v-add v-sub v-mul v-mla v-smin v-smax v-cmeq v-cmgt
         v-fadd v-fsub v-fmul v-fdiv v-fsqrt v-fmla v-fmls v-fcmeq v-fcmgt
@@ -831,7 +831,7 @@
   (let ((op (car ins)))
     (case op
       ((fmov-di fmov-dx fmov-sx scvtf-dx ldr-d ldur-d ldr-s ldur-s) (equal (nth 1 ins) d))
-      ((fmov-dd fmov-ss fsqrt-d fsqrt-s fcvt-ds fcvt-sd)
+      ((fmov-dd fmov-ss fsqrt-d frintm-d frintp-d frintz-d fsqrt-s fcvt-ds fcvt-sd)
        (and (equal (nth 1 ins) d) (not (equal (nth 2 ins) d))))
       ((fadd-d fsub-d fmul-d fdiv-d fadd-s fsub-s fmul-s fdiv-s)
        (and (equal (nth 1 ins) d) (not (equal (nth 2 ins) d)) (not (equal (nth 3 ins) d))))
@@ -846,7 +846,7 @@
     (let* ((op (car ins))
            (mv (car r1))
            (mop (car mv))
-           (is-d (case op ((fadd-d fsub-d fmul-d fdiv-d fsqrt-d fmadd-d fmsub-d fcvt-ds) t) (else nil)))
+           (is-d (case op ((fadd-d fsub-d fmul-d fdiv-d fsqrt-d frintm-d frintp-d frintz-d fmadd-d fmsub-d fcvt-ds) t) (else nil)))
            (is-s (case op ((fadd-s fsub-s fmul-s fdiv-s fsqrt-s fmadd-s fmsub-s fcvt-sd) t) (else nil)))
            (ok-mv (or (and is-d (eq mop 'fmov-dd)) (and is-s (eq mop 'fmov-ss)))))
       (if (not ok-mv)
@@ -1530,7 +1530,7 @@
            v-add v-sub v-mul v-mla v-smin v-smax v-cmeq v-cmgt v-fadd v-fsub v-fmul v-fdiv v-fsqrt
            v-fmla v-fmls v-fcmeq v-fcmgt v-orr v-and v-eor v-bsl v-mov v-movi0 v-dup-elt v-dup-gpr
            v-dup-s v-dup-d v-fcvtl v-fcvtl2 v-sxtl v-ushr v-usra v-addv v-sminv v-smaxv v-addp-d v-faddp-d
-           fadd-d fsub-d fmul-d fdiv-d fsqrt-d fadd-s fsub-s fmul-s fdiv-s fsqrt-s fmov-dd fmov-ss
+           fadd-d fsub-d fmul-d fdiv-d fsqrt-d frintm-d frintp-d frintz-d fadd-s fsub-s fmul-s fdiv-s fsqrt-s fmov-dd fmov-ss
            fcvt-ds fcvt-sd cmp-r cmp-i cmn-i cmp-i12 cmn-i12 tst-r tst-bm fcmp-d fcmp-s) t)
          (else nil))
        m)
@@ -2130,7 +2130,7 @@
         dc-cvau dc-cvac dc-civac dc-ivac ic-ivau msr-tpidr msr-sysreg
         cmp-r cmp-r-lsl cmp-r-lsr cmp-r-asr cmp-r-asr63 cmp-i cmp-i12 cmn-i cmn-i12 ccmp-i cmp-sp
         tst-r tst-r-lsl tst-r-lsr tst-r-asr tst-bm tst-bm0
-        fadd-d fsub-d fmul-d fdiv-d fsqrt-d fmadd-d fmsub-d fcmp-d fcsel-d fmov-dd fmov-dx scvtf-dx
+        fadd-d fsub-d fmul-d fdiv-d fsqrt-d frintm-d frintp-d frintz-d fmadd-d fmsub-d fcmp-d fcsel-d fmov-dd fmov-dx scvtf-dx
         fadd-s fsub-s fmul-s fdiv-s fsqrt-s fmadd-s fmsub-s fcmp-s fmov-ss fmov-sx fcvt-ds fcvt-sd
         fcvt-sh fcvt-hs v-fcvtl-h v-fcvtl2-h v-fcvtn-h v-fcvtn2-h
         ldr-d ldur-d ldr-s ldur-s ldr-q ldur-q ldr-rd ldr-rs ldr-rq ldp-d-off ldp-q-off
@@ -2253,7 +2253,7 @@
           dc-cvau dc-cvac dc-civac dc-ivac ic-ivau
           cmp-r cmp-r-lsl cmp-r-lsr cmp-r-asr cmp-r-asr63 cmp-i cmp-i12 cmn-i cmn-i12 ccmp-i cmp-sp
           tst-r tst-r-lsl tst-r-lsr tst-r-asr tst-bm tst-bm0
-          fadd-d fsub-d fmul-d fdiv-d fsqrt-d fmadd-d fmsub-d fcmp-d fcsel-d fmov-dd
+          fadd-d fsub-d fmul-d fdiv-d fsqrt-d frintm-d frintp-d frintz-d fmadd-d fmsub-d fcmp-d fcsel-d fmov-dd
           fadd-s fsub-s fmul-s fdiv-s fsqrt-s fmadd-s fmsub-s fcmp-s fmov-ss fcvt-ds fcvt-sd
           fcvt-sh fcvt-hs v-fcvtl-h v-fcvtl2-h v-fcvtn-h v-fcvtn2-h
           ldr-d ldur-d ldr-s ldur-s ldr-q ldur-q ldr-rd ldr-rs ldr-rq ldp-d-off ldp-q-off

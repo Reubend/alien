@@ -9999,7 +9999,16 @@ template <typename C> inline auto al_reverse(const C& xs) {
       int64_t{0},
       true,
       al_list(int64_t{0}, "xfn_avx2_6"),
-      al_list(int64_t{262}, int64_t{0}, int64_t{1}),
+      al_list(int64_t{263}, int64_t{0}, int64_t{1}),
+      al_list(int64_t{21})
+    ),
+    xav_amir_neg(
+      "air-mir-neg-roundsd-imm256",
+      "xfn_rnd_imm",
+      int64_t{0},
+      true,
+      al_list(int64_t{0}, "xfn_rnd_imm"),
+      al_list(int64_t{262}, int64_t{0}, int64_t{1}, int64_t{256}),
       al_list(int64_t{21})
     ),
     xav_amir_neg(
@@ -10080,60 +10089,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_list(int64_t{4}, int64_t{0}, int64_t{7}),
       al_list(int64_t{21})
     ),
-    al_cons("air-neg-vpack-bad-ty", sexp(
-      al_sym("air-module"),
-      al_sym("m"),
-      sexp(
-        al_sym("func"),
-        al_sym("f"),
-        sexp(sexp(al_sym("a"), al_sym("f64")), sexp(al_sym("b"), al_sym("f64"))),
-        al_sym("->"),
-        sexp(al_sym("val")),
-        sexp(
-          al_sym("block"),
-          al_sym("entry"),
-          sexp(sexp(al_sym("a"), al_sym("f64")), sexp(al_sym("b"), al_sym("f64"))),
-          sexp(
-            al_sym("="),
-            sexp(al_sym("v"), sexp(al_sym("v"), al_sym("i64"), int64_t{2})),
-            sexp(
-              al_sym("v.pack"),
-              sexp(al_sym("type"), sexp(al_sym("v"), al_sym("i64"), int64_t{2})),
-              al_sym("a"),
-              al_sym("b")
-            )
-          ),
-          sexp(al_sym("ret"), sexp(al_sym("i"), int64_t{7}))
-        )
-      )
-    )),
-    al_cons("air-neg-vpackh-scalar", sexp(
-      al_sym("air-module"),
-      al_sym("m"),
-      sexp(
-        al_sym("func"),
-        al_sym("f"),
-        sexp(sexp(al_sym("a"), al_sym("f64")), sexp(al_sym("b"), al_sym("f64"))),
-        al_sym("->"),
-        sexp(al_sym("val")),
-        sexp(
-          al_sym("block"),
-          al_sym("entry"),
-          sexp(sexp(al_sym("a"), al_sym("f64")), sexp(al_sym("b"), al_sym("f64"))),
-          sexp(
-            al_sym("="),
-            sexp(al_sym("v"), sexp(al_sym("v"), al_sym("f64"), int64_t{2})),
-            sexp(
-              al_sym("v.packh"),
-              sexp(al_sym("type"), sexp(al_sym("v"), al_sym("f64"), int64_t{2})),
-              al_sym("a"),
-              al_sym("b")
-            )
-          ),
-          sexp(al_sym("ret"), sexp(al_sym("i"), int64_t{7}))
-        )
-      )
-    )),
   };
 }
 

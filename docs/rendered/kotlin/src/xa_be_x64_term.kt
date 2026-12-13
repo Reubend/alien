@@ -3975,8 +3975,8 @@ fun xaBeX64ChkOneInst(ins: Any?, idx: Any?, errs: Any?): Any? {
             !numberp(op) -> {
                 return Pair("non-integer opcode at #" + idx.toString(), errs)
             }
-            (op < 0L || op > 261L || op == 146L || op == 147L || op == 149L || op == 182L) -> {
-                return Pair("opcode out of range 0..261 at #" + idx.toString(), errs)
+            (op < 0L || op > 262L || op == 146L || op == 147L || op == 149L || op == 182L) -> {
+                return Pair("opcode out of range 0..262 at #" + idx.toString(), errs)
             }
             op == 191L -> {
                 if (ins.second == null ||
@@ -4196,7 +4196,7 @@ fun xaBeX64ChkOneInstExt(ins: Any?, op: Any?, idx: Any?, errs: Any?): Any? {
                 return Pair("invalid FMA/dot/FP16 operand at #" + idx.toString(), errs)
             }
         }
-        155L, 157L, 239L -> {
+        155L, 157L, 239L, 262L -> {
             if ((xaBeX64ChkRegP(nth(1L, ins))) != null &&
                 (xaBeX64ChkRegP(nth(2L, ins))) != null &&
                 numberp(nth(3L, ins)) &&

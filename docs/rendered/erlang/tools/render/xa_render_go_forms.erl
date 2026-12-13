@@ -227,7 +227,7 @@ end ++ Cstr ++ " {\n"),
 
 %% Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
 xar_go_render_cond_chain(Clauses, Mode, Lvl, Env, Stbl, IsFirst, MultiRet, Acc) ->
-    case (not (is_list(Clauses) andalso Clauses =/= [])) of
+    case (Clauses =:= nil orelse Clauses =:= []) of
         true ->
             case (not (Mode =:= "void")) of
                 true -> Pad = xar_go_indent(Lvl),
@@ -296,7 +296,7 @@ xar_go_switch_keys_list(Ks, Acc) ->
 
 %% Emit Go `switch` `case`/`default` arms, dropping unreachable clauses after the first `t`/`else` default and filling missing returns.
 xar_go_render_switch_clauses(Clauses, Mode, Lvl, Env, Stbl, HasDef, MultiRet, Acc) ->
-    case (not (is_list(Clauses) andalso Clauses =/= [])) of
+    case (Clauses =:= nil orelse Clauses =:= []) of
         true ->
             Acc2 = case ((not al_truthy(HasDef)) andalso (not (Mode =:= "void"))) of
                 true -> al_cons((xar_go_indent(Lvl) ++ "default:\n" ++ xar_go_emit_nil_fallback(Mode, al_wrap((Lvl + 1)), MultiRet)), Acc);
@@ -1836,6 +1836,9 @@ xar_go_fpx_prelude(Used) ->
     xar_cge_m_prelude(
         Used,
         ("alF64Fma")("func alF64Fma(a, b, c float64) float64 { return alMath.FMA(a, b, c) }\n"),
+        ("alF64Floor")("func alF64Floor(x float64) float64 { return alMath.Floor(x) }\n"),
+        ("alF64Ceil")("func alF64Ceil(x float64) float64 { return alMath.Ceil(x) }\n"),
+        ("alF64Trunc")("func alF64Trunc(x float64) float64 { return alMath.Trunc(x) }\n"),
         ("alF32Fma")("func alF32Fma(a, b, c float64) float64 {\n", "\ta, b, c = float64(float32(a)), float64(float32(b)), float64(float32(c))\n", "\tp := a * b // The binary32 product is exact in binary64.\n", "\tif alMath.Abs(p) < alMath.Abs(c) { p, c = c, p }\n", "\ts := p + c\n", "\tif alMath.IsInf(s, 0) || alMath.IsNaN(s) { return s }\n", "\terr := c - (s - p) // FastTwoSum residual.\n", "\tif err != 0 && alMath.Float64bits(s)&1 == 0 { s = alMath.Nextafter(s, alMath.Copysign(alMath.Inf(1), err)) }\n", "\treturn float64(float32(s)) // Round-to-odd above prevents double rounding.\n}\n"),
         ("alF16Widen")("func alF16Widen(h int64) float64 {\n", "\tsign, exp, frac := (uint64(h)&0x8000)<<48, (uint64(h)>>10)&31, uint64(h)&1023\n", "\tif exp == 0 { return alMath.Float64frombits(sign | alMath.Float64bits(float64(frac) * 0x1p-24)) }\n", "\tif exp == 31 {\n", "\t\texp = 2047\n", "\t\tif frac != 0 { frac |= 512 } // Quiet, preserving sign and payload.\n", "\t} else { exp += 1008 }\n", "\treturn alMath.Float64frombits(sign | exp<<52 | frac<<42)\n}\n"),
         ("alF16Narrow")("func alF16Narrow(x float64) int64 {\n", "\tbits := alMath.Float32bits(float32(x))\n", "\tsign, exp, frac := (bits>>16)&0x8000, (bits>>23)&255, bits&0x7fffff\n", "\tif exp == 255 && frac != 0 { return 0x7e00 }\n", "\tif exp >= 143 { return int64(sign | 0x7c00) }\n", "\tif exp < 102 { return int64(sign) }\n", "\tvar base, shift, mant uint32 = 0, 126 - exp, frac | 0x800000\n", "\tif exp >= 113 { base, shift, mant = (exp-112)<<10, 13, frac }\n", "\t// Add half minus one, plus the retained bit for ties-to-even.\n", "\trounded := (mant + ((1<<(shift-1))-1) + ((mant>>shift)&1)) >> shift\n", "\treturn int64(sign | (base + rounded))\n}\n")

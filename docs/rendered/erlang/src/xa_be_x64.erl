@@ -580,6 +580,9 @@ xa_be_x64_rt_fixed_arity_b_lo(RtName, C5) ->
                 (RtName =:= "rt_b_f64_to_int") orelse
                 (RtName =:= "rt_b_f64_to_str") orelse
                 (RtName =:= "rt_b_f64_sqrt") orelse
+                (RtName =:= "rt_b_f64_floor") orelse
+                (RtName =:= "rt_b_f64_ceil") orelse
+                (RtName =:= "rt_b_f64_trunc") orelse
                 (RtName =:= "rt_b_format_sexp") orelse
                 (RtName =:= "rt_b_format_program") orelse
                 (RtName =:= "rt_b_force") orelse
@@ -1785,6 +1788,9 @@ xa_be_x64_inst_may_use_tmp_p(Ins) ->
         (Op =:= "l.fma") orelse
         (Op =:= "l.fmsub") orelse
         (Op =:= "l.fsqrt") orelse
+        (Op =:= "l.ffloor") orelse
+        (Op =:= "l.fceil") orelse
+        (Op =:= "l.ftrunc") orelse
         (Op =:= "l.fadd") orelse
         (Op =:= "l.fsub") orelse
         (Op =:= "l.fmul") orelse

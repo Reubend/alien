@@ -2419,10 +2419,26 @@ private fun xavT2AirTokBody(forms: Any?, acc: Any?, ccnt: Any?, f64v: Any?, hcle
                                 null
                             }
                         }
-                        (op == "l.fsqrt" && n >= 2L) -> {
+                        ((op == "l.fsqrt" || op == "l.ffloor" || op == "l.fceil" || op == "l.ftrunc") && n >= 2L) -> {
                             val ta = xavT2AirOpTok(nth(1L, rhs), acc)
+                            val tag = run {
+                                when {
+                                    op == "l.fsqrt" -> {
+                                        "(fsqrt "
+                                    }
+                                    op == "l.ffloor" -> {
+                                        "(ffloor "
+                                    }
+                                    op == "l.fceil" -> {
+                                        "(fceil "
+                                    }
+                                    else -> {
+                                        "(ftrunc "
+                                    }
+                                }
+                            }
                             if (stringp(ta)) {
-                                "(fsqrt " + ta + ")"
+                                tag + ta + ")"
                             } else {
                                 null
                             }
@@ -2933,14 +2949,35 @@ private fun xavT2StepTokX64(ins: Any?, idx: Long, rmap: Any?, proSp: Any?, lblTo
                 }
                 return (tmap + (dk to if (stringp(ta) && stringp(tb)) xavT2BinTok(bop, ta, tb) else "inst:" + idx.toString()))
             }
-            (op == 90L &&
+            ((op == 90L ||
+                    (op == 262L &&
+                        xavListLen(ins) >= 4L &&
+                        (fixnump(nth(3L, ins))) != null &&
+                        nth(3L, ins) >= 9L &&
+                        nth(3L, ins) <= 11L)) &&
                 xavListLen(ins) >= 3L &&
                 (fixnump(nth(1L, ins))) != null &&
                 (fixnump(nth(2L, ins))) != null) -> {
                 val dk = "f:" + (nth(1L, ins)).toString()
                 val sk = "f:" + (nth(2L, ins)).toString()
                 val ta = if (tmap.containsKey(sk)) tmap[sk] else null
-                return (tmap + (dk to if (stringp(ta)) "(fsqrt " + ta + ")" else "inst:" + idx.toString()))
+                val tag = run {
+                    when {
+                        op == 90L -> {
+                            "(fsqrt "
+                        }
+                        nth(3L, ins) == 9L -> {
+                            "(ffloor "
+                        }
+                        nth(3L, ins) == 10L -> {
+                            "(fceil "
+                        }
+                        else -> {
+                            "(ftrunc "
+                        }
+                    }
+                }
+                return (tmap + (dk to if (stringp(ta)) tag + ta + ")" else "inst:" + idx.toString()))
             }
             ((op == 92L || op == 116L) &&
                 xavListLen(ins) >= 3L &&
@@ -3464,7 +3501,13 @@ private fun xavT2StepTokA64(ins: Any?, idx: Long, rmap: Any?, proSp: Any?, lblTo
                 }
                 return (tmap + (dk to if (stringp(ta) && stringp(tb)) xavT2BinTok(bop, ta, tb) else "inst:" + idx.toString()))
             }
-            ((op == "fneg-d" || op == "fsqrt-d" || op == "fcvt-ds" || op == "scvtf-dx") &&
+            ((op == "fneg-d" ||
+                    op == "fsqrt-d" ||
+                    op == "frintm-d" ||
+                    op == "frintp-d" ||
+                    op == "frintz-d" ||
+                    op == "fcvt-ds" ||
+                    op == "scvtf-dx") &&
                 xavListLen(ins) >= 3L &&
                 (fixnump(nth(1L, ins))) != null &&
                 (fixnump(nth(2L, ins))) != null) -> {
@@ -3490,6 +3533,15 @@ private fun xavT2StepTokA64(ins: Any?, idx: Long, rmap: Any?, proSp: Any?, lblTo
                         }
                         op == "fsqrt-d" -> {
                             "(fsqrt "
+                        }
+                        op == "frintm-d" -> {
+                            "(ffloor "
+                        }
+                        op == "frintp-d" -> {
+                            "(fceil "
+                        }
+                        op == "frintz-d" -> {
+                            "(ftrunc "
                         }
                         op == "scvtf-dx" -> {
                             "(i2f "

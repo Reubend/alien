@@ -3669,6 +3669,9 @@ def xa_air_r2m_fwd_insts(insts: list[Any], i: int, n: int, vt, ents, sub_m, acc,
             al_equal(op, "l.fmul") or
             al_equal(op, "l.fdiv") or
             al_equal(op, "l.fsqrt") or
+            al_equal(op, "l.ffloor") or
+            al_equal(op, "l.fceil") or
+            al_equal(op, "l.ftrunc") or
             al_equal(op, "v.add") or
             al_equal(op, "v.sub") or
             al_equal(op, "v.mul") or
@@ -3751,6 +3754,9 @@ def xa_air_r2m_dse_insts(insts: list[Any], i: int, live_st, acc, chg):
             al_equal(op, "l.fmul") or
             al_equal(op, "l.fdiv") or
             al_equal(op, "l.fsqrt") or
+            al_equal(op, "l.ffloor") or
+            al_equal(op, "l.fceil") or
+            al_equal(op, "l.ftrunc") or
             al_equal(op, "v.add") or
             al_equal(op, "v.sub") or
             al_equal(op, "v.mul") or

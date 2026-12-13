@@ -171,6 +171,13 @@ function xaBeWasmPushUnary(ins, op, fx, mc, acc) {
         return [cons((al_truthy(f32p) ? 145n : 159n), head(r)), tail(r), (al_truthy(f32p) ? 125n : 124n)];
       })()
     ),
+    ("l.ffloor"("l.fceil", "l.ftrunc"))(
+      (() => {
+        const r = xaBeWasmOp(src, 124n, null, fx, mc, acc);
+        const wop = (al_equal(op, "l.fceil") ? 155n : (al_equal(op, "l.ffloor") ? 156n : 157n));
+        return [cons(wop, head(r)), tail(r), 124n];
+      })()
+    ),
     "l.cvt.f64.i64"(
       (() => {
         const f32p = al_equal(dt, "f32");

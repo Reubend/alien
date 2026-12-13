@@ -630,6 +630,9 @@ func xarInferArgTy(arg any, stbl any) any {
 			alEqual(hn, "f64-sqrt") ||
 			alEqual(hn, "f64") ||
 			alEqual(hn, "f64-fma") ||
+			alEqual(hn, "f64-floor") ||
+			alEqual(hn, "f64-ceil") ||
+			alEqual(hn, "f64-trunc") ||
 			alEqual(hn, "f32-fma") ||
 			alEqual(hn, "f16-bits->f32")) {
 			return alSym("f64")
@@ -679,6 +682,12 @@ func xarFpxHelper(hn string, n int64, lang string) string {
 			return "alF64Fma"
 		case "f32-fma":
 			return "alF32Fma"
+		case "f64-floor":
+			return "alF64Floor"
+		case "f64-ceil":
+			return "alF64Ceil"
+		case "f64-trunc":
+			return "alF64Trunc"
 		case "f16-bits->f32":
 			return "alF16Widen"
 		default:
@@ -691,6 +700,12 @@ func xarFpxHelper(hn string, n int64, lang string) string {
 			return "al_f64_fma"
 		case "f32-fma":
 			return "al_f32_fma"
+		case "f64-floor":
+			return "al_f64_floor"
+		case "f64-ceil":
+			return "al_f64_ceil"
+		case "f64-trunc":
+			return "al_f64_trunc"
 		case "f16-bits->f32":
 			return "al_f16_widen"
 		default:
@@ -702,7 +717,9 @@ func xarFpxHelper(hn string, n int64, lang string) string {
 // Keep the exact builtin dispatch separate from ordinary target name mangling.
 func xarFpxBuiltinP(hn string) bool {
 	return (alTruthy(xarStrEq2(hn, "f64-fma", "f32-fma")) ||
-		alTruthy(xarStrEq2(hn, "f16-bits->f32", "f32->f16-bits")))
+		alTruthy(xarStrEq2(hn, "f16-bits->f32", "f32->f16-bits")) ||
+		alTruthy(xarStrEq2(hn, "f64-floor", "f64-ceil")) ||
+		alEqual(hn, "f64-trunc"))
 }
 
 // Update `__cur_var_tys` for parallel `let`/`par-let` bindings so local aliases propagate type

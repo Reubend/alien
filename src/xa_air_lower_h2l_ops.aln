@@ -1857,7 +1857,7 @@
       (equal rtn "rt_b_f64_vec_ref") (equal rtn "rt_b_f32_vec_ref")
       (equal rtn "rt_b_int") (equal rtn "rt_b_f64_to_int") (equal rtn "rt_b_f64") (equal rtn "rt_b_f64_i64")
       (equal rtn "rt_b_f64_add") (equal rtn "rt_b_f64_sub") (equal rtn "rt_b_f64_mul") (equal rtn "rt_b_f64_div")
-      (equal rtn "rt_b_f64_sqrt") (equal rtn "rt_b_f64_vec_sum") (equal rtn "rt_b_f64_vec_dot")
+      (equal rtn "rt_b_f64_sqrt") (equal rtn "rt_b_f64_floor") (equal rtn "rt_b_f64_ceil") (equal rtn "rt_b_f64_trunc") (equal rtn "rt_b_f64_vec_sum") (equal rtn "rt_b_f64_vec_dot")
       (equal rtn "rt_b_i64_vec_sum") (equal rtn "rt_b_i32_vec_sum") (equal rtn "rt_b_u8_vec_sum")
       (equal rtn "rt_b_bytes_byte") (equal rtn "rt_b_bytes_u16_at") (equal rtn "rt_b_bytes_u32_at")
       (equal rtn "rt_b_bytes_u56_at") (equal rtn "rt_b_bytes_u64_at") (equal rtn "rt_b_bytes_i64_at")
@@ -1968,13 +1968,17 @@
              (st3 (xa-air-h2l-close-blk (xa-air-h2l-jump-term jblk (list (car svr)) src) (cdr svr))))
         (xa-air-h2l-open-blk jblk (list (list dst "val" nil)) nil st3)))))
 
-;; Lower `rt_b_f64_sqrt` into inline unbox + `l.fsqrt` + box, falling back to the runtime call if the
-;; operand is not known f64.
-(def xa-air-h2l-emit-f64-sqrt (a-op ka dst facts attrs st)
+;; Map unary boxed f64 runtime builtin name to its AIR-L opcode, or nil.
+(def xa-air-h2l-f64-un-lop (rtn)
+  (cond ((equal rtn "rt_b_f64_sqrt") "l.fsqrt") ((equal rtn "rt_b_f64_floor") "l.ffloor")
+        ((equal rtn "rt_b_f64_ceil") "l.fceil") ((equal rtn "rt_b_f64_trunc") "l.ftrunc") (t nil)))
+
+;; Lower unary f64 builtins (`rt_b_f64_{sqrt,floor,ceil,trunc}`) into inline unbox + AIR-L op + box with fallback.
+(def xa-air-h2l-emit-f64-unop (lop rtn a-op ka dst facts attrs st)
   (let ((ka1 (or ka (not (null (xa-air-h2l-lookup-unboxed-f64 a-op st))))))
     (if ka1
       (let* ((ar (xa-air-h2l-unbox-f64-chk a-op t nil (xa-air-h2l-st-src st) st))
-             (vr (xa-air-h2l-emit-fresh "f64" "l.fsqrt" (list (list 'var (car ar))) (cdr ar))))
+             (vr (xa-air-h2l-emit-fresh "f64" lop (list (list 'var (car ar))) (cdr ar))))
         (cdr (xa-air-h2l-box-f64-to (car vr) dst facts attrs (cdr vr))))
       (let* ((src (xa-air-h2l-st-src st))
              (brs (xa-air-h2l-fresh-blk st))
@@ -1982,11 +1986,11 @@
              (brj (xa-air-h2l-fresh-blk (cdr brs)))
              (jblk (car brj))
              (ar (xa-air-h2l-unbox-f64-chk a-op nil sblk src (cdr brj)))
-             (vr (xa-air-h2l-emit-fresh "f64" "l.fsqrt" (list (list 'var (car ar))) (cdr ar)))
+             (vr (xa-air-h2l-emit-fresh "f64" lop (list (list 'var (car ar))) (cdr ar)))
              (bxr (xa-air-h2l-box-f64-to (car vr) nil nil nil (cdr vr)))
              (st1 (xa-air-h2l-close-blk (xa-air-h2l-jump-term jblk (list (car bxr)) src) (cdr bxr)))
              (st2 (xa-air-h2l-open-blk sblk nil (list "cold") st1))
-             (svr (xa-air-h2l-emit-fresh "val" "call.rt" (list (list 'imm-sym "rt_b_f64_sqrt") a-op) st2))
+             (svr (xa-air-h2l-emit-fresh "val" "call.rt" (list (list 'imm-sym rtn) a-op) st2))
              (st3 (xa-air-h2l-close-blk (xa-air-h2l-jump-term jblk (list (car svr)) src) (cdr svr))))
         (xa-air-h2l-open-blk jblk (list (list dst "val" nil)) nil st3)))))
 
@@ -2606,12 +2610,12 @@
            (kb (or (xa-air-h2l-op-is-kind-p (nth 2 orig-args) kmap "f64")
                    (xa-air-h2l-op-is-kind-p (nth 2 args) kmap "f64"))))
        (xa-air-h2l-emit-f64-bin blop cname (nth 1 args) (nth 2 args) ka kb dst facts attrs st0)))
-    ((and (equal cname "rt_b_f64_sqrt") (fx= (xa-list-len args) 2)
+    ((and (not (null (xa-air-h2l-f64-un-lop cname))) (fx= (xa-list-len args) 2)
           (equal (xa-air-v-op-type (nth 1 args) valtbl) "val")
           (xa-air-h2l-op-may-be-kind-p (nth 1 args) kmap valtbl blocks "f64"))
      (let ((ka (or (xa-air-h2l-op-is-kind-p (nth 1 orig-args) kmap "f64")
                    (xa-air-h2l-op-is-kind-p (nth 1 args) kmap "f64"))))
-       (xa-air-h2l-emit-f64-sqrt (nth 1 args) ka dst facts attrs st0)))
+       (xa-air-h2l-emit-f64-unop (xa-air-h2l-f64-un-lop cname) cname (nth 1 args) ka dst facts attrs st0)))
     ((and (not (null cpred)) (fx= (xa-list-len args) 3)
           (equal (xa-air-v-op-type (nth 1 args) valtbl) "val")
           (equal (xa-air-v-op-type (nth 2 args) valtbl) "val")

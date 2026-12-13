@@ -3812,8 +3812,8 @@ function xaBeX64ChkOneInst(ins, idx, errs) {
     const op = head(ins);
     if ((!numberp(op))) {
       return cons(("non-integer opcode at #" + al_str(idx)), errs);
-    } else if (((op < 0n) || (op > 261n) || (op === 146n) || (op === 147n) || (op === 149n) || (op === 182n))) {
-      return cons(("opcode out of range 0..261 at #" + al_str(idx)), errs);
+    } else if (((op < 0n) || (op > 262n) || (op === 146n) || (op === 147n) || (op === 149n) || (op === 182n))) {
+      return cons(("opcode out of range 0..262 at #" + al_str(idx)), errs);
     } else if ((op === 191n)) {
       if (((tail(ins) === null) ||
         ((tail(tail(ins)) === null) &&
@@ -4144,6 +4144,7 @@ function xaBeX64ChkOneInstExt(ins, op, idx, errs) {
     case 155n:
     case 157n:
     case 239n:
+    case 262n:
     {
       if ((al_truthy(xaBeX64ChkRegP(nth(1n, ins))) &&
         al_truthy(xaBeX64ChkRegP(nth(2n, ins))) &&

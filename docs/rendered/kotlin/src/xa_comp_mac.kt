@@ -1203,6 +1203,15 @@ fun xaBuiltinInfoF64(name: Any?): Any? {
         name == "f64sqrt" -> {
             return listOf(1L, "rt_b_f64_sqrt", "rt_clo_f64_sqrt")
         }
+        name == "f64-floor" -> {
+            return listOf(1L, "rt_b_f64_floor", "rt_clo_f64_floor")
+        }
+        name == "f64-ceil" -> {
+            return listOf(1L, "rt_b_f64_ceil", "rt_clo_f64_ceil")
+        }
+        name == "f64-trunc" -> {
+            return listOf(1L, "rt_b_f64_trunc", "rt_clo_f64_trunc")
+        }
         name == "f64-fma" -> {
             return listOf(3L, "rt_b_f64_fma", "rt_clo_f64_fma")
         }
@@ -5293,7 +5302,11 @@ fun xaTypBuiltinRet(hname: Any?, argc: Any?): Any? {
                     (xaStrbufUpdateP(hname, argc)) != null) -> {
                     return "strbuf"
                 }
-                ((argc == 1L && (xaStrIn(hname, "f64", "f64sqrt", "f64-vec-sum", "f32-vec-sum")) != null) ||
+                ((argc == 1L &&
+                        (xaStrIn(
+                            hname, "f64", "f64sqrt", "f64-floor", "f64-ceil", "f64-trunc",
+                            "f64-vec-sum", "f32-vec-sum"
+                        )) != null) ||
                     (argc == 2L &&
                         (xaStrIn(
                             hname, "f64+", "f64-", "f64*", "f64/", "f64-vec-ref", "f64-vec-dot",

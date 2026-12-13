@@ -1008,7 +1008,16 @@ def xa_air_opt_l_sbpos_safe_op_p(op):
                                                                         al_equal(op, "l.fmax") or
                                                                         (
                                                                             al_equal(op, "l.fcmp") or
-                                                                            (al_equal(op, "l.fsqrt") or (al_equal(op, "l.fma") or al_equal(op, "l.fmsub")))
+                                                                            (
+                                                                                al_equal(op, "l.fsqrt") or
+                                                                                (
+                                                                                    al_equal(op, "l.ffloor") or
+                                                                                    (
+                                                                                        al_equal(op, "l.fceil") or
+                                                                                        (al_equal(op, "l.ftrunc") or (al_equal(op, "l.fma") or al_equal(op, "l.fmsub")))
+                                                                                    )
+                                                                                )
+                                                                            )
                                                                         )
                                                                     )
                                                                 )

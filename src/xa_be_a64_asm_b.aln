@@ -1710,7 +1710,7 @@
     ((bcond-far cbz-far cbnz-far tbz-far tbnz-far)
      (xa-be-a64-peep-run-r6 r1 cfg safe-slot-min fpd-env fpd1 copy-m and-m slot-m qslot-m ext-m kt cmp-sig mvclr-p edge-m (cons ins acc)))
     ((ldr-d ldur-d ldr-s ldur-s ldr-q ldr-rd ldr-rs ldr-rq
-      fadd-d fsub-d fmul-d fdiv-d fsqrt-d fmadd-d fmsub-d fcsel-d fmov-dd fmov-dx scvtf-dx
+      fadd-d fsub-d fmul-d fdiv-d fsqrt-d frintm-d frintp-d frintz-d fmadd-d fmsub-d fcsel-d fmov-dd fmov-dx scvtf-dx
       fadd-s fsub-s fmul-s fdiv-s fsqrt-s fmadd-s fmsub-s fcvt-ds fcvt-sd fmov-ss fmov-sx
       fcvt-sh fcvt-hs v-fcvtl-h v-fcvtl2-h v-fcvtn-h v-fcvtn2-h
       cnt-8b addv-8b v-mov v-fcvtl v-fcvtl2 v-sxtl v-addp-d v-faddp-d v-dup-s v-dup-d v-movi0 fmov-di
@@ -1944,7 +1944,7 @@
             (mv1 (or (xa-be-a64-peep-rt-sv-p tgt)
                      (and (not (null sv-m)) (not (eq sv-m t)) (has sv-m tgt)))))
        (xa-be-a64-peep-run-r6 r1 cfg safe-slot-min fpd-env fpd1 nil nil nil nil nil (xa-be-a64-peep-kt-bl kt) nil mv1 edge-m (cons ins acc))))
-    ((fadd-d fsub-d fmul-d fdiv-d fsqrt-d fmadd-d fmsub-d fmov-dd
+    ((fadd-d fsub-d fmul-d fdiv-d fsqrt-d frintm-d frintp-d frintz-d fmadd-d fmsub-d fmov-dd
       fadd-s fsub-s fmul-s fdiv-s fsqrt-s fmadd-s fmsub-s fmov-ss fcvt-ds fcvt-sd)
      (cond
        ((and (eq op 'fmov-dd) (equal (nth 1 ins) (nth 2 ins)))
@@ -2148,7 +2148,7 @@
   (let ((op (car ins)))
     (case op
       ((lbl b b-far bcond bcond-far ret dmb-oshld dmb-osh dmb-ishld dmb-ish dsb-ish dsb-ishst dsb-sy isb wfi yield clrex nop align8 align16 align32 brk
-        fadd-d fsub-d fmul-d fdiv-d fsqrt-d fmadd-d fmsub-d fcmp-d fcsel-d fmov-dd
+        fadd-d fsub-d fmul-d fdiv-d fsqrt-d frintm-d frintp-d frintz-d fmadd-d fmsub-d fcmp-d fcsel-d fmov-dd
         fadd-s fsub-s fmul-s fdiv-s fsqrt-s fmadd-s fmsub-s fcmp-s fmov-ss fcvt-ds fcvt-sd
         fcvt-sh fcvt-hs v-fcvtl-h v-fcvtl2-h v-fcvtn-h v-fcvtn2-h
         cnt-8b addv-8b v-mov v-fcvtl v-fcvtl2 v-sxtl v-addp-d v-faddp-d v-dup-s v-dup-d v-movi0 fmov-di

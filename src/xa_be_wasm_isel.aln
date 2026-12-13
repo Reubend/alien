@@ -1429,6 +1429,10 @@
        (let* ((f32p (equal dt "f32"))
               (r (xa-be-wasm-op src (if f32p 125 124) nil fx mc acc)))
          (cons (xa-be-wasm-set dn (if f32p 125 124) fx (cons (if f32p 145 159) (car r))) (cdr r))))
+      (("l.ffloor" "l.fceil" "l.ftrunc")
+       (let* ((r (xa-be-wasm-op src 124 nil fx mc acc))
+              (wop (cond ((equal op "l.fceil") 155) ((equal op "l.ffloor") 156) (t 157))))
+         (cons (xa-be-wasm-set dn 124 fx (cons wop (car r))) (cdr r))))
       ("l.cvt.i64.f64"
        (let* ((sinfo (xa-be-wasm-fn-info "__wasm_f64_to_i64" mc))
               (r (xa-be-wasm-op src 124 nil fx mc acc)))
@@ -1579,7 +1583,7 @@
       ("l.fcmp" (xa-be-wasm-fcmp ins fx mc acc))
       (("l.fmin" "l.fmax") (xa-be-wasm-fminmax ins fx mc acc))
       (("l.zext" "l.sext" "l.trunc" "l.bitcast" "l.not" "l.neg" "l.clz" "l.ctz" "l.popcnt" "l.bswap"
-        "l.fsqrt" "l.cvt.i64.f64" "l.cvt.f64.i64" "l.cvt.f32.f64" "l.cvt.f64.f32")
+        "l.fsqrt" "l.ffloor" "l.fceil" "l.ftrunc" "l.cvt.i64.f64" "l.cvt.f64.i64" "l.cvt.f32.f64" "l.cvt.f64.f32")
        (xa-be-wasm-emit-unary ins op fx mc acc))
       ("l.rotr32" (xa-be-wasm-emit-rotr32 ins fx mc acc))
       ("l.cycles" (xa-be-wasm-emit-nullary-call ins "rt_wasm_clock_ns" (xa-obj-wasm-i64-const 1 nil) fx mc acc))

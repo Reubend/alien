@@ -2338,7 +2338,7 @@
     ((cset) (xa-be-a64-leaf-transfer ins defs 3 nil nil t 2 0))
     ((adr-ldr-x) (if (equal (nth 2 ins) "rt_val_t") (xa-be-a64-leaf-transfer ins defs 3 nil nil t nil 0) 'fail))
     ((fadd-d fsub-d fmul-d fdiv-d) (xa-be-a64-leaf-ftransfer ins defs 4 nil '(2 3) nil 'fpr nil 0))
-    ((fsqrt-d fmov-dd) (xa-be-a64-leaf-ftransfer ins defs 3 nil '(2) nil 'fpr nil 0))
+    ((fsqrt-d frintm-d frintp-d frintz-d fmov-dd) (xa-be-a64-leaf-ftransfer ins defs 3 nil '(2) nil 'fpr nil 0))
     ((fmadd-d fmsub-d) (xa-be-a64-leaf-ftransfer ins defs 5 nil '(2 3 4) nil 'fpr nil 0))
     ((fmov-dx scvtf-dx) (xa-be-a64-leaf-ftransfer ins defs 3 '(2) nil t 'fpr nil 0))
     ((fmov-xd) (xa-be-a64-leaf-ftransfer ins defs 3 nil '(2) nil 'gpr nil 0))

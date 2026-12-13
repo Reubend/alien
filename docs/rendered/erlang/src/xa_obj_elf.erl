@@ -2539,7 +2539,8 @@ xa_ffi_cstr_flags_dead_p(Xs, Live, Tails, Seen) ->
                                         141,
                                         145,
                                         148,
-                                        163
+                                        163,
+                                        262
                                     ]
                                 )) of
                                     true -> xa_ffi_cstr_flags_dead_p(
@@ -2591,7 +2592,8 @@ xa_ffi_cstr_reads_reg_p(Ins, R) ->
             184,
             185,
             191,
-            195
+            195,
+            262
         ]
     )) of
         true -> nil;
@@ -2650,7 +2652,8 @@ xa_ffi_cstr_writes_reg_p(Ins, R) ->
             184,
             185,
             191,
-            195
+            195,
+            262
         ]
     )) of
         true -> nil;

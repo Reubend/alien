@@ -513,7 +513,10 @@ fun xaBeX64LeafMinsOkPOpts(ins: Any?, lm: Any?, win64P: Any?): Any? {
             return ((xaBeX64LeafRegOkPWin(nth(1L, ins), win64P)) != null &&
                 (xaBeX64LeafXmmOkP(nth(2L, ins), win64P)) != null)
         }
-        (xaBeX64LeafInP(op, listOf(83L, 86L, 87L, 88L, 89L, 90L, 91L, 94L, 152L, 168L, 184L, 185L, 195L))) != null -> {
+        (xaBeX64LeafInP(
+            op,
+            listOf(83L, 86L, 87L, 88L, 89L, 90L, 91L, 94L, 152L, 168L, 184L, 185L, 195L, 262L)
+        )) != null -> {
             return ((xaBeX64LeafXmmOkP(nth(1L, ins), win64P)) != null &&
                 (xaBeX64LeafXmmOkP(nth(2L, ins), win64P)) != null)
         }
@@ -667,7 +670,7 @@ fun xaBeX64LeafFlagsDeadP(xs: Any?, live: Any?, tails: Any?, seen: Any?): Any? {
                 31L, 32L, 33L, 34L, 35L, 36L, 37L, 51L, 191L, 56L, 57L, 58L, 61L, 62L, 67L,
                 69L, 77L, 78L, 79L, 80L, 83L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 94L, 152L,
                 168L, 184L, 185L, 189L, 195L, 137L, 183L, 138L, 207L, 139L, 141L, 145L,
-                148L, 163L
+                148L, 163L, 262L
             )
         )) != null -> {
             return xaBeX64LeafFlagsDeadP(
@@ -699,7 +702,7 @@ fun xaBeX64LeafReadsRegP(ins: Any?, r: Any?): Any? {
             op,
             listOf(
                 0L, 4L, 5L, 6L, 7L, 8L, 16L, 51L, 80L, 83L, 86L, 87L, 88L, 89L, 90L, 91L,
-                94L, 116L, 117L, 152L, 168L, 184L, 185L, 191L, 195L
+                94L, 116L, 117L, 152L, 168L, 184L, 185L, 191L, 195L, 262L
             )
         )) != null -> {
             return null

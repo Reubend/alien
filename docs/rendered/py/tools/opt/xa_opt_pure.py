@@ -174,6 +174,12 @@ def xao_pure_op_p(sym_2):
         return True
     elif al_equal(__xar_case_k, sym("f64=")):
         return True
+    elif al_equal(__xar_case_k, sym("f64-floor")):
+        return True
+    elif al_equal(__xar_case_k, sym("f64-ceil")):
+        return True
+    elif al_equal(__xar_case_k, sym("f64-trunc")):
+        return True
     elif al_equal(__xar_case_k, sym("f64-vec-make")):
         return True
     elif al_equal(__xar_case_k, sym("f32-vec-make")):

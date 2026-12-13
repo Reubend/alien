@@ -3766,7 +3766,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
           (op == int64_t{239}) ||
           (op == int64_t{253}) ||
           (op == int64_t{254}) ||
-          (op == int64_t{255})) {
+          (op == int64_t{255}) ||
+          (op == int64_t{262})) {
           return al_and(
             (al == int64_t{4}),
             [&]() -> AlVal {
@@ -4047,7 +4048,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
       int64_t{225},
       int64_t{226},
       int64_t{184},
-      int64_t{185}
+      int64_t{185},
+      int64_t{262}
     )
   ));
 }
@@ -4213,8 +4215,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
 [[nodiscard]] std::tuple<AlVal, AlVal> xcb_rt_call(XaiCfgMap c, auto st, std::string name, int64_t idx) {
   const auto where = xcb_where(c, idx);
   const auto c0 = xcb_rt_self_check(c, st, name, idx);
-  const auto wrs_p = al_equal(name, "rt_x64_wr_slow");
-  const auto base_args = al_if(al_truthy(wrs_p), [&]() { return al_list(xcb_reg(st, int64_t{10})); }, [&]() { return xcb_arg_avs(st); });
+  const auto base_args = xcb_arg_avs(st);
   const auto site = al_cat(al_get(c, "fn"), "@", al_str(idx));
   const auto [c1, args] = [&]() -> std::tuple<AlVal, AlVal> {
     if (xcb_rt_extra_arg_p(name)) {
@@ -4237,12 +4238,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
     const auto kind = xct_rt_kind(name);
     const auto gset = al_if((al_equal(kind, "unbox") || al_equal(kind, "box")), [&]() { return (gset0 | int64_t{4038}); }, [&]() { return gset0; });
     const auto st2 = xcb_clobber(
-      xcb_clobber(
-        al_if(al_truthy(wrs_p), [&]() { return st; }, [&]() { return xcb_drop_tc_words(st); }),
-        gset,
-        int64_t{0},
-        int64_t{0}
-      ),
+      xcb_clobber(xcb_drop_tc_words(st), gset, int64_t{0}, int64_t{0}),
       xset,
       int64_t{16},
       int64_t{0}
@@ -4251,11 +4247,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
     const auto [c4, st4, r4] = xcb_rt_consume(c3, st3, name, args, r, site, where);
     return std::make_tuple(c4, xcb_drop_sv(
       xcb_kill_below_sp(
-        xcb_set_flags(
-          xcb_set(st4, (al_truthy(wrs_p) ? int64_t{10} : int64_t{0}), r4),
-          true,
-          nullptr
-        ),
+        xcb_set_flags(xcb_set(st4, int64_t{0}, r4), true, nullptr),
         xcb_sp(st4)
       )
     ));

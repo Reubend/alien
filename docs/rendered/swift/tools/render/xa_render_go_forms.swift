@@ -163,7 +163,7 @@ func xarGoRenderIfChain(_ tst: Any?, _ thn: Any?, _ els: Any?, _ mode: Any?, _ l
 
 /// Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
 func xarGoRenderCondChain(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ isFirst: Any?, _ multiRet: Any?, _ acc: Any?) -> Any? {
-    if !pairp(clauses) {
+    if clauses == nil {
         if !(mode == "void") {
             let pad = xarGoIndent(lvl)
             let tail = (isFirst != nil ? xarGoEmitNilFallback(mode, lvl, multiRet) : pad + "} else {\n" + xarGoEmitNilFallback(mode, lvl + 1, multiRet) + pad + "}\n")
@@ -220,7 +220,7 @@ func xarGoSwitchKeysList(_ ks: Any?, _ acc: Any?) -> Any? {
 
 /// Emit Go `switch` `case`/`default` arms, dropping unreachable clauses after the first `t`/`else` default and filling missing returns.
 func xarGoRenderSwitchClauses(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ hasDef: Any?, _ multiRet: Any?, _ acc: Any?) -> Any? {
-    if !pairp(clauses) {
+    if clauses == nil {
         let acc2 = ((!(hasDef != nil) && !(mode == "void")) ? (xarGoIndent(lvl) + "default:\n" + xarGoEmitNilFallback(mode, lvl + 1, multiRet), acc) : acc)
         return bytesConcat(reverse(acc2))
     } else {
@@ -1860,6 +1860,9 @@ private func xarGoFpxPrelude(_ used: [AnyHashable: Any]) -> String {
     return xarCgeMPrelude(
         used,
         "alF64Fma"("func alF64Fma(a, b, c float64) float64 { return alMath.FMA(a, b, c) }\n"),
+        "alF64Floor"("func alF64Floor(x float64) float64 { return alMath.Floor(x) }\n"),
+        "alF64Ceil"("func alF64Ceil(x float64) float64 { return alMath.Ceil(x) }\n"),
+        "alF64Trunc"("func alF64Trunc(x float64) float64 { return alMath.Trunc(x) }\n"),
         "alF32Fma"(
             "func alF32Fma(a, b, c float64) float64 {\n",
             "\ta, b, c = float64(float32(a)), float64(float32(b)), float64(float32(c))\n",

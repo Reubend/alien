@@ -1004,7 +1004,7 @@ inline std::string al_string_downcase(std::string s) {
       int64_t{0},
       amask
     );
-  } else if (al_equal(xar_case_k, al_sym("fsqrt-d")) || al_equal(xar_case_k, al_sym("fmov-dd")) || al_equal(xar_case_k, al_sym("fcvt-ds")) || al_equal(xar_case_k, al_sym("fcvt-sd"))) {
+  } else if (al_equal(xar_case_k, al_sym("fsqrt-d")) || al_equal(xar_case_k, al_sym("frintm-d")) || al_equal(xar_case_k, al_sym("frintp-d")) || al_equal(xar_case_k, al_sym("frintz-d")) || al_equal(xar_case_k, al_sym("fmov-dd")) || al_equal(xar_case_k, al_sym("fcvt-ds")) || al_equal(xar_case_k, al_sym("fcvt-sd"))) {
     return xa_be_a64_leaf_xfer(
       ins,
       s,
@@ -2223,6 +2223,9 @@ inline std::string al_string_downcase(std::string s) {
       al_sym("fmul-d"),
       al_sym("fdiv-d"),
       al_sym("fsqrt-d"),
+      al_sym("frintm-d"),
+      al_sym("frintp-d"),
+      al_sym("frintz-d"),
       al_sym("fmov-dd"),
       al_sym("fcvt-ds"),
       al_sym("fcvt-sd"),

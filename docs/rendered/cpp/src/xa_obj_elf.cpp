@@ -3277,7 +3277,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       int64_t{141},
       int64_t{145},
       int64_t{148},
-      int64_t{163}
+      int64_t{163},
+      int64_t{262}
     )
   ))) {
     return xa_ffi_cstr_flags_dead_p(
@@ -3324,7 +3325,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       int64_t{184},
       int64_t{185},
       int64_t{191},
-      int64_t{195}
+      int64_t{195},
+      int64_t{262}
     )
   ))) {
     return nullptr;
@@ -3380,7 +3382,8 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
       int64_t{184},
       int64_t{185},
       int64_t{191},
-      int64_t{195}
+      int64_t{195},
+      int64_t{262}
     )
   ))) {
     return nullptr;

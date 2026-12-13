@@ -135,6 +135,9 @@ func xaAirPwfRoOpP(_ op: Any?) -> Any? {
         op == "l.fmul" ||
         op == "l.fdiv" ||
         op == "l.fsqrt" ||
+        op == "l.ffloor" ||
+        op == "l.fceil" ||
+        op == "l.ftrunc" ||
         op == "l.fma" ||
         op == "l.fmsub" ||
         op == "l.fmin" ||

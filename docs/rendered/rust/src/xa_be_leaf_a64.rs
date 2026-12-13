@@ -206,7 +206,7 @@ pub fn xa_be_a64_leaf_u_mins(ins: Val, s: Val, amask: Val, mo: Val) -> Val {
         }
     } else if __xar_case_k == sym("fadd-d") || __xar_case_k == sym("fsub-d") || __xar_case_k == sym("fmul-d") || __xar_case_k == sym("fdiv-d") {
         xa_be_a64_leaf_xfer(ins, s, 4, None, vec![2, 3], None, sym("f"), None, 0, amask)
-    } else if __xar_case_k == sym("fsqrt-d") || __xar_case_k == sym("fmov-dd") || __xar_case_k == sym("fcvt-ds") || __xar_case_k == sym("fcvt-sd") {
+    } else if __xar_case_k == sym("fsqrt-d") || __xar_case_k == sym("frintm-d") || __xar_case_k == sym("frintp-d") || __xar_case_k == sym("frintz-d") || __xar_case_k == sym("fmov-dd") || __xar_case_k == sym("fcvt-ds") || __xar_case_k == sym("fcvt-sd") {
         xa_be_a64_leaf_xfer(ins, s, 3, None, vec![2], None, sym("f"), None, 0, amask)
     } else if __xar_case_k == sym("fmadd-d") || __xar_case_k == sym("fmsub-d") {
         xa_be_a64_leaf_xfer(ins, s, 5, None, vec![2, 3, 4], None, sym("f"), None, 0, amask)
@@ -950,6 +950,9 @@ pub fn xa_be_a64_leaf_writes_p(ins: Val, r: Val) -> Val {
             sym("fmul-d"),
             sym("fdiv-d"),
             sym("fsqrt-d"),
+            sym("frintm-d"),
+            sym("frintp-d"),
+            sym("frintz-d"),
             sym("fmov-dd"),
             sym("fcvt-ds"),
             sym("fcvt-sd"),

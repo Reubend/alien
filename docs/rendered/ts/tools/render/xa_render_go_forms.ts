@@ -243,7 +243,7 @@ export function xarGoRenderIfChain(tst: unknown, thn: unknown, els: unknown, mod
 
 /** Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses. */
 export function xarGoRenderCondChain(clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, isFirst: unknown, multiRet: unknown, acc: unknown): unknown {
-  if ((!pairp(clauses))) {
+  if ((clauses === null)) {
     if ((!(al_equal(mode, "void")))) {
       const pad = xarGoIndent(lvl);
       const tail_2 = (
@@ -306,7 +306,7 @@ export function xarGoSwitchKeysList(ks: unknown, acc: unknown): unknown {
 
 /** Emit Go `switch` `case`/`default` arms, dropping unreachable clauses after the first `t`/`else` default and filling missing returns. */
 export function xarGoRenderSwitchClauses(clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, hasDef: unknown, multiRet: unknown, acc: unknown): unknown {
-  if ((!pairp(clauses))) {
+  if ((clauses === null)) {
     const acc2 = (
       ((!al_truthy(hasDef)) && (!(al_equal(mode, "void"))))
         ? cons(
@@ -2080,6 +2080,9 @@ function xarGoFpxPrelude(used: ReadonlyMap<unknown, unknown>): string {
   return xarCgeMPrelude(
     used,
     "alF64Fma"("func alF64Fma(a, b, c float64) float64 { return alMath.FMA(a, b, c) }\n"),
+    "alF64Floor"("func alF64Floor(x float64) float64 { return alMath.Floor(x) }\n"),
+    "alF64Ceil"("func alF64Ceil(x float64) float64 { return alMath.Ceil(x) }\n"),
+    "alF64Trunc"("func alF64Trunc(x float64) float64 { return alMath.Trunc(x) }\n"),
     "alF32Fma"(
       "func alF32Fma(a, b, c float64) float64 {\n",
       "\ta, b, c = float64(float32(a)), float64(float32(b)), float64(float32(c))\n",

@@ -1797,7 +1797,17 @@ func xaTypBuiltinArgType(_ hn: Any?, _ argc: Any?, _ idx: Any?) -> Any? {
                         "fxmulhi"
                     )) != nil)) {
                 return 1
-            } else if ((argc == 1 && (xaStrIn(hn, "f64sqrt", "f64->int", "f64->str", "f64->bits")) != nil) ||
+            } else if ((argc == 1 &&
+                    (xaStrIn(
+                        hn,
+                        "f64sqrt",
+                        "f64-floor",
+                        "f64-ceil",
+                        "f64-trunc",
+                        "f64->int",
+                        "f64->str",
+                        "f64->bits"
+                    )) != nil) ||
                 (argc == 2 && (xaStrIn(hn, "f64+", "f64-", "f64*", "f64/", "f64<", "f64>", "f64=")) != nil)) {
                 return "f64"
             } else if ((argc == 1 && (xaStrIn(hn, "f64-vec-len", "f64-vec-sum")) != nil) ||

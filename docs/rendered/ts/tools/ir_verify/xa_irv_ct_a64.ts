@@ -1322,6 +1322,9 @@ export function xcaFloatOpP(op: unknown): boolean {
     case sym("fmul-d"):
     case sym("fdiv-d"):
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmadd-d"):
     case sym("fmsub-d"):
     case sym("fcmp-d"):
@@ -1516,6 +1519,9 @@ export function xcaSimdOpErr(op: unknown, ins: readonly unknown[]): string | nul
       case sym("scvtf-dx"):
       case sym("fcvtzs-xd"):
       case sym("fsqrt-d"):
+      case sym("frintm-d"):
+      case sym("frintp-d"):
+      case sym("frintz-d"):
       case sym("fsqrt-s"):
       case sym("fcvt-ds"):
       case sym("fcvt-sd"):

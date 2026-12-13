@@ -420,6 +420,9 @@ pub fn xar_cpp_helper_names() -> XarStrlist {
         "al_shr",
         "al_f64_fma",
         "al_f32_fma",
+        "al_f64_floor",
+        "al_f64_ceil",
+        "al_f64_trunc",
         "al_f16_widen",
         "al_f16_narrow",
         "al_fx_add",
@@ -2165,15 +2168,15 @@ pub fn xar_cpp_render_cond(expr: Val, env: Val, stbl: Val) -> Val {
 /// Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise.
 pub fn xar_cpp_render_andor(hn: Val, args: Val, env: Val, stbl: Val) -> Val {
     let n = xar_proper_list_len(args);
-    if (!pairp(args)) {
+    if (n == 0) {
         if (hn == "and") {
             "true"
         } else {
             "nullptr"
         }
-    } else if ((n == 1) || (!pairp(tail(args)))) {
+    } else if (n == 1) {
         xar_cpp_render_expr(head(args), env, stbl)
-    } else if ((n >= 2) && al_truthy(&(xar_cpp_all_static_bool_p(args, env, stbl)))) {
+    } else if al_truthy(&(xar_cpp_all_static_bool_p(args, env, stbl))) {
         let vals = xar_cpp_render_expr_list(args, env, stbl, None);
         xar_fmt_bin_chain(vals, (if (hn == "and") { "&&" } else { "||" }), "  ", 92)
     } else {
@@ -3746,7 +3749,7 @@ pub fn xar_cpp_render_expr(expr: Val, env: Val, stbl: Val) -> Val {
 
 /// Compile a fixed-length `(list ...)` match pattern into nested C++20 `al_is_pair`/`al_head`/`al_tail` checks.
 pub fn xar_cpp_pat_list(pats: Val, scrut: Val, env: Val, stbl: Val) -> Val {
-    if (!pairp(pats)) {
+    if pats.is_none() {
         concat("al_is_null(", scrut, ")")
     } else {
         let c0 = xar_cpp_pat_cond(head(pats), concat("al_head(", scrut, ")"), env, stbl);

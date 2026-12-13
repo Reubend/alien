@@ -794,6 +794,8 @@ export function xaOpId(op: unknown): bigint {
           return 235n;
         } else if (al_equal(op, "rdseed-r")) {
           return 236n;
+        } else if (al_equal(op, "roundsd-xxi")) {
+          return 262n;
         } else {
           return xaOpIdBad(op);
         }
@@ -2816,6 +2818,7 @@ export function xaPeepOpModifiesRegP(ins: unknown, reg: unknown): unknown {
     case 257n:
     case 258n:
     case 259n:
+    case 262n:
     {
       return null;
     }
@@ -4304,6 +4307,7 @@ export function xaGcdRegpos(op: unknown): unknown {
     case 256n:
     case 257n:
     case 258n:
+    case 262n:
     {
       return null;
     }
@@ -6231,6 +6235,10 @@ function xaGasInstHigh(op: unknown, ins: unknown): unknown {
     case 157n:
     {
       return xaCat5("  palignr ", xaXmmName(nth(1n, ins)), ", ", xaXmmName(nth(2n, ins)), xaCat3(", ", al_str(nth(3n, ins)), "\n"));
+    }
+    case 262n:
+    {
+      return xaCat5("  roundsd ", xaXmmName(nth(1n, ins)), ", ", xaXmmName(nth(2n, ins)), xaCat3(", ", al_str(nth(3n, ins)), "\n"));
     }
     case 158n:
     {

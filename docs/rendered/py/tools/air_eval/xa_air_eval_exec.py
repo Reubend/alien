@@ -49,6 +49,19 @@ def al_map_get_or(m, k, d):  # preserves nil values when key is present
     if not isinstance(m, dict): raise TypeError("map-get-or: expected map")
     return m[k] if k in m else d
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
+def al_f64_floor(x):
+    import math
+    return x if (not math.isfinite(x) or x == 0.0) else float(math.floor(x))
+def al_f64_ceil(x):
+    import math
+    if not math.isfinite(x) or x == 0.0: return x
+    r = float(math.ceil(x))
+    return -0.0 if (r == 0.0 and x < 0.0) else r
+def al_f64_trunc(x):
+    import math
+    if not math.isfinite(x) or x == 0.0: return x
+    r = float(math.trunc(x))
+    return -0.0 if (r == 0.0 and x < 0.0) else r
 
 # Binds the arena stack, dead/arena generation sets and memory captured from `st` for the
 # `xaire-call-rt*` runtime-routine groups (expects `st` in scope).
@@ -243,13 +256,16 @@ def xaire_call_rt(rname: str, vals: XaaeAnyList, st: XaaeState):
         )
     ) if al_equal(__xar_k, "rt_b_f64_add") or al_equal(__xar_k, "rt_b_f64_sub") or al_equal(__xar_k, "rt_b_f64_mul") or al_equal(__xar_k, "rt_b_f64_div") else (xaire_call_rt_fpx(rname, vals, st) if al_equal(__xar_k, "rt_b_f64_fma") or al_equal(__xar_k, "rt_b_f32_fma") or al_equal(__xar_k, "rt_b_f16_bits_to_f32") or al_equal(__xar_k, "rt_b_f32_to_f16_bits") else (xaire_req_arity(
         1,
-        "rt_b_f64_sqrt",
+        rname,
         vals,
         xaire_ok_star_(
             (fa(xaire_rt_unbox_f64(nth(0, vals), dgen, mem)))(),
-            (True, [xaire_wrap_arena(f64sqrt(fa), astk)])
+            (
+                lambda r:
+                    (True, [xaire_wrap_arena(r, astk)])
+            )((lambda __xar_k_2: (f64sqrt(fa) if al_equal(__xar_k_2, "rt_b_f64_sqrt") else (al_f64_floor(fa) if al_equal(__xar_k_2, "rt_b_f64_floor") else (al_f64_ceil(fa) if al_equal(__xar_k_2, "rt_b_f64_ceil") else al_f64_trunc(fa)))))(rname))
         )
-    ) if al_equal(__xar_k, "rt_b_f64_sqrt") else (xaire_req_arity(
+    ) if al_equal(__xar_k, "rt_b_f64_sqrt") or al_equal(__xar_k, "rt_b_f64_floor") or al_equal(__xar_k, "rt_b_f64_ceil") or al_equal(__xar_k, "rt_b_f64_trunc") else (xaire_req_arity(
         2,
         rname,
         vals,
@@ -1188,6 +1204,19 @@ def xaire_eval_l_float(op: str, args: XaaeAnyList, d0ty: Any):
                 xaire_ok_star_(
                     (a(xaire_req_f64(nth(0, args), op)))(),
                     (lambda r: (True, xaire_mk_f64((xaire_round_f32(r) if al_truthy(is_f32) else r))))(f64sqrt(a))
+                )
+            )
+        case "l.ffloor" | "l.fceil" | "l.ftrunc":
+            return xaire_req_min_arity(
+                1,
+                op,
+                args,
+                xaire_ok_star_(
+                    (a(xaire_req_f64(nth(0, args), op)))(),
+                    (
+                        lambda r:
+                            (True, xaire_mk_f64(r))
+                    )((lambda __xar_k: (al_f64_floor(a) if al_equal(__xar_k, "l.ffloor") else (al_f64_ceil(a) if al_equal(__xar_k, "l.fceil") else al_f64_trunc(a))))(op))
                 )
             )
         case "l.fma":

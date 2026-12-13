@@ -4378,6 +4378,9 @@ xa_air_r2m_fwd_insts(Insts, I, N, Vt, Ents, SubM, Acc, Chg) ->
                         (Op =:= "l.fmul") orelse
                         (Op =:= "l.fdiv") orelse
                         (Op =:= "l.fsqrt") orelse
+                        (Op =:= "l.ffloor") orelse
+                        (Op =:= "l.fceil") orelse
+                        (Op =:= "l.ftrunc") orelse
                         (Op =:= "v.add") orelse
                         (Op =:= "v.sub") orelse
                         (Op =:= "v.mul") orelse
@@ -4484,6 +4487,9 @@ end, Chg);
                         (Op =:= "l.fmul") orelse
                         (Op =:= "l.fdiv") orelse
                         (Op =:= "l.fsqrt") orelse
+                        (Op =:= "l.ffloor") orelse
+                        (Op =:= "l.fceil") orelse
+                        (Op =:= "l.ftrunc") orelse
                         (Op =:= "v.add") orelse
                         (Op =:= "v.sub") orelse
                         (Op =:= "v.mul") orelse

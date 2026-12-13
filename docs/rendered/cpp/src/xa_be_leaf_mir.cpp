@@ -1231,7 +1231,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       int64_t{184},
       int64_t{185},
       int64_t{191},
-      int64_t{195}
+      int64_t{195},
+      int64_t{262}
     )
   ))) {
     return nullptr;
@@ -1395,6 +1396,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_sym("fmul-d"),
       al_sym("fdiv-d"),
       al_sym("fsqrt-d"),
+      al_sym("frintm-d"),
+      al_sym("frintp-d"),
+      al_sym("frintz-d"),
       al_sym("fmov-dd"),
       al_sym("fcvt-ds"),
       al_sym("fcvt-sd"),
@@ -1896,6 +1900,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
       al_sym("fmul-d"),
       al_sym("fdiv-d"),
       al_sym("fsqrt-d"),
+      al_sym("frintm-d"),
+      al_sym("frintp-d"),
+      al_sym("frintz-d"),
       al_sym("fmov-dd"),
       al_sym("fcvt-ds"),
       al_sym("fcvt-sd"),
@@ -3007,7 +3014,8 @@ template <typename C> inline auto al_reverse(const C& xs) {
       int64_t{196},
       int64_t{197},
       int64_t{79},
-      int64_t{92}
+      int64_t{92},
+      int64_t{262}
     )
   ))) {
     return nullptr;

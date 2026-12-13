@@ -4305,6 +4305,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
                   al_equal(rtn, "rt_b_f64_mul") ||
                   al_equal(rtn, "rt_b_f64_div") ||
                   al_equal(rtn, "rt_b_f64_sqrt") ||
+                  al_equal(rtn, "rt_b_f64_floor") ||
+                  al_equal(rtn, "rt_b_f64_ceil") ||
+                  al_equal(rtn, "rt_b_f64_trunc") ||
                   al_equal(rtn, "rt_b_f64_vec_ref") ||
                   al_equal(rtn, "rt_b_f32_vec_ref"));
               }();
@@ -4353,6 +4356,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
                       al_equal(rtn, "rt_b_f64_mul") ||
                       al_equal(rtn, "rt_b_f64_div") ||
                       al_equal(rtn, "rt_b_f64_sqrt") ||
+                      al_equal(rtn, "rt_b_f64_floor") ||
+                      al_equal(rtn, "rt_b_f64_ceil") ||
+                      al_equal(rtn, "rt_b_f64_trunc") ||
                       al_equal(rtn, "rt_b_f64_lt") ||
                       al_equal(rtn, "rt_b_f64_gt") ||
                       al_equal(rtn, "rt_b_f64_eq") ||
@@ -5918,6 +5924,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           al_equal(rtn, "rt_b_f64_mul") ||
           al_equal(rtn, "rt_b_f64_div") ||
           al_equal(rtn, "rt_b_f64_sqrt") ||
+          al_equal(rtn, "rt_b_f64_floor") ||
+          al_equal(rtn, "rt_b_f64_ceil") ||
+          al_equal(rtn, "rt_b_f64_trunc") ||
           al_equal(rtn, "rt_b_f64_lt") ||
           al_equal(rtn, "rt_b_f64_gt") ||
           al_equal(rtn, "rt_b_f64_eq") ||
@@ -6745,6 +6754,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         al_equal(op, "l.fadd") ||
         al_equal(op, "l.fmul") ||
         al_equal(op, "l.fdiv") ||
+        al_equal(op, "l.fsqrt") ||
+        al_equal(op, "l.ffloor") ||
+        al_equal(op, "l.fceil") ||
+        al_equal(op, "l.ftrunc") ||
         al_equal(op, "h.f64.box") ||
         al_equal(op, "h.f64.unbox")) {
         return int64_t{32};

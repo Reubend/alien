@@ -724,6 +724,7 @@ func xavGenFpxOps(acc []any) []any {
 	__th_26 := xavGenCross(258, []any{r, r, []any{0, 1}}, __th_25)
 	__th_27 := xavGenCross(259, rr, __th_26)
 	__th_28 := xavGenCross(260, rr, __th_27)
+	__th_29 := xavGenCross(262, []any{r, r, []any{0, 1, 2, 3, 8, 9, 10, 11}}, __th_28)
 	return append(
 		[]any{
 			[]any{227},
@@ -738,7 +739,7 @@ func xavGenFpxOps(acc []any) []any {
 			[]any{243},
 			[]any{244},
 		},
-		__th_28,
+		__th_29,
 	)
 }
 

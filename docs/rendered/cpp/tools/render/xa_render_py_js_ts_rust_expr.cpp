@@ -1150,7 +1150,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_render_andor_tail(auto hn, auto args, auto env, auto stbl, auto lang) {
   const auto first = al_head(args);
   const auto rest = al_tail(args);
-  if (!al_is_pair(rest)) {
+  if (al_is_null(rest)) {
     return std::make_tuple(xar_render_expr(first, env, stbl, lang), xar_static_bool_p(first, env));
   } else {
     const auto first_s = xar_render_expr(first, env, stbl, lang);
@@ -1164,13 +1164,13 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls.
 [[nodiscard]] AlVal xar_render_andor(auto hn, auto args, auto env, auto stbl, auto lang) {
   const auto n = xar_proper_list_len(args);
-  if (!al_is_pair(args)) {
+  if (n == int64_t{0}) {
     if (al_equal(hn, "and")) {
       return xar_lit_true(lang);
     } else {
       return xar_lit_nil(lang);
     }
-  } else if ((n == int64_t{1}) || (!al_is_pair(al_tail(args)))) {
+  } else if (n == int64_t{1}) {
     return xar_render_expr(al_head(args), env, stbl, lang);
   } else {
     const auto [s, _b] = xar_render_andor_tail(hn, args, env, stbl, lang);
@@ -1207,6 +1207,9 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     "al_list_head_or",
     "al_f64_fma",
     "al_f32_fma",
+    "al_f64_floor",
+    "al_f64_ceil",
+    "al_f64_trunc",
     "al_f16_widen",
     "al_f16_narrow",
     "al_soft_fma",
@@ -1711,7 +1714,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 
 /// Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
 [[nodiscard]] AlVal xar_render_cond_expr_loop(auto clauses, auto env, auto stbl, auto lang) {
-  if (!al_is_pair(clauses)) {
+  if (al_is_null(clauses)) {
     return xar_lit_nil(lang);
   } else {
     const auto cl = al_head(clauses);
@@ -1918,7 +1921,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
 /// `else`/`t` defaults.
 [[nodiscard]] AlVal xar_py_case_expr_loop(auto kvar, auto clauses, auto env, auto stbl) {
-  if (!al_is_pair(clauses)) {
+  if (al_is_null(clauses)) {
     return "None";
   } else {
     const auto cl = al_head(clauses);
@@ -3490,7 +3493,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Combine sub-pattern tests of an `(or ...)` pattern into a host disjunction.
 // local
 [[nodiscard]] AlVal xar_pjtr_m_pat_or_in(auto pats, auto scrut, auto env, auto stbl, auto lang, auto acc) {
-  if (!al_is_pair(pats)) {
+  if (al_is_null(pats)) {
     if (al_is_null(acc)) {
       if (al_equal(lang, "py")) {
         return "False";
@@ -3515,7 +3518,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Compile a `(list ...)` pattern into nested pair checks terminated by nil check.
 // local
 [[nodiscard]] AlVal xar_pjtr_m_pat_list_in(auto pats, auto scrut, auto env, auto stbl, auto lang) {
-  if (!al_is_pair(pats)) {
+  if (al_is_null(pats)) {
     return xar_lang_case(
       lang,
       al_cat("(", scrut, " is None)"),
@@ -3535,7 +3538,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Compile a `(vec ...)` pattern into a host vector/array type + length + per-index conjunction.
 // local
 [[nodiscard]] AlVal xar_pjtr_m_pat_vec_in(auto pats, auto idx, auto n, auto scrut, auto env, auto stbl, auto lang, auto acc) {
-  if (!al_is_pair(pats)) {
+  if (al_is_null(pats)) {
     const auto hdr = xar_lang_case(
       lang,
       al_cat("isinstance(", scrut, ", list) and len(", scrut, ") == ", al_str(n)),
@@ -3569,7 +3572,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Build field-access sub-conditions for every non-trivial field pattern of a struct or ADT match.
 // local
 [[nodiscard]] AlVal xar_pjtr_m_pat_struct_fields_in(auto fields, auto args, auto scrut, auto env, auto stbl, auto lang, auto acc) {
-  if ((!al_is_pair(fields)) || (!al_is_pair(args))) {
+  if (al_is_null(fields) || al_is_null(args)) {
     return al_reverse(acc);
   } else {
     const auto f = xar_sanitize_ident(al_str(al_head(fields)), lang, xar_stbl_kw(stbl, lang));
@@ -3707,7 +3710,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Recursively collect variable bindings from each element of a `(list ...)` pattern via `head`/`tail`
 /// chains.
 [[nodiscard]] AlVal xar_pat_collect_list_binds_in(auto pats, auto access, auto env, auto stbl, auto lang, auto acc) {
-  if (!al_is_pair(pats)) {
+  if (al_is_null(pats)) {
     return acc;
   } else {
     return xar_pat_collect_list_binds_in(
@@ -3730,7 +3733,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 
 /// Recursively collect variable bindings from each indexed slot of a `(vec ...)` pattern.
 [[nodiscard]] AlVal xar_pat_collect_vec_binds_in(auto pats, auto idx, auto access, auto env, auto stbl, auto lang, auto acc) {
-  if (!al_is_pair(pats)) {
+  if (al_is_null(pats)) {
     return acc;
   } else {
     return xar_pat_collect_vec_binds_in(
@@ -3754,7 +3757,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 
 /// Recursively collect variable bindings from each named field of a struct/variant pattern.
 [[nodiscard]] AlVal xar_pat_collect_struct_binds_in(auto fields, auto args, auto access, auto env, auto stbl, auto lang, auto acc) {
-  if ((!al_is_pair(fields)) || (!al_is_pair(args))) {
+  if (al_is_null(fields) || al_is_null(args)) {
     return acc;
   } else {
     const auto f = xar_sanitize_ident(al_str(al_head(fields)), lang, xar_stbl_kw(stbl, lang));
@@ -3798,7 +3801,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 }
 
 [[nodiscard]] AlVal xar_pats_bind_vars_in(auto ps, auto env, auto stbl, auto acc) {
-  if (!al_is_pair(ps)) {
+  if (al_is_null(ps)) {
     return acc;
   } else {
     return xar_pats_bind_vars_in(
@@ -3830,8 +3833,8 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 }
 
 [[nodiscard]] AlVal xar_or_same_vars_loop(auto ps, auto v0, auto env, auto stbl) {
-  if (!al_is_pair(ps)) {
-    return al_is_null(ps);
+  if (al_is_null(ps)) {
+    return true;
   } else if (!(al_truthy(xar_map_same_keys_p(v0, xar_pat_bind_vars_in(al_head(ps), env, stbl, AlMap{}))))) {
     return nullptr;
   } else {
@@ -3840,7 +3843,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 }
 
 [[nodiscard]] AlVal xar_or_same_vars_in_p(auto ps, auto env, auto stbl) {
-  if (!al_is_pair(ps)) {
+  if (al_is_null(ps)) {
     return nullptr;
   } else {
     const auto v0 = xar_pat_bind_vars_in(al_head(ps), env, stbl, AlMap{});
@@ -3875,7 +3878,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 }
 
 [[nodiscard]] AlVal xar_pats_has_or_binds_in_p(auto ps, auto env, auto stbl) {
-  if (!al_is_pair(ps)) {
+  if (al_is_null(ps)) {
     return nullptr;
   } else if (al_truthy(xar_pat_has_or_binds_in_p(al_head(ps), env, stbl))) {
     return true;
@@ -3905,7 +3908,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 }
 
 [[nodiscard]] AlVal xar_pat_expand_args(auto args, auto env, auto stbl) {
-  if (!al_is_pair(args)) {
+  if (al_is_null(args)) {
     return al_list(nullptr);
   } else {
     const auto h_alts = xar_pat_expand_ors_in(al_head(args), env, stbl);
@@ -3923,7 +3926,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 }
 
 [[nodiscard]] AlVal xar_pat_expand_or_list(auto ps, auto env, auto stbl, auto acc) {
-  if (!al_is_pair(ps)) {
+  if (al_is_null(ps)) {
     return acc;
   } else {
     return xar_pat_expand_or_list(
@@ -3991,7 +3994,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Separate a `recv-match` clause list into pattern clauses plus an optional `(:after timeout ...)`
 /// fallback.
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal> xar_split_recv_clauses(auto clauses, auto acc_p) {
-  if (!al_is_pair(clauses)) {
+  if (al_is_null(clauses)) {
     return std::make_tuple(al_reverse(acc_p), nullptr, nullptr, nullptr);
   } else {
     const auto cl = al_head(clauses);
@@ -4048,7 +4051,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 }
 
 [[nodiscard]] AlVal xar_pats_any_adt_in_p(auto ps, auto env, auto stbl) {
-  if (!al_is_pair(ps)) {
+  if (al_is_null(ps)) {
     return nullptr;
   } else if (al_truthy(xar_pat_is_adt_in_p(al_head(ps), env, stbl))) {
     return true;
@@ -4060,7 +4063,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Detect whether any clause in a `match` discriminates on an ADT variant (so bare `t` acts as a
 /// wildcard fallback rather than boolean true).
 [[nodiscard]] AlVal xar_match_adt_in_p(auto clauses, auto env, auto stbl) {
-  if ((!al_is_pair(clauses)) || al_is_null(stbl)) {
+  if (al_is_null(clauses) || al_is_null(stbl)) {
     return nullptr;
   } else {
     const auto cl = al_head(clauses);
@@ -4118,7 +4121,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
 /// `:when` guards and pattern bindings.
 [[nodiscard]] AlVal xar_py_match_expr_loop(auto mv, auto clauses, auto env, auto stbl, auto is_adt) {
-  if (!al_is_pair(clauses)) {
+  if (al_is_null(clauses)) {
     return "None";
   } else {
     const auto cl = al_head(clauses);
@@ -4371,8 +4374,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xar_py_pats_can_match_in_p(auto ps, auto env, auto stbl, auto is_last) {
   if (al_is_null(ps)) {
     return true;
-  } else if (!al_is_pair(ps)) {
-    return nullptr;
   } else if (al_truthy(xar_py_pat_can_match_in_p(al_head(ps), env, stbl, is_last))) {
     return xar_py_pats_can_match_in_p(al_tail(ps), env, stbl, is_last);
   } else {
@@ -4385,8 +4386,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xar_py_pats_can_match_or_in_p(auto ps, auto env, auto stbl, auto is_last) {
   if (al_is_null(ps)) {
     return true;
-  } else if (!al_is_pair(ps)) {
-    return nullptr;
   } else if (al_is_null(al_tail(ps))) {
     return xar_py_pat_can_match_in_p(al_head(ps), env, stbl, is_last);
   } else if (al_truthy(xar_py_pat_can_match_in_p(al_head(ps), env, stbl, nullptr))) {
@@ -4399,14 +4398,13 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Reject quoted symbols inside Python `or` patterns since they require guard temporaries unsupported
 /// across `|` alternatives.
 [[nodiscard]] AlVal xar_py_pats_no_quote_p(auto ps) {
-  if (!al_is_pair(ps)) {
-    return al_is_null(ps);
+  if (al_is_null(ps)) {
+    return true;
   } else {
     const auto p = al_head(ps);
     if (al_is_pair(p) &&
       al_is_sym(al_head(p)) &&
       al_eq(al_head(p), al_sym("quote")) &&
-      al_is_pair(al_tail(p)) &&
       al_is_sym(al_head(al_tail(p)))) {
       return nullptr;
     } else if (al_is_pair(p)) {
@@ -4427,8 +4425,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xar_py_match_all_ok_loop(auto clauses, auto env, auto stbl, auto is_adt) {
   if (al_is_null(clauses)) {
     return true;
-  } else if (!al_is_pair(clauses)) {
-    return nullptr;
   } else {
     const auto cl = al_head(clauses);
     const auto rem = al_tail(clauses);
@@ -4603,7 +4599,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Compile a list of sub-patterns for Python native `match`, threading guard expressions, lexical env,
 /// and temp IDs.
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal, AlVal, AlVal> xar_py_compile_pat_list_in(auto pats, auto env, auto stbl, auto guards, auto stars, auto gid, auto shared, auto acc) {
-  if (!al_is_pair(pats)) {
+  if (al_is_null(pats)) {
     return std::make_tuple(al_reverse(acc), guards, stars, env, gid);
   } else {
     const auto [ps, g2, s2, env2, gid2] = xar_py_compile_pat_in(al_head(pats), env, stbl, guards, stars, gid, shared);
@@ -4627,7 +4623,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Emit Python 3.10+ `case <pat> [if <guards>]:` blocks for every clause of a native `match`
 /// statement.
 [[nodiscard]] AlVal xar_render_py_match_clauses(auto clauses, auto mode, auto lvl, auto env, auto stbl, auto is_adt, auto acc) {
-  if (!al_is_pair(clauses)) {
+  if (al_is_null(clauses)) {
     return al_bytes_concat(al_reverse(acc));
   } else {
     const auto cl = al_head(clauses);
@@ -4858,7 +4854,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Emit sequential return-mode `if` blocks for JS/TS `match` clauses so `:when` guards use bound
 /// local `const` declarations instead of giant inline arrow-function IIFEs.
 [[nodiscard]] AlVal xar_render_js_ret_match_clauses(auto scrut, auto clauses, auto lvl, auto env, auto stbl, auto lang, auto is_adt, auto acc) {
-  if (!al_is_pair(clauses)) {
+  if (al_is_null(clauses)) {
     return al_bytes_concat(al_reverse(al_cons(al_cat(xar_lang_indent(lang, lvl), "return null;\n"), acc)));
   } else {
     const auto cl = al_head(clauses);
@@ -4987,7 +4983,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     al_truthy(xar_str_eq2(lang, "js", "ts")) &&
     al_equal(mode, "ret")) {
     return xar_render_js_ret_match_clauses(scrut, clauses, lvl, env, stbl, lang, is_adt, nullptr);
-  } else if (!al_is_pair(clauses)) {
+  } else if (al_is_null(clauses)) {
     if (!(al_equal(mode, "void"))) {
       const auto pad = xar_lang_indent(lang, lvl);
       const auto ret_nil = [&]() -> AlVal {
@@ -5215,8 +5211,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xar_rust_pats_ok_in_p(auto ps, auto env, auto stbl, auto is_last) {
   if (al_is_null(ps)) {
     return true;
-  } else if (!al_is_pair(ps)) {
-    return nullptr;
   } else if (al_truthy(xar_rust_pat_ok_in_p(al_head(ps), env, stbl, is_last))) {
     return xar_rust_pats_ok_in_p(al_tail(ps), env, stbl, is_last);
   } else {
@@ -5229,8 +5223,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xar_rust_match_all_ok_in_p(auto clauses, auto env, auto stbl) {
   if (al_is_null(clauses)) {
     return true;
-  } else if (!al_is_pair(clauses)) {
-    return nullptr;
   } else {
     const auto cl = al_head(clauses);
     const auto rem = al_tail(clauses);
@@ -5341,7 +5333,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Compile the `field: subpattern` items of a Rust braced struct pattern, threading lexical variable
 /// allocations across sub-patterns.
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_rust_struct_pat_items(auto fields, auto args, auto env, auto stbl, auto shared, auto kw, auto acc) {
-  if ((!al_is_pair(fields)) || (!al_is_pair(args))) {
+  if (al_is_null(fields) || al_is_null(args)) {
     return std::make_tuple(al_reverse(acc), env);
   } else {
     const auto [ps, env2] = xar_rust_compile_pat_in(al_head(args), env, stbl, shared);
@@ -5374,7 +5366,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 
 /// Compile a list of sub-patterns for Rust `match`, threading lexical variable allocations.
 [[nodiscard]] std::tuple<AlVal, AlVal> xar_rust_compile_pat_list_in(auto pats, auto env, auto stbl, auto shared, auto acc) {
-  if (!al_is_pair(pats)) {
+  if (al_is_null(pats)) {
     return std::make_tuple(al_reverse(acc), env);
   } else {
     const auto [ps, env2] = xar_rust_compile_pat_in(al_head(pats), env, stbl, shared);
@@ -5389,7 +5381,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Emit Rust `match` arms with optional `if` guards and an exhaustive `_ => ...` fallback when the
 /// last arm is guarded.
 [[nodiscard]] AlVal xar_render_rust_match_clauses(auto clauses, auto mode, auto lvl, auto env, auto stbl, auto is_adt, auto last_guarded, auto acc) {
-  if (!al_is_pair(clauses)) {
+  if (al_is_null(clauses)) {
     const auto acc2 = al_if(al_truthy(last_guarded), [&]() { return al_cons(al_cat(xar_indent(lvl), "_ => ", (al_equal(mode, "void") ? "{}\n" : "None\n")), acc); }, [&]() { return acc; });
     return al_bytes_concat(al_reverse(acc2));
   } else {

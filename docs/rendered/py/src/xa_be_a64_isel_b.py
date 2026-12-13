@@ -3650,6 +3650,13 @@ def xa_be_a64_lower_inst_op_g4(ins, st, opstr, args, dsts, data_map, loc_map, vm
                 else xa_be_a64_emit([sym("fsqrt-d"), tx, tx], s0)
             )
             return xa_be_a64_store_fpr(d0_xloc, tx, fr, s1)
+        elif (al_equal(opstr, "l.ffloor") or al_equal(opstr, "l.fceil") or al_equal(opstr, "l.ftrunc")):
+            aop = (sym("frintm-d") if al_equal(opstr, "l.ffloor") else (sym("frintp-d") if al_equal(opstr, "l.fceil") else sym("frintz-d")))
+            dx = xa_be_a64_op_fpr_id(d0_xloc)
+            tx = (dx if (dx >= 0) else 30)
+            s0 = xa_be_a64_load_op_fpr_typed(head(args), "f64", tx, loc_map, vmap, fr, data_map, st)
+            s1 = xa_be_a64_emit([aop, tx, tx], s0)
+            return xa_be_a64_store_fpr(d0_xloc, tx, fr, s1)
         elif al_equal(opstr, "l.fma"):
             return xa_be_a64_emit_fma(d0_xloc, d0_ty, nth(0, args), nth(1, args), nth(2, args), loc_map, vmap, fr, data_map, st)
         elif al_equal(opstr, "l.fmsub"):

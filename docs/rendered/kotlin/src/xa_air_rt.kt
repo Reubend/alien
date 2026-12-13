@@ -1734,6 +1734,15 @@ fun xaAirRtApplyUnop(hd: Any?, pairOp: Any?, st: Any?): Any? {
         hd == "fsqrt" -> {
             return xaAirRtEmit1("sq_", "f64", "l.fsqrt", listOf(op), st)
         }
+        hd == "ffloor" -> {
+            return xaAirRtEmit1("fl_", "f64", "l.ffloor", listOf(op), st)
+        }
+        hd == "fceil" -> {
+            return xaAirRtEmit1("cl_", "f64", "l.fceil", listOf(op), st)
+        }
+        hd == "ftrunc" -> {
+            return xaAirRtEmit1("tr_", "f64", "l.ftrunc", listOf(op), st)
+        }
         hd == "i64->f64" -> {
             return xaAirRtEmit1("cf_", "f64", "l.cvt.f64.i64", listOf(op), st)
         }
@@ -3567,6 +3576,9 @@ private fun xaAirRtStepExprAlu(hd: Any?, form: Any?, kstk: Any?, st: Any?): Any?
             hd == "neg" ||
             hd == "not" ||
             hd == "fsqrt" ||
+            hd == "ffloor" ||
+            hd == "fceil" ||
+            hd == "ftrunc" ||
             hd == "i64->f64" ||
             hd == "f64->i64" ||
             hd == "f32->f64" ||

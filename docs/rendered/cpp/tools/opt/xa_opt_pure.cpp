@@ -664,6 +664,12 @@ template <typename A = AlVal, typename B = AlVal>
     return true;
   } else if (al_equal(xar_case_k, al_sym("f64="))) {
     return true;
+  } else if (al_equal(xar_case_k, al_sym("f64-floor"))) {
+    return true;
+  } else if (al_equal(xar_case_k, al_sym("f64-ceil"))) {
+    return true;
+  } else if (al_equal(xar_case_k, al_sym("f64-trunc"))) {
+    return true;
   } else if (al_equal(xar_case_k, al_sym("f64-vec-make"))) {
     return true;
   } else if (al_equal(xar_case_k, al_sym("f32-vec-make"))) {

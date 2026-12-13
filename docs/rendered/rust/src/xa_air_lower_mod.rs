@@ -3642,6 +3642,9 @@ pub fn xa_air_l_rcc_f64_op_class(hn: Val, fn_sigs: Val) -> Val {
         (hn == "f64=")) {
         2
     } else if ((hn == "f64sqrt") ||
+        (hn == "f64-floor") ||
+        (hn == "f64-ceil") ||
+        (hn == "f64-trunc") ||
         (hn == "f64->str") ||
         (hn == "f64->int") ||
         (hn == "int") ||
@@ -3684,22 +3687,31 @@ pub fn xa_air_l_rcc_known_f64_p(e: Val, fpar: Val, fn_sigs: Val) -> Val {
                                     (
                                         (hn == "f64sqrt") ||
                                         (
-                                            (hn == "f64") ||
+                                            (hn == "f64-floor") ||
                                             (
-                                                (hn == "f64-vec-ref") ||
+                                                (hn == "f64-ceil") ||
                                                 (
-                                                    (hn == "f32-vec-ref") ||
+                                                    (hn == "f64-trunc") ||
                                                     (
-                                                        (hn == "f64-vec-dot") ||
+                                                        (hn == "f64") ||
                                                         (
-                                                            (hn == "ffi-read-f64") ||
+                                                            (hn == "f64-vec-ref") ||
                                                             (
-                                                                (hn == "ffi-read-f32") ||
+                                                                (hn == "f32-vec-ref") ||
                                                                 (
-                                                                    (hn == "ffi-f64-dot-ptr") ||
+                                                                    (hn == "f64-vec-dot") ||
                                                                     (
-                                                                        (hn == "f32-vec-dot") ||
-                                                                        ((hn == "f32-vec-dot-at") || ((hn == "ext-bytes-f32-dot-at") || (hn == "ext-bytes-f32-l2-at")))
+                                                                        (hn == "ffi-read-f64") ||
+                                                                        (
+                                                                            (hn == "ffi-read-f32") ||
+                                                                            (
+                                                                                (hn == "ffi-f64-dot-ptr") ||
+                                                                                (
+                                                                                    (hn == "f32-vec-dot") ||
+                                                                                    ((hn == "f32-vec-dot-at") || ((hn == "ext-bytes-f32-dot-at") || (hn == "ext-bytes-f32-l2-at")))
+                                                                                )
+                                                                            )
+                                                                        )
                                                                     )
                                                                 )
                                                             )

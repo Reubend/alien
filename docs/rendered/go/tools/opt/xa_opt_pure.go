@@ -320,6 +320,12 @@ func xaoPureOpP(sym any) any {
 		return true
 	case alSym("f64="):
 		return true
+	case alSym("f64-floor"):
+		return true
+	case alSym("f64-ceil"):
+		return true
+	case alSym("f64-trunc"):
+		return true
 	case alSym("f64-vec-make"):
 		return true
 	case alSym("f32-vec-make"):

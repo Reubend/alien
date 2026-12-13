@@ -112,6 +112,9 @@ fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 fn al_f64_fma(a: f64, b: f64, c: f64) -> f64 { f64::mul_add(a, b, c) }
+fn al_f64_floor(x: f64) -> f64 { f64::floor(x) }
+fn al_f64_ceil(x: f64) -> f64 { f64::ceil(x) }
+fn al_f64_trunc(x: f64) -> f64 { f64::trunc(x) }
 fn al_f32_fma(a: f64, b: f64, c: f64) -> f64 {
     f32::mul_add(a as f32, b as f32, c as f32) as f64
 }
@@ -146,6 +149,9 @@ fn xar_py_fpx_prelude(used: HashMap<Val, Val>) -> String {
     }, xar_pjtr_m_prelude(
         used,
         "al_f64_fma"(concat("def al_f64_fma(a, b, c):\n", "    from math import fma  # Python 3.13+; no unfused fallback.\n", "    return fma(a, b, c)\n")),
+        "al_f64_floor"(concat("def al_f64_floor(x):\n", "    import math\n", "    return x if (not math.isfinite(x) or x == 0.0) else float(math.floor(x))\n")),
+        "al_f64_ceil"(concat("def al_f64_ceil(x):\n", "    import math\n", "    if not math.isfinite(x) or x == 0.0: return x\n", "    r = float(math.ceil(x))\n", "    return -0.0 if (r == 0.0 and x < 0.0) else r\n")),
+        "al_f64_trunc"(concat("def al_f64_trunc(x):\n", "    import math\n", "    if not math.isfinite(x) or x == 0.0: return x\n", "    r = float(math.trunc(x))\n", "    return -0.0 if (r == 0.0 and x < 0.0) else r\n")),
         "al_f32_fma"(concat("def al_f32_fma(a, b, c):\n", "    import math, struct\n", "    a, b, c = al_round_f32(a), al_round_f32(b), al_round_f32(c)\n", "    p = a * b  # The binary32 product is exact in binary64.\n", "    if abs(p) < abs(c): p, c = c, p\n", "    s = p + c\n", "    if not math.isfinite(s): return s\n", "    err = c - (s - p)  # FastTwoSum residual.\n", "    if err != 0 and struct.pack('>d', s)[-1] & 1 == 0:\n", "        s = math.nextafter(s, math.copysign(math.inf, err))\n", "    return al_round_f32(s)\n")),
         "al_f16_widen"(concat("def al_f16_widen(h):\n", "    import struct\n", "    sign, exp, frac = (h & 0x8000) << 48, (h >> 10) & 31, h & 1023\n", "    if exp == 0: return (-1.0 if sign else 1.0) * (frac * (2.0 ** -24))\n", "    if exp == 31 and frac: frac |= 512  # Quiet, preserving sign and payload.\n", "    bits = sign | ((2047 if exp == 31 else exp + 1008) << 52) | (frac << 42)\n", "    return struct.unpack('>d', struct.pack('>Q', bits))[0]\n")),
         "al_f16_narrow"(concat("def al_f16_narrow(x):\n", "    import math, struct\n", "    x = al_round_f32(x)\n", "    if math.isnan(x): return 0x7e00\n", "    try:\n        return int.from_bytes(struct.pack('>e', x), 'big')\n", "    except OverflowError:\n        return 0xfc00 if x < 0.0 else 0x7c00\n"))
@@ -158,6 +164,9 @@ fn xar_rust_fpx_prelude(used: HashMap<Val, Val>) -> String {
     xar_pjtr_m_prelude(
         used,
         "al_f64_fma"("fn al_f64_fma(a: f64, b: f64, c: f64) -> f64 { f64::mul_add(a, b, c) }\n"),
+        "al_f64_floor"("fn al_f64_floor(x: f64) -> f64 { f64::floor(x) }\n"),
+        "al_f64_ceil"("fn al_f64_ceil(x: f64) -> f64 { f64::ceil(x) }\n"),
+        "al_f64_trunc"("fn al_f64_trunc(x: f64) -> f64 { f64::trunc(x) }\n"),
         "al_f32_fma"(concat("fn al_f32_fma(a: f64, b: f64, c: f64) -> f64 {\n", "    f32::mul_add(a as f32, b as f32, c as f32) as f64\n}\n")),
         "al_f16_widen"(concat("fn al_f16_widen(h: i64) -> f64 {\n", "    let sign = ((h as u64) & 0x8000) << 48;\n", "    let exp = ((h as u64) >> 10) & 31;\n", "    let mut frac = (h as u64) & 1023;\n", "    if exp == 0 { return f64::from_bits(sign | ((frac as f64) / 16777216.0).to_bits()); }\n", "    if exp == 31 && frac != 0 { frac |= 512; } // Quiet, preserving sign and payload.\n", "    f64::from_bits(sign | ((if exp == 31 { 2047 } else { exp + 1008 }) << 52) | (frac << 42))\n}\n")),
         "al_f16_narrow"(concat("fn al_f16_narrow(x: f64) -> i64 {\n", "    let bits = (x as f32).to_bits();\n", "    let (sign, exp, frac) = ((bits >> 16) & 0x8000, (bits >> 23) & 255, bits & 0x7fffff);\n", "    if exp == 255 && frac != 0 { return 0x7e00; }\n", "    if exp >= 143 { return (sign | 0x7c00) as i64; }\n", "    if exp < 102 { return sign as i64; }\n", "    let (base, shift, mant) = if exp >= 113 { ((exp - 112) << 10, 13, frac) }\n", "        else { (0, 126 - exp, frac | 0x800000) };\n", "    // Add half minus one, plus the retained bit for ties-to-even.\n", "    let rounded = (mant + ((1 << (shift - 1)) - 1) + ((mant >> shift) & 1)) >> shift;\n", "    (sign | (base + rounded)) as i64\n}\n"))
@@ -183,6 +192,9 @@ fn xar_js_fpx_prelude(used: HashMap<Val, Val>, ts: bool) -> String {
     }, xar_pjtr_m_prelude(
         used,
         "al_f64_fma"(concat("function al_f64_fma(a", num, ", b", num, ", c", num, ")", num, " {\n", "  return al_soft_fma(a, b, c, 53, -1074);\n}\n")),
+        "al_f64_floor"(concat("function al_f64_floor(x", num, ")", num, " { return Math.floor(x); }\n")),
+        "al_f64_ceil"(concat("function al_f64_ceil(x", num, ")", num, " { return Math.ceil(x); }\n")),
+        "al_f64_trunc"(concat("function al_f64_trunc(x", num, ")", num, " { return Math.trunc(x); }\n")),
         "al_f32_fma"(concat("function al_f32_fma(a", num, ", b", num, ", c", num, ")", num, " {\n", "  return Math.fround(al_soft_fma(Math.fround(a), Math.fround(b), Math.fround(c), 24, -149));\n}\n")),
         "al_f16_widen"(concat("function al_f16_widen(h", big, ")", num, " {\n", "  const sign = (h & 0x8000n) << 48n, exp = (h >> 10n) & 31n;\n", "  let frac = h & 1023n;\n", "  if (exp === 0n) return (sign !== 0n ? -1 : 1) * (Number(frac) / 16777216);\n", "  if (exp === 31n && frac !== 0n) frac |= 512n; // Quiet, preserving sign and payload where exposed by the engine.\n", "  const view = new DataView(new ArrayBuffer(8));\n", "  view.setBigUint64(0, sign | ((exp === 31n ? 2047n : exp + 1008n) << 52n) | (frac << 42n));\n", "  return view.getFloat64(0);\n}\n")),
         "al_f16_narrow"(concat("function al_f16_narrow(x", num, ")", big, " {\n", "  const view = new DataView(new ArrayBuffer(4));\n", "  view.setFloat32(0, x);\n", "  const bits = view.getUint32(0);\n", "  const sign = (bits >>> 16) & 0x8000, exp = (bits >>> 23) & 255, frac = bits & 0x7fffff;\n", "  if (exp === 255 && frac !== 0) return 0x7e00n;\n", "  if (exp >= 143) return BigInt(sign | 0x7c00);\n", "  if (exp < 102) return BigInt(sign);\n", "  const shift = exp >= 113 ? 13 : 126 - exp;\n", "  const mant = exp >= 113 ? frac : frac | 0x800000;\n", "  const base = exp >= 113 ? (exp - 112) << 10 : 0;\n", "  // Add half minus one, plus the retained bit for ties-to-even.\n", "  const rounded = (mant + ((1 << (shift - 1)) - 1) + ((mant >>> shift) & 1)) >>> shift;\n", "  return BigInt(sign | (base + rounded));\n}\n"))
@@ -598,7 +610,7 @@ pub fn xar_render_if_chain(tst: Val, thn: Val, els: Val, mode: Val, lvl: Val, en
 /// Lower a statement-position `(cond ...)` into a flat `if`/`elif`/`else` chain, treating `(t ...)` as
 /// the final `else` branch.
 pub fn xar_render_cond_chain(clauses: Val, mode: Val, lvl: Val, env: Val, stbl: Val, lang: Val, is_first: Val, acc: Val) -> Val {
-    if (!pairp(clauses)) {
+    if clauses.is_none() {
         if (!(mode == "void")) {
             let pad = xar_lang_indent(lang, lvl);
             let ret_s = xar_emit_ret_str(xar_lit_nil(lang), mode, al_wrap((lvl + 1)), lang);
@@ -690,8 +702,6 @@ pub fn xar_py_lit_keys_p(ks: Val) -> Val {
 pub fn xar_py_case_match_ok_p(clauses: Val) -> Val {
     if clauses.is_none() {
         true
-    } else if (!pairp(clauses)) {
-        None
     } else {
         let cl = head(clauses);
         if (!pairp(cl)) {
@@ -750,7 +760,7 @@ pub fn xar_py_lit_pat_list(ks: Val, acc: Val) -> Val {
 /// Emit Python 3.10+ `case` clauses for a literal-key `(case ...)`, adding a `case _: return None`
 /// default in value modes.
 pub fn xar_render_py_case_match(clauses: Val, mode: Val, lvl: Val, env: Val, stbl: Val, has_else: Val, acc: Val) -> Val {
-    if (!pairp(clauses)) {
+    if clauses.is_none() {
         let acc2 = if ((!al_truthy(&(has_else))) && (!(mode == "void"))) {
             cons(
                 concat(xar_indent(lvl), "case _:\n", xar_emit_ret_str("None", mode, al_wrap((lvl + 1)), "py")),
@@ -780,7 +790,7 @@ pub fn xar_render_py_case_match(clauses: Val, mode: Val, lvl: Val, env: Val, stb
 /// Lower `(case ...)` into an `if`/`elif`/`else` chain when keys include symbols, empty key lists, or
 /// a non-final default clause.
 pub fn xar_render_case_if(kvar: Val, clauses: Val, mode: Val, lvl: Val, env: Val, stbl: Val, lang: Val, first: Val, acc: Val) -> Val {
-    if (!pairp(clauses)) {
+    if clauses.is_none() {
         if (!(mode == "void")) {
             let pad = xar_lang_indent(lang, lvl);
             if (lang == "py") {
@@ -870,7 +880,7 @@ pub fn xar_js_switch_labels(keys: Val, pad: Val, lang: Val, acc: Val) -> Val {
 /// Emit JS/TS `switch` cases, dropping unreachable clauses after `else`/`t` so JS `default:` semantics
 /// match Alien's ordered dispatch.
 pub fn xar_render_js_switch(clauses: Val, mode: Val, lvl: Val, env: Val, stbl: Val, lang: Val, has_def: Val, acc: Val) -> Val {
-    if (!pairp(clauses)) {
+    if clauses.is_none() {
         let acc2 = if ((!al_truthy(&(has_def))) && (mode == "ret")) {
             cons(
                 concat(xar_lang_indent(lang, lvl), "default: {\n", xar_lang_indent(lang, al_wrap((lvl + 1))), "return null;\n", xar_lang_indent(lang, lvl), "}\n"),
@@ -934,8 +944,6 @@ pub fn xar_py_case_no_num_keys_p(ks: Val) -> Val {
 pub fn xar_py_case_match_safe_p(clauses: Val) -> Val {
     if clauses.is_none() {
         true
-    } else if (!pairp(clauses)) {
-        None
     } else {
         let cl = head(clauses);
         if (!pairp(cl)) {
@@ -1014,7 +1022,7 @@ pub fn xar_rust_lit_pat_list(ks: Val, acc: Val) -> Val {
 /// Emit Rust `match` arms for a literal-key `(case ...)`, appending an exhaustive `_ =>` arm when no
 /// default clause exists.
 pub fn xar_render_rust_case_match(clauses: Val, mode: Val, lvl: Val, env: Val, stbl: Val, has_else: Val, acc: Val) -> Val {
-    if (!pairp(clauses)) {
+    if clauses.is_none() {
         let acc2 = if (!al_truthy(&(has_else))) {
             cons(concat(xar_indent(lvl), "_ => ", (if (mode == "ret") { "None,\n" } else { "{},\n" })), acc)
         } else {

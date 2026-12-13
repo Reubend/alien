@@ -2281,7 +2281,8 @@ private func xaFfiCstrFlagsDeadP(_ xs: Any?, _ live: Any?, _ tails: Any?, _ seen
             141,
             145,
             148,
-            163
+            163,
+            262
         ]
     )) != nil {
         return xaFfiCstrFlagsDeadP(xs.1, xaBeX64LeafMinus(live, xaBeX64LeafFlagsDef(xs.0), nil), tails, seen)
@@ -2322,7 +2323,8 @@ private func xaFfiCstrReadsRegP(_ ins: Any?, _ r: Any?) -> Any? {
             184,
             185,
             191,
-            195
+            195,
+            262
         ]
     )) != nil {
         return nil
@@ -2377,7 +2379,8 @@ private func xaFfiCstrWritesRegP(_ ins: Any?, _ r: Any?) -> Any? {
             184,
             185,
             191,
-            195
+            195,
+            262
         ]
     )) != nil {
         return nil

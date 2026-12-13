@@ -2196,6 +2196,21 @@ func xaBeWasmEmitUnary(_ ins: Any?, _ op: Any?, _ fx: Any?, _ mc: Any?, _ acc: A
                 return (xaBeWasmSet(dn, (f32p != nil ? 125 : 124), fx, ((f32p != nil ? 145 : 159), r.0)), r.1)
             }())
         ),
+        ("l.ffloor"("l.fceil", "l.ftrunc"))(
+            ({
+                let r = xaBeWasmOp(src, 124, nil, fx, mc, acc)
+                let wop = ({
+                    if op == "l.fceil" {
+                        return 155
+                    } else if op == "l.ffloor" {
+                        return 156
+                    } else {
+                        return 157
+                    }
+                }())
+                return (xaBeWasmSet(dn, 124, fx, (wop, r.0)), r.1)
+            }())
+        ),
         "l.cvt.i64.f64"(
             ({
                 let sinfo = xaBeWasmFnInfo("__wasm_f64_to_i64", mc)
@@ -2409,6 +2424,9 @@ func xaBeWasmLowerInst(_ ins: Any?, _ bi: Any?, _ ii: Any?, _ fx: Any?, _ mc: An
             "l.popcnt",
             "l.bswap",
             "l.fsqrt",
+            "l.ffloor",
+            "l.fceil",
+            "l.ftrunc",
             "l.cvt.i64.f64",
             "l.cvt.f64.i64",
             "l.cvt.f32.f64",

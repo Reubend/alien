@@ -4248,6 +4248,9 @@ func xaAirOptSroaInlRtP(_ rtName: Any?, _ dataKinds: Any?) -> Any? {
                 rtName == "rt_b_f64_gt" ||
                 rtName == "rt_b_f64_eq" ||
                 rtName == "rt_b_f64_sqrt" ||
+                rtName == "rt_b_f64_floor" ||
+                rtName == "rt_b_f64_ceil" ||
+                rtName == "rt_b_f64_trunc" ||
                 rtName == "rt_b_f64_to_int" ||
                 rtName == "rt_b_f64_to_bits" ||
                 rtName == "rt_b_bits_to_f64" ||

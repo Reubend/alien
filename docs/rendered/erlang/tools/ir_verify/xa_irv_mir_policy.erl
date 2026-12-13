@@ -1269,6 +1269,9 @@ xav_amir_rt_arity_b_lo(Nm, C5) ->
             (Nm =:= "rt_b_f64_to_int") orelse
             (Nm =:= "rt_b_f64_to_str") orelse
             (Nm =:= "rt_b_f64_sqrt") orelse
+            (Nm =:= "rt_b_f64_floor") orelse
+            (Nm =:= "rt_b_f64_ceil") orelse
+            (Nm =:= "rt_b_f64_trunc") orelse
             (Nm =:= "rt_b_format_sexp") orelse
             (Nm =:= "rt_b_format_program") orelse
             (Nm =:= "rt_b_force") orelse

@@ -1760,22 +1760,31 @@ fn xa_air_opt_l_sl_mem_op_p(op: Val) -> Val {
                                     (
                                         (op == "l.fsqrt") ||
                                         (
-                                            (op == "l.fma") ||
+                                            (op == "l.ffloor") ||
                                             (
-                                                (op == "l.fmsub") ||
+                                                (op == "l.fceil") ||
                                                 (
-                                                    (op == "l.fmin") ||
+                                                    (op == "l.ftrunc") ||
                                                     (
-                                                        (op == "l.fmax") ||
+                                                        (op == "l.fma") ||
                                                         (
-                                                            (op == "l.fcmp") ||
+                                                            (op == "l.fmsub") ||
                                                             (
-                                                                (op == "l.bitcast") ||
+                                                                (op == "l.fmin") ||
                                                                 (
-                                                                    (op == "l.cvt.f64.i64") ||
+                                                                    (op == "l.fmax") ||
                                                                     (
-                                                                        (op == "l.cvt.i64.f64") ||
-                                                                        ((op == "l.add.ovf") || ((op == "l.sub.ovf") || ((op == "l.umulh") || (op == "l.mulh"))))
+                                                                        (op == "l.fcmp") ||
+                                                                        (
+                                                                            (op == "l.bitcast") ||
+                                                                            (
+                                                                                (op == "l.cvt.f64.i64") ||
+                                                                                (
+                                                                                    (op == "l.cvt.i64.f64") ||
+                                                                                    ((op == "l.add.ovf") || ((op == "l.sub.ovf") || ((op == "l.umulh") || (op == "l.mulh"))))
+                                                                                )
+                                                                            )
+                                                                        )
                                                                     )
                                                                 )
                                                             )

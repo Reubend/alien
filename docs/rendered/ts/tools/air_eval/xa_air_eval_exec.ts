@@ -68,6 +68,9 @@ function al_mod(a: any, b: any): any { // integer floored modulo: result has the
   return (m !== 0n && (m < 0n) !== (b < 0n)) ? m + b : m;
 }
 const al_wrap = (x: any): any => BigInt.asIntN(61, x); // fixnum ops wrap at 61 bits (BigInt operand required)
+function al_f64_floor(x: number): number { return Math.floor(x); }
+function al_f64_ceil(x: number): number { return Math.ceil(x); }
+function al_f64_trunc(x: number): number { return Math.trunc(x); }
 
 /**
  * Binds the arena stack, dead/arena generation sets and memory captured from `st` for the
@@ -405,14 +408,39 @@ export function xaireCallRt(rname: string, vals: XaaeAnyList, st: XaaeState): un
         return xaireCallRtFpx(rname, vals, st);
       }
       case "rt_b_f64_sqrt":
+      case "rt_b_f64_floor":
+      case "rt_b_f64_ceil":
+      case "rt_b_f64_trunc":
       {
         return xaireReqArity(
           1n,
-          "rt_b_f64_sqrt",
+          rname,
           vals,
           xaireOkStar(
             (fa(xaireRtUnboxF64(nth(0n, vals), dgen, mem)))(),
-            [true, [xaireWrapArena(f64sqrt(fa), astk)]]
+            (() => {
+              const r = (() => {
+                switch (rname) {
+                  case "rt_b_f64_sqrt":
+                  {
+                    return f64sqrt(fa);
+                  }
+                  case "rt_b_f64_floor":
+                  {
+                    return al_f64_floor(fa);
+                  }
+                  case "rt_b_f64_ceil":
+                  {
+                    return al_f64_ceil(fa);
+                  }
+                  default:
+                  {
+                    return al_f64_trunc(fa);
+                  }
+                }
+              })();
+              return [true, [xaireWrapArena(r, astk)]];
+            })()
           )
         );
       }
@@ -1815,6 +1843,38 @@ export function xaireEvalLFloat(op: string, args: XaaeAnyList, d0ty: unknown): u
           (() => {
             const r = f64sqrt(a);
             return [true, xaireMkF64((al_truthy(isF32) ? xaireRoundF32(r) : r))];
+          })()
+        )
+      );
+    }
+    case "l.ffloor":
+    case "l.fceil":
+    case "l.ftrunc":
+    {
+      return xaireReqMinArity(
+        1n,
+        op,
+        args,
+        xaireOkStar(
+          (a(xaireReqF64(nth(0n, args), op)))(),
+          (() => {
+            const r = (() => {
+              switch (op) {
+                case "l.ffloor":
+                {
+                  return al_f64_floor(a);
+                }
+                case "l.fceil":
+                {
+                  return al_f64_ceil(a);
+                }
+                default:
+                {
+                  return al_f64_trunc(a);
+                }
+              }
+            })();
+            return [true, xaireMkF64(r)];
           })()
         )
       );

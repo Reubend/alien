@@ -1637,7 +1637,8 @@ def xa_typ_builtin_arg_type(hn, argc, idx):
                         "fxmulhi"
                     )))):
                 return 1
-            elif ((al_equal(argc, 1) and al_truthy(xa_str_in(hn, "f64sqrt", "f64->int", "f64->str", "f64->bits"))) or
+            elif ((al_equal(argc, 1) and
+                    al_truthy(xa_str_in(hn, "f64sqrt", "f64-floor", "f64-ceil", "f64-trunc", "f64->int", "f64->str", "f64->bits"))) or
                 (al_equal(argc, 2) and
                     al_truthy(xa_str_in(hn, "f64+", "f64-", "f64*", "f64/", "f64<", "f64>", "f64=")))):
                 return "f64"

@@ -1304,6 +1304,9 @@ def xav_amir_rt_arity_b_lo(nm: str, c5: int) -> int:
             al_equal(nm, "rt_b_f64_to_int") or
             al_equal(nm, "rt_b_f64_to_str") or
             al_equal(nm, "rt_b_f64_sqrt") or
+            al_equal(nm, "rt_b_f64_floor") or
+            al_equal(nm, "rt_b_f64_ceil") or
+            al_equal(nm, "rt_b_f64_trunc") or
             al_equal(nm, "rt_b_format_sexp") or
             al_equal(nm, "rt_b_format_program") or
             al_equal(nm, "rt_b_force") or

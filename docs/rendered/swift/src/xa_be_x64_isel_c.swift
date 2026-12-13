@@ -1224,6 +1224,28 @@ func xaBeX64LowerInstOpLf(_ ins: Any?, _ ipos: Any?, _ airFn: Any?, _ ctx: Any?,
         } else {
             return s5
         }
+    } else if (opstr == "l.ffloor" || opstr == "l.fceil" || opstr == "l.ftrunc") {
+        let imm = ({
+            if opstr == "l.ffloor" {
+                return 9
+            } else if opstr == "l.fceil" {
+                return 10
+            } else {
+                return 11
+            }
+        }())
+        let dx = xaBeX64OpXmmId(d0Xloc)
+        let tx = (dx >= 0 ? dx : xaBeX64PickXmmTemp(fr, nil))
+        let tmp0 = xaBeX64FrTmp0(fr)
+        let s0 = (dx < 0 ? xaBeX64EmitXmmTmpSave(fr, 5, tmp0, tx, st) : st)
+        let s1 = xaBeX64LoadOpXmmTyped(args.0, "f64", tx, locMap, vmap, fr, dataMap, s0)
+        let s2 = xaBeX64Emit([262, tx, tx, imm], s1)
+        let s3 = xaBeX64StoreXmm(d0Xloc, tx, fr, s2)
+        if dx < 0 {
+            return xaBeX64EmitXmmTmpRest(fr, tx, 5, tmp0, s3)
+        } else {
+            return s3
+        }
     } else if (opstr == "l.fma" || opstr == "l.fmsub") {
         return xaBeX64LowerFmaOp(ins, opstr, ctx, st)
     } else if (opstr == "l.f16.widen" || opstr == "l.f16.narrow") {

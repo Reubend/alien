@@ -798,6 +798,12 @@ func xaireBuiltinRtAlias(bname string) *string {
 		return "rt_b_f64_eq"
 	case "f64sqrt":
 		return "rt_b_f64_sqrt"
+	case "f64-floor":
+		return "rt_b_f64_floor"
+	case "f64-ceil":
+		return "rt_b_f64_ceil"
+	case "f64-trunc":
+		return "rt_b_f64_trunc"
 	case "f64-fma":
 		return "rt_b_f64_fma"
 	case "f32-fma":
@@ -3457,7 +3463,7 @@ func xaireExecLConv(inst XaaeAnyList, st XaaeState) any {
 						}
 					}
 				}
-			case alSym("l.fadd"), alSym("l.fsub"), alSym("l.fmul"), alSym("l.fdiv"), alSym("l.fsqrt"), alSym("l.fma"), alSym("l.fmsub"), alSym("l.fmin"), alSym("l.fmax"), alSym("l.cvt.i64.f64"), alSym("l.cvt.f64.i64"), alSym("l.cvt.f32.f64"), alSym("l.cvt.f64.f32"), alSym("l.f16.widen"), alSym("l.f16.narrow"):
+			case alSym("l.fadd"), alSym("l.fsub"), alSym("l.fmul"), alSym("l.fdiv"), alSym("l.fsqrt"), alSym("l.ffloor"), alSym("l.fceil"), alSym("l.ftrunc"), alSym("l.fma"), alSym("l.fmsub"), alSym("l.fmin"), alSym("l.fmax"), alSym("l.cvt.i64.f64"), alSym("l.cvt.f64.i64"), alSym("l.cvt.f32.f64"), alSym("l.cvt.f64.f32"), alSym("l.f16.widen"), alSym("l.f16.narrow"):
 				d0ty := func() any { if pairp(dsts) { return nth(1, alHead(dsts)) }; return "f64" }()
 				ok, vals := xaireEvalOps(args, env, mdata, vt)
 				if (ok == nil) {
@@ -3892,7 +3898,7 @@ func xaireExecInst(inst XaaeAnyList, st XaaeState) any {
 		return xaireExecHCalls(inst, st)
 	case alSym("l.add"), alSym("l.sub"), alSym("l.mul"), alSym("l.and"), alSym("l.or"), alSym("l.xor"), alSym("l.shl"), alSym("l.shr"), alSym("l.sar"), alSym("l.sdiv"), alSym("l.udiv"), alSym("l.srem"), alSym("l.urem"), alSym("l.mulh"), alSym("l.umulh"), alSym("l.rotr32"), alSym("l.add.ovf"), alSym("l.sub.ovf"), alSym("l.mul.ovf"), alSym("l.add.c"), alSym("l.sub.c"), alSym("l.not"), alSym("l.neg"), alSym("l.popcnt"), alSym("l.clz"), alSym("l.ctz"), alSym("l.bswap"), alSym("l.eq"), alSym("l.ne"), alSym("l.lt"), alSym("l.le"), alSym("l.gt"), alSym("l.ge"), alSym("l.ult"), alSym("l.ule"), alSym("l.ugt"), alSym("l.uge"), alSym("l.select"), alSym("l.zext"), alSym("l.sext"), alSym("l.trunc"):
 		return xaireExecLInt(inst, st)
-	case alSym("l.bitcast"), alSym("l.val.bits"), alSym("l.fix.word"), alSym("l.fadd"), alSym("l.fsub"), alSym("l.fmul"), alSym("l.fdiv"), alSym("l.fsqrt"), alSym("l.fma"), alSym("l.fmsub"), alSym("l.fmin"), alSym("l.fmax"), alSym("l.cvt.i64.f64"), alSym("l.cvt.f64.i64"), alSym("l.cvt.f32.f64"), alSym("l.cvt.f64.f32"), alSym("l.f16.widen"), alSym("l.f16.narrow"):
+	case alSym("l.bitcast"), alSym("l.val.bits"), alSym("l.fix.word"), alSym("l.fadd"), alSym("l.fsub"), alSym("l.fmul"), alSym("l.fdiv"), alSym("l.fsqrt"), alSym("l.ffloor"), alSym("l.fceil"), alSym("l.ftrunc"), alSym("l.fma"), alSym("l.fmsub"), alSym("l.fmin"), alSym("l.fmax"), alSym("l.cvt.i64.f64"), alSym("l.cvt.f64.i64"), alSym("l.cvt.f32.f64"), alSym("l.cvt.f64.f32"), alSym("l.f16.widen"), alSym("l.f16.narrow"):
 		return xaireExecLConv(inst, st)
 	case alSym("l.fcmp"), alSym("l.cycles"), alSym("l.clo.self"), alSym("l.cpu.has"), alSym("l.ptr.to.i64"), alSym("l.i64.to.ptr"), alSym("l.ptr.add"), alSym("l.val.from.i64"):
 		return xaireExecLWord(inst, st)

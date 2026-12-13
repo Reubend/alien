@@ -304,6 +304,9 @@ func xarGoHelperNames() -> XarStrlist {
         "alReturnVal",
         "alF64Fma",
         "alF32Fma",
+        "alF64Floor",
+        "alF64Ceil",
+        "alF64Trunc",
         "alF16Widen",
         "alF16Narrow",
         "alFuture",
@@ -1459,15 +1462,15 @@ func xarGoRenderCond(_ expr: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
 /// Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 func xarGoRenderAndor(_ hn: Any?, _ args: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
     let n = xarProperListLen(args)
-    if !pairp(args) {
+    if n == 0 {
         if hn == "and" {
             return "true"
         } else {
             return "nil"
         }
-    } else if (n == 1 || !pairp(args.1)) {
+    } else if n == 1 {
         return xarGoRenderExpr(args.0, env, stbl)
-    } else if (n >= 2 && (xarAllStaticBoolP(args, env)) != nil) {
+    } else if (xarAllStaticBoolP(args, env)) != nil {
         let vals = xarGoRenderExprList(args, env, stbl, nil)
         return xarFmtBinChain(vals, (hn == "and" ? "&&" : "||"), "\t", 96)
     } else {
@@ -2124,12 +2127,12 @@ xarCgeMTwin(
     def_2(
         xarLPatOr,
         pats(scrut, env, stbl, acc),
-        (!pairp(pats) ? (acc == nil ? "false" : "(" + stringJoin(reverse(acc), " || ") + ")") : xarLPatOr(pats.1, scrut, env, stbl, (xarLPatCond(pats.0, scrut, env, stbl), acc)))
+        (pats == nil ? (acc == nil ? "false" : "(" + stringJoin(reverse(acc), " || ") + ")") : xarLPatOr(pats.1, scrut, env, stbl, (xarLPatCond(pats.0, scrut, env, stbl), acc)))
     )
 )
 /// Compile a fixed-length `(list ...)` match pattern into nested Go `alIsPair`/`alHead`/`alTail` checks ending in `== nil`.
 func xarGoPatList(_ pats: Any?, _ scrut: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
-    if !pairp(pats) {
+    if pats == nil {
         return "(" + scrut + " == nil)"
     } else {
         let c0 = xarGoPatCond(pats.0, "alHead(" + scrut + ")", env, stbl)
@@ -2141,7 +2144,7 @@ func xarGoPatList(_ pats: Any?, _ scrut: Any?, _ env: Any?, _ stbl: Any?) -> Any
 
 /// Compile a `(vec ...)` match pattern into a Go `alIsVec` + length check conjoined with indexed element predicates.
 func xarGoPatVec(_ pats: Any?, _ idx: Any?, _ n: Any?, _ scrut: Any?, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if !pairp(pats) {
+    if pats == nil {
         let hdr = "alIsVec(" + scrut + ") && (alLen(" + scrut + ") == " + String(n) + ")"
         return "(" + stringJoin((hdr, reverse(acc)), " && ") + ")"
     } else {
@@ -2186,7 +2189,7 @@ xarCgeMTwin(
 /// Compile struct or ADT pattern sub-patterns into Go field predicates, using direct field selection
 /// when the scrutinee already has the concrete struct type and type assertions otherwise.
 func xarGoPatStructFields(_ sname: Any?, _ direct: Any?, _ wrapAny: Any?, _ fields: Any?, _ args: Any?, _ scrut: Any?, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if (!pairp(fields) || !pairp(args)) {
+    if (fields == nil || args == nil) {
         return reverse(acc)
     } else {
         let f = xarGoFieldName(String(fields.0), xarGoStblKw(stbl))
@@ -2334,7 +2337,7 @@ xarCgeMTwin(
         xarLPatCollectListBinds,
         pats(access, env, stbl, acc),
         ({
-            if !pairp(pats) {
+            if pats == nil {
                 return acc
             } else {
                 return xarLPatCollectListBinds(
@@ -2350,7 +2353,7 @@ xarCgeMTwin(
 )
 /// Collect pattern variable bindings from a `(vec ...)` pattern using indexed `alAt(scrut, i)` accessors.
 func xarGoPatCollectVecBinds(_ pats: Any?, _ idx: Any?, _ access: Any?, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if !pairp(pats) {
+    if pats == nil {
         return acc
     } else {
         return xarGoPatCollectVecBinds(
@@ -2366,7 +2369,7 @@ func xarGoPatCollectVecBinds(_ pats: Any?, _ idx: Any?, _ access: Any?, _ env: A
 
 /// Collect pattern variable bindings from struct or ADT pattern fields via Go field selectors.
 func xarGoPatCollectStructBinds(_ sname: Any?, _ direct: Any?, _ wrapAny: Any?, _ fields: Any?, _ args: Any?, _ access: Any?, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if (!pairp(fields) || !pairp(args)) {
+    if (fields == nil || args == nil) {
         return acc
     } else {
         let f = xarGoFieldName(String(fields.0), xarGoStblKw(stbl))
@@ -2448,7 +2451,7 @@ func xarGoPatCollectBinds(_ pat: Any?, _ access: Any?, _ env: Any?, _ stbl: Any?
 
 /// Collect struct sub-field predicates directly from a bound typed variable SV instead of repeating type assertions.
 func xarGoPatStructFieldsDirect(_ fields: Any?, _ args: Any?, _ sv: Any?, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if (!pairp(fields) || !pairp(args)) {
+    if (fields == nil || args == nil) {
         return reverse(acc)
     } else {
         let f = xarGoFieldName(String(fields.0), xarGoStblKw(stbl))
@@ -2459,7 +2462,7 @@ func xarGoPatStructFieldsDirect(_ fields: Any?, _ args: Any?, _ sv: Any?, _ env:
 
 /// Collect pattern variable bindings directly from a bound typed variable SV instead of repeating type assertions.
 func xarGoPatCollectStructBindsDirect(_ fields: Any?, _ args: Any?, _ sv: Any?, _ env: Any?, _ stbl: Any?, _ acc: Any?) -> Any? {
-    if (!pairp(fields) || !pairp(args)) {
+    if (fields == nil || args == nil) {
         return acc
     } else {
         let f = xarGoFieldName(String(fields.0), xarGoStblKw(stbl))
@@ -2603,7 +2606,7 @@ func xarGoRenderRetMatchOrGuarded(_ scrut: Any?, _ alts: Any?, _ `guard`: Any?, 
 /// Emit sequential return-mode Go `if` blocks for Alien `match` clauses using native `if v, ok := scrut.(T); ok`
 /// checks, concrete 1-variant direct struct access, and `(or ...)` binding expansion.
 func xarGoRenderRetMatchClauses(_ scrut: Any?, _ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ isAdt: Any?, _ multiRet: Any?, _ acc: Any?) -> Any? {
-    if !pairp(clauses) {
+    if clauses == nil {
         return bytesConcat(reverse((xarGoEmitNilFallback(mode, lvl, multiRet), acc)))
     } else {
         let cl = clauses.0
@@ -2772,7 +2775,7 @@ func xarGoRenderMatchOrGuarded(_ scrut: Any?, _ alts: Any?, _ `guard`: Any?, _ b
 func xarGoRenderMatchClauses(_ scrut: Any?, _ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ first: Any?, _ isAdt: Any?, _ multiRet: Any?, _ acc: Any?) -> Any? {
     if (first != nil && acc == nil && !(mode == "void")) {
         return xarGoRenderRetMatchClauses(scrut, clauses, mode, lvl, env, stbl, isAdt, multiRet, nil)
-    } else if !pairp(clauses) {
+    } else if clauses == nil {
         if !(mode == "void") {
             let pad = xarGoIndent(lvl)
             let retNil = (first != nil ? xarGoEmitNilFallback(mode, lvl, multiRet) : pad + "} else {\n" + xarGoEmitNilFallback(mode, lvl + 1, multiRet) + pad + "}\n")

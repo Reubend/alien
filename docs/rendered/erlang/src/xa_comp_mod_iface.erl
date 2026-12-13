@@ -3960,7 +3960,7 @@ xa_lean_inst_checks(Ins, Va, Tbl, Acc) ->
         77 -> A1_2 = xa_lean_push_regreg(77, al_nth(1, Ins), al_nth(2, Ins), Acc),
         xa_lean_push_aluimm(77, al_nth(1, Ins), al_nth(3, Ins), A1_2);
         AlCase_12 when AlCase_12 =:= 108; AlCase_12 =:= 109; AlCase_12 =:= 110; AlCase_12 =:= 113; AlCase_12 =:= 123; AlCase_12 =:= 124; AlCase_12 =:= 125; AlCase_12 =:= 129; AlCase_12 =:= 130; AlCase_12 =:= 131; AlCase_12 =:= 161; AlCase_12 =:= 162; AlCase_12 =:= 212; AlCase_12 =:= 213 -> xa_lean_push_vex(Op, al_nth(1, Ins), al_nth(2, Ins), al_nth(3, Ins), Acc);
-        AlCase_13 when AlCase_13 =:= 112; AlCase_13 =:= 155; AlCase_13 =:= 157 -> xa_lean_push_veximm(Op, al_nth(1, Ins), al_nth(2, Ins), al_nth(3, Ins), Acc);
+        AlCase_13 when AlCase_13 =:= 112; AlCase_13 =:= 155; AlCase_13 =:= 157; AlCase_13 =:= 262 -> xa_lean_push_veximm(Op, al_nth(1, Ins), al_nth(2, Ins), al_nth(3, Ins), Acc);
         AlCase_14 when AlCase_14 =:= 164; AlCase_14 =:= 214 -> xa_lean_push_vex(Op, al_nth(1, Ins), al_nth(2, Ins), al_nth(2, Ins), Acc);
         140 -> xa_lean_push_regreg(140, al_nth(2, Ins), al_nth(2, Ins), Acc);
         141 -> xa_lean_push_regreg(141, al_nth(1, Ins), al_nth(1, Ins), Acc);

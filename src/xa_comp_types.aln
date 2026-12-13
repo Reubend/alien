@@ -1164,7 +1164,7 @@
               (and (equal argc 2)
                 (xa-str-in hn "fx+" "fx*" "fx/" "fxmod" "fx<" "fx>" "fx<=" "fx>=" "fx="
                   "fxand" "fxor" "fxxor" "fxshl" "fxshr" "fxmulhi"))) 1)
-         ((or (and (equal argc 1) (xa-str-in hn "f64sqrt" "f64->int" "f64->str" "f64->bits"))
+         ((or (and (equal argc 1) (xa-str-in hn "f64sqrt" "f64-floor" "f64-ceil" "f64-trunc" "f64->int" "f64->str" "f64->bits"))
               (and (equal argc 2) (xa-str-in hn "f64+" "f64-" "f64*" "f64/" "f64<" "f64>" "f64="))) "f64")
          ((or (and (equal argc 1) (xa-str-in hn "f64-vec-len" "f64-vec-sum"))
               (and (equal argc 2) (xa-str-in hn "f64-vec-dot" "f64-vec-add" "f64-vec-mul"))) "f64-vec")

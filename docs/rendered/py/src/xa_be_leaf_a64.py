@@ -231,7 +231,7 @@ def xa_be_a64_leaf_u_mins(ins, s, amask, mo):
             return sym("fail")
     elif al_equal(__xar_case_k, sym("fadd-d")) or al_equal(__xar_case_k, sym("fsub-d")) or al_equal(__xar_case_k, sym("fmul-d")) or al_equal(__xar_case_k, sym("fdiv-d")):
         return xa_be_a64_leaf_xfer(ins, s, 4, None, [2, 3], None, sym("f"), None, 0, amask)
-    elif al_equal(__xar_case_k, sym("fsqrt-d")) or al_equal(__xar_case_k, sym("fmov-dd")) or al_equal(__xar_case_k, sym("fcvt-ds")) or al_equal(__xar_case_k, sym("fcvt-sd")):
+    elif al_equal(__xar_case_k, sym("fsqrt-d")) or al_equal(__xar_case_k, sym("frintm-d")) or al_equal(__xar_case_k, sym("frintp-d")) or al_equal(__xar_case_k, sym("frintz-d")) or al_equal(__xar_case_k, sym("fmov-dd")) or al_equal(__xar_case_k, sym("fcvt-ds")) or al_equal(__xar_case_k, sym("fcvt-sd")):
         return xa_be_a64_leaf_xfer(ins, s, 3, None, [2], None, sym("f"), None, 0, amask)
     elif al_equal(__xar_case_k, sym("fmadd-d")) or al_equal(__xar_case_k, sym("fmsub-d")):
         return xa_be_a64_leaf_xfer(ins, s, 5, None, [2, 3, 4], None, sym("f"), None, 0, amask)
@@ -903,6 +903,9 @@ def xa_be_a64_leaf_writes_p(ins, r):
             sym("fmul-d"),
             sym("fdiv-d"),
             sym("fsqrt-d"),
+            sym("frintm-d"),
+            sym("frintp-d"),
+            sym("frintz-d"),
             sym("fmov-dd"),
             sym("fcvt-ds"),
             sym("fcvt-sd"),

@@ -1829,6 +1829,33 @@ xa_air_rt_w1n_flt_part_1() ->
         ],
         [
             routine,
+            "rt_b_f64_floor",
+            [[a, val]],
+            '->',
+            [val],
+            [attrs, noguard],
+            ['let', [[fa, f64, [call, "rt_f64_unbox", a]]], [tailcall, "rt_f64_box", [ffloor, fa]]]
+        ],
+        [
+            routine,
+            "rt_b_f64_ceil",
+            [[a, val]],
+            '->',
+            [val],
+            [attrs, noguard],
+            ['let', [[fa, f64, [call, "rt_f64_unbox", a]]], [tailcall, "rt_f64_box", [fceil, fa]]]
+        ],
+        [
+            routine,
+            "rt_b_f64_trunc",
+            [[a, val]],
+            '->',
+            [val],
+            [attrs, noguard],
+            ['let', [[fa, f64, [call, "rt_f64_unbox", a]]], [tailcall, "rt_f64_box", [ftrunc, fa]]]
+        ],
+        [
+            routine,
             "rt_b_f64_to_int",
             [[x, val]],
             '->',

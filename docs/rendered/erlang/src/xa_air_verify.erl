@@ -2434,6 +2434,9 @@ xa_air_v_typing_cmp_op_p(Opstr) ->
         (Opstr =:= "l.fmul") orelse
         (Opstr =:= "l.fdiv") orelse
         (Opstr =:= "l.fsqrt") orelse
+        (Opstr =:= "l.ffloor") orelse
+        (Opstr =:= "l.fceil") orelse
+        (Opstr =:= "l.ftrunc") orelse
         (Opstr =:= "l.fma") orelse
         (Opstr =:= "l.fmsub") orelse
         (Opstr =:= "l.fmin") orelse
@@ -2515,7 +2518,11 @@ xa_air_v_check_inst_typing_cmp(Inst, Valtbl, Blocks, DataMap, FnMap, PrivP, FnNa
                         false -> xa_air_v_push_err(Errs, FnName, BlkName, Src, (Opstr ++ " must produce 1 float dst"))
                     end,
                     xa_air_v_check_all_args_type(Args, D0ty, Valtbl, FnName, BlkName, Src, Opstr, E1_2);
-                    false -> case ((Opstr =:= "l.fmin") orelse (Opstr =:= "l.fmax")) of
+                    false -> case ((Opstr =:= "l.fmin") orelse
+                        (Opstr =:= "l.fmax") orelse
+                        (Opstr =:= "l.ffloor") orelse
+                        (Opstr =:= "l.fceil") orelse
+                        (Opstr =:= "l.ftrunc")) of
                         true -> E1_3 = case ((Ndsts =:= 1) andalso al_truthy(xa_air_v_type_is_p(D0ty, "f64"))) of
                             true -> Errs;
                             false -> xa_air_v_push_err(Errs, FnName, BlkName, Src, (Opstr ++ " must produce 1 f64 dst"))

@@ -3074,18 +3074,36 @@ pub fn xa_be_x64_pp_try_r2_ex2(ins: Val, r1: Val, lt_m: Val, ref_m: Val, st32_m:
         cons(vec![vec![5, xa_be_x64_invert_cc(nth(1, ins)), nth(1, head(r1s))]], tail(r1s))
     } else if ((op == 94) &&
         pairp(r1) &&
-        (head(head(r1)) == 90) &&
+        ((head(head(r1)) == 90) || (head(head(r1)) == 262)) &&
         (nth(1, head(r1)) == nth(1, ins)) &&
         (nth(2, head(r1)) == nth(1, ins))) {
-        cons(vec![vec![90, nth(1, ins), nth(2, ins)]], tail(r1))
+        cons(
+            vec![
+                if (head(head(r1)) == 262) {
+                    vec![262, nth(1, ins), nth(2, ins), nth(3, head(r1))]
+                } else {
+                    vec![90, nth(1, ins), nth(2, ins)]
+                }
+            ],
+            tail(r1)
+        )
     } else if ((op == 152) &&
         (!(nth(1, ins) == nth(2, ins))) &&
         pairp(r1) &&
-        (head(head(r1)) == 90) &&
+        ((head(head(r1)) == 90) || (head(head(r1)) == 262)) &&
         (nth(1, head(r1)) == nth(1, ins)) &&
         (nth(2, head(r1)) == nth(1, ins)) &&
         al_truthy(&(xa_be_x64_pp_xmm_hi_dead_m(al_wrap((1 << (nth(1, ins) & 63))), tail(r1), 32)))) {
-        cons(vec![vec![90, nth(1, ins), nth(2, ins)]], tail(r1))
+        cons(
+            vec![
+                if (head(head(r1)) == 262) {
+                    vec![262, nth(1, ins), nth(2, ins), nth(3, head(r1))]
+                } else {
+                    vec![90, nth(1, ins), nth(2, ins)]
+                }
+            ],
+            tail(r1)
+        )
     } else if (((op == 97) || (op == 95)) &&
         (!(nth(1, ins) == 15)) &&
         (!((nth(2, ins) == 5) && numberp(nth(3, ins)) && (nth(3, ins) >= 16))) &&
@@ -3663,7 +3681,8 @@ fn xa_be_x64_pp_drop_dup_x15(s: i64, xs: Val, fuel: i64, mid: Val) -> Val {
                 (op == 152) ||
                 (op == 194) ||
                 (op == 208) ||
-                (op == 209)) &&
+                (op == 209) ||
+                (op == 262)) &&
             (!(nth(1, ins) == 15)) &&
             (!(nth(1, ins) == s))) {
             xa_be_x64_pp_drop_dup_x15(s, tail(xs), al_wrap((fuel - 1)), cons(ins, mid))
@@ -3695,7 +3714,14 @@ fn xa_be_x64_pp_xmm_hi_dead_m(mk: i64, xs: Val, fuel: i64) -> Val {
             let sb = al_wrap((1 << (s & 63)));
             let mk1 = (if (!((mk & sb) == 0)) { (mk | db) } else { (mk & (65535 ^ db)) });
             xa_be_x64_pp_xmm_hi_dead_m(mk1, tail(xs), al_wrap((fuel - 1)))
-        } else if ((op == 86) || (op == 87) || (op == 88) || (op == 89) || (op == 90) || (op == 94) || (op == 96)) {
+        } else if ((op == 86) ||
+            (op == 87) ||
+            (op == 88) ||
+            (op == 89) ||
+            (op == 90) ||
+            (op == 94) ||
+            (op == 96) ||
+            (op == 262)) {
             xa_be_x64_pp_xmm_hi_dead_m(mk, tail(xs), al_wrap((fuel - 1)))
         } else if (op == 101) {
             let db = al_wrap((1 << (nth(1, ins) & 63)));

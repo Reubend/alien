@@ -2583,6 +2583,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(op, "l.fmul") ||
     al_equal(op, "l.fdiv") ||
     al_equal(op, "l.fsqrt") ||
+    al_equal(op, "l.ffloor") ||
+    al_equal(op, "l.fceil") ||
+    al_equal(op, "l.ftrunc") ||
     al_equal(op, "l.fma") ||
     al_equal(op, "l.fmsub") ||
     al_equal(op, "l.fmin") ||

@@ -177,7 +177,7 @@ func xaBeA64LeafUMins(_ ins: Any?, _ s: Any?, _ amask: Any?, _ mo: Any?) -> Any?
         }
     case "fadd-d", "fsub-d", "fmul-d", "fdiv-d":
         return xaBeA64LeafXfer(ins, s, 4, nil, [2, 3], nil, "f", nil, 0, amask)
-    case "fsqrt-d", "fmov-dd", "fcvt-ds", "fcvt-sd":
+    case "fsqrt-d", "frintm-d", "frintp-d", "frintz-d", "fmov-dd", "fcvt-ds", "fcvt-sd":
         return xaBeA64LeafXfer(ins, s, 3, nil, [2], nil, "f", nil, 0, amask)
     case "fmadd-d", "fmsub-d":
         return xaBeA64LeafXfer(ins, s, 5, nil, [2, 3, 4], nil, "f", nil, 0, amask)
@@ -902,6 +902,9 @@ func xaBeA64LeafWritesP(_ ins: Any?, _ r: Any?) -> Any? {
             "fmul-d",
             "fdiv-d",
             "fsqrt-d",
+            "frintm-d",
+            "frintp-d",
+            "frintz-d",
             "fmov-dd",
             "fcvt-ds",
             "fcvt-sd",

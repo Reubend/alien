@@ -1664,6 +1664,12 @@ function xaAirRtApplyUnop(hd, pairOp, st) {
     return xaAirRtEmit1("ng_", "i64", "l.neg", [op], st);
   } else if (al_equal(hd, "fsqrt")) {
     return xaAirRtEmit1("sq_", "f64", "l.fsqrt", [op], st);
+  } else if (al_equal(hd, "ffloor")) {
+    return xaAirRtEmit1("fl_", "f64", "l.ffloor", [op], st);
+  } else if (al_equal(hd, "fceil")) {
+    return xaAirRtEmit1("cl_", "f64", "l.fceil", [op], st);
+  } else if (al_equal(hd, "ftrunc")) {
+    return xaAirRtEmit1("tr_", "f64", "l.ftrunc", [op], st);
   } else if (al_equal(hd, "i64->f64")) {
     return xaAirRtEmit1("cf_", "f64", "l.cvt.f64.i64", [op], st);
   } else if (al_equal(hd, "f64->i64")) {
@@ -2885,6 +2891,9 @@ function xaAirRtStepExprAlu(hd, form, kstk, st) {
     al_equal(hd, "neg") ||
     al_equal(hd, "not") ||
     al_equal(hd, "fsqrt") ||
+    al_equal(hd, "ffloor") ||
+    al_equal(hd, "fceil") ||
+    al_equal(hd, "ftrunc") ||
     al_equal(hd, "i64->f64") ||
     al_equal(hd, "f64->i64") ||
     al_equal(hd, "f32->f64") ||

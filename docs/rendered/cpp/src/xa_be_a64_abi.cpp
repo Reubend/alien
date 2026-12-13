@@ -1040,6 +1040,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           } else if (al_equal(rt_name, "rt_arena_exit") ||
             al_equal(rt_name, "rt_b_f32_vecp") ||
             al_equal(rt_name, "rt_b_f64_sqrt") ||
+            al_equal(rt_name, "rt_b_f64_floor") ||
+            al_equal(rt_name, "rt_b_f64_ceil") ||
+            al_equal(rt_name, "rt_b_f64_trunc") ||
             al_equal(rt_name, "rt_b_f64_vecp") ||
             al_equal(rt_name, "rt_b_i32_vecp") ||
             al_equal(rt_name, "rt_b_i64_vecp") ||

@@ -510,9 +510,7 @@ function xavAmirForbidLripP(lbl, localLbls) {
     return true;
   } else if ((!stringp(lbl))) {
     return null;
-  } else if ((al_equal(lbl, "rt_tail_guard") ||
-    al_equal(lbl, "rt_tail_guard_chk") ||
-    al_equal(lbl, "rt_x64_wr_slow"))) {
+  } else if ((al_equal(lbl, "rt_tail_guard") || al_equal(lbl, "rt_tail_guard_chk"))) {
     return true;
   } else if (al_truthy(xavAmirRtTrampCodeLblP(lbl))) {
     return true;
@@ -1182,12 +1180,12 @@ function xavAmirCheckInstBounds(ins, fnName, idx, localLbls, fnEntries, codeLbls
     const alen = xavListLen(ins);
     if (((!numberp(op)) ||
       (op < 0n) ||
-      (op > 261n) ||
+      (op > 262n) ||
       (op === 146n) ||
       (op === 147n) ||
       (op === 149n) ||
       (op === 182n))) {
-      return (fnName + "@" + al_str(idx) + ": MIR opcode out of range 0..261: " + al_str(op));
+      return (fnName + "@" + al_str(idx) + ": MIR opcode out of range 0..262: " + al_str(op));
     } else {
       switch (op) {
         case 0n:
@@ -1501,6 +1499,7 @@ function xavAmirCheckInstBounds(ins, fnName, idx, localLbls, fnEntries, codeLbls
         case 253n:
         case 254n:
         case 255n:
+        case 262n:
         {
           if (((alen === 4n) &&
             al_truthy(xavRegOkP(xavI1(ins))) &&
@@ -1987,6 +1986,7 @@ function xavFpxKeepSmP(op) {
     case 224n:
     case 225n:
     case 226n:
+    case 262n:
     {
       return true;
     }
@@ -2897,11 +2897,8 @@ function xavAmirRtNhrSafeP(tgt, strictNoalloc) {
                 (
                   al_bool((!(al_equal(tgt, "rt_w1d_vec_writable")))) &&
                   (
-                    al_bool((!(al_equal(tgt, "rt_x64_wr_slow")))) &&
-                    (
-                      al_bool((!(al_equal(tgt, "rt_w1d_hash_seed")))) &&
-                      al_bool((!(al_truthy(stringEqAt(tgt, 0n, "rt_arena_")))))
-                    )
+                    al_bool((!(al_equal(tgt, "rt_w1d_hash_seed")))) &&
+                    al_bool((!(al_truthy(stringEqAt(tgt, 0n, "rt_arena_")))))
                   )
                 )
               )
@@ -3314,7 +3311,7 @@ function xavAmirNhrScanInsts(insts, idx, blkStart, imap, l2b, strictNoalloc, all
     );
     if (((!numberp(op)) ||
       (op < 0n) ||
-      (op > 261n) ||
+      (op > 262n) ||
       (op === 146n) ||
       (op === 147n) ||
       (op === 149n) ||

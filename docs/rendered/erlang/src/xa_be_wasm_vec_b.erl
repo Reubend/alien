@@ -128,15 +128,26 @@ xa_be_wasm_push_unary(Ins, Op, Fx, Mc, Acc) ->
                 end
             ]
         end),
+        (("l.ffloor")("l.fceil", "l.ftrunc"))(begin
+            R_14 = xa_be_wasm_op(Src, 124, nil, Fx, Mc, Acc),
+            Wop = case (Op =:= "l.fceil") of
+                true -> 155;
+                false -> case (Op =:= "l.ffloor") of
+                    true -> 156;
+                    false -> 157
+                end
+            end,
+            [al_cons(Wop, al_car(R_14)), al_cdr(R_14), 124]
+        end),
         ("l.cvt.f64.i64")(begin
             F32p_1 = (Dt =:= "f32"),
-            R_14 = xa_be_wasm_op(Src, 126, nil, Fx, Mc, Acc),
+            R_15 = xa_be_wasm_op(Src, 126, nil, Fx, Mc, Acc),
             [
                 al_cons(case al_truthy(F32p_1) of
                     true -> 180;
                     false -> 185
-                end, al_car(R_14)),
-                al_cdr(R_14),
+                end, al_car(R_15)),
+                al_cdr(R_15),
                 case al_truthy(F32p_1) of
                     true -> 125;
                     false -> 124
@@ -144,12 +155,12 @@ xa_be_wasm_push_unary(Ins, Op, Fx, Mc, Acc) ->
             ]
         end),
         ("l.cvt.f32.f64")(begin
-            R_15 = xa_be_wasm_op(Src, 124, nil, Fx, Mc, Acc),
-            [al_cons(182, al_car(R_15)), al_cdr(R_15), 125]
+            R_16 = xa_be_wasm_op(Src, 124, nil, Fx, Mc, Acc),
+            [al_cons(182, al_car(R_16)), al_cdr(R_16), 125]
         end),
         ("l.cvt.f64.f32")(begin
-            R_16 = xa_be_wasm_op(Src, 125, nil, Fx, Mc, Acc),
-            [al_cons(187, al_car(R_16)), al_cdr(R_16), 124]
+            R_17 = xa_be_wasm_op(Src, 125, nil, Fx, Mc, Acc),
+            [al_cons(187, al_car(R_17)), al_cdr(R_17), 124]
         end),
         else_(error(("xa-be-wasm-push-unary: unexpected op " ++ Op)))
     ).

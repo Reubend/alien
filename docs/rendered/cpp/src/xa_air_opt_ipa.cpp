@@ -2169,6 +2169,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     al_equal(rtn, "rt_b_f64_gt") ||
     al_equal(rtn, "rt_b_f64_eq") ||
     al_equal(rtn, "rt_b_f64_sqrt") ||
+    al_equal(rtn, "rt_b_f64_floor") ||
+    al_equal(rtn, "rt_b_f64_ceil") ||
+    al_equal(rtn, "rt_b_f64_trunc") ||
     al_equal(rtn, "rt_b_f64_to_bits") ||
     al_equal(rtn, "rt_b_f64_to_int") ||
     al_equal(rtn, "rt_b_f64_to_str"));
@@ -5538,7 +5541,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     ((op >= int64_t{198}) && (op <= int64_t{206})) ||
     (op == int64_t{208}) ||
     (op == int64_t{209}) ||
-    ((op >= int64_t{212}) && (op <= int64_t{226}))) {
+    ((op >= int64_t{212}) && (op <= int64_t{226})) ||
+    (op == int64_t{262})) {
     return true;
   } else if ((op == int64_t{79}) ||
     (op == int64_t{81}) ||
@@ -5785,7 +5789,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       (op == int64_t{209}) ||
       ((op >= int64_t{212}) && (op <= int64_t{226})) ||
       (op == int64_t{243}) ||
-      (op == int64_t{244})) {
+      (op == int64_t{244}) ||
+      (op == int64_t{262})) {
       return true;
     } else if ((op == int64_t{18}) ||
       (op == int64_t{19}) ||

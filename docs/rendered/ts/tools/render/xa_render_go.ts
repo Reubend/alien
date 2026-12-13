@@ -397,6 +397,9 @@ export function xarGoHelperNames(): XarStrlist {
     "alReturnVal",
     "alF64Fma",
     "alF32Fma",
+    "alF64Floor",
+    "alF64Ceil",
+    "alF64Trunc",
     "alF16Widen",
     "alF16Narrow",
     "alFuture",
@@ -1566,15 +1569,15 @@ export function xarGoRenderCond(expr: unknown, env: unknown, stbl: unknown): unk
 /** Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise. */
 export function xarGoRenderAndor(hn: unknown, args: unknown, env: unknown, stbl: unknown): unknown {
   const n = xarProperListLen(args);
-  if ((!pairp(args))) {
+  if ((n === 0n)) {
     if (al_equal(hn, "and")) {
       return "true";
     } else {
       return "nil";
     }
-  } else if (((n === 1n) || (!pairp(tail(args))))) {
+  } else if ((n === 1n)) {
     return xarGoRenderExpr(head(args), env, stbl);
-  } else if (((n >= 2n) && al_truthy(xarAllStaticBoolP(args, env)))) {
+  } else if (al_truthy(xarAllStaticBoolP(args, env))) {
     const vals = xarGoRenderExprList(args, env, stbl, null);
     return xarFmtBinChain(vals, (al_equal(hn, "and") ? "&&" : "||"), "\t", 96n);
   } else {
@@ -2224,7 +2227,7 @@ xarCgeMTwin(def_2(
   xarLPatOr,
   pats(scrut, env, stbl, acc),
   (
-    (!pairp(pats))
+    (pats === null)
       ? ((acc === null) ? "false" : ("(" + stringJoin(reverse(acc), " || ") + ")"))
       : xarLPatOr(tail(pats), scrut, env, stbl, cons(xarLPatCond(head(pats), scrut, env, stbl), acc))
   )
@@ -2232,7 +2235,7 @@ xarCgeMTwin(def_2(
 
 /** Compile a fixed-length `(list ...)` match pattern into nested Go `alIsPair`/`alHead`/`alTail` checks ending in `== nil`. */
 export function xarGoPatList(pats: unknown, scrut: unknown, env: unknown, stbl: unknown): unknown {
-  if ((!pairp(pats))) {
+  if ((pats === null)) {
     return ("(" + scrut + " == nil)");
   } else {
     const c0 = xarGoPatCond(head(pats), ("alHead(" + scrut + ")"), env, stbl);
@@ -2248,7 +2251,7 @@ export function xarGoPatList(pats: unknown, scrut: unknown, env: unknown, stbl: 
 
 /** Compile a `(vec ...)` match pattern into a Go `alIsVec` + length check conjoined with indexed element predicates. */
 export function xarGoPatVec(pats: unknown, idx: unknown, n: unknown, scrut: unknown, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if ((!pairp(pats))) {
+  if ((pats === null)) {
     const hdr = ("alIsVec(" + scrut + ") && (alLen(" + scrut + ") == " + al_str(n) + ")");
     return ("(" + stringJoin(cons(hdr, reverse(acc)), " && ") + ")");
   } else {
@@ -2295,7 +2298,7 @@ xarCgeMTwin(def_2(
  * when the scrutinee already has the concrete struct type and type assertions otherwise.
  */
 export function xarGoPatStructFields(sname: unknown, direct: unknown, wrapAny: unknown, fields: unknown, args: unknown, scrut: unknown, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if (((!pairp(fields)) || (!pairp(args)))) {
+  if (((fields === null) || (args === null))) {
     return reverse(acc);
   } else {
     const f = xarGoFieldName(al_str(head(fields)), xarGoStblKw(stbl));
@@ -2425,7 +2428,7 @@ xarCgeMTwin(def_2(
   xarLPatCollectListBinds,
   pats(access, env, stbl, acc),
   (
-    (!pairp(pats))
+    (pats === null)
       ? acc
       : xarLPatCollectListBinds(
         tail(pats),
@@ -2439,7 +2442,7 @@ xarCgeMTwin(def_2(
 
 /** Collect pattern variable bindings from a `(vec ...)` pattern using indexed `alAt(scrut, i)` accessors. */
 export function xarGoPatCollectVecBinds(pats: unknown, idx: unknown, access: unknown, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if ((!pairp(pats))) {
+  if ((pats === null)) {
     return acc;
   } else {
     return xarGoPatCollectVecBinds(tail(pats), al_wrap((idx + 1n)), access, env, stbl, xarGoPatCollectBinds(head(pats), ("alAt(" + access + ", " + al_str(idx) + ")"), env, stbl, acc));
@@ -2448,7 +2451,7 @@ export function xarGoPatCollectVecBinds(pats: unknown, idx: unknown, access: unk
 
 /** Collect pattern variable bindings from struct or ADT pattern fields via Go field selectors. */
 export function xarGoPatCollectStructBinds(sname: unknown, direct: unknown, wrapAny: unknown, fields: unknown, args: unknown, access: unknown, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if (((!pairp(fields)) || (!pairp(args)))) {
+  if (((fields === null) || (args === null))) {
     return acc;
   } else {
     const f = xarGoFieldName(al_str(head(fields)), xarGoStblKw(stbl));
@@ -2502,7 +2505,7 @@ export function xarGoPatCollectBinds(pat: unknown, access: unknown, env: unknown
 
 /** Collect struct sub-field predicates directly from a bound typed variable SV instead of repeating type assertions. */
 export function xarGoPatStructFieldsDirect(fields: unknown, args: unknown, sv: unknown, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if (((!pairp(fields)) || (!pairp(args)))) {
+  if (((fields === null) || (args === null))) {
     return reverse(acc);
   } else {
     const f = xarGoFieldName(al_str(head(fields)), xarGoStblKw(stbl));
@@ -2513,7 +2516,7 @@ export function xarGoPatStructFieldsDirect(fields: unknown, args: unknown, sv: u
 
 /** Collect pattern variable bindings directly from a bound typed variable SV instead of repeating type assertions. */
 export function xarGoPatCollectStructBindsDirect(fields: unknown, args: unknown, sv: unknown, env: unknown, stbl: unknown, acc: unknown): unknown {
-  if (((!pairp(fields)) || (!pairp(args)))) {
+  if (((fields === null) || (args === null))) {
     return acc;
   } else {
     const f = xarGoFieldName(al_str(head(fields)), xarGoStblKw(stbl));
@@ -2656,7 +2659,7 @@ export function xarGoRenderRetMatchOrGuarded(scrut: unknown, alts: unknown, guar
  * checks, concrete 1-variant direct struct access, and `(or ...)` binding expansion.
  */
 export function xarGoRenderRetMatchClauses(scrut: unknown, clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, isAdt: unknown, multiRet: unknown, acc: unknown): unknown {
-  if ((!pairp(clauses))) {
+  if ((clauses === null)) {
     return bytesConcat(reverse(cons(xarGoEmitNilFallback(mode, lvl, multiRet), acc)));
   } else {
     const cl = head(clauses);
@@ -2793,7 +2796,7 @@ export function xarGoRenderMatchOrGuarded(scrut: unknown, alts: unknown, guard: 
 export function xarGoRenderMatchClauses(scrut: unknown, clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, first: unknown, isAdt: unknown, multiRet: unknown, acc: unknown): unknown {
   if ((al_truthy(first) && (acc === null) && (!(al_equal(mode, "void"))))) {
     return xarGoRenderRetMatchClauses(scrut, clauses, mode, lvl, env, stbl, isAdt, multiRet, null);
-  } else if ((!pairp(clauses))) {
+  } else if ((clauses === null)) {
     if ((!(al_equal(mode, "void")))) {
       const pad = xarGoIndent(lvl);
       const retNil = (

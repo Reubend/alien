@@ -397,6 +397,9 @@ function xaBeA64LeafUMins(ins, s, amask, mo) {
       return xaBeA64LeafXfer(ins, s, 4n, null, [2n, 3n], null, sym("f"), null, 0n, amask);
     }
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmov-dd"):
     case sym("fcvt-ds"):
     case sym("fcvt-sd"):
@@ -1252,6 +1255,9 @@ function xaBeA64LeafWritesP(ins, r) {
       sym("fmul-d"),
       sym("fdiv-d"),
       sym("fsqrt-d"),
+      sym("frintm-d"),
+      sym("frintp-d"),
+      sym("frintz-d"),
       sym("fmov-dd"),
       sym("fcvt-ds"),
       sym("fcvt-sd"),

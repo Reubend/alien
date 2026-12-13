@@ -31,11 +31,11 @@ fun xaAirOptLicmPureOps(): Any? {
         "l.add", "l.sub", "l.mul", "l.and", "l.or", "l.xor", "l.shl", "l.shr",
         "l.sar", "l.neg", "l.not", "l.mulh", "l.umulh", "l.select", "l.zext",
         "l.sext", "l.trunc", "l.val.bits", "l.fix.word", "l.fadd", "l.fsub",
-        "l.fmul", "l.fdiv", "l.fsqrt", "l.fma", "l.fmsub", "l.fmin", "l.fmax",
-        "l.cvt.i64.f64", "l.cvt.f64.i64", "l.cvt.f32.f64", "l.cvt.f64.f32",
-        "l.bitcast", "l.popcnt", "l.clz", "l.ctz", "l.bswap", "l.rotr32",
-        "l.ptr.add", "l.ptr.from.i64", "l.i64.to.ptr", "l.ptr.to.i64", "l.sym.addr",
-        "h.const"
+        "l.fmul", "l.fdiv", "l.fsqrt", "l.ffloor", "l.fceil", "l.ftrunc", "l.fma",
+        "l.fmsub", "l.fmin", "l.fmax", "l.cvt.i64.f64", "l.cvt.f64.i64",
+        "l.cvt.f32.f64", "l.cvt.f64.f32", "l.bitcast", "l.popcnt", "l.clz", "l.ctz",
+        "l.bswap", "l.rotr32", "l.ptr.add", "l.ptr.from.i64", "l.i64.to.ptr",
+        "l.ptr.to.i64", "l.sym.addr", "h.const"
     )
 }
 

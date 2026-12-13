@@ -14,6 +14,9 @@
     (f64* (xae-b-f64-mul arg-vals genv))
     (f64/ (xae-b-f64-div arg-vals genv))
     (f64sqrt (xae-b-f64sqrt arg-vals genv))
+    (f64-floor (xae-b-f64-floor arg-vals genv))
+    (f64-ceil (xae-b-f64-ceil arg-vals genv))
+    (f64-trunc (xae-b-f64-trunc arg-vals genv))
     (f64-fma (xae-b-f64-fma arg-vals genv))
     (f32-fma (xae-b-f32-fma arg-vals genv))
     (f16-bits->f32 (xae-b-f16-widen arg-vals genv))
@@ -353,7 +356,7 @@
       spawn make-pid send recv recv-timeout monitor node-listen node-connect
       sys-stat sys-lstat sys-readlink sys-getcwd sys-mkdir sys-rename sys-unlink sys-readdir sys-exec
       proc-spawn proc-write proc-read-line proc-wait
-      f64 f64->int int string-to-number f64->str f64sqrt f64-fma f32-fma f16-bits->f32 f32->f16-bits
+      f64 f64->int int string-to-number f64->str f64sqrt f64-floor f64-ceil f64-trunc f64-fma f32-fma f16-bits->f32 f32->f16-bits
       f64-vec-from-list f64-vec-dot f64-vec-add f64-vec-mul f64-vec-scale f64-vec-axpy
       i64-vec-make i64-vec-from-list i64-vec-sum
       f32-vec-make f32-vec-from-list f32-vec-dot f32-vec-add f32-vec-scale
@@ -455,7 +458,7 @@
                  i32-vec-set i32-vec-add i32-vec-dot i32-vec-sum
                  u8-vec-make u8-vec-from-list u8-vecp u8-vec-len u8-vec-ref
                  u8-vec-set u8-vec-copy-str u8-vec-copy-str-2d u8-vec-blit-2d u8-vec-find u8-vec-sum
-                 f64 f64->int f64->str f64p f64+ f64- f64* f64/ f64sqrt f64< f64> f64=
+                 f64 f64->int f64->str f64p f64+ f64- f64* f64/ f64sqrt f64-floor f64-ceil f64-trunc f64< f64> f64=
                  f64-fma f32-fma f16-bits->f32 f32->f16-bits
                  pvec-empty pvecp pvec-len pvec-ref pvec-set pvec-push
                  xa-pvec-ok-p xa-pvec-len xa-pvec-ref xa-std-parse-lisp-try

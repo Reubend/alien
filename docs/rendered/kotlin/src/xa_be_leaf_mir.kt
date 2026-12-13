@@ -405,7 +405,7 @@ fun xaBeLeafX64TouchesFpSpP(ins: Any?): Any? {
             op,
             listOf(
                 0L, 5L, 6L, 7L, 8L, 21L, 51L, 52L, 83L, 86L, 87L, 88L, 89L, 90L, 91L, 94L,
-                116L, 117L, 152L, 168L, 184L, 185L, 191L, 195L
+                116L, 117L, 152L, 168L, 184L, 185L, 191L, 195L, 262L
             )
         )) != null -> {
             return null
@@ -477,8 +477,8 @@ fun xaBeLeafA64TouchesFpSpP(ins: Any?): Any? {
             op,
             listOf(
                 "lbl", "nop", "ret", "b", "bcond", "fadd-d", "fsub-d", "fmul-d", "fdiv-d",
-                "fsqrt-d", "fmov-dd", "fcvt-ds", "fcvt-sd", "fmadd-d", "fmsub-d", "fcmp-d",
-                "fcsel-d"
+                "fsqrt-d", "frintm-d", "frintp-d", "frintz-d", "fmov-dd", "fcvt-ds",
+                "fcvt-sd", "fmadd-d", "fmsub-d", "fcmp-d", "fcsel-d"
             )
         )) != null -> {
             return null
@@ -701,8 +701,9 @@ fun xaBeA64LeafReadsGprP(ins: Any?, r: Any?): Any? {
             op,
             listOf(
                 "lbl", "nop", "b", "bcond", "fadd-d", "fsub-d", "fmul-d", "fdiv-d",
-                "fsqrt-d", "fmov-dd", "fcvt-ds", "fcvt-sd", "fmadd-d", "fmsub-d", "fcmp-d",
-                "fcsel-d", "movz", "movn", "cset", "adr-ldr-x", "fmov-xd"
+                "fsqrt-d", "frintm-d", "frintp-d", "frintz-d", "fmov-dd", "fcvt-ds",
+                "fcvt-sd", "fmadd-d", "fmsub-d", "fcmp-d", "fcsel-d", "movz", "movn",
+                "cset", "adr-ldr-x", "fmov-xd"
             )
         )) != null -> {
             return null
@@ -1470,7 +1471,7 @@ fun xaBeX64LeafWritesP(ins: Any?, r: Any?): Any? {
             op,
             listOf(
                 83L, 86L, 87L, 88L, 89L, 90L, 94L, 95L, 114L, 116L, 117L, 152L, 168L, 184L,
-                185L, 195L, 196L, 197L, 79L, 92L
+                185L, 195L, 196L, 197L, 79L, 92L, 262L
             )
         )) != null -> {
             return null

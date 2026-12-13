@@ -1961,8 +1961,7 @@ xct_rt_kind(Name) ->
                                                                                                                                     false -> case ((Name =:= "rt_w1d_vec_writable") orelse
                                                                                                                                         (Name =:= "rt_w1d_strbuf_writable") orelse
                                                                                                                                         (Name =:= "rt_w1d_in_nursery") orelse
-                                                                                                                                        (Name =:= "rt_w1d_hash_seed") orelse
-                                                                                                                                        (Name =:= "rt_x64_wr_slow")) of
+                                                                                                                                        (Name =:= "rt_w1d_hash_seed")) of
                                                                                                                                         true -> "meta0";
                                                                                                                                         false -> case (Name =:= "rt_b_fxmulhi") of
                                                                                                                                             true -> "mulhi";
@@ -4779,6 +4778,9 @@ xct_float_op_p(Op) ->
         (Op =:= "l.fmul") orelse
         (Op =:= "l.fdiv") orelse
         (Op =:= "l.fsqrt") orelse
+        (Op =:= "l.ffloor") orelse
+        (Op =:= "l.fceil") orelse
+        (Op =:= "l.ftrunc") orelse
         (Op =:= "l.fma") orelse
         (Op =:= "l.fmsub") orelse
         (Op =:= "l.fmin") orelse

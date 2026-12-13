@@ -494,7 +494,7 @@ fun xarAndorValueStr(hn: Any?, first: Any?, restS: Any?, firstS: Any?, firstBool
 fun xarRenderAndorTail(hn: Any?, args: Any?, env: Any?, stbl: Any?, lang: Any?): Any? {
     val first = args.first
     val rest = args.second
-    if (!pairp(rest)) {
+    if (rest == null) {
         return Pair(xarRenderExpr(first, env, stbl, lang), xarStaticBoolP(first, env))
     } else {
         val firstS = xarRenderExpr(first, env, stbl, lang)
@@ -509,14 +509,14 @@ fun xarRenderAndorTail(hn: Any?, args: Any?, env: Any?, stbl: Any?, lang: Any?):
 fun xarRenderAndor(hn: Any?, args: Any?, env: Any?, stbl: Any?, lang: Any?): Any? {
     val n = xarProperListLen(args)
     when {
-        !pairp(args) -> {
+        n == 0L -> {
             if (hn == "and") {
                 return xarLitTrue(lang)
             } else {
                 return xarLitNil(lang)
             }
         }
-        (n == 1L || !pairp(args.second)) -> {
+        n == 1L -> {
             return xarRenderExpr(args.first, env, stbl, lang)
         }
         else -> {
@@ -543,10 +543,10 @@ fun xarHelperNames(): Any? {
     return listOf(
         "al_truthy", "al_bool", "al_num_eq", "al_or", "al_eq", "al_equal", "al_at",
         "al_vec_ref", "al_map_get_or", "al_map_fold", "al_vec_get_or",
-        "al_list_head_or", "al_f64_fma", "al_f32_fma", "al_f16_widen",
-        "al_f16_narrow", "al_soft_fma", "al_round_f32", "al_div", "al_mod",
-        "al_wrap", "al_len", "al_sub", "al_bytes", "al_int", "al_idx", "al_str",
-        "sym", "raise_err"
+        "al_list_head_or", "al_f64_fma", "al_f32_fma", "al_f64_floor",
+        "al_f64_ceil", "al_f64_trunc", "al_f16_widen", "al_f16_narrow",
+        "al_soft_fma", "al_round_f32", "al_div", "al_mod", "al_wrap", "al_len",
+        "al_sub", "al_bytes", "al_int", "al_idx", "al_str", "sym", "raise_err"
     )
 }
 
@@ -1057,7 +1057,7 @@ fun xarRenderInfixRaw(hn: Any?, args: Any?, env: Any?, stbl: Any?, lang: Any?): 
 
 // Lower a value-position `(cond ...)` into nested host ternary/if-expressions with Alien truthiness.
 fun xarRenderCondExprLoop(clauses: Any?, env: Any?, stbl: Any?, lang: Any?): Any? {
-    if (!pairp(clauses)) {
+    if (clauses == null) {
         return xarLitNil(lang)
     } else {
         val cl = clauses.first
@@ -1265,7 +1265,7 @@ fun xarPyCaseKeyChecks(kvar: Any?, keys: Any?, env: Any?, acc: Any?): Any? {
 // Lower expression-position `(case ...)` in Python to nested ternary expressions respecting
 // `else`/`t` defaults.
 fun xarPyCaseExprLoop(kvar: Any?, clauses: Any?, env: Any?, stbl: Any?): Any? {
-    if (!pairp(clauses)) {
+    if (clauses == null) {
         return "None"
     } else {
         val cl = clauses.first
@@ -2674,7 +2674,7 @@ private fun xarPjtrMPatPairIn(scrut: Any?, c0: Any?, c1: Any?, lang: Any?): Any?
 
 // Combine sub-pattern tests of an `(or ...)` pattern into a host disjunction.
 private fun xarPjtrMPatOrIn(pats: Any?, scrut: Any?, env: Any?, stbl: Any?, lang: Any?, acc: Any?): Any? {
-    if (!pairp(pats)) {
+    if (pats == null) {
         if (acc == null) {
             if (lang == "py") {
                 return "False"
@@ -2698,7 +2698,7 @@ private fun xarPjtrMPatOrIn(pats: Any?, scrut: Any?, env: Any?, stbl: Any?, lang
 
 // Compile a `(list ...)` pattern into nested pair checks terminated by nil check.
 private fun xarPjtrMPatListIn(pats: Any?, scrut: Any?, env: Any?, stbl: Any?, lang: Any?): Any? {
-    if (!pairp(pats)) {
+    if (pats == null) {
         return xarLangCase(
             lang,
             "(" + scrut + " is None)",
@@ -2717,7 +2717,7 @@ private fun xarPjtrMPatListIn(pats: Any?, scrut: Any?, env: Any?, stbl: Any?, la
 
 // Compile a `(vec ...)` pattern into a host vector/array type + length + per-index conjunction.
 private fun xarPjtrMPatVecIn(pats: Any?, idx: Any?, n: Any?, scrut: Any?, env: Any?, stbl: Any?, lang: Any?, acc: Any?): Any? {
-    if (!pairp(pats)) {
+    if (pats == null) {
         val hdr = xarLangCase(
             lang,
             "isinstance(" + scrut + ", list) and len(" + scrut + ") == " + n.toString(),
@@ -2744,7 +2744,7 @@ private fun xarPjtrMPatVecIn(pats: Any?, idx: Any?, n: Any?, scrut: Any?, env: A
 
 // Build field-access sub-conditions for every non-trivial field pattern of a struct or ADT match.
 private fun xarPjtrMPatStructFieldsIn(fields: Any?, args: Any?, scrut: Any?, env: Any?, stbl: Any?, lang: Any?, acc: Any?): Any? {
-    if (!pairp(fields) || !pairp(args)) {
+    if (fields == null || args == null) {
         return reverse(acc)
     } else {
         val f = xarSanitizeIdent(fields.first.toString(), lang, xarStblKw(stbl, lang))
@@ -2890,7 +2890,7 @@ fun xarPatCollectBindsIn(pat: Any?, access: Any?, env: Any?, stbl: Any?, lang: A
 // Recursively collect variable bindings from each element of a `(list ...)` pattern via `head`/`tail`
 // chains.
 fun xarPatCollectListBindsIn(pats: Any?, access: Any?, env: Any?, stbl: Any?, lang: Any?, acc: Any?): Any? {
-    if (!pairp(pats)) {
+    if (pats == null) {
         return acc
     } else {
         return xarPatCollectListBindsIn(
@@ -2906,7 +2906,7 @@ fun xarPatCollectListBindsIn(pats: Any?, access: Any?, env: Any?, stbl: Any?, la
 
 // Recursively collect variable bindings from each indexed slot of a `(vec ...)` pattern.
 fun xarPatCollectVecBindsIn(pats: Any?, idx: Any?, access: Any?, env: Any?, stbl: Any?, lang: Any?, acc: Any?): Any? {
-    if (!pairp(pats)) {
+    if (pats == null) {
         return acc
     } else {
         return xarPatCollectVecBindsIn(
@@ -2923,7 +2923,7 @@ fun xarPatCollectVecBindsIn(pats: Any?, idx: Any?, access: Any?, env: Any?, stbl
 
 // Recursively collect variable bindings from each named field of a struct/variant pattern.
 fun xarPatCollectStructBindsIn(fields: Any?, args: Any?, access: Any?, env: Any?, stbl: Any?, lang: Any?, acc: Any?): Any? {
-    if (!pairp(fields) || !pairp(args)) {
+    if (fields == null || args == null) {
         return acc
     } else {
         val f = xarSanitizeIdent(fields.first.toString(), lang, xarStblKw(stbl, lang))
@@ -2970,7 +2970,7 @@ fun xarPatBindVarsIn(pat: Any?, env: Any?, stbl: Any?, acc: Any?): Any? {
 }
 
 fun xarPatsBindVarsIn(ps: Any?, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (!pairp(ps)) {
+    if (ps == null) {
         return acc
     } else {
         return xarPatsBindVarsIn(ps.second, env, stbl, xarPatBindVarsIn(ps.first, env, stbl, acc))
@@ -2997,8 +2997,8 @@ fun xarMapSameKeysP(a: Any?, b: Any?): Any? {
 
 fun xarOrSameVarsLoop(ps: Any?, v0: Any?, env: Any?, stbl: Any?): Any? {
     when {
-        !pairp(ps) -> {
-            return ps == null
+        ps == null -> {
+            return true
         }
         !((xarMapSameKeysP(v0, xarPatBindVarsIn(ps.first, env, stbl, emptyMap()))) != null) -> {
             return null
@@ -3010,7 +3010,7 @@ fun xarOrSameVarsLoop(ps: Any?, v0: Any?, env: Any?, stbl: Any?): Any? {
 }
 
 fun xarOrSameVarsInP(ps: Any?, env: Any?, stbl: Any?): Any? {
-    if (!pairp(ps)) {
+    if (ps == null) {
         return null
     } else {
         val v0 = xarPatBindVarsIn(ps.first, env, stbl, emptyMap())
@@ -3047,7 +3047,7 @@ fun xarPatHasOrBindsInP(pat: Any?, env: Any?, stbl: Any?): Any? {
 
 fun xarPatsHasOrBindsInP(ps: Any?, env: Any?, stbl: Any?): Any? {
     when {
-        !pairp(ps) -> {
+        ps == null -> {
             return null
         }
         (xarPatHasOrBindsInP(ps.first, env, stbl)) != null -> {
@@ -3080,7 +3080,7 @@ fun xarPatCartPrepend(heads: Any?, tails: Any?, acc: Any?): Any? {
 }
 
 fun xarPatExpandArgs(args: Any?, env: Any?, stbl: Any?): Any? {
-    if (!pairp(args)) {
+    if (args == null) {
         return listOf(null)
     } else {
         val hAlts = xarPatExpandOrsIn(args.first, env, stbl)
@@ -3098,7 +3098,7 @@ fun xarPatWrapHead(hd: Any?, combos: Any?, acc: Any?): Any? {
 }
 
 fun xarPatExpandOrList(ps: Any?, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (!pairp(ps)) {
+    if (ps == null) {
         return acc
     } else {
         return xarPatExpandOrList(
@@ -3170,7 +3170,7 @@ fun xarSplitMatchClause(cl: Any?): Any? {
 // Separate a `recv-match` clause list into pattern clauses plus an optional `(:after timeout ...)`
 // fallback.
 fun xarSplitRecvClauses(clauses: Any?, accP: Any?): Any? {
-    if (!pairp(clauses)) {
+    if (clauses == null) {
         return listOf(reverse(accP), null, null, null)
     } else {
         val cl = clauses.first
@@ -3215,7 +3215,7 @@ fun xarPatIsAdtInP(pat: Any?, env: Any?, stbl: Any?): Any? {
 
 fun xarPatsAnyAdtInP(ps: Any?, env: Any?, stbl: Any?): Any? {
     when {
-        !pairp(ps) -> {
+        ps == null -> {
             return null
         }
         (xarPatIsAdtInP(ps.first, env, stbl)) != null -> {
@@ -3230,7 +3230,7 @@ fun xarPatsAnyAdtInP(ps: Any?, env: Any?, stbl: Any?): Any? {
 // Detect whether any clause in a `match` discriminates on an ADT variant (so bare `t` acts as a
 // wildcard fallback rather than boolean true).
 fun xarMatchAdtInP(clauses: Any?, env: Any?, stbl: Any?): Any? {
-    if (!pairp(clauses) || stbl == null) {
+    if (clauses == null || stbl == null) {
         return null
     } else {
         val cl = clauses.first
@@ -3287,7 +3287,7 @@ fun xarPyMatchExprOrAlts(mv: Any?, alts: Any?, guard: Any?, body: Any?, rem: Any
 // Lower expression-position `(match ...)` in Python into nested ternary expressions with optional
 // `:when` guards and pattern bindings.
 fun xarPyMatchExprLoop(mv: Any?, clauses: Any?, env: Any?, stbl: Any?, isAdt: Any?): Any? {
-    if (!pairp(clauses)) {
+    if (clauses == null) {
         return "None"
     } else {
         val cl = clauses.first
@@ -3531,9 +3531,6 @@ fun xarPyPatsCanMatchInP(ps: Any?, env: Any?, stbl: Any?, isLast: Any?): Any? {
         ps == null -> {
             return true
         }
-        !pairp(ps) -> {
-            return null
-        }
         (xarPyPatCanMatchInP(ps.first, env, stbl, isLast)) != null -> {
             return xarPyPatsCanMatchInP(ps.second, env, stbl, isLast)
         }
@@ -3550,9 +3547,6 @@ fun xarPyPatsCanMatchOrInP(ps: Any?, env: Any?, stbl: Any?, isLast: Any?): Any? 
         ps == null -> {
             return true
         }
-        !pairp(ps) -> {
-            return null
-        }
         ps.second == null -> {
             return xarPyPatCanMatchInP(ps.first, env, stbl, isLast)
         }
@@ -3568,12 +3562,12 @@ fun xarPyPatsCanMatchOrInP(ps: Any?, env: Any?, stbl: Any?, isLast: Any?): Any? 
 // Reject quoted symbols inside Python `or` patterns since they require guard temporaries unsupported
 // across `|` alternatives.
 fun xarPyPatsNoQuoteP(ps: Any?): Any? {
-    if (!pairp(ps)) {
-        return ps == null
+    if (ps == null) {
+        return true
     } else {
         val p = ps.first
         when {
-            (pairp(p) && symbolp(p.first) && p.first == "quote" && pairp(p.second) && symbolp(cadr(p))) -> {
+            (pairp(p) && symbolp(p.first) && p.first == "quote" && symbolp(cadr(p))) -> {
                 return null
             }
             pairp(p) -> {
@@ -3589,31 +3583,25 @@ fun xarPyPatsNoQuoteP(ps: Any?): Any? {
 // Check every clause of a `(match ...)` for Python native `match`/`case` eligibility, rejecting
 // non-final unguarded wildcards (including ADT `t` catch-alls).
 fun xarPyMatchAllOkLoop(clauses: Any?, env: Any?, stbl: Any?, isAdt: Any?): Any? {
-    when {
-        clauses == null -> {
-            return true
-        }
-        !pairp(clauses) -> {
+    if (clauses == null) {
+        return true
+    } else {
+        val cl = clauses.first
+        val rem = clauses.second
+        if (!pairp(cl)) {
             return null
-        }
-        else -> {
-            val cl = clauses.first
-            val rem = clauses.second
-            if (!pairp(cl)) {
-                return null
-            } else {
-                val (pat, hasG, _g, _b) = xarSplitMatchClause(cl)
-                val allowWild = (rem == null || hasG != null)
-                when {
-                    (isAdt != null && pat == true && !(allowWild != null)) -> {
-                        return null
-                    }
-                    (xarPyPatCanMatchInP(pat, env, stbl, allowWild)) != null -> {
-                        return xarPyMatchAllOkLoop(rem, env, stbl, isAdt)
-                    }
-                    else -> {
-                        return null
-                    }
+        } else {
+            val (pat, hasG, _g, _b) = xarSplitMatchClause(cl)
+            val allowWild = (rem == null || hasG != null)
+            when {
+                (isAdt != null && pat == true && !(allowWild != null)) -> {
+                    return null
+                }
+                (xarPyPatCanMatchInP(pat, env, stbl, allowWild)) != null -> {
+                    return xarPyMatchAllOkLoop(rem, env, stbl, isAdt)
+                }
+                else -> {
+                    return null
                 }
             }
         }
@@ -3802,7 +3790,7 @@ fun xarPyCompilePatIn(pat: Any?, env: Any?, stbl: Any?, guards: Any?, stars: Any
 // Compile a list of sub-patterns for Python native `match`, threading guard expressions, lexical env,
 // and temp IDs.
 fun xarPyCompilePatListIn(pats: Any?, env: Any?, stbl: Any?, guards: Any?, stars: Any?, gid: Any?, shared: Any?, acc: Any?): Any? {
-    if (!pairp(pats)) {
+    if (pats == null) {
         return listOf(reverse(acc), guards, stars, env, gid)
     } else {
         val (ps, g2, s2, env2, gid2) = xarPyCompilePatIn(pats.first, env, stbl, guards, stars, gid, shared)
@@ -3817,7 +3805,7 @@ fun xarPyCompilePat(pat: Any?, env: Any?, stbl: Any?, guards: Any?, gid: Any?): 
 // Emit Python 3.10+ `case <pat> [if <guards>]:` blocks for every clause of a native `match`
 // statement.
 fun xarRenderPyMatchClauses(clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: Any?, isAdt: Any?, acc: Any?): Any? {
-    if (!pairp(clauses)) {
+    if (clauses == null) {
         return bytesConcat(reverse(acc))
     } else {
         val cl = clauses.first
@@ -4039,7 +4027,7 @@ fun xarFmtIfHdr(pad: String, kw: String, cstr: String, lang: String): String {
 // Emit sequential return-mode `if` blocks for JS/TS `match` clauses so `:when` guards use bound
 // local `const` declarations instead of giant inline arrow-function IIFEs.
 fun xarRenderJsRetMatchClauses(scrut: Any?, clauses: Any?, lvl: Any?, env: Any?, stbl: Any?, lang: Any?, isAdt: Any?, acc: Any?): Any? {
-    if (!pairp(clauses)) {
+    if (clauses == null) {
         return bytesConcat(reverse(Pair(xarLangIndent(lang, lvl) + "return null;\n", acc)))
     } else {
         val cl = clauses.first
@@ -4127,7 +4115,7 @@ fun xarRenderIfMatchClauses(scrut: Any?, clauses: Any?, mode: Any?, lvl: Any?, e
         (first != null && acc == null && (xarStrEq2(lang, "js", "ts")) != null && mode == "ret") -> {
             return xarRenderJsRetMatchClauses(scrut, clauses, lvl, env, stbl, lang, isAdt, null)
         }
-        !pairp(clauses) -> {
+        clauses == null -> {
             if (!(mode == "void")) {
                 val pad = xarLangIndent(lang, lvl)
                 val retNil = run {
@@ -4355,9 +4343,6 @@ fun xarRustPatsOkInP(ps: Any?, env: Any?, stbl: Any?, isLast: Any?): Any? {
         ps == null -> {
             return true
         }
-        !pairp(ps) -> {
-            return null
-        }
         (xarRustPatOkInP(ps.first, env, stbl, isLast)) != null -> {
             return xarRustPatsOkInP(ps.second, env, stbl, isLast)
         }
@@ -4370,25 +4355,19 @@ fun xarRustPatsOkInP(ps: Any?, env: Any?, stbl: Any?, isLast: Any?): Any? {
 // Determine whether all clauses of a `match` can use native Rust `match` syntax rather than an
 // `if`/`else if` fallback.
 fun xarRustMatchAllOkInP(clauses: Any?, env: Any?, stbl: Any?): Any? {
-    when {
-        clauses == null -> {
-            return true
-        }
-        !pairp(clauses) -> {
+    if (clauses == null) {
+        return true
+    } else {
+        val cl = clauses.first
+        val rem = clauses.second
+        if (!pairp(cl)) {
             return null
-        }
-        else -> {
-            val cl = clauses.first
-            val rem = clauses.second
-            if (!pairp(cl)) {
-                return null
+        } else {
+            val (pat, hasG, _g, _b) = xarSplitMatchClause(cl)
+            if ((xarRustPatOkInP(pat, env, stbl, (rem == null || hasG != null))) != null) {
+                return xarRustMatchAllOkInP(rem, env, stbl)
             } else {
-                val (pat, hasG, _g, _b) = xarSplitMatchClause(cl)
-                if ((xarRustPatOkInP(pat, env, stbl, (rem == null || hasG != null))) != null) {
-                    return xarRustMatchAllOkInP(rem, env, stbl)
-                } else {
-                    return null
-                }
+                return null
             }
         }
     }
@@ -4486,7 +4465,7 @@ fun xarRustCompilePatIn(pat: Any?, env: Any?, stbl: Any?, shared: Any?): Any? {
 // Compile the `field: subpattern` items of a Rust braced struct pattern, threading lexical variable
 // allocations across sub-patterns.
 fun xarRustStructPatItems(fields: Any?, args: Any?, env: Any?, stbl: Any?, shared: Any?, kw: Any?, acc: Any?): Any? {
-    if (!pairp(fields) || !pairp(args)) {
+    if (fields == null || args == null) {
         return Pair(reverse(acc), env)
     } else {
         val (ps, env2) = xarRustCompilePatIn(args.first, env, stbl, shared)
@@ -4511,7 +4490,7 @@ fun xarRustCompileStructPat(sname: Any?, fields: Any?, args: Any?, env: Any?, st
 
 // Compile a list of sub-patterns for Rust `match`, threading lexical variable allocations.
 fun xarRustCompilePatListIn(pats: Any?, env: Any?, stbl: Any?, shared: Any?, acc: Any?): Any? {
-    if (!pairp(pats)) {
+    if (pats == null) {
         return Pair(reverse(acc), env)
     } else {
         val (ps, env2) = xarRustCompilePatIn(pats.first, env, stbl, shared)
@@ -4526,7 +4505,7 @@ fun xarRustCompilePat(pat: Any?, env: Any?, stbl: Any?): Any? {
 // Emit Rust `match` arms with optional `if` guards and an exhaustive `_ => ...` fallback when the
 // last arm is guarded.
 fun xarRenderRustMatchClauses(clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: Any?, isAdt: Any?, lastGuarded: Any?, acc: Any?): Any? {
-    if (!pairp(clauses)) {
+    if (clauses == null) {
         val acc2 = if (lastGuarded != null) Pair(xarIndent(lvl) + "_ => " + (if (mode == "void") "{}\n" else "None\n"), acc) else acc
         return bytesConcat(reverse(acc2))
     } else {

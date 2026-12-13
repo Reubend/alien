@@ -4123,18 +4123,18 @@ func xaBeX64PpTryR2Ex2(_ ins: Any?, _ r1: Any?, _ ltM: Any?, _ refM: Any?, _ st3
         return ([[5, xaBeX64InvertCc(nth(1, ins)), nth(1, r1s.0)]], r1s.1)
     } else if (op == 94 &&
         pairp(r1) &&
-        r1.0.0 == 90 &&
+        (r1.0.0 == 90 || r1.0.0 == 262) &&
         nth(1, r1.0) == nth(1, ins) &&
         nth(2, r1.0) == nth(1, ins)) {
-        return ([[90, nth(1, ins), nth(2, ins)]], r1.1)
+        return ([(r1.0.0 == 262 ? [262, nth(1, ins), nth(2, ins), nth(3, r1.0)] : [90, nth(1, ins), nth(2, ins)])], r1.1)
     } else if (op == 152 &&
         !(nth(1, ins) == nth(2, ins)) &&
         pairp(r1) &&
-        r1.0.0 == 90 &&
+        (r1.0.0 == 90 || r1.0.0 == 262) &&
         nth(1, r1.0) == nth(1, ins) &&
         nth(2, r1.0) == nth(1, ins) &&
         (xaBeX64PpXmmHiDeadM(1 << nth(1, ins), r1.1, 32)) != nil) {
-        return ([[90, nth(1, ins), nth(2, ins)]], r1.1)
+        return ([(r1.0.0 == 262 ? [262, nth(1, ins), nth(2, ins), nth(3, r1.0)] : [90, nth(1, ins), nth(2, ins)])], r1.1)
     } else if ((op == 97 || op == 95) &&
         !(nth(1, ins) == 15) &&
         !(nth(2, ins) == 5 && numberp(nth(3, ins)) && nth(3, ins) >= 16) &&
@@ -4573,7 +4573,8 @@ private func xaBeX64PpDropDupX15(_ s: Int64, _ xs: Any?, _ fuel: Int64, _ mid: A
                 op == 152 ||
                 op == 194 ||
                 op == 208 ||
-                op == 209) &&
+                op == 209 ||
+                op == 262) &&
             !(nth(1, ins) == 15) &&
             !(nth(1, ins) == s)) {
             return xaBeX64PpDropDupX15(s, xs.1, fuel - 1, (ins, mid))
@@ -4604,7 +4605,7 @@ private func xaBeX64PpXmmHiDeadM(_ mk: Int64, _ xs: Any?, _ fuel: Int64) -> Any?
             let sb = 1 << s
             let mk1 = (!((mk & sb) == 0) ? mk | db : mk & (65535 ^ db))
             return xaBeX64PpXmmHiDeadM(mk1, xs.1, fuel - 1)
-        } else if (op == 86 || op == 87 || op == 88 || op == 89 || op == 90 || op == 94 || op == 96) {
+        } else if (op == 86 || op == 87 || op == 88 || op == 89 || op == 90 || op == 94 || op == 96 || op == 262) {
             return xaBeX64PpXmmHiDeadM(mk, xs.1, fuel - 1)
         } else if op == 101 {
             let db = 1 << nth(1, ins)

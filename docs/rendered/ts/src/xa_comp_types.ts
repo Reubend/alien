@@ -1951,7 +1951,8 @@ export function xaTypBuiltinArgType(hn: unknown, argc: unknown, idx: unknown): u
               "fxmulhi"
             ))))) {
           return 1n;
-        } else if (((al_equal(argc, 1n) && al_truthy(xaStrIn(hn, "f64sqrt", "f64->int", "f64->str", "f64->bits"))) ||
+        } else if (((al_equal(argc, 1n) &&
+            al_truthy(xaStrIn(hn, "f64sqrt", "f64-floor", "f64-ceil", "f64-trunc", "f64->int", "f64->str", "f64->bits"))) ||
           (al_equal(argc, 2n) &&
             al_truthy(xaStrIn(hn, "f64+", "f64-", "f64*", "f64/", "f64<", "f64>", "f64="))))) {
           return "f64";

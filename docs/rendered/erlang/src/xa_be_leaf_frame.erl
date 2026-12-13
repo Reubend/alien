@@ -806,7 +806,7 @@ xa_be_x64_leaf_mir_regs(Ins, Lm, Rmask, Win64P, Mo) ->
                                                                         true -> xa_be_x64_leaf_rbits(Ins, [1], Rmask, 0);
                                                                         false -> -1
                                                                     end;
-                                                                    false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117])) of
+                                                                    false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117, 262])) of
                                                                         true -> case al_truthy(xa_be_x64_leaf_xmms_ok_p(Ins, [1, 2], Win64P)) of
                                                                             true -> 0;
                                                                             false -> -1
@@ -1572,7 +1572,8 @@ xa_be_leaf_promo_step(Ins, Isa, Scratch) ->
                             196,
                             197,
                             79,
-                            92
+                            92,
+                            262
                         ]
                     )) of
                         true -> keep;
@@ -1718,6 +1719,9 @@ xa_be_leaf_promo_step(Ins, Isa, Scratch) ->
                             'fmul-d',
                             'fdiv-d',
                             'fsqrt-d',
+                            'frintm-d',
+                            'frintp-d',
+                            'frintz-d',
                             'fmov-dd',
                             'fcvt-ds',
                             'fcvt-sd',
@@ -2829,7 +2833,7 @@ xa_be_x64_leaf_xmm_pos(Ins) ->
                 true -> [3];
                 false -> case (Op =:= 80) of
                     true -> [2];
-                    false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117])) of
+                    false -> case al_truthy(xa_be_x64_leaf_in_p(Op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117, 262])) of
                         true -> [1, 2];
                         false -> nil
                     end

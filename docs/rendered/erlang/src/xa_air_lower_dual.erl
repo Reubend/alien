@@ -1714,6 +1714,9 @@ xa_air_l_dual_fresh_op_p(Bn) ->
             (Bn =:= "f64*") orelse
             (Bn =:= "f64/") orelse
             (Bn =:= "f64sqrt") orelse
+            (Bn =:= "f64-floor") orelse
+            (Bn =:= "f64-ceil") orelse
+            (Bn =:= "f64-trunc") orelse
             (Bn =:= "f64-vec-ref") orelse
             (Bn =:= "f32-vec-ref") orelse
             (Bn =:= "f64-vec-dot") orelse

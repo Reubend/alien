@@ -2115,6 +2115,9 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
     sexp("l.fmul", int64_t{2}, int64_t{2}, nullptr),
     sexp("l.fdiv", int64_t{2}, int64_t{2}, nullptr),
     sexp("l.fsqrt", int64_t{1}, int64_t{1}, nullptr),
+    sexp("l.ffloor", int64_t{1}, int64_t{1}, nullptr),
+    sexp("l.fceil", int64_t{1}, int64_t{1}, nullptr),
+    sexp("l.ftrunc", int64_t{1}, int64_t{1}, nullptr),
     sexp("l.fma", int64_t{3}, int64_t{3}, nullptr),
     sexp("l.fmsub", int64_t{3}, int64_t{3}, nullptr),
     sexp("l.fmin", int64_t{2}, int64_t{2}, nullptr),
@@ -2452,6 +2455,9 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
     "f64>",
     "f64p",
     "f64sqrt",
+    "f64-floor",
+    "f64-ceil",
+    "f64-trunc",
     "fd-close",
     "fd-fallocate",
     "fd-fallocate-keep-size",
@@ -3746,7 +3752,11 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
         return xav_air_opnds_in_err(args, d0, val_ty, op, int64_t{0});
       }
     );
-  } else if (al_equal(op, "l.fmin") || al_equal(op, "l.fmax")) {
+  } else if (al_equal(op, "l.fmin") ||
+    al_equal(op, "l.fmax") ||
+    al_equal(op, "l.ffloor") ||
+    al_equal(op, "l.fceil") ||
+    al_equal(op, "l.ftrunc")) {
     return al_or(
       xav_air_dst1_err(dsts, "f64", op),
       [&]() -> AlVal {
@@ -4267,24 +4277,25 @@ template <typename K = AlVal, typename A = AlVal, typename V = AlVal>
   } else if (al_equal(op, "v.pack") || al_equal(op, "v.packh")) {
     const auto t0 = xav_air_opnd_ty(xav_air_nth_opnd(rem, int64_t{0}), val_ty);
     const auto t1 = xav_air_opnd_ty(xav_air_nth_opnd(rem, int64_t{1}), val_ty);
-    if (!(al_is_str(mty) &&
-      (al_equal(mty, "vec:f64:2") || (al_equal(op, "v.pack") && al_equal(mty, "vec:f64:4"))))) {
-      return al_cat(op, " needs a leading (type (vec f64 2|4))");
-    } else if (!(al_is_pair(dsts) && al_is_null(al_tail(dsts)) && al_equal(d0, mty))) {
-      return al_cat(op, " needs one destination matching its (type T)");
-    } else if (al_equal(op, "v.packh") || al_equal(mty, "vec:f64:4")) {
-      if (al_equal(t0, "vec:f64:2") && al_equal(t1, "vec:f64:2")) {
-        return std::nullopt;
+    const auto d_ok = (al_is_pair(dsts) &&
+      al_is_null(al_tail(dsts)) &&
+      al_is_str(mty) &&
+      al_equal(d0, mty) &&
+      (al_equal(d0, "vec:f64:2") || (al_equal(op, "v.pack") && al_equal(d0, "vec:f64:4"))));
+    const auto l_ok = [&]() -> AlVal {
+      if (al_equal(op, "v.packh") || al_equal(d0, "vec:f64:4")) {
+        return (al_equal(t0, "vec:f64:2") && al_equal(t1, "vec:f64:2"));
       } else {
-        return al_cat(op, " requires two (vec f64 2) operands");
+        return ((al_equal(t0, "f64") && al_equal(t1, "f64")) ||
+          (al_equal(t0, "vec:f64:2") && al_equal(t1, "vec:f64:2")));
       }
+    }();
+    if (!al_truthy(d_ok)) {
+      return al_cat(op, " must produce (vec f64 2|4) matching leading (type T)");
+    } else if (!al_truthy(l_ok)) {
+      return al_cat(op, " operand type mismatch");
     } else {
-      if ((al_equal(t0, "f64") && al_equal(t1, "f64")) ||
-        (al_equal(t0, "vec:f64:2") && al_equal(t1, "vec:f64:2"))) {
-        return std::nullopt;
-      } else {
-        return "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands";
-      }
+      return std::nullopt;
     }
   } else if (al_equal(op, "v.widen")) {
     return al_or(

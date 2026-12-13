@@ -3710,6 +3710,13 @@ function xaBeA64LowerInstOpG4(ins, st, opstr, args, dsts, dataMap, locMap, vmap,
             : xaBeA64Emit([sym("fsqrt-d"), tx, tx], s0)
         );
         return xaBeA64StoreFpr(d0Xloc, tx, fr, s1);
+      } else if ((al_equal(opstr, "l.ffloor") || al_equal(opstr, "l.fceil") || al_equal(opstr, "l.ftrunc"))) {
+        const aop = (al_equal(opstr, "l.ffloor") ? sym("frintm-d") : (al_equal(opstr, "l.fceil") ? sym("frintp-d") : sym("frintz-d")));
+        const dx = xaBeA64OpFprId(d0Xloc);
+        const tx = ((dx >= 0n) ? dx : 30n);
+        const s0 = xaBeA64LoadOpFprTyped(head(args), "f64", tx, locMap, vmap, fr, dataMap, st);
+        const s1 = xaBeA64Emit([aop, tx, tx], s0);
+        return xaBeA64StoreFpr(d0Xloc, tx, fr, s1);
       } else if (al_equal(opstr, "l.fma")) {
         return xaBeA64EmitFma(d0Xloc, d0Ty, nth(0n, args), nth(1n, args), nth(2n, args), locMap, vmap, fr, dataMap, st);
       } else if (al_equal(opstr, "l.fmsub")) {

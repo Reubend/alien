@@ -870,6 +870,9 @@ export function xaBeA64RcsKnownOpP(op: unknown): unknown {
     case sym("fmul-d"):
     case sym("fdiv-d"):
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmadd-d"):
     case sym("fmsub-d"):
     case sym("fcmp-d"):
@@ -1503,6 +1506,9 @@ export function xaBeA64RcsSubstIns(ins: unknown, remapM: unknown): unknown {
     case sym("fmul-d"):
     case sym("fdiv-d"):
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmadd-d"):
     case sym("fmsub-d"):
     case sym("fcmp-d"):
@@ -1958,6 +1964,9 @@ export function xaBeA64RcsUsesFpSpLrP(ins: unknown): unknown {
     case sym("fmul-d"):
     case sym("fdiv-d"):
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmadd-d"):
     case sym("fmsub-d"):
     case sym("fcmp-d"):
@@ -5959,7 +5968,16 @@ function xaBeA64FqSf32QuietP(op: unknown): unknown {
         al_equal(op, "l.fsub") ||
         (
           al_equal(op, "l.fmul") ||
-          (al_equal(op, "l.fdiv") || (al_equal(op, "l.fsqrt") || al_equal(op, "l.fma")))
+          (
+            al_equal(op, "l.fdiv") ||
+            (
+              al_equal(op, "l.fsqrt") ||
+              (
+                al_equal(op, "l.ffloor") ||
+                (al_equal(op, "l.fceil") || (al_equal(op, "l.ftrunc") || al_equal(op, "l.fma")))
+              )
+            )
+          )
         )
       )
     )

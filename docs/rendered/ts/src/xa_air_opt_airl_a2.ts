@@ -1134,7 +1134,16 @@ export function xaAirOptLSbposSafeOpP(op: unknown): unknown {
                                     al_equal(op, "l.fmax") ||
                                     (
                                       al_equal(op, "l.fcmp") ||
-                                      (al_equal(op, "l.fsqrt") || (al_equal(op, "l.fma") || al_equal(op, "l.fmsub")))
+                                      (
+                                        al_equal(op, "l.fsqrt") ||
+                                        (
+                                          al_equal(op, "l.ffloor") ||
+                                          (
+                                            al_equal(op, "l.fceil") ||
+                                            (al_equal(op, "l.ftrunc") || (al_equal(op, "l.fma") || al_equal(op, "l.fmsub")))
+                                          )
+                                        )
+                                      )
                                     )
                                   )
                                 )

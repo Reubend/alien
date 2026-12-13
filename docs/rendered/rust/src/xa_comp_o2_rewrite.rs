@@ -1973,7 +1973,12 @@ pub fn xa_o2_f64abi_all_f64_loop(stk: Val, kenv: Val, tenv: Val, ftypes: Val, st
                     }
                 } else if ((argc >= 2) && ((hn == "+") || (hn == "-") || (hn == "*") || (hn == "/"))) {
                     xa_o2_f64abi_all_f64_loop(xa_o2_f64abi_push_exprs(args, rem), kenv, tenv, ftypes, stypes, funs, fn_, curset)
-                } else if (((argc == 1) && ((hn == "f64") || (hn == "f64sqrt"))) ||
+                } else if (((argc == 1) &&
+                        ((hn == "f64") ||
+                            (hn == "f64sqrt") ||
+                            (hn == "f64-floor") ||
+                            (hn == "f64-ceil") ||
+                            (hn == "f64-trunc"))) ||
                     ((argc == 2) && ((hn == "f64+") || (hn == "f64-") || (hn == "f64*") || (hn == "f64/"))) ||
                     ((argc == 2) &&
                         (hn == "__xa_raw_f64_ref") &&
@@ -2262,7 +2267,8 @@ pub fn xa_o2_f64abi_push_call_args(args: Val, ptypes: Val, kenv: Val, tenv: Val,
 /// `f64sqrt`/`f64`/`f64[+-*/]`/polymorphic arith/`__xa_raw_f64_ref`/`f64-vec-ref`/`at` on `f64-vec`. Returns
 /// `(_ . nstk)` to continue, or nil to fail.
 pub fn xa_o2_f64abi_step_call_f64(hn: Val, args: Val, argc: Val, rem: Val, kenv: Val, tenv: Val, ftypes: Val, stypes: Val, funs: Val, fn_: Val, curset: Val) -> Val {
-    if ((argc == 1) && (hn == "f64sqrt")) {
+    if ((argc == 1) &&
+        ((hn == "f64sqrt") || (hn == "f64-floor") || (hn == "f64-ceil") || (hn == "f64-trunc"))) {
         cons(sym("ok"), cons(vec![head(args), sym("f64"), None, kenv, tenv], rem))
     } else if ((argc == 1) && (hn == "f64")) {
         if al_truthy(&(xa_o2_f64abi_is_f64_expr_p(head(args), kenv, tenv, ftypes, stypes, funs, fn_, curset))) {

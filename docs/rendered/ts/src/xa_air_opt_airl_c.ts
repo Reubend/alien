@@ -1773,24 +1773,33 @@ function xaAirOptLSlMemOpP(op: unknown): unknown {
                   (
                     al_equal(op, "l.fsqrt") ||
                     (
-                      al_equal(op, "l.fma") ||
+                      al_equal(op, "l.ffloor") ||
                       (
-                        al_equal(op, "l.fmsub") ||
+                        al_equal(op, "l.fceil") ||
                         (
-                          al_equal(op, "l.fmin") ||
+                          al_equal(op, "l.ftrunc") ||
                           (
-                            al_equal(op, "l.fmax") ||
+                            al_equal(op, "l.fma") ||
                             (
-                              al_equal(op, "l.fcmp") ||
+                              al_equal(op, "l.fmsub") ||
                               (
-                                al_equal(op, "l.bitcast") ||
+                                al_equal(op, "l.fmin") ||
                                 (
-                                  al_equal(op, "l.cvt.f64.i64") ||
+                                  al_equal(op, "l.fmax") ||
                                   (
-                                    al_equal(op, "l.cvt.i64.f64") ||
+                                    al_equal(op, "l.fcmp") ||
                                     (
-                                      al_equal(op, "l.add.ovf") ||
-                                      (al_equal(op, "l.sub.ovf") || (al_equal(op, "l.umulh") || al_equal(op, "l.mulh")))
+                                      al_equal(op, "l.bitcast") ||
+                                      (
+                                        al_equal(op, "l.cvt.f64.i64") ||
+                                        (
+                                          al_equal(op, "l.cvt.i64.f64") ||
+                                          (
+                                            al_equal(op, "l.add.ovf") ||
+                                            (al_equal(op, "l.sub.ovf") || (al_equal(op, "l.umulh") || al_equal(op, "l.mulh")))
+                                          )
+                                        )
+                                      )
                                     )
                                   )
                                 )

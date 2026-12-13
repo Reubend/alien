@@ -670,7 +670,33 @@ def xa_be_leaf_x64_touches_fp_sp_p(ins):
         return True
     elif al_truthy(xa_be_x64_leaf_in_p(
         op,
-        [0, 5, 6, 7, 8, 21, 51, 52, 83, 86, 87, 88, 89, 90, 91, 94, 116, 117, 152, 168, 184, 185, 191, 195]
+        [
+            0,
+            5,
+            6,
+            7,
+            8,
+            21,
+            51,
+            52,
+            83,
+            86,
+            87,
+            88,
+            89,
+            90,
+            91,
+            94,
+            116,
+            117,
+            152,
+            168,
+            184,
+            185,
+            191,
+            195,
+            262
+        ]
     )):
         return None
     elif al_truthy(xa_be_x64_leaf_in_p(
@@ -757,6 +783,9 @@ def xa_be_leaf_a64_touches_fp_sp_p(ins):
             sym("fmul-d"),
             sym("fdiv-d"),
             sym("fsqrt-d"),
+            sym("frintm-d"),
+            sym("frintp-d"),
+            sym("frintz-d"),
             sym("fmov-dd"),
             sym("fcvt-ds"),
             sym("fcvt-sd"),
@@ -1108,6 +1137,9 @@ def xa_be_a64_leaf_reads_gpr_p(ins, r):
             sym("fmul-d"),
             sym("fdiv-d"),
             sym("fsqrt-d"),
+            sym("frintm-d"),
+            sym("frintp-d"),
+            sym("frintz-d"),
             sym("fmov-dd"),
             sym("fcvt-ds"),
             sym("fcvt-sd"),
@@ -1958,7 +1990,7 @@ def xa_be_x64_leaf_writes_p(ins, r):
         return al_equal(nth(2, ins), r)
     elif al_truthy(xa_be_x64_leaf_in_p(
         op,
-        [83, 86, 87, 88, 89, 90, 94, 95, 114, 116, 117, 152, 168, 184, 185, 195, 196, 197, 79, 92]
+        [83, 86, 87, 88, 89, 90, 94, 95, 114, 116, 117, 152, 168, 184, 185, 195, 196, 197, 79, 92, 262]
     )):
         return None
     elif al_truthy(xa_be_x64_leaf_in_p(

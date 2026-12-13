@@ -2591,7 +2591,8 @@ function xcbSimdOpErr(op, ins) {
         (op === 239n) ||
         (op === 253n) ||
         (op === 254n) ||
-        (op === 255n)) ? (
+        (op === 255n) ||
+        (op === 262n)) ? (
         (al === 4n)
           ? (
             al_truthy(xavRegOkP(r2))
@@ -2832,7 +2833,8 @@ function xcbSimdFloatP(op) {
       225n,
       226n,
       184n,
-      185n
+      185n,
+      262n
     ]
   );
 }
@@ -2991,8 +2993,7 @@ function xcbRtExtraArgP(name) {
 function xcbRtCall(c, st, name, idx) {
   const where = xcbWhere(c, idx);
   const c0 = xcbRtSelfCheck(c, st, name, idx);
-  const wrsP = al_equal(name, "rt_x64_wr_slow");
-  const baseArgs = (al_truthy(wrsP) ? [xcbReg(st, 10n)] : xcbArgAvs(st));
+  const baseArgs = xcbArgAvs(st);
   const site = ((c.get("fn") ?? null) + "@" + al_str(idx));
   const [c1, args] = (
   al_truthy(xcbRtExtraArgP(name))
@@ -3011,10 +3012,10 @@ function xcbRtCall(c, st, name, idx) {
     const [gset0, gclr, xset, xclr] = xavCallClobberMasks(name, (c.get("rt") ?? null), new Map());
     const kind = xctRtKind(name);
     const gset = ((al_equal(kind, "unbox") || al_equal(kind, "box")) ? (gset0 | 4038n) : gset0);
-    const st2 = xcbClobber(xcbClobber((al_truthy(wrsP) ? st : xcbDropTcWords(st)), gset, 0n, 0n), xset, 16n, 0n);
+    const st2 = xcbClobber(xcbClobber(xcbDropTcWords(st), gset, 0n, 0n), xset, 16n, 0n);
     const [c3, st3] = xcbRtUnkWrite(c2, st2, name, args, where);
     const [c4, st4, r4] = xcbRtConsume(c3, st3, name, args, r, site, where);
-    return [c4, xcbDropSv(xcbKillBelowSp(xcbSetFlags(xcbSet(st4, (al_truthy(wrsP) ? 10n : 0n), r4), true, null), xcbSp(st4)))];
+    return [c4, xcbDropSv(xcbKillBelowSp(xcbSetFlags(xcbSet(st4, 0n, r4), true, null), xcbSp(st4)))];
   }
 }
 

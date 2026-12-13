@@ -4185,6 +4185,9 @@ fn xa_air_r2m_fwd_insts(insts: Vec<Val>, i: i64, n: i64, vt: Val, ents: Val, sub
             (op == "l.fmul") ||
             (op == "l.fdiv") ||
             (op == "l.fsqrt") ||
+            (op == "l.ffloor") ||
+            (op == "l.fceil") ||
+            (op == "l.ftrunc") ||
             (op == "v.add") ||
             (op == "v.sub") ||
             (op == "v.mul") ||
@@ -4271,6 +4274,9 @@ fn xa_air_r2m_dse_insts(insts: Vec<Val>, i: i64, live_st: Val, acc: Val, chg: Va
             (op == "l.fmul") ||
             (op == "l.fdiv") ||
             (op == "l.fsqrt") ||
+            (op == "l.ffloor") ||
+            (op == "l.fceil") ||
+            (op == "l.ftrunc") ||
             (op == "v.add") ||
             (op == "v.sub") ||
             (op == "v.mul") ||

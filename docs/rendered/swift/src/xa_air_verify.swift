@@ -2030,6 +2030,9 @@ func xaAirVTypingCmpOpP(_ opstr: Any?) -> Bool {
         opstr == "l.fmul" ||
         opstr == "l.fdiv" ||
         opstr == "l.fsqrt" ||
+        opstr == "l.ffloor" ||
+        opstr == "l.fceil" ||
+        opstr == "l.ftrunc" ||
         opstr == "l.fma" ||
         opstr == "l.fmsub" ||
         opstr == "l.fmin" ||
@@ -2089,7 +2092,11 @@ func xaAirVCheckInstTypingCmp(_ inst: Any?, _ valtbl: Any?, _ blocks: Any?, _ da
         opstr == "l.fmsub") {
         let e1 = ((ndsts == 1 && xaAirVFloatTypeP(d0ty) != nil) ? errs : xaAirVPushErr(errs, fnName, blkName, src, opstr + " must produce 1 float dst"))
         return xaAirVCheckAllArgsType(args, d0ty, valtbl, fnName, blkName, src, opstr, e1)
-    } else if (opstr == "l.fmin" || opstr == "l.fmax") {
+    } else if (opstr == "l.fmin" ||
+        opstr == "l.fmax" ||
+        opstr == "l.ffloor" ||
+        opstr == "l.fceil" ||
+        opstr == "l.ftrunc") {
         let e1 = ((ndsts == 1 && (xaAirVTypeIsP(d0ty, "f64")) != nil) ? errs : xaAirVPushErr(errs, fnName, blkName, src, opstr + " must produce 1 f64 dst"))
         return xaAirVCheckAllArgsType(args, "f64", valtbl, fnName, blkName, src, opstr, e1)
     } else if opstr == "l.cvt.i64.f64" {

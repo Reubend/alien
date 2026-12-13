@@ -21,6 +21,9 @@ fn al_div(a: i64, b: i64) -> i64 { let q = a / b; if a % b != 0 && ((a < 0) != (
 fn al_mod(a: i64, b: i64) -> i64 { let m = a % b; if m != 0 && ((m < 0) != (b < 0)) { m + b } else { m } } // floored
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 fn al_f64_fma(a: f64, b: f64, c: f64) -> f64 { f64::mul_add(a, b, c) }
+fn al_f64_floor(x: f64) -> f64 { f64::floor(x) }
+fn al_f64_ceil(x: f64) -> f64 { f64::ceil(x) }
+fn al_f64_trunc(x: f64) -> f64 { f64::trunc(x) }
 fn al_f32_fma(a: f64, b: f64, c: f64) -> f64 {
     f32::mul_add(a as f32, b as f32, c as f32) as f64
 }
@@ -1221,6 +1224,9 @@ fn xar_cpp_fpx_prelude(used: HashMap<Val, Val>) -> String {
     xar_cge_m_prelude(
         used,
         "al_f64_fma"("inline double al_f64_fma(double a, double b, double c) { return std::fma(a, b, c); }\n"),
+        "al_f64_floor"("inline double al_f64_floor(double x) { return std::floor(x); }\n"),
+        "al_f64_ceil"("inline double al_f64_ceil(double x) { return std::ceil(x); }\n"),
+        "al_f64_trunc"("inline double al_f64_trunc(double x) { return std::trunc(x); }\n"),
         "al_f32_fma"(
             "inline double al_f32_fma(double a, double b, double c) {\n",
             "  return std::fma(static_cast<float>(a), static_cast<float>(b), static_cast<float>(c));\n}\n"
@@ -1558,7 +1564,10 @@ pub fn xar_cpp_render_includes(prelude: Val, body: Val) -> Val {
                     xar_str_contains_p(prelude, "std::floor"),
                     || al_or(
                         xar_str_contains_p(prelude, "std::ceil"),
-                        || al_or(xar_str_contains_p(prelude, "std::round"), || xar_str_contains_p(prelude, "std::fabs"))
+                        || al_or(
+                            xar_str_contains_p(prelude, "std::trunc"),
+                            || al_or(xar_str_contains_p(prelude, "std::round"), || xar_str_contains_p(prelude, "std::fabs"))
+                        )
                     )
                 )
             )

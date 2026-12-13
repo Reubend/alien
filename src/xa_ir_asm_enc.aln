@@ -125,7 +125,7 @@
     (171 (fx+ 4 (xa-mem-tail-len (nth 2 ins) (nth 3 ins))))
     ((155 156 239)
       (if (or (fx>= (nth 1 ins) 8) (fx>= (nth 2 ins) 8)) 6 5))
-    (157
+    ((157 262)
       (if (or (fx>= (nth 1 ins) 8) (fx>= (nth 2 ins) 8)) 7 6))
     (163 (if (or (fx>= (nth 1 ins) 8) (fx>= (nth 2 ins) 8)) 3 2))
     (238 (if (fx>= (nth 1 ins) 8) 3 2))
@@ -386,6 +386,7 @@
     (155 (xa-enc-xxi-raw 102 112 (nth 1 ins) (nth 2 ins) (nth 3 ins) acc))
     (156 (xa-enc-pfx-0f38-xx-raw 102 0 (nth 1 ins) (nth 2 ins) acc))
     (157 (xa-enc-pfx-0f3a-xxi-raw 102 15 (nth 1 ins) (nth 2 ins) (nth 3 ins) acc))
+    (262 (xa-enc-pfx-0f3a-xxi-raw 102 11 (nth 1 ins) (nth 2 ins) (nth 3 ins) acc))
     (239 (xa-enc-0f3a-xxi-raw 204 (nth 1 ins) (nth 2 ins) (nth 3 ins) acc))
     (243 (cons (xa-pk2 243 170) acc))
     (244 (cons (xa-pk3 243 72 171) acc))

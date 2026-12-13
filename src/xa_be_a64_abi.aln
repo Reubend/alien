@@ -171,6 +171,7 @@
        ((or (equal rt-name "rt_b_cli_args") (equal rt-name "rt_b_make_map") (equal rt-name "rt_b_sys_argv")
             (equal rt-name "rt_err_u8_rng")) 0)
        ((or (equal rt-name "rt_arena_exit") (equal rt-name "rt_b_f32_vecp") (equal rt-name "rt_b_f64_sqrt")
+            (equal rt-name "rt_b_f64_floor") (equal rt-name "rt_b_f64_ceil") (equal rt-name "rt_b_f64_trunc")
             (equal rt-name "rt_b_f64_vecp") (equal rt-name "rt_b_i32_vecp") (equal rt-name "rt_b_i64_vecp")
             (equal rt-name "rt_b_map_keys") (equal rt-name "rt_b_sys_stat") (equal rt-name "rt_i64_to_val")
             (equal rt-name "rt_sb_longjmp") (equal rt-name "rt_u64_to_val") (equal rt-name "rt_val_to_i64"))

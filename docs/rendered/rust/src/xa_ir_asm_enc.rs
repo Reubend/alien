@@ -375,7 +375,7 @@ pub fn xa_inst_size(ins: Val, pos: Val) -> Val {
                 5
             }
         }
-        157 => {
+        157 | 262 => {
             if ((nth(1, ins) >= 8) || (nth(2, ins) >= 8)) {
                 7
             } else {
@@ -1211,6 +1211,9 @@ fn xa_enc_inst_raw_high(ins: Val, vaddr: Val, lbls: Val, acc: Val) -> Val {
         }
         157 => {
             xa_enc_pfx_0f3a_xxi_raw(102, 15, nth(1, ins), nth(2, ins), nth(3, ins), acc)
+        }
+        262 => {
+            xa_enc_pfx_0f3a_xxi_raw(102, 11, nth(1, ins), nth(2, ins), nth(3, ins), acc)
         }
         239 => {
             xa_enc_0f3a_xxi_raw(204, nth(1, ins), nth(2, ins), nth(3, ins), acc)

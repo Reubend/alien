@@ -286,7 +286,7 @@ private fun <V> xavAmirForbidLripP(lbl: Any?, localLbls: Map<String, V>): Boolea
         !stringp(lbl) -> {
             return null
         }
-        (lbl == "rt_tail_guard" || lbl == "rt_tail_guard_chk" || lbl == "rt_x64_wr_slow") -> {
+        (lbl == "rt_tail_guard" || lbl == "rt_tail_guard_chk") -> {
             return true
         }
         xavAmirRtTrampCodeLblP(lbl) -> {
@@ -731,8 +731,8 @@ fun <V> xavAmirCheckInstBounds(ins: Any?, fnName: String, idx: Long, localLbls: 
     } else {
         val op = ins.first
         val alen = xavListLen(ins)
-        if (!numberp(op) || op < 0L || op > 261L || op == 146L || op == 147L || op == 149L || op == 182L) {
-            return fnName + "@" + idx.toString() + ": MIR opcode out of range 0..261: " + op.toString()
+        if (!numberp(op) || op < 0L || op > 262L || op == 146L || op == 147L || op == 149L || op == 182L) {
+            return fnName + "@" + idx.toString() + ": MIR opcode out of range 0..262: " + op.toString()
         } else {
             when (op) {
                 0L, 5L, 6L, 7L, 8L, 9L, 15L, 16L, 17L, 47L, 180L -> {
@@ -960,7 +960,7 @@ fun <V> xavAmirCheckInstBounds(ins: Any?, fnName: String, idx: Long, localLbls: 
                         return fnName + "@" + idx.toString() + ": invalid SSE/SHA-NI reg-reg operand in op " + op.toString()
                     }
                 }
-                155L, 157L, 239L, 253L, 254L, 255L -> {
+                155L, 157L, 239L, 253L, 254L, 255L, 262L -> {
                     if (alen == 4L &&
                         xavRegOkP(xavI1(ins)) != null &&
                         xavRegOkP(xavI2(ins)) != null &&
@@ -1373,7 +1373,7 @@ private fun xavFpxKeepFlagsP(op: Long): Boolean {
 // True when MIR opcode `op` writes no stack memory (safe to preserve `[rbp+disp]` spill-slot facts).
 private fun xavFpxKeepSmP(op: Long): Boolean {
     when (op) {
-        0L, 1L, 2L, 4L, 5L, 6L, 7L, 10L, 11L, 12L, 13L, 14L, 15L, 16L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 76L, 79L, 80L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 93L, 94L, 95L, 97L, 140L, 141L, 163L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L -> {
+        0L, 1L, 2L, 4L, 5L, 6L, 7L, 10L, 11L, 12L, 13L, 14L, 15L, 16L, 22L, 23L, 24L, 25L, 26L, 27L, 28L, 29L, 30L, 31L, 32L, 33L, 34L, 35L, 36L, 76L, 79L, 80L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 93L, 94L, 95L, 97L, 140L, 141L, 163L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 262L -> {
             return true
         }
         else -> {
@@ -2176,7 +2176,6 @@ fun xavAmirRtNhrSafeP(tgt: String, strictNoalloc: XaiStrSet): Boolean {
         !(tgt == "rt_rem_slot") &&
         !(tgt == "rt_w1d_in_nursery") &&
         !(tgt == "rt_w1d_vec_writable") &&
-        !(tgt == "rt_x64_wr_slow") &&
         !(tgt == "rt_w1d_hash_seed") &&
         !((stringEqAt(tgt, 0L, "rt_arena_")) != null))
 }
@@ -2449,7 +2448,7 @@ private fun xavAmirNhrScanInsts(insts: List<Any?>, idx: Long, blkStart: Long, im
                     blkStart
                 }
             }
-            if (!numberp(op) || op < 0L || op > 261L || op == 146L || op == 147L || op == 149L || op == 182L) {
+            if (!numberp(op) || op < 0L || op > 262L || op == 146L || op == 147L || op == 149L || op == 182L) {
                 return Pair(null, 0L)
             } else {
                 val (rmask, wmask, _xrm, _xwm) = xavAmirRwMasks(ins)

@@ -1775,7 +1775,12 @@ def xa_o2_f64abi_all_f64_loop(stk, kenv, tenv, ftypes, stypes, funs, fn, curset)
                 elif ((argc >= 2) and
                     (al_equal(hn, "+") or al_equal(hn, "-") or al_equal(hn, "*") or al_equal(hn, "/"))):
                     return xa_o2_f64abi_all_f64_loop(xa_o2_f64abi_push_exprs(args, rem), kenv, tenv, ftypes, stypes, funs, fn, curset)
-                elif ((al_equal(argc, 1) and (al_equal(hn, "f64") or al_equal(hn, "f64sqrt"))) or
+                elif ((al_equal(argc, 1) and
+                        (al_equal(hn, "f64") or
+                            al_equal(hn, "f64sqrt") or
+                            al_equal(hn, "f64-floor") or
+                            al_equal(hn, "f64-ceil") or
+                            al_equal(hn, "f64-trunc"))) or
                     (al_equal(argc, 2) and
                         (al_equal(hn, "f64+") or al_equal(hn, "f64-") or al_equal(hn, "f64*") or al_equal(hn, "f64/"))) or
                     (al_equal(argc, 2) and
@@ -2017,7 +2022,11 @@ def xa_o2_f64abi_push_call_args(args, ptypes, kenv, tenv, stk, ftypes, stypes, f
 # `f64sqrt`/`f64`/`f64[+-*/]`/polymorphic arith/`__xa_raw_f64_ref`/`f64-vec-ref`/`at` on `f64-vec`. Returns
 # `(_ . nstk)` to continue, or nil to fail.
 def xa_o2_f64abi_step_call_f64(hn, args, argc, rem, kenv, tenv, ftypes, stypes, funs, fn, curset):
-    if (al_equal(argc, 1) and al_equal(hn, "f64sqrt")):
+    if (al_equal(argc, 1) and
+        (al_equal(hn, "f64sqrt") or
+            al_equal(hn, "f64-floor") or
+            al_equal(hn, "f64-ceil") or
+            al_equal(hn, "f64-trunc"))):
         return cons(sym("ok"), cons([head(args), sym("f64"), None, kenv, tenv], rem))
     elif (al_equal(argc, 1) and al_equal(hn, "f64")):
         if al_truthy(xa_o2_f64abi_is_f64_expr_p(head(args), kenv, tenv, ftypes, stypes, funs, fn, curset)):

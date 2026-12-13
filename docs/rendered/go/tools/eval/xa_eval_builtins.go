@@ -387,6 +387,18 @@ func init() {
 }
 
 func init() {
+	xaeDefB(xaeBF64Floor, "f64-floor", f64Floor, f64num)
+}
+
+func init() {
+	xaeDefB(xaeBF64Ceil, "f64-ceil", f64Ceil, f64num)
+}
+
+func init() {
+	xaeDefB(xaeBF64Trunc, "f64-trunc", f64Trunc, f64num)
+}
+
+func init() {
 	xaeDefB(xaeBF16Widen, "f16-bits->f32", f16BitsToF32, int)
 }
 

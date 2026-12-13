@@ -1229,6 +1229,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         }
       }
       case int64_t{157}:
+      case int64_t{262}:
       {
         if ((al_nth(int64_t{1}, ins) >= int64_t{8}) || (al_nth(int64_t{2}, ins) >= int64_t{8})) {
           return int64_t{7};
@@ -2821,6 +2822,17 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         return xa_enc_pfx_0f3a_xxi_raw(
           int64_t{102},
           int64_t{15},
+          al_nth(int64_t{1}, ins),
+          al_nth(int64_t{2}, ins),
+          al_nth(int64_t{3}, ins),
+          acc
+        );
+      }
+      case int64_t{262}:
+      {
+        return xa_enc_pfx_0f3a_xxi_raw(
+          int64_t{102},
+          int64_t{11},
           al_nth(int64_t{1}, ins),
           al_nth(int64_t{2}, ins),
           al_nth(int64_t{3}, ins),

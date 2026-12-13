@@ -2154,10 +2154,21 @@ private func xavT2AirTokBody(_ forms: Any?, _ acc: Any?, _ ccnt: Any?, _ f64v: A
                         } else {
                             return nil
                         }
-                    } else if (op == "l.fsqrt" && n >= 2) {
+                    } else if ((op == "l.fsqrt" || op == "l.ffloor" || op == "l.fceil" || op == "l.ftrunc") && n >= 2) {
                         let ta = xavT2AirOpTok(nth(1, rhs), acc)
+                        let tag = ({
+                            if op == "l.fsqrt" {
+                                return "(fsqrt "
+                            } else if op == "l.ffloor" {
+                                return "(ffloor "
+                            } else if op == "l.fceil" {
+                                return "(fceil "
+                            } else {
+                                return "(ftrunc "
+                            }
+                        }())
                         if stringp(ta) {
-                            return "(fsqrt " + ta + ")"
+                            return tag + ta + ")"
                         } else {
                             return nil
                         }
@@ -2606,14 +2617,30 @@ private func xavT2StepTokX64(_ ins: Any?, _ idx: Int64, _ rmap: Any?, _ proSp: A
                 }
             }())
             return tmap.merging([dk: ((stringp(ta) && stringp(tb)) ? xavT2BinTok(bop, ta, tb) : "inst:" + String(idx))]) { _, new in new }
-        } else if (op == 90 &&
+        } else if ((op == 90 ||
+                (op == 262 &&
+                    xavListLen(ins) >= 4 &&
+                    (fixnump(nth(3, ins))) != nil &&
+                    nth(3, ins) >= 9 &&
+                    nth(3, ins) <= 11)) &&
             xavListLen(ins) >= 3 &&
             (fixnump(nth(1, ins))) != nil &&
             (fixnump(nth(2, ins))) != nil) {
             let dk = "f:" + String(nth(1, ins))
             let sk = "f:" + String(nth(2, ins))
             let ta = ((tmap.index(forKey: sk) != nil) ? tmap[sk] : nil)
-            return tmap.merging([dk: (stringp(ta) ? "(fsqrt " + ta + ")" : "inst:" + String(idx))]) { _, new in new }
+            let tag = ({
+                if op == 90 {
+                    return "(fsqrt "
+                } else if nth(3, ins) == 9 {
+                    return "(ffloor "
+                } else if nth(3, ins) == 10 {
+                    return "(fceil "
+                } else {
+                    return "(ftrunc "
+                }
+            }())
+            return tmap.merging([dk: (stringp(ta) ? tag + ta + ")" : "inst:" + String(idx))]) { _, new in new }
         } else if ((op == 92 || op == 116) &&
             xavListLen(ins) >= 3 &&
             (fixnump(nth(1, ins))) != nil &&
@@ -3047,7 +3074,13 @@ private func xavT2StepTokA64(_ ins: Any?, _ idx: Int64, _ rmap: Any?, _ proSp: A
                 }
             }())
             return tmap.merging([dk: ((stringp(ta) && stringp(tb)) ? xavT2BinTok(bop, ta, tb) : "inst:" + String(idx))]) { _, new in new }
-        } else if ((op == "fneg-d" || op == "fsqrt-d" || op == "fcvt-ds" || op == "scvtf-dx") &&
+        } else if ((op == "fneg-d" ||
+                op == "fsqrt-d" ||
+                op == "frintm-d" ||
+                op == "frintp-d" ||
+                op == "frintz-d" ||
+                op == "fcvt-ds" ||
+                op == "scvtf-dx") &&
             xavListLen(ins) >= 3 &&
             (fixnump(nth(1, ins))) != nil &&
             (fixnump(nth(2, ins))) != nil) {
@@ -3067,6 +3100,12 @@ private func xavT2StepTokA64(_ ins: Any?, _ idx: Int64, _ rmap: Any?, _ proSp: A
                     return "(fneg "
                 } else if op == "fsqrt-d" {
                     return "(fsqrt "
+                } else if op == "frintm-d" {
+                    return "(ffloor "
+                } else if op == "frintp-d" {
+                    return "(fceil "
+                } else if op == "frintz-d" {
+                    return "(ftrunc "
                 } else if op == "scvtf-dx" {
                     return "(i2f "
                 } else {

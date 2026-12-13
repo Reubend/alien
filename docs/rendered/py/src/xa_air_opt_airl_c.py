@@ -1547,24 +1547,33 @@ def xa_air_opt_l_sl_mem_op_p(op):
                                     (
                                         al_equal(op, "l.fsqrt") or
                                         (
-                                            al_equal(op, "l.fma") or
+                                            al_equal(op, "l.ffloor") or
                                             (
-                                                al_equal(op, "l.fmsub") or
+                                                al_equal(op, "l.fceil") or
                                                 (
-                                                    al_equal(op, "l.fmin") or
+                                                    al_equal(op, "l.ftrunc") or
                                                     (
-                                                        al_equal(op, "l.fmax") or
+                                                        al_equal(op, "l.fma") or
                                                         (
-                                                            al_equal(op, "l.fcmp") or
+                                                            al_equal(op, "l.fmsub") or
                                                             (
-                                                                al_equal(op, "l.bitcast") or
+                                                                al_equal(op, "l.fmin") or
                                                                 (
-                                                                    al_equal(op, "l.cvt.f64.i64") or
+                                                                    al_equal(op, "l.fmax") or
                                                                     (
-                                                                        al_equal(op, "l.cvt.i64.f64") or
+                                                                        al_equal(op, "l.fcmp") or
                                                                         (
-                                                                            al_equal(op, "l.add.ovf") or
-                                                                            (al_equal(op, "l.sub.ovf") or (al_equal(op, "l.umulh") or al_equal(op, "l.mulh")))
+                                                                            al_equal(op, "l.bitcast") or
+                                                                            (
+                                                                                al_equal(op, "l.cvt.f64.i64") or
+                                                                                (
+                                                                                    al_equal(op, "l.cvt.i64.f64") or
+                                                                                    (
+                                                                                        al_equal(op, "l.add.ovf") or
+                                                                                        (al_equal(op, "l.sub.ovf") or (al_equal(op, "l.umulh") or al_equal(op, "l.mulh")))
+                                                                                    )
+                                                                                )
+                                                                            )
                                                                         )
                                                                     )
                                                                 )

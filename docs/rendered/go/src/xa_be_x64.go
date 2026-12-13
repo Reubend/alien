@@ -793,6 +793,9 @@ func xaBeX64RtFixedArityBLo(rtName any, c5 any) any {
 			alEqual(rtName, "rt_b_f64_to_int") ||
 			alEqual(rtName, "rt_b_f64_to_str") ||
 			alEqual(rtName, "rt_b_f64_sqrt") ||
+			alEqual(rtName, "rt_b_f64_floor") ||
+			alEqual(rtName, "rt_b_f64_ceil") ||
+			alEqual(rtName, "rt_b_f64_trunc") ||
 			alEqual(rtName, "rt_b_format_sexp") ||
 			alEqual(rtName, "rt_b_format_program") ||
 			alEqual(rtName, "rt_b_force") ||
@@ -2045,6 +2048,9 @@ func xaBeX64InstMayUseTmpP(ins any) any {
 		alEqual(op, "l.fma") ||
 		alEqual(op, "l.fmsub") ||
 		alEqual(op, "l.fsqrt") ||
+		alEqual(op, "l.ffloor") ||
+		alEqual(op, "l.fceil") ||
+		alEqual(op, "l.ftrunc") ||
 		alEqual(op, "l.fadd") ||
 		alEqual(op, "l.fsub") ||
 		alEqual(op, "l.fmul") ||

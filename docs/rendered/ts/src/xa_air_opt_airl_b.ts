@@ -140,10 +140,19 @@ export function xaAirOptGvnNonbarrierFastP(op: unknown): unknown {
                 (
                   al_equal(op, "l.fsqrt") ||
                   (
-                    al_equal(op, "l.fma") ||
+                    al_equal(op, "l.ffloor") ||
                     (
-                      al_equal(op, "l.fmsub") ||
-                      (al_equal(op, "l.fcmp") || (al_equal(op, "l.fmin") || al_equal(op, "l.fmax")))
+                      al_equal(op, "l.fceil") ||
+                      (
+                        al_equal(op, "l.ftrunc") ||
+                        (
+                          al_equal(op, "l.fma") ||
+                          (
+                            al_equal(op, "l.fmsub") ||
+                            (al_equal(op, "l.fcmp") || (al_equal(op, "l.fmin") || al_equal(op, "l.fmax")))
+                          )
+                        )
+                      )
                     )
                   )
                 )
@@ -408,8 +417,17 @@ export function xaAirOptGvnArithOpP(op: unknown): unknown {
             (
               al_equal(op, "l.fsqrt") ||
               (
-                al_equal(op, "l.fma") ||
-                (al_equal(op, "l.fmsub") || (al_equal(op, "l.fmin") || al_equal(op, "l.fmax")))
+                al_equal(op, "l.ffloor") ||
+                (
+                  al_equal(op, "l.fceil") ||
+                  (
+                    al_equal(op, "l.ftrunc") ||
+                    (
+                      al_equal(op, "l.fma") ||
+                      (al_equal(op, "l.fmsub") || (al_equal(op, "l.fmin") || al_equal(op, "l.fmax")))
+                    )
+                  )
+                )
               )
             )
           )
@@ -4411,7 +4429,7 @@ export function xaAirOptLFn(fn0: unknown): unknown {
  * reduction folds the branches they decide.
  */
 export function xaAirOptLFnCore(fn0: unknown): unknown {
-  const fn = xaWordLCseAddcFn(xaAirOptLDomPropFn(xaAirOptKdFn(xaAirOptKbFn(xaAirOptKbF64Fn(xaAirOptLKindGuardFold(xaDwsAirlUnboxLocals(fn0)))))));
+  const fn = xaWordLCseAddcFn(xaAirOptLDomPropFn(xaAirOptKdFn(xaAirOptKbFn(xaAirOptKbF64Fn(xaAirOptLKindGuardFold(fn0))))));
   const blocks0 = xaAirFnBlocks(fn);
   const valtbl0 = xaAirFnValtbl(fn);
   const blkidx0 = xaAirFnBlkidx(fn);

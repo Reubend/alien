@@ -358,6 +358,9 @@ func alUnquote(x any) any { return x }
 func alUnquoteSplice(x any) any { return x }
 func alValues(xs ...any) []any { return xs }
 func alF64Fma(a, b, c float64) float64 { return alMath.FMA(a, b, c) }
+func alF64Floor(x float64) float64 { return alMath.Floor(x) }
+func alF64Ceil(x float64) float64 { return alMath.Ceil(x) }
+func alF64Trunc(x float64) float64 { return alMath.Trunc(x) }
 func alF32Fma(a, b, c float64) float64 {
 	a, b, c = float64(float32(a)), float64(float32(b)), float64(float32(c))
 	p := a * b // The binary32 product is exact in binary64.
@@ -588,7 +591,7 @@ func xarGoRenderIfChain(tst any, thn any, els any, mode any, lvl any, env any, s
 
 // Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
 func xarGoRenderCondChain(clauses any, mode any, lvl any, env any, stbl any, isFirst any, multiRet any, acc any) any {
-	if (!pairp(clauses)) {
+	if (clauses == nil) {
 		if (!(alEqual(mode, "void"))) {
 			pad := xarGoIndent(lvl)
 			tail := func() any { if alTruthy(isFirst) { return xarGoEmitNilFallback(mode, lvl, multiRet) }; return alCat(pad, "} else {\n", xarGoEmitNilFallback(mode, alWrap((lvl + 1)), multiRet), pad, "}\n") }()
@@ -645,7 +648,7 @@ func xarGoSwitchKeysList(ks any, acc any) any {
 
 // Emit Go `switch` `case`/`default` arms, dropping unreachable clauses after the first `t`/`else` default and filling missing returns.
 func xarGoRenderSwitchClauses(clauses any, mode any, lvl any, env any, stbl any, hasDef any, multiRet any, acc any) any {
-	if (!pairp(clauses)) {
+	if (clauses == nil) {
 		acc2 := func() any { if ((!alTruthy(hasDef)) && (!(alEqual(mode, "void")))) { return alCons(alCat(xarGoIndent(lvl), "default:\n", xarGoEmitNilFallback(mode, alWrap((lvl + 1)), multiRet)), acc) }; return acc }()
 		return bytesConcat(reverse(acc2))
 	} else {
@@ -2526,6 +2529,9 @@ func xarGoFpxPrelude(used map[any]any) string {
 	return xarCgeMPrelude(
 		used,
 		"alF64Fma"("func alF64Fma(a, b, c float64) float64 { return alMath.FMA(a, b, c) }\n"),
+		"alF64Floor"("func alF64Floor(x float64) float64 { return alMath.Floor(x) }\n"),
+		"alF64Ceil"("func alF64Ceil(x float64) float64 { return alMath.Ceil(x) }\n"),
+		"alF64Trunc"("func alF64Trunc(x float64) float64 { return alMath.Trunc(x) }\n"),
 		"alF32Fma"(
 			"func alF32Fma(a, b, c float64) float64 {\n",
 			"\ta, b, c = float64(float32(a)), float64(float32(b)), float64(float32(c))\n",

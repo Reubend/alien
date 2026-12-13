@@ -594,6 +594,9 @@ pub fn xa_be_a64_rt_fixed_arity_1(rt_name: Val) -> Val {
                 } else if ((rt_name == "rt_arena_exit") ||
                     (rt_name == "rt_b_f32_vecp") ||
                     (rt_name == "rt_b_f64_sqrt") ||
+                    (rt_name == "rt_b_f64_floor") ||
+                    (rt_name == "rt_b_f64_ceil") ||
+                    (rt_name == "rt_b_f64_trunc") ||
                     (rt_name == "rt_b_f64_vecp") ||
                     (rt_name == "rt_b_i32_vecp") ||
                     (rt_name == "rt_b_i64_vecp") ||

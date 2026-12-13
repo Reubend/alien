@@ -364,7 +364,7 @@ fun xaInstSize(ins: Any?, pos: Any?): Any? {
                 return 5L
             }
         }
-        157L -> {
+        157L, 262L -> {
             if (nth(1L, ins) >= 8L || nth(2L, ins) >= 8L) {
                 return 7L
             } else {
@@ -1298,6 +1298,9 @@ private fun xaEncInstRawHigh(ins: Any?, vaddr: Any?, lbls: Any?, acc: Any?): Any
         }
         157L -> {
             return xaEncPfx0f3aXxiRaw(102L, 15L, nth(1L, ins), nth(2L, ins), nth(3L, ins), acc)
+        }
+        262L -> {
+            return xaEncPfx0f3aXxiRaw(102L, 11L, nth(1L, ins), nth(2L, ins), nth(3L, ins), acc)
         }
         239L -> {
             return xaEnc0f3aXxiRaw(204L, nth(1L, ins), nth(2L, ins), nth(3L, ins), acc)

@@ -2040,7 +2040,7 @@ fun xaAirOpInfoLFl(op: Any?): Any? {
         op == "l.fdiv" -> {
             return listOf("l", "op", 2L, 2L, 0L, 0L)
         }
-        op == "l.fsqrt" -> {
+        (op == "l.fsqrt" || op == "l.ffloor" || op == "l.fceil" || op == "l.ftrunc") -> {
             return listOf("l", "op", 1L, 1L, 0L, 0L)
         }
         op == "l.fma" -> {

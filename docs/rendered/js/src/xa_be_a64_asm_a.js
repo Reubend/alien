@@ -1670,6 +1670,9 @@ function xaBeA64PeepNotReadsGprP(ins, d) {
     case sym("fmul-d"):
     case sym("fdiv-d"):
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmadd-d"):
     case sym("fmsub-d"):
     case sym("fcmp-d"):
@@ -2115,6 +2118,9 @@ function xaBeA64PeepKillsFprP(ins, d) {
     case sym("fmov-dd"):
     case sym("fmov-ss"):
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fsqrt-s"):
     case sym("fcvt-ds"):
     case sym("fcvt-sd"):
@@ -2170,6 +2176,9 @@ function xaBeA64PeepTryFpRetarget(ins, r1) {
         case sym("fmul-d"):
         case sym("fdiv-d"):
         case sym("fsqrt-d"):
+        case sym("frintm-d"):
+        case sym("frintp-d"):
+        case sym("frintz-d"):
         case sym("fmadd-d"):
         case sym("fmsub-d"):
         case sym("fcvt-ds"):
@@ -4042,6 +4051,9 @@ function xaBeA64PeepA16Step(ins, m) {
       case sym("fmul-d"):
       case sym("fdiv-d"):
       case sym("fsqrt-d"):
+      case sym("frintm-d"):
+      case sym("frintp-d"):
+      case sym("frintz-d"):
       case sym("fadd-s"):
       case sym("fsub-s"):
       case sym("fmul-s"):
@@ -5545,6 +5557,9 @@ function xaBeA64PeepFpdStep(ins, fpd, env, ssm) {
     case sym("fmul-d"):
     case sym("fdiv-d"):
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmadd-d"):
     case sym("fmsub-d"):
     case sym("fcmp-d"):
@@ -6088,6 +6103,9 @@ function xaBeA64PeepFpdMayDeriveP(xs, ssm) {
       case sym("fmul-d"):
       case sym("fdiv-d"):
       case sym("fsqrt-d"):
+      case sym("frintm-d"):
+      case sym("frintp-d"):
+      case sym("frintz-d"):
       case sym("fmadd-d"):
       case sym("fmsub-d"):
       case sym("fcmp-d"):

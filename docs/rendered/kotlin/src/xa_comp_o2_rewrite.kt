@@ -2375,7 +2375,8 @@ fun xaO2F64abiAllF64Loop(stk: Any?, kenv: Any?, tenv: Any?, ftypes: Any?, stypes
                                     curset
                                 )
                             }
-                            ((argc == 1L && (hn == "f64" || hn == "f64sqrt")) ||
+                            ((argc == 1L &&
+                                    (hn == "f64" || hn == "f64sqrt" || hn == "f64-floor" || hn == "f64-ceil" || hn == "f64-trunc")) ||
                                 (argc == 2L && (hn == "f64+" || hn == "f64-" || hn == "f64*" || hn == "f64/")) ||
                                 (argc == 2L &&
                                     hn == "__xa_raw_f64_ref" &&
@@ -2689,7 +2690,7 @@ fun xaO2F64abiPushCallArgs(args: Any?, ptypes: Any?, kenv: Any?, tenv: Any?, stk
 // `(_ . nstk)` to continue, or nil to fail.
 fun xaO2F64abiStepCallF64(hn: Any?, args: Any?, argc: Any?, rem: Any?, kenv: Any?, tenv: Any?, ftypes: Any?, stypes: Any?, funs: Any?, fn: Any?, curset: Any?): Any? {
     when {
-        (argc == 1L && hn == "f64sqrt") -> {
+        (argc == 1L && (hn == "f64sqrt" || hn == "f64-floor" || hn == "f64-ceil" || hn == "f64-trunc")) -> {
             return Pair("ok", Pair(listOf(args.first, "f64", null, kenv, tenv), rem))
         }
         (argc == 1L && hn == "f64") -> {

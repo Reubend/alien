@@ -2647,7 +2647,12 @@ xa_o2_f64abi_all_f64_loop(Stk, Kenv, Tenv, Ftypes, Stypes, Funs, Fn, Curset) ->
                                             Fn,
                                             Curset
                                         );
-                                        false -> case (((Argc =:= 1) andalso ((Hn =:= "f64") orelse (Hn =:= "f64sqrt"))) orelse
+                                        false -> case (((Argc =:= 1) andalso
+                                                ((Hn =:= "f64") orelse
+                                                    (Hn =:= "f64sqrt") orelse
+                                                    (Hn =:= "f64-floor") orelse
+                                                    (Hn =:= "f64-ceil") orelse
+                                                    (Hn =:= "f64-trunc"))) orelse
                                             ((Argc =:= 2) andalso
                                                 ((Hn =:= "f64+") orelse (Hn =:= "f64-") orelse (Hn =:= "f64*") orelse (Hn =:= "f64/"))) orelse
                                             ((Argc =:= 2) andalso
@@ -3019,7 +3024,11 @@ xa_o2_f64abi_push_call_args(Args, Ptypes, Kenv, Tenv, Stk, Ftypes, Stypes, Funs,
 %% `f64sqrt`/`f64`/`f64[+-*/]`/polymorphic arith/`__xa_raw_f64_ref`/`f64-vec-ref`/`at` on `f64-vec`. Returns
 %% `(_ . nstk)` to continue, or nil to fail.
 xa_o2_f64abi_step_call_f64(Hn, Args, Argc, Rem, Kenv, Tenv, Ftypes, Stypes, Funs, Fn, Curset) ->
-    case ((Argc =:= 1) andalso (Hn =:= "f64sqrt")) of
+    case ((Argc =:= 1) andalso
+        ((Hn =:= "f64sqrt") orelse
+            (Hn =:= "f64-floor") orelse
+            (Hn =:= "f64-ceil") orelse
+            (Hn =:= "f64-trunc"))) of
         true -> [ok | al_cons([al_car(Args), f64, nil, Kenv, Tenv], Rem)];
         false -> case ((Argc =:= 1) andalso (Hn =:= "f64")) of
             true -> case al_truthy(xa_o2_f64abi_is_f64_expr_p(al_car(Args), Kenv, Tenv, Ftypes, Stypes, Funs, Fn, Curset)) of

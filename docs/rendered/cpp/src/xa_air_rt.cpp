@@ -2179,6 +2179,12 @@ inline std::string al_string_downcase(std::string s) {
     return xa_air_rt_emit1("ng_", "i64", "l.neg", al_list(op), st);
   } else if (al_equal(hd, "fsqrt")) {
     return xa_air_rt_emit1("sq_", "f64", "l.fsqrt", al_list(op), st);
+  } else if (al_equal(hd, "ffloor")) {
+    return xa_air_rt_emit1("fl_", "f64", "l.ffloor", al_list(op), st);
+  } else if (al_equal(hd, "fceil")) {
+    return xa_air_rt_emit1("cl_", "f64", "l.fceil", al_list(op), st);
+  } else if (al_equal(hd, "ftrunc")) {
+    return xa_air_rt_emit1("tr_", "f64", "l.ftrunc", al_list(op), st);
   } else if (al_equal(hd, "i64->f64")) {
     return xa_air_rt_emit1("cf_", "f64", "l.cvt.f64.i64", al_list(op), st);
   } else if (al_equal(hd, "f64->i64")) {
@@ -4322,6 +4328,9 @@ inline std::string al_string_downcase(std::string s) {
     al_equal(hd, "neg") ||
     al_equal(hd, "not") ||
     al_equal(hd, "fsqrt") ||
+    al_equal(hd, "ffloor") ||
+    al_equal(hd, "fceil") ||
+    al_equal(hd, "ftrunc") ||
     al_equal(hd, "i64->f64") ||
     al_equal(hd, "f64->i64") ||
     al_equal(hd, "f32->f64") ||

@@ -694,7 +694,7 @@
     "f64-beam-sort" "f64-vec-add" "f64-vec-axpy" "f64-vec-dot" "f64-vec-dot-sel" "f64-vec-filter-sel"
     "f64-vec-from-list" "f64-vec-len" "f64-vec-make" "f64-vec-mask-dot" "f64-vec-mask-filter" "f64-vec-mul"
     "f64-vec-mul-add1" "f64-vec-ref" "f64-vec-scale" "f64-vec-scatter-add" "f64-vec-scatter-add2" "f64-vec-set"
-    "f64-vec-sum" "f64-vecp" "f64p" "f64sqrt" "fd-close" "fd-fallocate" "fd-fallocate-keep-size" "fd-fdatasync"
+    "f64-vec-sum" "f64-vecp" "f64p" "f64sqrt" "f64-floor" "f64-ceil" "f64-trunc" "fd-close" "fd-fallocate" "fd-fallocate-keep-size" "fd-fdatasync"
     "fd-flock" "fd-fsync-dir" "fd-ftruncate" "fd-mmap-len" "fd-mmap-read-f32-vec" "fd-mmap-read-f64-vec"
     "fd-mmap-read-i32-vec" "fd-mmap-read-i64" "fd-mmap-read-i64-vec" "fd-mmap-read-u8" "fd-mmap-ro" "fd-munmap"
     "fd-open" "fd-pread" "fd-pread-u8" "fd-pwrite" "fd-pwrite-u8" "fd-pwrite-u8-slice" "fd-size" "fd-write-append"

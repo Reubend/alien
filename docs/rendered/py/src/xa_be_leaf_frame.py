@@ -668,7 +668,7 @@ def xa_be_x64_leaf_mir_regs(ins, lm, rmask, win64_p, mo):
             return xa_be_x64_leaf_rbits(ins, [1], rmask, 0)
         else:
             return -1
-    elif al_truthy(xa_be_x64_leaf_in_p(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117])):
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117, 262])):
         if al_truthy(xa_be_x64_leaf_xmms_ok_p(ins, [1, 2], win64_p)):
             return 0
         else:
@@ -1250,7 +1250,8 @@ def xa_be_leaf_promo_step(ins, isa, scratch):
                     196,
                     197,
                     79,
-                    92
+                    92,
+                    262
                 ]
             )):
                 return sym("keep")
@@ -1391,6 +1392,9 @@ def xa_be_leaf_promo_step(ins, isa, scratch):
                 sym("fmul-d"),
                 sym("fdiv-d"),
                 sym("fsqrt-d"),
+                sym("frintm-d"),
+                sym("frintp-d"),
+                sym("frintz-d"),
                 sym("fmov-dd"),
                 sym("fcvt-ds"),
                 sym("fcvt-sd"),
@@ -2128,7 +2132,7 @@ def xa_be_x64_leaf_xmm_pos(ins):
         return [3]
     elif al_num_eq(op, 80):
         return [2]
-    elif al_truthy(xa_be_x64_leaf_in_p(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117])):
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117, 262])):
         return [1, 2]
     else:
         return None

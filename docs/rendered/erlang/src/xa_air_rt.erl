@@ -1636,30 +1636,39 @@ xa_air_rt_apply_unop(Hd, PairOp, St) ->
                             true -> xa_air_rt_emit1("ng_", "i64", "l.neg", [Op], St);
                             false -> case (Hd =:= "fsqrt") of
                                 true -> xa_air_rt_emit1("sq_", "f64", "l.fsqrt", [Op], St);
-                                false -> case (Hd =:= "i64->f64") of
-                                    true -> xa_air_rt_emit1("cf_", "f64", "l.cvt.f64.i64", [Op], St);
-                                    false -> case (Hd =:= "f64->i64") of
-                                        true -> xa_air_rt_emit1("ci_", "i64", "l.cvt.i64.f64", [Op], St);
-                                        false -> case (Hd =:= "f32->f64") of
-                                            true -> xa_air_rt_emit1("cf_", "f64", "l.cvt.f64.f32", [Op], St);
-                                            false -> case (Hd =:= "f64->f32") of
-                                                true -> xa_air_rt_emit1("cf_", "f32", "l.cvt.f32.f64", [Op], St);
-                                                false -> case (Hd =:= "popcnt") of
-                                                    true -> xa_air_rt_emit1("pc_", "i64", "l.popcnt", [Op], St);
-                                                    false -> case (Hd =:= "popcnt-swar") of
-                                                        true -> xa_air_rt_emit_popcnt_swar(Op, St);
-                                                        false -> case (Hd =:= "clz") of
-                                                            true -> xa_air_rt_emit1("lz_", "i64", "l.clz", [Op], St);
-                                                            false -> case (Hd =:= "ctz") of
-                                                                true -> xa_air_rt_emit1("tz_", "i64", "l.ctz", [Op], St);
-                                                                false -> case (Hd =:= "bswap32") of
-                                                                    true -> xa_air_rt_emit1("bs_", "i32", "l.bswap", [Op], St);
-                                                                    false -> case (Hd =:= "bswap64") of
-                                                                        true -> xa_air_rt_emit1("bs_", "i64", "l.bswap", [Op], St);
-                                                                        false -> case (Hd =:= "not") of
-                                                                            true -> R1 = xa_air_rt_emit1("nz_", "i64", "l.zext", [['imm-type', "i64"], Op], St),
-                                                                            xa_air_rt_emit1("nt_", "b1", "l.eq", [al_car(al_car(R1)), ['imm-i', 0]], al_cdr(R1));
-                                                                            false -> error(("xa-air-rt: unknown unary op " ++ Hd))
+                                false -> case (Hd =:= "ffloor") of
+                                    true -> xa_air_rt_emit1("fl_", "f64", "l.ffloor", [Op], St);
+                                    false -> case (Hd =:= "fceil") of
+                                        true -> xa_air_rt_emit1("cl_", "f64", "l.fceil", [Op], St);
+                                        false -> case (Hd =:= "ftrunc") of
+                                            true -> xa_air_rt_emit1("tr_", "f64", "l.ftrunc", [Op], St);
+                                            false -> case (Hd =:= "i64->f64") of
+                                                true -> xa_air_rt_emit1("cf_", "f64", "l.cvt.f64.i64", [Op], St);
+                                                false -> case (Hd =:= "f64->i64") of
+                                                    true -> xa_air_rt_emit1("ci_", "i64", "l.cvt.i64.f64", [Op], St);
+                                                    false -> case (Hd =:= "f32->f64") of
+                                                        true -> xa_air_rt_emit1("cf_", "f64", "l.cvt.f64.f32", [Op], St);
+                                                        false -> case (Hd =:= "f64->f32") of
+                                                            true -> xa_air_rt_emit1("cf_", "f32", "l.cvt.f32.f64", [Op], St);
+                                                            false -> case (Hd =:= "popcnt") of
+                                                                true -> xa_air_rt_emit1("pc_", "i64", "l.popcnt", [Op], St);
+                                                                false -> case (Hd =:= "popcnt-swar") of
+                                                                    true -> xa_air_rt_emit_popcnt_swar(Op, St);
+                                                                    false -> case (Hd =:= "clz") of
+                                                                        true -> xa_air_rt_emit1("lz_", "i64", "l.clz", [Op], St);
+                                                                        false -> case (Hd =:= "ctz") of
+                                                                            true -> xa_air_rt_emit1("tz_", "i64", "l.ctz", [Op], St);
+                                                                            false -> case (Hd =:= "bswap32") of
+                                                                                true -> xa_air_rt_emit1("bs_", "i32", "l.bswap", [Op], St);
+                                                                                false -> case (Hd =:= "bswap64") of
+                                                                                    true -> xa_air_rt_emit1("bs_", "i64", "l.bswap", [Op], St);
+                                                                                    false -> case (Hd =:= "not") of
+                                                                                        true -> R1 = xa_air_rt_emit1("nz_", "i64", "l.zext", [['imm-type', "i64"], Op], St),
+                                                                                        xa_air_rt_emit1("nt_", "b1", "l.eq", [al_car(al_car(R1)), ['imm-i', 0]], al_cdr(R1));
+                                                                                        false -> error(("xa-air-rt: unknown unary op " ++ Hd))
+                                                                                    end
+                                                                                end
+                                                                            end
                                                                         end
                                                                     end
                                                                 end
@@ -3367,6 +3376,9 @@ xa_air_rt_step_expr_alu(Hd, Form, Kstk, St) ->
         (Hd =:= "neg") orelse
         (Hd =:= "not") orelse
         (Hd =:= "fsqrt") orelse
+        (Hd =:= "ffloor") orelse
+        (Hd =:= "fceil") orelse
+        (Hd =:= "ftrunc") orelse
         (Hd =:= "i64->f64") orelse
         (Hd =:= "f64->i64") orelse
         (Hd =:= "f32->f64") orelse

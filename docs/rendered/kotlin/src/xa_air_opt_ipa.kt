@@ -1525,6 +1525,9 @@ fun xaAirSroaBxRtP(rtn: Any?): Any? {
         rtn == "rt_b_f64_gt" ||
         rtn == "rt_b_f64_eq" ||
         rtn == "rt_b_f64_sqrt" ||
+        rtn == "rt_b_f64_floor" ||
+        rtn == "rt_b_f64_ceil" ||
+        rtn == "rt_b_f64_trunc" ||
         rtn == "rt_b_f64_to_bits" ||
         rtn == "rt_b_f64_to_int" ||
         rtn == "rt_b_f64_to_str")
@@ -4567,7 +4570,8 @@ private fun xaBeX64OvfSlotSafeP(op: Any?, ins: Any?): Any? {
             (op >= 198L && op <= 206L) ||
             op == 208L ||
             op == 209L ||
-            (op >= 212L && op <= 226L)) -> {
+            (op >= 212L && op <= 226L) ||
+            op == 262L) -> {
             return true
         }
         (op == 79L || op == 81L || op == 92L || op == 95L || op == 97L || op == 114L) -> {
@@ -4772,7 +4776,8 @@ private fun xaBeX64TcOvfBadRbpOpP(op: Any?, ins: Any?): Any? {
                 op == 209L ||
                 (op >= 212L && op <= 226L) ||
                 op == 243L ||
-                op == 244L) -> {
+                op == 244L ||
+                op == 262L) -> {
                 true
             }
             (op == 18L ||

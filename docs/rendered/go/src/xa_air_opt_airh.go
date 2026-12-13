@@ -481,6 +481,9 @@ func xaAirOptHRtProvenFact(rtn any) any {
 		alEqual(rtn, "rt_b_f64_mul") ||
 		alEqual(rtn, "rt_b_f64_div") ||
 		alEqual(rtn, "rt_b_f64_sqrt") ||
+		alEqual(rtn, "rt_b_f64_floor") ||
+		alEqual(rtn, "rt_b_f64_ceil") ||
+		alEqual(rtn, "rt_b_f64_trunc") ||
 		alEqual(rtn, "rt_f64_box") ||
 		alEqual(rtn, "rt_b_f64_vec_ref") ||
 		alEqual(xaWordRtKind(rtn), "f64") ||
@@ -4718,10 +4721,7 @@ func xaAirOptHInlineFn(fn any, candMap any, fnFixM any) any {
 				}
 			}()
 			blks2 := func() any { if (alLen(retSubst) == 0) { return blks1 }; return xaAirOptApplySubstBlks(blks1, 0, alLen(blks1), retSubst, nil) }()
-			return xaAirOptRebuildFn(
-				func() any { if (alLen(retSubst) == 0) { return fn }; return xaDwsHSubstLocals(fn, retSubst) }(),
-				blks2,
-			)
+			return xaAirOptRebuildFn(fn, blks2)
 		}
 	}
 }

@@ -3092,7 +3092,7 @@ def xa_lean_inst_checks(ins, va, tbl, acc):
         return xa_lean_push_aluimm(77, nth(1, ins), nth(3, ins), a1)
     elif al_equal(__xar_case_k, 108) or al_equal(__xar_case_k, 109) or al_equal(__xar_case_k, 110) or al_equal(__xar_case_k, 113) or al_equal(__xar_case_k, 123) or al_equal(__xar_case_k, 124) or al_equal(__xar_case_k, 125) or al_equal(__xar_case_k, 129) or al_equal(__xar_case_k, 130) or al_equal(__xar_case_k, 131) or al_equal(__xar_case_k, 161) or al_equal(__xar_case_k, 162) or al_equal(__xar_case_k, 212) or al_equal(__xar_case_k, 213):
         return xa_lean_push_vex(op, nth(1, ins), nth(2, ins), nth(3, ins), acc)
-    elif al_equal(__xar_case_k, 112) or al_equal(__xar_case_k, 155) or al_equal(__xar_case_k, 157):
+    elif al_equal(__xar_case_k, 112) or al_equal(__xar_case_k, 155) or al_equal(__xar_case_k, 157) or al_equal(__xar_case_k, 262):
         return xa_lean_push_veximm(op, nth(1, ins), nth(2, ins), nth(3, ins), acc)
     elif al_equal(__xar_case_k, 164) or al_equal(__xar_case_k, 214):
         return xa_lean_push_vex(op, nth(1, ins), nth(2, ins), nth(2, ins), acc)

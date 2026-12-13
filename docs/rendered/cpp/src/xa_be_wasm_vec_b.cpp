@@ -656,6 +656,19 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
         (al_truthy(f32p) ? int64_t{125} : int64_t{124})
       );
     }()),
+    ("l.ffloor"("l.fceil", "l.ftrunc"))([&]() -> AlVal {
+      const auto r = xa_be_wasm_op(src, int64_t{124}, nullptr, fx, mc, acc);
+      const auto wop = [&]() -> AlVal {
+        if (al_equal(op, "l.fceil")) {
+          return int64_t{155};
+        } else if (al_equal(op, "l.ffloor")) {
+          return int64_t{156};
+        } else {
+          return int64_t{157};
+        }
+      }();
+      return al_list(al_cons(wop, al_head(r)), al_tail(r), int64_t{124});
+    }()),
     "l.cvt.f64.i64"([&]() -> AlVal {
       const auto f32p = al_equal(dt, "f32");
       const auto r = xa_be_wasm_op(src, int64_t{126}, nullptr, fx, mc, acc);

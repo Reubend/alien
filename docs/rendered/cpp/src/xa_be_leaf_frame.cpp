@@ -1426,7 +1426,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       int64_t{185},
       int64_t{195},
       int64_t{116},
-      int64_t{117}
+      int64_t{117},
+      int64_t{262}
     )
   ))) {
     if (al_truthy(xa_be_x64_leaf_xmms_ok_p(ins, sexp(int64_t{1}, int64_t{2}), win64_p))) {
@@ -2240,7 +2241,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
           int64_t{196},
           int64_t{197},
           int64_t{79},
-          int64_t{92}
+          int64_t{92},
+          int64_t{262}
         )
       ))) {
         return al_sym("keep");
@@ -2386,6 +2388,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         al_sym("fmul-d"),
         al_sym("fdiv-d"),
         al_sym("fsqrt-d"),
+        al_sym("frintm-d"),
+        al_sym("frintp-d"),
+        al_sym("frintz-d"),
         al_sym("fmov-dd"),
         al_sym("fcvt-ds"),
         al_sym("fcvt-sd"),
@@ -3540,7 +3545,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       int64_t{185},
       int64_t{195},
       int64_t{116},
-      int64_t{117}
+      int64_t{117},
+      int64_t{262}
     )
   ))) {
     return sexp(int64_t{1}, int64_t{2});

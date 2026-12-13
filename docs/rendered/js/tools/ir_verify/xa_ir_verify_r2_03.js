@@ -783,6 +783,7 @@ function xavAmirAdrCdStep(ins, prevIns, st, cd, rw, codeLbls) {
     case 256n:
     case 257n:
     case 258n:
+    case 262n:
     {
       return cd;
     }

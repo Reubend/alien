@@ -1444,6 +1444,12 @@ func xaBeA64InstWordG2(pcVaddr any, lbls any, op any, a1 any, a2 any, a3 any, a4
 		return xaBeA64Dproc2Word(509614080, a1, a2, a3)
 	case alSym("fsqrt-d"):
 		return xaBeA64Dproc2Word(509722624, a1, a2, 0)
+	case alSym("frintm-d"):
+		return xaBeA64Dproc2Word(509952000, a1, a2, 0)
+	case alSym("frintp-d"):
+		return xaBeA64Dproc2Word(509919232, a1, a2, 0)
+	case alSym("frintz-d"):
+		return xaBeA64Dproc2Word(509984768, a1, a2, 0)
 	case alSym("fmadd-d"):
 		return xaBeA64Dproc3Word(524288000, a1, a2, a3, a4)
 	case alSym("fcmp-d"):

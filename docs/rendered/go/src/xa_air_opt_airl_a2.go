@@ -1208,6 +1208,9 @@ func xaAirOptLSbposSafeOpP(op any) any {
 				alEqual(op, "l.fmax") ||
 				alEqual(op, "l.fcmp") ||
 				alEqual(op, "l.fsqrt") ||
+				alEqual(op, "l.ffloor") ||
+				alEqual(op, "l.fceil") ||
+				alEqual(op, "l.ftrunc") ||
 				alEqual(op, "l.fma") ||
 				alEqual(op, "l.fmsub"))
 		} else if (c2 == 103) {

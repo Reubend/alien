@@ -1363,6 +1363,9 @@ func xavAirOpRows() -> [Any] {
         ["l.fmul", 2, 2, nil],
         ["l.fdiv", 2, 2, nil],
         ["l.fsqrt", 1, 1, nil],
+        ["l.ffloor", 1, 1, nil],
+        ["l.fceil", 1, 1, nil],
+        ["l.ftrunc", 1, 1, nil],
         ["l.fma", 3, 3, nil],
         ["l.fmsub", 3, 3, nil],
         ["l.fmin", 2, 2, nil],
@@ -1697,6 +1700,9 @@ func xavAirBuiltinCloNames() -> XaiStrList {
         "f64>",
         "f64p",
         "f64sqrt",
+        "f64-floor",
+        "f64-ceil",
+        "f64-trunc",
         "fd-close",
         "fd-fallocate",
         "fd-fallocate-keep-size",
@@ -2851,7 +2857,7 @@ func xavAirLMiscTypingErr(_ dsts: XaiStrPairList, _ op: String, _ args: Any?, _ 
         op == "l.fma" ||
         op == "l.fmsub") {
         return ((xavAirDst1Err(dsts, "float", op)) != nil || (xavAirOpndsInErr(args, d0, valTy, op, 0)) != nil)
-    } else if (op == "l.fmin" || op == "l.fmax") {
+    } else if (op == "l.fmin" || op == "l.fmax" || op == "l.ffloor" || op == "l.fceil" || op == "l.ftrunc") {
         return ((xavAirDst1Err(dsts, "f64", op)) != nil ||
             (xavAirOpndsInErr(args, "f64", valTy, op, 0)) != nil)
     } else if op == "l.cvt.i64.f64" {
@@ -3102,22 +3108,24 @@ func xavAirVTypingErr(_ dsts: XaiStrPairList, _ op: String, _ args: Any?, _ valT
     } else if (op == "v.pack" || op == "v.packh") {
         let t0 = xavAirOpndTy(xavAirNthOpnd(rem, 0), valTy)
         let t1 = xavAirOpndTy(xavAirNthOpnd(rem, 1), valTy)
-        if !(stringp(mty) && (mty == "vec:f64:2" || (op == "v.pack" && mty == "vec:f64:4"))) {
-            return op + " needs a leading (type (vec f64 2|4))"
-        } else if !(pairp(dsts) && dsts.1 == nil && d0 == mty) {
-            return op + " needs one destination matching its (type T)"
-        } else if (op == "v.packh" || mty == "vec:f64:4") {
-            if (t0 == "vec:f64:2" && t1 == "vec:f64:2") {
-                return nil
+        let dOk = (pairp(dsts) &&
+            dsts.1 == nil &&
+            stringp(mty) &&
+            d0 == mty &&
+            (d0 == "vec:f64:2" || (op == "v.pack" && d0 == "vec:f64:4")))
+        let lOk = ({
+            if (op == "v.packh" || d0 == "vec:f64:4") {
+                return (t0 == "vec:f64:2" && t1 == "vec:f64:2")
             } else {
-                return op + " requires two (vec f64 2) operands"
+                return ((t0 == "f64" && t1 == "f64") || (t0 == "vec:f64:2" && t1 == "vec:f64:2"))
             }
+        }())
+        if !(dOk != nil) {
+            return op + " must produce (vec f64 2|4) matching leading (type T)"
+        } else if !(lOk != nil) {
+            return op + " operand type mismatch"
         } else {
-            if ((t0 == "f64" && t1 == "f64") || (t0 == "vec:f64:2" && t1 == "vec:f64:2")) {
-                return nil
-            } else {
-                return "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"
-            }
+            return nil
         }
     } else if op == "v.widen" {
         return ((xavAirDst1Err(dsts, "vec", op)) != nil ||

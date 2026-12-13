@@ -2539,11 +2539,11 @@ private fun xaBeWasmTreeableOpP(op: Any?): Any? {
             "l.gt", "l.ge", "l.ult", "l.ule", "l.ugt", "l.uge", "l.shl", "l.shr",
             "l.sar", "l.not", "l.neg", "l.clz", "l.ctz", "l.popcnt", "l.zext", "l.sext",
             "l.trunc", "l.bitcast", "l.fadd", "l.fsub", "l.fmul", "l.fdiv", "l.fsqrt",
-            "l.cvt.f64.i64", "l.cvt.f32.f64", "l.cvt.f64.f32", "l.tag", "l.addr",
-            "l.fix.word", "l.val.bits", "l.ptr.to.i64", "l.i64.to.ptr",
-            "l.val.from.i64", "h.refine", "l.select", "l.rotr32", "l.alloca",
-            "l.sym.addr", "v.add", "v.sub", "v.mul", "v.div", "v.sqrt", "v.min",
-            "v.max", "v.and", "v.or", "v.xor", "v.cmpeq", "v.cmpgt"
+            "l.ffloor", "l.fceil", "l.ftrunc", "l.cvt.f64.i64", "l.cvt.f32.f64",
+            "l.cvt.f64.f32", "l.tag", "l.addr", "l.fix.word", "l.val.bits",
+            "l.ptr.to.i64", "l.i64.to.ptr", "l.val.from.i64", "h.refine", "l.select",
+            "l.rotr32", "l.alloca", "l.sym.addr", "v.add", "v.sub", "v.mul", "v.div",
+            "v.sqrt", "v.min", "v.max", "v.and", "v.or", "v.xor", "v.cmpeq", "v.cmpgt"
         ))(true),
         `else`(null)
     )

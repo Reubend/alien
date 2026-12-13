@@ -4573,6 +4573,26 @@ private fun xaBeA64LowerInstOpG4(ins: Any?, st: Any?, opstr: Any?, args: Any?, d
                     }
                     return xaBeA64StoreFpr(d0Xloc, tx, fr, s1)
                 }
+                (opstr == "l.ffloor" || opstr == "l.fceil" || opstr == "l.ftrunc") -> {
+                    val aop = run {
+                        when {
+                            opstr == "l.ffloor" -> {
+                                "frintm-d"
+                            }
+                            opstr == "l.fceil" -> {
+                                "frintp-d"
+                            }
+                            else -> {
+                                "frintz-d"
+                            }
+                        }
+                    }
+                    val dx = xaBeA64OpFprId(d0Xloc)
+                    val tx = if (dx >= 0L) dx else 30L
+                    val s0 = xaBeA64LoadOpFprTyped(args.first, "f64", tx, locMap, vmap, fr, dataMap, st)
+                    val s1 = xaBeA64Emit(listOf(aop, tx, tx), s0)
+                    return xaBeA64StoreFpr(d0Xloc, tx, fr, s1)
+                }
                 opstr == "l.fma" -> {
                     return xaBeA64EmitFma(
                         d0Xloc,

@@ -311,6 +311,18 @@ function xaoPureOpP(sym_2) {
     {
       return true;
     }
+    case sym("f64-floor"):
+    {
+      return true;
+    }
+    case sym("f64-ceil"):
+    {
+      return true;
+    }
+    case sym("f64-trunc"):
+    {
+      return true;
+    }
     case sym("f64-vec-make"):
     {
       return true;

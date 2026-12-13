@@ -3226,7 +3226,7 @@ pub fn xa_be_a64_leaf_mins(ins: Val, defs: Val) -> Val {
         }
     } else if __xar_case_k == sym("fadd-d") || __xar_case_k == sym("fsub-d") || __xar_case_k == sym("fmul-d") || __xar_case_k == sym("fdiv-d") {
         xa_be_a64_leaf_ftransfer(ins, defs, 4, None, vec![2, 3], None, sym("fpr"), None, 0)
-    } else if __xar_case_k == sym("fsqrt-d") || __xar_case_k == sym("fmov-dd") {
+    } else if __xar_case_k == sym("fsqrt-d") || __xar_case_k == sym("frintm-d") || __xar_case_k == sym("frintp-d") || __xar_case_k == sym("frintz-d") || __xar_case_k == sym("fmov-dd") {
         xa_be_a64_leaf_ftransfer(ins, defs, 3, None, vec![2], None, sym("fpr"), None, 0)
     } else if __xar_case_k == sym("fmadd-d") || __xar_case_k == sym("fmsub-d") {
         xa_be_a64_leaf_ftransfer(ins, defs, 5, None, vec![2, 3, 4], None, sym("fpr"), None, 0)

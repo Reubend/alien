@@ -326,6 +326,9 @@ xa_air_opt_h_rt_proven_fact(Rtn) ->
             (Rtn =:= "rt_b_f64_mul") orelse
             (Rtn =:= "rt_b_f64_div") orelse
             (Rtn =:= "rt_b_f64_sqrt") orelse
+            (Rtn =:= "rt_b_f64_floor") orelse
+            (Rtn =:= "rt_b_f64_ceil") orelse
+            (Rtn =:= "rt_b_f64_trunc") orelse
             (Rtn =:= "rt_f64_box") orelse
             (Rtn =:= "rt_b_f64_vec_ref") orelse
             (xa_word_rt_kind(Rtn) =:= "f64") orelse
@@ -4937,13 +4940,7 @@ xa_air_opt_h_inline_fn(Fn, CandMap, FnFixM) ->
                         true -> Blks1;
                         false -> xa_air_opt_apply_subst_blks(Blks1, 0, al_len(Blks1), RetSubst, nil)
                     end,
-                    xa_air_opt_rebuild_fn(
-                        case (al_len(RetSubst) =:= 0) of
-                            true -> Fn;
-                            false -> xa_dws_h_subst_locals(Fn, RetSubst)
-                        end,
-                        Blks2
-                    )
+                    xa_air_opt_rebuild_fn(Fn, Blks2)
             end
     end.
 

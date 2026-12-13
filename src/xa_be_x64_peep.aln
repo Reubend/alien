@@ -1690,15 +1690,15 @@
        ;; Emit near rel32 `jcc` (op 5; op 6 is short rel8 `jcc-s`) so arbitrarily far `jmp`/`jmp-s` targets always fit.
        (let ((r1s (xa-be-x64-pp-skip-unref r1 ref-m)))
          (cons (list (list 5 (xa-be-x64-invert-cc (nth 1 ins)) (nth 1 (car r1s)))) (cdr r1s))))
-      ((and (fx= op 94) (pairp r1) (fx= (car (car r1)) 90)
+      ((and (fx= op 94) (pairp r1) (or (fx= (car (car r1)) 90) (fx= (car (car r1)) 262))
             (fx= (nth 1 (car r1)) (nth 1 ins)) (fx= (nth 2 (car r1)) (nth 1 ins)))
-       (cons (list (list 90 (nth 1 ins) (nth 2 ins))) (cdr r1)))
-      ;; (14b) `(152 d s) (90 d d)` -> `(90 d s)` when `d`'s upper 64-bit lane is provably dead after!
+       (cons (list (if (fx= (car (car r1)) 262) (list 262 (nth 1 ins) (nth 2 ins) (nth 3 (car r1))) (list 90 (nth 1 ins) (nth 2 ins)))) (cdr r1)))
+      ;; (14b) `(152 d s) (90/262 d d [imm])` -> `(90/262 d s [imm])` when `d`'s upper 64-bit lane is provably dead after!
       ((and (fx= op 152) (not (fx= (nth 1 ins) (nth 2 ins)))
-            (pairp r1) (fx= (car (car r1)) 90)
+            (pairp r1) (or (fx= (car (car r1)) 90) (fx= (car (car r1)) 262))
             (fx= (nth 1 (car r1)) (nth 1 ins)) (fx= (nth 2 (car r1)) (nth 1 ins))
             (xa-be-x64-pp-xmm-hi-dead-m (fxshl 1 (nth 1 ins)) (cdr r1) 32))
-       (cons (list (list 90 (nth 1 ins) (nth 2 ins))) (cdr r1)))
+       (cons (list (if (fx= (car (car r1)) 262) (list 262 (nth 1 ins) (nth 2 ins) (nth 3 (car r1))) (list 90 (nth 1 ins) (nth 2 ins)))) (cdr r1)))
       ;; (15) Full 128-bit exact load-to-xmm15 fold: works for BOTH `op 97` (`movupd`) AND `op 95` (`movsd`, which zeroes
       ;;      `[127:64]`): `(95/97 d base off) (152 15 d) (152 d x) (op d 15)` -> `(95/97 15 base off) (152 d x) (op d 15)`.
       ;;      Because `(152 d x)` is full 128-bit `movdqa` overwriting all 128 bits of `d`, and `(95 15 base off)` zeroes
@@ -1941,7 +1941,7 @@
         ((and (or (fx= op 95) (fx= op 97)) (not (fx= (nth 1 ins) 15)) (not (fx= (nth 1 ins) s)))
          (xa-be-x64-pp-drop-dup-x15 s (cdr xs) (fx- fuel 1) (cons ins mid)))
         ((and (or (fx= op 86) (fx= op 87) (fx= op 88) (fx= op 89) (fx= op 90) (fx= op 94) (fx= op 99) (fx= op 100)
-                  (fx= op 101) (fx= op 102) (fx= op 152) (fx= op 194) (fx= op 208) (fx= op 209))
+                  (fx= op 101) (fx= op 102) (fx= op 152) (fx= op 194) (fx= op 208) (fx= op 209) (fx= op 262))
               (not (fx= (nth 1 ins) 15)) (not (fx= (nth 1 ins) s)))
          (xa-be-x64-pp-drop-dup-x15 s (cdr xs) (fx- fuel 1) (cons ins mid)))
         ((or (fx= op 96) (fx= op 98))
@@ -1962,7 +1962,7 @@
             (let* ((d (nth 1 ins)) (s (nth 2 ins)) (db (fxshl 1 d)) (sb (fxshl 1 s))
                    (mk1 (if (not (fx= (fxand mk sb) 0)) (fxor mk db) (fxand mk (fxxor 65535 db)))))
               (xa-be-x64-pp-xmm-hi-dead-m mk1 (cdr xs) (fx- fuel 1))))
-           ((or (fx= op 86) (fx= op 87) (fx= op 88) (fx= op 89) (fx= op 90) (fx= op 94) (fx= op 96))
+           ((or (fx= op 86) (fx= op 87) (fx= op 88) (fx= op 89) (fx= op 90) (fx= op 94) (fx= op 96) (fx= op 262))
             (xa-be-x64-pp-xmm-hi-dead-m mk (cdr xs) (fx- fuel 1)))
            ((fx= op 101)
             (let ((db (fxshl 1 (nth 1 ins))))

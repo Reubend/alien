@@ -2175,7 +2175,8 @@ xa_typ_builtin_arg_type(Hn, Argc, Idx) ->
                                     "fxmulhi"
                                 )))) of
                             true -> 1;
-                            false -> case (((Argc =:= 1) andalso al_truthy(xa_str_in(Hn, "f64sqrt", "f64->int", "f64->str", "f64->bits"))) orelse
+                            false -> case (((Argc =:= 1) andalso
+                                    al_truthy(xa_str_in(Hn, "f64sqrt", "f64-floor", "f64-ceil", "f64-trunc", "f64->int", "f64->str", "f64->bits"))) orelse
                                 ((Argc =:= 2) andalso
                                     al_truthy(xa_str_in(Hn, "f64+", "f64-", "f64*", "f64/", "f64<", "f64>", "f64=")))) of
                                 true -> "f64";

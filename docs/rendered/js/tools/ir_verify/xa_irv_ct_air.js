@@ -1893,8 +1893,7 @@ function xctRtKind(name) {
   } else if ((al_equal(name, "rt_w1d_vec_writable") ||
     al_equal(name, "rt_w1d_strbuf_writable") ||
     al_equal(name, "rt_w1d_in_nursery") ||
-    al_equal(name, "rt_w1d_hash_seed") ||
-    al_equal(name, "rt_x64_wr_slow"))) {
+    al_equal(name, "rt_w1d_hash_seed"))) {
     return "meta0";
   } else if (al_equal(name, "rt_b_fxmulhi")) {
     return "mulhi";
@@ -4137,20 +4136,29 @@ function xctFloatOpP(op) {
           (
             al_equal(op, "l.fsqrt") ||
             (
-              al_equal(op, "l.fma") ||
+              al_equal(op, "l.ffloor") ||
               (
-                al_equal(op, "l.fmsub") ||
+                al_equal(op, "l.fceil") ||
                 (
-                  al_equal(op, "l.fmin") ||
+                  al_equal(op, "l.ftrunc") ||
                   (
-                    al_equal(op, "l.fmax") ||
+                    al_equal(op, "l.fma") ||
                     (
-                      al_equal(op, "l.fcmp") ||
+                      al_equal(op, "l.fmsub") ||
                       (
-                        al_equal(op, "l.cvt.i64.f64") ||
+                        al_equal(op, "l.fmin") ||
                         (
-                          al_equal(op, "l.cvt.f64.i64") ||
-                          (al_equal(op, "l.cvt.f32.f64") || al_equal(op, "l.cvt.f64.f32"))
+                          al_equal(op, "l.fmax") ||
+                          (
+                            al_equal(op, "l.fcmp") ||
+                            (
+                              al_equal(op, "l.cvt.i64.f64") ||
+                              (
+                                al_equal(op, "l.cvt.f64.i64") ||
+                                (al_equal(op, "l.cvt.f32.f64") || al_equal(op, "l.cvt.f64.f32"))
+                              )
+                            )
+                          )
                         )
                       )
                     )

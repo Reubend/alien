@@ -61,6 +61,9 @@ xa_air_opt_gvn_nonbarrier_fast_p(Op) ->
                                     (Op =:= "l.fmul") orelse
                                     (Op =:= "l.fdiv") orelse
                                     (Op =:= "l.fsqrt") orelse
+                                    (Op =:= "l.ffloor") orelse
+                                    (Op =:= "l.fceil") orelse
+                                    (Op =:= "l.ftrunc") orelse
                                     (Op =:= "l.fma") orelse
                                     (Op =:= "l.fmsub") orelse
                                     (Op =:= "l.fcmp") orelse
@@ -366,6 +369,9 @@ xa_air_opt_gvn_arith_op_p(Op) ->
                         (Op =:= "l.fsub") orelse
                         (Op =:= "l.fdiv") orelse
                         (Op =:= "l.fsqrt") orelse
+                        (Op =:= "l.ffloor") orelse
+                        (Op =:= "l.fceil") orelse
+                        (Op =:= "l.ftrunc") orelse
                         (Op =:= "l.fma") orelse
                         (Op =:= "l.fmsub") orelse
                         (Op =:= "l.fmin") orelse
@@ -5875,7 +5881,7 @@ xa_air_opt_l_fn(Fn0) ->
 %% strength reduction (xa-air-opt-kb-f64-fn) and the known-bits pass (xa-air-opt-kb-fn) run first, so strength
 %% reduction folds the branches they decide.
 xa_air_opt_l_fn_core(Fn0) ->
-    Fn = xa_word_l_cse_addc_fn(xa_air_opt_l_dom_prop_fn(xa_air_opt_kd_fn(xa_air_opt_kb_fn(xa_air_opt_kb_f64_fn(xa_air_opt_l_kind_guard_fold(xa_dws_airl_unbox_locals(Fn0))))))),
+    Fn = xa_word_l_cse_addc_fn(xa_air_opt_l_dom_prop_fn(xa_air_opt_kd_fn(xa_air_opt_kb_fn(xa_air_opt_kb_f64_fn(xa_air_opt_l_kind_guard_fold(Fn0)))))),
     Blocks0 = xa_air_fn_blocks(Fn),
     Valtbl0 = xa_air_fn_valtbl(Fn),
     Blkidx0 = xa_air_fn_blkidx(Fn),

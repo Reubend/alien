@@ -196,6 +196,15 @@ fun xaoPureOpP(sym: Any?): Any? {
         "f64=" -> {
             return true
         }
+        "f64-floor" -> {
+            return true
+        }
+        "f64-ceil" -> {
+            return true
+        }
+        "f64-trunc" -> {
+            return true
+        }
         "f64-vec-make" -> {
             return true
         }

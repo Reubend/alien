@@ -2301,7 +2301,8 @@ func xcbSimdOpErr(_ op: Int64, _ ins: [Any]) -> String? {
                 op == 239 ||
                 op == 253 ||
                 op == 254 ||
-                op == 255) {
+                op == 255 ||
+                op == 262) {
                 return (al == 4 && xavRegOkP(r2) != nil && fixnump(r3) != nil && r3 >= 0 && r3 <= 255)
             } else if (op == 110 || op == 125) {
                 return ((al == 4 || (al == 5 && nth(4, ins) == 0)) && xavRegOkP(r2) != nil && xavRegOkP(r3) != nil)
@@ -2495,7 +2496,8 @@ func xcbSimdFloatP(_ op: Int64) -> Bool {
             225,
             226,
             184,
-            185
+            185,
+            262
         ]
     )
 }
@@ -2629,8 +2631,7 @@ func xcbRtExtraArgP(_ name: String) -> Bool {
 func xcbRtCall(_ c: XaiCfgMap, _ st: Any?, _ name: String, _ idx: Int64) -> Any? {
     let `where` = xcbWhere(c, idx)
     let c0 = xcbRtSelfCheck(c, st, name, idx)
-    let wrsP = name == "rt_x64_wr_slow"
-    let baseArgs = (wrsP != nil ? [xcbReg(st, 10)] : xcbArgAvs(st))
+    let baseArgs = xcbArgAvs(st)
     let site = c["fn"] + "@" + String(idx)
     let (c1, args) = ({
         if xcbRtExtraArgP(name) {
@@ -2649,10 +2650,10 @@ func xcbRtCall(_ c: XaiCfgMap, _ st: Any?, _ name: String, _ idx: Int64) -> Any?
         let (gset0, gclr, xset, xclr) = xavCallClobberMasks(name, c["rt"], [:])
         let kind = xctRtKind(name)
         let gset = ((kind == "unbox" || kind == "box") ? gset0 | 4038 : gset0)
-        let st2 = xcbClobber(xcbClobber((wrsP != nil ? st : xcbDropTcWords(st)), gset, 0, 0), xset, 16, 0)
+        let st2 = xcbClobber(xcbClobber(xcbDropTcWords(st), gset, 0, 0), xset, 16, 0)
         let (c3, st3) = xcbRtUnkWrite(c2, st2, name, args, `where`)
         let (c4, st4, r4) = xcbRtConsume(c3, st3, name, args, r, site, `where`)
-        return (c4, xcbDropSv(xcbKillBelowSp(xcbSetFlags(xcbSet(st4, (wrsP != nil ? 10 : 0), r4), true, nil), xcbSp(st4))))
+        return (c4, xcbDropSv(xcbKillBelowSp(xcbSetFlags(xcbSet(st4, 0, r4), true, nil), xcbSp(st4))))
     }
 }
 

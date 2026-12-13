@@ -70,6 +70,9 @@
 ;; Expose exact fused operations and half conversions to interpreted programs.
 (xae-def-b xae-b-f64-fma "f64-fma" xae-fma64 f64num-f64 f64num-f64 f64num-f64)
 (xae-def-b xae-b-f32-fma "f32-fma" xae-fma32 f64num-f64 f64num-f64 f64num-f64)
+(xae-def-b xae-b-f64-floor "f64-floor" f64-floor f64num)
+(xae-def-b xae-b-f64-ceil "f64-ceil" f64-ceil f64num)
+(xae-def-b xae-b-f64-trunc "f64-trunc" f64-trunc f64num)
 (xae-def-b xae-b-f16-widen "f16-bits->f32" f16-bits->f32 int)
 (xae-def-b xae-b-f16-narrow "f32->f16-bits" f32->f16-bits f64num-f64)
 

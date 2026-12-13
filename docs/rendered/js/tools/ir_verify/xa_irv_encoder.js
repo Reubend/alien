@@ -571,9 +571,10 @@ function xavGenFpxOps(acc) {
   const __th_26 = xavGenCross(258n, [r, r, [0n, 1n]], __th_25);
   const __th_27 = xavGenCross(259n, rr, __th_26);
   const __th_28 = xavGenCross(260n, rr, __th_27);
+  const __th_29 = xavGenCross(262n, [r, r, [0n, 1n, 2n, 3n, 8n, 9n, 10n, 11n]], __th_28);
   return append(
     [[227n], [228n], [229n], [230n], [231n], [232n], [233n], [234n], [237n], [243n], [244n]],
-    __th_28
+    __th_29
   );
 }
 

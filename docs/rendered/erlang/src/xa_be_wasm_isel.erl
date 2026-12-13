@@ -2476,15 +2476,26 @@ xa_be_wasm_emit_unary(Ins, Op, Fx, Mc, Acc) ->
             end, al_car(R_14))
         ), al_cdr(R_14))
         end),
+        (("l.ffloor")("l.fceil", "l.ftrunc"))(begin
+            R_15 = xa_be_wasm_op(Src, 124, nil, Fx, Mc, Acc),
+            Wop = case (Op =:= "l.fceil") of
+                true -> 155;
+                false -> case (Op =:= "l.ffloor") of
+                    true -> 156;
+                    false -> 157
+                end
+            end,
+            al_cons(xa_be_wasm_set(Dn, 124, Fx, al_cons(Wop, al_car(R_15))), al_cdr(R_15))
+        end),
         ("l.cvt.i64.f64")(begin
             Sinfo = xa_be_wasm_fn_info("__wasm_f64_to_i64", Mc),
-            R_15 = xa_be_wasm_op(Src, 124, nil, Fx, Mc, Acc),
+            R_16 = xa_be_wasm_op(Src, 124, nil, Fx, Mc, Acc),
             case (not (Sinfo =:= nil orelse Sinfo =:= [])) of
-                true -> al_cons(xa_be_wasm_set(Dn, 126, Fx, xa_obj_wasm_call(al_nth(0, Sinfo), al_car(R_15))), al_cdr(R_15));
+                true -> al_cons(xa_be_wasm_set(Dn, 126, Fx, xa_obj_wasm_call(al_nth(0, Sinfo), al_car(R_16))), al_cdr(R_16));
                 false ->
                     Tf = maps:get("tf", Fx, nil),
                     A1_3 = xa_be_wasm_asm(
-                        al_car(R_15),
+                        al_car(R_16),
                         ltee(Tf),
                         lget(Tf),
                         Op(97),
@@ -2503,12 +2514,12 @@ xa_be_wasm_emit_unary(Ins, Op, Fx, Mc, Acc) ->
                         i64(-9223372036854775808),
                         end_()
                     ),
-                    al_cons(xa_be_wasm_set(Dn, 126, Fx, A1_3), al_cdr(R_15))
+                    al_cons(xa_be_wasm_set(Dn, 126, Fx, A1_3), al_cdr(R_16))
             end
         end),
         ("l.cvt.f64.i64")(begin
             F32p_1 = (Dt =:= "f32"),
-            R_16 = xa_be_wasm_op(Src, 126, nil, Fx, Mc, Acc),
+            R_17 = xa_be_wasm_op(Src, 126, nil, Fx, Mc, Acc),
             al_cons(xa_be_wasm_set(
             Dn,
             case al_truthy(F32p_1) of
@@ -2519,16 +2530,16 @@ xa_be_wasm_emit_unary(Ins, Op, Fx, Mc, Acc) ->
             al_cons(case al_truthy(F32p_1) of
                 true -> 180;
                 false -> 185
-            end, al_car(R_16))
-        ), al_cdr(R_16))
+            end, al_car(R_17))
+        ), al_cdr(R_17))
         end),
         ("l.cvt.f32.f64")(begin
-            R_17 = xa_be_wasm_op(Src, 124, nil, Fx, Mc, Acc),
-            al_cons(xa_be_wasm_set(Dn, 125, Fx, al_cons(182, al_car(R_17))), al_cdr(R_17))
+            R_18 = xa_be_wasm_op(Src, 124, nil, Fx, Mc, Acc),
+            al_cons(xa_be_wasm_set(Dn, 125, Fx, al_cons(182, al_car(R_18))), al_cdr(R_18))
         end),
         ("l.cvt.f64.f32")(begin
-            R_18 = xa_be_wasm_op(Src, 125, nil, Fx, Mc, Acc),
-            al_cons(xa_be_wasm_set(Dn, 124, Fx, al_cons(187, al_car(R_18))), al_cdr(R_18))
+            R_19 = xa_be_wasm_op(Src, 125, nil, Fx, Mc, Acc),
+            al_cons(xa_be_wasm_set(Dn, 124, Fx, al_cons(187, al_car(R_19))), al_cdr(R_19))
         end),
         else_(error(("unsupported on wasm32: " ++ Op)))
     ).
@@ -2685,7 +2696,7 @@ xa_be_wasm_lower_inst(Ins, Bi, Ii, Fx, Mc, Acc) ->
         ("l.f16.narrow")(xa_be_wasm_emit_f16(Ins, nil, Fx, Mc, Acc)),
         ("l.fcmp")(xa_be_wasm_fcmp(Ins, Fx, Mc, Acc)),
         (("l.fmin")("l.fmax"))(xa_be_wasm_fminmax(Ins, Fx, Mc, Acc)),
-        (("l.zext")("l.sext", "l.trunc", "l.bitcast", "l.not", "l.neg", "l.clz", "l.ctz", "l.popcnt", "l.bswap", "l.fsqrt", "l.cvt.i64.f64", "l.cvt.f64.i64", "l.cvt.f32.f64", "l.cvt.f64.f32"))(xa_be_wasm_emit_unary(Ins, Op, Fx, Mc, Acc)),
+        (("l.zext")("l.sext", "l.trunc", "l.bitcast", "l.not", "l.neg", "l.clz", "l.ctz", "l.popcnt", "l.bswap", "l.fsqrt", "l.ffloor", "l.fceil", "l.ftrunc", "l.cvt.i64.f64", "l.cvt.f64.i64", "l.cvt.f32.f64", "l.cvt.f64.f32"))(xa_be_wasm_emit_unary(Ins, Op, Fx, Mc, Acc)),
         ("l.rotr32")(xa_be_wasm_emit_rotr32(Ins, Fx, Mc, Acc)),
         ("l.cycles")(xa_be_wasm_emit_nullary_call(Ins, "rt_wasm_clock_ns", xa_obj_wasm_i64_const(1, nil), Fx, Mc, Acc)),
         ("l.cpu.has")(al_cons(xa_be_wasm_set(D0, 126, Fx, xa_obj_wasm_i64_const(0, Acc)), Mc)),

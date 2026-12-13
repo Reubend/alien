@@ -1450,6 +1450,12 @@ func xaAirRtApplyUnop(_ hd: Any?, _ pairOp: Any?, _ st: Any?) -> Any? {
         return xaAirRtEmit1("ng_", "i64", "l.neg", [op], st)
     } else if hd == "fsqrt" {
         return xaAirRtEmit1("sq_", "f64", "l.fsqrt", [op], st)
+    } else if hd == "ffloor" {
+        return xaAirRtEmit1("fl_", "f64", "l.ffloor", [op], st)
+    } else if hd == "fceil" {
+        return xaAirRtEmit1("cl_", "f64", "l.fceil", [op], st)
+    } else if hd == "ftrunc" {
+        return xaAirRtEmit1("tr_", "f64", "l.ftrunc", [op], st)
     } else if hd == "i64->f64" {
         return xaAirRtEmit1("cf_", "f64", "l.cvt.f64.i64", [op], st)
     } else if hd == "f64->i64" {
@@ -2858,6 +2864,9 @@ private func xaAirRtStepExprAlu(_ hd: Any?, _ form: Any?, _ kstk: Any?, _ st: An
         hd == "neg" ||
         hd == "not" ||
         hd == "fsqrt" ||
+        hd == "ffloor" ||
+        hd == "fceil" ||
+        hd == "ftrunc" ||
         hd == "i64->f64" ||
         hd == "f64->i64" ||
         hd == "f32->f64" ||

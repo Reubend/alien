@@ -768,7 +768,7 @@ fun xaBeX64LeafMirRegs(ins: Any?, lm: Any?, rmask: Any?, win64P: Any?, mo: Any?)
         }
         (xaBeX64LeafInP(
             op,
-            listOf(83L, 86L, 87L, 88L, 89L, 90L, 91L, 94L, 152L, 168L, 184L, 185L, 195L, 116L, 117L)
+            listOf(83L, 86L, 87L, 88L, 89L, 90L, 91L, 94L, 152L, 168L, 184L, 185L, 195L, 116L, 117L, 262L)
         )) != null -> {
             if ((xaBeX64LeafXmmsOkP(ins, listOf(1L, 2L), win64P)) != null) {
                 return 0L
@@ -1465,7 +1465,7 @@ fun xaBeLeafPromoStep(ins: Any?, isa: Any?, scratch: Any?): Any? {
                             0L, 5L, 6L, 7L, 8L, 21L, 51L, 191L, 10L, 13L, 22L, 28L, 91L, 3L, 39L, 136L,
                             144L, 142L, 41L, 43L, 45L, 188L, 248L, 96L, 115L, 83L, 86L, 87L, 88L, 89L,
                             90L, 94L, 95L, 114L, 116L, 117L, 152L, 168L, 184L, 185L, 195L, 196L, 197L,
-                            79L, 92L
+                            79L, 92L, 262L
                         )
                     )) != null -> {
                         return "keep"
@@ -1524,8 +1524,9 @@ fun xaBeLeafPromoStep(ins: Any?, isa: Any?, scratch: Any?): Any? {
                     "stur-w", "stur-h", "stur-b", "str-rx", "str-rw", "str-rh", "str-rb",
                     "stp-off", "ldr-d", "ldr-s", "ldur-d", "ldur-s", "str-d", "str-s", "stur-d",
                     "stur-s", "ldr-rd", "ldr-rs", "str-rd", "str-rs", "fadd-d", "fsub-d",
-                    "fmul-d", "fdiv-d", "fsqrt-d", "fmov-dd", "fcvt-ds", "fcvt-sd", "fmadd-d",
-                    "fmsub-d", "fcmp-d", "fcsel-d", "fmov-dx", "scvtf-dx"
+                    "fmul-d", "fdiv-d", "fsqrt-d", "frintm-d", "frintp-d", "frintz-d",
+                    "fmov-dd", "fcvt-ds", "fcvt-sd", "fmadd-d", "fmsub-d", "fcmp-d", "fcsel-d",
+                    "fmov-dx", "scvtf-dx"
                 )
             )) != null -> {
                 return "keep"
@@ -2426,7 +2427,7 @@ fun xaBeX64LeafXmmPos(ins: Any?): Any? {
         }
         (xaBeX64LeafInP(
             op,
-            listOf(83L, 86L, 87L, 88L, 89L, 90L, 91L, 94L, 152L, 168L, 184L, 185L, 195L, 116L, 117L)
+            listOf(83L, 86L, 87L, 88L, 89L, 90L, 91L, 94L, 152L, 168L, 184L, 185L, 195L, 116L, 117L, 262L)
         )) != null -> {
             return listOf(1L, 2L)
         }

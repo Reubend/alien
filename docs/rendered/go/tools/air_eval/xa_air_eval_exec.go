@@ -1,6 +1,8 @@
 // [Alien pure view (go) | 88 fns, 0 structs | 5 effectful]
 package alien
 
+import alMath "math"
+
 // Alien semantics helpers used below
 type AlSym string
 
@@ -207,6 +209,9 @@ func alBigInt(s string) any { panic("Alien integer literal " + s + " exceeds the
 func alQuasiquote(x any) any { return x }
 func alUnquoteSplice(x any) any { return x }
 func alValues(xs ...any) []any { return xs }
+func alF64Floor(x float64) float64 { return alMath.Floor(x) }
+func alF64Ceil(x float64) float64 { return alMath.Ceil(x) }
+func alF64Trunc(x float64) float64 { return alMath.Trunc(x) }
 func alNarrow[T any](x any) T {
 	var zero T
 	if x == nil { return zero }
@@ -486,14 +491,29 @@ func xaireCallRt(rname string, vals XaaeAnyList, st XaaeState) any {
 				)
 			case "rt_b_f64_fma", "rt_b_f32_fma", "rt_b_f16_bits_to_f32", "rt_b_f32_to_f16_bits":
 				return xaireCallRtFpx(rname, vals, st)
-			case "rt_b_f64_sqrt":
+			case "rt_b_f64_sqrt", "rt_b_f64_floor", "rt_b_f64_ceil", "rt_b_f64_trunc":
 				return xaireReqArity(
 					1,
-					"rt_b_f64_sqrt",
+					rname,
 					vals,
 					xaireOkStar(
 						(fa(xaireRtUnboxF64(nth(0, vals), dgen, mem)))(),
-						alValues(true, []any{xaireWrapArena(f64sqrt(fa), astk)}),
+						func() any {
+							r := func() any {
+								__xar_case_k_2 := rname
+								switch __xar_case_k_2 {
+								case "rt_b_f64_sqrt":
+									return f64sqrt(fa)
+								case "rt_b_f64_floor":
+									return alF64Floor(fa)
+								case "rt_b_f64_ceil":
+									return alF64Ceil(fa)
+								default:
+									return alF64Trunc(fa)
+								}
+							}()
+							return alValues(true, []any{xaireWrapArena(r, astk)})
+						}(),
 					),
 				)
 			case "rt_b_f64_lt", "rt_b_f64_gt", "rt_b_f64_eq":
@@ -1777,6 +1797,29 @@ func xaireEvalLFloat(op string, args XaaeAnyList, d0ty any) any {
 				func() any {
 					r := f64sqrt(a)
 					return alValues(true, xaireMkF64(func() any { if alTruthy(isF32) { return xaireRoundF32(r) }; return r }()))
+				}(),
+			),
+		)
+	case "l.ffloor", "l.fceil", "l.ftrunc":
+		return xaireReqMinArity(
+			1,
+			op,
+			args,
+			xaireOkStar(
+				(a(xaireReqF64(nth(0, args), op)))(),
+				func() any {
+					r := func() any {
+						__xar_case_k_2 := op
+						switch __xar_case_k_2 {
+						case "l.ffloor":
+							return alF64Floor(a)
+						case "l.fceil":
+							return alF64Ceil(a)
+						default:
+							return alF64Trunc(a)
+						}
+					}()
+					return alValues(true, xaireMkF64(r))
 				}(),
 			),
 		)

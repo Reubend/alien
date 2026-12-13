@@ -5585,26 +5585,35 @@ pub fn xa_air_r2v_ro_pure_p(op: Val) -> Val {
                     (
                         (op == "l.fsqrt") ||
                         (
-                            (op == "l.add") ||
+                            (op == "l.ffloor") ||
                             (
-                                (op == "l.sub") ||
+                                (op == "l.fceil") ||
                                 (
-                                    (op == "l.mul") ||
+                                    (op == "l.ftrunc") ||
                                     (
-                                        (op == "l.bitcast") ||
+                                        (op == "l.add") ||
                                         (
-                                            (op == "l.val.bits") ||
+                                            (op == "l.sub") ||
                                             (
-                                                (op == "l.fix.word") ||
+                                                (op == "l.mul") ||
                                                 (
-                                                    (op == "h.const") ||
+                                                    (op == "l.bitcast") ||
                                                     (
-                                                        (op == "v.add") ||
+                                                        (op == "l.val.bits") ||
                                                         (
-                                                            (op == "v.sub") ||
+                                                            (op == "l.fix.word") ||
                                                             (
-                                                                (op == "v.mul") ||
-                                                                ((op == "v.broadcast") || ((op == "v.pack") || ((op == "v.packh") || (op == "v.extract"))))
+                                                                (op == "h.const") ||
+                                                                (
+                                                                    (op == "v.add") ||
+                                                                    (
+                                                                        (op == "v.sub") ||
+                                                                        (
+                                                                            (op == "v.mul") ||
+                                                                            ((op == "v.broadcast") || ((op == "v.pack") || ((op == "v.packh") || (op == "v.extract"))))
+                                                                        )
+                                                                    )
+                                                                )
                                                             )
                                                         )
                                                     )

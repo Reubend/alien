@@ -3629,6 +3629,12 @@ pub fn xa_air_l_rt_builtin_lo(hn: Val) -> Val {
         vec![2, 2, "rt_b_f64_div", None]
     } else if (hn == "f64sqrt") {
         vec![1, 1, "rt_b_f64_sqrt", None]
+    } else if (hn == "f64-floor") {
+        vec![1, 1, "rt_b_f64_floor", None]
+    } else if (hn == "f64-ceil") {
+        vec![1, 1, "rt_b_f64_ceil", None]
+    } else if (hn == "f64-trunc") {
+        vec![1, 1, "rt_b_f64_trunc", None]
     } else if (hn == "f64<") {
         vec![2, 2, "rt_b_f64_lt", None]
     } else if (hn == "f64>") {

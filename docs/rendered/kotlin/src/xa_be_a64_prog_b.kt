@@ -3424,7 +3424,7 @@ fun xaBeA64LeafMins(ins: Any?, defs: Any?): Any? {
         "fadd-d", "fsub-d", "fmul-d", "fdiv-d" -> {
             return xaBeA64LeafFtransfer(ins, defs, 4L, null, listOf(2L, 3L), null, "fpr", null, 0L)
         }
-        "fsqrt-d", "fmov-dd" -> {
+        "fsqrt-d", "frintm-d", "frintp-d", "frintz-d", "fmov-dd" -> {
             return xaBeA64LeafFtransfer(ins, defs, 3L, null, listOf(2L), null, "fpr", null, 0L)
         }
         "fmadd-d", "fmsub-d" -> {

@@ -95,6 +95,9 @@ function al_soft_fma(a: number, b: number, c: number, p: number, minExp: number)
 function al_f64_fma(a: number, b: number, c: number): number {
   return al_soft_fma(a, b, c, 53, -1074);
 }
+function al_f64_floor(x: number): number { return Math.floor(x); }
+function al_f64_ceil(x: number): number { return Math.ceil(x); }
+function al_f64_trunc(x: number): number { return Math.trunc(x); }
 function al_f32_fma(a: number, b: number, c: number): number {
   return Math.fround(al_soft_fma(Math.fround(a), Math.fround(b), Math.fround(c), 24, -149));
 }
@@ -133,6 +136,9 @@ function xarPyFpxPrelude(used: ReadonlyMap<unknown, unknown>): string {
   ) + xarPjtrMPrelude(
     used,
     "al_f64_fma"(("def al_f64_fma(a, b, c):\n" + "    from math import fma  # Python 3.13+; no unfused fallback.\n" + "    return fma(a, b, c)\n")),
+    "al_f64_floor"(("def al_f64_floor(x):\n" + "    import math\n" + "    return x if (not math.isfinite(x) or x == 0.0) else float(math.floor(x))\n")),
+    "al_f64_ceil"(("def al_f64_ceil(x):\n" + "    import math\n" + "    if not math.isfinite(x) or x == 0.0: return x\n" + "    r = float(math.ceil(x))\n" + "    return -0.0 if (r == 0.0 and x < 0.0) else r\n")),
+    "al_f64_trunc"(("def al_f64_trunc(x):\n" + "    import math\n" + "    if not math.isfinite(x) or x == 0.0: return x\n" + "    r = float(math.trunc(x))\n" + "    return -0.0 if (r == 0.0 and x < 0.0) else r\n")),
     "al_f32_fma"(("def al_f32_fma(a, b, c):\n" + "    import math, struct\n" + "    a, b, c = al_round_f32(a), al_round_f32(b), al_round_f32(c)\n" + "    p = a * b  # The binary32 product is exact in binary64.\n" + "    if abs(p) < abs(c): p, c = c, p\n" + "    s = p + c\n" + "    if not math.isfinite(s): return s\n" + "    err = c - (s - p)  # FastTwoSum residual.\n" + "    if err != 0 and struct.pack('>d', s)[-1] & 1 == 0:\n" + "        s = math.nextafter(s, math.copysign(math.inf, err))\n" + "    return al_round_f32(s)\n")),
     "al_f16_widen"(("def al_f16_widen(h):\n" + "    import struct\n" + "    sign, exp, frac = (h & 0x8000) << 48, (h >> 10) & 31, h & 1023\n" + "    if exp == 0: return (-1.0 if sign else 1.0) * (frac * (2.0 ** -24))\n" + "    if exp == 31 and frac: frac |= 512  # Quiet, preserving sign and payload.\n" + "    bits = sign | ((2047 if exp == 31 else exp + 1008) << 52) | (frac << 42)\n" + "    return struct.unpack('>d', struct.pack('>Q', bits))[0]\n")),
     "al_f16_narrow"(("def al_f16_narrow(x):\n" + "    import math, struct\n" + "    x = al_round_f32(x)\n" + "    if math.isnan(x): return 0x7e00\n" + "    try:\n        return int.from_bytes(struct.pack('>e', x), 'big')\n" + "    except OverflowError:\n        return 0xfc00 if x < 0.0 else 0x7c00\n"))
@@ -145,6 +151,9 @@ function xarRustFpxPrelude(used: ReadonlyMap<unknown, unknown>): string {
   return xarPjtrMPrelude(
     used,
     "al_f64_fma"("fn al_f64_fma(a: f64, b: f64, c: f64) -> f64 { f64::mul_add(a, b, c) }\n"),
+    "al_f64_floor"("fn al_f64_floor(x: f64) -> f64 { f64::floor(x) }\n"),
+    "al_f64_ceil"("fn al_f64_ceil(x: f64) -> f64 { f64::ceil(x) }\n"),
+    "al_f64_trunc"("fn al_f64_trunc(x: f64) -> f64 { f64::trunc(x) }\n"),
     "al_f32_fma"(("fn al_f32_fma(a: f64, b: f64, c: f64) -> f64 {\n" + "    f32::mul_add(a as f32, b as f32, c as f32) as f64\n}\n")),
     "al_f16_widen"(("fn al_f16_widen(h: i64) -> f64 {\n" + "    let sign = ((h as u64) & 0x8000) << 48;\n" + "    let exp = ((h as u64) >> 10) & 31;\n" + "    let mut frac = (h as u64) & 1023;\n" + "    if exp == 0 { return f64::from_bits(sign | ((frac as f64) / 16777216.0).to_bits()); }\n" + "    if exp == 31 && frac != 0 { frac |= 512; } // Quiet, preserving sign and payload.\n" + "    f64::from_bits(sign | ((if exp == 31 { 2047 } else { exp + 1008 }) << 52) | (frac << 42))\n}\n")),
     "al_f16_narrow"(("fn al_f16_narrow(x: f64) -> i64 {\n" + "    let bits = (x as f32).to_bits();\n" + "    let (sign, exp, frac) = ((bits >> 16) & 0x8000, (bits >> 23) & 255, bits & 0x7fffff);\n" + "    if exp == 255 && frac != 0 { return 0x7e00; }\n" + "    if exp >= 143 { return (sign | 0x7c00) as i64; }\n" + "    if exp < 102 { return sign as i64; }\n" + "    let (base, shift, mant) = if exp >= 113 { ((exp - 112) << 10, 13, frac) }\n" + "        else { (0, 126 - exp, frac | 0x800000) };\n" + "    // Add half minus one, plus the retained bit for ties-to-even.\n" + "    let rounded = (mant + ((1 << (shift - 1)) - 1) + ((mant >> shift) & 1)) >> shift;\n" + "    (sign | (base + rounded)) as i64\n}\n"))
@@ -166,6 +175,9 @@ function xarJsFpxPrelude(used: ReadonlyMap<unknown, unknown>, ts: boolean): stri
   return (((used.has("al_f64_fma") || used.has("al_f32_fma")) ? xarJsSoftFma(ts) : "") + xarPjtrMPrelude(
     used,
     "al_f64_fma"(("function al_f64_fma(a" + num + ", b" + num + ", c" + num + ")" + num + " {\n" + "  return al_soft_fma(a, b, c, 53, -1074);\n}\n")),
+    "al_f64_floor"(("function al_f64_floor(x" + num + ")" + num + " { return Math.floor(x); }\n")),
+    "al_f64_ceil"(("function al_f64_ceil(x" + num + ")" + num + " { return Math.ceil(x); }\n")),
+    "al_f64_trunc"(("function al_f64_trunc(x" + num + ")" + num + " { return Math.trunc(x); }\n")),
     "al_f32_fma"(("function al_f32_fma(a" + num + ", b" + num + ", c" + num + ")" + num + " {\n" + "  return Math.fround(al_soft_fma(Math.fround(a), Math.fround(b), Math.fround(c), 24, -149));\n}\n")),
     "al_f16_widen"(("function al_f16_widen(h" + big + ")" + num + " {\n" + "  const sign = (h & 0x8000n) << 48n, exp = (h >> 10n) & 31n;\n" + "  let frac = h & 1023n;\n" + "  if (exp === 0n) return (sign !== 0n ? -1 : 1) * (Number(frac) / 16777216);\n" + "  if (exp === 31n && frac !== 0n) frac |= 512n; // Quiet, preserving sign and payload where exposed by the engine.\n" + "  const view = new DataView(new ArrayBuffer(8));\n" + "  view.setBigUint64(0, sign | ((exp === 31n ? 2047n : exp + 1008n) << 52n) | (frac << 42n));\n" + "  return view.getFloat64(0);\n}\n")),
     "al_f16_narrow"(("function al_f16_narrow(x" + num + ")" + big + " {\n" + "  const view = new DataView(new ArrayBuffer(4));\n" + "  view.setFloat32(0, x);\n" + "  const bits = view.getUint32(0);\n" + "  const sign = (bits >>> 16) & 0x8000, exp = (bits >>> 23) & 255, frac = bits & 0x7fffff;\n" + "  if (exp === 255 && frac !== 0) return 0x7e00n;\n" + "  if (exp >= 143) return BigInt(sign | 0x7c00);\n" + "  if (exp < 102) return BigInt(sign);\n" + "  const shift = exp >= 113 ? 13 : 126 - exp;\n" + "  const mant = exp >= 113 ? frac : frac | 0x800000;\n" + "  const base = exp >= 113 ? (exp - 112) << 10 : 0;\n" + "  // Add half minus one, plus the retained bit for ties-to-even.\n" + "  const rounded = (mant + ((1 << (shift - 1)) - 1) + ((mant >>> shift) & 1)) >>> shift;\n" + "  return BigInt(sign | (base + rounded));\n}\n"))
@@ -583,7 +595,7 @@ export function xarRenderIfChain(tst: unknown, thn: unknown, els: unknown, mode:
  * the final `else` branch.
  */
 export function xarRenderCondChain(clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, lang: unknown, isFirst: unknown, acc: unknown): unknown {
-  if ((!pairp(clauses))) {
+  if ((clauses === null)) {
     if ((!(al_equal(mode, "void")))) {
       const pad = xarLangIndent(lang, lvl);
       const retS = xarEmitRetStr(xarLitNil(lang), mode, al_wrap((lvl + 1n)), lang);
@@ -675,8 +687,6 @@ export function xarPyLitKeysP(ks: unknown): unknown {
 export function xarPyCaseMatchOkP(clauses: unknown): unknown {
   if ((clauses === null)) {
     return true;
-  } else if ((!pairp(clauses))) {
-    return null;
   } else {
     const cl = head(clauses);
     if ((!pairp(cl))) {
@@ -729,7 +739,7 @@ export function xarPyLitPatList(ks: unknown, acc: unknown): unknown {
  * default in value modes.
  */
 export function xarRenderPyCaseMatch(clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, hasElse: unknown, acc: unknown): unknown {
-  if ((!pairp(clauses))) {
+  if ((clauses === null)) {
     const acc2 = (
       ((!al_truthy(hasElse)) && (!(al_equal(mode, "void"))))
         ? cons((xarIndent(lvl) + "case _:\n" + xarEmitRetStr("None", mode, al_wrap((lvl + 1n)), "py")), acc)
@@ -758,7 +768,7 @@ export function xarRenderPyCaseMatch(clauses: unknown, mode: unknown, lvl: unkno
  * a non-final default clause.
  */
 export function xarRenderCaseIf(kvar: unknown, clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, lang: unknown, first: unknown, acc: unknown): unknown {
-  if ((!pairp(clauses))) {
+  if ((clauses === null)) {
     if ((!(al_equal(mode, "void")))) {
       const pad = xarLangIndent(lang, lvl);
       if (al_equal(lang, "py")) {
@@ -846,7 +856,7 @@ export function xarJsSwitchLabels(keys: unknown, pad: unknown, lang: unknown, ac
  * match Alien's ordered dispatch.
  */
 export function xarRenderJsSwitch(clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, lang: unknown, hasDef: unknown, acc: unknown): unknown {
-  if ((!pairp(clauses))) {
+  if ((clauses === null)) {
     const acc2 = (
       ((!al_truthy(hasDef)) && al_equal(mode, "ret"))
         ? cons(
@@ -908,8 +918,6 @@ export function xarPyCaseNoNumKeysP(ks: unknown): unknown {
 export function xarPyCaseMatchSafeP(clauses: unknown): unknown {
   if ((clauses === null)) {
     return true;
-  } else if ((!pairp(clauses))) {
-    return null;
   } else {
     const cl = head(clauses);
     if ((!pairp(cl))) {
@@ -984,7 +992,7 @@ export function xarRustLitPatList(ks: unknown, acc: unknown): unknown {
  * default clause exists.
  */
 export function xarRenderRustCaseMatch(clauses: unknown, mode: unknown, lvl: unknown, env: unknown, stbl: unknown, hasElse: unknown, acc: unknown): unknown {
-  if ((!pairp(clauses))) {
+  if ((clauses === null)) {
     const acc2 = (
       (!al_truthy(hasElse))
         ? cons((xarIndent(lvl) + "_ => " + (al_equal(mode, "ret") ? "None,\n" : "{},\n")), acc)

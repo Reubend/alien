@@ -1252,6 +1252,9 @@ def xav_air_op_rows() -> list[Any]:
         ["l.fmul", 2, 2, None],
         ["l.fdiv", 2, 2, None],
         ["l.fsqrt", 1, 1, None],
+        ["l.ffloor", 1, 1, None],
+        ["l.fceil", 1, 1, None],
+        ["l.ftrunc", 1, 1, None],
         ["l.fma", 3, 3, None],
         ["l.fmsub", 3, 3, None],
         ["l.fmin", 2, 2, None],
@@ -1580,6 +1583,9 @@ def xav_air_builtin_clo_names() -> XaiStrList:
         "f64>",
         "f64p",
         "f64sqrt",
+        "f64-floor",
+        "f64-ceil",
+        "f64-trunc",
         "fd-close",
         "fd-fallocate",
         "fd-fallocate-keep-size",
@@ -2957,7 +2963,11 @@ def xav_air_l_misc_typing_err(dsts: XaiStrPairList, op: str, args, val_ty: XaiSt
             xav_air_dst1_err(dsts, "float", op),
             lambda: xav_air_opnds_in_err(args, d0, val_ty, op, 0)
         )
-    elif (al_equal(op, "l.fmin") or al_equal(op, "l.fmax")):
+    elif (al_equal(op, "l.fmin") or
+        al_equal(op, "l.fmax") or
+        al_equal(op, "l.ffloor") or
+        al_equal(op, "l.fceil") or
+        al_equal(op, "l.ftrunc")):
         return al_or(
             xav_air_dst1_err(dsts, "f64", op),
             lambda: xav_air_opnds_in_err(args, "f64", val_ty, op, 0)
@@ -3293,22 +3303,29 @@ def xav_air_v_typing_err(dsts: XaiStrPairList, op: str, args, val_ty: XaiStrStrM
     elif (al_equal(op, "v.pack") or al_equal(op, "v.packh")):
         t0 = xav_air_opnd_ty(xav_air_nth_opnd(rem, 0), val_ty)
         t1 = xav_air_opnd_ty(xav_air_nth_opnd(rem, 1), val_ty)
-        if (not (stringp(mty) and
-            (al_equal(mty, "vec:f64:2") or (al_equal(op, "v.pack") and al_equal(mty, "vec:f64:4"))))):
-            return (op + " needs a leading (type (vec f64 2|4))")
-        elif (not (pairp(dsts) and (tail(dsts) is None) and al_equal(d0, mty))):
-            return (op + " needs one destination matching its (type T)")
-        elif (al_equal(op, "v.packh") or al_equal(mty, "vec:f64:4")):
-            if (al_equal(t0, "vec:f64:2") and al_equal(t1, "vec:f64:2")):
-                return None
-            else:
-                return (op + " requires two (vec f64 2) operands")
+        d_ok = (
+            pairp(dsts) and
+            (
+                al_bool((tail(dsts) is None)) and
+                (
+                    stringp(mty) and
+                    (
+                        al_equal(d0, mty) and
+                        (al_equal(d0, "vec:f64:2") or (al_equal(op, "v.pack") and al_equal(d0, "vec:f64:4")))
+                    )
+                )
+            )
+        )
+        l_ok = ((al_equal(t0, "vec:f64:2") and al_equal(t1, "vec:f64:2")) if (al_equal(op, "v.packh") or al_equal(d0, "vec:f64:4")) else (
+            (al_equal(t0, "f64") and al_equal(t1, "f64")) or
+            (al_equal(t0, "vec:f64:2") and al_equal(t1, "vec:f64:2"))
+        ))
+        if (not al_truthy(d_ok)):
+            return (op + " must produce (vec f64 2|4) matching leading (type T)")
+        elif (not al_truthy(l_ok)):
+            return (op + " operand type mismatch")
         else:
-            if ((al_equal(t0, "f64") and al_equal(t1, "f64")) or
-                (al_equal(t0, "vec:f64:2") and al_equal(t1, "vec:f64:2"))):
-                return None
-            else:
-                return "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"
+            return None
     elif al_equal(op, "v.widen"):
         return al_or(
             xav_air_dst1_err(dsts, "vec", op),

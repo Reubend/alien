@@ -705,7 +705,7 @@ func xaBeX64LeafMirRegs(_ ins: Any?, _ lm: Any?, _ rmask: Any?, _ win64P: Any?, 
         } else {
             return -1
         }
-    } else if (xaBeX64LeafInP(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117])) != nil {
+    } else if (xaBeX64LeafInP(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117, 262])) != nil {
         if (xaBeX64LeafXmmsOkP(ins, [1, 2], win64P)) != nil {
             return 0
         } else {
@@ -1283,7 +1283,8 @@ func xaBeLeafPromoStep(_ ins: Any?, _ isa: Any?, _ scratch: Any?) -> Any? {
                     196,
                     197,
                     79,
-                    92
+                    92,
+                    262
                 ]
             )) != nil {
                 return "keep"
@@ -1429,6 +1430,9 @@ func xaBeLeafPromoStep(_ ins: Any?, _ isa: Any?, _ scratch: Any?) -> Any? {
                 "fmul-d",
                 "fdiv-d",
                 "fsqrt-d",
+                "frintm-d",
+                "frintp-d",
+                "frintz-d",
                 "fmov-dd",
                 "fcvt-ds",
                 "fcvt-sd",
@@ -2324,7 +2328,7 @@ func xaBeX64LeafXmmPos(_ ins: Any?) -> Any? {
         return [3]
     } else if op == 80 {
         return [2]
-    } else if (xaBeX64LeafInP(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117])) != nil {
+    } else if (xaBeX64LeafInP(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 116, 117, 262])) != nil {
         return [1, 2]
     } else {
         return nil

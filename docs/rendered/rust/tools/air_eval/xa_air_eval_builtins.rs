@@ -700,6 +700,15 @@ fn xaire_builtin_rt_alias(bname: String) -> Option<String> {
         "f64sqrt" => {
             "rt_b_f64_sqrt"
         }
+        "f64-floor" => {
+            "rt_b_f64_floor"
+        }
+        "f64-ceil" => {
+            "rt_b_f64_ceil"
+        }
+        "f64-trunc" => {
+            "rt_b_f64_trunc"
+        }
         "f64-fma" => {
             "rt_b_f64_fma"
         }
@@ -3300,7 +3309,7 @@ fn xaire_exec_l_conv(inst: XaaeAnyList, st: XaaeState) -> Val {
                     }
                 }
             }
-        } else if __xar_case_k == sym("l.fadd") || __xar_case_k == sym("l.fsub") || __xar_case_k == sym("l.fmul") || __xar_case_k == sym("l.fdiv") || __xar_case_k == sym("l.fsqrt") || __xar_case_k == sym("l.fma") || __xar_case_k == sym("l.fmsub") || __xar_case_k == sym("l.fmin") || __xar_case_k == sym("l.fmax") || __xar_case_k == sym("l.cvt.i64.f64") || __xar_case_k == sym("l.cvt.f64.i64") || __xar_case_k == sym("l.cvt.f32.f64") || __xar_case_k == sym("l.cvt.f64.f32") || __xar_case_k == sym("l.f16.widen") || __xar_case_k == sym("l.f16.narrow") {
+        } else if __xar_case_k == sym("l.fadd") || __xar_case_k == sym("l.fsub") || __xar_case_k == sym("l.fmul") || __xar_case_k == sym("l.fdiv") || __xar_case_k == sym("l.fsqrt") || __xar_case_k == sym("l.ffloor") || __xar_case_k == sym("l.fceil") || __xar_case_k == sym("l.ftrunc") || __xar_case_k == sym("l.fma") || __xar_case_k == sym("l.fmsub") || __xar_case_k == sym("l.fmin") || __xar_case_k == sym("l.fmax") || __xar_case_k == sym("l.cvt.i64.f64") || __xar_case_k == sym("l.cvt.f64.i64") || __xar_case_k == sym("l.cvt.f32.f64") || __xar_case_k == sym("l.cvt.f64.f32") || __xar_case_k == sym("l.f16.widen") || __xar_case_k == sym("l.f16.narrow") {
             let d0ty = (if pairp(dsts) { nth(1, head(dsts)) } else { "f64" });
             let (ok, vals) = xaire_eval_ops(args, env, mdata, vt);
             if ok.is_none() {
@@ -3736,7 +3745,7 @@ fn xaire_exec_inst(inst: XaaeAnyList, st: XaaeState) -> Val {
         xaire_exec_h_calls(inst, st)
     } else if __xar_case_k == sym("l.add") || __xar_case_k == sym("l.sub") || __xar_case_k == sym("l.mul") || __xar_case_k == sym("l.and") || __xar_case_k == sym("l.or") || __xar_case_k == sym("l.xor") || __xar_case_k == sym("l.shl") || __xar_case_k == sym("l.shr") || __xar_case_k == sym("l.sar") || __xar_case_k == sym("l.sdiv") || __xar_case_k == sym("l.udiv") || __xar_case_k == sym("l.srem") || __xar_case_k == sym("l.urem") || __xar_case_k == sym("l.mulh") || __xar_case_k == sym("l.umulh") || __xar_case_k == sym("l.rotr32") || __xar_case_k == sym("l.add.ovf") || __xar_case_k == sym("l.sub.ovf") || __xar_case_k == sym("l.mul.ovf") || __xar_case_k == sym("l.add.c") || __xar_case_k == sym("l.sub.c") || __xar_case_k == sym("l.not") || __xar_case_k == sym("l.neg") || __xar_case_k == sym("l.popcnt") || __xar_case_k == sym("l.clz") || __xar_case_k == sym("l.ctz") || __xar_case_k == sym("l.bswap") || __xar_case_k == sym("l.eq") || __xar_case_k == sym("l.ne") || __xar_case_k == sym("l.lt") || __xar_case_k == sym("l.le") || __xar_case_k == sym("l.gt") || __xar_case_k == sym("l.ge") || __xar_case_k == sym("l.ult") || __xar_case_k == sym("l.ule") || __xar_case_k == sym("l.ugt") || __xar_case_k == sym("l.uge") || __xar_case_k == sym("l.select") || __xar_case_k == sym("l.zext") || __xar_case_k == sym("l.sext") || __xar_case_k == sym("l.trunc") {
         xaire_exec_l_int(inst, st)
-    } else if __xar_case_k == sym("l.bitcast") || __xar_case_k == sym("l.val.bits") || __xar_case_k == sym("l.fix.word") || __xar_case_k == sym("l.fadd") || __xar_case_k == sym("l.fsub") || __xar_case_k == sym("l.fmul") || __xar_case_k == sym("l.fdiv") || __xar_case_k == sym("l.fsqrt") || __xar_case_k == sym("l.fma") || __xar_case_k == sym("l.fmsub") || __xar_case_k == sym("l.fmin") || __xar_case_k == sym("l.fmax") || __xar_case_k == sym("l.cvt.i64.f64") || __xar_case_k == sym("l.cvt.f64.i64") || __xar_case_k == sym("l.cvt.f32.f64") || __xar_case_k == sym("l.cvt.f64.f32") || __xar_case_k == sym("l.f16.widen") || __xar_case_k == sym("l.f16.narrow") {
+    } else if __xar_case_k == sym("l.bitcast") || __xar_case_k == sym("l.val.bits") || __xar_case_k == sym("l.fix.word") || __xar_case_k == sym("l.fadd") || __xar_case_k == sym("l.fsub") || __xar_case_k == sym("l.fmul") || __xar_case_k == sym("l.fdiv") || __xar_case_k == sym("l.fsqrt") || __xar_case_k == sym("l.ffloor") || __xar_case_k == sym("l.fceil") || __xar_case_k == sym("l.ftrunc") || __xar_case_k == sym("l.fma") || __xar_case_k == sym("l.fmsub") || __xar_case_k == sym("l.fmin") || __xar_case_k == sym("l.fmax") || __xar_case_k == sym("l.cvt.i64.f64") || __xar_case_k == sym("l.cvt.f64.i64") || __xar_case_k == sym("l.cvt.f32.f64") || __xar_case_k == sym("l.cvt.f64.f32") || __xar_case_k == sym("l.f16.widen") || __xar_case_k == sym("l.f16.narrow") {
         xaire_exec_l_conv(inst, st)
     } else if __xar_case_k == sym("l.fcmp") || __xar_case_k == sym("l.cycles") || __xar_case_k == sym("l.clo.self") || __xar_case_k == sym("l.cpu.has") || __xar_case_k == sym("l.ptr.to.i64") || __xar_case_k == sym("l.i64.to.ptr") || __xar_case_k == sym("l.ptr.add") || __xar_case_k == sym("l.val.from.i64") {
         xaire_exec_l_word(inst, st)

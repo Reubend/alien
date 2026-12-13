@@ -1648,6 +1648,9 @@ function xavAmirRtArityBLo(nm, c5) {
         al_equal(nm, "rt_b_f64_to_int") ||
         al_equal(nm, "rt_b_f64_to_str") ||
         al_equal(nm, "rt_b_f64_sqrt") ||
+        al_equal(nm, "rt_b_f64_floor") ||
+        al_equal(nm, "rt_b_f64_ceil") ||
+        al_equal(nm, "rt_b_f64_trunc") ||
         al_equal(nm, "rt_b_format_sexp") ||
         al_equal(nm, "rt_b_format_program") ||
         al_equal(nm, "rt_b_force") ||

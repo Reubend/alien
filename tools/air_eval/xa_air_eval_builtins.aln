@@ -232,6 +232,7 @@
     ("symbol-to-string" "rt_b_symbol_to_string") ("sha256" "rt_b_sha256") ("hmac-sha256" "rt_b_hmac_sha256")
     ("f64+" "rt_b_f64_add") ("f64-" "rt_b_f64_sub") ("f64*" "rt_b_f64_mul") ("f64/" "rt_b_f64_div")
     ("f64<" "rt_b_f64_lt") ("f64>" "rt_b_f64_gt") ("f64=" "rt_b_f64_eq") ("f64sqrt" "rt_b_f64_sqrt")
+    ("f64-floor" "rt_b_f64_floor") ("f64-ceil" "rt_b_f64_ceil") ("f64-trunc" "rt_b_f64_trunc")
     ("f64-fma" "rt_b_f64_fma") ("f32-fma" "rt_b_f32_fma")
     ("f16-bits->f32" "rt_b_f16_bits_to_f32") ("f32->f16-bits" "rt_b_f32_to_f16_bits")
     ("u64->i64" "rt_b_u64_to_i64") ("u64+" "rt_b_u64_add") ("u64-" "rt_b_u64_sub") ("u64*" "rt_b_u64_mul")
@@ -1751,7 +1752,7 @@
                    (xaire-bind-dsts-loop dsts (list (xaire-fix-word-to-val w)) env facts chkf dgen mem (at fn 1))
                    (if (null ok2) (values nil nenv) (values t (xaire-st-with-pc st fn blk (fx+ pc 1) nenv))))))))))
 
-      ((l.fadd l.fsub l.fmul l.fdiv l.fsqrt l.fma l.fmsub l.fmin l.fmax l.cvt.i64.f64 l.cvt.f64.i64 l.cvt.f32.f64
+      ((l.fadd l.fsub l.fmul l.fdiv l.fsqrt l.ffloor l.fceil l.ftrunc l.fma l.fmsub l.fmin l.fmax l.cvt.i64.f64 l.cvt.f64.i64 l.cvt.f32.f64
         l.cvt.f64.f32 l.f16.widen l.f16.narrow)
        (let ((d0ty (if (pairp dsts) (nth 1 (car dsts)) "f64")))
          (bind (ok vals) (xaire-eval-ops args env mdata vt)
@@ -1990,7 +1991,7 @@
       l.add.ovf l.sub.ovf l.mul.ovf l.add.c l.sub.c l.not l.neg l.popcnt l.clz l.ctz l.bswap l.eq l.ne l.lt
       l.le l.gt l.ge l.ult l.ule l.ugt l.uge l.select l.zext l.sext l.trunc)
      (xaire-exec-l-int inst st))
-    ((l.bitcast l.val.bits l.fix.word l.fadd l.fsub l.fmul l.fdiv l.fsqrt l.fma l.fmsub l.fmin l.fmax l.cvt.i64.f64
+    ((l.bitcast l.val.bits l.fix.word l.fadd l.fsub l.fmul l.fdiv l.fsqrt l.ffloor l.fceil l.ftrunc l.fma l.fmsub l.fmin l.fmax l.cvt.i64.f64
       l.cvt.f64.i64 l.cvt.f32.f64 l.cvt.f64.f32 l.f16.widen l.f16.narrow)
      (xaire-exec-l-conv inst st))
     ((l.fcmp l.cycles l.clo.self l.cpu.has l.ptr.to.i64 l.i64.to.ptr l.ptr.add l.val.from.i64)

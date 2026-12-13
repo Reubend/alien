@@ -2180,7 +2180,10 @@ xa_air_op_info_l_fl(Op) ->
                 true -> ["l", "op", 2, 2, 0, 0];
                 false -> case (Op =:= "l.fdiv") of
                     true -> ["l", "op", 2, 2, 0, 0];
-                    false -> case (Op =:= "l.fsqrt") of
+                    false -> case ((Op =:= "l.fsqrt") orelse
+                        (Op =:= "l.ffloor") orelse
+                        (Op =:= "l.fceil") orelse
+                        (Op =:= "l.ftrunc")) of
                         true -> ["l", "op", 1, 1, 0, 0];
                         false -> case (Op =:= "l.fma") of
                             true -> ["l", "op", 3, 3, 0, 0];

@@ -371,6 +371,9 @@ xa_be_a64_rt_fixed_arity_1(RtName) ->
                                                 false -> case ((RtName =:= "rt_arena_exit") orelse
                                                     (RtName =:= "rt_b_f32_vecp") orelse
                                                     (RtName =:= "rt_b_f64_sqrt") orelse
+                                                    (RtName =:= "rt_b_f64_floor") orelse
+                                                    (RtName =:= "rt_b_f64_ceil") orelse
+                                                    (RtName =:= "rt_b_f64_trunc") orelse
                                                     (RtName =:= "rt_b_f64_vecp") orelse
                                                     (RtName =:= "rt_b_i32_vecp") orelse
                                                     (RtName =:= "rt_b_i64_vecp") orelse

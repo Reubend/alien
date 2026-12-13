@@ -1044,7 +1044,7 @@
 (def- xa-air-opt-l-sl-mem-op-p (op)
   (or (equal op "l.load") (equal op "l.loadx") (equal op "l.store") (equal op "l.storex")
       (equal op "l.fadd") (equal op "l.fsub") (equal op "l.fmul") (equal op "l.fdiv")
-      (equal op "l.fsqrt") (equal op "l.fma") (equal op "l.fmsub") (equal op "l.fmin") (equal op "l.fmax")
+      (equal op "l.fsqrt") (equal op "l.ffloor") (equal op "l.fceil") (equal op "l.ftrunc") (equal op "l.fma") (equal op "l.fmsub") (equal op "l.fmin") (equal op "l.fmax")
       (equal op "l.fcmp") (equal op "l.bitcast") (equal op "l.cvt.f64.i64") (equal op "l.cvt.i64.f64")
       (equal op "l.add.ovf") (equal op "l.sub.ovf") (equal op "l.umulh") (equal op "l.mulh")))
 

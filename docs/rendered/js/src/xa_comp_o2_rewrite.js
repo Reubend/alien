@@ -2057,7 +2057,12 @@ function xaO2F64abiAllF64Loop(stk, kenv, tenv, ftypes, stypes, funs, fn, curset)
         } else if (((argc >= 2n) &&
           (al_equal(hn, "+") || al_equal(hn, "-") || al_equal(hn, "*") || al_equal(hn, "/")))) {
           return xaO2F64abiAllF64Loop(xaO2F64abiPushExprs(args, rem), kenv, tenv, ftypes, stypes, funs, fn, curset);
-        } else if (((al_equal(argc, 1n) && (al_equal(hn, "f64") || al_equal(hn, "f64sqrt"))) ||
+        } else if (((al_equal(argc, 1n) &&
+            (al_equal(hn, "f64") ||
+              al_equal(hn, "f64sqrt") ||
+              al_equal(hn, "f64-floor") ||
+              al_equal(hn, "f64-ceil") ||
+              al_equal(hn, "f64-trunc"))) ||
           (al_equal(argc, 2n) &&
             (al_equal(hn, "f64+") || al_equal(hn, "f64-") || al_equal(hn, "f64*") || al_equal(hn, "f64/"))) ||
           (al_equal(argc, 2n) &&
@@ -2340,7 +2345,11 @@ function xaO2F64abiPushCallArgs(args, ptypes, kenv, tenv, stk, ftypes, stypes, f
  * `(_ . nstk)` to continue, or nil to fail.
  */
 function xaO2F64abiStepCallF64(hn, args, argc, rem, kenv, tenv, ftypes, stypes, funs, fn, curset) {
-  if ((al_equal(argc, 1n) && al_equal(hn, "f64sqrt"))) {
+  if ((al_equal(argc, 1n) &&
+    (al_equal(hn, "f64sqrt") ||
+      al_equal(hn, "f64-floor") ||
+      al_equal(hn, "f64-ceil") ||
+      al_equal(hn, "f64-trunc")))) {
     return cons(sym("ok"), cons([head(args), sym("f64"), null, kenv, tenv], rem));
   } else if ((al_equal(argc, 1n) && al_equal(hn, "f64"))) {
     if (al_truthy(xaO2F64abiIsF64ExprP(head(args), kenv, tenv, ftypes, stypes, funs, fn, curset))) {

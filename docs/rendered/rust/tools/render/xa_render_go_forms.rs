@@ -205,7 +205,7 @@ pub fn xar_go_render_if_chain(tst: Val, thn: Val, els: Val, mode: Val, lvl: Val,
 
 /// Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
 pub fn xar_go_render_cond_chain(clauses: Val, mode: Val, lvl: Val, env: Val, stbl: Val, is_first: Val, multi_ret: Val, acc: Val) -> Val {
-    if (!pairp(clauses)) {
+    if clauses.is_none() {
         if (!(mode == "void")) {
             let pad = xar_go_indent(lvl);
             let tail_2 = if al_truthy(&(is_first)) {
@@ -268,7 +268,7 @@ pub fn xar_go_switch_keys_list(ks: Val, acc: Val) -> Val {
 
 /// Emit Go `switch` `case`/`default` arms, dropping unreachable clauses after the first `t`/`else` default and filling missing returns.
 pub fn xar_go_render_switch_clauses(clauses: Val, mode: Val, lvl: Val, env: Val, stbl: Val, has_def: Val, multi_ret: Val, acc: Val) -> Val {
-    if (!pairp(clauses)) {
+    if clauses.is_none() {
         let acc2 = if ((!al_truthy(&(has_def))) && (!(mode == "void"))) {
             cons(
                 concat(xar_go_indent(lvl), "default:\n", xar_go_emit_nil_fallback(mode, al_wrap((lvl + 1)), multi_ret)),
@@ -1971,6 +1971,9 @@ fn xar_go_fpx_prelude(used: HashMap<Val, Val>) -> String {
     xar_cge_m_prelude(
         used,
         "alF64Fma"("func alF64Fma(a, b, c float64) float64 { return alMath.FMA(a, b, c) }\n"),
+        "alF64Floor"("func alF64Floor(x float64) float64 { return alMath.Floor(x) }\n"),
+        "alF64Ceil"("func alF64Ceil(x float64) float64 { return alMath.Ceil(x) }\n"),
+        "alF64Trunc"("func alF64Trunc(x float64) float64 { return alMath.Trunc(x) }\n"),
         "alF32Fma"(
             "func alF32Fma(a, b, c float64) float64 {\n",
             "\ta, b, c = float64(float32(a)), float64(float32(b)), float64(float32(c))\n",

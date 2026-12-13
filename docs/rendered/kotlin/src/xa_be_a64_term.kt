@@ -3732,7 +3732,7 @@ fun xaBeA64ChkOneInst(ins: Any?, idx: Any?, errs: Any?): Any? {
                     return Pair("invalid movw operand at #" + idx.toString(), errs)
                 }
             }
-            "mov-rr", "mvn-r", "neg-r", "clz", "rbit", "rev", "rev32", "fsqrt-d", "fmov-dd", "fmov-dx", "fmov-xd", "scvtf-dx", "fcvtzs-xd", "fsqrt-s", "fmov-ss", "fmov-sx", "fmov-xs", "fcvt-ds", "fcvt-sd", "fcvt-sh", "fcvt-hs", "cnt-8b", "addv-8b", "ldar-x", "stlr-x", "ldar-w", "stlr-w", "ldar-h", "stlr-h", "ldar-b", "stlr-b", "ldaxr-x", "ldaxr-w", "ldaxr-h", "ldaxr-b", "fcmp-d", "fcmp-s", "cmp-r", "cmp-sp", "cmp-r-asr63", "tst-r" -> {
+            "mov-rr", "mvn-r", "neg-r", "clz", "rbit", "rev", "rev32", "fsqrt-d", "frintm-d", "frintp-d", "frintz-d", "fmov-dd", "fmov-dx", "fmov-xd", "scvtf-dx", "fcvtzs-xd", "fsqrt-s", "fmov-ss", "fmov-sx", "fmov-xs", "fcvt-ds", "fcvt-sd", "fcvt-sh", "fcvt-hs", "cnt-8b", "addv-8b", "ldar-x", "stlr-x", "ldar-w", "stlr-w", "ldar-h", "stlr-h", "ldar-b", "stlr-b", "ldaxr-x", "ldaxr-w", "ldaxr-h", "ldaxr-b", "fcmp-d", "fcmp-s", "cmp-r", "cmp-sp", "cmp-r-asr63", "tst-r" -> {
                 if ((xaBeA64ChkReg31P(nth(1L, ins))) != null && (xaBeA64ChkReg31P(nth(2L, ins))) != null) {
                     return errs
                 } else {

@@ -813,6 +813,8 @@ function xaOpId(op) {
           return 235n;
         } else if (al_equal(op, "rdseed-r")) {
           return 236n;
+        } else if (al_equal(op, "roundsd-xxi")) {
+          return 262n;
         } else {
           return xaOpIdBad(op);
         }
@@ -2872,6 +2874,7 @@ function xaPeepOpModifiesRegP(ins, reg) {
     case 257n:
     case 258n:
     case 259n:
+    case 262n:
     {
       return null;
     }
@@ -4360,6 +4363,7 @@ function xaGcdRegpos(op) {
     case 256n:
     case 257n:
     case 258n:
+    case 262n:
     {
       return null;
     }
@@ -6292,6 +6296,10 @@ function xaGasInstHigh(op, ins) {
     case 157n:
     {
       return xaCat5("  palignr ", xaXmmName(nth(1n, ins)), ", ", xaXmmName(nth(2n, ins)), xaCat3(", ", al_str(nth(3n, ins)), "\n"));
+    }
+    case 262n:
+    {
+      return xaCat5("  roundsd ", xaXmmName(nth(1n, ins)), ", ", xaXmmName(nth(2n, ins)), xaCat3(", ", al_str(nth(3n, ins)), "\n"));
     }
     case 158n:
     {

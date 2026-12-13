@@ -2433,22 +2433,31 @@ pub fn xa_air_v_typing_cmp_op_p(opstr: Val) -> bool {
                                                                     (
                                                                         (opstr == "l.fsqrt") ||
                                                                         (
-                                                                            (opstr == "l.fma") ||
+                                                                            (opstr == "l.ffloor") ||
                                                                             (
-                                                                                (opstr == "l.fmsub") ||
+                                                                                (opstr == "l.fceil") ||
                                                                                 (
-                                                                                    (opstr == "l.fmin") ||
+                                                                                    (opstr == "l.ftrunc") ||
                                                                                     (
-                                                                                        (opstr == "l.fmax") ||
+                                                                                        (opstr == "l.fma") ||
                                                                                         (
-                                                                                            (opstr == "l.cvt.i64.f64") ||
+                                                                                            (opstr == "l.fmsub") ||
                                                                                             (
-                                                                                                (opstr == "l.cvt.f64.i64") ||
+                                                                                                (opstr == "l.fmin") ||
                                                                                                 (
-                                                                                                    (opstr == "l.cvt.f32.f64") ||
+                                                                                                    (opstr == "l.fmax") ||
                                                                                                     (
-                                                                                                        (opstr == "l.cvt.f64.f32") ||
-                                                                                                        ((opstr == "l.cas") || ((opstr == "l.xchg") || (opstr == "l.xadd")))
+                                                                                                        (opstr == "l.cvt.i64.f64") ||
+                                                                                                        (
+                                                                                                            (opstr == "l.cvt.f64.i64") ||
+                                                                                                            (
+                                                                                                                (opstr == "l.cvt.f32.f64") ||
+                                                                                                                (
+                                                                                                                    (opstr == "l.cvt.f64.f32") ||
+                                                                                                                    ((opstr == "l.cas") || ((opstr == "l.xchg") || (opstr == "l.xadd")))
+                                                                                                                )
+                                                                                                            )
+                                                                                                        )
                                                                                                     )
                                                                                                 )
                                                                                             )
@@ -2542,7 +2551,11 @@ pub fn xa_air_v_check_inst_typing_cmp(inst: Val, valtbl: Val, blocks: Val, data_
             xa_air_v_push_err(errs, fn_name, blk_name, src, concat(opstr, " must produce 1 float dst"))
         };
         xa_air_v_check_all_args_type(args, d0ty, valtbl, fn_name, blk_name, src, opstr, e1)
-    } else if ((opstr == "l.fmin") || (opstr == "l.fmax")) {
+    } else if ((opstr == "l.fmin") ||
+        (opstr == "l.fmax") ||
+        (opstr == "l.ffloor") ||
+        (opstr == "l.fceil") ||
+        (opstr == "l.ftrunc")) {
         let e1 = if ((ndsts == 1) && al_truthy(&(xa_air_v_type_is_p(d0ty, "f64")))) {
             errs
         } else {

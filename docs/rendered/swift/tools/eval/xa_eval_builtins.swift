@@ -114,6 +114,9 @@ private func xaeFma32(_ a: Double, _ b: Double, _ c: Double) -> Double {
 
 xaeDefB(xaeBF64Fma, "f64-fma", xaeFma64, f64numF64, f64numF64, f64numF64)
 xaeDefB(xaeBF32Fma, "f32-fma", xaeFma32, f64numF64, f64numF64, f64numF64)
+xaeDefB(xaeBF64Floor, "f64-floor", f64Floor, f64num)
+xaeDefB(xaeBF64Ceil, "f64-ceil", f64Ceil, f64num)
+xaeDefB(xaeBF64Trunc, "f64-trunc", f64Trunc, f64num)
 xaeDefB(xaeBF16Widen, "f16-bits->f32", f16BitsToF32, int)
 xaeDefB(xaeBF16Narrow, "f32->f16-bits", f32ToF16Bits, f64numF64)
 /// Defines a capability-annotated 0-to-3-arg builtin handler delegating to a native Alien primitive.

@@ -3787,6 +3787,12 @@ export function xaAirLRtBuiltinLo(hn: unknown): unknown {
     return [2n, 2n, "rt_b_f64_div", null];
   } else if (al_equal(hn, "f64sqrt")) {
     return [1n, 1n, "rt_b_f64_sqrt", null];
+  } else if (al_equal(hn, "f64-floor")) {
+    return [1n, 1n, "rt_b_f64_floor", null];
+  } else if (al_equal(hn, "f64-ceil")) {
+    return [1n, 1n, "rt_b_f64_ceil", null];
+  } else if (al_equal(hn, "f64-trunc")) {
+    return [1n, 1n, "rt_b_f64_trunc", null];
   } else if (al_equal(hn, "f64<")) {
     return [2n, 2n, "rt_b_f64_lt", null];
   } else if (al_equal(hn, "f64>")) {

@@ -881,6 +881,9 @@ inline auto al_get_if(const U& x) {
 template <typename T, typename U> inline bool al_is(const U& x) { return al_get_if<T>(x) != nullptr; }
 template <template <typename...> class V, typename U> inline bool al_is(const U& x) { return al_get_if<V>(x) != nullptr; }
 inline double al_f64_fma(double a, double b, double c) { return std::fma(a, b, c); }
+inline double al_f64_floor(double x) { return std::floor(x); }
+inline double al_f64_ceil(double x) { return std::ceil(x); }
+inline double al_f64_trunc(double x) { return std::trunc(x); }
 inline double al_f32_fma(double a, double b, double c) {
   return std::fma(static_cast<float>(a), static_cast<float>(b), static_cast<float>(c));
 }
@@ -1246,6 +1249,9 @@ inline int64_t al_f16_narrow(double x) {
   return xar_cge_m_prelude(
     used,
     "al_f64_fma"("inline double al_f64_fma(double a, double b, double c) { return std::fma(a, b, c); }\n"),
+    "al_f64_floor"("inline double al_f64_floor(double x) { return std::floor(x); }\n"),
+    "al_f64_ceil"("inline double al_f64_ceil(double x) { return std::ceil(x); }\n"),
+    "al_f64_trunc"("inline double al_f64_trunc(double x) { return std::trunc(x); }\n"),
     "al_f32_fma"("inline double al_f32_fma(double a, double b, double c) {\n", "  return std::fma(static_cast<float>(a), static_cast<float>(b), static_cast<float>(c));\n}\n"),
     "al_f16_widen"("inline double al_f16_widen(int64_t h) {\n", "  uint64_t sign = (static_cast<uint64_t>(h) & 0x8000) << 48;\n", "  uint64_t frac = h & 1023;\n", "  unsigned exp = (h >> 10) & 31;\n", "  if (exp == 0) return (sign ? -1.0 : 1.0) * (static_cast<double>(frac) * 0x1p-24);\n", "  if (exp == 31 && frac != 0) frac |= 512; // Quiet, preserving sign and payload.\n", "  return std::bit_cast<double>(sign | (uint64_t(exp == 31 ? 2047 : exp + 1008) << 52) | (frac << 42));\n}\n"),
     "al_f16_narrow"("inline int64_t al_f16_narrow(double x) {\n", "  uint32_t bits = std::bit_cast<uint32_t>(static_cast<float>(x));\n", "  uint32_t sign = (bits >> 16) & 0x8000, exp = (bits >> 23) & 255, frac = bits & 0x7fffff;\n", "  if (exp == 255 && frac != 0) return 0x7e00;\n", "  if (exp >= 143) return sign | 0x7c00;\n", "  if (exp < 102) return sign;\n", "  unsigned shift = exp >= 113 ? 13 : 126 - exp;\n", "  uint32_t mant = exp >= 113 ? frac : frac | 0x800000;\n", "  uint32_t base = exp >= 113 ? (exp - 112) << 10 : 0;\n", "  // Add half minus one, plus the retained bit for ties-to-even.\n", "  uint32_t rounded = (mant + ((1u << (shift - 1)) - 1) + ((mant >> shift) & 1)) >> shift;\n", "  return sign | (base + rounded);\n}\n")
@@ -1408,9 +1414,14 @@ inline int64_t al_f16_narrow(double x) {
                     xar_str_contains_p(prelude, "std::ceil"),
                     [&]() -> AlVal {
                       return al_or(
-                        xar_str_contains_p(prelude, "std::round"),
+                        xar_str_contains_p(prelude, "std::trunc"),
                         [&]() -> AlVal {
-                          return xar_str_contains_p(prelude, "std::fabs");
+                          return al_or(
+                            xar_str_contains_p(prelude, "std::round"),
+                            [&]() -> AlVal {
+                              return xar_str_contains_p(prelude, "std::fabs");
+                            }
+                          );
                         }
                       );
                     }

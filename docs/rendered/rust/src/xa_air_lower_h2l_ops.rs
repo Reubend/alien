@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 146 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4180,73 +4180,85 @@ fn xa_air_h2l_rt_num_ret_p(rtn: Val) -> Val {
                                                                                                 if (rtn == "rt_b_f64_sqrt") {
                                                                                                     true
                                                                                                 } else {
-                                                                                                    if (rtn == "rt_b_f64_vec_sum") {
+                                                                                                    if (rtn == "rt_b_f64_floor") {
                                                                                                         true
                                                                                                     } else {
-                                                                                                        if (rtn == "rt_b_f64_vec_dot") {
+                                                                                                        if (rtn == "rt_b_f64_ceil") {
                                                                                                             true
                                                                                                         } else {
-                                                                                                            if (rtn == "rt_b_i64_vec_sum") {
+                                                                                                            if (rtn == "rt_b_f64_trunc") {
                                                                                                                 true
                                                                                                             } else {
-                                                                                                                if (rtn == "rt_b_i32_vec_sum") {
+                                                                                                                if (rtn == "rt_b_f64_vec_sum") {
                                                                                                                     true
                                                                                                                 } else {
-                                                                                                                    if (rtn == "rt_b_u8_vec_sum") {
+                                                                                                                    if (rtn == "rt_b_f64_vec_dot") {
                                                                                                                         true
                                                                                                                     } else {
-                                                                                                                        if (rtn == "rt_b_bytes_byte") {
+                                                                                                                        if (rtn == "rt_b_i64_vec_sum") {
                                                                                                                             true
                                                                                                                         } else {
-                                                                                                                            if (rtn == "rt_b_bytes_u16_at") {
+                                                                                                                            if (rtn == "rt_b_i32_vec_sum") {
                                                                                                                                 true
                                                                                                                             } else {
-                                                                                                                                if (rtn == "rt_b_bytes_u32_at") {
+                                                                                                                                if (rtn == "rt_b_u8_vec_sum") {
                                                                                                                                     true
                                                                                                                                 } else {
-                                                                                                                                    if (rtn == "rt_b_bytes_u56_at") {
+                                                                                                                                    if (rtn == "rt_b_bytes_byte") {
                                                                                                                                         true
                                                                                                                                     } else {
-                                                                                                                                        if (rtn == "rt_b_bytes_u64_at") {
+                                                                                                                                        if (rtn == "rt_b_bytes_u16_at") {
                                                                                                                                             true
                                                                                                                                         } else {
-                                                                                                                                            if (rtn == "rt_b_bytes_i64_at") {
+                                                                                                                                            if (rtn == "rt_b_bytes_u32_at") {
                                                                                                                                                 true
                                                                                                                                             } else {
-                                                                                                                                                if (rtn == "rt_b_length") {
+                                                                                                                                                if (rtn == "rt_b_bytes_u56_at") {
                                                                                                                                                     true
                                                                                                                                                 } else {
-                                                                                                                                                    if (rtn == "rt_b_len") {
+                                                                                                                                                    if (rtn == "rt_b_bytes_u64_at") {
                                                                                                                                                         true
                                                                                                                                                     } else {
-                                                                                                                                                        if (rtn == "rt_b_string_length") {
+                                                                                                                                                        if (rtn == "rt_b_bytes_i64_at") {
                                                                                                                                                             true
                                                                                                                                                         } else {
-                                                                                                                                                            if (rtn == "rt_b_vec_len") {
+                                                                                                                                                            if (rtn == "rt_b_length") {
                                                                                                                                                                 true
                                                                                                                                                             } else {
-                                                                                                                                                                if (rtn == "rt_b_map_len") {
+                                                                                                                                                                if (rtn == "rt_b_len") {
                                                                                                                                                                     true
                                                                                                                                                                 } else {
-                                                                                                                                                                    if (rtn == "rt_b_slice_len") {
+                                                                                                                                                                    if (rtn == "rt_b_string_length") {
                                                                                                                                                                         true
                                                                                                                                                                     } else {
-                                                                                                                                                                        if (rtn == "rt_b_char_code") {
+                                                                                                                                                                        if (rtn == "rt_b_vec_len") {
                                                                                                                                                                             true
                                                                                                                                                                         } else {
-                                                                                                                                                                            if (rtn == "rt_b_char_code_at") {
+                                                                                                                                                                            if (rtn == "rt_b_map_len") {
                                                                                                                                                                                 true
                                                                                                                                                                             } else {
-                                                                                                                                                                                if (rtn == "rt_b_i64_popcnt") {
+                                                                                                                                                                                if (rtn == "rt_b_slice_len") {
                                                                                                                                                                                     true
                                                                                                                                                                                 } else {
-                                                                                                                                                                                    if (rtn == "rt_b_i64_ctz") {
+                                                                                                                                                                                    if (rtn == "rt_b_char_code") {
                                                                                                                                                                                         true
                                                                                                                                                                                     } else {
-                                                                                                                                                                                        if (rtn == "rt_b_i64_clz") {
+                                                                                                                                                                                        if (rtn == "rt_b_char_code_at") {
                                                                                                                                                                                             true
                                                                                                                                                                                         } else {
-                                                                                                                                                                                            al_or(string_eq_at(rtn, 0, "rt_b_fx"), || string_eq_at(rtn, 0, "rt_b_u64"))
+                                                                                                                                                                                            if (rtn == "rt_b_i64_popcnt") {
+                                                                                                                                                                                                true
+                                                                                                                                                                                            } else {
+                                                                                                                                                                                                if (rtn == "rt_b_i64_ctz") {
+                                                                                                                                                                                                    true
+                                                                                                                                                                                                } else {
+                                                                                                                                                                                                    if (rtn == "rt_b_i64_clz") {
+                                                                                                                                                                                                        true
+                                                                                                                                                                                                    } else {
+                                                                                                                                                                                                        al_or(string_eq_at(rtn, 0, "rt_b_fx"), || string_eq_at(rtn, 0, "rt_b_u64"))
+                                                                                                                                                                                                    }
+                                                                                                                                                                                                }
+                                                                                                                                                                                            }
                                                                                                                                                                                         }
                                                                                                                                                                                     }
                                                                                                                                                                                 }
@@ -4480,13 +4492,27 @@ pub fn xa_air_h2l_emit_f64_bin(lop: Val, rtn: Val, a_op: Val, b_op: Val, ka: Val
     }
 }
 
-/// Lower `rt_b_f64_sqrt` into inline unbox + `l.fsqrt` + box, falling back to the runtime call if the
-/// operand is not known f64.
-pub fn xa_air_h2l_emit_f64_sqrt(a_op: Val, ka: Val, dst: Val, facts: Val, attrs: Val, st: Val) -> Val {
+/// Map unary boxed f64 runtime builtin name to its AIR-L opcode, or nil.
+pub fn xa_air_h2l_f64_un_lop(rtn: Val) -> Val {
+    if (rtn == "rt_b_f64_sqrt") {
+        "l.fsqrt"
+    } else if (rtn == "rt_b_f64_floor") {
+        "l.ffloor"
+    } else if (rtn == "rt_b_f64_ceil") {
+        "l.fceil"
+    } else if (rtn == "rt_b_f64_trunc") {
+        "l.ftrunc"
+    } else {
+        None
+    }
+}
+
+/// Lower unary f64 builtins (`rt_b_f64_{sqrt,floor,ceil,trunc}`) into inline unbox + AIR-L op + box with fallback.
+pub fn xa_air_h2l_emit_f64_unop(lop: Val, rtn: Val, a_op: Val, ka: Val, dst: Val, facts: Val, attrs: Val, st: Val) -> Val {
     let ka1 = (if al_truthy(&(ka)) { ka } else { (!((xa_air_h2l_lookup_unboxed_f64(a_op, st)).is_none())) });
     if al_truthy(&(ka1)) {
         let ar = xa_air_h2l_unbox_f64_chk(a_op, true, None, xa_air_h2l_st_src(st), st);
-        let vr = xa_air_h2l_emit_fresh("f64", "l.fsqrt", vec![vec![sym("var"), head(ar)]], tail(ar));
+        let vr = xa_air_h2l_emit_fresh("f64", lop, vec![vec![sym("var"), head(ar)]], tail(ar));
         tail(xa_air_h2l_box_f64_to(head(vr), dst, facts, attrs, tail(vr)))
     } else {
         let src = xa_air_h2l_st_src(st);
@@ -4495,11 +4521,11 @@ pub fn xa_air_h2l_emit_f64_sqrt(a_op: Val, ka: Val, dst: Val, facts: Val, attrs:
         let brj = xa_air_h2l_fresh_blk(tail(brs));
         let jblk = head(brj);
         let ar = xa_air_h2l_unbox_f64_chk(a_op, None, sblk, src, tail(brj));
-        let vr = xa_air_h2l_emit_fresh("f64", "l.fsqrt", vec![vec![sym("var"), head(ar)]], tail(ar));
+        let vr = xa_air_h2l_emit_fresh("f64", lop, vec![vec![sym("var"), head(ar)]], tail(ar));
         let bxr = xa_air_h2l_box_f64_to(head(vr), None, None, None, tail(vr));
         let st1 = xa_air_h2l_close_blk(xa_air_h2l_jump_term(jblk, vec![head(bxr)], src), tail(bxr));
         let st2 = xa_air_h2l_open_blk(sblk, None, vec!["cold"], st1);
-        let svr = xa_air_h2l_emit_fresh("val", "call.rt", vec![vec![sym("imm-sym"), "rt_b_f64_sqrt"], a_op], st2);
+        let svr = xa_air_h2l_emit_fresh("val", "call.rt", vec![vec![sym("imm-sym"), rtn], a_op], st2);
         let st3 = xa_air_h2l_close_blk(xa_air_h2l_jump_term(jblk, vec![head(svr)], src), tail(svr));
         xa_air_h2l_open_blk(jblk, vec![vec![dst, "val", None]], None, st3)
     }
@@ -5745,7 +5771,7 @@ fn xa_air_h2l_lower_rt_number(ins: Val, dsts: Val, orig_args: Val, args: Val, fa
             || xa_air_h2l_op_is_kind_p(nth(2, args), kmap, "f64")
         );
         xa_air_h2l_emit_f64_bin(blop, cname, nth(1, args), nth(2, args), ka, kb, dst, facts, attrs, st0)
-    } else if ((cname == "rt_b_f64_sqrt") &&
+    } else if ((!xa_air_h2l_f64_un_lop(cname).is_none()) &&
         (xa_list_len(args) == 2) &&
         (xa_air_v_op_type(nth(1, args), valtbl) == "val") &&
         al_truthy(&(xa_air_h2l_op_may_be_kind_p(nth(1, args), kmap, valtbl, blocks, "f64")))) {
@@ -5753,7 +5779,7 @@ fn xa_air_h2l_lower_rt_number(ins: Val, dsts: Val, orig_args: Val, args: Val, fa
             xa_air_h2l_op_is_kind_p(nth(1, orig_args), kmap, "f64"),
             || xa_air_h2l_op_is_kind_p(nth(1, args), kmap, "f64")
         );
-        xa_air_h2l_emit_f64_sqrt(nth(1, args), ka, dst, facts, attrs, st0)
+        xa_air_h2l_emit_f64_unop(xa_air_h2l_f64_un_lop(cname), cname, nth(1, args), ka, dst, facts, attrs, st0)
     } else if ((!cpred.is_none()) &&
         (xa_list_len(args) == 3) &&
         (xa_air_v_op_type(nth(1, args), valtbl) == "val") &&

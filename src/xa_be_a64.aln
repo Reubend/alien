@@ -890,6 +890,9 @@
     (fmul-d (xa-be-a64-dproc2-word 509609984 a1 a2 a3))
     (fdiv-d (xa-be-a64-dproc2-word 509614080 a1 a2 a3))
     (fsqrt-d (xa-be-a64-dproc2-word 509722624 a1 a2 0))
+    (frintm-d (xa-be-a64-dproc2-word 509952000 a1 a2 0))
+    (frintp-d (xa-be-a64-dproc2-word 509919232 a1 a2 0))
+    (frintz-d (xa-be-a64-dproc2-word 509984768 a1 a2 0))
     (fmadd-d (xa-be-a64-dproc3-word 524288000 a1 a2 a3 a4))
     (fcmp-d (xa-be-a64-dproc2-word 509616128 0 a1 a2))
     ;; fcsel Dd, Dn, Dm, cond (0x1E600C00): Dd = cond ? Dn : Dm, reading the NZCV of a preceding fcmp.

@@ -1549,8 +1549,7 @@ def xct_rt_kind(name: str):
     elif (al_equal(name, "rt_w1d_vec_writable") or
         al_equal(name, "rt_w1d_strbuf_writable") or
         al_equal(name, "rt_w1d_in_nursery") or
-        al_equal(name, "rt_w1d_hash_seed") or
-        al_equal(name, "rt_x64_wr_slow")):
+        al_equal(name, "rt_w1d_hash_seed")):
         return "meta0"
     elif al_equal(name, "rt_b_fxmulhi"):
         return "mulhi"
@@ -3373,20 +3372,29 @@ def xct_float_op_p(op: str) -> bool:
                     (
                         al_equal(op, "l.fsqrt") or
                         (
-                            al_equal(op, "l.fma") or
+                            al_equal(op, "l.ffloor") or
                             (
-                                al_equal(op, "l.fmsub") or
+                                al_equal(op, "l.fceil") or
                                 (
-                                    al_equal(op, "l.fmin") or
+                                    al_equal(op, "l.ftrunc") or
                                     (
-                                        al_equal(op, "l.fmax") or
+                                        al_equal(op, "l.fma") or
                                         (
-                                            al_equal(op, "l.fcmp") or
+                                            al_equal(op, "l.fmsub") or
                                             (
-                                                al_equal(op, "l.cvt.i64.f64") or
+                                                al_equal(op, "l.fmin") or
                                                 (
-                                                    al_equal(op, "l.cvt.f64.i64") or
-                                                    (al_equal(op, "l.cvt.f32.f64") or al_equal(op, "l.cvt.f64.f32"))
+                                                    al_equal(op, "l.fmax") or
+                                                    (
+                                                        al_equal(op, "l.fcmp") or
+                                                        (
+                                                            al_equal(op, "l.cvt.i64.f64") or
+                                                            (
+                                                                al_equal(op, "l.cvt.f64.i64") or
+                                                                (al_equal(op, "l.cvt.f32.f64") or al_equal(op, "l.cvt.f64.f32"))
+                                                            )
+                                                        )
+                                                    )
                                                 )
                                             )
                                         )

@@ -5029,6 +5029,9 @@ inline std::string al_string_downcase(std::string s) {
     al_equal(hn, "f64=")) {
     return int64_t{2};
   } else if (al_equal(hn, "f64sqrt") ||
+    al_equal(hn, "f64-floor") ||
+    al_equal(hn, "f64-ceil") ||
+    al_equal(hn, "f64-trunc") ||
     al_equal(hn, "f64->str") ||
     al_equal(hn, "f64->int") ||
     al_equal(hn, "int") ||
@@ -5063,6 +5066,9 @@ inline std::string al_string_downcase(std::string s) {
         al_equal(hn, "f64*") ||
         al_equal(hn, "f64/") ||
         al_equal(hn, "f64sqrt") ||
+        al_equal(hn, "f64-floor") ||
+        al_equal(hn, "f64-ceil") ||
+        al_equal(hn, "f64-trunc") ||
         al_equal(hn, "f64") ||
         al_equal(hn, "f64-vec-ref") ||
         al_equal(hn, "f32-vec-ref") ||

@@ -3538,6 +3538,9 @@ xa_air_m4b_f64_rt_fresh_p(Op, Args) ->
                                     (Rtn =:= "rt_b_f64_mul") orelse
                                     (Rtn =:= "rt_b_f64_div") orelse
                                     (Rtn =:= "rt_b_f64_sqrt") orelse
+                                    (Rtn =:= "rt_b_f64_floor") orelse
+                                    (Rtn =:= "rt_b_f64_ceil") orelse
+                                    (Rtn =:= "rt_b_f64_trunc") orelse
                                     (Rtn =:= "rt_b_f64_vec_ref") orelse
                                     (Rtn =:= "rt_b_f32_vec_ref"))
                             end;
@@ -3580,6 +3583,9 @@ xa_air_m4b_f64_rt_safe_use_p(Op, Args, AllowUnboxP) ->
                                             (Rtn =:= "rt_b_f64_mul") orelse
                                             (Rtn =:= "rt_b_f64_div") orelse
                                             (Rtn =:= "rt_b_f64_sqrt") orelse
+                                            (Rtn =:= "rt_b_f64_floor") orelse
+                                            (Rtn =:= "rt_b_f64_ceil") orelse
+                                            (Rtn =:= "rt_b_f64_trunc") orelse
                                             (Rtn =:= "rt_b_f64_lt") orelse
                                             (Rtn =:= "rt_b_f64_gt") orelse
                                             (Rtn =:= "rt_b_f64_eq") orelse
@@ -5011,6 +5017,9 @@ xa_air_m4b_o1_trapfree_insts_p(Insts, I, N, Vt) ->
                                 (Rtn =:= "rt_b_f64_mul") orelse
                                 (Rtn =:= "rt_b_f64_div") orelse
                                 (Rtn =:= "rt_b_f64_sqrt") orelse
+                                (Rtn =:= "rt_b_f64_floor") orelse
+                                (Rtn =:= "rt_b_f64_ceil") orelse
+                                (Rtn =:= "rt_b_f64_trunc") orelse
                                 (Rtn =:= "rt_b_f64_lt") orelse
                                 (Rtn =:= "rt_b_f64_gt") orelse
                                 (Rtn =:= "rt_b_f64_eq") orelse
@@ -5828,6 +5837,10 @@ xa_air_m4b_l_op_mask_insts(Insts, I, N, M) ->
                                         (Op =:= "l.fadd") orelse
                                         (Op =:= "l.fmul") orelse
                                         (Op =:= "l.fdiv") orelse
+                                        (Op =:= "l.fsqrt") orelse
+                                        (Op =:= "l.ffloor") orelse
+                                        (Op =:= "l.fceil") orelse
+                                        (Op =:= "l.ftrunc") orelse
                                         (Op =:= "h.f64.box") orelse
                                         (Op =:= "h.f64.unbox")) of
                                         true -> 32;

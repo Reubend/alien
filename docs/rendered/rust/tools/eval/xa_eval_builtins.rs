@@ -2943,6 +2943,9 @@ pub fn xae_mod_rw_param_spec(p: Val, lex: Val, env: Val) -> Val {
 pub fn al_toplevel() {
     xae_def_b(xae_b_f64_fma, "f64-fma", xae_fma64, f64num_f64, f64num_f64, f64num_f64);
     xae_def_b(xae_b_f32_fma, "f32-fma", xae_fma32, f64num_f64, f64num_f64, f64num_f64);
+    xae_def_b(xae_b_f64_floor, "f64-floor", f64_floor, f64num);
+    xae_def_b(xae_b_f64_ceil, "f64-ceil", f64_ceil, f64num);
+    xae_def_b(xae_b_f64_trunc, "f64-trunc", f64_trunc, f64num);
     xae_def_b(xae_b_f16_widen, "f16-bits->f32", f16_bits_to_f32, int);
     xae_def_b(xae_b_f16_narrow, "f32->f16-bits", f32_to_f16_bits, f64num_f64);
     xae_def_b(xae_b_cons, "cons", cons, any, any);

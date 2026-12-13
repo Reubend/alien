@@ -489,7 +489,7 @@ def xa_be_x64_leaf_mins_ok_p_opts(ins, lm, win64_p):
             if al_truthy(xa_be_x64_leaf_reg_ok_p_win(nth(1, ins), win64_p))
             else None
         )
-    elif al_truthy(xa_be_x64_leaf_in_p(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195])):
+    elif al_truthy(xa_be_x64_leaf_in_p(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 262])):
         return (
             xa_be_x64_leaf_xmm_ok_p(nth(2, ins), win64_p)
             if al_truthy(xa_be_x64_leaf_xmm_ok_p(nth(1, ins), win64_p))
@@ -640,7 +640,8 @@ def xa_be_x64_leaf_flags_dead_p(xs, live, tails, seen):
         141,
         145,
         148,
-        163
+        163,
+        262
     ])):
         return xa_be_x64_leaf_flags_dead_p(tail(xs), xa_be_x64_leaf_minus(live, xa_be_x64_leaf_flags_def(head(xs)), None), tails, seen)
     else:
@@ -680,7 +681,8 @@ def xa_be_x64_leaf_reads_reg_p(ins, r):
         184,
         185,
         191,
-        195
+        195,
+        262
     ])):
         return None
     elif al_truthy(xa_be_x64_leaf_in_p(op, [1, 2, 14, 38, 56, 77, 79, 92, 95, 114, 135, 143, 245, 261])):

@@ -2085,9 +2085,13 @@ def xav_t2_air_tok_body(forms, acc, ccnt, f64v, hclean: bool):
                     lambda ta:
                         (("(fneg " + ta + ")") if stringp(ta) else None)
                 )(xav_t2_air_op_tok(nth(1, rhs), acc)) if (al_equal(op, "l.fneg") and (n >= 2)) else ((
-                    lambda ta:
-                        (("(fsqrt " + ta + ")") if stringp(ta) else None)
-                )(xav_t2_air_op_tok(nth(1, rhs), acc)) if (al_equal(op, "l.fsqrt") and (n >= 2)) else ((
+                    lambda ta, tag:
+                        ((tag + ta + ")") if stringp(ta) else None)
+                )(xav_t2_air_op_tok(nth(1, rhs), acc), ("(fsqrt " if al_equal(op, "l.fsqrt") else ("(ffloor " if al_equal(op, "l.ffloor") else ("(fceil " if al_equal(op, "l.fceil") else "(ftrunc ")))) if ((al_equal(op, "l.fsqrt") or
+                        al_equal(op, "l.ffloor") or
+                        al_equal(op, "l.fceil") or
+                        al_equal(op, "l.ftrunc")) and
+                    (n >= 2)) else ((
                     lambda ta:
                         (("(i2f " + ta + ")") if stringp(ta) else None)
                 )(xav_t2_air_op_tok(nth(1, rhs), acc)) if ((al_equal(op, "l.cvt.f64.i64") or al_equal(op, "l.i64.to.f64")) and (n >= 2)) else ("clo:self" if al_equal(op, "l.clo.self") else ((
@@ -2444,14 +2448,20 @@ def xav_t2_step_tok_x64(ins, idx: int, rmap, pro_sp, lbl_to_air, tmap):
             tb = (tmap.get(sk) if (sk in tmap) else None)
             bop = ("fadd" if al_num_eq(op, 86) else ("fsub" if al_num_eq(op, 87) else ("fmul" if al_num_eq(op, 88) else ("fdiv" if al_num_eq(op, 89) else ("fmin" if al_num_eq(op, 184) else "fmax")))))
             return map_put(tmap, dk, (xav_t2_bin_tok(bop, ta, tb) if (stringp(ta) and stringp(tb)) else ("inst:" + str(idx))))
-        elif (al_equal(op, 90) and
+        elif ((al_equal(op, 90) or
+                (al_equal(op, 262) and
+                    (xav_list_len(ins) >= 4) and
+                    al_truthy(fixnump(nth(3, ins))) and
+                    (nth(3, ins) >= 9) and
+                    (nth(3, ins) <= 11))) and
             (xav_list_len(ins) >= 3) and
             al_truthy(fixnump(nth(1, ins))) and
             al_truthy(fixnump(nth(2, ins)))):
             dk = ("f:" + str(nth(1, ins)))
             sk = ("f:" + str(nth(2, ins)))
             ta = (tmap.get(sk) if (sk in tmap) else None)
-            return map_put(tmap, dk, (("(fsqrt " + ta + ")") if stringp(ta) else ("inst:" + str(idx))))
+            tag = ("(fsqrt " if al_equal(op, 90) else ("(ffloor " if al_num_eq(nth(3, ins), 9) else ("(fceil " if al_num_eq(nth(3, ins), 10) else "(ftrunc ")))
+            return map_put(tmap, dk, ((tag + ta + ")") if stringp(ta) else ("inst:" + str(idx))))
         elif ((al_equal(op, 92) or al_equal(op, 116)) and
             (xav_list_len(ins) >= 3) and
             al_truthy(fixnump(nth(1, ins))) and
@@ -2836,6 +2846,9 @@ def xav_t2_step_tok_a64(ins, idx: int, rmap, pro_sp, lbl_to_air, tmap):
             return map_put(tmap, dk, (xav_t2_bin_tok(bop, ta, tb) if (stringp(ta) and stringp(tb)) else ("inst:" + str(idx))))
         elif ((al_eq(op, sym("fneg-d")) or
                 al_eq(op, sym("fsqrt-d")) or
+                al_eq(op, sym("frintm-d")) or
+                al_eq(op, sym("frintp-d")) or
+                al_eq(op, sym("frintz-d")) or
                 al_eq(op, sym("fcvt-ds")) or
                 al_eq(op, sym("scvtf-dx"))) and
             (xav_list_len(ins) >= 3) and
@@ -2844,7 +2857,7 @@ def xav_t2_step_tok_a64(ins, idx: int, rmap, pro_sp, lbl_to_air, tmap):
             dk = ("f:" + str(nth(1, ins)))
             sk = (("g:" if al_eq(op, sym("scvtf-dx")) else "f:") + str(nth(2, ins)))
             ta = ("imm:0" if (al_eq(op, sym("scvtf-dx")) and al_num_eq(nth(2, ins), 31)) else (tmap.get(sk) if (sk in tmap) else None))
-            tag = ("(fneg " if al_eq(op, sym("fneg-d")) else ("(fsqrt " if al_eq(op, sym("fsqrt-d")) else ("(i2f " if al_eq(op, sym("scvtf-dx")) else "(f32tof64 ")))
+            tag = ("(fneg " if al_eq(op, sym("fneg-d")) else ("(fsqrt " if al_eq(op, sym("fsqrt-d")) else ("(ffloor " if al_eq(op, sym("frintm-d")) else ("(fceil " if al_eq(op, sym("frintp-d")) else ("(ftrunc " if al_eq(op, sym("frintz-d")) else ("(i2f " if al_eq(op, sym("scvtf-dx")) else "(f32tof64 "))))))
             return map_put(tmap, dk, ((tag + ta + ")") if stringp(ta) else ("inst:" + str(idx))))
         elif ((al_eq(op, sym("sub-i")) or al_eq(op, sym("add-i")) or al_eq(op, sym("add-i12"))) and
             (xav_list_len(ins) >= 4) and

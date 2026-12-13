@@ -1,0 +1,80 @@
+;; regress: modes=o1,o2,gc64k,eval,a64
+;; Verifies hardware f64-floor, f64-ceil, and f64-trunc bit-exact IEEE-754 semantics, closures, and dynamic fallback.
+
+;; Checks raw 64-bit IEEE-754 equality between actual and expected f64 values.
+(def- chk ((actual f64) (expected f64)) -> i64
+  (if (= (f64->bits actual) (f64->bits expected)) 0 1))
+
+;; Invokes a first-class f64->f64 builtin closure.
+(def- apply1 ((f (fn (f64) f64)) (x f64)) -> f64
+  (funcall f x))
+
+;; Exercises dynamic boxed fallback when argument type is unknown at compile time.
+(def- dyn-floor (x)
+  (f64-floor x))
+
+;; Tight unboxed f64 loop exercising -O2 f64 dual-entry ABI and roundsd/frint peepholes.
+(def- sum-round ((n i64) (x f64) (acc f64)) -> f64
+  (if (fx<= n 0)
+    acc
+    (let ((v (f64+ (f64-floor x) (f64+ (f64-ceil x) (f64-trunc x)))))
+      (sum-round (fx- n 1) (f64+ x 0.25) (f64+ acc v)))))
+
+;; Runs edge cases across +-0.0, subnormals, +-0.5, +-2^51+0.5, +-2^52, +-2^53, +-Inf, NaNs, closures, and errors.
+(def main () -> str !try
+  (let* ((nz (bits->f64 9223372036854775808))
+         (sub-p (bits->f64 1))
+         (sub-n (bits->f64 9223372036854775809))
+         (p2-51 2251799813685248.0)
+         (p2-51h (f64+ p2-51 0.5))
+         (p2-52 4503599627370496.0)
+         (p2-53 9007199254740992.0)
+         (pinf (f64/ 1.0 0.0))
+         (ninf (f64/ -1.0 0.0))
+         (pqnan (bits->f64 9221120237041090561))
+         (psnan (bits->f64 9218868437227405313))
+         (e 0)
+         (e (fx+ e (chk (f64-floor 0.0) 0.0)))
+         (e (fx+ e (chk (f64-floor nz) nz)))
+         (e (fx+ e (chk (f64-ceil 0.0) 0.0)))
+         (e (fx+ e (chk (f64-ceil nz) nz)))
+         (e (fx+ e (chk (f64-trunc 0.0) 0.0)))
+         (e (fx+ e (chk (f64-trunc nz) nz)))
+         (e (fx+ e (chk (f64-floor sub-p) 0.0)))
+         (e (fx+ e (chk (f64-floor sub-n) -1.0)))
+         (e (fx+ e (chk (f64-ceil sub-p) 1.0)))
+         (e (fx+ e (chk (f64-ceil sub-n) nz)))
+         (e (fx+ e (chk (f64-trunc sub-p) 0.0)))
+         (e (fx+ e (chk (f64-trunc sub-n) nz)))
+         (e (fx+ e (chk (f64-floor 0.5) 0.0)))
+         (e (fx+ e (chk (f64-floor -0.5) -1.0)))
+         (e (fx+ e (chk (f64-ceil 0.5) 1.0)))
+         (e (fx+ e (chk (f64-ceil -0.5) nz)))
+         (e (fx+ e (chk (f64-trunc 0.5) 0.0)))
+         (e (fx+ e (chk (f64-trunc -0.5) nz)))
+         (e (fx+ e (chk (f64-floor p2-51h) p2-51)))
+         (e (fx+ e (chk (f64-ceil p2-51h) (f64+ p2-51 1.0))))
+         (e (fx+ e (chk (f64-trunc p2-51h) p2-51)))
+         (e (fx+ e (chk (f64-floor (f64- 0.0 p2-51h)) (f64- 0.0 (f64+ p2-51 1.0)))))
+         (e (fx+ e (chk (f64-ceil (f64- 0.0 p2-51h)) (f64- 0.0 p2-51))))
+         (e (fx+ e (chk (f64-trunc (f64- 0.0 p2-51h)) (f64- 0.0 p2-51))))
+         (e (fx+ e (chk (f64-floor p2-52) p2-52)))
+         (e (fx+ e (chk (f64-ceil (f64- 0.0 p2-52)) (f64- 0.0 p2-52))))
+         (e (fx+ e (chk (f64-trunc p2-53) p2-53)))
+         (e (fx+ e (chk (f64-floor pinf) pinf)))
+         (e (fx+ e (chk (f64-floor ninf) ninf)))
+         (e (fx+ e (chk (f64-ceil pinf) pinf)))
+         (e (fx+ e (chk (f64-ceil ninf) ninf)))
+         (e (fx+ e (chk (f64-trunc pinf) pinf)))
+         (e (fx+ e (chk (f64-trunc ninf) ninf)))
+         (e (fx+ e (if (f64= (f64-floor pqnan) (f64-floor pqnan)) 1 0)))
+         (e (fx+ e (if (f64= (f64-ceil psnan) (f64-ceil psnan)) 1 0)))
+         (e (fx+ e (if (f64= (f64-trunc psnan) (f64-trunc psnan)) 1 0)))
+         (e (fx+ e (chk (apply1 f64-floor -1.2) -2.0)))
+         (e (fx+ e (chk (apply1 f64-ceil -0.5) nz)))
+         (e (fx+ e (chk (apply1 f64-trunc -0.5) nz)))
+         (e (fx+ e (chk (dyn-floor -3) -3.0)))
+         (e (fx+ e (chk (sum-round 8 -1.25 0.0) -8.0)))
+         (tr (xa-try (lambda () (dyn-floor "bad"))))
+         (e (fx+ e (if (and (vecp tr) (eq (at tr 0) 'err)) 0 1))))
+    (if (fx= e 0) "F64_ROUND_HW_OK" (cat "FAIL:" (str e)))))

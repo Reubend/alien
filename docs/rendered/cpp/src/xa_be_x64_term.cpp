@@ -5185,12 +5185,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
     if (!al_is_int(op)) {
       return al_cons(al_cat("non-integer opcode at #", al_str(idx)), errs);
     } else if ((op < int64_t{0}) ||
-      (op > int64_t{261}) ||
+      (op > int64_t{262}) ||
       (op == int64_t{146}) ||
       (op == int64_t{147}) ||
       (op == int64_t{149}) ||
       (op == int64_t{182})) {
-      return al_cons(al_cat("opcode out of range 0..261 at #", al_str(idx)), errs);
+      return al_cons(al_cat("opcode out of range 0..262 at #", al_str(idx)), errs);
     } else if (op == int64_t{191}) {
       if (al_is_null(al_tail(ins)) ||
         (al_is_null(al_tail(al_tail(ins))) &&
@@ -5542,6 +5542,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       case int64_t{155}:
       case int64_t{157}:
       case int64_t{239}:
+      case int64_t{262}:
       {
         if (al_truthy(xa_be_x64_chk_reg_p(al_nth(int64_t{1}, ins))) &&
           al_truthy(xa_be_x64_chk_reg_p(al_nth(int64_t{2}, ins))) &&

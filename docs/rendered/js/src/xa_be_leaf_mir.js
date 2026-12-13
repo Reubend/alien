@@ -745,7 +745,8 @@ function xaBeLeafX64TouchesFpSpP(ins) {
       184n,
       185n,
       191n,
-      195n
+      195n,
+      262n
     ]
   ))) {
     return null;
@@ -864,6 +865,9 @@ function xaBeLeafA64TouchesFpSpP(ins) {
       sym("fmul-d"),
       sym("fdiv-d"),
       sym("fsqrt-d"),
+      sym("frintm-d"),
+      sym("frintp-d"),
+      sym("frintz-d"),
       sym("fmov-dd"),
       sym("fcvt-ds"),
       sym("fcvt-sd"),
@@ -1230,6 +1234,9 @@ function xaBeA64LeafReadsGprP(ins, r) {
       sym("fmul-d"),
       sym("fdiv-d"),
       sym("fsqrt-d"),
+      sym("frintm-d"),
+      sym("frintp-d"),
+      sym("frintz-d"),
       sym("fmov-dd"),
       sym("fcvt-ds"),
       sym("fcvt-sd"),
@@ -2182,7 +2189,8 @@ function xaBeX64LeafWritesP(ins, r) {
       196n,
       197n,
       79n,
-      92n
+      92n,
+      262n
     ]
   ))) {
     return null;

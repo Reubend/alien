@@ -1539,6 +1539,9 @@ xa_air_sroa_bx_rt_p(Rtn) ->
         (Rtn =:= "rt_b_f64_gt") orelse
         (Rtn =:= "rt_b_f64_eq") orelse
         (Rtn =:= "rt_b_f64_sqrt") orelse
+        (Rtn =:= "rt_b_f64_floor") orelse
+        (Rtn =:= "rt_b_f64_ceil") orelse
+        (Rtn =:= "rt_b_f64_trunc") orelse
         (Rtn =:= "rt_b_f64_to_bits") orelse
         (Rtn =:= "rt_b_f64_to_int") orelse
         (Rtn =:= "rt_b_f64_to_str")).
@@ -4675,7 +4678,8 @@ xa_be_x64_ovf_slot_safe_p(Op, Ins) ->
                 ((Op >= 198) andalso (Op =< 206)) orelse
                 (Op =:= 208) orelse
                 (Op =:= 209) orelse
-                ((Op >= 212) andalso (Op =< 226))) of
+                ((Op >= 212) andalso (Op =< 226)) orelse
+                (Op =:= 262)) of
                 true -> true;
                 false -> case ((Op =:= 79) orelse
                     (Op =:= 81) orelse
@@ -4911,7 +4915,8 @@ xa_be_x64_tc_ovf_bad_rbp_op_p(Op, Ins) ->
                         (Op =:= 209) orelse
                         ((Op >= 212) andalso (Op =< 226)) orelse
                         (Op =:= 243) orelse
-                        (Op =:= 244)) of
+                        (Op =:= 244) orelse
+                        (Op =:= 262)) of
                         true -> true;
                         false -> case ((Op =:= 18) orelse
                             (Op =:= 19) orelse

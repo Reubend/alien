@@ -139,6 +139,13 @@ fn xa_be_wasm_push_unary(ins: Val, op: Val, fx: Val, mc: Val, acc: Val) -> Val {
                 ]
             }
         ),
+        ("l.ffloor"("l.fceil", "l.ftrunc"))(
+            {
+                let r = xa_be_wasm_op(src, 124, None, fx, mc, acc);
+                let wop = (if (op == "l.fceil") { 155 } else { (if (op == "l.ffloor") { 156 } else { 157 }) });
+                vec![cons(wop, head(r)), tail(r), 124]
+            }
+        ),
         "l.cvt.f64.i64"(
             {
                 let f32p = (dt == "f32");

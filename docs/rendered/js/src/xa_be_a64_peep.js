@@ -803,6 +803,9 @@ function xaBeA64PeepPostCpStep(ins, copyM) {
       case sym("fmul-d"):
       case sym("fdiv-d"):
       case sym("fsqrt-d"):
+      case sym("frintm-d"):
+      case sym("frintp-d"):
+      case sym("frintz-d"):
       case sym("fmadd-d"):
       case sym("fmsub-d"):
       case sym("fcsel-d"):
@@ -1626,6 +1629,9 @@ function xaBeA64PeepLeafUnsafeP(ins) {
       case sym("fmul-d"):
       case sym("fdiv-d"):
       case sym("fsqrt-d"):
+      case sym("frintm-d"):
+      case sym("frintp-d"):
+      case sym("frintz-d"):
       case sym("fmadd-d"):
       case sym("fmsub-d"):
       case sym("fcmp-d"):
@@ -5391,6 +5397,9 @@ function xaBeA64EvDstReg(ins) {
       sym("fmul-d"),
       sym("fdiv-d"),
       sym("fsqrt-d"),
+      sym("frintm-d"),
+      sym("frintp-d"),
+      sym("frintz-d"),
       sym("fmadd-d"),
       sym("fmsub-d"),
       sym("fmov-dd"),

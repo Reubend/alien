@@ -3351,7 +3351,7 @@ func xaBeA64ChkOneInst(_ ins: Any?, _ idx: Any?, _ errs: Any?) -> Any? {
             } else {
                 return ("invalid movw operand at #" + String(idx), errs)
             }
-        case "mov-rr", "mvn-r", "neg-r", "clz", "rbit", "rev", "rev32", "fsqrt-d", "fmov-dd", "fmov-dx", "fmov-xd", "scvtf-dx", "fcvtzs-xd", "fsqrt-s", "fmov-ss", "fmov-sx", "fmov-xs", "fcvt-ds", "fcvt-sd", "fcvt-sh", "fcvt-hs", "cnt-8b", "addv-8b", "ldar-x", "stlr-x", "ldar-w", "stlr-w", "ldar-h", "stlr-h", "ldar-b", "stlr-b", "ldaxr-x", "ldaxr-w", "ldaxr-h", "ldaxr-b", "fcmp-d", "fcmp-s", "cmp-r", "cmp-sp", "cmp-r-asr63", "tst-r":
+        case "mov-rr", "mvn-r", "neg-r", "clz", "rbit", "rev", "rev32", "fsqrt-d", "frintm-d", "frintp-d", "frintz-d", "fmov-dd", "fmov-dx", "fmov-xd", "scvtf-dx", "fcvtzs-xd", "fsqrt-s", "fmov-ss", "fmov-sx", "fmov-xs", "fcvt-ds", "fcvt-sd", "fcvt-sh", "fcvt-hs", "cnt-8b", "addv-8b", "ldar-x", "stlr-x", "ldar-w", "stlr-w", "ldar-h", "stlr-h", "ldar-b", "stlr-b", "ldaxr-x", "ldaxr-w", "ldaxr-h", "ldaxr-b", "fcmp-d", "fcmp-s", "cmp-r", "cmp-sp", "cmp-r-asr63", "tst-r":
             if ((xaBeA64ChkReg31P(nth(1, ins))) != nil && (xaBeA64ChkReg31P(nth(2, ins))) != nil) {
                 return errs
             } else {

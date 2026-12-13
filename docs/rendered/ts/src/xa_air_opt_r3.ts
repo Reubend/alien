@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 300 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 305 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -705,7 +705,7 @@ function xaAirR3uRounds(fn: unknown, rem: bigint): unknown {
   } else {
     const blocks = xaAirFnBlocks(fn);
     const nb = al_len(blocks);
-    if (((nb < 3n) || (!(al_truthy(xaAirR5HasLhP(blocks, 1n, nb)))))) {
+    if ((nb < 3n)) {
       return fn;
     } else {
       const bi = xaAirFnBlkidx(fn);
@@ -2520,6 +2520,9 @@ function xaAirR3lpHdrSafeOpP(op: unknown, as: unknown, vt: unknown, nnM: unknown
     al_equal(op, "l.fmul") ||
     al_equal(op, "l.fdiv") ||
     al_equal(op, "l.fsqrt") ||
+    al_equal(op, "l.ffloor") ||
+    al_equal(op, "l.fceil") ||
+    al_equal(op, "l.ftrunc") ||
     al_equal(op, "l.bitcast") ||
     al_equal(op, "l.tag") ||
     al_equal(op, "l.sdiv") ||
@@ -8280,36 +8283,28 @@ function xaAirR3mbDomArena(fn: unknown): unknown {
   if (((nb < 3n) || al_truthy(xaAirOptHasHandlerP(blocks, 0n, nb)))) {
     return fn;
   } else {
-    const lenM = xaAirBpObjlenDefBlk(blocks, 0n, nb, vt, new Map());
-    if ((al_len(lenM) === 0n)) {
+    const pri = xaAirOptBlksPri(blocks, bi);
+    const predsM = nth(0n, pri);
+    const rpo = nth(1n, pri);
+    const idom = nth(2n, pri);
+    if (((!(xaListLen(rpo) === nb)) || al_truthy(xaAirOptRpoHasHcaseP(rpo, blocks)))) {
       return fn;
     } else {
-      const pri = xaAirOptBlksPri(blocks, bi);
-      const predsM = nth(0n, pri);
-      const rpo = nth(1n, pri);
-      const idom = nth(2n, pri);
-      if (((!(xaListLen(rpo) === nb)) || al_truthy(xaAirOptRpoHasHcaseP(rpo, blocks)))) {
+      const hm = xaAirOptLicmBackedges(rpo, blocks, bi, idom, new Map());
+      const hdrs = xaAirOptLicmHeaders(rpo, hm, null);
+      const pc = xaAirOptLDpPredCounts(blocks, 0n, nb, bi, new Map());
+      const rn = xaAirOptBuildRpoNum(rpo, 0n, new Map());
+      const defM = nth(0n, xaAirR1ScanBlks(blocks, 0n, nb, new Map(), new Map(), new Map(), new Map()));
+      const lenM = xaAirBpObjlenDefBlk(blocks, 0n, nb, vt, new Map());
+      const r = xaAirR3mbDaHdrs(hdrs, blocks, nb, predsM, hm, bi, idom, pc, rn, defM, lenM, new Map(), null);
+      if ((!al_truthy(tail(r)))) {
         return fn;
       } else {
-        const hm = xaAirOptLicmBackedges(rpo, blocks, bi, idom, new Map());
-        const hdrs = xaAirOptLicmHeaders(rpo, hm, null);
-        if ((hdrs === null)) {
-          return fn;
+        const f1 = xaAirOptLFnCore(xaAirOptRebuildFn(fn, xaAirR2ApplyEdits(blocks, 0n, nb, head(r), null)));
+        if (al_truthy(xaAirOptLoopFnOkP(f1))) {
+          return f1;
         } else {
-          const pc = xaAirOptLDpPredCounts(blocks, 0n, nb, bi, new Map());
-          const rn = xaAirOptBuildRpoNum(rpo, 0n, new Map());
-          const defM = nth(0n, xaAirR1ScanBlks(blocks, 0n, nb, new Map(), new Map(), new Map(), new Map()));
-          const r = xaAirR3mbDaHdrs(hdrs, blocks, nb, predsM, hm, bi, idom, pc, rn, defM, lenM, new Map(), null);
-          if ((!al_truthy(tail(r)))) {
-            return fn;
-          } else {
-            const f1 = xaAirOptLFnCore(xaAirOptRebuildFn(fn, xaAirR2ApplyEdits(blocks, 0n, nb, head(r), null)));
-            if (al_truthy(xaAirOptLoopFnOkP(f1))) {
-              return f1;
-            } else {
-              return fn;
-            }
-          }
+          return fn;
         }
       }
     }
@@ -9222,24 +9217,24 @@ export function xaAirOptR3HoistLenSubFn(fn: unknown): unknown {
     al_truthy(xaAirOptHasHandlerP(blocks, 0n, nb)))) {
     return fn;
   } else {
+    const idom = nth(2n, xaAirOptBlksPri(blocks, xaAirFnBlkidx(fn)));
     const lenM = xaAirBpObjlenDefBlk(blocks, 0n, nb, vt, new Map());
-    if ((al_len(lenM) === 0n)) {
+    const r = (
+      (al_len(lenM) === 0n)
+        ? [blocks, new Map(), new Map(), null]
+        : xaAirR3hlBlks(blocks, 0n, nb, lenM, idom, head(xaAirR1UcntBlks(blocks, 0n, nb, new Map(), new Map())), new Map(), new Map(), new Map(), null, null)
+    );
+    if ((!(al_truthy(nth(3n, r))))) {
       return fn;
     } else {
-      const idom = nth(2n, xaAirOptBlksPri(blocks, xaAirFnBlkidx(fn)));
-      const r = xaAirR3hlBlks(blocks, 0n, nb, lenM, idom, head(xaAirR1UcntBlks(blocks, 0n, nb, new Map(), new Map())), new Map(), new Map(), new Map(), null, null);
-      if ((!(al_truthy(nth(3n, r))))) {
-        return fn;
+      const nfn = xaAirOptRebuildFn(
+        fn,
+        xaAirOptApplySubstBlks(xaAirR3hlIns(nth(0n, r), 0n, nb, nth(1n, r), null), 0n, nb, nth(2n, r), null)
+      );
+      if (al_truthy(xaAirOptLoopFnOkP(nfn))) {
+        return nfn;
       } else {
-        const nfn = xaAirOptRebuildFn(
-          fn,
-          xaAirOptApplySubstBlks(xaAirR3hlIns(nth(0n, r), 0n, nb, nth(1n, r), null), 0n, nb, nth(2n, r), null)
-        );
-        if (al_truthy(xaAirOptLoopFnOkP(nfn))) {
-          return nfn;
-        } else {
-          return fn;
-        }
+        return fn;
       }
     }
   }
@@ -9391,6 +9386,195 @@ export function xaAirOptR3MlLoopFn(fn: unknown): unknown {
       if ((al_truthy(didBce) ||
         (xaAirR3mlScanBlks(ob, 0n, onb, sym("ult"), 0n) < xaAirR3mlScanBlks(blocks, 0n, nb, sym("ult"), 0n)) ||
         (xaAirR3mlScanBlks(ob, 0n, onb, sym("shl3"), 0n) <= xaAirR3mlScanBlks(blocks, 0n, nb, sym("shl3"), 0n)))) {
+        return out;
+      } else {
+        return fn;
+      }
+    }
+  }
+}
+
+/** Checks `iv[i..n)` for redundant-BCE collapse: `'slow` requires read-only pure non-trapping non-`l.ult` non-SIMD ops; `'fast` forbids `v.*` ops. */
+// local
+function xaAirR3dbIvOkP(iv: readonly unknown[], i: bigint, n: bigint, mode: unknown): boolean {
+  if ((i >= n)) {
+    return true;
+  } else {
+    const ins = al_vec_ref(iv, i);
+    const op = al_str(xaAirInstOp(ins));
+    if (((al_len(op) >= 2n) && al_equal(al_sub(op, 0n, 2n), "v."))) {
+      return null;
+    } else if (al_eq(mode, sym("fast"))) {
+      return xaAirR3dbIvOkP(iv, al_wrap((i + 1n)), n, mode);
+    } else {
+      const info = xaAirOpInfo(op);
+      if (((info === null) ||
+        al_truthy(xaAirVAnyCallOpP(op)) ||
+        al_equal(op, "l.ult") ||
+        (!((nth(4n, info) & 510n) === 0n)) ||
+        (!((nth(5n, info) & 2031n) === 0n)))) {
+        return null;
+      } else {
+        return xaAirR3dbIvOkP(iv, al_wrap((i + 1n)), n, mode);
+      }
+    }
+  }
+}
+
+/** Pushes target block indices from terminator operand list `as` onto `wl`. */
+// local
+function xaAirR3dbTargs(as: unknown, bi: unknown, wl: unknown): unknown {
+  if ((as === null)) {
+    return wl;
+  } else if ((pairp(head(as)) && al_eq(head(head(as)), sym("blk-ref")))) {
+    const ti = (bi.get(nth(1n, head(as))) ?? null);
+    return xaAirR3dbTargs(tail(as), bi, ((ti === null) ? wl : cons(ti, wl)));
+  } else if ((pairp(head(as)) && al_eq(head(head(as)), sym("sw-arm")))) {
+    return xaAirR3dbTargs(cons(nth(2n, head(as)), tail(as)), bi, wl);
+  } else {
+    return xaAirR3dbTargs(tail(as), bi, wl);
+  }
+}
+
+/** Verifies every block reachable from `wl` satisfies `mode` (`'slow` forbids traps/calls/side-effects/`l.ult`/SIMD; `'fast` forbids SIMD). */
+// local
+function xaAirR3dbReachOkP(wl: unknown, seen: unknown, blocks: readonly unknown[], bi: unknown, mode: unknown): boolean {
+  if ((wl === null)) {
+    return true;
+  } else if (seen.has(head(wl))) {
+    return xaAirR3dbReachOkP(tail(wl), seen, blocks, bi, mode);
+  } else {
+    const b = head(wl);
+    const blk = al_vec_ref(blocks, b);
+    const iv = xaAirBlkInsts(blk);
+    const tm = xaAirBlkTerm(blk);
+    const top = ((tm === null) ? "" : al_str(xaAirTermOp(tm)));
+    if ((!(al_truthy(xaAirR3dbIvOkP(iv, 0n, al_len(iv), mode))))) {
+      return null;
+    } else if ((al_equal(top, "jump") || al_equal(top, "br") || al_equal(top, "switch"))) {
+      return xaAirR3dbReachOkP(xaAirR3dbTargs(xaAirTermArgs(tm), bi, tail(wl)), mapPut(seen, b, true), blocks, bi, mode);
+    } else if ((al_equal(top, "ret") ||
+      al_equal(top, "tailcall") ||
+      al_equal(top, "tailcall.u") ||
+      (al_eq(mode, sym("fast")) && (al_equal(top, "trap") || al_equal(top, "unreachable"))))) {
+      return xaAirR3dbReachOkP(tail(wl), mapPut(seen, b, true), blocks, bi, mode);
+    } else {
+      return null;
+    }
+  }
+}
+
+/** Collapses redundant BCE-versioning dispatches whose slow fallback loop is already trap-free and `l.ult`-free. */
+// local
+function xaAirR3dbScan(blocks: readonly unknown[], d: bigint, nb: bigint, bi: unknown, acc: unknown, chg: unknown): unknown {
+  if ((d >= nb)) {
+    return cons((al_truthy(chg) ? xaAirListToVec(reverse(acc)) : blocks), chg);
+  } else {
+    const blk = al_vec_ref(blocks, d);
+    const tm = xaAirBlkTerm(blk);
+    const tas = ((tm === null) ? null : xaAirTermArgs(tm));
+    const r1 = (
+      ((!(tm === null)) &&
+        al_equal(al_str(xaAirTermOp(tm)), "br") &&
+        (xaListLen(tas) === 3n) &&
+        (xaAirTermAttrs(tm) === null))
+        ? nth(1n, tas)
+        : null
+    );
+    const r2 = ((r1 === null) ? null : nth(2n, tas));
+    const si = ((pairp(r1) && al_eq(head(r1), sym("blk-ref"))) ? (bi.get(nth(1n, r1)) ?? null) : null);
+    const ti = (
+      (pairp(r2) && al_eq(head(r2), sym("blk-ref")) && (nth(2n, r2) === null))
+        ? (bi.get(nth(1n, r2)) ?? null)
+        : null
+    );
+    const tb = (
+      ((!(si === null)) && (!(ti === null)) && (!(ti === d)) && (!(si === d)) && (!(ti === si)))
+        ? al_vec_ref(blocks, ti)
+        : null
+    );
+    const ttm = (
+      ((!(tb === null)) &&
+        (xaAirBlkParams(tb) === null) &&
+        (!(al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(tb), "lv-wdisp")))) &&
+        al_truthy(xaAirR3dbIvOkP(xaAirBlkInsts(tb), 0n, al_len(xaAirBlkInsts(tb)), sym("slow"))))
+        ? xaAirBlkTerm(tb)
+        : null
+    );
+    const ttas = (
+      ((!(ttm === null)) &&
+        al_equal(al_str(xaAirTermOp(ttm)), "br") &&
+        (xaListLen(xaAirTermArgs(ttm)) === 3n) &&
+        (xaAirTermAttrs(ttm) === null))
+        ? xaAirTermArgs(ttm)
+        : null
+    );
+    const fr = ((ttas === null) ? null : nth(1n, ttas));
+    const sr2 = ((ttas === null) ? null : nth(2n, ttas));
+    const fi = (
+      (pairp(fr) &&
+        al_eq(head(fr), sym("blk-ref")) &&
+        pairp(sr2) &&
+        al_eq(head(sr2), sym("blk-ref")) &&
+        al_equal(nth(1n, sr2), nth(1n, r1)) &&
+        al_equal(nth(2n, sr2), nth(2n, r1)) &&
+        al_equal(nth(2n, fr), nth(2n, r1)))
+        ? (bi.get(nth(1n, fr)) ?? null)
+        : null
+    );
+    const fb = (
+      ((!(fi === null)) && (!(fi === si)) && (!(fi === ti)) && (!(fi === d)))
+        ? al_vec_ref(blocks, fi)
+        : null
+    );
+    const hit = (
+      (!(fb === null))
+        ? (
+          al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(fb), "lv-bce-fh"))
+            ? (
+              (!(al_truthy(xaAirVHasAttrP(xaAirBlkAttrs(fb), "lv-wfh"))))
+                ? (
+                  al_truthy(xaAirR3dbReachOkP([si], new Map(), blocks, bi, sym("slow")))
+                    ? xaAirR3dbReachOkP([fi], new Map(), blocks, bi, sym("fast"))
+                    : null
+                )
+                : null
+            )
+            : null
+        )
+        : null
+    );
+    const nbk = (
+      al_truthy(hit)
+        ? xaAirMkBlk(
+          d,
+          xaAirBlkName(blk),
+          xaAirBlkParams(blk),
+          xaAirBlkInsts(blk),
+          xaAirMkTerm("jump", [r1], xaAirTermSrc(tm), null),
+          xaAirBlkAttrs(blk)
+        )
+        : blk
+    );
+    return xaAirR3dbScan(blocks, al_wrap((d + 1n)), nb, bi, cons(nbk, acc), (al_truthy(chg) ? chg : hit));
+  }
+}
+
+/** Public entry: drop duplicate BCE-free loop clones left behind when post-IPA dominator propagation clears the fallback loop. */
+export function xaAirOptR3DropDupBceFn(fn: unknown): unknown {
+  const blocks = xaAirFnBlocks(fn);
+  const nb = (vecp(blocks) ? al_len(blocks) : 0n);
+  if (((!al_truthy(xaAirOptLoopEnabledP(fn))) ||
+    (nb < 4n) ||
+    al_truthy(xaAirOptHasHandlerP(blocks, 0n, nb)))) {
+    return fn;
+  } else {
+    const r = xaAirR3dbScan(blocks, 0n, nb, xaAirFnBlkidx(fn), null, null);
+    if ((!al_truthy(tail(r)))) {
+      return fn;
+    } else {
+      const out = xaAirOptLFnCore(xaAirOptRebuildFn(fn, head(r)));
+      if (al_truthy(xaAirOptLoopFnOkP(out))) {
         return out;
       } else {
         return fn;

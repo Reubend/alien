@@ -1111,6 +1111,12 @@ pub fn xa_builtin_info_f64(name: Val) -> Val {
         vec![2, "rt_b_f64_div", "rt_clo_f64_div"]
     } else if (name == "f64sqrt") {
         vec![1, "rt_b_f64_sqrt", "rt_clo_f64_sqrt"]
+    } else if (name == "f64-floor") {
+        vec![1, "rt_b_f64_floor", "rt_clo_f64_floor"]
+    } else if (name == "f64-ceil") {
+        vec![1, "rt_b_f64_ceil", "rt_clo_f64_ceil"]
+    } else if (name == "f64-trunc") {
+        vec![1, "rt_b_f64_trunc", "rt_clo_f64_trunc"]
     } else if (name == "f64-fma") {
         vec![3, "rt_b_f64_fma", "rt_clo_f64_fma"]
     } else if (name == "f64<") {
@@ -4119,7 +4125,8 @@ pub fn xa_typ_builtin_ret(hname: Val, argc: Val) -> Val {
             } else if (((argc == 1) && al_truthy(&(xa_str_in(hname, "strbuf-new", "strbuf-clear!")))) ||
                 al_truthy(&(xa_strbuf_update_p(hname, argc)))) {
                 "strbuf"
-            } else if (((argc == 1) && al_truthy(&(xa_str_in(hname, "f64", "f64sqrt", "f64-vec-sum", "f32-vec-sum")))) ||
+            } else if (((argc == 1) &&
+                    al_truthy(&(xa_str_in(hname, "f64", "f64sqrt", "f64-floor", "f64-ceil", "f64-trunc", "f64-vec-sum", "f32-vec-sum")))) ||
                 ((argc == 2) &&
                     al_truthy(&(xa_str_in(hname, "f64+", "f64-", "f64*", "f64/", "f64-vec-ref", "f64-vec-dot", "f32-vec-ref", "f32-vec-dot", "ffi-read-f64", "ffi-read-f32")))) ||
                 ((argc == 3) && al_truthy(&(xa_str_in(hname, "ffi-f64-dot-ptr", "f64-vec-dot-sel")))) ||

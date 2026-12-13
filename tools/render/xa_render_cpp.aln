@@ -205,7 +205,7 @@
 (def xar-cpp-helper-names () -> xar-StrList
   (list "sexp" "al_sym" "al_list" "al_is_null" "al_list_empty" "al_truthy" "al_and" "al_or" "al_if" "al_first_val" "al_unbox"
         "al_div" "al_mod" "al_shl" "al_shr"
-        "al_f64_fma" "al_f32_fma" "al_f16_widen" "al_f16_narrow"
+        "al_f64_fma" "al_f32_fma" "al_f64_floor" "al_f64_ceil" "al_f64_trunc" "al_f16_widen" "al_f16_narrow"
         "al_fx_add" "al_fx_sub" "al_fx_mul" "al_fx_div" "al_fx_neg" "al_neg"
         "al_eq" "al_equal" "al_cons" "al_head" "al_tail" "al_list_head_or"
         "al_is_pair" "al_is_vec" "al_is_sym" "al_is_str" "al_is_int" "al_is_f64"

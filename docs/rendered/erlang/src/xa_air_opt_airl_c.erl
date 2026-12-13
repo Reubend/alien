@@ -2046,6 +2046,9 @@ xa_air_opt_l_sl_mem_op_p(Op) ->
         (Op =:= "l.fmul") orelse
         (Op =:= "l.fdiv") orelse
         (Op =:= "l.fsqrt") orelse
+        (Op =:= "l.ffloor") orelse
+        (Op =:= "l.fceil") orelse
+        (Op =:= "l.ftrunc") orelse
         (Op =:= "l.fma") orelse
         (Op =:= "l.fmsub") orelse
         (Op =:= "l.fmin") orelse

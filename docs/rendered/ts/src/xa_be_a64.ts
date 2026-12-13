@@ -1866,6 +1866,18 @@ function xaBeA64InstWordG2(pcVaddr: unknown, lbls: unknown, op: unknown, a1: unk
     {
       return xaBeA64Dproc2Word(509722624n, a1, a2, 0n);
     }
+    case sym("frintm-d"):
+    {
+      return xaBeA64Dproc2Word(509952000n, a1, a2, 0n);
+    }
+    case sym("frintp-d"):
+    {
+      return xaBeA64Dproc2Word(509919232n, a1, a2, 0n);
+    }
+    case sym("frintz-d"):
+    {
+      return xaBeA64Dproc2Word(509984768n, a1, a2, 0n);
+    }
     case sym("fmadd-d"):
     {
       return xaBeA64Dproc3Word(524288000n, a1, a2, a3, a4);

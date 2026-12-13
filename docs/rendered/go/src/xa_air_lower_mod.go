@@ -4230,6 +4230,9 @@ func xaAirLRccF64OpClass(hn any, fnSigs any) any {
 		alEqual(hn, "f64=")) {
 		return 2
 	} else if (alEqual(hn, "f64sqrt") ||
+		alEqual(hn, "f64-floor") ||
+		alEqual(hn, "f64-ceil") ||
+		alEqual(hn, "f64-trunc") ||
 		alEqual(hn, "f64->str") ||
 		alEqual(hn, "f64->int") ||
 		alEqual(hn, "int") ||
@@ -4264,6 +4267,9 @@ func xaAirLRccKnownF64P(e any, fpar any, fnSigs any) any {
 				alEqual(hn, "f64*") ||
 				alEqual(hn, "f64/") ||
 				alEqual(hn, "f64sqrt") ||
+				alEqual(hn, "f64-floor") ||
+				alEqual(hn, "f64-ceil") ||
+				alEqual(hn, "f64-trunc") ||
 				alEqual(hn, "f64") ||
 				alEqual(hn, "f64-vec-ref") ||
 				alEqual(hn, "f32-vec-ref") ||

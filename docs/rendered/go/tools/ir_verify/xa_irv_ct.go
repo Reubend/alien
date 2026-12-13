@@ -2825,7 +2825,8 @@ func xcbSimdOpErr(op int64, ins []any) *string {
 					(op == 239) ||
 					(op == 253) ||
 					(op == 254) ||
-					(op == 255)) {
+					(op == 255) ||
+					(op == 262)) {
 					return alAnd(
 						(al == 4),
 						func() any {
@@ -3051,6 +3052,7 @@ func xcbSimdFloatP(op int64) bool {
 			226,
 			184,
 			185,
+			262,
 		},
 	)
 }
@@ -3200,8 +3202,7 @@ func xcbRtExtraArgP(name string) bool {
 func xcbRtCall(c XaiCfgMap, st any, name string, idx int64) any {
 	where := xcbWhere(c, idx)
 	c0 := xcbRtSelfCheck(c, st, name, idx)
-	wrsP := alEqual(name, "rt_x64_wr_slow")
-	baseArgs := func() any { if alTruthy(wrsP) { return []any{xcbReg(st, 10)} }; return xcbArgAvs(st) }()
+	baseArgs := xcbArgAvs(st)
 	site := alCat(alGet(c, "fn"), "@", alStr(idx))
 	c1, args := func() any {
 	if alTruthy(xcbRtExtraArgP(name)) {
@@ -3220,29 +3221,10 @@ func xcbRtCall(c XaiCfgMap, st any, name string, idx int64) any {
 		gset0, _, xset, _ := xavCallClobberMasks(name, alGet(c, "rt"), map[any]any{})
 		kind := xctRtKind(name)
 		gset := func() any { if (alEqual(kind, "unbox") || alEqual(kind, "box")) { return (gset0 | 4038) }; return gset0 }()
-		st2 := xcbClobber(
-			xcbClobber(
-				func() any { if alTruthy(wrsP) { return st }; return xcbDropTcWords(st) }(),
-				gset,
-				0,
-				0,
-			),
-			xset,
-			16,
-			0,
-		)
+		st2 := xcbClobber(xcbClobber(xcbDropTcWords(st), gset, 0, 0), xset, 16, 0)
 		c3, st3 := xcbRtUnkWrite(c2, st2, name, args, where)
 		c4, st4, r4 := xcbRtConsume(c3, st3, name, args, r, site, where)
-		return alValues(c4, xcbDropSv(
-			xcbKillBelowSp(
-				xcbSetFlags(
-					xcbSet(st4, func() any { if alTruthy(wrsP) { return 10 }; return 0 }(), r4),
-					true,
-					nil,
-				),
-				xcbSp(st4),
-			),
-		))
+		return alValues(c4, xcbDropSv(xcbKillBelowSp(xcbSetFlags(xcbSet(st4, 0, r4), true, nil), xcbSp(st4))))
 	}
 }
 

@@ -872,6 +872,18 @@ function xaireBuiltinRtAlias(bname) {
     {
       return "rt_b_f64_sqrt";
     }
+    case "f64-floor":
+    {
+      return "rt_b_f64_floor";
+    }
+    case "f64-ceil":
+    {
+      return "rt_b_f64_ceil";
+    }
+    case "f64-trunc":
+    {
+      return "rt_b_f64_trunc";
+    }
     case "f64-fma":
     {
       return "rt_b_f64_fma";
@@ -3713,6 +3725,9 @@ function xaireExecLConv(inst, st) {
       case sym("l.fmul"):
       case sym("l.fdiv"):
       case sym("l.fsqrt"):
+      case sym("l.ffloor"):
+      case sym("l.fceil"):
+      case sym("l.ftrunc"):
       case sym("l.fma"):
       case sym("l.fmsub"):
       case sym("l.fmin"):
@@ -4294,6 +4309,9 @@ function xaireExecInst(inst, st) {
     case sym("l.fmul"):
     case sym("l.fdiv"):
     case sym("l.fsqrt"):
+    case sym("l.ffloor"):
+    case sym("l.fceil"):
+    case sym("l.ftrunc"):
     case sym("l.fma"):
     case sym("l.fmsub"):
     case sym("l.fmin"):

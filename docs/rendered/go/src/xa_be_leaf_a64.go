@@ -391,7 +391,7 @@ func xaBeA64LeafUMins(ins any, s any, amask any, mo any) any {
 		}
 	case alSym("fadd-d"), alSym("fsub-d"), alSym("fmul-d"), alSym("fdiv-d"):
 		return xaBeA64LeafXfer(ins, s, 4, nil, []any{2, 3}, nil, alSym("f"), nil, 0, amask)
-	case alSym("fsqrt-d"), alSym("fmov-dd"), alSym("fcvt-ds"), alSym("fcvt-sd"):
+	case alSym("fsqrt-d"), alSym("frintm-d"), alSym("frintp-d"), alSym("frintz-d"), alSym("fmov-dd"), alSym("fcvt-ds"), alSym("fcvt-sd"):
 		return xaBeA64LeafXfer(ins, s, 3, nil, []any{2}, nil, alSym("f"), nil, 0, amask)
 	case alSym("fmadd-d"), alSym("fmsub-d"):
 		return xaBeA64LeafXfer(ins, s, 5, nil, []any{2, 3, 4}, nil, alSym("f"), nil, 0, amask)
@@ -1191,6 +1191,9 @@ func xaBeA64LeafWritesP(ins any, r any) any {
 			alSym("fmul-d"),
 			alSym("fdiv-d"),
 			alSym("fsqrt-d"),
+			alSym("frintm-d"),
+			alSym("frintp-d"),
+			alSym("frintz-d"),
 			alSym("fmov-dd"),
 			alSym("fcvt-ds"),
 			alSym("fcvt-sd"),

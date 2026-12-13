@@ -197,7 +197,7 @@ xa_be_a64_leaf_u_mins(Ins, S, Amask, Mo) ->
             false -> fail
         end;
         AlCase_21 when AlCase_21 =:= 'fadd-d'; AlCase_21 =:= 'fsub-d'; AlCase_21 =:= 'fmul-d'; AlCase_21 =:= 'fdiv-d' -> xa_be_a64_leaf_xfer(Ins, S, 4, nil, [2, 3], nil, f, nil, 0, Amask);
-        AlCase_22 when AlCase_22 =:= 'fsqrt-d'; AlCase_22 =:= 'fmov-dd'; AlCase_22 =:= 'fcvt-ds'; AlCase_22 =:= 'fcvt-sd' -> xa_be_a64_leaf_xfer(Ins, S, 3, nil, [2], nil, f, nil, 0, Amask);
+        AlCase_22 when AlCase_22 =:= 'fsqrt-d'; AlCase_22 =:= 'frintm-d'; AlCase_22 =:= 'frintp-d'; AlCase_22 =:= 'frintz-d'; AlCase_22 =:= 'fmov-dd'; AlCase_22 =:= 'fcvt-ds'; AlCase_22 =:= 'fcvt-sd' -> xa_be_a64_leaf_xfer(Ins, S, 3, nil, [2], nil, f, nil, 0, Amask);
         AlCase_23 when AlCase_23 =:= 'fmadd-d'; AlCase_23 =:= 'fmsub-d' -> xa_be_a64_leaf_xfer(Ins, S, 5, nil, [2, 3, 4], nil, f, nil, 0, Amask);
         AlCase_24 when AlCase_24 =:= 'fmov-dx'; AlCase_24 =:= 'scvtf-dx' -> xa_be_a64_leaf_xfer(Ins, S, 3, [2], nil, true, f, nil, 0, Amask);
         'fmov-xd' -> xa_be_a64_leaf_xfer(Ins, S, 3, nil, [2], nil, g, nil, 0, Amask);
@@ -973,6 +973,9 @@ xa_be_a64_leaf_writes_p(Ins, R) ->
             'fmul-d',
             'fdiv-d',
             'fsqrt-d',
+            'frintm-d',
+            'frintp-d',
+            'frintz-d',
             'fmov-dd',
             'fcvt-ds',
             'fcvt-sd',

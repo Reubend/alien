@@ -1460,6 +1460,9 @@ func xaAirLDualFreshOpP(_ bn: Any?) -> Any? {
             bn == "f64*" ||
             bn == "f64/" ||
             bn == "f64sqrt" ||
+            bn == "f64-floor" ||
+            bn == "f64-ceil" ||
+            bn == "f64-trunc" ||
             bn == "f64-vec-ref" ||
             bn == "f32-vec-ref" ||
             bn == "f64-vec-dot" ||

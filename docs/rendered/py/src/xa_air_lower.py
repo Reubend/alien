@@ -3107,6 +3107,12 @@ def xa_air_l_rt_builtin_lo(hn):
         return [2, 2, "rt_b_f64_div", None]
     elif al_equal(hn, "f64sqrt"):
         return [1, 1, "rt_b_f64_sqrt", None]
+    elif al_equal(hn, "f64-floor"):
+        return [1, 1, "rt_b_f64_floor", None]
+    elif al_equal(hn, "f64-ceil"):
+        return [1, 1, "rt_b_f64_ceil", None]
+    elif al_equal(hn, "f64-trunc"):
+        return [1, 1, "rt_b_f64_trunc", None]
     elif al_equal(hn, "f64<"):
         return [2, 2, "rt_b_f64_lt", None]
     elif al_equal(hn, "f64>"):

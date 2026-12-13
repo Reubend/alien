@@ -1503,7 +1503,8 @@
        "fxmod" "rt_b_fx_mod" "fx<" "rt_b_fx_lt" "fx>" "rt_b_fx_gt" "fx<=" "rt_b_fx_le"
        "fx>=" "rt_b_fx_ge" "fx=" "rt_b_fx_eq" "f64+" "rt_b_f64_add" "f64-" "rt_b_f64_sub"
        "f64*" "rt_b_f64_mul" "f64/" "rt_b_f64_div" "f64<" "rt_b_f64_lt" "f64>" "rt_b_f64_gt"
-       "f64=" "rt_b_f64_eq" "f64sqrt" "rt_b_f64_sqrt" "f64->int" "rt_b_f64_to_int"
+       "f64=" "rt_b_f64_eq" "f64sqrt" "rt_b_f64_sqrt" "f64-floor" "rt_b_f64_floor"
+       "f64-ceil" "rt_b_f64_ceil" "f64-trunc" "rt_b_f64_trunc" "f64->int" "rt_b_f64_to_int"
        "f64->str" "rt_b_f64_to_str" "f64->bits" "rt_b_f64_to_bits" "bits->f64" "rt_b_bits_to_f64"
        "i64-popcnt" "rt_b_i64_popcnt" "i64-ctz" "rt_b_i64_ctz" "i64-clz" "rt_b_i64_clz"
        "xa-write-elf-raw" "rt_b_write_elf_raw"))

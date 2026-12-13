@@ -1396,6 +1396,9 @@ func xavAmirRtArityBLo(nm string, c5 int64) int64 {
 			alEqual(nm, "rt_b_f64_to_int") ||
 			alEqual(nm, "rt_b_f64_to_str") ||
 			alEqual(nm, "rt_b_f64_sqrt") ||
+			alEqual(nm, "rt_b_f64_floor") ||
+			alEqual(nm, "rt_b_f64_ceil") ||
+			alEqual(nm, "rt_b_f64_trunc") ||
 			alEqual(nm, "rt_b_format_sexp") ||
 			alEqual(nm, "rt_b_format_program") ||
 			alEqual(nm, "rt_b_force") ||

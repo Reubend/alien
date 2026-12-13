@@ -3091,6 +3091,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(opstr, "l.fmul") ||
     al_equal(opstr, "l.fdiv") ||
     al_equal(opstr, "l.fsqrt") ||
+    al_equal(opstr, "l.ffloor") ||
+    al_equal(opstr, "l.fceil") ||
+    al_equal(opstr, "l.ftrunc") ||
     al_equal(opstr, "l.fma") ||
     al_equal(opstr, "l.fmsub") ||
     al_equal(opstr, "l.fmin") ||
@@ -3162,7 +3165,11 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       }
     }();
     return xa_air_v_check_all_args_type(args, d0ty, valtbl, fn_name, blk_name, src, opstr, e1);
-  } else if (al_equal(opstr, "l.fmin") || al_equal(opstr, "l.fmax")) {
+  } else if (al_equal(opstr, "l.fmin") ||
+    al_equal(opstr, "l.fmax") ||
+    al_equal(opstr, "l.ffloor") ||
+    al_equal(opstr, "l.fceil") ||
+    al_equal(opstr, "l.ftrunc")) {
     const auto e1 = [&]() -> AlVal {
       if ((ndsts == int64_t{1}) && al_truthy(xa_air_v_type_is_p(d0ty, "f64"))) {
         return errs;

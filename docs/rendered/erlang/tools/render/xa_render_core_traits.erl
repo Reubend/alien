@@ -484,6 +484,9 @@ xar_infer_arg_ty(Arg, Stbl) ->
                                                                 (Hn =:= "f64-sqrt") orelse
                                                                 (Hn =:= "f64") orelse
                                                                 (Hn =:= "f64-fma") orelse
+                                                                (Hn =:= "f64-floor") orelse
+                                                                (Hn =:= "f64-ceil") orelse
+                                                                (Hn =:= "f64-trunc") orelse
                                                                 (Hn =:= "f32-fma") orelse
                                                                 (Hn =:= "f16-bits->f32")) of
                                                                 true -> f64;
@@ -550,12 +553,18 @@ end));
             true -> case Hn of
                 "f64-fma" -> "alF64Fma";
                 "f32-fma" -> "alF32Fma";
+                "f64-floor" -> "alF64Floor";
+                "f64-ceil" -> "alF64Ceil";
+                "f64-trunc" -> "alF64Trunc";
                 "f16-bits->f32" -> "alF16Widen";
                 _ -> "alF16Narrow"
             end;
             false -> case Hn of
                 "f64-fma" -> "al_f64_fma";
                 "f32-fma" -> "al_f32_fma";
+                "f64-floor" -> "al_f64_floor";
+                "f64-ceil" -> "al_f64_ceil";
+                "f64-trunc" -> "al_f64_trunc";
                 "f16-bits->f32" -> "al_f16_widen";
                 _ -> "al_f16_narrow"
             end
@@ -568,7 +577,15 @@ xar_fpx_builtin_p(Hn) ->
     case xar_str_eq2(Hn, "f64-fma", "f32-fma") of
         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
         _ ->
-            xar_str_eq2(Hn, "f16-bits->f32", "f32->f16-bits")
+            case xar_str_eq2(Hn, "f16-bits->f32", "f32->f16-bits") of
+                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                _ ->
+                    case xar_str_eq2(Hn, "f64-floor", "f64-ceil") of
+                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                        _ ->
+                            (Hn =:= "f64-trunc")
+                    end
+            end
     end.
 
 %% Update `__cur_var_tys` for parallel `let`/`par-let` bindings so local aliases propagate type

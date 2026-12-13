@@ -2299,7 +2299,7 @@
     ((or (equal hn "f64+") (equal hn "f64-") (equal hn "f64*") (equal hn "f64/")
          (equal hn "f64<") (equal hn "f64>") (equal hn "f64="))
      2)
-    ((or (equal hn "f64sqrt") (equal hn "f64->str") (equal hn "f64->int") (equal hn "int") (equal hn "f64->bits")) 1)
+    ((or (equal hn "f64sqrt") (equal hn "f64-floor") (equal hn "f64-ceil") (equal hn "f64-trunc") (equal hn "f64->str") (equal hn "f64->int") (equal hn "int") (equal hn "f64->bits")) 1)
     (t 0)))
 
 ;; True when an expression is statically an f64: a literal, a proven-f64 parameter (`fpar`), an f64 builtin result, or
@@ -2317,6 +2317,7 @@
           (let ((rg (nth 3 (xa-sb-get-val hn fn-sigs))))
             (and (pairp rg) (null (cdr rg)) (equal (car rg) "f64"))))
          (t (or (equal hn "f64-fma") (equal hn "f32-fma") (equal hn "f64+") (equal hn "f64-") (equal hn "f64*") (equal hn "f64/") (equal hn "f64sqrt")
+                (equal hn "f64-floor") (equal hn "f64-ceil") (equal hn "f64-trunc")
                 (equal hn "f64") (equal hn "f64-vec-ref") (equal hn "f32-vec-ref") (equal hn "f64-vec-dot") (equal hn "ffi-read-f64") (equal hn "ffi-read-f32") (equal hn "ffi-f64-dot-ptr")
                 (equal hn "f32-vec-dot") (equal hn "f32-vec-dot-at") (equal hn "ext-bytes-f32-dot-at") (equal hn "ext-bytes-f32-l2-at"))))))))
 

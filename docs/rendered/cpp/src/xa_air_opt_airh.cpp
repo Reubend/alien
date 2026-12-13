@@ -840,6 +840,9 @@ inline std::string al_string_downcase(std::string s) {
     al_equal(rtn, "rt_b_f64_mul") ||
     al_equal(rtn, "rt_b_f64_div") ||
     al_equal(rtn, "rt_b_f64_sqrt") ||
+    al_equal(rtn, "rt_b_f64_floor") ||
+    al_equal(rtn, "rt_b_f64_ceil") ||
+    al_equal(rtn, "rt_b_f64_trunc") ||
     al_equal(rtn, "rt_f64_box") ||
     al_equal(rtn, "rt_b_f64_vec_ref") ||
     al_equal(xa_word_rt_kind(rtn), "f64") ||
@@ -5632,10 +5635,7 @@ inline std::string al_string_downcase(std::string s) {
         }
       }();
       const auto blks2 = al_if((al_len(ret_subst) == int64_t{0}), [&]() { return blks1; }, [&]() { return xa_air_opt_apply_subst_blks(blks1, int64_t{0}, al_len(blks1), ret_subst, nullptr); });
-      return xa_air_opt_rebuild_fn(
-        al_if((al_len(ret_subst) == int64_t{0}), [&]() { return fn; }, [&]() { return xa_dws_h_subst_locals(fn, ret_subst); }),
-        blks2
-      );
+      return xa_air_opt_rebuild_fn(fn, blks2);
     }
   }
 }

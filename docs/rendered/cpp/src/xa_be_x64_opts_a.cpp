@@ -987,6 +987,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{224}:
       case int64_t{225}:
       case int64_t{226}:
+      case int64_t{262}:
       {
         return live;
       }
@@ -1107,6 +1108,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         case int64_t{224}:
         case int64_t{225}:
         case int64_t{226}:
+        case int64_t{262}:
         {
           return xa_be_x64_lv_body_ud(rem, u, k, call_arity_m);
         }
@@ -5439,6 +5441,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{185}:
       case int64_t{196}:
       case int64_t{197}:
+      case int64_t{262}:
       {
         return int64_t{1};
       }
@@ -5582,6 +5585,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{94}:
       case int64_t{116}:
       case int64_t{152}:
+      case int64_t{262}:
       {
         return (al_shl(int64_t{1}, al_fx_add(int64_t{16}, al_nth(int64_t{1}, ins))) | al_shl(int64_t{1}, al_nth(int64_t{2}, ins)));
       }
@@ -5659,6 +5663,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       case int64_t{185}:
       case int64_t{196}:
       case int64_t{197}:
+      case int64_t{262}:
       {
         return al_nth(int64_t{1}, ins);
       }
@@ -5714,6 +5719,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       {
         return al_list(al_head(ins), b, al_nth(int64_t{2}, ins));
       }
+      case int64_t{262}:
+      {
+        return al_list(int64_t{262}, b, al_nth(int64_t{2}, ins), al_nth(int64_t{3}, ins));
+      }
       case int64_t{95}:
       case int64_t{114}:
       {
@@ -5754,6 +5763,16 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     (al_nth(int64_t{1}, o0) == al_nth(int64_t{1}, ins)) &&
     (al_nth(int64_t{2}, o0) == al_nth(int64_t{1}, ins))) {
     return al_list(op0, al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins));
+  } else if ((op == int64_t{94}) &&
+    (op0 == int64_t{262}) &&
+    (al_nth(int64_t{1}, o0) == al_nth(int64_t{1}, ins)) &&
+    (al_nth(int64_t{2}, o0) == al_nth(int64_t{1}, ins))) {
+    return al_list(
+      int64_t{262},
+      al_nth(int64_t{1}, ins),
+      al_nth(int64_t{2}, ins),
+      al_nth(int64_t{3}, o0)
+    );
   } else if (((op0 == int64_t{94}) || (op0 == int64_t{152})) &&
     (al_nth(int64_t{2}, o0) == al_nth(int64_t{1}, ins)) &&
     (!(al_nth(int64_t{1}, o0) == al_nth(int64_t{1}, ins))) &&

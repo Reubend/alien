@@ -505,7 +505,7 @@ xa_air_h2l_is_f64_consumer_op_p(Op, Args, Dsts, Attrs, Valtbl) ->
                     true -> nil;
                     false -> case (not al_null(xa_air_h2l_f64v_sc_site(Cname, Args, al_nth(0, al_car(Dsts)), Valtbl))) of
                         true -> al_car(xa_air_h2l_f64v_sc_site(Cname, Args, al_nth(0, al_car(Dsts)), Valtbl));
-                        false -> case ((Cname =:= "rt_b_f64_sqrt") andalso
+                        false -> case ((not al_null(xa_air_h2l_f64_un_lop(Cname))) andalso
                             (xa_list_len(Args) =:= 2) andalso
                             (xa_air_v_op_type(al_nth(1, Args), Valtbl) =:= "val")) of
                             true -> sqrt;
@@ -589,7 +589,7 @@ xa_air_h2l_is_f64_box_cand_p(Op, Args, OrigArgs, Dsts, Attrs, Valtbl, Blocks, Km
                                             end;
                                         false -> nil
                                     end;
-                                    false -> case ((Cname =:= "rt_b_f64_sqrt") andalso
+                                    false -> case ((not al_null(xa_air_h2l_f64_un_lop(Cname))) andalso
                                         (xa_list_len(Args) =:= 2) andalso
                                         (xa_air_v_op_type(al_nth(1, Args), Valtbl) =:= "val")) of
                                         true -> case xa_air_h2l_op_is_kind_p(al_nth(1, OrigArgs), Kmap, "f64") of

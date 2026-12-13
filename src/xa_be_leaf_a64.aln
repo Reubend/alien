@@ -106,7 +106,7 @@
       ((cset) (xa-be-a64-leaf-xfer ins s 3 nil nil nil 'g 2 0 amask))
       ((adr-ldr-x) (if (equal (nth 2 ins) "rt_val_t") (xa-be-a64-leaf-xfer ins s 3 nil nil nil 'g nil 0 amask) 'fail))
       ((fadd-d fsub-d fmul-d fdiv-d) (xa-be-a64-leaf-xfer ins s 4 nil '(2 3) nil 'f nil 0 amask))
-      ((fsqrt-d fmov-dd fcvt-ds fcvt-sd) (xa-be-a64-leaf-xfer ins s 3 nil '(2) nil 'f nil 0 amask))
+      ((fsqrt-d frintm-d frintp-d frintz-d fmov-dd fcvt-ds fcvt-sd) (xa-be-a64-leaf-xfer ins s 3 nil '(2) nil 'f nil 0 amask))
       ((fmadd-d fmsub-d) (xa-be-a64-leaf-xfer ins s 5 nil '(2 3 4) nil 'f nil 0 amask))
       ((fmov-dx scvtf-dx) (xa-be-a64-leaf-xfer ins s 3 '(2) nil t 'f nil 0 amask))
       ((fmov-xd) (xa-be-a64-leaf-xfer ins s 3 nil '(2) nil 'g nil 0 amask))
@@ -431,7 +431,7 @@
       ((xa-be-x64-leaf-in-p op '(lbl nop ret b bcond cbz cbnz tbz tbnz cmp-i cmn-i cmp-i12 cmn-i12 tst-bm tst-bm0 cmp-r cmp-r-asr63
                                  tst-r cmp-r-lsl cmp-r-lsr cmp-r-asr tst-r-lsl tst-r-lsr tst-r-asr ccmp-i fcmp-d str-x str-w str-h str-b
                                  stur-x stur-w stur-h stur-b str-d str-s stur-d stur-s str-rx str-rw str-rh str-rb str-rd str-rs stp-off
-                                 fadd-d fsub-d fmul-d fdiv-d fsqrt-d fmov-dd fcvt-ds fcvt-sd fmadd-d fmsub-d fmov-dx scvtf-dx fcsel-d
+                                 fadd-d fsub-d fmul-d fdiv-d fsqrt-d frintm-d frintp-d frintz-d fmov-dd fcvt-ds fcvt-sd fmadd-d fmsub-d fmov-dx scvtf-dx fcsel-d
                                  ldr-d ldr-s ldur-d ldur-s ldr-rd ldr-rs))
        nil)
       ((pairp (xa-be-a64-leaf-gw ins)) (xa-be-x64-leaf-in-p r (xa-be-a64-leaf-gw ins)))

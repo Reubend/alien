@@ -1657,6 +1657,9 @@ export function xaBeA64PeepNotReadsGprP(ins: unknown, d: unknown): unknown {
     case sym("fmul-d"):
     case sym("fdiv-d"):
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmadd-d"):
     case sym("fmsub-d"):
     case sym("fcmp-d"):
@@ -2102,6 +2105,9 @@ export function xaBeA64PeepKillsFprP(ins: unknown, d: unknown): unknown {
     case sym("fmov-dd"):
     case sym("fmov-ss"):
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fsqrt-s"):
     case sym("fcvt-ds"):
     case sym("fcvt-sd"):
@@ -2157,6 +2163,9 @@ export function xaBeA64PeepTryFpRetarget(ins: unknown, r1: unknown): unknown {
         case sym("fmul-d"):
         case sym("fdiv-d"):
         case sym("fsqrt-d"):
+        case sym("frintm-d"):
+        case sym("frintp-d"):
+        case sym("frintz-d"):
         case sym("fmadd-d"):
         case sym("fmsub-d"):
         case sym("fcvt-ds"):
@@ -4029,6 +4038,9 @@ function xaBeA64PeepA16Step(ins: unknown, m: unknown): unknown {
       case sym("fmul-d"):
       case sym("fdiv-d"):
       case sym("fsqrt-d"):
+      case sym("frintm-d"):
+      case sym("frintp-d"):
+      case sym("frintz-d"):
       case sym("fadd-s"):
       case sym("fsub-s"):
       case sym("fmul-s"):
@@ -5532,6 +5544,9 @@ export function xaBeA64PeepFpdStep(ins: unknown, fpd: unknown, env: unknown, ssm
     case sym("fmul-d"):
     case sym("fdiv-d"):
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmadd-d"):
     case sym("fmsub-d"):
     case sym("fcmp-d"):
@@ -6075,6 +6090,9 @@ function xaBeA64PeepFpdMayDeriveP(xs: unknown, ssm: unknown): unknown {
       case sym("fmul-d"):
       case sym("fdiv-d"):
       case sym("fsqrt-d"):
+      case sym("frintm-d"):
+      case sym("frintp-d"):
+      case sym("frintz-d"):
       case sym("fmadd-d"):
       case sym("fmsub-d"):
       case sym("fcmp-d"):

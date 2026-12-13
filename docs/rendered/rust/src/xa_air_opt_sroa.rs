@@ -3910,28 +3910,37 @@ pub fn xa_air_opt_sroa_inl_rt_p(rt_name: Val, data_kinds: Val) -> Val {
                                                                             (
                                                                                 (rt_name == "rt_b_f64_sqrt") ||
                                                                                 (
-                                                                                    (rt_name == "rt_b_f64_to_int") ||
+                                                                                    (rt_name == "rt_b_f64_floor") ||
                                                                                     (
-                                                                                        (rt_name == "rt_b_f64_to_bits") ||
+                                                                                        (rt_name == "rt_b_f64_ceil") ||
                                                                                         (
-                                                                                            (rt_name == "rt_b_bits_to_f64") ||
+                                                                                            (rt_name == "rt_b_f64_trunc") ||
                                                                                             (
-                                                                                                (rt_name == "rt_b_f64_vec_ref") ||
+                                                                                                (rt_name == "rt_b_f64_to_int") ||
                                                                                                 (
-                                                                                                    (rt_name == "rt_b_f32_vec_ref") ||
+                                                                                                    (rt_name == "rt_b_f64_to_bits") ||
                                                                                                     (
-                                                                                                        (rt_name == "rt_b_i64_vec_ref") ||
+                                                                                                        (rt_name == "rt_b_bits_to_f64") ||
                                                                                                         (
-                                                                                                            (rt_name == "rt_b_i32_vec_ref") ||
+                                                                                                            (rt_name == "rt_b_f64_vec_ref") ||
                                                                                                             (
-                                                                                                                (rt_name == "rt_b_u8_vec_ref") ||
+                                                                                                                (rt_name == "rt_b_f32_vec_ref") ||
                                                                                                                 (
-                                                                                                                    (rt_name == "rt_fbip_i64_vec_set") ||
+                                                                                                                    (rt_name == "rt_b_i64_vec_ref") ||
                                                                                                                     (
-                                                                                                                        (rt_name == "rt_fbip_f64_vec_set") ||
+                                                                                                                        (rt_name == "rt_b_i32_vec_ref") ||
                                                                                                                         (
-                                                                                                                            (rt_name == "rt_fbip_i32_vec_set") ||
-                                                                                                                            ((rt_name == "rt_fbip_f32_vec_set") || (rt_name == "rt_fbip_u8_vec_set"))
+                                                                                                                            (rt_name == "rt_b_u8_vec_ref") ||
+                                                                                                                            (
+                                                                                                                                (rt_name == "rt_fbip_i64_vec_set") ||
+                                                                                                                                (
+                                                                                                                                    (rt_name == "rt_fbip_f64_vec_set") ||
+                                                                                                                                    (
+                                                                                                                                        (rt_name == "rt_fbip_i32_vec_set") ||
+                                                                                                                                        ((rt_name == "rt_fbip_f32_vec_set") || (rt_name == "rt_fbip_u8_vec_set"))
+                                                                                                                                    )
+                                                                                                                                )
+                                                                                                                            )
                                                                                                                         )
                                                                                                                     )
                                                                                                                 )

@@ -5081,6 +5081,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       case int64_t{112}:
       case int64_t{155}:
       case int64_t{157}:
+      case int64_t{262}:
       {
         return xa_lean_push_veximm(
           op,

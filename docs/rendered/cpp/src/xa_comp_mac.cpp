@@ -1610,6 +1610,12 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
     return al_list(int64_t{2}, "rt_b_f64_div", "rt_clo_f64_div");
   } else if (al_equal(name, "f64sqrt")) {
     return al_list(int64_t{1}, "rt_b_f64_sqrt", "rt_clo_f64_sqrt");
+  } else if (al_equal(name, "f64-floor")) {
+    return al_list(int64_t{1}, "rt_b_f64_floor", "rt_clo_f64_floor");
+  } else if (al_equal(name, "f64-ceil")) {
+    return al_list(int64_t{1}, "rt_b_f64_ceil", "rt_clo_f64_ceil");
+  } else if (al_equal(name, "f64-trunc")) {
+    return al_list(int64_t{1}, "rt_b_f64_trunc", "rt_clo_f64_trunc");
   } else if (al_equal(name, "f64-fma")) {
     return al_list(int64_t{3}, "rt_b_f64_fma", "rt_clo_f64_fma");
   } else if (al_equal(name, "f64<")) {
@@ -5228,7 +5234,16 @@ using XaCompAnaPairList = std::vector<std::pair<A, B>>;
         al_truthy(xa_strbuf_update_p(hname, argc))) {
         return "strbuf";
       } else if ((al_equal(argc, int64_t{1}) &&
-          al_truthy(xa_str_in(hname, "f64", "f64sqrt", "f64-vec-sum", "f32-vec-sum"))) ||
+          al_truthy(xa_str_in(
+            hname,
+            "f64",
+            "f64sqrt",
+            "f64-floor",
+            "f64-ceil",
+            "f64-trunc",
+            "f64-vec-sum",
+            "f32-vec-sum"
+          ))) ||
         (al_equal(argc, int64_t{2}) &&
           al_truthy(xa_str_in(
             hname,

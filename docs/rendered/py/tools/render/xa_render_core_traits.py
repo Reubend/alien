@@ -423,6 +423,9 @@ def xar_infer_arg_ty(arg, stbl):
             al_equal(hn, "f64-sqrt") or
             al_equal(hn, "f64") or
             al_equal(hn, "f64-fma") or
+            al_equal(hn, "f64-floor") or
+            al_equal(hn, "f64-ceil") or
+            al_equal(hn, "f64-trunc") or
             al_equal(hn, "f32-fma") or
             al_equal(hn, "f16-bits->f32")):
             return sym("f64")
@@ -468,6 +471,12 @@ def xar_fpx_helper(hn: str, n: int, lang: str) -> str:
                 return "alF64Fma"
             case "f32-fma":
                 return "alF32Fma"
+            case "f64-floor":
+                return "alF64Floor"
+            case "f64-ceil":
+                return "alF64Ceil"
+            case "f64-trunc":
+                return "alF64Trunc"
             case "f16-bits->f32":
                 return "alF16Widen"
             case _:
@@ -478,6 +487,12 @@ def xar_fpx_helper(hn: str, n: int, lang: str) -> str:
                 return "al_f64_fma"
             case "f32-fma":
                 return "al_f32_fma"
+            case "f64-floor":
+                return "al_f64_floor"
+            case "f64-ceil":
+                return "al_f64_ceil"
+            case "f64-trunc":
+                return "al_f64_trunc"
             case "f16-bits->f32":
                 return "al_f16_widen"
             case _:
@@ -487,7 +502,10 @@ def xar_fpx_helper(hn: str, n: int, lang: str) -> str:
 def xar_fpx_builtin_p(hn: str) -> bool:
     return al_or(
         xar_str_eq2(hn, "f64-fma", "f32-fma"),
-        lambda: xar_str_eq2(hn, "f16-bits->f32", "f32->f16-bits")
+        lambda: al_or(
+            xar_str_eq2(hn, "f16-bits->f32", "f32->f16-bits"),
+            lambda: al_or(xar_str_eq2(hn, "f64-floor", "f64-ceil"), lambda: al_equal(hn, "f64-trunc"))
+        )
     )
 
 # Update `__cur_var_tys` for parallel `let`/`par-let` bindings so local aliases propagate type

@@ -506,9 +506,7 @@ func xavAmirForbidLripP[V any](lbl any, localLbls map[string]V) bool {
 		return true
 	} else if (!stringp(lbl)) {
 		return nil
-	} else if (alEqual(lbl, "rt_tail_guard") ||
-		alEqual(lbl, "rt_tail_guard_chk") ||
-		alEqual(lbl, "rt_x64_wr_slow")) {
+	} else if (alEqual(lbl, "rt_tail_guard") || alEqual(lbl, "rt_tail_guard_chk")) {
 		return true
 	} else if alTruthy(xavAmirRtTrampCodeLblP(lbl)) {
 		return true
@@ -945,12 +943,12 @@ func xavAmirCheckInstBounds[V any](ins any, fnName string, idx int64, localLbls 
 		alen := xavListLen(ins)
 		if ((!numberp(op)) ||
 			(op < 0) ||
-			(op > 261) ||
+			(op > 262) ||
 			(op == 146) ||
 			(op == 147) ||
 			(op == 149) ||
 			(op == 182)) {
-			return alCat(fnName, "@", alStr(idx), ": MIR opcode out of range 0..261: ", alStr(op))
+			return alCat(fnName, "@", alStr(idx), ": MIR opcode out of range 0..262: ", alStr(op))
 		} else {
 			__xar_case_k := op
 			switch __xar_case_k {
@@ -1134,7 +1132,7 @@ func xavAmirCheckInstBounds[V any](ins any, fnName string, idx int64, localLbls 
 				} else {
 					return alCat(fnName, "@", alStr(idx), ": invalid SSE/SHA-NI reg-reg operand in op ", alStr(op))
 				}
-			case 155, 157, 239, 253, 254, 255:
+			case 155, 157, 239, 253, 254, 255, 262:
 				if ((alen == 4) &&
 					alTruthy(xavRegOkP(xavI1(ins))) &&
 					alTruthy(xavRegOkP(xavI2(ins))) &&
@@ -1498,7 +1496,7 @@ func xavFpxKeepFlagsP(op int64) bool {
 func xavFpxKeepSmP(op int64) bool {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case 0, 1, 2, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 76, 79, 80, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 97, 140, 141, 163, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226:
+	case 0, 1, 2, 4, 5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 76, 79, 80, 82, 83, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 97, 140, 141, 163, 215, 216, 217, 218, 219, 220, 221, 222, 223, 224, 225, 226, 262:
 		return true
 	default:
 		return nil
@@ -2247,7 +2245,6 @@ func xavAmirRtNhrSafeP(tgt string, strictNoalloc XaiStrSet) bool {
 		(!(alEqual(tgt, "rt_rem_slot"))) &&
 		(!(alEqual(tgt, "rt_w1d_in_nursery"))) &&
 		(!(alEqual(tgt, "rt_w1d_vec_writable"))) &&
-		(!(alEqual(tgt, "rt_x64_wr_slow"))) &&
 		(!(alEqual(tgt, "rt_w1d_hash_seed"))) &&
 		(!(alTruthy(stringEqAt(tgt, 0, "rt_arena_")))))
 }
@@ -2513,7 +2510,7 @@ func xavAmirNhrScanInsts(insts []any, idx int64, blkStart int64, imap any, l2b X
 		}()
 		if ((!numberp(op)) ||
 			(op < 0) ||
-			(op > 261) ||
+			(op > 262) ||
 			(op == 146) ||
 			(op == 147) ||
 			(op == 149) ||

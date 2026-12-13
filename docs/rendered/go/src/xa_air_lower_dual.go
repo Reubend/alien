@@ -1867,6 +1867,9 @@ func xaAirLDualFreshOpP(bn any) any {
 			alEqual(bn, "f64*") ||
 			alEqual(bn, "f64/") ||
 			alEqual(bn, "f64sqrt") ||
+			alEqual(bn, "f64-floor") ||
+			alEqual(bn, "f64-ceil") ||
+			alEqual(bn, "f64-trunc") ||
 			alEqual(bn, "f64-vec-ref") ||
 			alEqual(bn, "f32-vec-ref") ||
 			alEqual(bn, "f64-vec-dot") ||

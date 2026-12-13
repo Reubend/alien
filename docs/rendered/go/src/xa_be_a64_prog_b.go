@@ -3690,7 +3690,7 @@ func xaBeA64LeafMins(ins any, defs any) any {
 		}
 	case alSym("fadd-d"), alSym("fsub-d"), alSym("fmul-d"), alSym("fdiv-d"):
 		return xaBeA64LeafFtransfer(ins, defs, 4, nil, []any{2, 3}, nil, alSym("fpr"), nil, 0)
-	case alSym("fsqrt-d"), alSym("fmov-dd"):
+	case alSym("fsqrt-d"), alSym("frintm-d"), alSym("frintp-d"), alSym("frintz-d"), alSym("fmov-dd"):
 		return xaBeA64LeafFtransfer(ins, defs, 3, nil, []any{2}, nil, alSym("fpr"), nil, 0)
 	case alSym("fmadd-d"), alSym("fmsub-d"):
 		return xaBeA64LeafFtransfer(ins, defs, 5, nil, []any{2, 3, 4}, nil, alSym("fpr"), nil, 0)

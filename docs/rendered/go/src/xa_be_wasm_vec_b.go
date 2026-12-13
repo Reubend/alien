@@ -299,6 +299,21 @@ func xaBeWasmPushUnary(ins any, op any, fx any, mc any, acc any) any {
 				}
 			}(),
 		),
+		("l.ffloor"("l.fceil", "l.ftrunc"))(
+			func() any {
+				r := xaBeWasmOp(src, 124, nil, fx, mc, acc)
+				wop := func() any {
+					if alEqual(op, "l.fceil") {
+						return 155
+					} else if alEqual(op, "l.ffloor") {
+						return 156
+					} else {
+						return 157
+					}
+				}()
+				return []any{alCons(wop, alHead(r)), alTail(r), 124}
+			}(),
+		),
 		"l.cvt.f64.i64"(
 			func() any {
 				f32p := alEqual(dt, "f32")

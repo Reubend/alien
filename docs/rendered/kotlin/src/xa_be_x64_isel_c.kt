@@ -1142,6 +1142,33 @@ fun xaBeX64LowerInstOpLf(ins: Any?, ipos: Any?, airFn: Any?, ctx: Any?, st: Any?
                 return s5
             }
         }
+        (opstr == "l.ffloor" || opstr == "l.fceil" || opstr == "l.ftrunc") -> {
+            val imm = run {
+                when {
+                    opstr == "l.ffloor" -> {
+                        9L
+                    }
+                    opstr == "l.fceil" -> {
+                        10L
+                    }
+                    else -> {
+                        11L
+                    }
+                }
+            }
+            val dx = xaBeX64OpXmmId(d0Xloc)
+            val tx = if (dx >= 0L) dx else xaBeX64PickXmmTemp(fr, null)
+            val tmp0 = xaBeX64FrTmp0(fr)
+            val s0 = if (dx < 0L) xaBeX64EmitXmmTmpSave(fr, 5L, tmp0, tx, st) else st
+            val s1 = xaBeX64LoadOpXmmTyped(args.first, "f64", tx, locMap, vmap, fr, dataMap, s0)
+            val s2 = xaBeX64Emit(listOf(262L, tx, tx, imm), s1)
+            val s3 = xaBeX64StoreXmm(d0Xloc, tx, fr, s2)
+            if (dx < 0L) {
+                return xaBeX64EmitXmmTmpRest(fr, tx, 5L, tmp0, s3)
+            } else {
+                return s3
+            }
+        }
         (opstr == "l.fma" || opstr == "l.fmsub") -> {
             return xaBeX64LowerFmaOp(ins, opstr, ctx, st)
         }

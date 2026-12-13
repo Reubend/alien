@@ -1402,6 +1402,28 @@ func xaBeX64LowerInstOpLf(ins any, ipos any, airFn any, ctx any, st any, opstr a
 		} else {
 			return s5
 		}
+	} else if (alEqual(opstr, "l.ffloor") || alEqual(opstr, "l.fceil") || alEqual(opstr, "l.ftrunc")) {
+		imm := func() any {
+			if alEqual(opstr, "l.ffloor") {
+				return 9
+			} else if alEqual(opstr, "l.fceil") {
+				return 10
+			} else {
+				return 11
+			}
+		}()
+		dx := xaBeX64OpXmmId(d0Xloc)
+		tx := func() any { if (dx >= 0) { return dx }; return xaBeX64PickXmmTemp(fr, nil) }()
+		tmp0 := xaBeX64FrTmp0(fr)
+		s0 := func() any { if (dx < 0) { return xaBeX64EmitXmmTmpSave(fr, 5, tmp0, tx, st) }; return st }()
+		s1 := xaBeX64LoadOpXmmTyped(alHead(args), "f64", tx, locMap, vmap, fr, dataMap, s0)
+		s2 := xaBeX64Emit([]any{262, tx, tx, imm}, s1)
+		s3 := xaBeX64StoreXmm(d0Xloc, tx, fr, s2)
+		if (dx < 0) {
+			return xaBeX64EmitXmmTmpRest(fr, tx, 5, tmp0, s3)
+		} else {
+			return s3
+		}
 	} else if (alEqual(opstr, "l.fma") || alEqual(opstr, "l.fmsub")) {
 		return xaBeX64LowerFmaOp(ins, opstr, ctx, st)
 	} else if (alEqual(opstr, "l.f16.widen") || alEqual(opstr, "l.f16.narrow")) {

@@ -1560,6 +1560,12 @@ pub fn xa_air_rt_apply_unop(hd: Val, pair_op: Val, st: Val) -> Val {
         xa_air_rt_emit1("ng_", "i64", "l.neg", vec![op], st)
     } else if (hd == "fsqrt") {
         xa_air_rt_emit1("sq_", "f64", "l.fsqrt", vec![op], st)
+    } else if (hd == "ffloor") {
+        xa_air_rt_emit1("fl_", "f64", "l.ffloor", vec![op], st)
+    } else if (hd == "fceil") {
+        xa_air_rt_emit1("cl_", "f64", "l.fceil", vec![op], st)
+    } else if (hd == "ftrunc") {
+        xa_air_rt_emit1("tr_", "f64", "l.ftrunc", vec![op], st)
     } else if (hd == "i64->f64") {
         xa_air_rt_emit1("cf_", "f64", "l.cvt.f64.i64", vec![op], st)
     } else if (hd == "f64->i64") {
@@ -2806,6 +2812,9 @@ fn xa_air_rt_step_expr_alu(hd: Val, form: Val, kstk: Val, st: Val) -> Val {
         (hd == "neg") ||
         (hd == "not") ||
         (hd == "fsqrt") ||
+        (hd == "ffloor") ||
+        (hd == "fceil") ||
+        (hd == "ftrunc") ||
         (hd == "i64->f64") ||
         (hd == "f64->i64") ||
         (hd == "f32->f64") ||

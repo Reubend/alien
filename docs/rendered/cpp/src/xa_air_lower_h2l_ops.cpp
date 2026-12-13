@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 146 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5847,6 +5847,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     al_equal(rtn, "rt_b_f64_mul") ||
     al_equal(rtn, "rt_b_f64_div") ||
     al_equal(rtn, "rt_b_f64_sqrt") ||
+    al_equal(rtn, "rt_b_f64_floor") ||
+    al_equal(rtn, "rt_b_f64_ceil") ||
+    al_equal(rtn, "rt_b_f64_trunc") ||
     al_equal(rtn, "rt_b_f64_vec_sum") ||
     al_equal(rtn, "rt_b_f64_vec_dot") ||
     al_equal(rtn, "rt_b_i64_vec_sum") ||
@@ -6156,9 +6159,23 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Lower `rt_b_f64_sqrt` into inline unbox + `l.fsqrt` + box, falling back to the runtime call if the
-/// operand is not known f64.
-[[nodiscard]] AlVal xa_air_h2l_emit_f64_sqrt(auto a_op, auto ka, auto dst, auto facts, auto attrs, auto st) {
+/// Map unary boxed f64 runtime builtin name to its AIR-L opcode, or nil.
+[[nodiscard]] AlVal xa_air_h2l_f64_un_lop(auto rtn) {
+  if (al_equal(rtn, "rt_b_f64_sqrt")) {
+    return "l.fsqrt";
+  } else if (al_equal(rtn, "rt_b_f64_floor")) {
+    return "l.ffloor";
+  } else if (al_equal(rtn, "rt_b_f64_ceil")) {
+    return "l.fceil";
+  } else if (al_equal(rtn, "rt_b_f64_trunc")) {
+    return "l.ftrunc";
+  } else {
+    return nullptr;
+  }
+}
+
+/// Lower unary f64 builtins (`rt_b_f64_{sqrt,floor,ceil,trunc}`) into inline unbox + AIR-L op + box with fallback.
+[[nodiscard]] AlVal xa_air_h2l_emit_f64_unop(auto lop, auto rtn, auto a_op, auto ka, auto dst, auto facts, auto attrs, auto st) {
   const auto ka1 = al_or(
     ka,
     [&]() -> AlVal {
@@ -6169,7 +6186,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto ar = xa_air_h2l_unbox_f64_chk(a_op, true, nullptr, xa_air_h2l_st_src(st), st);
     const auto vr = xa_air_h2l_emit_fresh(
       "f64",
-      "l.fsqrt",
+      lop,
       al_list(al_list(al_sym("var"), al_head(ar))),
       al_tail(ar)
     );
@@ -6183,7 +6200,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto ar = xa_air_h2l_unbox_f64_chk(a_op, nullptr, sblk, src, al_tail(brj));
     const auto vr = xa_air_h2l_emit_fresh(
       "f64",
-      "l.fsqrt",
+      lop,
       al_list(al_list(al_sym("var"), al_head(ar))),
       al_tail(ar)
     );
@@ -6196,7 +6213,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto svr = xa_air_h2l_emit_fresh(
       "val",
       "call.rt",
-      al_list(al_list(al_sym("imm-sym"), "rt_b_f64_sqrt"), a_op),
+      al_list(al_list(al_sym("imm-sym"), rtn), a_op),
       st2
     );
     const auto st3 = xa_air_h2l_close_blk(
@@ -8034,7 +8051,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       attrs,
       st0
     );
-  } else if (al_equal(cname, "rt_b_f64_sqrt") &&
+  } else if ((!al_is_null(xa_air_h2l_f64_un_lop(cname))) &&
     (xa_list_len(args) == int64_t{2}) &&
     al_equal(xa_air_v_op_type(al_nth(int64_t{1}, args), valtbl), "val") &&
     al_truthy(xa_air_h2l_op_may_be_kind_p(al_nth(int64_t{1}, args), kmap, valtbl, blocks, "f64"))) {
@@ -8044,7 +8061,16 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return xa_air_h2l_op_is_kind_p(al_nth(int64_t{1}, args), kmap, "f64");
       }
     );
-    return xa_air_h2l_emit_f64_sqrt(al_nth(int64_t{1}, args), ka, dst, facts, attrs, st0);
+    return xa_air_h2l_emit_f64_unop(
+      xa_air_h2l_f64_un_lop(cname),
+      cname,
+      al_nth(int64_t{1}, args),
+      ka,
+      dst,
+      facts,
+      attrs,
+      st0
+    );
   } else if ((!al_is_null(cpred)) &&
     (xa_list_len(args) == int64_t{3}) &&
     al_equal(xa_air_v_op_type(al_nth(int64_t{1}, args), valtbl), "val") &&

@@ -313,7 +313,7 @@
         ("map_from_pairs" 1) ("map_merge" 2) ("map_fold" 3) ("f64_vec_from_list" 1)
         ("f64_vec_len" 1) ("f64_vec_ref" 2) ("f64_vec_dot" 2) ("f64" 1)
         ("f64_to_int" 1) ("f64_to_str" 1) ("f64p" 1) ("f64_add" 2) ("f64_sub" 2)
-        ("f64_mul" 2) ("f64_div" 2) ("f64_sqrt" 1) ("f64_lt" 2) ("f64_gt" 2)
+        ("f64_mul" 2) ("f64_div" 2) ("f64_sqrt" 1) ("f64_floor" 1) ("f64_ceil" 1) ("f64_trunc" 1) ("f64_lt" 2) ("f64_gt" 2)
         ("f64_eq" 2) ("pmap" 2) ("len" 1) ("at" 2) ("put" 3) ("str" 1) ("sym" 1)
         ("int" 1) ("i64_vecp" 1) ("i64_vec_len" 1) ("i64_vec_make" 2)
         ("i64_vec_from_list" 1) ("i64_vec_ref" 2) ("i64_vec_set" 3) ("i64_vec_sum" 1)

@@ -4001,28 +4001,37 @@ export function xaAirOptSroaInlRtP(rtName: unknown, dataKinds: unknown): unknown
                                         (
                                           al_equal(rtName, "rt_b_f64_sqrt") ||
                                           (
-                                            al_equal(rtName, "rt_b_f64_to_int") ||
+                                            al_equal(rtName, "rt_b_f64_floor") ||
                                             (
-                                              al_equal(rtName, "rt_b_f64_to_bits") ||
+                                              al_equal(rtName, "rt_b_f64_ceil") ||
                                               (
-                                                al_equal(rtName, "rt_b_bits_to_f64") ||
+                                                al_equal(rtName, "rt_b_f64_trunc") ||
                                                 (
-                                                  al_equal(rtName, "rt_b_f64_vec_ref") ||
+                                                  al_equal(rtName, "rt_b_f64_to_int") ||
                                                   (
-                                                    al_equal(rtName, "rt_b_f32_vec_ref") ||
+                                                    al_equal(rtName, "rt_b_f64_to_bits") ||
                                                     (
-                                                      al_equal(rtName, "rt_b_i64_vec_ref") ||
+                                                      al_equal(rtName, "rt_b_bits_to_f64") ||
                                                       (
-                                                        al_equal(rtName, "rt_b_i32_vec_ref") ||
+                                                        al_equal(rtName, "rt_b_f64_vec_ref") ||
                                                         (
-                                                          al_equal(rtName, "rt_b_u8_vec_ref") ||
+                                                          al_equal(rtName, "rt_b_f32_vec_ref") ||
                                                           (
-                                                            al_equal(rtName, "rt_fbip_i64_vec_set") ||
+                                                            al_equal(rtName, "rt_b_i64_vec_ref") ||
                                                             (
-                                                              al_equal(rtName, "rt_fbip_f64_vec_set") ||
+                                                              al_equal(rtName, "rt_b_i32_vec_ref") ||
                                                               (
-                                                                al_equal(rtName, "rt_fbip_i32_vec_set") ||
-                                                                (al_equal(rtName, "rt_fbip_f32_vec_set") || al_equal(rtName, "rt_fbip_u8_vec_set"))
+                                                                al_equal(rtName, "rt_b_u8_vec_ref") ||
+                                                                (
+                                                                  al_equal(rtName, "rt_fbip_i64_vec_set") ||
+                                                                  (
+                                                                    al_equal(rtName, "rt_fbip_f64_vec_set") ||
+                                                                    (
+                                                                      al_equal(rtName, "rt_fbip_i32_vec_set") ||
+                                                                      (al_equal(rtName, "rt_fbip_f32_vec_set") || al_equal(rtName, "rt_fbip_u8_vec_set"))
+                                                                    )
+                                                                  )
+                                                                )
                                                               )
                                                             )
                                                           )

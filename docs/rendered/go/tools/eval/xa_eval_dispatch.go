@@ -201,6 +201,12 @@ func xaeDispatchPureTail(bname any, argVals any, genv any) any {
 		return xaeBF64Div(argVals, genv)
 	case alSym("f64sqrt"):
 		return xaeBF64sqrt(argVals, genv)
+	case alSym("f64-floor"):
+		return xaeBF64Floor(argVals, genv)
+	case alSym("f64-ceil"):
+		return xaeBF64Ceil(argVals, genv)
+	case alSym("f64-trunc"):
+		return xaeBF64Trunc(argVals, genv)
 	case alSym("f64-fma"):
 		return xaeBF64Fma(argVals, genv)
 	case alSym("f32-fma"):
@@ -834,7 +840,7 @@ func xaeDispatchBuiltinGo(bname any, argVals any, genv any) any {
 		return xaeBForce(argVals, genv)
 	case alSym("strbuf-new"), alSym("strbuf-len"), alSym("strbuf-push-byte!"), alSym("strbuf-push-str!"), alSym("strbuf-push-slice!"), alSym("strbuf-push-i64!"), alSym("strbuf-push-backref!"), alSym("strbuf-to-str"), alSym("strbuf-clear!"), alSym("strbuf-push-u16!"), alSym("strbuf-push-u32!"), alSym("strbuf-push-u56!"), alSym("strbuf-push-u64!"), alSym("strbuf-push-f64!"), alSym("strbuf-push-f32!"):
 		return xaeDispatchStrbuf(bname, argVals, genv)
-	case alSym("read-file"), alSym("mmap-file"), alSym("write-file"), alSym("write-stdout"), alSym("append-file"), alSym("read-line"), alSym("bytes-write-file"), alSym("spawn"), alSym("make-pid"), alSym("send"), alSym("recv"), alSym("recv-timeout"), alSym("monitor"), alSym("node-listen"), alSym("node-connect"), alSym("sys-stat"), alSym("sys-lstat"), alSym("sys-readlink"), alSym("sys-getcwd"), alSym("sys-mkdir"), alSym("sys-rename"), alSym("sys-unlink"), alSym("sys-readdir"), alSym("sys-exec"), alSym("proc-spawn"), alSym("proc-write"), alSym("proc-read-line"), alSym("proc-wait"), alSym("f64"), alSym("f64->int"), alSym("int"), alSym("string-to-number"), alSym("f64->str"), alSym("f64sqrt"), alSym("f64-fma"), alSym("f32-fma"), alSym("f16-bits->f32"), alSym("f32->f16-bits"), alSym("f64-vec-from-list"), alSym("f64-vec-dot"), alSym("f64-vec-add"), alSym("f64-vec-mul"), alSym("f64-vec-scale"), alSym("f64-vec-axpy"), alSym("i64-vec-make"), alSym("i64-vec-from-list"), alSym("i64-vec-sum"), alSym("f32-vec-make"), alSym("f32-vec-from-list"), alSym("f32-vec-dot"), alSym("f32-vec-add"), alSym("f32-vec-scale"), alSym("i32-vec-make"), alSym("i32-vec-from-list"), alSym("i32-vec-sum"), alSym("u8-vec-make"), alSym("u8-vec-from-list"), alSym("u8-vec-sum"), alSym("bytes-byte"), alSym("bytes-u32"), alSym("bytes-u64"), alSym("bytes-concat"), alSym("bytes-patch-u32"), alSym("bytes-u32-at"), alSym("bytes-u64-at"), alSym("bytes-i64-at"), alSym("bytes-xxh32"), alSym("bytes-xxh64"), alSym("bytes-xxh64-low"), alSym("f64-vec-make"), alSym("vec-make"), alSym("f64->bits"), alSym("bits->f64"), alSym("i64-popcnt"), alSym("i64-ctz"), alSym("i64-clz"), alSym("crc32-ieee-str"), alSym("crc32-ieee-u8-vec"), alSym("adler32-update"), alSym("adler32-combine"), alSym("u8-vec-u16-at"), alSym("u8-vec-u32-at"), alSym("u8-vec-u56-at"), alSym("u8-vec-set-u16"), alSym("u8-vec-set-u32"), alSym("u8-vec-set-u56"), alSym("u8-vec-copy"), alSym("u8-vec-fill"), alSym("u8-vec-eq-range"), alSym("u64"), alSym("u64->i64"), alSym("u64-not"), alSym("u64-bswap"), alSym("u64+"), alSym("u64-"), alSym("u64*"), alSym("u64-mulhi"), alSym("u64-div"), alSym("u64-rem"), alSym("u64-add-carry"), alSym("u64-sub-borrow"), alSym("u64-and"), alSym("u64-or"), alSym("u64-xor"), alSym("u64-shl"), alSym("u64-shr"), alSym("u64-sar"), alSym("u64-rotl"), alSym("u64-rotr"), alSym("u64="), alSym("u64<"), alSym("u64<="), alSym("u64>"), alSym("u64>="), alSym("sha256"), alSym("hmac-sha256"), alSym("bytes-sha256-slice"):
+	case alSym("read-file"), alSym("mmap-file"), alSym("write-file"), alSym("write-stdout"), alSym("append-file"), alSym("read-line"), alSym("bytes-write-file"), alSym("spawn"), alSym("make-pid"), alSym("send"), alSym("recv"), alSym("recv-timeout"), alSym("monitor"), alSym("node-listen"), alSym("node-connect"), alSym("sys-stat"), alSym("sys-lstat"), alSym("sys-readlink"), alSym("sys-getcwd"), alSym("sys-mkdir"), alSym("sys-rename"), alSym("sys-unlink"), alSym("sys-readdir"), alSym("sys-exec"), alSym("proc-spawn"), alSym("proc-write"), alSym("proc-read-line"), alSym("proc-wait"), alSym("f64"), alSym("f64->int"), alSym("int"), alSym("string-to-number"), alSym("f64->str"), alSym("f64sqrt"), alSym("f64-floor"), alSym("f64-ceil"), alSym("f64-trunc"), alSym("f64-fma"), alSym("f32-fma"), alSym("f16-bits->f32"), alSym("f32->f16-bits"), alSym("f64-vec-from-list"), alSym("f64-vec-dot"), alSym("f64-vec-add"), alSym("f64-vec-mul"), alSym("f64-vec-scale"), alSym("f64-vec-axpy"), alSym("i64-vec-make"), alSym("i64-vec-from-list"), alSym("i64-vec-sum"), alSym("f32-vec-make"), alSym("f32-vec-from-list"), alSym("f32-vec-dot"), alSym("f32-vec-add"), alSym("f32-vec-scale"), alSym("i32-vec-make"), alSym("i32-vec-from-list"), alSym("i32-vec-sum"), alSym("u8-vec-make"), alSym("u8-vec-from-list"), alSym("u8-vec-sum"), alSym("bytes-byte"), alSym("bytes-u32"), alSym("bytes-u64"), alSym("bytes-concat"), alSym("bytes-patch-u32"), alSym("bytes-u32-at"), alSym("bytes-u64-at"), alSym("bytes-i64-at"), alSym("bytes-xxh32"), alSym("bytes-xxh64"), alSym("bytes-xxh64-low"), alSym("f64-vec-make"), alSym("vec-make"), alSym("f64->bits"), alSym("bits->f64"), alSym("i64-popcnt"), alSym("i64-ctz"), alSym("i64-clz"), alSym("crc32-ieee-str"), alSym("crc32-ieee-u8-vec"), alSym("adler32-update"), alSym("adler32-combine"), alSym("u8-vec-u16-at"), alSym("u8-vec-u32-at"), alSym("u8-vec-u56-at"), alSym("u8-vec-set-u16"), alSym("u8-vec-set-u32"), alSym("u8-vec-set-u56"), alSym("u8-vec-copy"), alSym("u8-vec-fill"), alSym("u8-vec-eq-range"), alSym("u64"), alSym("u64->i64"), alSym("u64-not"), alSym("u64-bswap"), alSym("u64+"), alSym("u64-"), alSym("u64*"), alSym("u64-mulhi"), alSym("u64-div"), alSym("u64-rem"), alSym("u64-add-carry"), alSym("u64-sub-borrow"), alSym("u64-and"), alSym("u64-or"), alSym("u64-xor"), alSym("u64-shl"), alSym("u64-shr"), alSym("u64-sar"), alSym("u64-rotl"), alSym("u64-rotr"), alSym("u64="), alSym("u64<"), alSym("u64<="), alSym("u64>"), alSym("u64>="), alSym("sha256"), alSym("hmac-sha256"), alSym("bytes-sha256-slice"):
 		if (xaeGenvTryDepth(genv) > 0) {
 			return xaeDispatchLeaf(bname, argVals, genv)
 		} else {
@@ -1156,6 +1162,9 @@ func xaeMakeEnvEx(isChild bool) []any {
 			alSym("f64*"),
 			alSym("f64/"),
 			alSym("f64sqrt"),
+			alSym("f64-floor"),
+			alSym("f64-ceil"),
+			alSym("f64-trunc"),
 			alSym("f64<"),
 			alSym("f64>"),
 			alSym("f64="),

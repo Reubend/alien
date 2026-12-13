@@ -857,9 +857,7 @@ template <typename V = AlVal>
     return true;
   } else if (!al_is_str(lbl)) {
     return false;
-  } else if (al_equal(lbl, "rt_tail_guard") ||
-    al_equal(lbl, "rt_tail_guard_chk") ||
-    al_equal(lbl, "rt_x64_wr_slow")) {
+  } else if (al_equal(lbl, "rt_tail_guard") || al_equal(lbl, "rt_tail_guard_chk")) {
     return true;
   } else if (xav_amir_rt_tramp_code_lbl_p(lbl)) {
     return true;
@@ -1354,12 +1352,12 @@ template <typename V = AlVal>
     const auto alen = xav_list_len(ins);
     if ((!al_is_int(op)) ||
       (op < int64_t{0}) ||
-      (op > int64_t{261}) ||
+      (op > int64_t{262}) ||
       (op == int64_t{146}) ||
       (op == int64_t{147}) ||
       (op == int64_t{149}) ||
       (op == int64_t{182})) {
-      return al_cat(fn_name, "@", al_str(idx), ": MIR opcode out of range 0..261: ", al_str(op));
+      return al_cat(fn_name, "@", al_str(idx), ": MIR opcode out of range 0..262: ", al_str(op));
     } else {
       const auto xar_case_k = op;
       if (al_is_int(xar_case_k)) {
@@ -1695,6 +1693,7 @@ template <typename V = AlVal>
           case int64_t{253}:
           case int64_t{254}:
           case int64_t{255}:
+          case int64_t{262}:
           {
             if ((alen == int64_t{4}) &&
               al_truthy(xav_reg_ok_p(xav_i1(ins))) &&
@@ -2223,6 +2222,7 @@ template <typename V = AlVal>
     case int64_t{224}:
     case int64_t{225}:
     case int64_t{226}:
+    case int64_t{262}:
     {
       return true;
     }
@@ -3192,7 +3192,6 @@ template <typename V = AlVal>
     (!(al_equal(tgt, "rt_rem_slot"))) &&
     (!(al_equal(tgt, "rt_w1d_in_nursery"))) &&
     (!(al_equal(tgt, "rt_w1d_vec_writable"))) &&
-    (!(al_equal(tgt, "rt_x64_wr_slow"))) &&
     (!(al_equal(tgt, "rt_w1d_hash_seed"))) &&
     (!(al_string_eq_at(tgt, int64_t{0}, "rt_arena_"))));
 }
@@ -3469,7 +3468,7 @@ template <typename V = AlVal>
     }();
     if ((!al_is_int(op)) ||
       (op < int64_t{0}) ||
-      (op > int64_t{261}) ||
+      (op > int64_t{262}) ||
       (op == int64_t{146}) ||
       (op == int64_t{147}) ||
       (op == int64_t{149}) ||

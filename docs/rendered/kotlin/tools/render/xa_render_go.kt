@@ -277,8 +277,9 @@ fun xarGoHelperNames(): XarStrlist {
         "alList", "alGet", "alMapGetOr", "alMapFold", "alPut", "alHas", "alDel",
         "alNarrow", "alSliceHeadOpt", "alApply", "alAssert", "alBigInt", "alNaN",
         "alInf", "alNegZero", "alCatchReturn", "alReturnVal", "alF64Fma",
-        "alF32Fma", "alF16Widen", "alF16Narrow", "alFuture", "alForce", "alRecv",
-        "alRecvTimeout", "alQuasiquote", "alUnquote", "alUnquoteSplice", "alValues"
+        "alF32Fma", "alF64Floor", "alF64Ceil", "alF64Trunc", "alF16Widen",
+        "alF16Narrow", "alFuture", "alForce", "alRecv", "alRecvTimeout",
+        "alQuasiquote", "alUnquote", "alUnquoteSplice", "alValues"
     )
 }
 
@@ -1629,17 +1630,17 @@ fun xarGoRenderCond(expr: Any?, env: Any?, stbl: Any?): Any? {
 fun xarGoRenderAndor(hn: Any?, args: Any?, env: Any?, stbl: Any?): Any? {
     val n = xarProperListLen(args)
     when {
-        !pairp(args) -> {
+        n == 0L -> {
             if (hn == "and") {
                 return "true"
             } else {
                 return "nil"
             }
         }
-        (n == 1L || !pairp(args.second)) -> {
+        n == 1L -> {
             return xarGoRenderExpr(args.first, env, stbl)
         }
-        (n >= 2L && (xarAllStaticBoolP(args, env)) != null) -> {
+        (xarAllStaticBoolP(args, env)) != null -> {
             val vals = xarGoRenderExprList(args, env, stbl, null)
             return xarFmtBinChain(vals, if (hn == "and") "&&" else "||", "\t", 96L)
         }
@@ -2404,14 +2405,14 @@ private fun alInit89() {
         def_2(
             xarLPatOr,
             pats(scrut, env, stbl, acc),
-            if (!pairp(pats)) if (acc == null) "false" else "(" + stringJoin(reverse(acc), " || ") + ")" else xarLPatOr(pats.second, scrut, env, stbl, Pair(xarLPatCond(pats.first, scrut, env, stbl), acc))
+            if (pats == null) if (acc == null) "false" else "(" + stringJoin(reverse(acc), " || ") + ")" else xarLPatOr(pats.second, scrut, env, stbl, Pair(xarLPatCond(pats.first, scrut, env, stbl), acc))
         )
     )
 }
 
 // Compile a fixed-length `(list ...)` match pattern into nested Go `alIsPair`/`alHead`/`alTail` checks ending in `== nil`.
 fun xarGoPatList(pats: Any?, scrut: Any?, env: Any?, stbl: Any?): Any? {
-    if (!pairp(pats)) {
+    if (pats == null) {
         return "(" + scrut + " == nil)"
     } else {
         val c0 = xarGoPatCond(pats.first, "alHead(" + scrut + ")", env, stbl)
@@ -2423,7 +2424,7 @@ fun xarGoPatList(pats: Any?, scrut: Any?, env: Any?, stbl: Any?): Any? {
 
 // Compile a `(vec ...)` match pattern into a Go `alIsVec` + length check conjoined with indexed element predicates.
 fun xarGoPatVec(pats: Any?, idx: Any?, n: Any?, scrut: Any?, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (!pairp(pats)) {
+    if (pats == null) {
         val hdr = "alIsVec(" + scrut + ") && (alLen(" + scrut + ") == " + n.toString() + ")"
         return "(" + stringJoin(Pair(hdr, reverse(acc)), " && ") + ")"
     } else {
@@ -2469,7 +2470,7 @@ private fun alInit92() {
 // Compile struct or ADT pattern sub-patterns into Go field predicates, using direct field selection
 // when the scrutinee already has the concrete struct type and type assertions otherwise.
 fun xarGoPatStructFields(sname: Any?, direct: Any?, wrapAny: Any?, fields: Any?, args: Any?, scrut: Any?, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (!pairp(fields) || !pairp(args)) {
+    if (fields == null || args == null) {
         return reverse(acc)
     } else {
         val f = xarGoFieldName(fields.first.toString(), xarGoStblKw(stbl))
@@ -2662,7 +2663,7 @@ private fun alInit98() {
             xarLPatCollectListBinds,
             pats(access, env, stbl, acc),
             run {
-                if (!pairp(pats)) {
+                if (pats == null) {
                     acc
                 } else {
                     xarLPatCollectListBinds(
@@ -2680,7 +2681,7 @@ private fun alInit98() {
 
 // Collect pattern variable bindings from a `(vec ...)` pattern using indexed `alAt(scrut, i)` accessors.
 fun xarGoPatCollectVecBinds(pats: Any?, idx: Any?, access: Any?, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (!pairp(pats)) {
+    if (pats == null) {
         return acc
     } else {
         return xarGoPatCollectVecBinds(
@@ -2696,7 +2697,7 @@ fun xarGoPatCollectVecBinds(pats: Any?, idx: Any?, access: Any?, env: Any?, stbl
 
 // Collect pattern variable bindings from struct or ADT pattern fields via Go field selectors.
 fun xarGoPatCollectStructBinds(sname: Any?, direct: Any?, wrapAny: Any?, fields: Any?, args: Any?, access: Any?, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (!pairp(fields) || !pairp(args)) {
+    if (fields == null || args == null) {
         return acc
     } else {
         val f = xarGoFieldName(fields.first.toString(), xarGoStblKw(stbl))
@@ -2796,7 +2797,7 @@ fun xarGoPatCollectBinds(pat: Any?, access: Any?, env: Any?, stbl: Any?, acc: An
 
 // Collect struct sub-field predicates directly from a bound typed variable SV instead of repeating type assertions.
 fun xarGoPatStructFieldsDirect(fields: Any?, args: Any?, sv: Any?, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (!pairp(fields) || !pairp(args)) {
+    if (fields == null || args == null) {
         return reverse(acc)
     } else {
         val f = xarGoFieldName(fields.first.toString(), xarGoStblKw(stbl))
@@ -2814,7 +2815,7 @@ fun xarGoPatStructFieldsDirect(fields: Any?, args: Any?, sv: Any?, env: Any?, st
 
 // Collect pattern variable bindings directly from a bound typed variable SV instead of repeating type assertions.
 fun xarGoPatCollectStructBindsDirect(fields: Any?, args: Any?, sv: Any?, env: Any?, stbl: Any?, acc: Any?): Any? {
-    if (!pairp(fields) || !pairp(args)) {
+    if (fields == null || args == null) {
         return acc
     } else {
         val f = xarGoFieldName(fields.first.toString(), xarGoStblKw(stbl))
@@ -2966,7 +2967,7 @@ fun xarGoRenderRetMatchOrGuarded(scrut: Any?, alts: Any?, guard: Any?, body: Any
 // Emit sequential return-mode Go `if` blocks for Alien `match` clauses using native `if v, ok := scrut.(T); ok`
 // checks, concrete 1-variant direct struct access, and `(or ...)` binding expansion.
 fun xarGoRenderRetMatchClauses(scrut: Any?, clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: Any?, isAdt: Any?, multiRet: Any?, acc: Any?): Any? {
-    if (!pairp(clauses)) {
+    if (clauses == null) {
         return bytesConcat(reverse(Pair(xarGoEmitNilFallback(mode, lvl, multiRet), acc)))
     } else {
         val cl = clauses.first
@@ -3137,7 +3138,7 @@ fun xarGoRenderMatchClauses(scrut: Any?, clauses: Any?, mode: Any?, lvl: Any?, e
         (first != null && acc == null && !(mode == "void")) -> {
             return xarGoRenderRetMatchClauses(scrut, clauses, mode, lvl, env, stbl, isAdt, multiRet, null)
         }
-        !pairp(clauses) -> {
+        clauses == null -> {
             if (!(mode == "void")) {
                 val pad = xarGoIndent(lvl)
                 val retNil = if (first != null) xarGoEmitNilFallback(mode, lvl, multiRet) else pad + "} else {\n" + xarGoEmitNilFallback(mode, lvl + 1L, multiRet) + pad + "}\n"

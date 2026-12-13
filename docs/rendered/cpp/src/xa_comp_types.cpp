@@ -2688,7 +2688,16 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
               )))) {
             return int64_t{1};
           } else if ((al_equal(argc, int64_t{1}) &&
-              al_truthy(xa_str_in(hn, "f64sqrt", "f64->int", "f64->str", "f64->bits"))) ||
+              al_truthy(xa_str_in(
+                hn,
+                "f64sqrt",
+                "f64-floor",
+                "f64-ceil",
+                "f64-trunc",
+                "f64->int",
+                "f64->str",
+                "f64->bits"
+              ))) ||
             (al_equal(argc, int64_t{2}) &&
               al_truthy(xa_str_in(hn, "f64+", "f64-", "f64*", "f64/", "f64<", "f64>", "f64=")))) {
             return "f64";

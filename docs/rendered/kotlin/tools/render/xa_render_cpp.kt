@@ -327,13 +327,14 @@ fun xarCppHelperNames(): XarStrlist {
     return listOf(
         "sexp", "al_sym", "al_list", "al_is_null", "al_list_empty", "al_truthy",
         "al_and", "al_or", "al_if", "al_first_val", "al_unbox", "al_div", "al_mod",
-        "al_shl", "al_shr", "al_f64_fma", "al_f32_fma", "al_f16_widen",
-        "al_f16_narrow", "al_fx_add", "al_fx_sub", "al_fx_mul", "al_fx_div",
-        "al_fx_neg", "al_neg", "al_eq", "al_equal", "al_cons", "al_head", "al_tail",
-        "al_list_head_or", "al_is_pair", "al_is_vec", "al_is_sym", "al_is_str",
-        "al_is_int", "al_is_f64", "al_is_map", "al_is_list", "al_is_future",
-        "al_is_pid", "al_is_fn", "al_at", "al_at_c", "al_nth", "al_vec_ref",
-        "al_vec_get_or", "al_vec_from_list", "al_vec_sum", "al_i64_vec_from_list",
+        "al_shl", "al_shr", "al_f64_fma", "al_f32_fma", "al_f64_floor",
+        "al_f64_ceil", "al_f64_trunc", "al_f16_widen", "al_f16_narrow", "al_fx_add",
+        "al_fx_sub", "al_fx_mul", "al_fx_div", "al_fx_neg", "al_neg", "al_eq",
+        "al_equal", "al_cons", "al_head", "al_tail", "al_list_head_or",
+        "al_is_pair", "al_is_vec", "al_is_sym", "al_is_str", "al_is_int",
+        "al_is_f64", "al_is_map", "al_is_list", "al_is_future", "al_is_pid",
+        "al_is_fn", "al_at", "al_at_c", "al_nth", "al_vec_ref", "al_vec_get_or",
+        "al_vec_from_list", "al_vec_sum", "al_i64_vec_from_list",
         "al_f64_vec_from_list", "al_f32_vec_from_list", "al_i32_vec_from_list",
         "al_u8_vec_from_list", "al_vec_set", "al_vec_push", "al_vec_dot",
         "al_vec_make", "al_i32_vec_make", "al_i64_vec_make", "al_f64_vec_make",
@@ -2061,17 +2062,17 @@ fun xarCppRenderCond(expr: Any?, env: Any?, stbl: Any?): Any? {
 fun xarCppRenderAndor(hn: Any?, args: Any?, env: Any?, stbl: Any?): Any? {
     val n = xarProperListLen(args)
     when {
-        !pairp(args) -> {
+        n == 0L -> {
             if (hn == "and") {
                 return "true"
             } else {
                 return "nullptr"
             }
         }
-        (n == 1L || !pairp(args.second)) -> {
+        n == 1L -> {
             return xarCppRenderExpr(args.first, env, stbl)
         }
-        (n >= 2L && (xarCppAllStaticBoolP(args, env, stbl)) != null) -> {
+        (xarCppAllStaticBoolP(args, env, stbl)) != null -> {
             val vals = xarCppRenderExprList(args, env, stbl, null)
             return xarFmtBinChain(vals, if (hn == "and") "&&" else "||", "  ", 92L)
         }
@@ -3613,7 +3614,7 @@ fun xarCppRenderExpr(expr: Any?, env: Any?, stbl: Any?): Any? {
 
 // Compile a fixed-length `(list ...)` match pattern into nested C++20 `al_is_pair`/`al_head`/`al_tail` checks.
 fun xarCppPatList(pats: Any?, scrut: Any?, env: Any?, stbl: Any?): Any? {
-    if (!pairp(pats)) {
+    if (pats == null) {
         return "al_is_null(" + scrut + ")"
     } else {
         val c0 = xarCppPatCond(pats.first, "al_head(" + scrut + ")", env, stbl)

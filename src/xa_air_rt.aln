@@ -1042,6 +1042,9 @@
       ((equal hd "fix-word") (xa-air-rt-emit1 "fx_" "val" "l.fix.word" (list op) st))
       ((equal hd "neg") (xa-air-rt-emit1 "ng_" "i64" "l.neg" (list op) st))
       ((equal hd "fsqrt") (xa-air-rt-emit1 "sq_" "f64" "l.fsqrt" (list op) st))
+      ((equal hd "ffloor") (xa-air-rt-emit1 "fl_" "f64" "l.ffloor" (list op) st))
+      ((equal hd "fceil") (xa-air-rt-emit1 "cl_" "f64" "l.fceil" (list op) st))
+      ((equal hd "ftrunc") (xa-air-rt-emit1 "tr_" "f64" "l.ftrunc" (list op) st))
       ((equal hd "i64->f64") (xa-air-rt-emit1 "cf_" "f64" "l.cvt.f64.i64" (list op) st))
       ((equal hd "f64->i64") (xa-air-rt-emit1 "ci_" "i64" "l.cvt.i64.f64" (list op) st))
       ((equal hd "f32->f64") (xa-air-rt-emit1 "cf_" "f64" "l.cvt.f64.f32" (list op) st))
@@ -2133,7 +2136,7 @@
   (cond
     ((or (equal hd "val->i64") (equal hd "i64->val") (equal hd "ptr->i64")
          (equal hd "i64->ptr") (equal hd "fix-word") (equal hd "neg") (equal hd "not")
-         (equal hd "fsqrt") (equal hd "i64->f64") (equal hd "f64->i64")
+         (equal hd "fsqrt") (equal hd "ffloor") (equal hd "fceil") (equal hd "ftrunc") (equal hd "i64->f64") (equal hd "f64->i64")
          (equal hd "f32->f64") (equal hd "f64->f32")
          (equal hd "popcnt") (equal hd "popcnt-swar") (equal hd "clz") (equal hd "ctz")
          (equal hd "bswap32") (equal hd "bswap64"))

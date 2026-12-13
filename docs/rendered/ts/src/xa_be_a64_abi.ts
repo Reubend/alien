@@ -694,6 +694,9 @@ export function xaBeA64RtFixedArity1(rtName: unknown): unknown {
         } else if ((al_equal(rtName, "rt_arena_exit") ||
           al_equal(rtName, "rt_b_f32_vecp") ||
           al_equal(rtName, "rt_b_f64_sqrt") ||
+          al_equal(rtName, "rt_b_f64_floor") ||
+          al_equal(rtName, "rt_b_f64_ceil") ||
+          al_equal(rtName, "rt_b_f64_trunc") ||
           al_equal(rtName, "rt_b_f64_vecp") ||
           al_equal(rtName, "rt_b_i32_vecp") ||
           al_equal(rtName, "rt_b_i64_vecp") ||

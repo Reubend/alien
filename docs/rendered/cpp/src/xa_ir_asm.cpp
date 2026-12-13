@@ -1283,6 +1283,8 @@ using XaIrStrSet = std::unordered_map<std::string, bool>;
             return int64_t{235};
           } else if (al_equal(op, "rdseed-r")) {
             return int64_t{236};
+          } else if (al_equal(op, "roundsd-xxi")) {
+            return int64_t{262};
           } else {
             return xa_op_id_bad(al_narrow<std::string>(op));
           }
@@ -3585,6 +3587,7 @@ template <typename A = AlVal>
       case int64_t{257}:
       case int64_t{258}:
       case int64_t{259}:
+      case int64_t{262}:
       {
         return nullptr;
       }
@@ -5174,6 +5177,7 @@ template <typename A = AlVal>
       case int64_t{256}:
       case int64_t{257}:
       case int64_t{258}:
+      case int64_t{262}:
       {
         return nullptr;
       }
@@ -7851,6 +7855,16 @@ template <typename A = AlVal>
       {
         return xa_cat5(
           "  palignr ",
+          xa_xmm_name(al_nth(int64_t{1}, ins)),
+          ", ",
+          xa_xmm_name(al_nth(int64_t{2}, ins)),
+          xa_cat3(", ", al_str(al_nth(int64_t{3}, ins)), "\n")
+        );
+      }
+      case int64_t{262}:
+      {
+        return xa_cat5(
+          "  roundsd ",
           xa_xmm_name(al_nth(int64_t{1}, ins)),
           ", ",
           xa_xmm_name(al_nth(int64_t{2}, ins)),

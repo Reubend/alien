@@ -1471,17 +1471,43 @@ xa_be_x64_lower_inst_op_lf(Ins, Ipos, AirFn, Ctx, St, Opstr, C0, C2, Args, Dsts,
                                     true -> xa_be_x64_emit_xmm_tmp_rest(Fr, Tx, 5, Tmp0, S5);
                                     false -> S5
                                 end;
-                                false -> case ((Opstr =:= "l.fma") orelse (Opstr =:= "l.fmsub")) of
-                                    true -> xa_be_x64_lower_fma_op(Ins, Opstr, Ctx, St);
-                                    false -> case ((Opstr =:= "l.f16.widen") orelse (Opstr =:= "l.f16.narrow")) of
-                                        true -> xa_be_x64_emit_f16(Ins, D0Xloc, LocMap, Vmap, Fr, DataMap, St);
-                                        false -> case (Opstr =:= "l.fcmp") of
-                                            true -> xa_be_x64_emit_fcmp(D0Xloc, Args, Valtbl, LocMap, Vmap, Fr, DataMap, St);
-                                            false -> case ((Opstr =:= "l.fmin") orelse (Opstr =:= "l.fmax")) of
-                                                true -> xa_be_x64_emit_fminmax(Opstr, D0Xloc, Args, LocMap, Vmap, Fr, DataMap, St);
-                                                false -> case (Opstr =:= "l.fence") of
-                                                    true -> xa_be_x64_emit_fence(Ins, Args, Fr, St);
-                                                    false -> error(("Unsupported AIR-L instruction in xa_be_x64: " ++ Opstr))
+                                false -> case ((Opstr =:= "l.ffloor") orelse (Opstr =:= "l.fceil") orelse (Opstr =:= "l.ftrunc")) of
+                                    true -> Imm = case (Opstr =:= "l.ffloor") of
+                                        true -> 9;
+                                        false -> case (Opstr =:= "l.fceil") of
+                                            true -> 10;
+                                            false -> 11
+                                        end
+                                    end,
+                                    Dx_1 = xa_be_x64_op_xmm_id(D0Xloc),
+                                    Tx_1 = case (Dx_1 >= 0) of
+                                        true -> Dx_1;
+                                        false -> xa_be_x64_pick_xmm_temp(Fr, nil)
+                                    end,
+                                    Tmp0_1 = xa_be_x64_fr_tmp0(Fr),
+                                    S0_1 = case (Dx_1 < 0) of
+                                        true -> xa_be_x64_emit_xmm_tmp_save(Fr, 5, Tmp0_1, Tx_1, St);
+                                        false -> St
+                                    end,
+                                    S1_1 = xa_be_x64_load_op_xmm_typed(al_car(Args), "f64", Tx_1, LocMap, Vmap, Fr, DataMap, S0_1),
+                                    S2_1 = xa_be_x64_emit([262, Tx_1, Tx_1, Imm], S1_1),
+                                    S3_1 = xa_be_x64_store_xmm(D0Xloc, Tx_1, Fr, S2_1),
+                                    case (Dx_1 < 0) of
+                                        true -> xa_be_x64_emit_xmm_tmp_rest(Fr, Tx_1, 5, Tmp0_1, S3_1);
+                                        false -> S3_1
+                                    end;
+                                    false -> case ((Opstr =:= "l.fma") orelse (Opstr =:= "l.fmsub")) of
+                                        true -> xa_be_x64_lower_fma_op(Ins, Opstr, Ctx, St);
+                                        false -> case ((Opstr =:= "l.f16.widen") orelse (Opstr =:= "l.f16.narrow")) of
+                                            true -> xa_be_x64_emit_f16(Ins, D0Xloc, LocMap, Vmap, Fr, DataMap, St);
+                                            false -> case (Opstr =:= "l.fcmp") of
+                                                true -> xa_be_x64_emit_fcmp(D0Xloc, Args, Valtbl, LocMap, Vmap, Fr, DataMap, St);
+                                                false -> case ((Opstr =:= "l.fmin") orelse (Opstr =:= "l.fmax")) of
+                                                    true -> xa_be_x64_emit_fminmax(Opstr, D0Xloc, Args, LocMap, Vmap, Fr, DataMap, St);
+                                                    false -> case (Opstr =:= "l.fence") of
+                                                        true -> xa_be_x64_emit_fence(Ins, Args, Fr, St);
+                                                        false -> error(("Unsupported AIR-L instruction in xa_be_x64: " ++ Opstr))
+                                                    end
                                                 end
                                             end
                                         end

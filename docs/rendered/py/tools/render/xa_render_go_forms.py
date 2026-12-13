@@ -217,7 +217,7 @@ def xar_go_render_if_chain(tst, thn, els, mode, lvl, env, stbl, is_first, multi_
 
 # Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
 def xar_go_render_cond_chain(clauses, mode, lvl, env, stbl, is_first, multi_ret, acc):
-    if (not pairp(clauses)):
+    if (clauses is None):
         if (not al_equal(mode, "void")):
             pad = xar_go_indent(lvl)
             tail_2 = (
@@ -272,7 +272,7 @@ def xar_go_switch_keys_list(ks, acc):
 
 # Emit Go `switch` `case`/`default` arms, dropping unreachable clauses after the first `t`/`else` default and filling missing returns.
 def xar_go_render_switch_clauses(clauses, mode, lvl, env, stbl, has_def, multi_ret, acc):
-    if (not pairp(clauses)):
+    if (clauses is None):
         acc2 = (
             cons(
                 (xar_go_indent(lvl) + "default:\n" + xar_go_emit_nil_fallback(mode, al_wrap((lvl + 1)), multi_ret)),
@@ -1896,6 +1896,9 @@ def xar_go_fpx_prelude(used: dict[Any, Any]) -> str:
     return xar_cge_m_prelude(
         used,
         "alF64Fma"("func alF64Fma(a, b, c float64) float64 { return alMath.FMA(a, b, c) }\n"),
+        "alF64Floor"("func alF64Floor(x float64) float64 { return alMath.Floor(x) }\n"),
+        "alF64Ceil"("func alF64Ceil(x float64) float64 { return alMath.Ceil(x) }\n"),
+        "alF64Trunc"("func alF64Trunc(x float64) float64 { return alMath.Trunc(x) }\n"),
         "alF32Fma"(
             "func alF32Fma(a, b, c float64) float64 {\n",
             "\ta, b, c = float64(float32(a)), float64(float32(b)), float64(float32(c))\n",

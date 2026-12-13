@@ -294,14 +294,32 @@ fun xaireCallRt(rname: String, vals: XaaeAnyList, st: XaaeState): Any? {
                 "rt_b_f64_fma", "rt_b_f32_fma", "rt_b_f16_bits_to_f32", "rt_b_f32_to_f16_bits" -> {
                     xaireCallRtFpx(rname, vals, st)
                 }
-                "rt_b_f64_sqrt" -> {
+                "rt_b_f64_sqrt", "rt_b_f64_floor", "rt_b_f64_ceil", "rt_b_f64_trunc" -> {
                     xaireReqArity(
                         1L,
-                        "rt_b_f64_sqrt",
+                        rname,
                         vals,
                         xaireOkStar(
                             (fa(xaireRtUnboxF64(nth(0L, vals), dgen, mem)))(),
-                            Pair(true, listOf(xaireWrapArena(f64sqrt(fa), astk)))
+                            run {
+                                val r = run {
+                                    when (rname) {
+                                        "rt_b_f64_sqrt" -> {
+                                            f64sqrt(fa)
+                                        }
+                                        "rt_b_f64_floor" -> {
+                                            f64Floor(fa)
+                                        }
+                                        "rt_b_f64_ceil" -> {
+                                            f64Ceil(fa)
+                                        }
+                                        else -> {
+                                            f64Trunc(fa)
+                                        }
+                                    }
+                                }
+                                Pair(true, listOf(xaireWrapArena(r, astk)))
+                            }
                         )
                     )
                 }
@@ -1783,6 +1801,32 @@ fun xaireEvalLFloat(op: String, args: XaaeAnyList, d0ty: Any?): Any? {
                     run {
                         val r = f64sqrt(a)
                         Pair(true, xaireMkF64(if (isF32 != null) xaireRoundF32(r) else r))
+                    }
+                )
+            )
+        }
+        "l.ffloor", "l.fceil", "l.ftrunc" -> {
+            return xaireReqMinArity(
+                1L,
+                op,
+                args,
+                xaireOkStar(
+                    (a(xaireReqF64(nth(0L, args), op)))(),
+                    run {
+                        val r = run {
+                            when (op) {
+                                "l.ffloor" -> {
+                                    f64Floor(a)
+                                }
+                                "l.fceil" -> {
+                                    f64Ceil(a)
+                                }
+                                else -> {
+                                    f64Trunc(a)
+                                }
+                            }
+                        }
+                        Pair(true, xaireMkF64(r))
                     }
                 )
             )

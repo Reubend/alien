@@ -972,6 +972,9 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       al_equal(hn, "f64-sqrt") ||
       al_equal(hn, "f64") ||
       al_equal(hn, "f64-fma") ||
+      al_equal(hn, "f64-floor") ||
+      al_equal(hn, "f64-ceil") ||
+      al_equal(hn, "f64-trunc") ||
       al_equal(hn, "f32-fma") ||
       al_equal(hn, "f16-bits->f32")) {
       return al_sym("f64");
@@ -1020,6 +1023,12 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       return "alF64Fma";
     } else if (al_equal(xar_case_k, "f32-fma")) {
       return "alF32Fma";
+    } else if (al_equal(xar_case_k, "f64-floor")) {
+      return "alF64Floor";
+    } else if (al_equal(xar_case_k, "f64-ceil")) {
+      return "alF64Ceil";
+    } else if (al_equal(xar_case_k, "f64-trunc")) {
+      return "alF64Trunc";
     } else if (al_equal(xar_case_k, "f16-bits->f32")) {
       return "alF16Widen";
     } else {
@@ -1031,6 +1040,12 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       return "al_f64_fma";
     } else if (al_equal(xar_case_k, "f32-fma")) {
       return "al_f32_fma";
+    } else if (al_equal(xar_case_k, "f64-floor")) {
+      return "al_f64_floor";
+    } else if (al_equal(xar_case_k, "f64-ceil")) {
+      return "al_f64_ceil";
+    } else if (al_equal(xar_case_k, "f64-trunc")) {
+      return "al_f64_trunc";
     } else if (al_equal(xar_case_k, "f16-bits->f32")) {
       return "al_f16_widen";
     } else {
@@ -1042,7 +1057,9 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 /// Keep the exact builtin dispatch separate from ordinary target name mangling.
 [[nodiscard]] bool xar_fpx_builtin_p(std::string hn) {
   return (al_truthy(xar_str_eq2(hn, "f64-fma", "f32-fma")) ||
-    al_truthy(xar_str_eq2(hn, "f16-bits->f32", "f32->f16-bits")));
+    al_truthy(xar_str_eq2(hn, "f16-bits->f32", "f32->f16-bits")) ||
+    al_truthy(xar_str_eq2(hn, "f64-floor", "f64-ceil")) ||
+    al_equal(hn, "f64-trunc"));
 }
 
 /// Update `__cur_var_tys` for parallel `let`/`par-let` bindings so local aliases propagate type

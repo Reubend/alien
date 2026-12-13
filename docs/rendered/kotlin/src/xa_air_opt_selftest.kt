@@ -643,11 +643,11 @@ fun xaAirOptStOpShortcutsP(): Any? {
             "h.fx.lt", "h.fx.gt", "h.fx.le", "h.fx.ge", "h.is", "h.null?", "h.refine",
             "h.str.len", "h.str.byte", "h.vec.len", "h.vec.ref", "l.add", "l.and",
             "l.add.ovf", "l.eq", "l.fix.word", "l.fadd", "l.fsub", "l.fmul", "l.fdiv",
-            "l.fsqrt", "l.fma", "l.fcmp", "l.gt", "l.ge", "l.load", "l.loadx",
-            "l.load.imm", "l.lt", "l.le", "l.mul", "l.mul.ovf", "l.ne", "l.neg",
-            "l.not", "l.or", "l.sub", "l.sub.ovf", "l.shl", "l.shr", "l.sar",
-            "l.select", "l.sext", "l.tag", "l.tc.load", "l.ult", "l.ule", "l.ugt",
-            "l.uge", "l.val.bits", "l.xor", "l.zext"
+            "l.fsqrt", "l.ffloor", "l.fceil", "l.ftrunc", "l.fma", "l.fcmp", "l.gt",
+            "l.ge", "l.load", "l.loadx", "l.load.imm", "l.lt", "l.le", "l.mul",
+            "l.mul.ovf", "l.ne", "l.neg", "l.not", "l.or", "l.sub", "l.sub.ovf",
+            "l.shl", "l.shr", "l.sar", "l.select", "l.sext", "l.tag", "l.tc.load",
+            "l.ult", "l.ule", "l.ugt", "l.uge", "l.val.bits", "l.xor", "l.zext"
         )
     )
 }

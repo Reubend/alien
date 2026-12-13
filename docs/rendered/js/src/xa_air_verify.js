@@ -2378,22 +2378,31 @@ function xaAirVTypingCmpOpP(opstr) {
                                   (
                                     al_equal(opstr, "l.fsqrt") ||
                                     (
-                                      al_equal(opstr, "l.fma") ||
+                                      al_equal(opstr, "l.ffloor") ||
                                       (
-                                        al_equal(opstr, "l.fmsub") ||
+                                        al_equal(opstr, "l.fceil") ||
                                         (
-                                          al_equal(opstr, "l.fmin") ||
+                                          al_equal(opstr, "l.ftrunc") ||
                                           (
-                                            al_equal(opstr, "l.fmax") ||
+                                            al_equal(opstr, "l.fma") ||
                                             (
-                                              al_equal(opstr, "l.cvt.i64.f64") ||
+                                              al_equal(opstr, "l.fmsub") ||
                                               (
-                                                al_equal(opstr, "l.cvt.f64.i64") ||
+                                                al_equal(opstr, "l.fmin") ||
                                                 (
-                                                  al_equal(opstr, "l.cvt.f32.f64") ||
+                                                  al_equal(opstr, "l.fmax") ||
                                                   (
-                                                    al_equal(opstr, "l.cvt.f64.f32") ||
-                                                    (al_equal(opstr, "l.cas") || (al_equal(opstr, "l.xchg") || al_equal(opstr, "l.xadd")))
+                                                    al_equal(opstr, "l.cvt.i64.f64") ||
+                                                    (
+                                                      al_equal(opstr, "l.cvt.f64.i64") ||
+                                                      (
+                                                        al_equal(opstr, "l.cvt.f32.f64") ||
+                                                        (
+                                                          al_equal(opstr, "l.cvt.f64.f32") ||
+                                                          (al_equal(opstr, "l.cas") || (al_equal(opstr, "l.xchg") || al_equal(opstr, "l.xadd")))
+                                                        )
+                                                      )
+                                                    )
                                                   )
                                                 )
                                               )
@@ -2479,7 +2488,11 @@ function xaAirVCheckInstTypingCmp(inst, valtbl, blocks, dataMap, fnMap, privP, f
         : xaAirVPushErr(errs, fnName, blkName, src, (opstr + " must produce 1 float dst"))
     );
     return xaAirVCheckAllArgsType(args, d0ty, valtbl, fnName, blkName, src, opstr, e1);
-  } else if ((al_equal(opstr, "l.fmin") || al_equal(opstr, "l.fmax"))) {
+  } else if ((al_equal(opstr, "l.fmin") ||
+    al_equal(opstr, "l.fmax") ||
+    al_equal(opstr, "l.ffloor") ||
+    al_equal(opstr, "l.fceil") ||
+    al_equal(opstr, "l.ftrunc"))) {
     const e1 = (
       ((ndsts === 1n) && al_truthy(xaAirVTypeIsP(d0ty, "f64")))
         ? errs

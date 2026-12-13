@@ -1742,8 +1742,7 @@ pub fn xct_rt_kind(name: String) -> Val {
     } else if ((name == "rt_w1d_vec_writable") ||
         (name == "rt_w1d_strbuf_writable") ||
         (name == "rt_w1d_in_nursery") ||
-        (name == "rt_w1d_hash_seed") ||
-        (name == "rt_x64_wr_slow")) {
+        (name == "rt_w1d_hash_seed")) {
         "meta0"
     } else if (name == "rt_b_fxmulhi") {
         "mulhi"
@@ -3911,18 +3910,27 @@ pub fn xct_float_op_p(op: String) -> bool {
                     (
                         (op == "l.fsqrt") ||
                         (
-                            (op == "l.fma") ||
+                            (op == "l.ffloor") ||
                             (
-                                (op == "l.fmsub") ||
+                                (op == "l.fceil") ||
                                 (
-                                    (op == "l.fmin") ||
+                                    (op == "l.ftrunc") ||
                                     (
-                                        (op == "l.fmax") ||
+                                        (op == "l.fma") ||
                                         (
-                                            (op == "l.fcmp") ||
+                                            (op == "l.fmsub") ||
                                             (
-                                                (op == "l.cvt.i64.f64") ||
-                                                ((op == "l.cvt.f64.i64") || ((op == "l.cvt.f32.f64") || (op == "l.cvt.f64.f32")))
+                                                (op == "l.fmin") ||
+                                                (
+                                                    (op == "l.fmax") ||
+                                                    (
+                                                        (op == "l.fcmp") ||
+                                                        (
+                                                            (op == "l.cvt.i64.f64") ||
+                                                            ((op == "l.cvt.f64.i64") || ((op == "l.cvt.f32.f64") || (op == "l.cvt.f64.f32")))
+                                                        )
+                                                    )
+                                                )
                                             )
                                         )
                                     )

@@ -2897,7 +2897,16 @@ function xaAirM4bF64RtFreshP(op, args) {
                         al_equal(rtn, "rt_b_f64_div") ||
                         (
                           al_equal(rtn, "rt_b_f64_sqrt") ||
-                          (al_equal(rtn, "rt_b_f64_vec_ref") || al_equal(rtn, "rt_b_f32_vec_ref"))
+                          (
+                            al_equal(rtn, "rt_b_f64_floor") ||
+                            (
+                              al_equal(rtn, "rt_b_f64_ceil") ||
+                              (
+                                al_equal(rtn, "rt_b_f64_trunc") ||
+                                (al_equal(rtn, "rt_b_f64_vec_ref") || al_equal(rtn, "rt_b_f32_vec_ref"))
+                              )
+                            )
+                          )
                         )
                       )
                     )
@@ -2957,14 +2966,23 @@ function xaAirM4bF64RtSafeUseP(op, args, allowUnboxP) {
                           (
                             al_equal(rtn, "rt_b_f64_sqrt") ||
                             (
-                              al_equal(rtn, "rt_b_f64_lt") ||
+                              al_equal(rtn, "rt_b_f64_floor") ||
                               (
-                                al_equal(rtn, "rt_b_f64_gt") ||
+                                al_equal(rtn, "rt_b_f64_ceil") ||
                                 (
-                                  al_equal(rtn, "rt_b_f64_eq") ||
+                                  al_equal(rtn, "rt_b_f64_trunc") ||
                                   (
-                                    al_equal(rtn, "rt_b_f64_to_int") ||
-                                    (al_equal(rtn, "rt_b_f64_vec_set") || al_equal(rtn, "rt_b_f32_vec_set"))
+                                    al_equal(rtn, "rt_b_f64_lt") ||
+                                    (
+                                      al_equal(rtn, "rt_b_f64_gt") ||
+                                      (
+                                        al_equal(rtn, "rt_b_f64_eq") ||
+                                        (
+                                          al_equal(rtn, "rt_b_f64_to_int") ||
+                                          (al_equal(rtn, "rt_b_f64_vec_set") || al_equal(rtn, "rt_b_f32_vec_set"))
+                                        )
+                                      )
+                                    )
                                   )
                                 )
                               )
@@ -4134,10 +4152,19 @@ function xaAirM4bO1TrapfreeInstsP(insts, i, n, vt) {
               (
                 al_equal(rtn, "rt_b_f64_sqrt") ||
                 (
-                  al_equal(rtn, "rt_b_f64_lt") ||
+                  al_equal(rtn, "rt_b_f64_floor") ||
                   (
-                    al_equal(rtn, "rt_b_f64_gt") ||
-                    (al_equal(rtn, "rt_b_f64_eq") || (al_equal(rtn, "rt_b_null") || al_equal(rtn, "rt_b_eq")))
+                    al_equal(rtn, "rt_b_f64_ceil") ||
+                    (
+                      al_equal(rtn, "rt_b_f64_trunc") ||
+                      (
+                        al_equal(rtn, "rt_b_f64_lt") ||
+                        (
+                          al_equal(rtn, "rt_b_f64_gt") ||
+                          (al_equal(rtn, "rt_b_f64_eq") || (al_equal(rtn, "rt_b_null") || al_equal(rtn, "rt_b_eq")))
+                        )
+                      )
+                    )
                   )
                 )
               )
@@ -4828,6 +4855,10 @@ function xaAirM4bLOpMaskInsts(insts, i, n, m) {
       al_equal(op, "l.fadd") ||
       al_equal(op, "l.fmul") ||
       al_equal(op, "l.fdiv") ||
+      al_equal(op, "l.fsqrt") ||
+      al_equal(op, "l.ffloor") ||
+      al_equal(op, "l.fceil") ||
+      al_equal(op, "l.ftrunc") ||
       al_equal(op, "h.f64.box") ||
       al_equal(op, "h.f64.unbox")) ? 32n : 0n)))))));
     return xaAirM4bLOpMaskInsts(insts, al_wrap((i + 1n)), n, (m | bit));

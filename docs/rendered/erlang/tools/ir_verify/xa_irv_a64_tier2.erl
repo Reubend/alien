@@ -2770,10 +2770,24 @@ end);
                                                         true -> ("(fneg " ++ Ta_1 ++ ")");
                                                         false -> nil
                                                     end;
-                                                    false -> case ((Op =:= "l.fsqrt") andalso (N >= 2)) of
+                                                    false -> case (((Op =:= "l.fsqrt") orelse
+                                                            (Op =:= "l.ffloor") orelse
+                                                            (Op =:= "l.fceil") orelse
+                                                            (Op =:= "l.ftrunc")) andalso
+                                                        (N >= 2)) of
                                                         true -> Ta_2 = xav_t2_air_op_tok(al_nth(1, Rhs), Acc),
+                                                        Tag = case (Op =:= "l.fsqrt") of
+                                                            true -> "(fsqrt ";
+                                                            false -> case (Op =:= "l.ffloor") of
+                                                                true -> "(ffloor ";
+                                                                false -> case (Op =:= "l.fceil") of
+                                                                    true -> "(fceil ";
+                                                                    false -> "(ftrunc "
+                                                                end
+                                                            end
+                                                        end,
                                                         case is_list(Ta_2) of
-                                                            true -> ("(fsqrt " ++ Ta_2 ++ ")");
+                                                            true -> (Tag ++ Ta_2 ++ ")");
                                                             false -> nil
                                                         end;
                                                         false -> case (((Op =:= "l.cvt.f64.i64") orelse (Op =:= "l.i64.to.f64")) andalso (N >= 2)) of
@@ -3314,7 +3328,12 @@ end);
     true -> xav_t2_bin_tok(Bop, Ta, Tb);
     false -> ("inst:" ++ al_str(Idx))
 end);
-                                                                                        false -> case ((Op =:= 90) andalso
+                                                                                        false -> case (((Op =:= 90) orelse
+                                                                                                ((Op =:= 262) andalso
+                                                                                                    (xav_list_len(Ins) >= 4) andalso
+                                                                                                    al_truthy(fixnump(al_nth(3, Ins))) andalso
+                                                                                                    (al_nth(3, Ins) >= 9) andalso
+                                                                                                    (al_nth(3, Ins) =< 11))) andalso
                                                                                             (xav_list_len(Ins) >= 3) andalso
                                                                                             al_truthy(fixnump(al_nth(1, Ins))) andalso
                                                                                             al_truthy(fixnump(al_nth(2, Ins)))) of
@@ -3324,8 +3343,18 @@ end);
                                                                                                 true -> maps:get(Sk_3, Tmap, nil);
                                                                                                 false -> nil
                                                                                             end,
+                                                                                            Tag = case (Op =:= 90) of
+                                                                                                true -> "(fsqrt ";
+                                                                                                false -> case (al_nth(3, Ins) =:= 9) of
+                                                                                                    true -> "(ffloor ";
+                                                                                                    false -> case (al_nth(3, Ins) =:= 10) of
+                                                                                                        true -> "(fceil ";
+                                                                                                        false -> "(ftrunc "
+                                                                                                    end
+                                                                                                end
+                                                                                            end,
                                                                                             al_put(Tmap, Dk_3, case is_list(Ta_1) of
-    true -> ("(fsqrt " ++ Ta_1 ++ ")");
+    true -> (Tag ++ Ta_1 ++ ")");
     false -> ("inst:" ++ al_str(Idx))
 end);
                                                                                             false -> case (((Op =:= 92) orelse (Op =:= 116)) andalso
@@ -3341,12 +3370,12 @@ end ++ al_str(al_nth(2, Ins))),
                                                                                                     true -> maps:get(Sk_4, Tmap, nil);
                                                                                                     false -> nil
                                                                                                 end,
-                                                                                                Tag = case (Op =:= 92) of
+                                                                                                Tag_1 = case (Op =:= 92) of
                                                                                                     true -> "(i2f ";
                                                                                                     false -> "(f32tof64 "
                                                                                                 end,
                                                                                                 al_put(Tmap, Dk_4, case is_list(Ta_2) of
-    true -> (Tag ++ Ta_2 ++ ")");
+    true -> (Tag_1 ++ Ta_2 ++ ")");
     false -> ("inst:" ++ al_str(Idx))
 end);
                                                                                                 false -> case (((Op =:= 79) orelse (Op =:= 259)) andalso
@@ -3886,6 +3915,9 @@ end);
 end);
                                                                             false -> case (((Op =:= 'fneg-d') orelse
                                                                                     (Op =:= 'fsqrt-d') orelse
+                                                                                    (Op =:= 'frintm-d') orelse
+                                                                                    (Op =:= 'frintp-d') orelse
+                                                                                    (Op =:= 'frintz-d') orelse
                                                                                     (Op =:= 'fcvt-ds') orelse
                                                                                     (Op =:= 'scvtf-dx')) andalso
                                                                                 (xav_list_len(Ins) >= 3) andalso
@@ -3907,9 +3939,18 @@ end ++ al_str(al_nth(2, Ins))),
                                                                                     true -> "(fneg ";
                                                                                     false -> case (Op =:= 'fsqrt-d') of
                                                                                         true -> "(fsqrt ";
-                                                                                        false -> case (Op =:= 'scvtf-dx') of
-                                                                                            true -> "(i2f ";
-                                                                                            false -> "(f32tof64 "
+                                                                                        false -> case (Op =:= 'frintm-d') of
+                                                                                            true -> "(ffloor ";
+                                                                                            false -> case (Op =:= 'frintp-d') of
+                                                                                                true -> "(fceil ";
+                                                                                                false -> case (Op =:= 'frintz-d') of
+                                                                                                    true -> "(ftrunc ";
+                                                                                                    false -> case (Op =:= 'scvtf-dx') of
+                                                                                                        true -> "(i2f ";
+                                                                                                        false -> "(f32tof64 "
+                                                                                                    end
+                                                                                                end
+                                                                                            end
                                                                                         end
                                                                                     end
                                                                                 end,

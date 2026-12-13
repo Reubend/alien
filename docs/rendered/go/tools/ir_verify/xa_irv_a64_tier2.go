@@ -2623,10 +2623,25 @@ func xavT2AirTokBody(forms any, acc any, ccnt any, f64v any, hclean bool) any {
 						} else {
 							return nil
 						}
-					} else if (alEqual(op, "l.fsqrt") && (n >= 2)) {
+					} else if ((alEqual(op, "l.fsqrt") ||
+							alEqual(op, "l.ffloor") ||
+							alEqual(op, "l.fceil") ||
+							alEqual(op, "l.ftrunc")) &&
+						(n >= 2)) {
 						ta := xavT2AirOpTok(nth(1, rhs), acc)
+						tag := func() any {
+							if alEqual(op, "l.fsqrt") {
+								return "(fsqrt "
+							} else if alEqual(op, "l.ffloor") {
+								return "(ffloor "
+							} else if alEqual(op, "l.fceil") {
+								return "(fceil "
+							} else {
+								return "(ftrunc "
+							}
+						}()
 						if stringp(ta) {
-							return alCat("(fsqrt ", ta, ")")
+							return alCat(tag, ta, ")")
 						} else {
 							return nil
 						}
@@ -3089,14 +3104,30 @@ func xavT2StepTokX64(ins any, idx int64, rmap any, proSp any, lblToAir any, tmap
 				}
 			}()
 			return alPut(tmap, dk, func() any { if (stringp(ta) && stringp(tb)) { return xavT2BinTok(bop, ta, tb) }; return alCat("inst:", alStr(idx)) }())
-		} else if (alEqual(op, 90) &&
+		} else if ((alEqual(op, 90) ||
+				(alEqual(op, 262) &&
+					(xavListLen(ins) >= 4) &&
+					alTruthy(fixnump(nth(3, ins))) &&
+					(nth(3, ins) >= 9) &&
+					(nth(3, ins) <= 11))) &&
 			(xavListLen(ins) >= 3) &&
 			alTruthy(fixnump(nth(1, ins))) &&
 			alTruthy(fixnump(nth(2, ins)))) {
 			dk := alCat("f:", alStr(nth(1, ins)))
 			sk := alCat("f:", alStr(nth(2, ins)))
 			ta := func() any { if alHas(tmap, sk) { return alGet(tmap, sk) }; return nil }()
-			return alPut(tmap, dk, func() any { if stringp(ta) { return alCat("(fsqrt ", ta, ")") }; return alCat("inst:", alStr(idx)) }())
+			tag := func() any {
+				if alEqual(op, 90) {
+					return "(fsqrt "
+				} else if (nth(3, ins) == 9) {
+					return "(ffloor "
+				} else if (nth(3, ins) == 10) {
+					return "(fceil "
+				} else {
+					return "(ftrunc "
+				}
+			}()
+			return alPut(tmap, dk, func() any { if stringp(ta) { return alCat(tag, ta, ")") }; return alCat("inst:", alStr(idx)) }())
 		} else if ((alEqual(op, 92) || alEqual(op, 116)) &&
 			(xavListLen(ins) >= 3) &&
 			alTruthy(fixnump(nth(1, ins))) &&
@@ -3546,6 +3577,9 @@ func xavT2StepTokA64(ins any, idx int64, rmap any, proSp any, lblToAir any, tmap
 			return alPut(tmap, dk, func() any { if (stringp(ta) && stringp(tb)) { return xavT2BinTok(bop, ta, tb) }; return alCat("inst:", alStr(idx)) }())
 		} else if ((alEq(op, alSym("fneg-d")) ||
 				alEq(op, alSym("fsqrt-d")) ||
+				alEq(op, alSym("frintm-d")) ||
+				alEq(op, alSym("frintp-d")) ||
+				alEq(op, alSym("frintz-d")) ||
 				alEq(op, alSym("fcvt-ds")) ||
 				alEq(op, alSym("scvtf-dx"))) &&
 			(xavListLen(ins) >= 3) &&
@@ -3567,6 +3601,12 @@ func xavT2StepTokA64(ins any, idx int64, rmap any, proSp any, lblToAir any, tmap
 					return "(fneg "
 				} else if alEq(op, alSym("fsqrt-d")) {
 					return "(fsqrt "
+				} else if alEq(op, alSym("frintm-d")) {
+					return "(ffloor "
+				} else if alEq(op, alSym("frintp-d")) {
+					return "(fceil "
+				} else if alEq(op, alSym("frintz-d")) {
+					return "(ftrunc "
 				} else if alEq(op, alSym("scvtf-dx")) {
 					return "(i2f "
 				} else {

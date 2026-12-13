@@ -651,6 +651,7 @@ private fun xavGenFpxOps(acc: List<Any?>): List<Any?> {
     val __th_26 = xavGenCross(258L, listOf(r, r, listOf(0L, 1L)), __th_25)
     val __th_27 = xavGenCross(259L, rr, __th_26)
     val __th_28 = xavGenCross(260L, rr, __th_27)
+    val __th_29 = xavGenCross(262L, listOf(r, r, listOf(0L, 1L, 2L, 3L, 8L, 9L, 10L, 11L)), __th_28)
     return append(
         listOf(
             listOf(227L),
@@ -665,7 +666,7 @@ private fun xavGenFpxOps(acc: List<Any?>): List<Any?> {
             listOf(243L),
             listOf(244L)
         ),
-        __th_28
+        __th_29
     )
 }
 

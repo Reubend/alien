@@ -1490,6 +1490,9 @@ export function xavAirOpRows(): readonly unknown[] {
     ["l.fmul", 2n, 2n, null],
     ["l.fdiv", 2n, 2n, null],
     ["l.fsqrt", 1n, 1n, null],
+    ["l.ffloor", 1n, 1n, null],
+    ["l.fceil", 1n, 1n, null],
+    ["l.ftrunc", 1n, 1n, null],
     ["l.fma", 3n, 3n, null],
     ["l.fmsub", 3n, 3n, null],
     ["l.fmin", 2n, 2n, null],
@@ -1828,6 +1831,9 @@ export function xavAirBuiltinCloNames(): XaiStrList {
     "f64>",
     "f64p",
     "f64sqrt",
+    "f64-floor",
+    "f64-ceil",
+    "f64-trunc",
     "fd-close",
     "fd-fallocate",
     "fd-fallocate-keep-size",
@@ -3301,7 +3307,11 @@ export function xavAirLMiscTypingErr(dsts: XaiStrPairList, op: string, args: unk
     al_equal(op, "l.fma") ||
     al_equal(op, "l.fmsub"))) {
     return al_or(xavAirDst1Err(dsts, "float", op), () => xavAirOpndsInErr(args, d0, valTy, op, 0n));
-  } else if ((al_equal(op, "l.fmin") || al_equal(op, "l.fmax"))) {
+  } else if ((al_equal(op, "l.fmin") ||
+    al_equal(op, "l.fmax") ||
+    al_equal(op, "l.ffloor") ||
+    al_equal(op, "l.fceil") ||
+    al_equal(op, "l.ftrunc"))) {
     return al_or(xavAirDst1Err(dsts, "f64", op), () => xavAirOpndsInErr(args, "f64", valTy, op, 0n));
   } else if (al_equal(op, "l.cvt.i64.f64")) {
     return al_or(xavAirDst1Err(dsts, "i64", op), () => xavAirOpndsInErr(args, "f64", valTy, op, 0n));
@@ -3616,24 +3626,29 @@ export function xavAirVTypingErr(dsts: XaiStrPairList, op: string, args: unknown
   } else if ((al_equal(op, "v.pack") || al_equal(op, "v.packh"))) {
     const t0 = xavAirOpndTy(xavAirNthOpnd(rem, 0n), valTy);
     const t1 = xavAirOpndTy(xavAirNthOpnd(rem, 1n), valTy);
-    if ((!(stringp(mty) &&
-      (al_equal(mty, "vec:f64:2") || (al_equal(op, "v.pack") && al_equal(mty, "vec:f64:4")))))) {
-      return (op + " needs a leading (type (vec f64 2|4))");
-    } else if ((!(pairp(dsts) && (tail(dsts) === null) && al_equal(d0, mty)))) {
-      return (op + " needs one destination matching its (type T)");
-    } else if ((al_equal(op, "v.packh") || al_equal(mty, "vec:f64:4"))) {
-      if ((al_equal(t0, "vec:f64:2") && al_equal(t1, "vec:f64:2"))) {
-        return null;
-      } else {
-        return (op + " requires two (vec f64 2) operands");
-      }
+    const dOk = (
+      pairp(dsts) &&
+      (
+        al_bool((tail(dsts) === null)) &&
+        (
+          stringp(mty) &&
+          (
+            al_equal(d0, mty) &&
+            (al_equal(d0, "vec:f64:2") || (al_equal(op, "v.pack") && al_equal(d0, "vec:f64:4")))
+          )
+        )
+      )
+    );
+    const lOk = ((al_equal(op, "v.packh") || al_equal(d0, "vec:f64:4")) ? (al_equal(t0, "vec:f64:2") && al_equal(t1, "vec:f64:2")) : (
+      (al_equal(t0, "f64") && al_equal(t1, "f64")) ||
+      (al_equal(t0, "vec:f64:2") && al_equal(t1, "vec:f64:2"))
+    ));
+    if ((!al_truthy(dOk))) {
+      return (op + " must produce (vec f64 2|4) matching leading (type T)");
+    } else if ((!al_truthy(lOk))) {
+      return (op + " operand type mismatch");
     } else {
-      if (((al_equal(t0, "f64") && al_equal(t1, "f64")) ||
-        (al_equal(t0, "vec:f64:2") && al_equal(t1, "vec:f64:2")))) {
-        return null;
-      } else {
-        return "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands";
-      }
+      return null;
     }
   } else if (al_equal(op, "v.widen")) {
     return al_or(

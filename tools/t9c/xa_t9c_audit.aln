@@ -983,7 +983,7 @@
       ((member h '(fx+ fx* fx/ fxmod fx< fx> fx<= fx>= fx= fxand fxor fxxor fxshl fxshr)) '(i64 i64))
       ((eq h 'mod) '(num num))
       ((member h '(+ - * / < > <= >=)) (xat9-repeat 'num argc nil))
-      ((member h '(f64sqrt f64->int f64->str)) '(f64))
+      ((member h '(f64sqrt f64-floor f64-ceil f64-trunc f64->int f64->str)) '(f64))
       ((member h '(f64+ f64- f64* f64/ f64< f64> f64<= f64>= f64=)) '(f64 f64))
       ((or (eq h 'string-append) (eq h 'cat)) (xat9-repeat 'str argc nil))
       ((eq h 'hmac-sha256) '(str str))

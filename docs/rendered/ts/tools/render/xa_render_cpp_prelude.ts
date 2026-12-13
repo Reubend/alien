@@ -126,6 +126,9 @@ function al_soft_fma(a: number, b: number, c: number, p: number, minExp: number)
 function al_f64_fma(a: number, b: number, c: number): number {
   return al_soft_fma(a, b, c, 53, -1074);
 }
+function al_f64_floor(x: number): number { return Math.floor(x); }
+function al_f64_ceil(x: number): number { return Math.ceil(x); }
+function al_f64_trunc(x: number): number { return Math.trunc(x); }
 function al_f32_fma(a: number, b: number, c: number): number {
   return Math.fround(al_soft_fma(Math.fround(a), Math.fround(b), Math.fround(c), 24, -149));
 }
@@ -1339,6 +1342,9 @@ function xarCppFpxPrelude(used: ReadonlyMap<unknown, unknown>): string {
   return xarCgeMPrelude(
     used,
     "al_f64_fma"("inline double al_f64_fma(double a, double b, double c) { return std::fma(a, b, c); }\n"),
+    "al_f64_floor"("inline double al_f64_floor(double x) { return std::floor(x); }\n"),
+    "al_f64_ceil"("inline double al_f64_ceil(double x) { return std::ceil(x); }\n"),
+    "al_f64_trunc"("inline double al_f64_trunc(double x) { return std::trunc(x); }\n"),
     "al_f32_fma"(
       "inline double al_f32_fma(double a, double b, double c) {\n",
       "  return std::fma(static_cast<float>(a), static_cast<float>(b), static_cast<float>(c));\n}\n"
@@ -1666,7 +1672,10 @@ export function xarCppRenderIncludes(prelude: unknown, body: unknown): unknown {
           xarStrContainsP(prelude, "std::floor"),
           () => al_or(
             xarStrContainsP(prelude, "std::ceil"),
-            () => al_or(xarStrContainsP(prelude, "std::round"), () => xarStrContainsP(prelude, "std::fabs"))
+            () => al_or(
+              xarStrContainsP(prelude, "std::trunc"),
+              () => al_or(xarStrContainsP(prelude, "std::round"), () => xarStrContainsP(prelude, "std::fabs"))
+            )
           )
         )
       )

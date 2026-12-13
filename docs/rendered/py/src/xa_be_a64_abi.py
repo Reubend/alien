@@ -592,6 +592,9 @@ def xa_be_a64_rt_fixed_arity_1(rt_name):
             elif (al_equal(rt_name, "rt_arena_exit") or
                 al_equal(rt_name, "rt_b_f32_vecp") or
                 al_equal(rt_name, "rt_b_f64_sqrt") or
+                al_equal(rt_name, "rt_b_f64_floor") or
+                al_equal(rt_name, "rt_b_f64_ceil") or
+                al_equal(rt_name, "rt_b_f64_trunc") or
                 al_equal(rt_name, "rt_b_f64_vecp") or
                 al_equal(rt_name, "rt_b_i32_vecp") or
                 al_equal(rt_name, "rt_b_i64_vecp") or

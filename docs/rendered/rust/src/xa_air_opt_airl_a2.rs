@@ -1098,7 +1098,16 @@ pub fn xa_air_opt_l_sbpos_safe_op_p(op: Val) -> Val {
                                                                     (op == "l.fmin") ||
                                                                     (
                                                                         (op == "l.fmax") ||
-                                                                        ((op == "l.fcmp") || ((op == "l.fsqrt") || ((op == "l.fma") || (op == "l.fmsub"))))
+                                                                        (
+                                                                            (op == "l.fcmp") ||
+                                                                            (
+                                                                                (op == "l.fsqrt") ||
+                                                                                (
+                                                                                    (op == "l.ffloor") ||
+                                                                                    ((op == "l.fceil") || ((op == "l.ftrunc") || ((op == "l.fma") || (op == "l.fmsub"))))
+                                                                                )
+                                                                            )
+                                                                        )
                                                                     )
                                                                 )
                                                             )

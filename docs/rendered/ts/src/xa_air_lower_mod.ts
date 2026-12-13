@@ -3767,6 +3767,9 @@ export function xaAirLRccF64OpClass(hn: unknown, fnSigs: unknown): unknown {
     al_equal(hn, "f64="))) {
     return 2n;
   } else if ((al_equal(hn, "f64sqrt") ||
+    al_equal(hn, "f64-floor") ||
+    al_equal(hn, "f64-ceil") ||
+    al_equal(hn, "f64-trunc") ||
     al_equal(hn, "f64->str") ||
     al_equal(hn, "f64->int") ||
     al_equal(hn, "int") ||
@@ -3811,24 +3814,33 @@ export function xaAirLRccKnownF64P(e: unknown, fpar: unknown, fnSigs: unknown): 
                   (
                     al_equal(hn, "f64sqrt") ||
                     (
-                      al_equal(hn, "f64") ||
+                      al_equal(hn, "f64-floor") ||
                       (
-                        al_equal(hn, "f64-vec-ref") ||
+                        al_equal(hn, "f64-ceil") ||
                         (
-                          al_equal(hn, "f32-vec-ref") ||
+                          al_equal(hn, "f64-trunc") ||
                           (
-                            al_equal(hn, "f64-vec-dot") ||
+                            al_equal(hn, "f64") ||
                             (
-                              al_equal(hn, "ffi-read-f64") ||
+                              al_equal(hn, "f64-vec-ref") ||
                               (
-                                al_equal(hn, "ffi-read-f32") ||
+                                al_equal(hn, "f32-vec-ref") ||
                                 (
-                                  al_equal(hn, "ffi-f64-dot-ptr") ||
+                                  al_equal(hn, "f64-vec-dot") ||
                                   (
-                                    al_equal(hn, "f32-vec-dot") ||
+                                    al_equal(hn, "ffi-read-f64") ||
                                     (
-                                      al_equal(hn, "f32-vec-dot-at") ||
-                                      (al_equal(hn, "ext-bytes-f32-dot-at") || al_equal(hn, "ext-bytes-f32-l2-at"))
+                                      al_equal(hn, "ffi-read-f32") ||
+                                      (
+                                        al_equal(hn, "ffi-f64-dot-ptr") ||
+                                        (
+                                          al_equal(hn, "f32-vec-dot") ||
+                                          (
+                                            al_equal(hn, "f32-vec-dot-at") ||
+                                            (al_equal(hn, "ext-bytes-f32-dot-at") || al_equal(hn, "ext-bytes-f32-l2-at"))
+                                          )
+                                        )
+                                      )
                                     )
                                   )
                                 )

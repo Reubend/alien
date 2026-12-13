@@ -224,6 +224,9 @@ func xaAirOptGvnNonbarrierFastP(op any) any {
 				alEqual(op, "l.fmul") ||
 				alEqual(op, "l.fdiv") ||
 				alEqual(op, "l.fsqrt") ||
+				alEqual(op, "l.ffloor") ||
+				alEqual(op, "l.fceil") ||
+				alEqual(op, "l.ftrunc") ||
 				alEqual(op, "l.fma") ||
 				alEqual(op, "l.fmsub") ||
 				alEqual(op, "l.fcmp") ||
@@ -500,6 +503,9 @@ func xaAirOptGvnArithOpP(op any) any {
 			alEqual(op, "l.fsub") ||
 			alEqual(op, "l.fdiv") ||
 			alEqual(op, "l.fsqrt") ||
+			alEqual(op, "l.ffloor") ||
+			alEqual(op, "l.fceil") ||
+			alEqual(op, "l.ftrunc") ||
 			alEqual(op, "l.fma") ||
 			alEqual(op, "l.fmsub") ||
 			alEqual(op, "l.fmin") ||
@@ -5608,7 +5614,7 @@ func xaAirOptLFn(fn0 any) any {
 // strength reduction (xa-air-opt-kb-f64-fn) and the known-bits pass (xa-air-opt-kb-fn) run first, so strength
 // reduction folds the branches they decide.
 func xaAirOptLFnCore(fn0 any) any {
-	fn := xaWordLCseAddcFn(xaAirOptLDomPropFn(xaAirOptKdFn(xaAirOptKbFn(xaAirOptKbF64Fn(xaAirOptLKindGuardFold(xaDwsAirlUnboxLocals(fn0)))))))
+	fn := xaWordLCseAddcFn(xaAirOptLDomPropFn(xaAirOptKdFn(xaAirOptKbFn(xaAirOptKbF64Fn(xaAirOptLKindGuardFold(fn0))))))
 	blocks0 := xaAirFnBlocks(fn)
 	valtbl0 := xaAirFnValtbl(fn)
 	blkidx0 := xaAirFnBlkidx(fn)

@@ -3891,6 +3891,9 @@ private func xaAirR2mFwdInsts(_ insts: [Any], _ i: Int64, _ n: Int64, _ vt: Any?
             op == "l.fmul" ||
             op == "l.fdiv" ||
             op == "l.fsqrt" ||
+            op == "l.ffloor" ||
+            op == "l.fceil" ||
+            op == "l.ftrunc" ||
             op == "v.add" ||
             op == "v.sub" ||
             op == "v.mul" ||
@@ -3988,6 +3991,9 @@ private func xaAirR2mDseInsts(_ insts: [Any], _ i: Int64, _ liveSt: Any?, _ acc:
             op == "l.fmul" ||
             op == "l.fdiv" ||
             op == "l.fsqrt" ||
+            op == "l.ffloor" ||
+            op == "l.fceil" ||
+            op == "l.ftrunc" ||
             op == "v.add" ||
             op == "v.sub" ||
             op == "v.mul" ||

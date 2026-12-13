@@ -2479,6 +2479,25 @@ fun xaBeWasmEmitUnary(ins: Any?, op: Any?, fx: Any?, mc: Any?, acc: Any?): Any? 
                 ), r.second)
             }
         ),
+        ("l.ffloor"("l.fceil", "l.ftrunc"))(
+            run {
+                val r = xaBeWasmOp(src, 124L, null, fx, mc, acc)
+                val wop = run {
+                    when {
+                        op == "l.fceil" -> {
+                            155L
+                        }
+                        op == "l.ffloor" -> {
+                            156L
+                        }
+                        else -> {
+                            157L
+                        }
+                    }
+                }
+                Pair(xaBeWasmSet(dn, 124L, fx, Pair(wop, r.first)), r.second)
+            }
+        ),
         "l.cvt.i64.f64"(
             run {
                 val sinfo = xaBeWasmFnInfo("__wasm_f64_to_i64", mc)
@@ -2688,8 +2707,8 @@ fun xaBeWasmLowerInst(ins: Any?, bi: Any?, ii: Any?, fx: Any?, mc: Any?, acc: An
         "l.fmin"("l.fmax")(xaBeWasmFminmax(ins, fx, mc, acc)),
         ("l.zext"(
             "l.sext", "l.trunc", "l.bitcast", "l.not", "l.neg", "l.clz", "l.ctz",
-            "l.popcnt", "l.bswap", "l.fsqrt", "l.cvt.i64.f64", "l.cvt.f64.i64",
-            "l.cvt.f32.f64", "l.cvt.f64.f32"
+            "l.popcnt", "l.bswap", "l.fsqrt", "l.ffloor", "l.fceil", "l.ftrunc",
+            "l.cvt.i64.f64", "l.cvt.f64.i64", "l.cvt.f32.f64", "l.cvt.f64.f32"
         ))(xaBeWasmEmitUnary(ins, op, fx, mc, acc)),
         "l.rotr32"(xaBeWasmEmitRotr32(ins, fx, mc, acc)),
         "l.cycles"(xaBeWasmEmitNullaryCall(ins, "rt_wasm_clock_ns", xaObjWasmI64Const(1L, null), fx, mc, acc)),

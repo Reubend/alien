@@ -3032,7 +3032,8 @@ fun xcbSimdOpErr(op: Long, ins: List<Any?>): String? {
                     op == 239L ||
                     op == 253L ||
                     op == 254L ||
-                    op == 255L) -> {
+                    op == 255L ||
+                    op == 262L) -> {
                     (al == 4L && xavRegOkP(r2) != null && fixnump(r3) != null && r3 >= 0L && r3 <= 255L)
                 }
                 (op == 110L || op == 125L) -> {
@@ -3219,7 +3220,7 @@ fun xcbSimdFloatP(op: Long): Boolean {
             86L, 87L, 88L, 89L, 90L, 91L, 92L, 93L, 99L, 100L, 108L, 109L, 110L, 116L,
             117L, 118L, 119L, 123L, 124L, 125L, 161L, 162L, 167L, 169L, 170L, 175L,
             176L, 194L, 198L, 200L, 201L, 202L, 203L, 208L, 209L, 212L, 213L, 214L,
-            215L, 216L, 223L, 225L, 226L, 184L, 185L
+            215L, 216L, 223L, 225L, 226L, 184L, 185L, 262L
         )
     )
 }
@@ -3295,8 +3296,7 @@ fun xcbRtExtraArgP(name: String): Boolean {
 fun xcbRtCall(c: XaiCfgMap, st: Any?, name: String, idx: Long): Any? {
     val where = xcbWhere(c, idx)
     val c0 = xcbRtSelfCheck(c, st, name, idx)
-    val wrsP = name == "rt_x64_wr_slow"
-    val baseArgs = if (wrsP != null) listOf(xcbReg(st, 10L)) else xcbArgAvs(st)
+    val baseArgs = xcbArgAvs(st)
     val site = c["fn"] + "@" + idx.toString()
     val (c1, args) = run {
         if (xcbRtExtraArgP(name)) {
@@ -3318,20 +3318,10 @@ fun xcbRtCall(c: XaiCfgMap, st: Any?, name: String, idx: Long): Any? {
             val (gset0, gclr, xset, xclr) = xavCallClobberMasks(name, c["rt"], emptyMap())
             val kind = xctRtKind(name)
             val gset = if (kind == "unbox" || kind == "box") gset0 or 4038L else gset0
-            val st2 = xcbClobber(
-                xcbClobber(if (wrsP != null) st else xcbDropTcWords(st), gset, 0L, 0L),
-                xset,
-                16L,
-                0L
-            )
+            val st2 = xcbClobber(xcbClobber(xcbDropTcWords(st), gset, 0L, 0L), xset, 16L, 0L)
             val (c3, st3) = xcbRtUnkWrite(c2, st2, name, args, where)
             val (c4, st4, r4) = xcbRtConsume(c3, st3, name, args, r, site, where)
-            return Pair(c4, xcbDropSv(
-                xcbKillBelowSp(
-                    xcbSetFlags(xcbSet(st4, if (wrsP != null) 10L else 0L, r4), true, null),
-                    xcbSp(st4)
-                )
-            ))
+            return Pair(c4, xcbDropSv(xcbKillBelowSp(xcbSetFlags(xcbSet(st4, 0L, r4), true, null), xcbSp(st4))))
         }
     }
 }

@@ -704,6 +704,15 @@ private fun xaireBuiltinRtAlias(bname: String): String? {
         "f64sqrt" -> {
             return "rt_b_f64_sqrt"
         }
+        "f64-floor" -> {
+            return "rt_b_f64_floor"
+        }
+        "f64-ceil" -> {
+            return "rt_b_f64_ceil"
+        }
+        "f64-trunc" -> {
+            return "rt_b_f64_trunc"
+        }
         "f64-fma" -> {
             return "rt_b_f64_fma"
         }
@@ -3615,7 +3624,7 @@ private fun xaireExecLConv(inst: XaaeAnyList, st: XaaeState): Any? {
                         }
                     }
                 }
-                "l.fadd", "l.fsub", "l.fmul", "l.fdiv", "l.fsqrt", "l.fma", "l.fmsub", "l.fmin", "l.fmax", "l.cvt.i64.f64", "l.cvt.f64.i64", "l.cvt.f32.f64", "l.cvt.f64.f32", "l.f16.widen", "l.f16.narrow" -> {
+                "l.fadd", "l.fsub", "l.fmul", "l.fdiv", "l.fsqrt", "l.ffloor", "l.fceil", "l.ftrunc", "l.fma", "l.fmsub", "l.fmin", "l.fmax", "l.cvt.i64.f64", "l.cvt.f64.i64", "l.cvt.f32.f64", "l.cvt.f64.f32", "l.f16.widen", "l.f16.narrow" -> {
                     val d0ty = if (pairp(dsts)) nth(1L, dsts.first) else "f64"
                     val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
                     if (ok == null) {
@@ -4040,7 +4049,7 @@ private fun xaireExecInst(inst: XaaeAnyList, st: XaaeState): Any? {
         "l.add", "l.sub", "l.mul", "l.and", "l.or", "l.xor", "l.shl", "l.shr", "l.sar", "l.sdiv", "l.udiv", "l.srem", "l.urem", "l.mulh", "l.umulh", "l.rotr32", "l.add.ovf", "l.sub.ovf", "l.mul.ovf", "l.add.c", "l.sub.c", "l.not", "l.neg", "l.popcnt", "l.clz", "l.ctz", "l.bswap", "l.eq", "l.ne", "l.lt", "l.le", "l.gt", "l.ge", "l.ult", "l.ule", "l.ugt", "l.uge", "l.select", "l.zext", "l.sext", "l.trunc" -> {
             return xaireExecLInt(inst, st)
         }
-        "l.bitcast", "l.val.bits", "l.fix.word", "l.fadd", "l.fsub", "l.fmul", "l.fdiv", "l.fsqrt", "l.fma", "l.fmsub", "l.fmin", "l.fmax", "l.cvt.i64.f64", "l.cvt.f64.i64", "l.cvt.f32.f64", "l.cvt.f64.f32", "l.f16.widen", "l.f16.narrow" -> {
+        "l.bitcast", "l.val.bits", "l.fix.word", "l.fadd", "l.fsub", "l.fmul", "l.fdiv", "l.fsqrt", "l.ffloor", "l.fceil", "l.ftrunc", "l.fma", "l.fmsub", "l.fmin", "l.fmax", "l.cvt.i64.f64", "l.cvt.f64.i64", "l.cvt.f32.f64", "l.cvt.f64.f32", "l.f16.widen", "l.f16.narrow" -> {
             return xaireExecLConv(inst, st)
         }
         "l.fcmp", "l.cycles", "l.clo.self", "l.cpu.has", "l.ptr.to.i64", "l.i64.to.ptr", "l.ptr.add", "l.val.from.i64" -> {

@@ -1567,6 +1567,9 @@ func xaAirH2lInstKind(_ op: Any?, _ args: Any?, _ facts: Any?, _ kindMap: Any?, 
             rtn == "rt_b_f64_fma" ||
             rtn == "rt_b_f32_fma" ||
             rtn == "rt_b_f64_sqrt" ||
+            rtn == "rt_b_f64_floor" ||
+            rtn == "rt_b_f64_ceil" ||
+            rtn == "rt_b_f64_trunc" ||
             rtn == "rt_b_f64" ||
             rtn == "rt_b_f64_i64") {
             return "f64"

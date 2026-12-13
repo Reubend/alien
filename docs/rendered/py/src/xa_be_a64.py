@@ -1155,6 +1155,12 @@ def xa_be_a64_inst_word_g2(pc_vaddr, lbls, op, a1, a2, a3, a4):
         return xa_be_a64_dproc2_word(509614080, a1, a2, a3)
     elif al_equal(__xar_case_k, sym("fsqrt-d")):
         return xa_be_a64_dproc2_word(509722624, a1, a2, 0)
+    elif al_equal(__xar_case_k, sym("frintm-d")):
+        return xa_be_a64_dproc2_word(509952000, a1, a2, 0)
+    elif al_equal(__xar_case_k, sym("frintp-d")):
+        return xa_be_a64_dproc2_word(509919232, a1, a2, 0)
+    elif al_equal(__xar_case_k, sym("frintz-d")):
+        return xa_be_a64_dproc2_word(509984768, a1, a2, 0)
     elif al_equal(__xar_case_k, sym("fmadd-d")):
         return xa_be_a64_dproc3_word(524288000, a1, a2, a3, a4)
     elif al_equal(__xar_case_k, sym("fcmp-d")):

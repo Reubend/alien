@@ -1095,6 +1095,9 @@ xa_air_opt_l_sbpos_safe_op_p(Op) ->
                                             (Op =:= "l.fmax") orelse
                                             (Op =:= "l.fcmp") orelse
                                             (Op =:= "l.fsqrt") orelse
+                                            (Op =:= "l.ffloor") orelse
+                                            (Op =:= "l.fceil") orelse
+                                            (Op =:= "l.ftrunc") orelse
                                             (Op =:= "l.fma") orelse
                                             (Op =:= "l.fmsub"));
                                         false -> case (C2 =:= 103) of

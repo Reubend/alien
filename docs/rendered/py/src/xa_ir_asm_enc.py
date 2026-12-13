@@ -297,7 +297,7 @@ def xa_inst_size(ins, pos):
             return 6
         else:
             return 5
-    elif al_equal(__xar_case_k, 157):
+    elif al_equal(__xar_case_k, 157) or al_equal(__xar_case_k, 262):
         if ((nth(1, ins) >= 8) or (nth(2, ins) >= 8)):
             return 7
         else:
@@ -745,6 +745,8 @@ def xa_enc_inst_raw_high(ins, vaddr, lbls, acc):
         return xa_enc_pfx_0f38_xx_raw(102, 0, nth(1, ins), nth(2, ins), acc)
     elif al_equal(__xar_case_k, 157):
         return xa_enc_pfx_0f3a_xxi_raw(102, 15, nth(1, ins), nth(2, ins), nth(3, ins), acc)
+    elif al_equal(__xar_case_k, 262):
+        return xa_enc_pfx_0f3a_xxi_raw(102, 11, nth(1, ins), nth(2, ins), nth(3, ins), acc)
     elif al_equal(__xar_case_k, 239):
         return xa_enc_0f3a_xxi_raw(204, nth(1, ins), nth(2, ins), nth(3, ins), acc)
     elif al_equal(__xar_case_k, 243):

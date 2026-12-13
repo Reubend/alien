@@ -2142,6 +2142,9 @@ fun xaAirVTypingCmpOpP(opstr: Any?): Boolean {
         opstr == "l.fmul" ||
         opstr == "l.fdiv" ||
         opstr == "l.fsqrt" ||
+        opstr == "l.ffloor" ||
+        opstr == "l.fceil" ||
+        opstr == "l.ftrunc" ||
         opstr == "l.fma" ||
         opstr == "l.fmsub" ||
         opstr == "l.fmin" ||
@@ -2206,7 +2209,11 @@ fun xaAirVCheckInstTypingCmp(inst: Any?, valtbl: Any?, blocks: Any?, dataMap: An
             val e1 = if (ndsts == 1L && xaAirVFloatTypeP(d0ty) != null) errs else xaAirVPushErr(errs, fnName, blkName, src, opstr + " must produce 1 float dst")
             return xaAirVCheckAllArgsType(args, d0ty, valtbl, fnName, blkName, src, opstr, e1)
         }
-        (opstr == "l.fmin" || opstr == "l.fmax") -> {
+        (opstr == "l.fmin" ||
+            opstr == "l.fmax" ||
+            opstr == "l.ffloor" ||
+            opstr == "l.fceil" ||
+            opstr == "l.ftrunc") -> {
             val e1 = if (ndsts == 1L && (xaAirVTypeIsP(d0ty, "f64")) != null) errs else xaAirVPushErr(errs, fnName, blkName, src, opstr + " must produce 1 f64 dst")
             return xaAirVCheckAllArgsType(args, "f64", valtbl, fnName, blkName, src, opstr, e1)
         }

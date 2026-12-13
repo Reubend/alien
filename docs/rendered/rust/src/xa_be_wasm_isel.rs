@@ -2305,6 +2305,13 @@ pub fn xa_be_wasm_emit_unary(ins: Val, op: Val, fx: Val, mc: Val, acc: Val) -> V
                 )
             }
         ),
+        ("l.ffloor"("l.fceil", "l.ftrunc"))(
+            {
+                let r = xa_be_wasm_op(src, 124, None, fx, mc, acc);
+                let wop = (if (op == "l.fceil") { 155 } else { (if (op == "l.ffloor") { 156 } else { 157 }) });
+                cons(xa_be_wasm_set(dn, 124, fx, cons(wop, head(r))), tail(r))
+            }
+        ),
         "l.cvt.i64.f64"(
             {
                 let sinfo = xa_be_wasm_fn_info("__wasm_f64_to_i64", mc);
@@ -2531,6 +2538,9 @@ pub fn xa_be_wasm_lower_inst(ins: Val, bi: Val, ii: Val, fx: Val, mc: Val, acc: 
             "l.popcnt",
             "l.bswap",
             "l.fsqrt",
+            "l.ffloor",
+            "l.fceil",
+            "l.ftrunc",
             "l.cvt.i64.f64",
             "l.cvt.f64.i64",
             "l.cvt.f32.f64",

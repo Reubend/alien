@@ -5558,6 +5558,21 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
             }
           }();
           return xa_be_a64_store_fpr(d0_xloc, tx, fr, s1);
+        } else if (al_equal(opstr, "l.ffloor") || al_equal(opstr, "l.fceil") || al_equal(opstr, "l.ftrunc")) {
+          const auto aop = [&]() -> AlVal {
+            if (al_equal(opstr, "l.ffloor")) {
+              return al_sym("frintm-d");
+            } else if (al_equal(opstr, "l.fceil")) {
+              return al_sym("frintp-d");
+            } else {
+              return al_sym("frintz-d");
+            }
+          }();
+          const auto dx = xa_be_a64_op_fpr_id(d0_xloc);
+          const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return int64_t{30}; });
+          const auto s0 = xa_be_a64_load_op_fpr_typed(al_head(args), "f64", tx, loc_map, vmap, fr, data_map, st);
+          const auto s1 = xa_be_a64_emit(al_list(aop, tx, tx), s0);
+          return xa_be_a64_store_fpr(d0_xloc, tx, fr, s1);
         } else if (al_equal(opstr, "l.fma")) {
           return xa_be_a64_emit_fma(
             d0_xloc,

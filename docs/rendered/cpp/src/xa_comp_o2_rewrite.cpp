@@ -3564,7 +3564,12 @@ inline std::string al_string_downcase(std::string s) {
             fn,
             curset
           );
-        } else if ((al_equal(argc, int64_t{1}) && (al_equal(hn, "f64") || al_equal(hn, "f64sqrt"))) ||
+        } else if ((al_equal(argc, int64_t{1}) &&
+            (al_equal(hn, "f64") ||
+              al_equal(hn, "f64sqrt") ||
+              al_equal(hn, "f64-floor") ||
+              al_equal(hn, "f64-ceil") ||
+              al_equal(hn, "f64-trunc"))) ||
           (al_equal(argc, int64_t{2}) &&
             (al_equal(hn, "f64+") ||
               al_equal(hn, "f64-") ||
@@ -3933,7 +3938,11 @@ inline std::string al_string_downcase(std::string s) {
 /// `f64sqrt`/`f64`/`f64[+-*/]`/polymorphic arith/`__xa_raw_f64_ref`/`f64-vec-ref`/`at` on `f64-vec`. Returns
 /// `(_ . nstk)` to continue, or nil to fail.
 [[nodiscard]] AlVal xa_o2_f64abi_step_call_f64(auto hn, auto args, auto argc, auto rem, auto kenv, auto tenv, auto ftypes, auto stypes, auto funs, auto fn, auto curset) {
-  if (al_equal(argc, int64_t{1}) && al_equal(hn, "f64sqrt")) {
+  if (al_equal(argc, int64_t{1}) &&
+    (al_equal(hn, "f64sqrt") ||
+      al_equal(hn, "f64-floor") ||
+      al_equal(hn, "f64-ceil") ||
+      al_equal(hn, "f64-trunc"))) {
     return al_cons(al_sym("ok"), al_cons(al_list(al_head(args), al_sym("f64"), nullptr, kenv, tenv), rem));
   } else if (al_equal(argc, int64_t{1}) && al_equal(hn, "f64")) {
     if (al_truthy(xa_o2_f64abi_is_f64_expr_p(al_head(args), kenv, tenv, ftypes, stypes, funs, fn, curset))) {

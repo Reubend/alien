@@ -292,7 +292,7 @@ fun xaBeX64LvStep(ins: Any?, live: Any?, lblToBid: Any?, liveInM: Any?, callArit
         96L, 98L, 107L, 115L, 122L, 128L, 151L -> {
             return live or (1L shl cadr(ins))
         }
-        82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 94L, 99L, 100L, 101L, 102L, 105L, 108L, 109L, 110L, 112L, 113L, 116L, 117L, 118L, 119L, 123L, 124L, 125L, 129L, 130L, 131L, 133L, 152L, 153L, 154L, 155L, 156L, 157L, 158L, 159L, 160L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 172L, 173L, 174L, 175L, 176L, 179L, 180L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L -> {
+        82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 94L, 99L, 100L, 101L, 102L, 105L, 108L, 109L, 110L, 112L, 113L, 116L, 117L, 118L, 119L, 123L, 124L, 125L, 129L, 130L, 131L, 133L, 152L, 153L, 154L, 155L, 156L, 157L, 158L, 159L, 160L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 172L, 173L, 174L, 175L, 176L, 179L, 180L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 262L -> {
             return live
         }
         else -> {
@@ -314,7 +314,7 @@ fun xaBeX64LvBodyUd(revBody: Any?, u: Any?, k: Any?, callArityM: Any?): Any? {
             5L, 6L -> {
                 return Pair(u or (k shl 17L), revBody)
             }
-            0L, 51L, 191L, 75L, 186L, 150L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 94L, 99L, 100L, 101L, 102L, 105L, 108L, 109L, 110L, 112L, 113L, 116L, 117L, 118L, 119L, 123L, 124L, 125L, 129L, 130L, 131L, 133L, 152L, 153L, 154L, 155L, 156L, 157L, 158L, 159L, 160L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 172L, 173L, 174L, 175L, 176L, 179L, 180L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L -> {
+            0L, 51L, 191L, 75L, 186L, 150L, 82L, 83L, 85L, 86L, 87L, 88L, 89L, 90L, 94L, 99L, 100L, 101L, 102L, 105L, 108L, 109L, 110L, 112L, 113L, 116L, 117L, 118L, 119L, 123L, 124L, 125L, 129L, 130L, 131L, 133L, 152L, 153L, 154L, 155L, 156L, 157L, 158L, 159L, 160L, 161L, 162L, 164L, 165L, 166L, 167L, 168L, 169L, 170L, 172L, 173L, 174L, 175L, 176L, 179L, 180L, 181L, 184L, 185L, 192L, 193L, 194L, 195L, 198L, 199L, 200L, 201L, 202L, 203L, 204L, 205L, 206L, 208L, 209L, 212L, 213L, 214L, 215L, 216L, 217L, 218L, 219L, 220L, 221L, 222L, 223L, 224L, 225L, 226L, 262L -> {
                 return xaBeX64LvBodyUd(rem, u, k, callArityM)
             }
             9L -> {
@@ -3171,7 +3171,7 @@ fun xaBeX64CompactRawFrame(ir: Any?, airFn: Any?, fr: Any?, noguardP: Any?, hasF
 // of an XMM register (it disqualifies the whole function; unknown future opcodes count as vector ops).
 fun xaBeX64XsClass(op: Any?): Any? {
     when (op) {
-        79L, 80L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 93L, 94L, 95L, 96L, 105L, 114L, 115L, 116L, 117L, 118L, 119L, 152L, 161L, 162L, 168L, 180L, 184L, 185L, 196L, 197L -> {
+        79L, 80L, 86L, 87L, 88L, 89L, 90L, 91L, 92L, 93L, 94L, 95L, 96L, 105L, 114L, 115L, 116L, 117L, 118L, 119L, 152L, 161L, 162L, 168L, 180L, 184L, 185L, 196L, 197L, 262L -> {
             return 1L
         }
         5L, 6L, 7L, 8L, 9L, 21L, 46L, 47L, 48L, 49L, 50L, 53L, 59L, 60L -> {
@@ -3223,7 +3223,7 @@ fun xaBeX64XsUd(ins: Any?): Any? {
         96L, 115L -> {
             return 1L shl nth(3L, ins)
         }
-        90L, 94L, 116L, 152L -> {
+        90L, 94L, 116L, 152L, 262L -> {
             return (1L shl (16L + nth(1L, ins))) or (1L shl nth(2L, ins))
         }
         86L, 87L, 88L, 89L, 91L, 117L, 118L, 119L, 184L, 185L -> {
@@ -3266,7 +3266,7 @@ fun xaBeX64XsLiveBefore(ins: Any?, live: Any?): Any? {
 // The XMM register an allowed scalar op writes, fully or partially, or -1 when it writes none.
 fun xaBeX64XsDst(ins: Any?): Any? {
     when (ins.first) {
-        79L, 86L, 87L, 88L, 89L, 90L, 92L, 94L, 95L, 114L, 116L, 117L, 118L, 119L, 152L, 161L, 162L, 168L, 180L, 184L, 185L, 196L, 197L -> {
+        79L, 86L, 87L, 88L, 89L, 90L, 92L, 94L, 95L, 114L, 116L, 117L, 118L, 119L, 152L, 161L, 162L, 168L, 180L, 184L, 185L, 196L, 197L, 262L -> {
             return nth(1L, ins)
         }
         else -> {
@@ -3301,6 +3301,9 @@ fun xaBeX64XsRetarget(ins: Any?, b: Any?): Any? {
         79L, 92L, 90L, 94L, 116L, 152L, 180L -> {
             return listOf(ins.first, b, nth(2L, ins))
         }
+        262L -> {
+            return listOf(262L, b, nth(2L, ins), nth(3L, ins))
+        }
         95L, 114L -> {
             if (nth(2L, ins) == 5L && numberp(nth(3L, ins)) && nth(3L, ins) >= 16L) {
                 return null
@@ -3329,6 +3332,9 @@ fun xaBeX64XsPairRw(ins: Any?, o0: Any?, l0: Any?): Any? {
             nth(1L, o0) == nth(1L, ins) &&
             nth(2L, o0) == nth(1L, ins)) -> {
             return listOf(op0, nth(1L, ins), nth(2L, ins))
+        }
+        (op == 94L && op0 == 262L && nth(1L, o0) == nth(1L, ins) && nth(2L, o0) == nth(1L, ins)) -> {
+            return listOf(262L, nth(1L, ins), nth(2L, ins), nth(3L, o0))
         }
         ((op0 == 94L || op0 == 152L) &&
             nth(2L, o0) == nth(1L, ins) &&

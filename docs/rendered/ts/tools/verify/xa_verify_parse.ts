@@ -2360,6 +2360,9 @@ export function xanReservedOpP(sym_2: unknown): unknown {
                     case sym("bits->f64"):
                     case sym("f64-fma"):
                     case sym("f32-fma"):
+                    case sym("f64-floor"):
+                    case sym("f64-ceil"):
+                    case sym("f64-trunc"):
                     case sym("f16-bits->f32"):
                     case sym("f32->f16-bits"):
                     case sym("i64-popcnt"):

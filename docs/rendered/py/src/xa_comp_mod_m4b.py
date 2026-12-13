@@ -2600,7 +2600,16 @@ def xa_air_m4b_f64_rt_fresh_p(op, args):
                                         al_equal(rtn, "rt_b_f64_div") or
                                         (
                                             al_equal(rtn, "rt_b_f64_sqrt") or
-                                            (al_equal(rtn, "rt_b_f64_vec_ref") or al_equal(rtn, "rt_b_f32_vec_ref"))
+                                            (
+                                                al_equal(rtn, "rt_b_f64_floor") or
+                                                (
+                                                    al_equal(rtn, "rt_b_f64_ceil") or
+                                                    (
+                                                        al_equal(rtn, "rt_b_f64_trunc") or
+                                                        (al_equal(rtn, "rt_b_f64_vec_ref") or al_equal(rtn, "rt_b_f32_vec_ref"))
+                                                    )
+                                                )
+                                            )
                                         )
                                     )
                                 )
@@ -2656,14 +2665,23 @@ def xa_air_m4b_f64_rt_safe_use_p(op, args, allow_unbox_p):
                                             (
                                                 al_equal(rtn, "rt_b_f64_sqrt") or
                                                 (
-                                                    al_equal(rtn, "rt_b_f64_lt") or
+                                                    al_equal(rtn, "rt_b_f64_floor") or
                                                     (
-                                                        al_equal(rtn, "rt_b_f64_gt") or
+                                                        al_equal(rtn, "rt_b_f64_ceil") or
                                                         (
-                                                            al_equal(rtn, "rt_b_f64_eq") or
+                                                            al_equal(rtn, "rt_b_f64_trunc") or
                                                             (
-                                                                al_equal(rtn, "rt_b_f64_to_int") or
-                                                                (al_equal(rtn, "rt_b_f64_vec_set") or al_equal(rtn, "rt_b_f32_vec_set"))
+                                                                al_equal(rtn, "rt_b_f64_lt") or
+                                                                (
+                                                                    al_equal(rtn, "rt_b_f64_gt") or
+                                                                    (
+                                                                        al_equal(rtn, "rt_b_f64_eq") or
+                                                                        (
+                                                                            al_equal(rtn, "rt_b_f64_to_int") or
+                                                                            (al_equal(rtn, "rt_b_f64_vec_set") or al_equal(rtn, "rt_b_f32_vec_set"))
+                                                                        )
+                                                                    )
+                                                                )
                                                             )
                                                         )
                                                     )
@@ -3727,10 +3745,19 @@ def xa_air_m4b_o1_trapfree_insts_p(insts, i, n, vt):
                                 (
                                     al_equal(rtn, "rt_b_f64_sqrt") or
                                     (
-                                        al_equal(rtn, "rt_b_f64_lt") or
+                                        al_equal(rtn, "rt_b_f64_floor") or
                                         (
-                                            al_equal(rtn, "rt_b_f64_gt") or
-                                            (al_equal(rtn, "rt_b_f64_eq") or (al_equal(rtn, "rt_b_null") or al_equal(rtn, "rt_b_eq")))
+                                            al_equal(rtn, "rt_b_f64_ceil") or
+                                            (
+                                                al_equal(rtn, "rt_b_f64_trunc") or
+                                                (
+                                                    al_equal(rtn, "rt_b_f64_lt") or
+                                                    (
+                                                        al_equal(rtn, "rt_b_f64_gt") or
+                                                        (al_equal(rtn, "rt_b_f64_eq") or (al_equal(rtn, "rt_b_null") or al_equal(rtn, "rt_b_eq")))
+                                                    )
+                                                )
+                                            )
                                         )
                                     )
                                 )
@@ -4352,6 +4379,10 @@ def xa_air_m4b_l_op_mask_insts(insts: list[Any], i: int, n: int, m: int) -> int:
             al_equal(op, "l.fadd") or
             al_equal(op, "l.fmul") or
             al_equal(op, "l.fdiv") or
+            al_equal(op, "l.fsqrt") or
+            al_equal(op, "l.ffloor") or
+            al_equal(op, "l.fceil") or
+            al_equal(op, "l.ftrunc") or
             al_equal(op, "h.f64.box") or
             al_equal(op, "h.f64.unbox")) else 0)))))))
         return xa_air_m4b_l_op_mask_insts(insts, al_wrap((i + 1)), n, (m | bit))

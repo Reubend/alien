@@ -444,6 +444,9 @@ function xavA64ChkInstG1(ins: readonly unknown[], fnName: string, idx: bigint, o
     case sym("rev"):
     case sym("rev32"):
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmov-dd"):
     case sym("fmov-dx"):
     case sym("fmov-xd"):
@@ -1667,6 +1670,9 @@ function xavA64GprWriteMask(ins: readonly unknown[]): bigint {
     case sym("fmul-d"):
     case sym("fdiv-d"):
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmadd-d"):
     case sym("fmsub-d"):
     case sym("fcmp-d"):
@@ -1968,6 +1974,9 @@ function xavA64GprValReadMask(ins: readonly unknown[]): bigint {
     case sym("fmul-d"):
     case sym("fdiv-d"):
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmadd-d"):
     case sym("fmsub-d"):
     case sym("fcmp-d"):
@@ -3297,6 +3306,9 @@ export function xavA64FpDestMask(ins: readonly unknown[]): bigint {
       return 0n;
     }
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmov-dd"):
     case sym("fmov-dx"):
     case sym("scvtf-dx"):
@@ -3427,6 +3439,9 @@ function xavA64FpCsWmask(ins: readonly unknown[]): bigint {
 function xavA64FpSrcMask(ins: readonly unknown[]): bigint {
   switch (head(ins)) {
     case sym("fsqrt-d"):
+    case sym("frintm-d"):
+    case sym("frintp-d"):
+    case sym("frintz-d"):
     case sym("fmov-dd"):
     case sym("fsqrt-s"):
     case sym("fmov-ss"):

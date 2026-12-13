@@ -4764,6 +4764,9 @@ xa_air_opt_sroa_inl_rt_p(RtName, DataKinds) ->
                                                 (RtName =:= "rt_b_f64_gt") orelse
                                                 (RtName =:= "rt_b_f64_eq") orelse
                                                 (RtName =:= "rt_b_f64_sqrt") orelse
+                                                (RtName =:= "rt_b_f64_floor") orelse
+                                                (RtName =:= "rt_b_f64_ceil") orelse
+                                                (RtName =:= "rt_b_f64_trunc") orelse
                                                 (RtName =:= "rt_b_f64_to_int") orelse
                                                 (RtName =:= "rt_b_f64_to_bits") orelse
                                                 (RtName =:= "rt_b_bits_to_f64") orelse

@@ -4369,6 +4369,9 @@ func xaAirR2mFwdInsts(insts []any, i int64, n int64, vt any, ents any, subM any,
 			alEqual(op, "l.fmul") ||
 			alEqual(op, "l.fdiv") ||
 			alEqual(op, "l.fsqrt") ||
+			alEqual(op, "l.ffloor") ||
+			alEqual(op, "l.fceil") ||
+			alEqual(op, "l.ftrunc") ||
 			alEqual(op, "v.add") ||
 			alEqual(op, "v.sub") ||
 			alEqual(op, "v.mul") ||
@@ -4467,6 +4470,9 @@ func xaAirR2mDseInsts(insts []any, i int64, liveSt any, acc any, chg any) any {
 			alEqual(op, "l.fmul") ||
 			alEqual(op, "l.fdiv") ||
 			alEqual(op, "l.fsqrt") ||
+			alEqual(op, "l.ffloor") ||
+			alEqual(op, "l.fceil") ||
+			alEqual(op, "l.ftrunc") ||
 			alEqual(op, "v.add") ||
 			alEqual(op, "v.sub") ||
 			alEqual(op, "v.mul") ||

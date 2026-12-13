@@ -6,6 +6,9 @@ private func xarPyFpxPrelude(_ used: [AnyHashable: Any]) -> String {
     return ((((used.index(forKey: "al_f32_fma") != nil) || (used.index(forKey: "al_f16_narrow") != nil)) ? "def al_round_f32(x):\n" + "    import math, struct\n" + "    try:\n        return struct.unpack('>f', struct.pack('>f', x))[0]\n" + "    except OverflowError:\n        return math.copysign(math.inf, x)\n" : "")) + xarPjtrMPrelude(
         used,
         "al_f64_fma"("def al_f64_fma(a, b, c):\n" + "    from math import fma  # Python 3.13+; no unfused fallback.\n" + "    return fma(a, b, c)\n"),
+        "al_f64_floor"("def al_f64_floor(x):\n" + "    import math\n" + "    return x if (not math.isfinite(x) or x == 0.0) else float(math.floor(x))\n"),
+        "al_f64_ceil"("def al_f64_ceil(x):\n" + "    import math\n" + "    if not math.isfinite(x) or x == 0.0: return x\n" + "    r = float(math.ceil(x))\n" + "    return -0.0 if (r == 0.0 and x < 0.0) else r\n"),
+        "al_f64_trunc"("def al_f64_trunc(x):\n" + "    import math\n" + "    if not math.isfinite(x) or x == 0.0: return x\n" + "    r = float(math.trunc(x))\n" + "    return -0.0 if (r == 0.0 and x < 0.0) else r\n"),
         "al_f32_fma"("def al_f32_fma(a, b, c):\n" + "    import math, struct\n" + "    a, b, c = al_round_f32(a), al_round_f32(b), al_round_f32(c)\n" + "    p = a * b  # The binary32 product is exact in binary64.\n" + "    if abs(p) < abs(c): p, c = c, p\n" + "    s = p + c\n" + "    if not math.isfinite(s): return s\n" + "    err = c - (s - p)  # FastTwoSum residual.\n" + "    if err != 0 and struct.pack('>d', s)[-1] & 1 == 0:\n" + "        s = math.nextafter(s, math.copysign(math.inf, err))\n" + "    return al_round_f32(s)\n"),
         "al_f16_widen"("def al_f16_widen(h):\n" + "    import struct\n" + "    sign, exp, frac = (h & 0x8000) << 48, (h >> 10) & 31, h & 1023\n" + "    if exp == 0: return (-1.0 if sign else 1.0) * (frac * (2.0 ** -24))\n" + "    if exp == 31 and frac: frac |= 512  # Quiet, preserving sign and payload.\n" + "    bits = sign | ((2047 if exp == 31 else exp + 1008) << 52) | (frac << 42)\n" + "    return struct.unpack('>d', struct.pack('>Q', bits))[0]\n"),
         "al_f16_narrow"("def al_f16_narrow(x):\n" + "    import math, struct\n" + "    x = al_round_f32(x)\n" + "    if math.isnan(x): return 0x7e00\n" + "    try:\n        return int.from_bytes(struct.pack('>e', x), 'big')\n" + "    except OverflowError:\n        return 0xfc00 if x < 0.0 else 0x7c00\n")
@@ -17,6 +20,9 @@ private func xarRustFpxPrelude(_ used: [AnyHashable: Any]) -> String {
     return xarPjtrMPrelude(
         used,
         "al_f64_fma"("fn al_f64_fma(a: f64, b: f64, c: f64) -> f64 { f64::mul_add(a, b, c) }\n"),
+        "al_f64_floor"("fn al_f64_floor(x: f64) -> f64 { f64::floor(x) }\n"),
+        "al_f64_ceil"("fn al_f64_ceil(x: f64) -> f64 { f64::ceil(x) }\n"),
+        "al_f64_trunc"("fn al_f64_trunc(x: f64) -> f64 { f64::trunc(x) }\n"),
         "al_f32_fma"("fn al_f32_fma(a: f64, b: f64, c: f64) -> f64 {\n" + "    f32::mul_add(a as f32, b as f32, c as f32) as f64\n}\n"),
         "al_f16_widen"("fn al_f16_widen(h: i64) -> f64 {\n" + "    let sign = ((h as u64) & 0x8000) << 48;\n" + "    let exp = ((h as u64) >> 10) & 31;\n" + "    let mut frac = (h as u64) & 1023;\n" + "    if exp == 0 { return f64::from_bits(sign | ((frac as f64) / 16777216.0).to_bits()); }\n" + "    if exp == 31 && frac != 0 { frac |= 512; } // Quiet, preserving sign and payload.\n" + "    f64::from_bits(sign | ((if exp == 31 { 2047 } else { exp + 1008 }) << 52) | (frac << 42))\n}\n"),
         "al_f16_narrow"("fn al_f16_narrow(x: f64) -> i64 {\n" + "    let bits = (x as f32).to_bits();\n" + "    let (sign, exp, frac) = ((bits >> 16) & 0x8000, (bits >> 23) & 255, bits & 0x7fffff);\n" + "    if exp == 255 && frac != 0 { return 0x7e00; }\n" + "    if exp >= 143 { return (sign | 0x7c00) as i64; }\n" + "    if exp < 102 { return sign as i64; }\n" + "    let (base, shift, mant) = if exp >= 113 { ((exp - 112) << 10, 13, frac) }\n" + "        else { (0, 126 - exp, frac | 0x800000) };\n" + "    // Add half minus one, plus the retained bit for ties-to-even.\n" + "    let rounded = (mant + ((1 << (shift - 1)) - 1) + ((mant >> shift) & 1)) >> shift;\n" + "    (sign | (base + rounded)) as i64\n}\n")
@@ -36,6 +42,9 @@ private func xarJsFpxPrelude(_ used: [AnyHashable: Any], _ ts: Bool) -> String {
     return ((((used.index(forKey: "al_f64_fma") != nil) || (used.index(forKey: "al_f32_fma") != nil)) ? xarJsSoftFma(ts) : "")) + xarPjtrMPrelude(
         used,
         "al_f64_fma"("function al_f64_fma(a" + num + ", b" + num + ", c" + num + ")" + num + " {\n" + "  return al_soft_fma(a, b, c, 53, -1074);\n}\n"),
+        "al_f64_floor"("function al_f64_floor(x" + num + ")" + num + " { return Math.floor(x); }\n"),
+        "al_f64_ceil"("function al_f64_ceil(x" + num + ")" + num + " { return Math.ceil(x); }\n"),
+        "al_f64_trunc"("function al_f64_trunc(x" + num + ")" + num + " { return Math.trunc(x); }\n"),
         "al_f32_fma"("function al_f32_fma(a" + num + ", b" + num + ", c" + num + ")" + num + " {\n" + "  return Math.fround(al_soft_fma(Math.fround(a), Math.fround(b), Math.fround(c), 24, -149));\n}\n"),
         "al_f16_widen"("function al_f16_widen(h" + big + ")" + num + " {\n" + "  const sign = (h & 0x8000n) << 48n, exp = (h >> 10n) & 31n;\n" + "  let frac = h & 1023n;\n" + "  if (exp === 0n) return (sign !== 0n ? -1 : 1) * (Number(frac) / 16777216);\n" + "  if (exp === 31n && frac !== 0n) frac |= 512n; // Quiet, preserving sign and payload where exposed by the engine.\n" + "  const view = new DataView(new ArrayBuffer(8));\n" + "  view.setBigUint64(0, sign | ((exp === 31n ? 2047n : exp + 1008n) << 52n) | (frac << 42n));\n" + "  return view.getFloat64(0);\n}\n"),
         "al_f16_narrow"("function al_f16_narrow(x" + num + ")" + big + " {\n" + "  const view = new DataView(new ArrayBuffer(4));\n" + "  view.setFloat32(0, x);\n" + "  const bits = view.getUint32(0);\n" + "  const sign = (bits >>> 16) & 0x8000, exp = (bits >>> 23) & 255, frac = bits & 0x7fffff;\n" + "  if (exp === 255 && frac !== 0) return 0x7e00n;\n" + "  if (exp >= 143) return BigInt(sign | 0x7c00);\n" + "  if (exp < 102) return BigInt(sign);\n" + "  const shift = exp >= 113 ? 13 : 126 - exp;\n" + "  const mant = exp >= 113 ? frac : frac | 0x800000;\n" + "  const base = exp >= 113 ? (exp - 112) << 10 : 0;\n" + "  // Add half minus one, plus the retained bit for ties-to-even.\n" + "  const rounded = (mant + ((1 << (shift - 1)) - 1) + ((mant >>> shift) & 1)) >>> shift;\n" + "  return BigInt(sign | (base + rounded));\n}\n")
@@ -448,7 +457,7 @@ func xarRenderIfChain(_ tst: Any?, _ thn: Any?, _ els: Any?, _ mode: Any?, _ lvl
 /// Lower a statement-position `(cond ...)` into a flat `if`/`elif`/`else` chain, treating `(t ...)` as
 /// the final `else` branch.
 func xarRenderCondChain(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?, _ isFirst: Any?, _ acc: Any?) -> Any? {
-    if !pairp(clauses) {
+    if clauses == nil {
         if !(mode == "void") {
             let pad = xarLangIndent(lang, lvl)
             let retS = xarEmitRetStr(xarLitNil(lang), mode, lvl + 1, lang)
@@ -544,8 +553,6 @@ func xarPyLitKeysP(_ ks: Any?) -> Any? {
 func xarPyCaseMatchOkP(_ clauses: Any?) -> Any? {
     if clauses == nil {
         return true
-    } else if !pairp(clauses) {
-        return nil
     } else {
         let cl = clauses.0
         if !pairp(cl) {
@@ -592,7 +599,7 @@ func xarPyLitPatList(_ ks: Any?, _ acc: Any?) -> Any? {
 /// Emit Python 3.10+ `case` clauses for a literal-key `(case ...)`, adding a `case _: return None`
 /// default in value modes.
 func xarRenderPyCaseMatch(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ hasElse: Any?, _ acc: Any?) -> Any? {
-    if !pairp(clauses) {
+    if clauses == nil {
         let acc2 = ((!(hasElse != nil) && !(mode == "void")) ? (xarIndent(lvl) + "case _:\n" + xarEmitRetStr("None", mode, lvl + 1, "py"), acc) : acc)
         return bytesConcat(reverse(acc2))
     } else {
@@ -623,7 +630,7 @@ func xarRenderPyCaseMatch(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any
 /// Lower `(case ...)` into an `if`/`elif`/`else` chain when keys include symbols, empty key lists, or
 /// a non-final default clause.
 func xarRenderCaseIf(_ kvar: Any?, _ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?, _ first: Any?, _ acc: Any?) -> Any? {
-    if !pairp(clauses) {
+    if clauses == nil {
         if !(mode == "void") {
             let pad = xarLangIndent(lang, lvl)
             if lang == "py" {
@@ -710,7 +717,7 @@ func xarJsSwitchLabels(_ keys: Any?, _ pad: Any?, _ lang: Any?, _ acc: Any?) -> 
 /// Emit JS/TS `switch` cases, dropping unreachable clauses after `else`/`t` so JS `default:` semantics
 /// match Alien's ordered dispatch.
 func xarRenderJsSwitch(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ lang: Any?, _ hasDef: Any?, _ acc: Any?) -> Any? {
-    if !pairp(clauses) {
+    if clauses == nil {
         let acc2 = ((!(hasDef != nil) && mode == "ret") ? (xarLangIndent(lang, lvl) + "default: {\n" + xarLangIndent(lang, lvl + 1) + "return null;\n" + xarLangIndent(lang, lvl) + "}\n", acc) : acc)
         return bytesConcat(reverse(acc2))
     } else {
@@ -768,8 +775,6 @@ func xarPyCaseNoNumKeysP(_ ks: Any?) -> Any? {
 func xarPyCaseMatchSafeP(_ clauses: Any?) -> Any? {
     if clauses == nil {
         return true
-    } else if !pairp(clauses) {
-        return nil
     } else {
         let cl = clauses.0
         if !pairp(cl) {
@@ -840,7 +845,7 @@ func xarRustLitPatList(_ ks: Any?, _ acc: Any?) -> Any? {
 /// Emit Rust `match` arms for a literal-key `(case ...)`, appending an exhaustive `_ =>` arm when no
 /// default clause exists.
 func xarRenderRustCaseMatch(_ clauses: Any?, _ mode: Any?, _ lvl: Any?, _ env: Any?, _ stbl: Any?, _ hasElse: Any?, _ acc: Any?) -> Any? {
-    if !pairp(clauses) {
+    if clauses == nil {
         let acc2 = (!(hasElse != nil) ? (xarIndent(lvl) + "_ => " + ((mode == "ret" ? "None,\n" : "{},\n")), acc) : acc)
         return bytesConcat(reverse(acc2))
     } else {

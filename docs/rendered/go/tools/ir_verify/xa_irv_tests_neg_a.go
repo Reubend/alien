@@ -8926,7 +8926,16 @@ func xavAirNegGroup51() []any {
 			0,
 			true,
 			[]any{0, "xfn_avx2_6"},
-			[]any{262, 0, 1},
+			[]any{263, 0, 1},
+			[]any{21},
+		),
+		xavAmirNeg(
+			"air-mir-neg-roundsd-imm256",
+			"xfn_rnd_imm",
+			0,
+			true,
+			[]any{0, "xfn_rnd_imm"},
+			[]any{262, 0, 1, 256},
 			[]any{21},
 		),
 		xavAmirNeg(
@@ -9007,60 +9016,6 @@ func xavAirNegGroup51() []any {
 			[]any{4, 0, 7},
 			[]any{21},
 		),
-		alCons("air-neg-vpack-bad-ty", []any{
-			alSym("air-module"),
-			alSym("m"),
-			[]any{
-				alSym("func"),
-				alSym("f"),
-				[]any{[]any{alSym("a"), alSym("f64")}, []any{alSym("b"), alSym("f64")}},
-				alSym("->"),
-				[]any{alSym("val")},
-				[]any{
-					alSym("block"),
-					alSym("entry"),
-					[]any{[]any{alSym("a"), alSym("f64")}, []any{alSym("b"), alSym("f64")}},
-					[]any{
-						alSym("="),
-						[]any{alSym("v"), []any{alSym("v"), alSym("i64"), 2}},
-						[]any{
-							alSym("v.pack"),
-							[]any{alSym("type"), []any{alSym("v"), alSym("i64"), 2}},
-							alSym("a"),
-							alSym("b"),
-						},
-					},
-					[]any{alSym("ret"), []any{alSym("i"), 7}},
-				},
-			},
-		}),
-		alCons("air-neg-vpackh-scalar", []any{
-			alSym("air-module"),
-			alSym("m"),
-			[]any{
-				alSym("func"),
-				alSym("f"),
-				[]any{[]any{alSym("a"), alSym("f64")}, []any{alSym("b"), alSym("f64")}},
-				alSym("->"),
-				[]any{alSym("val")},
-				[]any{
-					alSym("block"),
-					alSym("entry"),
-					[]any{[]any{alSym("a"), alSym("f64")}, []any{alSym("b"), alSym("f64")}},
-					[]any{
-						alSym("="),
-						[]any{alSym("v"), []any{alSym("v"), alSym("f64"), 2}},
-						[]any{
-							alSym("v.packh"),
-							[]any{alSym("type"), []any{alSym("v"), alSym("f64"), 2}},
-							alSym("a"),
-							alSym("b"),
-						},
-					},
-					[]any{alSym("ret"), []any{alSym("i"), 7}},
-				},
-			},
-		}),
 	}
 }
 

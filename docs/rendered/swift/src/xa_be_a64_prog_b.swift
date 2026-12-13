@@ -3145,7 +3145,7 @@ func xaBeA64LeafMins(_ ins: Any?, _ defs: Any?) -> Any? {
         }
     case "fadd-d", "fsub-d", "fmul-d", "fdiv-d":
         return xaBeA64LeafFtransfer(ins, defs, 4, nil, [2, 3], nil, "fpr", nil, 0)
-    case "fsqrt-d", "fmov-dd":
+    case "fsqrt-d", "frintm-d", "frintp-d", "frintz-d", "fmov-dd":
         return xaBeA64LeafFtransfer(ins, defs, 3, nil, [2], nil, "fpr", nil, 0)
     case "fmadd-d", "fmsub-d":
         return xaBeA64LeafFtransfer(ins, defs, 5, nil, [2, 3, 4], nil, "fpr", nil, 0)

@@ -957,7 +957,7 @@
   (or (equal h "/") (equal h "mod") (equal h "fx/") (equal h "fxmod")
       (equal h "f64+") (equal h "f64-") (equal h "f64*") (equal h "f64/")
       (equal h "f64=") (equal h "f64<") (equal h "f64>") (equal h "f64<=") (equal h "f64>=")
-      (equal h "f64sqrt") (equal h "f64->int") (equal h "f64->str") (equal h "number-to-string")))
+      (equal h "f64sqrt") (equal h "f64-floor") (equal h "f64-ceil") (equal h "f64-trunc") (equal h "f64->int") (equal h "f64->str") (equal h "number-to-string")))
 
 ;; Infers the value type read from a container, not the container's outer shape.
 (def- xat9-element ((ty any) (head sym) (pos i64)) -> any
@@ -1527,7 +1527,7 @@
     ((or (eq h '=) (eq h '<) (eq h '>) (eq h '<=) (eq h '>=)
          (eq h 'fx=) (eq h 'fx<) (eq h 'fx>) (eq h 'fx<=) (eq h 'fx>=)
          (eq h 'f64=) (eq h 'f64<) (eq h 'f64>) (eq h 'f64<=) (eq h 'f64>=)) 'bool)
-    ((or (eq h 'f64) (eq h 'f64+) (eq h 'f64-) (eq h 'f64*) (eq h 'f64/) (eq h 'f64sqrt)
+    ((or (eq h 'f64) (eq h 'f64+) (eq h 'f64-) (eq h 'f64*) (eq h 'f64/) (eq h 'f64sqrt) (eq h 'f64-floor) (eq h 'f64-ceil) (eq h 'f64-trunc)
          (eq h 'f64-vec-sum) (eq h 'f32-vec-sum) (eq h 'f64-vec-ref) (eq h 'f64-vec-dot)
          (eq h 'f32-vec-ref) (eq h 'f32-vec-dot)) 'f64)
     ((or (eq h 'string-to-symbol) (eq h 'slice-to-symbol) (eq h 'sym)) 'sym)

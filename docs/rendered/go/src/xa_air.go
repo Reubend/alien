@@ -2056,7 +2056,10 @@ func xaAirOpInfoLFl(op any) any {
 		return []any{"l", "op", 2, 2, 0, 0}
 	} else if alEqual(op, "l.fdiv") {
 		return []any{"l", "op", 2, 2, 0, 0}
-	} else if alEqual(op, "l.fsqrt") {
+	} else if (alEqual(op, "l.fsqrt") ||
+		alEqual(op, "l.ffloor") ||
+		alEqual(op, "l.fceil") ||
+		alEqual(op, "l.ftrunc")) {
 		return []any{"l", "op", 1, 1, 0, 0}
 	} else if alEqual(op, "l.fma") {
 		return []any{"l", "op", 3, 3, 0, 0}

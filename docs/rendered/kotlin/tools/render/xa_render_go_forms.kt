@@ -176,7 +176,7 @@ fun xarGoRenderIfChain(tst: Any?, thn: Any?, els: Any?, mode: Any?, lvl: Any?, e
 
 // Render `(cond ...)` clauses as Go `if` / `else if` / `else` statements, preserving single-eval test-only clauses.
 fun xarGoRenderCondChain(clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: Any?, isFirst: Any?, multiRet: Any?, acc: Any?): Any? {
-    if (!pairp(clauses)) {
+    if (clauses == null) {
         when {
             !(mode == "void") -> {
                 val pad = xarGoIndent(lvl)
@@ -241,7 +241,7 @@ fun xarGoSwitchKeysList(ks: Any?, acc: Any?): Any? {
 
 // Emit Go `switch` `case`/`default` arms, dropping unreachable clauses after the first `t`/`else` default and filling missing returns.
 fun xarGoRenderSwitchClauses(clauses: Any?, mode: Any?, lvl: Any?, env: Any?, stbl: Any?, hasDef: Any?, multiRet: Any?, acc: Any?): Any? {
-    if (!pairp(clauses)) {
+    if (clauses == null) {
         val acc2 = if (!(hasDef != null) && !(mode == "void")) Pair(xarGoIndent(lvl) + "default:\n" + xarGoEmitNilFallback(mode, lvl + 1L, multiRet), acc) else acc
         return bytesConcat(reverse(acc2))
     } else {
@@ -2047,6 +2047,9 @@ private fun xarGoFpxPrelude(used: Map<Any?, Any?>): String {
     return xarCgeMPrelude(
         used,
         "alF64Fma"("func alF64Fma(a, b, c float64) float64 { return alMath.FMA(a, b, c) }\n"),
+        "alF64Floor"("func alF64Floor(x float64) float64 { return alMath.Floor(x) }\n"),
+        "alF64Ceil"("func alF64Ceil(x float64) float64 { return alMath.Ceil(x) }\n"),
+        "alF64Trunc"("func alF64Trunc(x float64) float64 { return alMath.Trunc(x) }\n"),
         "alF32Fma"(
             "func alF32Fma(a, b, c float64) float64 {\n",
             "\ta, b, c = float64(float32(a)), float64(float32(b)), float64(float32(c))\n",

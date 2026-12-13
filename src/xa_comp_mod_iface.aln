@@ -2289,7 +2289,7 @@
           (xa-lean-push-aluimm 77 (nth 1 ins) (nth 3 ins) a1)))
       ((108 109 110 113 123 124 125 129 130 131 161 162 212 213)
         (xa-lean-push-vex op (nth 1 ins) (nth 2 ins) (nth 3 ins) acc))
-      ((112 155 157) (xa-lean-push-veximm op (nth 1 ins) (nth 2 ins) (nth 3 ins) acc))
+      ((112 155 157 262) (xa-lean-push-veximm op (nth 1 ins) (nth 2 ins) (nth 3 ins) acc))
       ((164 214) (xa-lean-push-vex op (nth 1 ins) (nth 2 ins) (nth 2 ins) acc))
       (140 (xa-lean-push-regreg 140 (nth 2 ins) (nth 2 ins) acc))
       (141 (xa-lean-push-regreg 141 (nth 1 ins) (nth 1 ins) acc))

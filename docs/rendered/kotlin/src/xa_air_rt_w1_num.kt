@@ -2673,6 +2673,45 @@ private fun xaAirRtW1nFltPart1(): Any? {
         ),
         listOf(
             "routine",
+            "rt_b_f64_floor",
+            listOf(listOf("a", "val")),
+            "->",
+            listOf("val"),
+            listOf("attrs", "noguard"),
+            listOf(
+                "let",
+                listOf(listOf("fa", "f64", listOf("call", "rt_f64_unbox", "a"))),
+                listOf("tailcall", "rt_f64_box", listOf("ffloor", "fa"))
+            )
+        ),
+        listOf(
+            "routine",
+            "rt_b_f64_ceil",
+            listOf(listOf("a", "val")),
+            "->",
+            listOf("val"),
+            listOf("attrs", "noguard"),
+            listOf(
+                "let",
+                listOf(listOf("fa", "f64", listOf("call", "rt_f64_unbox", "a"))),
+                listOf("tailcall", "rt_f64_box", listOf("fceil", "fa"))
+            )
+        ),
+        listOf(
+            "routine",
+            "rt_b_f64_trunc",
+            listOf(listOf("a", "val")),
+            "->",
+            listOf("val"),
+            listOf("attrs", "noguard"),
+            listOf(
+                "let",
+                listOf(listOf("fa", "f64", listOf("call", "rt_f64_unbox", "a"))),
+                listOf("tailcall", "rt_f64_box", listOf("ftrunc", "fa"))
+            )
+        ),
+        listOf(
+            "routine",
             "rt_b_f64_to_int",
             listOf(listOf("x", "val")),
             "->",

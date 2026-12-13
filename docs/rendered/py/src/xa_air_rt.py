@@ -1396,6 +1396,12 @@ def xa_air_rt_apply_unop(hd, pair_op, st):
         return xa_air_rt_emit1("ng_", "i64", "l.neg", [op], st)
     elif al_equal(hd, "fsqrt"):
         return xa_air_rt_emit1("sq_", "f64", "l.fsqrt", [op], st)
+    elif al_equal(hd, "ffloor"):
+        return xa_air_rt_emit1("fl_", "f64", "l.ffloor", [op], st)
+    elif al_equal(hd, "fceil"):
+        return xa_air_rt_emit1("cl_", "f64", "l.fceil", [op], st)
+    elif al_equal(hd, "ftrunc"):
+        return xa_air_rt_emit1("tr_", "f64", "l.ftrunc", [op], st)
     elif al_equal(hd, "i64->f64"):
         return xa_air_rt_emit1("cf_", "f64", "l.cvt.f64.i64", [op], st)
     elif al_equal(hd, "f64->i64"):
@@ -2508,6 +2514,9 @@ def xa_air_rt_step_expr_alu(hd, form, kstk, st):
         al_equal(hd, "neg") or
         al_equal(hd, "not") or
         al_equal(hd, "fsqrt") or
+        al_equal(hd, "ffloor") or
+        al_equal(hd, "fceil") or
+        al_equal(hd, "ftrunc") or
         al_equal(hd, "i64->f64") or
         al_equal(hd, "f64->i64") or
         al_equal(hd, "f32->f64") or

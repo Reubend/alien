@@ -372,7 +372,7 @@ Memory:
 
 Atomics (§8): `l.load.acq`, `l.load.sc`, `l.store.rel`, `l.store.sc`, `l.cas`, `l.xchg`, `l.xadd` (each with an ordering: `rlx`, `acq`, `rel`, `acqrel`, `sc`), `l.fence`, `l.spin-hint`. `l.fence` also accepts `io-acq`, `io-rel`, and `io-seq` for the native hardware barriers documented in [Typed Alien-S](ALIEN-S.md#checked-mmio-and-hardware-fences).
 
-Floats: `l.fadd`, `l.fsub`, `l.fmul`, `l.fdiv`, `l.fsqrt`, `l.fma`, `l.fmsub`, `l.fmin`, `l.fmax`, `l.fcmp`, `l.cvt.i64.f64`, `l.cvt.f64.i64`, `l.cvt.f32.f64`, `l.cvt.f64.f32`, `l.f16.widen` (low 16 bits of `i64` to `f32`), `l.f16.narrow` (`f32` to `i64` in `0..65535`), `l.bitcast`.
+Floats: `l.fadd`, `l.fsub`, `l.fmul`, `l.fdiv`, `l.fsqrt`, `l.ffloor`, `l.fceil`, `l.ftrunc`, `l.fma`, `l.fmsub`, `l.fmin`, `l.fmax`, `l.fcmp`, `l.cvt.i64.f64`, `l.cvt.f64.i64`, `l.cvt.f32.f64`, `l.cvt.f64.f32`, `l.f16.widen` (low 16 bits of `i64` to `f32`), `l.f16.narrow` (`f32` to `i64` in `0..65535`), `l.bitcast`.
 
 Bits and CPU: `l.popcnt`, `l.clz`, `l.ctz`, `l.bswap`, `l.rotr32`, `l.cycles`, `l.cpu.has FEATURE`, `l.icache.flush`, `l.sys NAME args`, and privileged `l.isa` (`(attr isa KIND)` with optional `(attr sysreg NAME)`, all `i64` operands and destinations, validated fail-closed by [`xa-air-v-check-isa-inst`](../src/xa_air.aln)):
 - **x86-64 `l.isa` kinds:** port I/O (`x64-in8`, `x64-in16`, `x64-in32`, `x64-out8`, `x64-out16`, `x64-out32`), MSRs (`x64-rdmsr`, `x64-wrmsr`), `x64-cpuid`, `x64-rdtsc`, hardware entropy (`x64-rdrand`, `x64-rdseed`), and `x64-hlt`.

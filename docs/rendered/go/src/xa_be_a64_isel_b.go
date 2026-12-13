@@ -4322,6 +4322,21 @@ func xaBeA64LowerInstOpG4(ins any, st any, opstr any, args any, dsts any, dataMa
 				}
 			}()
 			return xaBeA64StoreFpr(d0Xloc, tx, fr, s1)
+		} else if (alEqual(opstr, "l.ffloor") || alEqual(opstr, "l.fceil") || alEqual(opstr, "l.ftrunc")) {
+			aop := func() any {
+				if alEqual(opstr, "l.ffloor") {
+					return alSym("frintm-d")
+				} else if alEqual(opstr, "l.fceil") {
+					return alSym("frintp-d")
+				} else {
+					return alSym("frintz-d")
+				}
+			}()
+			dx := xaBeA64OpFprId(d0Xloc)
+			tx := func() any { if (dx >= 0) { return dx }; return 30 }()
+			s0 := xaBeA64LoadOpFprTyped(alHead(args), "f64", tx, locMap, vmap, fr, dataMap, st)
+			s1 := xaBeA64Emit([]any{aop, tx, tx}, s0)
+			return xaBeA64StoreFpr(d0Xloc, tx, fr, s1)
 		} else if alEqual(opstr, "l.fma") {
 			return xaBeA64EmitFma(
 				d0Xloc,

@@ -1102,43 +1102,52 @@ xa_builtin_info_f64(Name) ->
                                                                     true -> [2, "rt_b_f64_div", "rt_clo_f64_div"];
                                                                     false -> case (Name =:= "f64sqrt") of
                                                                         true -> [1, "rt_b_f64_sqrt", "rt_clo_f64_sqrt"];
-                                                                        false -> case (Name =:= "f64-fma") of
-                                                                            true -> [3, "rt_b_f64_fma", "rt_clo_f64_fma"];
-                                                                            false -> case (Name =:= "f64<") of
-                                                                                true -> [2, "rt_b_f64_lt", "rt_clo_f64_lt"];
-                                                                                false -> case (Name =:= "f64>") of
-                                                                                    true -> [2, "rt_b_f64_gt", "rt_clo_f64_gt"];
-                                                                                    false -> case (Name =:= "f64=") of
-                                                                                        true -> [2, "rt_b_f64_eq", "rt_clo_f64_eq"];
-                                                                                        false -> case (Name =:= "f64-vec-axpy") of
-                                                                                            true -> [3, "rt_b_f64_vec_axpy", "rt_clo_f64_vec_axpy"];
-                                                                                            false -> case (Name =:= "f64-vec-set") of
-                                                                                                true -> [3, "rt_b_f64_vec_set", "rt_clo_f64_vec_set"];
-                                                                                                false -> case (Name =:= "f64-vecp") of
-                                                                                                    true -> [1, "rt_b_f64_vecp", "rt_clo_f64_vecp"];
-                                                                                                    false -> case (Name =:= "f64-vec-filter-sel") of
-                                                                                                        true -> [5, "rt_b_f64_vec_filter_sel", "rt_clo_f64_vec_filter_sel"];
-                                                                                                        false -> case (Name =:= "f64-vec-scatter-add") of
-                                                                                                            true -> [5, "rt_b_f64_vec_scatter_add", "rt_clo_f64_vec_scatter_add"];
-                                                                                                            false -> case (Name =:= "f64-vec-mul-add1") of
-                                                                                                                true -> [3, "rt_b_f64_vec_mul_add1", "rt_clo_f64_vec_mul_add1"];
-                                                                                                                false -> case (Name =:= "f64-vec-scatter-add2") of
-                                                                                                                    true -> [6, "rt_b_f64_vec_scatter_add2", "rt_clo_f64_vec_scatter_add2"];
-                                                                                                                    false -> case (Name =:= "f64-vec-dot-sel") of
-                                                                                                                        true -> [3, "rt_b_f64_vec_dot_sel", "rt_clo_f64_vec_dot_sel"];
-                                                                                                                        false -> case (Name =:= "f64-vec-mask-filter") of
-                                                                                                                            true -> [6, "rt_b_f64_vec_mask_filter", "rt_clo_f64_vec_mask_filter"];
-                                                                                                                            false -> case (Name =:= "f64-vec-mask-dot") of
-                                                                                                                                true -> [4, "rt_b_f64_vec_mask_dot", "rt_clo_f64_vec_mask_dot"];
-                                                                                                                                false -> case (Name =:= "f64-beam-reset") of
-                                                                                                                                    true -> [4, "rt_b_f64_beam_reset", "rt_clo_f64_beam_reset"];
-                                                                                                                                    false -> case (Name =:= "f64-beam-merge") of
-                                                                                                                                        true -> [7, "rt_b_f64_beam_merge", "rt_clo_f64_beam_merge"];
-                                                                                                                                        false -> case (Name =:= "f64-beam-pop") of
-                                                                                                                                            true -> [2, "rt_b_f64_beam_pop", "rt_clo_f64_beam_pop"];
-                                                                                                                                            false -> case (Name =:= "f64-beam-sort") of
-                                                                                                                                                true -> [3, "rt_b_f64_beam_sort", "rt_clo_f64_beam_sort"];
-                                                                                                                                                false -> xa_word_builtin_info(Name)
+                                                                        false -> case (Name =:= "f64-floor") of
+                                                                            true -> [1, "rt_b_f64_floor", "rt_clo_f64_floor"];
+                                                                            false -> case (Name =:= "f64-ceil") of
+                                                                                true -> [1, "rt_b_f64_ceil", "rt_clo_f64_ceil"];
+                                                                                false -> case (Name =:= "f64-trunc") of
+                                                                                    true -> [1, "rt_b_f64_trunc", "rt_clo_f64_trunc"];
+                                                                                    false -> case (Name =:= "f64-fma") of
+                                                                                        true -> [3, "rt_b_f64_fma", "rt_clo_f64_fma"];
+                                                                                        false -> case (Name =:= "f64<") of
+                                                                                            true -> [2, "rt_b_f64_lt", "rt_clo_f64_lt"];
+                                                                                            false -> case (Name =:= "f64>") of
+                                                                                                true -> [2, "rt_b_f64_gt", "rt_clo_f64_gt"];
+                                                                                                false -> case (Name =:= "f64=") of
+                                                                                                    true -> [2, "rt_b_f64_eq", "rt_clo_f64_eq"];
+                                                                                                    false -> case (Name =:= "f64-vec-axpy") of
+                                                                                                        true -> [3, "rt_b_f64_vec_axpy", "rt_clo_f64_vec_axpy"];
+                                                                                                        false -> case (Name =:= "f64-vec-set") of
+                                                                                                            true -> [3, "rt_b_f64_vec_set", "rt_clo_f64_vec_set"];
+                                                                                                            false -> case (Name =:= "f64-vecp") of
+                                                                                                                true -> [1, "rt_b_f64_vecp", "rt_clo_f64_vecp"];
+                                                                                                                false -> case (Name =:= "f64-vec-filter-sel") of
+                                                                                                                    true -> [5, "rt_b_f64_vec_filter_sel", "rt_clo_f64_vec_filter_sel"];
+                                                                                                                    false -> case (Name =:= "f64-vec-scatter-add") of
+                                                                                                                        true -> [5, "rt_b_f64_vec_scatter_add", "rt_clo_f64_vec_scatter_add"];
+                                                                                                                        false -> case (Name =:= "f64-vec-mul-add1") of
+                                                                                                                            true -> [3, "rt_b_f64_vec_mul_add1", "rt_clo_f64_vec_mul_add1"];
+                                                                                                                            false -> case (Name =:= "f64-vec-scatter-add2") of
+                                                                                                                                true -> [6, "rt_b_f64_vec_scatter_add2", "rt_clo_f64_vec_scatter_add2"];
+                                                                                                                                false -> case (Name =:= "f64-vec-dot-sel") of
+                                                                                                                                    true -> [3, "rt_b_f64_vec_dot_sel", "rt_clo_f64_vec_dot_sel"];
+                                                                                                                                    false -> case (Name =:= "f64-vec-mask-filter") of
+                                                                                                                                        true -> [6, "rt_b_f64_vec_mask_filter", "rt_clo_f64_vec_mask_filter"];
+                                                                                                                                        false -> case (Name =:= "f64-vec-mask-dot") of
+                                                                                                                                            true -> [4, "rt_b_f64_vec_mask_dot", "rt_clo_f64_vec_mask_dot"];
+                                                                                                                                            false -> case (Name =:= "f64-beam-reset") of
+                                                                                                                                                true -> [4, "rt_b_f64_beam_reset", "rt_clo_f64_beam_reset"];
+                                                                                                                                                false -> case (Name =:= "f64-beam-merge") of
+                                                                                                                                                    true -> [7, "rt_b_f64_beam_merge", "rt_clo_f64_beam_merge"];
+                                                                                                                                                    false -> case (Name =:= "f64-beam-pop") of
+                                                                                                                                                        true -> [2, "rt_b_f64_beam_pop", "rt_clo_f64_beam_pop"];
+                                                                                                                                                        false -> case (Name =:= "f64-beam-sort") of
+                                                                                                                                                            true -> [3, "rt_b_f64_beam_sort", "rt_clo_f64_beam_sort"];
+                                                                                                                                                            false -> xa_word_builtin_info(Name)
+                                                                                                                                                        end
+                                                                                                                                                    end
+                                                                                                                                                end
                                                                                                                                             end
                                                                                                                                         end
                                                                                                                                     end
@@ -4665,7 +4674,10 @@ xa_typ_builtin_ret(Hname, Argc) ->
                                         al_truthy(xa_strbuf_update_p(Hname, Argc))) of
                                         true -> "strbuf";
                                         false -> case (((Argc =:= 1) andalso
-                                                al_truthy(xa_str_in(Hname, ["f64", "f64sqrt", "f64-vec-sum", "f32-vec-sum"]))) orelse
+                                                al_truthy(xa_str_in(
+                                                    Hname,
+                                                    ["f64", "f64sqrt", "f64-floor", "f64-ceil", "f64-trunc", "f64-vec-sum", "f32-vec-sum"]
+                                                ))) orelse
                                             ((Argc =:= 2) andalso
                                                 al_truthy(xa_str_in(
                                                     Hname,

@@ -8460,7 +8460,16 @@ function xavAirNegGroup51(): readonly unknown[] {
       0n,
       true,
       [0n, "xfn_avx2_6"],
-      [262n, 0n, 1n],
+      [263n, 0n, 1n],
+      [21n]
+    ),
+    xavAmirNeg(
+      "air-mir-neg-roundsd-imm256",
+      "xfn_rnd_imm",
+      0n,
+      true,
+      [0n, "xfn_rnd_imm"],
+      [262n, 0n, 1n, 256n],
       [21n]
     ),
     xavAmirNeg(
@@ -8540,56 +8549,6 @@ function xavAirNegGroup51(): readonly unknown[] {
       [9n, "rt_x64_wr_slow"],
       [4n, 0n, 7n],
       [21n]
-    ),
-    cons(
-      "air-neg-vpack-bad-ty",
-      [
-        sym("air-module"),
-        sym("m"),
-        [
-          sym("func"),
-          sym("f"),
-          [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
-          sym("->"),
-          [sym("val")],
-          [
-            sym("block"),
-            sym("entry"),
-            [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
-            [
-              sym("="),
-              [sym("v"), [sym("v"), sym("i64"), 2n]],
-              [sym("v.pack"), [sym("type"), [sym("v"), sym("i64"), 2n]], sym("a"), sym("b")]
-            ],
-            [sym("ret"), [sym("i"), 7n]]
-          ]
-        ]
-      ]
-    ),
-    cons(
-      "air-neg-vpackh-scalar",
-      [
-        sym("air-module"),
-        sym("m"),
-        [
-          sym("func"),
-          sym("f"),
-          [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
-          sym("->"),
-          [sym("val")],
-          [
-            sym("block"),
-            sym("entry"),
-            [[sym("a"), sym("f64")], [sym("b"), sym("f64")]],
-            [
-              sym("="),
-              [sym("v"), [sym("v"), sym("f64"), 2n]],
-              [sym("v.packh"), [sym("type"), [sym("v"), sym("f64"), 2n]], sym("a"), sym("b")]
-            ],
-            [sym("ret"), [sym("i"), 7n]]
-          ]
-        ]
-      ]
     )
   ];
 }

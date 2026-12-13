@@ -141,6 +141,25 @@ private fun xaBeWasmPushUnary(ins: Any?, op: Any?, fx: Any?, mc: Any?, acc: Any?
                 )
             }
         ),
+        ("l.ffloor"("l.fceil", "l.ftrunc"))(
+            run {
+                val r = xaBeWasmOp(src, 124L, null, fx, mc, acc)
+                val wop = run {
+                    when {
+                        op == "l.fceil" -> {
+                            155L
+                        }
+                        op == "l.ffloor" -> {
+                            156L
+                        }
+                        else -> {
+                            157L
+                        }
+                    }
+                }
+                listOf(Pair(wop, r.first), r.second, 124L)
+            }
+        ),
         "l.cvt.f64.i64"(
             run {
                 val f32p = dt == "f32"

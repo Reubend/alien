@@ -495,6 +495,7 @@ fn xav_gen_fpx_ops(acc: Vec<Val>) -> Vec<Val> {
     let __th_26 = xav_gen_cross(258, vec![r, r, vec![0, 1]], __th_25);
     let __th_27 = xav_gen_cross(259, rr, __th_26);
     let __th_28 = xav_gen_cross(260, rr, __th_27);
+    let __th_29 = xav_gen_cross(262, vec![r, r, vec![0, 1, 2, 3, 8, 9, 10, 11]], __th_28);
     append(
         vec![
             vec![227],
@@ -509,7 +510,7 @@ fn xav_gen_fpx_ops(acc: Vec<Val>) -> Vec<Val> {
             vec![243],
             vec![244]
         ],
-        __th_28
+        __th_29
     )
 }
 

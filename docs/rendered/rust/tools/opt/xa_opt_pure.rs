@@ -150,6 +150,12 @@ pub fn xao_pure_op_p(sym_2: Val) -> Val {
         true
     } else if __xar_case_k == sym("f64=") {
         true
+    } else if __xar_case_k == sym("f64-floor") {
+        true
+    } else if __xar_case_k == sym("f64-ceil") {
+        true
+    } else if __xar_case_k == sym("f64-trunc") {
+        true
     } else if __xar_case_k == sym("f64-vec-make") {
         true
     } else if __xar_case_k == sym("f32-vec-make") {

@@ -1924,6 +1924,28 @@ inline std::string al_string_downcase(std::string s) {
     } else {
       return s5;
     }
+  } else if (al_equal(opstr, "l.ffloor") || al_equal(opstr, "l.fceil") || al_equal(opstr, "l.ftrunc")) {
+    const auto imm = [&]() -> AlVal {
+      if (al_equal(opstr, "l.ffloor")) {
+        return int64_t{9};
+      } else if (al_equal(opstr, "l.fceil")) {
+        return int64_t{10};
+      } else {
+        return int64_t{11};
+      }
+    }();
+    const auto dx = xa_be_x64_op_xmm_id(d0_xloc);
+    const auto tx = al_if((dx >= int64_t{0}), [&]() { return dx; }, [&]() { return xa_be_x64_pick_xmm_temp(fr, nullptr); });
+    const auto tmp0 = xa_be_x64_fr_tmp0(fr);
+    const auto s0 = al_if((dx < int64_t{0}), [&]() { return xa_be_x64_emit_xmm_tmp_save(fr, int64_t{5}, tmp0, tx, st); }, [&]() { return st; });
+    const auto s1 = xa_be_x64_load_op_xmm_typed(al_head(args), "f64", tx, loc_map, vmap, fr, data_map, s0);
+    const auto s2 = xa_be_x64_emit(al_list(int64_t{262}, tx, tx, imm), s1);
+    const auto s3 = xa_be_x64_store_xmm(d0_xloc, tx, fr, s2);
+    if (dx < int64_t{0}) {
+      return xa_be_x64_emit_xmm_tmp_rest(fr, tx, int64_t{5}, tmp0, s3);
+    } else {
+      return s3;
+    }
   } else if (al_equal(opstr, "l.fma") || al_equal(opstr, "l.fmsub")) {
     return xa_be_x64_lower_fma_op(ins, opstr, ctx, st);
   } else if (al_equal(opstr, "l.f16.widen") || al_equal(opstr, "l.f16.narrow")) {

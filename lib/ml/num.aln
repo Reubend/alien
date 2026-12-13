@@ -3,7 +3,25 @@
 ;;; 100% pure (--caps none). Uses 16-bit limb decomposition for 32x32->64 products
 ;;; and (lo32 . hi32) limb pairs for 64-bit arithmetic to avoid 61-bit fixnum overflow.
 
+;;; Pure hardware-backed IEEE-754 rounding bridge so `ml.num` can export `f64-floor`, `f64-ceil`, `f64-trunc`
+;;; without self-shadowing the compiler builtins.
+(module ml.num_hw
+  (export hw-f64-floor hw-f64-ceil hw-f64-trunc)
+
+  ;; Hardware IEEE-754 floor via compiler builtin (roundsd / frintm / f64.floor).
+  (def hw-f64-floor ((x f64)) -> f64
+    (f64-floor x))
+
+  ;; Hardware IEEE-754 ceil via compiler builtin (roundsd / frintp / f64.ceil).
+  (def hw-f64-ceil ((x f64)) -> f64
+    (f64-ceil x))
+
+  ;; Hardware IEEE-754 trunc via compiler builtin (roundsd / frintz / f64.trunc).
+  (def hw-f64-trunc ((x f64)) -> f64
+    (f64-trunc x)))
+
 (module ml.num
+  (import ml.num_hw :as hw)
   (export f64-inf f64-ninf f64-nan f64-neg-zero
           f64-nan-p f64-inf-p f64-finite-p f64-neg-zero-p
           f64-signbit
@@ -156,78 +174,17 @@
       ((f64= a a) b)
       (t a)))
 
-  ;; Cold fallback for f64-floor when |x| >= 2^51, infinite, or NaN (preserves exact NaN bits).
-  (def- f64-floor-hi ((x f64)) -> f64
-    (if (and (f64< x 4503599627370496.0) (f64> x -4503599627370496.0))
-      (let* ((m (if (f64< x 0.0) -4503599627370496.0 4503599627370496.0))
-             (r (f64- (f64+ x m) m)))
-        (if (f64> r x) (f64- r 1.0) r))
-      x))
-
-  ;; Cold fallback for f64-ceil when |x| >= 2^51, infinite, or NaN (preserves exact NaN bits).
-  (def- f64-ceil-hi ((x f64)) -> f64
-    (if (and (f64< x 4503599627370496.0) (f64> x -4503599627370496.0))
-      (let* ((m (if (f64< x 0.0) -4503599627370496.0 4503599627370496.0))
-             (r (f64- (f64+ x m) m)))
-        (if (f64< r x) (f64+ r 1.0) r))
-      x))
-
-  ;; Truncates x toward zero safely for all f64 values including |x| >= 2^52 and -0.0.
-  ;; Uses branchless +-2^52 rounding with exact -0.0 and NaN payload preservation.
+  ;; Truncates x toward zero via hardware f64-trunc while preserving exact NaN bit payloads.
   (def f64-trunc ((x f64)) -> f64
-    (let* ((z (f64+ 0.0 0.0))
-           (one (f64+ 1.0 0.0))
-           (m (f64+ 4503599627370496.0 0.0))
-           (big (f64+ 1.0e308 0.0))
-           (nx (f64- z x))
-           (px (f64+ x z))
-           (ax (if (f64> px nx) px nx)))
-      (if (f64< ax m)
-        (let* ((r (f64- (f64+ ax m) m))
-               (d (f64- r ax))
-               (s (if (f64> d z) d z))
-               (a (f64* (f64* s big) big))
-               (adj (if (f64< a one) a one))
-               (mag (f64- r adj))
-               (sm (f64* (f64 (if (f64< x z) -1 1)) mag)))
-          (f64- (f64* z x) (f64- z sm)))
-        x)))
+    (if (f64= x x) (hw/hw-f64-trunc x) x))
 
-  ;; Returns largest integral f64 <= x safely for all f64 values including |x| >= 2^52 and -0.0.
-  ;; Uses branchless pure-XMM 1.5*2^52 rounding for |x| < 2^51 (x*x < 2^102) with zero GPR crossings.
+  ;; Returns largest integral f64 <= x via hardware f64-floor while preserving exact NaN bit payloads.
   (def f64-floor ((x f64)) -> f64
-    (let ((z (f64+ 0.0 0.0))
-          (one (f64+ 1.0 0.0))
-          (m (f64+ 6755399441055744.0 0.0))
-          (big (f64+ 1.0e308 0.0))
-          (lim (f64+ 5070602400912917605986812821504.0 0.0)))
-      (if (f64< (f64* x x) lim)
-        (let* ((r (f64- (f64+ x m) m))
-               (d (f64- r x))
-               (s (if (f64> d z) d z))
-               (a (f64* (f64* s big) big))
-               (adj (if (f64< a one) a one))
-               (res (f64- r adj)))
-          (if (f64< res x) res x))
-        (f64-floor-hi x))))
+    (if (f64= x x) (hw/hw-f64-floor x) x))
 
-  ;; Returns smallest integral f64 >= x safely for all f64 values including |x| >= 2^52 and -0.0.
-  ;; Uses branchless pure-XMM 1.5*2^52 rounding for |x| < 2^51 (x*x < 2^102) with zero GPR crossings.
+  ;; Returns smallest integral f64 >= x via hardware f64-ceil while preserving exact NaN bit payloads.
   (def f64-ceil ((x f64)) -> f64
-    (let ((z (f64+ 0.0 0.0))
-          (one (f64+ 1.0 0.0))
-          (m (f64+ 6755399441055744.0 0.0))
-          (big (f64+ 1.0e308 0.0))
-          (lim (f64+ 5070602400912917605986812821504.0 0.0)))
-      (if (f64< (f64* x x) lim)
-        (let* ((r (f64- (f64+ x m) m))
-               (d (f64- x r))
-               (s (if (f64> d z) d z))
-               (a (f64* (f64* s big) big))
-               (adj (if (f64< a one) a one))
-               (res (f64+ r adj)))
-          (f64- (f64* z x) (f64- z res)))
-        (f64-ceil-hi x))))
+    (if (f64= x x) (hw/hw-f64-ceil x) x))
 
   ;; Rounds x to IEEE binary32 precision via a 1-element f32-vec.
   (def f32-round ((x f64)) -> f64

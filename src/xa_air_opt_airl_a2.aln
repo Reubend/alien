@@ -549,7 +549,7 @@
              (equal op "l.fmul") (equal op "l.fdiv") (equal op "l.feq")
              (equal op "l.flt") (equal op "l.fle") (equal op "l.fgt")
              (equal op "l.fge") (equal op "l.fne") (equal op "l.f64.to.i64")
-             (equal op "l.f64.bits") (equal op "l.fmin") (equal op "l.fmax") (equal op "l.fcmp") (equal op "l.fsqrt") (equal op "l.fma") (equal op "l.fmsub")))
+             (equal op "l.f64.bits") (equal op "l.fmin") (equal op "l.fmax") (equal op "l.fcmp") (equal op "l.fsqrt") (equal op "l.ffloor") (equal op "l.fceil") (equal op "l.ftrunc") (equal op "l.fma") (equal op "l.fmsub")))
         ((fx= c2 103) (or (equal op "l.gt") (equal op "l.ge")))
         ((fx= c2 105) (or (equal op "l.i64.to.ptr") (equal op "l.i64.to.f64")))
         ((fx= c2 108)

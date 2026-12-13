@@ -2979,7 +2979,7 @@
         (xa-air-r2v-def-pos insts (fx+ i 1) n def-m pos-m)))))
 
 (def xa-air-r2v-ro-pure-p (op)
-  (or (equal op "l.fadd") (equal op "l.fsub") (equal op "l.fmul") (equal op "l.fdiv") (equal op "l.fsqrt")
+  (or (equal op "l.fadd") (equal op "l.fsub") (equal op "l.fmul") (equal op "l.fdiv") (equal op "l.fsqrt") (equal op "l.ffloor") (equal op "l.fceil") (equal op "l.ftrunc")
       (equal op "l.add") (equal op "l.sub") (equal op "l.mul") (equal op "l.bitcast") (equal op "l.val.bits")
       (equal op "l.fix.word") (equal op "h.const") (equal op "v.add") (equal op "v.sub") (equal op "v.mul")
       (equal op "v.broadcast") (equal op "v.pack") (equal op "v.packh") (equal op "v.extract")))

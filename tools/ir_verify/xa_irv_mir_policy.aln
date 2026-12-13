@@ -666,6 +666,7 @@
            ((or (equal nm "rt_b_functionp") (equal nm "rt_b_futurep") (equal nm "rt_b_fixnump") (equal nm "rt_b_f64p")
                 (equal nm "rt_b_f64_vecp") (equal nm "rt_b_f32_vecp") (equal nm "rt_b_f64") (equal nm "rt_b_f64_i64")
                 (equal nm "rt_b_f64_to_int") (equal nm "rt_b_f64_to_str") (equal nm "rt_b_f64_sqrt")
+                (equal nm "rt_b_f64_floor") (equal nm "rt_b_f64_ceil") (equal nm "rt_b_f64_trunc")
                 (equal nm "rt_b_format_sexp") (equal nm "rt_b_format_program") (equal nm "rt_b_force")
                 (equal nm "rt_b_future") (equal nm "rt_b_f64_vec_from_list") (equal nm "rt_b_f64_vec_len")
                 (equal nm "rt_b_f64_vec_sum") (equal nm "rt_b_f64_vec_sum_u") (equal nm "rt_b_f32_vec_from_list")

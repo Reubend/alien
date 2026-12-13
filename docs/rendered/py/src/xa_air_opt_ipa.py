@@ -1191,8 +1191,17 @@ def xa_air_sroa_bx_rt_p(rtn):
                                 (
                                     al_equal(rtn, "rt_b_f64_sqrt") or
                                     (
-                                        al_equal(rtn, "rt_b_f64_to_bits") or
-                                        (al_equal(rtn, "rt_b_f64_to_int") or al_equal(rtn, "rt_b_f64_to_str"))
+                                        al_equal(rtn, "rt_b_f64_floor") or
+                                        (
+                                            al_equal(rtn, "rt_b_f64_ceil") or
+                                            (
+                                                al_equal(rtn, "rt_b_f64_trunc") or
+                                                (
+                                                    al_equal(rtn, "rt_b_f64_to_bits") or
+                                                    (al_equal(rtn, "rt_b_f64_to_int") or al_equal(rtn, "rt_b_f64_to_str"))
+                                                )
+                                            )
+                                        )
                                     )
                                 )
                             )
@@ -3671,7 +3680,8 @@ def xa_be_x64_ovf_slot_safe_p(op, ins):
         ((op >= 198) and (op <= 206)) or
         al_num_eq(op, 208) or
         al_num_eq(op, 209) or
-        ((op >= 212) and (op <= 226))):
+        ((op >= 212) and (op <= 226)) or
+        al_num_eq(op, 262)):
         return True
     elif (al_num_eq(op, 79) or
         al_num_eq(op, 81) or
@@ -3862,7 +3872,8 @@ def xa_be_x64_tc_ovf_bad_rbp_op_p(op, ins):
         al_num_eq(op, 209) or
         ((op >= 212) and (op <= 226)) or
         al_num_eq(op, 243) or
-        al_num_eq(op, 244)) else (al_bool((not al_num_eq(nth(1, ins), 5))) if (al_num_eq(op, 18) or
+        al_num_eq(op, 244) or
+        al_num_eq(op, 262)) else (al_bool((not al_num_eq(nth(1, ins), 5))) if (al_num_eq(op, 18) or
         al_num_eq(op, 19) or
         al_num_eq(op, 57) or
         al_num_eq(op, 58) or

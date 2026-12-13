@@ -1250,7 +1250,7 @@ func xcaStepAdr(_ c: XaiCfgMap, _ st: Any?, _ ins: Any?, _ idx: Int64) -> Any? {
 /// Floating-point scalar/vector mnemonics (variable latency on subnormals and division: a sink on secrets).
 func xcaFloatOpP(_ op: Any?) -> Bool {
     switch op {
-    case "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fsqrt-d", "fmadd-d", "fmsub-d", "fcmp-d", "scvtf-dx", "fcvtzs-xd", "fadd-s", "fsub-s", "fmul-s", "fdiv-s", "fsqrt-s", "fmadd-s", "fmsub-s", "fcmp-s", "fcvt-ds", "fcvt-sd", "fcvt-sh", "fcvt-hs", "v-fadd", "v-fsub", "v-fmul", "v-fdiv", "v-fsqrt", "v-fmla", "v-fmls", "v-fcmeq", "v-fcmgt", "v-fcvtl", "v-fcvtl2", "v-fcvtl-h", "v-fcvtl2-h", "v-fcvtn-h", "v-fcvtn2-h", "v-faddp-d":
+    case "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fsqrt-d", "frintm-d", "frintp-d", "frintz-d", "fmadd-d", "fmsub-d", "fcmp-d", "scvtf-dx", "fcvtzs-xd", "fadd-s", "fsub-s", "fmul-s", "fdiv-s", "fsqrt-s", "fmadd-s", "fmsub-s", "fcmp-s", "fcvt-ds", "fcvt-sd", "fcvt-sh", "fcvt-hs", "v-fadd", "v-fsub", "v-fmul", "v-fdiv", "v-fsqrt", "v-fmla", "v-fmls", "v-fcmeq", "v-fcmgt", "v-fcvtl", "v-fcvtl2", "v-fcvtl-h", "v-fcvtl2-h", "v-fcvtn-h", "v-fcvtn2-h", "v-faddp-d":
         return true
     default:
         return nil
@@ -1330,7 +1330,7 @@ func xcaSimdOpErr(_ op: Any?, _ ins: [Any]) -> String? {
         switch op {
         case "v-movi0":
             return (al == 2 && xcaRegOkP(a1))
-        case "fmov-dd", "fmov-ss", "fmov-dx", "fmov-sx", "fmov-xd", "fmov-xs", "scvtf-dx", "fcvtzs-xd", "fsqrt-d", "fsqrt-s", "fcvt-ds", "fcvt-sd", "fcvt-sh", "fcvt-hs", "fcmp-d", "fcmp-s", "cnt-8b", "addv-8b", "v-mov", "v-fcvtl", "v-fcvtl2", "v-fcvtl-h", "v-fcvtl2-h", "v-fcvtn-h", "v-fcvtn2-h", "v-sxtl", "v-addp-d", "v-faddp-d", "v-rev32", "v-sha1h", "v-sha1su1", "v-sha256su0":
+        case "fmov-dd", "fmov-ss", "fmov-dx", "fmov-sx", "fmov-xd", "fmov-xs", "scvtf-dx", "fcvtzs-xd", "fsqrt-d", "frintm-d", "frintp-d", "frintz-d", "fsqrt-s", "fcvt-ds", "fcvt-sd", "fcvt-sh", "fcvt-hs", "fcmp-d", "fcmp-s", "cnt-8b", "addv-8b", "v-mov", "v-fcvtl", "v-fcvtl2", "v-fcvtl-h", "v-fcvtl2-h", "v-fcvtn-h", "v-fcvtn2-h", "v-sxtl", "v-addp-d", "v-faddp-d", "v-rev32", "v-sha1h", "v-sha1su1", "v-sha256su0":
             return (al == 3 && xcaRegOkP(a1) && xcaRegOkP(a2))
         case "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fadd-s", "fsub-s", "fmul-s", "fdiv-s", "v-sha1c", "v-sha1p", "v-sha1m", "v-sha1su0", "v-sha256h", "v-sha256h2", "v-sha256su1", "v-sdot-s4":
             return (al == 4 && xcaRegOkP(a1) && xcaRegOkP(a2) && xcaRegOkP(a3))

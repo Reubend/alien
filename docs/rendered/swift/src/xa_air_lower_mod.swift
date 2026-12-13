@@ -3537,7 +3537,14 @@ func xaAirLRccF64OpClass(_ hn: Any?, _ fnSigs: Any?) -> Any? {
         hn == "f64>" ||
         hn == "f64=") {
         return 2
-    } else if (hn == "f64sqrt" || hn == "f64->str" || hn == "f64->int" || hn == "int" || hn == "f64->bits") {
+    } else if (hn == "f64sqrt" ||
+        hn == "f64-floor" ||
+        hn == "f64-ceil" ||
+        hn == "f64-trunc" ||
+        hn == "f64->str" ||
+        hn == "f64->int" ||
+        hn == "int" ||
+        hn == "f64->bits") {
         return 1
     } else {
         return 0
@@ -3568,6 +3575,9 @@ func xaAirLRccKnownF64P(_ e: Any?, _ fpar: Any?, _ fnSigs: Any?) -> Any? {
                 hn == "f64*" ||
                 hn == "f64/" ||
                 hn == "f64sqrt" ||
+                hn == "f64-floor" ||
+                hn == "f64-ceil" ||
+                hn == "f64-trunc" ||
                 hn == "f64" ||
                 hn == "f64-vec-ref" ||
                 hn == "f32-vec-ref" ||

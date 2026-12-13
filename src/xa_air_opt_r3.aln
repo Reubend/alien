@@ -1045,7 +1045,7 @@
 (def- xa-air-r3lp-hdr-safe-op-p (op as vt nn-m l1 m8)
   (cond
     ((or (xa-air-r3ds-pure-op-p op)
-         (equal op "l.fadd") (equal op "l.fsub") (equal op "l.fmul") (equal op "l.fdiv") (equal op "l.fsqrt")
+         (equal op "l.fadd") (equal op "l.fsub") (equal op "l.fmul") (equal op "l.fdiv") (equal op "l.fsqrt") (equal op "l.ffloor") (equal op "l.fceil") (equal op "l.ftrunc")
          (equal op "l.bitcast") (equal op "l.tag") (equal op "l.sdiv") (equal op "l.srem") (equal op "l.udiv")
          (equal op "l.urem") (equal op "l.umulh") (equal op "l.shr") (equal op "l.lshr") (equal op "l.fneg") (equal op "l.fabs")
          (equal op "l.i2f") (equal op "l.f2i") (equal op "l.feq") (equal op "l.flt") (equal op "l.fle")

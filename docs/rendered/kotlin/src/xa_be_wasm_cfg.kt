@@ -1652,8 +1652,9 @@ private fun xaBeWasmMchkPureP(ins: Any?): Any? {
             "l.ne", "l.lt", "l.le", "l.gt", "l.ge", "l.ult", "l.ule", "l.ugt", "l.uge",
             "l.select", "l.zext", "l.sext", "l.trunc", "l.bitcast", "l.not", "l.neg",
             "l.clz", "l.ctz", "l.popcnt", "l.bswap", "l.fadd", "l.fsub", "l.fmul",
-            "l.fdiv", "l.fcmp", "l.fmin", "l.fmax", "l.fsqrt", "l.cvt.i64.f64",
-            "l.cvt.f64.i64", "l.cvt.f32.f64", "l.cvt.f64.f32", "l.tc.load", "l.cpu.has"
+            "l.fdiv", "l.fcmp", "l.fmin", "l.fmax", "l.fsqrt", "l.ffloor", "l.fceil",
+            "l.ftrunc", "l.cvt.i64.f64", "l.cvt.f64.i64", "l.cvt.f32.f64",
+            "l.cvt.f64.f32", "l.tc.load", "l.cpu.has"
         ))(true),
         `else`(null)
     )

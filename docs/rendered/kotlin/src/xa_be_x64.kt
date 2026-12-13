@@ -667,6 +667,9 @@ fun xaBeX64RtFixedArityBLo(rtName: Any?, c5: Any?): Any? {
                     rtName == "rt_b_f64_to_int" ||
                     rtName == "rt_b_f64_to_str" ||
                     rtName == "rt_b_f64_sqrt" ||
+                    rtName == "rt_b_f64_floor" ||
+                    rtName == "rt_b_f64_ceil" ||
+                    rtName == "rt_b_f64_trunc" ||
                     rtName == "rt_b_format_sexp" ||
                     rtName == "rt_b_format_program" ||
                     rtName == "rt_b_force" ||
@@ -2086,6 +2089,9 @@ fun xaBeX64InstMayUseTmpP(ins: Any?): Any? {
         op == "l.fma" ||
         op == "l.fmsub" ||
         op == "l.fsqrt" ||
+        op == "l.ffloor" ||
+        op == "l.fceil" ||
+        op == "l.ftrunc" ||
         op == "l.fadd" ||
         op == "l.fsub" ||
         op == "l.fmul" ||

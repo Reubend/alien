@@ -767,7 +767,7 @@
 ;; Floating-point scalar/vector mnemonics (variable latency on subnormals and division: a sink on secrets).
 (def xca-float-op-p (op) -> bool
   (case op
-    ((fadd-d fsub-d fmul-d fdiv-d fsqrt-d fmadd-d fmsub-d fcmp-d scvtf-dx fcvtzs-xd
+    ((fadd-d fsub-d fmul-d fdiv-d fsqrt-d frintm-d frintp-d frintz-d fmadd-d fmsub-d fcmp-d scvtf-dx fcvtzs-xd
       fadd-s fsub-s fmul-s fdiv-s fsqrt-s fmadd-s fmsub-s fcmp-s fcvt-ds fcvt-sd fcvt-sh fcvt-hs
       v-fadd v-fsub v-fmul v-fdiv v-fsqrt v-fmla v-fmls v-fcmeq v-fcmgt v-fcvtl v-fcvtl2 v-fcvtl-h v-fcvtl2-h
       v-fcvtn-h v-fcvtn2-h v-faddp-d) t)
@@ -801,7 +801,7 @@
          (ok (case op
                (v-movi0 (and (fx= al 2) (xca-reg-ok-p a1)))
                ((fmov-dd fmov-ss fmov-dx fmov-sx fmov-xd fmov-xs scvtf-dx fcvtzs-xd
-                 fsqrt-d fsqrt-s fcvt-ds fcvt-sd fcvt-sh fcvt-hs fcmp-d fcmp-s
+                 fsqrt-d frintm-d frintp-d frintz-d fsqrt-s fcvt-ds fcvt-sd fcvt-sh fcvt-hs fcmp-d fcmp-s
                  cnt-8b addv-8b v-mov v-fcvtl v-fcvtl2 v-fcvtl-h v-fcvtl2-h v-fcvtn-h v-fcvtn2-h
                  v-sxtl v-addp-d v-faddp-d v-rev32 v-sha1h v-sha1su1 v-sha256su0)
                 (and (fx= al 3) (xca-reg-ok-p a1) (xca-reg-ok-p a2)))

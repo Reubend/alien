@@ -616,7 +616,7 @@ private func xaBeA64PeepPostCpStep(_ ins: Any?, _ copyM: Any?) -> Any? {
         }
     } else if ({
         switch op {
-        case "cmp-i", "cmn-i", "cmp-i12", "cmn-i12", "cmp-r", "cmp-sp", "cmp-r-asr63", "cmp-r-lsl", "cmp-r-lsr", "cmp-r-asr", "ccmp-i", "tst-bm", "tst-bm0", "tst-r", "tst-r-lsl", "tst-r-lsr", "tst-r-asr", "bcond", "bcond-far", "cbz", "cbz-far", "cbnz", "cbnz-far", "tbz", "tbz-far", "tbnz", "tbnz-far", "str-x", "stur-x", "str-w", "stur-w", "str-h", "stur-h", "str-b", "stur-b", "str-rx", "str-rw", "str-rh", "str-rb", "str-d", "stur-d", "str-s", "stur-s", "str-q", "stur-q", "str-rd", "str-rs", "str-rq", "ldr-d", "ldur-d", "ldr-s", "ldur-s", "ldr-q", "ldur-q", "ldr-rd", "ldr-rs", "ldr-rq", "stp-off", "stp-d-off", "ldp-d-off", "stp-q-off", "ldp-q-off", "fcmp-d", "fcmp-s", "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fsqrt-d", "fmadd-d", "fmsub-d", "fcsel-d", "fmov-dd", "fmov-di", "fmov-dx", "scvtf-dx", "fadd-s", "fsub-s", "fmul-s", "fdiv-s", "fsqrt-s", "fmadd-s", "fmsub-s", "fmov-ss", "fmov-sx", "fcvt-ds", "fcvt-sd", "fcvt-sh", "fcvt-hs", "v-mov", "v-movi0", "v-add", "v-sub", "v-mul", "v-mla", "v-smin", "v-smax", "v-cmeq", "v-cmgt", "v-fadd", "v-fsub", "v-fmul", "v-fdiv", "v-fsqrt", "v-fmla", "v-fmls", "v-fcmeq", "v-fcmgt", "v-orr", "v-and", "v-eor", "v-bsl", "v-ushr", "v-usra", "v-addv", "v-sminv", "v-smaxv", "v-dup-gpr", "v-dup-elt", "nop", "yield", "clrex", "dmb-ish", "dmb-osh", "dmb-ishld", "dmb-oshld", "dsb-ish", "dsb-ishst", "dsb-sy", "isb":
+        case "cmp-i", "cmn-i", "cmp-i12", "cmn-i12", "cmp-r", "cmp-sp", "cmp-r-asr63", "cmp-r-lsl", "cmp-r-lsr", "cmp-r-asr", "ccmp-i", "tst-bm", "tst-bm0", "tst-r", "tst-r-lsl", "tst-r-lsr", "tst-r-asr", "bcond", "bcond-far", "cbz", "cbz-far", "cbnz", "cbnz-far", "tbz", "tbz-far", "tbnz", "tbnz-far", "str-x", "stur-x", "str-w", "stur-w", "str-h", "stur-h", "str-b", "stur-b", "str-rx", "str-rw", "str-rh", "str-rb", "str-d", "stur-d", "str-s", "stur-s", "str-q", "stur-q", "str-rd", "str-rs", "str-rq", "ldr-d", "ldur-d", "ldr-s", "ldur-s", "ldr-q", "ldur-q", "ldr-rd", "ldr-rs", "ldr-rq", "stp-off", "stp-d-off", "ldp-d-off", "stp-q-off", "ldp-q-off", "fcmp-d", "fcmp-s", "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fsqrt-d", "frintm-d", "frintp-d", "frintz-d", "fmadd-d", "fmsub-d", "fcsel-d", "fmov-dd", "fmov-di", "fmov-dx", "scvtf-dx", "fadd-s", "fsub-s", "fmul-s", "fdiv-s", "fsqrt-s", "fmadd-s", "fmsub-s", "fmov-ss", "fmov-sx", "fcvt-ds", "fcvt-sd", "fcvt-sh", "fcvt-hs", "v-mov", "v-movi0", "v-add", "v-sub", "v-mul", "v-mla", "v-smin", "v-smax", "v-cmeq", "v-cmgt", "v-fadd", "v-fsub", "v-fmul", "v-fdiv", "v-fsqrt", "v-fmla", "v-fmls", "v-fcmeq", "v-fcmgt", "v-orr", "v-and", "v-eor", "v-bsl", "v-ushr", "v-usra", "v-addv", "v-sminv", "v-smaxv", "v-dup-gpr", "v-dup-elt", "nop", "yield", "clrex", "dmb-ish", "dmb-osh", "dmb-ishld", "dmb-oshld", "dsb-ish", "dsb-ishst", "dsb-sy", "isb":
             return true
         default:
             return nil
@@ -1197,7 +1197,7 @@ private func xaBeA64PeepLeafUnsafeP(_ ins: Any?) -> Any? {
                         }
                     }()) != nil &&
                     (r3 == 29 || r3 == 30)))
-        case "fmov-di", "v-movi0", "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fsqrt-d", "fmadd-d", "fmsub-d", "fcmp-d", "fcsel-d", "fmov-dd", "fadd-s", "fsub-s", "fmul-s", "fdiv-s", "fsqrt-s", "fmadd-s", "fmsub-s", "fcmp-s", "fmov-ss", "fcvt-ds", "fcvt-sd", "fcvt-sh", "fcvt-hs":
+        case "fmov-di", "v-movi0", "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fsqrt-d", "frintm-d", "frintp-d", "frintz-d", "fmadd-d", "fmsub-d", "fcmp-d", "fcsel-d", "fmov-dd", "fadd-s", "fsub-s", "fmul-s", "fdiv-s", "fsqrt-s", "fmadd-s", "fmsub-s", "fcmp-s", "fmov-ss", "fcvt-ds", "fcvt-sd", "fcvt-sh", "fcvt-hs":
             return nil
         case "ldr-d", "ldur-d", "str-d", "stur-d", "ldr-s", "ldur-s", "str-s", "stur-s", "ldr-q", "ldur-q", "str-q", "stur-q":
             return (nth(2, ins) == 29 || nth(2, ins) == 30)
@@ -4513,6 +4513,9 @@ func xaBeA64EvDstReg(_ ins: Any?) -> Any? {
             "fmul-d",
             "fdiv-d",
             "fsqrt-d",
+            "frintm-d",
+            "frintp-d",
+            "frintz-d",
             "fmadd-d",
             "fmsub-d",
             "fmov-dd",

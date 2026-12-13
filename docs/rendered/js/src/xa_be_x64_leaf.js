@@ -607,7 +607,7 @@ function xaBeX64LeafMinsOkPOpts(ins, lm, win64P) {
         ? xaBeX64LeafXmmOkP(nth(2n, ins), win64P)
         : null
     );
-  } else if (al_truthy(xaBeX64LeafInP(op, [83n, 86n, 87n, 88n, 89n, 90n, 91n, 94n, 152n, 168n, 184n, 185n, 195n]))) {
+  } else if (al_truthy(xaBeX64LeafInP(op, [83n, 86n, 87n, 88n, 89n, 90n, 91n, 94n, 152n, 168n, 184n, 185n, 195n, 262n]))) {
     return (
       al_truthy(xaBeX64LeafXmmOkP(nth(1n, ins), win64P))
         ? xaBeX64LeafXmmOkP(nth(2n, ins), win64P)
@@ -777,7 +777,8 @@ function xaBeX64LeafFlagsDeadP(xs, live, tails, seen) {
     141n,
     145n,
     148n,
-    163n
+    163n,
+    262n
   ]))) {
     return xaBeX64LeafFlagsDeadP(tail(xs), xaBeX64LeafMinus(live, xaBeX64LeafFlagsDef(head(xs)), null), tails, seen);
   } else {
@@ -821,7 +822,8 @@ function xaBeX64LeafReadsRegP(ins, r) {
     184n,
     185n,
     191n,
-    195n
+    195n,
+    262n
   ]))) {
     return null;
   } else if (al_truthy(xaBeX64LeafInP(op, [1n, 2n, 14n, 38n, 56n, 77n, 79n, 92n, 95n, 114n, 135n, 143n, 245n, 261n]))) {

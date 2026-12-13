@@ -1369,7 +1369,16 @@ pub fn xa_air_sroa_bx_rt_p(rtn: Val) -> Val {
                                 (rtn == "rt_b_f64_eq") ||
                                 (
                                     (rtn == "rt_b_f64_sqrt") ||
-                                    ((rtn == "rt_b_f64_to_bits") || ((rtn == "rt_b_f64_to_int") || (rtn == "rt_b_f64_to_str")))
+                                    (
+                                        (rtn == "rt_b_f64_floor") ||
+                                        (
+                                            (rtn == "rt_b_f64_ceil") ||
+                                            (
+                                                (rtn == "rt_b_f64_trunc") ||
+                                                ((rtn == "rt_b_f64_to_bits") || ((rtn == "rt_b_f64_to_int") || (rtn == "rt_b_f64_to_str")))
+                                            )
+                                        )
+                                    )
                                 )
                             )
                         )
@@ -4195,7 +4204,8 @@ fn xa_be_x64_ovf_slot_safe_p(op: Val, ins: Val) -> Val {
         ((op >= 198) && (op <= 206)) ||
         (op == 208) ||
         (op == 209) ||
-        ((op >= 212) && (op <= 226))) {
+        ((op >= 212) && (op <= 226)) ||
+        (op == 262)) {
         true
     } else if ((op == 79) || (op == 81) || (op == 92) || (op == 95) || (op == 97) || (op == 114)) {
         (!(nth(2, ins) == 5))
@@ -4378,7 +4388,8 @@ fn xa_be_x64_tc_ovf_bad_rbp_op_p(op: Val, ins: Val) -> Val {
         (op == 209) ||
         ((op >= 212) && (op <= 226)) ||
         (op == 243) ||
-        (op == 244)) { true } else { (if ((op == 18) ||
+        (op == 244) ||
+        (op == 262)) { true } else { (if ((op == 18) ||
         (op == 19) ||
         (op == 57) ||
         (op == 58) ||

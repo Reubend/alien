@@ -6038,6 +6038,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                         al_equal(rt_name, "rt_b_f64_gt") ||
                         al_equal(rt_name, "rt_b_f64_eq") ||
                         al_equal(rt_name, "rt_b_f64_sqrt") ||
+                        al_equal(rt_name, "rt_b_f64_floor") ||
+                        al_equal(rt_name, "rt_b_f64_ceil") ||
+                        al_equal(rt_name, "rt_b_f64_trunc") ||
                         al_equal(rt_name, "rt_b_f64_to_int") ||
                         al_equal(rt_name, "rt_b_f64_to_bits") ||
                         al_equal(rt_name, "rt_b_bits_to_f64") ||

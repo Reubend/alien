@@ -2292,10 +2292,12 @@ fn xav_t2_air_tok_body(forms: Val, acc: Val, ccnt: Val, f64v: Val, hclean: bool)
                     } else {
                         None
                     }
-                } } else { (if ((op == "l.fsqrt") && (n >= 2)) { {
+                } } else { (if (((op == "l.fsqrt") || (op == "l.ffloor") || (op == "l.fceil") || (op == "l.ftrunc")) &&
+                    (n >= 2)) { {
                     let ta = xav_t2_air_op_tok(nth(1, rhs), acc);
+                    let tag = (if (op == "l.fsqrt") { "(fsqrt " } else { (if (op == "l.ffloor") { "(ffloor " } else { (if (op == "l.fceil") { "(fceil " } else { "(ftrunc " }) }) });
                     if stringp(ta) {
-                        concat("(fsqrt ", ta, ")")
+                        concat(tag, ta, ")")
                     } else {
                         None
                     }
@@ -2715,14 +2717,20 @@ fn xav_t2_step_tok_x64(ins: Val, idx: i64, rmap: Val, pro_sp: Val, lbl_to_air: V
             } else {
                 concat("inst:", idx.to_string())
             })
-        } else if ((op == 90) &&
+        } else if (((op == 90) ||
+                ((op == 262) &&
+                    (xav_list_len(ins) >= 4) &&
+                    al_truthy(&(fixnump(nth(3, ins)))) &&
+                    (nth(3, ins) >= 9) &&
+                    (nth(3, ins) <= 11))) &&
             (xav_list_len(ins) >= 3) &&
             al_truthy(&(fixnump(nth(1, ins)))) &&
             al_truthy(&(fixnump(nth(2, ins))))) {
             let dk = concat("f:", (nth(1, ins)).to_string());
             let sk = concat("f:", (nth(2, ins)).to_string());
             let ta = (if tmap.contains_key(sk) { tmap.get(sk) } else { None });
-            map_put(tmap, dk, (if stringp(ta) { concat("(fsqrt ", ta, ")") } else { concat("inst:", idx.to_string()) }))
+            let tag = (if (op == 90) { "(fsqrt " } else { (if (nth(3, ins) == 9) { "(ffloor " } else { (if (nth(3, ins) == 10) { "(fceil " } else { "(ftrunc " }) }) });
+            map_put(tmap, dk, (if stringp(ta) { concat(tag, ta, ")") } else { concat("inst:", idx.to_string()) }))
         } else if (((op == 92) || (op == 116)) &&
             (xav_list_len(ins) >= 3) &&
             al_truthy(&(fixnump(nth(1, ins)))) &&
@@ -3165,6 +3173,9 @@ fn xav_t2_step_tok_a64(ins: Val, idx: i64, rmap: Val, pro_sp: Val, lbl_to_air: V
             })
         } else if ((al_eq(op, sym("fneg-d")) ||
                 al_eq(op, sym("fsqrt-d")) ||
+                al_eq(op, sym("frintm-d")) ||
+                al_eq(op, sym("frintp-d")) ||
+                al_eq(op, sym("frintz-d")) ||
                 al_eq(op, sym("fcvt-ds")) ||
                 al_eq(op, sym("scvtf-dx"))) &&
             (xav_list_len(ins) >= 3) &&
@@ -3173,7 +3184,7 @@ fn xav_t2_step_tok_a64(ins: Val, idx: i64, rmap: Val, pro_sp: Val, lbl_to_air: V
             let dk = concat("f:", (nth(1, ins)).to_string());
             let sk = concat((if al_eq(op, sym("scvtf-dx")) { "g:" } else { "f:" }), (nth(2, ins)).to_string());
             let ta = (if (al_eq(op, sym("scvtf-dx")) && (nth(2, ins) == 31)) { "imm:0" } else { (if tmap.contains_key(sk) { tmap.get(sk) } else { None }) });
-            let tag = (if al_eq(op, sym("fneg-d")) { "(fneg " } else { (if al_eq(op, sym("fsqrt-d")) { "(fsqrt " } else { (if al_eq(op, sym("scvtf-dx")) { "(i2f " } else { "(f32tof64 " }) }) });
+            let tag = (if al_eq(op, sym("fneg-d")) { "(fneg " } else { (if al_eq(op, sym("fsqrt-d")) { "(fsqrt " } else { (if al_eq(op, sym("frintm-d")) { "(ffloor " } else { (if al_eq(op, sym("frintp-d")) { "(fceil " } else { (if al_eq(op, sym("frintz-d")) { "(ftrunc " } else { (if al_eq(op, sym("scvtf-dx")) { "(i2f " } else { "(f32tof64 " }) }) }) }) }) });
             map_put(tmap, dk, (if stringp(ta) { concat(tag, ta, ")") } else { concat("inst:", idx.to_string()) }))
         } else if ((al_eq(op, sym("sub-i")) || al_eq(op, sym("add-i")) || al_eq(op, sym("add-i12"))) &&
             (xav_list_len(ins) >= 4) &&

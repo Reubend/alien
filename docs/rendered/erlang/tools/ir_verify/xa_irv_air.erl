@@ -1483,6 +1483,9 @@ xav_air_op_rows() ->
         ["l.fmul", 2, 2, nil],
         ["l.fdiv", 2, 2, nil],
         ["l.fsqrt", 1, 1, nil],
+        ["l.ffloor", 1, 1, nil],
+        ["l.fceil", 1, 1, nil],
+        ["l.ftrunc", 1, 1, nil],
         ["l.fma", 3, 3, nil],
         ["l.fmsub", 3, 3, nil],
         ["l.fmin", 2, 2, nil],
@@ -1820,6 +1823,9 @@ xav_air_builtin_clo_names() ->
         "f64>",
         "f64p",
         "f64sqrt",
+        "f64-floor",
+        "f64-ceil",
+        "f64-trunc",
         "fd-close",
         "fd-fallocate",
         "fd-fallocate-keep-size",
@@ -3178,7 +3184,11 @@ xav_air_l_misc_typing_err(Dsts, Op, Args, ValTy) ->
                     _ ->
                         xav_air_opnds_in_err(Args, D0, ValTy, Op, 0)
                 end;
-                false -> case ((Op =:= "l.fmin") orelse (Op =:= "l.fmax")) of
+                false -> case ((Op =:= "l.fmin") orelse
+                    (Op =:= "l.fmax") orelse
+                    (Op =:= "l.ffloor") orelse
+                    (Op =:= "l.fceil") orelse
+                    (Op =:= "l.ftrunc")) of
                     true -> case xav_air_dst1_err(Dsts, "f64", Op) of
                         AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
                         _ ->
@@ -3665,22 +3675,21 @@ xav_air_v_typing_err(Dsts, Op, Args, ValTy) ->
             false -> case ((Op =:= "v.pack") orelse (Op =:= "v.packh")) of
                 true -> T0 = xav_air_opnd_ty(xav_air_nth_opnd(Rem, 0), ValTy),
                 T1 = xav_air_opnd_ty(xav_air_nth_opnd(Rem, 1), ValTy),
-                case (not (is_list(Mty) andalso
-                    ((Mty =:= "vec:f64:2") orelse ((Op =:= "v.pack") andalso (Mty =:= "vec:f64:4"))))) of
-                    true -> (Op ++ " needs a leading (type (vec f64 2|4))");
-                    false -> case (not ((is_list(Dsts) andalso Dsts =/= []) andalso al_null(al_cdr(Dsts)) andalso (D0 =:= Mty))) of
-                        true -> (Op ++ " needs one destination matching its (type T)");
-                        false -> case ((Op =:= "v.packh") orelse (Mty =:= "vec:f64:4")) of
-                            true -> case ((T0 =:= "vec:f64:2") andalso (T1 =:= "vec:f64:2")) of
-                                true -> nil;
-                                false -> (Op ++ " requires two (vec f64 2) operands")
-                            end;
-                            false -> case (((T0 =:= "f64") andalso (T1 =:= "f64")) orelse
-                                ((T0 =:= "vec:f64:2") andalso (T1 =:= "vec:f64:2"))) of
-                                true -> nil;
-                                false -> "v.pack (vec f64 2) requires two f64 or two (vec f64 2) operands"
-                            end
-                        end
+                DOk = ((is_list(Dsts) andalso Dsts =/= []) andalso
+                    al_null(al_cdr(Dsts)) andalso
+                    is_list(Mty) andalso
+                    (D0 =:= Mty) andalso
+                    ((D0 =:= "vec:f64:2") orelse ((Op =:= "v.pack") andalso (D0 =:= "vec:f64:4")))),
+                LOk = case ((Op =:= "v.packh") orelse (D0 =:= "vec:f64:4")) of
+                    true -> ((T0 =:= "vec:f64:2") andalso (T1 =:= "vec:f64:2"));
+                    false -> (((T0 =:= "f64") andalso (T1 =:= "f64")) orelse
+                        ((T0 =:= "vec:f64:2") andalso (T1 =:= "vec:f64:2")))
+                end,
+                case (not al_truthy(DOk)) of
+                    true -> (Op ++ " must produce (vec f64 2|4) matching leading (type T)");
+                    false -> case (not al_truthy(LOk)) of
+                        true -> (Op ++ " operand type mismatch");
+                        false -> nil
                     end
                 end;
                 false -> case (Op =:= "v.widen") of

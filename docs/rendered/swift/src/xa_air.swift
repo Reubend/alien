@@ -1695,7 +1695,7 @@ func xaAirOpInfoLFl(_ op: Any?) -> Any? {
         return ["l", "op", 2, 2, 0, 0]
     } else if op == "l.fdiv" {
         return ["l", "op", 2, 2, 0, 0]
-    } else if op == "l.fsqrt" {
+    } else if (op == "l.fsqrt" || op == "l.ffloor" || op == "l.fceil" || op == "l.ftrunc") {
         return ["l", "op", 1, 1, 0, 0]
     } else if op == "l.fma" {
         return ["l", "op", 3, 3, 0, 0]

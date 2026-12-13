@@ -336,6 +336,9 @@ fun xaAirOptHRtProvenFact(rtn: Any?): Any? {
             rtn == "rt_b_f64_mul" ||
             rtn == "rt_b_f64_div" ||
             rtn == "rt_b_f64_sqrt" ||
+            rtn == "rt_b_f64_floor" ||
+            rtn == "rt_b_f64_ceil" ||
+            rtn == "rt_b_f64_trunc" ||
             rtn == "rt_f64_box" ||
             rtn == "rt_b_f64_vec_ref" ||
             xaWordRtKind(rtn) == "f64" ||
@@ -4463,7 +4466,7 @@ fun xaAirOptHInlineFn(fn: Any?, candMap: Any?, fnFixM: Any?): Any? {
                 }
             }
             val blks2 = if (retSubst.size == 0L) blks1 else xaAirOptApplySubstBlks(blks1, 0L, blks1.size, retSubst, null)
-            return xaAirOptRebuildFn(if (retSubst.size == 0L) fn else xaDwsHSubstLocals(fn, retSubst), blks2)
+            return xaAirOptRebuildFn(fn, blks2)
         }
     }
 }

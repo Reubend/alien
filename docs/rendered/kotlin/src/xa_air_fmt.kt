@@ -4406,6 +4406,9 @@ private fun xaAirR2mFwdInsts(insts: List<Any?>, i: Long, n: Long, vt: Any?, ents
                 op == "l.fmul" ||
                 op == "l.fdiv" ||
                 op == "l.fsqrt" ||
+                op == "l.ffloor" ||
+                op == "l.fceil" ||
+                op == "l.ftrunc" ||
                 op == "v.add" ||
                 op == "v.sub" ||
                 op == "v.mul" ||
@@ -4512,6 +4515,9 @@ private fun xaAirR2mDseInsts(insts: List<Any?>, i: Long, liveSt: Any?, acc: Any?
                 op == "l.fmul" ||
                 op == "l.fdiv" ||
                 op == "l.fsqrt" ||
+                op == "l.ffloor" ||
+                op == "l.fceil" ||
+                op == "l.ftrunc" ||
                 op == "v.add" ||
                 op == "v.sub" ||
                 op == "v.mul" ||

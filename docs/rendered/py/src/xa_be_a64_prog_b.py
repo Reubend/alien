@@ -3193,7 +3193,7 @@ def xa_be_a64_leaf_mins(ins, defs):
             return sym("fail")
     elif al_equal(__xar_case_k, sym("fadd-d")) or al_equal(__xar_case_k, sym("fsub-d")) or al_equal(__xar_case_k, sym("fmul-d")) or al_equal(__xar_case_k, sym("fdiv-d")):
         return xa_be_a64_leaf_ftransfer(ins, defs, 4, None, [2, 3], None, sym("fpr"), None, 0)
-    elif al_equal(__xar_case_k, sym("fsqrt-d")) or al_equal(__xar_case_k, sym("fmov-dd")):
+    elif al_equal(__xar_case_k, sym("fsqrt-d")) or al_equal(__xar_case_k, sym("frintm-d")) or al_equal(__xar_case_k, sym("frintp-d")) or al_equal(__xar_case_k, sym("frintz-d")) or al_equal(__xar_case_k, sym("fmov-dd")):
         return xa_be_a64_leaf_ftransfer(ins, defs, 3, None, [2], None, sym("fpr"), None, 0)
     elif al_equal(__xar_case_k, sym("fmadd-d")) or al_equal(__xar_case_k, sym("fmsub-d")):
         return xa_be_a64_leaf_ftransfer(ins, defs, 5, None, [2, 3, 4], None, sym("fpr"), None, 0)

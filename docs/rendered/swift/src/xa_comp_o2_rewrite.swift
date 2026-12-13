@@ -2054,7 +2054,8 @@ func xaO2F64abiAllF64Loop(_ stk: Any?, _ kenv: Any?, _ tenv: Any?, _ ftypes: Any
                         fn,
                         curset
                     )
-                } else if ((argc == 1 && (hn == "f64" || hn == "f64sqrt")) ||
+                } else if ((argc == 1 &&
+                        (hn == "f64" || hn == "f64sqrt" || hn == "f64-floor" || hn == "f64-ceil" || hn == "f64-trunc")) ||
                     (argc == 2 && (hn == "f64+" || hn == "f64-" || hn == "f64*" || hn == "f64/")) ||
                     (argc == 2 &&
                         hn == "__xa_raw_f64_ref" &&
@@ -2358,7 +2359,7 @@ func xaO2F64abiPushCallArgs(_ args: Any?, _ ptypes: Any?, _ kenv: Any?, _ tenv: 
 /// `f64sqrt`/`f64`/`f64[+-*/]`/polymorphic arith/`__xa_raw_f64_ref`/`f64-vec-ref`/`at` on `f64-vec`. Returns
 /// `(_ . nstk)` to continue, or nil to fail.
 func xaO2F64abiStepCallF64(_ hn: Any?, _ args: Any?, _ argc: Any?, _ rem: Any?, _ kenv: Any?, _ tenv: Any?, _ ftypes: Any?, _ stypes: Any?, _ funs: Any?, _ fn: Any?, _ curset: Any?) -> Any? {
-    if (argc == 1 && hn == "f64sqrt") {
+    if (argc == 1 && (hn == "f64sqrt" || hn == "f64-floor" || hn == "f64-ceil" || hn == "f64-trunc")) {
         return ("ok", ([args.0, "f64", nil, kenv, tenv], rem))
     } else if (argc == 1 && hn == "f64") {
         if (xaO2F64abiIsF64ExprP(args.0, kenv, tenv, ftypes, stypes, funs, fn, curset)) != nil {

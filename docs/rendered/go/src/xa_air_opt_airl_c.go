@@ -2099,6 +2099,9 @@ func xaAirOptLSlMemOpP(op any) any {
 		alEqual(op, "l.fmul") ||
 		alEqual(op, "l.fdiv") ||
 		alEqual(op, "l.fsqrt") ||
+		alEqual(op, "l.ffloor") ||
+		alEqual(op, "l.fceil") ||
+		alEqual(op, "l.ftrunc") ||
 		alEqual(op, "l.fma") ||
 		alEqual(op, "l.fmsub") ||
 		alEqual(op, "l.fmin") ||

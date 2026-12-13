@@ -2419,7 +2419,8 @@ pub fn xcb_simd_op_err(op: i64, ins: Vec<Val>) -> Option<String> {
             (op == 239) ||
             (op == 253) ||
             (op == 254) ||
-            (op == 255)) { if (al == 4) {
+            (op == 255) ||
+            (op == 262)) { if (al == 4) {
             if al_truthy(&(xav_reg_ok_p(r2))) {
                 (if al_truthy(&(fixnump(r3))) { ((r3 >= 0) && (r3 <= 255)) } else { None })
             } else {
@@ -2657,7 +2658,8 @@ pub fn xcb_simd_float_p(op: i64) -> bool {
             225,
             226,
             184,
-            185
+            185,
+            262
         ]
     )
 }
@@ -2804,8 +2806,7 @@ pub fn xcb_rt_extra_arg_p(name: String) -> bool {
 pub fn xcb_rt_call(c: XaiCfgMap, st: Val, name: String, idx: i64) -> Val {
     let where_ = xcb_where(c, idx);
     let c0 = xcb_rt_self_check(c, st, name, idx);
-    let wrs_p = (name == "rt_x64_wr_slow");
-    let base_args = (if al_truthy(&(wrs_p)) { vec![xcb_reg(st, 10)] } else { xcb_arg_avs(st) });
+    let base_args = xcb_arg_avs(st);
     let site = concat(c.get("fn"), "@", idx.to_string());
     let (c1, args) = if al_truthy(&(xcb_rt_extra_arg_p(name))) {
     {
@@ -2824,10 +2825,10 @@ pub fn xcb_rt_call(c: XaiCfgMap, st: Val, name: String, idx: i64) -> Val {
         let (gset0, gclr, xset, xclr) = xav_call_clobber_masks(name, c.get("rt"), HashMap::new());
         let kind = xct_rt_kind(name);
         let gset = (if ((kind == "unbox") || (kind == "box")) { (gset0 | 4038) } else { gset0 });
-        let st2 = xcb_clobber(xcb_clobber((if al_truthy(&(wrs_p)) { st } else { xcb_drop_tc_words(st) }), gset, 0, 0), xset, 16, 0);
+        let st2 = xcb_clobber(xcb_clobber(xcb_drop_tc_words(st), gset, 0, 0), xset, 16, 0);
         let (c3, st3) = xcb_rt_unk_write(c2, st2, name, args, where_);
         let (c4, st4, r4) = xcb_rt_consume(c3, st3, name, args, r, site, where_);
-        (c4, xcb_drop_sv(xcb_kill_below_sp(xcb_set_flags(xcb_set(st4, (if al_truthy(&(wrs_p)) { 10 } else { 0 }), r4), true, None), xcb_sp(st4))))
+        (c4, xcb_drop_sv(xcb_kill_below_sp(xcb_set_flags(xcb_set(st4, 0, r4), true, None), xcb_sp(st4))))
     }
 }
 

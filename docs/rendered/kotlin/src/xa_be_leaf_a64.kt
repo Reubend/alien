@@ -214,7 +214,7 @@ fun xaBeA64LeafUMins(ins: Any?, s: Any?, amask: Any?, mo: Any?): Any? {
         "fadd-d", "fsub-d", "fmul-d", "fdiv-d" -> {
             return xaBeA64LeafXfer(ins, s, 4L, null, listOf(2L, 3L), null, "f", null, 0L, amask)
         }
-        "fsqrt-d", "fmov-dd", "fcvt-ds", "fcvt-sd" -> {
+        "fsqrt-d", "frintm-d", "frintp-d", "frintz-d", "fmov-dd", "fcvt-ds", "fcvt-sd" -> {
             return xaBeA64LeafXfer(ins, s, 3L, null, listOf(2L), null, "f", null, 0L, amask)
         }
         "fmadd-d", "fmsub-d" -> {
@@ -940,9 +940,10 @@ fun xaBeA64LeafWritesP(ins: Any?, r: Any?): Any? {
                 "tst-r-asr", "ccmp-i", "fcmp-d", "str-x", "str-w", "str-h", "str-b",
                 "stur-x", "stur-w", "stur-h", "stur-b", "str-d", "str-s", "stur-d",
                 "stur-s", "str-rx", "str-rw", "str-rh", "str-rb", "str-rd", "str-rs",
-                "stp-off", "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fsqrt-d", "fmov-dd",
-                "fcvt-ds", "fcvt-sd", "fmadd-d", "fmsub-d", "fmov-dx", "scvtf-dx",
-                "fcsel-d", "ldr-d", "ldr-s", "ldur-d", "ldur-s", "ldr-rd", "ldr-rs"
+                "stp-off", "fadd-d", "fsub-d", "fmul-d", "fdiv-d", "fsqrt-d", "frintm-d",
+                "frintp-d", "frintz-d", "fmov-dd", "fcvt-ds", "fcvt-sd", "fmadd-d",
+                "fmsub-d", "fmov-dx", "scvtf-dx", "fcsel-d", "ldr-d", "ldr-s", "ldur-d",
+                "ldur-s", "ldr-rd", "ldr-rs"
             )
         )) != null -> {
             return null

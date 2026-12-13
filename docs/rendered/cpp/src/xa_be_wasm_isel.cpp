@@ -3159,6 +3159,19 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
         al_cons((al_truthy(f32p) ? int64_t{145} : int64_t{159}), al_head(r))
       ), al_tail(r));
     }()),
+    ("l.ffloor"("l.fceil", "l.ftrunc"))([&]() -> AlVal {
+      const auto r = xa_be_wasm_op(src, int64_t{124}, nullptr, fx, mc, acc);
+      const auto wop = [&]() -> AlVal {
+        if (al_equal(op, "l.fceil")) {
+          return int64_t{155};
+        } else if (al_equal(op, "l.ffloor")) {
+          return int64_t{156};
+        } else {
+          return int64_t{157};
+        }
+      }();
+      return al_cons(xa_be_wasm_set(dn, int64_t{124}, fx, al_cons(wop, al_head(r))), al_tail(r));
+    }()),
     "l.cvt.i64.f64"([&]() -> AlVal {
       const auto sinfo = xa_be_wasm_fn_info("__wasm_f64_to_i64", mc);
       const auto r = xa_be_wasm_op(src, int64_t{124}, nullptr, fx, mc, acc);
@@ -3391,7 +3404,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     "l.f16.narrow"(xa_be_wasm_emit_f16(ins, nullptr, fx, mc, acc)),
     "l.fcmp"(xa_be_wasm_fcmp(ins, fx, mc, acc)),
     "l.fmin"("l.fmax")(xa_be_wasm_fminmax(ins, fx, mc, acc)),
-    ("l.zext"("l.sext", "l.trunc", "l.bitcast", "l.not", "l.neg", "l.clz", "l.ctz", "l.popcnt", "l.bswap", "l.fsqrt", "l.cvt.i64.f64", "l.cvt.f64.i64", "l.cvt.f32.f64", "l.cvt.f64.f32"))(xa_be_wasm_emit_unary(ins, op, fx, mc, acc)),
+    ("l.zext"("l.sext", "l.trunc", "l.bitcast", "l.not", "l.neg", "l.clz", "l.ctz", "l.popcnt", "l.bswap", "l.fsqrt", "l.ffloor", "l.fceil", "l.ftrunc", "l.cvt.i64.f64", "l.cvt.f64.i64", "l.cvt.f32.f64", "l.cvt.f64.f32"))(xa_be_wasm_emit_unary(ins, op, fx, mc, acc)),
     "l.rotr32"(xa_be_wasm_emit_rotr32(ins, fx, mc, acc)),
     "l.cycles"(xa_be_wasm_emit_nullary_call(
       ins,

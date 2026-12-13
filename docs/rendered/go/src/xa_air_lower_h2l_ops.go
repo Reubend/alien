@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 146 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4674,72 +4674,87 @@ func xaAirH2lRtNumRetP(rtn any) any {
 																																																alEqual(rtn, "rt_b_f64_sqrt"),
 																																																func() any {
 																																																	return alOr(
-																																																		alEqual(rtn, "rt_b_f64_vec_sum"),
+																																																		alEqual(rtn, "rt_b_f64_floor"),
 																																																		func() any {
 																																																			return alOr(
-																																																				alEqual(rtn, "rt_b_f64_vec_dot"),
+																																																				alEqual(rtn, "rt_b_f64_ceil"),
 																																																				func() any {
 																																																					return alOr(
-																																																						alEqual(rtn, "rt_b_i64_vec_sum"),
+																																																						alEqual(rtn, "rt_b_f64_trunc"),
 																																																						func() any {
 																																																							return alOr(
-																																																								alEqual(rtn, "rt_b_i32_vec_sum"),
+																																																								alEqual(rtn, "rt_b_f64_vec_sum"),
 																																																								func() any {
 																																																									return alOr(
-																																																										alEqual(rtn, "rt_b_u8_vec_sum"),
+																																																										alEqual(rtn, "rt_b_f64_vec_dot"),
 																																																										func() any {
 																																																											return alOr(
-																																																												alEqual(rtn, "rt_b_bytes_byte"),
+																																																												alEqual(rtn, "rt_b_i64_vec_sum"),
 																																																												func() any {
 																																																													return alOr(
-																																																														alEqual(rtn, "rt_b_bytes_u16_at"),
+																																																														alEqual(rtn, "rt_b_i32_vec_sum"),
 																																																														func() any {
 																																																															return alOr(
-																																																																alEqual(rtn, "rt_b_bytes_u32_at"),
+																																																																alEqual(rtn, "rt_b_u8_vec_sum"),
 																																																																func() any {
 																																																																	return alOr(
-																																																																		alEqual(rtn, "rt_b_bytes_u56_at"),
+																																																																		alEqual(rtn, "rt_b_bytes_byte"),
 																																																																		func() any {
 																																																																			return alOr(
-																																																																				alEqual(rtn, "rt_b_bytes_u64_at"),
+																																																																				alEqual(rtn, "rt_b_bytes_u16_at"),
 																																																																				func() any {
 																																																																					return alOr(
-																																																																						alEqual(rtn, "rt_b_bytes_i64_at"),
+																																																																						alEqual(rtn, "rt_b_bytes_u32_at"),
 																																																																						func() any {
 																																																																							return alOr(
-																																																																								alEqual(rtn, "rt_b_length"),
+																																																																								alEqual(rtn, "rt_b_bytes_u56_at"),
 																																																																								func() any {
 																																																																									return alOr(
-																																																																										alEqual(rtn, "rt_b_len"),
+																																																																										alEqual(rtn, "rt_b_bytes_u64_at"),
 																																																																										func() any {
 																																																																											return alOr(
-																																																																												alEqual(rtn, "rt_b_string_length"),
+																																																																												alEqual(rtn, "rt_b_bytes_i64_at"),
 																																																																												func() any {
 																																																																													return alOr(
-																																																																														alEqual(rtn, "rt_b_vec_len"),
+																																																																														alEqual(rtn, "rt_b_length"),
 																																																																														func() any {
 																																																																															return alOr(
-																																																																																alEqual(rtn, "rt_b_map_len"),
+																																																																																alEqual(rtn, "rt_b_len"),
 																																																																																func() any {
 																																																																																	return alOr(
-																																																																																		alEqual(rtn, "rt_b_slice_len"),
+																																																																																		alEqual(rtn, "rt_b_string_length"),
 																																																																																		func() any {
 																																																																																			return alOr(
-																																																																																				alEqual(rtn, "rt_b_char_code"),
+																																																																																				alEqual(rtn, "rt_b_vec_len"),
 																																																																																				func() any {
 																																																																																					return alOr(
-																																																																																						alEqual(rtn, "rt_b_char_code_at"),
+																																																																																						alEqual(rtn, "rt_b_map_len"),
 																																																																																						func() any {
 																																																																																							return alOr(
-																																																																																								alEqual(rtn, "rt_b_i64_popcnt"),
+																																																																																								alEqual(rtn, "rt_b_slice_len"),
 																																																																																								func() any {
 																																																																																									return alOr(
-																																																																																										alEqual(rtn, "rt_b_i64_ctz"),
+																																																																																										alEqual(rtn, "rt_b_char_code"),
 																																																																																										func() any {
 																																																																																											return alOr(
-																																																																																												alEqual(rtn, "rt_b_i64_clz"),
+																																																																																												alEqual(rtn, "rt_b_char_code_at"),
 																																																																																												func() any {
-																																																																																													return alOr(stringEqAt(rtn, 0, "rt_b_fx"), func() any { return stringEqAt(rtn, 0, "rt_b_u64") })
+																																																																																													return alOr(
+																																																																																														alEqual(rtn, "rt_b_i64_popcnt"),
+																																																																																														func() any {
+																																																																																															return alOr(
+																																																																																																alEqual(rtn, "rt_b_i64_ctz"),
+																																																																																																func() any {
+																																																																																																	return alOr(
+																																																																																																		alEqual(rtn, "rt_b_i64_clz"),
+																																																																																																		func() any {
+																																																																																																			return alOr(stringEqAt(rtn, 0, "rt_b_fx"), func() any { return stringEqAt(rtn, 0, "rt_b_u64") })
+																																																																																																		},
+																																																																																																	)
+																																																																																																},
+																																																																																															)
+																																																																																														},
+																																																																																													)
 																																																																																												},
 																																																																																											)
 																																																																																										},
@@ -5044,13 +5059,27 @@ func xaAirH2lEmitF64Bin(lop any, rtn any, aOp any, bOp any, ka any, kb any, dst 
 	}
 }
 
-// Lower `rt_b_f64_sqrt` into inline unbox + `l.fsqrt` + box, falling back to the runtime call if the
-// operand is not known f64.
-func xaAirH2lEmitF64Sqrt(aOp any, ka any, dst any, facts any, attrs any, st any) any {
+// Map unary boxed f64 runtime builtin name to its AIR-L opcode, or nil.
+func xaAirH2lF64UnLop(rtn any) any {
+	if alEqual(rtn, "rt_b_f64_sqrt") {
+		return "l.fsqrt"
+	} else if alEqual(rtn, "rt_b_f64_floor") {
+		return "l.ffloor"
+	} else if alEqual(rtn, "rt_b_f64_ceil") {
+		return "l.fceil"
+	} else if alEqual(rtn, "rt_b_f64_trunc") {
+		return "l.ftrunc"
+	} else {
+		return nil
+	}
+}
+
+// Lower unary f64 builtins (`rt_b_f64_{sqrt,floor,ceil,trunc}`) into inline unbox + AIR-L op + box with fallback.
+func xaAirH2lEmitF64Unop(lop any, rtn any, aOp any, ka any, dst any, facts any, attrs any, st any) any {
 	ka1 := alOr(ka, func() any { return (!(xaAirH2lLookupUnboxedF64(aOp, st) == nil)) })
 	if alTruthy(ka1) {
 		ar := xaAirH2lUnboxF64Chk(aOp, true, nil, xaAirH2lStSrc(st), st)
-		vr := xaAirH2lEmitFresh("f64", "l.fsqrt", []any{[]any{alSym("var"), alHead(ar)}}, alTail(ar))
+		vr := xaAirH2lEmitFresh("f64", lop, []any{[]any{alSym("var"), alHead(ar)}}, alTail(ar))
 		return alTail(xaAirH2lBoxF64To(alHead(vr), dst, facts, attrs, alTail(vr)))
 	} else {
 		src := xaAirH2lStSrc(st)
@@ -5059,11 +5088,11 @@ func xaAirH2lEmitF64Sqrt(aOp any, ka any, dst any, facts any, attrs any, st any)
 		brj := xaAirH2lFreshBlk(alTail(brs))
 		jblk := alHead(brj)
 		ar := xaAirH2lUnboxF64Chk(aOp, nil, sblk, src, alTail(brj))
-		vr := xaAirH2lEmitFresh("f64", "l.fsqrt", []any{[]any{alSym("var"), alHead(ar)}}, alTail(ar))
+		vr := xaAirH2lEmitFresh("f64", lop, []any{[]any{alSym("var"), alHead(ar)}}, alTail(ar))
 		bxr := xaAirH2lBoxF64To(alHead(vr), nil, nil, nil, alTail(vr))
 		st1 := xaAirH2lCloseBlk(xaAirH2lJumpTerm(jblk, []any{alHead(bxr)}, src), alTail(bxr))
 		st2 := xaAirH2lOpenBlk(sblk, nil, []any{"cold"}, st1)
-		svr := xaAirH2lEmitFresh("val", "call.rt", []any{[]any{alSym("imm-sym"), "rt_b_f64_sqrt"}, aOp}, st2)
+		svr := xaAirH2lEmitFresh("val", "call.rt", []any{[]any{alSym("imm-sym"), rtn}, aOp}, st2)
 		st3 := xaAirH2lCloseBlk(xaAirH2lJumpTerm(jblk, []any{alHead(svr)}, src), alTail(svr))
 		return xaAirH2lOpenBlk(jblk, []any{[]any{dst, "val", nil}}, nil, st3)
 	}
@@ -6497,7 +6526,7 @@ func xaAirH2lLowerRtNumber(ins any, dsts any, origArgs any, args any, facts any,
 			},
 		)
 		return xaAirH2lEmitF64Bin(blop, cname, nth(1, args), nth(2, args), ka, kb, dst, facts, attrs, st0)
-	} else if (alEqual(cname, "rt_b_f64_sqrt") &&
+	} else if ((!(xaAirH2lF64UnLop(cname) == nil)) &&
 		(xaListLen(args) == 2) &&
 		alEqual(xaAirVOpType(nth(1, args), valtbl), "val") &&
 		alTruthy(xaAirH2lOpMayBeKindP(nth(1, args), kmap, valtbl, blocks, "f64"))) {
@@ -6507,7 +6536,7 @@ func xaAirH2lLowerRtNumber(ins any, dsts any, origArgs any, args any, facts any,
 				return xaAirH2lOpIsKindP(nth(1, args), kmap, "f64")
 			},
 		)
-		return xaAirH2lEmitF64Sqrt(nth(1, args), ka, dst, facts, attrs, st0)
+		return xaAirH2lEmitF64Unop(xaAirH2lF64UnLop(cname), cname, nth(1, args), ka, dst, facts, attrs, st0)
 	} else if ((!(cpred == nil)) &&
 		(xaListLen(args) == 3) &&
 		alEqual(xaAirVOpType(nth(1, args), valtbl), "val") &&

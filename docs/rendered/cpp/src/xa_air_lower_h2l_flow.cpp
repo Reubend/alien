@@ -1129,7 +1129,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return nullptr;
     } else if (!(al_is_null(xa_air_h2l_f64v_sc_site(cname, args, al_nth(int64_t{0}, al_head(dsts)), valtbl)))) {
       return al_head(xa_air_h2l_f64v_sc_site(cname, args, al_nth(int64_t{0}, al_head(dsts)), valtbl));
-    } else if (al_equal(cname, "rt_b_f64_sqrt") &&
+    } else if ((!al_is_null(xa_air_h2l_f64_un_lop(cname))) &&
       (xa_list_len(args) == int64_t{2}) &&
       al_equal(xa_air_v_op_type(al_nth(int64_t{1}, args), valtbl), "val")) {
       return al_sym("sqrt");
@@ -1212,7 +1212,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
             );
           }
         );
-      } else if (al_equal(cname, "rt_b_f64_sqrt") &&
+      } else if ((!al_is_null(xa_air_h2l_f64_un_lop(cname))) &&
         (xa_list_len(args) == int64_t{2}) &&
         al_equal(xa_air_v_op_type(al_nth(int64_t{1}, args), valtbl), "val")) {
         return al_or(

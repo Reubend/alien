@@ -781,11 +781,26 @@ using AlInt = int64_t;
 }();
 
 [[maybe_unused]] static const int xar_init_8 = []() -> int {
-  (void)(xae_def_b(xae_b_f16_widen, "f16-bits->f32", f16_bits_to_f32, int_));
+  (void)(xae_def_b(xae_b_f64_floor, "f64-floor", f64_floor, f64num));
   return 0;
 }();
 
 [[maybe_unused]] static const int xar_init_9 = []() -> int {
+  (void)(xae_def_b(xae_b_f64_ceil, "f64-ceil", f64_ceil, f64num));
+  return 0;
+}();
+
+[[maybe_unused]] static const int xar_init_10 = []() -> int {
+  (void)(xae_def_b(xae_b_f64_trunc, "f64-trunc", f64_trunc, f64num));
+  return 0;
+}();
+
+[[maybe_unused]] static const int xar_init_11 = []() -> int {
+  (void)(xae_def_b(xae_b_f16_widen, "f16-bits->f32", f16_bits_to_f32, int_));
+  return 0;
+}();
+
+[[maybe_unused]] static const int xar_init_12 = []() -> int {
   (void)(xae_def_b(xae_b_f16_narrow, "f32->f16-bits", f32_to_f16_bits, f64num_f64));
   return 0;
 }();
@@ -964,7 +979,7 @@ using AlInt = int64_t;
   ));
 }
 
-[[maybe_unused]] static const int xar_init_16 = []() -> int {
+[[maybe_unused]] static const int xar_init_19 = []() -> int {
   (void)(xae_def_b(xae_b_cons, "cons", cons, any, any));
   return 0;
 }();
@@ -1026,32 +1041,32 @@ using AlInt = int64_t;
   return args;
 }
 
-[[maybe_unused]] static const int xar_init_26 = []() -> int {
+[[maybe_unused]] static const int xar_init_29 = []() -> int {
   (void)(xae_def_b(xae_b_null, "null", null, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_27 = []() -> int {
+[[maybe_unused]] static const int xar_init_30 = []() -> int {
   (void)(xae_def_b(xae_b_not, "not", not_, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_28 = []() -> int {
+[[maybe_unused]] static const int xar_init_31 = []() -> int {
   (void)(xae_def_b(xae_b_pairp, "pairp", pairp, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_29 = []() -> int {
+[[maybe_unused]] static const int xar_init_32 = []() -> int {
   (void)(xae_def_b(xae_b_symbolp, "symbolp", symbolp, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_30 = []() -> int {
+[[maybe_unused]] static const int xar_init_33 = []() -> int {
   (void)(xae_def_b(xae_b_stringp, "stringp", stringp, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_31 = []() -> int {
+[[maybe_unused]] static const int xar_init_34 = []() -> int {
   (void)(xae_def_b(xae_b_numberp, "numberp", numberp, any));
   return 0;
 }();
@@ -1079,7 +1094,7 @@ using AlInt = int64_t;
   return al_and(functionp(v), [&]() -> AlVal { return (!al_truthy(xae_futurep(v))); });
 }
 
-[[maybe_unused]] static const int xar_init_34 = []() -> int {
+[[maybe_unused]] static const int xar_init_37 = []() -> int {
   (void)(xae_def_b(xae_b_eq, "eq", eq, any, any));
   return 0;
 }();
@@ -1647,7 +1662,7 @@ using AlInt = int64_t;
   }
 }
 
-[[maybe_unused]] static const int xar_init_62 = []() -> int {
+[[maybe_unused]] static const int xar_init_65 = []() -> int {
   (void)(xae_def_b(xae_b_reverse, "reverse", reverse, any));
   return 0;
 }();
@@ -1664,7 +1679,7 @@ using AlInt = int64_t;
   }
 }
 
-[[maybe_unused]] static const int xar_init_64 = []() -> int {
+[[maybe_unused]] static const int xar_init_67 = []() -> int {
   (void)(xae_def_b(xae_b_length, "length", xae_length_val, any));
   return 0;
 }();
@@ -1741,12 +1756,12 @@ using AlInt = int64_t;
   }
 }
 
-[[maybe_unused]] static const int xar_init_70 = []() -> int {
+[[maybe_unused]] static const int xar_init_73 = []() -> int {
   (void)(xae_def_b(xae_b_assoc, "assoc", xae_assoc_loop, any, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_71 = []() -> int {
+[[maybe_unused]] static const int xar_init_74 = []() -> int {
   (void)(xae_def_b(xae_b_member, "member", xae_member_loop, any, any));
   return 0;
 }();
@@ -1916,42 +1931,42 @@ using AlInt = int64_t;
   ));
 }
 
-[[maybe_unused]] static const int xar_init_85 = []() -> int {
+[[maybe_unused]] static const int xar_init_88 = []() -> int {
   (void)(xae_def_b_num_cmp(xae_b_lt, "<", _lt_, f64_lt_));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_86 = []() -> int {
+[[maybe_unused]] static const int xar_init_89 = []() -> int {
   (void)(xae_def_b_num_cmp(xae_b_gt, ">", _gt_, f64_gt_));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_87 = []() -> int {
+[[maybe_unused]] static const int xar_init_90 = []() -> int {
   (void)(xae_def_b(xae_b_le, "<=", _lt_x_eq_, int_, int_));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_88 = []() -> int {
+[[maybe_unused]] static const int xar_init_91 = []() -> int {
   (void)(xae_def_b(xae_b_ge, ">=", _gt_x_eq_, int_, int_));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_89 = []() -> int {
+[[maybe_unused]] static const int xar_init_92 = []() -> int {
   (void)(xae_def_b_num_cmp(xae_b_num_eq, "=", _eq_, f64_eq_));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_90 = []() -> int {
+[[maybe_unused]] static const int xar_init_93 = []() -> int {
   (void)(xae_def_b(xae_b_string_length, "string-length", len, str));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_91 = []() -> int {
+[[maybe_unused]] static const int xar_init_94 = []() -> int {
   (void)(xae_def_b_ref(xae_b_string_ref, "string-ref", str, idx, len, string_ref));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_92 = []() -> int {
+[[maybe_unused]] static const int xar_init_95 = []() -> int {
   (void)(xae_def_b(xae_b_substring, "substring", sub, str, idx, idx));
   return 0;
 }();
@@ -1966,12 +1981,12 @@ using AlInt = int64_t;
   return al_bytes_concat(args);
 }
 
-[[maybe_unused]] static const int xar_init_94 = []() -> int {
+[[maybe_unused]] static const int xar_init_97 = []() -> int {
   (void)(xae_def_b(xae_b_sha256, "sha256", sha256, str));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_95 = []() -> int {
+[[maybe_unused]] static const int xar_init_98 = []() -> int {
   (void)(xae_def_b(xae_b_hmac_sha256, "hmac-sha256", hmac_sha256, str, str));
   return 0;
 }();
@@ -1994,17 +2009,17 @@ using AlInt = int64_t;
   return bytes_sha256_slice(hdr, data, off, slen);
 }
 
-[[maybe_unused]] static const int xar_init_97 = []() -> int {
+[[maybe_unused]] static const int xar_init_100 = []() -> int {
   (void)(xae_def_b(xae_b_string_downcase, "string-downcase", string_downcase, str));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_98 = []() -> int {
+[[maybe_unused]] static const int xar_init_101 = []() -> int {
   (void)(xae_def_b(xae_b_char_code, "char-code", char_code, str));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_99 = []() -> int {
+[[maybe_unused]] static const int xar_init_102 = []() -> int {
   (void)(xae_def_b(xae_b_string_to_symbol, "string-to-symbol", sym, str));
   return 0;
 }();
@@ -2021,17 +2036,17 @@ using AlInt = int64_t;
   }
 }
 
-[[maybe_unused]] static const int xar_init_101 = []() -> int {
+[[maybe_unused]] static const int xar_init_104 = []() -> int {
   (void)(xae_def_b(xae_b_string_to_number, "string-to-number", int_, str));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_102 = []() -> int {
+[[maybe_unused]] static const int xar_init_105 = []() -> int {
   (void)(xae_def_b(xae_b_number_to_string, "number-to-string", str, int_));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_103 = []() -> int {
+[[maybe_unused]] static const int xar_init_106 = []() -> int {
   (void)(xae_def_b_ref(xae_b_char_code_at, "char-code-at", str, idx, len, at));
   return 0;
 }();
@@ -2087,47 +2102,47 @@ using AlInt = int64_t;
   }
 }
 
-[[maybe_unused]] static const int xar_init_108 = []() -> int {
+[[maybe_unused]] static const int xar_init_111 = []() -> int {
   (void)(xae_def_b(xae_b_strbuf_new, "strbuf-new", strbuf_new, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_109 = []() -> int {
+[[maybe_unused]] static const int xar_init_112 = []() -> int {
   (void)(xae_def_b(xae_b_strbufp, "strbufp", strbufp, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_110 = []() -> int {
+[[maybe_unused]] static const int xar_init_113 = []() -> int {
   (void)(xae_def_b(xae_b_strbuf_len, "strbuf-len", strbuf_len, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_111 = []() -> int {
+[[maybe_unused]] static const int xar_init_114 = []() -> int {
   (void)(xae_def_b(xae_b_strbuf_push_byte, "strbuf-push-byte!", strbuf_push_byte_bang, any, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_112 = []() -> int {
+[[maybe_unused]] static const int xar_init_115 = []() -> int {
   (void)(xae_def_b(xae_b_strbuf_push_str, "strbuf-push-str!", strbuf_push_str_bang, any, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_113 = []() -> int {
+[[maybe_unused]] static const int xar_init_116 = []() -> int {
   (void)(xae_def_b(xae_b_strbuf_push_i64, "strbuf-push-i64!", strbuf_push_i64_bang, any, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_114 = []() -> int {
+[[maybe_unused]] static const int xar_init_117 = []() -> int {
   (void)(xae_def_b(xae_b_strbuf_to_str, "strbuf-to-str", strbuf_to_str, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_115 = []() -> int {
+[[maybe_unused]] static const int xar_init_118 = []() -> int {
   (void)(xae_def_b(xae_b_strbuf_clear, "strbuf-clear!", strbuf_clear_bang, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_116 = []() -> int {
+[[maybe_unused]] static const int xar_init_119 = []() -> int {
   (void)(xae_def_b(
     xae_b_strbuf_push_backref,
     "strbuf-push-backref!",
@@ -2186,37 +2201,37 @@ using AlInt = int64_t;
   }
 }
 
-[[maybe_unused]] static const int xar_init_121 = []() -> int {
+[[maybe_unused]] static const int xar_init_124 = []() -> int {
   (void)(xae_def_b_cap(xae_b_write_file, "write-file", _bangfs, write_file, str, str));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_122 = []() -> int {
+[[maybe_unused]] static const int xar_init_125 = []() -> int {
   (void)(xae_def_b_cap(xae_b_write_stdout, "write-stdout", _bangio, write_stdout, str));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_123 = []() -> int {
+[[maybe_unused]] static const int xar_init_126 = []() -> int {
   (void)(xae_def_b_cap(xae_b_append_file, "append-file", _bangfs, append_file, str, str));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_124 = []() -> int {
+[[maybe_unused]] static const int xar_init_127 = []() -> int {
   (void)(xae_def_b_cap(xae_b_read_line, "read-line", _bangio, read_line));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_125 = []() -> int {
+[[maybe_unused]] static const int xar_init_128 = []() -> int {
   (void)(xae_def_b_cap(xae_b_cli_args, "cli-args", _bangio, cli_args));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_126 = []() -> int {
+[[maybe_unused]] static const int xar_init_129 = []() -> int {
   (void)(xae_def_b(xae_b_format_sexp, "format-sexp", xae_format_sexp, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_127 = []() -> int {
+[[maybe_unused]] static const int xar_init_130 = []() -> int {
   (void)(xae_def_b(xae_b_format_program, "format-program", xae_format_program, any));
   return 0;
 }();
@@ -2305,7 +2320,7 @@ using AlInt = int64_t;
   return al_at(xae_vec_unwrap(v), idx);
 }
 
-[[maybe_unused]] static const int xar_init_138 = []() -> int {
+[[maybe_unused]] static const int xar_init_141 = []() -> int {
   (void)(xae_def_b_ref(xae_b_vec_ref, "vec-ref", vec, cidx, xae_vec_len_val, xae_vec_ref_val));
   return 0;
 }();
@@ -2334,17 +2349,17 @@ using AlInt = int64_t;
   }
 }
 
-[[maybe_unused]] static const int xar_init_140 = []() -> int {
+[[maybe_unused]] static const int xar_init_143 = []() -> int {
   (void)(xae_def_b(xae_b_vec_len, "vec-len", xae_vec_len_val, vec));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_141 = []() -> int {
+[[maybe_unused]] static const int xar_init_144 = []() -> int {
   (void)(xae_def_b(xae_b_vecp, "vecp", xae_vecp, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_142 = []() -> int {
+[[maybe_unused]] static const int xar_init_145 = []() -> int {
   (void)(xae_def_b(xae_b_make_map, "make-map", map));
   return 0;
 }();
@@ -2406,7 +2421,7 @@ using AlInt = int64_t;
   );
 }
 
-[[maybe_unused]] static const int xar_init_148 = []() -> int {
+[[maybe_unused]] static const int xar_init_151 = []() -> int {
   (void)(xae_def_b(xae_b_map_len, "map-len", xae_map_len_val, map));
   return 0;
 }();
@@ -2626,22 +2641,22 @@ using AlInt = int64_t;
   );
 }
 
-[[maybe_unused]] static const int xar_init_164 = []() -> int {
+[[maybe_unused]] static const int xar_init_167 = []() -> int {
   (void)(xae_def_b(xae_b_mapp, "mapp", xae_mapp, any));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_165 = []() -> int {
+[[maybe_unused]] static const int xar_init_168 = []() -> int {
   (void)(xae_def_b(xae_b_bytes_byte, "bytes-byte", bytes_byte, int_));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_166 = []() -> int {
+[[maybe_unused]] static const int xar_init_169 = []() -> int {
   (void)(xae_def_b(xae_b_bytes_u32, "bytes-u32", bytes_u32, int_));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_167 = []() -> int {
+[[maybe_unused]] static const int xar_init_170 = []() -> int {
   (void)(xae_def_b(xae_b_bytes_u64, "bytes-u64", bytes_u64, int_));
   return 0;
 }();
@@ -2671,7 +2686,7 @@ using AlInt = int64_t;
   }
 }
 
-[[maybe_unused]] static const int xar_init_170 = []() -> int {
+[[maybe_unused]] static const int xar_init_173 = []() -> int {
   (void)(xae_def_b_cap(
     xae_b_bytes_write_file,
     "bytes-write-file",
@@ -2684,17 +2699,17 @@ using AlInt = int64_t;
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_171 = []() -> int {
+[[maybe_unused]] static const int xar_init_174 = []() -> int {
   (void)(xae_def_b_bytes_at(xae_b_bytes_u32_at, "bytes-u32-at", int64_t{4}, bytes_u32_at));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_172 = []() -> int {
+[[maybe_unused]] static const int xar_init_175 = []() -> int {
   (void)(xae_def_b_bytes_at(xae_b_bytes_u64_at, "bytes-u64-at", int64_t{8}, bytes_u64_at));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_173 = []() -> int {
+[[maybe_unused]] static const int xar_init_176 = []() -> int {
   (void)(xae_def_b(xae_b_fx_add, "fx+", fx_plus_, idx, idx));
   return 0;
 }();
@@ -2710,7 +2725,7 @@ using AlInt = int64_t;
   }
 }
 
-[[maybe_unused]] static const int xar_init_175 = []() -> int {
+[[maybe_unused]] static const int xar_init_178 = []() -> int {
   (void)(xae_def_b(xae_b_fx_mul, "fx*", fx_star_, idx, idx));
   return 0;
 }();
@@ -2745,62 +2760,62 @@ using AlInt = int64_t;
   ));
 }
 
-[[maybe_unused]] static const int xar_init_177 = []() -> int {
+[[maybe_unused]] static const int xar_init_180 = []() -> int {
   (void)(xae_def_b_fx_divisor(xae_b_fx_div, "fx/", fx_div_));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_178 = []() -> int {
+[[maybe_unused]] static const int xar_init_181 = []() -> int {
   (void)(xae_def_b_fx_divisor(xae_b_fx_mod, "fxmod", fxmod));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_179 = []() -> int {
+[[maybe_unused]] static const int xar_init_182 = []() -> int {
   (void)(xae_def_b(xae_b_fx_lt, "fx<", fx_lt_, idx, idx));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_180 = []() -> int {
+[[maybe_unused]] static const int xar_init_183 = []() -> int {
   (void)(xae_def_b(xae_b_fx_gt, "fx>", fx_gt_, idx, idx));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_181 = []() -> int {
+[[maybe_unused]] static const int xar_init_184 = []() -> int {
   (void)(xae_def_b(xae_b_fx_le, "fx<=", fx_lt_x_eq_, idx, idx));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_182 = []() -> int {
+[[maybe_unused]] static const int xar_init_185 = []() -> int {
   (void)(xae_def_b(xae_b_fx_ge, "fx>=", fx_gt_x_eq_, idx, idx));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_183 = []() -> int {
+[[maybe_unused]] static const int xar_init_186 = []() -> int {
   (void)(xae_def_b(xae_b_fx_eq, "fx=", fx_eq_, idx, idx));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_184 = []() -> int {
+[[maybe_unused]] static const int xar_init_187 = []() -> int {
   (void)(xae_def_b(xae_b_fxand, "fxand", fxand, idx, idx));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_185 = []() -> int {
+[[maybe_unused]] static const int xar_init_188 = []() -> int {
   (void)(xae_def_b(xae_b_fxor, "fxor", fxor, idx, idx));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_186 = []() -> int {
+[[maybe_unused]] static const int xar_init_189 = []() -> int {
   (void)(xae_def_b(xae_b_fxxor, "fxxor", fxxor, idx, idx));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_187 = []() -> int {
+[[maybe_unused]] static const int xar_init_190 = []() -> int {
   (void)(xae_def_b(xae_b_fxshl, "fxshl", fxshl, idx, idx));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_188 = []() -> int {
+[[maybe_unused]] static const int xar_init_191 = []() -> int {
   (void)(xae_def_b(xae_b_fxshr, "fxshr", fxshr, idx, idx));
   return 0;
 }();
@@ -2833,12 +2848,12 @@ using AlInt = int64_t;
   }
 }
 
-[[maybe_unused]] static const int xar_init_191 = []() -> int {
+[[maybe_unused]] static const int xar_init_194 = []() -> int {
   (void)(xae_def_b_cap(xae_b_self, "self", _bangactors, self));
   return 0;
 }();
 
-[[maybe_unused]] static const int xar_init_192 = []() -> int {
+[[maybe_unused]] static const int xar_init_195 = []() -> int {
   (void)(xae_def_b(xae_b_pidp, "pidp", pidp, any));
   return 0;
 }();
@@ -2897,7 +2912,7 @@ using AlInt = int64_t;
   }
 }
 
-[[maybe_unused]] static const int xar_init_197 = []() -> int {
+[[maybe_unused]] static const int xar_init_200 = []() -> int {
   (void)(xae_def_b_cap(xae_b_monitor, "monitor", _bangactors, monitor, pid));
   return 0;
 }();

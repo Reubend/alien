@@ -487,7 +487,8 @@ private func xavGenFpxOps(_ acc: [Any]) -> [Any] {
     let __th_26 = xavGenCross(258, [r, r, [0, 1]], __th_25)
     let __th_27 = xavGenCross(259, rr, __th_26)
     let __th_28 = xavGenCross(260, rr, __th_27)
-    return append([[227], [228], [229], [230], [231], [232], [233], [234], [237], [243], [244]], __th_28)
+    let __th_29 = xavGenCross(262, [r, r, [0, 1, 2, 3, 8, 9, 10, 11]], __th_28)
+    return append([[227], [228], [229], [230], [231], [232], [233], [234], [237], [243], [244]], __th_29)
 }
 
 /// Build exhaustive executable IR covering all 172 executable opcodes in 0..179 (excluding data pseudos 46..50 and

@@ -6228,6 +6228,9 @@ func xaAirR2vRoPureP(op any) any {
 		alEqual(op, "l.fmul") ||
 		alEqual(op, "l.fdiv") ||
 		alEqual(op, "l.fsqrt") ||
+		alEqual(op, "l.ffloor") ||
+		alEqual(op, "l.fceil") ||
+		alEqual(op, "l.ftrunc") ||
 		alEqual(op, "l.add") ||
 		alEqual(op, "l.sub") ||
 		alEqual(op, "l.mul") ||

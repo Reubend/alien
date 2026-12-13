@@ -4105,6 +4105,9 @@ function xaAirR2mFwdInsts(insts: readonly unknown[], i: bigint, n: bigint, vt: u
       al_equal(op, "l.fmul") ||
       al_equal(op, "l.fdiv") ||
       al_equal(op, "l.fsqrt") ||
+      al_equal(op, "l.ffloor") ||
+      al_equal(op, "l.fceil") ||
+      al_equal(op, "l.ftrunc") ||
       al_equal(op, "v.add") ||
       al_equal(op, "v.sub") ||
       al_equal(op, "v.mul") ||
@@ -4191,6 +4194,9 @@ function xaAirR2mDseInsts(insts: readonly unknown[], i: bigint, liveSt: unknown,
       al_equal(op, "l.fmul") ||
       al_equal(op, "l.fdiv") ||
       al_equal(op, "l.fsqrt") ||
+      al_equal(op, "l.ffloor") ||
+      al_equal(op, "l.fceil") ||
+      al_equal(op, "l.ftrunc") ||
       al_equal(op, "v.add") ||
       al_equal(op, "v.sub") ||
       al_equal(op, "v.mul") ||

@@ -583,6 +583,9 @@ func xaBeA64RtFixedArity1(rtName any) any {
 			} else if (alEqual(rtName, "rt_arena_exit") ||
 				alEqual(rtName, "rt_b_f32_vecp") ||
 				alEqual(rtName, "rt_b_f64_sqrt") ||
+				alEqual(rtName, "rt_b_f64_floor") ||
+				alEqual(rtName, "rt_b_f64_ceil") ||
+				alEqual(rtName, "rt_b_f64_trunc") ||
 				alEqual(rtName, "rt_b_f64_vecp") ||
 				alEqual(rtName, "rt_b_i32_vecp") ||
 				alEqual(rtName, "rt_b_i64_vecp") ||

@@ -71,6 +71,9 @@ xao_pure_op_p(Sym) ->
         'f64<' -> true;
         'f64>' -> true;
         'f64=' -> true;
+        'f64-floor' -> true;
+        'f64-ceil' -> true;
+        'f64-trunc' -> true;
         'f64-vec-make' -> true;
         'f32-vec-make' -> true;
         'f32-vec-from-list' -> true;

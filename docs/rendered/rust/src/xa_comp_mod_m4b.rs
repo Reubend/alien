@@ -2901,7 +2901,16 @@ fn xa_air_m4b_f64_rt_fresh_p(op: Val, args: Val) -> Val {
                                 (rtn == "rt_b_f64_mul") ||
                                 (
                                     (rtn == "rt_b_f64_div") ||
-                                    ((rtn == "rt_b_f64_sqrt") || ((rtn == "rt_b_f64_vec_ref") || (rtn == "rt_b_f32_vec_ref")))
+                                    (
+                                        (rtn == "rt_b_f64_sqrt") ||
+                                        (
+                                            (rtn == "rt_b_f64_floor") ||
+                                            (
+                                                (rtn == "rt_b_f64_ceil") ||
+                                                ((rtn == "rt_b_f64_trunc") || ((rtn == "rt_b_f64_vec_ref") || (rtn == "rt_b_f32_vec_ref")))
+                                            )
+                                        )
+                                    )
                                 )
                             )
                         )
@@ -2958,12 +2967,21 @@ fn xa_air_m4b_f64_rt_safe_use_p(op: Val, args: Val, allow_unbox_p: Val) -> Val {
                                         (
                                             (rtn == "rt_b_f64_sqrt") ||
                                             (
-                                                (rtn == "rt_b_f64_lt") ||
+                                                (rtn == "rt_b_f64_floor") ||
                                                 (
-                                                    (rtn == "rt_b_f64_gt") ||
+                                                    (rtn == "rt_b_f64_ceil") ||
                                                     (
-                                                        (rtn == "rt_b_f64_eq") ||
-                                                        ((rtn == "rt_b_f64_to_int") || ((rtn == "rt_b_f64_vec_set") || (rtn == "rt_b_f32_vec_set")))
+                                                        (rtn == "rt_b_f64_trunc") ||
+                                                        (
+                                                            (rtn == "rt_b_f64_lt") ||
+                                                            (
+                                                                (rtn == "rt_b_f64_gt") ||
+                                                                (
+                                                                    (rtn == "rt_b_f64_eq") ||
+                                                                    ((rtn == "rt_b_f64_to_int") || ((rtn == "rt_b_f64_vec_set") || (rtn == "rt_b_f32_vec_set")))
+                                                                )
+                                                            )
+                                                        )
                                                     )
                                                 )
                                             )
@@ -4154,10 +4172,19 @@ fn xa_air_m4b_o1_trapfree_insts_p(insts: Val, i: Val, n: Val, vt: Val) -> Val {
                             (
                                 (rtn == "rt_b_f64_sqrt") ||
                                 (
-                                    (rtn == "rt_b_f64_lt") ||
+                                    (rtn == "rt_b_f64_floor") ||
                                     (
-                                        (rtn == "rt_b_f64_gt") ||
-                                        ((rtn == "rt_b_f64_eq") || ((rtn == "rt_b_null") || (rtn == "rt_b_eq")))
+                                        (rtn == "rt_b_f64_ceil") ||
+                                        (
+                                            (rtn == "rt_b_f64_trunc") ||
+                                            (
+                                                (rtn == "rt_b_f64_lt") ||
+                                                (
+                                                    (rtn == "rt_b_f64_gt") ||
+                                                    ((rtn == "rt_b_f64_eq") || ((rtn == "rt_b_null") || (rtn == "rt_b_eq")))
+                                                )
+                                            )
+                                        )
                                     )
                                 )
                             )
@@ -4848,6 +4875,10 @@ fn xa_air_m4b_l_op_mask_insts(insts: Vec<Val>, i: i64, n: i64, m: i64) -> i64 {
             (op == "l.fadd") ||
             (op == "l.fmul") ||
             (op == "l.fdiv") ||
+            (op == "l.fsqrt") ||
+            (op == "l.ffloor") ||
+            (op == "l.fceil") ||
+            (op == "l.ftrunc") ||
             (op == "h.f64.box") ||
             (op == "h.f64.unbox")) { 32 } else { 0 }) }) }) }) }) }) });
         xa_air_m4b_l_op_mask_insts(insts, al_wrap((i + 1)), n, (m | bit))

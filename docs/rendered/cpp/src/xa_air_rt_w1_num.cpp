@@ -5031,6 +5031,45 @@ template <typename C> inline auto al_reverse(const C& xs) {
     ),
     sexp(
       al_sym("routine"),
+      "rt_b_f64_floor",
+      sexp(sexp(al_sym("a"), al_sym("val"))),
+      al_sym("->"),
+      sexp(al_sym("val")),
+      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(
+        al_sym("let"),
+        sexp(sexp(al_sym("fa"), al_sym("f64"), sexp(al_sym("call"), "rt_f64_unbox", al_sym("a")))),
+        sexp(al_sym("tailcall"), "rt_f64_box", sexp(al_sym("ffloor"), al_sym("fa")))
+      )
+    ),
+    sexp(
+      al_sym("routine"),
+      "rt_b_f64_ceil",
+      sexp(sexp(al_sym("a"), al_sym("val"))),
+      al_sym("->"),
+      sexp(al_sym("val")),
+      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(
+        al_sym("let"),
+        sexp(sexp(al_sym("fa"), al_sym("f64"), sexp(al_sym("call"), "rt_f64_unbox", al_sym("a")))),
+        sexp(al_sym("tailcall"), "rt_f64_box", sexp(al_sym("fceil"), al_sym("fa")))
+      )
+    ),
+    sexp(
+      al_sym("routine"),
+      "rt_b_f64_trunc",
+      sexp(sexp(al_sym("a"), al_sym("val"))),
+      al_sym("->"),
+      sexp(al_sym("val")),
+      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(
+        al_sym("let"),
+        sexp(sexp(al_sym("fa"), al_sym("f64"), sexp(al_sym("call"), "rt_f64_unbox", al_sym("a")))),
+        sexp(al_sym("tailcall"), "rt_f64_box", sexp(al_sym("ftrunc"), al_sym("fa")))
+      )
+    ),
+    sexp(
+      al_sym("routine"),
       "rt_b_f64_to_int",
       sexp(sexp(al_sym("x"), al_sym("val"))),
       al_sym("->"),

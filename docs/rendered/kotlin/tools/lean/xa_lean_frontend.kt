@@ -983,7 +983,7 @@ private fun xalUnmodeledBytesP(op: String): Boolean {
         op == "strbuf-push-backref!" ||
         (run {
             when (op) {
-                "u8-vec-copy-str-2d", "u8-vec-blit-2d", "bytes-find-html-special", "bytes-f64-at", "bytes-f32-at", "bytes-f64be-at", "bytes-ascii-upcase", "bytes-ascii-downcase", "bytes-xxh32", "bytes-xxh64", "bytes-xxh64-low", "strbuf-push-f64!", "strbuf-push-f32!", "vec-make", "f64->bits", "bits->f64", "f64-fma", "f32-fma", "f16-bits->f32", "f32->f16-bits", "i64-popcnt", "i64-ctz", "i64-clz" -> {
+                "u8-vec-copy-str-2d", "u8-vec-blit-2d", "bytes-find-html-special", "bytes-f64-at", "bytes-f32-at", "bytes-f64be-at", "bytes-ascii-upcase", "bytes-ascii-downcase", "bytes-xxh32", "bytes-xxh64", "bytes-xxh64-low", "strbuf-push-f64!", "strbuf-push-f32!", "vec-make", "f64->bits", "bits->f64", "f64-fma", "f32-fma", "f64-floor", "f64-ceil", "f64-trunc", "f16-bits->f32", "f32->f16-bits", "i64-popcnt", "i64-ctz", "i64-clz" -> {
                     true
                 }
                 else -> {

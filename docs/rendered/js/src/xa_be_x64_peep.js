@@ -3555,18 +3555,36 @@ function xaBeX64PpTryR2Ex2(ins, r1, ltM, refM, st32M, noMvRetP) {
     return cons([[5n, xaBeX64InvertCc(nth(1n, ins)), nth(1n, head(r1s))]], tail(r1s));
   } else if (((op === 94n) &&
     pairp(r1) &&
-    (head(head(r1)) === 90n) &&
+    ((head(head(r1)) === 90n) || (head(head(r1)) === 262n)) &&
     (nth(1n, head(r1)) === nth(1n, ins)) &&
     (nth(2n, head(r1)) === nth(1n, ins)))) {
-    return cons([[90n, nth(1n, ins), nth(2n, ins)]], tail(r1));
+    return cons(
+      [
+        (
+          (head(head(r1)) === 262n)
+            ? [262n, nth(1n, ins), nth(2n, ins), nth(3n, head(r1))]
+            : [90n, nth(1n, ins), nth(2n, ins)]
+        )
+      ],
+      tail(r1)
+    );
   } else if (((op === 152n) &&
     (!(nth(1n, ins) === nth(2n, ins))) &&
     pairp(r1) &&
-    (head(head(r1)) === 90n) &&
+    ((head(head(r1)) === 90n) || (head(head(r1)) === 262n)) &&
     (nth(1n, head(r1)) === nth(1n, ins)) &&
     (nth(2n, head(r1)) === nth(1n, ins)) &&
     al_truthy(xaBeX64PpXmmHiDeadM(al_wrap((1n << (nth(1n, ins) & 63n))), tail(r1), 32n)))) {
-    return cons([[90n, nth(1n, ins), nth(2n, ins)]], tail(r1));
+    return cons(
+      [
+        (
+          (head(head(r1)) === 262n)
+            ? [262n, nth(1n, ins), nth(2n, ins), nth(3n, head(r1))]
+            : [90n, nth(1n, ins), nth(2n, ins)]
+        )
+      ],
+      tail(r1)
+    );
   } else if ((((op === 97n) || (op === 95n)) &&
     (!(nth(1n, ins) === 15n)) &&
     (!((nth(2n, ins) === 5n) && numberp(nth(3n, ins)) && (nth(3n, ins) >= 16n))) &&
@@ -4177,7 +4195,8 @@ function xaBeX64PpDropDupX15(s, xs, fuel, mid) {
         (op === 152n) ||
         (op === 194n) ||
         (op === 208n) ||
-        (op === 209n)) &&
+        (op === 209n) ||
+        (op === 262n)) &&
       (!(nth(1n, ins) === 15n)) &&
       (!(nth(1n, ins) === s)))) {
       return xaBeX64PpDropDupX15(s, tail(xs), al_wrap((fuel - 1n)), cons(ins, mid));
@@ -4218,7 +4237,8 @@ function xaBeX64PpXmmHiDeadM(mk, xs, fuel) {
       (op === 89n) ||
       (op === 90n) ||
       (op === 94n) ||
-      (op === 96n))) {
+      (op === 96n) ||
+      (op === 262n))) {
       return xaBeX64PpXmmHiDeadM(mk, tail(xs), al_wrap((fuel - 1n)));
     } else if ((op === 101n)) {
       const db = al_wrap((1n << (nth(1n, ins) & 63n)));

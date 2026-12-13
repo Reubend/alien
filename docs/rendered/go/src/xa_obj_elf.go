@@ -2568,6 +2568,7 @@ func xaFfiCstrFlagsDeadP(xs any, live any, tails any, seen any) any {
 			145,
 			148,
 			163,
+			262,
 		},
 	)) {
 		return xaFfiCstrFlagsDeadP(
@@ -2615,6 +2616,7 @@ func xaFfiCstrReadsRegP(ins any, r any) any {
 			185,
 			191,
 			195,
+			262,
 		},
 	)) {
 		return nil
@@ -2671,6 +2673,7 @@ func xaFfiCstrWritesRegP(ins any, r any) any {
 			185,
 			191,
 			195,
+			262,
 		},
 	)) {
 		return nil

@@ -1287,7 +1287,7 @@
                        (equal hn "/")))
                    (xa-o2-f64abi-all-f64-loop (xa-o2-f64abi-push-exprs args rem) kenv tenv ftypes stypes funs fn curset))
                   ((or
-                     (and (equal argc 1) (or (equal hn "f64") (equal hn "f64sqrt")))
+                     (and (equal argc 1) (or (equal hn "f64") (equal hn "f64sqrt") (equal hn "f64-floor") (equal hn "f64-ceil") (equal hn "f64-trunc")))
                      (and (equal argc 2)
                        (or (equal hn "f64+")
                          (equal hn "f64-")
@@ -1471,7 +1471,7 @@
 ;; `(_ . nstk)` to continue, or nil to fail.
 (def xa-o2-f64abi-step-call-f64 (hn args argc rem kenv tenv ftypes stypes funs fn curset)
   (cond
-    ((and (equal argc 1) (equal hn "f64sqrt"))
+    ((and (equal argc 1) (or (equal hn "f64sqrt") (equal hn "f64-floor") (equal hn "f64-ceil") (equal hn "f64-trunc")))
      (cons 'ok (cons (list (car args) 'f64 nil kenv tenv) rem)))
     ((and (equal argc 1) (equal hn "f64"))
      (cond

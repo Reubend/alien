@@ -148,10 +148,22 @@ private fun alInit7() {
 }
 
 private fun alInit8() {
-    xaeDefB(xaeBF16Widen, "f16-bits->f32", f16BitsToF32, int)
+    xaeDefB(xaeBF64Floor, "f64-floor", f64Floor, f64num)
 }
 
 private fun alInit9() {
+    xaeDefB(xaeBF64Ceil, "f64-ceil", f64Ceil, f64num)
+}
+
+private fun alInit10() {
+    xaeDefB(xaeBF64Trunc, "f64-trunc", f64Trunc, f64num)
+}
+
+private fun alInit11() {
+    xaeDefB(xaeBF16Widen, "f16-bits->f32", f16BitsToF32, int)
+}
+
+private fun alInit12() {
     xaeDefB(xaeBF16Narrow, "f32->f16-bits", f32ToF16Bits, f64numF64)
 }
 
@@ -287,7 +299,7 @@ fun xaeDefBBytesAt(fname: Any?, bname: Any?, width: Any?, op: Any?): Any? {
     )
 }
 
-private fun alInit16() {
+private fun alInit19() {
     xaeDefB(xaeBCons, "cons", cons, any, any)
 }
 
@@ -356,27 +368,27 @@ fun xaeBList(args: Any?, genv: Any?): Any? {
     return args
 }
 
-private fun alInit26() {
+private fun alInit29() {
     xaeDefB(xaeBNull, "null", `null`, any)
 }
 
-private fun alInit27() {
+private fun alInit30() {
     xaeDefB(xaeBNot, "not", not, any)
 }
 
-private fun alInit28() {
+private fun alInit31() {
     xaeDefB(xaeBPairp, "pairp", pairp, any)
 }
 
-private fun alInit29() {
+private fun alInit32() {
     xaeDefB(xaeBSymbolp, "symbolp", symbolp, any)
 }
 
-private fun alInit30() {
+private fun alInit33() {
     xaeDefB(xaeBStringp, "stringp", stringp, any)
 }
 
-private fun alInit31() {
+private fun alInit34() {
     xaeDefB(xaeBNumberp, "numberp", numberp, any)
 }
 
@@ -393,7 +405,7 @@ fun xaeBFunctionp(args: Any?, genv: Any?): Any? {
     return (functionp(v) != null && !(xaeFuturep(v) != null))
 }
 
-private fun alInit34() {
+private fun alInit37() {
     xaeDefB(xaeBEq, "eq", eq, any, any)
 }
 
@@ -1016,7 +1028,7 @@ fun xaeBAppend(args: Any?, genv: Any?): Any? {
     }
 }
 
-private fun alInit62() {
+private fun alInit65() {
     xaeDefB(xaeBReverse, "reverse", reverse, any)
 }
 
@@ -1036,7 +1048,7 @@ fun xaeLengthVal(v: Any?): Long {
     }
 }
 
-private fun alInit64() {
+private fun alInit67() {
     xaeDefB(xaeBLength, "length", xaeLengthVal, any)
 }
 
@@ -1124,11 +1136,11 @@ fun xaeMemberLoop(k: Any?, xs: Any?): Any? {
     }
 }
 
-private fun alInit70() {
+private fun alInit73() {
     xaeDefB(xaeBAssoc, "assoc", xaeAssocLoop, any, any)
 }
 
-private fun alInit71() {
+private fun alInit74() {
     xaeDefB(xaeBMember, "member", xaeMemberLoop, any, any)
 }
 
@@ -1300,35 +1312,35 @@ fun xaeDefBNumCmp(fname: Any?, bname: Any?, intOp: Any?, f64Op: Any?): Any? {
     )
 }
 
-private fun alInit85() {
+private fun alInit88() {
     xaeDefBNumCmp(xaeBLt, "<", Lt, f64Lt)
 }
 
-private fun alInit86() {
+private fun alInit89() {
     xaeDefBNumCmp(xaeBGt, ">", Gt, f64Gt)
 }
 
-private fun alInit87() {
+private fun alInit90() {
     xaeDefB(xaeBLe, "<=", LtEq, int, int)
 }
 
-private fun alInit88() {
+private fun alInit91() {
     xaeDefB(xaeBGe, ">=", GtEq, int, int)
 }
 
-private fun alInit89() {
+private fun alInit92() {
     xaeDefBNumCmp(xaeBNumEq, "=", Eq, f64Eq)
 }
 
-private fun alInit90() {
+private fun alInit93() {
     xaeDefB(xaeBStringLength, "string-length", len, str)
 }
 
-private fun alInit91() {
+private fun alInit94() {
     xaeDefBRef(xaeBStringRef, "string-ref", str, idx, len, stringRef)
 }
 
-private fun alInit92() {
+private fun alInit95() {
     xaeDefB(xaeBSubstring, "substring", sub, str, idx, idx)
 }
 
@@ -1342,11 +1354,11 @@ fun xaeBStringAppend(args: Any?, genv: Any?): Any? {
     return bytesConcat(args)
 }
 
-private fun alInit94() {
+private fun alInit97() {
     xaeDefB(xaeBSha256, "sha256", sha256, str)
 }
 
-private fun alInit95() {
+private fun alInit98() {
     xaeDefB(xaeBHmacSha256, "hmac-sha256", hmacSha256, str, str)
 }
 
@@ -1368,15 +1380,15 @@ fun xaeBBytesSha256Slice(args: Any?, genv: Any?): Any? {
     return bytesSha256Slice(hdr, data, off, slen)
 }
 
-private fun alInit97() {
+private fun alInit100() {
     xaeDefB(xaeBStringDowncase, "string-downcase", stringDowncase, str)
 }
 
-private fun alInit98() {
+private fun alInit101() {
     xaeDefB(xaeBCharCode, "char-code", charCode, str)
 }
 
-private fun alInit99() {
+private fun alInit102() {
     xaeDefB(xaeBStringToSymbol, "string-to-symbol", sym, str)
 }
 
@@ -1396,15 +1408,15 @@ fun xaeBSymbolToString(args: Any?, genv: Any?): Any? {
     }
 }
 
-private fun alInit101() {
+private fun alInit104() {
     xaeDefB(xaeBStringToNumber, "string-to-number", int, str)
 }
 
-private fun alInit102() {
+private fun alInit105() {
     xaeDefB(xaeBNumberToString, "number-to-string", str, int)
 }
 
-private fun alInit103() {
+private fun alInit106() {
     xaeDefBRef(xaeBCharCodeAt, "char-code-at", str, idx, len, at)
 }
 
@@ -1463,39 +1475,39 @@ fun xaeBStringJoin(args: Any?, genv: Any?): Any? {
     }
 }
 
-private fun alInit108() {
+private fun alInit111() {
     xaeDefB(xaeBStrbufNew, "strbuf-new", strbufNew, any)
 }
 
-private fun alInit109() {
+private fun alInit112() {
     xaeDefB(xaeBStrbufp, "strbufp", strbufp, any)
 }
 
-private fun alInit110() {
+private fun alInit113() {
     xaeDefB(xaeBStrbufLen, "strbuf-len", strbufLen, any)
 }
 
-private fun alInit111() {
+private fun alInit114() {
     xaeDefB(xaeBStrbufPushByte, "strbuf-push-byte!", strbufPushByteBang, any, any)
 }
 
-private fun alInit112() {
+private fun alInit115() {
     xaeDefB(xaeBStrbufPushStr, "strbuf-push-str!", strbufPushStrBang, any, any)
 }
 
-private fun alInit113() {
+private fun alInit116() {
     xaeDefB(xaeBStrbufPushI64, "strbuf-push-i64!", strbufPushI64Bang, any, any)
 }
 
-private fun alInit114() {
+private fun alInit117() {
     xaeDefB(xaeBStrbufToStr, "strbuf-to-str", strbufToStr, any)
 }
 
-private fun alInit115() {
+private fun alInit118() {
     xaeDefB(xaeBStrbufClear, "strbuf-clear!", strbufClearBang, any)
 }
 
-private fun alInit116() {
+private fun alInit119() {
     xaeDefB(xaeBStrbufPushBackref, "strbuf-push-backref!", strbufPushBackrefBang, any, any, any)
 }
 
@@ -1536,31 +1548,31 @@ fun xaeBReadFile(args: Any?, genv: Any?): Any? {
     }
 }
 
-private fun alInit121() {
+private fun alInit124() {
     xaeDefBCap(xaeBWriteFile, "write-file", Bangfs, writeFile, str, str)
 }
 
-private fun alInit122() {
+private fun alInit125() {
     xaeDefBCap(xaeBWriteStdout, "write-stdout", Bangio, writeStdout, str)
 }
 
-private fun alInit123() {
+private fun alInit126() {
     xaeDefBCap(xaeBAppendFile, "append-file", Bangfs, appendFile, str, str)
 }
 
-private fun alInit124() {
+private fun alInit127() {
     xaeDefBCap(xaeBReadLine, "read-line", Bangio, readLine)
 }
 
-private fun alInit125() {
+private fun alInit128() {
     xaeDefBCap(xaeBCliArgs, "cli-args", Bangio, cliArgs)
 }
 
-private fun alInit126() {
+private fun alInit129() {
     xaeDefB(xaeBFormatSexp, "format-sexp", xaeFormatSexp, any)
 }
 
-private fun alInit127() {
+private fun alInit130() {
     xaeDefB(xaeBFormatProgram, "format-program", xaeFormatProgram, any)
 }
 
@@ -1648,7 +1660,7 @@ fun xaeVecRefVal(v: List<Any?>, idx: Long): Any? {
     return xaeVecUnwrap(v)[idx.toInt()]
 }
 
-private fun alInit138() {
+private fun alInit141() {
     xaeDefBRef(xaeBVecRef, "vec-ref", vec, cidx, xaeVecLenVal, xaeVecRefVal)
 }
 
@@ -1675,15 +1687,15 @@ fun xaeBVecSet(args: Any?, genv: Any?): Any? {
     }
 }
 
-private fun alInit140() {
+private fun alInit143() {
     xaeDefB(xaeBVecLen, "vec-len", xaeVecLenVal, vec)
 }
 
-private fun alInit141() {
+private fun alInit144() {
     xaeDefB(xaeBVecp, "vecp", xaeVecp, any)
 }
 
-private fun alInit142() {
+private fun alInit145() {
     xaeDefB(xaeBMakeMap, "make-map", map)
 }
 
@@ -1728,7 +1740,7 @@ private fun xaeBMapHas(args: Any?, genv: List<Any?>): Boolean {
     return xaeMapHasEq(xaeExpectMap(args.first, "map-has"), cadr(args), xaeGenvPlainMapsP(genv))
 }
 
-private fun alInit148() {
+private fun alInit151() {
     xaeDefB(xaeBMapLen, "map-len", xaeMapLenVal, map)
 }
 
@@ -1955,19 +1967,19 @@ private fun xaeBMapKeys(args: Any?, genv: List<Any?>): List<Any?> {
     return xaeMapKeys(xaeExpectMap(xaeArity1(args, "map-keys"), "map-keys"), xaeGenvPlainMapsP(genv))
 }
 
-private fun alInit164() {
+private fun alInit167() {
     xaeDefB(xaeBMapp, "mapp", xaeMapp, any)
 }
 
-private fun alInit165() {
+private fun alInit168() {
     xaeDefB(xaeBBytesByte, "bytes-byte", bytesByte, int)
 }
 
-private fun alInit166() {
+private fun alInit169() {
     xaeDefB(xaeBBytesU32, "bytes-u32", bytesU32, int)
 }
 
-private fun alInit167() {
+private fun alInit170() {
     xaeDefB(xaeBBytesU64, "bytes-u64", bytesU64, int)
 }
 
@@ -1990,19 +2002,19 @@ fun xaeBBytesPatchU32(args: Any?, genv: Any?): Any? {
     }
 }
 
-private fun alInit170() {
+private fun alInit173() {
     xaeDefBCap(xaeBBytesWriteFile, "bytes-write-file", Bangfs, bytesWriteFile, str, str, idx)
 }
 
-private fun alInit171() {
+private fun alInit174() {
     xaeDefBBytesAt(xaeBBytesU32At, "bytes-u32-at", 4L, bytesU32At)
 }
 
-private fun alInit172() {
+private fun alInit175() {
     xaeDefBBytesAt(xaeBBytesU64At, "bytes-u64-at", 8L, bytesU64At)
 }
 
-private fun alInit173() {
+private fun alInit176() {
     xaeDefB(xaeBFxAdd, "fx+", fxPlus, idx, idx)
 }
 
@@ -2021,7 +2033,7 @@ fun xaeBFxSub(args: Any?, genv: Any?): Any? {
     }
 }
 
-private fun alInit175() {
+private fun alInit178() {
     xaeDefB(xaeBFxMul, "fx*", fxStar, idx, idx)
 }
 
@@ -2049,51 +2061,51 @@ fun xaeDefBFxDivisor(fname: Any?, bname: Any?, op: Any?): Any? {
     )
 }
 
-private fun alInit177() {
+private fun alInit180() {
     xaeDefBFxDivisor(xaeBFxDiv, "fx/", fxDiv)
 }
 
-private fun alInit178() {
+private fun alInit181() {
     xaeDefBFxDivisor(xaeBFxMod, "fxmod", fxmod)
 }
 
-private fun alInit179() {
+private fun alInit182() {
     xaeDefB(xaeBFxLt, "fx<", fxLt, idx, idx)
 }
 
-private fun alInit180() {
+private fun alInit183() {
     xaeDefB(xaeBFxGt, "fx>", fxGt, idx, idx)
 }
 
-private fun alInit181() {
+private fun alInit184() {
     xaeDefB(xaeBFxLe, "fx<=", fxLtEq, idx, idx)
 }
 
-private fun alInit182() {
+private fun alInit185() {
     xaeDefB(xaeBFxGe, "fx>=", fxGtEq, idx, idx)
 }
 
-private fun alInit183() {
+private fun alInit186() {
     xaeDefB(xaeBFxEq, "fx=", fxEq, idx, idx)
 }
 
-private fun alInit184() {
+private fun alInit187() {
     xaeDefB(xaeBFxand, "fxand", fxand, idx, idx)
 }
 
-private fun alInit185() {
+private fun alInit188() {
     xaeDefB(xaeBFxor, "fxor", fxor, idx, idx)
 }
 
-private fun alInit186() {
+private fun alInit189() {
     xaeDefB(xaeBFxxor, "fxxor", fxxor, idx, idx)
 }
 
-private fun alInit187() {
+private fun alInit190() {
     xaeDefB(xaeBFxshl, "fxshl", fxshl, idx, idx)
 }
 
-private fun alInit188() {
+private fun alInit191() {
     xaeDefB(xaeBFxshr, "fxshr", fxshr, idx, idx)
 }
 
@@ -2129,11 +2141,11 @@ fun xaeBSpawn(args: Any?, genv: Any?): Any? {
     }
 }
 
-private fun alInit191() {
+private fun alInit194() {
     xaeDefBCap(xaeBSelf, "self", Bangactors, self)
 }
 
-private fun alInit192() {
+private fun alInit195() {
     xaeDefB(xaeBPidp, "pidp", pidp, any)
 }
 
@@ -2191,7 +2203,7 @@ fun xaeBRecvTimeout(args: Any?, genv: Any?): Any? {
     }
 }
 
-private fun alInit197() {
+private fun alInit200() {
     xaeDefBCap(xaeBMonitor, "monitor", Bangactors, monitor, pid)
 }
 

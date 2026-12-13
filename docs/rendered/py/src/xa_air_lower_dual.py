@@ -1311,32 +1311,41 @@ def xa_air_l_dual_fresh_op_p(bn):
                         (
                             al_equal(bn, "f64sqrt") or
                             (
-                                al_equal(bn, "f64-vec-ref") or
+                                al_equal(bn, "f64-floor") or
                                 (
-                                    al_equal(bn, "f32-vec-ref") or
+                                    al_equal(bn, "f64-ceil") or
                                     (
-                                        al_equal(bn, "f64-vec-dot") or
+                                        al_equal(bn, "f64-trunc") or
                                         (
-                                            al_equal(bn, "f32-vec-dot") or
+                                            al_equal(bn, "f64-vec-ref") or
                                             (
-                                                al_equal(bn, "f32-vec-dot-at") or
+                                                al_equal(bn, "f32-vec-ref") or
                                                 (
-                                                    al_equal(bn, "f64-vec-sum") or
+                                                    al_equal(bn, "f64-vec-dot") or
                                                     (
-                                                        al_equal(bn, "f32-vec-sum") or
+                                                        al_equal(bn, "f32-vec-dot") or
                                                         (
-                                                            al_equal(bn, "ext-bytes-f32-dot-at") or
+                                                            al_equal(bn, "f32-vec-dot-at") or
                                                             (
-                                                                al_equal(bn, "ext-bytes-f32-l2-at") or
+                                                                al_equal(bn, "f64-vec-sum") or
                                                                 (
-                                                                    al_equal(bn, "__xa_raw_f64_ref") or
+                                                                    al_equal(bn, "f32-vec-sum") or
                                                                     (
-                                                                        al_equal(bn, "bits->f64") or
+                                                                        al_equal(bn, "ext-bytes-f32-dot-at") or
                                                                         (
-                                                                            al_equal(bn, "bytes-f64-at") or
+                                                                            al_equal(bn, "ext-bytes-f32-l2-at") or
                                                                             (
-                                                                                al_equal(bn, "ffi-read-f64") or
-                                                                                (al_equal(bn, "ffi-read-f32") or (al_equal(bn, "ffi-f64-dot-ptr") or al_equal(bn, "error")))
+                                                                                al_equal(bn, "__xa_raw_f64_ref") or
+                                                                                (
+                                                                                    al_equal(bn, "bits->f64") or
+                                                                                    (
+                                                                                        al_equal(bn, "bytes-f64-at") or
+                                                                                        (
+                                                                                            al_equal(bn, "ffi-read-f64") or
+                                                                                            (al_equal(bn, "ffi-read-f32") or (al_equal(bn, "ffi-f64-dot-ptr") or al_equal(bn, "error")))
+                                                                                        )
+                                                                                    )
+                                                                                )
                                                                             )
                                                                         )
                                                                     )

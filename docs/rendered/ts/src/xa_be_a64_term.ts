@@ -3519,6 +3519,9 @@ export function xaBeA64ChkOneInst(ins: unknown, idx: unknown, errs: unknown): un
       case sym("rev"):
       case sym("rev32"):
       case sym("fsqrt-d"):
+      case sym("frintm-d"):
+      case sym("frintp-d"):
+      case sym("frintz-d"):
       case sym("fmov-dd"):
       case sym("fmov-dx"):
       case sym("fmov-xd"):

@@ -1850,8 +1850,7 @@ func xctRtKind(name string) any {
 	} else if (alEqual(name, "rt_w1d_vec_writable") ||
 		alEqual(name, "rt_w1d_strbuf_writable") ||
 		alEqual(name, "rt_w1d_in_nursery") ||
-		alEqual(name, "rt_w1d_hash_seed") ||
-		alEqual(name, "rt_x64_wr_slow")) {
+		alEqual(name, "rt_w1d_hash_seed")) {
 		return "meta0"
 	} else if alEqual(name, "rt_b_fxmulhi") {
 		return "mulhi"
@@ -4259,6 +4258,9 @@ func xctFloatOpP(op string) bool {
 		alEqual(op, "l.fmul") ||
 		alEqual(op, "l.fdiv") ||
 		alEqual(op, "l.fsqrt") ||
+		alEqual(op, "l.ffloor") ||
+		alEqual(op, "l.fceil") ||
+		alEqual(op, "l.ftrunc") ||
 		alEqual(op, "l.fma") ||
 		alEqual(op, "l.fmsub") ||
 		alEqual(op, "l.fmin") ||

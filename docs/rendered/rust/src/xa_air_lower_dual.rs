@@ -1508,32 +1508,41 @@ pub fn xa_air_l_dual_fresh_op_p(bn: Val) -> Val {
                         (
                             (bn == "f64sqrt") ||
                             (
-                                (bn == "f64-vec-ref") ||
+                                (bn == "f64-floor") ||
                                 (
-                                    (bn == "f32-vec-ref") ||
+                                    (bn == "f64-ceil") ||
                                     (
-                                        (bn == "f64-vec-dot") ||
+                                        (bn == "f64-trunc") ||
                                         (
-                                            (bn == "f32-vec-dot") ||
+                                            (bn == "f64-vec-ref") ||
                                             (
-                                                (bn == "f32-vec-dot-at") ||
+                                                (bn == "f32-vec-ref") ||
                                                 (
-                                                    (bn == "f64-vec-sum") ||
+                                                    (bn == "f64-vec-dot") ||
                                                     (
-                                                        (bn == "f32-vec-sum") ||
+                                                        (bn == "f32-vec-dot") ||
                                                         (
-                                                            (bn == "ext-bytes-f32-dot-at") ||
+                                                            (bn == "f32-vec-dot-at") ||
                                                             (
-                                                                (bn == "ext-bytes-f32-l2-at") ||
+                                                                (bn == "f64-vec-sum") ||
                                                                 (
-                                                                    (bn == "__xa_raw_f64_ref") ||
+                                                                    (bn == "f32-vec-sum") ||
                                                                     (
-                                                                        (bn == "bits->f64") ||
+                                                                        (bn == "ext-bytes-f32-dot-at") ||
                                                                         (
-                                                                            (bn == "bytes-f64-at") ||
+                                                                            (bn == "ext-bytes-f32-l2-at") ||
                                                                             (
-                                                                                (bn == "ffi-read-f64") ||
-                                                                                ((bn == "ffi-read-f32") || ((bn == "ffi-f64-dot-ptr") || (bn == "error")))
+                                                                                (bn == "__xa_raw_f64_ref") ||
+                                                                                (
+                                                                                    (bn == "bits->f64") ||
+                                                                                    (
+                                                                                        (bn == "bytes-f64-at") ||
+                                                                                        (
+                                                                                            (bn == "ffi-read-f64") ||
+                                                                                            ((bn == "ffi-read-f32") || ((bn == "ffi-f64-dot-ptr") || (bn == "error")))
+                                                                                        )
+                                                                                    )
+                                                                                )
                                                                             )
                                                                         )
                                                                     )

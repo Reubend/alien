@@ -1877,7 +1877,8 @@ pub fn xa_typ_builtin_arg_type(hn: Val, argc: Val, idx: Val) -> Val {
                             "fxmulhi"
                         ))))) {
                     1
-                } else if (((argc == 1) && al_truthy(&(xa_str_in(hn, "f64sqrt", "f64->int", "f64->str", "f64->bits")))) ||
+                } else if (((argc == 1) &&
+                        al_truthy(&(xa_str_in(hn, "f64sqrt", "f64-floor", "f64-ceil", "f64-trunc", "f64->int", "f64->str", "f64->bits")))) ||
                     ((argc == 2) &&
                         al_truthy(&(xa_str_in(hn, "f64+", "f64-", "f64*", "f64/", "f64<", "f64>", "f64="))))) {
                     "f64"

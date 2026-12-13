@@ -5588,6 +5588,9 @@ xa_air_r2v_ro_pure_p(Op) ->
         (Op =:= "l.fmul") orelse
         (Op =:= "l.fdiv") orelse
         (Op =:= "l.fsqrt") orelse
+        (Op =:= "l.ffloor") orelse
+        (Op =:= "l.fceil") orelse
+        (Op =:= "l.ftrunc") orelse
         (Op =:= "l.add") orelse
         (Op =:= "l.sub") orelse
         (Op =:= "l.mul") orelse

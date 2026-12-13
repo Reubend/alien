@@ -3298,6 +3298,12 @@ func xaAirLRtBuiltinLo(_ hn: Any?) -> Any? {
         return [2, 2, "rt_b_f64_div", nil]
     } else if hn == "f64sqrt" {
         return [1, 1, "rt_b_f64_sqrt", nil]
+    } else if hn == "f64-floor" {
+        return [1, 1, "rt_b_f64_floor", nil]
+    } else if hn == "f64-ceil" {
+        return [1, 1, "rt_b_f64_ceil", nil]
+    } else if hn == "f64-trunc" {
+        return [1, 1, "rt_b_f64_trunc", nil]
     } else if hn == "f64<" {
         return [2, 2, "rt_b_f64_lt", nil]
     } else if hn == "f64>" {

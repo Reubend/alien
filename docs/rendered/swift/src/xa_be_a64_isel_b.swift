@@ -3933,6 +3933,21 @@ private func xaBeA64LowerInstOpG4(_ ins: Any?, _ st: Any?, _ opstr: Any?, _ args
                 }
             }())
             return xaBeA64StoreFpr(d0Xloc, tx, fr, s1)
+        } else if (opstr == "l.ffloor" || opstr == "l.fceil" || opstr == "l.ftrunc") {
+            let aop = ({
+                if opstr == "l.ffloor" {
+                    return "frintm-d"
+                } else if opstr == "l.fceil" {
+                    return "frintp-d"
+                } else {
+                    return "frintz-d"
+                }
+            }())
+            let dx = xaBeA64OpFprId(d0Xloc)
+            let tx = (dx >= 0 ? dx : 30)
+            let s0 = xaBeA64LoadOpFprTyped(args.0, "f64", tx, locMap, vmap, fr, dataMap, st)
+            let s1 = xaBeA64Emit([aop, tx, tx], s0)
+            return xaBeA64StoreFpr(d0Xloc, tx, fr, s1)
         } else if opstr == "l.fma" {
             return xaBeA64EmitFma(
                 d0Xloc,

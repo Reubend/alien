@@ -474,7 +474,7 @@ func xaBeX64LeafMinsOkPOpts(_ ins: Any?, _ lm: Any?, _ win64P: Any?) -> Any? {
     } else if op == 80 {
         return ((xaBeX64LeafRegOkPWin(nth(1, ins), win64P)) != nil &&
             (xaBeX64LeafXmmOkP(nth(2, ins), win64P)) != nil)
-    } else if (xaBeX64LeafInP(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195])) != nil {
+    } else if (xaBeX64LeafInP(op, [83, 86, 87, 88, 89, 90, 91, 94, 152, 168, 184, 185, 195, 262])) != nil {
         return ((xaBeX64LeafXmmOkP(nth(1, ins), win64P)) != nil &&
             (xaBeX64LeafXmmOkP(nth(2, ins), win64P)) != nil)
     } else {
@@ -644,7 +644,8 @@ func xaBeX64LeafFlagsDeadP(_ xs: Any?, _ live: Any?, _ tails: Any?, _ seen: Any?
             141,
             145,
             148,
-            163
+            163,
+            262
         ]
     )) != nil {
         return xaBeX64LeafFlagsDeadP(xs.1, xaBeX64LeafMinus(live, xaBeX64LeafFlagsDef(xs.0), nil), tails, seen)
@@ -689,7 +690,8 @@ func xaBeX64LeafReadsRegP(_ ins: Any?, _ r: Any?) -> Any? {
             184,
             185,
             191,
-            195
+            195,
+            262
         ]
     )) != nil {
         return nil

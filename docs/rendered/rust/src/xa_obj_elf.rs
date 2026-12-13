@@ -2228,7 +2228,8 @@ fn xa_ffi_cstr_flags_dead_p(xs: Val, live: Val, tails: Val, seen: Val) -> Val {
             141,
             145,
             148,
-            163
+            163,
+            262
         ]
     ))) {
         xa_ffi_cstr_flags_dead_p(tail(xs), xa_be_x64_leaf_minus(live, xa_be_x64_leaf_flags_def(head(xs)), None), tails, seen)
@@ -2270,7 +2271,8 @@ fn xa_ffi_cstr_reads_reg_p(ins: Val, r: Val) -> Val {
             184,
             185,
             191,
-            195
+            195,
+            262
         ]
     ))) {
         None
@@ -2326,7 +2328,8 @@ fn xa_ffi_cstr_writes_reg_p(ins: Val, r: Val) -> Val {
             184,
             185,
             191,
-            195
+            195,
+            262
         ]
     ))) {
         None

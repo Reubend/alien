@@ -266,16 +266,24 @@ xaire_call_rt(Rname, Vals, St) ->
                 )
             );
             AlCase_15 when AlCase_15 =:= "rt_b_f64_fma"; AlCase_15 =:= "rt_b_f32_fma"; AlCase_15 =:= "rt_b_f16_bits_to_f32"; AlCase_15 =:= "rt_b_f32_to_f16_bits" -> xaire_call_rt_fpx(Rname, Vals, St);
-            "rt_b_f64_sqrt" -> xaire_req_arity(
+            AlCase_16 when AlCase_16 =:= "rt_b_f64_sqrt"; AlCase_16 =:= "rt_b_f64_floor"; AlCase_16 =:= "rt_b_f64_ceil"; AlCase_16 =:= "rt_b_f64_trunc" -> xaire_req_arity(
                 1,
-                "rt_b_f64_sqrt",
+                Rname,
                 Vals,
                 xaire_ok_star_(
                     (fa(xaire_rt_unbox_f64(al_nth(0, Vals), dgen, mem)))(),
-                    {values, true, [xaire_wrap_arena(f64sqrt(fa), astk)]}
+                    begin
+                        R_1 = case Rname of
+                            "rt_b_f64_sqrt" -> f64sqrt(fa);
+                            "rt_b_f64_floor" -> f64_floor(fa);
+                            "rt_b_f64_ceil" -> f64_ceil(fa);
+                            _ -> f64_trunc(fa)
+                        end,
+                        {values, true, [xaire_wrap_arena(R_1, astk)]}
+                    end
                 )
             );
-            AlCase_16 when AlCase_16 =:= "rt_b_f64_lt"; AlCase_16 =:= "rt_b_f64_gt"; AlCase_16 =:= "rt_b_f64_eq" -> xaire_req_arity(
+            AlCase_17 when AlCase_17 =:= "rt_b_f64_lt"; AlCase_17 =:= "rt_b_f64_gt"; AlCase_17 =:= "rt_b_f64_eq" -> xaire_req_arity(
                 2,
                 Rname,
                 Vals,
@@ -1628,6 +1636,22 @@ xaire_eval_l_float(Op, Args, D0ty) ->
                         false -> R_1
                     end
                 )}
+                end
+            )
+        );
+        AlCase_3 when AlCase_3 =:= "l.ffloor"; AlCase_3 =:= "l.fceil"; AlCase_3 =:= "l.ftrunc" -> xaire_req_min_arity(
+            1,
+            Op,
+            Args,
+            xaire_ok_star_(
+                (a(xaire_req_f64(al_nth(0, Args), Op)))(),
+                begin
+                    R_2 = case Op of
+                        "l.ffloor" -> f64_floor(a);
+                        "l.fceil" -> f64_ceil(a);
+                        _ -> f64_trunc(a)
+                    end,
+                    {values, true, xaire_mk_f64(R_2)}
                 end
             )
         );
