@@ -3198,6 +3198,9 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     al_equal(nm, "rt_sha1_blocks_shani") ||
     al_equal(nm, "rt_aead_hw_probe") ||
     al_equal(nm, "rt_aead_aes128_ecb_hw") ||
+    al_equal(nm, "rt_aead_aes_ecb_hw") ||
+    al_equal(nm, "rt_aead_aes128_cbcmac_hw") ||
+    al_equal(nm, "rt_aead_aes128_ctr_hw") ||
     al_equal(nm, "rt_aead_aes128_gcm_hw") ||
     al_equal(nm, "rt_aead_aes256_gcm_hw") ||
     al_equal(nm, "rt_adler32_hw") ||
@@ -3234,6 +3237,11 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
     al_equal(nm, "rt_fe25519_ed_dbl_hw") ||
     al_equal(nm, "rt_fe25519_ed_add_hw") ||
     al_equal(nm, "rt_ecc_lookup_hw") ||
+    al_equal(nm, "rt_p384_mont_mul_hw") ||
+    al_equal(nm, "rt_p384_mont_sq_hw") ||
+    al_equal(nm, "rt_p384_add_hw") ||
+    al_equal(nm, "rt_p384_sub_hw") ||
+    al_equal(nm, "rt_p384_lookup_hw") ||
     al_equal(nm, "rt_modexp_hw_probe") ||
     al_equal(nm, "rt_mont_mul_hw") ||
     al_equal(nm, "rt_mont_sqr_hw") ||

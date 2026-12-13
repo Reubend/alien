@@ -1798,11 +1798,11 @@ function xaYmmName(r) {
   return ("ymm" + al_str(r));
 }
 
-/** Map a condition-code mnemonic string (o/b/e/l/g/...) to its 4-bit x86-64 opcode nibble 0..15. */
+/** Map a canonical x86-64 condition-code mnemonic (o/no/b/ae/e/ne/be/a/s/ns/l/ge/le/g) to its 4-bit opcode nibble 0..15; fail closed on any other string. */
 /** @param {string} cc @returns {bigint} */
 function xaCcCode(cc) {
   if ((al_len(cc) === 0n)) {
-    return 15n;
+    throw new Error("xa-cc-code: empty condition code");
   } else {
     switch (al_at(cc, 0n)) {
       case 110n:
@@ -1814,7 +1814,7 @@ function xaCcCode(cc) {
         } else if (al_equal(cc, "ns")) {
           return 9n;
         } else {
-          return 15n;
+          throw new Error(("xa-cc-code: unknown condition code: " + cc));
         }
       }
       case 101n:
@@ -1822,7 +1822,7 @@ function xaCcCode(cc) {
         if (al_equal(cc, "e")) {
           return 4n;
         } else {
-          return 15n;
+          throw new Error(("xa-cc-code: unknown condition code: " + cc));
         }
       }
       case 108n:
@@ -1832,15 +1832,17 @@ function xaCcCode(cc) {
         } else if (al_equal(cc, "le")) {
           return 14n;
         } else {
-          return 15n;
+          throw new Error(("xa-cc-code: unknown condition code: " + cc));
         }
       }
       case 103n:
       {
-        if (al_equal(cc, "ge")) {
+        if (al_equal(cc, "g")) {
+          return 15n;
+        } else if (al_equal(cc, "ge")) {
           return 13n;
         } else {
-          return 15n;
+          throw new Error(("xa-cc-code: unknown condition code: " + cc));
         }
       }
       case 97n:
@@ -1850,7 +1852,7 @@ function xaCcCode(cc) {
         } else if (al_equal(cc, "ae")) {
           return 3n;
         } else {
-          return 15n;
+          throw new Error(("xa-cc-code: unknown condition code: " + cc));
         }
       }
       case 98n:
@@ -1860,7 +1862,7 @@ function xaCcCode(cc) {
         } else if (al_equal(cc, "be")) {
           return 6n;
         } else {
-          return 15n;
+          throw new Error(("xa-cc-code: unknown condition code: " + cc));
         }
       }
       case 111n:
@@ -1868,7 +1870,7 @@ function xaCcCode(cc) {
         if (al_equal(cc, "o")) {
           return 0n;
         } else {
-          return 15n;
+          throw new Error(("xa-cc-code: unknown condition code: " + cc));
         }
       }
       case 115n:
@@ -1876,12 +1878,12 @@ function xaCcCode(cc) {
         if (al_equal(cc, "s")) {
           return 8n;
         } else {
-          return 15n;
+          throw new Error(("xa-cc-code: unknown condition code: " + cc));
         }
       }
       default:
       {
-        return 15n;
+        throw new Error(("xa-cc-code: unknown condition code: " + cc));
       }
     }
   }

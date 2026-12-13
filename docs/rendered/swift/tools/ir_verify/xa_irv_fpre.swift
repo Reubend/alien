@@ -1670,6 +1670,9 @@ private func xavFpKnownStubP(_ nm: String) -> Bool {
         nm == "rt_sha1_blocks_shani" ||
         nm == "rt_aead_hw_probe" ||
         nm == "rt_aead_aes128_ecb_hw" ||
+        nm == "rt_aead_aes_ecb_hw" ||
+        nm == "rt_aead_aes128_cbcmac_hw" ||
+        nm == "rt_aead_aes128_ctr_hw" ||
         nm == "rt_aead_aes128_gcm_hw" ||
         nm == "rt_aead_aes256_gcm_hw" ||
         nm == "rt_adler32_hw" ||
@@ -1706,6 +1709,11 @@ private func xavFpKnownStubP(_ nm: String) -> Bool {
         nm == "rt_fe25519_ed_dbl_hw" ||
         nm == "rt_fe25519_ed_add_hw" ||
         nm == "rt_ecc_lookup_hw" ||
+        nm == "rt_p384_mont_mul_hw" ||
+        nm == "rt_p384_mont_sq_hw" ||
+        nm == "rt_p384_add_hw" ||
+        nm == "rt_p384_sub_hw" ||
+        nm == "rt_p384_lookup_hw" ||
         nm == "rt_modexp_hw_probe" ||
         nm == "rt_mont_mul_hw" ||
         nm == "rt_mont_sqr_hw" ||

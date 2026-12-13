@@ -4212,35 +4212,123 @@ xa_rt_pqc_probe_onto(Acc) ->
 
 %% True when any AEAD runtime entry is present in the shaken runtime routine set `rt-names`.
 xa_rt_aead_needed_p(RtNames) ->
-    ((not al_null(xa_sb_has_p("rt_b_bytes_aes128_ecb_block", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_bytes_aes128_gcm_seal", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_bytes_aes128_gcm_open", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_seal", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_open", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_bytes_aes128_gcm_seal_iv", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_bytes_aes128_gcm_open_iv", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_seal_iv", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_open_iv", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_bytes_chacha20_poly1305_seal", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_bytes_chacha20_poly1305_open", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_siv_seal", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_siv_open", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_secret_slot_aead_seal", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_secret_slot_aead_open", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_secret_slot_aead_seal_into", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_fbip_secret_slot_aead_seal_into", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_secret_slot_aead_open_into", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_fbip_secret_slot_aead_open_into", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_secret_slot_tls13_seal", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_secret_slot_tls13_open", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_secret_slot_aes128_ecb", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_secret_slot_hmac_into", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_secret_slot_hkdf_expand", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_bytes_sha512", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_bytes_sha384", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_b_i32_vec_argon2_fill_block", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_fbip_i32_vec_argon2_fill_block", RtNames))) orelse
-        (not al_null(xa_sb_has_p("rt_w1d_pqc_hw_flags", RtNames)))).
+    case (not al_null(xa_sb_has_p("rt_b_bytes_aes128_ecb_block", RtNames))) of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            case (not al_null(xa_sb_has_p("rt_b_bytes_aes128_gcm_seal", RtNames))) of
+                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                _ ->
+                    case (not al_null(xa_sb_has_p("rt_b_bytes_aes128_gcm_open", RtNames))) of
+                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                        _ ->
+                            case (not al_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_seal", RtNames))) of
+                                AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
+                                _ ->
+                                    case (not al_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_open", RtNames))) of
+                                        AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
+                                        _ ->
+                                            case (not al_null(xa_sb_has_p("rt_b_bytes_aes128_gcm_seal_iv", RtNames))) of
+                                                AlOr_6 when AlOr_6 =/= nil, AlOr_6 =/= false -> AlOr_6;
+                                                _ ->
+                                                    case (not al_null(xa_sb_has_p("rt_b_bytes_aes128_gcm_open_iv", RtNames))) of
+                                                        AlOr_7 when AlOr_7 =/= nil, AlOr_7 =/= false -> AlOr_7;
+                                                        _ ->
+                                                            case (not al_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_seal_iv", RtNames))) of
+                                                                AlOr_8 when AlOr_8 =/= nil, AlOr_8 =/= false -> AlOr_8;
+                                                                _ ->
+                                                                    case (not al_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_open_iv", RtNames))) of
+                                                                        AlOr_9 when AlOr_9 =/= nil, AlOr_9 =/= false -> AlOr_9;
+                                                                        _ ->
+                                                                            case (not al_null(xa_sb_has_p("rt_b_bytes_chacha20_poly1305_seal", RtNames))) of
+                                                                                AlOr_10 when AlOr_10 =/= nil, AlOr_10 =/= false -> AlOr_10;
+                                                                                _ ->
+                                                                                    case (not al_null(xa_sb_has_p("rt_b_bytes_chacha20_poly1305_open", RtNames))) of
+                                                                                        AlOr_11 when AlOr_11 =/= nil, AlOr_11 =/= false -> AlOr_11;
+                                                                                        _ ->
+                                                                                            case (not al_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_siv_seal", RtNames))) of
+                                                                                                AlOr_12 when AlOr_12 =/= nil, AlOr_12 =/= false -> AlOr_12;
+                                                                                                _ ->
+                                                                                                    case (not al_null(xa_sb_has_p("rt_b_bytes_aes256_gcm_siv_open", RtNames))) of
+                                                                                                        AlOr_13 when AlOr_13 =/= nil, AlOr_13 =/= false -> AlOr_13;
+                                                                                                        _ ->
+                                                                                                            case (not al_null(xa_sb_has_p("rt_b_secret_slot_aead_seal", RtNames))) of
+                                                                                                                AlOr_14 when AlOr_14 =/= nil, AlOr_14 =/= false -> AlOr_14;
+                                                                                                                _ ->
+                                                                                                                    case (not al_null(xa_sb_has_p("rt_b_secret_slot_aead_open", RtNames))) of
+                                                                                                                        AlOr_15 when AlOr_15 =/= nil, AlOr_15 =/= false -> AlOr_15;
+                                                                                                                        _ ->
+                                                                                                                            case (not al_null(xa_sb_has_p("rt_b_secret_slot_aead_seal_into", RtNames))) of
+                                                                                                                                AlOr_16 when AlOr_16 =/= nil, AlOr_16 =/= false -> AlOr_16;
+                                                                                                                                _ ->
+                                                                                                                                    case (not al_null(xa_sb_has_p("rt_fbip_secret_slot_aead_seal_into", RtNames))) of
+                                                                                                                                        AlOr_17 when AlOr_17 =/= nil, AlOr_17 =/= false -> AlOr_17;
+                                                                                                                                        _ ->
+                                                                                                                                            case (not al_null(xa_sb_has_p("rt_b_secret_slot_aead_open_into", RtNames))) of
+                                                                                                                                                AlOr_18 when AlOr_18 =/= nil, AlOr_18 =/= false -> AlOr_18;
+                                                                                                                                                _ ->
+                                                                                                                                                    case (not al_null(xa_sb_has_p("rt_fbip_secret_slot_aead_open_into", RtNames))) of
+                                                                                                                                                        AlOr_19 when AlOr_19 =/= nil, AlOr_19 =/= false -> AlOr_19;
+                                                                                                                                                        _ ->
+                                                                                                                                                            case (not al_null(xa_sb_has_p("rt_b_secret_slot_tls13_seal", RtNames))) of
+                                                                                                                                                                AlOr_20 when AlOr_20 =/= nil, AlOr_20 =/= false -> AlOr_20;
+                                                                                                                                                                _ ->
+                                                                                                                                                                    case (not al_null(xa_sb_has_p("rt_b_secret_slot_tls13_open", RtNames))) of
+                                                                                                                                                                        AlOr_21 when AlOr_21 =/= nil, AlOr_21 =/= false -> AlOr_21;
+                                                                                                                                                                        _ ->
+                                                                                                                                                                            case (not al_null(xa_sb_has_p("rt_b_secret_slot_aes128_ecb", RtNames))) of
+                                                                                                                                                                                AlOr_22 when AlOr_22 =/= nil, AlOr_22 =/= false -> AlOr_22;
+                                                                                                                                                                                _ ->
+                                                                                                                                                                                    case (not al_null(xa_sb_has_p("rt_b_secret_slot_hmac_into", RtNames))) of
+                                                                                                                                                                                        AlOr_23 when AlOr_23 =/= nil, AlOr_23 =/= false -> AlOr_23;
+                                                                                                                                                                                        _ ->
+                                                                                                                                                                                            case (not al_null(xa_sb_has_p("rt_b_secret_slot_hkdf_expand", RtNames))) of
+                                                                                                                                                                                                AlOr_24 when AlOr_24 =/= nil, AlOr_24 =/= false -> AlOr_24;
+                                                                                                                                                                                                _ ->
+                                                                                                                                                                                                    case (not al_null(xa_sb_has_p("rt_b_bytes_sha512", RtNames))) of
+                                                                                                                                                                                                        AlOr_25 when AlOr_25 =/= nil, AlOr_25 =/= false -> AlOr_25;
+                                                                                                                                                                                                        _ ->
+                                                                                                                                                                                                            case (not al_null(xa_sb_has_p("rt_b_bytes_sha384", RtNames))) of
+                                                                                                                                                                                                                AlOr_26 when AlOr_26 =/= nil, AlOr_26 =/= false -> AlOr_26;
+                                                                                                                                                                                                                _ ->
+                                                                                                                                                                                                                    case (not al_null(xa_sb_has_p("rt_b_i32_vec_argon2_fill_block", RtNames))) of
+                                                                                                                                                                                                                        AlOr_27 when AlOr_27 =/= nil, AlOr_27 =/= false -> AlOr_27;
+                                                                                                                                                                                                                        _ ->
+                                                                                                                                                                                                                            case (not al_null(xa_sb_has_p("rt_fbip_i32_vec_argon2_fill_block", RtNames))) of
+                                                                                                                                                                                                                                AlOr_28 when AlOr_28 =/= nil, AlOr_28 =/= false -> AlOr_28;
+                                                                                                                                                                                                                                _ ->
+                                                                                                                                                                                                                                    case (not al_null(xa_sb_has_p("rt_w1d_pqc_hw_flags", RtNames))) of
+                                                                                                                                                                                                                                        AlOr_29 when AlOr_29 =/= nil, AlOr_29 =/= false -> AlOr_29;
+                                                                                                                                                                                                                                        _ ->
+                                                                                                                                                                                                                                            xa_rt_aead_simd_needed_p(RtNames)
+                                                                                                                                                                                                                                    end
+                                                                                                                                                                                                                            end
+                                                                                                                                                                                                                    end
+                                                                                                                                                                                                            end
+                                                                                                                                                                                                    end
+                                                                                                                                                                                            end
+                                                                                                                                                                                    end
+                                                                                                                                                                            end
+                                                                                                                                                                    end
+                                                                                                                                                            end
+                                                                                                                                                    end
+                                                                                                                                            end
+                                                                                                                                    end
+                                                                                                                            end
+                                                                                                                    end
+                                                                                                            end
+                                                                                                    end
+                                                                                            end
+                                                                                    end
+                                                                            end
+                                                                    end
+                                                            end
+                                                    end
+                                            end
+                                    end
+                            end
+                    end
+            end
+    end.
 
 %% Emit all x86-64 hardware AEAD leaves as an xa-asm IR list (constants materialized via instructions).
 xa_rt_aead_x64_ir() ->
@@ -5217,51 +5305,54 @@ xa_rt_ecc_probe_onto(Acc) ->
 xa_rt_ecc_needed_p(RtNames) ->
     (not al_null(xa_sb_has_p("rt_w1d_ecc_hw_flags", RtNames))).
 
-%% Emit the ECC probe, eight field arithmetic leaves, four fused point-op leaves and the AVX2 lookup leaf.
+%% Emit the ECC probe, eight field arithmetic leaves, four fused point-op leaves, the AVX2 lookup leaf, and the P-384 leaves.
 xa_rt_ecc_x64_ir() ->
-    lists:reverse(xa_rt_ecc_lookup_onto(
-    xa_rt_ed_add_onto(
-        xa_rt_ed_dbl_onto(
-            xa_rt_p256_madd_onto(
-                xa_rt_p256_dbl_onto(
-                    xa_rt_ecc_addsub_onto(
-                        xa_rt_ecc_addsub_onto(
+    xa_append_fast(
+        lists:reverse(xa_rt_ecc_lookup_onto(
+            xa_rt_ed_add_onto(
+                xa_rt_ed_dbl_onto(
+                    xa_rt_p256_madd_onto(
+                        xa_rt_p256_dbl_onto(
                             xa_rt_ecc_addsub_onto(
                                 xa_rt_ecc_addsub_onto(
-                                    xa_rt_ecc_sq_onto(
-                                        xa_rt_ecc_mul_onto(
+                                    xa_rt_ecc_addsub_onto(
+                                        xa_rt_ecc_addsub_onto(
                                             xa_rt_ecc_sq_onto(
-                                                xa_rt_ecc_mul_onto(xa_rt_ecc_probe_onto(nil), "rt_fe25519_mul_hw", 0),
-                                                "rt_fe25519_sq_hw",
-                                                0
+                                                xa_rt_ecc_mul_onto(
+                                                    xa_rt_ecc_sq_onto(
+                                                        xa_rt_ecc_mul_onto(xa_rt_ecc_probe_onto(nil), "rt_fe25519_mul_hw", 0),
+                                                        "rt_fe25519_sq_hw",
+                                                        0
+                                                    ),
+                                                    "rt_p256_mont_mul_hw",
+                                                    1
+                                                ),
+                                                "rt_p256_mont_sq_hw",
+                                                1
                                             ),
-                                            "rt_p256_mont_mul_hw",
-                                            1
+                                            "rt_fe25519_add_hw",
+                                            0,
+                                            nil
                                         ),
-                                        "rt_p256_mont_sq_hw",
-                                        1
+                                        "rt_fe25519_sub_hw",
+                                        0,
+                                        true
                                     ),
-                                    "rt_fe25519_add_hw",
-                                    0,
+                                    "rt_p256_add_hw",
+                                    1,
                                     nil
                                 ),
-                                "rt_fe25519_sub_hw",
-                                0,
+                                "rt_p256_sub_hw",
+                                1,
                                 true
-                            ),
-                            "rt_p256_add_hw",
-                            1,
-                            nil
-                        ),
-                        "rt_p256_sub_hw",
-                        1,
-                        true
+                            )
+                        )
                     )
                 )
             )
-        )
-    )
-)).
+        )),
+        xa_rt_p384_x64_ir()
+    ).
 
 %% Emit `adcx` (pfx 102) or `adox` (pfx 243) `r64 dst, [base + disp]`.
 % local

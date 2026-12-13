@@ -1765,10 +1765,10 @@ export function xaYmmName(r: bigint): string {
   return ("ymm" + al_str(r));
 }
 
-/** Map a condition-code mnemonic string (o/b/e/l/g/...) to its 4-bit x86-64 opcode nibble 0..15. */
+/** Map a canonical x86-64 condition-code mnemonic (o/no/b/ae/e/ne/be/a/s/ns/l/ge/le/g) to its 4-bit opcode nibble 0..15; fail closed on any other string. */
 export function xaCcCode(cc: string): bigint {
   if ((al_len(cc) === 0n)) {
-    return 15n;
+    throw new Error("xa-cc-code: empty condition code");
   } else {
     switch (al_at(cc, 0n)) {
       case 110n:
@@ -1780,7 +1780,7 @@ export function xaCcCode(cc: string): bigint {
         } else if (al_equal(cc, "ns")) {
           return 9n;
         } else {
-          return 15n;
+          throw new Error(("xa-cc-code: unknown condition code: " + cc));
         }
       }
       case 101n:
@@ -1788,7 +1788,7 @@ export function xaCcCode(cc: string): bigint {
         if (al_equal(cc, "e")) {
           return 4n;
         } else {
-          return 15n;
+          throw new Error(("xa-cc-code: unknown condition code: " + cc));
         }
       }
       case 108n:
@@ -1798,15 +1798,17 @@ export function xaCcCode(cc: string): bigint {
         } else if (al_equal(cc, "le")) {
           return 14n;
         } else {
-          return 15n;
+          throw new Error(("xa-cc-code: unknown condition code: " + cc));
         }
       }
       case 103n:
       {
-        if (al_equal(cc, "ge")) {
+        if (al_equal(cc, "g")) {
+          return 15n;
+        } else if (al_equal(cc, "ge")) {
           return 13n;
         } else {
-          return 15n;
+          throw new Error(("xa-cc-code: unknown condition code: " + cc));
         }
       }
       case 97n:
@@ -1816,7 +1818,7 @@ export function xaCcCode(cc: string): bigint {
         } else if (al_equal(cc, "ae")) {
           return 3n;
         } else {
-          return 15n;
+          throw new Error(("xa-cc-code: unknown condition code: " + cc));
         }
       }
       case 98n:
@@ -1826,7 +1828,7 @@ export function xaCcCode(cc: string): bigint {
         } else if (al_equal(cc, "be")) {
           return 6n;
         } else {
-          return 15n;
+          throw new Error(("xa-cc-code: unknown condition code: " + cc));
         }
       }
       case 111n:
@@ -1834,7 +1836,7 @@ export function xaCcCode(cc: string): bigint {
         if (al_equal(cc, "o")) {
           return 0n;
         } else {
-          return 15n;
+          throw new Error(("xa-cc-code: unknown condition code: " + cc));
         }
       }
       case 115n:
@@ -1842,12 +1844,12 @@ export function xaCcCode(cc: string): bigint {
         if (al_equal(cc, "s")) {
           return 8n;
         } else {
-          return 15n;
+          throw new Error(("xa-cc-code: unknown condition code: " + cc));
         }
       }
       default:
       {
-        return 15n;
+        throw new Error(("xa-cc-code: unknown condition code: " + cc));
       }
     }
   }

@@ -5781,28 +5781,23 @@ func xaAirM4bOptLFnPostRo(fn any, roFns any) any {
 		nb := func() any { if vecp(blks) { return alLen(blks) }; return 0 }()
 		probeP := alAnd((nb >= 4), func() any { return xaAirPwfAnyProbeP(blks, 0, nb) })
 		cyc := func() any { if (alTruthy(loopP) && (!alTruthy(probeP))) { return xaAirM4bBlksHasCycleP(blks, xaAirFnBlkidx(fn)) }; return true }()
-		q1 := func() any {
-			if alTruthy(probeP) {
-				r := xaAirOptPwfFnRo(fn, roFns)
-				if alTruthy(loopP) {
-					return xaAirOptLShlFactorFn(r)
-				} else {
-					return r
-				}
-			} else if (!alTruthy(loopP)) {
-				return fn
-			} else if alTruthy(cyc) {
-				return xaAirOptLShlFactorFn(fn)
+		q0 := func() any { if alTruthy(probeP) { return xaAirOptPwfFnRo(fn, roFns) }; return fn }()
+		q1a := func() any {
+			if (!alTruthy(loopP)) {
+				return q0
+			} else if (alTruthy(probeP) || alTruthy(cyc)) {
+				return xaAirOptLShlFactorFn(q0)
 			} else {
-				fb0 := xaAirOptLShlFactorCore(fn)
+				fb0 := xaAirOptLShlFactorCore(q0)
 				fb1 := xaAirOptLColdSinkFn(fb0)
-				if (alEq(fb0, fn) && alEq(fb1, fb0)) {
+				if (alEq(fb0, q0) && alEq(fb1, fb0)) {
 					return fb1
 				} else {
 					return xaAirOptLShlFactorCore(fb1)
 				}
 			}
 		}()
+		q1 := func() any { if ((!alTruthy(loopP)) || alEq(q1a, q0)) { return q1a }; return xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(q1a))) }()
 		if (!alTruthy(loopP)) {
 			q5 := xaAirOptBrSelectFn(xaAirOptSbBatchFn(q1))
 			if (xaAirWproofCallsOf(q5) == nil) {

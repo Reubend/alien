@@ -1374,8 +1374,12 @@ def xa_be_a64_inst_word_g3(op, a1, a2, a3, a4):
         return xa_be_a64_dproc2_word(1577082880, a1, a2, a3)
     elif al_equal(__xar_case_k, sym("v-aese")):
         return xa_be_a64_dproc2_word(1311262720, a1, a2, 0)
+    elif al_equal(__xar_case_k, sym("v-aesd")):
+        return xa_be_a64_dproc2_word(1311266816, a1, a2, 0)
     elif al_equal(__xar_case_k, sym("v-aesmc")):
         return xa_be_a64_dproc2_word(1311270912, a1, a2, 0)
+    elif al_equal(__xar_case_k, sym("v-aesimc")):
+        return xa_be_a64_dproc2_word(1311275008, a1, a2, 0)
     elif al_equal(__xar_case_k, sym("v-pmull")):
         return xa_be_a64_dproc2_word(249618432, a1, a2, a3)
     elif al_equal(__xar_case_k, sym("v-pmull2")):

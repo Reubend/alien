@@ -155,6 +155,9 @@
 
 (def- xa-simd-aesenc (acc dst src) (xa-simd-sse38 acc 220 dst src))
 (def- xa-simd-aesenclast (acc dst src) (xa-simd-sse38 acc 221 dst src))
+(def- xa-simd-aesimc (acc dst src) (xa-simd-sse38 acc 219 dst src))
+(def- xa-simd-aesdec (acc dst src) (xa-simd-sse38 acc 222 dst src))
+(def- xa-simd-aesdeclast (acc dst src) (xa-simd-sse38 acc 223 dst src))
 (def- xa-simd-aeskeygen (acc dst src imm) (xa-simd-sse3a acc 223 dst src imm))
 (def- xa-simd-pclmul (acc dst src imm) (xa-simd-sse3a acc 68 dst src imm))
 (def- xa-simd-pslldq (acc dst imm)
@@ -2124,6 +2127,134 @@
         (+ j 1)))))
 
 ;;; ----------------------------------------------------------------------------
+;;; 7b. AES-128/256 ECB (enc/dec), AES-128 CBC-MAC, and 4-block AES-128 CTR32BE leaves
+;;; ----------------------------------------------------------------------------
+
+;; Expand AES-128 round keys 1..10 from xmm0 into `[rsp + 16..175]`.
+(def- xa-simd-aes128-exp-lp (acc rcons off)
+  (if (null rcons) acc
+    (xa-simd-aes128-exp-lp (xa-simd-rk-step acc 0 0 (car rcons) 255 off) (cdr rcons) (+ off 16))))
+
+;; Expand 16-byte AES-128 key at `[base + disp]` into `[rsp + 0..175]`.
+(def- xa-simd-aes128-expand (acc base disp)
+  (xa-simd-aes128-exp-lp (xa-asm acc (movdqu-xm 0 base disp) (movdqu-mx 4 0 0))
+    '(1 2 4 8 16 32 64 128 27 54) 16))
+
+;; Apply `nr` AES encryption rounds to `blk` with round keys at `[rsp + 0..16*nr]`.
+(def- xa-simd-enc1-nr-lp (acc blk off last)
+  (if (= off last)
+    (xa-simd-aesenclast (xa-asm acc (movdqu-xm 15 4 last)) blk 15)
+    (xa-simd-enc1-nr-lp (xa-simd-aesenc (xa-asm acc (movdqu-xm 15 4 off)) blk 15) blk (+ off 16) last)))
+
+;; Encrypt 1 block in `blk` with `nr` rounds (10 or 14) using round keys at `[rsp + 0..]`.
+(def- xa-simd-enc1-nr (acc blk nr)
+  (xa-simd-enc1-nr-lp (xa-asm acc (movdqu-xm 15 4 0) (pxor-xx blk 15)) blk 16 (* nr 16)))
+
+;; Apply `nr` AES decryption rounds to `blk` using forward round keys at `[rsp + 0..16*nr]` via on-the-fly `aesimc`.
+(def- xa-simd-dec1-nr-lp (acc blk off)
+  (if (= off 0)
+    (xa-simd-aesdeclast (xa-asm acc (movdqu-xm 15 4 0)) blk 15)
+    (xa-simd-dec1-nr-lp
+      (xa-simd-aesdec (xa-simd-aesimc (xa-asm acc (movdqu-xm 15 4 off)) 15 15) blk 15)
+      blk (- off 16))))
+
+;; Decrypt 1 block in `blk` with `nr` rounds (10 or 14) using forward round keys at `[rsp + 0..]`.
+(def- xa-simd-dec1-nr (acc blk nr)
+  (let ((top (* nr 16)))
+    (xa-simd-dec1-nr-lp (xa-asm acc (movdqu-xm 15 4 top) (pxor-xx blk 15)) blk (- top 16))))
+
+;; Apply `nr` AES encryption rounds to 4 blocks in `xmm0..xmm3` with round keys at `[rsp + 0..16*nr]`.
+(def- xa-simd-enc4-nr-lp (acc off last)
+  (if (= off last)
+    (let* ((a0 (xa-asm acc (movdqu-xm 15 4 last)))
+           (a1 (xa-simd-aesenclast (xa-simd-aesenclast a0 0 15) 1 15)))
+      (xa-simd-aesenclast (xa-simd-aesenclast a1 2 15) 3 15))
+    (let* ((a0 (xa-asm acc (movdqu-xm 15 4 off)))
+           (a1 (xa-simd-aesenc (xa-simd-aesenc a0 0 15) 1 15)))
+      (xa-simd-enc4-nr-lp (xa-simd-aesenc (xa-simd-aesenc a1 2 15) 3 15) (+ off 16) last))))
+
+;; Encrypt 4 blocks in `xmm0..xmm3` with `nr` rounds using round keys at `[rsp + 0..]`.
+(def- xa-simd-enc4-nr (acc nr)
+  (xa-simd-enc4-nr-lp
+    (xa-asm acc (movdqu-xm 15 4 0) (pxor-xx 0 15) (pxor-xx 1 15) (pxor-xx 2 15) (pxor-xx 3 15))
+    16 (* nr 16)))
+
+;; Emit `rt_aead_aes_ecb_hw(rdi = ctx {key, in, out, nr, is_dec}) -> 0` (AES-128/256 ECB enc/dec, full wipe).
+(def- xa-rt-aead-aes-ecb-onto (acc)
+  (let* ((a0 (xa-asm acc (label "rt_aead_aes_ecb_hw") (sub-ri 4 248) (mov-rr 8 7)
+               (mov-rm 6 8 0) (mov-rm 0 8 24) (mov-rm 1 8 32)
+               (cmp-ri 0 14) (jcc "e" ".Laecb_256")))
+         (a1 (xa-asm (xa-simd-aes128-expand a0 6 0) (mov-rm 2 8 8) (movdqu-xm 3 2 0)
+               (cmp-ri 1 0) (jcc "ne" ".Laecb_128d")))
+         (a2 (xa-asm (xa-simd-enc1-nr a1 3 10) (jmp ".Laecb_st") (label ".Laecb_128d")))
+         (a3 (xa-asm (xa-simd-dec1-nr a2 3 10) (jmp ".Laecb_st") (label ".Laecb_256")))
+         (a4 (xa-asm (xa-simd-aes256-expand a3 6 0) (mov-rm 2 8 8) (movdqu-xm 3 2 0)
+               (cmp-ri 1 0) (jcc "ne" ".Laecb_256d")))
+         (a5 (xa-asm (xa-simd-enc1-nr a4 3 14) (jmp ".Laecb_st") (label ".Laecb_256d")))
+         (a6 (xa-asm (xa-simd-dec1-nr a5 3 14) (label ".Laecb_st")
+               (mov-rm 2 8 16) (movdqu-mx 2 0 3) (pxor-xx 1 1))))
+    (xa-asm (xa-simd-zero-xmms (xa-simd-wipe16 a6 0 15) 0) (add-ri 4 248) (xor-rr 0 0) (ret))))
+
+;; Emit `rt_aead_aes128_cbcmac_hw(rdi = ctx {key, iv, in, nblocks, out}) -> 0` (1 key expansion, full wipe).
+(def- xa-rt-aead-aes128-cbcmac-onto (acc)
+  (let* ((a0 (xa-asm acc (label "rt_aead_aes128_cbcmac_hw") (sub-ri 4 184) (mov-rr 8 7) (mov-rm 6 8 0)))
+         (a1 (xa-asm (xa-simd-aes128-expand a0 6 0)
+               (mov-rm 2 8 8) (movdqu-xm 3 2 0)
+               (mov-rm 6 8 16) (mov-rm 1 8 24)
+               (label ".Lacm_lp") (cmp-ri 1 0) (jcc "e" ".Lacm_dn")
+               (movdqu-xm 4 6 0) (pxor-xx 3 4)))
+         (a2 (xa-asm (xa-simd-enc1-nr a1 3 10)
+               (add-ri 6 16) (sub-ri 1 1) (jmp ".Lacm_lp")
+               (label ".Lacm_dn") (mov-rm 2 8 32) (movdqu-mx 2 0 3) (pxor-xx 1 1))))
+    (xa-asm (xa-simd-zero-xmms (xa-simd-wipe16 a2 0 11) 0) (add-ri 4 184) (xor-rr 0 0) (ret))))
+
+;; Emit `rt_aead_aes128_ctr_hw(rdi = ctx {key, iv, in, in_len, out}) -> 0` (4-block pipelined CTR32BE, full wipe).
+(def- xa-rt-aead-aes128-ctr-onto (acc)
+  (let* ((a0 (xa-asm acc (label "rt_aead_aes128_ctr_hw") (sub-ri 4 248) (mov-rr 8 7) (mov-rm 6 8 0)))
+         (a1 (xa-simd-store-u32s
+               (xa-simd-store-u32s (xa-simd-aes128-expand a0 6 0) 0 192 '(202182159 134810123 67438087 66051))
+               0 208 '(1 0 0 0)))
+         (a2 (xa-asm a1
+               (movdqu-xm 6 4 192) (movdqu-xm 7 4 208)
+               (mov-rm 2 8 8) (movdqu-xm 11 2 0) (pshufb-xx 11 6)
+               (mov-rm 6 8 16) (mov-rm 1 8 24) (mov-rm 2 8 32)
+               (label ".Lactr_b4") (cmp-ri 1 64) (jcc "b" ".Lactr_b1")
+               (movdqa-xx 0 11) (movdqa-xx 1 11)))
+         (a3 (xa-simd-paddd a2 1 7))
+         (a4 (xa-simd-paddd (xa-asm a3 (movdqa-xx 2 1)) 2 7))
+         (a5 (xa-simd-paddd (xa-asm a4 (movdqa-xx 3 2)) 3 7))
+         (a6 (xa-simd-paddd (xa-asm a5 (movdqa-xx 11 3)) 11 7))
+         (a7 (xa-asm (xa-simd-enc4-nr (xa-asm a6 (pshufb-xx 0 6) (pshufb-xx 1 6) (pshufb-xx 2 6) (pshufb-xx 3 6)) 10)
+               (movdqu-xm 4 6 0) (movdqu-xm 5 6 16) (movdqu-xm 12 6 32) (movdqu-xm 13 6 48)
+               (pxor-xx 0 4) (pxor-xx 1 5) (pxor-xx 2 12) (pxor-xx 3 13)
+               (movdqu-mx 2 0 0) (movdqu-mx 2 16 1) (movdqu-mx 2 32 2) (movdqu-mx 2 48 3)
+               (add-ri 6 64) (add-ri 2 64) (sub-ri 1 64) (jmp ".Lactr_b4")
+               (label ".Lactr_b1") (cmp-ri 1 16) (jcc "b" ".Lactr_rem")
+               (movdqa-xx 0 11)))
+         (a8 (xa-asm (xa-simd-enc1-nr (xa-asm (xa-simd-paddd a7 11 7) (pshufb-xx 0 6)) 0 10)
+               (movdqu-xm 4 6 0) (pxor-xx 0 4) (movdqu-mx 2 0 0)
+               (add-ri 6 16) (add-ri 2 16) (sub-ri 1 16) (jmp ".Lactr_b1")
+               (label ".Lactr_rem") (cmp-ri 1 0) (jcc "e" ".Lactr_dn")
+               (movdqa-xx 0 11) (pshufb-xx 0 6)))
+         (a9 (xa-asm (xa-simd-enc1-nr a8 0 10)
+               (movdqu-mx 4 176 0) (xor-rr 10 10)
+               (label ".Lactr_rlp")
+               (movzx-rm8 0 6 0)
+               (mov-rr 11 4) (add-ri 11 176) (add-rr 11 10)
+               (movzx-rm8 9 11 0) (xor-rr 9 0) (mov-mr8 2 0 9)
+               (add-ri 6 1) (add-ri 2 1) (add-ri 10 1) (cmp-rr 10 1) (jcc "b" ".Lactr_rlp")
+               (label ".Lactr_dn") (xor-rr 9 9) (pxor-xx 1 1))))
+    (xa-asm (xa-simd-zero-xmms (xa-simd-wipe16 a9 0 15) 0) (add-ri 4 248) (xor-rr 0 0) (ret))))
+
+;; True when any AES block-mode builtin in `xa_air_rt_w1_data_sha1.aln` is present in `rt-names`.
+(def xa-rt-aead-simd-needed-p (rt-names)
+  (or (not (null (xa-sb-has-p "rt_b_bytes_aes256_ecb_block" rt-names)))
+      (not (null (xa-sb-has-p "rt_b_bytes_aes128_ecb_decrypt_block" rt-names)))
+      (not (null (xa-sb-has-p "rt_b_bytes_aes256_ecb_decrypt_block" rt-names)))
+      (not (null (xa-sb-has-p "rt_b_bytes_aes128_cbc_mac" rt-names)))
+      (not (null (xa-sb-has-p "rt_b_bytes_aes128_ctr32be" rt-names)))))
+
+;;; ----------------------------------------------------------------------------
 ;;; 8. Top-level emitter for SIMD crypto leaves
 ;;; ----------------------------------------------------------------------------
 
@@ -2137,7 +2268,10 @@
       xa-rt-keccak1x-avx512-onto
       xa-rt-keccak1x-absorb-avx512-onto
       xa-rt-argon2-avx512-onto
-      xa-rt-argon2-avx2-onto)))
+      xa-rt-argon2-avx2-onto
+      xa-rt-aead-aes-ecb-onto
+      xa-rt-aead-aes128-cbcmac-onto
+      xa-rt-aead-aes128-ctr-onto)))
 
 ;;; ----------------------------------------------------------------------------
 ;;; 9. BMI2 + ADX + AVX2 Montgomery field leaves for P-384 (`i64-vec-ecc`)

@@ -7064,12 +7064,12 @@ func xaAirOptLShlFactorCore(fn any) any {
 	return xaAirOptLShlFactorCoreEx(fn, map[any]any{})
 }
 
-// Pre-PTW `-O2` post-cleanup (no `uiv2`/`cold-sink`, so IPA range/lsub stamping and PTW see untouched entry/cold blocks).
+// Pre-PTW `-O2` post-cleanup (defers shift factoring/`uiv2`/`cold-sink` until post-PTW so IPA, PTW, and twin LSR see unfactored AIR).
 func xaAirOptLO2PostPre(fn any) any {
 	if (!alTruthy(xaAirOptLoopEnabledP(fn))) {
 		return fn
 	} else {
-		return xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(xaAirOptLShlFactorCore(xaAirOptLNormIdxFn(fn)))))
+		return xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(xaAirOptLNormIdxFn(fn))))
 	}
 }
 

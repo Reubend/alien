@@ -2178,6 +2178,9 @@ func xavFpKnownStubP(nm string) bool {
 		alEqual(nm, "rt_sha1_blocks_shani") ||
 		alEqual(nm, "rt_aead_hw_probe") ||
 		alEqual(nm, "rt_aead_aes128_ecb_hw") ||
+		alEqual(nm, "rt_aead_aes_ecb_hw") ||
+		alEqual(nm, "rt_aead_aes128_cbcmac_hw") ||
+		alEqual(nm, "rt_aead_aes128_ctr_hw") ||
 		alEqual(nm, "rt_aead_aes128_gcm_hw") ||
 		alEqual(nm, "rt_aead_aes256_gcm_hw") ||
 		alEqual(nm, "rt_adler32_hw") ||
@@ -2214,6 +2217,11 @@ func xavFpKnownStubP(nm string) bool {
 		alEqual(nm, "rt_fe25519_ed_dbl_hw") ||
 		alEqual(nm, "rt_fe25519_ed_add_hw") ||
 		alEqual(nm, "rt_ecc_lookup_hw") ||
+		alEqual(nm, "rt_p384_mont_mul_hw") ||
+		alEqual(nm, "rt_p384_mont_sq_hw") ||
+		alEqual(nm, "rt_p384_add_hw") ||
+		alEqual(nm, "rt_p384_sub_hw") ||
+		alEqual(nm, "rt_p384_lookup_hw") ||
 		alEqual(nm, "rt_modexp_hw_probe") ||
 		alEqual(nm, "rt_mont_mul_hw") ||
 		alEqual(nm, "rt_mont_sqr_hw") ||

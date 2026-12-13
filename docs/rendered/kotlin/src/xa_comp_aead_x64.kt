@@ -4329,7 +4329,8 @@ fun xaRtAeadNeededP(rtNames: Any?): Any? {
         (xaSbHasP("rt_b_bytes_sha384", rtNames)) != null ||
         (xaSbHasP("rt_b_i32_vec_argon2_fill_block", rtNames)) != null ||
         (xaSbHasP("rt_fbip_i32_vec_argon2_fill_block", rtNames)) != null ||
-        (xaSbHasP("rt_w1d_pqc_hw_flags", rtNames)) != null)
+        (xaSbHasP("rt_w1d_pqc_hw_flags", rtNames)) != null ||
+        xaRtAeadSimdNeededP(rtNames) != null)
 }
 
 // Emit all x86-64 hardware AEAD leaves as an xa-asm IR list (constants materialized via instructions).
@@ -5380,52 +5381,55 @@ fun xaRtEccNeededP(rtNames: Any?): Any? {
     return (xaSbHasP("rt_w1d_ecc_hw_flags", rtNames)) != null
 }
 
-// Emit the ECC probe, eight field arithmetic leaves, four fused point-op leaves and the AVX2 lookup leaf.
+// Emit the ECC probe, eight field arithmetic leaves, four fused point-op leaves, the AVX2 lookup leaf, and the P-384 leaves.
 fun xaRtEccX64Ir(): Any? {
-    return reverse(
-        xaRtEccLookupOnto(
-            xaRtEdAddOnto(
-                xaRtEdDblOnto(
-                    xaRtP256MaddOnto(
-                        xaRtP256DblOnto(
-                            xaRtEccAddsubOnto(
+    return xaAppendFast(
+        reverse(
+            xaRtEccLookupOnto(
+                xaRtEdAddOnto(
+                    xaRtEdDblOnto(
+                        xaRtP256MaddOnto(
+                            xaRtP256DblOnto(
                                 xaRtEccAddsubOnto(
                                     xaRtEccAddsubOnto(
                                         xaRtEccAddsubOnto(
-                                            xaRtEccSqOnto(
-                                                xaRtEccMulOnto(
-                                                    xaRtEccSqOnto(
-                                                        xaRtEccMulOnto(xaRtEccProbeOnto(null), "rt_fe25519_mul_hw", 0L),
-                                                        "rt_fe25519_sq_hw",
-                                                        0L
+                                            xaRtEccAddsubOnto(
+                                                xaRtEccSqOnto(
+                                                    xaRtEccMulOnto(
+                                                        xaRtEccSqOnto(
+                                                            xaRtEccMulOnto(xaRtEccProbeOnto(null), "rt_fe25519_mul_hw", 0L),
+                                                            "rt_fe25519_sq_hw",
+                                                            0L
+                                                        ),
+                                                        "rt_p256_mont_mul_hw",
+                                                        1L
                                                     ),
-                                                    "rt_p256_mont_mul_hw",
+                                                    "rt_p256_mont_sq_hw",
                                                     1L
                                                 ),
-                                                "rt_p256_mont_sq_hw",
-                                                1L
+                                                "rt_fe25519_add_hw",
+                                                0L,
+                                                null
                                             ),
-                                            "rt_fe25519_add_hw",
+                                            "rt_fe25519_sub_hw",
                                             0L,
-                                            null
+                                            true
                                         ),
-                                        "rt_fe25519_sub_hw",
-                                        0L,
-                                        true
+                                        "rt_p256_add_hw",
+                                        1L,
+                                        null
                                     ),
-                                    "rt_p256_add_hw",
+                                    "rt_p256_sub_hw",
                                     1L,
-                                    null
-                                ),
-                                "rt_p256_sub_hw",
-                                1L,
-                                true
+                                    true
+                                )
                             )
                         )
                     )
                 )
             )
-        )
+        ),
+        xaRtP384X64Ir()
     )
 }
 

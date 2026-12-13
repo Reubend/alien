@@ -5391,8 +5391,8 @@ private fun xaAirPtwApplyFns(fns: Any?, twins: Any?, conv: Any?, roFns: Any?, re
     }
 }
 
-// Re-optimize writable-check twins before factoring shifts so loop strength reduction sees the original form.
-// Other loop-enabled functions need only the final shift factoring pass here.
+// Re-optimize writable-check twins before factoring shifts so twin LSR sees unfactored AIR, then run `-O2` post once.
+// Other loop-enabled functions factor shifts once here and run post-factoring cleanup when the IR changed.
 private fun xaAirOptLPwfReopt(fn: Any?): Any? {
     val nm = xaAirFnName(fn)
     val nl = nm.length
@@ -5408,7 +5408,12 @@ private fun xaAirOptLPwfReopt(fn: Any?): Any? {
             return xaAirOptLO2Post(f4)
         }
         xaAirOptLoopEnabledP(fn) != null -> {
-            return xaAirOptLShlFactorFn(fn)
+            val r = xaAirOptLShlFactorFn(fn)
+            if (r == fn) {
+                return fn
+            } else {
+                return xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(r)))
+            }
         }
         else -> {
             return fn

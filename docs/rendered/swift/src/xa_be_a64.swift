@@ -1515,8 +1515,12 @@ private func xaBeA64InstWordG3(_ op: Any?, _ a1: Any?, _ a2: Any?, _ a3: Any?, _
         return xaBeA64Dproc2Word(1577082880, a1, a2, a3)
     case "v-aese":
         return xaBeA64Dproc2Word(1311262720, a1, a2, 0)
+    case "v-aesd":
+        return xaBeA64Dproc2Word(1311266816, a1, a2, 0)
     case "v-aesmc":
         return xaBeA64Dproc2Word(1311270912, a1, a2, 0)
+    case "v-aesimc":
+        return xaBeA64Dproc2Word(1311275008, a1, a2, 0)
     case "v-pmull":
         return xaBeA64Dproc2Word(249618432, a1, a2, a3)
     case "v-pmull2":

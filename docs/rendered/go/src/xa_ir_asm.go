@@ -1890,10 +1890,10 @@ func xaYmmName(r int64) string {
 	return alCat("ymm", alStr(r))
 }
 
-// Map a condition-code mnemonic string (o/b/e/l/g/...) to its 4-bit x86-64 opcode nibble 0..15.
+// Map a canonical x86-64 condition-code mnemonic (o/no/b/ae/e/ne/be/a/s/ns/l/ge/le/g) to its 4-bit opcode nibble 0..15; fail closed on any other string.
 func xaCcCode(cc string) int64 {
 	if (alLen(cc) == 0) {
-		return 15
+		panic("xa-cc-code: empty condition code")
 	} else {
 		__xar_case_k := alAt(cc, 0)
 		switch __xar_case_k {
@@ -1905,13 +1905,13 @@ func xaCcCode(cc string) int64 {
 			} else if alEqual(cc, "ns") {
 				return 9
 			} else {
-				return 15
+				panic(alCat("xa-cc-code: unknown condition code: ", cc))
 			}
 		case 101:
 			if alEqual(cc, "e") {
 				return 4
 			} else {
-				return 15
+				panic(alCat("xa-cc-code: unknown condition code: ", cc))
 			}
 		case 108:
 			if alEqual(cc, "l") {
@@ -1919,13 +1919,15 @@ func xaCcCode(cc string) int64 {
 			} else if alEqual(cc, "le") {
 				return 14
 			} else {
-				return 15
+				panic(alCat("xa-cc-code: unknown condition code: ", cc))
 			}
 		case 103:
-			if alEqual(cc, "ge") {
+			if alEqual(cc, "g") {
+				return 15
+			} else if alEqual(cc, "ge") {
 				return 13
 			} else {
-				return 15
+				panic(alCat("xa-cc-code: unknown condition code: ", cc))
 			}
 		case 97:
 			if alEqual(cc, "a") {
@@ -1933,7 +1935,7 @@ func xaCcCode(cc string) int64 {
 			} else if alEqual(cc, "ae") {
 				return 3
 			} else {
-				return 15
+				panic(alCat("xa-cc-code: unknown condition code: ", cc))
 			}
 		case 98:
 			if alEqual(cc, "b") {
@@ -1941,22 +1943,22 @@ func xaCcCode(cc string) int64 {
 			} else if alEqual(cc, "be") {
 				return 6
 			} else {
-				return 15
+				panic(alCat("xa-cc-code: unknown condition code: ", cc))
 			}
 		case 111:
 			if alEqual(cc, "o") {
 				return 0
 			} else {
-				return 15
+				panic(alCat("xa-cc-code: unknown condition code: ", cc))
 			}
 		case 115:
 			if alEqual(cc, "s") {
 				return 8
 			} else {
-				return 15
+				panic(alCat("xa-cc-code: unknown condition code: ", cc))
 			}
 		default:
-			return 15
+			panic(alCat("xa-cc-code: unknown condition code: ", cc))
 		}
 	}
 }

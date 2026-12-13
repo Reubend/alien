@@ -1287,7 +1287,9 @@ fun xclX64EccLeaves(): Any? {
         "rt_fe25519_sub_hw", "rt_p256_mont_mul_hw", "rt_p256_mont_sq_hw",
         "rt_p256_add_hw", "rt_p256_sub_hw", "rt_p256_dbl_hw", "rt_p256_madd_hw",
         "rt_fe25519_ed_dbl_hw", "rt_fe25519_ed_add_hw", "rt_ecc_lookup_hw",
-        "rt_mont_mul_hw", "rt_mont_sqr_hw", "rt_mont_gather_hw", "rt_mont_rmodn_hw"
+        "rt_p384_mont_mul_hw", "rt_p384_mont_sq_hw", "rt_p384_add_hw",
+        "rt_p384_sub_hw", "rt_p384_lookup_hw", "rt_mont_mul_hw", "rt_mont_sqr_hw",
+        "rt_mont_gather_hw", "rt_mont_rmodn_hw"
     )
 }
 
@@ -1302,6 +1304,9 @@ fun xclPolicy(arch: String, name: String): Any? {
                 listOf("rt_sha512_hw_probe", 0L, 0L),
                 listOf("rt_pqc_hw_probe", 0L, 0L),
                 listOf("rt_aead_aes128_ecb_hw", 1L, 0L, listOf(1L, 2L, 3L, 4L, 9L)),
+                listOf("rt_aead_aes_ecb_hw", 1L, 0L, listOf(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L)),
+                listOf("rt_aead_aes128_cbcmac_hw", 1L, 0L, listOf(1L, 2L, 3L, 4L, 9L)),
+                listOf("rt_aead_aes128_ctr_hw", 1L, 0L, listOf(1L, 2L, 3L, 4L, 9L, 13L, 14L)),
                 listOf("rt_aead_aes128_gcm_hw", 1L, 1L),
                 listOf("rt_aead_aes256_gcm_hw", 1L, 1L),
                 listOf("rt_aead_chacha20_avx2", 1L, 1L, "strict-cc"),
@@ -1318,6 +1323,9 @@ fun xclPolicy(arch: String, name: String): Any? {
                 listOf("rt_sha512_hw_probe", 0L, 0L),
                 listOf("rt_pqc_hw_probe", 0L, 0L),
                 listOf("rt_aead_aes128_ecb_hw", 1L, 0L),
+                listOf("rt_aead_aes_ecb_hw", 1L, 0L),
+                listOf("rt_aead_aes128_cbcmac_hw", 1L, 0L),
+                listOf("rt_aead_aes128_ctr_hw", 1L, 0L),
                 listOf("rt_aead_aes128_gcm_hw", 1L, 1L),
                 listOf("rt_aead_aes256_gcm_hw", 1L, 1L),
                 listOf("rt_aead_chacha20_avx2", 1L, 1L),
@@ -1375,10 +1383,21 @@ fun xclPolicyFind(tbl: Any?, name: String): Any? {
 fun xclKnownLeaves(arch: String): Any? {
     if (arch == "aarch64") {
         return listOf(
-            "rt_aead_hw_probe", "rt_sha512_hw_probe", "rt_pqc_hw_probe",
-            "rt_aead_aes128_ecb_hw", "rt_aead_aes128_gcm_hw", "rt_aead_aes256_gcm_hw",
-            "rt_aead_chacha20_avx2", "rt_sha512_blocks_hw", "rt_keccak1x_hw",
-            "rt_sha256_blocks_shani", "rt_sha1_blocks_shani", "rt_ntt_a64",
+            "rt_aead_hw_probe",
+            "rt_sha512_hw_probe",
+            "rt_pqc_hw_probe",
+            "rt_aead_aes128_ecb_hw",
+            "rt_aead_aes_ecb_hw",
+            "rt_aead_aes128_cbcmac_hw",
+            "rt_aead_aes128_ctr_hw",
+            "rt_aead_aes128_gcm_hw",
+            "rt_aead_aes256_gcm_hw",
+            "rt_aead_chacha20_avx2",
+            "rt_sha512_blocks_hw",
+            "rt_keccak1x_hw",
+            "rt_sha256_blocks_shani",
+            "rt_sha1_blocks_shani",
+            "rt_ntt_a64",
             "rt_pqmul_a64"
         )
     } else {
@@ -1388,6 +1407,9 @@ fun xclKnownLeaves(arch: String): Any? {
                 "rt_sha512_hw_probe",
                 "rt_pqc_hw_probe",
                 "rt_aead_aes128_ecb_hw",
+                "rt_aead_aes_ecb_hw",
+                "rt_aead_aes128_cbcmac_hw",
+                "rt_aead_aes128_ctr_hw",
                 "rt_aead_aes128_gcm_hw",
                 "rt_aead_aes256_gcm_hw",
                 "rt_aead_chacha20_avx2",
@@ -1512,7 +1534,10 @@ fun xclAudit(code: String, p: Long, size: Long, addr: Long, arch: String, sym: S
                 listOf(Pair(ctxk, 3L))
             }
             (arch == "x86-64" &&
-                (sym == "rt_p256_madd_hw" || sym == "rt_fe25519_ed_add_hw" || sym == "rt_mont_gather_hw")) -> {
+                (sym == "rt_p256_madd_hw" ||
+                    sym == "rt_fe25519_ed_add_hw" ||
+                    sym == "rt_mont_gather_hw" ||
+                    sym == "rt_p384_lookup_hw")) -> {
                 listOf(Pair(2L, 2L))
             }
             (arch == "x86-64" && sym == "rt_ecc_lookup_hw") -> {
