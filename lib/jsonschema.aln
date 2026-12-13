@@ -1822,7 +1822,7 @@
                           (let* ((bp (at (sc/fplan-kids p) idx))
                                  (mlen (len m))
                                  (nn (fxshr (sc/fplan-d bp) 8)))
-                            (if (or (fx>= mlen 262143) (fx> nn (fx+ (fx* 2 mlen) 8)))
+                            (if (or (fx>= mlen 262143) (fx>= nn (fx+ (fx* 2 mlen) 8)))
                               (fd-node cx (sc/fplan-id p) inst depth nil steps)
                               (let ((skip (if (fx= (sc/fplan-a p) 1) idx (fx- nb 1))))
                                 (fd-plan-obj-found cx bp m (fx+ depth 2)

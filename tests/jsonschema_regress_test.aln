@@ -924,8 +924,47 @@
         (ck (match wide2k ((res/Ok s) (js/js-valid? s (jp/JObj (map "p0" (jp/JInt 1))))) ((res/Err _) nil))
             "2000-property schema bypasses bump arena cleanly")))))
 
+;; Adds n optional integer properties o0..o(n-1) into affine map m.
+(def- mk-disc-opt-props ((i i64) (n i64) (m (!map str jp/JVal))) -> (map str jp/JVal)
+  (if (fx>= i n)
+    (let ((done m)) done)
+    (mk-disc-opt-props (fx+ i 1) n (put m (cat "o" (str i)) (jp/JObj (map "type" (jp/JStr "integer")))))))
+
+;; Builds one discriminated object branch with required const key k = kv plus nopt optional integer properties.
+(def- mk-disc-wide-branch ((kv str) (nopt i64)) -> jp/JVal
+  (let* (((p0 (!map str jp/JVal)) (put (make-map) "k" (jp/JObj (map "const" (jp/JStr kv)))))
+         (pm (mk-disc-opt-props 0 nopt p0)))
+    (jp/JObj (map "type" (jp/JStr "object")
+                  "required" (jp/JArr (vec (jp/JStr "k")))
+                  "properties" (jp/JObj pm)))))
+
+;; Verifies discriminated oneOf/anyOf stripped-property bail-out threshold parity (nn_orig = 2*mlen + 9: 11 props for
+;; mlen=1 and 13 props for mlen=2) so js-valid? never charges extra decl-loop steps and always agrees with js-validate.
+(def case-disc-bailout-parity () -> str
+  (let* ((s-one11-v (jp/JObj (map "type" (jp/JStr "array")
+                                  "items" (jp/JObj (map "oneOf" (jp/JArr (vec (mk-disc-wide-branch "a" 10) (mk-disc-wide-branch "b" 10))))))))
+         (s-any11-v (jp/JObj (map "type" (jp/JStr "array")
+                                  "items" (jp/JObj (map "anyOf" (jp/JArr (vec (mk-disc-wide-branch "a" 10) (mk-disc-wide-branch "b" 10))))))))
+         (s-one13-v (jp/JObj (map "type" (jp/JStr "array")
+                                  "items" (jp/JObj (map "oneOf" (jp/JArr (vec (mk-disc-wide-branch "a" 12) (mk-disc-wide-branch "b" 12))))))))
+         (o16k (js/jsopts-with-max-steps (js/default-js-opts) 16000))
+         (o20k (js/jsopts-with-max-steps (js/default-js-opts) 20000))
+         (s-one11 (match (js/js-compile-opts s-one11-v o16k) ((res/Ok s) s) ((res/Err e) (error e))))
+         (s-any11 (match (js/js-compile-opts s-any11-v o16k) ((res/Ok s) s) ((res/Err e) (error e))))
+         (s-one13 (match (js/js-compile-opts s-one13-v o20k) ((res/Ok s) s) ((res/Err e) (error e))))
+         (arr-m1 (jp/JArr (vec-make 2000 (jp/JObj (map "k" (jp/JStr "a"))))))
+         (arr-m2 (jp/JArr (vec-make 2000 (jp/JObj (map "k" (jp/JStr "a") "o0" (jp/JInt 1)))))))
+    (verdict "disc-bailout-parity"
+      (->> nil
+        (ck (js/js-valid? s-one11 arr-m1) "disc oneOf 11-prop mlen=1 matches vnode members step budget in js-valid?")
+        (ck (res/ok-p (js/js-validate s-one11 arr-m1)) "disc oneOf 11-prop mlen=1 agrees in js-validate")
+        (ck (js/js-valid? s-any11 arr-m1) "disc anyOf 11-prop mlen=1 matches vnode members step budget in js-valid?")
+        (ck (res/ok-p (js/js-validate s-any11 arr-m1)) "disc anyOf 11-prop mlen=1 agrees in js-validate")
+        (ck (js/js-valid? s-one13 arr-m2) "disc oneOf 13-prop mlen=2 matches vnode members step budget in js-valid?")
+        (ck (res/ok-p (js/js-validate s-one13 arr-m2)) "disc oneOf 13-prop mlen=2 agrees in js-validate")))))
+
 ;; Runs every group.
 (def main () -> str
   (progn
-    (case-c1) (case-h1) (case-h2) (case-h3) (case-h4) (case-l1) (case-m1) (case-m2) (case-m3) (case-m4) (case-l2) (case-r306) (case-r361) (case-r391) (case-jmes-depth) (case-wasm-stack) (case-jmes-fusion) (case-jmes-deep-o1-stack) (case-patch-steps) (case-patch-caps-and-wasm-stack) (case-fast-plans) (case-review-r112) (case-hardening-fast-paths) (case-canonical-key-jbig) (case-swar-and-disc-fast) (case-fast-review-fixes)
+    (case-c1) (case-h1) (case-h2) (case-h3) (case-h4) (case-l1) (case-m1) (case-m2) (case-m3) (case-m4) (case-l2) (case-r306) (case-r361) (case-r391) (case-jmes-depth) (case-wasm-stack) (case-jmes-fusion) (case-jmes-deep-o1-stack) (case-patch-steps) (case-patch-caps-and-wasm-stack) (case-fast-plans) (case-review-r112) (case-hardening-fast-paths) (case-canonical-key-jbig) (case-swar-and-disc-fast) (case-fast-review-fixes) (case-disc-bailout-parity)
     "ALL_TESTS_PASSED"))
