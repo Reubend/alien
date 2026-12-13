@@ -128,30 +128,38 @@
              (st1 (scan-line-matches txt 0 (len txt) q qlen cs? ww? nid bx ly fs max-m st)))
         (scan-lines (cdr ls) (fx+ line-idx 1) q qlen cs? ww? nid bx by fs lh max-m st1))))
 
+  ;; Prepend reversed LayoutBox children with depth onto worklist (O(1) stack on Wasm32).
+  (def- push-box-kids ((rev-cs (list lay/LayoutBox)) (d i64) (work (list (pair lay/LayoutBox i64))))
+      -> (list (pair lay/LayoutBox i64))
+    (if (null rev-cs) work (push-box-kids (cdr rev-cs) d (cons (cons (car rev-cs) d) work))))
+
+  ;; Iterative pre-order LayoutBox scanner for Find-in-Page (O(1) stack under --wasm-no-tail-call).
+  (def- scan-box-work ((work (list (pair lay/LayoutBox i64))) (q str) (qlen i64) (cs? bool) (ww? bool)
+                       (max-d i64) (max-m i64) (st FindScanSt)) -> FindScanSt
+    (if (or (null work) (findscanst-truncated st))
+      st
+      (let* ((item (car work)) (lb (car item)) (depth (cdr item)) (rest (cdr work)))
+        (if (fx> depth max-d)
+          (scan-box-work rest q qlen cs? ww? max-d max-m st)
+          (let* ((nid (lay/layoutbox-node-id lb))
+                 (style (lay/layoutbox-style lb))
+                 (fs0 (ast/computedstyle-font-size-q4 style))
+                 (fs (if (fx<= fs0 0) 256 fs0))
+                 (lh (fx+ fs (fx/ fs 3)))
+                 (rc (lay/layoutbox-rect lb))
+                 (bx (fx+ (lay/rectq4-x rc) (ast/computedstyle-pad-l-q4 style)))
+                 (by (fx+ (lay/rectq4-y rc) (ast/computedstyle-pad-t-q4 style)))
+                 (ls (lay/layoutbox-lines lb))
+                 (txt (lay/layoutbox-text lb))
+                 (use-ls (if (and (null ls) (fx> (len txt) 0)) (list txt) ls))
+                 (st1 (scan-lines use-ls 0 q qlen cs? ww? nid bx by fs lh max-m st))
+                 (kids (lay/layoutbox-children lb))
+                 (w1 (if (null kids) rest (push-box-kids (reverse kids) (fx+ depth 1) rest))))
+            (scan-box-work w1 q qlen cs? ww? max-d max-m st1))))))
+
   (def- scan-box ((lb lay/LayoutBox) (q str) (qlen i64) (cs? bool) (ww? bool)
                   (depth i64) (max-d i64) (max-m i64) (st FindScanSt)) -> FindScanSt
-    (if (or (fx> depth max-d) (findscanst-truncated st))
-      st
-      (let* ((nid (lay/layoutbox-node-id lb))
-             (style (lay/layoutbox-style lb))
-             (fs0 (ast/computedstyle-font-size-q4 style))
-             (fs (if (fx<= fs0 0) 256 fs0))
-             (lh (fx+ fs (fx/ fs 3)))
-             (rc (lay/layoutbox-rect lb))
-             (bx (fx+ (lay/rectq4-x rc) (ast/computedstyle-pad-l-q4 style)))
-             (by (fx+ (lay/rectq4-y rc) (ast/computedstyle-pad-t-q4 style)))
-             (ls (lay/layoutbox-lines lb))
-             (txt (lay/layoutbox-text lb))
-             (use-ls (if (and (null ls) (fx> (len txt) 0)) (list txt) ls))
-             (st1 (scan-lines use-ls 0 q qlen cs? ww? nid bx by fs lh max-m st)))
-        (scan-box-kids (lay/layoutbox-children lb) q qlen cs? ww? (fx+ depth 1) max-d max-m st1))))
-
-  (def- scan-box-kids ((cs (list lay/LayoutBox)) (q str) (qlen i64) (cs? bool) (ww? bool)
-                       (depth i64) (max-d i64) (max-m i64) (st FindScanSt)) -> FindScanSt
-    (if (or (null cs) (findscanst-truncated st))
-      st
-      (scan-box-kids (cdr cs) q qlen cs? ww? depth max-d max-m
-        (scan-box (car cs) q qlen cs? ww? depth max-d max-m st))))
+    (scan-box-work (list (cons lb depth)) q qlen cs? ww? max-d max-m st))
 
   ;; Bounded O(N) Find-in-Page over a laid-out page (caps query <= 256 B and matches <= 512).
   (def find-in-page ((lbox lay/LayoutBox) (query str) (case-sensitive bool) (whole-word bool)
@@ -253,53 +261,65 @@
     (let ((t0 (ast/amlnode-text nd)))
       (if (fx> (len t0) 0) t0 (gather-inline-kids (ast/amlnode-children nd) 3 (strbuf-new 64)))))
 
-  ;; Extract clean semantic blocks (h1/h2/h3, p, code, li, img alt), dropping chrome/buttons/inputs/embeds.
-  (def- extract-node ((nd ast/AmlNode) (depth i64) (max-d i64) (max-n i64) (acc ReaderAcc)) -> ReaderAcc
-    (if (or (fx> depth max-d) (fx>= (readeracc-visited acc) max-n))
-      acc
-      (let* ((k (ast/amlnode-kind nd))
-             (acc0 (make-readeracc (readeracc-blocks acc) (readeracc-words acc)
-                     (readeracc-headings acc) (readeracc-paras acc) (fx+ (readeracc-visited acc) 1))))
-        (cond
-          ((or (fx= k (ast/NK-NAV)) (fx= k (ast/NK-FOOTER)) (fx= k (ast/NK-ASIDE))
-               (fx= k (ast/NK-BTN)) (fx= k (ast/NK-INPUT)) (fx= k (ast/NK-TOGGLE))
-               (fx= k (ast/NK-SELECT)) (fx= k (ast/NK-EMBED)))
-           acc0)
-          ((and (fx>= k (ast/NK-H1)) (fx<= k (ast/NK-H6)))
-           (let ((txt (node-inline-text nd)))
-             (if (fx= (len txt) 0)
-               acc0
-               (let ((tag (cond ((fx= k (ast/NK-H1)) "h1") ((fx= k (ast/NK-H2)) "h2") (t "h3"))))
-                 (make-readeracc (cons (cat "(" tag " " (aml-quote txt) ")") (readeracc-blocks acc0))
-                   (fx+ (readeracc-words acc0) (count-words-loop txt 0 (len txt) nil 0))
-                   (fx+ (readeracc-headings acc0) 1) (readeracc-paras acc0) (readeracc-visited acc0))))))
-          ((or (fx= k (ast/NK-P)) (fx= k (ast/NK-BLOCKQUOTE)) (fx= k (ast/NK-LI)))
-           (let ((txt (node-inline-text nd)))
-             (if (fx= (len txt) 0)
-               acc0
-               (make-readeracc (cons (cat "(p " (aml-quote txt) ")") (readeracc-blocks acc0))
-                 (fx+ (readeracc-words acc0) (count-words-loop txt 0 (len txt) nil 0))
-                 (readeracc-headings acc0) (fx+ (readeracc-paras acc0) 1) (readeracc-visited acc0)))))
-          ((or (fx= k (ast/NK-CODE)) (fx= k (ast/NK-PRE)))
-           (let ((txt (node-inline-text nd)))
-             (if (fx= (len txt) 0)
-               acc0
-               (make-readeracc (cons (cat "(box :style codebox (p " (aml-quote txt) "))") (readeracc-blocks acc0))
-                 (fx+ (readeracc-words acc0) (count-words-loop txt 0 (len txt) nil 0))
-                 (readeracc-headings acc0) (fx+ (readeracc-paras acc0) 1) (readeracc-visited acc0)))))
-          ((or (fx= k (ast/NK-IMG)) (fx= k (ast/NK-SVG)))
-           (let ((alt (find-alt-prop (ast/amlnode-props nd))))
-             (if (fx> (len alt) 0)
-               (make-readeracc (cons (cat "(p " (aml-quote (cat "[Figure: " alt "]")) ")") (readeracc-blocks acc0))
-                 (fx+ (readeracc-words acc0) (count-words-loop alt 0 (len alt) nil 0))
-                 (readeracc-headings acc0) (fx+ (readeracc-paras acc0) 1) (readeracc-visited acc0))
-               acc0)))
-          (t (extract-kids (ast/amlnode-children nd) (fx+ depth 1) max-d max-n acc0))))))
+  ;; Prepend reversed AmlNode children with depth onto worklist (O(1) stack on Wasm32).
+  (def- push-aml-kids ((rev-cs (list ast/AmlNode)) (d i64) (work (list (pair ast/AmlNode i64))))
+      -> (list (pair ast/AmlNode i64))
+    (if (null rev-cs) work (push-aml-kids (cdr rev-cs) d (cons (cons (car rev-cs) d) work))))
 
-  (def- extract-kids ((cs (list ast/AmlNode)) (depth i64) (max-d i64) (max-n i64) (acc ReaderAcc)) -> ReaderAcc
-    (if (or (null cs) (fx>= (readeracc-visited acc) max-n))
+  ;; Iterative pre-order extraction of clean semantic blocks (O(1) stack under --wasm-no-tail-call).
+  (def- extract-work ((work (list (pair ast/AmlNode i64))) (max-d i64) (max-n i64) (acc ReaderAcc)) -> ReaderAcc
+    (if (or (null work) (fx>= (readeracc-visited acc) max-n))
       acc
-      (extract-kids (cdr cs) depth max-d max-n (extract-node (car cs) depth max-d max-n acc))))
+      (let* ((item (car work)) (nd (car item)) (depth (cdr item)) (rest (cdr work)))
+        (if (fx> depth max-d)
+          (extract-work rest max-d max-n acc)
+          (let* ((k (ast/amlnode-kind nd))
+                 (acc0 (make-readeracc (readeracc-blocks acc) (readeracc-words acc)
+                         (readeracc-headings acc) (readeracc-paras acc) (fx+ (readeracc-visited acc) 1))))
+            (cond
+              ((or (fx= k (ast/NK-NAV)) (fx= k (ast/NK-FOOTER)) (fx= k (ast/NK-ASIDE))
+                   (fx= k (ast/NK-BTN)) (fx= k (ast/NK-INPUT)) (fx= k (ast/NK-TOGGLE))
+                   (fx= k (ast/NK-SELECT)) (fx= k (ast/NK-EMBED)))
+               (extract-work rest max-d max-n acc0))
+              ((and (fx>= k (ast/NK-H1)) (fx<= k (ast/NK-H6)))
+               (let ((txt (node-inline-text nd)))
+                 (if (fx= (len txt) 0)
+                   (extract-work rest max-d max-n acc0)
+                   (let ((tag (cond ((fx= k (ast/NK-H1)) "h1") ((fx= k (ast/NK-H2)) "h2") (t "h3"))))
+                     (extract-work rest max-d max-n
+                       (make-readeracc (cons (cat "(" tag " " (aml-quote txt) ")") (readeracc-blocks acc0))
+                         (fx+ (readeracc-words acc0) (count-words-loop txt 0 (len txt) nil 0))
+                         (fx+ (readeracc-headings acc0) 1) (readeracc-paras acc0) (readeracc-visited acc0)))))))
+              ((or (fx= k (ast/NK-P)) (fx= k (ast/NK-BLOCKQUOTE)) (fx= k (ast/NK-LI)))
+               (let ((txt (node-inline-text nd)))
+                 (if (fx= (len txt) 0)
+                   (extract-work rest max-d max-n acc0)
+                   (extract-work rest max-d max-n
+                     (make-readeracc (cons (cat "(p " (aml-quote txt) ")") (readeracc-blocks acc0))
+                       (fx+ (readeracc-words acc0) (count-words-loop txt 0 (len txt) nil 0))
+                       (readeracc-headings acc0) (fx+ (readeracc-paras acc0) 1) (readeracc-visited acc0))))))
+              ((or (fx= k (ast/NK-CODE)) (fx= k (ast/NK-PRE)))
+               (let ((txt (node-inline-text nd)))
+                 (if (fx= (len txt) 0)
+                   (extract-work rest max-d max-n acc0)
+                   (extract-work rest max-d max-n
+                     (make-readeracc (cons (cat "(box :style codebox (p " (aml-quote txt) "))") (readeracc-blocks acc0))
+                       (fx+ (readeracc-words acc0) (count-words-loop txt 0 (len txt) nil 0))
+                       (readeracc-headings acc0) (fx+ (readeracc-paras acc0) 1) (readeracc-visited acc0))))))
+              ((or (fx= k (ast/NK-IMG)) (fx= k (ast/NK-SVG)))
+               (let ((alt (find-alt-prop (ast/amlnode-props nd))))
+                 (if (fx> (len alt) 0)
+                   (extract-work rest max-d max-n
+                     (make-readeracc (cons (cat "(p " (aml-quote (cat "[Figure: " alt "]")) ")") (readeracc-blocks acc0))
+                       (fx+ (readeracc-words acc0) (count-words-loop alt 0 (len alt) nil 0))
+                       (readeracc-headings acc0) (fx+ (readeracc-paras acc0) 1) (readeracc-visited acc0)))
+                   (extract-work rest max-d max-n acc0))))
+              (t (let ((cs (ast/amlnode-children nd)))
+                   (extract-work (if (null cs) rest (push-aml-kids (reverse cs) (fx+ depth 1) rest))
+                     max-d max-n acc0)))))))))
+
+  (def- extract-node ((nd ast/AmlNode) (depth i64) (max-d i64) (max-n i64) (acc ReaderAcc)) -> ReaderAcc
+    (extract-work (list (cons nd depth)) max-d max-n acc))
 
   (def- join-blocks-bounded ((bs (list str)) (max-b i64) (sb !strbuf)) -> str
     (if (null bs)

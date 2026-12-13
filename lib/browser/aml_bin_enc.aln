@@ -432,52 +432,58 @@
              ((sb3 !strbuf) (aml-push-uvarint! sb2 va)))
         (push-props-v2! sb3 (cdr ps) smap))))
 
-  ;; Recursive pre-order DFS compact varint node encoder for .amlb v2 (3-4 bytes per typical node!).
+  ;; Prepend reversed child list onto worklist for O(1)-stack pre-order DFS encoding on Wasm32.
+  (def- rev-prepend-nd ((xs (list ast/AmlNode)) (tail (list ast/AmlNode))) -> (list ast/AmlNode)
+    (if (null xs) tail (rev-prepend-nd (cdr xs) (cons (car xs) tail))))
+
+  ;; Iterative pre-order DFS compact varint node encoder for .amlb v2 (O(1) stack under --wasm-no-tail-call).
   ;; Tag byte: bits 0..5 = kind (0..50), bit 6 (64) = has_kids, bit 7 (128) = has_ext.
   ;; Ext mask byte (when bit 7 set): bit0=flags, bit1=action_id, bit2=aux_a, bit3=aux_b, bit4=props, bit5=input_str.
+  (def- push-nodes-v2-work! ((sb !strbuf) (work (list ast/AmlNode)) (st-vec (vec ast/ComputedStyle))
+                             (stmap (map str i64)) (smap (map str i64))) -> !strbuf
+    (if (null work)
+      sb
+      (let* ((nd (car work))
+             (rest (cdr work))
+             (k (ast/amlnode-kind nd))
+             (fl (ast/amlnode-flags nd))
+             (sid (get stmap (aml-style-to-bytes64 (at st-vec (ast/amlnode-style-id nd)))))
+             (kids (ast/amlnode-children nd))
+             (cc (len kids))
+             (ps (ast/amlnode-props nd))
+             (pc (len ps))
+             (aid (if (ast/node-kind-is-interactive? k) (ast/amlnode-action-id nd) (ast/SENTINEL-ACTION-NONE)))
+             (has-aid (not (fx= aid (ast/SENTINEL-ACTION-NONE))))
+             (aa (ast/amlnode-aux-a nd))
+             (ab (ast/amlnode-aux-b nd))
+             (txt (ast/amlnode-text nd))
+             (mand-str? (and (ast/node-kind-uses-str? k) (not (fx= k (ast/NK-INPUT)))))
+             (inp-str? (and (fx= k (ast/NK-INPUT)) (fx> (len txt) 0)))
+             (ext-mask (fxor (if (not (fx= fl 0)) 1 0)
+                         (fxor (if has-aid 2 0)
+                           (fxor (if (not (fx= aa 0)) 4 0)
+                             (fxor (if (not (fx= ab 0)) 8 0)
+                               (fxor (if (fx> pc 0) 16 0) (if inp-str? 32 0)))))))
+             (tag (fxor k (fxor (if (fx> cc 0) 64 0) (if (not (fx= ext-mask 0)) 128 0))))
+             ((s1 !strbuf) (strbuf-push-byte! sb tag))
+             ((s2 !strbuf) (aml-push-uvarint! s1 sid))
+             ((s3 !strbuf) (if mand-str? (aml-push-uvarint! s2 (get smap txt)) s2))
+             ((s4 !strbuf) (if (fx= ext-mask 0)
+                             s3
+                             (let* (((e0 !strbuf) (strbuf-push-byte! s3 ext-mask))
+                                    ((e1 !strbuf) (if (not (fx= fl 0)) (strbuf-push-byte! e0 fl) e0))
+                                    ((e2 !strbuf) (if has-aid (aml-push-uvarint! e1 aid) e1))
+                                    ((e3 !strbuf) (if (not (fx= aa 0)) (aml-push-uvarint! e2 aa) e2))
+                                    ((e4 !strbuf) (if (not (fx= ab 0)) (aml-push-uvarint! e3 ab) e3))
+                                    ((e5 !strbuf) (if (fx> pc 0) (push-props-v2! (aml-push-uvarint! e4 pc) ps smap) e4)))
+                               (if inp-str? (aml-push-uvarint! e5 (get smap txt)) e5)))))
+        (if (fx= cc 0)
+          (push-nodes-v2-work! s4 rest st-vec stmap smap)
+          (push-nodes-v2-work! (aml-push-uvarint! s4 cc) (rev-prepend-nd (reverse kids) rest) st-vec stmap smap)))))
+
   (def- push-node-v2! ((sb !strbuf) (nd ast/AmlNode) (st-vec (vec ast/ComputedStyle))
                        (stmap (map str i64)) (smap (map str i64))) -> !strbuf
-    (let* ((k (ast/amlnode-kind nd))
-           (fl (ast/amlnode-flags nd))
-           (sid (get stmap (aml-style-to-bytes64 (at st-vec (ast/amlnode-style-id nd)))))
-           (kids (ast/amlnode-children nd))
-           (cc (len kids))
-           (ps (ast/amlnode-props nd))
-           (pc (len ps))
-           (aid (if (ast/node-kind-is-interactive? k) (ast/amlnode-action-id nd) (ast/SENTINEL-ACTION-NONE)))
-           (has-aid (not (fx= aid (ast/SENTINEL-ACTION-NONE))))
-           (aa (ast/amlnode-aux-a nd))
-           (ab (ast/amlnode-aux-b nd))
-           (txt (ast/amlnode-text nd))
-           (mand-str? (and (ast/node-kind-uses-str? k) (not (fx= k (ast/NK-INPUT)))))
-           (inp-str? (and (fx= k (ast/NK-INPUT)) (fx> (len txt) 0)))
-           (ext-mask (fxor (if (not (fx= fl 0)) 1 0)
-                       (fxor (if has-aid 2 0)
-                         (fxor (if (not (fx= aa 0)) 4 0)
-                           (fxor (if (not (fx= ab 0)) 8 0)
-                             (fxor (if (fx> pc 0) 16 0) (if inp-str? 32 0)))))))
-           (tag (fxor k (fxor (if (fx> cc 0) 64 0) (if (not (fx= ext-mask 0)) 128 0))))
-           ((s1 !strbuf) (strbuf-push-byte! sb tag))
-           ((s2 !strbuf) (aml-push-uvarint! s1 sid))
-           ((s3 !strbuf) (if mand-str? (aml-push-uvarint! s2 (get smap txt)) s2))
-           ((s4 !strbuf) (if (fx= ext-mask 0)
-                           s3
-                           (let* (((e0 !strbuf) (strbuf-push-byte! s3 ext-mask))
-                                  ((e1 !strbuf) (if (not (fx= fl 0)) (strbuf-push-byte! e0 fl) e0))
-                                  ((e2 !strbuf) (if has-aid (aml-push-uvarint! e1 aid) e1))
-                                  ((e3 !strbuf) (if (not (fx= aa 0)) (aml-push-uvarint! e2 aa) e2))
-                                  ((e4 !strbuf) (if (not (fx= ab 0)) (aml-push-uvarint! e3 ab) e3))
-                                  ((e5 !strbuf) (if (fx> pc 0) (push-props-v2! (aml-push-uvarint! e4 pc) ps smap) e4)))
-                             (if inp-str? (aml-push-uvarint! e5 (get smap txt)) e5)))))
-      (if (fx= cc 0)
-        s4
-        (push-kids-v2! (aml-push-uvarint! s4 cc) kids st-vec stmap smap))))
-
-  (def- push-kids-v2! ((sb !strbuf) (kids (list ast/AmlNode)) (st-vec (vec ast/ComputedStyle))
-                       (stmap (map str i64)) (smap (map str i64))) -> !strbuf
-    (if (null kids)
-      sb
-      (push-kids-v2! (push-node-v2! sb (car kids) st-vec stmap smap) (cdr kids) st-vec stmap smap)))
+    (push-nodes-v2-work! sb (list nd) st-vec stmap smap))
 
   (def- encode-node-v2-sec ((root ast/AmlNode) (nc i64) (st-vec (vec ast/ComputedStyle))
                             (stmap (map str i64)) (smap (map str i64))) -> str
@@ -575,32 +581,37 @@
            (res/Err "ERR_BINARY: bool prop value must be 0 or 1"))
           (t (check-props-v2 (cdr ps)))))))
 
-  ;; Recursively validate every node in `root` before v2 encoding (strict depth <= 256, prop <= 32, exact u32 ranges).
-  (def- check-node-v2 ((nd ast/AmlNode) (depth i64)) -> (res/Result bool str)
-    (if (fx> depth 256)
-      (res/Err "ERR_LIMIT: AMLB v2 encoder depth exceeds 256")
-      (let* ((k (ast/amlnode-kind nd)) (fl (ast/amlnode-flags nd))
-             (aid (ast/amlnode-action-id nd)) (aa (ast/amlnode-aux-a nd)) (ab (ast/amlnode-aux-b nd))
-             (ps (ast/amlnode-props nd)))
-        (cond
-          ((or (fx< k 0) (fx>= k (ast/NK-COUNT))) (res/Err "ERR_BINARY: node kind out of range"))
-          ((or (fx< fl 0) (fx> fl 255)) (res/Err "ERR_BINARY: node flags out of byte range"))
-          ((or (fx< aid 0) (fx> aid (ast/SENTINEL-ACTION-NONE))) (res/Err "ERR_BINARY: action_id out of u16 range"))
-          ((or (< aa 0) (> aa 4294967295) (< ab 0) (> ab 4294967295))
-           (res/Err "ERR_BINARY: aux_a/aux_b out of unsigned 32-bit range"))
-          ((fx> (len ps) 32) (res/Err "ERR_BINARY: node exceeds 32 properties"))
-          (t
-           (match (check-props-v2 ps)
-             ((res/Err e) (res/Err e))
-             ((res/Ok _) (check-kids-v2 (ast/amlnode-children nd) (fx+ depth 1)))))))))
+  ;; Prepend reversed child list with depth onto validation worklist (O(1) stack on Wasm32).
+  (def- push-chk-kids ((rev-cs (list ast/AmlNode)) (d i64) (work (list (pair ast/AmlNode i64))))
+      -> (list (pair ast/AmlNode i64))
+    (if (null rev-cs) work (push-chk-kids (cdr rev-cs) d (cons (cons (car rev-cs) d) work))))
 
-  ;; Recursively validate child nodes for fail-closed v2 encoding.
-  (def- check-kids-v2 ((ks (list ast/AmlNode)) (depth i64)) -> (res/Result bool str)
-    (if (null ks)
+  ;; Iteratively validate every node in `work` before v2 encoding (strict depth <= 256, prop <= 32, exact u32 ranges).
+  (def- check-node-v2-work ((work (list (pair ast/AmlNode i64)))) -> (res/Result bool str)
+    (if (null work)
       (res/Ok t)
-      (match (check-node-v2 (car ks) depth)
-        ((res/Err e) (res/Err e))
-        ((res/Ok _) (check-kids-v2 (cdr ks) depth)))))
+      (let* ((it (car work)) (nd (car it)) (depth (cdr it)) (rest (cdr work)))
+        (if (fx> depth 256)
+          (res/Err "ERR_LIMIT: AMLB v2 encoder depth exceeds 256")
+          (let* ((k (ast/amlnode-kind nd)) (fl (ast/amlnode-flags nd))
+                 (aid (ast/amlnode-action-id nd)) (aa (ast/amlnode-aux-a nd)) (ab (ast/amlnode-aux-b nd))
+                 (ps (ast/amlnode-props nd)))
+            (cond
+              ((or (fx< k 0) (fx>= k (ast/NK-COUNT))) (res/Err "ERR_BINARY: node kind out of range"))
+              ((or (fx< fl 0) (fx> fl 255)) (res/Err "ERR_BINARY: node flags out of byte range"))
+              ((or (fx< aid 0) (fx> aid (ast/SENTINEL-ACTION-NONE))) (res/Err "ERR_BINARY: action_id out of u16 range"))
+              ((or (< aa 0) (> aa 4294967295) (< ab 0) (> ab 4294967295))
+               (res/Err "ERR_BINARY: aux_a/aux_b out of unsigned 32-bit range"))
+              ((fx> (len ps) 32) (res/Err "ERR_BINARY: node exceeds 32 properties"))
+              (t
+               (match (check-props-v2 ps)
+                 ((res/Err e) (res/Err e))
+                 ((res/Ok _)
+                  (let ((cs (ast/amlnode-children nd)))
+                    (check-node-v2-work (if (null cs) rest (push-chk-kids (reverse cs) (fx+ depth 1) rest)))))))))))))
+
+  (def- check-node-v2 ((nd ast/AmlNode) (depth i64)) -> (res/Result bool str)
+    (check-node-v2-work (list (cons nd depth))))
 
   ;; Encode AmlDoc into compact canonical .amlb v2 (AMLB v2: varint STRS + DFS compact varint NODE).
   (def aml-encode-bin-v2 ((doc ast/AmlDoc) (risk-tier i64)) -> (res/Result str str)

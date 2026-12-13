@@ -212,7 +212,11 @@
   ;; DOM walk state: node -> key map, mediated JS DOM nodes, inline onclick handlers, ignored-tag count.
   (struct Walk (keys (map i64 str)) (domm (map str js/JsDomNode)) (clicks (list (pair str str))) (ignored i64) (cnt i64))
 
-  ;; Assign DOM keys and build mediated JS DOM nodes for elements reachable by inline scripts.
+  ;; Prepend reversed child list onto worklist so left-to-right pre-order traversal stays O(1) stack on Wasm32.
+  (def- rev-prepend-ln ((xs (list lh/LegacyNode)) (tail (list lh/LegacyNode))) -> (list lh/LegacyNode)
+    (if (null xs) tail (rev-prepend-ln (cdr xs) (cons (car xs) tail))))
+
+  ;; Assign DOM keys and build mediated JS DOM nodes for elements reachable by inline scripts (iterative worklist).
   (def- walk-dom ((hdoc (? h5/HtmlDoc)) (ns (list lh/LegacyNode)) (need-cls? bool) (need-txt? bool) (has-oc? bool) (w Walk)) -> Walk
     (if (null ns)
       w
@@ -239,9 +243,9 @@
                                                    (wgt/js-attrs attrs (list "class" "value" "title" "placeholder" "alt" "href" "src" "type") (map)) nil)))))
                  (w1 (make-walk (if (equal key "") (walk-keys w) (put (walk-keys w) nid key)) dom2
                                 (if (or (equal key "") (equal oc "")) (walk-clicks w) (cons (cons key oc) (walk-clicks w)))
-                                (+ (walk-ignored w) (if (ws/ignored-tag? tg) 1 0)) (+ (walk-cnt w) (if new? 1 0)))))
-            (walk-dom hdoc (cdr ns) need-cls? need-txt? has-oc?
-                      (if (ws/skip-tag? tg) w1 (walk-dom hdoc (lh/legacynode-children nd) need-cls? need-txt? has-oc? w1))))))))
+                                (+ (walk-ignored w) (if (ws/ignored-tag? tg) 1 0)) (+ (walk-cnt w) (if new? 1 0))))
+                 (nxt (if (ws/skip-tag? tg) (cdr ns) (rev-prepend-ln (reverse (lh/legacynode-children nd)) (cdr ns)))))
+            (walk-dom hdoc nxt need-cls? need-txt? has-oc? w1))))))
 
   ;; Register inline onclick="..." handlers on the JS realm.
   (def- add-clicks ((cs (list (pair str str))) (r js/JsRealm)) -> js/JsRealm

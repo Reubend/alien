@@ -14,7 +14,12 @@
 (import result :as res)
 (import browser.limits :as lim)
 (import browser.aml_parse :as ap)
+(import browser.aml_bin :as abin)
 (import browser.aml_ast :as ast)
+(import browser.sec_url :as su)
+(import browser.sec_validate :as sv)
+(import browser.legacy_parse :as lp)
+(import browser.legacy_html :as lh)
 (import browser.layout :as lay)
 (import browser.paint :as pt)
 (import browser.a11y :as a11y)
@@ -23,6 +28,7 @@
 (import browser.js_compile :as jc)
 (import browser.js_dom_v11 :as d11)
 (import browser.js_es6_desugar :as es6)
+(import browser.web_engine :as we)
 (import browser.web_engine_core :as wec)
 
 ;; Counts a passing check, or prints the case name and poisons the count.
@@ -370,13 +376,65 @@
     (check (and (funcall ok? h-flex) (funcall ok? h-grid) (funcall ok? h-det) (funcall ok? h-flt) (funcall ok? h-mix))
            "r789-web-engine-nested-containers-wasm32-stack-safe" p0)))
 
+;; Group 8: Wasm32 --wasm-compact --wasm-no-tail-call deep-tree and mutual-recursion stack-safety seals.
+(def test-deep-tree-wasm-seals ((p0 i64)) -> i64 !io
+  (let* ((lims (lim/browser-default-limits))
+         (lims128 (lim/make-browserlimits 4194304 16777216 128 5 128 50000 2048 8 32768 4194304
+                    3686400 8388608 4194304 33554432 524288 4194304 64 4096 8388608 100000 8
+                    100 1000000 20000000 16384 8388608 10000 32 256 200000 4 4 67108864))
+         (src-typeof (cat "var x = " (rep-str-r789 "typeof " 40 (strbuf-new 320)) "1;"))
+         (src-new (cat "var x = " (rep-str-r789 "new " 40 (strbuf-new 200)) "Object();"))
+         (src-tern (cat "var x = " (rep-str-r789 "1 ? " 60 (strbuf-new 300)) "42" (rep-str-r789 " : 0" 60 (strbuf-new 300)) ";"))
+         (src-idx (cat "var a = [1]; a" (rep-str-r789 "[0]" 50 (strbuf-new 200)) ";"))
+         (src-meth (cat "var s = \"a\"; s" (rep-str-r789 ".trim()" 50 (strbuf-new 400)) ";"))
+         (p (check (and (starts? (js-web-run src-typeof lims) "ERR:ERR_VM_DEPTH")
+                        (starts? (js-web-run src-new lims) "ERR:ERR_VM_DEPTH")
+                        (starts? (js-web-run src-tern lims) "ERR:ERR_VM_DEPTH")
+                        (starts? (js-web-run src-idx lims) "ERR:ERR_VM_DEPTH")
+                        (starts? (js-web-run src-meth lims) "ERR:ERR_VM_DEPTH"))
+                   "wasm32-jsvm-mutual-recursion-depth-seals" p0))
+         (aml60 (cat "(aml 1 (head (title \"t\") (caps none)) (view "
+                     (rep-str-r789 "(box " 60 (strbuf-new 360)) "(p \"hello world\")"
+                     (rep-str-r789 ")" 60 (strbuf-new 80)) "))"))
+         (aml-ok (match (ap/aml-parse-opts aml60 lims)
+                   ((res/Err _) nil)
+                   ((res/Ok doc)
+                    (let* ((orig (su/make-origin 0 "https" "example.com" 443 nil))
+                           (aud (sv/aml-sec-audit doc orig (sv/audit-default-policy)))
+                           (lbox (lay/layout-aml-doc doc (lay/default-layout-env 800 600)))
+                           (atree (a11y/a11y-build-tree doc lbox lims))
+                           (fres (rdr/find-in-page lbox "hello" nil nil 16))
+                           (rsum (rdr/reader-extract-aml doc nil lims))
+                           (v1-ok (match (abin/aml-encode-bin doc 0)
+                                    ((res/Err _) nil)
+                                    ((res/Ok raw) (res/ok-p (abin/aml-decode-bin-opts raw lims)))))
+                           (v2-ok (match (abin/aml-encode-bin-v2 doc 0)
+                                    ((res/Err _) nil)
+                                    ((res/Ok raw) (res/ok-p (abin/aml-decode-bin-opts raw lims))))))
+                      (and (= (len (sv/secreport-findings aud)) 0)
+                           (> (lay/layoutbox-content-h-q4 lbox) 0)
+                           (= (a11y/a11ytree-node-count atree) 62)
+                           (= (len (rdr/findresult-matches fres)) 1)
+                           (= (rdr/readersummary-word-count rsum) 2)
+                           v1-ok v2-ok)))))
+         (html60 (cat "<html><body>" (rep-str-r789 "<div>" 60 (strbuf-new 360)) "<p>hi</p>"
+                      (rep-str-r789 "</div>" 60 (strbuf-new 420)) "</body></html>"))
+         (lwr-ok (match (lp/legacy-parse-html html60 lims)
+                   ((res/Err _) nil)
+                   ((res/Ok ldoc) (res/ok-p (lh/legacy-lower-to-aml-doc ldoc 800 nil lims)))))
+         (html120 (cat "<html><body>" (rep-str-r789 "<div>" 120 (strbuf-new 640)) "<p id=\"x\">hi</p>"
+                       (rep-str-r789 "</div>" 120 (strbuf-new 768)) "<script>var a = 1;</script></body></html>"))
+         (pg120 (we/web-load-page "https://example.com/" html120 800 600 nil nil nil nil nil nil nil lims128)))
+    (check (and aml-ok lwr-ok (>= (we/webpage-content-h pg120) 0))
+           "wasm32-deep-tree-aml-html-layout-a11y-reader-webengine-stack-safety" p)))
+
 ;; main.
 (def main () -> i64 !io
   (let* ((p1 (test-a11y 0))
          (p2 (test-find p1))
          (p3 (test-paint p2))
          (p4 (test-js-kinds (test-js p3)))
-         (p5 (test-layout-wasm-seals (test-js-wasm-seals p4))))
+         (p5 (test-deep-tree-wasm-seals (test-layout-wasm-seals (test-js-wasm-seals p4)))))
     (if (< p5 0)
       (error "FAIL: test_browser_r106 failed")
       (progn (print (cat "[PASS] test_browser_r106: " (str p5) "/" (str p5) " regression checks PASSED\nALL_TESTS_PASSED\n")) 0))))

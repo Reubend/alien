@@ -7731,7 +7731,7 @@
         "(import nlp_core :as c)\n(def main () (c/make-nlpoptions 0.0 0))\n" "not exported")
       (run-modes repo-dir alien "NLP Hock-Schittkowski oracles, SQP and interior point" suite flags "NLP_OPT_OK CHECKS=41" (all-modes))
       (transcript-parity repo-dir alien tmp-dir "nlp_opt" suite)
-      (run-modes repo-dir alien "NLP adversarial-review regressions" "tests/nlp_opt_review_test.aln" flags "NLP_OPT_REVIEW_OK CHECKS=12"
+      (run-modes repo-dir alien "NLP adversarial-review regressions" "tests/nlp_opt_review_test.aln" flags "NLP_OPT_REVIEW_OK CHECKS=16"
         (all-modes))
       (transcript-parity repo-dir alien tmp-dir "nlp_opt_review" "tests/nlp_opt_review_test.aln")
       (run-modes repo-dir alien "NLP finite-difference SQP never certifies dependent-equality noise, still certifies 1e-6 angle optima"
