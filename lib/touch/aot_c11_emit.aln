@@ -15,7 +15,7 @@
          runtime-struct-tag schema-hash-c-literal byte-hex-raw str-pool-lookup intern-str
          fresh-tmp indent-str emit-line indent+1 indent-1 with-self-tail emit-err-check
          env-lookup fresh-cname emit-i64-get case-arms-have-self-tail?
-         match-arms-have-self-tail? progn-has-self-tail? expr-has-self-tail? init-env
+         match-arms-have-self-tail? progn-has-self-tail? expr-has-self-tail? expr-max-depth init-env
          fn-param-decls emit-const-str-decls pool-arena-bytes emit-vtable-wrappers emit-void-fns
          emit-tail-sections any-fn-has-self-tail? emit-metering-helpers emit-forward-decls
          c-ident-ok? c-ident-ok-loop)
@@ -303,36 +303,94 @@
   ;; is deferred until all sibling operands have finished evaluating left to
   ;; right, preserving exact VM == AOT trap ordering.
 
+  ;; Prepend case-arm bodies onto work (O(1) stack helper).
+  (def- push-case-bodies ((arms (list fe/MirCaseArm)) (work (list fe/MirExpr))) -> (list fe/MirExpr)
+    (if (null arms) work (push-case-bodies (cdr arms) (cons (fe/mircasearm-body (car arms)) work))))
+
+  ;; Prepend match-arm bodies onto work (O(1) stack helper).
+  (def- push-match-bodies ((arms (list fe/MirMatchArm)) (work (list fe/MirExpr))) -> (list fe/MirExpr)
+    (if (null arms) work (push-match-bodies (cdr arms) (cons (fe/mirmatcharm-body (car arms)) work))))
+
+  ;; Return the last element of a progn list, or nil when empty.
+  (def- last-progn-expr ((es (list fe/MirExpr))) -> (? fe/MirExpr)
+    (cond ((null es) nil) ((null (cdr es)) (car es)) (t (last-progn-expr (cdr es)))))
+
+  ;; Strictly self-tail-recursive worklist checking tail-position self-tail calls (O(1) stack).
+  (def- self-tail-work ((work (list fe/MirExpr))) -> bool
+    (if (null work)
+      nil
+      (let ((rest (cdr work)))
+        (match (car work)
+          ((fe/MELet _ body) (self-tail-work (cons body rest)))
+          ((fe/MEIf _ te ee) (self-tail-work (cons te (cons ee rest))))
+          ((fe/MECase _ arms def-e) (self-tail-work (cons def-e (push-case-bodies arms rest))))
+          ((fe/MEMatch _ arms) (self-tail-work (push-match-bodies arms rest)))
+          ((fe/MEProgn es)
+           (let ((lst (last-progn-expr es)))
+             (self-tail-work (if (null lst) rest (cons lst rest)))))
+          ((fe/MECall _ _ _ _ is-self-tail) (if is-self-tail t (self-tail-work rest)))
+          (_ (self-tail-work rest))))))
+
+  ;; True iff any case arm body contains a tail-position self-tail call.
   (def case-arms-have-self-tail? ((arms (list fe/MirCaseArm))) -> bool
-    (cond
-      ((null arms) nil)
-      ((expr-has-self-tail? (fe/mircasearm-body (car arms))) t)
-      (t (case-arms-have-self-tail? (cdr arms)))))
+    (self-tail-work (push-case-bodies arms nil)))
 
   ;; True iff any match arm body contains a tail-position self-tail call.
   (def match-arms-have-self-tail? ((arms (list fe/MirMatchArm))) -> bool
-    (cond
-      ((null arms) nil)
-      ((expr-has-self-tail? (fe/mirmatcharm-body (car arms))) t)
-      (t (match-arms-have-self-tail? (cdr arms)))))
+    (self-tail-work (push-match-bodies arms nil)))
 
   ;; True iff the last expression in a progn contains a tail-position self-tail call.
   (def progn-has-self-tail? ((es (list fe/MirExpr))) -> bool
-    (cond
-      ((null es) nil)
-      ((null (cdr es)) (expr-has-self-tail? (car es)))
-      (t (progn-has-self-tail? (cdr es)))))
+    (let ((lst (last-progn-expr es))) (if (null lst) nil (self-tail-work (list lst)))))
 
-  ;; True iff e can emit a `continue;` via a tail-position self-tail MECall.
+  ;; Prepend exprs paired with depth d onto work (O(1) stack helper).
+  (def- push-depth-es ((es (list fe/MirExpr)) (d i64) (w (list (pair fe/MirExpr i64)))) -> (list (pair fe/MirExpr i64))
+    (if (null es) w (push-depth-es (cdr es) d (cons (cons (car es) d) w))))
+
+  ;; Prepend MirBind initializer exprs paired with depth d onto work.
+  (def- push-depth-bs ((bs (list fe/MirBind)) (d i64) (w (list (pair fe/MirExpr i64)))) -> (list (pair fe/MirExpr i64))
+    (if (null bs) w (push-depth-bs (cdr bs) d (cons (cons (fe/mirbind-val (car bs)) d) w))))
+
+  ;; Prepend MirCaseArm bodies paired with depth d onto work.
+  (def- push-depth-cas ((as (list fe/MirCaseArm)) (d i64) (w (list (pair fe/MirExpr i64)))) -> (list (pair fe/MirExpr i64))
+    (if (null as) w (push-depth-cas (cdr as) d (cons (cons (fe/mircasearm-body (car as)) d) w))))
+
+  ;; Prepend MirMatchArm bodies paired with depth d onto work.
+  (def- push-depth-mas ((as (list fe/MirMatchArm)) (d i64) (w (list (pair fe/MirExpr i64)))) -> (list (pair fe/MirExpr i64))
+    (if (null as) w (push-depth-mas (cdr as) d (cons (cons (fe/mirmatcharm-body (car as)) d) w))))
+
+  ;; Strictly self-tail-recursive maximum MIR expression nesting depth walk (O(1) stack).
+  (def- depth-work ((work (list (pair fe/MirExpr i64))) (best i64)) -> i64
+    (if (null work)
+      best
+      (let* ((it (car work)) (e (car it)) (d (cdr it)) (rest (cdr work))
+             (b1 (if (> d best) d best)) (nd (+ d 1)))
+        (match e
+          ((fe/MELet bs body) (depth-work (push-depth-bs bs nd (cons (cons body nd) rest)) b1))
+          ((fe/MEIf c te ee) (depth-work (cons (cons c nd) (cons (cons te nd) (cons (cons ee nd) rest))) b1))
+          ((fe/MECase sc arms def-e) (depth-work (cons (cons sc nd) (cons (cons def-e nd) (push-depth-cas arms nd rest))) b1))
+          ((fe/MEMatch sc arms) (depth-work (cons (cons sc nd) (push-depth-mas arms nd rest)) b1))
+          ((fe/MEAnd es) (depth-work (push-depth-es es nd rest) b1))
+          ((fe/MEOr es) (depth-work (push-depth-es es nd rest) b1))
+          ((fe/MENot a) (depth-work (cons (cons a nd) rest) b1))
+          ((fe/MEProgn es) (depth-work (push-depth-es es nd rest) b1))
+          ((fe/MEBinOp _ l r) (depth-work (cons (cons l nd) (cons (cons r nd) rest)) b1))
+          ((fe/MEStrOp _ es) (depth-work (push-depth-es es nd rest) b1))
+          ((fe/MEPrim _ es) (depth-work (push-depth-es es nd rest) b1))
+          ((fe/MEMkStruct _ _ es) (depth-work (push-depth-es es nd rest) b1))
+          ((fe/MEStructGet o _ _) (depth-work (cons (cons o nd) rest) b1))
+          ((fe/MEStructPred o _ _) (depth-work (cons (cons o nd) rest) b1))
+          ((fe/MEMkVNode _ k p b ch sy ex) (depth-work (push-depth-es (list k p b ch sy ex) nd rest) b1))
+          ((fe/MECall _ _ es _ _) (depth-work (push-depth-es es nd rest) b1))
+          (_ (depth-work rest b1))))))
+
+  ;; Compute maximum MIR expression nesting depth in O(1) call stack.
+  (def expr-max-depth ((e fe/MirExpr)) -> i64
+    (depth-work (list (cons e 0)) 0))
+
+  ;; True iff e can emit a `continue;` via a tail-position self-tail MECall (O(1) stack).
   (def expr-has-self-tail? ((e fe/MirExpr)) -> bool
-    (match e
-      ((fe/MELet _ body) (expr-has-self-tail? body))
-      ((fe/MEIf _ te ee) (or (expr-has-self-tail? te) (expr-has-self-tail? ee)))
-      ((fe/MECase _ arms def-e) (or (case-arms-have-self-tail? arms) (expr-has-self-tail? def-e)))
-      ((fe/MEMatch _ arms) (match-arms-have-self-tail? arms))
-      ((fe/MEProgn es) (progn-has-self-tail? es))
-      ((fe/MECall _ _ _ _ is-self-tail) is-self-tail)
-      (_ nil)))
+    (self-tail-work (list e)))
 
   ;; Initialize the environment to (alien-name . c-name) pairs using the
   ;; `param-cname` convention so self-tail rebinding and let*/match shadowing

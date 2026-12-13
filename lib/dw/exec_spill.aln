@@ -284,7 +284,7 @@
     (sums f64-vec))
 
   (def- next-pow2-ge ((target i64) (p2 i64)) -> i64
-    (if (fx>= p2 target) p2 (next-pow2-ge target (fxshl p2 1))))
+    (if (or (fx>= p2 target) (fx>= p2 576460752303423488)) p2 (next-pow2-ge target (fxshl p2 1))))
 
   ;; Linear-probe borrowed nus for an empty slot from sl (strictly self-tail, O(1) Wasm32 stack).
   (def- part-ht-find-empty ((nus &u8-vec) (sl i64) (mask i64)) -> i64

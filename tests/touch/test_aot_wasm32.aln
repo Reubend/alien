@@ -7,6 +7,8 @@
 (import touch.aot_wasm32_link :as wl)
 (import touch.aot_wasm32_opt :as wo)
 (import touch.aot_wasm32_stubs :as ws)
+(import touch.aot_c11 :as ac)
+(import touch.proto_ids :as pids)
 
 ;; Assert predicate holds or raise descriptive failure.
 (def- assert-true ((ok bool) (msg str)) -> bool
@@ -243,6 +245,30 @@
       (assert-true (and (fx> (len f-trap) 15) (fx> (len f-leave) 15) (fx> (len f-obj) 40))
                    "w26a hardened trap/leave/obj_ptr stubs emitted cleanly"))))
 
+;; Build depth-d nested `(if (= s 0) ... 1)` Touch expression source.
+(def- mk-deep-if-src ((d i64) (acc str)) -> str
+  (if (fx<= d 0) acc (mk-deep-if-src (fx- d 1) (cat "(if (= s 0) " acc " 1)"))))
+
+;; Build n-operand wide `(and (= s 0) ...)` Touch expression source.
+(def- mk-wide-and-src ((n i64) (acc str)) -> str
+  (if (fx<= n 0) (cat "(and" acc ")") (mk-wide-and-src (fx- n 1) (cat acc " (= s 0)"))))
+
+;; O(1)-stack Wasm32 AOT + C11 depth-guard & wide-and regression (runs cleanly under 192 KiB compact Wasm32 stack).
+(def- test-o1-stack-deep-aot () -> bool !io
+  (let* ((deep-src (cat "(def init () 0)\n(def update ((s i64) (ev Event)) " (mk-deep-if-src 110 "s")
+                        ")\n(def view ((s i64)) (v-text 1 (default-style) \"ok\"))\n"))
+         (wide-src (cat "(def init () 0)\n(def update ((s i64) (ev Event)) (if " (mk-wide-and-src 120 "")
+                        " 1 0))\n(def view ((s i64)) (v-text 1 (default-style) \"ok\"))\n"))
+         (r-wasm (wa/aot-wasm32-compile-src deep-src))
+         (r-c11-deep (ac/aot-compile-src deep-src "app_"))
+         (r-c11-wide (ac/aot-compile-src wide-src "app_")))
+    (progn
+      (assert-true (wa/wasm-aot-ok? r-wasm) "o1-stack: depth-110 nested if compiles cleanly in aot_wasm32")
+      (assert-true (match r-c11-deep ((ac/AotErr c _) (fx= c (pids/AM-ERR-INVALID))) (_ nil))
+                   "o1-stack: depth-110 fails closed with AM-ERR-INVALID in aot_c11")
+      (assert-true (match r-c11-wide ((ac/AotOk s) (fx> (len s) 0)) (_ nil))
+                   "o1-stack: 120-operand wide (and ...) compiles cleanly in aot_c11"))))
+
 ;; Entrypoint for test_aot_wasm32.
 (def main () -> i64 !io
   (progn
@@ -253,5 +279,6 @@
     (test-w24b-peephole-and-stubs)
     (test-w25b-compact-helpers)
     (test-w26a-redteam-regressions)
+    (test-o1-stack-deep-aot)
     (print "AOT_WASM32_TESTS_OK")
     0))

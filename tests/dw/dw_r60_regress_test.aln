@@ -15,12 +15,14 @@
 (import dw.format :as f)
 (import dw.storage :as st)
 (import dw.exec_stream :as es)
+(import dw.exec_scan :as esc)
 (import dw.exec_agg :as ea)
 (import dw.exec_join :as ej)
 (import dw.ml_bridge :as mb)
 (import dw.query_dsl :as qd)
 (import dw.aql_exec_cd :as cd)
 (import dw.aql_exec_ext :as ext)
+(import dw.aql_exec_fused_join :as fj)
 (import dw.aql_exec_fast :as fast)
 (import dw.plan :as pl)
 (import dw.aql :as aql)
@@ -1249,8 +1251,9 @@
          (etbl (c/dw-table-from-stripes sc-e
                  (pvec-push (pvec-empty) (c/dw-stripe-from-chunks (i64-vec-make 0 0) sc-e (mk-q4-ev-chs 0 nch (pvec-empty)) 0))))
          (pr-q4 (ej/dw-exec-q4-star-join (i64-vec-make 0 0) cfg etbl utbl 0 1 2 0 1 2 1 50 4))
-         (ok-q4 (fx= (i64-vec-ref (car pr-q4) 0) nch)))
-    (chk "dw-wasm32-nan-wrap-regressions" (and ok-mb ok-qd ok-cd ok-ext ok-fast ok-q3 ok-q4))))
+         (ok-q4 (fx= (i64-vec-ref (car pr-q4) 0) nch))
+         (ok-61b (fx= (test-dw-61bit-and-deep-plan-regressions) 1)))
+    (chk "dw-wasm32-nan-wrap-regressions" (and ok-mb ok-qd ok-cd ok-ext ok-fast ok-q3 ok-q4 ok-61b))))
 
 ;; Build a flat N-CTE `(with ((c1 ...) ... (cN ...)) ...)` AQL string to exercise O(1)-stack binding & execution.
 (def- mk-flat-cte-bindings ((n i64) (i i64) (acc str)) -> str
@@ -1273,7 +1276,58 @@
   (if (fx<= d 0) p
     (mk-deep-filt (fx- d 1) (pl/PlanFilter p (pl/PredCmp (pl/CmpGe) (pl/ExprCol 0) (pl/ExprLit (s/DwValI64 0)))))))
 
-;; Regression 14: 61-bit fixnum wraparound safety in dw-valid-words / dw-prev-pow2 + O(1)-stack deep plans & AQL.
+;; Build a depth-d left-nested PredAnd tree over column 0.
+(def- mk-deep-and ((d i64) (acc pl/DwPred)) -> pl/DwPred
+  (if (fx<= d 0) acc
+    (mk-deep-and (fx- d 1) (pl/PredAnd acc (pl/PredCmp (pl/CmpGt) (pl/ExprCol 0) (pl/ExprLit (s/DwValI64 0)))))))
+
+;; Build a depth-d left-nested PredOr tree over column 0.
+(def- mk-deep-or ((d i64) (acc pl/DwPred)) -> pl/DwPred
+  (if (fx<= d 0) acc
+    (mk-deep-or (fx- d 1) (pl/PredOr acc (pl/PredCmp (pl/CmpEq) (pl/ExprCol 0) (pl/ExprLit (s/DwValI64 99)))))))
+
+;; Build a depth-d nested f64 ExprBin tree over column 0.
+(def- mk-deep-f64-bin ((d i64) (acc pl/DwExpr)) -> pl/DwExpr
+  (if (fx<= d 0) acc
+    (mk-deep-f64-bin (fx- d 1) (pl/ExprBin (pl/BinAdd) acc (pl/ExprLit (s/DwValF64 1.0))))))
+
+;; Verify O(1)-stack deep predicate scan/simplification, column OOB Err handling, and bounded fused/ext walkers.
+(def- test-dw-scan-o1-and-oob-ok ((sc s/DwSchema) (st0 c/DwStripe) (ch c/DwChunk) (tbl c/DwTable)) -> bool
+  (let* ((p-and (mk-deep-and 600 (pl/PredCmp (pl/CmpGt) (pl/ExprCol 0) (pl/ExprLit (s/DwValI64 0)))))
+         (p-or (mk-deep-or 600 (pl/PredCmp (pl/CmpEq) (pl/ExprCol 0) (pl/ExprLit (s/DwValI64 7)))))
+         (sall (c/dw-sel-all 1))
+         (ok-and (match (esc/dw-filter-chunk-all sc ch p-and) ((res/Ok v) (fx= (c/dwselvec-len v) 1)) (_ nil)))
+         (ok-or (match (esc/dw-filter-chunk-sel sc ch p-or sall) ((res/Ok v) (fx= (c/dwselvec-len v) 1)) (_ nil)))
+         (ok-allm (and (esc/dw-stripe-all-match-p sc st0 p-and)
+                       (null (esc/dw-simplify-pred-for-stripe sc st0 p-and))))
+         (oob-lit (pl/PredCmp (pl/CmpEq) (pl/ExprCol 999) (pl/ExprLit (s/DwValI64 7))))
+         (oob-neg (pl/PredCmp (pl/CmpEq) (pl/ExprCol -1) (pl/ExprLit (s/DwValI64 7))))
+         (oob-cc (pl/PredCmp (pl/CmpEq) (pl/ExprCol 0) (pl/ExprCol 999)))
+         (oob-pfx (pl/PredPrefix 999 "a"))
+         (oob-null (pl/PredIsNull (pl/ExprCol 999)))
+         (oob-nn (pl/PredIsNotNull (pl/ExprCol 999)))
+         (oob-or2 (pl/PredOr (pl/PredCmp (pl/CmpEq) (pl/ExprCol 999) (pl/ExprLit (s/DwValI32 1)))
+                             (pl/PredCmp (pl/CmpEq) (pl/ExprCol 999) (pl/ExprLit (s/DwValI32 2)))))
+         (oob-f64 (pl/PredAnd (pl/PredCmp (pl/CmpGe) (pl/ExprCol 999) (pl/ExprLit (s/DwValF64 0.0)))
+                              (pl/PredCmp (pl/CmpLe) (pl/ExprCol 999) (pl/ExprLit (s/DwValF64 1.0)))))
+         (ok-oob (and (res/err-p (esc/dw-filter-chunk-all sc ch oob-lit))
+                      (res/err-p (esc/dw-filter-chunk-all sc ch oob-neg))
+                      (res/err-p (esc/dw-filter-chunk-all sc ch oob-cc))
+                      (res/err-p (esc/dw-filter-chunk-sel sc ch oob-pfx sall))
+                      (res/err-p (esc/dw-filter-chunk-sel sc ch oob-null sall))
+                      (res/err-p (esc/dw-filter-chunk-sel sc ch oob-nn sall))
+                      (res/err-p (esc/dw-filter-chunk-all sc ch oob-or2))
+                      (res/err-p (esc/dw-filter-chunk-all sc ch oob-f64))))
+         (ok-fj (null (fj/dw-fj-compile-pred sc p-and)))
+         (fsc (s/make-dwschema "tf" (pvec-push (pvec-empty) (s/make-dwcoldef "f" (s/DwF64) nil)) (pvec-empty) 0))
+         (fch (c/make-dwchunk 1 (pvec-push (pvec-empty) (c/ChunkF64 (f64-vec-make 1 1.0) nil))))
+         (fst (c/dw-stripe-from-chunks (i64-vec-make 0 0) fsc (pvec-push (pvec-empty) fch) 0))
+         (ftbl (c/dw-table-from-stripes fsc (pvec-push (pvec-empty) fst)))
+         (ok-ext (null (ext/dw-ext-project-table ftbl (pvec-push (pvec-empty) (mk-deep-f64-bin 600 (pl/ExprCol 0)))
+                                                  (pvec-push (pvec-empty) "x")))))
+    (and ok-and ok-or ok-allm ok-oob ok-fj ok-ext (fx= (c/dwtable-total-rows tbl) 1))))
+
+;; Group 12b: 61-bit fixnum wraparound safety in dw-valid-words / dw-prev-pow2 + O(1)-stack deep plans, scan OOB & AQL.
 (def- test-dw-61bit-and-deep-plan-regressions () -> i64 (!io)
   (let* ((mx (s/DW-I61-MAX))
          (ok-vw (and (fx= (c/dw-valid-words 0) 0)
@@ -1293,7 +1347,9 @@
          (sc (s/make-dwschema "t" (pvec-push (pvec-empty) (s/make-dwcoldef "a" (s/DwI64) nil)) (pvec-empty) 0))
          (ch (c/make-dwchunk 1 (pvec-push (pvec-empty) (c/ChunkI64 (i64-vec-make 1 7) nil))))
          (st0 (c/dw-stripe-from-chunks (i64-vec-make 0 0) sc (pvec-push (pvec-empty) ch) 0))
-         (tabs (put (map) "t" (c/dw-table-from-stripes sc (pvec-push (pvec-empty) st0))))
+         (tbl (c/dw-table-from-stripes sc (pvec-push (pvec-empty) st0)))
+         (ok-scan (test-dw-scan-o1-and-oob-ok sc st0 ch tbl))
+         (tabs (put (map) "t" tbl))
          (cfg (s/dw-default-config))
          (q-cte (cat "(with (" (mk-flat-cte-bindings 100 1 "") ") (query :from c100 :select (a)))"))
          (ok-cte (match (aql/dw-aql-query cfg tabs q-cte)
@@ -1309,9 +1365,9 @@
                      (match (re/dw-ref-eval-plan cfg tabs pl-p) ((res/Ok rs) (fx= (len rs) 1)) (_ nil))))
          (ok-vf (and (match (av/dw-vec-eval-plan cfg tabs pl-f) ((res/Ok rs) (fx= (len rs) 1)) (_ nil))
                      (match (re/dw-ref-eval-plan cfg tabs pl-f) ((res/Ok rs) (fx= (len rs) 1)) (_ nil)))))
-    (chk "dw-61bit-and-deep-plan-regressions" (and ok-vw ok-p2 ok-cte ok-u ok-vp ok-vf))))
+    (chk "dw-61bit-and-deep-plan-regressions" (and ok-vw ok-p2 ok-scan ok-cte ok-u ok-vp ok-vf))))
 
-;; Run all 14 adversarial regression suites inside a TMPDIR-aware temp warehouse cleaned up on exit.
+;; Run all 13 adversarial regression suites inside a TMPDIR-aware temp warehouse cleaned up on exit.
 (def main () -> i64 (!io !fs !fs-ro !actors !try !exec)
   (sh/with-temp-dir "alien_dw_r60"
     (lambda ((wdir str)) -> i64
@@ -1328,7 +1384,6 @@
              (p10 (test-r69-topn-large-limit wdir))
              (p11 (test-r71-sparse-hostile-and-dlen wdir))
              (p12 (test-dw-wasm32-nan-wrap-regressions))
-             (p13 (test-dw-61bit-and-deep-plan-regressions))
-             (tot (fx+ p1 (fx+ p2 (fx+ p3 (fx+ p4 (fx+ p4b (fx+ p5 (fx+ p6 (fx+ p7 (fx+ p8 (fx+ p9 (fx+ p10 (fx+ p11 (fx+ p12 p13)))))))))))))))
-        (print "ALIEN-DW R60 REGRESSION SUITE:" tot "/ 14 PASS")
-        (if (fx= tot 14) 0 1)))))
+             (tot (fx+ p1 (fx+ p2 (fx+ p3 (fx+ p4 (fx+ p4b (fx+ p5 (fx+ p6 (fx+ p7 (fx+ p8 (fx+ p9 (fx+ p10 (fx+ p11 p12))))))))))))))
+        (print "ALIEN-DW R60 REGRESSION SUITE:" tot "/ 13 PASS")
+        (if (fx= tot 13) 0 1)))))

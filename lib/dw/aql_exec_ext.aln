@@ -300,32 +300,35 @@
   ;; ---------------------------------------------------------------------------
   ;; 2. Columnar Projection with ExprCol + ExprLit + Simple ExprBin (Q11, Q15, Q22!)
   ;; ---------------------------------------------------------------------------
-  (def- proj-expr-type ((sc s/DwSchema) (e p/DwExpr)) -> (? s/DwType)
-    (match e
-      ((p/ExprCol ci)
-       (if (and (fx>= ci 0) (fx< ci (s/dw-schema-col-count sc)))
-         (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) ci)) nil))
-      ((p/ExprLit v)
-       (match v
-         ((s/DwValI64 _) (s/DwI64))
-         ((s/DwValI32 _) (s/DwI32))
-         ((s/DwValF64 _) (s/DwF64))
-         ((s/DwValF32 _) (s/DwF32))
-         ((s/DwValBool _) (s/DwBool))
-         (_ nil)))
-      ((p/ExprCastF64 (p/ExprCol ci))
-       (if (and (fx>= ci 0) (fx< ci (s/dw-schema-col-count sc)))
-         (let ((ty (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) ci))))
-           (match ty (s/DwI64 (s/DwF64)) (s/DwI32 (s/DwF64)) (s/DwF64 (s/DwF64)) (s/DwF32 (s/DwF64)) (_ nil)))
-         nil))
-      ((p/ExprBin op l r)
-       (if (match op (p/BinAdd t) (p/BinSub t) (p/BinMul t) (_ nil))
-         (let ((lt (proj-expr-type sc l)) (rt (proj-expr-type sc r)))
-           (if (and (not (null lt)) (not (null rt))
-                    (match lt (s/DwF64 t) (_ nil)) (match rt (s/DwF64 t) (_ nil)))
-             (s/DwF64) nil))
-         nil))
-      (_ nil)))
+  ;; Infer columnar projection output type bounded to depth <= 24 (nil falls back to general O(1)-stack evaluator).
+  (def- proj-expr-type ((sc s/DwSchema) (e p/DwExpr) (depth i64)) -> (? s/DwType)
+    (if (fx> depth 24)
+      nil
+      (match e
+        ((p/ExprCol ci)
+         (if (and (fx>= ci 0) (fx< ci (s/dw-schema-col-count sc)))
+           (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) ci)) nil))
+        ((p/ExprLit v)
+         (match v
+           ((s/DwValI64 _) (s/DwI64))
+           ((s/DwValI32 _) (s/DwI32))
+           ((s/DwValF64 _) (s/DwF64))
+           ((s/DwValF32 _) (s/DwF32))
+           ((s/DwValBool _) (s/DwBool))
+           (_ nil)))
+        ((p/ExprCastF64 (p/ExprCol ci))
+         (if (and (fx>= ci 0) (fx< ci (s/dw-schema-col-count sc)))
+           (let ((ty (s/dwcoldef-type (pvec-ref (s/dwschema-cols sc) ci))))
+             (match ty (s/DwI64 (s/DwF64)) (s/DwI32 (s/DwF64)) (s/DwF64 (s/DwF64)) (s/DwF32 (s/DwF64)) (_ nil)))
+           nil))
+        ((p/ExprBin op l r)
+         (if (match op (p/BinAdd t) (p/BinSub t) (p/BinMul t) (_ nil))
+           (let ((lt (proj-expr-type sc l (fx+ depth 1))) (rt (proj-expr-type sc r (fx+ depth 1))))
+             (if (and (not (null lt)) (not (null rt))
+                      (match lt (s/DwF64 t) (_ nil)) (match rt (s/DwF64 t) (_ nil)))
+               (s/DwF64) nil))
+           nil))
+        (_ nil))))
 
   (def- eval-f64-col-bin ((op p/DwBinOp) (a f64-vec) (b f64-vec) (i i64) (n i64) (out !f64-vec)) -> f64-vec
     (if (fx>= i n) out
@@ -336,45 +339,50 @@
   (def- eval-cast-f64-col ((col c/DwColChunk) (i i64) (n i64) (out !f64-vec)) -> f64-vec
     (if (fx>= i n) out (eval-cast-f64-col col (fx+ i 1) n (f64-vec-set out i (c/dw-col-f64-at col i)))))
 
-  (def- eval-proj-expr-col ((cols (pvec c/DwColChunk)) (nr i64) (e p/DwExpr)) -> (? c/DwColChunk)
-    (match e
-      ((p/ExprCol ci) (pvec-ref cols ci))
-      ((p/ExprLit v)
-       (match v
-         ((s/DwValI64 k) (c/ChunkI64 (i64-vec-make nr k) nil))
-         ((s/DwValI32 k) (c/ChunkI32 (i32-vec-make nr k) nil))
-         ((s/DwValF64 f) (c/ChunkF64 (f64-vec-make nr f) nil))
-         ((s/DwValF32 f) (c/ChunkF32 (f32-vec-make nr f) nil))
-         ((s/DwValBool b) (c/ChunkBool (u8-vec-make nr (if b 1 0)) nil))
-         (_ nil)))
-      ((p/ExprCastF64 (p/ExprCol ci))
-       (let ((c0 (pvec-ref cols ci)))
-         (if (null (c/dw-col-valid c0))
-           (c/ChunkF64 (eval-cast-f64-col c0 0 nr (f64-vec-make nr 0.0)) nil) nil)))
-      ((p/ExprBin op l r)
-       (let ((lc (eval-proj-expr-col cols nr l)) (rc (eval-proj-expr-col cols nr r)))
-         (if (or (null lc) (null rc)) nil
-           (match lc
-             ((c/ChunkF64 a bma)
-              (match rc
-                ((c/ChunkF64 b bmb)
-                 (if (and (null bma) (null bmb))
-                   (c/ChunkF64 (eval-f64-col-bin op a b 0 nr (f64-vec-make nr 0.0)) nil) nil))
-                (_ nil)))
-             (_ nil)))))
-      (_ nil)))
+  ;; Evaluate columnar projection expression bounded to depth <= 24 with column index checks.
+  (def- eval-proj-expr-col ((cols (pvec c/DwColChunk)) (nr i64) (e p/DwExpr) (depth i64)) -> (? c/DwColChunk)
+    (if (fx> depth 24)
+      nil
+      (match e
+        ((p/ExprCol ci) (if (and (fx>= ci 0) (fx< ci (pvec-len cols))) (pvec-ref cols ci) nil))
+        ((p/ExprLit v)
+         (match v
+           ((s/DwValI64 k) (c/ChunkI64 (i64-vec-make nr k) nil))
+           ((s/DwValI32 k) (c/ChunkI32 (i32-vec-make nr k) nil))
+           ((s/DwValF64 f) (c/ChunkF64 (f64-vec-make nr f) nil))
+           ((s/DwValF32 f) (c/ChunkF32 (f32-vec-make nr f) nil))
+           ((s/DwValBool b) (c/ChunkBool (u8-vec-make nr (if b 1 0)) nil))
+           (_ nil)))
+        ((p/ExprCastF64 (p/ExprCol ci))
+         (if (or (fx< ci 0) (fx>= ci (pvec-len cols)))
+           nil
+           (let ((c0 (pvec-ref cols ci)))
+             (if (null (c/dw-col-valid c0))
+               (c/ChunkF64 (eval-cast-f64-col c0 0 nr (f64-vec-make nr 0.0)) nil) nil))))
+        ((p/ExprBin op l r)
+         (let ((lc (eval-proj-expr-col cols nr l (fx+ depth 1))) (rc (eval-proj-expr-col cols nr r (fx+ depth 1))))
+           (if (or (null lc) (null rc)) nil
+             (match lc
+               ((c/ChunkF64 a bma)
+                (match rc
+                  ((c/ChunkF64 b bmb)
+                   (if (and (null bma) (null bmb))
+                     (c/ChunkF64 (eval-f64-col-bin op a b 0 nr (f64-vec-make nr 0.0)) nil) nil))
+                  (_ nil)))
+               (_ nil)))))
+        (_ nil))))
 
   (def- build-proj-schema ((sc s/DwSchema) (es (pvec p/DwExpr)) (nms (pvec str)) (i i64) (n i64)
                            (acc (pvec s/DwColDef))) -> (? s/DwSchema)
     (if (fx>= i n) (s/make-dwschema (s/dwschema-name sc) acc (pvec-empty) 0)
-      (let ((ty (proj-expr-type sc (pvec-ref es i))))
+      (let ((ty (proj-expr-type sc (pvec-ref es i) 0)))
         (if (null ty) nil
           (let* ((nm (if (fx< i (pvec-len nms)) (pvec-ref nms i) (cat "_c" (str i)))))
             (build-proj-schema sc es nms (fx+ i 1) n (pvec-push acc (s/make-dwcoldef nm ty t))))))))
 
   (def- proj-chunk-cols ((ch c/DwChunk) (es (pvec p/DwExpr)) (i i64) (n i64) (acc (pvec c/DwColChunk))) -> (? c/DwChunk)
     (if (fx>= i n) (c/make-dwchunk (c/dwchunk-rows ch) acc)
-      (let ((cc (eval-proj-expr-col (c/dwchunk-cols ch) (c/dwchunk-rows ch) (pvec-ref es i))))
+      (let ((cc (eval-proj-expr-col (c/dwchunk-cols ch) (c/dwchunk-rows ch) (pvec-ref es i) 0)))
         (if (null cc) nil (proj-chunk-cols ch es (fx+ i 1) n (pvec-push acc cc))))))
 
   (def- proj-chunks-lp ((chs (pvec c/DwChunk)) (es (pvec p/DwExpr)) (i i64) (n i64)

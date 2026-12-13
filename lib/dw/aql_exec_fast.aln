@@ -70,7 +70,7 @@
     (used u8-vec))
 
   (def- next-pow2 ((t0 i64) (p2 i64)) -> i64
-    (if (fx>= p2 t0) p2 (next-pow2 t0 (fxshl p2 1))))
+    (if (or (fx>= p2 t0) (fx>= p2 576460752303423488)) p2 (next-pow2 t0 (fxshl p2 1))))
 
   (def- hash-slot ((k i64) (mask i64)) -> i64
     (fxand (s/dw-fast-hash-i64 42 k) mask))

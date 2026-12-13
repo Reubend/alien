@@ -649,6 +649,12 @@
                  (env1 (cons (cons v cn) env)))
             (emit-match-binds (cdr bvs) sn (+ fidx 1) env1 st2b))))))
 
+  ;; Close n nested C blocks opened by an iterative short-circuit chain (O(1) stack).
+  (def- close-c-blocks ((st ce/EmitSt) (n i64)) -> ce/EmitSt
+    (if (<= n 0)
+      st
+      (close-c-blocks (ce/emit-line (ce/indent-1 st) "}") (- n 1))))
+
   ;; Lower MEAnd/MEOr via short-circuit nested C temporaries.
   (def- lower-and ((es (list fe/MirExpr)) (env (list (pair str str))) (st ce/EmitSt)) -> ce/LowRes
     (cond
@@ -659,29 +665,23 @@
               (st1 (car fr))
               (tn (cdr fr))
               (st2 (ce/emit-line st1 (cat "AmVal " tn " = AM_FALSE;"))))
-         (lower-and-loop es env st2 tn)))))
+         (lower-and-loop es env st2 tn 0)))))
 
-  ;; Short-circuit `and` chain: each operand runs only while the previous one
-  ;; was truthy, leaving the last evaluated value in tn.
+  ;; Tail-recursive short-circuit `and` chain (O(1) stack across arbitrarily wide operand lists).
   (def- lower-and-loop ((es (list fe/MirExpr)) (env (list (pair str str))) (st ce/EmitSt)
-                        (tn str)) -> ce/LowRes
+                        (tn str) (opened i64)) -> ce/LowRes
     (if (null (cdr es))
       (match (lower-expr (car es) env st nil)
         ((ce/LowErr c m) (ce/LowErr c m))
         ((ce/LowOk st1 ex)
-         (ce/LowOk (ce/emit-line st1 (cat tn " = " ex ";")) tn)))
+         (ce/LowOk (close-c-blocks (ce/emit-line st1 (cat tn " = " ex ";")) opened) tn)))
       (match (lower-expr (car es) env st nil)
         ((ce/LowErr c m) (ce/LowErr c m))
         ((ce/LowOk st1 ex)
          (let* ((st2 (ce/emit-line st1 (cat tn " = " ex ";")))
                 (st3 (ce/emit-line st2 (cat "if (am_val_truthy(" tn ")) {")))
                 (st4 (ce/indent+1 st3)))
-           (match (lower-and-loop (cdr es) env st4 tn)
-             ((ce/LowErr c m) (ce/LowErr c m))
-             ((ce/LowOk st5 _)
-              (let* ((st6 (ce/indent-1 st5))
-                     (st7 (ce/emit-line st6 "}")))
-                (ce/LowOk st7 tn)))))))))
+           (lower-and-loop (cdr es) env st4 tn (+ opened 1)))))))
 
   ;; Lower `or` into a fresh AM_NIL temp updated by a short-circuit chain.
   (def- lower-or ((es (list fe/MirExpr)) (env (list (pair str str))) (st ce/EmitSt)) -> ce/LowRes
@@ -693,29 +693,23 @@
               (st1 (car fr))
               (tn (cdr fr))
               (st2 (ce/emit-line st1 (cat "AmVal " tn " = AM_NIL;"))))
-         (lower-or-loop es env st2 tn)))))
+         (lower-or-loop es env st2 tn 0)))))
 
-  ;; Short-circuit `or` chain: each operand runs only while every previous one
-  ;; was falsy, leaving the first truthy (or last) value in tn.
+  ;; Tail-recursive short-circuit `or` chain (O(1) stack across arbitrarily wide operand lists).
   (def- lower-or-loop ((es (list fe/MirExpr)) (env (list (pair str str))) (st ce/EmitSt)
-                       (tn str)) -> ce/LowRes
+                       (tn str) (opened i64)) -> ce/LowRes
     (if (null (cdr es))
       (match (lower-expr (car es) env st nil)
         ((ce/LowErr c m) (ce/LowErr c m))
         ((ce/LowOk st1 ex)
-         (ce/LowOk (ce/emit-line st1 (cat tn " = " ex ";")) tn)))
+         (ce/LowOk (close-c-blocks (ce/emit-line st1 (cat tn " = " ex ";")) opened) tn)))
       (match (lower-expr (car es) env st nil)
         ((ce/LowErr c m) (ce/LowErr c m))
         ((ce/LowOk st1 ex)
          (let* ((st2 (ce/emit-line st1 (cat tn " = " ex ";")))
                 (st3 (ce/emit-line st2 (cat "if (!am_val_truthy(" tn ")) {")))
                 (st4 (ce/indent+1 st3)))
-           (match (lower-or-loop (cdr es) env st4 tn)
-             ((ce/LowErr c m) (ce/LowErr c m))
-             ((ce/LowOk st5 _)
-              (let* ((st6 (ce/indent-1 st5))
-                     (st7 (ce/emit-line st6 "}")))
-                (ce/LowOk st7 tn)))))))))
+           (lower-or-loop (cdr es) env st4 tn (+ opened 1)))))))
 
   ;; Lower MEProgn as sequential statements with last expression as the result.
   (def- lower-progn ((es (list fe/MirExpr)) (env (list (pair str str))) (st ce/EmitSt)
@@ -1364,7 +1358,10 @@
            (st4 (emit-void-params env st3))
            (st5 (if has-loop (ce/emit-line st4 "for (;;) {") st4))
            (st6 (if has-loop (ce/indent+1 st5) st5)))
-      (match (lower-expr (fe/mirfn-body f) env st6 t)
+      (if (> (ce/expr-max-depth (fe/mirfn-body f)) 32)
+        (res/Err (cons (p/AM-ERR-INVALID)
+                       (cat (fe/mirfn-name f) ": aot_c11: expression nesting depth exceeds 32")))
+        (match (lower-expr (fe/mirfn-body f) env st6 t)
         ((ce/LowErr c m) (res/Err (cons c (cat (fe/mirfn-name f) ": " m))))
         ((ce/LowOk st7 result-ex)
          (let* ((st8 (ce/emit-line st7 "if (ctx->trap != 0) { am_aot_leave_fn(ctx); return ctx->trap; }"))
@@ -1377,7 +1374,7 @@
                 (pdecl (ce/fn-param-decls env (list "AmExecCtx *ctx")))
                 (sig (cat "static int " name "(" pdecl ") {"))
                 (lines (cons sig (append body (list "}" "")))))
-           (res/Ok (cons lines (cons (ce/emitst-str-pool st13) (ce/emitst-str-count st13)))))))))
+           (res/Ok (cons lines (cons (ce/emitst-str-pool st13) (ce/emitst-str-count st13))))))))))
 
   ;; Emit explicit `(void)<param>;` for every parameter so unused-parameter
   ;; warnings never fire under `-Wall -Wextra -Werror` when a function body
