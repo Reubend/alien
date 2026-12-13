@@ -1053,7 +1053,7 @@ func xaR5aJdecRefill(pfx any, acc any) any {
 	ldb := alCat(pfx, "_db")
 	ldn := alCat(pfx, "_dn")
 	__th_1 := acc
-	__th_2 := alCons([]any{alSym("cmp-i"), 25, 31}, __th_1)
+	__th_2 := alCons([]any{alSym("cmp-i"), 25, 29}, __th_1)
 	__th_3 := alCons([]any{alSym("bcond"), "hs", lok}, __th_2)
 	__th_4 := alCons([]any{alSym("cmp-r"), 22, 23}, __th_3)
 	__th_5 := alCons([]any{alSym("bcond"), "hi", lsl}, __th_4)
@@ -1080,7 +1080,7 @@ func xaR5aJdecRefill(pfx any, acc any) any {
 	__th_26 := alCons([]any{alSym("lbl"), lsl}, __th_25)
 	__th_27 := alCons([]any{alSym("ldr-x"), 2, 31, 536}, __th_26)
 	__th_28 := alCons([]any{alSym("lbl"), llp}, __th_27)
-	__th_29 := alCons([]any{alSym("cmp-i"), 25, 56}, __th_28)
+	__th_29 := alCons([]any{alSym("cmp-i"), 25, 52}, __th_28)
 	__th_30 := alCons([]any{alSym("bcond"), "hi", ldn}, __th_29)
 	__th_31 := alCons([]any{alSym("cmp-r"), 22, 2}, __th_30)
 	__th_32 := alCons([]any{alSym("bcond"), "hs", ldn}, __th_31)

@@ -2997,7 +2997,7 @@ fn xa_r5x_idct_8col_avx_novzu(acc: Val, in_off: Val, out_off: Val, bias: Val, sh
 fn xa_r5x_jdec_refill(acc: Val, lbl_ok: Val, lbl_slow: Val, lbl_slp: Val, lbl_sff: Val, lbl_sdone: Val) -> Val {
     xa_asm(
         acc,
-        cmp_ri(13, 31),
+        cmp_ri(13, 29),
         jcc("ae", lbl_ok),
         cmp_rr(3, 5),
         jcc("a", lbl_slow),
@@ -3023,7 +3023,7 @@ fn xa_r5x_jdec_refill(acc: Val, lbl_ok: Val, lbl_slow: Val, lbl_slp: Val, lbl_sf
         label(lbl_slow),
         mov_rm(2, 4, 424),
         label(lbl_slp),
-        cmp_ri(13, 56),
+        cmp_ri(13, 52),
         jcc("a", lbl_sdone),
         cmp_rr(3, 2),
         jcc("ae", lbl_sdone),

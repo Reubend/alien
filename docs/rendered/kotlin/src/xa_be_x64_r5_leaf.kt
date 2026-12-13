@@ -8411,7 +8411,7 @@ private fun xaR5xIdct8colAvxNovzu(acc: Any?, inOff: Any?, outOff: Any?, bias: An
 private fun xaR5xJdecRefill(acc: Any?, lblOk: Any?, lblSlow: Any?, lblSlp: Any?, lblSff: Any?, lblSdone: Any?): Any? {
     return xaAsm(
         acc,
-        cmpRi(13L, 31L),
+        cmpRi(13L, 29L),
         jcc("ae", lblOk),
         cmpRr(3L, 5L),
         jcc("a", lblSlow),
@@ -8437,7 +8437,7 @@ private fun xaR5xJdecRefill(acc: Any?, lblOk: Any?, lblSlow: Any?, lblSlp: Any?,
         label(lblSlow),
         movRm(2L, 4L, 424L),
         label(lblSlp),
-        cmpRi(13L, 56L),
+        cmpRi(13L, 52L),
         jcc("a", lblSdone),
         cmpRr(3L, 2L),
         jcc("ae", lblSdone),

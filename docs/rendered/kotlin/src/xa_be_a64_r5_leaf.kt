@@ -871,7 +871,7 @@ private fun xaR5aJdecRefill(pfx: Any?, acc: Any?): Any? {
     val ldb = pfx + "_db"
     val ldn = pfx + "_dn"
     val __th_1 = acc
-    val __th_2 = Pair(listOf("cmp-i", 25L, 31L), __th_1)
+    val __th_2 = Pair(listOf("cmp-i", 25L, 29L), __th_1)
     val __th_3 = Pair(listOf("bcond", "hs", lok), __th_2)
     val __th_4 = Pair(listOf("cmp-r", 22L, 23L), __th_3)
     val __th_5 = Pair(listOf("bcond", "hi", lsl), __th_4)
@@ -898,7 +898,7 @@ private fun xaR5aJdecRefill(pfx: Any?, acc: Any?): Any? {
     val __th_26 = Pair(listOf("lbl", lsl), __th_25)
     val __th_27 = Pair(listOf("ldr-x", 2L, 31L, 536L), __th_26)
     val __th_28 = Pair(listOf("lbl", llp), __th_27)
-    val __th_29 = Pair(listOf("cmp-i", 25L, 56L), __th_28)
+    val __th_29 = Pair(listOf("cmp-i", 25L, 52L), __th_28)
     val __th_30 = Pair(listOf("bcond", "hi", ldn), __th_29)
     val __th_31 = Pair(listOf("cmp-r", 22L, 2L), __th_30)
     val __th_32 = Pair(listOf("bcond", "hs", ldn), __th_31)

@@ -1385,7 +1385,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto ldb = al_cat(pfx, "_db");
   const auto ldn = al_cat(pfx, "_dn");
   [[maybe_unused]] const auto _x_th_1 = acc;
-  [[maybe_unused]] const auto _x_th_2 = al_cons(sexp(al_sym("cmp-i"), int64_t{25}, int64_t{31}), _x_th_1);
+  [[maybe_unused]] const auto _x_th_2 = al_cons(sexp(al_sym("cmp-i"), int64_t{25}, int64_t{29}), _x_th_1);
   [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(al_sym("bcond"), "hs", lok), _x_th_2);
   [[maybe_unused]] const auto _x_th_4 = al_cons(sexp(al_sym("cmp-r"), int64_t{22}, int64_t{23}), _x_th_3);
   [[maybe_unused]] const auto _x_th_5 = al_cons(al_list(al_sym("bcond"), "hi", lsl), _x_th_4);
@@ -1412,7 +1412,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   [[maybe_unused]] const auto _x_th_26 = al_cons(al_list(al_sym("lbl"), lsl), _x_th_25);
   [[maybe_unused]] const auto _x_th_27 = al_cons(sexp(al_sym("ldr-x"), int64_t{2}, int64_t{31}, int64_t{536}), _x_th_26);
   [[maybe_unused]] const auto _x_th_28 = al_cons(al_list(al_sym("lbl"), llp), _x_th_27);
-  [[maybe_unused]] const auto _x_th_29 = al_cons(sexp(al_sym("cmp-i"), int64_t{25}, int64_t{56}), _x_th_28);
+  [[maybe_unused]] const auto _x_th_29 = al_cons(sexp(al_sym("cmp-i"), int64_t{25}, int64_t{52}), _x_th_28);
   [[maybe_unused]] const auto _x_th_30 = al_cons(al_list(al_sym("bcond"), "hi", ldn), _x_th_29);
   [[maybe_unused]] const auto _x_th_31 = al_cons(sexp(al_sym("cmp-r"), int64_t{22}, int64_t{2}), _x_th_30);
   [[maybe_unused]] const auto _x_th_32 = al_cons(al_list(al_sym("bcond"), "hs", ldn), _x_th_31);

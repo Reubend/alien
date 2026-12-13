@@ -1071,7 +1071,7 @@ def xa_r5a_jdec_refill(pfx, acc):
     ldb = (pfx + "_db")
     ldn = (pfx + "_dn")
     __th_1 = acc
-    __th_2 = cons([sym("cmp-i"), 25, 31], __th_1)
+    __th_2 = cons([sym("cmp-i"), 25, 29], __th_1)
     __th_3 = cons([sym("bcond"), "hs", lok], __th_2)
     __th_4 = cons([sym("cmp-r"), 22, 23], __th_3)
     __th_5 = cons([sym("bcond"), "hi", lsl], __th_4)
@@ -1098,7 +1098,7 @@ def xa_r5a_jdec_refill(pfx, acc):
     __th_26 = cons([sym("lbl"), lsl], __th_25)
     __th_27 = cons([sym("ldr-x"), 2, 31, 536], __th_26)
     __th_28 = cons([sym("lbl"), llp], __th_27)
-    __th_29 = cons([sym("cmp-i"), 25, 56], __th_28)
+    __th_29 = cons([sym("cmp-i"), 25, 52], __th_28)
     __th_30 = cons([sym("bcond"), "hi", ldn], __th_29)
     __th_31 = cons([sym("cmp-r"), 22, 2], __th_30)
     __th_32 = cons([sym("bcond"), "hs", ldn], __th_31)

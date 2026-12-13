@@ -8059,7 +8059,7 @@ private func xaR5xIdct8colAvxNovzu(_ acc: Any?, _ inOff: Any?, _ outOff: Any?, _
 private func xaR5xJdecRefill(_ acc: Any?, _ lblOk: Any?, _ lblSlow: Any?, _ lblSlp: Any?, _ lblSff: Any?, _ lblSdone: Any?) -> Any? {
     return xaAsm(
         acc,
-        cmpRi(13, 31),
+        cmpRi(13, 29),
         jcc("ae", lblOk),
         cmpRr(3, 5),
         jcc("a", lblSlow),
@@ -8085,7 +8085,7 @@ private func xaR5xJdecRefill(_ acc: Any?, _ lblOk: Any?, _ lblSlow: Any?, _ lblS
         label(lblSlow),
         movRm(2, 4, 424),
         label(lblSlp),
-        cmpRi(13, 56),
+        cmpRi(13, 52),
         jcc("a", lblSdone),
         cmpRr(3, 2),
         jcc("ae", lblSdone),

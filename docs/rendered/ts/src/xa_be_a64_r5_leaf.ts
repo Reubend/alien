@@ -952,7 +952,7 @@ function xaR5aJdecRefill(pfx: unknown, acc: unknown): unknown {
   const ldb = (pfx + "_db");
   const ldn = (pfx + "_dn");
   const __th_1 = acc;
-  const __th_2 = cons([sym("cmp-i"), 25n, 31n], __th_1);
+  const __th_2 = cons([sym("cmp-i"), 25n, 29n], __th_1);
   const __th_3 = cons([sym("bcond"), "hs", lok], __th_2);
   const __th_4 = cons([sym("cmp-r"), 22n, 23n], __th_3);
   const __th_5 = cons([sym("bcond"), "hi", lsl], __th_4);
@@ -979,7 +979,7 @@ function xaR5aJdecRefill(pfx: unknown, acc: unknown): unknown {
   const __th_26 = cons([sym("lbl"), lsl], __th_25);
   const __th_27 = cons([sym("ldr-x"), 2n, 31n, 536n], __th_26);
   const __th_28 = cons([sym("lbl"), llp], __th_27);
-  const __th_29 = cons([sym("cmp-i"), 25n, 56n], __th_28);
+  const __th_29 = cons([sym("cmp-i"), 25n, 52n], __th_28);
   const __th_30 = cons([sym("bcond"), "hi", ldn], __th_29);
   const __th_31 = cons([sym("cmp-r"), 22n, 2n], __th_30);
   const __th_32 = cons([sym("bcond"), "hs", ldn], __th_31);

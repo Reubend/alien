@@ -12588,7 +12588,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 [[nodiscard]] AlVal xa_r5x_jdec_refill(auto acc, auto lbl_ok, auto lbl_slow, auto lbl_slp, auto lbl_sff, auto lbl_sdone) {
   return xa_asm(
     acc,
-    cmp_ri(int64_t{13}, int64_t{31}),
+    cmp_ri(int64_t{13}, int64_t{29}),
     jcc("ae", lbl_ok),
     cmp_rr(int64_t{3}, int64_t{5}),
     jcc("a", lbl_slow),
@@ -12614,7 +12614,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     label(lbl_slow),
     mov_rm(int64_t{2}, int64_t{4}, int64_t{424}),
     label(lbl_slp),
-    cmp_ri(int64_t{13}, int64_t{56}),
+    cmp_ri(int64_t{13}, int64_t{52}),
     jcc("a", lbl_sdone),
     cmp_rr(int64_t{3}, int64_t{2}),
     jcc("ae", lbl_sdone),

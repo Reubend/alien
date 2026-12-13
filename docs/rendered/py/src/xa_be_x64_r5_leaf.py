@@ -2931,7 +2931,7 @@ def xa_r5x_idct_8col_avx_novzu(acc, in_off, out_off, bias, shift):
 def xa_r5x_jdec_refill(acc, lbl_ok, lbl_slow, lbl_slp, lbl_sff, lbl_sdone):
     return xa_asm(
         acc,
-        cmp_ri(13, 31),
+        cmp_ri(13, 29),
         jcc("ae", lbl_ok),
         cmp_rr(3, 5),
         jcc("a", lbl_slow),
@@ -2957,7 +2957,7 @@ def xa_r5x_jdec_refill(acc, lbl_ok, lbl_slow, lbl_slp, lbl_sff, lbl_sdone):
         label(lbl_slow),
         mov_rm(2, 4, 424),
         label(lbl_slp),
-        cmp_ri(13, 56),
+        cmp_ri(13, 52),
         jcc("a", lbl_sdone),
         cmp_rr(3, 2),
         jcc("ae", lbl_sdone),

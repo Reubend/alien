@@ -907,7 +907,7 @@ fn xa_r5a_jdec_refill(pfx: Val, acc: Val) -> Val {
     let ldb = concat(pfx, "_db");
     let ldn = concat(pfx, "_dn");
     let __th_1 = acc;
-    let __th_2 = cons(vec![sym("cmp-i"), 25, 31], __th_1);
+    let __th_2 = cons(vec![sym("cmp-i"), 25, 29], __th_1);
     let __th_3 = cons(vec![sym("bcond"), "hs", lok], __th_2);
     let __th_4 = cons(vec![sym("cmp-r"), 22, 23], __th_3);
     let __th_5 = cons(vec![sym("bcond"), "hi", lsl], __th_4);
@@ -934,7 +934,7 @@ fn xa_r5a_jdec_refill(pfx: Val, acc: Val) -> Val {
     let __th_26 = cons(vec![sym("lbl"), lsl], __th_25);
     let __th_27 = cons(vec![sym("ldr-x"), 2, 31, 536], __th_26);
     let __th_28 = cons(vec![sym("lbl"), llp], __th_27);
-    let __th_29 = cons(vec![sym("cmp-i"), 25, 56], __th_28);
+    let __th_29 = cons(vec![sym("cmp-i"), 25, 52], __th_28);
     let __th_30 = cons(vec![sym("bcond"), "hi", ldn], __th_29);
     let __th_31 = cons(vec![sym("cmp-r"), 22, 2], __th_30);
     let __th_32 = cons(vec![sym("bcond"), "hs", ldn], __th_31);

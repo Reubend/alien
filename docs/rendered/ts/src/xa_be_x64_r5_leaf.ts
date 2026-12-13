@@ -3050,7 +3050,7 @@ function xaR5xIdct8colAvxNovzu(acc: unknown, inOff: unknown, outOff: unknown, bi
 function xaR5xJdecRefill(acc: unknown, lblOk: unknown, lblSlow: unknown, lblSlp: unknown, lblSff: unknown, lblSdone: unknown): unknown {
   return xaAsm(
     acc,
-    cmpRi(13n, 31n),
+    cmpRi(13n, 29n),
     jcc("ae", lblOk),
     cmpRr(3n, 5n),
     jcc("a", lblSlow),
@@ -3076,7 +3076,7 @@ function xaR5xJdecRefill(acc: unknown, lblOk: unknown, lblSlow: unknown, lblSlp:
     label(lblSlow),
     movRm(2n, 4n, 424n),
     label(lblSlp),
-    cmpRi(13n, 56n),
+    cmpRi(13n, 52n),
     jcc("a", lblSdone),
     cmpRr(3n, 2n),
     jcc("ae", lblSdone),

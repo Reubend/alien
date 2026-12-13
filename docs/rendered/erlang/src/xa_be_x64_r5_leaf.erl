@@ -8203,7 +8203,7 @@ xa_r5x_idct_8col_avx_novzu(Acc, InOff, OutOff, Bias, Shift) ->
 xa_r5x_jdec_refill(Acc, LblOk, LblSlow, LblSlp, LblSff, LblSdone) ->
     xa_asm(
         Acc,
-        cmp_ri(13, 31),
+        cmp_ri(13, 29),
         jcc("ae", LblOk),
         cmp_rr(3, 5),
         jcc("a", LblSlow),
@@ -8229,7 +8229,7 @@ xa_r5x_jdec_refill(Acc, LblOk, LblSlow, LblSlp, LblSff, LblSdone) ->
         label(LblSlow),
         mov_rm(2, 4, 424),
         label(LblSlp),
-        cmp_ri(13, 56),
+        cmp_ri(13, 52),
         jcc("a", LblSdone),
         cmp_rr(3, 2),
         jcc("ae", LblSdone),

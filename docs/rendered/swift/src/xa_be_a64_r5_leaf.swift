@@ -871,7 +871,7 @@ private func xaR5aJdecRefill(_ pfx: Any?, _ acc: Any?) -> Any? {
     let ldb = pfx + "_db"
     let ldn = pfx + "_dn"
     let __th_1 = acc
-    let __th_2 = (["cmp-i", 25, 31], __th_1)
+    let __th_2 = (["cmp-i", 25, 29], __th_1)
     let __th_3 = (["bcond", "hs", lok], __th_2)
     let __th_4 = (["cmp-r", 22, 23], __th_3)
     let __th_5 = (["bcond", "hi", lsl], __th_4)
@@ -898,7 +898,7 @@ private func xaR5aJdecRefill(_ pfx: Any?, _ acc: Any?) -> Any? {
     let __th_26 = (["lbl", lsl], __th_25)
     let __th_27 = (["ldr-x", 2, 31, 536], __th_26)
     let __th_28 = (["lbl", llp], __th_27)
-    let __th_29 = (["cmp-i", 25, 56], __th_28)
+    let __th_29 = (["cmp-i", 25, 52], __th_28)
     let __th_30 = (["bcond", "hi", ldn], __th_29)
     let __th_31 = (["cmp-r", 22, 2], __th_30)
     let __th_32 = (["bcond", "hs", ldn], __th_31)
