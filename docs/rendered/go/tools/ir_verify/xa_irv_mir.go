@@ -506,7 +506,9 @@ func xavAmirForbidLripP[V any](lbl any, localLbls map[string]V) bool {
 		return true
 	} else if (!stringp(lbl)) {
 		return nil
-	} else if (alEqual(lbl, "rt_tail_guard") || alEqual(lbl, "rt_tail_guard_chk")) {
+	} else if (alEqual(lbl, "rt_tail_guard") ||
+		alEqual(lbl, "rt_tail_guard_chk") ||
+		alEqual(lbl, "rt_x64_wr_slow")) {
 		return true
 	} else if alTruthy(xavAmirRtTrampCodeLblP(lbl)) {
 		return true
@@ -2245,6 +2247,7 @@ func xavAmirRtNhrSafeP(tgt string, strictNoalloc XaiStrSet) bool {
 		(!(alEqual(tgt, "rt_rem_slot"))) &&
 		(!(alEqual(tgt, "rt_w1d_in_nursery"))) &&
 		(!(alEqual(tgt, "rt_w1d_vec_writable"))) &&
+		(!(alEqual(tgt, "rt_x64_wr_slow"))) &&
 		(!(alEqual(tgt, "rt_w1d_hash_seed"))) &&
 		(!(alTruthy(stringEqAt(tgt, 0, "rt_arena_")))))
 }

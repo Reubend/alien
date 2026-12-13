@@ -2697,7 +2697,7 @@ function xaAirRtW2pLockPart10(): unknown {
       sym("->"),
       null,
       [sym("attrs"), sym("noguard")],
-      [sym("tailcall"), "rt_w1s_slab_drop_tc", sym("m")]
+      [sym("tailcall"), "rt_w1s_slab_drop_tc", [sym("tc-load"), sym("base")], sym("m")]
     ]
   ];
 }
@@ -2917,7 +2917,7 @@ function xaAirRtW2pLockPart11(): unknown {
                 sym("if"),
                 sym("direct"),
                 [sym("call-void"), "rt_w1s_los_drop", sym("m")],
-                [sym("call-void"), "rt_w2p_sbin_drop", sym("m")]
+                [sym("call-void"), "rt_w1s_slab_drop_tc", sym("tc"), sym("m")]
               ]
             ],
             [sym("set!"), sym("i"), [sym("+"), sym("i"), 1n]]

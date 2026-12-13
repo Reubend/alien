@@ -138,7 +138,15 @@ private func xaBeWasmDietGcHooks(_ usesSyms: Any?, _ rtSet: Any?, _ compactP: An
             ["attrs", "noguard", "no-tc"],
             ["ret", 0]
         ],
-        ["routine", "rt_w1s_slab_drop_tc", [["m", "i64"]], "->", nil, ["attrs", "noguard"], ["ret"]],
+        [
+            "routine",
+            "rt_w1s_slab_drop_tc",
+            [["tc", "i64"], ["m", "i64"]],
+            "->",
+            nil,
+            ["attrs", "noguard", "no-tc"],
+            ["ret"]
+        ],
         [
             "routine",
             "rt_w1s_worker_slab_alloc",
@@ -197,6 +205,15 @@ private func xaBeWasmDietGcHooks(_ usesSyms: Any?, _ rtSet: Any?, _ compactP: An
             ["ret"]
         ],
         ["routine", "rt_w1s_env_old_va_cap", nil, "->", ["i64"], ["attrs", "noguard"], ["ret", -1]],
+        [
+            "routine",
+            "rt_w1s_max_heap_cap_tc",
+            [["tc", "i64"]],
+            "->",
+            ["i64"],
+            ["attrs", "noguard", "no-tc"],
+            ["ret", 0]
+        ],
         ["routine", "rt_w1s_max_heap_cap", nil, "->", ["i64"], ["attrs", "noguard"], ["ret", 0]],
         [
             "routine",

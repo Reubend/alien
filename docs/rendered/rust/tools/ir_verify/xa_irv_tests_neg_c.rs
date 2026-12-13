@@ -6045,6 +6045,16 @@ fn xav_air_neg_soundness_cases() -> Val {
                     ]
                 ]
             ]
+        ),
+        xav_amir_neg(
+            "air-mir-neg-wrs-lrip",
+            "xfn_snd_14",
+            0,
+            true,
+            vec![0, "xfn_snd_14"],
+            vec![15, 11, "rt_x64_wr_slow"],
+            vec![4, 0, 7],
+            vec![21]
         )
     ]
 }
@@ -6097,6 +6107,10 @@ pub fn xav_air_neg_expected_soundness() -> XaiStrPairList {
         cons(
             "air-mir-neg-fxret-nonfx-tail",
             "xfn_snd_13@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"
+        ),
+        cons(
+            "air-mir-neg-wrs-lrip",
+            "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"
         )
     ]
 }

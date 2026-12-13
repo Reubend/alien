@@ -261,7 +261,7 @@ private func xavAmirForbidLripP<V>(_ lbl: Any?, _ localLbls: [String: V]) -> Boo
         return true
     } else if !stringp(lbl) {
         return nil
-    } else if (lbl == "rt_tail_guard" || lbl == "rt_tail_guard_chk") {
+    } else if (lbl == "rt_tail_guard" || lbl == "rt_tail_guard_chk" || lbl == "rt_x64_wr_slow") {
         return true
     } else if xavAmirRtTrampCodeLblP(lbl) {
         return true
@@ -1876,6 +1876,7 @@ func xavAmirRtNhrSafeP(_ tgt: String, _ strictNoalloc: XaiStrSet) -> Bool {
         !(tgt == "rt_rem_slot") &&
         !(tgt == "rt_w1d_in_nursery") &&
         !(tgt == "rt_w1d_vec_writable") &&
+        !(tgt == "rt_x64_wr_slow") &&
         !(tgt == "rt_w1d_hash_seed") &&
         !((stringEqAt(tgt, 0, "rt_arena_")) != nil))
 }

@@ -3295,7 +3295,8 @@ fun xcbRtExtraArgP(name: String): Boolean {
 fun xcbRtCall(c: XaiCfgMap, st: Any?, name: String, idx: Long): Any? {
     val where = xcbWhere(c, idx)
     val c0 = xcbRtSelfCheck(c, st, name, idx)
-    val baseArgs = xcbArgAvs(st)
+    val wrsP = name == "rt_x64_wr_slow"
+    val baseArgs = if (wrsP != null) listOf(xcbReg(st, 10L)) else xcbArgAvs(st)
     val site = c["fn"] + "@" + idx.toString()
     val (c1, args) = run {
         if (xcbRtExtraArgP(name)) {
@@ -3317,10 +3318,20 @@ fun xcbRtCall(c: XaiCfgMap, st: Any?, name: String, idx: Long): Any? {
             val (gset0, gclr, xset, xclr) = xavCallClobberMasks(name, c["rt"], emptyMap())
             val kind = xctRtKind(name)
             val gset = if (kind == "unbox" || kind == "box") gset0 or 4038L else gset0
-            val st2 = xcbClobber(xcbClobber(xcbDropTcWords(st), gset, 0L, 0L), xset, 16L, 0L)
+            val st2 = xcbClobber(
+                xcbClobber(if (wrsP != null) st else xcbDropTcWords(st), gset, 0L, 0L),
+                xset,
+                16L,
+                0L
+            )
             val (c3, st3) = xcbRtUnkWrite(c2, st2, name, args, where)
             val (c4, st4, r4) = xcbRtConsume(c3, st3, name, args, r, site, where)
-            return Pair(c4, xcbDropSv(xcbKillBelowSp(xcbSetFlags(xcbSet(st4, 0L, r4), true, null), xcbSp(st4))))
+            return Pair(c4, xcbDropSv(
+                xcbKillBelowSp(
+                    xcbSetFlags(xcbSet(st4, if (wrsP != null) 10L else 0L, r4), true, null),
+                    xcbSp(st4)
+                )
+            ))
         }
     }
 }

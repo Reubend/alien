@@ -5976,7 +5976,17 @@ private fun xavAirNegSoundnessCases(): Any? {
                     )
                 )
             )
-        ))
+        )),
+        xavAmirNeg(
+            "air-mir-neg-wrs-lrip",
+            "xfn_snd_14",
+            0L,
+            true,
+            listOf(0L, "xfn_snd_14"),
+            listOf(15L, 11L, "rt_x64_wr_slow"),
+            listOf(4L, 0L, 7L),
+            listOf(21L)
+        )
     )
 }
 
@@ -5995,7 +6005,8 @@ fun xavAirNegExpectedSoundness(): XaiStrPairList {
         Pair("air-mir-neg-lea-amask-neg1", "xfn_snd_10@12: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
         Pair("air-mir-neg-fx-guard-or-killed-slot", "xfn_snd_11@20: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
         Pair("air-mir-neg-fxret-nonfx-branch", "xfn_snd_12@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
-        Pair("air-mir-neg-fxret-nonfx-tail", "xfn_snd_13@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons")
+        Pair("air-mir-neg-fxret-nonfx-tail", "xfn_snd_13@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
+        Pair("air-mir-neg-wrs-lrip", "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow")
     )
 }
 

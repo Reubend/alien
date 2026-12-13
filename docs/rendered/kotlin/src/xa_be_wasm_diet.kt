@@ -199,10 +199,10 @@ private fun xaBeWasmDietGcHooks(usesSyms: Any?, rtSet: Any?, compactP: Any?): An
         listOf(
             "routine",
             "rt_w1s_slab_drop_tc",
-            listOf(listOf("m", "i64")),
+            listOf(listOf("tc", "i64"), listOf("m", "i64")),
             "->",
             null,
-            listOf("attrs", "noguard"),
+            listOf("attrs", "noguard", "no-tc"),
             listOf("ret")
         ),
         listOf(
@@ -294,6 +294,15 @@ private fun xaBeWasmDietGcHooks(usesSyms: Any?, rtSet: Any?, compactP: Any?): An
             listOf("i64"),
             listOf("attrs", "noguard"),
             listOf("ret", -1L)
+        ),
+        listOf(
+            "routine",
+            "rt_w1s_max_heap_cap_tc",
+            listOf(listOf("tc", "i64")),
+            "->",
+            listOf("i64"),
+            listOf("attrs", "noguard", "no-tc"),
+            listOf("ret", 0L)
         ),
         listOf(
             "routine",

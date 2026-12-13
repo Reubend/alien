@@ -286,7 +286,7 @@ private fun <V> xavAmirForbidLripP(lbl: Any?, localLbls: Map<String, V>): Boolea
         !stringp(lbl) -> {
             return null
         }
-        (lbl == "rt_tail_guard" || lbl == "rt_tail_guard_chk") -> {
+        (lbl == "rt_tail_guard" || lbl == "rt_tail_guard_chk" || lbl == "rt_x64_wr_slow") -> {
             return true
         }
         xavAmirRtTrampCodeLblP(lbl) -> {
@@ -2176,6 +2176,7 @@ fun xavAmirRtNhrSafeP(tgt: String, strictNoalloc: XaiStrSet): Boolean {
         !(tgt == "rt_rem_slot") &&
         !(tgt == "rt_w1d_in_nursery") &&
         !(tgt == "rt_w1d_vec_writable") &&
+        !(tgt == "rt_x64_wr_slow") &&
         !(tgt == "rt_w1d_hash_seed") &&
         !((stringEqAt(tgt, 0L, "rt_arena_")) != null))
 }

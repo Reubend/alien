@@ -2370,7 +2370,7 @@ private fun xaAirRtW2pLockPart10(): Any? {
             "->",
             null,
             listOf("attrs", "noguard"),
-            listOf("tailcall", "rt_w1s_slab_drop_tc", "m")
+            listOf("tailcall", "rt_w1s_slab_drop_tc", listOf("tc-load", "base"), "m")
         )
     )
 }
@@ -2556,7 +2556,7 @@ private fun xaAirRtW2pLockPart11(): Any? {
                                 "if",
                                 "direct",
                                 listOf("call-void", "rt_w1s_los_drop", "m"),
-                                listOf("call-void", "rt_w2p_sbin_drop", "m")
+                                listOf("call-void", "rt_w1s_slab_drop_tc", "tc", "m")
                             )
                         ),
                         listOf("set!", "i", listOf("+", "i", 1L))

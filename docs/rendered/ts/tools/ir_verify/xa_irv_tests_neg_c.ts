@@ -5999,6 +5999,16 @@ function xavAirNegSoundnessCases(): unknown {
           ]
         ]
       ]
+    ),
+    xavAmirNeg(
+      "air-mir-neg-wrs-lrip",
+      "xfn_snd_14",
+      0n,
+      true,
+      [0n, "xfn_snd_14"],
+      [15n, 11n, "rt_x64_wr_slow"],
+      [4n, 0n, 7n],
+      [21n]
     )
   ];
 }
@@ -6051,6 +6061,10 @@ export function xavAirNegExpectedSoundness(): XaiStrPairList {
     cons(
       "air-mir-neg-fxret-nonfx-tail",
       "xfn_snd_13@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"
+    ),
+    cons(
+      "air-mir-neg-wrs-lrip",
+      "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"
     )
   ];
 }

@@ -413,7 +413,9 @@ xav_amir_forbid_lrip_p(Lbl, LocalLbls) ->
             true -> true;
             false -> case (not is_list(Lbl)) of
                 true -> nil;
-                false -> case ((Lbl =:= "rt_tail_guard") orelse (Lbl =:= "rt_tail_guard_chk")) of
+                false -> case ((Lbl =:= "rt_tail_guard") orelse
+                    (Lbl =:= "rt_tail_guard_chk") orelse
+                    (Lbl =:= "rt_x64_wr_slow")) of
                     true -> true;
                     false -> case al_truthy(xav_amir_rt_tramp_code_lbl_p(Lbl)) of
                         true -> true;
@@ -2228,6 +2230,7 @@ xav_amir_rt_nhr_safe_p(Tgt, StrictNoalloc) ->
                         (not (Tgt =:= "rt_rem_slot")) andalso
                         (not (Tgt =:= "rt_w1d_in_nursery")) andalso
                         (not (Tgt =:= "rt_w1d_vec_writable")) andalso
+                        (not (Tgt =:= "rt_x64_wr_slow")) andalso
                         (not (Tgt =:= "rt_w1d_hash_seed")) andalso
                         (not al_truthy(string_eq_at(Tgt, 0, "rt_arena_"))));
                 false -> nil

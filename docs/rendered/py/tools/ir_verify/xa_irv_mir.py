@@ -394,7 +394,9 @@ def xav_amir_forbid_lrip_p[V](lbl, local_lbls: dict[str, V]) -> bool:
         return True
     elif (not stringp(lbl)):
         return None
-    elif (al_equal(lbl, "rt_tail_guard") or al_equal(lbl, "rt_tail_guard_chk")):
+    elif (al_equal(lbl, "rt_tail_guard") or
+        al_equal(lbl, "rt_tail_guard_chk") or
+        al_equal(lbl, "rt_x64_wr_slow")):
         return True
     elif al_truthy(xav_amir_rt_tramp_code_lbl_p(lbl)):
         return True
@@ -2048,8 +2050,11 @@ def xav_amir_rt_nhr_safe_p(tgt: str, strict_noalloc: XaiStrSet) -> bool:
                         (
                             al_bool((not al_equal(tgt, "rt_w1d_vec_writable"))) and
                             (
-                                al_bool((not al_equal(tgt, "rt_w1d_hash_seed"))) and
-                                al_bool((not al_truthy(string_eq_at(tgt, 0, "rt_arena_"))))
+                                al_bool((not al_equal(tgt, "rt_x64_wr_slow"))) and
+                                (
+                                    al_bool((not al_equal(tgt, "rt_w1d_hash_seed"))) and
+                                    al_bool((not al_truthy(string_eq_at(tgt, 0, "rt_arena_"))))
+                                )
                             )
                         )
                     )

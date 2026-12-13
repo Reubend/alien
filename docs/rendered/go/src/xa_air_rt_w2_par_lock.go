@@ -3741,7 +3741,12 @@ func xaAirRtW2pLockPart10() any {
 			alSym("->"),
 			nil,
 			[]any{alSym("attrs"), alSym("noguard")},
-			[]any{alSym("tailcall"), "rt_w1s_slab_drop_tc", alSym("m")},
+			[]any{
+				alSym("tailcall"),
+				"rt_w1s_slab_drop_tc",
+				[]any{alSym("tc-load"), alSym("base")},
+				alSym("m"),
+			},
 		},
 	}
 }
@@ -4083,7 +4088,7 @@ func xaAirRtW2pLockPart11() any {
 								alSym("if"),
 								alSym("direct"),
 								[]any{alSym("call-void"), "rt_w1s_los_drop", alSym("m")},
-								[]any{alSym("call-void"), "rt_w2p_sbin_drop", alSym("m")},
+								[]any{alSym("call-void"), "rt_w1s_slab_drop_tc", alSym("tc"), alSym("m")},
 							},
 						},
 						[]any{alSym("set!"), alSym("i"), []any{alSym("+"), alSym("i"), 1}},

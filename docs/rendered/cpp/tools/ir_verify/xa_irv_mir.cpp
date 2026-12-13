@@ -857,7 +857,9 @@ template <typename V = AlVal>
     return true;
   } else if (!al_is_str(lbl)) {
     return false;
-  } else if (al_equal(lbl, "rt_tail_guard") || al_equal(lbl, "rt_tail_guard_chk")) {
+  } else if (al_equal(lbl, "rt_tail_guard") ||
+    al_equal(lbl, "rt_tail_guard_chk") ||
+    al_equal(lbl, "rt_x64_wr_slow")) {
     return true;
   } else if (xav_amir_rt_tramp_code_lbl_p(lbl)) {
     return true;
@@ -3190,6 +3192,7 @@ template <typename V = AlVal>
     (!(al_equal(tgt, "rt_rem_slot"))) &&
     (!(al_equal(tgt, "rt_w1d_in_nursery"))) &&
     (!(al_equal(tgt, "rt_w1d_vec_writable"))) &&
+    (!(al_equal(tgt, "rt_x64_wr_slow"))) &&
     (!(al_equal(tgt, "rt_w1d_hash_seed"))) &&
     (!(al_string_eq_at(tgt, int64_t{0}, "rt_arena_"))));
 }

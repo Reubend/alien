@@ -3451,7 +3451,7 @@ private fun xaAirRtW1sSbinRoutines(): Any? {
                                         listOf("storex", "i64", listOf("i64->ptr", "ep"), "w", 8L, 0L, listOf("and", "marked", -2L)),
                                         listOf("set!", "w", listOf("+", "w", 1L))
                                     ),
-                                    listOf("call-void", "rt_w1s_slab_drop_tc", "marked")
+                                    listOf("call-void", "rt_w1s_slab_drop_tc", "tc", "marked")
                                 )
                             ),
                             listOf("set!", "i", listOf("+", "i", 1L))
@@ -3728,32 +3728,32 @@ private fun xaAirRtW1sSlabPool(): Any? {
         listOf(
             "routine",
             "rt_w1s_slab_drop_tc",
-            listOf(listOf("m", "i64")),
+            listOf(listOf("tc", "i64"), listOf("m", "i64")),
             "->",
             null,
-            listOf("attrs", "noguard"),
+            listOf("attrs", "noguard", "no-tc"),
             listOf(
                 "if",
                 listOf("==", listOf("xadd", "i64", listOf("i64->ptr", "m"), 8L, -1L), 1L),
                 listOf(
-                    "let*",
-                    listOf(
-                        listOf("bytes", "i64", listOf("load", "i64", listOf("i64->ptr", "m"), 0L)),
-                        listOf("tc", "i64", listOf("tc-load", "base")),
-                        listOf("sb", "i64", listOf("tc-load", "sandbox"))
-                    ),
+                    "let",
+                    listOf(listOf("bytes", "i64", listOf("load", "i64", listOf("i64->ptr", "m"), 0L))),
                     listOf(
                         "if",
                         listOf(
                             "and",
+                            listOf("!=", "tc", 0L),
                             listOf("u>=", "bytes", 262144L),
                             listOf("u<=", "bytes", 16793600L),
                             listOf("!=", listOf("and", listOf("load", "i64", listOf("i64->ptr", "m"), 16L), 4L), 0L),
-                            listOf("!=", "tc", 0L),
-                            listOf("u>=", listOf("-", "sb", 1L), 2L),
+                            listOf(
+                                "u>=",
+                                listOf("-", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 320L)), 0L), 1L),
+                                2L
+                            ),
                             listOf("==", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 122888L)), 0L), 0L),
-                            listOf("u>=", listOf("tc-load", "nursery-size"), 1048576L),
-                            listOf("==", listOf("call", "rt_w1s_max_heap_cap"), 0L)
+                            listOf("u>=", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 32L)), 0L), 1048576L),
+                            listOf("==", listOf("call", "rt_w1s_max_heap_cap_tc", "tc"), 0L)
                         ),
                         listOf(
                             "let",
@@ -4791,7 +4791,7 @@ private fun xaAirRtW1sGcArenaRoutinesPart09(): Any? {
                                                 listOf(
                                                     "if",
                                                     listOf("or", listOf("==", "k", 1L), listOf("==", "k", 3L)),
-                                                    listOf("call-void", "rt_w2p_sbin_drop", listOf("-", "r", "k")),
+                                                    listOf("call-void", "rt_w1s_los_drop", listOf("-", "r", "k")),
                                                     listOf(
                                                         "if",
                                                         listOf("==", "k", 2L),
@@ -5756,7 +5756,7 @@ private fun xaAirRtW1sMaxHeapRoutines(): Any? {
             listOf(listOf("probe", "i64")),
             "->",
             listOf("i64"),
-            listOf("attrs", "noguard"),
+            listOf("attrs", "noguard", "no-tc"),
             listOf(
                 "let*",
                 listOf(
@@ -5777,7 +5777,7 @@ private fun xaAirRtW1sMaxHeapRoutines(): Any? {
             null,
             "->",
             listOf("i64"),
-            listOf("attrs", "noguard"),
+            listOf("attrs", "noguard", "no-tc"),
             listOf(
                 "let",
                 listOf(
@@ -5890,47 +5890,52 @@ private fun xaAirRtW1sMaxHeapRoutines(): Any? {
         ),
         listOf(
             "routine",
+            "rt_w1s_max_heap_cap_tc",
+            listOf(listOf("tc", "i64")),
+            "->",
+            listOf("i64"),
+            listOf("attrs", "noguard", "no-tc"),
+            listOf("if", listOf("==", "tc", 0L), listOf("ret", 0L)),
+            listOf(
+                "let",
+                listOf(
+                    listOf(
+                        "cached",
+                        "i64",
+                        listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 70128L)), 0L)
+                    )
+                ),
+                listOf("if", listOf("<", "cached", 0L), listOf("ret", 0L)),
+                listOf("if", listOf(">", "cached", 0L), listOf("ret", "cached")),
+                listOf(
+                    "let*",
+                    listOf(
+                        listOf("ev", "i64", listOf("call", "rt_w1s_env_max_heap")),
+                        listOf(
+                            "cap",
+                            "i64",
+                            listOf("if", listOf(">=", "ev", 0L), "ev", listOf("call", "rt_w1s_baked_max_heap", "tc"))
+                        )
+                    ),
+                    listOf(
+                        "store",
+                        "i64",
+                        listOf("i64->ptr", listOf("+", "tc", 70128L)),
+                        0L,
+                        listOf("if", listOf(">", "cap", 0L), "cap", -1L)
+                    ),
+                    listOf("ret", "cap")
+                )
+            )
+        ),
+        listOf(
+            "routine",
             "rt_w1s_max_heap_cap",
             null,
             "->",
             listOf("i64"),
             listOf("attrs", "noguard"),
-            listOf(
-                "let",
-                listOf(listOf("tc", "i64", listOf("tc-load", "base"))),
-                listOf("if", listOf("==", "tc", 0L), listOf("ret", 0L)),
-                listOf(
-                    "let",
-                    listOf(
-                        listOf(
-                            "cached",
-                            "i64",
-                            listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 70128L)), 0L)
-                        )
-                    ),
-                    listOf("if", listOf("<", "cached", 0L), listOf("ret", 0L)),
-                    listOf("if", listOf(">", "cached", 0L), listOf("ret", "cached")),
-                    listOf(
-                        "let*",
-                        listOf(
-                            listOf("ev", "i64", listOf("call", "rt_w1s_env_max_heap")),
-                            listOf(
-                                "cap",
-                                "i64",
-                                listOf("if", listOf(">=", "ev", 0L), "ev", listOf("call", "rt_w1s_baked_max_heap", "tc"))
-                            )
-                        ),
-                        listOf(
-                            "store",
-                            "i64",
-                            listOf("i64->ptr", listOf("+", "tc", 70128L)),
-                            0L,
-                            listOf("if", listOf(">", "cap", 0L), "cap", -1L)
-                        ),
-                        listOf("ret", "cap")
-                    )
-                )
-            )
+            listOf("tailcall", "rt_w1s_max_heap_cap_tc", listOf("tc-load", "base"))
         )
     )
 }

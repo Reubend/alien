@@ -2970,7 +2970,7 @@ fn xa_air_rt_w2p_lock_part_10() -> Val {
             sym("->"),
             None,
             vec![sym("attrs"), sym("noguard")],
-            vec![sym("tailcall"), "rt_w1s_slab_drop_tc", sym("m")]
+            vec![sym("tailcall"), "rt_w1s_slab_drop_tc", vec![sym("tc-load"), sym("base")], sym("m")]
         ]
     ]
 }
@@ -3208,7 +3208,7 @@ fn xa_air_rt_w2p_lock_part_11() -> Val {
                                 sym("if"),
                                 sym("direct"),
                                 vec![sym("call-void"), "rt_w1s_los_drop", sym("m")],
-                                vec![sym("call-void"), "rt_w2p_sbin_drop", sym("m")]
+                                vec![sym("call-void"), "rt_w1s_slab_drop_tc", sym("tc"), sym("m")]
                             ]
                         ],
                         vec![sym("set!"), sym("i"), vec![sym("+"), sym("i"), 1]]

@@ -2629,7 +2629,8 @@ func xcbRtExtraArgP(_ name: String) -> Bool {
 func xcbRtCall(_ c: XaiCfgMap, _ st: Any?, _ name: String, _ idx: Int64) -> Any? {
     let `where` = xcbWhere(c, idx)
     let c0 = xcbRtSelfCheck(c, st, name, idx)
-    let baseArgs = xcbArgAvs(st)
+    let wrsP = name == "rt_x64_wr_slow"
+    let baseArgs = (wrsP != nil ? [xcbReg(st, 10)] : xcbArgAvs(st))
     let site = c["fn"] + "@" + String(idx)
     let (c1, args) = ({
         if xcbRtExtraArgP(name) {
@@ -2648,10 +2649,10 @@ func xcbRtCall(_ c: XaiCfgMap, _ st: Any?, _ name: String, _ idx: Int64) -> Any?
         let (gset0, gclr, xset, xclr) = xavCallClobberMasks(name, c["rt"], [:])
         let kind = xctRtKind(name)
         let gset = ((kind == "unbox" || kind == "box") ? gset0 | 4038 : gset0)
-        let st2 = xcbClobber(xcbClobber(xcbDropTcWords(st), gset, 0, 0), xset, 16, 0)
+        let st2 = xcbClobber(xcbClobber((wrsP != nil ? st : xcbDropTcWords(st)), gset, 0, 0), xset, 16, 0)
         let (c3, st3) = xcbRtUnkWrite(c2, st2, name, args, `where`)
         let (c4, st4, r4) = xcbRtConsume(c3, st3, name, args, r, site, `where`)
-        return (c4, xcbDropSv(xcbKillBelowSp(xcbSetFlags(xcbSet(st4, 0, r4), true, nil), xcbSp(st4))))
+        return (c4, xcbDropSv(xcbKillBelowSp(xcbSetFlags(xcbSet(st4, (wrsP != nil ? 10 : 0), r4), true, nil), xcbSp(st4))))
     }
 }
 

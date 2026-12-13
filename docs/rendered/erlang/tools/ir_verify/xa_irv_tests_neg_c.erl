@@ -5709,7 +5709,17 @@ xav_air_neg_soundness_cases() ->
                     ]
                 ]
             ]
-        ]]
+        ]],
+        xav_amir_neg(
+            "air-mir-neg-wrs-lrip",
+            "xfn_snd_14",
+            0,
+            true,
+            [0, "xfn_snd_14"],
+            [15, 11, "rt_x64_wr_slow"],
+            [4, 0, 7],
+            [21]
+        )
     ].
 
 %% Expected rejection reasons for `xav-air-neg-soundness-cases`.
@@ -5728,7 +5738,8 @@ xav_air_neg_expected_soundness() ->
         al_cons("air-mir-neg-lea-amask-neg1", "xfn_snd_10@12: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
         al_cons("air-mir-neg-fx-guard-or-killed-slot", "xfn_snd_11@20: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
         al_cons("air-mir-neg-fxret-nonfx-branch", "xfn_snd_12@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
-        al_cons("air-mir-neg-fxret-nonfx-tail", "xfn_snd_13@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons")
+        al_cons("air-mir-neg-fxret-nonfx-tail", "xfn_snd_13@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
+        al_cons("air-mir-neg-wrs-lrip", "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow")
     ].
 
 %% Return the built-in suite of fault-injected AIR-H/AIR-L (CFG, dominance, Rule P1) and lowered x86-64 MIR (R1-R4, laundering, jump-table) negative test cases.

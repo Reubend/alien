@@ -2389,7 +2389,7 @@ xa_air_rt_w1s_sbin_routines() ->
                                     'if',
                                     ['!=', ['and', marked, 1], 0],
                                     [progn, [storex, i64, ['i64->ptr', ep], w, 8, 0, ['and', marked, -2]], ['set!', w, ['+', w, 1]]],
-                                    ['call-void', "rt_w1s_slab_drop_tc", marked]
+                                    ['call-void', "rt_w1s_slab_drop_tc", tc, marked]
                                 ]
                             ],
                             ['set!', i, ['+', i, 1]]
@@ -2602,32 +2602,28 @@ xa_air_rt_w1s_slab_pool() ->
         [
             routine,
             "rt_w1s_slab_drop_tc",
-            [[m, i64]],
+            [[tc, i64], [m, i64]],
             '->',
             nil,
-            [attrs, noguard],
+            [attrs, noguard, 'no-tc'],
             [
                 'if',
                 ['==', [xadd, i64, ['i64->ptr', m], 8, -1], 1],
                 [
-                    'let*',
-                    [
-                        [bytes, i64, [load, i64, ['i64->ptr', m], 0]],
-                        [tc, i64, ['tc-load', base]],
-                        [sb, i64, ['tc-load', sandbox]]
-                    ],
+                    'let',
+                    [[bytes, i64, [load, i64, ['i64->ptr', m], 0]]],
                     [
                         'if',
                         [
                             'and',
+                            ['!=', tc, 0],
                             ['u>=', bytes, 262144],
                             ['u<=', bytes, 16793600],
                             ['!=', ['and', [load, i64, ['i64->ptr', m], 16], 4], 0],
-                            ['!=', tc, 0],
-                            ['u>=', ['-', sb, 1], 2],
+                            ['u>=', ['-', [load, i64, ['i64->ptr', ['+', tc, 320]], 0], 1], 2],
                             ['==', [load, i64, ['i64->ptr', ['+', tc, 122888]], 0], 0],
-                            ['u>=', ['tc-load', 'nursery-size'], 1048576],
-                            ['==', [call, "rt_w1s_max_heap_cap"], 0]
+                            ['u>=', [load, i64, ['i64->ptr', ['+', tc, 32]], 0], 1048576],
+                            ['==', [call, "rt_w1s_max_heap_cap_tc", tc], 0]
                         ],
                         ['let', [['_d', i64, [call, "rt_w1s_slab_pool_op", 1, m, bytes]]], ['set!', bytes, bytes]],
                         [
@@ -3403,7 +3399,7 @@ xa_air_rt_w1s_gc_arena_routines_part_09() ->
                                                 [
                                                     'if',
                                                     ['or', ['==', k, 1], ['==', k, 3]],
-                                                    ['call-void', "rt_w2p_sbin_drop", ['-', r, k]],
+                                                    ['call-void', "rt_w1s_los_drop", ['-', r, k]],
                                                     ['if', ['==', k, 2], ['call-void', "rt_w1s_fut_release_blk", ['-', r, 2], tab]]
                                                 ]
                                             ],
@@ -4035,7 +4031,7 @@ xa_air_rt_w1s_max_heap_routines() ->
             [[probe, i64]],
             '->',
             [i64],
-            [attrs, noguard],
+            [attrs, noguard, 'no-tc'],
             [
                 'let*',
                 [
@@ -4052,7 +4048,7 @@ xa_air_rt_w1s_max_heap_routines() ->
             nil,
             '->',
             [i64],
-            [attrs, noguard],
+            [attrs, noguard, 'no-tc'],
             [
                 'let',
                 [[envp, i64, [load, i64, ['i64->ptr', ['sym-addr', "rt_cli_envp"]], 0]], [idx, i64, 0]],
@@ -4143,31 +4139,36 @@ xa_air_rt_w1s_max_heap_routines() ->
         ],
         [
             routine,
+            "rt_w1s_max_heap_cap_tc",
+            [[tc, i64]],
+            '->',
+            [i64],
+            [attrs, noguard, 'no-tc'],
+            ['if', ['==', tc, 0], [ret, 0]],
+            [
+                'let',
+                [[cached, i64, [load, i64, ['i64->ptr', ['+', tc, 70128]], 0]]],
+                ['if', ['<', cached, 0], [ret, 0]],
+                ['if', ['>', cached, 0], [ret, cached]],
+                [
+                    'let*',
+                    [
+                        [ev, i64, [call, "rt_w1s_env_max_heap"]],
+                        [cap, i64, ['if', ['>=', ev, 0], ev, [call, "rt_w1s_baked_max_heap", tc]]]
+                    ],
+                    [store, i64, ['i64->ptr', ['+', tc, 70128]], 0, ['if', ['>', cap, 0], cap, -1]],
+                    [ret, cap]
+                ]
+            ]
+        ],
+        [
+            routine,
             "rt_w1s_max_heap_cap",
             nil,
             '->',
             [i64],
             [attrs, noguard],
-            [
-                'let',
-                [[tc, i64, ['tc-load', base]]],
-                ['if', ['==', tc, 0], [ret, 0]],
-                [
-                    'let',
-                    [[cached, i64, [load, i64, ['i64->ptr', ['+', tc, 70128]], 0]]],
-                    ['if', ['<', cached, 0], [ret, 0]],
-                    ['if', ['>', cached, 0], [ret, cached]],
-                    [
-                        'let*',
-                        [
-                            [ev, i64, [call, "rt_w1s_env_max_heap"]],
-                            [cap, i64, ['if', ['>=', ev, 0], ev, [call, "rt_w1s_baked_max_heap", tc]]]
-                        ],
-                        [store, i64, ['i64->ptr', ['+', tc, 70128]], 0, ['if', ['>', cap, 0], cap, -1]],
-                        [ret, cap]
-                    ]
-                ]
-            ]
+            [tailcall, "rt_w1s_max_heap_cap_tc", ['tc-load', base]]
         ]
     ].
 

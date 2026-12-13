@@ -415,7 +415,7 @@ fn xav_amir_forbid_lrip_p<V>(lbl: Val, local_lbls: HashMap<String, V>) -> bool {
         true
     } else if (!stringp(lbl)) {
         None
-    } else if ((lbl == "rt_tail_guard") || (lbl == "rt_tail_guard_chk")) {
+    } else if ((lbl == "rt_tail_guard") || (lbl == "rt_tail_guard_chk") || (lbl == "rt_x64_wr_slow")) {
         true
     } else if al_truthy(&(xav_amir_rt_tramp_code_lbl_p(lbl))) {
         true
@@ -2297,7 +2297,10 @@ pub fn xav_amir_rt_nhr_safe_p(tgt: String, strict_noalloc: XaiStrSet) -> bool {
                         (!(tgt == "rt_w1d_in_nursery")) &&
                         (
                             (!(tgt == "rt_w1d_vec_writable")) &&
-                            ((!(tgt == "rt_w1d_hash_seed")) && (!(al_truthy(&(string_eq_at(tgt, 0, "rt_arena_"))))))
+                            (
+                                (!(tgt == "rt_x64_wr_slow")) &&
+                                ((!(tgt == "rt_w1d_hash_seed")) && (!(al_truthy(&(string_eq_at(tgt, 0, "rt_arena_"))))))
+                            )
                         )
                     )
                 )

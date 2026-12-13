@@ -6001,6 +6001,16 @@ func xavAirNegSoundnessCases() any {
 				},
 			},
 		}),
+		xavAmirNeg(
+			"air-mir-neg-wrs-lrip",
+			"xfn_snd_14",
+			0,
+			true,
+			[]any{0, "xfn_snd_14"},
+			[]any{15, 11, "rt_x64_wr_slow"},
+			[]any{4, 0, 7},
+			[]any{21},
+		),
 	}
 }
 
@@ -6020,6 +6030,7 @@ func xavAirNegExpectedSoundness() XaiStrPairList {
 		alCons("air-mir-neg-fx-guard-or-killed-slot", "xfn_snd_11@20: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
 		alCons("air-mir-neg-fxret-nonfx-branch", "xfn_snd_12@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
 		alCons("air-mir-neg-fxret-nonfx-tail", "xfn_snd_13@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
+		alCons("air-mir-neg-wrs-lrip", "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow"),
 	}
 }
 

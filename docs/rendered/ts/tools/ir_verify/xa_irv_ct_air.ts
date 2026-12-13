@@ -1821,7 +1821,8 @@ export function xctRtKind(name: string): unknown {
   } else if ((al_equal(name, "rt_w1d_vec_writable") ||
     al_equal(name, "rt_w1d_strbuf_writable") ||
     al_equal(name, "rt_w1d_in_nursery") ||
-    al_equal(name, "rt_w1d_hash_seed"))) {
+    al_equal(name, "rt_w1d_hash_seed") ||
+    al_equal(name, "rt_x64_wr_slow"))) {
     return "meta0";
   } else if (al_equal(name, "rt_b_fxmulhi")) {
     return "mulhi";

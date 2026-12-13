@@ -1859,7 +1859,7 @@ private func xaAirRtW2pLockPart10() -> Any? {
             "->",
             nil,
             ["attrs", "noguard"],
-            ["tailcall", "rt_w1s_slab_drop_tc", "m"]
+            ["tailcall", "rt_w1s_slab_drop_tc", ["tc-load", "base"], "m"]
         ]
     ]
 }
@@ -2006,7 +2006,12 @@ private func xaAirRtW2pLockPart11() -> Any? {
                         [
                             "let",
                             [["m", "i64", ["and", ["loadx", "i64", ["i64->ptr", "ep"], "i", 8, 0], -2]]],
-                            ["if", "direct", ["call-void", "rt_w1s_los_drop", "m"], ["call-void", "rt_w2p_sbin_drop", "m"]]
+                            [
+                                "if",
+                                "direct",
+                                ["call-void", "rt_w1s_los_drop", "m"],
+                                ["call-void", "rt_w1s_slab_drop_tc", "tc", "m"]
+                            ]
                         ],
                         ["set!", "i", ["+", "i", 1]]
                     ],

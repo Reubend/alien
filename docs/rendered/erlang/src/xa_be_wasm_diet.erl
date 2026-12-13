@@ -135,7 +135,7 @@ xa_be_wasm_diet_gc_hooks(UsesSyms, RtSet, CompactP) ->
             [attrs, noguard, 'no-tc'],
             [ret, 0]
         ],
-        [routine, "rt_w1s_slab_drop_tc", [[m, i64]], '->', nil, [attrs, noguard], [ret]],
+        [routine, "rt_w1s_slab_drop_tc", [[tc, i64], [m, i64]], '->', nil, [attrs, noguard, 'no-tc'], [ret]],
         [
             routine,
             "rt_w1s_worker_slab_alloc",
@@ -178,6 +178,7 @@ xa_be_wasm_diet_gc_hooks(UsesSyms, RtSet, CompactP) ->
         ],
         [routine, "rt_w1s_thp_hint_heap", [[base, i64], [sz, i64]], '->', nil, [attrs, noguard], [ret]],
         [routine, "rt_w1s_env_old_va_cap", nil, '->', [i64], [attrs, noguard], [ret, -1]],
+        [routine, "rt_w1s_max_heap_cap_tc", [[tc, i64]], '->', [i64], [attrs, noguard, 'no-tc'], [ret, 0]],
         [routine, "rt_w1s_max_heap_cap", nil, '->', [i64], [attrs, noguard], [ret, 0]],
         [routine, "rt_w1s_nursery_soft0", [[nsz, i64]], '->', [i64], [attrs, noguard], [ret, nsz]],
         [

@@ -235,10 +235,10 @@ def xa_be_wasm_diet_gc_hooks(uses_syms, rt_set, compact_p):
         [
             sym("routine"),
             "rt_w1s_slab_drop_tc",
-            [[sym("m"), sym("i64")]],
+            [[sym("tc"), sym("i64")], [sym("m"), sym("i64")]],
             sym("->"),
             None,
-            [sym("attrs"), sym("noguard")],
+            [sym("attrs"), sym("noguard"), sym("no-tc")],
             [sym("ret")]
         ],
         [
@@ -330,6 +330,15 @@ def xa_be_wasm_diet_gc_hooks(uses_syms, rt_set, compact_p):
             [sym("i64")],
             [sym("attrs"), sym("noguard")],
             [sym("ret"), -1]
+        ],
+        [
+            sym("routine"),
+            "rt_w1s_max_heap_cap_tc",
+            [[sym("tc"), sym("i64")]],
+            sym("->"),
+            [sym("i64")],
+            [sym("attrs"), sym("noguard"), sym("no-tc")],
+            [sym("ret"), 0]
         ],
         [
             sym("routine"),

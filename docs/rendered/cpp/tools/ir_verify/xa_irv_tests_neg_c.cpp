@@ -6298,7 +6298,17 @@ template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
           )
         )
       )
-    ))
+    )),
+    xav_amir_neg(
+      "air-mir-neg-wrs-lrip",
+      "xfn_snd_14",
+      int64_t{0},
+      true,
+      al_list(int64_t{0}, "xfn_snd_14"),
+      al_list(int64_t{15}, int64_t{11}, "rt_x64_wr_slow"),
+      al_list(int64_t{4}, int64_t{0}, int64_t{7}),
+      al_list(int64_t{21})
+    )
   );
 }
 
@@ -6317,7 +6327,8 @@ template <typename H, typename T> inline auto al_cons(H&& h, const T& t) {
     al_cons("air-mir-neg-lea-amask-neg1", "xfn_snd_10@12: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
     al_cons("air-mir-neg-fx-guard-or-killed-slot", "xfn_snd_11@20: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
     al_cons("air-mir-neg-fxret-nonfx-branch", "xfn_snd_12@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
-    al_cons("air-mir-neg-fxret-nonfx-tail", "xfn_snd_13@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons")
+    al_cons("air-mir-neg-fxret-nonfx-tail", "xfn_snd_13@15: R1 violation: raw/uninit value live in GC-root slot at call rt_b_cons"),
+    al_cons("air-mir-neg-wrs-lrip", "xfn_snd_14@1: forbidden lea-rip of trap/unwind/non-local label: rt_x64_wr_slow")
   );
 }
 

@@ -230,10 +230,10 @@ fn xa_be_wasm_diet_gc_hooks(uses_syms: Val, rt_set: Val, compact_p: Val) -> Val 
         vec![
             sym("routine"),
             "rt_w1s_slab_drop_tc",
-            vec![vec![sym("m"), sym("i64")]],
+            vec![vec![sym("tc"), sym("i64")], vec![sym("m"), sym("i64")]],
             sym("->"),
             None,
-            vec![sym("attrs"), sym("noguard")],
+            vec![sym("attrs"), sym("noguard"), sym("no-tc")],
             vec![sym("ret")]
         ],
         vec![
@@ -325,6 +325,15 @@ fn xa_be_wasm_diet_gc_hooks(uses_syms: Val, rt_set: Val, compact_p: Val) -> Val 
             vec![sym("i64")],
             vec![sym("attrs"), sym("noguard")],
             vec![sym("ret"), -1]
+        ],
+        vec![
+            sym("routine"),
+            "rt_w1s_max_heap_cap_tc",
+            vec![vec![sym("tc"), sym("i64")]],
+            sym("->"),
+            vec![sym("i64")],
+            vec![sym("attrs"), sym("noguard"), sym("no-tc")],
+            vec![sym("ret"), 0]
         ],
         vec![
             sym("routine"),

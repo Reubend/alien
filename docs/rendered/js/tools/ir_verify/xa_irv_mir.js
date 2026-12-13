@@ -510,7 +510,9 @@ function xavAmirForbidLripP(lbl, localLbls) {
     return true;
   } else if ((!stringp(lbl))) {
     return null;
-  } else if ((al_equal(lbl, "rt_tail_guard") || al_equal(lbl, "rt_tail_guard_chk"))) {
+  } else if ((al_equal(lbl, "rt_tail_guard") ||
+    al_equal(lbl, "rt_tail_guard_chk") ||
+    al_equal(lbl, "rt_x64_wr_slow"))) {
     return true;
   } else if (al_truthy(xavAmirRtTrampCodeLblP(lbl))) {
     return true;
@@ -2895,8 +2897,11 @@ function xavAmirRtNhrSafeP(tgt, strictNoalloc) {
                 (
                   al_bool((!(al_equal(tgt, "rt_w1d_vec_writable")))) &&
                   (
-                    al_bool((!(al_equal(tgt, "rt_w1d_hash_seed")))) &&
-                    al_bool((!(al_truthy(stringEqAt(tgt, 0n, "rt_arena_")))))
+                    al_bool((!(al_equal(tgt, "rt_x64_wr_slow")))) &&
+                    (
+                      al_bool((!(al_equal(tgt, "rt_w1d_hash_seed")))) &&
+                      al_bool((!(al_truthy(stringEqAt(tgt, 0n, "rt_arena_")))))
+                    )
                   )
                 )
               )

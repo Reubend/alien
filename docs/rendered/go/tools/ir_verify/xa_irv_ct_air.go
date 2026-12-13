@@ -1850,7 +1850,8 @@ func xctRtKind(name string) any {
 	} else if (alEqual(name, "rt_w1d_vec_writable") ||
 		alEqual(name, "rt_w1d_strbuf_writable") ||
 		alEqual(name, "rt_w1d_in_nursery") ||
-		alEqual(name, "rt_w1d_hash_seed")) {
+		alEqual(name, "rt_w1d_hash_seed") ||
+		alEqual(name, "rt_x64_wr_slow")) {
 		return "meta0"
 	} else if alEqual(name, "rt_b_fxmulhi") {
 		return "mulhi"

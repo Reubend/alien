@@ -3294,7 +3294,11 @@ xcb_rt_extra_arg_p(Name) ->
 xcb_rt_call(C, St, Name, Idx) ->
     Where = xcb_where(C, Idx),
     C0 = xcb_rt_self_check(C, St, Name, Idx),
-    BaseArgs = xcb_arg_avs(St),
+    WrsP = (Name =:= "rt_x64_wr_slow"),
+    BaseArgs = case al_truthy(WrsP) of
+        true -> [xcb_reg(St, 10)];
+        false -> xcb_arg_avs(St)
+    end,
     Site = (maps:get("fn", C, nil) ++ "@" ++ al_str(Idx)),
     {values, C1, Args} = case al_truthy(xcb_rt_extra_arg_p(Name)) of
         true ->
@@ -3313,10 +3317,39 @@ xcb_rt_call(C, St, Name, Idx) ->
                 true -> (Gset0 bor 4038);
                 false -> Gset0
             end,
-            St2 = xcb_clobber(xcb_clobber(xcb_drop_tc_words(St), Gset, 0, 0), Xset, 16, 0),
+            St2 = xcb_clobber(
+                xcb_clobber(
+                    case al_truthy(WrsP) of
+                        true -> St;
+                        false -> xcb_drop_tc_words(St)
+                    end,
+                    Gset,
+                    0,
+                    0
+                ),
+                Xset,
+                16,
+                0
+            ),
             {values, C3, St3} = xcb_rt_unk_write(C2, St2, Name, Args, Where),
             {values, C4, St4, R4} = xcb_rt_consume(C3, St3, Name, Args, R, Site, Where),
-            {values, C4, xcb_drop_sv(xcb_kill_below_sp(xcb_set_flags(xcb_set(St4, 0, R4), true, nil), xcb_sp(St4)))}
+            {values, C4, xcb_drop_sv(
+    xcb_kill_below_sp(
+        xcb_set_flags(
+            xcb_set(
+                St4,
+                case al_truthy(WrsP) of
+                    true -> 10;
+                    false -> 0
+                end,
+                R4
+            ),
+            true,
+            nil
+        ),
+        xcb_sp(St4)
+    )
+)}
         end
     end.
 

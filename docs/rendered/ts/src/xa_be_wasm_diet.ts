@@ -236,10 +236,10 @@ function xaBeWasmDietGcHooks(usesSyms: unknown, rtSet: unknown, compactP: unknow
     [
       sym("routine"),
       "rt_w1s_slab_drop_tc",
-      [[sym("m"), sym("i64")]],
+      [[sym("tc"), sym("i64")], [sym("m"), sym("i64")]],
       sym("->"),
       null,
-      [sym("attrs"), sym("noguard")],
+      [sym("attrs"), sym("noguard"), sym("no-tc")],
       [sym("ret")]
     ],
     [
@@ -331,6 +331,15 @@ function xaBeWasmDietGcHooks(usesSyms: unknown, rtSet: unknown, compactP: unknow
       [sym("i64")],
       [sym("attrs"), sym("noguard")],
       [sym("ret"), -1n]
+    ],
+    [
+      sym("routine"),
+      "rt_w1s_max_heap_cap_tc",
+      [[sym("tc"), sym("i64")]],
+      sym("->"),
+      [sym("i64")],
+      [sym("attrs"), sym("noguard"), sym("no-tc")],
+      [sym("ret"), 0n]
     ],
     [
       sym("routine"),

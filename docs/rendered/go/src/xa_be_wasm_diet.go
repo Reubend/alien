@@ -387,10 +387,10 @@ func xaBeWasmDietGcHooks(usesSyms any, rtSet any, compactP any) any {
 		[]any{
 			alSym("routine"),
 			"rt_w1s_slab_drop_tc",
-			[]any{[]any{alSym("m"), alSym("i64")}},
+			[]any{[]any{alSym("tc"), alSym("i64")}, []any{alSym("m"), alSym("i64")}},
 			alSym("->"),
 			nil,
-			[]any{alSym("attrs"), alSym("noguard")},
+			[]any{alSym("attrs"), alSym("noguard"), alSym("no-tc")},
 			[]any{alSym("ret")},
 		},
 		[]any{
@@ -490,6 +490,15 @@ func xaBeWasmDietGcHooks(usesSyms any, rtSet any, compactP any) any {
 			[]any{alSym("i64")},
 			[]any{alSym("attrs"), alSym("noguard")},
 			[]any{alSym("ret"), -1},
+		},
+		[]any{
+			alSym("routine"),
+			"rt_w1s_max_heap_cap_tc",
+			[]any{[]any{alSym("tc"), alSym("i64")}},
+			alSym("->"),
+			[]any{alSym("i64")},
+			[]any{alSym("attrs"), alSym("noguard"), alSym("no-tc")},
+			[]any{alSym("ret"), 0},
 		},
 		[]any{
 			alSym("routine"),

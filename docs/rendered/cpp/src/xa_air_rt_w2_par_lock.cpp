@@ -4764,7 +4764,12 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
       al_sym("->"),
       nullptr,
       sexp(al_sym("attrs"), al_sym("noguard")),
-      sexp(al_sym("tailcall"), "rt_w1s_slab_drop_tc", al_sym("m"))
+      sexp(
+        al_sym("tailcall"),
+        "rt_w1s_slab_drop_tc",
+        sexp(al_sym("tc-load"), al_sym("base")),
+        al_sym("m")
+      )
     )
   );
 }
@@ -5153,7 +5158,7 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
                 al_sym("if"),
                 al_sym("direct"),
                 sexp(al_sym("call-void"), "rt_w1s_los_drop", al_sym("m")),
-                sexp(al_sym("call-void"), "rt_w2p_sbin_drop", al_sym("m"))
+                sexp(al_sym("call-void"), "rt_w1s_slab_drop_tc", al_sym("tc"), al_sym("m"))
               )
             ),
             sexp(al_sym("set!"), al_sym("i"), sexp(al_sym("+"), al_sym("i"), int64_t{1}))

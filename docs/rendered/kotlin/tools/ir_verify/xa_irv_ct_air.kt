@@ -1728,7 +1728,8 @@ fun xctRtKind(name: String): Any? {
         (name == "rt_w1d_vec_writable" ||
             name == "rt_w1d_strbuf_writable" ||
             name == "rt_w1d_in_nursery" ||
-            name == "rt_w1d_hash_seed") -> {
+            name == "rt_w1d_hash_seed" ||
+            name == "rt_x64_wr_slow") -> {
             return "meta0"
         }
         name == "rt_b_fxmulhi" -> {
