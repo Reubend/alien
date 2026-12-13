@@ -53,14 +53,11 @@
 
   ;; Laid-out decoded bitmap image or inline SVG in CSS px page coordinates.
   (struct WebImgBox (x i64) (y i64) (w i64) (h i64) (bm pt/BitmapAsset))
-
   ;; Laid-out interactive form control (`input`, `textarea`, `checkbox`, `submit`, `button`, `select`, `summary`).
   (struct WebControl (id str) (kind str) (name str) (form-action str) (form-id i64) (placeholder str) (value str)
     (x i64) (y i64) (w i64) (h i64))
-
   ;; Sticky-positioned header box range [b0, b1) pinned at top-px once scroll-y + top-px > orig-y.
   (struct WebSticky (b0 i64) (b1 i64) (orig-y i64) (top-px i64) (h i64))
-
   ;; Internal laid-out page record holding V8 display boxes, V9 images/controls, V10 cache & stickies, V11 fixed layers, V12 clips, parse-gen, and V13 abs layers.
   (struct WebPageData (url str) (title str) (bg-rgba i64) (content-h i64) (vw i64) (vh i64) (boxes (vec WebBox))
     (scripts-ran i64) (scripts-skipped i64) (ignored-tags i64) (console-logs (list str)) (js-state (map str str))
@@ -163,13 +160,13 @@
     (has-keys bool) (over (map str str)) (has-over bool) (sov (map str (list css/CssDecl))) (clickable (map str bool))
     (has-clk bool) (lims lim/BrowserLimits) (vw i64)
     (imgs (map str pt/BitmapAsset)) (form-vals (map str str)) (focus-ctl str) (form-action str) (form-id i64) (parse-gen i64)
-    (before-r (list (pair str str))) (after-r (list (pair str str))))
-  ;; Copy of env with updated ancestor `<form action="...">` URL and unique `<form>` DOM id.
-  (def- env-with-form ((e Env) (act str) (fid i64)) -> Env
+    (before-r (list (pair str str))) (after-r (list (pair str str))) (ldepth i64))
+  ;; Copy of env with updated ancestor `<form action="...">` URL, unique `<form>` DOM id, and heavy-container layout depth.
+  (def- env-with ((e Env) (act str) (fid i64) (ld i64)) -> Env
     (make-env (env-fonts e) (env-dark e) (env-base e) (env-base-orig e) (env-base-nofrag e) (env-upol e)
               (env-hdoc e) (env-sheet e) (env-buckets e) (env-has-rules e) (env-keys e) (env-has-keys e)
               (env-over e) (env-has-over e) (env-sov e) (env-clickable e) (env-has-clk e) (env-lims e) (env-vw e)
-              (env-imgs e) (env-form-vals e) (env-focus-ctl e) act fid (env-parse-gen e) (env-before-r e) (env-after-r e)))
+              (env-imgs e) (env-form-vals e) (env-focus-ctl e) act fid (env-parse-gen e) (env-before-r e) (env-after-r e) ld))
   ;; Layout accumulator: boxes (reversed), box count, deepest y, ignored-tag count, images, controls, stickies, fixeds, clips, abs-layers.
   (struct Acc (boxes (list WebBox)) (n i64) (maxy i64) (ignored i64) (imgs (list WebImgBox)) (ctls (list WebControl))
     (stickies (list WebSticky)) (fixeds (list wp/PaintFixed)) (clips (list w12/PaintClip)) (abs-layers (list w13/AbsLayer)))
@@ -451,14 +448,15 @@
     (wp/wrap-pseudo-kids-v13 (env-hdoc env) (env-before-r env) (env-after-r env) nd))
   ;; Stream an inline (or unknown) element's children into LineState, preserving inline background for text runs.
   (def- stream-elem ((env Env) (nd lh/LegacyNode) (st ws/Sty) (x i64) (w i64) (align i64) (op i64) (ls LineState)) -> LineState
-    (let* ((disp (ws/sty-disp st))
-           (bg (ws/sg st "bg" 0))
-           (st2 (if (and (fx= disp 1) (not (fx= bg 0))) (ws/sp st "ibg" bg) st))
-           (blk (not (or (fx= disp 1) (fx= disp 5))))
-           (kids (child-items env (wrap-pseudo-kids env nd) st2 nil 0))
-           (ls1 (if blk (stream-flush ls x w align op) ls))
-           (ls2 (stream-items env kids x w align op ls1)))
-      (if blk (stream-flush ls2 x w align op) ls2)))
+    (if (fx>= (env-ldepth env) 64) ls
+      (let* ((env1 (env-with env (env-form-action env) (env-form-id env) (fx+ (env-ldepth env) 1)))
+             (disp (ws/sty-disp st)) (bg (ws/sg st "bg" 0))
+             (st2 (if (and (fx= disp 1) (not (fx= bg 0))) (ws/sp st "ibg" bg) st))
+             (blk (not (or (fx= disp 1) (fx= disp 5))))
+             (kids (child-items env1 (wrap-pseudo-kids env1 nd) st2 nil 0))
+             (ls1 (if blk (stream-flush ls x w align op) ls))
+             (ls2 (stream-items env1 kids x w align op ls1)))
+        (if blk (stream-flush ls2 x w align op) ls2))))
   ;; True when two text atoms render as one run.
   (def- same-run? ((a Atom) (b Atom)) -> bool
     (and (fx<= (atom-kind a) 1) (fx<= (atom-kind b) 1) (fx= (atom-slot a) (atom-slot b)) (fx= (atom-px a) (atom-px b))
@@ -601,7 +599,8 @@
   ;; Non-recursive horizontal-run step kept out of `lay-flow` so `lay-flow` stays self-tail-recursive with minimal Wasm32 stack.
   (def- lay-hrun ((env Env) (items (list (pair lh/LegacyNode ws/Sty))) (st ws/Sty) (x i64) (y i64) (w i64) (acc Acc) (pmb i64))
       -> (pair (list (pair lh/LegacyNode ws/Sty)) (pair Acc i64))
-    (let* ((sp (wgt/hrun-split items st)) (hr (flex-wrap env (car sp) (prefs-of env (car sp) w nil) (wgt/hrun-sty st (car sp)) x (fx+ y pmb) w acc)))
+    (let* ((env1 (env-with env (env-form-action env) (env-form-id env) (fx+ (env-ldepth env) 3)))
+           (sp (wgt/hrun-split items st)) (hr (flex-wrap env1 (car sp) (prefs-of env1 (car sp) w nil) (wgt/hrun-sty st (car sp)) x (fx+ y pmb) w acc)))
       (cons (cdr sp) hr)))
   ;; Block formatting context over items: inline runs become line boxes, blocks stack with collapsed vertical margins.
   (def- lay-flow ((env Env) (items (list (pair lh/LegacyNode ws/Sty))) (st ws/Sty) (x i64) (y i64) (w i64) (acc Acc)
@@ -609,11 +608,11 @@
     (cond
       ((and (null items) (not (run-visible? run))) (cons acc (fx+ y pmb)))
       ((null items) (lay-inline env (reverse run) st x (fx+ y pmb) w acc))
-      ((and (inline-item? (car items)) (not (wgt/hstart? items))) (lay-flow env (cdr items) st x y w acc (cons (car items) run) pmb))
+      ((and (inline-item? (car items)) (not (and (fx< (env-ldepth env) 36) (wgt/hstart? items)))) (lay-flow env (cdr items) st x y w acc (cons (car items) run) pmb))
       ((run-visible? run)
        (let ((ri (lay-inline env (reverse run) st x (fx+ y pmb) w acc)))
          (lay-flow env items st x (cdr ri) w (car ri) nil 0)))
-      ((wgt/hstart? items)
+      ((and (fx< (env-ldepth env) 36) (wgt/hstart? items))
        (let ((hr (lay-hrun env items st x y w acc pmb)))
          (lay-flow env (car hr) st x (cdr (cdr hr)) w (car (cdr hr)) nil 0)))
       (t
@@ -734,7 +733,8 @@
                           (a0 (ws/trim (get-or fattrs "action" "")))
                           (act (cond ((and (fx> (len meth) 0) (not (equal meth "get"))) "")
                                      ((fx= (len a0) 0) (env-base-nofrag env)) (t (resolve-href env a0)))))
-                     (env-with-form env act (lh/legacynode-dom-id nd))) env)))
+                     (env-with env act (lh/legacynode-dom-id nd) (fx+ (env-ldepth env) 1)))
+                   (env-with env (env-form-action env) (env-form-id env) (fx+ (env-ldepth env) 1)))))
       (if (wgt/off-canvas? st ex pos x0 boxw (env-vw env)) nil (make-blockgeom st ex env1 tg hb disp pos cw boxw x0 y0 ix iy pb bw))))
 
   ;; Finalize block decorations, overflow clipping, paint-only transforms, and sticky/fixed overlay tracking.
@@ -757,28 +757,28 @@
 
   ;; Special block layouts kept out of `lay-block` so normal block recursion keeps a tiny Wasm32 `--wasm-no-tail-call` frame.
   (def- lay-block-special ((g BlockGeom) (nd lh/LegacyNode) (acc Acc)) -> (pair Acc i64)
-    (let ((env1 (blockgeom-env1 g)) (st (blockgeom-st g)) (tg (blockgeom-tg g))
-          (disp (blockgeom-disp g)) (cw (blockgeom-cw g)) (ix (blockgeom-ix g)) (iy (blockgeom-iy g)))
+    (let* ((env1 (blockgeom-env1 g)) (env2 (env-with env1 (env-form-action env1) (env-form-id env1) (fx+ (env-ldepth env1) 2)))
+           (st (blockgeom-st g)) (tg (blockgeom-tg g)) (disp (blockgeom-disp g)) (cw (blockgeom-cw g)) (ix (blockgeom-ix g)) (iy (blockgeom-iy g)))
       (cond
         ((equal tg "hr") (cons acc iy))
-        ((equal tg "details") (lay-details env1 nd st ix iy cw acc))
+        ((equal tg "details") (lay-details env2 nd st ix iy cw acc))
         ((ws/tag-in? "|img|svg|canvas|select|progress|meter|" tg)
          (let ((wa (widget-atom env1 nd st cw)))
            (if (null wa) (cons acc iy) (cons (emit-widget wa ix iy (ws/sty-op st) acc) (fx+ iy (atom-h wa))))))
-        ((and (fx= disp 3) (fx= (ws/sg st "fdir" 0) 0)) (lay-flex env1 nd st ix iy cw acc))
-        ((fx= disp 4) (lay-grid env1 nd st (wgt/v11extra-grid-tpl (blockgeom-ex g)) ix iy cw acc))
-        (t (lay-table env1 nd st ix iy cw acc)))))
-
-  ;; Lay out one block element at (x, y) within avail; minimal live locals/SSA values for 64+ deep Wasm32 stack safety.
+        ((and (fx= disp 3) (fx= (ws/sg st "fdir" 0) 0)) (lay-flex env2 nd st ix iy cw acc))
+        ((fx= disp 4) (lay-grid env2 nd st (wgt/v11extra-grid-tpl (blockgeom-ex g)) ix iy cw acc))
+        (t (lay-table env2 nd st ix iy cw acc)))))
+  ;; Lay out one block element at (x, y) within avail; weighted ldepth budget keeps Wasm32 `--wasm-no-tail-call` stack-safe.
   (def- lay-block ((env Env) (nd lh/LegacyNode) (st0 ws/Sty) (x i64) (y i64) (avail i64) (acc Acc)) -> (pair Acc i64)
-    (let ((g (lay-block-prep env nd st0 x y avail)))
-      (if (null g)
-        (cons acc y)
-        (let* ((n0 (acc-n acc)) (my0 (acc-maxy acc)) (st (blockgeom-st g)) (env1 (blockgeom-env1 g))
-               (cr (if (wgt/special-block? (blockgeom-tg g) (blockgeom-disp g) st)
-                     (lay-block-special g nd acc)
-                     (lay-flow env1 (child-items env1 (wrap-pseudo-kids env1 nd) st nil 0) st (blockgeom-ix g) (blockgeom-iy g) (blockgeom-cw g) acc nil 0))))
-          (lay-block-finish env g cr n0 my0 y)))))
+    (if (fx>= (env-ldepth env) 64) (cons acc y)
+      (let ((g (lay-block-prep env nd st0 x y avail)))
+        (if (null g) (cons acc y)
+          (let* ((n0 (acc-n acc)) (my0 (acc-maxy acc)) (st (blockgeom-st g)) (env1 (blockgeom-env1 g)) (tg (blockgeom-tg g))
+                 (cr (if (and (wgt/special-block? tg (blockgeom-disp g) st)
+                              (or (fx< (env-ldepth env) 36) (equal tg "hr") (ws/tag-in? "|img|svg|canvas|select|progress|meter|" tg)))
+                       (lay-block-special g nd acc)
+                       (lay-flow env1 (child-items env1 (wrap-pseudo-kids env1 nd) st nil 0) st (blockgeom-ix g) (blockgeom-iy g) (blockgeom-cw g) acc nil 0))))
+            (lay-block-finish env g cr n0 my0 y))))))
   ;; Block decorations (card/border/accent/rule/list marker) painted under children.
   (def- block-deco ((env Env) (tg str) (st ws/Sty) (x0 i64) (y i64) (w i64) (h i64) (ix i64) (iy i64)) -> Acc
     (let* ((d (env-dark env))
@@ -1053,9 +1053,9 @@
            (imgs1 (wp/predecode-inline-imgs root hdoc lims imgs0))
            (br (if (fx= (len css-all) 0) nil (w13/v13-collect-pseudo-rules css-all "before")))
            (ar (if (fx= (len css-all) 0) nil (w13/v13-collect-pseudo-rules css-all "after")))
-           (env0 (make-env fonts dark base base-orig base-nofrag pol hdoc sheet buckets has-rs dom-keys need-js over has-ov sov clk has-clk lims vw imgs1 form-vals focus-ctl "" -1 pgen br ar))
+           (env0 (make-env fonts dark base base-orig base-nofrag pol hdoc sheet buckets has-rs dom-keys need-js over has-ov sov clk has-clk lims vw imgs1 form-vals focus-ctl "" -1 pgen br ar 0))
            (env (if (and dark (author-light? env0 root))
-                  (make-env fonts nil base base-orig base-nofrag pol hdoc sheet buckets has-rs dom-keys need-js over has-ov sov clk has-clk lims vw imgs1 form-vals focus-ctl "" -1 pgen br ar) env0))
+                  (make-env fonts nil base base-orig base-nofrag pol hdoc sheet buckets has-rs dom-keys need-js over has-ov sov clk has-clk lims vw imgs1 form-vals focus-ctl "" -1 pgen br ar 0) env0))
            (bg (canvas-bg env root)) (rs (ws/root-style (env-dark env)))
            (lf (lay-flow env (child-items env (lh/legacynode-children root) rs nil 0) rs 0 0 vw (empty-acc) nil 0))
            (acc (car lf)) (title0 (ws/trim (lh/legacydoc-title ldoc))))

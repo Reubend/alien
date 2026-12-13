@@ -21,6 +21,9 @@
 (import browser.reader :as rdr)
 (import browser.js_vm :as js)
 (import browser.js_compile :as jc)
+(import browser.js_dom_v11 :as d11)
+(import browser.js_es6_desugar :as es6)
+(import browser.web_engine_core :as wec)
 
 ;; Counts a passing check, or prints the case name and poisons the count.
 (def check ((ok bool) (name str) (passed i64)) -> i64 !io
@@ -284,12 +287,96 @@
              (starts? (js-both "var x = 0; try { x = 1; } \"catch\" (e) { x = 2; }" "x" lims) "ERR SyntaxError"))
         "r108-jsvm-string-literals-never-act-as-keywords-or-punctuation"))))
 
+;; Repeat string s k times into sb.
+(def- rep-str-r789 ((s str) (k i64) (sb !strbuf)) -> str
+  (if (<= k 0) (strbuf-to-str sb) (rep-str-r789 s (- k 1) (strbuf-push-str! sb s))))
+
+;; Evaluate src in a builtins-installed web realm, returning "OK:<val>" or "ERR:<msg>".
+(def- js-web-run ((src str) (lims lim/BrowserLimits)) -> str
+  (let ((r0 (jc/js-install-builtins (js/js-realm-new-web (map)))))
+    (match (jc/js-exec-fast src r0 lims)
+      ((res/Ok pr) (cat "OK:" (js/js-val-to-str (car pr))))
+      ((res/Err e) (cat "ERR:" e)))))
+
+;; Group 6: adversarial JS VM Wasm32 stack safety, contract guards, IEEE-754 -0.0, padStart/padEnd,
+;; indexed-assignment syntax enforcement, num-arith-op remainder, and ES6 desugar depth fail-closed checks.
+(def test-js-wasm-seals ((p0 i64)) -> i64 !io
+  (let* ((lims (lim/browser-default-limits))
+         (p-deep (cat (rep-str-r789 "(" 120 (strbuf-new 256)) "1" (rep-str-r789 ")" 120 (strbuf-new 256))))
+         (a-deep (cat (rep-str-r789 "[" 120 (strbuf-new 256)) "1" (rep-str-r789 "]" 120 (strbuf-new 256))))
+         (o-deep (cat "var x=" (rep-str-r789 "{a:" 64 (strbuf-new 256)) "1" (rep-str-r789 "}" 64 (strbuf-new 128)) ";"))
+         (b-deep (cat (rep-str-r789 "{" 120 (strbuf-new 256)) "1;" (rep-str-r789 "}" 120 (strbuf-new 256))))
+         (i-deep (cat (rep-str-r789 "if(1)" 100 (strbuf-new 512)) "1;"))
+         (t-deep (cat (rep-str-r789 "try{" 60 (strbuf-new 256)) "throw 1;" (rep-str-r789 "}catch(e){throw e;}" 60 (strbuf-new 1200))))
+         (n-deep (cat (rep-str-r789 "!" 120 (strbuf-new 256)) "1"))
+         (m-deep (cat (rep-str-r789 "- " 120 (strbuf-new 256)) "1"))
+         (f-deep "function f(n){return n<=0?0:f(n-1)+1;} f(100);")
+         (c-deep (cat "function f(x){return x;} " (rep-str-r789 "f(" 40 (strbuf-new 128)) "1" (rep-str-r789 ")" 40 (strbuf-new 64))))
+         (p (check (and (starts? (js-web-run p-deep lims) "ERR:ERR_VM_DEPTH")
+                        (starts? (js-web-run a-deep lims) "ERR:ERR_VM_DEPTH")
+                        (starts? (js-web-run o-deep lims) "ERR:ERR_VM_DEPTH")
+                        (starts? (js-web-run b-deep lims) "ERR:ERR_VM_DEPTH")
+                        (starts? (js-web-run i-deep lims) "ERR:ERR_VM_DEPTH")
+                        (starts? (js-web-run t-deep lims) "ERR:ERR_VM_DEPTH")
+                        (starts? (js-web-run f-deep lims) "ERR:ERR_VM_DEPTH")
+                        (starts? (js-web-run c-deep lims) "ERR:ERR_VM_DEPTH")
+                        (equal (js-web-run n-deep lims) "OK:true")
+                        (equal (js-web-run m-deep lims) "OK:1"))
+                   "r789-jsvm-wasm32-depth-and-unary-stack-safety" p0))
+         ;; Contract guards: String.repeat huge count / >64 KiB receiver, and over-budget scalar DOM fast path.
+         (r-dom0 (js/js-realm-new (map "out" (js/make-jsdomnode "out" "div" "" (map) nil))))
+         (r-dom1 (match (jc/js-exec-fast "var s=0; var i=0; while(i<500){s=s+i;i=i+1;} document.getElementById('out').textContent='v='+s;" r-dom0 lims)
+                   ((res/Ok pr) (cdr pr)) ((res/Err _) r-dom0)))
+         (lims-lo (lim/make-browserlimits 4194304 16777216 50 5 64 50000 2048 8 32768 4194304
+                    3686400 8388608 4194304 33554432 524288 4194304 64 4096 8388608 100000 8
+                    100 1000000 20000000 16384 8388608 10000 32 256 200000 4 4 67108864))
+         (p (check (and (starts? (js-web-run "'a'.repeat(2000000000)" lims) "ERR:ERR_LIMIT")
+                        (starts? (js-web-run "var s='a'.repeat(40000); var s2=s+s; s2.repeat(1)" lims) "ERR:ERR_LIMIT")
+                        (res/err-p (jc/js-exec-fast "var s=0; var i=0; while(i<10){s=s+i;i=i+1;} document.getElementById('out').textContent='v='+s;" r-dom1 lims-lo)))
+                   "r789-contract-guards-repeat-and-jbc-scalar-dom-fuel" p))
+         ;; num-arith-op "%" safety on huge/Inf/NaN + indexed assignment trailing-token rejection.
+         (rem-huge (d11/num-arith-op "%" 1e30 3.0))
+         (rem-inf (d11/num-arith-op "%" (f64/ 1.0 0.0) 3.0))
+         (p (check (and (f64= rem-huge 1.0) (not (f64= rem-inf rem-inf))
+                        (starts? (js-web-run "var a=[1,2]; a[1e30]=5; a[1]" lims) "ERR:SyntaxError")
+                        (starts? (js-web-run "var a=[1,2]; a[0 garbage]=5; a[0]" lims) "ERR:SyntaxError")
+                        (starts? (js-web-run "var o={a:1}; o['a' garbage]=5; o.a" lims) "ERR:SyntaxError"))
+                   "r789-d11-rem-and-indexed-assign-syntax-guard" p))
+         ;; IEEE-754 -0.0 preservation + padStart/padEnd empty filler + ES6 deep for-of fail-closed.
+         (fo40 (cat (rep-str-r789 "for(const x of [1]){" 40 (strbuf-new 1024)) "x;" (rep-str-r789 "}" 40 (strbuf-new 64)))))
+    (check (and (equal (js-web-run "1 / -0" lims) "OK:-Infinity")
+                (equal (js-web-run "1 / parseFloat('-0')" lims) "OK:-Infinity")
+                (equal (js-web-run "1 / Number('-0')" lims) "OK:-Infinity")
+                (equal (js-web-run "1 / Math.abs(-0)" lims) "OK:Infinity")
+                (equal (js-web-run "1 / Math.ceil(-0.5)" lims) "OK:-Infinity")
+                (equal (js-web-run "1 / Math.trunc(-0.5)" lims) "OK:-Infinity")
+                (equal (js-web-run "'abc'.padStart(Infinity, '')" lims) "OK:abc")
+                (equal (js-web-run "'abc'.padEnd(Infinity, '')" lims) "OK:abc")
+                (res/err-p (es6/v18-es6-desugar fo40)))
+           "r789-neg-zero-pad-empty-and-es6-deep-forof" p)))
+
+;; Group 7: nested flex/grid/details/float/inline-block layout containers stay Wasm32 stack-safe.
+(def test-layout-wasm-seals ((p0 i64)) -> i64 !io
+  (let* ((lims (lim/browser-default-limits))
+         (h-flex (cat (rep-str-r789 "<div style=\"display:flex\">" 64 (strbuf-new 2048)) "x" (rep-str-r789 "</div>" 64 (strbuf-new 512))))
+         (h-grid (cat (rep-str-r789 "<div style=\"display:grid;grid-template-columns:1fr 1fr\">" 64 (strbuf-new 4096)) "x" (rep-str-r789 "</div>" 64 (strbuf-new 512))))
+         (h-det (cat (rep-str-r789 "<details open><summary>s</summary>" 64 (strbuf-new 2560)) "x" (rep-str-r789 "</details>" 64 (strbuf-new 1024))))
+         (h-flt (cat (rep-str-r789 "<div style=\"float:left\">" 64 (strbuf-new 2048)) "x" (rep-str-r789 "</div>" 64 (strbuf-new 512))))
+         (h-mix (cat (rep-str-r789 "<div style=\"display:flex\">" 12 (strbuf-new 512)) (rep-str-r789 "<div>" 50 (strbuf-new 512)) "x" (rep-str-r789 "</div>" 62 (strbuf-new 512))))
+         (ok? (lambda ((html str)) -> bool
+                (let ((pg (wec/web-render-page-nojs "https://example.com/" html "" (map) (map) "" 320 180 nil
+                            nil nil nil nil nil nil lims nil (map) nil 0 nil 0)))
+                  (>= (wec/webpage-content-h pg) 180)))))
+    (check (and (funcall ok? h-flex) (funcall ok? h-grid) (funcall ok? h-det) (funcall ok? h-flt) (funcall ok? h-mix))
+           "r789-web-engine-nested-containers-wasm32-stack-safe" p0)))
+
 ;; main.
 (def main () -> i64 !io
   (let* ((p1 (test-a11y 0))
          (p2 (test-find p1))
          (p3 (test-paint p2))
-         (p4 (test-js-kinds (test-js p3))))
-    (if (< p4 0)
+         (p4 (test-js-kinds (test-js p3)))
+         (p5 (test-layout-wasm-seals (test-js-wasm-seals p4))))
+    (if (< p5 0)
       (error "FAIL: test_browser_r106 failed")
-      (progn (print (cat "[PASS] test_browser_r106: " (str p4) "/" (str p4) " regression checks PASSED\nALL_TESTS_PASSED\n")) 0))))
+      (progn (print (cat "[PASS] test_browser_r106: " (str p5) "/" (str p5) " regression checks PASSED\nALL_TESTS_PASSED\n")) 0))))
