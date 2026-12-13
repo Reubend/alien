@@ -9,7 +9,7 @@
   (export SurvivalLimits surv-limits surv-default-limits limits-cap limits-iterations fit-budget?
     valid-data? valid-design? time-order block-end block-start dot-row
     log1p softplus inverse-info maximize standard-design initial-vector fixed-newton symmetric-info anchor-design
-    center-design)
+    anchor-design-ordered center-design)
 
   ;; Stores caller-selectable per-vector and optimization work ceilings.
   (struct SurvivalLimits (lanes int) (iterations int))
@@ -443,16 +443,33 @@
   (def- moved? ((mu f64-vec) (j i64) (p i64)) -> bool
     (and (fx< j p) (or (not (f64= (f64-vec-ref mu j) 0.0)) (moved? mu (fx+ j 1) p))))
 
+  ;; Finds the first failure row in an ascending time permutation (-1 if none), in O(1) when failures start early.
+  (def- first-ordered-failure ((e i64-vec) (o i64-vec) (i i64) (n i64)) -> i64
+    (if (fx= i n) -1
+      (let ((id (i64-vec-ref o i)))
+        (if (and (fixnump id) (fx>= id 0) (fx< id n) (fx= (i64-vec-ref e id) 1)) id
+          (first-ordered-failure e o (fx+ i 1) n)))))
+
+  ;; Translates design columns using the prelocated earliest failure row r0 when any column shares a strict sign.
+  (def- anchor-from-row ((ts f64-vec) (x f64-vec) (p i64) (r0 i64)) -> f64-vec
+    (if (fx< r0 0) x
+      (let ((mu (anchors x ts (f64-vec-make p 0.0) p 0 (f64-vec-len x) r0)))
+        (if (moved? mu 0 p) (center-design x mu p) x))))
+
   ;; Cox partial likelihoods, scores and information are translation invariant, but an offset cancels in
   ;; E[x^2] - E[x]^2. Unlike a mean that one outlier drags, the column anchors remove an offset without moving any
   ;; row of a failure's risk set away from zero; a design that needs no translation is returned without a copy.
   (def anchor-design ((ts f64-vec) (e i64-vec) (x f64-vec) (p int)) -> f64-vec
     (let ((n (f64-vec-len ts)))
       (if (not (and (fixnump p) (fx> p 0) (fx> n 0) (fx= (i64-vec-len e) n) (fx= (f64-vec-len x) (fx* n p)))) x
-        (let ((r0 (first-failure ts e 0 n -1)))
-          (if (fx< r0 0) x
-            (let ((mu (anchors x ts (f64-vec-make p 0.0) p 0 (f64-vec-len x) r0)))
-              (if (moved? mu 0 p) (center-design x mu p) x)))))))
+        (anchor-from-row ts x p (first-failure ts e 0 n -1)))))
+
+  ;; Same anchor translation as anchor-design, locating the earliest failure from an ascending time order o.
+  (def anchor-design-ordered ((ts f64-vec) (e i64-vec) (x f64-vec) (o i64-vec) (p int)) -> f64-vec
+    (let ((n (f64-vec-len ts)))
+      (if (not (and (fixnump p) (fx> p 0) (fx> n 0) (fx= (i64-vec-len e) n) (fx= (i64-vec-len o) n)
+                    (fx= (f64-vec-len x) (fx* n p)))) x
+        (anchor-from-row ts x p (first-ordered-failure e o 0 n)))))
 
   ;; Subtracts one center down a strided design column.
   (def- shift-column ((x f64-vec) (out !f64-vec) (p i64) (i i64) (end i64) (center f64)) -> !f64-vec

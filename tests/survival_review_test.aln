@@ -326,6 +326,148 @@
     (r/Ok (list (ieee-word (f64-vec-ref e10 2)) (ieee-word (f64-vec-ref l10 2)) (ieee-word (f64-vec-ref n1 0))
                 (ieee-word (f64-vec-ref m1 0))))))
 
+;; Generates deterministic tied or untied survival times of length n over [1, mods].
+(def- col-times ((v !f64-vec) (i i64) (sz i64) (mods i64)) -> f64-vec
+  (if (fx= i sz) v
+    (col-times (f64-vec-set v i (f64 (fx+ 1 (if (fx= mods 0) (fxmod (fx* i 37) sz) (fxmod (fx* i 29) mods)))))
+      (fx+ i 1) sz mods)))
+
+;; Generates deterministic binary failure statuses (approx 60% events) with optional early all-censored prefix.
+(def- col-events ((v !i64-vec) (i i64) (sz i64) (censor-prefix i64)) -> i64-vec
+  (if (fx= i sz)
+    v
+    (let ((ev
+            (cond
+              ((fx< i censor-prefix) 0)
+              ((fx< (fxmod (fx+ (fx* i 17) 3) 5) 3) 1)
+              (t 0))))
+      (col-events (i64-vec-set v i ev) (fx+ i 1) sz censor-prefix))))
+
+;; Generates deterministic centered bounded design entries of length sz * p.
+(def- col-design ((v !f64-vec) (i i64) (lanes i64)) -> f64-vec
+  (if (fx= i lanes) v
+    (col-design (f64-vec-set v i (f64/ (f64 (fx- (fxmod (fx+ (fx* i 73) 11) 201) 100)) 100.0)) (fx+ i 1) lanes)))
+
+;; Generates deterministic non-zero probe coefficients of length p.
+(def- col-beta ((v !f64-vec) (i i64) (p i64)) -> f64-vec
+  (if (fx= i p) v
+    (col-beta (f64-vec-set v i (f64/ (f64 (fx- (fxmod (fx* (fx+ i 1) 13) 11) 5)) 20.0)) (fx+ i 1) p)))
+
+;; Forces row-path evaluation via a cap just below 2 * nb when possible, else verifies score via central FD.
+(def- col-fd-check ((ts f64-vec) (e i64-vec) (x f64-vec) (b f64-vec) (ties sym) (ridge f64)
+                    (exact f64-vec) (j i64) (p i64) (lim c/SurvivalLimits)) -> (r/Result bool str)
+  (if (fx>= j p) (r/Ok t)
+    (let* ((h 1.0e-5)
+           (bp (f64-vec-set b j (f64+ (f64-vec-ref b j) h)))
+           (bm (f64-vec-set b j (f64- (f64-vec-ref b j) h))))
+      (let-result ((vp (named (cx/surv-cox-evaluate ts e x bp ties ridge lim) "FD+"))
+                   (vm (named (cx/surv-cox-evaluate ts e x bm ties ridge lim) "FD-"))
+                   (fd-g (r/Ok (f64/ (f64- (f64-vec-ref vp 0) (f64-vec-ref vm 0)) (f64* 2.0 h))))
+                   (_0 (close (f64-vec-ref exact (fx+ j 1)) fd-g 1.0e-6 (cat "col FD score j=" (str j))))
+                   (fd-h (r/Ok (f64/ (f64- (f64-vec-ref vm (fx+ j 1)) (f64-vec-ref vp (fx+ j 1))) (f64* 2.0 h))))
+                   (_1 (close (f64-vec-ref exact (fx+ (fx+ p 1) (fx+ (fx* j p) j))) fd-h 1.0e-5
+                         (cat "col FD diag H j=" (str j)))))
+        (col-fd-check ts e x b ties ridge exact (fx+ j 1) p lim)))))
+
+;; Verifies columnar Cox evaluation and fixed Newton for one dimension p across both Efron and Breslow.
+(def- col-dim-case ((p i64)) -> (r/Result bool str)
+  (let* ((sz 80) (lim (c/surv-default-limits))
+         (ts (col-times (f64-vec-make sz 0.0) 0 sz 12))
+         (e (col-events (i64-vec-make sz 0) 0 sz 0))
+         (x (col-design (f64-vec-make (fx* sz p) 0.0) 0 (fx* sz p)))
+         (b (col-beta (f64-vec-make p 0.0) 0 p))
+         (z0 (f64-vec-make p 0.0))
+         (lbl (cat "col p=" (str p))))
+    (let-result ((ve (named (cx/surv-cox-evaluate ts e x b 'efron 0.5 lim) (cat lbl " efron")))
+                 (vb (named (cx/surv-cox-evaluate ts e x b 'breslow 0.5 lim) (cat lbl " breslow")))
+                 (_0 (col-fd-check ts e x b 'efron 0.5 ve 0 p lim))
+                 (_1 (col-fd-check ts e x b 'breslow 0.5 vb 0 p lim))
+                 (ne (named (cx/surv-cox-newton ts e x z0 'efron 0.5 4 lim) (cat lbl " newton efron")))
+                 (nb (named (cx/surv-cox-newton ts e x z0 'breslow 0.5 4 lim) (cat lbl " newton breslow")))
+                 (_2 (if (and (n/finite-vector? ne) (n/finite-vector? nb)) (r/Ok t)
+                       (r/Err (cat lbl " non-finite newton")))))
+      (r/Ok t))))
+
+;; Folds col-dim-case across every dimension in ps (covering 1, 2, 3, 4, 5, 8, 12, 17).
+(def- col-dims ((ps (list i64))) -> (r/Result bool str)
+  (if (null ps) (r/Ok t)
+    (let-result ((_ (col-dim-case (car ps)))) (col-dims (cdr ps)))))
+
+;; Generates 90 times with 50 distinct event times (40 pairs + 10 singletons) so 2 * nb = 100 > cap = 95 forces row path.
+(def- diff-times ((v !f64-vec) (i i64) (sz i64)) -> f64-vec
+  (if (fx= i sz) v (diff-times (f64-vec-set v i (f64 (fx+ 1 (if (fx< i 80) (fxshr i 1) (fx- i 40))))) (fx+ i 1) sz)))
+
+;; Builds n=90 tied and extreme-eta (> 700 spread) datasets and verifies columnar AVX2 matches row fallback to 1e-11.
+(def- col-extreme-eta () -> (r/Result bool str)
+  (let* ((sz 90) (lim (c/surv-default-limits))
+         (ts (diff-times (f64-vec-make sz 0.0) 0 sz))
+         (e (i64-vec-make sz 1))
+         (x0 (col-design (f64-vec-make sz 0.0) 0 sz))
+         ;; Inject extreme values at early, middle, and late times so eta spans [-800, +900].
+         (x1 (f64-vec-set (f64-vec-set (f64-vec-set x0 0 800.0) 45 -800.0) 89 900.0))
+         (b1 (f64-vec-from-list '(1.0)))
+         (b0 (f64-vec-from-list '(0.35))))
+    (let-result ((row-lim (c/surv-limits 95 80))
+                 (te-col (named (cx/surv-cox-evaluate ts e x0 b0 'efron 0.25 lim) "tied efron col"))
+                 (te-row (named (cx/surv-cox-evaluate ts e x0 b0 'efron 0.25 row-lim) "tied efron row"))
+                 (tb-col (named (cx/surv-cox-evaluate ts e x0 b0 'breslow 0.25 lim) "tied breslow col"))
+                 (tb-row (named (cx/surv-cox-evaluate ts e x0 b0 'breslow 0.25 row-lim) "tied breslow row"))
+                 (ve-col (named (cx/surv-cox-evaluate ts e x1 b1 'efron 0.0 lim) "extreme efron col"))
+                 (ve-row (named (cx/surv-cox-evaluate ts e x1 b1 'efron 0.0 row-lim) "extreme efron row"))
+                 (vb-col (named (cx/surv-cox-evaluate ts e x1 b1 'breslow 0.0 lim) "extreme breslow col"))
+                 (vb-row (named (cx/surv-cox-evaluate ts e x1 b1 'breslow 0.0 row-lim) "extreme breslow row"))
+                 (_0 (same-lanes te-col te-row 0 1.0e-11 "tied efron col vs row"))
+                 (_1 (same-lanes tb-col tb-row 0 1.0e-11 "tied breslow col vs row"))
+                 (_2 (same-lanes ve-col ve-row 0 1.0e-11 "extreme eta efron col vs row"))
+                 (_3 (same-lanes vb-col vb-row 0 1.0e-11 "extreme eta breslow col vs row")))
+      (r/Ok t))))
+
+;; Builds n=260 with 250 tied deaths at the final time (R0 = 0, prod < 1e-100) to exercise efron-run log flushing.
+(def- fill-heavy-times ((v !f64-vec) (i i64) (sz i64)) -> f64-vec
+  (if (fx= i sz) v (fill-heavy-times (f64-vec-set v i (if (fx< i 10) (f64 (fx+ i 1)) 20.0)) (fx+ i 1) sz)))
+
+;; Checks heavy ties (de = 250, prod < 1e-100 flush), untied Efron == Breslow, pre-first-event censors, all-censored, and fit.
+(def- col-edge-suite () -> (r/Result bool str)
+  (let* ((lim (c/surv-default-limits))
+         (ht (fill-heavy-times (f64-vec-make 260 0.0) 0 260))
+         (he (i64-vec-make 260 1))
+         (hx (col-design (f64-vec-make 780 0.0) 0 780))
+         (hb (f64-vec-from-list '(0.2 -0.15 0.1)))
+         (ut (col-times (f64-vec-make 80 0.0) 0 80 0))
+         (ue (col-events (i64-vec-make 80 0) 0 80 0))
+         (ux (col-design (f64-vec-make 240 0.0) 0 240))
+         ;; Pre-first-event censors (first 25 rows at time 0.5 censored, row 0 has 1e12 outlier).
+         (pt (f64-vec-set (col-times (f64-vec-make 80 0.0) 0 80 10) 0 0.5))
+         (pe (col-events (i64-vec-make 80 0) 0 80 25))
+         (px (f64-vec-set (col-design (f64-vec-make 160 0.0) 0 160) 0 1.0e12))
+         (pb (f64-vec-from-list '(0.15 -0.1)))
+         (ft (col-times (f64-vec-make 80 0.0) 0 80 12))
+         (fe (col-events (i64-vec-make 80 0) 0 80 0))
+         (fx5 (col-design (f64-vec-make 400 0.0) 0 400)))
+    (let-result ((hv (named (cx/surv-cox-evaluate ht he hx hb 'efron 0.0 lim) "heavy ties efron"))
+                 (_0 (col-fd-check ht he hx hb 'efron 0.0 hv 0 3 lim))
+                 (uef (named (cx/surv-cox-evaluate ut ue ux hb 'efron 0.0 lim) "untied efron"))
+                 (ubr (named (cx/surv-cox-evaluate ut ue ux hb 'breslow 0.0 lim) "untied breslow"))
+                 (_1 (same-lanes uef ubr 0 1.0e-12 "untied efron equals breslow"))
+                 (pv (named (cx/surv-cox-evaluate pt pe px pb 'efron 0.0 lim) "pre-event censor efron"))
+                 (_2 (col-fd-check pt pe px pb 'efron 0.0 pv 0 2 lim))
+                 (fit-e (named (cx/surv-cox-fit ft fe fx5 5 'efron 0.25 lim) "fit n=80 p=5 efron"))
+                 (fit-b (named (cx/surv-cox-fit ft fe fx5 5 'breslow 0.25 lim) "fit n=80 p=5 breslow"))
+                 (_3 (cx/surv-cox-summary fit-e))
+                 (_4 (cx/surv-cox-summary fit-b))
+                 (_5 (if (and (r/err-p (cx/surv-cox-fit ft (i64-vec-make 80 0) fx5 5 'efron 0.0 lim))
+                              (r/err-p (cx/surv-cox-evaluate ft (i64-vec-make 80 0) fx5 (f64-vec-make 5 0.0) 'efron 0.0 lim))
+                              (r/err-p (cx/surv-cox-newton ft (i64-vec-make 80 0) fx5 (f64-vec-make 5 0.0) 'efron 0.0 2 lim)))
+                       (r/Ok t) (r/Err "all-censored n=80 not rejected"))))
+      (r/Ok t))))
+
+;; Runs the columnar Cox dimension sweep, extreme-eta shift check, and heavy-tie / pre-censor / fit regressions.
+(def- col-cox-case () -> (r/Result (list int) str)
+  (let-result ((_0 (col-dims '(1 2 3 4 5 8 12 17)))
+               (_1 (col-extreme-eta))
+               (_2 (col-edge-suite)))
+    (r/Ok (list 1))))
+
 ;; Folds the scale sections into H3_PASS with their exact transcript words, or the first failure of each section.
 (def- scale-report ((names (list str)) (outs (list (r/Result (list int) str))) (ok bool) (acc str)) -> str
   (if (null names) (cat (if ok "H3_PASS" "H3_FAIL") acc)
@@ -335,9 +477,9 @@
 
 ;; Runs each scale section independently, so every reproduction stays visible on the pre-fix revision.
 (def scale-regression () -> str
-  (scale-report (list "cox" "tight" "weibull" "shift-ll" "shift-wb" "shift-ln" "damped" "offset" "outlier")
+  (scale-report (list "cox" "tight" "weibull" "shift-ll" "shift-wb" "shift-ln" "damped" "offset" "outlier" "col-cox")
                 (list (cox-mid-n) (tight-all) (weibull-oracle) (shift-case 'loglogistic) (shift-case 'weibull)
-                      (shift-case 'lognormal) (damped-case) (offset-case) (outlier-case))
+                      (shift-case 'lognormal) (damped-case) (offset-case) (outlier-case) (col-cox-case))
                 t ""))
 
 ;; Keeps the outcome of all three reproductions visible even on the pre-fix revision.

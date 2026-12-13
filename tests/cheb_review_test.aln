@@ -198,7 +198,138 @@
          (near "quartic-osc min y" (cdr m2) -1.0 1.0e-12)
          (or ok3 (error "T_1000 + 0.99999999 silently dropped a root")))))
 
+;; Oscillatory callback on a non-canonical asymmetric positive interval [1.2, 3.8].
+(def- noncanon-osc ((x f64)) -> f64
+  (f64+ (m/sin (f64* 60.0 (f64- x 1.7))) (f64* 0.25 (m/cos (f64* 23.0 x)))))
+
+;; Non-canonical touching double root at x = 2.35 on [1.0, 4.0].
+(def- noncanon-double ((x f64)) -> f64
+  (f64* (sq (f64- x 2.35)) (f64+ 1.5 (m/sin (f64* 30.0 x)))))
+
+;; High-degree function with exact roots at both endpoints -1.0 and +1.0 plus 26 interior roots.
+(def- endpoint-osc ((x f64)) -> f64
+  (f64* (f64- (sq x) 1.0) (m/cos (f64* 40.0 x))))
+
+;; Clustered pairs inside both Reinsch endpoint regions (|x| > 0.75) on an oscillatory carrier.
+(def- endpoint-clusters ((x f64)) -> f64
+  (f64* (f64* (f64- x 0.88) (f64- x 0.8802))
+        (f64* (f64* (f64+ x 0.91) (f64+ x 0.9102)) (m/cos (f64* 45.0 x)))))
+
+;; High-degree touching double root inside the left Reinsch region (x = -0.92).
+(def- left-reinsch-double ((x f64)) -> f64
+  (f64* (sq (f64+ x 0.92)) (f64+ 2.0 (m/cos (f64* 35.0 x)))))
+
+;; High-frequency sine with 71 roots on [-1, 1], crossing the 64-root batch flush boundary.
+(def- sin110 ((x f64)) -> f64 (m/sin (f64* 110.0 x)))
+
+;; Independent sign-change counter on [a, b] using 8000 uniform subintervals.
+(def- count-signs-on ((f (fn (f64) f64)) (a f64) (b f64) (i i64) (last bool) (cnt i64)) -> i64
+  (if (fx> i 8000) cnt
+    (let* ((x (f64+ a (f64* (f64- b a) (f64/ (f64 i) 8000.0))))
+           (s (f64< (funcall f x) 0.0)))
+      (count-signs-on f a b (fx+ i 1) s (if (eq s last) cnt (fx+ cnt 1))))))
+
+;; Checks strict ascending order, domain bounds [a, b], and callback residual <= tol for every root.
+(def- check-roots-on ((f (fn (f64) f64)) (xs (list f64)) (a f64) (b f64) (prev f64) (tol f64)) -> bool
+  (if (null xs) t
+    (let ((x (car xs)))
+      (and (or (and (f64> x prev) (num/f64-ge x a) (num/f64-le x b)) (error "non-canonical root bounds or order"))
+           (near "root residual" (funcall f x) 0.0 tol)
+           (check-roots-on f (cdr xs) a b x tol)))))
+
+;; Builds a uniform nx-point test vector on [a, b].
+(def- make-grid ((a f64) (b f64) (out !f64-vec) (i i64) (nx i64)) -> f64-vec
+  (if (fx>= i nx) out
+    (let ((x (f64+ a (f64* (f64- b a) (f64/ (f64 i) (f64 (fx- nx 1)))))))
+      (make-grid a b (f64-vec-set out i x) (fx+ i 1) nx))))
+
+;; Verifies cheb-eval-vec matches single-point cheb-eval within tol at every coordinate.
+(def- eval-vec-matches ((p c/ChebFun) (xs f64-vec) (vs f64-vec) (i i64) (nx i64) (tol f64)) -> bool
+  (if (fx>= i nx) t
+    (and (near "eval-vec parity" (f64-vec-ref vs i) (ok (c/cheb-eval p (f64-vec-ref xs i))) tol)
+         (eval-vec-matches p xs vs (fx+ i 1) nx tol))))
+
+;; Checks exact roots of sin(110x) at integer multiples of pi/110 across the 64-root batch flush.
+(def- sin110-check ((xs (list f64)) (k i64)) -> bool
+  (if (null xs) (or (fx= k 36) (error "sin110 root index mismatch"))
+    (and (near "sin110 root" (car xs) (f64* (f64/ 3.141592653589793 110.0) (f64 k)) 1.0e-13)
+         (sin110-check (cdr xs) (fx+ k 1)))))
+
+;; Regressions for FFT grid transitions, Reinsch endpoint clusters/doubles, >64-root batches, and non-[-1,1] intervals.
+(def spectral-edge-regressions () -> bool
+  (let* ((l (c/cheb-default-limits)) (tol 7.105427357601002e-15)
+         (p-nc (ok (c/cheb-from-fn noncanon-osc 1.2 3.8 tol l)))
+         (r-nc (ok (o/cheb-roots p-nc l)))
+         (want-nc (count-signs-on noncanon-osc 1.2 3.8 1 (f64< (noncanon-osc 1.2) 0.0) 0))
+         (p-nd (ok (c/cheb-from-fn noncanon-double 1.0 4.0 tol l)))
+         (r-nd (ok (o/cheb-roots p-nd l)))
+         (p-end (ok (c/cheb-from-fn endpoint-osc -1.0 1.0 tol l)))
+         (r-end (ok (o/cheb-roots p-end l)))
+         (r-ec (analytic-roots endpoint-clusters))
+         (r-ld (analytic-roots left-reinsch-double))
+         (r-110 (analytic-roots sin110))
+         (g15 (make-grid 1.2 3.8 (f64-vec-make 15 0.0) 0 15))
+         (g16 (make-grid 1.2 3.8 (f64-vec-make 16 0.0) 0 16))
+         (g65 (make-grid 1.2 3.8 (f64-vec-make 65 0.0) 0 65)))
+    (and (all-basis 85) (all-basis 86) (all-basis 127) (all-basis 170) (all-basis 171)
+         (count-is "noncanon-osc" r-nc want-nc)
+         (check-roots-on noncanon-osc r-nc 1.2 3.8 1.0 1.0e-13)
+         (count-is "noncanon-double" r-nd 1)
+         (near "noncanon-double root" (car r-nd) 2.35 1.0e-11)
+         (count-is "endpoint-osc" r-end 28)
+         (near "endpoint-osc left" (car r-end) -1.0 0.0)
+         (has-root r-end 1.0 0.0)
+         (check-roots-on endpoint-osc r-end -1.0 1.0 -2.0 1.0e-13)
+         (count-is "endpoint-clusters" r-ec 32)
+         (has-root r-ec -0.9102 3.0e-11) (has-root r-ec -0.91 3.0e-11)
+         (has-root r-ec 0.88 3.0e-11) (has-root r-ec 0.8802 3.0e-11)
+         (count-is "left-reinsch-double" r-ld 1)
+         (near "left-reinsch-double root" (car r-ld) -0.92 1.0e-11)
+         (count-is "sin110 batch>64" r-110 71)
+         (sin110-check r-110 -35)
+         (eval-vec-matches p-nc g15 (ok (c/cheb-eval-vec p-nc g15)) 0 15 1.0e-14)
+         (eval-vec-matches p-nc g16 (ok (c/cheb-eval-vec p-nc g16)) 0 16 1.0e-14)
+         (eval-vec-matches p-nc g65 (ok (c/cheb-eval-vec p-nc g65)) 0 65 1.0e-14))))
+
+;; Verifies public helper exports fail closed on malformed inputs (domain, NaN/Inf, prn sign, wide ints) and match valid eval.
+(def- helper-validation-regressions () -> bool
+  (let* ((cv (f64-vec-from-list (list 0.5 1.0 0.25 0.0 0.0 0.125)))
+         (pr (f64-vec-from-list (list 0.5 0.25 1.0)))
+         (prn (f64-vec-from-list (list 0.5 -0.25 1.0)))
+         (pr2 (f64-vec-from-list (list 0.5 0.25)))
+         (xs (f64-vec-from-list (list 0.1 0.3 -0.9 0.95)))
+         (nan (f64/ 0.0 0.0)) (inf (f64/ 1.0 0.0)) (big 184467440737095516160)
+         (bad-k12 (match (c/cheb-rfft-angular cv 5 12) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-k4 (match (c/cheb-rfft-angular cv 5 4) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-kbig (match (c/cheb-rfft-angular cv 3 big) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-dbig (match (c/cheb-rfft-angular cv big 8) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-deg (match (c/cheb-rfft-angular cv 6 8) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-d0 (match (c/cheb-rfft-angular cv 0 8) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-d2k (match (c/cheb-rfft-angular (f64-vec-make 20 0.0) 16 8) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-cnan (match (c/cheb-rfft-angular (f64-vec-from-list (list nan 0.5 0.25 0.125)) 3 8) ((r/Err _) t) ((r/Ok _) nil)))
+         (ok-k8 (match (c/cheb-rfft-angular cv 5 8)
+                  ((r/Err _) nil)
+                  ((r/Ok rw) (near "rfft-angular F(0)" (f64-vec-ref (car rw) 0) 1.875 1.0e-13))))
+         (bad-out (match (c/cheb-eval-batch-rd pr prn xs (f64-vec-make 2 0.0) 4) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-xs (match (c/cheb-eval-batch-rd pr prn (f64-vec-make 2 0.5) (f64-vec-make 4 0.0) 4) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-neg (match (c/cheb-eval-batch-rd pr prn xs (f64-vec-make 4 0.0) -1) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-bigc (match (c/cheb-eval-batch-rd pr prn xs (f64-vec-make 4 0.0) big) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-len (match (c/cheb-eval-batch-rd pr pr2 xs (f64-vec-make 4 0.0) 2) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-alt (match (c/cheb-eval-batch-rd pr pr xs (f64-vec-make 4 0.0) 1) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-xnan (match (c/cheb-eval-batch-rd pr prn (f64-vec-from-list (list nan 0.0)) (f64-vec-make 2 0.0) 2) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-xinf (match (c/cheb-eval-batch-rd pr prn (f64-vec-from-list (list inf 0.0)) (f64-vec-make 2 0.0) 2) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-xbig (match (c/cheb-eval-batch-rd pr prn (f64-vec-from-list (list 1.0e300 0.0)) (f64-vec-make 2 0.0) 2) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-xdom (match (c/cheb-eval-batch-rd pr prn (f64-vec-from-list (list 7.0 0.0)) (f64-vec-make 2 0.0) 2) ((r/Err _) t) ((r/Ok _) nil)))
+         (bad-pnan (match (c/cheb-eval-batch-rd (f64-vec-from-list (list nan 0.25 1.0)) prn xs (f64-vec-make 4 0.0) 4) ((r/Err _) t) ((r/Ok _) nil)))
+         (ok-ev (match (c/cheb-eval-batch-rd pr prn xs (f64-vec-make 4 0.0) 4) ((r/Err _) nil) ((r/Ok v) (fx= (len v) 4))))
+         (t206-cv (f64-vec-set (f64-vec-set (f64-vec-make 207 0.0) 0 (f64- 1.0 1.0e-6)) 206 1.0))
+         (t206-rs (ok (o/cheb-roots (ok (c/cheb-new t206-cv -1.0 1.0)) (c/make-cheblimits 4096 256))))
+         (ok-t206 (and (count-is "T_206+1-1e-6" t206-rs 206) (has-root t206-rs 0.6453747854884102 1.0e-9))))
+    (and bad-k12 bad-k4 bad-kbig bad-dbig bad-deg bad-d0 bad-d2k bad-cnan ok-k8
+         bad-out bad-xs bad-neg bad-bigc bad-len bad-alt bad-xnan bad-xinf bad-xbig bad-xdom bad-pnan ok-ev ok-t206)))
+
 ;; One pure entry point exercises all cases during cross-target verification.
 (def main () -> str
-  (if (and (steep) (thin) (clustered) (touching) (quartics) (local) (resolution) (fft-multiple-roots))
+  (if (and (steep) (thin) (clustered) (touching) (quartics) (local) (resolution)
+           (fft-multiple-roots) (spectral-edge-regressions) (helper-validation-regressions))
     "CHEB_REVIEW_OK" (error "cheb review regression")))

@@ -478,12 +478,436 @@
     (and (tie-mode? ties) (n/finite? ridge) (ieee/f64-ge ridge 0.0) (c/fit-budget? p limits)
          (c/valid-data? ts e 1 t limits) (c/valid-design? x (f64-vec-len ts) p limits)))
 
+  ;; Columnar Cox view in descending event-block order (block 0 latest, nb - 1 earliest): bin[k] holds 2*e for
+  ;; censors and 2*e + 1 for deaths across active rows [0, n-act); pre-first-event censors sit at [n-act, n).
+  (struct CoxColData (cols (vec f64-vec)) (obs f64-vec) (bin i32-vec) (de-vec i32-vec)
+    (n i64) (n-act i64) (p i64) (nb i64) (max-de i64))
+
+  ;; Holds descending event-block metadata built in one reverse pass over the ascending time order.
+  (struct DescMeta (bin i32-vec) (de-vec i32-vec) (perm i64-vec) (n-act i64) (nb i64) (max-de i64))
+
+  ;; Holds per-block normalized Efron scalar coefficients and accumulated partial log-likelihood.
+  (struct BlockCoeffs (ll f64) (inv0 f64-vec) (a0n f64-vec) (a1n f64-vec) (b0n f64-vec) (b1n f64-vec) (b2n f64-vec))
+
+  ;; Reverse-scans ascending order o[0..i) to find the start of the tie block sharing key.
+  (def- rev-order-run ((ts f64-vec) (o i64-vec) (i i64) (key f64)) -> i64
+    (if (and (fx> i 0) (f64= (f64-vec-ref ts (i64-vec-ref o (fx- i 1))) key))
+      (rev-order-run ts o (fx- i 1) key) i))
+
+  ;; Counts distinct event times in ascending order o[i..sz) when verifying whether 2 * nb fits the scatter budget.
+  (def- count-ev-blocks ((ts f64-vec) (e i64-vec) (o i64-vec) (i i64) (sz i64) (acc i64)) -> i64
+    (if (fx>= i sz) acc
+      (let* ((end (order-run ts o (fx+ i 1) sz (f64-vec-ref ts (i64-vec-ref o i))))
+             (d (failure-count e o i end 0)))
+        (count-ev-blocks ts e o end sz (if (fx> d 0) (fx+ acc 1) acc)))))
+
+  ;; Copies o[k..end) to perm[dst..] verbatim.
+  (def- copy-order-span ((o i64-vec) (k i64) (end i64) (dst i64) (perm !i64-vec)) -> !i64-vec
+    (if (fx>= k end) perm
+      (copy-order-span o (fx+ k 1) end (fx+ dst 1) (i64-vec-set perm dst (i64-vec-ref o k)))))
+
+  ;; Tags bin[dst..] with b2 (censor) or b2 + 1 (death) for rows o[k..end) belonging to descending block b.
+  (def- tag-order-bin ((e i64-vec) (o i64-vec) (k i64) (end i64) (dst i64) (b2 i64) (bin !i32-vec)) -> !i32-vec
+    (if (fx>= k end) bin
+      (tag-order-bin e o (fx+ k 1) end (fx+ dst 1) b2
+        (i32-vec-set bin dst (fx+ b2 (i64-vec-ref e (i64-vec-ref o k)))))))
+
+  ;; Walks ascending order o backwards once to build descending event-block bins, multiplicities, and row permutation.
+  (def- build-desc-pass ((ts f64-vec) (e i64-vec) (o i64-vec) (o-end i64) (span-hi i64)
+                         (b i64) (dst i64) (mx i64)
+                         (bin !i32-vec) (de-vec !i32-vec) (perm !i64-vec)) -> DescMeta
+    (if (fx<= o-end 0)
+      (make-descmeta bin de-vec (copy-order-span o 0 span-hi dst perm) dst b mx)
+      (let* ((last (fx- o-end 1))
+             (beg (rev-order-run ts o last (f64-vec-ref ts (i64-vec-ref o last))))
+             (d (failure-count e o beg o-end 0)))
+        (if (fx= d 0)
+          (build-desc-pass ts e o beg span-hi b dst mx bin de-vec perm)
+          (let* ((span-len (fx- span-hi beg))
+                 (dst1 (fx+ dst span-len))
+                 (b2 (fxshl b 1))
+                 (mx1 (if (fx> d mx) d mx))
+                 ((b1 !i32-vec) (tag-order-bin e o beg span-hi dst b2 bin))
+                 ((p1 !i64-vec) (copy-order-span o beg span-hi dst perm)))
+            (build-desc-pass ts e o beg beg (fx+ b 1) dst1 mx1 b1 (i32-vec-set de-vec b d) p1))))))
+
+  ;; Builds the 0.0 / 1.0 death indicator vector linearly from bin[0..n-act) for AVX2 observed-score dot products.
+  (def- bin-to-death ((bin i32-vec) (k i64) (n-act i64) (out !f64-vec)) -> f64-vec
+    (if (fx>= k n-act) out
+      (bin-to-death bin (fx+ k 1) n-act (f64-vec-set out k (f64 (fxand (i32-vec-ref bin k) 1))))))
+
+  ;; Gathers four adjacent covariates j..j+3 in perm order in one pass to share cache lines in row-major x.
+  (def- gather-col4 ((x f64-vec) (perm i64-vec) (p i64) (j i64) (i i64) (sz i64)
+                     (c0 !f64-vec) (c1 !f64-vec) (c2 !f64-vec) (c3 !f64-vec))
+    -> (pair (pair f64-vec f64-vec) (pair f64-vec f64-vec))
+    (if (fx>= i sz) (cons (cons c0 c1) (cons c2 c3))
+      (let ((off (fx+ (fx* (i64-vec-ref perm i) p) j)))
+        (gather-col4 x perm p j (fx+ i 1) sz
+          (f64-vec-set c0 i (f64-vec-ref x off))
+          (f64-vec-set c1 i (f64-vec-ref x (fx+ off 1)))
+          (f64-vec-set c2 i (f64-vec-ref x (fx+ off 2)))
+          (f64-vec-set c3 i (f64-vec-ref x (fx+ off 3)))))))
+
+  ;; Gathers one covariate column j in perm order into a contiguous vector.
+  (def- gather-col1 ((x f64-vec) (perm i64-vec) (p i64) (j i64) (i i64) (sz i64) (out !f64-vec)) -> f64-vec
+    (if (fx>= i sz) out
+      (gather-col1 x perm p j (fx+ i 1) sz
+        (f64-vec-set out i (f64-vec-ref x (fx+ (fx* (i64-vec-ref perm i) p) j))))))
+
+  ;; Transposes row-major design x into p contiguous permuted column vectors, four columns per pass.
+  (def- build-cols ((x f64-vec) (perm i64-vec) (sz i64) (p i64) (j i64) (cols (!vec f64-vec))) -> (vec f64-vec)
+    (cond
+      ((fx>= j p) cols)
+      ((fx<= (fx+ j 4) p)
+       (let* ((g (gather-col4 x perm p j 0 sz (f64-vec-make sz 0.0) (f64-vec-make sz 0.0)
+                              (f64-vec-make sz 0.0) (f64-vec-make sz 0.0)))
+              ((v1 (!vec f64-vec)) (put cols j (car (car g))))
+              ((v2 (!vec f64-vec)) (put v1 (fx+ j 1) (cdr (car g))))
+              ((v3 (!vec f64-vec)) (put v2 (fx+ j 2) (car (cdr g))))
+              ((v4 (!vec f64-vec)) (put v3 (fx+ j 3) (cdr (cdr g)))))
+         (build-cols x perm sz p (fx+ j 4) v4)))
+      (t (build-cols x perm sz p (fx+ j 1) (put cols j (gather-col1 x perm p j 0 sz (f64-vec-make sz 0.0)))))))
+
+  ;; Precomputes observed failure covariate totals via AVX2 dot products so Newton sweeps never rescan them.
+  (def- build-obs ((cols (vec f64-vec)) (is-d f64-vec) (p i64) (j i64) (obs !f64-vec)) -> f64-vec
+    (if (fx>= j p) obs
+      (build-obs cols is-d p (fx+ j 1) (f64-vec-set obs j (f64-vec-dot is-d (at cols j))))))
+
+  ;; Builds the descending columnar representation once before repeated Cox Newton sweeps.
+  (def- make-col-data ((ts f64-vec) (e i64-vec) (x f64-vec) (o i64-vec) (p i64)) -> CoxColData
+    (let* ((sz (f64-vec-len ts))
+           (dm (build-desc-pass ts e o sz sz 0 0 0 (i32-vec-make sz -1) (i32-vec-make sz 0) (i64-vec-make sz 0)))
+           (n-act (descmeta-n-act dm))
+           (bin (descmeta-bin dm))
+           (is-d (bin-to-death bin 0 n-act (f64-vec-make sz 0.0)))
+           (cols (build-cols x (descmeta-perm dm) sz p 0 (vec-make p (f64-vec-make 0 0.0))))
+           (obs (build-obs cols is-d p 0 (f64-vec-make p 0.0))))
+      (make-coxcoldata cols obs bin (descmeta-de-vec dm) sz n-act p (descmeta-nb dm) (descmeta-max-de dm))))
+
+  ;; Evaluates linear predictors eta = sum_j beta[j] * cols[j] via in-place AVX2+FMA3 axpy.
+  (def- linpred-cols ((cols (vec f64-vec)) (b f64-vec) (j i64) (p i64) (eta !f64-vec)) -> f64-vec
+    (if (fx>= j p) eta
+      (linpred-cols cols b (fx+ j 1) p (f64-vec-axpy (f64-vec-ref b j) (at cols j) eta))))
+
+  ;; Computes monotone non-decreasing per-block predictor shifts across descending event blocks in one branchless pass.
+  (def- fill-col-shifts ((eta f64-vec) (bin i32-vec) (k i64) (n-act i64) (s f64) (shifts !f64-vec)) -> f64-vec
+    (if (fx>= k n-act) shifts
+      (let* ((v (f64-vec-ref eta k))
+             (s1 (if (f64> v s) v s)))
+        (fill-col-shifts eta bin (fx+ k 1) n-act s1 (f64-vec-set shifts (fxshr (i32-vec-ref bin k) 1) s1)))))
+
+  ;; Precomputes adjacent-block shift rescale factors exp(shifts[e - 1] - shifts[e]) <= 1.0 (shared by forward and reverse scans).
+  (def- fill-col-scales ((shifts f64-vec) (e i64) (nb i64) (prev f64) (scales !f64-vec)) -> f64-vec
+    (if (fx>= e nb) scales
+      (let* ((s (f64-vec-ref shifts e))
+             (sc (if (or (fx= e 0) (f64= prev s)) 1.0 (m/exp (f64- prev s)))))
+        (fill-col-scales shifts (fx+ e 1) nb s (f64-vec-set scales e sc)))))
+
+  ;; Computes shift-safe weights w[k] = exp(eta[k] - s_e) and cancellation-free observed failure log-likelihood sum.
+  (def- fill-col-w ((eta f64-vec) (bin i32-vec) (shifts f64-vec) (k i64) (n-act i64) (ll f64) (w !f64-vec)) -> (pair f64 f64-vec)
+    (if (fx>= k n-act) (cons ll w)
+      (let* ((bk (i32-vec-ref bin k))
+             (z (f64- (f64-vec-ref eta k) (f64-vec-ref shifts (fxshr bk 1))))
+             (ll1 (f64+ ll (f64* (f64 (fxand bk 1)) z))))
+        (fill-col-w eta bin shifts (fx+ k 1) n-act ll1 (f64-vec-set w k (m/exp z))))))
+
+  ;; Call-free leaf Efron fraction loop over k..de - 1; pauses if product nears 1e-100 so caller flushes log without underflow.
+  (def- efron-pure ((r0n f64) (inv-de f64) (k i64) (de i64)
+                    (a0 f64) (a1 f64) (b0 f64) (b1 f64) (b2 f64) (prod f64) (tmp !f64-vec)) -> !f64-vec
+    (if (or (fx>= k de) (f64< prod 1.0e-100))
+      (let* (((t1 !f64-vec) (f64-vec-set (f64-vec-set tmp 0 a0) 1 a1))
+             ((t2 !f64-vec) (f64-vec-set (f64-vec-set t1 2 b0) 3 b1))
+             ((t3 !f64-vec) (f64-vec-set (f64-vec-set t2 4 b2) 5 prod)))
+        (f64-vec-set t3 6 (f64 k)))
+      (let* ((ck (f64* (f64 (fx- de k)) inv-de))
+             (q (f64+ r0n (f64* ck (f64- 1.0 r0n))))
+             (u (f64/ 1.0 q))
+             (u2 (f64* u u))
+             (cu2 (f64* ck u2)))
+        (efron-pure r0n inv-de (fx+ k 1) de (f64+ a0 u) (f64+ a1 (f64* ck u))
+          (f64+ b0 u2) (f64+ b1 cu2) (f64+ b2 (f64* ck cu2)) (f64* prod q) tmp))))
+
+  ;; Drives efron-pure to completion for arbitrary tie multiplicity de, accumulating exact -sum log(q_k) into tmp[5].
+  (def- efron-run ((r0n f64) (inv-de f64) (k i64) (de i64)
+                   (a0 f64) (a1 f64) (b0 f64) (b1 f64) (b2 f64) (ll-acc f64) (tmp !f64-vec)) -> !f64-vec
+    (let* (((t1 !f64-vec) (efron-pure r0n inv-de k de a0 a1 b0 b1 b2 1.0 tmp))
+           (kn (f64->int (f64-vec-ref t1 6)))
+           (ll1 (f64- ll-acc (m/log (f64-vec-ref t1 5)))))
+      (if (fx>= kn de)
+        (f64-vec-set t1 5 ll1)
+        (efron-run r0n inv-de kn de (f64-vec-ref t1 0) (f64-vec-ref t1 1)
+          (f64-vec-ref t1 2) (f64-vec-ref t1 3) (f64-vec-ref t1 4) ll1 t1))))
+
+  ;; Computes per-block normalized Efron scalar factors (a0n, a1n, b0n, b1n, b2n), inv0, and partial log-likelihood.
+  (def- pass1-efron ((de-vec i32-vec) (scales f64-vec) (cd0 f64-vec)
+                     (e i64) (nb i64) (r0 f64) (ll f64) (tmp !f64-vec)
+                     (inv0 !f64-vec) (a0v !f64-vec) (a1v !f64-vec)
+                     (b0v !f64-vec) (b1v !f64-vec) (b2v !f64-vec)) -> BlockCoeffs
+    (if (fx>= e nb)
+      (make-blockcoeffs ll inv0 a0v a1v b0v b1v b2v)
+      (let* ((de (i32-vec-ref de-vec e))
+             (e2 (fxshl e 1))
+             (c0 (f64-vec-ref cd0 e2))
+             (d0 (f64-vec-ref cd0 (fx+ e2 1)))
+             (r0-cur (f64-fma r0 (f64-vec-ref scales e) c0))
+             (den0 (f64+ r0-cur d0))
+             (iv (f64/ 1.0 den0)))
+        (if (fx= de 1)
+          (pass1-efron de-vec scales cd0 (fx+ e 1) nb den0 (f64- ll (m/log den0)) tmp
+            (f64-vec-set inv0 e iv) (f64-vec-set a0v e 1.0) (f64-vec-set a1v e 1.0)
+            (f64-vec-set b0v e 1.0) (f64-vec-set b1v e 1.0) (f64-vec-set b2v e 1.0))
+          (let* ((r0n (f64* r0-cur iv))
+                 ((t1 !f64-vec) (efron-run r0n (f64/ 1.0 (f64 de)) 1 de 1.0 1.0 1.0 1.0 1.0 0.0 tmp))
+                 (a0 (f64-vec-ref t1 0)) (a1 (f64-vec-ref t1 1))
+                 (b0 (f64-vec-ref t1 2)) (b1 (f64-vec-ref t1 3)) (b2 (f64-vec-ref t1 4))
+                 (ll1 (f64+ (f64- ll (f64* (f64 de) (m/log den0))) (f64-vec-ref t1 5))))
+            (pass1-efron de-vec scales cd0 (fx+ e 1) nb den0 ll1 t1
+              (f64-vec-set inv0 e iv)
+              (f64-vec-set a0v e a0) (f64-vec-set a1v e a1)
+              (f64-vec-set b0v e b0) (f64-vec-set b1v e b1)
+              (f64-vec-set b2v e b2)))))))
+
+  ;; Computes per-block Breslow (or untied Efron) inverse denominators, float weights, and partial log-likelihood.
+  (def- pass1-breslow ((de-vec i32-vec) (scales f64-vec) (cd0 f64-vec) (e i64) (nb i64)
+                       (r0 f64) (ll f64) (inv0 !f64-vec) (wblk !f64-vec)) -> (pair f64 (pair f64-vec f64-vec))
+    (if (fx>= e nb) (cons ll (cons inv0 wblk))
+      (let* ((df (f64 (i32-vec-ref de-vec e)))
+             (e2 (fxshl e 1))
+             (c0 (f64-vec-ref cd0 e2))
+             (d0 (f64-vec-ref cd0 (fx+ e2 1)))
+             (den0 (f64+ (f64-fma r0 (f64-vec-ref scales e) c0) d0)))
+        (pass1-breslow de-vec scales cd0 (fx+ e 1) nb den0 (f64- ll (f64* df (m/log den0)))
+          (f64-vec-set inv0 e (f64/ 1.0 den0)) (f64-vec-set wblk e df)))))
+
+  ;; Forward-in-time prefix sum of Efron Gram multipliers into interleaved censor/death bins muls[0..2*nb).
+  (def- fill-muls-ef ((scales f64-vec) (inv0 f64-vec) (a0n f64-vec) (a1n f64-vec)
+                      (e i64) (nb i64) (c-prev f64) (muls !f64-vec)) -> f64-vec
+    (if (fx< e 0) muls
+      (let* ((cb (if (fx= e (fx- nb 1)) 0.0 (f64* c-prev (f64-vec-ref scales (fx+ e 1)))))
+             (iv (f64-vec-ref inv0 e))
+             (ca (f64-fma (f64-vec-ref a0n e) iv cb))
+             (md (f64-fma (f64-vec-ref a1n e) iv cb))
+             (e2 (fxshl e 1)))
+        (fill-muls-ef scales inv0 a0n a1n (fx- e 1) nb ca (f64-vec-set (f64-vec-set muls e2 ca) (fx+ e2 1) md)))))
+
+  ;; Forward-in-time prefix sum of Breslow/untied Gram multipliers into muls[0..nb).
+  (def- fill-muls-br ((scales f64-vec) (inv0 f64-vec) (wblk f64-vec)
+                      (e i64) (nb i64) (c-prev f64) (muls !f64-vec)) -> f64-vec
+    (if (fx< e 0) muls
+      (let* ((cb (if (fx= e (fx- nb 1)) 0.0 (f64* c-prev (f64-vec-ref scales (fx+ e 1)))))
+             (ca (f64-fma (f64-vec-ref wblk e) (f64-vec-ref inv0 e) cb)))
+        (fill-muls-br scales inv0 wblk (fx- e 1) nb ca (f64-vec-set muls e ca)))))
+
+  ;; Scales subject weights by their Efron block-prefix Gram multipliers in one branchless pass.
+  (def- fill-bigw-ef ((w f64-vec) (bin i32-vec) (muls f64-vec) (k i64) (n-act i64) (out !f64-vec)) -> f64-vec
+    (if (fx>= k n-act) out
+      (fill-bigw-ef w bin muls (fx+ k 1) n-act
+        (f64-vec-set out k (f64* (f64-vec-ref w k) (f64-vec-ref muls (i32-vec-ref bin k)))))))
+
+  ;; Scales subject weights by their Breslow/untied block-prefix Gram multipliers in one branchless pass.
+  (def- fill-bigw-br ((w f64-vec) (bin i32-vec) (muls f64-vec) (k i64) (n-act i64) (out !f64-vec)) -> f64-vec
+    (if (fx>= k n-act) out
+      (fill-bigw-br w bin muls (fx+ k 1) n-act
+        (f64-vec-set out k (f64* (f64-vec-ref w k) (f64-vec-ref muls (fxshr (i32-vec-ref bin k) 1)))))))
+
+  ;; Scatters two weighted covariate columns into block sums inside with-arena so temporary w * col vectors rewind in O(1).
+  (def- scatter-pair ((w f64-vec) (c0 f64-vec) (c1 f64-vec) (bin i32-vec) (n-act i64) (nb2 i64)) -> (pair f64-vec f64-vec)
+    (with-arena (f64-vec-scatter-add2 bin (f64-vec-mul w c0) (f64-vec-mul w c1) 0 n-act nb2)))
+
+  ;; Scatters one remaining weighted covariate column into block sums inside with-arena.
+  (def- scatter-one ((w f64-vec) (c0 f64-vec) (bin i32-vec) (n-act i64) (nb2 i64)) -> f64-vec
+    (with-arena (f64-vec-scatter-add bin (f64-vec-mul w c0) 0 n-act nb2)))
+
+  ;; Upward FMA prefix scan converting one column's block sums cd[0..2*nb) into normalized r1[0..nb) and d1[0..nb).
+  (def- scan-r1-d1 ((cd f64-vec) (scales f64-vec) (inv0 f64-vec) (e i64) (nb i64)
+                    (r1-acc f64) (r1v !f64-vec) (d1v !f64-vec)) -> (pair f64-vec f64-vec)
+    (if (fx>= e nb) (cons r1v d1v)
+      (let* ((e2 (fxshl e 1))
+             (c1 (f64-vec-ref cd e2))
+             (d1 (f64-vec-ref cd (fx+ e2 1)))
+             (sc (f64-vec-ref scales e))
+             (r1-cur (f64-fma r1-acc sc c1))
+             (next-acc (f64-fma r1-acc sc (f64+ c1 d1)))
+             (iv (f64-vec-ref inv0 e)))
+        (scan-r1-d1 cd scales inv0 (fx+ e 1) nb next-acc
+          (f64-vec-set r1v e (f64* r1-cur iv))
+          (f64-vec-set d1v e (f64* d1 iv))))))
+
+  ;; Upward FMA prefix scan converting one column's block sums into combined risk-set means m1[0..nb) for Breslow/untied.
+  (def- scan-m1 ((cd f64-vec) (scales f64-vec) (inv0 f64-vec) (e i64) (nb i64)
+                 (r1-acc f64) (m1v !f64-vec)) -> f64-vec
+    (if (fx>= e nb) m1v
+      (let* ((e2 (fxshl e 1))
+             (next-acc (f64-fma r1-acc (f64-vec-ref scales e) (f64+ (f64-vec-ref cd e2) (f64-vec-ref cd (fx+ e2 1))))))
+        (scan-m1 cd scales inv0 (fx+ e 1) nb next-acc (f64-vec-set m1v e (f64* next-acc (f64-vec-ref inv0 e)))))))
+
+  ;; Scatters and prefix-scans pairs of covariates directly into r1s and d1s so intermediate block sums die immediately.
+  (def- build-r1-d1 ((w f64-vec) (cols (vec f64-vec)) (bin i32-vec) (scales f64-vec) (inv0 f64-vec)
+                     (n-act i64) (nb i64) (i i64) (p i64)
+                     (r1s (!vec f64-vec)) (d1s (!vec f64-vec))) -> (pair (vec f64-vec) (vec f64-vec))
+    (cond
+      ((fx>= i p) (cons r1s d1s))
+      ((fx<= (fx+ i 2) p)
+       (let* ((pr (scatter-pair w (at cols i) (at cols (fx+ i 1)) bin n-act (fxshl nb 1)))
+              (rd0 (scan-r1-d1 (car pr) scales inv0 0 nb 0.0 (f64-vec-make nb 0.0) (f64-vec-make nb 0.0)))
+              (rd1 (scan-r1-d1 (cdr pr) scales inv0 0 nb 0.0 (f64-vec-make nb 0.0) (f64-vec-make nb 0.0)))
+              ((r1a (!vec f64-vec)) (put r1s i (car rd0)))
+              ((d1a (!vec f64-vec)) (put d1s i (cdr rd0))))
+         (build-r1-d1 w cols bin scales inv0 n-act nb (fx+ i 2) p
+           (put r1a (fx+ i 1) (car rd1)) (put d1a (fx+ i 1) (cdr rd1)))))
+      (t (let* ((cd (scatter-one w (at cols i) bin n-act (fxshl nb 1)))
+                (rd (scan-r1-d1 cd scales inv0 0 nb 0.0 (f64-vec-make nb 0.0) (f64-vec-make nb 0.0))))
+           (build-r1-d1 w cols bin scales inv0 n-act nb (fx+ i 1) p (put r1s i (car rd)) (put d1s i (cdr rd)))))))
+
+  ;; Scatters and prefix-scans pairs of covariates directly into combined risk-set means m1s (Breslow and untied Efron).
+  (def- build-m1 ((w f64-vec) (cols (vec f64-vec)) (bin i32-vec) (scales f64-vec) (inv0 f64-vec)
+                  (n-act i64) (nb i64) (i i64) (p i64) (m1s (!vec f64-vec))) -> (vec f64-vec)
+    (cond
+      ((fx>= i p) m1s)
+      ((fx<= (fx+ i 2) p)
+       (let* ((pr (scatter-pair w (at cols i) (at cols (fx+ i 1)) bin n-act (fxshl nb 1)))
+              (m0 (scan-m1 (car pr) scales inv0 0 nb 0.0 (f64-vec-make nb 0.0)))
+              (m1 (scan-m1 (cdr pr) scales inv0 0 nb 0.0 (f64-vec-make nb 0.0)))
+              ((ms1 (!vec f64-vec)) (put m1s i m0)))
+         (build-m1 w cols bin scales inv0 n-act nb (fx+ i 2) p (put ms1 (fx+ i 1) m1))))
+      (t (let ((cd (scatter-one w (at cols i) bin n-act (fxshl nb 1))))
+           (build-m1 w cols bin scales inv0 n-act nb (fx+ i 1) p
+             (put m1s i (scan-m1 cd scales inv0 0 nb 0.0 (f64-vec-make nb 0.0))))))))
+
+  ;; Fills lower-triangular row i of the Efron negative Hessian via AVX2 Gram and rank-2 mean dot products.
+  (def- hess-row-ef ((cols (vec f64-vec)) (r1s (vec f64-vec)) (d1s (vec f64-vec))
+                     (xwi f64-vec) (ui f64-vec) (vi f64-vec) (j i64) (i i64) (row !f64-vec)) -> !f64-vec
+    (if (fx> j i) row
+      (let* ((hp (f64-vec-dot xwi (at cols j)))
+             (hm (f64+ (f64-vec-dot ui (at r1s j)) (f64-vec-dot vi (at d1s j)))))
+        (hess-row-ef cols r1s d1s xwi ui vi (fx+ j 1) i (f64-vec-set row j (f64- hp hm))))))
+
+  ;; Computes Efron row i and score lane i inside with-arena so temporary xwi, ui, and vi vectors rewind in O(1).
+  (def- compute-row-ef ((dat CoxColData) (bc BlockCoeffs) (bigw f64-vec)
+                        (r1s (vec f64-vec)) (d1s (vec f64-vec)) (i i64)) -> f64-vec
+    (with-arena
+      (let* ((cols (coxcoldata-cols dat))
+             (r1i (at r1s i)) (d1i (at d1s i))
+             (b0n (blockcoeffs-b0n bc)) (b1n (blockcoeffs-b1n bc)) (b2n (blockcoeffs-b2n bc))
+             (ui (f64-vec-add (f64-vec-mul b0n r1i) (f64-vec-mul b1n d1i)))
+             (vi (f64-vec-add (f64-vec-mul b1n r1i) (f64-vec-mul b2n d1i)))
+             (gsub (f64+ (f64-vec-dot (blockcoeffs-a0n bc) r1i) (f64-vec-dot (blockcoeffs-a1n bc) d1i)))
+             (xwi (f64-vec-mul bigw (at cols i)))
+             ((row !f64-vec) (hess-row-ef cols r1s d1s xwi ui vi 0 i (f64-vec-make (fx+ i 2) 0.0))))
+        (f64-vec-set row (fx+ i 1) (f64- (f64-vec-ref (coxcoldata-obs dat) i) gsub)))))
+
+  ;; Fills lower-triangular row i of the Breslow/untied negative Hessian via AVX2 Gram and rank-1 mean dot products.
+  (def- hess-row-br ((cols (vec f64-vec)) (m1s (vec f64-vec))
+                     (xwi f64-vec) (ui f64-vec) (j i64) (i i64) (row !f64-vec)) -> !f64-vec
+    (if (fx> j i) row
+      (hess-row-br cols m1s xwi ui (fx+ j 1) i
+        (f64-vec-set row j (f64- (f64-vec-dot xwi (at cols j)) (f64-vec-dot ui (at m1s j)))))))
+
+  ;; Computes Breslow/untied row i and score lane i inside with-arena so temporary xwi and ui vectors rewind in O(1).
+  (def- compute-row-br ((dat CoxColData) (wblk f64-vec) (bigw f64-vec) (m1s (vec f64-vec)) (i i64)) -> f64-vec
+    (with-arena
+      (let* ((cols (coxcoldata-cols dat))
+             (mi (at m1s i))
+             (ui (f64-vec-mul wblk mi))
+             (gsub (f64-vec-dot wblk mi))
+             (xwi (f64-vec-mul bigw (at cols i)))
+             ((row !f64-vec) (hess-row-br cols m1s xwi ui 0 i (f64-vec-make (fx+ i 2) 0.0))))
+        (f64-vec-set row (fx+ i 1) (f64- (f64-vec-ref (coxcoldata-obs dat) i) gsub)))))
+
+  ;; Copies row[0..i] into out[base..base + i].
+  (def- copy-hess-row ((row f64-vec) (base i64) (j i64) (i i64) (out !f64-vec)) -> !f64-vec
+    (if (fx> j i) out (copy-hess-row row base (fx+ j 1) i (f64-vec-set out (fx+ base j) (f64-vec-ref row j)))))
+
+  ;; Populates all p Efron score lanes and lower-triangular Hessian rows into out.
+  (def- fill-hess-ef ((dat CoxColData) (bc BlockCoeffs) (bigw f64-vec)
+                      (r1s (vec f64-vec)) (d1s (vec f64-vec)) (i i64) (p i64) (out !f64-vec)) -> !f64-vec
+    (if (fx>= i p) out
+      (let* ((row (compute-row-ef dat bc bigw r1s d1s i))
+             ((o1 !f64-vec) (f64-vec-set out (fx+ i 1) (f64-vec-ref row (fx+ i 1))))
+             ((o2 !f64-vec) (copy-hess-row row (fx+ (fx+ p 1) (fx* i p)) 0 i o1)))
+        (fill-hess-ef dat bc bigw r1s d1s (fx+ i 1) p o2))))
+
+  ;; Populates all p Breslow/untied score lanes and lower-triangular Hessian rows into out.
+  (def- fill-hess-br ((dat CoxColData) (wblk f64-vec) (bigw f64-vec)
+                      (m1s (vec f64-vec)) (i i64) (p i64) (out !f64-vec)) -> !f64-vec
+    (if (fx>= i p) out
+      (let* ((row (compute-row-br dat wblk bigw m1s i))
+             ((o1 !f64-vec) (f64-vec-set out (fx+ i 1) (f64-vec-ref row (fx+ i 1))))
+             ((o2 !f64-vec) (copy-hess-row row (fx+ (fx+ p 1) (fx* i p)) 0 i o1)))
+        (fill-hess-br dat wblk bigw m1s (fx+ i 1) p o2))))
+
+  ;; Evaluates tied Efron objective, score, and negative Hessian using algebraic block factorization and AVX2 Gram dots.
+  (def- eval-cox-ef-body ((dat CoxColData) (beta f64-vec) (ridge f64) (scales f64-vec)
+                          (w f64-vec) (ll-obs f64) (cd0 f64-vec)) -> f64-vec
+    (let* ((p (coxcoldata-p dat)) (sz (coxcoldata-n dat)) (n-act (coxcoldata-n-act dat))
+           (nb (coxcoldata-nb dat)) (nb2 (fxshl nb 1)) (lanes (fx+ 1 (fx+ p (fx* p p))))
+           (bin (coxcoldata-bin dat))
+           (bc (pass1-efron (coxcoldata-de-vec dat) scales cd0 0 nb 0.0 ll-obs (f64-vec-make 7 0.0)
+                 (f64-vec-make nb 0.0) (f64-vec-make nb 0.0) (f64-vec-make nb 0.0)
+                 (f64-vec-make nb 0.0) (f64-vec-make nb 0.0) (f64-vec-make nb 0.0)))
+           (muls (fill-muls-ef scales (blockcoeffs-inv0 bc) (blockcoeffs-a0n bc) (blockcoeffs-a1n bc)
+                   (fx- nb 1) nb 0.0 (f64-vec-make nb2 0.0)))
+           (bigw (fill-bigw-ef w bin muls 0 n-act (f64-vec-make sz 0.0)))
+           (rds (build-r1-d1 w (coxcoldata-cols dat) bin scales (blockcoeffs-inv0 bc) n-act nb 0 p
+                  (vec-make p (f64-vec-make 0 0.0)) (vec-make p (f64-vec-make 0 0.0))))
+           ((o0 !f64-vec) (f64-vec-set (f64-vec-make lanes 0.0) 0 (blockcoeffs-ll bc)))
+           ((o1 !f64-vec) (fill-hess-ef dat bc bigw (car rds) (cdr rds) 0 p o0)))
+      (c/symmetric-info (penalize o1 beta ridge 0 p) p)))
+
+  ;; Evaluates Breslow (or untied Efron) objective, score, and negative Hessian using single-mean AVX2 Gram dots.
+  (def- eval-cox-br-body ((dat CoxColData) (beta f64-vec) (ridge f64) (scales f64-vec)
+                          (w f64-vec) (ll-obs f64) (cd0 f64-vec)) -> f64-vec
+    (let* ((p (coxcoldata-p dat)) (sz (coxcoldata-n dat)) (n-act (coxcoldata-n-act dat))
+           (nb (coxcoldata-nb dat)) (lanes (fx+ 1 (fx+ p (fx* p p))))
+           (bin (coxcoldata-bin dat))
+           (p1 (pass1-breslow (coxcoldata-de-vec dat) scales cd0 0 nb 0.0 ll-obs
+                 (f64-vec-make nb 0.0) (f64-vec-make nb 0.0)))
+           (ll (car p1)) (inv0 (car (cdr p1))) (wblk (cdr (cdr p1)))
+           (muls (fill-muls-br scales inv0 wblk (fx- nb 1) nb 0.0 (f64-vec-make nb 0.0)))
+           (bigw (fill-bigw-br w bin muls 0 n-act (f64-vec-make sz 0.0)))
+           (m1s (build-m1 w (coxcoldata-cols dat) bin scales inv0 n-act nb 0 p (vec-make p (f64-vec-make 0 0.0))))
+           ((o0 !f64-vec) (f64-vec-set (f64-vec-make lanes 0.0) 0 ll))
+           ((o1 !f64-vec) (fill-hess-br dat wblk bigw m1s 0 p o0)))
+      (c/symmetric-info (penalize o1 beta ridge 0 p) p)))
+
+  ;; Columnar AVX2 evaluator for Cox partial likelihood, score, and negative Hessian (both Breslow and Efron).
+  (def- eval-cox-cols ((dat CoxColData) (beta f64-vec) (ties sym) (ridge f64)) -> f64-vec
+    (let* ((p (coxcoldata-p dat)) (sz (coxcoldata-n dat)) (n-act (coxcoldata-n-act dat))
+           (nb (coxcoldata-nb dat)) (lanes (fx+ 1 (fx+ p (fx* p p))))
+           (eta (linpred-cols (coxcoldata-cols dat) beta 0 p (f64-vec-make sz 0.0))))
+      (if (not (n/finite-vector? eta))
+        (f64-vec-make lanes (f64/ 0.0 0.0))
+        (let* ((bin (coxcoldata-bin dat))
+               (shifts (fill-col-shifts eta bin 0 n-act (f64-vec-ref eta 0) (f64-vec-make nb 0.0)))
+               (scales (fill-col-scales shifts 0 nb 0.0 (f64-vec-make nb 0.0)))
+               (wll (fill-col-w eta bin shifts 0 n-act 0.0 (f64-vec-make sz 0.0)))
+               (ll-obs (car wll)) (w (cdr wll))
+               (cd0 (f64-vec-scatter-add bin w 0 n-act (fxshl nb 1))))
+          (if (or (eq ties 'breslow) (fx= (coxcoldata-max-de dat) 1))
+            (eval-cox-br-body dat beta ridge scales w ll-obs cd0)
+            (eval-cox-ef-body dat beta ridge scales w ll-obs cd0))))))
+
+  ;; Selects the columnar AVX2 evaluator when cohort size >= 64 and scatter bins fit cap and runtime limits.
+  (def- cox-evaluator ((ts f64-vec) (e i64-vec) (x f64-vec) (o i64-vec) (p i64)
+                       (ties sym) (ridge f64) (cap i64)) -> (fn (f64-vec) f64-vec)
+    (let ((sz (f64-vec-len ts)))
+      (if (and (fx>= sz 64) (fx>= p 1)
+               (or (and (fx<= (fxshl sz 1) cap) (fx<= (fxshl sz 1) 1048576))
+                   (let ((nb (count-ev-blocks ts e o 0 sz 0)))
+                     (and (fx<= (fxshl nb 1) cap) (fx<= (fxshl nb 1) 1048576)))))
+        (let ((cdat (make-col-data ts e x o p)))
+          (lambda ((b f64-vec)) -> f64-vec (eval-cox-cols cdat b ties ridge)))
+        (let ((dat (sweep-data ts e x o p)))
+          (lambda ((b f64-vec)) -> f64-vec (eval-cox dat b ties ridge cap))))))
+
   ;; Evaluates raw supplied coefficients for derivative checking or independent optimizers.
   (def (surv-cox-evaluate a) ((ts f64-vec) (e i64-vec) (x f64-vec) (b f64-vec) (ties sym) (ridge f64) (limits a)) -> (r/Result f64-vec str)
     (let ((p (f64-vec-len b)))
       (if (and (cox-valid? ts e x p ties ridge limits) (n/finite-vector? b))
-        (let ((v (eval-cox (sweep-data ts e (c/anchor-design ts e x p) (c/time-order ts (c/limits-cap limits)) p)
-                           b ties ridge (c/limits-cap limits))))
+        (let* ((cap (c/limits-cap limits))
+               (o (c/time-order ts cap))
+               (xa (c/anchor-design-ordered ts e x o p))
+               (v (funcall (cox-evaluator ts e xa o p ties ridge cap) b)))
           (if (n/finite-vector? v) (r/Ok v) (r/Err "survival: non-finite Cox likelihood")))
         (r/Err "survival: invalid Cox evaluation inputs"))))
 
@@ -494,8 +918,10 @@
       (if (not (and (fixnump sweeps) (fx>= sweeps 1) (fx<= sweeps (c/limits-iterations limits))
                     (cox-valid? ts e x p ties ridge limits) (n/finite-vector? start)))
         (r/Err "survival: invalid fixed Cox fit inputs")
-        (let ((dat (sweep-data ts e (c/anchor-design ts e x p) (c/time-order ts (c/limits-cap limits)) p)))
-          (c/fixed-newton (lambda ((b f64-vec)) -> f64-vec (eval-cox dat b ties ridge (c/limits-cap limits))) start sweeps limits)))))
+        (let* ((cap (c/limits-cap limits))
+               (o (c/time-order ts cap))
+               (xa (c/anchor-design-ordered ts e x o p)))
+          (c/fixed-newton (cox-evaluator ts e xa o p ties ridge cap) start sweeps limits)))))
 
   ;; Copies one span from a finite derivative slab or design summary.
   (def- copy-data ((v f64-vec) (out !f64-vec) (off i64) (i i64) (size i64)) -> !f64-vec
@@ -572,12 +998,12 @@
         (match (c/standard-design x size p limits (f64> ridge 0.0))
           ((r/Err err) (r/Err err))
           ((r/Ok design)
-           (let* ((o (c/time-order ts (c/limits-cap limits))) (dat (sorted-data ts e (car design) o p))
+           (let* ((cap (c/limits-cap limits))
+                  (o (c/time-order ts cap)) (dat (sorted-data ts e (car design) o p))
                   (lanes (fx* 2 (baseline-count dat size 0))))
-             (if (fx> lanes (c/limits-cap limits)) (r/Err "survival: Cox baseline exceeds workspace budget")
-               (match (let ((sweep (sweep-data ts e (car design) o p)))
-                        (c/maximize (lambda ((beta f64-vec)) -> f64-vec (eval-cox sweep beta ties ridge (c/limits-cap limits)))
-                                    (c/initial-vector p 0.0) limits nil))
+             (if (fx> lanes cap) (r/Err "survival: Cox baseline exceeds workspace budget")
+               (match (c/maximize (cox-evaluator ts e (car design) o p ties ridge cap)
+                                  (c/initial-vector p 0.0) limits nil)
                  ((r/Err err) (r/Err err))
                  ((r/Ok best) (finish-fit dat (cdr design) ties (car (car best)) (cdr (car best)) lanes (cdr best) ridge))))))))))
 
@@ -644,33 +1070,37 @@
            (shared (fenwick-down tree base 0 0)))
       (fx+ tail (fxshl shared 1))))
 
-  ;; Inserts one half of a tie block so only same-time censor/death pairs are eligible.
-  (def- add-pairs ((e i64-vec) (o i64-vec) (ranks i64-vec) (tree !i64-vec) (i i64) (end i64) (status i64) (lanes i64)) -> !i64-vec
-    (if (fx= i end) tree
-      (let ((id (i64-vec-ref o i)))
-        (if (fx= (i64-vec-ref e id) status)
-          (add-pairs e o ranks (fenwick-add tree (i64-vec-ref ranks id) lanes) (fx+ i 1) end status lanes)
-          (add-pairs e o ranks tree (fx+ i 1) end status lanes)))))
+  ;; Gathers score ranks in ascending time order o so the concordance sweep reads ranks sequentially.
+  (def- gather-ranks ((ranks i64-vec) (o i64-vec) (i i64) (n i64) (out !i64-vec)) -> i64-vec
+    (if (fx>= i n) out (gather-ranks ranks o (fx+ i 1) n (i64-vec-set out i (i64-vec-ref ranks (i64-vec-ref o i))))))
 
-  ;; Counts twice the concordant pairs over events in [i, end) without mutating the Fenwick tree.
-  (def- query-pairs ((e i64-vec) (o i64-vec) (ranks i64-vec) (tree &i64-vec) (i i64) (end i64) (acc i64)) -> i64
-    (if (fx= i end) acc
-      (let ((id (i64-vec-ref o i)))
-        (if (fx= (i64-vec-ref e id) 0)
-          (query-pairs e o ranks tree (fx+ i 1) end acc)
-          (query-pairs e o ranks tree (fx+ i 1) end (fx+ acc (fenwick-sum2 tree (i64-vec-ref ranks id))))))))
+  ;; Inserts one half of a sorted tie block so only same-time censor/death pairs are eligible.
+  (def- add-pairs ((se i64-vec) (sr i64-vec) (tree !i64-vec) (i i64) (end i64) (status i64) (lanes i64)) -> !i64-vec
+    (cond
+      ((fx= i end) tree)
+      ((fx= (i64-vec-ref se i) status)
+       (add-pairs se sr (fenwick-add tree (i64-vec-ref sr i) lanes) (fx+ i 1) end status lanes))
+      (t (add-pairs se sr tree (fx+ i 1) end status lanes))))
 
-  ;; Pairs each failure with future observations and same-time censored rows, in O(n log n).
-  (def- concordance ((ts f64-vec) (e i64-vec) (o i64-vec) (ranks i64-vec) (tree !i64-vec)
+  ;; Counts twice the concordant pairs over sorted events in [i, end) without mutating the Fenwick tree.
+  (def- query-pairs ((se i64-vec) (sr i64-vec) (tree &i64-vec) (i i64) (end i64) (acc i64)) -> i64
+    (cond
+      ((fx= i end) acc)
+      ((fx= (i64-vec-ref se i) 0) (query-pairs se sr tree (fx+ i 1) end acc))
+      (t
+       (query-pairs se sr tree (fx+ i 1) end (fx+ acc (fenwick-sum2 tree (i64-vec-ref sr i)))))))
+
+  ;; Pairs each failure with future observations and same-time censored rows over time-sorted arrays, in O(n log n).
+  (def- concordance ((st f64-vec) (se i64-vec) (sr i64-vec) (tree !i64-vec)
                      (lanes i64) (end i64) (later i64) (all i64) (conc i64)) -> (r/Result f64 str)
     (if (fx= end 0)
       (if (fx= all 0) (r/Err "survival: no comparable pairs")
         (r/Ok (f64/ (f64 conc) (f64 (fx* 2 all)))))
-      (let* ((last (fx- end 1)) (beg (c/block-start ts o last (f64-vec-ref ts (i64-vec-ref o last))))
-             (de (failure-count e o beg end 0)) (eligible (fx+ later (fx- (fx- end beg) de)))
-             ((v !i64-vec) (add-pairs e o ranks tree beg end 0 lanes))
-             (hit (query-pairs e o ranks v beg end conc)))
-        (concordance ts e o ranks (add-pairs e o ranks v beg end 1 lanes) lanes beg
+      (let* ((last (fx- end 1)) (beg (sorted-start st last (f64-vec-ref st last)))
+             (de (sorted-failures se beg end 0)) (eligible (fx+ later (fx- (fx- end beg) de)))
+             ((v !i64-vec) (add-pairs se sr tree beg end 0 lanes))
+             (hit (query-pairs se sr v beg end conc)))
+        (concordance st se sr (add-pairs se sr v beg end 1 lanes) lanes beg
           (fx+ eligible de) (fx+ all (fx* eligible de)) hit))))
 
   ;; Measures Harrell concordance for risk scores (higher means earlier expected failure).
@@ -678,10 +1108,14 @@
     (let ((size (f64-vec-len ts)))
       (if (not (and (c/valid-data? ts e 1 t limits) (fx= size (f64-vec-len scores)) (n/finite-vector? scores)))
         (r/Err "survival: invalid concordance inputs")
-        (let* ((by-score (c/time-order scores (c/limits-cap limits))) (ranks (score-ranks scores by-score (i64-vec-make size 0) 0 size 0.0 0))
+        (let* ((cap (c/limits-cap limits))
+               (by-score (c/time-order scores cap)) (ranks (score-ranks scores by-score (i64-vec-make size 0) 0 size 0.0 0))
                (lanes (fx+ 1 (i64-vec-ref ranks (i64-vec-ref by-score (fx- size 1))))))
-          (if (fx> lanes (c/limits-cap limits)) (r/Err "survival: concordance tree exceeds workspace budget")
-            (concordance ts e (c/time-order ts (c/limits-cap limits)) ranks (i64-vec-make lanes 0) lanes size 0 0 0))))))
+          (if (fx> lanes cap) (r/Err "survival: concordance tree exceeds workspace budget")
+            (let* ((o (c/time-order ts cap))
+                   (ks (gather-keys ts e o 0 size (f64-vec-make size 0.0) (i64-vec-make size 0)))
+                   (sr (gather-ranks ranks o 0 size (i64-vec-make size 0))))
+              (concordance (car ks) (cdr ks) sr (i64-vec-make lanes 0) lanes size 0 0 0)))))))
 
   ;; Adds only the weighted first moments needed by the residual sweep.
   (def- first-moment ((x f64-vec) (off i64) (j i64) (p i64) (w f64) (v !f64-vec)) -> !f64-vec

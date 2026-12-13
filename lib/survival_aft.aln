@@ -260,10 +260,30 @@
     (if (fx>= i size) out
       (extract-col x (f64-vec-set out i (f64-vec-ref x off)) (fx+ i 1) (fx+ off p) p size)))
 
+  ;; Copies four adjacent covariate columns j..j+3 from row-major design x in one pass to share cache lines.
+  (def- extract-col4 ((x f64-vec) (i i64) (off i64) (p i64) (size i64)
+                      (c0 !f64-vec) (c1 !f64-vec) (c2 !f64-vec) (c3 !f64-vec))
+    -> (pair (pair f64-vec f64-vec) (pair f64-vec f64-vec))
+    (if (fx>= i size) (cons (cons c0 c1) (cons c2 c3))
+      (extract-col4 x (fx+ i 1) (fx+ off p) p size
+        (f64-vec-set c0 i (f64-vec-ref x off))
+        (f64-vec-set c1 i (f64-vec-ref x (fx+ off 1)))
+        (f64-vec-set c2 i (f64-vec-ref x (fx+ off 2)))
+        (f64-vec-set c3 i (f64-vec-ref x (fx+ off 3))))))
+
   ;; Transposes row-major N x p design x into p contiguous N-lane column vectors for AVX2 dot/axpy sweeps.
   (def- design-cols ((x f64-vec) (size i64) (p i64) (j i64) (out (!vec f64-vec))) -> (vec f64-vec)
-    (if (fx>= j p) out
-      (design-cols x size p (fx+ j 1) (put out j (extract-col x (f64-vec-make size 0.0) 0 j p size)))))
+    (cond
+      ((fx>= j p) out)
+      ((fx<= (fx+ j 4) p)
+       (let* ((g (extract-col4 x 0 j p size (f64-vec-make size 0.0) (f64-vec-make size 0.0)
+                               (f64-vec-make size 0.0) (f64-vec-make size 0.0)))
+              ((v1 (!vec f64-vec)) (put out j (car (car g))))
+              ((v2 (!vec f64-vec)) (put v1 (fx+ j 1) (cdr (car g))))
+              ((v3 (!vec f64-vec)) (put v2 (fx+ j 2) (car (cdr g))))
+              ((v4 (!vec f64-vec)) (put v3 (fx+ j 3) (cdr (cdr g)))))
+         (design-cols x size p (fx+ j 4) v4)))
+      (t (design-cols x size p (fx+ j 1) (put out j (extract-col x (f64-vec-make size 0.0) 0 j p size))))))
 
   ;; Computes linear predictor mu = b[0] + sum_j b[j+1] * cols[j] via in-place AVX2+FMA3 f64-vec-axpy.
   (def- linpred-cols ((cols (vec f64-vec)) (b f64-vec) (j i64) (p i64) (mu !f64-vec)) -> f64-vec
@@ -271,43 +291,53 @@
       (linpred-cols cols b (fx+ j 1) p (f64-vec-axpy (f64-vec-ref b (fx+ j 1)) (at cols j) mu))))
 
   ;; Holds the packed scalar accumulators and output weight vectors for a columnar Weibull sweep.
-  (struct ColWeights (ok bool) (ll f64) (g0 f64) (gl f64) (h00 f64) (h0l f64) (hll f64)
-                     (um f64-vec) (mm f64-vec) (ml f64-vec))
+  (struct ColWeights (ok bool) (ll f64) (gl f64) (hll f64) (um f64-vec) (mm f64-vec) (ml f64-vec))
 
   ;; Evaluates Weibull residual weights for all N observations in one tight pass, writing um, mm, ml vectors
-  ;; and keeping all 6 scalar accumulators unboxed; returns ok=nil if any standardized residual is non-finite.
+  ;; with 5 unboxed FP accumulators; returns ok=nil if any standardized residual is non-finite.
   (def- weibull-weights ((y f64-vec) (e i64-vec) (mu f64-vec) (um !f64-vec) (mm !f64-vec) (ml !f64-vec)
-                         (i i64) (size i64) (logs f64) (inv f64) (ni f64) (inv2 f64)
-                         (ll f64) (g0 f64) (gl f64) (h00 f64) (h0l f64) (hll f64)) -> ColWeights
+                         (i i64) (size i64) (logs f64) (inv f64) (ll f64) (gl f64) (hll f64)) -> ColWeights
     (if (fx>= i size)
-      (make-colweights t ll g0 gl h00 h0l hll um mm ml)
+      (make-colweights t ll gl hll um mm ml)
       (let* ((yi (f64-vec-ref y i)) (z (f64* (f64- yi (f64-vec-ref mu i)) inv)))
         (if (not (f64= (f64- z z) 0.0))
-          (make-colweights nil 0.0 0.0 0.0 0.0 0.0 0.0 um mm ml)
+          (make-colweights nil 0.0 0.0 0.0 um mm ml)
           (let* ((de (event-f64 (i64-vec-ref e i))) (w (m/exp z)) (u (f64- de w))
-                 (nz (f64- 0.0 z)) (a (f64- u (f64* w z)))
-                 (umi (f64* ni u)) (mmi (f64* inv2 w)) (mli (f64* ni a)))
-            (weibull-weights y e mu (f64-vec-set um i umi) (f64-vec-set mm i mmi) (f64-vec-set ml i mli)
-              (fx+ i 1) size logs inv ni inv2
+                 (nz (f64- 0.0 z)) (a (f64- u (f64* w z))) (ni (f64- 0.0 inv)))
+            (weibull-weights y e mu
+              (f64-vec-set um i (f64* ni u)) (f64-vec-set mm i (f64* (f64* inv inv) w)) (f64-vec-set ml i (f64* ni a))
+              (fx+ i 1) size logs inv
               (f64+ ll (f64- (f64- (f64* de z) w) (f64* de (f64+ logs yi))))
-              (f64+ g0 umi) (f64+ gl (f64- (f64* nz u) de))
-              (f64+ h00 mmi) (f64+ h0l mli) (f64+ hll (f64* nz a))))))))
+              (f64+ gl (f64- (f64* nz u) de)) (f64+ hll (f64* nz a))))))))
 
-  ;; Fills one lower-triangular row r of H[1..p, 1..p] by AVX2+FMA3 f64-vec-dot against pre-weighted column xw.
-  (def- gram-row-cols ((cols (vec f64-vec)) (xw f64-vec) (out !f64-vec) (base i64) (c i64) (r i64)) -> !f64-vec
+  ;; Fills one lower-triangular row r of H[1..p, 1..p] into a small row vector by AVX2+FMA3 f64-vec-dot against xw.
+  (def- gram-row-into ((cols (vec f64-vec)) (xw f64-vec) (row !f64-vec) (c i64) (r i64)) -> !f64-vec
+    (if (fx> c r) row
+      (gram-row-into cols xw (f64-vec-set row c (f64-vec-dot xw (at cols c))) (fx+ c 1) r)))
+
+  ;; Computes row r of H[1..p, 0..r+1] inside with-arena so the temporary N-lane xw = mm * xr rewinds in O(1).
+  (def- gram-row-arena ((cols (vec f64-vec)) (mm f64-vec) (xr f64-vec) (r i64)) -> f64-vec
+    (with-arena
+      (let* ((xw (f64-vec-mul mm xr))
+             ((row !f64-vec) (gram-row-into cols xw (f64-vec-make (fx+ r 2) 0.0) 0 r)))
+        (f64-vec-set row (fx+ r 1) (f64-vec-sum xw)))))
+
+  ;; Copies the lower-triangular Gram row elements row[0..r] into out[base..base + r].
+  (def- copy-gram-row ((row f64-vec) (out !f64-vec) (base i64) (c i64) (r i64)) -> !f64-vec
     (if (fx> c r) out
-      (gram-row-cols cols xw (f64-vec-set out (fx+ base c) (f64-vec-dot xw (at cols c))) base (fx+ c 1) r)))
+      (copy-gram-row row (f64-vec-set out (fx+ base c) (f64-vec-ref row c)) base (fx+ c 1) r)))
 
   ;; Populates covariate score lanes, intercept/scale cross lanes, and lower-triangular Gram matrix via AVX2 kernels.
   (def- gram-cols ((cols (vec f64-vec)) (um f64-vec) (mm f64-vec) (ml f64-vec)
                    (out !f64-vec) (r i64) (p i64) (q i64)) -> !f64-vec
     (if (fx>= r p) out
       (let* ((xr (at cols r)) (ri (fx+ r 1)) (row-off (fx+ (fx+ q 1) (fx* ri q)))
-             (scale-off (fx+ (fx+ q 1) (fx* (fx- q 1) q))) (xw (f64-vec-mul mm xr))
+             (scale-off (fx+ (fx+ q 1) (fx* (fx- q 1) q)))
+             (row (gram-row-arena cols mm xr r))
              ((o1 !f64-vec) (f64-vec-set out (fx+ ri 1) (f64-vec-dot um xr)))
              ((o2 !f64-vec) (f64-vec-set o1 (fx+ scale-off ri) (f64-vec-dot ml xr)))
-             ((o3 !f64-vec) (f64-vec-set o2 row-off (f64-vec-sum xw)))
-             ((o4 !f64-vec) (gram-row-cols cols xw o3 (fx+ row-off 1) 0 r)))
+             ((o3 !f64-vec) (f64-vec-set o2 row-off (f64-vec-ref row (fx+ r 1))))
+             ((o4 !f64-vec) (copy-gram-row row o3 (fx+ row-off 1) 0 r)))
         (gram-cols cols um mm ml o4 (fx+ r 1) p q))))
 
   ;; Columnar AVX2 evaluator for Weibull fits with p > 0 and N >= 64, reusing transposed columns across Newton sweeps.
@@ -317,15 +347,16 @@
       (if (not (and (n/finite? inv) (f64> inv 0.0))) (f64-vec-make lanes (f64/ 0.0 0.0))
         (let* ((mu (linpred-cols cols b 0 p (f64-vec-make size (f64-vec-ref b 0))))
                (cw (weibull-weights y e mu (f64-vec-make size 0.0) (f64-vec-make size 0.0) (f64-vec-make size 0.0)
-                     0 size ls inv (f64- 0.0 inv) (f64* inv inv) 0.0 0.0 0.0 0.0 0.0 0.0)))
+                     0 size ls inv 0.0 0.0 0.0)))
           (if (not (colweights-ok cw))
             (f64-vec-make lanes (f64/ 0.0 0.0))
             (let* ((q1 (fx+ q 1)) (sbase (fx+ q1 (fx* (fx- q 1) q)))
+                   (um (colweights-um cw)) (mm (colweights-mm cw)) (ml (colweights-ml cw))
                    ((o0 !f64-vec) (f64-vec-set (f64-vec-make lanes 0.0) 0 (colweights-ll cw)))
-                   ((o1 !f64-vec) (f64-vec-set (f64-vec-set o0 1 (colweights-g0 cw)) q (colweights-gl cw)))
-                   ((o2 !f64-vec) (f64-vec-set (f64-vec-set o1 q1 (colweights-h00 cw)) sbase (colweights-h0l cw)))
+                   ((o1 !f64-vec) (f64-vec-set (f64-vec-set o0 1 (f64-vec-sum um)) q (colweights-gl cw)))
+                   ((o2 !f64-vec) (f64-vec-set (f64-vec-set o1 q1 (f64-vec-sum mm)) sbase (f64-vec-sum ml)))
                    ((o3 !f64-vec) (f64-vec-set o2 (fx+ sbase (fx- q 1)) (colweights-hll cw)))
-                   ((o4 !f64-vec) (gram-cols cols (colweights-um cw) (colweights-mm cw) (colweights-ml cw) o3 0 p q)))
+                   ((o4 !f64-vec) (gram-cols cols um mm ml o3 0 p q)))
               (c/symmetric-info o4 q)))))))
 
   ;; Runs a reproducible number of full Newton updates on a well-scaled, packed design.

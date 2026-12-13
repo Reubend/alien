@@ -398,6 +398,359 @@
                        (not (f64> (loop-max-err (s/slamresult-poses res) (s/loopscenario-truth sc) 0 0.0) 1.0e-9))))))))
     (and ok-hub ok-man)))
 
+;; Checks that an f64 value is finite without calling into slam_filter internals.
+(def- fin? ((x f64)) -> bool (f64= (f64- x x) 0.0))
+
+;; Checks that every lane of an f64-vec is finite.
+(def- all-finite? ((v f64-vec) (i i64)) -> bool
+  (cond ((fx>= i (f64-vec-len v)) t) ((fin? (at v i)) (all-finite? v (fx+ i 1))) (t nil)))
+
+;; Compares two f64 vectors elementwise against an absolute/relative tolerance.
+(def- vec-close? ((a f64-vec) (b f64-vec) (i i64) (tol f64)) -> bool
+  (cond
+    ((not (fx= (f64-vec-len a) (f64-vec-len b))) nil)
+    ((fx>= i (f64-vec-len a)) t)
+    (t (let* ((x (at a i)) (y (at b i)) (scale (f64+ 1.0 (f64+ (if (f64< x 0.0) (f64- 0.0 x) x)
+                                                               (if (f64< y 0.0) (f64- 0.0 y) y)))))
+         (if (close? x y (f64* tol scale)) (vec-close? a b (fx+ i 1) tol) nil)))))
+
+;; Builds a non-diagonal symmetric 6x6 matrix with diagonal diag and sub/super-diagonal off.
+(def- make-tridiag-6 ((diag f64) (off f64) (i i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= i 6) out
+    (let* (((o1 !f64-vec) (f64-vec-set out (fx* i 7) diag))
+           ((o2 !f64-vec) (if (fx< i 5) (f64-vec-set (f64-vec-set o1 (fx+ (fx* i 6) (fx+ i 1)) off)
+                                          (fx+ (fx* (fx+ i 1) 6) i) off) o1)))
+      (make-tridiag-6 diag off (fx+ i 1) o2))))
+
+;; Nonlinear 6D motion model for UKF batch vs scalar parity checks.
+(def- ukf6-motion-one ((x f64-vec)) -> f64-vec
+  (let ((x0 (at x 0)) (x1 (at x 1)) (x2 (at x 2)) (x3 (at x 3)) (x4 (at x 4)) (x5 (at x 5)))
+    (f64-vec-from-list
+      (list (f64+ x0 (f64+ (f64* 0.1 x2) (f64* 0.005 x4))) (f64+ x1 (f64+ (f64* 0.1 x3) (f64* 0.005 x5)))
+            (f64+ x2 (f64* 0.1 x4)) (f64+ x3 (f64* 0.1 x5))
+            (f64+ x4 (f64* 0.01 (m/sin x2))) (f64+ x5 (f64* 0.01 (m/cos x3)))))))
+
+;; Batch wrapper for 6D nonlinear motion model.
+(def- ukf6-motion-batch-loop ((pts f64-vec) (rows i64) (r i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= r rows) out
+    (let* ((b (fx* r 6)) (x0 (at pts b)) (x1 (at pts (fx+ b 1))) (x2 (at pts (fx+ b 2)))
+           (x3 (at pts (fx+ b 3))) (x4 (at pts (fx+ b 4))) (x5 (at pts (fx+ b 5)))
+           ((o !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out
+                           b (f64+ x0 (f64+ (f64* 0.1 x2) (f64* 0.005 x4))))
+                           (fx+ b 1) (f64+ x1 (f64+ (f64* 0.1 x3) (f64* 0.005 x5))))
+                           (fx+ b 2) (f64+ x2 (f64* 0.1 x4))) (fx+ b 3) (f64+ x3 (f64* 0.1 x5)))
+                           (fx+ b 4) (f64+ x4 (f64* 0.01 (m/sin x2)))) (fx+ b 5) (f64+ x5 (f64* 0.01 (m/cos x3))))))
+      (ukf6-motion-batch-loop pts rows (fx+ r 1) o))))
+
+;; Batch 6D nonlinear motion callback matching ukf6-motion-one.
+(def- ukf6-motion-batch ((pts f64-vec) (rows i64) (_d i64)) -> f64-vec
+  (ukf6-motion-batch-loop pts rows 0 (f64-vec-make (fx* rows 6) 0.0)))
+
+;; Nonlinear 2D range observation model for UKF 6x2 parity checks.
+(def- ukf6-obs2-one ((x f64-vec)) -> f64-vec
+  (let ((dx1 (f64+ (at x 0) 1.0)) (dy1 (f64+ (at x 1) 2.0)) (dx2 (f64- (at x 0) 9.0)) (dy2 (f64- (at x 1) 2.0)))
+    (f64-vec-from-list (list (f64sqrt (f64+ (f64* dx1 dx1) (f64* dy1 dy1)))
+                             (f64sqrt (f64+ (f64* dx2 dx2) (f64* dy2 dy2)))))))
+
+;; Batch wrapper for 2D nonlinear range observation model.
+(def- ukf6-obs2-batch-loop ((pts f64-vec) (rows i64) (r i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= r rows) out
+    (let* ((b (fx* r 6)) (q (fx* r 2)) (dx1 (f64+ (at pts b) 1.0)) (dy1 (f64+ (at pts (fx+ b 1)) 2.0))
+           (dx2 (f64- (at pts b) 9.0)) (dy2 (f64- (at pts (fx+ b 1)) 2.0))
+           ((o !f64-vec) (f64-vec-set (f64-vec-set out q (f64sqrt (f64+ (f64* dx1 dx1) (f64* dy1 dy1))))
+                           (fx+ q 1) (f64sqrt (f64+ (f64* dx2 dx2) (f64* dy2 dy2))))))
+      (ukf6-obs2-batch-loop pts rows (fx+ r 1) o))))
+
+;; Batch 2D range observation callback matching ukf6-obs2-one.
+(def- ukf6-obs2-batch ((pts f64-vec) (rows i64) (_d i64)) -> f64-vec
+  (ukf6-obs2-batch-loop pts rows 0 (f64-vec-make (fx* rows 2) 0.0)))
+
+;; Higher-dim 3D observation model (m = 3 > 2) for general ukf-step-batch-gen parity.
+(def- ukf6-obs3-one ((x f64-vec)) -> f64-vec
+  (f64-vec-from-list (list (at x 0) (f64+ (at x 1) (f64* 0.5 (at x 2))) (f64- (at x 3) (f64* 0.25 (at x 5))))))
+
+;; Batch loop for 3D observation model.
+(def- ukf6-obs3-batch-loop ((pts f64-vec) (rows i64) (r i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= r rows) out
+    (let* ((b (fx* r 6)) (q (fx* r 3))
+           ((o !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-set out q (at pts b))
+                           (fx+ q 1) (f64+ (at pts (fx+ b 1)) (f64* 0.5 (at pts (fx+ b 2)))))
+                           (fx+ q 2) (f64- (at pts (fx+ b 3)) (f64* 0.25 (at pts (fx+ b 5)))))))
+      (ukf6-obs3-batch-loop pts rows (fx+ r 1) o))))
+
+;; Batch 3D observation callback matching ukf6-obs3-one.
+(def- ukf6-obs3-batch ((pts f64-vec) (rows i64) (_d i64)) -> f64-vec
+  (ukf6-obs3-batch-loop pts rows 0 (f64-vec-make (fx* rows 3) 0.0)))
+
+;; Identity batch callback for angular and extreme-scale UKF regression cases.
+(def- ukf-id-batch ((pts f64-vec) (_rows i64) (_d i64)) -> f64-vec pts)
+
+;; Projects first 2 lanes of each 6D sigma point for extreme-scale and ill-conditioned UKF 6x2 tests.
+(def- ukf6-proj2-loop ((pts f64-vec) (rows i64) (r i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= r rows) out
+    (let ((b (fx* r 6)) (q (fx* r 2)))
+      (ukf6-proj2-loop pts rows (fx+ r 1)
+        (f64-vec-set (f64-vec-set out q (at pts b)) (fx+ q 1) (at pts (fx+ b 1)))))))
+
+;; Batch 6D->2D projection callback.
+(def- ukf6-proj2-batch ((pts f64-vec) (rows i64) (_d i64)) -> f64-vec
+  (ukf6-proj2-loop pts rows 0 (f64-vec-make (fx* rows 2) 0.0)))
+
+;; Scalar 6D->2D projection callback matching ukf6-proj2-batch.
+(def- ukf6-proj2-one ((x f64-vec)) -> f64-vec (f64-vec-from-list (list (at x 0) (at x 1))))
+
+;; Checks exact UkfUpdate parity between ukf-step-batch and sequential ukf-predict + ukf-update.
+(def- ukf-update-close? ((a s/UkfUpdate) (b s/UkfUpdate) (tol f64)) -> bool
+  (let ((sa (s/ukfupdate-state a)) (sb (s/ukfupdate-state b))
+        (ia (s/ukfupdate-innovation a)) (ib (s/ukfupdate-innovation b)))
+    (and (vec-close? (s/ukfstate-mean sa) (s/ukfstate-mean sb) 0 tol)
+         (vec-close? (s/ukfstate-cov sa) (s/ukfstate-cov sb) 0 tol)
+         (vec-close? (s/innovation-residual ia) (s/innovation-residual ib) 0 tol)
+         (vec-close? (s/innovation-cov ia) (s/innovation-cov ib) 0 tol)
+         (close? (s/innovation-mahalanobis2 ia) (s/innovation-mahalanobis2 ib)
+                 (f64* tol (f64+ 1.0 (s/innovation-mahalanobis2 ib))))
+         (close? (s/innovation-log-likelihood ia) (s/innovation-log-likelihood ib)
+                 (f64* tol (f64+ 1.0 (let ((v (s/innovation-log-likelihood ib))) (if (f64< v 0.0) (f64- 0.0 v) v))))))))
+
+;; Tests optimized ukf-step-batch: 6x2 non-diag, angles, m=3>2, extreme scales, ill-conditioned cert fallback, errors.
+(def- ukf-batch-opt-regressions ((o s/SlamLimits)) -> bool
+  (let* ((mp (s/make-merweparams 0.7 2.0 0.0))
+         (x0 (f64-vec-from-list (list 0.1 -0.2 0.7 0.5 0.04 -0.03)))
+         (p0 (make-tridiag-6 0.12 0.025 0 (f64-vec-make 36 0.0)))
+         (q0 (make-tridiag-6 0.004 0.0005 0 (f64-vec-make 36 0.0)))
+         (r2 (f64-vec-from-list (list 0.01 0.002 0.002 0.015)))
+         (z2 (f64-vec-from-list (list 2.4 9.1)))
+         (st (s/make-ukfstate x0 p0))
+         (ok-6x2 (match (s/ukf-step-batch o st mp ukf6-motion-batch q0 ukf6-obs2-batch z2 r2 -1 -1)
+                   ((r/Err _) nil)
+                   ((r/Ok fast)
+                    (match (s/ukf-predict o st mp ukf6-motion-one q0 -1)
+                      ((r/Err _) nil)
+                      ((r/Ok pr)
+                       (match (s/ukf-update o pr mp ukf6-obs2-one z2 r2 -1 -1)
+                         ((r/Err _) nil)
+                         ((r/Ok ref) (ukf-update-close? fast ref 1.0e-11))))))))
+         (xang (f64-vec-from-list (list 0.1 -0.2 3.13 0.5 0.04 -0.03)))
+         (zang (f64-vec-from-list (list -3.12 0.4)))
+         (st-ang (s/make-ukfstate xang p0))
+         (ok-ang (match (s/ukf-step-batch o st-ang mp ukf-id-batch q0 ukf6-proj2-batch zang r2 2 0)
+                   ((r/Err _) nil)
+                   ((r/Ok fast)
+                    (match (s/ukf-predict o st-ang mp (lambda ((v f64-vec)) -> f64-vec v) q0 2)
+                      ((r/Err _) nil)
+                      ((r/Ok pr)
+                       (match (s/ukf-update o pr mp ukf6-proj2-one zang r2 2 0)
+                         ((r/Err _) nil)
+                         ((r/Ok ref) (ukf-update-close? fast ref 1.0e-11))))))))
+         (r3 (f64-vec-from-list (list 0.02 0.001 0.0 0.001 0.03 0.002 0.0 0.002 0.04)))
+         (z3 (f64-vec-from-list (list 0.2 0.15 0.48)))
+         (ok-m3 (match (s/ukf-step-batch o st mp ukf6-motion-batch q0 ukf6-obs3-batch z3 r3 -1 -1)
+                  ((r/Err _) nil)
+                  ((r/Ok fast)
+                   (match (s/ukf-predict o st mp ukf6-motion-one q0 -1)
+                     ((r/Err _) nil)
+                     ((r/Ok pr)
+                      (match (s/ukf-update o pr mp ukf6-obs3-one z3 r3 -1 -1)
+                        ((r/Err _) nil)
+                        ((r/Ok ref) (ukf-update-close? fast ref 1.0e-11))))))))
+         (p-ill (make-tridiag-6 1.0 0.49 0 (f64-vec-make 36 0.0)))
+         (q-ill (make-tridiag-6 1.0e-11 0.0 0 (f64-vec-make 36 0.0)))
+         (r-ill (f64-vec-from-list (list 1.0e-11 0.0 0.0 1.0e-11)))
+         (ok-ill (match (s/ukf-step-batch o (s/make-ukfstate x0 p-ill) mp ukf-id-batch q-ill
+                          ukf6-proj2-batch (f64-vec-from-list (list 0.1 -0.2)) r-ill -1 -1)
+                   ((r/Err _) nil)
+                   ((r/Ok res) (all-finite? (s/ukfstate-cov (s/ukfupdate-state res)) 0))))
+         (p-hi (make-tridiag-6 1.0e200 0.0 0 (f64-vec-make 36 0.0)))
+         (r-hi (f64-vec-from-list (list 1.0e200 0.0 0.0 1.0e200)))
+         (ok-hi (match (s/ukf-step-batch o (s/make-ukfstate (f64-vec-make 6 0.0) p-hi) mp ukf-id-batch p-hi
+                         ukf6-proj2-batch (f64-vec-make 2 0.0) r-hi -1 -1)
+                  ((r/Err _) nil)
+                  ((r/Ok res) (fin? (s/innovation-log-likelihood (s/ukfupdate-innovation res))))))
+         (r-ill-kap (f64-vec-from-list (list 3.299024145260615e-10 -3.299024143134023e-10
+                                             -3.299024143134023e-10 3.2990241410074386e-10)))
+         (h-kap (lambda ((_pts f64-vec) (_rows i64) (_d i64)) -> f64-vec
+                  (f64-vec-from-list
+                    (list 0.0 0.0 1.0e-5 -1.0e-5 -1.0e-5 1.0e-5 5.0e-6 -5.0e-6 -5.0e-6 5.0e-6
+                          0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0))))
+         (mp-c1 (s/make-merweparams 0.408248290463863 2.0 0.0))
+         (p-eye (make-tridiag-6 1.0 0.0 0 (f64-vec-make 36 0.0)))
+         (q-tiny (make-tridiag-6 1.0e-30 0.0 0 (f64-vec-make 36 0.0)))
+         (ok-kap (match (s/ukf-step-batch o (s/make-ukfstate (f64-vec-make 6 0.0) p-eye) mp-c1 ukf-id-batch q-tiny
+                          h-kap (f64-vec-make 2 0.0) r-ill-kap -1 -1)
+                   ((r/Err _) t)
+                   ((r/Ok res) (match (s/ukf-predict-batch o (s/ukfupdate-state res) mp-c1 ukf-id-batch q-tiny -1)
+                                 ((r/Ok _) t) ((r/Err _) nil)))))
+         (r-huge (f64-vec-from-list (list 1.0e308 0.0 0.0 1.0e308)))
+         (ok-huge (match (s/ukf-step-batch o st mp ukf-id-batch q0 ukf6-proj2-batch z2 r-huge -1 -1)
+                    ((r/Ok res) (all-finite? (s/ukfstate-cov (s/ukfupdate-state res)) 0))
+                    ((r/Err _) nil)))
+         (p-asym (f64-vec-set (make-tridiag-6 0.1 0.0 0 (f64-vec-make 36 0.0)) 1 0.02))
+         (p-sing (f64-vec-make 36 1.0))
+         (nan (f64/ 0.0 0.0))
+         (ok-rej (and (match (s/ukf-step-batch o (s/make-ukfstate x0 p-asym) mp ukf-id-batch q0 ukf6-proj2-batch z2 r2 -1 -1)
+                        ((r/Err _) t) ((r/Ok _) nil))
+                      (match (s/ukf-step-batch o (s/make-ukfstate x0 p-sing) mp ukf-id-batch q0 ukf6-proj2-batch z2 r2 -1 -1)
+                        ((r/Err _) t) ((r/Ok _) nil))
+                      (match (s/ukf-step-batch o st mp ukf-id-batch p-sing ukf6-proj2-batch z2 r2 -1 -1)
+                        ((r/Err _) t) ((r/Ok _) nil))
+                      (match (s/ukf-step-batch o st mp ukf-id-batch q0 ukf6-proj2-batch (f64-vec-from-list (list nan 0.0)) r2 -1 -1)
+                        ((r/Err _) t) ((r/Ok _) nil))
+                      (match (s/ukf-step-batch o st mp ukf-id-batch q0 ukf6-proj2-batch z2
+                               (f64-vec-from-list (list 1.0 2.0 2.0 1.0)) -1 -1)
+                        ((r/Err _) t) ((r/Ok _) nil))
+                      (match (s/ukf-step-batch o st mp ukf-id-batch q0 ukf6-proj2-batch z2 r2 -2 -1)
+                        ((r/Err _) t) ((r/Ok _) nil))
+                      (match (s/ukf-step-batch o st mp ukf-id-batch q0 ukf6-proj2-batch z2 r2 -1 -7)
+                        ((r/Err _) t) ((r/Ok _) nil)))))
+    (and ok-6x2 ok-ang ok-m3 ok-ill ok-hi ok-kap ok-huge ok-rej (ukf-m1-chol6-regression o))))
+
+;; Decodes a list of exact IEEE-754 u64 bit patterns into an f64-vec.
+(def- f64-from-bits-list ((xs (list int)) (out (list f64))) -> f64-vec
+  (if (null xs) (f64-vec-from-list (reverse out)) (f64-from-bits-list (cdr xs) (cons (bits->f64 (car xs)) out))))
+
+;; Nearly collinear 2D observation model from the M1 Cholesky bit-exactness reproducer.
+(def- m1-obs-loop ((pts f64-vec) (rows i64) (k i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= k rows) out
+    (let* ((b (fx* k 6)) (x0 (f64-vec-ref pts b)) (x1 (f64-vec-ref pts (fx+ b 1))))
+      (m1-obs-loop pts rows (fx+ k 1)
+        (f64-vec-set (f64-vec-set out (fx* k 2) x0) (fx+ (fx* k 2) 1) (f64+ x0 (f64* 1.0e-9 x1)))))))
+
+;; Batch wrapper for the M1 Cholesky bit-exactness reproducer observation model.
+(def- m1-obs-batch ((p f64-vec) (rows i64) (_d i64)) -> f64-vec
+  (m1-obs-loop p rows 0 (f64-vec-make (fx* rows 2) 0.0)))
+
+;; Verifies the 6x2 fast-path Cholesky matches factor-into-rows bit-for-bit and never emits an unreadable posterior.
+(def- ukf-m1-chol6-regression ((o s/SlamLimits)) -> bool
+  (let* ((mp (s/make-merweparams 0.7 2.0 0.0))
+         (x (f64-from-bits-list '(4605388540754551299 13846978768366719833 4619629769689411856 4623383523052250786
+                                  4624049920702703316 4624331129024468288) nil))
+         (p (f64-from-bits-list '(4330539522456400058 4415282323233780712 13633736364788696150 13637710141277428647
+                                  13638611244225898332 13638827568035874859 4415282323233780712 4500121342802083225
+                                  13718623681471734822 13722659204286304521 13723455290610746071 13723646399843408918
+                                  13633736364788696150 13718623681471734822 4493355588122062933 4494686431807729374
+                                  4498866929403892463 4488641448771993771 13637710141277428647 13722659204286304521
+                                  4494686431807729374 4504756649649664704 4494689509118855870 4493490745341786003
+                                  13638611244225898332 13723455290610746071 4498866929403892463 4494689509118855870
+                                  4504865302208548902 4494695864741294153 13638827568035874859 13723646399843408918
+                                  4488641448771993771 4493490745341786003 4494695864741294153 4506624310971513553) nil))
+         (q (f64-from-bits-list '(118622047889322841 0 0 0 0 0 0 118622047889322841 0 0 0 0 0 0 118622047889322841 0 0 0
+                                  0 0 0 118622047889322841 0 0 0 0 0 0 118622047889322841 0 0 0 0 0 0 118622047889322841) nil))
+         (rn (f64-from-bits-list '(4427486594234968593 4517281969443277941 4517281969443277941 4607182418800017408) nil))
+         (z (f64-from-bits-list '(13820124199059317626 13818047878455042732) nil)))
+    (match (s/ukf-step-batch o (s/make-ukfstate x p) mp ukf-id-batch q m1-obs-batch z rn -1 -1)
+      ((r/Err _) t)
+      ((r/Ok _) nil))))
+
+;; Verifies bit-exact 4-wide LCG uniformity against scalar next-seed for arbitrary particle counts n.
+(def- pf-prng-match? ((us f64-vec) (seed i64) (i i64) (n i64)) -> bool
+  (if (fx>= i n) t
+    (let* ((ns (fxand (fx+ (fx* seed 1664525) 1013904223) 4294967295))
+           (want (f64* (f64 ns) 2.3283064365386963e-10)))
+      (if (f64= (at us i) want) (pf-prng-match? us ns (fx+ i 1) n) nil))))
+
+;; Runs one PRNG determinism check for particle count n and initial seed sd through pf-bootstrap-step-batch.
+(def- pf-prng-one ((o s/SlamLimits) (n i64) (sd i64)) -> bool
+  (let* ((xs (f64-vec-make (fx* n 2) 0.0))
+         (ws (f64-vec-make n (f64/ 1.0 (f64 n))))
+         (st (s/make-pfstate xs 2 ws sd))
+         (mv (lambda ((p f64-vec) (us f64-vec) (_d i64)) -> f64-vec
+               (if (pf-prng-match? us sd 0 n) p (f64-vec-make 0 0.0))))
+         (ll (lambda ((_p f64-vec) (_d i64)) -> f64-vec (f64-vec-make n 0.0))))
+    (match (s/pf-bootstrap-step-batch o st mv ll)
+      ((r/Err _) nil)
+      ((r/Ok out)
+       (match (s/pf-step-batch o st mv ll)
+         ((r/Err _) nil)
+         ((r/Ok st1)
+          (match (s/pf-resample-systematic o st1)
+            ((r/Err _) nil)
+            ((r/Ok ref) (= (s/pfstate-seed out) (s/pfstate-seed ref))))))))))
+
+;; Builds a d-dimensional particle cloud of n rows for multi-dimension PF regressions.
+(def- make-pf-cloud ((n i64) (d i64) (i i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= i (fx* n d)) out
+    (make-pf-cloud n d (fx+ i 1) (f64-vec-set out i (f64* 0.1 (f64 (fx+ i 1)))))))
+
+;; Batch transition loop for multi-dimension PF regressions.
+(def- pf-mv-loop ((p f64-vec) (us f64-vec) (dim i64) (tot i64) (k i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= k tot) out
+    (pf-mv-loop p us dim tot (fx+ k 1)
+      (f64-vec-set out k (f64+ (at p k) (f64* 0.05 (at us (fx/ k dim))))))))
+
+;; Batch log-likelihood loop for multi-dimension PF regressions.
+(def- pf-ll-loop ((p f64-vec) (dim i64) (n i64) (k i64) (out !f64-vec)) -> f64-vec
+  (if (fx>= k n) out
+    (let ((v (at p (fx* k dim))))
+      (pf-ll-loop p dim n (fx+ k 1) (f64-vec-set out k (f64* -2.0 (f64* v v)))))))
+
+;; Checks pf-bootstrap-step-batch exact parity against pf-step-batch + pf-resample-systematic for dimension d.
+(def- pf-multidim-one ((o s/SlamLimits) (d i64) (n i64) (unif bool)) -> bool
+  (let* ((xs (make-pf-cloud n d 0 (f64-vec-make (fx* n d) 0.0)))
+         (ws (if unif (f64-vec-make n (f64/ 1.0 (f64 n)))
+               (f64-vec-set (f64-vec-make n 1.0) (fx- n 1) 3.5)))
+         (st (s/make-pfstate xs d ws 4242))
+         (mv (lambda ((p f64-vec) (us f64-vec) (dim i64)) -> f64-vec
+               (pf-mv-loop p us dim (fx* n dim) 0 (f64-vec-make (fx* n dim) 0.0))))
+         (ll (lambda ((p f64-vec) (dim i64)) -> f64-vec
+               (pf-ll-loop p dim n 0 (f64-vec-make n 0.0)))))
+    (match (s/pf-bootstrap-step-batch o st mv ll)
+      ((r/Err _) nil)
+      ((r/Ok fast)
+       (match (s/pf-step-batch o st mv ll)
+         ((r/Err _) nil)
+         ((r/Ok mid)
+          (match (s/pf-resample-systematic o mid)
+            ((r/Err _) nil)
+            ((r/Ok ref)
+             (and (= (s/pfstate-seed fast) (s/pfstate-seed ref))
+                  (vec-close? (s/pfstate-particles fast) (s/pfstate-particles ref) 0 1.0e-12)
+                  (vec-close? (s/pfstate-weights fast) (s/pfstate-weights ref) 0 1.0e-12))))))))))
+
+;; Tests optimized pf-bootstrap-step-batch: PRNG determinism, subnormal/underflow weights, NaN/Inf, d=1/2/4.
+(def- pf-batch-opt-regressions ((o s/SlamLimits)) -> bool
+  (let* ((ok-prng (and (pf-prng-one o 1 0) (pf-prng-one o 2 1) (pf-prng-one o 3 99) (pf-prng-one o 4 8391)
+                       (pf-prng-one o 5 4294967295) (pf-prng-one o 7 123456) (pf-prng-one o 17 777) (pf-prng-one o 64 8391)))
+         (ok-dim (and (pf-multidim-one o 1 13 t) (pf-multidim-one o 2 19 t) (pf-multidim-one o 2 19 nil)
+                      (pf-multidim-one o 4 15 t) (pf-multidim-one o 4 15 nil)))
+         (x8 (make-pf-cloud 8 2 0 (f64-vec-make 16 0.0)))
+         (w8 (f64-vec-make 8 0.125))
+         (st8 (s/make-pfstate x8 2 w8 101))
+         (mv-id (lambda ((p f64-vec) (_u f64-vec) (_d i64)) -> f64-vec p))
+         (ll-sub (lambda ((_p f64-vec) (_d i64)) -> f64-vec
+                   (f64-vec-from-list (list -1000.0 -1720.0 -1740.0 -2000.0 -1000.5 -1710.0 -1001.0 (f64/ -1.0 0.0)))))
+         (ok-sub (match (s/pf-bootstrap-step-batch o st8 mv-id ll-sub)
+                   ((r/Err _) nil)
+                   ((r/Ok fast)
+                    (match (s/pf-step-batch o st8 mv-id ll-sub)
+                      ((r/Err _) nil)
+                      ((r/Ok mid)
+                       (match (s/pf-resample-systematic o mid)
+                         ((r/Err _) nil)
+                         ((r/Ok ref) (vec-close? (s/pfstate-particles fast) (s/pfstate-particles ref) 0 1.0e-12))))))))
+         (ll-ext (lambda ((_p f64-vec) (_d i64)) -> f64-vec
+                   (f64-vec-from-list (list -1.0e6 -1.0e6 -1.0e6 -5.0 -1.0e6 -1.0e6 -1.0e6 -1.0e6))))
+         (ok-ext (match (s/pf-bootstrap-step-batch o st8 mv-id ll-ext)
+                   ((r/Err _) nil)
+                   ((r/Ok res)
+                    (and (f64= (at (s/pfstate-particles res) 0) (at x8 6))
+                         (f64= (at (s/pfstate-particles res) 14) (at x8 6))))))
+         (ninf (f64/ -1.0 0.0)) (pinf (f64/ 1.0 0.0)) (nan (f64/ 0.0 0.0))
+         (ok-rej (and (match (s/pf-bootstrap-step-batch o st8 mv-id
+                               (lambda ((_p f64-vec) (_d i64)) -> f64-vec (f64-vec-make 8 ninf)))
+                        ((r/Err _) t) ((r/Ok _) nil))
+                      (match (s/pf-bootstrap-step-batch o st8 mv-id
+                               (lambda ((_p f64-vec) (_d i64)) -> f64-vec (f64-vec-set (f64-vec-make 8 0.0) 5 nan)))
+                        ((r/Err _) t) ((r/Ok _) nil))
+                      (match (s/pf-bootstrap-step-batch o st8 mv-id
+                               (lambda ((_p f64-vec) (_d i64)) -> f64-vec (f64-vec-set (f64-vec-make 8 0.0) 6 pinf)))
+                        ((r/Err _) t) ((r/Ok _) nil))
+                      (match (s/pf-bootstrap-step-batch o st8
+                               (lambda ((p f64-vec) (_u f64-vec) (_d i64)) -> f64-vec
+                                 (f64-vec-set (f64-vec-make 16 0.0) 3 nan))
+                               (lambda ((_p f64-vec) (_d i64)) -> f64-vec (f64-vec-make 8 0.0)))
+                        ((r/Err _) t) ((r/Ok _) nil)))))
+    (and ok-prng ok-dim ok-sub ok-ext ok-rej)))
+
 ;; Verifies extreme-scale graph PCG, RMSE, PF covariance, RTS smoothing, and optimizer parity regressions.
 (def- scale-regressions ((o s/SlamLimits)) -> bool
   (and (extreme-graph-one o 1.0e-160) (extreme-graph-one o 1.0e-200) (extreme-graph-one o 1.0e-300)
@@ -405,7 +758,8 @@
        (extreme-graph-chain-guard o) (extreme-graph-inexact-loop o) (extreme-graph-default-loop o)
        (extreme-rmse o 1.0e200) (extreme-rmse o 1.0e-200) (extreme-rmse o 1.0e-160)
        (extreme-pf-cov o) (extreme-rts o)
-       (ekf-n16-regression o) (pf-2d-nonuniform-regression o) (graph-multidegree-regression o)))
+       (ekf-n16-regression o) (pf-2d-nonuniform-regression o) (graph-multidegree-regression o)
+       (ukf-batch-opt-regressions o) (pf-batch-opt-regressions o)))
 
 ;; Reports each failing case independently to distinguish the original failure modes.
 (def- result-label ((pass bool)) -> str (if pass "PASS" "FAIL"))

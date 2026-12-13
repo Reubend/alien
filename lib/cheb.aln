@@ -9,7 +9,8 @@
     ChebLimits make-cheblimits cheblimits-max-degree cheblimits-max-bvp-degree
     cheb-default-limits cheb-limits-valid-p cheb-interval-valid-p cheb-valid-p
     cheb-half-width cheb-to-x cheb-from-values cheb-from-fn cheb-eval cheb-eval-vec
-    cheb-diff cheb-cumsum cheb-quad cheb-add cheb-sub cheb-scale cheb-mul cheb-norm-l2)
+    cheb-diff cheb-cumsum cheb-quad cheb-add cheb-sub cheb-scale cheb-mul cheb-norm-l2
+    cheb-rfft-angular cheb-eval-batch-rd)
 
   ;; A Chebyshev expansion fitted on the closed interval [a,b].
   (struct ChebFun (coeffs f64-vec) (a f64) (b f64))
@@ -128,6 +129,51 @@
              (pc1 (f64+ c2 (f64- (f64* x2c qc1) pc))) (pd1 (f64+ c2 (f64- (f64* x2d qd1) pd))))
         (clenshaw4-rev cr out idx (fx+ i 2) end n1 x2a x2b x2c x2d pa1 qa1 pb1 qb1 pc1 qc1 pd1 qd1))))
 
+  ;; 2x-unrolled ascending BCE Reinsch recurrence over reversed (or alternating-sign reversed) coefficients.
+  (def- reinsch-rev ((cr f64-vec) (i i64) (end i64) (n1 i64) (s f64) (s2 f64) (b f64) (d f64)) -> f64
+    (if (fx>= i end)
+      (if (fx< i n1)
+        (let* ((d1 (f64+ (f64-vec-ref cr i) (f64+ d (f64* s2 b)))) (b1 (f64+ b d1)))
+          (f64+ (f64-vec-ref cr n1) (f64+ d1 (f64* s b1))))
+        (f64+ (f64-vec-ref cr n1) (f64+ d (f64* s b))))
+      (let* ((d1 (f64+ (f64-vec-ref cr i) (f64+ d (f64* s2 b)))) (b1 (f64+ b d1))
+             (d2 (f64+ (f64-vec-ref cr (fx+ i 1)) (f64+ d1 (f64* s2 b1)))) (b2 (f64+ b1 d2)))
+        (reinsch-rev cr (fx+ i 2) end n1 s s2 b2 d2))))
+
+  ;; Simultaneous 4-point 2x-unrolled ascending BCE Reinsch recurrence over reversed coefficients (6 GPRs + 12 XMMs).
+  (def- reinsch4-rev ((cr f64-vec) (out !f64-vec) (idx i64) (i i64) (end i64) (n1 i64)
+                      (s2a f64) (s2b f64) (s2c f64) (s2d f64)
+                      (ba f64) (da f64) (bb f64) (db f64) (bc f64) (dc f64) (bd f64) (dd f64)) -> !f64-vec
+    (if (fx>= i end)
+      (let ((c0 (f64-vec-ref cr n1))
+            (sa (f64* 0.5 s2a)) (sb (f64* 0.5 s2b)) (sc (f64* 0.5 s2c)) (sd (f64* 0.5 s2d)))
+        (if (fx< i n1)
+          (let* ((c1 (f64-vec-ref cr i))
+                 (da1 (f64+ c1 (f64+ da (f64* s2a ba)))) (ba1 (f64+ ba da1))
+                 (db1 (f64+ c1 (f64+ db (f64* s2b bb)))) (bb1 (f64+ bb db1))
+                 (dc1 (f64+ c1 (f64+ dc (f64* s2c bc)))) (bc1 (f64+ bc dc1))
+                 (dd1 (f64+ c1 (f64+ dd (f64* s2d bd)))) (bd1 (f64+ bd dd1)))
+            (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out
+              idx (f64+ c0 (f64+ da1 (f64* sa ba1))))
+              (fx+ idx 1) (f64+ c0 (f64+ db1 (f64* sb bb1))))
+              (fx+ idx 2) (f64+ c0 (f64+ dc1 (f64* sc bc1))))
+              (fx+ idx 3) (f64+ c0 (f64+ dd1 (f64* sd bd1)))))
+          (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set out
+            idx (f64+ c0 (f64+ da (f64* sa ba))))
+            (fx+ idx 1) (f64+ c0 (f64+ db (f64* sb bb))))
+            (fx+ idx 2) (f64+ c0 (f64+ dc (f64* sc bc))))
+            (fx+ idx 3) (f64+ c0 (f64+ dd (f64* sd bd))))))
+      (let* ((c1 (f64-vec-ref cr i)) (c2 (f64-vec-ref cr (fx+ i 1)))
+             (da1 (f64+ c1 (f64+ da (f64* s2a ba)))) (ba1 (f64+ ba da1))
+             (db1 (f64+ c1 (f64+ db (f64* s2b bb)))) (bb1 (f64+ bb db1))
+             (dc1 (f64+ c1 (f64+ dc (f64* s2c bc)))) (bc1 (f64+ bc dc1))
+             (dd1 (f64+ c1 (f64+ dd (f64* s2d bd)))) (bd1 (f64+ bd dd1))
+             (da2 (f64+ c2 (f64+ da1 (f64* s2a ba1)))) (ba2 (f64+ ba1 da2))
+             (db2 (f64+ c2 (f64+ db1 (f64* s2b bb1)))) (bb2 (f64+ bb1 db2))
+             (dc2 (f64+ c2 (f64+ dc1 (f64* s2c bc1)))) (bc2 (f64+ bc1 dc2))
+             (dd2 (f64+ c2 (f64+ dd1 (f64* s2d bd1)))) (bd2 (f64+ bd1 dd2)))
+        (reinsch4-rev cr out idx (fx+ i 2) end n1 s2a s2b s2c s2d ba2 da2 bb2 db2 bc2 dc2 bd2 dd2))))
+
   ;; Reverses c[0..n1] into out[0..n1] with counted-loop BCE so ascending Clenshaw runs bounds-check free.
   (def- rev-coeffs ((c f64-vec) (out !f64-vec) (i i64) (n1 i64)) -> f64-vec
     (if (fx> i n1) out (rev-coeffs c (f64-vec-set out i (f64-vec-ref c (fx- n1 i))) (fx+ i 1) n1)))
@@ -175,16 +221,476 @@
     (if (fx>= i nx) out
       (eval-many c x (f64-vec-set out i (eval-at-fast c n1 a b h ah (f64-vec-ref x i))) (fx+ i 1) nx n1 a b h ah)))
 
-  ;; Vector evaluation avoids repeated validation and returns no partial answers on overflow.
+  ;; 256-bit AVX2 vectorized Clenshaw step updating q[j] = ck + x2[j]*p[j] - q[j] in place (ping-pong p <-> q).
+  (def- clenshaw-vec-step ((x2 &f64-vec) (p &f64-vec) (q !f64-vec) (ck f64) (j i64) (n i64)) -> !f64-vec
+    (if (fx>= j n) q
+      (clenshaw-vec-step x2 p
+        (f64-vec-set q j (f64+ ck (f64- (f64* (f64-vec-ref x2 j) (f64-vec-ref p j)) (f64-vec-ref q j))))
+        ck (fx+ j 1) n)))
+
+  ;; 256-bit AVX2 final Clenshaw step updating q[j] = c0 + 0.5*x2[j]*p[j] - q[j] in place.
+  (def- clenshaw-vec-fin ((x2 &f64-vec) (p &f64-vec) (q !f64-vec) (c0 f64) (j i64) (n i64)) -> !f64-vec
+    (if (fx>= j n) q
+      (clenshaw-vec-fin x2 p
+        (f64-vec-set q j (f64+ c0 (f64- (f64* (f64* 0.5 (f64-vec-ref x2 j)) (f64-vec-ref p j)) (f64-vec-ref q j))))
+        c0 (fx+ j 1) n)))
+
+  ;; Evaluates reversed series cr[0..n1] at n points with x2[m]=2*y_m using 256-bit AVX2 ping-pong Clenshaw.
+  (def- clenshaw-vec-loop ((cr f64-vec) (x2 &f64-vec) (p !f64-vec) (q !f64-vec) (i i64) (n1 i64) (n i64)) -> !f64-vec
+    (if (fx>= i n1)
+      (clenshaw-vec-fin x2 p q (f64-vec-ref cr n1) 0 n)
+      (let (((q1 !f64-vec) (clenshaw-vec-step x2 p q (f64-vec-ref cr i) 0 n)))
+        (clenshaw-vec-loop cr x2 q1 p (fx+ i 1) n1 n))))
+
+  ;; 256-bit AVX2 vectorized Reinsch d-step updating d[j] = ck + d[j] + s2[j]*b[j] in place.
+  (def- reinsch-vec-d ((s2 &f64-vec) (b &f64-vec) (d !f64-vec) (ck f64) (j i64) (n i64)) -> !f64-vec
+    (if (fx>= j n) d
+      (reinsch-vec-d s2 b
+        (f64-vec-set d j (f64+ ck (f64+ (f64-vec-ref d j) (f64* (f64-vec-ref s2 j) (f64-vec-ref b j)))))
+        ck (fx+ j 1) n)))
+
+  ;; 256-bit AVX2 vectorized Reinsch b-step updating b[j] = b[j] + d[j] in place.
+  (def- reinsch-vec-b ((d &f64-vec) (b !f64-vec) (j i64) (n i64)) -> !f64-vec
+    (if (fx>= j n) b
+      (reinsch-vec-b d (f64-vec-set b j (f64+ (f64-vec-ref b j) (f64-vec-ref d j))) (fx+ j 1) n)))
+
+  ;; 256-bit AVX2 final Reinsch step updating d[j] = c0 + d[j] + 0.5*s2[j]*b[j] in place.
+  (def- reinsch-vec-fin ((s2 &f64-vec) (b &f64-vec) (d !f64-vec) (c0 f64) (j i64) (n i64)) -> !f64-vec
+    (if (fx>= j n) d
+      (reinsch-vec-fin s2 b
+        (f64-vec-set d j (f64+ c0 (f64+ (f64-vec-ref d j) (f64* (f64* 0.5 (f64-vec-ref s2 j)) (f64-vec-ref b j)))))
+        c0 (fx+ j 1) n)))
+
+  ;; Evaluates reversed series cr[0..n1] at n endpoint points with s2[m]=2*shift_m via 256-bit AVX2 Reinsch.
+  (def- reinsch-vec-loop ((cr f64-vec) (s2 &f64-vec) (b !f64-vec) (d !f64-vec) (i i64) (n1 i64) (n i64)) -> !f64-vec
+    (if (fx>= i n1)
+      (reinsch-vec-fin s2 b d (f64-vec-ref cr n1) 0 n)
+      (let* (((d1 !f64-vec) (reinsch-vec-d s2 b d (f64-vec-ref cr i) 0 n))
+             ((b1 !f64-vec) (reinsch-vec-b d1 b 0 n)))
+        (reinsch-vec-loop cr s2 b1 d1 (fx+ i 1) n1 n))))
+
+  ;; Fills 2*to-y-fast(x[i]) into out[0..nx) for 256-bit AVX2 vector evaluation.
+  (def- fill-y2 ((x f64-vec) (out !f64-vec) (i i64) (nx i64) (a f64) (b f64) (h f64) (ah f64)) -> f64-vec
+    (if (fx>= i nx) out
+      (let ((y (to-y-fast a b h ah (f64-vec-ref x i))))
+        (fill-y2 x (f64-vec-set out i (f64+ y y)) (fx+ i 1) nx a b h ah))))
+
+  ;; Vector evaluation avoids repeated validation, uses 256-bit AVX2 Clenshaw for nx >= 16, and rejects overflow.
   (def cheb-eval-vec ((f ChebFun) (x f64-vec)) -> (res/Result f64-vec str)
     (let ((nx (len x)))
       (if (not (and (cheb-valid-p f) (lanes-finite? x nx))) (res/Err "cheb: invalid evaluation input")
         (let* ((c (chebfun-coeffs f)) (a (chebfun-a f)) (b (chebfun-b f)) (h (half-width-raw a b))
                (ah (f64+ a h)) (n1 (fx- (len c) 1))
-               (out (if (and (fx>= nx 4) (fx>= n1 4))
-                      (eval-many-rev (rev-coeffs c (f64-vec-make (fx+ n1 1) 0.0) 0 n1) x (f64-vec-make nx 0.0) 0 nx n1 a b h ah)
-                      (eval-many c x (f64-vec-make nx 0.0) 0 nx n1 a b h ah))))
+               (out (cond
+                      ((and (fx>= nx 16) (fx>= n1 8))
+                       (with-arena
+                         (let ((cr (rev-coeffs c (f64-vec-make (fx+ n1 1) 0.0) 0 n1))
+                               (y2 (fill-y2 x (f64-vec-make nx 0.0) 0 nx a b h ah)))
+                           (clenshaw-vec-loop cr y2 (f64-vec-make nx 0.0) (f64-vec-make nx 0.0) 0 n1 nx))))
+                      ((and (fx>= nx 4) (fx>= n1 4))
+                       (eval-many-rev (rev-coeffs c (f64-vec-make (fx+ n1 1) 0.0) 0 n1) x (f64-vec-make nx 0.0) 0 nx n1 a b h ah))
+                      (t (eval-many c x (f64-vec-make nx 0.0) 0 nx n1 a b h ah)))))
           (if (lanes-finite? out nx) (res/Ok out) (res/Err "cheb: evaluation overflow"))))))
+
+  ;; Evaluates one canonical point x in [-1, 1] using reversed Clenshaw in the interior and Reinsch near +/-1.
+  (def- eval-one-rd ((pr f64-vec) (prn f64-vec) (end i64) (n1 i64) (x f64)) -> f64
+    (cond ((f64> x 0.75) (let ((sh (f64- x 1.0))) (reinsch-rev pr 0 end n1 sh (f64+ sh sh) 0.0 0.0)))
+      ((f64< x -0.75) (let ((sh (f64- -1.0 x))) (reinsch-rev prn 0 end n1 sh (f64+ sh sh) 0.0 0.0)))
+      (t (clenshaw-rev pr 0 end n1 x (f64+ x x) 0.0 0.0))))
+
+  ;; Returns end index j >= i of contiguous interior points xs[i..j) satisfying -0.75 <= x <= 0.75.
+  (def- run-end-mid ((xs f64-vec) (i i64) (cnt i64)) -> i64
+    (if (fx>= i cnt) i
+      (let ((x (f64-vec-ref xs i)))
+        (if (and (fle-m x 0.75) (fge-m x -0.75)) (run-end-mid xs (fx+ i 1) cnt) i))))
+
+  ;; Returns end index j >= i of contiguous right-endpoint points xs[i..j) satisfying x > 0.75.
+  (def- run-end-pos ((xs f64-vec) (i i64) (cnt i64)) -> i64
+    (cond
+      ((fx>= i cnt) i)
+      ((f64> (f64-vec-ref xs i) 0.75) (run-end-pos xs (fx+ i 1) cnt))
+      (t i)))
+
+  ;; Returns end index j >= i of contiguous left-endpoint points xs[i..j) satisfying x < -0.75.
+  (def- run-end-neg ((xs f64-vec) (i i64) (cnt i64)) -> i64
+    (cond
+      ((fx>= i cnt) i)
+      ((f64< (f64-vec-ref xs i) -0.75) (run-end-neg xs (fx+ i 1) cnt))
+      (t i)))
+
+  ;; Fills 2*xs[off+m] for m in [0..n) into dst for 256-bit AVX2 Clenshaw.
+  (def- fill-x2-slice ((xs f64-vec) (off i64) (dst !f64-vec) (m i64) (n i64)) -> f64-vec
+    (if (fx>= m n) dst
+      (let ((x (f64-vec-ref xs (fx+ off m))))
+        (fill-x2-slice xs off (f64-vec-set dst m (f64+ x x)) (fx+ m 1) n))))
+
+  ;; Fills 2*(xs[off+m] - 1.0) or 2*(-1.0 - xs[off+m]) into dst for 256-bit AVX2 Reinsch.
+  (def- fill-s2-slice ((xs f64-vec) (off i64) (dst !f64-vec) (m i64) (n i64) (neg bool)) -> f64-vec
+    (if (fx>= m n) dst
+      (let* ((x (f64-vec-ref xs (fx+ off m)))
+             (sh (if neg (f64- -1.0 x) (f64- x 1.0))))
+        (fill-s2-slice xs off (f64-vec-set dst m (f64+ sh sh)) (fx+ m 1) n neg))))
+
+  ;; Evaluates a batch of canonical coordinates xs[i..cnt) into out via 256-bit AVX2 Clenshaw/Reinsch or 4-way scalar.
+  (def- eval-batch-rd-loop ((pr f64-vec) (prn f64-vec) (xs f64-vec) (out !f64-vec)
+                            (i i64) (cnt i64) (end i64) (n1 i64)) -> !f64-vec
+    (if (fx>= i cnt) out
+      (let ((xa (f64-vec-ref xs i)))
+        (cond
+          ((and (fle-m xa 0.75) (fge-m xa -0.75))
+           (let* ((j (run-end-mid xs (fx+ i 1) cnt)) (rlen (fx- j i)))
+             (cond
+               ((fx>= rlen 16)
+                (let* ((x2 (fill-x2-slice xs i (f64-vec-make rlen 0.0) 0 rlen))
+                       (res (clenshaw-vec-loop pr x2 (f64-vec-make rlen 0.0) (f64-vec-make rlen 0.0) 0 n1 rlen)))
+                  (eval-batch-rd-loop pr prn xs (fp/copy-f64-into res 0 out i 0 rlen) j cnt end n1)))
+               ((fx>= rlen 4)
+                (let ((xb (f64-vec-ref xs (fx+ i 1))) (xc (f64-vec-ref xs (fx+ i 2))) (xd (f64-vec-ref xs (fx+ i 3))))
+                  (eval-batch-rd-loop pr prn xs
+                    (clenshaw4-rev pr out i 0 end n1 (f64+ xa xa) (f64+ xb xb) (f64+ xc xc) (f64+ xd xd)
+                                   0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)
+                    (fx+ i 4) cnt end n1)))
+               (t
+                (eval-batch-rd-loop pr prn xs (f64-vec-set out i (clenshaw-rev pr 0 end n1 xa (f64+ xa xa) 0.0 0.0))
+                  (fx+ i 1) cnt end n1)))))
+          ((f64> xa 0.75)
+           (let* ((j (run-end-pos xs (fx+ i 1) cnt)) (rlen (fx- j i)))
+             (cond
+               ((fx>= rlen 24)
+                (let* ((s2 (fill-s2-slice xs i (f64-vec-make rlen 0.0) 0 rlen nil))
+                       (res (reinsch-vec-loop pr s2 (f64-vec-make rlen 0.0) (f64-vec-make rlen 0.0) 0 n1 rlen)))
+                  (eval-batch-rd-loop pr prn xs (fp/copy-f64-into res 0 out i 0 rlen) j cnt end n1)))
+               ((fx>= rlen 4)
+                (let ((sa (f64- xa 1.0)) (sb (f64- (f64-vec-ref xs (fx+ i 1)) 1.0))
+                      (sc (f64- (f64-vec-ref xs (fx+ i 2)) 1.0)) (sd (f64- (f64-vec-ref xs (fx+ i 3)) 1.0)))
+                  (eval-batch-rd-loop pr prn xs
+                    (reinsch4-rev pr out i 0 end n1 (f64+ sa sa) (f64+ sb sb) (f64+ sc sc) (f64+ sd sd)
+                                  0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)
+                    (fx+ i 4) cnt end n1)))
+               (t
+                (let ((sh (f64- xa 1.0)))
+                  (eval-batch-rd-loop pr prn xs (f64-vec-set out i (reinsch-rev pr 0 end n1 sh (f64+ sh sh) 0.0 0.0))
+                    (fx+ i 1) cnt end n1))))))
+          (t
+           (let* ((j (run-end-neg xs (fx+ i 1) cnt)) (rlen (fx- j i)))
+             (cond
+               ((fx>= rlen 24)
+                (let* ((s2 (fill-s2-slice xs i (f64-vec-make rlen 0.0) 0 rlen t))
+                       (res (reinsch-vec-loop prn s2 (f64-vec-make rlen 0.0) (f64-vec-make rlen 0.0) 0 n1 rlen)))
+                  (eval-batch-rd-loop pr prn xs (fp/copy-f64-into res 0 out i 0 rlen) j cnt end n1)))
+               ((fx>= rlen 4)
+                (let ((sa (f64- -1.0 xa)) (sb (f64- -1.0 (f64-vec-ref xs (fx+ i 1))))
+                      (sc (f64- -1.0 (f64-vec-ref xs (fx+ i 2)))) (sd (f64- -1.0 (f64-vec-ref xs (fx+ i 3)))))
+                  (eval-batch-rd-loop pr prn xs
+                    (reinsch4-rev prn out i 0 end n1 (f64+ sa sa) (f64+ sb sb) (f64+ sc sc) (f64+ sd sd)
+                                  0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)
+                    (fx+ i 4) cnt end n1)))
+               (t
+                (let ((sh (f64- -1.0 xa)))
+                  (eval-batch-rd-loop pr prn xs (f64-vec-set out i (reinsch-rev prn 0 end n1 sh (f64+ sh sh) 0.0 0.0))
+                    (fx+ i 1) cnt end n1))))))))))
+
+  ;; Checks that v[i..n) contains only finite IEEE-754 f64 lanes.
+  (def- all-finite-n? ((v f64-vec) (i i64) (n i64)) -> bool
+    (if (fx>= i n) t
+      (and (fin-m (f64-vec-ref v i)) (all-finite-n? v (fx+ i 1) n))))
+
+  ;; Checks that xs[i..cnt) contains only finite canonical coordinates in [-1, 1].
+  (def- unit-coords-n? ((xs f64-vec) (i i64) (cnt i64)) -> bool
+    (if (fx>= i cnt) t
+      (let ((x (f64-vec-ref xs i)))
+        (and (fle-m -1.0 x) (fle-m x 1.0) (unit-coords-n? xs (fx+ i 1) cnt)))))
+
+  ;; Verifies pr[0..n1] are finite and prn[i] equals (-1)^(n1-i) * pr[i] for every lane.
+  (def- pr-prn-valid? ((pr f64-vec) (prn f64-vec) (i i64) (n1 i64)) -> bool
+    (if (fx> i n1) t
+      (let* ((v (f64-vec-ref pr i))
+             (want (if (fx= (fxand (fx- n1 i) 1) 1) (f64- 0.0 v) v)))
+        (and (fin-m v) (f64= (f64-vec-ref prn i) want) (pr-prn-valid? pr prn (fx+ i 1) n1)))))
+
+  ;; Evaluates cnt canonical coordinates xs[0..cnt) into out via 4-way pipelined Clenshaw/Reinsch (fail-closed validation).
+  (def cheb-eval-batch-rd ((pr f64-vec) (prn f64-vec) (xs f64-vec) (out !f64-vec) (cnt int)) -> (res/Result f64-vec str)
+    (let ((np (len pr)))
+      (if (not (and (fixnump cnt) (fx>= np 1) (fx= np (len prn))))
+        (res/Err "cheb: invalid batch evaluation inputs")
+        (let ((c (fx+ cnt 0)) (n1 (fx- np 1)))
+          (if (not (and (fx>= c 0) (fx<= c (len xs)) (fx<= c (len out))
+                        (pr-prn-valid? pr prn 0 n1) (unit-coords-n? xs 0 c)))
+            (res/Err "cheb: invalid batch evaluation inputs")
+            (let ((v (eval-batch-rd-loop pr prn xs out 0 c (fxand n1 -2) n1)))
+              (if (all-finite-n? v 0 c) (res/Ok v) (res/Err "cheb: nonfinite batch evaluation result"))))))))
+
+  ;; Fills fine 16-entry trig table for 2-level factored half-twiddle construction.
+  (def- w2m-fine ((fc !f64-vec) (fs !f64-vec) (k i64) (lim i64) (step f64)) -> (pair f64-vec f64-vec)
+    (if (fx>= k lim) (cons fc fs)
+      (let ((ang (f64* (f64 k) step)))
+        (w2m-fine (f64-vec-set fc k (mp/cos ang)) (f64-vec-set fs k (mp/sin ang)) (fx+ k 1) lim step))))
+
+  ;; Fills one 16-wide octant block of interleaved W_{2m} from one coarse angle and the fine table.
+  (def- w2m-block ((w !f64-vec) (fc f64-vec) (fs f64-vec) (base i64) (b i64) (lim i64) (cc f64) (cs f64)) -> !f64-vec
+    (if (fx>= b lim) w
+      (let* ((fci (f64-vec-ref fc b)) (fsi (f64-vec-ref fs b))
+             (c (f64- (f64* cc fci) (f64* cs fsi)))
+             (s (f64+ (f64* cs fci) (f64* cc fsi)))
+             (p (fxshl (fx+ base b) 1)))
+        (w2m-block (f64-vec-set (f64-vec-set w p c) (fx+ p 1) (f64- 0.0 s)) fc fs base (fx+ b 1) lim cc cs))))
+
+  ;; Fills first octant [0..oct] of interleaved W_{2m} using 2-level factored trig (16 + oct/16 calls).
+  (def- w2m-oct0-factored ((w !f64-vec) (fc f64-vec) (fs f64-vec) (base i64) (oct i64) (step f64)) -> !f64-vec
+    (if (fx> base oct) w
+      (let* ((rem (fx+ (fx- oct base) 1))
+             (lim (if (fx< rem 16) rem 16))
+             (ang (f64* (f64 base) step))
+             (cc (if (fx= base 0) 1.0 (mp/cos ang)))
+             (cs (if (fx= base 0) 0.0 (mp/sin ang))))
+        (w2m-oct0-factored (w2m-block w fc fs base 0 lim cc cs) fc fs (fx+ base 16) oct step))))
+
+  ;; Directly fills first octant [0..oct] of interleaved W_{2m} for small transforms (m <= 64).
+  (def- w2m-oct0-direct ((w !f64-vec) (k i64) (oct i64) (step f64)) -> !f64-vec
+    (if (fx> k oct) w
+      (let ((ang (f64* (f64 k) step)) (p (fxshl k 1)))
+        (w2m-oct0-direct (f64-vec-set (f64-vec-set w p (mp/cos ang)) (fx+ p 1) (f64- 0.0 (mp/sin ang)))
+          (fx+ k 1) oct step))))
+
+  ;; Mirrors octant 0 [1..oct] into octant 1 [q-oct..q-1] of interleaved W_{2m}.
+  (def- w2m-mirror-oct1 ((w !f64-vec) (k i64) (oct i64) (q i64)) -> !f64-vec
+    (if (fx> k oct) w
+      (let* ((pk (fxshl k 1)) (pi (fxshl (fx- q k) 1))
+             (c (f64-vec-ref w pk)) (ns (f64-vec-ref w (fx+ pk 1))))
+        (w2m-mirror-oct1 (f64-vec-set (f64-vec-set w pi (f64- 0.0 ns)) (fx+ pi 1) (f64- 0.0 c))
+          (fx+ k 1) oct q))))
+
+  ;; Rotates quadrant 0 [0..q) by +pi/2 into quadrant 1 [q..2q) and sets W_{2m}[m] = (-1, 0).
+  (def- w2m-mirror-q1 ((w !f64-vec) (j i64) (q i64)) -> !f64-vec
+    (if (fx>= j q)
+      (let ((pm (fxshl (fxshl q 1) 1))) (f64-vec-set (f64-vec-set w pm -1.0) (fx+ pm 1) 0.0))
+      (let* ((pj (fxshl j 1)) (pi (fxshl (fx+ q j) 1))
+             (re (f64-vec-ref w pj)) (im (f64-vec-ref w (fx+ pj 1))))
+        (w2m-mirror-q1 (f64-vec-set (f64-vec-set w pi im) (fx+ pi 1) (f64- 0.0 re)) (fx+ j 1) q))))
+
+  ;; Builds interleaved W_{2m}[0..m] (length 2*(m+1)) for power-of-two m >= 8: w[2j]=cos(pi*j/m), w[2j+1]=-sin(pi*j/m).
+  (def- build-w2m ((m i64)) -> f64-vec
+    (let* ((q (fxshr m 1)) (oct (fxshr q 1))
+           (step (f64/ 3.141592653589793 (f64 m)))
+           ((w0 !f64-vec) (f64-vec-make (fxshl (fx+ m 1) 1) 0.0))
+           ((w1 !f64-vec)
+            (if (fx<= oct 16)
+              (w2m-oct0-direct w0 0 oct step)
+              (let ((fn (w2m-fine (f64-vec-make 16 0.0) (f64-vec-make 16 0.0) 0 16 step)))
+                (w2m-oct0-factored w0 (car fn) (cdr fn) 0 oct step)))))
+      (w2m-mirror-q1 (w2m-mirror-oct1 w1 1 oct q) 0 q)))
+
+  ;; Builds length-m bit-reversal indices pre-scaled by 2 for interleaved complex addressing.
+  (def- bitrev2-loop ((dst !i64-vec) (i i64) (m i64) (hi2 i64)) -> i64-vec
+    (if (fx>= i m) dst
+      (let* ((half (fxand (fxshr (i64-vec-ref dst (fxshr i 1)) 1) -2))
+             (rev (if (fx= (fxand i 1) 0) half (fxor half hi2))))
+        (bitrev2-loop (i64-vec-set dst i rev) (fx+ i 1) m hi2))))
+
+  ;; Fused bit-reversal load and twiddle-free Radix-4 stage 1 on interleaved x[0..2m) into z[0..2m).
+  (def- bitrev-r4 ((x f64-vec) (br i64-vec) (z !f64-vec) (i i64) (m i64)) -> !f64-vec
+    (if (fx>= i m) z
+      (let* ((p0 (i64-vec-ref br i)) (p1 (i64-vec-ref br (fx+ i 2)))
+             (p2 (i64-vec-ref br (fx+ i 1))) (p3 (i64-vec-ref br (fx+ i 3)))
+             (r0 (f64-vec-ref x p0)) (x0 (f64-vec-ref x (fx+ p0 1)))
+             (r1 (f64-vec-ref x p1)) (x1 (f64-vec-ref x (fx+ p1 1)))
+             (r2 (f64-vec-ref x p2)) (x2 (f64-vec-ref x (fx+ p2 1)))
+             (r3 (f64-vec-ref x p3)) (x3 (f64-vec-ref x (fx+ p3 1)))
+             (t0r (f64+ r0 r2)) (t0i (f64+ x0 x2))
+             (t1r (f64- r0 r2)) (t1i (f64- x0 x2))
+             (t2r (f64+ r1 r3)) (t2i (f64+ x1 x3))
+             (t3r (f64- r1 r3)) (t3i (f64- x1 x3))
+             (o0 (fxshl i 1)))
+        (bitrev-r4 x br
+          (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
+            (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set z
+              o0 (f64+ t0r t2r)) (fx+ o0 1) (f64+ t0i t2i))
+              (fx+ o0 2) (f64+ t1r t3i)) (fx+ o0 3) (f64- t1i t3r))
+              (fx+ o0 4) (f64- t0r t2r)) (fx+ o0 5) (f64- t0i t2i))
+              (fx+ o0 6) (f64- t1r t3i)) (fx+ o0 7) (f64+ t1i t3r))
+          (fx+ i 4) m))))
+
+  ;; Fused bit-reversal load and twiddle-free Radix-2 stage 1 on interleaved x[0..2m) into z[0..2m).
+  (def- bitrev-r2 ((x f64-vec) (br i64-vec) (z !f64-vec) (i i64) (m i64)) -> !f64-vec
+    (if (fx>= i m) z
+      (let* ((p0 (i64-vec-ref br i)) (p1 (i64-vec-ref br (fx+ i 1)))
+             (r0 (f64-vec-ref x p0)) (x0 (f64-vec-ref x (fx+ p0 1)))
+             (r1 (f64-vec-ref x p1)) (x1 (f64-vec-ref x (fx+ p1 1)))
+             (o0 (fxshl i 1)))
+        (bitrev-r2 x br
+          (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set z
+            o0 (f64+ r0 r1)) (fx+ o0 1) (f64+ x0 x1))
+            (fx+ o0 2) (f64- r0 r1)) (fx+ o0 3) (f64- x0 x1))
+          (fx+ i 2) m))))
+
+  ;; Counted-loop 6-GPR + 6-XMM Radix-4 butterfly sweep at fixed twiddle across ng groups (zero twiddle loads).
+  (def- r4-sweep ((z !f64-vec) (g i64) (ng i64) (j2 i64) (q2 i64) (step4 i64)
+                  (w1r f64) (w1i f64) (w2r f64) (w2i f64) (w3r f64) (w3i f64)) -> !f64-vec
+    (if (fx>= g ng) z
+      (let* ((idx (fx+ j2 (fx* g step4)))
+             (i1 (fx+ idx q2)) (i2 (fx+ i1 q2)) (i3 (fx+ i2 q2))
+             (a0r (f64-vec-ref z idx)) (a0i (f64-vec-ref z (fx+ idx 1)))
+             (b1r (f64-vec-ref z i2))  (b1i (f64-vec-ref z (fx+ i2 1)))
+             (b2r (f64-vec-ref z i1))  (b2i (f64-vec-ref z (fx+ i1 1)))
+             (b3r (f64-vec-ref z i3))  (b3i (f64-vec-ref z (fx+ i3 1)))
+             (a1r (f64- (f64* b1r w1r) (f64* b1i w1i)))
+             (a1i (f64+ (f64* b1r w1i) (f64* b1i w1r)))
+             (a2r (f64- (f64* b2r w2r) (f64* b2i w2i)))
+             (a2i (f64+ (f64* b2r w2i) (f64* b2i w2r)))
+             (a3r (f64- (f64* b3r w3r) (f64* b3i w3i)))
+             (a3i (f64+ (f64* b3r w3i) (f64* b3i w3r)))
+             (t0r (f64+ a0r a2r)) (t0i (f64+ a0i a2i))
+             (t1r (f64- a0r a2r)) (t1i (f64- a0i a2i))
+             (t2r (f64+ a1r a3r)) (t2i (f64+ a1i a3i))
+             (t3r (f64- a1r a3r)) (t3i (f64- a1i a3i)))
+        (r4-sweep
+          (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
+            (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set z
+              idx (f64+ t0r t2r)) (fx+ idx 1) (f64+ t0i t2i))
+              i1  (f64+ t1r t3i)) (fx+ i1 1)  (f64- t1i t3r))
+              i2  (f64- t0r t2r)) (fx+ i2 1)  (f64- t0i t2i))
+              i3  (f64- t1r t3i)) (fx+ i3 1)  (f64+ t1i t3r))
+          (fx+ g 1) ng j2 q2 step4 w1r w1i w2r w2i w3r w3i))))
+
+  ;; Counted-loop twiddle-free j=0 Radix-4 butterfly sweep across ng groups (5 GPRs).
+  (def- r4-sweep-j0 ((z !f64-vec) (g i64) (ng i64) (q2 i64) (step4 i64)) -> !f64-vec
+    (if (fx>= g ng) z
+      (let* ((idx (fx* g step4))
+             (i1 (fx+ idx q2)) (i2 (fx+ i1 q2)) (i3 (fx+ i2 q2))
+             (a0r (f64-vec-ref z idx)) (a0i (f64-vec-ref z (fx+ idx 1)))
+             (a1r (f64-vec-ref z i2))  (a1i (f64-vec-ref z (fx+ i2 1)))
+             (a2r (f64-vec-ref z i1))  (a2i (f64-vec-ref z (fx+ i1 1)))
+             (a3r (f64-vec-ref z i3))  (a3i (f64-vec-ref z (fx+ i3 1)))
+             (t0r (f64+ a0r a2r)) (t0i (f64+ a0i a2i))
+             (t1r (f64- a0r a2r)) (t1i (f64- a0i a2i))
+             (t2r (f64+ a1r a3r)) (t2i (f64+ a1i a3i))
+             (t3r (f64- a1r a3r)) (t3i (f64- a1i a3i)))
+        (r4-sweep-j0
+          (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
+            (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set z
+              idx (f64+ t0r t2r)) (fx+ idx 1) (f64+ t0i t2i))
+              i1  (f64+ t1r t3i)) (fx+ i1 1)  (f64- t1i t3r))
+              i2  (f64- t0r t2r)) (fx+ i2 1)  (f64- t0i t2i))
+              i3  (f64- t1r t3i)) (fx+ i3 1)  (f64+ t1i t3r))
+          (fx+ g 1) ng q2 step4))))
+
+  ;; Outer twiddle loop for multi-group Radix-4 stages, hoisting W_m[k] from W_{2m}[2k] outside r4-sweep.
+  (def- r4-j-outer ((z !f64-vec) (w f64-vec) (n2 i64) (q2 i64) (wstep i64) (j2 i64)) -> !f64-vec
+    (if (fx>= j2 q2) z
+      (let* ((p1 (fx* j2 wstep)) (p2 (fxshl p1 1)) (p3 (fx+ p2 p1))
+             (w1r (f64-vec-ref w p1)) (w1i (f64-vec-ref w (fx+ p1 1)))
+             (w2r (f64-vec-ref w p2)) (w2i (f64-vec-ref w (fx+ p2 1)))
+             (neg3 (fx> p3 n2)) (q3 (if neg3 (fx- p3 n2) p3))
+             (w3r0 (f64-vec-ref w q3)) (w3i0 (f64-vec-ref w (fx+ q3 1)))
+             (w3r (if neg3 (f64- 0.0 w3r0) w3r0)) (w3i (if neg3 (f64- 0.0 w3i0) w3i0))
+             (step4 (fxshl q2 2)) (ng (fx/ n2 step4))
+             ((z1 !f64-vec) (r4-sweep z 0 ng j2 q2 step4 w1r w1i w2r w2i w3r w3i)))
+        (r4-j-outer z1 w n2 q2 wstep (fx+ j2 2)))))
+
+  ;; Final single-group Radix-4 stage with constant +2 stepping for counted-loop BCE (5 GPRs).
+  (def- r4-last ((z !f64-vec) (w f64-vec) (q2 i64) (j2 i64) (n2 i64)) -> !f64-vec
+    (if (fx>= j2 q2) z
+      (let* ((p1 (fxshl j2 1)) (p2 (fxshl j2 2)) (p3 (fx+ p2 p1))
+             (w1r (f64-vec-ref w p1)) (w1i (f64-vec-ref w (fx+ p1 1)))
+             (w2r (f64-vec-ref w p2)) (w2i (f64-vec-ref w (fx+ p2 1)))
+             (neg3 (fx> p3 n2)) (q3 (if neg3 (fx- p3 n2) p3))
+             (w3r0 (f64-vec-ref w q3)) (w3i0 (f64-vec-ref w (fx+ q3 1)))
+             (w3r (if neg3 (f64- 0.0 w3r0) w3r0)) (w3i (if neg3 (f64- 0.0 w3i0) w3i0))
+             (i1 (fx+ j2 q2)) (i2 (fx+ i1 q2)) (i3 (fx+ i2 q2))
+             (a0r (f64-vec-ref z j2)) (a0i (f64-vec-ref z (fx+ j2 1)))
+             (b1r (f64-vec-ref z i2)) (b1i (f64-vec-ref z (fx+ i2 1)))
+             (b2r (f64-vec-ref z i1)) (b2i (f64-vec-ref z (fx+ i1 1)))
+             (b3r (f64-vec-ref z i3)) (b3i (f64-vec-ref z (fx+ i3 1)))
+             (a1r (f64- (f64* b1r w1r) (f64* b1i w1i))) (a1i (f64+ (f64* b1r w1i) (f64* b1i w1r)))
+             (a2r (f64- (f64* b2r w2r) (f64* b2i w2i))) (a2i (f64+ (f64* b2r w2i) (f64* b2i w2r)))
+             (a3r (f64- (f64* b3r w3r) (f64* b3i w3i))) (a3i (f64+ (f64* b3r w3i) (f64* b3i w3r)))
+             (t0r (f64+ a0r a2r)) (t0i (f64+ a0i a2i)) (t1r (f64- a0r a2r)) (t1i (f64- a0i a2i))
+             (t2r (f64+ a1r a3r)) (t2i (f64+ a1i a3i)) (t3r (f64- a1r a3r)) (t3i (f64- a1i a3i)))
+        (r4-last
+          (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
+            (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set z
+              j2 (f64+ t0r t2r)) (fx+ j2 1) (f64+ t0i t2i))
+              i1 (f64+ t1r t3i)) (fx+ i1 1) (f64- t1i t3r))
+              i2 (f64- t0r t2r)) (fx+ i2 1) (f64- t0i t2i))
+              i3 (f64- t1r t3i)) (fx+ i3 1) (f64+ t1i t3r))
+          w q2 (fx+ j2 2) n2))))
+
+  ;; Dispatches all Radix-4 stages after bitrev-r2/r4 using precomputed W_{2m}.
+  (def- r4-stages ((z !f64-vec) (w f64-vec) (n2 i64) (q2 i64) (wstep i64)) -> !f64-vec
+    (if (fx>= q2 n2) z
+      (let* ((step4 (fxshl q2 2))
+             (ng (fx/ n2 step4))
+             ((z1 !f64-vec) (r4-sweep-j0 z 0 ng q2 step4)))
+        (if (fx= step4 n2)
+          (r4-last z1 w q2 2 n2)
+          (r4-stages (r4-j-outer z1 w n2 q2 wstep 2) w n2 step4 (fxshr wstep 2))))))
+
+  ;; Executes length-m complex FFT on interleaved real-pair buffer x[0..2m) using W_{2m}.
+  (def- fft-pow2-interleaved ((x f64-vec) (w f64-vec) (m i64)) -> f64-vec
+    (let* ((n2 (fxshl m 1))
+           (logm (fp/log2-exact m))
+           (br (bitrev2-loop (i64-vec-make m 0) 1 m m))
+           ((z0 !f64-vec) (f64-vec-make n2 0.0)))
+      (if (fx= (fxand logm 1) 0)
+        (r4-stages (bitrev-r4 x br z0 0 m) w n2 8 (fxshr m 3))
+        (r4-stages (bitrev-r2 x br z0 0 m) w n2 4 (fxshr m 2)))))
+
+  ;; Unpacks real-only DCT-I bins directly from z into out[0..m] using exact power-of-two inv-nf multiply.
+  (def- unpack-dct-pow2 ((z f64-vec) (w f64-vec) (out !f64-vec) (k i64) (m i64) (half-m i64)
+                         (inv-nf f64) (s f64)) -> f64-vec
+    (if (fx> k half-m) out
+      (let* ((mk (fx- m k)) (p1 (fxshl k 1)) (p2 (fxshl mk 1))
+             (wr1 (f64-vec-ref w p1)) (wi1 (f64-vec-ref w (fx+ p1 1)))
+             (h1r (f64* 0.5 (f64-vec-ref z p1))) (h1i (f64* 0.5 (f64-vec-ref z (fx+ p1 1))))
+             (h2r (f64* 0.5 (f64-vec-ref z p2))) (h2i (f64* 0.5 (f64-vec-ref z (fx+ p2 1))))
+             (er (f64+ h1r h2r)) (or0 (f64+ h1i h2i)) (oi (f64- h2r h1r))
+             (tr (f64- (f64* wr1 or0) (f64* wi1 oi))))
+        (unpack-dct-pow2 z w
+          (f64-vec-set (f64-vec-set out k (f64* (f64* (f64+ er tr) inv-nf) s))
+            mk (f64* (f64* (f64- er tr) inv-nf) s))
+          (fx+ k 1) m half-m inv-nf s))))
+
+  ;; Unpacks Hermitian spectrum into interleaved ri[2j]=Re(X[j]), ri[2j+1]=degf*Im(X[j]) for rootfinding.
+  (def- unpack-rfft-angular ((z f64-vec) (w f64-vec) (ri !f64-vec) (k i64) (m i64) (half-m i64)
+                             (degf f64)) -> f64-vec
+    (if (fx> k half-m) ri
+      (let* ((mk (fx- m k)) (p1 (fxshl k 1)) (p2 (fxshl mk 1))
+             (wr1 (f64-vec-ref w p1)) (wi1 (f64-vec-ref w (fx+ p1 1)))
+             (h1r (f64* 0.5 (f64-vec-ref z p1))) (h1i (f64* 0.5 (f64-vec-ref z (fx+ p1 1))))
+             (h2r (f64* 0.5 (f64-vec-ref z p2))) (h2i (f64* 0.5 (f64-vec-ref z (fx+ p2 1))))
+             (er (f64+ h1r h2r)) (or0 (f64+ h1i h2i))
+             (ei (f64- h1i h2i)) (oi (f64- h2r h1r))
+             (tr (f64- (f64* wr1 or0) (f64* wi1 oi)))
+             (ti (f64+ (f64* wr1 oi) (f64* wi1 or0))))
+        (unpack-rfft-angular z w
+          (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set ri
+            p1 (f64+ er tr)) (fx+ p1 1) (f64* degf (f64+ ei ti)))
+            p2 (f64- er tr)) (fx+ p2 1) (f64* degf (f64- ti ei)))
+          (fx+ k 1) m half-m degf))))
+
+  ;; Packs even c_n and odd (n/deg)*c_n into length-2k real buffer so one FFT yields F and F' simultaneously.
+  (def- pack-angular ((c f64-vec) (deg i64) (inv-d f64) (l i64) (n i64) (out !f64-vec)) -> f64-vec
+    (if (fx> n deg) out
+      (let* ((cn (f64-vec-ref c n)) (ev (f64* 0.5 cn)) (od (f64* ev (f64* (f64 n) inv-d))))
+        (pack-angular c deg inv-d l (fx+ n 1)
+          (f64-vec-set (f64-vec-set out n (f64+ ev od)) (fx- l n) (f64- ev od))))))
+
+  ;; Evaluates F(t_j) and F'(t_j) on t_j = j*pi/k for power-of-two k in [8, 65536], fail-closed on invalid/nonfinite input.
+  (def cheb-rfft-angular ((c f64-vec) (deg int) (k int)) -> (res/Result (pair f64-vec f64-vec) str)
+    (if (not (and (fixnump deg) (fixnump k)))
+      (res/Err "cheb: invalid angular FFT inputs")
+      (let ((d (fx+ deg 0)) (kk (fx+ k 0)))
+        (if (not (and (fx>= kk 8) (fx<= kk 65536) (fx= (fxand kk (fx- kk 1)) 0)
+                      (fx>= d 1) (fx< d (len c)) (fx< d (fxshl kk 1)) (all-finite-n? c 0 (fx+ d 1))))
+          (res/Err "cheb: invalid angular FFT inputs")
+          (let* ((lbuf (fxshl kk 1)) (degf (f64 d))
+                 (x (pack-angular c d (f64/ 1.0 degf) lbuf 1 (f64-vec-set (f64-vec-make lbuf 0.0) 0 (f64-vec-ref c 0))))
+                 (w (build-w2m kk))
+                 (z (fft-pow2-interleaved x w kk))
+                 (z0r (f64-vec-ref z 0)) (z0i (f64-vec-ref z 1))
+                 ((ri0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-make (fx+ lbuf 2) 0.0) 0 (f64+ z0r z0i)) lbuf (f64- z0r z0i)))
+                 (ri (unpack-rfft-angular z w ri0 1 kk (fxshr kk 1) degf)))
+            (if (all-finite-n? ri 0 (len ri)) (res/Ok (cons ri w)) (res/Err "cheb: nonfinite angular FFT result")))))))
 
   ;; Packs the even extension for DCT-I; inverse packing halves interior coefficients.
   (def- even-pack ((v f64-vec) (buf !f64-vec) (n i64) (i i64) (s f64) (inverse bool)) -> f64-vec
@@ -206,13 +712,40 @@
   (def- max-abs ((v f64-vec) (i i64) (n i64) (m f64)) -> f64
     (if (fx>= i n) m (max-abs v (fx+ i 1) n (fmax-m m (fabs-m (f64-vec-ref v i))))))
 
+  ;; Branch-free counted-loop even-extension packer for interior indices [1..n-1] using reciprocal inv-s.
+  (def- even-pack-fwd ((v f64-vec) (buf !f64-vec) (i i64) (n i64) (n2 i64) (inv-s f64)) -> f64-vec
+    (if (fx>= i n) buf
+      (let ((x (f64* (f64-vec-ref v i) inv-s)))
+        (even-pack-fwd v (f64-vec-set (f64-vec-set buf i x) (fx- n2 i) x) (fx+ i 1) n n2 inv-s))))
+
+  ;; Computes DCT-I of length-(n+1) samples for power-of-two n >= 8 reusing precomputed W_{2n}.
+  (def- dct-pow2 ((v f64-vec) (w f64-vec) (n i64) (s f64)) -> (res/Result f64-vec str)
+    (let* ((n2 (fx+ n n))
+           (x (if (and (f64> s 1.0e-200) (f64< s 1.0e200))
+                (let* ((inv-s (f64/ 1.0 s))
+                       ((b0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-make n2 0.0) 0 (f64* (f64-vec-ref v 0) inv-s))
+                                        n (f64* (f64-vec-ref v n) inv-s))))
+                  (even-pack-fwd v b0 1 n n2 inv-s))
+                (even-pack v (f64-vec-make n2 0.0) n 0 s nil)))
+           (z (fft-pow2-interleaved x w n))
+           (inv-nf (f64/ 1.0 (f64 n)))
+           (z0r (f64-vec-ref z 0)) (z0i (f64-vec-ref z 1))
+           ((o0 !f64-vec) (f64-vec-set (f64-vec-set (f64-vec-make (fx+ n 1) 0.0)
+                            0 (f64* (f64* (f64* 0.5 (f64+ z0r z0i)) inv-nf) s))
+                            n (f64* (f64* (f64* 0.5 (f64- z0r z0i)) inv-nf) s)))
+           (out (unpack-dct-pow2 z w o0 1 n (fxshr n 1) inv-nf s)))
+      (if (lanes-finite? out (fx+ n 1)) (res/Ok out) (res/Err "fft: numerical overflow"))))
+
   ;; The real FFT of an even extension computes DCT-I in O(N log N).
   (def- dct ((v f64-vec) (s f64)) -> (res/Result f64-vec str)
     (let ((n (fx- (len v) 1)))
-      (if (fx= n 0) (res/Ok v)
-        (match (fft/rfft (even-pack v (f64-vec-make (fx+ n n) 0.0) n 0 s nil))
-          ((res/Err msg) (res/Err msg))
-          ((res/Ok bins) (res/Ok (dct-out (fft/complexvec-re bins) (f64-vec-make (len v) 0.0) n 0 (f64 n) s)))))))
+      (cond
+        ((fx= n 0) (res/Ok v))
+        ((and (fx>= n 8) (fp/is-pow2-p n)) (dct-pow2 v (build-w2m n) n s))
+        (t
+         (match (fft/rfft (even-pack v (f64-vec-make (fx+ n n) 0.0) n 0 s nil))
+           ((res/Err msg) (res/Err msg))
+           ((res/Ok bins) (res/Ok (dct-out (fft/complexvec-re bins) (f64-vec-make (len v) 0.0) n 0 (f64 n) s))))))))
 
   ;; Converts Lobatto samples ordered from b to a to a full Chebyshev interpolant.
   (def cheb-from-values ((v f64-vec) (a f64) (b f64) (limits ChebLimits)) -> (res/Result ChebFun str)
@@ -221,11 +754,67 @@
                  (fx<= (fx- nv 1) (degree-budget limits)) (lanes-finite? v nv)))
         (res/Err "cheb: invalid or oversized Lobatto samples")
         (let ((s (max-abs v 0 nv 0.0)))
-          (match (dct v (if (f64= s 0.0) 1.0 s))
+          (match (with-arena (dct v (if (f64= s 0.0) 1.0 s)))
             ((res/Err msg) (res/Err msg))
             ((res/Ok c) (cheb-new c a b)))))))
 
-  ;; Doubled grids fill symmetric Lobatto pairs (i, n-i) together, skipping trig on reused even samples.
+  ;; Copies reused even-grid samples prev[k] into out[2*k] for k in [0..m] (4 GPRs, counted-loop BCE).
+  (def- copy-even ((prev f64-vec) (out !f64-vec) (k i64) (m i64)) -> !f64-vec
+    (if (fx> k m) out (copy-even prev (f64-vec-set out (fxshl k 1) (f64-vec-ref prev k)) (fx+ k 1) m)))
+
+  ;; Evaluates odd Lobatto nodes on canonical [-1, 1] using W_{2n} with zero interval XMM spills across callback f.
+  (def- sample-odd-unit ((f (fn (f64) f64)) (w f64-vec) (out !f64-vec) (i i64) (n i64)) -> (? f64-vec)
+    (let ((j (fx- n i)))
+      (if (fx>= i j) out
+        (let* ((ci (f64-vec-ref w (fxshl i 1)))
+               (yi (f ci)))
+          (if (not (fin-m yi)) nil
+            (let ((yj (f (f64- 0.0 ci))))
+              (if (not (fin-m yj)) nil
+                (sample-odd-unit f w (f64-vec-set (f64-vec-set out i yi) j yj) (fx+ i 2) n))))))))
+
+  ;; Evaluates all Lobatto pairs on canonical [-1, 1] using W_{2n} with zero interval XMM spills across callback f.
+  (def- sample-all-unit ((f (fn (f64) f64)) (w f64-vec) (out !f64-vec) (i i64) (n i64)) -> (? f64-vec)
+    (let ((j (fx- n i)))
+      (if (fx> i j) out
+        (let* ((ci (cond ((fx= i j) 0.0) ((fx= i 0) 1.0) (t (f64-vec-ref w (fxshl i 1)))))
+               (yi (f ci)))
+          (if (not (fin-m yi)) nil
+            (let (((o1 !f64-vec) (f64-vec-set out i yi)))
+              (if (fx= i j)
+                (sample-all-unit f w o1 (fx+ i 1) n)
+                (let ((yj (f (f64- 0.0 ci))))
+                  (if (not (fin-m yj)) nil
+                    (sample-all-unit f w (f64-vec-set o1 j yj) (fx+ i 1) n))))))))))
+
+  ;; Evaluates only odd Lobatto nodes (i, n-i) on a doubled power-of-two grid using precomputed W_{2n} (5 GPRs).
+  (def- sample-odd-w ((f (fn (f64) f64)) (w f64-vec) (out !f64-vec) (i i64) (n i64)
+                      (a f64) (b f64) (h f64) (ah f64)) -> (? f64-vec)
+    (let ((j (fx- n i)))
+      (if (fx>= i j) out
+        (let* ((ci (f64-vec-ref w (fxshl i 1)))
+               (yi (f (to-x-fast a b h ah ci))))
+          (if (not (fin-m yi)) nil
+            (let ((yj (f (to-x-fast a b h ah (f64- 0.0 ci)))))
+              (if (not (fin-m yj)) nil
+                (sample-odd-w f w (f64-vec-set (f64-vec-set out i yi) j yj) (fx+ i 2) n a b h ah))))))))
+
+  ;; Evaluates all symmetric Lobatto pairs on a fresh power-of-two grid using precomputed W_{2n} (5 GPRs).
+  (def- sample-all-w ((f (fn (f64) f64)) (w f64-vec) (out !f64-vec) (i i64) (n i64)
+                      (a f64) (b f64) (h f64) (ah f64)) -> (? f64-vec)
+    (let ((j (fx- n i)))
+      (if (fx> i j) out
+        (let* ((ci (cond ((fx= i j) 0.0) ((fx= i 0) 1.0) (t (f64-vec-ref w (fxshl i 1)))))
+               (yi (f (to-x-fast a b h ah ci))))
+          (if (not (fin-m yi)) nil
+            (let (((o1 !f64-vec) (f64-vec-set out i yi)))
+              (if (fx= i j)
+                (sample-all-w f w o1 (fx+ i 1) n a b h ah)
+                (let ((yj (f (to-x-fast a b h ah (f64- 0.0 ci)))))
+                  (if (not (fin-m yj)) nil
+                    (sample-all-w f w (f64-vec-set o1 j yj) (fx+ i 1) n a b h ah))))))))))
+
+  ;; Fallback sampler for non-power-of-two grids (small budgets < 16 or odd degree ceilings).
   (def- sample ((f (fn (f64) f64)) (a f64) (b f64) (h f64) (ah f64) (n i64) (nf f64)
                 (prev f64-vec) (has-prev bool) (out !f64-vec) (i i64)) -> (? f64-vec)
     (let ((j (fx- n i)))
@@ -253,32 +842,74 @@
   (def- chop ((c f64-vec) (n i64) (s f64) (tol f64)) -> i64
     (if (or (fx= n 0) (f64> (f64/ (fabs-m (f64-vec-ref c n)) s) tol)) n (chop c (fx- n 1) s tol)))
 
-  ;; Independent probes catch common grid aliasing, including unresolved oscillations with tiny coefficients.
+  ;; Fills the 6 independent golden-ratio probe physical coordinates and their canonical images.
+  (def- fill-probes ((xs !f64-vec) (ys !f64-vec) (i i64) (a f64) (b f64) (h f64) (ah f64)) -> (pair f64-vec f64-vec)
+    (if (fx>= i 6) (cons xs ys)
+      (let* ((u (f64* 0.6180339887498949 (f64 (fx+ i 1))))
+             (y (f64- (f64* 2.0 (f64- u (f64 (f64->int u)))) 1.0))
+             (x (to-x-fast a b h ah y)))
+        (fill-probes (f64-vec-set xs i x) (f64-vec-set ys i (to-y-fast a b h ah x)) (fx+ i 1) a b h ah))))
+
+  ;; Verifies callback values against precomputed Clenshaw probe expectations in exact order 0..5.
+  (def- check-probes ((f (fn (f64) f64)) (xs f64-vec) (ex f64-vec) (i i64) (s f64) (tol f64)) -> sym
+    (if (fx>= i 6) 'ok
+      (let ((actual (f (f64-vec-ref xs i))))
+        (cond ((not (fin-m actual)) 'nonfinite)
+          ((not (fle-m (f64/ (fabs-m (f64- actual (f64-vec-ref ex i))) s) tol)) 'unresolved)
+          (t (check-probes f xs ex (fx+ i 1) s tol))))))
+
+  ;; Independent probes catch common grid aliasing, using 4-way pipelined Clenshaw for k >= 4.
   (def- probe ((f (fn (f64) f64)) (a f64) (b f64) (h f64) (ah f64) (c f64-vec) (n i64)
                (s f64) (tol f64) (i i64)) -> sym
-    (if (fx>= i 7) 'ok
-      (let* ((u (f64* 0.6180339887498949 (f64 i)))
-             (y (f64- (f64* 2.0 (f64- u (f64 (f64->int u)))) 1.0))
-             (x (to-x-fast a b h ah y))
-             (actual (f x))
-             (yx (to-y-fast a b h ah x))
-             (expected (clenshaw c yx (f64+ yx yx) 0 n 0.0 0.0)))
-        (cond ((not (fin-m actual)) 'nonfinite)
-          ((not (fle-m (f64/ (fabs-m (f64- actual expected)) s) tol)) 'unresolved)
-          (t (probe f a b h ah c n s tol (fx+ i 1)))))))
+    (cond
+      ((and (fx= i 1) (fx>= n 4))
+       (let* ((pr (fill-probes (f64-vec-make 6 0.0) (f64-vec-make 6 0.0) 0 a b h ah))
+              (xs (car pr)) (ys (cdr pr))
+              (cr (rev-coeffs c (f64-vec-make (fx+ n 1) 0.0) 0 n))
+              (end (fxand n -2))
+              (y0 (f64-vec-ref ys 0)) (y1 (f64-vec-ref ys 1)) (y2 (f64-vec-ref ys 2)) (y3 (f64-vec-ref ys 3))
+              (y4 (f64-vec-ref ys 4)) (y5 (f64-vec-ref ys 5))
+              ((e1 !f64-vec) (clenshaw4-rev cr (f64-vec-make 8 0.0) 0 0 end n
+                               (f64+ y0 y0) (f64+ y1 y1) (f64+ y2 y2) (f64+ y3 y3)
+                               0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0))
+              ((e2 !f64-vec) (clenshaw4-rev cr e1 4 0 end n
+                               (f64+ y4 y4) (f64+ y5 y5) (f64+ y4 y4) (f64+ y5 y5)
+                               0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0)))
+         (check-probes f xs e2 0 s tol)))
+      ((fx>= i 7) 'ok)
+      (t
+       (let* ((u (f64* 0.6180339887498949 (f64 i)))
+              (y (f64- (f64* 2.0 (f64- u (f64 (f64->int u)))) 1.0))
+              (x (to-x-fast a b h ah y))
+              (actual (f x))
+              (yx (to-y-fast a b h ah x))
+              (expected (clenshaw c yx (f64+ yx yx) 0 n 0.0 0.0)))
+         (cond ((not (fin-m actual)) 'nonfinite)
+           ((not (fle-m (f64/ (fabs-m (f64- actual expected)) s) tol)) 'unresolved)
+           (t (probe f a b h ah c n s tol (fx+ i 1))))))))
 
   ;; Copy prefix [0..n) of an f64-vec into a fresh buffer.
   (def- copy-prefix ((src f64-vec) (dst !f64-vec) (i i64) (n i64)) -> f64-vec
     (if (fx>= i n) dst (copy-prefix src (f64-vec-set dst i (f64-vec-ref src i)) (fx+ i 1) n)))
 
-  ;; One adaptive step, requiring both a quiet tail and independent probe agreement.
+  ;; One adaptive step, sharing W_{2n} between Lobatto sampling and DCT-I on power-of-two grids.
   (def- adaptive ((f (fn (f64) f64)) (a f64) (b f64) (h f64) (ah f64) (tol f64)
                   (n i64) (max-n i64) (prev f64-vec)) -> (res/Result ChebFun str)
     (if (fx> n max-n) (res/Err "cheb: could not resolve function within degree budget")
-      (let ((v (sample f a b h ah n (f64 n) prev (fx> (len prev) 0) (f64-vec-make (fx+ n 1) 0.0) 0)))
+      (let* ((pow2 (and (fx>= n 8) (fp/is-pow2-p n)))
+             (w (if pow2 (build-w2m n) (f64-vec-make 0 0.0)))
+             (has-prev (fx> (len prev) 0))
+             (unit (and (f64= a -1.0) (f64= b 1.0)))
+             (v (if pow2
+                  (if has-prev
+                    (let (((ob !f64-vec) (copy-even prev (f64-vec-make (fx+ n 1) 0.0) 0 (fxshr n 1))))
+                      (if unit (sample-odd-unit f w ob 1 n) (sample-odd-w f w ob 1 n a b h ah)))
+                    (let (((ob !f64-vec) (f64-vec-make (fx+ n 1) 0.0)))
+                      (if unit (sample-all-unit f w ob 0 n) (sample-all-w f w ob 0 n a b h ah))))
+                  (sample f a b h ah n (f64 n) prev has-prev (f64-vec-make (fx+ n 1) 0.0) 0))))
         (if (null v) (res/Err "cheb: non-finite callback value")
           (let* ((m (max-abs v 0 (fx+ n 1) 0.0)) (s (if (f64= m 0.0) 1.0 m)))
-            (match (dct v s)
+            (match (if pow2 (dct-pow2 v w n s) (dct v s))
               ((res/Err msg) (res/Err msg))
               ((res/Ok c)
                (let* ((fft-floor (f64* 2.220446049250313e-16 (f64+ 2.0 (f64* 0.25 (mp/log2 (f64 (if (fx< n 1) 1 n)))))))
@@ -296,7 +927,7 @@
                           ((fx<= next max-n) (adaptive f a b h ah tol next max-n v))
                           (t (adaptive f a b h ah tol max-n max-n (f64-vec-make 0 0.0)))))))))))))))
 
-  ;; Doubles the Lobatto order starting at 16 (or at the whole budget below 16) and chops the machine-zero tail.
+  ;; Doubles the Lobatto order starting at 16 (or at the whole budget below 16) and chops the tail.
   (def cheb-from-fn ((f (fn (f64) f64)) (a f64) (b f64) (tol f64) (limits ChebLimits)) -> (res/Result ChebFun str)
     (if (not (and (cheb-limits-valid-p limits) (cheb-interval-valid-p a b)
                (fge-m tol 2.220446049250313e-16) (f64< tol 1.0)))
