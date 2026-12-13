@@ -71,7 +71,7 @@ Explore the Alien Stack at a glance: click any pillar icon or link below to jump
     <td valign="middle">
       <strong><a href="#5-web-alienweb">5. Web (AlienWeb)</a></strong> (<a href="docs/ALIEN-WEB-GUIDE.md">Web</a> · <a href="docs/ALIEN-MVC-GUIDE.md">MVC</a> · <a href="https://alienlang.github.io/alien/playground/">Live Playground</a>)<br>
       • A zero-C, green-actor web stack and compile-time full-stack MVC framework.<br>
-      • <strong>43.2k req/s</strong> full-stack SSR (10.1x Go, 1.56x Bun), <strong>1.44x-6.26x</strong> TechEmpower vs Bun/Go, <strong>454.9k RPC/s</strong> (1.03x C), <strong>925</strong> public Lean proofs.
+      • <strong>45.8k / 42.2k req/s</strong> Raw AlienWeb / AlienMVC full-stack SSR (10.6x / 9.8x Go, 1.71x / 1.58x Bun), <strong>1.44x-6.26x</strong> TechEmpower vs Bun/Go, <strong>454.9k RPC/s</strong> (1.03x C), <strong>925</strong> public Lean proofs.
     </td>
   </tr>
   <tr>
@@ -618,11 +618,11 @@ export function agNextAccum(accum: bigint, dtUs: bigint, fixedDt: bigint, maxSub
 - **Full-stack with AlienDB & [AlienMVC](docs/ALIEN-MVC-GUIDE.md) ([MVC benchmarks](bench/web/mvc/README.md)):**
   - **58** AlienMVC modules with SSE/WebSocket live views and `wasm32` browser RPC
   - **143** public Lean 4 MVC proofs ([`AlienMvcSafety.lean`](bench/verify/mvc/AlienMvcSafety.lean))
-  - Full-stack board app in **211 LOC** (**2.4x-2.5x** smaller than Go/Raw)
-  - **43.2k req/s** full-stack SSR (**10.1x** Go, **1.56x** Bun; **2.8x** lower RAM & **2.7x** lower p99 than Bun at `48.1 MB`)
-  - **115.7k req/s** Bearer JSON (**1.18x** Bun, **2.28x** Go; `682 us` p99 at `28.9 MB`)
-  - **138.8k req/s** MVCC writes (**1.20x** Go at **1.77x** lower p99, `653 us`)
-  - **202.6k req/s** `422` SSR re-renders (**2.08x** Bun, **2.52x** Go; `388 us` p99 at `23.2 MB`)
+  - Full-stack board app in **211 LOC** with AlienMVC (**2.1x** smaller than Raw AlienWeb `437 LOC`, **2.4x** smaller than Go `509 LOC`)
+  - **45.8k / 42.2k req/s** Raw AlienWeb / AlienMVC full-stack SSR (**10.6x / 9.8x** Go, **1.71x / 1.58x** Bun; `40.9 / 49.2 MB` RSS, `1,151 / 1,423 us` p99 vs Bun `131.7 MB` & `3,996 us`)
+  - **124.5k / 117.9k req/s** Raw AlienWeb / AlienMVC Bearer JSON (**1.26x / 1.19x** Bun, **2.45x / 2.33x** Go; `605 / 726 us` p99 at `37.0 / 31.1 MB`)
+  - **146.7k / 142.0k req/s** Raw AlienWeb / AlienMVC MVCC writes (**1.27x / 1.23x** Go at **1.78x / 1.86x** lower p99, `619 / 595 us`, `254.9 / 271.0 MB` RSS)
+  - **257.1k / 203.3k req/s** Raw AlienWeb / AlienMVC `422` SSR re-renders (**2.52x / 1.99x** Bun, **3.26x / 2.57x** Go; `408 / 428 us` p99 at `13.8 / 25.9 MB`)
 - **TechEmpower-style 5-endpoint HTTP + AlienDB suite ([benchmarks](bench/web/techempower/README.md)):**
   - **454.0k req/s** `/json` (**1.55x** Bun, **2.49x** Go)
   - **342.4k req/s** `/db` (**1.44x** Bun, **1.83x** Go)
@@ -724,7 +724,7 @@ def app_routes() -> res.Result[route.Router, web.Weberr]:
 
 ## 6. Database (AlienDB)
 
-**AlienDB (`lib/db/`, 63 modules: 27 core/lite + 36 opt-in)** scales from a **32.6 KiB** gzipped embedded Wasm library (`10.08x` smaller than `sql.js`; `82.3 KiB` full multimodal) to multi-process `ALNR` TCP/mTLS clusters with 2PC, quorum replication, rolling membership, and HA Raft.
+**AlienDB (`lib/db/`, 64 modules: 27 core/lite + 37 opt-in)** scales from a **32.6 KiB** gzipped embedded Wasm library (`10.08x` smaller than `sql.js`; `82.3 KiB` full multimodal) to multi-process `ALNR` TCP/mTLS clusters with 2PC, quorum replication, rolling membership, and HA Raft.
 It executes **AlienQL (AQL)** natively over B+Tree, 4 KiB pager, columnar, HNSW, BM25, and `JSONB`/GIN storage (SQL is render-only for export).
 
 - **Transactional, cluster & bulk-ingest throughput ([full tables](docs/ALIEN-DB-GUIDE.md#11-head-to-head-benchmarks-7-databases--mobile-hardware)):**

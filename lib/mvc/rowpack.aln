@@ -1,17 +1,5 @@
-;;; lib/mvc/rowpack.aln -- Pure flat binary codec for DbRow batches crossing actor boundaries.
-;;; A packed batch is one immutable string, so a Reader reply costs one byte copy per chunk instead of a
-;;; per-object deep copy of DbRow/DbVal trees, and typed decoders read columns at fixed offsets with zero
-;;; intermediate DbRow/DbVal allocation. 100% pure (--caps none).
-;;;
-;;; Row layout at absolute offset p (all integers little-endian):
-;;;   [p, p+8)       i64 pk
-;;;   [p+8, p+12)    u32 column count n
-;;;   [p+12, p+16)   u32 absolute end offset of the row
-;;;   [p+16, p+16+4n) u32 absolute offset of each column value
-;;; Column value: u8 tag, then 0 DbNull | 1 DbInt i64 | 2 DbReal f64 | 3 DbText u32 len + bytes |
-;;;   4 DbBool u8 | 5 DbBytes u32 len + bytes.
-;;; Every decoder validates the bytes it reads (header, offset table, payload bounds, fixnum range, bool bytes), so
-;;; truncated or corrupt input yields a diagnostic instead of a trap, an over-read or an unbounded allocation.
+;;; lib/mvc/rowpack.aln -- Compatibility facade delegating to the general pure db.rowpack codec (lib/db/rowpack.aln).
+;;; 100% pure (--caps none --strict-types). Preserves every mvc.rowpack export with zero duplication.
 
 (module mvc.rowpack
   (export rowpack-push-row! rowpack-push-rows! rowpack-i64-ok
@@ -22,186 +10,55 @@
 
   (import result :as res)
   (import db.types :as dbt)
+  (import db.rowpack :as rp)
 
   ;; Column tag of a DbInt value.
-  (def ROWPACK-TAG-INT () -> i64 1)
+  (def ROWPACK-TAG-INT () -> i64 (rp/ROWPACK-TAG-INT))
+
   ;; Column tag of a DbText value.
-  (def ROWPACK-TAG-TEXT () -> i64 3)
+  (def ROWPACK-TAG-TEXT () -> i64 (rp/ROWPACK-TAG-TEXT))
+
   ;; Column tag of a DbBool value.
-  (def ROWPACK-TAG-BOOL () -> i64 4)
+  (def ROWPACK-TAG-BOOL () -> i64 (rp/ROWPACK-TAG-BOOL))
 
-  ;; Encoded byte size of one column value (tag included).
-  (def- val-size ((v dbt/DbVal)) -> i64
-    (match v
-      ((dbt/DbNull) 1)
-      ((dbt/DbInt _) 9)
-      ((dbt/DbReal _) 9)
-      ((dbt/DbText s) (fx+ 5 (len s)))
-      ((dbt/DbBool _) 2)
-      ((dbt/DbBytes s) (fx+ 5 (len s)))))
-
-  ;; Total encoded size of vs[i..n) added to acc.
-  (def- vals-size ((vs (vec dbt/DbVal)) (i i64) (n i64) (acc i64)) -> i64
-    (if (fx>= i n) acc (vals-size vs (fx+ i 1) n (fx+ acc (val-size (at vs i))))))
-
-  ;; Append the absolute offset table of vs[i..n), the first value starting at off.
-  (def- push-offsets! ((sb !strbuf) (vs (vec dbt/DbVal)) (i i64) (n i64) (off i64)) -> !strbuf
-    (if (fx>= i n) sb
-      (push-offsets! (strbuf-push-u32! sb off) vs (fx+ i 1) n (fx+ off (val-size (at vs i))))))
-
-  ;; Append one tagged column value.
-  (def- push-val! ((sb !strbuf) (v dbt/DbVal)) -> !strbuf
-    (match v
-      ((dbt/DbNull) (strbuf-push-byte! sb 0))
-      ((dbt/DbInt n) (strbuf-push-u64! (strbuf-push-byte! sb 1) n))
-      ((dbt/DbReal r) (strbuf-push-f64! (strbuf-push-byte! sb 2) r))
-      ((dbt/DbText s) (strbuf-push-str! (strbuf-push-u32! (strbuf-push-byte! sb 3) (len s)) s))
-      ((dbt/DbBool b) (strbuf-push-byte! (strbuf-push-byte! sb 4) (if b 1 0)))
-      ((dbt/DbBytes s) (strbuf-push-str! (strbuf-push-u32! (strbuf-push-byte! sb 5) (len s)) s))))
-
-  ;; Append the values vs[i..n) in column order.
-  (def- push-vals! ((sb !strbuf) (vs (vec dbt/DbVal)) (i i64) (n i64)) -> !strbuf
-    (if (fx>= i n) sb (push-vals! (push-val! sb (at vs i)) vs (fx+ i 1) n)))
-
-  ;; Append one row (header, offset table and values) at the builder's current length.
-  (def rowpack-push-row! ((sb !strbuf) (r dbt/DbRow)) -> !strbuf
-    (let* ((vs (dbt/dbrow-vals r))
-           (n (len vs))
-           (base (strbuf-len sb))
-           (hdr (fx+ 16 (fx* 4 n)))
-           (end (fx+ base (fx+ hdr (vals-size vs 0 n 0))))
-           ((sb1 !strbuf) (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u64! sb (dbt/dbrow-pk r)) n) end)))
-      (push-vals! (push-offsets! sb1 vs 0 n (fx+ base hdr)) vs 0 n)))
+  ;; Append one row (header, offset table, and values) at the builder's current length.
+  (def rowpack-push-row! ((sb !strbuf) (r dbt/DbRow)) -> !strbuf (rp/rowpack-push-row! sb r))
 
   ;; Append a u32 row count followed by every row of rs in order.
-  (def rowpack-push-rows! ((sb !strbuf) (rs (list dbt/DbRow))) -> !strbuf
-    (push-rows-loop! (strbuf-push-u32! sb (len rs)) rs))
+  (def rowpack-push-rows! ((sb !strbuf) (rs (list dbt/DbRow))) -> !strbuf (rp/rowpack-push-rows! sb rs))
 
-  ;; Append rows in list order.
-  (def- push-rows-loop! ((sb !strbuf) (rs (list dbt/DbRow))) -> !strbuf
-    (if (null rs) sb (push-rows-loop! (rowpack-push-row! sb (car rs)) (cdr rs))))
-
-  ;; True iff the 8-byte integer at o lies inside s and its top byte keeps it within the 61-bit fixnum range
-  ;; [-2^60, 2^60 - 1], so bytes-i64-at returns an i64 instead of a BigInt that traps at an i64 boundary.
-  (def rowpack-i64-ok ((s str) (o i64)) -> bool
-    (and (fx>= o 0) (fx<= o (len s)) (fx>= (fx- (len s) o) 8)
-         (let ((b7 (byte s (fx+ o 7)))) (or (fx<= b7 15) (fx>= b7 240)))))
+  ;; True iff the 8-byte integer at o lies inside s and fits the signed 61-bit fixnum range.
+  (def rowpack-i64-ok ((s str) (o i64)) -> bool (rp/rowpack-i64-ok s o))
 
   ;; Primary key of the row at p.
-  (def rowpack-row-pk ((s str) (p i64)) -> i64 (bytes-i64-at s p))
+  (def rowpack-row-pk ((s str) (p i64)) -> i64 (rp/rowpack-row-pk s p))
 
   ;; Column count of the row at p.
-  (def rowpack-row-ncols ((s str) (p i64)) -> i64 (bytes-u32-at s (fx+ p 8)))
+  (def rowpack-row-ncols ((s str) (p i64)) -> i64 (rp/rowpack-row-ncols s p))
 
   ;; Absolute offset just past the row at p.
-  (def rowpack-row-end ((s str) (p i64)) -> i64 (bytes-u32-at s (fx+ p 12)))
+  (def rowpack-row-end ((s str) (p i64)) -> i64 (rp/rowpack-row-end s p))
 
-  ;; End offset of the row at p when its header is sound (header and offset table inside s, a fixnum pk and
-  ;; p + 16 + 4n <= end <= len(s), so walking rows always advances), else -1.
-  (def rowpack-row-next ((s str) (p i64)) -> i64
-    (let ((n (len s)))
-      (if (or (fx< p 0) (fx> p n) (fx< (fx- n p) 16)) -1
-        (let ((b7 (byte s (fx+ p 7))) (e (bytes-u32-at s (fx+ p 12))))
-          (if (and (or (fx<= b7 15) (fx>= b7 240)) (fx<= (fx+ (fx+ p 16) (fx* 4 (bytes-u32-at s (fx+ p 8)))) e) (fx<= e n))
-            e -1)))))
-
-  ;; Absolute offset of column i of the row at p.
-  (def- col-off ((s str) (p i64) (i i64)) -> i64 (bytes-u32-at s (fx+ p (fx+ 16 (fx* 4 i)))))
-
-  ;; True iff the tag-tagged value at o (hdr <= o < end <= len(s)) lies wholly before end, with an integer inside the
-  ;; 61-bit fixnum range and a boolean byte of 0 or 1; false for an unknown tag. Inlined into the per-column loops.
-  (defmacro val-ok (s o tag end)
-    `(let ((s# ,s) (o# ,o) (e# ,end))
-       (case ,tag
-         (1 (and (fx<= (fx+ o# 9) e#) (let ((b7# (byte s# (fx+ o# 8)))) (or (fx<= b7# 15) (fx>= b7# 240)))))
-         (3 (and (fx<= (fx+ o# 5) e#) (fx<= (fx+ (fx+ o# 5) (bytes-u32-at s# (fx+ o# 1))) e#)))
-         (4 (and (fx<= (fx+ o# 2) e#) (fx<= (byte s# (fx+ o# 1)) 1)))
-         (0 t)
-         (2 (fx<= (fx+ o# 9) e#))
-         (5 (and (fx<= (fx+ o# 5) e#) (fx<= (fx+ (fx+ o# 5) (bytes-u32-at s# (fx+ o# 1))) e#)))
-         (else nil))))
+  ;; Validated end offset of the row at p, or -1 if truncated or malformed.
+  (def rowpack-row-next ((s str) (p i64)) -> i64 (rp/rowpack-row-next s p))
 
   ;; Tag of column i of the prechecked row at p.
-  (def rowpack-col-tag ((s str) (p i64) (i i64)) -> i64 (byte s (col-off s p i)))
+  (def rowpack-col-tag ((s str) (p i64) (i i64)) -> i64 (rp/rowpack-col-tag s p i))
 
   ;; Integer payload of column i of a row that passed rowpack-row-check.
-  (def rowpack-col-i64 ((s str) (p i64) (i i64)) -> i64 (bytes-i64-at s (fx+ (col-off s p i) 1)))
+  (def rowpack-col-i64 ((s str) (p i64) (i i64)) -> i64 (rp/rowpack-col-i64 s p i))
 
   ;; Text or bytes payload of column i of a row that passed rowpack-row-check.
-  (def rowpack-col-str ((s str) (p i64) (i i64)) -> str
-    (let ((o (col-off s p i)))
-      (sub s (fx+ o 5) (fx+ (fx+ o 5) (bytes-u32-at s (fx+ o 1))))))
+  (def rowpack-col-str ((s str) (p i64) (i i64)) -> str (rp/rowpack-col-str s p i))
 
   ;; Boolean payload of column i of a row that passed rowpack-row-check.
-  (def rowpack-col-bool ((s str) (p i64) (i i64)) -> bool (fx= (byte s (fx+ (col-off s p i) 1)) 1))
+  (def rowpack-col-bool ((s str) (p i64) (i i64)) -> bool (rp/rowpack-col-bool s p i))
 
-  ;; Column type name of tag (for decode diagnostics).
-  (def- tag-name ((tag i64)) -> str (case tag (1 "i64") (3 "str") (4 "bool") (else "?")))
+  ;; Typed decode precheck of the row at p against ASCII digit string tags; returns "" or diagnostic.
+  (def rowpack-row-check ((s str) (p i64) (tags str)) -> str (rp/rowpack-row-check s p tags))
 
-  ;; "" iff columns i..n of the sound-header row at p (offset table ending at hdr, values ending at end) carry the tags
-  ;; of digit string tags positionally and each value lies inside [hdr, end) (see val-ok), else a diagnostic.
-  (def- tags-loop ((s str) (p i64) (i i64) (n i64) (tags str) (hdr i64) (end i64)) -> str
-    (cond
-      ((fx>= i (len tags)) (if (fx= i n) "" "dbrow: too many columns"))
-      ((fx>= i n) "dbrow: too few columns")
-      (t (let ((o (bytes-u32-at s (fx+ p (fx+ 16 (fx* 4 i))))) (want (fx- (byte tags i) 48)))
-           (cond
-             ((or (fx< o hdr) (fx>= o end)) (cat "rowpack: column " (str i) " offset out of bounds"))
-             ((not (fx= (byte s o) want)) (cat "dbrow: column " (str i) " is not " (tag-name want)))
-             ((val-ok s o want end) (tags-loop s p (fx+ i 1) n tags hdr end))
-             (t (cat "rowpack: column " (str i) " is truncated or malformed")))))))
+  ;; Validate and decode the row at p into a fresh DbRow.
+  (def rowpack-read-row ((s str) (p i64)) -> (res/Result dbt/DbRow str) (rp/rowpack-read-row s p))
 
-  ;; Typed decode precheck of the row at p (same contract as mvc.schema/mvc__row-check): a sound header, every
-  ;; column payload inside the row, exact arity, per-column tags (one ASCII digit per column, e.g. "133"), and column
-  ;; 0 an integer equal to the row pk. Returns "" or a diagnostic, never trapping on truncated or corrupt bytes.
-  (def rowpack-row-check ((s str) (p i64) (tags str)) -> str
-    (let ((end (rowpack-row-next s p)))
-      (if (fx< end 0) "rowpack: truncated or malformed row header"
-        (let* ((n (rowpack-row-ncols s p)) (why (tags-loop s p 0 n tags (fx+ (fx+ p 16) (fx* 4 n)) end)))
-          (cond
-            ((not (equal why "")) why)
-            ((fx= n 0) "dbrow: no columns")
-            ((not (fx= (rowpack-col-tag s p 0) 1)) "dbrow: pk column is not an integer")
-            ((fx= (rowpack-col-i64 s p 0) (rowpack-row-pk s p)) "")
-            (t "dbrow: pk column disagrees with row pk"))))))
-
-  ;; True iff every column i..n of the sound-header row at p has its value inside [hdr, end) (see val-ok).
-  (def- cols-ok ((s str) (p i64) (i i64) (n i64) (hdr i64) (end i64)) -> bool
-    (if (fx>= i n) t
-      (let ((o (col-off s p i)))
-        (if (and (fx>= o hdr) (fx< o end) (val-ok s o (byte s o) end)) (cols-ok s p (fx+ i 1) n hdr end) nil))))
-
-  ;; Generic DbVal of well-formed column i of the row at p.
-  (def- read-val ((s str) (p i64) (i i64)) -> dbt/DbVal
-    (let* ((o (col-off s p i)) (tag (byte s o)))
-      (case tag
-        (1 (dbt/DbInt (bytes-i64-at s (fx+ o 1))))
-        (2 (dbt/DbReal (bytes-f64-at s (fx+ o 1))))
-        (3 (dbt/DbText (sub s (fx+ o 5) (fx+ (fx+ o 5) (bytes-u32-at s (fx+ o 1))))))
-        (4 (dbt/DbBool (fx= (byte s (fx+ o 1)) 1)))
-        (5 (dbt/DbBytes (sub s (fx+ o 5) (fx+ (fx+ o 5) (bytes-u32-at s (fx+ o 1))))))
-        (else (dbt/DbNull)))))
-
-  ;; Fill v[i..n) with the decoded columns of the row at p.
-  (def- fill-vals ((s str) (p i64) (i i64) (n i64) (v (!vec dbt/DbVal))) -> (!vec dbt/DbVal)
-    (if (fx>= i n) v (fill-vals s p (fx+ i 1) n (vec-set v i (read-val s p i)))))
-
-  ;; Decode the row at p into a fresh DbRow after validating it (so a column count is only allocated once the
-  ;; offset table it implies is inside s); Err on truncated or malformed bytes.
-  (def rowpack-read-row ((s str) (p i64)) -> (res/Result dbt/DbRow str)
-    (let* ((end (rowpack-row-next s p)) (n (if (fx< end 0) 0 (rowpack-row-ncols s p))))
-      (if (or (fx< end 0) (not (cols-ok s p 0 n (fx+ (fx+ p 16) (fx* 4 n)) end))) (res/Err "rowpack: malformed row")
-        (res/Ok (dbt/make-dbrow (rowpack-row-pk s p) (fill-vals s p 0 n (vec-make n (dbt/DbNull))))))))
-
-  ;; Decode the u32-counted row list at p: its rows in order and the offset just past it, or Err on malformed bytes.
-  (def rowpack-read-rows ((s str) (p i64)) -> (res/Result (pair (list dbt/DbRow) i64) str)
-    (let ((n (len s)))
-      (if (or (fx< p 0) (fx> p n) (fx< (fx- n p) 4)) (res/Err "rowpack: truncated row count")
-        (read-rows-loop s (fx+ p 4) (bytes-u32-at s p) nil))))
-
-  ;; Decode k consecutive rows starting at p, prepending to acc (reversed at the end); each row strictly advances p.
-  (def- read-rows-loop ((s str) (p i64) (k i64) (acc (list dbt/DbRow))) -> (res/Result (pair (list dbt/DbRow) i64) str)
-    (if (fx<= k 0) (res/Ok (cons (reverse acc) p))
-      (match (rowpack-read-row s p)
-        ((res/Err m) (res/Err m))
-        ((res/Ok r) (read-rows-loop s (rowpack-row-end s p) (fx- k 1) (cons r acc)))))))
+  ;; Decode the u32-counted row list at p into (rows . next-offset).
+  (def rowpack-read-rows ((s str) (p i64)) -> (res/Result (pair (list dbt/DbRow) i64) str) (rp/rowpack-read-rows s p)))

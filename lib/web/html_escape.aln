@@ -10,6 +10,7 @@
     strbuf-push-html-text! strbuf-push-html-attr! strbuf-push-user-id! strbuf-push-safe-url!
     html-escape-text html-escape-attr
     fmt-form-open fmt-form-input fmt-form-label fmt-form-textarea fmt-form-submit fmt-form-err
+    fmt-plain-attr fmt-url-attr
     valid-json-script-id-p html-nonce-valid-p strbuf-push-i64-fast! push-json-script-loop safe-url-int-prefix-p)
 
   ;; Local ASCII lowercase loop (keeps this module dependency-free).
@@ -532,6 +533,18 @@
   ;; Render escaped <p class="field-error">...</p>.
   (def fmt-form-err ((msg str)) -> str
     (strbuf-to-str (strbuf-push-str! (strbuf-push-html-text! (strbuf-push-str! (strbuf-new 64) "<p class=\"field-error\">") msg) "</p>")))
+
+  ;; Render one allowlisted plain attribute (with optional "u-" user-ID prefix) into a single string with zero ADT boxing.
+  (def fmt-plain-attr ((lead str) (uid-pfx bool) (v str)) -> str
+    (let* (((sb0 !strbuf) (strbuf-push-str! (strbuf-new (fx+ (len lead) (fx+ (len v) 8))) lead))
+           ((sb1 !strbuf) (if uid-pfx (strbuf-push-str! sb0 "u-") sb0)))
+      (strbuf-to-str (strbuf-push-byte! (strbuf-push-html-attr! sb1 v) 34))))
+
+  ;; Render one allowlisted validated URL attribute into a single string, validating before sizing the output buffer.
+  (def fmt-url-attr ((lead str) (u str)) -> str
+    (let* ((safe (html-safe-url u))
+           ((sb0 !strbuf) (strbuf-push-str! (strbuf-new (fx+ (len lead) (fx+ (len safe) 16))) lead)))
+      (strbuf-to-str (strbuf-push-byte! (strbuf-push-html-attr! sb0 safe) 34))))
 
   ;; Verify HJsonScript reserved ID syntax: ^aw-[a-z0-9_-]{1,60}$.
   (def- json-id-loop ((s str) (i i64) (n i64)) -> bool

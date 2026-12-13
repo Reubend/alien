@@ -22,6 +22,10 @@
           json-null json-true json-false
           json-null-p json-true-p json-false-p json-bool-p
           quote-str json-quote-str
+          strbuf-push-json-str! strbuf-push-json-slice!
+          strbuf-push-json-i64! strbuf-push-json-field-i64!
+          strbuf-push-json-field-str-open! strbuf-push-json-field-slice-open! strbuf-push-json-field-bool!
+          json-i64-len json-escaped-slice-rem
           parse-array-item parse-unique parse-unique-array-item parse-capped parse-unique-capped parse-range stringify-lines stringify-shape stringify-line-into try-stringify-line-into)
   (import json_scan :as scan)
 
@@ -666,6 +670,170 @@
 
   ;; Serializes a raw string into double-quoted JSON string literal (alias for quote-str).
   (def json-quote-str ((s str)) -> str (quote-str s))
+
+  ;; Two-digit ASCII decimal table ("00".."99") for fast inline integer formatting.
+  (def- json-dec-pairs () -> str
+    "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899")
+
+  ;; Push a zero-padded 4-digit integer (0..9999) as one inline u32 store.
+  (def- push-json-4d! ((sb !strbuf) (v i64) (tbl str)) -> !strbuf
+    (let ((hi (fx/ v 100)))
+      (strbuf-push-u32! sb
+        (fxor (bytes-u16-at tbl (fxshl hi 1))
+              (fxshl (bytes-u16-at tbl (fxshl (fx- v (fx* hi 100)) 1)) 16)))))
+
+  ;; Push a non-negative integer (0..9999) without leading zeros using inline u8/u16/u32 stores.
+  (def- push-json-small! ((sb !strbuf) (v i64) (tbl str)) -> !strbuf
+    (cond
+      ((fx< v 10) (strbuf-push-byte! sb (fx+ 48 v)))
+      ((fx< v 100) (strbuf-push-u16! sb (bytes-u16-at tbl (fxshl v 1))))
+      ((fx< v 1000)
+       (let ((d0 (fx/ v 100)))
+         (strbuf-push-u16! (strbuf-push-byte! sb (fx+ 48 d0)) (bytes-u16-at tbl (fxshl (fx- v (fx* d0 100)) 1)))))
+      (t (push-json-4d! sb v tbl))))
+
+  ;; Streams an i64 decimal literal into sb using fast inline 2-digit/4-digit table stores.
+  (def strbuf-push-json-i64! ((sb !strbuf) (v i64)) -> !strbuf
+    (cond
+      ((fx< v 0) (strbuf-push-i64! sb v))
+      ((fx< v 10) (strbuf-push-byte! sb (fx+ 48 v)))
+      ((fx< v 100) (strbuf-push-u16! sb (bytes-u16-at (json-dec-pairs) (fxshl v 1))))
+      ((fx< v 10000) (push-json-small! sb v (json-dec-pairs)))
+      ((fx< v 100000000)
+       (let* ((tbl (json-dec-pairs)) (hi (fx/ v 10000)) (lo (fx- v (fx* hi 10000))))
+         (push-json-4d! (push-json-small! sb hi tbl) lo tbl)))
+      ((fx< v 1000000000000)
+       (let* ((tbl (json-dec-pairs)) (hi (fx/ v 100000000)) (r1 (fx- v (fx* hi 100000000)))
+              (mid (fx/ r1 10000)) (lo (fx- r1 (fx* mid 10000))))
+         (push-json-4d! (push-json-4d! (push-json-small! sb hi tbl) mid tbl) lo tbl)))
+      (t (strbuf-push-i64! sb v))))
+
+  ;; Enforce the 64 MiB aggregate builder cap matching quote-str (raises on overflow).
+  (def- check-json-cap! ((sb !strbuf)) -> !strbuf
+    (if (fx> (strbuf-len sb) (max-str-bytes))
+      (error "String length limit exceeded (limit 67108864 bytes)\n")
+      sb))
+
+  ;; Appends a pre-rendered JSON member prefix (such as "{\"id\":" or ",\"n\":") and fast decimal i64 value.
+  (def strbuf-push-json-field-i64! ((sb !strbuf) (prefix str) (v i64)) -> !strbuf
+    (check-json-cap! (strbuf-push-json-i64! (strbuf-push-str! sb prefix) v)))
+
+  ;; Appends a pre-rendered JSON member prefix and boolean literal ("true" or "false").
+  (def strbuf-push-json-field-bool! ((sb !strbuf) (prefix str) (v bool)) -> !strbuf
+    (check-json-cap! (strbuf-push-str! (strbuf-push-str! sb prefix) (if v "true" "false"))))
+
+  ;; Appends s[i..end) JSON-escaped without closing quote via direct SIMD bytes-find-json-special and 1-byte tail fast path.
+  (def- push-json-open-body! ((sb !strbuf) (s str) (i i64) (end i64) (checked bool)) -> !strbuf
+    (cond
+      ((fx>= i end) (if checked (check-json-cap! sb) sb))
+      ((fx= (fx+ i 1) end)
+       (let* ((b (byte s i))
+              ((sb1 !strbuf) (if (and (fx>= b 32) (fx< b 128) (not (fx= b 34)) (not (fx= b 92)))
+                               (strbuf-push-byte! sb b)
+                               (push-esc sb b))))
+         (if checked (check-json-cap! sb1) sb1)))
+      (t
+       (let ((j0 (bytes-find-json-special s i end)))
+         (if (fx>= j0 end)
+           (let (((sb1 !strbuf) (strbuf-push-slice! sb s i end)))
+             (if checked (check-json-cap! sb1) sb1))
+           (let* ((j (if (fx< (byte s j0) 128) j0 (scan/scan-plain s j0 end)))
+                  ((sb1 !strbuf) (cond
+                                   ((fx> j (fx+ i 1)) (strbuf-push-slice! sb s i j))
+                                   ((fx> j i) (strbuf-push-byte! sb (byte s i)))
+                                   (t sb))))
+             (if (fx>= j end)
+               (if checked (check-json-cap! sb1) sb1)
+               (let (((sb2 !strbuf) (push-esc sb1 (byte s j))))
+                 (if (and checked (fx> (strbuf-len sb2) (max-str-bytes)))
+                   (error "String length limit exceeded (limit 67108864 bytes)\n")
+                   (push-json-open-body! sb2 s (fx+ j 1) end checked))))))))))
+
+  ;; Appends prefix-q (ending with opening '"') and JSON-escaped slice s[lo..hi) without closing '"' (fused into next prefix).
+  ;; Enforces the aggregate 64 MiB output cap unconditionally on every growth path (raises matching quote-str).
+  (def strbuf-push-json-field-slice-open! ((sb !strbuf) (prefix-q str) (s str) (lo i64) (hi i64)) -> !strbuf
+    (let ((n (len s)) (limit (max-str-bytes)))
+      (if (or (fx< lo 0) (fx> hi n) (fx> lo hi))
+        (error "json: slice out of bounds")
+        (let ((cur0 (strbuf-len sb)) (plen (len prefix-q)))
+          (if (or (fx> cur0 limit) (fx> plen (fx- limit cur0)))
+            (error "String length limit exceeded (limit 67108864 bytes)\n")
+            (let* (((sb1 !strbuf) (strbuf-push-str! sb prefix-q))
+                   (slen (fx- hi lo))
+                   (rem (fx- limit (strbuf-len sb1))))
+              (cond
+                ((fx= lo hi) sb1)
+                ((fx> slen rem) (error "String length limit exceeded (limit 67108864 bytes)\n"))
+                (t
+                 (let ((checked (or (fx> slen 65536) (fx> slen (fx/ rem 6))))
+                       (j0 (bytes-find-json-special s lo hi)))
+                   (cond
+                     ((fx>= j0 hi) (strbuf-push-slice! sb1 s lo hi))
+                     ((fx< (byte s j0) 128)
+                      (let* (((sb2 !strbuf) (if (fx> j0 lo) (strbuf-push-slice! sb1 s lo j0) sb1))
+                             ((sb3 !strbuf) (push-esc sb2 (byte s j0))))
+                        (if (and checked (fx> (strbuf-len sb3) limit))
+                          (error "String length limit exceeded (limit 67108864 bytes)\n")
+                          (push-json-open-body! sb3 s (fx+ j0 1) hi checked))))
+                     (t
+                      (let* ((j (scan/scan-plain s j0 hi))
+                             ((sb2 !strbuf) (if (fx> j lo) (strbuf-push-slice! sb1 s lo j) sb1)))
+                        (if (fx>= j hi)
+                          (if checked (check-json-cap! sb2) sb2)
+                          (let (((sb3 !strbuf) (push-esc sb2 (byte s j))))
+                            (if (and checked (fx> (strbuf-len sb3) limit))
+                              (error "String length limit exceeded (limit 67108864 bytes)\n")
+                              (push-json-open-body! sb3 s (fx+ j 1) hi checked))))))))))))))))
+
+  ;; Appends prefix-q (ending with opening '"') and JSON-escaped string v without closing '"' (fused into next prefix).
+  (def strbuf-push-json-field-str-open! ((sb !strbuf) (prefix-q str) (v str)) -> !strbuf
+    (strbuf-push-json-field-slice-open! sb prefix-q v 0 (len v)))
+
+  ;; Exact decimal byte length of non-negative i64 v (at least 1).
+  (def- json-u64-len-loop ((v i64) (acc i64)) -> i64
+    (if (fx< v 10) acc (json-u64-len-loop (fx/ v 10) (fx+ acc 1))))
+
+  ;; Exact decimal byte length emitted by strbuf-push-json-i64! for any 61-bit signed i64.
+  (def json-i64-len ((v i64)) -> i64
+    (cond
+      ((fx< v -1152921504606846975) 20)
+      ((fx< v 0) (fx+ 1 (json-u64-len-loop (fx- 0 v) 1)))
+      (t (json-u64-len-loop v 1))))
+
+  ;; Exact byte width emitted by push-esc for one escaped byte b (2 for \",\\,\b,\f,\n,\r,\t; 6 for \u00XX).
+  (def- json-esc-byte-len ((b i64)) -> i64
+    (if (or (fx= b 34) (fx= b 92) (fx= b 8) (fx= b 12) (fx= b 10) (fx= b 13) (fx= b 9)) 2 6))
+
+  ;; Subtract exact JSON-escaped byte length of s[i..end) from budget, returning remaining bytes or -1 on overflow.
+  (def- json-escaped-rem-loop ((s str) (i i64) (end i64) (rem i64)) -> i64
+    (cond
+      ((fx< rem 0) -1)
+      ((fx>= i end) rem)
+      ((fx> (fx- end i) rem) -1)
+      (t
+       (let ((j0 (bytes-find-json-special s i end)))
+         (if (fx>= j0 end)
+           (fx- rem (fx- end i))
+           (let* ((j (if (fx< (byte s j0) 128) j0 (scan/scan-plain s j0 end)))
+                  (r1 (fx- rem (fx- j i))))
+             (cond
+               ((fx< r1 0) -1)
+               ((fx>= j end) r1)
+               (t (json-escaped-rem-loop s (fx+ j 1) end (fx- r1 (json-esc-byte-len (byte s j))))))))))))
+
+  ;; Non-throwing exact budget check for JSON-escaping s[lo..hi) without quotes; returns remaining bytes or -1 if over budget.
+  (def json-escaped-slice-rem ((s str) (lo i64) (hi i64) (budget i64)) -> i64
+    (if (or (fx< budget 0) (fx< lo 0) (fx> hi (len s)) (fx> lo hi))
+      -1
+      (json-escaped-rem-loop s lo hi budget)))
+
+  ;; Streams s[lo..hi) as a double-quoted RFC 8259 JSON string directly into out without allocating a slice.
+  (def strbuf-push-json-slice! ((out !strbuf) (s str) (lo i64) (hi i64)) -> !strbuf
+    (check-json-cap! (strbuf-push-byte! (strbuf-push-json-field-slice-open! out "\"" s lo hi) 34)))
+
+  ;; Streams s as a double-quoted RFC 8259 JSON string directly into out without allocating an intermediate string.
+  (def strbuf-push-json-str! ((out !strbuf) (s str)) -> !strbuf
+    (check-json-cap! (strbuf-push-byte! (strbuf-push-json-field-slice-open! out "\"" s 0 (len s)) 34)))
 
   ;; Rebuilds string s into affine !strbuf out replacing each invalid UTF-8 byte b with its 2-byte UTF-8 encoding of
   ;; U+00XX (matching quote-str) without intermediate chunk lists.

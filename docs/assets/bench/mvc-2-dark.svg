@@ -6,29 +6,30 @@
   <text x="16.0" y="29.0" font-size="16.5" font-weight="700" fill="#f0f6fc">MVC M2: JSON REST API (req/s)</text>
   <text x="16.0" y="48.0" font-size="13.5" fill="#94a3b8">HS256 JWT + 50 posts JSON · Higher is better</text>
   <text x="16.0" y="72.0" font-size="14.5" font-weight="700" fill="#f0f6fc">AlienMVC</text>
-  <text x="370.0" y="72.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#2dd4bf">115.7k/s</text>
+  <text x="370.0" y="72.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#2dd4bf">117.9k/s</text>
   <rect x="16.0" y="79.0" width="354.0" height="11.0" rx="4" fill="#21262d"/>
-  <rect x="16.0" y="79.0" width="354.0" height="11.0" rx="4" fill="#2dd4bf"/>
+  <rect x="16.0" y="79.0" width="335.3" height="11.0" rx="4" fill="#2dd4bf"/>
   <text x="16.0" y="110.0" font-size="14.5" font-weight="700" fill="#f0f6fc">Raw AlienWeb</text>
-  <text x="370.0" y="110.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#2dd4bf">29.3k/s</text>
+  <text x="370.0" y="110.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#2dd4bf">124.5k/s</text>
   <rect x="16.0" y="117.0" width="354.0" height="11.0" rx="4" fill="#21262d"/>
-  <rect x="16.0" y="117.0" width="89.6" height="11.0" rx="4" fill="#5eead4"/>
+  <rect x="16.0" y="117.0" width="354.0" height="11.0" rx="4" fill="#5eead4"/>
   <text x="16.0" y="148.0" font-size="14.5" font-weight="600" fill="#94a3b8">Go 1.27</text>
   <text x="370.0" y="148.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#f0f6fc">50.7k/s</text>
   <rect x="16.0" y="155.0" width="354.0" height="11.0" rx="4" fill="#21262d"/>
-  <rect x="16.0" y="155.0" width="155.1" height="11.0" rx="4" fill="#38bdf8"/>
+  <rect x="16.0" y="155.0" width="144.2" height="11.0" rx="4" fill="#38bdf8"/>
   <text x="16.0" y="186.0" font-size="14.5" font-weight="600" fill="#94a3b8">Bun 1.3</text>
-  <text x="370.0" y="186.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#f0f6fc">98.1k/s</text>
+  <text x="370.0" y="186.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#f0f6fc">99.0k/s</text>
   <rect x="16.0" y="193.0" width="354.0" height="11.0" rx="4" fill="#21262d"/>
-  <rect x="16.0" y="193.0" width="300.3" height="11.0" rx="4" fill="#f59e0b"/>
+  <rect x="16.0" y="193.0" width="281.7" height="11.0" rx="4" fill="#f59e0b"/>
   <text x="16.0" y="224.0" font-size="14.5" font-weight="600" fill="#94a3b8">Node.js v24</text>
-  <text x="370.0" y="224.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#f0f6fc">35.6k/s</text>
+  <text x="370.0" y="224.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#f0f6fc">38.7k/s</text>
   <rect x="16.0" y="231.0" width="354.0" height="11.0" rx="4" fill="#21262d"/>
-  <rect x="16.0" y="231.0" width="109.0" height="11.0" rx="4" fill="#4ade80"/>
+  <rect x="16.0" y="231.0" width="110.1" height="11.0" rx="4" fill="#4ade80"/>
   <text x="16.0" y="262.0" font-size="14.5" font-weight="600" fill="#94a3b8">Python 3.9</text>
-  <text x="370.0" y="262.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#f0f6fc">21.3k/s</text>
+  <text x="370.0" y="262.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#f0f6fc">20.6k/s</text>
   <rect x="16.0" y="269.0" width="354.0" height="11.0" rx="4" fill="#21262d"/>
-  <rect x="16.0" y="269.0" width="65.1" height="11.0" rx="4" fill="#818cf8"/>
-  <rect x="16.0" y="329.0" width="354.0" height="30.0" rx="6" fill="#0f3d3b" stroke="#14b8a6" stroke-width="0.9"/>
-  <text x="193.0" y="348.5" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2dd4bf">AlienMVC #1: 1.18x Bun · 2.28x Go</text>
+  <rect x="16.0" y="269.0" width="58.5" height="11.0" rx="4" fill="#818cf8"/>
+  <rect x="16.0" y="311.0" width="354.0" height="48.0" rx="6" fill="#0f3d3b" stroke="#14b8a6" stroke-width="0.9"/>
+  <text x="193.0" y="330.5" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2dd4bf">Raw AlienWeb #1 (124.5k/s)</text>
+  <text x="193.0" y="348.5" text-anchor="middle" font-size="13.5" font-weight="700" fill="#2dd4bf">AlienMVC 2.33x Go</text>
 </svg>

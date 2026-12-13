@@ -1,5 +1,5 @@
 #!/usr/bin/env alien-run
-;;; Auto-generate mobile-friendly (640px) docs/assets/alienmvc-benchmarks.svg from bench/web/mvc/results.json.
+;;; Auto-generate desktop overview (640px) docs/assets/alienmvc-benchmarks.svg from bench/web/mvc/results.json.
 ;;; Usage: ./bench/web/mvc/render_svg.aln [--check] [results.json] [out.svg]
 (import sh :as sh)
 (import sjson :as sj)
@@ -165,7 +165,25 @@
          "  <rect x=\"" (str bx) "\" y=\"" (str (fx- ry 9)) "\" width=\"" (fmt-px bw) "\" height=\"10\" rx=\"3\" class=\"" cls "\"/>\n"
          "  <text x=\"604\" y=\"" (str ry) "\" class=\"" ncls "\" text-anchor=\"end\">" txt "</text>\n")))
 
-;; Render the Matched Feature-Parity App LOC card (lower is better, width 600, height 240).
+;; Insert (label cls loc) entry into ascending LOC order.
+(def- insert-loc-asc ((item (tuple str str i64)) (xs (list (tuple str str i64)))) -> (list (tuple str str i64))
+  (cond
+    ((null xs) (list item))
+    ((fx<= (at item 2) (at (car xs) 2)) (cons item xs))
+    (t (cons (car xs) (insert-loc-asc item (cdr xs))))))
+
+;; Insertion-sort LOC entries in ascending order (smallest LOC first).
+(def- sort-loc-asc ((xs (list (tuple str str i64))) (acc (list (tuple str str i64)))) -> (list (tuple str str i64))
+  (if (null xs) acc (sort-loc-asc (cdr xs) (insert-loc-asc (car xs) acc))))
+
+;; Render sorted LOC rows starting at ry with 24px vertical stride.
+(def- render-loc-rows ((ry i64) (rows (list (tuple str str i64))) (base-loc i64) (max-loc f64) (acc str)) -> str
+  (if (null rows) acc
+    (let ((it (car rows)))
+      (render-loc-rows (fx+ ry 24) (cdr rows) base-loc max-loc
+        (cat acc (render-loc-row ry (at it 0) (at it 1) (at it 2) base-loc max-loc))))))
+
+;; Render the Matched Feature-Parity App LOC card dynamically sorted ascending by LOC (width 600, height 240).
 (def- render-loc-card ((cy i64) (loc-map any)) -> str
   (let* ((l-mvc (jint loc-map "alienmvc"))
          (l-raw (jint loc-map "raw_alienweb"))
@@ -175,16 +193,19 @@
          (l-py (jint loc-map "python"))
          (max-loc 600.0)
          (r-raw (fmt-f1 (f64/ (f64 l-raw) (f64 l-mvc))))
-         (r-go (fmt-f1 (f64/ (f64 l-go) (f64 l-mvc)))))
+         (r-go (fmt-f1 (f64/ (f64 l-go) (f64 l-mvc))))
+         (rows (sort-loc-asc
+                 (list (vec "AlienMVC" "mvc" l-mvc)
+                       (vec "Python 3.9" "python" l-py)
+                       (vec "Bun 1.3" "bun" l-bun)
+                       (vec "Node.js v24" "node" l-node)
+                       (vec "Raw AlienWeb" "raw" l-raw)
+                       (vec "Go 1.27" "go" l-go))
+                 nil)))
     (cat "  <rect x=\"20\" y=\"" (str cy) "\" width=\"600\" height=\"240\" rx=\"10\" class=\"card\"/>\n"
          "  <text x=\"36\" y=\"" (str (fx+ cy 26)) "\" class=\"endpoint\">Matched Feature-Parity App LOC (lower is better)</text>\n"
          "  <text x=\"36\" y=\"" (str (fx+ cy 46)) "\" class=\"sub\">Same M1-M4 board + 50/100 seeder: " r-raw "x smaller than Raw, " r-go "x than Go</text>\n"
-         (render-loc-row (fx+ cy 74) "AlienMVC" "mvc" l-mvc l-mvc max-loc)
-         (render-loc-row (fx+ cy 98) "Python 3.9" "python" l-py l-mvc max-loc)
-         (render-loc-row (fx+ cy 122) "Bun 1.3" "bun" l-bun l-mvc max-loc)
-         (render-loc-row (fx+ cy 146) "Node.js v24" "node" l-node l-mvc max-loc)
-         (render-loc-row (fx+ cy 170) "Go 1.27" "go" l-go l-mvc max-loc)
-         (render-loc-row (fx+ cy 194) "Raw AlienWeb" "raw" l-raw l-mvc max-loc)
+         (render-loc-rows (fx+ cy 74) rows l-mvc max-loc "")
          "  <text x=\"36\" y=\"" (str (fx+ cy 224)) "\" class=\"sub\">Exact wc -l counts (Bun/Node include shared mvc_js_core.mjs)</text>\n")))
 
 ;; Return the minimum and maximum median RSS across M1, M2, and M4 for an arm.
@@ -320,7 +341,7 @@
   (let ((sp (bytes-find-byte s 0 32)))
     (if (fx< sp 0) s (sub s 0 sp))))
 
-;; Build the complete mobile-friendly 640px SVG XML document from a decoded results.json root map.
+;; Build the complete desktop overview 640px SVG XML document from a decoded results.json root map.
 (def- render-svg ((root any)) -> str
   (let* ((meta (sj/jget-map root "meta" (map)))
          (ws (sj/jget-map root "workloads" (map)))
@@ -347,7 +368,7 @@
          (foot3 "Conformance: 12 reqs / 28 checks per arm · Storage: AlienDB / Go / JS / SQLite"))
     (cat "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 640 1944\" width=\"640\" height=\"1944\" role=\"img\" aria-labelledby=\"title desc\">\n"
          "  <title id=\"title\">AlienMVC benchmark results and matched App LOC</title>\n"
-         "  <desc id=\"desc\">Mobile-friendly Multi-User Board MVC benchmark comparing AlienMVC, Raw AlienWeb, Go, Bun, Node.js, and Python across M1-M4 workloads, matched App LOC, Peak RSS, and HTML microbenchmark.</desc>\n"
+         "  <desc id=\"desc\">Desktop overview Multi-User Board MVC benchmark comparing AlienMVC, Raw AlienWeb, Go, Bun, Node.js, and Python across M1-M4 workloads, matched App LOC, Peak RSS, and HTML microbenchmark.</desc>\n"
          "  <style>\n"
          "    text { font-family: system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif; fill: #1f2328; }\n"
          "    .frame { fill: #fff; stroke: #d0d7de; }\n"

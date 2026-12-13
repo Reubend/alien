@@ -11,19 +11,24 @@
     default-csp-cfg wasm-csp-cfg csp-policy-str-opt
     CspNonce cspnonce-text csp-nonce-validate apply-security-headers-validated
     apply-security-headers mw-security-headers mw-security-headers-opt mw-csp-header-wasm
+    static-security-headers static-resp-html static-resp-json
     JwtAlgPin PinHs256 PinHs512 PinEd25519
     JwtProfile make-jwtprofile jwtprofile-alg jwtprofile-key jwtprofile-iss jwtprofile-aud jwtprofile-max-age
     jwt-profile-verify mw-jwt-auth
     CookieCfg make-cookiecfg cookiecfg-name cookiecfg-key-id cookiecfg-keys cookiecfg-host cookiecfg-tls
     cookiecfg-max-age cookiecfg-same-site cookiecfg-with-max-age
-    cookie-seal cookie-open cookie-open-with-exp req-cookie-get
+    cookie-seal cookie-open cookie-open-with-exp req-cookie-get req-cookie-get-unique
+    SessionPayload make-sessionpayload sessionpayload-sid sessionpayload-uid sessionpayload-epoch sessionpayload-abs-exp
+    session-sid-valid-p session-compact-encode session-compact-decode cookie-seal-session cookie-open-session
     CsrfVerified csrf-verify-mac csrf-remask
-    csrf-make-token csrf-verify-token csrf-verify-and-remask csrf-safe-method-p mw-csrf
+    csrf-make-token csrf-verify-token csrf-verify-and-remask csrf-safe-method-p req-origin-same-p mw-csrf
+    req-header-unique req-form-content-type-p web-parse-form web-parse-form-unique entropy-expand-chacha20
     response-sensitive-p mw-gzip)
 
   (import result :as res)
   (import crypto :as crypto)
   (import json :as json)
+  (import json_scan :as scan)
   (import webauth :as webauth)
   (import deflate :as deflate)
   (import web.types :as wt)
@@ -152,6 +157,24 @@
     (lambda ((next (WebHandler !e))) -> (WebHandler !e)
       (lambda ((req wt/WebReq) (env wt/ReqEnv)) -> wt/WebResp
         (apply-security-headers (funcall next req env) env tls-p))))
+
+  ;; Pre-build a static hardened security-header list once at startup so web.server hits its HdrCache by eq identity.
+  (def static-security-headers ((content-type str) (private-no-store bool) (tls-p bool)) -> (list (pair str str))
+    (let* ((base (if (fx= (len content-type) 0) nil (list (cons "content-type" content-type))))
+           (b1 (if private-no-store (cons (cons "Cache-Control" "private, no-store") base) base))
+           (h1 (cons (cons "x-content-type-options" "nosniff") b1))
+           (h2 (cons (cons "x-frame-options" "DENY") h1))
+           (h3 (cons (cons "referrer-policy" "strict-origin-when-cross-origin") h2))
+           (h4 (cons (cons "content-security-policy" (build-csp "")) h3)))
+      (if tls-p (cons (cons "strict-transport-security" "max-age=63072000; includeSubDomains") h4) h4)))
+
+  ;; Build a SafeHtml WebResp reusing a pre-built static security header list (zero per-request header list allocation).
+  (def static-resp-html ((status i64) (hdrs (list (pair str str))) (doc html/SafeHtml)) -> wt/WebResp
+    (wt/make-webresp status hdrs nil (wt/RespHtml doc) nil))
+
+  ;; Build a JSON WebResp reusing a pre-built static security header list (zero per-request header list allocation).
+  (def static-resp-json ((status i64) (hdrs (list (pair str str))) (body str)) -> wt/WebResp
+    (wt/make-webresp status hdrs nil (wt/RespBytes body) nil))
 
   ;; ---------------------------------------------------------------------------
   ;; 3. Fail-Closed CORS Middleware
@@ -604,15 +627,129 @@
   (def req-cookie-get ((req wt/WebReq) (name str)) -> (? str)
     (cookie-hdrs-scan (wt/req-headers-all req "cookie") name))
 
+  ;; Scan one Cookie header value for name=value pairs matching want, rejecting duplicate cookies (cookie tossing).
+  (def- cookie-scan-unique ((s str) (pos i64) (n i64) (want str) (found (? str))) -> (res/Result (? str) str)
+    (if (fx>= pos n)
+      (res/Ok found)
+      (let* ((semi (bytes-find-byte s pos 59))
+             (end (if (fx< semi 0) n semi))
+             (eq0 (bytes-find-byte-in s pos end 61)))
+        (if (and (fx>= eq0 pos) (equal (trim-ows (sub s pos eq0)) want))
+          (if (not (null found))
+            (res/Err "cookie: duplicate session cookie")
+            (cookie-scan-unique s (fx+ end 1) n want (trim-ows (sub s (fx+ eq0 1) end))))
+          (cookie-scan-unique s (fx+ end 1) n want found)))))
+
+  ;; Single-pass scan over request headers for Cookie headers matching want (zero intermediate list allocation).
+  (def- cookie-req-hdrs-unique ((hs (list (pair str str))) (want str) (found (? str))) -> (res/Result (? str) str)
+    (if (null hs)
+      (res/Ok found)
+      (let ((k (car (car hs))))
+        (if (and (fx= (len k) 6)
+                 (or (equal k "cookie")
+                     (and (not (equal k "origin")) (not (equal k "accept")) (equal (wt/ascii-lower k) "cookie"))))
+          (match (cookie-scan-unique (cdr (car hs)) 0 (len (cdr (car hs))) want found)
+            ((res/Err e) (res/Err e))
+            ((res/Ok next) (cookie-req-hdrs-unique (cdr hs) want next)))
+          (cookie-req-hdrs-unique (cdr hs) want found)))))
+
+  ;; Lookup cookie value by exact name across all Cookie headers, failing closed if the cookie name is duplicated.
+  (def req-cookie-get-unique ((req wt/WebReq) (name str)) -> (res/Result (? str) str)
+    (cookie-req-hdrs-unique (wt/webreq-headers req) name nil))
+
+  ;; Compact single-block AEAD session payload (sid, uid, epoch, absolute expiry).
+  (struct SessionPayload
+    (sid str)
+    (uid i64)
+    (epoch i64)
+    (abs-exp i64))
+
+  ;; True iff byte b is in the RFC 4648 Section 5 base64url alphabet ([A-Za-z0-9_-]).
+  (def- b64u-char-p ((b i64)) -> bool
+    (or (and (fx>= b 65) (fx<= b 90))
+        (and (fx>= b 97) (fx<= b 122))
+        (and (fx>= b 48) (fx<= b 57))
+        (fx= b 45) (fx= b 95)))
+
+  ;; True iff every byte in s[i..end) is a valid base64url alphabet character.
+  (def- b64u-chars-loop ((s str) (i i64) (end i64)) -> bool
+    (if (fx>= i end) t (and (b64u-char-p (byte s i)) (b64u-chars-loop s (fx+ i 1) end))))
+
+  ;; Zero-allocation exact check for a canonical 22-char base64url-nopad 16-byte session ID.
+  (def session-sid-valid-p ((sid str)) -> bool
+    (and (fx= (len sid) 22)
+         (let ((c21 (byte sid 21)))
+           (and (or (fx= c21 65) (fx= c21 81) (fx= c21 103) (fx= c21 119))
+                (b64u-chars-loop sid 0 21)))))
+
+  ;; True iff n fits a canonical 1..18 digit non-negative decimal field.
+  (def- dec18-p ((n i64)) -> bool
+    (and (fx>= n 0) (fx< n 1000000000000000000)))
+
+  ;; Encode SessionPayload into "~<sid22>.<uid>.<ep>.<abs>." (30..81 B; 39 B typical for anonymous/small-uid sessions).
+  (def session-compact-encode ((s SessionPayload)) -> (? str)
+    (let ((sid (sessionpayload-sid s)) (uid (sessionpayload-uid s))
+          (ep (sessionpayload-epoch s)) (ab (sessionpayload-abs-exp s)))
+      (if (and (session-sid-valid-p sid) (dec18-p uid) (dec18-p ep) (dec18-p ab)
+               (or (fx> uid 0) (fx= ep 0)))
+        (let* (((sb0 !strbuf) (strbuf-push-str! (strbuf-push-byte! (strbuf-new 64) 126) sid))
+               ((sb1 !strbuf) (strbuf-push-i64! (strbuf-push-byte! sb0 46) uid))
+               ((sb2 !strbuf) (strbuf-push-i64! (strbuf-push-byte! sb1 46) ep))
+               ((sb3 !strbuf) (strbuf-push-i64! (strbuf-push-byte! sb2 46) ab)))
+          (strbuf-to-str (strbuf-push-byte! sb3 46)))
+        nil)))
+
+  ;; Parse a canonical non-negative decimal integer in s[i..n) up to delim byte; returns (val . delim-pos) or nil.
+  (def- parse-dec-until ((s str) (i i64) (n i64) (delim i64) (acc i64) (nd i64)) -> (? (pair i64 i64))
+    (if (fx>= i n) nil
+      (let ((b (byte s i)))
+        (cond
+          ((fx= b delim) (if (and (fx>= nd 1) (fx<= nd 18)) (cons acc i) nil))
+          ((and (fx< nd 18) (fx>= b 48) (fx<= b 57)
+                (or (fx> nd 0) (not (fx= b 48)) (and (fx< (fx+ i 1) n) (fx= (byte s (fx+ i 1)) delim))))
+           (parse-dec-until s (fx+ i 1) n delim (fx+ (fx* acc 10) (fx- b 48)) (fx+ nd 1)))
+          (t nil)))))
+
+  ;; Strictly decode a compact session payload (30..81 B) and verify sid syntax, bounds, and abs-exp > now-unix.
+  (def session-compact-decode ((p str) (now-unix i64)) -> (? SessionPayload)
+    (let ((n (len p)))
+      (if (or (fx<= now-unix 0) (fx< n 30) (not (fx= (byte p 0) 126)) (not (fx= (byte p 23) 46)))
+        nil
+        (let ((u (parse-dec-until p 24 n 46 0 0)))
+          (if (null u) nil
+            (let ((ep (parse-dec-until p (fx+ (cdr u) 1) n 46 0 0)))
+              (if (null ep) nil
+                (let ((ab (parse-dec-until p (fx+ (cdr ep) 1) n 46 0 0)))
+                  (if (or (null ab) (not (fx= (fx+ (cdr ab) 1) n))) nil
+                    (let ((sid (sub p 1 23)) (uid (car u)) (epv (car ep)) (abv (car ab)))
+                      (if (and (fx> abv now-unix) (session-sid-valid-p sid) (or (fx> uid 0) (fx= epv 0)))
+                        (make-sessionpayload sid uid epv abv)
+                        nil)))))))))))
+
+  ;; Seal a SessionPayload into a compact single-block AEAD Set-Cookie header bounded by abs-exp.
+  (def cookie-seal-session ((cfg CookieCfg) (nonce12 str) (s SessionPayload) (now-unix i64)) -> (res/Result str str)
+    (if (or (fx<= now-unix 0) (fx<= (sessionpayload-abs-exp s) now-unix))
+      (res/Err "cookie: session expired or clock invalid")
+      (let ((pt (session-compact-encode s)))
+        (if (null pt)
+          (res/Err "cookie: invalid session payload")
+          (let* ((abs-left (fx- (sessionpayload-abs-exp s) now-unix))
+                 (ma (cookiecfg-max-age cfg))
+                 (age (if (fx< abs-left ma) abs-left ma))
+                 (bounded (if (fx= age ma) cfg (cookiecfg-with-max-age cfg age))))
+            (cookie-seal bounded nonce12 pt now-unix))))))
+
+  ;; Open and validate a compact single-block AEAD session cookie value.
+  (def cookie-open-session ((cfg CookieCfg) (val str) (now-unix i64)) -> (res/Result SessionPayload str)
+    (match (cookie-open cfg val now-unix)
+      ((res/Err e) (res/Err e))
+      ((res/Ok pt)
+       (let ((s (session-compact-decode pt now-unix)))
+         (if (null s) (res/Err "cookie: invalid or expired session payload") (res/Ok s))))))
+
   ;; ---------------------------------------------------------------------------
   ;; 6. Safe-Method Allowlist CSRF (3-Check Rule + Per-Response Masked HMAC)
   ;; ---------------------------------------------------------------------------
-
-  ;; XOR two equal-length byte strings into !strbuf for BREACH-resistant per-response token masking.
-  (def- xor-bytes-loop ((a str) (b str) (i i64) (n i64) (sb !strbuf)) -> str
-    (if (fx>= i n)
-      (strbuf-to-str sb)
-      (xor-bytes-loop a b (fx+ i 1) n (strbuf-push-byte! sb (fxxor (byte a i) (byte b i))))))
 
   ;; Generate a BREACH-masked CSRF token: base64url(mask32 || (mask32 XOR HMAC-SHA256(secret, session-id))).
   (def csrf-make-token ((secret str) (session-id str) (mask32 str)) -> (res/Result str str)
@@ -661,24 +798,176 @@
       (let ((v (csrf-verify-mac secret session-id token)))
         (if (null v) nil (csrf-remask v new-mask32)))))
 
-  ;; Constant-time verify a masked CSRF token against (secret, session-id).
+  ;; Constant-time verify a masked CSRF token against (secret, session-id) via 5-op SWAR push-xor32!.
   (def csrf-verify-token ((secret str) (session-id str) (token str)) -> bool
-    (if (or (fx< (len secret) 32) (fx= (len session-id) 0))
-      nil
-      (match (crypto/base64url-nopad-decode token)
-        ((res/Err _) nil)
-        ((res/Ok raw)
-         (if (not (fx= (len raw) 64))
-           nil
-           (let* ((mask32 (sub raw 0 32))
-                  (masked (sub raw 32 64))
-                  (unmasked (xor-bytes-loop mask32 masked 0 32 (strbuf-new 32)))
-                  (expected (crypto/hmac-sha256 secret (cat "aw-csrf-v1|" session-id))))
-             (crypto/ct-eq unmasked expected)))))))
+    (not (null (csrf-verify-mac secret session-id token))))
 
   ;; True iff method is in the strict CSRF safe-method allowlist (TRACE is rejected 405 at front door).
   (def csrf-safe-method-p ((method str)) -> bool
     (or (equal method "GET") (equal method "HEAD") (equal method "OPTIONS")))
+
+  ;; Single-pass zero-allocation check of singleton Origin (never "null") and Sec-Fetch-Site: same-origin.
+  (def- origin-only-scan ((hs (list (pair str str))) (exp-orig str) (seen-o bool) (seen-s bool)) -> bool
+    (if (null hs)
+      (or seen-o seen-s)
+      (let* ((k (car (car hs))) (v (cdr (car hs))) (kn (len k)))
+        (cond
+          ((and (fx= kn 6)
+                (or (equal k "origin")
+                    (and (not (equal k "cookie")) (not (equal k "accept")) (equal (wt/ascii-lower k) "origin"))))
+           (and (not seen-o) (not (equal exp-orig "")) (not (equal v "null")) (equal v exp-orig)
+                (origin-only-scan (cdr hs) exp-orig t seen-s)))
+          ((and (fx= kn 14)
+                (or (equal k "sec-fetch-site")
+                    (and (not (equal k "content-length")) (equal (wt/ascii-lower k) "sec-fetch-site"))))
+           (and (not seen-s) (equal v "same-origin") (origin-only-scan (cdr hs) exp-orig seen-o t)))
+          (t (origin-only-scan (cdr hs) exp-orig seen-o seen-s))))))
+
+  ;; Validate same-origin Origin / Sec-Fetch-Site headers in a single zero-allocation pass (rejects Origin: null and duplicates).
+  (def req-origin-same-p ((req wt/WebReq) (expected-origin str)) -> bool
+    (if (or (fx= (len expected-origin) 0) (equal expected-origin "null"))
+      nil
+      (origin-only-scan (wt/webreq-headers req) expected-origin nil nil)))
+
+  ;; ---------------------------------------------------------------------------
+  ;; 6b. Bounded SWAR Form Decoder & ChaCha20 Entropy Pool Expansion
+  ;; ---------------------------------------------------------------------------
+
+  ;; True iff s[i..n) is pure ASCII (< 128), proving UTF-8 validity in 7-byte SWAR chunks.
+  (def- form-ascii-clean-p ((s str) (i i64) (n i64)) -> bool
+    (cond
+      ((fx<= (fx+ i 7) n)
+       (and (fx= (fxand (bytes-u56-at s i) 36170086419038336) 0) (form-ascii-clean-p s (fx+ i 7) n)))
+      ((fx>= i n) t)
+      ((fx< (byte s i) 128) (form-ascii-clean-p s (fx+ i 1) n))
+      (t nil)))
+
+  ;; Fast UTF-8 check: 7-byte SWAR ASCII fast path with full json_scan validator fallback.
+  (def- form-utf8-ok-p ((s str)) -> bool
+    (or (form-ascii-clean-p s 0 (len s)) (scan/valid-utf8-p s)))
+
+  ;; Decode one ASCII hex nibble [0-9A-Fa-f], or -1.
+  (def- form-hex-val ((b i64)) -> i64
+    (cond ((and (fx>= b 48) (fx<= b 57)) (fx- b 48))
+          ((and (fx>= b 65) (fx<= b 70)) (fx- b 55))
+          ((and (fx>= b 97) (fx<= b 102)) (fx- b 87))
+          (t -1)))
+
+  ;; Copy s[i..n) replacing '+' with ASCII space in clean-run slices.
+  (def- form-plus-copy ((s str) (i i64) (out !strbuf)) -> str
+    (let ((j (bytes-find-byte s i 43)))
+      (if (fx< j 0)
+        (strbuf-to-str (strbuf-push-slice! out s i (len s)))
+        (form-plus-copy s (fx+ j 1) (strbuf-push-byte! (strbuf-push-slice! out s i j) 32)))))
+
+  ;; Percent-decode s[i..n) into out, returning nil on truncated or malformed %HH escapes.
+  (def- form-unescape ((s str) (i i64) (out !strbuf)) -> (? str)
+    (let ((j (bytes-find-byte s i 37)))
+      (cond
+        ((fx< j 0) (strbuf-to-str (strbuf-push-slice! out s i (len s))))
+        ((fx>= (fx+ j 2) (len s)) nil)
+        (t (let ((hi (form-hex-val (byte s (fx+ j 1)))) (lo (form-hex-val (byte s (fx+ j 2)))))
+             (if (or (fx< hi 0) (fx< lo 0)) nil
+               (form-unescape s (fx+ j 3) (strbuf-push-byte! (strbuf-push-slice! out s i j) (fx+ (fx* hi 16) lo)))))))))
+
+  ;; Decode one form key or value: zero-copy when free of '+' and '%' (skipping '%' check when no-pct is set).
+  (def- form-decode-part ((s str) (no-pct bool)) -> (? str)
+    (let ((s1 (if (fx< (bytes-find-byte s 0 43) 0) s (form-plus-copy s 0 (strbuf-new (len s))))))
+      (if (or no-pct (fx< (bytes-find-byte s1 0 37) 0)) s1 (form-unescape s1 0 (strbuf-new (len s1))))))
+
+  ;; Parse application/x-www-form-urlencoded pairs in s[i..n), enforcing caps, UTF-8, u- spelling consistency,
+  ;; and optional strict duplicate-scalar rejection (reject-dups=t matches mvc.params ambiguous-scalar policy).
+  (def- form-parse-loop ((s str) (i i64) (n i64) (strip-u bool) (reject-dups bool) (clean bool) (cnt i64)
+                         (acc (map str str)) (sp (? (map str str)))) -> (res/Result (map str str) str)
+    (if (fx>= i n)
+      (res/Ok acc)
+      (let* ((amp (bytes-find-byte s i 38))
+             (end (if (fx< amp 0) n amp)))
+        (cond
+          ((fx= i end)
+           (form-parse-loop s (fx+ end 1) n strip-u reject-dups clean cnt acc sp))
+          ((fx>= cnt 256) (res/Err "form: too many fields"))
+          (t
+           (let* ((eq0 (bytes-find-byte-in s i end 61))
+                  (has-eq (fx>= eq0 i))
+                  (raw-k (form-decode-part (sub s i (if has-eq eq0 end)) clean))
+                  (raw-v (if has-eq (form-decode-part (sub s (fx+ eq0 1) end) clean) "")))
+             (cond
+               ((or (null raw-k) (null raw-v)) (res/Err "form: invalid percent escape"))
+               ((not (or clean (and (form-utf8-ok-p raw-k) (form-utf8-ok-p raw-v))))
+                (res/Err "form: invalid UTF-8"))
+               ((fx> (len raw-k) 128) (res/Err "form: key too long"))
+               (t
+                (let* ((is-u (and strip-u (string-eq-at raw-k 0 "u-")))
+                       (k (if is-u (sub raw-k 2 (len raw-k)) raw-k))
+                       (already (has acc k))
+                       (old (if already (if (null sp) k (or (get sp k) k)) nil)))
+                  (cond
+                    ((or (equal k "") (fx>= (bytes-find-byte k 0 0) 0)) (res/Err "form: empty or NUL key"))
+                    ((and (not (null old)) (not (equal old raw-k))) (res/Err "form: u- spelling conflict"))
+                    ((and already (or reject-dups (equal k "_csrf") (equal k "_method")))
+                     (res/Err "form: duplicate parameter"))
+                    (t
+                     (let ((sp1 (if is-u (put (if (null sp) (map) sp) k raw-k) sp)))
+                       (form-parse-loop s (fx+ end 1) n strip-u reject-dups clean (fx+ cnt 1)
+                         (put acc k raw-v) sp1)))))))))))))
+
+  ;; Parse a bounded application/x-www-form-urlencoded body with 7-byte SWAR ASCII fast path and optional u- stripping.
+  (def web-parse-form ((body str) (strip-u-prefix bool)) -> (res/Result (map str str) str)
+    (let ((n (len body)))
+      (cond
+        ((fx= n 0) (res/Ok (map)))
+        ((fx> n (wt/WEB-DEFAULT-BODY-BYTES)) (res/Err "form: body too large"))
+        (t
+         (let ((clean (and (fx< (bytes-find-byte body 0 37) 0) (form-ascii-clean-p body 0 n))))
+           (form-parse-loop body 0 n strip-u-prefix nil clean 0 (map) nil))))))
+
+  ;; Parse a bounded application/x-www-form-urlencoded body rejecting any duplicate scalar key (strict MVC parity).
+  (def web-parse-form-unique ((body str) (strip-u-prefix bool)) -> (res/Result (map str str) str)
+    (let ((n (len body)))
+      (cond
+        ((fx= n 0) (res/Ok (map)))
+        ((fx> n (wt/WEB-DEFAULT-BODY-BYTES)) (res/Err "form: body too large"))
+        (t
+         (let ((clean (and (fx< (bytes-find-byte body 0 37) 0) (form-ascii-clean-p body 0 n))))
+           (form-parse-loop body 0 n strip-u-prefix t clean 0 (map) nil))))))
+
+  ;; Single-pass header scan for a singleton header name (lowercase): Ok nil, Ok val, or Err on duplicates.
+  (def- hdr-unique-loop ((hs (list (pair str str))) (name str) (nlen i64) (found (? str))) -> (res/Result (? str) str)
+    (if (null hs) (res/Ok found)
+      (let* ((k (car (car hs))) (v (cdr (car hs)))
+             (hit (and (fx= (len k) nlen) (or (equal k name) (equal (wt/ascii-lower k) name)))))
+        (cond
+          ((not hit) (hdr-unique-loop (cdr hs) name nlen found))
+          ((not (null found)) (res/Err (cat "duplicate header: " name)))
+          (t (hdr-unique-loop (cdr hs) name nlen v))))))
+
+  ;; Extract a singleton header value (case-insensitive on lowercase name); returns Err if repeated.
+  (def req-header-unique ((req wt/WebReq) (name str)) -> (res/Result (? str) str)
+    (hdr-unique-loop (wt/webreq-headers req) name (len name) nil))
+
+  ;; True iff req carries a single Content-Type header matching application/x-www-form-urlencoded (with optional ; params).
+  (def req-form-content-type-p ((req wt/WebReq)) -> bool
+    (match (req-header-unique req "content-type")
+      ((res/Err _) nil)
+      ((res/Ok ct)
+       (if (null ct) nil
+         (let* ((semi (bytes-find-byte ct 0 59))
+                (mt (wt/trim-ows (if (fx>= semi 0) (sub ct 0 semi) ct))))
+           (or (equal mt "application/x-www-form-urlencoded")
+               (equal (wt/ascii-lower mt) "application/x-www-form-urlencoded")))))))
+
+  ;; Expand a fresh, SINGLE-USE 32-byte kernel CSPRNG seed into nbytes (1..4096) of ChaCha20 keystream bytes.
+  ;; Uses a fixed 12-byte nonce ("000000000000"), so callers MUST never reuse seed32 across calls.
+  (def entropy-expand-chacha20 ((seed32 str) (nbytes i64)) -> (res/Result str str)
+    (cond
+      ((not (fx= (len seed32) 32)) (res/Err "entropy: seed must be 32 bytes"))
+      ((or (fx< nbytes 1) (fx> nbytes 4096)) (res/Err "entropy: nbytes must be in 1..4096"))
+      (t
+       (let ((zeroes (bytes-from-tvec (u8-vec-make nbytes 0) 0 nbytes)))
+         (match (crypto/chacha20-poly1305-seal seed32 "000000000000" "" zeroes)
+           ((res/Ok bs) (res/Ok (sub bs 0 nbytes)))
+           ((res/Err e) (res/Err e)))))))
 
   ;; Zero-allocation single-pass CSRF header check: validates singleton Origin (non-null) and Sec-Fetch-Site, and captures singleton X-CSRF-Token.
   ;; Returns (values origin-ok tok-or-nil).

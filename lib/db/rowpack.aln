@@ -1,0 +1,922 @@
+;;; lib/db/rowpack.aln -- Pure flat binary DbRow codec, exact-tx-id ReadCache, dense FK preload, and bulk staging.
+;;; 100% pure (--caps none --strict-types). Shared by AlienWeb (web.data) and AlienMVC (mvc.{rowpack,repo_fast}).
+;;;
+;;; Row layout at absolute offset p (all integers little-endian):
+;;;   [p, p+8)       i64 pk
+;;;   [p+8, p+12)    u32 column count n
+;;;   [p+12, p+16)   u32 absolute end offset of the row
+;;;   [p+16, p+16+4n) u32 absolute offset of each column value
+;;; Column value: u8 tag, then 0 DbNull | 1 DbInt i64 | 2 DbReal f64 | 3 DbText u32 len + bytes |
+;;;   4 DbBool u8 | 5 DbBytes u32 len + bytes.
+;;; Chunked transport framing (keeping each chunk <= 3840 B inside ACR's 4 KiB pooled message nodes):
+;;;   Kind-2 whole-row chunk:   [u32=1, u8=2, u32=nrows, rows...]
+;;;   Kind-4 whole-group chunk: [u32=1, u8=4, u32=ngroups, (i64 fk, u32 nrows, rows...)...]
+
+(module db.rowpack
+  (export
+    rowpack-push-row! rowpack-push-rows! rowpack-i64-ok
+    rowpack-row-pk rowpack-row-ncols rowpack-row-end rowpack-row-next rowpack-col-tag
+    rowpack-col-i64 rowpack-col-str rowpack-col-bool rowpack-col-str-bounds
+    rowpack-read-row rowpack-read-rows rowpack-row-check
+    ROWPACK-TAG-INT ROWPACK-TAG-TEXT ROWPACK-TAG-BOOL
+    rowpack-pack-groups! rowpack-unpack-groups
+    rowpack-pack-rows-chunks rowpack-pack-groups-chunks
+    rowpack-pack-rows-chunks-bounded rowpack-pack-groups-chunks-bounded
+    rowpack-chunk-kind2-p rowpack-chunk-kind4-p rowpack-chunk-row-end rowpack-chunks-json-cap
+    rowpack-err-diag RowPackTableSchema rowpack-validate-schema defrowpack
+    ReadCache make-readcache readcache-tx-id readcache-entries readcache-count readcache-total-bytes
+    read-cache-empty read-cache-reset read-cache-get read-cache-put read-cache-slice-chunks
+    read-cache-key-get read-cache-key-pk-scan read-cache-key-count
+    read-cache-key-batch-get read-cache-key-preload-fk
+    read-cache-key-index-eq read-cache-key-index-range)
+
+  (import result :as res)
+  (import db.types :as dbt)
+  (import json :as json)
+
+  ;; ---------------------------------------------------------------------------
+  ;; 1. Flat Binary RowPack Codec
+  ;; ---------------------------------------------------------------------------
+
+  ;; Column tag of a DbInt value.
+  (def ROWPACK-TAG-INT () -> i64 1)
+
+  ;; Column tag of a DbText value.
+  (def ROWPACK-TAG-TEXT () -> i64 3)
+
+  ;; Column tag of a DbBool value.
+  (def ROWPACK-TAG-BOOL () -> i64 4)
+
+  ;; Encoded byte size of one column value (tag included).
+  (def- val-size ((v dbt/DbVal)) -> i64
+    (match v
+      ((dbt/DbNull) 1)
+      ((dbt/DbInt _) 9)
+      ((dbt/DbReal _) 9)
+      ((dbt/DbText s) (fx+ 5 (len s)))
+      ((dbt/DbBool _) 2)
+      ((dbt/DbBytes s) (fx+ 5 (len s)))))
+
+  ;; Total encoded size of vs[i..n) added to acc.
+  (def- vals-size ((vs (vec dbt/DbVal)) (i i64) (n i64) (acc i64)) -> i64
+    (if (fx>= i n) acc (vals-size vs (fx+ i 1) n (fx+ acc (val-size (at vs i))))))
+
+  ;; Append the absolute offset table of vs[i..n), the first value starting at off.
+  (def- push-offsets! ((sb !strbuf) (vs (vec dbt/DbVal)) (i i64) (n i64) (off i64)) -> !strbuf
+    (if (fx>= i n) sb
+      (push-offsets! (strbuf-push-u32! sb off) vs (fx+ i 1) n (fx+ off (val-size (at vs i))))))
+
+  ;; Append one tagged column value.
+  (def- push-val! ((sb !strbuf) (v dbt/DbVal)) -> !strbuf
+    (match v
+      ((dbt/DbNull) (strbuf-push-byte! sb 0))
+      ((dbt/DbInt n) (strbuf-push-u64! (strbuf-push-byte! sb 1) n))
+      ((dbt/DbReal r) (strbuf-push-f64! (strbuf-push-byte! sb 2) r))
+      ((dbt/DbText s) (strbuf-push-str! (strbuf-push-u32! (strbuf-push-byte! sb 3) (len s)) s))
+      ((dbt/DbBool b) (strbuf-push-byte! (strbuf-push-byte! sb 4) (if b 1 0)))
+      ((dbt/DbBytes s) (strbuf-push-str! (strbuf-push-u32! (strbuf-push-byte! sb 5) (len s)) s))))
+
+  ;; Append the values vs[i..n) in column order.
+  (def- push-vals! ((sb !strbuf) (vs (vec dbt/DbVal)) (i i64) (n i64)) -> !strbuf
+    (if (fx>= i n) sb (push-vals! (push-val! sb (at vs i)) vs (fx+ i 1) n)))
+
+  ;; Append one row (header, offset table, and values) at the builder's current length.
+  (def rowpack-push-row! ((sb !strbuf) (r dbt/DbRow)) -> !strbuf
+    (let* ((vs (dbt/dbrow-vals r))
+           (n (len vs))
+           (base (strbuf-len sb))
+           (hdr (fx+ 16 (fx* 4 n)))
+           (end (fx+ base (fx+ hdr (vals-size vs 0 n 0))))
+           ((sb1 !strbuf) (strbuf-push-u32! (strbuf-push-u32! (strbuf-push-u64! sb (dbt/dbrow-pk r)) n) end)))
+      (push-vals! (push-offsets! sb1 vs 0 n (fx+ base hdr)) vs 0 n)))
+
+  ;; Append rows in list order.
+  (def- push-rows-loop! ((sb !strbuf) (rs (list dbt/DbRow))) -> !strbuf
+    (if (null rs) sb (push-rows-loop! (rowpack-push-row! sb (car rs)) (cdr rs))))
+
+  ;; Append a u32 row count followed by every row of rs in order.
+  (def rowpack-push-rows! ((sb !strbuf) (rs (list dbt/DbRow))) -> !strbuf
+    (push-rows-loop! (strbuf-push-u32! sb (len rs)) rs))
+
+  ;; True iff the 8-byte integer at o lies inside s and fits the signed 61-bit fixnum range [-2^60, 2^60 - 1].
+  (def rowpack-i64-ok ((s str) (o i64)) -> bool
+    (and (fx>= o 0) (fx<= o (fx- (len s) 8))
+         (let ((b7 (byte s (fx+ o 7)))) (or (fx<= b7 15) (fx>= b7 240)))))
+
+  ;; Primary key of the row at p.
+  (def rowpack-row-pk ((s str) (p i64)) -> i64 (bytes-i64-at s p))
+
+  ;; Column count of the row at p.
+  (def rowpack-row-ncols ((s str) (p i64)) -> i64 (bytes-u32-at s (fx+ p 8)))
+
+  ;; Absolute offset just past the row at p.
+  (def rowpack-row-end ((s str) (p i64)) -> i64 (bytes-u32-at s (fx+ p 12)))
+
+  ;; Validated end offset of the row at p (sound header, fixnum pk, p + 16 + 4n <= end <= len(s)), or -1.
+  (def rowpack-row-next ((s str) (p i64)) -> i64
+    (let ((slen (len s)))
+      (if (or (fx< p 0) (fx> p (fx- slen 16))) -1
+        (let* ((b7 (byte s (fx+ p 7))) (n (bytes-u32-at s (fx+ p 8))) (e (bytes-u32-at s (fx+ p 12)))
+               (rem (fx- e (fx+ p 16))))
+          (if (and (or (fx<= b7 15) (fx>= b7 240)) (fx<= e slen) (fx>= rem 0) (fx<= n (fx/ rem 4)))
+            e -1)))))
+
+  ;; Absolute offset of column i of the row at p.
+  (def- col-off ((s str) (p i64) (i i64)) -> i64 (bytes-u32-at s (fx+ p (fx+ 16 (fx* 4 i)))))
+
+  ;; True iff the tagged value at o (hdr <= o < end <= len(s)) lies inside [hdr, end) with valid fixnum/bool payloads.
+  (defmacro val-ok (s o tag end)
+    `(let* ((s# ,s) (o# ,o) (e# ,end) (rem# (fx- e# o#)))
+       (case ,tag
+         (1 (and (fx>= rem# 9) (let ((b7# (byte s# (fx+ o# 8)))) (or (fx<= b7# 15) (fx>= b7# 240)))))
+         (3 (and (fx>= rem# 5) (fx<= (bytes-u32-at s# (fx+ o# 1)) (fx- rem# 5))))
+         (4 (and (fx>= rem# 2) (fx<= (byte s# (fx+ o# 1)) 1)))
+         (0 t)
+         (2 (fx>= rem# 9))
+         (5 (and (fx>= rem# 5) (fx<= (bytes-u32-at s# (fx+ o# 1)) (fx- rem# 5))))
+         (else nil))))
+
+  ;; Tag of column i of the prechecked row at p.
+  (def rowpack-col-tag ((s str) (p i64) (i i64)) -> i64 (byte s (col-off s p i)))
+
+  ;; Integer payload of column i of a row that passed rowpack-row-check.
+  (def rowpack-col-i64 ((s str) (p i64) (i i64)) -> i64 (bytes-i64-at s (fx+ (col-off s p i) 1)))
+
+  ;; Text or bytes payload of column i of a row that passed rowpack-row-check.
+  (def rowpack-col-str ((s str) (p i64) (i i64)) -> str
+    (let ((o (col-off s p i)))
+      (sub s (fx+ o 5) (fx+ (fx+ o 5) (bytes-u32-at s (fx+ o 1))))))
+
+  ;; Return (lo . hi) byte slice bounds of text/bytes column i of a prechecked row (zero string allocation).
+  (def rowpack-col-str-bounds ((s str) (p i64) (i i64)) -> (pair i64 i64)
+    (let* ((o (col-off s p i)) (lo (fx+ o 5)))
+      (cons lo (fx+ lo (bytes-u32-at s (fx+ o 1))))))
+
+  ;; Boolean payload of column i of a row that passed rowpack-row-check.
+  (def rowpack-col-bool ((s str) (p i64) (i i64)) -> bool (fx= (byte s (fx+ (col-off s p i) 1)) 1))
+
+  ;; Column type name of tag for decode diagnostics.
+  (def- tag-name ((tag i64)) -> str (case tag (1 "i64") (3 "str") (4 "bool") (else "?")))
+
+  ;; Validate columns i..n of the sound-header row at p against ASCII digit string tags; returns "" or diagnostic.
+  (def- tags-loop ((s str) (p i64) (i i64) (n i64) (tags str) (hdr i64) (end i64)) -> str
+    (cond
+      ((fx>= i (len tags)) (if (fx= i n) "" "dbrow: too many columns"))
+      ((fx>= i n) "dbrow: too few columns")
+      (t (let ((o (bytes-u32-at s (fx+ p (fx+ 16 (fx* 4 i))))) (want (fx- (byte tags i) 48)))
+           (cond
+             ((or (fx< o hdr) (fx>= o end)) (cat "rowpack: column " (str i) " offset out of bounds"))
+             ((not (fx= (byte s o) want)) (cat "dbrow: column " (str i) " is not " (tag-name want)))
+             ((val-ok s o want end) (tags-loop s p (fx+ i 1) n tags hdr end))
+             (t (cat "rowpack: column " (str i) " is truncated or malformed")))))))
+
+  ;; Typed decode precheck of the row at p against ASCII digit tags (e.g. "133131"); returns "" or diagnostic.
+  (def rowpack-row-check ((s str) (p i64) (tags str)) -> str
+    (let ((end (rowpack-row-next s p)))
+      (if (fx< end 0) "rowpack: truncated or malformed row header"
+        (let* ((n (rowpack-row-ncols s p)) (why (tags-loop s p 0 n tags (fx+ (fx+ p 16) (fx* 4 n)) end)))
+          (cond
+            ((not (equal why "")) why)
+            ((fx= n 0) "dbrow: no columns")
+            ((not (fx= (rowpack-col-tag s p 0) 1)) "dbrow: pk column is not an integer")
+            ((fx= (rowpack-col-i64 s p 0) (rowpack-row-pk s p)) "")
+            (t "dbrow: pk column disagrees with row pk"))))))
+
+  ;; True iff every column i..n of the sound-header row at p lies inside [hdr, end) with valid payload bytes.
+  (def- cols-ok ((s str) (p i64) (i i64) (n i64) (hdr i64) (end i64)) -> bool
+    (if (fx>= i n) t
+      (let ((o (col-off s p i)))
+        (if (and (fx>= o hdr) (fx< o end) (val-ok s o (byte s o) end)) (cols-ok s p (fx+ i 1) n hdr end) nil))))
+
+  ;; Decode well-formed column i of the row at p into a generic DbVal.
+  (def- read-val ((s str) (p i64) (i i64)) -> dbt/DbVal
+    (let* ((o (col-off s p i)) (tag (byte s o)))
+      (case tag
+        (1 (dbt/DbInt (bytes-i64-at s (fx+ o 1))))
+        (2 (dbt/DbReal (bytes-f64-at s (fx+ o 1))))
+        (3 (dbt/DbText (sub s (fx+ o 5) (fx+ (fx+ o 5) (bytes-u32-at s (fx+ o 1))))))
+        (4 (dbt/DbBool (fx= (byte s (fx+ o 1)) 1)))
+        (5 (dbt/DbBytes (sub s (fx+ o 5) (fx+ (fx+ o 5) (bytes-u32-at s (fx+ o 1))))))
+        (else (dbt/DbNull)))))
+
+  ;; Fill v[i..n) with decoded columns of the row at p.
+  (def- fill-vals ((s str) (p i64) (i i64) (n i64) (v (!vec dbt/DbVal))) -> (!vec dbt/DbVal)
+    (if (fx>= i n) v (fill-vals s p (fx+ i 1) n (vec-set v i (read-val s p i)))))
+
+  ;; Validate and decode the row at p into a fresh DbRow, returning Err on truncated or malformed bytes.
+  (def rowpack-read-row ((s str) (p i64)) -> (res/Result dbt/DbRow str)
+    (let* ((end (rowpack-row-next s p)) (n (if (fx< end 0) 0 (rowpack-row-ncols s p))))
+      (if (or (fx< end 0) (not (cols-ok s p 0 n (fx+ (fx+ p 16) (fx* 4 n)) end))) (res/Err "rowpack: malformed row")
+        (res/Ok (dbt/make-dbrow (rowpack-row-pk s p) (fill-vals s p 0 n (vec-make n (dbt/DbNull))))))))
+
+  ;; Decode k consecutive rows starting at p, prepending to acc and advancing p strictly on every row.
+  (def- read-rows-loop ((s str) (p i64) (k i64) (acc (list dbt/DbRow))) -> (res/Result (pair (list dbt/DbRow) i64) str)
+    (if (fx<= k 0) (res/Ok (cons (reverse acc) p))
+      (match (rowpack-read-row s p)
+        ((res/Err m) (res/Err m))
+        ((res/Ok r) (read-rows-loop s (rowpack-row-end s p) (fx- k 1) (cons r acc))))))
+
+  ;; Decode the u32-counted row list at p, returning (rows . next-offset) or Err on malformed bytes.
+  (def rowpack-read-rows ((s str) (p i64)) -> (res/Result (pair (list dbt/DbRow) i64) str)
+    (if (or (fx< p 0) (fx> p (fx- (len s) 4))) (res/Err "rowpack: truncated row count")
+      (read-rows-loop s (fx+ p 4) (bytes-u32-at s p) nil)))
+
+  ;; ---------------------------------------------------------------------------
+  ;; 2. Chunked Transport Framing (Whole-Row Kind-2 & Whole-Group Kind-4)
+  ;; ---------------------------------------------------------------------------
+
+  ;; Append (i64 key, u32-counted rows) groups for keys ks into sb.
+  (def rowpack-pack-groups! ((sb !strbuf) (g (map i64 (list dbt/DbRow))) (ks (list i64))) -> !strbuf
+    (if (null ks) sb
+      (let ((k (car ks)))
+        (rowpack-pack-groups! (rowpack-push-rows! (strbuf-push-u64! sb k) (get-or g k nil)) g (cdr ks)))))
+
+  ;; Decode k packed (i64 key, u32-counted rows) groups at p into acc, returning (acc . next-off).
+  (def rowpack-unpack-groups ((s str) (p i64) (k i64) (acc (map i64 (list dbt/DbRow))))
+      -> (res/Result (pair (map i64 (list dbt/DbRow)) i64) str)
+    (cond
+      ((fx<= k 0) (res/Ok (cons acc p)))
+      ((not (rowpack-i64-ok s p)) (res/Err "rowpack: truncated packed group key"))
+      (t (match (rowpack-read-rows s (fx+ p 8))
+           ((res/Err m) (res/Err m))
+           ((res/Ok pr) (rowpack-unpack-groups s (cdr pr) (fx- k 1) (put acc (bytes-i64-at s p) (car pr))))))))
+
+  ;; Estimated encoded byte size of row r for chunk boundary packing.
+  (def- est-row-sz ((r dbt/DbRow)) -> i64
+    (let* ((vs (dbt/dbrow-vals r)) (n (len vs)))
+      (fx+ (fx+ 16 (fx* 4 n)) (vals-size vs 0 n 0))))
+
+  ;; Sum byte lengths of chunk strings.
+  (def- sum-chunk-lens ((cs (list str)) (acc i64)) -> i64
+    (if (null cs) acc (sum-chunk-lens (cdr cs) (fx+ acc (len (car cs))))))
+
+  ;; Finalize one whole-row kind-2 chunk [u32=1, u8=2, u32=cnt, rows...].
+  (def- finish-row-chunk ((cnt i64) (rows-rev (list dbt/DbRow))) -> str
+    (let (((sb0 !strbuf) (strbuf-push-u32! (strbuf-push-byte! (strbuf-push-u32! (strbuf-new 4096) 1) 2) cnt)))
+      (strbuf-to-str (push-rows-loop! sb0 (reverse rows-rev)))))
+
+  ;; Pack rows into self-contained kind-2 whole-row chunks (<= max-b bytes each whenever a single row fits).
+  (def- pack-rows-chunks-loop ((rs (list dbt/DbRow)) (max-b i64) (cur-sz i64) (cur-cnt i64)
+                               (cur (list dbt/DbRow)) (acc (list str))) -> (list str)
+    (if (null rs)
+      (if (fx= cur-cnt 0)
+        (if (null acc) (list (finish-row-chunk 0 nil)) (reverse acc))
+        (reverse (cons (finish-row-chunk cur-cnt cur) acc)))
+      (let* ((r (car rs)) (rsz (est-row-sz r)))
+        (if (and (fx> cur-cnt 0) (fx> (fx+ cur-sz rsz) max-b))
+          (pack-rows-chunks-loop (cdr rs) max-b (fx+ 9 rsz) 1 (list r) (cons (finish-row-chunk cur-cnt cur) acc))
+          (pack-rows-chunks-loop (cdr rs) max-b (fx+ cur-sz rsz) (fx+ cur-cnt 1) (cons r cur) acc)))))
+
+  ;; Pack a row list into whole-row kind-2 chunks (<= max-b bytes each whenever individual rows fit), returning (chunks . bytes).
+  (def rowpack-pack-rows-chunks ((rs (list dbt/DbRow)) (max-b i64)) -> (pair (list str) i64)
+    (let* ((mb (if (fx< max-b 64) 64 max-b))
+           (cs (pack-rows-chunks-loop rs mb 9 0 nil nil)))
+      (cons cs (sum-chunk-lens cs 0))))
+
+  ;; Total encoded byte size of one (key, rows) group.
+  (def- est-group-sz ((rs (list dbt/DbRow)) (acc i64)) -> i64
+    (if (null rs) acc (est-group-sz (cdr rs) (fx+ acc (est-row-sz (car rs))))))
+
+  ;; Finalize one whole-group kind-4 chunk [u32=1, u8=4, u32=ngroups, (i64 k, u32 nrows, rows...)...].
+  (def- finish-group-chunk ((g (map i64 (list dbt/DbRow))) (ks-rev (list i64)) (cnt i64)) -> str
+    (let (((sb0 !strbuf) (strbuf-push-u32! (strbuf-push-byte! (strbuf-push-u32! (strbuf-new 4096) 1) 4) cnt)))
+      (strbuf-to-str (rowpack-pack-groups! sb0 g (reverse ks-rev)))))
+
+  ;; Partition grouped rows g over keys ks into self-contained kind-4 whole-group chunks (<= max-b bytes each).
+  (def- pack-groups-chunks-loop ((g (map i64 (list dbt/DbRow))) (ks (list i64)) (max-b i64)
+                                 (cur-sz i64) (cur-cnt i64) (cur-ks (list i64)) (acc (list str))) -> (list str)
+    (if (null ks)
+      (if (fx= cur-cnt 0)
+        (if (null acc) (list (finish-group-chunk g nil 0)) (reverse acc))
+        (reverse (cons (finish-group-chunk g cur-ks cur-cnt) acc)))
+      (let* ((k (car ks)) (gsz (est-group-sz (get-or g k nil) 12)))
+        (if (and (fx> cur-cnt 0) (fx> (fx+ cur-sz gsz) max-b))
+          (pack-groups-chunks-loop g (cdr ks) max-b (fx+ 9 gsz) 1 (list k) (cons (finish-group-chunk g cur-ks cur-cnt) acc))
+          (pack-groups-chunks-loop g (cdr ks) max-b (fx+ cur-sz gsz) (fx+ cur-cnt 1) (cons k cur-ks) acc)))))
+
+  ;; Pack grouped rows g into whole-group kind-4 chunks (<= max-b bytes each whenever individual groups fit), returning (chunks . bytes).
+  (def rowpack-pack-groups-chunks ((g (map i64 (list dbt/DbRow))) (max-b i64)) -> (pair (list str) i64)
+    (let* ((mb (if (fx< max-b 64) 64 max-b))
+           (cs (pack-groups-chunks-loop g (map-keys g) mb 9 0 nil nil)))
+      (cons cs (sum-chunk-lens cs 0))))
+
+  ;; Pack rows into kind-2 chunks enforcing max-chunks and max-bytes BEFORE finalizing each chunk (zero oversized allocation).
+  (def- pack-rows-bounded-loop ((rs (list dbt/DbRow)) (max-b i64) (max-c i64) (max-tot i64)
+                                (nchunks i64) (tot-b i64) (cur-sz i64) (cur-cnt i64)
+                                (cur (list dbt/DbRow)) (acc (list str))) -> (res/Result (pair (list str) i64) str)
+    (cond
+      ((fx> cur-sz (fx- max-tot tot-b)) (res/Err "rowpack: reply exceeds byte limit"))
+      ((null rs)
+       (cond
+         ((fx= cur-cnt 0)
+          (if (null acc)
+            (if (or (fx< max-c 1) (fx< max-tot 9))
+              (res/Err "rowpack: reply exceeds chunk or byte limit")
+              (res/Ok (cons (list (finish-row-chunk 0 nil)) 9)))
+            (res/Ok (cons (reverse acc) tot-b))))
+         ((or (fx>= nchunks max-c) (fx> cur-sz (fx- max-tot tot-b)))
+          (res/Err "rowpack: reply exceeds chunk or byte limit"))
+         (t
+          (let ((c (finish-row-chunk cur-cnt cur)))
+            (if (fx> (len c) (fx- max-tot tot-b))
+              (res/Err "rowpack: reply exceeds byte limit")
+              (res/Ok (cons (reverse (cons c acc)) (fx+ tot-b (len c)))))))))
+      (t
+       (let* ((r (car rs))
+              (rsz (est-row-sz r)))
+         (cond
+           ((and (fx> cur-cnt 0) (fx> (fx+ cur-sz rsz) max-b))
+            (if (or (fx>= nchunks max-c) (fx> cur-sz (fx- max-tot tot-b)))
+              (res/Err "rowpack: reply exceeds chunk or byte limit")
+              (let* ((c (finish-row-chunk cur-cnt cur))
+                     (clen (len c)))
+                (if (or (fx> clen (fx- max-tot tot-b)) (fx> (fx+ 9 rsz) (fx- max-tot (fx+ tot-b clen))))
+                  (res/Err "rowpack: reply exceeds byte limit")
+                  (pack-rows-bounded-loop (cdr rs) max-b max-c max-tot (fx+ nchunks 1) (fx+ tot-b clen)
+                    (fx+ 9 rsz) 1 (list r) (cons c acc))))))
+           ((fx> rsz (fx- (fx- max-tot tot-b) cur-sz))
+            (res/Err "rowpack: reply exceeds byte limit"))
+           (t
+            (pack-rows-bounded-loop (cdr rs) max-b max-c max-tot nchunks tot-b
+              (fx+ cur-sz rsz) (fx+ cur-cnt 1) (cons r cur) acc)))))))
+
+  ;; Pack rows into kind-2 chunks enforcing max-chunks and max-total-bytes during packing, aborting early on overflow.
+  (def rowpack-pack-rows-chunks-bounded ((rs (list dbt/DbRow)) (max-b i64) (max-chunks i64) (max-total-bytes i64))
+      -> (res/Result (pair (list str) i64) str)
+    (if (or (fx<= max-chunks 0) (fx< max-total-bytes 9))
+      (res/Err "rowpack: reply exceeds chunk or byte limit")
+      (pack-rows-bounded-loop rs (if (fx< max-b 64) 64 max-b) max-chunks max-total-bytes 0 0 9 0 nil nil)))
+
+  ;; Pack grouped rows into kind-4 chunks enforcing max-chunks and max-bytes BEFORE finalizing each chunk.
+  (def- pack-groups-bounded-loop ((g (map i64 (list dbt/DbRow))) (ks (list i64)) (max-b i64) (max-c i64)
+                                  (max-tot i64) (nchunks i64) (tot-b i64) (cur-sz i64) (cur-cnt i64)
+                                  (cur-ks (list i64)) (acc (list str))) -> (res/Result (pair (list str) i64) str)
+    (cond
+      ((fx> cur-sz (fx- max-tot tot-b)) (res/Err "rowpack: reply exceeds byte limit"))
+      ((null ks)
+       (cond
+         ((fx= cur-cnt 0)
+          (if (null acc)
+            (if (or (fx< max-c 1) (fx< max-tot 9))
+              (res/Err "rowpack: reply exceeds chunk or byte limit")
+              (res/Ok (cons (list (finish-group-chunk g nil 0)) 9)))
+            (res/Ok (cons (reverse acc) tot-b))))
+         ((or (fx>= nchunks max-c) (fx> cur-sz (fx- max-tot tot-b)))
+          (res/Err "rowpack: reply exceeds chunk or byte limit"))
+         (t
+          (let ((c (finish-group-chunk g cur-ks cur-cnt)))
+            (if (fx> (len c) (fx- max-tot tot-b))
+              (res/Err "rowpack: reply exceeds byte limit")
+              (res/Ok (cons (reverse (cons c acc)) (fx+ tot-b (len c)))))))))
+      (t
+       (let* ((k (car ks))
+              (gsz (est-group-sz (get-or g k nil) 12)))
+         (cond
+           ((and (fx> cur-cnt 0) (fx> (fx+ cur-sz gsz) max-b))
+            (if (or (fx>= nchunks max-c) (fx> cur-sz (fx- max-tot tot-b)))
+              (res/Err "rowpack: reply exceeds chunk or byte limit")
+              (let* ((c (finish-group-chunk g cur-ks cur-cnt))
+                     (clen (len c)))
+                (if (or (fx> clen (fx- max-tot tot-b)) (fx> (fx+ 9 gsz) (fx- max-tot (fx+ tot-b clen))))
+                  (res/Err "rowpack: reply exceeds byte limit")
+                  (pack-groups-bounded-loop g (cdr ks) max-b max-c max-tot (fx+ nchunks 1) (fx+ tot-b clen)
+                    (fx+ 9 gsz) 1 (list k) (cons c acc))))))
+           ((fx> gsz (fx- (fx- max-tot tot-b) cur-sz))
+            (res/Err "rowpack: reply exceeds byte limit"))
+           (t
+            (pack-groups-bounded-loop g (cdr ks) max-b max-c max-tot nchunks tot-b
+              (fx+ cur-sz gsz) (fx+ cur-cnt 1) (cons k cur-ks) acc)))))))
+
+  ;; Pack grouped rows g into kind-4 chunks enforcing max-chunks and max-total-bytes during packing, aborting early on overflow.
+  (def rowpack-pack-groups-chunks-bounded ((g (map i64 (list dbt/DbRow))) (max-b i64) (max-chunks i64) (max-total-bytes i64))
+      -> (res/Result (pair (list str) i64) str)
+    (if (or (fx<= max-chunks 0) (fx< max-total-bytes 9))
+      (res/Err "rowpack: reply exceeds chunk or byte limit")
+      (pack-groups-bounded-loop g (map-keys g) (if (fx< max-b 64) 64 max-b) max-chunks max-total-bytes 0 0 9 0 nil nil)))
+
+  ;; True iff chunk s starts with a valid kind-2 whole-row header [u32=1, u8=2, u32=count].
+  (def rowpack-chunk-kind2-p ((s str)) -> bool
+    (and (fx>= (len s) 9) (fx= (bytes-u32-at s 0) 1) (fx= (byte s 4) 2)))
+
+  ;; True iff chunk s starts with a valid kind-4 whole-group header [u32=1, u8=4, u32=count].
+  (def rowpack-chunk-kind4-p ((s str)) -> bool
+    (and (fx>= (len s) 9) (fx= (bytes-u32-at s 0) 1) (fx= (byte s 4) 4)))
+
+  ;; Validated advancing row end offset inside chunk s (p < end <= len(s)), or -1.
+  (def rowpack-chunk-row-end ((s str) (p i64)) -> i64
+    (let ((slen (len s)))
+      (if (or (fx< p 0) (fx> p (fx- slen 16))) -1
+        (let ((e (bytes-u32-at s (fx+ p 12)))) (if (and (fx> e p) (fx<= e slen)) e -1)))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; 3. Exact-tx-id Bounded ReadCache
+  ;; ---------------------------------------------------------------------------
+
+  ;; Bounded cache of pre-chunked packed replies valid solely at exact snapshot tx-id.
+  (struct ReadCache
+    (tx-id i64)
+    (entries (map str (list str)))
+    (count i64)
+    (total-bytes i64))
+
+  ;; Maximum cached read shapes per Reader snapshot generation.
+  (def- CACHE-MAX-ENTRIES () -> i64 16)
+
+  ;; Maximum byte size of a single cached packed reply.
+  (def- CACHE-MAX-ENTRY-BYTES () -> i64 32768)
+
+  ;; Maximum total cached bytes held across all entries on one Reader.
+  (def- CACHE-MAX-TOTAL-BYTES () -> i64 131072)
+
+  ;; Maximum primary-key list length encoded into a batch/preload cache key.
+  (def- CACHE-MAX-KEY-PKS () -> i64 256)
+
+  ;; Maximum text/bytes DbVal length encoded into an index cache key.
+  (def- CACHE-MAX-KEY-VAL-BYTES () -> i64 256)
+
+  ;; Construct an empty ReadCache stamped at snapshot tx-id.
+  (def read-cache-empty ((tx-id i64)) -> ReadCache (make-readcache tx-id (map) 0 0))
+
+  ;; Return c unchanged when tx-id matches, otherwise an empty cache at the new tx-id.
+  (def read-cache-reset ((c ReadCache) (tx-id i64)) -> ReadCache
+    (if (fx= (readcache-tx-id c) tx-id) c (read-cache-empty tx-id)))
+
+  ;; Look up pre-chunked packed reply for key at exact tx-id; returns nil on miss or generation mismatch.
+  (def read-cache-get ((c ReadCache) (tx-id i64) (key str)) -> (? (list str))
+    (if (or (fx= (len key) 0) (not (fx= (readcache-tx-id c) tx-id))) nil (get (readcache-entries c) key)))
+
+  ;; Store pre-chunked reply chunks under key at tx-id measuring actual retained key + chunk bytes against strict budgets.
+  (def read-cache-put ((c ReadCache) (tx-id i64) (key str) (chunks (list str)) (nbytes i64)) -> ReadCache
+    (let* ((base (read-cache-reset c tx-id))
+           (actual (fx+ (len key) (sum-chunk-lens chunks 0)))
+           (cost (if (fx> actual nbytes) actual nbytes)))
+      (cond
+        ((or (fx= (len key) 0) (null chunks) (fx<= actual 0) (fx> cost (CACHE-MAX-ENTRY-BYTES))) base)
+        ((has (readcache-entries base) key) base)
+        ((or (fx>= (readcache-count base) (CACHE-MAX-ENTRIES))
+             (fx> cost (fx- (CACHE-MAX-TOTAL-BYTES) (readcache-total-bytes base)))) base)
+        (t (make-readcache tx-id (put (readcache-entries base) key chunks)
+             (fx+ (readcache-count base) 1) (fx+ (readcache-total-bytes base) cost))))))
+
+  ;; Accumulate fixed-size slices of s[off..n) in order.
+  (def- slice-chunks-loop ((s str) (off i64) (n i64) (step i64) (acc (list str))) -> (list str)
+    (if (fx>= off n) (reverse acc)
+      (let* ((end0 (fx+ off step)) (end (if (fx< end0 n) end0 n)))
+        (slice-chunks-loop s end n step (cons (sub s off end) acc)))))
+
+  ;; Split packed reply s into transport-sized chunks once so cache hits send existing slices with zero allocation.
+  (def read-cache-slice-chunks ((s str) (chunk-bytes i64) (shared-bytes i64)) -> (list str)
+    (let ((n (len s)))
+      (if (or (fx<= chunk-bytes 0) (fx>= n shared-bytes) (fx<= n chunk-bytes))
+        (list s)
+        (slice-chunks-loop s 0 n chunk-bytes nil))))
+
+  ;; Append a comma-separated list of primary keys into sb, failing with nil when the list exceeds rem.
+  (def- push-pks! ((sb !strbuf) (pks (list i64)) (rem i64)) -> (? str)
+    (cond
+      ((null pks) (strbuf-to-str sb))
+      ((fx<= rem 0) nil)
+      (t (push-pks! (strbuf-push-i64! (strbuf-push-byte! sb 44) (car pks)) (cdr pks) (fx- rem 1)))))
+
+  ;; Append a length-prefixed string token ":<len>:<s...>" into sb so delimiter bytes inside s never collide.
+  (def- push-len-str! ((sb !strbuf) (s str)) -> !strbuf
+    (strbuf-push-str! (strbuf-push-byte! (strbuf-push-i64! (strbuf-push-byte! sb 58) (len s)) 58) s))
+
+  ;; Append a collision-free encoding of one scalar DbVal into sb; returns nil on oversized or non-cacheable values.
+  (def- push-dbval-key! ((sb !strbuf) (v dbt/DbVal)) -> (? str)
+    (match v
+      ((dbt/DbNull) (strbuf-to-str (strbuf-push-str! sb ":N")))
+      ((dbt/DbInt n) (strbuf-to-str (strbuf-push-i64! (strbuf-push-str! sb ":I:") n)))
+      ((dbt/DbBool b) (strbuf-to-str (strbuf-push-str! sb (if b ":B:1" ":B:0"))))
+      ((dbt/DbText s) (if (fx> (len s) (CACHE-MAX-KEY-VAL-BYTES)) nil (strbuf-to-str (push-len-str! (strbuf-push-str! sb ":T") s))))
+      ((dbt/DbBytes s) (if (fx> (len s) (CACHE-MAX-KEY-VAL-BYTES)) nil (strbuf-to-str (push-len-str! (strbuf-push-str! sb ":Y") s))))
+      (_ nil)))
+
+  ;; Canonical cache key for point lookup Get(tid, pk).
+  (def read-cache-key-get ((tid i64) (pk i64)) -> str
+    (strbuf-to-str (strbuf-push-i64! (strbuf-push-byte! (strbuf-push-i64! (strbuf-push-str! (strbuf-new 32) "G:") tid) 58) pk)))
+
+  ;; Canonical cache key for ascending PK range scan PkScanAsc(tid, after-pk, lim).
+  (def read-cache-key-pk-scan ((tid i64) (after-pk i64) (lim i64)) -> str
+    (let* (((sb0 !strbuf) (strbuf-push-str! (strbuf-new 40) "P:"))
+           ((sb1 !strbuf) (strbuf-push-byte! (strbuf-push-i64! sb0 tid) 58))
+           ((sb2 !strbuf) (strbuf-push-byte! (strbuf-push-i64! sb1 after-pk) 58)))
+      (strbuf-to-str (strbuf-push-i64! sb2 lim))))
+
+  ;; Canonical cache key for row count Count(tid).
+  (def read-cache-key-count ((tid i64)) -> str
+    (strbuf-to-str (strbuf-push-i64! (strbuf-push-str! (strbuf-new 24) "C:") tid)))
+
+  ;; Canonical cache key for BatchGet(tid, pks), or "" if pks exceeds the key cap.
+  (def read-cache-key-batch-get ((tid i64) (pks (list i64))) -> str
+    (let* (((sb0 !strbuf) (strbuf-push-i64! (strbuf-push-str! (strbuf-new 128) "B:") tid))
+           (k (push-pks! sb0 pks (CACHE-MAX-KEY-PKS))))
+      (if (null k) "" k)))
+
+  ;; End value hi iff pks is a contiguous ascending range [want..hi] of length <= rem, else nil.
+  (def- contiguous-range-end ((pks (list i64)) (want i64) (rem i64)) -> (? i64)
+    (cond
+      ((null pks) (fx- want 1))
+      ((or (fx<= rem 0) (not (fx= (car pks) want))) nil)
+      (t (contiguous-range-end (cdr pks) (fx+ want 1) (fx- rem 1)))))
+
+  ;; Canonical cache key for PreloadByFk(ctid, fk-spec, pks, lim), using compact range keys for contiguous pks.
+  (def read-cache-key-preload-fk ((ctid i64) (fk-spec str) (pks (list i64)) (lim i64)) -> str
+    (let* ((lo (if (null pks) 0 (car pks)))
+           (hi (if (or (null pks) (null (cdr pks)) (fx> lo (fx- (dbt/DB-I61-MAX) (CACHE-MAX-KEY-PKS))))
+                 nil
+                 (contiguous-range-end (cdr pks) (fx+ lo 1) (fx- (CACHE-MAX-KEY-PKS) 1))))
+           ((sb0 !strbuf) (strbuf-push-i64! (strbuf-push-str! (strbuf-new (if (not (null hi)) 64 256)) "F:") ctid))
+           ((sb1 !strbuf) (push-len-str! sb0 fk-spec))
+           ((sb2 !strbuf) (strbuf-push-i64! (strbuf-push-byte! sb1 58) lim)))
+      (if (not (null hi))
+        (strbuf-to-str (strbuf-push-i64! (strbuf-push-byte! (strbuf-push-i64! (strbuf-push-str! sb2 ":R:") lo) 58) hi))
+        (let ((k (push-pks! sb2 pks (CACHE-MAX-KEY-PKS))))
+          (if (null k) "" k)))))
+
+  ;; Canonical cache key for IndexEq(tid, ix, val, lim), or "" if val is non-cacheable.
+  (def read-cache-key-index-eq ((tid i64) (ix str) (val dbt/DbVal) (lim i64)) -> str
+    (let* (((sb0 !strbuf) (strbuf-push-i64! (strbuf-push-str! (strbuf-new 64) "E:") tid))
+           ((sb1 !strbuf) (push-len-str! sb0 ix))
+           ((sb2 !strbuf) (strbuf-push-i64! (strbuf-push-byte! sb1 58) lim))
+           (k (push-dbval-key! sb2 val)))
+      (if (null k) "" k)))
+
+  ;; Canonical cache key for IndexRangeAsc/Desc(tid, ix, lo, hi, lim), or "" if non-cacheable.
+  (def read-cache-key-index-range ((desc bool) (tid i64) (ix str) (lo dbt/DbVal) (hi dbt/DbVal) (lim i64)) -> str
+    (let* (((sb0 !strbuf) (strbuf-push-i64! (strbuf-push-str! (strbuf-new 96) (if desc "D:" "A:")) tid))
+           ((sb1 !strbuf) (push-len-str! sb0 ix))
+           ((sb2 !strbuf) (strbuf-push-i64! (strbuf-push-byte! sb1 58) lim))
+           (k1 (push-dbval-key! sb2 lo)))
+      (if (null k1) ""
+        (let ((k2 (push-dbval-key! (strbuf-push-str! (strbuf-new (fx+ (len k1) 32)) k1) hi)))
+          (if (null k2) "" k2)))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; 4. Compile-Time Zero-Copy Typed RowPack Decoder & Streaming JSON Macro
+  ;; ---------------------------------------------------------------------------
+
+  ;; Sum encoded row counts across kind-2 chunks cs.
+  (def- chunks-row-cnt ((cs (list str)) (acc i64)) -> i64
+    (if (null cs) acc
+      (let ((s (car cs)))
+        (chunks-row-cnt (cdr cs) (if (rowpack-chunk-kind2-p s) (fx+ acc (bytes-u32-at s 5)) acc)))))
+
+  ;; Upfront JSON !strbuf capacity for streaming packed kind-2 chunks cs.
+  (def rowpack-chunks-json-cap ((cs (list str))) -> i64
+    (let ((n (chunks-row-cnt cs 0)))
+      (if (fx> n 6144) 1048576 (fx+ 64 (fx* 160 n)))))
+
+  ;; Transparent alias so defrowpack-generated schema validators compile without extra imports at the call site.
+  (type RowPackTableSchema dbt/TableSchema)
+
+  ;; Verify that schema columns match expected positional (name . type) specs in order, failing closed on swaps/mismatches.
+  (def- rp-validate-cols-loop ((cols (list dbt/ColDef)) (want (list (pair str sym))) (idx i64)) -> (res/Result bool str)
+    (cond
+      ((and (null cols) (null want)) (res/Ok t))
+      ((or (null cols) (null want))
+       (res/Err (cat "rowpack: schema column count mismatch at col " (str idx))))
+      (t
+       (let* ((c (car cols)) (w (car want))
+              (cn (dbt/coldef-name c)) (ct (dbt/coldef-type c))
+              (wn (car w)) (wt (cdr w)))
+         (cond
+           ((not (equal cn wn))
+            (res/Err (cat "rowpack: schema column " (str idx) " name mismatch (schema=" cn ", defrowpack=" wn ")")))
+           ((not (eq ct wt))
+            (res/Err (cat "rowpack: schema column " (str idx) " type mismatch (schema=" (str ct) ", defrowpack=" (str wt) ")")))
+           (t (rp-validate-cols-loop (cdr cols) (cdr want) (fx+ idx 1))))))))
+
+  ;; Validate that TableSchema sc matches the exact positional column order, names, types, and column-0 PK of defrowpack.
+  (def rowpack-validate-schema ((sc RowPackTableSchema) (expected (list (pair str sym)))) -> (res/Result bool str)
+    (cond
+      ((null expected) (res/Err "rowpack: expected at least one column"))
+      ((not (equal (dbt/tableschema-pk-col sc) (car (car expected))))
+       (res/Err (cat "rowpack: schema pk column must be column 0 (schema pk=" (dbt/tableschema-pk-col sc)
+                  ", col 0=" (car (car expected)) ")")))
+      (t (rp-validate-cols-loop (dbt/tableschema-cols sc) expected 0))))
+
+  ;; Produce a canonical RowPack diagnostic Err when an inlined defrowpack check fails.
+  (def (rowpack-err-diag a) ((s str) (p i64) (tags str)) -> (res/Result a str)
+    (let ((why (rowpack-row-check s p tags)))
+      (res/Err (if (equal why "") "rowpack: malformed row" why))))
+
+  ;; Concatenate string parts into an interned symbol for defrowpack macro expansion.
+  (def- rp-mksym (&rest parts) (sym (apply cat parts)))
+
+  ;; True iff string nm already appears in list seen.
+  (def- rp-name-seen-p (nm seen)
+    (cond
+      ((null seen) nil)
+      ((equal nm (car seen)) t)
+      (t (rp-name-seen-p nm (cdr seen)))))
+
+  ;; Parse and validate unique (col-name col-type [:expose]) column specs into ((name-str type expose-bool) ...).
+  (def- rp-parse-cols (specs seen acc)
+    (if (null specs) (reverse acc)
+      (let ((c (car specs)))
+        (if (or (not (pairp c)) (< (len c) 2) (> (len c) 3) (not (symbolp (nth 0 c))) (not (symbolp (nth 1 c))))
+          (error "defrowpack: expected (col-name type [:expose])")
+          (let ((nm (str (nth 0 c))) (ty (nth 1 c))
+                (ex (cond ((= (len c) 2) nil)
+                          ((eq (nth 2 c) ':expose) t)
+                          (t (error "defrowpack: unknown column option (only :expose supported)")))))
+            (cond
+              ((rp-name-seen-p nm seen) (error (cat "defrowpack: duplicate column name " nm)))
+              ((not (or (eq ty 'i64) (eq ty 'str) (eq ty 'bool)))
+               (error (cat "defrowpack: unsupported column type " (str ty))))
+              (t (rp-parse-cols (cdr specs) (cons nm seen) (cons (list nm ty ex) acc)))))))))
+
+  ;; Build ASCII tag digit string ("1" i64, "3" str, "4" bool) for rowpack-err-diag.
+  (def- rp-tags-str (cols acc)
+    (if (null cols) (apply cat (reverse acc))
+      (let ((ty (nth 1 (car cols))))
+        (rp-tags-str (cdr cols) (cons (cond ((eq ty 'i64) "1") ((eq ty 'str) "3") (t "4")) acc)))))
+
+  ;; Emit let bindings loading each column's absolute byte offset rp_o0, rp_o1, ... once.
+  (def- rp-off-binds (cols s p i acc)
+    (if (null cols) (reverse acc)
+      (rp-off-binds (cdr cols) s p (+ i 1)
+        (cons (list (rp-mksym "rp_o" (str i)) `(bytes-u32-at ,s (fx+ ,p ,(+ 16 (* 4 i))))) acc))))
+
+  ;; Emit let bindings loading string lengths rp_l<i> for every str column once (safe once o_i+5 <= end).
+  (def- rp-str-len-binds (cols s end i acc)
+    (if (null cols) (reverse acc)
+      (let ((o (rp-mksym "rp_o" (str i))))
+        (rp-str-len-binds (cdr cols) s end (+ i 1)
+          (if (eq (nth 1 (car cols)) 'str)
+            (cons (list (rp-mksym "rp_l" (str i))
+                        `(if (and (fx>= ,o 0) (fx<= ,o (fx- ,end 5))) (bytes-u32-at ,s (fx+ ,o 1)) -1)) acc)
+            acc)))))
+
+  ;; Emit inline bounds, tag, fixnum-range, and bool validation expressions for all columns without offset wrap.
+  (def- rp-col-checks (cols s hdr end use-len i acc)
+    (if (null cols) (reverse acc)
+      (let* ((ty (nth 1 (car cols))) (o (rp-mksym "rp_o" (str i)))
+             (chk (cond
+                    ((eq ty 'i64)
+                     `(and (fx>= ,o ,hdr) (fx<= ,o (fx- ,end 9)) (fx= (byte ,s ,o) 1)
+                           (let ((rp_b7 (byte ,s (fx+ ,o 8)))) (or (fx<= rp_b7 15) (fx>= rp_b7 240)))))
+                    ((eq ty 'str)
+                     (if use-len
+                       (let ((ls (rp-mksym "rp_l" (str i))))
+                         `(and (fx>= ,o ,hdr) (fx>= ,ls 0) (fx= (byte ,s ,o) 3) (fx<= ,ls (fx- (fx- ,end ,o) 5))))
+                       `(and (fx>= ,o ,hdr) (fx<= ,o (fx- ,end 5)) (fx= (byte ,s ,o) 3)
+                             (fx<= (bytes-u32-at ,s (fx+ ,o 1)) (fx- (fx- ,end ,o) 5)))))
+                    (t `(and (fx>= ,o ,hdr) (fx<= ,o (fx- ,end 2)) (fx= (byte ,s ,o) 4)
+                             (fx<= (byte ,s (fx+ ,o 1)) 1))))))
+        (rp-col-checks (cdr cols) s hdr end use-len (+ i 1) (cons chk acc)))))
+
+  ;; Emit direct column field expressions from preloaded offsets rp_o0..rp_o(N-1).
+  (def- rp-direct-reads (cols s i acc)
+    (if (null cols) (reverse acc)
+      (let* ((ty (nth 1 (car cols))) (o (rp-mksym "rp_o" (str i)))
+             (rd (cond
+                   ((eq ty 'i64) `(bytes-i64-at ,s (fx+ ,o 1)))
+                   ((eq ty 'str) `(sub ,s (fx+ ,o 5) (fx+ (fx+ ,o 5) (bytes-u32-at ,s (fx+ ,o 1)))))
+                   (t `(fx= (byte ,s (fx+ ,o 1)) 1)))))
+        (rp-direct-reads (cdr cols) s (+ i 1) (cons rd acc)))))
+
+  ;; RFC 8259 JSON-escape compile-time column name string s without surrounding quotes (handles pipe-quoted symbols).
+  (def- rp-json-esc-name-loop (s i n acc)
+    (if (>= i n) (apply cat (reverse acc))
+      (let* ((b (byte s i))
+             (piece (cond
+                      ((= b 34) "\\\"") ((= b 92) "\\\\") ((= b 8) "\\b") ((= b 12) "\\f")
+                      ((= b 10) "\\n") ((= b 13) "\\r") ((= b 9) "\\t")
+                      ((< b 32)
+                       (let ((hx "0123456789abcdef"))
+                         (cat "\\u00" (sub hx (fxshr b 4) (+ (fxshr b 4) 1))
+                              (sub hx (fxand b 15) (+ (fxand b 15) 1)))))
+                      (t (sub s i (+ i 1))))))
+        (rp-json-esc-name-loop s (+ i 1) n (cons piece acc)))))
+
+  ;; Emit let* bindings streaming each :expose column directly into !strbuf with RFC 8259-escaped fused prefixes.
+  (def- rp-json-binds (cols s col-i sb-i first prev-str first-sym acc)
+    (cond
+      ((null cols) (cons (reverse acc) (cons sb-i prev-str)))
+      ((not (nth 2 (car cols))) (rp-json-binds (cdr cols) s (+ col-i 1) sb-i first prev-str first-sym acc))
+      (t
+       (let* ((c (car cols)) (nm (rp-json-esc-name-loop (nth 0 c) 0 (len (nth 0 c)) nil)) (ty (nth 1 c)) (is-str (eq ty 'str))
+              (o (rp-mksym "rp_o" (str col-i))) (ls (rp-mksym "rp_l" (str col-i)))
+              (prev (rp-mksym "rp_sb" (str sb-i)))
+              (tail (cat nm (if is-str "\":\"" "\":")))
+              (pfx (if first
+                     `(if ,first-sym ,(cat "{\"" tail) ,(cat ",{\"" tail))
+                     (cat (if prev-str "\",\"" ",\"") tail)))
+              (expr (cond
+                      ((eq ty 'i64) `(json/strbuf-push-json-field-i64! ,prev ,pfx (bytes-i64-at ,s (fx+ ,o 1))))
+                      (is-str
+                       `(let ((rp_lo (fx+ ,o 5)))
+                          (json/strbuf-push-json-field-slice-open! ,prev ,pfx ,s rp_lo (fx+ rp_lo ,ls))))
+                      (t `(json/strbuf-push-json-field-bool! ,prev ,pfx (fx= (byte ,s (fx+ ,o 1)) 1))))))
+         (rp-json-binds (cdr cols) s (+ col-i 1) (+ sb-i 1) nil is-str first-sym
+           (cons (list (list (rp-mksym "rp_sb" (str (+ sb-i 1))) '!strbuf) expr) acc))))))
+
+  ;; Sum upper-bound static JSON overhead for one exposed row (max prefix + 20/i64 + 5/bool + close) for O(1) fast-path check.
+  (def- rp-json-fixed-upper (cols first prev-str acc)
+    (cond
+      ((null cols) (+ acc 3))
+      ((not (nth 2 (car cols))) (rp-json-fixed-upper (cdr cols) first prev-str acc))
+      (t
+       (let* ((c (car cols))
+              (nm (rp-json-esc-name-loop (nth 0 c) 0 (len (nth 0 c)) nil))
+              (ty (nth 1 c))
+              (is-str (eq ty 'str))
+              (pfx-max
+                (+ (len nm)
+                  (cond
+                    (first 3)
+                    (prev-str 3)
+                    (t 2))
+                  (if is-str 3 2)))
+              (val-max (cond ((eq ty 'i64) 20) ((eq ty 'bool) 5) (t 0))))
+         (rp-json-fixed-upper (cdr cols) nil is-str (+ acc pfx-max val-max))))))
+
+  ;; Build fast-path expression summing (fx* 6 rp_l<i>) across all exposed str columns (O(1) conservative bound).
+  (def- rp-json-str-upper-expr (cols col-i acc)
+    (cond
+      ((null cols) acc)
+      ((and (nth 2 (car cols)) (eq (nth 1 (car cols)) 'str))
+       (let ((term `(fx* 6 ,(rp-mksym "rp_l" (str col-i)))))
+         (rp-json-str-upper-expr (cdr cols) (+ col-i 1) (if (null acc) term `(fx+ ,acc ,term)))))
+      (t (rp-json-str-upper-expr (cdr cols) (+ col-i 1) acc))))
+
+  ;; Build exact non-throwing remaining-budget chain across every exposed column (only executed when fast bound exceeds 64 MiB).
+  (def- rp-json-exact-rem-expr (cols s col-i first prev-str first-sym rem-expr)
+    (cond
+      ((null cols) rem-expr)
+      ((not (nth 2 (car cols))) (rp-json-exact-rem-expr (cdr cols) s (+ col-i 1) first prev-str first-sym rem-expr))
+      (t
+       (let* ((c (car cols)) (nm (rp-json-esc-name-loop (nth 0 c) 0 (len (nth 0 c)) nil))
+              (ty (nth 1 c)) (is-str (eq ty 'str))
+              (o (rp-mksym "rp_o" (str col-i))) (ls (rp-mksym "rp_l" (str col-i)))
+              (tail-len (+ (len nm) (if is-str 3 2)))
+              (pfx-len (if first `(if ,first-sym ,(+ 2 tail-len) ,(+ 3 tail-len))
+                         (+ (if prev-str 3 2) tail-len)))
+              (next-rem
+                (cond
+                  ((eq ty 'i64)
+                   `(let ((rp_r ,rem-expr))
+                      (if (fx< rp_r 0) -1
+                        (fx- rp_r (fx+ ,pfx-len (json/json-i64-len (bytes-i64-at ,s (fx+ ,o 1))))))))
+                  (is-str
+                   `(let ((rp_r ,rem-expr))
+                      (if (fx< rp_r 0) -1
+                        (let ((rp_lo (fx+ ,o 5)))
+                          (json/json-escaped-slice-rem ,s rp_lo (fx+ rp_lo ,ls) (fx- rp_r ,pfx-len))))))
+                  (t
+                   `(let ((rp_r ,rem-expr))
+                      (if (fx< rp_r 0) -1
+                        (fx- rp_r (fx+ ,pfx-len (if (fx= (byte ,s (fx+ ,o 1)) 1) 4 5)))))))))
+         (rp-json-exact-rem-expr (cdr cols) s (+ col-i 1) nil is-str first-sym next-rem)))))
+
+  ;; Build exact compile-time expected schema column list ((cons "col" 'i64|'text|'bool) ...) for validate-<Name>-schema.
+  (def- rp-schema-col-list (cols acc)
+    (if (null cols) `(list ,@(reverse acc))
+      (let* ((c (car cols)) (nm (nth 0 c)) (ty (nth 1 c))
+             (db-ty (cond ((eq ty 'i64) ''i64) ((eq ty 'str) ''text) (t ''bool))))
+        (rp-schema-col-list (cdr cols) (cons `(cons ,nm ,db-ty) acc)))))
+
+  ;; Close a JSON object buffer after the last exposed column (32034 = '"}' LE u16 when last was str).
+  (def- rp-json-close (cnt last-str)
+    (if (= cnt 0) '(strbuf-push-str! rp_sb0 (if rp_first "{}" ",{}"))
+      (let ((last (rp-mksym "rp_sb" (str cnt))))
+        (if last-str `(strbuf-push-u16! ,last 32034) `(strbuf-push-byte! ,last 125)))))
+
+  ;; Expand (defrowpack Name col-specs...) into typed single-pass RowPack decoders, schema validator, and non-throwing JSON serializer.
+  (def- rp-expand-defrowpack (name col-specs)
+    (let* ((cols (rp-parse-cols col-specs nil nil))
+           (n (str name))
+           (ncols (len cols)))
+      (if (or (= ncols 0) (not (eq (nth 1 (car cols)) 'i64)))
+        (error "defrowpack: column 0 must be an i64 primary key")
+        (let* ((tags (rp-tags-str cols nil))
+               (hdr-sz (+ 16 (* 4 ncols)))
+               (jb (rp-json-binds cols 'rp_s 0 0 t nil 'rp_first nil))
+               (jcnt (car (cdr jb)))
+               (jlast-str (cdr (cdr jb)))
+               (jbody (if (= jcnt 0)
+                        (rp-json-close 0 nil)
+                        `(let* ,(car jb) ,(rp-json-close jcnt jlast-str))))
+               (jfixed-hi (rp-json-fixed-upper cols t nil 0))
+               (jstr-hi (rp-json-str-upper-expr cols 0 nil))
+               (jfast-hi (if (null jstr-hi) jfixed-hi `(fx+ ,jfixed-hi ,jstr-hi)))
+               (jclose-len
+                 (cond
+                   ((= jcnt 0) '(if rp_first 2 3))
+                   (jlast-str 2)
+                   (t 1)))
+               (jexact-rem (if (= jcnt 0) `(fx- rp_rem ,jclose-len)
+                             `(let ((rp_r1 ,(rp-json-exact-rem-expr cols 'rp_s 0 t nil 'rp_first 'rp_rem)))
+                                (if (fx< rp_r1 0) -1 (fx- rp_r1 ,jclose-len)))))
+               (fn-vsc (rp-mksym "validate-" n "-schema"))
+               (fn-one (rp-mksym "packed->" n))
+               (fn-rows (rp-mksym "rp__dec-" n "-rows"))
+               (fn-ch (rp-mksym "decode-" n "-chunks"))
+               (fn-grows (rp-mksym "rp__dec-" n "-grows"))
+               (fn-grps (rp-mksym "rp__dec-" n "-grps"))
+               (fn-gch (rp-mksym "decode-" n "-group-chunks"))
+               (fn-jloop (rp-mksym "rp__json-" n "-rows!"))
+               (fn-jch (rp-mksym "packed->" n "-chunks-json")))
+          `(progn
+             (def ,fn-vsc ((rp_sc db.rowpack/RowPackTableSchema)) -> (res/Result bool str)
+               (db.rowpack/rowpack-validate-schema rp_sc ,(rp-schema-col-list cols nil)))
+             (def ,fn-one ((rp_s str) (rp_p i64)) -> (res/Result ,name str)
+               (let ((rp_end (db.rowpack/rowpack-row-next rp_s rp_p)))
+                 (if (or (fx< rp_end 0) (not (fx= (bytes-u32-at rp_s (fx+ rp_p 8)) ,ncols)))
+                   (db.rowpack/rowpack-err-diag rp_s rp_p ,tags)
+                   (let ((rp_hdr (fx+ rp_p ,hdr-sz))
+                         ,@(rp-off-binds cols 'rp_s 'rp_p 0 nil))
+                     (if (and ,@(rp-col-checks cols 'rp_s 'rp_hdr 'rp_end nil 0 nil)
+                              (fx= (bytes-i64-at rp_s (fx+ rp_o0 1)) (bytes-i64-at rp_s rp_p)))
+                       (res/Ok (,(rp-mksym "make-" n) ,@(rp-direct-reads cols 'rp_s 0 nil)))
+                       (db.rowpack/rowpack-err-diag rp_s rp_p ,tags))))))
+             (def- ,fn-rows ((rp_s str) (rp_p i64) (rp_k i64) (rp_rest (list str)) (rp_acc (list ,name)))
+                 -> (res/Result (list ,name) str)
+               (if (fx<= rp_k 0)
+                 (cond
+                   ((not (fx= rp_p (len rp_s))) (res/Err "rowpack: trailing row bytes"))
+                   ((null rp_rest) (res/Ok (reverse rp_acc)))
+                   (t (let ((rp_ns (car rp_rest)))
+                        (if (not (db.rowpack/rowpack-chunk-kind2-p rp_ns)) (res/Err "rowpack: bad kind-2 chunk")
+                          (,fn-rows rp_ns 9 (bytes-u32-at rp_ns 5) (cdr rp_rest) rp_acc)))))
+                 (let ((rp_e (db.rowpack/rowpack-chunk-row-end rp_s rp_p)))
+                   (if (fx< rp_e 0) (res/Err "rowpack: truncated row")
+                     (match (,fn-one rp_s rp_p)
+                       ((res/Err rp_m) (res/Err rp_m))
+                       ((res/Ok rp_v) (,fn-rows rp_s rp_e (fx- rp_k 1) rp_rest (cons rp_v rp_acc))))))))
+             (def ,fn-ch ((rp_cs (list str))) -> (res/Result (list ,name) str)
+               (if (null rp_cs) (res/Ok nil)
+                 (let ((rp_s0 (car rp_cs)))
+                   (if (not (db.rowpack/rowpack-chunk-kind2-p rp_s0)) (res/Err "rowpack: bad kind-2 chunk")
+                     (,fn-rows rp_s0 9 (bytes-u32-at rp_s0 5) (cdr rp_cs) nil)))))
+             (def- ,fn-grows ((rp_s str) (rp_p i64) (rp_k i64) (rp_acc (list ,name)))
+                 -> (res/Result (pair (list ,name) i64) str)
+               (if (fx<= rp_k 0) (res/Ok (cons (reverse rp_acc) rp_p))
+                 (let ((rp_e (db.rowpack/rowpack-chunk-row-end rp_s rp_p)))
+                   (if (fx< rp_e 0) (res/Err "rowpack: truncated group row")
+                     (match (,fn-one rp_s rp_p)
+                       ((res/Err rp_m) (res/Err rp_m))
+                       ((res/Ok rp_v) (,fn-grows rp_s rp_e (fx- rp_k 1) (cons rp_v rp_acc))))))))
+             (def- ,fn-grps ((rp_s str) (rp_p i64) (rp_k i64) (rp_rest (list str)) (rp_acc (map i64 (list ,name))))
+                 -> (res/Result (map i64 (list ,name)) str)
+               (if (fx<= rp_k 0)
+                 (cond
+                   ((not (fx= rp_p (len rp_s))) (res/Err "rowpack: trailing group bytes"))
+                   ((null rp_rest) (res/Ok rp_acc))
+                   (t (let ((rp_ns (car rp_rest)))
+                        (if (not (db.rowpack/rowpack-chunk-kind4-p rp_ns)) (res/Err "rowpack: bad kind-4 chunk")
+                          (,fn-grps rp_ns 9 (bytes-u32-at rp_ns 5) (cdr rp_rest) rp_acc)))))
+                 (if (or (fx< rp_p 0) (fx> rp_p (fx- (len rp_s) 12)) (not (db.rowpack/rowpack-i64-ok rp_s rp_p)))
+                   (res/Err "rowpack: truncated group header")
+                   (let ((rp_gid (bytes-i64-at rp_s rp_p)) (rp_cnt (bytes-u32-at rp_s (fx+ rp_p 8))))
+                     (match (,fn-grows rp_s (fx+ rp_p 12) rp_cnt nil)
+                       ((res/Err rp_m) (res/Err rp_m))
+                       ((res/Ok rp_pr) (,fn-grps rp_s (cdr rp_pr) (fx- rp_k 1) rp_rest (put rp_acc rp_gid (car rp_pr)))))))))
+             (def ,fn-gch ((rp_cs (list str))) -> (res/Result (map i64 (list ,name)) str)
+               (if (null rp_cs) (res/Ok (map))
+                 (let ((rp_s0 (car rp_cs)))
+                   (if (not (db.rowpack/rowpack-chunk-kind4-p rp_s0)) (res/Err "rowpack: bad kind-4 chunk")
+                     (,fn-grps rp_s0 9 (bytes-u32-at rp_s0 5) (cdr rp_cs) (map))))))
+             (def- ,fn-jloop ((rp_sb0 !strbuf) (rp_s str) (rp_p i64) (rp_k i64) (rp_first bool) (rp_rest (list str)))
+                 -> (res/Result str str)
+               (let ((rp_slen (len rp_s)))
+                 (if (fx<= rp_k 0)
+                   (cond
+                     ((not (fx= rp_p rp_slen)) (res/Err "rowpack: trailing row bytes"))
+                     ((fx>= (strbuf-len rp_sb0) 67108864) (res/Err "json: encoded string exceeds 64 MiB"))
+                     ((null rp_rest) (res/Ok (strbuf-to-str (strbuf-push-byte! rp_sb0 93))))
+                     (t (let ((rp_ns (car rp_rest)))
+                          (if (not (db.rowpack/rowpack-chunk-kind2-p rp_ns)) (res/Err "rowpack: bad kind-2 chunk")
+                            (,fn-jloop rp_sb0 rp_ns 9 (bytes-u32-at rp_ns 5) rp_first (cdr rp_rest))))))
+                   (let ((rp_end (db.rowpack/rowpack-chunk-row-end rp_s rp_p)))
+                     (if (or (fx< rp_end 0) (fx< (fx- rp_end rp_p) ,hdr-sz)
+                             (not (fx= (bytes-u32-at rp_s (fx+ rp_p 8)) ,ncols))
+                             (let ((rp_pb7 (byte rp_s (fx+ rp_p 7)))) (and (fx> rp_pb7 15) (fx< rp_pb7 240))))
+                       (res/Err "rowpack: malformed row")
+                       (let* ((rp_hdr (fx+ rp_p ,hdr-sz))
+                              ,@(rp-off-binds cols 'rp_s 'rp_p 0 nil)
+                              ,@(rp-str-len-binds cols 'rp_s 'rp_end 0 nil))
+                         (if (and ,@(rp-col-checks cols 'rp_s 'rp_hdr 'rp_end t 0 nil)
+                                  (fx= (bytes-i64-at rp_s (fx+ rp_o0 1)) (bytes-i64-at rp_s rp_p)))
+                           (let* ((rp_rem (fx- 67108863 (strbuf-len rp_sb0)))
+                                  (rp_fits (or (fx<= ,jfast-hi rp_rem) (fx>= ,jexact-rem 0))))
+                             (if (not rp_fits)
+                               (res/Err "json: encoded string exceeds 64 MiB")
+                               (let (((rp_sb_next !strbuf) ,jbody))
+                                 (,fn-jloop rp_sb_next rp_s rp_end (fx- rp_k 1) nil rp_rest))))
+                           (res/Err "rowpack: malformed row"))))))))
+             (def ,fn-jch ((rp_cs (list str))) -> (res/Result str str)
+               (if (null rp_cs) (res/Ok "[]")
+                 (let ((rp_s0 (car rp_cs)))
+                   (if (not (db.rowpack/rowpack-chunk-kind2-p rp_s0)) (res/Err "rowpack: bad kind-2 chunk")
+                     (,fn-jloop (strbuf-push-byte! (strbuf-new (db.rowpack/rowpack-chunks-json-cap rp_cs)) 91)
+                       rp_s0 9 (bytes-u32-at rp_s0 5) t (cdr rp_cs)))))))))))
+
+  ;; Define zero-copy single-pass RowPack decoders, schema validator (validate-<Name>-schema), and non-throwing
+  ;; streaming public-field JSON serializer for struct name.
+  ;; PRECONDITION: Column specs are positional and MUST match the TableSchema's column order and types; call the
+  ;; generated validate-<Name>-schema against your TableSchema at startup so swapped slots cannot leak private columns.
+  (defmacro defrowpack (name &rest col-specs)
+    (rp-expand-defrowpack name col-specs)))

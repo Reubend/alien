@@ -317,7 +317,7 @@ All core codecs compile under `--caps none --strict-types` using one zero-GC too
 - **Compile-time MVC + in-process AlienDB:**
   - `defroutes`, `defview`, `defcontroller`, and `defschema` eliminate runtime reflection, hook tables, and ORM serialization; one Writer Actor broadcasts data-only `RepoWriteOp` deltas to local Reader Actors using `AmortizedLease`.
   - TechEmpower `/json`: **454.0k req/s** (**1.55x** Bun, **2.49x** Go); `/db`: **342.4k req/s**; `/fortunes`: **346.4k req/s** (**2.51x** Bun, **6.26x** Go); `/queries?queries=20`: **299.7k req/s**; `/updates?queries=20`: **279.6k req/s** (**1.92x** Bun, **2.23x** Go).
-  - AlienMVC `M1-M4` multi-user board: **43.2k-202.6k req/s** (**1.18x-10.15x** Go, Bun, Node, and Python) in **211 LOC**.
+  - Multi-user board (`M1-M4`): **Raw AlienWeb** leads every workload at **45.8k-257.1k req/s** (`1.26x-13.18x` Go, Bun, Node, and Python) via `web.view`, `web.data/DataPool`, `db.rowpack/defrowpack`, and `web.mw`, while **AlienMVC** hits **42.2k-203.3k req/s** (`92-97%` of Raw AlienWeb on `M1-M3`) in **211 LOC**.
 
 ### AlienOS ([`ALIEN-OS-DESIGN.md`](ALIEN-OS-DESIGN.md), [`ALIEN-OS-DESKTOP-GUIDE.md`](ALIEN-OS-DESKTOP-GUIDE.md))
 

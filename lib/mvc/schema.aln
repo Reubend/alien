@@ -15,6 +15,7 @@
     mvc__pk-check mvc__pk-err mvc__pk-i64 mvc__pk-str mvc__pk-bool
     mvc__jv-i64! mvc__jv-str! mvc__jv-strq-open!
     mvc__jv-str-slice-open! mvc__jv-bool!
+    mvc__json-i64-len mvc__json-esc-rem
     mvc__json-list mvc__json-cap mvc__chunk-kind2-p mvc__chunks-json-cap
     mvc__col-name-error mvc__schema-symbols mvc__collision-error mvc__col-in-p)
 
@@ -130,118 +131,21 @@
   ;; Boolean at column i of the prechecked packed row at p.
   (def mvc__pk-bool ((s str) (p i64) (i i64)) -> bool (rp/rowpack-col-bool s p i))
 
-  ;; Static 200-byte ASCII digit-pair lookup table ("00".."99") for fast two-digit integer formatting.
-  (def- dec-pairs () -> str
-    "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899")
-
-  ;; Push a zero-padded 4-digit integer (0..9999) as one inline u32 store.
-  (def- push-4d! ((sb !strbuf) (v i64) (tbl str)) -> !strbuf
-    (let ((hi (fx/ v 100)))
-      (strbuf-push-u32! sb
-        (fxor (bytes-u16-at tbl (fxshl hi 1))
-              (fxshl (bytes-u16-at tbl (fxshl (fx- v (fx* hi 100)) 1)) 16)))))
-
-  ;; Push a positive integer (0..9999) without leading zeros using inline u8/u16 stores.
-  (def- push-small! ((sb !strbuf) (v i64) (tbl str)) -> !strbuf
-    (cond
-      ((fx< v 10) (strbuf-push-byte! sb (fx+ 48 v)))
-      ((fx< v 100) (strbuf-push-u16! sb (bytes-u16-at tbl (fxshl v 1))))
-      ((fx< v 1000)
-       (let ((d0 (fx/ v 100)))
-         (strbuf-push-u16! (strbuf-push-byte! sb (fx+ 48 d0)) (bytes-u16-at tbl (fxshl (fx- v (fx* d0 100)) 1)))))
-      (t (push-4d! sb v tbl))))
-
-  ;; Append a pre-rendered JSON member prefix ({"k": or ,"k":) and an integer value using fast inline u8/u16 digits.
+  ;; Append a pre-rendered JSON member prefix ({"k": or ,"k":) and an integer value via json's fast digit emitter.
   (def mvc__jv-i64! ((sb !strbuf) (prefix str) (v i64)) -> !strbuf
-    (let (((sb1 !strbuf) (strbuf-push-str! sb prefix)))
-      (cond
-        ((fx< v 0) (strbuf-push-i64! sb1 v))
-        ((fx< v 10) (strbuf-push-byte! sb1 (fx+ 48 v)))
-        ((fx< v 100) (strbuf-push-u16! sb1 (bytes-u16-at (dec-pairs) (fxshl v 1))))
-        ((fx< v 10000) (push-small! sb1 v (dec-pairs)))
-        ((fx< v 100000000)
-         (let* ((tbl (dec-pairs)) (hi (fx/ v 10000)) (lo (fx- v (fx* hi 10000))))
-           (push-4d! (push-small! sb1 hi tbl) lo tbl)))
-        ((fx< v 1000000000000)
-         (let* ((tbl (dec-pairs)) (hi (fx/ v 100000000)) (r1 (fx- v (fx* hi 100000000)))
-                (mid (fx/ r1 10000)) (lo (fx- r1 (fx* mid 10000))))
-           (push-4d! (push-4d! (push-small! sb1 hi tbl) mid tbl) lo tbl)))
-        (t (strbuf-push-i64! sb1 v)))))
+    (json/strbuf-push-json-field-i64! sb prefix v))
 
-  ;; Lowercase hex digit of nibble v.
-  (def- hex-digit ((v i64)) -> i64 (if (fx< v 10) (fx+ 48 v) (fx+ 87 v)))
-
-  ;; Append the JSON escape of byte b using inline u16 stores for the seven 2-byte escapes, and u00XX for controls/invalid UTF-8.
-  (def- push-json-esc! ((sb !strbuf) (b i64)) -> !strbuf
-    (case b
-      (34 (strbuf-push-u16! sb 8796))
-      (92 (strbuf-push-u16! sb 23644))
-      (8 (strbuf-push-u16! sb 25180))
-      (12 (strbuf-push-u16! sb 26204))
-      (10 (strbuf-push-u16! sb 28252))
-      (13 (strbuf-push-u16! sb 29276))
-      (9 (strbuf-push-u16! sb 29788))
-      (else (strbuf-push-byte! (strbuf-push-byte! (strbuf-push-str! sb "\\u00") (hex-digit (fxand (fxshr b 4) 15)))
-              (hex-digit (fxand b 15))))))
-
-  ;; Append s[i..n) JSON-escaped using direct SIMD bytes-find-json-special with a 1-byte tail fast path.
-  (def- push-json-body! ((sb !strbuf) (s str) (i i64) (n i64)) -> !strbuf
-    (cond
-      ((fx>= i n) sb)
-      ((fx= (fx+ i 1) n)
-       (let ((b (byte s i)))
-         (if (and (fx>= b 32) (fx< b 128) (not (fx= b 34)) (not (fx= b 92)))
-           (strbuf-push-byte! sb b)
-           (push-json-esc! sb b))))
-      (t
-       (let ((j0 (bytes-find-json-special s i n)))
-         (if (fx>= j0 n)
-           (strbuf-push-slice! sb s i n)
-           (let* ((j (if (fx< (byte s j0) 128) j0 (scan/scan-plain s j0 n)))
-                  ((sb1 !strbuf) (cond
-                                   ((fx> j (fx+ i 1)) (strbuf-push-slice! sb s i j))
-                                   ((fx> j i) (strbuf-push-byte! sb (byte s i)))
-                                   (t sb))))
-             (if (fx>= j n) sb1 (push-json-body! (push-json-esc! sb1 (byte s j)) s (fx+ j 1) n))))))))
-
-  ;; Append JSON-escaped body of string v without closing quote onto sb1 (which already ends with opening quote).
-  (def- push-quoted-str-open! ((sb1 !strbuf) (v str)) -> !strbuf
-    (let* ((n (len v))
-           (j0 (bytes-find-json-special v 0 n)))
-      (cond
-        ((fx>= j0 n) (strbuf-push-str! sb1 v))
-        ((fx< (byte v j0) 128)
-         (let* (((sb2 !strbuf) (if (fx> j0 0) (strbuf-push-slice! sb1 v 0 j0) sb1))
-                ((sb3 !strbuf) (push-json-esc! sb2 (byte v j0))))
-           (push-json-body! sb3 v (fx+ j0 1) n)))
-        (t
-         (let* ((j (scan/scan-plain v j0 n))
-                ((sb2 !strbuf) (if (fx> j 0) (strbuf-push-slice! sb1 v 0 j) sb1)))
-           (if (fx>= j n) sb2 (push-json-body! (push-json-esc! sb2 (byte v j)) v (fx+ j 1) n)))))))
-
-  ;; Append prefix-q (ending with opening quote) and JSON-escaped body of v without closing quote (fused into next prefix).
+  ;; Append prefix-q (ending with opening quote) and JSON-escaped body of v without closing quote.
   (def mvc__jv-strq-open! ((sb !strbuf) (prefix-q str) (v str)) -> !strbuf
-    (push-quoted-str-open! (strbuf-push-str! sb prefix-q) v))
+    (json/strbuf-push-json-field-str-open! sb prefix-q v))
 
-  ;; Append a pre-rendered JSON member prefix and an RFC 8259 quoted string value (the bytes of json/quote-str v),
-  ;; streamed with no intermediate string.
+  ;; Append a pre-rendered JSON member prefix and an RFC 8259 quoted string value with no intermediate string.
   (def mvc__jv-str! ((sb !strbuf) (prefix str) (v str)) -> !strbuf
-    (strbuf-push-byte! (push-quoted-str-open! (strbuf-push-byte! (strbuf-push-str! sb prefix) 34) v) 34))
+    (strbuf-push-byte! (json/strbuf-push-json-field-str-open! (strbuf-push-str! sb prefix) "\"" v) 34))
 
-  ;; Append prefix-q (ending with opening quote) and JSON-escaped slice s[lo..hi) without closing quote (fused into next prefix).
+  ;; Append prefix-q (ending with opening quote) and JSON-escaped slice s[lo..hi) without closing quote.
   (def mvc__jv-str-slice-open! ((sb !strbuf) (prefix-q str) (s str) (lo i64) (hi i64)) -> !strbuf
-    (let* (((sb1 !strbuf) (strbuf-push-str! sb prefix-q))
-           (j0 (bytes-find-json-special s lo hi)))
-      (cond
-        ((fx>= j0 hi) (if (fx> hi lo) (strbuf-push-slice! sb1 s lo hi) sb1))
-        ((fx< (byte s j0) 128)
-         (let* (((sb2 !strbuf) (if (fx> j0 lo) (strbuf-push-slice! sb1 s lo j0) sb1))
-                ((sb3 !strbuf) (push-json-esc! sb2 (byte s j0))))
-           (push-json-body! sb3 s (fx+ j0 1) hi)))
-        (t
-         (let* ((j (scan/scan-plain s j0 hi))
-                ((sb2 !strbuf) (if (fx> j lo) (strbuf-push-slice! sb1 s lo j) sb1)))
-           (if (fx>= j hi) sb2 (push-json-body! (push-json-esc! sb2 (byte s j)) s (fx+ j 1) hi)))))))
+    (json/strbuf-push-json-field-slice-open! sb prefix-q s lo hi))
 
   ;; Initial capacity for the JSON array of n serialized records, sized to avoid regrowth while staying nursery-friendly.
   (def mvc__json-cap ((n i64)) -> i64 (if (fx> n 6144) 1048576 (fx+ 64 (fx* 160 n))))
@@ -264,6 +168,14 @@
   ;; Append a pre-rendered JSON member prefix and a boolean value.
   (def mvc__jv-bool! ((sb !strbuf) (prefix str) (v bool)) -> !strbuf
     (strbuf-push-str! (strbuf-push-str! sb prefix) (if v "true" "false")))
+
+  ;; Exact decimal byte length of an i64 for non-throwing 64 MiB JSON budget pre-checks in defschema expansions.
+  (def mvc__json-i64-len ((v i64)) -> i64
+    (json/json-i64-len v))
+
+  ;; Exact remaining byte budget after JSON-escaping s[lo..hi) without allocating or throwing (-1 on overflow).
+  (def mvc__json-esc-rem ((s str) (lo i64) (hi i64) (rem i64)) -> i64
+    (json/json-escaped-slice-rem s lo hi rem))
 
   ;; Append f of each element, comma separated.
   (def- (json-list-loop a !e) ((sb !strbuf) (xs (list a)) (f (fn (a) str !e)) (first bool)) -> !strbuf !e
@@ -881,6 +793,54 @@
          (packed-json-binds (cdr cols) s (+ col-i 1) (+ sb-i 1) nil is-str row-first-sym
            (cons (list (list (mksym "mvc_sb" (str (+ sb-i 1))) '!strbuf) expr) acc))))))
 
+  ;; Upper-bound static JSON overhead for one exposed row in defschema (max prefix + 20/i64 + 5/bool + close).
+  (def- packed-json-fixed-upper (cols first prev-str acc)
+    (cond
+      ((null cols) (+ acc 3))
+      ((not (col-expose (car cols))) (packed-json-fixed-upper (cdr cols) first prev-str acc))
+      (t
+       (let* ((c (car cols)) (ty (col-type c)) (is-str (eq ty 'str))
+              (pfx-max (+ (len (col-str c)) (cond (first 3) (prev-str 3) (t 2)) (if is-str 3 2)))
+              (val-max (cond ((eq ty 'i64) 20) ((eq ty 'bool) 5) (t 0))))
+         (packed-json-fixed-upper (cdr cols) nil is-str (+ acc pfx-max val-max))))))
+
+  ;; Conservative O(1) upper bound expression summing (fx* 6 mvc_l<i>) across exposed str columns.
+  (def- packed-json-str-upper-expr (cols col-i acc)
+    (cond
+      ((null cols) acc)
+      ((and (col-expose (car cols)) (eq (col-type (car cols)) 'str))
+       (let ((term `(fx* 6 ,(mksym "mvc_l" (str col-i)))))
+         (packed-json-str-upper-expr (cdr cols) (+ col-i 1) (if (null acc) term `(fx+ ,acc ,term)))))
+      (t (packed-json-str-upper-expr (cdr cols) (+ col-i 1) acc))))
+
+  ;; Exact non-throwing remaining-budget chain across every exposed column (only executed near the 64 MiB limit).
+  (def- packed-json-exact-rem-expr (cols s col-i first prev-str first-sym rem-expr)
+    (cond
+      ((null cols) rem-expr)
+      ((not (col-expose (car cols)))
+       (packed-json-exact-rem-expr (cdr cols) s (+ col-i 1) first prev-str first-sym rem-expr))
+      (t
+       (let* ((c (car cols)) (ty (col-type c)) (is-str (eq ty 'str))
+              (o (mksym "mvc_o" (str col-i))) (lsym (mksym "mvc_l" (str col-i)))
+              (tail-len (+ (len (col-str c)) (if is-str 3 2)))
+              (pfx-len (if first `(if ,first-sym ,(+ 2 tail-len) ,(+ 3 tail-len)) (+ (if prev-str 3 2) tail-len)))
+              (next-rem
+                (cond
+                  ((eq ty 'i64)
+                   `(let ((mvc_r ,rem-expr))
+                      (if (fx< mvc_r 0) -1
+                        (fx- mvc_r (fx+ ,pfx-len (mvc.schema/mvc__json-i64-len (bytes-i64-at ,s (fx+ ,o 1))))))))
+                  (is-str
+                   `(let ((mvc_r ,rem-expr))
+                      (if (fx< mvc_r 0) -1
+                        (let ((mvc_lo (fx+ ,o 5)))
+                          (mvc.schema/mvc__json-esc-rem ,s mvc_lo (fx+ mvc_lo ,lsym) (fx- mvc_r ,pfx-len))))))
+                  (t
+                   `(let ((mvc_r ,rem-expr))
+                      (if (fx< mvc_r 0) -1
+                        (fx- mvc_r (fx+ ,pfx-len (if (fx= (byte ,s (fx+ ,o 1)) 1) 4 5)))))))))
+         (packed-json-exact-rem-expr (cdr cols) s (+ col-i 1) nil is-str first-sym next-rem)))))
+
   ;; Close a JSON object buffer after the last exposed column (32034 = '"}' as little-endian u16 when last was str).
   (def- json-close-expr (cnt last-str)
     (if (= cnt 0)
@@ -970,12 +930,16 @@
           (let ((mvc_slen (len mvc_s)))
             (if (fx<= mvc_k 0)
               (if (fx= mvc_p mvc_slen)
-                (if (null mvc_rest)
-                  (result/Ok (strbuf-to-str (strbuf-push-byte! mvc_sb0 93)))
-                  (let ((mvc_ns (car mvc_rest)))
-                    (if (not (mvc.schema/mvc__chunk-kind2-p mvc_ns))
-                      (result/Err (mvc.core/RepoErrInternal "bad rows"))
-                      (,(mksym "packed->" n "-rows-json!") mvc_sb0 mvc_ns 9 (bytes-u32-at mvc_ns 5) mvc_first (cdr mvc_rest)))))
+                (cond
+                  ((fx>= (strbuf-len mvc_sb0) 67108864)
+                   (result/Err (mvc.core/RepoErrInternal "json: encoded string exceeds 64 MiB")))
+                  ((null mvc_rest)
+                   (result/Ok (strbuf-to-str (strbuf-push-byte! mvc_sb0 93))))
+                  (t
+                   (let ((mvc_ns (car mvc_rest)))
+                     (if (not (mvc.schema/mvc__chunk-kind2-p mvc_ns))
+                       (result/Err (mvc.core/RepoErrInternal "bad rows"))
+                       (,(mksym "packed->" n "-rows-json!") mvc_sb0 mvc_ns 9 (bytes-u32-at mvc_ns 5) mvc_first (cdr mvc_rest))))))
                 (result/Err (mvc.core/RepoErrInternal "trailing packed row bytes")))
               (let ((mvc_end (if (or (fx< mvc_p 0) (fx> (fx+ mvc_p 16) mvc_slen)) -1
                                (let ((mvc_e0 (bytes-u32-at mvc_s (fx+ mvc_p 12))))
@@ -988,7 +952,14 @@
                             (rlast-str (cdr (cdr rjb)))
                             (rbody (if (= rcnt 0)
                                      '(strbuf-push-str! mvc_sb0 (if mvc_first "{}" ",{}"))
-                                     `(let* ,(car rjb) ,(json-close-expr rcnt rlast-str)))))
+                                     `(let* ,(car rjb) ,(json-close-expr rcnt rlast-str))))
+                            (rfixed-hi (packed-json-fixed-upper cols t nil 0))
+                            (rstr-hi (packed-json-str-upper-expr cols 0 nil))
+                            (rfast-hi (if (null rstr-hi) rfixed-hi `(fx+ ,rfixed-hi ,rstr-hi)))
+                            (rclose-len (cond ((= rcnt 0) '(if mvc_first 2 3)) (rlast-str 2) (t 1)))
+                            (rexact-rem (if (= rcnt 0) `(fx- mvc_rem ,rclose-len)
+                                          `(let ((mvc_r1 ,(packed-json-exact-rem-expr cols 'mvc_s 0 t nil 'mvc_first 'mvc_rem)))
+                                             (if (fx< mvc_r1 0) -1 (fx- mvc_r1 ,rclose-len))))))
                        `(if (or (fx< mvc_end (fx+ mvc_p ,(+ 16 (* 4 (len cols)))))
                                 (not (fx= (bytes-u32-at mvc_s (fx+ mvc_p 8)) ,(len cols)))
                                 (let ((mvc_pb7 (byte mvc_s (fx+ mvc_p 7)))) (and (fx> mvc_pb7 15) (fx< mvc_pb7 240))))
@@ -998,7 +969,12 @@
                                  ,@(gen-packed-str-lens cols 'mvc_s 0))
                             (if (and ,@(gen-packed-checks-fast cols 'mvc_s 'mvc_hdr 'mvc_end 0)
                                      (fx= (bytes-i64-at mvc_s (fx+ mvc_o0 1)) (bytes-i64-at mvc_s mvc_p)))
-                              (,(mksym "packed->" n "-rows-json!") ,rbody mvc_s mvc_end (fx- mvc_k 1) nil mvc_rest)
+                              (let* ((mvc_rem (fx- 67108863 (strbuf-len mvc_sb0)))
+                                     (mvc_fits (or (fx<= ,rfast-hi mvc_rem) (fx>= ,rexact-rem 0))))
+                                (if (not mvc_fits)
+                                  (result/Err (mvc.core/RepoErrInternal "json: encoded string exceeds 64 MiB"))
+                                  (let (((mvc_sb_next !strbuf) ,rbody))
+                                    (,(mksym "packed->" n "-rows-json!") mvc_sb_next mvc_s mvc_end (fx- mvc_k 1) nil mvc_rest))))
                               (result/Err (mvc.core/RepoErrDecode "rowpack: malformed row"))))))
                      `(let* (((mvc_sb1 !strbuf) (if mvc_first mvc_sb0 (strbuf-push-byte! mvc_sb0 44)))
                              (mvc_n0 (strbuf-len mvc_sb1))

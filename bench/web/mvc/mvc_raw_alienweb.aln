@@ -1,38 +1,57 @@
 ;;; Matched Multi-User Board MVC Benchmark -- Raw AlienWeb arm (ZERO mvc.* imports).
-;;; Measures exact feature-parity abstraction tax against mvc_alien.aln using web.{server,router,html,mw,auth} + db.store.
+;;; Uses idiomatic lib/web/ APIs: web.{server,router,view,html,mw,auth,data} + db.{store,rowpack}.
 ;;; Compile: ./build/alien --acr --strict-types -O2 --lib-dir lib --file bench/web/mvc/mvc_raw_alienweb.aln --out-elf <bin>
 (import result :as res)
 (import acr_net :as net)
 (import crypto :as crypto)
+(import db.rowpack :as rp)
 (import db.store :as db)
 (import db.types :as dbt)
 (import json :as json)
-(import uri :as uri)
 (import web.auth :as auth)
+(import web.data :as wdata)
 (import web.html :as html)
 (import web.mw :as mw)
 (import web.router :as wr)
 (import web.server :as srv)
 (import web.types :as wt)
+(import web.view :as wv)
 
-;; Domain structs matching Post and Comment in mvc_alien.aln.
+;; Domain structs matching Post and Comment in mvc_alien.aln, with compiled zero-copy RowPack codecs.
 (struct RawPost (id i64) (title str) (body str) (author-id i64) (internal-note str) (created-at i64))
 (struct RawComment (id i64) (post-id i64) (author str) (body str))
 
-;; Data-only store actor messages over AlienDB MVCC.
-(data StoreReply
-  (ReplyIndex (posts (list RawPost)) (comments (map i64 (list RawComment))))
-  (ReplyPosts (posts (list RawPost)))
-  (ReplyPost (post (? RawPost)))
-  (ReplyCreated (id i64))
-  (ReplyErr (msg str)))
+(rp/defrowpack RawPost
+  (id i64 :expose)
+  (title str :expose)
+  (body str :expose)
+  (author-id i64 :expose)
+  (internal-note str)
+  (created-at i64 :expose))
 
-(data StoreCmd
-  (CmdIndex (reply (pid StoreReply)))
-  (CmdPosts (reply (pid StoreReply)))
-  (CmdGetPost (id i64) (reply (pid StoreReply)))
-  (CmdCreatePost (title str) (body str) (author-id i64) (now i64) (reply (pid StoreReply)))
-  (CmdDeltaPut (post RawPost)))
+(rp/defrowpack RawComment
+  (id i64 :expose)
+  (post-id i64 :expose)
+  (author str :expose)
+  (body str :expose))
+
+;; Runtime configuration passed to handlers (plans, header lists, keys, host, and origin fixed once at boot).
+(struct RawCfg
+  (router wr/Router)
+  (pool wdata/DataPool)
+  (cookie mw/CookieCfg)
+  (csrf-key str)
+  (jwt mw/JwtProfile)
+  (host str)
+  (origin str)
+  (hdr-html-priv (list (pair str str)))
+  (hdr-json-pub (list (pair str str)))
+  (hdr-empty-priv (list (pair str str)))
+  (hdr-text-priv (list (pair str str)))
+  (hdr-text-pub (list (pair str str)))
+  (plan-layout html/DxPlan)
+  (plan-index html/DxPlan)
+  (plan-show html/DxPlan))
 
 ;; Build the Post table schema matching mvc_alien.aln (table ID 10).
 (def- post-schema () -> dbt/TableSchema
@@ -66,38 +85,16 @@
     (vec (dbt/DbInt (rawcomment-id c)) (dbt/DbInt (rawcomment-post-id c))
          (dbt/DbText (rawcomment-author c)) (dbt/DbText (rawcomment-body c)))))
 
-;; Extract an integer column from a DbRow, defaulting to 0 on type mismatch.
-(def- col-i64 ((r dbt/DbRow) (i i64)) -> i64
-  (match (at (dbt/dbrow-vals r) i) ((dbt/DbInt n) n) (_ 0)))
-
-;; Extract a text column from a DbRow, defaulting to empty string on type mismatch.
-(def- col-str ((r dbt/DbRow) (i i64)) -> str
-  (match (at (dbt/dbrow-vals r) i) ((dbt/DbText s) s) (_ "")))
-
 ;; Decode an AlienDB DbRow into a RawPost struct.
 (def- row->post ((r dbt/DbRow)) -> RawPost
-  (make-rawpost (col-i64 r 0) (col-str r 1) (col-str r 2) (col-i64 r 3) (col-str r 4) (col-i64 r 5)))
-
-;; Decode an AlienDB DbRow into a RawComment struct.
-(def- row->comment ((r dbt/DbRow)) -> RawComment
-  (make-rawcomment (col-i64 r 0) (col-i64 r 1) (col-str r 2) (col-str r 3)))
-
-;; Decode a list of Post DbRows in order.
-(def- decode-posts ((rows (list dbt/DbRow)) (acc (list RawPost))) -> (list RawPost)
-  (if (null rows) (reverse acc) (decode-posts (cdr rows) (cons (row->post (car rows)) acc))))
-
-;; Decode a list of Comment DbRows in order.
-(def- decode-comments ((rows (list dbt/DbRow)) (acc (list RawComment))) -> (list RawComment)
-  (if (null rows) (reverse acc) (decode-comments (cdr rows) (cons (row->comment (car rows)) acc))))
-
-;; Preload comments for each post using the ordered FK index on one consistent snapshot.
-(def- preload-comments ((snap db/DbSnap) (ps (list RawPost)) (acc (map i64 (list RawComment))))
-    -> (map i64 (list RawComment))
-  (if (null ps) acc
-    (let* ((pid (rawpost-id (car ps)))
-           (v (dbt/DbInt pid))
-           (rows (db/db-index-range snap 11 "Comment_post-id" v v 200)))
-      (preload-comments snap (cdr ps) (put acc pid (decode-comments rows nil))))))
+  (let ((vs (dbt/dbrow-vals r)))
+    (make-rawpost
+      (match (at vs 0) ((dbt/DbInt n) n) (_ 0))
+      (match (at vs 1) ((dbt/DbText s) s) (_ ""))
+      (match (at vs 2) ((dbt/DbText s) s) (_ ""))
+      (match (at vs 3) ((dbt/DbInt n) n) (_ 0))
+      (match (at vs 4) ((dbt/DbText s) s) (_ ""))
+      (match (at vs 5) ((dbt/DbInt n) n) (_ 0)))))
 
 ;; Return a deterministic author name matching all benchmark arms.
 (def- author-name ((idx i64)) -> str
@@ -112,8 +109,8 @@
 ;; Insert 2 deterministic comments for post pid inside the seed transaction.
 (def- seed-comments-tx ((tx db/DbTxn) (pid i64) (c i64) (cid i64)) -> db/DbTxn
   (if (fx> c 2) tx
-    (let* ((cm (make-rawcomment cid pid (author-name (fx+ pid (fx- c 2)))
-                 (cat "Comment " (str c) " on post " (str pid) " <b>ok</b>"))))
+    (let ((cm (make-rawcomment cid pid (author-name (fx+ pid (fx- c 2)))
+                (cat "Comment " (str c) " on post " (str pid) " <b>ok</b>"))))
       (match (db/db-txn-put tx 11 (comment->row cm))
         ((res/Ok next) (seed-comments-tx next pid (fx+ c 1) (fx+ cid 1)))
         ((res/Err _) (error "Comment seed failed"))))))
@@ -121,346 +118,257 @@
 ;; Insert 50 posts and their 100 comments inside the seed transaction.
 (def- seed-posts-tx ((tx db/DbTxn) (i i64) (cid i64)) -> db/DbTxn
   (if (fx> i 50) tx
-    (let* ((p (make-rawpost i (seed-title i) (cat "Body of post " (str i) " with <tag> & \"text\".")
-                (fx+ 1 (fxmod (fx- i 1) 5)) (cat "secret-internal-" (str i)) (fx+ 1700000000 (fx* i 60)))))
+    (let ((p (make-rawpost i (seed-title i) (cat "Body of post " (str i) " with <tag> & \"text\".")
+               (fx+ 1 (fxmod (fx- i 1) 5)) (cat "secret-internal-" (str i)) (fx+ 1700000000 (fx* i 60)))))
       (match (db/db-txn-put tx 10 (post->row p))
         ((res/Ok tx1) (seed-posts-tx (seed-comments-tx tx1 i 1 cid) (fx+ i 1) (fx+ cid 2)))
         ((res/Err _) (error "Post seed failed"))))))
 
-;; Initialize a fresh AlienDB engine with Post and Comment schemas and 50/100 seeded rows.
+;; Initialize a fresh AlienDB engine with schema-validated defrowpack bindings and 50/100 seeded rows.
 (def- seed-engine () -> db/DbEngine
-  (match (db/db-exec-txn (db/db-empty-engine "raw-mvc-bench" 1000000)
-           (lambda ((tx db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dbt/DbErr)
-             (match (db/db-txn-create-table tx (post-schema))
-               ((res/Err e) (res/Err e))
-               ((res/Ok tx1)
-                (match (db/db-txn-create-table tx1 (comment-schema))
-                  ((res/Err e) (res/Err e))
-                  ((res/Ok tx2) (res/Ok (cons (seed-posts-tx tx2 1 1) t))))))))
-    ((res/Ok out) (at out 0))
-    ((res/Err _) (error "Engine seed failed"))))
+  (let ((ps (post-schema)) (cs (comment-schema)))
+    (match (validate-rawpost-schema ps)
+      ((res/Err e) (error e))
+      ((res/Ok _)
+       (match (validate-rawcomment-schema cs)
+         ((res/Err e) (error e))
+         ((res/Ok _)
+          (match (db/db-exec-txn (db/db-empty-engine "raw-mvc-bench" 1000000)
+                   (lambda ((tx db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dbt/DbErr)
+                     (match (db/db-txn-create-table tx ps)
+                       ((res/Err e) (res/Err e))
+                       ((res/Ok tx1)
+                        (match (db/db-txn-create-table tx1 cs)
+                          ((res/Err e) (res/Err e))
+                          ((res/Ok tx2) (res/Ok (cons (seed-posts-tx tx2 1 1) t))))))))
+            ((res/Ok out) (at out 0))
+            ((res/Err _) (error "Engine seed failed")))))))))
 
-;; Broadcast a newly committed post delta to all reader actors (matching MvcRepo delta replication).
-(def- broadcast-delta ((rs (list (pid StoreCmd))) (p RawPost)) -> bool !actors
-  (if (null rs) t
-    (progn (send (car rs) (CmdDeltaPut p)) (broadcast-delta (cdr rs) p))))
-
-;; Reader actor: serves concurrent read requests from its delta-replicated AlienDB snapshot.
-(def- reader-loop ((eng db/DbEngine)) -> bool !actors
-  (recv-match
-    ((CmdDeltaPut p)
-     (match (db/db-exec-txn eng
-              (lambda ((tx db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dbt/DbErr)
-                (match (db/db-txn-put tx 10 (post->row p))
-                  ((res/Err e) (res/Err e))
-                  ((res/Ok tx1) (res/Ok (cons tx1 t))))))
-       ((res/Ok out) (reader-loop (at out 0)))
-       ((res/Err _) (reader-loop eng))))
-    ((CmdIndex reply)
-     (let* ((snap (db/dbengine-snap eng))
-            (ps (decode-posts (db/db-pk-range snap 10 1 (dbt/DB-I61-MAX) 50) nil))
-            (cg (preload-comments snap ps (map))))
-       (send reply (ReplyIndex ps cg))
-       (reader-loop eng)))
-    ((CmdPosts reply)
-     (let* ((snap (db/dbengine-snap eng))
-            (ps (decode-posts (db/db-pk-range snap 10 1 (dbt/DB-I61-MAX) 50) nil)))
-       (send reply (ReplyPosts ps))
-       (reader-loop eng)))
-    ((CmdGetPost id reply)
-     (let ((snap (db/dbengine-snap eng)))
-       (match (db/db-snap-get snap 10 id)
-         ((res/Ok r) (send reply (ReplyPost (row->post r))))
-         ((res/Err _) (send reply (ReplyPost nil))))
-       (reader-loop eng)))
-    (_ (reader-loop eng))))
-
-;; Writer actor: serializes writes in AlienDB MVCC and pushes O(1) deltas to reader actors.
-(def- writer-loop ((eng db/DbEngine) (next-id i64) (readers (list (pid StoreCmd)))) -> bool !actors
-  (recv-match
-    ((CmdGetPost id reply)
-     (let ((snap (db/dbengine-snap eng)))
-       (match (db/db-snap-get snap 10 id)
-         ((res/Ok r) (send reply (ReplyPost (row->post r))))
-         ((res/Err _) (send reply (ReplyPost nil))))
-       (writer-loop eng next-id readers)))
-    ((CmdCreatePost title body uid now reply)
-     (let ((p (make-rawpost next-id title body uid "staff-only" now)))
-       (match (db/db-exec-txn eng
-                (lambda ((tx db/DbTxn)) -> (res/Result (pair db/DbTxn i64) dbt/DbErr)
-                  (match (db/db-txn-put tx 10 (post->row p))
-                    ((res/Err e) (res/Err e))
-                    ((res/Ok tx1) (res/Ok (cons tx1 next-id))))))
-         ((res/Err _) (send reply (ReplyErr "Write failed")) (writer-loop eng next-id readers))
-         ((res/Ok out)
-          (broadcast-delta readers p)
-          (send reply (ReplyCreated next-id))
-          (writer-loop (at out 0) (fx+ next-id 1) readers)))))
-    (_ (writer-loop eng next-id readers))))
-
-;; Append escaped inline field-error paragraphs for one form field.
+;; Append escaped inline field-error paragraphs for one form field via web.html fast form helper.
 (def- sb-form-errors ((b html/SafeHtmlBuilder) (errs (list (pair str str))) (field str)) -> html/SafeHtmlBuilder
   (cond
     ((null errs) b)
-    ((equal (car (car errs)) field)
-     (let ((b1 (html/html-sb-open-class b 'p "field-error")))
-       (sb-form-errors (html/html-sb-close (html/html-sb-text b1 (cdr (car errs)))) (cdr errs) field)))
+    ((equal (car (car errs)) field) (sb-form-errors (html/html-sb-form-err b (cdr (car errs))) (cdr errs) field))
     (t (sb-form-errors b (cdr errs) field))))
 
-;; Append the CSRF-bound post creation form and inline validation errors.
-(def- sb-post-form ((b html/SafeHtmlBuilder) (errs (list (pair str str))) (tv str) (bv str) (csrf str))
-    -> html/SafeHtmlBuilder
-  (let* ((b0 (html/html-sb-attr (html/html-sb-attr-url (html/html-sb-open b 'form) 'action "/posts") 'method "POST"))
-         (b1 (html/html-sb-end-open (html/html-sb-attr (html/html-sb-attr (html/html-sb-attr (html/html-sb-open b0 'input) 'type "hidden") 'name "_csrf") 'value csrf)))
-         (b2 (html/html-sb-close (html/html-sb-text (html/html-sb-attr (html/html-sb-open b1 'label) 'for (html/html-sanitize-user-id "title")) "Title")))
-         (b3 (html/html-sb-end-open (html/html-sb-attr-id (html/html-sb-attr (html/html-sb-attr (html/html-sb-attr (html/html-sb-open b2 'input) 'type "text") 'name "title") 'value tv) "title")))
-         (b4 (sb-form-errors b3 errs "title"))
-         (b5 (html/html-sb-close (html/html-sb-text (html/html-sb-attr (html/html-sb-open b4 'label) 'for (html/html-sanitize-user-id "body")) "Body")))
-         (b6 (html/html-sb-close (html/html-sb-text (html/html-sb-attr (html/html-sb-attr-id (html/html-sb-open b5 'textarea) "body") 'name "body") bv)))
-         (b7 (sb-form-errors b6 errs "body"))
-         (b8 (html/html-sb-close (html/html-sb-text (html/html-sb-attr (html/html-sb-open b7 'button) 'type "submit") "Create Post"))))
-    (html/html-sb-close b8)))
+;; Render the CSRF-bound post creation form and inline validation errors via web.html fast form helpers.
+(def- render-post-form ((errs (list (pair str str))) (tv str) (bv str) (csrf str)) -> html/SafeHtml
+  (let* ((b0 (html/html-sb-form-open (html/html-builder-new) "/posts" "POST" csrf))
+         (b1 (html/html-sb-form-label b0 "title" "Title"))
+         (b2 (html/html-sb-form-input b1 "text" "title" tv t))
+         (b3 (sb-form-errors b2 errs "title"))
+         (b4 (html/html-sb-form-label b3 "body" "Body"))
+         (b5 (html/html-sb-form-textarea b4 "body" bv))
+         (b6 (sb-form-errors b5 errs "body"))
+         (b7 (html/html-sb-form-submit b6 "Create Post")))
+    (html/html-sb-finish (html/html-sb-close b7))))
 
-;; Append escaped comment list items into the current ul container.
-(def- sb-comments ((b html/SafeHtmlBuilder) (cs (list RawComment))) -> html/SafeHtmlBuilder
-  (if (null cs) b
-    (let* ((c (car cs))
-           (b1 (html/html-sb-open b 'li))
-           (b2 (html/html-sb-close (html/html-sb-text (html/html-sb-open b1 'strong) (rawcomment-author c))))
-           (b3 (html/html-sb-text (html/html-sb-text b2 ": ") (rawcomment-body c))))
-      (sb-comments (html/html-sb-close b3) (cdr cs)))))
+;; Boot-compiled HTML5 layout via web.view/defhtml-layout-plan (zero per-request plan compilation).
+(wv/defhtml-layout-plan bench-layout-plan bench-layout ((page-title str))
+  (:doctype)
+  (:html :lang "en"
+    (:head (:meta :charset "utf-8") (:title page-title))
+    (:body (:main (:h1 page-title) (:yield)))))
 
-;; Append escaped post article cards and their preloaded comments.
-(def- sb-posts ((b html/SafeHtmlBuilder) (ps (list RawPost)) (cg (map i64 (list RawComment)))) -> html/SafeHtmlBuilder
-  (if (null ps) b
-    (let* ((p (car ps)) (pid (rawpost-id p))
-           (b0 (html/html-sb-attr-id (html/html-sb-open-class b 'article "post-card") (cat "post-" (str pid))))
-           (b1 (html/html-sb-open b0 'h2))
-           (b2 (html/html-sb-close (html/html-sb-text (html/html-sb-attr-url (html/html-sb-open b1 'a) 'href (cat "/posts/" (str pid))) (rawpost-title p))))
-           (b3 (html/html-sb-close b2))
-           (b4 (html/html-sb-close (html/html-sb-int (html/html-sb-text (html/html-sb-open-class b3 'p "meta") "By user #") (rawpost-author-id p))))
-           (b5 (html/html-sb-close (html/html-sb-text (html/html-sb-open b4 'p) (rawpost-body p))))
-           (b6 (html/html-sb-close (sb-comments (html/html-sb-open-class b5 'ul "comments") (get-or cg pid nil)))))
-      (sb-posts (html/html-sb-close b6) (cdr ps) cg))))
+;; Boot-compiled M1 Board Index view via web.view/defhtml-plan.
+(wv/defhtml-plan index-view-plan render-index-view ((posts (list RawPost)) (cgroups (map i64 (list RawComment))) (form-html html/SafeHtml))
+  (:section :class "composer" (:embed form-html))
+  (:section :class "posts"
+    (:for (p RawPost) posts
+      (:article :class "post-card" :id (cat "post-" (str (rawpost-id p)))
+        (:h2 (:a :href (cat "/posts/" (str (rawpost-id p))) (rawpost-title p)))
+        (:p :class "meta" "By user #" (:int (rawpost-author-id p)))
+        (:p (rawpost-body p))
+        (:ul :class "comments"
+          (:for (c RawComment) (get-or cgroups (rawpost-id p) nil)
+            (:li (:strong (rawcomment-author c)) ": " (rawcomment-body c))))))))
 
-;; Open the HTML5 document shell, head, body, main, and page heading.
-(def- render-doc-open ((page-title str)) -> html/SafeHtmlBuilder
-  (let* ((b0 (html/html-sb-attr (html/html-sb-open (html/html-sb-doctype (html/html-builder-new)) 'html) 'lang "en"))
-         (b1 (html/html-sb-open b0 'head))
-         (b2 (html/html-sb-end-open (html/html-sb-attr (html/html-sb-open b1 'meta) 'charset "utf-8")))
-         (b3 (html/html-sb-close (html/html-sb-close (html/html-sb-text (html/html-sb-open b2 'title) page-title))))
-         (b4 (html/html-sb-open (html/html-sb-open b3 'body) 'main)))
-    (html/html-sb-close (html/html-sb-text (html/html-sb-open b4 'h1) page-title))))
+;; Boot-compiled single post show view for M3 read-after-write verification.
+(wv/defhtml-plan show-view-plan render-show-view ((p RawPost))
+  (:article :class "post-card" :id (cat "post-" (str (rawpost-id p)))
+    (:h2 (rawpost-title p))
+    (:p (rawpost-body p))))
 
-;; Render the M1 SSR board index page with composer form, 50 posts, and 100 comments.
-(def- render-index-page ((ps (list RawPost)) (cg (map i64 (list RawComment))) (csrf str)) -> html/SafeHtml
-  (let* ((b0 (render-doc-open "AlienMVC Board"))
-         (b1 (html/html-sb-close (sb-post-form (html/html-sb-open-class b0 'section "composer") nil "" "" csrf)))
-         (b2 (html/html-sb-close (sb-posts (html/html-sb-open-class b1 'section "posts") ps cg))))
-    (html/html-sb-finish b2)))
+;; Build a text response reusing pre-built static security headers.
+(def- text-resp ((status i64) (hdrs (list (pair str str))) (msg str)) -> wt/WebResp
+  (wt/make-webresp status hdrs nil (wt/RespBytes msg) nil))
 
-;; Render the M4 422 validation error page with escaped input values and field errors.
-(def- render-422-page ((errs (list (pair str str))) (tv str) (bv str) (csrf str)) -> html/SafeHtml
-  (html/html-sb-finish (sb-post-form (render-doc-open "Validation Error") errs tv bv csrf)))
-
-;; Render a single post detail page for M3 read-after-write verification.
-(def- render-show-page ((p RawPost)) -> html/SafeHtml
-  (let* ((b0 (render-doc-open (rawpost-title p)))
-         (b1 (html/html-sb-attr-id (html/html-sb-open-class b0 'article "post-card") (cat "post-" (str (rawpost-id p)))))
-         (b2 (html/html-sb-close (html/html-sb-text (html/html-sb-open b1 'h2) (rawpost-title p))))
-         (b3 (html/html-sb-close (html/html-sb-text (html/html-sb-open b2 'p) (rawpost-body p)))))
-    (html/html-sb-finish (html/html-sb-close b3))))
-
-;; Serialize one RawPost's public fields into a JSON object buffer, omitting internal-note.
-(def- post-json! ((sb !strbuf) (p RawPost)) -> !strbuf
-  (let* (((s1 !strbuf) (strbuf-push-i64! (strbuf-push-str! sb "{\"id\":") (rawpost-id p)))
-         ((s2 !strbuf) (strbuf-push-str! (strbuf-push-str! s1 ",\"title\":") (json/quote-str (rawpost-title p))))
-         ((s3 !strbuf) (strbuf-push-str! (strbuf-push-str! s2 ",\"body\":") (json/quote-str (rawpost-body p))))
-         ((s4 !strbuf) (strbuf-push-i64! (strbuf-push-str! s3 ",\"author-id\":") (rawpost-author-id p)))
-         ((s5 !strbuf) (strbuf-push-i64! (strbuf-push-str! s4 ",\"created-at\":") (rawpost-created-at p))))
-    (strbuf-push-byte! s5 125)))
-
-;; Append remaining RawPosts into an open JSON array buffer and close it.
-(def- posts-json-loop! ((sb !strbuf) (ps (list RawPost)) (first bool)) -> !strbuf
-  (if (null ps) (strbuf-push-byte! sb 93)
-    (let (((s1 !strbuf) (if first sb (strbuf-push-byte! sb 44))))
-      (posts-json-loop! (post-json! s1 (car ps)) (cdr ps) nil))))
-
-;; Serialize a list of RawPosts into a public JSON array string.
-(def- posts->json ((ps (list RawPost))) -> str
-  (strbuf-to-str (posts-json-loop! (strbuf-push-byte! (strbuf-new 8192) 91) ps t)))
-
-;; Replace '+' bytes with ASCII spaces before URI percent-decoding form fields.
-(def- plus->space ((s str) (i i64) (sb !strbuf)) -> str
-  (if (fx>= i (len s)) (strbuf-to-str sb)
-    (let ((b (byte s i)))
-      (plus->space s (fx+ i 1) (strbuf-push-byte! sb (if (fx= b 43) 32 b))))))
-
-;; Percent-decode a single application/x-www-form-urlencoded key or value.
-(def- decode-part ((s str)) -> (res/Result str str)
-  (uri/uri-decode-component (plus->space s 0 (strbuf-new (len s)))))
-
-;; Parse a URL-encoded form body into a normalized map (stripping a leading u- prefix).
-(def- parse-form-loop ((body str) (i i64) (acc (map str str))) -> (res/Result (map str str) str)
-  (let ((n (len body)))
-    (if (fx>= i n) (res/Ok acc)
-      (let* ((amp0 (bytes-find-byte body i 38))
-             (end (if (fx< amp0 0) n amp0))
-             (part (sub body i end))
-             (eqp (bytes-find-byte part 0 61))
-             (rk (if (fx< eqp 0) part (sub part 0 eqp)))
-             (rv (if (fx< eqp 0) "" (sub part (fx+ eqp 1) (len part)))))
-        (match (decode-part rk)
-          ((res/Err e) (res/Err e))
-          ((res/Ok k0)
-           (match (decode-part rv)
-             ((res/Err e) (res/Err e))
-             ((res/Ok v)
-              (let ((k (if (string-eq-at k0 0 "u-") (sub k0 2 (len k0)) k0)))
-                (parse-form-loop body (fx+ end 1) (put acc k v)))))))))))
-
-;; Manual Origin / Sec-Fetch-Site 3-check guard matching AlienWeb/AlienMVC.
-(def- origin-ok-p ((req wt/WebReq) (origin str)) -> bool
-  (let ((orig (wt/req-header-get req "origin"))
-        (sfs (wt/req-header-get req "sec-fetch-site")))
-    (and (or (not (null orig)) (not (null sfs)))
-         (or (null sfs) (equal (wt/trim-ows sfs) "same-origin"))
-         (or (null orig) (equal (wt/trim-ows orig) origin)))))
-
-;; Runtime bundle passed to handlers.
-(struct RawCfg
-  (router wr/Router) (writer (pid StoreCmd)) (readers (vec (pid StoreCmd)))
-  (cookie mw/CookieCfg) (csrf-key str) (jwt mw/JwtProfile) (origin str))
-
-;; Pick a reader actor evenly across requests by mixing monotonic-ns bits.
-(def- pick-reader ((cfg RawCfg)) -> (pid StoreCmd) !io
-  (let* ((rs (rawcfg-readers cfg))
-         (t (net/acr-monotonic-ns))
-         (h (fxxor (fxshr t 10) (fxxor (fxshr t 6) t))))
-    (at rs (fxmod (fxand h 1048575) (len rs)))))
-
-;; Open AEAD session cookie and extract sid, or nil.
+;; Open unique compact single-block AEAD session cookie and return sid, or nil if absent/invalid/duplicated.
 (def- open-sid ((cfg RawCfg) (req wt/WebReq) (now i64)) -> (? str)
-  (let ((raw (mw/req-cookie-get req "sid")))
-    (if (null raw) nil
-      (match (mw/cookie-open (rawcfg-cookie cfg) raw now)
-        ((res/Err _) nil)
-        ((res/Ok pt)
-         (let ((parsed (json/parse pt)))
-           (if (not (and (car parsed) (mapp (cdr parsed)))) nil
-             (let ((sid (get (cdr parsed) "sid"))
-                   (abs (get (cdr parsed) "abs")))
-               (if (and (stringp sid) (not (equal sid "")) (fixnump abs) (fx> abs now)) sid nil)))))))))
+  (match (mw/req-cookie-get-unique req "sid")
+    ((res/Err _) nil)
+    ((res/Ok raw)
+     (if (null raw) nil
+       (match (mw/cookie-open-session (rawcfg-cookie cfg) raw now)
+         ((res/Err _) nil)
+         ((res/Ok s) (mw/sessionpayload-sid s)))))))
 
-;; Seal a new AEAD session cookie for sid.
+;; Seal a new compact AEAD session cookie for sid (3600 s TTL matching mvc_alien.aln).
 (def- seal-sid ((cfg RawCfg) (sid str) (now i64)) -> (res/Result str str) !fs-ro
-  (let ((pt (cat "{\"sid\":" (json/quote-str sid) ",\"uid\":0,\"ep\":0,\"abs\":" (str (fx+ now 86400)) "}")))
-    (mw/cookie-seal (rawcfg-cookie cfg) (sys-random-bytes 12) pt now)))
-
-;; Add standard security headers + private cache-control.
-(def- finish-resp ((req wt/WebReq) (env wt/ReqEnv) (w wt/WebResp) (private bool)) -> wt/WebResp
-  (let* ((w1 (if private (wt/resp-with-header w "Cache-Control" "private, no-store") w))
-         (sec (mw/mw-security-headers nil)))
-    (funcall (funcall sec (lambda ((_r wt/WebReq) (_e wt/ReqEnv)) -> wt/WebResp w1)) req env)))
+  (mw/cookie-seal-session (rawcfg-cookie cfg) (sys-random-bytes 12)
+    (mw/make-sessionpayload sid 0 0 (fx+ now 3600)) now))
 
 ;; Handle M1 GET /.
-(def- handle-index ((cfg RawCfg) (req wt/WebReq) (env wt/ReqEnv)) -> wt/WebResp (!io !actors !fs-ro)
+(def- handle-index ((cfg RawCfg) (req wt/WebReq) (env wt/ReqEnv)) -> wt/WebResp (!io !actors !fs-ro !try)
   (let* ((now (wt/reqenv-now-unix env))
          (existing (open-sid cfg req now))
          (sid (if (null existing) (crypto/base64url-nopad-encode (sys-random-bytes 16)) existing))
          (csrf (match (mw/csrf-make-token (rawcfg-csrf-key cfg) sid (sys-random-bytes 32))
-                 ((res/Ok t1) t1) ((res/Err _) "")))
-         ((me (pid StoreReply)) (self)))
-    (send (pick-reader cfg) (CmdIndex me))
-    (recv-match
-      ((ReplyIndex ps cg)
-       (let* ((resp0 (wt/resp-html-safe 200 nil (render-index-page ps cg csrf)))
-              (resp1 (if (not (null existing)) resp0
-                       (match (seal-sid cfg sid now)
-                         ((res/Ok hdr) (wt/resp-with-header resp0 "Set-Cookie" hdr))
-                         ((res/Err _) resp0)))))
-         (finish-resp req env resp1 t)))
-      (_ (finish-resp req env (wt/resp-text 500 "Store error") t)))))
+                 ((res/Ok t1) t1) ((res/Err _) ""))))
+    (match (wdata/data-pool-pk-scan-with-fk-chunks (rawcfg-pool cfg) 10 1 (dbt/DB-I61-MAX) 50 11 "Comment_post-id" 200)
+      ((res/Err _) (text-resp 500 (rawcfg-hdr-text-priv cfg) "Store error"))
+      ((res/Ok pr)
+       (match (decode-rawpost-chunks (car pr))
+         ((res/Err _) (text-resp 500 (rawcfg-hdr-text-priv cfg) "Decode error"))
+         ((res/Ok ps)
+          (match (decode-rawcomment-group-chunks (cdr pr))
+            ((res/Err _) (text-resp 500 (rawcfg-hdr-text-priv cfg) "Decode error"))
+            ((res/Ok cg)
+             (let* ((form-html (render-post-form nil "" "" csrf))
+                    (page (bench-layout (rawcfg-plan-layout cfg) "AlienMVC Board"
+                            (render-index-view (rawcfg-plan-index cfg) ps cg form-html)))
+                    (resp0 (mw/static-resp-html 200 (rawcfg-hdr-html-priv cfg) page)))
+               (if (not (null existing)) resp0
+                 (match (seal-sid cfg sid now)
+                   ((res/Ok hdr) (wt/resp-with-header resp0 "Set-Cookie" hdr))
+                   ((res/Err _) resp0))))))))))))
 
-;; Handle GET /posts/:id.
-(def- handle-show ((cfg RawCfg) (req wt/WebReq) (env wt/ReqEnv) (id-str str)) -> wt/WebResp (!io !actors)
-  (let ((id (or (wt/parse-nonneg-i64-strict id-str) 0))
-        ((me (pid StoreReply)) (self)))
-    (send (rawcfg-writer cfg) (CmdGetPost id me))
-    (recv-match
-      ((ReplyPost p)
-       (if (null p) (finish-resp req env (wt/resp-text 404 "Not Found") t)
-         (finish-resp req env (wt/resp-html-safe 200 nil (render-show-page p)) t)))
-      (_ (finish-resp req env (wt/resp-text 500 "Store error") t)))))
+;; Handle GET /posts/:id (authoritative read-after-write from Writer).
+(def- handle-show ((cfg RawCfg) (id-str str)) -> wt/WebResp (!io !actors !try)
+  (let ((id (or (wt/parse-nonneg-i64-strict id-str) 0)))
+    (match (wdata/data-pool-get-row (rawcfg-pool cfg) 10 id t)
+      ((res/Err _) (text-resp 500 (rawcfg-hdr-text-priv cfg) "Store error"))
+      ((res/Ok r)
+       (if (null r)
+         (text-resp 404 (rawcfg-hdr-text-priv cfg) "Not Found")
+         (let ((p (row->post r)))
+           (mw/static-resp-html 200 (rawcfg-hdr-html-priv cfg)
+             (bench-layout (rawcfg-plan-layout cfg) (rawpost-title p)
+               (render-show-view (rawcfg-plan-show cfg) p)))))))))
 
-;; Handle M2 GET /api/v1/posts (Bearer JWT only, zero cookies touched).
-(def- handle-api-posts ((cfg RawCfg) (req wt/WebReq) (env wt/ReqEnv)) -> wt/WebResp (!io !actors)
+;; Handle M2 GET /api/v1/posts (Bearer JWT only, zero cookies touched, streaming RowPack->JSON).
+(def- handle-api-posts ((cfg RawCfg) (req wt/WebReq) (env wt/ReqEnv)) -> wt/WebResp (!io !actors !try)
   (let ((h (or (wt/req-header-get req "authorization") "")))
     (if (not (and (fx> (len h) 7) (equal (wt/ascii-lower (sub h 0 7)) "bearer ")))
-      (finish-resp req env (wt/resp-text 401 "Unauthorized") nil)
+      (wt/resp-with-header (text-resp 401 (rawcfg-hdr-text-pub cfg) "Unauthorized") "WWW-Authenticate" "Bearer")
       (match (mw/jwt-profile-verify (rawcfg-jwt cfg) (sub h 7 (len h)) (wt/reqenv-now-unix env))
-        ((res/Err _) (finish-resp req env (wt/resp-text 401 "Unauthorized") nil))
+        ((res/Err _)
+         (wt/resp-with-header (text-resp 401 (rawcfg-hdr-text-pub cfg) "Unauthorized") "WWW-Authenticate" "Bearer"))
         ((res/Ok _)
-         (let (((me (pid StoreReply)) (self)))
-           (send (pick-reader cfg) (CmdPosts me))
-           (recv-match
-             ((ReplyPosts ps) (finish-resp req env (wt/resp-json 200 (posts->json ps)) nil))
-             (_ (finish-resp req env (wt/resp-text 500 "Store error") nil)))))))))
+         (match (wdata/data-pool-pk-scan-chunks (rawcfg-pool cfg) 10 1 (dbt/DB-I61-MAX) 50)
+           ((res/Err _) (text-resp 500 (rawcfg-hdr-text-pub cfg) "Store error"))
+           ((res/Ok cs)
+            (match (packed->rawpost-chunks-json cs)
+              ((res/Err _) (text-resp 500 (rawcfg-hdr-text-pub cfg) "Encode error"))
+              ((res/Ok body) (mw/static-resp-json 200 (rawcfg-hdr-json-pub cfg) body))))))))))
 
-;; Validate Post create fields matching defmodel validators.
+;; True iff s[i..n) is all ASCII whitespace (space, tab, LF, VT, FF, CR), matching Changeset required validator.
+(def- blank-p ((s str) (i i64) (n i64)) -> bool
+  (if (fx>= i n) t
+    (let ((b (byte s i)))
+      (if (or (fx= b 32) (and (fx>= b 9) (fx<= b 13))) (blank-p s (fx+ i 1) n) nil))))
+
+;; True iff X-CSRF-Token header value contains only printable non-comma ASCII (matching mvc.session).
+(def- csrf-hdr-clean-p ((s str) (i i64)) -> bool
+  (if (fx>= i (len s)) t
+    (let ((b (byte s i)))
+      (and (fx> b 32) (fx< b 127) (not (fx= b 44)) (csrf-hdr-clean-p s (fx+ i 1))))))
+
+;; Validate Post create fields matching mvc_alien.aln ((required) (length 1 140/2000)) strictly (exact bytes wording).
 (def- validate-post ((title str) (body str)) -> (list (pair str str))
-  (let* ((e0 (cond ((equal title "") (list (cons "title" "Title is required")))
-                   ((fx> (len title) 140) (list (cons "title" "Title is too long")))
-                   (t nil)))
-         (e1 (cond ((equal body "") (cons (cons "body" "Body is required") e0))
-                   ((fx> (len body) 2000) (cons (cons "body" "Body is too long") e0))
-                   (t e0))))
-    (reverse e1)))
+  (let* ((tlen (len title)) (blen (len body))
+         (e0 (if (blank-p title 0 tlen) (list (cons "title" "can't be blank")) nil))
+         (e1 (cond ((fx< tlen 1) (cons (cons "title" "must be at least 1 bytes") e0))
+                   ((fx> tlen 140) (cons (cons "title" "must be at most 140 bytes") e0))
+                   (t e0)))
+         (e2 (if (blank-p body 0 blen) (cons (cons "body" "can't be blank") e1) e1))
+         (e3 (cond ((fx< blen 1) (cons (cons "body" "must be at least 1 bytes") e2))
+                   ((fx> blen 2000) (cons (cons "body" "must be at most 2000 bytes") e2))
+                   (t e2))))
+    (reverse e3)))
 
-;; Handle M3 (valid create -> 303) and M4 (invalid -> 422 SSR re-render).
-(def- handle-create ((cfg RawCfg) (req wt/WebReq) (env wt/ReqEnv)) -> wt/WebResp (!io !actors !fs-ro)
+;; Handle M3 (valid create -> 303) and M4 (invalid -> 422 SSR re-render with single-HMAC CSRF remask).
+(def- handle-create ((cfg RawCfg) (req wt/WebReq) (env wt/ReqEnv)) -> wt/WebResp (!io !actors !fs-ro !try)
   (let* ((now (wt/reqenv-now-unix env))
          (sid (open-sid cfg req now)))
     (cond
-      ((or (null sid) (not (origin-ok-p req (rawcfg-origin cfg))))
-       (finish-resp req env (wt/resp-text 403 "Forbidden") t))
+      ((or (null sid) (not (mw/req-origin-same-p req (rawcfg-origin cfg))))
+       (text-resp 403 (rawcfg-hdr-text-priv cfg) "Forbidden"))
+      ((not (mw/req-form-content-type-p req))
+       (text-resp 415 (rawcfg-hdr-text-priv cfg) "Unsupported Media Type"))
       (t
-       (let ((raw-body (match (wt/webreq-body req) ((wt/ReqBytes b) b) (_ ""))))
-         (match (parse-form-loop raw-body 0 (map))
-           ((res/Err _) (finish-resp req env (wt/resp-text 400 "Bad form body") t))
-           ((res/Ok fm)
-            (let* ((hdr-csrf (wt/req-header-get req "x-csrf-token"))
-                   (frm-csrf (get fm "_csrf"))
-                   (tok (if (not (null hdr-csrf)) hdr-csrf (or frm-csrf ""))))
-              (if (or (equal tok "") (not (mw/csrf-verify-token (rawcfg-csrf-key cfg) sid tok)))
-                (finish-resp req env (wt/resp-text 403 "CSRF check failed") t)
-                (let* ((title (get-or fm "title" ""))
-                       (body (get-or fm "body" ""))
-                       (errs (validate-post title body)))
-                  (if (not (null errs))
-                    (let ((csrf (match (mw/csrf-make-token (rawcfg-csrf-key cfg) sid (sys-random-bytes 32))
-                                  ((res/Ok t1) t1) ((res/Err _) ""))))
-                      (finish-resp req env (wt/resp-html-safe 422 nil (render-422-page errs title body csrf)) t))
-                    (let (((me (pid StoreReply)) (self)))
-                      (send (rawcfg-writer cfg) (CmdCreatePost title body 1 now me))
-                      (recv-match
-                        ((ReplyCreated nid)
-                         (finish-resp req env (wt/resp-with-header (wt/resp-empty 303) "Location" (cat "/posts/" (str nid))) t))
-                        (_ (finish-resp req env (wt/resp-text 500 "Write failed") t)))))))))))))))
+       (match (mw/req-header-unique req "x-csrf-token")
+         ((res/Err _) (text-resp 400 (rawcfg-hdr-text-priv cfg) "Duplicate CSRF header"))
+         ((res/Ok hdr-csrf)
+          (if (and (not (null hdr-csrf)) (not (csrf-hdr-clean-p hdr-csrf 0)))
+            (text-resp 400 (rawcfg-hdr-text-priv cfg) "Malformed X-CSRF-Token")
+            (let ((raw-body (match (wt/webreq-body req) ((wt/ReqBytes b) b) (_ ""))))
+              (match (mw/web-parse-form-unique raw-body t)
+                ((res/Err _) (text-resp 400 (rawcfg-hdr-text-priv cfg) "Bad form body"))
+                ((res/Ok fm)
+                 (let ((ov (get fm "_method")) (frm-csrf (get fm "_csrf")))
+                   (cond
+                     ((and (not (null ov)) (or (equal ov "PATCH") (equal ov "PUT") (equal ov "DELETE")))
+                      (wt/resp-with-header (text-resp 405 (rawcfg-hdr-text-priv cfg) "Method Not Allowed") "Allow" "POST, GET, HEAD"))
+                     ((not (null ov)) (text-resp 400 (rawcfg-hdr-text-priv cfg) "bad-method: : invalid method override"))
+                     ((and (not (null hdr-csrf)) (not (null frm-csrf)) (not (equal hdr-csrf frm-csrf)))
+                      (text-resp 400 (rawcfg-hdr-text-priv cfg) "Conflicting CSRF tokens"))
+                     (t
+                      (let* ((tok (if (not (null hdr-csrf)) hdr-csrf (or frm-csrf "")))
+                             (verified (if (fx= (len tok) 86) (mw/csrf-verify-mac (rawcfg-csrf-key cfg) sid tok) nil)))
+                        (if (null verified)
+                          (text-resp 403 (rawcfg-hdr-text-priv cfg) "CSRF check failed")
+                          (let* ((title (get-or fm "title" ""))
+                                 (body (get-or fm "body" ""))
+                                 (errs (validate-post title body)))
+                            (if (not (null errs))
+                              (let* ((csrf (mw/csrf-remask verified (sys-random-bytes 32)))
+                                     (page (bench-layout (rawcfg-plan-layout cfg) "Validation Error"
+                                             (render-post-form errs title body csrf))))
+                                (mw/static-resp-html 422 (rawcfg-hdr-html-priv cfg) page))
+                              (let ((row (dbt/make-dbrow 0
+                                           (vec (dbt/DbInt 0) (dbt/DbText title) (dbt/DbText body)
+                                                (dbt/DbInt 1) (dbt/DbText "staff-only") (dbt/DbInt now)))))
+                                (match (wdata/data-pool-insert-auto (rawcfg-pool cfg) 10 row)
+                                  ((res/Err _) (text-resp 500 (rawcfg-hdr-text-priv cfg) "Write failed"))
+                                  ((res/Ok nid)
+                                   (wt/make-webresp 303
+                                     (cons (cons "Location" (cat "/posts/" (str nid))) (rawcfg-hdr-empty-priv cfg))
+                                     nil (wt/RespEmpty) nil)))))))))))))))))))))
 
-;; Top-level router dispatch.
-(def- dispatch ((cfg RawCfg) (req wt/WebReq) (env wt/ReqEnv)) -> wt/WebResp (!io !actors !fs-ro)
-  (match (wr/router-match-with-head (rawcfg-router cfg) (wt/webreq-method req) (wt/webreq-path req))
-    ((wr/RouteNotFound) (finish-resp req env (wt/resp-text 404 "Not Found") nil))
-    ((wr/RouteMethodNotAllowed allow)
-     (finish-resp req env (wt/resp-with-header (wt/resp-text 405 "Method Not Allowed") "Allow" allow) nil))
-    ((wr/RouteHit m)
-     (case (wr/routematch-id m)
-       (1 (handle-index cfg req env))
-       (2 (handle-create cfg req env))
-       (3 (handle-show cfg req env (cdr (at (wr/routematch-params m) 0))))
-       (4 (handle-api-posts cfg req env))
-       (else (finish-resp req env (wt/resp-text 404 "Not Found") nil))))))
+;; Preflight check matching mvc.ext_core/mvc-preflight-core: canonical Host, TRACE rejection, safe-method empty body.
+(def- preflight-req ((cfg RawCfg) (req wt/WebReq)) -> (? wt/WebResp)
+  (let* ((rhost (rawcfg-host cfg))
+         (method (wt/webreq-method req))
+         (auth (wt/webreq-authority req))
+         (auth-ok (or (equal auth rhost) (equal (wt/ascii-lower auth) rhost)))
+         (host-res (mw/req-header-unique req "host"))
+         (host-ok (match host-res
+                    ((res/Err _) nil)
+                    ((res/Ok h) (or (null h) (equal h rhost) (equal (wt/ascii-lower (wt/trim-ows h)) rhost)))))
+         (has-body (match (wt/webreq-body req) ((wt/ReqBytes b) (fx> (len b) 0)) (_ nil))))
+    (cond
+      ((or (not auth-ok) (not host-ok)) (text-resp 400 (rawcfg-hdr-text-pub cfg) "Invalid Host"))
+      ((equal method "TRACE") (text-resp 405 (rawcfg-hdr-text-pub cfg) "Method Not Allowed"))
+      ((and has-body (or (equal method "GET") (equal method "HEAD") (equal method "OPTIONS")))
+       (text-resp 400 (rawcfg-hdr-text-pub cfg) "Request body not allowed"))
+      (t nil))))
+
+;; Top-level router dispatch with preflight parity.
+(def- dispatch ((cfg RawCfg) (req wt/WebReq) (env wt/ReqEnv)) -> wt/WebResp (!io !actors !fs-ro !try)
+  (let ((pre (preflight-req cfg req)))
+    (if (not (null pre)) pre
+      (match (wr/router-match-with-head (rawcfg-router cfg) (wt/webreq-method req) (wt/webreq-path req))
+        ((wr/RouteNotFound) (text-resp 404 (rawcfg-hdr-text-pub cfg) "Not Found"))
+        ((wr/RouteMethodNotAllowed allow)
+         (wt/resp-with-header (text-resp 405 (rawcfg-hdr-text-pub cfg) "Method Not Allowed") "Allow" allow))
+        ((wr/RouteHit m)
+         (case (wr/routematch-id m)
+           (1 (handle-index cfg req env))
+           (2 (handle-create cfg req env))
+           (3 (handle-show cfg (cdr (at (wr/routematch-params m) 0))))
+           (4 (handle-api-posts cfg req env))
+           (else (text-resp 404 (rawcfg-hdr-text-pub cfg) "Not Found"))))))))
 
 ;; Compile the static radix router for the 5 benchmark endpoints.
 (def- build-routes () -> wr/Router
@@ -481,30 +389,31 @@
            ",\"exp\":" (str (fx+ now 3600)) "}"))))
 
 ;; Try binding Raw AlienWeb on candidate ports so CookieCfg and canonical origin are fixed once at boot.
-(def- start-on-port ((r wr/Router) (writer (pid StoreCmd)) (readers (vec (pid StoreCmd)))
-                     (aead-key str) (csrf-key str) (jwt mw/JwtProfile) (opts srv/WebServerOpts)
-                     (port i64) (tries i64))
-    -> (res/Result (pair srv/WebServer i64) str) (!io !fs-ro !actors)
+(def- start-on-port ((r wr/Router) (pool wdata/DataPool) (aead-key str) (csrf-key str) (jwt mw/JwtProfile)
+                     (opts srv/WebServerOpts) (port i64) (tries i64))
+    -> (res/Result (pair srv/WebServer i64) str) (!io !fs-ro !actors !try)
   (let* ((host (cat "127.0.0.1:" (str port)))
          (origin (cat "http://" host))
-         (ccfg (mw/make-cookiecfg "sid" "k1" (put (map) "k1" aead-key) host nil 86400 "Lax"))
-         (cfg (make-rawcfg r writer readers ccfg csrf-key jwt origin)))
+         (ccfg (mw/make-cookiecfg "sid" "k1" (put (map) "k1" aead-key) host nil 3600 "Lax"))
+         (cfg (make-rawcfg r pool ccfg csrf-key jwt host origin
+                (mw/static-security-headers "text/html; charset=utf-8" t nil)
+                (mw/static-security-headers "application/json; charset=utf-8" nil nil)
+                (mw/static-security-headers "" t nil)
+                (mw/static-security-headers "text/plain; charset=utf-8" t nil)
+                (mw/static-security-headers "text/plain; charset=utf-8" nil nil)
+                (bench-layout-plan)
+                (index-view-plan)
+                (show-view-plan))))
     (match (srv/web-server-start-opts port
              (lambda ((req wt/WebReq) (env wt/ReqEnv)) -> wt/WebResp (dispatch cfg req env)) opts)
       ((res/Ok s) (res/Ok (cons s (srv/web-server-port s))))
       ((res/Err e)
        (if (fx<= tries 1) (res/Err e)
-         (start-on-port r writer readers aead-key csrf-key jwt opts
+         (start-on-port r pool aead-key csrf-key jwt opts
            (fx+ 20000 (fxmod (fx+ port 17) 30000)) (fx- tries 1)))))))
 
-;; Spawn n delta-replicated reader actors initialized from the seeded engine.
-(def- spawn-readers ((n i64) (acc (list (pid StoreCmd)))) -> (list (pid StoreCmd)) !actors
-  (if (fx<= n 0) acc
-    (let (((p (pid StoreCmd)) (spawn (lambda () -> bool (reader-loop (seed-engine))) nil)))
-      (spawn-readers (fx- n 1) (cons p acc)))))
-
-;; Boot Raw AlienWeb (W=4 acceptors, 4 delta-replicated readers, keep-alive HTTP/1.1), print TOKEN and READY.
-(def xa-cli-main () -> i64 (!io !fs-ro !actors)
+;; Boot Raw AlienWeb (W=4 acceptors, 4 delta-replicated cached readers, keep-alive HTTP/1.1), print TOKEN and READY.
+(def xa-cli-main () -> i64 (!io !fs-ro !actors !try)
   (let* ((raw-args (cdr (sys-argv)))
          (args (if (and (not (null raw-args)) (equal (car raw-args) "--")) (cdr raw-args) raw-args))
          (req-port (if (null args) 0 (or (wt/parse-nonneg-i64-strict (car args)) 0)))
@@ -513,18 +422,16 @@
          (jwt-key (sys-random-bytes 32))
          (aead-key (match (crypto/hkdf-sha256 "raw-salt" master "raw-cookie" 32) ((res/Ok k) k) ((res/Err e) (error e))))
          (csrf-key (match (crypto/hkdf-sha256 "raw-salt" master "raw-csrf" 32) ((res/Ok k) k) ((res/Err e) (error e))))
-         (rlist (spawn-readers 4 nil))
-         (rvec (apply vec rlist))
-         ((writer (pid StoreCmd)) (spawn (lambda () -> bool (writer-loop (seed-engine) 51 rlist)) nil))
+         (pool (wdata/data-pool-start (seed-engine) 4))
          (r (build-routes))
          (jwt (mw/make-jwtprofile (mw/PinHs256) jwt-key "mvc-bench" "mvc-api" 3600))
          (opts (srv/make-webserveropts 4 100000 5000 30000 30000 1048576 (wt/default-socket-budget) (map))))
-    (match (start-on-port r writer rvec aead-key csrf-key jwt opts start-port 32)
-      ((res/Err e) (print e) 1)
+    (match (start-on-port r pool aead-key csrf-key jwt opts start-port 32)
+      ((res/Err e) (wdata/data-pool-stop pool) (print e) 1)
       ((res/Ok pair)
        (match (mint-bench-token jwt-key)
-         ((res/Err e) (print e) 1)
+         ((res/Err e) (srv/web-server-stop (car pair)) (wdata/data-pool-stop pool) (print e) 1)
          ((res/Ok tok)
           (print (cat "TOKEN " tok))
           (print (cat "READY " (str (cdr pair))))
-          (recv-match ('stop 0))))))))
+          (recv-match ('stop (srv/web-server-stop (car pair)) (wdata/data-pool-stop pool) 0))))))))

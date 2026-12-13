@@ -14,9 +14,12 @@
 (import acr_proto :as pb)
 (import db.store :as db)
 (import db.types :as dt)
+(import db.rowpack :as rp)
+(import json :as json)
 (import web.types :as wt)
 (import web.router :as wr)
 (import web.html :as wh)
+(import web.view :as wv)
 (import web.mw :as mw)
 (import web.aln_rpc :as alnr)
 (import web.rpc_dsl :as rpc)
@@ -24,6 +27,32 @@
 (import web.http_cond :as hc)
 
 (rpc/defmsg DemoReq (id i64) (name str) (flag bool))
+
+;; Test struct for db.rowpack/defrowpack compiled decoder and streaming JSON serializer.
+(struct RpItem (id i64) (title str) (secret str) (active bool))
+(rp/defrowpack RpItem (id i64 :expose) (title str :expose) (secret str) (active bool :expose))
+
+;; Pipe-quoted JSON-special column name regression struct.
+(struct RpQuoted (id i64) (|a"b| str))
+(rp/defrowpack RpQuoted (id i64 :expose) (|a"b| str :expose))
+
+;; Compile-time web.view templates for pure regression coverage.
+(wv/defhtml-layout-plan test-lay-plan test-lay ((t1 str))
+  (:doctype)
+  (:html :lang "en" (:head (:title t1)) (:body (:yield))))
+
+(wv/defhtml-plan test-list-plan test-list ((xs (list RpItem)))
+  (:ul :class "items"
+    (:for (it RpItem) xs
+      (:li :id (cat "it-" (str (rpitem-id it)))
+        (:a :href (cat "/item/" (str (rpitem-id it))) (rpitem-title it))
+        " #" (:int (rpitem-id it))))))
+
+(wv/defhtml-plan test-alt-plan test-alt ((s str))
+  (:p :class "alt" s))
+
+(wv/defhtml test-bad-url ((u str))
+  (:a :href u "go"))
 
 ;; Fail loudly with a descriptive message if ok is nil.
 (def- chk ((label str) (ok bool)) -> bool
@@ -790,6 +819,281 @@
          (chk "h2hp-dup-settings-final-ht" (fx= (h2hp/h2settingsvals-hdr-tbl sv-dup) 4096))
          (chk "h2hp-dup-settings-peak-iw" (fx= (h2hp/h2settingsvals-peak-init-win sv-dup) 2147483647))
          (chk "h2hp-dup-settings-final-iw" (fx= (h2hp/h2settingsvals-init-win sv-dup) 65535)))))
+;; Verify web.view compile-time DSL (defhtml, defhtml-plan, defhtml-layout-plan, html-doc) and fused SafeHtmlBuilder.
+(def- test-web-view-and-builder () -> bool
+  (let* ((items (list (make-rpitem 1 "Hi <script>x</script>" "sec1" t) (make-rpitem 2 "A & \"B\"" "sec2" nil)))
+         (doc (test-lay (test-lay-plan) "T<&>" (test-list (test-list-plan) items)))
+         (bs (wh/safehtml-bytes doc))
+         (bad (wh/safehtml-bytes (test-bad-url "javascript:alert(1)")))
+         (inl (wh/safehtml-bytes (wv/html-doc (:div :id "box" (:p "ok")))))
+         ;; Swapping another view's DxPlan must NOT render the wrong template (falls back to own template).
+         (swapped (wh/safehtml-bytes (test-alt (test-list-plan) "mine")))
+         ;; Exercise fused-seal SafeHtmlBuilder across void tag, text, int, attr, attr-url, dropped subtree, and exact cap.
+         (sb0 (wh/html-sb-open (wh/html-builder-new) 'div))
+         (sb1 (wh/html-sb-open (wh/html-sb-open sb0 'br) 'p))
+         (sb2 (wh/html-sb-close (wh/html-sb-int (wh/html-sb-text (wh/html-sb-attr sb1 'class "c<1>") "v=") 42)))
+         (sb-out (wh/safehtml-bytes (wh/html-sb-finish (wh/html-sb-close sb2))))
+         (sb-drop (wh/safehtml-bytes (wh/html-sb-finish (wh/html-sb-close (wh/html-sb-text (wh/html-sb-open (wh/html-builder-new) 'script) "evil<x>")))))
+         (ov (wh/safehtml-bytes (wh/html-sb-finish (wh/html-sb-close (wh/html-sb-text (wh/html-sb-open (wh/html-builder-new-with-limit 10) 'p) "0123456789"))))))
+    (and (chk "web-view-plan-escapes-xss"
+           (and (fx>= (string-find bs "&lt;script&gt;x&lt;/script&gt;" 0) 0)
+                (fx< (string-find bs "<script>" 0) 0)
+                (fx>= (string-find bs "id=\"u-it-1\"" 0) 0)
+                (fx>= (string-find bs "href=\"/item/2\"" 0) 0)
+                (fx>= (string-find bs "#2" 0) 0)))
+         (chk "web-view-plan-identity-guard" (equal swapped "<p class=\"alt\">mine</p>"))
+         (chk "web-view-blocks-js-url" (fx>= (string-find bad "#blocked-url" 0) 0))
+         (chk "web-view-html-doc" (equal inl "<div id=\"u-box\"><p>ok</p></div>"))
+         (chk "html-sb-fused-seal-void-and-int" (equal sb-out "<div><br><p class=\"c&lt;1&gt;\">v=42</p></div>"))
+         (chk "html-sb-dropped-subtree-suppressed" (equal sb-drop ""))
+         (chk "html-sb-exact-cap-overflow-seals-empty" (equal ov "")))))
+
+;; Verify lifted web.mw helpers: SWAR csrf-verify-token, unique cookies, Origin, compact sessions, SWAR form, entropy.
+(def- test-mw-session-form-entropy () -> bool
+  (let* ((key "0123456789abcdef0123456789abcdef")
+         (nonce12 "123456789012")
+         (mask32 "abcdefghijklmnopqrstuvwxyz012345")
+         (mask32b "543210zyxwvutsrqponmlkjihgfedcba")
+         (sid (crypto/base64url-nopad-encode "0123456789abcdef"))
+         (ccfg (mw/make-cookiecfg "sid" "k1" (put (map) "k1" key) "127.0.0.1:8080" nil 3600 "Lax"))
+         (sp (mw/make-sessionpayload sid 7 1 2000000000))
+         (sealed (mw/cookie-seal-session ccfg nonce12 sp 1700000000))
+         (tok-val (match sealed ((res/Ok hdr) (sub hdr 4 (bytes-find-byte hdr 0 59))) ((res/Err _) "")))
+         (opened (mw/cookie-open-session ccfg tok-val 1700000100))
+         (expired (mw/cookie-open-session ccfg tok-val 2000000001))
+         (req-ok (wt/make-webreq (wt/ProtoH1) "POST" "/p" "" "127.0.0.1:8080"
+                   (list (cons "cookie" (cat "a=1; sid=" tok-val)) (cons "origin" "http://127.0.0.1:8080")
+                         (cons "sec-fetch-site" "same-origin")) #() (wt/ReqEmpty) "" "" 0 ""))
+         (req-dup (wt/make-webreq (wt/ProtoH1) "POST" "/p" "" "127.0.0.1:8080"
+                    (list (cons "cookie" "sid=one; sid=two") (cons "origin" "null")) #() (wt/ReqEmpty) "" "" 0 ""))
+         (csrf-tok (match (mw/csrf-make-token key sid mask32) ((res/Ok t1) t1) ((res/Err _) "")))
+         (remasked (mw/csrf-verify-and-remask key sid csrf-tok mask32b))
+         (fm-ok (mw/web-parse-form "u-title=Hello+World&body=a%20%3Cb%3E&_csrf=abc" t))
+         (fm-conflict (mw/web-parse-form "title=a&u-title=b" t))
+         (fm-dup-csrf (mw/web-parse-form "_csrf=a&_csrf=b" t))
+         (fm-bad-pct (mw/web-parse-form "a=%ZZ" t))
+         (fm-bad-utf8 (mw/web-parse-form "a=%ff" t))
+         (sh (mw/static-security-headers "text/html; charset=utf-8" t nil))
+         (ent (mw/entropy-expand-chacha20 key 128))
+         (req-ct-ok (wt/make-webreq (wt/ProtoH1) "POST" "/posts" "" "127.0.0.1:8080"
+                      (list (cons "content-type" "application/x-www-form-urlencoded; charset=utf-8")
+                            (cons "x-csrf-token" "tok1"))
+                      #() (wt/ReqEmpty) "" "" 0 ""))
+         (req-ct-dup (wt/make-webreq (wt/ProtoH1) "POST" "/posts" "" "127.0.0.1:8080"
+                       (list (cons "content-type" "application/json")
+                             (cons "x-csrf-token" "a") (cons "x-csrf-token" "b"))
+                       #() (wt/ReqEmpty) "" "" 0 "")))
+    (and (chk "mw-session-compact-roundtrip"
+           (match opened
+             ((res/Ok s) (and (equal (mw/sessionpayload-sid s) sid) (fx= (mw/sessionpayload-uid s) 7)))
+             (_ nil)))
+         (chk "mw-session-compact-expired-rejected" (res/err-p expired))
+         (chk "mw-cookie-unique-hit" (match (mw/req-cookie-get-unique req-ok "sid") ((res/Ok v) (equal v tok-val)) (_ nil)))
+         (chk "mw-cookie-unique-dup-rejected" (res/err-p (mw/req-cookie-get-unique req-dup "sid")))
+         (chk "mw-header-unique-and-form-ct"
+           (and (match (mw/req-header-unique req-ct-ok "x-csrf-token") ((res/Ok v) (equal v "tok1")) (_ nil))
+                (res/err-p (mw/req-header-unique req-ct-dup "x-csrf-token"))
+                (mw/req-form-content-type-p req-ct-ok)
+                (not (mw/req-form-content-type-p req-ct-dup))))
+         (chk "mw-origin-same-ok" (mw/req-origin-same-p req-ok "http://127.0.0.1:8080"))
+         (chk "mw-origin-null-rejected" (not (mw/req-origin-same-p req-dup "http://127.0.0.1:8080")))
+         (chk "mw-csrf-swar-verify-and-remask"
+           (and (mw/csrf-verify-token key sid csrf-tok)
+                (not (mw/csrf-verify-token key sid (cat csrf-tok "x")))
+                (not (null remasked))
+                (not (equal remasked csrf-tok))
+                (mw/csrf-verify-token key sid remasked)))
+         (chk "mw-web-parse-form-ok"
+           (match fm-ok
+             ((res/Ok m) (and (equal (get-or m "title" "") "Hello World") (equal (get-or m "body" "") "a <b>")))
+             (_ nil)))
+         (chk "mw-web-parse-form-security-rejects"
+           (and (res/err-p fm-conflict) (res/err-p fm-dup-csrf) (res/err-p fm-bad-pct) (res/err-p fm-bad-utf8)))
+         (chk "mw-static-sec-headers" (fx= (len sh) 6))
+         (chk "mw-entropy-expand-chacha20"
+           (match ent
+             ((res/Ok bs) (and (fx= (len bs) 128) (not (equal (sub bs 0 32) (sub bs 32 64)))))
+             (_ nil))))))
+
+;; Verify db.rowpack (defrowpack, ReadCache, chunked framing, hostile inputs), db.store bulk staging, and json streaming.
+(def- test-rowpack-and-json-stream () -> bool
+  (let* ((r1 (dt/make-dbrow 1 (vec (dt/DbInt 1) (dt/DbText "Hi \"<x>\"\n\\") (dt/DbText "top-secret-1") (dt/DbBool t))))
+         (r2 (dt/make-dbrow 2 (vec (dt/DbInt 2) (dt/DbText "Plain") (dt/DbText "top-secret-2") (dt/DbBool nil))))
+         (rows (list r1 r2))
+         (pchunks (car (rp/rowpack-pack-rows-chunks rows 3840)))
+         (gchunks (car (rp/rowpack-pack-groups-chunks (put (map) 10 rows) 3840)))
+         (dec-r (decode-rpitem-chunks pchunks))
+         (dec-g (decode-rpitem-group-chunks gchunks))
+         (js-r (packed->rpitem-chunks-json pchunks))
+         (rc0 (rp/read-cache-put (rp/read-cache-empty 5) 5 "k1" pchunks 128))
+         (rc-hit (rp/read-cache-get rc0 5 "k1"))
+         (rc-miss (rp/read-cache-get rc0 6 "k1"))
+         ;; Forged tiny nbytes on oversized chunk (> 32 KiB) must be rejected; zero chunk-bytes slice must terminate.
+         (big-str (make-rep-byte 97 33000 (strbuf-new 33000)))
+         (rc-forged (rp/read-cache-put (rp/read-cache-empty 5) 5 "big" (list big-str) 1))
+         (zero-step (rp/read-cache-slice-chunks "abcd" 0 131072))
+         ;; Pipe-quoted JSON column name must be escaped per RFC 8259.
+         (qr (dt/make-dbrow 1 (vec (dt/DbInt 1) (dt/DbText "ok"))))
+         (qjson (packed->rpquoted-chunks-json (car (rp/rowpack-pack-rows-chunks (list qr) 3840))))
+         ;; Verify db.store bulk unindexed auto-PK staging (complete replay ops, non-slot-0 PK, empty at DB-I61-MAX).
+         (sc (dt/make-tableschema 10 "Item" 1 "id"
+               (list (dt/make-coldef "id" 'i64 nil "") (dt/make-coldef "title" 'text nil "")) nil 'off))
+         (sc-rev (dt/make-tableschema 12 "RevItem" 1 "id"
+                   (list (dt/make-coldef "title" 'text nil "") (dt/make-coldef "id" 'i64 nil "")) nil 'off))
+         (sc-bad-pk (dt/make-tableschema 13 "BadPk" 1 "id"
+                      (list (dt/make-coldef "id" 'text nil "") (dt/make-coldef "title" 'text nil "")) nil 'off))
+         (sc-c (dt/make-tableschema 11 "Child" 1 "id"
+                 (list (dt/make-coldef "id" 'i64 nil "") (dt/make-coldef "pid" 'i64 nil ""))
+                 (list (dt/make-indexdef "C_pid" "pid" t)) 'off))
+         ;; Schema validation for defrowpack: exact order passes, swapped private/public columns fail closed.
+         (rp-sc-ok (dt/make-tableschema 20 "RpItem" 1 "id"
+                     (list (dt/make-coldef "id" 'i64 nil "") (dt/make-coldef "title" 'text nil "")
+                           (dt/make-coldef "secret" 'text nil "") (dt/make-coldef "active" 'bool nil "")) nil 'off))
+         (rp-sc-swap (dt/make-tableschema 21 "RpItem" 1 "id"
+                       (list (dt/make-coldef "id" 'i64 nil "") (dt/make-coldef "secret" 'text nil "")
+                             (dt/make-coldef "title" 'text nil "") (dt/make-coldef "active" 'bool nil "")) nil 'off))
+         (eng0 (match (db/db-exec-txn (db/db-empty-engine "rp" 1000)
+                        (lambda ((tx db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                          (res/result-and-then (db/db-txn-create-table tx sc)
+                            (lambda ((t1 db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                              (res/result-and-then (db/db-txn-create-table t1 sc-c)
+                                (lambda ((t2 db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                                  (res/result-and-then (db/db-txn-create-table t2 sc-rev)
+                                    (lambda ((t2b db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                                      (res/result-and-then (db/db-txn-create-table t2b sc-bad-pk)
+                                        (lambda ((t2c db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                                          (res/result-and-then (db/db-txn-put t2c 11 (dt/make-dbrow 1 (vec (dt/DbInt 1) (dt/DbInt 1))))
+                                            (lambda ((t3 db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                                              (res/result-map (db/db-txn-put t3 11 (dt/make-dbrow 2 (vec (dt/DbInt 2) (dt/DbInt 1))))
+                                                (lambda ((t4 db/DbTxn)) -> (pair db/DbTxn bool) (cons t4 t)))))))))))))))
+                 ((res/Ok out) (at out 0)) ((res/Err _) (db/db-empty-engine "bad" 1))))
+         (bulk-r (db/db-exec-txn eng0
+                   (lambda ((tx db/DbTxn)) -> (res/Result (pair db/DbTxn (pair i64 i64)) dt/DbErr)
+                     (res/result-map
+                       (db/db-txn-stage-unindexed-auto-puts tx 10 0
+                         (list (dt/make-dbrow 0 (vec (dt/DbInt 0) (dt/DbText "a")))
+                               (dt/make-dbrow 0 (vec (dt/DbInt 0) (dt/DbText "b")))))
+                       (lambda ((tup (tuple db/DbTxn i64 (list i64)))) -> (pair db/DbTxn (pair i64 i64))
+                         (cons (at tup 0) (cons (at tup 1) (len (db/dbtxn-ops (at tup 0))))))))))
+         (rev-r (db/db-txn-stage-unindexed-auto-puts (db/db-txn-begin (db/dbengine-snap eng0) 0 0) 12 0
+                  (list (dt/make-dbrow 0 (vec (dt/DbText "keep-title") (dt/DbInt 0))))))
+         (bad-pk-r (db/db-txn-stage-unindexed-auto-puts (db/db-txn-begin (db/dbengine-snap eng0) 0 0) 13 0
+                     (list (dt/make-dbrow 0 (vec (dt/DbText "k") (dt/DbText "v"))))))
+         (empty-max (db/db-txn-stage-unindexed-auto-puts (db/db-txn-begin (db/dbengine-snap eng0) 0 0) 10 (dt/DB-I61-MAX) nil))
+         (neg-lim-fk (db/db-snap-preload-fk (db/dbengine-snap eng0) 11 "C_pid" (list 1 2) (fx+ (dt/DB-I61-MIN) 2)))
+         (js-slice (strbuf-to-str (json/strbuf-push-json-slice! (strbuf-new 32) "xx\"a\\b\n\"yy" 2 8)))
+         ;; Non-throwing JSON budget helpers + strict duplicate-scalar form parser check.
+         (form-dup-err (mw/web-parse-form-unique "title=a&title=b" t))
+         (form-uniq-ok (mw/web-parse-form-unique "u-title=ok&body=b" t))
+         ;; Non-zero PK column schema (valid TableSchema, must be rejected by defrowpack validate-rpitem-schema because col 0 is not PK).
+         (rp-sc-badpk (dt/make-tableschema 10 "RpItem" 1 "secret"
+                        (list (dt/make-coldef "id" 'i64 nil "") (dt/make-coldef "title" 'text nil "")
+                              (dt/make-coldef "secret" 'text nil "") (dt/make-coldef "active" 'bool nil ""))
+                        nil 'off))
+         (bnd-ok (rp/rowpack-pack-rows-chunks-bounded rows 3840 16 4096))
+         (bnd-c-err (rp/rowpack-pack-rows-chunks-bounded rows 64 1 4096))
+         (bnd-b-err (rp/rowpack-pack-rows-chunks-bounded rows 3840 16 20))
+         (gbnd-ok (rp/rowpack-pack-groups-chunks-bounded (put (map) 10 rows) 3840 16 4096))
+         (gbnd-err (rp/rowpack-pack-groups-chunks-bounded (put (map) 10 rows) 3840 16 20))
+         (m16 (let* ((k64 (bytes-from-tvec (u8-vec-make 65536 97) 0 65536))
+                     (m1 (let ((s (cat k64 k64 k64 k64))) (cat s s s s))))
+                (cat m1 m1 m1 m1 m1 m1 m1 m1 m1 m1 m1 m1 m1 m1 m1 m1)))
+         (a32 (cat m16 m16))
+         ;; RpItem has 3 exposed cols: [{"id":1,"title":"<a32>","active":true},{"id":2,"title":"<a2>","active":false}]
+         ;; Static overhead = 18 + 16 + 18 + 17 + 1 = 70 => total = 33554502 + len(a2).
+         ;; Exact 64 MiB (67,108,864): len(a2) = 33554362; +1 byte over: len(a2) = 33554363; +3 bytes over: 33554365.
+         (rp64-row1 (dt/make-dbrow 1 (vec (dt/DbInt 1) (dt/DbText a32) (dt/DbText "priv") (dt/DbBool t))))
+         (rp64-exact (packed->rpitem-chunks-json
+                       (car (rp/rowpack-pack-rows-chunks
+                              (list rp64-row1 (dt/make-dbrow 2 (vec (dt/DbInt 2) (dt/DbText (sub a32 0 33554362)) (dt/DbText "priv") (dt/DbBool nil))))
+                              3840))))
+         (rp64-neg (packed->rpitem-chunks-json
+                     (car (rp/rowpack-pack-rows-chunks
+                            (list rp64-row1 (dt/make-dbrow -99 (vec (dt/DbInt -99) (dt/DbText (sub a32 0 33554360)) (dt/DbText "priv") (dt/DbBool nil))))
+                            3840))))
+         (rp64-over1 (packed->rpitem-chunks-json
+                       (car (rp/rowpack-pack-rows-chunks
+                              (list rp64-row1 (dt/make-dbrow 2 (vec (dt/DbInt 2) (dt/DbText (sub a32 0 33554363)) (dt/DbText "priv") (dt/DbBool nil))))
+                              3840))))
+         (rp64-over3 (packed->rpitem-chunks-json
+                       (car (rp/rowpack-pack-rows-chunks
+                              (list rp64-row1 (dt/make-dbrow 2 (vec (dt/DbInt 2) (dt/DbText (sub a32 0 33554365)) (dt/DbText "priv") (dt/DbBool nil))))
+                              3840)))))
+    (and (chk "rowpack-defrowpack-decode-chunks"
+           (match dec-r
+             ((res/Ok xs) (and (fx= (len xs) 2) (equal (rpitem-title (car xs)) "Hi \"<x>\"\n\\") (rpitem-active (car xs))))
+             (_ nil)))
+         (chk "rowpack-defrowpack-decode-groups"
+           (match dec-g ((res/Ok m) (fx= (len (get-or m 10 nil)) 2)) (_ nil)))
+         (chk "rowpack-defrowpack-json-omits-secret"
+           (match js-r
+             ((res/Ok s) (and (fx< (string-find s "top-secret" 0) 0)
+                              (equal s "[{\"id\":1,\"title\":\"Hi \\\"<x>\\\"\\n\\\\\",\"active\":true},{\"id\":2,\"title\":\"Plain\",\"active\":false}]")))
+             (_ nil)))
+         (chk "rowpack-defrowpack-escaped-quoted-col"
+           (match qjson ((res/Ok s) (equal s "[{\"id\":1,\"a\\\"b\":\"ok\"}]")) (_ nil)))
+         (chk "rowpack-defrowpack-schema-validator-catches-swap-and-pk"
+           (and (res/ok-p (validate-rpitem-schema rp-sc-ok))
+                (res/err-p (validate-rpitem-schema rp-sc-swap))
+                (res/err-p (validate-rpitem-schema rp-sc-badpk))))
+         (chk "rowpack-bounded-pack-enforces-chunk-and-byte-caps"
+           (and (res/ok-p bnd-ok) (res/err-p bnd-c-err) (res/err-p bnd-b-err)
+                (res/ok-p gbnd-ok) (res/err-p gbnd-err)))
+         (chk "rowpack-defrowpack-64mib-exact-and-over1-no-throw"
+           (and (match rp64-exact ((res/Ok s) (fx= (len s) 67108864)) (_ nil))
+                (match rp64-neg ((res/Ok s) (fx= (len s) 67108864)) (_ nil))
+                (res/err-p rp64-over1)
+                (res/err-p rp64-over3)))
+         (chk "rowpack-extreme-offset-no-wrap"
+           (let ((pmax (dt/DB-I61-MAX)))
+             (and (not (rp/rowpack-i64-ok "0123456789abcdef" pmax))
+                  (fx= (rp/rowpack-row-next "0123456789abcdef" pmax) -1)
+                  (fx= (rp/rowpack-chunk-row-end "0123456789abcdef" pmax) -1)
+                  (res/err-p (rp/rowpack-read-rows "0123456789abcdef" pmax)))))
+         (chk "rowpack-hostile-reject"
+           (let ((trunc-k2 (strbuf-to-str (strbuf-push-str! (strbuf-push-u32! (strbuf-push-byte! (strbuf-push-u32! (strbuf-new 32) 1) 2) 1) "trunc"))))
+             (and (res/err-p (decode-rpitem-chunks (list "bad")))
+                  (res/err-p (decode-rpitem-chunks (list trunc-k2)))
+                  (res/err-p (packed->rpitem-chunks-json (list trunc-k2))))))
+         (chk "readcache-tx-id-and-budget-enforced"
+           (and (not (null rc-hit)) (null rc-miss)
+                (null (rp/read-cache-get rc-forged 5 "big"))
+                (fx= (len zero-step) 1)))
+         (chk "db-bulk-unindexed-stage-complete-ops"
+           (match bulk-r
+             ((res/Ok out)
+              (and (fx= (car (at out 1)) 2) (fx= (cdr (at out 1)) 2)
+                   (fx= (db/db-snap-count (db/dbengine-snap (at out 0)) 10) 2)))
+             (_ nil)))
+         (chk "db-bulk-non-zero-pk-slot-and-bad-pk-reject"
+           (and (res/err-p bad-pk-r)
+                (match rev-r
+                  ((res/Ok tup)
+                   (match (db/db-snap-get (db/dbtxn-staging-snap (at tup 0)) 12 1)
+                     ((res/Ok r)
+                      (and (match (at (dt/dbrow-vals r) 0) ((dt/DbText s) (equal s "keep-title")) (_ nil))
+                           (match (at (dt/dbrow-vals r) 1) ((dt/DbInt n) (fx= n 1)) (_ nil))))
+                     (_ nil)))
+                  (_ nil))))
+         (chk "db-bulk-empty-at-i61-max-safe"
+           (match empty-max ((res/Ok tup) (and (fx= (at tup 1) (dt/DB-I61-MAX)) (null (at tup 2)))) (_ nil)))
+         (chk "db-preload-fk-neg-lim-no-overflow" (fx= (len (get-or neg-lim-fk 1 nil)) 2))
+         (chk "json-strbuf-push-slice-and-budget-exact"
+           (let ((ctrl4 (strbuf-to-str (strbuf-push-byte! (strbuf-push-str! (strbuf-new 8) "a\"b") 1))))
+             (and (equal js-slice (json/quote-str "\"a\\b\n\""))
+                  (fx= (json/json-i64-len 0) 1)
+                  (fx= (json/json-i64-len -1) 2)
+                  (fx= (json/json-i64-len -9) 2)
+                  (fx= (json/json-i64-len -10) 3)
+                  (fx= (json/json-i64-len -99) 3)
+                  (fx= (json/json-i64-len -100) 4)
+                  (fx= (json/json-i64-len (dt/DB-I61-MIN)) 20)
+                  (fx= (json/json-i64-len (dt/DB-I61-MAX)) 19)
+                  (fx= (json/json-escaped-slice-rem ctrl4 0 4 10) 0)
+                  (fx= (json/json-escaped-slice-rem ctrl4 0 4 9) -1))))
+         (chk "mw-web-parse-form-unique-rejects-dups"
+           (and (res/err-p form-dup-err)
+                (match form-uniq-ok ((res/Ok m) (equal (get-or m "title" "") "ok")) (_ nil)))))))
 
 ;; Run pure web primitives and immutable batch transaction regressions.
 (def main () -> i64
@@ -805,6 +1109,9 @@
            (test-html-dx-embed-stack)
            (test-html-depth-128-o1-stack)
            (test-early-hints-o1-stack)
+           (test-web-view-and-builder)
+           (test-mw-session-form-entropy)
+           (test-rowpack-and-json-stream)
            (test-middleware)
            (test-rpc-and-alnr)
            (test-alnr-and-cors-hardening)

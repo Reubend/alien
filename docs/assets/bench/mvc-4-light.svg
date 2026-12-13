@@ -7,30 +7,30 @@
   <text x="16.0" y="48.0" font-size="13.5" fill="#57606a">AEAD + CSRF + escaped 422 SSR</text>
   <text x="16.0" y="65.0" font-size="13.5" fill="#57606a">Higher is better</text>
   <text x="16.0" y="89.0" font-size="14.5" font-weight="700" fill="#1f2328">AlienMVC</text>
-  <text x="370.0" y="89.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#0f766e">202.6k/s</text>
+  <text x="370.0" y="89.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#0f766e">203.3k/s</text>
   <rect x="16.0" y="96.0" width="354.0" height="11.0" rx="4" fill="#eaeef2"/>
-  <rect x="16.0" y="96.0" width="333.5" height="11.0" rx="4" fill="#0f766e"/>
+  <rect x="16.0" y="96.0" width="279.9" height="11.0" rx="4" fill="#0f766e"/>
   <text x="16.0" y="127.0" font-size="14.5" font-weight="700" fill="#1f2328">Raw AlienWeb</text>
-  <text x="370.0" y="127.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#0f766e">215.1k/s</text>
+  <text x="370.0" y="127.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#0f766e">257.1k/s</text>
   <rect x="16.0" y="134.0" width="354.0" height="11.0" rx="4" fill="#eaeef2"/>
   <rect x="16.0" y="134.0" width="354.0" height="11.0" rx="4" fill="#14b8a6"/>
   <text x="16.0" y="165.0" font-size="14.5" font-weight="600" fill="#57606a">Go 1.27</text>
-  <text x="370.0" y="165.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#1f2328">80.5k/s</text>
+  <text x="370.0" y="165.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#1f2328">79.0k/s</text>
   <rect x="16.0" y="172.0" width="354.0" height="11.0" rx="4" fill="#eaeef2"/>
-  <rect x="16.0" y="172.0" width="132.5" height="11.0" rx="4" fill="#0284c7"/>
+  <rect x="16.0" y="172.0" width="108.7" height="11.0" rx="4" fill="#0284c7"/>
   <text x="16.0" y="203.0" font-size="14.5" font-weight="600" fill="#57606a">Bun 1.3</text>
-  <text x="370.0" y="203.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#1f2328">97.5k/s</text>
+  <text x="370.0" y="203.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#1f2328">102.2k/s</text>
   <rect x="16.0" y="210.0" width="354.0" height="11.0" rx="4" fill="#eaeef2"/>
-  <rect x="16.0" y="210.0" width="160.5" height="11.0" rx="4" fill="#b45309"/>
+  <rect x="16.0" y="210.0" width="140.7" height="11.0" rx="4" fill="#b45309"/>
   <text x="16.0" y="241.0" font-size="14.5" font-weight="600" fill="#57606a">Node.js v24</text>
-  <text x="370.0" y="241.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#1f2328">19.3k/s</text>
+  <text x="370.0" y="241.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#1f2328">20.4k/s</text>
   <rect x="16.0" y="248.0" width="354.0" height="11.0" rx="4" fill="#eaeef2"/>
-  <rect x="16.0" y="248.0" width="31.7" height="11.0" rx="4" fill="#16a34a"/>
+  <rect x="16.0" y="248.0" width="28.1" height="11.0" rx="4" fill="#16a34a"/>
   <text x="16.0" y="279.0" font-size="14.5" font-weight="600" fill="#57606a">Python 3.9</text>
-  <text x="370.0" y="279.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#1f2328">30.1k/s</text>
+  <text x="370.0" y="279.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#1f2328">30.5k/s</text>
   <rect x="16.0" y="286.0" width="354.0" height="11.0" rx="4" fill="#eaeef2"/>
-  <rect x="16.0" y="286.0" width="49.6" height="11.0" rx="4" fill="#4f46e5"/>
+  <rect x="16.0" y="286.0" width="41.9" height="11.0" rx="4" fill="#4f46e5"/>
   <rect x="16.0" y="311.0" width="354.0" height="48.0" rx="6" fill="#ccfbf1" stroke="#5eead4" stroke-width="0.9"/>
-  <text x="193.0" y="330.5" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f766e">Raw AlienWeb #1 (215.1k/s)</text>
-  <text x="193.0" y="348.5" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f766e">AlienMVC 2.52x Go</text>
+  <text x="193.0" y="330.5" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f766e">Raw AlienWeb #1 (257.1k/s)</text>
+  <text x="193.0" y="348.5" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f766e">AlienMVC 2.57x Go</text>
 </svg>

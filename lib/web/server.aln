@@ -1005,14 +1005,12 @@
       (flush-http fd (cat head body) tmo)
       (and (flush-http fd head tmo) (flush-http fd body tmo))))
 
-  ;; Reuse only a small, complete, unframed GET/HEAD with Host and optionally canonical Connection.
+  ;; Reuse any small (<= 512 B), complete, bodyless, unframed HTTP/1.1 keep-alive GET/HEAD on exact byte match.
   (def- reusable-head-p ((hd H1Head) (off i64) (raw-len i64)) -> bool
     (match hd
-      ((H1Head method _ _ version _ hdrs _ has-cl _ ka expect end)
-       (and (fx= off 0) (fx= end raw-len) (fx<= end 256) ka (not has-cl) (not expect)
-            (equal version "HTTP/1.1") (or (equal method "GET") (equal method "HEAD"))
-            (pairp hdrs) (equal (car (car hdrs)) "host")
-            (or (null (cdr hdrs)) (eq (cdr hdrs) (keep-alive-hdr-tail)))))))
+      ((H1Head method _ _ version _ _ cl has-cl chunked ka expect end)
+       (and (fx= off 0) (fx= end raw-len) (fx<= end 512) (fx= cl 0) ka (not has-cl) (not chunked) (not expect)
+            (equal version "HTTP/1.1") (or (equal method "GET") (equal method "HEAD"))))))
 
   ;; Update exact-request memoization with miss hysteresis: after 2 misses on dynamic traffic, clear req-memo
   ;; so subsequent requests enter conn-loop-hm0 immediately instead of repeating full parses during warmup bursts.

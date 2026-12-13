@@ -21,6 +21,9 @@
 (import web.live :as live)
 (import web.live_acr :as lacr)
 (import web.data :as wdata)
+(import db.store :as db)
+(import db.types :as dt)
+(import db.rowpack :as rp)
 
 (def- chk ((label str) (ok bool)) -> bool
   (if ok t (error (cat "FAIL: " label))))
@@ -315,10 +318,152 @@
          (and (chk "h1-ka-late-split-header-ok" split-ok)
               (chk "h1-ka-slowloris-uses-hdr-tmo" slow-ok)))))))
 
+;; Insert n rows sequentially through pool via data-pool-insert-auto (triggering >16/50ms write-burst behind-mask).
+(def- pool-burst-insert ((pool wdata/DataPool) (i i64) (n i64) (last-pk i64)) -> i64 (!io !actors !try)
+  (if (fx>= i n) last-pk
+    (match (wdata/data-pool-insert-auto pool 10 (dt/make-dbrow 0 (vec (dt/DbInt 0) (dt/DbText (cat "row-" (str i))))))
+      ((res/Err _) -1)
+      ((res/Ok pk) (pool-burst-insert pool (fx+ i 1) n pk)))))
+
+;; Count rows across kind-2 RowPack chunks.
+(def- count-kind2-chunks ((cs (list str)) (acc i64)) -> i64
+  (if (null cs) acc (count-kind2-chunks (cdr cs) (fx+ acc (if (rp/rowpack-chunk-kind2-p (car cs)) (bytes-u32-at (car cs) 5) -1000)))))
+
+;; Verify replicated MVCC DataPool (chunked ReadCache, compound FK preload, write-burst behind-mask + resync, stop)
+;; and keep-alive Cookie header memoization isolation on web.server.
+(def- test-data-pool-and-ka-memo () -> bool (!io !fs-ro !actors !try)
+  (let* ((sc-p (dt/make-tableschema 10 "P" 1 "id" (list (dt/make-coldef "id" 'i64 nil "") (dt/make-coldef "t" 'text nil "")) nil 'off))
+         (sc-c (dt/make-tableschema 11 "C" 1 "id"
+                 (list (dt/make-coldef "id" 'i64 nil "") (dt/make-coldef "pid" 'i64 nil "") (dt/make-coldef "b" 'text nil ""))
+                 (list (dt/make-indexdef "C_pid" "pid" t)) 'off))
+         (eng0 (match (db/db-exec-txn (db/db-empty-engine "dp" 10000)
+                        (lambda ((tx db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                          (res/result-and-then (db/db-txn-create-table tx sc-p)
+                            (lambda ((t1 db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                              (res/result-and-then (db/db-txn-create-table t1 sc-c)
+                                (lambda ((t2 db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                                  (res/result-and-then (db/db-txn-put t2 10 (dt/make-dbrow 1 (vec (dt/DbInt 1) (dt/DbText "seed"))))
+                                    (lambda ((t3 db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                                      (res/result-map (db/db-txn-put t3 11 (dt/make-dbrow 1 (vec (dt/DbInt 1) (dt/DbInt 1) (dt/DbText "c1"))))
+                                        (lambda ((t4 db/DbTxn)) -> (pair db/DbTxn bool) (cons t4 t)))))))))))
+                 ((res/Ok out) (at out 0)) ((res/Err _) (db/db-empty-engine "bad" 1))))
+         (pool (wdata/data-pool-start eng0 4))
+         (j1 (wdata/data-pool-pk-scan-with-fk-chunks pool 10 1 100 50 11 "pid" 100))
+         ;; 24 rapid inserts trigger behind-mask (>16/50ms), then authoritative get + reader scan verify full resync.
+         (last-pk (pool-burst-insert pool 0 24 0))
+         (auth-r (wdata/data-pool-get-row pool 10 last-pk t))
+         (scan-after (wdata/data-pool-pk-scan-chunks pool 10 1 1000 100))
+         (bad-ins (wdata/data-pool-insert-auto pool 10 (dt/make-dbrow 0 (vec (dt/DbInt 0)))))
+         ;; Mixed read/write delta-log catch-up test: write 20 more rows (behind-mask) then read across all readers.
+         (last-pk2 (pool-burst-insert pool 0 20 0))
+         (scan-mixed (wdata/data-pool-pk-scan-chunks pool 10 1 1000 200))
+         ;; Sequence exhaustion + negative-only table safety on BOTH unindexed (tid=10) and indexed (tid=11) tables!
+         (_put-min (wdata/data-pool-put-row pool 10 (dt/make-dbrow (dt/DB-I61-MIN) (vec (dt/DbInt (dt/DB-I61-MIN)) (dt/DbText "SENTINEL-MIN")))))
+         (_put-max-u (wdata/data-pool-put-row pool 10 (dt/make-dbrow (dt/DB-I61-MAX) (vec (dt/DbInt (dt/DB-I61-MAX)) (dt/DbText "MAX-U")))))
+         (ov-unidx (wdata/data-pool-insert-auto pool 10 (dt/make-dbrow 0 (vec (dt/DbInt 0) (dt/DbText "OVERWRITE")))))
+         (min-after (wdata/data-pool-get-row pool 10 (dt/DB-I61-MIN) t))
+         (_put-max-i (wdata/data-pool-put-row pool 11 (dt/make-dbrow (dt/DB-I61-MAX) (vec (dt/DbInt (dt/DB-I61-MAX)) (dt/DbInt 1) (dt/DbText "MAX-I")))))
+         (ov-idx (wdata/data-pool-insert-auto pool 11 (dt/make-dbrow 0 (vec (dt/DbInt 0) (dt/DbInt 1) (dt/DbText "OVERWRITE")))))
+         (stopped (wdata/data-pool-stop pool))
+         ;; Verify negative-only table allocates pk=1, non-slot-0 PK schema (title, id) preserves title on BOTH unindexed & indexed tables,
+         ;; and 220-commit burst catches up via coalesced PRDeltaRange.
+         (neg-ok (let* ((sc-rev-u (dt/make-tableschema 12 "RevU" 1 "id"
+                                    (list (dt/make-coldef "t" 'text nil "") (dt/make-coldef "id" 'i64 nil "")) nil 'off))
+                        (sc-rev-i (dt/make-tableschema 13 "RevI" 1 "id"
+                                    (list (dt/make-coldef "t" 'text nil "") (dt/make-coldef "id" 'i64 nil ""))
+                                    (list (dt/make-indexdef "RevI_t" "t" t)) 'off))
+                        (eng-n (match (db/db-exec-txn (db/db-empty-engine "dpn" 12000)
+                                        (lambda ((tx db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                                          (res/result-and-then (db/db-txn-create-table tx sc-p)
+                                            (lambda ((t1 db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                                              (res/result-and-then (db/db-txn-create-table t1 sc-rev-u)
+                                                (lambda ((t1b db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                                                  (res/result-and-then (db/db-txn-create-table t1b sc-rev-i)
+                                                    (lambda ((t1c db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dt/DbErr)
+                                                      (res/result-map (db/db-txn-put t1c 10 (dt/make-dbrow -5 (vec (dt/DbInt -5) (dt/DbText "neg"))))
+                                                        (lambda ((t2 db/DbTxn)) -> (pair db/DbTxn bool) (cons t2 t)))))))))))
+                                 ((res/Ok out) (at out 0)) ((res/Err _) (db/db-empty-engine "bad" 1))))
+                        ((self-sym (pid sym)) (self))
+                        (_stray (send self-sym 'stray-before-start))
+                        (pn (wdata/data-pool-start eng-n 2))
+                        (pk1 (wdata/data-pool-insert-auto pn 10 (dt/make-dbrow 0 (vec (dt/DbInt 0) (dt/DbText "pos")))))
+                        (ru-pk (wdata/data-pool-insert-auto pn 12 (dt/make-dbrow 0 (vec (dt/DbText "keep-u") (dt/DbInt 0)))))
+                        (ri-pk (wdata/data-pool-insert-auto pn 13 (dt/make-dbrow 0 (vec (dt/DbText "keep-i") (dt/DbInt 0)))))
+                        (ru-row (wdata/data-pool-get-row pn 12 1 t))
+                        (ri-row (wdata/data-pool-get-row pn 13 1 t))
+                        (burst220 (pool-burst-insert pn 0 220 0))
+                        (scan220 (wdata/data-pool-pk-scan-chunks pn 10 1 1000 500))
+                        ;; Exercise >8192 commits between reads to cross POOL-DLOG-HALF-TX and trigger proactive rotation PRDeltaRange.
+                        (burst8200 (pool-burst-insert pn 0 8200 0))
+                        (row8421 (wdata/data-pool-get-row pn 10 8421 nil))
+                        (st-pn (wdata/data-pool-stop pn))
+                        (_drain (recv-match ('stray-before-start t) ((:after 100) nil))))
+                   (and (match pk1 ((res/Ok p) (fx= p 1)) (_ nil))
+                        (match ru-pk ((res/Ok p) (fx= p 1)) (_ nil))
+                        (match ri-pk ((res/Ok p) (fx= p 1)) (_ nil))
+                        (match ru-row
+                          ((res/Ok r)
+                           (and (not (null r))
+                                (match (at (dt/dbrow-vals r) 0) ((dt/DbText s) (equal s "keep-u")) (_ nil))
+                                (match (at (dt/dbrow-vals r) 1) ((dt/DbInt n) (fx= n 1)) (_ nil))))
+                          (_ nil))
+                        (match ri-row
+                          ((res/Ok r)
+                           (and (not (null r))
+                                (match (at (dt/dbrow-vals r) 0) ((dt/DbText s) (equal s "keep-i")) (_ nil))
+                                (match (at (dt/dbrow-vals r) 1) ((dt/DbInt n) (fx= n 1)) (_ nil))))
+                          (_ nil))
+                        (fx= burst220 221)
+                        (match scan220 ((res/Ok cs) (fx= (count-kind2-chunks cs 0) 221)) (_ nil))
+                        (fx= burst8200 8421)
+                        (match row8421 ((res/Ok r) (and (not (null r)) (fx= (dt/dbrow-pk r) 8421))) (_ nil))
+                        st-pn)))
+         ;; Verify keep-alive req-memo with Cookie header serves fresh cookie when header changes on req 2.
+         (ka-ok (match (srv/web-server-start 0
+                         (lambda ((req wt/WebReq) (_env wt/ReqEnv)) -> wt/WebResp
+                           (wt/resp-text 200 (or (wt/req-header-get req "cookie") "none"))))
+                  ((res/Err _) nil)
+                  ((res/Ok ws)
+                   (let* ((fd (net/acr-tcp-connect-opt "127.0.0.1" (srv/web-server-port ws) 2000))
+                          (ok (if (null fd) nil
+                                (let* ((_w1 (net/acr-tcp-write-opt fd "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\nCookie: sid=alpha\r\n\r\n" 1000))
+                                       (r1 (net/acr-tcp-read-opt fd 4096 1000))
+                                       (_w2 (net/acr-tcp-write-opt fd "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: keep-alive\r\nCookie: sid=alpha\r\n\r\n" 1000))
+                                       (r2 (net/acr-tcp-read-opt fd 4096 1000))
+                                       (_w3 (net/acr-tcp-write-opt fd "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nCookie: sid=beta\r\n\r\n" 1000))
+                                       (r3 (net/acr-tcp-read-opt fd 4096 1000))
+                                       (_c (net/acr-tcp-close fd)))
+                                  (and (stringp r1) (fx>= (string-find r1 "sid=alpha" 0) 0)
+                                       (stringp r2) (fx>= (string-find r2 "sid=alpha" 0) 0)
+                                       (stringp r3) (fx>= (string-find r3 "sid=beta" 0) 0))))))
+                     (srv/web-server-stop ws)
+                     ok)))))
+    (and (chk "datapool-compound-scan-fk"
+           (match j1 ((res/Ok pr) (and (fx= (count-kind2-chunks (car pr) 0) 1) (rp/rowpack-chunk-kind4-p (car (cdr pr))))) (_ nil)))
+         (chk "datapool-burst-24-auto-pks" (fx= last-pk 25))
+         (chk "datapool-authoritative-get" (match auth-r ((res/Ok r) (and (not (null r)) (fx= (dt/dbrow-pk r) 25))) (_ nil)))
+         (chk "datapool-reader-resync-after-burst" (match scan-after ((res/Ok cs) (fx= (count-kind2-chunks cs 0) 25)) (_ nil)))
+         (chk "datapool-bad-arity-isolated" (res/err-p bad-ins))
+         (chk "datapool-mixed-rw-delta-catchup"
+           (and (fx= last-pk2 45)
+                (match scan-mixed ((res/Ok cs) (fx= (count-kind2-chunks cs 0) 45)) (_ nil))))
+         (chk "datapool-auto-pk-exhaustion-no-wrap-or-overwrite"
+           (and (res/err-p ov-unidx)
+                (res/err-p ov-idx)
+                (match min-after
+                  ((res/Ok r)
+                   (and (not (null r))
+                        (match (at (dt/dbrow-vals r) 1) ((dt/DbText s) (equal s "SENTINEL-MIN")) (_ nil))))
+                  (_ nil))))
+         (chk "datapool-neg-only-table-and-correlated-start" neg-ok)
+         (chk "datapool-clean-stop" stopped)
+         (chk "h1-ka-cookie-memo-no-stale-leak" ka-ok))))
+
 (def main () -> i64 (!io !fs-ro !actors !try)
   (if (and (test-qpack-huff)
            (test-http1-live)
            (test-http1-ka-timeout)
+           (test-data-pool-and-ka-memo)
            (test-tls-alpn-live)
            (test-alnr-live)
            (test-admission-lease-cdc))

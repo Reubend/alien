@@ -24,7 +24,7 @@
   - `db.embed_lite_wasm`: `32.6 KiB` gzip lite profile built with native `--wasm-strip` (`33,387 B`, `10.08x` smaller than `sql.js`, `16`-page `1.0 MiB` startup).
   - `db.embed_wasm_wal`: opt-in pure WAL codec with `ADBW` v3 binary checkpoints and torn-tail replay for Wasm hosts.
 - **SQL rendering for external databases and exports** (`db.sql_render` emits parameterized PostgreSQL / SQLite DDL and queries from AlienDB schemas and AQL plans; it never executes SQL).
-- **Pay-for-what-you-use modularity**: a 27-module core / lite profile that never imports the 36 opt-in extensions (enforced by `tests/db/w12_lite_import_gate_test.aln`), so an app needing only tables, indexes, and a WAL ships zero vector, FTS, JSONB GIN, graph, agent-memory, or cluster code ([section 2](#pay-for-what-you-use-core-vs-opt-in-modules)).
+- **Pay-for-what-you-use modularity**: a 27-module core / lite profile that never imports the 37 opt-in extensions (enforced by `tests/db/w12_lite_import_gate_test.aln`), so an app needing only tables, indexes, and a WAL ships zero vector, FTS, JSONB GIN, graph, agent-memory, or cluster code ([section 2](#pay-for-what-you-use-core-vs-opt-in-modules)).
 - **Live Zero-ETL HTAP**: opt-in `db.dw_htap_delta` streams committed OLTP micro-batches and `ADBW` WAL replay into an AlienDW `DwDeltaTable`, and `db.dw_dist_htap` merges multi-shard CDC into one table so analytical queries see every commit without a rebuild ([section 8](#opt-in-live-zero-etl-htap-into-aliendw-dwdeltatable-dbdw_htap_delta)).
 - **Online maintenance & encrypted backups**: opt-in `db.pager_vacuum` compacts pager files online ([section 5](#opt-in-online-vacuum-dbpager_vacuum)), and `db.backup_enc` seals `ADBE` v1 authenticated encrypted backups ([section 8](#opt-in-encrypted-backups-dbbackup_enc-adbe-v1)).
 - **Extracted-code proofs & self-tested apps**: 68 Lean theorems run directly over `alien-lean` extractions of 11 shipped `lib/db` modules ([section 10](#10-formal-verification-deterministic-chaos--differential-fuzzing)), and two full applications in `examples/db/` run in CI ([section 9](#dogfooding-apps-examplesdb)).
@@ -35,7 +35,7 @@ There is no SQL execution engine and no PostgreSQL wire protocol; SQL text exist
 
 For full architectural rationale, binary format layouts, and formal proof tables, see the [AlienDB Design Specification](ALIEN-DB-DESIGN.md).
 
-**AlienDB Pay-For-What-You-Use Architecture** (`63` `lib/db/*.aln` modules · `40,376 LOC` · `63/63` `--strict-types -O2`: `27` core/lite + `36` opt-in, plus `18` `lib/db_mobile/*.aln` mobile storage modules · `16,427 LOC`; AlienQL only, SQL is rendered, never executed):
+**AlienDB Pay-For-What-You-Use Architecture** (`64` `lib/db/*.aln` modules · `42,248 LOC` · `64/64` `--strict-types -O2`: `27` core/lite + `37` opt-in, plus `55` `lib/db_mobile/*.aln` mobile storage modules · `44,444 LOC`; AlienQL only, SQL is rendered, never executed):
 
 <blockquote>
 
@@ -51,7 +51,7 @@ For full architectural rationale, binary format layouts, and formal proof tables
 
 <blockquote>
 
-**`OPT-IN` · 36 extensions + 55 `lib/db_mobile/` modules**
+**`OPT-IN` · 37 extensions + 55 `lib/db_mobile/` modules**
 
 Linked only when imported (opt-in modules import core, never the reverse):
 
@@ -187,24 +187,24 @@ make test-db   # all 62 suites in tests/db/, in parallel
 
 ## 2. Module Map
 
-All AlienDB library code lives under `lib/db/` as **63 opt-in modules** (`40,376 LOC`; the largest files are `wal.aln` and `pager.aln` at `1,996 LOC` each, both within the `2,000 LOC` cap), split cleanly between a pure `--caps none --strict-types` core and thin host/ACR shells.
+All AlienDB library code lives under `lib/db/` as **64 modules** (`42,248 LOC`; the largest files are `pager.aln` at `1,996 LOC` and `wal.aln` at `1,993 LOC`, both within the `2,000 LOC` cap), split cleanly between a pure `--caps none --strict-types` core and thin host/ACR shells.
 
-- **Strict build & format gate (`63/63 PASS`):** every module builds under `--strict-types -O2` and passes `alien-fmt --check`:
+- **Strict build & format gate (`64/64 PASS`):** every module builds under `--strict-types -O2` and passes `alien-fmt --check`:
   - ACR modules build with `--acr` (with `acr_dist_alnr`, `acr_dist_aql_alnr`, `acr_dist_aql_join`, and `acr_dist_stream` built as `--acr` ELFs for `!exec`).
   - C-ABI and Wasm `--lib` modules (`embed_c`, `embed_reactive`, `embed_wasm`, `embed_lite_wasm`, `embed_lite_c`) build as stock `--strict-types -O2 --lib` objects and as `--acr -O2 --lib` objects (`embed_reactive_core` and `embed_lite_core` are export-free cores for `--acr` and `--out-elf` programs).
 - **Unified architecture:** the distributed stack runs over the multi-process TCP / mTLS `ALNR` engine (`acr_dist_alnr*`, `acr_raft_tcp`, `acr_dist_aql_{alnr,push,join}`, `acr_dist_stream`, `acr_mtls`), graph workloads use pure `graph` / `graph_sql`, release Wasm stripping uses native `--wasm-strip`, and the `ChaosDisk` simulator lives in `tests/db/fixtures/chaos_disk.aln`.
 
 ### Pay-For-What-You-Use Core vs Opt-In Modules
 
-AlienDB splits its 63 modules into two strict profiles so nothing outside the core is linked unless your program imports it:
+AlienDB splits its 64 modules into two strict profiles so nothing outside the core is linked unless your program imports it:
 
-- **Core / lite** (27 modules, 18,122 LOC)
+- **Core / lite** (27 modules, 18,536 LOC)
   - **Engine & AQL:** `types`, `btree`, `cidx`, `store`, `dense`, `dsl`, `ssi`, `aql`, `aql_opt`
   - **Storage & pager:** `wal`, `wal_fast`, `storage`, `pager`, `pager_wb`, `pager_gap`, `pager_inline`, `pager_mmap`, `pager_schema`, `pitr`
   - **Embedding & network:** `embed_c`, `embed_reactive`, `embed_reactive_core`, `embed_wasm_accounts`, `embed_lite_core`, `embed_lite_wasm`, `embed_lite_c`, `acr_alnr_srv`
   - **Use it for:** Typed tables, MVCC, SI and SSI, composite indexes, AQL with the cost-based optimizer, WALs, the larger-than-RAM pager, PITR, lite embedding, and the `ALNR` v1 server
-- **Opt-in** (36 modules, 22,254 LOC)
-  - **Storage, HTAP & edge:** `backup_enc`, `pager_vacuum`, `dw_bridge`, `dw_live_bridge`, `dw_htap_delta`, `dw_dist_htap`, `embed_wasm`, `embed_wasm_host_rows`, `embed_wasm_wal`
+- **Opt-in** (37 modules)
+  - **Storage, RowPack, HTAP & edge:** `rowpack`, `backup_enc`, `pager_vacuum`, `dw_bridge`, `dw_live_bridge`, `dw_htap_delta`, `dw_dist_htap`, `embed_wasm`, `embed_wasm_host_rows`, `embed_wasm_wal`
   - **Multimodal & SQL export:** `aql_multi`, `branch`, `sql_render`, `graph`, `graph_sql`, `vector`, `vector_quant`, `vector_1m`, `vector_1m_io`, `fts`, `fts_codec`, `jsonb`, `jsonb_gin`, `ai_memory`, `pitr_multi`, `pager_schema_jsonb`
   - **Cluster (11 ACR modules):** `acr_raft_tcp`, `acr_mtls`, `acr_dist_alnr_node`, `acr_dist_alnr_side`, `acr_dist_alnr`, `acr_dist_aql_push`, `acr_dist_aql_alnr`, `acr_dist_aql_join`, `acr_dist_stream`, `acr_alnr_client`, `vector_acr`
   - **Use it for:** Multimodal search, JSONB, graph, branching, SQL export, online vacuum, encrypted backups, agent memory, single/multi-shard HTAP, full-featured Wasm, and multi-process `ALNR` clusters with distributed AQL, joins, and change streams
@@ -1048,7 +1048,7 @@ All comparisons use identical datasets, schemas, and strictly asserted bit-exact
 **`PROOFS & RELIABILITY`**
 
 - **Machine-checked proofs:** `434` public proofs (`356` model + `68` extracted-code across `11` modules + `10` `--verify`, `0 sorry`)
-- **Strict build gate:** `63/63` `lib/db` modules passing `--strict-types -O2` and `63/63` CI suites
+- **Strict build gate:** `64/64` `lib/db` modules passing `--strict-types -O2` and `63/63` CI suites
 - **Chaos testing:** `12,100` chaos-swarm trials (`0` lingering processes)
 
 </blockquote>

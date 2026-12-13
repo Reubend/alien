@@ -24,6 +24,9 @@
     db-build-col-segment db-ensure-col-segment db-col-sum-i64 db-col-sum-where-ge
     db-txn-begin db-txn-create-table db-txn-get db-txn-put db-txn-del db-txn-overwrite-batch
     db-exec-txn db-begin-si db-commit-si db-release-lease db-prune-history db-prune-expired
+    db-snap-take-rows db-snap-batch-get db-snap-preload-fk db-snap-resolve-fk-idx
+    db-apply-txn-ops db-apply-delta-to-snap
+    db-unindexed-table-p db-schema-pk-col-idx db-txn-stage-unindexed-auto-puts
     single-overwrite-p total-snap-rows)
 
   (import result :as res)
@@ -1276,4 +1279,236 @@
                           ls0 ls0)))
       (db-prune-history (make-dbengine (dbengine-snap eng) (dbengine-history eng) (dbengine-min-retained-tx eng)
                                        ls1 (dbengine-next-lease-id eng) (dbengine-fenced eng)
-                                       (dbengine-max-mem-rows eng))))))
+                                       (dbengine-max-mem-rows eng)))))
+
+  ;; ---------------------------------------------------------------------------
+  ;; 7. Dense FK Preload, Delta Replay & Bulk Unindexed Auto-PK Staging
+  ;; ---------------------------------------------------------------------------
+
+  ;; Take at most n rows from xs in order.
+  (def- take-rows-loop ((xs (list dbt/DbRow)) (n i64) (acc (list dbt/DbRow))) -> (list dbt/DbRow)
+    (if (or (null xs) (fx<= n 0)) (reverse acc) (take-rows-loop (cdr xs) (fx- n 1) (cons (car xs) acc))))
+
+  ;; Return at most n rows from xs in order.
+  (def db-snap-take-rows ((xs (list dbt/DbRow)) (n i64)) -> (list dbt/DbRow) (take-rows-loop xs n nil))
+
+  ;; Fetch rows matching pks in order from snap, skipping absent keys.
+  (def- batch-get-acc ((snap DbSnap) (tid i64) (pks (list i64)) (acc (list dbt/DbRow))) -> (list dbt/DbRow)
+    (if (null pks) (reverse acc)
+      (match (db-snap-get snap tid (car pks))
+        ((res/Ok r) (batch-get-acc snap tid (cdr pks) (cons r acc)))
+        ((res/Err _) (batch-get-acc snap tid (cdr pks) acc)))))
+
+  ;; Fetch rows for pks from table tid on snap in request order.
+  (def db-snap-batch-get ((snap DbSnap) (tid i64) (pks (list i64))) -> (list dbt/DbRow)
+    (batch-get-acc snap tid pks nil))
+
+  ;; Per-key fallback range scan for sparse or truncated FK preloads.
+  (def- preload-fk-loop ((snap DbSnap) (ctid i64) (ix str) (pks (list i64)) (lim i64)
+                         (acc (map i64 (list dbt/DbRow)))) -> (map i64 (list dbt/DbRow))
+    (if (null pks) acc
+      (let* ((pk (car pks)) (v (dbt/DbInt pk)))
+        (preload-fk-loop snap ctid ix (cdr pks) lim (put acc pk (db-index-range snap ctid ix v v lim))))))
+
+  ;; Smallest and largest key of pks.
+  (def- pk-bounds ((pks (list i64)) (lo i64) (hi i64)) -> (pair i64 i64)
+    (if (null pks) (cons lo hi)
+      (pk-bounds (cdr pks) (if (fx< (car pks) lo) (car pks) lo) (if (fx> (car pks) hi) (car pks) hi))))
+
+  ;; Every requested key mapped to an empty group.
+  (def- empty-groups ((pks (list i64)) (acc (map i64 (list dbt/DbRow)))) -> (map i64 (list dbt/DbRow))
+    (if (null pks) acc (empty-groups (cdr pks) (put acc (car pks) nil))))
+
+  ;; Store finished group of key cur in index order.
+  (def- flush-group ((cur i64) (grp (list dbt/DbRow)) (acc (map i64 (list dbt/DbRow)))) -> (map i64 (list dbt/DbRow))
+    (if (null grp) acc (put acc cur (reverse grp))))
+
+  ;; Group rows ordered by integer FK column ci into acc (requested keys only), keeping each key's first lim rows.
+  (def- group-fk-rows ((rows (list dbt/DbRow)) (ci i64) (lim i64) (cur i64) (grp (list dbt/DbRow)) (n i64)
+                       (acc (map i64 (list dbt/DbRow)))) -> (map i64 (list dbt/DbRow))
+    (if (null rows) (flush-group cur grp acc)
+      (let ((r (car rows)))
+        (match (if (fx< ci (len (dbt/dbrow-vals r))) (at (dbt/dbrow-vals r) ci) (dbt/DbNull))
+          ((dbt/DbInt fk)
+           (if (and (pairp grp) (fx= fk cur))
+             (group-fk-rows (cdr rows) ci lim cur (if (fx< n lim) (cons r grp) grp) (fx+ n 1) acc)
+             (let ((acc1 (flush-group cur grp acc)))
+               (if (has acc1 fk) (group-fk-rows (cdr rows) ci lim fk (list r) 1 acc1)
+                 (group-fk-rows (cdr rows) ci lim fk nil 0 acc1)))))
+          (_ (group-fk-rows (cdr rows) ci lim cur grp n acc))))))
+
+  ;; Zero-based column index matching name in cols, or -1 if absent.
+  (def- fk-col-idx ((cols (list dbt/ColDef)) (name str) (i i64)) -> i64
+    (cond ((null cols) -1) ((equal (dbt/coldef-name (car cols)) name) i) (t (fk-col-idx (cdr cols) name (fx+ i 1)))))
+
+  ;; Column of index named ix, or nil.
+  (def- fk-idx-col ((idxs (list dbt/IndexDef)) (ix str)) -> (? str)
+    (cond ((null idxs) nil) ((equal (dbt/indexdef-name (car idxs)) ix) (dbt/indexdef-col (car idxs))) (t (fk-idx-col (cdr idxs) ix))))
+
+  ;; Column position of ordered index ix's column on table ctid, or -1.
+  (def- fk-index-col-pos ((snap DbSnap) (ctid i64) (ix str)) -> i64
+    (match (db-table-by-id snap ctid)
+      ((res/Err _) -1)
+      ((res/Ok td)
+       (let* ((sc (tabledata-schema td)) (col (fk-idx-col (dbt/tableschema-indexes sc) ix)))
+         (if (null col) -1 (fk-col-idx (dbt/tableschema-cols sc) col 0))))))
+
+  ;; Preload child rows for parent keys pks using a single grouped range scan when dense, falling back per key otherwise.
+  (def db-snap-preload-fk ((snap DbSnap) (ctid i64) (ix str) (pks (list i64)) (lim i64)) -> (map i64 (list dbt/DbRow))
+    (if (null pks) (map)
+      (let* ((b (pk-bounds (cdr pks) (car pks) (car pks)))
+             (lo (car b)) (hi (cdr b))
+             (max-span (fx+ 8 (fx* 2 (len pks))))
+             (dense (and (or (fx>= lo 0) (fx< hi 0) (fx< (fx- hi max-span) lo))
+                         (fx<= (fx- hi lo) (fx- max-span 1))))
+             (span (if dense (fx+ (fx- hi lo) 1) 0))
+             (ci (if dense (fk-index-col-pos snap ctid ix) -1))
+             (cap (if (and dense (fx> lim 0) (fx<= span (fx/ (dbt/DB-I61-MAX) lim))) (fx* span lim) 0))
+             (rows (if (or (fx< ci 0) (fx<= cap 0)) nil (db-index-range snap ctid ix (dbt/DbInt lo) (dbt/DbInt hi) cap))))
+        (if (or (fx< ci 0) (fx<= cap 0) (fx>= (len rows) cap))
+          (preload-fk-loop snap ctid ix pks lim (map))
+          (group-fk-rows rows ci lim 0 nil 0 (empty-groups pks (map)))))))
+
+  ;; Find ordered index matching FK column fk-col.
+  (def- fk-ord-idx-by-col ((idxs (list dbt/IndexDef)) (fk-col str)) -> (? str)
+    (cond
+      ((null idxs) nil)
+      ((and (equal (dbt/indexdef-col (car idxs)) fk-col) (dbt/indexdef-ordered (car idxs))) (dbt/indexdef-name (car idxs)))
+      (t (fk-ord-idx-by-col (cdr idxs) fk-col))))
+
+  ;; Find ordered index matching explicit index name iname.
+  (def- fk-ord-idx-by-name ((idxs (list dbt/IndexDef)) (iname str)) -> (? str)
+    (cond
+      ((null idxs) nil)
+      ((and (equal (dbt/indexdef-name (car idxs)) iname) (dbt/indexdef-ordered (car idxs))) (dbt/indexdef-name (car idxs)))
+      (t (fk-ord-idx-by-name (cdr idxs) iname))))
+
+  ;; Resolve ordered FK index name from TableSchema.indexes by column name first, falling back to index name.
+  (def db-snap-resolve-fk-idx ((snap DbSnap) (ctid i64) (fk-spec str)) -> (? str)
+    (match (db-table-by-id snap ctid)
+      ((res/Err _) nil)
+      ((res/Ok td)
+       (let* ((idxs (dbt/tableschema-indexes (tabledata-schema td)))
+              (by-col (fk-ord-idx-by-col idxs fk-spec)))
+         (if (not (null by-col)) by-col (fk-ord-idx-by-name idxs fk-spec))))))
+
+  ;; Replay a sequence of committed TxnOps onto staging transaction tx in order.
+  (def db-apply-txn-ops ((tx DbTxn) (ops (list TxnOp))) -> (res/Result DbTxn dbt/DbErr)
+    (if (null ops) (res/Ok tx)
+      (let ((step (match (car ops)
+                    ((TxnPut tid _ row) (db-txn-put tx tid row))
+                    ((TxnDel tid pk) (db-txn-del tx tid pk))
+                    ((TxnSchemaReg sc) (db-txn-create-table tx sc)))))
+        (res/result-and-then step (lambda ((t2 DbTxn)) -> (res/Result DbTxn dbt/DbErr) (db-apply-txn-ops t2 (cdr ops)))))))
+
+  ;; Advance cached Reader snapshot by one delta (txid, lsn, ops), returning nil when replay fails.
+  (def db-apply-delta-to-snap ((cached DbSnap) (txid i64) (lsn i64) (ops (list TxnOp))) -> (? DbSnap)
+    (if (null ops)
+      (make-dbsnap (dbsnap-db-uuid cached) txid lsn (dbsnap-tables cached) (dbsnap-name-to-id cached))
+      (match (db-apply-txn-ops (make-dbtxn cached cached nil nil nil 0 0) ops)
+        ((res/Err _) nil)
+        ((res/Ok tx2)
+         (let ((s (dbtxn-staging-snap tx2)))
+           (make-dbsnap (dbsnap-db-uuid s) txid lsn (dbsnap-tables s) (dbsnap-name-to-id s)))))))
+
+  ;; True iff table tid exists in snap and has zero secondary indexes (eligible for bulk unindexed staging).
+  (def db-unindexed-table-p ((snap DbSnap) (tid i64)) -> bool
+    (match (db-table-by-id snap tid)
+      ((res/Ok td) (null (dbt/tableschema-indexes (tabledata-schema td))))
+      ((res/Err _) nil)))
+
+  ;; True iff every DbVal in vs[i..n) is finite (matching db-txn-put validation).
+  (def- bulk-vals-finite-p ((vs (vec dbt/DbVal)) (i i64) (n i64)) -> bool
+    (if (fx>= i n) t
+      (let ((ok (match (at vs i) ((dbt/DbReal r) (dbt/db-f64-finite-p r)) (_ t))))
+        (and ok (bulk-vals-finite-p vs (fx+ i 1) n)))))
+
+  ;; Build ascending integer range [start..start+cnt-1] in order from a verified non-overflowing count.
+  (def- bulk-seq-range-n ((start i64) (cnt i64) (acc (list i64))) -> (list i64)
+    (if (fx<= cnt 0)
+      acc
+      (let ((k (fx- cnt 1)))
+        (bulk-seq-range-n start k (cons (fx+ start k) acc)))))
+
+  ;; Locate the 0-based column index of sc's declared i64 primary key column, or -1 if absent or non-i64.
+  (def- pk-col-idx-loop ((cols (list dbt/ColDef)) (pk-name str) (i i64)) -> i64
+    (if (null cols) -1
+      (let ((c (car cols)))
+        (if (equal (dbt/coldef-name c) pk-name)
+          (if (eq (dbt/coldef-type c) 'i64) i -1)
+          (pk-col-idx-loop (cdr cols) pk-name (fx+ i 1))))))
+
+  ;; Return the 0-based index of sc's declared i64 primary key column, or -1 if invalid for integer auto-PK.
+  (def db-schema-pk-col-idx ((sc dbt/TableSchema)) -> i64
+    (pk-col-idx-loop (dbt/tableschema-cols sc) (dbt/tableschema-pk-col sc) 0))
+
+  ;; Bulk-stage auto-PK row inserts into unindexed table tid with ONE TableData and ONE DbSnap rebuild,
+  ;; stamping the declared PK slot pk-idx and always emitting every TxnPut replay op for full WAL/delta durability.
+  (def- bulk-unindexed-puts-loop ((tid i64) (ncols i64) (pk-idx i64) (batch (list dbt/DbRow)) (cur-seq i64) (mono bool)
+                                  (rows (map i64 dbt/DbRow)) (pk-ord bt/OrdTree) (ops (list TxnOp))
+                                  (keys-rev (list bt/OrdKey)) (cnt i64))
+      -> (res/Result (tuple (map i64 dbt/DbRow) bt/OrdTree (list TxnOp) i64 i64) dbt/DbErr)
+    (cond
+      ((null batch)
+       (let ((pk-ord2 (if mono
+                        (bt/ord-append-mono-rev pk-ord keys-rev cnt)
+                        (bt/ord-append-asc pk-ord (reverse keys-rev)))))
+         (res/Ok (vec rows pk-ord2 ops cur-seq cnt))))
+      ((fx>= cur-seq (dbt/DB-I61-MAX))
+       (res/Err (dbt/DbErrRange (cat "sequence exhausted for table-id=" (str tid)))))
+      (t
+       (let* ((pk (fx+ cur-seq 1)) (row0 (car batch)) (vs0 (dbt/dbrow-vals row0)))
+         (cond
+           ((not (fx= (len vs0) ncols))
+            (res/Err (dbt/DbErrConstraint (cat "row arity mismatch: expected " (str ncols) " got " (str (len vs0))))))
+           ((not (bulk-vals-finite-p vs0 0 ncols))
+            (res/Err (dbt/DbErrConstraint "non-finite float rejected on row write")))
+           ((and (not mono) (has rows pk))
+            (res/Err (dbt/DbErrConflict (cat "auto-pk collision: row already exists pk=" (str pk)))))
+           (t
+            (let* ((pk-val (dbt/DbInt pk))
+                   (r1 (dbt/make-dbrow pk (put vs0 pk-idx pk-val)))
+                   (ok (bt/make-ordkey pk-val pk)))
+              (bulk-unindexed-puts-loop tid ncols pk-idx (cdr batch) pk mono
+                (put rows pk r1) pk-ord (cons (TxnPut tid pk r1) ops) (cons ok keys-rev) (fx+ cnt 1)))))))))
+
+  ;; Bulk-stage auto-PK inserts into unindexed table tid, returning (next-tx next-seq allocated-pks) with complete replay ops.
+  (def db-txn-stage-unindexed-auto-puts ((tx DbTxn) (tid i64) (cur-seq i64) (batch (list dbt/DbRow)))
+      -> (res/Result (tuple DbTxn i64 (list i64)) dbt/DbErr)
+    (if (not (fx= (dbtxn-lease-id tx) 0))
+      (res/Err (dbt/DbErrUnsupported "bulk unindexed staging requires lease-id 0"))
+      (let ((snap (dbtxn-staging-snap tx)))
+        (match (db-table-by-id snap tid)
+          ((res/Err e) (res/Err e))
+          ((res/Ok td)
+           (let* ((sc (tabledata-schema td))
+                  (ncols (len (dbt/tableschema-cols sc)))
+                  (pk-idx (db-schema-pk-col-idx sc)))
+             (cond
+               ((not (null (dbt/tableschema-indexes sc))) (res/Err (dbt/DbErrUnsupported "table has secondary indexes")))
+               ((or (fx< pk-idx 0) (fx>= pk-idx ncols))
+                (res/Err (dbt/DbErrConstraint (cat "auto-pk requires declared i64 primary key column for table-id=" (str tid)))))
+               ((null batch) (res/Ok (vec tx cur-seq nil)))
+               ((fx>= cur-seq (dbt/DB-I61-MAX))
+                (res/Err (dbt/DbErrRange (cat "sequence exhausted for table-id=" (str tid)))))
+               (t
+                (let* ((rows0 (tabledata-rows td))
+                       (pk-ord0 (tabledata-pk-ord td))
+                       (mx (bt/ord-max-key pk-ord0))
+                       (first-pk (fx+ cur-seq 1))
+                       (mono (and (fx= (len rows0) (bt/ord-size pk-ord0))
+                                  (or (null mx)
+                                      (match (bt/ordkey-val mx)
+                                        ((dbt/DbInt v) (and (fx< v first-pk) (fx< (bt/ordkey-pk mx) first-pk)))
+                                        (_ nil))))))
+                  (match (bulk-unindexed-puts-loop tid ncols pk-idx batch cur-seq mono
+                           rows0 pk-ord0 (dbtxn-ops tx) nil 0)
+                    ((res/Err e) (res/Err e))
+                    ((res/Ok tup)
+                     (let* ((td2 (make-tabledata sc (at tup 0) (tabledata-hash-idxs td) (tabledata-ord-idxs td)
+                                   (at tup 1) (map) ncols nil))
+                            (s2 (make-dbsnap (dbsnap-db-uuid snap) (dbsnap-tx-id snap) (dbsnap-lsn snap)
+                                  (put (dbsnap-tables snap) tid td2) (dbsnap-name-to-id snap)))
+                            (tx2 (make-dbtxn (dbtxn-base-snap tx) s2 (at tup 2) (dbtxn-touched-keys tx)
+                                   (dbtxn-touched-tables tx) (dbtxn-lease-id tx) (dbtxn-lease-deadline tx))))
+                       (res/Ok (vec tx2 (at tup 3) (bulk-seq-range-n first-pk (at tup 4) nil))))))))))))))))

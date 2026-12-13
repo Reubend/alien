@@ -653,7 +653,6 @@
       (chk "p6b-find-56-after-barrier" (match f56 ((res/Ok r) (fx= (p6fastpost-id r) 56)) (_ nil)))
       (chk "p6b-repo-stopped-clean" (and stopped (mdl/mvc-repo-stopped-p repo))))))
 
-
 ;; View exercising polymorphic DxPfxVal with BOTH i64 and non-i64 (str) operands + unsafe URL rejection!
 (v/defview p6b-poly-pfx-view ((n i64) (s str))
   (:article :id (cat "id-" (str n)) :data-tag "ok"
@@ -1128,9 +1127,19 @@
                (res/result-and-then (db/db-txn-del tx tid 1)
                  (lambda ((tx1 db/DbTxn)) -> (res/Result (pair db/DbTxn bool) dbt/DbErr)
                    (res/result-map (rf/stage-unindexed-auto-puts-opts tx1 tid 5 (lanec-mk-fast-rows 15 nil) nil)
-                     (lambda ((pr (pair db/DbTxn i64))) -> (pair db/DbTxn bool) (cons (car pr) t)))))))))
-    (chk "lanec-emit-off-prior-del-still-trips-max-mem-rows"
-      (match over-after-del ((mig/DiskTxnErr _ (dbt/DbErrMemLimit _)) t) (_ nil)))))
+                     (lambda ((pr (pair db/DbTxn i64))) -> (pair db/DbTxn bool) (cons (car pr) t))))))))
+         (si-pair (db/db-begin-si (mig/diskdb-engine ddb1) 10 100))
+         (si-res (rf/stage-unindexed-auto-puts-opts (cdr si-pair) tid 5 (lanec-mk-fast-rows 2 nil) nil))
+         (si-empty (rf/stage-unindexed-auto-puts-opts (cdr si-pair) tid 5 nil nil))
+         (ov-tx (db/db-txn-begin (db/dbengine-snap (mig/diskdb-engine ddb1)) 0 0))
+         (ov-res (rf/stage-unindexed-auto-puts-opts ov-tx tid (fx- (dbt/DB-I61-MAX) 1) (lanec-mk-fast-rows 2 nil) nil)))
+    (and (chk "lanec-emit-off-prior-del-still-trips-max-mem-rows"
+           (match over-after-del ((mig/DiskTxnErr _ (dbt/DbErrMemLimit _)) t) (_ nil)))
+         (chk "lanec-emit-off-rejects-si-lease"
+           (and (match si-res ((res/Err (dbt/DbErrUnsupported _)) t) (_ nil))
+                (match si-empty ((res/Err (dbt/DbErrUnsupported _)) t) (_ nil))))
+         (chk "lanec-emit-off-seq-exhaust-returns-range"
+           (match ov-res ((res/Err (dbt/DbErrRange _)) t) (_ nil))))))
 
 ;; Build string containing every C0 control byte [lo..hi).
 (def- lanec-byte-range ((lo i64) (hi i64) (sb !strbuf)) -> str

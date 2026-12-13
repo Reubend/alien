@@ -33,12 +33,18 @@
     amortizedlease-refreshes amortizedlease-local-hits
     amortized-lease-new amortized-lease-ensure amortized-lease-release
     data-snapshot-rows data-commit-overwrites
-    MvccStore mvcc-new mvcc-put mvcc-get-at mvcc-current-tx)
+    MvccStore mvcc-new mvcc-put mvcc-get-at mvcc-current-tx
+    DataPool data-pool-start data-pool-stop
+    data-pool-pk-scan-chunks data-pool-preload-fk-chunks data-pool-pk-scan-with-fk-chunks
+    data-pool-get-row data-pool-insert-auto data-pool-put-row)
 
   (import result :as res)
   (import db.store :as db)
   (import db.types :as dt)
+  (import db.btree :as bt)
+  (import db.rowpack :as rp)
   (import acr_net :as net)
+  (import acr_ref :as aref)
   (import acr_supervisor :as sup)
 
   ;; Resolve a trusted immutable snapshot's primary-key map once for a batch of point reads.
@@ -709,4 +715,1077 @@
               ((and (not (null owner)) (equal owner me))
                (lease-release auth cap nil))
               (t (res/Err "lease: unauthorized release")))))
-      (cons cleared rel-res))))
+      (cons cleared rel-res)))
+
+  ;; ---------------------------------------------------------------------------
+  ;; 4. Replicated MVCC DataPool (Chunked RowPack + ReadCache + Group Commit)
+  ;; ---------------------------------------------------------------------------
+
+  ;; ACR replaces this hook with a liveness check, including for already-reaped PIDs.
+  (def- (__acr_rt_pid_alive a) ((p (pid a))) -> bool !actors
+    (if (eq p (self)) t (pidp p)))
+
+  ;; Send msg to p inside xa-try, returning t when enqueued and nil when mailbox capacity is exceeded or dead.
+  (def- (pool-try-send a) ((p (pid a)) (msg a)) -> bool (!actors !try)
+    (let ((r (xa-try (lambda () -> bool (progn (send p msg) t))))) (and (vecp r) (eq (at r 0) 'ok))))
+
+  ;; Allocate a process-unique positive reference via ACR, falling back to monotonic-ns on stock builds.
+  (def- pool-fresh-ref () -> i64 (!io !actors)
+    (let ((r (aref/acr-make-ref))) (if (null r) (net/acr-monotonic-ns) r)))
+
+  ;; Max bytes per actor reply chunk (<= 3840 B keeps normal rows/groups inside ACR 4 KiB pooled message nodes).
+  (def- POOL-CHUNK-BYTES () -> i64 3840)
+
+  ;; Maximum chunk count accepted per read stream (enforced on both producer and consumer).
+  (def- POOL-MAX-CHUNKS () -> i64 16384)
+
+  ;; Maximum aggregate reply bytes permitted per read stream (64 MiB, enforced on producer before sending).
+  (def- POOL-MAX-REPLY-BYTES () -> i64 67108864)
+
+  ;; Half-window transaction capacity for the Writer's O(1) double-buffered delta log (up to 16,384 commits across cur+prev).
+  (def- POOL-DLOG-HALF-TX () -> i64 8192)
+
+  ;; Half-window TxnOp capacity for the Writer's O(1) double-buffered delta log (up to 32,768 ops across cur+prev).
+  (def- POOL-DLOG-HALF-OPS () -> i64 16384)
+
+  ;; Handle to a running single-writer, multi-reader delta-replicated AlienDB MVCC pool (constructor unexported).
+  (struct DataPool
+    (writer (pid PoolWriterCmd))
+    (readers (vec (pid PoolReaderCmd)))
+    (nreaders i64))
+
+  ;; Correlated startup acknowledgement carrying the spawned Reader PID vector.
+  (struct PoolStartAck
+    (ref i64)
+    (readers (vec (pid PoolReaderCmd))))
+
+  ;; One retained delta in the Writer's O(1) double-buffered delta log for fast incremental Reader catch-up.
+  (struct PoolDelta
+    (txid i64)
+    (lsn i64)
+    (ops (list db/TxnOp))
+    (nops i64))
+
+  ;; Paused outbound chunk stream held on a Reader when a client's bounded mailbox is temporarily full.
+  (struct PoolStream
+    (ref i64)
+    (sid i64)
+    (idx i64)
+    (tot i64)
+    (rem (list str))
+    (next-sid i64)
+    (next-chunks (list str))
+    (reply (pid PoolReply))
+    (deadline-ns i64))
+
+  ;; Typed reply messages correlated by request ref so late replies never satisfy a later request.
+  ;; need-ack is nil on the fast path (zero extra messages) and t only once a bounded client mailbox triggers backpressure.
+  (data PoolReply
+    (PRepChunk (ref i64) (stream i64) (idx i64) (total i64) (data str) (need-ack bool))
+    (PRepRow (ref i64) (row (? dt/DbRow)))
+    (PRepInt (ref i64) (val i64))
+    (PRepAck (ref i64) (ok bool))
+    (PRepErr (ref i64) (msg str)))
+
+  ;; Pending read specification queued while a behind Reader catches up via delta log or snapshot.
+  (data PoolReadOp
+    (OpPkScan (tid i64) (lo i64) (hi i64) (lim i64))
+    (OpPreloadFk (ctid i64) (fk-spec str) (pks (list i64)) (lim i64))
+    (OpPkScanFk (tid i64) (lo i64) (hi i64) (lim i64) (ctid i64) (fk-spec str) (fk-lim i64))
+    (OpGetRow (tid i64) (pk i64)))
+
+  ;; Queued read request awaiting delta/snapshot catch-up on a Reader actor.
+  (struct PoolWaiter
+    (ref i64)
+    (op PoolReadOp)
+    (reply (pid PoolReply))
+    (deadline-ns i64))
+
+  ;; Commands accepted by each delta-replicated Reader actor (unexported).
+  ;; PRDeltaRange carries more=t for proactive background rotation drains (keeps behind=t) and more=nil for final catch-up.
+  (data PoolReaderCmd
+    (PRRead (ref i64) (op PoolReadOp) (reply (pid PoolReply)) (deadline-ns i64))
+    (PRStreamAck (ref i64))
+    (PRDelta (txid i64) (lsn i64) (ops (list db/TxnOp)) (more bool))
+    (PRDeltaRange (deltas (list PoolDelta)) (more bool))
+    (PRMarkBehind)
+    (PRFullSnap (snap db/DbSnap))
+    (PRStop (ref i64) (reply (pid PoolReply))))
+
+  ;; Commands accepted by the serialized MVCC Writer actor (unexported).
+  (data PoolWriterCmd
+    (PWInsertAuto (ref i64) (tid i64) (row dt/DbRow) (reply (pid PoolReply)))
+    (PWPutRow (ref i64) (tid i64) (row dt/DbRow) (reply (pid PoolReply)))
+    (PWGetRow (ref i64) (tid i64) (pk i64) (reply (pid PoolReply)))
+    (PWSyncReader (idx i64) (have-tx i64) (rpid (pid PoolReaderCmd)))
+    (PWCheckTx (idx i64) (have-tx i64) (rpid (pid PoolReaderCmd)))
+    (PWNeedFullSnap (idx i64) (have-tx i64) (rpid (pid PoolReaderCmd)) (force-full bool))
+    (PWStop (ref i64) (reply (pid PoolReply))))
+
+  ;; Queued auto-PK insert captured during FIFO group-commit draining.
+  (struct PoolQIns
+    (ref i64)
+    (tid i64)
+    (row dt/DbRow)
+    (reply (pid PoolReply)))
+
+  ;; Per-group staging outcome for one queued auto-PK insert.
+  (data PoolGrpOut
+    (PGrpOk (ref i64) (reply (pid PoolReply)) (pk i64))
+    (PGrpErr (ref i64) (reply (pid PoolReply)) (msg str)))
+
+  ;; State owned by each Reader actor (including paused backpressure streams for bounded client mailboxes).
+  (struct PoolReaderState
+    (idx i64)
+    (writer (pid PoolWriterCmd))
+    (snap db/DbSnap)
+    (rc rp/ReadCache)
+    (behind bool)
+    (sync-pending bool)
+    (waiters (list PoolWaiter))
+    (streams (list PoolStream)))
+
+  ;; State owned by the serialized Writer actor: O(1) double-buffered delta log + behind/notify/active-reader bitmasks.
+  (struct PoolWriterState
+    (eng db/DbEngine)
+    (seqs (map i64 i64))
+    (readers (vec (pid PoolReaderCmd)))
+    (nreaders i64)
+    (burst-count i64)
+    (last-write-ms i64)
+    (behind-mask i64)
+    (notify-mask i64)
+    (active-mask i64)
+    (dlog-cur (list PoolDelta))
+    (dlog-cur-tx i64)
+    (dlog-cur-ops i64)
+    (dlog-prev (list PoolDelta)))
+
+  ;; Count chunks and sum byte lengths in cs against remaining chunk/byte budgets; returns (cnt . bytes) or (-1 . 0).
+  (def- pool-chunks-preflight ((cs (list str)) (cnt i64) (bytes i64) (max-c i64) (max-b i64)) -> (pair i64 i64)
+    (if (null cs) (cons cnt bytes)
+      (let* ((c1 (fx+ cnt 1))
+             (clen (len (car cs))))
+        (if (or (fx> c1 max-c) (fx> clen (fx- max-b bytes)))
+          (cons -1 0)
+          (pool-chunks-preflight (cdr cs) c1 (fx+ bytes clen) max-c max-b)))))
+
+  ;; Push chunks from cs into rto via pool-try-send; backpressured=nil uses zero-overhead direct pushes while
+  ;; backpressured=t tags chunks with need-ack=t so the client immediately wakes the Reader via PRStreamAck.
+  (def- pool-push-stream ((rto (pid PoolReply)) (ref i64) (sid i64) (cs (list str)) (idx i64) (tot i64)
+                          (nsid i64) (ncs (list str)) (dl-ns i64) (backpressured bool)) -> (? PoolStream) (!actors !try)
+    (cond
+      ((null cs)
+       (if (null ncs) nil
+         (pool-push-stream rto ref nsid ncs 0 (len ncs) -1 nil dl-ns backpressured)))
+      ((pool-try-send rto (PRepChunk ref sid idx tot (car cs) backpressured))
+       (pool-push-stream rto ref sid (cdr cs) (fx+ idx 1) tot nsid ncs dl-ns backpressured))
+      (t (make-poolstream ref sid idx tot cs nsid ncs rto dl-ns))))
+
+  ;; Preflight and send stream(s) cs (and optional follow-up ncs) under ONE shared chunk/byte budget with backpressure.
+  (def- reader-emit-streams ((rs PoolReaderState) (rto (pid PoolReply)) (ref i64) (cs (list str))
+                             (ncs (list str)) (dl-ns i64)) -> PoolReaderState (!actors !try)
+    (let* ((p0 (pool-chunks-preflight cs 0 0 (POOL-MAX-CHUNKS) (POOL-MAX-REPLY-BYTES)))
+           (tot0 (car p0))
+           (b0 (cdr p0))
+           (p1 (cond
+                 ((fx< tot0 0) (cons -1 0))
+                 ((null ncs) (cons 0 0))
+                 (t (pool-chunks-preflight ncs 0 0 (fx- (POOL-MAX-CHUNKS) tot0) (fx- (POOL-MAX-REPLY-BYTES) b0))))))
+      (if (or (fx< tot0 0) (fx< (car p1) 0))
+        (progn (pool-try-send rto (PRepErr ref "data-pool: reply exceeds chunk or byte limit")) rs)
+        (let ((paused (pool-push-stream rto ref 0 cs 0 tot0 (if (null ncs) -1 1) ncs dl-ns nil)))
+          (if (null paused) rs
+            (poolreaderstate-with-streams rs (cons paused (poolreaderstate-streams rs))))))))
+
+  ;; Resume paused outbound streams with need-ack=t once client mailbox slots open; drop expired or dead-caller streams.
+  (def- reader-flush-streams ((ss (list PoolStream)) (now-ns i64) (keep (list PoolStream))) -> (list PoolStream) (!actors !try)
+    (if (null ss) (reverse keep)
+      (let* ((st (car ss)) (rto (poolstream-reply st)))
+        (cond
+          ((or (not (__acr_rt_pid_alive rto)) (fx>= now-ns (poolstream-deadline-ns st)))
+           (reader-flush-streams (cdr ss) now-ns keep))
+          (t
+           (let ((rem (pool-push-stream rto (poolstream-ref st) (poolstream-sid st) (poolstream-rem st)
+                        (poolstream-idx st) (poolstream-tot st) (poolstream-next-sid st)
+                        (poolstream-next-chunks st) (poolstream-deadline-ns st) t)))
+             (reader-flush-streams (cdr ss) now-ns (if (null rem) keep (cons rem keep)))))))))
+
+  ;; Build cache key for a bounded ascending PK range scan [lo..hi] with limit lim.
+  (def- pool-pk-scan-key ((tid i64) (lo i64) (hi i64) (lim i64)) -> str
+    (let* (((sb0 !strbuf) (strbuf-push-byte! (strbuf-push-i64! (strbuf-push-str! (strbuf-new 48) "R:") tid) 58))
+           ((sb1 !strbuf) (strbuf-push-byte! (strbuf-push-i64! sb0 lo) 58))
+           ((sb2 !strbuf) (strbuf-push-byte! (strbuf-push-i64! sb1 hi) 58)))
+      (strbuf-to-str (strbuf-push-i64! sb2 lim))))
+
+  ;; Extract primary keys from rows in list order.
+  (def- pool-rows-pks ((rs (list dt/DbRow)) (acc (list i64))) -> (list i64)
+    (if (null rs) (reverse acc) (pool-rows-pks (cdr rs) (cons (dt/dbrow-pk (car rs)) acc))))
+
+  ;; Serve or populate cached kind-2 RowPack chunks for PK range [lo..hi] enforcing max-c/max-b during packing.
+  (def- reader-get-pk-chunks ((snap db/DbSnap) (rc rp/ReadCache) (tid i64) (lo i64) (hi i64) (lim i64)
+                              (max-c i64) (max-b i64))
+      -> (res/Result (tuple (list str) rp/ReadCache (? (list dt/DbRow))) str)
+    (let* ((tx (db/dbsnap-tx-id snap))
+           (key (pool-pk-scan-key tid lo hi lim))
+           (hit (rp/read-cache-get rc tx key)))
+      (if (not (null hit))
+        (res/Ok (vec hit rc nil))
+        (let ((rows (db/db-pk-range snap tid lo hi lim)))
+          (match (rp/rowpack-pack-rows-chunks-bounded rows (POOL-CHUNK-BYTES) max-c max-b)
+            ((res/Err e) (res/Err e))
+            ((res/Ok pr)
+             (let* ((cs (car pr))
+                    (rc1 (rp/read-cache-put rc tx key cs (cdr pr))))
+               (res/Ok (vec cs rc1 rows)))))))))
+
+  ;; Serve or populate cached kind-4 RowPack chunks for FK preload of pks on ctid enforcing max-c/max-b during packing.
+  (def- reader-get-fk-chunks ((snap db/DbSnap) (rc rp/ReadCache) (ctid i64) (fk-spec str) (pks (list i64)) (lim i64)
+                              (max-c i64) (max-b i64))
+      -> (res/Result (pair (list str) rp/ReadCache) str)
+    (let* ((tx (db/dbsnap-tx-id snap))
+           (key (rp/read-cache-key-preload-fk ctid fk-spec pks lim))
+           (hit (rp/read-cache-get rc tx key)))
+      (if (not (null hit))
+        (res/Ok (cons hit rc))
+        (let ((ix (db/db-snap-resolve-fk-idx snap ctid fk-spec)))
+          (if (null ix)
+            (res/Err (cat "data-pool: missing ordered FK index for " fk-spec))
+            (let ((gm (db/db-snap-preload-fk snap ctid ix pks lim)))
+              (match (rp/rowpack-pack-groups-chunks-bounded gm (POOL-CHUNK-BYTES) max-c max-b)
+                ((res/Err e) (res/Err e))
+                ((res/Ok pr)
+                 (let* ((cs (car pr))
+                        (rc1 (rp/read-cache-put rc tx key cs (cdr pr))))
+                   (res/Ok (cons cs rc1)))))))))))
+
+  ;; Build cache key for a compound PK scan + FK preload on one consistent snapshot.
+  (def- pool-scan-fk-key ((tid i64) (lo i64) (hi i64) (lim i64) (ctid i64) (fk-spec str) (fk-lim i64)) -> str
+    (let* (((sb0 !strbuf) (strbuf-push-byte! (strbuf-push-i64! (strbuf-push-str! (strbuf-new 64) "J:") tid) 58))
+           ((sb1 !strbuf) (strbuf-push-byte! (strbuf-push-i64! sb0 lo) 58))
+           ((sb2 !strbuf) (strbuf-push-byte! (strbuf-push-i64! sb1 hi) 58))
+           ((sb3 !strbuf) (strbuf-push-byte! (strbuf-push-i64! sb2 lim) 58))
+           ((sb4 !strbuf) (strbuf-push-byte! (strbuf-push-i64! sb3 ctid) 58))
+           ((sb5 !strbuf) (strbuf-push-byte! (strbuf-push-str! sb4 fk-spec) 58)))
+      (strbuf-to-str (strbuf-push-i64! sb5 fk-lim))))
+
+  ;; Serve one PoolReadOp against rs's current consistent DbSnap and exact-tx-id ReadCache with early budget checks.
+  (def- reader-serve-op ((rs PoolReaderState) (ref i64) (op PoolReadOp) (rto (pid PoolReply)) (dl-ns i64))
+      -> PoolReaderState (!actors !try)
+    (let ((snap (poolreaderstate-snap rs))
+          (rc0 (poolreaderstate-rc rs)))
+      (match op
+        ((OpPkScan tid lo hi lim)
+         (match (reader-get-pk-chunks snap rc0 tid lo hi lim (POOL-MAX-CHUNKS) (POOL-MAX-REPLY-BYTES))
+           ((res/Err e) (pool-try-send rto (PRepErr ref e)) rs)
+           ((res/Ok tup)
+            (reader-emit-streams (poolreaderstate-with-rc rs (at tup 1)) rto ref (at tup 0) nil dl-ns))))
+        ((OpPreloadFk ctid fk-spec pks lim)
+         (match (reader-get-fk-chunks snap rc0 ctid fk-spec pks lim (POOL-MAX-CHUNKS) (POOL-MAX-REPLY-BYTES))
+           ((res/Err e) (pool-try-send rto (PRepErr ref e)) rs)
+           ((res/Ok pr)
+            (reader-emit-streams (poolreaderstate-with-rc rs (cdr pr)) rto ref (car pr) nil dl-ns))))
+        ((OpPkScanFk tid lo hi lim ctid fk-spec fk-lim)
+         (match (reader-get-pk-chunks snap rc0 tid lo hi lim (POOL-MAX-CHUNKS) (POOL-MAX-REPLY-BYTES))
+           ((res/Err e) (pool-try-send rto (PRepErr ref e)) rs)
+           ((res/Ok ptup)
+            (let* ((tx (db/dbsnap-tx-id snap))
+                   (pcs (at ptup 0))
+                   (rc1 (at ptup 1))
+                   (p0 (pool-chunks-preflight pcs 0 0 (POOL-MAX-CHUNKS) (POOL-MAX-REPLY-BYTES)))
+                   (rem-c (fx- (POOL-MAX-CHUNKS) (car p0)))
+                   (rem-b (fx- (POOL-MAX-REPLY-BYTES) (cdr p0)))
+                   (jkey (pool-scan-fk-key tid lo hi lim ctid fk-spec fk-lim))
+                   (fhit (rp/read-cache-get rc1 tx jkey)))
+              (cond
+                ((fx< (car p0) 0)
+                 (pool-try-send rto (PRepErr ref "data-pool: reply exceeds chunk or byte limit"))
+                 (poolreaderstate-with-rc rs rc1))
+                ((not (null fhit))
+                 (reader-emit-streams (poolreaderstate-with-rc rs rc1) rto ref pcs fhit dl-ns))
+                (t
+                 (let* ((rows0 (at ptup 2))
+                        (rows (if (null rows0) (db/db-pk-range snap tid lo hi lim) rows0))
+                        (pks (pool-rows-pks rows nil))
+                        (ix (db/db-snap-resolve-fk-idx snap ctid fk-spec)))
+                   (if (null ix)
+                     (progn (pool-try-send rto (PRepErr ref (cat "data-pool: missing ordered FK index for " fk-spec)))
+                            (poolreaderstate-with-rc rs rc1))
+                     (let ((gm (db/db-snap-preload-fk snap ctid ix pks fk-lim)))
+                       (match (rp/rowpack-pack-groups-chunks-bounded gm (POOL-CHUNK-BYTES) rem-c rem-b)
+                         ((res/Err e)
+                          (pool-try-send rto (PRepErr ref e))
+                          (poolreaderstate-with-rc rs rc1))
+                         ((res/Ok pr)
+                          (let* ((fcs (car pr))
+                                 (rc2 (rp/read-cache-put rc1 tx jkey fcs (cdr pr))))
+                            (reader-emit-streams (poolreaderstate-with-rc rs rc2) rto ref pcs fcs dl-ns)))))))))))))
+        ((OpGetRow tid pk)
+         (match (db/db-snap-get snap tid pk)
+           ((res/Ok r) (pool-try-send rto (PRepRow ref r)))
+           ((res/Err _) (pool-try-send rto (PRepRow ref nil))))
+         rs))))
+
+  ;; Fail every queued read waiter in ws with error message msg via non-raising pool-try-send.
+  (def- reader-fail-waiters ((ws (list PoolWaiter)) (msg str)) -> bool (!actors !try)
+    (if (null ws) t
+      (let ((w (car ws)))
+        (pool-try-send (poolwaiter-reply w) (PRepErr (poolwaiter-ref w) msg))
+        (reader-fail-waiters (cdr ws) msg))))
+
+  ;; Expire queued waiters whose deadline-ns <= now-ns, returning surviving waiters in arrival order.
+  (def- reader-expire-waiters ((ws (list PoolWaiter)) (now-ns i64) (keep (list PoolWaiter))) -> (list PoolWaiter) (!actors !try)
+    (if (null ws) (reverse keep)
+      (let ((w (car ws)))
+        (if (fx>= now-ns (poolwaiter-deadline-ns w))
+          (progn
+            (pool-try-send (poolwaiter-reply w) (PRepErr (poolwaiter-ref w) "data-pool: read timeout"))
+            (reader-expire-waiters (cdr ws) now-ns keep))
+          (reader-expire-waiters (cdr ws) now-ns (cons w keep))))))
+
+  ;; Drain queued read waiters in arrival order after a fresh delta/snapshot arrives.
+  (def- reader-drain-waiters ((rs PoolReaderState) (ws (list PoolWaiter))) -> PoolReaderState (!actors !try)
+    (if (null ws)
+      (poolreaderstate-with-waiters rs nil)
+      (let ((w (car ws)))
+        (reader-drain-waiters
+          (reader-serve-op rs (poolwaiter-ref w) (poolwaiter-op w) (poolwaiter-reply w) (poolwaiter-deadline-ns w))
+          (cdr ws)))))
+
+  ;; Handle one incoming read command: serve immediately when caught up, or trigger delta/snapshot catch-up when behind.
+  (def- reader-on-read ((rs PoolReaderState) (ref i64) (op PoolReadOp) (rto (pid PoolReply)) (dl-ns i64))
+      -> PoolReaderState (!actors !try)
+    (if (not (poolreaderstate-behind rs))
+      (reader-serve-op rs ref op rto dl-ns)
+      (let ((w (poolreaderstate-writer rs)))
+        (if (not (__acr_rt_pid_alive w))
+          (progn (pool-try-send rto (PRepErr ref "data-pool: writer stopped")) rs)
+          (let* (((me (pid PoolReaderCmd)) (self))
+                 (have-tx (db/dbsnap-tx-id (poolreaderstate-snap rs)))
+                 (sp (if (poolreaderstate-sync-pending rs) t
+                       (pool-try-send w (PWSyncReader (poolreaderstate-idx rs) have-tx me)))))
+            (poolreaderstate-with-sync-pending
+              (poolreaderstate-with-waiters rs (cons (make-poolwaiter ref op rto dl-ns) (poolreaderstate-waiters rs))) sp))))))
+
+  ;; Apply one committed delta to rs's snapshot; on defensive replay failure always request force-full snapshot.
+  (def- reader-on-delta ((rs PoolReaderState) (txid i64) (lsn i64) (ops (list db/TxnOp)) (more bool))
+      -> PoolReaderState (!actors !try)
+    (let* ((snap (poolreaderstate-snap rs))
+           (cur (db/dbsnap-tx-id snap)))
+      (cond
+        ((fx<= txid cur)
+         (if more rs
+           (let ((rs1 (poolreaderstate-with-sync-pending (poolreaderstate-with-behind rs nil) nil)))
+             (if (null (poolreaderstate-waiters rs1)) rs1
+               (reader-drain-waiters rs1 (reverse (poolreaderstate-waiters rs1)))))))
+        ((fx= txid (fx+ cur 1))
+         (let ((ns (db/db-apply-delta-to-snap snap txid lsn ops)))
+           (if (null ns)
+             (let* (((me (pid PoolReaderCmd)) (self))
+                    (sp (pool-try-send (poolreaderstate-writer rs) (PWNeedFullSnap (poolreaderstate-idx rs) cur me t))))
+               (poolreaderstate-with-sync-pending (poolreaderstate-with-behind rs t) sp))
+             (let ((rs1 (make-poolreaderstate (poolreaderstate-idx rs) (poolreaderstate-writer rs) ns
+                          (rp/read-cache-empty txid) more more (poolreaderstate-waiters rs) (poolreaderstate-streams rs))))
+               (if (or more (null (poolreaderstate-waiters rs1))) rs1
+                 (reader-drain-waiters rs1 (reverse (poolreaderstate-waiters rs1))))))))
+        (t
+         (let* (((me (pid PoolReaderCmd)) (self))
+                (sp (if (poolreaderstate-sync-pending rs) t
+                      (pool-try-send (poolreaderstate-writer rs) (PWNeedFullSnap (poolreaderstate-idx rs) cur me nil)))))
+           (poolreaderstate-with-sync-pending (poolreaderstate-with-behind rs t) sp))))))
+
+  ;; Apply a single-message coalesced range of ascending deltas to snap; returns updated DbSnap or nil on gap/replay failure.
+  (def- reader-apply-delta-list ((snap db/DbSnap) (ds (list PoolDelta))) -> (? db/DbSnap)
+    (if (null ds) snap
+      (let* ((d (car ds)) (txid (pooldelta-txid d)) (cur (db/dbsnap-tx-id snap)))
+        (cond
+          ((fx<= txid cur) (reader-apply-delta-list snap (cdr ds)))
+          ((fx= txid (fx+ cur 1))
+           (let ((ns (db/db-apply-delta-to-snap snap txid (pooldelta-lsn d) (pooldelta-ops d))))
+             (if (null ns) nil (reader-apply-delta-list ns (cdr ds)))))
+          (t nil)))))
+
+  ;; Handle one coalesced PRDeltaRange message: when more=t (proactive rotation drain), advances snap while keeping
+  ;; behind=t without triggering spurious full snapshots; when more=nil (final catch-up), clears behind and drains waiters.
+  (def- reader-on-delta-range ((rs PoolReaderState) (ds (list PoolDelta)) (more bool)) -> PoolReaderState (!actors !try)
+    (let* ((snap (poolreaderstate-snap rs))
+           (cur (db/dbsnap-tx-id snap))
+           (ns (reader-apply-delta-list snap ds)))
+      (cond
+        ((null ns)
+         (if more
+           (poolreaderstate-with-behind rs t)
+           (let* (((me (pid PoolReaderCmd)) (self))
+                  (sp (pool-try-send (poolreaderstate-writer rs) (PWNeedFullSnap (poolreaderstate-idx rs) cur me t))))
+             (poolreaderstate-with-sync-pending (poolreaderstate-with-behind rs t) sp))))
+        (more
+         (make-poolreaderstate (poolreaderstate-idx rs) (poolreaderstate-writer rs) ns
+           (rp/read-cache-empty (db/dbsnap-tx-id ns)) t (poolreaderstate-sync-pending rs)
+           (poolreaderstate-waiters rs) (poolreaderstate-streams rs)))
+        (t
+         (let* ((ws (poolreaderstate-waiters rs))
+                (rs1 (make-poolreaderstate (poolreaderstate-idx rs) (poolreaderstate-writer rs) ns
+                       (rp/read-cache-empty (db/dbsnap-tx-id ns)) nil nil nil (poolreaderstate-streams rs))))
+           (if (null ws) rs1 (reader-drain-waiters rs1 (reverse ws))))))))
+
+  ;; Periodic Reader maintenance: flush paused streams, expire waiters, and check tx freshness against Writer.
+  (def- reader-on-tick ((rs PoolReaderState)) -> PoolReaderState (!io !actors !try)
+    (let* ((now-ns (net/acr-monotonic-ns))
+           (ss1 (if (null (poolreaderstate-streams rs)) nil
+                  (reader-flush-streams (poolreaderstate-streams rs) now-ns nil)))
+           (rs0 (poolreaderstate-with-streams rs ss1))
+           (ws0 (poolreaderstate-waiters rs0))
+           (w (poolreaderstate-writer rs0)))
+      (cond
+        ((not (null ws0))
+         (if (not (__acr_rt_pid_alive w))
+           (progn
+             (reader-fail-waiters (reverse ws0) "data-pool: writer stopped")
+             (poolreaderstate-with-sync-pending (poolreaderstate-with-waiters rs0 nil) nil))
+           (let* ((ws1 (reader-expire-waiters ws0 now-ns nil))
+                  (rs1 (poolreaderstate-with-waiters rs0 ws1)))
+             (if (null ws1)
+               (poolreaderstate-with-sync-pending rs1 nil)
+               (let* (((me (pid PoolReaderCmd)) (self))
+                      (have-tx (db/dbsnap-tx-id (poolreaderstate-snap rs1)))
+                      (sp (pool-try-send w (PWSyncReader (poolreaderstate-idx rs1) have-tx me))))
+                 (poolreaderstate-with-sync-pending rs1 sp))))))
+        ((and (not (poolreaderstate-behind rs0)) (null ss1) (__acr_rt_pid_alive w))
+         (let (((me (pid PoolReaderCmd)) (self)))
+           (pool-try-send w (PWCheckTx (poolreaderstate-idx rs0) (db/dbsnap-tx-id (poolreaderstate-snap rs0)) me))
+           rs0))
+        (t rs0))))
+
+  ;; Reader actor event loop: flushes paused streams immediately on PRStreamAck and opportunistically after busy work.
+  (def- pool-reader-loop ((rs PoolReaderState)) -> bool (!io !actors !try)
+    (let ((tick-ms (if (null (poolreaderstate-streams rs)) 200 2)))
+      (recv-match
+        ((PRRead ref op rto dl-ns)
+         (let* ((rs1 (reader-on-read rs ref op rto dl-ns))
+                (ss0 (poolreaderstate-streams rs1))
+                (rs2 (if (null ss0) rs1
+                       (poolreaderstate-with-streams rs1 (reader-flush-streams ss0 (net/acr-monotonic-ns) nil)))))
+           (pool-reader-loop rs2)))
+        ((PRStreamAck _)
+         (if (null (poolreaderstate-streams rs))
+           (pool-reader-loop rs)
+           (let ((ss1 (reader-flush-streams (poolreaderstate-streams rs) (net/acr-monotonic-ns) nil)))
+             (pool-reader-loop (poolreaderstate-with-streams rs ss1)))))
+        ((PRDelta txid lsn ops more) (pool-reader-loop (reader-on-delta rs txid lsn ops more)))
+        ((PRDeltaRange ds more) (pool-reader-loop (reader-on-delta-range rs ds more)))
+        ((PRMarkBehind)
+         (if (and (pairp (poolreaderstate-waiters rs)) (not (poolreaderstate-sync-pending rs)))
+           (let* (((me (pid PoolReaderCmd)) (self))
+                  (have-tx (db/dbsnap-tx-id (poolreaderstate-snap rs)))
+                  (sp (pool-try-send (poolreaderstate-writer rs) (PWSyncReader (poolreaderstate-idx rs) have-tx me))))
+             (pool-reader-loop (poolreaderstate-with-sync-pending (poolreaderstate-with-behind rs t) sp)))
+           (pool-reader-loop (poolreaderstate-with-behind rs t))))
+        ((PRFullSnap ns)
+         (let* ((ws (poolreaderstate-waiters rs))
+                (rs1 (make-poolreaderstate (poolreaderstate-idx rs) (poolreaderstate-writer rs) ns
+                       (rp/read-cache-empty (db/dbsnap-tx-id ns)) nil nil nil (poolreaderstate-streams rs))))
+           (pool-reader-loop (if (null ws) rs1 (reader-drain-waiters rs1 (reverse ws))))))
+        ((PRStop ref rto)
+         (reader-fail-waiters (reverse (poolreaderstate-waiters rs)) "data-pool: stopped")
+         (pool-try-send rto (PRepAck ref t))
+         t)
+        ((:after tick-ms) (pool-reader-loop (reader-on-tick rs))))))
+
+  ;; Determine current highest non-negative PK for table tid from writer seq cache or the table's pk-ord B-tree.
+  (def- writer-table-seq ((snap db/DbSnap) (seqs (map i64 i64)) (tid i64)) -> i64
+    (let ((hit (get seqs tid)))
+      (if (not (null hit)) hit
+        (match (db/db-table-by-id snap tid)
+          ((res/Err _) 0)
+          ((res/Ok td)
+           (let ((mx (bt/ord-max-key (db/tabledata-pk-ord td))))
+             (if (null mx) 0 (let ((pk (bt/ordkey-pk mx))) (if (fx< pk 0) 0 pk)))))))))
+
+  ;; Non-blockingly drain up to rem additional PWInsertAuto commands in strict FIFO order without reordering other cmds.
+  (def- writer-drain-inserts ((rem i64) (acc (list PoolQIns))) -> (pair (list PoolQIns) (? PoolWriterCmd)) !actors
+    (if (fx<= rem 0)
+      (cons (reverse acc) nil)
+      (recv-match
+        ((PWInsertAuto r tid row to) (writer-drain-inserts (fx- rem 1) (cons (make-poolqins r tid row to) acc)))
+        ((PWPutRow r tid row to) (cons (reverse acc) (PWPutRow r tid row to)))
+        ((PWGetRow r tid pk to) (cons (reverse acc) (PWGetRow r tid pk to)))
+        ((PWSyncReader i ht p) (cons (reverse acc) (PWSyncReader i ht p)))
+        ((PWCheckTx i ht p) (cons (reverse acc) (PWCheckTx i ht p)))
+        ((PWNeedFullSnap i ht p ff) (cons (reverse acc) (PWNeedFullSnap i ht p ff)))
+        ((PWStop r to) (cons (reverse acc) (PWStop r to)))
+        ((:after 0) (cons (reverse acc) nil)))))
+
+  ;; Take leading consecutive inserts targeting the same table tid.
+  (def- take-same-tid ((qs (list PoolQIns)) (tid i64) (rs (list dt/DbRow)) (cnt i64))
+      -> (tuple (list dt/DbRow) i64 (list PoolQIns))
+    (if (or (null qs) (not (fx= (poolqins-tid (car qs)) tid)))
+      (vec (reverse rs) cnt qs)
+      (take-same-tid (cdr qs) tid (cons (poolqins-row (car qs)) rs) (fx+ cnt 1))))
+
+  ;; Append PGrpOk results for cnt bulk-staged rows starting at pk onto reversed acc.
+  (def- push-bulk-pks ((qs (list PoolQIns)) (cnt i64) (pk i64) (acc (list PoolGrpOut))) -> (list PoolGrpOut)
+    (if (or (fx<= cnt 0) (null qs)) acc
+      (let ((q (car qs)))
+        (push-bulk-pks (cdr qs) (fx- cnt 1) (fx+ pk 1) (cons (PGrpOk (poolqins-ref q) (poolqins-reply q) pk) acc)))))
+
+  ;; Stage one single auto-PK insert validating the declared i64 PK column slot, arity, overflow, and PK collision.
+  (def- writer-stage-one ((tx db/DbTxn) (q PoolQIns) (tid i64) (cur i64) (seqs (map i64 i64))
+                          (ok-cnt i64) (acc (list PoolGrpOut)))
+      -> (tuple db/DbTxn (map i64 i64) i64 (list PoolGrpOut))
+    (if (fx>= cur (dt/DB-I61-MAX))
+      (vec tx seqs ok-cnt (cons (PGrpErr (poolqins-ref q) (poolqins-reply q) "data-pool: auto-pk sequence exhausted") acc))
+      (let* ((pk (fx+ cur 1)) (snap (db/dbtxn-staging-snap tx)))
+        (match (db/db-table-by-id snap tid)
+          ((res/Err e)
+           (vec tx seqs ok-cnt (cons (PGrpErr (poolqins-ref q) (poolqins-reply q) (dt/db-err-msg e)) acc)))
+          ((res/Ok td)
+           (let* ((sc (db/tabledata-schema td))
+                  (ncols (len (dt/tableschema-cols sc)))
+                  (pk-idx (db/db-schema-pk-col-idx sc))
+                  (vs (dt/dbrow-vals (poolqins-row q))))
+             (cond
+               ((or (fx< pk-idx 0) (fx>= pk-idx ncols))
+                (vec tx seqs ok-cnt
+                  (cons (PGrpErr (poolqins-ref q) (poolqins-reply q)
+                          "data-pool: auto-pk requires declared i64 primary key column") acc)))
+               ((not (fx= (len vs) ncols))
+                (vec tx seqs ok-cnt
+                  (cons (PGrpErr (poolqins-ref q) (poolqins-reply q)
+                          (cat "data-pool: row arity mismatch expected " (str ncols) " got " (str (len vs)))) acc)))
+               (t
+                (match (db/db-snap-get snap tid pk)
+                  ((res/Ok _)
+                   (vec tx seqs ok-cnt
+                     (cons (PGrpErr (poolqins-ref q) (poolqins-reply q)
+                             (cat "data-pool: auto-pk collision pk=" (str pk))) acc)))
+                  ((res/Err _)
+                   (let ((stamped (dt/make-dbrow pk (put vs pk-idx (dt/DbInt pk)))))
+                     (match (db/db-txn-put tx tid stamped)
+                       ((res/Err e)
+                        (vec tx seqs ok-cnt (cons (PGrpErr (poolqins-ref q) (poolqins-reply q) (dt/db-err-msg e)) acc)))
+                       ((res/Ok tx1)
+                        (vec tx1 (put seqs tid pk) (fx+ ok-cnt 1)
+                          (cons (PGrpOk (poolqins-ref q) (poolqins-reply q) pk) acc)))))))))))))))
+
+  ;; Stage queued auto-PK inserts in FIFO order, preserving complete replay ops, declared PK slots, overflow, and collision checks.
+  (def- writer-stage-group ((tx db/DbTxn) (qs (list PoolQIns)) (seqs (map i64 i64))
+                            (ok-cnt i64) (acc (list PoolGrpOut)))
+      -> (tuple db/DbTxn (map i64 i64) i64 (list PoolGrpOut))
+    (if (null qs)
+      (vec tx seqs ok-cnt (reverse acc))
+      (let* ((q (car qs)) (tid (poolqins-tid q)) (snap (db/dbtxn-staging-snap tx))
+             (cur (writer-table-seq snap seqs tid)))
+        (cond
+          ((fx>= cur (dt/DB-I61-MAX))
+           (writer-stage-group tx (cdr qs) seqs ok-cnt
+             (cons (PGrpErr (poolqins-ref q) (poolqins-reply q) "data-pool: auto-pk sequence exhausted") acc)))
+          ((db/db-unindexed-table-p snap tid)
+           (let* ((run (take-same-tid qs tid nil 0))
+                  (rows-b (at run 0)) (cnt-b (at run 1)) (rest (at run 2)))
+             (match (db/db-txn-stage-unindexed-auto-puts tx tid cur rows-b)
+               ((res/Ok tup)
+                (writer-stage-group (at tup 0) rest (put seqs tid (at tup 1))
+                  (fx+ ok-cnt cnt-b) (push-bulk-pks qs cnt-b (fx+ cur 1) acc)))
+               ((res/Err e)
+                (if (fx= cnt-b 1)
+                  (writer-stage-group tx (cdr qs) seqs ok-cnt
+                    (cons (PGrpErr (poolqins-ref q) (poolqins-reply q) (dt/db-err-msg e)) acc))
+                  (let ((one (writer-stage-one tx q tid cur seqs ok-cnt acc)))
+                    (writer-stage-group (at one 0) (cdr qs) (at one 1) (at one 2) (at one 3))))))))
+          (t
+           (let ((one (writer-stage-one tx q tid cur seqs ok-cnt acc)))
+             (writer-stage-group (at one 0) (cdr qs) (at one 1) (at one 2) (at one 3))))))))
+
+  ;; Append one committed delta to the O(1) double-buffered delta log; returns (cur cur-tx cur-ops prev rotated-p).
+  (def- dlog-push ((cur (list PoolDelta)) (cur-tx i64) (cur-ops i64) (prev (list PoolDelta))
+                   (txid i64) (lsn i64) (ops (list db/TxnOp)))
+      -> (tuple (list PoolDelta) i64 i64 (list PoolDelta) bool)
+    (let* ((nops (len ops))
+           (d (make-pooldelta txid lsn ops nops))
+           (ntx (fx+ cur-tx 1))
+           (nops1 (fx+ cur-ops nops)))
+      (if (and (fx>= cur-tx 1) (or (fx> ntx (POOL-DLOG-HALF-TX)) (fx> nops1 (POOL-DLOG-HALF-OPS))))
+        (vec (list d) 1 nops cur t)
+        (vec (cons d cur) ntx nops1 prev nil))))
+
+  ;; Proactively push one rotated delta buffer (ascending) to every live behind Reader so idle Readers stay inside the
+  ;; O(delta) window across arbitrarily long write bursts instead of falling off to PRFullSnap.
+  (def- writer-push-rotation ((rs (vec (pid PoolReaderCmd))) (i i64) (n i64) (bm i64) (nm i64)
+                              (asc (list PoolDelta))) -> i64 (!actors !try)
+    (if (fx>= i n) nm
+      (let ((bit (fxshl 1 i)))
+        (if (fx= (fxand bm bit) 0)
+          (writer-push-rotation rs (fx+ i 1) n bm nm asc)
+          (let* ((r (at rs i))
+                 (alive (__acr_rt_pid_alive r))
+                 (ok (and alive (pool-try-send r (PRDeltaRange asc t))))
+                 (nm1 (if (and alive (not ok)) (fxor nm bit) nm)))
+            (writer-push-rotation rs (fx+ i 1) n bm nm1 asc))))))
+
+  ;; Collect contiguous ascending deltas (have-tx+1 .. want-tx) across newest-first cur then prev; returns nil if uncovered.
+  (def- dlog-collect-seg ((seg (list PoolDelta)) (next-seg (list PoolDelta)) (have-tx i64) (want-tx i64)
+                          (acc (list PoolDelta))) -> (? (list PoolDelta))
+    (cond
+      ((fx= want-tx have-tx) acc)
+      ((null seg)
+       (if (null next-seg) nil (dlog-collect-seg next-seg nil have-tx want-tx acc)))
+      ((fx= (pooldelta-txid (car seg)) want-tx)
+       (dlog-collect-seg (cdr seg) next-seg have-tx (fx- want-tx 1) (cons (car seg) acc)))
+      (t nil)))
+
+  ;; Catch up Reader idx from have-tx via a single coalesced PRDeltaRange message when covered, falling back to PRFullSnap.
+  (def- writer-sync-reader ((ws PoolWriterState) (idx i64) (have-tx i64) (rpid (pid PoolReaderCmd))
+                            (force-full bool) (reset-burst bool)) -> PoolWriterState (!actors !try)
+    (let* ((snap (db/dbengine-snap (poolwriterstate-eng ws)))
+           (cur-tx (db/dbsnap-tx-id snap))
+           (deltas (if (or force-full (fx>= have-tx cur-tx)) nil
+                     (dlog-collect-seg (poolwriterstate-dlog-cur ws) (poolwriterstate-dlog-prev ws) have-tx cur-tx nil)))
+           (ok (cond
+                 ((not (__acr_rt_pid_alive rpid)) nil)
+                 ((fx>= have-tx cur-tx) (pool-try-send rpid (PRDelta cur-tx (db/dbsnap-lsn snap) nil nil)))
+                 ((not (null deltas)) (pool-try-send rpid (PRDeltaRange deltas nil)))
+                 (t (pool-try-send rpid (PRFullSnap snap)))))
+           (bit (fxshl 1 idx))
+           (clear (fxxor -1 bit))
+           (bm1 (if ok (fxand (poolwriterstate-behind-mask ws) clear) (fxor (poolwriterstate-behind-mask ws) bit)))
+           (nm1
+             (cond
+               (ok (fxand (poolwriterstate-notify-mask ws) clear))
+               ((__acr_rt_pid_alive rpid)
+                (fxor (poolwriterstate-notify-mask ws) bit))
+               (t (fxand (poolwriterstate-notify-mask ws) clear))))
+           (ws1 (poolwriterstate-with-notify-mask
+                  (poolwriterstate-with-behind-mask
+                    (poolwriterstate-with-active-mask ws (fxor (poolwriterstate-active-mask ws) bit)) bm1) nm1)))
+      (if (and ok reset-burst) (poolwriterstate-with-burst-count ws1 0) ws1)))
+
+  ;; Retry PRMarkBehind for every live Reader whose previous delta/invalidation enqueue failed (clears bit once delivered).
+  (def- writer-retry-notify ((rs (vec (pid PoolReaderCmd))) (i i64) (n i64) (nm i64)) -> i64 (!actors !try)
+    (if (or (fx= nm 0) (fx>= i n)) nm
+      (let ((bit (fxshl 1 i)))
+        (if (fx= (fxand nm bit) 0)
+          (writer-retry-notify rs (fx+ i 1) n nm)
+          (let* ((r (at rs i))
+                 (done (or (not (__acr_rt_pid_alive r)) (pool-try-send r (PRMarkBehind)))))
+            (writer-retry-notify rs (fx+ i 1) n (if done (fxand nm (fxxor -1 bit)) nm)))))))
+
+  ;; Deliver PRMarkBehind to every currently caught-up Reader; records any failed live enqueue in notify-mask for retry.
+  (def- writer-mark-behind ((rs (vec (pid PoolReaderCmd))) (i i64) (n i64) (bm i64) (nm i64)) -> (pair i64 i64) (!actors !try)
+    (if (fx>= i n) (cons bm nm)
+      (let ((bit (fxshl 1 i)))
+        (if (fx= (fxand bm bit) 0)
+          (let* ((r (at rs i))
+                 (alive (__acr_rt_pid_alive r))
+                 (ok (and alive (pool-try-send r (PRMarkBehind))))
+                 (nm1 (if (and alive (not ok)) (fxor nm bit) (fxand nm (fxxor -1 bit)))))
+            (writer-mark-behind rs (fx+ i 1) n (fxor bm bit) nm1))
+          (writer-mark-behind rs (fx+ i 1) n bm nm)))))
+
+  ;; Deliver PRDelta to every currently caught-up Reader; on failed live enqueue sets both behind-mask and notify-mask.
+  (def- writer-push-deltas ((rs (vec (pid PoolReaderCmd))) (i i64) (n i64) (bm i64) (nm i64)
+                            (txid i64) (lsn i64) (ops (list db/TxnOp))) -> (pair i64 i64) (!actors !try)
+    (if (fx>= i n) (cons bm nm)
+      (let ((bit (fxshl 1 i)))
+        (if (fx= (fxand bm bit) 0)
+          (let* ((r (at rs i))
+                 (alive (__acr_rt_pid_alive r))
+                 (ok (and alive (pool-try-send r (PRDelta txid lsn ops nil))))
+                 (bm1 (if ok bm (fxor bm bit)))
+                 (nm1 (if (and alive (not ok)) (fxor nm bit) nm)))
+            (writer-push-deltas rs (fx+ i 1) n bm1 nm1 txid lsn ops))
+          (writer-push-deltas rs (fx+ i 1) n bm nm txid lsn ops)))))
+
+  ;; Publish a committed transaction eagerly in normal traffic, switching to behind-mask on >16/50ms bursts,
+  ;; recording the delta in O(1) and retrying any previously failed Reader invalidation immediately.
+  (def- writer-publish ((ws PoolWriterState) (eng1 db/DbEngine) (seqs1 (map i64 i64)) (ops (list db/TxnOp)))
+      -> PoolWriterState (!io !actors !try)
+    (let* ((now-ms (fx/ (net/acr-monotonic-ns) 1000000))
+           (last (poolwriterstate-last-write-ms ws))
+           (hot (and (fx> last 0) (fx<= (fx- now-ms last) 50)))
+           (bc (if hot (fx+ (poolwriterstate-burst-count ws) 1) 1))
+           (nr (poolwriterstate-nreaders ws))
+           (rs (poolwriterstate-readers ws))
+           (bm0 (poolwriterstate-behind-mask ws))
+           (nm0 (writer-retry-notify rs 0 nr (poolwriterstate-notify-mask ws)))
+           (sn (db/dbengine-snap eng1))
+           (txid (db/dbsnap-tx-id sn))
+           (lsn (db/dbsnap-lsn sn))
+           (dl (dlog-push (poolwriterstate-dlog-cur ws) (poolwriterstate-dlog-cur-tx ws)
+                 (poolwriterstate-dlog-cur-ops ws) (poolwriterstate-dlog-prev ws) txid lsn ops))
+           (masks (if (and hot (fx>= bc 16) (fx<= nr 60))
+                    (writer-mark-behind rs 0 nr bm0 nm0)
+                    (writer-push-deltas rs 0 nr bm0 nm0 txid lsn ops)))
+           (bm1 (car masks))
+           (am0 (poolwriterstate-active-mask ws))
+           (push-mask (if (at dl 4) (fxand bm1 am0) 0))
+           (nm1 (if (not (fx= push-mask 0))
+                  (writer-push-rotation rs 0 nr push-mask (cdr masks) (reverse (at dl 3)))
+                  (cdr masks)))
+           (am1 (if (at dl 4) (fxand am0 (fxxor -1 push-mask)) am0)))
+      (make-poolwriterstate eng1 seqs1 rs nr bc now-ms bm1 nm1 am1
+        (at dl 0) (at dl 1) (at dl 2) (at dl 3))))
+
+  ;; Send per-request replies for a committed group of auto-PK inserts via non-raising pool-try-send.
+  (def- send-pool-grp-outs ((outs (list PoolGrpOut))) -> bool (!actors !try)
+    (if (null outs) t
+      (progn
+        (match (car outs)
+          ((PGrpOk ref rto pk) (pool-try-send rto (PRepInt ref pk)))
+          ((PGrpErr ref rto msg) (pool-try-send rto (PRepErr ref msg))))
+        (send-pool-grp-outs (cdr outs)))))
+
+  ;; Send one error reply to all queued inserts in qs via non-raising pool-try-send.
+  (def- send-pool-grp-err ((qs (list PoolQIns)) (msg str)) -> bool (!actors !try)
+    (if (null qs) t
+      (progn (pool-try-send (poolqins-reply (car qs)) (PRepErr (poolqins-ref (car qs)) msg))
+             (send-pool-grp-err (cdr qs) msg))))
+
+  ;; Commit a drained group of auto-PK inserts in one MVCC transaction with complete replay ops and notify callers.
+  (def- writer-exec-group ((ws PoolWriterState) (qs (list PoolQIns))) -> PoolWriterState (!io !actors !try)
+    (match (db/db-exec-txn (poolwriterstate-eng ws)
+             (lambda ((tx0 db/DbTxn)) -> (res/Result (pair db/DbTxn (tuple (map i64 i64) (list PoolGrpOut) (list db/TxnOp))) dt/DbErr)
+               (let* ((st (writer-stage-group tx0 qs (poolwriterstate-seqs ws) 0 nil))
+                      (tx1 (at st 0)) (seqs1 (at st 1)) (okc (at st 2)) (outs (at st 3)))
+                 (if (fx= okc 0)
+                   (res/Err (dt/DbErrConflict "group-noop"))
+                   (res/Ok (cons tx1 (vec seqs1 outs (reverse (db/dbtxn-ops tx1)))))))))
+      ((res/Ok res-pair)
+       (let* ((eng1 (at res-pair 0))
+              (meta (at res-pair 1))
+              (ws1 (writer-publish ws eng1 (at meta 0) (at meta 2))))
+         (send-pool-grp-outs (at meta 1))
+         ws1))
+      ((res/Err e)
+       (let* ((tx0 (db/db-txn-begin (db/dbengine-snap (poolwriterstate-eng ws)) 0 0))
+              (st (writer-stage-group tx0 qs (poolwriterstate-seqs ws) 0 nil)))
+         (if (fx= (at st 2) 0)
+           (send-pool-grp-outs (at st 3))
+           (send-pool-grp-err qs (dt/db-err-msg e))))
+       ws)))
+
+  ;; Build initial list of Reader PIDs from vector rs[i..n).
+  (def- reader-vec->list ((rs (vec (pid PoolReaderCmd))) (i i64) (n i64) (acc (list (pid PoolReaderCmd))))
+      -> (list (pid PoolReaderCmd))
+    (if (fx>= i n) (reverse acc) (reader-vec->list rs (fx+ i 1) n (cons (at rs i) acc))))
+
+  ;; Try sending PRStop to every still-alive Reader in pend; returns (still-unsent . newly-sent-count).
+  (def- writer-try-stop-list ((pend (list (pid PoolReaderCmd))) (ref i64) (me (pid PoolReply))
+                              (unsent (list (pid PoolReaderCmd))) (sent i64))
+      -> (pair (list (pid PoolReaderCmd)) i64) (!actors !try)
+    (if (null pend) (cons (reverse unsent) sent)
+      (let ((r (car pend)))
+        (cond
+          ((not (__acr_rt_pid_alive r)) (writer-try-stop-list (cdr pend) ref me unsent sent))
+          ((pool-try-send r (PRStop ref me)) (writer-try-stop-list (cdr pend) ref me unsent (fx+ sent 1)))
+          (t (writer-try-stop-list (cdr pend) ref me (cons r unsent) sent))))))
+
+  ;; True iff every Reader in rs[i..n) has exited.
+  (def- all-readers-dead-p ((rs (vec (pid PoolReaderCmd))) (i i64) (n i64)) -> bool !actors
+    (if (fx>= i n) t (and (not (__acr_rt_pid_alive (at rs i))) (all-readers-dead-p rs (fx+ i 1) n))))
+
+  ;; Poll until Writer w and every Reader in rs[0..nr) have actually exited, up to dl-ms.
+  (def- wait-pool-dead-loop ((w (pid PoolWriterCmd)) (rs (vec (pid PoolReaderCmd))) (nr i64) (dl-ms i64))
+      -> bool (!io !actors !try)
+    (if (and (not (__acr_rt_pid_alive w)) (all-readers-dead-p rs 0 nr))
+      t
+      (let ((left (fx- dl-ms (fx/ (net/acr-monotonic-ns) 1000000))))
+        (if (fx<= left 0)
+          nil
+          (recv-match ((:after 1) (wait-pool-dead-loop w rs nr dl-ms)))))))
+
+  ;; Reliably stop all live Readers by retrying PRStop while rejecting any client commands arriving during teardown.
+  (def- writer-stop-all-loop ((rs (vec (pid PoolReaderCmd))) (nr i64) (pend (list (pid PoolReaderCmd)))
+                              (await i64) (ref i64) (me (pid PoolReply)) (dl-ms i64)) -> bool (!io !actors !try)
+    (let* ((step (writer-try-stop-list pend ref me nil 0))
+           (pend1 (car step))
+           (await1 (fx+ await (cdr step))))
+      (cond
+        ((and (null pend1) (fx<= await1 0)) t)
+        ((all-readers-dead-p rs 0 nr) t)
+        (t
+         (let ((left (fx- dl-ms (fx/ (net/acr-monotonic-ns) 1000000))))
+           (if (fx<= left 0)
+             (all-readers-dead-p rs 0 nr)
+             (let ((wait-ms (if (fx> left 10) 10 left)))
+               (recv-match
+                 ((PRepAck r _) :when (fx= r ref)
+                  (writer-stop-all-loop rs nr pend1 (if (fx> await1 0) (fx- await1 1) 0) ref me dl-ms))
+                 ((PWInsertAuto r _ _ rto)
+                  (pool-try-send rto (PRepErr r "data-pool: stopping"))
+                  (writer-stop-all-loop rs nr pend1 await1 ref me dl-ms))
+                 ((PWPutRow r _ _ rto)
+                  (pool-try-send rto (PRepErr r "data-pool: stopping"))
+                  (writer-stop-all-loop rs nr pend1 await1 ref me dl-ms))
+                 ((PWGetRow r _ _ rto)
+                  (pool-try-send rto (PRepErr r "data-pool: stopping"))
+                  (writer-stop-all-loop rs nr pend1 await1 ref me dl-ms))
+                 ((PWStop r rto)
+                  (pool-try-send rto (PRepAck r t))
+                  (writer-stop-all-loop rs nr pend1 await1 ref me dl-ms))
+                 ((PWSyncReader _ _ _) (writer-stop-all-loop rs nr pend1 await1 ref me dl-ms))
+                 ((PWCheckTx _ _ _) (writer-stop-all-loop rs nr pend1 await1 ref me dl-ms))
+                 ((PWNeedFullSnap _ _ _ _) (writer-stop-all-loop rs nr pend1 await1 ref me dl-ms))
+                 ((:after wait-ms)
+                  (writer-stop-all-loop rs nr pend1 await1 ref me dl-ms))))))))))
+
+  ;; Non-blockingly drain all queued requests sitting behind PWStop until empty (bounded by dl-ms) so callers fail fast.
+  (def- writer-reject-queued ((dl-ms i64) (n i64)) -> bool (!io !actors !try)
+    (if (and (fx> n 0) (fx= (fxand n 127) 0) (fx>= (fx/ (net/acr-monotonic-ns) 1000000) dl-ms))
+      t
+      (recv-match
+        ((PWInsertAuto ref _ _ rto) (pool-try-send rto (PRepErr ref "data-pool: stopping")) (writer-reject-queued dl-ms (fx+ n 1)))
+        ((PWPutRow ref _ _ rto) (pool-try-send rto (PRepErr ref "data-pool: stopping")) (writer-reject-queued dl-ms (fx+ n 1)))
+        ((PWGetRow ref _ _ rto) (pool-try-send rto (PRepErr ref "data-pool: stopping")) (writer-reject-queued dl-ms (fx+ n 1)))
+        ((PWStop ref rto) (pool-try-send rto (PRepAck ref t)) (writer-reject-queued dl-ms (fx+ n 1)))
+        ((PWSyncReader _ _ _) (writer-reject-queued dl-ms (fx+ n 1)))
+        ((PWCheckTx _ _ _) (writer-reject-queued dl-ms (fx+ n 1)))
+        ((PWNeedFullSnap _ _ _ _) (writer-reject-queued dl-ms (fx+ n 1)))
+        ((:after 0) t))))
+
+  ;; Handle one PoolWriterCmd; returns nil on PWStop, otherwise the updated PoolWriterState.
+  (def- pool-writer-step ((ws PoolWriterState) (cmd PoolWriterCmd)) -> (? PoolWriterState) (!io !actors !try)
+    (match cmd
+      ((PWInsertAuto ref tid row rto)
+       (let* ((dr (writer-drain-inserts 127 (list (make-poolqins ref tid row rto))))
+              (ws1 (writer-exec-group ws (car dr)))
+              (nxt (cdr dr)))
+         (if (null nxt) ws1 (pool-writer-step ws1 nxt))))
+      ((PWPutRow ref tid row rto)
+       (match (db/db-exec-txn (poolwriterstate-eng ws)
+                (lambda ((tx db/DbTxn)) -> (res/Result (pair db/DbTxn (list db/TxnOp)) dt/DbErr)
+                  (res/result-map (db/db-txn-put tx tid row)
+                    (lambda ((tx1 db/DbTxn)) -> (pair db/DbTxn (list db/TxnOp))
+                      (cons tx1 (reverse (db/dbtxn-ops tx1)))))))
+         ((res/Err e) (pool-try-send rto (PRepErr ref (dt/db-err-msg e))) ws)
+         ((res/Ok out)
+          (let* ((pk (dt/dbrow-pk row))
+                 (cur (writer-table-seq (db/dbengine-snap (poolwriterstate-eng ws)) (poolwriterstate-seqs ws) tid))
+                 (seqs1 (if (fx> pk cur) (put (poolwriterstate-seqs ws) tid pk) (poolwriterstate-seqs ws)))
+                 (ws1 (writer-publish ws (at out 0) seqs1 (at out 1))))
+            (pool-try-send rto (PRepInt ref pk))
+            ws1))))
+      ((PWGetRow ref tid pk rto)
+       (match (db/db-snap-get (db/dbengine-snap (poolwriterstate-eng ws)) tid pk)
+         ((res/Ok r) (pool-try-send rto (PRepRow ref r)))
+         ((res/Err _) (pool-try-send rto (PRepRow ref nil))))
+       ws)
+      ((PWSyncReader idx have-tx rpid)
+       (writer-sync-reader ws idx have-tx rpid nil t))
+      ((PWCheckTx idx have-tx rpid)
+       (let ((cur-tx (db/dbsnap-tx-id (db/dbengine-snap (poolwriterstate-eng ws)))))
+         (if (fx< have-tx cur-tx) (writer-sync-reader ws idx have-tx rpid nil nil) ws)))
+      ((PWNeedFullSnap idx have-tx rpid force-full)
+       (writer-sync-reader ws idx have-tx rpid force-full nil))
+      ((PWStop ref rto)
+       (let* ((stop-dl (fx+ (fx/ (net/acr-monotonic-ns) 1000000) 4000))
+              (_ (writer-reject-queued stop-dl 0))
+              (sref (pool-fresh-ref))
+              ((me (pid PoolReply)) (self))
+              (rs (poolwriterstate-readers ws))
+              (nr (poolwriterstate-nreaders ws))
+              (ok (writer-stop-all-loop rs nr (reader-vec->list rs 0 nr nil) 0 sref me stop-dl)))
+         (writer-reject-queued stop-dl 0)
+         (pool-try-send rto (PRepAck ref ok))
+         nil))))
+
+  ;; Writer actor event loop: zero idle wakeups when notify-mask == 0; retries failed invalidations every 10 ms otherwise.
+  (def- pool-writer-loop ((ws PoolWriterState)) -> bool (!io !actors !try)
+    (if (fx= (poolwriterstate-notify-mask ws) 0)
+      (recv-match
+        (cmd
+         (let ((ws1 (pool-writer-step ws cmd)))
+           (if (null ws1) t (pool-writer-loop ws1)))))
+      (recv-match
+        (cmd
+         (let ((ws1 (pool-writer-step ws cmd)))
+           (if (null ws1) t (pool-writer-loop ws1))))
+        ((:after 10)
+         (let ((nm1 (writer-retry-notify (poolwriterstate-readers ws) 0 (poolwriterstate-nreaders ws)
+                      (poolwriterstate-notify-mask ws))))
+           (pool-writer-loop (poolwriterstate-with-notify-mask ws nm1)))))))
+
+  ;; Spawn n delta-replicated Reader actors initialized from snap and linked to writer.
+  (def- pool-spawn-readers ((i i64) (n i64) (wpid (pid PoolWriterCmd)) (snap db/DbSnap)
+                            (acc (list (pid PoolReaderCmd)))) -> (vec (pid PoolReaderCmd)) (!io !actors !try)
+    (if (fx>= i n)
+      (apply vec (reverse acc))
+      (let* ((rc0 (rp/read-cache-empty (db/dbsnap-tx-id snap)))
+             ((rpid (pid PoolReaderCmd))
+              (spawn (lambda () -> bool (pool-reader-loop (make-poolreaderstate i wpid snap rc0 nil nil nil nil))) nil)))
+        (pool-spawn-readers (fx+ i 1) n wpid snap (cons rpid acc)))))
+
+  ;; Start a replicated MVCC DataPool with 1 serialized Writer and clamped n-readers (1..16) cached Readers.
+  ;; Uses a correlated bounded startup handshake and tears down spawned actors if acknowledgement or startup fails.
+  (def data-pool-start ((eng db/DbEngine) (n-readers i64)) -> DataPool (!io !actors !try)
+    (let* ((nr (cond ((fx< n-readers 1) 1) ((fx> n-readers 16) 16) (t n-readers)))
+           (snap (db/dbengine-snap eng))
+           (sref (pool-fresh-ref))
+           ((me (pid PoolStartAck)) (self))
+           ((wpid (pid PoolWriterCmd))
+            (spawn (lambda () -> bool
+                     (let* (((wself (pid PoolWriterCmd)) (self))
+                            (rs (pool-spawn-readers 0 nr wself snap nil)))
+                       (if (pool-try-send me (make-poolstartack sref rs))
+                         (pool-writer-loop (make-poolwriterstate eng (map) rs nr 0 0 0 0 0 nil 0 0 nil))
+                         (let (((wrep (pid PoolReply)) (self)))
+                           (writer-stop-all-loop rs nr (reader-vec->list rs 0 nr nil) 0 (pool-fresh-ref) wrep
+                             (fx+ (fx/ (net/acr-monotonic-ns) 1000000) 4000))
+                           nil))))
+                   nil))
+           (rvec (recv-match
+                   ((PoolStartAck r rs) :when (fx= r sref) rs)
+                   ((:after 10000)
+                    (let (((rep (pid PoolReply)) (self)))
+                      (pool-try-send wpid (PWStop (pool-fresh-ref) rep))
+                      (error "data-pool-start: writer startup timeout"))))))
+      (make-datapool wpid rvec nr)))
+
+  ;; Retry sending PWStop to Writer up to dl-ms; reports t ONLY after Writer and every Reader have actually exited.
+  (def- pool-stop-send-loop ((w (pid PoolWriterCmd)) (rs (vec (pid PoolReaderCmd))) (nr i64) (ref i64)
+                             (me (pid PoolReply)) (dl-ms i64)) -> bool (!io !actors !try)
+    (cond
+      ((not (__acr_rt_pid_alive w)) (wait-pool-dead-loop w rs nr dl-ms))
+      ((pool-try-send w (PWStop ref me))
+       (let ((left (fx- dl-ms (fx/ (net/acr-monotonic-ns) 1000000))))
+         (if (fx<= left 0) (and (not (__acr_rt_pid_alive w)) (all-readers-dead-p rs 0 nr))
+           (recv-match
+             ((PRepAck r _) :when (fx= r ref) (wait-pool-dead-loop w rs nr dl-ms))
+             ((:after left) (and (not (__acr_rt_pid_alive w)) (all-readers-dead-p rs 0 nr)))))))
+      (t
+       (let ((left (fx- dl-ms (fx/ (net/acr-monotonic-ns) 1000000))))
+         (if (fx<= left 0) (and (not (__acr_rt_pid_alive w)) (all-readers-dead-p rs 0 nr))
+           (recv-match ((:after (if (fx> left 5) 5 left)) (pool-stop-send-loop w rs nr ref me dl-ms))))))))
+
+  ;; Cleanly stop the Writer and all live Reader actors in pool; returns t ONLY once Writer and every Reader have exited.
+  (def data-pool-stop ((pool DataPool)) -> bool (!io !actors !try)
+    (let ((w (datapool-writer pool))
+          (rs (datapool-readers pool))
+          (nr (datapool-nreaders pool))
+          (dl-ms (fx+ (fx/ (net/acr-monotonic-ns) 1000000) 5000)))
+      (if (not (__acr_rt_pid_alive w))
+        (wait-pool-dead-loop w rs nr dl-ms)
+        (let ((ref (pool-fresh-ref))
+              ((me (pid PoolReply)) (self)))
+          (pool-stop-send-loop w rs nr ref me dl-ms)))))
+
+  ;; Circularly enqueue msg onto the first live Reader with available mailbox capacity; returns the Reader PID or nil.
+  (def- pool-send-live-reader-loop ((rs (vec (pid PoolReaderCmd))) (start i64) (i i64) (n i64) (msg PoolReaderCmd))
+      -> (? (pid PoolReaderCmd)) (!actors !try)
+    (if (fx>= i n) nil
+      (let ((p (at rs (fxmod (fx+ start i) n))))
+        (if (and (__acr_rt_pid_alive p) (pool-try-send p msg))
+          p
+          (pool-send-live-reader-loop rs start (fx+ i 1) n msg)))))
+
+  ;; Enqueue one PoolReaderCmd evenly across live Readers, failing over past exited or mailbox-full Readers.
+  (def- pool-send-reader ((pool DataPool) (msg PoolReaderCmd)) -> (? (pid PoolReaderCmd)) (!io !actors !try)
+    (let* ((t0 (net/acr-monotonic-ns))
+           (h (fxxor (fxshr t0 10) (fxxor (fxshr t0 6) t0)))
+           (n (datapool-nreaders pool)))
+      (pool-send-live-reader-loop (datapool-readers pool) (fxmod (fxand h 1048575) n) 0 n msg)))
+
+  ;; Collect one correlated stream of PRepChunk messages in index order; replies with PRStreamAck only when need-ack=t.
+  (def- pool-recv-stream ((rpid (pid PoolReaderCmd)) (ref i64) (sid i64) (expect-idx i64) (total i64)
+                          (acc (list str)) (dl-ms i64) (more-streams bool))
+      -> (res/Result (list str) str) (!io !actors !try)
+    (if (and (fx>= total 0) (fx>= expect-idx total))
+      (res/Ok (reverse acc))
+      (let ((left (fx- dl-ms (fx/ (net/acr-monotonic-ns) 1000000))))
+        (if (fx<= left 0)
+          (res/Err "data-pool: read timeout")
+          (recv-match
+            ((PRepChunk r s idx tot data need-ack) :when (and (fx= r ref) (fx= s sid))
+             (if (or (not (fx= idx expect-idx)) (fx<= tot 0) (fx> tot (POOL-MAX-CHUNKS))
+                     (and (fx>= total 0) (not (fx= tot total))))
+               (res/Err "data-pool: malformed chunk sequence")
+               (let ((nxt (fx+ expect-idx 1)))
+                 (if (and need-ack (or (fx< nxt tot) more-streams))
+                   (pool-try-send rpid (PRStreamAck ref))
+                   nil)
+                 (pool-recv-stream rpid ref sid nxt tot (cons data acc) dl-ms more-streams))))
+            ((PRepErr r msg) :when (fx= r ref) (res/Err msg))
+            ((:after left) (res/Err "data-pool: read timeout")))))))
+
+  ;; Execute a cached PK range scan returning whole-row kind-2 RowPack chunks with event-driven backpressure.
+  (def data-pool-pk-scan-chunks ((pool DataPool) (tid i64) (lo-pk i64) (hi-pk i64) (limit i64))
+      -> (res/Result (list str) str) (!io !actors !try)
+    (let* ((ref (pool-fresh-ref))
+           ((me (pid PoolReply)) (self))
+           (now-ns (net/acr-monotonic-ns))
+           (dl-ns (fx+ now-ns 5000000000))
+           (rpid (pool-send-reader pool (PRRead ref (OpPkScan tid lo-pk hi-pk limit) me dl-ns))))
+      (if (null rpid)
+        (res/Err "data-pool: readers busy or stopped")
+        (pool-recv-stream rpid ref 0 0 -1 nil (fx+ (fx/ now-ns 1000000) 5000) nil))))
+
+  ;; Execute a cached single-scan dense FK preload returning whole-group kind-4 RowPack chunks.
+  (def data-pool-preload-fk-chunks ((pool DataPool) (ctid i64) (fk-spec str) (pks (list i64)) (limit i64))
+      -> (res/Result (list str) str) (!io !actors !try)
+    (let* ((ref (pool-fresh-ref))
+           ((me (pid PoolReply)) (self))
+           (now-ns (net/acr-monotonic-ns))
+           (dl-ns (fx+ now-ns 5000000000))
+           (rpid (pool-send-reader pool (PRRead ref (OpPreloadFk ctid fk-spec pks limit) me dl-ns))))
+      (if (null rpid)
+        (res/Err "data-pool: readers busy or stopped")
+        (pool-recv-stream rpid ref 0 0 -1 nil (fx+ (fx/ now-ns 1000000) 5000) nil))))
+
+  ;; Execute a cached PK range scan + dense FK preload in ONE actor roundtrip on ONE consistent MVCC snapshot.
+  (def data-pool-pk-scan-with-fk-chunks ((pool DataPool) (tid i64) (lo-pk i64) (hi-pk i64) (limit i64)
+                                         (ctid i64) (fk-spec str) (fk-limit i64))
+      -> (res/Result (pair (list str) (list str)) str) (!io !actors !try)
+    (let* ((ref (pool-fresh-ref))
+           ((me (pid PoolReply)) (self))
+           (now-ns (net/acr-monotonic-ns))
+           (dl-ns (fx+ now-ns 5000000000))
+           (dl-ms (fx+ (fx/ now-ns 1000000) 5000))
+           (rpid (pool-send-reader pool (PRRead ref (OpPkScanFk tid lo-pk hi-pk limit ctid fk-spec fk-limit) me dl-ns))))
+      (if (null rpid)
+        (res/Err "data-pool: readers busy or stopped")
+        (match (pool-recv-stream rpid ref 0 0 -1 nil dl-ms t)
+          ((res/Err e) (res/Err e))
+          ((res/Ok pcs)
+           (match (pool-recv-stream rpid ref 1 0 -1 nil dl-ms nil)
+             ((res/Err e) (res/Err e))
+             ((res/Ok fcs) (res/Ok (cons pcs fcs)))))))))
+
+  ;; Point-read one row by primary key (authoritative=t reads directly from Writer for read-your-writes).
+  (def data-pool-get-row ((pool DataPool) (tid i64) (pk i64) (authoritative bool)) -> (res/Result (? dt/DbRow) str) (!io !actors !try)
+    (let* ((ref (pool-fresh-ref))
+           ((me (pid PoolReply)) (self)))
+      (cond
+        (authoritative
+         (let ((w (datapool-writer pool)))
+           (if (not (and (__acr_rt_pid_alive w) (pool-try-send w (PWGetRow ref tid pk me))))
+             (res/Err "data-pool: writer busy or stopped")
+             (recv-match
+               ((PRepRow r row) :when (fx= r ref) (res/Ok row))
+               ((PRepErr r msg) :when (fx= r ref) (res/Err msg))
+               ((:after 5000) (res/Err "data-pool: get timeout"))))))
+        ((null (pool-send-reader pool (PRRead ref (OpGetRow tid pk) me (fx+ (net/acr-monotonic-ns) 5000000000))))
+         (res/Err "data-pool: readers busy or stopped"))
+        (t
+         (recv-match
+           ((PRepRow r row) :when (fx= r ref) (res/Ok row))
+           ((PRepErr r msg) :when (fx= r ref) (res/Err msg))
+           ((:after 5000) (res/Err "data-pool: get timeout")))))))
+
+  ;; Insert one row with an auto-allocated monotonic PK via FIFO group commit and O(1) double-buffered delta-log sync.
+  (def data-pool-insert-auto ((pool DataPool) (tid i64) (row dt/DbRow)) -> (res/Result i64 str) (!io !actors !try)
+    (let ((w (datapool-writer pool)) (ref (pool-fresh-ref)) ((me (pid PoolReply)) (self)))
+      (if (not (and (__acr_rt_pid_alive w) (pool-try-send w (PWInsertAuto ref tid row me))))
+        (res/Err "data-pool: writer busy or stopped")
+        (recv-match
+          ((PRepInt r pk) :when (fx= r ref) (res/Ok pk))
+          ((PRepErr r msg) :when (fx= r ref) (res/Err msg))
+          ((:after 5000) (res/Err "data-pool: insert timeout"))))))
+
+  ;; Put one row with an explicit PK through the serialized Writer actor.
+  (def data-pool-put-row ((pool DataPool) (tid i64) (row dt/DbRow)) -> (res/Result i64 str) (!io !actors !try)
+    (let ((w (datapool-writer pool)) (ref (pool-fresh-ref)) ((me (pid PoolReply)) (self)))
+      (if (not (and (__acr_rt_pid_alive w) (pool-try-send w (PWPutRow ref tid row me))))
+        (res/Err "data-pool: writer busy or stopped")
+        (recv-match
+          ((PRepInt r pk) :when (fx= r ref) (res/Ok pk))
+          ((PRepErr r msg) :when (fx= r ref) (res/Err msg))
+          ((:after 5000) (res/Err "data-pool: put timeout")))))))

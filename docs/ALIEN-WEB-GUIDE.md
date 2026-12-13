@@ -138,7 +138,17 @@ The builder applies the same tag and attribute allowlists, void and RCDATA rules
 - **`html-sb-text` / `html-sb-int`:** Escaped text and decimal integers.
 - **`html-sb-close` / `html-sb-finish`:** Close the innermost element; close everything and seal to `SafeHtml`.
 
-`html-render-table-page-safe` renders a whole escaped table page straight into one presized `!strbuf` (the W4 benchmark path). Save as `builder.aln`:
+`html-render-table-page-safe` renders a whole escaped table page straight into one presized `!strbuf` (the W4 benchmark path).
+
+### Compile-Time `SafeHtml` Views (`web.view`)
+
+For full SSR pages without manual builder calls, [`web.view`](../lib/web/view.aln) provides pure (`--caps none --strict-types`) compile-time HTML templates that fuse adjacent static markup into one `web.html` direct program (`DxPlan`) streamed through SIMD `bytes-find-html-special` into a single `!strbuf`:
+
+- **`defhtml` / `defhtml-layout`:** Define escaped `SafeHtml` view and layout functions with `(:for ...)`, `(:if ...)`, `(:embed ...)`, `(:yield)`, and zero-allocation `(cat "prefix-" (str id))` attribute streaming.
+- **`defhtml-plan` / `defhtml-layout-plan`:** Pre-compile the opaque `html/DxPlan` once at boot and pass it to `html-dx-exec-compiled` on every request with zero per-request plan compilation.
+- **`html-doc`:** Inline compile-time `SafeHtml` expression backed by batched `SafeHtmlBuilder` programs.
+
+Save as `builder.aln`:
 
 ```lisp
 (import web.html :as html)
@@ -171,10 +181,8 @@ The builder applies the same tag and attribute allowlists, void and RCDATA rules
   - Pass a port from 1 to 65535 to add `ws://127.0.0.1`, `ws://localhost` and `ws://[::1]` on that port to `connect-src` for a dev reload socket; `0` adds none. Use `mw-security-headers-opt` or `mw-csp-header-wasm` to apply it, and `csp-policy-str-opt` to inspect the exact string. Enable it only for routes that load Wasm.
 - **JWT:** `mw-jwt-auth` uses a pinned `JwtProfile` and a separate application authorization predicate.
   - Configure nonempty issuer and audience expectations; the verifier requires expiration and a subject, and refuses tokens when trusted Unix time is unavailable. A valid signature is not authorization to access an object.
-- **Cookies:** `cookie-seal` and `cookie-open` use ChaCha20-Poly1305 AEAD. Configure TLS for `__Host-` naming and secure attributes, bind to the expected host, and supply a fresh 12-byte CSPRNG nonce to each seal. The app owns the key ring and session lookup. Do not use example fixture keys or nonces in deployments.
-- **CSRF:** Wrap cookie-authenticated mutations with `mw-csrf`.
-  - Provide a way to resolve the authenticated session ID and issue masked tokens with `csrf-make-token`.
-  - The middleware checks the token in `X-CSRF-Token`, enforces same-origin Fetch Metadata when present, and checks any supplied Origin (requiring the expected Origin without Fetch Metadata). Keep `GET`, `HEAD` and `OPTIONS` non-mutating.
+- **Cookies & compact sessions:** `cookie-seal` and `cookie-open` use ChaCha20-Poly1305 AEAD. Configure TLS for `__Host-` naming and secure attributes, bind to the expected host, and supply a fresh 12-byte CSPRNG nonce to each seal. For high-throughput session cookies, `cookie-seal-session` and `cookie-open-session` pack `SessionPayload` into a compact `30-81 B` payload (`39 B` typical for anonymous/small-uid sessions, fitting one 64 B ChaCha20 block; up to `81 B` / two blocks for max 18-digit fields) without JSON parsing, and `req-cookie-get-unique` scans request headers in one pass while rejecting duplicate cookies (cookie tossing).
+- **CSRF, Origin & SWAR form decoding:** Wrap cookie-authenticated mutations with `mw-csrf`, or compose `req-origin-same-p` (single-pass singleton `Origin` / `Sec-Fetch-Site: same-origin` check rejecting `Origin: null`), `req-header-unique` / `req-form-content-type-p` (strict singleton header and `application/x-www-form-urlencoded` media-type checks), `web-parse-form` / `web-parse-form-unique` (bounded 7-byte SWAR ASCII form parsers with optional `u-` prefix stripping, spelling-conflict rejection, and strict duplicate-scalar rejection in `web-parse-form-unique`), `csrf-verify-mac` + `csrf-remask` (5-op SWAR `push-xor32!` with single-HMAC 422 re-masking), `static-security-headers` (startup-frozen header lists hitting `web.server`'s `HdrCache` by pointer identity), and `entropy-expand-chacha20` (ChaCha20 CSPRNG batch expansion from a fresh single-use 32-byte seed). Keep `GET`, `HEAD` and `OPTIONS` non-mutating.
 - **Compression:** Enable `mw-gzip` only for public byte responses; eligible gzip and identity variants carry `Vary: Accept-Encoding`.
   - Auth state, cookies, credentials, peer certs and recognized sensitive response headers (including `Set-Cookie`, `X-CSRF-Token` and `X-Aw-Grant`) suppress compression.
   - The guard cannot identify a secret embedded only in a body; don't opt such routes in. HTML and asset response variants are not compressed by this middleware.
@@ -664,7 +672,7 @@ Mounting an authenticated live endpoint is also application work, not an implici
 
 ## In-Process Data and MVCC Leases
 
-[`web.data`](../lib/web/data.aln) provides a `LeaseAuthority` actor and a small in-memory `MvccStore`. Use it as a starting point for an in-process adapter: call typed functions on an immutable snapshot in the same actor as the Web request, rather than round-tripping database values through RPC, SQL text or JSON.
+[`web.data`](../lib/web/data.aln) provides a `LeaseAuthority` actor, an in-memory `MvccStore`, and a replicated MVCC **`DataPool`** (`data-pool-start`, `data-pool-pk-scan-chunks`, `data-pool-preload-fk-chunks`, `data-pool-pk-scan-with-fk-chunks`, `data-pool-get-row`, `data-pool-insert-auto`, `data-pool-put-row`, `data-pool-stop`). `DataPool` pairs one serialized MVCC Writer actor (FIFO group commit, lossless bulk monotonic `db-txn-stage-unindexed-auto-puts` resolving the schema's declared `i64` PK slot, adaptive write-burst `behind-mask` with confirmed-invalidation retries, and an O(1) double-buffered delta log that rotates when the next commit would exceed `8,192` commits or `16,384` ops in the current half (retaining up to `16,384` commits / `32,768` ops across both halves), proactively pushing rotated `PRDeltaRange` batches to recently active behind Readers and falling back to full snapshot only when a Reader falls outside the retained window or fails delta replay) with `W` delta-replicated Reader actors carrying exact-`tx-id` `ReadCache`s, packing-time shared chunk/byte budgets (`<= 16,384` chunks / `<= 64 MiB` across all streams of a call), and receiver-driven `PRStreamAck` backpressure streaming of whole-row / whole-group [`db.rowpack`](../lib/db/rowpack.aln) chunks (`<= 3,840 B` whenever individual rows/groups fit, staying inside ACR's 4 KiB pooled message nodes and avoiding steady-state `mmap`/`munmap` churn). Pair `DataPool` with `db.rowpack/defrowpack` for compile-time single-pass typed decoding and non-throwing budget-checked streaming public-field JSON via `json/strbuf-push-json-field-*` (always call the generated `validate-<Name>-schema` against your `TableSchema` at startup so column-0 PK alignment, column order, and visibility cannot drift).
 
 Cross-actor messages may still copy values. The module does not automatically connect to [AlienDB](../lib/db/) shards, enforce application row policies, or ship a durable write adapter.
 
