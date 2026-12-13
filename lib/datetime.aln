@@ -19,7 +19,7 @@
           datetime-parse-span-packed-m days-to-civil-packed-m date-packed-add-months-m
           date-packed-dow-doy-m date-packed-append-m! epoch-secs-append-rfc3339-m!
           date-packed-append-unchecked-m! epoch-secs-append-rfc3339-unchecked-m!
-          datetime-read-nanos-span
+          datetime-read-nanos-span datetime-valid-frac-span?
           duration-parse duration-format CronExpr cron-parse cron-matches? cron-next cron-next-n cron-prev)
   (import result :as res)
 
@@ -51,63 +51,70 @@
             (let ((q100# (fxshr (fx* y# 671089) 26)))
               (or (not (fx= (fx* q100# 100) y#)) (fx= (fxand q100# 3) 0))))))
 
-  ;; Inline month length lookup for bounded (y, m) without helper call overhead.
+  ;; Inline month length lookup for bounded (y, m) via 12-bit constant mask (zero memory load/bounds check).
   (defmacro month-days-m (y m)
     `(let ((m# ,m))
-       (if (fx= m# 2) (if (leap-m ,y) 29 28) (fx- (byte "0303232332323" m#) 20))))
+       (if (fx= m# 2) (if (leap-m ,y) 29 28) (fx+ 30 (fxand (fxshr 5546 m#) 1)))))
 
   ;; Inline fixnum-narrowing macro for civil date validation without generic dispatch or month-days calls for days <= 28.
   (defmacro date-ok-m (y m d)
     `(and (fx>= ,y 0) (fx<= ,y 9999) (fx>= ,m 1) (fx<= ,m 12)
           (fx>= ,d 1) (or (fx<= ,d 28) (fx<= ,d (month-days-m ,y ,m)))))
 
-  ;; Inline division-free Hinnant civil-to-days formula for validated (y, m, d).
+  ;; Inline single-division Hinnant civil-to-days formula for validated (y, m, d) in 0000..9999 (zero boxed bools).
   (defmacro days-raw-m (y m d)
     `(let* ((y# ,y) (m# ,m) (d# ,d)
             (ym# (if (fx<= m# 2) (fx- y# 1) y#))
             (ys# (fx+ ym# 400))
-            (era# (fxshr (fx* ys# 41944) 24))
-            (yoe# (fx- ys# (fx* era# 400)))
-            (mp# (if (fx> m# 2) (fx- m# 3) (fx+ m# 9)))
-            (doy# (fx+ (fxshr (fx* (fx+ (fx* 153 mp#) 2) 13108) 16) (fx- d# 1)))
-            (doe# (fx+ (fx+ (fx* yoe# 365) (fx- (fxshr yoe# 2) (fxshr (fx* yoe# 5243) 19))) doy#)))
-       (fx- (fx+ (fx* era# 146097) doe#) 865565)))
+            (q100# (fxshr (fx* ys# 671089) 26))
+            (leaps# (fx+ (fx- (fxshr ys# 2) q100#) (fxshr q100# 2)))
+            (mp# (if (fx<= m# 2) (fx+ m# 9) (fx- m# 3)))
+            (mdoy# (fxshr (fx* (fx+ (fx* 153 mp#) 2) 13108) 16)))
+       (fx- (fx+ (fx+ (fx* ym# 365) leaps#) (fx+ mdoy# d#)) 719566)))
 
-  ;; Inline division-free Hinnant days-to-civil formula returning packed (y<<9)|(m<<5)|d.
+  ;; Inline Neri-Schneider (2023) days-to-civil returning packed (y<<9)|(m<<5)|d (6 imuls, zero era-end branch).
   (defmacro civil-raw-packed-m (days)
-    `(let* ((zs# (fx+ ,days 865565))
-            (era# (fxshr (fx* zs# 7525902) 40))
-            (doe# (fx- zs# (fx* era# 146097)))
-            (adj# (fx- (fx+ (fx- doe# (fxshr (fx* doe# 47068135) 36)) (fxshr (fx* doe# 1881489) 36))
-                       (if (fx= doe# 146096) 1 0)))
-            (yoe# (fxshr (fx* adj# 188272540) 36))
-            (y# (fx+ yoe# (fx* (fx- era# 1) 400)))
-            (doy# (fx- doe# (fx+ (fx* 365 yoe#) (fx- (fxshr yoe# 2) (fxshr (fx* yoe# 5243) 19)))))
-            (mp# (fxshr (fx* (fx+ (fx* 5 doy#) 2) 6854) 20))
-            (d# (fx+ (fx- doy# (fxshr (fx* (fx+ (fx* 153 mp#) 2) 13108) 16)) 1))
-            (m# (if (fx< mp# 10) (fx+ mp# 3) (fx- mp# 9)))
-            (ny# (if (fx<= m# 2) (fx+ y# 1) y#)))
-       (fxor (fxshl ny# 9) (fxor (fxshl m# 5) d#))))
+    `(let* ((n1# (fx+ (fxshl (fx+ ,days 865565) 2) 3))
+            (c# (fxshr (fx* n1# 30103606) 42))
+            (r# (fxshr (fx- n1# (fx* c# 146097)) 2))
+            (n2# (fx+ (fxshl r# 2) 3))
+            (yoc# (fxshr (fx* n2# 11758980) 34))
+            (doy# (fxshr (fx- n2# (fx* yoc# 1461)) 2))
+            (n3# (fx+ (fx* 2141 doy#) 197913))
+            (mm# (fxshr n3# 16))
+            (d# (fx+ (fxshr (fx* (fxand n3# 65535) 125379) 28) 1))
+            (yy# (fx+ (fx* (fx- c# 4) 100) yoc#)))
+       (if (fx< mm# 13)
+         (fxor (fxshl yy# 9) (fxor (fxshl mm# 5) d#))
+         (fxor (fxshl (fx+ yy# 1) 9) (fxor (fxshl (fx- mm# 12) 5) d#)))))
 
   ;; Inline division-free weekday (Sunday=0) from epoch days.
   (defmacro weekday-m (days)
     `(let* ((s# (fx+ ,days 719534)) (q# (fxshr (fx* s# 9817068106) 36)))
        (fx- s# (fx* q# 7))))
 
-  ;; Inline cumulative common-year days before month m.
+  ;; Inline branchless cumulative common-year days before month m (1..12) via bit-packed 3-bit offsets.
   (defmacro cum-month-days-m (m)
     `(let ((m# ,m))
-       (if (fx<= m# 2) (if (fx= m# 1) 0 31)
-         (fx+ (fxshr (fx* (fx+ (fx* 153 (fx- m# 3)) 2) 13108) 16) 59))))
+       (fx- (fx+ (fx* (fx- m# 1) 30) (fxand (fxshr 391433982088 (fx+ m# (fxshl m# 1))) 7)) 1)))
+
+  ;; Exact division-free floor(ls / 86400) for ls in [0..315569520000] via u64-mulhi on (ls >> 7) / 675.
+  (defmacro div86400-m (ls)
+    `(let ((q0# (u64-and (u64-mulhi (fxshr ,ls 7) 27328509738828966) 4194303)))
+       (if (fixnump q0#) q0# 0)))
 
   ;; Inline fixnum wall-clock validation without helper call overhead.
   (defmacro time-ok-m (h m s ns)
     (list 'and (list 'fx>= h 0) (list 'fx<= h 23) (list 'fx>= m 0) (list 'fx<= m 59)
           (list 'fx>= s 0) (list 'fx<= s 59) (list 'fx>= ns 0) (list 'fx<= ns 999999999)))
 
-  ;; Inline 2-digit ASCII LUT lookup (little-endian u16) with zero division/multiply overhead.
+  ;; 256-byte padded 2-digit ASCII LUT ("00".."99" + 56 pad bytes) so (fxand n 127) elides all bounds checks.
+  (defmacro d2-lut-256 ()
+    "0001020304050607080910111213141516171819202122232425262728293031323334353637383940414243444546474849505152535455565758596061626364656667686970717273747576777879808182838485868788899091929394959697989900000000000000000000000000000000000000000000000000000000")
+
+  ;; Inline bounds-check-free 2-digit ASCII LUT lookup (little-endian u16) into a 256-byte LUT.
   (defmacro d2-m (lut n)
-    `(bytes-u16-at ,lut (fxshl ,n 1)))
+    `(bytes-u16-at ,lut (fxshl (fxand ,n 127) 1)))
 
   ;; Inline 2-digit ASCII SWAR decoder from a pre-loaded 16-bit word w; returns -1 on any non-digit.
   (defmacro d2-word-m (w)
@@ -161,7 +168,7 @@
 
   ;; February is the only month whose length depends on the year.
   (def- month-days ((y i64) (m i64)) -> i64
-    (if (fx= m 2) (if (leap? y) 29 28) (fx- (byte "0303232332323" m) 20)))
+    (if (fx= m 2) (if (leap? y) 29 28) (fx+ 30 (fxand (fxshr 5546 m) 1))))
 
   ;; Accepts only real dates in the supported four-digit civil domain.
   (def- (date-valid? a) ((d (CivilDate a))) -> bool
@@ -208,32 +215,13 @@
        (res/Ok (month-days (int y) (int m))))
       (t (res/Err "datetime: year or month out of range"))))
 
-  ;; Converts March-based era coordinates to days relative to 1970-01-01 using exact division-free shifts.
+  ;; Converts March-based era coordinates to days relative to 1970-01-01 using single-branch, single-division shifts.
   (def- days-raw ((y i64) (m i64) (d i64)) -> i64
-    (let* ((ym (if (fx<= m 2) (fx- y 1) y))
-           (ys (fx+ ym 400))
-           (era (fxshr (fx* ys 41944) 24))
-           (yoe (fx- ys (fx* era 400)))
-           (mp (if (fx> m 2) (fx- m 3) (fx+ m 9)))
-           (doy (fx+ (fxshr (fx* (fx+ (fx* 153 mp) 2) 13108) 16) (fx- d 1)))
-           (doe (fx+ (fx+ (fx* yoe 365) (fx- (fxshr yoe 2) (fxshr (fx* yoe 5243) 19))) doy)))
-      (fx- (fx+ (fx* era 146097) doe) 865565)))
+    (days-raw-m y m d))
 
   ;; Inverts the era without hardware divisions and packs (year<<9)|(month<<5)|day into one fixnum.
   (def- civil-raw-packed ((days i64)) -> i64
-    (let* ((zs (fx+ days 865565))
-           (era (fxshr (fx* zs 7525902) 40))
-           (doe (fx- zs (fx* era 146097)))
-           (adj (fx- (fx+ (fx- doe (fxshr (fx* doe 47068135) 36)) (fxshr (fx* doe 1881489) 36))
-                     (if (fx= doe 146096) 1 0)))
-           (yoe (fxshr (fx* adj 188272540) 36))
-           (y (fx+ yoe (fx* (fx- era 1) 400)))
-           (doy (fx- doe (fx+ (fx* 365 yoe) (fx- (fxshr yoe 2) (fxshr (fx* yoe 5243) 19)))))
-           (mp (fxshr (fx* (fx+ (fx* 5 doy) 2) 6854) 20))
-           (d (fx+ (fx- doy (fxshr (fx* (fx+ (fx* 153 mp) 2) 13108) 16)) 1))
-           (m (if (fx< mp 10) (fx+ mp 3) (fx- mp 9)))
-           (ny (if (fx<= m 2) (fx+ y 1) y)))
-      (fxor (fxshl ny 9) (fxor (fxshl m 5) d))))
+    (civil-raw-packed-m days))
 
   ;; Inverts the era without hardware divisions, correcting for the exceptional final day of an era.
   (def- civil-raw ((days i64)) -> (CivilDate i64)
@@ -293,10 +281,9 @@
         ((date-valid? d) (res/Ok (weekday (date-days d))))
         (t (res/Err "datetime: invalid civil date")))))
 
-  ;; Cumulative days before the first of month m in a common year without a 12-way branch.
+  ;; Cumulative days before the first of month m in a common year without branches or memory loads.
   (def- cum-month-days ((m i64)) -> i64
-    (if (fx<= m 2) (if (fx= m 1) 0 31)
-      (fx+ (fxshr (fx* (fx+ (fx* 153 (fx- m 3)) 2) 13108) 16) 59)))
+    (cum-month-days-m m))
 
   ;; Counts from January 1, inclusive, without era conversion.
   (def (day-of-year a) ((d (CivilDate a))) -> (res/Result i64 str)
@@ -448,7 +435,7 @@
            ((or (fx< ei (fx- -62167219200 oi)) (fx> ei (fx- 253402300799 oi)))
             (res/Err "datetime: epoch second out of range"))
            (t (let* ((ls (fx+ (fx+ ei oi) 62167219200))
-                     (q (fx/ ls 86400))
+                     (q (div86400-m ls))
                      (rem (fx- ls (fx* q 86400))))
                 (res/Ok (make-datetime (civil-raw (fx- q 719528)) (secs-time rem) oi)))))))
       ((not (offset-valid? off)) (res/Err "datetime: offset out of range"))
@@ -457,7 +444,7 @@
        (res/Err "datetime: epoch second out of range"))
       (t (let* ((oi (int off))
                 (ls (fx+ (fx+ (int epoch) oi) 62167219200))
-                (q (fx/ ls 86400))
+                (q (div86400-m ls))
                 (rem (fx- ls (fx* q 86400))))
            (res/Ok (make-datetime (civil-raw (fx- q 719528)) (secs-time rem) oi))))))
 
@@ -676,52 +663,70 @@
   (def datetime-read-nanos-span ((s str) (start i64) (end i64)) -> i64
     (if (and (fx>= start 0) (fx<= start end) (fx<= end (len s))) (read-nanos s start end) -1))
 
-  ;; Inline zero-alloc RFC 3339 span parser using 5 aligned-width u32 loads for the 20-byte prefix.
+  ;; Compact digit-only validator for fractional second spans (1..9 ASCII digits) without nanosecond scaling.
+  (def- valid-digits-loop ((s str) (i i64) (end i64)) -> bool
+    (if (fx= i end) t
+      (let ((d (fx- (byte s i) 48)))
+        (and (fx>= d 0) (fx<= d 9) (valid-digits-loop s (fx+ i 1) end)))))
+
+  ;; Public slow-path validator for fractional seconds (1..9 digits) when nanoseconds value is not needed.
+  (def datetime-valid-frac-span? ((s str) (start i64) (end i64)) -> bool
+    (let ((w (fx- end start)))
+      (and (fx> w 0) (fx<= w 9) (valid-digits-loop s start end))))
+
+  ;; Inline zero-alloc RFC 3339 span parser using XOR-based 56-bit SWAR (reuses decoded digits, zero boxed bools).
   (defmacro datetime-parse-span-packed-m (s start end)
     `(let* ((s# ,s) (st# ,start) (en# ,end) (slen# (len s#)))
        (if (and (fx>= st# 0) (fx<= st# en#) (fx<= en# slen#)
                 (let ((n# (fx- en# st#))) (and (fx>= n# 20) (fx<= n# 35))))
-         (let* ((w0# (bytes-u32-at s# st#))
-                (w1# (bytes-u32-at s# (fx+ st# 4)))
-                (w2# (bytes-u32-at s# (fx+ st# 8)))
-                (w3# (bytes-u32-at s# (fx+ st# 12)))
-                (w4# (bytes-u32-at s# (fx+ st# 16)))
-                (sep# (fxand (fxshr w2# 16) 255)))
-           (if (and (fx= (fxand w1# 4278190335) 754974765)
-                    (or (fx= sep# 84) (fx= sep# 116) (fx= sep# 32))
-                    (fx= (fxand (fxshr w3# 8) 255) 58)
-                    (fx= (fxand w4# 255) 58))
+         (let* ((v0# (bytes-u56-at s# st#))
+                (v1# (bytes-u56-at s# (fx+ st# 7)))
+                (v2# (bytes-u56-at s# (fx+ st# 13)))
+                (d0# (fxxor v0# 13563769522237488))
+                (b0# (fxand (fxor d0# (fx+ d0# 1695447031088646)) 67818976460206320))
+                (d1# (fxxor v1# 16378531368939565))
+                (b1# (fxand (fxor d1# (fx+ d1# 6622839965184)) 72041032659824895))
+                (d2# (fxxor v2# 52983692800000))
+                (b2# (fxand (fxor d2# (fx+ d2# 6622839965184)) 264917876797440))
+                (sep# (fxand (fxshr d1# 24) 255)))
+           (if (and (fx= (fxor (fxor b0# b1#) b2#) 0)
+                    (or (fx= sep# 84) (fx= sep# 116) (fx= sep# 32)))
              (let* ((tail# (byte s# (fx- en# 1)))
-                    (z# (or (fx= tail# 90) (fx= tail# 122)))
-                    (tend# (fx- en# (if z# 1 6)))
-                    (off# (if z# 0
-                            (let* ((ow0# (bytes-u32-at s# tend#))
-                                   (sgn# (fxand ow0# 255)))
-                              (if (and (or (fx= sgn# 43) (fx= sgn# 45)) (fx= (fxshr ow0# 24) 58))
-                                (let ((oh# (d2-word-m (fxand (fxshr ow0# 8) 65535)))
-                                      (om# (parse-d2-m s# (fx+ tend# 4))))
-                                  (if (and (fx>= oh# 0) (fx<= oh# 23) (fx>= om# 0) (fx<= om# 59))
-                                    (let ((ov# (fx+ (fx* oh# 3600) (fx* om# 60))))
-                                      (cond ((fx= sgn# 43) ov#) ((fx= ov# 0) -1) (t (fx- ov#))))
-                                    -1))
-                                -1))))
-                    (tbase# (fx+ st# 19)))
-               (if (or (fx= off# -1) (fx< tend# tbase#))
+                    (tbase# (fx+ st# 19))
+                    (tend# (if (or (fx= tail# 90) (fx= tail# 122)) (fx- en# 1) (fx- en# 6)))
+                    (off# (if (or (fx= tail# 90) (fx= tail# 122)) 0
+                            (if (fx< tend# tbase#) -1
+                              (let* ((ow# (bytes-u56-at s# (fx- tend# 1)))
+                                     (do# (fxxor ow# 13563825356800000))
+                                     (bo# (fxand (fxor do# (fx+ do# 1695447031087104)) 67818976460144640))
+                                     (sgn# (fxand (fxshr do# 8) 255)))
+                                (if (and (fx= bo# 0) (or (fx= sgn# 43) (fx= sgn# 45)))
+                                  (let ((oh# (fxand (fxshr (fx* (fxand (fxshr do# 16) 65535) 2561) 8) 255))
+                                        (om# (fxand (fxshr (fx* (fxshr do# 40) 2561) 8) 255)))
+                                    (if (and (fx<= oh# 23) (fx<= om# 59))
+                                      (let ((ov# (fx+ (fx* oh# 3600) (fx* om# 60))))
+                                        (cond ((fx= sgn# 43) ov#) ((fx= ov# 0) -1) (t (fx- ov#))))
+                                      -1))
+                                  -1)))))
+                    (frac-bad#
+                      (cond ((fx= tend# tbase#) 0)
+                            ((or (fx< tend# tbase#) (not (fx= (fxshr d2# 48) 46))) 1)
+                            ((fx= (fx- tend# tbase#) 4)
+                             (let ((df# (fxxor (bytes-u32-at s# tbase#) 808464430)))
+                               (fxand (fxor df# (fx+ df# 101058048)) 4042322175)))
+                            (t (if (datetime-valid-frac-span? s# (fx+ tbase# 1) tend#) 0 1)))))
+               (if (or (fx= off# -1) (not (fx= frac-bad# 0)))
                  (values 0 0 -1)
-                 (let ((y# (d4-word-m w0#))
-                       (m# (d2-word-m (fxand (fxshr w1# 8) 65535)))
-                       (d# (d2-word-m (fxand w2# 65535)))
-                       (hr# (d2-word-m (fxor (fxshr w2# 24) (fxshl (fxand w3# 255) 8))))
-                       (mi# (d2-word-m (fxshr w3# 16)))
-                       (sc# (d2-word-m (fxand (fxshr w4# 8) 65535)))
-                       (ns# (cond ((fx= tend# tbase#) 0)
-                                  ((not (fx= (fxshr w4# 24) 46)) -1)
-                                  ((fx= (fx- tend# tbase#) 4)
-                                   (let ((d01# (parse-d2-m s# (fx+ tbase# 1))) (d2# (fx- (byte s# (fx+ tbase# 3)) 48)))
-                                     (if (and (fx>= d01# 0) (fx>= d2# 0) (fx<= d2# 9))
-                                       (fx* (fx+ (fx* d01# 10) d2#) 1000000) -1)))
-                                  (t (datetime-read-nanos-span s# (fx+ tbase# 1) tend#)))))
-                   (if (and (date-ok-m y# m# d#) (time-ok-m hr# mi# sc# ns#))
+                 (let* ((y2# (fxand (fxshr (fx* (fxand d0# 4294967295) 2561) 8) 16711935))
+                        (y# (fxand (fxshr (fx* y2# 6553601) 16) 65535))
+                        (m# (fxand (fxshr (fx* (fxshr d0# 40) 2561) 8) 255))
+                        (d# (fxand (fxshr (fx* (fxand (fxshr d1# 8) 65535) 2561) 8) 255))
+                        (hr# (fxand (fxshr (fx* (fxand (fxshr d1# 32) 65535) 2561) 8) 255))
+                        (mi# (fxand (fxshr (fx* (fxand (fxshr d2# 8) 65535) 2561) 8) 255))
+                        (sc# (fxand (fxshr (fx* (fxand (fxshr d2# 32) 65535) 2561) 8) 255)))
+                   (if (and (fx>= m# 1) (fx<= m# 12) (fx>= d# 1)
+                            (or (fx<= d# 28) (fx<= d# (month-days-m y# m#)))
+                            (fx<= hr# 23) (fx<= mi# 59) (fx<= sc# 59))
                      (let* ((days# (days-raw-m y# m# d#))
                             (ep# (fx- (fx+ (fx* days# 86400)
                                            (fx+ (fx* hr# 3600) (fx+ (fx* mi# 60) sc#))) off#))
@@ -736,35 +741,71 @@
     `(let ((ds# ,days))
        (if (and (fx>= ds# -719528) (fx<= ds# 2932896)) (civil-raw-packed-m ds#) -1)))
 
-  ;; Inline date-packed-add-months on a valid packed date (>= 0 produced by date-pack/days-to-civil-packed).
+  ;; Inline date-packed-add-months on a valid packed date (>= 0); specializes compile-time deltas in [-11..11].
   (defmacro date-packed-add-months-m (pd delta)
-    `(let ((pd# ,pd) (dl# ,delta))
-       (if (fx< pd# 0) -1
-         (let* ((y# (fxshr pd# 9)) (m# (fxand (fxshr pd# 5) 15)) (d# (fxand pd# 31))
-                (idx# (fx+ (fx* y# 12) (fx- m# 1))))
-           (if (and (fx>= dl# (fx- 0 idx#)) (fx<= dl# (fx- 119999 idx#)))
-             (let* ((tgt# (fx+ idx# dl#))
-                    (ny# (fxshr (fx* tgt# 174763) 21))
-                    (nm# (fx+ (fx- tgt# (fx* ny# 12)) 1))
-                    (last# (if (fx<= d# 28) 31 (month-days-m ny# nm#)))
-                    (nd# (if (fx< d# last#) d# last#)))
-               (fxor (fxshl ny# 9) (fxor (fxshl nm# 5) nd#)))
-             -1)))))
+    (cond
+      ((and (numberp delta) (= delta 0)) pd)
+      ((and (numberp delta) (> delta 0) (<= delta 11))
+       `(let ((pd# ,pd))
+          (if (fx< pd# 0) -1
+            (let* ((y# (fxshr pd# 9)) (m# (fxand (fxshr pd# 5) 15)) (d# (fxand pd# 31))
+                   (nm0# (fx+ m# ,delta)))
+              (if (fx<= nm0# 12)
+                (let ((nd# (if (fx<= d# 28) d# (let ((last# (month-days-m y# nm0#))) (if (fx< d# last#) d# last#)))))
+                  (fxor (fxshl y# 9) (fxor (fxshl nm0# 5) nd#)))
+                (let ((ny# (fx+ y# 1)) (nm# (fx- nm0# 12)))
+                  (if (fx<= ny# 9999)
+                    (let ((nd# (if (fx<= d# 28) d# (let ((last# (month-days-m ny# nm#))) (if (fx< d# last#) d# last#)))))
+                      (fxor (fxshl ny# 9) (fxor (fxshl nm# 5) nd#)))
+                    -1)))))))
+      ((and (numberp delta) (< delta 0) (>= delta -11))
+       `(let ((pd# ,pd))
+          (if (fx< pd# 0) -1
+            (let* ((y# (fxshr pd# 9)) (m# (fxand (fxshr pd# 5) 15)) (d# (fxand pd# 31))
+                   (nm0# (fx+ m# ,delta)))
+              (if (fx>= nm0# 1)
+                (let ((nd# (if (fx<= d# 28) d# (let ((last# (month-days-m y# nm0#))) (if (fx< d# last#) d# last#)))))
+                  (fxor (fxshl y# 9) (fxor (fxshl nm0# 5) nd#)))
+                (let ((ny# (fx- y# 1)) (nm# (fx+ nm0# 12)))
+                  (if (fx>= ny# 0)
+                    (let ((nd# (if (fx<= d# 28) d# (let ((last# (month-days-m ny# nm#))) (if (fx< d# last#) d# last#)))))
+                      (fxor (fxshl ny# 9) (fxor (fxshl nm# 5) nd#)))
+                    -1)))))))
+      (t
+       `(let ((pd# ,pd) (dl# ,delta))
+          (if (fx< pd# 0) -1
+            (let* ((y# (fxshr pd# 9)) (m# (fxand (fxshr pd# 5) 15)) (d# (fxand pd# 31))
+                   (idx# (fx+ (fx* y# 12) (fx- m# 1))))
+              (if (and (fx>= dl# (fx- 0 idx#)) (fx<= dl# (fx- 119999 idx#)))
+                (let* ((tgt# (fx+ idx# dl#))
+                       (ny# (fxshr (fx* tgt# 174763) 21))
+                       (nm# (fx+ (fx- tgt# (fx* ny# 12)) 1))
+                       (last# (if (fx<= d# 28) 31 (month-days-m ny# nm#)))
+                       (nd# (if (fx< d# last#) d# last#)))
+                  (fxor (fxshl ny# 9) (fxor (fxshl nm# 5) nd#)))
+                -1)))))))
 
-  ;; Inline (dow, doy) on a valid packed civil date (>= 0 produced by packed date APIs).
+  ;; Inline (dow, doy) on a valid packed civil date using one shared /100 reciprocal (zero boxed bools).
   (defmacro date-packed-dow-doy-m (pd)
     `(let ((pd# ,pd))
        (if (fx< pd# 0) (values -1 -1)
-         (let ((y# (fxshr pd# 9)) (m# (fxand (fxshr pd# 5) 15)) (d# (fxand pd# 31)))
-           (values (weekday-m (days-raw-m y# m# d#))
-                   (fx+ (fx+ (cum-month-days-m m#) d#) (if (and (fx> m# 2) (leap-m y#)) 1 0)))))))
+         (let* ((y# (fxshr pd# 9)) (m# (fxand (fxshr pd# 5) 15)) (d# (fxand pd# 31))
+                (ys# (fx+ y# 399))
+                (q100# (fxshr (fx* ys# 671089) 26))
+                (ladd# (if (and (fx> m# 2) (fx= (fxand y# 3) 0)
+                                (or (not (fx= (fx- ys# (fx* q100# 100)) 99))
+                                    (fx= (fxand (fx+ q100# 1) 3) 0)))
+                         1 0))
+                (doy# (fx+ (fx+ (cum-month-days-m m#) d#) ladd#))
+                (s# (fx+ (fx+ (fx+ y# (fx- (fxshr ys# 2) q100#)) (fxshr q100# 2)) doy#))
+                (dow# (fx- s# (fx* (fxshr (fx* s# 9363) 16) 7))))
+           (values dow# doy#)))))
 
-  ;; Inline YYYY-MM-DD formatter into caller's !strbuf without bounds checks.
-  ;; Precondition: pd must be a valid packed date (year 0..9999, month 1..12, day 1..31); invalid pd is undefined.
+  ;; Inline YYYY-MM-DD formatter into caller's !strbuf without bounds checks (256-byte LUT elides all bounds checks).
   (defmacro date-packed-append-unchecked-m! (out pd)
     `(let* (((o# !strbuf) ,out) (pd# ,pd)
             (y# (fxshr pd# 9)) (m# (fxand (fxshr pd# 5) 15)) (d# (fxand pd# 31))
-            (lut# "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899")
+            (lut# (d2-lut-256))
             (yhi# (fxshr (fx* y# 671089) 26))
             (ylo# (fx- y# (fx* yhi# 100)))
             (w7# (fxor (d2-m lut# yhi#) (fxor (fxshl (d2-m lut# ylo#) 16) (fxor (fxshl 45 32) (fxshl (d2-m lut# m#) 40)))))
@@ -778,39 +819,114 @@
          (let ((y# (fxshr pd# 9)) (m# (fxand (fxshr pd# 5) 15)) (d# (fxand pd# 31)))
            (if (date-ok-m y# m# d#) (date-packed-append-unchecked-m! o# pd#) o#)))))
 
-  ;; Inline RFC 3339 formatter into caller's !strbuf without range checks (straight-line push chain).
-  ;; Precondition: off is minute-aligned in [-86340, 86340] and epoch + off lies in 0000-01-01..9999-12-31.
+  ;; Direct Neri-Schneider (yhi, ylo, m, d) + time formatting into 3x u56 + u16/u32 with zero bounds checks on 256-byte LUT.
+  ;; Specializes compile-time constant offsets to precomputed ASCII suffix words with zero runtime offset math.
   (defmacro epoch-secs-append-rfc3339-unchecked-m! (out epoch off)
-    `(let* (((o# !strbuf) ,out) (ep# ,epoch) (of# ,off)
-            (ao# (if (fx< of# 0) (fx- 0 of#) of#))
-            (mins# (fxshr (fx* ao# 559241) 25))
-            (lut# "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899")
-            (ls# (fx+ (fx+ ep# of#) 62167219200))
-            (q# (fx/ ls# 86400))
-            (rem# (fx- ls# (fx* q# 86400)))
-            (pd# (civil-raw-packed-m (fx- q# 719528)))
-            (y# (fxshr pd# 9)) (m# (fxand (fxshr pd# 5) 15)) (d# (fxand pd# 31))
-            (h# (fxshr (fx* rem# 2386093) 33))
-            (r2# (fx- rem# (fx* h# 3600)))
-            (mi# (fxshr (fx* r2# 34953) 21))
-            (sc# (fx- r2# (fx* mi# 60)))
-            (yhi# (fxshr (fx* y# 671089) 26))
-            (ylo# (fx- y# (fx* yhi# 100)))
-            (w0# (fxor (d2-m lut# yhi#) (fxor (fxshl (d2-m lut# ylo#) 16) (fxor (fxshl 45 32) (fxshl (d2-m lut# m#) 40)))))
-            (w1# (fxor 45 (fxor (fxshl (d2-m lut# d#) 8) (fxor (fxshl 84 24) (fxor (fxshl (d2-m lut# h#) 32) (fxshl 58 48))))))
-            (dmi# (d2-m lut# mi#))
-            (dsc# (d2-m lut# sc#)))
-       (if (fx= of# 0)
-         (let* ((w2# (fxor dmi# (fxor (fxshl 58 16) (fxshl (fxand dsc# 255) 24))))
-                (w3# (fxor (fxshr dsc# 8) (fxshl 90 8))))
-           (strbuf-push-u16! (strbuf-push-u32! (strbuf-push-u56! (strbuf-push-u56! o# w0#) w1#) w2#) w3#))
-         (let* ((oh# (fxshr (fx* mins# 34953) 21))
-                (om# (fx- mins# (fx* oh# 60)))
-                (doh# (d2-m lut# oh#))
-                (sgn# (if (fx< of# 0) 45 43))
-                (w2# (fxor dmi# (fxor (fxshl 58 16) (fxor (fxshl dsc# 24) (fxor (fxshl sgn# 40) (fxshl (fxand doh# 255) 48))))))
-                (w3# (fxor (fxshr doh# 8) (fxor (fxshl 58 8) (fxshl (d2-m lut# om#) 16)))))
-           (strbuf-push-u32! (strbuf-push-u56! (strbuf-push-u56! (strbuf-push-u56! o# w0#) w1#) w2#) w3#)))))
+    (cond
+      ((and (numberp off) (= off 0))
+       `(let* (((o# !strbuf) ,out)
+               (ls# (fx+ ,epoch 62167219200))
+               (q# (div86400-m ls#))
+               (rem# (fx- ls# (fx* q# 86400)))
+               (n1# (fx+ (fxshl (fx+ q# 146037) 2) 3))
+               (c# (fxshr (fx* n1# 30103606) 42))
+               (r# (fxshr (fx- n1# (fx* c# 146097)) 2))
+               (n2# (fx+ (fxshl r# 2) 3))
+               (yoc# (fxshr (fx* n2# 11758980) 34))
+               (doy# (fxshr (fx- n2# (fx* yoc# 1461)) 2))
+               (n3# (fx+ (fx* 2141 doy#) 197913))
+               (mm# (fxshr n3# 16))
+               (d# (fx+ (fxshr (fx* (fxand n3# 65535) 125379) 28) 1))
+               (m# (if (fx< mm# 13) mm# (fx- mm# 12)))
+               (ylo0# (if (fx< mm# 13) yoc# (fx+ yoc# 1)))
+               (yhi# (if (fx= ylo0# 100) (fx- c# 3) (fx- c# 4)))
+               (ylo# (if (fx= ylo0# 100) 0 ylo0#))
+               (h# (fxshr (fx* rem# 2386093) 33))
+               (r2# (fx- rem# (fx* h# 3600)))
+               (mi# (fxshr (fx* r2# 34953) 21))
+               (sc# (fx- r2# (fx* mi# 60)))
+               (lut# (d2-lut-256))
+               (w0# (fxor (d2-m lut# yhi#) (fxor (fxshl (d2-m lut# ylo#) 16) (fxor (fxshl 45 32) (fxshl (d2-m lut# m#) 40)))))
+               (w1# (fxor 45 (fxor (fxshl (d2-m lut# d#) 8) (fxor (fxshl 84 24) (fxor (fxshl (d2-m lut# h#) 32) (fxshl 58 48))))))
+               (dmi# (d2-m lut# mi#)) (dsc# (d2-m lut# sc#))
+               (w2# (fxor dmi# (fxor (fxshl 58 16) (fxshl (fxand dsc# 255) 24))))
+               (w3# (fxor (fxshr dsc# 8) 23040)))
+          (strbuf-push-u16! (strbuf-push-u32! (strbuf-push-u56! (strbuf-push-u56! o# w0#) w1#) w2#) w3#)))
+      ((and (numberp off) (>= off -86340) (<= off 86340) (= (mod (if (< off 0) (- 0 off) off) 60) 0))
+       (let* ((ao (if (< off 0) (- 0 off) off))
+              (mins (/ ao 60)) (oh (/ mins 60)) (om (mod mins 60))
+              (sgn (if (< off 0) 45 43))
+              (oh0 (+ 48 (/ oh 10))) (oh1 (+ 48 (mod oh 10)))
+              (om0 (+ 48 (/ om 10))) (om1 (+ 48 (mod om 10)))
+              (ls-off (+ off 62167219200))
+              (w2-tail (+ (* sgn 1099511627776) (* oh0 281474976710656)))
+              (w3-const (+ oh1 (+ (* 58 256) (+ (* om0 65536) (* om1 16777216))))))
+         `(let* (((o# !strbuf) ,out)
+                 (ls# (fx+ ,epoch ,ls-off))
+                 (q# (div86400-m ls#))
+                 (rem# (fx- ls# (fx* q# 86400)))
+                 (n1# (fx+ (fxshl (fx+ q# 146037) 2) 3))
+                 (c# (fxshr (fx* n1# 30103606) 42))
+                 (r# (fxshr (fx- n1# (fx* c# 146097)) 2))
+                 (n2# (fx+ (fxshl r# 2) 3))
+                 (yoc# (fxshr (fx* n2# 11758980) 34))
+                 (doy# (fxshr (fx- n2# (fx* yoc# 1461)) 2))
+                 (n3# (fx+ (fx* 2141 doy#) 197913))
+                 (mm# (fxshr n3# 16))
+                 (d# (fx+ (fxshr (fx* (fxand n3# 65535) 125379) 28) 1))
+                 (m# (if (fx< mm# 13) mm# (fx- mm# 12)))
+                 (ylo0# (if (fx< mm# 13) yoc# (fx+ yoc# 1)))
+                 (yhi# (if (fx= ylo0# 100) (fx- c# 3) (fx- c# 4)))
+                 (ylo# (if (fx= ylo0# 100) 0 ylo0#))
+                 (h# (fxshr (fx* rem# 2386093) 33))
+                 (r2# (fx- rem# (fx* h# 3600)))
+                 (mi# (fxshr (fx* r2# 34953) 21))
+                 (sc# (fx- r2# (fx* mi# 60)))
+                 (lut# (d2-lut-256))
+                 (w0# (fxor (d2-m lut# yhi#) (fxor (fxshl (d2-m lut# ylo#) 16) (fxor (fxshl 45 32) (fxshl (d2-m lut# m#) 40)))))
+                 (w1# (fxor 45 (fxor (fxshl (d2-m lut# d#) 8) (fxor (fxshl 84 24) (fxor (fxshl (d2-m lut# h#) 32) (fxshl 58 48))))))
+                 (w2# (fxor (d2-m lut# mi#) (fxor 3801088 (fxor (fxshl (d2-m lut# sc#) 24) ,w2-tail)))))
+            (strbuf-push-u32! (strbuf-push-u56! (strbuf-push-u56! (strbuf-push-u56! o# w0#) w1#) w2#) ,w3-const))))
+      (t
+       `(let* (((o# !strbuf) ,out) (ep# ,epoch) (of# ,off)
+               (ao# (if (fx< of# 0) (fx- 0 of#) of#))
+               (mins# (fxshr (fx* ao# 559241) 25))
+               (lut# (d2-lut-256))
+               (ls# (fx+ (fx+ ep# of#) 62167219200))
+               (q# (div86400-m ls#))
+               (rem# (fx- ls# (fx* q# 86400)))
+               (n1# (fx+ (fxshl (fx+ q# 146037) 2) 3))
+               (c# (fxshr (fx* n1# 30103606) 42))
+               (r# (fxshr (fx- n1# (fx* c# 146097)) 2))
+               (n2# (fx+ (fxshl r# 2) 3))
+               (yoc# (fxshr (fx* n2# 11758980) 34))
+               (doy# (fxshr (fx- n2# (fx* yoc# 1461)) 2))
+               (n3# (fx+ (fx* 2141 doy#) 197913))
+               (mm# (fxshr n3# 16))
+               (d# (fx+ (fxshr (fx* (fxand n3# 65535) 125379) 28) 1))
+               (m# (if (fx< mm# 13) mm# (fx- mm# 12)))
+               (ylo0# (if (fx< mm# 13) yoc# (fx+ yoc# 1)))
+               (yhi# (if (fx= ylo0# 100) (fx- c# 3) (fx- c# 4)))
+               (ylo# (if (fx= ylo0# 100) 0 ylo0#))
+               (h# (fxshr (fx* rem# 2386093) 33))
+               (r2# (fx- rem# (fx* h# 3600)))
+               (mi# (fxshr (fx* r2# 34953) 21))
+               (sc# (fx- r2# (fx* mi# 60)))
+               (w0# (fxor (d2-m lut# yhi#) (fxor (fxshl (d2-m lut# ylo#) 16) (fxor (fxshl 45 32) (fxshl (d2-m lut# m#) 40)))))
+               (w1# (fxor 45 (fxor (fxshl (d2-m lut# d#) 8) (fxor (fxshl 84 24) (fxor (fxshl (d2-m lut# h#) 32) (fxshl 58 48))))))
+               (dmi# (d2-m lut# mi#))
+               (dsc# (d2-m lut# sc#)))
+          (if (fx= of# 0)
+            (let* ((w2# (fxor dmi# (fxor (fxshl 58 16) (fxshl (fxand dsc# 255) 24))))
+                   (w3# (fxor (fxshr dsc# 8) 23040)))
+              (strbuf-push-u16! (strbuf-push-u32! (strbuf-push-u56! (strbuf-push-u56! o# w0#) w1#) w2#) w3#))
+            (let* ((oh# (fxshr (fx* mins# 34953) 21))
+                   (om# (fx- mins# (fx* oh# 60)))
+                   (doh# (d2-m lut# oh#))
+                   (sgn# (if (fx< of# 0) 45 43))
+                   (w2# (fxor dmi# (fxor (fxshl 58 16) (fxor (fxshl dsc# 24) (fxor (fxshl sgn# 40) (fxshl (fxand doh# 255) 48))))))
+                   (w3# (fxor (fxshr doh# 8) (fxor (fxshl 58 8) (fxshl (d2-m lut# om#) 16)))))
+              (strbuf-push-u32! (strbuf-push-u56! (strbuf-push-u56! (strbuf-push-u56! o# w0#) w1#) w2#) w3#)))))))
 
   ;; Inline RFC 3339 formatter into caller's !strbuf with full epoch/offset validation; leaves out unchanged if invalid.
   (defmacro epoch-secs-append-rfc3339-m! (out epoch off)
@@ -859,7 +975,7 @@
 
   ;; Appends a validated civil date YYYY-MM-DD directly into out using inline word stores.
   (def- push-date-fx! ((out !strbuf) (y i64) (m i64) (d i64)) -> !strbuf
-    (let* ((lut "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899")
+    (let* ((lut (d2-lut-256))
            (yhi (fxshr (fx* y 671089) 26))
            (ylo (fx- y (fx* yhi 100)))
            (w7 (fxor (d2-m lut yhi) (fxor (fxshl (d2-m lut ylo) 16) (fxor (fxshl 45 32) (fxshl (d2-m lut m) 40)))))
@@ -897,7 +1013,7 @@
 
   ;; Formats a validated wall time directly into a single strbuf using two inline u32 stores.
   (def- fmt-time-fx ((h i64) (m i64) (s i64) (ns i64)) -> str
-    (let* ((lut "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899")
+    (let* ((lut (d2-lut-256))
            (dm (d2-m lut m))
            (w0 (fxor (d2-m lut h) (fxor (fxshl 58 16) (fxshl (fxand dm 255) 24))))
            (w1 (fxor (fxshr dm 8) (fxor (fxshl 58 8) (fxshl (d2-m lut s) 16))))
@@ -921,7 +1037,7 @@
   ;; Appends a validated RFC 3339 timestamp directly into out using packed 56-bit and 32-bit stores.
   (def- push-datetime-fx! ((out !strbuf) (y i64) (m i64) (d i64) (h i64) (mi i64) (sc i64) (ns i64) (off i64)
                            (mins i64)) -> !strbuf
-    (let* ((lut "00010203040506070809101112131415161718192021222324252627282930313233343536373839404142434445464748495051525354555657585960616263646566676869707172737475767778798081828384858687888990919293949596979899")
+    (let* ((lut (d2-lut-256))
            (yhi (fxshr (fx* y 671089) 26))
            (ylo (fx- y (fx* yhi 100)))
            (w0 (fxor (d2-m lut yhi) (fxor (fxshl (d2-m lut ylo) 16) (fxor (fxshl 45 32) (fxshl (d2-m lut m) 40)))))

@@ -232,9 +232,117 @@
     (and (check (fx= (ok (ac/ac-count m1 "pat500xyz")) 1) "AC 1000-pattern failure links O(1) stack")
          (check (fx= (len hits) 4000) "AC 4000-hit emission O(1) stack"))))
 
+;; Checks that SA is a valid sorted suffix permutation with exact LCP values on text s.
+(def- verify-sa-lcp ((s str) (idx sa/SuffixArray)) -> bool
+  (let* ((ord (sa/sa-order idx)) (lcp (sa/sa-lcp idx)) (n (len s)))
+    (and (fx= (len ord) (fx+ n 1))
+         (fx= (len lcp) (fx+ n 1))
+         (fx= (i32-vec-ref ord 0) n)
+         (fx= (i32-vec-ref lcp 0) 0)
+         (verify-sa-loop s ord lcp 1 n))))
+
+;; Walks adjacent suffix pairs verifying strict lexicographic order and exact LCP length.
+(def- verify-sa-loop ((s str) (ord i32-vec) (lcp i32-vec) (i i64) (n i64)) -> bool
+  (if (fx> i n) t
+    (let* ((a (i32-vec-ref ord (fx- i 1))) (b (i32-vec-ref ord i))
+           (k (i32-vec-ref lcp i))
+           (lim (fx- n (if (fx> a b) a b))))
+      (and (fx>= a 0) (fx<= a n) (fx>= b 0) (fx<= b n) (fx>= k 0) (fx<= k lim)
+           (span-eq-loop s a b k)
+           (or (fx= (fx+ a k) n)
+               (and (fx< (fx+ b k) n) (fx< (byte s (fx+ a k)) (byte s (fx+ b k)))))
+           (verify-sa-loop s ord lcp (fx+ i 1) n)))))
+
+;; Verifies s[a..a+k) == s[b..b+k).
+(def- span-eq-loop ((s str) (a i64) (b i64) (k i64)) -> bool
+  (if (fx<= k 0) t
+    (and (fx= (byte s a) (byte s b)) (span-eq-loop s (fx+ a 1) (fx+ b 1) (fx- k 1)))))
+
+;; Generates deterministic 16-symbol text of length n to exercise try-sort-lms and bit-sliced FM-index.
+(def- mk-lcg16 ((i i64) (n i64) (st i64) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb)
+    (let ((ns (fxand (fx+ (fx* st 1103515245) 12345) 2147483647)))
+      (mk-lcg16 (fx+ i 1) n ns (strbuf-push-byte! sb (fx+ 97 (fxand (fxshr ns 16) 15)))))))
+
+;; Targeted SA-IS and FM-index regressions: empty/1B/all-same/periodic/binary-0..255 + absent/overlapping/boundary queries.
+(def- sa-fm-regress () -> bool
+  (let* ((s0 "")
+         (s1 "z")
+         (s1b0 (bytes-byte 0))
+         (s1b255 (bytes-byte 255))
+         (same3k (rep-str "a" 3000 (strbuf-new 3000)))
+         (per3k (rep-str "ab" 1500 (strbuf-new 3000)))
+         (per5 (rep-str "abcde" 600 (strbuf-new 3000)))
+         (bin256 (bytes-ascending 0 (strbuf-new 256)))
+         (bin3k (rep-str bin256 12 (strbuf-new 3072)))
+         (rnd3k (mk-lcg16 0 3000 1234567 (strbuf-new 3000)))
+         (sa0 (ok (sa/sa-build s0))) (sa1 (ok (sa/sa-build s1)))
+         (sa1b0 (ok (sa/sa-build s1b0))) (sa1b255 (ok (sa/sa-build s1b255)))
+         (sa-same (ok (sa/sa-build same3k)))
+         (sa-per (ok (sa/sa-build per3k)))
+         (sa-per5 (ok (sa/sa-build per5)))
+         (sa-bin (ok (sa/sa-build bin3k)))
+         (sa-rnd (ok (sa/sa-build rnd3k)))
+         (fm-same (ok (fm/fm-build same3k)))
+         (fm-per (ok (fm/fm-build per3k)))
+         (fm-bin (ok (fm/fm-build bin3k)))
+         (fm-rnd (ok (fm/fm-build rnd3k)))
+         (q-head (sub rnd3k 0 8))
+         (q-tail (sub rnd3k 2992 3000))
+         (q-mid (sub rnd3k 1000 1008)))
+    (and (check (verify-sa-lcp s0 sa0) "SA empty")
+         (check (verify-sa-lcp s1 sa1) "SA 1B ascii")
+         (check (verify-sa-lcp s1b0 sa1b0) "SA 1B NUL")
+         (check (verify-sa-lcp s1b255 sa1b255) "SA 1B 0xFF")
+         (check (verify-sa-lcp same3k sa-same) "SA 3000B all-same fallback")
+         (check (verify-sa-lcp per3k sa-per) "SA 3000B periodic ab")
+         (check (verify-sa-lcp per5 sa-per5) "SA 3000B periodic abcde")
+         (check (verify-sa-lcp bin3k sa-bin) "SA 3072B binary 0..255")
+         (check (verify-sa-lcp rnd3k sa-rnd) "SA 3000B 16-sym try-sort-lms")
+         (check (and (fx= (fm/fm-count fm-same "aaa") 2998)
+                     (fx= (fm/fm-count fm-same "") 3001)
+                     (fx= (fm/fm-count fm-same "b") 0)
+                     (fx= (fm/fm-count fm-same (cat same3k "a")) 0)
+                     (fx= (fm/fm-count fm-same same3k) 1)) "FM overlapping and boundary")
+         (check (and (fx= (fm/fm-count fm-per "aba") 1499)
+                     (fx= (fm/fm-count fm-per "bab") 1499)
+                     (fx= (fm/fm-count fm-per "aa") 0)
+                     (fx= (len (ok (fm/fm-locate fm-per "ababab"))) 1498)) "FM periodic locate parity")
+         (check (and (fx= (fm/fm-count fm-bin (cat (bytes-byte 0) (bytes-byte 1) (bytes-byte 2))) 12)
+                     (fx= (fm/fm-count fm-bin (cat (bytes-byte 254) (bytes-byte 255) (bytes-byte 0))) 11)
+                     (fx= (fm/fm-count fm-bin (cat (bytes-byte 255) (bytes-byte 255))) 0)) "FM binary 0..255")
+         (check (and (fx= (fm/fm-count fm-rnd q-head) (sa/sa-count sa-rnd q-head))
+                     (fx= (fm/fm-count fm-rnd q-tail) (sa/sa-count sa-rnd q-tail))
+                     (fx= (fm/fm-count fm-rnd q-mid) (sa/sa-count sa-rnd q-mid))
+                     (fx= (fm/fm-count fm-rnd "zzzzzzzz") 0)
+                     (fx= (fm/fm-count fm-rnd "aabbcczz") 0)
+                     (fx= (len (ok (fm/fm-locate fm-rnd q-mid))) (fm/fm-count fm-rnd q-mid))) "FM 16-sym parity"))))
+
+;; Checks 1,000 deterministic present and absent queries for exact fm-build vs fm-encode->fm-decode parity.
+(def- fm-roundtrip-loop ((f1 fm/FmIndex) (f2 fm/FmIndex) (txt str) (i i64) (st i64)) -> bool
+  (if (fx>= i 1000) t
+    (let* ((ns (fxand (fx+ (fx* st 1103515245) 12345) 2147483647))
+           (qlen (fx+ 1 (fxand (fxshr ns 16) 11)))
+           (pos (fxmod (fxshr ns 4) (fx- (len txt) qlen)))
+           (q (if (fx= (fxand i 3) 0) (cat (sub txt pos (fx+ pos (fx- qlen 1))) "z") (sub txt pos (fx+ pos qlen)))))
+      (and (fx= (fm/fm-count f1 q) (fm/fm-count f2 q))
+           (or (fx> (fxand i 15) 0) (equal (ok (fm/fm-locate f1 q)) (ok (fm/fm-locate f2 q))))
+           (fm-roundtrip-loop f1 f2 txt (fx+ i 1) ns)))))
+
+;; Verifies Wasm32 --wasm-no-tail-call O(1)-stack safety of the 96B/64-symbol bit-sliced rank builder on a 70 KB text
+;; plus 1,000-query fm-encode -> fm-decode round-trip parity.
+(def- fm-wasm-stack () -> bool
+  (let* ((t (mk-lcg16 0 70000 4242 (strbuf-new 70000)))
+         (f1 (ok (fm/fm-build t)))
+         (f2 (ok (fm/fm-decode (ok (fm/fm-encode f1)))))
+         (q (sub t 1000 1008)))
+    (and (check (fx= (fm/fm-count f1 q) (sa/sa-count (ok (sa/sa-build t)) q)) "FM 70 KB bit-sliced build O(1) stack")
+         (check (fm-roundtrip-loop f1 f2 t 0 9876543) "FM 70 KB encode/decode 1000-query parity"))))
+
 ;; The marker is emitted only after the entire suite terminates without a raise.
 (def main () -> str
   (if (and (caps) (sparse) (empties) (invalid-wire) (oversized) (radix-bounds) (fst-reach-edges) (ac-wasm-stack)
+           (sa-fm-regress) (fm-wasm-stack)
            (cross-cutoff "abcdefghijklmnopqrstuvwxyz")
            (cross-cutoff "abcdefghijklmnopqrstuvwxyz0123456789")
            (cross-cutoff "abcdefghijklmnopqrstuvwxyz0")
