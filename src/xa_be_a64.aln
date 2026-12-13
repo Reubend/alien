@@ -1039,7 +1039,9 @@
     ;; ARMv8 Crypto Extensions for the AEAD leaves: (v-aese vd vn) / (v-aesmc vd vn) on 16B, (v-pmull vd vn vm) /
     ;; (v-pmull2 vd vn vm) 64x64 -> 128-bit carry-less multiply of the low / high D lanes.
     (v-aese (xa-be-a64-dproc2-word 1311262720 a1 a2 0))
+    (v-aesd (xa-be-a64-dproc2-word 1311266816 a1 a2 0))
     (v-aesmc (xa-be-a64-dproc2-word 1311270912 a1 a2 0))
+    (v-aesimc (xa-be-a64-dproc2-word 1311275008 a1 a2 0))
     (v-pmull (xa-be-a64-dproc2-word 249618432 a1 a2 a3))
     (v-pmull2 (xa-be-a64-dproc2-word 1323360256 a1 a2 a3))
     ;; (v-ext vd vn vm imm4): EXT Vd.16B byte extract; (v-rbit vd vn): RBIT Vd.16B;

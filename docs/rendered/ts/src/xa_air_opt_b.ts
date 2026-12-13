@@ -5843,12 +5843,12 @@ export function xaAirOptLShlFactorCore(fn: unknown): unknown {
   return xaAirOptLShlFactorCoreEx(fn, new Map());
 }
 
-/** Pre-PTW `-O2` post-cleanup (no `uiv2`/`cold-sink`, so IPA range/lsub stamping and PTW see untouched entry/cold blocks). */
+/** Pre-PTW `-O2` post-cleanup (defers shift factoring/`uiv2`/`cold-sink` until post-PTW so IPA, PTW, and twin LSR see unfactored AIR). */
 export function xaAirOptLO2PostPre(fn: unknown): unknown {
   if ((!al_truthy(xaAirOptLoopEnabledP(fn)))) {
     return fn;
   } else {
-    return xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(xaAirOptLShlFactorCore(xaAirOptLNormIdxFn(fn)))));
+    return xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(xaAirOptLNormIdxFn(fn))));
   }
 }
 

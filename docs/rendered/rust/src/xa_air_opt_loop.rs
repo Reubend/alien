@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 270 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 262 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3848,268 +3848,6 @@ pub fn xa_air_opt_loop_unforce_fn(fn_: Val) -> Val {
     }
 }
 
-/// True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
-pub fn xa_air_opt_loop_lsr_cold_dom_p(b: i64, h: i64, blocks: Val, idom: Val, fuel: i64) -> Val {
-    let at = xa_air_blk_attrs(al_vec_ref(blocks, b));
-    let p = idom.get(b);
-    if (al_truthy(&(xa_air_opt_licm_tag_p(at, "cold"))) ||
-        al_truthy(&(xa_air_opt_licm_tag_p(at, "pwf-cold")))) {
-        true
-    } else if ((b == h) || (fuel <= 0) || p.is_none() || (p == b)) {
-        None
-    } else {
-        xa_air_opt_loop_lsr_cold_dom_p(p, h, blocks, idom, al_wrap((fuel - 1)))
-    }
-}
-
-/// Block/inst scan rejecting `handler` blocks and `h.catch.enter`/`h.arena.{enter,exit}` ops (disables cold safepoints).
-pub fn xa_air_opt_loop_lsr_csp_scan(blocks: Val, b: i64, nb: i64, i: i64, insts: Val, ni: i64) -> Val {
-    if (i < ni) {
-        let op = xa_air_opt_licm_opstr(xa_air_inst_op(al_vec_ref(insts, i)));
-        if (!((op == "h.catch.enter") || (op == "h.arena.enter") || (op == "h.arena.exit"))) {
-            xa_air_opt_loop_lsr_csp_scan(blocks, b, nb, al_wrap((i + 1)), insts, ni)
-        } else {
-            None
-        }
-    } else if (b >= nb) {
-        true
-    } else {
-        let blk = al_vec_ref(blocks, b);
-        let is = xa_air_blk_insts(blk);
-        if (!(al_truthy(&(xa_air_opt_licm_tag_p(xa_air_blk_attrs(blk), "handler"))))) {
-            xa_air_opt_loop_lsr_csp_scan(blocks, al_wrap((b + 1)), nb, 0, is, is.len())
-        } else {
-            None
-        }
-    }
-}
-
-/// Caller-saved GPR clobber width (0..8); `csp-here` applies only in `cold` blocks of CSP-eligible fns.
-pub fn xa_air_opt_loop_lsr_inst_clob(ins: Val, csp_here: Val) -> i64 {
-    let op = xa_air_opt_licm_opstr(xa_air_inst_op(ins));
-    let c0 = (if (op.len() > 0) { al_at(op, 0) } else { 0 });
-    if (c0 == 108) {
-        if ((op == "l.store.wb") || (op == "l.alloc.fill") || (op == "l.memset") || (op == "l.sys")) {
-            8
-        } else if (op == "l.memcpy") {
-            4
-        } else if (op == "l.cpu.has") {
-            3
-        } else if (op == "l.isa") {
-            let ka = xa_air_v_get_attr(xa_air_inst_attrs(ins), "isa");
-            if (pairp(ka) && ((tail(ka) == "a64-hvc0") || (tail(ka) == "a64-smc0"))) {
-                8
-            } else {
-                3
-            }
-        } else if ((op == "l.alloc") ||
-            (op == "l.sdiv") ||
-            (op == "l.udiv") ||
-            (op == "l.srem") ||
-            (op == "l.urem") ||
-            (op == "l.mulh") ||
-            (op == "l.umulh") ||
-            (op == "l.cycles")) {
-            2
-        } else if ((op == "l.cas") ||
-            (((op == "l.shl") || (op == "l.shr") || (op == "l.sar")) &&
-                al_truthy(&({
-                    let as_ = xa_air_inst_args(ins);
-                    (pairp(as_) && (pairp(tail(as_)) && (!(al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i"))))))
-                })))) {
-            1
-        } else {
-            0
-        }
-    } else if (c0 == 118) {
-        0
-    } else if (c0 == 104) {
-        let info = xa_air_op_info(op);
-        if (info.is_none() || (!((nth(5, info) & 497) == 0))) {
-            8
-        } else {
-            0
-        }
-    } else if (c0 == 99) {
-        if ((op == "call.ext") || (op == "call.ext.raw") || (op == "call.clo")) {
-            8
-        } else if (op == "call.rt") {
-            let as_ = xa_air_inst_args(ins);
-            let nm = xa_air_v_callee_name(as_);
-            let na = xa_list_len(as_);
-            let nd = xa_list_len(xa_air_inst_dsts(ins));
-            if ((nm == "rt_w1d_hash_seed") && (na == 1) && (nd == 1)) {
-                0
-            } else if (((nm == "rt_w1d_in_nursery") || (nm == "rt_w1d_vec_writable")) && (na == 2) && (nd == 1)) {
-                1
-            } else if (al_truthy(&(csp_here)) &&
-                (!(al_truthy(&(xa_air_opt_l_dp_nogc_call_p(op, xa_air_inst_attrs(ins))))))) {
-                0
-            } else {
-                8
-            }
-        } else if (al_truthy(&(csp_here)) && ((op == "call") || (op == "call.u"))) {
-            0
-        } else {
-            8
-        }
-    } else {
-        8
-    }
-}
-
-/// Maximum caller-saved GPR clobber width (0..8) across `bids`; computes function CSP eligibility lazily on cold blocks.
-pub fn xa_air_opt_loop_lsr_clob(bids: Val, fn_: Val, blocks: Val, csp: Val, mx: i64, i: i64, insts: Val, ni: i64, csp_here: Val) -> i64 {
-    if (mx >= 8) {
-        8
-    } else if (i < ni) {
-        let k = xa_air_opt_loop_lsr_inst_clob(al_vec_ref(insts, i), csp_here);
-        xa_air_opt_loop_lsr_clob(bids, fn_, blocks, csp, (if (k > mx) { k } else { mx }), al_wrap((i + 1)), insts, ni, csp_here)
-    } else if bids.is_none() {
-        mx
-    } else {
-        let blk = al_vec_ref(blocks, head(bids));
-        let dc = xa_air_opt_licm_tag_p(xa_air_blk_attrs(blk), "cold");
-        let fa = xa_air_fn_attrs(fn_);
-        let is = xa_air_blk_insts(blk);
-        let csp1 = if (al_truthy(&(dc)) && al_eq(csp, sym("unk"))) {
-            if (!(al_truthy(&(xa_air_opt_licm_tag_p(fa, "isr"))))) {
-                if (!(al_truthy(&(xa_air_opt_licm_tag_p(fa, "acr-preempt"))))) {
-                    xa_air_opt_loop_lsr_csp_scan(blocks, 0, blocks.len(), 0, None, 0)
-                } else {
-                    None
-                }
-            } else {
-                None
-            }
-        } else {
-            csp
-        };
-        xa_air_opt_loop_lsr_clob(tail(bids), fn_, blocks, csp1, mx, 0, is, is.len(), (if al_truthy(&(dc)) { csp1 } else { None }))
-    }
-}
-
-/// Number of `'gp`-class header parameters in `ps` (excludes FP, SIMD, and `b1`).
-pub fn xa_air_opt_loop_lsr_hdr_gp(ps: Val, n: i64) -> i64 {
-    if ps.is_none() {
-        n
-    } else {
-        xa_air_opt_loop_lsr_hdr_gp(tail(ps), (if al_eq(xa_air_opt_licm_rclass(nth(1, head(ps))), sym("gp")) { al_wrap((n + 1)) } else { n }))
-    }
-}
-
-/// Unwraps free copy/re-tag/refine aliases (`l.val.bits`, `l.fix.word`, `l.copy`, `h.refine`) up to 8 hops.
-pub fn xa_air_opt_loop_lsr_canon_var(vn: Val, fx: Val, d: i64) -> Val {
-    let ins = (if (d >= 8) { None } else { xa_air_opt_loop_def(vn, fx) });
-    if ins.is_none() {
-        vn
-    } else {
-        let op = xa_air_opt_licm_opstr(xa_air_inst_op(ins));
-        let as_ = xa_air_inst_args(ins);
-        if (pairp(as_) &&
-            al_truthy(&(xa_air_opt_licm_var_p(head(as_)))) &&
-            ((op == "l.val.bits") || (op == "l.fix.word") || (op == "l.copy") || (op == "h.refine"))) {
-            xa_air_opt_loop_lsr_canon_var(nth(1, head(as_)), fx, al_wrap((d + 1)))
-        } else {
-            vn
-        }
-    }
-}
-
-/// True when `ins` defines a cheap rematerializable constant that does not permanently pin an invariant GPR.
-pub fn xa_air_opt_loop_lsr_remat_p(ins: Val) -> Val {
-    if (!ins.is_none()) {
-        {
-            let op = xa_air_opt_licm_opstr(xa_air_inst_op(ins));
-            let as_ = xa_air_inst_args(ins);
-            al_or(
-                if (op == "h.const") {
-                    if pairp(as_) {
-                        if pairp(head(as_)) {
-                            {
-                                let tg = head(head(as_));
-                                (
-                                    al_eq(tg, sym("imm-nil")) ||
-                                    (
-                                        al_eq(tg, sym("imm-t")) ||
-                                        (
-                                            al_eq(tg, sym("imm-i")) &&
-                                            (
-                                                numberp(nth(1, head(as_))) &&
-                                                ((nth(1, head(as_)) >= -268435456) && (nth(1, head(as_)) < 268435456))
-                                            )
-                                        )
-                                    )
-                                )
-                            }
-                        } else {
-                            None
-                        }
-                    } else {
-                        None
-                    }
-                } else {
-                    None
-                },
-                || (if (op == "l.add") { xa_air_opt_licm_no_vars_p(as_) } else { None })
-            )
-        }
-    } else {
-        None
-    }
-}
-
-/// Counts distinct meaningful live-through invariant `'gp` values read in non-cold-dominated blocks of `bids`.
-pub fn xa_air_opt_loop_lsr_inv_gp(bids: Val, lp: Val, fx: Val, ops: Val, i: i64, insts: Val, ni: i64, inv: Val) -> i64 {
-    if pairp(ops) {
-        let a = head(ops);
-        if al_truthy(&(xa_air_opt_licm_var_p(a))) {
-            let u = xa_air_opt_loop_lsr_canon_var(nth(1, a), fx, 0);
-            let vt = fx[2];
-            let st = if ((!inv.contains_key(u)) &&
-                    al_eq(xa_air_opt_licm_rclass(xa_air_opt_licm_type_of(u, vt)), sym("gp"))) {
-                xa_air_opt_licm_site(u, vt, fx[0])
-            } else {
-                None
-            };
-            let add = (
-                pairp(st) &&
-                (
-                    (!(lp[1].contains_key(nth(0, st)))) &&
-                    (!(al_truthy(&(xa_air_opt_loop_lsr_remat_p(nth(1, st))))))
-                )
-            );
-            xa_air_opt_loop_lsr_inv_gp(bids, lp, fx, tail(ops), i, insts, ni, (if al_truthy(&(add)) { map_put(inv, u, true) } else { inv }))
-        } else if (pairp(a) && al_eq(head(a), sym("blk-ref"))) {
-            let tid = fx[1].get(nth(1, a));
-            xa_air_opt_loop_lsr_inv_gp(bids, lp, fx, if (numberp(tid) && lp[1].contains_key(tid)) {
-                xa_append_fast(nth(2, a), tail(ops))
-            } else {
-                tail(ops)
-            }, i, insts, ni, inv)
-        } else if (pairp(a) && al_eq(head(a), sym("sw-arm"))) {
-            xa_air_opt_loop_lsr_inv_gp(bids, lp, fx, cons(nth(2, a), tail(ops)), i, insts, ni, inv)
-        } else {
-            xa_air_opt_loop_lsr_inv_gp(bids, lp, fx, tail(ops), i, insts, ni, inv)
-        }
-    } else if (i < ni) {
-        xa_air_opt_loop_lsr_inv_gp(bids, lp, fx, xa_air_inst_args(al_vec_ref(insts, i)), al_wrap((i + 1)), insts, ni, inv)
-    } else if bids.is_none() {
-        inv.len()
-    } else {
-        let b = head(bids);
-        let blocks = fx[0];
-        if al_truthy(&(xa_air_opt_loop_lsr_cold_dom_p(b, lp[0], blocks, fx[5], 32))) {
-            xa_air_opt_loop_lsr_inv_gp(tail(bids), lp, fx, None, 0, None, 0, inv)
-        } else {
-            let blk = al_vec_ref(blocks, b);
-            let is = xa_air_blk_insts(blk);
-            let tm = xa_air_blk_term(blk);
-            xa_air_opt_loop_lsr_inv_gp(tail(bids), lp, fx, (if tm.is_none() { None } else { xa_air_term_args(tm) }), 0, is, is.len(), inv)
-        }
-    }
-}
-
 /// Strength-reduction spec of `ins` for `mode` ('mul or 'shl), or nil: ('b K) for X*K / X<<s, ('s K) for (l.sar X 3)*K.
 pub fn xa_air_opt_loop_sr_spec(ins: Val, lp: Val, iv: Val, fx: Val, mode: Val) -> Val {
     let op = xa_air_opt_licm_opstr(xa_air_inst_op(ins));
@@ -4267,7 +4005,7 @@ pub fn xa_air_opt_loop_drop(insts: Val, i: i64, n: i64, dead: Val, acc: Val) -> 
 }
 
 /// Strength reduction of one plain-add loop: admits `l.mul` up to `room`, then `l.shl` within x86-64 caller-saved GPR
-/// headroom `7 - clob - gp_live` (keeps 1-cycle shifts when `gp_live >= 7` instead of assuming root sharing or 16 GPRs).
+/// headroom `7 - clob_union - gp_live` (using backend clobber union and CFG live-through liveness).
 pub fn xa_air_opt_loop_lsr(fn_: Val, fx: Val, lp: Val, iv: Val) -> Val {
     let blocks = fx[0];
     let bids = lp[2];
@@ -4277,23 +4015,25 @@ pub fn xa_air_opt_loop_lsr(fn_: Val, fx: Val, lp: Val, iv: Val) -> Val {
     } else {
         0
     };
-    let clob = if (room > 0) {
-        xa_air_opt_loop_lsr_clob(bids, fn_, blocks, sym("unk"), 0, 0, None, 0, None)
-    } else {
-        8
-    };
-    let gp_live = if (al_wrap((clob + gp_hps)) < 7) {
-        al_wrap((gp_hps + xa_air_opt_loop_lsr_inv_gp(bids, lp, fx, None, 0, None, 0, HashMap::new())))
-    } else {
-        8
-    };
-    let avail = al_wrap((al_wrap((7 - clob)) - gp_live));
-    let shl_room = (if (avail <= 0) { 0 } else { (if (avail < room) { avail } else { room }) });
     let c1 = if (room > 0) {
         xa_air_opt_loop_sr_cands(bids, lp, iv, fx, room, sym("mul"), 0, None, 0, None)
     } else {
         None
     };
+    let need_shl = ((room > 0) && (xa_list_len(c1) < room));
+    let clob = if al_truthy(&(need_shl)) {
+        xa_air_opt_loop_lsr_clob(bids, fn_, blocks, sym("unk"), 0, 0, None, 0, None)
+    } else {
+        8
+    };
+    let s0 = if (al_truthy(&(need_shl)) && (al_wrap((clob + gp_hps)) < 7)) {
+        xa_air_opt_loop_sr_cands(bids, lp, iv, fx, 1, sym("shl"), 0, None, 0, None)
+    } else {
+        None
+    };
+    let gp_live = (if pairp(s0) { al_wrap((gp_hps + xa_air_opt_loop_lsr_inv_gp(lp, fx))) } else { 8 });
+    let avail = al_wrap((al_wrap((7 - clob)) - gp_live));
+    let shl_room = (if (avail <= 0) { 0 } else { (if (avail < room) { avail } else { room }) });
     let cands = reverse(
         if (xa_list_len(c1) < shl_room) {
             xa_air_opt_loop_sr_cands(bids, lp, iv, fx, shl_room, sym("shl"), 0, None, 0, c1)

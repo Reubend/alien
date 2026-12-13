@@ -63,7 +63,7 @@
        "         (o2 (bytes-aes256-gcm-open k2 n \"aad\" c2))\n"
        "         (c3 (bytes-chacha20-poly1305-seal k2 n \"aad\" \"hello world\"))\n"
        "         (o3 (bytes-chacha20-poly1305-open k2 n \"aad\" c3))\n"
-       "         (e (bytes-aes128-ecb-block k k))\n"
+       "         (e (cat (bytes-aes128-ecb-block k k) (bytes-aes256-ecb-block k2 k) (bytes-aes128-ecb-decrypt-block k k) (bytes-aes256-ecb-decrypt-block k2 k) (bytes-aes128-cbc-mac k k k) (bytes-aes128-ctr32be k k \"hello\")))\n"
        "         (h (cat (bytes-sha512 \"x\") (bytes-sha384 \"y\") (bytes-sha1 \"z\")))\n"
        "         (st (cat k2 k2 k2 k2 k2 k2 (sub k2 0 8)))\n"
        "         (kk (cat (bytes-keccak-f1600 st) (bytes-keccak-f1600-4x (cat st st st st))))\n"
@@ -75,7 +75,8 @@
 
 ;; Every hand-emitted crypto leaf symbol of the x86-64 fixture.
 (def- x64-leaves () -> (list str)
-  (list "rt_aead_hw_probe" "rt_aead_aes128_ecb_hw" "rt_aead_aes128_gcm_hw" "rt_aead_aes256_gcm_hw"
+  (list "rt_aead_hw_probe" "rt_aead_aes128_ecb_hw" "rt_aead_aes_ecb_hw" "rt_aead_aes128_cbcmac_hw" "rt_aead_aes128_ctr_hw"
+        "rt_aead_aes128_gcm_hw" "rt_aead_aes256_gcm_hw"
         "rt_aead_chacha20_avx2" "rt_aead_chacha20_avx512" "rt_aead_aes256_gcm_siv_hw"
         "rt_argon2_fill_block_avx512" "rt_argon2_fill_block_avx2"
         "rt_sha512_hw_probe" "rt_sha512_blocks_hw" "rt_sha512_blocks_avx512"
@@ -84,11 +85,13 @@
         "rt_fe25519_mul_hw" "rt_fe25519_sq_hw" "rt_fe25519_add_hw" "rt_fe25519_sub_hw"
         "rt_p256_mont_mul_hw" "rt_p256_mont_sq_hw" "rt_p256_add_hw" "rt_p256_sub_hw"
         "rt_p256_dbl_hw" "rt_p256_madd_hw" "rt_fe25519_ed_dbl_hw" "rt_fe25519_ed_add_hw" "rt_ecc_lookup_hw"
+        "rt_p384_mont_mul_hw" "rt_p384_mont_sq_hw" "rt_p384_add_hw" "rt_p384_sub_hw" "rt_p384_lookup_hw"
         "rt_modexp_hw_probe" "rt_mont_mul_hw" "rt_mont_sqr_hw" "rt_mont_gather_hw" "rt_mont_rmodn_hw"))
 
 ;; Every hand-emitted crypto leaf symbol of the AArch64 fixture.
 (def- a64-leaves () -> (list str)
-  (list "rt_aead_hw_probe" "rt_aead_aes128_ecb_hw" "rt_aead_aes128_gcm_hw" "rt_aead_aes256_gcm_hw"
+  (list "rt_aead_hw_probe" "rt_aead_aes128_ecb_hw" "rt_aead_aes_ecb_hw" "rt_aead_aes128_cbcmac_hw" "rt_aead_aes128_ctr_hw"
+        "rt_aead_aes128_gcm_hw" "rt_aead_aes256_gcm_hw"
         "rt_aead_chacha20_avx2" "rt_sha512_hw_probe" "rt_sha512_blocks_hw" "rt_pqc_hw_probe" "rt_keccak1x_hw"
         "rt_sha256_blocks_shani" "rt_sha1_blocks_shani" "rt_ntt_a64" "rt_pqmul_a64"))
 
@@ -151,6 +154,7 @@
     (list "x64 ECC ADX with scrub" "31c0 66480f38f607 f3480f38f607 31c0 c3" "P" "" "rt_fe25519_mul_hw")
     (list "x64 ECC madd secret branch on neg rdx" "4885d2 7400 31c0 31d2 c3" "F" "conditional branch on secret data" "rt_p256_madd_hw")
     (list "x64 ECC lookup secret branch on k r8" "4d85c0 7400 31c0 4531c0 c3" "F" "conditional branch on secret data" "rt_ecc_lookup_hw")
+    (list "x64 P-384 lookup secret branch on k rdx" "4885d2 7400 31c0 31d2 c3" "F" "conditional branch on secret data" "rt_p384_lookup_hw")
     (list "x64 secret-indexed load [rsi + rax]" "488b07 488b1c06 c3" "F" "secret-indexed memory access")
     (list "x64 secret-indexed store" "488b07 48891c06 c3" "F" "secret-indexed memory access")
     (list "x64 idiv" "48f7f9 c3" "F" "idiv (variable-latency divide)")
@@ -281,16 +285,39 @@
   (if (null gs) (cons fails n) (sum-groups (cdr gs) (append fails (car (car gs))) (fx+ n (cdr (car gs))))))
 
 ;; A single SQR instruction requests 1,000 squarings; a small sandbox budget must not admit it.
+;; Also verifies calibrated fuel for P-256 op 16 (e=1 vmul) and P-384 ops 24 (p384-mulp), 18 (p384-sqr), and 17 (p384-mul).
 (def- check-ecc-fuel ((compiler str) (dir str)) -> (pair (list str) i64) (!fs !exec)
   (let* ((src (cat dir "/ecc-fuel.aln"))
          (_w (write-file src
-               (cat "(def run () !jit\n"
-                    "  (let* ((g '((def work ((code str)) (at (i64-vec-ecc (i64-vec-make 4 0) code 0 1) 0))))\n"
-                    "         (args (list (cat (bytes-u32 1) (bytes-u32 8000))))\n"
-                    "         (low (xa-jit-sandbox g \"work\" args \"none\" 8388608 100))\n"
-                    "         (high (xa-jit-sandbox g \"work\" args \"none\" 8388608 10000)))\n"
+               (cat "(def rep17 ((n i64) (acc str)) (if (<= n 0) acc (rep17 (- n 1) (cat acc (bytes-u32 17) (bytes-u32 0)))))\n"
+                    "(def run () !jit\n"
+                    "  (let* ((g '((def work ((n i64) (code str) (hi i64)) (at (i64-vec-ecc (i64-vec-make n 0) code 0 hi) 0))))\n"
+                    "         (a-sqr (list 4 (cat (bytes-u32 1) (bytes-u32 8000)) 1))\n"
+                    "         (low (xa-jit-sandbox g \"work\" a-sqr \"none\" 8388608 100))\n"
+                    "         (high (xa-jit-sandbox g \"work\" a-sqr \"none\" 8388608 10000))\n"
+                    "         (a-vmul (list 220 (cat (bytes-u32 48) (bytes-u32 16777216)) 1))\n"
+                    "         (vm-lo (xa-jit-sandbox g \"work\" a-vmul \"none\" 8388608 18000))\n"
+                    "         (vm-hi (xa-jit-sandbox g \"work\" a-vmul \"none\" 8388608 30000))\n"
+                    "         (a-mp (list 18 (cat (bytes-u32 24) (bytes-u32 0)) 1))\n"
+                    "         (mp-lo (xa-jit-sandbox g \"work\" a-mp \"none\" 8388608 60000))\n"
+                    "         (mp-hi (xa-jit-sandbox g \"work\" a-mp \"none\" 8388608 100000))\n"
+                    "         (a-s384 (list 6 (cat (bytes-u32 18) (bytes-u32 8000)) 1))\n"
+                    "         (s3-lo (xa-jit-sandbox g \"work\" a-s384 \"none\" 8388608 9000))\n"
+                    "         (s3-hi (xa-jit-sandbox g \"work\" a-s384 \"none\" 8388608 12000))\n"
+                    "         (a-m384 (list 6 (rep17 100 \"\") 100))\n"
+                    "         (m3-lo (xa-jit-sandbox g \"work\" a-m384 \"none\" 8388608 800))\n"
+                    "         (m3-hi (xa-jit-sandbox g \"work\" a-m384 \"none\" 8388608 2000)))\n"
                     "    (if (and (eq (at low 0) 'err) (equal (at low 1) \"Sandbox fuel limit exceeded\")\n"
-                    "             (eq (at high 0) 'ok) (= (at high 1) 0)) 'ecc-fuel-ok (list low high))))\n")))
+                    "             (eq (at high 0) 'ok) (= (at high 1) 0)\n"
+                    "             (eq (at vm-lo 0) 'err) (equal (at vm-lo 1) \"Sandbox fuel limit exceeded\")\n"
+                    "             (eq (at vm-hi 0) 'ok) (= (at vm-hi 1) 0)\n"
+                    "             (eq (at mp-lo 0) 'err) (equal (at mp-lo 1) \"Sandbox fuel limit exceeded\")\n"
+                    "             (eq (at mp-hi 0) 'ok) (= (at mp-hi 1) 0)\n"
+                    "             (eq (at s3-lo 0) 'err) (equal (at s3-lo 1) \"Sandbox fuel limit exceeded\")\n"
+                    "             (eq (at s3-hi 0) 'ok) (= (at s3-hi 1) 0)\n"
+                    "             (eq (at m3-lo 0) 'err) (equal (at m3-lo 1) \"Sandbox fuel limit exceeded\")\n"
+                    "             (eq (at m3-hi 0) 'ok) (= (at m3-hi 1) 0))\n"
+                    "      'ecc-fuel-ok (list low high vm-lo vm-hi mp-lo mp-hi s3-lo s3-hi m3-lo m3-hi))))\n")))
          (r (run (list compiler "--jit-aln" src "--call" "run"))))
     (cons (chk (and (fx= (cdr r) 0) (str-has (car r) "ecc-fuel-ok")) (cat "ECC sandbox fuel: " (car r)) nil) 1)))
 

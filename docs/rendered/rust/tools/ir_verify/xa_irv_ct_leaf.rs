@@ -1108,6 +1108,11 @@ pub fn xcl_x64_ecc_leaves() -> Val {
         "rt_fe25519_ed_dbl_hw",
         "rt_fe25519_ed_add_hw",
         "rt_ecc_lookup_hw",
+        "rt_p384_mont_mul_hw",
+        "rt_p384_mont_sq_hw",
+        "rt_p384_add_hw",
+        "rt_p384_sub_hw",
+        "rt_p384_lookup_hw",
         "rt_mont_mul_hw",
         "rt_mont_sqr_hw",
         "rt_mont_gather_hw",
@@ -1125,6 +1130,9 @@ pub fn xcl_policy(arch: String, name: String) -> Val {
             vec!["rt_sha512_hw_probe", 0, 0],
             vec!["rt_pqc_hw_probe", 0, 0],
             vec!["rt_aead_aes128_ecb_hw", 1, 0, vec![1, 2, 3, 4, 9]],
+            vec!["rt_aead_aes_ecb_hw", 1, 0, vec![1, 2, 3, 4, 5, 6, 7, 8, 9]],
+            vec!["rt_aead_aes128_cbcmac_hw", 1, 0, vec![1, 2, 3, 4, 9]],
+            vec!["rt_aead_aes128_ctr_hw", 1, 0, vec![1, 2, 3, 4, 9, 13, 14]],
             vec!["rt_aead_aes128_gcm_hw", 1, 1],
             vec!["rt_aead_aes256_gcm_hw", 1, 1],
             vec!["rt_aead_chacha20_avx2", 1, 1, sym("strict-cc")],
@@ -1141,6 +1149,9 @@ pub fn xcl_policy(arch: String, name: String) -> Val {
             vec!["rt_sha512_hw_probe", 0, 0],
             vec!["rt_pqc_hw_probe", 0, 0],
             vec!["rt_aead_aes128_ecb_hw", 1, 0],
+            vec!["rt_aead_aes_ecb_hw", 1, 0],
+            vec!["rt_aead_aes128_cbcmac_hw", 1, 0],
+            vec!["rt_aead_aes128_ctr_hw", 1, 0],
             vec!["rt_aead_aes128_gcm_hw", 1, 1],
             vec!["rt_aead_aes256_gcm_hw", 1, 1],
             vec!["rt_aead_chacha20_avx2", 1, 1],
@@ -1193,6 +1204,9 @@ pub fn xcl_known_leaves(arch: String) -> Val {
             "rt_sha512_hw_probe",
             "rt_pqc_hw_probe",
             "rt_aead_aes128_ecb_hw",
+            "rt_aead_aes_ecb_hw",
+            "rt_aead_aes128_cbcmac_hw",
+            "rt_aead_aes128_ctr_hw",
             "rt_aead_aes128_gcm_hw",
             "rt_aead_aes256_gcm_hw",
             "rt_aead_chacha20_avx2",
@@ -1210,6 +1224,9 @@ pub fn xcl_known_leaves(arch: String) -> Val {
                 "rt_sha512_hw_probe",
                 "rt_pqc_hw_probe",
                 "rt_aead_aes128_ecb_hw",
+                "rt_aead_aes_ecb_hw",
+                "rt_aead_aes128_cbcmac_hw",
+                "rt_aead_aes128_ctr_hw",
                 "rt_aead_aes128_gcm_hw",
                 "rt_aead_aes256_gcm_hw",
                 "rt_aead_chacha20_avx2",
@@ -1322,7 +1339,8 @@ pub fn xcl_audit(code: String, p: i64, size: i64, addr: i64, arch: String, sym_2
     let init_regs = (if (pk == 1) { vec![cons(ctxk, 3)] } else { (if ((arch == "x86-64") &&
         ((sym_2 == "rt_p256_madd_hw") ||
             (sym_2 == "rt_fe25519_ed_add_hw") ||
-            (sym_2 == "rt_mont_gather_hw"))) { vec![cons(2, 2)] } else { (if ((arch == "x86-64") && (sym_2 == "rt_ecc_lookup_hw")) { vec![cons(8, 2)] } else { None }) }) });
+            (sym_2 == "rt_mont_gather_hw") ||
+            (sym_2 == "rt_p384_lookup_hw"))) { vec![cons(2, 2)] } else { (if ((arch == "x86-64") && (sym_2 == "rt_ecc_lookup_hw")) { vec![cons(8, 2)] } else { None }) }) });
     let st0 = xcl_init_st(al_at(av, 0), init_regs);
     let extra = (if (pol.len() > 2) { al_at(pol, 2) } else { None });
     let strict_cc = al_eq(extra, sym("strict-cc"));

@@ -10,6 +10,8 @@
 ;;; `qemu-aarch64 -cpu max` (both dispatch settings, with QEMU op-log evidence that AESE/PMULL ran only when enabled).
 ;;; Every digest set must equal the live OpenSSL libcrypto oracle (python3 ctypes). Missing tools report [SKIP].
 
+(import elf :as elf)
+(import result :as res)
 (import sh :as sh)
 (import str :as s)
 
@@ -46,9 +48,33 @@
        "try:\n L=ctypes.CDLL('libcrypto.so.3')\nexcept OSError:\n print('SKIP libcrypto.so.3'); sys.exit(0)\n"
        "V=ctypes.c_void_p; P=ctypes.c_char_p; I=ctypes.c_int; R=ctypes.POINTER(I)\n"
        "L.EVP_CIPHER_CTX_new.restype=V; L.EVP_aes_128_gcm.restype=V; L.EVP_aes_256_gcm.restype=V\n"
+       "L.EVP_aes_128_ecb.restype=V; L.EVP_aes_256_ecb.restype=V; L.EVP_aes_128_cbc.restype=V\n"
        "L.EVP_EncryptInit_ex.argtypes=[V,V,V,P,P]; L.EVP_EncryptUpdate.argtypes=[V,P,R,P,I]\n"
        "L.EVP_EncryptFinal_ex.argtypes=[V,P,R]; L.EVP_CIPHER_CTX_ctrl.argtypes=[V,I,I,V]\n"
+       "L.EVP_DecryptInit_ex.argtypes=[V,V,V,P,P]; L.EVP_DecryptUpdate.argtypes=[V,P,R,P,I]\n"
+       "L.EVP_DecryptFinal_ex.argtypes=[V,P,R]; L.EVP_CIPHER_CTX_set_padding.argtypes=[V,I]\n"
        "L.EVP_CIPHER_CTX_free.argtypes=[V]; L.OpenSSL_version.restype=P; L.OpenSSL_version.argtypes=[I]\n"
+       "def ecb(c,k,b,dec=False):\n"
+       " x=L.EVP_CIPHER_CTX_new(); o=I(0); out=ctypes.create_string_buffer(len(b)+16)\n"
+       " if dec:\n"
+       "  assert L.EVP_DecryptInit_ex(x,c(),None,k,None)==1; L.EVP_CIPHER_CTX_set_padding(x,0)\n"
+       "  assert L.EVP_DecryptUpdate(x,out,ctypes.byref(o),b,len(b))==1\n"
+       " else:\n"
+       "  assert L.EVP_EncryptInit_ex(x,c(),None,k,None)==1; L.EVP_CIPHER_CTX_set_padding(x,0)\n"
+       "  assert L.EVP_EncryptUpdate(x,out,ctypes.byref(o),b,len(b))==1\n"
+       " L.EVP_CIPHER_CTX_free(x); return out.raw[:len(b)]\n"
+       "def cbcmac(k,iv,blks):\n"
+       " if not blks: return iv\n"
+       " x=L.EVP_CIPHER_CTX_new(); o=I(0); out=ctypes.create_string_buffer(len(blks)+16)\n"
+       " assert L.EVP_EncryptInit_ex(x,L.EVP_aes_128_cbc(),None,k,iv)==1; L.EVP_CIPHER_CTX_set_padding(x,0)\n"
+       " assert L.EVP_EncryptUpdate(x,out,ctypes.byref(o),blks,len(blks))==1\n"
+       " L.EVP_CIPHER_CTX_free(x); return out.raw[len(blks)-16:len(blks)]\n"
+       "def ctr32be(k,iv,pt):\n"
+       " if not pt: return b''\n"
+       " c=int.from_bytes(iv[12:16],'big'); pfx=iv[:12]; ks=bytearray()\n"
+       " for i in range((len(pt)+15)//16):\n"
+       "  ks.extend(ecb(L.EVP_aes_128_ecb,k,pfx+((c+i)&0xffffffff).to_bytes(4,'big')))\n"
+       " return bytes(a^b for a,b in zip(pt,ks[:len(pt)]))\n"
        "def seal(c,k,n,a,p):\n"
        " x=L.EVP_CIPHER_CTX_new(); assert L.EVP_EncryptInit_ex(x,c(),None,k,n)==1; o=I(0)\n"
        " if a: assert L.EVP_EncryptUpdate(x,None,ctypes.byref(o),a,len(a))==1\n"
@@ -57,6 +83,15 @@
        " t=ctypes.create_string_buffer(16); assert L.EVP_CIPHER_CTX_ctrl(x,0x10,16,t)==1; L.EVP_CIPHER_CTX_free(x)\n"
        " return b.raw[:len(p)]+t.raw\n"
        "def pat(n,s): return bytes((i*7+s+(i>>8))&255 for i in range(n))\n"
+       "am=bytearray()\n"
+       "for i in range(8):\n"
+       " k16=pat(16,31+i); k32=pat(32,53+i); b=pat(16,71+i)\n"
+       " am.extend(ecb(L.EVP_aes_256_ecb,k32,b)); am.extend(ecb(L.EVP_aes_128_ecb,k16,b,True)); am.extend(ecb(L.EVP_aes_256_ecb,k32,b,True))\n"
+       "for nb in [0,1,2,3,4,5,16]: am.extend(cbcmac(pat(16,97+nb),pat(16,113+nb),pat(nb*16,131+nb)))\n"
+       "for n in [0,1,5,15,16,17,31,32,48,63,64,65,80,128,257]:\n"
+       " k16=pat(16,149+n); pt=pat(n,191+n)\n"
+       " am.extend(ctr32be(k16,pat(16,163+n),pt)); am.extend(ctr32be(k16,pat(12,173+n)+bytes.fromhex('fffffffe'),pt))\n"
+       "print('AESMODES',hashlib.sha256(am).hexdigest())\n"
        "X={2047,2048,2049,4095,4096,4097,8191,8192,8193,16320,16383,16384}\n"
        "print('VERSION',L.OpenSSL_version(0).decode())\n"
        "for n in range(16385):\n"
@@ -167,12 +202,190 @@
   (let ((ci (sh/read-file-or "/proc/cpuinfo" "")))
     (and (s/contains ci " aes") (s/contains ci " pclmulqdq"))))
 
-;; x86-64: build -O2 and -O1; KATs under automatic dispatch, ALIEN_NO_HW_AEAD=1, -O1 and GC64K; HW-path speed check;
-;; then digest sweeps (auto, forced portable, -O1 under GC64K) against the reference set.
-(def- x64-section ((alien str) (wd str) (want-m (map str bool)) (sc Score)) -> Score (!io !fs-ro !exec !try)
+;; Build a raw byte string from an explicit list of byte values `xs`.
+(def- mk-bytes ((xs (list i64)) (sb !strbuf)) -> str
+  (if (null xs) (strbuf-to-str sb) (mk-bytes (cdr xs) (strbuf-push-byte! sb (car xs)))))
+
+;; Find the byte slice of named symbol `sym-name` in parsed ELF64 `ef` (`img` raw file bytes), or "".
+(def- elf-sym-bytes-loop ((img str) (ef elf/ElfFile) (syms (vec elf/ElfSym)) (i i64) (n i64) (sym-name str)) -> str
+  (if (fx>= i n)
+    ""
+    (let ((sym (at syms i)))
+      (if (equal (elf/elfsym-name sym) sym-name)
+        (let* ((off (elf/elf-vaddr-to-offset (elf/elffile-phdrs ef) (elf/elfsym-value sym)))
+               (rsz (elf/elfsym-size sym)))
+          (if (and (fx>= off 0) (> rsz 0) (<= rsz 1048576))
+            (let ((sz (f64->int (f64 rsz))))
+              (if (fx<= (fx+ off sz) (len img)) (sub img off (fx+ off sz)) ""))
+            ""))
+        (elf-sym-bytes-loop img ef syms (fx+ i 1) n sym-name)))))
+
+;; Extract exact machine bytes of symbol `sym-name` from ELF64 image `img`, or "" if missing/malformed.
+(def- elf-sym-bytes ((img str) (sym-name str)) -> str
+  (match (elf/elf-parse img)
+    ((res/Ok ef)
+     (let ((syms (elf/elffile-symtab ef)))
+       (elf-sym-bytes-loop img ef syms 0 (len syms) sym-name)))
+    ((res/Err _) "")))
+
+;; True when slice `bs` contains any 16-byte XMM load encoding (`movdqu`/`movdqa`/`vmovdqu`/`vmovdqa`/`movups`).
+(def- has-16b-load-p ((bs str)) -> bool
+  (or (fx>= (string-find bs (mk-bytes (list 243 15 111) (strbuf-new 3)) 0) 0)
+      (fx>= (string-find bs (mk-bytes (list 102 15 111) (strbuf-new 3)) 0) 0)
+      (fx>= (string-find bs (mk-bytes (list 197 250 111) (strbuf-new 3)) 0) 0)
+      (fx>= (string-find bs (mk-bytes (list 197 249 111) (strbuf-new 3)) 0) 0)
+      (fx>= (string-find bs (mk-bytes (list 15 16) (strbuf-new 2)) 0) 0)))
+
+;; Verify exact 5-byte (`mov (%rsi), %eax; movzbq 4(%rsi), %rdx`) and 12-byte (`movq (%rsi), %xmm0; movd 8(%rsi), %xmm1;
+;; punpcklqdq`) AAD partial-block load widths in machine code `code`, rejecting any 16-byte load on either fast path.
+(def- aad512-widths-ok-p ((code str)) -> bool
+  (let* ((hdr12 (mk-bytes (list 72 131 249 12 116) (strbuf-new 5)))
+         (hdr5 (mk-bytes (list 72 131 249 5 117) (strbuf-new 5)))
+         (ld5 (mk-bytes (list 139 6 72 15 182 86 4) (strbuf-new 7)))
+         (ld12 (mk-bytes (list 243 15 126 6 102 15 110 78 8 102 15 108 193) (strbuf-new 13)))
+         (p (string-find code hdr12 0)))
+    (if (or (fx< p 0) (fx> (fx+ p 12) (len code)) (not (string-eq-at code (fx+ p 6) hdr5)))
+      nil
+      (let* ((d12 (byte code (fx+ p 5)))
+             (dcp (byte code (fx+ p 11)))
+             (s5-lo (fx+ p 12))
+             (s5-hi (fx+ s5-lo dcp))
+             (s12-lo (fx+ (fx+ p 6) d12))
+             (s12-hi (fx+ s12-lo 13)))
+        (if (or (fx< d12 1) (fx>= d12 128) (fx< dcp 7) (fx>= dcp 128)
+                (fx> s5-hi (len code)) (fx> s12-hi (len code)))
+          nil
+          (let ((s5 (sub code s5-lo s5-hi))
+                (s12 (sub code s12-lo s12-hi)))
+            (and (string-eq-at s5 0 ld5)
+                 (not (has-16b-load-p s5))
+                 (equal s12 ld12)
+                 (not (has-16b-load-p s12)))))))))
+
+;; Source of the pure-Alien differential dead-stack scrub probe covering all 9 portable AES entrypoints under ALIEN_NO_HW_AEAD=1.
+;; Calibrates the bottom of a 256-frame recursion (`deep-run`), then runs each op with two distinct keys/blocks and scans
+;; `/proc/self/mem` `[win-lo, win-hi)` (strictly inside callee frames below `deep-run`) for any secret-dependent spill words.
+(def- aes-stack-scrub-probe-src () -> str
+  (cat "(import str :as s)\n"
+       "(def- hex-val ((c i64)) -> i64\n"
+       "  (cond ((and (fx>= c 48) (fx<= c 57)) (fx- c 48)) ((and (fx>= c 97) (fx<= c 102)) (fx- c 87)) (t -1)))\n"
+       "(def- parse-hex ((st str) (i i64) (end i64) (acc i64)) -> i64\n"
+       "  (if (fx>= i end) acc (let ((d (hex-val (byte st i)))) (if (fx< d 0) -1 (parse-hex st (fx+ i 1) end (fx+ (fxshl acc 4) d))))))\n"
+       "(def- find-stack-range ((lines (list str))) -> (pair i64 i64)\n"
+       "  (if (null lines) (cons 0 0)\n"
+       "    (let ((ln (car lines)))\n"
+       "      (if (s/contains ln \"[stack]\")\n"
+       "        (let* ((dash (string-find ln \"-\" 0)) (sp (string-find ln \" \" 0)))\n"
+       "          (cons (parse-hex ln 0 dash 0) (parse-hex ln (fx+ dash 1) sp 0)))\n"
+       "        (find-stack-range (cdr lines))))))\n"
+       "(def- deep-run ((d i64) (op i64) (k str) (iv str) (blk str)) -> i64\n"
+       "  (if (fx> d 0) (fx+ 1 (deep-run (fx- d 1) op k iv blk))\n"
+       "    (if (fx< op 0) 0\n"
+       "      (let ((r (cond ((fx= op 0) (bytes-aes128-ecb-block k blk))\n"
+       "                     ((fx= op 1) (bytes-aes256-ecb-block k blk))\n"
+       "                     ((fx= op 2) (bytes-aes128-ecb-decrypt-block k blk))\n"
+       "                     ((fx= op 3) (bytes-aes256-ecb-decrypt-block k blk))\n"
+       "                     ((fx= op 4) (bytes-aes128-cbc-mac k iv blk))\n"
+       "                     ((fx= op 5) (bytes-aes128-ctr32be k iv blk))\n"
+       "                     ((fx= op 6) (bytes-aes256-gcm-seal k iv \"\" blk))\n"
+       "                     (t (bytes-aes256-gcm-siv-seal k iv \"\" blk)))))\n"
+       "        (len r)))))\n"
+       "(def- deep-run-sslot ((d i64) (sl i64) (blk str)) -> i64\n"
+       "  (if (fx> d 0) (fx+ 1 (deep-run-sslot (fx- d 1) sl blk)) (len (secret-slot-aes128-ecb sl blk))))\n"
+       "(def- first-diff ((s1 str) (s2 str) (off i64) (end i64)) -> i64\n"
+       "  (cond ((fx>= off end) -1) ((not (fx= (byte s1 off) (byte s2 off))) off) (t (first-diff s1 s2 (fx+ off 1) end))))\n"
+       "(def- looks-secret ((st str) (off i64)) -> bool\n"
+       "  (let ((b7 (byte st (fx+ off 7))) (b6 (byte st (fx+ off 6))) (b5 (byte st (fx+ off 5))) (b4 (byte st (fx+ off 4))))\n"
+       "    (and (not (and (fx= b7 0) (fx= b6 0) (fx= b5 0) (fx= b4 0)))\n"
+       "         (not (and (fx= b7 0) (fx= b6 0) (fx>= b5 80) (fx<= b5 127))))))\n"
+       "(def- count-secret-diffs ((s1 str) (s2 str) (off i64) (end i64) (hits i64)) -> i64\n"
+       "  (if (fx>= off end) hits\n"
+       "    (let* ((eq8 (and (fx= (byte s1 off) (byte s2 off)) (fx= (byte s1 (fx+ off 1)) (byte s2 (fx+ off 1)))\n"
+       "                     (fx= (byte s1 (fx+ off 2)) (byte s2 (fx+ off 2))) (fx= (byte s1 (fx+ off 3)) (byte s2 (fx+ off 3)))\n"
+       "                     (fx= (byte s1 (fx+ off 4)) (byte s2 (fx+ off 4))) (fx= (byte s1 (fx+ off 5)) (byte s2 (fx+ off 5)))\n"
+       "                     (fx= (byte s1 (fx+ off 6)) (byte s2 (fx+ off 6))) (fx= (byte s1 (fx+ off 7)) (byte s2 (fx+ off 7)))))\n"
+       "           (hit (and (not eq8) (or (looks-secret s1 off) (looks-secret s2 off)))))\n"
+       "      (count-secret-diffs s1 s2 (fx+ off 8) end (if hit (fx+ hits 1) hits)))))\n"
+       "(def- probe-op ((fd i64) (lo i64) (sz i64) (wlo i64) (whi i64) (op i64) (k1 str) (k2 str) (iv1 str) (iv2 str) (b1 str) (b2 str)) -> i64 (!fs-ro)\n"
+       "  (let* ((_a (deep-run 256 op k1 iv1 b1)) (m1 (fd-pread fd sz lo))\n"
+       "         (_b (deep-run 256 op k2 iv2 b2)) (m2 (fd-pread fd sz lo)))\n"
+       "    (count-secret-diffs m1 m2 wlo whi 0)))\n"
+       "(def xa-cli-main () (!io !fs)\n"
+       "  (let* ((rng (find-stack-range (s/split-lines (read-file \"/proc/self/maps\"))))\n"
+       "         (lo (car rng)) (sz (fx- (cdr rng) lo)) (fd (fd-open \"/proc/self/mem\" 0 0))\n"
+       "         (k16a \"0123456789abcdef\") (k16b \"fedcba9876543210\")\n"
+       "         (k32a \"0123456789abcdef0123456789abcdef\") (k32b \"fedcba9876543210fedcba9876543210\")\n"
+       "         (iv16a \"1111111111111111\") (iv16b \"2222222222222222\")\n"
+       "         (iv12a \"111111111111\") (iv12b \"222222222222\")\n"
+       "         (b16a \"aaaaaaaaaaaaaaaa\") (b16b \"5555555555555555\")\n"
+       "         (m-base (fd-pread fd sz lo))\n"
+       "         (_m (deep-run 256 -1 k16a iv16a b16a))\n"
+       "         (m-deep (fd-pread fd sz lo))\n"
+       "         (dlo (fxand (first-diff m-base m-deep 0 sz) -8))\n"
+       "         (wlo (if (fx> dlo 4096) (fx- dlo 4096) 0)) (whi dlo)\n"
+       "         (slk \"z9y8x7w6v5u4t3s2\") (sl (secret-slot-from-bytes slk))\n"
+       "         (_s (deep-run-sslot 256 sl b16a))\n"
+       "         (ms (fd-pread fd sz lo))\n"
+       "         (sl-leak (if (fx>= (string-find ms slk 0) 0) 1 0))\n"
+       "         (tot (fx+ sl-leak\n"
+       "              (fx+ (probe-op fd lo sz wlo whi 0 k16a k16b iv16a iv16b b16a b16b)\n"
+       "              (fx+ (probe-op fd lo sz wlo whi 1 k32a k32b iv16a iv16b b16a b16b)\n"
+       "              (fx+ (probe-op fd lo sz wlo whi 2 k16a k16b iv16a iv16b b16a b16b)\n"
+       "              (fx+ (probe-op fd lo sz wlo whi 3 k32a k32b iv16a iv16b b16a b16b)\n"
+       "              (fx+ (probe-op fd lo sz wlo whi 4 k16a k16b iv16a iv16b b16a b16b)\n"
+       "              (fx+ (probe-op fd lo sz wlo whi 5 k16a k16b iv16a iv16b b16a b16b)\n"
+       "              (fx+ (probe-op fd lo sz wlo whi 6 k32a k32b iv12a iv12b b16a b16b)\n"
+       "                   (probe-op fd lo sz wlo whi 7 k32a k32b iv12a iv12b b16a b16b)))))))))))\n"
+       "    (secret-slot-wipe! sl) (fd-close fd)\n"
+       "    (print (cat \"STACK_SCRUB_SPILLS=\" (str tot)))\n"
+       "    (if (and (fx> whi wlo) (fx= tot 0)) 0 1)))\n"))
+
+;; Compile and run the portable AES dead-stack scrub differential probe on x86-64 (plus ELF check for scrub+zero_regs).
+(def- x64-aes-stack-scrub-audit ((alien str) (wd str) (sc Score)) -> Score (!io !fs !exec !try)
+  (let* ((src (cat wd "/aes_stack_scrub_probe.aln"))
+         (bin (cat wd "/aes_stack_scrub_probe"))
+         (_w (bytes-write-file (aes-stack-scrub-probe-src) src 420))
+         (b (sh/exec-cmd (list alien "-O2" "-g" "--lib-dir" "lib" "--file" src "--out-elf" bin) ""))
+         (img (sh/read-file-or bin ""))
+         (scrub-len (len (elf-sym-bytes img "rt_w1d_aes_scrub_stack")))
+         (zreg-len (len (elf-sym-bytes img "rt_w1d_aes_zero_regs")))
+         (r (if (fx= (at b 0) 0) (run (list bin) t) (vec 1 "" "")))
+         (ok (and (fx= (at b 0) 0) (fx= (at r 0) 0) (fx> scrub-len 0) (fx> zreg-len 0)
+                  (s/contains (at r 1) "STACK_SCRUB_SPILLS=0"))))
+    (chk (cat "x86-64 portable AES dead-stack scrub & GPR zeroing probe (9 ops, scrub="
+              (str scrub-len) "B, zero_regs=" (str zreg-len) "B)")
+      ok (cat (both b) (both r)) sc)))
+
+;; Audit emitted x86-64 AAD 5B/12B partial-block load widths in `rt_aead_aes{128,256}_gcm_hw` (plus negative 16B control).
+(def- x64-aad512-width-audit ((bin-path str) (sc Score)) -> Score (!io !fs-ro !try)
+  (let* ((img (sh/read-file-or bin-path ""))
+         (c128 (elf-sym-bytes img "rt_aead_aes128_gcm_hw"))
+         (c256 (elf-sym-bytes img "rt_aead_aes256_gcm_hw"))
+         (ok128 (aad512-widths-ok-p c128))
+         (ok256 (aad512-widths-ok-p c256))
+         (bad16 (cat (mk-bytes (list 72 131 249 12 116 14 72 131 249 5 117 8 243 15 111 6 144 144 144 144) (strbuf-new 20))
+                     (mk-bytes (list 243 15 111 6 144 144 144 144 144 144 144 144 144) (strbuf-new 13))))
+         (neg-ok (not (aad512-widths-ok-p bad16))))
+    (chk (cat "x86-64 AAD 5B/12B exact operand-width audit (aes128=" (str (len c128)) "B, aes256=" (str (len c256)) "B)")
+      (and ok128 ok256 neg-ok)
+      (cat "ok128=" (if ok128 "t" "nil") " ok256=" (if ok256 "t" "nil") " neg=" (if neg-ok "t" "nil"))
+      sc)))
+
+;; Run the `--call aes-modes` digest entry point and require exact match against reference `want-am`.
+(def- aes-modes-run ((name str) (pre StrList) (bin str) (rt StrList) (sw bool) (want-am str) (sc Score)) -> Score (!io !exec)
+  (let* ((r (run (append pre (cons bin (append rt (list "--call" "aes-modes")))) sw))
+         (got (keep-prefix (s/split-lines (at r 1)) "AESMODES " nil)))
+    (chk (cat name ": 5 AES ECB/CBC-MAC/CTR32BE builtins match the OpenSSL oracle")
+      (and (fx= (at r 0) 0) (fx> (len want-am) 0) (not (null got)) (equal (car got) want-am))
+      (cat "want=" want-am " got=" (if (null got) "" (car got)) " " (both r))
+      sc)))
+
+;; x86-64: build -O2 -g and -O1; KATs under automatic dispatch, ALIEN_NO_HW_AEAD=1, -O1 and GC64K; HW-path speed check;
+;; exact 5/12B AAD operand-width audit; then digest sweeps (auto, forced portable, -O1 under GC64K) against the reference.
+(def- x64-section ((alien str) (wd str) (want-m (map str bool)) (want-am str) (sc Score)) -> Score (!io !fs !exec !try)
   (let* ((o2 (cat wd "/x64-o2"))
          (o1 (cat wd "/x64-o1"))
-         (b2 (build alien (list "-O2") o2))
+         (b2 (build alien (list "-O2" "-g") o2))
          (b1 (build alien (list "-O1") o1)))
     (if (not (and (fx= (at b2 0) 0) (fx= (at b1 0) 0)))
       (chk "x86-64 -O2 and -O1 builds" nil (cat (both b2) (both b1)) sc)
@@ -181,19 +394,24 @@
              (k1 (kat-run "x86-64 -O1 auto" nil o1 nil nil (at ks 0)))
              (kg (kat-run "x86-64 -O2 GC64K" nil o2 (list "--gc-size" "65536") nil (at k1 0)))
              (hw (seal-mbps (at kh 1)))
-             (pt (seal-mbps (at ks 1)))
-             (sc2 (if (x64-hw-p)
-                    (chk (cat "x86-64 AES-NI path active (auto " (str hw) " MB/s vs portable " (str pt) " MB/s)")
-                      (fx>= hw (fx* 20 (fx+ pt 1))) "" (at kg 0))
-                    (skip "x86-64 AES-NI + PCLMULQDQ hardware coverage" "aes/pclmulqdq CPU flags" (at kg 0)))))
-        (->> sc2
+             (pt (seal-mbps (at ks 1))))
+        (->>
+          (if (x64-hw-p)
+            (chk (cat "x86-64 AES-NI path active (auto " (str hw) " MB/s vs portable " (str pt) " MB/s)")
+              (fx>= hw (fx* 20 (fx+ pt 1))) "" (at kg 0))
+            (skip "x86-64 AES-NI + PCLMULQDQ hardware coverage" "aes/pclmulqdq CPU flags" (at kg 0)))
+          (x64-aad512-width-audit o2)
+          (x64-aes-stack-scrub-audit alien wd)
           (digest-run "x86-64 -O2 auto digests" nil o2 nil nil nil want-m)
           (digest-run "x86-64 -O2 ALIEN_NO_HW_AEAD=1 digests" nil o2 nil t nil want-m)
+          (aes-modes-run "x86-64 -O2 auto AES modes" nil o2 nil nil want-am)
+          (aes-modes-run "x86-64 -O2 ALIEN_NO_HW_AEAD=1 AES modes" nil o2 nil t want-am)
           (narrow-digest-run "x86-64 -O2 ALIEN_NO_HW_AEAD=2 (4-block AES-NI) digests" "2" o2 want-m)
           (narrow-digest-run "x86-64 -O2 ALIEN_NO_HW_AEAD=3 (8-block ymm VAES) digests" "3" o2 want-m)
-          (digest-run "x86-64 -O1 GC64K digests" nil o1 (list "--gc-size" "65536") nil nil want-m))))))
+          (digest-run "x86-64 -O1 GC64K digests" nil o1 (list "--gc-size" "65536") nil nil want-m)
+          (aes-modes-run "x86-64 -O1 GC64K AES modes" nil o1 (list "--gc-size" "65536") nil want-am))))))
 
-;; QEMU op-log evidence: the automatic run calls the AESE, AESMC and PMULL helpers; the forced portable run calls none.
+;; QEMU op-log evidence: the automatic run calls the AESE, AESD, AESMC and PMULL helpers; the forced portable run calls none.
 (def- a64-attest ((qemu str) (bin str) (wd str) (sc Score)) -> Score (!io !fs !exec !try)
   (let* ((lh (cat wd "/qemu-hw.log"))
          (ls (cat wd "/qemu-sw.log"))
@@ -202,19 +420,21 @@
          (th (sh/read-file-or lh ""))
          (ts (sh/read-file-or ls "")))
     (chk
-      "AArch64 dispatch: AESE/AESMC/PMULL helpers only with HW enabled (QEMU op log)"
+      "AArch64 dispatch: AESE/AESD/AESMC/PMULL helpers only with HW enabled (QEMU op log)"
       (and (fx= (at rh 0) 0)
         (fx= (at rs 0) 0)
         (s/contains th "crypto_aese")
+        (s/contains th "crypto_aesd")
         (s/contains th "crypto_aesmc")
         (s/contains th "pmull")
-        (not (s/contains ts "crypto_aese")))
+        (not (s/contains ts "crypto_aese"))
+        (not (s/contains ts "crypto_aesd")))
       (cat (both rh) (both rs))
       sc)))
 
 ;; AArch64 under `qemu-aarch64 -cpu max`: KATs with both dispatch settings, full HW and quick portable digest
-;; sweeps, and dispatch attestation.
-(def- a64-section ((alien str) (wd str) (qemu any) (want-m (map str bool)) (sc Score)) -> Score
+;; sweeps, AES modes OpenSSL parity under both dispatch settings, and dispatch attestation.
+(def- a64-section ((alien str) (wd str) (qemu any) (want-m (map str bool)) (want-am str) (sc Score)) -> Score
   (!io !fs !exec !try)
   (if (null qemu)
     (skip "AArch64 AESE/PMULL and portable AEAD runs" "qemu-aarch64" sc)
@@ -229,6 +449,8 @@
           (->> (at kg 0)
             (digest-run "AArch64 auto digests" pre bin nil nil nil want-m)
             (digest-run "AArch64 ALIEN_NO_HW_AEAD=1 quick digests" pre bin nil t t want-m)
+            (aes-modes-run "AArch64 auto AES modes" pre bin nil nil want-am)
+            (aes-modes-run "AArch64 ALIEN_NO_HW_AEAD=1 AES modes" pre bin nil t want-am)
             (a64-attest qemu bin wd)))))))
 
 ;; Program touching every hand-written leaf family: SHA-512/384, ChaCha20-Poly1305 and AES-256-GCM.
@@ -282,13 +504,16 @@
       ((sh/exec-p "/usr/bin/python3") "/usr/bin/python3")
       (t nil))))
 
-;; Reference digest lines: the OpenSSL oracle's when available (#(lines score)), else the native automatic
-;; run's own lines so the portable and AArch64 runs are still compared bit-for-bit (OpenSSL parity reported [SKIP]).
+;; Reference digest lines + AESMODES line: the OpenSSL oracle's when available (#(lines score aes-modes)),
+;; else the native automatic run's own lines (OpenSSL parity reported [SKIP]).
 (def- reference ((py any) (alien str) (wd str) (sc Score)) -> any (!io !exec)
   (let* ((orc (if (null py) (vec 127 "" "") (sh/exec-cmd (list py "-c" (oracle-src)) "")))
-         (lines (if (fx= (at orc 0) 0) (keep-digests (s/split-lines (at orc 1)) nil) nil))
+         (all (if (fx= (at orc 0) 0) (s/split-lines (at orc 1)) nil))
+         (lines (keep-digests all nil))
+         (ams (keep-prefix all "AESMODES " nil))
+         (am (if (null ams) "" (car ams)))
          (want (len (sweep-loop nil 16384 nil)))
-         (ver (keep-prefix (s/split-lines (at orc 1)) "VERSION " nil)))
+         (ver (keep-prefix all "VERSION " nil)))
     (cond
       ((null py) (fallback-reference alien wd (skip "OpenSSL 3.x differential parity" "python3" sc)))
       ((s/contains (at orc 1) "SKIP libcrypto")
@@ -296,15 +521,18 @@
       (t
        (vec lines
             (chk (cat "OpenSSL oracle " (if (null ver) "" (sub (car ver) 8 (len (car ver)))) ": " (str want)
-                      " reference digests")
-              (fx= (len lines) want) (both orc) sc))))))
+                      " reference digests + AESMODES")
+              (and (fx= (len lines) want) (fx> (len am) 0)) (both orc) sc)
+            am)))))
 
-;; Self-reference when no oracle exists: digest lines of a native -O2 automatic-dispatch build.
+;; Self-reference when no oracle exists: digest lines + AESMODES of a native -O2 automatic-dispatch build.
 (def- fallback-reference ((alien str) (wd str) (sc Score)) -> any (!io !exec)
   (let* ((bin (cat wd "/x64-ref"))
          (b (build alien (list "-O2") bin))
-         (r (if (fx= (at b 0) 0) (run (list bin "--call" "digests") nil) (vec 1 "" ""))))
-    (vec (keep-digests (s/split-lines (at r 1)) nil) sc)))
+         (r (if (fx= (at b 0) 0) (run (list bin "--call" "digests") nil) (vec 1 "" "")))
+         (ra (if (fx= (at b 0) 0) (run (list bin "--call" "aes-modes") nil) (vec 1 "" "")))
+         (ams (keep-prefix (s/split-lines (at ra 1)) "AESMODES " nil)))
+    (vec (keep-digests (s/split-lines (at r 1)) nil) sc (if (null ams) "" (car ams)))))
 
 ;; Raw script arguments after an optional leading `--` (runtime flags such as --gc-size may precede it).
 (def- script-args () -> StrList !io
@@ -330,10 +558,11 @@
       (let* ((_h (print "== OpenSSL oracle"))
              (ref (reference (find-python) alien wd (vec 0 0 0)))
              (want-m (line-set (at ref 0) (make-map)))
+             (want-am (at ref 2))
              (_x (print "== x86-64"))
-             (sc1 (x64-section alien wd want-m (at ref 1)))
+             (sc1 (x64-section alien wd want-m want-am (at ref 1)))
              (_a (print "== AArch64 (qemu-aarch64 -cpu max)"))
-             (sc2 (a64-section alien wd qemu want-m sc1))
+             (sc2 (a64-section alien wd qemu want-m want-am sc1))
              (_b (print "== Windows x64 / Apple arm64 ABI audit"))
              (sc2 (abi-audit alien wd sc2))
              (_c (sh/rm-rf wd))
@@ -341,7 +570,6 @@
         (if (fx= (at sc2 1) 0)
           (progn (print (cat "PASS hw_aead_v2_test " summary)) 0)
           (progn (print (cat "FAIL hw_aead_v2_test " summary)) 1))))))
-
 
 ;; Driver entry point: orchestrate every configuration (see the file header).
 (def xa-cli-main () -> i64 (!io !fs !exec !try)

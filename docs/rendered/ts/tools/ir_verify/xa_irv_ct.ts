@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 198 fns, 0 structs | 3 effectful]
+// [Alien pure view (ts) | 224 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -54,6 +54,134 @@ export function xcbReg(st: unknown, r: bigint): unknown {
     return xctTop();
   } else {
     return v;
+  }
+}
+
+/** Pseudo-register key for the upper 128 bits ymm[255:128] of x86-64 vector register x (0..15). */
+export function xcbYhKey(x: bigint): string {
+  return ("yh" + al_str(x));
+}
+
+/** Upper 128-bit lane abstract value of x86-64 ymm register x (0..15), fail-closed top when absent. */
+export function xcbYh(st: unknown, x: bigint): unknown {
+  const v = ((al_at(st, 0n)).get(xcbYhKey(x)) ?? null);
+  if ((v === null)) {
+    return xctTop();
+  } else {
+    return v;
+  }
+}
+
+/** Full 256-bit x86-64 ymm register x (0..15): join of low 128 bits regs[16+x] and upper 128 bits yh[x]. */
+export function xcbYmm(st: unknown, x: bigint): unknown {
+  return xctJoin(xcbReg(st, al_wrap((16n + x))), xcbYh(st, x));
+}
+
+/** Write the upper 128-bit lane of x86-64 ymm register x (0..15). */
+export function xcbSetYh(st: unknown, x: bigint, av: unknown): unknown {
+  return [mapPut(al_at(st, 0n), xcbYhKey(x), av), al_at(st, 1n), al_at(st, 2n), al_at(st, 3n)];
+}
+
+/** Write both the low 128-bit lane regs[16+x] and the upper 128-bit lane yh[x] of ymm register x (0..15). */
+export function xcbSetYmm(st: unknown, x: bigint, lo: unknown, hi: unknown): unknown {
+  return xcbSetYh(xcbSet(st, al_wrap((16n + x)), lo), x, hi);
+}
+
+/** Clear the upper 128-bit lanes of ymm0..ymm15 (x86-64 vzeroupper). */
+export function xcbVzeroupper(st: unknown, r: bigint): unknown {
+  if ((r >= 16n)) {
+    return st;
+  } else {
+    return xcbVzeroupper(xcbSetYh(st, r, xctConst(0n)), al_wrap((r + 1n)));
+  }
+}
+
+/** True when lbl is the table label of an audited jump-table entry belonging to the current function. */
+export function xcbFnHasJtblP(c: XaiCfgMap, lbl: unknown): boolean {
+  return (
+    stringp(lbl)
+      ? xavListAnyP(
+        ((jt: any): boolean => {
+          return (pairp(jt) && al_equal(head(jt), lbl));
+        }),
+        (c.get("jtbls") ?? null)
+      )
+      : null
+  );
+}
+
+/** Number of target slots in the function's jump table tlbl (0 when absent or empty). */
+export function xcbJtblSpan(c: XaiCfgMap, tlbl: string): bigint {
+  return xavListFold(
+    ((acc: bigint, jt: any): bigint => {
+      if ((pairp(jt) && al_equal(head(jt), tlbl))) {
+        return al_wrap((acc + xavListLen(tail(jt))));
+      } else {
+        return acc;
+      }
+    }),
+    0n,
+    (c.get("jtbls") ?? null)
+  );
+}
+
+/** Jump-table label when [b + ix*8] loads an audited in-range (0 <=u ix < span) entry from a public jtb base, else nil. */
+export function xcbJtblLoadLbl(c: XaiCfgMap, st: unknown, b: bigint, ix: bigint): unknown {
+  const tl = xcbJtbOf(st, b);
+  const span = ((tl === null) ? 0n : xcbJtblSpan(c, tl));
+  const bv = xcbReg(st, b);
+  const ixv = xcbReg(st, ix);
+  const uub = xctUubOf(ixv);
+  if (((!(tl === null)) &&
+    (span > 0n) &&
+    (!al_truthy(xctS(bv))) &&
+    (!al_truthy(xctS(ixv))) &&
+    al_truthy(xctScalarP(ixv)) &&
+    (!(uub === null)) &&
+    (uub <= span))) {
+    return tl;
+  } else {
+    return null;
+  }
+}
+
+/** Record in block-local loc that register r's current VN holds the base address of jump table lbl. */
+export function xcbMarkJtb(st: unknown, r: bigint, lbl: string): unknown {
+  const vn = xcbVn(st, r);
+  if ((vn === null)) {
+    return st;
+  } else {
+    return [al_at(st, 0n), al_at(st, 1n), al_at(st, 2n), mapPut(al_at(st, 3n), ("jtb:" + vn), lbl)];
+  }
+}
+
+/** Record in block-local loc that register r's current VN holds a target loaded from jump table lbl. */
+export function xcbMarkJtt(st: unknown, r: bigint, lbl: string): unknown {
+  const vn = xcbVn(st, r);
+  if ((vn === null)) {
+    return st;
+  } else {
+    return [al_at(st, 0n), al_at(st, 1n), al_at(st, 2n), mapPut(al_at(st, 3n), ("jtt:" + vn), lbl)];
+  }
+}
+
+/** Jump-table label whose base address register r's current VN holds, or nil. */
+export function xcbJtbOf(st: unknown, r: bigint): unknown {
+  const vn = xcbVn(st, r);
+  if ((vn === null)) {
+    return null;
+  } else {
+    return ((al_at(st, 3n)).get(("jtb:" + vn)) ?? null);
+  }
+}
+
+/** Jump-table label whose loaded target register r's current VN holds, or nil. */
+export function xcbJttOf(st: unknown, r: bigint): unknown {
+  const vn = xcbVn(st, r);
+  if ((vn === null)) {
+    return null;
+  } else {
+    return ((al_at(st, 3n)).get(("jtt:" + vn)) ?? null);
   }
 }
 
@@ -390,30 +518,50 @@ export function xcbWhere(c: XaiCfgMap, idx: bigint): string {
   return ("[B] " + (c.get("fnname") ?? null) + " (" + (c.get("fn") ?? null) + "): inst " + al_str(idx) + ((vecp(iv) && (idx >= 0n) && (idx < al_len(iv))) ? (" " + al_str(al_at(iv, idx))) : ""));
 }
 
-/** Canonical condition-code name (aliases folded). */
+/** True when cc is one of the 14 canonical x86-64 condition-code mnemonics accepted by xa-cc-code. */
+export function xcbCcOkP(cc: unknown): boolean {
+  return (
+    stringp(cc) &&
+    (
+      al_equal(cc, "o") ||
+      (
+        al_equal(cc, "no") ||
+        (
+          al_equal(cc, "b") ||
+          (
+            al_equal(cc, "ae") ||
+            (
+              al_equal(cc, "e") ||
+              (
+                al_equal(cc, "ne") ||
+                (
+                  al_equal(cc, "be") ||
+                  (
+                    al_equal(cc, "a") ||
+                    (
+                      al_equal(cc, "s") ||
+                      (
+                        al_equal(cc, "ns") ||
+                        (al_equal(cc, "l") || (al_equal(cc, "ge") || (al_equal(cc, "le") || al_equal(cc, "g"))))
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
+/** Canonical x86-64 condition-code name (only the 14 names encoded by xa-cc-code are accepted; aliases fail closed). */
 export function xcbCc(cc: string): string {
-  if (al_equal(cc, "z")) {
-    return "e";
-  } else if (al_equal(cc, "nz")) {
-    return "ne";
-  } else if ((al_equal(cc, "c") || al_equal(cc, "nae"))) {
-    return "b";
-  } else if ((al_equal(cc, "nc") || al_equal(cc, "nb"))) {
-    return "ae";
-  } else if (al_equal(cc, "na")) {
-    return "be";
-  } else if (al_equal(cc, "nbe")) {
-    return "a";
-  } else if (al_equal(cc, "nge")) {
-    return "l";
-  } else if (al_equal(cc, "nl")) {
-    return "ge";
-  } else if (al_equal(cc, "ng")) {
-    return "le";
-  } else if (al_equal(cc, "nle")) {
-    return "g";
-  } else {
+  if (al_truthy(xcbCcOkP(cc))) {
     return cc;
+  } else {
+    return "";
   }
 }
 
@@ -995,10 +1143,11 @@ export function xcbAlu(op: bigint, a: unknown, b: unknown): unknown {
 
 /**
  * ALU rr/ri forms (add/sub/and/or/xor/imul): dst op= src; zeroing idioms are public constants.
- * Enforces x86-64 register/imm32 encodability and fails closed if add/sub rsp, reg overflows 61-bit stack coordinates.
+ * Enforces exact arity and x86-64 register/imm32 encodability and fails closed if add/sub rsp, reg overflows 61-bit stack coordinates.
  */
 export function xcbStepAlu(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): unknown {
   const op = nth(0n, ins);
+  const al = xavListLen(ins);
   const d = nth(1n, ins);
   const ri = (
     al_bool((op === 11n)) ||
@@ -1008,7 +1157,9 @@ export function xcbStepAlu(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint)
     )
   );
   const s2 = nth(2n, ins);
-  if ((!al_truthy(xavRegOkP(d)))) {
+  if ((!(al === 3n))) {
+    return [xctViol(c, (xcbWhere(c, idx) + ": malformed ALU operand arity (fail closed)")), st, 3n, null];
+  } else if ((!al_truthy(xavRegOkP(d)))) {
     return [xctViol(c, (xcbWhere(c, idx) + ": invalid destination register in ALU (fail closed)")), st, 3n, null];
   } else if ((al_truthy(ri) && (!al_truthy(xavI32OkP(s2))))) {
     return [xctViol(c, (xcbWhere(c, idx) + ": ALU immediate out of x86-64 i32 range (fail closed)")), st, 3n, null];
@@ -1150,7 +1301,11 @@ export function xcbStepShiftK(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigi
   const op = nth(0n, ins);
   const d = nth(1n, ins);
   const k0 = nth(2n, ins);
-  if (((!al_truthy(xavRegOkP(d))) || (!al_truthy(fixnump(k0))) || (k0 < 0n) || (k0 > 63n))) {
+  if (((!(xavListLen(ins) === 3n)) ||
+    (!al_truthy(xavRegOkP(d))) ||
+    (!al_truthy(fixnump(k0))) ||
+    (k0 < 0n) ||
+    (k0 > 63n))) {
     return [xctViol(c, (xcbWhere(c, idx) + ": invalid register or shift immediate out of 0..63 (fail closed)")), st, 3n, null];
   } else {
     const k = (k0 & 63n);
@@ -1173,29 +1328,35 @@ export function xcbStepShiftK(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigi
   }
 }
 
-/** Variable shifts by cl: a secret count is a sink. */
+/** Variable shifts by cl: a secret count is a sink; enforces exact arity and GPR 0..15. */
 export function xcbStepShiftCl(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): unknown {
-  const d = nth(1n, ins);
-  const a = xcbReg(st, d);
-  const cnt = xcbReg(st, 1n);
-  const c1 = (
-    al_truthy(xctS(cnt))
-      ? xctViol(c, (xcbWhere(c, idx) + ": secret variable shift count in cl"))
-      : c
-  );
-  const r0 = xctData([a, cnt]);
-  const r = (((nth(0n, ins) === 67n) && al_truthy(xctFx(a))) ? mapPut(r0, 4n, true) : r0);
-  return [c1, xcbSetFlags(xcbSet(st, d, r), al_or(al_at(xcbFlags(st), 0n), () => xctS(r)), null), 0n, null];
+  if ((!((xavListLen(ins) === 2n) && al_truthy(xavRegOkP(nth(1n, ins)))))) {
+    return [xctViol(c, (xcbWhere(c, idx) + ": invalid register in variable shift (fail closed)")), st, 3n, null];
+  } else {
+    const d = nth(1n, ins);
+    const a = xcbReg(st, d);
+    const cnt = xcbReg(st, 1n);
+    const c1 = (
+      al_truthy(xctS(cnt))
+        ? xctViol(c, (xcbWhere(c, idx) + ": secret variable shift count in cl"))
+        : c
+    );
+    const r0 = xctData([a, cnt]);
+    const r = (((nth(0n, ins) === 67n) && al_truthy(xctFx(a))) ? mapPut(r0, 4n, true) : r0);
+    return [c1, xcbSetFlags(xcbSet(st, d, r), al_or(al_at(xcbFlags(st), 0n), () => xctS(r)), null), 0n, null];
+  }
 }
 
-/** cmp/test (rr and ri): flags only; enforces x86-64 register/imm32 encodability. */
+/** cmp/test (rr and ri): flags only; enforces exact arity and x86-64 register/imm32 encodability. */
 export function xcbStepCmp(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): unknown {
   const op = nth(0n, ins);
   const ri = (al_bool((op === 10n)) || al_bool((op === 13n)));
   const cmpP = (al_bool((op === 10n)) || al_bool((op === 22n)));
   const r1 = nth(1n, ins);
   const s2 = nth(2n, ins);
-  if ((!al_truthy(xavRegOkP(r1)))) {
+  if ((!(xavListLen(ins) === 3n))) {
+    return [xctViol(c, (xcbWhere(c, idx) + ": malformed cmp/test operand arity (fail closed)")), st, 3n, null];
+  } else if ((!al_truthy(xavRegOkP(r1)))) {
     return [xctViol(c, (xcbWhere(c, idx) + ": invalid register in cmp/test (fail closed)")), st, 3n, null];
   } else if ((al_truthy(ri) && (!al_truthy(xavI32OkP(s2))))) {
     return [xctViol(c, (xcbWhere(c, idx) + ": cmp/test immediate out of x86-64 i32 range (fail closed)")), st, 3n, null];
@@ -1225,39 +1386,53 @@ export function xcbStepCmp(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint)
 
 /**
  * Flag consumers that are constant time: adc/sbb (carry into dst), cmovcc (select), setcc (byte from flags). adc/sbb
- * and setcc keep their operands' region sets (xct-mem-rs): a carry or low-byte rewrite of a pointer still points there.
+ * and setcc keep their operands' region sets (xct-mem-rs); enforces exact arity, GPR 0..15 and canonical cc strings.
  */
 export function xcbStepFlagUse(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): unknown {
   const op = nth(0n, ins);
+  const al = xavListLen(ins);
   const fl = xcbFlags(st);
   const fs = al_at(fl, 0n);
   if (((op === 29n) || (op === 30n))) {
-    const d = nth(1n, ins);
-    const same = al_bool((d === nth(2n, ins)));
-    const s = (
-      al_truthy(fs)
-        ? fs
-        : (
-          (!(al_truthy(same) && (op === 30n)))
-            ? al_or(xctS(xcbReg(st, d)), () => xctS(xcbReg(st, nth(2n, ins))))
-            : null
-        )
-    );
-    const rs = (
-      (al_truthy(same) && (op === 30n))
-        ? null
-        : xctRsUnion(xctMemRs(xcbReg(st, d)), xctMemRs(xcbReg(st, nth(2n, ins))))
-    );
-    return [c, xcbSetFlags(xcbSet(st, d, xctMk(s, 0n, 0n, null, null, rs, null)), s, null), 0n, null];
+    if ((!((al === 3n) && al_truthy(xavRegOkP(nth(1n, ins))) && al_truthy(xavRegOkP(nth(2n, ins)))))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": invalid register in adc/sbb (fail closed)")), st, 3n, null];
+    } else {
+      const d = nth(1n, ins);
+      const same = al_bool((d === nth(2n, ins)));
+      const s = (
+        al_truthy(fs)
+          ? fs
+          : (
+            (!(al_truthy(same) && (op === 30n)))
+              ? al_or(xctS(xcbReg(st, d)), () => xctS(xcbReg(st, nth(2n, ins))))
+              : null
+          )
+      );
+      const rs = (
+        (al_truthy(same) && (op === 30n))
+          ? null
+          : xctRsUnion(xctMemRs(xcbReg(st, d)), xctMemRs(xcbReg(st, nth(2n, ins))))
+      );
+      return [c, xcbSetFlags(xcbSet(st, d, xctMk(s, 0n, 0n, null, null, rs, null)), s, null), 0n, null];
+    }
   } else if ((op === 76n)) {
-    const d = nth(2n, ins);
-    const dec = xcbDecide(nth(1n, ins), al_at(fl, 1n));
-    const a = xcbReg(st, d);
-    const b = xcbReg(st, nth(3n, ins));
-    return [c, ((dec === 1n) ? xcbSet(st, d, b) : ((dec === 0n) ? st : (() => {
-      const j = xctJoin(a, b);
-      return xcbSet(st, d, xctWithS(j, al_or(xctS(j), () => fs)));
-    })())), 0n, null];
+    if ((!((al === 4n) &&
+      al_truthy(xcbCcOkP(nth(1n, ins))) &&
+      al_truthy(xavRegOkP(nth(2n, ins))) &&
+      al_truthy(xavRegOkP(nth(3n, ins)))))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": invalid condition code or register in cmovcc (fail closed)")), st, 3n, null];
+    } else {
+      const d = nth(2n, ins);
+      const dec = xcbDecide(nth(1n, ins), al_at(fl, 1n));
+      const a = xcbReg(st, d);
+      const b = xcbReg(st, nth(3n, ins));
+      return [c, ((dec === 1n) ? xcbSet(st, d, b) : ((dec === 0n) ? st : (() => {
+        const j = xctJoin(a, b);
+        return xcbSet(st, d, xctWithS(j, al_or(xctS(j), () => fs)));
+      })())), 0n, null];
+    }
+  } else if ((!((al === 3n) && al_truthy(xcbCcOkP(nth(1n, ins))) && al_truthy(xavRegOkP(nth(2n, ins)))))) {
+    return [xctViol(c, (xcbWhere(c, idx) + ": invalid condition code or register in setcc (fail closed)")), st, 3n, null];
   } else {
     const d = nth(2n, ins);
     const dec = xcbDecide(nth(1n, ins), al_at(fl, 1n));
@@ -1283,58 +1458,78 @@ export function xcbStepFlagUse(c: XaiCfgMap, st: unknown, ins: unknown, idx: big
 }
 
 /**
- * mov/lea/movzx/movsx register forms. A sign extension keeps its source's region set (xct-mem-rs), as AArch64 sbfm
- * does, so a pointer reassembled from sign-extended halves still reaches its regions.
+ * mov/lea/movzx/movsx register forms. Enforces exact arity, GPR 0..15, immediate bounds and op 145 width 8/16/32.
+ * A sign extension keeps its source's region set (xct-mem-rs), so a pointer reassembled from halves reaches its regions.
  */
 export function xcbStepMov(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): unknown {
   const op = nth(0n, ins);
-  if (((op === 1n) && (nth(2n, ins) === 12n) && al_truthy(xctHpRegP(xcbReg(st, 12n))))) {
-    const [c2, st2] = xcbHpCopy(c, st, nth(1n, ins), 12n, idx);
-    return [c2, st2, 0n, null];
-  } else if ((op === 1n)) {
-    const d = nth(1n, ins);
-    const s = nth(2n, ins);
-    const v = xcbReg(st, s);
-    const vn0 = xcbVn(st, s);
-    const mint = (
-      (vn0 === null)
-        ? (
-          (!(d === s))
-            ? (
-              (!(d === 4n))
-                ? (
-                  (!(s === 4n))
-                    ? ((!al_truthy(xctHpRegP(v))) ? ((!al_truthy(xctS(v))) ? xctScalarP(v) : null) : null)
-                    : null
-                )
-                : null
-            )
-            : null
-        )
-        : null
-    );
-    const vn = (al_truthy(mint) ? xcbFresh(idx) : vn0);
-    const st0 = (al_truthy(mint) ? xcbSetVn(st, s, v, vn) : st);
-    return [c, xcbSetVn(st0, d, v, vn), 0n, null];
+  const al = xavListLen(ins);
+  if ((op === 1n)) {
+    if ((!((al === 3n) && al_truthy(xavRegOkP(nth(1n, ins))) && al_truthy(xavRegOkP(nth(2n, ins)))))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": invalid register in mov (fail closed)")), st, 3n, null];
+    } else if (((nth(2n, ins) === 12n) && al_truthy(xctHpRegP(xcbReg(st, 12n))))) {
+      const [c2, st2] = xcbHpCopy(c, st, nth(1n, ins), 12n, idx);
+      return [c2, st2, 0n, null];
+    } else {
+      const d = nth(1n, ins);
+      const s = nth(2n, ins);
+      const v = xcbReg(st, s);
+      const vn0 = xcbVn(st, s);
+      const mint = (
+        (vn0 === null)
+          ? (
+            (!(d === s))
+              ? (
+                (!(d === 4n))
+                  ? (
+                    (!(s === 4n))
+                      ? ((!al_truthy(xctHpRegP(v))) ? ((!al_truthy(xctS(v))) ? xctScalarP(v) : null) : null)
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      );
+      const vn = (al_truthy(mint) ? xcbFresh(idx) : vn0);
+      const st0 = (al_truthy(mint) ? xcbSetVn(st, s, v, vn) : st);
+      return [c, xcbSetVn(st0, d, v, vn), 0n, null];
+    }
   } else if ((op === 4n)) {
-    return [c, xcbSetVn(st, nth(1n, ins), xctConst(nth(2n, ins)), xcbFresh(idx)), 0n, null];
+    if ((!((al === 3n) &&
+      al_truthy(xavRegOkP(nth(1n, ins))) &&
+      numberp(nth(2n, ins)) &&
+      (!(f64p(nth(2n, ins))))))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": invalid register or immediate in mov-imm (fail closed)")), st, 3n, null];
+    } else {
+      return [c, xcbSetVn(st, nth(1n, ins), xctConst(nth(2n, ins)), xcbFresh(idx)), 0n, null];
+    }
   } else if ((op === 56n)) {
-    return [c, xcbSet(st, nth(1n, ins), xctZext(xcbReg(st, nth(2n, ins)), 32n)), 0n, null];
+    if ((!((al === 3n) && al_truthy(xavRegOkP(nth(1n, ins))) && al_truthy(xavRegOkP(nth(2n, ins)))))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": invalid register in mov32 (fail closed)")), st, 3n, null];
+    } else {
+      return [c, xcbSet(st, nth(1n, ins), xctZext(xcbReg(st, nth(2n, ins)), 32n)), 0n, null];
+    }
   } else if ((op === 163n)) {
-    return [c, xcbSetFlags(xcbSet(st, nth(1n, ins), (
-      (nth(1n, ins) === nth(2n, ins))
-        ? xctConst(0n)
-        : xctZext(xctXor(xcbReg(st, nth(1n, ins)), xcbReg(st, nth(2n, ins))), 32n)
-    )), (
-      (!(nth(1n, ins) === nth(2n, ins)))
-        ? al_or(xctS(xcbReg(st, nth(1n, ins))), () => xctS(xcbReg(st, nth(2n, ins))))
-        : null
-    ), null), 0n, null];
+    if ((!((al === 3n) && al_truthy(xavRegOkP(nth(1n, ins))) && al_truthy(xavRegOkP(nth(2n, ins)))))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": invalid register in xor32 (fail closed)")), st, 3n, null];
+    } else {
+      return [c, xcbSetFlags(xcbSet(st, nth(1n, ins), (
+        (nth(1n, ins) === nth(2n, ins))
+          ? xctConst(0n)
+          : xctZext(xctXor(xcbReg(st, nth(1n, ins)), xcbReg(st, nth(2n, ins))), 32n)
+      )), (
+        (!(nth(1n, ins) === nth(2n, ins)))
+          ? al_or(xctS(xcbReg(st, nth(1n, ins))), () => xctS(xcbReg(st, nth(2n, ins))))
+          : null
+      ), null), 0n, null];
+    }
   } else if ((op === 14n)) {
     const d = nth(1n, ins);
     const b = nth(2n, ins);
     const disp = nth(3n, ins);
-    if (((!al_truthy(xavRegOkP(d))) || (!al_truthy(xavRegOkP(b))))) {
+    if (((!(al === 4n)) || (!al_truthy(xavRegOkP(d))) || (!al_truthy(xavRegOkP(b))))) {
       return [xctViol(c, (xcbWhere(c, idx) + ": invalid register in lea (fail closed)")), st, 3n, null];
     } else if ((!al_truthy(xavI32OkP(disp)))) {
       return [xctViol(c, (xcbWhere(c, idx) + ": lea displacement out of x86-64 i32 range (fail closed)")), st, 3n, null];
@@ -1353,7 +1548,10 @@ export function xcbStepMov(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint)
     const ix = nth(3n, ins);
     const sc = nth(4n, ins);
     const disp = nth(5n, ins);
-    if (((!al_truthy(xavRegOkP(d))) || (!al_truthy(xavRegOkP(b))) || (!al_truthy(xavRegOkP(ix))))) {
+    if (((!(al === 6n)) ||
+      (!al_truthy(xavRegOkP(d))) ||
+      (!al_truthy(xavRegOkP(b))) ||
+      (!al_truthy(xavRegOkP(ix))))) {
       return [xctViol(c, (xcbWhere(c, idx) + ": invalid register in indexed lea (fail closed)")), st, 3n, null];
     } else if ((ix === 4n)) {
       return [xctViol(c, (xcbWhere(c, idx) + ": rsp cannot be an x86-64 SIB index in lea (fail closed)")), st, 3n, null];
@@ -1392,12 +1590,25 @@ export function xcbStepMov(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint)
       }
     }
   } else if ((op === 141n)) {
-    return [c, xcbSet(st, nth(1n, ins), xcbMovzx8(st, nth(1n, ins))), 0n, null];
+    if ((!((al === 2n) && al_truthy(xavRegOkP(nth(1n, ins)))))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": invalid register in movzx8 (fail closed)")), st, 3n, null];
+    } else {
+      return [c, xcbSet(st, nth(1n, ins), xcbMovzx8(st, nth(1n, ins))), 0n, null];
+    }
   } else if ((op === 145n)) {
-    const a = xcbReg(st, nth(3n, ins));
-    return [c, xcbSet(st, nth(2n, ins), xctMk(xctS(a), 0n, 0n, null, al_bool((nth(1n, ins) <= 32n)), xctMemRs(a), null)), 0n, null];
+    const w = nth(1n, ins);
+    if ((!((al === 4n) &&
+      al_truthy(fixnump(w)) &&
+      ((w === 8n) || (w === 16n) || (w === 32n)) &&
+      al_truthy(xavRegOkP(nth(2n, ins))) &&
+      al_truthy(xavRegOkP(nth(3n, ins)))))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": invalid width or register in movsx (fail closed)")), st, 3n, null];
+    } else {
+      const a = xcbReg(st, nth(3n, ins));
+      return [c, xcbSet(st, nth(2n, ins), xctMk(xctS(a), 0n, 0n, null, al_bool((w <= 32n)), xctMemRs(a), null)), 0n, null];
+    }
   } else {
-    return [c, xcbSet(st, nth(1n, ins), xctData([xcbReg(st, nth(2n, ins))])), 0n, null];
+    return [xctViol(c, (xcbWhere(c, idx) + ": unmodeled mov MIR opcode " + al_str(op) + " (fail closed)")), st, 3n, null];
   }
 }
 
@@ -1480,39 +1691,60 @@ export function xcbMovzx8(st: unknown, d: bigint): unknown {
 
 /**
  * Unary and multiply/divide forms: neg, not, mul, imul, div, idiv, div-r32, cqo, popcnt/bsf/bsr, ror32, bswap32, imul-rri.
- * neg and not keep their operand's region set (a double negation is the pointer again).
+ * neg and not keep their operand's region set; enforces exact arity and GPR 0..15 fail closed.
  */
 export function xcbStepUnary(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): unknown {
   const op = nth(0n, ins);
-  if ((op === 62n)) {
-    return [c, xcbSet(st, nth(1n, ins), xctNot(xcbReg(st, nth(1n, ins)))), 0n, null];
-  } else if ((op === 61n)) {
-    const a = xcbReg(st, nth(1n, ins));
-    return [c, xcbSetFlags(xcbSet(st, nth(1n, ins), xctMk(xctS(a), xctLomask(xctTz(a, 0n)), 0n, null, null, xctMemRs(a), null)), xctS(a), null), 0n, null];
-  } else if (((op === 63n) || (op === 64n))) {
-    const a = xcbReg(st, 0n);
-    const b = xcbReg(st, nth(1n, ins));
-    const lo = xctMul(a, b);
-    const hi = xctData([a, b]);
-    return [c, xcbSetFlags(xcbSet(xcbSet(st, 0n, lo), 2n, hi), al_or(al_at(xcbFlags(st), 0n), () => xctS(hi)), null), 0n, null];
-  } else if (((op === 65n) || (op === 66n) || (op === 238n))) {
-    const avs = [xcbReg(st, 0n), xcbReg(st, 2n), xcbReg(st, nth(1n, ins))];
-    const r0 = xctData(avs);
-    const r = ((op === 238n) ? xctZext(r0, 32n) : r0);
-    const nm = ((op === 65n) ? "div" : ((op === 66n) ? "idiv" : "div-r32"));
-    const c1 = (
-      al_truthy(xctS(r))
-        ? xctViol(c, (xcbWhere(c, idx) + ": secret operand to variable-latency " + nm))
-        : c
-    );
-    return [c1, xcbSetFlags(xcbSet(xcbSet(st, 0n, r), 2n, r), al_or(al_at(xcbFlags(st), 0n), () => xctS(r)), null), 0n, null];
-  } else if ((op === 52n)) {
-    return [c, xcbSet(st, 2n, xctMk(xctS(xcbReg(st, 0n)), 0n, 0n, null, true, null, null)), 0n, null];
+  const al = xavListLen(ins);
+  if ((op === 52n)) {
+    if ((!(al === 1n))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": malformed cqo arity (fail closed)")), st, 3n, null];
+    } else {
+      return [c, xcbSet(st, 2n, xctMk(xctS(xcbReg(st, 0n)), 0n, 0n, null, true, null, null)), 0n, null];
+    }
+  } else if (((op === 61n) ||
+    (op === 62n) ||
+    (op === 63n) ||
+    (op === 64n) ||
+    (op === 65n) ||
+    (op === 66n) ||
+    (op === 238n))) {
+    if ((!((al === 2n) && al_truthy(xavRegOkP(nth(1n, ins)))))) {
+      return [xctViol(
+        c,
+        (xcbWhere(c, idx) + ": invalid register in unary/mul/div op " + al_str(op) + " (fail closed)")
+      ), st, 3n, null];
+    } else if ((op === 62n)) {
+      return [c, xcbSet(st, nth(1n, ins), xctNot(xcbReg(st, nth(1n, ins)))), 0n, null];
+    } else if ((op === 61n)) {
+      const a = xcbReg(st, nth(1n, ins));
+      return [c, xcbSetFlags(xcbSet(st, nth(1n, ins), xctMk(xctS(a), xctLomask(xctTz(a, 0n)), 0n, null, null, xctMemRs(a), null)), xctS(a), null), 0n, null];
+    } else if (((op === 63n) || (op === 64n))) {
+      const a = xcbReg(st, 0n);
+      const b = xcbReg(st, nth(1n, ins));
+      const lo = xctMul(a, b);
+      const hi = xctData([a, b]);
+      return [c, xcbSetFlags(xcbSet(xcbSet(st, 0n, lo), 2n, hi), al_or(al_at(xcbFlags(st), 0n), () => xctS(hi)), null), 0n, null];
+    } else {
+      const avs = [xcbReg(st, 0n), xcbReg(st, 2n), xcbReg(st, nth(1n, ins))];
+      const r0 = xctData(avs);
+      const r = ((op === 238n) ? xctZext(r0, 32n) : r0);
+      const nm = ((op === 65n) ? "div" : ((op === 66n) ? "idiv" : "div-r32"));
+      const c1 = (
+        al_truthy(xctS(r))
+          ? xctViol(c, (xcbWhere(c, idx) + ": secret operand to variable-latency " + nm))
+          : c
+      );
+      return [c1, xcbSetFlags(xcbSet(xcbSet(st, 0n, r), 2n, r), al_or(al_at(xcbFlags(st), 0n), () => xctS(r)), null), 0n, null];
+    }
   } else if ((op === 77n)) {
     const d = nth(1n, ins);
     const s = nth(2n, ins);
     const imm = nth(3n, ins);
-    if (((!al_truthy(xavRegOkP(d))) || (!al_truthy(xavRegOkP(s))) || (!al_truthy(xavI32OkP(imm))))) {
+    if (((!(al === 4n)) ||
+      (!al_truthy(xavRegOkP(d))) ||
+      (!al_truthy(xavRegOkP(s))) ||
+      (!al_truthy(xavI32OkP(imm))))) {
       return [xctViol(c, (xcbWhere(c, idx) + ": imul-rri operand out of x86-64 i32 range (fail closed)")), st, 3n, null];
     } else {
       const a = xcbReg(st, s);
@@ -1520,18 +1752,26 @@ export function xcbStepUnary(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigin
       const res = ((imm === 8n) ? xctShlK(a, 3n) : xctMul(a, xctConst(imm)));
       return [c, xcbSetFlags(xcbSet(st, d, res), al_or(al_at(xcbFlags(st), 0n), () => xctS(a)), (al_truthy(noOvf) ? ["no-ovf"] : ((!al_truthy(xctS(a))) ? ["pub-o"] : null))), 0n, null];
     }
-  } else if ((op === 69n)) {
-    const a = xcbReg(st, nth(2n, ins));
-    return [c, xcbSetFlags(xcbSet(st, nth(1n, ins), xctMk(xctS(a), 65408n, 0n, true, true, null, null)), xctS(a), null), 0n, null];
-  } else if (((op === 78n) || (op === 189n) || (op === 139n))) {
-    const a = xcbReg(st, nth(2n, ins));
-    const old = xcbReg(st, nth(1n, ins));
-    const r = (
-      (xctKo(a) === 0n)
-        ? xctJoin(old, xctMk(xctS(a), 65408n, 0n, true, true, null, null))
-        : xctMk(xctS(a), 65408n, 0n, true, true, null, null)
-    );
-    return [c, xcbSetFlags(xcbSet(st, nth(1n, ins), xctWithS(r, al_or(xctS(r), () => xctS(a)))), al_or(al_at(xcbFlags(st), 0n), () => xctS(a)), null), 0n, null];
+  } else if (((op === 69n) || (op === 78n) || (op === 189n) || (op === 139n))) {
+    if ((!((al === 3n) && al_truthy(xavRegOkP(nth(1n, ins))) && al_truthy(xavRegOkP(nth(2n, ins)))))) {
+      return [xctViol(
+        c,
+        (xcbWhere(c, idx) + ": invalid register in bit-scan/popcnt op " + al_str(op) + " (fail closed)")
+      ), st, 3n, null];
+    } else {
+      const a = xcbReg(st, nth(2n, ins));
+      if ((op === 69n)) {
+        return [c, xcbSetFlags(xcbSet(st, nth(1n, ins), xctMk(xctS(a), 65408n, 0n, true, true, null, null)), xctS(a), null), 0n, null];
+      } else {
+        const old = xcbReg(st, nth(1n, ins));
+        const r = (
+          (xctKo(a) === 0n)
+            ? xctJoin(old, xctMk(xctS(a), 65408n, 0n, true, true, null, null))
+            : xctMk(xctS(a), 65408n, 0n, true, true, null, null)
+        );
+        return [c, xcbSetFlags(xcbSet(st, nth(1n, ins), xctWithS(r, al_or(xctS(r), () => xctS(a)))), al_or(al_at(xcbFlags(st), 0n), () => xctS(a)), null), 0n, null];
+      }
+    }
   } else {
     return xcbStepRot(c, st, ins, idx);
   }
@@ -1544,14 +1784,20 @@ export function xcbStepUnary(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigin
  */
 export function xcbStepRot(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): unknown {
   const op = nth(0n, ins);
+  const al = xavListLen(ins);
   const d = nth(1n, ins);
-  const cnt = (((op === 138n) || (op === 207n)) ? 0n : nth(2n, ins));
-  if (((!al_truthy(xavRegOkP(d))) || (!al_truthy(fixnump(cnt))) || (cnt < 0n) || (cnt > 31n))) {
+  const bsw = (al_bool((op === 138n)) || al_bool((op === 207n)));
+  const cnt = (al_truthy(bsw) ? 0n : nth(2n, ins));
+  if (((!(al === (al_truthy(bsw) ? 2n : 3n))) ||
+    (!al_truthy(xavRegOkP(d))) ||
+    (!al_truthy(fixnump(cnt))) ||
+    (cnt < 0n) ||
+    (cnt > 31n))) {
     return [xctViol(c, (xcbWhere(c, idx) + ": invalid register or rotate immediate out of 0..31 (fail closed)")), st, 3n, null];
   } else {
     const a = xcbReg(st, d);
     const st1 = xcbSet(st, d, xctMk(xctS(a), 0n, 0n, null, al_bool((!(op === 207n))), xctMemRs(a), null));
-    if (((op === 138n) || (op === 207n) || ((cnt & 31n) === 0n))) {
+    if ((al_truthy(bsw) || ((cnt & 31n) === 0n))) {
       return [c, st1, 0n, null];
     } else {
       return [c, xcbSetFlags(st1, al_or(al_at(xcbFlags(st), 0n), () => xctS(a)), null), 0n, null];
@@ -1559,47 +1805,45 @@ export function xcbStepRot(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint)
   }
 }
 
-/** Memory load/store forms (64/32/16/8-bit, indexed, XMM/YMM) and push/pop. */
+/** Memory load/store forms (64/32/16/8-bit, indexed, XMM/YMM) and push/pop; enforces exact arity and GPR/XMM separation. */
 export function xcbStepMem(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): unknown {
   const op = nth(0n, ins);
-  if ((op === 2n)) {
-    return xcbLd(c, st, idx, nth(1n, ins), nth(2n, ins), -1n, nth(3n, ins), 8n, null);
-  } else if ((op === 38n)) {
-    return xcbLd(c, st, idx, nth(1n, ins), nth(2n, ins), -1n, nth(3n, ins), 1n, null);
-  } else if ((op === 135n)) {
-    return xcbLd(c, st, idx, nth(1n, ins), nth(2n, ins), -1n, nth(3n, ins), 4n, null);
-  } else if ((op === 143n)) {
-    return xcbLd(c, st, idx, nth(1n, ins), nth(2n, ins), -1n, nth(3n, ins), 2n, true);
-  } else if ((op === 245n)) {
-    return xcbLd(c, st, idx, nth(1n, ins), nth(2n, ins), -1n, nth(3n, ins), 2n, null);
-  } else if ((op === 40n)) {
-    return xcbLd(c, st, idx, nth(1n, ins), nth(2n, ins), nth(3n, ins), xcbIdxDisp(ins), 1n, null);
-  } else if ((op === 246n)) {
-    return xcbLd(c, st, idx, nth(1n, ins), nth(2n, ins), nth(3n, ins), xcbIdxDisp(ins), 2n, null);
-  } else if ((op === 42n)) {
-    return xcbLdSc(c, st, idx, nth(1n, ins), nth(2n, ins), nth(3n, ins), 4n, xcbIdxDisp(ins), 4n, null);
-  } else if ((op === 247n)) {
-    return xcbLd(c, st, idx, nth(1n, ins), nth(2n, ins), nth(3n, ins), xcbIdxDisp(ins), 4n, null);
-  } else if ((op === 44n)) {
-    return xcbLdSc(c, st, idx, nth(1n, ins), nth(2n, ins), nth(3n, ins), 8n, xcbIdxDisp(ins), 8n, null);
-  } else if ((op === 187n)) {
-    return xcbLd(c, st, idx, nth(1n, ins), nth(2n, ins), nth(3n, ins), xcbIdxDisp(ins), 8n, null);
-  } else if ((op === 120n)) {
-    return xcbLdSc(c, st, idx, nth(1n, ins), nth(2n, ins), nth(3n, ins), 4n, xcbIdxDisp(ins), 4n, true);
+  const al = xavListLen(ins);
+  if (((op === 2n) || (op === 38n) || (op === 135n) || (op === 143n) || (op === 245n))) {
+    if ((!(al === 4n))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": malformed GPR load arity (fail closed)")), st, 3n, null];
+    } else {
+      const w = ((op === 2n) ? 8n : ((op === 38n) ? 1n : ((op === 135n) ? 4n : 2n)));
+      return xcbLdGpr(c, st, idx, nth(1n, ins), nth(2n, ins), -1n, nth(3n, ins), w, al_bool((op === 143n)));
+    }
+  } else if (((op === 40n) ||
+    (op === 246n) ||
+    (op === 42n) ||
+    (op === 247n) ||
+    (op === 44n) ||
+    (op === 187n) ||
+    (op === 120n))) {
+    if ((!((al === 4n) || (al === 5n)))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": malformed indexed GPR load arity (fail closed)")), st, 3n, null];
+    } else {
+      const sc = (((op === 42n) || (op === 120n)) ? 4n : ((op === 44n) ? 8n : 1n));
+      const w = ((op === 40n) ? 1n : ((op === 246n) ? 2n : (((op === 44n) || (op === 187n)) ? 8n : 4n)));
+      return xcbLdGprSc(c, st, idx, nth(1n, ins), nth(2n, ins), nth(3n, ins), sc, xcbIdxDisp(ins), w, al_bool((op === 120n)));
+    }
   } else if (((op === 196n) || (op === 197n))) {
     const sc = nth(5n, ins);
-    if ((!(al_truthy(xavRegOkP(nth(1n, ins)))))) {
-      return [xctViol(c, (xcbWhere(c, idx) + ": invalid destination XMM register in load (fail closed)")), st, 3n, null];
+    if ((!(al === 6n))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": malformed SSE SIB load arity (fail closed)")), st, 3n, null];
     } else if ((!(al_truthy(fixnump(sc)) && (sc >= 0n) && (sc <= 3n)))) {
       return [xctViol(c, (xcbWhere(c, idx) + ": invalid SIB scale in SSE load (fail closed)")), st, 3n, null];
     } else {
-      return xcbLdSc(c, st, idx, al_wrap((16n + nth(1n, ins))), nth(2n, ins), nth(3n, ins), al_wrap((1n << (sc & 63n))), nth(4n, ins), ((op === 196n) ? 8n : 4n), null);
+      return xcbLdXmmSc(c, st, idx, nth(1n, ins), nth(2n, ins), nth(3n, ins), al_wrap((1n << (sc & 63n))), nth(4n, ins), ((op === 196n) ? 8n : 4n), null, null);
     }
   } else if ((op === 210n)) {
     const sc = nth(5n, ins);
     const kd = nth(6n, ins);
-    if ((!(al_truthy(xavRegOkP(nth(1n, ins)))))) {
-      return [xctViol(c, (xcbWhere(c, idx) + ": invalid destination XMM register in load (fail closed)")), st, 3n, null];
+    if ((!(al === 7n))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": malformed vector SIB load arity (fail closed)")), st, 3n, null];
     } else if ((!(al_truthy(fixnump(sc)) &&
       (sc >= 0n) &&
       (sc <= 3n) &&
@@ -1608,12 +1852,13 @@ export function xcbStepMem(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint)
       (kd <= 3n)))) {
       return [xctViol(c, (xcbWhere(c, idx) + ": invalid SIB scale or kind in vector load (fail closed)")), st, 3n, null];
     } else {
-      return xcbLdSc(c, st, idx, al_wrap((16n + nth(1n, ins))), nth(2n, ins), nth(3n, ins), al_wrap((1n << (sc & 63n))), nth(4n, ins), xavVsibWidth(ins), null);
+      return xcbLdXmmSc(c, st, idx, nth(1n, ins), nth(2n, ins), nth(3n, ins), al_wrap((1n << (sc & 63n))), nth(4n, ins), xavVsibWidth(ins), null, al_bool((kd >= 2n)));
     }
   } else if ((op === 211n)) {
     const sc = nth(5n, ins);
     const kd = nth(6n, ins);
-    if ((!(al_truthy(fixnump(sc)) &&
+    if ((!((al === 7n) &&
+      al_truthy(fixnump(sc)) &&
       (sc >= 0n) &&
       (sc <= 3n) &&
       al_truthy(fixnump(kd)) &&
@@ -1626,31 +1871,37 @@ export function xcbStepMem(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint)
   } else if (al_truthy(xcbXmmLoadW(op))) {
     return xcbLdX(c, st, ins, idx);
   } else if ((op === 3n)) {
-    return xcbStReg(c, st, idx, nth(1n, ins), nth(2n, ins), nth(3n, ins));
-  } else if ((op === 39n)) {
-    return xcbStGpr(c, st, idx, nth(1n, ins), -1n, nth(2n, ins), 1n, nth(3n, ins));
-  } else if ((op === 136n)) {
-    return xcbStGpr(c, st, idx, nth(1n, ins), -1n, nth(2n, ins), 4n, nth(3n, ins));
-  } else if ((op === 144n)) {
-    return xcbStGpr(c, st, idx, nth(1n, ins), -1n, nth(2n, ins), 2n, nth(3n, ins));
+    if ((!(al === 4n))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": malformed GPR store arity (fail closed)")), xcbDropSv(st), 3n, null];
+    } else {
+      return xcbStReg(c, st, idx, nth(1n, ins), nth(2n, ins), nth(3n, ins));
+    }
+  } else if (((op === 39n) || (op === 136n) || (op === 144n))) {
+    if ((!(al === 4n))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": malformed GPR store arity (fail closed)")), xcbDropSv(st), 3n, null];
+    } else {
+      return xcbStGpr(c, st, idx, nth(1n, ins), -1n, nth(2n, ins), ((op === 39n) ? 1n : ((op === 136n) ? 4n : 2n)), nth(3n, ins));
+    }
   } else if ((op === 142n)) {
-    if ((!(al_truthy(xavI32OkP(nth(3n, ins)))))) {
+    if (((!(al === 4n)) || (!(al_truthy(xavI32OkP(nth(3n, ins))))))) {
       return [xctViol(c, (xcbWhere(c, idx) + ": mov-mi64 immediate out of x86-64 i32 range (fail closed)")), st, 3n, null];
     } else {
       return xcbSt(c, st, idx, nth(1n, ins), -1n, nth(2n, ins), 8n, xctConst(nth(3n, ins)));
     }
-  } else if ((op === 41n)) {
-    return xcbStGpr(c, st, idx, nth(1n, ins), nth(2n, ins), xcbIdxDisp(ins), 1n, nth(3n, ins));
-  } else if ((op === 43n)) {
-    return xcbStGprSc(c, st, idx, nth(1n, ins), nth(2n, ins), 4n, xcbIdxDisp(ins), 4n, nth(3n, ins));
-  } else if ((op === 248n)) {
-    return xcbStGpr(c, st, idx, nth(1n, ins), nth(2n, ins), xcbIdxDisp(ins), 4n, nth(3n, ins));
-  } else if ((op === 45n)) {
-    return xcbStGprSc(c, st, idx, nth(1n, ins), nth(2n, ins), 8n, xcbIdxDisp(ins), 8n, nth(3n, ins));
-  } else if ((op === 188n)) {
-    return xcbStGpr(c, st, idx, nth(1n, ins), nth(2n, ins), xcbIdxDisp(ins), 8n, nth(3n, ins));
+  } else if (((op === 41n) || (op === 43n) || (op === 248n) || (op === 45n) || (op === 188n))) {
+    if ((!((al === 4n) || (al === 5n)))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": malformed indexed GPR store arity (fail closed)")), xcbDropSv(st), 3n, null];
+    } else {
+      const sc = ((op === 43n) ? 4n : ((op === 45n) ? 8n : 1n));
+      const w = ((op === 41n) ? 1n : (((op === 43n) || (op === 248n)) ? 4n : 8n));
+      return xcbStGprSc(c, st, idx, nth(1n, ins), nth(2n, ins), sc, xcbIdxDisp(ins), w, nth(3n, ins));
+    }
   } else if (al_truthy(xcbXmmStoreW(op))) {
-    return xcbStXmm(c, st, idx, nth(1n, ins), -1n, nth(2n, ins), xcbXmmStoreW(op), nth(3n, ins));
+    if ((!(al === 4n))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": malformed XMM/YMM store arity (fail closed)")), xcbDropSv(st), 3n, null];
+    } else {
+      return xcbStXmm(c, st, idx, nth(1n, ins), -1n, nth(2n, ins), xcbXmmStoreW(op), nth(3n, ins));
+    }
   } else if ((op === 190n)) {
     return xcbStepRmw(c, st, ins, idx);
   } else {
@@ -1663,7 +1914,9 @@ export function xcbStepMem(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint)
  * add/sub/or/and/xor arms 23..27 of xcb-alu, else fail closed) is stored back; the flags take both operands' taint.
  */
 export function xcbStepRmw(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): unknown {
-  if ((!(al_truthy(fixnump(nth(5n, ins))) && (nth(5n, ins) >= 23n) && (nth(5n, ins) <= 27n)))) {
+  if ((!(xavListLen(ins) === 6n))) {
+    return [xctViol(c, (xcbWhere(c, idx) + ": malformed read-modify-write arity (fail closed)")), st, 3n, null];
+  } else if ((!(al_truthy(fixnump(nth(5n, ins))) && (nth(5n, ins) >= 23n) && (nth(5n, ins) <= 27n)))) {
     return [xctViol(
       c,
       (xcbWhere(c, idx) + ": read-modify-write ALU field outside add/sub/or/and/xor (fail closed)")
@@ -1694,6 +1947,23 @@ export function xcbXmmLoadW(op: bigint): unknown {
   }
 }
 
+/** True when XMM/YMM load opcode op is a VEX 256-bit load (writes full ymm; legacy non-VEX SSE loads preserve ymm[255:128]). */
+export function xcbXmmLoadVex256P(op: bigint): boolean {
+  return (
+    al_bool((op === 106n)) ||
+    (
+      al_bool((op === 111n)) ||
+      (
+        al_bool((op === 121n)) ||
+        (
+          al_bool((op === 126n)) ||
+          (al_bool((op === 127n)) || (al_bool((op === 134n)) || al_bool((op === 171n))))
+        )
+      )
+    )
+  );
+}
+
 /** Byte width of an XMM/YMM store opcode, or nil when op is not one. */
 export function xcbXmmStoreW(op: bigint): unknown {
   if ((op === 96n)) {
@@ -1709,13 +1979,19 @@ export function xcbXmmStoreW(op: bigint): unknown {
   }
 }
 
-/** XMM/YMM load (dst xmm, base, disp) with its true width; vcvtps2pd from memory is a floating-point sink. */
+/**
+ * XMM/YMM load (dst xmm, base, disp) with its true width; vcvtps2pd from memory is a floating-point sink.
+ * Legacy non-VEX SSE loads (81, 95, 97, 114) preserve ymm[255:128]; VEX 256-bit loads overwrite both lanes.
+ */
 export function xcbLdX(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): unknown {
-  if ((!(al_truthy(xavRegOkP(nth(1n, ins)))))) {
-    return [xctViol(c, (xcbWhere(c, idx) + ": invalid destination XMM register in load (fail closed)")), st, 3n, null];
+  const op = nth(0n, ins);
+  if ((!(xavListLen(ins) === 4n))) {
+    return [xctViol(c, (xcbWhere(c, idx) + ": malformed XMM/YMM load arity (fail closed)")), st, 3n, null];
   } else {
-    const [c2, st2, ctl, tgt] = xcbLd(c, st, idx, al_wrap((16n + nth(1n, ins))), nth(2n, ins), -1n, nth(3n, ins), xcbXmmLoadW(nth(0n, ins)), null);
-    if (((nth(0n, ins) === 134n) && al_truthy(xctS(xcbReg(st2, al_wrap((16n + nth(1n, ins)))))))) {
+    const [c2, st2, ctl, tgt] = xcbLdXmmSc(c, st, idx, nth(1n, ins), nth(2n, ins), -1n, 1n, nth(3n, ins), xcbXmmLoadW(op), null, xcbXmmLoadVex256P(op));
+    if (((op === 134n) &&
+      (!(ctl === 3n)) &&
+      al_truthy(xctS(xcbReg(st2, al_wrap((16n + nth(1n, ins)))))))) {
       return [xctViol(c2, (xcbWhere(c, idx) + ": secret operand to floating-point MIR opcode 134")), st2, ctl, tgt];
     } else {
       return [c2, st2, ctl, tgt];
@@ -1723,18 +1999,44 @@ export function xcbLdX(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): un
   }
 }
 
-/** Load helper: write the loaded value (scale 1) into register dst (0..15 GPR, 16..31 XMM/YMM). */
-export function xcbLd(c: XaiCfgMap, st: unknown, idx: bigint, dst: unknown, b: unknown, ix: unknown, disp: unknown, w: bigint, signedP: boolean): unknown {
-  return xcbLdSc(c, st, idx, dst, b, ix, 1n, disp, w, signedP);
+/** GPR load helper (scale 1): writes the loaded value into GPR dst (0..15). */
+export function xcbLdGpr(c: XaiCfgMap, st: unknown, idx: bigint, dst: unknown, b: unknown, ix: unknown, disp: unknown, w: bigint, signedP: boolean): unknown {
+  return xcbLdGprSc(c, st, idx, dst, b, ix, 1n, disp, w, signedP);
 }
 
-/** Scaled load helper: write the loaded value from [b + ix*sc + disp] into register dst (0..15 GPR, 16..31 XMM/YMM). */
-export function xcbLdSc(c: XaiCfgMap, st: unknown, idx: bigint, dst: unknown, b: unknown, ix: unknown, sc: bigint, disp: unknown, w: bigint, signedP: boolean): unknown {
-  if ((!(al_truthy(fixnump(dst)) && (dst >= 0n) && (dst < 32n)))) {
-    return [xctViol(c, (xcbWhere(c, idx) + ": invalid destination register in load (fail closed)")), st, 3n, null];
+/**
+ * Scaled GPR load helper: writes the loaded value from [b + ix*sc + disp] into GPR dst (0..15).
+ * Marks jump-table target provenance when loading an 8-byte in-range entry with disp 0 from an audited xjtbl base.
+ */
+export function xcbLdGprSc(c: XaiCfgMap, st: unknown, idx: bigint, dst: unknown, b: unknown, ix: unknown, sc: bigint, disp: unknown, w: bigint, signedP: boolean): unknown {
+  if ((!al_truthy(xavRegOkP(dst)))) {
+    return [xctViol(c, (xcbWhere(c, idx) + ": invalid destination GPR register in load (fail closed)")), st, 3n, null];
+  } else {
+    const jtlbl = (
+      ((sc === 8n) &&
+        (w === 8n) &&
+        (!al_truthy(signedP)) &&
+        (ix >= 0n) &&
+        al_equal(disp, 0n) &&
+        al_truthy(xavRegOkP(b)) &&
+        al_truthy(xavRegOkP(ix)))
+        ? xcbJtblLoadLbl(c, st, b, ix)
+        : null
+    );
+    const [c2, av] = xcbLoadSc(c, st, b, ix, sc, disp, w, signedP, idx);
+    const st1 = xcbSetVn(st, dst, av, xcbFresh(idx));
+    return [c2, ((jtlbl === null) ? st1 : xcbMarkJtt(st1, dst, jtlbl)), 0n, null];
+  }
+}
+
+/** Scaled XMM/YMM load helper: writes into regs[16+xdst] (xdst in 0..15); updates yh[xdst] on VEX.256 or preserves it on legacy SSE. */
+export function xcbLdXmmSc(c: XaiCfgMap, st: unknown, idx: bigint, xdst: unknown, b: unknown, ix: unknown, sc: bigint, disp: unknown, w: bigint, signedP: boolean, vex256P: boolean): unknown {
+  if ((!al_truthy(xavRegOkP(xdst)))) {
+    return [xctViol(c, (xcbWhere(c, idx) + ": invalid destination XMM register in load (fail closed)")), st, 3n, null];
   } else {
     const [c2, av] = xcbLoadSc(c, st, b, ix, sc, disp, w, signedP, idx);
-    return [c2, xcbSetVn(st, dst, av, xcbFresh(idx)), 0n, null];
+    const st1 = xcbSetVn(st, al_wrap((16n + xdst)), av, xcbFresh(idx));
+    return [c2, (al_truthy(vex256P) ? xcbSetYh(st1, xdst, av) : st1), 0n, null];
   }
 }
 
@@ -1757,7 +2059,7 @@ export function xcbStGpr(c: XaiCfgMap, st: unknown, idx: bigint, b: unknown, ix:
 /** Scaled GPR store helper validating the source register index before reading it. */
 export function xcbStGprSc(c: XaiCfgMap, st: unknown, idx: bigint, b: unknown, ix: unknown, sc: bigint, disp: unknown, w: bigint, src: unknown): unknown {
   if ((!al_truthy(xavRegOkP(src)))) {
-    return [xctViol(c, (xcbWhere(c, idx) + ": invalid source register in store (fail closed)")), xcbDropSv(st), 0n, null];
+    return [xctViol(c, (xcbWhere(c, idx) + ": invalid source register in store (fail closed)")), xcbDropSv(st), 3n, null];
   } else {
     return xcbStSc(c, st, idx, b, ix, sc, disp, w, xcbReg(st, src));
   }
@@ -1768,12 +2070,12 @@ export function xcbStXmm(c: XaiCfgMap, st: unknown, idx: bigint, b: unknown, ix:
   return xcbStXmmSc(c, st, idx, b, ix, 1n, disp, w, xsrc);
 }
 
-/** Scaled XMM/YMM store helper validating the source vector register index before reading it. */
+/** Scaled XMM/YMM store helper validating the source vector register index; 32-byte stores read full ymm (low + upper 128). */
 export function xcbStXmmSc(c: XaiCfgMap, st: unknown, idx: bigint, b: unknown, ix: unknown, sc: bigint, disp: unknown, w: bigint, xsrc: unknown): unknown {
   if ((!al_truthy(xavRegOkP(xsrc)))) {
-    return [xctViol(c, (xcbWhere(c, idx) + ": invalid source XMM register in store (fail closed)")), xcbDropSv(st), 0n, null];
+    return [xctViol(c, (xcbWhere(c, idx) + ": invalid source XMM register in store (fail closed)")), xcbDropSv(st), 3n, null];
   } else {
-    return xcbStSc(c, st, idx, b, ix, sc, disp, w, xcbReg(st, al_wrap((16n + xsrc))));
+    return xcbStSc(c, st, idx, b, ix, sc, disp, w, ((w > 16n) ? xcbYmm(st, xsrc) : xcbReg(st, al_wrap((16n + xsrc)))));
   }
 }
 
@@ -1786,7 +2088,7 @@ export function xcbStReg(c: XaiCfgMap, st: unknown, idx: bigint, b: unknown, dis
     return [xctViol(
       c,
       (xcbWhere(c, idx) + ": invalid register or memory displacement out of x86-64 i32 range (fail closed)")
-    ), xcbDropSv(st), 0n, null];
+    ), xcbDropSv(st), 3n, null];
   } else {
     const v = xcbReg(st, src);
     const bv = xcbReg(st, b);
@@ -1823,11 +2125,14 @@ export function xcbStReg(c: XaiCfgMap, st: unknown, idx: bigint, b: unknown, dis
 /** push/pop/push-imm (pushes validate caller-frame and 61-bit offset bounds; pops validate offset bounds and drop released slots). */
 export function xcbStepStack(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): unknown {
   const op = nth(0n, ins);
+  const al = xavListLen(ins);
   const sp = xcbSp(st);
   if ((sp === null)) {
     return [xctViol(c, (xcbWhere(c, idx) + ": untracked stack pointer (fail closed)")), st, 3n, null];
   } else if (((op === 18n) || (op === 20n))) {
-    if (((op === 18n) && (!(al_truthy(xavRegOkP(nth(1n, ins))))))) {
+    if ((!(al === 2n))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": malformed push arity (fail closed)")), st, 3n, null];
+    } else if (((op === 18n) && (!(al_truthy(xavRegOkP(nth(1n, ins))))))) {
       return [xctViol(c, (xcbWhere(c, idx) + ": invalid register in push (fail closed)")), st, 3n, null];
     } else if (((op === 20n) && (!(al_truthy(xavI32OkP(nth(1n, ins))))))) {
       return [xctViol(c, (xcbWhere(c, idx) + ": push immediate out of x86-64 i32 range (fail closed)")), st, 3n, null];
@@ -1847,7 +2152,7 @@ export function xcbStepStack(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigin
     }
   } else if ((op === 19n)) {
     const r = nth(1n, ins);
-    if ((!al_truthy(xavRegOkP(r)))) {
+    if (((!(al === 2n)) || (!al_truthy(xavRegOkP(r))))) {
       return [xctViol(c, (xcbWhere(c, idx) + ": invalid register in pop (fail closed)")), st, 3n, null];
     } else if ((r === 4n)) {
       return [xctViol(c, (xcbWhere(c, idx) + ": pop rsp (unmodeled, fail closed)")), st, 3n, null];
@@ -2107,7 +2412,10 @@ export function xcbStepGlobal(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigi
         (xcbWhere(c, idx) + ": invalid x86-64 global operand in op " + al_str(op) + " (fail closed)")
       ), st, 3n, null];
     } else if ((op === 15n)) {
-      return [c, xcbSet(st, nth(1n, ins), xctPtrAv(("g:" + al_str(nth(2n, ins))), "obj")), 0n, null];
+      const r = nth(1n, ins);
+      const lbl = nth(2n, ins);
+      const st1 = xcbSetVn(st, r, xctPtrAv(("g:" + al_str(lbl)), "obj"), xcbFresh(idx));
+      return [c, (al_truthy(xcbFnHasJtblP(c, lbl)) ? xcbMarkJtb(st1, r, lbl) : st1), 0n, null];
     } else if ((op === 16n)) {
       return [c, xcbSetVn(st, nth(1n, ins), xctCellLoadAv(c, nth(2n, ins)), xcbFresh(idx)), 0n, null];
     } else {
@@ -2200,6 +2508,149 @@ export function xcbSimdOpErr(op: bigint, ins: readonly unknown[]): string | null
   }
 }
 
+/** True when SIMD register opcode ins is a 128-bit VEX write (clears ymm[255:128] to zero). */
+export function xcbSimdVex128P(op: bigint, ins: readonly unknown[]): boolean {
+  return (
+    al_bool((op === 112n)) ||
+    (
+      al_bool((op === 161n)) ||
+      (
+        al_bool((op === 162n)) ||
+        (
+          al_bool((op === 215n)) ||
+          (
+            al_bool((op === 216n)) ||
+            (
+              al_bool((op === 225n)) ||
+              (
+                al_bool((op === 226n)) ||
+                (
+                  al_bool((op === 258n)) ||
+                  (
+                    al_bool((op === 259n)) ||
+                    (
+                      (al_bool((op === 110n)) || al_bool((op === 125n))) &&
+                      (al_bool((xavListLen(ins) === 5n)) && al_equal(nth(4n, ins), 0n))
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+  );
+}
+
+/** True when SIMD register opcode ins is a 256-bit VEX write (reads/writes full ymm). */
+export function xcbSimdVex256P(op: bigint, ins: readonly unknown[]): boolean {
+  return (
+    (!(al_truthy(xcbSimdVex128P(op, ins))))
+      ? al_or(
+        xcbSimdThreeP(op),
+        () => xavListAnyP(
+          ((x: bigint): boolean => {
+            return al_bool((x === op));
+          }),
+          [133n, 164n, 165n, 166n, 167n, 173n, 214n, 253n, 254n, 255n, 256n]
+        )
+      )
+      : null
+  );
+}
+
+/** Read source abstract values of one validated x86-64 SIMD register op (reading full ymm for 256-bit VEX sources). */
+export function xcbSimdRead(st: unknown, op: bigint, ins: readonly unknown[]): readonly unknown[] {
+  const x1 = nth(1n, ins);
+  const d = al_wrap((16n + nth(1n, ins)));
+  const x2 = nth(2n, ins);
+  const v256 = xcbSimdVex256P(op, ins);
+  if (((op === 79n) || (op === 259n))) {
+    return [xcbReg(st, x2)];
+  } else if ((op === 132n)) {
+    return [xcbYmm(st, x2)];
+  } else if (((op === 80n) || (op === 84n) || (op === 93n) || (op === 260n))) {
+    return [xcbReg(st, al_wrap((16n + x2)))];
+  } else if (((op === 112n) || (op === 258n))) {
+    return [(((nth(3n, ins) & 1n) === 0n) ? xcbReg(st, al_wrap((16n + x2))) : xcbYh(st, x2))];
+  } else if ((op === 92n)) {
+    return [xcbReg(st, d), xcbReg(st, x2)];
+  } else if ((op === 94n)) {
+    return [xcbReg(st, al_wrap((16n + x2))), xcbReg(st, d)];
+  } else if (((op === 152n) ||
+    (op === 133n) ||
+    (op === 165n) ||
+    (op === 166n) ||
+    (op === 167n) ||
+    (op === 173n) ||
+    (op === 225n) ||
+    (op === 226n) ||
+    (op === 256n))) {
+    return [xcbReg(st, al_wrap((16n + x2)))];
+  } else if (((op === 164n) || (op === 214n) || (op === 253n) || (op === 254n) || (op === 255n))) {
+    return [xcbYmm(st, x2)];
+  } else if ((op === 220n)) {
+    return [xcbReg(st, d)];
+  } else if ((op === 257n)) {
+    return [xcbYmm(st, x2), xcbReg(st, al_wrap((16n + nth(3n, ins))))];
+  } else if (al_truthy(xcbFmaP(op))) {
+    if (al_truthy(v256)) {
+      return [xcbYmm(st, x1), xcbYmm(st, x2), xcbYmm(st, nth(3n, ins))];
+    } else {
+      return [xcbReg(st, d), xcbReg(st, al_wrap((16n + x2))), xcbReg(st, al_wrap((16n + nth(3n, ins))))];
+    }
+  } else if (al_truthy(xcbSimdThreeP(op))) {
+    if (al_truthy(v256)) {
+      return [xcbYmm(st, x2), xcbYmm(st, nth(3n, ins))];
+    } else {
+      return [xcbReg(st, al_wrap((16n + x2))), xcbReg(st, al_wrap((16n + nth(3n, ins))))];
+    }
+  } else if ((op === 158n)) {
+    return [xcbReg(st, d), xcbReg(st, al_wrap((16n + x2))), xcbReg(st, 16n)];
+  } else {
+    return [xcbReg(st, d), xcbReg(st, al_wrap((16n + x2)))];
+  }
+}
+
+/**
+ * Write destination state for one validated x86-64 SIMD register op, tracking ymm[255:128] upper-lane preservation:
+ * legacy non-VEX SSE writes preserve yh[d], VEX.128 writes clear yh[d] to 0, and VEX.256 writes update both lanes.
+ */
+export function xcbSimdWrite(st: unknown, op: bigint, ins: readonly unknown[], avs: readonly unknown[], r: unknown): unknown {
+  const x1 = nth(1n, ins);
+  const d = al_wrap((16n + nth(1n, ins)));
+  if ((op === 91n)) {
+    return xcbSetFlags(st, xctS(r), null);
+  } else if (((op === 80n) || (op === 260n))) {
+    return xcbSet(st, x1, head(avs));
+  } else if (((op === 84n) || (op === 93n) || (op === 132n))) {
+    return xcbSet(st, x1, r);
+  } else if ((op === 94n)) {
+    return xcbSet(st, d, xctJoin(head(avs), nth(1n, avs)));
+  } else if (((op === 79n) || (op === 152n))) {
+    return xcbSet(st, d, head(avs));
+  } else if ((op === 259n)) {
+    return xcbSetYmm(st, x1, head(avs), xctConst(0n));
+  } else if ((op === 164n)) {
+    return xcbSetYmm(st, x1, xcbReg(st, al_wrap((16n + nth(2n, ins)))), xcbYh(st, nth(2n, ins)));
+  } else if ((op === 257n)) {
+    if ((nth(4n, ins) === 0n)) {
+      return xcbSetYmm(st, x1, xcbReg(st, al_wrap((16n + nth(3n, ins)))), xcbYh(st, nth(2n, ins)));
+    } else {
+      return xcbSetYmm(st, x1, xcbReg(st, al_wrap((16n + nth(2n, ins)))), xcbReg(st, al_wrap((16n + nth(3n, ins)))));
+    }
+  } else if (((op === 113n) && (nth(2n, ins) === nth(3n, ins)))) {
+    return xcbSetYmm(st, x1, xctConst(0n), xctConst(0n));
+  } else if (al_truthy(xcbSimdVex128P(op, ins))) {
+    return xcbSetYmm(st, x1, r, xctConst(0n));
+  } else if (al_truthy(xcbSimdVex256P(op, ins))) {
+    return xcbSetYmm(st, x1, r, r);
+  } else {
+    return xcbSet(st, d, r);
+  }
+}
+
 /** SSE/AVX register forms: integer SIMD is data flow; floating-point arithmetic on secrets is a sink. */
 export function xcbStepSimd(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): unknown {
   const op = nth(0n, ins);
@@ -2208,64 +2659,14 @@ export function xcbStepSimd(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint
     return [xctViol(c, (xcbWhere(c, idx) + ": " + serr)), st, 3n, null];
   } else {
     const fl = xcbSimdFloatP(op);
-    const three = xcbSimdThreeP(op);
-    const d = al_wrap((16n + nth(1n, ins)));
-    const avs = (((op === 79n) || (op === 259n)) ? [xcbReg(st, nth(2n, ins))] : (((op === 80n) || (op === 84n) || (op === 132n) || (op === 93n) || (op === 260n)) ? [xcbReg(st, al_wrap((16n + nth(2n, ins))))] : ((op === 92n) ? [xcbReg(st, d), xcbReg(st, nth(2n, ins))] : ((op === 94n) ? [xcbReg(st, al_wrap((16n + nth(2n, ins)))), xcbReg(st, d)] : (((op === 152n) ||
-      (op === 164n) ||
-      (op === 165n) ||
-      (op === 166n) ||
-      (op === 167n) ||
-      (op === 173n) ||
-      (op === 112n) ||
-      (op === 133n) ||
-      (op === 214n) ||
-      (op === 225n) ||
-      (op === 226n) ||
-      (op === 253n) ||
-      (op === 254n) ||
-      (op === 255n) ||
-      (op === 256n) ||
-      (op === 258n)) ? [xcbReg(st, al_wrap((16n + nth(2n, ins))))] : ((op === 220n) ? [xcbReg(st, d)] : (al_truthy(xcbFmaP(op)) ? [
-      xcbReg(st, d),
-      xcbReg(st, al_wrap((16n + nth(2n, ins)))),
-      xcbReg(st, al_wrap((16n + nth(3n, ins))))
-    ] : (al_truthy(three) ? [xcbReg(st, al_wrap((16n + nth(2n, ins)))), xcbReg(st, al_wrap((16n + nth(3n, ins))))] : ((op === 158n) ? [d, xcbReg(st, al_wrap((16n + nth(2n, ins)))), xcbReg(st, 16n)] : [xcbReg(st, d), xcbReg(st, al_wrap((16n + nth(2n, ins))))])))))))));
-    const avs2 = xavListFold(
-      ((acc: readonly unknown[], v: any): readonly unknown[] => {
-        if (numberp(v)) {
-          return cons(xcbReg(st, v), acc);
-        } else {
-          return cons(v, acc);
-        }
-      }),
-      null,
-      avs
-    );
-    const r = xctData(avs2);
+    const avs = xcbSimdRead(st, op, ins);
+    const r = xctData(avs);
     const c1 = (
       (al_truthy(fl) && al_truthy(xctS(r)))
         ? xctViol(c, (xcbWhere(c, idx) + ": secret operand to floating-point MIR opcode " + al_str(op)))
         : c
     );
-    const dst = (
-      ((op === 80n) || (op === 84n) || (op === 132n) || (op === 93n) || (op === 260n))
-        ? nth(1n, ins)
-        : d
-    );
-    if ((op === 91n)) {
-      return [c1, xcbSetFlags(st, xctS(r), null), 0n, null];
-    } else if ((op === 94n)) {
-      return [c1, xcbSet(st, dst, xctJoin(head(avs2), nth(1n, avs2))), 0n, null];
-    } else if (((op === 79n) ||
-      (op === 80n) ||
-      (op === 152n) ||
-      (op === 164n) ||
-      (op === 259n) ||
-      (op === 260n))) {
-      return [c1, xcbSet(st, dst, head(avs2)), 0n, null];
-    } else {
-      return [c1, xcbSet(st, dst, r), 0n, null];
-    }
+    return [c1, xcbSimdWrite(st, op, ins, avs, r), 0n, null];
   }
 }
 
@@ -2444,12 +2845,13 @@ export function xcbArgAvs(st: unknown): readonly unknown[] {
   return [xcbReg(st, 7n), xcbReg(st, 6n), xcbReg(st, 2n), xcbReg(st, 1n), xcbReg(st, 8n), xcbReg(st, 9n)];
 }
 
-/** Set every register whose bit is in mask (offset by base: 0 GPR, 16 XMM) to fail-closed top. */
+/** Set every register whose bit is in mask (offset by base: 0 GPR, 16 XMM/YMM) to fail-closed top. */
 export function xcbClobber(st: unknown, mask: bigint, base: bigint, r: bigint): unknown {
   if ((r >= 16n)) {
     return st;
   } else if ((((mask >> (r & 63n)) & 1n) === 1n)) {
-    return xcbClobber(xcbSet(st, al_wrap((base + r)), xctTop()), mask, base, al_wrap((r + 1n)));
+    const st1 = xcbSet(st, al_wrap((base + r)), xctTop());
+    return xcbClobber(((base === 16n) ? xcbSetYh(st1, r, xctTop()) : st1), mask, base, al_wrap((r + 1n)));
   } else {
     return xcbClobber(st, mask, base, al_wrap((r + 1n)));
   }
@@ -2529,6 +2931,8 @@ export function xcbRtWriteAv(name: string, args: readonly unknown[]): unknown {
       al_equal(kind, "vpqmul") ||
       al_equal(kind, "vecc") ||
       al_equal(kind, "sbstr") ||
+      al_equal(kind, "sbpush-str") ||
+      al_equal(kind, "sbpush-slice") ||
       al_equal(kind, "argon2-fill") ||
       al_equal(kind, "sslot-seal-into") ||
       al_equal(kind, "sslot-open-into")))) {
@@ -2911,10 +3315,13 @@ export function xcbRtAbortTgtP(c: XaiCfgMap, tgt: string): boolean {
 
 /** Direct call (9): module function, audited runtime helper, or fail closed. */
 export function xcbStepCall(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): unknown {
+  const al = xavListLen(ins);
   const tgt = nth(1n, ins);
   const sp = xcbSp(st);
   const eoff = ((sp === null) ? null : xcbFxSub(sp, 8n));
-  if ((sp === null)) {
+  if ((!((al === 2n) && stringp(tgt)))) {
+    return [xctViol(c, (xcbWhere(c, idx) + ": invalid call target operand (fail closed)")), st, 3n, null];
+  } else if ((sp === null)) {
     return [xctViol(c, (xcbWhere(c, idx) + ": call with untracked stack pointer")), st, 3n, null];
   } else if ((sp > 0n)) {
     return [xctViol(c, (xcbWhere(c, idx) + ": call with stack pointer above entry frame (fail closed)")), st, 3n, null];
@@ -3001,11 +3408,13 @@ export function xcbPureTailP(c: XaiCfgMap, i: bigint, n: bigint): boolean {
 
 /**
  * Conditional jump: decided conditions prune an edge; an undecided secret condition is a sink unless the function
- * result is declassified and both successors are pure result-selection tails. Returns step results.
+ * result is declassified and both successors are pure result-selection tails. Enforces canonical condition codes.
  */
 export function xcbStepJcc(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): unknown {
-  if ((!((xavListLen(ins) === 3n) && stringp(nth(1n, ins)) && (!(nth(2n, ins) === null))))) {
-    return [xctViol(c, (xcbWhere(c, idx) + ": invalid x86-64 jcc operand (fail closed)")), st, 3n, null];
+  if ((!((xavListLen(ins) === 3n) &&
+    al_truthy(xcbCcOkP(nth(1n, ins))) &&
+    al_truthy(xavLblOperandOkP(nth(2n, ins)))))) {
+    return [xctViol(c, (xcbWhere(c, idx) + ": invalid x86-64 jcc condition code or operand (fail closed)")), st, 3n, null];
   } else {
     const fl = xcbFlags(st);
     const dec = xcbDecide(nth(1n, ins), al_at(fl, 1n));
@@ -3042,8 +3451,30 @@ export function xcbStepJcc(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint)
 }
 
 /**
- * (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity facts on the
- * edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) on the edge where x < K or x <= K holds.
+ * Tighten exclusive unsigned upper bound (slot 12) on registers/slots holding the compared VN when an unsigned
+ * compare edge proves 0 <=u x < u (u <= 65536).
+ */
+export function xcbUubRefine(st: unknown, sp: unknown, fl: unknown, cc: string, takenP: boolean): unknown {
+  const x = al_at(fl, 2n);
+  const k = xcbFlagsK(fl);
+  const u = ((al_truthy(al_at(fl, 0n)) || (!pairp(x)) || (k === null)) ? null : (((!al_truthy(takenP)) && al_equal(cc, "ae")) ? k : (((!al_truthy(takenP)) && al_equal(cc, "a")) ? al_wrap((k + 1n)) : ((al_truthy(takenP) && al_equal(cc, "b")) ? k : ((al_truthy(takenP) && al_equal(cc, "be")) ? al_wrap((k + 1n)) : null)))));
+  if (((u === null) || (u <= 0n))) {
+    return st;
+  } else {
+    return xcbVnMap(st, sp, head(x), ((v) => {
+      if (((!al_truthy(xctS(v))) && al_truthy(xctScalarP(v)))) {
+        const old = xctUub(v);
+        return mapPut(xctWithNn(v), 12n, ((numberp(old) && (old < u)) ? old : u));
+      } else {
+        return v;
+      }
+    }));
+  }
+}
+
+/**
+ * (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity and upper-bound
+ * facts on the edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) where x < K or x <= K holds.
  */
 export function xcbEdgeStates(st: unknown, sp: unknown, cc: string, fl: unknown): unknown {
   const sg = (
@@ -3051,8 +3482,8 @@ export function xcbEdgeStates(st: unknown, sp: unknown, cc: string, fl: unknown)
     (pairp(al_at(fl, 2n)) && al_equal(tail(al_at(fl, 2n)), "sgn"))
   );
   return cons(
-    xcbUbRefine(xcbFallFacts(((al_truthy(sg) && al_equal(cc, "s")) ? xcbSgnRefine(st, sp, head(al_at(fl, 2n))) : st), sp, (al_equal(cc, "ae") || al_equal(cc, "a")), fl), sp, fl, (al_equal(cc, "ge") || al_equal(cc, "g"))),
-    xcbUbRefine(xcbFallFacts(((al_truthy(sg) && al_equal(cc, "ns")) ? xcbSgnRefine(st, sp, head(al_at(fl, 2n))) : st), sp, (al_equal(cc, "b") || al_equal(cc, "be")), fl), sp, fl, (al_equal(cc, "l") || al_equal(cc, "le")))
+    xcbUubRefine(xcbUbRefine(xcbFallFacts(((al_truthy(sg) && al_equal(cc, "s")) ? xcbSgnRefine(st, sp, head(al_at(fl, 2n))) : st), sp, (al_equal(cc, "ae") || al_equal(cc, "a")), fl), sp, fl, (al_equal(cc, "ge") || al_equal(cc, "g"))), sp, fl, cc, null),
+    xcbUubRefine(xcbUbRefine(xcbFallFacts(((al_truthy(sg) && al_equal(cc, "ns")) ? xcbSgnRefine(st, sp, head(al_at(fl, 2n))) : st), sp, (al_equal(cc, "b") || al_equal(cc, "be")), fl), sp, fl, (al_equal(cc, "l") || al_equal(cc, "le"))), sp, fl, cc, true)
   );
 }
 
@@ -3113,18 +3544,8 @@ export function xcbJccOut(c0: XaiCfgMap, c1: XaiCfgMap, sts: unknown, ins: unkno
   }
 }
 
-/**
- * Jump-table targets (local label names, numeric labels or digit strings) of the current function as instruction
- * indices ('bad when any is unresolved).
- */
-export function xcbJtblIdxs(c: XaiCfgMap): unknown {
-  const tgts = xavListFold(
-    ((acc: readonly unknown[], jt: any): readonly unknown[] => {
-      return xavAppendFast((pairp(jt) ? tail(jt) : null), acc);
-    }),
-    null,
-    (c.get("jtbls") ?? null)
-  );
+/** Resolve a list of jump-table target labels to local instruction indices ('bad when any target is unresolved). */
+export function xcbJtblResolve(c: XaiCfgMap, tgts: readonly unknown[]): unknown {
   return xavListFold(
     ((acc: any, tg: any): unknown => {
       const k = (numberp(tg) ? tg : ((stringp(tg) && (c.get("lmap") ?? null).has(tg)) ? tg : ((stringp(tg) && (al_len(tg) > 0n) && al_truthy(xavAllDigitsP(tg, 0n, al_len(tg)))) ? xcbDigits(tg, 0n, 0n) : null)));
@@ -3139,42 +3560,107 @@ export function xcbJtblIdxs(c: XaiCfgMap): unknown {
   );
 }
 
-/** Unconditional and indirect control transfers (jmp, jmp-r, call-r, ret). */
+/**
+ * Jump-table targets (local label names, numeric labels or digit strings) of the current function as instruction
+ * indices ('bad when any is unresolved).
+ */
+export function xcbJtblIdxs(c: XaiCfgMap): unknown {
+  const tgts = xavListFold(
+    ((acc: readonly unknown[], jt: any): readonly unknown[] => {
+      return xavAppendFast((pairp(jt) ? tail(jt) : null), acc);
+    }),
+    null,
+    (c.get("jtbls") ?? null)
+  );
+  return xcbJtblResolve(c, tgts);
+}
+
+/** Instruction indices of the specific jump table tlbl of the current function, or nil/'bad when absent or unresolved. */
+export function xcbJtblIdxsFor(c: XaiCfgMap, tlbl: string): unknown {
+  const tgts = xavListFold(
+    ((acc: readonly unknown[], jt: any): readonly unknown[] => {
+      if ((pairp(jt) && al_equal(head(jt), tlbl))) {
+        return xavAppendFast(tail(jt), acc);
+      } else {
+        return acc;
+      }
+    }),
+    null,
+    (c.get("jtbls") ?? null)
+  );
+  if ((tgts === null)) {
+    return null;
+  } else {
+    return xcbJtblResolve(c, tgts);
+  }
+}
+
+/**
+ * Unconditional and indirect control transfers (jmp, jmp-r, call-r, ret). Indirect jmp (op 60) requires the target
+ * GPR (0..15) to hold a value loaded from an audited jump table of this function.
+ */
 export function xcbStepJmp(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): unknown {
   const op = nth(0n, ins);
+  const al = xavListLen(ins);
   if ((op === 21n)) {
-    if (((!(xcbSp(st) === null)) && (xcbSp(st) === 0n))) {
+    if ((!(al === 1n))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": malformed ret arity (fail closed)")), st, 3n, null];
+    } else if (((!(xcbSp(st) === null)) && (xcbSp(st) === 0n))) {
       return [xcbAddExit(c, st), st, 3n, null];
     } else {
       return [xctViol(c, (xcbWhere(c, idx) + ": ret with unbalanced or untracked stack (fail closed)")), st, 3n, null];
     }
-  } else if ((((op === 7n) || (op === 8n)) && al_truthy(xcbLocalTgtP(c, nth(1n, ins))))) {
-    return [c, st, 2n, ((c.get("lmap") ?? null).get(nth(1n, ins)) ?? null)];
-  } else if (((op === 7n) && stringp(nth(1n, ins)))) {
-    return [xcbTail(c, st, nth(1n, ins), idx), st, 3n, null];
-  } else if ((op === 59n)) {
-    return [xctViol(
-      c,
-      (xcbWhere(c, idx) + (
-        al_truthy(xctS(xcbReg(st, nth(1n, ins))))
-          ? ": indirect call on secret target register"
-          : ": indirect call (unaudited control transfer, fail closed)"
-      ))
-    ), st, 3n, null];
-  } else if ((op === 60n)) {
-    const js = xcbJtblIdxs(c);
-    if (al_truthy(xctS(xcbReg(st, nth(1n, ins))))) {
-      return [xctViol(c, (xcbWhere(c, idx) + ": indirect jmp on secret target register")), st, 3n, null];
-    } else if ((al_eq(js, sym("bad")) || (js === null))) {
-      return [xctViol(c, (xcbWhere(c, idx) + ": indirect jmp without audited jump table")), st, 3n, null];
+  } else if (((op === 7n) || (op === 8n))) {
+    if ((!((al === 2n) && al_truthy(xavLblOperandOkP(nth(1n, ins)))))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": invalid jump target operand (fail closed)")), st, 3n, null];
+    } else if (al_truthy(xcbLocalTgtP(c, nth(1n, ins)))) {
+      return [c, st, 2n, ((c.get("lmap") ?? null).get(nth(1n, ins)) ?? null)];
+    } else if (((op === 7n) && stringp(nth(1n, ins)))) {
+      return [xcbTail(c, st, nth(1n, ins), idx), st, 3n, null];
     } else {
-      return [xavListFold(
-        ((acc: XaiCfgMap, j: bigint): XaiCfgMap => {
-          return xcbPropagate(acc, j, st);
-        }),
+      return [xctViol(
         c,
-        js
+        (xcbWhere(c, idx) + ": jump to unknown target " + al_str(nth(1n, ins)) + " (fail closed)")
       ), st, 3n, null];
+    }
+  } else if ((op === 59n)) {
+    if ((!((al === 2n) && al_truthy(xavRegOkP(nth(1n, ins)))))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": invalid target register in indirect call (fail closed)")), st, 3n, null];
+    } else {
+      return [xctViol(
+        c,
+        (xcbWhere(c, idx) + (
+          al_truthy(xctS(xcbReg(st, nth(1n, ins))))
+            ? ": indirect call on secret target register"
+            : ": indirect call (unaudited control transfer, fail closed)"
+        ))
+      ), st, 3n, null];
+    }
+  } else if ((op === 60n)) {
+    if ((!((al === 2n) && al_truthy(xavRegOkP(nth(1n, ins)))))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": invalid target register in indirect jmp (fail closed)")), st, 3n, null];
+    } else if (al_truthy(xctS(xcbReg(st, nth(1n, ins))))) {
+      return [xctViol(c, (xcbWhere(c, idx) + ": indirect jmp on secret target register")), st, 3n, null];
+    } else {
+      const tlbl = xcbJttOf(st, nth(1n, ins));
+      const js = (
+        ((tlbl === null) ||
+          al_truthy((c.get("unkwr") ?? null)) ||
+          (c.get("store") ?? null).has(("g:" + tlbl)))
+          ? null
+          : xcbJtblIdxsFor(c, tlbl)
+      );
+      if ((al_eq(js, sym("bad")) || (js === null))) {
+        return [xctViol(c, (xcbWhere(c, idx) + ": indirect jmp without audited jump table (fail closed)")), st, 3n, null];
+      } else {
+        return [xavListFold(
+          ((acc: XaiCfgMap, j: bigint): XaiCfgMap => {
+            return xcbPropagate(acc, j, st);
+          }),
+          c,
+          js
+        ), st, 3n, null];
+      }
     }
   } else {
     return [xctViol(c, (xcbWhere(c, idx) + ": malformed jump")), st, 3n, null];
@@ -3186,7 +3672,9 @@ export function xcbStepRsp(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint)
   const op = nth(0n, ins);
   const sp = xcbSp(st);
   const k = nth(2n, ins);
-  if ((sp === null)) {
+  if ((!(xavListLen(ins) === 3n))) {
+    return [xctViol(c, (xcbWhere(c, idx) + ": malformed rsp arithmetic arity (fail closed)")), st, 3n, null];
+  } else if ((sp === null)) {
     return [xctViol(c, (xcbWhere(c, idx) + ": untracked stack pointer (fail closed)")), st, 3n, null];
   } else if ((!al_truthy(xavI32OkP(k)))) {
     return [xctViol(
@@ -3333,8 +3821,25 @@ export function xcbStep(c: XaiCfgMap, st: unknown, ins: unknown, idx: bigint): u
     [7n, 8n, 21n, 59n, 60n]
   ))) {
     return xcbStepJmp(c, st, ins, idx);
-  } else if (((op === 75n) || (op === 105n) || (op === 51n) || (op === 191n))) {
-    return [c, st, 0n, null];
+  } else if ((op === 105n)) {
+    if ((xavListLen(ins) === 1n)) {
+      return [c, xcbVzeroupper(st, 0n), 0n, null];
+    } else {
+      return [xctViol(c, (xcbWhere(c, idx) + ": malformed vzeroupper arity (fail closed)")), st, 3n, null];
+    }
+  } else if (((op === 75n) || (op === 51n))) {
+    if ((xavListLen(ins) === 1n)) {
+      return [c, st, 0n, null];
+    } else {
+      return [xctViol(c, (xcbWhere(c, idx) + ": malformed nop/align arity (fail closed)")), st, 3n, null];
+    }
+  } else if ((op === 191n)) {
+    const al = xavListLen(ins);
+    if (((al === 1n) || ((al === 2n) && al_truthy(fixnump(nth(1n, ins)))))) {
+      return [c, st, 0n, null];
+    } else {
+      return [xctViol(c, (xcbWhere(c, idx) + ": malformed align32 operand (fail closed)")), st, 3n, null];
+    }
   } else if (al_truthy(xcbSimdOpP(op))) {
     return xcbStepSimd(c, st, ins, idx);
   } else {
@@ -3653,7 +4158,11 @@ export function xcbCoordSelftestOkP(): boolean {
                                                                                                     (xctSo(rbFlr) === null)
                                                                                                       ? (
                                                                                                         xctRs(rbFlr).has("unk")
-                                                                                                          ? (al_equal(xctSo(rbOk), -32n) ? xcbCoordStepSelftestOkP(c0, stMin, stMax7, fmin) : null)
+                                                                                                          ? (
+                                                                                                            al_equal(xctSo(rbOk), -32n)
+                                                                                                              ? (al_truthy(xcbCoordStepSelftestOkP(c0, stMin, stMax7, fmin)) ? xcbUnopSelftestOkP() : null)
+                                                                                                              : null
+                                                                                                          )
                                                                                                           : null
                                                                                                       )
                                                                                                       : null
@@ -3679,6 +4188,82 @@ export function xcbCoordSelftestOkP(): boolean {
                                                               : null
                                                           )
                                                           : null
+                                                      )
+                                                      : null
+                                                  )
+                                                  : null
+                                              )
+                                              : null
+                                          )
+                                          : null
+                                      )
+                                      : null
+                                  )
+                                  : null
+                              )
+                              : null
+                          )
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      )
+      : null
+  );
+}
+
+/** Direct unit checks for l.tag (unaligned secret pointer + invalid immediate 0/7/arity) and l.fix.word without tag0. */
+// local
+function xcbUnopSelftestOkP(): boolean {
+  const rs = mapPut(new Map(), "r0", true);
+  const c0 = mapPut(mapPut(mapPut(mapPut(mapPut(mapPut(mapPut(mapPut(xctNewCtx(null), "check", true), "fn", "u"), "blk", "e"), "vals", mapPut(mapPut(mapPut(new Map(), "pu", xctMk(true, 0n, 0n, null, null, rs, null)), "pa", xctWithPo(xctMk(null, 7n, 0n, null, null, rs, null), 0n)), "ks", xctSec())), "loc", new Map()), "cdefs", new Map()), "facts", new Map()), "tys", new Map());
+  const c1 = xctEvalUnop(c0, "l.tag", "vu", [sym("pu"), [sym("i"), 1n]], null);
+  const vu = ((c1.get("vals") ?? null).get("vu") ?? null);
+  const c2 = xctEvalUnop(c0, "l.tag", "va", [sym("pa"), [sym("i"), 5n]], null);
+  const va = ((c2.get("vals") ?? null).get("va") ?? null);
+  const c3 = xctEvalUnop(c0, "l.tag", "vb0", [sym("pa"), [sym("i"), 0n]], null);
+  const c4 = xctEvalUnop(c0, "l.tag", "vb7", [sym("pa"), [sym("i"), 7n]], null);
+  const c5 = xctEvalUnop(c0, "l.tag", "vba", [sym("pa")], null);
+  const c6 = xctEvalUnop(c0, "l.fix.word", "fw0", [sym("ks")], null);
+  const fw0 = ((c6.get("vals") ?? null).get("fw0") ?? null);
+  const c7 = xctEvalUnop(c0, "l.fix.word", "fw1", [sym("ks")], [[sym("attr"), sym("tag0"), true]]);
+  return (
+    (!(vu === null))
+      ? (
+        al_truthy(xctS(vu))
+          ? (
+            (xctLow3(vu) === -1n)
+              ? (
+                xctRs(vu).has("r0")
+                  ? (
+                    (!(va === null))
+                      ? (
+                        (!al_truthy(xctS(va)))
+                          ? (
+                            (xctLow3(va) === 5n)
+                              ? (
+                                al_equal(xctPo(va), 5n)
+                                  ? (
+                                    pairp((c3.get("viol") ?? null))
+                                      ? (
+                                        pairp((c4.get("viol") ?? null))
+                                          ? (
+                                            pairp((c5.get("viol") ?? null))
+                                              ? (
+                                                (!(fw0 === null))
+                                                  ? (
+                                                    al_truthy(xctS(fw0))
+                                                      ? (
+                                                        al_bool((xctLow3(fw0) === 0n)) &&
+                                                        (
+                                                          al_bool((((c6.get("loc") ?? null).get("fw0") ?? null) === null)) &&
+                                                          al_equal(((c7.get("loc") ?? null).get("fw1") ?? null), "ks")
+                                                        )
                                                       )
                                                       : null
                                                   )
@@ -3819,11 +4404,11 @@ export function xcbMixedOverflowP(ps: unknown, nreg: bigint, ng: bigint, nf: big
 
 /**
  * Entry register file: integer arguments in rdi..r9 and FP arguments in xmm0..xmm7 (keys 16..23) according to AIR-L
- * parameter types (positional GPRs when ps is nil), r12 pinned heap, every other register public, rsp at offset 0,
- * "tcself" (gs:[0] holds the TCB address, xcb-tc-self-av) and an empty "sbfree" set (xcb-rt-consume).
+ * parameter types (positional GPRs when ps is nil), r12 pinned heap, every other register and ymm upper lane public,
+ * rsp at offset 0, caller-owned RFLAGS start secret/undefined, "tcself" (gs:[0] holds the TCB address) and empty "sbfree".
  */
 export function xcbEntryState(avs: readonly unknown[], ps: unknown): unknown {
-  const regs = xavListFold(
+  const regs0 = xavListFold(
     ((acc: XctAmap, r: bigint): XctAmap => {
       return mapPut(acc, r, xctPub());
     }),
@@ -3862,15 +4447,25 @@ export function xcbEntryState(avs: readonly unknown[], ps: unknown): unknown {
       31n
     ]
   );
+  const regs = xcbEntryYhLoop(0n, regs0);
   const argr = [7n, 6n, 2n, 1n, 8n, 9n];
   const fpr = [16n, 17n, 18n, 19n, 20n, 21n, 22n, 23n];
   const regs2 = xcbBindTypedArgs(regs, argr, fpr, ps, avs);
   return [
     mapPut(mapPut(mapPut(mapPut(regs2, 12n, xctHpEntryAv()), 4n, xctMk(null, 0n, 0n, null, null, null, 0n)), "tcself", xcaTcAv()), "sbfree", xcbSbfree0()),
-    [null, null, null],
+    [true, null, null],
     new Map(),
     new Map()
   ];
+}
+
+/** Seed public upper 128-bit lanes "yh0".."yh15" for ymm0..ymm15 in the x86-64 entry register map. */
+export function xcbEntryYhLoop(k: bigint, m: XctAmap): XctAmap {
+  if ((k >= 16n)) {
+    return m;
+  } else {
+    return xcbEntryYhLoop(al_wrap((k + 1n)), mapPut(m, xcbYhKey(k), xctPub()));
+  }
 }
 
 /** Place argument values into argument registers. */
@@ -4296,17 +4891,24 @@ export function xcbSplitDump(form: unknown): unknown {
 }
 
 /**
- * Check one spec against one parsed dump at the requested levels: (values ok-p report-lines). The header keeps the
- * stable "CT-CHECK PASS|FAIL [tag] spec levelA=.. levelB=.." prefix and appends the ISA, optimization level, resolved
- * function and secret parameters; every violation is followed by its class and a one-line remediation hint.
+ * Check one spec against one parsed dump at the requested levels: (values ok-p report-lines). Runs structural AIR
+ * type/dominance verification first whenever an AIR-L module is present (unless already verified by xcb-run-dump).
  */
 export function xcbCheckForm(form: unknown, spec: string, tag: string, level: string, declass: readonly unknown[], rtTbls: readonly unknown[]): unknown {
+  return xcbCheckFormPre(form, spec, tag, level, declass, rtTbls, null, null);
+}
+
+/** Core implementation of xcb-check-form; air-verified-p/air-err reuse one xav-air-verify-mod-opts run across specs of one dump. */
+export function xcbCheckFormPre(form: unknown, spec: string, tag: string, level: string, declass: readonly unknown[], rtTbls: readonly unknown[], airVerifiedP: boolean, airErr: unknown): unknown {
   const [oks, fname, idxs, ovr, serr] = xctParseSpec(spec);
   const [okd, lmod, mir, derr, arch] = xcbSplitDump(form);
+  const [okv, verr, _nfv] = (al_truthy(airVerifiedP) ? [al_bool((airErr === null)), ((airErr === null) ? "OK" : airErr), 0n] : ((al_truthy(okd) && (!(lmod === null))) ? xavAirVerifyModOpts(lmod, null) : [true, "OK", 0n]));
   if ((oks === null)) {
     return [null, [("CT-CHECK FAIL [" + tag + "] " + spec + " error: " + serr)]];
   } else if ((okd === null)) {
     return [null, [("CT-CHECK FAIL [" + tag + "] " + spec + " error: " + derr)]];
+  } else if ((okv === null)) {
+    return [null, [("CT-CHECK FAIL [" + tag + "] " + spec + " error: IR-VERIFY failed: " + verr)]];
   } else if (al_truthy(xcbLevelMissing(level, lmod, mir))) {
     return [null, [("CT-CHECK FAIL [" + tag + "] " + spec + " " + xcbLevelMissing(level, lmod, mir))]];
   } else {
@@ -4458,7 +5060,10 @@ export function xcbViolClass(m: string): unknown {
   }
 }
 
-/** Run every spec against one dump file; prints the report and returns (pair passed failed) report counts. */
+/**
+ * Run every spec against one dump file; runs structural AIR verification once per dump when AIR-L is present,
+ * prints the report and returns (pair passed failed) report counts.
+ */
 /** @caps (!io !fs-ro !try) */
 export function xcbRunDump(path: string, specs: readonly unknown[], tag: string, level: string, declass: readonly unknown[], rtTbls: readonly unknown[]): unknown {
   const [ok, form, err] = xcbReadDump(path);
@@ -4466,9 +5071,12 @@ export function xcbRunDump(path: string, specs: readonly unknown[], tag: string,
     print(("CT-CHECK FAIL [" + tag + "] " + err));
     return cons(0n, 1n);
   } else {
+    const [okd, lmod, _mir, _derr, _arch] = xcbSplitDump(form);
+    const [okv, verr, _nfv] = ((al_truthy(okd) && (!(lmod === null))) ? xavAirVerifyModOpts(lmod, null) : [true, "OK", 0n]);
+    const aerr = (al_truthy(okv) ? null : verr);
     return xavListFold(
       ((acc, spec) => {
-        const [okc, lines] = xcbCheckForm(form, spec, tag, level, declass, rtTbls);
+        const [okc, lines] = xcbCheckFormPre(form, spec, tag, level, declass, rtTbls, true, aerr);
         xavListFold(
           ((a, l) => {
             print(l);

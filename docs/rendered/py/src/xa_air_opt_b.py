@@ -5549,12 +5549,12 @@ def xa_air_opt_l_shl_factor_core_ex(fn, f60_seed):
 def xa_air_opt_l_shl_factor_core(fn):
     return xa_air_opt_l_shl_factor_core_ex(fn, {})
 
-# Pre-PTW `-O2` post-cleanup (no `uiv2`/`cold-sink`, so IPA range/lsub stamping and PTW see untouched entry/cold blocks).
+# Pre-PTW `-O2` post-cleanup (defers shift factoring/`uiv2`/`cold-sink` until post-PTW so IPA, PTW, and twin LSR see unfactored AIR).
 def xa_air_opt_l_o2_post_pre(fn):
     if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
         return fn
     else:
-        return xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(xa_air_opt_l_shl_factor_core(xa_air_opt_l_norm_idx_fn(fn)))))
+        return xa_air_opt_l_demanded_mask_fn(xa_air_opt_l_idx_disp_fn(xa_air_opt_l_ovf_cse_fn(xa_air_opt_l_norm_idx_fn(fn))))
 
 # Weighted loop-body cost (`3 * tag/shift ops + total insts` in non-cold blocks with `depth > 0`) for `uiv2` rollback guard.
 # local

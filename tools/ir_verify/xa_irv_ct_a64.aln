@@ -55,7 +55,7 @@
     ((equal cc "ls") "be")
     ((equal cc "lt") "l")
     ((equal cc "gt") "g")
-    (t (xcb-cc cc))))
+    (t cc)))
 
 ;; Decide AArch64 condition cc from the current flags source: 1 always, 0 never, -1 data dependent.
 (def xca-decide ((cc str) src) -> i64
@@ -675,7 +675,11 @@
              (disp (cond (reg-p 0) (acq 0) (t (nth 3 ins))))
              (load-p (xav-str-starts-with-p s "ld")))
         (if load-p
-          (xca-ld c st idx (xca-rt-key rt vec-p) b ix sc disp w (nth 1 sh) (xcb-fresh idx))
+          (let ((jtlbl (if (and (eq op 'ldr-rx) (fx= sc 8) (fx>= ix 0) (not (fx= rt 31)))
+                         (xcb-jtbl-load-lbl c st b ix)
+                         nil)))
+            (bind (c2 st2 ctl tgt) (xca-ld c st idx (xca-rt-key rt vec-p) b ix sc disp w (nth 1 sh) (xcb-fresh idx))
+              (values c2 (if (null jtlbl) st2 (xcb-mark-jtt st2 rt jtlbl)) ctl tgt)))
           (xca-st c st idx b ix sc disp w (xca-st-val st rt vec-p)))))))
 
 ;; Register pairs: ldp/stp with signed imm7 (-64..63) scaled by register size, stp-pre / ldp-post with writeback.
@@ -746,7 +750,9 @@
       (let* ((code-p (or (xav-a64-local-lbl-p lbl) (not (stringp lbl))))
              (p (if code-p (xct-pub) (xct-ptr-av (cat "g:" (str lbl)) "obj"))))
         (cond
-          ((eq op 'adr-lbl) (values c (xca-wz st r1 p (xcb-fresh idx)) 0 nil))
+          ((eq op 'adr-lbl)
+           (let ((st1 (xca-wz st r1 p (xcb-fresh idx))))
+             (values c (if (and (not (fx= r1 31)) (xcb-fn-has-jtbl-p c lbl)) (xcb-mark-jtb st1 r1 lbl) st1) 0 nil)))
           ((eq op 'adr-lbl-add) (values c (xca-wz st r1 (xct-addsub p (xct-const (nth 3 ins)) nil) (xcb-fresh idx)) 0 nil))
           ((eq op 'adr-ldr-x) (values c (xca-wz st r1 (xct-cell-load-av c lbl) (xcb-fresh idx)) 0 nil))
           (t
@@ -1054,7 +1060,8 @@
          ((eq op 'blr)
           (values (xct-viol c (cat (xcb-where c idx) ": indirect blr (unaudited control transfer, fail closed)")) st 3 nil))
          (t
-          (let ((js (xcb-jtbl-idxs c)))
+          (let* ((tlbl (xcb-jtt-of st (nth 1 ins)))
+                 (js (if (or (null tlbl) (get c "unkwr") (has (get c "store") (cat "g:" tlbl))) nil (xcb-jtbl-idxs-for c tlbl))))
             (if (or (eq js 'bad) (null js))
               (values (xct-viol c (cat (xcb-where c idx) ": indirect br without audited jump table (fail closed)")) st 3 nil)
               (values (xav-list-fold (lambda ((acc xai-cfg-map) (j i64)) -> xai-cfg-map (xcb-propagate acc j st)) c js) st 3 nil))))))
@@ -1078,6 +1085,10 @@
   (let ((op (if (fx>= (xav-list-len ins) 1) (car ins) nil)))
     (cond
       ((not (symbolp op)) (values (xct-viol c (cat (xcb-where c idx) ": malformed AArch64 MIR instruction")) st 3 nil))
+      ((eq op 'align32)
+       (if (and (fx= idx 0) (fx= (xav-list-len ins) 1))
+         (values c st 0 nil)
+         (values (xct-viol c (cat (xcb-where c idx) ": invalid AArch64 align32 placement or arity (fail closed)")) st 3 nil)))
       ((xca-nop-p op) (values c st 0 nil))
       ((xca-alu-op-p op) (xca-step-alu c st ins idx))
       ((xca-addi-op-p op) (xca-step-addi c st ins idx))
@@ -1098,9 +1109,9 @@
       ((xca-simd-op-p op) (xca-step-simd c st ins idx))
       (t (values (xct-viol c (cat (xcb-where c idx) ": unmodeled AArch64 MIR opcode " (str op) " (fail closed)")) st 3 nil)))))
 
-;; Barriers, hints and labels: no data or control effect on the taint state.
+;; Barriers, hints, entry alignment and labels: no data or control effect on the taint state.
 (def xca-nop-p (op) -> bool
-  (case op ((lbl nop dmb-ish dmb-ishld dmb-oshld dmb-osh dsb-ish dsb-sy isb yield clrex) t) (else nil)))
+  (case op ((lbl nop align32 dmb-ish dmb-ishld dmb-oshld dmb-osh dsb-ish dsb-sy isb yield clrex) t) (else nil)))
 
 ;; Register ALU mnemonics handled by xca-step-alu.
 (def xca-alu-op-p (op) -> bool
@@ -1145,14 +1156,14 @@
         (else nil))))
 
 ;; Entry register file: integer arguments in x0..x7 and FP arguments in v0..v7 (keys 32..39) according to AIR-L
-;; parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, flags public,
-;; "tcself" ([x28, #0] holds the TCB address, xcb-tc-self-av) and an empty "sbfree" set (xcb-rt-consume).
+;; parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, caller-owned
+;; NZCV flags start secret/undefined, "tcself" ([x28, #0] holds the TCB address) and an empty "sbfree" set.
 (def xca-entry-state ((avs list) ps)
   (let* ((regs (xca-entry-pub-loop 0 (map)))
          (regs2 (xcb-bind-typed-args regs (list 0 1 2 3 4 5 6 7) (list 32 33 34 35 36 37 38 39) ps avs)))
     (vec (put (put (put (put (put regs2 27 (xct-hp-entry-av)) 28 (xca-tc-av)) 31 (xct-mk nil 0 0 nil nil nil 0)) "tcself" (xca-tc-av))
               "sbfree" (xcb-sbfree0))
-         (vec nil nil nil) (map) (map))))
+         (vec t nil nil) (map) (map))))
 
 ;; Public values for register keys k..63.
 (def xca-entry-pub-loop ((k i64) (m xct-amap)) -> xct-amap

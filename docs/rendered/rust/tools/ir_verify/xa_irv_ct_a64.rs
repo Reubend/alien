@@ -101,7 +101,7 @@ pub fn xca_cc(cc: String) -> String {
     } else if (cc == "gt") {
         "g"
     } else {
-        xcb_cc(cc)
+        cc
     }
 }
 
@@ -1139,7 +1139,13 @@ pub fn xca_step_mem(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
         let disp = (if al_truthy(&(reg_p)) { 0 } else { (if al_truthy(&(acq)) { 0 } else { nth(3, ins) }) });
         let load_p = xav_str_starts_with_p(s, "ld");
         if al_truthy(&(load_p)) {
-            xca_ld(c, st, idx, xca_rt_key(rt, vec_p), b, ix, sc, disp, w, nth(1, sh), xcb_fresh(idx))
+            let jtlbl = if (al_eq(op, sym("ldr-rx")) && (sc == 8) && (ix >= 0) && (!(rt == 31))) {
+                xcb_jtbl_load_lbl(c, st, b, ix)
+            } else {
+                None
+            };
+            let (c2, st2, ctl, tgt) = xca_ld(c, st, idx, xca_rt_key(rt, vec_p), b, ix, sc, disp, w, nth(1, sh), xcb_fresh(idx));
+            (c2, (if jtlbl.is_none() { st2 } else { xcb_mark_jtt(st2, rt, jtlbl) }), ctl, tgt)
         } else {
             xca_st(c, st, idx, b, ix, sc, disp, w, xca_st_val(st, rt, vec_p))
         }
@@ -1255,7 +1261,12 @@ pub fn xca_step_adr(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
             xct_ptr_av(concat("g:", lbl.to_string()), "obj")
         };
         if al_eq(op, sym("adr-lbl")) {
-            (c, xca_wz(st, r1, p, xcb_fresh(idx)), 0, None)
+            let st1 = xca_wz(st, r1, p, xcb_fresh(idx));
+            (c, if ((!(r1 == 31)) && al_truthy(&(xcb_fn_has_jtbl_p(c, lbl)))) {
+                xcb_mark_jtb(st1, r1, lbl)
+            } else {
+                st1
+            }, 0, None)
         } else if al_eq(op, sym("adr-lbl-add")) {
             (c, xca_wz(st, r1, xct_addsub(p, xct_const(nth(3, ins)), None), xcb_fresh(idx)), 0, None)
         } else if al_eq(op, sym("adr-ldr-x")) {
@@ -1917,7 +1928,14 @@ pub fn xca_step_jmp(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
         } else if al_eq(op, sym("blr")) {
             (xct_viol(c, concat(xcb_where(c, idx), ": indirect blr (unaudited control transfer, fail closed)")), st, 3, None)
         } else {
-            let js = xcb_jtbl_idxs(c);
+            let tlbl = xcb_jtt_of(st, nth(1, ins));
+            let js = if (tlbl.is_none() ||
+                    al_truthy(&(c.get("unkwr"))) ||
+                    c.get("store").contains_key(concat("g:", tlbl))) {
+                None
+            } else {
+                xcb_jtbl_idxs_for(c, tlbl)
+            };
             if (al_eq(js, sym("bad")) || js.is_none()) {
                 (xct_viol(c, concat(xcb_where(c, idx), ": indirect br without audited jump table (fail closed)")), st, 3, None)
             } else {
@@ -1952,6 +1970,12 @@ pub fn xca_step_op(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     let op = (if (xav_list_len(ins) >= 1) { head(ins) } else { None });
     if (!symbolp(op)) {
         (xct_viol(c, concat(xcb_where(c, idx), ": malformed AArch64 MIR instruction")), st, 3, None)
+    } else if al_eq(op, sym("align32")) {
+        if ((idx == 0) && (xav_list_len(ins) == 1)) {
+            (c, st, 0, None)
+        } else {
+            (xct_viol(c, concat(xcb_where(c, idx), ": invalid AArch64 align32 placement or arity (fail closed)")), st, 3, None)
+        }
     } else if al_truthy(&(xca_nop_p(op))) {
         (c, st, 0, None)
     } else if al_truthy(&(xca_alu_op_p(op))) {
@@ -2052,10 +2076,10 @@ pub fn xca_step_op(c: XaiCfgMap, st: Val, ins: Val, idx: i64) -> Val {
     }
 }
 
-/// Barriers, hints and labels: no data or control effect on the taint state.
+/// Barriers, hints, entry alignment and labels: no data or control effect on the taint state.
 pub fn xca_nop_p(op: Val) -> bool {
     let __xar_case_k = op;
-    if __xar_case_k == sym("lbl") || __xar_case_k == sym("nop") || __xar_case_k == sym("dmb-ish") || __xar_case_k == sym("dmb-ishld") || __xar_case_k == sym("dmb-oshld") || __xar_case_k == sym("dmb-osh") || __xar_case_k == sym("dsb-ish") || __xar_case_k == sym("dsb-sy") || __xar_case_k == sym("isb") || __xar_case_k == sym("yield") || __xar_case_k == sym("clrex") {
+    if __xar_case_k == sym("lbl") || __xar_case_k == sym("nop") || __xar_case_k == sym("align32") || __xar_case_k == sym("dmb-ish") || __xar_case_k == sym("dmb-ishld") || __xar_case_k == sym("dmb-oshld") || __xar_case_k == sym("dmb-osh") || __xar_case_k == sym("dsb-ish") || __xar_case_k == sym("dsb-sy") || __xar_case_k == sym("isb") || __xar_case_k == sym("yield") || __xar_case_k == sym("clrex") {
         true
     } else {
         None
@@ -2128,8 +2152,8 @@ pub fn xca_simd_op_p(op: Val) -> bool {
 }
 
 /// Entry register file: integer arguments in x0..x7 and FP arguments in v0..v7 (keys 32..39) according to AIR-L
-/// parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, flags public,
-/// "tcself" ([x28, #0] holds the TCB address, xcb-tc-self-av) and an empty "sbfree" set (xcb-rt-consume).
+/// parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, caller-owned
+/// NZCV flags start secret/undefined, "tcself" ([x28, #0] holds the TCB address) and an empty "sbfree" set.
 pub fn xca_entry_state(avs: Vec<Val>, ps: Val) -> Val {
     let regs = xca_entry_pub_loop(0, HashMap::new());
     let regs2 = xcb_bind_typed_args(
@@ -2141,7 +2165,7 @@ pub fn xca_entry_state(avs: Vec<Val>, ps: Val) -> Val {
     );
     vec![
         map_put(map_put(map_put(map_put(map_put(regs2, 27, xct_hp_entry_av()), 28, xca_tc_av()), 31, xct_mk(None, 0, 0, None, None, None, 0)), "tcself", xca_tc_av()), "sbfree", xcb_sbfree0()),
-        vec![None, None, None],
+        vec![true, None, None],
         HashMap::new(),
         HashMap::new()
     ]

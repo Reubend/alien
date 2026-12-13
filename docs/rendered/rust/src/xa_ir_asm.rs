@@ -1612,10 +1612,10 @@ pub fn xa_ymm_name(r: i64) -> String {
     concat("ymm", r.to_string())
 }
 
-/// Map a condition-code mnemonic string (o/b/e/l/g/...) to its 4-bit x86-64 opcode nibble 0..15.
+/// Map a canonical x86-64 condition-code mnemonic (o/no/b/ae/e/ne/be/a/s/ns/l/ge/le/g) to its 4-bit opcode nibble 0..15; fail closed on any other string.
 pub fn xa_cc_code(cc: String) -> i64 {
     if (cc.len() == 0) {
-        15
+        panic!("{}", "xa-cc-code: empty condition code");
     } else {
         match al_at(cc, 0) {
             110 => {
@@ -1626,14 +1626,14 @@ pub fn xa_cc_code(cc: String) -> i64 {
                 } else if (cc == "ns") {
                     9
                 } else {
-                    15
+                    panic!("{}", concat("xa-cc-code: unknown condition code: ", cc));
                 }
             }
             101 => {
                 if (cc == "e") {
                     4
                 } else {
-                    15
+                    panic!("{}", concat("xa-cc-code: unknown condition code: ", cc));
                 }
             }
             108 => {
@@ -1642,14 +1642,16 @@ pub fn xa_cc_code(cc: String) -> i64 {
                 } else if (cc == "le") {
                     14
                 } else {
-                    15
+                    panic!("{}", concat("xa-cc-code: unknown condition code: ", cc));
                 }
             }
             103 => {
-                if (cc == "ge") {
+                if (cc == "g") {
+                    15
+                } else if (cc == "ge") {
                     13
                 } else {
-                    15
+                    panic!("{}", concat("xa-cc-code: unknown condition code: ", cc));
                 }
             }
             97 => {
@@ -1658,7 +1660,7 @@ pub fn xa_cc_code(cc: String) -> i64 {
                 } else if (cc == "ae") {
                     3
                 } else {
-                    15
+                    panic!("{}", concat("xa-cc-code: unknown condition code: ", cc));
                 }
             }
             98 => {
@@ -1667,25 +1669,25 @@ pub fn xa_cc_code(cc: String) -> i64 {
                 } else if (cc == "be") {
                     6
                 } else {
-                    15
+                    panic!("{}", concat("xa-cc-code: unknown condition code: ", cc));
                 }
             }
             111 => {
                 if (cc == "o") {
                     0
                 } else {
-                    15
+                    panic!("{}", concat("xa-cc-code: unknown condition code: ", cc));
                 }
             }
             115 => {
                 if (cc == "s") {
                     8
                 } else {
-                    15
+                    panic!("{}", concat("xa-cc-code: unknown condition code: ", cc));
                 }
             }
             _ => {
-                15
+                panic!("{}", concat("xa-cc-code: unknown condition code: ", cc));
             }
         }
     }

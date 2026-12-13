@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 193 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 195 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1088,6 +1088,8 @@ func xaBeX64RtFixedArity1(rtName any) any {
 		return 7
 	} else if alTruthy(xaWordRtArity8P(rtName)) {
 		return 8
+	} else if alTruthy(xaWordRtArity9P(rtName)) {
+		return 9
 	} else if ((alAt(rtName, 3) == 98) && (alAt(rtName, 4) == 95)) {
 		return xaBeX64RtFixedArityB(rtName)
 	} else {
@@ -1165,6 +1167,7 @@ func xaBeX64RtFixedArity2(rtName any) any {
 		} else if (alEqual(rtName, "rt_ffi_free_buf") ||
 			alEqual(rtName, "rt_ffi_zeroize") ||
 			alEqual(rtName, "rt_ffi_cbytes_to_val") ||
+			alEqual(rtName, "rt_ffi_cmutbytes_to_val") ||
 			alEqual(rtName, "rt_ffi_handle_set") ||
 			alEqual(rtName, "rt_ffi_handle_put")) {
 			return 2
@@ -3876,6 +3879,41 @@ func xaBeX64MirInst(ins any, vmap any, vrepM any, target any, allCallerClobs any
 	return xaBeX64MirInstOp(ins, opstr, c0, vmap, vrepM, target, allCallerClobs, nil)
 }
 
+// Returns the x86-64 register clobber list for an `l.*` op with decoded constraint mask `con` (shared by MIR lowering and LSR).
+func xaBeX64MirLClobbersCon(opstr any, c2 int64, con int64, rawArgs any, allCallerClobs any) any {
+	ukind := (con & 7)
+	if ((c2 == 97) && alEqual(opstr, "l.alloc")) {
+		return []any{"rax", "rcx"}
+	} else if (((c2 == 97) && alEqual(opstr, "l.alloc.fill")) ||
+		((c2 == 115) && alEqual(opstr, "l.store.wb")) ||
+		((c2 == 109) && alEqual(opstr, "l.memset"))) {
+		return allCallerClobs
+	} else if ((c2 == 105) && alEqual(opstr, "l.isa")) {
+		return []any{"rax", "rcx", "rdx", "flags"}
+	} else if ((c2 == 99) && alEqual(opstr, "l.cpu.has") && (!alTruthy(xaBeX64CpuHasFlagP(rawArgs)))) {
+		return []any{"rax", "rcx", "rdx"}
+	} else if ((ukind == 1) || (con == 16)) {
+		return []any{"rax", "rdx"}
+	} else if ((ukind == 2) &&
+		pairp(alTail(rawArgs)) &&
+		(!(alEq(xaAirVOpTag(alHead(alTail(rawArgs))), alSym("imm-i"))))) {
+		return []any{"rcx"}
+	} else if (ukind == 3) {
+		return []any{"rax"}
+	} else if (ukind == 4) {
+		return []any{"rdi", "rsi", "rdx", "rcx"}
+	} else if (ukind == 5) {
+		return []any{"rax", "rcx", "r11", "rdi", "rsi", "rdx", "r10", "r8", "r9"}
+	} else {
+		return nil
+	}
+}
+
+// Returns the x86-64 register clobber list for an `l.*` AIR-L instruction (delegates to `xa-be-x64-mir-l-clobbers-con`).
+func xaBeX64MirLClobbers(opstr any, c2 int64, rawArgs any, allCallerClobs any) any {
+	return xaBeX64MirLClobbersCon(opstr, c2, xaBeX64MirLConstraints(opstr, c2), rawArgs, allCallerClobs)
+}
+
 // Lower an instruction using the opcode already decoded by the MIR block walk.
 // local
 func xaBeX64MirInstOp(ins any, opstr any, c0 any, vmap any, vrepM any, target any, allCallerClobs any, nogcFns any) any {
@@ -3899,8 +3937,6 @@ func xaBeX64MirInstOp(ins any, opstr any, c0 any, vmap any, vrepM any, target an
 		c2 := func() any { if (alLen(opstr) > 2) { return alAt(opstr, 2) }; return 0 }()
 		allocP := ((c2 == 97) && (alEqual(opstr, "l.alloc") || alEqual(opstr, "l.alloc.fill")))
 		coldAllocP := alAnd(allocP, func() any { return alEqual(opstr, "l.alloc") })
-		wbP := ((c2 == 115) && alEqual(opstr, "l.store.wb"))
-		memsetP := ((c2 == 109) && alEqual(opstr, "l.memset"))
 		flags := func() any {
 			if alTruthy(coldAllocP) {
 				return 257
@@ -3912,31 +3948,7 @@ func xaBeX64MirInstOp(ins any, opstr any, c0 any, vmap any, vrepM any, target an
 		}()
 		con := xaBeX64MirLConstraints(opstr, c2)
 		ukind := (con & 7)
-		clobbers := func() any {
-			if alTruthy(coldAllocP) {
-				return []any{"rax", "rcx"}
-			} else if (alTruthy(allocP) || alTruthy(wbP) || alTruthy(memsetP)) {
-				return allCallerClobs
-			} else if ((c2 == 105) && alEqual(opstr, "l.isa")) {
-				return []any{"rax", "rcx", "rdx", "flags"}
-			} else if ((c2 == 99) && alEqual(opstr, "l.cpu.has") && (!alTruthy(xaBeX64CpuHasFlagP(rawArgs)))) {
-				return []any{"rax", "rcx", "rdx"}
-			} else if ((ukind == 1) || (con == 16)) {
-				return []any{"rax", "rdx"}
-			} else if ((ukind == 2) &&
-				pairp(alTail(rawArgs)) &&
-				(!(alEq(xaAirVOpTag(alHead(alTail(rawArgs))), alSym("imm-i"))))) {
-				return []any{"rcx"}
-			} else if (ukind == 3) {
-				return []any{"rax"}
-			} else if (ukind == 4) {
-				return []any{"rdi", "rsi", "rdx", "rcx"}
-			} else if (ukind == 5) {
-				return []any{"rax", "rcx", "r11", "rdi", "rsi", "rdx", "r10", "r8", "r9"}
-			} else {
-				return nil
-			}
-		}()
+		clobbers := xaBeX64MirLClobbersCon(opstr, c2, con, rawArgs, allCallerClobs)
 		uses := func() any {
 			if (ukind == 0) {
 				if (vrepM == nil) {

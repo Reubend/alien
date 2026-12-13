@@ -1392,10 +1392,10 @@ def xa_xmm_name(r: int) -> str:
 def xa_ymm_name(r: int) -> str:
     return ("ymm" + str(r))
 
-# Map a condition-code mnemonic string (o/b/e/l/g/...) to its 4-bit x86-64 opcode nibble 0..15.
+# Map a canonical x86-64 condition-code mnemonic (o/no/b/ae/e/ne/be/a/s/ns/l/ge/le/g) to its 4-bit opcode nibble 0..15; fail closed on any other string.
 def xa_cc_code(cc: str) -> int:
     if al_num_eq(al_len(cc), 0):
-        return 15
+        raise RuntimeError("xa-cc-code: empty condition code")
     else:
         __xar_case_k = al_at(cc, 0)
         if al_equal(__xar_case_k, 110):
@@ -1406,50 +1406,52 @@ def xa_cc_code(cc: str) -> int:
             elif al_equal(cc, "ns"):
                 return 9
             else:
-                return 15
+                raise RuntimeError(("xa-cc-code: unknown condition code: " + cc))
         elif al_equal(__xar_case_k, 101):
             if al_equal(cc, "e"):
                 return 4
             else:
-                return 15
+                raise RuntimeError(("xa-cc-code: unknown condition code: " + cc))
         elif al_equal(__xar_case_k, 108):
             if al_equal(cc, "l"):
                 return 12
             elif al_equal(cc, "le"):
                 return 14
             else:
-                return 15
+                raise RuntimeError(("xa-cc-code: unknown condition code: " + cc))
         elif al_equal(__xar_case_k, 103):
-            if al_equal(cc, "ge"):
+            if al_equal(cc, "g"):
+                return 15
+            elif al_equal(cc, "ge"):
                 return 13
             else:
-                return 15
+                raise RuntimeError(("xa-cc-code: unknown condition code: " + cc))
         elif al_equal(__xar_case_k, 97):
             if al_equal(cc, "a"):
                 return 7
             elif al_equal(cc, "ae"):
                 return 3
             else:
-                return 15
+                raise RuntimeError(("xa-cc-code: unknown condition code: " + cc))
         elif al_equal(__xar_case_k, 98):
             if al_equal(cc, "b"):
                 return 2
             elif al_equal(cc, "be"):
                 return 6
             else:
-                return 15
+                raise RuntimeError(("xa-cc-code: unknown condition code: " + cc))
         elif al_equal(__xar_case_k, 111):
             if al_equal(cc, "o"):
                 return 0
             else:
-                return 15
+                raise RuntimeError(("xa-cc-code: unknown condition code: " + cc))
         elif al_equal(__xar_case_k, 115):
             if al_equal(cc, "s"):
                 return 8
             else:
-                return 15
+                raise RuntimeError(("xa-cc-code: unknown condition code: " + cc))
         else:
-            return 15
+            raise RuntimeError(("xa-cc-code: unknown condition code: " + cc))
 
 # Format the low 8 bits of an integer as a two-character lowercase hex string via table slice.
 def xa_hex_byte(b: int) -> str:

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 270 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 262 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4618,325 +4618,6 @@ func xaAirOptLoopUnforceFn(fn any) any {
 	}
 }
 
-// True when block `b` is tagged `cold` or `pwf-cold`, or is dominated inside the loop (below `h`) by such a block.
-func xaAirOptLoopLsrColdDomP(b int64, h int64, blocks any, idom any, fuel int64) any {
-	at := xaAirBlkAttrs(alVecRef(blocks, b))
-	p := alGet(idom, b)
-	if (alTruthy(xaAirOptLicmTagP(at, "cold")) || alTruthy(xaAirOptLicmTagP(at, "pwf-cold"))) {
-		return true
-	} else if ((b == h) || (fuel <= 0) || (p == nil) || (p == b)) {
-		return nil
-	} else {
-		return xaAirOptLoopLsrColdDomP(p, h, blocks, idom, alWrap((fuel - 1)))
-	}
-}
-
-// Block/inst scan rejecting `handler` blocks and `h.catch.enter`/`h.arena.{enter,exit}` ops (disables cold safepoints).
-func xaAirOptLoopLsrCspScan(blocks any, b int64, nb int64, i int64, insts any, ni int64) any {
-	if (i < ni) {
-		op := xaAirOptLicmOpstr(xaAirInstOp(alVecRef(insts, i)))
-		return alAnd(
-			(!(alEqual(op, "h.catch.enter") || alEqual(op, "h.arena.enter") || alEqual(op, "h.arena.exit"))),
-			func() any {
-				return xaAirOptLoopLsrCspScan(blocks, b, nb, alWrap((i + 1)), insts, ni)
-			},
-		)
-	} else if (b >= nb) {
-		return true
-	} else {
-		blk := alVecRef(blocks, b)
-		is := xaAirBlkInsts(blk)
-		return alAnd(
-			(!(alTruthy(xaAirOptLicmTagP(xaAirBlkAttrs(blk), "handler")))),
-			func() any {
-				return xaAirOptLoopLsrCspScan(blocks, alWrap((b + 1)), nb, 0, is, alLen(is))
-			},
-		)
-	}
-}
-
-// Caller-saved GPR clobber width (0..8); `csp-here` applies only in `cold` blocks of CSP-eligible fns.
-func xaAirOptLoopLsrInstClob(ins any, cspHere any) int64 {
-	op := xaAirOptLicmOpstr(xaAirInstOp(ins))
-	c0 := func() any { if (alLen(op) > 0) { return alAt(op, 0) }; return 0 }()
-	if (c0 == 108) {
-		if (alEqual(op, "l.store.wb") ||
-			alEqual(op, "l.alloc.fill") ||
-			alEqual(op, "l.memset") ||
-			alEqual(op, "l.sys")) {
-			return 8
-		} else if alEqual(op, "l.memcpy") {
-			return 4
-		} else if alEqual(op, "l.cpu.has") {
-			return 3
-		} else if alEqual(op, "l.isa") {
-			ka := xaAirVGetAttr(xaAirInstAttrs(ins), "isa")
-			if (pairp(ka) && (alEqual(alTail(ka), "a64-hvc0") || alEqual(alTail(ka), "a64-smc0"))) {
-				return 8
-			} else {
-				return 3
-			}
-		} else if (alEqual(op, "l.alloc") ||
-			alEqual(op, "l.sdiv") ||
-			alEqual(op, "l.udiv") ||
-			alEqual(op, "l.srem") ||
-			alEqual(op, "l.urem") ||
-			alEqual(op, "l.mulh") ||
-			alEqual(op, "l.umulh") ||
-			alEqual(op, "l.cycles")) {
-			return 2
-		} else if (alEqual(op, "l.cas") ||
-			((alEqual(op, "l.shl") || alEqual(op, "l.shr") || alEqual(op, "l.sar")) &&
-				alTruthy(func() any {
-					as := xaAirInstArgs(ins)
-					return (pairp(as) && pairp(alTail(as)) && (!(alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")))))
-				}()))) {
-			return 1
-		} else {
-			return 0
-		}
-	} else if (c0 == 118) {
-		return 0
-	} else if (c0 == 104) {
-		info := xaAirOpInfo(op)
-		if ((info == nil) || (!((nth(5, info) & 497) == 0))) {
-			return 8
-		} else {
-			return 0
-		}
-	} else if (c0 == 99) {
-		if (alEqual(op, "call.ext") || alEqual(op, "call.ext.raw") || alEqual(op, "call.clo")) {
-			return 8
-		} else if alEqual(op, "call.rt") {
-			as := xaAirInstArgs(ins)
-			nm := xaAirVCalleeName(as)
-			na := xaListLen(as)
-			nd := xaListLen(xaAirInstDsts(ins))
-			if (alEqual(nm, "rt_w1d_hash_seed") && (na == 1) && (nd == 1)) {
-				return 0
-			} else if ((alEqual(nm, "rt_w1d_in_nursery") || alEqual(nm, "rt_w1d_vec_writable")) &&
-				(na == 2) &&
-				(nd == 1)) {
-				return 1
-			} else if (alTruthy(cspHere) && (!(alTruthy(xaAirOptLDpNogcCallP(op, xaAirInstAttrs(ins)))))) {
-				return 0
-			} else {
-				return 8
-			}
-		} else if (alTruthy(cspHere) && (alEqual(op, "call") || alEqual(op, "call.u"))) {
-			return 0
-		} else {
-			return 8
-		}
-	} else {
-		return 8
-	}
-}
-
-// Maximum caller-saved GPR clobber width (0..8) across `bids`; computes function CSP eligibility lazily on cold blocks.
-func xaAirOptLoopLsrClob(bids any, fn any, blocks any, csp any, mx int64, i int64, insts any, ni int64, cspHere any) int64 {
-	if (mx >= 8) {
-		return 8
-	} else if (i < ni) {
-		k := xaAirOptLoopLsrInstClob(alVecRef(insts, i), cspHere)
-		return xaAirOptLoopLsrClob(
-			bids,
-			fn,
-			blocks,
-			csp,
-			func() any { if (k > mx) { return k }; return mx }(),
-			alWrap((i + 1)),
-			insts,
-			ni,
-			cspHere,
-		)
-	} else if (bids == nil) {
-		return mx
-	} else {
-		blk := alVecRef(blocks, alHead(bids))
-		dc := xaAirOptLicmTagP(xaAirBlkAttrs(blk), "cold")
-		fa := xaAirFnAttrs(fn)
-		is := xaAirBlkInsts(blk)
-		csp1 := func() any {
-			if (alTruthy(dc) && alEq(csp, alSym("unk"))) {
-				return alAnd(
-					(!(alTruthy(xaAirOptLicmTagP(fa, "isr")))),
-					func() any {
-						return alAnd(
-							(!(alTruthy(xaAirOptLicmTagP(fa, "acr-preempt")))),
-							func() any {
-								return xaAirOptLoopLsrCspScan(blocks, 0, alLen(blocks), 0, nil, 0)
-							},
-						)
-					},
-				)
-			} else {
-				return csp
-			}
-		}()
-		return xaAirOptLoopLsrClob(
-			alTail(bids),
-			fn,
-			blocks,
-			csp1,
-			mx,
-			0,
-			is,
-			alLen(is),
-			alAnd(dc, func() any { return csp1 }),
-		)
-	}
-}
-
-// Number of `'gp`-class header parameters in `ps` (excludes FP, SIMD, and `b1`).
-func xaAirOptLoopLsrHdrGp(ps any, n int64) int64 {
-	if (ps == nil) {
-		return n
-	} else {
-		return xaAirOptLoopLsrHdrGp(
-			alTail(ps),
-			func() any { if alEq(xaAirOptLicmRclass(nth(1, alHead(ps))), alSym("gp")) { return alWrap((n + 1)) }; return n }(),
-		)
-	}
-}
-
-// Unwraps free copy/re-tag/refine aliases (`l.val.bits`, `l.fix.word`, `l.copy`, `h.refine`) up to 8 hops.
-func xaAirOptLoopLsrCanonVar(vn any, fx any, d int64) any {
-	ins := func() any { if (d >= 8) { return nil }; return xaAirOptLoopDef(vn, fx) }()
-	if (ins == nil) {
-		return vn
-	} else {
-		op := xaAirOptLicmOpstr(xaAirInstOp(ins))
-		as := xaAirInstArgs(ins)
-		if (pairp(as) &&
-			alTruthy(xaAirOptLicmVarP(alHead(as))) &&
-			(alEqual(op, "l.val.bits") ||
-				alEqual(op, "l.fix.word") ||
-				alEqual(op, "l.copy") ||
-				alEqual(op, "h.refine"))) {
-			return xaAirOptLoopLsrCanonVar(nth(1, alHead(as)), fx, alWrap((d + 1)))
-		} else {
-			return vn
-		}
-	}
-}
-
-// True when `ins` defines a cheap rematerializable constant that does not permanently pin an invariant GPR.
-func xaAirOptLoopLsrRematP(ins any) any {
-	return alAnd(
-		(!(ins == nil)),
-		func() any {
-			return func() any {
-				op := xaAirOptLicmOpstr(xaAirInstOp(ins))
-				as := xaAirInstArgs(ins)
-				return alOr(
-					alAnd(
-						alEqual(op, "h.const"),
-						func() any {
-							return alAnd(
-								pairp(as),
-								func() any {
-									return alAnd(
-										pairp(alHead(as)),
-										func() any {
-											return func() any {
-												tg := alHead(alHead(as))
-												return (alEq(tg, alSym("imm-nil")) ||
-													alEq(tg, alSym("imm-t")) ||
-													(alEq(tg, alSym("imm-i")) &&
-														numberp(nth(1, alHead(as))) &&
-														(nth(1, alHead(as)) >= -268435456) &&
-														(nth(1, alHead(as)) < 268435456)))
-											}()
-										},
-									)
-								},
-							)
-						},
-					),
-					func() any {
-						return alAnd(alEqual(op, "l.add"), func() any { return xaAirOptLicmNoVarsP(as) })
-					},
-				)
-			}()
-		},
-	)
-}
-
-// Counts distinct meaningful live-through invariant `'gp` values read in non-cold-dominated blocks of `bids`.
-func xaAirOptLoopLsrInvGp(bids any, lp any, fx any, ops any, i int64, insts any, ni int64, inv any) int64 {
-	if pairp(ops) {
-		a := alHead(ops)
-		if alTruthy(xaAirOptLicmVarP(a)) {
-			u := xaAirOptLoopLsrCanonVar(nth(1, a), fx, 0)
-			vt := alVecRef(fx, 2)
-			st := func() any { if ((!(alHas(inv, u))) && alEq(xaAirOptLicmRclass(xaAirOptLicmTypeOf(u, vt)), alSym("gp"))) { return xaAirOptLicmSite(u, vt, alVecRef(fx, 0)) }; return nil }()
-			add := (pairp(st) &&
-				(!(alHas(alVecRef(lp, 1), nth(0, st)))) &&
-				(!(alTruthy(xaAirOptLoopLsrRematP(nth(1, st))))))
-			return xaAirOptLoopLsrInvGp(
-				bids,
-				lp,
-				fx,
-				alTail(ops),
-				i,
-				insts,
-				ni,
-				func() any { if alTruthy(add) { return alPut(inv, u, true) }; return inv }(),
-			)
-		} else if (pairp(a) && alEq(alHead(a), alSym("blk-ref"))) {
-			tid := alGet(alVecRef(fx, 1), nth(1, a))
-			return xaAirOptLoopLsrInvGp(
-				bids,
-				lp,
-				fx,
-				func() any { if (numberp(tid) && alHas(alVecRef(lp, 1), tid)) { return xaAppendFast(nth(2, a), alTail(ops)) }; return alTail(ops) }(),
-				i,
-				insts,
-				ni,
-				inv,
-			)
-		} else if (pairp(a) && alEq(alHead(a), alSym("sw-arm"))) {
-			return xaAirOptLoopLsrInvGp(bids, lp, fx, alCons(nth(2, a), alTail(ops)), i, insts, ni, inv)
-		} else {
-			return xaAirOptLoopLsrInvGp(bids, lp, fx, alTail(ops), i, insts, ni, inv)
-		}
-	} else if (i < ni) {
-		return xaAirOptLoopLsrInvGp(
-			bids,
-			lp,
-			fx,
-			xaAirInstArgs(alVecRef(insts, i)),
-			alWrap((i + 1)),
-			insts,
-			ni,
-			inv,
-		)
-	} else if (bids == nil) {
-		return alLen(inv)
-	} else {
-		b := alHead(bids)
-		blocks := alVecRef(fx, 0)
-		if alTruthy(xaAirOptLoopLsrColdDomP(b, alVecRef(lp, 0), blocks, alVecRef(fx, 5), 32)) {
-			return xaAirOptLoopLsrInvGp(alTail(bids), lp, fx, nil, 0, nil, 0, inv)
-		} else {
-			blk := alVecRef(blocks, b)
-			is := xaAirBlkInsts(blk)
-			tm := xaAirBlkTerm(blk)
-			return xaAirOptLoopLsrInvGp(
-				alTail(bids),
-				lp,
-				fx,
-				func() any { if (tm == nil) { return nil }; return xaAirTermArgs(tm) }(),
-				0,
-				is,
-				alLen(is),
-				inv,
-			)
-		}
-	}
-}
-
 // Strength-reduction spec of `ins` for `mode` ('mul or 'shl), or nil: ('b K) for X*K / X<<s, ('s K) for (l.sar X 3)*K.
 func xaAirOptLoopSrSpec(ins any, lp any, iv any, fx any, mode any) any {
 	op := xaAirOptLicmOpstr(xaAirInstOp(ins))
@@ -5117,14 +4798,17 @@ func xaAirOptLoopDrop(insts any, i int64, n int64, dead any, acc any) any {
 }
 
 // Strength reduction of one plain-add loop: admits `l.mul` up to `room`, then `l.shl` within x86-64 caller-saved GPR
-// headroom `7 - clob - gp_live` (keeps 1-cycle shifts when `gp_live >= 7` instead of assuming root sharing or 16 GPRs).
+// headroom `7 - clob_union - gp_live` (using backend clobber union and CFG live-through liveness).
 func xaAirOptLoopLsr(fn any, fx any, lp any, iv any) any {
 	blocks := alVecRef(fx, 0)
 	bids := alVecRef(lp, 2)
 	gpHps := xaAirOptLoopLsrHdrGp(xaAirBlkParams(alVecRef(blocks, alVecRef(lp, 0))), 0)
 	room := func() any { if alEq(alVecRef(iv, 8), alSym("add")) { return func() any { if (gpHps < 8) { return 2 }; return alWrap((10 - gpHps)) }() }; return 0 }()
-	clob := func() any { if (room > 0) { return xaAirOptLoopLsrClob(bids, fn, blocks, alSym("unk"), 0, 0, nil, 0, nil) }; return 8 }()
-	gpLive := func() any { if (alWrap((clob + gpHps)) < 7) { return alWrap((gpHps + xaAirOptLoopLsrInvGp(bids, lp, fx, nil, 0, nil, 0, map[any]any{}))) }; return 8 }()
+	c1 := func() any { if (room > 0) { return xaAirOptLoopSrCands(bids, lp, iv, fx, room, alSym("mul"), 0, nil, 0, nil) }; return nil }()
+	needShl := ((room > 0) && (xaListLen(c1) < room))
+	clob := func() any { if alTruthy(needShl) { return xaAirOptLoopLsrClob(bids, fn, blocks, alSym("unk"), 0, 0, nil, 0, nil) }; return 8 }()
+	s0 := func() any { if (alTruthy(needShl) && (alWrap((clob + gpHps)) < 7)) { return xaAirOptLoopSrCands(bids, lp, iv, fx, 1, alSym("shl"), 0, nil, 0, nil) }; return nil }()
+	gpLive := func() any { if pairp(s0) { return alWrap((gpHps + xaAirOptLoopLsrInvGp(lp, fx))) }; return 8 }()
 	avail := alWrap((alWrap((7 - clob)) - gpLive))
 	shlRoom := func() any {
 		if (avail <= 0) {
@@ -5135,7 +4819,6 @@ func xaAirOptLoopLsr(fn any, fx any, lp any, iv any) any {
 			return room
 		}
 	}()
-	c1 := func() any { if (room > 0) { return xaAirOptLoopSrCands(bids, lp, iv, fx, room, alSym("mul"), 0, nil, 0, nil) }; return nil }()
 	cands := reverse(func() any { if (xaListLen(c1) < shlRoom) { return xaAirOptLoopSrCands(bids, lp, iv, fx, shlRoom, alSym("shl"), 0, nil, 0, c1) }; return c1 }())
 	if (cands == nil) {
 		return nil

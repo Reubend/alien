@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 198 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 224 fns, 0 structs | 3 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -46,6 +46,103 @@ def xcb_reg(st, r: int):
         return xct_top()
     else:
         return v
+
+# Pseudo-register key for the upper 128 bits ymm[255:128] of x86-64 vector register x (0..15).
+def xcb_yh_key(x: int) -> str:
+    return ("yh" + str(x))
+
+# Upper 128-bit lane abstract value of x86-64 ymm register x (0..15), fail-closed top when absent.
+def xcb_yh(st, x: int):
+    v = (al_at(st, 0)).get(xcb_yh_key(x))
+    if (v is None):
+        return xct_top()
+    else:
+        return v
+
+# Full 256-bit x86-64 ymm register x (0..15): join of low 128 bits regs[16+x] and upper 128 bits yh[x].
+def xcb_ymm(st, x: int):
+    return xct_join(xcb_reg(st, al_wrap((16 + x))), xcb_yh(st, x))
+
+# Write the upper 128-bit lane of x86-64 ymm register x (0..15).
+def xcb_set_yh(st, x: int, av):
+    return [map_put(al_at(st, 0), xcb_yh_key(x), av), al_at(st, 1), al_at(st, 2), al_at(st, 3)]
+
+# Write both the low 128-bit lane regs[16+x] and the upper 128-bit lane yh[x] of ymm register x (0..15).
+def xcb_set_ymm(st, x: int, lo, hi):
+    return xcb_set_yh(xcb_set(st, al_wrap((16 + x)), lo), x, hi)
+
+# Clear the upper 128-bit lanes of ymm0..ymm15 (x86-64 vzeroupper).
+def xcb_vzeroupper(st, r: int):
+    if (r >= 16):
+        return st
+    else:
+        return xcb_vzeroupper(xcb_set_yh(st, r, xct_const(0)), al_wrap((r + 1)))
+
+# True when lbl is the table label of an audited jump-table entry belonging to the current function.
+def xcb_fn_has_jtbl_p(c: XaiCfgMap, lbl) -> bool:
+    return (
+        xav_list_any_p((lambda jt: (pairp(jt) and al_equal(head(jt), lbl))), c.get("jtbls"))
+        if stringp(lbl)
+        else None
+    )
+
+# Number of target slots in the function's jump table tlbl (0 when absent or empty).
+def xcb_jtbl_span(c: XaiCfgMap, tlbl: str) -> int:
+    return xav_list_fold(
+        (lambda acc, jt: (al_wrap((acc + xav_list_len(tail(jt)))) if (pairp(jt) and al_equal(head(jt), tlbl)) else acc)),
+        0,
+        c.get("jtbls")
+    )
+
+# Jump-table label when [b + ix*8] loads an audited in-range (0 <=u ix < span) entry from a public jtb base, else nil.
+def xcb_jtbl_load_lbl(c: XaiCfgMap, st, b: int, ix: int):
+    tl = xcb_jtb_of(st, b)
+    span = (0 if (tl is None) else xcb_jtbl_span(c, tl))
+    bv = xcb_reg(st, b)
+    ixv = xcb_reg(st, ix)
+    uub = xct_uub_of(ixv)
+    if ((not (tl is None)) and
+        (span > 0) and
+        (not al_truthy(xct_s(bv))) and
+        (not al_truthy(xct_s(ixv))) and
+        al_truthy(xct_scalar_p(ixv)) and
+        (not (uub is None)) and
+        (uub <= span)):
+        return tl
+    else:
+        return None
+
+# Record in block-local loc that register r's current VN holds the base address of jump table lbl.
+def xcb_mark_jtb(st, r: int, lbl: str):
+    vn = xcb_vn(st, r)
+    if (vn is None):
+        return st
+    else:
+        return [al_at(st, 0), al_at(st, 1), al_at(st, 2), map_put(al_at(st, 3), ("jtb:" + vn), lbl)]
+
+# Record in block-local loc that register r's current VN holds a target loaded from jump table lbl.
+def xcb_mark_jtt(st, r: int, lbl: str):
+    vn = xcb_vn(st, r)
+    if (vn is None):
+        return st
+    else:
+        return [al_at(st, 0), al_at(st, 1), al_at(st, 2), map_put(al_at(st, 3), ("jtt:" + vn), lbl)]
+
+# Jump-table label whose base address register r's current VN holds, or nil.
+def xcb_jtb_of(st, r: int):
+    vn = xcb_vn(st, r)
+    if (vn is None):
+        return None
+    else:
+        return (al_at(st, 3)).get(("jtb:" + vn))
+
+# Jump-table label whose loaded target register r's current VN holds, or nil.
+def xcb_jtt_of(st, r: int):
+    vn = xcb_vn(st, r)
+    if (vn is None):
+        return None
+    else:
+        return (al_at(st, 3)).get(("jtt:" + vn))
 
 # Write register r, dropping its block-local identity.
 def xcb_set(st, r: int, av):
@@ -306,30 +403,49 @@ def xcb_where(c: XaiCfgMap, idx: int) -> str:
     iv = c.get("iv")
     return ("[B] " + c.get("fnname") + " (" + c.get("fn") + "): inst " + str(idx) + ((" " + str(al_at(iv, idx))) if (vecp(iv) and (idx >= 0) and (idx < al_len(iv))) else ""))
 
-# Canonical condition-code name (aliases folded).
+# True when cc is one of the 14 canonical x86-64 condition-code mnemonics accepted by xa-cc-code.
+def xcb_cc_ok_p(cc) -> bool:
+    return (
+        stringp(cc) and
+        (
+            al_equal(cc, "o") or
+            (
+                al_equal(cc, "no") or
+                (
+                    al_equal(cc, "b") or
+                    (
+                        al_equal(cc, "ae") or
+                        (
+                            al_equal(cc, "e") or
+                            (
+                                al_equal(cc, "ne") or
+                                (
+                                    al_equal(cc, "be") or
+                                    (
+                                        al_equal(cc, "a") or
+                                        (
+                                            al_equal(cc, "s") or
+                                            (
+                                                al_equal(cc, "ns") or
+                                                (al_equal(cc, "l") or (al_equal(cc, "ge") or (al_equal(cc, "le") or al_equal(cc, "g"))))
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
+# Canonical x86-64 condition-code name (only the 14 names encoded by xa-cc-code are accepted; aliases fail closed).
 def xcb_cc(cc: str) -> str:
-    if al_equal(cc, "z"):
-        return "e"
-    elif al_equal(cc, "nz"):
-        return "ne"
-    elif (al_equal(cc, "c") or al_equal(cc, "nae")):
-        return "b"
-    elif (al_equal(cc, "nc") or al_equal(cc, "nb")):
-        return "ae"
-    elif al_equal(cc, "na"):
-        return "be"
-    elif al_equal(cc, "nbe"):
-        return "a"
-    elif al_equal(cc, "nge"):
-        return "l"
-    elif al_equal(cc, "nl"):
-        return "ge"
-    elif al_equal(cc, "ng"):
-        return "le"
-    elif al_equal(cc, "nle"):
-        return "g"
-    else:
+    if al_truthy(xcb_cc_ok_p(cc)):
         return cc
+    else:
+        return ""
 
 # Decide condition cc from a flags source: 1 always, 0 never, -1 data dependent. Sources: ("eq") ZF=1 CF=SF=OF=0,
 # ("zf" z) only ZF known, ("vals" x y) a compare of two known small non-negative integers.
@@ -795,9 +911,10 @@ def xcb_alu(op: int, a, b):
         return (xct_mul(a, b), None)
 
 # ALU rr/ri forms (add/sub/and/or/xor/imul): dst op= src; zeroing idioms are public constants.
-# Enforces x86-64 register/imm32 encodability and fails closed if add/sub rsp, reg overflows 61-bit stack coordinates.
+# Enforces exact arity and x86-64 register/imm32 encodability and fails closed if add/sub rsp, reg overflows 61-bit stack coordinates.
 def xcb_step_alu(c: XaiCfgMap, st, ins, idx: int):
     op = nth(0, ins)
+    al = xav_list_len(ins)
     d = nth(1, ins)
     ri = (
         al_bool(al_num_eq(op, 11)) or
@@ -807,7 +924,9 @@ def xcb_step_alu(c: XaiCfgMap, st, ins, idx: int):
         )
     )
     s2 = nth(2, ins)
-    if (not al_truthy(xav_reg_ok_p(d))):
+    if (not al_num_eq(al, 3)):
+        return (xct_viol(c, (xcb_where(c, idx) + ": malformed ALU operand arity (fail closed)")), st, 3, None)
+    elif (not al_truthy(xav_reg_ok_p(d))):
         return (xct_viol(c, (xcb_where(c, idx) + ": invalid destination register in ALU (fail closed)")), st, 3, None)
     elif (al_truthy(ri) and (not al_truthy(xav_i32_ok_p(s2)))):
         return (xct_viol(c, (xcb_where(c, idx) + ": ALU immediate out of x86-64 i32 range (fail closed)")), st, 3, None)
@@ -932,7 +1051,11 @@ def xcb_step_shift_k(c: XaiCfgMap, st, ins, idx: int):
     op = nth(0, ins)
     d = nth(1, ins)
     k0 = nth(2, ins)
-    if ((not al_truthy(xav_reg_ok_p(d))) or (not al_truthy(fixnump(k0))) or (k0 < 0) or (k0 > 63)):
+    if ((not al_num_eq(xav_list_len(ins), 3)) or
+        (not al_truthy(xav_reg_ok_p(d))) or
+        (not al_truthy(fixnump(k0))) or
+        (k0 < 0) or
+        (k0 > 63)):
         return (xct_viol(
             c,
             (xcb_where(c, idx) + ": invalid register or shift immediate out of 0..63 (fail closed)")
@@ -956,28 +1079,33 @@ def xcb_step_shift_k(c: XaiCfgMap, st, ins, idx: int):
         )
         return (c, (st2 if al_num_eq(k, 0) else (xcb_set_flags(st2, al_or(al_at(xcb_flags(st), 0), lambda: xct_s(a)), None) if (k > 1) else xcb_set_flags(st2, xct_s(a), xcb_arith_src(r)))), 0, None)
 
-# Variable shifts by cl: a secret count is a sink.
+# Variable shifts by cl: a secret count is a sink; enforces exact arity and GPR 0..15.
 def xcb_step_shift_cl(c: XaiCfgMap, st, ins, idx: int):
-    d = nth(1, ins)
-    a = xcb_reg(st, d)
-    cnt = xcb_reg(st, 1)
-    c1 = (
-        xct_viol(c, (xcb_where(c, idx) + ": secret variable shift count in cl"))
-        if al_truthy(xct_s(cnt))
-        else c
-    )
-    r0 = xct_data([a, cnt])
-    r = (map_put(r0, 4, True) if (al_num_eq(nth(0, ins), 67) and al_truthy(xct_fx(a))) else r0)
-    return (c1, xcb_set_flags(xcb_set(st, d, r), al_or(al_at(xcb_flags(st), 0), lambda: xct_s(r)), None), 0, None)
+    if (not (al_num_eq(xav_list_len(ins), 2) and al_truthy(xav_reg_ok_p(nth(1, ins))))):
+        return (xct_viol(c, (xcb_where(c, idx) + ": invalid register in variable shift (fail closed)")), st, 3, None)
+    else:
+        d = nth(1, ins)
+        a = xcb_reg(st, d)
+        cnt = xcb_reg(st, 1)
+        c1 = (
+            xct_viol(c, (xcb_where(c, idx) + ": secret variable shift count in cl"))
+            if al_truthy(xct_s(cnt))
+            else c
+        )
+        r0 = xct_data([a, cnt])
+        r = (map_put(r0, 4, True) if (al_num_eq(nth(0, ins), 67) and al_truthy(xct_fx(a))) else r0)
+        return (c1, xcb_set_flags(xcb_set(st, d, r), al_or(al_at(xcb_flags(st), 0), lambda: xct_s(r)), None), 0, None)
 
-# cmp/test (rr and ri): flags only; enforces x86-64 register/imm32 encodability.
+# cmp/test (rr and ri): flags only; enforces exact arity and x86-64 register/imm32 encodability.
 def xcb_step_cmp(c: XaiCfgMap, st, ins, idx: int):
     op = nth(0, ins)
     ri = (al_bool(al_num_eq(op, 10)) or al_bool(al_num_eq(op, 13)))
     cmp_p = (al_bool(al_num_eq(op, 10)) or al_bool(al_num_eq(op, 22)))
     r1 = nth(1, ins)
     s2 = nth(2, ins)
-    if (not al_truthy(xav_reg_ok_p(r1))):
+    if (not al_num_eq(xav_list_len(ins), 3)):
+        return (xct_viol(c, (xcb_where(c, idx) + ": malformed cmp/test operand arity (fail closed)")), st, 3, None)
+    elif (not al_truthy(xav_reg_ok_p(r1))):
         return (xct_viol(c, (xcb_where(c, idx) + ": invalid register in cmp/test (fail closed)")), st, 3, None)
     elif (al_truthy(ri) and (not al_truthy(xav_i32_ok_p(s2)))):
         return (xct_viol(c, (xcb_where(c, idx) + ": cmp/test immediate out of x86-64 i32 range (fail closed)")), st, 3, None)
@@ -1003,35 +1131,51 @@ def xcb_step_cmp(c: XaiCfgMap, st, ins, idx: int):
             return (c, xcb_set_flags(st, s, xcb_logic_src((a if al_truthy(same) else xct_and(a, b)))), 0, None)
 
 # Flag consumers that are constant time: adc/sbb (carry into dst), cmovcc (select), setcc (byte from flags). adc/sbb
-# and setcc keep their operands' region sets (xct-mem-rs): a carry or low-byte rewrite of a pointer still points there.
+# and setcc keep their operands' region sets (xct-mem-rs); enforces exact arity, GPR 0..15 and canonical cc strings.
 def xcb_step_flag_use(c: XaiCfgMap, st, ins, idx: int):
     op = nth(0, ins)
+    al = xav_list_len(ins)
     fl = xcb_flags(st)
     fs = al_at(fl, 0)
     if (al_num_eq(op, 29) or al_num_eq(op, 30)):
-        d = nth(1, ins)
-        same = al_bool(al_num_eq(d, nth(2, ins)))
-        s = (
-            fs
-            if al_truthy(fs)
-            else (
-                al_or(xct_s(xcb_reg(st, d)), lambda: xct_s(xcb_reg(st, nth(2, ins))))
-                if (not (al_truthy(same) and al_num_eq(op, 30)))
-                else None
+        if (not (al_num_eq(al, 3) and
+            al_truthy(xav_reg_ok_p(nth(1, ins))) and
+            al_truthy(xav_reg_ok_p(nth(2, ins))))):
+            return (xct_viol(c, (xcb_where(c, idx) + ": invalid register in adc/sbb (fail closed)")), st, 3, None)
+        else:
+            d = nth(1, ins)
+            same = al_bool(al_num_eq(d, nth(2, ins)))
+            s = (
+                fs
+                if al_truthy(fs)
+                else (
+                    al_or(xct_s(xcb_reg(st, d)), lambda: xct_s(xcb_reg(st, nth(2, ins))))
+                    if (not (al_truthy(same) and al_num_eq(op, 30)))
+                    else None
+                )
             )
-        )
-        rs = (
-            None
-            if (al_truthy(same) and al_num_eq(op, 30))
-            else xct_rs_union(xct_mem_rs(xcb_reg(st, d)), xct_mem_rs(xcb_reg(st, nth(2, ins))))
-        )
-        return (c, xcb_set_flags(xcb_set(st, d, xct_mk(s, 0, 0, None, None, rs, None)), s, None), 0, None)
+            rs = (
+                None
+                if (al_truthy(same) and al_num_eq(op, 30))
+                else xct_rs_union(xct_mem_rs(xcb_reg(st, d)), xct_mem_rs(xcb_reg(st, nth(2, ins))))
+            )
+            return (c, xcb_set_flags(xcb_set(st, d, xct_mk(s, 0, 0, None, None, rs, None)), s, None), 0, None)
     elif al_num_eq(op, 76):
-        d = nth(2, ins)
-        dec = xcb_decide(nth(1, ins), al_at(fl, 1))
-        a = xcb_reg(st, d)
-        b = xcb_reg(st, nth(3, ins))
-        return (c, (xcb_set(st, d, b) if al_num_eq(dec, 1) else (st if al_num_eq(dec, 0) else (lambda j: xcb_set(st, d, xct_with_s(j, al_or(xct_s(j), lambda: fs))))(xct_join(a, b)))), 0, None)
+        if (not (al_num_eq(al, 4) and
+            al_truthy(xcb_cc_ok_p(nth(1, ins))) and
+            al_truthy(xav_reg_ok_p(nth(2, ins))) and
+            al_truthy(xav_reg_ok_p(nth(3, ins))))):
+            return (xct_viol(c, (xcb_where(c, idx) + ": invalid condition code or register in cmovcc (fail closed)")), st, 3, None)
+        else:
+            d = nth(2, ins)
+            dec = xcb_decide(nth(1, ins), al_at(fl, 1))
+            a = xcb_reg(st, d)
+            b = xcb_reg(st, nth(3, ins))
+            return (c, (xcb_set(st, d, b) if al_num_eq(dec, 1) else (st if al_num_eq(dec, 0) else (lambda j: xcb_set(st, d, xct_with_s(j, al_or(xct_s(j), lambda: fs))))(xct_join(a, b)))), 0, None)
+    elif (not (al_num_eq(al, 3) and
+        al_truthy(xcb_cc_ok_p(nth(1, ins))) and
+        al_truthy(xav_reg_ok_p(nth(2, ins))))):
+        return (xct_viol(c, (xcb_where(c, idx) + ": invalid condition code or register in setcc (fail closed)")), st, 3, None)
     else:
         d = nth(2, ins)
         dec = xcb_decide(nth(1, ins), al_at(fl, 1))
@@ -1054,61 +1198,83 @@ def xcb_step_flag_use(c: XaiCfgMap, st, ins, idx: int):
             map_put(al_at(st1, 3), ("lb" + str(d)), cons(vn, bit))
         ], 0, None)
 
-# mov/lea/movzx/movsx register forms. A sign extension keeps its source's region set (xct-mem-rs), as AArch64 sbfm
-# does, so a pointer reassembled from sign-extended halves still reaches its regions.
+# mov/lea/movzx/movsx register forms. Enforces exact arity, GPR 0..15, immediate bounds and op 145 width 8/16/32.
+# A sign extension keeps its source's region set (xct-mem-rs), so a pointer reassembled from halves reaches its regions.
 def xcb_step_mov(c: XaiCfgMap, st, ins, idx: int):
     op = nth(0, ins)
-    if (al_num_eq(op, 1) and al_num_eq(nth(2, ins), 12) and al_truthy(xct_hp_reg_p(xcb_reg(st, 12)))):
-        c2, st2 = xcb_hp_copy(c, st, nth(1, ins), 12, idx)
-        return (c2, st2, 0, None)
-    elif al_num_eq(op, 1):
-        d = nth(1, ins)
-        s = nth(2, ins)
-        v = xcb_reg(st, s)
-        vn0 = xcb_vn(st, s)
-        mint = (
-            (
+    al = xav_list_len(ins)
+    if al_num_eq(op, 1):
+        if (not (al_num_eq(al, 3) and
+            al_truthy(xav_reg_ok_p(nth(1, ins))) and
+            al_truthy(xav_reg_ok_p(nth(2, ins))))):
+            return (xct_viol(c, (xcb_where(c, idx) + ": invalid register in mov (fail closed)")), st, 3, None)
+        elif (al_num_eq(nth(2, ins), 12) and al_truthy(xct_hp_reg_p(xcb_reg(st, 12)))):
+            c2, st2 = xcb_hp_copy(c, st, nth(1, ins), 12, idx)
+            return (c2, st2, 0, None)
+        else:
+            d = nth(1, ins)
+            s = nth(2, ins)
+            v = xcb_reg(st, s)
+            vn0 = xcb_vn(st, s)
+            mint = (
                 (
                     (
                         (
-                            (xct_scalar_p(v) if (not al_truthy(xct_s(v))) else None)
-                            if (not al_truthy(xct_hp_reg_p(v)))
+                            (
+                                (xct_scalar_p(v) if (not al_truthy(xct_s(v))) else None)
+                                if (not al_truthy(xct_hp_reg_p(v)))
+                                else None
+                            )
+                            if (not al_num_eq(s, 4))
                             else None
                         )
-                        if (not al_num_eq(s, 4))
+                        if (not al_num_eq(d, 4))
                         else None
                     )
-                    if (not al_num_eq(d, 4))
+                    if (not al_num_eq(d, s))
                     else None
                 )
-                if (not al_num_eq(d, s))
+                if (vn0 is None)
                 else None
             )
-            if (vn0 is None)
-            else None
-        )
-        vn = (xcb_fresh(idx) if al_truthy(mint) else vn0)
-        st0 = (xcb_set_vn(st, s, v, vn) if al_truthy(mint) else st)
-        return (c, xcb_set_vn(st0, d, v, vn), 0, None)
+            vn = (xcb_fresh(idx) if al_truthy(mint) else vn0)
+            st0 = (xcb_set_vn(st, s, v, vn) if al_truthy(mint) else st)
+            return (c, xcb_set_vn(st0, d, v, vn), 0, None)
     elif al_num_eq(op, 4):
-        return (c, xcb_set_vn(st, nth(1, ins), xct_const(nth(2, ins)), xcb_fresh(idx)), 0, None)
+        if (not (al_num_eq(al, 3) and
+            al_truthy(xav_reg_ok_p(nth(1, ins))) and
+            numberp(nth(2, ins)) and
+            (not f64p(nth(2, ins))))):
+            return (xct_viol(c, (xcb_where(c, idx) + ": invalid register or immediate in mov-imm (fail closed)")), st, 3, None)
+        else:
+            return (c, xcb_set_vn(st, nth(1, ins), xct_const(nth(2, ins)), xcb_fresh(idx)), 0, None)
     elif al_num_eq(op, 56):
-        return (c, xcb_set(st, nth(1, ins), xct_zext(xcb_reg(st, nth(2, ins)), 32)), 0, None)
+        if (not (al_num_eq(al, 3) and
+            al_truthy(xav_reg_ok_p(nth(1, ins))) and
+            al_truthy(xav_reg_ok_p(nth(2, ins))))):
+            return (xct_viol(c, (xcb_where(c, idx) + ": invalid register in mov32 (fail closed)")), st, 3, None)
+        else:
+            return (c, xcb_set(st, nth(1, ins), xct_zext(xcb_reg(st, nth(2, ins)), 32)), 0, None)
     elif al_num_eq(op, 163):
-        return (c, xcb_set_flags(xcb_set(st, nth(1, ins), (
-            xct_const(0)
-            if al_num_eq(nth(1, ins), nth(2, ins))
-            else xct_zext(xct_xor(xcb_reg(st, nth(1, ins)), xcb_reg(st, nth(2, ins))), 32)
-        )), (
-            al_or(xct_s(xcb_reg(st, nth(1, ins))), lambda: xct_s(xcb_reg(st, nth(2, ins))))
-            if (not al_num_eq(nth(1, ins), nth(2, ins)))
-            else None
-        ), None), 0, None)
+        if (not (al_num_eq(al, 3) and
+            al_truthy(xav_reg_ok_p(nth(1, ins))) and
+            al_truthy(xav_reg_ok_p(nth(2, ins))))):
+            return (xct_viol(c, (xcb_where(c, idx) + ": invalid register in xor32 (fail closed)")), st, 3, None)
+        else:
+            return (c, xcb_set_flags(xcb_set(st, nth(1, ins), (
+                xct_const(0)
+                if al_num_eq(nth(1, ins), nth(2, ins))
+                else xct_zext(xct_xor(xcb_reg(st, nth(1, ins)), xcb_reg(st, nth(2, ins))), 32)
+            )), (
+                al_or(xct_s(xcb_reg(st, nth(1, ins))), lambda: xct_s(xcb_reg(st, nth(2, ins))))
+                if (not al_num_eq(nth(1, ins), nth(2, ins)))
+                else None
+            ), None), 0, None)
     elif al_num_eq(op, 14):
         d = nth(1, ins)
         b = nth(2, ins)
         disp = nth(3, ins)
-        if ((not al_truthy(xav_reg_ok_p(d))) or (not al_truthy(xav_reg_ok_p(b)))):
+        if ((not al_num_eq(al, 4)) or (not al_truthy(xav_reg_ok_p(d))) or (not al_truthy(xav_reg_ok_p(b)))):
             return (xct_viol(c, (xcb_where(c, idx) + ": invalid register in lea (fail closed)")), st, 3, None)
         elif (not al_truthy(xav_i32_ok_p(disp))):
             return (xct_viol(c, (xcb_where(c, idx) + ": lea displacement out of x86-64 i32 range (fail closed)")), st, 3, None)
@@ -1125,7 +1291,8 @@ def xcb_step_mov(c: XaiCfgMap, st, ins, idx: int):
         ix = nth(3, ins)
         sc = nth(4, ins)
         disp = nth(5, ins)
-        if ((not al_truthy(xav_reg_ok_p(d))) or
+        if ((not al_num_eq(al, 6)) or
+            (not al_truthy(xav_reg_ok_p(d))) or
             (not al_truthy(xav_reg_ok_p(b))) or
             (not al_truthy(xav_reg_ok_p(ix)))):
             return (xct_viol(c, (xcb_where(c, idx) + ": invalid register in indexed lea (fail closed)")), st, 3, None)
@@ -1171,12 +1338,23 @@ def xcb_step_mov(c: XaiCfgMap, st, ins, idx: int):
             else:
                 return (c, xcb_set(st, d, xct_with_rs(sum_2, xct_rs_union(xct_rs(bv), xct_rs(sum_2)), xct_so(sum_2))), 0, None)
     elif al_num_eq(op, 141):
-        return (c, xcb_set(st, nth(1, ins), xcb_movzx8(st, nth(1, ins))), 0, None)
+        if (not (al_num_eq(al, 2) and al_truthy(xav_reg_ok_p(nth(1, ins))))):
+            return (xct_viol(c, (xcb_where(c, idx) + ": invalid register in movzx8 (fail closed)")), st, 3, None)
+        else:
+            return (c, xcb_set(st, nth(1, ins), xcb_movzx8(st, nth(1, ins))), 0, None)
     elif al_num_eq(op, 145):
-        a = xcb_reg(st, nth(3, ins))
-        return (c, xcb_set(st, nth(2, ins), xct_mk(xct_s(a), 0, 0, None, al_bool((nth(1, ins) <= 32)), xct_mem_rs(a), None)), 0, None)
+        w = nth(1, ins)
+        if (not (al_num_eq(al, 4) and
+            al_truthy(fixnump(w)) and
+            (al_num_eq(w, 8) or al_num_eq(w, 16) or al_num_eq(w, 32)) and
+            al_truthy(xav_reg_ok_p(nth(2, ins))) and
+            al_truthy(xav_reg_ok_p(nth(3, ins))))):
+            return (xct_viol(c, (xcb_where(c, idx) + ": invalid width or register in movsx (fail closed)")), st, 3, None)
+        else:
+            a = xcb_reg(st, nth(3, ins))
+            return (c, xcb_set(st, nth(2, ins), xct_mk(xct_s(a), 0, 0, None, al_bool((w <= 32)), xct_mem_rs(a), None)), 0, None)
     else:
-        return (c, xcb_set(st, nth(1, ins), xct_data([xcb_reg(st, nth(2, ins))])), 0, None)
+        return (xct_viol(c, (xcb_where(c, idx) + ": unmodeled mov MIR opcode " + str(op) + " (fail closed)")), st, 3, None)
 
 # Copy of the pinned heap pointer hp into register d (x86-64 r12, AArch64 x27): (values c st). A copy of a fresh hp
 # starts a field-tracked bump object (xct-hp-copy) and leaves hp stale, recording hp's value number under "hpc" for
@@ -1246,38 +1424,55 @@ def xcb_movzx8(st, d: int):
         return xct_zext(xcb_reg(st, d), 8)
 
 # Unary and multiply/divide forms: neg, not, mul, imul, div, idiv, div-r32, cqo, popcnt/bsf/bsr, ror32, bswap32, imul-rri.
-# neg and not keep their operand's region set (a double negation is the pointer again).
+# neg and not keep their operand's region set; enforces exact arity and GPR 0..15 fail closed.
 def xcb_step_unary(c: XaiCfgMap, st, ins, idx: int):
     op = nth(0, ins)
-    if al_num_eq(op, 62):
-        return (c, xcb_set(st, nth(1, ins), xct_not(xcb_reg(st, nth(1, ins)))), 0, None)
-    elif al_num_eq(op, 61):
-        a = xcb_reg(st, nth(1, ins))
-        return (c, xcb_set_flags(xcb_set(st, nth(1, ins), xct_mk(xct_s(a), xct_lomask(xct_tz(a, 0)), 0, None, None, xct_mem_rs(a), None)), xct_s(a), None), 0, None)
-    elif (al_num_eq(op, 63) or al_num_eq(op, 64)):
-        a = xcb_reg(st, 0)
-        b = xcb_reg(st, nth(1, ins))
-        lo = xct_mul(a, b)
-        hi = xct_data([a, b])
-        return (c, xcb_set_flags(xcb_set(xcb_set(st, 0, lo), 2, hi), al_or(al_at(xcb_flags(st), 0), lambda: xct_s(hi)), None), 0, None)
-    elif (al_num_eq(op, 65) or al_num_eq(op, 66) or al_num_eq(op, 238)):
-        avs = [xcb_reg(st, 0), xcb_reg(st, 2), xcb_reg(st, nth(1, ins))]
-        r0 = xct_data(avs)
-        r = (xct_zext(r0, 32) if al_num_eq(op, 238) else r0)
-        nm = ("div" if al_num_eq(op, 65) else ("idiv" if al_num_eq(op, 66) else "div-r32"))
-        c1 = (
-            xct_viol(c, (xcb_where(c, idx) + ": secret operand to variable-latency " + nm))
-            if al_truthy(xct_s(r))
-            else c
-        )
-        return (c1, xcb_set_flags(xcb_set(xcb_set(st, 0, r), 2, r), al_or(al_at(xcb_flags(st), 0), lambda: xct_s(r)), None), 0, None)
-    elif al_num_eq(op, 52):
-        return (c, xcb_set(st, 2, xct_mk(xct_s(xcb_reg(st, 0)), 0, 0, None, True, None, None)), 0, None)
+    al = xav_list_len(ins)
+    if al_num_eq(op, 52):
+        if (not al_num_eq(al, 1)):
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed cqo arity (fail closed)")), st, 3, None)
+        else:
+            return (c, xcb_set(st, 2, xct_mk(xct_s(xcb_reg(st, 0)), 0, 0, None, True, None, None)), 0, None)
+    elif (al_num_eq(op, 61) or
+        al_num_eq(op, 62) or
+        al_num_eq(op, 63) or
+        al_num_eq(op, 64) or
+        al_num_eq(op, 65) or
+        al_num_eq(op, 66) or
+        al_num_eq(op, 238)):
+        if (not (al_num_eq(al, 2) and al_truthy(xav_reg_ok_p(nth(1, ins))))):
+            return (xct_viol(
+                c,
+                (xcb_where(c, idx) + ": invalid register in unary/mul/div op " + str(op) + " (fail closed)")
+            ), st, 3, None)
+        elif al_num_eq(op, 62):
+            return (c, xcb_set(st, nth(1, ins), xct_not(xcb_reg(st, nth(1, ins)))), 0, None)
+        elif al_num_eq(op, 61):
+            a = xcb_reg(st, nth(1, ins))
+            return (c, xcb_set_flags(xcb_set(st, nth(1, ins), xct_mk(xct_s(a), xct_lomask(xct_tz(a, 0)), 0, None, None, xct_mem_rs(a), None)), xct_s(a), None), 0, None)
+        elif (al_num_eq(op, 63) or al_num_eq(op, 64)):
+            a = xcb_reg(st, 0)
+            b = xcb_reg(st, nth(1, ins))
+            lo = xct_mul(a, b)
+            hi = xct_data([a, b])
+            return (c, xcb_set_flags(xcb_set(xcb_set(st, 0, lo), 2, hi), al_or(al_at(xcb_flags(st), 0), lambda: xct_s(hi)), None), 0, None)
+        else:
+            avs = [xcb_reg(st, 0), xcb_reg(st, 2), xcb_reg(st, nth(1, ins))]
+            r0 = xct_data(avs)
+            r = (xct_zext(r0, 32) if al_num_eq(op, 238) else r0)
+            nm = ("div" if al_num_eq(op, 65) else ("idiv" if al_num_eq(op, 66) else "div-r32"))
+            c1 = (
+                xct_viol(c, (xcb_where(c, idx) + ": secret operand to variable-latency " + nm))
+                if al_truthy(xct_s(r))
+                else c
+            )
+            return (c1, xcb_set_flags(xcb_set(xcb_set(st, 0, r), 2, r), al_or(al_at(xcb_flags(st), 0), lambda: xct_s(r)), None), 0, None)
     elif al_num_eq(op, 77):
         d = nth(1, ins)
         s = nth(2, ins)
         imm = nth(3, ins)
-        if ((not al_truthy(xav_reg_ok_p(d))) or
+        if ((not al_num_eq(al, 4)) or
+            (not al_truthy(xav_reg_ok_p(d))) or
             (not al_truthy(xav_reg_ok_p(s))) or
             (not al_truthy(xav_i32_ok_p(imm)))):
             return (xct_viol(c, (xcb_where(c, idx) + ": imul-rri operand out of x86-64 i32 range (fail closed)")), st, 3, None)
@@ -1286,18 +1481,26 @@ def xcb_step_unary(c: XaiCfgMap, st, ins, idx: int):
             no_ovf = ((al_bool((imm >= 0)) and al_bool((imm <= 8))) if al_truthy(xct_fx(a)) else None)
             res = (xct_shl_k(a, 3) if al_num_eq(imm, 8) else xct_mul(a, xct_const(imm)))
             return (c, xcb_set_flags(xcb_set(st, d, res), al_or(al_at(xcb_flags(st), 0), lambda: xct_s(a)), (["no-ovf"] if al_truthy(no_ovf) else (["pub-o"] if (not al_truthy(xct_s(a))) else None))), 0, None)
-    elif al_num_eq(op, 69):
-        a = xcb_reg(st, nth(2, ins))
-        return (c, xcb_set_flags(xcb_set(st, nth(1, ins), xct_mk(xct_s(a), 65408, 0, True, True, None, None)), xct_s(a), None), 0, None)
-    elif (al_num_eq(op, 78) or al_num_eq(op, 189) or al_num_eq(op, 139)):
-        a = xcb_reg(st, nth(2, ins))
-        old = xcb_reg(st, nth(1, ins))
-        r = (
-            xct_join(old, xct_mk(xct_s(a), 65408, 0, True, True, None, None))
-            if al_num_eq(xct_ko(a), 0)
-            else xct_mk(xct_s(a), 65408, 0, True, True, None, None)
-        )
-        return (c, xcb_set_flags(xcb_set(st, nth(1, ins), xct_with_s(r, al_or(xct_s(r), lambda: xct_s(a)))), al_or(al_at(xcb_flags(st), 0), lambda: xct_s(a)), None), 0, None)
+    elif (al_num_eq(op, 69) or al_num_eq(op, 78) or al_num_eq(op, 189) or al_num_eq(op, 139)):
+        if (not (al_num_eq(al, 3) and
+            al_truthy(xav_reg_ok_p(nth(1, ins))) and
+            al_truthy(xav_reg_ok_p(nth(2, ins))))):
+            return (xct_viol(
+                c,
+                (xcb_where(c, idx) + ": invalid register in bit-scan/popcnt op " + str(op) + " (fail closed)")
+            ), st, 3, None)
+        else:
+            a = xcb_reg(st, nth(2, ins))
+            if al_num_eq(op, 69):
+                return (c, xcb_set_flags(xcb_set(st, nth(1, ins), xct_mk(xct_s(a), 65408, 0, True, True, None, None)), xct_s(a), None), 0, None)
+            else:
+                old = xcb_reg(st, nth(1, ins))
+                r = (
+                    xct_join(old, xct_mk(xct_s(a), 65408, 0, True, True, None, None))
+                    if al_num_eq(xct_ko(a), 0)
+                    else xct_mk(xct_s(a), 65408, 0, True, True, None, None)
+                )
+                return (c, xcb_set_flags(xcb_set(st, nth(1, ins), xct_with_s(r, al_or(xct_s(r), lambda: xct_s(a)))), al_or(al_at(xcb_flags(st), 0), lambda: xct_s(a)), None), 0, None)
     else:
         return xcb_step_rot(c, st, ins, idx)
 
@@ -1306,9 +1509,15 @@ def xcb_step_unary(c: XaiCfgMap, st, ins, idx: int):
 # keeps the operand's region set (xct-mem-rs): two bswap64 are the pointer again.
 def xcb_step_rot(c: XaiCfgMap, st, ins, idx: int):
     op = nth(0, ins)
+    al = xav_list_len(ins)
     d = nth(1, ins)
-    cnt = (0 if (al_num_eq(op, 138) or al_num_eq(op, 207)) else nth(2, ins))
-    if ((not al_truthy(xav_reg_ok_p(d))) or (not al_truthy(fixnump(cnt))) or (cnt < 0) or (cnt > 31)):
+    bsw = (al_bool(al_num_eq(op, 138)) or al_bool(al_num_eq(op, 207)))
+    cnt = (0 if al_truthy(bsw) else nth(2, ins))
+    if ((not al_num_eq(al, (2 if al_truthy(bsw) else 3))) or
+        (not al_truthy(xav_reg_ok_p(d))) or
+        (not al_truthy(fixnump(cnt))) or
+        (cnt < 0) or
+        (cnt > 31)):
         return (xct_viol(
             c,
             (xcb_where(c, idx) + ": invalid register or rotate immediate out of 0..31 (fail closed)")
@@ -1316,51 +1525,51 @@ def xcb_step_rot(c: XaiCfgMap, st, ins, idx: int):
     else:
         a = xcb_reg(st, d)
         st1 = xcb_set(st, d, xct_mk(xct_s(a), 0, 0, None, al_bool((not al_num_eq(op, 207))), xct_mem_rs(a), None))
-        if (al_num_eq(op, 138) or al_num_eq(op, 207) or al_num_eq((cnt & 31), 0)):
+        if (al_truthy(bsw) or al_num_eq((cnt & 31), 0)):
             return (c, st1, 0, None)
         else:
             return (c, xcb_set_flags(st1, al_or(al_at(xcb_flags(st), 0), lambda: xct_s(a)), None), 0, None)
 
-# Memory load/store forms (64/32/16/8-bit, indexed, XMM/YMM) and push/pop.
+# Memory load/store forms (64/32/16/8-bit, indexed, XMM/YMM) and push/pop; enforces exact arity and GPR/XMM separation.
 def xcb_step_mem(c: XaiCfgMap, st, ins, idx: int):
     op = nth(0, ins)
-    if al_num_eq(op, 2):
-        return xcb_ld(c, st, idx, nth(1, ins), nth(2, ins), -1, nth(3, ins), 8, None)
-    elif al_num_eq(op, 38):
-        return xcb_ld(c, st, idx, nth(1, ins), nth(2, ins), -1, nth(3, ins), 1, None)
-    elif al_num_eq(op, 135):
-        return xcb_ld(c, st, idx, nth(1, ins), nth(2, ins), -1, nth(3, ins), 4, None)
-    elif al_num_eq(op, 143):
-        return xcb_ld(c, st, idx, nth(1, ins), nth(2, ins), -1, nth(3, ins), 2, True)
-    elif al_num_eq(op, 245):
-        return xcb_ld(c, st, idx, nth(1, ins), nth(2, ins), -1, nth(3, ins), 2, None)
-    elif al_num_eq(op, 40):
-        return xcb_ld(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), xcb_idx_disp(ins), 1, None)
-    elif al_num_eq(op, 246):
-        return xcb_ld(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), xcb_idx_disp(ins), 2, None)
-    elif al_num_eq(op, 42):
-        return xcb_ld_sc(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), 4, xcb_idx_disp(ins), 4, None)
-    elif al_num_eq(op, 247):
-        return xcb_ld(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), xcb_idx_disp(ins), 4, None)
-    elif al_num_eq(op, 44):
-        return xcb_ld_sc(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), 8, xcb_idx_disp(ins), 8, None)
-    elif al_num_eq(op, 187):
-        return xcb_ld(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), xcb_idx_disp(ins), 8, None)
-    elif al_num_eq(op, 120):
-        return xcb_ld_sc(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), 4, xcb_idx_disp(ins), 4, True)
+    al = xav_list_len(ins)
+    if (al_num_eq(op, 2) or
+        al_num_eq(op, 38) or
+        al_num_eq(op, 135) or
+        al_num_eq(op, 143) or
+        al_num_eq(op, 245)):
+        if (not al_num_eq(al, 4)):
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed GPR load arity (fail closed)")), st, 3, None)
+        else:
+            w = (8 if al_num_eq(op, 2) else (1 if al_num_eq(op, 38) else (4 if al_num_eq(op, 135) else 2)))
+            return xcb_ld_gpr(c, st, idx, nth(1, ins), nth(2, ins), -1, nth(3, ins), w, al_bool(al_num_eq(op, 143)))
+    elif (al_num_eq(op, 40) or
+        al_num_eq(op, 246) or
+        al_num_eq(op, 42) or
+        al_num_eq(op, 247) or
+        al_num_eq(op, 44) or
+        al_num_eq(op, 187) or
+        al_num_eq(op, 120)):
+        if (not (al_num_eq(al, 4) or al_num_eq(al, 5))):
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed indexed GPR load arity (fail closed)")), st, 3, None)
+        else:
+            sc = (4 if (al_num_eq(op, 42) or al_num_eq(op, 120)) else (8 if al_num_eq(op, 44) else 1))
+            w = (1 if al_num_eq(op, 40) else (2 if al_num_eq(op, 246) else (8 if (al_num_eq(op, 44) or al_num_eq(op, 187)) else 4)))
+            return xcb_ld_gpr_sc(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), sc, xcb_idx_disp(ins), w, al_bool(al_num_eq(op, 120)))
     elif (al_num_eq(op, 196) or al_num_eq(op, 197)):
         sc = nth(5, ins)
-        if (not al_truthy(xav_reg_ok_p(nth(1, ins)))):
-            return (xct_viol(c, (xcb_where(c, idx) + ": invalid destination XMM register in load (fail closed)")), st, 3, None)
+        if (not al_num_eq(al, 6)):
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed SSE SIB load arity (fail closed)")), st, 3, None)
         elif (not (al_truthy(fixnump(sc)) and (sc >= 0) and (sc <= 3))):
             return (xct_viol(c, (xcb_where(c, idx) + ": invalid SIB scale in SSE load (fail closed)")), st, 3, None)
         else:
-            return xcb_ld_sc(c, st, idx, al_wrap((16 + nth(1, ins))), nth(2, ins), nth(3, ins), al_wrap((1 << (sc & 63))), nth(4, ins), (8 if al_num_eq(op, 196) else 4), None)
+            return xcb_ld_xmm_sc(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), al_wrap((1 << (sc & 63))), nth(4, ins), (8 if al_num_eq(op, 196) else 4), None, None)
     elif al_num_eq(op, 210):
         sc = nth(5, ins)
         kd = nth(6, ins)
-        if (not al_truthy(xav_reg_ok_p(nth(1, ins)))):
-            return (xct_viol(c, (xcb_where(c, idx) + ": invalid destination XMM register in load (fail closed)")), st, 3, None)
+        if (not al_num_eq(al, 7)):
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed vector SIB load arity (fail closed)")), st, 3, None)
         elif (not (al_truthy(fixnump(sc)) and
             (sc >= 0) and
             (sc <= 3) and
@@ -1369,11 +1578,12 @@ def xcb_step_mem(c: XaiCfgMap, st, ins, idx: int):
             (kd <= 3))):
             return (xct_viol(c, (xcb_where(c, idx) + ": invalid SIB scale or kind in vector load (fail closed)")), st, 3, None)
         else:
-            return xcb_ld_sc(c, st, idx, al_wrap((16 + nth(1, ins))), nth(2, ins), nth(3, ins), al_wrap((1 << (sc & 63))), nth(4, ins), xav_vsib_width(ins), None)
+            return xcb_ld_xmm_sc(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins), al_wrap((1 << (sc & 63))), nth(4, ins), xav_vsib_width(ins), None, al_bool((kd >= 2)))
     elif al_num_eq(op, 211):
         sc = nth(5, ins)
         kd = nth(6, ins)
-        if (not (al_truthy(fixnump(sc)) and
+        if (not (al_num_eq(al, 7) and
+            al_truthy(fixnump(sc)) and
             (sc >= 0) and
             (sc <= 3) and
             al_truthy(fixnump(kd)) and
@@ -1385,30 +1595,36 @@ def xcb_step_mem(c: XaiCfgMap, st, ins, idx: int):
     elif al_truthy(xcb_xmm_load_w(op)):
         return xcb_ld_x(c, st, ins, idx)
     elif al_num_eq(op, 3):
-        return xcb_st_reg(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins))
-    elif al_num_eq(op, 39):
-        return xcb_st_gpr(c, st, idx, nth(1, ins), -1, nth(2, ins), 1, nth(3, ins))
-    elif al_num_eq(op, 136):
-        return xcb_st_gpr(c, st, idx, nth(1, ins), -1, nth(2, ins), 4, nth(3, ins))
-    elif al_num_eq(op, 144):
-        return xcb_st_gpr(c, st, idx, nth(1, ins), -1, nth(2, ins), 2, nth(3, ins))
+        if (not al_num_eq(al, 4)):
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed GPR store arity (fail closed)")), xcb_drop_sv(st), 3, None)
+        else:
+            return xcb_st_reg(c, st, idx, nth(1, ins), nth(2, ins), nth(3, ins))
+    elif (al_num_eq(op, 39) or al_num_eq(op, 136) or al_num_eq(op, 144)):
+        if (not al_num_eq(al, 4)):
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed GPR store arity (fail closed)")), xcb_drop_sv(st), 3, None)
+        else:
+            return xcb_st_gpr(c, st, idx, nth(1, ins), -1, nth(2, ins), (1 if al_num_eq(op, 39) else (4 if al_num_eq(op, 136) else 2)), nth(3, ins))
     elif al_num_eq(op, 142):
-        if (not al_truthy(xav_i32_ok_p(nth(3, ins)))):
+        if ((not al_num_eq(al, 4)) or (not al_truthy(xav_i32_ok_p(nth(3, ins))))):
             return (xct_viol(c, (xcb_where(c, idx) + ": mov-mi64 immediate out of x86-64 i32 range (fail closed)")), st, 3, None)
         else:
             return xcb_st(c, st, idx, nth(1, ins), -1, nth(2, ins), 8, xct_const(nth(3, ins)))
-    elif al_num_eq(op, 41):
-        return xcb_st_gpr(c, st, idx, nth(1, ins), nth(2, ins), xcb_idx_disp(ins), 1, nth(3, ins))
-    elif al_num_eq(op, 43):
-        return xcb_st_gpr_sc(c, st, idx, nth(1, ins), nth(2, ins), 4, xcb_idx_disp(ins), 4, nth(3, ins))
-    elif al_num_eq(op, 248):
-        return xcb_st_gpr(c, st, idx, nth(1, ins), nth(2, ins), xcb_idx_disp(ins), 4, nth(3, ins))
-    elif al_num_eq(op, 45):
-        return xcb_st_gpr_sc(c, st, idx, nth(1, ins), nth(2, ins), 8, xcb_idx_disp(ins), 8, nth(3, ins))
-    elif al_num_eq(op, 188):
-        return xcb_st_gpr(c, st, idx, nth(1, ins), nth(2, ins), xcb_idx_disp(ins), 8, nth(3, ins))
+    elif (al_num_eq(op, 41) or
+        al_num_eq(op, 43) or
+        al_num_eq(op, 248) or
+        al_num_eq(op, 45) or
+        al_num_eq(op, 188)):
+        if (not (al_num_eq(al, 4) or al_num_eq(al, 5))):
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed indexed GPR store arity (fail closed)")), xcb_drop_sv(st), 3, None)
+        else:
+            sc = (4 if al_num_eq(op, 43) else (8 if al_num_eq(op, 45) else 1))
+            w = (1 if al_num_eq(op, 41) else (4 if (al_num_eq(op, 43) or al_num_eq(op, 248)) else 8))
+            return xcb_st_gpr_sc(c, st, idx, nth(1, ins), nth(2, ins), sc, xcb_idx_disp(ins), w, nth(3, ins))
     elif al_truthy(xcb_xmm_store_w(op)):
-        return xcb_st_xmm(c, st, idx, nth(1, ins), -1, nth(2, ins), xcb_xmm_store_w(op), nth(3, ins))
+        if (not al_num_eq(al, 4)):
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed XMM/YMM store arity (fail closed)")), xcb_drop_sv(st), 3, None)
+        else:
+            return xcb_st_xmm(c, st, idx, nth(1, ins), -1, nth(2, ins), xcb_xmm_store_w(op), nth(3, ins))
     elif al_num_eq(op, 190):
         return xcb_step_rmw(c, st, ins, idx)
     else:
@@ -1417,7 +1633,9 @@ def xcb_step_mem(c: XaiCfgMap, st, ins, idx: int):
 # `alu qword [base+idx+disp], src` (190): the loaded word combined with src by the ALU op (nth 5, only the
 # add/sub/or/and/xor arms 23..27 of xcb-alu, else fail closed) is stored back; the flags take both operands' taint.
 def xcb_step_rmw(c: XaiCfgMap, st, ins, idx: int):
-    if (not (al_truthy(fixnump(nth(5, ins))) and (nth(5, ins) >= 23) and (nth(5, ins) <= 27))):
+    if (not al_num_eq(xav_list_len(ins), 6)):
+        return (xct_viol(c, (xcb_where(c, idx) + ": malformed read-modify-write arity (fail closed)")), st, 3, None)
+    elif (not (al_truthy(fixnump(nth(5, ins))) and (nth(5, ins) >= 23) and (nth(5, ins) <= 27))):
         return (xct_viol(
             c,
             (xcb_where(c, idx) + ": read-modify-write ALU field outside add/sub/or/and/xor (fail closed)")
@@ -1444,6 +1662,22 @@ def xcb_xmm_load_w(op: int):
     else:
         return None
 
+# True when XMM/YMM load opcode op is a VEX 256-bit load (writes full ymm; legacy non-VEX SSE loads preserve ymm[255:128]).
+def xcb_xmm_load_vex256_p(op: int) -> bool:
+    return (
+        al_bool(al_num_eq(op, 106)) or
+        (
+            al_bool(al_num_eq(op, 111)) or
+            (
+                al_bool(al_num_eq(op, 121)) or
+                (
+                    al_bool(al_num_eq(op, 126)) or
+                    (al_bool(al_num_eq(op, 127)) or (al_bool(al_num_eq(op, 134)) or al_bool(al_num_eq(op, 171))))
+                )
+            )
+        )
+    )
+
 # Byte width of an XMM/YMM store opcode, or nil when op is not one.
 def xcb_xmm_store_w(op: int):
     if al_num_eq(op, 96):
@@ -1458,27 +1692,53 @@ def xcb_xmm_store_w(op: int):
         return None
 
 # XMM/YMM load (dst xmm, base, disp) with its true width; vcvtps2pd from memory is a floating-point sink.
+# Legacy non-VEX SSE loads (81, 95, 97, 114) preserve ymm[255:128]; VEX 256-bit loads overwrite both lanes.
 def xcb_ld_x(c: XaiCfgMap, st, ins, idx: int):
-    if (not al_truthy(xav_reg_ok_p(nth(1, ins)))):
-        return (xct_viol(c, (xcb_where(c, idx) + ": invalid destination XMM register in load (fail closed)")), st, 3, None)
+    op = nth(0, ins)
+    if (not al_num_eq(xav_list_len(ins), 4)):
+        return (xct_viol(c, (xcb_where(c, idx) + ": malformed XMM/YMM load arity (fail closed)")), st, 3, None)
     else:
-        c2, st2, ctl, tgt = xcb_ld(c, st, idx, al_wrap((16 + nth(1, ins))), nth(2, ins), -1, nth(3, ins), xcb_xmm_load_w(nth(0, ins)), None)
-        if (al_num_eq(nth(0, ins), 134) and al_truthy(xct_s(xcb_reg(st2, al_wrap((16 + nth(1, ins))))))):
+        c2, st2, ctl, tgt = xcb_ld_xmm_sc(c, st, idx, nth(1, ins), nth(2, ins), -1, 1, nth(3, ins), xcb_xmm_load_w(op), None, xcb_xmm_load_vex256_p(op))
+        if (al_num_eq(op, 134) and
+            (not al_num_eq(ctl, 3)) and
+            al_truthy(xct_s(xcb_reg(st2, al_wrap((16 + nth(1, ins))))))):
             return (xct_viol(c2, (xcb_where(c, idx) + ": secret operand to floating-point MIR opcode 134")), st2, ctl, tgt)
         else:
             return (c2, st2, ctl, tgt)
 
-# Load helper: write the loaded value (scale 1) into register dst (0..15 GPR, 16..31 XMM/YMM).
-def xcb_ld(c: XaiCfgMap, st, idx: int, dst, b, ix, disp, w: int, signed_p: bool):
-    return xcb_ld_sc(c, st, idx, dst, b, ix, 1, disp, w, signed_p)
+# GPR load helper (scale 1): writes the loaded value into GPR dst (0..15).
+def xcb_ld_gpr(c: XaiCfgMap, st, idx: int, dst, b, ix, disp, w: int, signed_p: bool):
+    return xcb_ld_gpr_sc(c, st, idx, dst, b, ix, 1, disp, w, signed_p)
 
-# Scaled load helper: write the loaded value from [b + ix*sc + disp] into register dst (0..15 GPR, 16..31 XMM/YMM).
-def xcb_ld_sc(c: XaiCfgMap, st, idx: int, dst, b, ix, sc: int, disp, w: int, signed_p: bool):
-    if (not (al_truthy(fixnump(dst)) and (dst >= 0) and (dst < 32))):
-        return (xct_viol(c, (xcb_where(c, idx) + ": invalid destination register in load (fail closed)")), st, 3, None)
+# Scaled GPR load helper: writes the loaded value from [b + ix*sc + disp] into GPR dst (0..15).
+# Marks jump-table target provenance when loading an 8-byte in-range entry with disp 0 from an audited xjtbl base.
+def xcb_ld_gpr_sc(c: XaiCfgMap, st, idx: int, dst, b, ix, sc: int, disp, w: int, signed_p: bool):
+    if (not al_truthy(xav_reg_ok_p(dst))):
+        return (xct_viol(c, (xcb_where(c, idx) + ": invalid destination GPR register in load (fail closed)")), st, 3, None)
+    else:
+        jtlbl = (
+            xcb_jtbl_load_lbl(c, st, b, ix)
+            if (al_num_eq(sc, 8) and
+                al_num_eq(w, 8) and
+                (not al_truthy(signed_p)) and
+                (ix >= 0) and
+                al_equal(disp, 0) and
+                al_truthy(xav_reg_ok_p(b)) and
+                al_truthy(xav_reg_ok_p(ix)))
+            else None
+        )
+        c2, av = xcb_load_sc(c, st, b, ix, sc, disp, w, signed_p, idx)
+        st1 = xcb_set_vn(st, dst, av, xcb_fresh(idx))
+        return (c2, (st1 if (jtlbl is None) else xcb_mark_jtt(st1, dst, jtlbl)), 0, None)
+
+# Scaled XMM/YMM load helper: writes into regs[16+xdst] (xdst in 0..15); updates yh[xdst] on VEX.256 or preserves it on legacy SSE.
+def xcb_ld_xmm_sc(c: XaiCfgMap, st, idx: int, xdst, b, ix, sc: int, disp, w: int, signed_p: bool, vex256_p: bool):
+    if (not al_truthy(xav_reg_ok_p(xdst))):
+        return (xct_viol(c, (xcb_where(c, idx) + ": invalid destination XMM register in load (fail closed)")), st, 3, None)
     else:
         c2, av = xcb_load_sc(c, st, b, ix, sc, disp, w, signed_p, idx)
-        return (c2, xcb_set_vn(st, dst, av, xcb_fresh(idx)), 0, None)
+        st1 = xcb_set_vn(st, al_wrap((16 + xdst)), av, xcb_fresh(idx))
+        return (c2, (xcb_set_yh(st1, xdst, av) if al_truthy(vex256_p) else st1), 0, None)
 
 # Store helper (scale 1).
 def xcb_st(c: XaiCfgMap, st, idx: int, b, ix, disp, w: int, v):
@@ -1496,7 +1756,7 @@ def xcb_st_gpr(c: XaiCfgMap, st, idx: int, b, ix, disp, w: int, src):
 # Scaled GPR store helper validating the source register index before reading it.
 def xcb_st_gpr_sc(c: XaiCfgMap, st, idx: int, b, ix, sc: int, disp, w: int, src):
     if (not al_truthy(xav_reg_ok_p(src))):
-        return (xct_viol(c, (xcb_where(c, idx) + ": invalid source register in store (fail closed)")), xcb_drop_sv(st), 0, None)
+        return (xct_viol(c, (xcb_where(c, idx) + ": invalid source register in store (fail closed)")), xcb_drop_sv(st), 3, None)
     else:
         return xcb_st_sc(c, st, idx, b, ix, sc, disp, w, xcb_reg(st, src))
 
@@ -1504,12 +1764,12 @@ def xcb_st_gpr_sc(c: XaiCfgMap, st, idx: int, b, ix, sc: int, disp, w: int, src)
 def xcb_st_xmm(c: XaiCfgMap, st, idx: int, b, ix, disp, w: int, xsrc):
     return xcb_st_xmm_sc(c, st, idx, b, ix, 1, disp, w, xsrc)
 
-# Scaled XMM/YMM store helper validating the source vector register index before reading it.
+# Scaled XMM/YMM store helper validating the source vector register index; 32-byte stores read full ymm (low + upper 128).
 def xcb_st_xmm_sc(c: XaiCfgMap, st, idx: int, b, ix, sc: int, disp, w: int, xsrc):
     if (not al_truthy(xav_reg_ok_p(xsrc))):
-        return (xct_viol(c, (xcb_where(c, idx) + ": invalid source XMM register in store (fail closed)")), xcb_drop_sv(st), 0, None)
+        return (xct_viol(c, (xcb_where(c, idx) + ": invalid source XMM register in store (fail closed)")), xcb_drop_sv(st), 3, None)
     else:
-        return xcb_st_sc(c, st, idx, b, ix, sc, disp, w, xcb_reg(st, al_wrap((16 + xsrc))))
+        return xcb_st_sc(c, st, idx, b, ix, sc, disp, w, (xcb_ymm(st, xsrc) if (w > 16) else xcb_reg(st, al_wrap((16 + xsrc)))))
 
 # Aligned 64-bit GPR store helper (`op 3`): forwards src's block-local value number (minting one if absent) only
 # when storing a pure public scalar to an active aligned private stack slot via a public base register.
@@ -1520,7 +1780,7 @@ def xcb_st_reg(c: XaiCfgMap, st, idx: int, b, disp, src):
         return (xct_viol(
             c,
             (xcb_where(c, idx) + ": invalid register or memory displacement out of x86-64 i32 range (fail closed)")
-        ), xcb_drop_sv(st), 0, None)
+        ), xcb_drop_sv(st), 3, None)
     else:
         v = xcb_reg(st, src)
         bv = xcb_reg(st, b)
@@ -1555,11 +1815,14 @@ def xcb_st_reg(c: XaiCfgMap, st, idx: int, b, disp, src):
 # push/pop/push-imm (pushes validate caller-frame and 61-bit offset bounds; pops validate offset bounds and drop released slots).
 def xcb_step_stack(c: XaiCfgMap, st, ins, idx: int):
     op = nth(0, ins)
+    al = xav_list_len(ins)
     sp = xcb_sp(st)
     if (sp is None):
         return (xct_viol(c, (xcb_where(c, idx) + ": untracked stack pointer (fail closed)")), st, 3, None)
     elif (al_num_eq(op, 18) or al_num_eq(op, 20)):
-        if (al_num_eq(op, 18) and (not al_truthy(xav_reg_ok_p(nth(1, ins))))):
+        if (not al_num_eq(al, 2)):
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed push arity (fail closed)")), st, 3, None)
+        elif (al_num_eq(op, 18) and (not al_truthy(xav_reg_ok_p(nth(1, ins))))):
             return (xct_viol(c, (xcb_where(c, idx) + ": invalid register in push (fail closed)")), st, 3, None)
         elif (al_num_eq(op, 20) and (not al_truthy(xav_i32_ok_p(nth(1, ins))))):
             return (xct_viol(c, (xcb_where(c, idx) + ": push immediate out of x86-64 i32 range (fail closed)")), st, 3, None)
@@ -1576,7 +1839,7 @@ def xcb_step_stack(c: XaiCfgMap, st, ins, idx: int):
                     return (c, xcb_stack_store(st1, nsp, nsp, 8, v), 0, None)
     elif al_num_eq(op, 19):
         r = nth(1, ins)
-        if (not al_truthy(xav_reg_ok_p(r))):
+        if ((not al_num_eq(al, 2)) or (not al_truthy(xav_reg_ok_p(r)))):
             return (xct_viol(c, (xcb_where(c, idx) + ": invalid register in pop (fail closed)")), st, 3, None)
         elif al_num_eq(r, 4):
             return (xct_viol(c, (xcb_where(c, idx) + ": pop rsp (unmodeled, fail closed)")), st, 3, None)
@@ -1787,7 +2050,10 @@ def xcb_step_global(c: XaiCfgMap, st, ins, idx: int):
                 (xcb_where(c, idx) + ": invalid x86-64 global operand in op " + str(op) + " (fail closed)")
             ), st, 3, None)
         elif al_num_eq(op, 15):
-            return (c, xcb_set(st, nth(1, ins), xct_ptr_av(("g:" + str(nth(2, ins))), "obj")), 0, None)
+            r = nth(1, ins)
+            lbl = nth(2, ins)
+            st1 = xcb_set_vn(st, r, xct_ptr_av(("g:" + str(lbl)), "obj"), xcb_fresh(idx))
+            return (c, (xcb_mark_jtb(st1, r, lbl) if al_truthy(xcb_fn_has_jtbl_p(c, lbl)) else st1), 0, None)
         elif al_num_eq(op, 16):
             return (c, xcb_set_vn(st, nth(1, ins), xct_cell_load_av(c, nth(2, ins)), xcb_fresh(idx)), 0, None)
         else:
@@ -1881,6 +2147,140 @@ def xcb_simd_op_err(op: int, ins: list[Any]) -> str | None:
     else:
         return ("invalid x86-64 SIMD operand in op " + str(op) + " (fail closed)")
 
+# True when SIMD register opcode ins is a 128-bit VEX write (clears ymm[255:128] to zero).
+def xcb_simd_vex128_p(op: int, ins: list[Any]) -> bool:
+    return (
+        al_bool(al_num_eq(op, 112)) or
+        (
+            al_bool(al_num_eq(op, 161)) or
+            (
+                al_bool(al_num_eq(op, 162)) or
+                (
+                    al_bool(al_num_eq(op, 215)) or
+                    (
+                        al_bool(al_num_eq(op, 216)) or
+                        (
+                            al_bool(al_num_eq(op, 225)) or
+                            (
+                                al_bool(al_num_eq(op, 226)) or
+                                (
+                                    al_bool(al_num_eq(op, 258)) or
+                                    (
+                                        al_bool(al_num_eq(op, 259)) or
+                                        (
+                                            (al_bool(al_num_eq(op, 110)) or al_bool(al_num_eq(op, 125))) and
+                                            (al_bool(al_num_eq(xav_list_len(ins), 5)) and al_equal(nth(4, ins), 0))
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
+# True when SIMD register opcode ins is a 256-bit VEX write (reads/writes full ymm).
+def xcb_simd_vex256_p(op: int, ins: list[Any]) -> bool:
+    return (
+        al_or(
+            xcb_simd_three_p(op),
+            lambda: xav_list_any_p(
+                (lambda x: al_bool(al_num_eq(x, op))),
+                [133, 164, 165, 166, 167, 173, 214, 253, 254, 255, 256]
+            )
+        )
+        if (not al_truthy(xcb_simd_vex128_p(op, ins)))
+        else None
+    )
+
+# Read source abstract values of one validated x86-64 SIMD register op (reading full ymm for 256-bit VEX sources).
+def xcb_simd_read(st, op: int, ins: list[Any]) -> list[Any]:
+    x1 = nth(1, ins)
+    d = al_wrap((16 + nth(1, ins)))
+    x2 = nth(2, ins)
+    v256 = xcb_simd_vex256_p(op, ins)
+    if (al_num_eq(op, 79) or al_num_eq(op, 259)):
+        return [xcb_reg(st, x2)]
+    elif al_num_eq(op, 132):
+        return [xcb_ymm(st, x2)]
+    elif (al_num_eq(op, 80) or al_num_eq(op, 84) or al_num_eq(op, 93) or al_num_eq(op, 260)):
+        return [xcb_reg(st, al_wrap((16 + x2)))]
+    elif (al_num_eq(op, 112) or al_num_eq(op, 258)):
+        return [(xcb_reg(st, al_wrap((16 + x2))) if al_num_eq((nth(3, ins) & 1), 0) else xcb_yh(st, x2))]
+    elif al_num_eq(op, 92):
+        return [xcb_reg(st, d), xcb_reg(st, x2)]
+    elif al_num_eq(op, 94):
+        return [xcb_reg(st, al_wrap((16 + x2))), xcb_reg(st, d)]
+    elif (al_num_eq(op, 152) or
+        al_num_eq(op, 133) or
+        al_num_eq(op, 165) or
+        al_num_eq(op, 166) or
+        al_num_eq(op, 167) or
+        al_num_eq(op, 173) or
+        al_num_eq(op, 225) or
+        al_num_eq(op, 226) or
+        al_num_eq(op, 256)):
+        return [xcb_reg(st, al_wrap((16 + x2)))]
+    elif (al_num_eq(op, 164) or
+        al_num_eq(op, 214) or
+        al_num_eq(op, 253) or
+        al_num_eq(op, 254) or
+        al_num_eq(op, 255)):
+        return [xcb_ymm(st, x2)]
+    elif al_num_eq(op, 220):
+        return [xcb_reg(st, d)]
+    elif al_num_eq(op, 257):
+        return [xcb_ymm(st, x2), xcb_reg(st, al_wrap((16 + nth(3, ins))))]
+    elif al_truthy(xcb_fma_p(op)):
+        if al_truthy(v256):
+            return [xcb_ymm(st, x1), xcb_ymm(st, x2), xcb_ymm(st, nth(3, ins))]
+        else:
+            return [xcb_reg(st, d), xcb_reg(st, al_wrap((16 + x2))), xcb_reg(st, al_wrap((16 + nth(3, ins))))]
+    elif al_truthy(xcb_simd_three_p(op)):
+        if al_truthy(v256):
+            return [xcb_ymm(st, x2), xcb_ymm(st, nth(3, ins))]
+        else:
+            return [xcb_reg(st, al_wrap((16 + x2))), xcb_reg(st, al_wrap((16 + nth(3, ins))))]
+    elif al_num_eq(op, 158):
+        return [xcb_reg(st, d), xcb_reg(st, al_wrap((16 + x2))), xcb_reg(st, 16)]
+    else:
+        return [xcb_reg(st, d), xcb_reg(st, al_wrap((16 + x2)))]
+
+# Write destination state for one validated x86-64 SIMD register op, tracking ymm[255:128] upper-lane preservation:
+# legacy non-VEX SSE writes preserve yh[d], VEX.128 writes clear yh[d] to 0, and VEX.256 writes update both lanes.
+def xcb_simd_write(st, op: int, ins: list[Any], avs: list[Any], r):
+    x1 = nth(1, ins)
+    d = al_wrap((16 + nth(1, ins)))
+    if al_num_eq(op, 91):
+        return xcb_set_flags(st, xct_s(r), None)
+    elif (al_num_eq(op, 80) or al_num_eq(op, 260)):
+        return xcb_set(st, x1, head(avs))
+    elif (al_num_eq(op, 84) or al_num_eq(op, 93) or al_num_eq(op, 132)):
+        return xcb_set(st, x1, r)
+    elif al_num_eq(op, 94):
+        return xcb_set(st, d, xct_join(head(avs), nth(1, avs)))
+    elif (al_num_eq(op, 79) or al_num_eq(op, 152)):
+        return xcb_set(st, d, head(avs))
+    elif al_num_eq(op, 259):
+        return xcb_set_ymm(st, x1, head(avs), xct_const(0))
+    elif al_num_eq(op, 164):
+        return xcb_set_ymm(st, x1, xcb_reg(st, al_wrap((16 + nth(2, ins)))), xcb_yh(st, nth(2, ins)))
+    elif al_num_eq(op, 257):
+        if al_num_eq(nth(4, ins), 0):
+            return xcb_set_ymm(st, x1, xcb_reg(st, al_wrap((16 + nth(3, ins)))), xcb_yh(st, nth(2, ins)))
+        else:
+            return xcb_set_ymm(st, x1, xcb_reg(st, al_wrap((16 + nth(2, ins)))), xcb_reg(st, al_wrap((16 + nth(3, ins)))))
+    elif (al_num_eq(op, 113) and al_num_eq(nth(2, ins), nth(3, ins))):
+        return xcb_set_ymm(st, x1, xct_const(0), xct_const(0))
+    elif al_truthy(xcb_simd_vex128_p(op, ins)):
+        return xcb_set_ymm(st, x1, r, xct_const(0))
+    elif al_truthy(xcb_simd_vex256_p(op, ins)):
+        return xcb_set_ymm(st, x1, r, r)
+    else:
+        return xcb_set(st, d, r)
+
 # SSE/AVX register forms: integer SIMD is data flow; floating-point arithmetic on secrets is a sink.
 def xcb_step_simd(c: XaiCfgMap, st, ins, idx: int):
     op = nth(0, ins)
@@ -1889,61 +2289,14 @@ def xcb_step_simd(c: XaiCfgMap, st, ins, idx: int):
         return (xct_viol(c, (xcb_where(c, idx) + ": " + serr)), st, 3, None)
     else:
         fl = xcb_simd_float_p(op)
-        three = xcb_simd_three_p(op)
-        d = al_wrap((16 + nth(1, ins)))
-        avs = ([xcb_reg(st, nth(2, ins))] if (al_num_eq(op, 79) or al_num_eq(op, 259)) else ([xcb_reg(st, al_wrap((16 + nth(2, ins))))] if (al_num_eq(op, 80) or
-            al_num_eq(op, 84) or
-            al_num_eq(op, 132) or
-            al_num_eq(op, 93) or
-            al_num_eq(op, 260)) else ([xcb_reg(st, d), xcb_reg(st, nth(2, ins))] if al_num_eq(op, 92) else ([xcb_reg(st, al_wrap((16 + nth(2, ins)))), xcb_reg(st, d)] if al_num_eq(op, 94) else ([xcb_reg(st, al_wrap((16 + nth(2, ins))))] if (al_num_eq(op, 152) or
-            al_num_eq(op, 164) or
-            al_num_eq(op, 165) or
-            al_num_eq(op, 166) or
-            al_num_eq(op, 167) or
-            al_num_eq(op, 173) or
-            al_num_eq(op, 112) or
-            al_num_eq(op, 133) or
-            al_num_eq(op, 214) or
-            al_num_eq(op, 225) or
-            al_num_eq(op, 226) or
-            al_num_eq(op, 253) or
-            al_num_eq(op, 254) or
-            al_num_eq(op, 255) or
-            al_num_eq(op, 256) or
-            al_num_eq(op, 258)) else ([xcb_reg(st, d)] if al_num_eq(op, 220) else ([xcb_reg(st, d), xcb_reg(st, al_wrap((16 + nth(2, ins)))), xcb_reg(st, al_wrap((16 + nth(3, ins))))] if al_truthy(xcb_fma_p(op)) else ([xcb_reg(st, al_wrap((16 + nth(2, ins)))), xcb_reg(st, al_wrap((16 + nth(3, ins))))] if al_truthy(three) else ([d, xcb_reg(st, al_wrap((16 + nth(2, ins)))), xcb_reg(st, 16)] if al_num_eq(op, 158) else [xcb_reg(st, d), xcb_reg(st, al_wrap((16 + nth(2, ins))))])))))))))
-        avs2 = xav_list_fold(
-            (lambda acc, v: (cons(xcb_reg(st, v), acc) if numberp(v) else cons(v, acc))),
-            None,
-            avs
-        )
-        r = xct_data(avs2)
+        avs = xcb_simd_read(st, op, ins)
+        r = xct_data(avs)
         c1 = (
             xct_viol(c, (xcb_where(c, idx) + ": secret operand to floating-point MIR opcode " + str(op)))
             if (al_truthy(fl) and al_truthy(xct_s(r)))
             else c
         )
-        dst = (
-            nth(1, ins)
-            if (al_num_eq(op, 80) or
-                al_num_eq(op, 84) or
-                al_num_eq(op, 132) or
-                al_num_eq(op, 93) or
-                al_num_eq(op, 260))
-            else d
-        )
-        if al_num_eq(op, 91):
-            return (c1, xcb_set_flags(st, xct_s(r), None), 0, None)
-        elif al_num_eq(op, 94):
-            return (c1, xcb_set(st, dst, xct_join(head(avs2), nth(1, avs2))), 0, None)
-        elif (al_num_eq(op, 79) or
-            al_num_eq(op, 80) or
-            al_num_eq(op, 152) or
-            al_num_eq(op, 164) or
-            al_num_eq(op, 259) or
-            al_num_eq(op, 260)):
-            return (c1, xcb_set(st, dst, head(avs2)), 0, None)
-        else:
-            return (c1, xcb_set(st, dst, r), 0, None)
+        return (c1, xcb_simd_write(st, op, ins, avs, r), 0, None)
 
 # Floating-point SIMD opcodes (variable latency on subnormals/division).
 def xcb_simd_float_p(op: int) -> bool:
@@ -2104,12 +2457,13 @@ def xcb_simd_op_p(op: int) -> bool:
 def xcb_arg_avs(st) -> list[Any]:
     return [xcb_reg(st, 7), xcb_reg(st, 6), xcb_reg(st, 2), xcb_reg(st, 1), xcb_reg(st, 8), xcb_reg(st, 9)]
 
-# Set every register whose bit is in mask (offset by base: 0 GPR, 16 XMM) to fail-closed top.
+# Set every register whose bit is in mask (offset by base: 0 GPR, 16 XMM/YMM) to fail-closed top.
 def xcb_clobber(st, mask: int, base: int, r: int):
     if (r >= 16):
         return st
     elif al_num_eq(((mask >> (r & 63)) & 1), 1):
-        return xcb_clobber(xcb_set(st, al_wrap((base + r)), xct_top()), mask, base, al_wrap((r + 1)))
+        st1 = xcb_set(st, al_wrap((base + r)), xct_top())
+        return xcb_clobber((xcb_set_yh(st1, r, xct_top()) if al_num_eq(base, 16) else st1), mask, base, al_wrap((r + 1)))
     else:
         return xcb_clobber(st, mask, base, al_wrap((r + 1)))
 
@@ -2173,6 +2527,8 @@ def xcb_rt_write_av(name: str, args: list[Any]):
             al_equal(kind, "vpqmul") or
             al_equal(kind, "vecc") or
             al_equal(kind, "sbstr") or
+            al_equal(kind, "sbpush-str") or
+            al_equal(kind, "sbpush-slice") or
             al_equal(kind, "argon2-fill") or
             al_equal(kind, "sslot-seal-into") or
             al_equal(kind, "sslot-open-into"))):
@@ -2448,10 +2804,13 @@ def xcb_rt_abort_tgt_p(c: XaiCfgMap, tgt: str) -> bool:
 
 # Direct call (9): module function, audited runtime helper, or fail closed.
 def xcb_step_call(c: XaiCfgMap, st, ins, idx: int):
+    al = xav_list_len(ins)
     tgt = nth(1, ins)
     sp = xcb_sp(st)
     eoff = (None if (sp is None) else xcb_fx_sub(sp, 8))
-    if (sp is None):
+    if (not (al_num_eq(al, 2) and stringp(tgt))):
+        return (xct_viol(c, (xcb_where(c, idx) + ": invalid call target operand (fail closed)")), st, 3, None)
+    elif (sp is None):
         return (xct_viol(c, (xcb_where(c, idx) + ": call with untracked stack pointer")), st, 3, None)
     elif (sp > 0):
         return (xct_viol(c, (xcb_where(c, idx) + ": call with stack pointer above entry frame (fail closed)")), st, 3, None)
@@ -2530,10 +2889,12 @@ def xcb_pure_tail_p(c: XaiCfgMap, i: int, n: int) -> bool:
         return None
 
 # Conditional jump: decided conditions prune an edge; an undecided secret condition is a sink unless the function
-# result is declassified and both successors are pure result-selection tails. Returns step results.
+# result is declassified and both successors are pure result-selection tails. Enforces canonical condition codes.
 def xcb_step_jcc(c: XaiCfgMap, st, ins, idx: int):
-    if (not (al_num_eq(xav_list_len(ins), 3) and stringp(nth(1, ins)) and (not (nth(2, ins) is None)))):
-        return (xct_viol(c, (xcb_where(c, idx) + ": invalid x86-64 jcc operand (fail closed)")), st, 3, None)
+    if (not (al_num_eq(xav_list_len(ins), 3) and
+        al_truthy(xcb_cc_ok_p(nth(1, ins))) and
+        al_truthy(xav_lbl_operand_ok_p(nth(2, ins))))):
+        return (xct_viol(c, (xcb_where(c, idx) + ": invalid x86-64 jcc condition code or operand (fail closed)")), st, 3, None)
     else:
         fl = xcb_flags(st)
         dec = xcb_decide(nth(1, ins), al_at(fl, 1))
@@ -2564,16 +2925,34 @@ def xcb_step_jcc(c: XaiCfgMap, st, ins, idx: int):
         )
         return xcb_jcc_out(c, c1, xcb_edge_states(st, xcb_sp(st), cc, fl), ins, idx, dec, tgt, local)
 
-# (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity facts on the
-# edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) on the edge where x < K or x <= K holds.
+# Tighten exclusive unsigned upper bound (slot 12) on registers/slots holding the compared VN when an unsigned
+# compare edge proves 0 <=u x < u (u <= 65536).
+def xcb_uub_refine(st, sp, fl, cc: str, taken_p: bool):
+    x = al_at(fl, 2)
+    k = xcb_flags_k(fl)
+    u = (None if (al_truthy(al_at(fl, 0)) or (not pairp(x)) or (k is None)) else (k if ((not al_truthy(taken_p)) and al_equal(cc, "ae")) else (al_wrap((k + 1)) if ((not al_truthy(taken_p)) and al_equal(cc, "a")) else (k if (al_truthy(taken_p) and al_equal(cc, "b")) else (al_wrap((k + 1)) if (al_truthy(taken_p) and al_equal(cc, "be")) else None)))))
+    if ((u is None) or (u <= 0)):
+        return st
+    else:
+        return xcb_vn_map(st, sp, head(x), (lambda v: (
+            (
+                lambda old:
+                    map_put(xct_with_nn(v), 12, (old if (numberp(old) and (old < u)) else u))
+            )(xct_uub(v))
+            if ((not al_truthy(xct_s(v))) and al_truthy(xct_scalar_p(v)))
+            else v
+        )))
+
+# (fallthrough-state . taken-state) of a conditional branch on canonical cc: unsigned non-negativity and upper-bound
+# facts on the edge where x <u n or x <=u n holds plus signed upper bounds (`xcb-ub-refine`) where x < K or x <= K holds.
 def xcb_edge_states(st, sp, cc: str, fl):
     sg = (
         al_bool((not al_truthy(al_at(fl, 0)))) and
         (pairp(al_at(fl, 2)) and al_equal(tail(al_at(fl, 2)), "sgn"))
     )
     return cons(
-        xcb_ub_refine(xcb_fall_facts((xcb_sgn_refine(st, sp, head(al_at(fl, 2))) if (al_truthy(sg) and al_equal(cc, "s")) else st), sp, (al_equal(cc, "ae") or al_equal(cc, "a")), fl), sp, fl, (al_equal(cc, "ge") or al_equal(cc, "g"))),
-        xcb_ub_refine(xcb_fall_facts((xcb_sgn_refine(st, sp, head(al_at(fl, 2))) if (al_truthy(sg) and al_equal(cc, "ns")) else st), sp, (al_equal(cc, "b") or al_equal(cc, "be")), fl), sp, fl, (al_equal(cc, "l") or al_equal(cc, "le")))
+        xcb_uub_refine(xcb_ub_refine(xcb_fall_facts((xcb_sgn_refine(st, sp, head(al_at(fl, 2))) if (al_truthy(sg) and al_equal(cc, "s")) else st), sp, (al_equal(cc, "ae") or al_equal(cc, "a")), fl), sp, fl, (al_equal(cc, "ge") or al_equal(cc, "g"))), sp, fl, cc, None),
+        xcb_uub_refine(xcb_ub_refine(xcb_fall_facts((xcb_sgn_refine(st, sp, head(al_at(fl, 2))) if (al_truthy(sg) and al_equal(cc, "ns")) else st), sp, (al_equal(cc, "b") or al_equal(cc, "be")), fl), sp, fl, (al_equal(cc, "l") or al_equal(cc, "le"))), sp, fl, cc, True)
     )
 
 # Compare right-operand bound recorded in the flags: 2 for a public non-negative fixnum scalar, t for a public
@@ -2620,14 +2999,8 @@ def xcb_jcc_out(c0: XaiCfgMap, c1: XaiCfgMap, sts, ins, idx: int, dec: int, tgt,
     else:
         return (xct_viol(c1, (xcb_where(c, idx) + ": jcc to unknown label " + str(tgt))), st, 3, None)
 
-# Jump-table targets (local label names, numeric labels or digit strings) of the current function as instruction
-# indices ('bad when any is unresolved).
-def xcb_jtbl_idxs(c: XaiCfgMap):
-    tgts = xav_list_fold(
-        (lambda acc, jt: xav_append_fast((tail(jt) if pairp(jt) else None), acc)),
-        None,
-        c.get("jtbls")
-    )
+# Resolve a list of jump-table target labels to local instruction indices ('bad when any target is unresolved).
+def xcb_jtbl_resolve(c: XaiCfgMap, tgts: list[Any]):
     return xav_list_fold(
         (lambda acc, tg: (
             lambda k:
@@ -2641,35 +3014,77 @@ def xcb_jtbl_idxs(c: XaiCfgMap):
         tgts
     )
 
-# Unconditional and indirect control transfers (jmp, jmp-r, call-r, ret).
+# Jump-table targets (local label names, numeric labels or digit strings) of the current function as instruction
+# indices ('bad when any is unresolved).
+def xcb_jtbl_idxs(c: XaiCfgMap):
+    tgts = xav_list_fold(
+        (lambda acc, jt: xav_append_fast((tail(jt) if pairp(jt) else None), acc)),
+        None,
+        c.get("jtbls")
+    )
+    return xcb_jtbl_resolve(c, tgts)
+
+# Instruction indices of the specific jump table tlbl of the current function, or nil/'bad when absent or unresolved.
+def xcb_jtbl_idxs_for(c: XaiCfgMap, tlbl: str):
+    tgts = xav_list_fold(
+        (lambda acc, jt: (xav_append_fast(tail(jt), acc) if (pairp(jt) and al_equal(head(jt), tlbl)) else acc)),
+        None,
+        c.get("jtbls")
+    )
+    if (tgts is None):
+        return None
+    else:
+        return xcb_jtbl_resolve(c, tgts)
+
+# Unconditional and indirect control transfers (jmp, jmp-r, call-r, ret). Indirect jmp (op 60) requires the target
+# GPR (0..15) to hold a value loaded from an audited jump table of this function.
 def xcb_step_jmp(c: XaiCfgMap, st, ins, idx: int):
     op = nth(0, ins)
+    al = xav_list_len(ins)
     if al_num_eq(op, 21):
-        if ((not (xcb_sp(st) is None)) and al_num_eq(xcb_sp(st), 0)):
+        if (not al_num_eq(al, 1)):
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed ret arity (fail closed)")), st, 3, None)
+        elif ((not (xcb_sp(st) is None)) and al_num_eq(xcb_sp(st), 0)):
             return (xcb_add_exit(c, st), st, 3, None)
         else:
             return (xct_viol(c, (xcb_where(c, idx) + ": ret with unbalanced or untracked stack (fail closed)")), st, 3, None)
-    elif ((al_num_eq(op, 7) or al_num_eq(op, 8)) and al_truthy(xcb_local_tgt_p(c, nth(1, ins)))):
-        return (c, st, 2, c.get("lmap").get(nth(1, ins)))
-    elif (al_num_eq(op, 7) and stringp(nth(1, ins))):
-        return (xcb_tail(c, st, nth(1, ins), idx), st, 3, None)
-    elif al_num_eq(op, 59):
-        return (xct_viol(
-            c,
-            (xcb_where(c, idx) + (
-                ": indirect call on secret target register"
-                if al_truthy(xct_s(xcb_reg(st, nth(1, ins))))
-                else ": indirect call (unaudited control transfer, fail closed)"
-            ))
-        ), st, 3, None)
-    elif al_num_eq(op, 60):
-        js = xcb_jtbl_idxs(c)
-        if al_truthy(xct_s(xcb_reg(st, nth(1, ins)))):
-            return (xct_viol(c, (xcb_where(c, idx) + ": indirect jmp on secret target register")), st, 3, None)
-        elif (al_eq(js, sym("bad")) or (js is None)):
-            return (xct_viol(c, (xcb_where(c, idx) + ": indirect jmp without audited jump table")), st, 3, None)
+    elif (al_num_eq(op, 7) or al_num_eq(op, 8)):
+        if (not (al_num_eq(al, 2) and al_truthy(xav_lbl_operand_ok_p(nth(1, ins))))):
+            return (xct_viol(c, (xcb_where(c, idx) + ": invalid jump target operand (fail closed)")), st, 3, None)
+        elif al_truthy(xcb_local_tgt_p(c, nth(1, ins))):
+            return (c, st, 2, c.get("lmap").get(nth(1, ins)))
+        elif (al_num_eq(op, 7) and stringp(nth(1, ins))):
+            return (xcb_tail(c, st, nth(1, ins), idx), st, 3, None)
         else:
-            return (xav_list_fold((lambda acc, j: xcb_propagate(acc, j, st)), c, js), st, 3, None)
+            return (xct_viol(c, (xcb_where(c, idx) + ": jump to unknown target " + str(nth(1, ins)) + " (fail closed)")), st, 3, None)
+    elif al_num_eq(op, 59):
+        if (not (al_num_eq(al, 2) and al_truthy(xav_reg_ok_p(nth(1, ins))))):
+            return (xct_viol(c, (xcb_where(c, idx) + ": invalid target register in indirect call (fail closed)")), st, 3, None)
+        else:
+            return (xct_viol(
+                c,
+                (xcb_where(c, idx) + (
+                    ": indirect call on secret target register"
+                    if al_truthy(xct_s(xcb_reg(st, nth(1, ins))))
+                    else ": indirect call (unaudited control transfer, fail closed)"
+                ))
+            ), st, 3, None)
+    elif al_num_eq(op, 60):
+        if (not (al_num_eq(al, 2) and al_truthy(xav_reg_ok_p(nth(1, ins))))):
+            return (xct_viol(c, (xcb_where(c, idx) + ": invalid target register in indirect jmp (fail closed)")), st, 3, None)
+        elif al_truthy(xct_s(xcb_reg(st, nth(1, ins)))):
+            return (xct_viol(c, (xcb_where(c, idx) + ": indirect jmp on secret target register")), st, 3, None)
+        else:
+            tlbl = xcb_jtt_of(st, nth(1, ins))
+            js = (
+                None
+                if ((tlbl is None) or al_truthy(c.get("unkwr")) or (("g:" + tlbl) in c.get("store")))
+                else xcb_jtbl_idxs_for(c, tlbl)
+            )
+            if (al_eq(js, sym("bad")) or (js is None)):
+                return (xct_viol(c, (xcb_where(c, idx) + ": indirect jmp without audited jump table (fail closed)")), st, 3, None)
+            else:
+                return (xav_list_fold((lambda acc, j: xcb_propagate(acc, j, st)), c, js), st, 3, None)
     else:
         return (xct_viol(c, (xcb_where(c, idx) + ": malformed jump")), st, 3, None)
 
@@ -2678,7 +3093,9 @@ def xcb_step_rsp(c: XaiCfgMap, st, ins, idx: int):
     op = nth(0, ins)
     sp = xcb_sp(st)
     k = nth(2, ins)
-    if (sp is None):
+    if (not al_num_eq(xav_list_len(ins), 3)):
+        return (xct_viol(c, (xcb_where(c, idx) + ": malformed rsp arithmetic arity (fail closed)")), st, 3, None)
+    elif (sp is None):
         return (xct_viol(c, (xcb_where(c, idx) + ": untracked stack pointer (fail closed)")), st, 3, None)
     elif (not al_truthy(xav_i32_ok_p(k))):
         return (xct_viol(
@@ -2797,8 +3214,22 @@ def xcb_step(c: XaiCfgMap, st, ins, idx: int):
         return xcb_step_call(c, st, ins, idx)
     elif al_truthy(xav_list_any_p((lambda x: al_bool(al_num_eq(x, op))), [7, 8, 21, 59, 60])):
         return xcb_step_jmp(c, st, ins, idx)
-    elif (al_num_eq(op, 75) or al_num_eq(op, 105) or al_num_eq(op, 51) or al_num_eq(op, 191)):
-        return (c, st, 0, None)
+    elif al_num_eq(op, 105):
+        if al_num_eq(xav_list_len(ins), 1):
+            return (c, xcb_vzeroupper(st, 0), 0, None)
+        else:
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed vzeroupper arity (fail closed)")), st, 3, None)
+    elif (al_num_eq(op, 75) or al_num_eq(op, 51)):
+        if al_num_eq(xav_list_len(ins), 1):
+            return (c, st, 0, None)
+        else:
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed nop/align arity (fail closed)")), st, 3, None)
+    elif al_num_eq(op, 191):
+        al = xav_list_len(ins)
+        if (al_num_eq(al, 1) or (al_num_eq(al, 2) and al_truthy(fixnump(nth(1, ins))))):
+            return (c, st, 0, None)
+        else:
+            return (xct_viol(c, (xcb_where(c, idx) + ": malformed align32 operand (fail closed)")), st, 3, None)
     elif al_truthy(xcb_simd_op_p(op)):
         return xcb_step_simd(c, st, ins, idx)
     else:
@@ -3042,7 +3473,11 @@ def xcb_coord_selftest_ok_p() -> bool:
                                                                                                     (
                                                                                                         (
                                                                                                             (
-                                                                                                                xcb_coord_step_selftest_ok_p(c0, st_min, st_max7, fmin)
+                                                                                                                (
+                                                                                                                    xcb_unop_selftest_ok_p()
+                                                                                                                    if al_truthy(xcb_coord_step_selftest_ok_p(c0, st_min, st_max7, fmin))
+                                                                                                                    else None
+                                                                                                                )
                                                                                                                 if al_equal(xct_so(rb_ok), -32)
                                                                                                                 else None
                                                                                                             )
@@ -3122,6 +3557,78 @@ def xcb_coord_selftest_ok_p() -> bool:
             else None
         )
         if al_equal(xcb_fx_add(fmin, 1), -1152921504606846975)
+        else None
+    )
+
+# Direct unit checks for l.tag (unaligned secret pointer + invalid immediate 0/7/arity) and l.fix.word without tag0.
+# local
+def xcb_unop_selftest_ok_p() -> bool:
+    rs = map_put({}, "r0", True)
+    c0 = map_put(map_put(map_put(map_put(map_put(map_put(map_put(map_put(xct_new_ctx(None), "check", True), "fn", "u"), "blk", "e"), "vals", map_put(map_put(map_put({}, "pu", xct_mk(True, 0, 0, None, None, rs, None)), "pa", xct_with_po(xct_mk(None, 7, 0, None, None, rs, None), 0)), "ks", xct_sec())), "loc", {}), "cdefs", {}), "facts", {}), "tys", {})
+    c1 = xct_eval_unop(c0, "l.tag", "vu", [sym("pu"), [sym("i"), 1]], None)
+    vu = c1.get("vals").get("vu")
+    c2 = xct_eval_unop(c0, "l.tag", "va", [sym("pa"), [sym("i"), 5]], None)
+    va = c2.get("vals").get("va")
+    c3 = xct_eval_unop(c0, "l.tag", "vb0", [sym("pa"), [sym("i"), 0]], None)
+    c4 = xct_eval_unop(c0, "l.tag", "vb7", [sym("pa"), [sym("i"), 7]], None)
+    c5 = xct_eval_unop(c0, "l.tag", "vba", [sym("pa")], None)
+    c6 = xct_eval_unop(c0, "l.fix.word", "fw0", [sym("ks")], None)
+    fw0 = c6.get("vals").get("fw0")
+    c7 = xct_eval_unop(c0, "l.fix.word", "fw1", [sym("ks")], [[sym("attr"), sym("tag0"), True]])
+    return (
+        (
+            (
+                (
+                    (
+                        (
+                            (
+                                (
+                                    (
+                                        (
+                                            (
+                                                (
+                                                    (
+                                                        (
+                                                            al_bool(al_num_eq(xct_low3(fw0), 0)) and
+                                                            (al_bool((c6.get("loc").get("fw0") is None)) and al_equal(c7.get("loc").get("fw1"), "ks"))
+                                                        )
+                                                        if al_truthy(xct_s(fw0))
+                                                        else None
+                                                    )
+                                                    if (not (fw0 is None))
+                                                    else None
+                                                )
+                                                if pairp(c5.get("viol"))
+                                                else None
+                                            )
+                                            if pairp(c4.get("viol"))
+                                            else None
+                                        )
+                                        if pairp(c3.get("viol"))
+                                        else None
+                                    )
+                                    if al_equal(xct_po(va), 5)
+                                    else None
+                                )
+                                if al_num_eq(xct_low3(va), 5)
+                                else None
+                            )
+                            if (not al_truthy(xct_s(va)))
+                            else None
+                        )
+                        if (not (va is None))
+                        else None
+                    )
+                    if ("r0" in xct_rs(vu))
+                    else None
+                )
+                if al_num_eq(xct_low3(vu), -1)
+                else None
+            )
+            if al_truthy(xct_s(vu))
+            else None
+        )
+        if (not (vu is None))
         else None
     )
 
@@ -3221,10 +3728,10 @@ def xcb_mixed_overflow_p(ps, nreg: int, ng: int, nf: int) -> bool:
         return xcb_mixed_overflow_p(tail(ps), nreg, al_wrap((ng + 1)), nf)
 
 # Entry register file: integer arguments in rdi..r9 and FP arguments in xmm0..xmm7 (keys 16..23) according to AIR-L
-# parameter types (positional GPRs when ps is nil), r12 pinned heap, every other register public, rsp at offset 0,
-# "tcself" (gs:[0] holds the TCB address, xcb-tc-self-av) and an empty "sbfree" set (xcb-rt-consume).
+# parameter types (positional GPRs when ps is nil), r12 pinned heap, every other register and ymm upper lane public,
+# rsp at offset 0, caller-owned RFLAGS start secret/undefined, "tcself" (gs:[0] holds the TCB address) and empty "sbfree".
 def xcb_entry_state(avs: list[Any], ps):
-    regs = xav_list_fold(
+    regs0 = xav_list_fold(
         (lambda acc, r: map_put(acc, r, xct_pub())),
         {},
         [
@@ -3261,15 +3768,23 @@ def xcb_entry_state(avs: list[Any], ps):
             31
         ]
     )
+    regs = xcb_entry_yh_loop(0, regs0)
     argr = [7, 6, 2, 1, 8, 9]
     fpr = [16, 17, 18, 19, 20, 21, 22, 23]
     regs2 = xcb_bind_typed_args(regs, argr, fpr, ps, avs)
     return [
         map_put(map_put(map_put(map_put(regs2, 12, xct_hp_entry_av()), 4, xct_mk(None, 0, 0, None, None, None, 0)), "tcself", xca_tc_av()), "sbfree", xcb_sbfree0()),
-        [None, None, None],
+        [True, None, None],
         {},
         {}
     ]
+
+# Seed public upper 128-bit lanes "yh0".."yh15" for ymm0..ymm15 in the x86-64 entry register map.
+def xcb_entry_yh_loop(k: int, m: XctAmap) -> XctAmap:
+    if (k >= 16):
+        return m
+    else:
+        return xcb_entry_yh_loop(al_wrap((k + 1)), map_put(m, xcb_yh_key(k), xct_pub()))
 
 # Place argument values into argument registers.
 def xcb_bind_arg_regs(regs: XctAmap, rs: list[Any], avs: list[Any]) -> XctAmap:
@@ -3585,16 +4100,22 @@ def xcb_split_dump(form):
     else:
         return (None, None, None, "unknown dump head (expected xa-air-mir-dump, xa-air-a64-mir-dump or air-module)", "x64")
 
-# Check one spec against one parsed dump at the requested levels: (values ok-p report-lines). The header keeps the
-# stable "CT-CHECK PASS|FAIL [tag] spec levelA=.. levelB=.." prefix and appends the ISA, optimization level, resolved
-# function and secret parameters; every violation is followed by its class and a one-line remediation hint.
+# Check one spec against one parsed dump at the requested levels: (values ok-p report-lines). Runs structural AIR
+# type/dominance verification first whenever an AIR-L module is present (unless already verified by xcb-run-dump).
 def xcb_check_form(form, spec: str, tag: str, level: str, declass: list[Any], rt_tbls: list[Any]):
+    return xcb_check_form_pre(form, spec, tag, level, declass, rt_tbls, None, None)
+
+# Core implementation of xcb-check-form; air-verified-p/air-err reuse one xav-air-verify-mod-opts run across specs of one dump.
+def xcb_check_form_pre(form, spec: str, tag: str, level: str, declass: list[Any], rt_tbls: list[Any], air_verified_p: bool, air_err):
     oks, fname, idxs, ovr, serr = xct_parse_spec(spec)
     okd, lmod, mir, derr, arch = xcb_split_dump(form)
+    okv, verr, _nfv = ((al_bool((air_err is None)), ("OK" if (air_err is None) else air_err), 0) if al_truthy(air_verified_p) else (xav_air_verify_mod_opts(lmod, None) if (al_truthy(okd) and (not (lmod is None))) else (True, "OK", 0)))
     if (oks is None):
         return (None, [("CT-CHECK FAIL [" + tag + "] " + spec + " error: " + serr)])
     elif (okd is None):
         return (None, [("CT-CHECK FAIL [" + tag + "] " + spec + " error: " + derr)])
+    elif (okv is None):
+        return (None, [("CT-CHECK FAIL [" + tag + "] " + spec + " error: IR-VERIFY failed: " + verr)])
     elif al_truthy(xcb_level_missing(level, lmod, mir)):
         return (None, [("CT-CHECK FAIL [" + tag + "] " + spec + " " + xcb_level_missing(level, lmod, mir))])
     else:
@@ -3718,7 +4239,8 @@ def xcb_viol_class(m: str):
     else:
         return ("constant-time violation", "remove the dependency of timing on secret data")
 
-# Run every spec against one dump file; prints the report and returns (pair passed failed) report counts.
+# Run every spec against one dump file; runs structural AIR verification once per dump when AIR-L is present,
+# prints the report and returns (pair passed failed) report counts.
 # !caps: (!io !fs-ro !try)
 def xcb_run_dump(path: str, specs: list[Any], tag: str, level: str, declass: list[Any], rt_tbls: list[Any]):
     ok, form, err = xcb_read_dump(path)
@@ -3726,6 +4248,13 @@ def xcb_run_dump(path: str, specs: list[Any], tag: str, level: str, declass: lis
         print(("CT-CHECK FAIL [" + tag + "] " + err))
         return cons(0, 1)
     else:
+        okd, lmod, _mir, _derr, _arch = xcb_split_dump(form)
+        okv, verr, _nfv = (
+    xav_air_verify_mod_opts(lmod, None)
+    if (al_truthy(okd) and (not (lmod is None)))
+    else (True, "OK", 0)
+)
+        aerr = (None if al_truthy(okv) else verr)
         return xav_list_fold(
             (lambda acc, spec: (
                 lambda okc, lines:
@@ -3734,7 +4263,7 @@ def xcb_run_dump(path: str, specs: list[Any], tag: str, level: str, declass: lis
                         if al_truthy(okc)
                         else cons(head(acc), al_wrap((tail(acc) + 1)))
                     ))[-1]
-            )(*(xcb_check_form(form, spec, tag, level, declass, rt_tbls)))),
+            )(*(xcb_check_form_pre(form, spec, tag, level, declass, rt_tbls, True, aerr)))),
             cons(0, 0),
             specs
         )

@@ -1614,6 +1614,7 @@ func xrtCompilerModules() -> Any? {
         "src/xa_air_opt_r2.aln",
         "src/xa_air_opt_r3.aln",
         "src/xa_air_opt_r4.aln",
+        "src/xa_air_opt_lsr.aln",
         "src/xa_air_opt_r5.aln",
         "src/xa_comp_o2_noalloc.aln",
         "src/xa_comp_caps.aln",
@@ -2874,6 +2875,14 @@ func xrtMtMlJobs(_ cfg: Any?) -> Any? {
             "export-c-zerocopy-cstr",
             "",
             xrtAlnScript(repo, "tests/multi_target/export_c_zerocopy_cstr_test.aln", nil),
+            env,
+            wd,
+            180
+        ),
+        xrtCmdJob(
+            "export-c-mut-bytes",
+            "",
+            xrtAlnScript(repo, "tests/multi_target/export_c_mut_bytes_test.aln", nil),
             env,
             wd,
             180

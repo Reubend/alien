@@ -79,7 +79,7 @@ xca_cc(Cc) ->
                                             true -> "l";
                                             false -> case (Cc =:= "gt") of
                                                 true -> "g";
-                                                false -> xcb_cc(Cc)
+                                                false -> Cc
                                             end
                                         end
                                     end
@@ -1554,7 +1554,16 @@ xca_step_mem(C, St, Ins, Idx) ->
             end,
             LoadP = xav_str_starts_with_p(S, "ld"),
             case al_truthy(LoadP) of
-                true -> xca_ld(C, St, Idx, xca_rt_key(Rt, VecP), B, Ix, Sc, Disp, W, al_nth(1, Sh), xcb_fresh(Idx));
+                true ->
+                    Jtlbl = case ((Op =:= 'ldr-rx') andalso (Sc =:= 8) andalso (Ix >= 0) andalso (not (Rt =:= 31))) of
+                        true -> xcb_jtbl_load_lbl(C, St, B, Ix);
+                        false -> nil
+                    end,
+                    {values, C2, St2, Ctl, Tgt} = xca_ld(C, St, Idx, xca_rt_key(Rt, VecP), B, Ix, Sc, Disp, W, al_nth(1, Sh), xcb_fresh(Idx)),
+                    {values, C2, case (Jtlbl =:= nil orelse Jtlbl =:= []) of
+    true -> St2;
+    false -> xcb_mark_jtt(St2, Rt, Jtlbl)
+end, Ctl, Tgt};
                 false -> xca_st(C, St, Idx, B, Ix, Sc, Disp, W, xca_st_val(St, Rt, VecP))
             end
     end.
@@ -1702,7 +1711,11 @@ xca_step_adr(C, St, Ins, Idx) ->
                 false -> xct_ptr_av(("g:" ++ al_str(Lbl)), "obj")
             end,
             case (Op =:= 'adr-lbl') of
-                true -> {values, C, xca_wz(St, R1, P, xcb_fresh(Idx)), 0, nil};
+                true -> St1 = xca_wz(St, R1, P, xcb_fresh(Idx)),
+                {values, C, case ((not (R1 =:= 31)) andalso al_truthy(xcb_fn_has_jtbl_p(C, Lbl))) of
+    true -> xcb_mark_jtb(St1, R1, Lbl);
+    false -> St1
+end, 0, nil};
                 false -> case (Op =:= 'adr-lbl-add') of
                     true -> {values, C, xca_wz(St, R1, xct_addsub(P, xct_const(al_nth(3, Ins)), nil), xcb_fresh(Idx)), 0, nil};
                     false -> case (Op =:= 'adr-ldr-x') of
@@ -2372,7 +2385,13 @@ xca_step_jmp(C, St, Ins, Idx) ->
                             true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": indirect " ++ al_str(Op) ++ " on secret target register")), St, 3, nil};
                             false -> case (Op =:= blr) of
                                 true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": indirect blr (unaudited control transfer, fail closed)")), St, 3, nil};
-                                false -> Js = xcb_jtbl_idxs(C),
+                                false -> Tlbl = xcb_jtt_of(St, al_nth(1, Ins)),
+                                Js = case ((Tlbl =:= nil orelse Tlbl =:= []) orelse
+                                    al_truthy(maps:get("unkwr", C, nil)) orelse
+                                    maps:is_key(("g:" ++ Tlbl), maps:get("store", C, nil))) of
+                                    true -> nil;
+                                    false -> xcb_jtbl_idxs_for(C, Tlbl)
+                                end,
                                 case ((Js =:= bad) orelse (Js =:= nil orelse Js =:= [])) of
                                     true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": indirect br without audited jump table (fail closed)")), St, 3, nil};
                                     false -> {values, xav_list_fold(fun(Acc, J) -> xcb_propagate(Acc, J, St) end, C, Js), St, 3, nil}
@@ -2407,70 +2426,76 @@ xca_step_op(C, St, Ins, Idx) ->
     end,
     case (not is_atom(Op)) of
         true -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": malformed AArch64 MIR instruction")), St, 3, nil};
-        false -> case al_truthy(xca_nop_p(Op)) of
-            true -> {values, C, St, 0, nil};
-            false -> case al_truthy(xca_alu_op_p(Op)) of
-                true -> xca_step_alu(C, St, Ins, Idx);
-                false -> case al_truthy(xca_addi_op_p(Op)) of
-                    true -> xca_step_addi(C, St, Ins, Idx);
-                    false -> case al_truthy(case Op of
-                        AlCase_1 when AlCase_1 =:= 'and-bm'; AlCase_1 =:= 'orr-bm'; AlCase_1 =:= 'eor-bm'; AlCase_1 =:= 'and-bm0'; AlCase_1 =:= 'orr-bm0'; AlCase_1 =:= 'eor-bm0' -> true;
-                        _ -> nil
-                    end) of
-                        true -> xca_step_bm(C, St, Ins, Idx);
+        false -> case (Op =:= align32) of
+            true -> case ((Idx =:= 0) andalso (xav_list_len(Ins) =:= 1)) of
+                true -> {values, C, St, 0, nil};
+                false -> {values, xct_viol(C, (xcb_where(C, Idx) ++ ": invalid AArch64 align32 placement or arity (fail closed)")), St, 3, nil}
+            end;
+            false -> case al_truthy(xca_nop_p(Op)) of
+                true -> {values, C, St, 0, nil};
+                false -> case al_truthy(xca_alu_op_p(Op)) of
+                    true -> xca_step_alu(C, St, Ins, Idx);
+                    false -> case al_truthy(xca_addi_op_p(Op)) of
+                        true -> xca_step_addi(C, St, Ins, Idx);
                         false -> case al_truthy(case Op of
-                            AlCase_2 when AlCase_2 =:= movz; AlCase_2 =:= movn; AlCase_2 =:= movk -> true;
+                            AlCase_1 when AlCase_1 =:= 'and-bm'; AlCase_1 =:= 'orr-bm'; AlCase_1 =:= 'eor-bm'; AlCase_1 =:= 'and-bm0'; AlCase_1 =:= 'orr-bm0'; AlCase_1 =:= 'eor-bm0' -> true;
                             _ -> nil
                         end) of
-                            true -> xca_step_movw(C, St, Ins, Idx);
-                            false -> case (Op =:= 'mov-rr') of
-                                true -> xca_step_mov(C, St, Ins, Idx);
-                                false -> case ((Op =:= ubfm) orelse (Op =:= sbfm)) of
-                                    true -> xca_step_bfm(C, St, Ins, Idx);
-                                    false -> case al_truthy(case Op of
-                                        AlCase_3 when AlCase_3 =:= 'ror-i32'; AlCase_3 =:= 'ror-i64'; AlCase_3 =:= clz; AlCase_3 =:= rbit; AlCase_3 =:= rev; AlCase_3 =:= rev32 -> true;
-                                        _ -> nil
-                                    end) of
-                                        true -> xca_step_bits(C, St, Ins, Idx);
-                                        false -> case al_truthy(xca_mul_op_p(Op)) of
-                                            true -> xca_step_mul(C, St, Ins, Idx);
-                                            false -> case al_truthy(xca_cmp_op_p(Op)) of
-                                                true -> xca_step_cmp(C, St, Ins, Idx);
-                                                false -> case al_truthy(case Op of
-                                                    AlCase_4 when AlCase_4 =:= csel; AlCase_4 =:= csinc; AlCase_4 =:= csinv; AlCase_4 =:= csneg; AlCase_4 =:= cset -> true;
-                                                    _ -> nil
-                                                end) of
-                                                    true -> xca_step_csel(C, St, Ins, Idx);
-                                                    false -> case al_truthy(xca_mem_op_p(Op)) of
-                                                        true -> xca_step_mem(C, St, Ins, Idx);
-                                                        false -> case al_truthy(case Op of
-                                                            AlCase_5 when AlCase_5 =:= 'stp-pre'; AlCase_5 =:= 'ldp-post'; AlCase_5 =:= 'stp-off'; AlCase_5 =:= 'ldp-off'; AlCase_5 =:= 'stp-d-off'; AlCase_5 =:= 'ldp-d-off'; AlCase_5 =:= 'stp-q-off'; AlCase_5 =:= 'ldp-q-off' -> true;
-                                                            _ -> nil
-                                                        end) of
-                                                            true -> xca_step_pair(C, St, Ins, Idx);
+                            true -> xca_step_bm(C, St, Ins, Idx);
+                            false -> case al_truthy(case Op of
+                                AlCase_2 when AlCase_2 =:= movz; AlCase_2 =:= movn; AlCase_2 =:= movk -> true;
+                                _ -> nil
+                            end) of
+                                true -> xca_step_movw(C, St, Ins, Idx);
+                                false -> case (Op =:= 'mov-rr') of
+                                    true -> xca_step_mov(C, St, Ins, Idx);
+                                    false -> case ((Op =:= ubfm) orelse (Op =:= sbfm)) of
+                                        true -> xca_step_bfm(C, St, Ins, Idx);
+                                        false -> case al_truthy(case Op of
+                                            AlCase_3 when AlCase_3 =:= 'ror-i32'; AlCase_3 =:= 'ror-i64'; AlCase_3 =:= clz; AlCase_3 =:= rbit; AlCase_3 =:= rev; AlCase_3 =:= rev32 -> true;
+                                            _ -> nil
+                                        end) of
+                                            true -> xca_step_bits(C, St, Ins, Idx);
+                                            false -> case al_truthy(xca_mul_op_p(Op)) of
+                                                true -> xca_step_mul(C, St, Ins, Idx);
+                                                false -> case al_truthy(xca_cmp_op_p(Op)) of
+                                                    true -> xca_step_cmp(C, St, Ins, Idx);
+                                                    false -> case al_truthy(case Op of
+                                                        AlCase_4 when AlCase_4 =:= csel; AlCase_4 =:= csinc; AlCase_4 =:= csinv; AlCase_4 =:= csneg; AlCase_4 =:= cset -> true;
+                                                        _ -> nil
+                                                    end) of
+                                                        true -> xca_step_csel(C, St, Ins, Idx);
+                                                        false -> case al_truthy(xca_mem_op_p(Op)) of
+                                                            true -> xca_step_mem(C, St, Ins, Idx);
                                                             false -> case al_truthy(case Op of
-                                                                AlCase_6 when AlCase_6 =:= 'adr-lbl'; AlCase_6 =:= 'adr-lbl-add'; AlCase_6 =:= 'adr-ldr-x'; AlCase_6 =:= 'adr-str-x' -> true;
+                                                                AlCase_5 when AlCase_5 =:= 'stp-pre'; AlCase_5 =:= 'ldp-post'; AlCase_5 =:= 'stp-off'; AlCase_5 =:= 'ldp-off'; AlCase_5 =:= 'stp-d-off'; AlCase_5 =:= 'ldp-d-off'; AlCase_5 =:= 'stp-q-off'; AlCase_5 =:= 'ldp-q-off' -> true;
                                                                 _ -> nil
                                                             end) of
-                                                                true -> xca_step_adr(C, St, Ins, Idx);
-                                                                false -> case (Op =:= bl) of
-                                                                    true -> xca_step_call(C, St, Ins, Idx);
-                                                                    false -> case al_truthy(case Op of
-                                                                        AlCase_7 when AlCase_7 =:= bcond; AlCase_7 =:= cbz; AlCase_7 =:= cbnz; AlCase_7 =:= tbz; AlCase_7 =:= tbnz -> true;
-                                                                        _ -> nil
-                                                                    end) of
-                                                                        true -> xca_step_cond(C, St, Ins, Idx);
+                                                                true -> xca_step_pair(C, St, Ins, Idx);
+                                                                false -> case al_truthy(case Op of
+                                                                    AlCase_6 when AlCase_6 =:= 'adr-lbl'; AlCase_6 =:= 'adr-lbl-add'; AlCase_6 =:= 'adr-ldr-x'; AlCase_6 =:= 'adr-str-x' -> true;
+                                                                    _ -> nil
+                                                                end) of
+                                                                    true -> xca_step_adr(C, St, Ins, Idx);
+                                                                    false -> case (Op =:= bl) of
+                                                                        true -> xca_step_call(C, St, Ins, Idx);
                                                                         false -> case al_truthy(case Op of
-                                                                            AlCase_8 when AlCase_8 =:= b; AlCase_8 =:= ret; AlCase_8 =:= br; AlCase_8 =:= blr; AlCase_8 =:= brk -> true;
+                                                                            AlCase_7 when AlCase_7 =:= bcond; AlCase_7 =:= cbz; AlCase_7 =:= cbnz; AlCase_7 =:= tbz; AlCase_7 =:= tbnz -> true;
                                                                             _ -> nil
                                                                         end) of
-                                                                            true -> xca_step_jmp(C, St, Ins, Idx);
-                                                                            false -> case al_truthy(xca_simd_op_p(Op)) of
-                                                                                true -> xca_step_simd(C, St, Ins, Idx);
-                                                                                false -> {values, xct_viol(
+                                                                            true -> xca_step_cond(C, St, Ins, Idx);
+                                                                            false -> case al_truthy(case Op of
+                                                                                AlCase_8 when AlCase_8 =:= b; AlCase_8 =:= ret; AlCase_8 =:= br; AlCase_8 =:= blr; AlCase_8 =:= brk -> true;
+                                                                                _ -> nil
+                                                                            end) of
+                                                                                true -> xca_step_jmp(C, St, Ins, Idx);
+                                                                                false -> case al_truthy(xca_simd_op_p(Op)) of
+                                                                                    true -> xca_step_simd(C, St, Ins, Idx);
+                                                                                    false -> {values, xct_viol(
     C,
     (xcb_where(C, Idx) ++ ": unmodeled AArch64 MIR opcode " ++ al_str(Op) ++ " (fail closed)")
 ), St, 3, nil}
+                                                                                end
                                                                             end
                                                                         end
                                                                     end
@@ -2491,11 +2516,11 @@ xca_step_op(C, St, Ins, Idx) ->
         end
     end.
 
-%% Barriers, hints and labels: no data or control effect on the taint state.
+%% Barriers, hints, entry alignment and labels: no data or control effect on the taint state.
 % -spec xca_nop_p(any()) -> boolean().
 xca_nop_p(Op) ->
     case Op of
-        AlCase_1 when AlCase_1 =:= lbl; AlCase_1 =:= nop; AlCase_1 =:= 'dmb-ish'; AlCase_1 =:= 'dmb-ishld'; AlCase_1 =:= 'dmb-oshld'; AlCase_1 =:= 'dmb-osh'; AlCase_1 =:= 'dsb-ish'; AlCase_1 =:= 'dsb-sy'; AlCase_1 =:= isb; AlCase_1 =:= yield; AlCase_1 =:= clrex -> true;
+        AlCase_1 when AlCase_1 =:= lbl; AlCase_1 =:= nop; AlCase_1 =:= align32; AlCase_1 =:= 'dmb-ish'; AlCase_1 =:= 'dmb-ishld'; AlCase_1 =:= 'dmb-oshld'; AlCase_1 =:= 'dmb-osh'; AlCase_1 =:= 'dsb-ish'; AlCase_1 =:= 'dsb-sy'; AlCase_1 =:= isb; AlCase_1 =:= yield; AlCase_1 =:= clrex -> true;
         _ -> nil
     end.
 
@@ -2552,15 +2577,15 @@ xca_simd_op_p(Op) ->
     end.
 
 %% Entry register file: integer arguments in x0..x7 and FP arguments in v0..v7 (keys 32..39) according to AIR-L
-%% parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, flags public,
-%% "tcself" ([x28, #0] holds the TCB address, xcb-tc-self-av) and an empty "sbfree" set (xcb-rt-consume).
+%% parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, caller-owned
+%% NZCV flags start secret/undefined, "tcself" ([x28, #0] holds the TCB address) and an empty "sbfree" set.
 % -spec xca_entry_state(list(), any()) -> any().
 xca_entry_state(Avs, Ps) ->
     Regs = xca_entry_pub_loop(0, #{}),
     Regs2 = xcb_bind_typed_args(Regs, [0, 1, 2, 3, 4, 5, 6, 7], [32, 33, 34, 35, 36, 37, 38, 39], Ps, Avs),
     al_vec([
         al_put(al_put(al_put(al_put(al_put(Regs2, 27, xct_hp_entry_av()), 28, xca_tc_av()), 31, xct_mk(nil, 0, 0, nil, nil, nil, 0)), "tcself", xca_tc_av()), "sbfree", xcb_sbfree0()),
-        al_vec([nil, nil, nil]),
+        al_vec([true, nil, nil]),
         #{},
         #{}
     ]).

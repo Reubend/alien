@@ -2501,10 +2501,10 @@ template <typename A = AlVal>
   return al_cat("ymm", al_str(r));
 }
 
-/// Map a condition-code mnemonic string (o/b/e/l/g/...) to its 4-bit x86-64 opcode nibble 0..15.
+/// Map a canonical x86-64 condition-code mnemonic (o/no/b/ae/e/ne/be/a/s/ns/l/ge/le/g) to its 4-bit opcode nibble 0..15; fail closed on any other string.
 [[nodiscard]] int64_t xa_cc_code(std::string cc) {
   if (al_len(cc) == int64_t{0}) {
-    return int64_t{15};
+    throw std::runtime_error(al_str("xa-cc-code: empty condition code"));
   } else {
     const auto xar_case_k = al_at_c<0>(cc);
     if (al_is_int(xar_case_k)) {
@@ -2518,7 +2518,7 @@ template <typename A = AlVal>
           } else if (al_equal(cc, "ns")) {
             return int64_t{9};
           } else {
-            return int64_t{15};
+            throw std::runtime_error(al_str(al_cat("xa-cc-code: unknown condition code: ", cc)));
           }
         }
         case int64_t{101}:
@@ -2526,7 +2526,7 @@ template <typename A = AlVal>
           if (al_equal(cc, "e")) {
             return int64_t{4};
           } else {
-            return int64_t{15};
+            throw std::runtime_error(al_str(al_cat("xa-cc-code: unknown condition code: ", cc)));
           }
         }
         case int64_t{108}:
@@ -2536,15 +2536,17 @@ template <typename A = AlVal>
           } else if (al_equal(cc, "le")) {
             return int64_t{14};
           } else {
-            return int64_t{15};
+            throw std::runtime_error(al_str(al_cat("xa-cc-code: unknown condition code: ", cc)));
           }
         }
         case int64_t{103}:
         {
-          if (al_equal(cc, "ge")) {
+          if (al_equal(cc, "g")) {
+            return int64_t{15};
+          } else if (al_equal(cc, "ge")) {
             return int64_t{13};
           } else {
-            return int64_t{15};
+            throw std::runtime_error(al_str(al_cat("xa-cc-code: unknown condition code: ", cc)));
           }
         }
         case int64_t{97}:
@@ -2554,7 +2556,7 @@ template <typename A = AlVal>
           } else if (al_equal(cc, "ae")) {
             return int64_t{3};
           } else {
-            return int64_t{15};
+            throw std::runtime_error(al_str(al_cat("xa-cc-code: unknown condition code: ", cc)));
           }
         }
         case int64_t{98}:
@@ -2564,7 +2566,7 @@ template <typename A = AlVal>
           } else if (al_equal(cc, "be")) {
             return int64_t{6};
           } else {
-            return int64_t{15};
+            throw std::runtime_error(al_str(al_cat("xa-cc-code: unknown condition code: ", cc)));
           }
         }
         case int64_t{111}:
@@ -2572,7 +2574,7 @@ template <typename A = AlVal>
           if (al_equal(cc, "o")) {
             return int64_t{0};
           } else {
-            return int64_t{15};
+            throw std::runtime_error(al_str(al_cat("xa-cc-code: unknown condition code: ", cc)));
           }
         }
         case int64_t{115}:
@@ -2580,13 +2582,13 @@ template <typename A = AlVal>
           if (al_equal(cc, "s")) {
             return int64_t{8};
           } else {
-            return int64_t{15};
+            throw std::runtime_error(al_str(al_cat("xa-cc-code: unknown condition code: ", cc)));
           }
         }
         default: break;
       }
     }
-    return int64_t{15};
+    throw std::runtime_error(al_str(al_cat("xa-cc-code: unknown condition code: ", cc)));
   }
 }
 

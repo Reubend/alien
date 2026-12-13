@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 308 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 342 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1404,6 +1404,21 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 // local
 [[nodiscard]] AlVal xa_simd_aesenclast(auto acc, auto dst, auto src) {
   return xa_simd_sse38(acc, int64_t{221}, dst, src);
+}
+
+// local
+[[nodiscard]] AlVal xa_simd_aesimc(auto acc, auto dst, auto src) {
+  return xa_simd_sse38(acc, int64_t{219}, dst, src);
+}
+
+// local
+[[nodiscard]] AlVal xa_simd_aesdec(auto acc, auto dst, auto src) {
+  return xa_simd_sse38(acc, int64_t{222}, dst, src);
+}
+
+// local
+[[nodiscard]] AlVal xa_simd_aesdeclast(auto acc, auto dst, auto src) {
+  return xa_simd_sse38(acc, int64_t{223}, dst, src);
 }
 
 // local
@@ -10796,6 +10811,383 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
+/// Expand AES-128 round keys 1..10 from xmm0 into `[rsp + 16..175]`.
+// local
+[[nodiscard]] AlVal xa_simd_aes128_exp_lp(auto acc, auto rcons, auto off) {
+  if (al_is_null(rcons)) {
+    return acc;
+  } else {
+    return xa_simd_aes128_exp_lp(
+      xa_simd_rk_step(acc, int64_t{0}, int64_t{0}, al_head(rcons), int64_t{255}, off),
+      al_tail(rcons),
+      (off + int64_t{16})
+    );
+  }
+}
+
+/// Expand 16-byte AES-128 key at `[base + disp]` into `[rsp + 0..175]`.
+// local
+[[nodiscard]] AlVal xa_simd_aes128_expand(auto acc, auto base, auto disp) {
+  return xa_simd_aes128_exp_lp(
+    xa_asm(
+      acc,
+      movdqu_xm(int64_t{0}, base, disp),
+      movdqu_mx(int64_t{4}, int64_t{0}, int64_t{0})
+    ),
+    sexp(
+      int64_t{1},
+      int64_t{2},
+      int64_t{4},
+      int64_t{8},
+      int64_t{16},
+      int64_t{32},
+      int64_t{64},
+      int64_t{128},
+      int64_t{27},
+      int64_t{54}
+    ),
+    int64_t{16}
+  );
+}
+
+/// Apply `nr` AES encryption rounds to `blk` with round keys at `[rsp + 0..16*nr]`.
+// local
+[[nodiscard]] AlVal xa_simd_enc1_nr_lp(auto acc, auto blk, auto off, auto last) {
+  if (off == last) {
+    return xa_simd_aesenclast(
+      xa_asm(acc, movdqu_xm(int64_t{15}, int64_t{4}, last)),
+      blk,
+      int64_t{15}
+    );
+  } else {
+    return xa_simd_enc1_nr_lp(
+      xa_simd_aesenc(xa_asm(acc, movdqu_xm(int64_t{15}, int64_t{4}, off)), blk, int64_t{15}),
+      blk,
+      (off + int64_t{16}),
+      last
+    );
+  }
+}
+
+/// Encrypt 1 block in `blk` with `nr` rounds (10 or 14) using round keys at `[rsp + 0..]`.
+// local
+[[nodiscard]] AlVal xa_simd_enc1_nr(auto acc, auto blk, auto nr) {
+  return xa_simd_enc1_nr_lp(
+    xa_asm(acc, movdqu_xm(int64_t{15}, int64_t{4}, int64_t{0}), pxor_xx(blk, int64_t{15})),
+    blk,
+    int64_t{16},
+    (nr * int64_t{16})
+  );
+}
+
+/// Apply `nr` AES decryption rounds to `blk` using forward round keys at `[rsp + 0..16*nr]` via on-the-fly `aesimc`.
+// local
+[[nodiscard]] AlVal xa_simd_dec1_nr_lp(auto acc, auto blk, auto off) {
+  if (off == int64_t{0}) {
+    return xa_simd_aesdeclast(
+      xa_asm(acc, movdqu_xm(int64_t{15}, int64_t{4}, int64_t{0})),
+      blk,
+      int64_t{15}
+    );
+  } else {
+    return xa_simd_dec1_nr_lp(
+      xa_simd_aesdec(
+        xa_simd_aesimc(
+          xa_asm(acc, movdqu_xm(int64_t{15}, int64_t{4}, off)),
+          int64_t{15},
+          int64_t{15}
+        ),
+        blk,
+        int64_t{15}
+      ),
+      blk,
+      (off - int64_t{16})
+    );
+  }
+}
+
+/// Decrypt 1 block in `blk` with `nr` rounds (10 or 14) using forward round keys at `[rsp + 0..]`.
+// local
+[[nodiscard]] AlVal xa_simd_dec1_nr(auto acc, auto blk, auto nr) {
+  const auto top = (nr * int64_t{16});
+  return xa_simd_dec1_nr_lp(
+    xa_asm(acc, movdqu_xm(int64_t{15}, int64_t{4}, top), pxor_xx(blk, int64_t{15})),
+    blk,
+    (top - int64_t{16})
+  );
+}
+
+/// Apply `nr` AES encryption rounds to 4 blocks in `xmm0..xmm3` with round keys at `[rsp + 0..16*nr]`.
+// local
+[[nodiscard]] AlVal xa_simd_enc4_nr_lp(auto acc, auto off, auto last) {
+  if (off == last) {
+    const auto a0 = xa_asm(acc, movdqu_xm(int64_t{15}, int64_t{4}, last));
+    const auto a1 = xa_simd_aesenclast(
+      xa_simd_aesenclast(a0, int64_t{0}, int64_t{15}),
+      int64_t{1},
+      int64_t{15}
+    );
+    return xa_simd_aesenclast(
+      xa_simd_aesenclast(a1, int64_t{2}, int64_t{15}),
+      int64_t{3},
+      int64_t{15}
+    );
+  } else {
+    const auto a0 = xa_asm(acc, movdqu_xm(int64_t{15}, int64_t{4}, off));
+    const auto a1 = xa_simd_aesenc(xa_simd_aesenc(a0, int64_t{0}, int64_t{15}), int64_t{1}, int64_t{15});
+    return xa_simd_enc4_nr_lp(
+      xa_simd_aesenc(xa_simd_aesenc(a1, int64_t{2}, int64_t{15}), int64_t{3}, int64_t{15}),
+      (off + int64_t{16}),
+      last
+    );
+  }
+}
+
+/// Encrypt 4 blocks in `xmm0..xmm3` with `nr` rounds using round keys at `[rsp + 0..]`.
+// local
+[[nodiscard]] AlVal xa_simd_enc4_nr(auto acc, auto nr) {
+  return xa_simd_enc4_nr_lp(
+    xa_asm(
+      acc,
+      movdqu_xm(int64_t{15}, int64_t{4}, int64_t{0}),
+      pxor_xx(int64_t{0}, int64_t{15}),
+      pxor_xx(int64_t{1}, int64_t{15}),
+      pxor_xx(int64_t{2}, int64_t{15}),
+      pxor_xx(int64_t{3}, int64_t{15})
+    ),
+    int64_t{16},
+    (nr * int64_t{16})
+  );
+}
+
+/// Emit `rt_aead_aes_ecb_hw(rdi = ctx {key, in, out, nr, is_dec}) -> 0` (AES-128/256 ECB enc/dec, full wipe).
+// local
+[[nodiscard]] AlVal xa_rt_aead_aes_ecb_onto(auto acc) {
+  const auto a0 = xa_asm(
+    acc,
+    label("rt_aead_aes_ecb_hw"),
+    sub_ri(int64_t{4}, int64_t{248}),
+    mov_rr(int64_t{8}, int64_t{7}),
+    mov_rm(int64_t{6}, int64_t{8}, int64_t{0}),
+    mov_rm(int64_t{0}, int64_t{8}, int64_t{24}),
+    mov_rm(int64_t{1}, int64_t{8}, int64_t{32}),
+    cmp_ri(int64_t{0}, int64_t{14}),
+    jcc("e", ".Laecb_256")
+  );
+  const auto a1 = xa_asm(
+    xa_simd_aes128_expand(a0, int64_t{6}, int64_t{0}),
+    mov_rm(int64_t{2}, int64_t{8}, int64_t{8}),
+    movdqu_xm(int64_t{3}, int64_t{2}, int64_t{0}),
+    cmp_ri(int64_t{1}, int64_t{0}),
+    jcc("ne", ".Laecb_128d")
+  );
+  const auto a2 = xa_asm(
+    xa_simd_enc1_nr(a1, int64_t{3}, int64_t{10}),
+    jmp(".Laecb_st"),
+    label(".Laecb_128d")
+  );
+  const auto a3 = xa_asm(
+    xa_simd_dec1_nr(a2, int64_t{3}, int64_t{10}),
+    jmp(".Laecb_st"),
+    label(".Laecb_256")
+  );
+  const auto a4 = xa_asm(
+    xa_simd_aes256_expand(a3, int64_t{6}, int64_t{0}),
+    mov_rm(int64_t{2}, int64_t{8}, int64_t{8}),
+    movdqu_xm(int64_t{3}, int64_t{2}, int64_t{0}),
+    cmp_ri(int64_t{1}, int64_t{0}),
+    jcc("ne", ".Laecb_256d")
+  );
+  const auto a5 = xa_asm(
+    xa_simd_enc1_nr(a4, int64_t{3}, int64_t{14}),
+    jmp(".Laecb_st"),
+    label(".Laecb_256d")
+  );
+  const auto a6 = xa_asm(
+    xa_simd_dec1_nr(a5, int64_t{3}, int64_t{14}),
+    label(".Laecb_st"),
+    mov_rm(int64_t{2}, int64_t{8}, int64_t{16}),
+    movdqu_mx(int64_t{2}, int64_t{0}, int64_t{3}),
+    pxor_xx(int64_t{1}, int64_t{1})
+  );
+  return xa_asm(
+    xa_simd_zero_xmms(xa_simd_wipe16(a6, int64_t{0}, int64_t{15}), int64_t{0}),
+    add_ri(int64_t{4}, int64_t{248}),
+    xor_rr(int64_t{0}, int64_t{0}),
+    ret()
+  );
+}
+
+/// Emit `rt_aead_aes128_cbcmac_hw(rdi = ctx {key, iv, in, nblocks, out}) -> 0` (1 key expansion, full wipe).
+// local
+[[nodiscard]] AlVal xa_rt_aead_aes128_cbcmac_onto(auto acc) {
+  const auto a0 = xa_asm(
+    acc,
+    label("rt_aead_aes128_cbcmac_hw"),
+    sub_ri(int64_t{4}, int64_t{184}),
+    mov_rr(int64_t{8}, int64_t{7}),
+    mov_rm(int64_t{6}, int64_t{8}, int64_t{0})
+  );
+  const auto a1 = xa_asm(
+    xa_simd_aes128_expand(a0, int64_t{6}, int64_t{0}),
+    mov_rm(int64_t{2}, int64_t{8}, int64_t{8}),
+    movdqu_xm(int64_t{3}, int64_t{2}, int64_t{0}),
+    mov_rm(int64_t{6}, int64_t{8}, int64_t{16}),
+    mov_rm(int64_t{1}, int64_t{8}, int64_t{24}),
+    label(".Lacm_lp"),
+    cmp_ri(int64_t{1}, int64_t{0}),
+    jcc("e", ".Lacm_dn"),
+    movdqu_xm(int64_t{4}, int64_t{6}, int64_t{0}),
+    pxor_xx(int64_t{3}, int64_t{4})
+  );
+  const auto a2 = xa_asm(
+    xa_simd_enc1_nr(a1, int64_t{3}, int64_t{10}),
+    add_ri(int64_t{6}, int64_t{16}),
+    sub_ri(int64_t{1}, int64_t{1}),
+    jmp(".Lacm_lp"),
+    label(".Lacm_dn"),
+    mov_rm(int64_t{2}, int64_t{8}, int64_t{32}),
+    movdqu_mx(int64_t{2}, int64_t{0}, int64_t{3}),
+    pxor_xx(int64_t{1}, int64_t{1})
+  );
+  return xa_asm(
+    xa_simd_zero_xmms(xa_simd_wipe16(a2, int64_t{0}, int64_t{11}), int64_t{0}),
+    add_ri(int64_t{4}, int64_t{184}),
+    xor_rr(int64_t{0}, int64_t{0}),
+    ret()
+  );
+}
+
+/// Emit `rt_aead_aes128_ctr_hw(rdi = ctx {key, iv, in, in_len, out}) -> 0` (4-block pipelined CTR32BE, full wipe).
+// local
+[[nodiscard]] AlVal xa_rt_aead_aes128_ctr_onto(auto acc) {
+  const auto a0 = xa_asm(
+    acc,
+    label("rt_aead_aes128_ctr_hw"),
+    sub_ri(int64_t{4}, int64_t{248}),
+    mov_rr(int64_t{8}, int64_t{7}),
+    mov_rm(int64_t{6}, int64_t{8}, int64_t{0})
+  );
+  const auto a1 = xa_simd_store_u32s(
+    xa_simd_store_u32s(
+      xa_simd_aes128_expand(a0, int64_t{6}, int64_t{0}),
+      int64_t{0},
+      int64_t{192},
+      sexp(int64_t{202182159}, int64_t{134810123}, int64_t{67438087}, int64_t{66051})
+    ),
+    int64_t{0},
+    int64_t{208},
+    sexp(int64_t{1}, int64_t{0}, int64_t{0}, int64_t{0})
+  );
+  const auto a2 = xa_asm(
+    a1,
+    movdqu_xm(int64_t{6}, int64_t{4}, int64_t{192}),
+    movdqu_xm(int64_t{7}, int64_t{4}, int64_t{208}),
+    mov_rm(int64_t{2}, int64_t{8}, int64_t{8}),
+    movdqu_xm(int64_t{11}, int64_t{2}, int64_t{0}),
+    pshufb_xx(int64_t{11}, int64_t{6}),
+    mov_rm(int64_t{6}, int64_t{8}, int64_t{16}),
+    mov_rm(int64_t{1}, int64_t{8}, int64_t{24}),
+    mov_rm(int64_t{2}, int64_t{8}, int64_t{32}),
+    label(".Lactr_b4"),
+    cmp_ri(int64_t{1}, int64_t{64}),
+    jcc("b", ".Lactr_b1"),
+    movdqa_xx(int64_t{0}, int64_t{11}),
+    movdqa_xx(int64_t{1}, int64_t{11})
+  );
+  const auto a3 = xa_simd_paddd(a2, int64_t{1}, int64_t{7});
+  const auto a4 = xa_simd_paddd(xa_asm(a3, movdqa_xx(int64_t{2}, int64_t{1})), int64_t{2}, int64_t{7});
+  const auto a5 = xa_simd_paddd(xa_asm(a4, movdqa_xx(int64_t{3}, int64_t{2})), int64_t{3}, int64_t{7});
+  const auto a6 = xa_simd_paddd(xa_asm(a5, movdqa_xx(int64_t{11}, int64_t{3})), int64_t{11}, int64_t{7});
+  const auto a7 = xa_asm(
+    xa_simd_enc4_nr(
+      xa_asm(
+        a6,
+        pshufb_xx(int64_t{0}, int64_t{6}),
+        pshufb_xx(int64_t{1}, int64_t{6}),
+        pshufb_xx(int64_t{2}, int64_t{6}),
+        pshufb_xx(int64_t{3}, int64_t{6})
+      ),
+      int64_t{10}
+    ),
+    movdqu_xm(int64_t{4}, int64_t{6}, int64_t{0}),
+    movdqu_xm(int64_t{5}, int64_t{6}, int64_t{16}),
+    movdqu_xm(int64_t{12}, int64_t{6}, int64_t{32}),
+    movdqu_xm(int64_t{13}, int64_t{6}, int64_t{48}),
+    pxor_xx(int64_t{0}, int64_t{4}),
+    pxor_xx(int64_t{1}, int64_t{5}),
+    pxor_xx(int64_t{2}, int64_t{12}),
+    pxor_xx(int64_t{3}, int64_t{13}),
+    movdqu_mx(int64_t{2}, int64_t{0}, int64_t{0}),
+    movdqu_mx(int64_t{2}, int64_t{16}, int64_t{1}),
+    movdqu_mx(int64_t{2}, int64_t{32}, int64_t{2}),
+    movdqu_mx(int64_t{2}, int64_t{48}, int64_t{3}),
+    add_ri(int64_t{6}, int64_t{64}),
+    add_ri(int64_t{2}, int64_t{64}),
+    sub_ri(int64_t{1}, int64_t{64}),
+    jmp(".Lactr_b4"),
+    label(".Lactr_b1"),
+    cmp_ri(int64_t{1}, int64_t{16}),
+    jcc("b", ".Lactr_rem"),
+    movdqa_xx(int64_t{0}, int64_t{11})
+  );
+  const auto a8 = xa_asm(
+    xa_simd_enc1_nr(
+      xa_asm(xa_simd_paddd(a7, int64_t{11}, int64_t{7}), pshufb_xx(int64_t{0}, int64_t{6})),
+      int64_t{0},
+      int64_t{10}
+    ),
+    movdqu_xm(int64_t{4}, int64_t{6}, int64_t{0}),
+    pxor_xx(int64_t{0}, int64_t{4}),
+    movdqu_mx(int64_t{2}, int64_t{0}, int64_t{0}),
+    add_ri(int64_t{6}, int64_t{16}),
+    add_ri(int64_t{2}, int64_t{16}),
+    sub_ri(int64_t{1}, int64_t{16}),
+    jmp(".Lactr_b1"),
+    label(".Lactr_rem"),
+    cmp_ri(int64_t{1}, int64_t{0}),
+    jcc("e", ".Lactr_dn"),
+    movdqa_xx(int64_t{0}, int64_t{11}),
+    pshufb_xx(int64_t{0}, int64_t{6})
+  );
+  const auto a9 = xa_asm(
+    xa_simd_enc1_nr(a8, int64_t{0}, int64_t{10}),
+    movdqu_mx(int64_t{4}, int64_t{176}, int64_t{0}),
+    xor_rr(int64_t{10}, int64_t{10}),
+    label(".Lactr_rlp"),
+    movzx_rm8(int64_t{0}, int64_t{6}, int64_t{0}),
+    mov_rr(int64_t{11}, int64_t{4}),
+    add_ri(int64_t{11}, int64_t{176}),
+    add_rr(int64_t{11}, int64_t{10}),
+    movzx_rm8(int64_t{9}, int64_t{11}, int64_t{0}),
+    xor_rr(int64_t{9}, int64_t{0}),
+    mov_mr8(int64_t{2}, int64_t{0}, int64_t{9}),
+    add_ri(int64_t{6}, int64_t{1}),
+    add_ri(int64_t{2}, int64_t{1}),
+    add_ri(int64_t{10}, int64_t{1}),
+    cmp_rr(int64_t{10}, int64_t{1}),
+    jcc("b", ".Lactr_rlp"),
+    label(".Lactr_dn"),
+    xor_rr(int64_t{9}, int64_t{9}),
+    pxor_xx(int64_t{1}, int64_t{1})
+  );
+  return xa_asm(
+    xa_simd_zero_xmms(xa_simd_wipe16(a9, int64_t{0}, int64_t{15}), int64_t{0}),
+    add_ri(int64_t{4}, int64_t{248}),
+    xor_rr(int64_t{0}, int64_t{0}),
+    ret()
+  );
+}
+
+/// True when any AES block-mode builtin in `xa_air_rt_w1_data_sha1.aln` is present in `rt-names`.
+[[nodiscard]] AlVal xa_rt_aead_simd_needed_p(auto rt_names) {
+  return ((!(al_is_null(xa_sb_has_p("rt_b_bytes_aes256_ecb_block", rt_names)))) ||
+    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes128_ecb_decrypt_block", rt_names)))) ||
+    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes256_ecb_decrypt_block", rt_names)))) ||
+    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes128_cbc_mac", rt_names)))) ||
+    (!(al_is_null(xa_sb_has_p("rt_b_bytes_aes128_ctr32be", rt_names)))));
+}
+
 /// Collect the SIMD entrypoints so the linker can retain each leaf only when reachable.
 [[nodiscard]] AlVal xa_rt_aead_simd_x64_ir() {
   return al_reverse([&]() -> AlVal {
@@ -10806,7 +11198,1550 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     [[maybe_unused]] const auto _x_th_5 = xa_rt_keccak1x_avx512_onto(_x_th_4);
     [[maybe_unused]] const auto _x_th_6 = xa_rt_keccak1x_absorb_avx512_onto(_x_th_5);
     [[maybe_unused]] const auto _x_th_7 = xa_rt_argon2_avx512_onto(_x_th_6);
-    return xa_rt_argon2_avx2_onto(_x_th_7);
+    [[maybe_unused]] const auto _x_th_8 = xa_rt_argon2_avx2_onto(_x_th_7);
+    [[maybe_unused]] const auto _x_th_9 = xa_rt_aead_aes_ecb_onto(_x_th_8);
+    [[maybe_unused]] const auto _x_th_10 = xa_rt_aead_aes128_cbcmac_onto(_x_th_9);
+    return xa_rt_aead_aes128_ctr_onto(_x_th_10);
   }());
+}
+
+/// Emit `adcx` (`pfx` = 102) or `adox` (`pfx` = 243) `r64 dst, r64 src`.
+// local
+[[nodiscard]] AlVal xa_p384_adx(auto acc, auto pfx, auto dst, auto src) {
+  return xa_simd_emit(
+    acc,
+    al_list(
+      pfx,
+      (int64_t{72} + ((dst >= int64_t{8}) ? int64_t{4} : int64_t{0}) + ((src >= int64_t{8}) ? int64_t{1} : int64_t{0})),
+      int64_t{15},
+      int64_t{56},
+      int64_t{246},
+      xa_simd_modrm(dst, src)
+    )
+  );
+}
+
+/// Emit REX.W group-1 `op r64, imm8` (`ext`: 0 add, 2 adc, 3 sbb, 5 sub; sign-extended imm8).
+// local
+[[nodiscard]] AlVal xa_p384_grp1_i8(auto acc, auto ext, auto r, auto imm) {
+  return xa_simd_emit(
+    acc,
+    al_list(
+      (int64_t{72} + ((r >= int64_t{8}) ? int64_t{1} : int64_t{0})),
+      int64_t{131},
+      (int64_t{192} + (ext * int64_t{8}) + al_mod(r, int64_t{8})),
+      (imm & int64_t{255})
+    )
+  );
+}
+
+/// Emit BMI2 `mulx hi, lo, src` (`hi:lo = rdx * src`, flags untouched).
+// local
+[[nodiscard]] AlVal xa_p384_mulx(auto acc, auto hi, auto lo, auto src) {
+  return xa_simd_vx(
+    acc,
+    int64_t{0},
+    int64_t{3},
+    int64_t{2},
+    int64_t{1},
+    lo,
+    int64_t{246},
+    hi,
+    src,
+    int64_t{-1}
+  );
+}
+
+/// Emit BMI2 `mulx hi, lo, [base + disp]` (`hi:lo = rdx * m64`, flags untouched).
+// local
+[[nodiscard]] AlVal xa_p384_mulx_m(auto acc, auto hi, auto lo, auto base, auto disp) {
+  return xa_simd_vxm(
+    acc,
+    int64_t{0},
+    int64_t{3},
+    int64_t{2},
+    int64_t{1},
+    lo,
+    int64_t{246},
+    hi,
+    base,
+    disp,
+    int64_t{-1}
+  );
+}
+
+/// Emit `sub r64, [base + disp]` or `sbb r64, [base + disp]`.
+// local
+[[nodiscard]] AlVal xa_p384_subq_m(auto acc, auto r, auto base, auto disp) {
+  return xa_simd_gm(acc, sexp(int64_t{43}), r, base, disp, nullptr);
+}
+
+// local
+[[nodiscard]] AlVal xa_p384_sbbq_m(auto acc, auto r, auto base, auto disp) {
+  return xa_simd_gm(acc, sexp(int64_t{27}), r, base, disp, nullptr);
+}
+
+/// Store six 64-bit registers `r0..r5` into `[base + 0..40]`.
+// local
+[[nodiscard]] AlVal xa_p384_store6(auto acc, auto base, auto r0, auto r1, auto r2, auto r3, auto r4, auto r5) {
+  return xa_simd_stq(
+    xa_simd_stq(
+      xa_simd_stq(
+        xa_simd_stq(
+          xa_simd_stq(xa_simd_stq(acc, base, int64_t{0}, r0), base, int64_t{8}, r1),
+          base,
+          int64_t{16},
+          r2
+        ),
+        base,
+        int64_t{24},
+        r3
+      ),
+      base,
+      int64_t{32},
+      r4
+    ),
+    base,
+    int64_t{40},
+    r5
+  );
+}
+
+/// Zero all caller-saved GPRs and flags, restore `r15..r12, rbp, rbx`, and return `rax = 1`.
+// local
+[[nodiscard]] AlVal xa_p384_leaf_exit(auto acc) {
+  return xa_asm(
+    acc,
+    xor_rr(int64_t{1}, int64_t{1}),
+    xor_rr(int64_t{2}, int64_t{2}),
+    xor_rr(int64_t{6}, int64_t{6}),
+    xor_rr(int64_t{7}, int64_t{7}),
+    xor_rr(int64_t{8}, int64_t{8}),
+    xor_rr(int64_t{9}, int64_t{9}),
+    xor_rr(int64_t{10}, int64_t{10}),
+    xor_rr(int64_t{11}, int64_t{11}),
+    pop(int64_t{15}),
+    pop(int64_t{14}),
+    pop(int64_t{13}),
+    pop(int64_t{12}),
+    pop(int64_t{5}),
+    pop(int64_t{3}),
+    mov_ri(int64_t{0}, int64_t{1}),
+    ret()
+  );
+}
+
+/// Emit one multiply-free sparse P-384 Montgomery reduction step on `(t7:t6:t5:t4:t3:t2:t1:t0)`.
+/// Eliminates `t0` using `-p384^-1 = 2^32 + 1 mod 2^64` and `p384 = 2^384 - 2^128 - 2^96 + 2^32 - 1`.
+/// When `next-off >= 0`, folds `[rsp + next-off]` into `t7` with carry into freshly zeroed `t0`.
+// local
+[[nodiscard]] AlVal xa_p384_red_step(auto acc, auto t0, auto t1, auto t2, auto t3, auto t4, auto t5, auto t6, auto t7, auto next_off) {
+  const auto a0 = xa_asm(
+    acc,
+    mov_rr(int64_t{0}, t0),
+    shl_ri(int64_t{0}, int64_t{32}),
+    mov_rr(int64_t{3}, t0),
+    xor_rr(int64_t{5}, int64_t{5}),
+    add_rr(int64_t{3}, int64_t{0})
+  );
+  const auto a1 = xa_asm(
+    xa_p384_grp1_i8(a0, int64_t{2}, int64_t{5}, int64_t{0}),
+    mov_rr(int64_t{1}, int64_t{3}),
+    shr_ri(int64_t{1}, int64_t{32}),
+    add_rr(int64_t{5}, int64_t{1}),
+    add_rr(t1, int64_t{5})
+  );
+  const auto a2 = xa_p384_grp1_i8(
+    xa_p384_grp1_i8(
+      xa_p384_grp1_i8(
+        xa_p384_grp1_i8(a1, int64_t{2}, t2, int64_t{0}),
+        int64_t{2},
+        t3,
+        int64_t{0}
+      ),
+      int64_t{2},
+      t4,
+      int64_t{0}
+    ),
+    int64_t{2},
+    t5,
+    int64_t{0}
+  );
+  const auto a3 = xa_asm(
+    xa_p384_grp1_i8(xa_asm(a2, adc_rr(t6, int64_t{3})), int64_t{2}, t7, int64_t{0}),
+    xor_rr(int64_t{5}, int64_t{5}),
+    add_rr(int64_t{1}, int64_t{3})
+  );
+  const auto a4 = xa_asm(
+    xa_p384_grp1_i8(a3, int64_t{2}, int64_t{5}, int64_t{0}),
+    sub_rr(t1, int64_t{0}),
+    sbb_rr(t2, int64_t{1}),
+    sbb_rr(t3, int64_t{5})
+  );
+  const auto a5 = xa_p384_grp1_i8(
+    xa_p384_grp1_i8(
+      xa_p384_grp1_i8(
+        xa_p384_grp1_i8(a4, int64_t{3}, t4, int64_t{0}),
+        int64_t{3},
+        t5,
+        int64_t{0}
+      ),
+      int64_t{3},
+      t6,
+      int64_t{0}
+    ),
+    int64_t{3},
+    t7,
+    int64_t{0}
+  );
+  if (next_off < int64_t{0}) {
+    return a5;
+  } else {
+    return xa_p384_grp1_i8(
+      xa_simd_addq_m(xa_asm(a5, xor_rr(t0, t0)), t7, int64_t{4}, next_off),
+      int64_t{2},
+      t0,
+      int64_t{0}
+    );
+  }
+}
+
+/// Branch-free canonical conditional subtraction of `P384` from `(rtop : r5 : r4 : r3 : r2 : r1 : r0) < 2*P384`.
+/// Clobbers `rax, rcx, rdx, rbx, rbp, rsi` and `rtop`; preserves `rdi` and `rsp`.
+// local
+[[nodiscard]] AlVal xa_p384_csub(auto acc, auto r0, auto r1, auto r2, auto r3, auto r4, auto r5, auto rtop) {
+  const auto a0 = xa_asm(
+    acc,
+    mov_ri(int64_t{0}, int64_t{4294967295LL}),
+    mov_ri(int64_t{1}, int64_t{-4294967296LL}),
+    mov_rr(int64_t{3}, r0),
+    sub_rr(int64_t{3}, int64_t{0}),
+    mov_rr(int64_t{5}, r1),
+    sbb_rr(int64_t{5}, int64_t{1}),
+    mov_rr(int64_t{2}, r2)
+  );
+  const auto a1 = xa_p384_grp1_i8(
+    xa_asm(xa_p384_grp1_i8(a0, int64_t{3}, int64_t{2}, int64_t{-2}), mov_rr(int64_t{6}, r3)),
+    int64_t{3},
+    int64_t{6},
+    int64_t{-1}
+  );
+  const auto a2 = xa_p384_grp1_i8(xa_asm(a1, mov_rr(int64_t{0}, r4)), int64_t{3}, int64_t{0}, int64_t{-1});
+  const auto a3 = xa_p384_grp1_i8(xa_asm(a2, mov_rr(int64_t{1}, r5)), int64_t{3}, int64_t{1}, int64_t{-1});
+  const auto a4 = xa_p384_grp1_i8(a3, int64_t{3}, rtop, int64_t{0});
+  return xa_asm(
+    a4,
+    cmovcc("ae", r0, int64_t{3}),
+    cmovcc("ae", r1, int64_t{5}),
+    cmovcc("ae", r2, int64_t{2}),
+    cmovcc("ae", r3, int64_t{6}),
+    cmovcc("ae", r4, int64_t{0}),
+    cmovcc("ae", r5, int64_t{1})
+  );
+}
+
+/// Emit one CIOS multiply-accumulate row `t0..t7 += [rsi+0..40] * [[rsp+0]+off]` (`t7` zeroed on entry).
+// local
+[[nodiscard]] AlVal xa_p384_mul_row(auto acc, auto off, auto t0, auto t1, auto t2, auto t3, auto t4, auto t5, auto t6, auto t7) {
+  const auto a0 = xa_asm(
+    xa_simd_ldq(
+      xa_simd_ldq(acc, int64_t{2}, int64_t{4}, int64_t{0}),
+      int64_t{2},
+      int64_t{2},
+      off
+    ),
+    xor_rr(t7, t7)
+  );
+  const auto a1 = xa_p384_adx(
+    xa_p384_adx(
+      xa_p384_mulx_m(a0, int64_t{1}, int64_t{0}, int64_t{6}, int64_t{0}),
+      int64_t{102},
+      t0,
+      int64_t{0}
+    ),
+    int64_t{243},
+    t1,
+    int64_t{1}
+  );
+  const auto a2 = xa_p384_adx(
+    xa_p384_adx(
+      xa_p384_mulx_m(a1, int64_t{1}, int64_t{0}, int64_t{6}, int64_t{8}),
+      int64_t{102},
+      t1,
+      int64_t{0}
+    ),
+    int64_t{243},
+    t2,
+    int64_t{1}
+  );
+  const auto a3 = xa_p384_adx(
+    xa_p384_adx(
+      xa_p384_mulx_m(a2, int64_t{1}, int64_t{0}, int64_t{6}, int64_t{16}),
+      int64_t{102},
+      t2,
+      int64_t{0}
+    ),
+    int64_t{243},
+    t3,
+    int64_t{1}
+  );
+  const auto a4 = xa_p384_adx(
+    xa_p384_adx(
+      xa_p384_mulx_m(a3, int64_t{1}, int64_t{0}, int64_t{6}, int64_t{24}),
+      int64_t{102},
+      t3,
+      int64_t{0}
+    ),
+    int64_t{243},
+    t4,
+    int64_t{1}
+  );
+  const auto a5 = xa_p384_adx(
+    xa_p384_adx(
+      xa_p384_mulx_m(a4, int64_t{1}, int64_t{0}, int64_t{6}, int64_t{32}),
+      int64_t{102},
+      t4,
+      int64_t{0}
+    ),
+    int64_t{243},
+    t5,
+    int64_t{1}
+  );
+  const auto a6 = xa_asm(
+    xa_p384_adx(
+      xa_p384_adx(
+        xa_p384_mulx_m(a5, int64_t{1}, int64_t{0}, int64_t{6}, int64_t{40}),
+        int64_t{102},
+        t5,
+        int64_t{0}
+      ),
+      int64_t{243},
+      t6,
+      int64_t{1}
+    ),
+    mov_ri(int64_t{0}, int64_t{0})
+  );
+  return xa_p384_adx(
+    xa_p384_adx(xa_p384_adx(a6, int64_t{102}, t6, int64_t{0}), int64_t{243}, t7, int64_t{0}),
+    int64_t{102},
+    t7,
+    int64_t{0}
+  );
+}
+
+/// Emit `rt_p384_mont_mul_hw(rdi = d, rsi = a, rdx = b) -> 1`: register-only CIOS 6x64 P-384 Montgomery product.
+/// Zero stack secrets (only public pointers `d` and `b` are saved); full caller-saved GPR and flag scrub on exit.
+// local
+[[nodiscard]] AlVal xa_rt_p384_mul_onto(auto acc) {
+  const auto a0 = xa_asm(
+    acc,
+    label("rt_p384_mont_mul_hw"),
+    push(int64_t{3}),
+    push(int64_t{5}),
+    push(int64_t{12}),
+    push(int64_t{13}),
+    push(int64_t{14}),
+    push(int64_t{15}),
+    push(int64_t{7}),
+    push(int64_t{2})
+  );
+  const auto a1 = xa_p384_mulx_m(
+    xa_simd_ldq(a0, int64_t{2}, int64_t{2}, int64_t{0}),
+    int64_t{9},
+    int64_t{8},
+    int64_t{6},
+    int64_t{0}
+  );
+  const auto a2 = xa_asm(
+    xa_p384_mulx_m(a1, int64_t{10}, int64_t{0}, int64_t{6}, int64_t{8}),
+    add_rr(int64_t{9}, int64_t{0})
+  );
+  const auto a3 = xa_asm(
+    xa_p384_mulx_m(a2, int64_t{11}, int64_t{0}, int64_t{6}, int64_t{16}),
+    adc_rr(int64_t{10}, int64_t{0})
+  );
+  const auto a4 = xa_asm(
+    xa_p384_mulx_m(a3, int64_t{12}, int64_t{0}, int64_t{6}, int64_t{24}),
+    adc_rr(int64_t{11}, int64_t{0})
+  );
+  const auto a5 = xa_asm(
+    xa_p384_mulx_m(a4, int64_t{13}, int64_t{0}, int64_t{6}, int64_t{32}),
+    adc_rr(int64_t{12}, int64_t{0})
+  );
+  const auto a6 = xa_asm(
+    xa_p384_grp1_i8(
+      xa_asm(
+        xa_p384_mulx_m(a5, int64_t{14}, int64_t{0}, int64_t{6}, int64_t{40}),
+        adc_rr(int64_t{13}, int64_t{0})
+      ),
+      int64_t{2},
+      int64_t{14},
+      int64_t{0}
+    ),
+    xor_rr(int64_t{15}, int64_t{15})
+  );
+  const auto a7 = xa_p384_red_step(
+    xa_p384_mul_row(
+      xa_p384_red_step(
+        a6,
+        int64_t{8},
+        int64_t{9},
+        int64_t{10},
+        int64_t{11},
+        int64_t{12},
+        int64_t{13},
+        int64_t{14},
+        int64_t{15},
+        int64_t{-1}
+      ),
+      int64_t{8},
+      int64_t{9},
+      int64_t{10},
+      int64_t{11},
+      int64_t{12},
+      int64_t{13},
+      int64_t{14},
+      int64_t{15},
+      int64_t{8}
+    ),
+    int64_t{9},
+    int64_t{10},
+    int64_t{11},
+    int64_t{12},
+    int64_t{13},
+    int64_t{14},
+    int64_t{15},
+    int64_t{8},
+    int64_t{-1}
+  );
+  const auto a8 = xa_p384_red_step(
+    xa_p384_mul_row(
+      a7,
+      int64_t{16},
+      int64_t{10},
+      int64_t{11},
+      int64_t{12},
+      int64_t{13},
+      int64_t{14},
+      int64_t{15},
+      int64_t{8},
+      int64_t{9}
+    ),
+    int64_t{10},
+    int64_t{11},
+    int64_t{12},
+    int64_t{13},
+    int64_t{14},
+    int64_t{15},
+    int64_t{8},
+    int64_t{9},
+    int64_t{-1}
+  );
+  const auto a9 = xa_p384_red_step(
+    xa_p384_mul_row(
+      a8,
+      int64_t{24},
+      int64_t{11},
+      int64_t{12},
+      int64_t{13},
+      int64_t{14},
+      int64_t{15},
+      int64_t{8},
+      int64_t{9},
+      int64_t{10}
+    ),
+    int64_t{11},
+    int64_t{12},
+    int64_t{13},
+    int64_t{14},
+    int64_t{15},
+    int64_t{8},
+    int64_t{9},
+    int64_t{10},
+    int64_t{-1}
+  );
+  const auto a10 = xa_p384_red_step(
+    xa_p384_mul_row(
+      a9,
+      int64_t{32},
+      int64_t{12},
+      int64_t{13},
+      int64_t{14},
+      int64_t{15},
+      int64_t{8},
+      int64_t{9},
+      int64_t{10},
+      int64_t{11}
+    ),
+    int64_t{12},
+    int64_t{13},
+    int64_t{14},
+    int64_t{15},
+    int64_t{8},
+    int64_t{9},
+    int64_t{10},
+    int64_t{11},
+    int64_t{-1}
+  );
+  const auto a11 = xa_p384_red_step(
+    xa_p384_mul_row(
+      a10,
+      int64_t{40},
+      int64_t{13},
+      int64_t{14},
+      int64_t{15},
+      int64_t{8},
+      int64_t{9},
+      int64_t{10},
+      int64_t{11},
+      int64_t{12}
+    ),
+    int64_t{13},
+    int64_t{14},
+    int64_t{15},
+    int64_t{8},
+    int64_t{9},
+    int64_t{10},
+    int64_t{11},
+    int64_t{12},
+    int64_t{-1}
+  );
+  const auto a12 = xa_asm(
+    xa_p384_csub(
+      a11,
+      int64_t{14},
+      int64_t{15},
+      int64_t{8},
+      int64_t{9},
+      int64_t{10},
+      int64_t{11},
+      int64_t{12}
+    ),
+    pop(int64_t{2}),
+    pop(int64_t{7})
+  );
+  return xa_p384_leaf_exit(
+    xa_p384_store6(
+      a12,
+      int64_t{7},
+      int64_t{14},
+      int64_t{15},
+      int64_t{8},
+      int64_t{9},
+      int64_t{10},
+      int64_t{11}
+    )
+  );
+}
+
+/// Emit the 15 triangular cross products of `[rsi]^2` into `[rsp+8..80]` (words `t[1..10]`).
+// local
+[[nodiscard]] AlVal xa_p384_sq_cross(auto acc) {
+  const auto a0 = xa_simd_stq(
+    xa_p384_mulx_m(
+      xa_simd_ldq(acc, int64_t{2}, int64_t{6}, int64_t{0}),
+      int64_t{9},
+      int64_t{8},
+      int64_t{6},
+      int64_t{8}
+    ),
+    int64_t{4},
+    int64_t{8},
+    int64_t{8}
+  );
+  const auto a1 = xa_asm(
+    xa_p384_mulx_m(a0, int64_t{10}, int64_t{0}, int64_t{6}, int64_t{16}),
+    add_rr(int64_t{9}, int64_t{0})
+  );
+  const auto a2 = xa_asm(
+    xa_p384_mulx_m(a1, int64_t{11}, int64_t{0}, int64_t{6}, int64_t{24}),
+    adc_rr(int64_t{10}, int64_t{0})
+  );
+  const auto a3 = xa_asm(
+    xa_p384_mulx_m(a2, int64_t{12}, int64_t{0}, int64_t{6}, int64_t{32}),
+    adc_rr(int64_t{11}, int64_t{0})
+  );
+  const auto a4 = xa_p384_grp1_i8(
+    xa_asm(
+      xa_p384_mulx_m(a3, int64_t{13}, int64_t{0}, int64_t{6}, int64_t{40}),
+      adc_rr(int64_t{12}, int64_t{0})
+    ),
+    int64_t{2},
+    int64_t{13},
+    int64_t{0}
+  );
+  const auto a5 = xa_asm(
+    xa_simd_ldq(a4, int64_t{2}, int64_t{6}, int64_t{8}),
+    xor_rr(int64_t{14}, int64_t{14})
+  );
+  const auto a6 = xa_p384_adx(
+    xa_p384_adx(
+      xa_p384_mulx_m(a5, int64_t{1}, int64_t{0}, int64_t{6}, int64_t{16}),
+      int64_t{102},
+      int64_t{10},
+      int64_t{0}
+    ),
+    int64_t{243},
+    int64_t{11},
+    int64_t{1}
+  );
+  const auto a7 = xa_p384_adx(
+    xa_p384_adx(
+      xa_p384_mulx_m(a6, int64_t{1}, int64_t{0}, int64_t{6}, int64_t{24}),
+      int64_t{102},
+      int64_t{11},
+      int64_t{0}
+    ),
+    int64_t{243},
+    int64_t{12},
+    int64_t{1}
+  );
+  const auto a8 = xa_p384_adx(
+    xa_p384_adx(
+      xa_p384_mulx_m(a7, int64_t{1}, int64_t{0}, int64_t{6}, int64_t{32}),
+      int64_t{102},
+      int64_t{12},
+      int64_t{0}
+    ),
+    int64_t{243},
+    int64_t{13},
+    int64_t{1}
+  );
+  const auto a9 = xa_p384_adx(
+    xa_asm(
+      xa_p384_adx(
+        xa_p384_adx(
+          xa_p384_mulx_m(a8, int64_t{1}, int64_t{0}, int64_t{6}, int64_t{40}),
+          int64_t{102},
+          int64_t{13},
+          int64_t{0}
+        ),
+        int64_t{243},
+        int64_t{14},
+        int64_t{1}
+      ),
+      mov_ri(int64_t{0}, int64_t{0})
+    ),
+    int64_t{102},
+    int64_t{14},
+    int64_t{0}
+  );
+  const auto a10 = xa_asm(
+    xa_simd_ldq(
+      xa_simd_stq(
+        xa_simd_stq(a9, int64_t{4}, int64_t{16}, int64_t{9}),
+        int64_t{4},
+        int64_t{24},
+        int64_t{10}
+      ),
+      int64_t{2},
+      int64_t{6},
+      int64_t{16}
+    ),
+    xor_rr(int64_t{15}, int64_t{15})
+  );
+  const auto a11 = xa_p384_adx(
+    xa_p384_adx(
+      xa_p384_mulx_m(a10, int64_t{1}, int64_t{0}, int64_t{6}, int64_t{24}),
+      int64_t{102},
+      int64_t{12},
+      int64_t{0}
+    ),
+    int64_t{243},
+    int64_t{13},
+    int64_t{1}
+  );
+  const auto a12 = xa_p384_adx(
+    xa_p384_adx(
+      xa_p384_mulx_m(a11, int64_t{1}, int64_t{0}, int64_t{6}, int64_t{32}),
+      int64_t{102},
+      int64_t{13},
+      int64_t{0}
+    ),
+    int64_t{243},
+    int64_t{14},
+    int64_t{1}
+  );
+  const auto a13 = xa_p384_adx(
+    xa_asm(
+      xa_p384_adx(
+        xa_p384_adx(
+          xa_p384_mulx_m(a12, int64_t{1}, int64_t{0}, int64_t{6}, int64_t{40}),
+          int64_t{102},
+          int64_t{14},
+          int64_t{0}
+        ),
+        int64_t{243},
+        int64_t{15},
+        int64_t{1}
+      ),
+      mov_ri(int64_t{0}, int64_t{0})
+    ),
+    int64_t{102},
+    int64_t{15},
+    int64_t{0}
+  );
+  const auto a14 = xa_asm(
+    xa_simd_ldq(
+      xa_simd_stq(
+        xa_simd_stq(a13, int64_t{4}, int64_t{32}, int64_t{11}),
+        int64_t{4},
+        int64_t{40},
+        int64_t{12}
+      ),
+      int64_t{2},
+      int64_t{6},
+      int64_t{24}
+    ),
+    xor_rr(int64_t{8}, int64_t{8})
+  );
+  const auto a15 = xa_p384_adx(
+    xa_p384_adx(
+      xa_p384_mulx_m(a14, int64_t{1}, int64_t{0}, int64_t{6}, int64_t{32}),
+      int64_t{102},
+      int64_t{14},
+      int64_t{0}
+    ),
+    int64_t{243},
+    int64_t{15},
+    int64_t{1}
+  );
+  const auto a16 = xa_p384_adx(
+    xa_asm(
+      xa_p384_adx(
+        xa_p384_adx(
+          xa_p384_mulx_m(a15, int64_t{1}, int64_t{0}, int64_t{6}, int64_t{40}),
+          int64_t{102},
+          int64_t{15},
+          int64_t{0}
+        ),
+        int64_t{243},
+        int64_t{8},
+        int64_t{1}
+      ),
+      mov_ri(int64_t{0}, int64_t{0})
+    ),
+    int64_t{102},
+    int64_t{8},
+    int64_t{0}
+  );
+  const auto a17 = xa_p384_grp1_i8(
+    xa_asm(
+      xa_p384_mulx_m(
+        xa_simd_ldq(a16, int64_t{2}, int64_t{6}, int64_t{32}),
+        int64_t{9},
+        int64_t{0},
+        int64_t{6},
+        int64_t{40}
+      ),
+      add_rr(int64_t{8}, int64_t{0})
+    ),
+    int64_t{2},
+    int64_t{9},
+    int64_t{0}
+  );
+  return xa_simd_stq(
+    xa_simd_stq(
+      xa_simd_stq(
+        xa_simd_stq(
+          xa_simd_stq(a17, int64_t{4}, int64_t{48}, int64_t{13}),
+          int64_t{4},
+          int64_t{56},
+          int64_t{14}
+        ),
+        int64_t{4},
+        int64_t{64},
+        int64_t{15}
+      ),
+      int64_t{4},
+      int64_t{72},
+      int64_t{8}
+    ),
+    int64_t{4},
+    int64_t{80},
+    int64_t{9}
+  );
+}
+
+/// Double the 10 cross-product words `[rsp+8..80]` and add the 6 diagonal squares `a[0..5]^2` into `[rsp+0..88]`.
+// local
+[[nodiscard]] AlVal xa_p384_sq_diag(auto acc) {
+  const auto a0 = xa_asm(
+    xa_simd_ldq(
+      xa_simd_ldq(
+        xa_simd_ldq(
+          xa_simd_ldq(
+            xa_simd_ldq(acc, int64_t{9}, int64_t{4}, int64_t{8}),
+            int64_t{10},
+            int64_t{4},
+            int64_t{16}
+          ),
+          int64_t{11},
+          int64_t{4},
+          int64_t{24}
+        ),
+        int64_t{12},
+        int64_t{4},
+        int64_t{32}
+      ),
+      int64_t{13},
+      int64_t{4},
+      int64_t{40}
+    ),
+    xor_rr(int64_t{5}, int64_t{5})
+  );
+  const auto a1 = xa_p384_adx(
+    xa_p384_adx(
+      xa_p384_mulx(
+        xa_simd_ldq(a0, int64_t{2}, int64_t{6}, int64_t{0}),
+        int64_t{1},
+        int64_t{8},
+        int64_t{2}
+      ),
+      int64_t{102},
+      int64_t{9},
+      int64_t{9}
+    ),
+    int64_t{243},
+    int64_t{9},
+    int64_t{1}
+  );
+  const auto a2 = xa_p384_adx(
+    xa_p384_adx(
+      xa_p384_adx(
+        xa_p384_adx(
+          xa_p384_mulx(
+            xa_simd_ldq(a1, int64_t{2}, int64_t{6}, int64_t{8}),
+            int64_t{1},
+            int64_t{0},
+            int64_t{2}
+          ),
+          int64_t{102},
+          int64_t{10},
+          int64_t{10}
+        ),
+        int64_t{243},
+        int64_t{10},
+        int64_t{0}
+      ),
+      int64_t{102},
+      int64_t{11},
+      int64_t{11}
+    ),
+    int64_t{243},
+    int64_t{11},
+    int64_t{1}
+  );
+  const auto a3 = xa_p384_adx(
+    xa_p384_adx(
+      xa_p384_adx(
+        xa_p384_adx(
+          xa_p384_mulx(
+            xa_simd_ldq(a2, int64_t{2}, int64_t{6}, int64_t{16}),
+            int64_t{1},
+            int64_t{0},
+            int64_t{2}
+          ),
+          int64_t{102},
+          int64_t{12},
+          int64_t{12}
+        ),
+        int64_t{243},
+        int64_t{12},
+        int64_t{0}
+      ),
+      int64_t{102},
+      int64_t{13},
+      int64_t{13}
+    ),
+    int64_t{243},
+    int64_t{13},
+    int64_t{1}
+  );
+  const auto a4 = xa_p384_adx(
+    xa_p384_adx(
+      xa_asm(a3, mov_ri(int64_t{3}, int64_t{0})),
+      int64_t{102},
+      int64_t{3},
+      int64_t{3}
+    ),
+    int64_t{243},
+    int64_t{5},
+    int64_t{5}
+  );
+  const auto a5 = xa_p384_store6(
+    a4,
+    int64_t{4},
+    int64_t{8},
+    int64_t{9},
+    int64_t{10},
+    int64_t{11},
+    int64_t{12},
+    int64_t{13}
+  );
+  const auto a6 = xa_asm(
+    xa_simd_ldq(
+      xa_simd_ldq(
+        xa_simd_ldq(
+          xa_simd_ldq(
+            xa_simd_ldq(a5, int64_t{8}, int64_t{4}, int64_t{48}),
+            int64_t{9},
+            int64_t{4},
+            int64_t{56}
+          ),
+          int64_t{10},
+          int64_t{4},
+          int64_t{64}
+        ),
+        int64_t{11},
+        int64_t{4},
+        int64_t{72}
+      ),
+      int64_t{12},
+      int64_t{4},
+      int64_t{80}
+    ),
+    xor_rr(int64_t{13}, int64_t{13})
+  );
+  const auto a7 = xa_asm(
+    xa_p384_mulx(
+      xa_simd_ldq(a6, int64_t{2}, int64_t{6}, int64_t{24}),
+      int64_t{1},
+      int64_t{0},
+      int64_t{2}
+    ),
+    add_rr(int64_t{8}, int64_t{8}),
+    adc_rr(int64_t{9}, int64_t{9}),
+    adc_rr(int64_t{10}, int64_t{10}),
+    adc_rr(int64_t{11}, int64_t{11}),
+    adc_rr(int64_t{12}, int64_t{12})
+  );
+  const auto a8 = xa_asm(
+    xa_p384_grp1_i8(a7, int64_t{2}, int64_t{13}, int64_t{0}),
+    or_rr(int64_t{8}, int64_t{3})
+  );
+  const auto a9 = xa_asm(
+    xa_p384_grp1_i8(a8, int64_t{0}, int64_t{5}, int64_t{-1}),
+    adc_rr(int64_t{8}, int64_t{0}),
+    adc_rr(int64_t{9}, int64_t{1})
+  );
+  const auto a10 = xa_asm(
+    xa_p384_mulx(
+      xa_simd_ldq(a9, int64_t{2}, int64_t{6}, int64_t{32}),
+      int64_t{1},
+      int64_t{0},
+      int64_t{2}
+    ),
+    adc_rr(int64_t{10}, int64_t{0}),
+    adc_rr(int64_t{11}, int64_t{1})
+  );
+  const auto a11 = xa_asm(
+    xa_p384_mulx(
+      xa_simd_ldq(a10, int64_t{2}, int64_t{6}, int64_t{40}),
+      int64_t{1},
+      int64_t{0},
+      int64_t{2}
+    ),
+    adc_rr(int64_t{12}, int64_t{0}),
+    adc_rr(int64_t{13}, int64_t{1})
+  );
+  return xa_simd_stq(
+    xa_simd_stq(
+      xa_simd_stq(
+        xa_simd_stq(
+          xa_simd_stq(
+            xa_simd_stq(a11, int64_t{4}, int64_t{48}, int64_t{8}),
+            int64_t{4},
+            int64_t{56},
+            int64_t{9}
+          ),
+          int64_t{4},
+          int64_t{64},
+          int64_t{10}
+        ),
+        int64_t{4},
+        int64_t{72},
+        int64_t{11}
+      ),
+      int64_t{4},
+      int64_t{80},
+      int64_t{12}
+    ),
+    int64_t{4},
+    int64_t{88},
+    int64_t{13}
+  );
+}
+
+/// Emit `rt_p384_mont_sq_hw(rdi = d, rsi = a, rdx = n) -> 1`: `n >= 1` chained 21-mulx P-384 Montgomery squarings.
+/// Wipes all 128 stack bytes via SSE2 `movdqu`, scrubs all caller-saved GPRs and flags, and returns `rax = 1`.
+// local
+[[nodiscard]] AlVal xa_rt_p384_sq_onto(auto acc) {
+  const auto a0 = xa_asm(
+    acc,
+    label("rt_p384_mont_sq_hw"),
+    push(int64_t{3}),
+    push(int64_t{5}),
+    push(int64_t{12}),
+    push(int64_t{13}),
+    push(int64_t{14}),
+    push(int64_t{15}),
+    sub_ri(int64_t{4}, int64_t{128}),
+    mov_mr(int64_t{4}, int64_t{96}, int64_t{7}),
+    mov_mr(int64_t{4}, int64_t{104}, int64_t{2}),
+    label(".Lp384sq_lp")
+  );
+  const auto a1 = xa_p384_sq_diag(xa_p384_sq_cross(a0));
+  const auto a2 = xa_asm(
+    xa_simd_ldq(
+      xa_simd_ldq(
+        xa_simd_ldq(
+          xa_simd_ldq(
+            xa_simd_ldq(
+              xa_simd_ldq(
+                xa_simd_ldq(a1, int64_t{8}, int64_t{4}, int64_t{0}),
+                int64_t{9},
+                int64_t{4},
+                int64_t{8}
+              ),
+              int64_t{10},
+              int64_t{4},
+              int64_t{16}
+            ),
+            int64_t{11},
+            int64_t{4},
+            int64_t{24}
+          ),
+          int64_t{12},
+          int64_t{4},
+          int64_t{32}
+        ),
+        int64_t{13},
+        int64_t{4},
+        int64_t{40}
+      ),
+      int64_t{14},
+      int64_t{4},
+      int64_t{48}
+    ),
+    xor_rr(int64_t{15}, int64_t{15})
+  );
+  const auto a3 = xa_p384_red_step(
+    xa_p384_red_step(
+      xa_p384_red_step(
+        xa_p384_red_step(
+          xa_p384_red_step(
+            xa_p384_red_step(
+              a2,
+              int64_t{8},
+              int64_t{9},
+              int64_t{10},
+              int64_t{11},
+              int64_t{12},
+              int64_t{13},
+              int64_t{14},
+              int64_t{15},
+              int64_t{56}
+            ),
+            int64_t{9},
+            int64_t{10},
+            int64_t{11},
+            int64_t{12},
+            int64_t{13},
+            int64_t{14},
+            int64_t{15},
+            int64_t{8},
+            int64_t{64}
+          ),
+          int64_t{10},
+          int64_t{11},
+          int64_t{12},
+          int64_t{13},
+          int64_t{14},
+          int64_t{15},
+          int64_t{8},
+          int64_t{9},
+          int64_t{72}
+        ),
+        int64_t{11},
+        int64_t{12},
+        int64_t{13},
+        int64_t{14},
+        int64_t{15},
+        int64_t{8},
+        int64_t{9},
+        int64_t{10},
+        int64_t{80}
+      ),
+      int64_t{12},
+      int64_t{13},
+      int64_t{14},
+      int64_t{15},
+      int64_t{8},
+      int64_t{9},
+      int64_t{10},
+      int64_t{11},
+      int64_t{88}
+    ),
+    int64_t{13},
+    int64_t{14},
+    int64_t{15},
+    int64_t{8},
+    int64_t{9},
+    int64_t{10},
+    int64_t{11},
+    int64_t{12},
+    int64_t{-1}
+  );
+  const auto a4 = xa_asm(
+    xa_p384_csub(
+      a3,
+      int64_t{14},
+      int64_t{15},
+      int64_t{8},
+      int64_t{9},
+      int64_t{10},
+      int64_t{11},
+      int64_t{12}
+    ),
+    mov_rm(int64_t{7}, int64_t{4}, int64_t{96})
+  );
+  const auto a5 = xa_asm(
+    xa_p384_store6(
+      a4,
+      int64_t{7},
+      int64_t{14},
+      int64_t{15},
+      int64_t{8},
+      int64_t{9},
+      int64_t{10},
+      int64_t{11}
+    ),
+    mov_rr(int64_t{6}, int64_t{7}),
+    mov_rm(int64_t{0}, int64_t{4}, int64_t{104}),
+    sub_ri(int64_t{0}, int64_t{1}),
+    mov_mr(int64_t{4}, int64_t{104}, int64_t{0}),
+    jcc("ne", ".Lp384sq_lp"),
+    pxor_xx(int64_t{1}, int64_t{1}),
+    movdqu_mx(int64_t{4}, int64_t{0}, int64_t{1}),
+    movdqu_mx(int64_t{4}, int64_t{16}, int64_t{1}),
+    movdqu_mx(int64_t{4}, int64_t{32}, int64_t{1}),
+    movdqu_mx(int64_t{4}, int64_t{48}, int64_t{1}),
+    movdqu_mx(int64_t{4}, int64_t{64}, int64_t{1}),
+    movdqu_mx(int64_t{4}, int64_t{80}, int64_t{1}),
+    movdqu_mx(int64_t{4}, int64_t{96}, int64_t{1}),
+    movdqu_mx(int64_t{4}, int64_t{112}, int64_t{1}),
+    add_ri(int64_t{4}, int64_t{128})
+  );
+  return xa_p384_leaf_exit(a5);
+}
+
+/// Emit `rt_p384_add_hw(rdi = d, rsi = a, rdx = b) -> 1`: canonical 6x64 P-384 modular addition.
+// local
+[[nodiscard]] AlVal xa_rt_p384_add_onto(auto acc) {
+  const auto a0 = xa_asm(
+    acc,
+    label("rt_p384_add_hw"),
+    push(int64_t{3}),
+    push(int64_t{5}),
+    push(int64_t{12}),
+    push(int64_t{13}),
+    push(int64_t{14}),
+    push(int64_t{15})
+  );
+  const auto a1 = xa_simd_ldq(
+    xa_simd_ldq(
+      xa_simd_ldq(
+        xa_simd_ldq(
+          xa_simd_ldq(
+            xa_simd_ldq(a0, int64_t{8}, int64_t{6}, int64_t{0}),
+            int64_t{9},
+            int64_t{6},
+            int64_t{8}
+          ),
+          int64_t{10},
+          int64_t{6},
+          int64_t{16}
+        ),
+        int64_t{11},
+        int64_t{6},
+        int64_t{24}
+      ),
+      int64_t{12},
+      int64_t{6},
+      int64_t{32}
+    ),
+    int64_t{13},
+    int64_t{6},
+    int64_t{40}
+  );
+  const auto a2 = xa_p384_grp1_i8(
+    xa_simd_adcq_m(
+      xa_simd_adcq_m(
+        xa_simd_adcq_m(
+          xa_simd_adcq_m(
+            xa_simd_adcq_m(
+              xa_simd_addq_m(
+                xa_asm(a1, xor_rr(int64_t{14}, int64_t{14})),
+                int64_t{8},
+                int64_t{2},
+                int64_t{0}
+              ),
+              int64_t{9},
+              int64_t{2},
+              int64_t{8}
+            ),
+            int64_t{10},
+            int64_t{2},
+            int64_t{16}
+          ),
+          int64_t{11},
+          int64_t{2},
+          int64_t{24}
+        ),
+        int64_t{12},
+        int64_t{2},
+        int64_t{32}
+      ),
+      int64_t{13},
+      int64_t{2},
+      int64_t{40}
+    ),
+    int64_t{2},
+    int64_t{14},
+    int64_t{0}
+  );
+  const auto a3 = xa_p384_csub(
+    a2,
+    int64_t{8},
+    int64_t{9},
+    int64_t{10},
+    int64_t{11},
+    int64_t{12},
+    int64_t{13},
+    int64_t{14}
+  );
+  return xa_p384_leaf_exit(
+    xa_p384_store6(
+      a3,
+      int64_t{7},
+      int64_t{8},
+      int64_t{9},
+      int64_t{10},
+      int64_t{11},
+      int64_t{12},
+      int64_t{13}
+    )
+  );
+}
+
+/// Emit `rt_p384_sub_hw(rdi = d, rsi = a, rdx = b) -> 1`: canonical 6x64 P-384 modular subtraction.
+// local
+[[nodiscard]] AlVal xa_rt_p384_sub_onto(auto acc) {
+  const auto a0 = xa_asm(
+    acc,
+    label("rt_p384_sub_hw"),
+    push(int64_t{3}),
+    push(int64_t{5}),
+    push(int64_t{12}),
+    push(int64_t{13}),
+    push(int64_t{14}),
+    push(int64_t{15})
+  );
+  const auto a1 = xa_simd_ldq(
+    xa_simd_ldq(
+      xa_simd_ldq(
+        xa_simd_ldq(
+          xa_simd_ldq(
+            xa_simd_ldq(a0, int64_t{8}, int64_t{6}, int64_t{0}),
+            int64_t{9},
+            int64_t{6},
+            int64_t{8}
+          ),
+          int64_t{10},
+          int64_t{6},
+          int64_t{16}
+        ),
+        int64_t{11},
+        int64_t{6},
+        int64_t{24}
+      ),
+      int64_t{12},
+      int64_t{6},
+      int64_t{32}
+    ),
+    int64_t{13},
+    int64_t{6},
+    int64_t{40}
+  );
+  const auto a2 = xa_asm(
+    xa_p384_sbbq_m(
+      xa_p384_sbbq_m(
+        xa_p384_sbbq_m(
+          xa_p384_sbbq_m(
+            xa_p384_sbbq_m(
+              xa_p384_subq_m(a1, int64_t{8}, int64_t{2}, int64_t{0}),
+              int64_t{9},
+              int64_t{2},
+              int64_t{8}
+            ),
+            int64_t{10},
+            int64_t{2},
+            int64_t{16}
+          ),
+          int64_t{11},
+          int64_t{2},
+          int64_t{24}
+        ),
+        int64_t{12},
+        int64_t{2},
+        int64_t{32}
+      ),
+      int64_t{13},
+      int64_t{2},
+      int64_t{40}
+    ),
+    sbb_rr(int64_t{0}, int64_t{0}),
+    mov_ri(int64_t{3}, int64_t{4294967295LL}),
+    and_rr(int64_t{3}, int64_t{0}),
+    mov_ri(int64_t{5}, int64_t{-4294967296LL}),
+    and_rr(int64_t{5}, int64_t{0}),
+    mov_ri(int64_t{1}, int64_t{-2}),
+    and_rr(int64_t{1}, int64_t{0}),
+    add_rr(int64_t{8}, int64_t{3}),
+    adc_rr(int64_t{9}, int64_t{5}),
+    adc_rr(int64_t{10}, int64_t{1}),
+    adc_rr(int64_t{11}, int64_t{0}),
+    adc_rr(int64_t{12}, int64_t{0}),
+    adc_rr(int64_t{13}, int64_t{0})
+  );
+  return xa_p384_leaf_exit(
+    xa_p384_store6(
+      a2,
+      int64_t{7},
+      int64_t{8},
+      int64_t{9},
+      int64_t{10},
+      int64_t{11},
+      int64_t{12},
+      int64_t{13}
+    )
+  );
+}
+
+/// Emit `rt_p384_lookup_hw(rdi = dp, rsi = tp, rdx = k, rcx = e) -> 1`: constant-time AVX2 masked table scan
+/// selecting a 144-byte Jacobian P-384 point (`k` secret, `-1` selects all zeros); caller-saved regs only.
+// local
+[[nodiscard]] AlVal xa_rt_p384_lookup_onto(auto acc) {
+  const auto a0 = xa_asm(
+    xa_simd_vzeroall(xa_asm(acc, label("rt_p384_lookup_hw"))),
+    xor_rr(int64_t{9}, int64_t{9}),
+    cmp_ri(int64_t{1}, int64_t{0}),
+    jcc("e", ".Lp384lkp_st"),
+    label(".Lp384lkp_lp"),
+    mov_rr(int64_t{10}, int64_t{9}),
+    xor_rr(int64_t{10}, int64_t{2}),
+    mov_rr(int64_t{11}, int64_t{10}),
+    neg_r(int64_t{11}),
+    or_rr(int64_t{10}, int64_t{11}),
+    sar_ri(int64_t{10}, int64_t{63}),
+    not_r(int64_t{10})
+  );
+  const auto a1 = xa_simd_vx(
+    xa_simd_vx(
+      a0,
+      int64_t{0},
+      int64_t{1},
+      int64_t{1},
+      int64_t{1},
+      int64_t{0},
+      int64_t{110},
+      int64_t{5},
+      int64_t{10},
+      int64_t{-1}
+    ),
+    int64_t{1},
+    int64_t{1},
+    int64_t{2},
+    int64_t{0},
+    int64_t{0},
+    int64_t{89},
+    int64_t{5},
+    int64_t{5},
+    int64_t{-1}
+  );
+  const auto a2 = xa_simd_vx(
+    xa_simd_vxm(
+      a1,
+      int64_t{1},
+      int64_t{1},
+      int64_t{1},
+      int64_t{0},
+      int64_t{5},
+      int64_t{219},
+      int64_t{6},
+      int64_t{6},
+      int64_t{0},
+      int64_t{-1}
+    ),
+    int64_t{1},
+    int64_t{1},
+    int64_t{1},
+    int64_t{0},
+    int64_t{0},
+    int64_t{235},
+    int64_t{0},
+    int64_t{6},
+    int64_t{-1}
+  );
+  const auto a3 = xa_simd_vx(
+    xa_simd_vxm(
+      a2,
+      int64_t{1},
+      int64_t{1},
+      int64_t{1},
+      int64_t{0},
+      int64_t{5},
+      int64_t{219},
+      int64_t{6},
+      int64_t{6},
+      int64_t{32},
+      int64_t{-1}
+    ),
+    int64_t{1},
+    int64_t{1},
+    int64_t{1},
+    int64_t{0},
+    int64_t{1},
+    int64_t{235},
+    int64_t{1},
+    int64_t{6},
+    int64_t{-1}
+  );
+  const auto a4 = xa_simd_vx(
+    xa_simd_vxm(
+      a3,
+      int64_t{1},
+      int64_t{1},
+      int64_t{1},
+      int64_t{0},
+      int64_t{5},
+      int64_t{219},
+      int64_t{6},
+      int64_t{6},
+      int64_t{64},
+      int64_t{-1}
+    ),
+    int64_t{1},
+    int64_t{1},
+    int64_t{1},
+    int64_t{0},
+    int64_t{2},
+    int64_t{235},
+    int64_t{2},
+    int64_t{6},
+    int64_t{-1}
+  );
+  const auto a5 = xa_simd_vx(
+    xa_simd_vxm(
+      a4,
+      int64_t{1},
+      int64_t{1},
+      int64_t{1},
+      int64_t{0},
+      int64_t{5},
+      int64_t{219},
+      int64_t{6},
+      int64_t{6},
+      int64_t{96},
+      int64_t{-1}
+    ),
+    int64_t{1},
+    int64_t{1},
+    int64_t{1},
+    int64_t{0},
+    int64_t{3},
+    int64_t{235},
+    int64_t{3},
+    int64_t{6},
+    int64_t{-1}
+  );
+  const auto a6 = xa_asm(
+    xa_simd_vx(
+      xa_simd_vxm(
+        a5,
+        int64_t{0},
+        int64_t{1},
+        int64_t{1},
+        int64_t{0},
+        int64_t{5},
+        int64_t{219},
+        int64_t{6},
+        int64_t{6},
+        int64_t{128},
+        int64_t{-1}
+      ),
+      int64_t{0},
+      int64_t{1},
+      int64_t{1},
+      int64_t{0},
+      int64_t{4},
+      int64_t{235},
+      int64_t{4},
+      int64_t{6},
+      int64_t{-1}
+    ),
+    add_ri(int64_t{6}, int64_t{144}),
+    add_ri(int64_t{9}, int64_t{1}),
+    cmp_rr(int64_t{9}, int64_t{1}),
+    jcc("b", ".Lp384lkp_lp"),
+    label(".Lp384lkp_st")
+  );
+  const auto a7 = xa_simd_vxm(
+    xa_simd_vy_st(
+      xa_simd_vy_st(
+        xa_simd_vy_st(
+          xa_simd_vy_st(a6, int64_t{7}, int64_t{0}, int64_t{0}),
+          int64_t{7},
+          int64_t{32},
+          int64_t{1}
+        ),
+        int64_t{7},
+        int64_t{64},
+        int64_t{2}
+      ),
+      int64_t{7},
+      int64_t{96},
+      int64_t{3}
+    ),
+    int64_t{0},
+    int64_t{2},
+    int64_t{1},
+    int64_t{0},
+    int64_t{0},
+    int64_t{127},
+    int64_t{4},
+    int64_t{7},
+    int64_t{128},
+    int64_t{-1}
+  );
+  return xa_asm(
+    xa_simd_vzeroall(a7),
+    xor_rr(int64_t{1}, int64_t{1}),
+    xor_rr(int64_t{2}, int64_t{2}),
+    xor_rr(int64_t{6}, int64_t{6}),
+    xor_rr(int64_t{7}, int64_t{7}),
+    xor_rr(int64_t{8}, int64_t{8}),
+    xor_rr(int64_t{9}, int64_t{9}),
+    xor_rr(int64_t{10}, int64_t{10}),
+    xor_rr(int64_t{11}, int64_t{11}),
+    mov_ri(int64_t{0}, int64_t{1}),
+    ret()
+  );
+}
+
+/// Emit the five P-384 BMI2+ADX+AVX2 leaves appended to `xa-rt-ecc-x64-ir`.
+[[nodiscard]] AlVal xa_rt_p384_x64_ir() {
+  return al_reverse(xa_rt_p384_lookup_onto(xa_rt_p384_sub_onto(xa_rt_p384_add_onto(xa_rt_p384_sq_onto(xa_rt_p384_mul_onto(nullptr))))));
 }
 

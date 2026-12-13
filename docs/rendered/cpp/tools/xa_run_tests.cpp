@@ -2388,6 +2388,7 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
     "src/xa_air_opt_r2.aln",
     "src/xa_air_opt_r3.aln",
     "src/xa_air_opt_r4.aln",
+    "src/xa_air_opt_lsr.aln",
     "src/xa_air_opt_r5.aln",
     "src/xa_comp_o2_noalloc.aln",
     "src/xa_comp_caps.aln",
@@ -3884,6 +3885,14 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
       "export-c-zerocopy-cstr",
       "",
       xrt_aln_script(repo, "tests/multi_target/export_c_zerocopy_cstr_test.aln", nullptr),
+      env,
+      wd,
+      int64_t{180}
+    ),
+    xrt_cmd_job(
+      "export-c-mut-bytes",
+      "",
+      xrt_aln_script(repo, "tests/multi_target/export_c_mut_bytes_test.aln", nullptr),
       env,
       wd,
       int64_t{180}

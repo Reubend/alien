@@ -2180,6 +2180,29 @@
          (c0 (if (fx> (len opstr) 0) (byte opstr 0) 0)))
     (xa-be-x64-mir-inst-op ins opstr c0 vmap vrep-m target all-caller-clobs nil)))
 
+;; Returns the x86-64 register clobber list for an `l.*` op with decoded constraint mask `con` (shared by MIR lowering and LSR).
+(def xa-be-x64-mir-l-clobbers-con (opstr (c2 i64) (con i64) raw-args all-caller-clobs)
+  (let ((ukind (fxand con 7)))
+    (cond
+      ((and (fx= c2 97) (equal opstr "l.alloc")) '("rax" "rcx"))
+      ((or (and (fx= c2 97) (equal opstr "l.alloc.fill"))
+           (and (fx= c2 115) (equal opstr "l.store.wb"))
+           (and (fx= c2 109) (equal opstr "l.memset")))
+       all-caller-clobs)
+      ((and (fx= c2 105) (equal opstr "l.isa")) '("rax" "rcx" "rdx" "flags"))
+      ((and (fx= c2 99) (equal opstr "l.cpu.has") (not (xa-be-x64-cpu-has-flag-p raw-args))) '("rax" "rcx" "rdx"))
+      ((or (fx= ukind 1) (fx= con 16)) '("rax" "rdx"))
+      ((and (fx= ukind 2) (pairp (cdr raw-args))
+            (not (eq (xa-air-v-op-tag (cadr raw-args)) 'imm-i))) '("rcx"))
+      ((fx= ukind 3) '("rax"))
+      ((fx= ukind 4) '("rdi" "rsi" "rdx" "rcx"))
+      ((fx= ukind 5) '("rax" "rcx" "r11" "rdi" "rsi" "rdx" "r10" "r8" "r9"))
+      (t nil))))
+
+;; Returns the x86-64 register clobber list for an `l.*` AIR-L instruction (delegates to `xa-be-x64-mir-l-clobbers-con`).
+(def xa-be-x64-mir-l-clobbers (opstr (c2 i64) raw-args all-caller-clobs)
+  (xa-be-x64-mir-l-clobbers-con opstr c2 (xa-be-x64-mir-l-constraints opstr c2) raw-args all-caller-clobs))
+
 ;; Lower an instruction using the opcode already decoded by the MIR block walk.
 (def- xa-be-x64-mir-inst-op (ins opstr c0 vmap vrep-m target all-caller-clobs nogc-fns)
   (let* ((raw-args (xa-air-inst-args ins))
@@ -2198,24 +2221,10 @@
               ;; Plain l.alloc is a cold safepoint (flag 256): its bump fast path clobbers only rax/rcx (r11 is
               ;; reserved) and its out-of-line rt_alloc slow path saves the live caller-saved registers (RA save plan).
               (cold-alloc-p (and alloc-p (equal opstr "l.alloc")))
-              (wb-p (and (fx= c2 115) (equal opstr "l.store.wb")))
-              (memset-p (and (fx= c2 109) (equal opstr "l.memset")))
               (flags (cond (cold-alloc-p 257) (alloc-p 1) (t 0)))
               (con (xa-be-x64-mir-l-constraints opstr c2))
               (ukind (fxand con 7))
-              (clobbers
-                (cond
-                  (cold-alloc-p '("rax" "rcx"))
-                  ((or alloc-p wb-p memset-p) all-caller-clobs)
-                  ((and (fx= c2 105) (equal opstr "l.isa")) '("rax" "rcx" "rdx" "flags"))
-                  ((and (fx= c2 99) (equal opstr "l.cpu.has") (not (xa-be-x64-cpu-has-flag-p raw-args))) '("rax" "rcx" "rdx"))
-                  ((or (fx= ukind 1) (fx= con 16)) '("rax" "rdx"))
-                  ((and (fx= ukind 2) (pairp (cdr raw-args))
-                        (not (eq (xa-air-v-op-tag (cadr raw-args)) 'imm-i))) '("rcx"))
-                  ((fx= ukind 3) '("rax"))
-                  ((fx= ukind 4) '("rdi" "rsi" "rdx" "rcx"))
-                  ((fx= ukind 5) '("rax" "rcx" "r11" "rdi" "rsi" "rdx" "r10" "r8" "r9"))
-                  (t nil)))
+              (clobbers (xa-be-x64-mir-l-clobbers-con opstr c2 con raw-args all-caller-clobs))
               (uses (if (fx= ukind 0)
                       (if (null vrep-m)
                         (xa-be-x64-mir-add-uses-nofixed-int raw-args vmap nil)

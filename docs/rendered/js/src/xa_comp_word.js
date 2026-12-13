@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 182 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 183 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -111,6 +111,16 @@ function xaWordBuiltinInfo(name) {
     return [2n, "rt_b_strbuf_push_f32", "rt_clo_strbuf_push_f32"];
   } else if (al_equal(name, "bytes-aes128-ecb-block")) {
     return [2n, "rt_b_bytes_aes128_ecb_block", "rt_clo_bytes_aes128_ecb_block"];
+  } else if (al_equal(name, "bytes-aes256-ecb-block")) {
+    return [2n, "rt_b_bytes_aes256_ecb_block", "rt_clo_bytes_aes256_ecb_block"];
+  } else if (al_equal(name, "bytes-aes128-ecb-decrypt-block")) {
+    return [2n, "rt_b_bytes_aes128_ecb_decrypt_block", "rt_clo_bytes_aes128_ecb_decrypt_block"];
+  } else if (al_equal(name, "bytes-aes256-ecb-decrypt-block")) {
+    return [2n, "rt_b_bytes_aes256_ecb_decrypt_block", "rt_clo_bytes_aes256_ecb_decrypt_block"];
+  } else if (al_equal(name, "bytes-aes128-cbc-mac")) {
+    return [3n, "rt_b_bytes_aes128_cbc_mac", "rt_clo_bytes_aes128_cbc_mac"];
+  } else if (al_equal(name, "bytes-aes128-ctr32be")) {
+    return [3n, "rt_b_bytes_aes128_ctr32be", "rt_clo_bytes_aes128_ctr32be"];
   } else if (al_equal(name, "bytes-aes128-gcm-seal")) {
     return [4n, "rt_b_bytes_aes128_gcm_seal", "rt_clo_bytes_aes128_gcm_seal"];
   } else if (al_equal(name, "bytes-aes128-gcm-open")) {
@@ -436,7 +446,16 @@ function xaWordRetType(hn, argc) {
     return "f64-vec";
   } else if ((al_equal(argc, 2n) && al_equal(hn, "vec-make"))) {
     return "vec";
-  } else if ((al_equal(argc, 2n) && al_equal(hn, "bytes-aes128-ecb-block"))) {
+  } else if ((al_equal(argc, 2n) &&
+    al_truthy(xaStrIn(
+      hn,
+      "bytes-aes128-ecb-block",
+      "bytes-aes256-ecb-block",
+      "bytes-aes128-ecb-decrypt-block",
+      "bytes-aes256-ecb-decrypt-block"
+    )))) {
+    return "str";
+  } else if ((al_equal(argc, 3n) && al_truthy(xaStrIn(hn, "bytes-aes128-cbc-mac", "bytes-aes128-ctr32be")))) {
     return "str";
   } else if ((al_equal(argc, 1n) && al_truthy(xaWordCaseP(hn)))) {
     return "str";
@@ -562,7 +581,16 @@ function xaWordArgType(hn, argc, idx) {
     } else {
       return 0n;
     }
-  } else if ((al_equal(argc, 2n) && al_equal(hn, "bytes-aes128-ecb-block"))) {
+  } else if ((al_equal(argc, 2n) &&
+    al_truthy(xaStrIn(
+      hn,
+      "bytes-aes128-ecb-block",
+      "bytes-aes256-ecb-block",
+      "bytes-aes128-ecb-decrypt-block",
+      "bytes-aes256-ecb-decrypt-block"
+    )))) {
+    return "str";
+  } else if ((al_equal(argc, 3n) && al_truthy(xaStrIn(hn, "bytes-aes128-cbc-mac", "bytes-aes128-ctr32be")))) {
     return "str";
   } else if ((al_equal(argc, 1n) && al_truthy(xaWordCaseP(hn)))) {
     return "str";
@@ -809,6 +837,11 @@ function xaWordRtKind(rtn) {
     "rt_b_bytes_ascii_upcase",
     "rt_b_bytes_ascii_downcase",
     "rt_b_bytes_aes128_ecb_block",
+    "rt_b_bytes_aes256_ecb_block",
+    "rt_b_bytes_aes128_ecb_decrypt_block",
+    "rt_b_bytes_aes256_ecb_decrypt_block",
+    "rt_b_bytes_aes128_cbc_mac",
+    "rt_b_bytes_aes128_ctr32be",
     "rt_b_bytes_aes128_gcm_seal",
     "rt_b_bytes_aes256_gcm_seal",
     "rt_b_bytes_aes128_gcm_seal_iv",
@@ -894,6 +927,9 @@ function xaWordRtKind(rtn) {
     "rt_b_u8_vec_vp8_lpf",
     "rt_fbip_u8_vec_vp8_lpf"
   ))) {
+    return "u8-vec";
+  } else if ((stringp(rtn) &&
+    (al_truthy(stringEqAt(rtn, 0n, "rt_b_r5_")) || al_truthy(stringEqAt(rtn, 0n, "rt_fbip_r5_"))))) {
     return "u8-vec";
   } else if (al_truthy(xaStrIn(
     rtn,
@@ -992,6 +1028,9 @@ function xaWordRtNogcP(rtn) {
             "rt_w1d_strbuf_writable",
             "rt_aead_hw_probe",
             "rt_aead_aes128_ecb_hw",
+            "rt_aead_aes_ecb_hw",
+            "rt_aead_aes128_cbcmac_hw",
+            "rt_aead_aes128_ctr_hw",
             "rt_aead_aes128_gcm_hw",
             "rt_aead_aes256_gcm_hw",
             "rt_aead_chacha20_avx2",
@@ -1028,6 +1067,19 @@ function xaWordRtNogcP(rtn) {
             "rt_ext_bytes_crc32c",
             "rt_ext_bytes_f32_dot_at_u",
             "rt_ext_bytes_f32_l2_at_u",
+            "rt_mut_bytes_len",
+            "rt_mut_bytes_u8_at",
+            "rt_mut_bytes_u16_at",
+            "rt_mut_bytes_u32_at",
+            "rt_mut_bytes_set_u8",
+            "rt_mut_bytes_set_u16",
+            "rt_mut_bytes_set_u32",
+            "rt_mut_bytes_set_i64",
+            "rt_mut_bytes_fill",
+            "rt_mut_bytes_copy_from",
+            "rt_mut_bytes_swizzle4",
+            "rt_mut_bytes_color_conv",
+            "rt_mut_bytes_png_unfilter",
             "rt_w1d_val_to_low_u64",
             "rt_b_u64_add_carry",
             "rt_b_u64_sub_borrow",
@@ -1063,6 +1115,9 @@ function xaWordRtArity2P(rtn) {
                   "rt_b_f64_vec_make",
                   "rt_b_vec_make",
                   "rt_b_bytes_aes128_ecb_block",
+                  "rt_b_bytes_aes256_ecb_block",
+                  "rt_b_bytes_aes128_ecb_decrypt_block",
+                  "rt_b_bytes_aes256_ecb_decrypt_block",
                   "rt_b_bytes_hmac_sha1",
                   "rt_b_bytes_hmac_sha256_mac",
                   "rt_b_secret_slot_aes128_ecb",
@@ -1074,7 +1129,11 @@ function xaWordRtArity2P(rtn) {
                   "rt_ext_bytes_u32_at",
                   "rt_ext_bytes_i64_at",
                   "rt_ext_bytes_u64_at",
-                  "rt_ext_bytes_eq"
+                  "rt_ext_bytes_eq",
+                  "rt_mut_bytes_u8_at",
+                  "rt_mut_bytes_u16_at",
+                  "rt_mut_bytes_u32_at",
+                  "rt_mut_bytes_i64_at"
                 ),
                 () => (
                   al_equal(rtn, "rt_keccak4x_hw")
@@ -1116,6 +1175,9 @@ function xaWordRtArity1P(rtn) {
               "rt_w1d_in_nursery",
               "rt_aead_hw_probe",
               "rt_aead_aes128_ecb_hw",
+              "rt_aead_aes_ecb_hw",
+              "rt_aead_aes128_cbcmac_hw",
+              "rt_aead_aes128_ctr_hw",
               "rt_aead_aes128_gcm_hw",
               "rt_aead_aes256_gcm_hw",
               "rt_aead_chacha20_avx2",
@@ -1134,6 +1196,8 @@ function xaWordRtArity1P(rtn) {
               "rt_ext_bytes_from_str",
               "rt_ext_bytes_len",
               "rt_ffi_ext_bytes_wrap",
+              "rt_mut_bytes_p",
+              "rt_mut_bytes_len",
               "rt_b_secret_slot_from_bytes",
               "rt_b_secret_slot_random",
               "rt_b_secret_slot_len",
@@ -1177,6 +1241,8 @@ function xaWordRtArity3P(rtn) {
     "rt_b_bytes_blake2b",
     "rt_b_bytes_modexp_ct",
     "rt_b_adler32_combine",
+    "rt_b_bytes_aes128_cbc_mac",
+    "rt_b_bytes_aes128_ctr32be",
     "rt_b_secret_slot_hmac_into",
     "rt_b_secret_slot_hkdf_iv12",
     "rt_b_secret_slot_slice",
@@ -1188,7 +1254,11 @@ function xaWordRtArity3P(rtn) {
     "rt_fbip_u8_vec_set_u56",
     "rt_ext_bytes_slice",
     "rt_ext_bytes_to_str",
-    "rt_ext_bytes_eq_str_at"
+    "rt_ext_bytes_eq_str_at",
+    "rt_mut_bytes_set_u8",
+    "rt_mut_bytes_set_u16",
+    "rt_mut_bytes_set_u32",
+    "rt_mut_bytes_set_i64"
   );
 }
 
@@ -1212,7 +1282,8 @@ function xaWordRtArity5P(rtn) {
     "rt_r4_macc_u8_hw",
     "rt_r5_png_unfilter_hw",
     "rt_b_i32_vec_jpeg_idct8x8",
-    "rt_fbip_i32_vec_jpeg_idct8x8"
+    "rt_fbip_i32_vec_jpeg_idct8x8",
+    "rt_mut_bytes_copy_from"
   );
 }
 
@@ -1233,7 +1304,8 @@ function xaWordRtArity6P(rtn) {
     "rt_b_i32_vec_vp8l_xform",
     "rt_fbip_i32_vec_vp8l_xform",
     "rt_b_u8_vec_vp8_lpf",
-    "rt_fbip_u8_vec_vp8_lpf"
+    "rt_fbip_u8_vec_vp8_lpf",
+    "rt_mut_bytes_swizzle4"
   );
 }
 
@@ -1318,9 +1390,25 @@ function xaWordRtArity4P(rtn) {
     "rt_adler32_hw",
     "rt_b_u8_vec_fill",
     "rt_fbip_u8_vec_fill",
+    "rt_mut_bytes_fill",
     "rt_r5_vp8l_xform_hw",
     "rt_r5_idct8x8_hw",
     "rt_r5_vp8_lpf_hw"
+  );
+}
+
+/** Runtime labels taking exactly nine arguments: R5 per-codec entrypoints and `mut-bytes` 9-arg pixel kernels. */
+function xaWordRtArity9P(rtn) {
+  return (
+    stringp(rtn)
+      ? al_or(
+        stringEqAt(rtn, 0n, "rt_b_r5_"),
+        () => al_or(
+          stringEqAt(rtn, 0n, "rt_fbip_r5_"),
+          () => (al_equal(rtn, "rt_mut_bytes_color_conv") || al_equal(rtn, "rt_mut_bytes_png_unfilter"))
+        )
+      )
+      : null
   );
 }
 

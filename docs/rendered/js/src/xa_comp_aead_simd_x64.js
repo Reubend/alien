@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 308 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 342 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -486,6 +486,21 @@ function xaSimdAesenc(acc, dst, src) {
 // local
 function xaSimdAesenclast(acc, dst, src) {
   return xaSimdSse38(acc, 221n, dst, src);
+}
+
+// local
+function xaSimdAesimc(acc, dst, src) {
+  return xaSimdSse38(acc, 219n, dst, src);
+}
+
+// local
+function xaSimdAesdec(acc, dst, src) {
+  return xaSimdSse38(acc, 222n, dst, src);
+}
+
+// local
+function xaSimdAesdeclast(acc, dst, src) {
+  return xaSimdSse38(acc, 223n, dst, src);
 }
 
 // local
@@ -4080,6 +4095,256 @@ function xaEccLkpC2e8(acc, j) {
   }
 }
 
+/** Expand AES-128 round keys 1..10 from xmm0 into `[rsp + 16..175]`. */
+// local
+function xaSimdAes128ExpLp(acc, rcons, off) {
+  if ((rcons === null)) {
+    return acc;
+  } else {
+    return xaSimdAes128ExpLp(xaSimdRkStep(acc, 0n, 0n, head(rcons), 255n, off), tail(rcons), (off + 16n));
+  }
+}
+
+/** Expand 16-byte AES-128 key at `[base + disp]` into `[rsp + 0..175]`. */
+// local
+function xaSimdAes128Expand(acc, base, disp) {
+  return xaSimdAes128ExpLp(xaAsm(acc, movdquXm(0n, base, disp), movdquMx(4n, 0n, 0n)), [1n, 2n, 4n, 8n, 16n, 32n, 64n, 128n, 27n, 54n], 16n);
+}
+
+/** Apply `nr` AES encryption rounds to `blk` with round keys at `[rsp + 0..16*nr]`. */
+// local
+function xaSimdEnc1NrLp(acc, blk, off, last) {
+  if ((off === last)) {
+    return xaSimdAesenclast(xaAsm(acc, movdquXm(15n, 4n, last)), blk, 15n);
+  } else {
+    return xaSimdEnc1NrLp(xaSimdAesenc(xaAsm(acc, movdquXm(15n, 4n, off)), blk, 15n), blk, (off + 16n), last);
+  }
+}
+
+/** Encrypt 1 block in `blk` with `nr` rounds (10 or 14) using round keys at `[rsp + 0..]`. */
+// local
+function xaSimdEnc1Nr(acc, blk, nr) {
+  return xaSimdEnc1NrLp(xaAsm(acc, movdquXm(15n, 4n, 0n), pxorXx(blk, 15n)), blk, 16n, (nr * 16n));
+}
+
+/** Apply `nr` AES decryption rounds to `blk` using forward round keys at `[rsp + 0..16*nr]` via on-the-fly `aesimc`. */
+// local
+function xaSimdDec1NrLp(acc, blk, off) {
+  if ((off === 0n)) {
+    return xaSimdAesdeclast(xaAsm(acc, movdquXm(15n, 4n, 0n)), blk, 15n);
+  } else {
+    return xaSimdDec1NrLp(xaSimdAesdec(xaSimdAesimc(xaAsm(acc, movdquXm(15n, 4n, off)), 15n, 15n), blk, 15n), blk, (off - 16n));
+  }
+}
+
+/** Decrypt 1 block in `blk` with `nr` rounds (10 or 14) using forward round keys at `[rsp + 0..]`. */
+// local
+function xaSimdDec1Nr(acc, blk, nr) {
+  const top = (nr * 16n);
+  return xaSimdDec1NrLp(xaAsm(acc, movdquXm(15n, 4n, top), pxorXx(blk, 15n)), blk, (top - 16n));
+}
+
+/** Apply `nr` AES encryption rounds to 4 blocks in `xmm0..xmm3` with round keys at `[rsp + 0..16*nr]`. */
+// local
+function xaSimdEnc4NrLp(acc, off, last) {
+  if ((off === last)) {
+    const a0 = xaAsm(acc, movdquXm(15n, 4n, last));
+    const a1 = xaSimdAesenclast(xaSimdAesenclast(a0, 0n, 15n), 1n, 15n);
+    return xaSimdAesenclast(xaSimdAesenclast(a1, 2n, 15n), 3n, 15n);
+  } else {
+    const a0 = xaAsm(acc, movdquXm(15n, 4n, off));
+    const a1 = xaSimdAesenc(xaSimdAesenc(a0, 0n, 15n), 1n, 15n);
+    return xaSimdEnc4NrLp(xaSimdAesenc(xaSimdAesenc(a1, 2n, 15n), 3n, 15n), (off + 16n), last);
+  }
+}
+
+/** Encrypt 4 blocks in `xmm0..xmm3` with `nr` rounds using round keys at `[rsp + 0..]`. */
+// local
+function xaSimdEnc4Nr(acc, nr) {
+  return xaSimdEnc4NrLp(xaAsm(
+    acc,
+    movdquXm(15n, 4n, 0n),
+    pxorXx(0n, 15n),
+    pxorXx(1n, 15n),
+    pxorXx(2n, 15n),
+    pxorXx(3n, 15n)
+  ), 16n, (nr * 16n));
+}
+
+/** Emit `rt_aead_aes_ecb_hw(rdi = ctx {key, in, out, nr, is_dec}) -> 0` (AES-128/256 ECB enc/dec, full wipe). */
+// local
+function xaRtAeadAesEcbOnto(acc) {
+  const a0 = xaAsm(
+    acc,
+    label("rt_aead_aes_ecb_hw"),
+    subRi(4n, 248n),
+    movRr(8n, 7n),
+    movRm(6n, 8n, 0n),
+    movRm(0n, 8n, 24n),
+    movRm(1n, 8n, 32n),
+    cmpRi(0n, 14n),
+    jcc("e", ".Laecb_256")
+  );
+  const a1 = xaAsm(
+    xaSimdAes128Expand(a0, 6n, 0n),
+    movRm(2n, 8n, 8n),
+    movdquXm(3n, 2n, 0n),
+    cmpRi(1n, 0n),
+    jcc("ne", ".Laecb_128d")
+  );
+  const a2 = xaAsm(xaSimdEnc1Nr(a1, 3n, 10n), jmp(".Laecb_st"), label(".Laecb_128d"));
+  const a3 = xaAsm(xaSimdDec1Nr(a2, 3n, 10n), jmp(".Laecb_st"), label(".Laecb_256"));
+  const a4 = xaAsm(
+    xaSimdAes256Expand(a3, 6n, 0n),
+    movRm(2n, 8n, 8n),
+    movdquXm(3n, 2n, 0n),
+    cmpRi(1n, 0n),
+    jcc("ne", ".Laecb_256d")
+  );
+  const a5 = xaAsm(xaSimdEnc1Nr(a4, 3n, 14n), jmp(".Laecb_st"), label(".Laecb_256d"));
+  const a6 = xaAsm(
+    xaSimdDec1Nr(a5, 3n, 14n),
+    label(".Laecb_st"),
+    movRm(2n, 8n, 16n),
+    movdquMx(2n, 0n, 3n),
+    pxorXx(1n, 1n)
+  );
+  return xaAsm(xaSimdZeroXmms(xaSimdWipe16(a6, 0n, 15n), 0n), addRi(4n, 248n), xorRr(0n, 0n), ret());
+}
+
+/** Emit `rt_aead_aes128_cbcmac_hw(rdi = ctx {key, iv, in, nblocks, out}) -> 0` (1 key expansion, full wipe). */
+// local
+function xaRtAeadAes128CbcmacOnto(acc) {
+  const a0 = xaAsm(acc, label("rt_aead_aes128_cbcmac_hw"), subRi(4n, 184n), movRr(8n, 7n), movRm(6n, 8n, 0n));
+  const a1 = xaAsm(
+    xaSimdAes128Expand(a0, 6n, 0n),
+    movRm(2n, 8n, 8n),
+    movdquXm(3n, 2n, 0n),
+    movRm(6n, 8n, 16n),
+    movRm(1n, 8n, 24n),
+    label(".Lacm_lp"),
+    cmpRi(1n, 0n),
+    jcc("e", ".Lacm_dn"),
+    movdquXm(4n, 6n, 0n),
+    pxorXx(3n, 4n)
+  );
+  const a2 = xaAsm(
+    xaSimdEnc1Nr(a1, 3n, 10n),
+    addRi(6n, 16n),
+    subRi(1n, 1n),
+    jmp(".Lacm_lp"),
+    label(".Lacm_dn"),
+    movRm(2n, 8n, 32n),
+    movdquMx(2n, 0n, 3n),
+    pxorXx(1n, 1n)
+  );
+  return xaAsm(xaSimdZeroXmms(xaSimdWipe16(a2, 0n, 11n), 0n), addRi(4n, 184n), xorRr(0n, 0n), ret());
+}
+
+/** Emit `rt_aead_aes128_ctr_hw(rdi = ctx {key, iv, in, in_len, out}) -> 0` (4-block pipelined CTR32BE, full wipe). */
+// local
+function xaRtAeadAes128CtrOnto(acc) {
+  const a0 = xaAsm(acc, label("rt_aead_aes128_ctr_hw"), subRi(4n, 248n), movRr(8n, 7n), movRm(6n, 8n, 0n));
+  const a1 = xaSimdStoreU32s(xaSimdStoreU32s(xaSimdAes128Expand(a0, 6n, 0n), 0n, 192n, [202182159n, 134810123n, 67438087n, 66051n]), 0n, 208n, [1n, 0n, 0n, 0n]);
+  const a2 = xaAsm(
+    a1,
+    movdquXm(6n, 4n, 192n),
+    movdquXm(7n, 4n, 208n),
+    movRm(2n, 8n, 8n),
+    movdquXm(11n, 2n, 0n),
+    pshufbXx(11n, 6n),
+    movRm(6n, 8n, 16n),
+    movRm(1n, 8n, 24n),
+    movRm(2n, 8n, 32n),
+    label(".Lactr_b4"),
+    cmpRi(1n, 64n),
+    jcc("b", ".Lactr_b1"),
+    movdqaXx(0n, 11n),
+    movdqaXx(1n, 11n)
+  );
+  const a3 = xaSimdPaddd(a2, 1n, 7n);
+  const a4 = xaSimdPaddd(xaAsm(a3, movdqaXx(2n, 1n)), 2n, 7n);
+  const a5 = xaSimdPaddd(xaAsm(a4, movdqaXx(3n, 2n)), 3n, 7n);
+  const a6 = xaSimdPaddd(xaAsm(a5, movdqaXx(11n, 3n)), 11n, 7n);
+  const a7 = xaAsm(
+    xaSimdEnc4Nr(xaAsm(a6, pshufbXx(0n, 6n), pshufbXx(1n, 6n), pshufbXx(2n, 6n), pshufbXx(3n, 6n)), 10n),
+    movdquXm(4n, 6n, 0n),
+    movdquXm(5n, 6n, 16n),
+    movdquXm(12n, 6n, 32n),
+    movdquXm(13n, 6n, 48n),
+    pxorXx(0n, 4n),
+    pxorXx(1n, 5n),
+    pxorXx(2n, 12n),
+    pxorXx(3n, 13n),
+    movdquMx(2n, 0n, 0n),
+    movdquMx(2n, 16n, 1n),
+    movdquMx(2n, 32n, 2n),
+    movdquMx(2n, 48n, 3n),
+    addRi(6n, 64n),
+    addRi(2n, 64n),
+    subRi(1n, 64n),
+    jmp(".Lactr_b4"),
+    label(".Lactr_b1"),
+    cmpRi(1n, 16n),
+    jcc("b", ".Lactr_rem"),
+    movdqaXx(0n, 11n)
+  );
+  const a8 = xaAsm(
+    xaSimdEnc1Nr(xaAsm(xaSimdPaddd(a7, 11n, 7n), pshufbXx(0n, 6n)), 0n, 10n),
+    movdquXm(4n, 6n, 0n),
+    pxorXx(0n, 4n),
+    movdquMx(2n, 0n, 0n),
+    addRi(6n, 16n),
+    addRi(2n, 16n),
+    subRi(1n, 16n),
+    jmp(".Lactr_b1"),
+    label(".Lactr_rem"),
+    cmpRi(1n, 0n),
+    jcc("e", ".Lactr_dn"),
+    movdqaXx(0n, 11n),
+    pshufbXx(0n, 6n)
+  );
+  const a9 = xaAsm(
+    xaSimdEnc1Nr(a8, 0n, 10n),
+    movdquMx(4n, 176n, 0n),
+    xorRr(10n, 10n),
+    label(".Lactr_rlp"),
+    movzxRm8(0n, 6n, 0n),
+    movRr(11n, 4n),
+    addRi(11n, 176n),
+    addRr(11n, 10n),
+    movzxRm8(9n, 11n, 0n),
+    xorRr(9n, 0n),
+    movMr8(2n, 0n, 9n),
+    addRi(6n, 1n),
+    addRi(2n, 1n),
+    addRi(10n, 1n),
+    cmpRr(10n, 1n),
+    jcc("b", ".Lactr_rlp"),
+    label(".Lactr_dn"),
+    xorRr(9n, 9n),
+    pxorXx(1n, 1n)
+  );
+  return xaAsm(xaSimdZeroXmms(xaSimdWipe16(a9, 0n, 15n), 0n), addRi(4n, 248n), xorRr(0n, 0n), ret());
+}
+
+/** True when any AES block-mode builtin in `xa_air_rt_w1_data_sha1.aln` is present in `rt-names`. */
+function xaRtAeadSimdNeededP(rtNames) {
+  return (
+    al_bool((!(xaSbHasP("rt_b_bytes_aes256_ecb_block", rtNames) === null))) ||
+    (
+      al_bool((!(xaSbHasP("rt_b_bytes_aes128_ecb_decrypt_block", rtNames) === null))) ||
+      (
+        al_bool((!(xaSbHasP("rt_b_bytes_aes256_ecb_decrypt_block", rtNames) === null))) ||
+        (
+          al_bool((!(xaSbHasP("rt_b_bytes_aes128_cbc_mac", rtNames) === null))) ||
+          al_bool((!(xaSbHasP("rt_b_bytes_aes128_ctr32be", rtNames) === null)))
+        )
+      )
+    )
+  );
+}
+
 /** Collect the SIMD entrypoints so the linker can retain each leaf only when reachable. */
 function xaRtAeadSimdX64Ir() {
   return reverse(
@@ -4091,8 +4356,386 @@ function xaRtAeadSimdX64Ir() {
       const __th_5 = xaRtKeccak1xAvx512Onto(__th_4);
       const __th_6 = xaRtKeccak1xAbsorbAvx512Onto(__th_5);
       const __th_7 = xaRtArgon2Avx512Onto(__th_6);
-      return xaRtArgon2Avx2Onto(__th_7);
+      const __th_8 = xaRtArgon2Avx2Onto(__th_7);
+      const __th_9 = xaRtAeadAesEcbOnto(__th_8);
+      const __th_10 = xaRtAeadAes128CbcmacOnto(__th_9);
+      return xaRtAeadAes128CtrOnto(__th_10);
     })()
   );
+}
+
+/** Emit `adcx` (`pfx` = 102) or `adox` (`pfx` = 243) `r64 dst, r64 src`. */
+// local
+function xaP384Adx(acc, pfx, dst, src) {
+  return xaSimdEmit(acc, [
+    pfx,
+    (72n + ((dst >= 8n) ? 4n : 0n) + ((src >= 8n) ? 1n : 0n)),
+    15n,
+    56n,
+    246n,
+    xaSimdModrm(dst, src)
+  ]);
+}
+
+/** Emit REX.W group-1 `op r64, imm8` (`ext`: 0 add, 2 adc, 3 sbb, 5 sub; sign-extended imm8). */
+// local
+function xaP384Grp1I8(acc, ext, r, imm) {
+  return xaSimdEmit(acc, [(72n + ((r >= 8n) ? 1n : 0n)), 131n, (192n + (ext * 8n) + al_mod(r, 8n)), (imm & 255n)]);
+}
+
+/** Emit BMI2 `mulx hi, lo, src` (`hi:lo = rdx * src`, flags untouched). */
+// local
+function xaP384Mulx(acc, hi, lo, src) {
+  return xaSimdVx(acc, 0n, 3n, 2n, 1n, lo, 246n, hi, src, -1n);
+}
+
+/** Emit BMI2 `mulx hi, lo, [base + disp]` (`hi:lo = rdx * m64`, flags untouched). */
+// local
+function xaP384MulxM(acc, hi, lo, base, disp) {
+  return xaSimdVxm(acc, 0n, 3n, 2n, 1n, lo, 246n, hi, base, disp, -1n);
+}
+
+/** Emit `sub r64, [base + disp]` or `sbb r64, [base + disp]`. */
+// local
+function xaP384SubqM(acc, r, base, disp) {
+  return xaSimdGm(acc, [43n], r, base, disp, null);
+}
+
+// local
+function xaP384SbbqM(acc, r, base, disp) {
+  return xaSimdGm(acc, [27n], r, base, disp, null);
+}
+
+/** Store six 64-bit registers `r0..r5` into `[base + 0..40]`. */
+// local
+function xaP384Store6(acc, base, r0, r1, r2, r3, r4, r5) {
+  return xaSimdStq(xaSimdStq(xaSimdStq(xaSimdStq(xaSimdStq(xaSimdStq(acc, base, 0n, r0), base, 8n, r1), base, 16n, r2), base, 24n, r3), base, 32n, r4), base, 40n, r5);
+}
+
+/** Zero all caller-saved GPRs and flags, restore `r15..r12, rbp, rbx`, and return `rax = 1`. */
+// local
+function xaP384LeafExit(acc) {
+  return xaAsm(
+    acc,
+    xorRr(1n, 1n),
+    xorRr(2n, 2n),
+    xorRr(6n, 6n),
+    xorRr(7n, 7n),
+    xorRr(8n, 8n),
+    xorRr(9n, 9n),
+    xorRr(10n, 10n),
+    xorRr(11n, 11n),
+    pop(15n),
+    pop(14n),
+    pop(13n),
+    pop(12n),
+    pop(5n),
+    pop(3n),
+    movRi(0n, 1n),
+    ret()
+  );
+}
+
+/**
+ * Emit one multiply-free sparse P-384 Montgomery reduction step on `(t7:t6:t5:t4:t3:t2:t1:t0)`.
+ * Eliminates `t0` using `-p384^-1 = 2^32 + 1 mod 2^64` and `p384 = 2^384 - 2^128 - 2^96 + 2^32 - 1`.
+ * When `next-off >= 0`, folds `[rsp + next-off]` into `t7` with carry into freshly zeroed `t0`.
+ */
+// local
+function xaP384RedStep(acc, t0, t1, t2, t3, t4, t5, t6, t7, nextOff) {
+  const a0 = xaAsm(acc, movRr(0n, t0), shlRi(0n, 32n), movRr(3n, t0), xorRr(5n, 5n), addRr(3n, 0n));
+  const a1 = xaAsm(xaP384Grp1I8(a0, 2n, 5n, 0n), movRr(1n, 3n), shrRi(1n, 32n), addRr(5n, 1n), addRr(t1, 5n));
+  const a2 = xaP384Grp1I8(xaP384Grp1I8(xaP384Grp1I8(xaP384Grp1I8(a1, 2n, t2, 0n), 2n, t3, 0n), 2n, t4, 0n), 2n, t5, 0n);
+  const a3 = xaAsm(xaP384Grp1I8(xaAsm(a2, adcRr(t6, 3n)), 2n, t7, 0n), xorRr(5n, 5n), addRr(1n, 3n));
+  const a4 = xaAsm(xaP384Grp1I8(a3, 2n, 5n, 0n), subRr(t1, 0n), sbbRr(t2, 1n), sbbRr(t3, 5n));
+  const a5 = xaP384Grp1I8(xaP384Grp1I8(xaP384Grp1I8(xaP384Grp1I8(a4, 3n, t4, 0n), 3n, t5, 0n), 3n, t6, 0n), 3n, t7, 0n);
+  if ((nextOff < 0n)) {
+    return a5;
+  } else {
+    return xaP384Grp1I8(xaSimdAddqM(xaAsm(a5, xorRr(t0, t0)), t7, 4n, nextOff), 2n, t0, 0n);
+  }
+}
+
+/**
+ * Branch-free canonical conditional subtraction of `P384` from `(rtop : r5 : r4 : r3 : r2 : r1 : r0) < 2*P384`.
+ * Clobbers `rax, rcx, rdx, rbx, rbp, rsi` and `rtop`; preserves `rdi` and `rsp`.
+ */
+// local
+function xaP384Csub(acc, r0, r1, r2, r3, r4, r5, rtop) {
+  const a0 = xaAsm(
+    acc,
+    movRi(0n, 4294967295n),
+    movRi(1n, -4294967296n),
+    movRr(3n, r0),
+    subRr(3n, 0n),
+    movRr(5n, r1),
+    sbbRr(5n, 1n),
+    movRr(2n, r2)
+  );
+  const a1 = xaP384Grp1I8(xaAsm(xaP384Grp1I8(a0, 3n, 2n, -2n), movRr(6n, r3)), 3n, 6n, -1n);
+  const a2 = xaP384Grp1I8(xaAsm(a1, movRr(0n, r4)), 3n, 0n, -1n);
+  const a3 = xaP384Grp1I8(xaAsm(a2, movRr(1n, r5)), 3n, 1n, -1n);
+  const a4 = xaP384Grp1I8(a3, 3n, rtop, 0n);
+  return xaAsm(
+    a4,
+    cmovcc("ae", r0, 3n),
+    cmovcc("ae", r1, 5n),
+    cmovcc("ae", r2, 2n),
+    cmovcc("ae", r3, 6n),
+    cmovcc("ae", r4, 0n),
+    cmovcc("ae", r5, 1n)
+  );
+}
+
+/** Emit one CIOS multiply-accumulate row `t0..t7 += [rsi+0..40] * [[rsp+0]+off]` (`t7` zeroed on entry). */
+// local
+function xaP384MulRow(acc, off, t0, t1, t2, t3, t4, t5, t6, t7) {
+  const a0 = xaAsm(xaSimdLdq(xaSimdLdq(acc, 2n, 4n, 0n), 2n, 2n, off), xorRr(t7, t7));
+  const a1 = xaP384Adx(xaP384Adx(xaP384MulxM(a0, 1n, 0n, 6n, 0n), 102n, t0, 0n), 243n, t1, 1n);
+  const a2 = xaP384Adx(xaP384Adx(xaP384MulxM(a1, 1n, 0n, 6n, 8n), 102n, t1, 0n), 243n, t2, 1n);
+  const a3 = xaP384Adx(xaP384Adx(xaP384MulxM(a2, 1n, 0n, 6n, 16n), 102n, t2, 0n), 243n, t3, 1n);
+  const a4 = xaP384Adx(xaP384Adx(xaP384MulxM(a3, 1n, 0n, 6n, 24n), 102n, t3, 0n), 243n, t4, 1n);
+  const a5 = xaP384Adx(xaP384Adx(xaP384MulxM(a4, 1n, 0n, 6n, 32n), 102n, t4, 0n), 243n, t5, 1n);
+  const a6 = xaAsm(
+    xaP384Adx(xaP384Adx(xaP384MulxM(a5, 1n, 0n, 6n, 40n), 102n, t5, 0n), 243n, t6, 1n),
+    movRi(0n, 0n)
+  );
+  return xaP384Adx(xaP384Adx(xaP384Adx(a6, 102n, t6, 0n), 243n, t7, 0n), 102n, t7, 0n);
+}
+
+/**
+ * Emit `rt_p384_mont_mul_hw(rdi = d, rsi = a, rdx = b) -> 1`: register-only CIOS 6x64 P-384 Montgomery product.
+ * Zero stack secrets (only public pointers `d` and `b` are saved); full caller-saved GPR and flag scrub on exit.
+ */
+// local
+function xaRtP384MulOnto(acc) {
+  const a0 = xaAsm(
+    acc,
+    label("rt_p384_mont_mul_hw"),
+    push(3n),
+    push(5n),
+    push(12n),
+    push(13n),
+    push(14n),
+    push(15n),
+    push(7n),
+    push(2n)
+  );
+  const a1 = xaP384MulxM(xaSimdLdq(a0, 2n, 2n, 0n), 9n, 8n, 6n, 0n);
+  const a2 = xaAsm(xaP384MulxM(a1, 10n, 0n, 6n, 8n), addRr(9n, 0n));
+  const a3 = xaAsm(xaP384MulxM(a2, 11n, 0n, 6n, 16n), adcRr(10n, 0n));
+  const a4 = xaAsm(xaP384MulxM(a3, 12n, 0n, 6n, 24n), adcRr(11n, 0n));
+  const a5 = xaAsm(xaP384MulxM(a4, 13n, 0n, 6n, 32n), adcRr(12n, 0n));
+  const a6 = xaAsm(
+    xaP384Grp1I8(xaAsm(xaP384MulxM(a5, 14n, 0n, 6n, 40n), adcRr(13n, 0n)), 2n, 14n, 0n),
+    xorRr(15n, 15n)
+  );
+  const a7 = xaP384RedStep(xaP384MulRow(xaP384RedStep(a6, 8n, 9n, 10n, 11n, 12n, 13n, 14n, 15n, -1n), 8n, 9n, 10n, 11n, 12n, 13n, 14n, 15n, 8n), 9n, 10n, 11n, 12n, 13n, 14n, 15n, 8n, -1n);
+  const a8 = xaP384RedStep(xaP384MulRow(a7, 16n, 10n, 11n, 12n, 13n, 14n, 15n, 8n, 9n), 10n, 11n, 12n, 13n, 14n, 15n, 8n, 9n, -1n);
+  const a9 = xaP384RedStep(xaP384MulRow(a8, 24n, 11n, 12n, 13n, 14n, 15n, 8n, 9n, 10n), 11n, 12n, 13n, 14n, 15n, 8n, 9n, 10n, -1n);
+  const a10 = xaP384RedStep(xaP384MulRow(a9, 32n, 12n, 13n, 14n, 15n, 8n, 9n, 10n, 11n), 12n, 13n, 14n, 15n, 8n, 9n, 10n, 11n, -1n);
+  const a11 = xaP384RedStep(xaP384MulRow(a10, 40n, 13n, 14n, 15n, 8n, 9n, 10n, 11n, 12n), 13n, 14n, 15n, 8n, 9n, 10n, 11n, 12n, -1n);
+  const a12 = xaAsm(xaP384Csub(a11, 14n, 15n, 8n, 9n, 10n, 11n, 12n), pop(2n), pop(7n));
+  return xaP384LeafExit(xaP384Store6(a12, 7n, 14n, 15n, 8n, 9n, 10n, 11n));
+}
+
+/** Emit the 15 triangular cross products of `[rsi]^2` into `[rsp+8..80]` (words `t[1..10]`). */
+// local
+function xaP384SqCross(acc) {
+  const a0 = xaSimdStq(xaP384MulxM(xaSimdLdq(acc, 2n, 6n, 0n), 9n, 8n, 6n, 8n), 4n, 8n, 8n);
+  const a1 = xaAsm(xaP384MulxM(a0, 10n, 0n, 6n, 16n), addRr(9n, 0n));
+  const a2 = xaAsm(xaP384MulxM(a1, 11n, 0n, 6n, 24n), adcRr(10n, 0n));
+  const a3 = xaAsm(xaP384MulxM(a2, 12n, 0n, 6n, 32n), adcRr(11n, 0n));
+  const a4 = xaP384Grp1I8(xaAsm(xaP384MulxM(a3, 13n, 0n, 6n, 40n), adcRr(12n, 0n)), 2n, 13n, 0n);
+  const a5 = xaAsm(xaSimdLdq(a4, 2n, 6n, 8n), xorRr(14n, 14n));
+  const a6 = xaP384Adx(xaP384Adx(xaP384MulxM(a5, 1n, 0n, 6n, 16n), 102n, 10n, 0n), 243n, 11n, 1n);
+  const a7 = xaP384Adx(xaP384Adx(xaP384MulxM(a6, 1n, 0n, 6n, 24n), 102n, 11n, 0n), 243n, 12n, 1n);
+  const a8 = xaP384Adx(xaP384Adx(xaP384MulxM(a7, 1n, 0n, 6n, 32n), 102n, 12n, 0n), 243n, 13n, 1n);
+  const a9 = xaP384Adx(xaAsm(
+    xaP384Adx(xaP384Adx(xaP384MulxM(a8, 1n, 0n, 6n, 40n), 102n, 13n, 0n), 243n, 14n, 1n),
+    movRi(0n, 0n)
+  ), 102n, 14n, 0n);
+  const a10 = xaAsm(xaSimdLdq(xaSimdStq(xaSimdStq(a9, 4n, 16n, 9n), 4n, 24n, 10n), 2n, 6n, 16n), xorRr(15n, 15n));
+  const a11 = xaP384Adx(xaP384Adx(xaP384MulxM(a10, 1n, 0n, 6n, 24n), 102n, 12n, 0n), 243n, 13n, 1n);
+  const a12 = xaP384Adx(xaP384Adx(xaP384MulxM(a11, 1n, 0n, 6n, 32n), 102n, 13n, 0n), 243n, 14n, 1n);
+  const a13 = xaP384Adx(xaAsm(
+    xaP384Adx(xaP384Adx(xaP384MulxM(a12, 1n, 0n, 6n, 40n), 102n, 14n, 0n), 243n, 15n, 1n),
+    movRi(0n, 0n)
+  ), 102n, 15n, 0n);
+  const a14 = xaAsm(xaSimdLdq(xaSimdStq(xaSimdStq(a13, 4n, 32n, 11n), 4n, 40n, 12n), 2n, 6n, 24n), xorRr(8n, 8n));
+  const a15 = xaP384Adx(xaP384Adx(xaP384MulxM(a14, 1n, 0n, 6n, 32n), 102n, 14n, 0n), 243n, 15n, 1n);
+  const a16 = xaP384Adx(xaAsm(
+    xaP384Adx(xaP384Adx(xaP384MulxM(a15, 1n, 0n, 6n, 40n), 102n, 15n, 0n), 243n, 8n, 1n),
+    movRi(0n, 0n)
+  ), 102n, 8n, 0n);
+  const a17 = xaP384Grp1I8(xaAsm(xaP384MulxM(xaSimdLdq(a16, 2n, 6n, 32n), 9n, 0n, 6n, 40n), addRr(8n, 0n)), 2n, 9n, 0n);
+  return xaSimdStq(xaSimdStq(xaSimdStq(xaSimdStq(xaSimdStq(a17, 4n, 48n, 13n), 4n, 56n, 14n), 4n, 64n, 15n), 4n, 72n, 8n), 4n, 80n, 9n);
+}
+
+/** Double the 10 cross-product words `[rsp+8..80]` and add the 6 diagonal squares `a[0..5]^2` into `[rsp+0..88]`. */
+// local
+function xaP384SqDiag(acc) {
+  const a0 = xaAsm(
+    xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(acc, 9n, 4n, 8n), 10n, 4n, 16n), 11n, 4n, 24n), 12n, 4n, 32n), 13n, 4n, 40n),
+    xorRr(5n, 5n)
+  );
+  const a1 = xaP384Adx(xaP384Adx(xaP384Mulx(xaSimdLdq(a0, 2n, 6n, 0n), 1n, 8n, 2n), 102n, 9n, 9n), 243n, 9n, 1n);
+  const a2 = xaP384Adx(xaP384Adx(xaP384Adx(xaP384Adx(xaP384Mulx(xaSimdLdq(a1, 2n, 6n, 8n), 1n, 0n, 2n), 102n, 10n, 10n), 243n, 10n, 0n), 102n, 11n, 11n), 243n, 11n, 1n);
+  const a3 = xaP384Adx(xaP384Adx(xaP384Adx(xaP384Adx(xaP384Mulx(xaSimdLdq(a2, 2n, 6n, 16n), 1n, 0n, 2n), 102n, 12n, 12n), 243n, 12n, 0n), 102n, 13n, 13n), 243n, 13n, 1n);
+  const a4 = xaP384Adx(xaP384Adx(xaAsm(a3, movRi(3n, 0n)), 102n, 3n, 3n), 243n, 5n, 5n);
+  const a5 = xaP384Store6(a4, 4n, 8n, 9n, 10n, 11n, 12n, 13n);
+  const a6 = xaAsm(
+    xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(a5, 8n, 4n, 48n), 9n, 4n, 56n), 10n, 4n, 64n), 11n, 4n, 72n), 12n, 4n, 80n),
+    xorRr(13n, 13n)
+  );
+  const a7 = xaAsm(
+    xaP384Mulx(xaSimdLdq(a6, 2n, 6n, 24n), 1n, 0n, 2n),
+    addRr(8n, 8n),
+    adcRr(9n, 9n),
+    adcRr(10n, 10n),
+    adcRr(11n, 11n),
+    adcRr(12n, 12n)
+  );
+  const a8 = xaAsm(xaP384Grp1I8(a7, 2n, 13n, 0n), orRr(8n, 3n));
+  const a9 = xaAsm(xaP384Grp1I8(a8, 0n, 5n, -1n), adcRr(8n, 0n), adcRr(9n, 1n));
+  const a10 = xaAsm(xaP384Mulx(xaSimdLdq(a9, 2n, 6n, 32n), 1n, 0n, 2n), adcRr(10n, 0n), adcRr(11n, 1n));
+  const a11 = xaAsm(xaP384Mulx(xaSimdLdq(a10, 2n, 6n, 40n), 1n, 0n, 2n), adcRr(12n, 0n), adcRr(13n, 1n));
+  return xaSimdStq(xaSimdStq(xaSimdStq(xaSimdStq(xaSimdStq(xaSimdStq(a11, 4n, 48n, 8n), 4n, 56n, 9n), 4n, 64n, 10n), 4n, 72n, 11n), 4n, 80n, 12n), 4n, 88n, 13n);
+}
+
+/**
+ * Emit `rt_p384_mont_sq_hw(rdi = d, rsi = a, rdx = n) -> 1`: `n >= 1` chained 21-mulx P-384 Montgomery squarings.
+ * Wipes all 128 stack bytes via SSE2 `movdqu`, scrubs all caller-saved GPRs and flags, and returns `rax = 1`.
+ */
+// local
+function xaRtP384SqOnto(acc) {
+  const a0 = xaAsm(
+    acc,
+    label("rt_p384_mont_sq_hw"),
+    push(3n),
+    push(5n),
+    push(12n),
+    push(13n),
+    push(14n),
+    push(15n),
+    subRi(4n, 128n),
+    movMr(4n, 96n, 7n),
+    movMr(4n, 104n, 2n),
+    label(".Lp384sq_lp")
+  );
+  const a1 = xaP384SqDiag(xaP384SqCross(a0));
+  const a2 = xaAsm(
+    xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(a1, 8n, 4n, 0n), 9n, 4n, 8n), 10n, 4n, 16n), 11n, 4n, 24n), 12n, 4n, 32n), 13n, 4n, 40n), 14n, 4n, 48n),
+    xorRr(15n, 15n)
+  );
+  const a3 = xaP384RedStep(xaP384RedStep(xaP384RedStep(xaP384RedStep(xaP384RedStep(xaP384RedStep(a2, 8n, 9n, 10n, 11n, 12n, 13n, 14n, 15n, 56n), 9n, 10n, 11n, 12n, 13n, 14n, 15n, 8n, 64n), 10n, 11n, 12n, 13n, 14n, 15n, 8n, 9n, 72n), 11n, 12n, 13n, 14n, 15n, 8n, 9n, 10n, 80n), 12n, 13n, 14n, 15n, 8n, 9n, 10n, 11n, 88n), 13n, 14n, 15n, 8n, 9n, 10n, 11n, 12n, -1n);
+  const a4 = xaAsm(xaP384Csub(a3, 14n, 15n, 8n, 9n, 10n, 11n, 12n), movRm(7n, 4n, 96n));
+  const a5 = xaAsm(
+    xaP384Store6(a4, 7n, 14n, 15n, 8n, 9n, 10n, 11n),
+    movRr(6n, 7n),
+    movRm(0n, 4n, 104n),
+    subRi(0n, 1n),
+    movMr(4n, 104n, 0n),
+    jcc("ne", ".Lp384sq_lp"),
+    pxorXx(1n, 1n),
+    movdquMx(4n, 0n, 1n),
+    movdquMx(4n, 16n, 1n),
+    movdquMx(4n, 32n, 1n),
+    movdquMx(4n, 48n, 1n),
+    movdquMx(4n, 64n, 1n),
+    movdquMx(4n, 80n, 1n),
+    movdquMx(4n, 96n, 1n),
+    movdquMx(4n, 112n, 1n),
+    addRi(4n, 128n)
+  );
+  return xaP384LeafExit(a5);
+}
+
+/** Emit `rt_p384_add_hw(rdi = d, rsi = a, rdx = b) -> 1`: canonical 6x64 P-384 modular addition. */
+// local
+function xaRtP384AddOnto(acc) {
+  const a0 = xaAsm(acc, label("rt_p384_add_hw"), push(3n), push(5n), push(12n), push(13n), push(14n), push(15n));
+  const a1 = xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(a0, 8n, 6n, 0n), 9n, 6n, 8n), 10n, 6n, 16n), 11n, 6n, 24n), 12n, 6n, 32n), 13n, 6n, 40n);
+  const a2 = xaP384Grp1I8(xaSimdAdcqM(xaSimdAdcqM(xaSimdAdcqM(xaSimdAdcqM(xaSimdAdcqM(xaSimdAddqM(xaAsm(a1, xorRr(14n, 14n)), 8n, 2n, 0n), 9n, 2n, 8n), 10n, 2n, 16n), 11n, 2n, 24n), 12n, 2n, 32n), 13n, 2n, 40n), 2n, 14n, 0n);
+  const a3 = xaP384Csub(a2, 8n, 9n, 10n, 11n, 12n, 13n, 14n);
+  return xaP384LeafExit(xaP384Store6(a3, 7n, 8n, 9n, 10n, 11n, 12n, 13n));
+}
+
+/** Emit `rt_p384_sub_hw(rdi = d, rsi = a, rdx = b) -> 1`: canonical 6x64 P-384 modular subtraction. */
+// local
+function xaRtP384SubOnto(acc) {
+  const a0 = xaAsm(acc, label("rt_p384_sub_hw"), push(3n), push(5n), push(12n), push(13n), push(14n), push(15n));
+  const a1 = xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(xaSimdLdq(a0, 8n, 6n, 0n), 9n, 6n, 8n), 10n, 6n, 16n), 11n, 6n, 24n), 12n, 6n, 32n), 13n, 6n, 40n);
+  const a2 = xaAsm(
+    xaP384SbbqM(xaP384SbbqM(xaP384SbbqM(xaP384SbbqM(xaP384SbbqM(xaP384SubqM(a1, 8n, 2n, 0n), 9n, 2n, 8n), 10n, 2n, 16n), 11n, 2n, 24n), 12n, 2n, 32n), 13n, 2n, 40n),
+    sbbRr(0n, 0n),
+    movRi(3n, 4294967295n),
+    andRr(3n, 0n),
+    movRi(5n, -4294967296n),
+    andRr(5n, 0n),
+    movRi(1n, -2n),
+    andRr(1n, 0n),
+    addRr(8n, 3n),
+    adcRr(9n, 5n),
+    adcRr(10n, 1n),
+    adcRr(11n, 0n),
+    adcRr(12n, 0n),
+    adcRr(13n, 0n)
+  );
+  return xaP384LeafExit(xaP384Store6(a2, 7n, 8n, 9n, 10n, 11n, 12n, 13n));
+}
+
+/**
+ * Emit `rt_p384_lookup_hw(rdi = dp, rsi = tp, rdx = k, rcx = e) -> 1`: constant-time AVX2 masked table scan
+ * selecting a 144-byte Jacobian P-384 point (`k` secret, `-1` selects all zeros); caller-saved regs only.
+ */
+// local
+function xaRtP384LookupOnto(acc) {
+  const a0 = xaAsm(
+    xaSimdVzeroall(xaAsm(acc, label("rt_p384_lookup_hw"))),
+    xorRr(9n, 9n),
+    cmpRi(1n, 0n),
+    jcc("e", ".Lp384lkp_st"),
+    label(".Lp384lkp_lp"),
+    movRr(10n, 9n),
+    xorRr(10n, 2n),
+    movRr(11n, 10n),
+    negR(11n),
+    orRr(10n, 11n),
+    sarRi(10n, 63n),
+    notR(10n)
+  );
+  const a1 = xaSimdVx(xaSimdVx(a0, 0n, 1n, 1n, 1n, 0n, 110n, 5n, 10n, -1n), 1n, 1n, 2n, 0n, 0n, 89n, 5n, 5n, -1n);
+  const a2 = xaSimdVx(xaSimdVxm(a1, 1n, 1n, 1n, 0n, 5n, 219n, 6n, 6n, 0n, -1n), 1n, 1n, 1n, 0n, 0n, 235n, 0n, 6n, -1n);
+  const a3 = xaSimdVx(xaSimdVxm(a2, 1n, 1n, 1n, 0n, 5n, 219n, 6n, 6n, 32n, -1n), 1n, 1n, 1n, 0n, 1n, 235n, 1n, 6n, -1n);
+  const a4 = xaSimdVx(xaSimdVxm(a3, 1n, 1n, 1n, 0n, 5n, 219n, 6n, 6n, 64n, -1n), 1n, 1n, 1n, 0n, 2n, 235n, 2n, 6n, -1n);
+  const a5 = xaSimdVx(xaSimdVxm(a4, 1n, 1n, 1n, 0n, 5n, 219n, 6n, 6n, 96n, -1n), 1n, 1n, 1n, 0n, 3n, 235n, 3n, 6n, -1n);
+  const a6 = xaAsm(
+    xaSimdVx(xaSimdVxm(a5, 0n, 1n, 1n, 0n, 5n, 219n, 6n, 6n, 128n, -1n), 0n, 1n, 1n, 0n, 4n, 235n, 4n, 6n, -1n),
+    addRi(6n, 144n),
+    addRi(9n, 1n),
+    cmpRr(9n, 1n),
+    jcc("b", ".Lp384lkp_lp"),
+    label(".Lp384lkp_st")
+  );
+  const a7 = xaSimdVxm(xaSimdVySt(xaSimdVySt(xaSimdVySt(xaSimdVySt(a6, 7n, 0n, 0n), 7n, 32n, 1n), 7n, 64n, 2n), 7n, 96n, 3n), 0n, 2n, 1n, 0n, 0n, 127n, 4n, 7n, 128n, -1n);
+  return xaAsm(
+    xaSimdVzeroall(a7),
+    xorRr(1n, 1n),
+    xorRr(2n, 2n),
+    xorRr(6n, 6n),
+    xorRr(7n, 7n),
+    xorRr(8n, 8n),
+    xorRr(9n, 9n),
+    xorRr(10n, 10n),
+    xorRr(11n, 11n),
+    movRi(0n, 1n),
+    ret()
+  );
+}
+
+/** Emit the five P-384 BMI2+ADX+AVX2 leaves appended to `xa-rt-ecc-x64-ir`. */
+function xaRtP384X64Ir() {
+  return reverse(xaRtP384LookupOnto(xaRtP384SubOnto(xaRtP384AddOnto(xaRtP384SqOnto(xaRtP384MulOnto(null))))));
 }
 

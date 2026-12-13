@@ -178,6 +178,7 @@ func xaObjRtExtraRootsOpts(_ libP: Any?, _ hasFfiP: Any?, _ exactFfiP: Any?, _ b
                 "rt_ffi_bool_to_val",
                 "rt_ffi_cstr_to_val",
                 "rt_ffi_cbytes_to_val",
+                "rt_ffi_cmutbytes_to_val",
                 "rt_ffi_val_to_cstr_buf",
                 "rt_ffi_cleanup_unwind",
                 "rt_ffi_cleanup_pop_one",
@@ -1590,6 +1591,9 @@ private func xaObjX64TrampsShaken(_ tcR15P: Any?, _ androidP: Any?, _ win64P: An
             (xaSbHasP("rt_sha512_hw_probe", refM)) != nil ||
             (xaSbHasP("rt_pqc_hw_probe", refM)) != nil ||
             (xaSbHasP("rt_aead_aes128_ecb_hw", refM)) != nil ||
+            (xaSbHasP("rt_aead_aes_ecb_hw", refM)) != nil ||
+            (xaSbHasP("rt_aead_aes128_cbcmac_hw", refM)) != nil ||
+            (xaSbHasP("rt_aead_aes128_ctr_hw", refM)) != nil ||
             (xaSbHasP("rt_aead_aes128_gcm_hw", refM)) != nil ||
             (xaSbHasP("rt_aead_aes256_gcm_hw", refM)) != nil ||
             (xaSbHasP("rt_aead_chacha20_avx2", refM)) != nil ||

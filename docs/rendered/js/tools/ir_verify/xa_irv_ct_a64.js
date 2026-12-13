@@ -138,7 +138,7 @@ function xcaCc(cc) {
   } else if (al_equal(cc, "gt")) {
     return "g";
   } else {
-    return xcbCc(cc);
+    return cc;
   }
 }
 
@@ -1242,7 +1242,13 @@ function xcaStepMem(c, st, ins, idx) {
     const disp = (al_truthy(regP) ? 0n : (al_truthy(acq) ? 0n : nth(3n, ins)));
     const loadP = xavStrStartsWithP(s, "ld");
     if (al_truthy(loadP)) {
-      return xcaLd(c, st, idx, xcaRtKey(rt, vecP), b, ix, sc, disp, w, nth(1n, sh), xcbFresh(idx));
+      const jtlbl = (
+        (al_eq(op, sym("ldr-rx")) && (sc === 8n) && (ix >= 0n) && (!(rt === 31n)))
+          ? xcbJtblLoadLbl(c, st, b, ix)
+          : null
+      );
+      const [c2, st2, ctl, tgt] = xcaLd(c, st, idx, xcaRtKey(rt, vecP), b, ix, sc, disp, w, nth(1n, sh), xcbFresh(idx));
+      return [c2, ((jtlbl === null) ? st2 : xcbMarkJtt(st2, rt, jtlbl)), ctl, tgt];
     } else {
       return xcaSt(c, st, idx, b, ix, sc, disp, w, xcaStVal(st, rt, vecP));
     }
@@ -1345,7 +1351,8 @@ function xcaStepAdr(c, st, ins, idx) {
     const codeP = al_or(xavA64LocalLblP(lbl), () => al_bool((!stringp(lbl))));
     const p = (al_truthy(codeP) ? xctPub() : xctPtrAv(("g:" + al_str(lbl)), "obj"));
     if (al_eq(op, sym("adr-lbl"))) {
-      return [c, xcaWz(st, r1, p, xcbFresh(idx)), 0n, null];
+      const st1 = xcaWz(st, r1, p, xcbFresh(idx));
+      return [c, (((!(r1 === 31n)) && al_truthy(xcbFnHasJtblP(c, lbl))) ? xcbMarkJtb(st1, r1, lbl) : st1), 0n, null];
     } else if (al_eq(op, sym("adr-lbl-add"))) {
       return [c, xcaWz(st, r1, xctAddsub(p, xctConst(nth(3n, ins)), null), xcbFresh(idx)), 0n, null];
     } else if (al_eq(op, sym("adr-ldr-x"))) {
@@ -2315,7 +2322,14 @@ function xcaStepJmp(c, st, ins, idx) {
     } else if (al_eq(op, sym("blr"))) {
       return [xctViol(c, (xcbWhere(c, idx) + ": indirect blr (unaudited control transfer, fail closed)")), st, 3n, null];
     } else {
-      const js = xcbJtblIdxs(c);
+      const tlbl = xcbJttOf(st, nth(1n, ins));
+      const js = (
+        ((tlbl === null) ||
+          al_truthy((c.get("unkwr") ?? null)) ||
+          (c.get("store") ?? null).has(("g:" + tlbl)))
+          ? null
+          : xcbJtblIdxsFor(c, tlbl)
+      );
       if ((al_eq(js, sym("bad")) || (js === null))) {
         return [xctViol(c, (xcbWhere(c, idx) + ": indirect br without audited jump table (fail closed)")), st, 3n, null];
       } else {
@@ -2354,6 +2368,12 @@ function xcaStepOp(c, st, ins, idx) {
   const op = ((xavListLen(ins) >= 1n) ? head(ins) : null);
   if ((!symbolp(op))) {
     return [xctViol(c, (xcbWhere(c, idx) + ": malformed AArch64 MIR instruction")), st, 3n, null];
+  } else if (al_eq(op, sym("align32"))) {
+    if (((idx === 0n) && (xavListLen(ins) === 1n))) {
+      return [c, st, 0n, null];
+    } else {
+      return [xctViol(c, (xcbWhere(c, idx) + ": invalid AArch64 align32 placement or arity (fail closed)")), st, 3n, null];
+    }
   } else if (al_truthy(xcaNopP(op))) {
     return [c, st, 0n, null];
   } else if (al_truthy(xcaAluOpP(op))) {
@@ -2517,12 +2537,13 @@ function xcaStepOp(c, st, ins, idx) {
   }
 }
 
-/** Barriers, hints and labels: no data or control effect on the taint state. */
+/** Barriers, hints, entry alignment and labels: no data or control effect on the taint state. */
 /** @returns {boolean} */
 function xcaNopP(op) {
   switch (op) {
     case sym("lbl"):
     case sym("nop"):
+    case sym("align32"):
     case sym("dmb-ish"):
     case sym("dmb-ishld"):
     case sym("dmb-oshld"):
@@ -2814,8 +2835,8 @@ function xcaSimdOpP(op) {
 
 /**
  * Entry register file: integer arguments in x0..x7 and FP arguments in v0..v7 (keys 32..39) according to AIR-L
- * parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, flags public,
- * "tcself" ([x28, #0] holds the TCB address, xcb-tc-self-av) and an empty "sbfree" set (xcb-rt-consume).
+ * parameter types (positional GPRs when ps is nil); x28 is TC, x27 is pinned heap, sp at offset 0, caller-owned
+ * NZCV flags start secret/undefined, "tcself" ([x28, #0] holds the TCB address) and an empty "sbfree" set.
  */
 /** @param {readonly unknown[]} avs */
 function xcaEntryState(avs, ps) {
@@ -2829,7 +2850,7 @@ function xcaEntryState(avs, ps) {
   );
   return [
     mapPut(mapPut(mapPut(mapPut(mapPut(regs2, 27n, xctHpEntryAv()), 28n, xcaTcAv()), 31n, xctMk(null, 0n, 0n, null, null, null, 0n)), "tcself", xcaTcAv()), "sbfree", xcbSbfree0()),
-    [null, null, null],
+    [true, null, null],
     new Map(),
     new Map()
   ];

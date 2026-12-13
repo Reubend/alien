@@ -1411,6 +1411,11 @@ xcl_x64_ecc_leaves() ->
         "rt_fe25519_ed_dbl_hw",
         "rt_fe25519_ed_add_hw",
         "rt_ecc_lookup_hw",
+        "rt_p384_mont_mul_hw",
+        "rt_p384_mont_sq_hw",
+        "rt_p384_add_hw",
+        "rt_p384_sub_hw",
+        "rt_p384_lookup_hw",
         "rt_mont_mul_hw",
         "rt_mont_sqr_hw",
         "rt_mont_gather_hw",
@@ -1429,6 +1434,9 @@ xcl_policy(Arch, Name) ->
                 ["rt_sha512_hw_probe", 0, 0],
                 ["rt_pqc_hw_probe", 0, 0],
                 ["rt_aead_aes128_ecb_hw", 1, 0, [1, 2, 3, 4, 9]],
+                ["rt_aead_aes_ecb_hw", 1, 0, [1, 2, 3, 4, 5, 6, 7, 8, 9]],
+                ["rt_aead_aes128_cbcmac_hw", 1, 0, [1, 2, 3, 4, 9]],
+                ["rt_aead_aes128_ctr_hw", 1, 0, [1, 2, 3, 4, 9, 13, 14]],
                 ["rt_aead_aes128_gcm_hw", 1, 1],
                 ["rt_aead_aes256_gcm_hw", 1, 1],
                 ["rt_aead_chacha20_avx2", 1, 1, 'strict-cc'],
@@ -1445,6 +1453,9 @@ xcl_policy(Arch, Name) ->
                 ["rt_sha512_hw_probe", 0, 0],
                 ["rt_pqc_hw_probe", 0, 0],
                 ["rt_aead_aes128_ecb_hw", 1, 0],
+                ["rt_aead_aes_ecb_hw", 1, 0],
+                ["rt_aead_aes128_cbcmac_hw", 1, 0],
+                ["rt_aead_aes128_ctr_hw", 1, 0],
                 ["rt_aead_aes128_gcm_hw", 1, 1],
                 ["rt_aead_aes256_gcm_hw", 1, 1],
                 ["rt_aead_chacha20_avx2", 1, 1],
@@ -1498,6 +1509,9 @@ xcl_known_leaves(Arch) ->
                 "rt_sha512_hw_probe",
                 "rt_pqc_hw_probe",
                 "rt_aead_aes128_ecb_hw",
+                "rt_aead_aes_ecb_hw",
+                "rt_aead_aes128_cbcmac_hw",
+                "rt_aead_aes128_ctr_hw",
                 "rt_aead_aes128_gcm_hw",
                 "rt_aead_aes256_gcm_hw",
                 "rt_aead_chacha20_avx2",
@@ -1515,6 +1529,9 @@ xcl_known_leaves(Arch) ->
                     "rt_sha512_hw_probe",
                     "rt_pqc_hw_probe",
                     "rt_aead_aes128_ecb_hw",
+                    "rt_aead_aes_ecb_hw",
+                    "rt_aead_aes128_cbcmac_hw",
+                    "rt_aead_aes128_ctr_hw",
                     "rt_aead_aes128_gcm_hw",
                     "rt_aead_aes256_gcm_hw",
                     "rt_aead_chacha20_avx2",
@@ -1632,7 +1649,8 @@ xcl_audit(Code, P, Size, Addr, Arch, Sym, Pol) ->
         false -> case ((Arch =:= "x86-64") andalso
             ((Sym =:= "rt_p256_madd_hw") orelse
                 (Sym =:= "rt_fe25519_ed_add_hw") orelse
-                (Sym =:= "rt_mont_gather_hw"))) of
+                (Sym =:= "rt_mont_gather_hw") orelse
+                (Sym =:= "rt_p384_lookup_hw"))) of
             true -> [al_cons(2, 2)];
             false -> case ((Arch =:= "x86-64") andalso (Sym =:= "rt_ecc_lookup_hw")) of
                 true -> [al_cons(8, 2)];

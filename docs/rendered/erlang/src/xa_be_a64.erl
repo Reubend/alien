@@ -1166,7 +1166,9 @@ xa_be_a64_inst_word_g3(Op, A1, A2, A3, A4) ->
         'v-sha256su0' -> xa_be_a64_dproc2_word(1579689984, A1, A2, 0);
         'v-sha256su1' -> xa_be_a64_dproc2_word(1577082880, A1, A2, A3);
         'v-aese' -> xa_be_a64_dproc2_word(1311262720, A1, A2, 0);
+        'v-aesd' -> xa_be_a64_dproc2_word(1311266816, A1, A2, 0);
         'v-aesmc' -> xa_be_a64_dproc2_word(1311270912, A1, A2, 0);
+        'v-aesimc' -> xa_be_a64_dproc2_word(1311275008, A1, A2, 0);
         'v-pmull' -> xa_be_a64_dproc2_word(249618432, A1, A2, A3);
         'v-pmull2' -> xa_be_a64_dproc2_word(1323360256, A1, A2, A3);
         'v-ext' -> xa_be_a64_dproc2_word(

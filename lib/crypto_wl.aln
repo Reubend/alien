@@ -2,15 +2,15 @@
 ;;;
 ;;; 100% pure (`--caps none --strict-types`), zero external dependencies, zero lookup tables,
 ;;; zero secret-indexed loads. Implements RFC 4493 AES-128-CMAC, Bluetooth Core 5.4 LESC toolbox
-;;; (f4, f5, f6, g2, ah, RPA resolution), RFC 3610 / IEEE 802.15.4 AES-128-CCM*, bitsliced
-;;; constant-time AES-128/AES-256 inverse block cipher, RFC 3394 AES-128/AES-256 Key Wrap,
-;;; RFC 2104 HMAC-SHA-384, RFC 5869 HKDF-SHA-384, IEEE 802.11 KDF-SHA-256/SHA-384, and
-;;; wireless boot MAC / key fingerprint derivation.
+;;; (f4, f5, f6, g2, ah, RPA resolution), RFC 3610 / IEEE 802.15.4 AES-128-CCM*, constant-time
+;;; AES-128/AES-256 inverse block cipher, RFC 3394 AES-128/AES-256 Key Wrap, RFC 2104 HMAC-SHA-384,
+;;; RFC 5869 HKDF-SHA-384, IEEE 802.11 KDF-SHA-256/SHA-384, and wireless boot MAC / key fingerprint
+;;; derivation. AES operations dispatch through the runtime's constant-time hardware AES leaves
+;;; (AES-NI on x86-64, AESE/AESD on AArch64) with constant-time portable fallback (`ALIEN_NO_HW_AEAD=1`).
 
 (module crypto_wl
   (import result :as res)
   (import crypto :as cr)
-  (import crypto_aes_ct :as aes)
   (export aes128-cmac aes128-cmac-tag
           ble-f4 ble-f5 ble-f6 ble-g2-u32 ble-g2 ble-ah ble-resolve-rpa
           aes128-ccm-star-seal aes128-ccm-star-open
@@ -25,6 +25,19 @@
   ;; ==========================================================================
   ;; 1. Shared pure byte helpers
   ;; ==========================================================================
+
+  ;; Static 16-byte all-zero string literal in RO-data (zero runtime allocation).
+  (defmacro wl-zero16-lit ()
+    (let ((go (lambda (self n acc) (if (= n 0) (bytes-concat acc) (self self (- n 1) (cons (bytes-byte 0) acc))))))
+      (go go 16 nil)))
+
+  ;; Return the static 16-byte all-zero block.
+  (def- zero16 () -> str (wl-zero16-lit))
+
+  ;; Swap byte order of an unsigned 32-bit word (big-endian <-> little-endian u32).
+  (def- u32-bswap ((v i64)) -> i64
+    (fxor (fxor (fxshl (fxand v 255) 24) (fxshl (fxand v 65280) 8))
+          (fxor (fxand (fxshr v 8) 65280) (fxand (fxshr v 24) 255))))
 
   ;; Append n zero bytes to sb using constant-time strbuf writes.
   (def- zero-bytes-push! ((sb !strbuf) (n i64)) -> !strbuf
@@ -42,6 +55,12 @@
   (def- ct-slice ((s str) (start i64) (end i64)) -> str
     (let ((n (fx- end start)))
       (if (fx<= n 0) "" (strbuf-to-str (ct-push-slice! (strbuf-new n) s start end)))))
+
+  ;; Extract s[start..end) via strbuf-push-slice! (data-independent copy, never interns via rt_d_byte_strs).
+  ;; ct-check: 0s
+  (def- ct-slice-fast ((s str) (start i64) (end i64)) -> str
+    (let ((n (fx- end start)))
+      (if (fx<= n 0) "" (strbuf-to-str (strbuf-push-slice! (strbuf-new n) s start end)))))
 
   ;; XOR equal-length byte strings a and b from index i up to n into sb.
   (def- xor-bytes-loop ((a str) (b str) (i i64) (n i64) (sb !strbuf)) -> str
@@ -91,65 +110,66 @@
   ;; 2. RFC 4493 AES-128-CMAC (C-WL2)
   ;; ==========================================================================
 
-  ;; Append shifted bytes i..14 of a 16-byte big-endian block x during GF(2^128) doubling.
-  (def- cmac-dbl-loop ((x str) (i i64) (sb !strbuf)) -> !strbuf
-    (if (fx>= i 15)
-      sb
-      (let ((b (fxand (fxor (fxshl (byte x i) 1) (fxshr (byte x (fx+ i 1)) 7)) 255)))
-        (cmac-dbl-loop x (fx+ i 1) (strbuf-push-byte! sb b)))))
-
-  ;; Constant-time GF(2^128) doubling for RFC 4493 CMAC subkey derivation (zero branches on secret MSB).
+  ;; Constant-time GF(2^128) doubling for RFC 4493 CMAC subkey derivation over four big-endian u32 words.
   (def- cmac-dbl ((x str)) -> str
-    (let* ((msb (fxshr (byte x 0) 7))
-           (mask (fxand (fx- 0 msb) 135))
-           ((sb !strbuf) (cmac-dbl-loop x 0 (strbuf-new 16)))
-           (last (fxxor (fxand (fxshl (byte x 15) 1) 255) mask)))
-      (strbuf-to-str (strbuf-push-byte! sb last))))
+    (let* ((w0 (bytes-u32be-at x 0))
+           (w1 (bytes-u32be-at x 4))
+           (w2 (bytes-u32be-at x 8))
+           (w3 (bytes-u32be-at x 12))
+           (mask (fxand (fx- 0 (fxshr w0 31)) 135))
+           (r0 (fxand (fxor (fxshl w0 1) (fxshr w1 31)) 4294967295))
+           (r1 (fxand (fxor (fxshl w1 1) (fxshr w2 31)) 4294967295))
+           (r2 (fxand (fxor (fxshl w2 1) (fxshr w3 31)) 4294967295))
+           (r3 (fxxor (fxand (fxshl w3 1) 4294967295) mask))
+           ((sb !strbuf) (strbuf-new 16))
+           ((sb !strbuf) (strbuf-push-u32! sb (u32-bswap r0)))
+           ((sb !strbuf) (strbuf-push-u32! sb (u32-bswap r1)))
+           ((sb !strbuf) (strbuf-push-u32! sb (u32-bswap r2))))
+      (strbuf-to-str (strbuf-push-u32! sb (u32-bswap r3)))))
 
-  ;; XOR 16-byte a[0..16) with b[boff..boff+16) in constant time with zero intermediate slice.
-  (def- xor16-at-loop ((a str) (b str) (boff i64) (i i64) (sb !strbuf)) -> str
+  ;; Copy 16-byte-aligned prefix msg[off..end-off) into sb via 32-bit word writes (CT, zero slice alloc).
+  (def- ct-push-u32-range! ((sb !strbuf) (s str) (off i64) (end-off i64)) -> !strbuf
+    (if (fx>= off end-off)
+      sb
+      (let* (((sb !strbuf) (strbuf-push-u32! sb (bytes-u32-at s off)))
+             ((sb !strbuf) (strbuf-push-u32! sb (bytes-u32-at s (fx+ off 4))))
+             ((sb !strbuf) (strbuf-push-u32! sb (bytes-u32-at s (fx+ off 8))))
+             ((sb !strbuf) (strbuf-push-u32! sb (bytes-u32-at s (fx+ off 12)))))
+        (ct-push-u32-range! sb s (fx+ off 16) end-off))))
+
+  ;; Append 16-byte XOR of k1[0..16) and msg[off..off+16) directly into sb via 32-bit word writes.
+  (def- push-xor16-at! ((sb !strbuf) (k1 str) (msg str) (off i64)) -> !strbuf
+    (let* (((sb !strbuf) (strbuf-push-u32! sb (fxxor (bytes-u32-at k1 0) (bytes-u32-at msg off))))
+           ((sb !strbuf) (strbuf-push-u32! sb (fxxor (bytes-u32-at k1 4) (bytes-u32-at msg (fx+ off 4)))))
+           ((sb !strbuf) (strbuf-push-u32! sb (fxxor (bytes-u32-at k1 8) (bytes-u32-at msg (fx+ off 8))))))
+      (strbuf-push-u32! sb (fxxor (bytes-u32-at k1 12) (bytes-u32-at msg (fx+ off 12))))))
+
+  ;; Append padded final partial block msg[off..off+rem) || 0x80 || 0... XORed with k2 directly into sb.
+  (def- cmac-pad16-push! ((sb !strbuf) (msg str) (off i64) (rem i64) (k2 str) (i i64)) -> !strbuf
     (if (fx>= i 16)
-      (strbuf-to-str sb)
-      (xor16-at-loop a b boff (fx+ i 1)
-                     (strbuf-push-byte! sb (fxxor (byte a i) (byte b (fx+ boff i)))))))
-
-  ;; XOR 16-byte a with 16 bytes of b starting at boff.
-  (def- xor16-at ((a str) (b str) (boff i64)) -> str
-    (xor16-at-loop a b boff 0 (strbuf-new 16)))
-
-  ;; Pad msg[off..off+rem) (< 16 bytes) with 0x80 followed by zero bytes to 16 bytes, XORed directly with k2.
-  (def- cmac-pad16-xor-loop ((msg str) (off i64) (rem i64) (k2 str) (i i64) (sb !strbuf)) -> str
-    (if (fx>= i 16)
-      (strbuf-to-str sb)
+      sb
       (let ((mb (cond
                   ((fx< i rem) (byte msg (fx+ off i)))
                   ((fx= i rem) 128)
                   (t 0))))
-        (cmac-pad16-xor-loop msg off rem k2 (fx+ i 1)
-                             (strbuf-push-byte! sb (fxxor mb (byte k2 i)))))))
+        (cmac-pad16-push! (strbuf-push-byte! sb (fxxor mb (byte k2 i))) msg off rem k2 (fx+ i 1)))))
 
-  ;; Run CBC-MAC over full blocks starting at off until off >= end-off with zero per-block slice allocations.
-  (def- cmac-cbc-loop ((ks i64-vec) (msg str) (off i64) (end-off i64) (acc str)) -> str
-    (if (fx>= off end-off)
-      acc
-      (cmac-cbc-loop ks msg (fx+ off 16) end-off
-                     (aes/aes-ct-encrypt-block ks (xor16-at acc msg off)))))
-
-  ;; Raw 16-byte RFC 4493 AES-128-CMAC core (caller guarantees 16-byte key; no Result wrapper taint).
+  ;; Raw 16-byte RFC 4493 AES-128-CMAC core (caller guarantees 16-byte key; hardware AES ECB + CBC-MAC).
   (def- aes128-cmac-raw ((key str) (msg str)) -> str
     (let* ((n (len msg))
            (m (if (fx= n 0) 1 (fx/ (fx+ n 15) 16)))
            (last-off (fx* (fx- m 1) 16))
            (rem (fx- n last-off))
-           (ks (aes/aes-ct-key-schedule key))
-           (l-blk (aes/aes-ct-encrypt-block ks (zero-bytes 16)))
+           (l-blk (bytes-aes128-ecb-block key (zero16)))
            (k1 (cmac-dbl l-blk))
-           (k2 (cmac-dbl k1))
-           (m-last (if (and (fx> n 0) (fx= rem 16))
-                     (xor16-at k1 msg last-off)
-                     (cmac-pad16-xor-loop msg last-off rem k2 0 (strbuf-new 16))))
-           (x (cmac-cbc-loop ks msg 0 last-off (zero-bytes 16))))
-      (aes/aes-ct-encrypt-block ks (xor16-at x m-last 0))))
+           (tot (fx* m 16))
+           ((sb !strbuf) (ct-push-u32-range! (strbuf-new tot) msg 0 last-off)))
+      (if (and (fx> n 0) (fx= rem 16))
+        (let ((buf (strbuf-to-str (push-xor16-at! sb k1 msg last-off))))
+          (if (fx= last-off 0) (bytes-aes128-ecb-block key buf) (bytes-aes128-cbc-mac key (zero16) buf)))
+        (let* ((k2 (cmac-dbl k1))
+               (buf (strbuf-to-str (cmac-pad16-push! sb msg last-off rem k2 0))))
+          (if (fx= last-off 0) (bytes-aes128-ecb-block key buf) (bytes-aes128-cbc-mac key (zero16) buf))))))
 
   ;; Compute the 16-byte RFC 4493 AES-128-CMAC of msg under 16-byte key.
   ;; ct-check: 0s,1s
@@ -279,10 +299,9 @@
       ((not (fx= (len irk16) 16)) (res/Err "crypto_wl: ble-ah requires 16-byte IRK"))
       ((not (fx= (len prand3) 3)) (res/Err "crypto_wl: ble-ah requires 3-byte prand"))
       (t
-       (let* ((ks (aes/aes-ct-key-schedule irk16))
-              ((sb !strbuf) (zero-bytes-push! (strbuf-new 16) 13))
+       (let* (((sb !strbuf) (zero-bytes-push! (strbuf-new 16) 13))
               ((sb !strbuf) (ct-push-slice! sb prand3 0 3))
-              (enc (aes/aes-ct-encrypt-block ks (strbuf-to-str sb))))
+              (enc (bytes-aes128-ecb-block irk16 (strbuf-to-str sb))))
          (res/Ok (ct-slice enc 13 16))))))
 
   ;; Reverse 3 bytes from s[off..off+3) into a 3-byte big-endian string.
@@ -320,63 +339,61 @@
     (or (fx= tag-len 0)
         (and (fx>= tag-len 4) (fx<= tag-len 16) (fx= (fxand tag-len 1) 0))))
 
-  ;; Return true when msg-len fits in the L-byte big-endian CCM* length field (< 2^(8*L)).
+  ;; Return true when msg-len fits in the L-byte big-endian CCM* length field (< 2^(8*L)) and 32-bit CTR blocks.
   (def- ccm-len-fits ((msg-len i64) (l-val i64)) -> bool
     (cond
       ((fx< msg-len 0) nil)
-      ((fx>= l-val 8) t)
+      ((fx> l-val 4) (fx< msg-len 68719476704))
       (t (fx< msg-len (fxshl 1 (fx* l-val 8))))))
 
-  ;; Build a 16-byte CCM* counter block A_i = (L-1) || nonce || be_L(ctr).
+  ;; Build a 16-byte CCM* counter block A_i = (L-1) || nonce || be_L(ctr) in one strbuf allocation.
   (def- ccm-counter-block ((nonce str) (l-val i64) (ctr i64)) -> str
-    (cat (bytes-byte (fx- l-val 1)) nonce (encode-be ctr l-val)))
+    (let* (((sb !strbuf) (strbuf-push-byte! (strbuf-new 16) (fx- l-val 1)))
+           ((sb !strbuf) (strbuf-push-str! sb nonce)))
+      (strbuf-to-str (push-be-loop sb ctr (fx* (fx- l-val 1) 8)))))
 
-  ;; Build the 16-byte CCM* initial CBC-MAC block B_0.
-  (def- ccm-b0 ((nonce str) (l-val i64) (has-aad bool) (tag-len i64) (pt-len i64)) -> str
+  ;; Append the 16-byte CCM* initial CBC-MAC block B_0 directly into sb.
+  (def- ccm-push-b0! ((sb !strbuf) (nonce str) (l-val i64) (has-aad bool) (tag-len i64) (pt-len i64)) -> !strbuf
     (let* ((adata-bit (if has-aad 64 0))
            (m-prime (if (fx= tag-len 0) 0 (fxshr (fx- tag-len 2) 1)))
-           (flags (fxor adata-bit (fxor (fxshl m-prime 3) (fx- l-val 1)))))
-      (cat (bytes-byte flags) nonce (encode-be pt-len l-val))))
+           (flags (fxor adata-bit (fxor (fxshl m-prime 3) (fx- l-val 1))))
+           ((sb !strbuf) (strbuf-push-byte! sb flags))
+           ((sb !strbuf) (strbuf-push-str! sb nonce)))
+      (push-be-loop sb pt-len (fx* (fx- l-val 1) 8))))
 
-  ;; Encode RFC 3610 AAD length prefix for non-empty AAD.
-  (def- ccm-aad-header ((aad-len i64)) -> str
-    (cond
-      ((fx< aad-len 65280) (encode-be aad-len 2))
-      ((fx< aad-len 4294967296) (cat (bytes-byte 255) (bytes-byte 254) (encode-be aad-len 4)))
-      (t (cat (bytes-byte 255) (bytes-byte 255) (encode-be aad-len 8)))))
+  ;; Byte length of the RFC 3610 AAD length header for non-empty AAD.
+  (def- ccm-aad-hdr-len ((aad-len i64)) -> i64
+    (cond ((fx< aad-len 65280) 2) ((fx< aad-len 4294967296) 6) (t 10)))
 
-  ;; Pad s with trailing zero bytes to a 16-byte boundary (empty string stays empty).
-  (def- ccm-pad-zeros16 ((s str)) -> str
-    (let ((rem (fxmod (len s) 16)))
-      (if (fx= rem 0) s (cat s (zero-bytes (fx- 16 rem))))))
+  ;; Append RFC 3610 AAD length header, AAD bytes, and trailing zero padding to a 16-byte boundary.
+  (def- ccm-push-aad! ((sb !strbuf) (aad str) (aad-len i64)) -> !strbuf
+    (let* ((hlen (ccm-aad-hdr-len aad-len))
+           ((sb !strbuf)
+            (cond
+              ((fx= hlen 2) (push-be-loop sb aad-len 8))
+              ((fx= hlen 6) (push-be-loop (strbuf-push-byte! (strbuf-push-byte! sb 255) 254) aad-len 24))
+              (t (push-be-loop (strbuf-push-byte! (strbuf-push-byte! sb 255) 255) aad-len 56))))
+           ((sb !strbuf) (strbuf-push-str! sb aad))
+           (pad (fxand (fx- 16 (fxand (fx+ hlen aad-len) 15)) 15)))
+      (zero-bytes-push! sb pad)))
 
-  ;; Compute the unencrypted CCM* CBC-MAC tag T (length tag-len) over B_0, AAD, and plaintext.
-  (def- ccm-cbc-mac ((ks i64-vec) (nonce str) (l-val i64) (aad str) (pt str) (tag-len i64)) -> str
-    (let* ((b0 (ccm-b0 nonce l-val (fx> (len aad) 0) tag-len (len pt)))
-           (x0 (aes/aes-ct-encrypt-block ks b0))
-           (x1 (if (fx= (len aad) 0)
-                 x0
-                 (let ((aad-padded (ccm-pad-zeros16 (cat (ccm-aad-header (len aad)) aad))))
-                   (cmac-cbc-loop ks aad-padded 0 (len aad-padded) x0))))
-           (x2 (if (fx= (len pt) 0)
-                 x1
-                 (let ((pt-padded (ccm-pad-zeros16 pt)))
-                   (cmac-cbc-loop ks pt-padded 0 (len pt-padded) x1)))))
-      (sub x2 0 tag-len)))
-
-  ;; XOR data[off..end) with CCM* CTR keystream blocks starting at counter ctr into sb.
-  (def- ccm-ctr-loop ((ks i64-vec) (nonce str) (l-val i64) (data str) (off i64) (end i64) (ctr i64)
-                      (sb !strbuf)) -> str
-    (if (fx>= off end)
-      (strbuf-to-str sb)
-      (let* ((s-blk (aes/aes-ct-encrypt-block ks (ccm-counter-block nonce l-val ctr)))
-             (rem (fx- end off))
-             (take (if (fx< rem 16) rem 16))
-             (chunk (xor-bytes (sub data off (fx+ off take)) (sub s-blk 0 take))))
-        (ccm-ctr-loop ks nonce l-val data (fx+ off take) end (fx+ ctr 1) (strbuf-push-str! sb chunk)))))
+  ;; Compute the full 16-byte unencrypted CCM* CBC-MAC block over B_0, AAD, and plaintext in one HW AES call.
+  (def- ccm-cbc-mac16 ((key16 str) (nonce str) (l-val i64) (aad str) (pt str) (tag-len i64)) -> str
+    (let* ((alen (len aad))
+           (plen (len pt))
+           (a-tot (if (fx= alen 0) 0 (fxand (fx+ (fx+ (ccm-aad-hdr-len alen) alen) 15) -16)))
+           (p-tot (if (fx= plen 0) 0 (fxand (fx+ plen 15) -16)))
+           ((sb !strbuf) (ccm-push-b0! (strbuf-new (fx+ 16 (fx+ a-tot p-tot))) nonce l-val (fx> alen 0) tag-len plen))
+           ((sb !strbuf) (if (fx= alen 0) sb (ccm-push-aad! sb aad alen)))
+           ((sb !strbuf)
+            (if (fx= plen 0)
+              sb
+              (zero-bytes-push! (strbuf-push-str! sb pt) (fxand (fx- 16 (fxand plen 15)) 15)))))
+      (bytes-aes128-cbc-mac key16 (zero16) (strbuf-to-str sb))))
 
   ;; Encrypt and authenticate plaintext with RFC 3610 / IEEE 802.15.4 AES-128-CCM*.
   ;; Note: tag-len = 0 selects IEEE 802.15.4 encryption-only mode (no integrity over AAD or plaintext).
+  ;; ct-check: 0s,3s
   (def aes128-ccm-star-seal ((key16 str) (nonce str) (aad str) (pt str) (tag-len i64)) -> (res/Result str str)
     (let* ((nlen (len nonce))
            (l-val (fx- 15 nlen)))
@@ -385,15 +402,15 @@
         ((or (fx< nlen 7) (fx> nlen 13)) (res/Err "crypto_wl: ccm* nonce must be 7..13 bytes"))
         ((not (ccm-valid-tag-len tag-len)) (res/Err "crypto_wl: ccm* tag-len must be 0 or even in 4..16"))
         ((not (ccm-len-fits (len pt) l-val)) (res/Err "crypto_wl: ccm* plaintext exceeds 2^(8*L)-1"))
+        ((fx= tag-len 0)
+         (res/Ok (bytes-aes128-ctr32be key16 (ccm-counter-block nonce l-val 1) pt)))
         (t
-         (let* ((ks (aes/aes-ct-key-schedule key16))
-                (ct (ccm-ctr-loop ks nonce l-val pt 0 (len pt) 1 (strbuf-new (len pt)))))
-           (if (fx= tag-len 0)
-             (res/Ok ct)
-             (let* ((t-mac (ccm-cbc-mac ks nonce l-val aad pt tag-len))
-                    (s0 (aes/aes-ct-encrypt-block ks (ccm-counter-block nonce l-val 0)))
-                    (u-tag (xor-bytes t-mac (sub s0 0 tag-len))))
-               (res/Ok (cat ct u-tag)))))))))
+         (let* ((s0 (bytes-aes128-ecb-block key16 (ccm-counter-block nonce l-val 0)))
+                (t-mac (ccm-cbc-mac16 key16 nonce l-val aad pt tag-len))
+                (u-tag (xor-bytes-n t-mac s0 tag-len)))
+           (if (fx= (len pt) 0)
+             (res/Ok u-tag)
+             (res/Ok (cat (bytes-aes128-ctr32be key16 (ccm-counter-block nonce l-val 1) pt) u-tag))))))))
 
   ;; Decrypt and verify ciphertext with RFC 3610 / IEEE 802.15.4 AES-128-CCM* (zero plaintext on tag error).
   ;; Validates tag-len before subtracting from len(ct); tag-len = 0 is encryption-only with no integrity check.
@@ -407,321 +424,151 @@
         ((fx< (len ct) tag-len) (res/Err "crypto_wl: ccm* ciphertext shorter than tag-len"))
         (t
          (let ((pt-len (fx- (len ct) tag-len)))
-           (if (not (ccm-len-fits pt-len l-val))
-             (res/Err "crypto_wl: ccm* ciphertext exceeds 2^(8*L)-1")
-             (let* ((ks (aes/aes-ct-key-schedule key16))
-                    (pt (ccm-ctr-loop ks nonce l-val ct 0 pt-len 1 (strbuf-new pt-len))))
-               (if (fx= tag-len 0)
-                 (res/Ok pt)
-                 (let* ((t-mac (ccm-cbc-mac ks nonce l-val aad pt tag-len))
-                        (s0 (aes/aes-ct-encrypt-block ks (ccm-counter-block nonce l-val 0)))
-                        (expected-u (xor-bytes t-mac (sub s0 0 tag-len)))
-                        (got-u (sub ct pt-len (len ct))))
-                   (if (cr/ct-eq expected-u got-u)
-                     (res/Ok pt)
-                     (res/Err "crypto_wl: ccm* authentication failed")))))))))))
+           (cond
+             ((not (ccm-len-fits pt-len l-val)) (res/Err "crypto_wl: ccm* ciphertext exceeds 2^(8*L)-1"))
+             ((fx= tag-len 0)
+              (res/Ok (bytes-aes128-ctr32be key16 (ccm-counter-block nonce l-val 1) ct)))
+             (t
+              (let* ((s0 (bytes-aes128-ecb-block key16 (ccm-counter-block nonce l-val 0)))
+                     (ct-body (ct-slice-fast ct 0 pt-len))
+                     (pt (if (fx= pt-len 0)
+                           ""
+                           (bytes-aes128-ctr32be key16 (ccm-counter-block nonce l-val 1) ct-body)))
+                     (t-mac (ccm-cbc-mac16 key16 nonce l-val aad pt tag-len))
+                     (expected-u (xor-bytes-n t-mac s0 tag-len))
+                     (got-u (ct-slice-fast ct pt-len (len ct))))
+                (if (cr/ct-eq expected-u got-u)
+                  (res/Ok pt)
+                  (res/Err "crypto_wl: ccm* authentication failed"))))))))))
 
   ;; ==========================================================================
-  ;; 5. Constant-Time Bitsliced AES-128 & AES-256 Inverse Block Cipher (C-WL5/6)
+  ;; 5. Constant-Time AES-128 & AES-256 Inverse Block Cipher (C-WL5/6)
   ;; ==========================================================================
 
-  ;; Evaluate the Boyar-Peralta 113-gate AES S-box on 16-bit lane-0 bit planes ins -> outs.
-  (defmacro wl-aes-sbox (ones ins outs body)
-    (let* ((pf (lambda (s) (sym (cat "wlsbx-" (str s)))))
-           (gates '((y14 x x3 x5) (y13 x x0 x6) (y9 x x0 x3) (y8 x x0 x5) (t0 x x1 x2) (y1 x t0 x7)
-                    (y4 x y1 x3) (y12 x y13 y14) (y2 x y1 x0) (y5 x y1 x6) (y3 x y5 y8) (t1 x x4 y12)
-                    (y15 x t1 x5) (y20 x t1 x1) (y6 x y15 x7) (y10 x y15 t0) (y11 x y20 y9) (y7 x x7 y11)
-                    (y17 x y10 y11) (y19 x y10 y8) (y16 x t0 y11) (y21 x y13 y16) (y18 x x0 y16)
-                    (t2 a y12 y15) (t3 a y3 y6) (t4 x t3 t2) (t5 a y4 x7) (t6 x t5 t2) (t7 a y13 y16)
-                    (t8 a y5 y1) (t9 x t8 t7) (t10 a y2 y7) (t11 x t10 t7) (t12 a y9 y11) (t13 a y14 y17)
-                    (t14 x t13 t12) (t15 a y8 y10) (t16 x t15 t12) (t17 x t4 t14) (t18 x t6 t16)
-                    (t19 x t9 t14) (t20 x t11 t16) (t21 x t17 y20) (t22 x t18 y19) (t23 x t19 y21)
-                    (t24 x t20 y18) (t25 x t21 t22) (t26 a t21 t23) (t27 x t24 t26) (t28 a t25 t27)
-                    (t29 x t28 t22) (t30 x t23 t24) (t31 x t22 t26) (t32 a t31 t30) (t33 x t32 t24)
-                    (t34 x t23 t33) (t35 x t27 t33) (t36 a t24 t35) (t37 x t36 t34) (t38 x t27 t36)
-                    (t39 a t29 t38) (t40 x t25 t39) (t41 x t40 t37) (t42 x t29 t33) (t43 x t29 t40)
-                    (t44 x t33 t37) (t45 x t42 t41)
-                    (z0 a t44 y15) (z1 a t37 y6) (z2 a t33 x7) (z3 a t43 y16) (z4 a t40 y1) (z5 a t29 y7)
-                    (z6 a t42 y11) (z7 a t45 y17) (z8 a t41 y10) (z9 a t44 y12) (z10 a t37 y3)
-                    (z11 a t33 y4) (z12 a t43 y13) (z13 a t40 y5) (z14 a t29 y2) (z15 a t42 y9)
-                    (z16 a t45 y14) (z17 a t41 y8)
-                    (t46 x z15 z16) (t47 x z10 z11) (t48 x z5 z13) (t49 x z9 z10) (t50 x z2 z12)
-                    (t51 x z2 z5) (t52 x z7 z8) (t53 x z0 z3) (t54 x z6 z7) (t55 x z16 z17) (t56 x z12 t48)
-                    (t57 x t50 t53) (t58 x z4 t46) (t59 x z3 t54) (t60 x t46 t57) (t61 x z14 t57)
-                    (t62 x t52 t58) (t63 x t49 t58) (t64 x z4 t59) (t65 x t61 t62) (t66 x z1 t63)
-                    (s0 x t59 t63) (s6 n t56 t62) (s7 n t48 t60) (t67 x t64 t65) (s3 x t53 t66)
-                    (s4 x t51 t66) (s5 x t47 t65) (s1 n t64 s3) (s2 n t55 t67)))
-           (in-b (lambda (self i xs acc)
-                   (if (null xs) acc
-                     (self self (+ i 1) (cdr xs)
-                           (cons (list (pf (sym (cat "x" (str (- 7 i))))) (car xs)) acc)))))
-           (g-b (lambda (self gs acc)
-                  (if (null gs) acc
-                    (let* ((g (car gs)) (op (car (cdr g)))
-                           (ga (pf (car (cdr (cdr g))))) (gb (pf (car (cdr (cdr (cdr g)))))))
-                      (self self (cdr gs)
-                            (cons (list (pf (car g))
-                                        (case op
-                                          (a (list 'fxand ga gb))
-                                          (n (list 'fxxor (list 'fxxor ga gb) ones))
-                                          (else (list 'fxxor ga gb))))
-                                  acc))))))
-           (out-b (lambda (self i os acc)
-                    (if (null os) acc
-                      (self self (+ i 1) (cdr os)
-                            (cons (list (car os) (pf (sym (cat "s" (str (- 7 i)))))) acc))))))
-      (list 'let* (reverse (out-b out-b 0 outs (g-b g-b gates (in-b in-b 0 ins nil)))) body)))
-
-  ;; Evaluate FIPS 197 InvSubBytes on 16-bit planes via Aff^-1(S(Aff^-1(x))) with zero tables.
-  (def- ct-inv-sbox ((p0 i64) (p1 i64) (p2 i64) (p3 i64) (p4 i64) (p5 i64) (p6 i64) (p7 i64))
-                    -> (values i64 i64 i64 i64 i64 i64 i64 i64)
-    (let* ((a0 (fxxor (fxxor p2 p5) (fxxor p7 65535)))
-           (a1 (fxxor (fxxor p3 p6) p0))
-           (a2 (fxxor (fxxor p4 p7) (fxxor p1 65535)))
-           (a3 (fxxor (fxxor p5 p0) p2))
-           (a4 (fxxor (fxxor p6 p1) p3))
-           (a5 (fxxor (fxxor p7 p2) p4))
-           (a6 (fxxor (fxxor p0 p3) p5))
-           (a7 (fxxor (fxxor p1 p4) p6)))
-      (wl-aes-sbox 65535 (a0 a1 a2 a3 a4 a5 a6 a7) (s0 s1 s2 s3 s4 s5 s6 s7)
-        (values (fxxor (fxxor s2 s5) (fxxor s7 65535))
-                (fxxor (fxxor s3 s6) s0)
-                (fxxor (fxxor s4 s7) (fxxor s1 65535))
-                (fxxor (fxxor s5 s0) s2)
-                (fxxor (fxxor s6 s1) s3)
-                (fxxor (fxxor s7 s2) s4)
-                (fxxor (fxxor s0 s3) s5)
-                (fxxor (fxxor s1 s4) s6)))))
-
-  ;; InvShiftRows on one 16-bit lane-0 plane: row r rotates right by r columns.
-  (def- inv-shift-rows ((p i64)) -> i64
-    (fxor (fxor (fxor (fxand p 15) (fxand (fxshl p 1) 224))
-                (fxor (fxand (fxshr p 3) 16) (fxand (fxshl p 2) 3072)))
-          (fxor (fxor (fxand (fxshr p 2) 768) (fxand (fxshr p 1) 28672))
-                (fxand (fxshl p 3) 32768))))
-
-  ;; Row rotation by one inside every column of a 16-bit lane-0 plane.
-  (def- rot-r1-16 ((p i64)) -> i64
-    (fxor (fxand (fxshr p 4) 4095) (fxand (fxshl p 12) 61440)))
-
-  ;; Row rotation by two inside every column of a 16-bit lane-0 plane.
-  (def- rot-r2-16 ((p i64)) -> i64
-    (fxor (fxand (fxshr p 8) 255) (fxand (fxshl p 8) 65280)))
-
-  ;; Forward MixColumns on one plane: xtime(t) ^ v ^ R2(t).
-  (def- mix-plane-16 ((xt i64) (v i64) (tt i64)) -> i64
-    (fxxor (fxxor xt v) (rot-r2-16 tt)))
-
-  ;; Forward MixColumns on 8 16-bit planes, used after PreMix to complete InvMixColumns.
-  (def- ct-mix-cols-16 ((w0 i64) (w1 i64) (w2 i64) (w3 i64) (w4 i64) (w5 i64) (w6 i64) (w7 i64))
-                       -> (values i64 i64 i64 i64 i64 i64 i64 i64)
-    (let* ((v0 (rot-r1-16 w0)) (v1 (rot-r1-16 w1)) (v2 (rot-r1-16 w2)) (v3 (rot-r1-16 w3))
-           (v4 (rot-r1-16 w4)) (v5 (rot-r1-16 w5)) (v6 (rot-r1-16 w6)) (v7 (rot-r1-16 w7))
-           (t0 (fxxor w0 v0)) (t1 (fxxor w1 v1)) (t2 (fxxor w2 v2)) (t3 (fxxor w3 v3))
-           (t4 (fxxor w4 v4)) (t5 (fxxor w5 v5)) (t6 (fxxor w6 v6)) (t7 (fxxor w7 v7)))
-      (values (mix-plane-16 t7 v0 t0) (mix-plane-16 (fxxor t0 t7) v1 t1)
-              (mix-plane-16 t1 v2 t2) (mix-plane-16 (fxxor t2 t7) v3 t3)
-              (mix-plane-16 (fxxor t3 t7) v4 t4) (mix-plane-16 t4 v5 t5)
-              (mix-plane-16 t5 v6 t6) (mix-plane-16 t6 v7 t7))))
-
-  ;; FIPS 197 InvMixColumns on 8 16-bit planes via PreMix([05,00,04,00]) followed by MixColumns.
-  (def- ct-inv-mix-cols ((u0 i64) (u1 i64) (u2 i64) (u3 i64) (u4 i64) (u5 i64) (u6 i64) (u7 i64))
-                        -> (values i64 i64 i64 i64 i64 i64 i64 i64)
-    (let* ((d0 (fxxor u0 (rot-r2-16 u0))) (d1 (fxxor u1 (rot-r2-16 u1)))
-           (d2 (fxxor u2 (rot-r2-16 u2))) (d3 (fxxor u3 (rot-r2-16 u3)))
-           (d4 (fxxor u4 (rot-r2-16 u4))) (d5 (fxxor u5 (rot-r2-16 u5)))
-           (d6 (fxxor u6 (rot-r2-16 u6))) (d7 (fxxor u7 (rot-r2-16 u7)))
-           (x0 d7) (x1 (fxxor d0 d7)) (x2 d1) (x3 (fxxor d2 d7))
-           (x4 (fxxor d3 d7)) (x5 d4) (x6 d5) (x7 d6))
-      (ct-mix-cols-16 (fxxor u0 x7) (fxxor u1 (fxxor x0 x7))
-                      (fxxor u2 x1) (fxxor u3 (fxxor x2 x7))
-                      (fxxor u4 (fxxor x3 x7)) (fxxor u5 x4)
-                      (fxxor u6 x5) (fxxor u7 x6))))
-
-  ;; Extract the 16-bit lane-0 plane k of round key r from an aes-ct-key-schedule vector.
-  (def- rk-plane16 ((ks i64-vec) (r i64) (k i64)) -> i64
-    (fxand (at ks (fx+ (fx* r 8) k)) 65535))
-
-  ;; Pack bit plane k of one 16-byte block (column words w0..w3) into a 16-bit lane-0 plane.
-  (def- gather16 ((k i64) (w0 i64) (w1 i64) (w2 i64) (w3 i64)) -> i64
-    (let* ((m 16843009)
-           (x (fxor (fxor (fxand (fxshr w0 k) m) (fxshl (fxand (fxshr w1 k) m) 1))
-                    (fxor (fxshl (fxand (fxshr w2 k) m) 2) (fxshl (fxand (fxshr w3 k) m) 3))))
-           (y (fxand (fxor x (fxshr x 4)) 16711935)))
-      (fxand (fxor y (fxshr y 8)) 65535)))
-
-  ;; Inverse of gather16: expand a 16-bit plane so bit 4r+c returns to bit 8r+c.
-  (def- spread16 ((p i64)) -> i64
-    (let* ((z (fxand p 65535))
-           (y (fxand (fxor z (fxshl z 8)) 16711935)))
-      (fxand (fxor y (fxshl y 4)) 252645135)))
-
-  ;; Reassemble column word c from the 8 spread planes x0..x7.
-  (def- word-of16 ((c i64) (x0 i64) (x1 i64) (x2 i64) (x3 i64) (x4 i64) (x5 i64) (x6 i64) (x7 i64)) -> i64
-    (let ((m 16843009))
-      (fxor (fxor (fxor (fxand (fxshr x0 c) m) (fxshl (fxand (fxshr x1 c) m) 1))
-                  (fxor (fxshl (fxand (fxshr x2 c) m) 2) (fxshl (fxand (fxshr x3 c) m) 3)))
-            (fxor (fxor (fxshl (fxand (fxshr x4 c) m) 4) (fxshl (fxand (fxshr x5 c) m) 5))
-                  (fxor (fxshl (fxand (fxshr x6 c) m) 6) (fxshl (fxand (fxshr x7 c) m) 7))))))
-
-  ;; Execute FIPS 197 InvCipher rounds r down to 0 on 16-bit bit planes.
-  (def- ct-inv-rounds ((ks i64-vec) (r i64) (p0 i64) (p1 i64) (p2 i64) (p3 i64)
-                       (p4 i64) (p5 i64) (p6 i64) (p7 i64)) -> (values i64 i64 i64 i64 i64 i64 i64 i64)
-    (bind ((s0 i64) (s1 i64) (s2 i64) (s3 i64) (s4 i64) (s5 i64) (s6 i64) (s7 i64))
-          (ct-inv-sbox (inv-shift-rows p0) (inv-shift-rows p1) (inv-shift-rows p2) (inv-shift-rows p3)
-                       (inv-shift-rows p4) (inv-shift-rows p5) (inv-shift-rows p6) (inv-shift-rows p7))
-      (let ((u0 (fxxor s0 (rk-plane16 ks r 0))) (u1 (fxxor s1 (rk-plane16 ks r 1)))
-            (u2 (fxxor s2 (rk-plane16 ks r 2))) (u3 (fxxor s3 (rk-plane16 ks r 3)))
-            (u4 (fxxor s4 (rk-plane16 ks r 4))) (u5 (fxxor s5 (rk-plane16 ks r 5)))
-            (u6 (fxxor s6 (rk-plane16 ks r 6))) (u7 (fxxor s7 (rk-plane16 ks r 7))))
-        (if (fx= r 0)
-          (values u0 u1 u2 u3 u4 u5 u6 u7)
-          (bind ((m0 i64) (m1 i64) (m2 i64) (m3 i64) (m4 i64) (m5 i64) (m6 i64) (m7 i64))
-                (ct-inv-mix-cols u0 u1 u2 u3 u4 u5 u6 u7)
-            (ct-inv-rounds ks (fx- r 1) m0 m1 m2 m3 m4 m5 m6 m7))))))
-
-  ;; Decrypt one 16-byte block under an expanded AES-128 or AES-256 key schedule.
-  (def- ct-decrypt-block-ks ((ks i64-vec) (block str)) -> str
-    (let* ((nr (fx- (fxshr (len ks) 3) 1))
-           (a0 (bytes-u32-at block 0)) (a1 (bytes-u32-at block 4))
-           (a2 (bytes-u32-at block 8)) (a3 (bytes-u32-at block 12)))
-      (bind ((p0 i64) (p1 i64) (p2 i64) (p3 i64) (p4 i64) (p5 i64) (p6 i64) (p7 i64))
-            (ct-inv-rounds ks (fx- nr 1)
-              (fxxor (gather16 0 a0 a1 a2 a3) (rk-plane16 ks nr 0))
-              (fxxor (gather16 1 a0 a1 a2 a3) (rk-plane16 ks nr 1))
-              (fxxor (gather16 2 a0 a1 a2 a3) (rk-plane16 ks nr 2))
-              (fxxor (gather16 3 a0 a1 a2 a3) (rk-plane16 ks nr 3))
-              (fxxor (gather16 4 a0 a1 a2 a3) (rk-plane16 ks nr 4))
-              (fxxor (gather16 5 a0 a1 a2 a3) (rk-plane16 ks nr 5))
-              (fxxor (gather16 6 a0 a1 a2 a3) (rk-plane16 ks nr 6))
-              (fxxor (gather16 7 a0 a1 a2 a3) (rk-plane16 ks nr 7)))
-        (let* ((x0 (spread16 p0)) (x1 (spread16 p1)) (x2 (spread16 p2)) (x3 (spread16 p3))
-               (x4 (spread16 p4)) (x5 (spread16 p5)) (x6 (spread16 p6)) (x7 (spread16 p7))
-               ((sb !strbuf) (strbuf-new 16))
-               ((sb !strbuf) (strbuf-push-u32! sb (word-of16 0 x0 x1 x2 x3 x4 x5 x6 x7)))
-               ((sb !strbuf) (strbuf-push-u32! sb (word-of16 1 x0 x1 x2 x3 x4 x5 x6 x7)))
-               ((sb !strbuf) (strbuf-push-u32! sb (word-of16 2 x0 x1 x2 x3 x4 x5 x6 x7)))
-               ((sb !strbuf) (strbuf-push-u32! sb (word-of16 3 x0 x1 x2 x3 x4 x5 x6 x7))))
-          (strbuf-to-str sb)))))
-
-  ;; Constant-time bitsliced AES-128 single-block decryption (zero lookup tables).
+  ;; Constant-time AES-128 single-block decryption (hardware AES-NI/AArch64 AESD with CT portable fallback).
   ;; ct-check: 0s,1s
   (def aes128-ct-decrypt-block ((key str) (block str)) -> (res/Result str str)
     (cond
       ((not (fx= (len key) 16)) (res/Err "crypto_wl: aes128-ct-decrypt-block requires a 16-byte key"))
       ((not (fx= (len block) 16)) (res/Err "crypto_wl: aes128-ct-decrypt-block requires a 16-byte block"))
-      (t (res/Ok (ct-decrypt-block-ks (aes/aes-ct-key-schedule key) block)))))
+      (t (res/Ok (bytes-aes128-ecb-decrypt-block key block)))))
 
-  ;; Constant-time bitsliced AES-256 single-block decryption (zero lookup tables).
+  ;; Constant-time AES-256 single-block decryption (hardware AES-NI/AArch64 AESD with CT portable fallback).
   ;; ct-check: 0s,1s
   (def aes256-ct-decrypt-block ((key str) (block str)) -> (res/Result str str)
     (cond
       ((not (fx= (len key) 32)) (res/Err "crypto_wl: aes256-ct-decrypt-block requires a 32-byte key"))
       ((not (fx= (len block) 16)) (res/Err "crypto_wl: aes256-ct-decrypt-block requires a 16-byte block"))
-      (t (res/Ok (ct-decrypt-block-ks (aes/aes-ct-key-schedule key) block)))))
+      (t (res/Ok (bytes-aes256-ecb-decrypt-block key block)))))
 
   ;; ==========================================================================
   ;; 6. RFC 3394 AES-128 & AES-256 Key Wrap (C-WL5 / C-WL6)
   ;; ==========================================================================
 
-  ;; Return the 8-byte RFC 3394 default initial value 0xA6A6A6A6A6A6A6A6.
-  (def- kw-aiv () -> str
-    (let* (((sb !strbuf) (strbuf-new 8))
-           ((sb !strbuf) (strbuf-push-byte! sb 166))
-           ((sb !strbuf) (strbuf-push-byte! sb 166))
-           ((sb !strbuf) (strbuf-push-byte! sb 166))
-           ((sb !strbuf) (strbuf-push-byte! sb 166))
-           ((sb !strbuf) (strbuf-push-byte! sb 166))
-           ((sb !strbuf) (strbuf-push-byte! sb 166))
-           ((sb !strbuf) (strbuf-push-byte! sb 166))
-           ((sb !strbuf) (strbuf-push-byte! sb 166)))
-      (strbuf-to-str sb)))
+  ;; Load 2*n little-endian u32 words from s[off..off+8*n) into r[0..2*n) (masked to 32 bits for fixnum proof).
+  (def- kw-load-words ((s str) (off i64) (i i64) (nw i64) (r !i64-vec)) -> !i64-vec
+    (if (fx>= i nw)
+      r
+      (kw-load-words s off (fx+ i 1) nw (put r i (fxand (bytes-u32-at s (fx+ off (fxshl i 2))) 4294967295)))))
 
-  ;; XOR a non-negative integer t as 64-bit big-endian into an 8-byte block a.
-  (def- kw-xor-t ((a str) (t-val i64)) -> str
-    (xor-bytes a (encode-be t-val 8)))
-
-  ;; Convert an 8-byte-multiple u8-vec r[off..end) to a byte string via 32-bit word loads.
-  (def- kw-u8v->str ((r u8-vec) (off i64) (end i64) (sb !strbuf)) -> str
-    (if (fx>= off end)
+  ;; Serialize 2*n little-endian u32 words from r[0..2*n) into sb.
+  (def- kw-store-words ((r i64-vec) (i i64) (nw i64) (sb !strbuf)) -> str
+    (if (fx>= i nw)
       (strbuf-to-str sb)
-      (kw-u8v->str r (fx+ off 4) end (strbuf-push-u32! sb (u8-vec-u32-at r off)))))
+      (kw-store-words r (fx+ i 1) nw (strbuf-push-u32! sb (at r i)))))
 
-  ;; Tail-recursive RFC 3394 wrap loop over rounds j = 0..5 and blocks i = 1..n.
-  (def- kw-wrap-loop ((ks i64-vec) (j i64) (i i64) (n i64) (a str) (r !u8-vec)) -> str
+  ;; Pack two big-endian u32 words (a-hi, a-lo) and two little-endian u32 words (r0, r1) into a 16-byte AES block.
+  (def- kw-pack-blk ((a-hi i64) (a-lo i64) (r0 i64) (r1 i64)) -> str
+    (let* (((sb !strbuf) (strbuf-new 16))
+           ((sb !strbuf) (strbuf-push-u32! sb (u32-bswap a-hi)))
+           ((sb !strbuf) (strbuf-push-u32! sb (u32-bswap a-lo)))
+           ((sb !strbuf) (strbuf-push-u32! sb r0)))
+      (strbuf-to-str (strbuf-push-u32! sb r1))))
+
+  ;; Tail-recursive RFC 3394 wrap loop over rounds j = 0..5 and blocks i = 1..n (hardware AES ECB).
+  (def- kw-wrap-loop ((kek str) (aes256 bool) (j i64) (i i64) (n i64) (a-hi i64) (a-lo i64) (r !i64-vec)) -> str
     (cond
-      ((fx>= j 6) (cat a (kw-u8v->str r 0 (fxshl n 3) (strbuf-new (fxshl n 3)))))
-      ((fx> i n) (kw-wrap-loop ks (fx+ j 1) 1 n a r))
+      ((fx>= j 6)
+       (let* (((sb !strbuf) (strbuf-new (fx+ 8 (fxshl n 3))))
+              ((sb !strbuf) (strbuf-push-u32! sb (u32-bswap a-hi)))
+              ((sb !strbuf) (strbuf-push-u32! sb (u32-bswap a-lo))))
+         (kw-store-words r 0 (fxshl n 1) sb)))
+      ((fx> i n) (kw-wrap-loop kek aes256 (fx+ j 1) 1 n a-hi a-lo r))
       (t
-       (let* ((off (fxshl (fx- i 1) 3))
-              (ri (cat (bytes-u32 (u8-vec-u32-at r off)) (bytes-u32 (u8-vec-u32-at r (fx+ off 4)))))
-              (b (aes/aes-ct-encrypt-block ks (cat a ri)))
+       (let* ((idx (fxshl (fx- i 1) 1))
+              (blk (kw-pack-blk a-hi a-lo (at r idx) (at r (fx+ idx 1))))
+              (b (if aes256 (bytes-aes256-ecb-block kek blk) (bytes-aes128-ecb-block kek blk)))
               (t-val (fx+ (fx* n j) i))
-              (next-a (kw-xor-t (sub b 0 8) t-val))
-              ((r !u8-vec) (u8-vec-copy-str r off (sub b 8 16))))
-         (kw-wrap-loop ks j (fx+ i 1) n next-a r)))))
+              (next-hi (fxxor (bytes-u32be-at b 0) (fxshr t-val 32)))
+              (next-lo (fxxor (bytes-u32be-at b 4) (fxand t-val 4294967295)))
+              ((r !i64-vec) (put (put r idx (fxand (bytes-u32-at b 8) 4294967295))
+                                 (fx+ idx 1) (fxand (bytes-u32-at b 12) 4294967295))))
+         (kw-wrap-loop kek aes256 j (fx+ i 1) n next-hi next-lo r)))))
 
   ;; Tail-recursive RFC 3394 unwrap loop over rounds j = 5..0 and blocks i = n..1 with CT AIV check.
-  (def- kw-unwrap-loop ((ks i64-vec) (j i64) (i i64) (n i64) (a str) (r !u8-vec)) -> (res/Result str str)
+  (def- kw-unwrap-loop ((kek str) (aes256 bool) (j i64) (i i64) (n i64) (a-hi i64) (a-lo i64)
+                        (r !i64-vec)) -> (res/Result str str)
     (cond
       ((fx< j 0)
-       (if (cr/ct-eq a (kw-aiv))
-         (res/Ok (kw-u8v->str r 0 (fxshl n 3) (strbuf-new (fxshl n 3))))
+       (if (fx= (fxor (fxxor a-hi 2795939494) (fxxor a-lo 2795939494)) 0)
+         (res/Ok (kw-store-words r 0 (fxshl n 1) (strbuf-new (fxshl n 3))))
          (res/Err "crypto_wl: aes-kw integrity check failed")))
-      ((fx< i 1) (kw-unwrap-loop ks (fx- j 1) n n a r))
+      ((fx< i 1) (kw-unwrap-loop kek aes256 (fx- j 1) n n a-hi a-lo r))
       (t
-       (let* ((off (fxshl (fx- i 1) 3))
-              (ri (cat (bytes-u32 (u8-vec-u32-at r off)) (bytes-u32 (u8-vec-u32-at r (fx+ off 4)))))
+       (let* ((idx (fxshl (fx- i 1) 1))
               (t-val (fx+ (fx* n j) i))
-              (b (ct-decrypt-block-ks ks (cat (kw-xor-t a t-val) ri)))
-              (next-a (sub b 0 8))
-              ((r !u8-vec) (u8-vec-copy-str r off (sub b 8 16))))
-         (kw-unwrap-loop ks j (fx- i 1) n next-a r)))))
+              (blk (kw-pack-blk (fxxor a-hi (fxshr t-val 32)) (fxxor a-lo (fxand t-val 4294967295))
+                                (at r idx) (at r (fx+ idx 1))))
+              (b (if aes256 (bytes-aes256-ecb-decrypt-block kek blk) (bytes-aes128-ecb-decrypt-block kek blk)))
+              (next-hi (bytes-u32be-at b 0))
+              (next-lo (bytes-u32be-at b 4))
+              ((r !i64-vec) (put (put r idx (fxand (bytes-u32-at b 8) 4294967295))
+                                 (fx+ idx 1) (fxand (bytes-u32-at b 12) 4294967295))))
+         (kw-unwrap-loop kek aes256 j (fx- i 1) n next-hi next-lo r)))))
 
   ;; Shared RFC 3394 wrap implementation for a validated KEK.
-  (def- kw-wrap-core ((kek str) (plain str)) -> (res/Result str str)
+  (def- kw-wrap-core ((kek str) (aes256 bool) (plain str)) -> (res/Result str str)
     (let ((plen (len plain)))
       (if (or (fx< plen 16) (not (fx= (fxmod plen 8) 0)))
         (res/Err "crypto_wl: aes-kw plaintext must be a multiple of 8 bytes and >= 16 bytes")
         (let* ((n (fxshr plen 3))
-               (ks (aes/aes-ct-key-schedule kek))
-               ((r !u8-vec) (u8-vec-copy-str (u8-vec-make plen 0) 0 plain)))
-          (res/Ok (kw-wrap-loop ks 0 1 n (kw-aiv) r))))))
+               ((r !i64-vec) (kw-load-words plain 0 0 (fxshl n 1) (i64-vec-make (fxshl n 1) 0))))
+          (res/Ok (kw-wrap-loop kek aes256 0 1 n 2795939494 2795939494 r))))))
 
   ;; Shared RFC 3394 unwrap implementation for a validated KEK.
-  (def- kw-unwrap-core ((kek str) (wrapped str)) -> (res/Result str str)
+  (def- kw-unwrap-core ((kek str) (aes256 bool) (wrapped str)) -> (res/Result str str)
     (let ((wlen (len wrapped)))
       (if (or (fx< wlen 24) (not (fx= (fxmod wlen 8) 0)))
         (res/Err "crypto_wl: aes-kw wrapped key must be a multiple of 8 bytes and >= 24 bytes")
         (let* ((n (fx- (fxshr wlen 3) 1))
-               (ks (aes/aes-ct-key-schedule kek))
-               (a (sub wrapped 0 8))
-               ((r !u8-vec) (u8-vec-copy-str (u8-vec-make (fx- wlen 8) 0) 0 (sub wrapped 8 wlen))))
-          (kw-unwrap-loop ks 5 n n a r)))))
+               (a-hi (bytes-u32be-at wrapped 0))
+               (a-lo (bytes-u32be-at wrapped 4))
+               ((r !i64-vec) (kw-load-words wrapped 8 0 (fxshl n 1) (i64-vec-make (fxshl n 1) 0))))
+          (kw-unwrap-loop kek aes256 5 n n a-hi a-lo r)))))
 
   ;; Wrap key material under a 16-byte KEK using RFC 3394 AES-128 Key Wrap.
   (def aes128-kw-wrap ((kek16 str) (plain str)) -> (res/Result str str)
     (if (not (fx= (len kek16) 16))
       (res/Err "crypto_wl: aes128-kw-wrap requires a 16-byte KEK")
-      (kw-wrap-core kek16 plain)))
+      (kw-wrap-core kek16 nil plain)))
 
   ;; Unwrap and verify key material under a 16-byte KEK using RFC 3394 AES-128 Key Wrap.
   (def aes128-kw-unwrap ((kek16 str) (wrapped str)) -> (res/Result str str)
     (if (not (fx= (len kek16) 16))
       (res/Err "crypto_wl: aes128-kw-unwrap requires a 16-byte KEK")
-      (kw-unwrap-core kek16 wrapped)))
+      (kw-unwrap-core kek16 nil wrapped)))
 
   ;; Wrap key material under a 32-byte KEK using RFC 3394 AES-256 Key Wrap.
   (def aes256-kw-wrap ((kek32 str) (plain str)) -> (res/Result str str)
     (if (not (fx= (len kek32) 32))
       (res/Err "crypto_wl: aes256-kw-wrap requires a 32-byte KEK")
-      (kw-wrap-core kek32 plain)))
+      (kw-wrap-core kek32 t plain)))
 
   ;; Unwrap and verify key material under a 32-byte KEK using RFC 3394 AES-256 Key Wrap.
   (def aes256-kw-unwrap ((kek32 str) (wrapped str)) -> (res/Result str str)
     (if (not (fx= (len kek32) 32))
       (res/Err "crypto_wl: aes256-kw-unwrap requires a 32-byte KEK")
-      (kw-unwrap-core kek32 wrapped)))
+      (kw-unwrap-core kek32 t wrapped)))
 
   ;; ==========================================================================
   ;; 7. RFC 2104 HMAC-SHA-384, RFC 5869 HKDF-SHA-384 & IEEE 802.11 KDFs
@@ -755,7 +602,7 @@
       ((fx< length 0) (res/Err "crypto_wl: hkdf-sha384 length must be non-negative"))
       ((fx> length 12240) (res/Err "crypto_wl: hkdf-sha384 length exceeds 255 * 48"))
       ((fx= length 0) (res/Ok ""))
-      (t (res/Ok (sub (hkdf-sha384-loop prk48 info (fx/ (fx+ length 47) 48) 1 "" nil) 0 length)))))
+      (t (res/Ok (ct-slice-fast (hkdf-sha384-loop prk48 info (fx/ (fx+ length 47) 48) 1 "" nil) 0 length)))))
 
   ;; Perform combined RFC 5869 HKDF-Extract and HKDF-Expand with SHA-384.
   (def hkdf-sha384 ((salt str) (ikm str) (info str) (length i64)) -> (res/Result str str)
@@ -777,19 +624,19 @@
        (let* ((out-bytes (fxshr out-bits 3))
               (iters (fx/ (fx+ out-bytes 31) 32))
               (body (cat label ctx (u16-le out-bits))))
-         (res/Ok (sub (kdf256-loop key body iters 1 nil) 0 out-bytes))))))
+         (res/Ok (ct-slice-fast (kdf256-loop key body iters 1 nil) 0 out-bytes))))))
 
   ;; Derive IEEE 802.11 SAE KCK[32] and PMK[32] via KDF-SHA-256-512.
   (def ieee80211-kdf-sha256-512 ((keyseed str) (label str) (ctx str)) -> (res/Result (pair str str) str)
     (match (ieee80211-kdf-sha256 keyseed label ctx 512)
       ((res/Err e) (res/Err e))
-      ((res/Ok raw) (res/Ok (cons (sub raw 0 32) (sub raw 32 64))))))
+      ((res/Ok raw) (res/Ok (cons (ct-slice-fast raw 0 32) (ct-slice-fast raw 32 64))))))
 
   ;; Derive IEEE 802.11 PTK tuple (KCK[16], KEK[16], TK[16]) via KDF-SHA-256-384.
   (def ieee80211-kdf-sha256-384 ((pmk str) (label str) (ctx str)) -> (res/Result (list str) str)
     (match (ieee80211-kdf-sha256 pmk label ctx 384)
       ((res/Err e) (res/Err e))
-      ((res/Ok raw) (res/Ok (list (sub raw 0 16) (sub raw 16 32) (sub raw 32 48))))))
+      ((res/Ok raw) (res/Ok (list (ct-slice-fast raw 0 16) (ct-slice-fast raw 16 32) (ct-slice-fast raw 32 48))))))
 
   ;; Generate IEEE 802.11-2020 12.7.1.7.2 KDF-SHA-384 blocks i..iters.
   (def- kdf384-loop ((key str) (body str) (iters i64) (i i64) (acc (list str))) -> str
@@ -807,28 +654,29 @@
        (let* ((out-bytes (fxshr out-bits 3))
               (iters (fx/ (fx+ out-bytes 47) 48))
               (body (cat label ctx (u16-le out-bits))))
-         (res/Ok (sub (kdf384-loop key body iters 1 nil) 0 out-bytes))))))
+         (res/Ok (ct-slice-fast (kdf384-loop key body iters 1 nil) 0 out-bytes))))))
 
   ;; Derive IEEE 802.11 SAE-H2E/Suite-B KCK[48] and PMK[48] via KDF-SHA-384-768.
   (def ieee80211-kdf-sha384-768 ((keyseed str) (label str) (ctx str)) -> (res/Result (pair str str) str)
     (match (ieee80211-kdf-sha384 keyseed label ctx 768)
       ((res/Err e) (res/Err e))
-      ((res/Ok raw) (res/Ok (cons (sub raw 0 48) (sub raw 48 96))))))
+      ((res/Ok raw) (res/Ok (cons (ct-slice-fast raw 0 48) (ct-slice-fast raw 48 96))))))
 
   ;; Derive IEEE 802.11 GCMP-256 PTK tuple (KCK[24], KEK[32], TK[32]) via KDF-SHA-384-704.
   (def ieee80211-kdf-sha384-704 ((pmk str) (label str) (ctx str)) -> (res/Result (list str) str)
     (match (ieee80211-kdf-sha384 pmk label ctx 704)
       ((res/Err e) (res/Err e))
-      ((res/Ok raw) (res/Ok (list (sub raw 0 24) (sub raw 24 56) (sub raw 56 88))))))
+      ((res/Ok raw) (res/Ok (list (ct-slice-fast raw 0 24) (ct-slice-fast raw 24 56) (ct-slice-fast raw 56 88))))))
 
   ;; Derive a deterministic 6-byte locally-administered unicast MAC for an SSID from a boot secret.
   (def wl-boot-mac-derive ((boot-mac-secret str) (ssid str)) -> (res/Result str str)
     (if (fx= (len boot-mac-secret) 0)
       (res/Err "crypto_wl: wl-boot-mac-derive requires a non-empty boot-mac-secret")
       (let* ((digest (cr/hmac-sha256 boot-mac-secret (cat "alienos-wl-mac-v1:" ssid)))
-             (b0 (fxor (fxand (byte digest 0) 252) 2)))
-        (res/Ok (cat (bytes-byte b0) (sub digest 1 6))))))
+             (b0 (fxor (fxand (byte digest 0) 252) 2))
+             ((sb !strbuf) (strbuf-push-byte! (strbuf-new 6) b0)))
+        (res/Ok (strbuf-to-str (ct-push-slice! sb digest 1 6))))))
 
   ;; Return a 16-byte domain-separated SHA-256 fingerprint for high-entropy session keys only (not PSKs/passwords).
   (def wl-key-fingerprint ((key str)) -> str
-    (sub (cr/sha256 (cat "alienos-wl-kfp-v1:" key)) 0 16)))
+    (ct-slice-fast (cr/sha256 (cat "alienos-wl-kfp-v1:" key)) 0 16)))

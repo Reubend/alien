@@ -978,6 +978,9 @@ def xav_a64_csp_rt_nogc_names() -> list[Any]:
         "rt_b_u64_gt",
         "rt_b_u64_ge",
         "rt_aead_aes128_ecb_hw",
+        "rt_aead_aes_ecb_hw",
+        "rt_aead_aes128_cbcmac_hw",
+        "rt_aead_aes128_ctr_hw",
         "rt_aead_aes128_gcm_hw",
         "rt_aead_aes256_gcm_hw",
         "rt_aead_chacha20_avx2",
@@ -1007,6 +1010,19 @@ def xav_a64_csp_rt_nogc_names() -> list[Any]:
         "rt_ext_bytes_eq_str_at",
         "rt_ext_bytes_cmp_str_range",
         "rt_ext_bytes_crc32c",
+        "rt_mut_bytes_len",
+        "rt_mut_bytes_u8_at",
+        "rt_mut_bytes_u16_at",
+        "rt_mut_bytes_u32_at",
+        "rt_mut_bytes_set_u8",
+        "rt_mut_bytes_set_u16",
+        "rt_mut_bytes_set_u32",
+        "rt_mut_bytes_set_i64",
+        "rt_mut_bytes_fill",
+        "rt_mut_bytes_copy_from",
+        "rt_mut_bytes_swizzle4",
+        "rt_mut_bytes_color_conv",
+        "rt_mut_bytes_png_unfilter",
         "rt_ffi_find_json_special",
         "rt_ffi_skip_json_ws",
         "rt_ffi_span_eq",
@@ -2901,11 +2917,27 @@ def xav_a64_gc_rt_fix_ret_p(tgt: str) -> bool:
                                                                                                                                                 if al_equal(tgt, "rt_ext_bytes_cmp_str_range")
                                                                                                                                                 else (
                                                                                                                                                     True
-                                                                                                                                                    if al_equal(tgt, "rt_b_i64_popcnt")
+                                                                                                                                                    if al_equal(tgt, "rt_mut_bytes_len")
                                                                                                                                                     else (
                                                                                                                                                         True
-                                                                                                                                                        if al_equal(tgt, "rt_b_i64_ctz")
-                                                                                                                                                        else (True if al_equal(tgt, "rt_b_i64_clz") else xav_str_starts_with_p(tgt, "rt_b_fx_"))
+                                                                                                                                                        if al_equal(tgt, "rt_mut_bytes_u8_at")
+                                                                                                                                                        else (
+                                                                                                                                                            True
+                                                                                                                                                            if al_equal(tgt, "rt_mut_bytes_u16_at")
+                                                                                                                                                            else (
+                                                                                                                                                                True
+                                                                                                                                                                if al_equal(tgt, "rt_mut_bytes_u32_at")
+                                                                                                                                                                else (
+                                                                                                                                                                    True
+                                                                                                                                                                    if al_equal(tgt, "rt_b_i64_popcnt")
+                                                                                                                                                                    else (
+                                                                                                                                                                        True
+                                                                                                                                                                        if al_equal(tgt, "rt_b_i64_ctz")
+                                                                                                                                                                        else (True if al_equal(tgt, "rt_b_i64_clz") else xav_str_starts_with_p(tgt, "rt_b_fx_"))
+                                                                                                                                                                    )
+                                                                                                                                                                )
+                                                                                                                                                            )
+                                                                                                                                                        )
                                                                                                                                                     )
                                                                                                                                                 )
                                                                                                                                             )

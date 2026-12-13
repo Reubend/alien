@@ -2410,7 +2410,8 @@
       (not (null (xa-sb-has-p "rt_b_bytes_sha384" rt-names)))
       (not (null (xa-sb-has-p "rt_b_i32_vec_argon2_fill_block" rt-names)))
       (not (null (xa-sb-has-p "rt_fbip_i32_vec_argon2_fill_block" rt-names)))
-      (not (null (xa-sb-has-p "rt_w1d_pqc_hw_flags" rt-names)))))
+      (not (null (xa-sb-has-p "rt_w1d_pqc_hw_flags" rt-names)))
+      (xa-rt-aead-simd-needed-p rt-names)))
 
 ;; Emit all x86-64 hardware AEAD leaves as an xa-asm IR list (constants materialized via instructions).
 (def xa-rt-aead-x64-ir ()
@@ -2793,28 +2794,30 @@
 (def xa-rt-ecc-needed-p (rt-names)
   (not (null (xa-sb-has-p "rt_w1d_ecc_hw_flags" rt-names))))
 
-;; Emit the ECC probe, eight field arithmetic leaves, four fused point-op leaves and the AVX2 lookup leaf.
+;; Emit the ECC probe, eight field arithmetic leaves, four fused point-op leaves, the AVX2 lookup leaf, and the P-384 leaves.
 (def xa-rt-ecc-x64-ir ()
-  (reverse
-    (xa-rt-ecc-lookup-onto
-      (xa-rt-ed-add-onto
-        (xa-rt-ed-dbl-onto
-          (xa-rt-p256-madd-onto
-            (xa-rt-p256-dbl-onto
-              (xa-rt-ecc-addsub-onto
+  (xa-append-fast
+    (reverse
+      (xa-rt-ecc-lookup-onto
+        (xa-rt-ed-add-onto
+          (xa-rt-ed-dbl-onto
+            (xa-rt-p256-madd-onto
+              (xa-rt-p256-dbl-onto
                 (xa-rt-ecc-addsub-onto
                   (xa-rt-ecc-addsub-onto
                     (xa-rt-ecc-addsub-onto
-                      (xa-rt-ecc-sq-onto
-                        (xa-rt-ecc-mul-onto
-                          (xa-rt-ecc-sq-onto (xa-rt-ecc-mul-onto (xa-rt-ecc-probe-onto nil) "rt_fe25519_mul_hw" 0)
-                            "rt_fe25519_sq_hw" 0)
-                          "rt_p256_mont_mul_hw" 1)
-                        "rt_p256_mont_sq_hw" 1)
-                      "rt_fe25519_add_hw" 0 nil)
-                    "rt_fe25519_sub_hw" 0 t)
-                  "rt_p256_add_hw" 1 nil)
-                "rt_p256_sub_hw" 1 t))))))))
+                      (xa-rt-ecc-addsub-onto
+                        (xa-rt-ecc-sq-onto
+                          (xa-rt-ecc-mul-onto
+                            (xa-rt-ecc-sq-onto (xa-rt-ecc-mul-onto (xa-rt-ecc-probe-onto nil) "rt_fe25519_mul_hw" 0)
+                              "rt_fe25519_sq_hw" 0)
+                            "rt_p256_mont_mul_hw" 1)
+                          "rt_p256_mont_sq_hw" 1)
+                        "rt_fe25519_add_hw" 0 nil)
+                      "rt_fe25519_sub_hw" 0 t)
+                    "rt_p256_add_hw" 1 nil)
+                  "rt_p256_sub_hw" 1 t)))))))
+    (xa-rt-p384-x64-ir)))
 
 ;;; ----------------------------------------------------------------------------
 ;;; 10. BMI2 + ADX + AVX2 Montgomery arithmetic leaves for `bytes-modexp-ct`

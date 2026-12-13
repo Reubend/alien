@@ -1561,8 +1561,12 @@ fn xa_be_a64_inst_word_g3(op: Val, a1: Val, a2: Val, a3: Val, a4: Val) -> Val {
         xa_be_a64_dproc2_word(1577082880, a1, a2, a3)
     } else if __xar_case_k == sym("v-aese") {
         xa_be_a64_dproc2_word(1311262720, a1, a2, 0)
+    } else if __xar_case_k == sym("v-aesd") {
+        xa_be_a64_dproc2_word(1311266816, a1, a2, 0)
     } else if __xar_case_k == sym("v-aesmc") {
         xa_be_a64_dproc2_word(1311270912, a1, a2, 0)
+    } else if __xar_case_k == sym("v-aesimc") {
+        xa_be_a64_dproc2_word(1311275008, a1, a2, 0)
     } else if __xar_case_k == sym("v-pmull") {
         xa_be_a64_dproc2_word(249618432, a1, a2, a3)
     } else if __xar_case_k == sym("v-pmull2") {

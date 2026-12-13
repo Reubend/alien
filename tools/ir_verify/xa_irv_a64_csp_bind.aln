@@ -677,7 +677,10 @@
        (not (null (member sym
                     '("rt_add2" "rt_alloc_clo" "rt_b_add" "rt_b_adler32_combine" "rt_b_adler32_update" "rt_b_append"
                       "rt_b_append_file" "rt_b_apply" "rt_b_assoc" "rt_b_at"
-                      "rt_b_bits_to_f64" "rt_b_bytes_aes128_ecb_block" "rt_b_bytes_aes128_gcm_open" "rt_b_bytes_aes128_gcm_seal"
+                      "rt_b_bits_to_f64" "rt_b_bytes_aes128_cbc_mac" "rt_b_bytes_aes128_ctr32be"
+                      "rt_b_bytes_aes128_ecb_block" "rt_b_bytes_aes128_ecb_decrypt_block"
+                      "rt_b_bytes_aes128_gcm_open" "rt_b_bytes_aes128_gcm_seal"
+                      "rt_b_bytes_aes256_ecb_block" "rt_b_bytes_aes256_ecb_decrypt_block"
                       "rt_b_bytes_aes256_gcm_open" "rt_b_bytes_aes256_gcm_seal" "rt_b_bytes_ascii_downcase"
                       "rt_b_bytes_ascii_upcase" "rt_b_bytes_byte" "rt_b_bytes_chacha20_poly1305_open"
                       "rt_b_bytes_chacha20_poly1305_seal" "rt_b_bytes_concat" "rt_b_bytes_crc32c" "rt_b_bytes_f32_at"

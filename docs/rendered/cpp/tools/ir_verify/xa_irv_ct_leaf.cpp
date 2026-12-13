@@ -1963,6 +1963,11 @@ inline std::string al_read_file(const std::string&) { return {}; }
     "rt_fe25519_ed_dbl_hw",
     "rt_fe25519_ed_add_hw",
     "rt_ecc_lookup_hw",
+    "rt_p384_mont_mul_hw",
+    "rt_p384_mont_sq_hw",
+    "rt_p384_add_hw",
+    "rt_p384_sub_hw",
+    "rt_p384_lookup_hw",
     "rt_mont_mul_hw",
     "rt_mont_sqr_hw",
     "rt_mont_gather_hw",
@@ -1986,6 +1991,42 @@ inline std::string al_read_file(const std::string&) { return {}; }
           int64_t{0},
           sexp(int64_t{1}, int64_t{2}, int64_t{3}, int64_t{4}, int64_t{9})
         ),
+        sexp(
+          "rt_aead_aes_ecb_hw",
+          int64_t{1},
+          int64_t{0},
+          sexp(
+            int64_t{1},
+            int64_t{2},
+            int64_t{3},
+            int64_t{4},
+            int64_t{5},
+            int64_t{6},
+            int64_t{7},
+            int64_t{8},
+            int64_t{9}
+          )
+        ),
+        sexp(
+          "rt_aead_aes128_cbcmac_hw",
+          int64_t{1},
+          int64_t{0},
+          sexp(int64_t{1}, int64_t{2}, int64_t{3}, int64_t{4}, int64_t{9})
+        ),
+        sexp(
+          "rt_aead_aes128_ctr_hw",
+          int64_t{1},
+          int64_t{0},
+          sexp(
+            int64_t{1},
+            int64_t{2},
+            int64_t{3},
+            int64_t{4},
+            int64_t{9},
+            int64_t{13},
+            int64_t{14}
+          )
+        ),
         sexp("rt_aead_aes128_gcm_hw", int64_t{1}, int64_t{1}),
         sexp("rt_aead_aes256_gcm_hw", int64_t{1}, int64_t{1}),
         sexp("rt_aead_chacha20_avx2", int64_t{1}, int64_t{1}, al_sym("strict-cc")),
@@ -2002,6 +2043,9 @@ inline std::string al_read_file(const std::string&) { return {}; }
         sexp("rt_sha512_hw_probe", int64_t{0}, int64_t{0}),
         sexp("rt_pqc_hw_probe", int64_t{0}, int64_t{0}),
         sexp("rt_aead_aes128_ecb_hw", int64_t{1}, int64_t{0}),
+        sexp("rt_aead_aes_ecb_hw", int64_t{1}, int64_t{0}),
+        sexp("rt_aead_aes128_cbcmac_hw", int64_t{1}, int64_t{0}),
+        sexp("rt_aead_aes128_ctr_hw", int64_t{1}, int64_t{0}),
         sexp("rt_aead_aes128_gcm_hw", int64_t{1}, int64_t{1}),
         sexp("rt_aead_aes256_gcm_hw", int64_t{1}, int64_t{1}),
         sexp("rt_aead_chacha20_avx2", int64_t{1}, int64_t{1}),
@@ -2056,6 +2100,9 @@ inline std::string al_read_file(const std::string&) { return {}; }
       "rt_sha512_hw_probe",
       "rt_pqc_hw_probe",
       "rt_aead_aes128_ecb_hw",
+      "rt_aead_aes_ecb_hw",
+      "rt_aead_aes128_cbcmac_hw",
+      "rt_aead_aes128_ctr_hw",
       "rt_aead_aes128_gcm_hw",
       "rt_aead_aes256_gcm_hw",
       "rt_aead_chacha20_avx2",
@@ -2073,6 +2120,9 @@ inline std::string al_read_file(const std::string&) { return {}; }
         "rt_sha512_hw_probe",
         "rt_pqc_hw_probe",
         "rt_aead_aes128_ecb_hw",
+        "rt_aead_aes_ecb_hw",
+        "rt_aead_aes128_cbcmac_hw",
+        "rt_aead_aes128_ctr_hw",
         "rt_aead_aes128_gcm_hw",
         "rt_aead_aes256_gcm_hw",
         "rt_aead_chacha20_avx2",
@@ -2222,7 +2272,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
     } else if (al_equal(arch, "x86-64") &&
       (al_equal(sym, "rt_p256_madd_hw") ||
         al_equal(sym, "rt_fe25519_ed_add_hw") ||
-        al_equal(sym, "rt_mont_gather_hw"))) {
+        al_equal(sym, "rt_mont_gather_hw") ||
+        al_equal(sym, "rt_p384_lookup_hw"))) {
       return al_list(al_cons(int64_t{2}, int64_t{2}));
     } else if (al_equal(arch, "x86-64") && al_equal(sym, "rt_ecc_lookup_hw")) {
       return al_list(al_cons(int64_t{8}, int64_t{2}));

@@ -1177,6 +1177,9 @@ xav_amir_rt_arity_b_lo(Nm, C5) ->
                 (Nm =:= "rt_b_bytes_scan_atom") orelse
                 (Nm =:= "rt_b_bytes_find_html_special") orelse
                 (Nm =:= "rt_b_bytes_aes128_ecb_block") orelse
+                (Nm =:= "rt_b_bytes_aes256_ecb_block") orelse
+                (Nm =:= "rt_b_bytes_aes128_ecb_decrypt_block") orelse
+                (Nm =:= "rt_b_bytes_aes256_ecb_decrypt_block") orelse
                 (Nm =:= "rt_b_bytes_hmac_sha1") orelse
                 (Nm =:= "rt_b_bytes_hmac_sha256_mac")) of
                 true -> 2;
@@ -1193,6 +1196,8 @@ xav_amir_rt_arity_b_lo(Nm, C5) ->
                     (Nm =:= "rt_b_bytes_crc32c") orelse
                     (Nm =:= "rt_b_bytes_keccak_absorb") orelse
                     (Nm =:= "rt_b_bytes_blake2b") orelse
+                    (Nm =:= "rt_b_bytes_aes128_cbc_mac") orelse
+                    (Nm =:= "rt_b_bytes_aes128_ctr32be") orelse
                     (Nm =:= "rt_b_bytes_modexp_ct")) of
                     true -> 3;
                     false -> case ((Nm =:= "rt_b_bytes_find_byte_in") orelse
@@ -2100,6 +2105,9 @@ xav_amir_rt_arity(Tgt) ->
                                 (Tgt =:= "rt_sb_longjmp") orelse
                                 (Tgt =:= "rt_aead_hw_probe") orelse
                                 (Tgt =:= "rt_aead_aes128_ecb_hw") orelse
+                                (Tgt =:= "rt_aead_aes_ecb_hw") orelse
+                                (Tgt =:= "rt_aead_aes128_cbcmac_hw") orelse
+                                (Tgt =:= "rt_aead_aes128_ctr_hw") orelse
                                 (Tgt =:= "rt_aead_aes128_gcm_hw") orelse
                                 (Tgt =:= "rt_aead_aes256_gcm_hw") orelse
                                 (Tgt =:= "rt_aead_chacha20_avx2")) of

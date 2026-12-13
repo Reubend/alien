@@ -1036,6 +1036,8 @@
     "xa-write-elf-raw"
     ;; Later xa-air-rt-bclo-table closures (typed byte views, column and beam kernels, io_uring, Wave-T21 vec-*, the
     ;; Wave-13 float builtins); tests/multi_target/irv_regress_test.aln checks that this list keeps mirroring the table.
+    "bytes-aes128-cbc-mac" "bytes-aes128-ctr32be" "bytes-aes128-ecb-block" "bytes-aes128-ecb-decrypt-block"
+    "bytes-aes256-ecb-block" "bytes-aes256-ecb-decrypt-block"
     "bytes-crc32c" "bytes-from-tvec" "bytes-to-f32-vec" "bytes-to-f64-vec" "bytes-to-i32-vec" "bytes-to-i64-vec"
     "f16-bits->f32" "f32->f16-bits" "f32-fma" "f64-fma"
     "f32-beam-search" "f32-beam-step" "f32-vec-dot-at" "f32-vec-dot-batch" "f32-vec-dot-rows" "f32-vec-rng-select"

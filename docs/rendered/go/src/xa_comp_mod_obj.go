@@ -358,6 +358,7 @@ func xaObjRtExtraRootsOpts(libP any, hasFfiP any, exactFfiP any, bcloFlbls any) 
 				"rt_ffi_bool_to_val",
 				"rt_ffi_cstr_to_val",
 				"rt_ffi_cbytes_to_val",
+				"rt_ffi_cmutbytes_to_val",
 				"rt_ffi_val_to_cstr_buf",
 				"rt_ffi_cleanup_unwind",
 				"rt_ffi_cleanup_pop_one",
@@ -2016,18 +2017,33 @@ func xaObjX64TrampsShaken(tcR15P any, androidP any, win64P any, ffiP any, usesJi
 												xaSbHasP("rt_aead_aes128_ecb_hw", refM),
 												func() any {
 													return alOr(
-														xaSbHasP("rt_aead_aes128_gcm_hw", refM),
+														xaSbHasP("rt_aead_aes_ecb_hw", refM),
 														func() any {
 															return alOr(
-																xaSbHasP("rt_aead_aes256_gcm_hw", refM),
+																xaSbHasP("rt_aead_aes128_cbcmac_hw", refM),
 																func() any {
 																	return alOr(
-																		xaSbHasP("rt_aead_chacha20_avx2", refM),
+																		xaSbHasP("rt_aead_aes128_ctr_hw", refM),
 																		func() any {
 																			return alOr(
-																				xaSbHasP("rt_aead_aes256_gcm_siv_hw", refM),
+																				xaSbHasP("rt_aead_aes128_gcm_hw", refM),
 																				func() any {
-																					return xaSbHasP("rt_argon2_fill_block_avx2", refM)
+																					return alOr(
+																						xaSbHasP("rt_aead_aes256_gcm_hw", refM),
+																						func() any {
+																							return alOr(
+																								xaSbHasP("rt_aead_chacha20_avx2", refM),
+																								func() any {
+																									return alOr(
+																										xaSbHasP("rt_aead_aes256_gcm_siv_hw", refM),
+																										func() any {
+																											return xaSbHasP("rt_argon2_fill_block_avx2", refM)
+																										},
+																									)
+																								},
+																							)
+																						},
+																					)
 																				},
 																			)
 																		},

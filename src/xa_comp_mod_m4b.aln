@@ -2894,14 +2894,16 @@
              (nb (if (vecp blks) (vec-len blks) 0))
              (probe-p (and (fx>= nb 4) (xa-air-pwf-any-probe-p blks 0 nb)))
              (cyc (if (and loop-p (not probe-p)) (xa-air-m4b-blks-has-cycle-p blks (xa-air-fn-blkidx fn)) t))
-             (q1 (cond
-                   (probe-p (let ((r (xa-air-opt-pwf-fn-ro fn ro-fns))) (if loop-p (xa-air-opt-l-shl-factor-fn r) r)))
-                   ((not loop-p) fn)
-                   (cyc (xa-air-opt-l-shl-factor-fn fn))
-                   (t
-                    (let* ((fb0 (xa-air-opt-l-shl-factor-core fn))
-                           (fb1 (xa-air-opt-l-cold-sink-fn fb0)))
-                      (if (and (eq fb0 fn) (eq fb1 fb0)) fb1 (xa-air-opt-l-shl-factor-core fb1)))))))
+             (q0 (if probe-p (xa-air-opt-pwf-fn-ro fn ro-fns) fn))
+             (q1a (cond
+                    ((not loop-p) q0)
+                    ((or probe-p cyc) (xa-air-opt-l-shl-factor-fn q0))
+                    (t
+                     (let* ((fb0 (xa-air-opt-l-shl-factor-core q0))
+                            (fb1 (xa-air-opt-l-cold-sink-fn fb0)))
+                       (if (and (eq fb0 q0) (eq fb1 fb0)) fb1 (xa-air-opt-l-shl-factor-core fb1))))))
+             (q1 (if (or (not loop-p) (eq q1a q0)) q1a
+                   (xa-air-opt-l-demanded-mask-fn (xa-air-opt-l-idx-disp-fn (xa-air-opt-l-ovf-cse-fn q1a))))))
         (if (not loop-p)
           (let ((q5 (xa-air-opt-br-select-fn (xa-air-opt-sb-batch-fn q1))))
             (if (null (xa-air-wproof-calls-of q5)) q5 (xa-air-wproof-l-check q5)))

@@ -4881,28 +4881,23 @@ func xaAirM4bOptLFnPostRo(_ fn: Any?, _ roFns: Any?) -> Any? {
         let nb = (vecp(blks) ? Int64(blks.count) : 0)
         let probeP = (nb >= 4 && (xaAirPwfAnyProbeP(blks, 0, nb)) != nil)
         let cyc = ((loopP != nil && !(probeP != nil)) ? xaAirM4bBlksHasCycleP(blks, xaAirFnBlkidx(fn)) : true)
-        let q1 = ({
-            if probeP != nil {
-                let r = xaAirOptPwfFnRo(fn, roFns)
-                if loopP != nil {
-                    return xaAirOptLShlFactorFn(r)
-                } else {
-                    return r
-                }
-            } else if !(loopP != nil) {
-                return fn
-            } else if cyc != nil {
-                return xaAirOptLShlFactorFn(fn)
+        let q0 = (probeP != nil ? xaAirOptPwfFnRo(fn, roFns) : fn)
+        let q1a = ({
+            if !(loopP != nil) {
+                return q0
+            } else if (probeP != nil || cyc != nil) {
+                return xaAirOptLShlFactorFn(q0)
             } else {
-                let fb0 = xaAirOptLShlFactorCore(fn)
+                let fb0 = xaAirOptLShlFactorCore(q0)
                 let fb1 = xaAirOptLColdSinkFn(fb0)
-                if (fb0 == fn && fb1 == fb0) {
+                if (fb0 == q0 && fb1 == fb0) {
                     return fb1
                 } else {
                     return xaAirOptLShlFactorCore(fb1)
                 }
             }
         }())
+        let q1 = ((!(loopP != nil) || q1a == q0) ? q1a : xaAirOptLDemandedMaskFn(xaAirOptLIdxDispFn(xaAirOptLOvfCseFn(q1a))))
         if !(loopP != nil) {
             let q5 = xaAirOptBrSelectFn(xaAirOptSbBatchFn(q1))
             if xaAirWproofCallsOf(q5) == nil {

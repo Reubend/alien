@@ -2182,6 +2182,9 @@ xav_fp_known_stub_p(Nm) ->
         (Nm =:= "rt_sha1_blocks_shani") orelse
         (Nm =:= "rt_aead_hw_probe") orelse
         (Nm =:= "rt_aead_aes128_ecb_hw") orelse
+        (Nm =:= "rt_aead_aes_ecb_hw") orelse
+        (Nm =:= "rt_aead_aes128_cbcmac_hw") orelse
+        (Nm =:= "rt_aead_aes128_ctr_hw") orelse
         (Nm =:= "rt_aead_aes128_gcm_hw") orelse
         (Nm =:= "rt_aead_aes256_gcm_hw") orelse
         (Nm =:= "rt_adler32_hw") orelse
@@ -2218,6 +2221,11 @@ xav_fp_known_stub_p(Nm) ->
         (Nm =:= "rt_fe25519_ed_dbl_hw") orelse
         (Nm =:= "rt_fe25519_ed_add_hw") orelse
         (Nm =:= "rt_ecc_lookup_hw") orelse
+        (Nm =:= "rt_p384_mont_mul_hw") orelse
+        (Nm =:= "rt_p384_mont_sq_hw") orelse
+        (Nm =:= "rt_p384_add_hw") orelse
+        (Nm =:= "rt_p384_sub_hw") orelse
+        (Nm =:= "rt_p384_lookup_hw") orelse
         (Nm =:= "rt_modexp_hw_probe") orelse
         (Nm =:= "rt_mont_mul_hw") orelse
         (Nm =:= "rt_mont_sqr_hw") orelse
