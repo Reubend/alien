@@ -1170,7 +1170,7 @@
       (let ((pwd-raw (xac-getenv "PWD")))
         (if (and (not (null pwd-raw))
                  (xac-abs-path-p pwd-raw)
-                 (not (xac-has-bad-path-ctrl-p pwd-raw)))
+                 (not (xac-has-bad-ctrl-p pwd-raw)))
           (let ((pwd-clean (xac-strip-trailing-slashes pwd-raw)))
             (if (and (not (xac-has-dot-seg-p (xac-split-path-segs pwd-clean)))
                      (xac-dir-p pwd-clean)
@@ -1238,11 +1238,11 @@
          (xac-check-abs-symlink-hit p)
          (xac-check-rel-symlink-hit p))))))
 
-;; Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat.
-(def xac-path-symlink-hit ((path any)) -> any (!fs-ro !exec !try)
+;; Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat, optionally permitting legal POSIX tab/LF/CR bytes.
+(def xac-path-symlink-hit-ex ((path any) (allow-ws-ctrl bool)) -> any (!fs-ro !exec !try)
   (cond
     ((or (null path) (fx= (len path) 0)) nil)
-    ((xac-has-bad-path-ctrl-p path) path)
+    ((if allow-ws-ctrl (xac-has-bad-ctrl-p path) (xac-has-bad-path-ctrl-p path)) path)
     (t
      (let ((p (xac-strip-trailing-slashes path)))
        (if (xac-abs-path-p p)
@@ -1251,6 +1251,10 @@
            (if (null lcwd)
              path
              (xac-check-abs-symlink-hit (xac-path-join lcwd p)))))))))
+
+;; Walk every prefix component of a writable path (expanding logical $PWD for relative paths and incrementally checking every segment) via sys-lstat.
+(def xac-path-symlink-hit ((path any)) -> any (!fs-ro !exec !try)
+  (xac-path-symlink-hit-ex path nil))
 
 ;; Validate that --lib-dir has no control chars, contains no symlinks along its path, and is an existing directory.
 (def xac-validate-lib-dir ((opts xac-Opts)) -> any (!fs-ro !try)

@@ -507,14 +507,15 @@
             (let ((acc (xac-run-shadow-scan (at pr 1) (string-downcase fn) (vec nil nil nil nil))))
               (and (at acc 0) (at acc 1) (or (not (at acc 2)) (at acc 3))))))))))
 
-;; Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
-(def xac-validate-out-path ((opts xac-Opts) (flag str) (out-p any) (compiler str)) -> any (!fs-ro !exec !try)
+;; Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files, optionally permitting legal POSIX tab/LF/CR bytes.
+(def xac-validate-out-path-ex ((opts xac-Opts) (flag str) (out-p any) (compiler str) (allow-ws-ctrl bool)) -> any (!fs-ro !exec !try)
   (cond
     ((null out-p) nil)
-    ((or (fx= (len out-p) 0) (xac-has-bad-path-ctrl-p out-p))
+    ((or (fx= (len out-p) 0)
+         (if allow-ws-ctrl (xac-has-bad-ctrl-p out-p) (xac-has-bad-path-ctrl-p out-p)))
      (cat "invalid " flag " path: " out-p))
     (t
-     (let ((shit (xac-path-symlink-hit out-p)))
+     (let ((shit (xac-path-symlink-hit-ex out-p allow-ws-ctrl)))
        (cond
          ((not (null shit))
           (cat "Security error: refusing symlinked " flag " path: " shit))
@@ -526,6 +527,10 @@
             (and lst (not (fx= (fxand (nth 2 lst) 61440) 32768))))
           (cat "Security error: refusing non-regular " flag " path: " out-p))
          (t nil))))))
+
+;; Guard a writable output path against empty strings, control chars, symlinks, input aliasing, directories, and special files.
+(def xac-validate-out-path ((opts xac-Opts) (flag str) (out-p any) (compiler str)) -> any (!fs-ro !exec !try)
+  (xac-validate-out-path-ex opts flag out-p compiler nil))
 
 ;; Validate all active object/link/header output paths and check for output-to-header aliasing.
 (def xac-validate-obj-outputs ((opts xac-Opts) (compiler str)) -> any (!fs-ro !exec !try)
@@ -630,7 +635,7 @@
                             ((not (null obj-err)) nil)
                             ((xac-build-output-alias-with-st-p opts binary compiler comp-st file-st)
                              "output aliases a compiler input")
-                            (t (xac-validate-out-path opts "--out-elf" binary compiler)))))
+                            (t (xac-validate-out-path-ex opts "--out-elf" binary compiler t)))))
                    (cond
                      ((not (null obj-err))
                       (xac-err-opts opts "compile" obj-err 1 t0))
