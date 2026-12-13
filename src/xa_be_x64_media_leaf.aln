@@ -2431,34 +2431,47 @@
                (movdqa-xx 1 0) (movdqa-xx 2 0) (movdqa-xx 3 0)))
          (a4b (xa-asm (xa-r4x-raw a4 '(102 15 115 217 1 102 15 115 218 2 102 15 224 217))
                 (mov-ri 1 16843009) (movq-xr 4 1) (pshufd-xxi 4 4 0) (movdqa-xx 5 0)))
-         ;; 100% BRANCHLESS 8-mode (2..9) SSSE3 pshufb + por + 4x row store (eliminates ~1.7M branch misses & all stack spills!).
+         ;; 100% BRANCHLESS 8-mode (2..9) SSSE3 pshufb + por + 4x row store (table in static .rodata, mode clamped <= 9).
          (a5 (xa-asm (xa-r4x-raw a4b '(102 15 239 234 102 15 219 236 102 15 224 194 102 15 248 197 102 15 224 193))
+               (mov-ri 1 9) (cmp-ri 0 9) (cmovcc "a" 0 1)
                (sub-ri 0 2) (shl-ri 0 5) (lea-rip 1 "Lr5pf_shuf") (add-rr 1 0)
-               (movdqu-xm 4 1 0) (movdqu-xm 5 1 16)))
-         (a6 (xa-asm (xa-r4x-raw a5 '(102 15 56 0 196 102 15 56 0 221 102 15 235 195))
-               (movq-rx 1 0) (pshufd-xxi 0 0 78) (movq-rx 2 0)
-               (mov-rr 3 7) (mov-mr32 3 0 1) (shr-ri 1 32) (add-rr 3 15) (mov-mr32 3 0 1)
-               (add-rr 3 15) (mov-mr32 3 0 2) (shr-ri 2 32) (add-rr 3 15) (mov-mr32 3 0 2)
-               (ret)
-               ;; 256-byte RIP-relative SSSE3 pshufb mask table for modes 2..9 (16B avg3-mask + 16B avg2-mask per mode):
-               (label "Lr5pf_shuf"))))
-    (xa-r4x-raw a6
-      '(;; Mode 2 (B_VE): avg3[5..8] x4
-        5 6 7 8  5 6 7 8  5 6 7 8  5 6 7 8    128 128 128 128  128 128 128 128  128 128 128 128  128 128 128 128
-        ;; Mode 3 (B_HE): avg3[3,2,1,0] x4
-        3 3 3 3  2 2 2 2  1 1 1 1  0 0 0 0    128 128 128 128  128 128 128 128  128 128 128 128  128 128 128 128
-        ;; Mode 4 (B_RD): avg3[4..7, 3..6, 2..5, 1..4]
-        4 5 6 7  3 4 5 6  2 3 4 5  1 2 3 4    128 128 128 128  128 128 128 128  128 128 128 128  128 128 128 128
-        ;; Mode 5 (B_VR): r0=a2[5..8], r1=a3[4..7], r2=a3[3]|a2[5..7], r3=a3[2,4,5,6]
-        128 128 128 128  4 5 6 7  3 128 128 128  2 4 5 6    5 6 7 8  128 128 128 128  128 5 6 7  128 128 128 128
-        ;; Mode 6 (B_LD): avg3[6..9, 7..10, 8..11, 9..12]
-        6 7 8 9  7 8 9 10  8 9 10 11  9 10 11 12    128 128 128 128  128 128 128 128  128 128 128 128  128 128 128 128
-        ;; Mode 7 (B_VL): r0=a2[6..9], r1=a3[6..9], r2=a2[7..9]|a3[10], r3=a3[7,8,9,11]
-        128 128 128 128  6 7 8 9  128 128 128 10  7 8 9 11    6 7 8 9  128 128 128 128  7 8 9 128  128 128 128 128
-        ;; Mode 8 (B_HD): r0=a2[4]|a3[4..6], r1=a2[3],a3[3],a2[4],a3[4], r2=a2[2],a3[2],a2[3],a3[3], r3=a2[1],a3[1],a2[2],a3[2]
-        128 4 5 6  128 3 128 4  128 2 128 3  128 1 128 2    4 128 128 128  3 128 4 128  2 128 3 128  1 128 2 128
-        ;; Mode 9 (B_HU): r0=a2[3],a3[2],a2[2],a3[1], r1=a2[2],a3[1],a2[1],a3[0], r2=a2[1],a3[0],L3,L3, r3=L3 x4 (L3==a2[0])
-        128 2 128 1  128 1 128 0  128 0 128 128  128 128 128 128    3 128 2 128  2 128 1 128  1 128 0 0  0 0 0 0))))
+               (movdqu-xm 4 1 0) (movdqu-xm 5 1 16))))
+    (xa-asm (xa-r4x-raw a5 '(102 15 56 0 196 102 15 56 0 221 102 15 235 195))
+      (movq-rx 1 0) (pshufd-xxi 0 0 78) (movq-rx 2 0)
+      (mov-rr 3 7) (mov-mr32 3 0 1) (shr-ri 1 32) (add-rr 3 15) (mov-mr32 3 0 1)
+      (add-rr 3 15) (mov-mr32 3 0 2) (shr-ri 2 32) (add-rr 3 15) (mov-mr32 3 0 2)
+      (ret))))
+
+;; Convert a list of byte integers (0..255) into a packed byte string for static data emission.
+(def- xa-r5x-bytes-str (bs acc)
+  (if (null bs)
+    (bytes-concat (reverse acc))
+    (xa-r5x-bytes-str (cdr bs) (cons (bytes-byte (car bs)) acc))))
+
+;; Emit 256-byte SSSE3 `pshufb` mask table `Lr5pf_shuf` into static data (outside `.text` for clean `objdump`).
+(def xa-r5x-vp8-p4-shuf-data (cmod)
+  (->> cmod
+    (xa-cmod-emit-data (list 50))
+    (xa-cmod-emit-data (list 0 "Lr5pf_shuf"))
+    (xa-cmod-emit-data
+      (list 48 (xa-r5x-bytes-str
+        '(;; Mode 2 (B_VE): avg3[5..8] x4
+          5 6 7 8  5 6 7 8  5 6 7 8  5 6 7 8    128 128 128 128  128 128 128 128  128 128 128 128  128 128 128 128
+          ;; Mode 3 (B_HE): avg3[3,2,1,0] x4
+          3 3 3 3  2 2 2 2  1 1 1 1  0 0 0 0    128 128 128 128  128 128 128 128  128 128 128 128  128 128 128 128
+          ;; Mode 4 (B_RD): avg3[4..7, 3..6, 2..5, 1..4]
+          4 5 6 7  3 4 5 6  2 3 4 5  1 2 3 4    128 128 128 128  128 128 128 128  128 128 128 128  128 128 128 128
+          ;; Mode 5 (B_VR): r0=a2[5..8], r1=a3[4..7], r2=a3[3]|a2[5..7], r3=a3[2,4,5,6]
+          128 128 128 128  4 5 6 7  3 128 128 128  2 4 5 6    5 6 7 8  128 128 128 128  128 5 6 7  128 128 128 128
+          ;; Mode 6 (B_LD): avg3[6..9, 7..10, 8..11, 9..12]
+          6 7 8 9  7 8 9 10  8 9 10 11  9 10 11 12    128 128 128 128  128 128 128 128  128 128 128 128  128 128 128 128
+          ;; Mode 7 (B_VL): r0=a2[6..9], r1=a3[6..9], r2=a2[7..9]|a3[10], r3=a3[7,8,9,11]
+          128 128 128 128  6 7 8 9  128 128 128 10  7 8 9 11    6 7 8 9  128 128 128 128  7 8 9 128  128 128 128 128
+          ;; Mode 8 (B_HD): r0=a2[4]|a3[4..6], r1=a2[3],a3[3],a2[4],a3[4], r2=a2[2],a3[2],a2[3],a3[3], r3=a2[1],a3[1],a2[2],a3[2]
+          128 4 5 6  128 3 128 4  128 2 128 3  128 1 128 2    4 128 128 128  3 128 4 128  2 128 3 128  1 128 2 128
+          ;; Mode 9 (B_HU): r0=a2[3],a3[2],a2[2],a3[1], r1=a2[2],a3[1],a2[1],a3[0], r2=a2[1],a3[0],L3,L3, r3=L3 x4 (L3==a2[0])
+          128 2 128 1  128 1 128 0  128 0 128 128  128 128 128 128    3 128 2 128  2 128 1 128  1 128 0 0  0 0 0 0)
+        nil)))))
 
 ;; Emit `Lr5v_vp8_row_recon` (bit16=1,bit17=1,bit18=1 in rt_r5_vp8_lpf_hw):
 ;; Reconstructs an ENTIRE macroblock row (mb_x = 0..r5_done-1) of Y (kind=0), U (kind=1), or V (kind=2) in ONE call!

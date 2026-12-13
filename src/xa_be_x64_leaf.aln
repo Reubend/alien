@@ -2410,13 +2410,14 @@
                  (t ins))))
       (xa-md-rebase-lbls (cdr ir) base (cons ni acc)))))
 
-;; Compile one `x64-hw-leaf` media routine, reserving 16 unique numeric labels in `cmod` so XAO and .o bundles never collide.
+;; Compile one `x64-hw-leaf` media routine, reserving 32 unique numeric labels in `cmod` so XAO and .o bundles never collide.
 (def xa-x64-compile-media-leaf (fname cmod)
   (let* ((bl (xa-be-x64-reserve-blk-lbls 32 cmod))
          (base (car bl))
          (cmod2 (cdr bl))
+         (cmod3 (if (equal fname "rt_r5_vp8_lpf_hw") (xa-r5x-vp8-p4-shuf-data cmod2) cmod2))
          (ir (xa-md-rebase-lbls (xa-x64-media-leaf-ir fname) base nil)))
-    (xa-air-ok (list ir cmod2 (list 0 0 0 'fast (list nil 0 t 0))))))
+    (xa-air-ok (list ir cmod3 (list 0 0 0 'fast (list nil 0 t 0))))))
 
 ;;; ============================================================================
 ;;; 10. Hardware SHA-NI Multi-Block SHA-1 Leaf (`rt_sha1_blocks_shani`)
