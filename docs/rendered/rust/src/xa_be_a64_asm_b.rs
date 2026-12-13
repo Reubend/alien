@@ -3529,7 +3529,7 @@ pub fn xa_be_a64_peep_aligned8_lbl_p(lbl: Val) -> Val {
                                         (lbl == "rt_sym_lock")
                                     }
                                     12 => {
-                                        ((lbl == "rt_semi_size") || (lbl == "rt_str_empty"))
+                                        ((lbl == "rt_semi_size") || ((lbl == "rt_slab_pool") || (lbl == "rt_str_empty")))
                                     }
                                     14 => {
                                         (lbl == "rt_sym_buckets")

@@ -2665,7 +2665,7 @@ def xa_air_rt_w2p_lock_part_10():
                         [
                             sym("if"),
                             [sym("!="), [sym("and"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("m")], 16], 4], 0],
-                            [sym("tailcall"), "rt_w2p_xf_blk_release", sym("m"), sym("bytes")]
+                            [sym("tailcall"), "rt_w1s_slab_pool_put", sym("m"), sym("bytes")]
                         ],
                         [sym("sys-void"), sym("munmap"), sym("m"), sym("bytes")]
                     ],
@@ -2859,6 +2859,15 @@ def xa_air_rt_w2p_lock_part_11():
                         [sym("len"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("tab")], 8]],
                         [sym("cap"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("tab")], 0]],
                         [sym("ep"), sym("i64"), [sym("+"), sym("tab"), 16]],
+                        [
+                            sym("direct"),
+                            sym("b1"),
+                            [
+                                sym("or"),
+                                [sym("!="), sym("unmap_tab"), 0],
+                                [sym("!="), [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 122888]], 0], 0]
+                            ]
+                        ],
                         [sym("i"), sym("i64"), 0]
                     ],
                     [
@@ -2873,7 +2882,12 @@ def xa_air_rt_w2p_lock_part_11():
                                     [sym("and"), [sym("loadx"), sym("i64"), [sym("i64->ptr"), sym("ep")], sym("i"), 8, 0], -2]
                                 ]
                             ],
-                            [sym("call-void"), "rt_w2p_sbin_drop", sym("m")]
+                            [
+                                sym("if"),
+                                sym("direct"),
+                                [sym("call-void"), "rt_w1s_los_drop", sym("m")],
+                                [sym("call-void"), "rt_w2p_sbin_drop", sym("m")]
+                            ]
                         ],
                         [sym("set!"), sym("i"), [sym("+"), sym("i"), 1]]
                     ],

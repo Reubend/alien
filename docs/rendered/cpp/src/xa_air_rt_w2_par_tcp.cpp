@@ -1497,14 +1497,14 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
                 al_sym("i64"),
                 sexp(
                   al_sym("call"),
-                  "rt_w2p_xf_map_bytes",
+                  "rt_w1s_slab_leaf_bytes",
                   sexp(al_sym("+"), al_sym("totb"), int64_t{24})
                 )
               ),
               sexp(
                 al_sym("cached"),
                 al_sym("i64"),
-                sexp(al_sym("call"), "rt_w2p_xf_blk_get", al_sym("bytes"))
+                sexp(al_sym("call"), "rt_w1s_slab_pool_get", al_sym("bytes"))
               ),
               sexp(
                 al_sym("m"),
@@ -1513,6 +1513,32 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
                   al_sym("if"),
                   sexp(al_sym("!="), al_sym("cached"), int64_t{0}),
                   al_sym("cached"),
+                  sexp(
+                    al_sym("sys"),
+                    al_sym("mmap"),
+                    int64_t{0},
+                    al_sym("bytes"),
+                    int64_t{3},
+                    int64_t{34},
+                    int64_t{-1},
+                    int64_t{0}
+                  )
+                )
+              )
+            ),
+            sexp(
+              al_sym("if"),
+              sexp(
+                al_sym("or"),
+                sexp(al_sym("<="), al_sym("m"), int64_t{0}),
+                sexp(al_sym("u>"), al_sym("m"), int64_t{-4096})
+              ),
+              sexp(
+                al_sym("progn"),
+                sexp(al_sym("call-void"), "rt_w1s_slab_pool_drain"),
+                sexp(
+                  al_sym("set!"),
+                  al_sym("m"),
                   sexp(
                     al_sym("sys"),
                     al_sym("mmap"),
@@ -1652,7 +1678,7 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
             sexp(
               al_sym("=="),
               al_sym("got"),
-              sexp(al_sym("call"), "rt_w2p_xf_map_bytes", al_sym("need"))
+              sexp(al_sym("call"), "rt_w1s_slab_leaf_bytes", al_sym("need"))
             )
           )
         )

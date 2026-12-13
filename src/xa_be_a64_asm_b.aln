@@ -2063,7 +2063,7 @@
                (115 (case n
                       (10 (equal lbl "rt_shm_tab"))
                       (11 (equal lbl "rt_sym_lock"))
-                      (12 (or (equal lbl "rt_semi_size") (equal lbl "rt_str_empty")))
+                      (12 (or (equal lbl "rt_semi_size") (equal lbl "rt_slab_pool") (equal lbl "rt_str_empty")))
                       (14 (equal lbl "rt_sym_buckets"))
                       (17 (equal lbl "rt_shm_generation"))
                       (19 (equal lbl "rt_static_roots_end"))

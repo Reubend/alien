@@ -776,8 +776,8 @@ def xa_air_rt_w2p_xfer_part_03():
                     [
                         sym("let*"),
                         [
-                            [sym("bytes"), sym("i64"), [sym("call"), "rt_w2p_xf_map_bytes", [sym("+"), sym("totb"), 24]]],
-                            [sym("cached"), sym("i64"), [sym("call"), "rt_w2p_xf_blk_get", sym("bytes")]],
+                            [sym("bytes"), sym("i64"), [sym("call"), "rt_w1s_slab_leaf_bytes", [sym("+"), sym("totb"), 24]]],
+                            [sym("cached"), sym("i64"), [sym("call"), "rt_w1s_slab_pool_get", sym("bytes")]],
                             [
                                 sym("m"),
                                 sym("i64"),
@@ -787,6 +787,15 @@ def xa_air_rt_w2p_xfer_part_03():
                                     sym("cached"),
                                     [sym("sys"), sym("mmap"), 0, sym("bytes"), 3, 34, -1, 0]
                                 ]
+                            ]
+                        ],
+                        [
+                            sym("if"),
+                            [sym("or"), [sym("<="), sym("m"), 0], [sym("u>"), sym("m"), -4096]],
+                            [
+                                sym("progn"),
+                                [sym("call-void"), "rt_w1s_slab_pool_drain"],
+                                [sym("set!"), sym("m"), [sym("sys"), sym("mmap"), 0, sym("bytes"), 3, 34, -1, 0]]
                             ]
                         ],
                         [sym("if"), [sym("or"), [sym("<="), sym("m"), 0], [sym("u>"), sym("m"), -4096]], [sym("ret"), 0]],
@@ -852,7 +861,7 @@ def xa_air_rt_w2p_xfer_part_03():
                     [
                         sym("or"),
                         [sym("=="), sym("got"), sym("pg_bytes")],
-                        [sym("=="), sym("got"), [sym("call"), "rt_w2p_xf_map_bytes", sym("need")]]
+                        [sym("=="), sym("got"), [sym("call"), "rt_w1s_slab_leaf_bytes", sym("need")]]
                     ]
                 ]
             ]

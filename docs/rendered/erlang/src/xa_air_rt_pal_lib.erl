@@ -724,6 +724,7 @@ xa_air_rt_pal_lib_init_and_rollback() ->
                     ['store-rel', i64, ['i64->ptr', ['sym-addr', "rt_const_frozen"]], 0, 0],
                     ['call-void', "rt_lib_free_orphans_raw"],
                     ['call-void', "rt_lib_free_perm_slabs"],
+                    ['call-void', "rt_w1s_slab_pool_drain"],
                     ['call-void', "rt_pal_futex_table_destroy"],
                     [ret]
                 ]

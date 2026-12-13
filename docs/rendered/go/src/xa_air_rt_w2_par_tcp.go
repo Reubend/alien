@@ -1009,9 +1009,13 @@ func xaAirRtW2pXferPart03() any {
 							[]any{
 								alSym("bytes"),
 								alSym("i64"),
-								[]any{alSym("call"), "rt_w2p_xf_map_bytes", []any{alSym("+"), alSym("totb"), 24}},
+								[]any{alSym("call"), "rt_w1s_slab_leaf_bytes", []any{alSym("+"), alSym("totb"), 24}},
 							},
-							[]any{alSym("cached"), alSym("i64"), []any{alSym("call"), "rt_w2p_xf_blk_get", alSym("bytes")}},
+							[]any{
+								alSym("cached"),
+								alSym("i64"),
+								[]any{alSym("call"), "rt_w1s_slab_pool_get", alSym("bytes")},
+							},
 							[]any{
 								alSym("m"),
 								alSym("i64"),
@@ -1019,6 +1023,19 @@ func xaAirRtW2pXferPart03() any {
 									alSym("if"),
 									[]any{alSym("!="), alSym("cached"), 0},
 									alSym("cached"),
+									[]any{alSym("sys"), alSym("mmap"), 0, alSym("bytes"), 3, 34, -1, 0},
+								},
+							},
+						},
+						[]any{
+							alSym("if"),
+							[]any{alSym("or"), []any{alSym("<="), alSym("m"), 0}, []any{alSym("u>"), alSym("m"), -4096}},
+							[]any{
+								alSym("progn"),
+								[]any{alSym("call-void"), "rt_w1s_slab_pool_drain"},
+								[]any{
+									alSym("set!"),
+									alSym("m"),
 									[]any{alSym("sys"), alSym("mmap"), 0, alSym("bytes"), 3, 34, -1, 0},
 								},
 							},
@@ -1106,7 +1123,7 @@ func xaAirRtW2pXferPart03() any {
 					[]any{
 						alSym("or"),
 						[]any{alSym("=="), alSym("got"), alSym("pg_bytes")},
-						[]any{alSym("=="), alSym("got"), []any{alSym("call"), "rt_w2p_xf_map_bytes", alSym("need")}},
+						[]any{alSym("=="), alSym("got"), []any{alSym("call"), "rt_w1s_slab_leaf_bytes", alSym("need")}},
 					},
 				},
 			},

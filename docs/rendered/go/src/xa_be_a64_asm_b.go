@@ -5765,7 +5765,7 @@ func xaBeA64PeepAligned8LblP(lbl any) any {
 						case 11:
 							return alEqual(lbl, "rt_sym_lock")
 						case 12:
-							return (alEqual(lbl, "rt_semi_size") || alEqual(lbl, "rt_str_empty"))
+							return (alEqual(lbl, "rt_semi_size") || alEqual(lbl, "rt_slab_pool") || alEqual(lbl, "rt_str_empty"))
 						case 14:
 							return alEqual(lbl, "rt_sym_buckets")
 						case 17:

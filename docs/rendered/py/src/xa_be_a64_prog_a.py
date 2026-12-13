@@ -480,6 +480,8 @@ def xa_be_a64_rt_data_globals_base_core():
         [sym("zeros"), 8208],
         [sym("lbl"), "rt_uring_tab"],
         [sym("zeros"), 8208],
+        [sym("lbl"), "rt_slab_pool"],
+        [sym("zeros"), 536],
         [sym("lbl"), "rt_opt_sbworker"],
         [sym("u64"), 0],
         [sym("lbl"), "a64_opt_call_cstr"],

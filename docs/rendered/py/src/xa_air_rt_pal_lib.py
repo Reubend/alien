@@ -968,6 +968,7 @@ def xa_air_rt_pal_lib_init_and_rollback():
                     [sym("store-rel"), sym("i64"), [sym("i64->ptr"), [sym("sym-addr"), "rt_const_frozen"]], 0, 0],
                     [sym("call-void"), "rt_lib_free_orphans_raw"],
                     [sym("call-void"), "rt_lib_free_perm_slabs"],
+                    [sym("call-void"), "rt_w1s_slab_pool_drain"],
                     [sym("call-void"), "rt_pal_futex_table_destroy"],
                     [sym("ret")]
                 ]

@@ -6560,7 +6560,9 @@ template <typename C> inline auto al_reverse(const C& xs) {
                         }
                         case int64_t{12}:
                         {
-                          return (al_equal(lbl, "rt_semi_size") || al_equal(lbl, "rt_str_empty"));
+                          return (al_equal(lbl, "rt_semi_size") ||
+                            al_equal(lbl, "rt_slab_pool") ||
+                            al_equal(lbl, "rt_str_empty"));
                         }
                         case int64_t{14}:
                         {

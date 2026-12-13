@@ -2671,6 +2671,8 @@ pub fn xa_air_m4b_rt_data_opts_tbl(bclo_refs: Val, jit_syms: Val, bclo_tbl: Val)
         zero_bytes(8208),
         label("rt_uring_tab"),
         zero_bytes(8208),
+        label("rt_slab_pool"),
+        zero_bytes(536),
         align16(),
         label("m4b_shani_shuf"),
         xa_rt_act_emit_u32s_onto(vec![66051, 67438087, 134810123, 202182159]),

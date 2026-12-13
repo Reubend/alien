@@ -3057,7 +3057,10 @@ def xa_be_a64_peep_aligned8_lbl_p(lbl):
                         elif al_equal(__xar_case_k_3, 11):
                             return al_equal(lbl, "rt_sym_lock")
                         elif al_equal(__xar_case_k_3, 12):
-                            return (al_equal(lbl, "rt_semi_size") or al_equal(lbl, "rt_str_empty"))
+                            return (
+                                al_equal(lbl, "rt_semi_size") or
+                                (al_equal(lbl, "rt_slab_pool") or al_equal(lbl, "rt_str_empty"))
+                            )
                         elif al_equal(__xar_case_k_3, 14):
                             return al_equal(lbl, "rt_sym_buckets")
                         elif al_equal(__xar_case_k_3, 17):

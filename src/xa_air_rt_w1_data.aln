@@ -623,19 +623,20 @@
         (ret (if (and (u>= obj lo) (u< obj ne)) 1 0))))
 
     ;; Returns 1 if a uniquely owned (certified affine FBIP) scalar packed vector obj resides in mutable memory
-    ;; (nursery, or thread-local old space when no arena/sandbox is active; scalar vectors need no write barrier).
-    ;; Uniqueness is guaranteed by the affine FBIP caller (`xa_air_lower_tvec.aln`), NOT by this address check.
+    ;; (nursery, or outside arenas/sandboxes: thread-local old space or an exclusively owned non-frozen leaf slab).
     (routine "rt_w1d_vec_writable" ((obj i64)) -> (i64)
       (attrs noguard)
-      (let* ((ns i64 (tc-load nursery-start))
-             (ab i64 (tc-load arena-base))
-             (lo i64 (if (u< ns ab) ab ns))
-             (ne i64 (tc-load nursery-end)))
+      (let* ((ns i64 (tc-load nursery-start)) (ab i64 (tc-load arena-base))
+             (lo i64 (if (u< ns ab) ab ns)) (ne i64 (tc-load nursery-end)))
         (if (and (u>= obj lo) (u< obj ne)) (ret 1))
         (if (or (!= ab 0) (!= (tc-load arena-depth) 0)) (ret 0))
         (let ((sb i64 (tc-load sandbox)))
           (if (and (!= sb 0) (!= sb 3)) (ret 0))
-          (ret (if (and (u>= obj (tc-load old-start)) (u< obj (tc-load old-bump))) 1 0)))))
+          (if (and (u>= obj (tc-load old-start)) (u< obj (tc-load old-bump))) (ret 1))
+          (if (!= (and obj 4095) 16) (ret 0))
+          (let ((hdr i64 (load i64 (i64->ptr obj) 0)))
+            (ret (if (and (!= (and hdr 4) 0) (== (load-acq i64 (i64->ptr obj) -8) 1)
+                          (== (load i64 (i64->ptr (+ obj (shr hdr 8))) 0) 0)) 1 0))))))
 
     (routine "rt_w1d_alloc_big2" ((sign i64) (lo i64)) -> (val)
       (let* ((p i64 (call "rt_alloc" 32))

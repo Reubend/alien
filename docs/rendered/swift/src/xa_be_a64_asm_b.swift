@@ -5257,7 +5257,7 @@ func xaBeA64PeepAligned8LblP(_ lbl: Any?) -> Any? {
                         case 11:
                             return lbl == "rt_sym_lock"
                         case 12:
-                            return (lbl == "rt_semi_size" || lbl == "rt_str_empty")
+                            return (lbl == "rt_semi_size" || lbl == "rt_slab_pool" || lbl == "rt_str_empty")
                         case 14:
                             return lbl == "rt_sym_buckets"
                         case 17:

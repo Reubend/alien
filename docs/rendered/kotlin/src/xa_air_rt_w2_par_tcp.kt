@@ -729,8 +729,8 @@ private fun xaAirRtW2pXferPart03(): Any? {
                     listOf(
                         "let*",
                         listOf(
-                            listOf("bytes", "i64", listOf("call", "rt_w2p_xf_map_bytes", listOf("+", "totb", 24L))),
-                            listOf("cached", "i64", listOf("call", "rt_w2p_xf_blk_get", "bytes")),
+                            listOf("bytes", "i64", listOf("call", "rt_w1s_slab_leaf_bytes", listOf("+", "totb", 24L))),
+                            listOf("cached", "i64", listOf("call", "rt_w1s_slab_pool_get", "bytes")),
                             listOf(
                                 "m",
                                 "i64",
@@ -740,6 +740,15 @@ private fun xaAirRtW2pXferPart03(): Any? {
                                     "cached",
                                     listOf("sys", "mmap", 0L, "bytes", 3L, 34L, -1L, 0L)
                                 )
+                            )
+                        ),
+                        listOf(
+                            "if",
+                            listOf("or", listOf("<=", "m", 0L), listOf("u>", "m", -4096L)),
+                            listOf(
+                                "progn",
+                                listOf("call-void", "rt_w1s_slab_pool_drain"),
+                                listOf("set!", "m", listOf("sys", "mmap", 0L, "bytes", 3L, 34L, -1L, 0L))
                             )
                         ),
                         listOf("if", listOf("or", listOf("<=", "m", 0L), listOf("u>", "m", -4096L)), listOf("ret", 0L)),
@@ -805,7 +814,7 @@ private fun xaAirRtW2pXferPart03(): Any? {
                     listOf(
                         "or",
                         listOf("==", "got", "pg_bytes"),
-                        listOf("==", "got", listOf("call", "rt_w2p_xf_map_bytes", "need"))
+                        listOf("==", "got", listOf("call", "rt_w1s_slab_leaf_bytes", "need"))
                     )
                 )
             )

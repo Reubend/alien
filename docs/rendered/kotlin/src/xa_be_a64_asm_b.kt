@@ -5335,7 +5335,7 @@ fun xaBeA64PeepAligned8LblP(lbl: Any?): Any? {
                                         return lbl == "rt_sym_lock"
                                     }
                                     12L -> {
-                                        return (lbl == "rt_semi_size" || lbl == "rt_str_empty")
+                                        return (lbl == "rt_semi_size" || lbl == "rt_slab_pool" || lbl == "rt_str_empty")
                                     }
                                     14L -> {
                                         return lbl == "rt_sym_buckets"

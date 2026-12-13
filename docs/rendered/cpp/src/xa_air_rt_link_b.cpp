@@ -2072,7 +2072,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     "rt_has_sha_ni",
     "rt_has_sse42",
     "rt_mmap_tab",
-    "rt_uring_tab"
+    "rt_uring_tab",
+    "rt_slab_pool"
   );
   const auto all = xa_append_fast(
     al_map_keys(lmap),

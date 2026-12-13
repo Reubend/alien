@@ -3774,7 +3774,7 @@ func xaAirRtW2pLockPart10() any {
 								},
 								0,
 							},
-							[]any{alSym("tailcall"), "rt_w2p_xf_blk_release", alSym("m"), alSym("bytes")},
+							[]any{alSym("tailcall"), "rt_w1s_slab_pool_put", alSym("m"), alSym("bytes")},
 						},
 						[]any{alSym("sys-void"), alSym("munmap"), alSym("m"), alSym("bytes")},
 					},
@@ -4086,6 +4086,24 @@ func xaAirRtW2pLockPart11() any {
 							[]any{alSym("load"), alSym("i64"), []any{alSym("i64->ptr"), alSym("tab")}, 0},
 						},
 						[]any{alSym("ep"), alSym("i64"), []any{alSym("+"), alSym("tab"), 16}},
+						[]any{
+							alSym("direct"),
+							alSym("b1"),
+							[]any{
+								alSym("or"),
+								[]any{alSym("!="), alSym("unmap_tab"), 0},
+								[]any{
+									alSym("!="),
+									[]any{
+										alSym("load"),
+										alSym("i64"),
+										[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("tc"), 122888}},
+										0,
+									},
+									0,
+								},
+							},
+						},
 						[]any{alSym("i"), alSym("i64"), 0},
 					},
 					[]any{
@@ -4104,7 +4122,12 @@ func xaAirRtW2pLockPart11() any {
 									},
 								},
 							},
-							[]any{alSym("call-void"), "rt_w2p_sbin_drop", alSym("m")},
+							[]any{
+								alSym("if"),
+								alSym("direct"),
+								[]any{alSym("call-void"), "rt_w1s_los_drop", alSym("m")},
+								[]any{alSym("call-void"), "rt_w2p_sbin_drop", alSym("m")},
+							},
 						},
 						[]any{alSym("set!"), alSym("i"), []any{alSym("+"), alSym("i"), 1}},
 					},

@@ -1517,16 +1517,40 @@ fn xa_air_rt_w1d_helper_part_02() -> Val {
                         vec![sym("ret"), 0]
                     ],
                     vec![
-                        sym("ret"),
+                        sym("if"),
                         vec![
-                            sym("if"),
+                            sym("and"),
+                            vec![sym("u>="), sym("obj"), vec![sym("tc-load"), sym("old-start")]],
+                            vec![sym("u<"), sym("obj"), vec![sym("tc-load"), sym("old-bump")]]
+                        ],
+                        vec![sym("ret"), 1]
+                    ],
+                    vec![sym("if"), vec![sym("!="), vec![sym("and"), sym("obj"), 4095], 16], vec![sym("ret"), 0]],
+                    vec![
+                        sym("let"),
+                        vec![vec![sym("hdr"), sym("i64"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("obj")], 0]]],
+                        vec![
+                            sym("ret"),
                             vec![
-                                sym("and"),
-                                vec![sym("u>="), sym("obj"), vec![sym("tc-load"), sym("old-start")]],
-                                vec![sym("u<"), sym("obj"), vec![sym("tc-load"), sym("old-bump")]]
-                            ],
-                            1,
-                            0
+                                sym("if"),
+                                vec![
+                                    sym("and"),
+                                    vec![sym("!="), vec![sym("and"), sym("hdr"), 4], 0],
+                                    vec![sym("=="), vec![sym("load-acq"), sym("i64"), vec![sym("i64->ptr"), sym("obj")], -8], 1],
+                                    vec![
+                                        sym("=="),
+                                        vec![
+                                            sym("load"),
+                                            sym("i64"),
+                                            vec![sym("i64->ptr"), vec![sym("+"), sym("obj"), vec![sym("shr"), sym("hdr"), 8]]],
+                                            0
+                                        ],
+                                        0
+                                    ]
+                                ],
+                                1,
+                                0
+                            ]
                         ]
                     ]
                 ]

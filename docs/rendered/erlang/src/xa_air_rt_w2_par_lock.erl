@@ -1763,7 +1763,7 @@ xa_air_rt_w2p_lock_part_10() ->
                         [
                             'if',
                             ['!=', ['and', [load, i64, ['i64->ptr', m], 16], 4], 0],
-                            [tailcall, "rt_w2p_xf_blk_release", m, bytes]
+                            [tailcall, "rt_w1s_slab_pool_put", m, bytes]
                         ],
                         ['sys-void', munmap, m, bytes]
                     ],
@@ -1896,6 +1896,11 @@ xa_air_rt_w2p_lock_part_11() ->
                         [len, i64, [load, i64, ['i64->ptr', tab], 8]],
                         [cap, i64, [load, i64, ['i64->ptr', tab], 0]],
                         [ep, i64, ['+', tab, 16]],
+                        [
+                            direct,
+                            b1,
+                            ['or', ['!=', unmap_tab, 0], ['!=', [load, i64, ['i64->ptr', ['+', tc, 122888]], 0], 0]]
+                        ],
                         [i, i64, 0]
                     ],
                     [
@@ -1904,7 +1909,7 @@ xa_air_rt_w2p_lock_part_11() ->
                         [
                             'let',
                             [[m, i64, ['and', [loadx, i64, ['i64->ptr', ep], i, 8, 0], -2]]],
-                            ['call-void', "rt_w2p_sbin_drop", m]
+                            ['if', direct, ['call-void', "rt_w1s_los_drop", m], ['call-void', "rt_w2p_sbin_drop", m]]
                         ],
                         ['set!', i, ['+', i, 1]]
                     ],

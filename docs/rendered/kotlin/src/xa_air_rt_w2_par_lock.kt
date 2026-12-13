@@ -2385,7 +2385,7 @@ private fun xaAirRtW2pLockPart10(): Any? {
                         listOf(
                             "if",
                             listOf("!=", listOf("and", listOf("load", "i64", listOf("i64->ptr", "m"), 16L), 4L), 0L),
-                            listOf("tailcall", "rt_w2p_xf_blk_release", "m", "bytes")
+                            listOf("tailcall", "rt_w1s_slab_pool_put", "m", "bytes")
                         ),
                         listOf("sys-void", "munmap", "m", "bytes")
                     ),
@@ -2551,6 +2551,15 @@ private fun xaAirRtW2pLockPart11(): Any? {
                         listOf("len", "i64", listOf("load", "i64", listOf("i64->ptr", "tab"), 8L)),
                         listOf("cap", "i64", listOf("load", "i64", listOf("i64->ptr", "tab"), 0L)),
                         listOf("ep", "i64", listOf("+", "tab", 16L)),
+                        listOf(
+                            "direct",
+                            "b1",
+                            listOf(
+                                "or",
+                                listOf("!=", "unmap_tab", 0L),
+                                listOf("!=", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 122888L)), 0L), 0L)
+                            )
+                        ),
                         listOf("i", "i64", 0L)
                     ),
                     listOf(
@@ -2565,7 +2574,12 @@ private fun xaAirRtW2pLockPart11(): Any? {
                                     listOf("and", listOf("loadx", "i64", listOf("i64->ptr", "ep"), "i", 8L, 0L), -2L)
                                 )
                             ),
-                            listOf("call-void", "rt_w2p_sbin_drop", "m")
+                            listOf(
+                                "if",
+                                "direct",
+                                listOf("call-void", "rt_w1s_los_drop", "m"),
+                                listOf("call-void", "rt_w2p_sbin_drop", "m")
+                            )
                         ),
                         listOf("set!", "i", listOf("+", "i", 1L))
                     ),

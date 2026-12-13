@@ -1796,7 +1796,8 @@ function xaAirRtJitSymsFrom(lmap) {
     "rt_has_sha_ni",
     "rt_has_sse42",
     "rt_mmap_tab",
-    "rt_uring_tab"
+    "rt_uring_tab",
+    "rt_slab_pool"
   ];
   const all = xaAppendFast(mapKeys(lmap), xaAppendFast(tramps, xaAppendFast(globals, mapKeys(bclo))));
   return xaAirRtJitSymsDedup(xaAirRtJitFilterKeys(all, null), new Map(), null);

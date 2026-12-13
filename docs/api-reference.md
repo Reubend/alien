@@ -853,7 +853,7 @@ Explicit fused arithmetic and half-precision conversions are pure (`--caps none`
 
 **4-Wide 256-Bit AVX2+FMA3 `f64-vec` (`12`)**:
 
-- **[`f64-vec-make`](../src/xa_air_rt_w1_data_pvec.aln#L2915):**
+- **[`f64-vec-make`](../src/xa_air_rt_w1_data_pvec.aln#L2919):**
   - **Signature:** `(f64-vec-make n fill)`
   - **Cap:** `pure`
   - **Description:** Allocate an `n`-lane `f64` vector with every lane `fill` (an `f64` keeps its exact bits, `-0.0` and NaN payloads included; an integer, BigInts included, converts like `f64-vec-set`). `0 <= n <= 33554432`; a zero fill is one `memset`. Raises `Expected integer` for a non-integer count, `Vector size out of range` past the cap, and `expected an f64 value` for a non-number fill. A literal count `N` infers `(f64-vec N)`; the result is a fresh `!f64-vec`.
@@ -877,27 +877,27 @@ Explicit fused arithmetic and half-precision conversions are pure (`--caps none`
   - **Signature:** `(f64-vec-set v i val)`
   - **Cap:** `pure`
   - **Description:** Functional update at lane `i` (`val` may be `f64` or integer; in-place FBIP on `!f64-vec`).
-- **[`f64-vec-dot`](../src/xa_air_rt_w1_data_pvec.aln#L838):**
+- **[`f64-vec-dot`](../src/xa_air_rt_w1_data_pvec.aln#L842):**
   - **Signature:** `(f64-vec-dot a b)`
   - **Cap:** `pure`
   - **Description:** 4×-unrolled AVX2+FMA3 dot product returning `f64` (no box when the result feeds `f64` arithmetic or an `f64-vec` lane; the call never collects, so a caller keeps no GC frame for it).
-- **[`f64-vec-add`](../src/xa_air_rt_w1_data_pvec.aln#L720):**
+- **[`f64-vec-add`](../src/xa_air_rt_w1_data_pvec.aln#L724):**
   - **Signature:** `(f64-vec-add a b)`
   - **Cap:** `pure`
   - **Description:** Element-wise `a[i] + b[i]` returning a new `f64-vec`.
-- **[`f64-vec-mul`](../src/xa_air_rt_w1_data_pvec.aln#L772):**
+- **[`f64-vec-mul`](../src/xa_air_rt_w1_data_pvec.aln#L776):**
   - **Signature:** `(f64-vec-mul a b)`
   - **Cap:** `pure`
   - **Description:** Element-wise `a[i] * b[i]` returning a new `f64-vec`.
-- **[`f64-vec-scale`](../src/xa_air_rt_w1_data_pvec.aln#L827):**
+- **[`f64-vec-scale`](../src/xa_air_rt_w1_data_pvec.aln#L831):**
   - **Signature:** `(f64-vec-scale v s)`
   - **Cap:** `pure`
   - **Description:** Scale every lane by `s` (**`s` must be `f64`**, not integer; a computed or proven `f64` `s` is passed unboxed).
-- **[`f64-vec-sum`](../src/xa_air_rt_w1_data_pvec.aln#L667):**
+- **[`f64-vec-sum`](../src/xa_air_rt_w1_data_pvec.aln#L671):**
   - **Signature:** `(f64-vec-sum v)`
   - **Cap:** `pure`
   - **Description:** Sum of all lanes returning `f64` (no box when the result feeds `f64` arithmetic or an `f64-vec` lane; the call never collects, so a caller keeps no GC frame for it).
-- **[`f64-vec-axpy`](../src/xa_air_rt_w1_data_pvec.aln#L881):**
+- **[`f64-vec-axpy`](../src/xa_air_rt_w1_data_pvec.aln#L885):**
   - **Signature:** `(f64-vec-axpy a x y)`
   - **Cap:** `pure`
   - **Description:** Compute `a * x + y` via 4× AVX2+FMA3 (**`a` must be `f64`**; a computed or proven `f64` `a` is passed unboxed; FBIP in-place in `-O2`). The result is always unique: a `!f64-vec` `y` is updated in place, and a shared `y` is never written (the result is a fresh vector), so the result can bind to a `!f64-vec`.
@@ -996,43 +996,43 @@ Per-thread, GC-rooted opaque handle table (62 slots per thread context, 48-bit p
 
 ### Packed 8-Wide AVX2 `f32-vec` (`10`)
 
-- **[`f32-vec-make`](../src/xa_air_rt_w1_data_pvec.aln#L930):**
+- **[`f32-vec-make`](../src/xa_air_rt_w1_data_pvec.aln#L934):**
   - **Signature:** `(f32-vec-make n fill)`
   - **Cap:** `pure`
   - **Description:** Allocate an `n`-lane IEEE `f32` vector initialized to `fill`.
-- **[`f32-vec-from-list`](../src/xa_air_rt_w1_data_pvec.aln#L971):**
+- **[`f32-vec-from-list`](../src/xa_air_rt_w1_data_pvec.aln#L975):**
   - **Signature:** `(f32-vec-from-list xs)`
   - **Cap:** `pure`
   - **Description:** Build an `f32-vec` from a list of `f64`/numeric values (narrowed to `f32`).
-- **[`f32-vecp`](../src/xa_air_rt_w1_data_pvec.aln#L903):**
+- **[`f32-vecp`](../src/xa_air_rt_w1_data_pvec.aln#L907):**
   - **Signature:** `(f32-vecp x)`
   - **Cap:** `pure`
   - **Description:** `t` iff `x` is an `f32-vec`.
-- **[`f32-vec-len`](../src/xa_air_rt_w1_data_pvec.aln#L909):**
+- **[`f32-vec-len`](../src/xa_air_rt_w1_data_pvec.aln#L913):**
   - **Signature:** `(f32-vec-len v)`
   - **Cap:** `pure`
   - **Description:** Number of `f32` lanes in `v`.
-- **[`f32-vec-ref`](../src/xa_air_rt_w1_data_pvec.aln#L1003):**
+- **[`f32-vec-ref`](../src/xa_air_rt_w1_data_pvec.aln#L1007):**
   - **Signature:** `(f32-vec-ref v i)`
   - **Cap:** `pure`
   - **Description:** Read lane `i` widened to `f64`.
-- **[`f32-vec-set`](../src/xa_air_rt_w1_data_pvec.aln#L1032):**
+- **[`f32-vec-set`](../src/xa_air_rt_w1_data_pvec.aln#L1036):**
   - **Signature:** `(f32-vec-set v i val)`
   - **Cap:** `pure`
   - **Description:** Functional update at lane `i` (in-place FBIP on `!f32-vec`).
-- **[`f32-vec-add`](../src/xa_air_rt_w1_data_pvec.aln#L1375):**
+- **[`f32-vec-add`](../src/xa_air_rt_w1_data_pvec.aln#L1379):**
   - **Signature:** `(f32-vec-add a b)`
   - **Cap:** `pure`
   - **Description:** Element-wise IEEE `f32` addition (`inf` on `f32` overflow).
-- **[`f32-vec-scale`](../src/xa_air_rt_w1_data_pvec.aln#L1422):**
+- **[`f32-vec-scale`](../src/xa_air_rt_w1_data_pvec.aln#L1426):**
   - **Signature:** `(f32-vec-scale v s)`
   - **Cap:** `pure`
   - **Description:** Element-wise IEEE `f32` scaling (`inf` on `f32` overflow).
-- **[`f32-vec-dot`](../src/xa_air_rt_w1_data_pvec.aln#L1444):**
+- **[`f32-vec-dot`](../src/xa_air_rt_w1_data_pvec.aln#L1448):**
   - **Signature:** `(f32-vec-dot a b)`
   - **Cap:** `pure`
   - **Description:** Dot product returning `f64`: **widens every element to `f64` and accumulates in `f64`** on every path (AVX2, scalar tail, SSE2 fallback).
-- **[`f32-vec-sum`](../src/xa_air_rt_w1_data_pvec.aln#L1309):**
+- **[`f32-vec-sum`](../src/xa_air_rt_w1_data_pvec.aln#L1313):**
   - **Signature:** `(f32-vec-sum v)`
   - **Cap:** `pure`
   - **Description:** Sum returning `f64`: **widens every element to `f64` and accumulates in `f64`** on every path.
@@ -1101,66 +1101,66 @@ uniquely owned `!f64-vec` / `!i32-vec` in mutable memory, otherwise a copy is re
 
 ### Packed 8-Wide AVX2 `i32-vec` (`9`)
 
-- **[`i32-vec-make`](../src/xa_air_rt_w1_data_pvec.aln#L1496):**
+- **[`i32-vec-make`](../src/xa_air_rt_w1_data_pvec.aln#L1500):**
   - **Signature:** `(i32-vec-make n fill)`
   - **Cap:** `pure`
   - **Description:** Allocate an `n`-lane signed 32-bit vector initialized to `fill`.
-- **[`i32-vec-from-list`](../src/xa_air_rt_w1_data_pvec.aln#L1535):**
+- **[`i32-vec-from-list`](../src/xa_air_rt_w1_data_pvec.aln#L1539):**
   - **Signature:** `(i32-vec-from-list xs)`
   - **Cap:** `pure`
   - **Description:** Build an `i32-vec` from a list of integers.
-- **[`i32-vecp`](../src/xa_air_rt_w1_data_pvec.aln#L1469):**
+- **[`i32-vecp`](../src/xa_air_rt_w1_data_pvec.aln#L1473):**
   - **Signature:** `(i32-vecp x)`
   - **Cap:** `pure`
   - **Description:** `t` iff `x` is an `i32-vec`.
-- **[`i32-vec-len`](../src/xa_air_rt_w1_data_pvec.aln#L1475):**
+- **[`i32-vec-len`](../src/xa_air_rt_w1_data_pvec.aln#L1479):**
   - **Signature:** `(i32-vec-len v)`
   - **Cap:** `pure`
   - **Description:** Number of `i32` lanes in `v`.
-- **[`i32-vec-ref`](../src/xa_air_rt_w1_data_pvec.aln#L1567):**
+- **[`i32-vec-ref`](../src/xa_air_rt_w1_data_pvec.aln#L1571):**
   - **Signature:** `(i32-vec-ref v i)`
   - **Cap:** `pure`
   - **Description:** Read lane `i` as a signed integer.
-- **[`i32-vec-set`](../src/xa_air_rt_w1_data_pvec.aln#L1595):**
+- **[`i32-vec-set`](../src/xa_air_rt_w1_data_pvec.aln#L1599):**
   - **Signature:** `(i32-vec-set v i val)`
   - **Cap:** `pure`
   - **Description:** Functional update at lane `i` (in-place FBIP on `!i32-vec`).
-- **[`i32-vec-add`](../src/xa_air_rt_w1_data_pvec.aln#L1753):**
+- **[`i32-vec-add`](../src/xa_air_rt_w1_data_pvec.aln#L1757):**
   - **Signature:** `(i32-vec-add a b)`
   - **Cap:** `pure`
   - **Description:** Element-wise addition **wrapping 32-bit lanes modulo `2^32`**.
-- **[`i32-vec-dot`](../src/xa_air_rt_w1_data_pvec.aln#L1825):**
+- **[`i32-vec-dot`](../src/xa_air_rt_w1_data_pvec.aln#L1829):**
   - **Signature:** `(i32-vec-dot a b)`
   - **Cap:** `pure`
   - **Description:** Dot product returning an **exact arbitrary-precision integer**.
-- **[`i32-vec-sum`](../src/xa_air_rt_w1_data_pvec.aln#L1709):**
+- **[`i32-vec-sum`](../src/xa_air_rt_w1_data_pvec.aln#L1713):**
   - **Signature:** `(i32-vec-sum v)`
   - **Cap:** `pure`
   - **Description:** Sum of all lanes returning an **exact arbitrary-precision integer**.
 
 ### Packed 32-Wide AVX2 `u8-vec` (`19`)
 
-- **[`u8-vec-make`](../src/xa_air_rt_w1_data_pvec.aln#L1887):**
+- **[`u8-vec-make`](../src/xa_air_rt_w1_data_pvec.aln#L1891):**
   - **Signature:** `(u8-vec-make n fill)`
   - **Cap:** `pure`
   - **Description:** Allocate an `n`-byte unsigned vector initialized to `fill` (`0..255`).
-- **[`u8-vec-from-list`](../src/xa_air_rt_w1_data_pvec.aln#L1925):**
+- **[`u8-vec-from-list`](../src/xa_air_rt_w1_data_pvec.aln#L1929):**
   - **Signature:** `(u8-vec-from-list xs)`
   - **Cap:** `pure`
   - **Description:** Build a `u8-vec` from a list of byte integers.
-- **[`u8-vecp`](../src/xa_air_rt_w1_data_pvec.aln#L1847):**
+- **[`u8-vecp`](../src/xa_air_rt_w1_data_pvec.aln#L1851):**
   - **Signature:** `(u8-vecp x)`
   - **Cap:** `pure`
   - **Description:** `t` iff `x` is a `u8-vec`.
-- **[`u8-vec-len`](../src/xa_air_rt_w1_data_pvec.aln#L1853):**
+- **[`u8-vec-len`](../src/xa_air_rt_w1_data_pvec.aln#L1857):**
   - **Signature:** `(u8-vec-len v)`
   - **Cap:** `pure`
   - **Description:** Number of bytes in `v`.
-- **[`u8-vec-ref`](../src/xa_air_rt_w1_data_pvec.aln#L1952):**
+- **[`u8-vec-ref`](../src/xa_air_rt_w1_data_pvec.aln#L1956):**
   - **Signature:** `(u8-vec-ref v i)`
   - **Cap:** `pure`
   - **Description:** Read unsigned byte (`0..255`) at index `i`.
-- **[`u8-vec-set`](../src/xa_air_rt_w1_data_pvec.aln#L1985):**
+- **[`u8-vec-set`](../src/xa_air_rt_w1_data_pvec.aln#L1989):**
   - **Signature:** `(u8-vec-set v i val)`
   - **Cap:** `pure`
   - **Description:** Functional update at index `i` (in-place FBIP on `!u8-vec`).
@@ -1264,11 +1264,11 @@ uniquely owned `!f64-vec` / `!i32-vec` in mutable memory, otherwise a copy is re
   - **Signature:** `(u8-vec-blit-2d dst dst-off dst-stride src src-off src-stride row-bytes rows)`
   - **Cap:** `pure`
   - **Description:** Copy a `rows` by `row-bytes` rectangle of `src` (row `r` at `src-off + r * src-stride`) into `dst` (row `r` at `dst-off + r * dst-stride`) and return the updated `dst`. Both rectangles must fit before any byte is written. `src` is read as it was before the call even when it is `dst` itself, so an affine `!u8-vec` scrolls in place when named as both.
-- **[`u8-vec-find`](../src/xa_air_rt_w1_data_pvec.aln#L2171):**
+- **[`u8-vec-find`](../src/xa_air_rt_w1_data_pvec.aln#L2175):**
   - **Signature:** `(u8-vec-find v byte start)`
   - **Cap:** `pure`
   - **Description:** 32-wide AVX2 (`vpcmpeqb`/`vpmovmskb`) scan for `byte` from `start`, or `-1` if absent.
-- **[`u8-vec-sum`](../src/xa_air_rt_w1_data_pvec.aln#L2161):**
+- **[`u8-vec-sum`](../src/xa_air_rt_w1_data_pvec.aln#L2165):**
   - **Signature:** `(u8-vec-sum v)`
   - **Cap:** `pure`
   - **Description:** Exact sum of all bytes in `v`.
@@ -1955,17 +1955,17 @@ Fast single-instruction operations over tagged 61-bit signed fixnums (`-2^60 .. 
 
 Pure (`--caps none`) unsigned 64-bit wrapping ALU builtins operating over exact integers (`int`, where `i64 <: int`) modulo `2^64` (see [Native Unboxed `u64` ALU Design](ALIEN-U64-DESIGN.md)). Inside straight-line code, joins, and loops, AIR-H to AIR-L keeps `u64` values in raw untraced `i64` registers and materializes exact integers (`[0, 2^64 - 1]`) only on escape. Non-integer arguments raise `Expected integer`; `u64-div` and `u64-rem` trap `Division by zero` when `(b mod 2^64) == 0`. All 25 builtins are modeled bit-exactly in `alien-lean` (`UInt64`).
 
-- **`u64`** ([`rt_b_u64`](../src/xa_air_rt_w1_data.aln#L947)): `(u64 x) -> int` (`pure`). Reduce exact integer `x` modulo `2^64` into `[0, 2^64 - 1]`.
-- **`u64->i64`** ([`rt_b_u64_to_i64`](../src/xa_air_rt_w1_data.aln#L951)): `(u64->i64 x) -> int` (`pure`). Reinterpret `x mod 2^64` as signed two's-complement 64-bit integer in `[-2^63, 2^63 - 1]` (feeds `i64-vec-set` unboxed).
-- **`u64-not`** ([`rt_b_u64_not`](../src/xa_air_rt_w1_data.aln#L955)) / **`u64-bswap`** ([`rt_b_u64_bswap`](../src/xa_air_rt_w1_data.aln#L959)): `(u64-not x) -> int`, `(u64-bswap x) -> int` (`pure`). Bitwise 64-bit complement and 8-byte endian swap.
-- **`u64+`** ([`rt_b_u64_add`](../src/xa_air_rt_w1_data.aln#L963)) / **`u64-`** ([`rt_b_u64_sub`](../src/xa_air_rt_w1_data.aln#L968)) / **`u64*`** ([`rt_b_u64_mul`](../src/xa_air_rt_w1_data.aln#L973)): `(u64{+,-,*} a b) -> int` (`pure`). Wrapping 64-bit unsigned addition, subtraction, and low 64-bit product (`mod 2^64`).
-- **`u64-mulhi`** ([`rt_b_u64_mulhi`](../src/xa_air_rt_w1_data.aln#L978)): `(u64-mulhi a b) -> int` (`pure`). High 64 bits of unsigned 64x64->128 product `floor((u(a) * u(b)) / 2^64)`; fuses with adjacent `u64*` into one x86-64 `mul` instruction.
-- **`u64-div`** ([`rt_b_u64_div`](../src/xa_air_rt_w1_data.aln#L983)) / **`u64-rem`** ([`rt_b_u64_rem`](../src/xa_air_rt_w1_data.aln#L989)): `(u64-{div,rem} a b) -> int` (`pure`). Unsigned 64-bit quotient and remainder; traps `Division by zero` when `(b mod 2^64) == 0`.
-- **`u64-add-carry`** ([`rt_b_u64_add_carry`](../src/xa_air_rt_w1_data.aln#L995)) / **`u64-sub-borrow`** ([`rt_b_u64_sub_borrow`](../src/xa_air_rt_w1_data.aln#L1000)): `(u64-{add-carry,sub-borrow} a b) -> i64` (`pure`). Unsigned carry-out (`1` if `u(a) + u(b) >= 2^64`, else `0`) and borrow-out (`1` if `u(a) < u(b)`, else `0`).
-- **`u64-and`** ([`rt_b_u64_and`](../src/xa_air_rt_w1_data.aln#L1009)) / **`u64-or`** ([`rt_b_u64_or`](../src/xa_air_rt_w1_data.aln#L1014)) / **`u64-xor`** ([`rt_b_u64_xor`](../src/xa_air_rt_w1_data.aln#L1019)): `(u64-{and,or,xor} a b) -> int` (`pure`). 64-bit bitwise AND, OR, and XOR.
-- **`u64-shl`** ([`rt_b_u64_shl`](../src/xa_air_rt_w1_data.aln#L1024)) / **`u64-shr`** ([`rt_b_u64_shr`](../src/xa_air_rt_w1_data.aln#L1029)) / **`u64-sar`** ([`rt_b_u64_sar`](../src/xa_air_rt_w1_data.aln#L1034)): `(u64-{shl,shr,sar} a k) -> int` (`pure`). Logical left, logical right, and arithmetic right 64-bit shifts with count masked `u(k) mod 64`.
-- **`u64-rotl`** ([`rt_b_u64_rotl`](../src/xa_air_rt_w1_data.aln#L1039)) / **`u64-rotr`** ([`rt_b_u64_rotr`](../src/xa_air_rt_w1_data.aln#L1044)): `(u64-{rotl,rotr} a k) -> int` (`pure`). 64-bit bitwise rotate left/right by `u(k) mod 64` (1-insn `ror` on x86-64, `EXTR` on AArch64, `i64.rotl` on Wasm32 for constant counts `1..63`).
-- **`u64=`** ([`rt_b_u64_eq`](../src/xa_air_rt_w1_data.aln#L1049)) / **`u64<`** ([`rt_b_u64_lt`](../src/xa_air_rt_w1_data.aln#L1054)) / **`u64<=`** ([`rt_b_u64_le`](../src/xa_air_rt_w1_data.aln#L1059)) / **`u64>`** ([`rt_b_u64_gt`](../src/xa_air_rt_w1_data.aln#L1064)) / **`u64>=`** ([`rt_b_u64_ge`](../src/xa_air_rt_w1_data.aln#L1069)): `(u64{=,<,<=,>,>=} a b) -> bool` (`pure`). Unsigned 64-bit comparisons over `u(a)` and `u(b)`.
+- **`u64`** ([`rt_b_u64`](../src/xa_air_rt_w1_data.aln#L948)): `(u64 x) -> int` (`pure`). Reduce exact integer `x` modulo `2^64` into `[0, 2^64 - 1]`.
+- **`u64->i64`** ([`rt_b_u64_to_i64`](../src/xa_air_rt_w1_data.aln#L952)): `(u64->i64 x) -> int` (`pure`). Reinterpret `x mod 2^64` as signed two's-complement 64-bit integer in `[-2^63, 2^63 - 1]` (feeds `i64-vec-set` unboxed).
+- **`u64-not`** ([`rt_b_u64_not`](../src/xa_air_rt_w1_data.aln#L956)) / **`u64-bswap`** ([`rt_b_u64_bswap`](../src/xa_air_rt_w1_data.aln#L960)): `(u64-not x) -> int`, `(u64-bswap x) -> int` (`pure`). Bitwise 64-bit complement and 8-byte endian swap.
+- **`u64+`** ([`rt_b_u64_add`](../src/xa_air_rt_w1_data.aln#L964)) / **`u64-`** ([`rt_b_u64_sub`](../src/xa_air_rt_w1_data.aln#L969)) / **`u64*`** ([`rt_b_u64_mul`](../src/xa_air_rt_w1_data.aln#L974)): `(u64{+,-,*} a b) -> int` (`pure`). Wrapping 64-bit unsigned addition, subtraction, and low 64-bit product (`mod 2^64`).
+- **`u64-mulhi`** ([`rt_b_u64_mulhi`](../src/xa_air_rt_w1_data.aln#L979)): `(u64-mulhi a b) -> int` (`pure`). High 64 bits of unsigned 64x64->128 product `floor((u(a) * u(b)) / 2^64)`; fuses with adjacent `u64*` into one x86-64 `mul` instruction.
+- **`u64-div`** ([`rt_b_u64_div`](../src/xa_air_rt_w1_data.aln#L984)) / **`u64-rem`** ([`rt_b_u64_rem`](../src/xa_air_rt_w1_data.aln#L990)): `(u64-{div,rem} a b) -> int` (`pure`). Unsigned 64-bit quotient and remainder; traps `Division by zero` when `(b mod 2^64) == 0`.
+- **`u64-add-carry`** ([`rt_b_u64_add_carry`](../src/xa_air_rt_w1_data.aln#L996)) / **`u64-sub-borrow`** ([`rt_b_u64_sub_borrow`](../src/xa_air_rt_w1_data.aln#L1001)): `(u64-{add-carry,sub-borrow} a b) -> i64` (`pure`). Unsigned carry-out (`1` if `u(a) + u(b) >= 2^64`, else `0`) and borrow-out (`1` if `u(a) < u(b)`, else `0`).
+- **`u64-and`** ([`rt_b_u64_and`](../src/xa_air_rt_w1_data.aln#L1010)) / **`u64-or`** ([`rt_b_u64_or`](../src/xa_air_rt_w1_data.aln#L1015)) / **`u64-xor`** ([`rt_b_u64_xor`](../src/xa_air_rt_w1_data.aln#L1020)): `(u64-{and,or,xor} a b) -> int` (`pure`). 64-bit bitwise AND, OR, and XOR.
+- **`u64-shl`** ([`rt_b_u64_shl`](../src/xa_air_rt_w1_data.aln#L1025)) / **`u64-shr`** ([`rt_b_u64_shr`](../src/xa_air_rt_w1_data.aln#L1030)) / **`u64-sar`** ([`rt_b_u64_sar`](../src/xa_air_rt_w1_data.aln#L1035)): `(u64-{shl,shr,sar} a k) -> int` (`pure`). Logical left, logical right, and arithmetic right 64-bit shifts with count masked `u(k) mod 64`.
+- **`u64-rotl`** ([`rt_b_u64_rotl`](../src/xa_air_rt_w1_data.aln#L1040)) / **`u64-rotr`** ([`rt_b_u64_rotr`](../src/xa_air_rt_w1_data.aln#L1045)): `(u64-{rotl,rotr} a k) -> int` (`pure`). 64-bit bitwise rotate left/right by `u(k) mod 64` (1-insn `ror` on x86-64, `EXTR` on AArch64, `i64.rotl` on Wasm32 for constant counts `1..63`).
+- **`u64=`** ([`rt_b_u64_eq`](../src/xa_air_rt_w1_data.aln#L1050)) / **`u64<`** ([`rt_b_u64_lt`](../src/xa_air_rt_w1_data.aln#L1055)) / **`u64<=`** ([`rt_b_u64_le`](../src/xa_air_rt_w1_data.aln#L1060)) / **`u64>`** ([`rt_b_u64_gt`](../src/xa_air_rt_w1_data.aln#L1065)) / **`u64>=`** ([`rt_b_u64_ge`](../src/xa_air_rt_w1_data.aln#L1070)): `(u64{=,<,<=,>,>=} a b) -> bool` (`pure`). Unsigned 64-bit comparisons over `u(a)` and `u(b)`.
 
 ---
 
@@ -2048,11 +2048,11 @@ Under `--acr`, the parallel forms use the [green-actor scheduler](ACR.md#structu
   - **Signature:** `(make-pid node-id actor-id)`
   - **Cap:** `!net`
   - **Description:** Construct a remote `pid` targeting `actor-id` on connected node `node-id`.
-- **[`node-listen`](../src/xa_air_rt_w2_par_tcp.aln#L1871):**
+- **[`node-listen`](../src/xa_air_rt_w2_par_tcp.aln#L1875):**
   - **Signature:** `(node-listen node-id port)`
   - **Cap:** `!net`
   - **Description:** Listen for authenticated TCP actor connections on `127.0.0.1:port` (or `ALIEN_NODE_BIND`). Requires env `ALIEN_NODE_COOKIE` (16..256 bytes).
-- **[`node-connect`](../src/xa_air_rt_w2_par_tcp.aln#L1953):**
+- **[`node-connect`](../src/xa_air_rt_w2_par_tcp.aln#L1957):**
   - **Signature:** `(node-connect remote-node-id host port)`
   - **Cap:** `!net`
   - **Description:** Connect to a remote actor node with mandatory mutual HMAC-SHA256 challenge-response (`ALIEN_NODE_COOKIE`).

@@ -1273,7 +1273,8 @@ fun xaAirRtJitSymsFrom(lmap: Any?): Any? {
         "rt_ux_fd_generation", "rt_unix_fd_tab", "rt_shm_generation", "rt_shm_tab",
         "rt_proc_lock", "rt_proc_generation", "rt_rl_stdin_poison",
         "rt_media_hw_flags", "rt_proc_tab", "rt_has_avx2_fma", "rt_has_f16c",
-        "rt_has_sha_ni", "rt_has_sse42", "rt_mmap_tab", "rt_uring_tab"
+        "rt_has_sha_ni", "rt_has_sse42", "rt_mmap_tab", "rt_uring_tab",
+        "rt_slab_pool"
     )
     val all = xaAppendFast(mapKeys(lmap), xaAppendFast(tramps, xaAppendFast(globals, mapKeys(bclo))))
     return xaAirRtJitSymsDedup(xaAirRtJitFilterKeys(all, null), emptyMap(), null)

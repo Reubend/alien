@@ -6054,7 +6054,7 @@ xa_be_a64_peep_aligned8_lbl_p(Lbl) ->
                                     115 -> case N of
                                         10 -> (Lbl =:= "rt_shm_tab");
                                         11 -> (Lbl =:= "rt_sym_lock");
-                                        12 -> ((Lbl =:= "rt_semi_size") orelse (Lbl =:= "rt_str_empty"));
+                                        12 -> ((Lbl =:= "rt_semi_size") orelse (Lbl =:= "rt_slab_pool") orelse (Lbl =:= "rt_str_empty"));
                                         14 -> (Lbl =:= "rt_sym_buckets");
                                         17 -> (Lbl =:= "rt_shm_generation");
                                         19 -> (Lbl =:= "rt_static_roots_end");

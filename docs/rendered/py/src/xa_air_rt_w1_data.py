@@ -1346,16 +1346,35 @@ def xa_air_rt_w1d_helper_part_02():
                     [[sym("sb"), sym("i64"), [sym("tc-load"), sym("sandbox")]]],
                     [sym("if"), [sym("and"), [sym("!="), sym("sb"), 0], [sym("!="), sym("sb"), 3]], [sym("ret"), 0]],
                     [
-                        sym("ret"),
+                        sym("if"),
                         [
-                            sym("if"),
+                            sym("and"),
+                            [sym("u>="), sym("obj"), [sym("tc-load"), sym("old-start")]],
+                            [sym("u<"), sym("obj"), [sym("tc-load"), sym("old-bump")]]
+                        ],
+                        [sym("ret"), 1]
+                    ],
+                    [sym("if"), [sym("!="), [sym("and"), sym("obj"), 4095], 16], [sym("ret"), 0]],
+                    [
+                        sym("let"),
+                        [[sym("hdr"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("obj")], 0]]],
+                        [
+                            sym("ret"),
                             [
-                                sym("and"),
-                                [sym("u>="), sym("obj"), [sym("tc-load"), sym("old-start")]],
-                                [sym("u<"), sym("obj"), [sym("tc-load"), sym("old-bump")]]
-                            ],
-                            1,
-                            0
+                                sym("if"),
+                                [
+                                    sym("and"),
+                                    [sym("!="), [sym("and"), sym("hdr"), 4], 0],
+                                    [sym("=="), [sym("load-acq"), sym("i64"), [sym("i64->ptr"), sym("obj")], -8], 1],
+                                    [
+                                        sym("=="),
+                                        [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("obj"), [sym("shr"), sym("hdr"), 8]]], 0],
+                                        0
+                                    ]
+                                ],
+                                1,
+                                0
+                            ]
                         ]
                     ]
                 ]

@@ -189,6 +189,42 @@ private fun xaBeWasmDietGcHooks(usesSyms: Any?, rtSet: Any?, compactP: Any?): An
         ),
         listOf(
             "routine",
+            "rt_w1s_slab_pool_get",
+            listOf(listOf("bytes", "i64")),
+            "->",
+            listOf("i64"),
+            listOf("attrs", "noguard", "no-tc"),
+            listOf("ret", 0L)
+        ),
+        listOf(
+            "routine",
+            "rt_w1s_slab_pool_put",
+            listOf(listOf("m", "i64"), listOf("bytes", "i64")),
+            "->",
+            null,
+            listOf("attrs", "noguard", "no-tc"),
+            listOf("ret")
+        ),
+        listOf(
+            "routine",
+            "rt_w1s_slab_pool_drain",
+            null,
+            "->",
+            null,
+            listOf("attrs", "noguard", "no-tc"),
+            listOf("ret")
+        ),
+        listOf(
+            "routine",
+            "rt_w1s_worker_slab_alloc",
+            listOf(listOf("totb", "i64"), listOf("sub", "i64"), listOf("n", "i64")),
+            "->",
+            listOf("i64", "i64"),
+            listOf("attrs", "noguard"),
+            listOf("ret", 0L, 0L)
+        ),
+        listOf(
+            "routine",
             "rt_w1s_sbin_mark",
             listOf(listOf("m", "i64")),
             "->",

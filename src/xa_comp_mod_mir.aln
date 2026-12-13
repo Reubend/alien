@@ -1615,6 +1615,7 @@
       (label "rt_shm_tab")
       (zero-bytes 2048)
       (label "rt_proc_tab") (zero-bytes 2048) (label "rt_mmap_tab") (zero-bytes 8208) (label "rt_uring_tab") (zero-bytes 8208)
+      (label "rt_slab_pool") (zero-bytes 536)
       (align16)
       (label "m4b_shani_shuf")
       (xa-rt-act-emit-u32s-onto '(66051 67438087 134810123 202182159))

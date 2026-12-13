@@ -2712,7 +2712,7 @@ function xaAirRtW2pLockPart10(): unknown {
             [
               sym("if"),
               [sym("!="), [sym("and"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("m")], 16n], 4n], 0n],
-              [sym("tailcall"), "rt_w2p_xf_blk_release", sym("m"), sym("bytes")]
+              [sym("tailcall"), "rt_w1s_slab_pool_put", sym("m"), sym("bytes")]
             ],
             [sym("sys-void"), sym("munmap"), sym("m"), sym("bytes")]
           ],
@@ -2912,6 +2912,15 @@ function xaAirRtW2pLockPart11(): unknown {
             [sym("len"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("tab")], 8n]],
             [sym("cap"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("tab")], 0n]],
             [sym("ep"), sym("i64"), [sym("+"), sym("tab"), 16n]],
+            [
+              sym("direct"),
+              sym("b1"),
+              [
+                sym("or"),
+                [sym("!="), sym("unmap_tab"), 0n],
+                [sym("!="), [sym("load"), sym("i64"), [sym("i64->ptr"), [sym("+"), sym("tc"), 122888n]], 0n], 0n]
+              ]
+            ],
             [sym("i"), sym("i64"), 0n]
           ],
           [
@@ -2926,7 +2935,12 @@ function xaAirRtW2pLockPart11(): unknown {
                   [sym("and"), [sym("loadx"), sym("i64"), [sym("i64->ptr"), sym("ep")], sym("i"), 8n, 0n], -2n]
                 ]
               ],
-              [sym("call-void"), "rt_w2p_sbin_drop", sym("m")]
+              [
+                sym("if"),
+                sym("direct"),
+                [sym("call-void"), "rt_w1s_los_drop", sym("m")],
+                [sym("call-void"), "rt_w2p_sbin_drop", sym("m")]
+              ]
             ],
             [sym("set!"), sym("i"), [sym("+"), sym("i"), 1n]]
           ],

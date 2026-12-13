@@ -2188,16 +2188,62 @@ template <typename C> inline auto al_reverse(const C& xs) {
             sexp(al_sym("ret"), int64_t{0})
           ),
           sexp(
-            al_sym("ret"),
+            al_sym("if"),
             sexp(
-              al_sym("if"),
+              al_sym("and"),
+              sexp(al_sym("u>="), al_sym("obj"), sexp(al_sym("tc-load"), al_sym("old-start"))),
+              sexp(al_sym("u<"), al_sym("obj"), sexp(al_sym("tc-load"), al_sym("old-bump")))
+            ),
+            sexp(al_sym("ret"), int64_t{1})
+          ),
+          sexp(
+            al_sym("if"),
+            sexp(al_sym("!="), sexp(al_sym("and"), al_sym("obj"), int64_t{4095}), int64_t{16}),
+            sexp(al_sym("ret"), int64_t{0})
+          ),
+          sexp(
+            al_sym("let"),
+            sexp(
               sexp(
-                al_sym("and"),
-                sexp(al_sym("u>="), al_sym("obj"), sexp(al_sym("tc-load"), al_sym("old-start"))),
-                sexp(al_sym("u<"), al_sym("obj"), sexp(al_sym("tc-load"), al_sym("old-bump")))
-              ),
-              int64_t{1},
-              int64_t{0}
+                al_sym("hdr"),
+                al_sym("i64"),
+                sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("obj")), int64_t{0})
+              )
+            ),
+            sexp(
+              al_sym("ret"),
+              sexp(
+                al_sym("if"),
+                sexp(
+                  al_sym("and"),
+                  sexp(al_sym("!="), sexp(al_sym("and"), al_sym("hdr"), int64_t{4}), int64_t{0}),
+                  sexp(
+                    al_sym("=="),
+                    sexp(
+                      al_sym("load-acq"),
+                      al_sym("i64"),
+                      sexp(al_sym("i64->ptr"), al_sym("obj")),
+                      int64_t{-8}
+                    ),
+                    int64_t{1}
+                  ),
+                  sexp(
+                    al_sym("=="),
+                    sexp(
+                      al_sym("load"),
+                      al_sym("i64"),
+                      sexp(
+                        al_sym("i64->ptr"),
+                        sexp(al_sym("+"), al_sym("obj"), sexp(al_sym("shr"), al_sym("hdr"), int64_t{8}))
+                      ),
+                      int64_t{0}
+                    ),
+                    int64_t{0}
+                  )
+                ),
+                int64_t{1},
+                int64_t{0}
+              )
             )
           )
         )

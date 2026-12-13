@@ -2989,7 +2989,7 @@ fn xa_air_rt_w2p_lock_part_10() -> Val {
                                 vec![sym("and"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("m")], 16], 4],
                                 0
                             ],
-                            vec![sym("tailcall"), "rt_w2p_xf_blk_release", sym("m"), sym("bytes")]
+                            vec![sym("tailcall"), "rt_w1s_slab_pool_put", sym("m"), sym("bytes")]
                         ],
                         vec![sym("sys-void"), sym("munmap"), sym("m"), sym("bytes")]
                     ],
@@ -3199,6 +3199,19 @@ fn xa_air_rt_w2p_lock_part_11() -> Val {
                         vec![sym("len"), sym("i64"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("tab")], 8]],
                         vec![sym("cap"), sym("i64"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("tab")], 0]],
                         vec![sym("ep"), sym("i64"), vec![sym("+"), sym("tab"), 16]],
+                        vec![
+                            sym("direct"),
+                            sym("b1"),
+                            vec![
+                                sym("or"),
+                                vec![sym("!="), sym("unmap_tab"), 0],
+                                vec![
+                                    sym("!="),
+                                    vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), vec![sym("+"), sym("tc"), 122888]], 0],
+                                    0
+                                ]
+                            ]
+                        ],
                         vec![sym("i"), sym("i64"), 0]
                     ],
                     vec![
@@ -3217,7 +3230,12 @@ fn xa_air_rt_w2p_lock_part_11() -> Val {
                                     ]
                                 ]
                             ],
-                            vec![sym("call-void"), "rt_w2p_sbin_drop", sym("m")]
+                            vec![
+                                sym("if"),
+                                sym("direct"),
+                                vec![sym("call-void"), "rt_w1s_los_drop", sym("m")],
+                                vec![sym("call-void"), "rt_w2p_sbin_drop", sym("m")]
+                            ]
                         ],
                         vec![sym("set!"), sym("i"), vec![sym("+"), sym("i"), 1]]
                     ],

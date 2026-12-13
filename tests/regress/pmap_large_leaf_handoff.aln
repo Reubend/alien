@@ -67,9 +67,38 @@
 (def- make-floats ((n i64) (out (list f64))) -> (list f64)
   (if (= n 0) out (make-floats (- n 1) (cons 2.0 out))))
 
+;; In-place affine loop over a worker-allocated >= 1 MiB f64-vec slab (exercises rt_w1s_worker_slab_alloc + rt_w1d_vec_writable).
+(def- fill-affine ((dst !f64-vec) (i i64) (n i64) (v f64)) -> !f64-vec
+  (if (fx>= i n) dst (fill-affine (f64-vec-set dst i v) (fx+ i 1) n v)))
+
+;; Repeated 8 x 2 MiB f64-vec pmap-vec churn: verifies pooled slab reuse scrubs stale payload on 0.0 init,
+;; keeps immutable updates pure after handoff, and bounds worker-local temporary slab loops.
+(def- slab-pool-churn ((n i64) (round i64)) -> bool !actors
+  (if (fx>= round n) t
+    (let* ((odd (fx= (fxand round 1) 1))
+           (wids (vec 0 1 2 3 4 5 6 7))
+           (res (pmap-vec
+                  (lambda ((w i64)) -> (pair f64-vec f64-vec)
+                    (let* (((base !f64-vec) (f64-vec-make 262144 0.0))
+                           (v (if odd (fill-affine base 0 262144 (f64+ 70.0 (f64 w))) base)))
+                      (cons v v)))
+                  wids))
+           (p0 (at res 0))
+           (p7 (at res 7))
+           (v0 (car p0))
+           (v7 (car p7))
+           (v7m (f64-vec-set v7 131072 -9.0))
+           (exp0 (if odd 70.0 0.0))
+           (exp7 (if odd 77.0 0.0))
+           (ok (and (eq v0 (cdr p0)) (eq v7 (cdr p7))
+                    (f64= (f64-vec-ref v0 0) exp0) (f64= (f64-vec-ref v0 131072) exp0) (f64= (f64-vec-ref v0 262143) exp0)
+                    (f64= (f64-vec-ref v7 0) exp7) (f64= (f64-vec-ref v7 131072) exp7) (f64= (f64-vec-ref v7 262143) exp7)
+                    (f64= (f64-vec-ref v7m 131072) -9.0) (f64= (f64-vec-ref v7 131072) exp7))))
+      (and ok (slab-pool-churn n (fx+ round 1))))))
+
 ;; Both young and old roots must preserve off-heap leaves across repeated joins and worker errors.
 (def main () -> bool (!actors !try)
   (let ((v (pmap-vec build-parcel (vec 1 2 3 4))))
-    (and (parcel-ok (at v 0) 1) (worker-error) (churn 36)
+    (and (parcel-ok (at v 0) 1) (worker-error) (churn 36) (slab-pool-churn 12 0)
          (parcel-ok (at v 0) 1) (parcel-ok (at v 3) 4)
          (double-result) (boundary-results) (parcel-ok (at v 1) 2))))

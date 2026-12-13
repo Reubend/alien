@@ -1120,8 +1120,28 @@ xa_air_rt_w1d_helper_part_02() ->
                     [[sb, i64, ['tc-load', sandbox]]],
                     ['if', ['and', ['!=', sb, 0], ['!=', sb, 3]], [ret, 0]],
                     [
-                        ret,
-                        ['if', ['and', ['u>=', obj, ['tc-load', 'old-start']], ['u<', obj, ['tc-load', 'old-bump']]], 1, 0]
+                        'if',
+                        ['and', ['u>=', obj, ['tc-load', 'old-start']], ['u<', obj, ['tc-load', 'old-bump']]],
+                        [ret, 1]
+                    ],
+                    ['if', ['!=', ['and', obj, 4095], 16], [ret, 0]],
+                    [
+                        'let',
+                        [[hdr, i64, [load, i64, ['i64->ptr', obj], 0]]],
+                        [
+                            ret,
+                            [
+                                'if',
+                                [
+                                    'and',
+                                    ['!=', ['and', hdr, 4], 0],
+                                    ['==', ['load-acq', i64, ['i64->ptr', obj], -8], 1],
+                                    ['==', [load, i64, ['i64->ptr', ['+', obj, [shr, hdr, 8]]], 0], 0]
+                                ],
+                                1,
+                                0
+                            ]
+                        ]
                     ]
                 ]
             ]

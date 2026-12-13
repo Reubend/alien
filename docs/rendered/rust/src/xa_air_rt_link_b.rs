@@ -1831,7 +1831,8 @@ pub fn xa_air_rt_jit_syms_from(lmap: Val) -> Val {
         "rt_has_sha_ni",
         "rt_has_sse42",
         "rt_mmap_tab",
-        "rt_uring_tab"
+        "rt_uring_tab",
+        "rt_slab_pool"
     ];
     let all = xa_append_fast(map_keys(lmap), xa_append_fast(tramps, xa_append_fast(globals, map_keys(bclo))));
     xa_air_rt_jit_syms_dedup(xa_air_rt_jit_filter_keys(all, None), HashMap::new(), None)

@@ -1683,16 +1683,54 @@ func xaAirRtW1dHelperPart02() any {
 						[]any{alSym("ret"), 0},
 					},
 					[]any{
-						alSym("ret"),
+						alSym("if"),
 						[]any{
-							alSym("if"),
+							alSym("and"),
+							[]any{alSym("u>="), alSym("obj"), []any{alSym("tc-load"), alSym("old-start")}},
+							[]any{alSym("u<"), alSym("obj"), []any{alSym("tc-load"), alSym("old-bump")}},
+						},
+						[]any{alSym("ret"), 1},
+					},
+					[]any{
+						alSym("if"),
+						[]any{alSym("!="), []any{alSym("and"), alSym("obj"), 4095}, 16},
+						[]any{alSym("ret"), 0},
+					},
+					[]any{
+						alSym("let"),
+						[]any{
 							[]any{
-								alSym("and"),
-								[]any{alSym("u>="), alSym("obj"), []any{alSym("tc-load"), alSym("old-start")}},
-								[]any{alSym("u<"), alSym("obj"), []any{alSym("tc-load"), alSym("old-bump")}},
+								alSym("hdr"),
+								alSym("i64"),
+								[]any{alSym("load"), alSym("i64"), []any{alSym("i64->ptr"), alSym("obj")}, 0},
 							},
-							1,
-							0,
+						},
+						[]any{
+							alSym("ret"),
+							[]any{
+								alSym("if"),
+								[]any{
+									alSym("and"),
+									[]any{alSym("!="), []any{alSym("and"), alSym("hdr"), 4}, 0},
+									[]any{
+										alSym("=="),
+										[]any{alSym("load-acq"), alSym("i64"), []any{alSym("i64->ptr"), alSym("obj")}, -8},
+										1,
+									},
+									[]any{
+										alSym("=="),
+										[]any{
+											alSym("load"),
+											alSym("i64"),
+											[]any{alSym("i64->ptr"), []any{alSym("+"), alSym("obj"), []any{alSym("shr"), alSym("hdr"), 8}}},
+											0,
+										},
+										0,
+									},
+								},
+								1,
+								0,
+							},
 						},
 					},
 				},

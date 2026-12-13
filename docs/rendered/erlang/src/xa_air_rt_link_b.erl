@@ -1639,7 +1639,8 @@ xa_air_rt_jit_syms_from(Lmap) ->
         "rt_has_sha_ni",
         "rt_has_sse42",
         "rt_mmap_tab",
-        "rt_uring_tab"
+        "rt_uring_tab",
+        "rt_slab_pool"
     ],
     All = xa_append_fast(maps:keys(Lmap), xa_append_fast(Tramps, xa_append_fast(Globals, maps:keys(Bclo)))),
     xa_air_rt_jit_syms_dedup(xa_air_rt_jit_filter_keys(All, nil), #{}, nil).

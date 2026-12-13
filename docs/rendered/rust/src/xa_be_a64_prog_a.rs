@@ -518,6 +518,8 @@ fn xa_be_a64_rt_data_globals_base_core() -> Val {
         vec![sym("zeros"), 8208],
         vec![sym("lbl"), "rt_uring_tab"],
         vec![sym("zeros"), 8208],
+        vec![sym("lbl"), "rt_slab_pool"],
+        vec![sym("zeros"), 536],
         vec![sym("lbl"), "rt_opt_sbworker"],
         vec![sym("u64"), 0],
         vec![sym("lbl"), "a64_opt_call_cstr"],

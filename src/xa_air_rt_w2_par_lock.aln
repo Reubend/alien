@@ -925,7 +925,7 @@
               (store i64 (i64->ptr cur) 16 0)
               (call-void "rt_w2p_msg_free" cur)
               (set! cur nxt))))))
-    ;; Drop an image/thread hold. Only transfer leaves reuse transfer-block cache classes.
+    ;; Drop an image/thread hold. Eligible pointer-free leaf slabs return to the bounded process slab pool.
     (routine "rt_w2p_sbin_drop" ((m i64)) -> ()
       (attrs noguard no-tc)
       (if (!= (xadd i64 (i64->ptr m) 8 -1) 1) (ret))
@@ -933,7 +933,7 @@
         (impl
           (linux-kernel
             (if (!= (and (load i64 (i64->ptr m) 16) 4) 0)
-              (tailcall "rt_w2p_xf_blk_release" m bytes))
+              (tailcall "rt_w1s_slab_pool_put" m bytes))
             (sys-void munmap m bytes))
           (apple (call-void "rt_pal_munmap_raw" m bytes))
           (portable (sys-void munmap m bytes)))))
@@ -999,10 +999,13 @@
         (let ((len i64 (load i64 (i64->ptr tab) 8))
               (cap i64 (load i64 (i64->ptr tab) 0))
               (ep i64 (+ tab 16))
+              (direct b1 (or (!= unmap_tab 0) (!= (load i64 (i64->ptr (+ tc 122888)) 0) 0)))
               (i i64 0))
           (while (< i len)
             (let ((m i64 (and (loadx i64 (i64->ptr ep) i 8 0) -2)))
-              (call-void "rt_w2p_sbin_drop" m))
+              (if direct
+                (call-void "rt_w1s_los_drop" m)
+                (call-void "rt_w2p_sbin_drop" m)))
             (set! i (+ i 1)))
           (store i64 (i64->ptr tab) 8 0)
           (if (!= unmap_tab 0)

@@ -957,6 +957,7 @@ private func xaAirRtW1dPvecPart04() -> Any? {
                     [
                         "let*",
                         [
+                            ["oh", "i64", ["load", "i64", ["i64->ptr", "ov"], 0]],
                             ["ns", "i64", ["tc-load", "nursery-start"]],
                             ["ab", "i64", ["tc-load", "arena-base"]],
                             ["ne", "i64", ["tc-load", "nursery-end"]],
@@ -972,8 +973,20 @@ private func xaAirRtW1dPvecPart04() -> Any? {
                                     ["!=", "ab", 0],
                                     ["!=", ["tc-load", "arena-depth"], 0],
                                     ["and", ["!=", ["tc-load", "sandbox"], 0], ["!=", ["tc-load", "sandbox"], 3]],
-                                    ["u<", "ov", ["tc-load", "old-start"]],
-                                    ["u>=", "ov", ["tc-load", "old-bump"]]
+                                    [
+                                        "and",
+                                        ["or", ["u<", "ov", ["tc-load", "old-start"]], ["u>=", "ov", ["tc-load", "old-bump"]]],
+                                        [
+                                            "not",
+                                            [
+                                                "and",
+                                                ["==", ["and", "ov", 4095], 16],
+                                                ["!=", ["and", "oh", 4], 0],
+                                                ["==", ["load-acq", "i64", ["i64->ptr", "ov"], -8], 1],
+                                                ["==", ["load", "i64", ["i64->ptr", ["+", "ov", ["shr", "oh", 8]]], 0], 0]
+                                            ]
+                                        ]
+                                    ]
                                 ]
                             ],
                             ["tailcall", "rt_b_f64_vec_set", "v", "idx", "val_v"]
@@ -7485,66 +7498,92 @@ private func xaAirRtW1dPvecF64Make() -> Any? {
                         ],
                         [
                             "let*",
-                            [
-                                ["totb", "i64", ["+", 16, ["shl", "n", 3]]],
-                                ["cur", "i64", ["hp-get"]],
-                                ["nxt", "i64", ["+", "cur", "totb"]]
-                            ],
+                            [["totb", "i64", ["+", 16, ["shl", "n", 3]]]],
                             [
                                 "if",
-                                ["or", ["u<", "nxt", "cur"], ["u>", "nxt", ["hl-get"]]],
-                                ["tailcall", "rt_w1d_f64_vec_make_slow", "n", ["i64->val", "wi"]]
-                            ],
-                            ["hp-set", "nxt"],
-                            [
-                                "let",
-                                [["pp", "ptr", ["i64->ptr", "cur"]], ["dp", "ptr", ["i64->ptr", ["+", "cur", 16]]]],
-                                ["store", "i64", "pp", 0, ["or", ["shl", "totb", 8], 56]],
-                                ["store", "i64", "pp", 8, "n"],
+                                ["and", ["u>=", "totb", 1048576], ["==", ["tc-load", "non-main"], 2]],
                                 [
-                                    "if",
-                                    [">=", "n", 24],
-                                    ["tailcall", "rt_w1x_fill64", "dp", "n", "bits", ["i64->val", ["or", "cur", 5]]]
-                                ],
-                                [
-                                    "let",
-                                    [["k", "i64", "n"]],
-                                    [
-                                        "while",
-                                        [">=", "k", 8],
-                                        ["store", "i64", "dp", 0, "bits"],
-                                        ["store", "i64", "dp", 8, "bits"],
-                                        ["store", "i64", "dp", 16, "bits"],
-                                        ["store", "i64", "dp", 24, "bits"],
-                                        ["store", "i64", "dp", 32, "bits"],
-                                        ["store", "i64", "dp", 40, "bits"],
-                                        ["store", "i64", "dp", 48, "bits"],
-                                        ["store", "i64", "dp", 56, "bits"],
-                                        ["set!", "dp", ["ptr+", "dp", 64]],
-                                        ["set!", "k", ["-", "k", 8]]
-                                    ],
+                                    "let-mv",
+                                    [["sp", "i64"], ["fresh", "i64"]],
+                                    ["call", "rt_w1s_worker_slab_alloc", "totb", 56, "n"],
                                     [
                                         "if",
-                                        [">=", "k", 4],
+                                        ["!=", "sp", 0],
                                         [
-                                            "progn",
+                                            "if",
+                                            ["and", ["!=", "fresh", 0], ["==", "bits", 0]],
+                                            ["ret", ["i64->val", ["or", "sp", 5]]],
+                                            [
+                                                "tailcall",
+                                                "rt_w1x_fill64",
+                                                ["i64->ptr", ["+", "sp", 16]],
+                                                "n",
+                                                "bits",
+                                                ["i64->val", ["or", "sp", 5]]
+                                            ]
+                                        ]
+                                    ]
+                                ]
+                            ],
+                            [
+                                "let*",
+                                [["cur", "i64", ["hp-get"]], ["nxt", "i64", ["+", "cur", "totb"]]],
+                                [
+                                    "if",
+                                    ["or", ["u<", "nxt", "cur"], ["u>", "nxt", ["hl-get"]]],
+                                    ["tailcall", "rt_w1d_f64_vec_make_slow", "n", ["i64->val", "wi"]]
+                                ],
+                                ["hp-set", "nxt"],
+                                [
+                                    "let",
+                                    [["pp", "ptr", ["i64->ptr", "cur"]], ["dp", "ptr", ["i64->ptr", ["+", "cur", 16]]]],
+                                    ["store", "i64", "pp", 0, ["or", ["shl", "totb", 8], 56]],
+                                    ["store", "i64", "pp", 8, "n"],
+                                    [
+                                        "if",
+                                        [">=", "n", 24],
+                                        ["tailcall", "rt_w1x_fill64", "dp", "n", "bits", ["i64->val", ["or", "cur", 5]]]
+                                    ],
+                                    [
+                                        "let",
+                                        [["k", "i64", "n"]],
+                                        [
+                                            "while",
+                                            [">=", "k", 8],
                                             ["store", "i64", "dp", 0, "bits"],
                                             ["store", "i64", "dp", 8, "bits"],
                                             ["store", "i64", "dp", 16, "bits"],
                                             ["store", "i64", "dp", 24, "bits"],
-                                            ["set!", "dp", ["ptr+", "dp", 32]],
-                                            ["set!", "k", ["-", "k", 4]]
+                                            ["store", "i64", "dp", 32, "bits"],
+                                            ["store", "i64", "dp", 40, "bits"],
+                                            ["store", "i64", "dp", 48, "bits"],
+                                            ["store", "i64", "dp", 56, "bits"],
+                                            ["set!", "dp", ["ptr+", "dp", 64]],
+                                            ["set!", "k", ["-", "k", 8]]
+                                        ],
+                                        [
+                                            "if",
+                                            [">=", "k", 4],
+                                            [
+                                                "progn",
+                                                ["store", "i64", "dp", 0, "bits"],
+                                                ["store", "i64", "dp", 8, "bits"],
+                                                ["store", "i64", "dp", 16, "bits"],
+                                                ["store", "i64", "dp", 24, "bits"],
+                                                ["set!", "dp", ["ptr+", "dp", 32]],
+                                                ["set!", "k", ["-", "k", 4]]
+                                            ]
+                                        ],
+                                        [
+                                            "while",
+                                            [">", "k", 0],
+                                            ["store", "i64", "dp", 0, "bits"],
+                                            ["set!", "dp", ["ptr+", "dp", 8]],
+                                            ["set!", "k", ["-", "k", 1]]
                                         ]
                                     ],
-                                    [
-                                        "while",
-                                        [">", "k", 0],
-                                        ["store", "i64", "dp", 0, "bits"],
-                                        ["set!", "dp", ["ptr+", "dp", 8]],
-                                        ["set!", "k", ["-", "k", 1]]
-                                    ]
-                                ],
-                                ["ret", ["i64->val", ["or", "cur", 5]]]
+                                    ["ret", ["i64->val", ["or", "cur", 5]]]
+                                ]
                             ]
                         ]
                     ]

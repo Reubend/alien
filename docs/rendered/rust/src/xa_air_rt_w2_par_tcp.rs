@@ -847,9 +847,9 @@ fn xa_air_rt_w2p_xfer_part_03() -> Val {
                             vec![
                                 sym("bytes"),
                                 sym("i64"),
-                                vec![sym("call"), "rt_w2p_xf_map_bytes", vec![sym("+"), sym("totb"), 24]]
+                                vec![sym("call"), "rt_w1s_slab_leaf_bytes", vec![sym("+"), sym("totb"), 24]]
                             ],
-                            vec![sym("cached"), sym("i64"), vec![sym("call"), "rt_w2p_xf_blk_get", sym("bytes")]],
+                            vec![sym("cached"), sym("i64"), vec![sym("call"), "rt_w1s_slab_pool_get", sym("bytes")]],
                             vec![
                                 sym("m"),
                                 sym("i64"),
@@ -859,6 +859,15 @@ fn xa_air_rt_w2p_xfer_part_03() -> Val {
                                     sym("cached"),
                                     vec![sym("sys"), sym("mmap"), 0, sym("bytes"), 3, 34, -1, 0]
                                 ]
+                            ]
+                        ],
+                        vec![
+                            sym("if"),
+                            vec![sym("or"), vec![sym("<="), sym("m"), 0], vec![sym("u>"), sym("m"), -4096]],
+                            vec![
+                                sym("progn"),
+                                vec![sym("call-void"), "rt_w1s_slab_pool_drain"],
+                                vec![sym("set!"), sym("m"), vec![sym("sys"), sym("mmap"), 0, sym("bytes"), 3, 34, -1, 0]]
                             ]
                         ],
                         vec![
@@ -932,7 +941,7 @@ fn xa_air_rt_w2p_xfer_part_03() -> Val {
                     vec![
                         sym("or"),
                         vec![sym("=="), sym("got"), sym("pg_bytes")],
-                        vec![sym("=="), sym("got"), vec![sym("call"), "rt_w2p_xf_map_bytes", sym("need")]]
+                        vec![sym("=="), sym("got"), vec![sym("call"), "rt_w1s_slab_leaf_bytes", sym("need")]]
                     ]
                 ]
             ]

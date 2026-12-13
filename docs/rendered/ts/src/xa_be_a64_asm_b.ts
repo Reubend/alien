@@ -3952,7 +3952,10 @@ export function xaBeA64PeepAligned8LblP(lbl: unknown): unknown {
                   }
                   case 12n:
                   {
-                    return (al_equal(lbl, "rt_semi_size") || al_equal(lbl, "rt_str_empty"));
+                    return (
+                      al_equal(lbl, "rt_semi_size") ||
+                      (al_equal(lbl, "rt_slab_pool") || al_equal(lbl, "rt_str_empty"))
+                    );
                   }
                   case 14n:
                   {

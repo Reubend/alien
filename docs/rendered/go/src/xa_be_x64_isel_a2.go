@@ -1591,14 +1591,19 @@ func xaBeX64EmitNurseryWin(ro any, lmiss any, lastCc any, lastLbl any, st any) a
 	return xaBeX64Emit([]any{5, lastCc, lastLbl}, __th_8)
 }
 
-// Thread-local old-space half of the `rt_w1d_vec_writable` probe: jumps to `lno` unless no arena is active
-// (`gs:[65488] == 0`, `gs:[65496] == 0`), sandbox mode `gs:[320]` is 0 or 3 (`xa-try`), and `gs:[40] <=u ro <u gs:[56]`,
-// falling through when `ro` is writable old space. Clobbers r10 and RFLAGS only.
+// Thread-local old-space / exclusive leaf-slab half of the `rt_w1d_vec_writable` probe: jumps to `lno` unless no arena
+// is active (`gs:[65488] == 0`, `gs:[65496] == 0`), sandbox mode `gs:[320]` is 0 or 3 (`xa-try`), and `ro` is either
+// in writable old space (`gs:[40] <=u ro <u gs:[56]`) or an exclusively owned non-frozen leaf slab
+// (`(ro & 4095) == 16 && ([ro] & 4) != 0 && [ro-8] == 1 && [ro+([ro]>>8)] == 0`). Clobbers r10 and RFLAGS only.
 // local
 func xaBeX64EmitOldWin(ro any, lno any, st any) any {
 	lr := xaBeX64NewLbl(".Lsbo_", st)
 	lok := alHead(lr)
-	__th_1 := alTail(lr)
+	lsr := xaBeX64NewLbl(".Lsbs_", alTail(lr))
+	lsl := alHead(lsr)
+	lyr := xaBeX64NewLbl(".Lsby_", alTail(lsr))
+	lyes := alHead(lyr)
+	__th_1 := alTail(lyr)
 	__th_2 := xaBeX64Emit([]any{70, 10, 65488}, __th_1)
 	__th_3 := xaBeX64Emit([]any{28, 10, 10}, __th_2)
 	__th_4 := xaBeX64Emit([]any{5, "ne", lno}, __th_3)
@@ -1613,10 +1618,29 @@ func xaBeX64EmitOldWin(ro any, lno any, st any) any {
 	__th_13 := xaBeX64Emit([]any{0, lok}, __th_12)
 	__th_14 := xaBeX64Emit([]any{70, 10, 40}, __th_13)
 	__th_15 := xaBeX64Emit([]any{22, ro, 10}, __th_14)
-	__th_16 := xaBeX64Emit([]any{5, "b", lno}, __th_15)
+	__th_16 := xaBeX64Emit([]any{5, "b", lsl}, __th_15)
 	__th_17 := xaBeX64Emit([]any{70, 10, 56}, __th_16)
 	__th_18 := xaBeX64Emit([]any{22, ro, 10}, __th_17)
-	return xaBeX64Emit([]any{5, "ae", lno}, __th_18)
+	__th_19 := xaBeX64Emit([]any{5, "b", lyes}, __th_18)
+	__th_20 := xaBeX64Emit([]any{0, lsl}, __th_19)
+	__th_21 := xaBeX64Emit([]any{1, 10, ro}, __th_20)
+	__th_22 := xaBeX64Emit([]any{31, 10, 4095}, __th_21)
+	__th_23 := xaBeX64Emit([]any{10, 10, 16}, __th_22)
+	__th_24 := xaBeX64Emit([]any{5, "ne", lno}, __th_23)
+	__th_25 := xaBeX64Emit([]any{2, 10, ro, 0}, __th_24)
+	__th_26 := xaBeX64Emit([]any{31, 10, 4}, __th_25)
+	__th_27 := xaBeX64Emit([]any{28, 10, 10}, __th_26)
+	__th_28 := xaBeX64Emit([]any{5, "e", lno}, __th_27)
+	__th_29 := xaBeX64Emit([]any{2, 10, ro, -8}, __th_28)
+	__th_30 := xaBeX64Emit([]any{10, 10, 1}, __th_29)
+	__th_31 := xaBeX64Emit([]any{5, "ne", lno}, __th_30)
+	__th_32 := xaBeX64Emit([]any{2, 10, ro, 0}, __th_31)
+	__th_33 := xaBeX64Emit([]any{35, 10, 8}, __th_32)
+	__th_34 := xaBeX64Emit([]any{23, 10, ro}, __th_33)
+	__th_35 := xaBeX64Emit([]any{2, 10, 10, 0}, __th_34)
+	__th_36 := xaBeX64Emit([]any{28, 10, 10}, __th_35)
+	__th_37 := xaBeX64Emit([]any{5, "ne", lno}, __th_36)
+	return xaBeX64Emit([]any{0, lyes}, __th_37)
 }
 
 // Lower call.rt using either GC-staged (argc, argv) for variadic runtime entries or fixed SysV setup.

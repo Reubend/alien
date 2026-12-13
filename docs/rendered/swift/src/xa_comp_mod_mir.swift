@@ -2901,6 +2901,8 @@ func xaAirM4bRtDataOptsTbl(_ bcloRefs: Any?, _ jitSyms: Any?, _ bcloTbl: Any?) -
         zeroBytes(8208),
         label("rt_uring_tab"),
         zeroBytes(8208),
+        label("rt_slab_pool"),
+        zeroBytes(536),
         align16(),
         label("m4b_shani_shuf"),
         xaRtActEmitU32sOnto([66051, 67438087, 134810123, 202182159]),

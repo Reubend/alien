@@ -2665,6 +2665,8 @@ function xaAirM4bRtDataOptsTbl(bcloRefs, jitSyms, bcloTbl) {
     zeroBytes(8208n),
     label("rt_uring_tab"),
     zeroBytes(8208n),
+    label("rt_slab_pool"),
+    zeroBytes(536n),
     align16(),
     label("m4b_shani_shuf"),
     xaRtActEmitU32sOnto([66051n, 67438087n, 134810123n, 202182159n]),

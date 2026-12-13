@@ -1277,7 +1277,8 @@ func xaAirRtJitSymsFrom(_ lmap: Any?) -> Any? {
         "rt_has_sha_ni",
         "rt_has_sse42",
         "rt_mmap_tab",
-        "rt_uring_tab"
+        "rt_uring_tab",
+        "rt_slab_pool"
     ]
     let all = xaAppendFast(mapKeys(lmap), xaAppendFast(tramps, xaAppendFast(globals, mapKeys(bclo))))
     return xaAirRtJitSymsDedup(xaAirRtJitFilterKeys(all, nil), [:], nil)

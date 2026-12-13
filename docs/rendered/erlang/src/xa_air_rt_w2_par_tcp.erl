@@ -579,9 +579,14 @@ xa_air_rt_w2p_xfer_part_03() ->
                     [
                         'let*',
                         [
-                            [bytes, i64, [call, "rt_w2p_xf_map_bytes", ['+', totb, 24]]],
-                            [cached, i64, [call, "rt_w2p_xf_blk_get", bytes]],
+                            [bytes, i64, [call, "rt_w1s_slab_leaf_bytes", ['+', totb, 24]]],
+                            [cached, i64, [call, "rt_w1s_slab_pool_get", bytes]],
                             [m, i64, ['if', ['!=', cached, 0], cached, [sys, mmap, 0, bytes, 3, 34, -1, 0]]]
+                        ],
+                        [
+                            'if',
+                            ['or', ['<=', m, 0], ['u>', m, -4096]],
+                            [progn, ['call-void', "rt_w1s_slab_pool_drain"], ['set!', m, [sys, mmap, 0, bytes, 3, 34, -1, 0]]]
                         ],
                         ['if', ['or', ['<=', m, 0], ['u>', m, -4096]], [ret, 0]],
                         [
@@ -628,7 +633,7 @@ xa_air_rt_w2p_xfer_part_03() ->
                     [mask, i64, ['if', ['==', ['arch-id'], 1], 16383, 4095]],
                     [pg_bytes, i64, ['and', ['+', need, mask], ['xor', mask, -1]]]
                 ],
-                [ret, ['or', ['==', got, pg_bytes], ['==', got, [call, "rt_w2p_xf_map_bytes", need]]]]
+                [ret, ['or', ['==', got, pg_bytes], ['==', got, [call, "rt_w1s_slab_leaf_bytes", need]]]]
             ]
         ],
         [

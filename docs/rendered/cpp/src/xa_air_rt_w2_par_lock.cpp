@@ -4803,7 +4803,7 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
                 ),
                 int64_t{0}
               ),
-              sexp(al_sym("tailcall"), "rt_w2p_xf_blk_release", al_sym("m"), al_sym("bytes"))
+              sexp(al_sym("tailcall"), "rt_w1s_slab_pool_put", al_sym("m"), al_sym("bytes"))
             ),
             sexp(al_sym("sys-void"), al_sym("munmap"), al_sym("m"), al_sym("bytes"))
           ),
@@ -5158,6 +5158,24 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
               sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("tab")), int64_t{0})
             ),
             sexp(al_sym("ep"), al_sym("i64"), sexp(al_sym("+"), al_sym("tab"), int64_t{16})),
+            sexp(
+              al_sym("direct"),
+              al_sym("b1"),
+              sexp(
+                al_sym("or"),
+                sexp(al_sym("!="), al_sym("unmap_tab"), int64_t{0}),
+                sexp(
+                  al_sym("!="),
+                  sexp(
+                    al_sym("load"),
+                    al_sym("i64"),
+                    sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("tc"), int64_t{122888})),
+                    int64_t{0}
+                  ),
+                  int64_t{0}
+                )
+              )
+            ),
             sexp(al_sym("i"), al_sym("i64"), int64_t{0})
           ),
           sexp(
@@ -5183,7 +5201,12 @@ template <typename... Args> inline auto al_list(Args&&... xs) {  // same-typed e
                   )
                 )
               ),
-              sexp(al_sym("call-void"), "rt_w2p_sbin_drop", al_sym("m"))
+              sexp(
+                al_sym("if"),
+                al_sym("direct"),
+                sexp(al_sym("call-void"), "rt_w1s_los_drop", al_sym("m")),
+                sexp(al_sym("call-void"), "rt_w2p_sbin_drop", al_sym("m"))
+              )
             ),
             sexp(al_sym("set!"), al_sym("i"), sexp(al_sym("+"), al_sym("i"), int64_t{1}))
           ),

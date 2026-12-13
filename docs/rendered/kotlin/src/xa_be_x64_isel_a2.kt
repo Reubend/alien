@@ -1459,13 +1459,18 @@ private fun xaBeX64EmitNurseryWin(ro: Any?, lmiss: Any?, lastCc: Any?, lastLbl: 
     return xaBeX64Emit(listOf(5L, lastCc, lastLbl), __th_8)
 }
 
-// Thread-local old-space half of the `rt_w1d_vec_writable` probe: jumps to `lno` unless no arena is active
-// (`gs:[65488] == 0`, `gs:[65496] == 0`), sandbox mode `gs:[320]` is 0 or 3 (`xa-try`), and `gs:[40] <=u ro <u gs:[56]`,
-// falling through when `ro` is writable old space. Clobbers r10 and RFLAGS only.
+// Thread-local old-space / exclusive leaf-slab half of the `rt_w1d_vec_writable` probe: jumps to `lno` unless no arena
+// is active (`gs:[65488] == 0`, `gs:[65496] == 0`), sandbox mode `gs:[320]` is 0 or 3 (`xa-try`), and `ro` is either
+// in writable old space (`gs:[40] <=u ro <u gs:[56]`) or an exclusively owned non-frozen leaf slab
+// (`(ro & 4095) == 16 && ([ro] & 4) != 0 && [ro-8] == 1 && [ro+([ro]>>8)] == 0`). Clobbers r10 and RFLAGS only.
 private fun xaBeX64EmitOldWin(ro: Any?, lno: Any?, st: Any?): Any? {
     val lr = xaBeX64NewLbl(".Lsbo_", st)
     val lok = lr.first
-    val __th_1 = lr.second
+    val lsr = xaBeX64NewLbl(".Lsbs_", lr.second)
+    val lsl = lsr.first
+    val lyr = xaBeX64NewLbl(".Lsby_", lsr.second)
+    val lyes = lyr.first
+    val __th_1 = lyr.second
     val __th_2 = xaBeX64Emit(listOf(70L, 10L, 65488L), __th_1)
     val __th_3 = xaBeX64Emit(listOf(28L, 10L, 10L), __th_2)
     val __th_4 = xaBeX64Emit(listOf(5L, "ne", lno), __th_3)
@@ -1480,10 +1485,29 @@ private fun xaBeX64EmitOldWin(ro: Any?, lno: Any?, st: Any?): Any? {
     val __th_13 = xaBeX64Emit(listOf(0L, lok), __th_12)
     val __th_14 = xaBeX64Emit(listOf(70L, 10L, 40L), __th_13)
     val __th_15 = xaBeX64Emit(listOf(22L, ro, 10L), __th_14)
-    val __th_16 = xaBeX64Emit(listOf(5L, "b", lno), __th_15)
+    val __th_16 = xaBeX64Emit(listOf(5L, "b", lsl), __th_15)
     val __th_17 = xaBeX64Emit(listOf(70L, 10L, 56L), __th_16)
     val __th_18 = xaBeX64Emit(listOf(22L, ro, 10L), __th_17)
-    return xaBeX64Emit(listOf(5L, "ae", lno), __th_18)
+    val __th_19 = xaBeX64Emit(listOf(5L, "b", lyes), __th_18)
+    val __th_20 = xaBeX64Emit(listOf(0L, lsl), __th_19)
+    val __th_21 = xaBeX64Emit(listOf(1L, 10L, ro), __th_20)
+    val __th_22 = xaBeX64Emit(listOf(31L, 10L, 4095L), __th_21)
+    val __th_23 = xaBeX64Emit(listOf(10L, 10L, 16L), __th_22)
+    val __th_24 = xaBeX64Emit(listOf(5L, "ne", lno), __th_23)
+    val __th_25 = xaBeX64Emit(listOf(2L, 10L, ro, 0L), __th_24)
+    val __th_26 = xaBeX64Emit(listOf(31L, 10L, 4L), __th_25)
+    val __th_27 = xaBeX64Emit(listOf(28L, 10L, 10L), __th_26)
+    val __th_28 = xaBeX64Emit(listOf(5L, "e", lno), __th_27)
+    val __th_29 = xaBeX64Emit(listOf(2L, 10L, ro, -8L), __th_28)
+    val __th_30 = xaBeX64Emit(listOf(10L, 10L, 1L), __th_29)
+    val __th_31 = xaBeX64Emit(listOf(5L, "ne", lno), __th_30)
+    val __th_32 = xaBeX64Emit(listOf(2L, 10L, ro, 0L), __th_31)
+    val __th_33 = xaBeX64Emit(listOf(35L, 10L, 8L), __th_32)
+    val __th_34 = xaBeX64Emit(listOf(23L, 10L, ro), __th_33)
+    val __th_35 = xaBeX64Emit(listOf(2L, 10L, 10L, 0L), __th_34)
+    val __th_36 = xaBeX64Emit(listOf(28L, 10L, 10L), __th_35)
+    val __th_37 = xaBeX64Emit(listOf(5L, "ne", lno), __th_36)
+    return xaBeX64Emit(listOf(0L, lyes), __th_37)
 }
 
 // Lower call.rt using either GC-staged (argc, argv) for variadic runtime entries or fixed SysV setup.

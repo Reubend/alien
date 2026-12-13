@@ -1413,16 +1413,40 @@ function xaAirRtW1dHelperPart02(): unknown {
           [[sym("sb"), sym("i64"), [sym("tc-load"), sym("sandbox")]]],
           [sym("if"), [sym("and"), [sym("!="), sym("sb"), 0n], [sym("!="), sym("sb"), 3n]], [sym("ret"), 0n]],
           [
-            sym("ret"),
+            sym("if"),
             [
-              sym("if"),
+              sym("and"),
+              [sym("u>="), sym("obj"), [sym("tc-load"), sym("old-start")]],
+              [sym("u<"), sym("obj"), [sym("tc-load"), sym("old-bump")]]
+            ],
+            [sym("ret"), 1n]
+          ],
+          [sym("if"), [sym("!="), [sym("and"), sym("obj"), 4095n], 16n], [sym("ret"), 0n]],
+          [
+            sym("let"),
+            [[sym("hdr"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("obj")], 0n]]],
+            [
+              sym("ret"),
               [
-                sym("and"),
-                [sym("u>="), sym("obj"), [sym("tc-load"), sym("old-start")]],
-                [sym("u<"), sym("obj"), [sym("tc-load"), sym("old-bump")]]
-              ],
-              1n,
-              0n
+                sym("if"),
+                [
+                  sym("and"),
+                  [sym("!="), [sym("and"), sym("hdr"), 4n], 0n],
+                  [sym("=="), [sym("load-acq"), sym("i64"), [sym("i64->ptr"), sym("obj")], -8n], 1n],
+                  [
+                    sym("=="),
+                    [
+                      sym("load"),
+                      sym("i64"),
+                      [sym("i64->ptr"), [sym("+"), sym("obj"), [sym("shr"), sym("hdr"), 8n]]],
+                      0n
+                    ],
+                    0n
+                  ]
+                ],
+                1n,
+                0n
+              ]
             ]
           ]
         ]

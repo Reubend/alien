@@ -1138,16 +1138,35 @@ private fun xaAirRtW1dHelperPart02(): Any? {
                     listOf(listOf("sb", "i64", listOf("tc-load", "sandbox"))),
                     listOf("if", listOf("and", listOf("!=", "sb", 0L), listOf("!=", "sb", 3L)), listOf("ret", 0L)),
                     listOf(
-                        "ret",
+                        "if",
                         listOf(
-                            "if",
+                            "and",
+                            listOf("u>=", "obj", listOf("tc-load", "old-start")),
+                            listOf("u<", "obj", listOf("tc-load", "old-bump"))
+                        ),
+                        listOf("ret", 1L)
+                    ),
+                    listOf("if", listOf("!=", listOf("and", "obj", 4095L), 16L), listOf("ret", 0L)),
+                    listOf(
+                        "let",
+                        listOf(listOf("hdr", "i64", listOf("load", "i64", listOf("i64->ptr", "obj"), 0L))),
+                        listOf(
+                            "ret",
                             listOf(
-                                "and",
-                                listOf("u>=", "obj", listOf("tc-load", "old-start")),
-                                listOf("u<", "obj", listOf("tc-load", "old-bump"))
-                            ),
-                            1L,
-                            0L
+                                "if",
+                                listOf(
+                                    "and",
+                                    listOf("!=", listOf("and", "hdr", 4L), 0L),
+                                    listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "obj"), -8L), 1L),
+                                    listOf(
+                                        "==",
+                                        listOf("load", "i64", listOf("i64->ptr", listOf("+", "obj", listOf("shr", "hdr", 8L))), 0L),
+                                        0L
+                                    )
+                                ),
+                                1L,
+                                0L
+                            )
                         )
                     )
                 )

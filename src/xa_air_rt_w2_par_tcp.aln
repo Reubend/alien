@@ -289,9 +289,13 @@
         (let* ((sp ptr (i64->ptr st))
                (total i64 (+ (load i64 sp 112) totb)))
           (if (u> (+ total (load i64 sp 16)) 536870912) (ret 0))
-          (let* ((bytes i64 (call "rt_w2p_xf_map_bytes" (+ totb 24)))
-                 (cached i64 (call "rt_w2p_xf_blk_get" bytes))
+          (let* ((bytes i64 (call "rt_w1s_slab_leaf_bytes" (+ totb 24)))
+                 (cached i64 (call "rt_w1s_slab_pool_get" bytes))
                  (m i64 (if (!= cached 0) cached (sys mmap 0 bytes 3 34 -1 0))))
+            (if (or (<= m 0) (u> m -4096))
+              (progn
+                (call-void "rt_w1s_slab_pool_drain")
+                (set! m (sys mmap 0 bytes 3 34 -1 0))))
             (if (or (<= m 0) (u> m -4096)) (ret 0))
             (let ((mp ptr (i64->ptr m)))
               (store i64 mp 0 bytes)
@@ -302,7 +306,7 @@
               (store i64 (i64->ptr st) 112 total)
               (ret m))))))
     ;; A leaf header is valid only just past a page-aligned slab prefix, never in the active heap.
-    ;; Accepts both rt_w2p_xf_map_bytes (transfer snapshots) and exact page alignment (LOS promoted slabs).
+    ;; Accepts both rt_w1s_slab_leaf_bytes (transfer/worker slabs) and exact page alignment (LOS promoted slabs).
     (routine "rt_w2p_xf_leaf_valid" ((obj i64) (hdr i64)) -> (b1)
       (attrs noguard)
       (if (or (!= (and obj 4095) 16)
@@ -313,7 +317,7 @@
              (need i64 (+ (shr hdr 8) 24))
              (mask i64 (if (== (arch-id) 1) 16383 4095))
              (pg_bytes i64 (and (+ need mask) (xor mask -1))))
-        (ret (or (== got pg_bytes) (== got (call "rt_w2p_xf_map_bytes" need))))))
+        (ret (or (== got pg_bytes) (== got (call "rt_w1s_slab_leaf_bytes" need))))))
     ;; Cold path of rt_w2p_xf_val: handles cells, corrupt headers, shared leaves, futures, and image growth.
     (routine "rt_w2p_xf_val_slow" ((st i64) (w i64)) -> (i64)
       (attrs noguard)

@@ -781,8 +781,8 @@ function xaAirRtW2pXferPart03() {
           [
             sym("let*"),
             [
-              [sym("bytes"), sym("i64"), [sym("call"), "rt_w2p_xf_map_bytes", [sym("+"), sym("totb"), 24n]]],
-              [sym("cached"), sym("i64"), [sym("call"), "rt_w2p_xf_blk_get", sym("bytes")]],
+              [sym("bytes"), sym("i64"), [sym("call"), "rt_w1s_slab_leaf_bytes", [sym("+"), sym("totb"), 24n]]],
+              [sym("cached"), sym("i64"), [sym("call"), "rt_w1s_slab_pool_get", sym("bytes")]],
               [
                 sym("m"),
                 sym("i64"),
@@ -792,6 +792,15 @@ function xaAirRtW2pXferPart03() {
                   sym("cached"),
                   [sym("sys"), sym("mmap"), 0n, sym("bytes"), 3n, 34n, -1n, 0n]
                 ]
+              ]
+            ],
+            [
+              sym("if"),
+              [sym("or"), [sym("<="), sym("m"), 0n], [sym("u>"), sym("m"), -4096n]],
+              [
+                sym("progn"),
+                [sym("call-void"), "rt_w1s_slab_pool_drain"],
+                [sym("set!"), sym("m"), [sym("sys"), sym("mmap"), 0n, sym("bytes"), 3n, 34n, -1n, 0n]]
               ]
             ],
             [sym("if"), [sym("or"), [sym("<="), sym("m"), 0n], [sym("u>"), sym("m"), -4096n]], [sym("ret"), 0n]],
@@ -857,7 +866,7 @@ function xaAirRtW2pXferPart03() {
           [
             sym("or"),
             [sym("=="), sym("got"), sym("pg_bytes")],
-            [sym("=="), sym("got"), [sym("call"), "rt_w2p_xf_map_bytes", sym("need")]]
+            [sym("=="), sym("got"), [sym("call"), "rt_w1s_slab_leaf_bytes", sym("need")]]
           ]
         ]
       ]

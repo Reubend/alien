@@ -2004,6 +2004,7 @@ template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
           ),
           sexp(al_sym("call-void"), "rt_lib_free_orphans_raw"),
           sexp(al_sym("call-void"), "rt_lib_free_perm_slabs"),
+          sexp(al_sym("call-void"), "rt_w1s_slab_pool_drain"),
           sexp(al_sym("call-void"), "rt_pal_futex_table_destroy"),
           sexp(al_sym("ret"))
         )

@@ -610,9 +610,18 @@ private func xaAirRtW2pXferPart03() -> Any? {
                     [
                         "let*",
                         [
-                            ["bytes", "i64", ["call", "rt_w2p_xf_map_bytes", ["+", "totb", 24]]],
-                            ["cached", "i64", ["call", "rt_w2p_xf_blk_get", "bytes"]],
+                            ["bytes", "i64", ["call", "rt_w1s_slab_leaf_bytes", ["+", "totb", 24]]],
+                            ["cached", "i64", ["call", "rt_w1s_slab_pool_get", "bytes"]],
                             ["m", "i64", ["if", ["!=", "cached", 0], "cached", ["sys", "mmap", 0, "bytes", 3, 34, -1, 0]]]
+                        ],
+                        [
+                            "if",
+                            ["or", ["<=", "m", 0], ["u>", "m", -4096]],
+                            [
+                                "progn",
+                                ["call-void", "rt_w1s_slab_pool_drain"],
+                                ["set!", "m", ["sys", "mmap", 0, "bytes", 3, 34, -1, 0]]
+                            ]
                         ],
                         ["if", ["or", ["<=", "m", 0], ["u>", "m", -4096]], ["ret", 0]],
                         [
@@ -665,7 +674,7 @@ private func xaAirRtW2pXferPart03() -> Any? {
                 ],
                 [
                     "ret",
-                    ["or", ["==", "got", "pg_bytes"], ["==", "got", ["call", "rt_w2p_xf_map_bytes", "need"]]]
+                    ["or", ["==", "got", "pg_bytes"], ["==", "got", ["call", "rt_w1s_slab_leaf_bytes", "need"]]]
                 ]
             ]
         ],
