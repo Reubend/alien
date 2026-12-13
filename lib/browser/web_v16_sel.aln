@@ -669,6 +669,22 @@
   (def- mq-dim-cmp ((v str) (dim i64) (min? bool) (vw i64) (vh i64)) -> i64
     (let ((px (parse-mq-px v vw vh))) (cond ((fx< px 0) -1) ((if min? (fx>= dim px) (fx<= dim px)) 1) (t 0))))
 
+  ;; Compare viewport ratio vw/vh against MQ4 `<ratio>` (`N/D` or `N`; degenerate `x/0` represents +inf per CSS Values 4 §5.5).
+  ;; mode: 0 = exact, 1 = min (>=), 2 = max (<=); returns 1/0 or -1 on malformed input. Overflow-free in 61-bit fixnum.
+  (def- mq-ratio-cmp ((v str) (vw i64) (vh i64) (mode i64)) -> i64
+    (let* ((s (trim v)) (n (len s)) (sl (find-b s 0 n 47))
+           (num (parse-dec-milli (if (fx< sl 0) s (sub s 0 sl))))
+           (den (if (fx< sl 0) 1000 (parse-dec-milli (sub s (fx+ sl 1) n)))))
+      (cond
+        ((or (fx< num 0) (fx< den 0) (fx<= vw 0) (fx<= vh 0)) -1)
+        ((fx= den 0) (if (fx= mode 2) 1 0))
+        (t
+         (let ((lhs (fx* (if (fx> vw 65536) 65536 vw) den))
+               (rhs (fx* (if (fx> vh 65536) 65536 vh) num)))
+           (cond ((fx= mode 1) (if (fx>= lhs rhs) 1 0))
+                 ((fx= mode 2) (if (fx<= lhs rhs) 1 0))
+                 (t (if (fx= lhs rhs) 1 0))))))))
+
   (def- eval-mq-feat ((inner str) (vw i64) (vh i64) (df i64) (nd i64)) -> i64
     (let* ((s (trim inner)) (n (len s))
            (dark? (not (fx= (fxand df 1) 0))) (redm? (not (fx= (fxand df 2) 0))))
@@ -682,10 +698,15 @@
             (cond ((equal s "monochrome") 0) ((equal s "color") 1) (t (eval-mq-range s vw vh)))
             (let ((k (trim (sub s 0 col))) (v (trim (sub s (fx+ col 1) n))))
               (cond
-                ((equal k "min-width") (mq-dim-cmp v vw t vw vh))
-                ((equal k "max-width") (mq-dim-cmp v vw nil vw vh))
-                ((equal k "min-height") (mq-dim-cmp v vh t vw vh))
-                ((equal k "max-height") (mq-dim-cmp v vh nil vw vh))
+                ((or (equal k "min-width") (equal k "min-device-width")) (mq-dim-cmp v vw t vw vh))
+                ((or (equal k "max-width") (equal k "max-device-width")) (mq-dim-cmp v vw nil vw vh))
+                ((or (equal k "width") (equal k "device-width")) (let ((px (parse-mq-px v vw vh))) (cond ((fx< px 0) -1) ((fx= vw px) 1) (t 0))))
+                ((or (equal k "min-height") (equal k "min-device-height")) (mq-dim-cmp v vh t vw vh))
+                ((or (equal k "max-height") (equal k "max-device-height")) (mq-dim-cmp v vh nil vw vh))
+                ((or (equal k "height") (equal k "device-height")) (let ((px (parse-mq-px v vw vh))) (cond ((fx< px 0) -1) ((fx= vh px) 1) (t 0))))
+                ((or (equal k "min-aspect-ratio") (equal k "min-device-aspect-ratio")) (mq-ratio-cmp v vw vh 1))
+                ((or (equal k "max-aspect-ratio") (equal k "max-device-aspect-ratio")) (mq-ratio-cmp v vw vh 2))
+                ((or (equal k "aspect-ratio") (equal k "device-aspect-ratio")) (mq-ratio-cmp v vw vh 0))
                 ((equal k "prefers-color-scheme") (cond ((equal v "dark") (if dark? 1 0)) ((equal v "light") (if dark? 0 1)) (t -1)))
                 ((equal k "prefers-reduced-motion") (cond ((equal v "reduce") (if redm? 1 0)) ((equal v "no-preference") (if redm? 0 1)) (t -1)))
                 ((equal k "orientation") (cond ((equal v "portrait") (if (fx>= vh vw) 1 0)) ((equal v "landscape") (if (fx> vw vh) 1 0)) (t -1)))

@@ -855,6 +855,12 @@
     (let ((i (trim-l s i0 n)))
       (cond
         ((fx>= i n) (res/Ok (finish-sheet rules urls)))
+        ((and (fx<= (fx+ i 4) n) (fx= (byte s i) 60) (equal (sub s i (fx+ i 4)) "<!--"))
+         (parse-sheet-loop s (fx+ i 4) n vw-px dark ord max-rules rules urls depth forg))
+        ((and (fx<= (fx+ i 9) n) (fx= (byte s i) 60) (equal (sub s i (fx+ i 9)) "<![CDATA["))
+         (parse-sheet-loop s (fx+ i 9) n vw-px dark ord max-rules rules urls depth forg))
+        ((and (fx<= (fx+ i 3) n) (or (equal (sub s i (fx+ i 3)) "-->") (equal (sub s i (fx+ i 3)) "]]>")))
+         (parse-sheet-loop s (fx+ i 3) n vw-px dark ord max-rules rules urls depth forg))
         ((or (fx> depth 8) (fx>= ord max-rules))
          (if forg
            (res/Ok (finish-sheet rules urls))
